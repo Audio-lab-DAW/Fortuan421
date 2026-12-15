@@ -1,4 +1,4 @@
-# Cortex in 421Thalamus (task CX-E1, 15 December 2026, alengine 1.50)
+# Cortex in 421Thalamus (tasks CX-E1 and CX-E2, 15 December 2026, alengine 1.50 and 1.51)
 
 The engine side of Cortex, first stage: the inference core, the model loader and the MIDI instrument with the harmonic and noise
 layers. Contract: docs/cortex-device.md. Formulas: docs/cortex-dsp.md sections 1 to 6 (v1). Plan: docs/cortex-plan.md.
@@ -50,8 +50,29 @@ those flags do not touch. The CPU path can be forced to SSE2 with `AL_CRX_SSE=1`
 - Layers: Harmonic (`lh`) and Noise (`ln`) levels, Breath (noise trim), Brightness (harmonic k times k^(tone/100), level
   kept), Odd / even (-100 = odd only, +100 = even only, the fundamental stays), Harmonics (count). Level at the output (mono
   on both sides).
-- Read and kept, no effect yet: `src`, `lat`, `low`, `gate`, `snap` (CX-E2), `mc`, `md`, `mapx`, `mapy`, `lw`, `ls`, `wpos`,
+- Read and kept, no effect yet: `mc`, `md`, `mapx`, `mapy`, `lw`, `ls`, `wpos`,
   `sdrive` (CX-E3), `body`, `btype`, `bdec`, `bbright`, `room`, `rsize`, `mix` (CX-E4).
+
+## Audio in (task CX-E2, alengine 1.51)
+
+- `src` Audio (or Sidechain, which plays the track's own input until lane K gives instruments a key input): Cortex listens to
+  the track. On an audio track that is Effect mode (alengine 1.33: its clips or its buffer, mono); on a monitored track the
+  live input. MIDI notes do nothing in this mode. `caps` says `"cortexIn":true`.
+- `native/instruments/cortex_feat.h`: a 32-tap windowed-sinc resampler to 16 kHz (delay 17 input samples), then exactly
+  docs/cortex-dsp.md section 2: high-pass, NSDF, key maxima, Live (octave guard, hold) and Studio (Viterbi, 10 frames of
+  look-ahead), loudness (A-weighted, FFT 256) and centroid. Against `tools/cortex-lab/refs/tracker.cxref`: f0 1e-4 cents,
+  periodicity 3e-8, loudness 2e-6 dB, Studio f0 1e-4 cents (tolerances 1 cent / 0.01 / 0.05 dB).
+- `lat` Live / Studio, `low` Off (Live looks for 150 Hz and up, the default) / On (down to 50 Hz, up to 29 ms more delay).
+- Fixed delay `latency()` (reported to delay compensation): one frame (the decoder runs one frame ahead) + the resampler + 4
+  samples, plus 10 frames for Studio: 4.4 ms Live, 44.4 ms Studio at 48 kHz. The tracker's two periods come on top in Live
+  (not compensated, they depend on the note): the report's [5] says the total.
+- `gate` (Sensitivity): below it the input counts as silence (loudness -100); after 1 s closed the GRU starts from zero.
+  `snap` pulls toward the nearest semitone (the song's scale needs the page to send it: CX-U2), `glide` smooths the pitch,
+  `dyn` scales the loudness around -10 dB, `fshift` shifts it, `oct` / `tune` move the pitch, `mix` blends with the dry
+  input delayed by the same latency (Mix 0 = the input exactly, delayed). Level acts on Cortex's sound only.
+- One second after the input stops (the track's clips end, monitoring ends) and the sound has died, the pipeline goes idle
+  and costs nothing.
+- CPU, cloud x64: audio in, Live, GRU 128: 0.87 % of one core (Studio computes the NSDF over the whole range: more).
 
 ## The display report (for CX-U2)
 
@@ -66,7 +87,7 @@ nothing while idle.
 | 2 | voices sounding |
 | 3 | f0 of the newest voice, Hz (0 when none) |
 | 4 | its loudness input, dB (-100 when none) |
-| 5 | latency, ms (0 for MIDI; CX-E2 fills it for audio in) |
+| 5 | latency, ms (0 for MIDI; audio in: the fixed delay + Live's two periods of the current note) |
 | 6 | morph in use (0..1; 0 without Model B) |
 | 7 | harmonics in use (the highest one that is not zero) |
 | 8..29 | the 64 harmonic amplitudes as bytes, 3 per number (`b0 + 256 b1 + 65536 b2`), byte = 255 * clamp((dB + 80) / 80) |

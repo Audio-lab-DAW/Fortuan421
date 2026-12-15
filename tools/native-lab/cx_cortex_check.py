@@ -55,5 +55,36 @@ bi = render({"preset": "cortex", "ma": "psy-bass"}, notes, True)
 check(own and own == bi, "a project's own model file (mafile, next to the scene) plays like the built-in copy of the same file")
 z = render({"preset": "cortex", "ma": "no-such-model"}, notes)
 check(z and max(abs(v) for v in z) == 0, "a missing model: the track is silent and the song still renders")
+
+# ---- task CX-E2 (alengine 1.51): Cortex as an effect on an audio track (Effect mode: the track's own sound is its input) ----
+def wav_write(path, x):
+    d = struct.pack('<%df' % (2 * len(x)), *[v for v in x for _ in (0, 1)])
+    open(path, 'wb').write(b'RIFF' + struct.pack('<I', 36 + len(d)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 3, 2, SR, SR * 8, 8, 32) + b'data' + struct.pack('<I', len(d)) + d)
+def render_audio(inst, src, secs=3):
+    nr[0] += 1; p = os.path.join(out, 'a%d.json' % nr[0]); w = os.path.join(out, 'a%d.wav' % nr[0])
+    sc = {"sr": SR, "quantum": 128, "bpm": BPM, "frames": SR * secs, "master": 1, "masterFx": [],
+          "nodes": [{"id": "a", "kind": "audio", "inst": inst, "in": src, "vol": 1, "pan": 0, "fx": []}], "inputs": {"@master": [{"from": "a"}]}}
+    json.dump(sc, open(p, 'w'))
+    r = subprocess.run([albus, p, w], capture_output=True, text=True)
+    if r.returncode: check(False, 'albus renders the audio-track scene', r.stderr[-400:]); return []
+    b = open(w, 'rb').read(); i = b.index(b'data'); n = int.from_bytes(b[i + 4:i + 8], 'little'); x = struct.unpack('<%df' % (n // 4), b[i + 8:i + 8 + n]); return list(x[0::2])
+N = SR * 3; hz = 220.0
+sig = [0.0] * N
+for i in range(int(.5 * SR), int(2.0 * SR)):
+    t = i / SR; e = min(1.0, (t - .5) / .02) * min(1.0, (2.0 - t) / .05)
+    sig[i] = .15 * e * sum(math.sin(2 * math.pi * k * hz * t) / k for k in range(1, 8))
+wav_write(os.path.join(out, 'voice.wav'), sig)
+eff = {"preset": "cortex", "ma": "proxima-beam", "src": "Audio", "lat": "Live", "mix": 100}
+A = render_audio(eff, 'voice.wav')
+if A:
+    pk = max(abs(v) for v in A); fin = all(math.isfinite(v) for v in A)
+    seg = A[int(1.0 * SR):int(1.5 * SR)]; z = sum(1 for i in range(1, len(seg)) if (seg[i - 1] < 0) != (seg[i] < 0)) / 2 / .5
+    check(fin and .01 < pk < 1.5, "Cortex on an audio track plays from the track's sound (Effect mode)", {"peak": round(pk, 3)})
+    check(max(abs(v) for v in A[:int(.45 * SR)]) < 1e-4 and max(abs(v) for v in A[int(2.6 * SR):]) < 1e-3, "silent before the sound and after it")
+    check(abs(1200 * math.log2(max(z, 1) / hz)) < 50, "it plays the track's pitch (zero crossings)", {"Hz": round(z, 1)})
+D = render_audio(dict(eff, mix=0), 'voice.wav')
+if D:
+    lag = next((i for i, v in enumerate(D) if abs(v) > 1e-9), -1) - next(i for i, v in enumerate(sig) if abs(v) > 1e-9)
+    check(lag >= 0 and abs(lag - 213) <= 2 and max(abs(D[i + lag] - sig[i]) for i in range(N - lag)) < 1e-6, "Mix 0 = the track's sound, delayed by the reported latency (213 samples, Live at 48 kHz)", {"lag": lag})
 print('cx_cortex_check: %d/%d' % (sum(res), len(res)))
 sys.exit(0 if all(res) else 1)
