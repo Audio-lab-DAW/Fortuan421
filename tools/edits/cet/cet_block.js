@@ -53,7 +53,11 @@ function cetOver(g){const A=cetAct();if(!A){CET.fid='';return}const Q=cetGeo(A.t
   g.save();g.beginPath();g.rect(X0,AY,arrW+40,1e5);g.clip();
   for(const T of[Q.R,Q.L]){if(T.s<0&&Q.G0.x<X0-1)continue;const G=T.s>0?Q.GN:Q.G0,isS=A.drag?A.side===T.s:hs===T.s,zon=A.drag||hzz;
     const st=k=>!zon?'idle':(isS&&zon===k?'on':'dim');cetLine(g,G,T,F,st('res'));
-    cetTab(g,T,F,Q.Z,st('rep'),A.drag==='rep'&&isS&&A.C?cetCount(A.C):null)}
+    /* 15 Dec (Ilja, 2nd ask): the tab must read as part of the clip, behind it, never over it. The fill is painted only OUTSIDE the clip's own rounded
+       shape (even-odd clip, 0.75 px inset so no seam shows): it fills the notch of the clip's rounded corner and the part sticking out, and never
+       covers the clip's name or wave. Both tabs are painted in this one pass, so they always appear in the same frame. */
+    g.save();const cr=TH.cr??4,gw=G.w-(typeof cgHp==='function'?cgHp():0);g.beginPath();g.rect(G.x-80,G.y-60,gw+160,G.h+120);g.roundRect(G.x+.75,G.y+.75,Math.max(1,gw-1.5),Math.max(1,G.h-1.5),Math.max(0,cr-.75));g.clip('evenodd');
+    cetTab(g,T,F,Q.Z,st('rep'),A.drag==='rep'&&isS&&A.C?cetCount(A.C):null);g.restore()}
   g.restore()}
 {const _x=drawXfades;drawXfades=function(g,w,h){const r=_x.apply(this,arguments);try{cetOver(g)}catch(e){console.error('Fortuan clip edge tabs',e)}return r}}
 /* the CHL hover hint (dotted line, pads) is replaced */
