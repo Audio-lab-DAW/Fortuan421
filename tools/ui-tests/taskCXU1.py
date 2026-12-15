@@ -48,7 +48,7 @@ with sync_playwright() as p:
     ok(r['lanes'] >= 25, 'parameters are automatable', r['lanes'])
     ok(r['ready0'] is False and r['pk'] < 1e-6, 'engine not ready: no sound, no fake sound', [r['ready0'], r['pk']])
     ok(r['saved'] == ['psy-bass', 'proxima-beam', 40, 'On', -1, 'My cello'], 'values and models save with the project', r['saved'])
-    ok(r['def'] and 'not built yet' in r['desc'], 'device description says the engine is not built', r['desc'])
+    ok(r['def'] and 'not built yet' not in r['desc'] and '421Thalamus' in r['desc'], 'device description names 421Thalamus, no engine-not-built text', r['desc'])
     # the picture says the engine is not ready; then ready when the engine answers caps with cortex
     pg.wait_for_timeout(500)
     a = R("(()=>{const c=fxin.querySelector('canvas.phiviz');return c?c.toDataURL().length:0})()")
