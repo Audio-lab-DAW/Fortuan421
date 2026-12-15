@@ -119,7 +119,7 @@ function uhxOpen(dir,anchor){if(!UHX.on())return false;uhxClose();try{if(!ctxm.h
  let w=UHX.el;if(!w){w=UHX.el=document.createElement('div');w.id='uhx';w.setAttribute('role','menu');w.hidden=true;document.body.appendChild(w);
   w.addEventListener('wheel',e=>e.stopPropagation(),{passive:true});w.addEventListener('pointerdown',e=>e.stopPropagation());
   addEventListener('pointerdown',e=>{if(!w.hidden&&!w.contains(e.target))uhxClose()},true);addEventListener('keydown',e=>{if(!w.hidden&&e.key==='Escape'){e.stopPropagation();uhxClose()}},true);addEventListener('blur',()=>uhxClose());
-  try{const cs=getComputedStyle(ctxm);w.style.background=cs.backgroundColor;w.style.backdropFilter=cs.backdropFilter;w.style.webkitBackdropFilter=cs.backdropFilter;w.style.borderColor=cs.borderTopColor}catch(e){}}
+  try{const cs=getComputedStyle(ctxm),m=/rgba?\(([^,]+),([^,]+),([^,)]+)/.exec(cs.backgroundColor);if(m)w.style.background='rgb('+m[1]+','+m[2]+','+m[3]+')';w.style.borderColor=cs.borderTopColor}catch(e){}/* solid, no blur (CPU rules) */}
  const stack=dir<0?UNDO:REDO,n=stack.length,z=ZOOM||1;
  w.innerHTML='<div class="uhh"><span>'+(dir<0?'Undo history':'Redo history')+'</span><small>'+n+' step'+(n===1?'':'s')+'</small></div><div class="uhl" tabindex="-1"><div class="uhnow"><i></i><span>Now</span><i></i></div></div>'+(dir<0&&n>=xtV('edit.undoSteps',80)?'<button type="button" class="uhf">Older steps are in the Time Machine</button>':'');
  const L=w.querySelector('.uhl'),rows=[];
@@ -142,12 +142,12 @@ function uhxOpen(dir,anchor){if(!UHX.on())return false;uhxClose();try{if(!ctxm.h
 {const _um=undoMenu;undoMenu=function(x,y,dir,anchor){if(UHX.on()&&uhxOpen(dir||-1,anchor||document.getElementById('bUndo')))return;return _um.apply(this,arguments)}}
 document.addEventListener('contextmenu',e=>{if(!UHX.on())return;const b=e.target.closest&&e.target.closest('#bUndo,#bRedo,#bTM');if(!b)return;e.preventDefault();e.stopPropagation();uhxOpen(b.id==='bRedo'?1:-1,b)},true);
 {const st=document.createElement('style');st.id='uhxCss';st.textContent=
- 'html body #uhx{position:fixed;z-index:2147481100;width:380px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;border:1px solid rgba(255,255,255,.14);border-radius:11px;padding:4px;box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);background:#1b1d23;color:var(--ov-in,#e6e8ee);font-size:12px;line-height:1.25}'+
+ 'html body #uhx{position:fixed;z-index:2147481100;width:380px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;border:1px solid rgba(255,255,255,.14);border-radius:11px;padding:4px;outline:1px solid rgba(0,0,0,.45);background:#1b1d23;color:var(--ov-in,#e6e8ee);font-size:12px;line-height:1.25}'+
  '#uhx[hidden]{display:none}'+
  '#uhx .uhh{display:flex;align-items:baseline;justify-content:space-between;padding:5px 9px 4px;font-size:11px;font-weight:600;letter-spacing:.02em;color:color-mix(in srgb,currentColor 70%,transparent)}#uhx .uhh small{font-weight:400;font-size:10.5px}'+
  '#uhx .uhl{overflow-y:auto;overscroll-behavior:contain;min-height:0;flex:1 1 auto;scrollbar-width:thin;padding-right:1px}'+
  '#uhx .uhnow{display:flex;align-items:center;gap:7px;padding:2px 9px 4px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:color-mix(in srgb,currentColor 55%,transparent)}#uhx .uhnow i{flex:1;height:1px;background:currentColor;opacity:.45}#uhx .uhnow i:first-child{flex:0 0 10px}'+
- '#uhx .uhr{display:grid;grid-template-columns:18px minmax(0,1fr) auto;column-gap:9px;row-gap:1px;align-items:center;width:100%;padding:4px 9px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;box-shadow:none;margin:0;min-height:0;height:auto;line-height:1.25}'+
+ '#uhx .uhr{all:unset;box-sizing:border-box;display:grid;grid-template-columns:18px minmax(0,1fr) auto;column-gap:9px;row-gap:1px;align-items:center;width:100%;padding:4px 9px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;line-height:1.25}'+
  '#uhx .uhr:hover,#uhx .uhr:focus-visible{background:rgba(255,255,255,.08);outline:none}#uhx .uhr.uhw:not(:hover){background:rgba(255,255,255,.035)}'+
  '#uhx .uhi{grid-row:1/3;display:grid;place-items:center;width:18px;height:18px;background:none;filter:drop-shadow(0 1px 0 rgba(0,0,0,.35))}'+
  '#uhx .uht{display:flex;gap:6px;min-width:0;white-space:nowrap}#uhx .uht b{font-weight:600;flex:none}#uhx .uhn{overflow:hidden;text-overflow:ellipsis;color:color-mix(in srgb,currentColor 82%,transparent)}'+
