@@ -1,0 +1,6 @@
+# Cortex lab (task CX-L1). All open source: PyTorch BSD-3, numpy/scipy BSD-3, SwiftF0 MIT, pyarrow Apache-2.
+torch>=2.5
+numpy>=2.0
+scipy>=1.13
+swift-f0>=0.3
+pyarrow>=15

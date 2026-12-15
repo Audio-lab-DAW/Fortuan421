@@ -1,0 +1,36 @@
+{
+ "base": {
+  "bytes": 358112,
+  "loss": 7.4513,
+  "minutes": 37.2
+ },
+ "proxima-beam": {
+  "bytes": 345280,
+  "loss": 9.1299,
+  "tune_minutes": 9.1,
+  "torch_vs_numpy_raw": 2.6592536972458447e-06
+ },
+ "psy-bass": {
+  "bytes": 345264,
+  "loss": 8.5599,
+  "tune_minutes": 9.5,
+  "torch_vs_numpy_raw": 3.7045282468284313e-06
+ },
+ "base-light": {
+  "bytes": 115424,
+  "loss": 8.2189,
+  "minutes": 36.1
+ },
+ "proxima-beam-light": {
+  "bytes": 108736,
+  "loss": 9.4711,
+  "tune_minutes": 8.6,
+  "torch_vs_numpy_raw": 2.0761610750597015e-06
+ },
+ "psy-bass-light": {
+  "bytes": 108720,
+  "loss": 9.3683,
+  "tune_minutes": 9.3,
+  "torch_vs_numpy_raw": 2.6972566260496933e-06
+ }
+}
