@@ -5,8 +5,8 @@
   "new canvas": 115,
   "MutationObserver": 62,
   "ResizeObserver": 61,
-  "getComputedStyle": 113,
-  "getBoundingClientRect": 513,
+  "getComputedStyle": 116,
+  "getBoundingClientRect": 515,
   "box-shadow": 676,
   "blur filter": 13,
   "backdrop-filter": 38,
@@ -16,13 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-12",
-   "why": "PR SFB (Settings rebuild): box-shadow:none resets inside the new Settings window; no new shadow is drawn",
-   "diff": {
-    "box-shadow": 2
-   }
-  },
   {
    "when": "2026-12-12",
    "why": "TME: one head-only style observer (idle unless a light theme is on) and the words box-shadow in the colour table, no new shadows",
@@ -316,6 +309,14 @@
    "why": "task KRW: ring ink box and value width read once at the start of a dial turn, not per frame",
    "diff": {
     "getBoundingClientRect": 3
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "task MXO: the strips' overhang check measures only awake strips plus one of each build (far fewer reads at run time); the code lines are new",
+   "diff": {
+    "getComputedStyle": 3,
+    "getBoundingClientRect": 2
    }
   }
  ]

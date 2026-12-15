@@ -9240,7 +9240,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.526',BUILD='15 December 2026';
+const VERSION='1.527',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -75659,6 +75659,63 @@ const ISL={a:false,ms:0,n:0,card:null,
  '';document.head.appendChild(st)}
 try{ISL.init()}catch(e){console.error('ISL',e)}
 /* ===== end task ISL ===== */
+/* ===== task MXO (Ilja, 15 Dec 2026: "Can we do all of those?", the seven Mixer speed-ups) =====
+   Opening the Mixer and playing with it open were the slowest steps of benchmark B1. Measured headless (Heavy song, 64 tracks, playing):
+   one open ran the size fit 8 times, and each fit restyled the whole Mixer (~6,500 elements) twice, because the sizes (--fh, --sh,
+   --fxh, --mxzTop) were custom properties on .mxs that every element inside inherits; then the light engine relit all 64 strips.
+   1+2. Off-screen strips are put to sleep (class mxoOff: content-visibility hidden, so the browser skips their style, layout and paint,
+        and the light engine leaves them out of the Mixer room). They wake as they scroll into view (one strip of margin each side).
+        The look of what is on screen is unchanged. UI.mxoCull=false = old.
+   2b.  The size values live in one small style sheet on the elements that use them (.fwrap, .slot, .mxi, master) instead of on .mxs (and --msq/--msqh of the square pictures instead of on #mixWin), so
+        a fit restyles ~200 elements, not ~6,500. Code reading or writing ms.style '--fh' etc. keeps working (the .mxs style object
+        answers from the sheet). UI.mxoVar=false = old (takes effect at the next Mixer open).
+   3.   The light engine relights only the Mixer's rooms when the Mixer changes size (it relit every room of the app 5 times per open).
+   UI.mxoX=false = all of task MXO off. Counters: MXO_HOOKS.n(). */
+const MXO={v:{},st:null,n:{fit:0,cull:0,wake:0,sleep:0},sl:0};
+function mxoOn(k){return UI.mxoX!==false&&(!k||UI['mxo'+k]!==false)}
+const MXO_K={'--fh':'#mixWin .mxs .mxf .fwrap','--sh':'#mixWin .mxs .mxi .slot','--fxh':'#mixWin .mxs .mxi','--mxzTop':'#mixWin .mxs>.mx.master'},
+ MXO_KW={'--msq':'#mixWin .mx:not(.master) .mxv','--msqh':'#mixWin .mx:not(.master) .mxv'},MXO_SEL=Object.assign({},MXO_K,MXO_KW);
+/* one small sheet per value: changing --fh restyles only the fader wraps, not the slots or pictures */
+function mxoCss(){for(const k in MXO_SEL){let e=MXO.st&&MXO.st[k];const v=MXO.v[k],t=v?'html body '+MXO_SEL[k]+'{'+k+':'+v+'}':'';
+  if(!e){if(!t)continue;MXO.st=MXO.st||{};e=MXO.st[k]=document.createElement('style');e.id='mxoVar'+k.slice(2)}if(!e.isConnected)document.head.appendChild(e);if(e.textContent!==t)e.textContent=t}}
+function mxoVarHook(el,K){if(!el||el._mxoV)return;el._mxoV=1;const st=el.style,set=st.setProperty,get=st.getPropertyValue,rem=st.removeProperty;
+  st.setProperty=function(k,v,p){if(k in K){v=v==null?'':String(v);if(!v){if(k in MXO.v){delete MXO.v[k];mxoCss()}return}if(MXO.v[k]!==v){MXO.v[k]=v;mxoCss()}return}return set.call(this,k,v,p)};
+  st.getPropertyValue=function(k){if(k in K)return MXO.v[k]||'';return get.call(this,k)};
+  st.removeProperty=function(k){if(k in K){const o=MXO.v[k]||'';if(k in MXO.v){delete MXO.v[k];mxoCss()}return o}return rem.call(this,k)}}
+function mxoHook(ms){if(!ms||ms._mxo)return;ms._mxo=1;
+  if(mxoOn('Var')){mxoVarHook(ms,MXO_K);mxoVarHook(ms.closest('#mixWin'),MXO_KW)}
+  ms.addEventListener('scroll',()=>{MXO.sl=ms.scrollLeft;mxoCull(ms,true)},{passive:true})}
+/* which strips are on screen: exact (offsets, after a fit or on scroll) or, before the first layout, an estimate from the saved scroll and the screen width */
+function mxoCull(ms,exact){if(!ms)return;const S0=ms.querySelectorAll(':scope>.mx[data-id]:not(.master)');
+  if(!mxoOn('Cull')){for(const e of S0)if(e.classList.contains('mxoOff'))e.classList.remove('mxoOff');return}
+  MXO.n.cull++;const w=ms.closest('#mixWin'),cmp=!!(w&&w.classList.contains('mxcmp'));let L,R;
+  if(exact){L=ms.scrollLeft;R=L+ms.clientWidth}else{L=MXO.sl||0;R=L+innerWidth/(ZOOM||1)}
+  const pw=(cmp?46:(mxsO().w||96))+4;
+  for(let i=0;i<S0.length;i++){const e=S0[i];let x0,x1;if(exact){x0=e.offsetLeft;x1=x0+e.offsetWidth}else{x0=8+i*pw;x1=x0+pw}
+    const off=x1<L-pw||x0>R+pw;if(off!==e.classList.contains('mxoOff')){e.classList.toggle('mxoOff',off);MXO.n[off?'sleep':'wake']++}}}
+function mxoRoom(){try{const r=window.LSP_HOOKS&&LSP_HOOKS.roomOf&&LSP_HOOKS.roomOf('#mixWin .mxs');if(r){const c=mxoOn('Cull')?'.mx.mxoOff':'';if(r.cull!==c){r.cull=c;LSP_HOOKS.touch&&LSP_HOOKS.touch(document.querySelector('#mixWin .mxs'))}}}catch(e){}}
+{const st=document.createElement('style');st.id='mxoCss';st.textContent='html body #mixWin .mxs>.mx.mxoOff{content-visibility:hidden}';document.head.appendChild(st)}
+{const _f=mxFit;mxFit=function(){if(!mxoOn())return _f.apply(this,arguments);const w=document.getElementById('mixWin'),ms=w&&!w.hidden&&w.querySelector('.mxs');
+  if(ms){mxoHook(ms);if(!ms._mxoC){ms._mxoC=1;mxoCull(ms,false);mxoRoom()}}MXO.n.fit++;const r=_f.apply(this,arguments);
+  if(ms&&ms.isConnected)try{mxoCull(ms,true)}catch(e){console.error('task MXO',e)}return r}}
+{const _r=renderMixer;renderMixer=function(){const r=_r.apply(this,arguments);if(mxoOn()){const ms=document.querySelector('#mixWin .mxs');if(ms)mxoHook(ms)}return r}}
+/* the strips' overhang checks (task UF ufMxOver, task MSQ msqSlack) read every child of every strip, which woke every sleeping strip.
+   Strips built the same way (same children, same number of slots and sends) measure the same, so only the awake strips plus one strip
+   of each other build are read (a sleeping one is laid out on its own for that read, nothing else wakes) */
+function mxoSig(mx){let k='';for(const c of mx.children)k+=c.tagName+'.'+c.className+':'+c.childElementCount+(c.classList.contains('mxi')?'/'+c.getElementsByClassName('slot').length:'')+'|';return k}
+function mxoMeasured(ms){const all=ms.querySelectorAll(':scope>.mx[data-id]:not(.master)'),seen=new Set(),out=[],late=[];
+  for(const e of all){if(e.classList.contains('mxoOff'))late.push(e);else{seen.add(mxoSig(e));out.push(e)}}
+  for(const e of late){const k=mxoSig(e);if(!seen.has(k)){seen.add(k);out.push(e)}}return out}
+function mxoOver(ms,z){let n=-1e9;for(const mx of mxoMeasured(ms)){const r=mx.getBoundingClientRect(),pb=parseFloat(getComputedStyle(mx).paddingBottom)||0;
+    for(const c of mx.children){if(!c.offsetParent&&getComputedStyle(c).display==='none')continue;const p=getComputedStyle(c).position;if(p==='absolute'||p==='fixed')continue;n=Math.max(n,(c.getBoundingClientRect().bottom-(r.bottom-pb*z))/z)}}return n}
+{const _o=ufMxOver;ufMxOver=function(ms){if(!mxoOn('Cull')||!ms||!ms.querySelector(':scope>.mx.mxoOff'))return _o.apply(this,arguments);const n=mxoOver(ms,ZOOM||1);return n===-1e9?0:Math.max(0,n)}}
+{const _s=msqSlack;msqSlack=function(ms){if(!mxoOn('Cull')||!ms||!ms.querySelector(':scope>.mx.mxoOff'))return _s.apply(this,arguments);const n=mxoOver(ms,ZOOM||1);return n===-1e9?0:-n}}
+/* the light engine relit every room (track headers ~80 ms each at Heavy) whenever any room changed size; the Mixer floats over the others,
+   so its resizes (5 while it opens) relight only the Mixer's own rooms. UI.mxoLro=false = old */
+function mxoRoMix(ents,rooms){if(!mxoOn('Lro')||!ents||!ents.length)return null;const w=document.getElementById('mixWin');if(!w)return null;
+  for(const en of ents)if(!w.contains(en.target))return null;return rooms.filter(r=>r.el&&r.el.isConnected&&w.contains(r.el))}
+window.MXO_HOOKS={roMix:mxoRoMix,n:()=>Object.assign({},MXO.n,{v:Object.assign({},MXO.v),off:document.querySelectorAll('#mixWin .mx.mxoOff').length}),cull:mxoCull};
+/* ===== end of task MXO ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
@@ -75965,7 +76022,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  [0,90,180,270].forEach((az,i)=>{const m='var(--m),'+lobe((az+270)%360);css+='.lspL .lspG>b:nth-child('+(i+1)+'){background-image:'+tile(az)+';-webkit-mask-image:'+m+';mask-image:'+m+';-webkit-mask-composite:source-in;mask-composite:intersect}'});
  st.textContent=css;document.head.appendChild(st);
  let tA=0,tB=0;const seen=new WeakSet();
- window.LSP_HOOKS=Object.assign(window.LSP_HOOKS||{},{material(sel,kind){LSP_MAT.unshift([kind==='glass'?'glass':'matte',sel]);lspDirty()},relief(sel,h){LSP_MAP.unshift([sel,+h||0]);RCV=LSP_MAP.map(m=>m[0]).join(',');lspDirty()},map:()=>LSP_MAP.map(m=>m.slice()),refresh(){lspDirty()},touch(el){/* task OMT: a lamp of one room relights that room only */if(el&&el.nodeType===1&&UI.omtLsp!==false){const r=ROOMS.find(q=>{const f=document.querySelector(q.sel);return !!f&&f.contains(el)});if(r){lspSoon(r);return}}lspSoon()},room(o){/* task P1P: a room of another lane (a window of its own) */if(o&&o.sel&&!ROOMS.some(r=>r.sel===o.sel))ROOMS.push(o);lspDirty()}});
+ window.LSP_HOOKS=Object.assign(window.LSP_HOOKS||{},{material(sel,kind){LSP_MAT.unshift([kind==='glass'?'glass':'matte',sel]);lspDirty()},relief(sel,h){LSP_MAP.unshift([sel,+h||0]);RCV=LSP_MAP.map(m=>m[0]).join(',');lspDirty()},map:()=>LSP_MAP.map(m=>m.slice()),refresh(){lspDirty()},touch(el){/* task OMT: a lamp of one room relights that room only */if(el&&el.nodeType===1&&UI.omtLsp!==false){const r=ROOMS.find(q=>{const f=document.querySelector(q.sel);return !!f&&f.contains(el)});if(r){lspSoon(r);return}}lspSoon()},roomOf(sel){/* task MXO: a room's settings object (cull) */return ROOMS.find(r=>r.sel===sel)||null},room(o){/* task P1P: a room of another lane (a window of its own) */if(o&&o.sel&&!ROOMS.some(r=>r.sel===o.sel))ROOMS.push(o);lspDirty()}});
  let RCV=LSP_MAP.map(m=>m[0]).join(',');
  /* task LSP 8: is this button lit, and in which colour? Read from its own paint (first colour of its gradient, else its background); kept per button until its class changes */
  const paint=new WeakMap(),SHP=new WeakMap();let epoch=0;
@@ -76002,7 +76059,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  function lspGrad(L,R,a,w,reach,k){/* one lamp seen from one box: full strength over the lamp itself, then an exponential fall */
   const rx=L.w/2+reach,ry=L.h/2+reach,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));let s='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+(L.x+L.w/2-R.x).toFixed(1)+'px '+(L.y+L.h/2-R.y).toFixed(1)+'px,'+mix(a,w)+' '+(c0*100).toFixed(1)+'%';
   for(const u of [.15,.3,.45,.6,.8])s+=','+mix(a*Math.exp(-(k||3.4)*u),w)+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return s+',transparent 100%)'}
- function lspRoom(room){const fx=document.querySelector(room.sel);if(!fx)return;if(fx.classList.contains('uvz')&&room.lay&&room.lay.isConnected)return;/* task LSP 25: a pinch holds the header; its lights follow the rows (lspUv) */if(room.el!==fx){room.el=fx;room.lay=null;lspWatch(room,fx)}let lay=room.lay&&room.lay.isConnected&&room.lay.parentElement===fx?room.lay:fx.querySelector(':scope>.lspL');let els=fx.querySelectorAll((room.lit||GEN)+','+FRAME);if(room.skip)els=[...els].filter(e=>!e.closest(room.skip));/* task WCE 1f hook (Ilja 14 Dec 23:40): room.ext names containers outside this room whose lamps also light it (the Mixer tab catches the strips' light); only lamps within reach count, measured only when this room is relit */if(room.ext){const f0=fx.getBoundingClientRect(),xs=[];for(const c of document.querySelectorAll(room.ext))for(const e of c.querySelectorAll(GEN+','+FRAME)){if(room.skip&&e.closest(room.skip))continue;const r=e.getBoundingClientRect();if(r.width&&Math.max(f0.left-r.right,r.left-f0.right,f0.top-r.bottom,r.top-f0.bottom)<REACH)xs.push(e)}if(xs.length)els=[...els,...xs]}const flats=fx.matches(FLAT)?[fx]:(room.own?[fx]:[]).concat([...fx.querySelectorAll(FLAT)]);
+ function lspRoom(room){const fx=document.querySelector(room.sel);if(!fx)return;if(fx.classList.contains('uvz')&&room.lay&&room.lay.isConnected)return;/* task LSP 25: a pinch holds the header; its lights follow the rows (lspUv) */if(room.el!==fx){room.el=fx;room.lay=null;lspWatch(room,fx)}let lay=room.lay&&room.lay.isConnected&&room.lay.parentElement===fx?room.lay:fx.querySelector(':scope>.lspL');let els=fx.querySelectorAll((room.lit||GEN)+','+FRAME);if(room.skip)els=[...els].filter(e=>!e.closest(room.skip));if(room.cull)els=[...els].filter(e=>!e.closest(room.cull));/* task MXO: sleeping (off-screen) Mixer strips *//* task WCE 1f hook (Ilja 14 Dec 23:40): room.ext names containers outside this room whose lamps also light it (the Mixer tab catches the strips' light); only lamps within reach count, measured only when this room is relit */if(room.ext){const f0=fx.getBoundingClientRect(),xs=[];for(const c of document.querySelectorAll(room.ext))for(const e of c.querySelectorAll(GEN+','+FRAME)){if(room.skip&&e.closest(room.skip))continue;const r=e.getBoundingClientRect();if(r.width&&Math.max(f0.left-r.right,r.left-f0.right,f0.top-r.bottom,r.top-f0.bottom)<REACH)xs.push(e)}if(xs.length)els=[...els,...xs]}let flats=fx.matches(FLAT)?[fx]:(room.own?[fx]:[]).concat([...fx.querySelectorAll(FLAT)]);if(room.cull)flats=flats.filter(e=>e===fx||!e.closest(room.cull));
   if(!els.length&&!flats.length){if(lay&&lay.firstChild)lay.replaceChildren();return}
   const GN=room.gain||1,FAR=room.far||1,fr=fx.getBoundingClientRect(),k=(fx.offsetWidth&&fr.width/fx.offsetWidth)||1,ox=fr.left+fx.clientLeft*k,oy=fr.top+fx.clientTop*k,sx=fx.scrollLeft,sy=fx.scrollTop,cache=new Map(),
    loc=r=>({x:(r.left-ox)/k+sx,y:(r.top-oy)/k+sy,w:r.width/k,h:r.height/k}),
@@ -76042,7 +76099,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    b.krw=el._krwR||null;/* task KRW: a dial's lamp lights only its own row screen */b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));b.i=Ls.length;Ls.push(b)}
   {const lit=new Set(Ls.map(l=>l.el)),C=[],ALL=[];
    /* everything in relief near a lamp, measured once */
-   for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL'))continue;const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;
+   for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL')||(room.cull&&el.closest(room.cull)))continue;const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;
     /* task LSP 24 (Ilja, 9 Dec 01:14): a control hidden or cut off by its clipping parent (a header row that no longer fits, while zooming or
        with an automation lane open) is not lit: its highlight and shadow showed as ghost boxes below the header. Lit only when (almost) whole. */
     {const cv=lspClip(el,r0,fx,cache);if(!cv||cv.w*cv.h<r0.width*r0.height*.97)continue}
@@ -76158,7 +76215,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    /* task LSP 8: where no light falls, a matte surface still shows its grain, flat and very faint; every control and every drawn display on it is cut out */
    /* it is worked out again only when the room's layout has changed */
    if(room.flat&&!room.flatDirty)for(const s of room.flat)out.push(s);else{const k0=out.length;
-   const GLS=LSP_MAT.filter(m=>m[0]==='glass').map(m=>m[1]).join(','),scr=[];for(const cv of fx.querySelectorAll('canvas')){const r=cv.getBoundingClientRect();if(r.width>3&&r.height>3)scr.push(Object.assign(loc(r),{el:cv}))}
+   const GLS=LSP_MAT.filter(m=>m[0]==='glass').map(m=>m[1]).join(','),scr=[];for(const cv of fx.querySelectorAll('canvas')){if(room.cull&&cv.closest(room.cull))continue;const r=cv.getBoundingClientRect();if(r.width>3&&r.height>3)scr.push(Object.assign(loc(r),{el:cv}))}
    for(const sfE of flats){if(sfE.closest('.lspL'))continue;const r=sfE.getBoundingClientRect();if(r.width<8||r.height<8)continue;let gl=false;if(!(sfE===fx&&room.own))for(let p=sfE;p&&p!==fx.parentElement;p=p.parentElement){if(p.matches(GLS)||p.dataset.lsp==='glass'){gl=true;break}if(p===fx)break}if(gl)continue;
     const g=loc(r),sub=[];for(const e of sfE.querySelectorAll(GLS+',[data-lsp="glass"]')){const q=e.getBoundingClientRect();if(q.width>3&&q.height>3)sub.push(Object.assign(loc(q),{el:e}))}
     const list=sub.concat(scr.filter(c=>c.w*c.h<g.w*g.h*.6),ALL,sfE===fx&&room.own?flats.filter(f=>f!==fx).map(f=>Object.assign(loc(f.getBoundingClientRect()),{el:f})):[]).filter(b=>sfE.contains(b.el)).map(b=>b.el.classList&&b.el.classList.contains('fm')&&b.el.closest('#mixWin')?Object.assign({},b,{x:b.x-2.5,y:b.y-2.5,w:b.w+5,h:b.h+5}):b);
@@ -76192,7 +76249,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
     lights were placed one frame later, by then for rows that had moved again. Now a room that changed size is relit right here, after this
     frame's layout and before its paint, so the lights move in the same frame as the rows. No extra work: the same pass, only earlier; the
     other rooms still go in the next frame as before. */
- function lspRO(ents){for(const q of ROOMS)q.flatDirty=true;lspSoon();for(const en of ents){const r=ROOMS.find(q=>q.el===en.target);if(!r||!r.el.isConnected)continue;
+ function lspRO(ents){const mxoR=window.MXO_HOOKS&&MXO_HOOKS.roMix&&MXO_HOOKS.roMix(ents,ROOMS);/* task MXO: the Mixer window (it floats) resized: only its own rooms are relit */if(mxoR){for(const q of mxoR){q.flatDirty=true;lspSoon(q)}}else{for(const q of ROOMS)q.flatDirty=true;lspSoon()}for(const en of ents){const r=ROOMS.find(q=>q.el===en.target);if(!r||!r.el.isConnected)continue;
    r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
  const ro=new ResizeObserver(lspRO),own=n=>n&&n.nodeType===1&&(n.classList.contains('lspL')||!!(n.closest&&n.closest('.lspL'))),
   ctl=n=>n.nodeType===1&&!own(n)&&(n.tagName==='BUTTON'||n.classList.contains('dev')||n.classList.contains('kn')||n.classList.contains('slot')||!!(n.querySelector&&n.querySelector('button,.kn'))),

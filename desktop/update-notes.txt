@@ -9,3 +9,4 @@ v1.377 Updates window: "New since" lists every change as its own bullet in a scr
 v1.368 Automation lanes: the ✕ now really removes the automation (asks first, next to the lane): Remove deletes its dots and envelopes, so the Map and the sound no longer show or play it (⌘Z brings it back); Archive keeps it in the clip dock's Archive to bring back later.
 v1.367 Updates window: Installed and Newest now show the release name next to the number (1.367 · Axolotl), and a running download never says "You are up to date".
 v1.343 Audio clips: the solid wave now shows how loud the audio sounds, with the peaks as a faint outline behind it, so a steady bass looks big and a thin, spiky stem looks small. Quiet clips still zoom in only while you hover them.
+1.527: opening the Mixer is much lighter: strips scrolled out of view sleep, a size fit restyles only what changed, and the rest of the app is no longer relit while the Mixer opens
