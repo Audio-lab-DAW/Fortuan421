@@ -5820,8 +5820,10 @@ const WRPON=new Map(),WRPLAST=new Map(),WRPDR=new Map()/* task WRP2: drum score 
 // chs: array of Float32Array channels (same length), sr: sample rate,
 // pts: [{s, t}] sorted, s = source seconds, t = timeline seconds. First point must be {s:0,t:0}.
 // Returns channels of length round(last.t * sr).
-function warpRender(chs, sr, pts) {
-  const W = 1024, H = 512, D = 256, DS = 4, DD = 64;     // grain, hop, search, decimation
+function warpRender(chs, sr, pts, o) {
+  /* task WFX stage 5: o.g = grain in ms (Smooth = Tones' Grain size, Texture), o.tex = Texture (no search, o.f = Flux 0..1 scatters the grains) */
+  const W = o && o.g ? Math.max(256, Math.min(8192, Math.pow(2, Math.round(Math.log2(o.g * sr / 1000))))) : 1024, H = W / 2, D = W / 4, DS = 4, DD = W / 16;     // grain, hop, search, decimation
+  let rs = 12345; const rnd = () => { rs = (rs * 16807) % 2147483647; return rs / 2147483647; };
   const C = chs.length, N = chs[0].length;
   const outN = Math.round(pts[pts.length - 1].t * sr);
   const hann = new Float32Array(W);
@@ -5860,6 +5862,7 @@ function warpRender(chs, sr, pts) {
       if (cc > bestC) { bestC = cc; best = cand; }
     }
     if (Math.abs(cont - nominal) <= 1) best = cont; else if (Math.abs(rate - 1) < 1e-4) best = nominal;
+    if (o && o.tex) best = nominal + Math.round((rnd() * 2 - 1) * (o.f || 0) * W);
     for (let c = 0; c < C; c++) {
       const x = chs[c], ac = acc[c];
       for (let i = 0; i < W; i++) ac[i] += at(x, best + i) * hann[i];
@@ -5875,7 +5878,7 @@ function warpRender(chs, sr, pts) {
 /* task WRP: Beats mode (like Ableton's Beats / Logic's Slicing). The audio is cut at every warp marker and every hit; each piece
    plays at its own speed from its own start, so a hit is never smeared or doubled. A piece that has to fill more time loops its
    second half forward with short crossfades; a piece that is too long is cut with a 4 ms fade. ons = hit times (s) or null. */
-function wrpBeats(chs,sr,pts,ons){const C=chs.length,N=chs[0].length,L=pts[pts.length-1],outN=Math.round(L.t*sr),out=[];for(let c=0;c<C;c++)out.push(new Float32Array(outN));
+function wrpBeats(chs,sr,pts,ons,o){const bl=o&&o.bl||'',be=o&&o.be!=null?o.be:100;/* task WFX stage 5 */const C=chs.length,N=chs[0].length,L=pts[pts.length-1],outN=Math.round(L.t*sr),out=[];for(let c=0;c<C;c++)out.push(new Float32Array(outN));
   const S=pts.map(q=>q.s);if(ons){let j=0;for(const x of ons){if(x<=pts[0].s+.02||x>=L.s-.02)continue;while(j<pts.length-1&&pts[j].s<x-.02)j++;if(Math.abs(pts[j].s-x)<.02||(j>0&&Math.abs(pts[j-1].s-x)<.02))continue;S.push(x)}}
   S.sort((a,b)=>a-b);const T=[];let g=1;for(const x of S){while(g<pts.length-1&&pts[g].s<x)g++;const a=pts[g-1],z=pts[g];T.push(a.t+(z.t-a.t)*(x-a.s)/Math.max(1e-9,z.s-a.s))}
   const xf=Math.max(16,Math.round(sr*.004)),fi=Math.max(8,Math.round(sr*.0008));
@@ -5886,9 +5889,10 @@ function wrpBeats(chs,sr,pts,ons){const C=chs.length,N=chs[0].length,L=pts[pts.l
     for(let c=0;c<C;c++){const x=chs[c],o=out[c];
       for(let j=j0;j<tot;j++){const oi=o0+j;if(oi>=outN)break;if(oi<0)continue;let v;
         if(!loop||j<Ls-xf){const si=s0+j;v=si>=0&&si<N?x[si]:0}
-        else if(P<1){const si=s0+j;v=j<Ls&&si<N?x[si]:0}
+        else if(P<1||bl==='o'){const si=s0+j;v=j<Ls&&si<N?x[si]:0;if(bl==='o'&&j>=Ls-xf)v*=Math.max(0,(Ls-j)/xf)}
+        else if(bl==='b'){const q=j-(Ls-xf),n=Math.floor(q/Lw),r=q-n*Lw,gn=Math.pow(R,n+1),i2=n%2===0?e0+xf-1-r:ls0+r;v=q<xf?(1-q/xf)*(x[s0+j]||0)+(q/xf)*gn*(x[e0+xf-1-q]||0):gn*(i2>=0&&i2<N?x[i2]:0)}
         else{const q=j-(Ls-xf),n=Math.floor(q/P),r=q-n*P,gn=Math.pow(R,n),g1=gn*R;if(r<xf){const a=r/xf,i1=e0+r,i2=ls0+r;v=(1-a)*gn*(i1<N?x[i1]:0)+a*g1*(i2<N?x[i2]:0)}else{const i2=ls0+r;v=g1*(i2<N?x[i2]:0)}}
-        let w=j<0?(j+xf)/xf:1;if(!last&&j>=Lt-xf)w*=Math.max(0,(Lt-j)/xf);o[oi]+=v*w}}}
+        let w=j<0?(j+xf)/xf:1;if(!last&&j>=Lt-xf)w*=Math.max(0,(Lt-j)/xf);if(be<100&&j>0)w*=Math.pow(Math.max(0,1-j/Math.max(1,Lt)),(100-be)/20);o[oi]+=v*w}}}
   return out}
 /* task WRP: Re-Pitch mode (varispeed, like a turntable): speed and pitch change together, no stretching artefacts. */
 function wrpPitch(chs,sr,pts){const C=chs.length,N=chs[0].length,outN=Math.round(pts[pts.length-1].t*sr),out=[];
@@ -5970,12 +5974,12 @@ function warpQuantize(c,grid,str){if(c.notes)return;if(UI.wfxX!==false)return wf
   for(let i=1;i<P.length;i++)if(P[i].b<=P[i-1].b+.002)P[i].b=P[i-1].b+.002;changed(false);toast('Quantized '+n+' hits to '+({1:'1/4',.5:'1/8',.25:'1/16',.125:'1/32'}[grid]||grid)+(str<1?' at '+Math.round(str*100)+'%':'')+(wm?' Warp mode set to Beats so every hit stays sharp.':'')+' Undo with ⌘Z.')}
 /* Stretch the source so its detected tempo lands on the project grid: the source's beats fill its own length at that tempo. */
 function warpTempo(c,bpm){pushUndo();c.warp={mode:c.warp&&c.warp.mode,mp:c.warp&&c.warp.mp,on:true,pts:[{s:0,b:0},{s:c.dur,b:c.dur*bpm/60}]};wrpAuto(c);changed(false);toast('Warped from '+bpm+' BPM to the project tempo ('+S.bpm+' BPM).')}
-function warpWorker(){if(!WARPQ.w){const code=wseSrc()+'\n('+wseWk.toString()+')();\nonmessage=async e=>{const d=e.data;if(d.t==="ons"){const o=wrpOnsets(d.x0,d.x1,d.sr);postMessage({t:"ons",buf:d.buf,ons:o,dr:wrpDrum(d.x0,d.x1,d.sr,o)});return}const t0=performance.now();let ons=null,out,err="";const spk=wrpPk(d.chs);if(d.mode==="cx"){try{out=await wseRun(d)}catch(x){err=String(x&&x.message||x);out=null}self.wseFreeBig();if(out)wrpGuard(out,spk)}if(!out){ons=d.mode==="beats"?wrpOnsets(d.chs[0],d.chs[1]||d.chs[0],d.sr):null;out=(d.mode==="beats"?wrpBeats(d.chs,d.sr,d.pts,ons):d.mode==="pitch"?wrpPitch(d.chs,d.sr,d.pts):warpRender(d.chs,d.sr,d.pts)).map(o=>o.slice())}postMessage({id:d.id,key:d.key,cid:d.cid,buf:d.buf,ons,out,beats:d.beats,sr:d.sr,ms:performance.now()-t0,mode:err?"":d.mode,q:d.q,err},out.map(o=>o.buffer))};\n'+wseCx.toString()+'\n'+warpRender.toString()+'\n'+wrpBeats.toString()+'\n'+wrpPitch.toString()+'\n'+wrpOnsets.toString()+'\n'+wrpDrum.toString()+'\n'+wrpPk.toString()+'\n'+wrpGuard.toString();
+function warpWorker(){if(!WARPQ.w){const code=wseSrc()+'\n('+wseWk.toString()+')();\nonmessage=async e=>{const d=e.data;if(d.t==="ons"){const o=wrpOnsets(d.x0,d.x1,d.sr);postMessage({t:"ons",buf:d.buf,ons:o,dr:wrpDrum(d.x0,d.x1,d.sr,o)});return}const t0=performance.now();let ons=null,out,err="";const spk=wrpPk(d.chs);if(d.mode==="cx"){try{out=await wseRun(d)}catch(x){err=String(x&&x.message||x);out=null}self.wseFreeBig();if(out)wrpGuard(out,spk)}if(!out){ons=d.mode==="beats"&&!(d.o&&d.o.ons)?wrpOnsets(d.chs[0],d.chs[1]||d.chs[0],d.sr):null;out=(d.mode==="beats"?wrpBeats(d.chs,d.sr,d.pts,d.o&&d.o.ons||ons,d.o):d.mode==="pitch"?wrpPitch(d.chs,d.sr,d.pts):warpRender(d.chs,d.sr,d.pts,d.o)).map(o=>o.slice())}postMessage({id:d.id,key:d.key,cid:d.cid,buf:d.buf,ons,out,beats:d.beats,sr:d.sr,ms:performance.now()-t0,mode:err?"":d.mode,q:d.q,err},out.map(o=>o.buffer))};\n'+wseCx.toString()+'\n'+warpRender.toString()+'\n'+wrpBeats.toString()+'\n'+wrpPitch.toString()+'\n'+wrpOnsets.toString()+'\n'+wrpDrum.toString()+'\n'+wrpPk.toString()+'\n'+wrpGuard.toString();
   WARPQ.w=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));WARPQ.w.onmessage=warpDone}return WARPQ.w}
 function warpRun(c){const B=BUFS.get(c.buf);if(!B||!c.warp||!c.warp.on)return;if(!wseAuto(c))return;if(c.warp.am){if(c.warp.mode||c.warp.mp||UI.wrpX===false)delete c.warp.am;else{if(!WRPDR.has(c.buf)){wrpOns(c);return}delete c.warp.am;const dr=WRPDR.get(c.buf);if(dr>=6){c.warp.mode='beats';dirty=true;toast('Drums found in '+(c.name||'this clip')+': warp mode set to Beats so every hit stays sharp. Change it in the clip menu › Warp markers and quantize.')}}}const k=warpKey(c);if(WARPBUF.has(k)||WARPQ.jobs.has(k))return;if(typeof WFX==='object'&&UI.wfxX!==false&&wfxRunning(c.id)){WFX.wait.add(c.id);return}
   const chs=[];for(let i=0;i<B.buf.numberOfChannels;i++)chs.push(B.buf.getChannelData(i).slice());
   const og=c.start-c.off,pts=c.warp.pts.map(q=>({s:q.s,t:tmapOn()?secSpan(og,og+q.b):q.b*60/S.bpm})),id=++WARPQ.seq;WARPQ.jobs.set(k,id);if(typeof WFX==='object')WFX.run.set(c.id,{id,t:performance.now()});
-  warpWorker().postMessage({id,key:k,cid:c.id,buf:c.buf,mode:c.warp.mode==='cx'&&!wseOn()?'':c.warp.mode||'',q:c.warp.q||'',chs,sr:B.buf.sampleRate,pts,beats:c.warp.pts[c.warp.pts.length-1].b},chs.map(a=>a.buffer))}
+  warpWorker().postMessage({o:typeof wfxOpt==='function'?wfxOpt(c):null,id,key:k,cid:c.id,buf:c.buf,mode:c.warp.mode==='cx'&&!wseOn()?'':c.warp.mode||'',q:c.warp.q||'',chs,sr:B.buf.sampleRate,pts,beats:c.warp.pts[c.warp.pts.length-1].b},chs.map(a=>a.buffer))}
 /* Queue a render for every warped clip whose render is missing. force=true restarts the wait after an edit (so a drag renders once it stops). */
 function warpSync(force){if(!S||!S.tracks)return;for(const t of S.tracks)for(const c of t.clips){if(c.notes||!c.warp||!c.warp.on)continue;if(typeof WFX==='object'&&UI.wfxX!==false&&!wfxBusy(c))wrpNorm(c);const k=warpKey(c);if(WARPBUF.has(k)||WARPQ.jobs.has(k))continue;if(WARPT.has(c.id)&&!force)continue;
   clearTimeout(WARPT.get(c.id));WARPT.set(c.id,setTimeout(()=>{WARPT.delete(c.id);if(c.warp&&c.warp.on)warpRun(c)},250))}}
@@ -9256,7 +9260,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.572',BUILD='15 December 2026';
+const VERSION='1.573',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -70720,6 +70724,32 @@ addEventListener('pointerdown',e=>{if(UI.wfxX===false||e.target!==arr||e.button!
 addEventListener('contextmenu',e=>{if(e.target===arr&&WFX.eat&&performance.now()-WFX.eat<1000){WFX.eat=0;e.preventDefault();e.stopImmediatePropagation()}},true);
 /* other left-click tools (Scissors, Glue, Fade, ...) do nothing on the clip open in the warp view: it behaves as with the pointer */
 {const _la=lgtAct;lgtAct=function(tool,e,x,y){if(UI.wfxX!==false&&typeof WZ==='object'&&WZ.on&&WZ.c&&tool!=='warp'&&x>=WZ.xa&&x<=WZ.xb){try{if(arrHit(x,y).c===WZ.c)return false}catch(_){}}return _la.apply(this,arguments)}}
+/* task WFX stage 5 (Ilja 15 Dec 2026, Ableton research in docs/warp/warp-audit.md "Ableton settings"): settings per clip in c.warp:
+   bp Beats Preserve ('' = the hits Find hits shows, or a grid in beats), bl Transient loop ('' Forward, 'o' Off, 'b' Back and forth),
+   be Transient envelope (100 = no fade), tg grain in ms (Smooth = Tones' Grain size; Texture), tf Flux (Texture). Mode 'tex' = Texture.
+   All rendered once in the warp worker like every mode (nothing while playing). */
+function wfxOpt(c){const w=c.warp||{},m=w.mode||'',o={};if(UI.wfxX===false)return null;
+  if(m==='beats'){if(w.bl)o.bl=w.bl;if(w.be!=null&&w.be<100)o.be=w.be;const P=w.pts,g=+w.bp;
+    if(g>0){const og=c.start-c.off,L=[];for(let b=Math.ceil((og+P[0].b)/g)*g;b<og+P[P.length-1].b-1e-6&&L.length<20000;b+=g)L.push(wrpInv(P,b-og));o.ons=L}else{try{const H=wfxHits(c);if(H)o.ons=H.slice()}catch(e){}}}
+  if(m==='tex'){o.tex=1;o.g=w.tg||60;o.f=w.tf!=null?w.tf:.25}else if(m===''&&w.tg)o.g=w.tg;return Object.keys(o).length?o:null}
+{const _k=wseKey;wseKey=function(c){const r=_k.apply(this,arguments),w=c&&c.warp;if(!w||UI.wfxX===false)return r;const m=w.mode||'';
+  return r+(m==='beats'?'|b'+(w.bp||'h'+wzSens(c))+(w.bl||'')+(w.be!=null?w.be:''):m==='tex'?'|t'+(w.tg||60)+':'+(w.tf!=null?w.tf:.25):m===''&&w.tg?'|g'+w.tg:'')}}
+{const _n=wseMName;wseMName=function(m){return m==='tex'?'Texture':_n.apply(this,arguments)}}
+WSE.rate.tex=.009;
+function wfxSet(c,k,v){if(!c.warp)return;pushUndo();if(v==null||v==='')delete c.warp[k];else c.warp[k]=v;changed(false);dirty=true;wseBar()}
+{const _sm=wseSetMode;wseSetMode=function(c,m){if(m==='tex'&&UI.wfxX!==false){wrpMode(c,'tex');delete c.warp.au;wseBar();toast('Texture: the audio is cut into grains that overlap; Grain size and Flux shape it. For pads, noise, drones and soundscapes.');return}return _sm.apply(this,arguments)}}
+{const _it=wseItems;wseItems=function(c){const R=_it.apply(this,arguments);if(UI.wfxX===false||!wseOn())return R;const w=c.warp||{},on=!!w.on,m=w.mode||'';
+  if(R[0]&&R[0].chips&&!R[0].chips.some(q=>q.label==='Texture'))R[0].chips.splice(4,0,{label:'Texture',on:on&&!!w.mp&&m==='tex',tip:'Texture: overlapping grains, Grain size and Flux. For pads, noise and drones. '+wseCost('tex','',c.dur||0),act:()=>wseSetMode(c,'tex')});
+  const ch=(k,L,cur)=>({chips:L.map(([n,v])=>({label:n,on:String(cur)===String(v),act:()=>wfxSet(c,k,v)}))});
+  if(on&&m==='beats')R.push({head:'Preserve: where Beats cuts'},ch('bp',[['Hits','' ],['1/16',.25],['1/8',.5],['1/4',1]],w.bp||''),{head:'Transient loop: how a slowed piece fills its gap'},ch('bl',[['Off','o'],['Forward',''],['Back and forth','b']],w.bl||''),{head:'Transient envelope: fade each piece (100 = none)'},ch('be',[['100',''],['75',75],['50',50],['25',25],['0',0]],w.be!=null?w.be:''));
+  if(on&&m==='tex')R.push({head:'Grain size'},ch('tg',[['20 ms',20],['40 ms',40],['60 ms',''],['120 ms',120],['250 ms',250]],w.tg||''),{head:'Flux: how much the grains wander'},ch('tf',[['0',0],['25 %',''],['50 %',.5],['100 %',1]],w.tf!=null?w.tf:''));
+  if(on&&m==='')R.push({head:'Grain size (small = pitched, large = smooth)'},ch('tg',[['12 ms',12],['23 ms',''],['46 ms',46],['93 ms',93]],w.tg||''));
+  return R}}
+/* Quantize menu: triplets and the strength (25, 50, 75 or 100 %, kept) */
+{const _a=wzBarAct;wzBarAct=function(id,el){const c=WZ.c;if(id!=='q'||!c||UI.wfxX===false)return _a.apply(this,arguments);const cx=WZ.bx||200,cy=WZ.by||200,st=UI.wfxQs||1;
+  const it=(n,g)=>({label:n,act:()=>{warpQuantize(c,g,UI.wfxQs||1);dirty=true}}),open=()=>wzBarAct('q',el);
+  openMenu(cx,cy+34,[{head:'Quantize: pull the hits onto the grid'},it('1/4',1),it('1/8',.5),it('1/16',.25),it('1/32',.125),it('1/8 triplets',1/3),it('1/16 triplets',1/6),'-',{head:'Strength (keeps some feel below 100 %)'},
+    {chips:[25,50,75,100].map(p=>({label:p+' %',on:Math.round(st*100)===p,act:()=>{UI.wfxQs=p===100?undefined:p/100;try{saveUI()}catch(e){}setTimeout(open,0)}}))}]);return}}
 /* a marker just made by a press-drag on the wave that was let go right next to another one is not kept (it would sit on that line) */
 addEventListener('pointerup',()=>{if(UI.wfxX===false||typeof ad!=='object'||!ad||ad.k!=='wm'||!ad.wfxN||!ad.c||!ad.c.warp)return;const c=ad.c,P=c.warp.pts,i=ad.pt,q=P[i];if(!q||i<=0||i>=P.length-1)return;
   const gg=wfxGap(c,true)*1.05;if(q.b-P[i-1].b<=gg||P[i+1].b-q.b<=gg){P.splice(i,1);ad.pt=null;if(typeof WZ==='object')WZ.sel.delete(q)}},true);

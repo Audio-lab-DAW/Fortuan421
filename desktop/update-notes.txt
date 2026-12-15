@@ -48,3 +48,4 @@ v1.569: warp markers never pile up any more (one rule keeps them apart, old pile
 v1.570: warp reacts faster (only the newest edit is rendered, the open clip first), a right-click on a warp marker always removes it, the Warp switch in the clip menu opens the warp view, other tools no longer cut the clip open in the warp view, closing an untouched warp view says nothing
 v1.571: warp bar: new Markers on hits button, Find hits shows its sensitivity (for example 50%) and follows the slider live
 v1.572: warp modes keep the audio where it is: Smooth no longer drifts or changes the wave when nothing moved, Beats has no bump at each hit, Complex is never louder than the original
+v1.573: Ableton-style warp settings: Beats Preserve (hits or 1/16, 1/8, 1/4), Transient loop (Off, Forward, Back and forth) and Envelope, new Texture mode (grain size, flux), grain size for Smooth, Quantize triplets and strength 25-100 %
