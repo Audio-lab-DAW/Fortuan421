@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('audiolabDesktop', {
   isDesktop: true,
+  splStatus: (t) => ipcRenderer.send('al:spl-status', String(t || '').slice(0, 80)), splDone: () => ipcRenderer.send('al:spl-done'),   // task SPW
+  splWin: (() => { try { return !!ipcRenderer.sendSync('al:spl-on'); } catch (e) { return false; } })(),   // task SPW: the start-up splash window is up
   platform: process.platform,
   version: () => ipcRenderer.invoke('al:version'),
   files: { stat: (p) => ipcRenderer.invoke('al:file-stat', String(p)), read: (p, off, len) => ipcRenderer.invoke('al:file-read', String(p), +off || 0, +len || 0),
