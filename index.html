@@ -5822,7 +5822,17 @@ const WRPON=new Map(),WRPLAST=new Map(),WRPDR=new Map()/* task WRP2: drum score 
 // Returns channels of length round(last.t * sr).
 function warpRender(chs, sr, pts, o) {
   /* task WFX stage 5: o.g = grain in ms (Smooth = Tones' Grain size, Texture), o.tex = Texture (no search, o.f = Flux 0..1 scatters the grains) */
-  const W = o && o.g ? Math.max(256, Math.min(8192, Math.pow(2, Math.round(Math.log2(o.g * sr / 1000))))) : 1024, H = W / 2, D = W / 4, DS = 4, DD = W / 16;     // grain, hop, search, decimation
+  let W = o && o.g ? Math.max(256, Math.min(8192, Math.pow(2, Math.round(Math.log2(o.g * sr / 1000))))) : 1024, H = W / 2, D = W / 4, DS = 4, DD = W / 16;     // grain, hop, search, decimation
+  /* task WFX stage 8, Tones: the grain is a few periods of the clip's pitch (o.gs scales it) and the search covers one period, so grains
+     join on the same point of the wave (pitch-synchronous overlap, the idea behind Ableton's Tones and Logic's Monophonic) */
+  if (o && o.ton) { const per = (() => { const x = chs[0], n = x.length, F = 2048, lo = Math.floor(sr / 1000), hi = Math.min(F - 1, Math.ceil(sr / 45)), fr = Math.max(1, Math.floor((n - F) / Math.max(1, Math.min(160, Math.floor(n / F)))));
+      const L = [];for (let a = 0; a + F + hi < n; a += fr) { let e0 = 0; for (let i = 0; i < F; i++) e0 += x[a + i] * x[a + i]; if (e0 < 1e-6 * F) continue;
+        let bk = 0, bv = 0, pv = 1, rising = false;
+        for (let k = lo; k <= hi; k++) { let s = 0, e1 = 0; for (let i = 0; i < F; i += 2) { s += x[a + i] * x[a + i + k]; e1 += x[a + i + k] * x[a + i + k]; } const v = s / Math.sqrt(e0 / 2 * e1 + 1e-12);
+          if (v > pv) rising = true; if (rising && v < pv && pv > .6) { bk = k - 1; bv = pv; break; } pv = v; if (v > bv) { bv = v; } }
+        if (bk) L.push(bk); }
+      if (L.length < 3) return 0; L.sort((p, q) => p - q); return L[L.length >> 1]; })();
+    if (per) { W = Math.max(256, Math.min(8192, 2 * Math.round(Math.max(per * 4, sr * .025) * (o.gs || 1) / 2))); H = W / 2; D = per; DD = Math.max(2, Math.ceil(per / DS)); } }
   let rs = 12345; const rnd = () => { rs = (rs * 16807) % 2147483647; return rs / 2147483647; };
   const C = chs.length, N = chs[0].length;
   const outN = Math.round(pts[pts.length - 1].t * sr);
@@ -9261,7 +9271,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.584',BUILD='15 December 2026';
+const VERSION='1.585',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -70849,6 +70859,16 @@ function wraMove(a,b){if(!a||!b||a===b)return;for(const M of [WZ.org,WZ.dft])if(
 function wfxTallH(b){if(UI.wfxTall===false)return b;return Math.max(b,Math.round(Math.min(Math.max(V.th*2.2,240),Math.max(V.th,(laneH>0?laneH:600)*.55),440)))}
 /* the picture cache of the other repeats knows the open clip's markers during a drag (else they keep their cached picture) */
 {const _s=clipSig;clipSig=function(t,c){const r=_s.apply(this,arguments);try{if(UI.wraX!==false&&WZ.on&&WZ.c&&c&&c!==WZ.c&&WZ.pvOn&&ad&&wzIs(c))return r+'|wra'+WZ.c.warp.pts.map(q=>q.b.toFixed(4)).join(',')}catch(e){}return r}}
+/* task WFX stage 8: Tones mode ('ton'): for voices, bass and solo instruments. c.warp.tg = grain scale (.6 small, 1 normal, 1.6 large). */
+{const _o=wfxOpt;wfxOpt=function(c){const w=c&&c.warp;if(UI.wfxX!==false&&w&&w.mode==='ton'){const o={ton:1};if(+w.tg>0)o.gs=+w.tg;return o}return _o.apply(this,arguments)}}
+{const _k=wseKey;wseKey=function(c){const r=_k.apply(this,arguments),w=c&&c.warp;return w&&w.mode==='ton'?r+'|n'+(w.tg||1):r}}
+{const _n=wseMName;wseMName=function(m){return m==='ton'?'Tones':_n.apply(this,arguments)}}
+WSE.rate.ton=.008;
+{const _sm=wseSetMode;wseSetMode=function(c,m){if(m==='ton'&&UI.wfxX!==false){wrpMode(c,'ton');delete c.warp.au;delete c.warp.tg;wseBar();toast('Tones: the grains follow the pitch of the clip, so a voice, a bass or a solo instrument stretches without warble. Grain size fine-tunes it.');return}return _sm.apply(this,arguments)}}
+{const _it=wseItems;wseItems=function(c){const R=_it.apply(this,arguments);if(UI.wfxX===false||!wseOn())return R;const w=c.warp||{},on=!!w.on,m=w.mode||'';
+  if(R[0]&&R[0].chips&&!R[0].chips.some(q=>q.label==='Tones')){const i=R[0].chips.findIndex(q=>q.label==='Texture');R[0].chips.splice(i>=0?i:R[0].chips.length,0,{label:'Tones',on:on&&!!w.mp&&m==='ton',tip:'Tones: grains that follow the pitch. For voices, bass and solo instruments. '+wseCost('ton','',c.dur||0),act:()=>wseSetMode(c,'ton')})}
+  if(on&&m==='ton')R.push({head:'Grain size (follows the pitch)'},{chips:[['Small',.6],['Normal',''],['Large',1.6]].map(([n,v])=>({label:n,on:String(w.tg||'')===String(v),act:()=>wfxSet(c,'tg',v)}))});
+  return R}}
 /* task DCR (13 Dec 2026, Ilja): double-click puts a value back to its default, everywhere. One shared helper, so every new value
    readout only needs to call DCR.reset. Already covered before this task: every [data-c] knob/fader/slider (CT, line "dblclick ... C.spec.d"),
    Mixer settings sliders (data-mxs), balance, EQ gain/band, Orbit dials, Proxima, LFO handles, Capture, Map height, panel dividers.
