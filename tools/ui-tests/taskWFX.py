@@ -1,0 +1,67 @@
+# for: task WFX
+# Warp fixes (Ilja 15 Dec 2026, audit docs/warp/warp-audit.md): python3 tools/ui-tests/taskWFX.py index.html
+# 1. Quantize at 1/4, 1/8, 1/16: no two markers closer than the gap (no piles), one marker per grid line at most
+# 2. Quantize uses the hits Find hits shows (20 % sensitivity = at most that many markers)
+# 3. a marker dragged onto its neighbour stops at the gap; five short drags on the wave make no pile
+# 4. one right-click on a line removes it
+# 5. old piled markers are merged by the once-a-second warp check
+import subprocess,time,sys,os,json
+from playwright.sync_api import sync_playwright
+src=sys.argv[1] if len(sys.argv)>1 else 'index.html';site='/tmp/wfxt/site';os.makedirs(site,exist_ok=True)
+s=open(src,encoding='utf-8').read();assert 'window.UPD_HOOKS={' in s
+open(site+'/index.html','w',encoding='utf-8').write(s.replace('window.UPD_HOOKS={','window.__E=(c)=>eval(c);window.UPD_HOOKS={',1))
+subprocess.run(['pkill','-f','http.server 8826'],stderr=subprocess.DEVNULL)
+srv=subprocess.Popen(['python3','-m','http.server','8826','-d',site],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)
+SET=r"""(()=>{ensureCtx();S.bpm=120;const sr=44100,beats=16,spb=.5,n=Math.round(beats*spb*sr),ab=ctx.createBuffer(2,n,sr),L=ab.getChannelData(0),R=ab.getChannelData(1);
+ let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+ for(let k=0;k<beats*2;k++){const jit=(k%2?1:-1)*(0.012+0.02*rnd()),t=k*spb/2+(k?jit:0),i0=Math.round(t*sr);for(let i=0;i<sr*.18&&i0+i<n;i++){const e=Math.exp(-i/(sr*.03)),v=(k%4==0?Math.sin(2*Math.PI*60*i/sr)*.9:(rnd()*2-1)*.5)*e;L[i0+i]+=v;R[i0+i]+=v}
+   const t2=t+spb/4+.01*rnd(),j0=Math.round(t2*sr);for(let i=0;i<sr*.05&&j0+i<n;i++){const v=(rnd()*2-1)*.16*Math.exp(-i/(sr*.01));L[j0+i]+=v;R[j0+i]+=v}}
+ const id=addBuf(ab),t=mkTrack('audio',null,'Drums');S.tracks=[t];
+ const c=mkClip({start:16,len:beats,off:0,name:'Drums',buf:id,dur:ab.duration});t.clips.push(c);
+ window.__c=c;V.x=-2;V.ppb=18;V.th=150;V.y=0;layoutRows();renderHeaders();changed(false);dirty=true;return 'ok'})()"""
+GEO="""(()=>{const c=WZ.c||__c,i=S.tracks.findIndex(t=>t.clips.includes(c)),G=clipGeom(i,c),r=arr.getBoundingClientRect();
+ return JSON.stringify({G:{x:G.x,y:G.y,w:G.w,h:G.h},rx:r.left,ry:r.top,z:ZOOM,ppb:V.ppb,vx:V.x,X0,pts:c.warp?c.warp.pts.map(q=>({s:q.s,b:q.b})):null,og:c.start-c.off,gap:wfxGap(c),ons:Array.isArray(WRPON.get(c.buf))})})()"""
+fails=[]
+def ck(n,v):
+  print(('ok   ' if v else 'FAIL ')+n,flush=True)
+  if not v: fails.append(n)
+def mingap(r):
+  P=r['pts'];return min(b['b']-a['b'] for a,b in zip(P,P[1:]))
+with sync_playwright() as p:
+  b=p.chromium.launch(executable_path=os.environ.get('AL_CHROME','/usr/bin/google-chrome'))
+  def page():
+    pg=b.new_context(service_workers='block',viewport={'width':1500,'height':800}).new_page();pg.errs=[];pg.on('pageerror',lambda e:pg.errs.append(str(e)[:200]))
+    pg.goto('http://localhost:8826/index.html');pg.wait_for_timeout(6000);ev=lambda c:pg.evaluate("c=>__E(c)",c);ev(SET);pg.wait_for_timeout(500)
+    ev("WZ_HOOKS.enter(__c)")
+    for _ in range(40):
+      pg.wait_for_timeout(250)
+      if json.loads(ev(GEO))['ons']:break
+    return pg,ev
+  pg,ev=page();geo=lambda:json.loads(ev(GEO))
+  for g in ('1','0.5','0.25'):
+    ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.hs=1;changed(false)})()");ev("warpQuantize(WZ.c,%s,1)"%g);r=geo()
+    lines=[round((r['og']+q['b'])/float(g),3) for q in r['pts'][1:-1]]
+    ck('quantize %s: no markers closer than the gap (min %.4f, gap %.4f)'%(g,mingap(r),r['gap']),mingap(r)>=r['gap']-1e-9)
+    ck('quantize %s: at most one marker per grid line'%g,len(lines)==len(set(lines)))
+  ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.hs=.2;WZ.sgK='';changed(false)})()");shown=ev("WZ_HOOKS.sug(WZ.c).length")
+  ev("warpQuantize(WZ.c,.25,1)");r=geo();ck('quantize uses the shown hits (%d shown, %d markers)'%(shown,len(r['pts'])-2),0<len(r['pts'])-2<=shown)
+  # drag a marker onto its neighbour
+  ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.pts.splice(1,0,{s:1.5,b:3},{s:1.75,b:3.5});UI.wzSnap='1';UI.wzHits=false;changed(false);dirty=true})()");pg.wait_for_timeout(300);r=geo()
+  sx=lambda x:r['rx']+x*r['z'];xb=lambda bt:r['X0']+(bt-r['vx'])*r['ppb'];G=r['G'];ym=r['ry']+(G['y']+G['h']*.5)*r['z']
+  pg.mouse.move(sx(xb(r['og']+3)),ym);pg.mouse.down();pg.mouse.move(sx(xb(r['og']+4.2)),ym,steps=8);pg.mouse.up();pg.wait_for_timeout(200);r=geo()
+  ck('drag onto a neighbour stops at the gap (%.3f px apart)'%(mingap(r)*r['ppb']),mingap(r)*r['ppb']>=3.9)
+  ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);changed(false);dirty=true})()");pg.wait_for_timeout(200);r=geo();x=xb(r['og']+6.05)
+  for k in range(5):
+    pg.mouse.move(sx(x+k*14),ym);pg.mouse.down();pg.mouse.move(sx(x+k*14+5),ym,steps=3);pg.mouse.up();pg.wait_for_timeout(150)
+  r=geo();ck('five short drags on the wave: no pile (min %.2f px)'%(mingap(r)*r['ppb']),mingap(r)*r['ppb']>=3.9)
+  # one right-click clears a line (a near-pile made by hand, 2 px apart)
+  ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.pts.splice(1,0,{s:2,b:4},{s:2.05,b:4+2/V.ppb});changed(false);dirty=true})()");pg.wait_for_timeout(300);r=geo()
+  pg.mouse.click(sx(xb(r['og']+4)),ym,button='right');pg.wait_for_timeout(300);r=geo();ck('one right-click clears the line (%d markers left)'%(len(r['pts'])-2),len(r['pts'])==2)
+  # old piles merge by themselves
+  ev("(()=>{WZ_HOOKS.leave();const c=__c;c.warp={on:true,mode:'beats',mp:1,pts:[{s:0,b:0},{s:1,b:2},{s:1.0005,b:2.001},{s:1.001,b:2.002},{s:c.dur,b:16}]}})()");pg.wait_for_timeout(1500);r=geo()
+  ck('old piles merged by the warp check (%d markers)'%(len(r['pts'])-2),len(r['pts'])==3)
+  ck('no page errors',not pg.errs)
+  if pg.errs:print(pg.errs[:3])
+  b.close()
+srv.terminate()
+print('FAILED: '+', '.join(fails) if fails else 'all passed');sys.exit(1 if fails else 0)
