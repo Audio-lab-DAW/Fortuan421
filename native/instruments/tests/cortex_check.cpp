@@ -18,6 +18,7 @@
 #include "../cortex_dsp.h"
 #include "../cortex_feat.h"
 #include "../cortex_layers.h"
+#include "../cortex_room.h"
 
 using namespace al;
 using namespace al::crx;
@@ -436,6 +437,77 @@ static void checkV2Instrument() {
     }
 }
 
+// task CX-E4: the room against refs/v2 audio_out (the four reference layers through the room, y = dry + dry * room), in
+// blocks of 37 (the convolution's own 128 grid must not show), and the instrument's body and room
+static void checkRoomRef(const std::string& name) {
+    std::vector<uint8_t> rb; Container R;
+    if (!loadContainer(refsDir + "/v2/" + name + ".cxref", rb, R)) return;
+    std::string e; auto M = model(refsDir + "/../models/v2/" + name + ".cortex", e);
+    if (!M) { CHECK(false, "%s: %s", name.c_str(), e.c_str()); return; }
+    const int AN_ = (int)R.h["audio_frames"].num(0) * 192;
+    const Tensor* P[4] = {R.get("audio_harm", {AN_}), R.get("audio_noise", {AN_}), R.get("audio_wt", {AN_}), R.get("audio_shaper", {AN_})};
+    const Tensor* O = R.get("audio_out", {AN_});
+    if (!(P[0] && P[1] && P[2] && P[3] && O)) { CHECK(false, "%s: audio tensors missing", name.c_str()); return; }
+    std::vector<float> dry(AN_), y(AN_);
+    for (int i = 0; i < AN_; i++) dry[i] = P[0]->p[i] + P[1]->p[i] + P[2]->p[i] + P[3]->p[i];
+    Room room; room.make(48000); room.request(M.get(), 1.0, false, true);
+    for (int a = 0; a < AN_; a += 37) { const int m = std::min(37, AN_ - a); for (int i = 0; i < m; i++) y[a + i] = dry[a + i]; room.process(&dry[a], &y[a], m, 1.0); }
+    double err = 0, pk = 0, wpk = 0;
+    for (int i = 0; i < AN_; i++) { err = std::max(err, (double)std::fabs(y[i] - O->p[i])); pk = std::max(pk, (double)std::fabs(O->p[i])); wpk = std::max(wpk, (double)std::fabs(O->p[i] - dry[i])); }
+    const double tol = R.h["tolerance"]["audio_out"].num(2e-3);
+    CHECK(err <= tol && wpk > 1e-3, "%s room: audio_out off by %.2e (tolerance %.0e, wet peak %.3f)", name.c_str(), err, tol, wpk);
+    std::printf("ok   room %-15s audio_out %.1e (peak %.3f, wet peak %.3f), %d partitions of 128\n", name.c_str(), err, pk, wpk, room.P[room.cur]);
+}
+static void checkBodyRoom() {
+    const double sr = 48000;
+    std::vector<std::array<double, 3>> notes = {{{60, 0.1, 0.9}}, {{64, 0.3, 1.2}}, {{67, 0.5, 1.4}}};
+    auto run = [&](const char* js, double secs, int blk = 128, double srr = 48000) { auto I = makeCortex(srr, js); return play(*I, srr, secs, blk, notes); };
+    auto lastLoud = [&](const std::vector<float>& y, double srr) { long l = -1; for (long i = 0; i < (long)y.size(); i++) if (std::fabs(y[i]) > 1e-5) l = i; return l / srr; };
+    // the room: rings after the notes, ends, Room 0 = none, block size free
+    auto r0 = run("{\"ma\":\"psy-bass-v2\",\"room\":0}", 3.0), r1 = run("{\"ma\":\"psy-bass-v2\",\"room\":100}", 3.0);
+    auto r2 = run("{\"ma\":\"psy-bass-v2\",\"room\":100}", 3.0, 37), r4 = run("{\"ma\":\"psy-bass-v2\",\"room\":100,\"rsize\":400}", 4.0);
+    double d = 0; for (size_t i = 0; i < r1.size(); i++) d = std::max(d, (double)std::fabs(r1[i] - r2[i]));
+    const double e0 = lastLoud(r0, sr), e1 = lastLoud(r1, sr), e4 = lastLoud(r4, sr);
+    double p1, rd1, p4, rd4; bool b1, b4; stats(r1, p1, rd1, b1); stats(r4, p4, rd4, b4);
+    double tail1 = 0; for (size_t i = (size_t)(2.6 * sr); i < r1.size(); i++) tail1 = std::max(tail1, (double)std::fabs(r1[i]));
+    CHECK(d < 1e-6, "room: block size changes the sound (%.2e)", d);
+    CHECK(e1 > e0 + 0.05 && tail1 == 0, "room: rings after the dry sound (%.2f s vs %.2f s) and ends (%.2e at 2.6 s)", e1, e0, tail1);
+    CHECK(!b1 && !b4 && p1 < 1.5 && p4 < 1.5 && e4 > e1 + 0.2, "room size 400 %%: rings longer (%.2f s vs %.2f s), peaks %.3f %.3f", e4, e1, p1, p4);
+    std::printf("ok   room: dry ends %.2f s, room 100 %% %.2f s, size 400 %% %.2f s; block sizes equal (%.1e); rms %.1f / %.1f dB\n", e0, e1, e4, d, rd1, rd4);
+    // Room size turned while playing: the new impulse is made a few partitions per block, no NaN, no jump
+    {
+        auto I = makeCortex(sr, "{\"ma\":\"proxima-beam-v2\",\"room\":100}");
+        const long n = (long)(2.0 * sr); std::vector<float> L(n), R(n);
+        I->noteOn(0, 60, 0.8);
+        for (long a = 0; a < n; a += 128) { if (a % 4800 == 0) I->set("rsize", 25 + 375.0 * a / n); I->process(&L[a], &R[a], 128); }
+        double pk, rd; bool bad; stats(L, pk, rd, bad);
+        double jump = 0; for (long i = 1; i < n; i++) jump = std::max(jump, (double)std::fabs(L[i] - L[i - 1]));
+        CHECK(!bad && pk < 1.5 && jump < 0.5, "room size sweep: peak %.3f, largest step %.3f%s", pk, jump, bad ? " (NaN)" : "");
+        std::printf("ok   room size swept 25 -> 400 %% while playing: peak %.3f, largest step %.3f\n", pk, jump);
+    }
+    // the bodies: each plays, rings on after the voice's sound, ends; the level against the dry sound
+    auto dry = run("{\"ma\":\"proxima-beam-v2\",\"room\":0}", 4.0);
+    double pd, rdd; bool bd; stats(dry, pd, rdd, bd);
+    const double ed = lastLoud(dry, sr);
+    for (const char* bt : {"String", "Bar", "Bell", "Glass", "Plate"}) {
+        std::string js = std::string("{\"ma\":\"proxima-beam-v2\",\"room\":0,\"body\":100,\"bdec\":1.0,\"btype\":\"") + bt + "\"}";
+        auto y = run(js.c_str(), 4.0);
+        auto y2 = run(js.c_str(), 4.0, 37);
+        double pk, rd; bool bad; stats(y, pk, rd, bad);
+        double dd = 0; for (size_t i = 0; i < y.size(); i++) dd = std::max(dd, (double)std::fabs(y[i] - y2[i]));
+        const double eb = lastLoud(y, sr);
+        double tail = 0; for (size_t i = (size_t)(3.9 * sr); i < y.size(); i++) tail = std::max(tail, (double)std::fabs(y[i]));
+        CHECK(!bad && pk > 0.005 && pk < 1.5, "body %s: peak %.3f%s", bt, pk, bad ? " (NaN)" : "");
+        CHECK(eb > ed + 0.1 && tail < 1e-5, "body %s: rings on after the sound (%.2f s vs %.2f s) and dies (%.2e at 3.9 s)", bt, eb, ed, tail);
+        CHECK(dd < 1e-6, "body %s: block size changes the sound (%.2e)", bt, dd);
+        std::printf("ok   body %-6s peak %.3f  rms %.1f dB (dry %.1f dB)  rings to %.2f s (dry %.2f s)\n", bt, pk, rd, rdd, eb, ed);
+    }
+    // Body 50 % on audio in, 44.1 kHz String with a long decay: finite
+    auto y = run("{\"ma\":\"psy-bass-v2\",\"body\":50,\"bdec\":10,\"bbright\":100,\"oct\":-1}", 2.0, 256, 44100);
+    double pk, rd; bool bad; stats(y, pk, rd, bad);
+    CHECK(!bad && pk < 1.5, "String 10 s, 44.1 kHz: peak %.3f%s", pk, bad ? " (NaN)" : "");
+}
+
 // task CX-E2: Cortex as an effect (audio in): a harmonic tone in, the model follows its pitch, the delay is the one reported,
 // Low notes, Studio, Mix 0 = the dry input delayed exactly, idle after the input stops
 struct AudRun { std::vector<float> out; std::vector<float> f0; int lat = 0; int sound = 0; };
@@ -526,9 +598,9 @@ static void checkRefusals() {
 }
 
 // CPU per voice: 8 voices held for 10 s at 48 kHz, 128-sample blocks; and the parts on their own
-static void cpu(const char* ma, double budgetPct) {
+static void cpu(const char* ma, double budgetPct, const char* extra = "") {
     const double sr = 48000, secs = 10; const int blk = 128;
-    std::string js = std::string("{\"ma\":\"") + ma + "\",\"voices\":8}";
+    std::string js = std::string("{\"ma\":\"") + ma + "\",\"voices\":8" + extra + "}";
     auto I = makeCortex(sr, js.c_str());
     std::vector<std::array<double, 3>> notes; for (int v = 0; v < 8; v++) notes.push_back({{48.0 + 3 * v, 0.0, secs + 1}});
     const auto t0 = std::chrono::steady_clock::now();
@@ -551,8 +623,8 @@ static void cpu(const char* ma, double budgetPct) {
     t1 = std::chrono::steady_clock::now();
     for (int i = 0; i < 250 * 5; i++) ns.grain(gains, 12000, sr, 1.41, r, g.data());
     const double nz = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count() / 5;
-    std::printf("cpu  %-20s kernel %s: %.2f %% of one core per voice (8 voices, 48 kHz); parts per voice: decoder %.2f %%, harmonics %.2f %%, noise %.2f %%\n",
-                ma, kernelName(), per, 100 * dec, 100 * hb, 100 * nz);
+    std::printf("cpu  %-20s%s kernel %s: %.2f %% of one core per voice (8 voices, 48 kHz); parts per voice: decoder %.2f %%, harmonics %.2f %%, noise %.2f %%\n",
+                ma, *extra ? " + body, room 100" : "", kernelName(), per, 100 * dec, 100 * hb, 100 * nz);
     CHECK(per < budgetPct, "%s: %.2f %% of a core per voice (budget %.1f %%)", ma, per, budgetPct);
 }
 
@@ -575,11 +647,14 @@ int main(int argc, char** argv) {
     checkRefusals();
     checkInstrument();
     checkV2Instrument();
+    for (const char* n : {"proxima-beam", "proxima-beam-light", "psy-bass", "strings"}) checkRoomRef(n);
+    checkBodyRoom();
     checkAudioIn();
     cpu("proxima-beam", 4.0);
     cpu("proxima-beam-light", 4.0);
     cpu("proxima-beam-v2", 4.0);
     cpu("proxima-beam-v2-light", 4.0);
+    cpu("proxima-beam-v2", 4.0, ",\"body\":100,\"btype\":\"Plate\",\"room\":100");   // task CX-E4
     std::printf("cortex_check: %s\n", fails ? ("FAIL " + std::to_string(fails)).c_str() : "PASS");
     return fails ? 1 : 0;
 }

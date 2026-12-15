@@ -303,6 +303,11 @@ cloud x64). Report [44..50] for CX-U2 (docs/cortex-engine.md). v2 models still p
 may cut the impulse to 0.15 s) and the body insert (String waveguide, Struck modal body) as the first parts of
 `native/instruments/phy_kit.h`. Block P applies.
 
+**CX-E4 result (15 Dec, alengine 1.53).** Body per voice (phy_kit.h part 4: StringBody, ModalBody with Resonant Matter's
+series) tuned to the voice's pitch every frame, ringing on after the sound; the learned room of v2 models as a zero-delay
+partitioned convolution (cortex_room.h), within 1e-3 of refs/v2 audio_out; Room size made incrementally while playing. Every
+id of the contract now acts in the engine. Details and measured levels: docs/cortex-engine.md "Body and room".
+
 **CX-U3 (Sonnet, full brief).** The Train page on the Cortex panel: pick recordings (files or clips of the song), name,
 minutes, "like" (start from: voice, bowed, brass/reed); first use downloads the helper (`cortexTrain.download`, progress
 bar); `cortexTrain.start`, progress from `onProgress` (`label`, `progress` with sec/step and eta, `snapshot`), a "listen now"

@@ -20,7 +20,10 @@
 // plays MIDI voices with the pitch and loudness moves of the device or player it learned (Vibrato scales its pitch moves;
 // models without a performer keep the plain curves above). Morph A/B, or with Model C/D the 4-model map (A top left, B top
 // right, C bottom left, D bottom right; Map X/Y the dot), blends the models' control frames (cortex_layers.h blendPos).
-// Not yet: body and room (CX-E4). Their ids are read and kept, and change nothing here.
+// Task CX-E4 (alengine 1.53): the Body insert per voice (String: a driven string tuned to the voice's pitch; Bar, Bell, Glass,
+// Plate: a modal body; phy_kit.h part 4), Body (dry/body mix), Body decay, Body brightness; a voice rings on through its body
+// after its sound ends. The room of model A (v2 models: the learned impulse, cortex_room.h), Room (wet amount) and Room size,
+// once per device after the voices; the room keeps ringing after the last voice.
 //
 // Real-time rules: models are loaded and parsed on the control side (setText / settle, before the song plays) and swapped
 // by pointer; renderSpan() never allocates, locks or touches a file. Idle voices cost nothing.
@@ -33,6 +36,8 @@
 #include "cortex_dsp.h"
 #include "cortex_feat.h"
 #include "cortex_layers.h"
+#include "cortex_room.h"
+#include "phy_kit.h"
 
 namespace al {
 namespace inst {
@@ -67,6 +72,8 @@ struct Voice {
     float ring[kRing];
     double lastF0 = 0, lastDb = -100; bool voiced = false; float act[kUnits];
     double wtDb = -100, shDb = -100; float w[kMaxModels] = {1, 0, 0, 0};   // task CX-E3: for the report
+    // task CX-E4: the body; tail = the sound has ended and only the body rings (no more frames); quiet = samples under -140 dB
+    phy::ModalBody mb; phy::StringBody sb; bool tail = false; long long quiet = 0; double bodyF0 = 0; int bodyKind = -1;
 };
 
 struct Par {
@@ -75,6 +82,7 @@ struct Par {
     double lh = 0, ln = 0; int hcount = 64; double oddeven = 0;
     double gate = -55, snap = 0, mix = 1;   // task CX-E2
     double lw = 0, ls = 0, wpos = 0, sdrive = 0, mapx = 0, mapy = 0;   // task CX-E3
+    double body = 0, bdec = 1.5, bbright = 0.5, room = 0.25, rsize = 1;     // task CX-E4
 };
 
 class Cortex final : public Instrument {
@@ -100,6 +108,7 @@ public:
     }
     void prepare(double sampleRate) override {   // control side
         ns_.make(sampleRate); grain_.assign((size_t)ns_.N, 0.f);
+        room_.make(sampleRate);   // task CX-E4: every buffer for the longest impulse at this rate
         Instrument::prepare(sampleRate);
         setupAudio();
     }
@@ -115,6 +124,7 @@ public:
         else if (key == "src") { src_ = v; audA_ = v == "Audio" || v == "Sidechain"; }
         else if (key == "lat") studioA_ = v == "Studio";
         else if (key == "low") lowA_ = v == "On";
+        else if (key == "btype") btype_ = phy::bodyOfName(v.c_str());   // task CX-E4
     }
     // ---- task CX-E2: audio in. The track's sound (Effect mode: its clips or buffer) or the monitored input arrives here before
     // each process(), mono. Sidechain plays the track's own input until lane K hands instruments a key input (named in the log).
@@ -137,11 +147,16 @@ public:
 
 protected:
     void reset() override {
-        for (Voice& v : v_) { v.on = false; std::memset(v.ring, 0, sizeof v.ring); }
+        for (Voice& v : v_) { v.on = false; v.tail = false; std::memset(v.ring, 0, sizeof v.ring); v.mb.reset(); v.sb.reset(); }
+        aud_.mb.reset(); aud_.sb.reset(); room_.clear(); roomLeft_ = 0;
         born_ = 0; hrng_ = 0xC0E7E421u; now_ = 0; lastOff_ = -1; lastPitch_ = -1; legNext_ = false; sub_ = 0; repAt_ = 0; repLive_ = false; pitchModReset(); pm_ = 1; dirty_ = true;
     }
     void changed(const std::string&) override { dirty_ = true; }
-    void settle() override { readPar(); setupAudio(); }
+    void settle() override {
+        readPar(); setupAudio();
+        const Model* A = mx_[0].load(std::memory_order_acquire);   // task CX-E4: the room's impulse made here, not while playing
+        if (par_.room > 0) room_.request(A, par_.rsize, A && A->light, true);
+    }
     void onNoteOn(int pitch, double vel) override {
         readPar();
         if (audA_) return;   // audio in: the input plays it, notes do nothing
@@ -183,14 +198,16 @@ protected:
         std::memset(L, 0, sizeof(float) * (size_t)n);
         if (audA_) { renderAudio(L, n); std::memcpy(R, L, sizeof(float) * (size_t)n); return; }
         bool any = false; for (const Voice& v : v_) any |= v.on;
-        if (!any) { now_ += n; if (repLive_) { repLive_ = false; publish(nullptr); } std::memcpy(R, L, sizeof(float) * (size_t)n); return; }
+        roomKeep();
+        if (!any && roomLeft_ <= 0) { now_ += n; if (repLive_) { repLive_ = false; publish(nullptr); } std::memcpy(R, L, sizeof(float) * (size_t)n); return; }
         const double g = dbg(par_.level);
-        for (int i0 = 0; i0 < n; ) {
+        if (any) for (int i0 = 0; i0 < n; ) {
             const int m = std::min(n - i0, kSub - sub_);
             if (sub_ == 0) pm_ = pitchMod(sr_ / kSub);
             for (Voice& v : v_) if (v.on) renderVoice(v, L + i0, m);
             sub_ = (sub_ + m) % kSub; i0 += m;
         }
+        roomRun(L, n, any);
         for (int i = 0; i < n; i++) { const float y = (float)(L[i] * g); L[i] = R[i] = std::isfinite(y) ? y : 0.f; }
         repAt_ += n; now_ += n;
         if (repAt_ >= sr_ / 30) { repAt_ = 0; repLive_ = true; publish(newest()); }   // the report: at most 30 a second
@@ -214,13 +231,16 @@ private:
         q.gate = p("gate"); q.snap = p("snap") / 100; q.mix = p("mix") / 100;   // task CX-E2
         q.lh = p("lh"); q.ln = p("ln"); q.hcount = (int)clampd(std::lround(p("hcount")), 8, 64); q.oddeven = p("oddeven") / 100;
         q.lw = p("lw"); q.ls = p("ls"); q.wpos = p("wpos") / 100; q.sdrive = p("sdrive"); q.mapx = p("mapx") / 100; q.mapy = p("mapy") / 100;
+        q.body = clampd(p("body") / 100, 0, 1); q.bdec = clampd(p("bdec"), 0.05, 10); q.bbright = clampd(p("bbright") / 100, 0, 1);   // task CX-E4
+        q.room = clampd(p("room") / 100, 0, 1); q.rsize = clampd(p("rsize") / 100, 0.25, 4);
     }
     void pushHeld(int pitch) { dropHeld(pitch); if (heldN_ < 16) held_[heldN_++] = pitch; }
     void dropHeld(int pitch) { int w = 0; for (int i = 0; i < heldN_; i++) if (held_[i] != pitch) held_[w++] = held_[i]; heldN_ = w; }
     double hrand() { return xorshift(hrng_); }   // -1..1
 
     void start(Voice& v, int pitch, double vel, const Model* A) {
-        const bool fresh = !v.on;
+        const bool fresh = !v.on || v.tail;   // a voice whose body still rings starts fresh (the body keeps ringing into it)
+        v.tail = false;
         v.pitch = pitch; v.vel = vel; v.born = ++born_; v.released = false; v.endAt = -1;
         v.humanCt = par_.human * 6 * hrand(); v.humanDb = par_.human * 2 * hrand();
         v.st = v.glideFrom = pitch; v.glideFrames = 0;
@@ -290,14 +310,15 @@ private:
         if (!pipeOn_) { if (inCnt_ == 0) return; pipeOn_ = true; }
         const long long need = outCnt_ + n - inCnt_;   // no input for this span (the transport stopped, monitoring ended): zeros
         if (need > 0) { for (long long i = 0; i < need; i++) push1(0.f); zeroRun_ += need; }
-        if (zeroRun_ > (long long)sr_ && !aud_.on) { stopAudio(); return; }
-        if (zeroRun_ > (long long)sr_ && aud_.lastDb <= -99) { stopAudio(); return; }   // 1 s with no input and silent: idle, no cost
+        if (zeroRun_ > (long long)sr_ && !aud_.on && roomLeft_ <= 0) { stopAudio(); return; }
+        if (zeroRun_ > (long long)sr_ && aud_.lastDb <= -99 && (par_.body <= 0 || aud_.quiet > (long long)(0.1 * sr_)) && roomLeft_ <= 0) { stopAudio(); return; }   // 1 s with no input and silent (body and room too): idle, no cost
         const Model* A = mx_[0].load(std::memory_order_acquire);
         const long long sp = outCnt_ - L_; const int pre = sp < 0 ? (int)std::min<long long>(n, -sp) : 0;
         if (pre < n && A) {
             if (!aud_.on) startAudio(A);
             renderVoice(aud_, out + pre, n - pre);
         }
+        roomKeep(); roomRun(out, n, aud_.on);
         const double g = dbg(par_.level), m = par_.mix;
         for (int i = 0; i < n; i++) {
             const long long d = outCnt_ + i - L_; const float dry = d >= 0 ? dry_[d & (kDry - 1)] : 0.f;
@@ -405,7 +426,7 @@ private:
         } else {
             // the blend (contract 2.6, cortex_layers.h blendPos): harmonic amplitudes, noise gains and wavetable magnitudes as
             // shape (log) + level (linear); a wavetable harmonic's phase is the weighted sum's
-            const float* hi[kMaxModels]; const float* ni[kMaxModels]; double ww[kMaxModels];
+            const float* hi[kMaxModels] = {}; const float* ni[kMaxModels] = {}; double ww[kMaxModels] = {};
             float mag[kMaxModels][kWtHarm]; const float* mi[kMaxModels];
             for (int q = 0; q < nm; q++) {
                 const Ctl& c = ctl_[idx[q]]; hi[q] = c.harm; ni[q] = c.noise; ww[q] = w[idx[q]]; mi[q] = mag[q];
@@ -457,6 +478,7 @@ private:
         double sgs = 0; for (int c = 0; c < sh.nc; c++) sgs += sh.g[c]; v.shDb = sOn ? 20 * std::log10(std::max(1e-9, sgs)) : -100;
         for (int i = 0; i < kMaxModels; i++) v.w[i] = (float)w[i];
         v.f0[1] = f0; v.lastF0 = f0; v.lastDb = ld;
+        bodyTune(v, f0);   // task CX-E4
         for (int u = 0; u < kUnits; u++) v.act[u] = act_[A->units[u]];
         // the noise grain of frame j, centred on the frame: samples round(j hop) - N/2 .. + N - 1 of the voice
         if (!end && ng > 0) {
@@ -472,26 +494,73 @@ private:
 
     void renderVoice(Voice& v, float* out, int n) {
         const double hop = sr_ / kFrameRate;
-        double ph[64], tt[64];
+        const bool body = par_.body > 0;
+        double ph[64], tt[64]; float tmp[64];
         int done = 0;
         while (done < n && v.on) {
+            if (v.tail) {   // task CX-E4: only the body rings
+                const int m = std::min(n - done, 64);
+                std::memset(tmp, 0, sizeof(float) * (size_t)m); bodyRun(v, tmp, out + done, m);
+                done += m;
+                if (!body || v.quiet > (long long)(0.1 * sr_)) { v.on = false; v.tail = false; }
+                continue;
+            }
             const long long end = (long long)std::ceil((v.k + 1) * hop - 1e-9);
             const int m = (int)std::min<long long>(n - done, std::min<long long>(end - v.ns, 64));
             if (m > 0) {
+                float* dst = out + done;
+                if (body) { std::memset(tmp, 0, sizeof(float) * (size_t)m); dst = tmp; }
                 const int K = topHarm(v.H[0], v.H[1]);
                 const bool v2 = v.wtOn[0] || v.wtOn[1] || v.sh[0].nc > 0 || v.sh[1].nc > 0;
-                if (K > 0 || v2) harmonics(v.phi, v.f0[0], v.f0[1], v.H[0], v.H[1], K, (v.ns - v.k * hop) / hop, 1.0 / hop, m, sr_, out + done,
+                if (K > 0 || v2) harmonics(v.phi, v.f0[0], v.f0[1], v.H[0], v.H[1], K, (v.ns - v.k * hop) / hop, 1.0 / hop, m, sr_, dst,
                                            v2 ? ph : nullptr, v2 ? tt : nullptr);
-                if (v2) wtShaper(ph, tt, m, v.wtOn[0] ? v.tab[0] : nullptr, v.wtOn[1] ? v.tab[1] : nullptr, v.sh[0], v.sh[1], out + done);
-                for (int i = 0; i < m; i++) { float& r = v.ring[(v.ns + i) & (kRing - 1)]; out[done + i] += r; r = 0; }
+                if (v2) wtShaper(ph, tt, m, v.wtOn[0] ? v.tab[0] : nullptr, v.wtOn[1] ? v.tab[1] : nullptr, v.sh[0], v.sh[1], dst);
+                for (int i = 0; i < m; i++) { float& r = v.ring[(v.ns + i) & (kRing - 1)]; dst[i] += r; r = 0; }
+                if (body) bodyRun(v, tmp, out + done, m);
                 v.ns += m; done += m;
             }
             if (v.ns >= end) {
                 v.k++;
-                if (v.endAt >= 0 && v.k >= v.endAt) { v.on = false; break; }
+                if (v.endAt >= 0 && v.k >= v.endAt) {
+                    if (body) { v.tail = true; v.quiet = 0; continue; }   // the body rings on
+                    v.on = false; break;
+                }
                 shift(v); frame(v, v.k + 1);
             }
         }
+    }
+    // task CX-E4: the voice's sound x through its body, mixed by Body into out (added)
+    void bodyRun(Voice& v, const float* x, float* out, int m) {
+        const double b = par_.body;
+        const bool str = btype_ == phy::BodyType::String;
+        for (int i = 0; i < m; i++) {
+            const double y = phy::softLimit((str ? v.sb.tick(x[i]) : v.mb.tick(x[i])) * kBodyGain, 0.5, 1.0);   // a resonance never runs away
+            out[i] += (float)((1 - b) * x[i] + b * y);
+            if (std::fabs(y) < 1e-7 && std::fabs(x[i]) < 1e-7) v.quiet++; else v.quiet = 0;
+        }
+    }
+    // task CX-E4: the body follows the voice's pitch (each control frame) and the Body knobs
+    void bodyTune(Voice& v, double f0) {
+        if (par_.body <= 0 || f0 <= 0) return;
+        const int kind = (int)btype_;
+        if (kind != v.bodyKind) { v.mb.reset(); v.sb.reset(); v.bodyKind = kind; }
+        if (btype_ == phy::BodyType::String) v.sb.tune(f0, par_.bdec, par_.bbright, sr_);
+        else v.mb.tune(btype_, f0, par_.bdec, par_.bbright, sr_);
+        v.bodyF0 = f0;
+    }
+    // task CX-E4: the room (model A's impulse, Room size, Light); the wanted impulse is prepared a few partitions per block
+    void roomKeep() {
+        const Model* A = mx_[0].load(std::memory_order_acquire);
+        if (par_.room <= 0) { if (roomLeft_ > 0 || roomOn_) { room_.clear(); roomLeft_ = 0; roomOn_ = false; } return; }
+        room_.request(A, par_.rsize, A && A->light, false);
+        roomOn_ = room_.any;
+    }
+    void roomRun(float* x, int n, bool live) {
+        if (!roomOn_) { roomLeft_ = 0; return; }
+        bool in = live; if (!in) for (int i = 0; i < n && !in; i++) in = x[i] != 0.f;
+        room_.process(x, x, n, par_.room);
+        if (in) roomLeft_ = room_.tail(); else roomLeft_ -= n;
+        if (roomLeft_ <= 0) { roomLeft_ = 0; room_.clear(); }
     }
 
     const Voice* newest() const { const Voice* b = nullptr; for (const Voice& v : v_) if (v.on && (!b || v.born > b->born)) b = &v; return b; }
@@ -548,6 +617,9 @@ private:
     long long born_ = 0; uint32_t hrng_ = 0xC0E7E421u;
     long long now_ = 0, lastOff_ = -1; int lastPitch_ = -1; bool legNext_ = false;   // task CX-E3: the performer's note stream
     Ctl ctl_[kMaxModels]; WaveIfft wif_; alignas(32) float rawM_[152]; double wtAmp_ = 0;
+    // task CX-E4: body type, the device's room
+    phy::BodyType btype_ = phy::BodyType::String; Room room_; long long roomLeft_ = 0; bool roomOn_ = false;
+    static constexpr double kBodyGain = 0.25;   // -12 dB: a tone at the body's pitch rings up by 10 to 40 dB; Body 100 % then sits near the dry level (psy-bass-v2)
     int held_[16] = {}; int heldN_ = 0;
     double pm_ = 1; int sub_ = 0; double repAt_ = 0; bool repLive_ = false;
     float drV_[kDrN] = {}; std::atomic<uint32_t> drSeq_{0};
