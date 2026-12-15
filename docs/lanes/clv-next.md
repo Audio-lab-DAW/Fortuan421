@@ -11,5 +11,9 @@ Ilja 15 Dec 2026. Research + stages: docs/clips/clip-view-plan.md.
 - Off: `UI.clvX=false`; `UI.clvSolo=false` keeps the song playing in Clips view.
 - Test: tools/ui-tests/taskCLV.py (21 checks, real mouse). Needs playwright + /opt/pw-browsers/chromium_headless_shell-1259 -> -1243 symlink.
 
+## Stage 2 (v1.582)
+- Per clip: `c.pm` 're' Trigger (grid default) / 'tog' Toggle (dock default) / 'hold' Gate (`clvPm`, `clvPress`, `clvRelease`, raw launch bypasses the dock toggle wrapper); `c.lg` '' Continue / 'start' / 'sync' (CVP.an anchor deleted / set to 0 in a ftF8bLaunch wrapper); `c.q` own quantise (S.ses.q swapped during the launch); `c.fa.b` + `c.fa.p` chance (ftF8bFollow wrapper). Scene `sc.keep` (ftF8bScene wrapper restores nx of tracks with no clip). Clip box `.clvC` (`clvBox`, rebuilt only when its key changes). Cell marks G / T / →.
+- Test: taskCLV.py now 34 checks.
+
 ## Next
-Stage 2 launch options per clip (modes, From start / Continue / Synced, own quantise, follow chances, scene stop-empty, select next scene), clip box under the grid. Stage 3 recording into slots. Stage 4 drags between views. Stage 5 Push box + Mac app.
+Stage 2 leftovers: Repeat mode, scene tempo, gate on Push pads. Stage 3 recording into slots. Stage 4 drags between views. Stage 5 Push box + Mac app.
