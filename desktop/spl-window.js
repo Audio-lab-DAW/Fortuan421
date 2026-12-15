@@ -28,6 +28,7 @@ function open(BrowserWindow, version, parent) {
     spl.once('ready-to-show', () => {
       if (!on()) return;
       spl.show(); shownAt = Date.now();
+      try { spl.setAlwaysOnTop(true); } catch (e) { /* ignore */ }   // task SPB: the main window opens under the splash card, so the splash stays on top
       // task SPZ: the splash never takes a click or a key (clicks fall through to the app under it), Esc closes it (Ilja, 15 Dec 2026: no auto-close timer)
       try { spl.setIgnoreMouseEvents(true); } catch (e) { /* ignore */ }
     });
@@ -56,6 +57,15 @@ function done(mainWin) {
   try { spl.webContents.executeJavaScript('window.splOut&&splOut()', true).catch(() => {}); } catch (e) { /* ignore */ }
   setTimeout(end, 950);
 }
+// task SPB (Ilja, 15 Dec 2026): the DAW loads and is drawn behind the splash. The main window is shown (not focused) under the see-through splash as soon as
+// it has something to paint; the splash card stays up until the page is ready, then dives away and reveals the finished app.
+function behind(mainWin) {
+  if (!on() || fading || !mainWin || mainWin.isDestroyed() || mainWin.isVisible()) return false;
+  try { spl.setAlwaysOnTop(true); } catch (e) { /* ignore */ }
+  try { mainWin.showInactive(); } catch (e) { return false; }
+  try { spl.moveTop(); } catch (e) { /* ignore */ }
+  return true;
+}
 // task SFS (Ilja, 15 Dec 2026): on the Mac the main window goes full screen only after the splash is gone, so the splash never sits on the old desktop and drags the user to another Space
 function afterClose(cb) { afterCb = cb; }
-module.exports = { open, status, done, on, afterClose, hold, isHeld, openHeld };
+module.exports = { open, status, done, on, afterClose, hold, isHeld, openHeld, behind };

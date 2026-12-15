@@ -493,7 +493,7 @@ function createWindow() {
     setTimeout(openSpl, 3500);   // if the Space switch never reports, open it anyway
     try { w2.show(); w2.setFullScreen(true); } catch (e) { /* ignore */ }
   } else if (st.full) win.setFullScreen(true);
-  win.once('ready-to-show', () => { if (!AL_HIDDEN && !(SPLW && SPLW.on())) win.show(); });   // task NB hidden checks; task SPW: with the splash window up, the main window shows when the page is ready
+  win.once('ready-to-show', () => { if (AL_HIDDEN) return; if (SPLW && SPLW.on()) { SPLW.behind(win); return; } win.show(); });   // task SPB: with the splash up, the main window opens under it (not focused) and the page draws behind the card   // task NB hidden checks; task SPW: with the splash window up, the main window shows when the page is ready
   if (SPLW && (SPLW.on() || SPLW.isHeld())) {   // task SPW: say what is loading; show the main window when the page is ready (at the latest after 25 s)
     const w0 = win;
     win.webContents.once('did-start-loading', () => SPLW.status('Loading the interface'));

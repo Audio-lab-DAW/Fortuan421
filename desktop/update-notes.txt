@@ -49,3 +49,4 @@ v1.570: warp reacts faster (only the newest edit is rendered, the open clip firs
 v1.571: warp bar: new Markers on hits button, Find hits shows its sensitivity (for example 50%) and follows the slider live
 v1.572: warp modes keep the audio where it is: Smooth no longer drifts or changes the wave when nothing moved, Beats has no bump at each hit, Complex is never louder than the original
 v1.573: Ableton-style warp settings: Beats Preserve (hits or 1/16, 1/8, 1/4), Transient loop (Off, Forward, Back and forth) and Envelope, new Texture mode (grain size, flux), grain size for Smooth, Quantize triplets and strength 25-100 %
+v1.574: the start splash lets the app load and draw behind it (in the app and in the browser), and the browser splash now fades out with the same 0.75 s dive as the app
