@@ -95,6 +95,19 @@ app.commandLine.appendSwitch(mglCard === 'low' ? 'force_low_power_gpu' : 'force_
 let bmaScale = 0;
 try { bmaScale = process.platform === 'darwin' && +JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).scale === 1 ? 1 : 0; } catch (e) { /* none saved */ }
 if (bmaScale === 1) app.commandLine.appendSwitch('force-device-scale-factor', '1');
+/* task RTR (15 Dec, rendering-tricks research, docs/perf/rendering-tricks-research.md #1): on old Intel/AMD Macs the ANGLE backend (Metal, the
+   default, or OpenGL) can change drawing speed a lot either way. A test switch: View > Graphics Backend, saved as "angle":"gl" in gpu-renderer.json,
+   used from the next start. Mac only; unset = Chromium's default (nothing changes). */
+let rtrAngle = '';
+try { rtrAngle = process.platform === 'darwin' && JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).angle === 'gl' ? 'gl' : ''; } catch (e) { /* none saved */ }
+if (rtrAngle === 'gl') app.commandLine.appendSwitch('use-angle', 'gl');
+function rtrAngleSet(mode) {
+  let o = {}; try { o = JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')) || {}; } catch (e) { o = {}; }
+  if (mode === 'gl') o.angle = 'gl'; else delete o.angle;
+  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(PCU_GPU_FILE(), JSON.stringify(o)); } catch (e) { return; }
+  const r = dialog.showMessageBoxSync({ type: 'question', buttons: ['Restart now', 'Later'], defaultId: 0, message: 'Graphics backend: ' + (mode === 'gl' ? 'OpenGL (test)' : 'the default one (Metal)'), detail: 'It is used from the next start.' });
+  if (r === 0) { app.relaunch(); app.quit(); }
+}
 function bmaScaleSave(v) {
   let o = {}; try { o = JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')) || {}; } catch (e) { o = {}; }
   if (v === 1) o.scale = 1; else delete o.scale;
@@ -115,7 +128,7 @@ function mglCardSet(mode) {
   if (r === 0) { app.relaunch(); app.quit(); }
 }
 function pcuGpuSet(mode) {
-  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(PCU_GPU_FILE(), JSON.stringify(Object.assign({ renderer: mode, card: mglCard }, bmaScale === 1 || (() => { try { return +JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).scale === 1; } catch (x) { return false; } })() ? { scale: 1 } : {}))); } catch (e) { return; }
+  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(PCU_GPU_FILE(), JSON.stringify(Object.assign({ renderer: mode, card: mglCard }, (() => { try { return JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).angle === 'gl'; } catch (x) { return false; } })() ? { angle: 'gl' } : {}, bmaScale === 1 || (() => { try { return +JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).scale === 1; } catch (x) { return false; } })() ? { scale: 1 } : {}))); } catch (e) { return; }
   const r = dialog.showMessageBoxSync({ type: 'question', buttons: ['Restart now', 'Later'], defaultId: 0, message: 'Graphics renderer: ' + (mode === 'older' ? 'the older one (Ganesh)' : 'the default one (Graphite)'), detail: 'It is used from the next start.' });
   if (r === 0) { app.relaunch(); app.quit(); }
 }
@@ -645,6 +658,9 @@ function buildMenu() {
         { label: 'Graphics Card', submenu: [   // task MGL: Macs with two chips; used from the next start
           { label: 'Fast (discrete, when there are two)', type: 'radio', checked: mglCard !== 'low', click: () => mglCardSet('fast') },
           { label: 'Built-in (saves battery)', type: 'radio', checked: mglCard === 'low', click: () => mglCardSet('low') }] },
+        ...(isMac ? [{ label: 'Graphics Backend', submenu: [   // task RTR: a test switch for old Intel/AMD Macs; used from the next start
+          { label: 'Default (Metal)', type: 'radio', checked: rtrAngle !== 'gl', click: () => rtrAngleSet('') },
+          { label: 'OpenGL (test)', type: 'radio', checked: rtrAngle === 'gl', click: () => rtrAngleSet('gl') }] }] : []),
         { type: 'separator' },
         { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
         { type: 'separator' },
