@@ -429,12 +429,25 @@ function createWindow() {
   // First start (or a window saved before v0.120): open at about 80% of the screen, centred.
   const wa = screen.getPrimaryDisplay().workAreaSize;
   const fresh = !st.v120;
+  // task WFS (Ilja, 15 Dec 2026: the Settings button at the left of the transport bar was cut off on the MacBook Pro): a saved window bigger than
+  // the screen (or left over from another display) pushed the page's left edge off the screen. The window is always put back inside the work area it opens on.
+  let wx = fresh ? undefined : st.x, wy = fresh ? undefined : st.y, ww = fresh ? Math.round(wa.width * 0.8) : (st.width || Math.round(wa.width * 0.8)), wh = fresh ? Math.round(wa.height * 0.8) : (st.height || Math.round(wa.height * 0.8));
+  let wfsCenter = fresh;
+  try {
+    if (!fresh) {
+      const wr = (typeof wx === 'number' && typeof wy === 'number') ? screen.getDisplayMatching({ x: wx, y: wy, width: ww, height: wh }).workArea : screen.getPrimaryDisplay().workArea;
+      ww = Math.min(ww, wr.width); wh = Math.min(wh, wr.height);
+      if (typeof wx !== 'number' || typeof wy !== 'number' || wx < wr.x || wy < wr.y || wx + ww > wr.x + wr.width || wy + wh > wr.y + wr.height) {
+        wx = Math.min(Math.max(typeof wx === 'number' ? wx : wr.x, wr.x), wr.x + wr.width - ww); wy = Math.min(Math.max(typeof wy === 'number' ? wy : wr.y, wr.y), wr.y + wr.height - wh);
+      }
+    }
+  } catch (e) { wfsCenter = true; wx = undefined; wy = undefined; }
   win = new BrowserWindow({
-    width: fresh ? Math.round(wa.width * 0.8) : (st.width || Math.round(wa.width * 0.8)),
-    height: fresh ? Math.round(wa.height * 0.8) : (st.height || Math.round(wa.height * 0.8)),
-    x: fresh ? undefined : st.x,
-    y: fresh ? undefined : st.y,
-    center: fresh,
+    width: ww,
+    height: wh,
+    x: wx,
+    y: wy,
+    center: wfsCenter,
     minWidth: 900,
     minHeight: 560,
     backgroundColor: '#0c0e14',

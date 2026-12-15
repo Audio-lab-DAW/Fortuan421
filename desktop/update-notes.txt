@@ -1,3 +1,4 @@
+v1.541 Mac: the window always opens inside the screen, so the Settings button at the left of the transport bar is no longer cut off (needs the next native build).
 v1.540 Start-up splash: smaller window (80% of the screen at most) that clicks pass through and that closes by itself after 20 s; no old in-page splash after the new one.
 v1.539 Map wave: thin lighter lines that repeated across the wave body (and scrolled with it) are gone; every wave column now reads the same number of samples and is coloured with its neighbours.
 v1.537 Mixer: the blue Push box around a strip no longer draws over the output volume that slides out of the top bar.
