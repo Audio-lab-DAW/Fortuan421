@@ -9,7 +9,12 @@ const CPE={w:null,seq:0,cb:new Map(),an:new Map(),job:new Map(),sel:new Set(),ci
 const CPEP={thr:38,ap:.3,lo:28,hi:100};
 function cpeOn(){return typeof UI!=='object'||UI.cpeX!==false}
 function cpeP(c){const d=cdvP(c);return d&&d.pe&&d.pe.on!==false&&cpeOn()?d.pe:null}
-function cpeEd(n){return !!(n.d||n.dr||(n.vb!=null&&n.vb!==1)||n.fm||n.g)}
+function cpeEd(n){return !!(n.d||n.dr||(n.vb!=null&&n.vb!==1)||n.fm||n.g||n.t||(n.k!=null&&n.k!==1)||cpeHasPl(n))}
+/* v1.494 (task CPT2): a note can also move in time (n.t, seconds) and stretch (n.k, length factor), and carry a drawn pitch line
+   (n.pl: points spread evenly over the note, semitones from the note's own pitch, null = not drawn) */
+function cpeHasPl(n){return !!(n.pl&&n.pl.some(v=>v!=null))}
+function cpeTX(n,t){return n.s+(+n.t||0)+(t-n.s)*(n.k||1)}
+function cpeTI(n,x){return n.s+(x-n.s-(+n.t||0))/(n.k||1)}
 function cpeShift(c){const d=c.cd||{};return(+d.st||0)+(+d.ct||0)/100}
 /* the part of the audio (before the clip devices) the clip plays, with a little room on both sides */
 function cpeReg(c,B){const n=B.buf.length,sr=B.buf.sampleRate,f=B.full>0?n/B.full:0,s0=Math.max(0,Math.floor(c.off*f-.25*sr)),s1=Math.min(n,Math.ceil((c.off+c.len)*f+.25*sr));return{s0,s1,k:cdvBid(B.buf)+':'+s0+':'+s1}}
@@ -19,7 +24,9 @@ function cpeWorker(){if(CPE.w)return CPE.w;const code=fftIP.toString()+'\n'+a2mC
   CPE.w.onerror=e=>{for(const f of CPE.cb.values())f({err:e.message||'pitch editor worker failed'});CPE.cb.clear();CPE.w=null};return CPE.w}
 function cpeCall(op,o,tr){return new Promise((res,rej)=>{const id=++CPE.seq;CPE.cb.set(id,d=>d.err?rej(new Error(d.err)):res(d.out));cpeWorker().postMessage({...o,id,op},tr||[])})}
 /* target minus sung pitch for one note's frames (fa..fb): slow part (drift) and fast part (vibrato) of the sung line, Melodyne-style */
-function cpeWOff(cv,fa,fb,R,n,out){const vb=n.vb==null?1:+n.vb,dr=+n.dr||0,d=+n.d||0;for(let f=fa;f<=fb;f++){const v=cv[f];if(!(v===v)){out[f-fa]=NaN;continue}let s=0,k=0;
+function cpeWOff(cv,fa,fb,R,n,out){const vb=n.vb==null?1:+n.vb,dr=+n.dr||0,d=+n.d||0,P=n.pl&&n.pl.length>1?n.pl:null,nP=P?P.length-1:0,sp=Math.max(1,fb-fa);for(let f=fa;f<=fb;f++){const v=cv[f];if(!(v===v)){out[f-fa]=NaN;continue}
+  if(P){const u=(f-fa)/sp*nP,i=Math.min(nP,Math.floor(u)),w=u-i,a=P[i],b=P[Math.min(nP,i+1)],q=a!=null&&b!=null?a+(b-a)*w:a!=null&&w<.5?a:b!=null&&w>=.5?b:null;if(q!=null){out[f-fa]=n.p+d+q-v;continue}}
+  let s=0,k=0;
   for(let j=Math.max(fa,f-R),J=Math.min(fb,f+R);j<=J;j++){const u=cv[j];if(u===u){s+=u;k++}}const sl=s/k;out[f-fa]=n.p+d+(1-dr)*(sl-n.p)+vb*(v-sl)-v}}
 /* the render: only around changed notes; pitch-synchronous overlap-add (grains of two periods at the sung pitch marks, laid down at the
    new period; formant = each grain read faster or slower). Where nothing changes the grains sit on their own marks, which gives the
@@ -29,20 +36,25 @@ function cpeWRender(chs,sr,o){const N=chs[0].length,C=chs.length,cv=o.cv,F=cv.le
   for(const n of o.n){const fa=Math.max(0,Math.ceil((n.a-o0)/hop)),fb=Math.min(F-1,Math.floor((n.b-o0)/hop));if(fb<fa)continue;const tg=new Float32Array(fb-fa+1);cpeWOff(cv,fa,fb,R,n,tg);
     for(let f=fa;f<=fb;f++){const t=tg[f-fa];off[f]=t===t?t:(+n.d||0);fq[f]=+n.fm||0;gd[f]=+n.g||0}B.push([Math.max(0,Math.floor(n.a-.06*sr)),Math.min(N,Math.ceil(n.b+.06*sr))])}
   const r2=Math.max(1,Math.round(.012*sr/hop));for(const A of[off,fq,gd]){tmp.set(A);for(let f=0;f<F;f++){let a=0,k=0;for(let j=Math.max(0,f-r2),J=Math.min(F-1,f+r2);j<=J;j++){a+=tmp[j];k++}A[f]=a/k}}
-  B.sort((a,b)=>a[0]-b[0]);const M=[];for(const b of B){const l=M[M.length-1];if(l&&b[0]<=l[1]+.1*sr)l[1]=Math.max(l[1],b[1]);else M.push(b.slice())}
+  /* timing (v1.494): o.tm = [[source, output], ...] sample anchors (note starts/ends), identity at both ends; output -> source is linear between them */
+  const TD=[],TS=[];if(o.tm&&o.tm.length>2){for(const q of o.tm){TS.push(q[0]);TD.push(q[1])}
+    for(let a=1;a<TD.length-1;a++){if(Math.abs(TS[a]-TD[a])<=.5)continue;let b=a;while(b+1<TD.length-1&&Math.abs(TS[b+1]-TD[b+1])>.5)b++;B.push([Math.max(0,Math.floor(TS[a-1]-.02*sr)),Math.min(N,Math.ceil(TS[b+1]+.02*sr)),1]);a=b}}
+  const srcOf=(y,j)=>{while(j+1<TD.length-1&&y>=TD[j+1])j++;while(j>0&&y<TD[j])j--;const d=TD[j+1]-TD[j];return[TS[j]+(d>0?(y-TD[j])*(TS[j+1]-TS[j])/d:0),j]};
+  B.sort((a,b)=>a[0]-b[0]);const M=[];for(const b of B){const l=M[M.length-1];if(l&&b[0]<=l[1]+.1*sr){l[1]=Math.max(l[1],b[1]);l[2]=l[2]||b[2]}else M.push(b.slice())}
   const at=(A,s)=>{const fr=(s-o0)/hop;if(fr<=0)return A[0];if(fr>=F-1)return A[F-1];const k=Math.floor(fr),u=fr-k;return A[k]+(A[k+1]-A[k])*u};
   const cvAt=s=>{const fr=(s-o0)/hop;const k=Math.max(0,Math.min(F-1,Math.floor(fr))),a=cv[k],b=cv[Math.min(F-1,k+1)],u=Math.max(0,Math.min(1,fr-k));if(a===a&&b===b)return a+(b-a)*u;return a===a?a:b};
-  for(const[b0,b1]of M){const L=b1-b0;if(L<64)continue;let mo=0,mq=0;for(let s=b0;s<b1;s+=hop>>1){mo=Math.max(mo,Math.abs(at(off,s)));mq=Math.max(mq,Math.abs(at(fq,s)))}
-    const gain=new Float32Array(L);for(let i=0;i<L;i++)gain[i]=Math.pow(10,at(gd,b0+i)/20);
-    if(mo<1e-3&&mq<1e-3){for(const a of chs)for(let i=0;i<L;i++)a[b0+i]*=gain[i];continue}
+  for(const[b0,b1,tw]of M){const L=b1-b0;if(L<64)continue;let mo=0,mq=0;for(let s=b0;s<b1;s+=hop>>1){mo=Math.max(mo,Math.abs(at(off,s)));mq=Math.max(mq,Math.abs(at(fq,s)))}
+    const SP=new Float64Array(L);if(tw){let j=0;for(let i=0;i<L;i++){const r=srcOf(b0+i,j);SP[i]=r[0]-b0;j=r[1]}}else for(let i=0;i<L;i++)SP[i]=i;
+    const gain=new Float32Array(L);for(let i=0;i<L;i++)gain[i]=Math.pow(10,at(gd,b0+SP[i])/20);
+    if(!tw&&mo<1e-3&&mq<1e-3){for(const a of chs)for(let i=0;i<L;i++)a[b0+i]*=gain[i];continue}
     const m=new Float32Array(L);for(const a of chs)for(let i=0;i<L;i++)m[i]+=a[b0+i];
     const mk=[];let t=0,pv=false;while(t<L){const v=cvAt(b0+t);
       if(v===v){const T=Math.max(16,sr/(440*Math.pow(2,(v-69)/12)));let p=Math.round(t);const lo=Math.max(0,Math.round(t-T*(pv?.25:0))),hi=Math.min(L-1,Math.round(t+T*(pv?.25:1)));let bv=-1e9;for(let i=lo;i<=hi;i++)if(m[i]>bv){bv=m[i];p=i}
         if(pv&&p<mk[mk.length-1].t+T*.6)p=Math.round(t);mk.push({t:p,T,v:1});pv=true;t=p+T}
       else{const T=Math.round(sr*.005);mk.push({t:Math.round(t),T,v:0});pv=false;t+=T}}
     const acc=chs.map(()=>new Float32Array(L)),ws=new Float32Array(L);let ts=0,i=0,last=-1e9;
-    while(ts<L&&mk.length){while(i+1<mk.length&&Math.abs(mk[i+1].t-ts)<=Math.abs(mk[i].t-ts))i++;const K=mk[i],T=K.T,os=K.v?at(off,b0+ts):0,q=Math.pow(2,at(fq,b0+ts)/12);
-      const still=Math.abs(os)<1e-3&&Math.abs(q-1)<1e-4;let tc,Ts;
+    while(ts<L&&mk.length){const sp=SP[Math.min(L-1,Math.round(ts))];while(i+1<mk.length&&Math.abs(mk[i+1].t-sp)<=Math.abs(mk[i].t-sp))i++;const K=mk[i],T=K.T,os=K.v?at(off,b0+sp):0,q=Math.pow(2,at(fq,b0+sp)/12);
+      const still=!tw&&Math.abs(os)<1e-3&&Math.abs(q-1)<1e-4;let tc,Ts;
       if(still){if(K.t<=last){if(i+1<mk.length){i++;ts=mk[i].t;continue}break}tc=K.t;Ts=(i+1<mk.length?mk[i+1].t:L)-ts;if(Ts<=0)Ts=1}else{tc=Math.round(ts);Ts=Math.max(8,T/Math.pow(2,os/12))}
       const Lw=Math.max(8,Math.round((still?T:T/q))),qq=still?1:q;
       for(let j=-Lw;j<=Lw;j++){const y=tc+j;if(y<0||y>=L)continue;const xp=b0+K.t+j*qq,k=Math.floor(xp);if(k<0||k+1>=N)continue;const u=xp-k,w=.5+.5*Math.cos(Math.PI*j/Lw);ws[y]+=w;
@@ -78,26 +90,30 @@ function cpeSeg(A){const cv=A.cv,F=A.F,R=Math.max(1,Math.round(.07*A.sr/A.hop)),
 /* find (or find again) the notes; edits move over to the new note that overlaps them most */
 async function cpeFind(c,again){const B=cdvBase(c);if(!B)return;const d=c.cd=c.cd||{};const pe=d.pe=d.pe||{on:true,n:[]};CPE.busy=c.id;cpeStatus();
   try{const A=await cpeAnalyse(c,B);const N=cpeSeg(A);if(again&&pe.n.length){for(const n of N){let best=null,bo=0;for(const o of pe.n){const ov=Math.min(n.e,o.e)-Math.max(n.s,o.s);if(ov>bo){bo=ov;best=o}}
-      if(best&&bo>.5*(n.e-n.s)&&cpeEd(best)){for(const k of['dr','vb','fm','g'])if(best[k]!=null)n[k]=best[k];if(best.d)n.d=+(best.p+best.d-n.p).toFixed(3)}}}
+      if(best&&bo>.5*(n.e-n.s)&&cpeEd(best)){for(const k of['dr','vb','fm','g','t','k','pl'])if(best[k]!=null)n[k]=best[k];if(best.d)n.d=+(best.p+best.d-n.p).toFixed(3)}}}
     pe.n=N;pe.f=1;CPE.sel.clear();CPE.v=null;changed(false);if(!N.length)toast('No sung or played notes found in this clip (the Pitch Editor works on one voice or instrument at a time).')}
   catch(e){console.warn('task CPE',e);toast('Could not find the notes: '+(e&&e.message||e))}
   finally{CPE.busy=null;if(CDV.shown===c.id)renderFx()}}
 /* ---------- the render stage ---------- */
 CDV_HOOKS.stage('pitchEdit',{order:25,active:c=>{const pe=cpeP(c);return !!pe&&pe.n.some(cpeEd)},
-  key:c=>JSON.stringify(c.cd.pe.n.filter(cpeEd).map(n=>[n.s,n.e,+(n.p||0).toFixed(3),+(+n.d||0).toFixed(3),n.dr||0,n.vb==null?1:n.vb,n.fm||0,n.g||0])),
+  key:c=>JSON.stringify(c.cd.pe.n.filter(cpeEd).map(n=>[n.s,n.e,+(n.p||0).toFixed(3),+(+n.d||0).toFixed(3),n.dr||0,n.vb==null?1:n.vb,n.fm||0,n.g||0,+(+n.t||0).toFixed(4),n.k||1,cpeHasPl(n)?n.pl:0])),
   run:async(chs,sr,c,x)=>{const A=await cpeAnalyse(c,x.base),sh=cpeShift(c),rt=chs[0].length/x.base.buf.length;
     const cv=new Float32Array(A.F);for(let f=0;f<A.F;f++)cv[f]=A.cv[f]+sh;
-    const n=c.cd.pe.n.filter(cpeEd).map(q=>({a:q.s*sr*rt,b:q.e*sr*rt,p:q.p+sh,d:+q.d||0,dr:+q.dr||0,vb:q.vb==null?1:+q.vb,fm:+q.fm||0,g:+q.g||0}));
-    return cpeCall('r',{chs,sr,cv,hop:A.hop*rt,o0:A.o0*rt,n},[...chs.map(a=>a.buffer),cv.buffer])}});
+    const n=c.cd.pe.n.filter(cpeEd).map(q=>({a:q.s*sr*rt,b:q.e*sr*rt,p:q.p+sh,d:+q.d||0,dr:+q.dr||0,vb:q.vb==null?1:+q.vb,fm:+q.fm||0,g:+q.g||0,pl:cpeHasPl(q)?q.pl:null}));
+    const tm=cpeTm(c.cd.pe.n,sr*rt,chs[0].length);
+    return cpeCall('r',{chs,sr,cv,hop:A.hop*rt,o0:A.o0*rt,n,tm},[...chs.map(a=>a.buffer),cv.buffer])}});
+/* note starts/ends as [source, output] sample anchors for the render's time map (null when no note moved in time) */
+function cpeTm(L,f,N){if(!L.some(n=>n.t||(n.k!=null&&n.k!==1)))return null;const o=[[0,0]];for(const n of[...L].sort((a,b)=>a.s-b.s)){o.push([n.s*f,cpeTX(n,n.s)*f]);o.push([n.e*f,cpeTX(n,n.e)*f])}o.push([N,N]);
+  const q=f/44100;for(let i=1;i<o.length;i++){if(o[i][0]<o[i-1][0]+q)o[i][0]=o[i-1][0]+q;if(o[i][1]<o[i-1][1]+q)o[i][1]=o[i-1][1]+q}return o}
 /* ---------- the device ---------- */
 const CPETABS=[['note','Note'],['correct','Correct']];
-const CPEPRE=[['Natural',{d:0,dr:0,vb:1}],['Gentle tune',{snap:.5,dr:.3}],['Tight tune',{snap:1,dr:.8,vb:.7}],['Robot',{snap:1,dr:1,vb:0}],['Wide vibrato',{vb:1.6}],['Reset every note',{d:0,dr:0,vb:1,fm:0,g:0}]];
+const CPEPRE=[['Natural',{d:0,dr:0,vb:1}],['Gentle tune',{snap:.5,dr:.3}],['Tight tune',{snap:1,dr:.8,vb:.7}],['Robot',{snap:1,dr:1,vb:0}],['Wide vibrato',{vb:1.6}],['Reset every note',{d:0,dr:0,vb:1,fm:0,g:0,t:0,k:1,pl:null}]];
 const CPENM=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 function cpeKey(pe){const r=pe&&pe.key!=null?+pe.key:typeof PR==='object'?PR.root|0:0,s=pe&&pe.sc?pe.sc:typeof PR==='object'&&PR.scale&&PR.scale!=='none'?PR.scale:'chromatic';return{r,s,iv:s==='chromatic'?null:(SCALES[s]||null)}}
 function cpeIn(K,m){return !K.iv||K.iv.includes(((Math.round(m)-K.r)%12+12)%12)}
 function cpeSnapP(K,m){let best=Math.round(m),bd=99;for(let d=-3;d<=3;d++){const q=Math.round(m)+d;if(cpeIn(K,q)&&Math.abs(q-m)<bd){bd=Math.abs(q-m);best=q}}return best}
 function cpeSelN(pe){const L=pe.n.filter(n=>CPE.sel.has(n));return L.length?L:pe.n}
-function cpeApply(pe,o,L){const K=cpeKey(pe);for(const n of L||cpeSelN(pe)){if(o.snap!=null){const q=cpeSnapP(K,n.p+(+n.d||0));n.d=+((q-n.p)*o.snap).toFixed(3)}for(const k of['d','dr','vb','fm','g'])if(o[k]!=null)n[k]=o[k];if(n.vb===1)delete n.vb}}
+function cpeApply(pe,o,L){const K=cpeKey(pe);for(const n of L||cpeSelN(pe)){if(o.snap!=null){const q=cpeSnapP(K,n.p+(+n.d||0));n.d=+((q-n.p)*o.snap).toFixed(3)}for(const k of['d','dr','vb','fm','g','t','k'])if(o[k]!=null)n[k]=o[k];if(n.vb===1)delete n.vb;if(n.k===1)delete n.k;if(n.t===0)delete n.t;if(o.pl===null)delete n.pl}}
 function cpeStatus(){const el=fxin.querySelector('.cpedev .cpest');if(!el)return;const f=CDV.shown&&findClip(CDV.shown);if(!f)return;const pe=cpeP(f.c);
   el.textContent=CPE.busy===f.c.id?'finding the notes…':!pe?'':(pe.n.length+' notes'+(pe.n.some(cpeEd)?' · '+pe.n.filter(cpeEd).length+' changed':'')+(cdvBusy(f.c)?' · rendering…':''))}
 CDV_HOOKS.device('cpe',{
@@ -127,18 +143,18 @@ function cpeDraw(cv,X){const{c,pe,B,A,f}=X,V=cpeView(X),W=cv.clientWidth,H=cv.cl
   if(B.peaks){const P=B.peaks,N=P.length/2,dur=B.buf.length/B.buf.sampleRate;g.fillStyle='rgba(255,255,255,.07)';for(let x=0;x<W;x++){const a=Math.floor((V.t0+(V.t1-V.t0)*x/W)/dur*N),b=Math.max(a+1,Math.floor((V.t0+(V.t1-V.t0)*(x+1)/W)/dur*N));let mx=0;for(let q=Math.max(0,a);q<Math.min(N,b);q++)mx=Math.max(mx,P[2*q+1],-P[2*q]);g.fillRect(x,H/2-mx*H*.45,1,Math.max(1,mx*H*.9))}}
   if(!A){g.font='12px system-ui,sans-serif';g.fillStyle='rgba(255,255,255,.6)';g.fillText(CPE.busy?'Finding the notes…':'Reading the pitch…',10,18);return}
   const R=Math.max(1,Math.round(.075*A.sr/A.hop)),fr=t=>(t*A.sr-A.o0)/A.hop,cvs=new Float32Array(A.F);for(let q=0;q<A.F;q++)cvs[q]=A.cv[q]+sh;
-  for(const n of pe.n){const x0=xs(n.s),x1=xs(n.e);if(x1<0||x0>W)continue;const fa=Math.max(0,Math.ceil(fr(n.s))),fb=Math.min(A.F-1,Math.floor(fr(n.e))),y=ys(n.p+(+n.d||0)+sh),on=CPE.sel.has(n),ed=cpeEd(n);
-    g.beginPath();const top=[],bot=[];for(let fi=fa;fi<=fb;fi+=Math.max(1,Math.floor((fb-fa)/60))){const xx=xs(cpeT(A,fi)),a=clamp((A.rms[fi]-(A.rmax-40))/40,0,1),hh=Math.max(2,a*rh*.9);top.push([xx,y-hh]);bot.push([xx,y+hh])}
+  for(const n of pe.n){const x0=xs(cpeTX(n,n.s)),x1=xs(cpeTX(n,n.e));if(x1<0||x0>W)continue;const fa=Math.max(0,Math.ceil(fr(n.s))),fb=Math.min(A.F-1,Math.floor(fr(n.e))),y=ys(n.p+(+n.d||0)+sh),on=CPE.sel.has(n),ed=cpeEd(n);
+    g.beginPath();const top=[],bot=[];for(let fi=fa;fi<=fb;fi+=Math.max(1,Math.floor((fb-fa)/60))){const xx=xs(cpeTX(n,cpeT(A,fi))),a=clamp((A.rms[fi]-(A.rmax-40))/40,0,1),hh=Math.max(2,a*rh*.9);top.push([xx,y-hh]);bot.push([xx,y+hh])}
     if(top.length<2){g.rect(x0,y-rh*.35,Math.max(2,x1-x0),rh*.7)}else{g.moveTo(x0,y);for(const p of top)g.lineTo(p[0],p[1]);g.lineTo(x1,y);for(let i=bot.length-1;i>=0;i--)g.lineTo(bot[i][0],bot[i][1]);g.closePath()}
     g.globalAlpha=ed?.85:.6;g.fillStyle=col;g.fill();g.globalAlpha=1;if(on){g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke()}
-    if(fb>fa){const tg=new Float32Array(fb-fa+1),nn={p:n.p+sh,d:n.d,dr:n.dr,vb:n.vb};cpeWOff(cvs,fa,fb,R,nn,tg);
-      g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=1;g.beginPath();let pen=false;for(let q=fa;q<=fb;q++){const v=cvs[q];if(!(v===v)){pen=false;continue}const xx=xs(cpeT(A,q)),yy=ys(v+(+n.d||0));pen?g.lineTo(xx,yy):g.moveTo(xx,yy);pen=true}g.stroke();
-      if(ed){g.strokeStyle='#fff';g.lineWidth=1.4;g.beginPath();pen=false;for(let q=fa;q<=fb;q++){const v=cvs[q],o=tg[q-fa];if(!(v===v&&o===o)){pen=false;continue}const xx=xs(cpeT(A,q)),yy=ys(v+o);pen?g.lineTo(xx,yy):g.moveTo(xx,yy);pen=true}g.stroke()}}
+    if(fb>fa){const tg=new Float32Array(fb-fa+1),nn={p:n.p+sh,d:n.d,dr:n.dr,vb:n.vb,pl:n.pl};cpeWOff(cvs,fa,fb,R,nn,tg);
+      g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=1;g.beginPath();let pen=false;for(let q=fa;q<=fb;q++){const v=cvs[q];if(!(v===v)){pen=false;continue}const xx=xs(cpeTX(n,cpeT(A,q))),yy=ys(v+(+n.d||0));pen?g.lineTo(xx,yy):g.moveTo(xx,yy);pen=true}g.stroke();
+      if(ed){g.strokeStyle='#fff';g.lineWidth=1.4;g.beginPath();pen=false;for(let q=fa;q<=fb;q++){const v=cvs[q],o=tg[q-fa];if(!(v===v&&o===o)){pen=false;continue}const xx=xs(cpeTX(n,cpeT(A,q))),yy=ys(v+o);pen?g.lineTo(xx,yy):g.moveTo(xx,yy);pen=true}g.stroke()}}
     if(x1-x0>26&&rh>6){g.font='600 10px system-ui,sans-serif';g.fillStyle='rgba(255,255,255,.9)';const m=n.p+(+n.d||0)+sh,cn=Math.round((m-Math.round(m))*100);g.fillText(nname(Math.round(m))+(cn?(cn>0?' +':' ')+cn:''),x0+3,y-Math.max(4,rh*.55))}}
   if(CPE.box){const[a,b,cc,d]=CPE.box;g.strokeStyle='rgba(255,255,255,.7)';g.setLineDash([3,3]);g.strokeRect(Math.min(a,cc),Math.min(b,d),Math.abs(cc-a),Math.abs(d-b));g.setLineDash([])}}
 /* ---------- editing on the picture ---------- */
 function cpeHit(cv,X,x,y){const V=cpeView(X),W=cv.clientWidth,H=cv.clientHeight,t=V.t0+(V.t1-V.t0)*x/W,rh=H/(V.p1-V.p0),sh=cpeShift(X.c);let best=null,bd=1e9;
-  for(const n of X.pe.n){if(t<n.s||t>n.e)continue;const yy=H-(n.p+(+n.d||0)+sh-V.p0)/(V.p1-V.p0)*H,d=Math.abs(yy-y);if(d<Math.max(rh*.8,7)&&d<bd){bd=d;best=n}}return{n:best,t}}
+  for(const n of X.pe.n){if(t<cpeTX(n,n.s)||t>cpeTX(n,n.e))continue;const yy=H-(n.p+(+n.d||0)+sh-V.p0)/(V.p1-V.p0)*H,d=Math.abs(yy-y);if(d<Math.max(rh*.8,7)&&d<bd){bd=d;best=n}}return{n:best,t}}
 function cpeAud(c,n){if(UI.cpeAud===false)return;try{ensureCtx();ctx.resume();if(CPE.src){try{CPE.src.stop()}catch(e){}}const v=srcView(c);if(!v||!v.buf)return;const s=ctx.createBufferSource();s.buffer=v.buf;s.connect(prevIn);s.start(0,Math.max(0,n.s),Math.min(4,n.e-n.s+.04));CPE.src=s}catch(e){}}
 document.addEventListener('pointerdown',e=>{const cv=e.target.closest&&e.target.closest('.cpecv');if(!cv)return;const X=cpeCtx();if(!X||!X.A)return;e.preventDefault();
   const x=e.offsetX,y=e.offsetY,{n,t}=cpeHit(cv,X,x,y),pe=X.pe,H=cv.clientHeight,V=cpeView(X),rh=H/(V.p1-V.p0);
@@ -152,9 +168,14 @@ document.addEventListener('pointerdown',e=>{const cv=e.target.closest&&e.target.
     const ta=V.t0+(V.t1-V.t0)*Math.min(a,cc)/W,tb=V.t0+(V.t1-V.t0)*Math.max(a,cc)/W,pa=V.p0+(H-Math.max(b,d))/H*(V.p1-V.p0),pb=V.p0+(H-Math.min(b,d))/H*(V.p1-V.p0);
     if(Math.abs(cc-a)>3||Math.abs(d-b)>3)for(const q of pe.n){const m=q.p+(+q.d||0)+sh;if(q.e>ta&&q.s<tb&&m>pa-.5&&m<pb+.5)CPE.sel.add(q)}if(CDV.shown)renderFx();cpePaint()};
   cv.addEventListener('pointermove',M);cv.addEventListener('pointerup',U)},true);
-document.addEventListener('dblclick',e=>{const cv=e.target.closest&&e.target.closest('.cpecv');if(!cv)return;const X=cpeCtx();if(!X||!X.A)return;const{n,t}=cpeHit(cv,X,e.offsetX,e.offsetY);if(!n||t-n.s<.03||n.e-t<.03)return;
-  pushUndo();const i=X.pe.n.indexOf(n),b={...n,s:+t.toFixed(4)};n.e=+t.toFixed(4);const pa=cpeMed(X.A,n.s,n.e),pb=cpeMed(X.A,b.s,b.e),tg=n.p+(+n.d||0);
-  if(pa===pa)n.p=+pa.toFixed(3);if(pb===pb)b.p=+pb.toFixed(3);if(n.d)n.d=+(tg-n.p).toFixed(3);if(b.d)b.d=+(tg-b.p).toFixed(3);X.pe.n.splice(i+1,0,b);CPE.sel.clear();CPE.sel.add(b);changed(false);renderFx()},true);
+/* split note n at source time t (both halves keep their place in time and their share of a drawn pitch line) */
+function cpeSplitAt(A,pe,n,t){if(!A||t-n.s<.03||n.e-t<.03)return null;const i=pe.n.indexOf(n),b={...n,s:+t.toFixed(4)},fr=(t-n.s)/(n.e-n.s);
+  if(n.t||(n.k&&n.k!==1)){const bt=(+n.t||0)+(t-n.s)*((n.k||1)-1);if(Math.abs(bt)>1e-5)b.t=+bt.toFixed(4);else delete b.t}
+  if(n.pl&&n.pl.length>1){const m=(n.pl.length-1)*fr;b.pl=n.pl.slice(Math.floor(m));n.pl=n.pl.slice(0,Math.ceil(m)+1);if(n.pl.length<2)delete n.pl;if(b.pl.length<2)delete b.pl}
+  n.e=+t.toFixed(4);const pa=cpeMed(A,n.s,n.e),pb=cpeMed(A,b.s,b.e),tg=n.p+(+n.d||0);
+  if(pa===pa)n.p=+pa.toFixed(3);if(pb===pb)b.p=+pb.toFixed(3);if(n.d)n.d=+(tg-n.p).toFixed(3);if(b.d)b.d=+(tg-b.p).toFixed(3);pe.n.splice(i+1,0,b);CPE.sel.clear();CPE.sel.add(b);return b}
+document.addEventListener('dblclick',e=>{const cv=e.target.closest&&e.target.closest('.cpecv');if(!cv)return;const X=cpeCtx();if(!X||!X.A)return;const H=cpeHit(cv,X,e.offsetX,e.offsetY),n=H.n;if(!n)return;
+  pushUndo();if(cpeSplitAt(X.A,X.pe,n,cpeTI(n,H.t))){changed(false);renderFx()}else UNDO.pop()},true);
 document.addEventListener('wheel',e=>{const cv=e.target.closest&&e.target.closest('.cpecv');if(!cv)return;const X=cpeCtx();if(!X)return;e.preventDefault();const V=cpeView(X),W=cv.clientWidth,H=cv.clientHeight,dd=(e.deltaY||e.deltaX)/100;
   if(e.ctrlKey||e.metaKey){const t=V.t0+(V.t1-V.t0)*e.offsetX/W,z=Math.pow(1.15,dd);V.t0=t-(t-V.t0)*z;V.t1=t+(V.t1-t)*z}
   else if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)){const s=(V.t1-V.t0)*.08*dd;V.t0+=s;V.t1+=s}else{const s=(V.p1-V.p0)*.06*dd;V.p0-=s;V.p1-=s}cpePaint()},{capture:true,passive:false});
@@ -163,7 +184,7 @@ fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[d
   if(b.dataset.cpetab){UI.cpeTab=b.dataset.cpetab;saveUI();renderFx();return}const a=b.dataset.cpea,pe=cpeP(c);
   if(a==='find'){pushUndo();cpeFind(c,false);renderFx();return}if(a==='big'){cpeWin(true);return}if(!pe)return;const amt=UI.cpeAmt??1,L=cpeSelN(pe);
   if(a==='again'){pushUndo();cpeFind(c,true);return}pushUndo();
-  if(a==='snap')cpeApply(pe,{snap:amt},L);else if(a==='flat')cpeApply(pe,{dr:amt},L);else if(a==='reset')cpeApply(pe,{d:0,dr:0,vb:1,fm:0,g:0},L);
+  if(a==='snap')cpeApply(pe,{snap:amt},L);else if(a==='flat')cpeApply(pe,{dr:amt},L);else if(a==='reset')cpeApply(pe,{d:0,dr:0,vb:1,fm:0,g:0,t:0,k:1,pl:null},L);
   else if(a==='join'){const S2=pe.n.filter(n=>CPE.sel.has(n)).sort((x,y)=>x.s-y.s);if(S2.length<2){toast('Select two or more notes that follow each other, then Join.');return}
     for(let i=S2.length-1;i>0;i--){const p=S2[i-1],q=S2[i];if(q.s-p.e>.15)continue;const tg=p.p+(+p.d||0);p.e=q.e;const m=cpeMed(CPE.an.get(cpeReg(c,cdvBase(c)).k)||{cv:[],F:0,sr:1,o0:0,hop:1},p.s,p.e);if(m===m)p.p=+m.toFixed(3);if(p.d)p.d=+(tg-p.p).toFixed(3);pe.n.splice(pe.n.indexOf(q),1);CPE.sel.delete(q)}}
   changed(false);renderFx()});

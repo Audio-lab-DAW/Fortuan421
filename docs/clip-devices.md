@@ -106,6 +106,14 @@ https://claude.ai/artifact/DSuwqBqysk28BA2T4jVo26 . Shared spec for the parallel
 - Menu `#cptBar` under the clip: Pitch | Formant | Note gain set what a vertical drag changes; Snap ▾ (snap now, reset, key, scale,
   follow the piano roll), Flatten drift (toggle), Vibrato % ▾, Split (picked note at the playhead or middle), Join, A/B (`pe.on=false`), Done.
 - Wheel over the body scrolls the rows; with Shift/Ctrl/Alt it does what the arrangement does. `CPT_HOOKS` {enter, leave, state, hit, act}.
+- v1.497 (task CPT2): timing and the Pen. In Pitch mode a sideways drag moves the picked notes in time (song Snap on the note start,
+  Alt = free; never over an unpicked neighbour, 5 ms gap), dragging a note's left/right end (5 px) stretches it (x0.25-x4). Data per note:
+  `t` (seconds moved), `k` (length factor), `pl` (drawn pitch: points spread over the note, semitones from p+d, null = not drawn; the Pen
+  mode writes them, Alt rubs out). Render: stage key includes them; `cpeTm` gives [source, output] sample anchors at every note start/end
+  and the shifter reads grains through that map (`srcOf` in `cpeWRender`), so gaps between notes stretch or shrink; untouched audio stays
+  identical. Split keeps both halves in place (`cpeSplitAt`), Join refuses notes moved differently, Snap ▾ has Reset timing / Clear drawn pitch.
+  The wave hint follows the moved notes (`cptWarpT`). While a note, an end, a box or the Pen is dragged only the clip's box is drawn
+  (`cptFastOn`, the Warp tool's drag frame pattern; headless 5.2 ms vs 7.3 ms full; `UI.cptFast=false` = full frames). Test `taskCPT2.py` (port 8811).
 
 ## Repair devices and the spectral editor (task CDR, v1.345)
 - Block `tools/edits/cdr/cdr_page.js` + worker functions `tools/edits/cdr/cdr_worker.js` (joined by `cdr_edit.py`, after the CSL block). Off: `UI.cdrX=false`.
