@@ -9237,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.496',BUILD='15 December 2026';
+const VERSION='1.497',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -65939,7 +65939,12 @@ const CPE={w:null,seq:0,cb:new Map(),an:new Map(),job:new Map(),sel:new Set(),ci
 const CPEP={thr:38,ap:.3,lo:28,hi:100};
 function cpeOn(){return typeof UI!=='object'||UI.cpeX!==false}
 function cpeP(c){const d=cdvP(c);return d&&d.pe&&d.pe.on!==false&&cpeOn()?d.pe:null}
-function cpeEd(n){return !!(n.d||n.dr||(n.vb!=null&&n.vb!==1)||n.fm||n.g)}
+function cpeEd(n){return !!(n.d||n.dr||(n.vb!=null&&n.vb!==1)||n.fm||n.g||n.t||(n.k!=null&&n.k!==1)||cpeHasPl(n))}
+/* v1.494 (task CPT2): a note can also move in time (n.t, seconds) and stretch (n.k, length factor), and carry a drawn pitch line
+   (n.pl: points spread evenly over the note, semitones from the note's own pitch, null = not drawn) */
+function cpeHasPl(n){return !!(n.pl&&n.pl.some(v=>v!=null))}
+function cpeTX(n,t){return n.s+(+n.t||0)+(t-n.s)*(n.k||1)}
+function cpeTI(n,x){return n.s+(x-n.s-(+n.t||0))/(n.k||1)}
 function cpeShift(c){const d=c.cd||{};return(+d.st||0)+(+d.ct||0)/100}
 /* the part of the audio (before the clip devices) the clip plays, with a little room on both sides */
 function cpeReg(c,B){const n=B.buf.length,sr=B.buf.sampleRate,f=B.full>0?n/B.full:0,s0=Math.max(0,Math.floor(c.off*f-.25*sr)),s1=Math.min(n,Math.ceil((c.off+c.len)*f+.25*sr));return{s0,s1,k:cdvBid(B.buf)+':'+s0+':'+s1}}
@@ -65949,7 +65954,9 @@ function cpeWorker(){if(CPE.w)return CPE.w;const code=fftIP.toString()+'\n'+a2mC
   CPE.w.onerror=e=>{for(const f of CPE.cb.values())f({err:e.message||'pitch editor worker failed'});CPE.cb.clear();CPE.w=null};return CPE.w}
 function cpeCall(op,o,tr){return new Promise((res,rej)=>{const id=++CPE.seq;CPE.cb.set(id,d=>d.err?rej(new Error(d.err)):res(d.out));cpeWorker().postMessage({...o,id,op},tr||[])})}
 /* target minus sung pitch for one note's frames (fa..fb): slow part (drift) and fast part (vibrato) of the sung line, Melodyne-style */
-function cpeWOff(cv,fa,fb,R,n,out){const vb=n.vb==null?1:+n.vb,dr=+n.dr||0,d=+n.d||0;for(let f=fa;f<=fb;f++){const v=cv[f];if(!(v===v)){out[f-fa]=NaN;continue}let s=0,k=0;
+function cpeWOff(cv,fa,fb,R,n,out){const vb=n.vb==null?1:+n.vb,dr=+n.dr||0,d=+n.d||0,P=n.pl&&n.pl.length>1?n.pl:null,nP=P?P.length-1:0,sp=Math.max(1,fb-fa);for(let f=fa;f<=fb;f++){const v=cv[f];if(!(v===v)){out[f-fa]=NaN;continue}
+  if(P){const u=(f-fa)/sp*nP,i=Math.min(nP,Math.floor(u)),w=u-i,a=P[i],b=P[Math.min(nP,i+1)],q=a!=null&&b!=null?a+(b-a)*w:a!=null&&w<.5?a:b!=null&&w>=.5?b:null;if(q!=null){out[f-fa]=n.p+d+q-v;continue}}
+  let s=0,k=0;
   for(let j=Math.max(fa,f-R),J=Math.min(fb,f+R);j<=J;j++){const u=cv[j];if(u===u){s+=u;k++}}const sl=s/k;out[f-fa]=n.p+d+(1-dr)*(sl-n.p)+vb*(v-sl)-v}}
 /* the render: only around changed notes; pitch-synchronous overlap-add (grains of two periods at the sung pitch marks, laid down at the
    new period; formant = each grain read faster or slower). Where nothing changes the grains sit on their own marks, which gives the
@@ -65959,20 +65966,25 @@ function cpeWRender(chs,sr,o){const N=chs[0].length,C=chs.length,cv=o.cv,F=cv.le
   for(const n of o.n){const fa=Math.max(0,Math.ceil((n.a-o0)/hop)),fb=Math.min(F-1,Math.floor((n.b-o0)/hop));if(fb<fa)continue;const tg=new Float32Array(fb-fa+1);cpeWOff(cv,fa,fb,R,n,tg);
     for(let f=fa;f<=fb;f++){const t=tg[f-fa];off[f]=t===t?t:(+n.d||0);fq[f]=+n.fm||0;gd[f]=+n.g||0}B.push([Math.max(0,Math.floor(n.a-.06*sr)),Math.min(N,Math.ceil(n.b+.06*sr))])}
   const r2=Math.max(1,Math.round(.012*sr/hop));for(const A of[off,fq,gd]){tmp.set(A);for(let f=0;f<F;f++){let a=0,k=0;for(let j=Math.max(0,f-r2),J=Math.min(F-1,f+r2);j<=J;j++){a+=tmp[j];k++}A[f]=a/k}}
-  B.sort((a,b)=>a[0]-b[0]);const M=[];for(const b of B){const l=M[M.length-1];if(l&&b[0]<=l[1]+.1*sr)l[1]=Math.max(l[1],b[1]);else M.push(b.slice())}
+  /* timing (v1.494): o.tm = [[source, output], ...] sample anchors (note starts/ends), identity at both ends; output -> source is linear between them */
+  const TD=[],TS=[];if(o.tm&&o.tm.length>2){for(const q of o.tm){TS.push(q[0]);TD.push(q[1])}
+    for(let a=1;a<TD.length-1;a++){if(Math.abs(TS[a]-TD[a])<=.5)continue;let b=a;while(b+1<TD.length-1&&Math.abs(TS[b+1]-TD[b+1])>.5)b++;B.push([Math.max(0,Math.floor(TS[a-1]-.02*sr)),Math.min(N,Math.ceil(TS[b+1]+.02*sr)),1]);a=b}}
+  const srcOf=(y,j)=>{while(j+1<TD.length-1&&y>=TD[j+1])j++;while(j>0&&y<TD[j])j--;const d=TD[j+1]-TD[j];return[TS[j]+(d>0?(y-TD[j])*(TS[j+1]-TS[j])/d:0),j]};
+  B.sort((a,b)=>a[0]-b[0]);const M=[];for(const b of B){const l=M[M.length-1];if(l&&b[0]<=l[1]+.1*sr){l[1]=Math.max(l[1],b[1]);l[2]=l[2]||b[2]}else M.push(b.slice())}
   const at=(A,s)=>{const fr=(s-o0)/hop;if(fr<=0)return A[0];if(fr>=F-1)return A[F-1];const k=Math.floor(fr),u=fr-k;return A[k]+(A[k+1]-A[k])*u};
   const cvAt=s=>{const fr=(s-o0)/hop;const k=Math.max(0,Math.min(F-1,Math.floor(fr))),a=cv[k],b=cv[Math.min(F-1,k+1)],u=Math.max(0,Math.min(1,fr-k));if(a===a&&b===b)return a+(b-a)*u;return a===a?a:b};
-  for(const[b0,b1]of M){const L=b1-b0;if(L<64)continue;let mo=0,mq=0;for(let s=b0;s<b1;s+=hop>>1){mo=Math.max(mo,Math.abs(at(off,s)));mq=Math.max(mq,Math.abs(at(fq,s)))}
-    const gain=new Float32Array(L);for(let i=0;i<L;i++)gain[i]=Math.pow(10,at(gd,b0+i)/20);
-    if(mo<1e-3&&mq<1e-3){for(const a of chs)for(let i=0;i<L;i++)a[b0+i]*=gain[i];continue}
+  for(const[b0,b1,tw]of M){const L=b1-b0;if(L<64)continue;let mo=0,mq=0;for(let s=b0;s<b1;s+=hop>>1){mo=Math.max(mo,Math.abs(at(off,s)));mq=Math.max(mq,Math.abs(at(fq,s)))}
+    const SP=new Float64Array(L);if(tw){let j=0;for(let i=0;i<L;i++){const r=srcOf(b0+i,j);SP[i]=r[0]-b0;j=r[1]}}else for(let i=0;i<L;i++)SP[i]=i;
+    const gain=new Float32Array(L);for(let i=0;i<L;i++)gain[i]=Math.pow(10,at(gd,b0+SP[i])/20);
+    if(!tw&&mo<1e-3&&mq<1e-3){for(const a of chs)for(let i=0;i<L;i++)a[b0+i]*=gain[i];continue}
     const m=new Float32Array(L);for(const a of chs)for(let i=0;i<L;i++)m[i]+=a[b0+i];
     const mk=[];let t=0,pv=false;while(t<L){const v=cvAt(b0+t);
       if(v===v){const T=Math.max(16,sr/(440*Math.pow(2,(v-69)/12)));let p=Math.round(t);const lo=Math.max(0,Math.round(t-T*(pv?.25:0))),hi=Math.min(L-1,Math.round(t+T*(pv?.25:1)));let bv=-1e9;for(let i=lo;i<=hi;i++)if(m[i]>bv){bv=m[i];p=i}
         if(pv&&p<mk[mk.length-1].t+T*.6)p=Math.round(t);mk.push({t:p,T,v:1});pv=true;t=p+T}
       else{const T=Math.round(sr*.005);mk.push({t:Math.round(t),T,v:0});pv=false;t+=T}}
     const acc=chs.map(()=>new Float32Array(L)),ws=new Float32Array(L);let ts=0,i=0,last=-1e9;
-    while(ts<L&&mk.length){while(i+1<mk.length&&Math.abs(mk[i+1].t-ts)<=Math.abs(mk[i].t-ts))i++;const K=mk[i],T=K.T,os=K.v?at(off,b0+ts):0,q=Math.pow(2,at(fq,b0+ts)/12);
-      const still=Math.abs(os)<1e-3&&Math.abs(q-1)<1e-4;let tc,Ts;
+    while(ts<L&&mk.length){const sp=SP[Math.min(L-1,Math.round(ts))];while(i+1<mk.length&&Math.abs(mk[i+1].t-sp)<=Math.abs(mk[i].t-sp))i++;const K=mk[i],T=K.T,os=K.v?at(off,b0+sp):0,q=Math.pow(2,at(fq,b0+sp)/12);
+      const still=!tw&&Math.abs(os)<1e-3&&Math.abs(q-1)<1e-4;let tc,Ts;
       if(still){if(K.t<=last){if(i+1<mk.length){i++;ts=mk[i].t;continue}break}tc=K.t;Ts=(i+1<mk.length?mk[i+1].t:L)-ts;if(Ts<=0)Ts=1}else{tc=Math.round(ts);Ts=Math.max(8,T/Math.pow(2,os/12))}
       const Lw=Math.max(8,Math.round((still?T:T/q))),qq=still?1:q;
       for(let j=-Lw;j<=Lw;j++){const y=tc+j;if(y<0||y>=L)continue;const xp=b0+K.t+j*qq,k=Math.floor(xp);if(k<0||k+1>=N)continue;const u=xp-k,w=.5+.5*Math.cos(Math.PI*j/Lw);ws[y]+=w;
@@ -66008,26 +66020,30 @@ function cpeSeg(A){const cv=A.cv,F=A.F,R=Math.max(1,Math.round(.07*A.sr/A.hop)),
 /* find (or find again) the notes; edits move over to the new note that overlaps them most */
 async function cpeFind(c,again){const B=cdvBase(c);if(!B)return;const d=c.cd=c.cd||{};const pe=d.pe=d.pe||{on:true,n:[]};CPE.busy=c.id;cpeStatus();
   try{const A=await cpeAnalyse(c,B);const N=cpeSeg(A);if(again&&pe.n.length){for(const n of N){let best=null,bo=0;for(const o of pe.n){const ov=Math.min(n.e,o.e)-Math.max(n.s,o.s);if(ov>bo){bo=ov;best=o}}
-      if(best&&bo>.5*(n.e-n.s)&&cpeEd(best)){for(const k of['dr','vb','fm','g'])if(best[k]!=null)n[k]=best[k];if(best.d)n.d=+(best.p+best.d-n.p).toFixed(3)}}}
+      if(best&&bo>.5*(n.e-n.s)&&cpeEd(best)){for(const k of['dr','vb','fm','g','t','k','pl'])if(best[k]!=null)n[k]=best[k];if(best.d)n.d=+(best.p+best.d-n.p).toFixed(3)}}}
     pe.n=N;pe.f=1;CPE.sel.clear();CPE.v=null;changed(false);if(!N.length)toast('No sung or played notes found in this clip (the Pitch Editor works on one voice or instrument at a time).')}
   catch(e){console.warn('task CPE',e);toast('Could not find the notes: '+(e&&e.message||e))}
   finally{CPE.busy=null;if(CDV.shown===c.id)renderFx()}}
 /* ---------- the render stage ---------- */
 CDV_HOOKS.stage('pitchEdit',{order:25,active:c=>{const pe=cpeP(c);return !!pe&&pe.n.some(cpeEd)},
-  key:c=>JSON.stringify(c.cd.pe.n.filter(cpeEd).map(n=>[n.s,n.e,+(n.p||0).toFixed(3),+(+n.d||0).toFixed(3),n.dr||0,n.vb==null?1:n.vb,n.fm||0,n.g||0])),
+  key:c=>JSON.stringify(c.cd.pe.n.filter(cpeEd).map(n=>[n.s,n.e,+(n.p||0).toFixed(3),+(+n.d||0).toFixed(3),n.dr||0,n.vb==null?1:n.vb,n.fm||0,n.g||0,+(+n.t||0).toFixed(4),n.k||1,cpeHasPl(n)?n.pl:0])),
   run:async(chs,sr,c,x)=>{const A=await cpeAnalyse(c,x.base),sh=cpeShift(c),rt=chs[0].length/x.base.buf.length;
     const cv=new Float32Array(A.F);for(let f=0;f<A.F;f++)cv[f]=A.cv[f]+sh;
-    const n=c.cd.pe.n.filter(cpeEd).map(q=>({a:q.s*sr*rt,b:q.e*sr*rt,p:q.p+sh,d:+q.d||0,dr:+q.dr||0,vb:q.vb==null?1:+q.vb,fm:+q.fm||0,g:+q.g||0}));
-    return cpeCall('r',{chs,sr,cv,hop:A.hop*rt,o0:A.o0*rt,n},[...chs.map(a=>a.buffer),cv.buffer])}});
+    const n=c.cd.pe.n.filter(cpeEd).map(q=>({a:q.s*sr*rt,b:q.e*sr*rt,p:q.p+sh,d:+q.d||0,dr:+q.dr||0,vb:q.vb==null?1:+q.vb,fm:+q.fm||0,g:+q.g||0,pl:cpeHasPl(q)?q.pl:null}));
+    const tm=cpeTm(c.cd.pe.n,sr*rt,chs[0].length);
+    return cpeCall('r',{chs,sr,cv,hop:A.hop*rt,o0:A.o0*rt,n,tm},[...chs.map(a=>a.buffer),cv.buffer])}});
+/* note starts/ends as [source, output] sample anchors for the render's time map (null when no note moved in time) */
+function cpeTm(L,f,N){if(!L.some(n=>n.t||(n.k!=null&&n.k!==1)))return null;const o=[[0,0]];for(const n of[...L].sort((a,b)=>a.s-b.s)){o.push([n.s*f,cpeTX(n,n.s)*f]);o.push([n.e*f,cpeTX(n,n.e)*f])}o.push([N,N]);
+  const q=f/44100;for(let i=1;i<o.length;i++){if(o[i][0]<o[i-1][0]+q)o[i][0]=o[i-1][0]+q;if(o[i][1]<o[i-1][1]+q)o[i][1]=o[i-1][1]+q}return o}
 /* ---------- the device ---------- */
 const CPETABS=[['note','Note'],['correct','Correct']];
-const CPEPRE=[['Natural',{d:0,dr:0,vb:1}],['Gentle tune',{snap:.5,dr:.3}],['Tight tune',{snap:1,dr:.8,vb:.7}],['Robot',{snap:1,dr:1,vb:0}],['Wide vibrato',{vb:1.6}],['Reset every note',{d:0,dr:0,vb:1,fm:0,g:0}]];
+const CPEPRE=[['Natural',{d:0,dr:0,vb:1}],['Gentle tune',{snap:.5,dr:.3}],['Tight tune',{snap:1,dr:.8,vb:.7}],['Robot',{snap:1,dr:1,vb:0}],['Wide vibrato',{vb:1.6}],['Reset every note',{d:0,dr:0,vb:1,fm:0,g:0,t:0,k:1,pl:null}]];
 const CPENM=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 function cpeKey(pe){const r=pe&&pe.key!=null?+pe.key:typeof PR==='object'?PR.root|0:0,s=pe&&pe.sc?pe.sc:typeof PR==='object'&&PR.scale&&PR.scale!=='none'?PR.scale:'chromatic';return{r,s,iv:s==='chromatic'?null:(SCALES[s]||null)}}
 function cpeIn(K,m){return !K.iv||K.iv.includes(((Math.round(m)-K.r)%12+12)%12)}
 function cpeSnapP(K,m){let best=Math.round(m),bd=99;for(let d=-3;d<=3;d++){const q=Math.round(m)+d;if(cpeIn(K,q)&&Math.abs(q-m)<bd){bd=Math.abs(q-m);best=q}}return best}
 function cpeSelN(pe){const L=pe.n.filter(n=>CPE.sel.has(n));return L.length?L:pe.n}
-function cpeApply(pe,o,L){const K=cpeKey(pe);for(const n of L||cpeSelN(pe)){if(o.snap!=null){const q=cpeSnapP(K,n.p+(+n.d||0));n.d=+((q-n.p)*o.snap).toFixed(3)}for(const k of['d','dr','vb','fm','g'])if(o[k]!=null)n[k]=o[k];if(n.vb===1)delete n.vb}}
+function cpeApply(pe,o,L){const K=cpeKey(pe);for(const n of L||cpeSelN(pe)){if(o.snap!=null){const q=cpeSnapP(K,n.p+(+n.d||0));n.d=+((q-n.p)*o.snap).toFixed(3)}for(const k of['d','dr','vb','fm','g','t','k'])if(o[k]!=null)n[k]=o[k];if(n.vb===1)delete n.vb;if(n.k===1)delete n.k;if(n.t===0)delete n.t;if(o.pl===null)delete n.pl}}
 function cpeStatus(){const el=fxin.querySelector('.cpedev .cpest');if(!el)return;const f=CDV.shown&&findClip(CDV.shown);if(!f)return;const pe=cpeP(f.c);
   el.textContent=CPE.busy===f.c.id?'finding the notes…':!pe?'':(pe.n.length+' notes'+(pe.n.some(cpeEd)?' · '+pe.n.filter(cpeEd).length+' changed':'')+(cdvBusy(f.c)?' · rendering…':''))}
 CDV_HOOKS.device('cpe',{
@@ -66057,18 +66073,18 @@ function cpeDraw(cv,X){const{c,pe,B,A,f}=X,V=cpeView(X),W=cv.clientWidth,H=cv.cl
   if(B.peaks){const P=B.peaks,N=P.length/2,dur=B.buf.length/B.buf.sampleRate;g.fillStyle='rgba(255,255,255,.07)';for(let x=0;x<W;x++){const a=Math.floor((V.t0+(V.t1-V.t0)*x/W)/dur*N),b=Math.max(a+1,Math.floor((V.t0+(V.t1-V.t0)*(x+1)/W)/dur*N));let mx=0;for(let q=Math.max(0,a);q<Math.min(N,b);q++)mx=Math.max(mx,P[2*q+1],-P[2*q]);g.fillRect(x,H/2-mx*H*.45,1,Math.max(1,mx*H*.9))}}
   if(!A){g.font='12px system-ui,sans-serif';g.fillStyle='rgba(255,255,255,.6)';g.fillText(CPE.busy?'Finding the notes…':'Reading the pitch…',10,18);return}
   const R=Math.max(1,Math.round(.075*A.sr/A.hop)),fr=t=>(t*A.sr-A.o0)/A.hop,cvs=new Float32Array(A.F);for(let q=0;q<A.F;q++)cvs[q]=A.cv[q]+sh;
-  for(const n of pe.n){const x0=xs(n.s),x1=xs(n.e);if(x1<0||x0>W)continue;const fa=Math.max(0,Math.ceil(fr(n.s))),fb=Math.min(A.F-1,Math.floor(fr(n.e))),y=ys(n.p+(+n.d||0)+sh),on=CPE.sel.has(n),ed=cpeEd(n);
-    g.beginPath();const top=[],bot=[];for(let fi=fa;fi<=fb;fi+=Math.max(1,Math.floor((fb-fa)/60))){const xx=xs(cpeT(A,fi)),a=clamp((A.rms[fi]-(A.rmax-40))/40,0,1),hh=Math.max(2,a*rh*.9);top.push([xx,y-hh]);bot.push([xx,y+hh])}
+  for(const n of pe.n){const x0=xs(cpeTX(n,n.s)),x1=xs(cpeTX(n,n.e));if(x1<0||x0>W)continue;const fa=Math.max(0,Math.ceil(fr(n.s))),fb=Math.min(A.F-1,Math.floor(fr(n.e))),y=ys(n.p+(+n.d||0)+sh),on=CPE.sel.has(n),ed=cpeEd(n);
+    g.beginPath();const top=[],bot=[];for(let fi=fa;fi<=fb;fi+=Math.max(1,Math.floor((fb-fa)/60))){const xx=xs(cpeTX(n,cpeT(A,fi))),a=clamp((A.rms[fi]-(A.rmax-40))/40,0,1),hh=Math.max(2,a*rh*.9);top.push([xx,y-hh]);bot.push([xx,y+hh])}
     if(top.length<2){g.rect(x0,y-rh*.35,Math.max(2,x1-x0),rh*.7)}else{g.moveTo(x0,y);for(const p of top)g.lineTo(p[0],p[1]);g.lineTo(x1,y);for(let i=bot.length-1;i>=0;i--)g.lineTo(bot[i][0],bot[i][1]);g.closePath()}
     g.globalAlpha=ed?.85:.6;g.fillStyle=col;g.fill();g.globalAlpha=1;if(on){g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke()}
-    if(fb>fa){const tg=new Float32Array(fb-fa+1),nn={p:n.p+sh,d:n.d,dr:n.dr,vb:n.vb};cpeWOff(cvs,fa,fb,R,nn,tg);
-      g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=1;g.beginPath();let pen=false;for(let q=fa;q<=fb;q++){const v=cvs[q];if(!(v===v)){pen=false;continue}const xx=xs(cpeT(A,q)),yy=ys(v+(+n.d||0));pen?g.lineTo(xx,yy):g.moveTo(xx,yy);pen=true}g.stroke();
-      if(ed){g.strokeStyle='#fff';g.lineWidth=1.4;g.beginPath();pen=false;for(let q=fa;q<=fb;q++){const v=cvs[q],o=tg[q-fa];if(!(v===v&&o===o)){pen=false;continue}const xx=xs(cpeT(A,q)),yy=ys(v+o);pen?g.lineTo(xx,yy):g.moveTo(xx,yy);pen=true}g.stroke()}}
+    if(fb>fa){const tg=new Float32Array(fb-fa+1),nn={p:n.p+sh,d:n.d,dr:n.dr,vb:n.vb,pl:n.pl};cpeWOff(cvs,fa,fb,R,nn,tg);
+      g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=1;g.beginPath();let pen=false;for(let q=fa;q<=fb;q++){const v=cvs[q];if(!(v===v)){pen=false;continue}const xx=xs(cpeTX(n,cpeT(A,q))),yy=ys(v+(+n.d||0));pen?g.lineTo(xx,yy):g.moveTo(xx,yy);pen=true}g.stroke();
+      if(ed){g.strokeStyle='#fff';g.lineWidth=1.4;g.beginPath();pen=false;for(let q=fa;q<=fb;q++){const v=cvs[q],o=tg[q-fa];if(!(v===v&&o===o)){pen=false;continue}const xx=xs(cpeTX(n,cpeT(A,q))),yy=ys(v+o);pen?g.lineTo(xx,yy):g.moveTo(xx,yy);pen=true}g.stroke()}}
     if(x1-x0>26&&rh>6){g.font='600 10px system-ui,sans-serif';g.fillStyle='rgba(255,255,255,.9)';const m=n.p+(+n.d||0)+sh,cn=Math.round((m-Math.round(m))*100);g.fillText(nname(Math.round(m))+(cn?(cn>0?' +':' ')+cn:''),x0+3,y-Math.max(4,rh*.55))}}
   if(CPE.box){const[a,b,cc,d]=CPE.box;g.strokeStyle='rgba(255,255,255,.7)';g.setLineDash([3,3]);g.strokeRect(Math.min(a,cc),Math.min(b,d),Math.abs(cc-a),Math.abs(d-b));g.setLineDash([])}}
 /* ---------- editing on the picture ---------- */
 function cpeHit(cv,X,x,y){const V=cpeView(X),W=cv.clientWidth,H=cv.clientHeight,t=V.t0+(V.t1-V.t0)*x/W,rh=H/(V.p1-V.p0),sh=cpeShift(X.c);let best=null,bd=1e9;
-  for(const n of X.pe.n){if(t<n.s||t>n.e)continue;const yy=H-(n.p+(+n.d||0)+sh-V.p0)/(V.p1-V.p0)*H,d=Math.abs(yy-y);if(d<Math.max(rh*.8,7)&&d<bd){bd=d;best=n}}return{n:best,t}}
+  for(const n of X.pe.n){if(t<cpeTX(n,n.s)||t>cpeTX(n,n.e))continue;const yy=H-(n.p+(+n.d||0)+sh-V.p0)/(V.p1-V.p0)*H,d=Math.abs(yy-y);if(d<Math.max(rh*.8,7)&&d<bd){bd=d;best=n}}return{n:best,t}}
 function cpeAud(c,n){if(UI.cpeAud===false)return;try{ensureCtx();ctx.resume();if(CPE.src){try{CPE.src.stop()}catch(e){}}const v=srcView(c);if(!v||!v.buf)return;const s=ctx.createBufferSource();s.buffer=v.buf;s.connect(prevIn);s.start(0,Math.max(0,n.s),Math.min(4,n.e-n.s+.04));CPE.src=s}catch(e){}}
 document.addEventListener('pointerdown',e=>{const cv=e.target.closest&&e.target.closest('.cpecv');if(!cv)return;const X=cpeCtx();if(!X||!X.A)return;e.preventDefault();
   const x=e.offsetX,y=e.offsetY,{n,t}=cpeHit(cv,X,x,y),pe=X.pe,H=cv.clientHeight,V=cpeView(X),rh=H/(V.p1-V.p0);
@@ -66082,9 +66098,14 @@ document.addEventListener('pointerdown',e=>{const cv=e.target.closest&&e.target.
     const ta=V.t0+(V.t1-V.t0)*Math.min(a,cc)/W,tb=V.t0+(V.t1-V.t0)*Math.max(a,cc)/W,pa=V.p0+(H-Math.max(b,d))/H*(V.p1-V.p0),pb=V.p0+(H-Math.min(b,d))/H*(V.p1-V.p0);
     if(Math.abs(cc-a)>3||Math.abs(d-b)>3)for(const q of pe.n){const m=q.p+(+q.d||0)+sh;if(q.e>ta&&q.s<tb&&m>pa-.5&&m<pb+.5)CPE.sel.add(q)}if(CDV.shown)renderFx();cpePaint()};
   cv.addEventListener('pointermove',M);cv.addEventListener('pointerup',U)},true);
-document.addEventListener('dblclick',e=>{const cv=e.target.closest&&e.target.closest('.cpecv');if(!cv)return;const X=cpeCtx();if(!X||!X.A)return;const{n,t}=cpeHit(cv,X,e.offsetX,e.offsetY);if(!n||t-n.s<.03||n.e-t<.03)return;
-  pushUndo();const i=X.pe.n.indexOf(n),b={...n,s:+t.toFixed(4)};n.e=+t.toFixed(4);const pa=cpeMed(X.A,n.s,n.e),pb=cpeMed(X.A,b.s,b.e),tg=n.p+(+n.d||0);
-  if(pa===pa)n.p=+pa.toFixed(3);if(pb===pb)b.p=+pb.toFixed(3);if(n.d)n.d=+(tg-n.p).toFixed(3);if(b.d)b.d=+(tg-b.p).toFixed(3);X.pe.n.splice(i+1,0,b);CPE.sel.clear();CPE.sel.add(b);changed(false);renderFx()},true);
+/* split note n at source time t (both halves keep their place in time and their share of a drawn pitch line) */
+function cpeSplitAt(A,pe,n,t){if(!A||t-n.s<.03||n.e-t<.03)return null;const i=pe.n.indexOf(n),b={...n,s:+t.toFixed(4)},fr=(t-n.s)/(n.e-n.s);
+  if(n.t||(n.k&&n.k!==1)){const bt=(+n.t||0)+(t-n.s)*((n.k||1)-1);if(Math.abs(bt)>1e-5)b.t=+bt.toFixed(4);else delete b.t}
+  if(n.pl&&n.pl.length>1){const m=(n.pl.length-1)*fr;b.pl=n.pl.slice(Math.floor(m));n.pl=n.pl.slice(0,Math.ceil(m)+1);if(n.pl.length<2)delete n.pl;if(b.pl.length<2)delete b.pl}
+  n.e=+t.toFixed(4);const pa=cpeMed(A,n.s,n.e),pb=cpeMed(A,b.s,b.e),tg=n.p+(+n.d||0);
+  if(pa===pa)n.p=+pa.toFixed(3);if(pb===pb)b.p=+pb.toFixed(3);if(n.d)n.d=+(tg-n.p).toFixed(3);if(b.d)b.d=+(tg-b.p).toFixed(3);pe.n.splice(i+1,0,b);CPE.sel.clear();CPE.sel.add(b);return b}
+document.addEventListener('dblclick',e=>{const cv=e.target.closest&&e.target.closest('.cpecv');if(!cv)return;const X=cpeCtx();if(!X||!X.A)return;const H=cpeHit(cv,X,e.offsetX,e.offsetY),n=H.n;if(!n)return;
+  pushUndo();if(cpeSplitAt(X.A,X.pe,n,cpeTI(n,H.t))){changed(false);renderFx()}else UNDO.pop()},true);
 document.addEventListener('wheel',e=>{const cv=e.target.closest&&e.target.closest('.cpecv');if(!cv)return;const X=cpeCtx();if(!X)return;e.preventDefault();const V=cpeView(X),W=cv.clientWidth,H=cv.clientHeight,dd=(e.deltaY||e.deltaX)/100;
   if(e.ctrlKey||e.metaKey){const t=V.t0+(V.t1-V.t0)*e.offsetX/W,z=Math.pow(1.15,dd);V.t0=t-(t-V.t0)*z;V.t1=t+(V.t1-t)*z}
   else if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)){const s=(V.t1-V.t0)*.08*dd;V.t0+=s;V.t1+=s}else{const s=(V.p1-V.p0)*.06*dd;V.p0-=s;V.p1-=s}cpePaint()},{capture:true,passive:false});
@@ -66093,7 +66114,7 @@ fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[d
   if(b.dataset.cpetab){UI.cpeTab=b.dataset.cpetab;saveUI();renderFx();return}const a=b.dataset.cpea,pe=cpeP(c);
   if(a==='find'){pushUndo();cpeFind(c,false);renderFx();return}if(a==='big'){cpeWin(true);return}if(!pe)return;const amt=UI.cpeAmt??1,L=cpeSelN(pe);
   if(a==='again'){pushUndo();cpeFind(c,true);return}pushUndo();
-  if(a==='snap')cpeApply(pe,{snap:amt},L);else if(a==='flat')cpeApply(pe,{dr:amt},L);else if(a==='reset')cpeApply(pe,{d:0,dr:0,vb:1,fm:0,g:0},L);
+  if(a==='snap')cpeApply(pe,{snap:amt},L);else if(a==='flat')cpeApply(pe,{dr:amt},L);else if(a==='reset')cpeApply(pe,{d:0,dr:0,vb:1,fm:0,g:0,t:0,k:1,pl:null},L);
   else if(a==='join'){const S2=pe.n.filter(n=>CPE.sel.has(n)).sort((x,y)=>x.s-y.s);if(S2.length<2){toast('Select two or more notes that follow each other, then Join.');return}
     for(let i=S2.length-1;i>0;i--){const p=S2[i-1],q=S2[i];if(q.s-p.e>.15)continue;const tg=p.p+(+p.d||0);p.e=q.e;const m=cpeMed(CPE.an.get(cpeReg(c,cdvBase(c)).k)||{cv:[],F:0,sr:1,o0:0,hop:1},p.s,p.e);if(m===m)p.p=+m.toFixed(3);if(p.d)p.d=+(tg-p.p).toFixed(3);pe.n.splice(pe.n.indexOf(q),1);CPE.sel.delete(q)}}
   changed(false);renderFx()});
@@ -66123,12 +66144,18 @@ function cpeWin(on){if(!on){if(CPE.win){CPE.win.remove();CPE.win=null}return}if(
    nothing runs while the song plays. Drawn inside lane A's clip drawing (a drawClip wrapper, only for this clip on the arrangement canvas)
    and only when the arrangement is drawn anyway: no loop, timer, canvas or observer of its own.
    Open: the Pitch tool in the left-click tool list, right-click an audio clip > Pitch on the clip, or "On the clip" in the Pitch Editor device.
-   Close: Done, Esc. Off: UI.cptX=false. ===== */
+   Close: Done, Esc. Off: UI.cptX=false.
+   v1.494 (task CPT2, Ilja 15 Dec 2026: "build the Pitch tool in the arrangement"): what the first round left out. Drag a note sideways
+   to move it in time (the song's Snap, Alt = free), drag its left or right end to make it shorter or longer, and the Pen draws the
+   pitch line inside a note by hand (Alt + Pen rubs it out). The render-once stage moves and stretches the audio with the same
+   pitch-synchronous shifter. While a note or a pen line is dragged only the clip's box is drawn again (like the Warp tool's drag
+   frame; UI.cptFast=false draws everything). ===== */
 const CPT={on:false,c:null,t:null,v:null,G:null,bar:null,bk:'',bpk:'',mode:'p',dr:null,box:null,cs:''};
 const CPTH=340,CPTK=44,CPTY='rgba(255,211,90,';
 function cptOk(){return typeof UI!=='object'||(UI.cptX!==false&&cpeOn())}
 function cptTi(c){for(let i=0;i<S.tracks.length;i++)if(S.tracks[i].clips.includes(c))return i;return -1}
-function cptDirty(){try{UVT.force=1}catch(e){}dirty=true}
+function cptDirty(){try{if(!cptFastOn())UVT.force=1}catch(e){}dirty=true}
+function cptFastOn(){return UI.cptFast!==false&&!!(CPT.dr&&CPT.dr.mv||CPT.box)}
 function cptPe(c){return c&&c.cd&&c.cd.pe||null}
 function cptA(c){const B=cdvBase(c);if(!B)return null;return CPE.an.get(cpeReg(c,B).k)||null}
 /* seconds of the clip's audio <-> arrangement x (the same linear map the Pitch Editor device uses) */
@@ -66165,7 +66192,7 @@ function cptDraw(g,t,c,G){const pe=cptPe(c),B=cdvBase(c),col=t.color||'#8ab4e8',
   {const b0=Math.max(c.start,V.x+(vx0-X0)/V.ppb),b1=Math.min(c.start+c.len,V.x+(vx1-X0)/V.ppb),step=V.ppb<6?4:1;for(let b=Math.ceil(b0/step)*step;b<=b1;b+=step){const x=Math.round(G.x+(b-c.start)*V.ppb),bp=barPos(b),bar=Math.abs(bp.start-b)<1e-6;
     g.fillStyle=bar?'rgba(255,255,255,.10)':'rgba(255,255,255,.035)';g.fillRect(x,top,1,bh)}}
   if(B){const M=cptMap(c,G,B),P=B.peaks;if(P&&P.length){const N=P.length/2,dur=B.buf.length/B.buf.sampleRate,mid=top+bh/2;g.fillStyle=col;g.globalAlpha=.07;
-      for(let x=Math.floor(vx0);x<vx1;x+=2){const a=Math.floor(M.t(x)/dur*N),z=Math.max(a+1,Math.floor(M.t(x+2)/dur*N));let mx=0;for(let q=Math.max(0,a);q<Math.min(N,z);q++)mx=Math.max(mx,P[2*q+1],-P[2*q]);if(mx>0)g.fillRect(x,mid-mx*bh*.45,2,Math.max(1,mx*bh*.9))}g.globalAlpha=1}
+      const tm=cptWarpT(pe,dur),st=x=>tm?tm(M.t(x)):M.t(x);for(let x=Math.floor(vx0);x<vx1;x+=2){const a=Math.floor(st(x)/dur*N),z=Math.max(a+1,Math.floor(st(x+2)/dur*N));let mx=0;for(let q=Math.max(0,a);q<Math.min(N,z);q++)mx=Math.max(mx,P[2*q+1],-P[2*q]);if(mx>0)g.fillRect(x,mid-mx*bh*.45,2,Math.max(1,mx*bh*.9))}g.globalAlpha=1}
     const A=cptA(c);if(!pe||!pe.f||!A){g.font='600 12px Inter, Arial, sans-serif';g.fillStyle='rgba(255,255,255,.6)';g.fillText(CPE.busy===c.id||!pe||!pe.f?'Finding the notes…':'Reading the pitch…',vx0+CPTK+10,top+20)}
     else cptBlobs(g,c,pe,A,M,ys,rh,col,sh,vx0,vx1)}
   if(CPT.box&&CPT.box.c===c){const q=CPT.box,x0=Math.min(q.x0,q.x1),y0=Math.min(q.y0,q.y1);g.fillStyle='rgba(255,255,255,.08)';g.fillRect(x0,y0,Math.abs(q.x1-q.x0),Math.abs(q.y1-q.y0));g.strokeStyle='rgba(255,255,255,.75)';g.setLineDash([4,3]);g.lineWidth=1;g.strokeRect(x0+.5,y0+.5,Math.abs(q.x1-q.x0),Math.abs(q.y1-q.y0));g.setLineDash([])}
@@ -66173,39 +66200,45 @@ function cptDraw(g,t,c,G){const pe=cptPe(c),B=cdvBase(c),col=t.color||'#8ab4e8',
     for(let m=Math.floor(V2.p0);m<=Math.ceil(V2.p1);m++){const y=ys(m+.5),pc=((m%12)+12)%12,blk=[1,3,6,8,10].includes(pc),hh=Math.max(1,rh-1);g.fillStyle=blk?'#15171d':'#e9ebf0';g.fillRect(kx+2,y,blk?9:14,hh);
       if(rh>=9){g.fillStyle=pc===K.r?col:'rgba(255,255,255,.5)';g.fillText(nname(m),kx+18,y+hh/2+3.5)}}}
   g.restore();g.strokeStyle=col;g.globalAlpha=.55;g.lineWidth=1;g.strokeRect(Math.round(vx0)+.5,Math.round(top)+.5,Math.round(vx1-vx0)-1,Math.round(bh)-1);g.globalAlpha=1}
+/* the wave hint follows notes moved in time: output seconds -> source seconds (null when nothing moved) */
+function cptWarpT(pe,dur){const o=pe&&pe.n?cpeTm(pe.n,1,dur):null;if(!o)return null;return t=>{let j=0;while(j+2<o.length&&t>=o[j+1][1])j++;const a=o[j],b=o[j+1],d=b[1]-a[1];return a[0]+(d>0?(t-a[1])*(b[0]-a[0])/d:0)}}
 /* one blob: loudness = thickness, rounded ends; returns the outline path on g */
-function cptShape(g,A,n,M,y,rh,fa,fb){const x0=M.x(n.s),x1=M.x(n.e),w=Math.max(2,x1-x0),r=Math.min(rh*.55,w/2),top=[],bot=[];const st=Math.max(1,Math.floor((fb-fa)/Math.max(4,w/3)));
-  for(let f=fa;f<=fb;f+=st){const x=M.x(cpeT(A,f));const a=clamp((A.rms[f]-(A.rmax-40))/40,0,1),e=Math.min(1,Math.min(x-x0,x1-x)/r);const hh=Math.max(2,(.35+.65*a)*rh*.95*Math.sqrt(Math.max(0,e)));top.push([x,y-hh]);bot.push([x,y+hh])}
+function cptShape(g,A,n,M,y,rh,fa,fb,org){const X=org?(t=>M.x(t)):(t=>M.x(cpeTX(n,t))),x0=X(n.s),x1=X(n.e),w=Math.max(2,x1-x0),r=Math.min(rh*.55,w/2),top=[],bot=[];const st=Math.max(1,Math.floor((fb-fa)/Math.max(4,w/3)));
+  for(let f=fa;f<=fb;f+=st){const x=X(cpeT(A,f));const a=clamp((A.rms[f]-(A.rmax-40))/40,0,1),e=Math.min(1,Math.min(x-x0,x1-x)/r);const hh=Math.max(2,(.35+.65*a)*rh*.95*Math.sqrt(Math.max(0,e)));top.push([x,y-hh]);bot.push([x,y+hh])}
   g.beginPath();if(top.length<2){rr(g,x0,y-rh*.45,w,rh*.9,Math.min(rh*.45,w/2));return}g.moveTo(x0,y);for(const p of top)g.lineTo(p[0],p[1]);g.lineTo(x1,y);for(let i=bot.length-1;i>=0;i--)g.lineTo(bot[i][0],bot[i][1]);g.closePath()}
 function cptBlobs(g,c,pe,A,M,ys,rh,col,sh,vx0,vx1){const R=Math.max(1,Math.round(.075*A.sr/A.hop)),fr=t=>(t*A.sr-A.o0)/A.hop,cvs=new Float32Array(A.F),ab=pe.on===false;for(let q=0;q<A.F;q++)cvs[q]=A.cv[q]+sh;let tag=null;
-  for(const n of pe.n){const x0=M.x(n.s),x1=M.x(n.e);if(x1<vx0||x0>vx1)continue;const fa=Math.max(0,Math.ceil(fr(n.s))),fb=Math.min(A.F-1,Math.floor(fr(n.e)));if(fb<fa)continue;
+  for(const n of pe.n){const x0=M.x(Math.min(n.s,cpeTX(n,n.s))),x1=M.x(Math.max(n.e,cpeTX(n,n.e)));if(x1<vx0||x0>vx1)continue;const tm=!!(n.t||(n.k&&n.k!==1));const fa=Math.max(0,Math.ceil(fr(n.s))),fb=Math.min(A.F-1,Math.floor(fr(n.e)));if(fb<fa)continue;
     const d=+n.d||0,y=ys(n.p+d+sh),on=CPE.sel.has(n);
-    if(Math.abs(d)>=.01){cptShape(g,A,n,M,ys(n.p+sh),rh,fa,fb);g.strokeStyle='rgba(255,255,255,.6)';g.setLineDash([2,3]);g.lineWidth=1;g.stroke();g.setLineDash([])}
+    if(Math.abs(d)>=.01||tm){cptShape(g,A,n,M,ys(n.p+sh),rh,fa,fb,true);g.strokeStyle='rgba(255,255,255,.6)';g.setLineDash([2,3]);g.lineWidth=1;g.stroke();g.setLineDash([])}
     cptShape(g,A,n,M,y,rh,fa,fb);g.globalAlpha=ab?.4:1;g.fillStyle=on?'#fff3cf':col;g.fill();g.globalAlpha=1;if(on){g.strokeStyle='#fff';g.lineWidth=2;g.stroke()}
-    if(fb>fa){const tg=new Float32Array(fb-fa+1);cpeWOff(cvs,fa,fb,R,{p:n.p+sh,d:n.d,dr:n.dr,vb:n.vb},tg);g.save();g.clip();g.strokeStyle='rgba(10,12,19,.75)';g.lineWidth=1.3;g.beginPath();let pen=false;
-      for(let q=fa;q<=fb;q++){const v=cvs[q],o=tg[q-fa];if(!(v===v&&o===o)){pen=false;continue}const xx=M.x(cpeT(A,q)),yy=ab?ys(v):ys(v+o);pen?g.lineTo(xx,yy):g.moveTo(xx,yy);pen=true}g.stroke();g.restore()}
-    if(on&&(Math.abs(d)>=.01||(CPT.dr&&CPT.dr.n===n)))tag={n,x:x0,y:y-rh*1.05-4}}
+    if(fb>fa){const tg=new Float32Array(fb-fa+1);cpeWOff(cvs,fa,fb,R,{p:n.p+sh,d:n.d,dr:n.dr,vb:n.vb,pl:n.pl},tg);g.save();g.clip();g.strokeStyle='rgba(10,12,19,.75)';g.lineWidth=1.3;g.beginPath();let pen=false;
+      for(let q=fa;q<=fb;q++){const v=cvs[q],o=tg[q-fa];if(!(v===v&&o===o)){pen=false;continue}const xx=M.x(ab?cpeT(A,q):cpeTX(n,cpeT(A,q))),yy=ab?ys(v):ys(v+o);pen?g.lineTo(xx,yy):g.moveTo(xx,yy);pen=true}g.stroke();g.restore()}
+    if(on&&(Math.abs(d)>=.01||(CPT.dr&&CPT.dr.n===n)))tag={n,x:M.x(cpeTX(n,n.s)),y:y-rh*1.05-4}}
   if(tag){const n=tag.n,m=n.p+(+n.d||0)+sh,o=n.p+sh,ct=v=>{const k=Math.round((v-Math.round(v))*100);return k?(k>0?' +':' −')+Math.abs(k)+' ct':''};
-    let s=nname(Math.round(m))+ct(m)+' · was '+nname(Math.round(o))+ct(o);if(CPT.mode==='fm')s='Formant '+((+n.fm||0)>0?'+':'')+(+n.fm||0).toFixed(1)+' st';else if(CPT.mode==='g')s='Gain '+((+n.g||0)>0?'+':'')+(+n.g||0).toFixed(1)+' dB';
+    let s=nname(Math.round(m))+ct(m)+' · was '+nname(Math.round(o))+ct(o);const dk=CPT.dr&&CPT.dr.n===n&&CPT.dr.k;if(dk==='t'){const ms=Math.round((+n.t||0)*1000);s=(ms>0?'+':ms<0?'−':'')+Math.abs(ms)+' ms'+' · '+nname(Math.round(m))}else if(dk==='k')s='Length ×'+(n.k||1).toFixed(2)+' · '+Math.round((n.e-n.s)*(n.k||1)*1000)+' ms';else if(dk==='pen')s='Pen · '+nname(Math.round(m))+(CPT.dr.alt?' · rubbing out':'');else if(CPT.mode==='fm')s='Formant '+((+n.fm||0)>0?'+':'')+(+n.fm||0).toFixed(1)+' st';else if(CPT.mode==='g')s='Gain '+((+n.g||0)>0?'+':'')+(+n.g||0).toFixed(1)+' dB';
     g.font='600 11px Inter, Arial, sans-serif';const tw=g.measureText(s).width+14,tx=Math.max(vx0+CPTK+2,Math.min(tag.x,vx1-tw-2)),ty=Math.max(CPT.G.by+2,tag.y-16);g.fillStyle='rgba(8,10,18,.88)';rr(g,tx,ty,tw,18,9);g.fill();g.fillStyle='#fff';g.fillText(s,tx+7,ty+12.5)}}
 /* ---------- editing on the clip ---------- */
 function cptGeo(){const c=CPT.c;if(!c)return null;const i=cptTi(c);if(i<0)return null;return clipGeom(i,c)}
 function cptHit(x,y){const c=CPT.c,G=cptGeo(),pe=cptPe(c),B=cdvBase(c);if(!G||!pe||!B)return null;const top=G.by,bot=G.y+G.h;if(x<Math.max(G.x,X0)||x>Math.min(G.x+G.w,X0+arrW)||y<top||y>bot)return null;
   const M=cptMap(c,G,B),V2=cptView(c,pe),rh=(bot-top)/(V2.p1-V2.p0),t=M.t(x),sh=cpeShift(c);let best=null,bd=1e9;
-  for(const n of pe.n){if(t<n.s||t>n.e)continue;const yy=bot-(n.p+(+n.d||0)+sh-V2.p0)*rh,d=Math.abs(yy-y);if(d<Math.max(rh*.9,7)&&d<bd){bd=d;best=n}}return{G,M,pe,rh,t,n:best,key:x<Math.max(G.x,X0)+CPTK,top,bot,V2}}
-function cptSplit(c,pe,n,t){const A=cptA(c);if(!A||t-n.s<.03||n.e-t<.03)return false;const i=pe.n.indexOf(n),b={...n,s:+t.toFixed(4)};n.e=+t.toFixed(4);const pa=cpeMed(A,n.s,n.e),pb=cpeMed(A,b.s,b.e),tg=n.p+(+n.d||0);
-  if(pa===pa)n.p=+pa.toFixed(3);if(pb===pb)b.p=+pb.toFixed(3);if(n.d)n.d=+(tg-n.p).toFixed(3);if(b.d)b.d=+(tg-b.p).toFixed(3);pe.n.splice(i+1,0,b);CPE.sel.clear();CPE.sel.add(b);return true}
+  const pen=CPT.mode==='pen';for(const n of pe.n){if(t<cpeTX(n,n.s)||t>cpeTX(n,n.e))continue;const yy=bot-(n.p+(+n.d||0)+sh-V2.p0)*rh,d=Math.abs(yy-y);if((pen||d<Math.max(rh*.9,7))&&d<bd){bd=d;best=n}}
+  let edge=null;if(best&&!pen){const xa=M.x(cpeTX(best,best.s)),xb=M.x(cpeTX(best,best.e));if(xb-xa>=14){if(x-xa<5)edge='l';else if(xb-x<5)edge='r'}}
+  return{G,M,pe,rh,t,ts:best?cpeTI(best,t):t,n:best,edge,key:x<Math.max(G.x,X0)+CPTK,top,bot,V2}}
+function cptSplit(c,pe,n,t){return !!cpeSplitAt(cptA(c),pe,n,t)}
 function cptJoin(c,pe){const L=pe.n.filter(n=>CPE.sel.has(n)).sort((x,y)=>x.s-y.s);if(L.length<2){toast('Pick two or more notes that follow each other (Shift-click), then Join.');return false}const A=cptA(c);let k=0;
-  for(let i=L.length-1;i>0;i--){const p=L[i-1],q=L[i];if(q.s-p.e>.15)continue;const tg=p.p+(+p.d||0);p.e=q.e;const m=A?cpeMed(A,p.s,p.e):NaN;if(m===m)p.p=+m.toFixed(3);if(p.d)p.d=+(tg-p.p).toFixed(3);pe.n.splice(pe.n.indexOf(q),1);CPE.sel.delete(q);k++}
-  if(!k)toast('Those notes are too far apart to join.');return k>0}
+  let tk=0;for(let i=L.length-1;i>0;i--){const p=L[i-1],q=L[i];if(q.s-p.e>.15)continue;if(Math.abs((+p.t||0)-(+q.t||0))>.001||Math.abs((p.k||1)-(q.k||1))>.001){tk++;continue}const tg=p.p+(+p.d||0);p.e=q.e;delete p.pl;const m=A?cpeMed(A,p.s,p.e):NaN;if(m===m)p.p=+m.toFixed(3);if(p.d)p.d=+(tg-p.p).toFixed(3);pe.n.splice(pe.n.indexOf(q),1);CPE.sel.delete(q);k++}
+  if(!k)toast(tk?'Those notes were moved in time differently: reset their timing first (Snap ▾ > Reset timing).':'Those notes are too far apart to join.');return k>0}
 function cptDone(){changed(false);cptDirty();cptBarPaint();try{if(CDV.shown)renderFx()}catch(e){}}
 addEventListener('pointerdown',e=>{if(!CPT.on||e.target!==arr||e.button!==0)return;const{x,y}=arrPt(e),H=cptHit(x,y);if(!H)return;e.preventDefault();e.stopImmediatePropagation();
   const c=CPT.c,pe=H.pe;if(H.key)return;const n=H.n;
   if(n){if(e.shiftKey||e.metaKey||e.ctrlKey){CPE.sel.has(n)?CPE.sel.delete(n):CPE.sel.add(n)}else if(!CPE.sel.has(n)){CPE.sel.clear();CPE.sel.add(n)}
-    const L=pe.n.filter(q=>CPE.sel.has(q)),k=CPT.mode==='fm'?'fm':CPT.mode==='g'?'g':'d',o=L.map(q=>+q[k]||0);let mv=false;try{arr.setPointerCapture(e.pointerId)}catch(_){}CPT.dr={n,mv:false};cptDirty();
-    const Mv=ev=>{const p=arrPt(ev),dy=p.y-y;if(!mv&&Math.abs(dy)<3)return;if(!mv){mv=true;pushUndo();CPT.dr.mv=true}
+    if(CPT.mode==='pen'){cptPen(e,H,c,pe,n);return}
+    const L=pe.n.filter(q=>CPE.sel.has(q)),k=CPT.mode==='fm'?'fm':CPT.mode==='g'?'g':'d',o=L.map(q=>+q[k]||0),eg=k==='d'&&H.edge&&L.length===1?H.edge:null;let mv=false,ax=null;try{arr.setPointerCapture(e.pointerId)}catch(_){}CPT.dr={n,mv:false};cptDirty();
+    const ot=L.map(q=>({t:+q.t||0,k:q.k||1})),lim=k==='d'?cptLim(c,pe,L):null;
+    const Mv=ev=>{const p=arrPt(ev),dy=p.y-y,dx=p.x-x;if(!mv&&Math.abs(dy)<3&&Math.abs(dx)<3)return;if(!mv){mv=true;pushUndo();CPT.dr.mv=true;ax=eg?'k':k==='d'&&Math.abs(dx)>Math.abs(dy)*1.2?'t':'y';CPT.dr.k=ax==='y'?'p':ax}
+      if(ax==='t'||ax==='k'){cptTime(c,n,L,ot,lim,ax,eg,dx/V.ppb/H.M.k,ev.altKey);cptDirty();return}
       L.forEach((q,i)=>{if(k==='d'){let d=o[i]-dy/H.rh;if(!ev.altKey)d=Math.round(q.p+d)-q.p;q.d=Math.abs(d)<.005?0:+d.toFixed(3)}else if(k==='fm'){const v=clamp(o[i]-dy*.08,-12,12);q.fm=Math.abs(v)<.05?0:+v.toFixed(1)}else{const v=clamp(o[i]-dy*.2,-24,12);q.g=Math.abs(v)<.05?0:+v.toFixed(1)}});cptDirty()};
-    const Up=()=>{removeEventListener('pointermove',Mv,true);removeEventListener('pointerup',Up,true);CPT.dr=null;if(mv)cptDone();else{cpeAud(c,n);cptDirty();cptBarPaint()}};
+    const Up=()=>{removeEventListener('pointermove',Mv,true);removeEventListener('pointerup',Up,true);CPT.dr=null;if(mv)cptDone();else{cpeAud(c,{s:cpeTX(n,n.s),e:cpeTX(n,n.e)});cptDirty();cptBarPaint()}};
     addEventListener('pointermove',Mv,true);addEventListener('pointerup',Up,true);return}
   if(!(e.shiftKey||e.metaKey||e.ctrlKey))CPE.sel.clear();CPT.box={c,x0:x,y0:y,x1:x,y1:y};cptDirty();
   const Mv=ev=>{const p=arrPt(ev);CPT.box.x1=clamp(p.x,Math.max(H.G.x,X0),H.G.x+H.G.w);CPT.box.y1=clamp(p.y,H.top,H.bot);cptDirty()};
@@ -66213,14 +66246,39 @@ addEventListener('pointerdown',e=>{if(!CPT.on||e.target!==arr||e.button!==0)retu
     if(Math.abs(q.x1-q.x0)>3||Math.abs(q.y1-q.y0)>3){const ta=H.M.t(Math.min(q.x0,q.x1)),tb=H.M.t(Math.max(q.x0,q.x1)),pa=H.V2.p0+(H.bot-Math.max(q.y0,q.y1))/H.rh,pb=H.V2.p0+(H.bot-Math.min(q.y0,q.y1))/H.rh;
       for(const n2 of pe.n){const m=n2.p+(+n2.d||0)+sh;if(n2.e>ta&&n2.s<tb&&m>pa-.5&&m<pb+.5)CPE.sel.add(n2)}}cptDirty();cptBarPaint();try{if(CDV.shown)renderFx()}catch(e){}};
   addEventListener('pointermove',Mv,true);addEventListener('pointerup',Up,true)},true);
-addEventListener('dblclick',e=>{if(!CPT.on||e.target!==arr)return;const{x,y}=arrPt(e),H=cptHit(x,y);if(!H)return;e.preventDefault();e.stopImmediatePropagation();if(!H.n)return;
-  pushUndo();if(cptSplit(CPT.c,H.pe,H.n,H.t))cptDone();else UNDO.pop()},true);
+addEventListener('dblclick',e=>{if(!CPT.on||e.target!==arr)return;const{x,y}=arrPt(e),H=cptHit(x,y);if(!H)return;e.preventDefault();e.stopImmediatePropagation();if(!H.n||CPT.mode==='pen')return;
+  pushUndo();if(cptSplit(CPT.c,H.pe,H.n,H.ts))cptDone();else UNDO.pop()},true);
+/* ---------- timing: move (sideways drag) and stretch (drag an end) ---------- */
+/* how far the picked notes may move: never over an unpicked neighbour (5 ms gap), never out of the audio */
+function cptLim(c,pe,L){const B=cdvBase(c),dur=B?B.buf.length/B.buf.sampleRate:1e9,S2=[...pe.n].sort((a,b)=>a.s-b.s),gap=.005;let lo=-1e9,hi=1e9;
+  for(const q of L){const i=S2.indexOf(q);let pv=null,nx=null;for(let j=i-1;j>=0;j--){if(!CPE.sel.has(S2[j])){pv=S2[j];break}}for(let j=i+1;j<S2.length;j++){if(!CPE.sel.has(S2[j])){nx=S2[j];break}}
+    const a=cpeTX(q,q.s),b=cpeTX(q,q.e);lo=Math.max(lo,(pv?cpeTX(pv,pv.e):0)+gap-a);hi=Math.min(hi,(nx?cpeTX(nx,nx.s):dur)-gap-b)}
+  return{lo:Math.min(0,lo),hi:Math.max(0,hi)}}
+/* dt = seconds of the clip's audio the pointer moved; snaps the note's start (or the dragged end) to the song's Snap unless Alt */
+function cptTime(c,n,L,ot,lim,ax,eg,dt,alt){const B=cdvBase(c);if(!B)return;const kk=B.full>0?B.full/(B.buf.length/B.buf.sampleRate):(S.bpm||120)/60,og=c.start-c.off,
+    sn=v=>alt?v:(snapA(og+v*kk,false)-og)/kk,i0=L.indexOf(n),o0=ot[i0],len=n.e-n.s,a0=n.s+o0.t,b0=a0+len*o0.k;
+  if(ax==='t'){let d=sn(a0+dt)-a0;d=clamp(d,lim.lo,lim.hi);L.forEach((q,i)=>{const v=ot[i].t+d;if(Math.abs(v)<1e-4)delete q.t;else q.t=+v.toFixed(4)});return}
+  if(eg==='r'){const b=clamp(sn(b0+dt),a0+.03,b0+lim.hi);const k2=clamp((b-a0)/len,.25,4);if(Math.abs(k2-1)<1e-3)delete n.k;else n.k=+k2.toFixed(4);return}
+  const a=clamp(sn(a0+dt),a0+lim.lo,b0-.03),k2=clamp((b0-a)/len,.25,4),a2=b0-len*k2;if(Math.abs(k2-1)<1e-3)delete n.k;else n.k=+k2.toFixed(4);const t2=a2-n.s;if(Math.abs(t2)<1e-4)delete n.t;else n.t=+t2.toFixed(4)}
+/* ---------- the Pen: draw the pitch line inside notes (Alt rubs it out) ---------- */
+function cptPenAt(c,pe,H,x,y,alt){const t=H.M.t(x),sh=cpeShift(c),m=H.V2.p0+(H.bot-y)/H.rh;for(const n of pe.n){const a=cpeTX(n,n.s),b=cpeTX(n,n.e);if(t<a||t>b)continue;
+  const N=clamp(Math.round((n.e-n.s)/.02),8,128);if(!n.pl||n.pl.length!==N+1){const o=n.pl;n.pl=new Array(N+1).fill(null);if(o&&o.length>1)for(let i=0;i<=N;i++){const u=i/N*(o.length-1),j=Math.round(u);n.pl[i]=o[j]}}
+  const i=Math.round((cpeTI(n,t)-n.s)/(n.e-n.s)*N);if(i<0||i>N)continue;n.pl[i]=alt?null:+(m-(n.p+(+n.d||0)+sh)).toFixed(2);if(!cpeHasPl(n))delete n.pl}}
+function cptPen(e,H,c,pe,n){pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(_){}const p0=arrPt(e);let lx=p0.x,ly=p0.y;CPT.dr={n,mv:true,k:'pen',alt:e.altKey};cptPenAt(c,pe,H,lx,ly,e.altKey);cptDirty();
+  const Mv=ev=>{const p=arrPt(ev),st=Math.max(1,Math.ceil(Math.abs(p.x-lx)/2));for(let s2=1;s2<=st;s2++)cptPenAt(c,pe,H,lx+(p.x-lx)*s2/st,ly+(p.y-ly)*s2/st,ev.altKey);lx=p.x;ly=p.y;CPT.dr.alt=ev.altKey;cptDirty()};
+  const Up=()=>{removeEventListener('pointermove',Mv,true);removeEventListener('pointerup',Up,true);CPT.dr=null;cptDone()};addEventListener('pointermove',Mv,true);addEventListener('pointerup',Up,true)}
+/* the pointer shows what a press will do: ends stretch, the pen draws */
+addEventListener('pointermove',e=>{if(!CPT.on||e.target!==arr||CPT.dr||CPT.box||e.buttons)return;const{x,y}=arrPt(e),H=cptHit(x,y);if(!H||H.key)return;
+  const cu=CPT.mode==='pen'?'crosshair':H.edge?'ew-resize':H.n?(CPT.mode==='p'?'move':'ns-resize'):'';if(arr.style.cursor!==cu)arr.style.cursor=cu});
 addEventListener('wheel',e=>{if(!CPT.on||e.target!==arr||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;const{x,y}=arrPt(e),H=cptHit(x,y);if(!H)return;
   e.preventDefault();e.stopImmediatePropagation();const s=Math.sign(e.deltaY)*Math.max(1,Math.round(Math.abs(e.deltaY)/60));CPT.v.p0-=s;CPT.v.p1-=s;cptDirty()},{capture:true,passive:false});
 addEventListener('keydown',e=>{if(!CPT.on||e.key!=='Escape'||document.querySelector('.ctxm'))return;const tg=e.target;if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'||tg.tagName==='SELECT'))return;
   e.preventDefault();e.stopImmediatePropagation();if(CPE.sel.size){CPE.sel.clear();cptDirty();cptBarPaint();return}cptLeave()},true);
 /* the arrangement draws: keep the clip (undo swaps clip objects), then place the menu */
 {const _d=drawArr;drawArr=function(ph){if(CPT.on&&CPT.c&&!ph){const f=findClip(CPT.c.id);if(!f||f.c.notes)cptLeave();else if(f.c!==CPT.c){CPT.c=f.c;CPT.t=f.t;CPE.sel.clear();CPT.bk=''}}
+  if(CPT.on&&!ph&&CPT.G&&cptFastOn()){/* v1.494: while dragging, only the clip's box is drawn again (the Warp tool's drag frame pattern) */const G=CPT.G,g=arr.getContext('2d'),d=(window.devicePixelRatio||1)*ZOOM,on=UVT.on;
+    g.save();g.setTransform(d,0,0,d,0,0);g.beginPath();g.rect(G.x-2,Math.max(G.y-2,AY),G.w+4,G.h+4);g.clip();PACR=[[G.x-PACM,G.y-PACM,G.x+G.w+PACM,G.y+G.h+PACM]];UVT.on=false;
+    let r;try{r=_d.apply(this,arguments)}finally{UVT.on=on;PACR=null;g.restore()}UVT.base=null;return r}
   const r=_d.apply(this,arguments);if(CPT.on&&!ph)try{cptBarPlace()}catch(e){console.error('task CPT',e)}return r}}
 /* ---------- the menu under the clip ---------- */
 function cptBarMake(){if(CPT.bar&&CPT.bar.isConnected){CPT.bar.hidden=false;CPT.bk='';cptBarPaint();return}const b=document.createElement('div');b.id='cptBar';b.setAttribute('role','toolbar');b.setAttribute('aria-label','Pitch tool');
@@ -66229,8 +66287,8 @@ function cptSelL(pe){return cpeSelN(pe)}
 function cptBarPaint(){const b=CPT.bar,c=CPT.c;if(!b||!c)return;const pe=cptPe(c),K=cpeKey(pe),busy=CPE.busy===c.id||!pe||!pe.f,L=pe&&pe.n?cptSelL(pe):[],n0=L[0]||{},vb=Math.round((n0.vb==null?1:+n0.vb)*100),fl=L.length>0&&L.every(n=>(+n.dr||0)>0),ab=pe&&pe.on===false;
   const k=[CPT.mode,K.r,K.s,busy,vb,fl,ab,L.length,CPE.sel.size].join('|');if(k===CPT.bk)return;CPT.bk=k;const it=(id,t,cl,ti)=>'<button type="button" data-cpt="'+id+'"'+(cl?' class="'+cl+'"':'')+(ti?' title="'+ti+'"':'')+'>'+t+'</button>';
   b.innerHTML=(busy?'<span class="cptw">Finding the notes…</span>':
-    it('m:p','Pitch',CPT.mode==='p'?'on':'','Drag a note up or down to retune it (Alt = free)')+it('snap','Snap: '+CPENM[K.r]+' '+(K.s==='chromatic'?'chromatic':K.s)+' ▾','','Pull notes onto the key (the piano roll\'s key unless you pick one)')+it('flat','Flatten drift',fl?'on':'','Takes the slow wandering out of the pitch inside each note (vibrato stays)')+it('vib','Vibrato '+vb+'% ▾')
-    +it('m:fm','Formant',CPT.mode==='fm'?'on':'','Drag a note up or down to change its voice colour (formant), pitch stays')+it('m:g','Note gain',CPT.mode==='g'?'on':'','Drag a note up or down to change its loudness')+'<i></i>'
+    it('m:p','Pitch',CPT.mode==='p'?'on':'','Drag a note up or down to retune it, sideways to move it in time, its ends to make it shorter or longer (Alt = free)')+it('snap','Snap: '+CPENM[K.r]+' '+(K.s==='chromatic'?'chromatic':K.s)+' ▾','','Pull notes onto the key (the piano roll\'s key unless you pick one)')+it('flat','Flatten drift',fl?'on':'','Takes the slow wandering out of the pitch inside each note (vibrato stays)')+it('vib','Vibrato '+vb+'% ▾')
+    +it('m:pen','Pen',CPT.mode==='pen'?'on':'','Draw the pitch line inside a note by hand (Alt + drag rubs it out)')+it('m:fm','Formant',CPT.mode==='fm'?'on':'','Drag a note up or down to change its voice colour (formant), pitch stays')+it('m:g','Note gain',CPT.mode==='g'?'on':'','Drag a note up or down to change its loudness')+'<i></i>'
     +it('split','Split','','Splits the picked note at the playhead (or in the middle); double-click a note does the same where you click')+it('join','Join','','Joins the picked notes that follow each other')+'<i></i>'
     +it('ab',ab?'A/B: original':'A/B',ab?'on':'','Hear the clip without the pitch edits'))+it('done','Done ✓','done')}
 function cptAct(id,e){const c=CPT.c;if(!c)return;const pe=cptPe(c);if(id==='done'){cptLeave();return}if(!pe||!pe.f)return;const L=cptSelL(pe),amt=UI.cpeAmt??1;
@@ -66238,12 +66296,14 @@ function cptAct(id,e){const c=CPT.c;if(!c)return;const pe=cptPe(c);if(id==='done
   if(id==='flat'){const on=L.length>0&&L.every(n=>(+n.dr||0)>0);pushUndo();cpeApply(pe,{dr:on?0:amt},L);cptDone();return}
   if(id==='ab'){pushUndo();pe.on=pe.on===false?true:false;if(pe.on)delete pe.on;cptDone();return}
   if(id==='split'){const S2=pe.n.filter(n=>CPE.sel.has(n));if(!S2.length){toast('Pick a note first (click it), then Split. Or double-click a note where it should be cut.');return}
-    const B=cdvBase(c),k=B&&B.full>0?B.full/(B.buf.length/B.buf.sampleRate):(S.bpm||120)/60,tp=(pos-c.start+c.off)/k;pushUndo();let ok=false;for(const n of S2){const t=tp>n.s+.03&&tp<n.e-.03?tp:(n.s+n.e)/2;ok=cptSplit(c,pe,n,t)||ok}if(ok)cptDone();else UNDO.pop();return}
+    const B=cdvBase(c),k=B&&B.full>0?B.full/(B.buf.length/B.buf.sampleRate):(S.bpm||120)/60,tp=(pos-c.start+c.off)/k;pushUndo();let ok=false;for(const n of S2){const u=cpeTI(n,tp),t=u>n.s+.03&&u<n.e-.03?u:(n.s+n.e)/2;ok=cptSplit(c,pe,n,t)||ok}if(ok)cptDone();else UNDO.pop();return}
   if(id==='join'){pushUndo();if(cptJoin(c,pe))cptDone();else UNDO.pop();return}
   const cx=e.clientX,cy=e.clientY+16;
   if(id==='vib'){openMenu(cx,cy,[{head:CPE.sel.size?'Vibrato of the picked notes':'Vibrato of every note'},...[0,25,50,100,150,200].map(v=>({label:v+'%'+(v===100?' (as sung)':v===0?' (none)':''),act:()=>{pushUndo();for(const n of L){n.vb=v/100;if(n.vb===1)delete n.vb}cptDone()}}))]);return}
   if(id==='snap'){const K=cpeKey(pe),scs=['chromatic',...Object.keys(SCALES).filter(s=>s!=='none')];
-    openMenu(cx,cy,[{label:CPE.sel.size?'Snap the picked notes now':'Snap every note now',act:()=>{pushUndo();cpeApply(pe,{snap:amt},L);cptDone()}},{label:'Reset pitch'+(CPE.sel.size?' of the picked notes':''),act:()=>{pushUndo();cpeApply(pe,{d:0},L);cptDone()}},'-',
+    openMenu(cx,cy,[{label:CPE.sel.size?'Snap the picked notes now':'Snap every note now',act:()=>{pushUndo();cpeApply(pe,{snap:amt},L);cptDone()}},{label:'Reset pitch'+(CPE.sel.size?' of the picked notes':''),act:()=>{pushUndo();cpeApply(pe,{d:0},L);cptDone()}},
+      {label:'Reset timing'+(CPE.sel.size?' of the picked notes':''),act:()=>{pushUndo();cpeApply(pe,{t:0,k:1},L);cptDone()}},
+      {label:'Clear drawn pitch'+(CPE.sel.size?' of the picked notes':''),act:()=>{pushUndo();for(const n of L)delete n.pl;cptDone()}},'-',
       {label:'Key: '+CPENM[K.r],kids:CPENM.map((m,i)=>({label:m,check:i===K.r,act:()=>{pe.key=i;if(!pe.sc)pe.sc=K.s;cptDone()}}))},
       {label:'Scale: '+K.s,kids:scs.map(s=>({label:s,check:s===K.s,act:()=>{pe.sc=s;if(pe.key==null)pe.key=K.r;cptDone()}}))},
       ...(pe.key!=null||pe.sc?[{label:'Follow the piano roll\'s key',act:()=>{delete pe.key;delete pe.sc;cptDone()}}]:[])]);return}}
@@ -66257,7 +66317,7 @@ try{if(UI.cptX!==false&&!LGT.tools.some(o=>o[0]==='pitch'))LGT.tools.push(['pitc
 try{if(UI.cptX!==false){SCA.push({id:'cpt.tool',g:'edit',l:'Pitch tool: retune the notes of the selected audio clip right on the clip',d:'',ic:'M2 11c2 0 2-4 4-4s2 4 4 4 2-4 4-4',run:()=>{if(CPT.on){cptLeave();return}const f=selC&&findClip(selC);if(f&&!f.c.notes)cptEnter(f.c);else toast('Select an audio clip first.')}});SCM.set('cpt.tool',SCA[SCA.length-1])}}catch(e){}
 fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cpea="clip"]');if(!b||!CDV.shown)return;e.stopImmediatePropagation();const f=findClip(CDV.shown);if(f)cptEnter(f.c)},true);
 {const st=document.createElement('style');st.textContent='#cptBar{position:absolute;z-index:30;display:flex;align-items:center;gap:4px;height:32px;box-sizing:border-box;padding:0 5px;border-radius:16px;background:#1a1f30;border:1px solid rgba(255,255,255,.14);font:500 11.5px Inter,Arial,sans-serif;white-space:nowrap}#cptBar[hidden]{display:none}#cptBar button{all:unset;cursor:pointer;height:22px;line-height:20px;box-sizing:border-box;padding:0 10px;border-radius:11px;color:#cfd6e6;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}#cptBar button:hover{background:rgba(255,255,255,.11)}#cptBar button.on,#cptBar button.done{color:#ffe39a;background:'+CPTY+'.22);border-color:'+CPTY+'.7);font-weight:700}#cptBar i{width:1px;height:16px;margin:0 3px;background:rgba(255,255,255,.12)}#cptBar .cptw{padding:0 10px;color:#8d97ad}body.fxmin #cptBar{display:none}#fxin .cpedev .cpeonc{margin-left:auto;padding:0 8px;font-size:11px}#fxin .cpedev .cpeonc+.cpebig{margin-left:4px}';document.head.appendChild(st)}
-window.CPT_HOOKS={enter:cptEnter,leave:cptLeave,state:()=>({on:CPT.on,c:CPT.c&&CPT.c.id,mode:CPT.mode,G:CPT.G,v:CPT.v}),hit:cptHit,act:cptAct};
+window.CPT_HOOKS={enter:cptEnter,leave:cptLeave,state:()=>({on:CPT.on,c:CPT.c&&CPT.c.id,mode:CPT.mode,G:CPT.G,v:CPT.v}),hit:cptHit,act:cptAct,time:cptTime,pen:cptPenAt};
 /* ===== end of task CPT ===== */
 /* ===== task CDX (13 Dec 2026): gain line + Clip FX on audio clips. Ilja: "a gain line, clip effects ... all integrated
    intuitively" (clip devices, task CDV). Both plug into CDV_HOOKS only:
