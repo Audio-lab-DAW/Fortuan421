@@ -1017,6 +1017,15 @@ ipcMain.handle('al:gpuinfo', async () => {
   try { o.status = app.getGPUFeatureStatus(); } catch (e) { /* ignore */ }
   try { const g = await app.getGPUInfo('basic'); const d = (g && g.gpuDevice) || []; const a = (g && g.auxAttributes) || {};
     o.gpu = { devices: d.map((x) => ({ vendor: x.vendorId, device: x.deviceId, active: !!x.active, name: x.deviceString || '' })), renderer: a.glRenderer || '', vendor: a.glVendor || '', version: a.glVersion || '', angle: a.displayType || '' }; } catch (e) { /* ignore */ }
+  /* task GMC (15 Dec 2026): what the computer really draws with, for the report header. The switches this start was given (ANGLE backend,
+     Graphite off, GPU pick), the picks saved in gpu-renderer.json, and from the complete GPU info every field about the ANGLE/GL
+     implementation and the Skia backend (Graphite or Ganesh); the complete info can take a moment, so it is capped at 4 s. */
+  try { const cl = app.commandLine; o.sw = { useAngle: cl.getSwitchValue('use-angle') || '', disableFeatures: cl.getSwitchValue('disable-features') || '', enableFeatures: cl.getSwitchValue('enable-features') || '',
+    highPerf: cl.hasSwitch('force_high_performance_gpu'), lowPower: cl.hasSwitch('force_low_power_gpu'), saved: (() => { try { return JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')); } catch (e) { return null; } })() }; } catch (e) { /* ignore */ }
+  try { const full = await Promise.race([app.getGPUInfo('complete'), new Promise((r) => setTimeout(() => r(null), 4000))]);
+    if (full) { const pick = {}; const walk = (v, p, depth) => { if (depth > 3 || v == null) return; if (typeof v === 'object') { for (const k of Object.keys(v)) walk(v[k], p ? p + '.' + k : k, depth + 1); return; }
+      if (/skia|graphite|angle|glImplementation|displayType|passthrough|dawn|metal/i.test(p) && String(v).length < 300 && Object.keys(pick).length < 40) pick[p] = v; };
+      walk(full, '', 0); o.full = pick; } else o.full = { timeout: true }; } catch (e) { o.full = { error: String(e && e.message || e) }; }
   return o;
 });
 ipcMain.handle('al:trace-start', async (ev, o) => {
