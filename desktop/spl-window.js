@@ -3,7 +3,8 @@
    axolotl picture opens at once; one line says what is loading while the main window loads hidden. When the page is ready
    the main window appears and the splash fades out. Off with AL_SPLWIN=0. Not shown in hidden test runs. */
 const path = require('path');
-let spl = null, fading = false, afterCb = null, held = null, doneEarly = false;
+let spl = null, fading = false, afterCb = null, held = null, doneEarly = false, shownAt = 0;
+const MIN_SHOW = 2000;   // Ilja, 15 Dec 2026: the splash stays visible at least 2 s, so it can be seen and screenshotted
 const W = 1180, H = 740;
 function on() { return !!spl && !spl.isDestroyed(); }
 // task SFS 2 (Ilja, 15 Dec 2026): on the Mac with a full-screen window the splash must open AFTER the main window is full screen and as its child,
@@ -20,7 +21,7 @@ function open(BrowserWindow, version, parent) {
       fullscreenable: false, show: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, title: 'Fortuan',
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false }
     });
-    spl.once('ready-to-show', () => { if (on()) spl.show(); });
+    spl.once('ready-to-show', () => { if (on()) { spl.show(); shownAt = Date.now(); } });
     spl.on('closed', () => { spl = null; const cb = afterCb; afterCb = null; if (cb) { try { cb(); } catch (e) { /* ignore */ } } });   // task SFS: the hook runs when the splash is gone
     spl.loadFile(path.join(__dirname, 'spl', 'splash.html'), { query: { v: version || '' } });
     return true;
@@ -34,6 +35,7 @@ function status(text) {
 // then the splash card itself dives in (grows 1.22 times while it fades, about 0.8 s) and the window closes.
 function done(mainWin) {
   if (!mainWin || mainWin.isDestroyed()) return;
+  if (on() && !fading) { const left = shownAt ? MIN_SHOW - (Date.now() - shownAt) : MIN_SHOW; if (left > 0) { setTimeout(() => done(mainWin), left + 20); return; } }
   if (held) { doneEarly = true; held = null; }
   if (!on() || fading) { if (!mainWin.isVisible()) mainWin.show(); return; }
   fading = true;
