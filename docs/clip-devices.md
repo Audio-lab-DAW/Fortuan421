@@ -28,7 +28,7 @@ https://claude.ai/artifact/DSuwqBqysk28BA2T4jVo26 . Shared spec for the parallel
   pitch ladder at the left (blue dot when pitched), direction chevrons (coral when reversed), badges. Gain is the fader at the right of
   the device (no knob). Fades tab: one shape per side (`data-cdvfi`, `data-cdvfo`). Spread tab with several clips: dot rows for gain and pitch.
   The chain ends in the Clip out tile (`.cdvout`: Rendered light, rows from `CDV_HOOKS.clipOut`, "Track devices" button).
-  Not built: S-shaped fades (the engine has one power curve per side), warp markers in the picture.
+  S-shaped fades and warp markers in the picture: built in task CDS (see the end of this file).
 
 ## Hooks for other tasks (`CDV_HOOKS`)
 - `stage(name,{order,active(c),key(c),run(chs,sr,c,x)})`: `run` returns channels (or a Promise); `x.call(op,chs,opts)` runs
@@ -137,3 +137,12 @@ https://claude.ai/artifact/DSuwqBqysk28BA2T4jVo26 . Shared spec for the parallel
 - Device pictures (220 px, drawn on change from one analysis per clip + trim, `cdrAn`): noise print in coral, before in white, result in the clip colour.
 - Known: the spectral view shows the whole clip (no zoom yet); analysis and Learn noise read the audio before Transpose/Slices; the look follows the
   design thread's provisional picks (sheet 6) and can change with Ilja's answer.
+
+## S-shaped fades and warp markers in the picture (task CDS, 15 Dec 2026)
+- Fades tab has four shapes (Straight, Slow start, Fast start, S). S = `c.fis` / `c.fos` (1 or absent); the In/Out curve knob (`c.fic`/`c.foc`) still bends it.
+  Shape formula `cdsF(u,k,s)` next to `fadeK` (raised cosine when s, then ^k). Used by the web player (clipChain), fadeDraw, drawXfades,
+  the picture, and 421Thalamus (`"si"`/`"so"` on aclips, `AClip::level` in native/engine/mix/bus_graph.h; an older engine plays the plain curve).
+- Edit script tools/edits/cds/cds_edit.py (run after cdv_edit.py: cdv_block.js calls cdsF). Test tools/ui-tests/taskCDS.py (port 8812).
+- Warp tab picture: yellow markers (`c.warp.pts` interior points) + white hit ticks (WRPON, asked only while stopped). Drag = move `b` (snaps, Shift = free),
+  double-click = marker on the nearest hit (6 px) or under the pointer, right-click = remove. Read-outs, Warp tool (wzKey), Quantize menu (warpQuantize).
+  warpDone is wrapped so the picture updates when hits or a warp render arrive (still drawn on change only).

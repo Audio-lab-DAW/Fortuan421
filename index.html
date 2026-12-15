@@ -5671,7 +5671,7 @@ function clipChain(cx,c,bFrom,t0,dest,spb,useEnv=true){
   let input=gV;
   if(!c.notes||c.fi||c.fo){const fg=cx.createGain();fg.connect(gV);input=fg;const base=Math.pow(10,(c.gain||0)/20),fi=c.fi||0,fo=c.fo||0;
     const fv=b=>base*Math.min(fi>0?Math.min(1,b/fi):1,fo>0?Math.min(1,Math.max(0,(c.len-b)/fo)):1);
-    const ki=fadeK(c.fic),ko=fadeK(c.foc),fv2=b=>base*Math.min(fi>0?Math.pow(clamp(b/fi,0,1),ki):1,fo>0?Math.pow(clamp((c.len-b)/fo,0,1),ko):1);fg.gain.setValueAtTime(fv2(bFrom),t0);
+    const ki=fadeK(c.fic),ko=fadeK(c.foc),fv2=b=>base*Math.min(fi>0?cdsF(b/fi,ki,c.fis):1,fo>0?cdsF((c.len-b)/fo,ko,c.fos):1);fg.gain.setValueAtTime(fv2(bFrom),t0);
     const seg=(b0,b1)=>{b0=Math.max(b0,bFrom);if(b1<=b0+1e-4)return;const n=32,cv=new Float32Array(n);for(let i=0;i<n;i++)cv[i]=fv2(b0+(b1-b0)*i/(n-1));try{fg.gain.setValueCurveAtTime(cv,t0+(b0-bFrom)*spb,(b1-b0)*spb)}catch(e){fg.gain.linearRampToValueAtTime(cv[n-1],t0+(b1-bFrom)*spb)}};if(fi>0)seg(0,fi);if(fo>0)seg(c.len-fo,c.len)}
   if(useEnv&&c.notes&&c.cc)last=ccChain(cx,c,bFrom,t0,spb,last,input,(n)=>{input=n});
   last.connect(dest);
@@ -6833,7 +6833,7 @@ const rLum=h=>{const[r,g,b]=hexRGB(h).map(v=>{v/=255;return v<=.03928?v/12.92:Ma
 /* WCAG contrast: pick whichever of white / near-black reads better on the background */
 const inkOn=bg=>{const L=rLum(bg),cw=1.05/(L+.05),cb=(L+.05)/(rLum('#121316')+.05);return cw>=cb*.92?'#ffffff':'#121316'};
 const CLC=new Map();
-function clipSig(t,c){let h=0;if(c.notes)for(const n of c.notes)h=(h*31+n.s*977+n.p*13+n.l*71+n.v*5+(n.m?3:0)+(n.sel?7:0))%1e9;return t.color+'|'+((t.mute&&!t.solo)?'T':'')+c.name+'|'+c.mute+'|'+c.len+'|'+c.off+'|'+c.gain+'|'+c.fi+'|'+c.fo+'|'+c.fic+'|'+c.foc+'|'+(UI.clipA??60)+'|'+(V.ppb<8?1:0)+'|'+c.buf+'|'+c.envShow+'|'+(c.env?JSON.stringify(c.env):'')+'|'+(c.notes?c.notes.length:-1)+'|'+h+'|'+BUFS.has(c.buf)+'|'+(c.warp?warpSig(c):'')+(c.cd?cdvSig(c):'')}
+function clipSig(t,c){let h=0;if(c.notes)for(const n of c.notes)h=(h*31+n.s*977+n.p*13+n.l*71+n.v*5+(n.m?3:0)+(n.sel?7:0))%1e9;return t.color+'|'+((t.mute&&!t.solo)?'T':'')+c.name+'|'+c.mute+'|'+c.len+'|'+c.off+'|'+c.gain+'|'+c.fi+'|'+c.fo+'|'+c.fic+'|'+c.foc+'|'+(c.fis?'S':'')+(c.fos?'S':'')+'|'+(UI.clipA??60)+'|'+(V.ppb<8?1:0)+'|'+c.buf+'|'+c.envShow+'|'+(c.env?JSON.stringify(c.env):'')+'|'+(c.notes?c.notes.length:-1)+'|'+h+'|'+BUFS.has(c.buf)+'|'+(c.warp?warpSig(c):'')+(c.cd?cdvSig(c):'')}
 function drawClipC(g,t,c,G,w){const d=(window.devicePixelRatio||1)*ZOOM,P=4,W=Math.ceil(G.w),H=Math.ceil(G.h);
   if(G.x<X0+.5||(W+2*P)*d>4096||W<3){drawClip(g,t,c,G,w);dsAutoOver(g,t,c,G);return}
   const key=clipSig(t,c)+'|'+W+'|'+H+'|'+G.top+'|'+(c.id===selC||SELCS.has(c.id))+'|'+(c.id===hovC)+'|'+d+'|'+!!UI.lite+'|'+V.ppb;let e=CLC.get(c.id);
@@ -6856,9 +6856,11 @@ function dsAutoOver(g,t,c,G){if((t.lanes&&t.lanes.length)||G.bh<16||G.w<6)return
     if(pass===0){g.strokeStyle='rgba(0,0,0,.4)';g.lineWidth=2.4}else{g.strokeStyle=dsAutoCol(k);g.lineWidth=1}g.stroke()}
   g.restore()}
 const fadeK=v=>Math.pow(4,-(v||0));
+/* task CDS: a fade's level at u (0..1) with curve exponent k; s = S-shaped (slow start and slow end). Same formula in 421Thalamus (AClip::level) */
+function cdsF(u,k,s){u=u<0?0:u>1?1:u;return Math.pow(s?.5-.5*Math.cos(Math.PI*u):u,k)}
 function fadeDraw(g,c,G,fi,fo,bt,hov){const H=bt-G.by;g.lineWidth=1;g.strokeStyle='rgba(255,255,255,.88)';
-  if(fi>0){const k=fadeK(c.fic);g.fillStyle='rgba(0,0,0,.3)';g.beginPath();g.moveTo(G.x,G.by);for(let i=0;i<=24;i++){const u=i/24;g.lineTo(G.x+u*fi,bt-Math.pow(u,k)*H)}g.lineTo(G.x+fi,G.by);g.closePath();g.fill();g.beginPath();for(let i=0;i<=24;i++){const u=i/24,x=G.x+u*fi,y=bt-Math.pow(u,k)*H;i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();if(hov&&fi>14){g.fillStyle='#fff';g.beginPath();g.arc(G.x+fi*.5,bt-Math.pow(.5,k)*H,3.2,0,7);g.fill();g.strokeStyle='#4ea2ff';g.stroke()}}
-  if(fo>0){const k=fadeK(c.foc),e=G.x+G.w;g.fillStyle='rgba(0,0,0,.3)';g.beginPath();g.moveTo(e,G.by);for(let i=0;i<=24;i++){const u=i/24;g.lineTo(e-u*fo,bt-Math.pow(u,k)*H)}g.lineTo(e-fo,G.by);g.closePath();g.fill();g.strokeStyle='rgba(255,255,255,.88)';g.beginPath();for(let i=0;i<=24;i++){const u=i/24,x=e-u*fo,y=bt-Math.pow(u,k)*H;i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();if(hov&&fo>14){g.fillStyle='#fff';g.beginPath();g.arc(e-fo*.5,bt-Math.pow(.5,k)*H,3.2,0,7);g.fill();g.strokeStyle='#4ea2ff';g.stroke()}}}
+  if(fi>0){const k=fadeK(c.fic);g.fillStyle='rgba(0,0,0,.3)';g.beginPath();g.moveTo(G.x,G.by);for(let i=0;i<=24;i++){const u=i/24;g.lineTo(G.x+u*fi,bt-cdsF(u,k,c.fis)*H)}g.lineTo(G.x+fi,G.by);g.closePath();g.fill();g.beginPath();for(let i=0;i<=24;i++){const u=i/24,x=G.x+u*fi,y=bt-cdsF(u,k,c.fis)*H;i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();if(hov&&fi>14){g.fillStyle='#fff';g.beginPath();g.arc(G.x+fi*.5,bt-Math.pow(.5,k)*H,3.2,0,7);g.fill();g.strokeStyle='#4ea2ff';g.stroke()}}
+  if(fo>0){const k=fadeK(c.foc),e=G.x+G.w;g.fillStyle='rgba(0,0,0,.3)';g.beginPath();g.moveTo(e,G.by);for(let i=0;i<=24;i++){const u=i/24;g.lineTo(e-u*fo,bt-cdsF(u,k,c.fos)*H)}g.lineTo(e-fo,G.by);g.closePath();g.fill();g.strokeStyle='rgba(255,255,255,.88)';g.beginPath();for(let i=0;i<=24;i++){const u=i/24,x=e-u*fo,y=bt-cdsF(u,k,c.fos)*H;i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();if(hov&&fo>14){g.fillStyle='#fff';g.beginPath();g.arc(e-fo*.5,bt-Math.pow(.5,k)*H,3.2,0,7);g.fill();g.strokeStyle='#4ea2ff';g.stroke()}}}
 function drawClip(g,t,c,G,w){
   const mu=c.mute||(t.mute&&!t.solo),sel=c.id===selC||SELCS.has(c.id),hov=c.id===hovC||sel,col=mu?'#5b5f66':(TH.cmix?thMix(t.color):t.color),ink=TH.wave==='dark'?shade(col,-.74):shade(col,.42),txt=inkOn(col),CR=TH.cr??4,lx=Math.max(G.x,X0)+5,CA=(UI.clipA??60)/100*dsBody(),DS3=dsAC3(),thin=V.ppb<8;
   g.save();rr(g,G.x,G.y,G.w-cgHp(),G.h,CR);g.clip();
@@ -9237,7 +9239,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.497',BUILD='15 December 2026';
+const VERSION='1.498',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -14159,8 +14161,8 @@ function drawXfades(g,w,h){S.tracks.forEach((t,i)=>{const _h=lgzTh(t);if(t.kind!
   for(let k=0;k<cs.length;k++){const a=cs[k],ae=a.start+a.len;for(let j=k+1;j<cs.length;j++){const b=cs[j];if(b.start>=ae)break;if(b.start+b.len<=ae)continue;const x0=X0+(b.start-V.x)*V.ppb,x1=X0+(ae-V.x)*V.ppb;if(x1<X0||x0>w||x1-x0<3)break;
     const top=y+15,bot=y+_h-3,H=bot-top;g.save();g.beginPath();g.rect(Math.max(X0,x0),y,x1-x0,_h);g.clip();g.fillStyle='rgba(8,9,12,.35)';g.fillRect(x0,top,x1-x0,H);
     const kO=fadeK(a.foc),kI=fadeK(b.fic),fiS=a.start+a.len-(a.fo||0);g.lineWidth=1.6;
-    g.strokeStyle=a.xo!=null?'rgba(255,255,255,.9)':'rgba(255,255,255,.6)';g.beginPath();for(let s=0;s<=24;s++){const u=s/24,bb=b.start+u*(ae-b.start),f=a.fo?Math.pow(Math.max(0,Math.min(1,(ae-bb)/a.fo)),kO):1;const xx=X0+(bb-V.x)*V.ppb,yy=bot-f*H;s?g.lineTo(xx,yy):g.moveTo(xx,yy)}g.stroke();
-    g.strokeStyle='#ffd27a';g.beginPath();for(let s=0;s<=24;s++){const u=s/24,bb=b.start+u*(ae-b.start),f=b.fi?Math.pow(Math.max(0,Math.min(1,(bb-b.start)/b.fi)),kI):1;const xx=X0+(bb-V.x)*V.ppb,yy=bot-f*H;s?g.lineTo(xx,yy):g.moveTo(xx,yy)}g.stroke();
+    g.strokeStyle=a.xo!=null?'rgba(255,255,255,.9)':'rgba(255,255,255,.6)';g.beginPath();for(let s=0;s<=24;s++){const u=s/24,bb=b.start+u*(ae-b.start),f=a.fo?cdsF((ae-bb)/a.fo,kO,a.fos):1;const xx=X0+(bb-V.x)*V.ppb,yy=bot-f*H;s?g.lineTo(xx,yy):g.moveTo(xx,yy)}g.stroke();
+    g.strokeStyle='#ffd27a';g.beginPath();for(let s=0;s<=24;s++){const u=s/24,bb=b.start+u*(ae-b.start),f=b.fi?cdsF((bb-b.start)/b.fi,kI,b.fis):1;const xx=X0+(bb-V.x)*V.ppb,yy=bot-f*H;s?g.lineTo(xx,yy):g.moveTo(xx,yy)}g.stroke();
     if(x1-x0>26&&_h>=34){g.fillStyle='rgba(255,255,255,.8)';g.font='600 8px Inter,system-ui,sans-serif';g.fillText('X-FADE',x0+3,top+9)}g.restore();break}}})}
 /* ---------- controller lanes: pitch bend and CC (MIDI clips) ---------- */
 let CAPTS=null;
@@ -52762,7 +52764,7 @@ function nbScene(lite){   /* lite (the knob check every 25 ms): no clips, no sou
     else if(!bus&&t.inst)n.inst=niSmpInst(t.inst,bufs),n.clips=(t.clips||[]).filter(c=>c.notes&&!c.mute).map(c=>{const o={s:c.start,l:c.len,off:c.off||0,notes:nbMfx(t,c.notes)};if(c.cc){const C={};for(const k in c.cc)if((k==='pb'||/^\d+$/.test(k))&&c.cc[k]&&c.cc[k].length)C[k]=c.cc[k];if(Object.keys(C).length)o.cc=C}return o});/* alengine 0.19: the clip's pitch bend and controller lanes play in the engine too */
     else if(!bus){n.aclips=[];for(const c of t.clips||[]){if(c.notes||c.mute)continue;const B=srcView(c);if(!B||!B.buf)continue;const key=nbKey(B.buf),[o1,d1]=clipAudioSpan(c,0);
       const A={key,at:c.start,off:o1,dur:d1,gain:Math.pow(10,(c.gain||0)/20)},sp=(b0,b1)=>typeof secSpan==='function'?secSpan(b0,b1):(b1-b0)*60/S.bpm;
-      if(c.fi>0){A.fi=sp(c.start,c.start+c.fi);A.ki=fadeK(c.fic)}if(c.fo>0){A.fo=sp(c.start+c.len-c.fo,c.start+c.len);A.ko=fadeK(c.foc)}   /* clip fades (alengine 0.20) */
+      if(c.fi>0){A.fi=sp(c.start,c.start+c.fi);A.ki=fadeK(c.fic);if(c.fis)A.si=1}if(c.fo>0){A.fo=sp(c.start+c.len-c.fo,c.start+c.len);A.ko=fadeK(c.foc);if(c.fos)A.so=1}   /* clip fades (alengine 0.20) */
       n.aclips.push(A);
       if(!NBE.sentKeys.has(key)&&!bufs.some(b=>b.key===key)){const ch=[];for(let i=0;i<Math.min(2,B.buf.numberOfChannels);i++)ch.push(B.buf.getChannelData(i));bufs.push({key,sr:B.buf.sampleRate,ch})}}}
     nodes.push(n);
@@ -65834,10 +65836,12 @@ function cdvRender(t,c){CDV.shown=c.id;CDV.sel=c.id;for(const k of[...CT.keys()]
   if(tab==='clip')pane=`<div class="fxk">${kn('st','Transpose',specD([-24,24,0,'st']),()=>d.st||0,v=>set('st',Math.round(v)))}${kn('ct','Fine',specD([-100,100,0,'ct']),()=>d.ct||0,v=>set('ct',Math.round(v)))}<div class="cdvfm${cdvWse()?'':' off'}" title="${cdvWse()?'Formant: moves the voice character up or down without changing the notes':'Formant comes with the new stretch engine'}">${kn('fm','Formant',specD([-12,12,0,'st']),()=>d.fm||0,v=>{if(cdvWse())set('fm',Math.round(v*2)/2)})}</div></div>
     <span class="cdvlb cdvcap">Direction and channels</span><div class="cdvtgs">${tg('rev','◀ Reverse','Play the clip backwards (switch it off any time)')}${tg('pol','Ø Polarity','Flip the polarity (phase) of the clip')}${tg('mono','Mono','Sum the clip to mono')}${tg('swap','L⇄R Swap','Swap the left and right channels')}<button class="tdbtn" data-cdva="norm" title="Set the gain so the loudest peak is at −0.3 dB">Normalize</button></div>`;
   else if(tab==='fades')pane=`<div class="fxk">${kn('fi','Fade in',specD([0,Math.max(.25,c.len/2),0,'f1']),()=>c.fi||0,v=>{c.fi=clamp(v,0,c.len-(c.fo||0));changed(false)})}${kn('fic','In curve',specD([-1,1,0,'x']),()=>c.fic||0,v=>{c.fic=Math.abs(v)<.06?0:v;changed(false)})}${kn('fo','Fade out',specD([0,Math.max(.25,c.len/2),0,'f1']),()=>c.fo||0,v=>{c.fo=clamp(v,0,c.len-(c.fi||0));changed(false)})}${kn('foc','Out curve',specD([-1,1,0,'x']),()=>c.foc||0,v=>{c.foc=Math.abs(v)<.06?0:v;changed(false)})}</div>
-    <div class="cdvtgs">${[['In','fic','cdvfi'],['Out','foc','cdvfo']].map(([n,key,at])=>`<span class="cdvlb cdvcap">${n}</span>`+[['Straight',0,'M2 12L20 2'],['Slow start',.5,'M2 12C14 12 19 8 20 2'],['Fast start',-.5,'M2 12C3 6 8 2 20 2']].map(([l,v,pth])=>`<button class="tdbtn cdvsh${(c[key]||0)===v?' on':''}" data-${at}="${v}" title="${n==='In'?'Fade in':'Fade out'}: ${l.toLowerCase()}" aria-label="${n==='In'?'Fade in':'Fade out'} shape: ${l}"><svg viewBox="0 0 22 14" aria-hidden="true"><path d="${pth}"/></svg></button>`).join('')).join('<i class="cdvgap"></i>')}<i class="cdvgap"></i><button class="tdbtn" data-cdva="nofade">No fades</button></div>`;
+    <div class="cdvtgs">${[['In','fic','cdvfi'],['Out','foc','cdvfo']].map(([n,key,at])=>`<span class="cdvlb cdvcap">${n}</span>`+[['Straight',0,'M2 12L20 2'],['Slow start',.5,'M2 12C14 12 19 8 20 2'],['Fast start',-.5,'M2 12C3 6 8 2 20 2'],['S-curve: slow start and slow end','s','M2 12C12 12 10 2 20 2']].map(([l,v,pth])=>`<button class="tdbtn cdvsh${(v==='s'?!!c[key==='fic'?'fis':'fos']:!c[key==='fic'?'fis':'fos']&&(c[key]||0)===v)?' on':''}" data-${at}="${v}" title="${n==='In'?'Fade in':'Fade out'}: ${l.toLowerCase()}" aria-label="${n==='In'?'Fade in':'Fade out'} shape: ${l}"><svg viewBox="0 0 22 14" aria-hidden="true"><path d="${pth}"/></svg></button>`).join('')).join('<i class="cdvgap"></i>')}<i class="cdvgap"></i><button class="tdbtn" data-cdva="nofade">No fades</button></div>`;
   else if(tab==='warp'){const W=c.warp,M=CDV_HOOKS.warpModes||[['','Smooth'],['beats','Beats'],['pitch','Re-Pitch']];
+    const O=W&&W.on?WRPON.get(c.buf):null,nm=W&&W.on?Math.max(0,W.pts.length-2):0;
     pane=`<div class="cdvtgs"><button class="tdbtn${W&&W.on?' on':''}" data-cdva="warp" title="Stretch the clip to the song tempo with warp markers">Warp ${W&&W.on?'on':'off'}</button>${W&&W.on?M.map(([k,l])=>`<button class="tdbtn${(W.mode||'')===k?' on':''}" data-cdvwm="${k}">${esc(l)}</button>`).join(''):''}</div>
-    <p class="cdvnote">${W&&W.on?'Hits and markers: drag them right on the clip. Right-click the clip › Warp markers and quantize for more.':'Turn warp on to fit the clip to the song tempo, then move hits and markers on the clip.'}</p>`}
+    ${W&&W.on?`<div class="cdvtgs"><span class="cdvro"><b>${Array.isArray(O)?O.length:'…'}</b> hits</span><span class="cdvro"><b>${nm}</b> marker${nm===1?'':'s'}</span>${typeof wzKey==='function'&&UI.wzX!==false?'<button class="tdbtn cdvwz" data-cdva="wz" title="Warp tool (W): widen the clip in place and drag its hits">Warp tool <kbd>W</kbd></button>':''}<button class="tdbtn" data-cdva="wq" title="Pull the hits onto the grid">Quantize ▾</button></div>`:''}
+    <p class="cdvnote">${W&&W.on?'In the picture: drag a yellow marker to move it (Shift = no snap), double-click to add one on the nearest hit, right-click a marker to remove it.':'Turn warp on to fit the clip to the song tempo, then move hits and markers on the clip.'}</p>`}
   else{const sp=UI.cdvSp=UI.cdvSp||{g:3,st:0,ct:10};
     pane=`<p class="cdvnote">${sel.length} audio clip${sel.length===1?'':'s'} selected. Spread gives each one a different gain or pitch: Random, or a ramp in time order.</p><div class="fxk">${ctl('kn','fx:cdv:spg','Gain ±',specD([0,12,3,'dB']),()=>sp.g,v=>{sp.g=v;saveUI()})}${ctl('kn','fx:cdv:spst','Pitch ±',specD([0,12,0,'st']),()=>sp.st,v=>{sp.st=Math.round(v);saveUI()})}${ctl('kn','fx:cdv:spct','Fine ±',specD([0,50,10,'ct']),()=>sp.ct,v=>{sp.ct=Math.round(v);saveUI()})}</div>
     <div class="cdvtgs"><button class="tdbtn" data-cdvs="rnd"${sel.length<2?' disabled':''}>Random</button><button class="tdbtn" data-cdvs="up"${sel.length<2?' disabled':''}>Ramp up</button><button class="tdbtn" data-cdvs="down"${sel.length<2?' disabled':''}>Ramp down</button><button class="tdbtn" data-cdvs="reset">Reset</button></div>`}
@@ -65858,7 +65862,7 @@ const CDVP={l:18,r:8,t:22,b:24};
 function cdvPaint(){const cv=CDV.shown&&fxin.querySelector('.cdvcv');if(!cv)return;const f=findClip(CDV.shown);if(!f)return;const c=f.c;
   const rl=fxin.querySelector('.cdvout .cdvrl');if(rl){const b=cdvBusy(c);if(b!==rl.classList.contains('bz')){rl.classList.toggle('bz',b);rl.lastElementChild.textContent=b?'Rendering…':'Rendered'}}
   const spr=UI.cdvTab==='spread'?cdvSelClips():null,B=srcView(c),d=c.cd||{};
-  const k=[cdvSig(c),c.gain,c.off,c.len,c.fi,c.fo,c.fic,c.foc,c.name,B&&B.buf.length,cv.clientWidth,cv.clientHeight,CDV.ver.get(c.id),spr&&spr.length>1?spr.map(q=>q.c.id+(q.c.gain||0)+'/'+((q.c.cd||{}).st||0)+'/'+((q.c.cd||{}).ct||0)).join():0].join('|');if(CDV.pv===k)return;CDV.pv=k;
+  const wt=UI.cdvTab==='warp'&&c.warp&&c.warp.on;const k=[cdvSig(c),c.gain,c.off,c.len,c.fi,c.fo,c.fic,c.foc,c.fis?1:0,c.fos?1:0,wt?warpSig(c)+(Array.isArray(WRPON.get(c.buf))?'h':''):0,c.name,B&&B.buf.length,cv.clientWidth,cv.clientHeight,CDV.ver.get(c.id),spr&&spr.length>1?spr.map(q=>q.c.id+(q.c.gain||0)+'/'+((q.c.cd||{}).st||0)+'/'+((q.c.cd||{}).ct||0)).join():0].join('|');if(CDV.pv===k)return;CDV.pv=k;
   const dpr=(window.devicePixelRatio||1)*(typeof ZOOM==='number'?ZOOM:1),W=cv.clientWidth,H=cv.clientHeight;if(W<4||H<4)return;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);const col=f.t.color||'#8ab4e8',F='Inter,system-ui,sans-serif';
   g.fillStyle='#0a0c13';g.fillRect(0,0,W,H);{const sh=g.createLinearGradient(0,0,0,H);sh.addColorStop(0,'rgba(255,255,255,.035)');sh.addColorStop(.3,'rgba(255,255,255,0)');g.fillStyle=sh;g.fillRect(0,0,W,H)}
@@ -65872,11 +65876,12 @@ function cdvPaint(){const cv=CDV.shown&&fxin.querySelector('.cdvcv');if(!cv)retu
   const fi=c.fi||0,fo=c.fo||0,ki=fadeK(c.fic),ko=fadeK(c.foc),ga=Math.pow(10,(c.gain||0)/20),A=hh/2-2;
   if(B&&B.peaks&&B.full>0){const Pk=B.peaks,N=Pk.length/2,k0=c.off/B.full*N,k1=(c.off+c.len)/B.full*N,n=Math.round(ww),mn=new Float32Array(n),mx=new Float32Array(n);
     for(let x=0;x<n;x++){const a=Math.floor(k0+(k1-k0)*x/n),b=Math.max(a+1,Math.floor(k0+(k1-k0)*(x+1)/n));let lo=0,hi=0;for(let q=Math.max(0,a);q<Math.min(N,b);q++){if(Pk[2*q]<lo)lo=Pk[2*q];if(Pk[2*q+1]>hi)hi=Pk[2*q+1]}mn[x]=lo;mx[x]=hi}
-    const pass=(fill,gn,fade)=>{g.fillStyle=fill;for(let x=0;x<n;x++){const bt=c.len*x/n,fv=fade?Math.min(fi>0?Math.pow(clamp(bt/fi,0,1),ki):1,fo>0?Math.pow(clamp((c.len-bt)/fo,0,1),ko):1):1,u=Math.min(A,mx[x]*gn*fv*A),dn=Math.min(A,-mn[x]*gn*fv*A);g.fillRect(x0+x,mid-u,1,Math.max(1,u+dn))}};
+    const pass=(fill,gn,fade)=>{g.fillStyle=fill;for(let x=0;x<n;x++){const bt=c.len*x/n,fv=fade?Math.min(fi>0?cdsF(bt/fi,ki,c.fis):1,fo>0?cdsF((c.len-bt)/fo,ko,c.fos):1):1,u=Math.min(A,mx[x]*gn*fv*A),dn=Math.min(A,-mn[x]*gn*fv*A);g.fillRect(x0+x,mid-u,1,Math.max(1,u+dn))}};
     if(Math.abs(c.gain||0)>.05)pass('rgba(255,255,255,.16)',1,false);pass(col,ga,true)}
+  if(wt)cdvWarpDraw(g,c,x0,ww,y0,hh);
   const fx=x0+fi/c.len*ww,fox=x0+ww-fo/c.len*ww;g.strokeStyle='#fff';g.lineWidth=1.4;
-  if(fi>0){g.beginPath();for(let i=0;i<=24;i++){const u=i/24;g.lineTo(x0+(fx-x0)*u,mid-A*Math.pow(u,ki))}g.stroke()}
-  if(fo>0){g.beginPath();for(let i=0;i<=24;i++){const u=i/24;g.lineTo(fox+(x0+ww-fox)*u,mid-A*Math.pow(1-u,ko))}g.stroke()}
+  if(fi>0){g.beginPath();for(let i=0;i<=24;i++){const u=i/24;g.lineTo(x0+(fx-x0)*u,mid-A*cdsF(u,ki,c.fis))}g.stroke()}
+  if(fo>0){g.beginPath();for(let i=0;i<=24;i++){const u=i/24;g.lineTo(fox+(x0+ww-fox)*u,mid-A*cdsF(1-u,ko,c.fos))}g.stroke()}
   for(const x of[fx,fox]){g.fillStyle='#fff';g.beginPath();g.arc(x,y0,4,0,7);g.fill();g.fillStyle='#0a0c13';g.beginPath();g.arc(x,y0,1.6,0,7);g.fill()}
   const st=(+d.st||0)+(+d.ct||0)/100;g.fillStyle='rgba(255,255,255,.08)';g.fillRect(7,y0,2,hh);for(let i=-12;i<=12;i+=6){g.fillStyle='rgba(255,255,255,.25)';g.fillRect(5,Math.round(mid-i*hh/26),6,1)}
   g.fillStyle=st?'#63ccff':'rgba(255,255,255,.5)';g.beginPath();g.arc(8,mid-clamp(st,-12.5,12.5)*hh/26,3.5,0,7);g.fill();
@@ -65887,12 +65892,14 @@ function cdvPaint(){const cv=CDV.shown&&fxin.querySelector('.cdvcv');if(!cv)retu
 fxin.addEventListener('click',e=>{if(!CDV.shown)return;const f=findClip(CDV.shown);if(!f)return;const c=f.c,d=c.cd=c.cd||{},b=e.target.closest('button');if(!b||!fxin.contains(b))return;
   if(b.dataset.cdvtab){UI.cdvTab=b.dataset.cdvtab;saveUI();renderFx();return}
   if(b.dataset.cdvt){pushUndo();d[b.dataset.cdvt]=!d[b.dataset.cdvt];changed(false);renderFx();return}
-  if(b.dataset.cdvfi!=null){pushUndo();c.fic=+b.dataset.cdvfi;changed(false);renderFx();return}
-  if(b.dataset.cdvfo!=null){pushUndo();c.foc=+b.dataset.cdvfo;changed(false);renderFx();return}
+  if(b.dataset.cdvfi!=null){pushUndo();const v=b.dataset.cdvfi;if(v==='s'){c.fis=1;c.fic=0}else{delete c.fis;c.fic=+v}changed(false);renderFx();return}
+  if(b.dataset.cdvfo!=null){pushUndo();const v=b.dataset.cdvfo;if(v==='s'){c.fos=1;c.foc=0}else{delete c.fos;c.foc=+v}changed(false);renderFx();return}
   if(b.dataset.cdvwm!=null&&c.warp){pushUndo();c.warp.mode=b.dataset.cdvwm;c.warp.mp=1;delete c.warp.am;changed(false);renderFx();return}
   if(b.dataset.cdvs){cdvSpread(b.dataset.cdvs);return}
   const a=b.dataset.cdva;if(a==='norm'){if(typeof normalize==='function')normalize(c);renderFx()}else if(a==='nofade'){pushUndo();c.fi=c.fo=0;changed(false);renderFx()}
-  else if(a==='warp'){pushUndo();if(!c.warp)c.warp={on:true,pts:warpDefault(c)};else c.warp.on=!c.warp.on;changed(false);renderFx()}});
+  else if(a==='warp'){pushUndo();if(!c.warp)c.warp={on:true,pts:warpDefault(c)};else c.warp.on=!c.warp.on;changed(false);renderFx()}
+  else if(a==='wz'&&typeof wzKey==='function'){wzKey()}
+  else if(a==='wq'&&c.warp&&c.warp.on){const it=(n,gr,s2)=>({label:n,act:()=>{warpQuantize(c,gr,s2);dirty=true;renderFx()}});openMenu(e.clientX-20,e.clientY+14,[{head:'Quantize: pull the hits onto the grid'},it('1/4',1,1),it('1/8',.5,1),it('1/16',.25,1),it('1/32',.125,1),'-',{head:'Halfway (keeps some feel)'},it('1/8 · 50%',.5,.5),it('1/16 · 50%',.25,.5)])}});
 fxin.addEventListener('change',e=>{const s=e.target.closest&&e.target.closest('[data-cdvpre]');if(!s||!CDV.shown)return;const f=findClip(CDV.shown);if(!f)return;const c=f.c,v=s.value;
   if(v==='save'){const L=UI.cdvUser=UI.cdvUser||[],d=c.cd||{};L.push({n:'My clip preset '+(L.length+1),o:{st:d.st||0,ct:d.ct||0,rev:!!d.rev,pol:!!d.pol,mono:!!d.mono,swap:!!d.swap,fm:d.fm||0}});saveUI();toast('Saved as “My clip preset '+L.length+'”.');renderFx();return}
   const o=v[0]==='b'?(CDVPRE[+v.slice(1)]||[])[1]:v[0]==='u'?((UI.cdvUser||[])[+v.slice(1)]||{}).o:null;if(!o)return;pushUndo();const d=c.cd=c.cd||{};for(const k of['st','ct','rev','pol','mono','swap','fm'])d[k]=o[k]||0;changed(false);renderFx()});
@@ -65920,6 +65927,7 @@ function cdvSpread(m){const L=cdvSelClips(),sp=UI.cdvSp||{g:3,st:0,ct:10};if(!L.
 #fxin .cdvdev .tdbtn,#fxin .cdvout .tdbtn{height:24px!important;min-height:24px!important;padding:0 10px!important;border-radius:7px;white-space:nowrap}
 #fxin .cdvdev .cdvtg.on,#fxin .cdvdev .cdvsh.on{background:var(--c,#f5c84c);color:#17130a;border-color:transparent}
 #fxin .cdvsh{width:34px;padding:0!important;display:inline-flex;align-items:center;justify-content:center}#fxin .cdvsh svg{width:22px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+#fxin .cdvro{font-size:11.5px;opacity:.75;padding:0 4px}#fxin .cdvro b{color:#ffd35a;font-weight:700;margin-right:3px}#fxin .cdvdev .cdvwz{color:#63ccff;border-color:rgba(99,204,255,.45)}#fxin .cdvwz kbd{font:inherit;font-size:10px;opacity:.7;margin-left:4px}
 #fxin .cdvcap{text-transform:uppercase;letter-spacing:.06em;font-size:10px;font-weight:600;opacity:.55}#fxin .cdvgap{width:8px}
 #fxin .cdvout{flex:none;width:176px;min-width:176px;padding:8px 10px;box-sizing:border-box;display:flex;flex-direction:column;gap:7px;align-items:stretch}
 #fxin .cdvoh{display:flex;align-items:center;gap:7px;height:24px;font-weight:600;font-size:13px}#fxin .cdvoh i{width:9px;height:9px;border-radius:3px;background:var(--c)}
@@ -65927,6 +65935,28 @@ function cdvSpread(m){const L=cdvSelClips(),sp=UI.cdvSp||{g:3,st:0,ct:10};if(!L.
 #fxin .cdvsp{flex:1 1 auto}#fxin .cdvout .cdvtrk{width:100%;text-align:left}
 #fxTitle .cdvsw{display:inline-flex;gap:2px;margin:0 8px;vertical-align:middle}#fxTitle .cdvsw button{font:inherit;font-size:11px;padding:2px 9px;border-radius:6px;border:1px solid rgba(255,255,255,.14);background:transparent;color:inherit;opacity:.7;cursor:pointer}
 #fxTitle .cdvsw{padding:2px;border-radius:9px;background:rgba(255,255,255,.07)}#fxTitle .cdvsw button{border-color:transparent;border-radius:7px;font-weight:600}#fxTitle .cdvsw button.on{opacity:1;background:#f5c84c;color:#17130a}#fxTitle .cdvtn{height:22px;padding:0 10px;border-radius:12px;background:color-mix(in srgb,var(--c) 20%,transparent)}#fxTitle .cdvtn{font-size:12px;display:inline-flex;align-items:center;gap:6px}#fxTitle .cdvtn i{width:8px;height:8px;border-radius:2px;background:var(--c)}#fxTitle .cdvtn em{opacity:.55;font-style:normal}`;document.head.appendChild(st)}
+/* task CDS (15 Dec 2026, design picks): warp markers in the picture (Warp tab): yellow #ffd35a 1 px line + 8 px triangle, white hit ticks 7 px
+   at the bottom. Drawn inside cdvPaint (on change only). Drag a marker (Shift = no snap), double-click = marker on the nearest hit, right-click = remove. */
+function cdvWarpDraw(g,c,x0,ww,y0,hh){const P=c.warp.pts,X=b=>x0+(b-c.off)/c.len*ww;let O=WRPON.get(c.buf);if(O==null&&!playing)O=wrpOns(c);
+  if(Array.isArray(O)){g.fillStyle='rgba(255,255,255,.55)';for(const s of O){const x=X(warpMap(P,s));if(x<x0-1||x>x0+ww+1)continue;g.fillRect(Math.round(x),y0+hh-7,1,7)}}
+  for(let i=1;i<P.length-1;i++){const x=X(P[i].b);if(x<x0-4||x>x0+ww+4)continue;const xr=Math.round(x)+.5,on=CDV.wd===i;
+    g.fillStyle=on?'#fff3c0':'#ffd35a';g.fillRect(xr-.5,y0,1,hh);g.beginPath();g.moveTo(xr-4,y0);g.lineTo(xr+4,y0);g.lineTo(xr,y0+8);g.closePath();g.fill()}}
+function cdvWarpAt(c,cv,x){if(UI.cdvTab!=='warp'||!c.warp||!c.warp.on)return -1;const P=c.warp.pts,ww=cv.clientWidth-CDVP.l-CDVP.r;let bi=-1,bd=6;
+  for(let i=1;i<P.length-1;i++){const d=Math.abs(CDVP.l+(P[i].b-c.off)/c.len*ww-x);if(d<bd){bd=d;bi=i}}return bi}
+fxin.addEventListener('pointerdown',e=>{if(e.defaultPrevented||e.button!==0)return;const cv=e.target.closest&&e.target.closest('.cdvcv');if(!cv||!CDV.shown)return;const f=findClip(CDV.shown);if(!f)return;const c=f.c,i=cdvWarpAt(c,cv,e.offsetX);if(i<0)return;
+  e.preventDefault();cv.setPointerCapture(e.pointerId);CDV.wd=i;let mvd=false;const P=c.warp.pts,ww=cv.clientWidth-CDVP.l-CDVP.r,og=c.start-c.off;
+  const mv=ev=>{if(!mvd){mvd=true;pushUndo()}let b=c.off+(ev.offsetX-CDVP.l)/ww*c.len;if(!ev.shiftKey)b=snapA(b+og,false)-og;P[i].b=clamp(b,P[i-1].b+.001,P[i+1].b-.001);dirty=true;cdvPaint()};
+  const up=()=>{cv.removeEventListener('pointermove',mv);cv.removeEventListener('pointerup',up);CDV.wd=null;if(mvd){changed(false);renderFx()}else cdvPaint()};cv.addEventListener('pointermove',mv);cv.addEventListener('pointerup',up);cdvPaint()});
+fxin.addEventListener('contextmenu',e=>{const cv=e.target.closest&&e.target.closest('.cdvcv');if(!cv||!CDV.shown)return;const f=findClip(CDV.shown);if(!f)return;const c=f.c,i=cdvWarpAt(c,cv,e.offsetX);if(i<0)return;
+  e.preventDefault();e.stopPropagation();pushUndo();c.warp.pts.splice(i,1);changed(false);renderFx()});
+fxin.addEventListener('dblclick',e=>{const cv=e.target.closest&&e.target.closest('.cdvcv');if(!cv||!CDV.shown||UI.cdvTab!=='warp')return;const f=findClip(CDV.shown);if(!f||!f.c.warp||!f.c.warp.on)return;const c=f.c,P=c.warp.pts,ww=cv.clientWidth-CDVP.l-CDVP.r,O=WRPON.get(c.buf);
+  const xb=s=>CDVP.l+(warpMap(P,s)-c.off)/c.len*ww;let s=null,bd=6,hit=0;if(Array.isArray(O))for(const o of O){const d=Math.abs(xb(o)-e.offsetX);if(d<bd){bd=d;s=o;hit=1}}
+  if(s==null)s=wrpInv(P,c.off+(e.offsetX-CDVP.l)/ww*c.len);if(!(s>P[0].s+.002&&s<P[P.length-1].s-.002))return;if(P.some(q=>Math.abs(q.s-s)<.004))return;
+  e.preventDefault();pushUndo();let i=1;while(i<P.length-1&&P[i].s<s)i++;const q={s,b:warpMap(P,s)};if(hit)q.hit=1;P.splice(i,0,q);changed(false);renderFx()});
+fxin.addEventListener('pointermove',e=>{if(e.buttons||UI.cdvTab!=='warp')return;const cv=e.target.closest&&e.target.closest('.cdvcv');if(!cv||!CDV.shown)return;const f=findClip(CDV.shown);if(!f)return;
+  const cu=cdvWarpAt(f.c,cv,e.offsetX)>=0?'ew-resize':'default';if(cv.style.cursor!==cu)cv.style.cursor=cu});
+/* hits found / a warp render done: the picture picks it up (its key decides whether anything is drawn) */
+{const _wd=warpDone;warpDone=function(){const r=_wd.apply(this,arguments);try{if(CDV.shown)cdvPaint()}catch(e){}return r}}
 /* ===== end of task CDV ===== */
 /* ===== task CPE (13 Dec 2026): Pitch Editor for audio clips. Ilja: an audio clip device "with all the features that we would need",
    pitch editor included, "all integrated intuitively". A clip device (CDV_HOOKS.device) after the Audio Clip device: the clip's sung or
@@ -70176,7 +70206,7 @@ window.WG_HOOKS={link:(c,L)=>{const n=wgLink(c,L);if(n&&WZ.on)wgAfter();return n
    drag change and undo steps are rolled back, then the reset is pushed once. */
 const DCR={u:null,n:0};
 DCR.reset=function(fn){pushUndo();fn();changed(false);DCR.n++};
-DCR.fadeKeys=['gain','fi','fo','fic','foc'];
+DCR.fadeKeys=['gain','fi','fo','fic','foc','fis','fos'];
 arr.addEventListener('pointerdown',e=>{try{const{x,y}=arrPt(e);if(y<AY||x<X0)return;const H=arrHit(x,y);if(!H.c||H.c.notes||DCR.fadeKeys.indexOf(H.zone)<0)return;const now=performance.now(),u=DCR.u;
   if(u&&u.id===H.c.id&&now-u.t<700)return;/* the second click of a double-click keeps the first click's snapshot */
   const s={};for(const k of DCR.fadeKeys)s[k]=H.c[k];DCR.u={id:H.c.id,t:now,len:UNDO.length,s}}catch(er){}},true);
