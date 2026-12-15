@@ -9272,7 +9272,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.595',BUILD='15 December 2026';
+const VERSION='1.596',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -70922,7 +70922,7 @@ function wfxHitsLabel(c){return 'Find hits · '+Math.round(wzSens(c)*100)+'%'}
 function wfxMarkNew(c,before){for(const q of c.warp.pts)if(!before.has(q)&&q.hit){q.hf=1;q.hb=q.b}c.warp.hf=1;WFX.hfs.set(c.id,wzSens(c))}
 function wfxFollow(c){if(UI.wfxX===false||!c||!c.warp||!c.warp.on||!c.warp.hf)return;const hs=wzSens(c);if(WFX.hfs.get(c.id)===hs)return;const L=wzSug(c);if(!L)return;
   const now=performance.now();if(now-(WFX.hfT||0)>900)pushUndo();WFX.hfT=now;WFX.hfs.set(c.id,hs);
-  const P=c.warp.pts;for(let i=P.length-2;i>=1;i--){const q=P[i];if(q.hf&&Math.abs(q.b-q.hb)<1e-6)P.splice(i,1)}
+  const P=c.warp.pts;for(let i=P.length-2;i>=1;i--){const q=P[i];if(q.hf&&Math.abs(q.b-q.hb)<.03)P.splice(i,1)}
   const before=new Set(P),u=UNDO.length;wzAddHits(c,L);while(UNDO.length>u)UNDO.pop();wfxMarkNew(c,before);WZ.sel.clear();changed(false);dirty=true}
 if(!WFX.hfs)WFX.hfs=new Map();
 {const _a=wzAddHits;wzAddHits=function(c,L){if(UI.wfxX===false||!c||!c.warp)return _a.apply(this,arguments);const before=new Set(c.warp.pts),n=_a.apply(this,arguments);if(!WFX.hfIn)wfxMarkNew(c,before);return n}}
@@ -71051,9 +71051,35 @@ function wfxQAClose(){if(WFX.qa)WFX.qa.hidden=true}
   const t='Quantize: '+wfxQName(g)+(g&&a<100?' · '+a+'%':'')+' ▾';if(q.textContent!==t)q.textContent=t;q.title='Pull the markers onto a grid; Off puts them back'}}catch(e){}return r}}
 {const _a=wzBarAct;wzBarAct=function(id,el){const c=WZ.c;if(id==='q'&&c&&UI.wfxX!==false){if(c.warp&&!c.warp.on)wfxToB('quantize');wfxQMenu(c,el);return}return _a.apply(this,arguments)}}
 /* the quantize grid, faint, in the clip while quantize is on */
-{const _d=wzDeco;wzDeco=function(g){try{const c=WZ.c,gq=c&&c.warp&&c.warp.on&&+c.warp.qg;if(gq&&UI.wfxX!==false&&gq*V.ppb>=4){const i=wzTrackOf(c);if(i>=0){const G=clipGeom(i,c),xa=Math.max(G.x,WZ.xa,X0),xz=Math.min(G.x+G.w,WZ.xb);
+{const _d=wzDeco;wzDeco=function(g){try{const c=WZ.c,gq=c&&c.warp&&c.warp.on&&+c.warp.qg;if(gq&&UI.wfxX===false&&gq*V.ppb>=4){/* stage 14 draws this grid */const i=wzTrackOf(c);if(i>=0){const G=clipGeom(i,c),xa=Math.max(G.x,WZ.xa,X0),xz=Math.min(G.x+G.w,WZ.xb);
   g.save();g.fillStyle='rgba(255,255,255,.07)';for(let b=Math.ceil((Math.max(c.start,V.x)-1e-6)/gq)*gq,n=0;n<4000;b+=gq,n++){const x=Math.round(X0+(b-V.x)*V.ppb);if(x>xz)break;if(x>=xa)g.fillRect(x,G.y+2,1,G.h-4)}g.restore()}}}catch(e){}return _d.apply(this,arguments)}}
 {const st=document.createElement('style');st.textContent='#wfxQA{position:absolute;z-index:31;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:0 0 12px 12px;background:rgba(26,31,48,.96);border:1px solid rgba(255,255,255,.12);border-top-color:rgba(255,211,90,.45);font:500 11.5px Inter,Arial,sans-serif;color:#cfd6e6}#wfxQA[hidden]{display:none}#wfxQA input{width:150px;accent-color:#ffd35a}#wfxQA .n{color:#ffe39a;min-width:38px}#wfxQA button{all:unset;cursor:pointer;padding:3px 8px;border-radius:11px;background:rgba(255,255,255,.06)}body.fxmin #wfxQA{display:none}';document.head.appendChild(st)}
+/* task WFX stage 14 (Ilja 15 Dec 2026, 23:28): "I can't see any live hit markers showing up when you slide the sensitivity ... And the same for the snap ... if you want 1/16, you should be seeing a grid that's 1/16."
+   1. Live hit markers: pressing Find Hit Markers while the clip's hits were still being found (long songs, linked groups) placed nothing and never started
+      following, so the slider moved a number only. Now the press always arms following (c.warp.hf), moving the slider arms it too, and the markers are
+      placed as soon as the hits arrive (wfxFlush runs when the worker returns them). 2. The faint grid behind the wave follows the Snap choice (1/4 to 1/32,
+      1/16 triplets; Song grid = the top bar's snap) and Quantize when that is on; Free and Only hits draw none. When the lines would be closer than 6 px
+      every 2nd/4th... line is drawn so a whole song still shows a grid. Off: UI.wfxX=false. */
+function wfxArm(c){if(!c||!c.warp||UI.wfxX===false)return;if(!c.warp.on){c.warp.on=true}c.warp.hf=1;WFX.hfs.delete(c.id)}
+function wfxLive(){const c=WZ.c;if(!c||!c.warp||!c.warp.hf||!wfxHpOn()||WFX.hfIn)return;if(WFX.hfs.get(c.id)===wzSens(c)&&c.warp.pts.some(q=>q.hf))return;wzHpCount()}
+{const _t=toast;toast=function(){if(WFX.tm)return;return _t.apply(this,arguments)}}
+{const _a=wzBarAct;wzBarAct=function(id,el){const c=WZ.c,was=wfxHpOn();let r;WFX.tm=id==='hits'&&!!c&&!was&&UI.wfxX!==false&&!wzSug(c);/* the hits are on their way: they are placed when they arrive, no 'try again' toast */try{r=_a.apply(this,arguments)}finally{WFX.tm=0}try{if(id==='hits'&&c&&!was&&wfxHpOn()&&!c.warp.pts.some(q=>q.hf)){wfxArm(c);wfxLive()}}catch(e){console.error('Fortuan warp hits',e)}return r}}
+{const _f=wfxFlush;wfxFlush=function(){const r=_f.apply(this,arguments);try{wfxLive()}catch(e){}return r}}
+{const _o=wzHpOpen;wzHpOpen=function(c){const r=_o.apply(this,arguments);try{const I=WZ.hp&&WZ.hp.querySelector('input');if(I&&!I.dataset.wfx14){I.dataset.wfx14=1;I.addEventListener('input',()=>{const cc=WZ.c;if(cc&&cc.warp&&!cc.warp.hf){wfxArm(cc);wzHpCount()}},true)}}catch(e){}return r}}
+function wfxGridStep(c){const q=c&&c.warp&&c.warp.on&&+c.warp.qg;if(q)return q;const m=UI.wzSnap||'song';if(m==='free'||m==='hits')return 0;const s=wzStep();return s>0?s:0}
+{const _d=wzDeco;wzDeco=function(g){try{const c=WZ.c;if(c&&UI.wfxX!==false){let st=wfxGridStep(c);if(st>0){let k=1;while(st*k*V.ppb<6&&k<4096)k*=2;st*=k;const i=wzTrackOf(c);if(i>=0){const G=clipGeom(i,c),xa=Math.max(G.x,WZ.xa,X0),xz=Math.min(G.x+G.w,WZ.xb);
+  g.save();const isBar=b=>{const p=barPos(b);return p.inBar<1e-4||p.len-p.inBar<1e-4},on=(b,u)=>Math.abs(b/u-Math.round(b/u))<1e-4;for(let b=Math.ceil((Math.max(c.start,V.x)-1e-6)/st)*st,n=0;n<4000;b+=st,n++){const x=Math.round(X0+(b-V.x)*V.ppb);if(x>xz)break;if(x<xa)continue;g.fillStyle=isBar(b)?'rgba(255,255,255,.3)':on(b,1)?'rgba(255,255,255,.2)':'rgba(255,255,255,.13)';g.fillRect(x,G.y+2,1,G.h-4)}g.restore()}}}}catch(e){}return _d.apply(this,arguments)}}
+/* in a linked group the count reads "N of all the group's hits" (it said "88 of 32" before: the open clip's hits only) */
+{const _hc=wzHpCount;wzHpCount=function(){const r=_hc.apply(this,arguments);try{const P=WZ.hp,c=WZ.c;if(P&&!P.hidden&&c&&UI.wfxX!==false&&typeof wgOn==='function'&&wgOn()){const M=wgMembers(c),ref=M.find(q=>q.wg.r),src=ref?[ref]:M;let t=0;for(const q of src){const O=WRPON.get(q.buf);if(Array.isArray(O))t+=O.length}const L=wzSug(c),n=P.querySelector('.n');if(L&&n){const s=L.length+' of '+t+' hits';if(n.textContent!==s)n.textContent=s}}}catch(e){}return r}}
+/* Ilja 23:38: "The find hit markers only go up and they don't go down" - the markers the slider placed count as moved by hand once the one-marker-per-gap
+   rule (wrpNorm) nudged them by a hair, so they were never taken away again. Now a marker counts as hand-moved only when it moved more than 0.03 beat.
+   "when you press hit marker again, it should turn it completely off": the second press takes the slider's markers away and stops following.
+   "when it's on, it should say hit markers": the button reads "Hit markers · 22%". The slider sits tucked behind the bar, no yellow line.
+   "I still cannot see the grid at all": the lines are stronger (subdivisions .13, beats .2, bars .3 white) and drawn over the wave. */
+function wfxHitsOff(c){if(!c||!c.warp)return;const P=c.warp.pts,u=UNDO.length;pushUndo();let n=0;for(let i=P.length-2;i>=1;i--){const q=P[i];if(q.hf&&Math.abs(q.b-q.hb)<.03){P.splice(i,1);n++}}for(const q of P){delete q.hf;delete q.hb}c.warp.hf=0;WFX.hfs.delete(c.id);if(!n)while(UNDO.length>u)UNDO.pop();WZ.sel.clear();changed(false);dirty=true}
+{const _a=wzBarAct;wzBarAct=function(id,el){const c=WZ.c;if(id==='hits'&&c&&c.warp&&UI.wfxX!==false&&wfxHpOn()){try{wfxHitsOff(c)}catch(e){console.error('Fortuan warp hits off',e)}}return _a.apply(this,arguments)}}
+wfxHitsLabel=function(c){return 'Hit markers · '+Math.round(wzSens(c)*100)+'%'};
+{const st=document.createElement('style');st.textContent='#wzHits.wfxHang,#wfxQA{z-index:29!important;margin-top:-14px;padding-top:18px!important;border-top-color:rgba(255,255,255,.12)!important}';document.head.appendChild(st)}
 /* task WFX stage 7 (Ilja 15 Dec 2026, 20:56-21:11; audit docs/warp/warp-repeats-audit.md, PR 798). A chain of repeats (task CRP) and
    linked copies (task LK) are ONE warp unit: one set of markers, one draft, one render, one view. wrpUnit(c) = the link for a linked
    audio clip, else the clip id. Fixes: the live drag preview shows on every repeat (C1), a click on another repeat inside the warp view
