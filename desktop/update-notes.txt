@@ -35,3 +35,4 @@ v1.505: window tabs: the window's top edge light runs over the tab and curves ro
 v1.506: dial labels get 3 px above and below, more room in both screens (rings shrink a little where space is short), the lit bottom edge 80 % fainter
 v1.507: move a window (and the assistant window) by dragging any empty spot in it, not only the tab; a click there stays a click
 1.508: dials bigger and 1 px lower, labels 3 px higher
+v1.509: the assistant's Mix, Dynamics, Write, Arrange and Sound tabs list everything axolotl can do (about 150 commands in sections, each with its technical line), not only the first few
