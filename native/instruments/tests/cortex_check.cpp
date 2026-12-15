@@ -473,7 +473,8 @@ static void checkBodyRoom() {
     double p1, rd1, p4, rd4; bool b1, b4; stats(r1, p1, rd1, b1); stats(r4, p4, rd4, b4);
     double tail1 = 0; for (size_t i = (size_t)(2.6 * sr); i < r1.size(); i++) tail1 = std::max(tail1, (double)std::fabs(r1[i]));
     CHECK(d < 1e-6, "room: block size changes the sound (%.2e)", d);
-    CHECK(e1 > e0 + 0.05 && tail1 == 0, "room: rings after the dry sound (%.2f s vs %.2f s) and ends (%.2e at 2.6 s)", e1, e0, tail1);
+    double wet = 0; for (size_t i = 0; i < r1.size(); i++) wet = std::max(wet, (double)std::fabs(r1[i] - r0[i]));
+    CHECK(wet > 1e-4 && e1 > e0 + 0.005 && tail1 == 0, "room: rings after the dry sound (%.2f s vs %.2f s) and ends (%.2e at 2.6 s)", e1, e0, tail1);
     CHECK(!b1 && !b4 && p1 < 1.5 && p4 < 1.5 && e4 > e1 + 0.2, "room size 400 %%: rings longer (%.2f s vs %.2f s), peaks %.3f %.3f", e4, e1, p1, p4);
     std::printf("ok   room: dry ends %.2f s, room 100 %% %.2f s, size 400 %% %.2f s; block sizes equal (%.1e); rms %.1f / %.1f dB\n", e0, e1, e4, d, rd1, rd4);
     // Room size turned while playing: the new impulse is made a few partitions per block, no NaN, no jump

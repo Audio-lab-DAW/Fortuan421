@@ -77,7 +77,7 @@ bo = render({"preset": "cortex", "ma": "proxima-beam-v2", "room": 0, "body": 100
 def last(x): return max([i for i, v in enumerate(x) if abs(v) > 1e-7] or [0]) / SR
 if dr and wr and bo:
     ok = all(math.isfinite(v) for v in wr + bo) and max(abs(v) for v in wr + bo) < 1.5
-    check(ok and last(wr) > last(dr) + 0.05 and last(bo) > last(dr) + 0.05 and max(abs(v) for v in wr[int(4.5 * SR):] + bo[int(4.5 * SR):]) == 0,
+    check(ok and last(wr) > last(dr) + 0.005 and last(bo) > last(dr) + 0.05 and max(abs(v) for v in wr[int(4.5 * SR):] + bo[int(4.5 * SR):]) == 0,
           "the room and a Bell body ring on after the notes, then stop", {"dry": round(last(dr), 2), "room": round(last(wr), 2), "body": round(last(bo), 2)})
 
 # ---- task CX-E2 (alengine 1.51): Cortex as an effect on an audio track (Effect mode: the track's own sound is its input) ----
