@@ -54,10 +54,13 @@ with sync_playwright() as p:
     # corner hidden: pixel just inside the clip's top corner equals the tab fill
     cn=px(sx(E-3),sy(ty),im);ck(name+': tab runs over the clip corner',near(cn,tab,10),(cn,tab))
   look(False,'unselected');look(True,'selected')
-  # 14 Dec: one short fade-in (50 ms) when a chain is first hovered, then fully opaque, no animation left running
-  ev("selC=null;SELCS.clear();CET.fid='';CET.t0=performance.now()+1e6;dirty=true;1");pg.wait_for_timeout(120)
-  a0=ev("CET.al");ev("CET.t0=performance.now();dirty=true;1");pg.wait_for_timeout(30);a1=ev("CET.al");pg.wait_for_timeout(300);a2=ev("CET.al")
-  ck('tab fade: starts transparent, ends opaque after the fade',a1<1 and a2==1,(a0,a1,a2))
+  # 15 Dec (Ilja): the tab appears at once, no fade: the very first frame after a hover change already shows the full tab
+  ev("selC=null;SELCS.clear();CET.k='';dirty=true;1");pg.mouse.move(sx(G['x']-60),sy(G['y']+G['h']*.5));pg.wait_for_timeout(300)
+  R0=ev("CET_HOOKS.state()")['act'];E=G['x']+G['w'];off=Image.open(io.BytesIO(pg.screenshot()))
+  pg.mouse.move(sx(G['x']+G['w']*.4),sy(G['y']+G['h']*.6));pg.wait_for_timeout(120)
+  ck('tab at once: full strength, no fade state',ev("CET.al")==1 and ev("typeof CET.fade")=='undefined',ev("CET.al"))
+  im=Image.open(io.BytesIO(pg.screenshot()));R0=ev("CET_HOOKS.state()")['act']['R']
+  tabp=px(sx(E+12),sy(R0['y']+R0['h']/2),im);bg=px(sx(E+12),sy(R0['y']+R0['h']/2),off);ck('tab fully drawn right after hover (differs from background)',not near(tabp,bg,30),(tabp,bg))
   ev("selC=null;SELCS.clear();dirty=true;1")
   pg.mouse.move(sx(R['x']+R['w']-3),sy(R['y']+R['h']/2));pg.wait_for_timeout(300)
   st=ev("CET_HOOKS.state()");ck('pointer on the tab over the touching neighbour: repeat zone of the hovered clip',st['k'].endswith('|r|rep') and st['k'].startswith(ev("__m.id")),st)

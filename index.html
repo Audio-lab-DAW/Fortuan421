@@ -66095,7 +66095,7 @@ try{const L='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://ww
    every repeat (the count stays), instead of the outer edge always repeating.
    Drawn once per arrangement redraw in one pass after the clips (only the hovered or dragged clip, a few fills), never per frame
    by itself; the clip picture cache is untouched. UI.cetX=false brings the v1.359 edges back. */
-const CET={k:'',al:1,fid:'',t0:0,fade:50,sz:{s:{w:13,h:13,o:9,r:3.5,f:9},m:{w:18,h:18,o:13,r:4.5,f:10.5},l:{w:24,h:24,o:18,r:6,f:13}},big:160,zw:9,ext:11};
+const CET={k:'',al:1,fid:'',sz:{s:{w:13,h:13,o:9,r:3.5,f:9},m:{w:18,h:18,o:13,r:4.5,f:10.5},l:{w:24,h:24,o:18,r:6,f:13}},big:160,zw:9,ext:11};
 const cetOn=()=>UI.cetX!==false&&chlOn();
 /* the chain (one clip, or a repeat group) that shows tabs now, and what is being dragged */
 function cetAct(){if(!cetOn())return null;
@@ -66134,10 +66134,8 @@ function cetLine(g,G,T,F,state){const s=T.s,a=T.y+T.h+3,b=G.y+G.h-3;if(b-a<4)ret
   else{g.globalAlpha=(state==='dim'?.3:.6)*CET.al;g.fillStyle=F.li;g.fillRect(x,a,1,b-a)}g.restore()}
 /* one pass after all clips */
 function cetOver(g){const A=cetAct();if(!A){CET.fid='';return}const Q=cetGeo(A.t,A.ms);if(!Q){CET.fid='';return}
-  /* 14 Dec (Ilja): the whole tab appears at once with one short fade (50 ms, transparent to opaque) when a chain is first hovered; a drag shows it at full strength.
-     Redraws are asked for only while the fade runs (a few frames), nothing runs afterwards. */
-  const fid=A.ms[0].id;if(fid!==CET.fid){CET.fid=fid;CET.t0=performance.now()}
-  CET.al=A.drag?1:Math.min(1,(performance.now()-CET.t0)/CET.fade);if(CET.al<1)dirty=true;const sel=A.ms.some(m=>m.id===selC||SELCS.has(m.id));
+  /* 15 Dec (Ilja): no fade and no sliding, the whole tab is drawn at full strength in the same frame as the hover change (it looked like a scan). */
+  const fid=A.ms[0].id;CET.fid=fid;CET.al=1;const sel=A.ms.some(m=>m.id===selC||SELCS.has(m.id));
   const F=cetFill(g,A.t,Q.c0,sel),hz=CET.k?CET.k.split('|'):null,hs=hz&&A.ms.some(m=>m.id===hz[0])?(hz[1]==='l'?-1:1):0,hzz=hs?hz[2]:'';
   g.save();g.beginPath();g.rect(X0,AY,arrW+40,1e5);g.clip();
   for(const T of[Q.R,Q.L]){if(T.s<0&&Q.G0.x<X0-1)continue;const G=T.s>0?Q.GN:Q.G0,isS=A.drag?A.side===T.s:hs===T.s,zon=A.drag||hzz;
