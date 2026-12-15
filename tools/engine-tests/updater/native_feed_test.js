@@ -49,10 +49,10 @@ srv.listen(0, '127.0.0.1', async () => {
   await t('no native build at all: none', async () => { routes = { 'releases.json': [{ tag_name: 'v1', assets: [] }] }; assert.strictEqual((await NU.feed()).status, 'none'); });
   await t('decide: new engine -> FULL, page-only also mentioned', async () => {
     const d = NU.decide(inst, man(), { version: '0.446', needsProtocol: 1 });
-    assert.strictEqual(d.kind, 'full'); assert.ok(/^FULL UPDATE: new 421Thalamus engine 0\.22/.test(d.label)); assert.ok(/smaller but does not bring the new engine/.test(d.sub));
+    assert.strictEqual(d.kind, 'full'); assert.ok(/^FULL UPDATE: new 421Thalamus engine 0\.22/.test(d.label)); assert.strictEqual(d.pageOnly, false);   // task FUP: never a page-only choice next to a full build
   });
   await t('decide: same engine and shell, newer page -> PAGE', async () => {
-    const d = NU.decide(inst, man({ engineVersion: '0.21', shell: '0.444.0' }), { version: '0.446', needsProtocol: 1 });
+    const d = NU.decide(inst, man({ engineVersion: '0.21', shell: '0.444.0', page: '0.444' }), { version: '0.446', needsProtocol: 1 });
     assert.strictEqual(d.kind, 'page'); assert.ok(/^PAGE UPDATE: only the page changes/.test(d.label));
   });
   await t('decide: newer page needs a newer protocol -> only FULL', async () => {
@@ -61,7 +61,9 @@ srv.listen(0, '127.0.0.1', async () => {
     const d3 = NU.decide(inst, man(), { version: '0.446', minShell: '0.445.0' }); assert.strictEqual(d3.kind, 'full'); assert.strictEqual(d3.pageOnly, false);
     const d2 = NU.decide(inst, null, { version: '0.446', needsProtocol: 2 }); assert.strictEqual(d2.kind, 'none'); assert.ok(/still being published/.test(d2.sub));
   });
-  await t('decide: nothing new -> none', async () => { assert.strictEqual(NU.decide(inst, man({ engineVersion: '0.21', shell: '0.444.0' }), null).kind, 'none'); });
+  await t('decide: nothing new -> none', async () => { assert.strictEqual(NU.decide(inst, man({ engineVersion: '0.21', shell: '0.444.0', page: '0.444' }), null).kind, 'none');
+    // task FUP: same engine and shell but a build with a newer page is a full update too
+    assert.strictEqual(NU.decide(inst, man({ engineVersion: '0.21', shell: '0.444.0', page: '0.450' }), null).kind, 'full'); });
   await t('three lines: page, engine with protocol, shell', async () => {
     const L = NU.lines(inst, man(), null); assert.deepStrictEqual(L.map((x) => x[0]), ['Page (index.html)', 'Engine (421Thalamus)', 'App shell']); assert.strictEqual(L[1][1], '0.21, protocol 1'); assert.strictEqual(L[1][2], '0.22, protocol 1');
   });

@@ -1,3 +1,4 @@
+v1.519 Updates: every update in the app now replaces the whole app (shell, 421Thalamus and page), the Updates window never says "up to date" while a full app is on offer, and each release the gate promotes starts its native build; needs the next native build for the shell part.
 v1.494 Sound: Comb and Resonator can ring at the notes you play (Pitch from: Played notes), and Resonant Matter and Filament in effect mode can take their pitch from another track (Pitch from: MIDI track); needs the next native build.
 v1.458 Stop: pressing Stop no longer leaves the song's echo or reverb tail sounding after you played a key or pad, and pressing Stop again now silences everything at once in 421Thalamus too (needs the next native build for the engine part).
 v1.457 Sound: turning the Mac's volume up or down no longer makes 421Thalamus skip (the engine ignores the repeated system notices a volume change sends; needs the next native build).

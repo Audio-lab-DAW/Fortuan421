@@ -127,10 +127,11 @@ async function feed() {
 function decide(installed, build, page) {
   const I = installed || {};
   // a full build is worth installing only when it brings a newer engine or app shell (a newer page alone comes with the page updater)
-  const fullAny = !!build && (cmpV(build.engineVersion, I.engineVersion) > 0 || cmpV(build.shell, I.shell) > 0);
+  // task FUP (Ilja, 15 Dec 2026): every update is the whole app, so a build with a newer page also counts
+  const fullAny = !!build && (cmpV(build.engineVersion, I.engineVersion) > 0 || cmpV(build.shell, I.shell) > 0 || cmpV(build.page, I.page) > 0);
   // a newer page that needs a newer engine protocol than the installed one is offered only as part of a full update
   const pageNeedsEngine = !!page && ((+page.needsProtocol || 0) > (+I.protocol || 0) || (!!page.minShell && cmpV(page.minShell, I.shell) > 0));
-  const pageOnly = !!page && cmpV(page.version, I.page) > 0 && !pageNeedsEngine;
+  const pageOnly = !!page && cmpV(page.version, I.page) > 0 && !pageNeedsEngine && !fullAny;
   const kind = fullAny ? 'full' : pageOnly ? 'page' : 'none';
   let label = '', sub = '';
   if (kind === 'full') {
