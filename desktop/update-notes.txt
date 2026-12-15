@@ -20,3 +20,4 @@ v1.421 Assistant: writes chords from the 48 chord sets, melodies, hooks, arps an
 v1.417 Under the hood: counters and test tools for the new parameter system (nothing changes on screen; off by default).
 1.538 Cortex: Strings, Brass, Flute, Reed and Voice download on first use (small, checked, kept for offline use), with a Real instruments box showing size and progress
 1.543 Dials: no more one-frame flash of the old round dials when a device opens or redraws; the dial screens are laid out before anything is drawn
+1.545 Extra light (Settings > Performance): one switch for small and old computers; on by itself on old Intel Macs
