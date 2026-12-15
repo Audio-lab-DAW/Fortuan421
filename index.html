@@ -9239,7 +9239,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.503',BUILD='15 December 2026';
+const VERSION='1.504',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -67988,7 +67988,7 @@ const SFB={done:false,tab:'general',sub:{},
   const _sh=ST5.show;ST5.show=function(t,quiet){const r=_sh.apply(this,arguments);try{if(!SFB.busy){const w=SFB.where(ST5.cur);if(w){const cur=SFB.tabOf(SFB.tab),keep=cur&&cur[3].find(s=>s[0]===SFB.sub[SFB.tab]&&s[2]===ST5.cur);SFB.paint(keep?SFB.tab:w[0],keep?keep[0]:w[1])}}}catch(e){}return r};
   const _go=ST5.go;ST5.go=function(t,sel){const r=_go.apply(this,arguments);try{let el=null;if(sel)el=typeof sel==='string'?document.querySelector(sel):sel;if(!el&&ST5A[t])el=document.querySelector(ST5A[t][1]);const c=el&&el.closest('#setBody>section>*');if(c&&c.dataset.sfbS){const[a,b]=c.dataset.sfbS.split('.');SFB.show(a,b)}}catch(e){}return r};
   SFB.gone();
-  try{if(window.LSP_HOOKS&&LSP_HOOKS.room){LSP_HOOKS.material('#set.sfb .setw','matte');LSP_HOOKS.relief('#set.sfb .sbox,#set.sfb #st5Strip,#set.sfb .setsrch',-2);LSP_HOOKS.relief('#set.sfb .sfbN,#set.sfb .sfbS',2.5);
+  try{if(window.LSP_HOOKS&&LSP_HOOKS.room){LSP_HOOKS.material('#set.sfb .setw','matte');/* task SFT (Ilja, 15 Dec): the light's grain and the lit tab's pool reached into the page area under the tab strip; height 0 cuts the whole page area out of the light, the wells inside keep their own rim */LSP_HOOKS.relief('#set.sfb #setBody',0);LSP_HOOKS.relief('#set.sfb .sbox,#set.sfb #st5Strip,#set.sfb .setsrch',-2);LSP_HOOKS.relief('#set.sfb .sfbN,#set.sfb .sfbS',2.5);
     LSP_HOOKS.room({sel:'#set.sfb .setw',lit:'#set.sfb .sfbN.on,#set.sfb .sfbS.on,#set.sfb #setDone',own:true,matte:true})}}catch(e){}
   const w=SFB.where(ST5.cur)||['general','start'];SFB.show(w[0],SFB.sub[w[0]]||w[1])},
  /* every card learns its sub-page (again on every open: other blocks add their cards late) */
