@@ -51,5 +51,9 @@ if 'task SPW 2 (Ilja' not in s:
     a = "try{pxExWatch()}catch(e){console.error('task PX 2a',e)}\n</script>"
     assert s.count(a) == 1
     s = s.replace(a, a[:-len('</script>')] + BLOCK.lstrip('\n') + '</script>')
+# 5. task SPW 3 (Ilja, 15 Dec 2026): fade 2 (dive in) is the default, and the page's own start splash ends with it too
+if 'fx||(typeof UI===\'object\'&&UI.spwFade))||2' not in s:
+    a = "fx||(typeof UI==='object'&&UI.spwFade))||1"; assert s.count(a) == 1; s = s.replace(a, a[:-1] + '2')
+once('<div id="splash" class="ld sp1" data-st="1">', '<style id="spw3Css">/* task SPW 3: the start splash card dives in as it fades */#splash.spw .spwc{transition:transform .8s cubic-bezier(.3,.6,.3,1)}#splash.spw.out .spwc{transform:scale(1.22)}</style><div id="splash" class="ld sp1" data-st="1">', 'id="spw3Css"')
 open(P, 'w').write(s)
 print('spw edit ok')
