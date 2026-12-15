@@ -7,7 +7,7 @@ let spl = null, fading = false, afterCb = null, held = null, doneEarly = false, 
 const HOLD_AFTER = 1000;   // Ilja, 15 Dec 2026: after the real loading is done the splash stays 1 s more, then dives
 let holdTimer = null;
 const MIN_SHOW = 2000;   // Ilja, 15 Dec 2026: the splash stays visible at least 2 s, so it can be seen and screenshotted
-const W = 1040, H = 660;   // task SPZ (Ilja, 15 Dec 2026: splash too big on the MacBook Pro): card 960x600 + room for the dive; never more than 80% of the screen
+const W = 728, H = 462;   // Ilja, 15 Dec 2026: 30% smaller (was 1040x660, card 960x600 now drawn at 70%); never more than 80% of the screen
 function on() { return !!spl && !spl.isDestroyed(); }
 // task SFS 2 (Ilja, 15 Dec 2026): on the Mac with a full-screen window the splash must open AFTER the main window is full screen and as its child,
 // so it appears in that full-screen Space and the user is never moved between desktops. hold() reserves the splash; open() is called later.
@@ -20,7 +20,7 @@ function open(BrowserWindow, version, parent) {
     // task SPC (Ilja, 15 Dec 2026: the splash looked cut off on the Intel Mac): the see-through window is never bigger than the screen it opens on
     // (macOS squeezes a larger frameless window, which cropped the card); the card scales down to whatever size the window really has
     let w = W, h = H;
-    try { const { screen } = require('electron'); const b = (parent && !parent.isDestroyed() ? screen.getDisplayMatching(parent.getBounds()) : screen.getPrimaryDisplay()).bounds; w = Math.min(W, Math.max(480, Math.floor(b.width * 0.8))); h = Math.min(H, Math.max(300, Math.floor(b.height * 0.8))); } catch (e) { /* ignore */ }
+    try { const { screen } = require('electron'); const b = (parent && !parent.isDestroyed() ? screen.getDisplayMatching(parent.getBounds()) : screen.getPrimaryDisplay()).bounds; w = Math.min(W, Math.max(336, Math.floor(b.width * 0.8))); h = Math.min(H, Math.max(210, Math.floor(b.height * 0.8))); } catch (e) { /* ignore */ }
     spl = new BrowserWindow({
       // task SPW 3: a see-through window a bit larger than the 960x600 card, so the card can grow 1.22 times when it fades
       width: w, height: h, useContentSize: true, center: true, ...(parent && !parent.isDestroyed() ? { parent } : {}), frame: false, resizable: false, maximizable: false, minimizable: false,
