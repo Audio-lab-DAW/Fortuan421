@@ -2,7 +2,7 @@
  "counts": {
   "setInterval": 175,
   "requestAnimationFrame": 237,
-  "new canvas": 123,
+  "new canvas": 124,
   "MutationObserver": 64,
   "ResizeObserver": 63,
   "getComputedStyle": 128,
@@ -18,13 +18,6 @@
   "pixel upload": 28
  },
  "log": [
-  {
-   "when": "2026-12-14",
-   "why": "PR MTC: will-change text grew only because the rule that switches the glow drift off sets will-change:auto (removes a layer)",
-   "diff": {
-    "will-change": 1
-   }
-  },
   {
    "when": "2026-12-14",
    "why": "PR (task MTC fix 5): play-button ring copied into the per-bar compositor flash (replaces a filter written every frame), one ResizeObserver for held slider knobs, will-change on held knob/live-value-line layers (held animation path, no layer list rebuilds)",
@@ -329,6 +322,13 @@
    "diff": {
     "getComputedStyle": 1,
     "getBoundingClientRect": 1
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "task TMSL: one OffscreenCanvas per Time Machine version, drawn once and kept as a small WebP (a bake), never per frame",
+   "diff": {
+    "new canvas": 1
    }
   }
  ]
