@@ -9240,7 +9240,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.538',BUILD='15 December 2026';
+const VERSION='1.539',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10097,11 +10097,15 @@ function lfSgDraw(g,w,h,st){const U=UI.lfWv||{},z=clamp(U.z||1,.08,60),K=LFSG.K,
   const tab=lfWTab(st.col,U.heat!==false),P=new Array(16),pth=b=>P[b]||(P[b]=new Path2D()),bk=a=>a>=.999?15:Math.min(15,Math.floor(Math.pow(Math.min(1,a),.7)*16));
   let ck=null,ckk=-2;const get=c=>{if(c<s.lo||c>=s.hi)return-1;const k=c>>12;if(k!==ckk){ckk=k;ck=s.ch.get(k)||null}return ck&&ck.f[c&4095]?(c&4095):-1};
   let hx=null,hy=0,ht=0,hb=0,r0=-1;const cline=x=>{if(r0>=0&&!mic){g.fillStyle='rgba(255,255,255,.07)';g.fillRect(r0,mid,x-r0,1)}r0=-1};
-  for(let xi=0;xi<=w;xi++){const k=kb+xi,x=xi-fo;let mn=0,mx=0,vs=0,has=false,cl=0;
+  /* task SBX: pass 1 reads every screen column's min / max once (a fixed number of data columns each: cpp is rarely whole, and 10-or-11-wide windows gave every 3rd, 9th... column a slightly higher peak, a repeating lighter line in the wave body that scrolled with it); pass 2 draws, colouring each column by the median of itself and its two neighbours, so no single column keeps a colour of its own */
+  const NX=w+2;if(!LFSG.q||LFSG.q.n<NX)LFSG.q={n:NX+64,mn:new Float32Array(NX+64),mx:new Float32Array(NX+64),vs:new Float32Array(NX+64),h:new Uint8Array(NX+64),cl:new Uint8Array(NX+64),a:new Float32Array(NX+64)};const Q=LFSG.q,qMn=Q.mn,qMx=Q.mx,qVs=Q.vs,qH=Q.h,qCl=Q.cl,qA=Q.a,cw=Math.max(1,Math.ceil(cpp));qH[w+1]=0;/* (buffers kept between frames: nothing allocated per frame) */
+  for(let xi=0;xi<=w;xi++){const k=kb+xi;let mn=0,mx=0,vs=0,has=false,cl=0;
     if(cpp<1.2){const cf=(k+.5)*cpp-.5,c=Math.floor(cf),fr=cf-c,ja=get(c);if(ja>=0){const va=ck.v;let a0=va[ja*3],a1=va[ja*3+1],a2=va[ja*3+2];cl=ck.f[ja]&2;const jb=get(c+1);if(jb>=0){const vb=ck.v;a0+=(vb[jb*3]-a0)*fr;a1+=(vb[jb*3+1]-a1)*fr;a2+=(vb[jb*3+2]-a2)*fr}mn=a0/127;mx=a1/127;vs=a2/127;has=true}}
-    else{const k0=Math.floor(k*cpp),c0=Math.max(s.lo,k0),c1=Math.min(s.hi,Math.max(k0+1,Math.floor((k+1)*cpp)));for(let c=c0;c<c1;c++){const j=get(c);if(j<0)continue;const v=ck.v,a=v[j*3]/127,b=v[j*3+1]/127;if(!has||a<mn)mn=a;if(!has||b>mx)mx=b;if(ck.f[j]&2)cl=1;has=true}}
+    else{const k0=Math.floor(k*cpp),c0=Math.max(s.lo,k0),c1=Math.min(s.hi,k0+cw);for(let c=c0;c<c1;c++){const j=get(c);if(j<0)continue;const v=ck.v,a=v[j*3]/127,b=v[j*3+1]/127;if(!has||a<mn)mn=a;if(!has||b>mx)mx=b;if(ck.f[j]&2)cl=1;has=true}}
+    qMn[xi]=mn;qMx[xi]=mx;qVs[xi]=vs;qH[xi]=has?1:0;qCl[xi]=cl;qA[xi]=has?Math.max(mx,-mn):0}
+  for(let xi=0;xi<=w;xi++){const k=kb+xi,x=xi-fo,has=!!qH[xi],mn=qMn[xi],mx=qMx[xi],vs=qVs[xi],cl=qCl[xi];
     if(!has){hx=null;cline(x);continue}if(r0<0)r0=x;
-    const yt=mid-Math.min(1,mx)*mid*.94,yb=mid-Math.max(-1,mn)*mid*.94,bkt=bk(Math.max(mx,-mn));
+    const yt=mid-Math.min(1,mx)*mid*.94,yb=mid-Math.max(-1,mn)*mid*.94,bkt=bk(qH[xi-1]&&qH[xi+1]&&xi>0?Math.max(Math.min(qA[xi-1],qA[xi]),Math.min(Math.max(qA[xi-1],qA[xi]),qA[xi+1])):qA[xi]);
     if(cl&&showC){g.fillStyle='rgba(255,45,85,.28)';g.fillRect(x,0,1,h)}
     if(sty==='bars'){const xl=Math.round(x*dps)/dps,xr=Math.round((x+1)*dps)/dps;/* task SBW: a column is cut on whole device pixels, so neighbours meet edge to edge (1 CSS px at 125 / 150 % screens left a half-covered seam between every two columns: fixed fine stripes in the wave body that did not scroll with it) */g.fillStyle=tab[bkt];g.fillRect(xl,yt,Math.max(1/dps,xr-xl),Math.max(1,yb-yt))}
     else if(sty==='outline'){const q=pth(bkt);if(hx!==null){q.moveTo(hx,ht);q.lineTo(x,yt);q.moveTo(hx,hb);q.lineTo(x,yb)}hx=x;ht=yt;hb=yb}
