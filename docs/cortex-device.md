@@ -91,6 +91,7 @@ Deep section:
 | Section | id | Shown name | Range | Default |
 |---|---|---|---|---|
 | Input | lat | Latency | 'Live' 'Studio' | Live |
+| | low | Low notes | 'Off' 'On' (Live also follows notes under about 150 Hz, up to 29 ms; Ilja, 15 Dec) | Off |
 | | gate | Sensitivity | -80..-20 dB | -55 |
 | | snap | Snap to key | 0..100 % (pulls the pitch to the song's scale) | 0 |
 | | glide | Glide | 0..500 ms | 0 |
@@ -112,6 +113,8 @@ Deep section:
 | | bbright | Body brightness | 0..100 % | 50 |
 | Room | rsize | Room size | 25..400 % | 100 |
 | Out | level | Level | -60..12 dB | 0 |
+
+Panel (CX-U1, 15 Dec): the page registers `cortex` with the shared physical panel kit; ids `device.cortex.<id>`; the Train tab is a shell. See docs/cortex-panel.md.
 
 ## 4. Display (scientific style, lane E's rules, PX frame scheduler, nothing while idle)
 
