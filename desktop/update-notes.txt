@@ -42,3 +42,4 @@ v1.511: the splash window itself dives in and fades when the app is ready (fade 
 1.513: dial rings 2 px room below, 1 px above
 1.514: scrolling ticks under dial values, also in the reflection
 1.515: dial change without unit and smaller, fixed-width finer ticks, values 1 px up, labels 1 px down
+1.516: dial ticks show and scroll only while you turn the dial

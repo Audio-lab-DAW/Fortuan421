@@ -218,7 +218,7 @@ function krwTkStep(){KRWT.q=0;for(const k of KRWT.on){let p=k._krwTp||0;const st
     const v=(-(((k._krwTx%20)+20)%20)).toFixed(2)+'px';if(k._krwTv!==v){k._krwTv=v;const o=k._krwO||k.querySelector(':scope>output');if(o)o.style.setProperty('--krwTx',v);const b=k._krwM&&k._krwM.firstElementChild;if(b)b.style.setProperty('--krwTx',v)}
     if(!p)KRWT.on.delete(k)}
   if(KRWT.on.size&&!KRWT.q){KRWT.q=1;(window.pcuFirst||requestAnimationFrame)(krwTkStep)}}
-function krwTk(k,n){if(!k.classList.contains('krw2')||!isFinite(n))return;const tg=n*KRWT.K;if(k._krwTg==null){k._krwTg=tg;return}if(tg===k._krwTg)return;
+function krwTk(k,n){if(!k.classList.contains('krw2')||!isFinite(n))return;const tg=n*KRWT.K;if(k._krwTg==null||k!==KRW.turn){k._krwTg=tg;return}/* Ilja 02:50: only the dial being turned scrolls; LFOs and automation cost nothing */if(tg===k._krwTg)return;
   k._krwTp=Math.max(-36,Math.min(36,(k._krwTp||0)+tg-k._krwTg));k._krwTg=tg;KRWT.on.add(k);if(!KRWT.q){KRWT.q=1;(window.pcuFirst||requestAnimationFrame)(krwTkStep)}}
 {const _h=krwHk;krwHk=function(el,n,C){_h(el,n,C);try{krwTk(el,n)}catch(e){}};window.krwHk=krwHk}
 {const st=document.createElement('style');st.id='krwTkCss';const W='html body:not(.krwOff) #fxin .krwP>.kn.krw2',
@@ -226,6 +226,6 @@ function krwTk(k,n){if(!k.classList.contains('krw2')||!isFinite(n))return;const 
     '-webkit-mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)';
  st.textContent=W+'>output::after{content:"";position:absolute;left:50%;width:48px;margin-left:-24px;bottom:calc(var(--krwTb,2px) - 4px);height:2px;pointer-events:none;'+T+'}'+
   W+'>i.krwMw>b::after{content:"";position:absolute;left:50%;width:48px;margin-left:-24px;bottom:calc(var(--krwTb,2px) - 4px);height:2px;'+T+'}'+
-  'html body.fxmin #fxin .kn.krw2>output::after{opacity:.7}';
+  W+'>output::after,'+W+'>i.krwMw>b::after{opacity:0;transition:opacity 160ms linear}'+W+'.krwTn>output::after,'+W+'.krwTn>i.krwMw>b::after{opacity:1}'+'html body.fxmin #fxin .kn.krw2.krwTn>output::after{opacity:.7}';
  document.head.appendChild(st)}
 /* ===== end task KRW ===== */
