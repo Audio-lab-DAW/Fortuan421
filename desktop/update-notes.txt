@@ -54,3 +54,4 @@ v1.575: the repeat tabs sit behind the clip as part of its shape (never over the
 v1.576: warp view fills the screen with the clip and keeps the track height (no taller wave on hover), a moved warp marker re-renders only around itself so you hear it at once, Markers on hits replaces all markers with the hits at the set sensitivity
 v1.577: the repeat tabs appear whole on both sides in the very first frame of a hover and vanish in the first frame after it (no more scanning in from the clip edge)
 v1.578: the loop dock plays only the loop when started from Stop (Play goes back to the song from where it was, Space stops), and switching loops carries on at the same place in the loop
+v1.579: the start splash stays 1 second after loading is done, then dives away (app and browser)
