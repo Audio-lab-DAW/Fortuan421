@@ -29,7 +29,7 @@ with sync_playwright() as p:
   pg=b.new_context(service_workers='block',viewport={'width':1500,'height':800}).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)[:200]))
   pg.goto('http://localhost:8796/index.html');pg.wait_for_timeout(6000)
   ev=lambda c:pg.evaluate("c=>__E(c)",c)
-  ev(SET);pg.wait_for_timeout(800)
+  ev(SET);ev('UI.wzZoom=true');pg.wait_for_timeout(800)
   r0=json.loads(ev(GEO))
   ev("WZ_HOOKS.enter(__c)");g0=ev("WZ_HOOKS.state().a");pg.wait_for_timeout(1500)
   ck('glides in, then stops',g0 and not json.loads(ev(GEO))['st']['a'])

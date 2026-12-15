@@ -8,7 +8,7 @@
    a time tag shows where the marker is, the waveform follows the drag at once (stage 4), and a thin line (its own small layer, moved by the compositor) runs through every track.
    No loop, timer, canvas element or observer of its own: frames come from the app's one loop, pictures through snapTo. UI.wzX=false: off. Off in Lightest. */
 const WZ={org:new Map(),dft:new Map(),oc:null,hv:-1,sl:null,sh:false,mx:-1,my:-1,on:false,c:null,t:null,ba:0,bb:0,xa:0,xb:0,ps:1,pm:1,sv:null,vx:0,aw:0,L:null,R:null,side:null,sk:'',st:0,inSide:0,phs:null,bar:null,bk:'',menuC:null,ab:0,sel:new Set(),hsel:new Set(),box:null,hp:null,a:null,N:null,M:null,na:0,nb:0,line:null};
-const WZMS=180;
+const WZMS=180,WZBARH=44;/* room kept under the clip for the warp bar */
 function wzMotion(){return !(matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)&&!document.body.classList.contains('lvmL')}
 function wzNat(){const sv=WZ.sv;return[X0+(WZ.ba-sv.x)*sv.ppb,X0+(WZ.bb-sv.x)*sv.ppb]}
 const WZY='#ffd35a';
@@ -16,18 +16,22 @@ function wzOk(){return UI.wzX!==false&&!document.body.classList.contains('fxmin'
 function wzTrackOf(c){for(let i=0;i<S.tracks.length;i++)if(S.tracks[i].clips.includes(c))return i;return -1}
 /* the geometry: worked out on entering and when the arrangement changes width */
 function wzGeom(){const c=WZ.c,sv=WZ.sv;if(!c||!sv)return;const pa=barPos(c.start+1e-6),pz=barPos(c.start+c.len-1e-6);let ba=pa.start,bb=pz.start+pz.len;const span=Math.max(.25,bb-ba);
+  /* Ilja 15 Dec: the warp view no longer zooms the clip. The view keeps its zoom; it only scrolls sideways when the clip is not fully in view. UI.wzZoom=true brings the magnifier back. */
+  if(UI.wzZoom!==true){const pp=sv.ppb,vw=arrW/pp;let vx=sv.x;if(ba<vx||bb>vx+vw)vx=bb-ba<=vw?(ba+bb)/2-vw/2:ba-.04*vw;vx=Math.max(0,vx);const xa=X0+Math.max(0,(ba-vx)*pp),xb=Math.min(X0+arrW,X0+(bb-vx)*pp);
+    Object.assign(WZ,{ba,bb,xa,xb,ps:pp,pm:pp,vx,id:1,aw:arrW,L:{x:vx,ppb:pp},R:{x:vx,ppb:pp}});return}
+  WZ.id=0;
   let B0=sv.x,B1=sv.x+arrW/sv.ppb;if(ba<B0)B0=ba-span*.6;if(bb>B1)B1=bb+span*.6;
   let wm=Math.min(arrW*.6,span*600);if(span*sv.ppb>arrW*.6)wm=Math.min(arrW*.9,span*600,Math.max(wm,span*sv.ppb*1.4));
   let side=(ba-B0)+(B1-bb);if(side<=.01){B0=ba-span*.3;B1=bb+span*.3;side=span*.6}
   const ps=(arrW-wm)/side,xa=X0+(ba-B0)*ps,pm=wm/span;
   Object.assign(WZ,{ba,bb,xa,xb:xa+wm,ps,pm,vx:ba-(xa-X0)/pm,aw:arrW,L:{x:B0,ppb:ps},R:{x:bb-(xa+wm-X0)/ps,ppb:ps}})}
 function wzEnter(c){if(!c||c.notes||!wzOk())return false;if(typeof OVW==='object'&&OVW.on)try{ovwLeave(null)}catch(e){}
-  if(WZ.on&&WZ.c===c)return true;if(WZ.on&&WZ.c)wzPark(WZ.c);wzBegin(c);WZ.sel.clear();WZ.hsel.clear();wzHpClose();const was=WZ.on,sv=was?WZ.sv:{x:V.x,ppb:V.ppb,y:V.y},mo=!was&&wzMotion()&&!WZ.a;if(mo)WZ.N=snapTo(arr,WZ.N);
+  if(WZ.on&&WZ.c===c)return true;if(WZ.on&&WZ.c)wzPark(WZ.c);wzBegin(c);WZ.sel.clear();WZ.hsel.clear();wzHpClose();const was=WZ.on,sv=was?WZ.sv:{x:V.x,ppb:V.ppb,y:V.y},mo=!was&&wzMotion()&&!WZ.a&&UI.wzZoom===true;if(mo)WZ.N=snapTo(arr,WZ.N);
   if(!c.warp||!c.warp.on)warpToggle(c);WZ.on=true;WZ.c=c;WZ.sv=sv;WZ.sk='';WZ.phs=null;WZ.ab=0;selC=c.id;if(!was&&!play.on&&UI.wzPh!==false){pos=c.start}
   try{wrpOns(c);for(const t of S.tracks)for(const q of t.clips)if(q!==c&&!q.notes&&q.buf&&q.start<c.start+c.len+16&&q.start+q.len>c.start-16)wrpOns(q)}catch(e){}
   wzTall(c);wzLoop(c);wzGeom();V.ppb=WZ.pm;V.x=WZ.vx;UVT.force=1;dirty=true;document.body.classList.add('wzOn');wzBarMake();
   if(mo)try{drawArr(false);WZ.M=snapTo(arr,WZ.M);[WZ.na,WZ.nb]=wzNat();WZ.a={t0:performance.now(),from:0,to:1};if(WZ.bar)WZ.bar.hidden=true}catch(e){WZ.a=null}return true}
-function wzLeave(){if(!WZ.on)return;const nd=WZ.c?wzPark(WZ.c):0;WZ.sl=null;WZ.oc=null;WZ.hv=-1;WZ.sel.clear();WZ.hsel.clear();wzHpClose();WZ.box=null;WZ.pvOn=0;WZ.pvV=null;const sv=WZ.sv,mo=wzMotion()&&!WZ.a&&!!sv;if(mo){WZ.M=snapTo(arr,WZ.M);[WZ.na,WZ.nb]=wzNat()}WZ.on=false;WZ.c=null;WZ.side=null;WZ.sk='';if(sv){V.x=sv.x;V.ppb=sv.ppb;if(sv.y!=null)V.y=sv.y}try{layoutRows();renderHeaders()}catch(e){}wzLoop(null);if(nd||WZ.dft.size)toast('Warp not applied: the clip plays as before. Open the warp view on it again to carry on, then press Apply.')
+function wzLeave(){if(!WZ.on)return;const nd=WZ.c?wzPark(WZ.c):0;WZ.sl=null;WZ.oc=null;WZ.hv=-1;WZ.sel.clear();WZ.hsel.clear();wzHpClose();WZ.box=null;WZ.pvOn=0;WZ.pvV=null;const sv=WZ.sv,mo=wzMotion()&&!WZ.a&&!!sv&&!WZ.id;if(mo){WZ.M=snapTo(arr,WZ.M);[WZ.na,WZ.nb]=wzNat()}WZ.on=false;WZ.c=null;WZ.side=null;WZ.sk='';if(sv){V.x=sv.x;V.ppb=sv.ppb;if(sv.y!=null)V.y=sv.y}try{layoutRows();renderHeaders()}catch(e){}wzLoop(null);if(nd||WZ.dft.size)toast('Warp not applied: the clip plays as before. Open the warp view on it again to carry on, then press Apply.')
   if(mo)try{UVT.force=1;drawArr(false);WZ.N=snapTo(arr,WZ.N);WZ.a={t0:performance.now(),from:1,to:0}}catch(e){WZ.a=null}else WZ.a=null;wzLineHide();
   try{if(typeof PHL==='object'&&PHL.c)pxPhStop(PHL.c)}catch(e){}UVT.force=1;dirty=true;document.body.classList.remove('wzOn');if(WZ.bar)WZ.bar.hidden=true}
 /* the view stays on the magnifier while it is open (zoom, follow and scroll code may try to move it) */
@@ -97,11 +101,11 @@ function wzTag(g,c,G){if(!ad||ad.c!==c||ad.k!=='wm'||ad.pt==null)return;const P=
 /* the outermost drawing wrapper: the magnified view, then the two side pictures over it, then the rails */
 {const _d=drawArr;drawArr=function(ph){if(WZ.a&&!WZ.inSide){if(ph&&!dirty)return _d.apply(this,arguments);if(wzGlide())return;if(!WZ.on){dirty=true;return _d.apply(this,arguments)}}
   if(!WZ.on||WZ.inSide)return _d.apply(this,arguments);if(ph)return _d.apply(this,arguments);
-  if((WZ.sl||ad&&(ad.k==='wm'||ad.k==='wgrab')&&ad.c===WZ.c)&&WZ.G&&WZ.side&&UI.wzFast!==false){/* stage 3: only the clip's box */const G=WZ.G,g=arr.getContext('2d'),d=(window.devicePixelRatio||1)*ZOOM,on=UVT.on;
+  if((WZ.sl||ad&&(ad.k==='wm'||ad.k==='wgrab')&&ad.c===WZ.c)&&WZ.G&&(WZ.side||WZ.id)&&UI.wzFast!==false){/* stage 3: only the clip's box */const G=WZ.G,g=arr.getContext('2d'),d=(window.devicePixelRatio||1)*ZOOM,on=UVT.on;
     g.save();g.setTransform(d,0,0,d,0,0);g.beginPath();g.rect(Math.max(G.x-2,WZ.xa),Math.max(G.y-2,AY),Math.min(G.w+4,WZ.xb-Math.max(G.x-2,WZ.xa)),G.h+4);g.clip();PACR=[[G.x-PACM,G.y-PACM,G.x+G.w+PACM,G.y+G.h+PACM]];UVT.on=false;
     if((WZ.sl?WZ.sl.pushed:ad.pushed)&&UI.wzLive!==false)WZ.pvOn=1;WZ.dr=1;let r;try{r=_d.apply(this,arguments)}finally{WZ.dr=0;UVT.on=on;PACR=null;g.restore()}try{g.save();g.setTransform(d,0,0,d,0,0);wzDeco(g);wzTag(g,WZ.c,G);g.restore()}catch(e){console.error('task WZ',e)}UVT.base=null;return r}
   if(!ad)wzLineHide();
-  const k=wzSideKey(),now=performance.now();if(!WZ.side||(k!==WZ.sk&&!ad&&now-WZ.st>120)){WZ.sk=k;try{wzSides()}catch(e){console.error('task WZ sides',e);WZ.side=null}}else if(k!==WZ.sk)dirty=true;
+  const k=wzSideKey(),now=performance.now();if(WZ.id){WZ.side=null;WZ.sk=k}else if(!WZ.side||(k!==WZ.sk&&!ad&&now-WZ.st>120)){WZ.sk=k;try{wzSides()}catch(e){console.error('task WZ sides',e);WZ.side=null}}else if(k!==WZ.sk)dirty=true;
   UVT.force=1;WZ.dr=1;let r;try{r=_d.apply(this,arguments)}finally{WZ.dr=0}if(!WZ.on)return r;
   try{const d=(window.devicePixelRatio||1)*ZOOM,g=arr.getContext('2d');g.save();g.setTransform(d,0,0,d,0,0);wzDeco(g);if(WZ.G)wzTag(g,WZ.c,WZ.G);g.restore();wzBlit();wzBarPlace()}catch(e){console.error('task WZ',e)}return r}}
 /* the playhead: in a squeezed side it is placed with that side's scale; at a border the compositor glide starts again at the new speed */
@@ -156,7 +160,7 @@ function wzApply(){const c=WZ.c;if(!c)return;const n=WZ.dft.size+1,ch=WZ.dft.siz
   for(const[id,w]of WZ.dft){const q=wzClipById(id);if(q){q.warp=JSON.parse(w);WZ.org.set(id,w)}}WZ.dft.clear();WZ.org.set(c.id,wzSig(c.warp));changed(false);dirty=true;WZ.bk='';wzBarPaint();toast(n>1?'Warp applied on '+n+' clips.':'Warp applied.')}
 function wzMoving(c,P){if(WZ.sl&&WZ.sl.pushed)return new Set(WZ.sl.M.map(i=>P[i]));if(ad&&ad.c===c&&ad.k==='wm'&&ad.pt!=null&&P[ad.pt]){return WZ.sel.size>1&&WZ.sel.has(P[ad.pt])?WZ.sel:new Set([P[ad.pt]])}return null}
 function wzBeatTxt(d){const n=Math.round(d*16);if(n>0&&Math.abs(d*16-n)<.02){let a=n,b=16;while(a%2===0&&b>1){a/=2;b/=2}return b===1?a+(a===1?' beat':' beats'):a+'/'+b}return d.toFixed(2)+' beat'}
-function wzTall(c){WZ.t=S.tracks[wzTrackOf(c)]||null;try{layoutRows();renderHeaders();const i=wzTrackOf(c);if(i>=0&&typeof laneH==='number'&&laneH>0){const top=TRY[i]-V.y,h=lgzTh(i);if(top+h>laneH-8)V.y+=top+h-laneH+8;if(TRY[i]-V.y<0)V.y=TRY[i]}}catch(e){}}
+function wzTall(c){WZ.t=S.tracks[wzTrackOf(c)]||null;try{layoutRows();renderHeaders();const i=wzTrackOf(c);if(i>=0&&typeof laneH==='number'&&laneH>0){const top=TRY[i]-V.y,h=lgzTh(i);if(top+h+WZBARH>laneH-8)V.y+=top+h+WZBARH-laneH+8;if(TRY[i]-V.y<0)V.y=TRY[i]}}catch(e){}}
 {const _lz=lgzTh;lgzTh=function(x){const b=_lz.apply(this,arguments);if(!WZ.on||!WZ.t||UI.wzTall===false)return b;const t=typeof x==='number'?S.tracks[x]:x;if(t!==WZ.t)return b;return Math.max(b,Math.round(Math.min(Math.max(V.th*2.2,240),Math.max(V.th,(laneH>0?laneH:600)*.6),440)))}}
 /* the loop follows the clip being warped and goes back to how it was on close (Ilja 13 Dec 20:16) */
 function wzLoop(c){if(UI.wzLoop===false)return;if(c){if(!WZ.lp)WZ.lp={on:!!S.loop,r:S.loopRange?Object.assign({},S.loopRange):null};S.loopRange={a:c.start,b:c.start+c.len};S.loop=true}
@@ -239,7 +243,7 @@ function wzBarAct(id,el){const c=WZ.c;if(!c)return;const cx=WZ.bx||200,cy=WZ.by|
     {label:'Also snap to hits on other tracks',check:UI.wzHits!==false,keep:true,act:()=>{UI.wzHits=UI.wzHits===false?undefined:false;try{saveUI()}catch(e){}WZ.bk='';wzBarPaint()}},{head:'Hold ⌘ or Alt while dragging: no snap'}]);return}
   if(id==='q'){const it=(n,g,s2)=>({label:n,act:()=>{warpQuantize(c,g,s2);dirty=true}});openMenu(cx,cy+34,[{head:'Quantize: pull the hits onto the grid'},it('1/4',1,1),it('1/8',.5,1),it('1/16',.25,1),it('1/32',.125,1),'-',{head:'Halfway (keeps some feel)'},it('1/8 · 50%',.5,.5),it('1/16 · 50%',.25,.5)]);return}}
 function wzBarPlace(){const b=WZ.bar,G=WZ.G;if(!b||!WZ.on)return;wzBarPaint();if(!G){b.hidden=true;return}const z=ZOOM||1,mid=(Math.max(G.x,WZ.xa)+Math.min(G.x+G.w,WZ.xb))/2;
-  let top=G.y+G.h+6;const hh=Math.min(arr.height/((window.devicePixelRatio||1)*z),AY+laneH);if(top>hh-36)top=Math.max(AY+4,G.y-40);const left=Math.max(X0+4,mid-(b.offsetWidth||520)/2),k=Math.round(left)+'|'+Math.round(top);
+  let top=G.y+G.h+6;const hh=Math.min(arr.height/((window.devicePixelRatio||1)*z),AY+laneH);if(top>hh-36)top=Math.max(AY+4,G.y-40);const left=Math.max(X0+4,Math.min(mid-(b.offsetWidth||520)/2,X0+arrW-(b.offsetWidth||520)-4)),k=Math.round(left)+'|'+Math.round(top);
   if(b.hidden)b.hidden=false;if(k!==WZ.bpk){WZ.bpk=k;b.style.left=(arr.offsetLeft+left)+'px';b.style.top=(arr.offsetTop+top)+'px'}
   const ox=arr.offsetLeft,oy=arr.offsetTop;WZ.bx=(ox+left)*z;WZ.by=(oy+top)*z;const H2=WZ.hp;if(H2&&!H2.hidden){const hk=(ox+left)+'|'+(oy+top+38);if(H2.dataset.k!==hk){H2.dataset.k=hk;H2.style.left=(ox+left)+'px';H2.style.top=(oy+top+38)+'px'}if(H2.querySelector('.n').textContent==='finding hits…')wzHpCount()}}
 {const st=document.createElement('style');st.textContent='#wzBar{position:absolute;z-index:30;display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:16px;background:rgba(26,31,48,.94);border:1px solid rgba(255,255,255,.12);font:500 11.5px Inter,Arial,sans-serif;white-space:nowrap}#wzBar[hidden]{display:none}#wzBar button{all:unset;cursor:pointer;padding:3px 10px;border-radius:11px;color:#cfd6e6;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}#wzBar button:hover{background:rgba(255,255,255,.11)}#wzBar button.on{color:#ffe39a;background:rgba(255,211,90,.2);border-color:rgba(255,211,90,.6);font-weight:700}#wzBar i{width:8px}body.fxmin #wzBar{display:none}#wzHits{position:absolute;z-index:31;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:520px;padding:8px 12px;border-radius:12px;background:rgba(26,31,48,.96);border:1px solid rgba(255,255,255,.12);font:500 11.5px Inter,Arial,sans-serif;color:#cfd6e6}#wzHits[hidden]{display:none}#wzHits input{width:170px;accent-color:#ffd35a}#wzHits .n{min-width:90px;color:#ffe39a}#wzHits button{all:unset;cursor:pointer;padding:3px 10px;border-radius:11px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}#wzHits button:hover{background:rgba(255,255,255,.12)}#wzHits small{flex-basis:100%;color:#8d97ad}body.fxmin #wzHits{display:none}#wzLine{position:absolute;left:0;top:0;width:1px;z-index:29;pointer-events:none;background:rgba(255,211,90,.55)}#wzLine[hidden]{display:none}';document.head.appendChild(st)}

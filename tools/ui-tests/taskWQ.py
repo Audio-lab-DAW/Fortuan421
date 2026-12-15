@@ -36,7 +36,7 @@ with sync_playwright() as p:
   pg.mouse.move(sx(xb(r['og']+6)),sy(G['y']-60));pg.wait_for_timeout(500)
   BAR="(()=>{const b=document.getElementById('wzBar'),m=b.querySelector('.wqm'),a=b.querySelector('[data-wz=apply]'),s=b.querySelector('.wqs');return JSON.stringify({wq:b.classList.contains('wq'),sum:s?s.textContent:'',row:m?getComputedStyle(m).display:'none?',lit:a.classList.contains('wqd'),left:b.getBoundingClientRect().left,n:b.querySelectorAll('button').length})})()"
   bs=json.loads(ev(BAR));print(bs);st=ev("WQ_HOOKS.state()")
-  ck('at rest: small pill, settings row hidden',bs['wq'] and bs['row']=='none' and len(bs['sum'])>2)
+  ck('at rest: small pill, settings row always shown (15 Dec)',bs['wq'] and bs['row']!='none' and len(bs['sum'])>2)
   ck('at rest: Apply not lit, nothing revealed',not bs['lit'] and st['near']==-1 and st['zone']=='')
   if shot: pg.screenshot(path=shot+'-rest.png',clip={'x':0,'y':max(0,sy(G['y'])-60),'width':1500,'height':(G['h']+150)*z})
   pg.mouse.move(sx(xb(r['og']+8)+3),mid);pg.wait_for_timeout(200);st=ev("WQ_HOOKS.state()");ck('near a marker: that marker lights',st['near']==2)
