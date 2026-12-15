@@ -9272,7 +9272,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.601',BUILD='15 December 2026';
+const VERSION='1.602',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -15513,7 +15513,14 @@ addEventListener('resize',()=>cabSoon());
 {let cro=null;const iv=setInterval(()=>{const w=document.getElementById('mixWin');if(w){clearInterval(iv);cro=new ResizeObserver(()=>cabSoon());cro.observe(w)}},400)}
 /* ---------- song overview: one more zoom-out step past the far end snaps the arrangement into a compact picture of the whole song
    (thin rows of plain coloured blocks, Ableton style). The normal view (V) is never changed while the overview is open, so it comes back exactly. ---------- */
-const OVW={on:false,a:null,e:0,z:1,x:null,y:0,sv:null,acc:0,accT:0,limT:0,out:0,outT:0,outL:0,snap:null,full:0,bot:0,botT:0,late:false,w:0,h:0,xo:0,pe:1,d:null,HW:128,ZMAX:2.2,PUSH:.25,DUR:170};
+/* task OVZ (Ilja 15 Dec 2026, 23:40): the overview has a threshold both ways (hysteresis) and a slower cross-fade, so it never flickers
+   between the two views. Zoom keeps zooming time when the track height has reached its limit (it used to stop there and read that as
+   "fully zoomed out", which opened the overview far too early, also from the warp view). In the warp view zoom is time only, the clip
+   is held softly in view when zooming out, and the overview never opens. Off: UI.ovzX=false. */
+const OVZ={push:.4/* log of zoom pushed against the far end before the overview opens */,hold:120/* ms of pushing */,gap:600/* a pause this long starts the count again */,
+  cool:450/* ms after leaving before zooming out can open it again */,lock:350/* ms after opening when zooming in cannot leave */,out:.18/* log of zoom pushed in to leave */,
+  inAcc:0,inT:0,enT:0,leftT:0,wSoft:.55/* warp: below this part of the width-fit scale zooming out gets harder */,wLo:.22/* and stops here */,n:{enter:0,leave:0,held:0}};
+const OVW={on:false,a:null,e:0,z:1,x:null,y:0,sv:null,acc:0,accT:0,limT:0,out:0,outT:0,outL:0,snap:null,full:0,bot:0,botT:0,late:false,w:0,h:0,xo:0,pe:1,d:null,HW:128,ZMAX:2.2,PUSH:.25,DUR:170};if(UI.ovzX!==false)OVW.DUR=300;/* task OVZ: a slower cross-fade */
 function ovwGeo(){const w=OVW.w||arr.clientWidth,h=OVW.h||arr.clientHeight,HW=OVW.HW,right=!!UI.tracksRight,X=right?0:HW,aw=Math.max(10,w-HW),AYo=TY+RUL+SECH+5,ah=Math.max(20,h-AYo-Math.max(BY,OVW.bot||0)-6);
   const vis=[];for(let i=0;i<S.tracks.length;i++)if(!HIDT.has(S.tracks[i]))vis.push(i);
   let end=Math.max(4,loopEnd());for(const sc of S.sections||[])end=Math.max(end,sc.start+sc.len);
@@ -15596,19 +15603,19 @@ function ovwEl(){let L=document.getElementById('ovwL');if(L)return L;L=document.
   return L}
 function ovwPan(dx,dy){if(!OVW.on)return;const G=ovwGeo();OVW.x=G.x+dx/G.ppb;OVW.y=G.y+dy;dirty=true}
 function ovwZoom(f,px,py){if(!OVW.on||!(f>0)||f===1)return;const now=performance.now(),z0=OVW.z;
-  if(f>1&&z0>=OVW.ZMAX-1e-6){/* pushing in past the top of the small range goes back to the normal view at this spot */if(!OVW.outL)OVW.outL=now;if(now-OVW.outT>700)OVW.out=0;OVW.outT=now;ovwLeave({x:px,y:py},'zoom');return}
+  if(f>1&&z0>=OVW.ZMAX-1e-6){/* pushing in past the top of the small range goes back to the normal view at this spot */if(UI.ovzX!==false){/* task OVZ: only after the lock and a real push in */if(now-OVZ.inT>300)OVZ.inAcc=0;OVZ.inT=now;OVZ.inAcc+=Math.log(f);if(now-OVZ.enT<OVZ.lock||OVZ.inAcc<OVZ.out){OVZ.n.held++;return}}if(!OVW.outL)OVW.outL=now;if(now-OVW.outT>700)OVW.out=0;OVW.outT=now;ovwLeave({x:px,y:py},'zoom');return}
   const G=ovwGeo(),b=G.x+(px-G.X)/G.ppb,rf=(py-G.AY+G.y)/G.rh,z1=clamp(z0*f,Math.min(1,OVW.zmin||1),OVW.ZMAX);if(z1<OVW.ZMAX-1e-6){OVW.outL=0;OVW.out=0}else if(!OVW.outL)OVW.outL=now;
-  OVW.z=z1;const G2=ovwGeo();OVW.x=b-(px-G2.X)/G2.ppb;OVW.y=rf*G2.rh-(py-G2.AY);dirty=true}
+  if(f<1)OVZ.inAcc=0;OVW.z=z1;const G2=ovwGeo();OVW.x=b-(px-G2.X)/G2.ppb;OVW.y=rf*G2.rh-(py-G2.AY);dirty=true}
 function ovwEnter(){if(OVW.on)return;const L=ovwEl();for(const k of['arr','arrv','map','arrx','arry','ovw','ovwx','ovwy'])SZ.delete(k);
   OVW.sv={x:V.x,y:V.y,ppb:V.ppb,th:V.th};OVW.z=1;OVW.x=null;OVW.y=0;OVW.acc=0;OVW.limT=0;OVW.out=0;OVW.outL=0;OVW.d=null;OVW.late=false;OVW.botT=0;
   OVW.snap=ARRC&&ARRWH===arr.width+'x'+arr.height?snapTo(ARRC,null):null;OVW.w=0;OVW.h=0;
-  OVW.on=true;document.body.classList.add('ovw');L.style.display='block';ovwAnim(1);setTimeout(()=>{try{gbCopy()}catch(err){}},230);
+  OVW.on=true;OVZ.enT=performance.now();OVZ.inAcc=0;OVZ.n.enter++;document.body.classList.add('ovw');L.style.display='block';ovwAnim(1);setTimeout(()=>{try{gbCopy()}catch(err){}},230);
   toastOnce('ovw','Overview: the whole song. Double-click a spot to zoom in there, or press Esc to go back.')}
 function ovwLeave(p,mode){if(!OVW.on)return;const sv=OVW.sv||{x:V.x,y:V.y,ppb:V.ppb,th:V.th},H=p?ovwAt(p):null;for(const k of['ovw','ovwx','ovwy'])SZ.delete(k);
   V.ppb=sv.ppb;V.th=sv.th;V.x=sv.x;V.y=sv.y;let NP=null;if(H){/* zooming in leaves at the overview's own scale (one fluid zoom); a double-click zooms in twice as far */const k=mode==='zoom'?1:6/* live fix (6 Dec, the user): a double-click zooms in much further */,kt=mode==='zoom'?1:3;NP={ppb:clamp(H.G.ppb*k,Math.min(sv.ppb,ovwPpbMin()),600),th:Math.max(OVW.thMin||V.th,H.G.rh*kt)};V.ppb=NP.ppb;V.th=NP.th}
   if(H){const Xn=UI.tracksRight?0:HDRW,AYn=TY+RUL+SECH+TMPH();layoutRows();V.x=H.b-(p.x-Xn)/V.ppb;
     if(H.zone!=='top'&&H.G.n){const j=clamp(H.j,0,H.G.n-1),fr=clamp(H.rf-j,0,1);V.y=(TRY[H.G.vis[j]]||0)+fr*V.th-(p.y-AYn)}}
-  clampV();V.ppb=NP?NP.ppb:sv.ppb;V.th=NP?NP.th:sv.th;OVW.on=false;OVW.d=null;OVW.out=0;OVW.outL=0;OVW.acc=0;OVW.limT=0;document.body.classList.remove('ovw');const L=document.getElementById('ovwL');if(L)L.style.display='';
+  clampV();V.ppb=NP?NP.ppb:sv.ppb;V.th=NP?NP.th:sv.th;OVW.on=false;OVZ.leftT=performance.now();OVZ.n.leave++;OVW.d=null;OVW.out=0;OVW.outL=0;OVW.acc=0;OVW.limT=0;document.body.classList.remove('ovw');const L=document.getElementById('ovwL');if(L)L.style.display='';
   ARRWH=null;try{ovwBase(false)}catch(err){console.error(err)}OVW.snap=ARRC&&ARRWH===arr.width+'x'+arr.height?snapTo(ARRC,null):null;
   ovwAnim(0);ovwFrame(false)}
 function ovwToggle(){if(OVW.on)ovwLeave(null);else ovwEnter()}
@@ -15616,12 +15623,29 @@ function ovwToggle(){if(OVW.on)ovwLeave(null);else ovwEnter()}
 {const _z=zoomAround;zoomAround=function(fx,fy,beat,row){
   if(OVW.on){if(fx!==1){const G=ovwGeo();ovwZoom(fx,G.right?G.aw/2:G.HW+G.aw/2,G.AY+G.ah/2)}return}
   if(OVW.a)return;
+  if(UI.ovzX!==false)return ovzZoom(_z,this,fx,fy,beat,row);
   const p0=V.ppb,t0=V.th,r=_z.apply(this,arguments);
   if(fx<1){const got=Math.max(V.ppb/p0,fy!==1?V.th/t0:0),now=performance.now();
     if(got>fx*1.0005){/* the far end is soft: each step is cut shorter. The cut-off part counts as pushing against the end. */if(!OVW.limT){OVW.limT=now;OVW.acc=0}else if(now-OVW.limT>=180){if(now-OVW.accT>900)OVW.acc=0;OVW.accT=now;OVW.acc+=Math.log(got/fx);if(OVW.acc>=OVW.PUSH||fx<=.8)ovwEnter()}}
     else{OVW.limT=0;OVW.acc=0}}
   else if(fx>1||fy!==1){OVW.limT=0;OVW.acc=0}
   return r}}
+/* task OVZ: one zoom step. z = the plain zoomAround. */
+function ovzZoom(z,th,fx,fy,beat,row){const wz=typeof WZ==='object'&&WZ.on;
+  if(wz){/* the warp view: time only (the warped track keeps its own height), held softly in view, never the overview */if(fy===fx)fy=1;fx=ovzWarpF(fx);if(fx===1&&fy===1)return;OVW.limT=0;OVW.acc=0;return z.call(th,fx,fy,beat,row)}
+  const p0=V.ppb,t0=V.th,r=z.call(th,fx,fy,beat,row);
+  if(fx!==1&&fy===fx){/* linked zoom stops both when one reaches its limit; the time part goes on alone */const gx=V.ppb/p0,rest=fx/gx;if(Math.abs(Math.log(rest))>1e-4)z.call(th,rest,1,beat,row)}
+  const now=performance.now();
+  if(fx<1){const got=V.ppb/p0;
+    if(got>fx*1.0005){/* time is at its far end: what is cut off counts as pushing against it */if(now-OVZ.leftT<OVZ.cool){OVW.limT=0;OVW.acc=0;return r}
+      if(!OVW.limT||now-OVW.accT>OVZ.gap){OVW.limT=now;OVW.acc=0}OVW.accT=now;OVW.acc+=Math.log(got/fx);if(OVW.acc>=OVZ.push&&now-OVW.limT>=OVZ.hold)ovwEnter()}
+    else{OVW.limT=0;OVW.acc=0}}
+  else if(fx>1||fy!==1){OVW.limT=0;OVW.acc=0}
+  return r}
+/* warp view: zooming out is free down to OVZ.wSoft of the width-fit scale, then each step is cut shorter until OVZ.wLo, where it stops */
+function ovzWarpF(f){const c=WZ.c;if(!(f<1)||!c||!(c.len>0)||!(arrW>0))return f;const fit=arrW*.92/c.len,lo=Math.log(fit*OVZ.wLo),so=Math.log(fit*OVZ.wSoft),p=Math.log(V.ppb);
+  if(p<=lo+1e-6){OVZ.n.held++;return 1}let q=p;const n=4,d=Math.log(f)/n;for(let i=0;i<n;i++){const k=q>=so?1:clamp((q-lo)/(so-lo),0,1);q=Math.max(lo,q+d*k)}
+  return Math.exp(q-p)}
 addEventListener('keydown',e=>{if(!OVW.on||e.key!=='Escape'||e.metaKey||e.ctrlKey||e.altKey)return;if(typing(e)||!ctxm.hidden||!$('#set').hidden||!$('#ib').hidden||!$('#dlg').hidden||!$('#np').hidden||!$('#cdlg').hidden)return;e.preventDefault();e.stopImmediatePropagation();ovwLeave(null)},true);
 /* ===================== TRACK HEADER LAYOUT EDITOR (v0.164) =====================
    UI.hcz = {order:[control ids], icon:'normal'|'big'|'hidden', pan:'slider'|'half'|'round', ms:'normal'|'large', meter:1|0}.
