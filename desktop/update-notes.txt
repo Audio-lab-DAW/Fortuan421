@@ -1,3 +1,4 @@
+1.529: dials: only vertical lines between them, dials 10 % smaller, smaller change number inside the dial while turning
 1.528: Updates: when a page update arrives, the app now waits up to 12 hours (was 3) for the full app of that version, so it always updates as the whole app.
 1.526: device dials sit in ONE screen again (dial on top, value under a faint long line), bigger dials, a bigger change number inside the dial while you turn it, 20 % more light on the screens, and no more ghost light bands from hidden Resonant Matter / Filament tabs; and a lit button no longer lights a ring round dials outside a screen (only the sides of screens take light)
 v1.519 Updates: every update in the app now replaces the whole app (shell, 421Thalamus and page), the Updates window never says "up to date" while a full app is on offer, and each release the gate promotes starts its native build; needs the next native build for the shell part.

@@ -64,7 +64,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
           /* one screen (Ilja 15 Dec 05:40): the values stay where they are; the line between dials and values sits 2.5 px above the figures, so the dials
              get the room the second screen's walls took (up to 1.3 x). 2 px of free space above the ring, inside the top wall. */
           dv=one?vc-gh/2-2.5:vt2-2,db=one?dv:vt2-2,dh=db-dt,
-          pt=one?KRWW+2:KRWW+.5+1,pb=one?2:KRWW+.5+2/* Ilja 02:18: 1 px more room above the ring, 2 px below */,sc=ih?Math.max(.8,Math.min(one?1.3:1.1,(dh-pt-pb)/ih)):1,cc=(dt+pt+db-pb)/2+.5;
+          pt=one?KRWW+2:KRWW+.5+1,pb=one?2:KRWW+.5+2/* Ilja 02:18: 1 px more room above the ring, 2 px below */,sc=ih?Math.max(one?.72:.8,Math.min(one?1.17:1.1,(dh-pt-pb)/ih*(one?.9:1))):1/* Ilja 15 Dec 06:17: 10 % smaller than the first one-screen version (a guess) */,cc=(dt+pt+db-pb)/2+.5;
         if(C.length===R.m.length){g.d={y:+dt.toFixed(2),h:+dh.toFixed(2)};g.v={y:+vt2.toFixed(2),h:+vh.toFixed(2)};if(one){g.one=1;g.d.h=+(vt2+vh-dt).toFixed(2);g.dl=+(dv-dt).toFixed(2)}const set=(k,key,cssv,y)=>{y=+y.toFixed(2);if(k[key]!==y){k[key]=y;k.style.setProperty(cssv,y+(cssv==='--krwS'?'':'px'))}};
           for(const [o,m,c0] of C){set(o.k,'_krwSc','--krwS',sc);set(o.k,'_krwY','--krwY',cc-(c0+sc*(m-c0)))}
           for(const [o,f,tb] of V){set(o.k,'_krwV','--krwV',vc-(f-gh/2)-1/* Ilja 02:27: a pixel higher, room for the ticks */);set(o.k,'_krwTb','--krwTb',tb)}
@@ -88,8 +88,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
       if(e2){const t=e2.style;t.left=s.left;t.width=s.width;t.top=g.v.y+'px';t.height=g.v.h+'px'}
       /* faint divider lines floating between the dials (Ilja 21:16): not reaching the top or bottom wall; worked out here once per layout */
       let D='';for(let j=1;j<g.m.length;j++){const a=g.m[j-1],b=g.m[j];D+=(D?',':'')+'linear-gradient(transparent,rgba(255,255,255,.075) 30%,rgba(255,255,255,.075) 70%,transparent) '+Math.round((a.x+a.w+b.x)/2-g.x)+'px 50%/1px 80% no-repeat'}
-      /* one screen: a long faint line between the dials and the values, crossing the vertical ones, ending a little before the screen's edges like them */
-      if(g.one)D+=(D?',':'')+'linear-gradient(90deg,transparent,rgba(255,255,255,.075) 6%,rgba(255,255,255,.075) 94%,transparent) 50% '+Math.round(g.dl)+'px/calc(100% - 10px) 1px no-repeat';
+      /* Ilja (15 Dec 06:17): only the vertical lines between the dials, no horizontal one */
       for(const x of [e,e2])if(x){if(D)x.style.setProperty('--krwD',D);else x.style.removeProperty('--krwD')}
       g.m.forEach((o,j)=>{o.k.classList.toggle('krwF',j===0);o.k.classList.toggle('krwL',j===g.m.length-1);krwLamp(o.k,e,e2||e,!!g.d)})}}
   try{LSP_HOOKS.refresh()}catch(e){}}
@@ -199,7 +198,7 @@ function krwTurnTx(k,C){if(!k._krwDl)return;let t='';try{const a0=k._krwA0,a1=C&
 function krwTurnStart(k){const sv=k.querySelector(':scope>svg');if(!sv)return;KRW.turn=k;let d=k._krwDl;if(!d){d=document.createElement('i');d.className='krwDl';d.setAttribute('aria-hidden','true');k.appendChild(d);k._krwDl=d}
   /* the ring ink box, in the dial own pixels: the change sits in the gap at the bottom of the ring, under the pointer */
   const z=krwZ(k),K=k.getBoundingClientRect();let t=1e9,b=-1e9,l=1e9,r=-1e9;for(const e of sv.children){const q=e.getBoundingClientRect();if(!q.height&&!q.width)continue;t=Math.min(t,q.top);b=Math.max(b,q.bottom);l=Math.min(l,q.left);r=Math.max(r,q.right)}
-  if(b>t){const cy=(t+b)/2,rr=(b-t)/2;k.style.setProperty('--krwDT',((cy+(KRW.one!==false?.8:.84)*rr-K.top)/z).toFixed(1)+'px');k.style.setProperty('--krwDF',Math.max(6,Math.min(9.5,rr/z*.62)).toFixed(1)+'px');k.style.setProperty('--krwDX',(((l+r)/2-K.left)/z).toFixed(1)+'px')}
+  if(b>t){const cy=(t+b)/2,rr=(b-t)/2;k.style.setProperty('--krwDT',((cy+(KRW.one!==false?.8:.84)*rr-K.top)/z).toFixed(1)+'px');k.style.setProperty('--krwDF',Math.max(5,Math.min(7.8,rr/z*.51)).toFixed(1)+'px');k.style.setProperty('--krwDX',(((l+r)/2-K.left)/z).toFixed(1)+'px')}
   /* the value keeps its width while it turns, so C2 32 Hz and F2 44 Hz do not shift */
   const o=k.querySelector(':scope>output');if(o)o.style.minWidth=(o.getBoundingClientRect().width/z).toFixed(1)+'px';
   try{k._krwA0=cd&&cd.C&&KRW.g0!=null?(()=>{const C=cd.C,g=C.get;C.get=()=>KRW.g0;try{return krwTurnP(C)}finally{C.get=g}})():null;krwTurnTx(k,cd&&cd.C)}catch(e){}document.body.classList.add('krwTurn');void d.offsetWidth;k.classList.add('krwTn')}
