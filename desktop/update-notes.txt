@@ -47,3 +47,4 @@ v1.568: zooming or scrolling in the warp view keeps warp open
 v1.569: warp markers never pile up any more (one rule keeps them apart, old piles merge by themselves), Quantize uses the hits Find hits shows with one marker per grid line, one right-click clears a marker line
 v1.570: warp reacts faster (only the newest edit is rendered, the open clip first), a right-click on a warp marker always removes it, the Warp switch in the clip menu opens the warp view, other tools no longer cut the clip open in the warp view, closing an untouched warp view says nothing
 v1.571: warp bar: new Markers on hits button, Find hits shows its sensitivity (for example 50%) and follows the slider live
+v1.572: warp modes keep the audio where it is: Smooth no longer drifts or changes the wave when nothing moved, Beats has no bump at each hit, Complex is never louder than the original

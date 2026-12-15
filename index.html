@@ -5835,12 +5835,14 @@ function warpRender(chs, sr, pts) {
   const atD = (i) => (i >= 0 && i < M ? dec[i] : 0);
   const out = [], acc = [];
   for (let c = 0; c < C; c++) { out.push(new Float32Array(outN + H)); acc.push(new Float32Array(W)); }
-  let anaPos = 0, prev = 0, seg = 0, emitted = 0;
+  /* task WFX stage 4: start one hop early, read position from the marker map every grain, no search where carrying on already fits */
+  let anaPos = 0, prev = -2 * H, seg = 0, emitted = -H;
   while (emitted < outN) {
     const t = emitted / sr;
     while (seg < pts.length - 2 && t >= pts[seg + 1].t) seg++;
     const a = pts[seg], b = pts[seg + 1];
     const rate = (b.s - a.s) / Math.max(1e-9, b.t - a.t);
+    anaPos = (a.s + (t - a.t) * rate) * sr;
     const nominal = Math.round(anaPos), cont = prev + H;
     // Coarse search on the decimated signal, then refine at full rate.
     const cN = Math.round(nominal / DS), cC = Math.round(cont / DS), hd = H / DS;
@@ -5857,14 +5859,15 @@ function warpRender(chs, sr, pts) {
       for (let i = 0; i < H; i++) cc += at(mono, cand + i) * at(mono, cont + i);
       if (cc > bestC) { bestC = cc; best = cand; }
     }
+    if (Math.abs(cont - nominal) <= 1) best = cont; else if (Math.abs(rate - 1) < 1e-4) best = nominal;
     for (let c = 0; c < C; c++) {
       const x = chs[c], ac = acc[c];
       for (let i = 0; i < W; i++) ac[i] += at(x, best + i) * hann[i];
       const o = out[c];
-      for (let i = 0; i < H; i++) o[emitted + i] = ac[i];
+      for (let i = 0; i < H; i++) { const k = emitted + i; if (k >= 0) o[k] = ac[i]; }
       ac.copyWithin(0, H); ac.fill(0, W - H);
     }
-    emitted += H; prev = best; anaPos += H * rate;
+    emitted += H; prev = best;
   }
   return out.map(o => o.subarray(0, outN));
 }
@@ -5877,15 +5880,15 @@ function wrpBeats(chs,sr,pts,ons){const C=chs.length,N=chs[0].length,L=pts[pts.l
   S.sort((a,b)=>a-b);const T=[];let g=1;for(const x of S){while(g<pts.length-1&&pts[g].s<x)g++;const a=pts[g-1],z=pts[g];T.push(a.t+(z.t-a.t)*(x-a.s)/Math.max(1e-9,z.s-a.s))}
   const xf=Math.max(16,Math.round(sr*.004)),fi=Math.max(8,Math.round(sr*.0008));
   for(let k=0;k<S.length-1;k++){const s0=Math.round(S[k]*sr),Ls=Math.round(S[k+1]*sr)-s0,o0=Math.round(T[k]*sr),Lt=Math.round(T[k+1]*sr)-o0;if(Lt<=0||Ls<=0)continue;
-    const loop=Lt>Ls,Lw=Math.min(Ls,Math.max(2*xf,Math.min(Math.round(Ls*.3),Math.round(sr*.12)))),P=Lw-xf,ls0=s0+Ls-Lw,e0=s0+Ls-xf,tot=Lt+xf;
+    const loop=Lt>Ls,Lw=Math.min(Ls,Math.max(2*xf,Math.min(Math.round(Ls*.3),Math.round(sr*.12)))),P=Lw-xf,ls0=s0+Ls-Lw,e0=s0+Ls-xf,last=k===S.length-2,tot=Lt,j0=k>0?-xf:0;/* task WFX stage 4 */
     /* each loop pass is scaled by R = level at the piece's end / level at the loop start, so the tail keeps decaying instead of re-attacking */
     let R=1;if(loop&&P>=1){let a=0,z=0;for(let c=0;c<C;c++){const x=chs[c];for(let i=0;i<2*xf;i++){const u=x[ls0+i]||0,w=x[s0+Ls-2*xf+i]||0;a+=u*u;z+=w*w}}R=a>1e-12?Math.min(1,Math.sqrt(z/a)):1}
     for(let c=0;c<C;c++){const x=chs[c],o=out[c];
-      for(let j=0;j<tot;j++){const oi=o0+j;if(oi>=outN)break;let v;
-        if(!loop||j<Ls-xf){const si=s0+j;v=si<N?x[si]:0}
+      for(let j=j0;j<tot;j++){const oi=o0+j;if(oi>=outN)break;if(oi<0)continue;let v;
+        if(!loop||j<Ls-xf){const si=s0+j;v=si>=0&&si<N?x[si]:0}
         else if(P<1){const si=s0+j;v=j<Ls&&si<N?x[si]:0}
         else{const q=j-(Ls-xf),n=Math.floor(q/P),r=q-n*P,gn=Math.pow(R,n),g1=gn*R;if(r<xf){const a=r/xf,i1=e0+r,i2=ls0+r;v=(1-a)*gn*(i1<N?x[i1]:0)+a*g1*(i2<N?x[i2]:0)}else{const i2=ls0+r;v=g1*(i2<N?x[i2]:0)}}
-        let w=j<fi&&k>0?j/fi:1;if(j>=Lt)w*=1-(j-Lt)/xf;o[oi]+=v*w}}}
+        let w=j<0?(j+xf)/xf:1;if(!last&&j>=Lt-xf)w*=Math.max(0,(Lt-j)/xf);o[oi]+=v*w}}}
   return out}
 /* task WRP: Re-Pitch mode (varispeed, like a turntable): speed and pitch change together, no stretching artefacts. */
 function wrpPitch(chs,sr,pts){const C=chs.length,N=chs[0].length,outN=Math.round(pts[pts.length-1].t*sr),out=[];
@@ -5893,6 +5896,13 @@ function wrpPitch(chs,sr,pts){const C=chs.length,N=chs[0].length,outN=Math.round
     for(let n=0;n<outN;n++){const t=n/sr;while(seg<pts.length-2&&t>=pts[seg+1].t)seg++;const a=pts[seg],b=pts[seg+1],sp=(a.s+(b.s-a.s)*(t-a.t)/Math.max(1e-9,b.t-a.t))*sr,i=Math.floor(sp),f=sp-i;
       const y0=at(i-1),y1=at(i),y2=at(i+1),y3=at(i+2);o[n]=y1+.5*f*(y2-y0+f*(2*y0-5*y1+4*y2-y3+f*(3*(y1-y2)+y3-y0)))}out.push(o)}
   return out}
+/* task WFX stage 4: peak of channel arrays, and a block limiter that keeps a render at or under lim (gain per 256 samples = min of its
+   neighbours, glided between block centres, so no sample passes lim and no click). Run in the warp worker on Complex renders. */
+function wrpPk(chs){let m=0;for(const x of chs)for(let i=0;i<x.length;i++){const v=x[i]<0?-x[i]:x[i];if(v>m)m=v}return m}
+function wrpGuard(out,lim){if(!(lim>0))return;const N=out[0].length,B=256,nb=Math.ceil(N/B),g=new Float32Array(nb);let any=false;
+  for(let b=0;b<nb;b++){let m=0;const e=Math.min(N,(b+1)*B);for(const x of out)for(let i=b*B;i<e;i++){const v=x[i]<0?-x[i]:x[i];if(v>m)m=v}g[b]=m>lim?lim/m:1;if(m>lim)any=true}if(!any)return;
+  const h=new Float32Array(nb);for(let b=0;b<nb;b++)h[b]=Math.min(g[b],b>0?g[b-1]:1,b<nb-1?g[b+1]:1);
+  for(let b=0;b<nb;b++){const c0=b*B+B/2;for(let i=b*B,e=Math.min(N,(b+1)*B);i<e;i++){const nbh=i<c0?(b>0?h[b-1]:h[b]):(b<nb-1?h[b+1]:h[b]),f=Math.abs(i-c0)/B,gg=h[b]+(nbh-h[b])*f;if(gg<1)for(const x of out)x[i]*=gg}}}
 /* task WRP: the hit finder on plain channel arrays, so the warp worker can run it (audioOnsets(buf) calls it on the page) */
 function wrpOnsets(x0,x1,sr){const n=x0.length,hop=Math.max(64,Math.round(sr*.0058)),F=Math.floor(n/hop),e=new Float32Array(F);
   let p=0;for(let f=0;f<F;f++){let s=0,hp=0;for(let i=f*hop,end=i+hop;i<end;i++){const v=(x0[i]+x1[i])*.5,d=v-p;p=v;s+=v*v;hp+=d*d}e[f]=Math.log1p(1000*(s*.3+hp*2)/hop)}
@@ -5960,7 +5970,7 @@ function warpQuantize(c,grid,str){if(c.notes)return;if(UI.wfxX!==false)return wf
   for(let i=1;i<P.length;i++)if(P[i].b<=P[i-1].b+.002)P[i].b=P[i-1].b+.002;changed(false);toast('Quantized '+n+' hits to '+({1:'1/4',.5:'1/8',.25:'1/16',.125:'1/32'}[grid]||grid)+(str<1?' at '+Math.round(str*100)+'%':'')+(wm?' Warp mode set to Beats so every hit stays sharp.':'')+' Undo with ⌘Z.')}
 /* Stretch the source so its detected tempo lands on the project grid: the source's beats fill its own length at that tempo. */
 function warpTempo(c,bpm){pushUndo();c.warp={mode:c.warp&&c.warp.mode,mp:c.warp&&c.warp.mp,on:true,pts:[{s:0,b:0},{s:c.dur,b:c.dur*bpm/60}]};wrpAuto(c);changed(false);toast('Warped from '+bpm+' BPM to the project tempo ('+S.bpm+' BPM).')}
-function warpWorker(){if(!WARPQ.w){const code=wseSrc()+'\n('+wseWk.toString()+')();\nonmessage=async e=>{const d=e.data;if(d.t==="ons"){const o=wrpOnsets(d.x0,d.x1,d.sr);postMessage({t:"ons",buf:d.buf,ons:o,dr:wrpDrum(d.x0,d.x1,d.sr,o)});return}const t0=performance.now();let ons=null,out,err="";if(d.mode==="cx"){try{out=await wseRun(d)}catch(x){err=String(x&&x.message||x);out=null}self.wseFreeBig()}if(!out){ons=d.mode==="beats"?wrpOnsets(d.chs[0],d.chs[1]||d.chs[0],d.sr):null;out=(d.mode==="beats"?wrpBeats(d.chs,d.sr,d.pts,ons):d.mode==="pitch"?wrpPitch(d.chs,d.sr,d.pts):warpRender(d.chs,d.sr,d.pts)).map(o=>o.slice())}postMessage({id:d.id,key:d.key,cid:d.cid,buf:d.buf,ons,out,beats:d.beats,sr:d.sr,ms:performance.now()-t0,mode:err?"":d.mode,q:d.q,err},out.map(o=>o.buffer))};\n'+wseCx.toString()+'\n'+warpRender.toString()+'\n'+wrpBeats.toString()+'\n'+wrpPitch.toString()+'\n'+wrpOnsets.toString()+'\n'+wrpDrum.toString();
+function warpWorker(){if(!WARPQ.w){const code=wseSrc()+'\n('+wseWk.toString()+')();\nonmessage=async e=>{const d=e.data;if(d.t==="ons"){const o=wrpOnsets(d.x0,d.x1,d.sr);postMessage({t:"ons",buf:d.buf,ons:o,dr:wrpDrum(d.x0,d.x1,d.sr,o)});return}const t0=performance.now();let ons=null,out,err="";const spk=wrpPk(d.chs);if(d.mode==="cx"){try{out=await wseRun(d)}catch(x){err=String(x&&x.message||x);out=null}self.wseFreeBig();if(out)wrpGuard(out,spk)}if(!out){ons=d.mode==="beats"?wrpOnsets(d.chs[0],d.chs[1]||d.chs[0],d.sr):null;out=(d.mode==="beats"?wrpBeats(d.chs,d.sr,d.pts,ons):d.mode==="pitch"?wrpPitch(d.chs,d.sr,d.pts):warpRender(d.chs,d.sr,d.pts)).map(o=>o.slice())}postMessage({id:d.id,key:d.key,cid:d.cid,buf:d.buf,ons,out,beats:d.beats,sr:d.sr,ms:performance.now()-t0,mode:err?"":d.mode,q:d.q,err},out.map(o=>o.buffer))};\n'+wseCx.toString()+'\n'+warpRender.toString()+'\n'+wrpBeats.toString()+'\n'+wrpPitch.toString()+'\n'+wrpOnsets.toString()+'\n'+wrpDrum.toString()+'\n'+wrpPk.toString()+'\n'+wrpGuard.toString();
   WARPQ.w=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));WARPQ.w.onmessage=warpDone}return WARPQ.w}
 function warpRun(c){const B=BUFS.get(c.buf);if(!B||!c.warp||!c.warp.on)return;if(!wseAuto(c))return;if(c.warp.am){if(c.warp.mode||c.warp.mp||UI.wrpX===false)delete c.warp.am;else{if(!WRPDR.has(c.buf)){wrpOns(c);return}delete c.warp.am;const dr=WRPDR.get(c.buf);if(dr>=6){c.warp.mode='beats';dirty=true;toast('Drums found in '+(c.name||'this clip')+': warp mode set to Beats so every hit stays sharp. Change it in the clip menu › Warp markers and quantize.')}}}const k=warpKey(c);if(WARPBUF.has(k)||WARPQ.jobs.has(k))return;if(typeof WFX==='object'&&UI.wfxX!==false&&wfxRunning(c.id)){WFX.wait.add(c.id);return}
   const chs=[];for(let i=0;i<B.buf.numberOfChannels;i++)chs.push(B.buf.getChannelData(i).slice());
@@ -9246,7 +9256,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.571',BUILD='15 December 2026';
+const VERSION='1.572',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
