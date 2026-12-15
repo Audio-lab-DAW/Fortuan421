@@ -7,7 +7,7 @@
   "ResizeObserver": 61,
   "getComputedStyle": 116,
   "getBoundingClientRect": 517,
-  "box-shadow": 676,
+  "box-shadow": 680,
   "blur filter": 13,
   "backdrop-filter": 38,
   "mask-image": 34,
@@ -16,13 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-13",
-   "why": "task SBX: the Sample browser's listening reuses the browser's one decode-only OfflineAudioContext (FTA.oc), created only if the old analysis has not made it yet; nothing renders",
-   "diff": {
-    "OfflineAudioContext": 1
-   }
-  },
   {
    "when": "2026-12-13",
    "why": "DNR: two one-shot rect reads when the delete-track question opens, not per frame",
@@ -316,6 +309,13 @@
    "why": "task XLT 3: a 1x1 sink canvas for Mixer strip pictures that Extra light does not draw (only if the shared one is missing)",
    "diff": {
     "new canvas": 1
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "task XLT 4: the word box-shadow in the Extra light soft-shadow switch (it removes blurred shadows, adds none)",
+   "diff": {
+    "box-shadow": 4
    }
   }
  ]
