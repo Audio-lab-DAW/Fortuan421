@@ -88,7 +88,7 @@ with sync_playwright() as p:
   r=json.loads(ev(GEO));ck('double-click adds all picked suggestions',len(r['pts'])==n2+k)
   # round 4: loop, taller track, Cmd-Z, draft per clip + Apply, menu switch
   ck('loop follows the clip',ev("S.loop&&S.loopRange&&S.loopRange.a===__c.start&&S.loopRange.b===__c.start+__c.len")==True)
-  ck('the warped track keeps its height (task WFX 6, Ilja 15 Dec 20:53)',ev("lgzTh(1)<=Math.max(V.th,72)"))
+  ck('the other track keeps its height (task WFX 6/7)',ev("lgzTh(1)<=Math.max(V.th,72)"))
   n3=len(json.loads(ev(GEO))['pts']);ev("undo()");pg.wait_for_timeout(200)
   ck('Cmd-Z keeps the warp view open on the clip',ev("WZ_HOOKS.state().on&&WZ_HOOKS.state().c")==ev("__c.id"))
   ev("__c=S.tracks[1].clips[0];window.__b=S.tracks[0].clips[0]");np=ev("__c.warp.pts.length")

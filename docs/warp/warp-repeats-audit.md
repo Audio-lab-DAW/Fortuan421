@@ -97,3 +97,7 @@ Gate test `tools/ui-tests/taskWRA.py` (from `wra_repro.py`):
 - Leave without Apply, open on repeat 2: the edit is back on all repeats.
 - 6 quick edits on 4 repeats: at most 2 renders posted.
 - Chain selected, then Warp: no `c.wg` on the repeats; bar says "Apply", not "Apply (3 clips)".
+
+## Fixed (task WFX stage 7, v1.581)
+
+Items 1 to 6 built in `tools/edits/wfx/wfx7_edit.py` + `wfx7_block.js` (`wrpUnit`, `wzIs`, `wraFastG`, `wraMove`, `WFX.ru`; off switch `UI.wraX=false`). The warp view keeps one repeat as its box (the clip is fitted to the width); the other repeats show the live preview in the same drag redraw. Gate test `tools/ui-tests/taskWRA.py` (port 8828): all six checks pass; six quick Complex edits on 4 repeats of a 3-minute file: 2 renders, final after 5.3 s (was 19.1 s). Item 10 of warp-audit.md (render only the used part of a long file) still helps repeats of a short loop from a long stem most.
