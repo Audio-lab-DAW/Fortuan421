@@ -121,7 +121,7 @@ bass voice or a bass guitar. The plan states this honestly in the panel's latenc
 ## 5. The second device: RAVE style, on the same engine
 
 What it is: raw sound in, a network squeezes it into a few numbers per block and rebuilds it as the sound it was trained on.
-No pitch tracker, works on drums, noise, chords. Working name for the plan: `rv` (Ilja names it).
+No pitch tracker, works on drums, noise, chords. Name: **Synapse** (type id `snps`).
 
 What the research says (cited, BRAVE paper, M1 Pro):
 - Original RAVE: 17.6 M parameters, **about 245 to 440 ms delay** with large jitter (two 2048 buffers + non-causal training).
@@ -177,8 +177,8 @@ merge, wait for the build, then the next. Lab and page stages do not change the 
 | 10 | **CX-U3** Train page, "Mine" models, presets, ids, tests | Sonnet | M | no | 9 |
 | 11 | **CX-W1** (optional) the core as a WASM worklet for the web build | Opus | M | no | 4 |
 | 12 | **RV-L1** lab: causal RAVE-style model, Lite size, measured on both Macs | Opus | L | no | 3 |
-| 13 | **RV-E1** conv layers, inference thread, the `rv` device | Opus | L | **yes (5)** | 12 |
-| 14 | **RV-U1** `rv` panel on the Cortex panel frame | Sonnet | M | no | 13 |
+| 13 | **RV-E1** conv layers, inference thread, the Synapse device (`snps`) | Opus | L | **yes (5)** | 12 |
+| 14 | **RV-U1** Synapse panel on the Cortex panel frame | Sonnet | M | no | 13 |
 
 Playable milestones: after stage 3 Cortex plays from MIDI in the app; after stage 4 you can sing into it; after 8 the contract
 is complete; after 10 you train your own models.
@@ -227,7 +227,7 @@ thread that finishes the stage before it (it knows the real numbers by then). Bl
    under about 150 Hz track only when it is on (then up to about 29 ms at 80 Hz). CX-E2 builds it.
 2. **Real instruments: both.** Ilja's own recordings of players AND openly licensed sets (each set's licence checked in CX-L2
    before a model trained on it ships).
-3. **Second device's name:** open; suggestions offered (Synapse, Hippocampus, Chimera, Mimic, Axon). Working id `rv` until picked.
+3. **Second device's name: Synapse** (Ilja, 05:18). Type id `snps`, shown name Synapse; stage names RV-L1, RV-E1, RV-U1 stay as written.
 
 ## Sources
 - Real-Time Neural Audio on Apple Silicon: Benchmarking Inference Frameworks Under Realistic DAW Contention (DAFx 2026): https://www.dafx.de/paper-archive/2026/papers/DAFx26_paper_16.pdf
