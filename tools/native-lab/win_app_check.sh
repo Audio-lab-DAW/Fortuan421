@@ -23,12 +23,30 @@ test -f "$S" || { fail "no installer at $S"; exit 1; }
 ok "installer $(basename "$S") ($(($(stat -c %s "$S") / 1048576)) MB)"
 
 # 1. silent install (NSIS: /S silent; /D= the folder, last and unquoted; per user, no administrator)
-timeout 300 "$S" /S "/D=$IW"; r=$?
-X=""
-for i in $(seq 1 60); do
-  X=$(ls "$I"/*.exe 2>/dev/null | grep -vi 'uninstall' | head -1)
+# The runner's Git Bash (msys) sometimes segfaults while it starts the installer (exit 139 after a few seconds, no app
+# written; seen in builds 465, 468, 472, 474, 479 with no change to the installer). The installer never ran, so try again:
+# attempts 1-2 start it from bash without `timeout`, attempt 3 starts it through PowerShell.
+X=""; r=0
+for attempt in 1 2 3; do
+  rm -rf "$I"
+  if [ "$attempt" -lt 3 ]; then
+    "$S" /S "/D=$IW" & ipid=$!
+    ( sleep 300; kill "$ipid" 2>/dev/null ) & wd=$!
+    wait "$ipid"; r=$?
+    kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null
+  else
+    powershell.exe -NoProfile -Command "\$p = Start-Process -FilePath '$(w "$S")' -ArgumentList '/S','/D=$IW' -PassThru; if (-not \$p.WaitForExit(300000)) { \$p.Kill() }; exit \$p.ExitCode"; r=$?
+  fi
+  for i in $(seq 1 60); do
+    X=$(ls "$I"/*.exe 2>/dev/null | grep -vi 'uninstall' | head -1)
+    [ -n "$X" ] && [ -f "$I/resources/bin/alengine.exe" ] && break
+    # a crashed start writes nothing: do not wait the full two minutes for it
+    [ "$r" -ge 128 ] && [ "$i" -ge 5 ] && break
+    sleep 2
+  done
   [ -n "$X" ] && [ -f "$I/resources/bin/alengine.exe" ] && break
-  sleep 2
+  echo "installer attempt $attempt gave exit $r and no app: trying again"
+  X=""
 done
 [ -n "$X" ] && ok "installed (exit $r): $(basename "$X")" || { fail "the installer (exit $r) put no app into $IW"; ls -la "$I" 2>&1 | head -20; exit 1; }
 [ -f "$I/resources/bin/alengine.exe" ] && ok "421Brain is installed with the app" || fail "resources/bin/alengine.exe missing in the installed app"
