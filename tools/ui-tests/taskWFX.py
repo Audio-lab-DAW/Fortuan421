@@ -97,7 +97,7 @@ with sync_playwright() as p:
   ev("wzHpClose();WZ.bk='';wzBarPaint()");lab=ev("(document.querySelector('#wzBar [data-wz=hits]')||{}).textContent||''");ck('one button: Find Hit Markers (%s), no second button'%lab,lab=='Find Hit Markers' and not ev("!!document.querySelector('#wzBar [data-wz=mk]')"))
   shown=ev("WZ_HOOKS.sug(WZ.c).length");pg.click('#wzBar [data-wz=hits]',force=True);pg.wait_for_timeout(200)
   ck('Find Hit Markers adds a marker on each shown hit (%d shown)'%shown,len(geo()['pts'])-2==shown)
-  lab=ev("(document.querySelector('#wzBar [data-wz=hits]')||{}).textContent||''");ck('...then reads Find hits with the sensitivity (%s) and the Sensitivity slider is open under it'%lab,lab.endswith('20%') and ev("!WZ.hp.hidden&&WZ.hp.innerText.startsWith('Sensitivity')"))
+  lab=ev("(document.querySelector('#wzBar [data-wz=hits]')||{}).textContent||''");ck('...then reads Hit markers with the sensitivity (%s) and the Sensitivity slider is open under it'%lab,lab.endswith('20%') and ev("!WZ.hp.hidden&&WZ.hp.innerText.startsWith('Sensitivity')"))
   n0=len(geo()['pts']);ev("(()=>{const I=WZ.hp.querySelector('input');I.value=60;I.dispatchEvent(new Event('input'))})()");pg.wait_for_timeout(200);n1=len(geo()['pts'])
   ck('the markers follow the slider (%d -> %d)'%(n0,n1),n1>n0 and n1-2==ev("WZ_HOOKS.sug(WZ.c).length"))
   ev("(()=>{const I=WZ.hp.querySelector('input');I.value=20;I.dispatchEvent(new Event('input'))})()");pg.wait_for_timeout(200);ck('...and back (%d)'%len(geo()['pts']),len(geo()['pts'])==n0)
@@ -177,6 +177,14 @@ with sync_playwright() as p:
   ev("closeMenu();wseSetMode(WZ.c,'cx');WZ.bk='';wzBarPaint()");pg.wait_for_timeout(200)
   ck('Quality drop-down only for Complex (%s)'%ev("(WZ.bar.querySelector('[data-wz=wfq]')||{}).textContent"),ev("(WZ.bar.querySelector('[data-wz=wfq]')||{}).textContent")=='Normal ▾')
   ev("wseSetMode(WZ.c,'beats');WZ.bk='';wzBarPaint()");ck('...and gone for Beats',ev("!WZ.bar.querySelector('[data-wz=wfq]')"))
+  # stage 14: Find Hit Markers while the hits are still being found places them when they arrive; the slider then moves them; the grid follows Snap
+  ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.hf=0;for(const q of c.warp.pts)delete q.hf;if(wfxHpOn())wzHpClose();changed(false)})()");pg.wait_for_timeout(1200)
+  n0=ev("(()=>{const c=WZ.c;window.__O=WRPON.get(c.buf);WRPON.set(c.buf,'p');wzBarAct('hits');return c.warp.pts.length})()")
+  ev("warpDone({data:{t:'ons',buf:WZ.c.buf,ons:__O}})");pg.wait_for_timeout(600);n1=ev("WZ.c.warp.pts.length")
+  ev("(()=>{const I=WZ.hp.querySelector('input');I.value=90;I.dispatchEvent(new Event('input'))})()");pg.wait_for_timeout(500);n2=ev("WZ.c.warp.pts.length")
+  ck('stage 14: hits still being found, then placed on arrival and following the slider (%s, %s, %s)'%(n0,n1,n2),n0==2 and n1>2 and n2>n1)
+  ck('stage 14: grid step follows Snap (1/16 = .25, Free = none)',ev("(()=>{const o=UI.wzSnap,c=WZ.c,q=c.warp.qg;c.warp.qg=0;UI.wzSnap='0.25';const a=wfxGridStep(c);UI.wzSnap='free';const b=wfxGridStep(c);UI.wzSnap=o;c.warp.qg=q;return a===.25&&b===0})()"))
+  ev("wzHpClose()")
   # stage 13: Quantize setting with Amount
   ev("closeMenu();(()=>{const c=WZ.c;c.warp.mode='beats';c.warp.pts=warpDefault(c);c.warp.hs=.5;delete c.warp.qg;delete c.warp.qa;delete c.warp.qo;WZ.sgK='';changed(false);WZ.bk='';wzBarPaint()})()");pg.wait_for_timeout(200)
   ev("wzBarAct('hits')");pg.wait_for_timeout(200);ev("wzHpClose()");p0=geo()['pts']
