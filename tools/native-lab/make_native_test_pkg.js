@@ -22,9 +22,9 @@ p.description = b.copyright = SHOWN;
 b.mac.extendInfo = Object.assign({}, b.mac.extendInfo, { CFBundleDisplayName: SHOWN, LSHasLocalizedDisplayName: true,
   NSMicrophoneUsageDescription: SHOWN + ' needs audio input access to record and to list your audio output devices.' });
 b.files = Array.from(new Set((b.files || []).concat(['rn-rename.js'])));
-// Ilja 15 Dec 2026: readable file names 'Fortuan-4-2-1-Apple-Silicon-<version>-Axolotl.zip' (release name from index.html RELEASE_NAME); Intel Macs 'Apple-Intel', Windows 'Windows-Setup'
+// Ilja 15 Dec 2026: readable file names 'Fortuan-Apple-Silicon-<version>-Axolotl.zip' (release name from index.html RELEASE_NAME); Intel Macs 'Apple-Intel', Windows 'Windows-Setup'
 const RELN = ((/const RELEASE_NAME='([^']*)'/.exec(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')) || [])[1] || '').replace(/[^\w]+/g, '-');
-const FN = 'Fortuan-4-2-1', TAIL = '-' + ver + (RELN ? '-' + RELN : '');
+const FN = 'Fortuan', TAIL = '-' + ver + (RELN ? '-' + RELN : '');
 const file = FN + '-Apple-' + (process.env.AL_MAC_ARCH === 'x64' ? 'Intel' : 'Silicon') + TAIL + '.${ext}';   // e.g. AudioLab-Pro-Native-Test-0.387-arm64.zip
 const eng = { from: 'bin/alengine', to: 'bin/alengine' };
 b.mac.extraResources = (b.mac.extraResources || []).filter(x => fs.existsSync(path.join(D, typeof x === 'string' ? x : x.from)));
