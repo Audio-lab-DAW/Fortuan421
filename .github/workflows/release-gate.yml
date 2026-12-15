@@ -129,7 +129,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if grep -q '^PROMOTED v' "$RUNNER_TEMP/decide.txt" 2>/dev/null; then
-            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/native-app.yml/dispatches" -f ref=main -F publish=true -f machine=own 2>&1 | tail -3 \
+            # workflow inputs go as inputs[...] strings (15 Dec, run 49466509696: "publish", "machine" are not permitted keys -> 422, and the
+            # pipe into tail hid the failure, so the summary said "started")
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/native-app.yml/dispatches" -f ref=main -f 'inputs[publish]=true' -f 'inputs[machine]=own' \
               && echo "Native build started for the promoted release." >> "$GITHUB_STEP_SUMMARY" || echo "Could not start the native build (start it by hand: native-app.yml)." >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@v4
