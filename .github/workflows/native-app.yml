@@ -497,7 +497,7 @@ jobs:
           ls -la desktop/dist/*.zip desktop/dist/*.dmg
           echo "intel: $(ls desktop/dist/*.dmg | xargs -n1 basename)" >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the Intel files for the publish job
-        run: mkdir -p publish-macx64 && cp desktop/dist/*x64.zip desktop/dist/*x64.dmg publish-macx64/
+        run: mkdir -p publish-macx64 && cp desktop/dist/*Intel*.zip desktop/dist/*Intel*.dmg publish-macx64/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: native-publish-macx64
@@ -585,7 +585,7 @@ jobs:
           # task NB N3 W7: and in the updater's feed, as the manifest's 'win' entry (the Mac's fields stay as they are)
           if [ -n "$W" ]; then node ../src/tools/native-lab/native_manifest.js --win "$M" "$W" || { echo "::warning title=windows feed::the installer is published but not in the updater's feed"; }; fi
           # task PCV: the Intel Mac zip + DMG, and the zip in the feed as 'macx64' (read only by Intel apps)
-          XZ=""; XG=""; for f in ../publish-macx64/*x64.zip; do [ -f "$f" ] && cp "$f" . && XZ=$(basename "$f"); done; for f in ../publish-macx64/*x64.dmg; do [ -f "$f" ] && cp "$f" . && XG=$(basename "$f"); done
+          XZ=""; XG=""; for f in ../publish-macx64/*Intel*.zip; do [ -f "$f" ] && cp "$f" . && XZ=$(basename "$f"); done; for f in ../publish-macx64/*Intel*.dmg; do [ -f "$f" ] && cp "$f" . && XG=$(basename "$f"); done
           if [ -n "$XZ" ]; then node ../src/tools/native-lab/native_manifest.js --macx64 "$M" "$XZ" || { echo "::warning title=intel feed::the Intel zip is published but not in the updater's feed"; }; fi
           if [ -n "$XG" ]; then printf 'Intel Mac (test, unsigned): %s, for Macs with an Intel processor (open the DMG, drag to Applications, first time right-click > Open).\n' "$XG" >> notes.txt; else echo "no Intel Mac build in this release"; fi
           if [ -n "$W" ]; then printf 'Windows (test, unsigned): %s, a normal installer with 421Thalamus inside; Windows SmartScreen asks first: More info, then Run anyway.\n' "$W" >> notes.txt
