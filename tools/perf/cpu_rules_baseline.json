@@ -2,7 +2,7 @@
  "counts": {
   "setInterval": 175,
   "requestAnimationFrame": 234,
-  "new canvas": 115,
+  "new canvas": 116,
   "MutationObserver": 63,
   "ResizeObserver": 61,
   "getComputedStyle": 116,
@@ -16,13 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-13",
-   "why": "task ODK (PR 474, v1.298): one 6x6 pattern picture, made once, for the woven tray style of the loop dock",
-   "diff": {
-    "new canvas": 1
-   }
-  },
   {
    "when": "2026-12-13",
    "why": "task SBX: the Sample browser's listening reuses the browser's one decode-only OfflineAudioContext (FTA.oc), created only if the old analysis has not made it yet; nothing renders",
@@ -313,9 +306,16 @@
   },
   {
    "when": "2026-12-15",
-   "why": "task XLT: the Visualizer's own loop re-requests itself when Extra light skips a frame (same loop, 10 a second)",
+   "why": "task XLT 2: the Map strip loop re-requests itself when Extra light skips a frame (same loop, 15 a second)",
    "diff": {
     "requestAnimationFrame": 1
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "task XLT 3: a 1x1 sink canvas for Mixer strip pictures that Extra light does not draw (only if the shared one is missing)",
+   "diff": {
+    "new canvas": 1
    }
   }
  ]

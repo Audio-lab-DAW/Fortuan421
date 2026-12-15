@@ -8,6 +8,8 @@
      Fps     at most 30 even screen updates a second (the frame cap's gate, as Live mode Maximum), so a slow Mac stops trying 60
      Extras  purely decorative extras off (the same flag Live mode uses: body.lvmL and LVM_HOOKS.extrasOff)
      Mix     Mixer while playing: other strips' pictures and level bars 15 a second, the selected strip and the master 30
+     MixPic  Mixer strip pictures only on the selected strip and the master (others cleared; level bars stay)
+     Under   the arrangement behind an open Mixer 15 a second
      Sse     stereoscopes 15 a second, only on the selected track and the master; other screens are cleared once and stay still
      Map     the Map strip's live views (spectrum, levels, Map wave) 15 a second (stage 2)
      Hdr     track header meters of the other tracks 15 a second (the selected track keeps every frame)
@@ -17,7 +19,7 @@
    beyond the 30 cap. On an old Intel Mac (graphics card not Apple's) it switches itself on once at the first start after this release, with a
    card that can switch it off again; on any computer that keeps playing below 24 frames a second it offers itself once per start.
    Counters: XLT_HOOKS.n(). Names start with xlt / XLT. */
-const XLT={mv:0,n:{mapSkip:0,mixFull:0,mixFew:0,mixSkip:0,sse:0,sseSkip:0,hdrSkip:0,ivSkip:0,vizSkip:0,fpsSkip:0},mt:0,mf:0,st:0,iv:0,vz:0,held:false,lg:{t:-1,v:true,last:0},low:0,offer:false,gpu:null};
+const XLT={ua:0,mv:0,n:{picSkip:0,underSkip:0,mapSkip:0,mixFull:0,mixFew:0,mixSkip:0,sse:0,sseSkip:0,hdrSkip:0,ivSkip:0,vizSkip:0,fpsSkip:0},mt:0,mf:0,st:0,iv:0,vz:0,held:false,lg:{t:-1,v:true,last:0},low:0,offer:false,gpu:null};
 const XLT_P=[['Look','Lightest look','No glass, shadows, lights or animations.'],['Half','Half resolution','On a Retina Mac: 4 times fewer pixels. From the next start.'],
  ['Dpr','Pictures at normal resolution','Canvases draw 4 times fewer pixels on a Retina screen, at once.'],['Lights','No leftover lights','The light layers that Lightest leaves standing.'],['Fps','30 screen updates a second','Even frames instead of uneven ones.'],['Extras','No decorative extras','The same extras Live mode leaves out.'],
  ['Mix','Lighter Mixer','Other strips 15 a second while playing; selected strip and master 30.'],['Sse','Fewer stereoscopes','Selected track and master only, 15 a second.'],
@@ -42,6 +44,12 @@ function xltFew(){try{if(typeof mxoFew==='function')return mxoFew()}catch(e){}re
   if(now-XLT.mt<30){XLT.n.mixSkip++;return}XLT.mt=now;
   if(now-XLT.mf>=64){XLT.mf=now;XLT.n.mixFull++;return _d.apply(this,arguments)}
   const all=MXV,few=xltFew();XLT.n.mixFew++;MXV=few;try{return _d.apply(this,arguments)}finally{if(MXV===few)MXV=all}};if(window.drawMixer===_d)window.drawMixer=drawMixer}
+/* MixPic: the other strips' pictures (shared Mixer canvas, task MXC) are cleared and not drawn; their level bars still move */
+{const _g=mxcG;mxcG=function(cv){const r=_g.apply(this,arguments);if(!r||!xltOn('MixPic')||r.g===MXC.ng)return r;const id=cv&&cv.dataset&&cv.dataset.id;if(!id||id==='master'||id===selT||cv.classList.contains('ssec'))return r;
+  try{const R=MXC.r.get(cv);if(R){const g=MXC.g;g.restore();MXC.open=false;const dx=R.pin?0:(MXC.sl-MXC.ms.scrollLeft)*MXC.ks,k=MXC.k*(ZOOM||1);g.clearRect(R.x+dx,R.y,R.w*k,R.h*k)}}catch(e){}
+  XLT.n.picSkip++;if(!MXC.ng){const o=document.createElement('canvas');o.width=o.height=1;MXC.ng=o.getContext('2d')}return{g:MXC.ng,w:1,h:1}};if(window.mxcG===_g)window.mxcG=mxcG}
+/* Under: the arrangement behind an open Mixer redraws 15 a second (full rate while a button is held) */
+{const _a=drawArr;drawArr=function(phOnly){if(xltOn('Under')&&!XLT.held&&xltPlaying()){const w=document.getElementById('mixWin');if(w&&!w.hidden){const now=performance.now();if(now-XLT.ua<64){XLT.n.underSkip++;if(!phOnly)dirty=true;/* a full redraw waits for the next turn */return}XLT.ua=now}}return _a.apply(this,arguments)};if(window.drawArr===_a)window.drawArr=drawArr}
 /* Sse: 15 a second, no in-between frames, header screens only on the selected track (others cleared once) */
 {const _t=sseTick;sseTick=function(){if(!xltOn('Sse'))return _t.apply(this,arguments);const now=performance.now();if(now-XLT.st<64&&XLT.st){XLT.n.sseSkip++;return}XLT.st=now;XLT.n.sse++;return _t.apply(this,arguments)};if(window.sseTick===_t)window.sseTick=sseTick}
 {const _w=sseTween;sseTween=function(){if(xltOn('Sse'))return;return _w.apply(this,arguments)};if(window.sseTween===_w)window.sseTween=sseTween}
