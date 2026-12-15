@@ -285,6 +285,27 @@ function clvRecBar(){const bar=CLV.bar;if(!bar||bar.querySelector('[data-c="rl"]
   w.querySelector('[data-c="od"]').addEventListener('click',e=>{UI.clvOd=!UI.clvOd;try{saveUI()}catch(x){}clvOdPaint()});clvOdPaint()}
 function clvOdPaint(){const b=CLV.bar&&CLV.bar.querySelector('[data-c="od"]');if(!b)return;const on=!!UI.clvOd;b.classList.toggle('lit',on);b.setAttribute('aria-pressed',String(on))}
 {const _b=clvBuild;clvBuild=function(){const had=!!CLV.el,r=_b.apply(this,arguments);if(!had)try{clvRecBar()}catch(e){}return r}}
+/* ---- stage 4 + 5 (task CLV 4): between the views, and the Push box ----
+   In the arrangement, the song clips of a track that plays launcher clips are drawn faded (as Ableton greys them) until Back to
+   arrangement. The Clips bar gets "Record to song" (the launcher's record into the arrangement, task FT-F8c, ftF8cArm), lit while armed.
+   A Push 1 in Session mode shows its 8 x 8 window as a box on the grid (the track bank and the scene offset it scrolls). */
+function clvFaded(t,c){return clvOn()&&UI.clvFade!==false&&!!t&&!!c&&FTL8B.st.size>0&&FTL8B.st.has(String(t.id))&&c.start>=0&&t.clips.indexOf(c)>=0}
+{const _cc=drawClipC;drawClipC=function(g,t,c,G,w){if(!clvFaded(t,c))return _cc.apply(this,arguments);
+  const a=g.globalAlpha;g.globalAlpha=a*.32;try{return _cc.apply(this,arguments)}finally{g.globalAlpha=a}}}
+FTL8.subs.push(()=>{if(!clvOpen())dirty=true});
+function clvRecSong(){try{ftF8cArm()}catch(e){console.error('Fortuan clip view',e)}clvRsPaint()}
+function clvRsPaint(){const b=CLV.bar&&CLV.bar.querySelector('[data-c="rs"]');if(!b)return;const on=!!(FTL8C.arm||FTL8C.rec);if(b.classList.contains('lit')!==on){b.classList.toggle('lit',on);b.setAttribute('aria-pressed',String(on))}}
+{const _b=clvBuild;clvBuild=function(){const had=!!CLV.el,r=_b.apply(this,arguments);if(!had)try{const od=CLV.bar.querySelector('[data-c="od"]'),x=document.createElement('button');x.className='bt';x.dataset.c='rs';x.setAttribute('aria-pressed','false');
+  x.title='Record to song: while it is lit, every clip you launch is written into the arrangement when you stop (Undo removes it). Needs the song loop off.';x.textContent='Record to song';x.addEventListener('click',clvRecSong);(od||CLV.bar.querySelector('.sp')).after(x);clvRsPaint()}catch(e){}return r}}
+{const _d=clvDraw;clvDraw=function(){const r=_d.apply(this,arguments);try{clvRsPaint();clvPushBox()}catch(e){console.error('Fortuan clip view',e)}return r}}
+function clvPushWin(){const out=[];try{if(typeof CTL!=='object'||typeof pssClip!=='function')return out;for(const d of CTL.devs.values()){if(!d.prof||d.prof.id!=='push1'||!d.p1||(typeof ctlOff==='function'&&ctlOff(d))||!pssClip(d))continue;
+  const row=p1bRow(d).map(t=>String(t.id)),so=d.p1.so|0;out.push({row,so})}}catch(e){}return out}
+function clvPushBox(){const W=clvPushWin();CLV.pbK=JSON.stringify(W);if(!W.length||!CLV.geo)return;const g=CLV.g,{cw,gw,gh}=CLV.geo,T=clvCols(),D=CLV.dpr;g.setTransform(D,0,0,D,0,0);g.save();g.beginPath();g.rect(0,CLV_K.HR,gw,gh);g.clip();
+  for(const w of W){const ix=w.row.map(id=>T.findIndex(t=>String(t.id)===id)).filter(i=>i>=0);if(!ix.length)continue;const i0=Math.min(...ix),i1=Math.max(...ix),x=i0*cw-CLV.sx+1,y=CLV_K.HR+w.so*CLV_K.RH-CLV.sy+1;
+    g.strokeStyle='rgba(255,170,60,.9)';g.lineWidth=2;g.setLineDash([]);clvRR(g,x,y,(i1-i0+1)*cw-2,8*CLV_K.RH-2,7);g.stroke()}
+  g.restore()}
+/* the box follows the Push's arrows: pssPads runs on every Push session refresh; the grid is redrawn only when the window moved */
+try{const _pp=pssPads;pssPads=function(){const r=_pp.apply(this,arguments);try{if(clvOpen()&&JSON.stringify(clvPushWin())!==CLV.pbK)clvSoon()}catch(e){}return r}}catch(e){}
 FTL8.subs.push(()=>{clvSoon()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)clvRun()});
 window.CLV_HOOKS={rec:clvRecGo,recEnd:clvRecEnd,view:clvView,setView:clvSetView,draw:()=>clvDraw(),state:CLV,at:clvAt,geom:clvGeom,press:clvPress,set:clvSet,fa:clvFaSet,sceneKeep:clvSceneKeep};
