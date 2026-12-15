@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('audiolabDesktop', {
   splStatus: (t) => ipcRenderer.send('al:spl-status', String(t || '').slice(0, 80)), splDone: () => ipcRenderer.send('al:spl-done'),   // task SPW
   splWin: (() => { try { return !!ipcRenderer.sendSync('al:spl-on'); } catch (e) { return false; } })(),   // task SPW: the start-up splash window is up
   platform: process.platform,
+  sar: { status: () => ipcRenderer.invoke('al:sar-status'), arm: () => ipcRenderer.invoke('al:sar-arm'), settings: () => ipcRenderer.invoke('al:sar-settings'), relaunch: () => ipcRenderer.invoke('al:sar-relaunch') },   // task SAR: record computer audio (desktop/sar-capture.js)
   version: () => ipcRenderer.invoke('al:version'),
   files: { stat: (p) => ipcRenderer.invoke('al:file-stat', String(p)), read: (p, off, len) => ipcRenderer.invoke('al:file-read', String(p), +off || 0, +len || 0),
     saveDialog: (name, near) => ipcRenderer.invoke('al:save-dialog', String(name || ''), String(near || '')), openDialog: () => ipcRenderer.invoke('al:open-dialog'),

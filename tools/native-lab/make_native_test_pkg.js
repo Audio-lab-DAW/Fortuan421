@@ -20,7 +20,8 @@ p.description = b.copyright = SHOWN;
 // CFBundleName must stay the productName: Electron finds its helper apps by it ('<CFBundleName> Helper.app'; build 79 stopped at start with
 // another name). The Dock and Finder take CFBundleDisplayName (also written as InfoPlist.strings by afterPack.js).
 b.mac.extendInfo = Object.assign({}, b.mac.extendInfo, { CFBundleDisplayName: SHOWN, LSHasLocalizedDisplayName: true,
-  NSMicrophoneUsageDescription: SHOWN + ' needs audio input access to record and to list your audio output devices.' });
+  NSMicrophoneUsageDescription: SHOWN + ' needs audio input access to record and to list your audio output devices.',
+  NSAudioCaptureUsageDescription: SHOWN + ' records the sound this computer plays (YouTube, music apps) when you choose Computer audio as a track\'s input.' });   // task SAR: macOS 14.2+ Core Audio tap
 b.files = Array.from(new Set((b.files || []).concat(['rn-rename.js'])));
 // Ilja 15 Dec 2026: readable file names 'Fortuan-Apple-Silicon-<version>-Axolotl.zip' (release name from index.html RELEASE_NAME); Intel Macs 'Apple-Intel', Windows 'Windows-Setup'
 const RELN = ((/const RELEASE_NAME='([^']*)'/.exec(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')) || [])[1] || '').replace(/[^\w]+/g, '-');
