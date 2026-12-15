@@ -203,6 +203,35 @@ struct BusNode {
         for (size_t i = 0; i < chain->size(); i++) { ChainSlot& s = chain->slot(i); if (s.on && s.type == "chord") return static_cast<const midi::Chord*>(&s.dev->proc()); }
         return nullptr;
     }
+    // ---- task SNG3 (alengine 1.54): the Sing device. While the track is monitored (mode In; the page asks for it while Sing
+    // listens) its input, mono, goes through the on Sing's front before the instrument renders; the notes it finds go through
+    // nOn / nOff (so the Chord and followers act on them too) at the input sample where they were found, the Glide slide as
+    // control 4 (semitones; pitch bend +-2 for an instrument that does not take it). Monitoring off: everything ends. ----
+    int sgHeld = -1; bool sgBent = false;
+    midi::Sing* singDev() {
+        if (!chain) return nullptr;
+        for (size_t i = 0; i < chain->size(); i++) { ChainSlot& s = chain->slot(i); if (s.on && s.type == "sing") return static_cast<midi::Sing*>(&s.dev->proc()); }
+        return nullptr;
+    }
+    void singRun(const float* monIn, int monCh, int monStride, int Q, double sr, float* x) {
+        midi::Sing* sg = singDev();
+        auto emit = [&](int off, int kind, int pitch, double v) {
+            if (kind == 0) { nOn(off, pitch, v, -1, Q, sr); sgHeld = pitch; }
+            else if (kind == 1) { nOff(off, pitch, Q); if (sgHeld == pitch) sgHeld = -1; }
+            else { if (!inst->control(4, 0, v)) inst->control(2, 0, std::max(-1.0, std::min(1.0, v / 2))); sgBent = v != 0; }
+        };
+        const bool listen = sg && monIn && monOn && !monAdd;
+        if (!listen) {
+            if (sg && sg->front.active) sg->front.stop(emit);
+            else if (!sg && (sgHeld >= 0 || sgBent)) { if (sgHeld >= 0) emit(0, 1, sgHeld, 0); if (sgBent) emit(0, 2, 0, 0.0); }
+            return;
+        }
+        if (sg->front.sr != sr) sg->front.make(sr);   // only when the rate differs from the one it was built for
+        sg->take(emit);
+        const bool k0 = monC0 < monCh, k1 = monC1 < monCh && monC1 != monC0;
+        for (int i = 0; i < Q; i++) { const float* f = monIn + (size_t)i * monStride; x[i] = k0 && k1 ? .5f * (f[monC0] + f[monC1]) : k0 ? f[monC0] : k1 ? f[monC1] : 0.f; }
+        sg->front.process(x, Q, emit);
+    }
     void chordEmit(long at, int kind, int pitch, double vel, long len, int Q) {   // at: frames from the next process()'s start
         if (at < Q || chs.nq >= ChordState::kQ) { const int off = (int)std::max(0L, std::min(at, (long)Q - 1));
             if (kind) inst->noteOn(off, pitch, vel, len); else inst->noteOff(off, pitch); return; }
@@ -610,6 +639,7 @@ struct BusGraph {
                 if (nd.instByp) continue;
                 if (e.on == 2) nd.inst->control(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOn(off, e.pitch, e.vel, e.len, Q, sr); else nd.nOff(off, e.pitch, Q);   // task NB FX run 48: through the Chord
             }
+            if (!nd.instByp) nd.singRun(monIn, monCh, monStride, Q, sr, w[3]);   // task SNG3: the Sing device's notes
             nd.chordFlush(Q);
             if (nd.instByp) { for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f; } else
             { if (!tmW.empty()) nd.inst->setTempo(ctx.bpm);   // task NB tempo

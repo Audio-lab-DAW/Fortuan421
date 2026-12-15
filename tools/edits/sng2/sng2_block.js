@@ -49,7 +49,9 @@ function sgdDraw(g,w,h,f){vbg(g,w,h);const t=sgdTrack(f),on=SGD.f===f;if(f.p._li
  const line=(k,col,lw)=>{g.strokeStyle=col;g.lineWidth=lw;g.beginPath();let open=false;for(const x of tr){if(x[0]<now-3)continue;if(x[k]>0){const y=Y(x[k]);open?g.lineTo(X(x[0]),y):g.moveTo(X(x[0]),y);open=true}else open=false}g.stroke()};
  line(1,'rgba(255,255,255,.45)',1);line(2,'#3ecf8e',3);
  if(SGD.cur){const p=SGD.cur.q;txt(g,FTVCN[((p%12)+12)%12]+Math.floor(p/12-1),w-10,14,'#fff',12,'right')}
- const sr=ctx.sampleRate||48000,lat=Math.round(((ctx.baseLatency||0)+(ctx.outputLatency||0))*1000);txt(g,'Listening · voice to sound about '+(lat+(SGD.RESP[f.p.resp]||[2])[0]*4+14)+' ms in the browser'+(typeof nbLiveOk==='function'&&t&&nbLiveOk(t)?' (421Thalamus plays it)':''),10,h-5,'rgba(255,255,255,.35)',8)}
+ txt(g,sgdLatText(f,t),10,h-5,'rgba(255,255,255,.35)',8)}
+/* the read-out under the trace (task SNG3 replaces it while 421Thalamus hears the voice itself) */
+function sgdLatText(f,t){const lat=Math.round(((ctx.baseLatency||0)+(ctx.outputLatency||0))*1000);return'Listening · voice to sound about '+(lat+(SGD.RESP[f.p.resp]||[2])[0]*4+14)+' ms in the browser'+(typeof nbLiveOk==='function'&&t&&nbLiveOk(t)?' (421Thalamus plays it)':'')}
 ND('sing',{name:'Sing',vw:560,midi:1,grp:['MIDI','#b583ff'],desc:'Sing or hum and the track\'s instrument plays your voice live: put Sing on an instrument track, choose its instrument, press Listen',
  hint:'Listen turns the microphone on · Instrument… changes what your voice plays · Glide lets the sound follow every bend of your voice',
  logo:['#3ecf8e','#b583ff','<rect x="18" y="6" width="12" height="20" rx="6" fill="none" stroke-width="2.4"/><path d="M12 22a12 12 0 0 0 24 0M24 34v6M18 40h12" stroke-width="2.4" fill="none"/>','SING'],

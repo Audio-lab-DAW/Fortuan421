@@ -112,6 +112,7 @@ void registerCoreDevices() {
     deviceRegistry()["measure"] = mk<tap::Measure>();
     // task NB FX run 48: the MIDI devices (notes before the instrument; the sound passes through)
     deviceRegistry()["chord"] = mk<midi::Chord>();
+    deviceRegistry()["sing"] = mk<midi::Sing>();   // task SNG3: the Sing device (alengine 1.54)
     deviceRegistry()["arp"] = mk<midi::Pass>();
     deviceRegistry()["mutil"] = mk<midi::Pass>();
     deviceRegistry()["bnotes"] = mk<midi::Pass>();
