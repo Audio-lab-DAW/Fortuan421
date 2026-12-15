@@ -4,6 +4,8 @@
    the main window appears and the splash fades out. Off with AL_SPLWIN=0. Not shown in hidden test runs. */
 const path = require('path');
 let spl = null, fading = false, afterCb = null, held = null, doneEarly = false, shownAt = 0;
+const HOLD_AFTER = 1000;   // Ilja, 15 Dec 2026: after the real loading is done the splash stays 1 s more, then dives
+let holdTimer = null;
 const MIN_SHOW = 2000;   // Ilja, 15 Dec 2026: the splash stays visible at least 2 s, so it can be seen and screenshotted
 const W = 1040, H = 660;   // task SPZ (Ilja, 15 Dec 2026: splash too big on the MacBook Pro): card 960x600 + room for the dive; never more than 80% of the screen
 function on() { return !!spl && !spl.isDestroyed(); }
@@ -48,6 +50,8 @@ function done(mainWin) {
   if (!mainWin || mainWin.isDestroyed()) return;
   if (on() && !fading) { const left = shownAt ? MIN_SHOW - (Date.now() - shownAt) : MIN_SHOW; if (left > 0) { setTimeout(() => done(mainWin), left + 20); return; } }
   if (held) { doneEarly = true; held = null; }
+  if (on() && !fading && !mainWin.__splHeld) { mainWin.__splHeld = true; holdTimer = setTimeout(() => { holdTimer = null; done(mainWin); }, HOLD_AFTER); return; }   // one setTimeout, no loop
+  if (holdTimer) return;
   if (!on() || fading) { if (!mainWin.isVisible()) mainWin.show(); return; }
   fading = true;
   try { spl.setAlwaysOnTop(true); } catch (e) { /* ignore */ }
