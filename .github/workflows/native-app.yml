@@ -595,10 +595,14 @@ jobs:
           # follows the latest FULL release), created last so it is the top entry of the Releases page.
           # task NB build retry: a release that already exists (a half-finished earlier try or run) is completed instead
           # task RN (the user: "everything sequential"): the newest build is the full release marked Latest; GitHub then takes Latest off the one before
-          finish() { al_gh release upload "$T" "$Z" $G "$M" $W $XZ $XG --clobber && al_gh release edit "$T" --draft=false --prerelease=false --latest --title "$(cat title.txt)" --notes-file notes.txt; }
+          # readable names on the Releases page (display labels only; the file names stay, the updater and the feed read those)
+          ASSETS=(); lab() { [ -n "$1" ] && ASSETS+=("$1#$2"); return 0; }
+          lab "$Z" "Fortuan Apple Silicon (update zip)"; lab "$G" "Fortuan Apple Silicon (installer)"; lab "$M" "Fortuan update feed"
+          lab "$W" "Fortuan Windows (installer)"; lab "$XZ" "Fortuan Apple Intel (update zip)"; lab "$XG" "Fortuan Apple Intel (installer)"
+          finish() { al_gh release upload "$T" "${ASSETS[@]}" --clobber && al_gh release edit "$T" --draft=false --prerelease=false --latest --title "$(cat title.txt)" --notes-file notes.txt; }
           if al_gh release view "$T" --json tagName > /dev/null 2>&1; then
             echo "release $T exists already: uploading its files again"; finish
-          elif ! al_gh release create "$T" --latest --title "$(cat title.txt)" --notes-file notes.txt --target "$S" "$Z" $G "$M" $W $XZ $XG; then
+          elif ! al_gh release create "$T" --latest --title "$(cat title.txt)" --notes-file notes.txt --target "$S" "${ASSETS[@]}"; then
             sleep 10
             al_gh release view "$T" --json tagName > /dev/null 2>&1 || { echo "::error title=publish::the release $T could not be created (see the gh lines above)"; exit 1; }
             echo "release $T was half made by the failed try: completing it"; finish
