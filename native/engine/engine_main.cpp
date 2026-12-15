@@ -158,6 +158,10 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.52 (task CX-E3, 15 Dec, Cortex's third engine stage): v2 models (wavetable + shaper layers, 150 outputs), the
+//   performer for MIDI voices (built-in "<name>.perf", a file's "<name>.perf.cortex" next to it), Layers lw ls wpos sdrive, the
+//   4-model map (mc md mapx mapy; scenes may give "mcfile"/"mdfile"). Report [44..50]: flags, wavetable and shaper dB, map
+//   weights (docs/cortex-engine.md). "caps" says "cortexV2":true. Check native/instruments/tests/cortex_check.cpp.
 // alengine 1.51 (task CX-E2, 15 Dec, Cortex's second engine stage): audio in. With "src" Audio (or Sidechain: the track's own
 //   input until instruments get a key input) Cortex listens to the track (Effect mode: its clips or buffer; or the monitored
 //   input): resampled to 16 kHz, the Live tracker (two periods + one frame; "low" Off: 150 Hz and up) or the Studio tracker
@@ -3449,7 +3453,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.51\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.52\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -3609,7 +3613,7 @@ static int run() {
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "mpe") { const std::string r = queueMpe(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NP 23, live MPE
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true}");   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true}");   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
         else if (c == "cin") {   // task NP 29 (alengine 1.14): the count-in's clicks for the next 'play'
             std::string e; bool ok = true; al::np::CinSet* S = nullptr;
             if (m.has("on") && !m.flag("on")) NPC.put(nullptr);

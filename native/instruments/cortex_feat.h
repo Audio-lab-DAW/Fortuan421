@@ -195,7 +195,8 @@ struct Tracker {
                 }
                 F.bp[i] = bj; dk[i] = bt + F.s[i].cost; mn = std::min(mn, dk[i]);
             }
-            for (int i = 0; i < F.n; i++) D_[i] = dk[i] - mn; Dn_ = F.n;
+            for (int i = 0; i < F.n; i++) D_[i] = dk[i] - mn;
+            Dn_ = F.n;
         }
         sfN_++;
         if (sfN_ > kLag) {   // decide frame sfN_-1-kLag from this frame's cheapest state

@@ -291,6 +291,14 @@ plain curves of CX-E1 stay as the fallback for models without a performer); morp
 `cortex_check.cpp` against `refs/v2/*.cxref` (tolerances in their headers) and `*.perf.cxref`. CPU per voice measured on
 Apple Silicon and x64, written in the PR. One alengine number from the coordinator. Block P applies.
 
+**CX-E3 result (15 Dec, alengine 1.52).** `cortex_layers.h`: v2 control frames, the wavetable (2048 table per frame, one
+complex FFT of 1024), the shaper with per-frame DC, the blend of up to 4 models, the performer's note inputs. Against refs/v2:
+every layer within 2e-6 (tolerance 1e-3), seven performers within 1e-4 cents. Built in: own-device v2 models and their
+performers (+2.9 MB); NSynth instruments wait for the download store (shell + page stage, not built yet). The performer also
+plays the v1 built-ins. Finding: the performer's pitch output was trained 8.33 x too small (performer.py targets()); the
+engine multiplies by 100/12, CX-L2b should fix the target. v2 + performer costs 1.1 to 1.2 % of a core per voice (Light 1.0 %,
+cloud x64). Report [44..50] for CX-U2 (docs/cortex-engine.md). v2 models still play 6 to 10 dB quieter than v1 (CX-L2b).
+
 **CX-E4 (Opus, engine build 4).** The room (7.5: uniform partitioned FFT convolution per device, Room and `rsize` knobs; Light
 may cut the impulse to 0.15 s) and the body insert (String waveguide, Struck modal body) as the first parts of
 `native/instruments/phy_kit.h`. Block P applies.

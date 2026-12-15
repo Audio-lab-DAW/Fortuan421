@@ -262,7 +262,7 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             // ---- end task NI ----
             // ---- task CX-E1: Cortex's own models of a project ("mafile"/"mbfile": a .cortex the shell writes next to the scene,
             // named relative to it like an audio clip): handed over as absolute paths; the instrument loads and keeps them
-            if (preset == "cortex") for (const char* k : {"ma", "mb"}) {
+            if (preset == "cortex") for (const char* k : {"ma", "mb", "mc", "md"}) {   // mc, md: task CX-E3 (the map)
                 const JValue& f = n["inst"][std::string(k) + "file"];
                 if (f.t == JValue::String && !f.s.empty()) b.inst->setText(std::string(k) + "path", sceneRel(dir, f.s));
             }

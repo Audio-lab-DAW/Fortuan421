@@ -134,15 +134,17 @@ struct NoiseShared {
 // kept in [0, 2 pi)); y += sum_k A_k sin(k phi), by the Chebyshev recurrence s_k = 2 cos(phi) s_{k-1} - s_{k-2} in double, the
 // samples side by side so the compiler can use vector lanes. K = the highest harmonic that is not zero in either frame.
 inline void harmonics(double& phi, double fa, double fb, const float* Ha, const float* Hb, int K, double t0, double dt, int n,
-                      double sr, float* out) {
+                      double sr, float* out, double* phiOut = nullptr, double* tOut = nullptr) {
     double t[64], c2[64], sp[64], sc[64], y[64];
     const double w = kTwoPi / sr;
     for (int i = 0; i < n; i++) {
         t[i] = t0 + i * dt;
         phi += w * (fa + (fb - fa) * t[i]);
         if (phi >= kTwoPi) phi -= kTwoPi; else if (phi < 0) phi += kTwoPi;
+        if (phiOut) phiOut[i] = phi;
         sc[i] = std::sin(phi); c2[i] = 2 * std::cos(phi); sp[i] = 0; y[i] = 0;
     }
+    if (tOut) for (int i = 0; i < n; i++) tOut[i] = t[i];
     for (int k = 0; k < K; k++) {
         const double a = Ha[k], da = (double)Hb[k] - Ha[k];
         for (int i = 0; i < n; i++) {
