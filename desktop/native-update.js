@@ -394,14 +394,16 @@ function readLast() {
     lastInstall = { kind: st.kind, from: st.from, to: st.to, at: st.at, result }; } catch (e) { lastInstall = null; }
   return lastInstall;
 }
-const isNativeTest = (name) => /Native Test|Fortuan 4[-:]2[-:]1 Alpha/.test(String(name || ''));   // task RN: and the new app
+// task FUP2 (15 Dec 2026): since 14 Dec the shown name is just 'Fortuan' (rn-rename.js NAME), so the name test must accept it too; without it every shell built after that took no full update at all (page updates only)
+const isNewName = (name) => /^\s*Fortuan\s*$|Fortuan 4[-:]2[-:]1 Alpha/i.test(String(name || ''));
+const isNativeTest = (name) => /Native Test/.test(String(name || '')) || isNewName(name);   // task RN: and the new app
 
 // main.js: setup({ ipcMain, app, pageVersion: () => liveVer, name: () => relName() }). Only the Native Test app looks at the feed; the
 // Developer Release answers { nativeTest: false } and keeps its own page and installer updates.
 let last = null;
 function setup(h) {
   H = h;
-  try { useFeed(/Fortuan 4[-:]2[-:]1 Alpha/.test(String(h.name ? h.name() : ''))); } catch (e) { /* the old feed */ }   // task RN
+  try { useFeed(isNewName(h.name ? h.name() : '')); } catch (e) { /* the old feed */ }   // task RN
   /* task UPD2 b: the size of the installed app (the Updates window shows it quietly), walked once and kept */
   let appSz = 0, appSzJob = null;
   const walkSize = async (dir) => { let t = 0; for (const x of await fs.promises.readdir(dir, { withFileTypes: true })) { const p = path.join(dir, x.name); try { if (x.isDirectory()) t += await walkSize(p); else if (x.isFile()) t += (await fs.promises.stat(p)).size; } catch (er) { /* ignore */ } } return t; };
