@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     pg.route('https://app.test/**', alsong(lambda r: r.fulfill(body=src, content_type='text/html')))
     pg.goto('https://app.test/'); pg.wait_for_function('()=>window.AudioLab&&window.AudioLab.version', timeout=180000); pg.wait_for_timeout(5000)
     d = pg.evaluate('''()=>{SFB.open();SFB.show('general','dev');const b=document.getElementById('bmkDev');const st=document.getElementById('bmkStart'),cu=document.querySelector('#bmkDev details.bmkCust');const r={start:!!(st&&st.getClientRects().length),cust:!!(cu&&!cu.open),std:BMK_HOOKS.state().STD(),vis:!!(b&&b.getClientRects().length),subs:[...document.querySelectorAll('#sfbSub .sfbS')].map(x=>x.textContent)};document.getElementById('setDone').click();return r}''')
-    check(d['start'] and d['cust'] and d['std']['size'] == 'all' and len(d['std']['passes']) == 8 and d['std']['mix'] and d['std']['trace'] == 'size', 'one Start button for the standard run, custom choices folded away')
+    check(d['start'] and d['cust'] and d['std']['size'] == 'all' and len(d['std']['passes']) == 8 and d['std']['mix'] and d['std']['trace'] == 'every', 'one Start button for the standard run, custom choices folded away')
     check(d['vis'] and d['subs'][-1] == 'Developer', 'Developer is the last sub-page of General and shows the run box ' + json.dumps(d))
     for sz, n in (('light', 8), ('normal', 24), ('heavy', 64)):
         k = pg.evaluate('(s)=>BMK_HOOKS.make(s).tracks.length', sz); check(k == n, f'{sz}: {k} tracks')
