@@ -28,5 +28,7 @@ rep("for(const x of D.querySelectorAll('[data-phpg]'))x.classList.toggle('on',+x
     "for(const x of D.querySelectorAll('[data-phpg]'))x.classList.toggle('on',+x.dataset.phpg===k);try{LSP_HOOKS.refresh()}catch(e){}/* task KRW: the new tab's dial screens take their light */});")
 # Ilja 15 Dec 05:52: a lit button (Mono) lit the old round well of every dial that is not in a row screen (a light ring round the dial). Dials take no light of their own any more; only a screen's sides do.
 rep("['.kn>svg',-2.5", "['.kn>svg',0")
+# Ilja 15 Dec 05:34: the screens are 1 px deeper: the lit wall band is as wide as the wall is drawn (KRWW 2.5)
+rep("el.classList.contains('krwR')?1.5/* task KRW: the row screen's wall, as wide as it is drawn */","el.classList.contains('krwR')?2.5/* task KRW: the row screen's wall, as wide as it is drawn */")
 open(P, 'w', encoding='utf8').write(s)
 print('ok')
