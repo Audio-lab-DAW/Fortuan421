@@ -9240,7 +9240,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.539',BUILD='15 December 2026';
+const VERSION='1.540',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -20763,7 +20763,7 @@ bootRun=async function(){const el=SPL&&SPL.el;if(!el)return;el.onclick=null;cons
   clearTimeout(safety);BOOTU.ms=performance.now()-T0;if(SPL&&SPL.el===el){bootClean();hideSplash()}spwDone()};
 /* task SPW: the start steps go to the app's splash window; when they are done the main window shows and the splash window fades */
 function spwSay(t){try{const c=document.querySelector('#splash.spw .spwc .s');if(c)c.textContent=t+(t==='Ready'?'':'…')}catch(e){}try{const d=window.audiolabDesktop;if(d&&d.splWin&&d.splStatus)d.splStatus(t)}catch(e){}}
-function spwDone(){try{const d=window.audiolabDesktop;if(!d||!d.splWin)return;if(SPL&&SPL.el.classList.contains('ld'))hideSplash();if(d.splDone)d.splDone()}catch(e){}setTimeout(()=>document.documentElement.classList.remove('splw'),900)}
+function spwDone(){try{const d=window.audiolabDesktop;if(!d||!d.splWin)return;window.__spwSeen=true;if(SPL&&SPL.el.classList.contains('ld'))hideSplash();if(d.splDone)d.splDone()}catch(e){}setTimeout(()=>document.documentElement.classList.remove('splw'),900)}
 
 /* ===== v0.196: device layout with side headers (task T) =====
    Every instrument, effect, MIDI effect and analyser (in the panel and in pinned windows) is laid out after duLayout and pinButtons:
@@ -76918,7 +76918,7 @@ try{pxExWatch()}catch(e){console.error('task PX 2a',e)}
    in UI.spwFade (1 soft fade, 2 dive in, 3 sink, 4 dissolve, 5 iris to the eye, 6 water drains, 7 open up). spwPreview(n) plays one.
    Short CSS transitions on one element, nothing runs afterwards. Edit script: tools/edits/spw/spw_edit.py ===== */
 const SPW_CARD='<div class="spwc"><div class="t"><h1>Fortuan<sup>4<i>:</i>2<i>:</i>1</sup></h1><div class="v">VERSION <span class="spv"></span></div><div class="r"><b>AXOLOTL</b><span>·</span><span>ALPHA</span></div></div><div class="s">Starting Fortuan…</div></div>',SPW_FADES={1:'Soft fade',2:'Dive in',3:'Sink',4:'Dissolve',5:'Iris to the eye',6:'Water drains',7:'Open up'};
-{const _ss=showSplash;showSplash=function(about){const r=_ss.apply(this,arguments);try{const el=SPL&&SPL.el;if(el&&!about&&el.classList.contains('ld')&&!el.querySelector('.spwc')){el.classList.add('spw');el.insertAdjacentHTML('beforeend',SPW_CARD);const v=el.querySelector('.spwc .spv');if(v)v.textContent=VERSION;if(el.classList.contains('pv')){const c=el.querySelector('.spwc .s');if(c)c.textContent='Ready'}}}catch(e){}return r}}
+{const _ss=showSplash;showSplash=function(about){/* task SPZ (Ilja, 15 Dec 2026): in the app the start splash is the splash window only; no page splash again after it (project open, new tab, soft reboot) */try{if(!about&&window.audiolabDesktop&&(window.audiolabDesktop.splWin||window.__spwSeen))return}catch(e){}const r=_ss.apply(this,arguments);try{const el=SPL&&SPL.el;if(el&&!about&&el.classList.contains('ld')&&!el.querySelector('.spwc')){el.classList.add('spw');el.insertAdjacentHTML('beforeend',SPW_CARD);const v=el.querySelector('.spwc .spv');if(v)v.textContent=VERSION;if(el.classList.contains('pv')){const c=el.querySelector('.spwc .s');if(c)c.textContent='Ready'}}}catch(e){}return r}}
 function spwHand(dx,dy,w,h,zf,fx){try{const k=(+zf||1)*(+ZOOM||1),old=document.getElementById('spwHand');if(old)old.remove();
   const W=innerWidth,H=innerHeight;let x=dx/k,y=dy/k,ww=w/k,hh=h/k;if(!(ww>0&&hh>0))return false;if(x<-ww*.25||y<-hh*.25||x+ww>W+ww*.25||y+hh>H+hh*.25){x=(W-ww)/2;y=(H-hh)/2}
   const n=+(fx||(typeof UI==='object'&&UI.spwFade))||2;const t=document.createElement('div');t.innerHTML=SPW_CARD;const c=t.firstChild;c.id='spwHand';c.classList.add('fx'+(SPW_FADES[n]?n:1));
