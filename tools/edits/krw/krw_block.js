@@ -50,7 +50,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
         /* all in the first dial's own pixels, from exact boxes (offsetTop rounds to whole pixels: the value screen came out a pixel off) */
         for(const o of R.m){const k=o.k,sp=k.querySelector(':scope>span'),op=k.querySelector(':scope>output'),v=k.querySelector(':scope>svg');
           const src=sp.getBoundingClientRect(),SH=src.height/ks,sfs=parseFloat(getComputedStyle(sp).fontSize)||11,sbl=Y(src.bottom)-((SH-sfs)/2+sfs*.2)-(k._krwL||0);lb=Math.max(lb,sbl);lt=Math.min(lt,sbl-.72*sfs);L.push([o,sbl]);
-          const orc=op.getBoundingClientRect(),H=orc.height/ks,fs=parseFloat(getComputedStyle(op).fontSize)||11,fb=Y(orc.bottom)-((H-fs)/2+fs*.2)-(k._krwV||0);gb=Math.max(gb,fb);gt=Math.min(gt,fb-.72*fs);V.push([o,fb]);
+          const orc=op.getBoundingClientRect(),H=orc.height/ks,fs=parseFloat(getComputedStyle(op).fontSize)||11,fb=Y(orc.bottom)-((H-fs)/2+fs*.2)-(k._krwV||0);gb=Math.max(gb,fb);gt=Math.min(gt,fb-.72*fs);V.push([o,fb,(H-fs)/2+fs*.2]);
           const vr=v.getBoundingClientRect(),s0=k._krwSc||1,c0=Y((vr.top+vr.bottom)/2)-(k._krwY||0);
           let t=1e9,u=-1e9;for(const c of v.children){const r=c.getBoundingClientRect();if(r.width+r.height>0){t=Math.min(t,r.top);u=Math.max(u,r.bottom)}}
           if(t<u){const y0=k._krwY||0,m=(Y(t)+Y(u))/2-y0;ih=Math.max(ih,(Y(u)-Y(t))/s0);C.push([o,c0+(m-c0)/s0,c0])}}
@@ -62,7 +62,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
           pt=KRWW+.5+1,pb=KRWW+.5+2/* Ilja 02:18: 1 px more room above the ring, 2 px below */,sc=ih?Math.max(.8,Math.min(1.1,(dh-pt-pb)/ih)):1,cc=(dt+pt+db-pb)/2+.5;
         if(C.length===R.m.length){g.d={y:+dt.toFixed(2),h:+dh.toFixed(2)};g.v={y:+vt2.toFixed(2),h:+vh.toFixed(2)};const set=(k,key,cssv,y)=>{y=+y.toFixed(2);if(k[key]!==y){k[key]=y;k.style.setProperty(cssv,y+(cssv==='--krwS'?'':'px'))}};
           for(const [o,m,c0] of C){set(o.k,'_krwSc','--krwS',sc);set(o.k,'_krwY','--krwY',cc-(c0+sc*(m-c0)))}
-          for(const [o,f] of V)set(o.k,'_krwV','--krwV',vc-(f-gh/2));
+          for(const [o,f,tb] of V){set(o.k,'_krwV','--krwV',vc-(f-gh/2));set(o.k,'_krwTb','--krwTb',tb)}
           for(const [o,f] of L)set(o.k,'_krwL','--krwL',lh-f)}}
       return g});
     plan.push({p,geo});sig+=geo.map(g=>g.x+','+g.y+','+g.w+','+g.h+'/'+g.m.length+(g.d?'s'+g.d.y+','+g.d.h+','+g.v.y+','+g.v.h:'')).join(';')+'|'}
@@ -208,5 +208,24 @@ document.addEventListener('pointerdown',()=>{try{KRW.g0=cd&&cd.C?cd.C.get():null
    'text-align:center;white-space:nowrap;color:rgba(236,238,244,.62);pointer-events:none;opacity:0;transform:translate(-50%,3px) scale(.7);transition:transform 220ms '+E+',opacity 120ms linear;z-index:1}'+
   W+'.krwTn>i.krwDl{opacity:1;transform:translate(-50%,0) scale(1)}'+
   'html body.fxmin #fxin .kn.krw2>i.krwDl{transition:none}@media (prefers-reduced-motion:reduce){'+W+'>i.krwDl{transition:none}}';
+ document.head.appendChild(st)}
+/* Ilja (15 Dec 02:20): the scrolling ticks of the transport clocks, under each dial value: they scroll when the dial moves, with the clock
+   ticks' own physics (lfTk: the distance still to go eased by .22 a frame, at most 3 px a frame, at most 36 px behind). The strip is the
+   value's ::after and the reflection's copy has the same strip (b::after), so the ticks show in the bottom wall with the value. The offset
+   is written on those two elements only (no inherited variable on the dial), and only while a strip still moves: nothing runs at rest. */
+const KRWT={on:new Set(),q:0,K:240};
+function krwTkStep(){KRWT.q=0;for(const k of KRWT.on){let p=k._krwTp||0;const st=Math.abs(p)<.05?p:Math.max(-3,Math.min(3,p*.22));p-=st;k._krwTp=p;k._krwTx=((k._krwTx||0)+st)%20;
+    const v=(-(((k._krwTx%20)+20)%20)).toFixed(2)+'px';if(k._krwTv!==v){k._krwTv=v;const o=k._krwO||k.querySelector(':scope>output');if(o)o.style.setProperty('--krwTx',v);const b=k._krwM&&k._krwM.firstElementChild;if(b)b.style.setProperty('--krwTx',v)}
+    if(!p)KRWT.on.delete(k)}
+  if(KRWT.on.size&&!KRWT.q){KRWT.q=1;(window.pcuFirst||requestAnimationFrame)(krwTkStep)}}
+function krwTk(k,n){if(!k.classList.contains('krw2')||!isFinite(n))return;const tg=n*KRWT.K;if(k._krwTg==null){k._krwTg=tg;return}if(tg===k._krwTg)return;
+  k._krwTp=Math.max(-36,Math.min(36,(k._krwTp||0)+tg-k._krwTg));k._krwTg=tg;KRWT.on.add(k);if(!KRWT.q){KRWT.q=1;(window.pcuFirst||requestAnimationFrame)(krwTkStep)}}
+{const _h=krwHk;krwHk=function(el,n,C){_h(el,n,C);try{krwTk(el,n)}catch(e){}};window.krwHk=krwHk}
+{const st=document.createElement('style');st.id='krwTkCss';const W='html body:not(.krwOff) #fxin .krwP>.kn.krw2',
+  T='background:linear-gradient(90deg,rgba(255,255,255,.5) 0 1px,transparent 1px) var(--krwTx,0px) 100%/20px 2.5px repeat-x,linear-gradient(90deg,rgba(255,255,255,.26) 0 1px,transparent 1px) var(--krwTx,0px) 100%/5px 1.5px repeat-x;'+
+    '-webkit-mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)';
+ st.textContent=W+'>output::after{content:"";position:absolute;left:-2px;right:-2px;bottom:calc(var(--krwTb,2px) - 4px);height:2.5px;pointer-events:none;'+T+'}'+
+  W+'>i.krwMw>b::after{content:"";position:absolute;left:-2px;right:-2px;bottom:calc(var(--krwTb,2px) - 4px);height:2.5px;'+T+'}'+
+  'html body.fxmin #fxin .kn.krw2>output::after{opacity:.7}';
  document.head.appendChild(st)}
 /* ===== end task KRW ===== */
