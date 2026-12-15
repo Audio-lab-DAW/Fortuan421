@@ -6,7 +6,7 @@
 # 4. one right-click on a line removes it
 # 5. old piled markers are merged by the once-a-second warp check
 # 6. (stage 2) a right-click that slips 6 px still removes the marker; Scissors do nothing in the warp view; closing an untouched view leaves no draft
-# 8. (stage 3) the bar has Markers on hits (as many markers as hits shown) and Find hits shows its sensitivity
+# 8. (stage 3/10) one Find Hit Markers button: markers on the shown hits, then the Sensitivity slider under it moves them live
 # 9. (stage 4) warp on with nothing moved: Smooth, Beats and Re-Pitch give the source back; Complex never goes over the source peak
 # 10. (stage 5) Beats Preserve/Loop/Envelope, Texture and Smooth grain size render (right length, no NaN, not silent); Quantize 1/16 triplets at 50 %
 # 11. (stage 6/7) the warped track grows taller once on opening, steady, back on close; moving one marker renders only around it, and the result matches a full render
@@ -91,9 +91,14 @@ with sync_playwright() as p:
   nr=ev("__n");ck('five quick edits: fewer renders than edits (%d), the last edit rendered'%nr,nr<=3 and ev("WARPBUF.has(warpKey(WZ.c))"))
   # stage 3
   ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.hs=.2;WZ.sgK='';changed(false);WZ.bk='';wzBarPaint()})()");pg.wait_for_timeout(200)
-  lab=ev("(document.querySelector('#wzBar [data-wz=hits]')||{}).textContent||''");ck('Find hits shows the sensitivity (%s)'%lab,lab.endswith('20%'))
-  shown=ev("WZ_HOOKS.sug(WZ.c).length");pg.click('#wzBar [data-wz=mk]',force=True);pg.wait_for_timeout(200)
-  ck('Markers on hits adds a marker on each shown hit (%d shown)'%shown,len(geo()['pts'])-2==shown)
+  ev("wzHpClose();WZ.bk='';wzBarPaint()");lab=ev("(document.querySelector('#wzBar [data-wz=hits]')||{}).textContent||''");ck('one button: Find Hit Markers (%s), no second button'%lab,lab=='Find Hit Markers' and not ev("!!document.querySelector('#wzBar [data-wz=mk]')"))
+  shown=ev("WZ_HOOKS.sug(WZ.c).length");pg.click('#wzBar [data-wz=hits]',force=True);pg.wait_for_timeout(200)
+  ck('Find Hit Markers adds a marker on each shown hit (%d shown)'%shown,len(geo()['pts'])-2==shown)
+  lab=ev("(document.querySelector('#wzBar [data-wz=hits]')||{}).textContent||''");ck('...then reads Find hits with the sensitivity (%s) and the Sensitivity slider is open under it'%lab,lab.endswith('20%') and ev("!WZ.hp.hidden&&WZ.hp.innerText.startsWith('Sensitivity')"))
+  n0=len(geo()['pts']);ev("(()=>{const I=WZ.hp.querySelector('input');I.value=60;I.dispatchEvent(new Event('input'))})()");pg.wait_for_timeout(200);n1=len(geo()['pts'])
+  ck('the markers follow the slider (%d -> %d)'%(n0,n1),n1>n0 and n1-2==ev("WZ_HOOKS.sug(WZ.c).length"))
+  ev("(()=>{const I=WZ.hp.querySelector('input');I.value=20;I.dispatchEvent(new Event('input'))})()");pg.wait_for_timeout(200);ck('...and back (%d)'%len(geo()['pts']),len(geo()['pts'])==n0)
+  ev("wzHpClose()")
   # stage 4
   for m in ('','beats','pitch','cx'):
     ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);if('%s')c.warp.mode='%s';else delete c.warp.mode;c.warp.mp=1;changed(false);warpRun(c)})()"%(m,m))
@@ -143,7 +148,7 @@ with sync_playwright() as p:
     if m in ('beats','pitch'):ck('%s: same loudness as a full render (within %.1f dB per 20 ms)'%(m,db['env']),db['env']<3)
   ev("UI.wfxPart=undefined")
   ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.pts.splice(1,0,{s:1.1234,b:2.2468},{s:3.3456,b:6.6912});c.warp.hs=.2;WZ.sgK='';changed(false);WZ.bk='';wzBarPaint()})()");shown=ev("WZ_HOOKS.sug(WZ.c).length")
-  pg.click('#wzBar [data-wz=mk]',force=True);pg.wait_for_timeout(200);r=geo()
+  ev("wzHpClose()");pg.click('#wzBar [data-wz=hits]',force=True);pg.wait_for_timeout(200);r=geo();ev("wzHpClose()")
   ck('Markers on hits replaces every marker with the shown hits (%d markers, %d shown)'%(len(r['pts'])-2,shown),len(r['pts'])-2==shown and not any(abs(q["s"]-1.1234)<1e-6 for q in r['pts']))
   # stage 8: Tones
   r=json.loads(ev("""(()=>{const sr=44100,dur=6,n=dur*sr,x=new Float32Array(n);for(let i=0;i<n;i++){const t=i/sr;let v=0;for(let k=1;k<=10;k++)v+=Math.sin(2*Math.PI*55*k*t+k)/k;x[i]=v*.25}

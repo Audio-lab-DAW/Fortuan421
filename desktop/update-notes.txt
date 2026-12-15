@@ -63,3 +63,4 @@ v1.584: clip view: song clips of a track that plays launched clips are faded in 
 v1.585: new warp mode Tones for voices, bass and solo instruments: the grains follow the pitch, so a stretched bass stays clean instead of smeared
 v1.586: the repeat tabs are the clip's header itself: same height and top, and the exact colour the header shows (selected, range-selected, while dragging)
 v1.587: fixes the freeze when a song has repeated clips in a linked warp group; Find hits and Markers on hits are one split button and the markers follow the sensitivity; A/B shows which one you hear; the warped track's header grows with it
+v1.589: warp bar: one Find Hit Markers button; it glows, shows the sensitivity and opens the Sensitivity slider right under it, the markers follow the slider
