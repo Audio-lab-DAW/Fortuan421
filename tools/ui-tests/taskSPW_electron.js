@@ -18,9 +18,10 @@ const fs = require('fs'), os = require('os'), path = require('path');
     await new Promise((r) => setTimeout(r, 250));
   }
   const m = app.windows().find((p) => p.url().includes('index.html'));
+  const hand = m ? await m.evaluate(() => typeof window.spwHand === 'function') : false;
   const pageSplash = m ? await m.evaluate(() => !!document.querySelector('#splash.ld')) : true;
   await app.close();
-  const ok = sawSplashAlone && mainShown && !pageSplash;
-  console.log(ok ? 'ok' : 'FAIL', JSON.stringify({ sawSplashAlone, mainShown, pageSplash }));
+  const ok = sawSplashAlone && mainShown && !pageSplash && hand;
+  console.log(ok ? 'ok' : 'FAIL', JSON.stringify({ sawSplashAlone, mainShown, pageSplash, hand }));
   process.exit(ok ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });

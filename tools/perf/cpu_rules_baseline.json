@@ -7,8 +7,8 @@
   "ResizeObserver": 61,
   "getComputedStyle": 112,
   "getBoundingClientRect": 509,
-  "box-shadow": 674,
-  "blur filter": 11,
+  "box-shadow": 676,
+  "blur filter": 13,
   "backdrop-filter": 38,
   "mask-image": 34,
   "will-change": 31,
@@ -16,13 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-12",
-   "why": "PR track menu: bounding-rect count dropped",
-   "diff": {
-    "getBoundingClientRect": -1
-   }
-  },
   {
    "when": "2026-12-12",
    "why": "task PCR 1: the dials' sunk-in screen walls, one static rule inside the light engine block (no per-frame cost)",
@@ -314,6 +307,14 @@
     "getComputedStyle": 1,
     "getBoundingClientRect": 5,
     "blur filter": 1
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "task SPW 2: start-up splash card only; blur and shadow live for about 1 s at start-up in one short CSS transition, nothing runs afterwards",
+   "diff": {
+    "box-shadow": 2,
+    "blur filter": 2
    }
   }
  ]

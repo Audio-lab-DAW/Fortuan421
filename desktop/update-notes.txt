@@ -30,3 +30,4 @@ v1.499: Filament (the string and tube instrument) now plays in the web engine to
 v1.500: window tabs: the window's edge line runs round the tab, no corner behind it, hover light also by plain hover; Push tab smaller and shrinks with the panel
 v1.501: dial and value screens get up to 3.5 px more room above and below (as much as fits); dial light on the walls subtler
 v1.502: window tabs sit inside the frame: the window's rounded corner and edge run unbroken round the tab
+v1.503: the page's start splash shows the axolotl card too; in the app it takes over from the splash window and leaves with one of 7 fades (UI.spwFade 1-7)

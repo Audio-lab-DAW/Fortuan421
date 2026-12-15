@@ -23,17 +23,28 @@ function status(text) {
   if (!on() || fading) return;
   try { spl.webContents.executeJavaScript('window.splSet&&splSet(' + JSON.stringify(String(text).slice(0, 80)) + ')', true).catch(() => {}); } catch (e) { /* ignore */ }
 }
-// show the main window, then fade the splash out above it (about 0.35 s) and close it
+// show the main window, then fade the splash out above it (about 0.35 s) and close it. task SPW 2: first the page puts the same
+// card where the splash window is (spwHand), so the splash seems to stay; the card then leaves with the fade picked in the page.
 function done(mainWin) {
-  if (mainWin && !mainWin.isDestroyed() && !mainWin.isVisible()) mainWin.show();
-  if (!on() || fading) return;
+  if (!mainWin || mainWin.isDestroyed()) return;
+  if (!on() || fading) { if (!mainWin.isVisible()) mainWin.show(); return; }
   fading = true;
-  try { spl.setAlwaysOnTop(true); } catch (e) { /* ignore */ }
-  let k = 0;
-  const t = setInterval(() => {
-    k++;
-    if (!on() || k >= 12) { clearInterval(t); fading = false; try { if (on()) spl.close(); } catch (e) { /* ignore */ } return; }
-    try { spl.setOpacity(1 - k / 12); } catch (e) { /* ignore */ }
-  }, 30);
+  let js = '';
+  try {
+    const sb = spl.getBounds(), cb = mainWin.getContentBounds(), zf = mainWin.webContents.getZoomFactor() || 1;
+    js = 'window.spwHand?spwHand(' + [sb.x - cb.x, sb.y - cb.y, sb.width, sb.height, zf].join(',') + '):false';
+  } catch (e) { js = ''; }
+  const go = () => {
+    try { if (!mainWin.isDestroyed() && !mainWin.isVisible()) mainWin.show(); } catch (e) { /* ignore */ }
+    try { spl.setAlwaysOnTop(true); } catch (e) { /* ignore */ }
+    let k = 0;
+    const t = setInterval(() => {
+      k++;
+      if (!on() || k >= 12) { clearInterval(t); fading = false; try { if (on()) spl.close(); } catch (e) { /* ignore */ } return; }
+      try { spl.setOpacity(1 - k / 12); } catch (e) { /* ignore */ }
+    }, 30);
+  };
+  if (!js) { go(); return; }
+  mainWin.webContents.executeJavaScript(js, true).then(() => setTimeout(go, 60)).catch(go);
 }
 module.exports = { open, status, done, on };
