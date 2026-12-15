@@ -9239,7 +9239,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.507',BUILD='15 December 2026';
+const VERSION='1.508',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -40671,12 +40671,15 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
           let t=1e9,u=-1e9;for(const c of v.children){const r=c.getBoundingClientRect();if(r.width+r.height>0){t=Math.min(t,r.top);u=Math.max(u,r.bottom)}}
           if(t<u){const y0=k._krwY||0,m=(Y(t)+Y(u))/2-y0;ih=Math.max(ih,(Y(u)-Y(t))/s0);C.push([o,c0+(m-c0)/s0,c0])}}
         const B=(ri+1<rows.length?rows[ri+1].t-R.m[0].y-1:ch-R.m[0].y)-.5,lh=lb-lt,gh=gb-gt,
-          fix=3+lh+3+2*(KRWW+1)+2+gh+2*(KRWW+1.5)+1,sc=ih?Math.max(.8,Math.min(1,(B-fix-4*KRWR)/ih)):1,ex=Math.max(0,Math.min(KRWR,(B-fix-sc*ih)/4)),
-          dt=3+lh+3,dh=sc*ih+2*(KRWW+1+ex),db=dt+dh,vt2=db+2,vh=gh+2*(KRWW+1.5+ex),cc=(dt+db)/2,vc=vt2+vh/2;
+          fix=3+lh+3+2*(KRWW+1)+2+gh+2*(KRWW+1.5)+1,ex0=Math.max(0,Math.min(KRWR,(B-fix-.8*ih)/4)),
+          /* Ilja (01:58): the numbers stay where they were; the labels go 3 px higher with more room under them; the rings are bigger (110 %),
+             never shrunk, and may come close to the walls */
+          vt2=3+lh+3+.8*ih+2*(KRWW+1+ex0)+2,vh=gh+2*(KRWW+1.5+ex0),vc=vt2+vh/2,dt=lh+6,db=vt2-2,dh=db-dt,
+          sc=ih?Math.max(.8,Math.min(1.1,(dh-2*(KRWW+.5))/ih)):1,cc=(dt+db)/2+1/* Ilja 01:59: a pixel low looks better */;
         if(C.length===R.m.length){g.d={y:+dt.toFixed(2),h:+dh.toFixed(2)};g.v={y:+vt2.toFixed(2),h:+vh.toFixed(2)};const set=(k,key,cssv,y)=>{y=+y.toFixed(2);if(k[key]!==y){k[key]=y;k.style.setProperty(cssv,y+(cssv==='--krwS'?'':'px'))}};
           for(const [o,m,c0] of C){set(o.k,'_krwSc','--krwS',sc);set(o.k,'_krwY','--krwY',cc-(c0+sc*(m-c0)))}
           for(const [o,f] of V)set(o.k,'_krwV','--krwV',vc-(f-gh/2));
-          for(const [o,f] of L)set(o.k,'_krwL','--krwL',3+lh-f)}}
+          for(const [o,f] of L)set(o.k,'_krwL','--krwL',lh-f)}}
       return g});
     plan.push({p,geo});sig+=geo.map(g=>g.x+','+g.y+','+g.w+','+g.h+'/'+g.m.length+(g.d?'s'+g.d.y+','+g.d.h+','+g.v.y+','+g.v.h:'')).join(';')+'|'}
   /* the dial grids and the dials too: a grid can reflow (4 to 5 dials a row) without the device changing size (Kick designer, 21:43), and
