@@ -55,6 +55,16 @@ latency, so it is a preview (about 40 to 70 ms), not the live instrument.
    noteOn / noteOff / control(4, slide in semitones) on the instrument (built-ins and VST3 alike, pitch bend for plug-ins). caps
    answers `sing:true`; the page then stops its own tracker for that track. Check tool: cortex-style `sing_check` against the JS
    reference frames.
+   **Done (alengine 1.54, page v1.609, needs the next native build):** `native/instruments/sing_front.h` (named `sing_front.h`,
+   the tracker of sngCore ported line for line on Cortex's Resampler16, so the engine and the page find the same notes),
+   `midi::Sing` in dev_midi.h (device 'sing'), `BusNode::singRun` in bus_graph.h before the instrument renders (notes through
+   nOn / nOff, so Chord follows; Glide as control 4, pitch bend for plug-ins that do not take it), caps `sing`. Page block
+   tools/edits/sng3/ (after task NP 13): a Listening Sing's track asks for mode In; while the engine hears it the page plays no
+   notes or bends but still finds notes for the display and the take; Stay in key sends `km` / `kr`. Checks: sing_check (4 voices,
+   page vs engine: every frame and every note identical, Glide identical; 0.75 % of a cloud core while listening, low notes on),
+   tools/native-lab/sng3_sing_check.py (9/9: caps, silent before, A3 sung = A3 played, Octave +1, off = silent, monitoring off
+   ends the note), tools/ui-tests/taskSNG3.py (17/17). Voice to sound in the engine: input + output buffers (the monitor list's
+   latency, about 13 ms at 128) + two periods + 2 frames, about 25 ms at 200 Hz with Fast, about 21 with Instant.
 
 ## Decision for Ilja
 - **How the instrument sits "inside" Sing.** Recommended (building this now): Sing is a front device and the track's own

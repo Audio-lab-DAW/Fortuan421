@@ -13,7 +13,9 @@
 #pragma once
 #include <cmath>
 #include <cstring>
+#include <atomic>
 #include "device.h"
+#include "../../instruments/sing_front.h"   // task SNG3: the Sing device's front
 
 namespace al {
 namespace midi {
@@ -45,6 +47,47 @@ struct Chord : Pass {
         const double s = Params::toNumber(p.at("strum")); strumMs = std::isfinite(s) ? std::max(0.0, std::min(500.0, s)) : 0;
         const JValue& vv = p.at("vel");
         const double v = Params::toNumber(vv); vel = (vv.t == JValue::Undefined || !std::isfinite(v)) ? .85 : std::max(0.0, std::min(1.0, v / 100));
+    }
+};
+
+// task SNG3 (alengine 1.54): the Sing device ('sing', the page's task SNG2). In a chain it passes the audio through untouched;
+// when the track is monitored (the page asks for mode In while Sing listens) the bus node hands the input to front (sing_front.h)
+// before the instrument renders, and the notes it finds play the track's instrument (BusNode::singRun, bus_graph.h).
+// Settings: resp Instant / Fast / Steady, gate dB, rel ms, range (Low and Middle: low notes on), glide %, oct, vel %, and the
+// page's key while Stay in key is Project key: km (scale as a 12-bit mask), kr (root). set() runs on the control thread: it
+// parses into want and moves gen; the audio thread takes want when gen moved (settings it gets mid-note end that note first).
+struct Sing : Pass {
+    struct Want { sng::SegOpts so; bool low = true; double glide = 0, vel = 100; int oct = 0; };
+    Want want; std::atomic<int> gen{1}; int seen = 0;
+    sng::Front front;
+    explicit Sing(RenderContext& c) : Pass(c) { front.make(c.sampleRate > 0 ? c.sampleRate : 48000); }
+    void ready() override { parse(); }
+    void set(const JValue& np) override { Processor::set(np); parse(); }
+    double num(const char* k, double def, double lo, double hi) const {
+        const JValue& v = p.at(k); const double x = Params::toNumber(v);
+        return (v.t == JValue::Undefined || v.t == JValue::Null || !std::isfinite(x)) ? def : std::max(lo, std::min(hi, x));
+    }
+    std::string text(const char* k, const char* def) const { const JValue& v = p.at(k); return v.t == JValue::String ? v.s : std::string(def); }
+    void parse() {
+        Want w; const std::string resp = text("resp", "fast");
+        int r0 = 2, r1 = 4, r2 = 12;   // SGD.RESP: frames to start a note, to change it, of silence to end it
+        if (resp == "instant") { r0 = 1; r1 = 3; r2 = 12; } else if (resp == "steady") { r0 = 5; r1 = 6; r2 = 15; }
+        w.so.on = r0; w.so.ch = r1; w.so.rel = std::max(r2, (int)sng::jsRound(num("rel", 60, 30, 300) / 4));
+        w.so.gate = num("gate", -48, -70, -20);
+        const double km = num("km", 0, 0, 4095);
+        w.so.snap = text("key", "free") == "project" && km > 0; w.so.mask = (uint16_t)km; w.so.root = (int)num("kr", 0, 0, 11);
+        w.low = text("range", "mid") != "high";
+        w.glide = num("glide", 0, 0, 100); w.vel = num("vel", 100, 0, 100); w.oct = (int)sng::jsRound(num("oct", 0, -2, 2));
+        want = w; gen.fetch_add(1, std::memory_order_release);
+    }
+    // the audio thread: take new settings (note finder ones restart it; Glide / Octave / Loudness act at once)
+    template <class E> void take(E&& emit) {
+        const int g = gen.load(std::memory_order_acquire); if (g == seen) return;
+        const bool first = seen == 0; seen = g; const Want w = want;
+        const auto& a = front.seg.o; const auto& b = w.so;
+        const bool segChanged = first || a.on != b.on || a.ch != b.ch || a.rel != b.rel || a.gate != b.gate || a.snap != b.snap || a.mask != b.mask || a.root != b.root || w.low != front.low;
+        if (segChanged) front.settings(w.so, w.low, emit, 0);
+        front.glide = w.glide; front.vel = w.vel; front.oct = w.oct;
     }
 };
 

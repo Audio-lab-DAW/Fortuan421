@@ -102,6 +102,7 @@ CHECKS=(
   "gdb_check:out-gdb"  # task GDB (14 Dec): the Glue Compressor and the Drum Bus against the page's own processors run in node (same samples), plus their knobs act as named
   "cx_cortex_check:out-cortex"  # task CX-E1 (15 Dec, alengine 1.50): Cortex against the lab's reference bundles (decoder, harmonics, noise), the instrument, a project's own model file, CPU per voice printed
   "fwe_check:out-fwe"  # task FWE (15 Dec): Filament in the web engine (fweCore in node) = 421Thalamus's fila.cpp sample for sample, every preset, model, exciter and the effect
+  "sng3_sing_check:out-sng3"  # task SNG3 (16 Dec, alengine 1.54): the Sing device plays the track's instrument from the monitored input (A3 sung = A3 played, Octave, off = silent, monitoring off ends the note)
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_stop_hush_check nb_standing_check nb_slf_check nb_pvreport_check nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check nb_record_check"   # (nb_record: a second play's take 6 ms off once under load, 3 of 3 alone, 6 Dec 14:00) (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)

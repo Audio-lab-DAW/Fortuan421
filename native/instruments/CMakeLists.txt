@@ -95,3 +95,9 @@ add_executable(cortex_check tests/cortex_check.cpp $<TARGET_OBJECTS:al_instrumen
 target_include_directories(cortex_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(cortex_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al CRX_REFS_DIR="${AL_NATIVE}/../tools/cortex-lab/refs")
 # ==== end task CX-E1 ====
+# ==== task SNG3: the Sing device's front against the page's own events (node tools/sing/sing_ref.js DIR; sing_check DIR) ====
+add_executable(sing_check tests/sing_check.cpp)
+if(NOT MSVC)
+  target_compile_options(sing_check PRIVATE -ffp-contract=off -fno-fast-math)
+endif()
+# ==== end task SNG3 ====

@@ -236,7 +236,7 @@ jobs:
         run: |
           renice -n 10 -p $$ > /dev/null || true   # a build never gets in the way of the user's work on the Mac
           cmake -S native -B build -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
-          cmake --build build --target alengine albus mda-vst3 adelay al-strict-synth cortex_check -j "$JOBS"
+          cmake --build build --target alengine albus mda-vst3 adelay al-strict-synth cortex_check sing_check -j "$JOBS"
           file build/alengine
           build/alengine selftest | tail -1
           mkdir -p out
@@ -248,6 +248,9 @@ jobs:
           # task CX-E1: Cortex against the lab's reference bundles on Apple Silicon (NEON kernel) and its CPU per voice on this Mac
           build/instruments/cortex_check > out/cortex.txt 2>&1 || err cortex_check "$(grep -E '^FAIL' out/cortex.txt | head -1)"
           cat out/cortex.txt; grep -E '^cpu' out/cortex.txt | sed "s/^/- Cortex on this Mac ($(uname -m)): /" >> "$GITHUB_STEP_SUMMARY" || true
+          # task SNG3: the Sing device's front finds the same notes as the page (the page's run of the same voices) and its CPU
+          { node tools/sing/sing_ref.js "$PWD/out/sing" > /dev/null && build/instruments/sing_check "$PWD/out/sing" > out/sing.txt 2>&1; } || err sing_check "$(grep -E '^FAIL' out/sing.txt 2>/dev/null | head -1)"
+          cat out/sing.txt 2>/dev/null; grep -E '^cpu' out/sing.txt 2>/dev/null | sed "s/^/- /" >> "$GITHUB_STEP_SUMMARY" || true
           # the engine loads the test song and answers (no sound device is opened for this)
           printf '%s\n' "{\"cmd\":\"project\",\"path\":\"$PWD/out/song/song.json\"}" '{"cmd":"status"}' '{"cmd":"quit"}' | build/alengine | tee out/engine-project.txt
           grep -q '"re":"project","ok":true' out/engine-project.txt || err engine_project "$(head -c 300 out/engine-project.txt)"
