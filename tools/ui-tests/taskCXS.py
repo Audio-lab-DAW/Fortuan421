@@ -33,7 +33,7 @@ with sync_playwright() as p:
         status:async()=>({ok:true,online:F.online,list:L.map(x=>Object.assign({},x))}),
         get:id=>{F.calls.push(id);return new Promise(res=>{F.hold=()=>{L.find(x=>x.id===id).have=true;res({ok:true,id})}})},
         remove:async id=>{L.find(x=>x.id===id).have=false;return{ok:true}},onProgress:cb=>{F.cb=cb;return()=>{}}};
-      window.CXS_FAKE=F;CXS.st=null;CXS.off=null;let sent=0;NBE.on=true;NBE.ready=true;const _a=window.audiolabDesktop;
+      window.CXS_FAKE=F;UI.crxEng=true;CXS.st=null;CXS.off=null;let sent=0;NBE.on=true;NBE.ready=true;const _a=window.audiolabDesktop;
       renderFx();await w(400);const d=()=>fxin.querySelector('.dev.idev.phid');
       const rows=[...d().querySelectorAll('.cxs .cxsr')].map(x=>x.textContent);const ok1=!!d().querySelector('.cxs .cxsok');
       const optS=[...d().querySelectorAll('select[data-phs=ma] option')].find(o=>o.value==='strings'),optB=[...d().querySelectorAll('select[data-phs=ma] option')].find(o=>o.value==='brass');
@@ -54,6 +54,10 @@ with sync_playwright() as p:
     ok(r['have'] and r['ok2'] == 2 and r['optS2'] == 'Strings', 'when done: marked here, menu plain', [r['have'], r['ok2'], r['optS2']])
     ok('Offline' in r['foot'], 'offline says downloads wait for the network', r['foot'])
     ok(r['saved'] == 'strings', 'the choice saves with the project', r['saved'])
+    g = json.loads(R("""(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));UI.crxEng=false;NBE.on=false;const F=window.CXS_FAKE;F.calls.length=0;
+      CXS.tried.clear();await cxsRemove('voice');await w(100);const t=S.tracks[0];t.inst.mb='voice';cxsNeed();await w(200);renderFx();await w(200);
+      const foot=fxin.querySelector('.cxs .cxsf').textContent;return JSON.stringify({calls:F.calls.slice(),foot})})()"""))
+    ok(g['calls'] == [] and '1.52' in g['foot'], 'engine without cortexV2: no download by itself, box says from 1.52', g)
     ok(not errs, 'no page errors', errs[:3])
     b.close()
 print('%d/%d' % (N[1], N[0]))

@@ -28,4 +28,4 @@ offline" and is tried again on the next pick or song send (at most once a minute
 block (the list shown before the shell answered) and merge: the workflow publishes it.
 
 **Checks:** `node tools/cortex-lab/store_check.js` (shell, local server: 12 checks), `python3 tools/ui-tests/taskCXS.py` (page,
-fake bridge: 11 checks).
+fake bridge: 12 checks; nothing downloads by itself until the engine's caps says cortexV2 (alengine 1.52, CX-E3), since 1.50/1.51 refuse v2 models).

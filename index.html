@@ -71619,7 +71619,11 @@ fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.p
    the engine again so it plays. No loop, timer or canvas: progress arrives as shell events and only touches its own bar.
    Offline: installed models play, the list comes from the copy the shell kept, a missing one says it waits for the network.
    Off switch: UI.cxsOn=false (no menus entries, no box, no downloads). ===== */
-const CXS={st:null,busy:false,prog:new Map(),err:new Map(),tried:new Map(),off:null};
+const CXS={st:null,busy:false,prog:new Map(),err:new Map(),tried:new Map(),off:null,v2:null,v2busy:false};
+/* the store models are v2 (ddsp-gru128-v2): 421Thalamus plays them from alengine 1.52 (CX-E3), whose 'caps' says cortexV2; before that they
+   are refused (silent), so nothing downloads by itself until the engine says so. Asked once each time the engine comes on. */
+function cxsV2(){if(UI.crxEng===true)return true;if(!(typeof NBE==='object'&&NBE.on)){CXS.v2=null;return false}if(CXS.v2!==null||CXS.v2busy)return CXS.v2===true;
+  const A=nbApi();if(!A||!A.cmd)return false;CXS.v2busy=true;Promise.resolve().then(()=>A.cmd('caps')).then(r=>{CXS.v2=!!(r&&r.ok&&r.cortexV2)}).catch(()=>{CXS.v2=false}).finally(()=>{CXS.v2busy=false;if(CXS.v2){cxsNeed();cxsRedraw()}});return false}
 const CXSDEF=[['strings','Strings'],['brass','Brass'],['flute','Flute'],['reed','Reed'],['voice','Voice']];
 function cxsApi(){return UI.cxsOn===false?null:(window.audiolabDesktop&&window.audiolabDesktop.cortexModels||window.CXS_FAKE||null)}
 function cxsList(){const L=CXS.st&&CXS.st.list;return L&&L.length?L:CXSDEF.map(([id,name])=>({id,name,g:'Real instruments',have:false,size:0}))}
@@ -71636,7 +71640,7 @@ function cxsBind(){const A=cxsApi();if(!A||CXS.off||typeof A.onProgress!=='funct
 /* first use: a Cortex device that names a store model that is not here downloads it (each model at most once a minute) */
 function cxsIds(){const o=new Set();try{for(const t of S.tracks){if(t.inst&&t.inst.preset==='cortex')for(const k of['ma','mb','mc','md'])o.add(t.inst[k]);
   for(const f of t.fx||[])if(f&&f.type==='cortex'){const p=f.p||f;for(const k of['ma','mb','mc','md'])o.add(p[k])}}}catch(e){}return o}
-function cxsNeed(){const A=cxsApi();if(!A)return;if(!CXS.st){if(!CXS.busy&&[...cxsIds()].some(id=>CXSDEF.some(d=>d[0]===id)))cxsStatus(false).then(cxsNeed);return}
+function cxsNeed(){const A=cxsApi();if(!A||!cxsV2())return;if(!CXS.st){if(!CXS.busy&&[...cxsIds()].some(id=>CXSDEF.some(d=>d[0]===id)))cxsStatus(false).then(cxsNeed);return}
   const now=performance.now();for(const id of cxsIds()){const m=cxsOf(id);if(!m||m.have||m.busy||CXS.prog.has(id))continue;if(now-(CXS.tried.get(id)||-1e9)<60000)continue;CXS.tried.set(id,now);cxsGet(id)}}
 function cxsGet(id){const A=cxsApi();if(!A)return Promise.resolve(null);const m=cxsOf(id);if(m)m.busy=true;CXS.err.delete(id);CXS.prog.set(id,{id,got:0,total:m&&m.size||0});cxsBind();cxsRedraw();
   return Promise.resolve().then(()=>A.get(id)).then(r=>{CXS.prog.delete(id);
@@ -71651,7 +71655,7 @@ function cxsBox(){const A=cxsApi(),st=CXS.st,L=cxsList();
     else if(m.have)r=(m.update?'<button type="button" data-cxs-get="'+esc(m.id)+'" title="A newer version of this model is in the store">Update</button>':'<span class="cxsok" title="Downloaded: plays without the internet">✓</span>')+'<button type="button" class="cxsrm" data-cxs-rm="'+esc(m.id)+'" title="Remove the download (projects keep the choice; it downloads again when used)">×</button>';
     else r=A?'<button type="button" data-cxs-get="'+esc(m.id)+'" title="'+esc(er?'Last try: '+er:'Download now (it also downloads by itself when a Model menu picks it)')+'">'+(er?'Retry':'Get')+'</button>':'';
     rows+='<div class="cxsr" title="'+esc(m.note||'')+'"><span class="cxsn">'+esc(m.name)+'</span><span class="cxss">'+esc(cxsMB(m.size))+'</span><span class="cxsx">'+r+'</span></div>'}
-  const foot=!A?'Download these in the desktop app.':st&&!st.online&&L.some(m=>!m.have)?'Offline: downloads start when you are online again.':'Trained on NSynth notes (Google Magenta), CC BY 4.0.';
+  const foot=!A?'Download these in the desktop app.':!cxsV2()?'These play from 421Thalamus 1.52 on; until then they only download when you press Get.':st&&!st.online&&L.some(m=>!m.have)?'Offline: downloads start when you are online again.':'Trained on NSynth notes (Google Magenta), CC BY 4.0.';
   return'<section class="phis cxs" data-ps="Instruments"><span class="phih">Real instruments</span><div class="cxsl">'+rows+'</div><div class="cxsf">'+esc(foot)+'</div></section>'}
 {const _p=phiPanel;phiPanel=function(r,t,I){const h=_p.apply(this,arguments);if(!r||r.type!=='cortex'||UI.cxsOn===false)return h;
   if(!CXS.st&&!CXS.busy&&cxsApi())queueMicrotask(()=>cxsStatus(false));
