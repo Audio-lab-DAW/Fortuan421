@@ -9239,7 +9239,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.517',BUILD='15 December 2026';
+const VERSION='1.518',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -60861,7 +60861,9 @@ function smColours(){const t=(typeof LOOK==='object'&&LOOK&&LOOK.tm)||{},cs=getC
 function smShadow(rm,Rm,Ro,Rs){Rs=Rs==null?SM.K.Rs:Rs;const yP=-Rs+(rm+Rs)*Ro/Rm,yU=Rs+(rm-Rs)*Ro/Rm;return{pen:yP/Ro,umb:Math.max(0,yU)/Ro,yP,yU}}
 /* the zoom target: the tilted outer orbit's height on screen is K.fill (0.85) times the bar height */
 function smGeo(){const K=SM.K,T=K.turn*Math.PI/180,c=K.c1,R3=K.R[2],u0=(Math.min(SM.W,SM.bh)-2)/2/(R3+K.rm[2]*2),hh=R3*Math.sqrt(Math.sin(T)**2+(c*Math.cos(T))**2);
-  return SM.geo={u0,u1:SM.K.fill*SM.H/(2*hh),hh}}
+  /* task TLF (Ilja, 15 Dec): the open mark never goes past the slot: the whole tilted outer orbit and its moon fit inside the slot's width and the bar's height */
+  const hx=R3*Math.sqrt(Math.cos(T)**2+(c*Math.sin(T))**2),fit=Math.min((SM.W/2-1.5)/(hx+K.rm[2]),(SM.H/2-1.5)/(hh+K.rm[2]));
+  return SM.geo={u0,u1:Math.max(u0,Math.min(SM.K.fill*SM.H/(2*hh),fit)),hh}}
 function smPaint(g,P,alpha){const K=SM.K,col=SM.col||smColours(),W=SM.W,H=SM.H,G=SM.geo||smGeo(),px=SM.px;
   const c=1+(K.c1-1)*P.k,s=Math.sqrt(Math.max(0,1-c*c)),T=K.turn*P.k*Math.PI/180,cT=Math.cos(T),sT=Math.sin(T),z=P.z,L=P.L;
   const u=G.u0*Math.pow(G.u1/G.u0,z)*P.p,em=2-z,es=1.5-.5*z,cx=W/2,cy=SM.cy;
@@ -60907,7 +60909,7 @@ function smDraw(now){const g=SM.g;if(!g)return;const P=smP(now);g.setTransform(S
   const f=SM.fade!=null?Math.min(1,(now-SM.fade)/100):1;if(f>=1){SM.fade=null;SM.from=null}
   if(SM.from&&f<1){smPaint(g,SM.from,1-f);smPaint(g,P,f)}else smPaint(g,P,1);
   /* the soft fade at the slot's right edge, so the zoomed mark never covers the next transport control */
-  const z=SM.from&&f<1?Math.max(P.z,SM.from.z):P.z;if(z>.01){const F=9,gr=g.createLinearGradient(SM.W-F,0,SM.W,0);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,'+Math.min(1,z)+')');
+  const z=SM.from&&f<1?Math.max(P.z,SM.from.z):P.z;if(false/* task TLF: the mark fits its slot, so no edge fade */&&z>.01){const F=9,gr=g.createLinearGradient(SM.W-F,0,SM.W,0);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,'+Math.min(1,z)+')');
     g.save();g.globalCompositeOperation='destination-out';g.fillStyle=gr;g.fillRect(SM.W-F,0,F,SM.H);
     const gl=g.createLinearGradient(0,0,4,0);gl.addColorStop(0,'rgba(0,0,0,'+Math.min(1,z)*.8+')');gl.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gl;g.fillRect(0,0,4,SM.H);g.restore()}
   SM.draws++;SM.cur=P}
