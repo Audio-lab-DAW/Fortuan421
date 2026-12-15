@@ -1,3 +1,4 @@
+v1.537 Mixer: the blue Push box around a strip no longer draws over the output volume that slides out of the top bar.
 v1.535 Start-up splash stays on screen at least 2 seconds.
 v1.536 Start-up splash fits small screens (no cropped card).
 1.534 Updates: the app is now named just Fortuan, and its Updates window did not recognise that, so it only offered the small page update and never the full app; it now offers the newest full app (needs the next native build, this one still has to be installed by hand once).
