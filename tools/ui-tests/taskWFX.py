@@ -7,6 +7,7 @@
 # 5. old piled markers are merged by the once-a-second warp check
 # 6. (stage 2) a right-click that slips 6 px still removes the marker; Scissors do nothing in the warp view; closing an untouched view leaves no draft
 # 8. (stage 3) the bar has Markers on hits (as many markers as hits shown) and Find hits shows its sensitivity
+# 9. (stage 4) warp on with nothing moved: Smooth, Beats and Re-Pitch give the source back; Complex never goes over the source peak
 # 7. (stage 2) five quick edits run at most two renders of the clip (newest wins)
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
@@ -90,6 +91,15 @@ with sync_playwright() as p:
   lab=ev("(document.querySelector('#wzBar [data-wz=hits]')||{}).textContent||''");ck('Find hits shows the sensitivity (%s)'%lab,lab.endswith('20%'))
   shown=ev("WZ_HOOKS.sug(WZ.c).length");pg.click('#wzBar [data-wz=mk]',force=True);pg.wait_for_timeout(200)
   ck('Markers on hits adds a marker on each shown hit (%d shown)'%shown,len(geo()['pts'])-2==shown)
+  # stage 4
+  for m in ('','beats','pitch','cx'):
+    ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);if('%s')c.warp.mode='%s';else delete c.warp.mode;c.warp.mp=1;changed(false);warpRun(c)})()"%(m,m))
+    for _ in range(200):
+      pg.wait_for_timeout(100)
+      if ev("WARPBUF.has(warpKey(WZ.c))"):break
+    q=json.loads(ev("""(()=>{const c=WZ.c,W=WARPBUF.get(warpKey(c)),y=BUFS.get(c.buf).buf;let d=0,e=0,pw=0,ps=0;for(let ch=0;ch<y.numberOfChannels;ch++){const a=W.buf.getChannelData(ch),b=y.getChannelData(ch),n=Math.min(a.length,b.length);for(let i=0;i<n;i++){d+=(a[i]-b[i])**2;e+=b[i]*b[i];pw=Math.max(pw,Math.abs(a[i]));ps=Math.max(ps,Math.abs(b[i]))}}return JSON.stringify({db:10*Math.log10(d/e+1e-12),pw,ps})})()"""))
+    if m=='cx':ck('Complex not over the source peak (%.3f vs %.3f)'%(q['pw'],q['ps']),q['pw']<=q['ps']+1e-4)
+    else:ck('%s with nothing moved gives the source back (%.1f dB)'%(m or 'smooth',q['db']),q['db']<-60)
   ck('no page errors',not pg.errs)
   if pg.errs:print(pg.errs[:3])
   b.close()
