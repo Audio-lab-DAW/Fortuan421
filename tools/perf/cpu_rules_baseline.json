@@ -6,7 +6,7 @@
   "MutationObserver": 63,
   "ResizeObserver": 61,
   "getComputedStyle": 116,
-  "getBoundingClientRect": 515,
+  "getBoundingClientRect": 517,
   "box-shadow": 676,
   "blur filter": 13,
   "backdrop-filter": 38,
@@ -16,13 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-13",
-   "why": "PR task PRT: one getBoundingClientRect to place a tool's right-click menu, only on right-click",
-   "diff": {
-    "getBoundingClientRect": 1
-   }
-  },
   {
    "when": "2026-12-13",
    "why": "task PTB (piano roll top bar): one box-shadow:none reset on the sunk-in value screens; no new shadow, light comes from an LSP room",
@@ -316,6 +309,13 @@
    "why": "task XLT: the Visualizer's own loop re-requests itself when Extra light skips a frame (same loop, 10 a second)",
    "diff": {
     "requestAnimationFrame": 1
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "task MBK: krwLamp's own reads, batched into one read pass (fewer layouts)",
+   "diff": {
+    "getBoundingClientRect": 2
    }
   }
  ]
