@@ -181,6 +181,14 @@ with sync_playwright() as p:
   ev("wfxModeMenu(WZ.c,WZ.bar.querySelector('[data-wz=wfm]'))");ck('stage 15: the Mode menu holds the Quality slider under Complex',ev("!!ctxm.querySelector('.wfxQS input')"))
   ev("(()=>{const I=ctxm.querySelector('.wfxQS input');I.value=0;I.dispatchEvent(new Event('change'))})()");ck('stage 15: slider to Fast sets Light quality',ev("WZ.c.warp.q==='l'"));ev("closeMenu()")
   ev("wseSetMode(WZ.c,'beats');WZ.bk='';wzBarPaint()");ck('...and no Complex quality for Beats',ev("!WZ.bar.querySelector('[data-wz=wfm]').textContent.includes('·')"))
+  # stage 19: a right-button drag over the clip picks the markers in the box; dragging one picked marker slides them all
+  ev("(()=>{const c=WZ.c;c.warp.on=true;c.warp.pts=warpDefault(c);for(const b of [2,4,6,8,10])c.warp.pts.splice(c.warp.pts.length-1,0,{s:b/2,b});WZ.sel.clear();UI.wzSnap='free';changed(false);dirty=true})()");pg.wait_for_timeout(800)
+  r=geo();sx=lambda x:r['rx']+x*r['z'];xb=lambda bt:r['X0']+(bt-r['vx'])*r['ppb'];G=r['G'];ym=r['ry']+(G['y']+G['h']*.6)*r['z']
+  pg.mouse.move(sx(xb(r['og']+3)),ym);pg.mouse.down(button='right');pg.mouse.move(sx(xb(r['og']+9)),ym,steps=8);pg.mouse.up(button='right');pg.wait_for_timeout(300)
+  ck('stage 19: right-drag box picks the 3 markers inside it, no menu',ev("WZ.sel.size===3&&ctxm.hidden"))
+  pg.mouse.move(sx(xb(r['og']+6)),ym);pg.mouse.down();pg.mouse.move(sx(xb(r['og']+6.5)),ym,steps=6);pg.mouse.up();pg.wait_for_timeout(300)
+  ck('stage 19: dragging one picked marker slides all three',ev("JSON.stringify(WZ.c.warp.pts.map(q=>+q.b.toFixed(2)))")=='[0,2,4.5,6.5,8.5,10,16]')
+  ev("WZ.sel.clear();UI.wzSnap=''")
   # stage 14: Find Hit Markers while the hits are still being found places them when they arrive; the slider then moves them; the grid follows Snap
   ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.hf=0;for(const q of c.warp.pts)delete q.hf;if(wfxHpOn())wzHpClose();changed(false)})()");pg.wait_for_timeout(1200)
   n0=ev("(()=>{const c=WZ.c;window.__O=WRPON.get(c.buf);WRPON.set(c.buf,'p');wzBarAct('hits');return c.warp.pts.length})()")
