@@ -9239,7 +9239,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.506',BUILD='15 December 2026';
+const VERSION='1.507',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -75114,7 +75114,6 @@ try{const _bp=bmkPass;bmkPass=async function(o){try{if(o&&o.trace&&o.size==='hea
    fall-off), the name lights brighter, everything a little more subtle.
    WCE 1f: the tab is a raised piece of the light engine (.wceRim, height 2.5); lamps of the strips next to it light its sides through the
    engine hook room.ext (added in lspRoom; reads only lamps within reach, only when this room is relit).
-   WCE 2e (Ilja 15 Dec 01:41): the window's top edge light carries on over the tab and curves round its corner (same inset line as the window's ::after).
    WCE 2c (Ilja 15 Dec 01:33, 'fix corners like these'): the tab sits inside the window's frame (top/right 0), so the window draws its own rounded corner and edges unbroken;
    the tab only adds the line along its left and bottom.
    WCE 2b (Ilja 15 Dec 01:22): the window's edge line runs round the tab (border in the window's own colour), the window body's top-right corner is rounded so nothing shows behind the tab, hover also by CSS :hover, the Push tab is smaller and shrinks with the panel.
@@ -75135,7 +75134,7 @@ ${W}{border-top-right-radius:12px!important}
 ${W}:not(#mixWin){grid-template-rows:minmax(0,1fr)!important}
 ${W}>.fwb{border-top-right-radius:11px!important}
 ${W}>.fwh{position:absolute!important;top:0!important;right:0!important;left:auto!important;height:30px!important;min-height:0!important;max-width:none!important;padding:calc(1px / var(--wceZ,1)) 6px 0!important;/* top padding = the bottom line, so the wells stay centred */gap:6px!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;transform:none!important;
-  border-radius:0 11px 0 13px!important;border:0 solid!important;border-width:0 0 calc(1px / var(--wceZ,1)) calc(1px / var(--wceZ,1))!important;border-color:inherit!important;zoom:var(--wceZ,1);background:linear-gradient(180deg,rgb(27,29,36),rgb(20,21,27) 60%,rgb(15,16,21))!important;box-shadow:inset 0 1px 0 rgba(255,255,255,calc(.16*var(--edge,.6))),inset 0 -2px 2px -1px rgba(0,0,0,.55),inset 2px 0 2px -1px rgba(255,255,255,.05)!important;/* WCE 2e: the window's top edge light (its ::after, under the tab) carries on over the tab and round its corner */overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
+  border-radius:0 11px 0 13px!important;border:0 solid!important;border-width:0 0 calc(1px / var(--wceZ,1)) calc(1px / var(--wceZ,1))!important;border-color:inherit!important;zoom:var(--wceZ,1);background:linear-gradient(180deg,rgb(27,29,36),rgb(20,21,27) 60%,rgb(15,16,21))!important;box-shadow:inset 0 -2px 2px -1px rgba(0,0,0,.55),inset 2px 0 2px -1px rgba(255,255,255,.05)!important;overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
 ${W}>.fwh::before,${W}>.fwh::after{display:none!important}
 ${W}>.fwh .fwx{display:flex!important;align-items:center;gap:2px;min-width:0}
 ${W}>.fwh .fwx>:not(.wceS),${W}>.fwh #p1mxB:not(.wceS),${B}>.fwh .wcePin,${B}>.fwh .wceT0{display:none!important}
@@ -75175,6 +75174,7 @@ ${W}>.fwh .wceS.on{color:#7fb8ff}
 ${W}>.fwh .wceS>span,${W}>.fwh .wceS>.cr{display:none!important}
 ${W}>.fwh .wceS svg{width:14px!important;height:14px!important}
 html body #mixWin.wceOn .mx.master{padding-top:35px!important}
+${W}.wceGrabbing,${W}.wceGrabbing *,#aip.wceGrabbing,#aip.wceGrabbing *{cursor:grabbing!important;user-select:none!important}
 ${W} [data-wcerow]{padding-right:calc(var(--wceTW,150px) + 8px)!important;box-sizing:border-box!important;min-height:24px}
 ${W}.wceBand{grid-template-rows:auto minmax(0,1fr)!important}
 ${W}.wceBand>.fwh{position:relative!important;top:0!important;right:0!important;width:auto!important;padding:0 6px 0 10px!important;border-radius:11px 11px 0 0!important;border-left-width:0!important}
@@ -75263,7 +75263,7 @@ function wceMenu(w,x,y){const c=WCE.win[w.id]||{},full=(c.keepTitle?c.name:((w.q
   items.push('-',{label:'Pin',sub:'the tab tucks away until you point at the corner',sw:1,check:w.classList.contains('wcePinned'),act:()=>wceSetPin(w,!w.classList.contains('wcePinned'))},
     {label:'Close',act:()=>{const x=w.querySelector(':scope>.fwh .fwc');if(x)x.click()}});
   openMenu(x,y,items)}
-WCE.win.mixWin={name:'Mixer',settings:wceSettings,gearTip:'Mixer settings',setSub:'everything: what the channels show, their size, the level meters, the fader design',menu:wceMixItems,ext:'#mixWin .mxs'};
+WCE.win.mixWin={name:'Mixer',grab:false,settings:wceSettings,gearTip:'Mixer settings',setSub:'everything: what the channels show, their size, the level meters, the fader design',menu:wceMixItems,ext:'#mixWin .mxs'};
 /* WCE 2 stage 1: the simple tool windows (fit study F1: the first row keeps clear of the tab) */
 Object.assign(WCE.win,{
   cmbWin:{name:'Chord memory',row:'.cmbTop'},fhWin:{name:'Headroom',row:'.fht'},ftcoWin:{name:'Send & notes',row:'.ftc1'},ft27Win:{name:'VCA faders',row:'.ft27>.r1'},
@@ -75292,6 +75292,36 @@ try{if(typeof p1pFit==='function'){const _p=p1pFit;p1pFit=function(w){const r=_p
 {const _o=openMixer;openMixer=function(){const r=_o.apply(this,arguments);try{wceMix()}catch(e){console.warn('task WCE 1',e)}return r}}
 /* WCE 2: one wrap of fwin; the opener fills its window first, the tab follows in the same task (before the window is painted) */
 {const _f=fwin;fwin=function(id){const w=_f.apply(this,arguments);if(WCE.win[id])queueMicrotask(()=>{try{wceApply(w)}catch(e){console.warn('task WCE 2',e)}});return w}}
+/* WCE 2d (Ilja 15 Dec 01:38): move a window by dragging any empty spot in it, not only the tab. One shared listener set on the page:
+   a press that no control took (not prevented, not captured, not on a button, field, picture, knob, scrollbar or anything with a role)
+   arms; after 4 px of movement the window's own tab drag takes over from the press point, so a plain click stays a click.
+   c.grab names where a window may be grabbed, c.grab=false none (the Mixer for now: its pinned Master is nearly all controls); otherwise the whole body.
+   The assistant window (#aip) moves the same way and keeps its place (UI.wceAiPos). UI.wceGrab=false switches it off. */
+const WCE_HIT='button,a,input,select,textarea,label,option,canvas,svg,video,img,iframe,[role],[contenteditable],[draggable="true"],[tabindex],[data-a],[data-k],[data-i],[data-h],[data-vz],[data-lb],[title],.rzh,.fwh,.k,.kn,.seg,.wceS,.lspL';
+function wceGrabArm(e){if(e.button!==0||e.defaultPrevented||!wceOn()||UI.wceGrab===false)return;const t=e.target;if(!t||!t.closest)return;
+  /* the assistant window (#aip, Ilja 01:47): any empty spot that is not a control, a message or text moves it */
+  const ai=t.closest('#aip');if(ai){if(t.closest(WCE_HIT)||t.closest('.aim>*:not(.aiw),.asset,.axcSp,.axsMenu,.aiq'))return;for(const n of t.childNodes)if(n.nodeType===3&&n.textContent.trim())return;
+    if((t.scrollHeight>t.clientHeight+1&&e.offsetX>t.clientWidth)||(t.scrollWidth>t.clientWidth+1&&e.offsetY>t.clientHeight))return;WCE.g={w:ai,ai:1,x:e.clientX,y:e.clientY,id:e.pointerId};return}
+  const w=t.closest('.fwin.wceOn');if(!w||w.hidden)return;const c=WCE.win[w.id];if(!c||c.grab===false)return;
+  const zone=c.grab?t.closest(c.grab):w.querySelector(':scope>.fwb');if(!zone||!w.contains(zone)||!zone.contains(t)||t.closest(WCE_HIT)||(c.skip&&t.closest(c.skip)))return;
+  if(t.hasPointerCapture&&t.hasPointerCapture(e.pointerId))return;
+  /* a scrollbar: the press lies past the element's client box */if((t.scrollHeight>t.clientHeight+1&&e.offsetX>t.clientWidth)||(t.scrollWidth>t.clientWidth+1&&e.offsetY>t.clientHeight))return;
+  WCE.g={w,x:e.clientX,y:e.clientY,id:e.pointerId}}
+function wceGrabMove(e){const g=WCE.g;if(!g||e.pointerId!==g.id)return;if(g.ai){wceAiMove(e,g);return}if(!(e.buttons&1)){WCE.g=null;return}
+  if(Math.abs(e.clientX-g.x)+Math.abs(e.clientY-g.y)<4)return;WCE.g=null;const h=g.w.querySelector(':scope>.fwh');if(!h)return;
+  try{const sel=getSelection();if(sel&&sel.removeAllRanges)sel.removeAllRanges()}catch(_){}
+  /* hand over to the window's own drag (fwin's tab handler), started at the press point */
+  h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,clientX:g.x,clientY:g.y,pointerId:g.id,pointerType:e.pointerType,isPrimary:true,button:0,buttons:1}));
+  g.w.classList.add('wceGrabbing')}
+/* moving the assistant window: it is pinned right/top/bottom by its own style; once moved it keeps a left/top and its size (UI.wceAiPos) */
+function wceAiMove(e,g){if(!(e.buttons&1)){WCE.g=null;return}const z=(typeof ZOOM==='number'&&ZOOM)||1,w=g.w;
+  if(!g.on){if(Math.abs(e.clientX-g.x)+Math.abs(e.clientY-g.y)<4)return;g.on=1;g.l=w.offsetLeft;g.t=w.offsetTop;g.ww=w.offsetWidth;g.hh=w.offsetHeight;w.classList.add('wceGrabbing');try{getSelection().removeAllRanges()}catch(_){}}
+  const l=Math.max(0,Math.min(innerWidth/z-60,g.l+(e.clientX-g.x)/z)),t=Math.max(0,Math.min(innerHeight/z-40,g.t+(e.clientY-g.y)/z));wceAiPlace(w,{l,t,w:g.ww,h:g.hh});g.p={l,t,w:g.ww,h:g.hh}}
+function wceAiPlace(w,p){if(!w||!p)return;Object.assign(w.style,{left:p.l+'px',top:p.t+'px',right:'auto',bottom:'auto',width:p.w+'px',height:p.h+'px'})}
+addEventListener('pointerup',()=>{const g=WCE.g;if(g&&g.ai&&g.p){UI.wceAiPos=g.p;saveUI()}});
+try{if(typeof aiOpen==='function'){const _a=aiOpen;aiOpen=function(){const r=_a.apply(this,arguments);try{const w=document.getElementById('aip');if(w&&UI.wceAiPos&&wceOn()&&UI.wceGrab!==false)wceAiPlace(w,UI.wceAiPos)}catch(_){}return r}}}catch(_){}
+addEventListener('pointerdown',wceGrabArm);/* the assistant panel stops its presses from reaching the page, so it is read on the way in */addEventListener('pointerdown',e=>{if(e.target&&e.target.closest&&e.target.closest('#aip'))wceGrabArm(e)},true);addEventListener('pointermove',wceGrabMove,{passive:true});
+addEventListener('pointerup',()=>{setTimeout(()=>{WCE.g=null},0);for(const w of document.querySelectorAll('.wceGrabbing'))w.classList.remove('wceGrabbing')});addEventListener('gotpointercapture',e=>{if(WCE.g&&e.target!==(WCE.g.w.querySelector(':scope>.fwh')))WCE.g=null},true);
 window.WCE_HOOKS={win:WCE.win,apply:wceApply,mix:wceMix,menu:wceMenu,pin:wceSetPin,settings:wceSettings};
 /* ===== end of task WCE 1 ===== */
 /* ===== task MXZ (Ilja, 14-15 Dec 2026): Mixer channel and master layout fixes =====

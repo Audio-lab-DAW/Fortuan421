@@ -33,3 +33,4 @@ v1.502: window tabs sit inside the frame: the window's rounded corner and edge r
 v1.503: the page's start splash shows the axolotl card too; in the app it takes over from the splash window and leaves with one of 7 fades (UI.spwFade 1-7)
 v1.505: window tabs: the window's top edge light runs over the tab and curves round its corner
 v1.506: dial labels get 3 px above and below, more room in both screens (rings shrink a little where space is short), the lit bottom edge 80 % fainter
+v1.507: move a window (and the assistant window) by dragging any empty spot in it, not only the tab; a click there stays a click
