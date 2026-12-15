@@ -20,10 +20,17 @@ import sets
 
 SR = 48000
 V2 = os.path.join(LAB, 'models', 'v2')
+V2_OLD = os.environ.get('CX_V2_OLD', '')   # CX-L2b: a copy of the CX-L2 models (before the long run), scored as 'v2_cxl2'
 
 
 def load2(name):
     return cortexfile.read(os.path.join(V2, name))
+
+
+def level(a, b):
+    """model level against the device in dB (rms over the phrase)"""
+    n = min(len(a), len(b))
+    return round(10 * np.log10((np.mean(b[:n] ** 2) + 1e-12) / (np.mean(a[:n] ** 2) + 1e-12)), 1)
 
 
 def play2(h, T, X, f0):
@@ -97,7 +104,13 @@ def main():
         n = min(len(x), len(y1), len(y2))
         report[fname] = dict(v1=dist(x[:n], y1[:n]), v2=dist(x[:n], y2[:n]), v2_light=dist(x[:n], yl[:n]),
                              v2_from_midi_performer=dist(x[:n], ym[:n]), silence=dist(x[:n], np.full(n, 1e-9)),
-                             units='[24 kHz distance (v1 training loss), 48 kHz distance (v2 training loss)]')
+                             level_db=dict(v1=level(x, y1), v2=level(x, y2), v2_light=level(x, yl), v2_from_midi_performer=level(x, ym)),
+                             units='[24 kHz distance (v1 training loss), 48 kHz distance (v2 training loss)]; level_db = model minus device')
+        if V2_OLD:
+            ho, To = cortexfile.read(os.path.join(V2_OLD, fname + '.cortex')); yo = play2(ho, To, X2.astype(np.float64), f02)
+            hol, Tol = cortexfile.read(os.path.join(V2_OLD, fname + '-light.cortex')); yol = play2(hol, Tol, X2.astype(np.float64), f02)
+            report[fname]['v2_cxl2'] = dist(x[:n], yo[:n]); report[fname]['v2_cxl2_light'] = dist(x[:n], yol[:n])
+            report[fname]['level_db']['v2_cxl2'] = level(x, yo); report[fname]['level_db']['v2_cxl2_light'] = level(x, yol)
         r = report[fname]; nm = h2['name']
         clips += [('%s: the device itself (phrase not in the training set)' % nm, mp3(x), ''),
                   ('%s: v1 (CX-L1, harmonic + noise, top 12 kHz)' % nm, mp3(y1), 'distance %.1f / %.1f' % tuple(r['v1'])),

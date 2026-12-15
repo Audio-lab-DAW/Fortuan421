@@ -5,44 +5,76 @@
    7.27
   ],
   "v2": [
-   6.09,
-   6.54
+   5.66,
+   5.74
   ],
   "v2_light": [
-   6.59,
-   6.4
+   5.77,
+   5.89
   ],
   "v2_from_midi_performer": [
-   7.09,
-   7.46
+   6.46,
+   6.59
   ],
   "silence": [
    12.57,
    11.17
   ],
-  "units": "[24 kHz distance (v1 training loss), 48 kHz distance (v2 training loss)]"
+  "level_db": {
+   "v1": -6.1,
+   "v2": -6.9,
+   "v2_light": -7.8,
+   "v2_from_midi_performer": -6.2,
+   "v2_cxl2": -8.4,
+   "v2_cxl2_light": -11.2
+  },
+  "units": "[24 kHz distance (v1 training loss), 48 kHz distance (v2 training loss)]; level_db = model minus device",
+  "v2_cxl2": [
+   6.08,
+   6.53
+  ],
+  "v2_cxl2_light": [
+   6.58,
+   6.39
+  ]
  },
  "psy-bass": {
   "v1": [
    5.14,
-   4.99
+   5.0
   ],
   "v2": [
-   6.2,
-   5.75
+   5.5,
+   5.23
   ],
   "v2_light": [
-   6.24,
-   5.73
+   5.61,
+   5.25
   ],
   "v2_from_midi_performer": [
-   6.54,
-   6.08
+   6.13,
+   5.74
   ],
   "silence": [
-   10.23,
-   7.74
+   10.25,
+   7.75
   ],
-  "units": "[24 kHz distance (v1 training loss), 48 kHz distance (v2 training loss)]"
+  "level_db": {
+   "v1": -7.7,
+   "v2": -1.4,
+   "v2_light": -1.0,
+   "v2_from_midi_performer": -1.8,
+   "v2_cxl2": -2.4,
+   "v2_cxl2_light": -2.1
+  },
+  "units": "[24 kHz distance (v1 training loss), 48 kHz distance (v2 training loss)]; level_db = model minus device",
+  "v2_cxl2": [
+   6.19,
+   5.74
+  ],
+  "v2_cxl2_light": [
+   6.23,
+   5.72
+  ]
  }
 }

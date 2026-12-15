@@ -169,7 +169,7 @@ def run(a, ctl):
         raw, _, _ = model(x.to(dev), inst.to(dev))
         u = torch.rand(B, T + P + 1, 2 * V2_HOP, device=dev) * 2 - 1
         yh, _, _ = synth2(model, raw, f0.to(dev), u, None, None, band_hz=band)
-        loss = spectral_loss2(yh[:, P * V2_HOP:], y.to(dev)[:, P * V2_HOP:])
+        loss = train2.train_loss(yh[:, P * V2_HOP:], y.to(dev)[:, P * V2_HOP:])   # CX-L2b loss (low band + level)
         opt.zero_grad(); loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0); opt.step()
         step += 1; losses.append(loss.item())
         el = time.time() - t0
@@ -249,7 +249,8 @@ def train_performer(a, perf_data, iid, out_dir, torch, ctl):
         opt.zero_grad(); loss.backward(); opt.step()
     Tp = export2.perf_weights(p, iid)
     hh = dict(h); hh.pop('instruments', None)
-    hh.update(name=a.name + ' performer', for_model='model.cortex', licence='Your own recordings.', created=datetime.date.today().isoformat())
+    hh.update(cents_v=2,   # targets() trains real cents since CX-L2b (docs/cortex-dsp.md 7.6)
+              name=a.name + ' performer', for_model='model.cortex', licence='Your own recordings.', created=datetime.date.today().isoformat())
     path = os.path.join(out_dir, 'model.perf.cortex')
     cortexfile.write(path + '.part', hh, Tp); os.replace(path + '.part', path)
     return path

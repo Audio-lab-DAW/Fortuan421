@@ -58,7 +58,7 @@ def weights2(model, inst_id=None):
 
 def header2(ck, name, arch, source, licence, band_hz, base=False, units=None, extra=None):
     log = ck['log']
-    h = dict(format='cortex', container=1, arch=arch, name=name, author='Fortuan, Cortex lab (task CX-L2)', version='2.0',
+    h = dict(format='cortex', container=1, arch=arch, name=name, author='Fortuan, Cortex lab (tasks CX-L2, CX-L2b)', version='2.1',
              created=datetime.date.today().isoformat(), licence=licence, source=source, layers=list(LAYERS),
              sample_rate=V2_SR, frame_rate=FRAME_RATE, band_hz=band_hz, noise_ref_sr=V2_SR, n_harm=N_HARM, n_noise=N_NOISE,
              noise_bias=-5.0, hidden=ck['hidden'], n_out=N_OUT2,
@@ -73,7 +73,8 @@ def header2(ck, name, arch, source, licence, band_hz, base=False, units=None, ex
              report_units=units or [], feature=dict(sr=FEAT_SR, f0_min=F0_MIN, f0_max=F0_MAX),
              training=dict(steps=ck['steps'], seconds=round(ck['seconds']), final_loss=round(float(np.mean([l[1] for l in log[-5:]])), 4),
                            data_minutes=round(ck['data_minutes'], 1), frames_per_chunk=ck['frames'], batch=ck['batch'],
-                           device='cloud CPU, 2 threads (Xeon)', loss='multi-resolution spectral at 48 kHz (4096..128), lin + log magnitude'))
+                           device='cloud CPU, 2 threads (Xeon)', loss='multi-resolution spectral at 48 kHz (4096..128), lin + log magnitude, '
+                                'bins under 12 kHz counted twice, band level term (16 bands, ln energy) (CX-L2b, train2.train_loss)'))
     if base:
         h['instruments'] = [dict(id=i, key=k, name=SHOWN1[k]) for i, k in enumerate(ck['names'])]
     if extra:
@@ -147,8 +148,9 @@ def export_performer(ckname, inst_id, fname, shown, licence, source):
     T = perf_weights(p, inst_id)
     log = ck['log']
     h = dict(format='cortex', container=1, arch='performer-gru64-v1', name=shown + ' performer', for_model=fname + '.cortex',
-             author='Fortuan, Cortex lab (task CX-L2)', version='1.0', created=datetime.date.today().isoformat(),
+             author='Fortuan, Cortex lab (tasks CX-L2, CX-L2b)', version='1.1', created=datetime.date.today().isoformat(),
              licence=licence, source=source, frame_rate=FRAME_RATE, hidden=64, inputs=PERF_INPUTS,
+             cents_v=2,   # CX-L2b: trained in real cents (100 x semitones); files without this key need the engine's 100/12
              outputs=dict(cents='tanh(o0) * 2 * %d: cents from the note (f0 = note_hz * 2^(cents / 1200))' % int(CENTS_SCALE),
                           loudness='sigmoid(o1): the decoder input x1 = (dB + 100) / 100'),
              gru=dict(gates='r,z,n', update="h' = (1 - z) * n + z * h", reset_on='note start from silence'),
@@ -184,7 +186,7 @@ def main():
         arch = 'ddsp-gru%d-v2' % size
         h = header2(ck, 'Cortex base' + (' (Light)' if tag else ''), arch,
                     'all six starter devices (tools/cortex-lab/make_data.py STARTER)', OWN_LICENCE, V2_BAND_HZ, base=True)
-        h['training']['started_from'] = 'base%s.cortex (v1)' % tag
+        h['training']['started_from'] = 'base%s.cortex (v2, CX-L2), which started from the v1 base' % tag
         out['base' + tag] = dict(bytes=cortexfile.write(os.path.join(MODELS, 'base%s.cortex' % tag), h, weights2(base)),
                                  loss=h['training']['final_loss'], minutes=round(ck['seconds'] / 60, 1))
         jobs = [(f, k, SHOWN1[k], SOURCE[k], OWN_LICENCE, V2_BAND_HZ, k) for f, k in OWN]
@@ -225,8 +227,8 @@ def main():
         T = {'gru.w_ih': sd['gru.weight_ih_l0'], 'gru.w_hh': sd['gru.weight_hh_l0'], 'gru.b_ih': sd['gru.bias_ih_l0'],
              'gru.b_hh': sd['gru.bias_hh_l0'], 'd1.w': sd['d1.weight'], 'd1.b': sd['d1.bias'], 'd2.w': sd['d2.weight'],
              'd2.b': sd['d2.bias'], 'embed': sd['emb.weight']}
-        h = dict(format='cortex', container=1, arch='performer-gru64-v1', name='Cortex base performer', hidden=64,
-                 author='Fortuan, Cortex lab (task CX-L2)', licence=OWN_LICENCE, created=datetime.date.today().isoformat(),
+        h = dict(format='cortex', container=1, arch='performer-gru64-v1', name='Cortex base performer', hidden=64, cents_v=2,
+                 author='Fortuan, Cortex lab (tasks CX-L2, CX-L2b)', licence=OWN_LICENCE, created=datetime.date.today().isoformat(),
                  inputs=PERF_INPUTS + ['embed: 4 values, row i of tensor "embed" (instrument i)'],
                  instruments=[dict(id=i, key=k) for i, k in enumerate(NAMES)], frame_rate=FRAME_RATE,
                  training=dict(steps=ck['steps'], seconds=round(ck['seconds'])))

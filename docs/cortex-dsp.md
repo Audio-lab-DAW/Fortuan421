@@ -303,7 +303,11 @@ the decoder. Inputs per frame (time t = k / 250 s, notes monophonic, the newest 
 | 7 | legato: 1 when the note began within 30 ms of the previous note's end |
 | 8 | `clip((pitch - previous pitch) / 24, -1, 1)`, 0 for the first note |
 
-Outputs: `cents = tanh(o0) * 4800` (relative to the note), `x1 = sigmoid(o1)` (the decoder's loudness input). Then
+Outputs: `cents = tanh(o0) * 4800` (relative to the note), `x1 = sigmoid(o1)` (the decoder's loudness input).
+**`cents_v` (CX-L2b):** performers whose header has `"cents_v": 2` were trained in real cents (100 x semitones) and are played
+exactly as written here. The CX-L2 performers (no `cents_v` key) were trained 8.33 x too small (`1200 * semitones / 100`), so
+for those the engine multiplies `cents` by 100/12 (cortex_model.h `centsScale`, alengine 1.53). All shipped performers are
+`cents_v` 2 from CX-L2b on; the factor only stays for old files (a user's own CX-L2-era performer). Then
 `f0 = 440 * 2^((pitch - 69) / 12) * 2^(cents / 1200)` and the decoder gets `x0 = midi(f0) / 127, x1, 0, 0, 0` (has_timbre 0).
 The Vibrato knob (`vib`, 0..200 %) scales `cents`; `vrate` only drives the hand-vibrato fallback of models without a
 performer. Reset the performer's state with the decoder's (a note from silence). Base: `base.perf.cortex` keeps the 4-value
@@ -369,7 +373,7 @@ switch exactly like this, and the panel's hint says "Low notes off: notes under 
 Tolerances as section 5, plus wavetable and shaper audio 1e-3 and `audio_out` 2e-3. The numpy form agrees with the PyTorch
 training code to 2e-05 or better (raw outputs and each deterministic layer) (export2.py, `refs/v2/export_report.json`).
 
-### 7.11 The v2 models (`tools/cortex-lab/models/v2/`)
+### 7.11 The v2 models as CX-L2 shipped them (history; the files now are CX-L2b's, 7.12)
 
 | File | Arch | Size | Training (cloud CPU, 2 threads) | Final training loss |
 |---|---|---|---|---|
@@ -406,3 +410,57 @@ both (v1 had 7500 steps at 24 kHz, its v2 fine-tune 1000 at 48 kHz). The loss ke
 about 6 hours on 4 cores, or the Train helper on a Mac) is the next step for sound. Both v1 and v2 come out 6 to 10 dB quieter
 than the device (the log loss prefers a little too quiet over a little wrong); turning them up makes the distance worse, so the
 Level knob (contract, 0 dB) is the place, and CX-U1's presets may start Cortex at +6 dB. Listen: docs/cortex-listen.html.
+
+### 7.12 The long run (task CX-L2b, 15 December 2026): the v2 models now in `models/v2/`
+
+Same archs, ids, tensor names and contract as 7.2 to 7.10; only the weights changed (plus `"cents_v": 2` on performers, 7.6).
+What changed in training (`train2.py`, `performer.py`, `sets.py`):
+
+- **Longer:** the bases continue from the CX-L2 bases (`--init-v2`) for 6000 steps (GRU 128, 175 min) and 5000 (Light, 145 min)
+  on twice the audio (8 minutes per device); beam and Psy bass fine-tunes 1500 steps (beam + 400 more with the level term at 4).
+- **Loss** `train2.train_loss`: the v2 loss + the bins under 12 kHz a second time (v2 trailed v1 there) + a band level term
+  (ln energy in 16 log bands per 2048 frame). The distance in the tables is still the plain v2 loss (`listen2.dist`).
+- **Performer pitch in real cents** (100 x semitones; CX-L2 had 1200 x semitones / 100). For the five NSynth sets the target is
+  clipped to 2 semitones: their notes are held at one pitch, and in real cents the attack's label errors became 2-octave swoops.
+
+Held-out distance, mean of several phrases never trained on, on every training preset (`heldout2.py`, 9 beam phrases over 3
+presets, 18 Psy bass over 6; `refs/v2/heldout_report.json`), [24 kHz, 48 kHz], lower is closer; level = model minus device (rms):
+
+| Model | v1 (CX-L1) | v2 CX-L2 | **v2 CX-L2b** | v2 Light CX-L2 | **v2 Light CX-L2b** | from MIDI (performer) CX-L2 | **from MIDI CX-L2b** |
+|---|---|---|---|---|---|---|---|
+| proxima-beam | 5.22 / 7.82, -5.1 dB | 6.00 / 6.47, -7.6 dB | **5.55 / 5.76, -7.3 dB** | 6.99 / 6.70, -11.8 dB | **5.80 / 5.98, -8.2 dB** | 8.26 / 8.53, -5.0 dB | **7.66 / 7.35, -7.3 dB** |
+| psy-bass | 5.27 / 5.08, -6.6 dB | 6.27 / 5.74, -1.7 dB | **5.52 / 5.27, -1.2 dB** | 6.50 / 5.85, -0.8 dB | **5.78 / 5.37, -0.9 dB** | 8.66 / 7.13, +0.2 dB | **7.06 / 6.24, -1.5 dB** |
+
+(The CX-L2 "from MIDI" baseline is from a one-phrase-per-preset run, `heldout2.py ... 1`; the rest are the 3-per-preset run.)
+`listen2.py`'s single phrase (`refs/v2/listen_report.json`) says the same: beam v1 5.35 / 7.27, CX-L2 6.08 / 6.53, CX-L2b 5.66 /
+5.74; Psy bass v1 5.14 / 5.00, CX-L2 6.19 / 5.74, CX-L2b 5.50 / 5.23.
+
+Reading it honestly:
+- **Below 12 kHz the gap to v1 is mostly but not fully closed:** beam 5.55 against v1's 5.22 (was 6.00), Psy bass 5.52 against
+  5.27 (was 6.27). Over the full range v2 is now clearly ahead (beam 5.76 against 7.82; Psy bass 5.27 against 5.08 is level
+  within the spread). Light gained the most (beam 6.99 to 5.80 below 12 kHz).
+- **Level:** Psy bass is within about 1 dB of the device (v1 was 6.6 dB under). The **beam is still about 7 dB under** the device
+  (Light improved from 12 to 8 dB under); on the training audio itself it went from 7.5 to 5 dB under. The beam's level sits in
+  its fast zap attacks, which the 4 ms frame controls smooth; a 4x stronger level term moved the level by less than 1 dB (and
+  made the distance better, so it was kept). The Level knob (or a +6 dB Cortex preset) stays the fix for the beam.
+- **Performers:** played from MIDI, beam and Psy bass are closer than CX-L2's (7.66 against 8.26 below 12 kHz). In real cents
+  the beam's performer makes the device's zap: within 15 ms of the note it is about 30 semitones above it and falls back over
+  about 200 ms (the same shape the CX-L2 performer gave through the engine's 100/12 factor, now learned at full scale, so the
+  small moves are no longer 8.33 x coarse). The NSynth performers still scoop by up to 3 to 5
+  semitones in the first 50 ms of a note (strings, voice); Vibrato 0 % turns pitch movement off.
+- Real-instrument models (8 kHz top) have no held-out score: NSynth has no phrases to compare with (listen on the page).
+
+Engine check (cx-e4 `cortex_check` at alengine 1.53 with these files): all model, performer and room references pass; the
+instrument plays (v2 + performer: middle C median +103 cents). Two of its sound checks assumed CX-L2's performers: the room
+check plays Psy bass from MIDI 60 to 67, and the new Psy bass performer, like the device, falls silent within 100 ms on a held
+note, so the room tail stays under the check's 1e-5 threshold; and Bell rings 0.08 s past the dry beam (check wants 0.1 s).
+Both are for the engine thread to adapt (handed over 15 Dec).
+
+| File | Training (cloud CPU) | Final training loss (CX-L2b loss, not comparable to 7.11) |
+|---|---|---|
+| `base.cortex` / `base-light.cortex` | CX-L2 base + 6000 steps (175 min, 2 threads) / + 5000 (145 min) | 14.3 / 15.5 |
+| `proxima-beam.cortex` / `-light` | base + 1500 + 400 steps (83 / 81 min, 1 thread) | 17.1 / 18.1 |
+| `psy-bass.cortex` / `-light` | base + 1500 steps (65 / 63 min) | 13.1 / 13.7 |
+| `strings`, `brass`, `flute`, `reed`, `voice` (`.cortex` / `-light`) | base + 600 / 400 steps (22 to 41 min) | 20.7 to 25.3 / 21.2 to 27.4 |
+| `*.perf.cortex` | base 6000 steps (17 min), each 800 to 1500 steps (2 to 4 min); `cents_v` 2 | |
+
