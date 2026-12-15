@@ -221,12 +221,13 @@ views (Map, Harmonics) drawn inside the device display's existing canvas from th
 **CX-L2, CX-E3, CX-E4, CX-L3, CX-U3, CX-W1, RV-L1, RV-E1, RV-U1:** as the table says, each written as a full brief by the
 thread that finishes the stage before it (it knows the real numbers by then). Block P applies to each.
 
-## 8. Open questions for Ilja (none block CX-L1 or CX-U1)
+## 8. Ilja's answers (15 Dec 2026, 05:16 Brussels)
 
-1. Live mode on low notes: accept up to about 29 ms at 80 Hz, or add a "Low notes" switch that is off by default so Live
-   never exceeds about 15 ms (notes under 150 Hz then wait for Studio)? Plan assumes the switch.
-2. Real instruments: record your own players, or only openly licensed sets?
-3. The second device's name.
+1. **Low notes switch: yes.** Live mode gets a "Low notes" switch, off by default, so Live stays under about 15 ms; notes
+   under about 150 Hz track only when it is on (then up to about 29 ms at 80 Hz). CX-E2 builds it.
+2. **Real instruments: both.** Ilja's own recordings of players AND openly licensed sets (each set's licence checked in CX-L2
+   before a model trained on it ships).
+3. **Second device's name:** open; suggestions offered (Synapse, Hippocampus, Chimera, Mimic, Axon). Working id `rv` until picked.
 
 ## Sources
 - Real-Time Neural Audio on Apple Silicon: Benchmarking Inference Frameworks Under Realistic DAW Contention (DAFx 2026): https://www.dafx.de/paper-archive/2026/papers/DAFx26_paper_16.pdf
