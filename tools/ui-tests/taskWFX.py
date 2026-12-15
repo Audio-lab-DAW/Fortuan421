@@ -13,6 +13,7 @@
 # 12. (stage 8) Tones: a 55 Hz bass stretched 0.8x stays clean (off-harmonic energy under -30 dB, Smooth smears it), the menu offers Tones, the worker renders it
 # 13. (stage 11) A | B button: A = warp off, a drag on A switches to B (lit); Reset goes back to the state on opening
 # 14. (stage 12) Mode drop-down (Auto on top, modes, tip line) and a Quality drop-down only for Complex
+# 15. (stage 13) Quantize is a setting: 1/4 snaps every marker to a beat, Amount moves them live, Off puts them back
 # 7. (stage 2) five quick edits run at most two renders of the clip (newest wins)
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
@@ -176,6 +177,15 @@ with sync_playwright() as p:
   ev("closeMenu();wseSetMode(WZ.c,'cx');WZ.bk='';wzBarPaint()");pg.wait_for_timeout(200)
   ck('Quality drop-down only for Complex (%s)'%ev("(WZ.bar.querySelector('[data-wz=wfq]')||{}).textContent"),ev("(WZ.bar.querySelector('[data-wz=wfq]')||{}).textContent")=='Normal ▾')
   ev("wseSetMode(WZ.c,'beats');WZ.bk='';wzBarPaint()");ck('...and gone for Beats',ev("!WZ.bar.querySelector('[data-wz=wfq]')"))
+  # stage 13: Quantize setting with Amount
+  ev("closeMenu();(()=>{const c=WZ.c;c.warp.mode='beats';c.warp.pts=warpDefault(c);c.warp.hs=.5;delete c.warp.qg;delete c.warp.qa;delete c.warp.qo;WZ.sgK='';changed(false);WZ.bk='';wzBarPaint()})()");pg.wait_for_timeout(200)
+  ev("wzBarAct('hits')");pg.wait_for_timeout(200);ev("wzHpClose()");p0=geo()['pts']
+  pg.click('#wzBar [data-wz=q]',force=True);pg.wait_for_timeout(200);pg.click('#ctxm button[data-i="1"]');pg.wait_for_timeout(300);r=geo()
+  ck('Quantize 1/4 puts every marker on a beat (%d markers)'%(len(r['pts'])-2),len(r['pts'])>2 and all(abs((r['og']+q['b'])-round(r['og']+q['b']))<1e-6 for q in r['pts']))
+  ev("(()=>{const I=WFX.qa.querySelector('input');I.value=50;I.dispatchEvent(new Event('input'))})()");pg.wait_for_timeout(200);r2=geo()
+  ck('the Amount slider moves them live (50 %%: %s)'%ev("WZ.bar.querySelector('[data-wz=q]').textContent"),any(abs((r2['og']+q['b'])-round(r2['og']+q['b']))>1e-3 for q in r2['pts']))
+  pg.click('#wzBar [data-wz=q]',force=True);pg.wait_for_timeout(200);pg.click('#ctxm button[data-i="0"]');pg.wait_for_timeout(200)
+  ck('Quantize Off puts the markers back',geo()['pts']==p0 and ev("WFX.qa.hidden"))
   ck('no page errors',not pg.errs)
   if pg.errs:print(pg.errs[:3])
   b.close()
