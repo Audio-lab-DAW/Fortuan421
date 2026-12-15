@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""task CX-E1 (15 Dec 2026, alengine 1.50): Cortex in 421Thalamus.
+"""task CX-E1 (15 Dec 2026, alengine 1.50; CX-E2 to CX-E4 1.51 to 1.53): Cortex in 421Thalamus.
    (1) cortex_check: the decoder, controls, harmonic bank and noise layer against the lab's reference bundles
        (tools/cortex-lab/refs/*.cxref) within docs/cortex-dsp.md section 5, built-in models = the repository's files, refusals,
        the instrument (notes, release, block size, report rate), CPU per voice (printed);
@@ -69,6 +69,16 @@ c1 = render({"preset": "cortex", "ma": "proxima-beam-v2", "mc": "strings", "mcfi
 c2 = render({"preset": "cortex", "ma": "proxima-beam-v2", "mc": "strings", "mcfile": "strings.cortex", "mapx": 0, "mapy": 100}, notes, True)
 c0 = render({"preset": "cortex", "ma": "proxima-beam-v2", "mc": "none", "mapx": 0, "mapy": 100}, notes, True)
 check(c1 and c1 == c2 and c1 != c0, "the map: Model C from the project's own file (mcfile) sounds at the bottom left corner, byte-identical twice")
+
+# ---- task CX-E4 (alengine 1.53): body and room through the scene path ----
+dr = render({"preset": "cortex", "ma": "proxima-beam-v2", "room": 0}, notes, secs=5)
+wr = render({"preset": "cortex", "ma": "proxima-beam-v2", "room": 100}, notes, secs=5)
+bo = render({"preset": "cortex", "ma": "proxima-beam-v2", "room": 0, "body": 100, "btype": "Bell", "bdec": 1.0}, notes, secs=5)
+def last(x): return max([i for i, v in enumerate(x) if abs(v) > 1e-7] or [0]) / SR
+if dr and wr and bo:
+    ok = all(math.isfinite(v) for v in wr + bo) and max(abs(v) for v in wr + bo) < 1.5
+    check(ok and last(wr) > last(dr) + 0.005 and last(bo) > last(dr) + 0.05 and max(abs(v) for v in wr[int(4.5 * SR):] + bo[int(4.5 * SR):]) == 0,
+          "the room and a Bell body ring on after the notes, then stop", {"dry": round(last(dr), 2), "room": round(last(wr), 2), "body": round(last(bo), 2)})
 
 # ---- task CX-E2 (alengine 1.51): Cortex as an effect on an audio track (Effect mode: the track's own sound is its input) ----
 def wav_write(path, x):

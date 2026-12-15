@@ -312,8 +312,9 @@ Reference: `refs/v2/<model>.perf.cxref` (500 frames of four test notes; toleranc
 
 **Engine note (CX-E3, 15 Dec 2026):** `performer.py` targets() writes the pitch target as `1200 * semitones / 100` = 12 x
 semitones (not cents), so `tanh(o0) * 4800` is 12 / 100 of the real move in cents. The engine plays `tanh(o0) * 4800 * 100 / 12`
-(the moves the performer learned); the reference bundles and the check keep the number above. Fix the target in the next
-training run (CX-L2b) and drop the factor in the same change.
+(the moves the performer learned); the reference bundles and the check keep the number above. CX-L2b trains real cents
+and marks its performer files with `"cents_v": 2` in the header; the engine (alengine 1.53 on) applies the 100 / 12 only
+to files without that key, so old and new files both play right whatever the merge order.
 
 ### 7.7 Light and CPU
 

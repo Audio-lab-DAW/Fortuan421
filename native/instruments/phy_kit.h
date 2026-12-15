@@ -8,11 +8,14 @@
 // Part 2 (with Resonant Matter): exciters (Mallet, Pluck, Bow), a repeatable random generator, note names.
 // Part 3 (with Filament): first-order all-pass and loop low pass phase helpers, the tuning all-pass solver, fold, Filament's
 // pluck burst, the STK bow table.
+// Part 4 (with Cortex, task CX-E4): the bodies a Cortex voice plays through (a driven string, a modal body) and their mode
+// ratios, tuned to a moving pitch (re-tuned per control frame without clicks).
 #pragma once
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 
 namespace al {
 namespace phy {
@@ -204,6 +207,90 @@ struct PluckBurst {
 inline double stkBow(double dv, double P) { const double s = std::fabs(dv * (5.0 - 4.0 * P)) + 0.75; const double s2 = s * s; return std::min(1.0, 1.0 / (s2 * s2)); }
 inline double stkBowPress(double pct) { return 0.1 + 0.8 * pct / 100; }
 inline double stkBowSpeed(double pct) { return 0.05 + 0.4 * pct / 100; }
+
+// ==== Part 4 (with Cortex, task CX-E4; contract docs/cortex-device.md 2.5, formulas docs/cortex-engine.md "Body") ====
+enum class BodyType { String = 0, Bar, Bell, Glass, Plate };
+inline BodyType bodyOfName(const char* s) {
+    if (!s) return BodyType::String;
+    switch (s[0]) { case 'B': return s[1] == 'e' ? BodyType::Bell : BodyType::Bar; case 'G': return BodyType::Glass; case 'P': return BodyType::Plate; default: return BodyType::String; }
+}
+// the mode ratios of a struck body (the same series as Resonant Matter, physical-dsp.md 2), ascending; returns the count
+inline int modalRatios(BodyType t, double* r, int K) {
+    int n = 0;
+    if (t == BodyType::Bar) {
+        static const double b[6] = {4.730040745, 7.853204624, 10.99560784, 14.13716549, 17.27875966, 20.42035225};
+        for (int k = 0; k < K; k++) { const double bk = k < 6 ? b[k] : (k + 1.5) * kPi; r[n++] = (bk * bk) / (b[0] * b[0]); }
+    } else if (t == BodyType::Bell) {
+        static const double b[9] = {0.5, 1, 1.2, 1.5, 2, 2.5, 2.667, 3, 4};
+        for (int k = 0; k < K; k++) r[n++] = k < 9 ? b[k] : 4 + 0.5 * (k - 8);
+    } else if (t == BodyType::Glass) {
+        const double g2 = 2.0 * 3.0 / std::sqrt(5.0);
+        for (int m = 2; n < K; m++) { const double f = m * (m * m - 1.0) / std::sqrt(m * m + 1.0) / g2; r[n++] = f; if (n < K) r[n++] = f * 1.0015; }
+    } else if (t == BodyType::Plate) {
+        double v[64]; int c = 0;
+        for (int a = 1; a <= 8; a++) for (int b = 1; b <= 8; b++) v[c++] = (a * a + b * b) / 2.0;
+        std::sort(v, v + c);
+        for (int k = 0; k < K && k < c; k++) r[n++] = v[k];
+    }
+    return n;
+}
+// A modal body: up to 16 two-pole resonators at f0 x ratio (below 0.45 fs), each passing white noise at the same rms (so a
+// tone right at a mode rings up by about 1 / sqrt(1 - r), the body's resonance; the caller limits the sum); decay Decay x
+// (ratio / first ratio)^-q with q = 1 - 0.8 Brightness (bright bodies keep their high modes longer), weights
+// (k + 1)^-(0.7 (1 - Brightness)), their squares summed to 1. tune() keeps the states, so the pitch can move while it rings.
+struct ModalBody {
+    static constexpr int kK = 16;
+    int K = 0; double a1[kK] = {}, a2[kK] = {}, b0[kK] = {}, w[kK] = {}, y1[kK] = {}, y2[kK] = {};
+    void reset() { for (int k = 0; k < kK; k++) y1[k] = y2[k] = 0; }
+    void tune(BodyType t, double f0, double decay, double bright, double fs) {
+        double rat[kK]; const int n = modalRatios(t, rat, kK);
+        double sw = 0; int k = 0;
+        for (; k < n; k++) {
+            const double f = f0 * rat[k]; if (f >= 0.45 * fs) break;
+            const double T60 = std::max(0.01, decay * std::pow(rat[k] / rat[0], -(1 - 0.8 * bright)));
+            const double r = std::pow(10.0, -3.0 / (T60 * fs)), th = 2 * kPi * f / fs, c = std::cos(th), sn = std::sin(th);
+            a1[k] = 2 * r * c; a2[k] = -r * r;
+            b0[k] = sn * std::sqrt(2 * (1 - r * r));   // white noise in = the same rms out (a tone at the mode rings louder)
+            w[k] = std::pow(k + 1.0, -0.7 * (1 - bright)); sw += w[k] * w[k];
+        }
+        sw = std::sqrt(sw);
+        for (int j = k; j < K; j++) y1[j] = y2[j] = 0;   // modes that left (above 0.45 fs) start silent if they come back
+        K = k;
+        for (int j = 0; j < K; j++) w[j] /= (sw > 0 ? sw : 1);
+    }
+    inline double tick(double x) {
+        double s = 0;
+        for (int k = 0; k < K; k++) { const double y = b0[k] * x + a1[k] * y1[k] + a2[k] * y2[k]; y2[k] = y1[k]; y1[k] = y; s += w[k] * y; }
+        return s;
+    }
+};
+// A driven string: a delay loop tuned to f0 (the loop low pass's phase delay taken off, linear read of the fraction), loop
+// gain 10^(-3 / (Decay f0)) (T60 = Decay), loop low pass c = 0.6 (1 - Brightness), input scaled so white noise passes at the
+// same rms (a tone at the string's pitch rings up, the caller limits). The input "bows" it: what the voice plays rings on in
+// the string's harmonics.
+struct StringBody {
+    static constexpr int kN = 16384;   // 20 Hz at 192 kHz fits
+    float d[kN]; int wp = 0; double D = 100, g = 0.99, c = 0, lp = 0, inG = 0.01;
+    StringBody() { reset(); }
+    void reset() { std::memset(d, 0, sizeof d); lp = 0; wp = 0; }
+    void tune(double f0, double decay, double bright, double fs) {
+        f0 = std::max(20.0, std::min(f0, 0.45 * fs));
+        c = 0.6 * (1 - bright);
+        const double w0 = 2 * kPi * f0 / fs;
+        D = std::max(2.0, std::min((double)kN - 4, fs / f0 - lp1Delay(c, w0)));
+        g = std::pow(10.0, -3.0 / (std::max(0.01, decay) * f0));
+        inG = std::sqrt(std::max(1e-12, 1 - g * g * lp1Mag(c, w0) * lp1Mag(c, w0)));   // white noise in = the same rms out
+    }
+    inline double tick(double x) {
+        double rp = wp - D; if (rp < 0) rp += kN;
+        const int i0 = (int)rp; const double f = rp - i0; const int i1 = (i0 + 1) & (kN - 1);
+        const double s = d[i0] + (d[i1] - d[i0]) * f;
+        lp = (1 - c) * s + c * lp; flush(lp);
+        const double y = softLimit(g * lp, 2.0, 4.0);
+        d[wp] = (float)(inG * x + y); wp = (wp + 1) & (kN - 1);
+        return y;
+    }
+};
 
 }  // namespace phy
 }  // namespace al

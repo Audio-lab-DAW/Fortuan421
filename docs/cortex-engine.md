@@ -1,4 +1,4 @@
-# Cortex in 421Thalamus (tasks CX-E1, CX-E2 and CX-E3, 15 December 2026, alengine 1.50, 1.51 and 1.52)
+# Cortex in 421Thalamus (tasks CX-E1 to CX-E4, 15 December 2026, alengine 1.50 to 1.53)
 
 The engine side of Cortex, first stage: the inference core, the model loader and the MIDI instrument with the harmonic and noise
 layers. Contract: docs/cortex-device.md. Formulas: docs/cortex-dsp.md sections 1 to 6 (v1). Plan: docs/cortex-plan.md.
@@ -11,7 +11,9 @@ layers. Contract: docs/cortex-device.md. Formulas: docs/cortex-dsp.md sections 1
 | `native/instruments/cortex_model.h` | the `.cortex` container (CRC checked), the decoder built from it, the store of loaded models, the built-in models |
 | `native/instruments/cortex_dsp.h` | controls (4.1), the harmonic bank (4.3), the noise layer with its own small mixed-radix FFT (4.4) |
 | `native/instruments/cortex_layers.h` | CX-E3: the v2 control frame (7.2), the wavetable (one real inverse FFT of 2048 per frame by a complex FFT of 1024), the shaper (7.4), the blend of up to four models, the performer's note inputs (`PerfNotes`, 7.6) |
-| `native/instruments/cortex.cpp` | the instrument `cortex`: voices, curves, performer, morph and map, layers, report |
+| `native/instruments/cortex_room.h` | CX-E4: the room, a zero-delay uniform partitioned convolution (block 128) |
+| `native/instruments/phy_kit.h` part 4 | CX-E4: the bodies (`StringBody`, `ModalBody`, `modalRatios`), shared with the physical family |
+| `native/instruments/cortex.cpp` | the instrument `cortex`: voices, curves, performer, morph and map, layers, body, room, report |
 | `native/instruments/tests/cortex_check.cpp` | checks against `tools/cortex-lab/refs/*.cxref`, the instrument, CPU per voice |
 | `tools/native-lab/cx_cortex_check.py` | ci_local's wrapper: cortex_check + the scene path through albus |
 
@@ -58,7 +60,7 @@ those flags do not touch. The CPU path can be forced to SSE2 with `AL_CRX_SSE=1`
 - Layers: Harmonic (`lh`) and Noise (`ln`) levels, Breath (noise trim), Brightness (harmonic k times k^(tone/100), level
   kept), Odd / even (-100 = odd only, +100 = even only, the fundamental stays), Harmonics (count). Level at the output (mono
   on both sides).
-- Read and kept, no effect yet: `body`, `btype`, `bdec`, `bbright`, `room`, `rsize` (CX-E4).
+- Every id of the contract now acts (CX-E4 added the body and the room).
 
 ## v2 layers, performer and map (task CX-E3, alengine 1.52)
 
@@ -81,7 +83,8 @@ those flags do not touch. The CPU path can be forced to SSE2 with `AL_CRX_SSE=1`
 - **Performer pitch scale (a finding of CX-E3):** the lab trained the pitch output as 12 x semitones / 2400
   (`performer.py` targets(): `1200 * semitones / 100`), so the contract's `tanh(o0) * 4800` gives 1/8.33 of the real move.
   The engine multiplies by 100 / 12, which restores the learned moves (the beam's falls from above, the voice's scoops). The
-  reference check still compares the contract's number. CX-L2b should fix the training target and drop this factor.
+  reference check still compares the contract's number. From alengine 1.53 the factor is applied only to performer files
+  without `"cents_v": 2` in the header (CX-L2b's retrained files carry it), so the merge order does not matter.
 - **The map:** with Model C or D set, the weights are bilinear over the corners (A top left, B top right, C bottom left,
   D bottom right) at Map X / Map Y, and Morph is not used; without them Morph blends A and B. A missing model's weight goes
   to the others. Blend of the control frames: harmonic amplitudes, noise gains and wavetable magnitudes as shape (log) +
@@ -110,6 +113,33 @@ those flags do not touch. The CPU path can be forced to SSE2 with `AL_CRX_SSE=1`
 - One second after the input stops (the track's clips end, monitoring ends) and the sound has died, the pipeline goes idle
   and costs nothing.
 - CPU, cloud x64: audio in, Live, GRU 128: 0.87 % of one core (Studio computes the NSDF over the whole range: more).
+
+## Body and room (task CX-E4, alengine 1.53)
+
+- **Body** (per voice, after the voice's layers): `body` mixes the voice's sound and its body (0 = off, no cost; 100 = only
+  the body). The body follows the voice's pitch every control frame (states kept, so it can move while it rings) and rings
+  on after the voice's sound has ended (the voice stays busy until the body has been under -140 dB for 0.1 s; a new note may
+  take it over and the ring goes on into the new note).
+  - **String** (`StringBody`): a delay loop of fs / f0 samples (the loop low pass's phase delay taken off, a linear read of
+    the fraction), loop gain `10^(-3 / (bdec f0))` (T60 = Body decay), loop low pass `c = 0.6 (1 - bbright)`.
+  - **Bar, Bell, Glass, Plate** (`ModalBody`): up to 16 two-pole resonators at f0 x the series of Resonant Matter
+    (physical-dsp.md 2; Bell's prime on the note, its hum an octave under), below 0.45 fs; mode k decays in
+    `bdec (ratio_k / ratio_0)^-(1 - 0.8 bbright)`, weight `(k + 1)^-(0.7 (1 - bbright))`, the weights' squares summed to 1.
+  - Level: each body passes white noise at the same rms (input gain `sqrt(1 - g^2 |H|^2)` for the string,
+    `sin(theta) sqrt(2 (1 - r^2))` per mode), so a tone at the body's pitch rings up (that is the resonance); then x 0.25
+    (-12 dB) and a soft limit (knee 0.5, ceiling 1.0). Measured with proxima-beam-v2, Body 100 %, decay 1 s: String -41 dB
+    rms, Bar -35, Bell -34, Glass -31, Plate -34 against the dry -36 dB; psy-bass-v2's held bass rings up to about the dry level.
+- **Room** (per device, after the voices, before Level and Mix): model A's learned impulse (v2 only; v1 models have none),
+  `y = dry + Room x dry * impulse` (Room 0..100 %, the model was trained at 100 %, the contract's default is 25 %). Room size
+  stretches the impulse in time (25..400 %, level kept by 1 / sqrt(size)); Light models cut it at 0.15 s. Zero added delay:
+  partition 0 (128 taps) is convolved directly, partitions 1.. by overlap-save FFTs of 256 on whole past blocks. A new
+  impulse (another model A, Room size, Light) is made on the control side when the scene loads, and while playing 12
+  partitions per 128-sample block into a second set, swapped in when complete (a size sweep: no NaN, no jump). The room
+  rings out after the last voice, then costs nothing. With morph or the map, the room stays model A's.
+- **Checked:** the room against refs/v2 `audio_out` (the reference layers through the room, blocks of 37): 1.5e-7 to 9.8e-4
+  (tolerance 2e-3) on proxima-beam, its Light, psy-bass, strings; block sizes 37 / 128 give the same samples with body and
+  room; every body rings on and dies. CPU (cloud x64): the room about 2 % of a core per device at 48 kHz (132 partitions),
+  a body under 0.05 % per voice; proxima-beam-v2 with Plate body and Room 100: 1.35 % per voice at 8 voices.
 
 ## The display report (for CX-U2)
 
