@@ -9240,7 +9240,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.543',BUILD='15 December 2026';
+const VERSION='1.544',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -43743,8 +43743,9 @@ const PFB_CSS=`.pfbB{position:absolute;box-sizing:border-box;border:1.5px solid 
 .pfbB.on{opacity:1}
 .pfbB.pfbF{left:-1px;top:-1px;right:-1px;bottom:-1px;z-index:50}
 .pfbB.pfbF.pfbIn{left:0;top:0;right:0;bottom:0}
-/* the Mixer's output volume drawer lives in the top bar (z 41): the box of a strip must slide under it, not over it */
-#mixWin .pfbB.pfbF{z-index:30}`;
+/* the Mixer's top bar (z 41) and the pinned Master strip (sticky, z 5) both sit above the box: a strip scrolled under the Master hides its box with it (PR 757) */
+#mixWin .pfbB,#mixWin .pfbB.pfbF{z-index:4}
+#mixWin:not(.mxunpin) .mxs{scroll-padding-right:152px}`;
 function pfbCss(){if(!document.getElementById('pfbCss')){const st=document.createElement('style');st.id='pfbCss';st.textContent=PFB_CSS;document.head.appendChild(st)}}
 function pfbBx(i){let b=PFB.box[i];if(!b){b=document.createElement('pfb-b');b.className='pfbB';b.setAttribute('aria-hidden','true');PFB.box[i]=b}return b}
 const pfbHdr=id=>document.querySelector('#hdrin .hdr[data-id="'+CSS.escape(id)+'"]');
