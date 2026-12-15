@@ -9240,7 +9240,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.520',BUILD='15 December 2026';
+const VERSION='1.521',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10103,7 +10103,7 @@ function lfSgDraw(g,w,h,st){const U=UI.lfWv||{},z=clamp(U.z||1,.08,60),K=LFSG.K,
     if(!has){hx=null;cline(x);continue}if(r0<0)r0=x;
     const yt=mid-Math.min(1,mx)*mid*.94,yb=mid-Math.max(-1,mn)*mid*.94,bkt=bk(Math.max(mx,-mn));
     if(cl&&showC){g.fillStyle='rgba(255,45,85,.28)';g.fillRect(x,0,1,h)}
-    if(sty==='bars'){g.fillStyle=tab[bkt];g.fillRect(x,yt,1,Math.max(1,yb-yt))}
+    if(sty==='bars'){const xl=Math.round(x*dps)/dps,xr=Math.round((x+1)*dps)/dps;/* task SBW: a column is cut on whole device pixels, so neighbours meet edge to edge (1 CSS px at 125 / 150 % screens left a half-covered seam between every two columns: fixed fine stripes in the wave body that did not scroll with it) */g.fillStyle=tab[bkt];g.fillRect(xl,yt,Math.max(1/dps,xr-xl),Math.max(1,yb-yt))}
     else if(sty==='outline'){const q=pth(bkt);if(hx!==null){q.moveTo(hx,ht);q.lineTo(x,yt);q.moveTo(hx,hb);q.lineTo(x,yb)}hx=x;ht=yt;hb=yb}
     else if(cpp<1.2){const y=mid-clamp(vs,-1,1)*mid*.94,q=pth(bkt);if(hx!==null){q.moveTo(hx,hy);q.lineTo(x,y)}hx=x;hy=y}
     else{const f1=k&1?yb:yt/* task MWJ: top-first on even song columns, bottom-first on odd, so the line's joins never depend on where the left edge is */,f2=f1===yt?yb:yt,q=pth(bkt);q.moveTo(hx===null?x:hx,hx===null?f1:ht);q.lineTo(x,f1);q.lineTo(x,f2);hx=x;ht=f2}}
