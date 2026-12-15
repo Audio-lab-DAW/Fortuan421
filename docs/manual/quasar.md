@@ -1,6 +1,6 @@
 # Quasar: a plain-language guide
 
-Quasar is an instrument that makes the sounds of black holes. It is a one-shot designer (one hit you shape, like the Kick designer) that you can also play from a keyboard. Its sounds come from real black hole signals: two holes spiralling together, a new hole ringing like a bell, the deep moan of the Perseus galaxy cluster, and glowing gas orbiting a hole. It works only in 421Thalamus. You find it in the instrument browser next to the Kick designer.
+Quasar is an instrument that makes the sounds of black holes. It is a one-shot designer (one hit you shape, like the Kick designer) that you can also play from a keyboard. Its sounds come from real black hole signals: two holes spiralling together, a new hole ringing like a bell, the deep moan of the Perseus galaxy cluster, and glowing gas orbiting a hole. It works only in 421Thalamus. You find it in the instrument browser next to the Kick designer. *(For classic risers, downlifters, laser zaps, and drop impacts, see [FX](fx.md).)*
 
 (Source of every number: docs/quasar-instrument.md, the contract. The recipes are starting points to tune by ear.)
 
