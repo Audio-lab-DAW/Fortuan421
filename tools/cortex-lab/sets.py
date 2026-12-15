@@ -112,7 +112,7 @@ def load(name):
 
 def load_performer(name):
     """for performer.py: [(X, cents, loud)], the notes of each part joined into one stream"""
-    from performer import note_inputs, targets
+    from performer import note_inputs, targets, CENTS_SCALE
     z = np.load(os.path.join(SETS_DIR, name + '.npz'))
     out = []
     for i in range(int(z['parts'])):
@@ -122,6 +122,8 @@ def load_performer(name):
             f0 = np.concatenate([f0, np.full(pad, f0[-1])]); loud = np.concatenate([loud, np.full(pad, -100.0)])
         X, pitch = note_inputs(notes, len(f0))
         c, l = targets(f0, loud, pitch)
+        if name in NSYNTH:   # CX-L2b: NSynth notes are held at one pitch by design, so anything past 2 semitones is a label
+            c = np.clip(c, -200 / CENTS_SCALE, 200 / CENTS_SCALE)   # error at the attack (in real cents it became a 2-octave swoop)
         out.append((X, c, l))
     return out
 

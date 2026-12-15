@@ -273,6 +273,12 @@ Held-out distance (24 kHz / 48 kHz, lower is closer): Proxima beam v1 5.35 / 7.2
 below 12 kHz where v1 had twice the training steps; more fine-tune steps (the Train helper does exactly that) close it.
 v1 files stay for CX-E1. Low notes switch measured (section 7.9 of the dsp doc). Performers trained for all seven models.
 
+**CX-L2b result (15 Dec).** The long run replaced every file in models/v2 and refs/v2 (same ids and archs). Held-out over 9 beam
+and 18 Psy bass phrases (24 / 48 kHz): beam v1 5.22 / 7.82, CX-L2 6.00 / 6.47, CX-L2b 5.55 / 5.76; Psy bass v1 5.27 / 5.08, CX-L2
+6.27 / 5.74, CX-L2b 5.52 / 5.27. Level: Psy bass about 1 dB under the device, beam still about 7 dB under (Light 12 to 8). Performers
+learn real cents and say `"cents_v": 2`; the engine drops its 100/12 factor for them (alengine 1.53). The Train helper uses the
+same loss. Details and what is still open: docs/cortex-dsp.md 7.12.
+
 **CX-L3 result (15 Dec).** `tools/cortex-lab/cortex_train.py` (labels, decoder fine-tune, performer fine-tune, snapshots,
 JSON lines out, pause/resume/stop in, low priority, half the cores), `desktop/cortex-train.js` (download from the fixed
 release `cortex-train` with SHA-256, one job at a time, IPC `al:crx-train-*`, preload `window.audiolab.cortexTrain`),

@@ -70,7 +70,9 @@ class Performer(nn.Module):
 
 
 def targets(f0, loud, pitch):
-    cents = np.where(pitch > 0, 1200 * (hz_to_midi(np.maximum(f0, 1.0)) - pitch) / 100.0, 0.0)
+    # cents = 100 x semitones (CX-L2b fix: CX-L2 used 1200 * semitones / 100, 8.33x too small, and the engine made up for it
+    # with a 100/12 factor; performers from CX-L2b on are trained in real cents, so the engine plays tanh(o0) * 4800 as is)
+    cents = np.where(pitch > 0, 100.0 * (hz_to_midi(np.maximum(f0, 1.0)) - pitch), 0.0)
     return np.clip(cents / CENTS_SCALE, -1.99, 1.99).astype(np.float32), np.clip((loud + 100) / 100, 0, 1).astype(np.float32)
 
 

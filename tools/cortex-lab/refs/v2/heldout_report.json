@@ -1,0 +1,93 @@
+{
+ "proxima-beam": {
+  "v1": {
+   "dist": [
+    5.22,
+    7.82
+   ],
+   "level_db": -5.1
+  },
+  "v2_from_midi_performer": {
+   "dist": [
+    7.66,
+    7.35
+   ],
+   "level_db": -7.3
+  },
+  "v2": {
+   "dist": [
+    5.55,
+    5.76
+   ],
+   "level_db": -7.3
+  },
+  "v2_light": {
+   "dist": [
+    5.8,
+    5.98
+   ],
+   "level_db": -8.2
+  },
+  "v2_cxl2": {
+   "dist": [
+    6.0,
+    6.47
+   ],
+   "level_db": -7.6
+  },
+  "v2_cxl2_light": {
+   "dist": [
+    6.99,
+    6.7
+   ],
+   "level_db": -11.8
+  },
+  "phrases": 9
+ },
+ "psy-bass": {
+  "v1": {
+   "dist": [
+    5.27,
+    5.08
+   ],
+   "level_db": -6.6
+  },
+  "v2_from_midi_performer": {
+   "dist": [
+    7.06,
+    6.24
+   ],
+   "level_db": -1.5
+  },
+  "v2": {
+   "dist": [
+    5.52,
+    5.27
+   ],
+   "level_db": -1.2
+  },
+  "v2_light": {
+   "dist": [
+    5.78,
+    5.37
+   ],
+   "level_db": -0.9
+  },
+  "v2_cxl2": {
+   "dist": [
+    6.27,
+    5.74
+   ],
+   "level_db": -1.7
+  },
+  "v2_cxl2_light": {
+   "dist": [
+    6.5,
+    5.85
+   ],
+   "level_db": -0.8
+  },
+  "phrases": 18
+ },
+ "units": "dist = [24 kHz, 48 kHz] mean held-out distance (lower is closer); level_db = model minus device (rms)"
+}

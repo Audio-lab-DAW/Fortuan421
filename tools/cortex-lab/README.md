@@ -64,6 +64,26 @@ cd tools/cortex-lab   # make_data.py now also keeps the 48 kHz audio and uses th
 /tmp/cxenv/bin/python lownotes_eval.py PATH/train-00000-of-00001.parquet
 ```
 
+## v2 long run (CX-L2b), after the v2 steps above (about 6 hours on 4 cloud CPU cores)
+
+```
+cd tools/cortex-lab   # 8 minutes per device instead of 4; the CX-L2 models are the starting point (their checkpoints were not kept)
+/tmp/cxenv/bin/python make_data.py /tmp/presets.json /tmp/render_dev 8
+cp -r models/v2 /tmp/v2-cxl2                                                    # for the comparison below
+/tmp/cxenv/bin/python train2.py base --hidden 128 --init-v2 models/v2/base.cortex --steps 6000 --lr 4e-4 --out base128v2.pt
+/tmp/cxenv/bin/python train2.py base --hidden 64 --init-v2 models/v2/base-light.cortex --steps 5000 --lr 4e-4 --seed 2 --out base64v2.pt
+/tmp/cxenv/bin/python train2.py tune --init base128v2.pt --inst beam --steps 1500 --threads 1 --out beam128v2.pt   # psyb too; 64s
+/tmp/cxenv/bin/python train2.py tune --init base128v2.pt --set strings --like drone --band 8000 --steps 600 --threads 1 --out strings128v2.pt
+/tmp/cxenv/bin/python performer.py base --steps 6000 --out perf_base.pt          # then the tunes as in the v2 steps
+/tmp/cxenv/bin/python export2.py
+CX_V2_OLD=/tmp/v2-cxl2 /tmp/cxenv/bin/python listen2.py /tmp/presets.json /tmp/render_dev
+CX_V2_OLD=/tmp/v2-cxl2 /tmp/cxenv/bin/python heldout2.py /tmp/presets.json /tmp/render_dev 3
+```
+
+The training loss is `train2.train_loss`: the v2 loss, plus the bins under 12 kHz counted twice, plus a band level term (the
+lin and log magnitude terms alone left the models 6 to 12 dB quieter than the device). `--low-w 0 --level-w 0` gives back the
+CX-L2 loss. The performers learn real cents (CX-L2 learned 1200 x semitones / 100) and say `"cents_v": 2` in their header.
+
 Ilja's own recordings: `sets.py folder cello DIR` then `train2.py tune --set cello --like drone` and `performer.py tune --set cello`
 (or the app's Train page, which runs the same through `cortex_train.py`). The `--like` instrument gives the starting embedding
 and room (drone for bowed, talk for voice and flute, saw for brass and reeds).
