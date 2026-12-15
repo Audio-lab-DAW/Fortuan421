@@ -61,6 +61,25 @@ with sync_playwright() as p:
   ck('tab at once: full strength, no fade state',ev("CET.al")==1 and ev("typeof CET.fade")=='undefined',ev("CET.al"))
   im=Image.open(io.BytesIO(pg.screenshot()));R0=ev("CET_HOOKS.state()")['act']['R']
   tabp=px(sx(E+12),sy(R0['y']+R0['h']/2),im);bg=px(sx(E+12),sy(R0['y']+R0['h']/2),off);ck('tab fully drawn right after hover (differs from background)',not near(tabp,bg,30),(tabp,bg))
+  # 15 Dec (Ilja, 3rd ask): a real pointer path, frame by frame. Every drawn frame samples the canvas 11 px outside the clip's right end (past the
+  # view engine's 5 px repaint margin): from the first frame that shows tabs the whole tab is there (no stub), and the first frame after leaving wipes it.
+  ev("""(()=>{window.__S=[];const G=clipGeom(S.tracks.indexOf(findClip(__m.id).t),__m),g=arr.getContext('2d'),z=arr.width/arr.clientWidth;const _d=drawArr;
+    drawArr=function(){const r=_d.apply(this,arguments);if(window.__srec){const A=cetAct(),Q=A&&cetGeo(A.t,A.ms),E=G.x+G.w,y=G.y+(Q?Q.h/2:7);
+      const p=g.getImageData(Math.round((E+11)*z),Math.round(y*z),1,1).data;__S.push({on:!!(A&&A.ms.some(m=>m.id===__m.id)),p:[p[0],p[1],p[2]]})}return r};return 1})()""")
+  pg.mouse.move(sx(G['x']+G['w']*.4),sy(G['y']-30));pg.wait_for_timeout(300);ev("window.__srec=1;1")
+  bgp=None
+  for k in range(16):
+    pg.mouse.move(sx(G['x']+G['w']*.4),sy(G['y']-30+k*4));pg.wait_for_timeout(18)
+  pg.wait_for_timeout(200)
+  for k in range(16):
+    pg.mouse.move(sx(G['x']+G['w']*.4),sy(G['y']+30-k*4));pg.wait_for_timeout(18)
+  pg.wait_for_timeout(200);ev("window.__srec=0;1");SQ=ev("__S")
+  offs=[f['p'] for f in SQ if not f['on']];ons=[f['p'] for f in SQ if f['on']];bgp=offs[0] if offs else None
+  ck('frame sequence: hover frames recorded',len(ons)>=3 and bgp is not None,(len(ons),len(offs)))
+  if ons and bgp:
+    first=[i for i,f in enumerate(SQ) if f['on']][0];last=[i for i,f in enumerate(SQ) if f['on']][-1]
+    ck('frame sequence: every hover frame has the whole tab (11 px out), from the first one',all(not near(q,bgp,20) for q in ons),[f['p'] for f in SQ[first:first+4]])
+    ck('frame sequence: the first frame after leaving wipes the tab',last+1<len(SQ) and near(SQ[last+1]['p'],bgp,6),SQ[last+1:last+3] if last+1<len(SQ) else None)
   ev("selC=null;SELCS.clear();dirty=true;1")
   pg.mouse.move(sx(R['x']+R['w']-3),sy(R['y']+R['h']/2));pg.wait_for_timeout(300)
   st=ev("CET_HOOKS.state()");ck('pointer on the tab over the touching neighbour: repeat zone of the hovered clip',st['k'].endswith('|r|rep') and st['k'].startswith(ev("__m.id")),st)
