@@ -46,3 +46,4 @@ v1.567: warp view no longer zooms the clip, warp bar always shown and kept in vi
 v1.568: zooming or scrolling in the warp view keeps warp open
 v1.569: warp markers never pile up any more (one rule keeps them apart, old piles merge by themselves), Quantize uses the hits Find hits shows with one marker per grid line, one right-click clears a marker line
 v1.570: warp reacts faster (only the newest edit is rendered, the open clip first), a right-click on a warp marker always removes it, the Warp switch in the clip menu opens the warp view, other tools no longer cut the clip open in the warp view, closing an untouched warp view says nothing
+v1.571: warp bar: new Markers on hits button, Find hits shows its sensitivity (for example 50%) and follows the slider live
