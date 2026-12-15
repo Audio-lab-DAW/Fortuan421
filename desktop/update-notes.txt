@@ -38,3 +38,4 @@ v1.507: move a window (and the assistant window) by dragging any empty spot in i
 v1.509: the assistant's Mix, Dynamics, Write, Arrange and Sound tabs list everything axolotl can do (about 150 commands in sections, each with its technical line), not only the first few
 1.510: dials show the change inside the value screen while turning, no tooltip
 v1.511: the splash window itself dives in and fades when the app is ready (fade 2); the page no longer shows a second splash in the app
+1.512: dial change shown small in the dial's bottom gap; value stays full size, never red, no shifting

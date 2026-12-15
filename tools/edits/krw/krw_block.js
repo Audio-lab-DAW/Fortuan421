@@ -59,7 +59,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
           /* Ilja (01:58): the numbers stay where they were; the labels go 3 px higher with more room under them; the rings are bigger (110 %),
              never shrunk, and may come close to the walls */
           vt2=3+lh+3+.8*ih+2*(KRWW+1+ex0)+2,vh=gh+2*(KRWW+1.5+ex0),vc=vt2+vh/2,dt=lh+6,db=vt2-2,dh=db-dt,
-          sc=ih?Math.max(.8,Math.min(1.1,(dh-2*(KRWW+.5))/ih)):1,cc=(dt+db)/2+1/* Ilja 01:59: a pixel low looks better */;
+          pt=KRWW+.5+2,pb=KRWW+.5+1/* Ilja 02:12: 2 px more room above the ring, 1 px below */,sc=ih?Math.max(.8,Math.min(1.1,(dh-pt-pb)/ih)):1,cc=(dt+pt+db-pb)/2+.5;
         if(C.length===R.m.length){g.d={y:+dt.toFixed(2),h:+dh.toFixed(2)};g.v={y:+vt2.toFixed(2),h:+vh.toFixed(2)};const set=(k,key,cssv,y)=>{y=+y.toFixed(2);if(k[key]!==y){k[key]=y;k.style.setProperty(cssv,y+(cssv==='--krwS'?'':'px'))}};
           for(const [o,m,c0] of C){set(o.k,'_krwSc','--krwS',sc);set(o.k,'_krwY','--krwY',cc-(c0+sc*(m-c0)))}
           for(const [o,f] of V)set(o.k,'_krwV','--krwV',vc-(f-gh/2));
@@ -186,20 +186,27 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,split(v){KRW.spli
    (+196 Hz) pops up under it in a very small font, with the Mixer button hover bounce (cubic-bezier(.2,1.5,.32,1), 220 ms). Classes are written once at
    the start and once at the end of a turn; the change text only when it changes (from krwHk, the dial paint). Other controls keep the old badge. */
 function krwTurnOn(){try{return krwOn()&&(typeof scxOn!=='function'||scxOn())}catch(e){return false}}
-function krwTurnTx(k,C){if(!k._krwDl)return;let t='';try{if(SCX.a0&&C){const a1=scxText(C,C.get());if(a1&&a1.u===SCX.a0.u)t=scxDelta(C,SCX.a0,a1).split('  ×')[0]}}catch(e){}if(k._krwDl._t!==t){k._krwDl._t=t;k._krwDl.textContent=t}}
-function krwTurnStart(k){const o=k.querySelector(':scope>output');if(!o)return;KRW.turn=k;let d=k._krwDl;if(!d){d=document.createElement('i');d.className='krwDl';d.setAttribute('aria-hidden','true');k.appendChild(d);k._krwDl=d}
-  k.style.setProperty('--krwDT',(o.offsetTop+o.offsetHeight/2).toFixed(1)+'px');try{krwTurnTx(k,cd&&cd.C)}catch(e){}document.body.classList.add('krwTurn');void d.offsetWidth;k.classList.add('krwTn')}
-function krwTurnEnd(){const k=KRW.turn;KRW.turn=null;document.body.classList.remove('krwTurn');if(k)k.classList.remove('krwTn')}
+function krwTurnP(C){let t='';try{t=String(C.spec.f(C.get()))}catch(e){return null}const m=[...t.replace(/ | /g,' ').matchAll(/([−\-+]?)(\d*\.?\d+)\s*(kHz|Hz|ms|s|dB|st|ct|%|×|x)?/g)].pop();if(!m)return null;let v=parseFloat(m[2])*(m[1]==='−'||m[1]==='-'?-1:1),u=m[3]||'';const dec=(m[2].split('.')[1]||'').length;if(u==='kHz'){v*=1000;u='Hz'}return{v,u,dec}}
+function krwTurnTx(k,C){if(!k._krwDl)return;let t='';try{const a0=k._krwA0,a1=C&&krwTurnP(C);if(a0&&a1&&a1.u===a0.u){const d=a1.v-a0.v,q=Math.abs(d),sg=q<Math.pow(10,-a1.dec)/2?'±':d<0?'−':'+';
+  t=a1.u==='Hz'?sg+(q>=1000?(q/1000).toFixed(q>=10000?0:1)+'k':Math.round(q)):sg+q.toFixed(Math.min(2,a1.dec))+(a1.u==='Hz'?'':a1.u)}}catch(e){}if(k._krwDl._t!==t){k._krwDl._t=t;k._krwDl.textContent=t}}
+function krwTurnStart(k){const sv=k.querySelector(':scope>svg');if(!sv)return;KRW.turn=k;let d=k._krwDl;if(!d){d=document.createElement('i');d.className='krwDl';d.setAttribute('aria-hidden','true');k.appendChild(d);k._krwDl=d}
+  /* the ring ink box, in the dial own pixels: the change sits in the gap at the bottom of the ring, under the pointer */
+  const z=krwZ(k),K=k.getBoundingClientRect();let t=1e9,b=-1e9,l=1e9,r=-1e9;for(const e of sv.children){const q=e.getBoundingClientRect();if(!q.height&&!q.width)continue;t=Math.min(t,q.top);b=Math.max(b,q.bottom);l=Math.min(l,q.left);r=Math.max(r,q.right)}
+  if(b>t){const cy=(t+b)/2,rr=(b-t)/2;k.style.setProperty('--krwDT',((cy+.84*rr-K.top)/z).toFixed(1)+'px');k.style.setProperty('--krwDX',(((l+r)/2-K.left)/z).toFixed(1)+'px')}
+  /* the value keeps its width while it turns, so C2 32 Hz and F2 44 Hz do not shift */
+  const o=k.querySelector(':scope>output');if(o)o.style.minWidth=(o.getBoundingClientRect().width/z).toFixed(1)+'px';
+  try{k._krwA0=cd&&cd.C&&KRW.g0!=null?(()=>{const C=cd.C,g=C.get;C.get=()=>KRW.g0;try{return krwTurnP(C)}finally{C.get=g}})():null;krwTurnTx(k,cd&&cd.C)}catch(e){}document.body.classList.add('krwTurn');void d.offsetWidth;k.classList.add('krwTn')}
+function krwTurnEnd(){const k=KRW.turn;KRW.turn=null;document.body.classList.remove('krwTurn');if(k){k.classList.remove('krwTn');const o=k.querySelector(':scope>output');if(o)o.style.minWidth=''}}
 document.addEventListener('pointermove',()=>{if(KRW.turn)return;try{if(!cd||!cd.pushed||!cd.el||!krwTurnOn())return;const k=cd.el.closest&&cd.el.closest('#fxin .kn.krw2');if(k)krwTurnStart(k)}catch(e){}});
-document.addEventListener('pointerup',krwTurnEnd);document.addEventListener('pointercancel',krwTurnEnd);addEventListener('blur',krwTurnEnd);
+document.addEventListener('pointerdown',()=>{try{KRW.g0=cd&&cd.C?cd.C.get():null}catch(e){KRW.g0=null}},true);document.addEventListener('pointerup',krwTurnEnd);document.addEventListener('pointercancel',krwTurnEnd);addEventListener('blur',krwTurnEnd);
 {const _h=krwHk;krwHk=function(el,n,C){_h(el,n,C);if(el===KRW.turn)krwTurnTx(el,C)};window.krwHk=krwHk}
 {const st=document.createElement('style');st.id='krwTurnCss';const W='html body:not(.krwOff) #fxin .krwP>.kn.krw2',E='cubic-bezier(.2,1.5,.32,1)';
  st.textContent='html body.krwTurn #scxChip,html body.krwTurn #scxTick,html body.krwTurn #lfScxD,html body.krwTurn #lfScxL{display:none!important}'+
-  W+'>output{transition:transform 220ms '+E+';transform-origin:50% 50%}'+
-  W+'.krwTn>output{transform:translateY(calc(var(--krwV,0px) - 3.5px)) scale(.8)}'+
-  W+'>i.krwDl{position:absolute;left:0;right:0;top:calc(var(--krwDT,0px) - 4px);height:8px;font:600 6.5px/8px var(--ffu,Inter,system-ui,sans-serif);letter-spacing:.02em;text-align:center;white-space:nowrap;'+
-   'color:rgba(236,238,244,.5);pointer-events:none;opacity:0;transform:translateY(calc(var(--krwV,0px) + 9px));transition:transform 220ms '+E+',opacity 120ms linear}'+
-  W+'.krwTn>i.krwDl{opacity:1;transform:translateY(calc(var(--krwV,0px) + 5.5px))}'+
-  'html body.fxmin #fxin .kn.krw2>output,html body.fxmin #fxin .kn.krw2>i.krwDl{transition:none}@media (prefers-reduced-motion:reduce){'+W+'>output,'+W+'>i.krwDl{transition:none}}';
+  /* the value never turns red and keeps its digits the same width */
+  W+'.act>output{color:var(--krwOc,inherit)}'+W+'>output{font-variant-numeric:tabular-nums}'+
+  W+'>i.krwDl{position:absolute;left:var(--krwDX,50%);top:var(--krwDT,0px);height:7px;margin:-3.5px 0 0;font:600 5.5px/7px var(--ffu,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums;'+
+   'text-align:center;white-space:nowrap;color:rgba(236,238,244,.62);pointer-events:none;opacity:0;transform:translate(-50%,3px) scale(.7);transition:transform 220ms '+E+',opacity 120ms linear;z-index:1}'+
+  W+'.krwTn>i.krwDl{opacity:1;transform:translate(-50%,0) scale(1)}'+
+  'html body.fxmin #fxin .kn.krw2>i.krwDl{transition:none}@media (prefers-reduced-motion:reduce){'+W+'>i.krwDl{transition:none}}';
  document.head.appendChild(st)}
 /* ===== end task KRW ===== */
