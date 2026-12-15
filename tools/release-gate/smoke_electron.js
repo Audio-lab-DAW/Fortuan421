@@ -90,8 +90,9 @@ async function windows(app, page) {
     await app.evaluate(({ BrowserWindow }, a) => { BrowserWindow.getAllWindows()[0].setContentSize(a[0], a[1]); }, [w, h]); await sleep(800);
     const e0 = await errsN();
     /* task RGX: the window lists the live release notes between the two versions (task UPD2); once main is ahead of the tested snapshot those
-       are real lines, not these 40, so the live notes are kept out of this check */
-    await R("localStorage.removeItem('al-upd-later');UYW.closed='';UYW.rel=[];if(typeof uywRel==='function')uywRel=function(){};uywShow({kind:'ota',to:'9.999',notes:" + JSON.stringify(long) + "});0"); await sleep(900);
+       are real lines, not these 40, so the live notes are kept out of this check (task UPV's own reader too: gate run 49465624133 failed
+       when a newer note landed on main during the run) */
+    await R("localStorage.removeItem('al-upd-later');UYW.closed='';UYW.rel=[];if(typeof uywRel==='function')uywRel=function(){};if(typeof UPV!=='undefined'){UPV.notes=[];UPV.tried=true}if(typeof UPD!=='undefined')UPD.notes=[];if(typeof upvUyw==='function')upvUyw=function(){};uywShow({kind:'ota',to:'9.999',notes:" + JSON.stringify(long) + "});0"); await sleep(900);
     const chk = await page.evaluate(() => { const m = document.getElementById('uywM'); if (!m) return { open: false };
       const bs = [...m.querySelectorAll('.uywb button')].map((b) => { const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, hit = document.elementFromPoint(cx, cy);
         return { t: b.textContent, inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && r.height > 10, hit: !!hit && (hit === b || b.contains(hit)) }; });
