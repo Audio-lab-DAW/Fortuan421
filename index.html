@@ -9261,7 +9261,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.582',BUILD='15 December 2026';
+const VERSION='1.583',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -77101,7 +77101,7 @@ FTL8.subs.push(()=>{if(!CVP.on||!play.on)return;for(const z of FTL8B.st.values()
 {const st=document.createElement('style');st.textContent='#bPlay.cvp{outline:1.5px solid rgba(255,210,122,.9);outline-offset:-3px}';document.head.appendChild(st)}
 window.CVP_HOOKS={st:CVP,enter:cvpEnter,leave:cvpLeave,song:cvpSong,anchor:cvpAnchor};
 /* ===== end task CVP ===== */
-/* v1.582 (task CLV, Ilja 15 Dec 2026): Clip view and arrangement-only view. Plan and research: docs/clips/clip-view-plan.md.
+/* v1.583 (task CLV, Ilja 15 Dec 2026): Clip view and arrangement-only view. Plan and research: docs/clips/clip-view-plan.md.
    A small switch on the transport bar picks the view: Arrangement (the song only: no loop dock, no clip dock), Both (the arrangement
    with the loop dock, as before) or Clips (a full clip grid in place of the arrangement, like Ableton's Session view: tracks are columns,
    scenes are rows). Tab toggles Clips and the last arrangement view. The grid shows the clip launcher's slots (S.ses, task FT-F8), so docked
@@ -77228,7 +77228,7 @@ function clvDraw(){const cv=CLV.cv,g=CLV.g;if(!cv||!clvOpen())return;clvFit();co
 /* the playing cells only, at most 30 a second, while clips play and the grid is open */
 function clvTick(){const g=CLV.g;if(!g||!CLV.P.length)return;const C=clvTheme(),D=CLV.dpr,{gw,gh}=CLV.geo||{};g.setTransform(D,0,0,D,0,0);g.save();g.beginPath();g.rect(0,CLV_K.HR,gw,gh);g.clip();const L=CLV.P;CLV.P=[];
   for(const o of L){o.c=ftF8Slot(o.t.id,o.sc.id);clvCell(g,C,o)}g.restore()}
-function clvRun(){if(CLV.raf||!clvOpen()||!play.on||!FTL8B.st.size||document.hidden)return;CLV.raf=requestAnimationFrame(function f(ts){CLV.raf=0;if(!clvOpen()||!play.on||!FTL8B.st.size)return;
+function clvRun(){if(CLV.raf||!clvOpen()||!play.on||(!FTL8B.st.size&&!CLV.rec)||document.hidden)return;CLV.raf=requestAnimationFrame(function f(ts){CLV.raf=0;if(!clvOpen()||!play.on||(!FTL8B.st.size&&!CLV.rec))return;
   if(ts-CLV.lt>=32){CLV.lt=ts;try{clvTick()}catch(e){console.error('Fortuan clip view',e)}}if(!document.hidden)CLV.raf=requestAnimationFrame(f)})}
 function clvSoon(){if(!clvOpen())return;if(CLV.sraf)return;CLV.sraf=requestAnimationFrame(()=>{CLV.sraf=0;try{clvDraw()}catch(e){console.error('Fortuan clip view',e)}clvRun()})}
 function clvAt(e){const r=CLV.cv.getBoundingClientRect(),z=r.width/(CLV.w||r.width)||1,x=(e.clientX-r.left)/z,y=(e.clientY-r.top)/z;for(let i=CLV.R.length-1;i>=0;i--){const R=CLV.R[i];if(x>=R.x&&x<R.x+R.w&&y>=R.y&&y<R.y+R.h)return Object.assign({px:x,py:y},R)}return{k:'',px:x,py:y}}
@@ -77239,9 +77239,9 @@ function clvClipOnly(){if(play.on||UI.clvSolo===false)return;try{if(typeof CVP_H
 addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#bPlay');if(!b||!clvOpen()||typeof CVP_HOOKS!=='object'||!CVP_HOOKS.st.on)return;e.preventDefault();e.stopImmediatePropagation();if(play.on){pos=Math.max(0,curDisp());stop()}},true);
 function clvScene(sc,j){clvClipOnly();ftF8bScene(sc.id);const s=ftF8Ses(),nx=s.sc[j+1];if(nx){const T=clvCols(),t=T.find(x=>ftF8Slot(x.id,nx.id))||T[0];if(t)CLV.sel=[String(t.id),nx.id]}clvSoon()}
 function clvDown(e){if(e.button)return;const h=clvAt(e);CLV.el.focus({preventScroll:true});
-  if(h.k==='cell'){if(h.c){CLV.drag={f:[String(h.t.id),h.sc.id],x:e.clientX,y:e.clientY,m:false,h,ghost:{col:h.t.color||'#888',n:(ftF8Slot(h.t.id,h.sc.id)||{}).name||'Clip'}};try{CLV.cv.setPointerCapture(e.pointerId)}catch(x){}
+  if(h.k==='cell'){if(CLV.rec&&CLV.rec.tid===String(h.t.id)&&CLV.rec.sc===h.sc.id){clvRecGo(h.t,h.sc);return}if(h.c){CLV.drag={f:[String(h.t.id),h.sc.id],x:e.clientX,y:e.clientY,m:false,h,ghost:{col:h.t.color||'#888',n:(ftF8Slot(h.t.id,h.sc.id)||{}).name||'Clip'}};try{CLV.cv.setPointerCapture(e.pointerId)}catch(x){}
       if(clvPm(h.t.id,h.sc.id)==='hold'&&!e.altKey&&!e.shiftKey){CLV.drag.gated=true;CLV.drag.nomove=true;clvPress(h.t,h.sc)}}
-    else{CLV.sel=[String(h.t.id),h.sc.id];if(FTL8B.st.has(String(h.t.id)))ftF8bStopT(h.t.id);clvSoon()}return}
+    else{if(clvArmed(h.t)||(CLV.rec&&CLV.rec.tid===String(h.t.id)&&CLV.rec.sc===h.sc.id)){clvRecGo(h.t,h.sc);return}CLV.sel=[String(h.t.id),h.sc.id];if(FTL8B.st.has(String(h.t.id)))ftF8bStopT(h.t.id);clvSoon()}return}
   if(h.k==='scene'){if(h.px<h.x+26)clvScene(h.sc,h.j);else{CLV.drag=null;clvSceneMenu(e.clientX,e.clientY,h.sc,h.j)}return}
   if(h.k==='stop'){ftF8bStopT(h.t.id);clvSoon();return}
   if(h.k==='back'){ftF8bSet(h.t.id,{k:'arr'});ftF8bChanged();clvSoon();return}
@@ -77339,9 +77339,58 @@ after <input data-k="fn" type="number" min="1" max="64" value="${Math.max(1,fa.n
 {const _c=clvCell;clvCell=function(g,C,o){_c.apply(this,arguments);const c=o.c;if(!c)return;const m=clvPm(o.t.id,o.sc.id),dk=(()=>{try{return odkIsDock(o.sc.id)}catch(e){return false}})(),fa=c.fa&&(c.fa.a||c.fa.b);
   const tag=(m==='hold'?'G':m==='tog'&&!dk?'T':'')+(fa?'→':'');if(!tag)return;const st=ftF8bState(o.t.id,o.sc.id);clvFont(g,'600 9.5px Inter,system-ui,sans-serif');g.fillStyle=C.mut;g.textAlign='right';g.textBaseline='middle';
   g.fillText(tag,o.x+o.w-CLV_K.PAD-(st==='play'?22:6),o.y+o.h/2)}}
+/* ---- stage 3 (task CLV 3): recording new clips into slots, overdub ----
+   On an armed instrument track the empty slots show a record dot. A click records a new MIDI clip there from the next launch point
+   (the track's playing clip stops there; the track plays the empty slot, so the new clip plays on in time when the take ends): with a fixed length (UI.clvRecLen 1, 2, 4 or 8 bars) it ends by itself and the new clip
+   plays on in time; with Open (0) a second click ends it at the next launch point, rounded up to whole bars. Overdub (the bar's button,
+   UI.clvOd) adds what you play into the clip a track is playing, at its place in the loop. Notes come from noteOff, like the song's
+   recording (same latency offset). The check for the end runs in the scheduler's stretch (no timer of its own). Audio slots: not yet. */
+const CLV_RL=[[0,'Open'],[1,'1 bar'],[2,'2 bars'],[4,'4 bars'],[8,'8 bars']];
+function clvRecLen(){const v=+UI.clvRecLen;return CLV_RL.some(o=>o[0]===v)?v:4}
+function clvArmed(t){return!!(t&&t.arm&&t.kind==='inst')}
+function clvRecGo(t,sc){if(CLV.rec){if(CLV.rec.tid===String(t.id)&&CLV.rec.sc===sc.id){clvRecEnd(false);return}clvRecEnd(false)}
+  if(!clvArmed(t)){toast('Arm the track first (its round ● button), then click an empty slot to record into it.');return}
+  CLV.sel=[String(t.id),sc.id];const tid=String(t.id),L=clvRecLen(),bar=ftF8Bar();
+  /* the slot gets an empty clip (the take) that the track plays from the launch point: nothing sounds, the notes land in it at the end and it plays on in time */
+  pushUndo();ftF8Put(tid,sc.id,mkClip({start:0,len:(L||64)*bar,name:t.name+' '+(ftF8Ses().sc.findIndex(x=>x.id===sc.id)+1),notes:[],rec:1}));
+  if(!play.on){pos=barPos(pos).start;clvClipOnly();ftF8bSet(tid,{k:'slot',sc:sc.id});CLV.rec={tid,sc:sc.id,q:pos,pass:play.pass+1,len:L?L*bar:0,notes:[]};start();CLV.rec.pass=play.pass}
+  else{const v=ftF8bQ(),m=v===0||v===-1?ftF8bMap(barStart(barPos(play.sched).bar+1)):ftF8bNext();CLV.rec={tid,sc:sc.id,q:m.q,pass:m.pass,len:L?L*bar:0,notes:[]};ftF8bSet(tid,{k:'slot',sc:sc.id,at:m})}
+  ftF8bChanged();clvSoon();clvRun()}
+function clvRecEnd(cancel){const r=CLV.rec;if(!r)return null;CLV.rec=null;const t=S.tracks.find(x=>String(x.id)===r.tid),c=t&&ftF8Slot(t.id,r.sc);
+  if(cancel||!t||!c){if(t&&c&&c.rec){ftF8Put(t.id,r.sc,null);ftF8bStopT(t.id)}ftF8Done();clvSoon();return null}
+  let len=r.len;if(!len){const b=play.on?curDisp():r.q;len=Math.max(1,Math.ceil((b-r.q)/ftF8Bar()-1e-6))*ftF8Bar()}
+  const ns=r.notes.filter(n=>n.s<len-1e-6).map(n=>({id:rid(),p:n.p,s:+Math.max(0,n.s).toFixed(5),l:+Math.max(1/16,Math.min(n.l,len-n.s)).toFixed(5),v:n.v}));
+  c.len=len;c.notes=ns;delete c.rec;
+  ftF8Done();ftF8bChanged();toast('Recorded '+ns.length+' note'+(ns.length===1?'':'s')+' into '+(c.name)+'.');return c}
+/* notes: what noteOff hands back (the same as the song's recording) */
+{const _n=noteOff;noteOff=function(key){const L=LIVE.get(key),r=CLV.rec;
+  try{if(L&&L.b!=null&&play.on&&(r||UI.clvOd)){let e=curDisp();const off=((UI.recOff||0)/1000)*S.bpm/60;
+    for(const x of L.hs){const tid=String(x.t.id);
+      if(r&&r.tid===tid){const s0=L.b-r.q-off-ltRecSec(x.t)*S.bpm/60;if(s0>-.125&&(!r.len||s0<r.len))r.notes.push({p:L.p,s:Math.max(0,s0),l:Math.max(1/16,e-L.b),v:L.v});continue}
+      if(UI.clvOd&&clvArmed(x.t)){const z=FTL8B.st.get(tid),B=z&&z.cur;if(!B||B.k!=='slot')continue;const c=ftF8Slot(tid,B.sc);if(!c||!c.notes||c.steps)continue;
+        let a=B.q;try{if(typeof CVP_HOOKS==='object')a=CVP_HOOKS.anchor(B)}catch(x2){}const Lc=Math.max(1/64,c.len),s1=((((L.b-off-a)%Lc)+Lc)%Lc);
+        c.notes.push({id:rid(),p:L.p,s:+s1.toFixed(5),l:+Math.max(1/16,Math.min(e-L.b,Lc)).toFixed(5),v:L.v});CLV.odN=(CLV.odN||0)+1;clvOdSoon()}}}}catch(x){console.error('Fortuan clip view',x)}
+  return _n.apply(this,arguments)}}
+function clvOdSoon(){if(CLV.odT)return;CLV.odT=setTimeout(()=>{CLV.odT=0;try{changed(false);ftF8bChanged(true)}catch(e){}},120)}
+/* the take ends by itself (fixed length) inside the scheduler's stretch */
+{const _sc=schedule;schedule=function(){const r=CLV.rec;if(r&&r.len&&play.on&&play.pass>=r.pass&&curDisp()>=r.q+r.len-1e-6&&!r.ending){r.ending=1;setTimeout(()=>{if(CLV.rec===r)clvRecEnd(false)},0)}return _sc.apply(this,arguments)}}
+{const _p=stop;stop=function(){const was=!!CLV.rec;const r=_p.apply(this,arguments);if(was&&!play.on)clvRecEnd(false);return r}}
+/* drawing: record dots in empty slots of armed tracks, the take in red */
+{const _c=clvCell;clvCell=function(g,C,o){const r=CLV.rec,tid=String(o.t.id);
+  if(r&&r.tid===tid&&r.sc===o.sc.id){const{x,y,w,h}=o,P=CLV_K.PAD;g.fillStyle=C.bg;g.fillRect(x,y,w,h);clvRR(g,x+P,y+P,w-2*P,h-2*P,5);const go=play.on&&curDisp()>=r.q-1e-6;g.fillStyle=go?'rgba(230,60,60,.55)':'rgba(230,60,60,.18)';g.fill();g.strokeStyle='#e64040';g.lineWidth=1.2;g.stroke();
+    g.beginPath();g.arc(x+P+9,y+h/2,4,0,Math.PI*2);g.fillStyle='#ff5a5a';g.fill();clvFont(g,'600 11.5px Inter,system-ui,sans-serif');g.fillStyle=C.ink;g.textAlign='left';g.textBaseline='middle';
+    const b=play.on?curDisp():r.q,txt=go?(r.len?Math.min(r.len,b-r.q).toFixed(0)+' / '+r.len+' beats':((b-r.q)/ftF8Bar()+1|0)+' bars'):'waiting…';clvTxt(g,'Recording '+txt,x+P+18,y+h/2,w-2*P-22);CLV.P.push(o);return}
+  _c.apply(this,arguments);if(!o.c&&clvArmed(o.t)){const{x,y,w,h}=o;g.fillStyle=C.bg;g.fillRect(x+w/2-6,y+h/2-6,12,12);g.beginPath();g.arc(x+w/2,y+h/2,4.2,0,Math.PI*2);g.fillStyle='rgba(230,70,70,.85)';g.fill()}}}
+/* the bar: record length and Overdub */
+function clvRecBar(){const bar=CLV.bar;if(!bar||bar.querySelector('[data-c="rl"]'))return;const sp=bar.querySelector('.sp');const w=document.createElement('span');w.style.cssText='display:flex;align-items:center;gap:6px';
+  w.innerHTML=`<label title="Length of a new clip recorded into an empty slot (click a slot's red dot on an armed track). Open: click again to end it.">Record <select data-c="rl" aria-label="Record length">${CLV_RL.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label><button class="bt" data-c="od" aria-pressed="false" title="Overdub: what you play on an armed track goes into the clip it is playing">Overdub</button>`;
+  bar.insertBefore(w,sp);w.querySelector('select').value=String(clvRecLen());w.querySelector('select').addEventListener('change',e=>{UI.clvRecLen=+e.target.value;try{saveUI()}catch(x){}});
+  w.querySelector('[data-c="od"]').addEventListener('click',e=>{UI.clvOd=!UI.clvOd;try{saveUI()}catch(x){}clvOdPaint()});clvOdPaint()}
+function clvOdPaint(){const b=CLV.bar&&CLV.bar.querySelector('[data-c="od"]');if(!b)return;const on=!!UI.clvOd;b.classList.toggle('lit',on);b.setAttribute('aria-pressed',String(on))}
+{const _b=clvBuild;clvBuild=function(){const had=!!CLV.el,r=_b.apply(this,arguments);if(!had)try{clvRecBar()}catch(e){}return r}}
 FTL8.subs.push(()=>{clvSoon()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)clvRun()});
-window.CLV_HOOKS={view:clvView,setView:clvSetView,draw:()=>clvDraw(),state:CLV,at:clvAt,geom:clvGeom,press:clvPress,set:clvSet,fa:clvFaSet,sceneKeep:clvSceneKeep};
+window.CLV_HOOKS={rec:clvRecGo,recEnd:clvRecEnd,view:clvView,setView:clvSetView,draw:()=>clvDraw(),state:CLV,at:clvAt,geom:clvGeom,press:clvPress,set:clvSet,fa:clvFaSet,sceneKeep:clvSceneKeep};
 try{clvSwBuild();clvApply()}catch(e){console.error('Fortuan clip view',e)}
 /* ===== end task CLV ===== */
 }
