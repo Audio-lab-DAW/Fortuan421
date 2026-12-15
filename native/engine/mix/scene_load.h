@@ -260,6 +260,13 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
                 else if (opt.skipped) opt.skipped->push_back("sample " + sf + " (track " + b.id + "): " + se);
             }
             // ---- end task NI ----
+            // ---- task CX-E1: Cortex's own models of a project ("mafile"/"mbfile": a .cortex the shell writes next to the scene,
+            // named relative to it like an audio clip): handed over as absolute paths; the instrument loads and keeps them
+            if (preset == "cortex") for (const char* k : {"ma", "mb"}) {
+                const JValue& f = n["inst"][std::string(k) + "file"];
+                if (f.t == JValue::String && !f.s.empty()) b.inst->setText(std::string(k) + "path", sceneRel(dir, f.s));
+            }
+            // ---- end task CX-E1 ----
             // ---- task NP 2: the Sampler's zones ("npz": [{f|b, lo, hi, root, vlo, vhi}]); a zone's own file "f" is the
             // page's buffer key, written by the shell next to the scene as <safe key>.wav (the shell's safeKey, the same
             // rule as here), so the shell needs no change. A missing file: that zone is silent.
