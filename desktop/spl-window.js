@@ -3,7 +3,7 @@
    axolotl picture opens at once; one line says what is loading while the main window loads hidden. When the page is ready
    the main window appears and the splash fades out. Off with AL_SPLWIN=0. Not shown in hidden test runs. */
 const path = require('path');
-let spl = null, fading = false;
+let spl = null, fading = false, afterCb = null;
 const W = 1180, H = 740;
 function on() { return !!spl && !spl.isDestroyed(); }
 function open(BrowserWindow, version) {
@@ -16,7 +16,7 @@ function open(BrowserWindow, version) {
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false }
     });
     spl.once('ready-to-show', () => { if (on()) spl.show(); });
-    spl.on('closed', () => { spl = null; });
+    spl.on('closed', () => { spl = null; const cb = afterCb; afterCb = null; if (cb) { try { cb(); } catch (e) { /* ignore */ } } });   // task SFS: the hook runs when the splash is gone
     spl.loadFile(path.join(__dirname, 'spl', 'splash.html'), { query: { v: version || '' } });
     return true;
   } catch (e) { console.warn('splash window', e); spl = null; return false; }
@@ -38,4 +38,6 @@ function done(mainWin) {
   try { spl.webContents.executeJavaScript('window.splOut&&splOut()', true).catch(() => {}); } catch (e) { /* ignore */ }
   setTimeout(end, 950);
 }
-module.exports = { open, status, done, on };
+// task SFS (Ilja, 15 Dec 2026): on the Mac the main window goes full screen only after the splash is gone, so the splash never sits on the old desktop and drags the user to another Space
+function afterClose(cb) { afterCb = cb; }
+module.exports = { open, status, done, on, afterClose };

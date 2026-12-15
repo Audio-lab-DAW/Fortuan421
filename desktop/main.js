@@ -445,7 +445,16 @@ function createWindow() {
     }
   });
   if (st.max) win.maximize();
-  if (st.full) win.setFullScreen(true);
+  // task SFS (Ilja, 15 Dec 2026): macOS opens a full-screen window in its own Space; with the splash still up on the old desktop the user got dragged to another desktop.
+  // On the Mac with a splash, go full screen only after the splash has closed. Windows/Linux and runs without splash are unchanged.
+  const sfsDefer = !!(st.full && isMac && SPLW && SPLW.on());
+  if (st.full && !sfsDefer) win.setFullScreen(true);
+  if (sfsDefer) {
+    const w2 = win; let gone = false;
+    const goFull = () => { if (gone) return; gone = true; try { if (w2 && !w2.isDestroyed() && !w2.isFullScreen()) w2.setFullScreen(true); } catch (e) { /* ignore */ } };
+    SPLW.afterClose(goFull);
+    w2.once('show', () => { setTimeout(() => { if (!SPLW.on()) goFull(); }, 50); });
+  }
   win.once('ready-to-show', () => { if (!AL_HIDDEN && !(SPLW && SPLW.on())) win.show(); });   // task NB hidden checks; task SPW: with the splash window up, the main window shows when the page is ready
   if (SPLW && SPLW.on()) {   // task SPW: say what is loading; show the main window when the page is ready (at the latest after 25 s)
     const w0 = win;
