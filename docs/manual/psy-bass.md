@@ -2,6 +2,8 @@
 
 Psy Bass is a dedicated synth built for the psytrance rolling bass — and works just as well for progressive offbeats, galloping techno bass lines, and acid rollers. Instead of piecing together a saw synth, a steep filter, a transient click, and a sidechain gate by hand, it puts all of them into one instrument where every note starts from the exact same point and shuts cleanly before the kick hits. It runs in both 421Thalamus and the web engine, and sits first in the **Bass & acid** group of the Instrument Browser.
 
+*(For talking vowel growls, squelches, and sub-free psytrance talking mids, see [Growl](growl.md); for pure overtone sub-bass, see [Sub](sub.md); for 303 acid lines, see [Acid](acid.md).)*
+
 (Source of every name, range, and default below: the Psy Bass engine and panel in `index.html` and the native implementation in `native/instruments/psybass.cpp`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
