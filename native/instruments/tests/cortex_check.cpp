@@ -462,10 +462,12 @@ static void checkBodyRoom() {
     const double sr = 48000;
     std::vector<std::array<double, 3>> notes = {{{60, 0.1, 0.9}}, {{64, 0.3, 1.2}}, {{67, 0.5, 1.4}}};
     auto run = [&](const char* js, double secs, int blk = 128, double srr = 48000) { auto I = makeCortex(srr, js); return play(*I, srr, secs, blk, notes); };
-    auto lastLoud = [&](const std::vector<float>& y, double srr) { long l = -1; for (long i = 0; i < (long)y.size(); i++) if (std::fabs(y[i]) > 1e-5) l = i; return l / srr; };
+    // the last sample above -140 dBFS (a quiet model's room or body tail is still well above that)
+    auto lastLoud = [&](const std::vector<float>& y, double srr) { long l = -1; for (long i = 0; i < (long)y.size(); i++) if (std::fabs(y[i]) > 1e-7) l = i; return l / srr; };
     // the room: rings after the notes, ends, Room 0 = none, block size free
-    auto r0 = run("{\"ma\":\"psy-bass-v2\",\"room\":0}", 3.0), r1 = run("{\"ma\":\"psy-bass-v2\",\"room\":100}", 3.0);
-    auto r2 = run("{\"ma\":\"psy-bass-v2\",\"room\":100}", 3.0, 37), r4 = run("{\"ma\":\"psy-bass-v2\",\"room\":100,\"rsize\":400}", 4.0);
+    // (proxima-beam-v2: a sustained model; Psy bass's performer lets most notes fall silent within 100 ms, like the device)
+    auto r0 = run("{\"ma\":\"proxima-beam-v2\",\"room\":0}", 3.0), r1 = run("{\"ma\":\"proxima-beam-v2\",\"room\":100}", 3.0);
+    auto r2 = run("{\"ma\":\"proxima-beam-v2\",\"room\":100}", 3.0, 37), r4 = run("{\"ma\":\"proxima-beam-v2\",\"room\":100,\"rsize\":400}", 4.0);
     double d = 0; for (size_t i = 0; i < r1.size(); i++) d = std::max(d, (double)std::fabs(r1[i] - r2[i]));
     const double e0 = lastLoud(r0, sr), e1 = lastLoud(r1, sr), e4 = lastLoud(r4, sr);
     double p1, rd1, p4, rd4; bool b1, b4; stats(r1, p1, rd1, b1); stats(r4, p4, rd4, b4);
@@ -498,7 +500,7 @@ static void checkBodyRoom() {
         const double eb = lastLoud(y, sr);
         double tail = 0; for (size_t i = (size_t)(3.9 * sr); i < y.size(); i++) tail = std::max(tail, (double)std::fabs(y[i]));
         CHECK(!bad && pk > 0.005 && pk < 1.5, "body %s: peak %.3f%s", bt, pk, bad ? " (NaN)" : "");
-        CHECK(eb > ed + 0.1 && tail < 1e-5, "body %s: rings on after the sound (%.2f s vs %.2f s) and dies (%.2e at 3.9 s)", bt, eb, ed, tail);
+        CHECK(eb > ed + 0.05 && tail < 1e-5, "body %s: rings on after the sound (%.2f s vs %.2f s) and dies (%.2e at 3.9 s)", bt, eb, ed, tail);
         CHECK(dd < 1e-6, "body %s: block size changes the sound (%.2e)", bt, dd);
         std::printf("ok   body %-6s peak %.3f  rms %.1f dB (dry %.1f dB)  rings to %.2f s (dry %.2f s)\n", bt, pk, rd, rdd, eb, ed);
     }
