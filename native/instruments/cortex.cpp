@@ -374,9 +374,10 @@ private:
             float xi[9], o[2]; v.pn.inputs(j, xi);
             A->perf->dec.step(v.hP, xi, o, nullptr, scr_);
             const double x1 = 1 / (1 + std::exp(-(double)o[0 + 1]));
-            // cents: tanh(o0) * 4800 is the contract's number; the lab trained it as 12 x semitones / 2400 (performer.py
-            // targets(): 1200 * semitones / 100), so the real cents are 100 / 12 of it (docs/cortex-dsp.md 7.6, CX-E3 note)
-            const double cents = std::tanh((double)o[0]) * 4800 * (100.0 / 12) * par_.vib;
+            // cents: tanh(o0) * 4800 is the contract's number; CX-L2's files were trained on 12 x semitones (performer.py
+            // targets(): 1200 * semitones / 100), so their real cents are 100 / 12 of it; files with "cents_v": 2 (CX-L2b) are
+            // in real cents (cortex_model.h centsScale; docs/cortex-dsp.md 7.6 note)
+            const double cents = std::tanh((double)o[0]) * 4800 * A->perf->centsScale * par_.vib;
             st += cents / 100;
             ld = -10 + (x1 * 100 - 100 + 10) * par_.dyn + v.humanDb;
             ld = v.startDb + (ld - v.startDb) * clampd(t * kFrameRate, 0, 1);   // the note's first frame from its start level: no click

@@ -83,7 +83,8 @@ those flags do not touch. The CPU path can be forced to SSE2 with `AL_CRX_SSE=1`
 - **Performer pitch scale (a finding of CX-E3):** the lab trained the pitch output as 12 x semitones / 2400
   (`performer.py` targets(): `1200 * semitones / 100`), so the contract's `tanh(o0) * 4800` gives 1/8.33 of the real move.
   The engine multiplies by 100 / 12, which restores the learned moves (the beam's falls from above, the voice's scoops). The
-  reference check still compares the contract's number. CX-L2b should fix the training target and drop this factor.
+  reference check still compares the contract's number. From alengine 1.53 the factor is applied only to performer files
+  without `"cents_v": 2` in the header (CX-L2b's retrained files carry it), so the merge order does not matter.
 - **The map:** with Model C or D set, the weights are bilinear over the corners (A top left, B top right, C bottom left,
   D bottom right) at Map X / Map Y, and Morph is not used; without them Morph blends A and B. A missing model's weight goes
   to the others. Blend of the control frames: harmonic amplitudes, noise gains and wavetable magnitudes as shape (log) +

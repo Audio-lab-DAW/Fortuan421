@@ -69,6 +69,7 @@ struct Model {
     std::vector<float> room;            // v2: impulse at 48 kHz (rows x kRoomLen for a base model), for CX-E4
     int roomRows = 0;
     std::shared_ptr<const Model> perf;  // the performer that plays this decoder from MIDI (null: plain curves)
+    double centsScale = 100.0 / 12;     // performer: real cents per contract unit; header "cents_v" 2 (CX-L2b) = trained in cents: 1
 };
 
 inline uint32_t crc32(const uint8_t* p, size_t n) {
@@ -144,6 +145,9 @@ inline bool parsePerformer(const Container& c, const std::shared_ptr<Model>& m, 
     }
     makeDecoder(m->dec, H, I, 2, w.data(), whh->p, b.data(), bhh->p, d1w->p, d1b->p, d2w->p, d2b->p);
     m->nOut = 2;
+    // the pitch output's scale: files of CX-L2 were trained on 12 x semitones (performer.py targets(), 1200 * st / 100), so
+    // tanh(o0) * 4800 is 12 / 100 of the real cents; files marked "cents_v": 2 (CX-L2b) are trained on real cents
+    m->centsScale = c.h["cents_v"].num(1) >= 2 ? 1.0 : 100.0 / 12;
     return true;
 }
 
