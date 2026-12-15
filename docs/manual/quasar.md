@@ -52,7 +52,7 @@ Other controls here: **One-shot** (key length ignored; off means the key length 
 - Viscosity: smooth hiss to rough turbulence.
 
 **Matter: ordinary sound that falls in**
-- A wavetable oscillator (Table, Position, Warp), a Sub tone, Noise, and a Cutoff and Resonance filter. Use it when you want a normal synth tone swallowed by the hole.
+- A wavetable oscillator (Table, Position, Warp — sharing the 12 built-in wavetables of [Wavetable](wavetable.md)), a Sub tone, Noise, and a Cutoff and Resonance filter. Use it when you want a normal synth tone swallowed by the hole.
 
 ## Events (one gesture each, Fate = Event)
 - **Merge**: chirp, ring, then silence.
