@@ -1,3 +1,4 @@
+v1.543 Mixer: the blue Push box of a strip is now behind the pinned Master strip (it drew over the Master's faders and buttons), and strips picked by the Push scroll clear of the Master.
 v1.542 Mac/Windows: if the window ever goes gray because its page or graphics part crashed or hung, Fortuan now restarts the window by itself, restores your songs and writes the cause to "Fortuan crash log.txt" in the performance reports folder (needs the next native build).
 v1.541 Start-up splash no longer closes by itself after 20 seconds; Esc closes it.
 v1.541 Mac: the window always opens inside the screen, so the Settings button at the left of the transport bar is no longer cut off (needs the next native build).
