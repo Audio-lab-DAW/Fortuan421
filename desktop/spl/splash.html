@@ -28,7 +28,7 @@ h1 sup i{font-style:normal;color:#5c78eb}
 var q=new URLSearchParams(location.search);document.getElementById('v').textContent='VERSION '+(q.get('v')||'');
 var se=document.getElementById('s');
 /* task SPC: shrink the whole card to fit when the window is smaller than the 1180x740 plan (small screens), so nothing is cropped */
-function fit(){var k=Math.min(1,innerWidth/1000,innerHeight/640);document.getElementById('k').style.transform='scale('+(k>0?k:1)+')'}
+function fit(){var k=.7*Math.min(1,innerWidth/700,innerHeight/448);   /* Ilja, 15 Dec 2026: splash 30% smaller */document.getElementById('k').style.transform='scale('+(k>0?k:1)+')'}
 fit();addEventListener('resize',fit);
 window.splSet=function(t){se.classList.add('f');setTimeout(function(){se.textContent=t+'…';se.classList.remove('f')},180)};
 se.textContent='Starting Fortuan…';
