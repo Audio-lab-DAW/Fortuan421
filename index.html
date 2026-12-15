@@ -9239,7 +9239,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.499',BUILD='15 December 2026';
+const VERSION='1.500',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -75099,6 +75099,7 @@ try{const _bp=bmkPass;bmkPass=async function(o){try{if(o&&o.trace&&o.size==='hea
    fall-off), the name lights brighter, everything a little more subtle.
    WCE 1f: the tab is a raised piece of the light engine (.wceRim, height 2.5); lamps of the strips next to it light its sides through the
    engine hook room.ext (added in lspRoom; reads only lamps within reach, only when this room is relit).
+   WCE 2b (Ilja 15 Dec 01:22): the window's edge line runs round the tab (border in the window's own colour), the window body's top-right corner is rounded so nothing shows behind the tab, hover also by CSS :hover, the Push tab is smaller and shrinks with the panel.
    WCE 2 (Ilja 15 Dec 00:23): the same tab on every window. One table WCE.win names each window: its short name on the tab, its gear
    (settings), its own menu rows, which of its top-row buttons stay on the tab, and the row inside the window that steps aside for the
    tab. fwin() is wrapped once; a window in the table gets the tab when it opens. The Mixer keeps everything it had. ===== */
@@ -75114,8 +75115,9 @@ function wceCss(){if(document.getElementById('wceCss'))return;const st=document.
   const W='html body :is(#mixWin,.fwin).wceOn',B=':is(#mixWin,.fwin)';st.textContent=`
 ${W}{border-top-right-radius:12px!important}
 ${W}:not(#mixWin){grid-template-rows:minmax(0,1fr)!important}
+${W}>.fwb{border-top-right-radius:11px!important}
 ${W}>.fwh{position:absolute!important;top:-1px!important;right:-1px!important;left:auto!important;height:30px!important;min-height:0!important;max-width:none!important;padding:0 6px!important;gap:6px!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;transform:none!important;
-  border-radius:2px 12px 2px 13px!important;border:0!important;background:linear-gradient(180deg,rgb(27,29,36),rgb(20,21,27) 60%,rgb(15,16,21))!important;box-shadow:inset 0 -2px 2px -1px rgba(0,0,0,.55),inset 2px 0 2px -1px rgba(255,255,255,.05)!important;overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
+  border-radius:2px 12px 2px 13px!important;border:calc(1px / var(--wceZ,1)) solid!important;border-color:inherit!important;zoom:var(--wceZ,1);background:linear-gradient(180deg,rgb(27,29,36),rgb(20,21,27) 60%,rgb(15,16,21))!important;box-shadow:inset 0 -2px 2px -1px rgba(0,0,0,.55),inset 2px 0 2px -1px rgba(255,255,255,.05)!important;overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
 ${W}>.fwh::before,${W}>.fwh::after{display:none!important}
 ${W}>.fwh .fwx{display:flex!important;align-items:center;gap:2px;min-width:0}
 ${W}>.fwh .fwx>:not(.wceS),${W}>.fwh #p1mxB:not(.wceS),${B}>.fwh .wcePin,${B}>.fwh .wceT0{display:none!important}
@@ -75138,6 +75140,12 @@ ${W}>.fwh .fwt.wceHot:has(.wceGear.wceHot){color:#b9bdc9}
 ${W}>.fwh .fwt,${W}>.fwh .fwc{position:relative}
 ${W}>.fwh .fwt::after,${W}>.fwh .fwc::after{content:'';position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;opacity:0;transition:opacity .14s;
   background:radial-gradient(circle at var(--wceLx,50%) 55%,rgba(var(--wceLc,170,205,255),var(--wceLa,.38)),rgba(var(--wceLc,170,205,255),0) var(--wceLr,30px));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+${W}>.fwh .fwt:hover::after{opacity:1;--wceLx:38%;--wceLr:46px;--wceLa:.42;--wceLc:220,228,245}
+${W}>.fwh .fwt:has(.wceGear:hover)::after{--wceLx:calc(100% - 10px);--wceLr:26px;--wceLa:.4;--wceLc:170,205,255}
+${W}>.fwh .fwc:hover::after{opacity:1;--wceLr:20px;--wceLa:.4;--wceLc:255,120,120}
+${W}>.fwh .fwc:hover{color:#ff7a7a}
+${W}>.fwh .wceGear:hover{color:#fff}
+${W}>.fwh .wceGear:hover svg{transform:rotate(22.5deg)}
 ${W}>.fwh .fwt.wceHot::after{opacity:1;--wceLx:38%;--wceLr:46px;--wceLa:.42;--wceLc:220,228,245}
 ${W}>.fwh .fwt.wceHot:has(.wceGear.wceHot)::after{--wceLx:calc(100% - 10px);--wceLr:26px;--wceLa:.4;--wceLc:170,205,255}
 ${W}>.fwh .fwc.wceHot::after{opacity:1;--wceLr:20px;--wceLa:.4;--wceLc:255,120,120}
@@ -75207,7 +75215,10 @@ function wceApply(w){if(!w||!WCE.win[w.id])return;wceCss();const on=wceOn(),c=WC
   if(t0)t0.title=on?'Drag to move · right-click for the '+(c.name||'window')+' menu':'';
   wceStars(w);wceSetPin(w,on&&!!(UI.wcePin&&UI.wcePin[w.id]));
   /* the row inside the window that keeps clear of the tab: the tab's width is read once per opening */
-  if(c.row){const r=w.querySelector(c.row);for(const e of w.querySelectorAll('[data-wcerow]'))if(e!==r)e.removeAttribute('data-wcerow');if(r&&on){r.setAttribute('data-wcerow','');w.style.setProperty('--wceTW',h.offsetWidth+'px')}else if(r)r.removeAttribute('data-wcerow')}}
+  wceZoom(w);
+  if(c.row){const r=w.querySelector(c.row);for(const e of w.querySelectorAll('[data-wcerow]'))if(e!==r)e.removeAttribute('data-wcerow');if(r&&on){r.setAttribute('data-wcerow','');w.style.setProperty('--wceTW',(h.offsetWidth*(c.rowK?c.rowK(w):1)).toFixed(1)+'px')}else if(r)r.removeAttribute('data-wcerow')}}
+/* WCE 2b (Ilja 15 Dec 01:22): a window whose content scales (the Push) scales its tab with it; c.zoom(w) gives the size */
+function wceZoom(w){const c=WCE.win[w&&w.id];if(!c||!c.zoom)return;const z=+c.zoom(w).toFixed(3);if(w._wceZ!==z){w._wceZ=z;w.style.setProperty('--wceZ',z)}}
 function wceMix(){wceApply(document.getElementById('mixWin'))}
 function wceSettings(w){/* the Mixer settings pop-up, placed under the gear (its own button #mxSetB is hidden in the notch) */const g=w.querySelector(':scope>.fwh .wceGear'),b=document.getElementById('mxSetB');
   if(!g||!wceOn()||(b&&b.classList.contains('wceS'))){if(b)b.click();return}mxsPop();const p=document.getElementById('mxsPop');if(!p||p.hidden)return;
@@ -75247,7 +75258,8 @@ function wcePushItems(w){const a=w.querySelector('[data-a=auto]'),pin=w.querySel
   if(a)r.push({label:'Open by itself',sub:'when a Push connects',sw:1,check:!!a.checked,act:()=>a.click()});
   if(pin)r.push({label:'Screen only',sub:'just the Push screen',sw:1,check:pin.classList.contains('on'),act:()=>pin.click()});return r}
 Object.assign(WCE.win,{
-  p1pWin:{name:'Push',row:'.p1pTop',settings:w=>{const b=w.querySelector('[data-a=more]');if(b)b.click()},gearTip:'Push settings',setSub:'MIDI controllers: the Push mapping, light brightness and the rest',menu:wcePushItems},
+  /* the Push tab is a little smaller than the others and shrinks with the panel (P1P.fit.s); its status row sits inside the scaled panel, so the room it keeps is the tab's width divided by that scale */
+  p1pWin:{name:'Push',row:'.p1pTop',zoom:()=>Math.max(.6,Math.min(1,(P1P.fit&&P1P.fit.s)||1)*.86),rowK:()=>{const s=(P1P.fit&&P1P.fit.s)||1;return Math.max(.6,Math.min(1,s)*.86)/s},settings:w=>{const b=w.querySelector('[data-a=more]');if(b)b.click()},gearTip:'Push settings',setSub:'MIDI controllers: the Push mapping, light brightness and the rest',menu:wcePushItems},
   asmWin:{name:'Automation editor',fit:'band',keepTitle:1,keep:['b0','b1']},
   devWin:{name:'Devices',fit:'spine',row:'.wrap',keep:['b0'],covers:['b1'],menu:w=>{const b=w.querySelector('.fwx>.dvdock')||w.querySelector('.fwx>.fwdock');return b?[{label:'Back to panel',sub:'put the devices back in the panel at the bottom',act:()=>b.click()}]:[]}}});
 /* WCE 2 phase 2: the rest of the tool windows, each tailored */
@@ -75258,6 +75270,7 @@ Object.assign(WCE.win,{
   vnWin:{name:'Venom'},cdmWin:{name:'Strip silence'},
   /* the floating Visualizer: its own name and ✕ go (the tab has them); where it sits moves into the menu */
   vizWin:{name:'Visualizer',row:'.vzh',menu:w=>{const d=UI.vizDock||'bottom';return [{label:'Where it sits',sub:{top:'Top',bottom:'Bottom',left:'Left',right:'Right',float:'Window'}[d]||'',kids:[['top','Top'],['bottom','Bottom'],['left','Left'],['right','Right'],['float','Window']].map(([k,l])=>({label:l,check:d===k,act:()=>{UI.vizDock=k;saveUI();vizApply()}}))}]}}});
+try{if(typeof p1pFit==='function'){const _p=p1pFit;p1pFit=function(w){const r=_p.apply(this,arguments);try{const W=document.getElementById('p1pWin');if(W&&W.classList.contains('wceOn')){const z=W._wceZ;wceZoom(W);if(W._wceZ!==z)wceApply(W)}}catch(e){}return r}}}catch(e){}
 {const _o=openMixer;openMixer=function(){const r=_o.apply(this,arguments);try{wceMix()}catch(e){console.warn('task WCE 1',e)}return r}}
 /* WCE 2: one wrap of fwin; the opener fills its window first, the tab follows in the same task (before the window is painted) */
 {const _f=fwin;fwin=function(id){const w=_f.apply(this,arguments);if(WCE.win[id])queueMicrotask(()=>{try{wceApply(w)}catch(e){console.warn('task WCE 2',e)}});return w}}
