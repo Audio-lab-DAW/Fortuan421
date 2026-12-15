@@ -4,6 +4,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 
 ## Instruments
 - [Acid](acid.md) — Classic 303-style monophonic acid synth with diode ladder filter, internal drive, accent sweep, overlapping slides, keyboard tracking, and sub oscillator.
+- [Drum kit](drum-kit.md) — Zero-latency 16-pad drum machine and beat slicer (`C3–D#4`) with 13 synthesized drum voices, inline stacked Kick Designer, audio `Slice` pads, automatic hi-hat choking, per-pad `Tune`/`Decay`/`Tone`/`Level`/`Pan`/`Mute`, Push 1 & Piano Roll integration, and 19 genre kits.
 - [Filament](filament.md) — Physical waveguide string and wind-tube synthesizer (and resonator) with `String`, `Stiff string` (32-stage dispersion), `Tube (reed)`, and `Tube (jet)` models, `Pluck`/`Mallet`/`Bow`/`Breath`/`Audio` exciters, `Tension mod` twang, up to 6 `Sympathetic` strings, 4 acoustic `Resonator bodies` (including `Sitar bridge` jawari buzz), folded `Length`, draggable `Strike`/`Pick-up`/`Width` dots, one-click `Render`, and 12 presets (421Thalamus).
 - [Fractal](fractal.md) — Pulse-pattern synth (and effect) with step and freehand drawing for gates, pumps, tuned growls, rattles, and crackle clouds.
 - [Kick Designer](kick-designer.md) — Synthesized kick drum with draggable and freehand pitch/amp curves, five click layers, anti-aliased drive, key tracking, and Drum kit stacking.

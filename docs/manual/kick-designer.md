@@ -1,6 +1,6 @@
 # Kick Designer: a plain-language guide
 
-Kick Designer is a synthesized kick drum instrument built to shape everything from tight, laser-sharp psytrance kicks and punchy 909 techno thumps to long, playable 808 basslines and sub drops. Instead of hunting through static drum samples and struggling to tune or shorten them, you sculpt the kick's pitch dive, body length, attack click, and saturation directly on a live waveform graph. It runs in both 421Thalamus and the web engine, sits in the **Drums & percussion** group of the Instrument Browser, and can also be stacked directly inside a **Drum kit** pad.
+Kick Designer is a synthesized kick drum instrument built to shape everything from tight, laser-sharp psytrance kicks and punchy 909 techno thumps to long, playable 808 basslines and sub drops. Instead of hunting through static drum samples and struggling to tune or shorten them, you sculpt the kick's pitch dive, body length, attack click, and saturation directly on a live waveform graph. It runs in both 421Thalamus and the web engine, sits in the **Drums & percussion** group of the Instrument Browser, and can also be stacked directly inside a **[Drum kit](drum-kit.md)** pad.
 
 (Source of every name, range, and default below: the Kick Designer engine and panel in `index.html` and the native implementation in `native/instruments/kick.cpp` and `native/instruments/kick_hit.h`. The recipes are starting points to tune by ear.)
 
