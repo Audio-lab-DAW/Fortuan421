@@ -39,6 +39,10 @@ From our own traces (perf-layerize notes, task PR3/PCU) and the browser docs:
   in the same frame: that forces a full restyle (we had ~6 per frame from ~30 features in 1.091). Reads go in `pcuFirst`.
 - **Canvas:** draw into an existing canvas; size it (DPR) only on resize; keep a picture that rarely changes in an offscreen
   canvas and copy it with `drawImage`; redraw only the changed part; set `ctx.font` only when it changes (each set flushes style).
+- **Pixels (task GMC, rendering tricks #8 and #9):** never call `getImageData` in a frame: on a GPU canvas it copies the picture back
+  from the GPU and stalls the pipeline. Read pixels once (or create the canvas with `{willReadFrequently:true}` so it stays on the CPU).
+  `putImageData` uploads CPU pixels on every call: fine for one thin column per frame (the spectrogram painters), not for a whole
+  picture each frame; build such a picture once and copy it with `drawImage`. The ratchet counts both.
 - **No new layer for decoration:** `will-change`, `filter`, `backdrop-filter`, large `box-shadow` blurs and masks each cost
   raster or compositor time. Static shading belongs in the light engine or a baked picture.
 

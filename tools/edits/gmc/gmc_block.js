@@ -202,4 +202,8 @@ function gmcHdDraw(){const M=GMCH,gl=M.gl,hc=M.hc,dp=window.devicePixelRatio||1,
 {const _f=frame0;frame0=function(now){const f0=FRN,r=_f.apply(this,arguments);if(FRN!==f0&&(GMCH.on||UI.gmcHd!==false))try{const t0=performance.now();gmcHdFrame();GMCH.t+=performance.now()-t0;GMCH.f++}catch(e){GMCH.fails++;GMCH.err=String(e);console.warn('GMC header meters',e);try{gmcHdOff()}catch(e2){}}return r};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
 {const _g=renderHeaders;renderHeaders=function(){const r=_g.apply(this,arguments);GMCH.geoDirty=true;return r}}
 window.GMC_HOOKS.hd=()=>({ms:+(GMCH.t/Math.max(1,GMCH.f)).toFixed(3),f:GMCH.f,tg:+GMCH.tg.toFixed(1),ng:GMCH.ng,td:+GMCH.td.toFixed(1),on:GMCH.on,bars:GMCH.bars.length,looks:GMCH.art.size,draws:GMCH.draws,fails:GMCH.fails,err:GMCH.err,taken:GMCH.bars.filter(B=>B.b._gmc).length,cw:GMCH.aw,ch:GMCH.ah});
+/* ---- task GMC 4: layout containment on the Mixer strips (contain:layout style). A strip's text or size change no longer re-lays out
+   the whole Mixer; opening the Mixer (heavy song, headless) 254 -> 213 ms. Not on the track header rows: their value read-outs (z-index 6)
+   reach past the row and would slide under the next row. Off: UI.gmcCt=false (reload). */
+if(UI.gmcCt!==false){const st=document.createElement('style');st.id='gmcCt';st.textContent='.mxs>.mx{contain:layout style}';document.head.appendChild(st)}
 /* ===== end of task GMC ===== */

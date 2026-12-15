@@ -13,16 +13,11 @@
   "mask-image": 40,
   "will-change": 31,
   "canvas shadowBlur": 96,
-  "OfflineAudioContext": 25
+  "OfflineAudioContext": 25,
+  "pixel read-back": 7,
+  "pixel upload": 28
  },
  "log": [
-  {
-   "when": "2026-12-13",
-   "why": "task GNX: the rebuilt Generate window keeps the old window's one shadow; only one of the two styles is ever added",
-   "diff": {
-    "box-shadow": 1
-   }
-  },
   {
    "when": "2026-12-13",
    "why": "UPV what's-new list: one static CSS mask fade on a scroll list, no animation, no loop",
@@ -327,6 +322,14 @@
     "ResizeObserver": 1,
     "getComputedStyle": 4,
     "getBoundingClientRect": 3
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "task GMC 4: start counting pixel read-backs (getImageData) and uploads (putImageData); existing calls are one-off or one thin column per frame",
+   "diff": {
+    "pixel read-back": 7,
+    "pixel upload": 28
    }
   }
  ]

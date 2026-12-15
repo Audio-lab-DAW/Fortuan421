@@ -25,6 +25,8 @@ PATTERNS = {
     'will-change': ['will-change', 'willChange'],
     'canvas shadowBlur': ['shadowBlur'],
     'OfflineAudioContext': ['new OfflineAudioContext'],
+    'pixel read-back': ['getImageData('],
+    'pixel upload': ['putImageData('],
 }
 
 def counts(path):
