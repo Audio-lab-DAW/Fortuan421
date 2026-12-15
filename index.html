@@ -9272,7 +9272,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.604',BUILD='15 December 2026';
+const VERSION='1.605',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -45433,19 +45433,19 @@ function ftvcHit(F,pk,tf){const c=ftvcCfg(),o=FTVC.o;if(FTVC.train){const T=FTVC
 function ftvcFlash(cls){FTVC.fl=cls;FTVC.flT=performance.now();ftvcPaint()}
 /* ---- microphone and transport ---- */
 async function ftvcStart(){if(FTVC.on)return true;const o=typeof prClip==='function'&&PR.open?prClip():null;if(!o){toast('Open a MIDI clip in the piano roll first.');return false}FTVC.o=o;
- try{ensureCtx();if(ctx.state!=='running')await ctx.resume();if(!ctx.audioWorklet)throw new Error('worklet');if(!ctx._ftvc){const u=URL.createObjectURL(new Blob([FTVCWL],{type:'application/javascript'}));ctx._ftvc=ctx.audioWorklet.addModule(u)}await ctx._ftvc;
-  const st=await navigator.mediaDevices.getUserMedia(inCons());FTVC.st=st;const src=ctx.createMediaStreamSource(st),nd=new AudioWorkletNode(ctx,'al-vc',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit'}),mu=ctx.createGain();mu.gain.value=0;src.connect(nd);nd.connect(mu);mu.connect(ctx.destination);
-  FTVC.src=src;FTVC.node=nd;FTVC.mute=mu;nd.port.onmessage=e=>{try{ftvcFrame(e.data)}catch(err){}};ftvcCfgSend();FTVC.on=true}
+ try{ensureCtx();if(ctx.state!=='running')await ctx.resume();if(!ctx.audioWorklet)throw new Error('worklet');if(!ctx._ftvc){const u=URL.createObjectURL(new Blob([FTVCWL],{type:'application/javascript'}));ctx._ftvc=ctx.audioWorklet.addModule(u)}await ctx._ftvc;if(sngOn()&&!ctx._sng){const u=URL.createObjectURL(new Blob([SNGWL],{type:'application/javascript'}));ctx._sng=ctx.audioWorklet.addModule(u)}if(sngOn())await ctx._sng;/* task SNG1 */
+  const st=await navigator.mediaDevices.getUserMedia(inCons());FTVC.st=st;const src=ctx.createMediaStreamSource(st),nd=new AudioWorkletNode(ctx,sngOn()?'al-sng':'al-vc',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit'}),mu=ctx.createGain();mu.gain.value=0;src.connect(nd);nd.connect(mu);mu.connect(ctx.destination);
+  FTVC.src=src;FTVC.node=nd;FTVC.mute=mu;nd.port.onmessage=e=>{try{sngFrame(e.data)}catch(err){}};ftvcCfgSend();FTVC.on=true}
  catch(e){FTVC.on=false;toast('The microphone could not be opened. Allow audio input for Fortuan first.');ftvcPaint();return false}
  const c=ftvcCfg();if(ftvcTrackDrum(o)&&c.mode!=='drums'){c.mode='drums'}else if(!ftvcTrackDrum(o)&&c.mode==='drums'){c.mode='notes'}ftvcPaint();ftvcLoop();return true}
-function ftvcCfgSend(){if(!FTVC.node)return;const c=ftvcCfg(),v=FTVC.VOICE[c.voice]||FTVC.VOICE.mid;FTVC.node.port.postMessage({fmin:v[0],fmax:v[1],thr:.15})}
+function ftvcCfgSend(){if(!FTVC.node)return;const c=ftvcCfg(),v=FTVC.VOICE[c.voice]||FTVC.VOICE.mid;FTVC.node.port.postMessage({fmin:v[0],fmax:v[1],thr:.15});sngCfgSend()}
 function ftvcStop(){ftvcRecStop(true);if(FTVC.cur)ftvcNoteOff(FTVC.last||ctx.currentTime);for(const k of[...LIVE.keys()])if(/^v[cd]:/.test(k))ftvcSilent(k);
  try{FTVC.node&&FTVC.node.disconnect();FTVC.src&&FTVC.src.disconnect();FTVC.mute&&FTVC.mute.disconnect()}catch(e){}try{FTVC.st&&FTVC.st.getTracks().forEach(t=>t.stop())}catch(e){}
- FTVC.node=FTVC.src=FTVC.mute=FTVC.st=null;FTVC.on=false;FTVC.cand=null;FTVC.cur=null;FTVC.prevB=null;FTVC.trace=[];ftvcPaint()}
+ FTVC.node=FTVC.src=FTVC.mute=FTVC.st=null;FTVC.on=false;FTVC.cand=null;FTVC.cur=null;FTVC.prevB=null;FTVC.trace=[];SNG.S=null;ftvcPaint()}
 async function ftvcRec(){if(FTVC.rec){ftvcRecStop();return}const ok=await ftvcStart();if(!ok)return;const o=FTVC.o=prClip()||FTVC.o,c=ftvcCfg();if(!o)return;
  if(c.takes==='rep'){const a=o.c.off||0,b=a+o.c.len;pushUndo();o.c.notes=o.c.notes.filter(n=>n.s+n.l<=a||n.s>=b)}else pushUndo();
- FTVC.rec=true;FTVC.prevB=null;if(!play.on){pos=Math.max(0,o.c.start);toggle()}ftvcPaint()}
-function ftvcRecStop(quiet){if(!FTVC.rec)return;const tf=FTVC.last||ctx.currentTime;if(FTVC.cur)ftvcNoteOff(tf);for(const k of[...FTVC.held.keys()])ftvcClose(k,tf);FTVC.rec=false;const o=FTVC.o;
+ FTVC.rec=true;FTVC.prevB=null;sngTakeStart();if(!play.on){pos=Math.max(0,o.c.start);toggle()}ftvcPaint()}
+function ftvcRecStop(quiet){if(!FTVC.rec)return;const tf=FTVC.last||ctx.currentTime;if(FTVC.cur)ftvcNoteOff(tf);for(const k of[...FTVC.held.keys()])ftvcClose(k,tf);try{sngTakeEnd()}catch(e){console.warn('Sing take',e)}FTVC.rec=false;const o=FTVC.o;
  if(o){o.c.notes.sort((a,b)=>a.s-b.s||a.p-b.p);try{changed(false)}catch(e){}dirty=true;try{if(PR.open)drawPR()}catch(e){}}if(play.on&&!quiet)toggle();ftvcPaint()}
 /* auto stop at the end of the clip */
 function ftvcWatch(){if(FTVC.rec&&FTVC.o&&play.on&&!play.counting&&!S.loop){const e=FTVC.o.c.start+FTVC.o.c.len;if(curDisp()>=e)ftvcRecStop()}if(FTVC.rec&&!play.on&&!play.counting)ftvcRecStop(true)}
@@ -45513,6 +45513,163 @@ function ftvcClose2(){if(FTVC.on)ftvcStop();if(FTVC.el)FTVC.el.hidden=true;FTVC.
 {const g=document.getElementById('prNx')||document.getElementById('prGen')||document.getElementById('prNp')||document.getElementById('prGhost');if(g&&!document.getElementById('prVc')){const b=document.createElement('button');b.id='prVc';b.className='prsel';b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');b.setAttribute('aria-label','Sing to notes');
   b.title='Sing to notes: hum a melody or chord, or beatbox a rhythm, and it is written into this clip.';b.innerHTML=FTVC.ICON+'<span>Sing</span>';b.onclick=()=>{FTVC.open?ftvcClose2():ftvcOpen()};g.insertAdjacentElement('afterend',b)}}
 FT_HOOKS.singToNotes={open:ftvcOpen,close:ftvcClose2,start:ftvcStart,stop:ftvcStop,record:ftvcRec,frame:ftvcFrame,state:FTVC,classify:ftvcCls,chord:ftvcChord};
+/* ===== task SNG1 ( (16 Dec 2026): the Sing pitch tracker and note finder =====
+   One function, so the same code runs in the page, in the audio worklet (toString) and in node tests (tools/sing/sing_eval.js).
+   Pitch: the Cortex Live tracker exactly as docs/cortex-dsp.md section 2.1 (native/instruments/cortex_feat.h): the input resampled to
+   16 kHz (32-tap windowed sinc), a 40 Hz high-pass, the normalised square difference (NSDF) for periods 8..320 samples with a window of
+   max(period, 3 ms), so a candidate costs two of its own periods (about 9 ms at 400 Hz, 14 at 200, 29 at 80) instead of YIN's fixed
+   25 ms; MPM key maxima, the first one >= 0.9 x the best, parabolic refinement, the octave-jump guard (3 frames). One frame every 4 ms.
+   Notes (live, seg*): a note starts when the pitch has stayed within half a semitone for the response time; it is back-dated to where
+   the voice started (the frame's window); a slide in the first 70 ms (a scoop) retunes the note instead of making a new one; a new
+   pitch must hold for the change time measured against the note's own centre (a slow average, so vibrato and a singer who is a
+   little sharp do not flip notes); a dip and rise of the level re-attacks the same note; a pause of the release time ends it.
+   Takes (offline, sngTake): after Record stops, the whole take's frames are decoded again with look-ahead (a Viterbi path over
+   silence and the notes, with the singer's own tuning offset taken out), which is what the written notes become. */
+function sngCore(){
+ var TWO_PI=Math.PI*2,FS=16000,HOP=64,TMIN=8,TMAX=320,TLOW=107,WMIN=48,GUARD=3,VOICED=0.60,PICK=0.90,GATE_DB=-60;
+ /* ---- resampler to 16 kHz (cortex_feat.h Resampler16) ---- */
+ function mkRs(sr){var K=32,P=512,H=64,step=sr/FS,tab=new Float32Array((P+1)*K),fc=Math.min(7200,0.45*sr)/sr,p,t;
+  for(p=0;p<=P;p++){var fr=p/P,s=0;for(t=0;t<K;t++){var x=t-(K/2-1)-fr,sn=x===0?2*fc:Math.sin(TWO_PI*fc*x)/(Math.PI*x),wn=(x+K/2)/K,w=0.42-0.5*Math.cos(TWO_PI*wn)+0.08*Math.cos(2*TWO_PI*wn);tab[p*K+t]=sn*w;s+=sn*w}
+   for(t=0;t<K;t++)tab[p*K+t]/=s}
+  return{K:K,P:P,H:H,step:step,tab:tab,hist:new Float32Array(H*2),hw:0,pos:0,n:0,delay:K/2+1}}
+ /* push one input sample; out(y) for every 16 kHz sample completed */
+ function rsPush(R,x,out){var H=R.H,K=R.K;R.hist[R.hw]=R.hist[R.hw+H]=x;R.hw=(R.hw+1)&(H-1);R.n++;
+  while(Math.floor(R.pos)+K/2+1<=R.n){var i0=Math.floor(R.pos),fr=R.pos-i0,h=Math.round(fr*R.P)*K,first=i0-(K/2-1),st=(R.hw-(R.n-first))&(H-1),y=0;
+   for(var t=0;t<K;t++)y+=R.hist[st+t]*R.tab[h+t];out(y);R.pos+=R.step}}
+ /* ---- the Live tracker (cortex_feat.h Tracker, Live part) ---- */
+ function mkTrk(low){var T={x:new Float64Array(1024),n:0,hpA:Math.exp(-TWO_PI*40/FS),hpX:0,hpY:0,tmax:low?TMAX:TLOW,ns:new Float64Array(TMAX+2),
+   ct:new Float64Array(64),cv:new Float64Array(64),lastF:0,lastTau:0,gap:1e9,pend:0,f0:0,per:0,voiced:false,db:-100,win:0,e2:0};return T}
+ function trkLow(T,low){T.tmax=low?TMAX:TLOW}
+ function at(T,i){return T.x[i&1023]}
+ /* one 16 kHz sample; true when a 4 ms frame is complete (T.f0, T.per, T.voiced, T.db, T.win = seconds of input the pick looked at) */
+ function trkPush(T,s){var y=T.hpA*(T.hpY+s-T.hpX);T.hpX=s;T.hpY=y;T.x[T.n&1023]=y;T.n++;
+  /* running energy of the last 160 samples (10 ms) for the level, recomputed exactly every frame below */
+  if(T.n%HOP)return false;trkFrame(T,T.n);return true}
+ function parab(nv,L,i,o){if(i<=0||i>=L-1){o[0]=i;o[1]=nv[i];return}var a=nv[i-1],b=nv[i],c=nv[i+1],d=a-2*b+c;if(Math.abs(d)<1e-12){o[0]=i;o[1]=b;return}var s=0.5*(a-c)/d;o[0]=i+s;o[1]=b-0.25*(a-c)*s}
+ var PO=[0,0];
+ function trkFrame(T,n){var tau,j,W,r,m,a,b,tm=T.tmax,ns=T.ns;
+  var e=0;for(j=1;j<=160;j++){a=n-j>=0?at(T,n-j):0;e+=a*a}T.db=10*Math.log10(e/160+1e-10);
+  for(tau=TMIN;tau<=tm;tau++){W=tau>WMIN?tau:WMIN;if(n<W+tau){ns[tau]=0;continue}r=0;m=0;
+   for(j=1;j<=W;j++){a=at(T,n-j);b=at(T,n-j-tau);r+=a*b;m+=a*a+b*b}ns[tau]=m>1e-12?2*r/m:0}
+  /* key maxima */
+  var L=tm-TMIN+1,i=0,c=0,nv=ns.subarray(TMIN),best=0;while(i<L&&nv[i]>0)i++;
+  while(i<L){while(i<L&&nv[i]<=0)i++;if(i>=L)break;var bi=i;while(i<L&&nv[i]>0){if(nv[i]>nv[bi])bi=i;i++}
+   if(i<L||bi<L-1){parab(nv,L,bi,PO);if(c<64){T.ct[c]=TMIN+PO[0];T.cv[c]=Math.min(PO[1],1);if(T.cv[c]>best)best=T.cv[c];c++}}}
+  var pk=-1;if(c&&best>=VOICED&&T.db>GATE_DB)for(i=0;i<c;i++)if(T.cv[i]>=PICK*best){pk=i;break}
+  if(pk>=0){var t=T.ct[pk],v=T.cv[pk];
+   if(T.lastF>0&&T.gap===0){var cents=1200*Math.log2((FS/t)/T.lastF);
+    if(Math.abs(Math.abs(cents)-1200)<60&&T.pend<GUARD){var k=Math.round(T.lastTau-TMIN);if(k>=0&&k<L&&nv[k]>=v-0.10){parab(nv,L,k,PO);t=PO[0]+TMIN;v=Math.min(PO[1],1);T.pend++}}else T.pend=0}
+   T.f0=FS/t;T.voiced=true;T.per=v;T.lastF=T.f0;T.lastTau=t;T.gap=0;T.win=(Math.max(t,WMIN)+t)/FS}
+  else{T.per=Math.max(0,best);T.gap++;T.f0=T.lastF;T.voiced=false}}
+ function midi(f){return 69+12*Math.log2(f/440)}
+ /* ---- live notes ----
+    o: {on: frames for a note to start, ch: frames for a change, rel: frames of silence that end a note, gate: dB, scoop: frames,
+        snap(m, prev) -> the note for pitch m (key snapping), dip: dB} */
+ function mkSeg(o){return{o:o,cur:null,cand:null,unv:0,last:0,peak:-100,hist:[],tune:0,ev:[]}}
+ function med(a){var b=Array.prototype.slice.call(a).sort(function(x,y){return x-y}),n=b.length;return n?(n&1?b[n>>1]:(b[n/2-1]+b[n/2])/2):0}
+ /* the note for pitch m: the singer's own tuning (learnt from the notes so far) taken out, then the key (o.snap) or the nearest */
+ function segNote(S,m,prev){m-=S.tune;return S.o.snap?S.o.snap(m,prev):Math.round(m)}
+ function segClose(S,t,ft){var C=S.cur,ev=S.ev;if(!C)return;var pw=C.b.length>=8?segNote(S,med(C.b),C.p):C.p;ev.push({k:'off',p:C.p,pw:pw,t:t,ft:ft});
+  if(C.n>=25){var d=C.c-S.tune-C.p;if(Math.abs(d)<0.5)S.tune+=(C.c-C.p-S.tune)*0.3;if(S.tune>0.45)S.tune=0.45;if(S.tune<-0.45)S.tune=-0.45}S.cur=null}
+ /* f: {t: frame time (s), m: midi or 0, v: voiced, db, dl: seconds the pitch window reaches back}; returns S.ev (events since the
+    last call: {k:'on',p,t,ft} {k:'off',p,t,ft} {k:'tune',p,from,t,ft}; t = where it belongs in the song, ft = when it was known).
+    A new attack (the voice comes back after a short gap, or the level dips and rises fast) ends the note and looks again. */
+ function segFrame(S,f){var o=S.o,ev=S.ev;ev.length=0;var vo=f.v&&f.db>o.gate&&f.m>0,C=S.cur,H=S.hist;
+  if(vo){var m=f.m,gap=S.unv;S.unv=0;H.push(f.db);if(H.length>10)H.shift();
+   if(C){var mn=Math.min.apply(null,H);S.peak=Math.max(S.peak-0.05,f.db);
+    if((gap>=3&&C.n>=o.on)||(f.db-mn>=o.dip&&S.peak-mn>=o.dip&&C.n>30)){segClose(S,gap>=3?S.last:f.t-f.dl*o.back,f.t);C=null;S.peak=f.db;H.length=0;H.push(f.db)}}
+   S.last=f.t;
+   if(!C){var K=S.cand;if(K&&Math.abs(m-med(K.ms))<=0.6){K.ms.push(m);K.db=Math.max(K.db,f.db)}else K=S.cand={ms:[m],t0:f.t-f.dl*o.back,db:f.db};
+    if(K.ms.length>=o.on){var mk=med(K.ms),p=segNote(S,mk,null);S.cur={p:p,t0:K.t0,c:mk,n:K.ms.length,db:K.db,r:K.ms.slice(-5),b:[]};S.cand=null;S.peak=Math.max(S.peak,f.db);ev.push({k:'on',p:p,t:K.t0,ft:f.t,db:K.db})}}
+   else{C.n++;var a=C.n<20?1/C.n:0.035;C.c+=(m-C.c)*a;C.r.push(m);if(C.r.length>5)C.r.shift();if(C.n>o.scoop){C.b.push(m);if(C.b.length>600)C.b.shift()}
+    if(C.n<=o.scoop+o.ch){/* a scoop: the start slid into the note; retune (one note) once the last 20 ms agree on another note */var rp=segNote(S,med(C.r),C.p);
+     if(rp!==C.p&&Math.abs(med(C.r)-S.tune-rp)<0.4){C.sc=(C.sc||0)+1;if(C.sc>=o.ch){ev.push({k:'tune',p:rp,from:C.p,t:C.t0,ft:f.t});C.p=rp;C.c=med(C.r);C.sc=0}}else C.sc=0;S.cand=null}
+    else if(Math.abs(m-C.c)>o.dev){var K2=S.cand;if(K2&&Math.abs(m-med(K2.ms))<=0.5)K2.ms.push(m);else K2=S.cand={ms:[m],t0:f.t-f.dl*o.back,db:f.db};
+     var mm=med(K2.ms),np=segNote(S,mm,C.p),need=Math.abs(np-C.p)%12===0?o.ch*2:o.ch;
+     if(np!==C.p&&K2.ms.length>=need){
+      if(C.n-K2.ms.length<o.scoop){ev.push({k:'tune',p:np,from:C.p,t:C.t0,ft:f.t});C.p=np;C.c=mm;C.n=K2.ms.length}
+      else{segClose(S,K2.t0,f.t);S.cur={p:np,t0:K2.t0,c:mm,n:K2.ms.length,db:f.db,r:K2.ms.slice(-5),b:K2.ms.slice()};ev.push({k:'on',p:np,t:K2.t0,ft:f.t,db:f.db})}
+      S.cand=null}}
+    else S.cand=null}}
+  else{S.cand=null;S.unv++;if(C&&S.unv>=o.rel){segClose(S,S.last,f.t);S.peak=-100;H.length=0}}
+  return ev}
+ function segEnd(S,t){var ev=S.ev;ev.length=0;segClose(S,S.last||t,t);S.cand=null;return ev}
+ /* ---- a whole take, with look-ahead ----
+    F: frames [{t, m, v, db, dl}]; o: {gate, back, minS (shortest note, s), snap(m) or null}. Returns [{p, t0, t1}] in seconds. */
+ function take(F,o){var N=F.length;if(!N)return[];var i,k,vo=new Uint8Array(N),M=new Float64Array(N);
+  for(i=0;i<N;i++){vo[i]=F[i].v&&F[i].db>o.gate&&F[i].m>0?1:0;M[i]=F[i].m}
+  /* the singer's own tuning: the median distance to the nearest semitone */
+  var fr=[];for(i=0;i<N;i++)if(vo[i]){var d=M[i]-Math.round(M[i]);fr.push(d)}var tune=0;
+  if(fr.length>20){/* circular median: try offsets, keep the one with the smallest mean |distance| */var bt=0,be=1e9;for(var q=-0.5;q<0.5;q+=0.02){var s=0;for(i=0;i<fr.length;i+=Math.max(1,(fr.length/400)|0)){var x=fr[i]-q;x-=Math.round(x);s+=Math.abs(x)}if(s<be){be=s;bt=q}}tune=bt}
+  /* smoothed pitch (median of 5 voiced neighbours) */
+  var S=new Float64Array(N);for(i=0;i<N;i++){if(!vo[i])continue;var w=[];for(k=Math.max(0,i-2);k<=Math.min(N-1,i+2);k++)if(vo[k])w.push(M[k]);S[i]=med(w)-tune}
+  var lo=200,hi=-1;for(i=0;i<N;i++)if(vo[i]){var r=Math.round(S[i]);if(r<lo)lo=r;if(r>hi)hi=r}if(hi<0)return[];lo-=1;hi+=1;
+  var NS=hi-lo+2,D=new Float64Array(NS),D2=new Float64Array(NS),BP=new Int16Array(N*NS),SW=o.sw||6,SIL=1.2,OCT=o.oct==null?0.35:o.oct;/* state 0 = silence, s = note lo+s-1 */
+  for(var s0=0;s0<NS;s0++)D[s0]=s0===0?0:SW;
+  for(i=0;i<N;i++){var bestS=0;for(var s1=1;s1<NS;s1++)if(D[s1]<D[bestS])bestS=s1;
+   for(var s2=0;s2<NS;s2++){/* from s2 itself or from the best other state with a switch cost */var c1=D[s2],c2=D[bestS]+SW,b=s2;if(bestS!==s2&&c2<c1){c1=c2;b=bestS}
+    if(bestS===s2){/* the second best */var sb=-1;for(var s3=0;s3<NS;s3++)if(s3!==s2&&(sb<0||D[s3]<D[sb]))sb=s3;if(sb>=0&&D[sb]+SW<c1){c1=D[sb]+SW;b=sb}}
+    var em;if(s2===0)em=vo[i]?SIL:0;else if(!vo[i])em=0.9;else{var nk=lo+s2-1,dd=Math.min(Math.abs(S[i]-nk),Math.abs(S[i]-12-nk)+OCT,Math.abs(S[i]+12-nk)+OCT);/* an octave slip of the tracker costs a little, a real leap wins after a few frames */em=Math.min(dd,1.5);em=em*em*2.5}
+    D2[s2]=c1+em;BP[i*NS+s2]=b}
+   var mn=1e300;for(s2=0;s2<NS;s2++)if(D2[s2]<mn)mn=D2[s2];for(s2=0;s2<NS;s2++)D[s2]=D2[s2]-mn}
+  var st=new Int16Array(N),cs=0;for(var s4=1;s4<NS;s4++)if(D[s4]<D[cs])cs=s4;for(i=N-1;i>=0;i--){st[i]=cs;cs=BP[i*NS+cs]}
+  /* runs of one note: trim unvoiced ends, split at re-attacks (a dip and rise of the level) */
+  var out=[],dl0=o.back;i=0;
+  while(i<N){if(st[i]===0){i++;continue}var a=i,p=lo+st[i]-1;while(i<N&&st[i]===st[a])i++;var b2=i-1;while(a<=b2&&!vo[a])a++;while(b2>=a&&!vo[b2])b2--;if(b2<a)continue;
+   /* a re-attack: the level fell at least dip dB below where it was and rose again by as much within 40 ms; or the voice came back
+      after 3+ silent frames */
+   var cuts=[a],dp0=o.dip||7;for(k=a+20;k<=b2;k++){if(k-cuts[cuts.length-1]<20)continue;var mi=k,z;for(z=k-10;z<k;z++)if(z>a&&F[z].db<F[mi].db)mi=z;
+    var before=-200;for(z=Math.max(a,mi-40);z<mi-2;z++)if(F[z].db>before)before=F[z].db;
+    if(mi<k&&F[k].db-F[mi].db>=dp0&&before-F[mi].db>=dp0&&mi-cuts[cuts.length-1]>=20){cuts.push(mi);continue}
+    if(!vo[k-1]&&vo[k]){var g=0;for(z=k-1;z>=a&&!vo[z];z--)g++;if(g>=3)cuts.push(k)}}
+   cuts.push(b2+1);
+   for(var c=0;c+1<cuts.length;c++){var u=cuts[c],v=cuts[c+1]-1;while(v>u&&!vo[v])v--;var t0=F[u].t-F[u].dl*dl0,t1=F[v].t;if(t1-t0<(o.minS||0.06))continue;
+    var pp=p,pd=-100;for(k=u;k<=v;k++)if(F[k].db>pd)pd=F[k].db;if(o.snap){var mm=[];for(k=u;k<=v;k++)if(vo[k])mm.push(S[k]);pp=o.snap(med(mm),null)}out.push({p:pp,t0:t0,t1:t1,db:pd})}}
+  return out}
+ return{FS:FS,HOP:HOP,mkRs:mkRs,rsPush:rsPush,mkTrk:mkTrk,trkLow:trkLow,trkPush:trkPush,midi:midi,mkSeg:mkSeg,segFrame:segFrame,segEnd:segEnd,take:take,med:med}}
+/* The worklet: the Cortex Live tracker on every input sample, one frame every 4 ms to the page: {t: the frame's time (s, audio clock),
+   m: pitch (midi, 0 none), v: voiced, per, db, dl: seconds the pitch window reaches back} plus the beatbox features of the old al-vc
+   (zero crossings, high-frequency share, low-pass share), so Drums mode works the same. */
+function sngWLF(){
+ const V=vxCore(),K=sngCore();
+ registerProcessor('al-sng',class extends AudioWorkletProcessor{
+  constructor(){super();this.low=true;this.port.onmessage=e=>{if(e.data&&'low' in e.data){this.low=!!e.data.low;K.trkLow(this.T,this.low)}};this.R=K.mkRs(sampleRate);this.T=K.mkTrk(true);this.D=V.mkDec(sampleRate);this.px=0;this.ss=0;this.sdf=0;this.sl=0;this.zc=0;this.n=0;this.i=0}
+  process(ins){const x=ins[0]&&ins[0][0];if(!x)return true;const T=this.T,R=this.R,me=this,dly=R.delay/sampleRate;
+   const out=y=>{if(K.trkPush(T,y)){const n=me.n||1,en=me.ss+1e-12;me.port.postMessage({t:currentTime+(me.i+1)/sampleRate-dly,m:T.voiced?K.midi(T.f0):0,v:T.voiced,per:T.per,db:T.db,dl:T.voiced?T.win:0,
+     zc:me.zc/n*sampleRate/48000,hf:me.sdf/en*Math.pow(sampleRate/48000,2),lf:me.sl/en});me.ss=0;me.sdf=0;me.sl=0;me.zc=0;me.n=0}};
+   for(let i=0;i<x.length;i++){const s=x[i],z=V.decStep(this.D,s);this.ss+=s*s;const df=s-this.px;this.sdf+=df*df;this.sl+=z*z;if((s>=0)!==(this.px>=0))this.zc++;this.px=s;this.n++;this.i=i;K.rsPush(R,s,out)}
+   return true}})}
+const SNGWL='(()=>{const vxCore='+vxCore.toString()+';const sngCore='+sngCore.toString()+';('+sngWLF.toString()+')()})();';
+const SNG={K:sngCore(),S:null,tk:null,lastB:null,
+ /* response: frames to start a note, to change it, of silence to end it (4 ms each) */
+ RESP:{fast:[3,4,12],balanced:[5,6,15],steady:[10,10,25]}};
+function sngOn(){return !UI.sngOld}
+function sngSnap(m,prev){const k=ftvcKey();return k?VXC.snap(m,k.root,k.sc,prev==null?0:prev,.2):Math.round(m)}
+function sngSeg(){const c=ftvcCfg(),r=SNG.RESP[c.resp]||SNG.RESP.balanced;return SNG.K.mkSeg({on:r[0],ch:r[1],rel:Math.max(r[2],Math.round(c.relMs/4)),gate:c.gate,dev:.62,scoop:18,dip:12,back:.75,snap:sngSnap})}
+function sngCfgSend(){if(FTVC.node&&sngOn())FTVC.node.port.postMessage({low:ftvcCfg().voice!=='high'})}
+/* the live notes: the same note on / off of Sing to notes (sound, chords, octave, writing), fed by the new note finder */
+function sngRetune(p,db,t0){const C=FTVC.cur;if(C){for(const k of C.keys){ftvcSilent(k);const h=FTVC.held.get(k);if(h&&FTVC.o){FTVC.o.c.notes=FTVC.o.c.notes.filter(n=>n!==h.n);FTVC.held.delete(k)}}FTVC.cur=null}ftvcNoteOn(p,db,t0)}
+function sngFrame(f){const c=ftvcCfg();if(c.mode==='drums'||!sngOn()){ftvcFrame(f);return}
+ FTVC.db=f.db;const tf=f.t-f.dl*.75;FTVC.trace.push([f.t,f.v&&f.db>c.gate?f.m:0,f.db]);if(FTVC.trace.length>1000)FTVC.trace.shift();
+ if(FTVC.cal){FTVC.cal.push(f.db);if(FTVC.cal.length>=300){const a=FTVC.cal,m=a.reduce((x,y)=>x+y,0)/a.length;c.gate=Math.round(Math.max(-70,Math.min(-22,m+14)));FTVC.cal=null;ftvcSave();ftvcPaint();toast('Room noise measured. The gate is now at '+c.gate+' dB.')}}
+ const sig=c.resp+'|'+c.gate+'|'+c.relMs+'|'+c.key+'|'+c.root+'|'+c.scale;if(!SNG.S||SNG.sig!==sig){if(SNG.S)for(const e of SNG.K.segEnd(SNG.S,f.t))if(e.k==='off')ftvcNoteOff(e.t);SNG.S=sngSeg();SNG.sig=sig}
+ /* the song looped back while recording: end what sounds, start a new part of the take */
+ if(play.on&&FTVC.rec){const b=ftvcBeat(Math.max(0,ctx.currentTime-f.t));if(SNG.lastB!=null&&b<SNG.lastB-.5){for(const e of SNG.K.segEnd(SNG.S,f.t))if(e.k==='off')ftvcNoteOff(e.t);if(SNG.tk)SNG.tk.push([])}SNG.lastB=b;
+  if(SNG.tk&&!play.counting){const P=SNG.tk[SNG.tk.length-1];if(P.length<60000)P.push({t:f.t,m:f.m,v:f.v,db:f.db,dl:f.dl,b})}}
+ for(const e of SNG.K.segFrame(SNG.S,f)){if(e.k==='on')ftvcNoteOn(e.p,e.db,e.t);else if(e.k==='off')ftvcNoteOff(e.t);else if(e.k==='tune')sngRetune(e.p,f.db,e.t)}
+ if(FTVC.cur&&FTVC.rec)ftvcGrow(f.v?f.t:SNG.S.last||f.t)}
+/* Record starts: an empty take; Record stops: the take is decoded again with look-ahead and replaces what was written live */
+function sngTakeStart(){SNG.tk=sngOn()&&ftvcCfg().mode!=='drums'?[[]]:null;SNG.lastB=null;SNG.S=null;SNG.w0=FTVC.o?new Set(FTVC.o.c.notes):null}
+function sngTakeEnd(){const T=SNG.tk,o=FTVC.o;SNG.tk=null;SNG.S=null;if(!T||!o||!SNG.w0)return 0;const c=ftvcCfg(),q=c.quant,shift=12*(c.oct|0),bps=S.bpm/60,a=o.c.off||0,z=a+o.c.len,add=[];
+ for(const P of T){if(P.length<10)continue;const N=SNG.K.take(P,{gate:c.gate,back:.75,minS:Math.max(.03,c.minMs/1000),dip:10,snap:sngSnap});
+  const bAt=t=>{let i=0,j=P.length-1;while(j-i>1){const h=(i+j)>>1;if(P[h].t<=t)i=h;else j=h}const f=Math.abs(P[i].t-t)<Math.abs(P[j].t-t)?P[i]:P[j];return f.b+(t-f.t)*bps};
+  for(const n of N){const s=ftvcQ(ftvcLocal(o,bAt(n.t0)),q),e=ftvcLocal(o,bAt(n.t1));if(s<a-1e-6||s>=z)continue;let l=Math.max(1/16,ftvcQ(e-s,q>0?q:0));l=Math.min(l,z-s);
+   const v=c.vel?Math.max(.3,Math.min(1,(n.db+50)/40)):.85,ps=c.mode==='chords'?ftvcChord(n.p,c.chord,ftvcKey()):[n.p];if(c.mode==='chords'&&c.bass)ps.unshift(ps[0]-12);
+   for(const p of ps)add.push({id:rid(),p:p+shift,s:+s.toFixed(5),l:+l.toFixed(5),v:+v.toFixed(3)})}}
+ /* nothing found while something was written live: keep the live notes */
+ if(!add.length)return 0;o.c.notes=o.c.notes.filter(n=>SNG.w0.has(n)).concat(add);SNG.w0=null;return add.length}
+SNG.core=sngCore;FT_HOOKS.sing={state:SNG,frame:sngFrame,takeEnd:sngTakeEnd,on:sngOn};
+/* ===== end task SNG1 ===== */
 /* v0.575 (task FT-F13): MIDI file import. Drop a .mid file on the arrangement (or use Import MIDI file…): a small sheet lists the tracks
    (channel 10 becomes a Drum kit, low parts a Sub bass, the rest a Saw lead), the file's tempo changes and time signatures can be taken over,
    one undo step. Format 0 and 1 (and 2 as one), running status, note-on with velocity 0, pitch bend and a few controllers; SMPTE timing is refused.

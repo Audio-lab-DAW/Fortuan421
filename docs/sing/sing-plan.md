@@ -1,0 +1,59 @@
+# Sing: plan (task SNG, 16 December 2026)
+
+Ilja (15 Dec, 23:47 Brussels): use what Cortex taught us for (1) the piano roll's Sing to notes, which does not work great, and
+(2) a new **Sing device**: put it on a track, choose an instrument inside it, and play that instrument live with your voice at
+the lowest latency possible.
+
+## What is reused from Cortex
+- **The Live pitch tracker** (docs/cortex-dsp.md 2.1, native/instruments/cortex_feat.h): 16 kHz resampler, NSDF/MPM with a window of
+  two of the note's own periods, octave guard. Measured on sung voice: 96.5 % of frames within 50 cents, delay = 2 periods + one
+  4 ms frame (9 ms at 400 Hz, 14 at 200, 29 at 80). Ported to JS as `sngCore` (same numbers; the page, the worklet and the tests
+  share one function).
+- **The engine's audio-in path** (alengine 1.51): instruments that listen get the monitored input through `input()` right before
+  their block (bus_graph.h renderNode). The Sing device sits on that same spot; no new input path.
+- **The Studio idea** (look-ahead decoding): a finished take is decoded again with a Viterbi path over silence and notes, with the
+  singer's own tuning taken out; that is what gets written.
+
+## Measured (tools/sing/sing_eval.js; synthetic sung melodies with vibrato, scoops, legato, a sharp singer, noise; real NSynth
+## acoustic vocal notes strung into melodies)
+
+| | Notes right (F) | Delay to the right note |
+|---|---|---|
+| Old Sing to notes (YIN, 25 ms window) | 88 % synthetic, 76 % real voices | 60 ms / 52 ms |
+| New, live | 96 % / 96 % | 28 ms / 24 ms |
+| New, after the take (what is written) | 97 % / 97 % | (written in place) |
+
+Old failures: scoops into a note wrote the wrong note, vibrato split notes, octave slips; the fixed 25 ms YIN window made it late.
+
+## Latency budget of the Sing device (desktop app, 48 kHz, buffer 128)
+| Part | ms |
+|---|---|
+| input + output buffers | about 5.3 (2 x 2.7) plus the interface's own |
+| resampler to 16 kHz | 0.35 |
+| tracker: two periods of the note | 10 at 200 Hz (5 at 400, 25 at 80) |
+| waiting for the 4 ms frame | 0 to 4 |
+| note start check (Fast: 2 frames; Instant: 0, the pitch is corrected by a slide) | 0 to 8 |
+| **total at 200 Hz** | **about 16 to 28** |
+
+The web preview runs the same tracker in a worklet, but its notes go through the page (postMessage) and the browser's output
+latency, so it is a preview (about 40 to 70 ms), not the live instrument.
+
+## Stages
+1. **SNG1 (page only, no engine change):** Sing to notes runs on the new tracker and note finder, the take is decoded again when
+   Record stops. `UI.sngOld=true` brings back the old path. Tests: tools/sing/sing_eval.js, tools/ui-tests/taskSNG1.py, and the
+   old taskFT_F41.py still passes.
+2. **SNG2 (page):** the Sing device. A front device on an instrument track (`t.sing`), shown with the track's instrument inside its
+   frame ("Instrument: Change…" opens the browser). Knobs: Response (Instant / Fast / Steady), Glide (how much the sound follows
+   the exact sung pitch, 0 = clean steps), Stay in key, Octave, Gate, Loudness to velocity. Web: the worklet + note finder play the
+   track's instrument (`voiceOn`), like Sing to notes' Listen. Built on the device kit and the frame batch, no own loop or canvas.
+3. **SNG3 (engine, one native build):** `native/instruments/sing_front.h`: the tracker of cortex_feat.h + the same note finder in
+   C++; the bus graph feeds the monitored input to the track's Sing front before its instrument's block, and the front calls
+   noteOn / noteOff / control(4, slide in semitones) on the instrument (built-ins and VST3 alike, pitch bend for plug-ins). caps
+   answers `sing:true`; the page then stops its own tracker for that track. Check tool: cortex-style `sing_check` against the JS
+   reference frames.
+
+## Decision for Ilja
+- **How the instrument sits "inside" Sing.** Recommended (building this now): Sing is a front device and the track's own
+  instrument plays inside it, so every instrument works (built-in, Cortex, VST3), presets and saving stay as they are. The other
+  way, Sing as an instrument that hosts a second instrument, would need every instrument path (save, presets, browser, engine) to
+  learn about a nested instrument.

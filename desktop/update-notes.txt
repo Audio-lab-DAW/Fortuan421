@@ -79,3 +79,4 @@ v1.601: warp bar: the A/B is the mixer's block (A | B, wide A→B underneath); A
 v1.602: zooming out goes much further before the Overview opens (time keeps zooming after the tracks reach their smallest height); the Overview opens and closes with a threshold and a slower fade, no flicker; in the warp view zoom is time only, holds the clip in view and never opens the Overview
 v1.603: Time Machine: its button sits right of Undo/Redo; slide through baked mini arrangements of every version (names, notes, waves, automation, what changed outlined), double-click to go there
 v1.604: warp marker drag tag in words (Bar 1, beat 4 · moved 100 ms later), at the bottom of the clip so it never covers the stretch %
+v1.605: piano roll Sing to notes hears you faster and more correctly: Cortex's pitch tracker (about half the delay), scoops and vibrato no longer write wrong or split notes, and each take is cleaned up when you stop recording
