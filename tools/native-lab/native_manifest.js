@@ -18,7 +18,7 @@ if (process.argv[2] === '--macx64') {
   const m = JSON.parse(fs.readFileSync(mf, 'utf8'));
   if (!/^(native-test|fortuan-alpha)$/.test(m.kind) || !m.complete || !m.tag) { console.error('not a complete manifest: ' + mf); process.exit(1); }
   const b = fs.readFileSync(zip), f = path.basename(zip);
-  if (!/x64\.zip$/i.test(f)) { console.error('not an x64 zip: ' + f); process.exit(1); }
+  if (!/(x64|Intel)[^/]*\.zip$/i.test(f)) { console.error('not an x64 zip: ' + f); process.exit(1); }
   const repo = process.env.GITHUB_REPOSITORY || 'Audio-lab-DAW/Fortuan421';
   m.macx64 = { platform: 'darwin-x64', file: f, size: b.length, sha256: crypto.createHash('sha256').update(b).digest('hex'),
     url: 'https://github.com/' + repo + '/releases/download/' + m.tag + '/' + encodeURIComponent(f) };

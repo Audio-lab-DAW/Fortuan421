@@ -22,7 +22,10 @@ p.description = b.copyright = SHOWN;
 b.mac.extendInfo = Object.assign({}, b.mac.extendInfo, { CFBundleDisplayName: SHOWN, LSHasLocalizedDisplayName: true,
   NSMicrophoneUsageDescription: SHOWN + ' needs audio input access to record and to list your audio output devices.' });
 b.files = Array.from(new Set((b.files || []).concat(['rn-rename.js'])));
-const file = NAME.replace(/\s+/g, '-') + '-' + ver + '-${arch}.${ext}';   // e.g. AudioLab-Pro-Native-Test-0.387-arm64.zip
+// Ilja 15 Dec 2026: readable file names 'Fortuan-4-2-1-Apple-Silicon-<version>-Axolotl.zip' (release name from index.html RELEASE_NAME); Intel Macs 'Apple-Intel', Windows 'Windows-Setup'
+const RELN = ((/const RELEASE_NAME='([^']*)'/.exec(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')) || [])[1] || '').replace(/[^\w]+/g, '-');
+const FN = 'Fortuan-4-2-1', TAIL = '-' + ver + (RELN ? '-' + RELN : '');
+const file = FN + '-Apple-' + (process.env.AL_MAC_ARCH === 'x64' ? 'Intel' : 'Silicon') + TAIL + '.${ext}';   // e.g. AudioLab-Pro-Native-Test-0.387-arm64.zip
 const eng = { from: 'bin/alengine', to: 'bin/alengine' };
 b.mac.extraResources = (b.mac.extraResources || []).filter(x => fs.existsSync(path.join(D, typeof x === 'string' ? x : x.from)));
 // task NB H25: the engine's version and protocol beside it, so the update window and About can say which engine this app carries
@@ -47,9 +50,9 @@ b.linux = Object.assign({}, b.linux, { target: ['dir'], extraResources: [eng, en
 // GitHub's Windows machine in native-ci.yml, not published yet). Its own appId keeps it apart from the Developer Release.
 const engW = { from: 'bin/alengine.exe', to: 'bin/alengine.exe' };
 if (b.win) {
-  b.win = Object.assign({}, b.win, { target: [{ target: 'nsis', arch: ['x64'] }], artifactName: file,
+  b.win = Object.assign({}, b.win, { target: [{ target: 'nsis', arch: ['x64'] }], artifactName: FN + '-Windows-Setup' + TAIL + '.${ext}',
     extraResources: (b.win.extraResources || []).filter(x => fs.existsSync(path.join(D, typeof x === 'string' ? x : x.from))).concat([engW, engV]) });
-  b.nsis = Object.assign({}, b.nsis, { artifactName: NAME.replace(/\s+/g, '-') + '-Setup-' + ver + '.${ext}', shortcutName: NAME, uninstallDisplayName: SHOWN });   // task RN: Start menu and desktop shortcuts 'Fortuan 4-2-1 Alpha'
+  b.nsis = Object.assign({}, b.nsis, { artifactName: FN + '-Windows-Setup' + TAIL + '.${ext}', shortcutName: NAME, uninstallDisplayName: SHOWN });   // task RN: Start menu and desktop shortcuts 'Fortuan 4-2-1 Alpha'
 }
 b.publish = null;
 fs.writeFileSync(pj, JSON.stringify(p, null, 2) + '\n');
