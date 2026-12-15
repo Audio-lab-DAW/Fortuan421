@@ -5,7 +5,7 @@
 const path = require('path');
 let spl = null, fading = false, afterCb = null, held = null, doneEarly = false, shownAt = 0;
 const MIN_SHOW = 2000;   // Ilja, 15 Dec 2026: the splash stays visible at least 2 s, so it can be seen and screenshotted
-const W = 1180, H = 740;
+const W = 1040, H = 660;   // task SPZ (Ilja, 15 Dec 2026: splash too big on the MacBook Pro): card 960x600 + room for the dive; never more than 80% of the screen
 function on() { return !!spl && !spl.isDestroyed(); }
 // task SFS 2 (Ilja, 15 Dec 2026): on the Mac with a full-screen window the splash must open AFTER the main window is full screen and as its child,
 // so it appears in that full-screen Space and the user is never moved between desktops. hold() reserves the splash; open() is called later.
@@ -18,14 +18,21 @@ function open(BrowserWindow, version, parent) {
     // task SPC (Ilja, 15 Dec 2026: the splash looked cut off on the Intel Mac): the see-through window is never bigger than the screen it opens on
     // (macOS squeezes a larger frameless window, which cropped the card); the card scales down to whatever size the window really has
     let w = W, h = H;
-    try { const { screen } = require('electron'); const b = (parent && !parent.isDestroyed() ? screen.getDisplayMatching(parent.getBounds()) : screen.getPrimaryDisplay()).bounds; w = Math.min(W, Math.max(480, b.width - 40)); h = Math.min(H, Math.max(300, b.height - 40)); } catch (e) { /* ignore */ }
+    try { const { screen } = require('electron'); const b = (parent && !parent.isDestroyed() ? screen.getDisplayMatching(parent.getBounds()) : screen.getPrimaryDisplay()).bounds; w = Math.min(W, Math.max(480, Math.floor(b.width * 0.8))); h = Math.min(H, Math.max(300, Math.floor(b.height * 0.8))); } catch (e) { /* ignore */ }
     spl = new BrowserWindow({
       // task SPW 3: a see-through window a bit larger than the 960x600 card, so the card can grow 1.22 times when it fades
       width: w, height: h, useContentSize: true, center: true, ...(parent && !parent.isDestroyed() ? { parent } : {}), frame: false, resizable: false, maximizable: false, minimizable: false,
       fullscreenable: false, show: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, title: 'Fortuan',
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false }
     });
-    spl.once('ready-to-show', () => { if (on()) { spl.show(); shownAt = Date.now(); } });
+    spl.once('ready-to-show', () => {
+      if (!on()) return;
+      spl.show(); shownAt = Date.now();
+      // task SPZ: the splash never takes a click or a key (clicks fall through to the app under it), and it closes by itself after 20 s whatever happens
+      try { spl.setIgnoreMouseEvents(true); } catch (e) { /* ignore */ }
+      const me = spl; setTimeout(() => { try { if (spl === me && !me.isDestroyed()) me.close(); } catch (e) { /* ignore */ } }, 20000);
+    });
+    spl.webContents.on('before-input-event', (ev, inp) => { if (inp.type === 'keyDown' && inp.key === 'Escape') { try { spl.close(); } catch (e) { /* ignore */ } } });
     spl.on('closed', () => { spl = null; const cb = afterCb; afterCb = null; if (cb) { try { cb(); } catch (e) { /* ignore */ } } });   // task SFS: the hook runs when the splash is gone
     spl.loadFile(path.join(__dirname, 'spl', 'splash.html'), { query: { v: version || '' } });
     return true;
