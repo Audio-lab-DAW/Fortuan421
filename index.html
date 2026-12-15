@@ -40647,6 +40647,14 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
   /* Ilja (15 Dec 05:40): the dial and its value are ONE screen again (dials on top, values under a faint long line). Off: UI.krwOne=false or KRW_HOOKS.one(false) = the two screens of 15 Dec 00:47. */
   let one=true;try{one=UI.krwOne!==false&&KRW.one!==false}catch(e){one=KRW.one!==false}
   for(const a0 of P.values())for(const o of a0){const k=o.k,two=split&&!!(k.querySelector(':scope>span')&&k.querySelector(':scope>svg')&&k.querySelector(':scope>output'));if(k.classList.contains('krw2')!==two)k.classList.toggle('krw2',two);if(!two&&(k._krwY||k._krwV||k._krwL||k._krwSc)){k._krwY=k._krwV=k._krwL=0;k._krwSc=1;for(const x of ['--krwY','--krwV','--krwL','--krwS'])k.style.removeProperty(x)}}
+  /* Ilja (15 Dec 05:19): a label that is too wide for its dial (Duck amount) shrinks to 85 % and, if that is not enough, to 72 % (two lines grew upwards under the tab row and were cut), never an ellipsis.
+     Three passes (clear, read, write) so layout is read once. */
+  {const Ls=[];for(const a0 of P.values())for(const o of a0){const sp=o.k.querySelector(':scope>span');if(sp)Ls.push(sp)}
+   for(const sp of Ls){if(sp.classList.contains('krwLs')||sp.classList.contains('krwL2')){sp.classList.remove('krwLs','krwL2');sp.style.removeProperty('--krwLh')}}
+   const M=Ls.map(sp=>sp.scrollWidth>sp.clientWidth+.5?[sp,sp.offsetHeight]:null);
+   for(const m of M)if(m)m[0].classList.add('krwLs');
+   const N=M.map(m=>m&&m[0].scrollWidth>m[0].clientWidth+.5?m:null);
+   for(const m of N)if(m){m[0].style.setProperty('--krwLh',m[1]+'px');m[0].classList.add('krwL2')}}
   for(const [p,a0] of P){const cw=p.clientWidth||p.scrollWidth,ch=p.clientHeight||p.scrollHeight;
     const a=[];for(const o of a0){const k=o.k;if(k.offsetParent!==p||k.offsetWidth<4||k.offsetHeight<4)continue;o.x=k.offsetLeft;o.y=k.offsetTop;o.w=k.offsetWidth;o.h=k.offsetHeight;a.push(o)}
     if(!a.length)continue;
@@ -40799,7 +40807,7 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,one(v){KRW.one=v!
   W+' .krwP>.kn>svg[data-krw-s=left]{-webkit-box-reflect:left var(--krwSd,0px) linear-gradient(to right,rgba(0,0,0,.22),rgba(0,0,0,.22) 2px,rgba(0,0,0,.06) 6px,transparent 6px)}'+
   W+' .krwP>.kn>svg[data-krw-s=right]{-webkit-box-reflect:right var(--krwSd,0px) linear-gradient(to left,rgba(0,0,0,.22),rgba(0,0,0,.22) 2px,rgba(0,0,0,.06) 6px,transparent 6px)}'+
   /* split (Ilja 00:47): the value steps down so both screens have room round what they show and a strip of panel between them; the label is printed ink */
-  W+' .krwP>.kn.krw2>output{margin-top:2px;transform:translateY(var(--krwV,0px))}'+W+' .krwP>.kn.krw2>svg{transform:translateY(var(--krwY,0px)) scale(var(--krwS,1))}'+W+' .krwP>.kn.krw2>span{transform:translateY(var(--krwL,0px))}'+W+' .krwP>.kn.krw2>span{-webkit-box-reflect:none!important}'+
+  W+' .krwP>.kn.krw2>output{margin-top:2px;transform:translateY(var(--krwV,0px))}'+W+' .krwP>.kn.krw2>svg{transform:translateY(var(--krwY,0px)) scale(var(--krwS,1))}'+W+' .krwP>.kn.krw2>span{transform:translateY(var(--krwL,0px))}'+W+' .krwP>.kn>span.krwLs{font-size:85%!important}'+W+' .krwP>.kn>span.krwL2{font-size:72%!important}'+W+' .krwP>.kn.krw2>span{-webkit-box-reflect:none!important}'+
   W+' .krwP>.kn:not(.krw2)>span{-webkit-box-reflect:above var(--krwRd,0px) linear-gradient(rgba(0,0,0,.32),rgba(0,0,0,.32) var(--krwRp,4px),rgba(0,0,0,.08) calc(var(--krwRp,4px) + 4px),transparent calc(var(--krwRp,4px) + 4px))}'+
   W+' .krwP>.kn>i.krwLp{position:absolute;pointer-events:none;border-radius:3px;background:var(--c,#ff9d2e);opacity:0}'+W+' .krwP>.kn>i.krwLa{border-radius:50%}'+
   /* Lightest: plain flat squares */
@@ -40846,10 +40854,10 @@ function krwTk(k,n){if(!k.classList.contains('krw2')||!isFinite(n))return;const 
   k._krwTp=Math.max(-36,Math.min(36,(k._krwTp||0)+tg-k._krwTg));k._krwTg=tg;KRWT.on.add(k);if(!KRWT.q){KRWT.q=1;(window.pcuFirst||requestAnimationFrame)(krwTkStep)}}
 {const _h=krwHk;krwHk=function(el,n,C){_h(el,n,C);try{krwTk(el,n)}catch(e){}};window.krwHk=krwHk}
 {const st=document.createElement('style');st.id='krwTkCss';const W='html body:not(.krwOff) #fxin .krwP>.kn.krw2',
-  T='background:linear-gradient(90deg,rgba(255,255,255,.46) 0 1px,transparent 1px) var(--krwTx,0px) 100%/16px 2px repeat-x,linear-gradient(90deg,rgba(255,255,255,.24) 0 1px,transparent 1px) var(--krwTx,0px) 100%/4px 1px repeat-x;'+
+  T='background:linear-gradient(90deg,rgba(255,255,255,.46) 0 1.2px,transparent 1.2px) var(--krwTx,0px) 100%/16px 2.4px repeat-x,linear-gradient(90deg,rgba(255,255,255,.24) 0 1.2px,transparent 1.2px) var(--krwTx,0px) 100%/4px 1.2px repeat-x;'+
     '-webkit-mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)';
- st.textContent=W+'>output::after{content:"";position:absolute;left:50%;width:48px;margin-left:-24px;bottom:calc(var(--krwTb,2px) - 4px);height:2px;pointer-events:none;'+T+'}'+
-  W+'>i.krwMw>b::after{content:"";position:absolute;left:50%;width:48px;margin-left:-24px;bottom:calc(var(--krwTb,2px) - 4px);height:2px;'+T+'}'+
+ st.textContent=W+'>output::after{content:"";position:absolute;left:50%;width:52px;margin-left:-26px;bottom:calc(var(--krwTb,2px) - 4px);height:2.4px;pointer-events:none;'+T+'}'+
+  W+'>i.krwMw>b::after{content:"";position:absolute;left:50%;width:52px;margin-left:-26px;bottom:calc(var(--krwTb,2px) - 4px);height:2.4px;'+T+'}'+
   W+'>output::after,'+W+'>i.krwMw>b::after{opacity:0;transition:opacity 160ms linear}'+W+'.krwTn>output::after,'+W+'.krwTn>i.krwMw>b::after{opacity:1}'+'html body.fxmin #fxin .kn.krw2.krwTn>output::after{opacity:.7}';
  document.head.appendChild(st)}
 /* ===== end task KRW ===== */
