@@ -3,7 +3,7 @@
   "setInterval": 175,
   "requestAnimationFrame": 232,
   "new canvas": 115,
-  "MutationObserver": 62,
+  "MutationObserver": 63,
   "ResizeObserver": 61,
   "getComputedStyle": 116,
   "getBoundingClientRect": 515,
@@ -16,14 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-12",
-   "why": "TME: one head-only style observer (idle unless a light theme is on) and the words box-shadow in the colour table, no new shadows",
-   "diff": {
-    "MutationObserver": 1,
-    "box-shadow": 2
-   }
-  },
   {
    "when": "2026-12-13",
    "why": "task ASU: one hourly check for a new native app build (network only, no drawing, skipped while hidden)",
@@ -317,6 +309,13 @@
    "diff": {
     "getComputedStyle": 3,
     "getBoundingClientRect": 2
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "task KRW flash fix: one observer on #fxin lays out dials added without renderFx before they paint (no old-look frame); ignores text and the light layer",
+   "diff": {
+    "MutationObserver": 1
    }
   }
  ]

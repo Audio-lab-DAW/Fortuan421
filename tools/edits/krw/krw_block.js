@@ -8,13 +8,24 @@
      dial. Written in 8 steps and only when the step changes (krwHk, from paintCtl), so an LFO or automation costs a few small repaints a second, no
      layout and no light pass.
    - Lightest (body.fxmin, Ilja 19:01: "a normal square for the really light mode"): the same rows as plain flat squares, no walls, no glow, no light.
-   - Off: UI.krwX=false (the dials as before). ===== */
+   - Only for tests: KRW_HOOKS.off(true). ===== */
 const KRW={n:0,lay:null,off:false,sig:'',q:0,ro:null,seen:new WeakSet(),pos:new WeakMap(),steps:8,reg:false};
-function krwOn(){try{if(KRW.off||UI.krwX===false)return false}catch(e){}return true}
-function krwSoon(){if(KRW.q)return;KRW.q=1;(window.pcuFirst||requestAnimationFrame)(()=>{KRW.q=0;try{krwScan()}catch(e){console.error('krw',e)}})}
+function krwOn(){return !KRW.off}
+/* Ilja (15 Dec 12:52): the old dials flashed for about a quarter of a second. renderFx often runs inside a frame callback (track select, the frame
+   batch), and the layout was asked for with requestAnimationFrame, which then landed in the NEXT frame: one frame was painted with the fresh
+   dials not yet in their screens (the old round wells, no screens, the values 2 px higher). On a busy frame that frame stays up for 250 ms.
+   Now the layout runs as a microtask (after renderFx and all its wrappers, before anything is painted), and the ResizeObserver lays out
+   in its own callback (it runs after layout, before paint). Same work as before, only never a frame late. */
+function krwRun(){KRW.q=0;try{krwScan()}catch(e){console.error('krw',e)}}
+function krwSoon(){if(KRW.q)return;KRW.q=1;queueMicrotask(krwRun)}
+/* a dial put into a device without renderFx (a device that redraws only its own dials) is laid out the same way: one observer on #fxin that
+   only looks at added and removed elements, never at text (the values) or at the light layer */
+function krwMut(R){if(KRW.q)return;for(const r of R){const t=r.target;if(t.nodeType!==1||t.closest('.lspL,.krwR,.krwMw'))continue;
+  for(const L of [r.addedNodes,r.removedNodes])for(const n of L)if(n.nodeType===1&&(n.classList.contains('kn')||n.classList.contains('dev')||n.firstElementChild&&n.querySelector('.kn'))){krwSoon();return}}}
 function krwScan(){const root=document.getElementById('fxin');if(!root)return;const on=krwOn();document.body.classList.toggle('krwOff',!on);
   if(!KRW.reg&&window.LSP_HOOKS&&LSP_HOOKS.relief){KRW.reg=true;LSP_HOOKS.relief('#fxin .krwP>.kn>svg',0);LSP_HOOKS.relief('#fxin .krwR',-2.5)}
-  if(!KRW.ro&&window.ResizeObserver){KRW.ro=new ResizeObserver(krwSoon);KRW.ro.observe(root)}
+  if(!KRW.ro&&window.ResizeObserver){KRW.ro=new ResizeObserver(()=>{if(!KRW.q)krwScan()});KRW.ro.observe(root)}
+  if(!KRW.mo&&window.MutationObserver){KRW.mo=new MutationObserver(krwMut);KRW.mo.observe(root,{childList:true,subtree:true})}
   /* read: every dial in a device, grouped by its container and its height. Measured in the container's own CSS pixels (offsetLeft/Top with the
      container as offsetParent): devices are scaled with CSS zoom, and screen rects (getBoundingClientRect) are in zoomed pixels, which put the
      screens in the wrong place on Ilja's Mac (21:43). A screen never reaches past its container (it would cover the sliders next to it). */
@@ -25,10 +36,10 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
   /* Ilja (15 Dec 00:47): the split look. The label is printed on the panel above (ink: it never moves), the dial has its own screen and the
      value under it its own screen. A dial with a label, a dial and a value gets krw2 BEFORE it is measured (its value moves down to make room to make
      room for the gap between the two screens). Off: UI.krwSplit=false or KRW_HOOKS.split(false): one screen per row as before. */
-  let split=true;try{split=UI.krwSplit!==false&&KRW.split!==false}catch(e){split=KRW.split!==false}
-  /* Ilja (15 Dec 05:40): the dial and its value are ONE screen again (dials on top, values under a faint long line). Off: UI.krwOne=false or KRW_HOOKS.one(false) = the two screens of 15 Dec 00:47. */
-  let one=true;try{one=UI.krwOne!==false&&KRW.one!==false}catch(e){one=KRW.one!==false}
-  for(const a0 of P.values())for(const o of a0){const k=o.k,two=split&&!!(k.querySelector(':scope>span')&&k.querySelector(':scope>svg')&&k.querySelector(':scope>output'));if(k.classList.contains('krw2')!==two)k.classList.toggle('krw2',two);if(!two&&(k._krwY||k._krwV||k._krwL||k._krwSc)){k._krwY=k._krwV=k._krwL=0;k._krwSc=1;for(const x of ['--krwY','--krwV','--krwL','--krwS'])k.style.removeProperty(x)}}
+  /* Ilja (15 Dec 05:40): the dial and its value are ONE screen (dials on top, values under them). Ilja 15 Dec 12:52: this is the only look; the
+     earlier variants (two screens per dial, one plain screen per row) are removed. */
+  const one=true;
+  for(const a0 of P.values())for(const o of a0){const k=o.k,two=!!(k.querySelector(':scope>span')&&k.querySelector(':scope>svg')&&k.querySelector(':scope>output'));if(k.classList.contains('krw2')!==two)k.classList.toggle('krw2',two);if(!two&&(k._krwY||k._krwV||k._krwL||k._krwSc)){k._krwY=k._krwV=k._krwL=0;k._krwSc=1;for(const x of ['--krwY','--krwV','--krwL','--krwS'])k.style.removeProperty(x)}}
   /* Ilja (15 Dec 05:19): a label that is too wide for its dial (Duck amount) shrinks to 85 % and, if that is not enough, to 72 % (two lines grew upwards under the tab row and were cut), never an ellipsis.
      Three passes (clear, read, write) so layout is read once. */
   {const Ls=[];for(const a0 of P.values())for(const o of a0){const sp=o.k.querySelector(':scope>span');if(sp)Ls.push(sp)}
@@ -85,20 +96,18 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
   /* write: each row screen lives inside the FIRST dial of its row (that dial is position:relative and makes no stacking context, so the
      screen's z-index -1 still lands behind the whole row). Not as a child of the grid: the device layout counts the grid's children to
      choose its rows (n=kn.children.length), and two extra children gave the Hat designer a third grid row and moved every dial (21:43). */
-  const keep=new Set(plan.map(o=>o.p)),host=new Set();for(const o of plan)for(const g of o.geo){host.add(g.m[0].k);g.m[0].k._krwN=g.d&&!g.one?2:1}
+  const keep=new Set(plan.map(o=>o.p)),host=new Set();for(const o of plan)for(const g of o.geo){host.add(g.m[0].k);g.m[0].k._krwN=1}
   for(const p of root.querySelectorAll('.krwP'))if(!keep.has(p)){p.classList.remove('krwP','krwPs');for(const k of p.querySelectorAll(':scope>.kn')){k.classList.remove('krwF','krwL');for(const l of k.querySelectorAll(':scope>i.krwLp'))l.remove();for(const t of k.querySelectorAll(':scope>span,:scope>output,:scope>svg'))t.style.clipPath='';for(const t of k.querySelectorAll(':scope>i.krwMw'))t.remove();for(const x of ['--krwY','--krwV','--krwL','--krwS'])k.style.removeProperty(x);k._krwY=k._krwV=k._krwL=0;k._krwSc=1;k._krwM=null;k._krwC=null}}
   for(const e of root.querySelectorAll('.krwR'))if(!host.has(e.parentElement))e.remove();
   if(sig===KRW.sig&&[...host].every(k=>k.querySelectorAll(':scope>.krwR').length===k._krwN))return;KRW.sig=sig;
   for(const {p,geo} of plan){p.classList.add('krwP');if(KRW.pos.get(p))p.classList.add('krwPs');
-    for(const g of geo){const h=g.m[0].k;let e=h.querySelector(':scope>.krwR:not(.krwRv)'),e2=h.querySelector(':scope>.krwRv');if(!e){e=document.createElement('i');e.className='krwR';e.setAttribute('aria-hidden','true');h.append(e)}
-      if(g.d&&!g.one&&!e2){e2=document.createElement('i');e2.className='krwR krwRv';e2.setAttribute('aria-hidden','true');h.append(e2)}else if((!g.d||g.one)&&e2){e2.remove();e2=null}
+    for(const g of geo){const h=g.m[0].k;let e=h.querySelector(':scope>.krwR');if(!e){e=document.createElement('i');e.className='krwR';e.setAttribute('aria-hidden','true');h.append(e)}
       const s=e.style;s.left=(g.x-g.m[0].x)+'px';s.top=(g.d?g.d.y:g.y-g.m[0].y)+'px'/* split screens are measured in the first dial's own pixels already */;s.width=g.w+'px';s.height=(g.d||g).h+'px';
-      if(e2){const t=e2.style;t.left=s.left;t.width=s.width;t.top=g.v.y+'px';t.height=g.v.h+'px'}
       /* faint divider lines floating between the dials (Ilja 21:16): not reaching the top or bottom wall; worked out here once per layout */
       let D='';for(let j=1;j<g.m.length;j++){const a=g.m[j-1],b=g.m[j];D+=(D?',':'')+'linear-gradient(transparent,rgba(255,255,255,.075) 30%,rgba(255,255,255,.075) 70%,transparent) '+Math.round((a.x+a.w+b.x)/2-g.x)+'px 50%/1px 80% no-repeat'}
       /* Ilja (15 Dec 06:17): only the vertical lines between the dials, no horizontal one */
-      for(const x of [e,e2])if(x){if(D)x.style.setProperty('--krwD',D);else x.style.removeProperty('--krwD')}
-      g.m.forEach((o,j)=>{o.k.classList.toggle('krwF',j===0);o.k.classList.toggle('krwL',j===g.m.length-1);krwLamp(o.k,e,e2||e,!!g.d)})}}
+      if(D)e.style.setProperty('--krwD',D);else e.style.removeProperty('--krwD')
+      g.m.forEach((o,j)=>{o.k.classList.toggle('krwF',j===0);o.k.classList.toggle('krwL',j===g.m.length-1);krwLamp(o.k,e,e,!!g.d)})}}
   try{LSP_HOOKS.refresh()}catch(e){}}
 /* the dial's light on the walls, in steps (called by paintCtl for every dial paint) */
 /* Ilja (14 Dec 23:36): no glow; each dial is a lamp of the light engine, like a lit screen, and lights the walls of its own row screen. The lamp
@@ -162,7 +171,7 @@ function krwLv(k){const l=k.querySelector(':scope>i.krwLa');if(!l)return;const s
   lay.style.setProperty('--lv-'+l.dataset.lspLive+'C','color-mix(in srgb,'+k._krwC+' '+Math.round(96*v*v)+'%,transparent)')}
 function krwMirror(k){const m=k._krwM,o=k._krwO;if(!m||!o)return;const h=o.innerHTML;if(m._h!==h){m._h=h;m.innerHTML=h}}
 function krwHk(el,n,C){if(el._krwM)krwMirror(el);const a=C&&C.spec&&C.spec.bi?Math.abs(n-.5)*2:n,s=Math.round(Math.max(0,Math.min(1,a))*KRW.steps);if(el._krw===s)return;el._krw=s;if(el._krwC)krwLv(el)}
-window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,one(v){KRW.one=v!==false;KRW.sig='';krwScan()},split(v){KRW.split=v!==false;KRW.sig='';krwScan()},off(v){KRW.off=!!v;KRW.sig='';krwScan()},state:()=>({sig:KRW.sig,rows:document.querySelectorAll('#fxin .krwR').length})};
+window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!v;KRW.sig='';krwScan()},state:()=>({sig:KRW.sig,rows:document.querySelectorAll('#fxin .krwR').length})};
 {const _rf=renderFx;renderFx=function(){const r=_rf.apply(this,arguments);krwSoon();return r}}
 {const st=document.createElement('style');st.id='krwCss';const W='html body:not(.krwOff) #fxin',C='color-mix(in srgb,var(--c,#ff9d2e) ';
  st.textContent=W+' .krwP{isolation:isolate}'+W+' .krwP.krwPs{position:relative}'+
@@ -184,7 +193,7 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,one(v){KRW.one=v!
    'inset 0 .6px 0 0 rgba(0,0,0,.22),inset 0 1.5px 0 0 rgba(0,0,0,.3),inset .6px 0 0 0 rgba(255,255,255,.02),inset -.6px 0 0 0 rgba(255,255,255,.02),'+
    'inset 1.5px 0 0 0 rgba(255,255,255,.018),inset -1.5px 0 0 0 rgba(255,255,255,.018),inset 0 0 0 3px rgba(0,0,0,.32),inset 0 4px 3px -1.5px rgba(0,0,0,.55),inset 0 7px 5px -4px rgba(0,0,0,.3),inset 2.5px 0 2px -1px rgba(0,0,0,.4),inset -2.5px 0 2px -1px rgba(0,0,0,.4)}'+
   /* inside a row the dial is drawn straight on the screen: no round well of its own */
-  W+' .krwP>.kn>svg{background:none!important;box-shadow:none!important}'+W+' .krwP>.kn{position:relative}'+
+  W+' .dev .kn>svg{background:none!important;box-shadow:none!important}'+W+' .krwP>.kn{position:relative}'+
   /* the dial's lamp: laid out by the light engine, never seen itself */
   W+' .krwP>.kn>i.krwMw{position:absolute;overflow:hidden;pointer-events:none;z-index:0}'+W+' .krwP>.kn>i.krwMw>b{position:absolute;white-space:nowrap;font-weight:inherit;opacity:.17;filter:blur(.5px)}'+
   W+' .krwP>.kn>svg[data-krw-s=left]{-webkit-box-reflect:left var(--krwSd,0px) linear-gradient(to right,rgba(0,0,0,.22),rgba(0,0,0,.22) 2px,rgba(0,0,0,.06) 6px,transparent 6px)}'+
@@ -207,7 +216,7 @@ function krwTurnTx(k,C){if(!k._krwDl)return;let t='';try{const a0=k._krwA0,a1=C&
 function krwTurnStart(k){const sv=k.querySelector(':scope>svg');if(!sv)return;KRW.turn=k;let d=k._krwDl;if(!d){d=document.createElement('i');d.className='krwDl';d.setAttribute('aria-hidden','true');k.appendChild(d);k._krwDl=d}
   /* the ring ink box, in the dial own pixels: the change sits in the gap at the bottom of the ring, under the pointer */
   const z=krwZ(k),K=k.getBoundingClientRect();let t=1e9,b=-1e9,l=1e9,r=-1e9;for(const e of sv.children){const q=e.getBoundingClientRect();if(!q.height&&!q.width)continue;t=Math.min(t,q.top);b=Math.max(b,q.bottom);l=Math.min(l,q.left);r=Math.max(r,q.right)}
-  if(b>t){const cy=(t+b)/2,rr=(b-t)/2;k.style.setProperty('--krwDT',((cy+(KRW.one!==false?.8:.84)*rr-K.top)/z).toFixed(1)+'px');k.style.setProperty('--krwDF',Math.max(5,Math.min(7.8,rr/z*.51)).toFixed(1)+'px');k.style.setProperty('--krwDX',(((l+r)/2-K.left)/z).toFixed(1)+'px')}
+  if(b>t){const cy=(t+b)/2,rr=(b-t)/2;k.style.setProperty('--krwDT',((cy+.8*rr-K.top)/z).toFixed(1)+'px');k.style.setProperty('--krwDF',Math.max(5,Math.min(7.8,rr/z*.51)).toFixed(1)+'px');k.style.setProperty('--krwDX',(((l+r)/2-K.left)/z).toFixed(1)+'px')}
   /* the value keeps its width while it turns, so C2 32 Hz and F2 44 Hz do not shift */
   const o=k.querySelector(':scope>output');if(o)o.style.minWidth=(o.getBoundingClientRect().width/z).toFixed(1)+'px';
   try{k._krwA0=cd&&cd.C&&KRW.g0!=null?(()=>{const C=cd.C,g=C.get;C.get=()=>KRW.g0;try{return krwTurnP(C)}finally{C.get=g}})():null;krwTurnTx(k,cd&&cd.C)}catch(e){}document.body.classList.add('krwTurn');void d.offsetWidth;k.classList.add('krwTn')}
