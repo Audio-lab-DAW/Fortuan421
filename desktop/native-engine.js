@@ -110,6 +110,8 @@ function writeProject(scene, bufs, written, name) {
   for (const n of (scene && scene.nodes) || []) for (const c of n.aclips || []) c.file = safeKey(c.key || c.file || '') + '.wav';
   // task NI: the Sampler's own sample, written above with the clips' files (bufs), by key only as they are
   for (const n of (scene && scene.nodes) || []) if (n.inst && typeof n.inst.sfile === 'string') n.inst = Object.assign({}, n.inst, { sfile: safeKey(n.inst.sfile) + '.wav' });
+  // task CXS: Cortex models from the download store play from their files in app storage (absolute paths as mafile..mdfile)
+  try { let CM; try { CM = require('./cortex-models'); } catch (e) { CM = require('./app/cortex-models.js'); } CM.fillScene(scene); } catch (e) { /* no store: built-in models only */ }
   const p = path.join(PROJ_DIR, name || 'scene.json'), tmp = p + '.part';
   fs.writeFileSync(tmp, JSON.stringify(scene)); fs.renameSync(tmp, p);
   return p;

@@ -1,0 +1,35 @@
+# for: task CXS (15 Dec 2026)
+# Publishes the Cortex model download store: the real-instrument models listed in tools/cortex-lab/store.json (NSynth v2:
+# strings, brass, flute, reed, voice, each full + Light + performer) and their manifest cortex-models.json (size, SHA-256,
+# licence) on ONE fixed prerelease 'cortex-models' (assets replaced each run). desktop/cortex-models.js downloads from there on
+# first use. The app updater only reads 'native-app-<run>' tags, so this release never shows up as an app update.
+name: cortex-models
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/cortex-lab/store.json'
+      - 'tools/cortex-lab/store_manifest.py'
+      - 'tools/cortex-lab/models/v2/*.cortex'
+      - '.github/workflows/cortex-models.yml'
+concurrency: { group: cortex-models, cancel-in-progress: true }
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: tools/cortex-lab }
+      - name: Build the store files
+        run: python3 tools/cortex-lab/store_manifest.py out
+      - name: Publish on the fixed release 'cortex-models'
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}', R: '${{ github.repository }}' }
+        run: |
+          echo "Cortex models that download on first use (task CXS), built from ${GITHUB_SHA::8}. Real-instrument models trained on NSynth notes (CC BY 4.0, credit in each model and in cortex-models.json). Not an app update." > notes.txt
+          gh release view cortex-models -R "$R" > /dev/null 2>&1 || gh release create cortex-models -R "$R" --prerelease --latest=false --title "Cortex models" --notes-file notes.txt
+          gh release upload cortex-models -R "$R" --clobber out/*
+          gh release edit cortex-models -R "$R" --notes-file notes.txt

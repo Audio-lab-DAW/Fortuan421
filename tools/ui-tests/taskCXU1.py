@@ -41,7 +41,7 @@ with sync_playwright() as p:
     ok(i['has'] and i['cv'] and i['side'], 'instrument panel: picture left, parameters right', i['has'])
     ok(i['tabs'] == ['Sound', 'Input', 'Performer', 'Layers', 'Map', 'Train'], 'tabs on top', i['tabs'])
     ok(i['kn'] >= 20 and 'ma' in i['sels'] and 'src' in i['sels'] and 'lat' in i['sels'] and 'low' in i['sels'], 'knobs and switches (model, input, latency, low notes)', [i['kn'], i['sels']])
-    ok(i['groups'] == ['Our devices', 'Shipped'], 'model menu groups', i['groups'])
+    ok(i['groups'][:2] == ['Our devices', 'Shipped'], 'model menu groups (task CXS adds Real instruments after them)', i['groups'])
     ok(i['train'] and i['trainDis'], 'Train page shell, nothing active', i['train'])
     ok(set(i['out']) >= {'mix', 'level', 'src'}, 'output box holds Mix, Level and Input', i['out'])
     ok(r['vox'] and r['notPhy'], 'listed under Voice in the instrument browser, not Physical')
