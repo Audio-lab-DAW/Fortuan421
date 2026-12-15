@@ -50,9 +50,9 @@ body.fxmin #clvw .clvB{border-bottom-color:rgba(255,255,255,.1)}`;document.head.
   CLV.bar.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b&&A[b.dataset.c])A[b.dataset.c]()});
   CLV.bar.querySelector('select').addEventListener('change',e=>{ftF8bSetQ(e.target.value);clvSoon()});
   const cv=CLV.cv;
-  cv.addEventListener('pointerdown',clvDown);cv.addEventListener('pointermove',clvMove);cv.addEventListener('pointerup',clvUp);cv.addEventListener('pointercancel',()=>{CLV.drag=null;clvSoon()});
+  cv.addEventListener('pointerdown',clvDown);cv.addEventListener('pointermove',clvMove);cv.addEventListener('pointerup',clvUp);cv.addEventListener('pointercancel',()=>{CLV.drag=null;clvRelease();clvSoon()});
   cv.addEventListener('dblclick',clvDbl);cv.addEventListener('contextmenu',clvCtx);cv.addEventListener('wheel',clvWheel,{passive:false});
-  el.addEventListener('keydown',clvKey);
+  el.addEventListener('keydown',clvKey);el.addEventListener('keyup',e=>{if(e.key==='Enter'&&CLV.gate)clvRelease()});
   addEventListener('resize',()=>{if(clvOpen()){CLV.w=0;clvSoon()}});
   return el}
 function clvTheme(){const b=TH.bg||'#0e0e11',m=/(\d+)%\)?\s*$/.exec(String(TH.lane1||''));let light=false;try{const c=String(b);if(c[0]==='#'&&c.length>=7){const n=parseInt(c.slice(1,7),16);light=((n>>16&255)+(n>>8&255)+(n&255))/3>140}else{const k=/hsl\([^,]+,[^,]+,\s*(\d+)/.exec(c)||/(\d+)\s*%\s*\)/.exec(c);light=!!k&&+k[1]>55}}catch(e){}
@@ -134,22 +134,22 @@ function clvClipOnly(){if(play.on||UI.clvSolo===false)return;try{if(typeof CVP_H
   const b=$('#bPlay');if(b)b.title='Playing only the clips you launch (Clip view). Space or Play stops.';if(!CLV.tip){CLV.tip=1;toast('Clip view plays only the clips you launch. The song stays silent until you go back to the arrangement.')}}}catch(e){}}
 /* in the Clips view, Play while clips play stops (it does not jump to the song as in the loop dock) */
 addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#bPlay');if(!b||!clvOpen()||typeof CVP_HOOKS!=='object'||!CVP_HOOKS.st.on)return;e.preventDefault();e.stopImmediatePropagation();if(play.on){pos=Math.max(0,curDisp());stop()}},true);
-function clvLaunch(t,sc){CLV.sel=[String(t.id),sc.id];if(String(selT)!==String(t.id))try{selectTrack(t.id)}catch(e){}clvClipOnly();ftF8bLaunch(t.id,sc.id);clvSoon()}
 function clvScene(sc,j){clvClipOnly();ftF8bScene(sc.id);const s=ftF8Ses(),nx=s.sc[j+1];if(nx){const T=clvCols(),t=T.find(x=>ftF8Slot(x.id,nx.id))||T[0];if(t)CLV.sel=[String(t.id),nx.id]}clvSoon()}
 function clvDown(e){if(e.button)return;const h=clvAt(e);CLV.el.focus({preventScroll:true});
-  if(h.k==='cell'){if(h.c){CLV.drag={f:[String(h.t.id),h.sc.id],x:e.clientX,y:e.clientY,m:false,h,ghost:{col:h.t.color||'#888',n:(ftF8Slot(h.t.id,h.sc.id)||{}).name||'Clip'}};try{CLV.cv.setPointerCapture(e.pointerId)}catch(x){}}
+  if(h.k==='cell'){if(h.c){CLV.drag={f:[String(h.t.id),h.sc.id],x:e.clientX,y:e.clientY,m:false,h,ghost:{col:h.t.color||'#888',n:(ftF8Slot(h.t.id,h.sc.id)||{}).name||'Clip'}};try{CLV.cv.setPointerCapture(e.pointerId)}catch(x){}
+      if(clvPm(h.t.id,h.sc.id)==='hold'&&!e.altKey&&!e.shiftKey){CLV.drag.gated=true;CLV.drag.nomove=true;clvPress(h.t,h.sc)}}
     else{CLV.sel=[String(h.t.id),h.sc.id];if(FTL8B.st.has(String(h.t.id)))ftF8bStopT(h.t.id);clvSoon()}return}
-  if(h.k==='scene'){if(h.px<h.x+26)clvScene(h.sc,h.j);else{CLV.drag=null;ftF8SceneMenu(e.clientX,e.clientY,h.sc.id)}return}
+  if(h.k==='scene'){if(h.px<h.x+26)clvScene(h.sc,h.j);else{CLV.drag=null;clvSceneMenu(e.clientX,e.clientY,h.sc,h.j)}return}
   if(h.k==='stop'){ftF8bStopT(h.t.id);clvSoon();return}
   if(h.k==='back'){ftF8bSet(h.t.id,{k:'arr'});ftF8bChanged();clvSoon();return}
   if(h.k==='stopall'){ftF8bStopAll();clvSoon();return}
   if(h.k==='head'){try{selectTrack(h.t.id)}catch(x){}clvSoon()}}
-function clvMove(e){const d=CLV.drag;if(!d)return;if(!d.m&&Math.hypot(e.clientX-d.x,e.clientY-d.y)>5)d.m=true;if(!d.m)return;const h=clvAt(e);d.gx=h.px;d.gy=h.py;d.over=h.k==='cell'?[String(h.t.id),h.sc.id]:null;clvSoon()}
+function clvMove(e){const d=CLV.drag;if(!d||d.nomove)return;if(!d.m&&Math.hypot(e.clientX-d.x,e.clientY-d.y)>5)d.m=true;if(!d.m)return;const h=clvAt(e);d.gx=h.px;d.gy=h.py;d.over=h.k==='cell'?[String(h.t.id),h.sc.id]:null;clvSoon()}
 function clvUp(e){const d=CLV.drag;CLV.drag=null;if(!d)return;
-  if(!d.m){const h=d.h;clvLaunch(h.t,h.sc);return}
+  if(!d.m){if(d.gated){clvRelease();return}const h=d.h;clvPress(h.t,h.sc);return}
   if(d.over&&!(d.over[0]===d.f[0]&&d.over[1]===d.f[1])){ftF8Move(d.f,d.over,e.altKey);CLV.sel=d.over}clvSoon()}
 function clvDbl(e){const h=clvAt(e);if(h.k!=='cell')return;if(h.c)ftF8Edit(h.t.id,h.sc.id);else ftF8New(h.t.id,h.sc.id);clvSoon()}
-function clvCtx(e){e.preventDefault();const h=clvAt(e);if(h.k==='cell')ftF8SlotMenu(e.clientX,e.clientY,String(h.t.id),h.sc.id);else if(h.k==='scene')ftF8SceneMenu(e.clientX,e.clientY,h.sc.id);
+function clvCtx(e){e.preventDefault();const h=clvAt(e);if(h.k==='cell')ftF8SlotMenu(e.clientX,e.clientY,String(h.t.id),h.sc.id);else if(h.k==='scene')clvSceneMenu(e.clientX,e.clientY,h.sc,h.j);
   else if(h.k==='head'||h.k==='stop'||h.k==='back'){const t=h.t;openMenu(e.clientX,e.clientY,[{head:t.name},{label:'Stop this track',dis:!FTL8B.st.has(String(t.id)),act:()=>{ftF8bStopT(t.id);clvSoon()}},{label:'Back to the song on this track',dis:!FTL8B.st.has(String(t.id)),act:()=>{ftF8bSet(t.id,{k:'arr'});ftF8bChanged();clvSoon()}}])}
   else openMenu(e.clientX,e.clientY,[{head:'Clips'},{label:'New scene',act:()=>{ftF8AddScene();clvSoon()}},{label:'Scenes from sections',act:ftF8FromSections},{label:'Stop all clips',act:()=>{ftF8bStopAll();clvSoon()}},{label:'Back to arrangement',dis:!FTL8B.st.size,act:()=>{ftF8bBack();clvSoon()}}])}
 function clvWheel(e){e.preventDefault();const dx=e.shiftKey?e.deltaY:e.deltaX,dy=e.shiftKey?0:e.deltaY;CLV.sx+=dx;CLV.sy+=dy;clvSoon()}
@@ -158,7 +158,7 @@ function clvKey(e){if(e.target.closest&&e.target.closest('input,select,textarea'
   if(k==='ArrowLeft'||k==='ArrowRight'||k==='ArrowUp'||k==='ArrowDown'){if(k==='ArrowLeft')i=Math.max(0,i-1);if(k==='ArrowRight')i=Math.min(T.length-1,i+1);if(k==='ArrowUp')j=Math.max(0,j-1);if(k==='ArrowDown')j=Math.min(s.sc.length-1,j+1);
     CLV.sel=[String(T[i].id),s.sc[j].id];const{cw,gw,gh}=CLV.geo||clvGeom();if(i*cw<CLV.sx)CLV.sx=i*cw;if((i+1)*cw>CLV.sx+gw)CLV.sx=(i+1)*cw-gw;if(j*CLV_K.RH<CLV.sy)CLV.sy=j*CLV_K.RH;if((j+1)*CLV_K.RH>CLV.sy+gh)CLV.sy=(j+1)*CLV_K.RH-gh;
     e.preventDefault();e.stopPropagation();clvSoon();return}
-  if(k==='Enter'&&sel){e.preventDefault();e.stopPropagation();const t=T[i],sc=s.sc[j];if(e.shiftKey){clvScene(sc,j);return}if(ftF8Slot(t.id,sc.id))clvLaunch(t,sc);else{ftF8bStopT(t.id);clvSoon()}return}
+  if(k==='Enter'&&sel){e.preventDefault();e.stopPropagation();const t=T[i],sc=s.sc[j];if(e.shiftKey){clvScene(sc,j);return}if(ftF8Slot(t.id,sc.id)){if(e.repeat)return;clvPress(t,sc)}else{ftF8bStopT(t.id);clvSoon()}return}
   if((k==='Delete'||k==='Backspace')&&sel){e.preventDefault();e.stopPropagation();ftF8Del(sel[0],sel[1]);clvSoon()}}
 /* Tab toggles the Clips view and the last arrangement view (not while typing, not in a dialog) */
 addEventListener('keydown',e=>{if(e.key!=='Tab'||e.ctrlKey||e.metaKey||e.altKey||!clvOn())return;const a=document.activeElement;if(a&&a.closest&&a.closest('input,select,textarea,[contenteditable="true"],#cdlg,#dlg,[role="dialog"],[role="menu"]'))return;
@@ -171,8 +171,73 @@ function clvInset(){const e=CLV.el;if(!e)return;try{paDockH()}catch(x){}try{paSe
 {const _c=changed;changed=function(){const r=_c.apply(this,arguments);if(clvOpen())clvSoon();return r}}
 {const _s=start;start=function(){if(clvOpen())clvClipOnly();const r=_s.apply(this,arguments);if(clvOpen())clvSoon();return r}}
 {const _p=stop;stop=function(){const r=_p.apply(this,arguments);if(CLV.el)clvSoon();return r}}
+/* ---- stage 2 (task CLV 2): launch options per clip, follow-action chances, scene option, the clip box ----
+   On a slot clip: c.pm = 're' (Trigger: a click starts it again from the top), 'tog' (Toggle: a click starts, the next stops), 'hold'
+   (Gate: plays while held); none = Trigger in the grid, Toggle for loop-dock loops (as before). c.lg = start: none = Continue (takes over
+   the place in the loop of the clip it replaces, task CVP legato), 'start' = From start, 'sync' = Synced (where it would be had it played
+   since bar 1). c.q = own launch quantise (none = the global one). c.fa gains b (second action) and p (chance of the first, 0-100).
+   On a scene: sc.keep = tracks with no clip in the scene keep playing (Ableton); none = they stop (Bitwig, as before).
+   All of it goes through wrappers of ftF8bLaunch, ftF8bFollow and ftF8bScene, so Push and Launchpad pads get the same rules. */
+const CLV_PM=[['re','Trigger','A click starts it again from the top'],['tog','Toggle','A click starts it, the next click stops it'],['hold','Gate','It plays while you hold the mouse button or Enter']];
+const CLV_LG=[['','Continue','Takes over the place in the loop of the clip it replaces, so the groove carries on'],['start','From start','Starts from its beginning at the launch point'],['sync','Synced','Starts where it would be if it had been playing since bar 1']];
+function clvPm(tid,scid){const c=ftF8Slot(tid,scid);if(c&&(c.pm==='hold'||c.pm==='re'||c.pm==='tog'))return c.pm;try{return odkIsDock(scid)?'tog':'re'}catch(e){return're'}}
+function clvRaw(tid,scid){const o=typeof ODK==='object'?ODK.raw:0;try{if(typeof ODK==='object')ODK.raw=1;return ftF8bLaunch(tid,scid)}finally{if(typeof ODK==='object')ODK.raw=o}}
+function clvPress(t,sc){const tid=String(t.id),m=clvPm(tid,sc.id),st=ftF8bState(tid,sc.id);CLV.sel=[tid,sc.id];if(String(selT)!==tid)try{selectTrack(t.id)}catch(e){}
+  if(m==='tog'&&(st==='play'||st==='queued')){ftF8bStopT(tid);clvSoon();return}
+  clvClipOnly();clvRaw(tid,sc.id);if(m==='hold')CLV.gate={tid,sc:sc.id};clvSoon()}
+function clvRelease(){const g=CLV.gate;CLV.gate=null;if(!g)return;const z=FTL8B.st.get(g.tid);if(z&&((z.cur&&z.cur.sc===g.sc)||(z.nx&&z.nx.sc===g.sc)))ftF8bStopT(g.tid);clvSoon()}
+{const _l=ftF8bLaunch;ftF8bLaunch=function(tid,scid){const c=ftF8Slot(tid,scid);if(!c||!clvOn())return _l.apply(this,arguments);
+  const s=S.ses,own=c.q!=null&&!!s&&FTF8B_Q.some(o=>o[0]===+c.q),q0=s&&s.q;if(own)s.q=+c.q;let r;
+  try{r=_l.apply(this,arguments)}finally{if(own){if(q0==null)delete s.q;else s.q=q0}}
+  try{if(c.lg&&typeof CVP==='object'&&CVP.an){const z=FTL8B.st.get(String(tid)),B=z&&(z.nx&&z.nx.k==='slot'&&z.nx.sc===scid?z.nx:z.cur&&z.cur.k==='slot'&&z.cur.sc===scid?z.cur:null);
+    if(B){if(c.lg==='start')CVP.an.delete(B.id);else if(c.lg==='sync')CVP.an.set(B.id,0)}}}catch(e){}
+  return r}}
+{const _f=ftF8bFollow;ftF8bFollow=function(tid,B){const c=B&&ftF8Slot(tid,B.sc),fa=c&&c.fa;if(!fa||fa.p==null||!(+fa.p<100)||!clvOn())return _f.apply(this,arguments);
+  if(Math.random()*100<+fa.p)return _f.apply(this,arguments);if(!fa.b)return null;const a0=fa.a;fa.a=fa.b;try{return _f.apply(this,arguments)}finally{fa.a=a0}}}
+{const _s=ftF8bScene;ftF8bScene=function(scid){const sc=ftF8Ses().sc.find(x=>x.id===scid);if(!sc||!sc.keep||!clvOn())return _s.apply(this,arguments);
+  const keep=new Map();for(const t of ftF8Tracks())if(!ftF8Slot(t.id,scid)){const z=FTL8B.st.get(String(t.id));if(z)keep.set(z,z.nx)}
+  const r=_s.apply(this,arguments);for(const[z,nx] of keep)z.nx=nx;ftF8bChanged();return r}}
+function clvSet(tid,scid,k,v){const c=ftF8Slot(tid,scid);if(!c)return false;pushUndo();if(v==null||v==='')delete c[k];else c[k]=v;ftF8Done();CLV.boxK='';clvSoon();return true}
+function clvFaSet(tid,scid,o){const c=ftF8Slot(tid,scid);if(!c)return false;pushUndo();const f=Object.assign({a:'',n:1},c.fa||{},o);
+  if(!f.a&&!f.b){delete c.fa}else{f.n=Math.max(1,Math.min(64,f.n|0||1));if(f.p==null||+f.p>=100||!f.b){delete f.p;if(!f.b)delete f.b}else f.p=Math.max(0,Math.min(100,Math.round(+f.p)));c.fa=f}
+  ftF8Done();CLV.boxK='';clvSoon();return true}
+function clvSceneKeep(scid,v){const sc=ftF8Ses().sc.find(x=>x.id===scid);if(!sc)return;pushUndo();if(v)sc.keep=true;else delete sc.keep;ftF8Done();clvSoon()}
+function clvSceneMenu(x,y,sc,j){const s=ftF8Ses(),i=s.sc.findIndex(q=>q.id===sc.id);
+  openMenu(x,y,[{head:sc.n},{label:'Launch this scene',act:()=>clvScene(sc,i)},{label:'Other tracks keep playing',check:!!sc.keep,sub:sc.keep?'tracks with no clip here carry on':'tracks with no clip here stop',act:()=>clvSceneKeep(sc.id,!sc.keep)},
+    {label:'Place in the song at the playhead',act:()=>ftF8Place(sc.id)},{label:'Rename…',act:()=>ftF8SceneRename(sc.id)},{label:'Duplicate',act:()=>ftF8SceneDup(sc.id)},
+    {label:'Move up',dis:i===0,act:()=>ftF8SceneMove(sc.id,-1)},{label:'Move down',dis:i===s.sc.length-1,act:()=>ftF8SceneMove(sc.id,1)},{label:'Delete scene',act:()=>ftF8SceneDel(sc.id)}])}
+/* the clip box under the bar: the selected clip's launch options (DOM, rebuilt only when the selection or the clip changes) */
+function clvBoxEl(){let b=CLV.box;if(b)return b;b=document.createElement('div');b.className='clvC';b.hidden=true;CLV.bar.after(b);CLV.box=b;
+  const st=document.createElement('style');st.textContent=`#clvw .clvC{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:5px 10px;min-height:32px;border-bottom:1px solid var(--tm-line,rgba(255,255,255,.08));color:var(--tm-mut,#9f9fab)}
+#clvw .clvC[hidden]{display:none!important}#clvw .clvC .nm{display:flex;align-items:center;gap:6px;color:var(--tm-ink,#ececf1);font-weight:600;max-width:220px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#clvw .clvC .nm i{flex:none;width:9px;height:9px;border-radius:2px}
+#clvw .clvC .gr{display:flex;align-items:center;gap:4px}#clvw .clvC .ch{display:flex;border:1px solid var(--tm-line,rgba(255,255,255,.14));border-radius:6px;overflow:hidden}
+#clvw .clvC .ch button{border:0;background:transparent;color:inherit;font:500 11.5px Inter,system-ui,sans-serif;padding:3px 8px;cursor:pointer}#clvw .clvC .ch button+button{border-left:1px solid var(--tm-line,rgba(255,255,255,.14))}
+#clvw .clvC .ch button.on{background:var(--tm-accentFill,#2f6fe6);color:var(--tm-onAccent,#fff)}#clvw .clvC input{width:54px;font:inherit;color:var(--tm-ink,#ececf1);background:var(--tm-panel2,rgba(255,255,255,.05));border:1px solid var(--tm-line,rgba(255,255,255,.14));border-radius:6px;min-height:22px;padding:0 4px}`;document.head.appendChild(st);
+  b.addEventListener('click',e=>{const k=e.target.closest('[data-k]'),se=CLV.sel;if(!k||!se)return;const v=k.dataset.v;
+    if(k.dataset.k==='pm')clvSet(se[0],se[1],'pm',v==='re'&&!odkIsDock(se[1])?null:v);else if(k.dataset.k==='lg')clvSet(se[0],se[1],'lg',v||null);else if(k.dataset.k==='ed'){ftF8Edit(se[0],se[1])}});
+  b.addEventListener('change',e=>{const k=e.target.dataset.k,se=CLV.sel;if(!k||!se)return;const v=e.target.value;
+    if(k==='q')clvSet(se[0],se[1],'q',v===''?null:+v);else if(k==='fa')clvFaSet(se[0],se[1],{a:v});else if(k==='fb')clvFaSet(se[0],se[1],{b:v});else if(k==='fp')clvFaSet(se[0],se[1],{p:+v});else if(k==='fn')clvFaSet(se[0],se[1],{n:+v})});
+  b.addEventListener('keydown',e=>e.stopPropagation());
+  return b}
+function clvBox(){if(!CLV.el)return;const b=clvBoxEl(),se=CLV.sel,c=se&&ftF8Slot(se[0],se[1]),t=c&&S.tracks.find(x=>String(x.id)===se[0]);
+  if(!c||!t){if(!b.hidden){b.hidden=true;CLV.w=0}return}
+  const fa=c.fa||{},key=JSON.stringify([se,c.name,c.len,c.pm,c.lg,c.q,fa,t.color,odkIsDock(se[1])]);if(key===CLV.boxK&&!b.hidden)return;CLV.boxK=key;
+  const pm=clvPm(se[0],se[1]),lg=c.lg||'',E=ftF8Esc,ch=(k,L,v)=>`<span class="ch" role="group">${L.map(o=>`<button type="button" data-k="${k}" data-v="${o[0]}" class="${o[0]===v?'on':''}" title="${E(o[2])}" aria-pressed="${o[0]===v}">${o[1]}</button>`).join('')}</span>`,
+    opt=(L,v)=>L.map(o=>`<option value="${o[0]}"${String(o[0])===String(v)?' selected':''}>${o[1]}</option>`).join('');
+  b.innerHTML=`<span class="nm"><i style="background:${E(t.color||'#888')}"></i>${E(c.name||'Clip')}</span><span>${ftF8Len(c)}</span>
+<span class="gr" title="What a click on the clip does">Click ${ch('pm',CLV_PM,pm)}</span><span class="gr" title="Where the clip starts when it takes over">Start ${ch('lg',CLV_LG,lg)}</span>
+<label class="gr" title="This clip's own launch quantise">Quantise <select data-k="q" aria-label="Clip launch quantise"><option value="">Global</option>${opt(FTF8B_Q,c.q==null?'':c.q)}</select></label>
+<span class="gr" title="What happens after the clip has played: the first action, or the second one by chance">Then <select data-k="fa" aria-label="Follow action">${opt(FTF8B_FA.map(o=>[o[0],o[0]?o[1]:'Keep looping']),fa.a||'')}</select>
+<input data-k="fp" type="number" min="0" max="100" step="5" value="${fa.p==null?100:fa.p}" aria-label="Chance of the first action, percent" title="Chance of the first action (%)">% else <select data-k="fb" aria-label="Second follow action">${opt(FTF8B_FA.map(o=>[o[0],o[0]?o[1]:'Keep looping']),fa.b||'')}</select>
+after <input data-k="fn" type="number" min="1" max="64" value="${Math.max(1,fa.n|0||1)}" aria-label="Loops before the follow action"> loops</span>${c.notes&&!c.steps?'<button class="bt" data-k="ed" title="Edit the notes in the piano roll">Edit notes</button>':''}`;
+  if(b.hidden){b.hidden=false;CLV.w=0}}
+{const _d=clvDraw;clvDraw=function(){try{clvBox()}catch(e){console.error('Fortuan clip view',e)}return _d.apply(this,arguments)}}
+/* small marks in a cell for Toggle / Gate and a follow action */
+{const _c=clvCell;clvCell=function(g,C,o){_c.apply(this,arguments);const c=o.c;if(!c)return;const m=clvPm(o.t.id,o.sc.id),dk=(()=>{try{return odkIsDock(o.sc.id)}catch(e){return false}})(),fa=c.fa&&(c.fa.a||c.fa.b);
+  const tag=(m==='hold'?'G':m==='tog'&&!dk?'T':'')+(fa?'→':'');if(!tag)return;const st=ftF8bState(o.t.id,o.sc.id);clvFont(g,'600 9.5px Inter,system-ui,sans-serif');g.fillStyle=C.mut;g.textAlign='right';g.textBaseline='middle';
+  g.fillText(tag,o.x+o.w-CLV_K.PAD-(st==='play'?22:6),o.y+o.h/2)}}
 FTL8.subs.push(()=>{clvSoon()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)clvRun()});
-window.CLV_HOOKS={view:clvView,setView:clvSetView,draw:clvDraw,state:CLV,at:clvAt,geom:clvGeom};
+window.CLV_HOOKS={view:clvView,setView:clvSetView,draw:()=>clvDraw(),state:CLV,at:clvAt,geom:clvGeom,press:clvPress,set:clvSet,fa:clvFaSet,sceneKeep:clvSceneKeep};
 try{clvSwBuild();clvApply()}catch(e){console.error('Fortuan clip view',e)}
 /* ===== end task CLV ===== */
