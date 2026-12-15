@@ -47,3 +47,4 @@ v1.511: the splash window itself dives in and fades when the app is ready (fade 
 1.517: Updates window: after an update it lists everything new since the version you had before, as a scrollable list (also when it says you are up to date)
 1.518: the Fortuan mark on the transport bar fits fully inside its slot when Settings is open
 1.520: the Mixer's top bar always fits inside the window (two tracks, long output device name) and the selected channel's blue frame stays under it
+1.521: the Map wave in Bars style no longer shows fixed fine stripes that stayed still while the wave scrolled (125 / 150 % screens)
