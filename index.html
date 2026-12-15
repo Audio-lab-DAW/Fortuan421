@@ -8383,7 +8383,7 @@ function kbDDArrow(){const b=document.querySelector('#kbov [data-km=piano]');if(
 {const st=document.createElement('style');st.textContent='#kbov .kbrows{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-width:26px;padding:0 7px}#kbov .kbrows span{font:var(--fw6) var(--fs1) var(--ffu)}#kbov .kbrows[aria-pressed=true]{color:#8fe3ff;border-color:rgba(76,201,240,.5)}#kbov:not([data-kbm=piano]) .kbrows{display:none}#kbov.kbn2 .kbrows span{display:none}';document.head.appendChild(st)}
 const typing=e=>{const tg=e.target;return tg.isContentEditable||/INPUT|SELECT|TEXTAREA/.test(tg.tagName)&&tg.type!=='range'&&tg.type!=='checkbox'};
 document.addEventListener('keydown',e=>{const c=e.getModifierState&&e.getModifierState('CapsLock');if(c!==CAPS&&e.key!=='CapsLock'){CAPS=!!c;kbSync()}
-  if(!$('#ib').hidden||e.metaKey||e.ctrlKey||e.altKey||typing(e)||(typeof DSM==='object'&&DSM.el))return;/* the preset wheel owns the arrow keys while it is open (focus may have left its select after MIDI playing) */if(kbOn()&&UI.kbOff)return;if(!kbOn()&&!S.tracks.some(t=>t.arm&&t.kind==='inst'))return;/* MIDI-only selected-track play must not take the computer keys */if(!liveTracks().length)return;
+  if(!$('#ib').hidden||e.metaKey||e.ctrlKey||e.altKey||typing(e)||(typeof DSM==='object'&&DSM.el&&/^(Arrow(Up|Down|Left|Right)|Enter| )$/.test(e.key)))return;/* the preset wheel owns the arrow keys (and Enter, Space) while it is open; every other key keeps playing (task KPM) */if(kbOn()&&UI.kbOff)return;if(!kbOn()&&!S.tracks.some(t=>t.arm&&t.kind==='inst'))return;/* MIDI-only selected-track play must not take the computer keys */if(!liveTracks().length)return;
   if(kbOn()&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();e.stopImmediatePropagation();kbOct=clamp(kbOct+(e.key==='ArrowUp'?1:-1),0,7);kbDraw();return}
   if(e.key&&e.key.length===1&&/^(Key|Digit|Bracket|Semicolon|Quote|Comma|Period|Slash|Minus|Equal|Backquote)/.test(e.code)&&!KBLAY&&KBSEEN.get(e.code)!==e.key)KBSEEN.set(e.code,e.key);
   if(kbOn()&&(UI.kbMode==='pads')&&PADC.has(e.code)){e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;noteOn(clamp(12+PADC.get(e.code),0,127),.9,'c'+e.code);kbDraw();return}
@@ -9240,7 +9240,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.525',BUILD='15 December 2026';
+const VERSION='1.533',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -37900,7 +37900,7 @@ function dsmKey(e){if(!DSM.el||e.altKey||e.ctrlKey||e.metaKey)return;const k=e.k
   else if(k==='ArrowUp'){e.preventDefault();e.stopImmediatePropagation();dsmMove(-1,'Y')}
   else if(k==='ArrowRight'){e.preventDefault();e.stopImmediatePropagation();dsmMove(1,'X')}
   else if(k==='ArrowLeft'){e.preventDefault();e.stopImmediatePropagation();dsmMove(-1,'X')}
-  else if(k!=='Shift'&&k!=='Tab')e.stopImmediatePropagation()}
+  else if(k!=='Shift'&&k!=='Tab'&&!(kbOn()&&!UI.kbOff))e.stopImmediatePropagation()/* task KPM: with the keyboard piano on, only the arrows, Enter, Space and Esc belong to the wheel; every other key reaches the piano */}
 function dsmOpen(sel){dsmClose(false);const G=dsmGroups(sel);if(!G.length)return;DSM.sel=sel;DSM.key={a:[...sel.attributes].filter(x=>/^data-(s|x|vnp|vms|eq|a)$/.test(x.name)).map(x=>'['+x.name+(x.value?'="'+x.value+'"':'')+']').join(''),id:(sel.closest('.dev')||{dataset:{}}).dataset.id||''};DSM.G=G;DSM.orig=sel.value;DSM.gi=0;DSM.pi=0;
   G.forEach((g,a)=>g.o.forEach((o,b)=>{if(o.value===sel.value){DSM.gi=a;DSM.pi=b}}));
   const m=document.createElement('div');m.id='dsmenu';m.setAttribute('role','dialog');m.setAttribute('aria-label','Presets');
@@ -40631,7 +40631,7 @@ const KRW={n:0,lay:null,off:false,sig:'',q:0,ro:null,seen:new WeakSet(),pos:new 
 function krwOn(){try{if(KRW.off||UI.krwX===false)return false}catch(e){}return true}
 function krwSoon(){if(KRW.q)return;KRW.q=1;(window.pcuFirst||requestAnimationFrame)(()=>{KRW.q=0;try{krwScan()}catch(e){console.error('krw',e)}})}
 function krwScan(){const root=document.getElementById('fxin');if(!root)return;const on=krwOn();document.body.classList.toggle('krwOff',!on);
-  if(!KRW.reg&&window.LSP_HOOKS&&LSP_HOOKS.relief){KRW.reg=true;LSP_HOOKS.relief('#fxin .krwP>.kn>svg',0);LSP_HOOKS.relief('#fxin .krwR',-1.5)}
+  if(!KRW.reg&&window.LSP_HOOKS&&LSP_HOOKS.relief){KRW.reg=true;LSP_HOOKS.relief('#fxin .krwP>.kn>svg',0);LSP_HOOKS.relief('#fxin .krwR',-2.5)}
   if(!KRW.ro&&window.ResizeObserver){KRW.ro=new ResizeObserver(krwSoon);KRW.ro.observe(root)}
   /* read: every dial in a device, grouped by its container and its height. Measured in the container's own CSS pixels (offsetLeft/Top with the
      container as offsetParent): devices are scaled with CSS zoom, and screen rects (getBoundingClientRect) are in zoomed pixels, which put the
@@ -40644,7 +40644,17 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
      value under it its own screen. A dial with a label, a dial and a value gets krw2 BEFORE it is measured (its value moves down to make room to make
      room for the gap between the two screens). Off: UI.krwSplit=false or KRW_HOOKS.split(false): one screen per row as before. */
   let split=true;try{split=UI.krwSplit!==false&&KRW.split!==false}catch(e){split=KRW.split!==false}
+  /* Ilja (15 Dec 05:40): the dial and its value are ONE screen again (dials on top, values under a faint long line). Off: UI.krwOne=false or KRW_HOOKS.one(false) = the two screens of 15 Dec 00:47. */
+  let one=true;try{one=UI.krwOne!==false&&KRW.one!==false}catch(e){one=KRW.one!==false}
   for(const a0 of P.values())for(const o of a0){const k=o.k,two=split&&!!(k.querySelector(':scope>span')&&k.querySelector(':scope>svg')&&k.querySelector(':scope>output'));if(k.classList.contains('krw2')!==two)k.classList.toggle('krw2',two);if(!two&&(k._krwY||k._krwV||k._krwL||k._krwSc)){k._krwY=k._krwV=k._krwL=0;k._krwSc=1;for(const x of ['--krwY','--krwV','--krwL','--krwS'])k.style.removeProperty(x)}}
+  /* Ilja (15 Dec 05:19): a label that is too wide for its dial (Duck amount) shrinks to 85 % and, if that is not enough, to 72 % (two lines grew upwards under the tab row and were cut), never an ellipsis.
+     Three passes (clear, read, write) so layout is read once. */
+  {const Ls=[];for(const a0 of P.values())for(const o of a0){const sp=o.k.querySelector(':scope>span');if(sp)Ls.push(sp)}
+   for(const sp of Ls){if(sp.classList.contains('krwLs')||sp.classList.contains('krwL2')){sp.classList.remove('krwLs','krwL2');sp.style.removeProperty('--krwLh')}}
+   const M=Ls.map(sp=>sp.scrollWidth>sp.clientWidth+.5?[sp,sp.offsetHeight]:null);
+   for(const m of M)if(m)m[0].classList.add('krwLs');
+   const N=M.map(m=>m&&m[0].scrollWidth>m[0].clientWidth+.5?m:null);
+   for(const m of N)if(m){m[0].style.setProperty('--krwLh',m[1]+'px');m[0].classList.add('krwL2')}}
   for(const [p,a0] of P){const cw=p.clientWidth||p.scrollWidth,ch=p.clientHeight||p.scrollHeight;
     const a=[];for(const o of a0){const k=o.k;if(k.offsetParent!==p||k.offsetWidth<4||k.offsetHeight<4)continue;o.x=k.offsetLeft;o.y=k.offsetTop;o.w=k.offsetWidth;o.h=k.offsetHeight;a.push(o)}
     if(!a.length)continue;
@@ -40673,36 +40683,40 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
           let t=1e9,u=-1e9;for(const c of v.children){const r=c.getBoundingClientRect();if(r.width+r.height>0){t=Math.min(t,r.top);u=Math.max(u,r.bottom)}}
           if(t<u){const y0=k._krwY||0,m=(Y(t)+Y(u))/2-y0;ih=Math.max(ih,(Y(u)-Y(t))/s0);C.push([o,c0+(m-c0)/s0,c0])}}
         const B=(ri+1<rows.length?rows[ri+1].t-R.m[0].y-1:ch-R.m[0].y)-.5,lh=lb-lt,gh=gb-gt,
-          fix=3+lh+3+2*(KRWW+1)+2+gh+2*(KRWW+1.5)+1,ex0=Math.max(0,Math.min(KRWR,(B-fix-.8*ih)/4)),
+          fix=3+lh+3+2*(KRWL+1)+2+gh+2*(KRWL+1.5)+1,ex0=Math.max(0,Math.min(KRWR,(B-fix-.8*ih)/4)),
           /* Ilja (01:58): the numbers stay where they were; the labels go 3 px higher with more room under them; the rings are bigger (110 %),
              never shrunk, and may come close to the walls */
-          vt2=3+lh+3+.8*ih+2*(KRWW+1+ex0)+2,vh=gh+2*(KRWW+1.5+ex0),vc=vt2+vh/2,dt=lh+6,db=vt2-2,dh=db-dt,
-          pt=KRWW+.5+1,pb=KRWW+.5+2/* Ilja 02:18: 1 px more room above the ring, 2 px below */,sc=ih?Math.max(.8,Math.min(1.1,(dh-pt-pb)/ih)):1,cc=(dt+pt+db-pb)/2+.5;
-        if(C.length===R.m.length){g.d={y:+dt.toFixed(2),h:+dh.toFixed(2)};g.v={y:+vt2.toFixed(2),h:+vh.toFixed(2)};const set=(k,key,cssv,y)=>{y=+y.toFixed(2);if(k[key]!==y){k[key]=y;k.style.setProperty(cssv,y+(cssv==='--krwS'?'':'px'))}};
+          vt2=3+lh+3+.8*ih+2*(KRWL+1+ex0)+2,vh=gh+2*(KRWL+1.5+ex0),vc=vt2+vh/2,dt=lh+6,
+          /* one screen (Ilja 15 Dec 05:40): the values stay where they are; the line between dials and values sits 2.5 px above the figures, so the dials
+             get the room the second screen's walls took (up to 1.3 x). 2 px of free space above the ring, inside the top wall. */
+          dv=one?vc-gh/2-2.5:vt2-2,db=one?dv:vt2-2,dh=db-dt,
+          pt=one?KRWL+2:KRWL+.5+1,pb=one?2:KRWL+.5+2/* Ilja 02:18: 1 px more room above the ring, 2 px below */,sc=ih?Math.max(one?.72:.8,Math.min(one?1.17:1.1,(dh-pt-pb)/ih*(one?.9:1))):1/* Ilja 15 Dec 06:17: 10 % smaller than the first one-screen version (a guess) */,cc=(dt+pt+db-pb)/2+.5;
+        if(C.length===R.m.length){g.d={y:+dt.toFixed(2),h:+dh.toFixed(2)};g.v={y:+vt2.toFixed(2),h:+vh.toFixed(2)};if(one){g.one=1;g.d.h=+(vt2+vh-dt).toFixed(2);g.dl=+(dv-dt).toFixed(2)}const set=(k,key,cssv,y)=>{y=+y.toFixed(2);if(k[key]!==y){k[key]=y;k.style.setProperty(cssv,y+(cssv==='--krwS'?'':'px'))}};
           for(const [o,m,c0] of C){set(o.k,'_krwSc','--krwS',sc);set(o.k,'_krwY','--krwY',cc-(c0+sc*(m-c0)))}
           for(const [o,f,tb] of V){set(o.k,'_krwV','--krwV',vc-(f-gh/2)-1/* Ilja 02:27: a pixel higher, room for the ticks */);set(o.k,'_krwTb','--krwTb',tb)}
           for(const [o,f] of L)set(o.k,'_krwL','--krwL',lh-f+1/* Ilja 02:27: a pixel lower, more room under the screens above */)}}
       return g});
-    plan.push({p,geo});sig+=geo.map(g=>g.x+','+g.y+','+g.w+','+g.h+'/'+g.m.length+(g.d?'s'+g.d.y+','+g.d.h+','+g.v.y+','+g.v.h:'')).join(';')+'|'}
+    plan.push({p,geo});sig+=geo.map(g=>g.x+','+g.y+','+g.w+','+g.h+'/'+g.m.length+(g.d?'s'+g.d.y+','+g.d.h+','+g.v.y+','+g.v.h+(g.one?'o':''):'')).join(';')+'|'}
   /* the dial grids and the dials too: a grid can reflow (4 to 5 dials a row) without the device changing size (Kick designer, 21:43), and
      a dial that grows (its value font arriving) moves the rows of a spaced-out grid (Hat designer). The observer only fires on a size change. */
   if(KRW.ro)for(const d of [...root.querySelectorAll(':scope>.dev'),...P.keys(),...[].concat(...P.values()).map(o=>o.k)])if(!KRW.seen.has(d)){KRW.seen.add(d);KRW.ro.observe(d)}
   /* write: each row screen lives inside the FIRST dial of its row (that dial is position:relative and makes no stacking context, so the
      screen's z-index -1 still lands behind the whole row). Not as a child of the grid: the device layout counts the grid's children to
      choose its rows (n=kn.children.length), and two extra children gave the Hat designer a third grid row and moved every dial (21:43). */
-  const keep=new Set(plan.map(o=>o.p)),host=new Set();for(const o of plan)for(const g of o.geo){host.add(g.m[0].k);g.m[0].k._krwN=g.d?2:1}
+  const keep=new Set(plan.map(o=>o.p)),host=new Set();for(const o of plan)for(const g of o.geo){host.add(g.m[0].k);g.m[0].k._krwN=g.d&&!g.one?2:1}
   for(const p of root.querySelectorAll('.krwP'))if(!keep.has(p)){p.classList.remove('krwP','krwPs');for(const k of p.querySelectorAll(':scope>.kn')){k.classList.remove('krwF','krwL');for(const l of k.querySelectorAll(':scope>i.krwLp'))l.remove();for(const t of k.querySelectorAll(':scope>span,:scope>output,:scope>svg'))t.style.clipPath='';for(const t of k.querySelectorAll(':scope>i.krwMw'))t.remove();for(const x of ['--krwY','--krwV','--krwL','--krwS'])k.style.removeProperty(x);k._krwY=k._krwV=k._krwL=0;k._krwSc=1;k._krwM=null;k._krwC=null}}
   for(const e of root.querySelectorAll('.krwR'))if(!host.has(e.parentElement))e.remove();
   if(sig===KRW.sig&&[...host].every(k=>k.querySelectorAll(':scope>.krwR').length===k._krwN))return;KRW.sig=sig;
   for(const {p,geo} of plan){p.classList.add('krwP');if(KRW.pos.get(p))p.classList.add('krwPs');
     for(const g of geo){const h=g.m[0].k;let e=h.querySelector(':scope>.krwR:not(.krwRv)'),e2=h.querySelector(':scope>.krwRv');if(!e){e=document.createElement('i');e.className='krwR';e.setAttribute('aria-hidden','true');h.append(e)}
-      if(g.d&&!e2){e2=document.createElement('i');e2.className='krwR krwRv';e2.setAttribute('aria-hidden','true');h.append(e2)}else if(!g.d&&e2){e2.remove();e2=null}
+      if(g.d&&!g.one&&!e2){e2=document.createElement('i');e2.className='krwR krwRv';e2.setAttribute('aria-hidden','true');h.append(e2)}else if((!g.d||g.one)&&e2){e2.remove();e2=null}
       const s=e.style;s.left=(g.x-g.m[0].x)+'px';s.top=(g.d?g.d.y:g.y-g.m[0].y)+'px'/* split screens are measured in the first dial's own pixels already */;s.width=g.w+'px';s.height=(g.d||g).h+'px';
       if(e2){const t=e2.style;t.left=s.left;t.width=s.width;t.top=g.v.y+'px';t.height=g.v.h+'px'}
       /* faint divider lines floating between the dials (Ilja 21:16): not reaching the top or bottom wall; worked out here once per layout */
       let D='';for(let j=1;j<g.m.length;j++){const a=g.m[j-1],b=g.m[j];D+=(D?',':'')+'linear-gradient(transparent,rgba(255,255,255,.075) 30%,rgba(255,255,255,.075) 70%,transparent) '+Math.round((a.x+a.w+b.x)/2-g.x)+'px 50%/1px 80% no-repeat'}
+      /* Ilja (15 Dec 06:17): only the vertical lines between the dials, no horizontal one */
       for(const x of [e,e2])if(x){if(D)x.style.setProperty('--krwD',D);else x.style.removeProperty('--krwD')}
-      g.m.forEach((o,j)=>{o.k.classList.toggle('krwF',j===0);o.k.classList.toggle('krwL',j===g.m.length-1);krwLamp(o.k,e,e2||e)})}}
+      g.m.forEach((o,j)=>{o.k.classList.toggle('krwF',j===0);o.k.classList.toggle('krwL',j===g.m.length-1);krwLamp(o.k,e,e2||e,!!g.d)})}}
   try{LSP_HOOKS.refresh()}catch(e){}}
 /* the dial's light on the walls, in steps (called by paintCtl for every dial paint) */
 /* Ilja (14 Dec 23:36): no glow; each dial is a lamp of the light engine, like a lit screen, and lights the walls of its own row screen. The lamp
@@ -40720,25 +40734,26 @@ function krwBox(l,x,y,w,h){const s=l.style;s.left=Math.round(x)+'px';s.top=Math.
 /* a clip that keeps two bands of an element (one along it, the wall, and the element itself), joined by a hair-thin bridge 20 px outside it;
    bands are [from,to] in the element's own pixels, down the element (side 0) or across it (side 1); w is the element's size the other way */
 /* the width of the screen's inside wall, the glossy slope that takes the light and the reflections (Ilja 00:44: thinner, more 3D) */
-const KRWW=1.5;
+const KRWW=2.5;/* Ilja 15 Dec 05:34: 1 px deeper (was 1.5); the layout keeps 1.5 (KRWL) so the dials keep their room */
+const KRWL=1.5;
 /* extra room above and below what each split screen shows (Ilja 15 Dec 01:29: the edges sat too close to the dials and the figures) */
 const KRWR=4.5;
 function krwCut(w,A,B,side){const [a,b]=A[0]<B[0]?[A,B]:[B,A],P=side?[[a[0],-20],[a[1],-20],[a[1],-19.9],[b[0],-19.9],[b[0],-20],[b[1],-20],[b[1],w+20],[a[0],w+20]]
   :[[-20,a[0]],[w+20,a[0]],[w+20,a[1]],[-19.9,a[1]],[-19.9,b[0]],[w+20,b[0]],[w+20,b[1]],[-20,b[1]]];return 'polygon('+P.map(p=>p[0].toFixed(2)+'px '+p[1].toFixed(2)+'px').join(',')+')'}
-function krwLamp(k,row,vrow){if(!k.querySelector(':scope>svg'))return;const sp=k.querySelector(':scope>span'),op=k.querySelector(':scope>output'),W=k.offsetWidth,
+function krwLamp(k,row,vrow,sp2){if(!k.querySelector(':scope>svg'))return;const sp=k.querySelector(':scope>span'),op=k.querySelector(':scope>output'),W=k.offsetWidth,
    /* exact (sub-pixel) places in the dial's own pixels: offsetTop rounds to whole pixels, which put the reflections a pixel or two below the wall */
    kr=k.getBoundingClientRect(),ks=krwZ(k),yy=e=>{const r=e.getBoundingClientRect();return[(r.top-kr.top)/ks,(r.bottom-kr.top)/ks,(r.left-kr.left)/ks,(r.right-kr.left)/ks]},
-   RR=row&&row.isConnected?yy(row):null,RV=vrow&&vrow.isConnected?yy(vrow):RR,two=vrow&&vrow!==row,
+   RR=row&&row.isConnected?yy(row):null,RV=vrow&&vrow.isConnected?yy(vrow):RR,two=!!sp2,
    t0=sp?sp.offsetTop+sp.offsetHeight:0,t1=op?op.offsetTop:k.offsetHeight,txt=(e,pw)=>{const w=Math.min(e.offsetWidth,W-4,(e.textContent||'').trim().length*pw+4);return[(W-w)/2,e.offsetTop+2,w,e.offsetHeight-4]};
   /* the arc: the round area between the label and the value; its strength is the dial's value */
   const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const d=Math.max(8,t1-t0-2);krwBox(a,(W-d)/2,(t0+t1-d)/2,d,d)}
   /* split: the label is ink on the panel, outside the screens: no lamp of its own and no reflection */
   if(two&&sp){const l=k.querySelector(':scope>i.krwLt');if(l)l.remove();sp.style.clipPath=''}
-  if(!two&&sp&&sp.offsetHeight>5){const l=krwMk(k,'krwLt',row),cs=krwCs(sp);l.dataset.lspPow='.14';l.style.background=cs.color;krwBox(l,...txt(sp,5.4));
+  if(!two&&sp&&sp.offsetHeight>5){const l=krwMk(k,'krwLt',row),cs=krwCs(sp);l.dataset.lspPow='.17';l.style.background=cs.color;krwBox(l,...txt(sp,5.4));
    /* and the label mirrors in the top wall (Ilja 00:22): the reflection is cut to the wall's 2 px by a clip, so it never shows inside the screen or past it */
    if(RR){const fs=parseFloat(cs.fontSize)||10,Y=yy(sp),H=Y[1]-Y[0],pt=Math.max(0,(H-fs)/2+fs*.03),d=Math.round(Y[0]-pt-RR[0]-KRWW);
     sp.style.setProperty('--krwRd',d+'px');sp.style.setProperty('--krwRp',pt.toFixed(2)+'px');sp.style.clipPath=krwCut(W,[RR[0]-Y[0],RR[0]-Y[0]+KRWW],[Math.max(pt-.4,RR[0]-Y[0]+KRWW),H+20],0)}}
-  if(op&&op.offsetHeight>5){const l=krwMk(k,'krwLo',vrow||row),cs=krwCs(op);l.dataset.lspPow='.18';l.style.background=cs.color;krwBox(l,...txt(op,6.2));
+  if(op&&op.offsetHeight>5){const l=krwMk(k,'krwLo',vrow||row),cs=krwCs(op);l.dataset.lspPow='.22';l.style.background=cs.color;krwBox(l,...txt(op,6.2));
    /* Ilja (15 Dec 00:07, 00:22): the value mirrors faintly in the bottom wall, the glossy plastic 2 px round the screen. A box reflection (painted
       with the text, no layer, no loop) with the glyphs' feet at the wall's top, cut by a clip to exactly the wall (the browser places reflections
       on whole pixels, so the clip, not the mask, sets the edges) */
@@ -40762,30 +40777,30 @@ function krwLamp(k,row,vrow){if(!k.querySelector(':scope>svg'))return;const sp=k
 /* how bright the arc's light is for a value: a steep curve (Ilja: at half much darker, at full clearly the brightest) */
 function krwLv(k){const l=k.querySelector(':scope>i.krwLa');if(!l)return;const s=k._krw==null?0:k._krw;if(k._krwS===s)return;k._krwS=s;
   let lay=KRW.lay;if(!lay||!lay.isConnected)lay=KRW.lay=document.querySelector('#fxin>.lspL');if(!lay)return;const v=s/KRW.steps;
-  lay.style.setProperty('--lv-'+l.dataset.lspLive+'C','color-mix(in srgb,'+k._krwC+' '+Math.round(80*v*v)+'%,transparent)')}
+  lay.style.setProperty('--lv-'+l.dataset.lspLive+'C','color-mix(in srgb,'+k._krwC+' '+Math.round(96*v*v)+'%,transparent)')}
 function krwMirror(k){const m=k._krwM,o=k._krwO;if(!m||!o)return;const h=o.innerHTML;if(m._h!==h){m._h=h;m.innerHTML=h}}
 function krwHk(el,n,C){if(el._krwM)krwMirror(el);const a=C&&C.spec&&C.spec.bi?Math.abs(n-.5)*2:n,s=Math.round(Math.max(0,Math.min(1,a))*KRW.steps);if(el._krw===s)return;el._krw=s;if(el._krwC)krwLv(el)}
-window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,split(v){KRW.split=v!==false;KRW.sig='';krwScan()},off(v){KRW.off=!!v;KRW.sig='';krwScan()},state:()=>({sig:KRW.sig,rows:document.querySelectorAll('#fxin .krwR').length})};
+window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,one(v){KRW.one=v!==false;KRW.sig='';krwScan()},split(v){KRW.split=v!==false;KRW.sig='';krwScan()},off(v){KRW.off=!!v;KRW.sig='';krwScan()},state:()=>({sig:KRW.sig,rows:document.querySelectorAll('#fxin .krwR').length})};
 {const _rf=renderFx;renderFx=function(){const r=_rf.apply(this,arguments);krwSoon();return r}}
 {const st=document.createElement('style');st.id='krwCss';const W='html body:not(.krwOff) #fxin',C='color-mix(in srgb,var(--c,#ff9d2e) ';
  st.textContent=W+' .krwP{isolation:isolate}'+W+' .krwP.krwPs{position:relative}'+
   /* the row screen: the track pan screen's floor, lip and walls */
   W+' .krwR{position:absolute;z-index:-2;pointer-events:none;border-radius:3px;background:var(--krwD,none),#15171d;box-shadow:0 -.5px 0 rgba(0,0,0,.5),0 .75px 0 rgba(255,255,255,.012)}'+
-  'html body #fxin .lspL i.krwH{opacity:.42!important}'+/* Ilja 00:44: the light on the screen wall is see-through, the wall shows under it */
+  'html body #fxin .lspL i.krwH{opacity:.5!important}'+/* Ilja 00:44: the light on the screen wall is see-through, the wall shows under it */
   W+' .krwR::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;'+
    /* 19:24 Ilja's picks from the effects page: glass edge (a hair-thin lit line inside the bottom wall, a faint sheen under the top wall), the vignette,
      wall shade (each wall shades the screen a little further in) and picture under the glass (the top wall's shadow reaches further down). All fixed: drawn once. */
    'background:linear-gradient(to bottom,transparent 1px,rgba(255,255,255,.03) 1.5px,transparent 6px),radial-gradient(ellipse 75% 90% at 50% 46%,transparent 55%,rgba(0,0,0,.07) 80%,rgba(0,0,0,.15) 100%),'+
    /* wall shade + picture under the glass as plain gradients (not blurred shadows: a moving dial re-rasters what lies under it, and gradients are far cheaper) */
-   'linear-gradient(to bottom,rgba(0,0,0,.3) 0,rgba(0,0,0,.14) 4px,rgba(0,0,0,.05) 8px,transparent 12px),linear-gradient(to top,rgba(0,0,0,.14) 0,rgba(0,0,0,.05) 3px,transparent 7px),'+
+   'linear-gradient(to bottom,rgba(0,0,0,.3) 0,rgba(0,0,0,.14) 4px,rgba(0,0,0,.05) 8px,transparent 13px),linear-gradient(to top,rgba(0,0,0,.14) 0,rgba(0,0,0,.05) 3px,transparent 7px),'+
    'linear-gradient(to right,rgba(0,0,0,.16) 0,rgba(0,0,0,.05) 3px,transparent 8px),linear-gradient(to left,rgba(0,0,0,.16) 0,rgba(0,0,0,.05) 3px,transparent 8px);'+
    /* Ilja (15 Dec 00:22, 00:44): the screen's inside edge is a 1.5 px slope of glossy plastic all round, lit from above like a real recess: the top wall
      faces down and lies in shade, the bottom wall faces up and catches the room light, the sides between. Each wall is shaded across its width (lighter
      at the rim, darker where it meets the glass), with a hair-thin specular lip on the bottom rim and a dark crease at the foot, so it reads as an
      edge with depth, not a flat line. The light and the reflections lie on it. Plain box-shadows: drawn once */
-   'box-shadow:inset 0 -.5px 0 0 rgba(255,255,255,.018),inset 0 -.9px 0 0 rgba(255,255,255,.008),inset 0 -1.5px 0 0 rgba(255,255,255,.009),'/* Ilja 01:40: the lit bottom wall 80 % fainter (from afar it read as a white line) */+
+   'box-shadow:inset 0 -.5px 0 0 rgba(255,255,255,.018),inset 0 -.9px 0 0 rgba(255,255,255,.008),inset 0 -2.5px 0 0 rgba(255,255,255,.009),'/* Ilja 01:40: the lit bottom wall 80 % fainter (from afar it read as a white line) */+
    'inset 0 .6px 0 0 rgba(0,0,0,.22),inset 0 1.5px 0 0 rgba(0,0,0,.3),inset .6px 0 0 0 rgba(255,255,255,.02),inset -.6px 0 0 0 rgba(255,255,255,.02),'+
-   'inset 1.5px 0 0 0 rgba(255,255,255,.018),inset -1.5px 0 0 0 rgba(255,255,255,.018),inset 0 0 0 2px rgba(0,0,0,.32),inset 0 3px 2.5px -1.5px rgba(0,0,0,.55),inset 0 6px 5px -4px rgba(0,0,0,.3),inset 1.5px 0 1.5px -1px rgba(0,0,0,.4),inset -1.5px 0 1.5px -1px rgba(0,0,0,.4)}'+
+   'inset 1.5px 0 0 0 rgba(255,255,255,.018),inset -1.5px 0 0 0 rgba(255,255,255,.018),inset 0 0 0 3px rgba(0,0,0,.32),inset 0 4px 3px -1.5px rgba(0,0,0,.55),inset 0 7px 5px -4px rgba(0,0,0,.3),inset 2.5px 0 2px -1px rgba(0,0,0,.4),inset -2.5px 0 2px -1px rgba(0,0,0,.4)}'+
   /* inside a row the dial is drawn straight on the screen: no round well of its own */
   W+' .krwP>.kn>svg{background:none!important;box-shadow:none!important}'+W+' .krwP>.kn{position:relative}'+
   /* the dial's lamp: laid out by the light engine, never seen itself */
@@ -40793,7 +40808,7 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,split(v){KRW.spli
   W+' .krwP>.kn>svg[data-krw-s=left]{-webkit-box-reflect:left var(--krwSd,0px) linear-gradient(to right,rgba(0,0,0,.22),rgba(0,0,0,.22) 2px,rgba(0,0,0,.06) 6px,transparent 6px)}'+
   W+' .krwP>.kn>svg[data-krw-s=right]{-webkit-box-reflect:right var(--krwSd,0px) linear-gradient(to left,rgba(0,0,0,.22),rgba(0,0,0,.22) 2px,rgba(0,0,0,.06) 6px,transparent 6px)}'+
   /* split (Ilja 00:47): the value steps down so both screens have room round what they show and a strip of panel between them; the label is printed ink */
-  W+' .krwP>.kn.krw2>output{margin-top:2px;transform:translateY(var(--krwV,0px))}'+W+' .krwP>.kn.krw2>svg{transform:translateY(var(--krwY,0px)) scale(var(--krwS,1))}'+W+' .krwP>.kn.krw2>span{transform:translateY(var(--krwL,0px))}'+W+' .krwP>.kn.krw2>span{-webkit-box-reflect:none!important}'+
+  W+' .krwP>.kn.krw2>output{margin-top:2px;transform:translateY(var(--krwV,0px))}'+W+' .krwP>.kn.krw2>svg{transform:translateY(var(--krwY,0px)) scale(var(--krwS,1))}'+W+' .krwP>.kn.krw2>span{transform:translateY(var(--krwL,0px))}'+W+' .krwP>.kn>span.krwLs{font-size:85%!important}'+W+' .krwP>.kn>span.krwL2{font-size:72%!important}'+W+' .krwP>.kn.krw2>span{-webkit-box-reflect:none!important}'+
   W+' .krwP>.kn:not(.krw2)>span{-webkit-box-reflect:above var(--krwRd,0px) linear-gradient(rgba(0,0,0,.32),rgba(0,0,0,.32) var(--krwRp,4px),rgba(0,0,0,.08) calc(var(--krwRp,4px) + 4px),transparent calc(var(--krwRp,4px) + 4px))}'+
   W+' .krwP>.kn>i.krwLp{position:absolute;pointer-events:none;border-radius:3px;background:var(--c,#ff9d2e);opacity:0}'+W+' .krwP>.kn>i.krwLa{border-radius:50%}'+
   /* Lightest: plain flat squares */
@@ -40810,7 +40825,7 @@ function krwTurnTx(k,C){if(!k._krwDl)return;let t='';try{const a0=k._krwA0,a1=C&
 function krwTurnStart(k){const sv=k.querySelector(':scope>svg');if(!sv)return;KRW.turn=k;let d=k._krwDl;if(!d){d=document.createElement('i');d.className='krwDl';d.setAttribute('aria-hidden','true');k.appendChild(d);k._krwDl=d}
   /* the ring ink box, in the dial own pixels: the change sits in the gap at the bottom of the ring, under the pointer */
   const z=krwZ(k),K=k.getBoundingClientRect();let t=1e9,b=-1e9,l=1e9,r=-1e9;for(const e of sv.children){const q=e.getBoundingClientRect();if(!q.height&&!q.width)continue;t=Math.min(t,q.top);b=Math.max(b,q.bottom);l=Math.min(l,q.left);r=Math.max(r,q.right)}
-  if(b>t){const cy=(t+b)/2,rr=(b-t)/2;k.style.setProperty('--krwDT',((cy+.84*rr-K.top)/z).toFixed(1)+'px');k.style.setProperty('--krwDX',(((l+r)/2-K.left)/z).toFixed(1)+'px')}
+  if(b>t){const cy=(t+b)/2,rr=(b-t)/2;k.style.setProperty('--krwDT',((cy+(KRW.one!==false?.8:.84)*rr-K.top)/z).toFixed(1)+'px');k.style.setProperty('--krwDF',Math.max(5,Math.min(7.8,rr/z*.51)).toFixed(1)+'px');k.style.setProperty('--krwDX',(((l+r)/2-K.left)/z).toFixed(1)+'px')}
   /* the value keeps its width while it turns, so C2 32 Hz and F2 44 Hz do not shift */
   const o=k.querySelector(':scope>output');if(o)o.style.minWidth=(o.getBoundingClientRect().width/z).toFixed(1)+'px';
   try{k._krwA0=cd&&cd.C&&KRW.g0!=null?(()=>{const C=cd.C,g=C.get;C.get=()=>KRW.g0;try{return krwTurnP(C)}finally{C.get=g}})():null;krwTurnTx(k,cd&&cd.C)}catch(e){}document.body.classList.add('krwTurn');void d.offsetWidth;k.classList.add('krwTn')}
@@ -40822,8 +40837,8 @@ document.addEventListener('pointerdown',()=>{try{KRW.g0=cd&&cd.C?cd.C.get():null
  st.textContent='html body.krwTurn #scxChip,html body.krwTurn #scxTick,html body.krwTurn #lfScxD,html body.krwTurn #lfScxL{display:none!important}'+
   /* the value never turns red and keeps its digits the same width */
   W+'.act>output{color:var(--krwOc,inherit)}'+W+'>output{font-variant-numeric:tabular-nums}'+
-  W+'>i.krwDl{position:absolute;left:var(--krwDX,50%);top:var(--krwDT,0px);height:7px;margin:-3.5px 0 0;font:600 4.5px/6px var(--ffu,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums;'+
-   'text-align:center;white-space:nowrap;color:rgba(236,238,244,.62);pointer-events:none;opacity:0;transform:translate(-50%,3px) scale(.7);transition:transform 220ms '+E+',opacity 120ms linear;z-index:1}'+
+  W+'>i.krwDl{position:absolute;left:var(--krwDX,50%);top:var(--krwDT,0px);height:1.3em;margin:-.65em 0 0;font:700 var(--krwDF,7px)/1.3 var(--ffu,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums;'+
+   'text-align:center;white-space:nowrap;color:rgba(240,242,248,.85);pointer-events:none;opacity:0;transform:translate(-50%,3px) scale(.7);transition:transform 220ms '+E+',opacity 120ms linear;z-index:1}'+
   W+'.krwTn>i.krwDl{opacity:1;transform:translate(-50%,0) scale(1)}'+
   'html body.fxmin #fxin .kn.krw2>i.krwDl{transition:none}@media (prefers-reduced-motion:reduce){'+W+'>i.krwDl{transition:none}}';
  document.head.appendChild(st)}
@@ -40840,10 +40855,10 @@ function krwTk(k,n){if(!k.classList.contains('krw2')||!isFinite(n))return;const 
   k._krwTp=Math.max(-36,Math.min(36,(k._krwTp||0)+tg-k._krwTg));k._krwTg=tg;KRWT.on.add(k);if(!KRWT.q){KRWT.q=1;(window.pcuFirst||requestAnimationFrame)(krwTkStep)}}
 {const _h=krwHk;krwHk=function(el,n,C){_h(el,n,C);try{krwTk(el,n)}catch(e){}};window.krwHk=krwHk}
 {const st=document.createElement('style');st.id='krwTkCss';const W='html body:not(.krwOff) #fxin .krwP>.kn.krw2',
-  T='background:linear-gradient(90deg,rgba(255,255,255,.46) 0 1px,transparent 1px) var(--krwTx,0px) 100%/16px 2px repeat-x,linear-gradient(90deg,rgba(255,255,255,.24) 0 1px,transparent 1px) var(--krwTx,0px) 100%/4px 1px repeat-x;'+
+  T='background:linear-gradient(90deg,rgba(255,255,255,.46) 0 1.2px,transparent 1.2px) var(--krwTx,0px) 100%/16px 2.4px repeat-x,linear-gradient(90deg,rgba(255,255,255,.24) 0 1.2px,transparent 1.2px) var(--krwTx,0px) 100%/4px 1.2px repeat-x;'+
     '-webkit-mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)';
- st.textContent=W+'>output::after{content:"";position:absolute;left:50%;width:48px;margin-left:-24px;bottom:calc(var(--krwTb,2px) - 4px);height:2px;pointer-events:none;'+T+'}'+
-  W+'>i.krwMw>b::after{content:"";position:absolute;left:50%;width:48px;margin-left:-24px;bottom:calc(var(--krwTb,2px) - 4px);height:2px;'+T+'}'+
+ st.textContent=W+'>output::after{content:"";position:absolute;left:50%;width:52px;margin-left:-26px;bottom:calc(var(--krwTb,2px) - 4px);height:2.4px;pointer-events:none;'+T+'}'+
+  W+'>i.krwMw>b::after{content:"";position:absolute;left:50%;width:52px;margin-left:-26px;bottom:calc(var(--krwTb,2px) - 4px);height:2.4px;'+T+'}'+
   W+'>output::after,'+W+'>i.krwMw>b::after{opacity:0;transition:opacity 160ms linear}'+W+'.krwTn>output::after,'+W+'.krwTn>i.krwMw>b::after{opacity:1}'+'html body.fxmin #fxin .kn.krw2.krwTn>output::after{opacity:.7}';
  document.head.appendChild(st)}
 /* ===== end task KRW ===== */
@@ -55269,7 +55284,7 @@ function phiPanel(r,t,I){/* task PHYUI 2: titled boxes in columns (a column can 
   const box=(n,ks,ss,one,title,extra)=>{const c=one||ks.length<=3?Math.max(1,ks.length):Math.ceil(ks.length/2);
     return`<section class="phis" data-ps="${esc(n)}"><span class="phih">${esc(title||n)}</span><div class="phir">${ks.length?`<div class="phik" style="--pc:${c}">${ks.map(k=>phiKn(r,I,k)).join('')}</div>`:''}${ss.length||extra?`<div class="phisw${one&&ss.length>1?' phiswh':''}">${ss.map(k=>phiSel(r,I,k)).join('')}${extra||''}</div>`:''}</div></section>`};
   const rb=`<button class="smtg" data-phb="render" title="${esc('Render: 421Thalamus plays middle C once and puts the sound on a new audio track right under this one. Needs 421Thalamus.')}">Render</button>`;
-  const one=(n,st)=>{if(n==='glob')return box('glob',['mix'],['mode'],st,'Output',rb);const x=S.get(n);if(!x||vis[n])return'';return box(x[0],x[1],x[2],st)};
+  const one=(n,st)=>{if(n==='glob'){const gi=r.gI||[['mix'],['mode']];return box('glob',gi[0],gi[1],st,'Output',rb)}/* task CX-U1: r.gI = the Output box's knobs and switches */const x=S.get(n);if(!x||vis[n])return'';return box(x[0],x[1],x[2],st)};
   const tabs=`<div class="phitabs" role="tablist">${r.tabs.map((tb,k)=>`<button role="tab" data-phtab="${k}" class="${k===cur?'on':''}" aria-selected="${k===cur}" title="${esc(tb[2]||'')}">${esc(tb[0])}</button>`).join('')}</div>`;
   const pages=`<div class="phipgs">${r.tabs.map((tb,k)=>`<div class="phipg${k===cur?' on':''}" data-phpg="${k}">${tb[1].map(col=>{const ok=col.filter(n=>n==='glob'||(S.has(n)&&!vis[n]));if(!ok.length)return'';return`<div class="phicol">${ok.map(n=>one(n,ok.length>1)).join('')}</div>`}).join('')}</div>`).join('')}</div>`;
   return instShell(t,I,r.name,`<div class="phid0"><canvas class="phiviz" data-pht="${esc(String(t.id))}" data-pho="${r.type}" role="img" aria-label="${esc(r.name)} display"></canvas></div><div class="phibody spside">${tabs}${pages}</div>`,'phid')}
@@ -55366,7 +55381,7 @@ function phiReg(r){const IP={init:{n:'Default',g:'Basics',t:r.defNote}},ins=r.pr
   const up=()=>{if(!pv)return;setTimeout(off,Math.max(0,350-(performance.now()-pvT)))};addEventListener('pointerup',up);addEventListener('pointercancel',up);addEventListener('blur',up)}
 /* task PHYUI 2: tab clicks on the physical panels */
 fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.phid [data-phtab]');if(!b)return;const t=curT();if(!t)return;const k=+b.dataset.phtab;PHYI.tab.set(String(t.id),k);
-  const D=b.closest('.phid');for(const x of D.querySelectorAll('[data-phtab]')){const on=+x.dataset.phtab===k;x.classList.toggle('on',on);x.setAttribute('aria-selected',on)}for(const x of D.querySelectorAll('[data-phpg]'))x.classList.toggle('on',+x.dataset.phpg===k)});
+  const D=b.closest('.phid');for(const x of D.querySelectorAll('[data-phtab]')){const on=+x.dataset.phtab===k;x.classList.toggle('on',on);x.setAttribute('aria-selected',on)}for(const x of D.querySelectorAll('[data-phpg]'))x.classList.toggle('on',+x.dataset.phpg===k);try{LSP_HOOKS.refresh()}catch(e){}/* task KRW: the new tab's dial screens take their light */});
 /* ---------- Resonant Matter ---------- */
 const PHYM={shapes:['Bar','Plate','Bell','Glass bowl','Membrane','Tube','Free']};
 /* the shape's mode ratios (docs/physical-dsp.md section 2), n of them; Free reads free1..free8, then repeats an octave up per 8 */
@@ -63272,8 +63287,8 @@ window.UPV_HOOKS={verify:upvVerify,list:upvList,load:upvLoad,short:upvShort,full
    the full build was never mentioned in that sentence. Now: (1) when a full build is on offer the Updates window never says "up to date" and
    has no "Page update only" button; (2) a page update that arrives (release branch) is not offered alone: the app asks for the full build
    and shows it as soon as one with the same or a newer page exists (the release gate now starts that build itself, .github/workflows/release-gate.yml);
-   while the build is being made the Updates window says so; (3) after 3 h with no full build the page update is offered after all, so
-   updates cannot get stuck. Off switch: UI.fupX=true. One recheck timer (network only, every 10 min, at most 18 times, only after a page update arrived). ===== */
+   while the build is being made the Updates window says so; (3) after 12 h with no full build the page update is offered after all (3 h until 15 Dec: the full build of the day often comes later than that), so
+   updates cannot get stuck. Off switch: UI.fupX=true. One recheck timer (network only, every 10 min, at most 72 times, only after a page update arrived). ===== */
 const FUP={want:'',tm:0,n:0};
 function fupOn(){return typeof asuOn==='function'&&asuOn()&&!(typeof UI!=='undefined'&&UI.fupX)}
 function fupFull(){const r=typeof NBU!=='undefined'&&NBU.r;return r&&r.nativeTest&&r.decision&&r.decision.kind==='full'&&r.canInstall&&r.offered?r:null}
@@ -63282,7 +63297,7 @@ function fupFinish(orig,t,a){clearTimeout(FUP.tm);FUP.tm=0;FUP.n=0;try{orig.appl
   UPD.ready={v:String(v),notes:notes||''};FUP.want=want;
   const look=async()=>{FUP.tm=0;let r=null;try{r=await asuCheck(true)}catch(e){}
     const b=r&&r.offered;if(b&&r.canInstall&&r.decision&&r.decision.kind==='full'&&updCmp(updV(String(b.page||b.version||'0')),want)>=0)return;   /* the full window is open */
-    if(++FUP.n>18)return fupFinish(_u,t,a);FUP.tm=setTimeout(look,6e5)};
+    if(++FUP.n>72)return fupFinish(_u,t,a);FUP.tm=setTimeout(look,6e5)};
   clearTimeout(FUP.tm);FUP.n=0;look();return true}}
 /* the Updates window: full build on offer = no "up to date", no page-only button; a page update without its full build says so */
 try{const _upF=updPaint;updPaint=function(){const ret=_upF.apply(this,arguments);try{const dl=document.getElementById('updDlg');
@@ -71455,6 +71470,231 @@ function gdbIn(e){if(!e||!e.dr)return;for(const id in e.dr){const v=e.dr[id];if(
 {const _mi=nbMIn;nbMIn=function(e){const r=_mi.apply(this,arguments);try{if(e&&e.dr)gdbIn(e)}catch(err){}return r}}
 window.GDB_HOOKS={types:['glue','dbus'],glue:gdbGlueCore,bus:gdbBusCore,stat:()=>({fed:GDBN.fed})};
 /* ===== end task GDB ===== */
+/* ===== task CX-U1 (Ilja, 15 Dec 2026: "build the whole Cortex device"): the page side of Cortex ('cortex'), the neural instrument and effect.
+   Contract docs/cortex-device.md, plan docs/cortex-plan.md, panel notes docs/cortex-panel.md. It reuses the physical family's panel kit
+   (task PHY3: phyReg for the effect on audio tracks, phiReg for the instrument on MIDI tracks, phiPanel/phiTick for the tabbed panel and the
+   cached display), so it adds no loop, timer, canvas or light of its own (docs/perf/cpu-rules.md). The engine (tasks CX-E1 to CX-E4, 421Thalamus 1.50 to 1.53)
+   plays it; where it is missing (the web build, an old app) the panel says so on the picture and in a toast, the sound is silent, nothing is faked. When the engine answers
+   'caps' with {cortex:true} the notice goes away by itself; CRX_HOOKS is the interface for it (ready, setModels, store, report).
+   Instrument values live on t.inst (preset 'cortex', controls 'fx:cx:<id>', automation 'c:<track>:cx:<id>'); as an effect the device
+   'cortex' (src Audio). Models are named by id in ma/mb/mc/md ('none' = empty); a model that is not shipped sits in S.crxModels
+   (saved with the project, so a project reopens with everything). Off switch: UI.crxOn=false (plain display). ===== */
+const CRX={caps:null,cap:null,busy:false,toastAt:-1e9,err:0};
+const CRX_HOOKS=window.CRX_HOOKS||{};window.CRX_HOOKS=CRX_HOOKS;
+/* the model list: [id, name, group]; the engine thread replaces it from the models folder with CRX_HOOKS.setModels(list) */
+const CRXLIST=[['proxima-beam','Proxima beam','Our devices'],['psy-bass','Psy bass','Our devices'],['base','Base (all starter sounds)','Shipped'],
+  /* task CX-U2: the v2 models of 421Thalamus 1.52 (wavetable, shaper, room, performer): same instruments, a wider and quieter top end */
+  ['proxima-beam-v2','Proxima beam v2','Our devices'],['psy-bass-v2','Psy bass v2','Our devices'],['base-v2','Base v2 (all starter sounds)','Shipped']];
+const CRXOPT=[];
+function crxModels(){const o=CRXLIST.map(m=>({id:m[0],name:m[1]+(CRX.cap&&!CRX.cap.cortexV2&&/-v2$/.test(m[0])?' (needs a newer engine)':''),g:m[2]}));try{const M=S&&S.crxModels;if(M)for(const id in M)if(!o.some(x=>x.id===id))o.push({id,name:M[id].name||id,g:M[id].g||'Mine'})}catch(e){}return o}
+function crxSync(){const o=crxModels();CRXOPT.length=0;CRXOPT.push(['none','None']);for(const m of o)CRXOPT.push([m.id,m.g+' · '+m.name])}
+function crxName(id){if(!id||id==='none')return'';const m=crxModels().find(x=>x.id===id);return m?m.name:String(id)}
+/* is the engine there? one 'caps' question per time the engine comes on; true only when it says cortex */
+function crxReady(){try{if(UI.crxEng===true)return true;if(!(typeof NBE==='object'&&NBE.on)){CRX.caps=null;CRX.cap=null;return false}if(CRX.caps!==null||CRX.busy)return CRX.caps===true;
+  const A=nbApi();if(!A||!A.cmd)return false;CRX.busy=true;Promise.resolve().then(()=>A.cmd('caps')).then(r=>{CRX.caps=!!(r&&r.ok&&r.cortex);CRX.cap=CRX.caps?{cortex:true,cortexIn:!!r.cortexIn,cortexV2:!!r.cortexV2,cortexBody:!!r.cortexBody}:null}).catch(()=>{CRX.caps=false}).finally(()=>{CRX.busy=false;try{renderFx()}catch(e){}})}catch(e){}
+  return false}
+CRX_HOOKS.ready=crxReady;
+CRX_HOOKS.caps=()=>CRX.cap;
+CRX_HOOKS.models=crxModels;
+CRX_HOOKS.setModels=list=>{if(!Array.isArray(list))return;CRXLIST.length=0;for(const m of list)if(m&&m.id)CRXLIST.push([String(m.id),String(m.name||m.id),String(m.g||m.group||'Shipped')]);crxSync();try{renderFx()}catch(e){}};
+/* a model that belongs to the project (a trained one, or one from another machine): kept in S.crxModels with its header, bytes optional */
+CRX_HOOKS.store=(id,meta)=>{if(!id)return false;S.crxModels=S.crxModels||{};S.crxModels[id]=Object.assign({},S.crxModels[id],meta||{});crxSync();return true};
+CRX_HOOKS.report=null;
+const CRXLAT={Live:'Live: about 9 ms at 400 Hz, 14 ms at 200 Hz',Studio:'Studio: about 50 ms, steadier pitch'};
+crxSync();
+{const _f=fmt;fmt=function(v,u){return u==='cx:hz'?v.toFixed(1)+' Hz':u==='cx:oct'?(v>0?'+':'')+Math.round(v)+' oct':_f(v,u)}}
+PHYK.INT.add('oct');PHYK.INT.add('hcount');
+const CRXS={p:{morph:[0,100,0,'%'],oct:[-3,3,0,'cx:oct'],tune:[-12,12,0,'st'],breath:[-24,12,0,'dB'],tone:[-100,100,0,'%'],body:[0,100,0,'%'],room:[0,100,25,'%'],mix:[0,100,100,'%'],level:[-60,12,0,'dB'],
+  gate:[-80,-20,-55,'dB'],snap:[0,100,0,'%'],glide:[0,500,0,'ms'],dyn:[0,200,100,'%'],fshift:[-24,24,0,'dB'],
+  vib:[0,200,100,'%'],vrate:[3,8,5.5,'cx:hz'],scoop:[0,200,100,'%'],human:[0,100,50,'%'],voices:[1,8,4,'n'],
+  mapx:[0,100,0,'%'],mapy:[0,100,0,'%'],
+  lh:[-90,6,0,'ph:off'],ln:[-90,6,0,'ph:off'],lw:[-90,6,0,'ph:off'],ls:[-90,6,0,'ph:off'],hcount:[8,64,64,'n'],oddeven:[-100,100,0,'%'],wpos:[-100,100,0,'%'],sdrive:[-12,24,0,'dB'],
+  bdec:[.05,10,1.5,'ph:s',1],bbright:[0,100,50,'%'],rsize:[25,400,100,'%']},
+  lab:{morph:'Morph',oct:'Octave',tune:'Tune',breath:'Breath',tone:'Brightness',body:'Body',room:'Room',mix:'Mix',level:'Level',gate:'Sensitivity',snap:'Snap to key',glide:'Glide',dyn:'Dynamics',fshift:'Loudness shift',
+    vib:'Vibrato',vrate:'Rate',scoop:'Scoop',human:'Humanize',voices:'Voices',mapx:'Map X',mapy:'Map Y',lh:'Harmonic',ln:'Noise',lw:'Wavetable',ls:'Shaper',hcount:'Harmonics',oddeven:'Odd / even',wpos:'Wave offset',sdrive:'Shaper drive',
+    bdec:'Body decay',bbright:'Body brightness',rsize:'Room size'},
+  tip:{ma:'Model A: the trained network that turns pitch and loudness into tone. Our devices are rendered by Fortuan itself, so there is no licence question.',mb:'Model B: a second model to blend with A (None = only A). Blending mixes what the models decide, not the audio, so a half A, half B note is one sound.',
+    morph:'Morph: from Model A (0) to Model B (100).',oct:'Octave: moves the note up or down in whole octaves before the model hears it.',tune:'Tune: moves the note in semitones.',
+    breath:'Breath: the level of the noise layer (air, bow scrape, consonants) against the tone.',tone:'Brightness: tilts the harmonics toward the highs or the lows.',body:'Body: how much of a string or struck body rings along with the sound.',room:'Room: how much of the short room the model learned you hear.',
+    mix:'Mix: dry against Cortex (effect on an audio track).',level:'Level: the output level.',src:'Input: what gives Cortex its pitch and loudness. Audio is the sound on this track (or a microphone), MIDI is the notes, Sidechain is another track.',
+    lat:'Latency: Live follows your playing with as little delay as the note allows (a tracker needs about two periods of the note); Studio waits 40 ms for a steadier pitch and reports its delay to the song.',
+    low:'Low notes: lets Live also follow notes under about 150 Hz (bass). That costs up to 29 ms at 80 Hz, so it is off by default and Live stays under about 15 ms.',
+    gate:'Sensitivity: below this level the input counts as silence.',snap:'Snap to key: pulls the pitch toward the song\'s scale.',glide:'Glide: smooths the pitch over this time.',dyn:'Dynamics: scales the loudness curve (below 100 % is flatter).',
+    fshift:'Loudness shift: plays the model as if softer or louder, which changes the tone and not only the level.',vib:'Vibrato: how much vibrato grows on long notes.',vrate:'Rate: the vibrato speed.',scoop:'Scoop: how far notes slide up into their pitch.',
+    human:'Humanize: small random changes in timing and pitch, like a player.',voices:'Voices: how many notes can sound at once (up to 8).',mc:'Model C: a third model on the map.',md:'Model D: a fourth model on the map.',
+    mapx:'Map X: where the blend dot sits across the map of four models.',mapy:'Map Y: where the blend dot sits down the map of four models.',lh:'Harmonic layer level.',ln:'Noise layer level.',lw:'Wavetable layer level.',ls:'Shaper layer level.',
+    hcount:'Harmonics: how many partials the harmonic layer uses (fewer is lighter on the computer).',oddeven:'Odd / even: favours the odd or the even harmonics.',wpos:'Wave offset: moves through the model\'s learned waves.',sdrive:'Shaper drive: how hard the waveshaper is pushed.',
+    btype:'Body type: what rings along with the sound: a string, a bar, a bell, a glass or a plate.',bdec:'Body decay: how long the body rings.',bbright:'Body brightness.',rsize:'Room size: scales the learned room.'}};
+/* task CX-U2: parameters that cannot act (the engine lacks the layer, or the chosen model has none) are shown dimmed, never hidden */
+function crxV2(id){id=String(id||'');if(!id||id==='none')return null;if(/-v2(-light)?$/.test(id))return true;if(/^(proxima-beam|psy-bass|base)(-light)?$/.test(id))return false;return null}
+function crxDimSet(p){p=p||{};const s=new Set(),c=CRX.cap,add=(...a)=>a.forEach(k=>s.add(k));
+  if(c){if(!c.cortexIn)add('gate','snap','glide','lat','low');if(!c.cortexV2)add('lw','ls','wpos','sdrive','mapx','mapy','mc','md');if(!c.cortexBody)add('body','bdec','bbright','btype','room','rsize')}
+  const ids=[p.ma,p.mb,p.mc,p.md].filter(i=>i&&i!=='none');if(ids.length&&ids.every(i=>crxV2(i)===false))add('lw','ls','wpos','sdrive');if(crxV2(p.ma)===false)add('room','rsize');return s}
+const CRXR={type:'cortex',pfx:'cx',name:'Cortex',cat:'Pitch & voice',vw:640,grp:['Pitch & voice','#ff7ab6'],
+  desc:'A small trained network that turns pitch and loudness into the sound of an instrument. Sing, hum or play into it, or play it from notes',
+  hint:'Plays in 421Thalamus (the desktop app) · Model picks the instrument, Input where the pitch comes from',
+  logo:['#ff7ab6','#2a0f1d','<circle cx="12" cy="14" r="3.2" stroke-width="2"/><circle cx="12" cy="34" r="3.2" stroke-width="2"/><circle cx="24" cy="24" r="3.6" stroke-width="2"/><circle cx="36" cy="14" r="3.2" stroke-width="2"/><circle cx="36" cy="34" r="3.2" stroke-width="2"/><path d="M15 15.5L21 22M15 32.5L21 26M27 22L33 15.5M27 26L33 32.5" stroke-width="1.8"/>','CORTEX'],
+  icon:'<circle cx="5" cy="7" r="1.8"/><circle cx="5" cy="17" r="1.8"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="7" r="1.8"/><circle cx="19" cy="17" r="1.8"/><path d="M6.5 8l4 3M6.5 16l4-3M13.5 11l4-3M13.5 13l4 3"/>',
+  p:CRXS.p,lab:CRXS.lab,init:{src:'MIDI',ma:'proxima-beam',mb:'none',mc:'none',md:'none',lat:'Live',low:'Off',btype:'String'},
+  sel:[['ma','Model A',CRXOPT],['mb','Model B',CRXOPT],['mc','Model C',CRXOPT],['md','Model D',CRXOPT],['src','Input',[['MIDI','MIDI'],['Audio','Audio (microphone or track)'],['Sidechain','Sidechain']]],
+    ['lat','Latency',[['Live','Live'],['Studio','Studio']]],['low','Low notes',[['Off','Off'],['On','On']]],['btype','Body type',['String','Bar','Bell','Glass','Plate']]],
+  gI:[['mix','level'],['src']],glob:[['mix','level'],['src']],
+  sec:[['Model',['morph'],['ma','mb']],['Pitch',['oct','tune'],[]],['Tone',['breath','tone','body','room'],[]],
+    ['Tracking',['gate','snap','glide'],['lat','low']],['Loudness',['dyn','fshift'],[]],
+    ['Performer',['vib','vrate','scoop','human'],[]],['Voices',['voices'],[]],
+    ['Layers',['lh','ln','lw','ls'],[]],['Harmonics',['hcount','oddeven'],[]],['Wave and shaper',['wpos','sdrive'],[]],['Body',['bdec','bbright'],['btype']],['Space',['rsize'],[]],
+    ['Map',['mapx','mapy'],['mc','md']],['Train',[],[]]],
+  tabs:[['Sound',[['Model'],['Pitch','Tone'],['glob']],'Which instrument it is, and its pitch and tone'],['Input',[['Tracking'],['Loudness']],'Where the pitch and loudness come from, and how fast it follows'],
+    ['Performer',[['Performer'],['Voices']],'How notes get human: vibrato, scoops and the number of voices'],['Layers',[['Layers','Harmonics'],['Wave and shaper','Space'],['Body']],'The parts the sound is built from, the body and the room'],
+    ['Map',[['Map']],'Blend up to four models on a map'],['Train',[['Train']],'Make a model from your own recordings']],
+  fold0:['Performer','Voices','Layers','Harmonics','Wave and shaper','Body','Space','Map','Train'],tip:CRXS.tip,short:{},
+  pre:[{name:'Proxima beam',note:'The Proxima Centauri beam voice: a clean, glassy lead.',values:{ma:'proxima-beam',mb:'none'}},{name:'Psy bass',note:'Psy bass, an octave lower: a rolling bass.',values:{ma:'psy-bass',mb:'none',oct:-1}},
+    {name:'Beam to bass',note:'Half the beam, half the bass in one sound.',values:{ma:'proxima-beam',mb:'psy-bass',morph:50}},{name:'Base model',note:'The base model all the others start from.',values:{ma:'base',mb:'none'}},
+    {name:'Proxima beam v2',note:'The v2 beam: wavetable, shaper, room and a performer that plays vibrato and scoops.',values:{ma:'proxima-beam-v2',mb:'none',room:35}},{name:'Psy bass v2',note:'The v2 Psy bass an octave lower, with its room.',values:{ma:'psy-bass-v2',mb:'none',oct:-1,room:25}}],
+  defNote:'The Proxima beam model, played from notes.',rep:64,
+  key:I=>crxKey(I),paint:crxPaint};
+function crxKey(p){p=p||{};return[p.ma,p.mb,p.mc,p.md,p.morph,p.mapx,p.mapy,p.src,p.lat,p.low,crxReady()?1:0,CRXOPT.length,UI.crxOn===false?0:1].join(',')}
+/* the display: the model map (up to four models, the blend dot), a small network and a read-out row; drawn only when a shown value changed */
+function crxPaint(g,w,h,f,v,sc){const p=f.p||{},L=window.LOOK||{},T=L.tm||{},ink=T.inkD||L.ink||'#ececf1',mut=L.mut||'#9f9fab',un=L.unit||'#e8a255',pk='#ff7ab6',PI=Math.PI;
+  vbg(g,w,h,T.display||'#07080c');if(UI.crxOn===false)return;
+  const ready=crxReady(),mw=Math.round(w*.62),top=24,bot=h-(ready?40:44),mh=bot-top,mx=10,my=top;
+  /* the map field: faint grid, a contour ring around each model */
+  g.save();g.strokeStyle=ink;g.globalAlpha=.16;g.lineWidth=1;g.strokeRect(mx+.5,my+.5,mw-20,mh);
+  for(let i=1;i<4;i++){const x=mx+(mw-20)*i/4,y=my+mh*i/4;g.beginPath();g.moveTo(x,my);g.lineTo(x,my+mh);g.moveTo(mx,y);g.lineTo(mx+mw-20,y);g.stroke()}g.restore();
+  const Wd=mw-20,pos=[[0,0],[1,0],[0,1],[1,1]],ids=[p.ma,p.mb,p.mc,p.md],act=[];
+  for(let i=0;i<4;i++){const id=ids[i];if(!id||id==='none')continue;const X=mx+8+(Wd-16)*pos[i][0],Y=my+10+(mh-20)*pos[i][1];act.push([X,Y,id,i])}
+  g.save();for(const[X,Y,id,i]of act){for(let r=1;r<=3;r++){g.globalAlpha=.22/r;g.strokeStyle=pk;g.beginPath();g.arc(X,Y,6+r*9,0,2*PI);g.stroke()}
+    g.globalAlpha=.95;g.fillStyle=pk;g.beginPath();g.arc(X,Y,4,0,2*PI);g.fill();const nm=crxName(id);txt(g,'ABCD'[i]+' '+(nm.length>16?nm.slice(0,15)+'…':nm),X+(pos[i][0]?-8:8),Y+(pos[i][1]?-9:15),ink,9,pos[i][0]?'right':'left')}g.restore();
+  /* the blend dot: Morph between A and B on the top edge, or Map X/Y when a third or fourth model is on the map */
+  const four=(p.mc&&p.mc!=='none')||(p.md&&p.md!=='none');let bx,by;
+  if(four){bx=mx+8+(Wd-16)*(+p.mapx||0)/100;by=my+10+(mh-20)*(+p.mapy||0)/100}else{bx=mx+8+(Wd-16)*(+p.morph||0)/100;by=my+10}
+  if(act.length){g.save();g.globalAlpha=.9;g.strokeStyle=un;g.lineWidth=1.5;g.beginPath();g.arc(bx,by,7,0,2*PI);g.stroke();g.fillStyle=un;g.beginPath();g.arc(bx,by,2.5,0,2*PI);g.fill();g.restore()}
+  /* the network: 3 layers of dots and the lines between them, dim until the engine lights them */
+  const nx=mw+14,nw=w-nx-12,L3=[4,6,4],dots=[];g.save();
+  for(let l=0;l<3;l++){const col=[];for(let i=0;i<L3[l];i++)col.push([nx+nw*l/2,my+10+(mh-20)*(i+.5)/L3[l]]);dots.push(col)}
+  g.globalAlpha=.14;g.strokeStyle=ink;for(let l=0;l<2;l++)for(const a of dots[l])for(const b of dots[l+1]){g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke()}
+  g.globalAlpha=ready?.9:.35;g.fillStyle=ready?pk:ink;for(const c of dots)for(const d of c){g.beginPath();g.arc(d[0],d[1],2.6,0,2*PI);g.fill()}g.restore();
+  const src=p.src||'MIDI',lat=src==='MIDI'?'none (MIDI)':(p.lat==='Studio'?'about 50 ms':(p.low==='On'?'9 to 29 ms':'9 to 15 ms'));
+  txt(g,'Cortex · '+(act.length?act.map(a=>crxName(a[2])).join(' + '):'no model'),10,14,ink,10);txt(g,'Input '+src,w-10,14,mut,9,'right');
+  txt(g,'f0 —   loudness —',10,h-(ready?14:30),mut,9);txt(g,'delay '+lat,w-10,h-(ready?14:30),mut,9,'right');
+  if(!ready){g.fillStyle='rgba(7,8,12,.78)';g.fillRect(0,h-26,w,26);txt(g,'Cortex plays in 421Thalamus only: no sound here',w/2,h-14,'rgba(255,255,255,.9)',10.5,'center');txt(g,'The panel and its values are saved with the project.',w/2,h-4,'rgba(255,255,255,.6)',8.5,'center')}}
+/* the panel shows the web side as "playing" (it is silent on purpose) so the physical kit adds no second notice; the notice is Cortex's own */
+{const _f=fweIs;fweIs=function(ty){return ty==='cortex'||_f.apply(this,arguments)}}
+/* model menus: groups (Our devices / Shipped / Mine); a model that is not installed stays selectable so a project keeps its choice */
+{const _s=phiSel;phiSel=function(r,I,k){if(!r||r.type!=='cortex'||!/^m[abcd]$/.test(k))return _s.apply(this,arguments);
+  const s=r.sel.find(x=>x[0]===k),cur=String(I[k]==null?'none':I[k]),G=new Map(),all=crxModels();let h='<option value="none"'+(cur==='none'?' selected':'')+'>None</option>';
+  for(const m of all){if(!G.has(m.g))G.set(m.g,[]);G.get(m.g).push(m)}
+  for(const[g,L]of G)h+='<optgroup label="'+esc(g)+'">'+L.map(m=>'<option value="'+esc(m.id)+'"'+(cur===m.id?' selected':'')+'>'+esc(m.name)+'</option>').join('')+'</optgroup>';
+  if(cur!=='none'&&!all.some(m=>m.id===cur))h+='<option value="'+esc(cur)+'" selected>'+esc(cur)+' (not installed)</option>';
+  return'<label class="phisel" data-bk="'+k+'" title="'+esc(r.tip[k]||'')+'"><span>'+esc(s[1])+'</span><select data-phs="'+k+'" aria-label="'+esc(s[1])+'">'+h+'</select></label>'}}
+/* the Train page: a shell until the training helper exists (task CX-L3/CX-U3); nothing here is active */
+{const _p=phiPanel;phiPanel=function(r,t,I){const h=_p.apply(this,arguments);if(!r||r.type!=='cortex')return h;
+  const tr='<section class="phis crxtr" data-ps="Train"><span class="phih">Train your own model</span><div class="crxtb"><div class="crxdz">Drop 5 to 15 minutes of one instrument here, one voice at a time</div>'
+    +'<div class="crxst"><b>Not available yet.</b> The training helper comes in a later build. Models you make will appear under Mine in the model menus and are saved with the project.</div>'
+    +'<div class="crxrw"><select disabled aria-label="Start from"><option>Start from: Base model</option></select><button type="button" disabled>Train</button><button type="button" disabled>Listen now</button></div><div class="crxpb"><i></i></div></div></section>';
+  let o=h.replace(/<section class="phis" data-ps="Train">[\s\S]*?<\/section>/,tr);
+  for(const k of crxDimSet(I))o=o.replace('<div class="kn" data-c="fx:cx:'+k+'"','<div class="kn phoff" data-c="fx:cx:'+k+'"').replace('<label class="phisel" data-bk="'+k+'"','<label class="phisel phoff" data-bk="'+k+'"');
+  return o}}
+/* register: the effect (audio tracks), then the instrument (MIDI tracks); the instrument goes in the browser's Voice group, not Physical */
+try{if(typeof ND==='function'&&!FXDEF.cortex){
+  const R=CRXR,effPre=R.pre.map(q=>({name:q.name,note:q.note,values:Object.assign({src:'Audio'},q.values)}));
+  phyReg(Object.assign({},R,{init:Object.assign({},R.init,{src:'Audio'}),pre:effPre,defNote:'The Proxima beam model, following the sound on this track.',
+    sec:R.sec.filter(s=>s[0]!=='Train'),fold0:R.fold0.filter(n=>n!=='Train'),
+    vis:(p,q)=>{const m=p.src==='MIDI',D=crxDimSet(p);for(const k of['gate','snap','glide','dyn','fshift','lat','low']){const e=q(k);if(e)e.classList.toggle('phoff',m||D.has(k))}for(const k of['vib','vrate','scoop','human','voices']){const e=q(k);if(e)e.classList.toggle('phoff',!m)}
+      for(const k of D)if(!['gate','snap','glide','dyn','fshift','lat','low'].includes(k)){const e=q(k);if(e)e.classList.add('phoff')}},
+    key:f=>crxKey(f.p||{})+'|'+((f.p||{}).mix),paint:R.paint}));
+  phiReg(R);
+  try{PRESETS.cortex.cat='Voice';PRESETS.cortex.desc=R.desc+'. Plays in 421Thalamus (the desktop app).';
+    const P=IBG.find(x=>x[0]==='Physical');if(P)P[2]=P[2].filter(x=>x!=='cortex');let V=IBG.find(x=>x[0]==='Voice');if(!V){V=['Voice',typeof VXSAC==='string'?VXSAC:'#ff7ab6',[]];IBG.push(V)}if(!V[2].includes('cortex'))V[2].push('cortex')}catch(e){console.warn('task CX-U1 browser',e)}
+  Object.defineProperty(FXDESC,'cortex',{get:()=>R.desc+'. '+(crxReady()?'Plays in 421Thalamus.':'Plays in 421Thalamus only (the desktop app, View > Play Through 421Thalamus).'),enumerable:true,configurable:true});
+}}catch(e){console.warn('Fortuan Cortex',e)}
+/* no sound and no pretending: notes, the preview button and Render say the engine is not ready (once in 8 s) */
+function crxSay(){const now=performance.now();if(now-CRX.toastAt<8000)return;CRX.toastAt=now;try{toast('Cortex plays in 421Thalamus only (the desktop app, View > Play Through 421Thalamus), so there is no sound here.')}catch(e){}}
+{const _v=voiceOn;voiceOn=function(t,p,v){if(t&&phiOK(t.inst,'cortex')&&!crxReady()){crxSay();return{off(){}}}return _v.apply(this,arguments)}}
+fxin.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.phid [data-ip="play"]');if(!b||e.button)return;const t=curT();if(!t||!phiOK(t.inst,'cortex'))return;e.preventDefault();e.stopPropagation();
+  if(!crxReady()){crxSay();return}let h=null;try{h=voiceOn(t,60,.85)}catch(x){}const off=()=>{try{h&&h.off&&h.off()}catch(x){}};b.classList.add('on');const up=()=>{b.classList.remove('on');setTimeout(off,300);removeEventListener('pointerup',up);removeEventListener('pointercancel',up)};addEventListener('pointerup',up);addEventListener('pointercancel',up)},true);
+fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.phid [data-ip="play"],.phid [data-phb="render"]');if(!b)return;const t=curT();if(!t||!phiOK(t.inst,'cortex'))return;if(b.dataset.ip==='play'){e.stopPropagation();e.preventDefault();return}
+  if(!crxReady()){e.stopPropagation();e.preventDefault();crxSay()}},true);
+{const st=document.createElement('style');st.textContent=`.phid .crxtr{min-width:300px}.phid .crxtb{display:flex;flex-direction:column;gap:6px;padding-top:2px;max-width:420px}
+.phid .crxdz{border:1px dashed color-mix(in srgb,currentColor 28%,transparent);border-radius:7px;padding:12px 10px;font-size:10.5px;text-align:center;color:color-mix(in srgb,currentColor 55%,transparent)}
+.phid .crxst{font-size:10.5px;line-height:1.35;color:color-mix(in srgb,currentColor 72%,transparent)}.phid .crxst b{color:#ff9fcf}
+.phid .crxrw{display:flex;gap:6px;align-items:center}.phid .crxrw select{height:20px;font-size:11px;flex:1;min-width:0}.phid .crxrw button{height:22px;min-height:22px;font-size:11px;padding:0 10px;margin:0;opacity:.45}
+.phid .crxpb{height:4px;border-radius:2px;background:color-mix(in srgb,currentColor 12%,transparent)}.phid .crxpb>i{display:block;width:0;height:100%}
+.phid .phitabs>button.on{background:color-mix(in srgb,#ff7ab6 18%,transparent);border-color:color-mix(in srgb,#ff7ab6 60%,transparent);color:#ffb3d9}
+.phid .phiglob>.phih{color:#ff7ab6}.phid .phik>.phoff,.phid .phisel.phoff{opacity:.38}`;document.head.appendChild(st)}
+/* ===== end task CX-U1 ===== */
+/* ===== task CX-U2 (Ilja, 15 Dec 2026: "keep going until the whole device is finished"): the Cortex display driven by the engine's report, and the
+   deep section made honest. Report layout: docs/cortex-engine.md 'The display report' (64 numbers in "di" for the instrument, "dr" for the effect;
+   the page keeps the newest in PHYI.st / PHY.st because the Cortex device registers rep:64). Two views drawn in the device display's own canvas:
+   Map (the models' weights, the blend dot, the 24 report units) and Harmonics (64 harmonic bars, 16 noise bands, layer badges). The view is
+   t.inst.dview / fx.p.dview ('Map' or 'Harmonics', saved with the project, switched by the two small tabs drawn in the picture). No loop, timer or
+   canvas of its own: the paint runs from the frame batch (phiTick / the device draw), only when the report changed (the engine sends at most 30
+   a second while a voice sounds and nothing when idle) and never while the picture is scrolled away (cvVis). Off: UI.crxOn=false. ===== */
+const CRXD={ok:false,n:0,st:0,f0:0,ld:-100,lat:0,morph:0,harm:64,H:new Float32Array(64),N:new Float32Array(16),A:new Float32Array(24),fl:0,wdb:-100,sdb:-100,W:[1,0,0,0]};
+/* the report -> CRXD (in place, no garbage): bytes are packed 3 to a number (b0 + 256 b1 + 65536 b2), 0..255 */
+function crxDecode(v){const D=CRXD;D.ok=false;if(!v||v.length<51||v[0]!==1)return null;const B=i=>((v[i]|0)&16777215);
+  D.n=v[2]|0;D.st=v[1]|0;D.f0=+v[3]||0;D.ld=+v[4];D.lat=+v[5]||0;D.morph=+v[6]||0;D.harm=Math.max(0,Math.min(64,v[7]|0));
+  for(let i=0;i<64;i++)D.H[i]=((B(8+(i/3|0))>>(8*(i%3)))&255)/255;
+  for(let i=0;i<16;i++)D.N[i]=((B(30+(i/3|0))>>(8*(i%3)))&255)/255;
+  for(let i=0;i<24;i++)D.A[i]=((B(36+(i/3|0))>>(8*(i%3)))&255)/255;
+  D.fl=v[44]|0;D.wdb=+v[45];D.sdb=+v[46];for(let i=0;i<4;i++)D.W[i]=Math.max(0,+v[47+i]||0);D.ok=true;return D}
+const CRXNN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function crxNote(f){if(!(f>20))return'';const x=69+12*Math.log2(f/440),m=Math.round(x),c=Math.round((x-m)*100);return CRXNN[((m%12)+12)%12]+(Math.floor(m/12)-1)+' '+(c>=0?'+':'')+c+'c'}
+const CRXTAB={w:300,h:172,r:[[0,0,0,0],[0,0,0,0]]};
+function crxKey2(p){p=p||{};return crxKey(p)+','+(p.dview==='Harmonics'?1:0)+','+(CRX.cap?(CRX.cap.cortexIn?1:0)+''+(CRX.cap.cortexV2?1:0)+(CRX.cap.cortexBody?1:0):'x')}
+function crxPaint2(g,w,h,f,v,sc){const p=f.p||{},L=window.LOOK||{},T=L.tm||{},ink=T.inkD||L.ink||'#ececf1',mut=L.mut||'#9f9fab',un=L.unit||'#e8a255',pk='#ff7ab6',PI=Math.PI;
+  vbg(g,w,h,T.display||'#07080c');if(UI.crxOn===false)return;
+  const ready=crxReady(),D=ready?crxDecode(v):null,live=!!(D&&D.n>0),view=p.dview==='Harmonics'?1:0,top=26,bot=h-(ready?36:44),mh=bot-top,mx=10;
+  const ids=[p.ma,p.mb,p.mc,p.md],name=ids.map(i=>(!i||i==='none')?'':crxName(i)),act=ids.filter(i=>i&&i!=='none');
+  /* header: title, then the two view tabs (the hit boxes are kept for the click) */
+  txt(g,'Cortex · '+(act.length?name.filter(Boolean).slice(0,2).join(' + ')+(act.length>2?' +'+(act.length-2):''):'no model'),mx,14,ink,10);
+  {const lab=['Map','Harmonics'],wd=[30,56];let x=w-8;for(let k=1;k>=0;k--){x-=wd[k];CRXTAB.r[k]=[x,3,x+wd[k],19];
+    g.save();g.globalAlpha=k===view?.95:.35;g.strokeStyle=k===view?pk:ink;g.lineWidth=1;g.beginPath();g.roundRect(x+.5,3.5,wd[k]-1,15,7);g.stroke();if(k===view){g.globalAlpha=.14;g.fillStyle=pk;g.fill()}g.restore();
+    txt(g,lab[k],x+wd[k]/2,14,k===view?ink:mut,9,'center');x-=4}CRXTAB.w=w;CRXTAB.h=h}
+  /* weights of the four models: from the report, or worked out from the values (Morph, or the map when a third or fourth model is on it) */
+  const W=[1,0,0,0];if(D){for(let i=0;i<4;i++)W[i]=D.W[i]}else{const four=(p.mc&&p.mc!=='none')||(p.md&&p.md!=='none'),mxv=four?(+p.mapx||0)/100:(+p.morph||0)/100,myv=four?(+p.mapy||0)/100:0;
+    W[0]=(1-mxv)*(1-myv);W[1]=mxv*(1-myv);W[2]=(1-mxv)*myv;W[3]=mxv*myv}
+  if(!view){
+    const mw=Math.round(w*.62),Wd=mw-20,pos=[[0,0],[1,0],[0,1],[1,1]];
+    g.save();g.strokeStyle=ink;g.globalAlpha=.16;g.lineWidth=1;g.strokeRect(mx+.5,top+.5,Wd,mh);
+    for(let i=1;i<4;i++){const x=mx+Wd*i/4,y=top+mh*i/4;g.beginPath();g.moveTo(x,top);g.lineTo(x,top+mh);g.moveTo(mx,y);g.lineTo(mx+Wd,y);g.stroke()}g.restore();
+    const P=pos.map(q=>[mx+8+(Wd-16)*q[0],top+10+(mh-20)*q[1]]);let bx=0,by=0,sw=0;
+    g.save();for(let i=0;i<4;i++){const id=ids[i];if(!id||id==='none')continue;const X=P[i][0],Y=P[i][1],wt=W[i];
+      for(let r=1;r<=3;r++){g.globalAlpha=(.12+.3*wt)/r;g.strokeStyle=pk;g.beginPath();g.arc(X,Y,6+r*9,0,2*PI);g.stroke()}
+      g.globalAlpha=.4+.55*wt;g.fillStyle=pk;g.beginPath();g.arc(X,Y,3.5+2.5*wt,0,2*PI);g.fill();
+      const nm=crxName(id);txt(g,'ABCD'[i]+' '+(nm.length>14?nm.slice(0,13)+'…':nm)+(D&&wt>0?' '+Math.round(wt*100)+'%':''),X+(pos[i][0]?-8:8),Y+(pos[i][1]?-9:15),ink,9,pos[i][0]?'right':'left')}g.restore();
+    for(let i=0;i<4;i++){if(!ids[i]||ids[i]==='none')continue;bx+=P[i][0]*W[i];by+=P[i][1]*W[i];sw+=W[i]}
+    if(sw>0){bx/=sw;by/=sw;g.save();g.globalAlpha=.9;g.strokeStyle=un;g.lineWidth=1.5;g.beginPath();g.arc(bx,by,7,0,2*PI);g.stroke();g.fillStyle=un;g.beginPath();g.arc(bx,by,2.5,0,2*PI);g.fill();g.restore()}
+    /* the 24 report units: 3 columns of 8, size and glow by activation; dim and still until a note sounds */
+    const nx=mw+16,nw=w-nx-14;g.save();g.fillStyle=live?pk:ink;
+    for(let c=0;c<3;c++)for(let r=0;r<8;r++){const a=D?D.A[c*8+r]:0,X=nx+nw*c/2,Y=top+8+(mh-16)*(r+.5)/8;g.globalAlpha=live?.18+.82*a:.2;g.beginPath();g.arc(X,Y,1.6+(live?2.4*a:.6),0,2*PI);g.fill()}g.restore();
+    txt(g,'units',nx+nw/2,top+mh+9,mut,8,'center');
+  }else{
+    const x0=mx,x1=w-mx,bw=(x1-x0)/64,hh=Math.round(mh*.66),nh=mh-hh-14,yb=top+hh;
+    txt(g,'Harmonics',x0,top-1,mut,8);if(live)txt(g,D.harm+' in use',x1,top-1,mut,8,'right');
+    g.save();g.strokeStyle=ink;g.globalAlpha=.14;g.lineWidth=1;g.beginPath();g.moveTo(x0,yb+.5);g.lineTo(x1,yb+.5);g.stroke();g.restore();
+    g.save();for(let i=0;i<64;i++){const a=live?D.H[i]:0,hgt=Math.max(1,a*(hh-3));g.globalAlpha=live?(i<D.harm?.9:.3):.16;g.fillStyle=live?(i%2===0?pk:'#ffa3cf'):ink;g.fillRect(x0+i*bw+.5,yb-hgt,Math.max(1,bw-1),hgt)}g.restore();
+    txt(g,'Noise',x0,yb+11,mut,8);const nb=(x1-x0)/16;
+    g.save();for(let i=0;i<16;i++){const a=live?D.N[i]:0,hgt=Math.max(1,a*(nh-2));g.globalAlpha=live?.85:.16;g.fillStyle=live?un:ink;g.fillRect(x0+i*nb+1,yb+14+nh-hgt,Math.max(1,nb-2),hgt)}g.restore();
+    if(!live)txt(g,ready?'Play a note to see its harmonics':'Harmonics show here when a note sounds',w/2,top+hh*.45,mut,9.5,'center')}
+  /* read-outs: pitch and loudness of the newest voice, the layer badges, the delay */
+  const src=p.src||'MIDI',lat=live&&D.lat>0?D.lat.toFixed(1)+' ms':(src==='MIDI'?'none (MIDI)':(p.lat==='Studio'?'about 50 ms':(p.low==='On'?'9 to 29 ms':'9 to 15 ms')));
+  const y1=h-(ready?14:30);
+  txt(g,live&&D.f0>0?'f0 '+D.f0.toFixed(1)+' Hz  '+crxNote(D.f0)+'   '+(D.ld>-99?D.ld.toFixed(0)+' dB':''):'f0 —   loudness —',mx,y1,live?ink:mut,9);
+  txt(g,'delay '+lat,w-mx,y1,mut,9,'right');
+  if(ready){let b='';if(D){if(D.fl&1)b+='v2  ';if(D.fl&2)b+='performer  ';if(D.fl&4)b+='wave '+Math.round(D.wdb)+' dB  ';if(D.fl&8)b+='shaper '+Math.round(D.sdb)+' dB'}
+    txt(g,b||(src==='MIDI'?'Input MIDI':'Input '+src),mx,h-3,mut,8.5)}
+  if(!ready){g.fillStyle='rgba(7,8,12,.78)';g.fillRect(0,h-26,w,26);txt(g,'Cortex plays in 421Thalamus only: no sound here',w/2,h-14,'rgba(255,255,255,.9)',10.5,'center');txt(g,'The panel and its values are saved with the project.',w/2,h-4,'rgba(255,255,255,.6)',8.5,'center')}}
+/* take the new paint and key over: the instrument panel (CRXR) and the device (PHY.reg, which the frame batch reads) */
+CRXR.paint=crxPaint2;CRXR.key=I=>crxKey2(I);try{const q=PHY.reg.cortex;if(q){q.paint=crxPaint2;q.key=f=>{const p=f&&f.p&&typeof f.p==='object'?f.p:(f||{});return crxKey2(p)+'|'+p.mix};q.rep=64}}catch(e){console.warn('task CX-U2',e)}
+CRX_HOOKS.report=()=>CRXD.ok?CRXD:null;
+/* the two view tabs: a press on the picture inside a tab's box switches the view (event only, nothing runs between presses) */
+fxin.addEventListener('pointerdown',e=>{if(e.button||UI.crxOn===false)return;const cv=e.target.closest&&e.target.closest('canvas');if(!cv)return;let I=null;
+  if(cv.classList.contains('phiviz')){const t=S.tracks.find(x=>String(x.id)===cv.dataset.pht);if(t&&phiOK(t.inst,'cortex'))I=t.inst}
+  else{const D=cv.closest('.dev.phdev'),f=D&&phyOfD(D);if(f&&f.type==='cortex')I=f.p}
+  if(!I)return;if(!cv.clientWidth||!cv.clientHeight)return;const x=e.offsetX/cv.clientWidth*CRXTAB.w,y=e.offsetY/cv.clientHeight*CRXTAB.h;
+  for(let k=0;k<2;k++){const b=CRXTAB.r[k];if(x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]){e.preventDefault();e.stopPropagation();const nv=k?'Harmonics':'Map';if((I.dview||'Map')!==nv){I.dview=nv;changed(false)}return}}},true);
+/* ===== end task CX-U2 ===== */
 /* ===== task MTC (Ilja, 14 Dec 2026, benchmark B1 v1.371, fixes 5 to 11: main-thread cost at Heavy) =====
    Same look and behaviour, less work on the page's main thread. UI.mtc=false switches all of it off, UI.mtc<Part>=false one part. */
 window.MTC={on:k=>{try{return UI.mtc!==false&&UI['mtc'+k]!==false}catch(e){return true}},
@@ -75652,6 +75892,103 @@ const ISL={a:false,ms:0,n:0,card:null,
  '';document.head.appendChild(st)}
 try{ISL.init()}catch(e){console.error('ISL',e)}
 /* ===== end task ISL ===== */
+/* ===== task MXO (Ilja, 15 Dec 2026: "Can we do all of those?", the seven Mixer speed-ups) =====
+   Opening the Mixer and playing with it open were the slowest steps of benchmark B1. Measured headless (Heavy song, 64 tracks, playing):
+   one open ran the size fit 8 times, and each fit restyled the whole Mixer (~6,500 elements) twice, because the sizes (--fh, --sh,
+   --fxh, --mxzTop) were custom properties on .mxs that every element inside inherits; then the light engine relit all 64 strips.
+   1+2. Off-screen strips are put to sleep (class mxoOff: content-visibility hidden, so the browser skips their style, layout and paint,
+        and the light engine leaves them out of the Mixer room). They wake as they scroll into view (one strip of margin each side).
+        The look of what is on screen is unchanged. UI.mxoCull=false = old.
+   2b.  The size values live in one small style sheet on the elements that use them (.fwrap, .slot, .mxi, master) instead of on .mxs (and --msq/--msqh of the square pictures instead of on #mixWin), so
+        a fit restyles ~200 elements, not ~6,500. Code reading or writing ms.style '--fh' etc. keeps working (the .mxs style object
+        answers from the sheet). UI.mxoVar=false = old (takes effect at the next Mixer open).
+   3.   The light engine relights only the Mixer's rooms when the Mixer changes size (it relit every room of the app 5 times per open).
+   Part 2 (playing with the Mixer open):
+   1b.  A fader moved by automation relit the whole Mixer room ~10 times a second (each move of its cap). Now at most once a second
+        while it moves, and once when it rests (task OMT's rest pass); a fader you hold relights at once. UI.mxoCap=false = old.
+   3.   Strip pictures and level bars of the other strips draw at most 30 times a second (no in-between frames); the selected strip and
+        the master keep the full rate. UI.mxoRate=false. The pan stereoscope lives only on the selected strip (the master has its own
+        scope); the other strips' stereoscope screens are cleared once and stay still. UI.mxoSse=false.
+   4.   The effects lists' screen light (lspMxScr) is worked out only when a list, its size or the awake strips changed, and never for
+        sleeping strips (it read every slot of all 64 strips after each Mixer relight). UI.mxoScr=false.
+   5.   Cables off: no cable list is worked out on each change and no cable geometry is measured. UI.mxoCab=false.
+   6.   The headroom Guard read-out on the master redraws at most 10 times a second (it ran on every change). UI.mxoHg=false.
+   7.   Level wells: below Full effects (Performance stop Optimised or lower) the wells are flat (no level-lit walls); in Full effects
+        they keep their light. UI.mxoWell=false.
+   Wrapped functions declared inside a block (omtCapSkip and others) are also set on window, where callers in other blocks look.
+   UI.mxoX=false = all of task MXO off. Counters: MXO_HOOKS.n(). */
+const MXO={v:{},st:null,n:{fit:0,cull:0,wake:0,sleep:0,capLet:0,capHeld:0,full:0,few:0,scrSkip:0,scrRun:0,cabSkip:0,hgSkip:0},sl:0,capT:0,rt:0,few:null,fewK:null,fewS:null,hgT:0,hgP:0,cabWas:false,flat:null};
+function mxoOn(k){return UI.mxoX!==false&&(!k||UI['mxo'+k]!==false)}
+const MXO_K={'--fh':'#mixWin .mxs .mxf .fwrap','--sh':'#mixWin .mxs .mxi .slot','--fxh':'#mixWin .mxs .mxi','--mxzTop':'#mixWin .mxs>.mx.master'},
+ MXO_KW={'--msq':'#mixWin .mx:not(.master) .mxv','--msqh':'#mixWin .mx:not(.master) .mxv'},MXO_SEL=Object.assign({},MXO_K,MXO_KW);
+/* one small sheet per value: changing --fh restyles only the fader wraps, not the slots or pictures */
+function mxoCss(){for(const k in MXO_SEL){let e=MXO.st&&MXO.st[k];const v=MXO.v[k],t=v?'html body '+MXO_SEL[k]+'{'+k+':'+v+'}':'';
+  if(!e){if(!t)continue;MXO.st=MXO.st||{};e=MXO.st[k]=document.createElement('style');e.id='mxoVar'+k.slice(2)}if(!e.isConnected)document.head.appendChild(e);if(e.textContent!==t)e.textContent=t}}
+function mxoVarHook(el,K){if(!el||el._mxoV)return;el._mxoV=1;const st=el.style,set=st.setProperty,get=st.getPropertyValue,rem=st.removeProperty;
+  st.setProperty=function(k,v,p){if(k in K){v=v==null?'':String(v);if(!v){if(k in MXO.v){delete MXO.v[k];mxoCss()}return}if(MXO.v[k]!==v){MXO.v[k]=v;mxoCss()}return}return set.call(this,k,v,p)};
+  st.getPropertyValue=function(k){if(k in K)return MXO.v[k]||'';return get.call(this,k)};
+  st.removeProperty=function(k){if(k in K){const o=MXO.v[k]||'';if(k in MXO.v){delete MXO.v[k];mxoCss()}return o}return rem.call(this,k)}}
+function mxoHook(ms){if(!ms||ms._mxo)return;ms._mxo=1;
+  if(mxoOn('Var')){mxoVarHook(ms,MXO_K);mxoVarHook(ms.closest('#mixWin'),MXO_KW)}
+  ms.addEventListener('scroll',()=>{MXO.sl=ms.scrollLeft;mxoCull(ms,true)},{passive:true})}
+/* which strips are on screen: exact (offsets, after a fit or on scroll) or, before the first layout, an estimate from the saved scroll and the screen width */
+function mxoCull(ms,exact){if(!ms)return;const S0=ms.querySelectorAll(':scope>.mx[data-id]:not(.master)');
+  if(!mxoOn('Cull')){for(const e of S0)if(e.classList.contains('mxoOff'))e.classList.remove('mxoOff');return}
+  MXO.n.cull++;const w=ms.closest('#mixWin'),cmp=!!(w&&w.classList.contains('mxcmp'));let L,R;
+  if(exact){L=ms.scrollLeft;R=L+ms.clientWidth}else{L=MXO.sl||0;R=L+innerWidth/(ZOOM||1)}
+  const pw=(cmp?46:(mxsO().w||96))+4;
+  for(let i=0;i<S0.length;i++){const e=S0[i];let x0,x1;if(exact){x0=e.offsetLeft;x1=x0+e.offsetWidth}else{x0=8+i*pw;x1=x0+pw}
+    const off=x1<L-pw||x0>R+pw;if(off!==e.classList.contains('mxoOff')){e.classList.toggle('mxoOff',off);MXO.n[off?'sleep':'wake']++}}}
+function mxoRoom(){try{const r=window.LSP_HOOKS&&LSP_HOOKS.roomOf&&LSP_HOOKS.roomOf('#mixWin .mxs');if(r){const c=mxoOn('Cull')?'.mx.mxoOff':'';if(r.cull!==c){r.cull=c;LSP_HOOKS.touch&&LSP_HOOKS.touch(document.querySelector('#mixWin .mxs'))}}}catch(e){}}
+{const st=document.createElement('style');st.id='mxoCss';st.textContent='html body #mixWin .mxs>.mx.mxoOff{content-visibility:hidden}';document.head.appendChild(st)}
+{const _f=mxFit;mxFit=function(){if(!mxoOn())return _f.apply(this,arguments);const w=document.getElementById('mixWin'),ms=w&&!w.hidden&&w.querySelector('.mxs');
+  if(ms){mxoHook(ms);if(!ms._mxoC){ms._mxoC=1;mxoCull(ms,false);mxoRoom()}}MXO.n.fit++;const r=_f.apply(this,arguments);
+  if(ms&&ms.isConnected)try{mxoCull(ms,true)}catch(e){console.error('task MXO',e)}return r}}
+{const _r=renderMixer;renderMixer=function(){const r=_r.apply(this,arguments);if(mxoOn()){const ms=document.querySelector('#mixWin .mxs');if(ms)mxoHook(ms)}return r}}
+/* the strips' overhang checks (task UF ufMxOver, task MSQ msqSlack) read every child of every strip, which woke every sleeping strip.
+   Strips built the same way (same children, same number of slots and sends) measure the same, so only the awake strips plus one strip
+   of each other build are read (a sleeping one is laid out on its own for that read, nothing else wakes) */
+function mxoSig(mx){let k='';for(const c of mx.children)k+=c.tagName+'.'+c.className+':'+c.childElementCount+(c.classList.contains('mxi')?'/'+c.getElementsByClassName('slot').length:'')+'|';return k}
+function mxoMeasured(ms){const all=ms.querySelectorAll(':scope>.mx[data-id]:not(.master)'),seen=new Set(),out=[],late=[];
+  for(const e of all){if(e.classList.contains('mxoOff'))late.push(e);else{seen.add(mxoSig(e));out.push(e)}}
+  for(const e of late){const k=mxoSig(e);if(!seen.has(k)){seen.add(k);out.push(e)}}return out}
+function mxoOver(ms,z){let n=-1e9;for(const mx of mxoMeasured(ms)){const r=mx.getBoundingClientRect(),pb=parseFloat(getComputedStyle(mx).paddingBottom)||0;
+    for(const c of mx.children){if(!c.offsetParent&&getComputedStyle(c).display==='none')continue;const p=getComputedStyle(c).position;if(p==='absolute'||p==='fixed')continue;n=Math.max(n,(c.getBoundingClientRect().bottom-(r.bottom-pb*z))/z)}}return n}
+{const _o=ufMxOver;ufMxOver=function(ms){if(!mxoOn('Cull')||!ms||!ms.querySelector(':scope>.mx.mxoOff'))return _o.apply(this,arguments);const n=mxoOver(ms,ZOOM||1);return n===-1e9?0:Math.max(0,n)}}
+{const _s=msqSlack;msqSlack=function(ms){if(!mxoOn('Cull')||!ms||!ms.querySelector(':scope>.mx.mxoOff'))return _s.apply(this,arguments);const n=mxoOver(ms,ZOOM||1);return n===-1e9?0:-n}}
+/* the light engine relit every room (track headers ~80 ms each at Heavy) whenever any room changed size; the Mixer floats over the others,
+   so its resizes (5 while it opens) relight only the Mixer's own rooms. UI.mxoLro=false = old */
+function mxoRoMix(ents,rooms){if(!mxoOn('Lro')||!ents||!ents.length)return null;const w=document.getElementById('mixWin');if(!w)return null;
+  for(const en of ents)if(!w.contains(en.target))return null;return rooms.filter(r=>r.el&&r.el.isConnected&&w.contains(r.el))}
+/* 1b: automated fader caps */
+{const _c=omtCapSkip;omtCapSkip=function(el,room){if(!mxoOn('Cap')||!el||!el.closest||!el.closest('#mixWin')||lfMxDrag)return _c.apply(this,arguments);
+  const now=performance.now();if(now-MXO.capT>=1000){MXO.capT=now;MXO.n.capLet++;return _c.apply(this,arguments)}
+  MXO.n.capHeld++;try{OMT.cap.add([el,room]);clearTimeout(OMT.capT);OMT.capT=setTimeout(omtCapRest,400)}catch(e){}return true};if(window.omtCapSkip===_c)window.omtCapSkip=omtCapSkip}
+/* 3: the other strips at most 30 a second, only on the frames that draw everything (even frames), while playing */
+function mxoFew(){const all=MXV;if(MXO.fewK!==all||MXO.fewS!==selT){MXO.few=all.filter(cv=>{const id=cv.dataset.id;return id==='master'||id===selT});MXO.fewK=all;MXO.fewS=selT}return MXO.few}
+{const _d=drawMixer;drawMixer=function(){if(!mxoOn())return _d.apply(this,arguments);
+  {const w=document.getElementById('mixWin');if(w){const fl=mxoOn('Well')&&pmEff()<3;if(MXO.flat!==fl||w.classList.contains('mxoFlat')!==fl){MXO.flat=fl;w.classList.toggle('mxoFlat',fl)}}}
+  if(!mxoOn('Rate')||!MXV||!(play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0)))return _d.apply(this,arguments);
+  const now=performance.now();if(!(FRN%2)&&now-MXO.rt>=25){MXO.rt=now;MXO.n.full++;return _d.apply(this,arguments)}
+  const all=MXV,few=mxoFew();MXO.n.few++;MXV=few;try{return _d.apply(this,arguments)}finally{if(MXV===few)MXV=all}}}
+{const st=document.createElement('style');st.id='mxoCss2';st.textContent='html body #mixWin.mxoFlat .mxf .fm>i.lspWw{display:none!important}';document.head.appendChild(st)}
+/* 3: stereoscope only on the selected strip */
+{const _s=sseMxCv;sseMxCv=function(p){if(!mxoOn('Sse'))return _s.apply(this,arguments);const mx=p&&p.closest&&p.closest('.mx[data-id]');
+  if(mx&&mx.dataset.id!==selT){if(p._mxoCl!==1){const g=_s.apply(this,arguments);if(g)try{sseClear(g)}catch(e){}p._mxoCl=1}return null}p._mxoCl=0;return _s.apply(this,arguments)};if(window.sseMxCv===_s)window.sseMxCv=sseMxCv}
+/* 4: the effects lists' screen light: skipped when nothing it reads can have changed */
+function mxoScrSame(r,fx,w){if(!mxoOn('Scr'))return false;let k=w.className+'|'+(MXO.v['--fxh']||'')+'|'+(MXO.v['--sh']||'')+'|'+(r.cull||'')+'|'+(typeof ZOOM!=='undefined'?ZOOM:1)+'|'+(fx.clientWidth|0);
+  for(const m of fx.querySelectorAll('.mxi')){const st=m.parentElement;if(r.cull&&m.closest(r.cull)){k+='z';continue}k+='#'+(st?st.dataset.id+st.className+(st.getAttribute('style')||''):'');for(const sl of m.children)k+=sl.className+(sl.dataset.fid||'')+',';}
+  if(r._mxoScr===k){MXO.n.scrSkip++;return true}r._mxoScr=k;MXO.n.scrRun++;return false}
+/* 5: cables off = no cable list and no cable geometry */
+{const _cc=cabChanged;cabChanged=function(){if(!mxoOn('Cab')||cabOn())return _cc.apply(this,arguments);const w=document.getElementById('mixWin');if(!w||w.hidden)return;const T=CAB.rT;
+  if(!T||T.length!==S.tracks.length||S.tracks.some((t,i)=>t!==T[i]))return _cc.apply(this,arguments);MXO.n.cabSkip++};if(window.cabChanged===_cc)window.cabChanged=cabChanged}
+{const _cd=cabDraw;cabDraw=function(){const on=cabOn();if(!mxoOn('Cab')||on||MXO.cabWas){MXO.cabWas=on;return _cd.apply(this,arguments)}
+  const w=document.getElementById('mixWin');if(w&&w.classList.contains('mxcab'))w.classList.remove('mxcab');if(w&&w.querySelector('.mxs>svg.cabs'))return _cd.apply(this,arguments);MXO.n.cabSkip++};if(window.cabDraw===_cd)window.cabDraw=cabDraw}
+/* 6: the Guard read-out at most 10 a second */
+{const _h=mdHgPaint;mdHgPaint=function(){if(!mxoOn('Hg'))return _h.apply(this,arguments);const now=performance.now();if(now-MXO.hgT>=100){MXO.hgT=now;return _h.apply(this,arguments)}
+  MXO.n.hgSkip++;if(!MXO.hgP)MXO.hgP=setTimeout(()=>{MXO.hgP=0;MXO.hgT=performance.now();try{_h()}catch(e){}},Math.max(10,100-(now-MXO.hgT)))};if(window.mdHgPaint===_h)window.mdHgPaint=mdHgPaint}
+window.MXO_HOOKS={scrSame:mxoScrSame,roMix:mxoRoMix,n:()=>Object.assign({},MXO.n,{v:Object.assign({},MXO.v),off:document.querySelectorAll('#mixWin .mx.mxoOff').length}),cull:mxoCull};
+/* ===== end of task MXO ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
@@ -75911,7 +76248,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
      by angle, so there is no seam), never on the controls themselves; glass shows the lamp mirrored instead and keeps shadows fainter and crisper. */
 (function lspLight(){const G='var(--lspC,var(--lfGlow,var(--tm-accent,#4c8dff)))',mix=(p,w)=>'color-mix(in srgb,'+(w?'color-mix(in srgb,'+G+' '+(100-w)+'%,#fff)':G)+' '+Math.max(0,+p).toFixed(1)+'%,transparent)',
  grp=['.seg','.abt','.etm','.ndtb','.eqty'],GRP=grp.join(','),LIT=grp.map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(','),
- LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst,#hdrin .lfpw:not(.lfpf)',-2]/* task LSP 29: the track pan (arc + stereo field) is a sunk-in screen too */,['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm,#hdrin .vm',-1.5],['#tr .mpat',-1.5]/* task LSP MX 2: the metronome's beat screen, no grain in it */,['#mixWin .mx .mxi',-2]/* task LSP MX: the effects box is a screen sunk into the channel */,['#mixWin .mxf .fm',-2]/* task MXQ (9 Dec): the Mixer's level bars (and the slot they sit in) are sunk in, no grain inside *//* task LSP 4: a level meter is a sunk-in light of its own; task LSP 22: also the track header's meter (.vm), so no grain lies inside it */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
+ LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',0],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst,#hdrin .lfpw:not(.lfpf)',-2]/* task LSP 29: the track pan (arc + stereo field) is a sunk-in screen too */,['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm,#hdrin .vm',-1.5],['#tr .mpat',-1.5]/* task LSP MX 2: the metronome's beat screen, no grain in it */,['#mixWin .mx .mxi',-2]/* task LSP MX: the effects box is a screen sunk into the channel */,['#mixWin .mxf .fm',-2]/* task MXQ (9 Dec): the Mixer's level bars (and the slot they sit in) are sunk in, no grain inside *//* task LSP 4: a level meter is a sunk-in light of its own; task LSP 22: also the track header's meter (.vm), so no grain lies inside it */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
  LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
  REACH=92,LAM=30,HL=14,HSZ=20,HLAM=22,SELX=2,RIMEL='.hdr .ms>.pic',st=document.createElement('style'),
  GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM,#mBtn.clfA,#mBtn.clfB',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',TINT='.lnb.on,.aapP.on',
@@ -75958,7 +76295,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  [0,90,180,270].forEach((az,i)=>{const m='var(--m),'+lobe((az+270)%360);css+='.lspL .lspG>b:nth-child('+(i+1)+'){background-image:'+tile(az)+';-webkit-mask-image:'+m+';mask-image:'+m+';-webkit-mask-composite:source-in;mask-composite:intersect}'});
  st.textContent=css;document.head.appendChild(st);
  let tA=0,tB=0;const seen=new WeakSet();
- window.LSP_HOOKS=Object.assign(window.LSP_HOOKS||{},{material(sel,kind){LSP_MAT.unshift([kind==='glass'?'glass':'matte',sel]);lspDirty()},relief(sel,h){LSP_MAP.unshift([sel,+h||0]);RCV=LSP_MAP.map(m=>m[0]).join(',');lspDirty()},map:()=>LSP_MAP.map(m=>m.slice()),refresh(){lspDirty()},touch(el){/* task OMT: a lamp of one room relights that room only */if(el&&el.nodeType===1&&UI.omtLsp!==false){const r=ROOMS.find(q=>{const f=document.querySelector(q.sel);return !!f&&f.contains(el)});if(r){lspSoon(r);return}}lspSoon()},room(o){/* task P1P: a room of another lane (a window of its own) */if(o&&o.sel&&!ROOMS.some(r=>r.sel===o.sel))ROOMS.push(o);lspDirty()}});
+ window.LSP_HOOKS=Object.assign(window.LSP_HOOKS||{},{material(sel,kind){LSP_MAT.unshift([kind==='glass'?'glass':'matte',sel]);lspDirty()},relief(sel,h){LSP_MAP.unshift([sel,+h||0]);RCV=LSP_MAP.map(m=>m[0]).join(',');lspDirty()},map:()=>LSP_MAP.map(m=>m.slice()),refresh(){lspDirty()},touch(el){/* task OMT: a lamp of one room relights that room only */if(el&&el.nodeType===1&&UI.omtLsp!==false){const r=ROOMS.find(q=>{const f=document.querySelector(q.sel);return !!f&&f.contains(el)});if(r){lspSoon(r);return}}lspSoon()},roomOf(sel){/* task MXO: a room's settings object (cull) */return ROOMS.find(r=>r.sel===sel)||null},room(o){/* task P1P: a room of another lane (a window of its own) */if(o&&o.sel&&!ROOMS.some(r=>r.sel===o.sel))ROOMS.push(o);lspDirty()}});
  let RCV=LSP_MAP.map(m=>m[0]).join(',');
  /* task LSP 8: is this button lit, and in which colour? Read from its own paint (first colour of its gradient, else its background); kept per button until its class changes */
  const paint=new WeakMap(),SHP=new WeakMap();let epoch=0;
@@ -75995,11 +76332,11 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  function lspGrad(L,R,a,w,reach,k){/* one lamp seen from one box: full strength over the lamp itself, then an exponential fall */
   const rx=L.w/2+reach,ry=L.h/2+reach,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));let s='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+(L.x+L.w/2-R.x).toFixed(1)+'px '+(L.y+L.h/2-R.y).toFixed(1)+'px,'+mix(a,w)+' '+(c0*100).toFixed(1)+'%';
   for(const u of [.15,.3,.45,.6,.8])s+=','+mix(a*Math.exp(-(k||3.4)*u),w)+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return s+',transparent 100%)'}
- function lspRoom(room){const fx=document.querySelector(room.sel);if(!fx)return;if(fx.classList.contains('uvz')&&room.lay&&room.lay.isConnected)return;/* task LSP 25: a pinch holds the header; its lights follow the rows (lspUv) */if(room.el!==fx){room.el=fx;room.lay=null;lspWatch(room,fx)}let lay=room.lay&&room.lay.isConnected&&room.lay.parentElement===fx?room.lay:fx.querySelector(':scope>.lspL');let els=fx.querySelectorAll((room.lit||GEN)+','+FRAME);if(room.skip)els=[...els].filter(e=>!e.closest(room.skip));/* task WCE 1f hook (Ilja 14 Dec 23:40): room.ext names containers outside this room whose lamps also light it (the Mixer tab catches the strips' light); only lamps within reach count, measured only when this room is relit */if(room.ext){const f0=fx.getBoundingClientRect(),xs=[];for(const c of document.querySelectorAll(room.ext))for(const e of c.querySelectorAll(GEN+','+FRAME)){if(room.skip&&e.closest(room.skip))continue;const r=e.getBoundingClientRect();if(r.width&&Math.max(f0.left-r.right,r.left-f0.right,f0.top-r.bottom,r.top-f0.bottom)<REACH)xs.push(e)}if(xs.length)els=[...els,...xs]}const flats=fx.matches(FLAT)?[fx]:(room.own?[fx]:[]).concat([...fx.querySelectorAll(FLAT)]);
+ function lspRoom(room){const fx=document.querySelector(room.sel);if(!fx)return;if(fx.classList.contains('uvz')&&room.lay&&room.lay.isConnected)return;/* task LSP 25: a pinch holds the header; its lights follow the rows (lspUv) */if(room.el!==fx){room.el=fx;room.lay=null;lspWatch(room,fx)}let lay=room.lay&&room.lay.isConnected&&room.lay.parentElement===fx?room.lay:fx.querySelector(':scope>.lspL');let els=fx.querySelectorAll((room.lit||GEN)+','+FRAME);if(room.skip)els=[...els].filter(e=>!e.closest(room.skip));if(room.cull)els=[...els].filter(e=>!e.closest(room.cull));/* task MXO: sleeping (off-screen) Mixer strips *//* task WCE 1f hook (Ilja 14 Dec 23:40): room.ext names containers outside this room whose lamps also light it (the Mixer tab catches the strips' light); only lamps within reach count, measured only when this room is relit */if(room.ext){const f0=fx.getBoundingClientRect(),xs=[];for(const c of document.querySelectorAll(room.ext))for(const e of c.querySelectorAll(GEN+','+FRAME)){if(room.skip&&e.closest(room.skip))continue;const r=e.getBoundingClientRect();if(r.width&&Math.max(f0.left-r.right,r.left-f0.right,f0.top-r.bottom,r.top-f0.bottom)<REACH)xs.push(e)}if(xs.length)els=[...els,...xs]}let flats=fx.matches(FLAT)?[fx]:(room.own?[fx]:[]).concat([...fx.querySelectorAll(FLAT)]);if(room.cull)flats=flats.filter(e=>e===fx||!e.closest(room.cull));
   if(!els.length&&!flats.length){if(lay&&lay.firstChild)lay.replaceChildren();return}
   const GN=room.gain||1,FAR=room.far||1,fr=fx.getBoundingClientRect(),k=(fx.offsetWidth&&fr.width/fx.offsetWidth)||1,ox=fr.left+fx.clientLeft*k,oy=fr.top+fx.clientTop*k,sx=fx.scrollLeft,sy=fx.scrollTop,cache=new Map(),
    loc=r=>({x:(r.left-ox)/k+sx,y:(r.top-oy)/k+sy,w:r.width/k,h:r.height/k}),
-   box=el=>{const r=el.getBoundingClientRect();if(r.width<3||r.height<3)return null;const c=lspClip(el,r,fx,cache);if(!c||c.w*c.h<r.width*r.height*.86)return null;
+   box=el=>{const r=el.getBoundingClientRect();if(r.width<3||r.height<3)return null;if((el.classList.contains('krwR')||el.classList.contains('krwLp'))&&el.checkVisibility&&!el.checkVisibility({visibilityProperty:true}))return null/* task KRW: a hidden tab's screens and lamps give and take no light */;const c=lspClip(el,r,fx,cache);if(!c||c.w*c.h<r.width*r.height*.86)return null;
     return Object.assign(loc({left:c.x,top:c.y,width:c.w,height:c.h}),{el})},
    /* task LSP 8: the shape of a control: its own round corners, or those of the round frame that holds it where its corner sits in the frame's corner */
    rr=(e,w,h)=>{const c=getComputedStyle(e),m=Math.min(w,h)/2;return[c.borderTopLeftRadius,c.borderTopRightRadius,c.borderBottomRightRadius,c.borderBottomLeftRadius].map(v=>{const n=parseFloat(v)||0;return Math.min(m,/%/.test(v)?n/100*Math.min(w,h):n)})},
@@ -76035,7 +76372,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    b.krw=el._krwR||null;/* task KRW: a dial's lamp lights only its own row screen */b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));b.i=Ls.length;Ls.push(b)}
   {const lit=new Set(Ls.map(l=>l.el)),C=[],ALL=[];
    /* everything in relief near a lamp, measured once */
-   for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL'))continue;const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;
+   for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL')||(room.cull&&el.closest(room.cull)))continue;const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;
     /* task LSP 24 (Ilja, 9 Dec 01:14): a control hidden or cut off by its clipping parent (a header row that no longer fits, while zooming or
        with an automation lane open) is not lit: its highlight and shadow showed as ghost boxes below the header. Lit only when (almost) whole. */
     {const cv=lspClip(el,r0,fx,cache);if(!cv||cv.w*cv.h<r0.width*r0.height*.97)continue}
@@ -76113,7 +76450,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
        All the edges one lamp lights are ONE clipped element with a gradient centred on the lamp: no blur, no mask, nothing per frame. */
     const band=q=>{const L=q.L;if(L.frame)return;const KRWS=!!L.krw;/* the selected track is no lamp for edges: it only tints the surface round itself */const S=shape(el),rim=!!RIMEL&&el.matches(RIMEL),b0=rim?0:Math.min(S.bw||0,2),bw=b0?Math.max(1,Math.floor(b0*k*DPR+.01))/(k*DPR):0,RX=snx(R.x),RY=sny(R.y),fw=snx(R.x+R.w)-RX-2*bw,fh=sny(R.y+R.h)-RY-2*bw;if(fw<4||fh<4)return;
       const m=Math.min(fw,fh)/2,rs=S.map(v=>Math.min(m,Math.max(0,v-bw))),P=[],X0=RX+bw,Y0=RY+bw,lx0=L.x-X0,lx1=L.x+L.w-X0,ly0=L.y-Y0,ly1=L.y+L.h-Y0,sd=lspS0(L,FAR),
-       cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):el.classList.contains('krwR')?1.5/* task KRW: the row screen's wall, as wide as it is drawn */:Math.min(1.5,Math.max(.9,A*.6)),
+       cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):el.classList.contains('krwR')?2.5/* task KRW: the row screen's wall, as wide as it is drawn */:Math.min(1.5,Math.max(.9,A*.6)),
        add=(x,y,nx,ny)=>{const qx=Math.min(Math.max(x,lx0),lx1),qy=Math.min(Math.max(y,ly0),ly1),dx=qx-x,dy=qy-y,d=Math.hypot(dx,dy)||.01;let f=(dx*nx+dy*ny)/d,lit=1;
         if(!up){f=-f;if(f>0){/* how far the light travels over the opening before it meets this wall, and from that how deep the wall is lit */
           let t=d;if(dx>0)t=Math.min(t,(fw-x)*d/dx);else if(dx<0)t=Math.min(t,-x*d/dx);if(dy>0)t=Math.min(t,(fh-y)*d/dy);else if(dy<0)t=Math.min(t,-y*d/dy);lit=Math.min(1,2.5*t/(Math.max(.5,d-t)*A))}}
@@ -76151,7 +76488,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    /* task LSP 8: where no light falls, a matte surface still shows its grain, flat and very faint; every control and every drawn display on it is cut out */
    /* it is worked out again only when the room's layout has changed */
    if(room.flat&&!room.flatDirty)for(const s of room.flat)out.push(s);else{const k0=out.length;
-   const GLS=LSP_MAT.filter(m=>m[0]==='glass').map(m=>m[1]).join(','),scr=[];for(const cv of fx.querySelectorAll('canvas')){const r=cv.getBoundingClientRect();if(r.width>3&&r.height>3)scr.push(Object.assign(loc(r),{el:cv}))}
+   const GLS=LSP_MAT.filter(m=>m[0]==='glass').map(m=>m[1]).join(','),scr=[];for(const cv of fx.querySelectorAll('canvas')){if(room.cull&&cv.closest(room.cull))continue;const r=cv.getBoundingClientRect();if(r.width>3&&r.height>3)scr.push(Object.assign(loc(r),{el:cv}))}
    for(const sfE of flats){if(sfE.closest('.lspL'))continue;const r=sfE.getBoundingClientRect();if(r.width<8||r.height<8)continue;let gl=false;if(!(sfE===fx&&room.own))for(let p=sfE;p&&p!==fx.parentElement;p=p.parentElement){if(p.matches(GLS)||p.dataset.lsp==='glass'){gl=true;break}if(p===fx)break}if(gl)continue;
     const g=loc(r),sub=[];for(const e of sfE.querySelectorAll(GLS+',[data-lsp="glass"]')){const q=e.getBoundingClientRect();if(q.width>3&&q.height>3)sub.push(Object.assign(loc(q),{el:e}))}
     const list=sub.concat(scr.filter(c=>c.w*c.h<g.w*g.h*.6),ALL,sfE===fx&&room.own?flats.filter(f=>f!==fx).map(f=>Object.assign(loc(f.getBoundingClientRect()),{el:f})):[]).filter(b=>sfE.contains(b.el)).map(b=>b.el.classList&&b.el.classList.contains('fm')&&b.el.closest('#mixWin')?Object.assign({},b,{x:b.x-2.5,y:b.y-2.5,w:b.w+5,h:b.h+5}):b);
@@ -76185,7 +76522,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
     lights were placed one frame later, by then for rows that had moved again. Now a room that changed size is relit right here, after this
     frame's layout and before its paint, so the lights move in the same frame as the rows. No extra work: the same pass, only earlier; the
     other rooms still go in the next frame as before. */
- function lspRO(ents){for(const q of ROOMS)q.flatDirty=true;lspSoon();for(const en of ents){const r=ROOMS.find(q=>q.el===en.target);if(!r||!r.el.isConnected)continue;
+ function lspRO(ents){const mxoR=window.MXO_HOOKS&&MXO_HOOKS.roMix&&MXO_HOOKS.roMix(ents,ROOMS);/* task MXO: the Mixer window (it floats) resized: only its own rooms are relit */if(mxoR){for(const q of mxoR){q.flatDirty=true;lspSoon(q)}}else{for(const q of ROOMS)q.flatDirty=true;lspSoon()}for(const en of ents){const r=ROOMS.find(q=>q.el===en.target);if(!r||!r.el.isConnected)continue;
    r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
  const ro=new ResizeObserver(lspRO),own=n=>n&&n.nodeType===1&&(n.classList.contains('lspL')||!!(n.closest&&n.closest('.lspL'))),
   ctl=n=>n.nodeType===1&&!own(n)&&(n.tagName==='BUTTON'||n.classList.contains('dev')||n.classList.contains('kn')||n.classList.contains('slot')||!!(n.querySelector&&n.querySelector('button,.kn'))),
@@ -76385,7 +76722,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   MXS.off=window.LSP_MX_OFF===true;/* set by the main block from UI.lspMx (UI is not reachable from here) */if(document.documentElement.classList.contains('lspMxOff')!==MXS.off)document.documentElement.classList.toggle('lspMxOff',MXS.off);if(MXS.off)return;lspMxWrap();
   /* the bars' own gradient, once per fader design */
   if(MXS.gk!==w.className){const u=w.querySelector('.mx:not(.master) .fm u');if(u){MXS.gk=w.className;const g=lspMxFirst(getComputedStyle(u).backgroundImage||'');if(/gradient/.test(g)&&g!==MXS.g){MXS.g=g;MXS.wst.textContent=MXS.ww(g)}}}
-  for(const m of fx.querySelectorAll('.mxi')){const R=m.getBoundingClientRect();if(R.width<6||R.height<6){if(m._lk){m._lk='';m.style.removeProperty('background')}continue}
+  if(window.MXO_HOOKS&&MXO_HOOKS.scrSame&&MXO_HOOKS.scrSame(r,fx,w))return;/* task MXO: effect lists unchanged */for(const m of fx.querySelectorAll('.mxi')){if(r.cull&&m.closest(r.cull))continue;const R=m.getBoundingClientRect();if(R.width<6||R.height<6){if(m._lk){m._lk='';m.style.removeProperty('background')}continue}
    const k=(m.offsetWidth&&R.width/m.offsetWidth)||1,W=R.width/k,H=R.height/k,L=[];
    for(const sl of m.children){const cl=sl.classList;if(!cl||!cl.contains('slot')||cl.contains('add')||cl.contains('off'))continue;const b=sl.getBoundingClientRect();if(b.width<2||b.bottom<=R.top+1||b.top>=R.bottom-1)continue;
     if(cl.contains('inst')){const c=getComputedStyle(sl).getPropertyValue('--c').trim();if(c)L.push({x:(b.left-R.left)/k,y:(b.top-R.top)/k,w:b.width/k,h:b.height/k,c,a:.9,s:15})}
