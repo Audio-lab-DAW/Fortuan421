@@ -11,6 +11,7 @@
 # 10. (stage 5) Beats Preserve/Loop/Envelope, Texture and Smooth grain size render (right length, no NaN, not silent); Quantize 1/16 triplets at 50 %
 # 11. (stage 6/7) the warped track grows taller once on opening, steady, back on close; moving one marker renders only around it, and the result matches a full render
 # 12. (stage 8) Tones: a 55 Hz bass stretched 0.8x stays clean (off-harmonic energy under -30 dB, Smooth smears it), the menu offers Tones, the worker renders it
+# 13. (stage 11) A | B button: A = warp off, a drag on A switches to B (lit); Reset goes back to the state on opening
 # 7. (stage 2) five quick edits run at most two renders of the clip (newest wins)
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
@@ -160,6 +161,14 @@ with sync_playwright() as p:
   ev("closeMenu()")
   r=ev("""(async()=>{const c=WZ.c;wseSetMode(c,'ton');for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,250));const W=WARPBUF.get(warpKey(c));if(W){const d=W.buf.getChannelData(0);let s=0,bad=0;for(const v of d){if(!isFinite(v))bad++;s+=v*v}return JSON.stringify({len:W.buf.duration,want:c.warp.pts[c.warp.pts.length-1].b*60/S.bpm,rms:Math.sqrt(s/d.length),bad})}}return 'null'})()""")
   r=json.loads(r);ck('the worker renders Tones (right length, no NaN, not silent)',r and abs(r['len']-r['want'])<.05 and r['bad']==0 and r['rms']>1e-3)
+  # stage 11: A | B and Reset
+  ev("(()=>{const c=WZ.c;c.warp.mode='';c.warp.pts=warpDefault(c);c.warp.pts.splice(1,0,{s:2,b:4});UI.wzSnap='';UI.wzHits=false;changed(false);WZ.org.set(c.id,wzSig(c.warp));WZ.bk='';wzBarPaint()})()");pg.wait_for_timeout(300)
+  pg.click('#wzBar [data-wz="ab:a"]',force=True);pg.wait_for_timeout(200)
+  ck('A | B: A lights up and warp is off',ev("!WZ.c.warp.on&&WZ.bar.querySelector('[data-wz=\"ab:a\"]').classList.contains('wfxOn')"))
+  r=geo();sx=lambda x:r['rx']+x*r['z'];xb=lambda bt:r['X0']+(bt-r['vx'])*r['ppb'];G=r['G'];ym=r['ry']+(G['y']+G['h']*.5)*r['z']
+  pg.mouse.move(sx(xb(r['og']+4)),ym);pg.mouse.down();pg.mouse.move(sx(xb(r['og']+5)),ym,steps=6);pg.mouse.up();pg.wait_for_timeout(300)
+  ck('a drag on A switches to B, lit, and moves the marker',ev("WZ.c.warp.on&&WZ.bar.querySelector('[data-wz=\"ab:b\"]').classList.contains('wfxOn')&&Math.abs(WZ.c.warp.pts[1].b-5)<.05"))
+  pg.click('#wzBar [data-wz="rst"]',force=True);pg.wait_for_timeout(200);ck('Reset puts the markers back to how they were on opening',ev("Math.abs(WZ.c.warp.pts[1].b-4)<1e-6"))
   ck('no page errors',not pg.errs)
   if pg.errs:print(pg.errs[:3])
   b.close()

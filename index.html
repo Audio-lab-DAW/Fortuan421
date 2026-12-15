@@ -9271,7 +9271,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.589',BUILD='15 December 2026';
+const VERSION='1.590',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -70896,6 +70896,27 @@ function wfxHitsBtn(h,c){const on=wfxHpOn(),t=on?wfxHitsLabel(c):'Find Hit Marke
   let ox=0,e=h;while(e&&e!==b){ox+=e.offsetLeft;e=e.offsetParent}const x=(parseFloat(b.style.left)||0)+ox,y=(parseFloat(b.style.top)||0)+b.offsetHeight-1,k=Math.round(x)+'|'+Math.round(y);
   P.classList.add('wfxHang');if(P.dataset.k!==k){P.dataset.k=k;P.style.left=x+'px';P.style.top=y+'px'}}catch(e){}return r}}
 {const st=document.createElement('style');st.textContent='#wzBar button[data-wz=hits].wfxGlow{color:#ffe39a;border-color:rgba(255,211,90,.75);background:rgba(255,211,90,.22)}#wzHits.wfxHang{border-radius:0 0 12px 12px;border-top-color:rgba(255,211,90,.45);padding:6px 10px;gap:8px;flex-wrap:nowrap;max-width:none}#wzHits.wfxHang input{width:150px}#wzHits.wfxHang .n{min-width:0}';document.head.appendChild(st)}
+/* task WFX stage 11 (Ilja 15 Dec 2026, 23:10): A/B is a two-part A | B button shaped like the mixer's A/B (A = the original, warp off;
+   B = warped). On A the markers cannot be moved; pressing on the clip, Find Hit Markers, Quantize or Clear all switches to B,
+   lit, with a short note (never silently). Reset puts the clip back to how it was when the warp view opened (one undo step). */
+{const _p=wzBarPaint;wzBarPaint=function(){const r=_p.apply(this,arguments);try{const b=WZ.bar,c=WZ.c;if(!b||!c||UI.wfxX===false)return r;const on=!!(c.warp&&c.warp.on);
+  let g=b.querySelector('.wfxABg');const ab=b.querySelector('[data-wz="ab"]');if(ab&&!g){g=document.createElement('span');g.className='wfxABg';g.setAttribute('role','group');g.setAttribute('aria-label','A/B');
+    g.innerHTML='<button type="button" data-wz="ab:a" title="A: the original clip, warp off">A</button><button type="button" data-wz="ab:b" title="B: the warped clip">B</button>';ab.replaceWith(g);
+    const rs=document.createElement('button');rs.type='button';rs.dataset.wz='rst';rs.textContent='Reset';rs.title='Put the clip back to how it was when you opened the warp view (undo with ⌘Z)';g.after(rs)}
+  if(g){g.querySelector('[data-wz="ab:a"]').classList.toggle('wfxOn',!on);g.querySelector('[data-wz="ab:b"]').classList.toggle('wfxOn',on)}}catch(e){console.error('Fortuan warp A/B',e)}return r}}
+{const _a=wzBarAct;wzBarAct=function(id,el){const c=WZ.c;if(c&&UI.wfxX!==false&&(id==='ab:a'||id==='ab:b'||id==='rst')){
+  if(id==='rst'){const o=WZ.org.get(c.id);if(o==null||o===wzSig(c.warp)){toast('Nothing to reset: the clip is as it was when you opened the warp view.');return}pushUndo();const w=JSON.parse(o);if(w)c.warp=w;else c.warp={on:false,pts:warpDefault(c)};WZ.abA=0;if(!c.warp.on)c.warp.on=true;WZ.sel.clear();WZ.hsel.clear();changed(false);dirty=true;WZ.bk='';wzBarPaint();toast('Reset: the clip is back to how it was when you opened the warp view. Undo with ⌘Z.');return}
+  const wantA=id==='ab:a';WZ.abA=wantA?1:0;if(!c.warp)return;if(c.warp.on===!wantA){WZ.bk='';wzBarPaint();return}c.warp.on=!wantA;if(c.warp.on&&!Array.isArray(c.warp.pts))c.warp.pts=warpDefault(c);changed(false);dirty=true;WZ.bk='';wzBarPaint();return}
+  if(id==='ab'&&c&&UI.wfxX!==false)return wzBarAct(c.warp&&c.warp.on?'ab:a':'ab:b',el);return _a.apply(this,arguments)}}
+/* on A, an edit never turns warp back on behind your back */
+/* on A the markers cannot be moved (you hear the original); pressing on the clip or using a warp tool switches to B, lit, with a note */
+function wfxToB(why){const c=WZ.c;if(!c||!c.warp||c.warp.on)return;c.warp.on=true;WZ.abA=0;if(!Array.isArray(c.warp.pts))c.warp.pts=warpDefault(c);changed(false);dirty=true;WZ.bk='';try{wzBarPaint()}catch(e){}toast('Switched to B (warped) to '+why+'. Click A to hear the original again.')}
+arr.addEventListener('pointerdown',e=>{try{if(UI.wfxX===false||typeof WZ!=='object'||!WZ.on||!WZ.c||!WZ.c.warp||WZ.c.warp.on||e.button!==0)return;const{x,y}=arrPt(e),G=WZ.G;if(!G||x<G.x||x>G.x+G.w||y<G.y||y>G.y+G.h)return;wfxToB('edit the markers')}catch(er){}},true);
+{const _a=wzBarAct;wzBarAct=function(id,el){const c=WZ.c;if(c&&UI.wfxX!==false&&c.warp&&!c.warp.on&&['hits','mk','q','clr','snap','wse'].includes(id)&&!(id==='snap'||id==='wse'))wfxToB(id==='q'?'quantize':id==='clr'?'clear the markers':'place the markers');return _a.apply(this,arguments)}}
+{const _en=wzEnter;wzEnter=function(c){if(!WZ.on||c!==WZ.c)WZ.abA=0;return _en.apply(this,arguments)}}
+{const _lv=wzLeave;wzLeave=function(){const a=WZ.abA,c=WZ.c;WZ.abA=0;if(a&&c&&c.warp&&!c.warp.on&&UI.wfxX!==false){c.warp.on=true}return _lv.apply(this,arguments)}}
+if(window.WZ_HOOKS)Object.assign(window.WZ_HOOKS,{enter:wzEnter,leave:wzLeave});
+{const st=document.createElement('style');st.textContent='#wzBar .wfxABg{display:inline-flex;border:1px solid rgba(255,255,255,.14);border-radius:11px;overflow:hidden}#wzBar .wfxABg button{border:0;border-radius:0;padding:3px 11px;font-weight:700;color:#9aa0ae;background:rgba(255,255,255,.04)}#wzBar .wfxABg button+button{border-left:1px solid rgba(255,255,255,.12)}#wzBar .wfxABg button.wfxOn{background:var(--blf,#3b7cff);color:#fff}#wzBar .wfxABg button[data-wz="ab:a"].wfxOn{background:#5a9fd6}';document.head.appendChild(st)}
 /* task WFX stage 7 (Ilja 15 Dec 2026, 20:56-21:11; audit docs/warp/warp-repeats-audit.md, PR 798). A chain of repeats (task CRP) and
    linked copies (task LK) are ONE warp unit: one set of markers, one draft, one render, one view. wrpUnit(c) = the link for a linked
    audio clip, else the clip id. Fixes: the live drag preview shows on every repeat (C1), a click on another repeat inside the warp view
