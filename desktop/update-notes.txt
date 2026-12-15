@@ -22,3 +22,4 @@ v1.417 Under the hood: counters and test tools for the new parameter system (not
 1.543 Dials: no more one-frame flash of the old round dials when a device opens or redraws; the dial screens are laid out before anything is drawn
 1.545 Extra light (Settings > Performance): one switch for small and old computers; on by itself on old Intel Macs
 1.546 Faster on older Macs: device dials lay out in one pass (no freeze when you pick a track), glass copies wait longer when they are slow, the Visualizer draws at 1x in the light looks
+1.547 Mixer: off-screen channels no longer drawn by the app (pictures, level bars, automated knobs), one light pass per automated fader move
