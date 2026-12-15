@@ -3,10 +3,13 @@
    Settings > Performance > Extra light: one switch (UI.xlt true/false; unset = never chosen). It only turns down work that is already there:
      Look    the Lightest look (no glass, shadows, light engine or animations); your own Performance choice comes back when it is off
      Half    half resolution on a Retina Mac (4x fewer pixels for the graphics card; from the next start, Restart now card, task BMA)
+     Dpr     canvases at 1x on a Retina screen right away (a getter on devicePixelRatio installed at the top of the page, XLT_DPR0() = real)
+     Lights  the light layers (.lspL) that Lightest leaves standing are hidden
      Fps     at most 30 even screen updates a second (the frame cap's gate, as Live mode Maximum), so a slow Mac stops trying 60
      Extras  purely decorative extras off (the same flag Live mode uses: body.lvmL and LVM_HOOKS.extrasOff)
      Mix     Mixer while playing: other strips' pictures and level bars 15 a second, the selected strip and the master 30
      Sse     stereoscopes 15 a second, only on the selected track and the master; other screens are cleared once and stay still
+     Map     the Map strip's live views (spectrum, levels, Map wave) 15 a second (stage 2)
      Hdr     track header meters of the other tracks 15 a second (the selected track keeps every frame)
      Iv      device displays (instrument pictures) 15 a second while playing; full rate while you drag
      Viz     the Visualizer 10 a second
@@ -14,11 +17,11 @@
    beyond the 30 cap. On an old Intel Mac (graphics card not Apple's) it switches itself on once at the first start after this release, with a
    card that can switch it off again; on any computer that keeps playing below 24 frames a second it offers itself once per start.
    Counters: XLT_HOOKS.n(). Names start with xlt / XLT. */
-const XLT={n:{mixFull:0,mixFew:0,mixSkip:0,sse:0,sseSkip:0,hdrSkip:0,ivSkip:0,vizSkip:0,fpsSkip:0},mt:0,mf:0,st:0,iv:0,vz:0,held:false,lg:{t:-1,v:true,last:0},low:0,offer:false,gpu:null};
+const XLT={mv:0,n:{mapSkip:0,mixFull:0,mixFew:0,mixSkip:0,sse:0,sseSkip:0,hdrSkip:0,ivSkip:0,vizSkip:0,fpsSkip:0},mt:0,mf:0,st:0,iv:0,vz:0,held:false,lg:{t:-1,v:true,last:0},low:0,offer:false,gpu:null};
 const XLT_P=[['Look','Lightest look','No glass, shadows, lights or animations.'],['Half','Half resolution','On a Retina Mac: 4 times fewer pixels. From the next start.'],
- ['Fps','30 screen updates a second','Even frames instead of uneven ones.'],['Extras','No decorative extras','The same extras Live mode leaves out.'],
+ ['Dpr','Pictures at normal resolution','Canvases draw 4 times fewer pixels on a Retina screen, at once.'],['Lights','No leftover lights','The light layers that Lightest leaves standing.'],['Fps','30 screen updates a second','Even frames instead of uneven ones.'],['Extras','No decorative extras','The same extras Live mode leaves out.'],
  ['Mix','Lighter Mixer','Other strips 15 a second while playing; selected strip and master 30.'],['Sse','Fewer stereoscopes','Selected track and master only, 15 a second.'],
- ['Hdr','Track meters 15 a second','The selected track keeps every frame.'],['Iv','Device displays 15 a second','While playing; full speed while you drag.'],['Viz','Visualizer 10 a second','']];
+ ['Map','Map strip 15 a second','Spectrum, levels and the Map wave above the tracks.'],['Hdr','Track meters 15 a second','The selected track keeps every frame.'],['Iv','Device displays 15 a second','While playing; full speed while you drag.'],['Viz','Visualizer 10 a second','']];
 function xltOn(k){try{return UI.xlt===true&&(!k||UI['xlt'+k]!==false)}catch(e){return false}}
 function xltPlaying(){return !!(play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0))}
 addEventListener('pointerdown',()=>{XLT.held=true},true);addEventListener('pointerup',()=>{XLT.held=false},true);addEventListener('pointercancel',()=>{XLT.held=false},true);
@@ -52,8 +55,11 @@ function xltFew(){try{if(typeof mxoFew==='function')return mxoFew()}catch(e){}re
 {const _v=drawIV;drawIV=function(){if(!xltOn('Iv')||XLT.held||!xltPlaying())return _v.apply(this,arguments);const now=performance.now();if(now-XLT.iv<64){XLT.n.ivSkip++;return}XLT.iv=now;return _v.apply(this,arguments)};if(window.drawIV===_v)window.drawIV=drawIV}
 /* Viz: the Visualizer 10 a second */
 {const _z=vizFrame;vizFrame=function(now){try{if(xltOn('Viz')&&typeof now==='number'&&now-XLT.vz<96){XLT.n.vizSkip++;VZ.raf=requestAnimationFrame(vizFrame);return}XLT.vz=now}catch(e){}return _z.apply(this,arguments)};try{Object.defineProperty(vizFrame,'name',{value:'vizFrame'})}catch(e){}if(window.vizFrame===_z)window.vizFrame=vizFrame}
+/* Map: the Map strip's live views (spectrum, levels, Map wave) 15 a second */
+{const _p=lfMvTick;lfMvTick=function(now){if(typeof now==='number'&&xltOn('Map')&&!(LFMV.force>0)&&XLT.mv&&now>XLT.mv&&now-XLT.mv<64){XLT.n.mapSkip++;requestAnimationFrame(lfMvTick);return}if(typeof now==='number')XLT.mv=now;return _p.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}if(window.lfMvTick===_p)window.lfMvTick=lfMvTick}
 /* switching */
-function xltApply(){const on=UI.xlt===true,B=document.body.classList;B.toggle('xlt',on);
+function xltApply(){const on=UI.xlt===true,B=document.body.classList;B.toggle('xlt',on);B.toggle('xltNoL',xltOn('Lights'));
+  {const d=xltOn('Dpr');if(window.__xltDpr!==d){window.__xltDpr=d;try{FITV++;MAPK=''}catch(e){}setTimeout(()=>{try{dispatchEvent(new Event('resize'))}catch(e){}},0)}}
   try{lvmSet()}catch(e){}if(!xltOn('Extras')&&!(typeof lvmLive==='function'&&lvmLive()))B.remove('lvmL');
   XLT.lg.last=0;try{PR3D.n=1;PR3D.back=4000}catch(e){}try{pmApply()}catch(e){console.error('task XLT',e)}
   try{dispatchEvent(new CustomEvent('lvmchange',{detail:{live:lvmLive(),level:lvmLv(),tier:lvmTierName(),extrasOff:lvmExtrasOff()}}))}catch(e){}
@@ -72,6 +78,7 @@ function xltSettings(){const sec=document.querySelector('#setBody section[data-p
   box.addEventListener('change',e=>{const c=e.target.closest&&e.target.closest('input[data-xp]');if(c)xltPiece(c.dataset.xp,c.checked)});xltSync()}
 {const _b=pmBuild;pmBuild=function(){const r=_b.apply(this,arguments);try{xltSettings()}catch(e){console.error('task XLT',e)}return r}}
 (function(){const st=document.createElement('style');st.id='xltCss';st.textContent=
+ 'html body.xltNoL .lspL{display:none!important}'+
  '.xltBox{margin:0 0 12px}.xltBox .xlth{display:flex;align-items:center;gap:10px}.xltBox .xlth b{flex:1}.xltBox small{display:block;color:#9a9fad;font-size:var(--fs1,11px);line-height:15px;margin-top:6px}'+
  '.xltSeg{display:inline-flex;border:1px solid rgba(255,255,255,.12);border-radius:7px;overflow:hidden}.xltSeg button{padding:3px 11px;background:none;border:0;border-radius:0;color:#c9ccd4}'+
  '.xltSeg button[aria-pressed=true]{background:#3a3e48;color:#fff}.xltSeg button[data-xlt=on][aria-pressed=true]{background:#1f8a6a;color:#fff}'+
