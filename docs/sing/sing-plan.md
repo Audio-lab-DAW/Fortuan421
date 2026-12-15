@@ -46,6 +46,10 @@ latency, so it is a preview (about 40 to 70 ms), not the live instrument.
    frame ("Instrument: Change…" opens the browser). Knobs: Response (Instant / Fast / Steady), Glide (how much the sound follows
    the exact sung pitch, 0 = clean steps), Stay in key, Octave, Gate, Loudness to velocity. Web: the worklet + note finder play the
    track's instrument (`voiceOn`), like Sing to notes' Listen. Built on the device kit and the frame batch, no own loop or canvas.
+   **Done (PR after 829, v1.606):** `ND('sing')` in the MIDI group (tools/edits/sng2/), Listen / Instrument... buttons, Response
+   Instant / Fast / Steady, Glide (pitch bend in 421Thalamus), Octave, Gate, Loudness to velocity, Release, Stay in key, Voice range;
+   armed + Record writes the notes into the take (REC.notes); test tools/ui-tests/taskSNG2.py (11/11). Note: the device row draws
+   MIDI devices after the instrument (as Chord and Arpeggiator), so Sing shows "Plays <instrument>" in its display.
 3. **SNG3 (engine, one native build):** `native/instruments/sing_front.h`: the tracker of cortex_feat.h + the same note finder in
    C++; the bus graph feeds the monitored input to the track's Sing front before its instrument's block, and the front calls
    noteOn / noteOff / control(4, slide in semitones) on the instrument (built-ins and VST3 alike, pitch bend for plug-ins). caps
