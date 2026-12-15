@@ -16635,3 +16635,19 @@ Summary line: task GEM: added user manual page `docs/manual/sampler.md` (Sampler
 - Failed: d windows open and close, the update window with long notes [windows]: 24 checks ok; update window 2194x1139: {"open":true,"bs":[{"t":"Later","inView":true,"hit":true},{"t":"Update now","inView":true,"hit":true}],"items":1,"first":"Clip waves: no hover zoom while a clip is dragged or edited, so no repeat stays zoomed in","scrolls":false} | update window 1280x720: {"ope
 - Likely: no release since v1.479
 - Installed apps keep v1.479. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
+
+## 15 December 2026, task RG: release gate on GitHub, v1.519 nightly full suite failed (a warning, nothing blocked)
+- Snapshot bb593c215c (v1.519) against v1.479; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/49453242519 (logs in its artifacts).
+- Failed: d windows open and close, the update window with long notes [core]: 24 checks ok; update window 2194x1139: {"open":true,"bs":[{"t":"Later","inView":true,"hit":true},{"t":"Update now","inView":true,"hit":true}],"items":1,"first":"Mixer top bar fits inside the window with two tracks, ring stays under it","scrolls":false} | update window 1280x720: {"open":true,"bs":[{"
+- Failed: b UI tests 1/10 (58 run, 11 skipped) [ui-1]: regressions: taskCPT2.py
+- Failed: b UI tests 10/10 (62 run, 6 skipped) [ui-10]: regressions: taskFT_F7b.py, taskPW_2c.py
+- Failed: b UI tests 3/10 (64 run, 5 skipped) [ui-3]: regressions: taskSPW_electron.js
+- Failed: b UI tests 8/10 (60 run, 8 skipped) [ui-8]: regressions: taskAPI_71.py, taskCDS.py
+- Harness: UI test shards without a result: 7 of 10 came back
+- Likely: taskAPI_71.py: the test was last changed by: 663cb173 task API: UP round 17 newest part (v0.907 tick strip) clean, taskAPI_71 6/6; cheat sheet (worker 2 ru
+- Likely: taskCDS.py: the test was last changed by: 91d42349 task CDS: S-shaped fades and warp markers in the Audio Clip device picture (v1.498) (#696)
+- Likely: taskCPT2.py: the test was last changed by: 1f149472 task CPT2: Pitch tool on the clip moves and stretches notes in time, Pen draws the pitch line, clip-o
+- Likely: taskFT_F7b.py: the test was last changed by: fdaa183d v0.604: task FT-F7b (lane I2): recording over earlier clips keeps them as take lanes under the track 
+- Likely: taskPW_2c.py: the test was last changed by: 5177d805 v0.791: task PW 11: Stop no longer wakes a resting web engine (421Thalamus on: no pwWake('stop'), no 
+- Likely: taskSPW_electron.js: the test was last changed by: 9c937534 task SPW 3: the splash window itself dives in and fades (fade 2), no page hand-over (v1.511) (#710)
+- Installed apps keep v1.479. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
