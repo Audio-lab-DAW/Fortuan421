@@ -9241,7 +9241,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.554',BUILD='15 December 2026';
+const VERSION='1.555',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -76152,6 +76152,26 @@ try{Object.defineProperty(window,'LSP_TOUCH_OLD',{configurable:true,get:()=>!mxf
   if(v===false&&room&&!was&&mxfOn('Late')&&!lfMxDrag&&el&&el.closest&&el.closest('#mixWin'))queueMicrotask(()=>{if(room.late){room.late=false;MXF.n.lateCut++}});return v};if(window.omtCapSkip===_k)window.omtCapSkip=omtCapSkip}
 window.MXF_HOOKS={n:()=>Object.assign({},MXF.n,{awake:MXF.aw?MXF.aw.length:-1,all:MXV?MXV.length:-1}),sync:mxfSync};
 /* ===== end of task MXF ===== */
+/* ===== task BAK (Ilja, 15 Dec 2026): bake what never changes, so the browser does not draw it again and again =====
+   Ilja: "analyze the whole DAW and see if you can bake in more things like this ... this should have been baked in all along".
+   Ranked list and measurements: docs/perf/baking-audit.md. Every piece has its own switch UI.bak<Piece>=false (old drawing); UI.bakX=false = all off.
+     Edge   the glass edge light (the ::before hairline ring and ::after inner glow of .lg / .fwin / #ctxm / .modal>div / .setw) is drawn
+            from colours multiplied by --edge. Edge light is 0 by default (Settings), so every panel drew fully transparent gradients
+            through an xor mask, on the panel's whole area, at each repaint (the dock: 12.6 ms of 34 ms headless). While --edge is 0 and
+            no live edge (--elb) is set, those two pseudo-elements are not drawn at all. Pixel-identical: they were invisible.
+   Counters: BAK_HOOKS.n(). Names start with bak / BAK. */
+const BAK={n:{edge:0}};
+function bakOn(k){try{return UI.bakX!==false&&(!k||UI['bak'+k]!==false)}catch(e){return false}}
+{const st=document.createElement('style');st.id='bakCss';
+ const P=['.lg','.fwin','#ctxm','.modal>div','.setw'],S=[];for(const p of P)for(const w of['::before','::after'])S.push('html.bakE0 '+p+w);
+ st.textContent=S.join(',')+'{display:none!important}';document.head.appendChild(st)}
+/* Edge: follow --edge as applyTrans writes it (the only writer) */
+function bakEdge(){const r=document.documentElement,v=r.style.getPropertyValue('--edge'),z=bakOn('Edge')&&v!==''&&!(parseFloat(v)>0);
+  if(r.classList.contains('bakE0')!==z){r.classList.toggle('bakE0',z);BAK.n.edge++}}
+{const _a=applyTrans;applyTrans=function(){const x=_a.apply(this,arguments);try{bakEdge()}catch(e){}return x}}
+try{bakEdge()}catch(e){}
+window.BAK_HOOKS={n:()=>({...BAK.n}),edge:bakEdge};
+/* ===== end of task BAK ===== */
 /* ===== task MBK (Ilja, 15 Dec 2026): MacBook Pro 2017 B1 Light reports (page 1.533). Three costs that hit a slow Mac in every look.
    1. krwScan (device dial screens) froze 0.75-1.5 s per track select on the MacBook (37-61 ms/s in every look, Lightest too): krwLamp measured each
       dial right after writing the previous dial's lamps, so the browser laid the page out again once per dial. mbkLampAll does the same lamps in two
