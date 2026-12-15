@@ -61,3 +61,4 @@ v1.582: clip view: each clip has launch options in a clip box (Trigger, Toggle o
 v1.583: clip view: arm a track and click an empty slot's red dot to record a new clip there (1, 2, 4, 8 bars or open); it plays on in time when the take ends; Overdub adds what you play into the playing clip
 v1.584: clip view: song clips of a track that plays launched clips are faded in the arrangement until Back to arrangement, a Record to song button in the Clips bar, and a Push in Session mode shows its 8 x 8 window as a box on the clip grid
 v1.585: new warp mode Tones for voices, bass and solo instruments: the grains follow the pitch, so a stretched bass stays clean instead of smeared
+v1.586: the repeat tabs are the clip's header itself: same height and top, and the exact colour the header shows (selected, range-selected, while dragging)

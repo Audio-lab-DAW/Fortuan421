@@ -42,18 +42,22 @@ with sync_playwright() as p:
   from PIL import Image;import io
   def px(x,y,im):return im.getpixel((int(round(x)),int(round(y))))[:3]
   def near(a,b,t=12):return all(abs(a[i]-b[i])<=t for i in range(3))
-  def look(sel,name):
-    ev("selC=%s;SELCS.clear();dirty=true;1"%("__m.id" if sel else "null"));pg.mouse.move(sx(G['x']+G['w']*.4),sy(G['y']+G['h']*.6));pg.wait_for_timeout(400)
+  def look(sel,name,pre=''):
+    ev("selC=%s;SELCS.clear();SELR=null;%sdirty=true;1"%("__m.id" if sel else "null",pre));pg.mouse.move(sx(G['x']+G['w']*.4),sy(G['y']+G['h']*.6));pg.wait_for_timeout(400)
     st=ev("CET_HOOKS.state()");R0=st['act']['R'];im=Image.open(io.BytesIO(pg.screenshot()))
     if shot: pg.screenshot(path=shot+'-'+name+'.png',clip={'x':0,'y':max(0,sy(G['y'])-30),'width':1100,'height':260})
     E=G['x']+G['w'];ty=R0['y']+2
-    tab=px(sx(E+12),sy(ty+R0['h']/2),im);hd=px(sx(E-100),sy(ty+3),im) if sel else px(sx(E-30),sy(ty+R0['h']+8),im);print('  sample',name,tab,hd)
-    ck(name+': tab colour = clip colour',near(tab,hd),(tab,hd))
+    # 15 Dec (Ilja, 4th ask): the tab IS the header: same colour at the same height, and exactly the header's top and height
+    from collections import Counter;tab=Counter(px(sx(E+xx),sy(ty-2+yy),im) for xx in range(1,12) for yy in range(2,int(R0['h'])-1)).most_common(1)[0][0];hd=px(sx(E-4),sy(ty+R0['h']/2),im)  # the tab's fill = its most common colour (the icon left out);print('  sample',name,tab,hd)
+    ck(name+': tab top and height = the header',abs(R0['y']-G['y'])<.01 and abs(R0['h']-G['top'])<.01,(R0['y'],R0['h'],G['y'],G['top']))
+    ck(name+': tab colour = header colour',near(tab,hd,4),(tab,hd))
     # no outline: the tab's outer edge column is the fill colour, not a brighter line
     edge=px(sx(E+12.5),sy(ty+R0['h']/2),im);ck(name+': no outline on the tab',sum(edge)<=sum(tab)+24,(edge,tab))
     # 15 Dec (Ilja, 2nd ask): the tab is BEHIND the clip: nothing of it covers the clip, the clip's top-corner pixel keeps the clip's own look
     cn=px(sx(E-3),sy(ty),im);ck(name+': tab does not cover the clip corner (drawn behind, outside the clip shape)',not near(cn,tab,3) or near(cn,hd,40),(cn,tab))
   look(False,'unselected');look(True,'selected')
+  # 15 Dec (Ilja): a range selection tints the header; the tabs carry the same tint (they are filled with the header as drawn)
+  look(True,'range-selected',"SELR={b0:__m.start,b1:__m.start+__m.len,r0:0,r1:0};");ev("SELR=null;dirty=true;1")
   # 15 Dec (Ilja): the tab appears at once, no fade: the very first frame after a hover change already shows the full tab
   ev("selC=null;SELCS.clear();CET.k='';dirty=true;1");pg.mouse.move(sx(G['x']-60),sy(G['y']+G['h']*.5));pg.wait_for_timeout(300)
   R0=ev("CET_HOOKS.state()")['act'];E=G['x']+G['w'];off=Image.open(io.BytesIO(pg.screenshot()))
