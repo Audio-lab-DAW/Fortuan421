@@ -10,6 +10,7 @@
 # 9. (stage 4) warp on with nothing moved: Smooth, Beats and Re-Pitch give the source back; Complex never goes over the source peak
 # 10. (stage 5) Beats Preserve/Loop/Envelope, Texture and Smooth grain size render (right length, no NaN, not silent); Quantize 1/16 triplets at 50 %
 # 11. (stage 6/7) the warped track grows taller once on opening, steady, back on close; moving one marker renders only around it, and the result matches a full render
+# 12. (stage 8) Tones: a 55 Hz bass stretched 0.8x stays clean (off-harmonic energy under -30 dB, Smooth smears it), the menu offers Tones, the worker renders it
 # 7. (stage 2) five quick edits run at most two renders of the clip (newest wins)
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
@@ -144,6 +145,16 @@ with sync_playwright() as p:
   ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.pts.splice(1,0,{s:1.1234,b:2.2468},{s:3.3456,b:6.6912});c.warp.hs=.2;WZ.sgK='';changed(false);WZ.bk='';wzBarPaint()})()");shown=ev("WZ_HOOKS.sug(WZ.c).length")
   pg.click('#wzBar [data-wz=mk]',force=True);pg.wait_for_timeout(200);r=geo()
   ck('Markers on hits replaces every marker with the shown hits (%d markers, %d shown)'%(len(r['pts'])-2,shown),len(r['pts'])-2==shown and not any(abs(q["s"]-1.1234)<1e-6 for q in r['pts']))
+  # stage 8: Tones
+  r=json.loads(ev("""(()=>{const sr=44100,dur=6,n=dur*sr,x=new Float32Array(n);for(let i=0;i<n;i++){const t=i/sr;let v=0;for(let k=1;k<=10;k++)v+=Math.sin(2*Math.PI*55*k*t+k)/k;x[i]=v*.25}
+   const noise=d=>{const a0=sr,N=sr;let tot=0;for(let i=0;i<N;i++)tot+=d[a0+i]*d[a0+i];let h=0;for(let k=1;k<=10;k++)for(const df of [-1,0,1]){const f=k*55+df;let re=0,im=0;for(let i=0;i<N;i++){const w=2*Math.PI*f*i/sr;re+=d[a0+i]*Math.cos(w);im+=d[a0+i]*Math.sin(w)}h+=2*(re*re+im*im)/N}return 10*Math.log10(Math.max(1e-9,1-h/tot))};
+   const pts=[{s:0,t:0},{s:dur,t:dur/.8}];return JSON.stringify({sm:noise(warpRender([x],sr,pts,null)[0]),ton:noise(warpRender([x],sr,pts,{ton:1})[0])})})()"""))
+  ck('Tones keeps a stretched bass clean (%.1f dB off the harmonics, Smooth %.1f dB)'%(r['ton'],r['sm']),r['ton']<-30 and r['ton']<r['sm']-10)
+  ev("WZ.bk='';wzBarPaint();wzBarAct('wse',null)");pg.wait_for_timeout(200)
+  ck('mode menu offers Tones',ev("[...document.querySelectorAll('#ctxm *')].some(e=>e.textContent.trim()==='Tones')"))
+  ev("closeMenu()")
+  r=ev("""(async()=>{const c=WZ.c;wseSetMode(c,'ton');for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,250));const W=WARPBUF.get(warpKey(c));if(W){const d=W.buf.getChannelData(0);let s=0,bad=0;for(const v of d){if(!isFinite(v))bad++;s+=v*v}return JSON.stringify({len:W.buf.duration,want:c.warp.pts[c.warp.pts.length-1].b*60/S.bpm,rms:Math.sqrt(s/d.length),bad})}}return 'null'})()""")
+  r=json.loads(r);ck('the worker renders Tones (right length, no NaN, not silent)',r and abs(r['len']-r['want'])<.05 and r['bad']==0 and r['rms']>1e-3)
   ck('no page errors',not pg.errs)
   if pg.errs:print(pg.errs[:3])
   b.close()
