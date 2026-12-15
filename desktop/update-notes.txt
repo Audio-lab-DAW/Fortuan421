@@ -10,3 +10,4 @@ v1.536 Start-up splash fits small screens (no cropped card).
 1.534 Updates: the app is now named just Fortuan, and its Updates window did not recognise that, so it only offered the small page update and never the full app; it now offers the newest full app (needs the next native build, this one still has to be installed by hand once).
 v1.606: new Sing device (MIDI group): put it on an instrument track, press Listen and sing; the track's instrument plays your voice live (Response, Glide, Octave, Stay in key, Gate), and an armed track records the notes; the lowest-latency 421Thalamus version comes next
 v1.607: warp: no more one-frame flashes of a spiky, taller wave after each edit (the last render stays until the new one's picture is ready)
+v1.608: warp: right-drag a box over the clip to pick several markers, then drag one to slide them all
