@@ -41,3 +41,4 @@ v1.417 Under the hood: counters and test tools for the new parameter system (not
 1.563 Record computer audio: an audio track records what the computer plays (YouTube, music apps), no install needed (task SAR)
 1.564 Right-click Normalize on audio clips: pick the peak level (−1, 0, −3, −6 dBFS), works on several selected clips (task NRM)
 1.565 Clip repeat tabs appear at once when you hover a clip: no fade, no sliding (task CET3)
+1.566 Start-up splash: the old orbit picture (4 : 2 : 1 on the grid) is gone everywhere in the page; start, reload, project open and Show now all show the axolotl card (task SPO)
