@@ -45,8 +45,14 @@ def perform(name, notes, frames):
     return model_inputs(f0, ld, np.zeros(frames), np.zeros(frames), 0.0).astype(np.float64), f0
 
 
-def dist(a, b):
+_fl = np.random.default_rng(5)
+
+
+def dist(a, b, floor=1e-5):
+    """the training loss at 24 kHz (v1) and 48 kHz (v2) with a -100 dBFS noise floor added to both signals, so the digital
+    silence between notes (log of nothing) does not decide the number"""
     n = min(len(a), len(b))
+    a = a[:n] + floor * _fl.standard_normal(n); b = b[:n] + floor * _fl.standard_normal(n)
     a24 = torch.tensor(resample(a[:n], SR, TRAIN_SR), dtype=torch.float32)[None]
     b24 = torch.tensor(resample(b[:n], SR, TRAIN_SR), dtype=torch.float32)[None]
     m = min(a24.shape[1], b24.shape[1])
@@ -130,7 +136,7 @@ its own short learned room, and is trained at 48 kHz so it reaches up to 20 kHz 
 pitch labels (its fast sweeps are now followed). Each model also has a small performer that plays it from MIDI notes.
 The real instruments are trained on openly licensed notes (NSynth, CC BY 4.0, 16 kHz source, so their top is 8 kHz) until
 your own recordings come in. These are the lab's renders (Python); the app plays the same models from stage CX-E3.
-Distance = the training loss on a phrase the models never saw, at 24 kHz / at 48 kHz, lower is closer.</p>
+Distance = the training loss on a phrase the models never saw, at 24 kHz / at 48 kHz, with a -100 dBFS floor added to both (so silence between notes does not decide it), lower is closer.</p>
 %ROWS%
 </body></html>
 '''

@@ -35,9 +35,7 @@ def ck_load(name):
 
 
 def model_from(ck):
-    m = Decoder2(ck['hidden'], ck['n_inst'])
-    m.room = torch.nn.Parameter(torch.zeros_like(ck['state']['room']))     # fine-tuned models carry one room
-    m.load_state_dict(ck['state']); m.eval()
+    m = Decoder2(ck['hidden'], ck['n_inst']); m.load_any(ck['state']); m.eval()
     return m
 
 
@@ -52,7 +50,9 @@ def weights2(model, inst_id=None):
         T['embed'] = sd['emb.weight']
     T.update({'gru.w_ih': w_ih, 'gru.w_hh': sd['gru.weight_hh_l0'], 'gru.b_ih': b_ih, 'gru.b_hh': sd['gru.bias_hh_l0'],
               'd1.w': sd['d1.weight'], 'd1.b': sd['d1.bias'], 'd2.w': sd['d2.weight'], 'd2.b': sd['d2.bias'],
-              'waves': sd['waves'], 'shape': sd['shape'], 'room': sd['room'] if model.room.shape[0] > 1 else sd['room'][0]})
+              'waves': sd['waves'], 'shape': sd['shape']})
+    room = model.room.detach().double().numpy()
+    T['room'] = room if room.shape[0] > 1 else room[0]
     return {k: v.astype(np.float32) for k, v in T.items()}
 
 
@@ -203,11 +203,11 @@ def main():
             path = os.path.join(MODELS, fname + tag + '.cortex')
             n2 = cortexfile.write(path, h2, T2)
             hh, TT = cortexfile.read(path)
-            mm = Decoder2(ck2['hidden'], 0); sd = {k: torch.tensor(v) for k, v in TT.items()}
-            mm.load_state_dict({'gru.weight_ih_l0': sd['gru.w_ih'], 'gru.weight_hh_l0': sd['gru.w_hh'], 'gru.bias_ih_l0': sd['gru.b_ih'],
-                                'gru.bias_hh_l0': sd['gru.b_hh'], 'd1.weight': sd['d1.w'], 'd1.bias': sd['d1.b'],
-                                'd2.weight': sd['d2.w'], 'd2.bias': sd['d2.b'], 'waves': sd['waves'], 'shape': sd['shape'],
-                                'room': sd['room'][None]})
+            mm = Decoder2(ck2['hidden'], 0); sd = {k: torch.tensor(np.asarray(v)) for k, v in TT.items()}
+            mm.load_any({'gru.weight_ih_l0': sd['gru.w_ih'], 'gru.weight_hh_l0': sd['gru.w_hh'], 'gru.bias_ih_l0': sd['gru.b_ih'],
+                         'gru.bias_hh_l0': sd['gru.b_hh'], 'd1.weight': sd['d1.w'], 'd1.bias': sd['d1.b'],
+                         'd2.weight': sd['d2.w'], 'd2.bias': sd['d2.b'], 'waves': sd['waves'], 'shape': sd['shape'],
+                         'room_raw': sd['room'][None], 'room_wet': torch.zeros(1), 'room_tau': torch.zeros(1)})
             mm.eval()
             out[fname + tag] = dict(bytes=n2, loss=h2['training']['final_loss'], tune_minutes=round(ck2['seconds'] / 60, 1),
                                     torch_vs_numpy=check_same(mm, hh, TT, X, f0))

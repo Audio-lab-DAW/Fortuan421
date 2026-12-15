@@ -95,6 +95,17 @@ contextBridge.exposeInMainWorld('audiolabDesktop', {
     free: () => ipcRenderer.invoke('al:vai-free'),
     onProgress: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on('al:vai-progress', f); return () => ipcRenderer.removeListener('al:vai-progress', f); }
   },
+  // task CX-L3: the Cortex Train helper (desktop/cortex-train.js); the Train page (CX-U3) pauses it while the song plays
+  cortexTrain: {
+    status: () => ipcRenderer.invoke('al:crx-train-status'),
+    download: () => ipcRenderer.invoke('al:crx-train-download'),
+    start: (m) => ipcRenderer.invoke('al:crx-train-start', m),
+    pause: () => ipcRenderer.invoke('al:crx-train-pause'),
+    resume: () => ipcRenderer.invoke('al:crx-train-resume'),
+    stop: () => ipcRenderer.invoke('al:crx-train-stop'),
+    read: (id, which) => ipcRenderer.invoke('al:crx-train-read', id, which),
+    onProgress: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on('al:crx-train-progress', f); return () => ipcRenderer.removeListener('al:crx-train-progress', f); }
+  },
   // task NB-N2b: the native engine (desktop/native-engine.js). Idle until the page calls start(). The sound goes
   // through a MessageChannel from the page's AudioWorklet (native/bridge/page-tap.js): the page posts
   // { alNativePort: true } with the port to its own window, and this preload hands it to the shell.

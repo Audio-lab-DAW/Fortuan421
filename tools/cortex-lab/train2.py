@@ -75,8 +75,7 @@ def run(a):
             from_v1(model, a.init_v1)
     else:
         ck = torch.load(os.path.join(WORK, 'ckpt', a.init))
-        model = Decoder2(ck['hidden'], ck['n_inst'])
-        model.room = torch.nn.Parameter(torch.zeros_like(ck['state']['room'])); model.load_state_dict(ck['state'])
+        model = Decoder2(ck['hidden'], ck['n_inst']); model.load_any(ck['state'])
         if a.set:
             import sets
             D = sets.load(a.set)
@@ -84,10 +83,7 @@ def run(a):
             D = [(iid,) + d[1:] for d in D]
         else:
             D = load([a.inst]); iid = NAMES.index(a.inst)
-        # a fine-tuned model has one room: start from this instrument's room in the base
-        with torch.no_grad():
-            r = model.room[iid:iid + 1].clone() if model.room.shape[0] > 1 else model.room.clone()
-        model.room = torch.nn.Parameter(r)
+        model.keep_room(iid if model.room_raw.shape[0] > 1 else 0)   # a fine-tuned model has one room: this instrument's
         lr = a.lr or 3e-4
     T, P = a.frames, PRE_FRAMES
     idx = chunks(D, T, P)
@@ -97,6 +93,8 @@ def run(a):
     t0 = time.time()
     for s in range(1, a.steps + 1):
         x, f0, y, inst = batch(D, idx, rng, a.batch, T, P)
+        if a.floor > 0:   # a -100 dBFS floor on the target: digital silence between notes must not dominate the log loss
+            y = y + a.floor * torch.randn_like(y)
         raw, _, _ = model(x, inst)
         u = torch.rand(a.batch, T + P + 1, 2 * V2_HOP) * 2 - 1
         ph = torch.rand(a.batch, dtype=torch.float64) * 2 * np.pi
@@ -129,6 +127,7 @@ if __name__ == '__main__':
     p.add_argument('--set', default='', help='a data set from sets.py (real instruments, own recordings)')
     p.add_argument('--like', default='', help='with --set: start from this starter instrument\'s embedding and room')
     p.add_argument('--band', type=float, default=V2_BAND_HZ)
+    p.add_argument('--floor', type=float, default=1e-5, help='noise floor added to the target (1e-5 = -100 dBFS); 0 = off (the base runs)')
     p.add_argument('--out', required=True)
     p.add_argument('--seed', type=int, default=1)
     p.add_argument('--threads', type=int, default=2)

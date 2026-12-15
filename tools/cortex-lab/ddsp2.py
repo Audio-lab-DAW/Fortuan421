@@ -46,10 +46,39 @@ class Decoder2(nn.Module):
         sh = torch.randn(N_SHAPE, SHAPE_ORDER, generator=g) * (0.2 / j)[None]
         sh[:, 0] += 1.0
         self.shape = nn.Parameter(sh)
-        t = torch.arange(ROOM_LEN, dtype=torch.float32) / V2_SR
-        r = torch.randn(max(n_inst, 1), ROOM_LEN, generator=g) * 0.01 * torch.exp(-t / 0.06)[None]
+        R = max(n_inst, 1)
+        r = torch.randn(R, ROOM_LEN, generator=g) * 0.01
         r[:, 0] = 0.0
-        self.room = nn.Parameter(r)
+        # the room: shape (free), decay time and wet level bounded, so it can never drown the dry sound (CX-L2: a free impulse
+        # grew to about 3x the dry level on the beam and filled the silences between zaps)
+        self.room_raw = nn.Parameter(r)
+        self.room_wet = nn.Parameter(torch.full((R,), -2.0))     # wet = sigmoid: at most as loud as the dry sound
+        self.room_tau = nn.Parameter(torch.zeros(R))              # decay time 0.01 + 0.34 * sigmoid s
+
+    @property
+    def room(self):
+        return room_ir(self.room_raw, self.room_wet, self.room_tau)
+
+    def load_any(self, sd):
+        """loads a state dict; an older free 'room' (base models trained before the bound) becomes raw + capped level"""
+        sd = dict(sd)
+        if 'room' in sd and 'room_raw' not in sd:
+            r = sd.pop('room')
+            e = r.pow(2).sum(-1).sqrt()
+            sd['room_raw'] = r
+            sd['room_wet'] = torch.logit(torch.clamp(e, 0.02, 0.3))
+            sd['room_tau'] = torch.zeros(r.shape[0])
+        R = sd['room_raw'].shape[0]
+        if R != self.room_raw.shape[0]:
+            self.room_raw = nn.Parameter(torch.zeros(R, ROOM_LEN)); self.room_wet = nn.Parameter(torch.zeros(R))
+            self.room_tau = nn.Parameter(torch.zeros(R))
+        self.load_state_dict(sd)
+
+    def keep_room(self, i):
+        """a fine-tuned model has one room: keep row i"""
+        with torch.no_grad():
+            self.room_raw = nn.Parameter(self.room_raw[i:i + 1].clone()); self.room_wet = nn.Parameter(self.room_wet[i:i + 1].clone())
+            self.room_tau = nn.Parameter(self.room_tau[i:i + 1].clone())
 
     def forward(self, x, inst=None, h0=None):
         xin = x
@@ -64,6 +93,21 @@ class Decoder2(nn.Module):
         if self.room.shape[0] == 1 or inst is None:
             return self.room[:1].expand(1 if inst is None else len(inst), -1)
         return self.room[inst]
+
+
+_rt = {}
+
+
+def room_ir(raw, wet, tau):
+    """impulse = sigmoid(wet) * u / |u|, u = raw * exp(-t / T), T = 0.01 + 0.34 sigmoid(tau) s; sample 0 is 0 (dry is separate)"""
+    key = (str(raw.device),)
+    if key not in _rt:
+        _rt[key] = torch.arange(ROOM_LEN, dtype=torch.float32, device=raw.device) / V2_SR
+    t = _rt[key]
+    T = 0.01 + 0.34 * torch.sigmoid(tau)[:, None]
+    u = raw * torch.exp(-t[None] / T)
+    u = torch.cat([torch.zeros_like(u[:, :1]), u[:, 1:]], 1)
+    return torch.sigmoid(wet)[:, None] * u / (u.pow(2).sum(-1, keepdim=True).sqrt() + 1e-9)
 
 
 def controls2(raw, f0, waves, shape, band_hz):
