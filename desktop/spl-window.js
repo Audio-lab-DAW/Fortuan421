@@ -28,9 +28,8 @@ function open(BrowserWindow, version, parent) {
     spl.once('ready-to-show', () => {
       if (!on()) return;
       spl.show(); shownAt = Date.now();
-      // task SPZ: the splash never takes a click or a key (clicks fall through to the app under it), and it closes by itself after 20 s whatever happens
+      // task SPZ: the splash never takes a click or a key (clicks fall through to the app under it), Esc closes it (Ilja, 15 Dec 2026: no auto-close timer)
       try { spl.setIgnoreMouseEvents(true); } catch (e) { /* ignore */ }
-      const me = spl; setTimeout(() => { try { if (spl === me && !me.isDestroyed()) me.close(); } catch (e) { /* ignore */ } }, 20000);
     });
     spl.webContents.on('before-input-event', (ev, inp) => { if (inp.type === 'keyDown' && inp.key === 'Escape') { try { spl.close(); } catch (e) { /* ignore */ } } });
     spl.on('closed', () => { spl = null; const cb = afterCb; afterCb = null; if (cb) { try { cb(); } catch (e) { /* ignore */ } } });   // task SFS: the hook runs when the splash is gone
