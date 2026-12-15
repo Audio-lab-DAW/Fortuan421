@@ -22,3 +22,4 @@ v1.490: dial screen walls are a thinner shaded slope (dark top, lit bottom lip);
 v1.491: dials in split screens: label printed above, the dial and its value each in their own screen (UI.krwSplit=false for one screen per row)
 v1.492: window tab on 7 more windows: Phrases, Wavetable, Grid (Fit on the tab), Venom, Strip silence, floating Visualizer (where it sits in the menu), Shapes; Measure again can go on the tab
 v1.493: window tab on Push (gear = Push settings, Open by itself + Screen only in the menu), Automation editor (header band) and Devices (tab down the right edge)
+v1.495: start-up splash window (axolotl picture, Fortuan 4:2:1, version, Axolotl · Alpha, a line saying what is loading); the main window appears when ready and the splash fades

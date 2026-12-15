@@ -5,6 +5,7 @@
 const { app, BrowserWindow, Menu, protocol, session, shell, dialog, ipcMain, systemPreferences, screen, nativeImage, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
+let SPLW = null; try { SPLW = require('./spl-window'); } catch (e) { console.warn('splash window', e && e.message); }   // task SPW: start-up splash window
 /* The app was called AudioLab Studio before v0.167. Its settings, projects list and downloaded updates stay in the folder with the old name,
    so nothing is lost when the app is installed under the new name. */
 if (process.env.AL_TEST_APPDATA) { try { app.setPath('appData', process.env.AL_TEST_APPDATA); } catch (e) {} }   // task MG1: tests only
@@ -405,6 +406,9 @@ function wnlBar(o) {
   const h = Math.max(24, Math.min(64, Math.round((+o.h || 27) * zf)));
   try { win.setTitleBarOverlay({ color: bg, symbolColor: ok(o.fg) ? o.fg.trim() : '#ececf1', height: h }); } catch (e) { /* ignore */ }
 }
+ipcMain.on('al:spl-on', (e) => { e.returnValue = !!(SPLW && SPLW.on() && win && !win.isDestroyed() && e.sender === win.webContents); });   // task SPW: the page skips its own start splash
+ipcMain.on('al:spl-status', (e, t) => { if (SPLW && win && !win.isDestroyed() && e.sender === win.webContents) SPLW.status(t); });   // task SPW: the page's start steps
+ipcMain.on('al:spl-done', (e) => { if (SPLW && SPLW.on() && !AL_HIDDEN && win && !win.isDestroyed() && e.sender === win.webContents) SPLW.done(win); });
 ipcMain.on('al:wnl-on', (e) => { e.returnValue = !!(WNL && win && !win.isDestroyed() && e.sender === win.webContents); });
 ipcMain.on('al:wnl-bar', (e, o) => { if (win && !win.isDestroyed() && e.sender === win.webContents) wnlBar(o); });
 ipcMain.on('al:wnl-menu', (e) => {
@@ -442,7 +446,13 @@ function createWindow() {
   });
   if (st.max) win.maximize();
   if (st.full) win.setFullScreen(true);
-  win.once('ready-to-show', () => { if (!AL_HIDDEN) win.show(); });   // task NB hidden checks
+  win.once('ready-to-show', () => { if (!AL_HIDDEN && !(SPLW && SPLW.on())) win.show(); });   // task NB hidden checks; task SPW: with the splash window up, the main window shows when the page is ready
+  if (SPLW && SPLW.on()) {   // task SPW: say what is loading; show the main window when the page is ready (at the latest after 25 s)
+    const w0 = win;
+    win.webContents.once('did-start-loading', () => SPLW.status('Loading the interface'));
+    win.webContents.once('dom-ready', () => SPLW.status('Loading devices and sounds'));
+    setTimeout(() => { if (w0 && !w0.isDestroyed() && !AL_HIDDEN) SPLW.done(w0); }, 25000);
+  }
   // task WNS 2 (Ilja, 13 Dec): real full screen on Windows and Linux: the menu bar (File, Edit, View...) hides in full screen,
   // both the window's own (F11, View > Toggle Full Screen) and the page's full-screen button; it comes back on leaving
   if (WNL) { try { win.setMenuBarVisibility(false); } catch (e) { /* ignore */ } }   // task WNL: never a menu bar; Alt opens the menu
@@ -479,8 +489,8 @@ function waitForApp(tries = 0) {
   if (!win || win.isDestroyed()) return;
   win.webContents.executeJavaScript("!!(window.audiolabHost&&window.audiolabHost.ready())", true)
     .then((ok) => {
-      if (ok) { appReady = true; if (liveIndex && !lfDir() && !upState.ok) { upState.ok = true; writeMeta(upState); } updVerify(); flushPending(); rnNote(); }
-      else if (tries < 80) setTimeout(() => waitForApp(tries + 1), 250);
+      if (ok) { appReady = true; if (SPLW && SPLW.on() && !AL_HIDDEN) { const w1 = win; setTimeout(() => { if (w1 && !w1.isDestroyed() && SPLW.on()) SPLW.done(w1); }, 8000); } if (liveIndex && !lfDir() && !upState.ok) { upState.ok = true; writeMeta(upState); } updVerify(); flushPending(); rnNote(); }   // task SPW: the page says when its start steps are done (al:spl-done); 8 s after ready at most
+      else if (tries < 80) { if (tries === 6 && SPLW) SPLW.status('Opening your songs'); setTimeout(() => waitForApp(tries + 1), 250); }
       else revertContent();
     })
     .catch(() => { if (tries < 80) setTimeout(() => waitForApp(tries + 1), 250); else revertContent(); });
@@ -1163,6 +1173,8 @@ if (!gotLock) {
     macIconRefresh();
     applyIcon(savedIcon(), true);
     if (curIcon !== icDef()) setTimeout(() => updateShortcuts(curIcon), 4000);   // an app update puts the installer's shortcuts back
+    const splTest = process.env.AL_SPLWIN !== '1' && (app.commandLine.hasSwitch('remote-debugging-port') || process.argv.some(a => /^--remote-debugging-(port|pipe)/.test(a)));   // task SPW: a run driven by a test (Playwright) gets no splash window, so its first window stays the main one (AL_SPLWIN=1 tests the splash)
+    if (SPLW && !AL_HIDDEN && !splTest) SPLW.open(BrowserWindow, String(liveVer || app.getVersion() || '').replace(/\.0$/, ''));   // task SPW: the splash window first, before the main window loads
     createWindow();
     setupUpdater();
     try { require('./voice-ai').setup({ ipcMain, app }); } catch (e) { console.warn('AI voices', e); }  // task Z2: AI voices (desktop/voice-ai.js)

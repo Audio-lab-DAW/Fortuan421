@@ -4105,7 +4105,7 @@ body.lkm1 #ov7d,body.lite #ov7d{transition:none}
 <div id="splash" class="ld sp1" data-st="1"><canvas width="1" height="1"></canvas><div class="spw"><b><span class="wm"><span class="wmA">Audio</span><span class="wmL">Lab</span><span class="wmP">PRO</span></span></b><small class="sdaw">Digital audio workstation</small><small class="sver">&nbsp;</small><i><em></em></i><span class="ldst">Loading…</span></div><p></p></div>
 <script>/* the loading screen is painted before the app's code loads; its bar runs on the compositor for about as long as the last start took */
 (function(){var s=document.getElementById('splash');try{var u=JSON.parse(localStorage.getItem('audiolab-ui')||'null'),ok=u&&Array.isArray(u.order)&&u.order.length===4;
-if(window.name==='alchild'||location.hash==='#alchild-native'||(ok&&u.splash===false)){s.remove();return}
+if(window.name==='alchild'||location.hash==='#alchild-native'||(ok&&u.splash===false)){s.remove();return}if(window.audiolabDesktop&&window.audiolabDesktop.splWin){s.remove();document.documentElement.classList.add('splw');var st=document.createElement('style');st.textContent='html.splw #splash.ld{display:none}';document.head.appendChild(st);return}/* task SPW: the app's own splash window shows while this page loads; the start steps go to it (spwSay, spwDone) */
 var ms=+localStorage.getItem('audiolab-boot')||1400;document.body.classList.add('booting');s.querySelector('em').style.animation='splpre '+Math.max(300,Math.min(12000,ms))+'ms cubic-bezier(.25,.7,.4,1) forwards'}catch(e){}})();
 /* v0.224 (task SP1): the splash pictures. Five backgrounds drawn in code on the one canvas of the splash: the moons of Jupiter in resonance, a harmonograph, a dipole field, an orbit chart and a spectrogram. One is picked at random on each start, never the same twice in a row. Each has its own colours, which the name, the two lines under it and the loading bar take over. This sits before the app's code so the picture is there at the first paint; while the code is being read the page cannot draw, so the picture stands still then and only the bar moves. */
 /* >>> task PL ecl */
@@ -9237,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.494',BUILD='15 December 2026';
+const VERSION='1.495',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -20750,9 +20750,12 @@ bootRun=async function(){const el=SPL&&SPL.el;if(!el)return;el.onclick=null;cons
   scan();const safety=setTimeout(()=>{done.add('audio');done.add('fonts');done.add('draw');done.add('quiet')},8000);let lt=T0;
   await new Promise(res=>{const fr=()=>{if(!SPL||SPL.el!==el){res();return}const n=performance.now(),dt=Math.min(100,n-lt);lt=n;const t=tgt();disp+=(t-disp)*(1-Math.exp(-dt/(t>=1?35:55)));if(t>=1&&disp>.96)disp=1;
     for(const it of items)if(!it.on&&it.p<=disp+.001){it.on=1;it.e.classList.add('bin')}
-    {const bf=clamp((disp-.72)/.26,0,1);if(bf!==BOOTF){BOOTF=bf;dirty=true}}bar.style.transform=`scaleX(${disp.toFixed(4)})`;const nx=Object.keys(lbl).find(k=>!done.has(k));const tx=nx?lbl[nx]:'Ready';if(lab.textContent!==tx)lab.textContent=tx;
+    {const bf=clamp((disp-.72)/.26,0,1);if(bf!==BOOTF){BOOTF=bf;dirty=true}}bar.style.transform=`scaleX(${disp.toFixed(4)})`;const nx=Object.keys(lbl).find(k=>!done.has(k));const tx=nx?lbl[nx]:'Ready';if(lab.textContent!==tx){lab.textContent=tx;spwSay(tx)}
     if(disp>=1)res();else requestAnimationFrame(fr)};requestAnimationFrame(fr)});
-  clearTimeout(safety);BOOTU.ms=performance.now()-T0;if(SPL&&SPL.el===el){bootClean();hideSplash()}};
+  clearTimeout(safety);BOOTU.ms=performance.now()-T0;if(SPL&&SPL.el===el){bootClean();hideSplash()}spwDone()};
+/* task SPW: the start steps go to the app's splash window; when they are done the main window shows and the splash window fades */
+function spwSay(t){try{const d=window.audiolabDesktop;if(d&&d.splWin&&d.splStatus)d.splStatus(t)}catch(e){}}
+function spwDone(){try{const d=window.audiolabDesktop;if(!d||!d.splWin)return;if(SPL&&SPL.el.classList.contains('ld'))hideSplash();if(d.splDone)d.splDone()}catch(e){}setTimeout(()=>document.documentElement.classList.remove('splw'),900)}
 
 /* ===== v0.196: device layout with side headers (task T) =====
    Every instrument, effect, MIDI effect and analyser (in the panel and in pinned windows) is laid out after duLayout and pinButtons:

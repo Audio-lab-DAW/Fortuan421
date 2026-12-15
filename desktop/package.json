@@ -52,7 +52,9 @@
       "as-assistant.js",
       "as-key-preload.js",
       "ft-osc.js",
-      "rn-rename.js"
+      "rn-rename.js",
+      "spl-window.js",
+      "spl/*"
     ],
     "publish": [
       {
