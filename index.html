@@ -1071,6 +1071,7 @@ body.tr-right #bHcz{right:auto;left:32px}
 #mixWin .mx:not(.master){flex:none}
 #mixWin>.fwh{max-width:calc(100% + 2px);box-sizing:border-box}#mixWin>.fwh .fwx{min-width:0}
 #mixWin.mxb1>.fwh #mxVw>span,#mixWin.mxb1>.fwh #mxDev>span{display:none}#mixWin.mxb1>.fwh{gap:4px!important}
+html body #mixWin.wceOn.fwin>.fwh{max-width:calc(100% + 1px)!important}#mixWin>.fwh .dacw{flex:0 1 auto;min-width:0;overflow:hidden}#mixWin .dacw .dacv{min-width:0}#mixWin .dacw .dacv .dvh{flex:none}#mixWin .dacw .dacv small{flex:0 1 auto;min-width:0}html body #mixWin.fwin .mx.sel::before,html body #mixWin.fwin .mx.sel::after{z-index:0}html body #mixWin.fwin>.fwh{z-index:60!important}#mixWin .dacw .dacv input{flex:1 1 40px;min-width:30px}
 #mixWin.mxb2>.fwh #mxDev,#mixWin.mxb2>.fwh #mxCmp,#mixWin.mxb2>.fwh #mxCab,#mixWin.mxb2>.fwh .dacw{display:none!important}#mixWin.mxb2>.fwh{padding-left:8px!important}#mixWin.mxb2>.fwh::before{width:16px}
 #mixWin>.fwh button{flex:none}
 #mixWin .cablg{max-width:calc(100% - 24px);box-sizing:border-box;overflow:hidden;justify-content:flex-end}#mixWin.mxb1 .cablg em{display:none}
@@ -9239,7 +9240,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.519',BUILD='15 December 2026';
+const VERSION='1.520',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -15903,8 +15904,9 @@ mxAutoW=function(){const w=document.getElementById('mixWin');if(!w||w.hidden||MX
   if(Math.abs(W-W0)>=1){w.style.width=W+'px';w.style.left=Math.round(R-W)+'px';UI.win=UI.win||{};UI.win.mixWin={x:w.offsetLeft,y:w.offsetTop,w:W,h:w.offsetHeight}}
   mxrBar(w)};
 /* the tab above the mixer is never wider than the window: first the words go, then the buttons that are also in the mixer settings menu */
-function mxrBar(w){const hd=w.querySelector(':scope>.fwh');if(!hd)return;const W=w.offsetWidth,k=W+'|'+hd.querySelectorAll('button').length+'|'+(hd.querySelector('.dacw')?1:0);if(MXR.bk===k)return;MXR.bk=k;
-  w.classList.remove('mxb1','mxb2');hd.style.maxWidth='none';try{if(hd.offsetWidth<=W+1)return;w.classList.add('mxb1');if(hd.offsetWidth<=W+1)return;w.classList.add('mxb2')}finally{hd.style.maxWidth=''}}
+function mxrBar(w){const hd=w.querySelector(':scope>.fwh');if(!hd)return;const dn=hd.querySelector('.dacv small'),W=w.offsetWidth,k=W+'|'+hd.querySelectorAll('button').length+'|'+(hd.querySelector('.dacw')?1:0)+'|'+(dn?dn.textContent.length:0);if(MXR.bk===k)return;MXR.bk=k;
+  /* the output device's name arrives after the first measure and the tab grows to the left past the window: it is measured again whenever that text changes (task MXBAR), and the cap below keeps it inside meanwhile */
+  w.classList.remove('mxb1','mxb2');hd.style.setProperty('max-width','none','important');try{if(hd.offsetWidth<=W+1)return;w.classList.add('mxb1');if(hd.offsetWidth<=W+1)return;w.classList.add('mxb2')}finally{hd.style.removeProperty('max-width')}}
 function mxrSoon(){if(MXR.raf)return;MXR.raf=requestAnimationFrame(()=>{MXR.raf=0;try{mxAutoW()}catch(e){console.error('AudioLab mixer width',e)}})}
 {const _mfR=mxFit;mxFit=function(){const r=_mfR.apply(this,arguments);mxrSoon();return r}}
 addEventListener('resize',mxrSoon);
