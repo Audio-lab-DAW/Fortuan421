@@ -32,3 +32,4 @@ v1.501: dial and value screens get up to 3.5 px more room above and below (as mu
 v1.502: window tabs sit inside the frame: the window's rounded corner and edge run unbroken round the tab
 v1.503: the page's start splash shows the axolotl card too; in the app it takes over from the splash window and leaves with one of 7 fades (UI.spwFade 1-7)
 v1.505: window tabs: the window's top edge light runs over the tab and curves round its corner
+v1.506: dial labels get 3 px above and below, more room in both screens (rings shrink a little where space is short), the lit bottom edge 80 % fainter
