@@ -66,6 +66,20 @@ ${W}>.fwh .wceS>span,${W}>.fwh .wceS>.cr{display:none!important}
 ${W}>.fwh .wceS svg{width:14px!important;height:14px!important}
 html body #mixWin.wceOn .mx.master{padding-top:35px!important}
 ${W} [data-wcerow]{padding-right:calc(var(--wceTW,150px) + 8px)!important;box-sizing:border-box!important;min-height:24px}
+${W}.wceBand{grid-template-rows:auto minmax(0,1fr)!important}
+${W}.wceBand>.fwh{position:relative!important;top:0!important;right:0!important;width:auto!important;padding:0 6px 0 10px!important;border-radius:12px 12px 0 0!important}
+${W}.wceBand>.fwh .fwt{flex:1 1 auto;min-width:0;overflow:hidden;background:none!important;border:0!important;padding:0!important;font:inherit!important;letter-spacing:0;text-transform:none;color:inherit}
+${W}.wceBand>.fwh .fwt::after{display:none}
+${W}.wceBand>.fwh .fwx>*{display:grid!important;place-items:center;height:22px!important;min-height:0!important;min-width:22px;padding:0 3px!important;border:0!important;background:transparent!important;color:#8f94a3}
+${W}.wceSpine>.fwh{flex-direction:column!important;width:30px!important;height:auto!important;max-height:calc(100% + 2px);padding:6px 0 8px!important;justify-content:flex-start!important}
+${W}.wceSpine>.fwh .fwc{order:-1}
+${W}.wceSpine>.fwh .fwt{writing-mode:vertical-rl;height:auto!important;width:22px;padding:10px 0!important;flex-direction:row}
+${W}.wceSpine>.fwh .fwx{flex-direction:column}
+${W}.wceSpine>.fwh .wceN{text-box:none}
+${W}>.fwh .p1pPin{display:grid!important;place-items:center;width:22px!important;height:22px!important;min-height:0!important;padding:0!important;border:0!important;background:transparent!important;color:#8f94a3;flex:none}
+${W}>.fwh .p1pPin.on{color:#ffb054}
+html body #p1pWin.wceOn .p1pTop>label:has([data-a=auto]),html body #p1pWin.wceOn .p1pTop>[data-a=more],html body #devWin.wceOn .fwx>.dvdock{display:none!important}
+html body #p1pWin.wceOn.p1pPinned .p1p{padding-top:36px}
 ${W} .wtur[data-wcerow]{flex-wrap:wrap;height:auto;row-gap:4px}
 html body #vizWin.wceOn .vzh>b,html body #vizWin.wceOn .vzx,html body #vizWin.wceOn .vzdock{display:none!important}
 ${W} :is(.nhst,.ngst){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -86,9 +100,9 @@ function wceStars(w){for(const b of wceBtns(w))b.el.classList.toggle('wceS',wceS
 function wceSetPin(w,on){w.classList.toggle('wcePinned',!!on);UI.wcePin=UI.wcePin||{};UI.wcePin[w.id]=!!on;saveUI();try{window.LSP_HOOKS&&LSP_HOOKS.touch(w)}catch(_){}}
 /* WCE 2: the tab for any window in WCE.win (the Mixer is one of them) */
 function wceApply(w){if(!w||!WCE.win[w.id])return;wceCss();const on=wceOn(),c=WCE.win[w.id];
-  w.classList.toggle('wceOn',on);const h=w.querySelector(':scope>.fwh');if(!h)return;
+  w.classList.toggle('wceOn',on);w.classList.toggle('wceBand',on&&c.fit==='band');w.classList.toggle('wceSpine',on&&c.fit==='spine');const h=w.querySelector(':scope>.fwh');if(!h)return;
   const t0=h.querySelector('.fwt');
-  if(t0&&!t0.querySelector('.wceN')){/* the window's own title stays (hidden, for the menu head); the tab shows the short name */const k=document.createElement('span');k.className='wceT0';while(t0.firstChild)k.appendChild(t0.firstChild);t0.appendChild(k);
+  if(t0&&!c.keepTitle&&!t0.querySelector('.wceN')){/* the window's own title stays (hidden, for the menu head); the tab shows the short name */const k=document.createElement('span');k.className='wceT0';while(t0.firstChild)k.appendChild(t0.firstChild);t0.appendChild(k);
     const n=document.createElement('span');n.className='wceN';n.textContent=c.name||k.textContent.split('·')[0].trim();t0.appendChild(n)}
   if(t0&&c.settings&&!t0.querySelector('.wceGear')){const b=document.createElement('span');b.setAttribute('role','button');b.tabIndex=0;b.className='wceGear';b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();c.settings(w)}};const lb=c.gearTip||((c.name||'Window')+' settings');b.title=lb;b.setAttribute('aria-label',lb);b.innerHTML=WCE.gear;
     t0.appendChild(b);b.addEventListener('pointerdown',e=>{e.stopPropagation()});b.onclick=e=>{e.stopPropagation();if(!WCE.wasOpen)c.settings(w);WCE.wasOpen=false;if(e.detail)b.blur()}}
@@ -122,7 +136,7 @@ function wceMixItems(w){const btn=id=>w.querySelector('#'+id),isOn=id=>{const b=
     {label:'Cables',sw:1,check:isOn('mxCab'),act:()=>clk('mxCab')},
     {label:'Spectrum overlay',sw:1,check:isOn('mxDev'),act:()=>clk('mxDev')}];
   if(hasPush)items.push({label:'Push mixer mode',sw:1,check:isOn('p1mxB'),act:()=>clk('p1mxB')});return items}
-function wceMenu(w,x,y){const c=WCE.win[w.id]||{},full=((w.querySelector(':scope>.fwh .wceT0')||{}).textContent||c.name||'').trim();
+function wceMenu(w,x,y){const c=WCE.win[w.id]||{},full=(c.keepTitle?c.name:((w.querySelector(':scope>.fwh .wceT0')||{}).textContent||c.name||'')).trim();
   const star=b=>({label:b.name,sw:1,check:wceStarred(w,b.key),act:()=>{UI.wceStar=UI.wceStar||{};const s=UI.wceStar[w.id]=UI.wceStar[w.id]||{};s[b.key]=!wceStarred(w,b.key);saveUI();wceStars(w);if(c.row)wceApply(w)}});
   const push=document.getElementById('p1mxB'),bs=wceBtns(w).filter(b=>b.key!=='p1mxB'||(push&&!push.hidden)),items=[{head:full||c.name}];
   if(c.settings)items.push({label:(c.name||'Window')+' settings…',sub:c.setSub||'',ic:WCE.gear,act:()=>c.settings(w)});
@@ -143,6 +157,15 @@ Object.assign(WCE.win,{
   ftsnWin:{name:'Snapshots',row:'.ftsn1'},niMap:{name:'Frequency map',row:'.nimt'},niMono:{name:'Mono loss',row:'.nmt',acts:['Hear in mono','Measure again'],tab:[['again','↻','Measure again']]},
   niJour:{name:'Level journey',row:'.njt',acts:['Measure again'],tab:[['again','↻','Measure again']]},niHp:{name:'High-pass hints',row:'.nht',acts:['Measure again'],tab:[['again','↻','Measure again']]},niGain:{name:'Gain staging',row:'.ngt',acts:['Measure again'],tab:[['again','↻','Measure again']]},
   xtWs:{name:'Workshop',row:'.xttabs'},bncWin:{name:'Bounce'},audWin:{name:'Audio devices',keep:['b0']},asmLib:{name:'Shapes',row:'.asmlt'}});
+/* WCE 2 phase 3: the Push (its status row keeps clear of the tab, the gear opens the Push settings, Open by itself and Screen only in the menu),
+   the Automation editor (a band: its title chips and undo/redo stay, X well at the end), the Devices (a spine down the right edge) */
+function wcePushItems(w){const a=w.querySelector('[data-a=auto]'),pin=w.querySelector(':scope>.fwh .p1pPin'),r=[];
+  if(a)r.push({label:'Open by itself',sub:'when a Push connects',sw:1,check:!!a.checked,act:()=>a.click()});
+  if(pin)r.push({label:'Screen only',sub:'just the Push screen',sw:1,check:pin.classList.contains('on'),act:()=>pin.click()});return r}
+Object.assign(WCE.win,{
+  p1pWin:{name:'Push',row:'.p1pTop',settings:w=>{const b=w.querySelector('[data-a=more]');if(b)b.click()},gearTip:'Push settings',setSub:'MIDI controllers: the Push mapping, light brightness and the rest',menu:wcePushItems},
+  asmWin:{name:'Automation editor',fit:'band',keepTitle:1,keep:['b0','b1']},
+  devWin:{name:'Devices',fit:'spine',row:'.wrap',keep:['b0'],covers:['b1'],menu:w=>{const b=w.querySelector('.fwx>.dvdock')||w.querySelector('.fwx>.fwdock');return b?[{label:'Back to panel',sub:'put the devices back in the panel at the bottom',act:()=>b.click()}]:[]}}});
 /* WCE 2 phase 2: the rest of the tool windows, each tailored */
 Object.assign(WCE.win,{
   ftphWin:{name:'Phrases',row:'.ftp1',acts:['Mark intro and outro']},

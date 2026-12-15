@@ -1,6 +1,6 @@
 # for: task WCE
 # Headless test of task WCE 2 (the window tab on the tool windows). Usage: python3 tools/edits/wce1/wce2_test.py [out_dir]
-# Opens each tool window of WCE.win (phases 1 and 2), checks the tab is a notch inside the corner, the row that keeps clear of it, the menu, pin and drag; one light-theme shot.
+# Opens each tool window of WCE.win (phases 1-3), checks the tab is a notch inside the corner, the row that keeps clear of it, the menu, pin and drag; one light-theme shot.
 import sys,os,json,pathlib
 R=str(pathlib.Path(__file__).resolve().parents[3]);sys.path.insert(0,R+'/tools/test-songs')
 from alsong import alsong
@@ -30,6 +30,19 @@ with sync_playwright() as p:
         if wid=='vizWin':pg.evaluate("()=>AudioLab.run(`UI.vizDock='bottom';UI.viz=false;vizApply()`)")
         elif wid=='asmLib':pg.evaluate("()=>{for(const i of ['asmLib','asmWin']){const w=document.getElementById(i);if(w)w.hidden=true}}")
         elif wid!='niMono':pg.evaluate("id=>{document.getElementById(id).hidden=true}",wid)
+    # phase 3: Push notch in its status row, Automation editor band, Devices spine
+    for wid,code,kind in [('p1pWin','p1pOpen()','notch'),('asmWin','asmMake(T)','band'),('devWin','devPop(true)','spine')]:
+        pg.evaluate('c=>AudioLab.run(c)',RUN%code);pg.wait_for_timeout(900)
+        g=pg.evaluate(GEO,wid);print(wid,kind,json.dumps(g));assert g and g['on'],wid+' has the tab'
+        W=g['w'][2]-g['w'][0]
+        if kind=='notch':assert abs(g['h'][3]-30)<1 and g['hit']==0,wid
+        if kind=='band':assert g['h'][2]>W-4 and abs(g['h'][1]-g['w'][1])<2,wid+' band across the top'
+        if kind=='spine':assert abs(g['h'][2]-30)<1 and g['h'][3]>80,wid+' spine down the right edge'
+        pg.mouse.move(2,990);pg.wait_for_timeout(250);pg.screenshot(path=O+wid+'.png',clip={'x':max(0,g['w'][2]-520),'y':max(0,g['w'][1]-6),'width':526,'height':200})
+        if wid=='p1pWin':
+            pg.evaluate("()=>{const h=document.querySelector('#p1pWin>.fwh .wceN').getBoundingClientRect();window.__p=[h.left+5,h.top+5]}");q=pg.evaluate('window.__p')
+            pg.mouse.click(q[0],q[1],button='right');pg.wait_for_timeout(300);rows=pg.evaluate("()=>[...document.querySelectorAll('#ctxm button')].map(e=>e.textContent.trim().slice(0,20))");print('push menu',rows);assert any(r.startswith('Push settings') for r in rows) and any(r.startswith('Open by itself') for r in rows);pg.keyboard.press('Escape')
+        pg.evaluate("id=>{document.getElementById(id).hidden=true}",wid)
     # menu of a window with its own rows
     h=pg.evaluate("()=>{const r=document.querySelector('#niMono>.fwh .wceN').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}")
     pg.mouse.click(h[0],h[1],button='right');pg.wait_for_timeout(300)
