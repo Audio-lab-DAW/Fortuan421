@@ -68,3 +68,4 @@ v1.590: warp bar: A | B button like the mixer's (A original, B warped, the one y
 v1.591: closing the piano roll in window mode (floating or full screen) hides it at once, with no slide through the docked position
 v1.592: warp bar: Mode and Quality are drop-downs (Auto on top; Light, Normal, High for Complex), what a row does shows at the bottom of the menu
 v1.593: warp Quantize: one drop-down (Off, 1/4 to 1/32, triplets), live Amount slider, faint grid lines at the chosen division; hit ticks at the bottom removed
+v1.594: far fewer notifications: small 'you just did X' confirmations go quietly into the bell list, how-it-works tips show once ever, errors and important changes still pop up
