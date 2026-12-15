@@ -9239,7 +9239,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.512',BUILD='15 December 2026';
+const VERSION='1.513',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -40675,7 +40675,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
           /* Ilja (01:58): the numbers stay where they were; the labels go 3 px higher with more room under them; the rings are bigger (110 %),
              never shrunk, and may come close to the walls */
           vt2=3+lh+3+.8*ih+2*(KRWW+1+ex0)+2,vh=gh+2*(KRWW+1.5+ex0),vc=vt2+vh/2,dt=lh+6,db=vt2-2,dh=db-dt,
-          pt=KRWW+.5+2,pb=KRWW+.5+1/* Ilja 02:12: 2 px more room above the ring, 1 px below */,sc=ih?Math.max(.8,Math.min(1.1,(dh-pt-pb)/ih)):1,cc=(dt+pt+db-pb)/2+.5;
+          pt=KRWW+.5+1,pb=KRWW+.5+2/* Ilja 02:18: 1 px more room above the ring, 2 px below */,sc=ih?Math.max(.8,Math.min(1.1,(dh-pt-pb)/ih)):1,cc=(dt+pt+db-pb)/2+.5;
         if(C.length===R.m.length){g.d={y:+dt.toFixed(2),h:+dh.toFixed(2)};g.v={y:+vt2.toFixed(2),h:+vh.toFixed(2)};const set=(k,key,cssv,y)=>{y=+y.toFixed(2);if(k[key]!==y){k[key]=y;k.style.setProperty(cssv,y+(cssv==='--krwS'?'':'px'))}};
           for(const [o,m,c0] of C){set(o.k,'_krwSc','--krwS',sc);set(o.k,'_krwY','--krwY',cc-(c0+sc*(m-c0)))}
           for(const [o,f] of V)set(o.k,'_krwV','--krwV',vc-(f-gh/2));

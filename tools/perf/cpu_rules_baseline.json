@@ -6,7 +6,7 @@
   "MutationObserver": 62,
   "ResizeObserver": 61,
   "getComputedStyle": 113,
-  "getBoundingClientRect": 510,
+  "getBoundingClientRect": 513,
   "box-shadow": 676,
   "blur filter": 13,
   "backdrop-filter": 38,
@@ -16,13 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-12",
-   "why": "task IBX: one box read of the devices panel when the browser drawer opens or the window is resized (where the drawer sits), never in a loop; the old browser's per-frame origin arrow loop is switched off",
-   "diff": {
-    "getBoundingClientRect": 1
-   }
-  },
   {
    "when": "2026-12-12",
    "why": "PR SFB (Settings rebuild): box-shadow:none resets inside the new Settings window; no new shadow is drawn",
@@ -316,6 +309,13 @@
    "diff": {
     "getComputedStyle": 1,
     "getBoundingClientRect": 1
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "task KRW: ring ink box and value width read once at the start of a dial turn, not per frame",
+   "diff": {
+    "getBoundingClientRect": 3
    }
   }
  ]
