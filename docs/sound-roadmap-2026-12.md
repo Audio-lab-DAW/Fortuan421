@@ -6,7 +6,7 @@ The user: "I first would like to build a model synthesis, waveguide, mass spring
 
 | Phase | What | Status | Contract |
 |---|---|---|---|
-| 0 | **Cortex** (DDSP: audio in and MIDI, mixed with a learned wavetable, neural waveshaping and a physical body; ships models and trains new ones in the app) | designed 8 to 9 Dec; lanes CX1 to CX3 | docs/cortex-device.md |
+| 0 | **Cortex** (DDSP: audio in and MIDI, mixed with a learned wavetable, neural waveshaping and a physical body; ships models and trains new ones in the app) | designed 8 to 9 Dec; lanes CX1 to CX3 | docs/cortex-device.md, build plan docs/cortex-plan.md |
 | 1 | **Physical family**: Prism (dispersion), Resonant Matter (modal), Filament (waveguide), Lattice (mass-spring grid) | designed 8 Dec; lanes PHY1 to PHY3 | docs/physical-devices.md |
 | 2 | **Learned models**, a separate project: learned reverb networks (FDN rooms trained to match real spaces) and DDSP (a small network plays a harmonic + noise synth: sing or hum, hear an instrument) | after phase 1; not designed yet | to write: docs/learned-devices.md |
 | 3 | **Neural audio model**, built together with the user at the end (a RAVE-style model: sound in, rebuilt as what it learned) | last | to write |

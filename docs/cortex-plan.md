@@ -1,0 +1,239 @@
+# Cortex: research decisions and staged build plan (15 December 2026)
+
+Ilja (15 Dec): "I'm fine with 2 devices. Let's just start with Cortex." This plan sits on top of the contract
+docs/cortex-device.md (ids, ranges, signal flow stay there). It settles the open `[guess]` items that block the engine work,
+says how the second, RAVE-style device reuses the same plumbing, and splits the build into briefs: **Opus** for lab and engine,
+**Sonnet** for the page. One engine change per native build. The old lanes CX1 to CX3 stay paused; these briefs replace them.
+
+Marks: **measured** = run for this plan on a cloud Xeon 2.1 GHz (one core); **cited** = from the source named; `[check]` = the
+brief must verify before it ships; `[estimate]` = to be measured by the brief named.
+
+---
+
+## 1. Decision: how models run inside 421Thalamus
+
+**Our own small inference core, `native/instruments/crx_nn.h`, no third-party runtime on the audio thread.**
+Header-only C++: dense, GRU, (later) causal 1-D convolution and transposed convolution, activations. Weights are loaded once on
+the control side into pre-allocated arrays; the audio thread only does multiply-adds. No allocation, no locks, no first-call
+warm-up spikes. The same header compiles into the native engine and, later, into a WASM AudioWorklet for the web build.
+
+Why not a library:
+
+| Option | Licence | Verdict | Reason |
+|---|---|---|---|
+| Own core (the pick) | ours | **yes** | The Cortex decoder is tiny (one GRU + 2 dense layers). 300 lines, exact control over memory and SIMD, same code on Mac arm64, Mac x64, Windows and WASM, nothing to bundle. |
+| RTNeural | BSD-3 | reference, fallback | Same idea (compile-time layers, real-time safe). Cited (DAFx 2026, M3): small and medium LSTMs about 150x real time, the best in isolation. We read it as the reference for layer maths and may vendor it if our conv layers lag. |
+| ONNX Runtime | MIT | **not on the audio thread** | Already in the shell (`onnxruntime-node` 1.31.1). Fine for offline work (Train page data preparation, the Studio pitch model). Cited (ANIRA): it cannot keep state between calls for recurrent models and shows slow first calls; its threads are not ours. |
+| LibTorch | BSD-3 | no | Cited (BRAVE paper, M1 Pro): real-time factor 1.18 at a 128 block (not real time) where an RTNeural-style engine reaches 0.29. Most real-time violations in ANIRA's tests. About 200 MB. |
+| anira | Apache-2 | no for Cortex | A thread pool around ONNX/LibTorch/TFLite; always adds at least one host buffer of latency. Its design (one shared inference thread + lock-free ring) is the pattern we copy for the RAVE-style device (section 5). |
+| Apple BNNSGraph | system | later, optional | Cited (DAFx 2026, M3): the most robust for convolution models under a busy DAW (11 to 17 % p99, zero drop-outs, where RTNeural's large TCN dropped out). Apple Silicon only, so only as an optional backend behind the same interface for the RAVE-style device. |
+
+**Measured for this plan** (GRU + 2 dense layers + 144 outputs, one frame, one core):
+
+| GRU size | plain build (the engine's flags) | SIMD kernel | % of a core at 250 frames/s, SIMD |
+|---|---|---|---|
+| 64 | 15.7 us | 3.6 us | 0.09 % |
+| 128 | 47.1 us | 9.9 us | 0.25 % |
+| 256 | 208 us | 42.4 us | 1.06 % |
+| 512 | 911 us | 230 us | 5.7 % |
+
+What follows from it:
+- **The engine's "round like JavaScript" flags (no fast-math) make a plain dot product 5x slower.** The core therefore has one
+  hand-written dot kernel with NEON (arm64), AVX2 with an SSE2 fallback picked at start (x64; the 2017 Intel MacBook has AVX2),
+  WASM SIMD128 (web) and a scalar fallback. Fixed summation order per platform, so each platform is repeatable; web and native
+  need not be bit-equal for this device (it is a learned sound; the check compares within a tolerance, see CX-E1).
+- **Decoder size: GRU 128** as the standard, GRU 64 as "Light" for the old Intel Mac and Live mode, GRU 256 only if CX-L1 hears
+  a clear gain. At 250 frames/s a GRU-128 voice costs about 0.25 % of a core for the network; 8 voices about 2 %.
+- The synth part costs more than the network: 64 harmonics per voice per sample. `[estimate, CX-E1]` 1 to 2 % of a core per
+  voice with a table oscillator bank; the noise layer uses the FFT already linked in the engine (`al_rustfft`).
+- Budget for the whole device, to be confirmed by CX-E1 on the Mac mini and the Intel MacBook: mono audio-in under 3 %,
+  8 MIDI voices under 15 % of one core at 48 kHz on Apple Silicon; on the Intel Mac the Light model and 32 harmonics by default.
+
+**Web build:** the contract says Cortex is built only in 421Thalamus. Keep that for the first stages; the page shows the panel
+and says the sound plays in the app. Stage CX-W1 (optional, after CX-E2) compiles the same `crx_nn.h` + `cortex.cpp` core to
+WASM in one AudioWorklet (the repo already has a WASM bench, tools/engine-tests/wasm/). No JavaScript copy of the DSP.
+
+## 2. Decision: mic pitch and loudness tracking
+
+Physics first: a tracker needs about two periods of the note. That is 5 ms at 400 Hz, 10 ms at 200 Hz, 25 ms at 80 Hz. The
+contract's "Live, at most 12 ms" is therefore reachable from about 165 Hz upward (most sung notes, flute, violin), not for a
+bass voice or a bass guitar. The plan states this honestly in the panel's latency read-out instead of promising 12 ms everywhere.
+
+| Mode | Tracker | Added delay | Use |
+|---|---|---|---|
+| **Live** | Our own YIN/MPM-family tracker (normalised difference on the signal resampled to 16 kHz, parabolic refinement, window that shrinks as the pitch rises, octave-jump guard, hold through short unvoiced gaps) | 2 periods of the current note + one control frame (4 ms): about 9 ms at 400 Hz, 14 ms at 200 Hz, 29 ms at 80 Hz | singing or playing into it |
+| **Studio** | The same tracker with 40 ms look-ahead and a path smoother (pYIN-style), so no octave flips | 45 to 60 ms, reported to delay compensation | tracks already recorded |
+| **Train (offline)** | SwiftF0 (MIT, 95.8 k parameters, 16 kHz, cited: 42x faster than CREPE and more accurate than CREPE and pYIN) through ONNX Runtime in the shell | not real time | labelling training audio |
+
+- Why not a network for Live: SwiftF0 works on a 1024-sample window at 16 kHz (64 ms), the distilled CREPE of DDSP-VST
+  (Apache-2, 160 k parameters) likewise on 64 ms. Both are later than YIN for live use. PESTO reports a streaming mode with low
+  delay but is LGPL-3 (usable in an open-source app, but with relinking terms) `[check, CX-L1 only if the YIN tracker
+  measures badly]`.
+- Loudness: A-weighted RMS over 10 ms, hop 4 ms (one control frame), fast attack. Breathiness = periodicity from the same
+  difference function (free). Brightness = spectral centroid from the noise layer's FFT. Unvoiced frames drive the noise layer.
+- Control frames stay at **250 per second** (4 ms). DDSP-VST went to 20 ms frames to save CPU (cited); our network is cheap
+  enough that we do not need that, and 4 ms keeps consonants and fast vibrato.
+- **MIDI in has no analysis delay at all**: notes go straight to control frames. Total = the audio buffer.
+- CX-L1 measures the tracker on voice, guitar and bass (error against SwiftF0 labels, delay, octave errors) and may change
+  the window rule; the two-mode design stays.
+
+## 3. Decision: models, starter instruments, Train page
+
+- **Lab:** tools/cortex-lab/ in Python with PyTorch (BSD-3), following the open DDSP papers and the Apache-2 reference code
+  (magenta/ddsp, acids-ircam/ddsp_pytorch) as reading material. Loss: multi-resolution spectral loss. Decoder: inputs f0,
+  loudness, breathiness, brightness; GRU 128; outputs 64 harmonic amps, 64 noise bands, 16 wavetable weights, shaper and body
+  drive (unused heads are simply absent, as the contract's header says).
+- **`.cortex` file:** as in the contract (JSON header + float32 weights + waves + room), saved inside the project. The header
+  gets `arch` ("ddsp-gru128-v1", later "rave-c-v1") so one loader serves both devices.
+- **A base model first.** One model trained on all our starter material with a small instrument embedding. Every instrument
+  model, shipped or user-trained, is a fine-tune of the base. This is what makes the Train page fast: `[estimate, CX-L3]`
+  5 to 10 minutes on Apple Silicon instead of the 1 to 2 hours on a GPU that from-scratch DDSP training takes (cited:
+  DDSP-VST, "a couple of hours on a free Colab GPU").
+- **Starter set v1 (ships with stage CX-E1/E2), our own devices only**, because we render the audio ourselves and no licence
+  question exists: Proxima Centauri beam, Proxima talk voice, Quasar drone, Venom saw lead, Psy bass, Black Hole swell.
+  **v2: real instruments** (violin, cello, flute, sax, trumpet, voice "ah") only from sources whose licence allows giving the
+  trained model away in an open-source app `[check each, CX-L2]`: NSynth is CC BY 4.0 (single notes: good for tone, weak for
+  phrasing); URMP and the Philharmonia set have their own terms; Ilja's own recordings are always fine and the best source.
+  Models are downloaded on first use, not bundled into the installer (same rule as the stem models).
+- **Train page:** a helper program `cortex-train` (the lab's own PyTorch script, frozen into one download per platform by CI,
+  fetched on first use, about 150 to 250 MB `[estimate, CX-L3]`), started by the shell like the voice worker, with progress
+  and "listen now" snapshots written as `.cortex` files. Apple Silicon uses the GPU (MPS); Intel Mac and Windows run on CPU
+  with the Light model `[estimate, CX-L3: time per platform]`. MLX (MIT) was the other candidate: faster on Apple Silicon but
+  Apple-only and a second code base, so no. Nothing trains while the song plays (Ilja's rule: sound never stutters): the
+  helper runs at low priority and pauses on Play.
+- **Performer (MIDI to human pitch and loudness curves):** a second small GRU (64) trained from the same recordings, run by the
+  same core, once per voice per frame. First MIDI stage ships with plain curves (velocity to loudness, attack and release,
+  hand vibrato) so the instrument is playable before the performer exists.
+
+## 4. Licence table (everything open-source compatible, nothing paid)
+
+| Thing | Licence | Use |
+|---|---|---|
+| Our core, tracker, synth, trainer script | the app's own | everything real time |
+| RTNeural | BSD-3 | reference; may be vendored |
+| PyTorch | BSD-3 | lab and Train helper |
+| ONNX Runtime | MIT | shell only (already there) |
+| SwiftF0 | MIT | offline pitch labels |
+| magenta/ddsp, ddsp-vst, ddsp_pytorch | Apache-2 | reading; no code copied without the notice |
+| **RAVE and BRAVE code** | **CC BY-NC 4.0** | **not open-source compatible: copy no code and bundle no weights trained by others.** The architecture is published in papers and may be re-implemented (section 5). |
+| PESTO | LGPL-3 | only if needed `[check]` |
+
+## 5. The second device: RAVE style, on the same engine
+
+What it is: raw sound in, a network squeezes it into a few numbers per block and rebuilds it as the sound it was trained on.
+No pitch tracker, works on drums, noise, chords. Working name for the plan: `rv` (Ilja names it).
+
+What the research says (cited, BRAVE paper, M1 Pro):
+- Original RAVE: 17.6 M parameters, **about 245 to 440 ms delay** with large jitter (two 2048 buffers + non-causal training).
+  Not playable live.
+- BRAVE (a causal redesign): 4.9 M parameters, 128-sample blocks, **about 10 ms delay, 3 ms jitter**; real-time factor 0.29
+  with an RTNeural-style C++ engine at every block size, where LibTorch needs 256 blocks.
+- So the target is a causal model of that family, written and trained by us (their code is CC BY-NC, see section 4).
+
+What it reuses from Cortex, unchanged: `crx_nn.h` (adds causal conv and transposed conv layers with ring-buffer state), the
+`.cortex` container and loader, models saved in the project, the model menu and download store, the latency report to delay
+compensation, the report channel to the page, the Train page shell and the `cortex-train` helper (a second training script),
+the panel frame. New: the conv layers, a dedicated inference thread with a lock-free ring (one for all instances, anira's
+pattern) because 0.29 of a core must not sit on the audio thread, and an optional BNNSGraph backend on Apple Silicon.
+
+Honest limits `[estimate, RV-L1 measures]`: 0.29 of an M1 Pro core is heavy. On the 2017 Intel MacBook the full model will
+probably not run live; a Lite model (about 1 M parameters) and a Studio setting with larger blocks are part of the plan.
+Training is much heavier than Cortex (hours to days on a GPU): the Train page offers it for Apple Silicon only at first, and
+shipped models are trained by us in the cloud from our own device renders.
+
+## 6. Perf rules that every brief carries (block P)
+
+Each brief below ends with "Block P applies": paste this block into the task prompt.
+
+> **Block P (Ilja's CPU rules and the 14 Dec prevention rules).** Read docs/perf/cpu-rules.md first. CPU friendly also means
+> GPU friendly; frame rate is the top priority. (1) No canvas of its own: draw into the device display's existing canvas or a
+> shared one; skip when scrolled out of view. (2) No per-frame or per-step work over all tracks; redraw only what changed; cost
+> must not grow with song size. (3) Nothing that triggers a layer rebuild per frame (no animated glows, no style writes for
+> meters or playheads); join the one frame batch, ambient visuals at most 30/s through `pcuCap`. (4) Lighting only through the
+> light engine `LSP_HOOKS`; relight only changed areas. (5) No project rebuild or engine reload for add, open, model change or
+> Train; the engine keeps preparing ahead. (6) No background renders or training steps while playing; sound never stutters.
+> (7) Behind: 30 fps; minimised: 0; controllers never sleep. (8) Draw nothing when stopped and idle; zero timers when idle.
+> Off in Lightest (`body.fxmin`), follows Live mode (`body.lvmL`), has an off switch `UI.crx<X>=false`. Run
+> `python3 tools/perf/cpu_rules_check.py` before each push, and the one-press B1 benchmark (Settings > General > Developer >
+> Start) with and without a Cortex track; put both numbers in the PR. Engine side: no allocation, lock or file access on the
+> audio thread; CPU per voice measured and written in the PR.
+
+## 7. Stages and briefs
+
+Sizes: S = under 1 hour, M = 1 to 2 hours, L = 2 to 4 hours of one thread. Engine stages are strictly one per native build:
+merge, wait for the build, then the next. Lab and page stages do not change the engine and can run beside them.
+
+| # | Stage | Who | Size | Engine build | Needs |
+|---|---|---|---|---|---|
+| 1 | **CX-L1** lab: features, decoder, base model, `.cortex` format, 2 models, reference outputs | Opus | L | no | - |
+| 2 | **CX-U1** panel front, model menu, stand-in | Sonnet | M | no | - (beside 1) |
+| 3 | **CX-E1** core + MIDI instrument (harmonic + noise) | Opus | L | **yes (1)** | 1 |
+| 4 | **CX-E2** audio in: tracker, Live/Studio, effect on audio tracks | Opus | L | **yes (2)** | 3 |
+| 5 | **CX-U2** deep section + the two display views | Sonnet | M | no | 3 (report format) |
+| 6 | **CX-L2** lab: wavetable + shaper layers, room, performer, starter set v2 with licences | Opus | L | no | 1 |
+| 7 | **CX-E3** performer, wavetable, shaper, morph and the 4-model map | Opus | L | **yes (3)** | 6 |
+| 8 | **CX-E4** body (phy_kit) + room | Opus | M | **yes (4)** | 7 |
+| 9 | **CX-L3** `cortex-train` helper, fine-tune from the base, timed per platform | Opus | L | no (shell only) | 1 |
+| 10 | **CX-U3** Train page, "Mine" models, presets, ids, tests | Sonnet | M | no | 9 |
+| 11 | **CX-W1** (optional) the core as a WASM worklet for the web build | Opus | M | no | 4 |
+| 12 | **RV-L1** lab: causal RAVE-style model, Lite size, measured on both Macs | Opus | L | no | 3 |
+| 13 | **RV-E1** conv layers, inference thread, the `rv` device | Opus | L | **yes (5)** | 12 |
+| 14 | **RV-U1** `rv` panel on the Cortex panel frame | Sonnet | M | no | 13 |
+
+Playable milestones: after stage 3 Cortex plays from MIDI in the app; after stage 4 you can sing into it; after 8 the contract
+is complete; after 10 you train your own models.
+
+### Briefs
+
+**CX-L1 (Opus, first).** In tools/cortex-lab/ (Python, PyTorch; no app code): (a) the feature extractor of section 2 as a
+reference implementation, with delay and error measured on voice, guitar and bass against SwiftF0 labels; (b) the decoder
+(GRU 128 and 64) and the base model trained on renders of our own devices made with the engine's offline render; (c) the
+`.cortex` writer with the `arch` header; (d) two fine-tuned models (Proxima Centauri beam, Psy bass); (e) docs/cortex-dsp.md
+with the exact formulas (scaling of each output, harmonic normalisation, noise band layout, frame interpolation) and reference
+vectors: input frames and expected output frames and audio for each model, for CX-E1's check; (f) a listening page
+docs/cortex-listen.html (short renders, small file). Report: tracker numbers, training time, model sizes. No index.html change.
+Block P applies (lab only: the "no stutter" and measuring parts).
+
+**CX-U1 (Sonnet).** Page side only, from docs/cortex-device.md section 3: the device entry `cortex` (instrument on MIDI
+tracks, effect on audio tracks), the front panel with the 10 front parameters on the device standard (visual left, parameters
+right, tabs on top, presets top left of the parameter side), the model menu (Shipped / Our devices / Mine) reading a model
+list, parameters registered with the value engine. No sound: the device shows "plays in the app" until CX-E1. Appended block
+`task CX-U1`, prefix `crx`, edit script in tools/edits/cxu1/, UI test with `# for: task CX-U1`. Block P applies.
+
+**CX-E1 (Opus, engine build 1).** `native/instruments/crx_nn.h` (dense, GRU, the SIMD dot kernel of section 1 with its own
+per-file handling so the engine-wide flags stay), `cortex_model.h` (loader on the control side, swap of a ready model by
+pointer, never a reload), `cortex.cpp` registered as `cortex`: MIDI voices (up to 8), plain curves for pitch and loudness,
+control frames at 250/s interpolated to audio rate, harmonic bank (64, above Nyquist dropped) and filtered noise, front
+parameters, the report to the page (f0, loudness, 64 harmonic amps as 8-bit, 16 noise bands, 24 activations) at most 30/s.
+Check `native/instruments/tests/cortex_check.cpp` against CX-L1's reference vectors within a stated tolerance, added to
+ci_local. Measure CPU per voice on Apple Silicon and x64 and write it in the PR. One alengine number, assigned by the
+coordinator. Block P applies.
+
+**CX-E2 (Opus, engine build 2).** `cortex_feat.h`: the Live and Studio tracker and loudness of section 2 as written up by
+CX-L1; Cortex as an effect on audio tracks (input monitoring and clips), `src` Audio / MIDI / Sidechain through lane K's key
+input; latency per mode reported to delay compensation and to the page (the panel's ms read-out); `gate`, `snap`, `glide`,
+`dyn`, `fshift`. Check against CX-L1's tracker references. Block P applies.
+
+**CX-U2 (Sonnet).** The deep section (all ids of the contract; absent layers dimmed from the model header) and the two display
+views (Map, Harmonics) drawn inside the device display's existing canvas from the engine report, on the frame batch at most
+30/s, nothing when idle or scrolled away, no new canvas. Block P applies.
+
+**CX-L2, CX-E3, CX-E4, CX-L3, CX-U3, CX-W1, RV-L1, RV-E1, RV-U1:** as the table says, each written as a full brief by the
+thread that finishes the stage before it (it knows the real numbers by then). Block P applies to each.
+
+## 8. Open questions for Ilja (none block CX-L1 or CX-U1)
+
+1. Live mode on low notes: accept up to about 29 ms at 80 Hz, or add a "Low notes" switch that is off by default so Live
+   never exceeds about 15 ms (notes under 150 Hz then wait for Studio)? Plan assumes the switch.
+2. Real instruments: record your own players, or only openly licensed sets?
+3. The second device's name.
+
+## Sources
+- Real-Time Neural Audio on Apple Silicon: Benchmarking Inference Frameworks Under Realistic DAW Contention (DAFx 2026): https://www.dafx.de/paper-archive/2026/papers/DAFx26_paper_16.pdf
+- ANIRA: An Architecture for Neural Network Inference in Real-Time Audio Applications (2025): https://arxiv.org/abs/2506.12665
+- Caspe et al., Designing Neural Synthesizers for Low-Latency Interaction (BRAVE, 2025): https://arxiv.org/abs/2503.11562
+- RAVE (code CC BY-NC 4.0): https://github.com/acids-ircam/RAVE
+- SwiftF0: Fast and Accurate Monophonic Pitch Detection (2025, MIT): https://arxiv.org/abs/2508.18440
+- DDSP-VST (Magenta, Apache-2): https://magenta.tensorflow.org/ddsp-vst-blog
+- RTNeural (BSD-3): https://github.com/jatinchowdhury18/RTNeural
+- Earlier sources: docs/cortex-device.md, 'Sources'.
