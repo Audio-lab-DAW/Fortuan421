@@ -9,6 +9,7 @@
 # 8. (stage 3) the bar has Markers on hits (as many markers as hits shown) and Find hits shows its sensitivity
 # 9. (stage 4) warp on with nothing moved: Smooth, Beats and Re-Pitch give the source back; Complex never goes over the source peak
 # 10. (stage 5) Beats Preserve/Loop/Envelope, Texture and Smooth grain size render (right length, no NaN, not silent); Quantize 1/16 triplets at 50 %
+# 11. (stage 6) the track does not grow taller in the warp view; moving one marker renders only around it, and the result matches a full render
 # 7. (stage 2) five quick edits run at most two renders of the clip (newest wins)
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
@@ -113,6 +114,34 @@ with sync_playwright() as p:
   ck('quantize 1/16 triplets at 50 %%: no piles (%d markers)'%(len(r['pts'])-2),len(r['pts'])>2 and mingap(r)>=r['gap']-1e-9)
   ev("WZ.bk='';wzBarPaint();wzBarAct('wse',null)");pg.wait_for_timeout(200)
   ck('mode menu offers Texture',ev("[...document.querySelectorAll('#ctxm *')].some(e=>e.textContent.trim()==='Texture')"))
+  # stage 6
+  ev("WZ_HOOKS.leave();WZ.dft.clear();WZ.org.clear()");pg.wait_for_timeout(200);h0=ev("lgzTh(0)");ev("WZ_HOOKS.enter(__c)");pg.wait_for_timeout(300);h1=ev("lgzTh(0)")
+  ck('track keeps its height in the warp view (%s -> %s)'%(h0,h1),h1==max(h0,72))
+  fw=ev("(()=>{const c=WZ.c;return c.len*V.ppb/arrW})()");ck('the clip fills the width (%.2f of the arrangement)'%fw,.85<fw<.97)
+  ev("window.__v=null");v0=ev("(()=>{WZ_HOOKS.leave();WZ.dft.clear();WZ.org.clear();return JSON.stringify([V.x,V.ppb])})()");ev("WZ_HOOKS.enter(__c)");pg.wait_for_timeout(300)
+  ck('closing goes back to the view from before',ev("(()=>{const a=[V.x,V.ppb];WZ_HOOKS.leave();WZ.dft.clear();WZ.org.clear();const r=JSON.stringify([V.x,V.ppb]);WZ_HOOKS.enter(__c);return r})()")==v0)
+  ck('no taller wave on hover in the warp view',ev("(()=>{hovC=WZ.c.id;return lgqTarget(WZ.c)})()")==1)
+  for m in ('','beats','pitch','cx'):
+    ev("(()=>{const c=WZ.c;UI.wfxPart=undefined;WARPBUF.clear();WRPLAST.clear();c.warp.pts=[{s:0,b:0}];for(let k=1;k<16;k++)c.warp.pts.push({s:k*.5,b:k});c.warp.pts.push({s:c.dur,b:16});if('%s')c.warp.mode='%s';else delete c.warp.mode;delete c.warp.bp;delete c.warp.bl;delete c.warp.be;delete c.warp.tg;c.warp.mp=1;changed(false);warpRun(c)})()"%(m,m))
+    for _ in range(200):
+      pg.wait_for_timeout(100)
+      if ev("WARPBUF.has(warpKey(WZ.c))&&!WFX.run.size"):break
+    ev("window.__O=WARPBUF.get(warpKey(WZ.c)).buf.getChannelData(0).slice()")
+    ev("window.__p0=WFX.parts||0;(()=>{const c=WZ.c;c.warp.pts[8].b=8.15;changed(false);warpRun(c)})()")
+    for _ in range(200):
+      pg.wait_for_timeout(50)
+      if ev("WARPBUF.has(warpKey(WZ.c))&&!WFX.run.size"):break
+    part=ev("(WFX.parts||0)>__p0");same=ev("(()=>{const A=WARPBUF.get(warpKey(WZ.c)).buf.getChannelData(0),sr=44100;let bad=0;for(let i=0;i<A.length;i++){const t=i/sr;if((t<2.2||t>6)&&A[i]!==__O[i])bad++}return bad})()");ev("window.__A=WARPBUF.get(warpKey(WZ.c)).buf.getChannelData(0).slice();WARPBUF.clear();WRPLAST.clear();UI.wfxPart=false;warpRun(WZ.c)")
+    for _ in range(200):
+      pg.wait_for_timeout(100)
+      if ev("WARPBUF.has(warpKey(WZ.c))&&!WFX.run.size"):break
+    db=json.loads(ev("(()=>{const B=WARPBUF.get(warpKey(WZ.c)).buf.getChannelData(0),sr=44100,N=Math.round(sr*.02);let d=0,e=0,w=0;for(let i=0;i<B.length;i++){d+=(B[i]-__A[i])**2;e+=B[i]*B[i]}let lag=0,bc=-1e9;for(let l=-2000;l<=2000;l+=2){let cc=0;for(let i=Math.round(3.2*sr);i<Math.round(4.8*sr);i+=4)cc+=B[i]*(__A[i+l]||0);if(cc>bc){bc=cc;lag=l}}for(let i=0;i+N<=B.length;i+=N){let a=0,b=0;for(let j=i;j<i+N;j++){a+=B[j]*B[j];b+=__A[j]*__A[j]}const x=10*Math.log10(a/N+1e-9),y=10*Math.log10(b/N+1e-9);if(x>-50||y>-50)w=Math.max(w,Math.abs(x-y))}return JSON.stringify({db:10*Math.log10(d/e+1e-12),lag,env:w})})()"))
+    ck('%s: one moved marker renders only that part (%s), outside it the audio is untouched (%d samples differ)'%(m or 'smooth',part,same),part and same==0)
+    if m in ('beats','pitch'):ck('%s: same loudness as a full render (within %.1f dB per 20 ms)'%(m,db['env']),db['env']<3)
+  ev("UI.wfxPart=undefined")
+  ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.pts.splice(1,0,{s:1.1234,b:2.2468},{s:3.3456,b:6.6912});c.warp.hs=.2;WZ.sgK='';changed(false);WZ.bk='';wzBarPaint()})()");shown=ev("WZ_HOOKS.sug(WZ.c).length")
+  pg.click('#wzBar [data-wz=mk]',force=True);pg.wait_for_timeout(200);r=geo()
+  ck('Markers on hits replaces every marker with the shown hits (%d markers, %d shown)'%(len(r['pts'])-2,shown),len(r['pts'])-2==shown and not any(abs(q["s"]-1.1234)<1e-6 for q in r['pts']))
   ck('no page errors',not pg.errs)
   if pg.errs:print(pg.errs[:3])
   b.close()

@@ -35,7 +35,7 @@ with sync_playwright() as p:
   r=json.loads(ev(GEO));st=r['st']
   ck('opens',st['on'])
   ck('no glide',not st['a'])
-  ck('no zoom (ppb unchanged)',abs(r['ppb']-ppb0)<1e-9)
+  ck('the clip fills the width (task WFX 6, Ilja 15 Dec 20:54)',.85<ev('WZ.c.len*V.ppb/arrW')<.97)
   bar=pg.evaluate("(()=>{const b=document.querySelector('#wzBar'),q=b.getBoundingClientRect(),m=b.querySelector('.wqr'),mr=m.getBoundingClientRect(),a=arr.getBoundingClientRect();return {w:q.width,top:q.top,bot:q.bottom,l:q.left,r:q.right,ab:a.bottom,ar:a.right,al:a.left,mh:mr.height,disp:getComputedStyle(m).display,hid:b.hidden,mdisp:getComputedStyle(b.querySelector('.wqm')).display}})()")
   print(bar)
   ck('bar shown, settings row visible without hover',not bar['hid'] and bar['mdisp']!='none' and bar['mh']>0)

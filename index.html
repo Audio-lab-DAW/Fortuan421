@@ -5977,16 +5977,17 @@ function warpTempo(c,bpm){pushUndo();c.warp={mode:c.warp&&c.warp.mode,mp:c.warp&
 function warpWorker(){if(!WARPQ.w){const code=wseSrc()+'\n('+wseWk.toString()+')();\nonmessage=async e=>{const d=e.data;if(d.t==="ons"){const o=wrpOnsets(d.x0,d.x1,d.sr);postMessage({t:"ons",buf:d.buf,ons:o,dr:wrpDrum(d.x0,d.x1,d.sr,o)});return}const t0=performance.now();let ons=null,out,err="";const spk=wrpPk(d.chs);if(d.mode==="cx"){try{out=await wseRun(d)}catch(x){err=String(x&&x.message||x);out=null}self.wseFreeBig();if(out)wrpGuard(out,spk)}if(!out){ons=d.mode==="beats"&&!(d.o&&d.o.ons)?wrpOnsets(d.chs[0],d.chs[1]||d.chs[0],d.sr):null;out=(d.mode==="beats"?wrpBeats(d.chs,d.sr,d.pts,d.o&&d.o.ons||ons,d.o):d.mode==="pitch"?wrpPitch(d.chs,d.sr,d.pts):warpRender(d.chs,d.sr,d.pts,d.o)).map(o=>o.slice())}postMessage({id:d.id,key:d.key,cid:d.cid,buf:d.buf,ons,out,beats:d.beats,sr:d.sr,ms:performance.now()-t0,mode:err?"":d.mode,q:d.q,err},out.map(o=>o.buffer))};\n'+wseCx.toString()+'\n'+warpRender.toString()+'\n'+wrpBeats.toString()+'\n'+wrpPitch.toString()+'\n'+wrpOnsets.toString()+'\n'+wrpDrum.toString()+'\n'+wrpPk.toString()+'\n'+wrpGuard.toString();
   WARPQ.w=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));WARPQ.w.onmessage=warpDone}return WARPQ.w}
 function warpRun(c){const B=BUFS.get(c.buf);if(!B||!c.warp||!c.warp.on)return;if(!wseAuto(c))return;if(c.warp.am){if(c.warp.mode||c.warp.mp||UI.wrpX===false)delete c.warp.am;else{if(!WRPDR.has(c.buf)){wrpOns(c);return}delete c.warp.am;const dr=WRPDR.get(c.buf);if(dr>=6){c.warp.mode='beats';dirty=true;toast('Drums found in '+(c.name||'this clip')+': warp mode set to Beats so every hit stays sharp. Change it in the clip menu › Warp markers and quantize.')}}}const k=warpKey(c);if(WARPBUF.has(k)||WARPQ.jobs.has(k))return;if(typeof WFX==='object'&&UI.wfxX!==false&&wfxRunning(c.id)){WFX.wait.add(c.id);return}
-  const chs=[];for(let i=0;i<B.buf.numberOfChannels;i++)chs.push(B.buf.getChannelData(i).slice());
   const og=c.start-c.off,pts=c.warp.pts.map(q=>({s:q.s,t:tmapOn()?secSpan(og,og+q.b):q.b*60/S.bpm})),id=++WARPQ.seq;WARPQ.jobs.set(k,id);if(typeof WFX==='object')WFX.run.set(c.id,{id,t:performance.now()});
-  warpWorker().postMessage({o:typeof wfxOpt==='function'?wfxOpt(c):null,id,key:k,cid:c.id,buf:c.buf,mode:c.warp.mode==='cx'&&!wseOn()?'':c.warp.mode||'',q:c.warp.q||'',chs,sr:B.buf.sampleRate,pts,beats:c.warp.pts[c.warp.pts.length-1].b},chs.map(a=>a.buffer))}
+  let o=typeof wfxOpt==='function'?wfxOpt(c):null,chs=null,sp=pts;const pr=typeof WFX==='object'&&UI.wfxX!==false?wfxPart(c,pts,o,B,id):null;/* task WFX stage 6: only the part that changed */
+  if(pr){chs=pr.chs;sp=pr.pts;o=pr.o}else{chs=[];for(let i=0;i<B.buf.numberOfChannels;i++)chs.push(B.buf.getChannelData(i).slice())}
+  warpWorker().postMessage({o,id,key:k,cid:c.id,buf:c.buf,mode:c.warp.mode==='cx'&&!wseOn()?'':c.warp.mode||'',q:c.warp.q||'',chs,sr:B.buf.sampleRate,pts:sp,part:!!pr,beats:c.warp.pts[c.warp.pts.length-1].b},chs.map(a=>a.buffer))}
 /* Queue a render for every warped clip whose render is missing. force=true restarts the wait after an edit (so a drag renders once it stops). */
 function warpSync(force){if(!S||!S.tracks)return;for(const t of S.tracks)for(const c of t.clips){if(c.notes||!c.warp||!c.warp.on)continue;if(typeof WFX==='object'&&UI.wfxX!==false&&!wfxBusy(c))wrpNorm(c);const k=warpKey(c);if(WARPBUF.has(k)||WARPQ.jobs.has(k))continue;if(WARPT.has(c.id)&&!force)continue;
   clearTimeout(WARPT.get(c.id));WARPT.set(c.id,setTimeout(()=>{WARPT.delete(c.id);if(c.warp&&c.warp.on)warpRun(c)},250))}}
 setInterval(()=>{warpSync(false);if(typeof WFX==='object')wfxFlush()},1000);
-function warpDone(e){const d=e.data;if(d.t==='ons'){WRPON.set(d.buf,d.ons);if(d.dr!=null)WRPDR.set(d.buf,d.dr);dirty=true;warpSync(true);return}if(d.ons&&d.buf)WRPON.set(d.buf,d.ons);if(WARPQ.jobs.get(d.key)===d.id)WARPQ.jobs.delete(d.key);if(typeof WFX==='object')wfxDone(d);ensureCtx();
-  const ab=ctx.createBuffer(d.out.length,d.out[0].length,d.sr);d.out.forEach((a,i)=>ab.copyToChannel(a,i));
-  const W={buf:ab,peaks:peaks(ab),full:d.beats};WARPBUF.set(d.key,W);wseDone(d);if(WARPBUF.size>24)WARPBUF.delete(WARPBUF.keys().next().value);if(d.cid){WRPLAST.delete(d.cid);WRPLAST.set(d.cid,W);if(WRPLAST.size>64)WRPLAST.delete(WRPLAST.keys().next().value)}dirty=true}
+function warpDone(e){const d=e.data;if(d.t==='ons'){WRPON.set(d.buf,d.ons);if(d.dr!=null)WRPDR.set(d.buf,d.dr);dirty=true;warpSync(true);if(typeof WFX==='object')wfxFlush();return}const pm=typeof WFX==='object'?WFX.pm.get(d.id):null;if(pm)WFX.pm.delete(d.id);if(d.ons&&d.buf&&!(pm&&pm.W))WRPON.set(d.buf,d.ons);if(WARPQ.jobs.get(d.key)===d.id)WARPQ.jobs.delete(d.key);if(typeof WFX==='object')wfxDone(d);ensureCtx();
+  let ab;if(pm&&pm.W)ab=wfxSplice(pm,d.out,d.sr);else{ab=ctx.createBuffer(d.out.length,d.out[0].length,d.sr);d.out.forEach((a,i)=>ab.copyToChannel(a,i))}
+  const W={buf:ab,peaks:peaks(ab),full:d.beats};if(pm)W.wfx={base:pm.base,pts:pm.pts};WARPBUF.set(d.key,W);wseDone(d);if(WARPBUF.size>24)WARPBUF.delete(WARPBUF.keys().next().value);if(d.cid){WRPLAST.delete(d.cid);WRPLAST.set(d.cid,W);if(WRPLAST.size>64)WRPLAST.delete(WRPLAST.keys().next().value)}dirty=true}
 /* task WSE (Ilja 13 Dec 2026): stage 1 of the stretching engine (research: https://claude.ai/artifact/KyUMgC6qtKAoqLUosdats6).
    Auto picks Beats (drums) or Complex (everything else) once per clip; Complex = Signalsmith Stretch (MIT) as WebAssembly (#wseCore),
    run in the warp worker and rendered once like every warp mode, so web and 421Thalamus play the same copy and playback costs nothing.
@@ -9260,7 +9261,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.575',BUILD='15 December 2026';
+const VERSION='1.576',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -70426,7 +70427,7 @@ function wzApply(){const c=WZ.c;if(!c)return;const n=WZ.dft.size+1,ch=WZ.dft.siz
 function wzMoving(c,P){if(WZ.sl&&WZ.sl.pushed)return new Set(WZ.sl.M.map(i=>P[i]));if(ad&&ad.c===c&&ad.k==='wm'&&ad.pt!=null&&P[ad.pt]){return WZ.sel.size>1&&WZ.sel.has(P[ad.pt])?WZ.sel:new Set([P[ad.pt]])}return null}
 function wzBeatTxt(d){const n=Math.round(d*16);if(n>0&&Math.abs(d*16-n)<.02){let a=n,b=16;while(a%2===0&&b>1){a/=2;b/=2}return b===1?a+(a===1?' beat':' beats'):a+'/'+b}return d.toFixed(2)+' beat'}
 function wzTall(c){WZ.t=S.tracks[wzTrackOf(c)]||null;try{layoutRows();renderHeaders();const i=wzTrackOf(c);if(i>=0&&typeof laneH==='number'&&laneH>0){const top=TRY[i]-V.y,h=lgzTh(i);if(top+h+WZBARH>laneH-8)V.y+=top+h+WZBARH-laneH+8;if(TRY[i]-V.y<0)V.y=TRY[i]}}catch(e){}}
-{const _lz=lgzTh;lgzTh=function(x){const b=_lz.apply(this,arguments);if(!WZ.on||!WZ.t||UI.wzTall===false)return b;const t=typeof x==='number'?S.tracks[x]:x;if(t!==WZ.t)return b;return Math.max(b,Math.round(Math.min(Math.max(V.th*2.2,240),Math.max(V.th,(laneH>0?laneH:600)*.6),440)))}}
+{const _lz=lgzTh;lgzTh=function(x){const b=_lz.apply(this,arguments);if(!WZ.on||!WZ.t||UI.wzTall===false)return b;const t=typeof x==='number'?S.tracks[x]:x;if(t!==WZ.t)return b;if(UI.wzTall!==true&&UI.wfxX!==false)return Math.max(b,72)/* task WFX stage 6: no zoom */;return Math.max(b,Math.round(Math.min(Math.max(V.th*2.2,240),Math.max(V.th,(laneH>0?laneH:600)*.6),440)))}}
 /* the loop follows the clip being warped and goes back to how it was on close (Ilja 13 Dec 20:16) */
 function wzLoop(c){if(UI.wzLoop===false)return;if(c){if(!WZ.lp)WZ.lp={on:!!S.loop,r:S.loopRange?Object.assign({},S.loopRange):null};S.loopRange={a:c.start,b:c.start+c.len};S.loop=true}
   else{if(!WZ.lp)return;S.loop=WZ.lp.on;S.loopRange=WZ.lp.r;WZ.lp=null}if(play.on){play.la=loopA();play.lb=loopB();play.lo=!!S.loop;play.past=false}try{syncTransportUI()}catch(e){}changed(false);dirty=true}
@@ -70609,7 +70610,7 @@ function wgSync(){if(UI.wgX===false||!S||!S.tracks)return;const G=new Map();for(
 {const _ch=changed;changed=function(){try{wgSync()}catch(e){console.error('task WG',e)}return _ch.apply(this,arguments)}}
 /* the tracks of the group (the open one is made tall by task WZ; the others grow a little so their markers can be seen) */
 function wgRefresh(c){c=c||WZ.c;WG.tr=null;WG.hk='';if(!c||!c.wg||!wgOk())return;const M=wgMembers(c);if(M.length<2)return;WG.tr=new Set(M.map(q=>S.tracks[wzTrackOf(q)]).filter(Boolean))}
-{const _lz=lgzTh;lgzTh=function(x){const b=_lz.apply(this,arguments);if(!WG.tr||!WZ.on||UI.wzTall===false)return b;const t=typeof x==='number'?S.tracks[x]:x;if(!t||t===WZ.t||!WG.tr.has(t))return b;return Math.max(b,Math.round(Math.min(Math.max(V.th*1.5,150),260)))}}
+{const _lz=lgzTh;lgzTh=function(x){const b=_lz.apply(this,arguments);if(!WG.tr||!WZ.on||UI.wzTall===false||(UI.wzTall!==true&&UI.wfxX!==false))return b;const t=typeof x==='number'?S.tracks[x]:x;if(!t||t===WZ.t||!WG.tr.has(t))return b;return Math.max(b,Math.round(Math.min(Math.max(V.th*1.5,150),260)))}}
 /* the magnifier and the loop cover all the clips of the group */
 function wgSpan(c){const M=wgMembers(c);if(M.length<2)return null;let a=1e9,z=-1e9;for(const q of M){if(wzTrackOf(q)<0)continue;a=Math.min(a,q.start);z=Math.max(z,q.start+q.len)}return z>a?{start:a,len:z-a,off:0}:null}
 {const _g=wzGeom;wzGeom=function(){const c=WZ.c,u=c&&wgOk()&&wgSpan(c);if(!u)return _g.apply(this,arguments);WZ.c=u;try{return _g.apply(this,arguments)}finally{WZ.c=c}}}
@@ -70677,7 +70678,7 @@ window.WG_HOOKS={link:(c,L)=>{const n=wgLink(c,L);if(n&&WZ.on)wgAfter();return n
    end of the clip always stay; else the marker on a hit stays; else the first). It runs in the existing once-a-second warp check
    (warpSync) and when the warp view opens, so piles in old projects go away by themselves. Quantize (wfxQuantize) works from the
    hits Find hits shows, one hit per grid line. No new timer, loop or canvas. Off switch: UI.wfxX=false (old Quantize, no merging). */
-var WFX={ms:.010,px:4,gs:.002,made:0,run:new Map(),wait:new Set(),nb:new Set()};
+var WFX={ms:.010,px:4,gs:.002,made:0,run:new Map(),wait:new Set(),nb:new Set(),pm:new Map(),nbw:0};
 /* smallest gap in clip beats; view=true adds the on-screen minimum at the current zoom */
 function wfxGap(c,view){const g=WFX.ms*(S&&S.bpm||120)/60;return view&&V.ppb>0?Math.max(g,WFX.px/V.ppb):g}
 /* a marker of c is being dragged right now (never merge under the user's hand) */
@@ -70718,7 +70719,7 @@ function wfxRunning(id){const r=WFX.run.get(id);if(!r)return false;if(performanc
 function wfxClip(id){for(const t of S.tracks)for(const q of t.clips)if(q.id===id)return q;return null}
 function wfxDone(d){const r=d.cid!=null&&WFX.run.get(d.cid);if(r&&r.id===d.id){WFX.run.delete(d.cid);if(WFX.wait.delete(d.cid)){const c=wfxClip(d.cid);if(c&&c.warp&&c.warp.on&&!c.notes)warpRun(c)}}if(!WFX.run.size)wfxFlush()}
 /* hits of the clips around the opened one: asked for only when no render is running */
-function wfxFlush(){if(!WFX.nb.size||WFX.run.size)return;const L=[...WFX.nb];WFX.nb.clear();for(const q of L)try{wrpOns(q)}catch(e){}}
+function wfxFlush(){if(!WFX.nb.size||WFX.run.size)return;for(const q of WFX.nb){WFX.nb.delete(q);if(WRPON.get(q.buf)==='p'||Array.isArray(WRPON.get(q.buf))&&WRPDR.has(q.buf))continue;try{wrpOns(q)}catch(e){}return}}
 /* the view was opened and closed with nothing edited: warp was off before and only the two end markers are there */
 function wfxUntouched(o,w){let a=null;try{a=JSON.parse(o)}catch(e){return false}if(a&&a.on)return false;return !!(w&&Array.isArray(w.pts)&&w.pts.length<=2&&(!a||!a.pts||a.pts.length<=2))}
 /* R5: a right press on a marker line removes it at once (no range-drag test, no 450 ms block); several picked markers go together */
@@ -70754,6 +70755,39 @@ function wfxSet(c,k,v){if(!c.warp)return;pushUndo();if(v==null||v==='')delete c.
   const it=(n,g)=>({label:n,act:()=>{warpQuantize(c,g,UI.wfxQs||1);dirty=true}}),open=()=>wzBarAct('q',el);
   openMenu(cx,cy+34,[{head:'Quantize: pull the hits onto the grid'},it('1/4',1),it('1/8',.5),it('1/16',.25),it('1/32',.125),it('1/8 triplets',1/3),it('1/16 triplets',1/6),'-',{head:'Strength (keeps some feel below 100 %)'},
     {chips:[25,50,75,100].map(p=>({label:p+' %',on:Math.round(st*100)===p,act:()=>{UI.wfxQs=p===100?undefined:p/100;try{saveUI()}catch(e){}setTimeout(open,0)}}))}]);return}}
+/* task WFX stage 6: a marker edit renders only around what changed. The last render of the clip (WRPLAST) keeps the points it was made
+   from (W.wfx). The new points are compared from both ends; the window runs from WFX.pad before the last unchanged marker in front of the
+   change to WFX.pad after the first unchanged one behind it, only that piece of the source goes to the worker, and the result is spliced
+   into a copy of the last render with crossfades over those WFX.pad margins (where old and new are the same audio). Falls back to a full
+   render when the start or end changed, the mode/settings/tempo changed, a tempo map is on, or the window is over 60 % of the clip. */
+function wfxBase(c){return c.buf+'|'+S.bpm+'|'+(c.warp.mode||'')+'|'+(c.warp.q||'')+wseKey(c)}
+function wfxPart(c,pts,o,B,id){const base=wfxBase(c);WFX.pm.set(id,{base,pts});if(UI.wfxPart===false||tmapOn())return null;const W=WRPLAST.get(c.id);if(!W||!W.wfx||W.wfx.base!==base)return null;
+  const A=W.wfx.pts,n=pts.length,m=A.length,eq=(p,q)=>Math.abs(p.s-q.s)<1e-9&&Math.abs(p.t-q.t)<1e-9,sr=B.buf.sampleRate,T=pts[n-1].t;
+  let i=0;while(i<n&&i<m&&eq(pts[i],A[i]))i++;if(i>=n&&i>=m)return null;let k=0;while(k<n-i&&k<m-i&&eq(pts[n-1-k],A[m-1-k]))k++;
+  if(i<1||k<1||Math.round(T*sr)!==W.buf.length||W.buf.sampleRate!==sr)return null;
+  const ta=pts[i-1].t,tb=pts[n-k].t,pad=c.warp.mode==='cx'?1.2:.5,t0=Math.max(0,ta-pad),t1=Math.min(T,tb+pad);if(t1-t0>.6*T||t1-t0<.01)return null;
+  if(c.warp.mode==='beats'&&!(o&&o.ons))return null;
+  const sAt=t=>{let j=1;while(j<n-1&&pts[j].t<t)j++;const a=pts[j-1],z=pts[j];return a.s+(z.s-a.s)*(t-a.t)/Math.max(1e-12,z.t-a.t)};
+  const s0=sAt(t0),s1=sAt(t1),i0=Math.max(0,Math.floor(s0*sr)),i1=Math.min(B.buf.length,Math.ceil(s1*sr)+Math.round(sr*.05)),S0=i0/sr;if(i1-i0<64)return null;
+  const sp=[{s:s0-S0,t:0}];for(const q of pts)if(q.t>t0+1e-9&&q.t<t1-1e-9)sp.push({s:q.s-S0,t:q.t-t0});sp.push({s:s1-S0,t:t1-t0});
+  const chs=[];for(let ch=0;ch<B.buf.numberOfChannels;ch++)chs.push(B.buf.getChannelData(ch).slice(i0,i1));
+  let o2=o;if(o&&o.ons){o2=Object.assign({},o,{ons:o.ons.filter(x=>x>=S0&&x<=i1/sr).map(x=>x-S0)})}
+  const x=Math.round(sr*.2);WFX.pm.set(id,{base,pts,W,off:Math.round(t0*sr),a0:t0>0?Math.max(0,Math.round((ta-t0)*sr)-x):0,xa:t0>0?x:0,b0:t1<T?Math.round((tb-t0)*sr):1e15,xb:t1<T?x:0});return{chs,pts:sp,o:o2}}
+function wfxSplice(pm,out,sr){const old=pm.W.buf,C=old.numberOfChannels,ab=ctx.createBuffer(C,old.length,sr),L=out[0].length,off=pm.off,a0=pm.a0,xa=pm.xa,b0=pm.b0,xb=pm.xb;
+  for(let ch=0;ch<C;ch++){ab.copyToChannel(old.getChannelData(ch),ch);const dst=ab.getChannelData(ch),src=out[Math.min(ch,out.length-1)];
+    for(let j=0;j<L;j++){const di=off+j;if(di<0)continue;if(di>=dst.length)break;let w=1;if(xa&&j<a0+xa)w=j<a0?0:(j-a0)/xa;else if(xb&&j>=b0)w=j>=b0+xb?0:1-(j-b0)/xb;if(w<=0)continue;dst[di]=w>=1?src[j]:dst[di]*(1-w)+src[j]*w}}
+  WFX.parts=(WFX.parts||0)+1;return ab}
+/* Ilja 15 Dec 20:53: "it didn't fill the screen with the WAV file. Normally it should zoom" and "it's still making the wave taller":
+   opening warp fits the clip to the width of the arrangement (sideways zoom, like Ableton's clip view), the track keeps the height it had
+   (no auto track zoom while warping) and the wave does not grow taller on hover. Closing goes back to the view from before. */
+{const _en=wzEnter;wzEnter=function(c){if(UI.wfxX===false||UI.wzZoom===true||!c||c.notes||!wzOk())return _en.apply(this,arguments);if(WZ.on&&WZ.c===c)return true;
+  const was=WZ.on;if(!was){WFX.v0={x:V.x,ppb:V.ppb,y:V.y};const i=wzTrackOf(c);WFX.th=i>=0?lgzTh(i):V.th}
+  if(UI.wfxFit!==false&&arrW>100&&c.len>0){const ppb=Math.max(.05,arrW*.92/c.len);V.ppb=ppb;V.x=Math.max(0,c.start-arrW*.04/ppb);if(was&&WZ.sv){WZ.sv.x=V.x;WZ.sv.ppb=V.ppb}}
+  return _en.apply(this,arguments)}}
+{const _lv=wzLeave;wzLeave=function(){const on=WZ.on,v=WFX.v0;const r=_lv.apply(this,arguments);if(on&&v&&UI.wfxX!==false){V.x=v.x;V.ppb=v.ppb;if(v.y!=null)V.y=v.y;WFX.v0=null;try{clampV();layoutRows();renderHeaders()}catch(e){}UVT.force=1;dirty=true}return r}}
+{const _lz=lgzTh;lgzTh=function(x){if(UI.wfxX!==false&&typeof WZ==='object'&&WZ.on&&WZ.t&&UI.wzTall!==true){const t=typeof x==='number'?S.tracks[x]:x;if(t===WZ.t)return Math.max(WFX.th||V.th,72)}return _lz.apply(this,arguments)}}
+{const _lq=lgqTarget;lgqTarget=function(c){if(UI.wfxX!==false&&typeof WZ==='object'&&WZ.on&&c===WZ.c)return 1;return _lq.apply(this,arguments)}}
+if(window.WZ_HOOKS)Object.assign(window.WZ_HOOKS,{enter:wzEnter,leave:wzLeave});
 /* a marker just made by a press-drag on the wave that was let go right next to another one is not kept (it would sit on that line) */
 addEventListener('pointerup',()=>{if(UI.wfxX===false||typeof ad!=='object'||!ad||ad.k!=='wm'||!ad.wfxN||!ad.c||!ad.c.warp)return;const c=ad.c,P=c.warp.pts,i=ad.pt,q=P[i];if(!q||i<=0||i>=P.length-1)return;
   const gg=wfxGap(c,true)*1.05;if(q.b-P[i-1].b<=gg||P[i+1].b-q.b<=gg){P.splice(i,1);ad.pt=null;if(typeof WZ==='object')WZ.sel.delete(q)}},true);
@@ -70766,6 +70800,10 @@ function wfxHitsLabel(c){return 'Find hits · '+Math.round(wzSens(c)*100)+'%'}
   if(!b.querySelector('[data-wz="mk"]')){const el=document.createElement('button');el.type='button';el.dataset.wz='mk';el.textContent='Markers on hits';el.title='Put a warp marker on every hit Find hits shows';h.after(el)}return r}}
 {const _hc=wzHpCount;wzHpCount=function(){const r=_hc.apply(this,arguments);const b=WZ.bar,c=WZ.c;if(b&&c&&UI.wfxX!==false){const h=b.querySelector('[data-wz="hits"]'),t=wfxHitsLabel(c);if(h&&h.textContent!==t)h.textContent=t}return r}}
 {const _a=wzBarAct;wzBarAct=function(id){const c=WZ.c;if(id==='mk'&&c){const L=wzSug(c);if(!L){wrpOns(c);toast('The hits of this clip are still being found. Try again in a moment.');return}if(!c.warp||!c.warp.on)warpToggle(c);const n=wzAddHits(c,L);toast(n?n+' markers added on the hits Find hits shows ('+Math.round(wzSens(c)*100)+'%). Undo with ⌘Z.':'Every hit already has a marker.');dirty=true;return}return _a.apply(this,arguments)}}
+/* Ilja 15 Dec 20:46: "Markers on hits" puts markers only on the hits at the sensitivity you set and deletes every other marker */
+{const _a=wzBarAct;wzBarAct=function(id){const c=WZ.c;if(id==='mk'&&c&&UI.wfxX!==false){const L=wzSug(c);if(!L){wrpOns(c);toast('The hits of this clip are still being found. Try again in a moment.');return}
+  if(!c.warp||!c.warp.on)warpToggle(c);pushUndo();const P=c.warp.pts,E0=P[0],E1=P[P.length-1],n0=P.length-2;P.length=0;P.push(E0,E1);WZ.sel.clear();WZ.hsel.clear();UNDO.pop();const n=wzAddHits(c,L);if(!n){pushUndo();changed(false)}
+  toast(n+' markers on the hits at '+Math.round(wzSens(c)*100)+'% sensitivity'+(n0?', the '+n0+' markers before were removed':'')+'. Undo with ⌘Z.');dirty=true;return}return _a.apply(this,arguments)}}
 /* task DCR (13 Dec 2026, Ilja): double-click puts a value back to its default, everywhere. One shared helper, so every new value
    readout only needs to call DCR.reset. Already covered before this task: every [data-c] knob/fader/slider (CT, line "dblclick ... C.spec.d"),
    Mixer settings sliders (data-mxs), balance, EQ gain/band, Orbit dials, Proxima, LFO handles, Capture, Map height, panel dividers.
