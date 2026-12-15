@@ -2,6 +2,8 @@
 # Stall recorder (Ilja 15 Dec 2026: "the app shouldn't be freezing"): python3 tools/ui-tests/taskFRZ.py index.html
 # 1 a 2.5 s stall inside a frame request is recorded with the function that ran it, and kept in localStorage
 # 2 the record survives a reload; the performance report text carries a "Stalls" block naming it
+# 4 (always on in performance runs) hitches of 250 ms+, uncaught errors, rejected promises and console.error land in the recording's
+#   STALLS, HITCHES AND ERRORS section with a '!!!' line
 # 3 a 5 s stall shows one note; short frames record nothing; UI.frzX=false records nothing
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
@@ -32,10 +34,18 @@ with sync_playwright() as p:
   ev("document.querySelectorAll('.ntf,.toast').forEach(n=>n.remove())")
   ev(STALL.replace('MS','5000'));pg.wait_for_timeout(7000)
   ck('a 5 s stall shows a note',ev("[...document.querySelectorAll('body *')].some(n=>n.children.length===0&&/was stuck for/.test(n.textContent||''))"))
+  ev("window.__t0=performance.now()");ev(STALL.replace('MS','400'));pg.wait_for_timeout(800)
+  ev("setTimeout(()=>{throw new Error('frz test boom')},0);Promise.reject(new Error('frz test reject'));console.error('frz test console',new Error('x'))");pg.wait_for_timeout(500)
+  ev(STALL.replace('MS','1800'));pg.wait_for_timeout(3000)
+  R=ev("FRZ_HOOKS.rep({t0:__t0,t1:performance.now()}).join('\\n')");print(R[:1500])
+  ck('the run section counts the hitch, the stall and names them','Hitches: ' in R and 'STALL at' in R and 'frzTestStall' in R)
+  ck('the run section lists the three errors','frz test boom' in R and 'frz test reject' in R and 'frz test console' in R and '!!!' in R)
+  P=ev("(()=>{try{return pr2Sections({t0:__t0,t1:performance.now()}).join('\\n')}catch(e){return 'ERR '+e}})()")
+  ck('the section is part of every recording report (%s)'%P[:80],'STALLS, HITCHES AND ERRORS' in P)
   ev("FRZ_HOOKS.clear();UI.frzX=false");ev(STALL.replace('MS','2000'));pg.wait_for_timeout(3500)
   ck('UI.frzX=false records nothing',ev("FRZ_HOOKS.list().length")==0)
   t0=time.time();ev("1");ck('the page answers',time.time()-t0<1)
-  ck('no page errors',not errs)
+  errs=[e for e in errs if 'frz test' not in e];ck('no page errors',not errs)
   if errs:print(errs[:3])
   b.close()
 srv.kill()
