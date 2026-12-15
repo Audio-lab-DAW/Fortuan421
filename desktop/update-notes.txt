@@ -75,3 +75,4 @@ v1.597: every performance recording (each benchmark look too) ends with a Stalls
 v1.598: warp Mode menu: a Quality slider (Fast, Normal, High) right under Complex; the Mode button names the quality
 v1.599: undo history: right-click Undo or Redo for a compact list that scrolls; each step shows a floating icon, the action, the name and what exactly changed; click a step to jump there
 v1.600: undo history pop-up: solid background without blur (lighter on the graphics card)
+v1.601: warp bar: the A/B is the mixer's block (A | B, wide A→B underneath); A→B gives B the unwarped clip

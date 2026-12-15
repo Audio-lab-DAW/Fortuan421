@@ -9272,7 +9272,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.600',BUILD='15 December 2026';
+const VERSION='1.601',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -71276,6 +71276,16 @@ function wfxQRow(c){const w=c.warp||{},i=Math.max(0,WFXQS.findIndex(z=>z[0]===(w
 {const _p=wzBarPaint;wzBarPaint=function(){const r=_p.apply(this,arguments);try{const b=WZ.bar,c=WZ.c;if(!b||!c||UI.wfxX===false)return r;const q=b.querySelector('[data-wz="wfq"]');if(q)q.remove();
   const w=c.warp||{},mb=b.querySelector('[data-wz="wfm"]');if(mb&&w.on&&w.mode==='cx'){const n=(WFXQS.find(z=>z[0]===(w.q||''))||WFXQS[1])[1],t=(w.mp?'':'Auto: ')+'Complex · '+n+' ▾';if(mb.textContent!==t)mb.textContent=t}}catch(e){}return r}}
 {const st=document.createElement('style');st.textContent='#ctxm .wfxQS{margin:2px 6px 6px 26px;padding:6px 8px 4px;border-radius:8px;background:rgba(255,255,255,.05);font:500 11px Inter,Arial,sans-serif;color:#cfd6e6;min-width:180px}#ctxm .wfxQS .h{display:flex;justify-content:space-between;margin-bottom:2px}#ctxm .wfxQS b{color:#ffe39a;font-weight:600}#ctxm .wfxQS input{width:100%;accent-color:#ffd35a;margin:2px 0}#ctxm .wfxQS .t{display:flex;justify-content:space-between;color:#8d97ad;font-size:10px}';document.head.appendChild(st)}
+/* task WFX stage 16 (Ilja 15 Dec 2026, 23:29 and 23:38): "under AB there is still no button where you can change A to B. So A arrow B, just like in the
+   mixer" - the A/B is now the mixer master's own block (the same .abx2 classes): A | B on top, a wide A→B bar underneath, one rounded block.
+   A = the original (warp off), B = warped. A→B copies the original into B: B gets the unwarped clip back (no markers moved), you land on B, one undo step. */
+{const _p=wzBarPaint;wzBarPaint=function(){const r=_p.apply(this,arguments);try{const b=WZ.bar,c=WZ.c;if(!b||!c||UI.wfxX===false)return r;const g=b.querySelector('.wfxABg');if(!g)return r;
+  if(!g.classList.contains('abx2')){const A=g.querySelector('[data-wz="ab:a"]'),B=g.querySelector('[data-wz="ab:b"]');if(!A||!B)return r;g.className='wfxABg abx abx2';
+    const t=document.createElement('span');t.className='abt';t.append(A,B);const k=document.createElement('button');k.type='button';k.className='abc';k.dataset.wz='ab:copy';k.textContent='A→B';k.title='Copy A (the original) into B: B starts again from the unwarped clip. Undo with ⌘Z.';g.replaceChildren(t,k)}
+  const on=!!(c.warp&&c.warp.on);g.querySelector('[data-wz="ab:a"]').classList.toggle('on',!on);g.querySelector('[data-wz="ab:b"]').classList.toggle('on',on)}catch(e){console.error('Fortuan warp A/B block',e)}return r}}
+{const _a=wzBarAct;wzBarAct=function(id,el){const c=WZ.c;if(id==='ab:copy'&&c&&UI.wfxX!==false){if(!c.warp)c.warp={on:true,pts:warpDefault(c)};pushUndo();c.warp.pts=warpDefault(c);c.warp.on=true;c.warp.hf=0;WZ.abA=0;try{WFX.hfs.delete(c.id);if(wfxHpOn())wzHpClose()}catch(e){}
+  WZ.sel.clear();WZ.hsel.clear();changed(false);dirty=true;WZ.bk='';wzBarPaint();toast('B is now a copy of A, the original: no markers moved. Undo with ⌘Z.');return}return _a.apply(this,arguments)}}
+{const st=document.createElement('style');st.textContent='#wzBar .wfxABg.abx2{display:inline-flex;flex-direction:column;margin:0;width:auto;align-self:center;border-radius:8px;border:1px solid rgba(255,255,255,.14)}#wzBar .wfxABg.abx2 .abt{display:flex}#wzBar .wfxABg.abx2 .abt button{min-width:30px;padding:0 10px!important;height:17px!important;min-height:17px!important;font-weight:700}#wzBar .wfxABg.abx2 .abt button.wfxOn,#wzBar .wfxABg.abx2 .abt button[data-wz="ab:a"].wfxOn{background:var(--blf)!important;color:#fff!important}#wzBar .wfxABg.abx2 .abt button,#wzBar .wfxABg.abx2 .abc{flex:1;display:flex;align-items:center;justify-content:center;text-align:center}#wzBar .wfxABg.abx2 .abt button{min-width:36px}#wzBar .wfxABg.abx2 .abc{width:100%;padding:0!important}';document.head.appendChild(st)}
 /* task WFX stage 7 (Ilja 15 Dec 2026, 20:56-21:11; audit docs/warp/warp-repeats-audit.md, PR 798). A chain of repeats (task CRP) and
    linked copies (task LK) are ONE warp unit: one set of markers, one draft, one render, one view. wrpUnit(c) = the link for a linked
    audio clip, else the clip id. Fixes: the live drag preview shows on every repeat (C1), a click on another repeat inside the warp view

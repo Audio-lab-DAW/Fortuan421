@@ -171,6 +171,8 @@ with sync_playwright() as p:
   pg.mouse.move(sx(xb(r['og']+4)),ym);pg.mouse.down();pg.mouse.move(sx(xb(r['og']+5)),ym,steps=6);pg.mouse.up();pg.wait_for_timeout(300)
   ck('a drag on A switches to B, lit, and moves the marker',ev("WZ.c.warp.on&&WZ.bar.querySelector('[data-wz=\"ab:b\"]').classList.contains('wfxOn')&&Math.abs(WZ.c.warp.pts[1].b-5)<.05"))
   pg.click('#wzBar [data-wz="rst"]',force=True);pg.wait_for_timeout(200);ck('Reset puts the markers back to how they were on opening',ev("Math.abs(WZ.c.warp.pts[1].b-4)<1e-6"))
+  ck('stage 16: A/B is the mixer block (A | B on top, A→B under)',ev("!!WZ.bar.querySelector('.abx2 .abt [data-wz=\"ab:a\"]')&&WZ.bar.querySelector('.abx2 .abc').textContent==='A→B'"))
+  pg.click('#wzBar [data-wz="ab:copy"]',force=True);pg.wait_for_timeout(200);ck('stage 16: A→B gives B the unwarped clip, on B',ev("WZ.c.warp.on&&WZ.c.warp.pts.length===2"));ev("undo()");pg.wait_for_timeout(200)
   # stage 12: Mode and Quality drop-downs
   ev("WZ.bk='';wzBarPaint()");pg.click('#wzBar [data-wz=wfm]',force=True);pg.wait_for_timeout(300)
   t=ev("ctxm.innerText");ck('Mode drop-down: Auto on top, then the modes, a tip line at the bottom, no render times',t.split('\n')[0].startswith('Auto') and all(k in t for k in ('Beats','Complex','Re-Pitch','Tones','Texture','Smooth')) and ' s\n' not in t and ev("!!ctxm.querySelector('.wfxFoot')"))
