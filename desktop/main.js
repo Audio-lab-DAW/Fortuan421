@@ -101,6 +101,8 @@ if (bmaScale === 1) app.commandLine.appendSwitch('force-device-scale-factor', '1
 let rtrAngle = '';
 try { rtrAngle = process.platform === 'darwin' && JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).angle === 'gl' ? 'gl' : ''; } catch (e) { /* none saved */ }
 if (rtrAngle === 'gl') app.commandLine.appendSwitch('use-angle', 'gl');
+// task SAR (Ilja, 15 Dec 2026): computer audio recording; macOS 13-14.1 need Chromium's ScreenCaptureKit loopback features (desktop/sar-capture.js)
+let SAR = null; try { SAR = require('./sar-capture'); SAR.flags(app); } catch (e) { console.warn('computer audio', e && e.message); }
 function rtrAngleSet(mode) {
   let o = {}; try { o = JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')) || {}; } catch (e) { o = {}; }
   if (mode === 'gl') o.angle = 'gl'; else delete o.angle;
@@ -404,7 +406,8 @@ ipcMain.handle('al:set-app-icon', (e, id) => {
 });
 
 /* ---------- permissions: audio devices, MIDI, files ---------- */
-const ALLOWED = new Set(['media', 'audioCapture', 'speaker-selection', 'midi', 'midiSysex', 'fileSystem', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'window-management', 'persistent-storage', 'storage-access', 'unlimited-storage']);
+// 'display-capture' (task SAR): computer audio; desktop/sar-capture.js answers only the page's own armed request, every other one is refused
+const ALLOWED = new Set(['media', 'audioCapture', 'display-capture', 'speaker-selection', 'midi', 'midiSysex', 'fileSystem', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'window-management', 'persistent-storage', 'storage-access', 'unlimited-storage']);
 function setupPermissions() {
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((wc, permission, cb) => cb(ALLOWED.has(permission)));
@@ -1239,6 +1242,7 @@ if (!gotLock) {
     try { let CM; try { CM = require('./cortex-models'); } catch (e) { CM = require('./app/cortex-models.js'); } CM.setup({ ipcMain, app }); } catch (e) { console.warn('Cortex model store', e); }  // task CXS: Cortex model download store (desktop/cortex-models.js)
     try { require('./native-engine').setup({ ipcMain, app }); } catch (e) { console.warn('native engine', e); }  // task NB-N2b: idle until the page asks (desktop/native-engine.js)
     try { require('./lt-midi').setup({ ipcMain, app, BrowserWindow, session, scheme: SCHEME }); } catch (e) { console.warn('fast MIDI notes', e); }  // task LT-3a: notes past the page's main thread (desktop/lt-midi.js)
+    try { if (SAR) SAR.setup({ ipcMain, app, session, desktopCapturer: require('electron').desktopCapturer, systemPreferences, shell, relaunch: () => askQuit(() => { quitOK = true; quitting = true; try { app.relaunch(); } catch (e) { /* no restart */ } hardExitSoon(); app.quit(); }) }); } catch (e) { console.warn('computer audio', e && e.message); }  // task SAR: record what the computer plays (desktop/sar-capture.js)
     try { require('./lt-rec').setup({ ipcMain, app }); } catch (e) { console.warn('takes on disk', e); }  // task LT H22 R1: web engine takes written to disk while they record (desktop/lt-rec.js)
     try { require('./ft-osc').setup({ ipcMain }); } catch (e) { console.warn('OSC', e && e.message); }  // task FT-F39b: OSC remote control, idle until the page turns it on (desktop/ft-osc.js)
     try { require('./as-assistant').setup({ ipcMain, app, BrowserWindow, mainWin: () => win }); } catch (e) { console.warn('assistant', e && e.message); }  // task AS: the Assistant on the Claude API, key in the macOS Keychain (desktop/as-assistant.js)

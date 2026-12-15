@@ -1,7 +1,7 @@
 {
   "name": "audiolab-studio",
   "productName": "AudioLab Pro",
-  "version": "1.562.0",
+  "version": "1.563.0",
   "description": "AudioLab Pro - a Digital Audio Workstation",
   "author": "Audio-lab-DAW",
   "license": "UNLICENSED",
@@ -51,6 +51,7 @@
       "native-feeder.js",
       "lt-midi.js",
       "lt-rec.js",
+      "sar-capture.js",
       "as-assistant.js",
       "as-key-preload.js",
       "ft-osc.js",
@@ -148,7 +149,8 @@
               ]
             }
           }
-        ]
+        ],
+        "NSAudioCaptureUsageDescription": "AudioLab Pro records the sound this computer plays when you choose Computer audio as a track's input."
       },
       "extraResources": [
         {

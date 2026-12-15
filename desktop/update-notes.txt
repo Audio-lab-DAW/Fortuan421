@@ -38,3 +38,4 @@ v1.417 Under the hood: counters and test tools for the new parameter system (not
 1.560 The arrangement canvas is opaque, so the graphics card skips what lies under it
 1.561 Track header level meters drawn on one small WebGL canvas, same look (task GMC 3)
 1.562 Mixer strips laid out on their own (faster Mixer open); pixel read-back/upload rule in the CPU rules (task GMC 4)
+1.563 Record computer audio: an audio track records what the computer plays (YouTube, music apps), no install needed (task SAR)
