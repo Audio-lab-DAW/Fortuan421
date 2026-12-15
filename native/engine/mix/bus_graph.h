@@ -138,6 +138,10 @@ struct BusNode {
     // ---- end task NP 23 (lanes) ----
     // sidechain keys (task NB: the Ducker): chain slot -> the node whose output is its key (the trigger track)
     std::vector<std::pair<size_t, std::string>> keyNames; std::vector<std::pair<size_t, int>> keys;
+    // task KIN: notes from another track. A device slot (Comb and Resonator, p.psrc "notes") reads that track's newest note (noteNames/notes: slot, track);
+    // an effect-mode Resonant Matter / Filament (inst ksrc "MIDI track") is played by that track's notes (instNoteSrc; the source lists it in fol)
+    std::vector<std::pair<size_t, std::string>> noteNames; std::vector<std::pair<size_t, int>> kinSlots;
+    std::string instNoteSrc; std::vector<BusNode*> fol; int lastNote = -1;
     // ---- task NB 0.84: the second outputs other tracks take from this node's devices (chain slot, a quantum each, zeroed per quantum) ----
     struct AuxOut { size_t slot = 0; std::vector<float> L, R; };
     std::vector<AuxOut> aux;
@@ -203,6 +207,7 @@ struct BusNode {
         chs.q[chs.nq++] = ChordState::Pend{chs.clock + at, kind, pitch, vel, len};
     }
     void nOn(int off, int pitch, double vel, long len, int Q, double sr) {
+        lastNote = pitch; for (BusNode* f : fol) if (f->inst && !f->instByp) f->inst->noteOn(off, pitch, vel, len);   // task KIN
         const midi::Chord* c = chordDev(); ChordState::Out& o = chs.held[pitch & 127];
         if (!c || (c->n == 1 && c->iv[0] == 0)) { o.n = 0; inst->noteOn(off, pitch, vel, len); return; }
         if (o.n) for (int i = 0; i < o.n; i++) chordEmit(off + o.d[i], 0, o.p[i], 0, -1, Q);   // the same key again: its chord ends first
@@ -216,6 +221,7 @@ struct BusNode {
         }
     }
     void nOff(int off, int pitch, int Q) {
+        for (BusNode* f : fol) if (f->inst && !f->instByp) f->inst->noteOff(off, pitch);   // task KIN
         ChordState::Out& o = chs.held[pitch & 127];
         if (!o.n) { inst->noteOff(off, pitch); return; }
         for (int i = 0; i < o.n; i++) chordEmit(off + o.d[i], 0, o.p[i], 0, -1, Q);
@@ -284,6 +290,11 @@ struct BusGraph {
             n.keys.clear();
             // task NB (API-94 'NB needs', 7 Dec): a key naming a track that is gone plays as no key (the web engine's way), the song loads
             for (auto& kn : n.keyNames) { const int f = find(kn.second); if (f < 0) continue; n.keys.push_back({kn.first, f}); }
+        }
+        for (auto& n : nodes) { n.kinSlots.clear(); n.fol.clear(); }   // task KIN
+        for (auto& n : nodes) {
+            for (auto& kn : n.noteNames) { const int f = find(kn.second); if (f >= 0 && nodes[f].id != n.id) n.kinSlots.push_back({kn.first, f}); }
+            if (!n.instNoteSrc.empty()) { const int f = find(n.instNoteSrc); if (f >= 0 && nodes[f].id != n.id) nodes[f].fol.push_back(&n); }
         }
         keyDropped.clear();
         for (auto& n : nodes) for (auto& kn : n.keyNames) if (find(kn.second) < 0) keyDropped.push_back(n.id + ": unknown key " + kn.second);
@@ -687,6 +698,7 @@ struct BusGraph {
             nd.monG = gm;
         }
         for (auto& k : nd.keys) { Processor& pr = nd.chain->slot(k.first).dev->proc(); pr.keyL = srcL[k.second]; pr.keyR = srcR[k.second]; }
+        for (auto& k : nd.kinSlots) nd.chain->slot(k.first).dev->proc().keyNote = nodes[k.second].lastNote;   // task KIN
         for (auto& o : nd.aux) {   // task NB 0.84: this quantum's second outputs start silent; the device adds into them
             std::fill(o.L.begin(), o.L.end(), 0.f); std::fill(o.R.begin(), o.R.end(), 0.f);
             Processor& pr = nd.chain->slot(o.slot).dev->proc(); pr.auxL = o.L.data(); pr.auxR = o.R.data();

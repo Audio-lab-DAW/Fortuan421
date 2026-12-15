@@ -9237,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.493',BUILD='15 December 2026';
+const VERSION='1.494',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -36702,12 +36702,14 @@ function sndCmbWL(){return '\n/* ===== AudioLab Comb and Resonator (task SND-18a
 const SNDCB_CHORDS=[['single','Single note'],['oct','Octaves'],['fifth','Fifth'],['power','Power chord'],['maj','Major'],['min','Minor'],['sus','Sus4'],['min7','Minor 7'],['maj7','Major 7'],['stack','Open stack']];
 const SNDCB_MODES=[['res','Resonator'],['notch','Notch']];
 const SNDCB_C=(()=>{try{return sndCmbCore(sndKitCore())}catch(e){return null}})();
-function sndCmbMap(p){const ci=SNDCB_CHORDS.findIndex(m=>m[0]===p.chord);return{freq:+p.freq,chord:ci<0?0:ci,mode:p.mode==='notch'?1:0,fb:(+p.fb)/100,damp:+p.damp,spread:(+p.spread)/100,mod:(+p.mod)/100,rate:+p.rate,drive:(+p.drive)/100,mix:(+p.mix)/100,out:+p.out||0,hq:p._sq==='clean'?1:0}}
+const KINO=[['','Pick a track']];function kinFill(){const a=[['','Pick a track']];for(const t of S.tracks)if(t.kind==='inst')a.push([String(t.id),t.name||('Track '+t.id)]);KINO.length=0;for(const x of a)KINO.push(x)}
+const KIN={last:{},X:new Set()};/* task KIN: the newest note played live on a track (web preview of Pitch from played notes; 421Thalamus reads the notes itself) */
+function sndCmbMap(p){const ci=SNDCB_CHORDS.findIndex(m=>m[0]===p.chord);const kn=p.psrc==='notes'?KIN.last[p.ptrk]:-1;return{freq:kn>=0?Math.min(5000,Math.max(20,440*Math.pow(2,(kn-69)/12))):+p.freq,chord:ci<0?0:ci,mode:p.mode==='notch'?1:0,fb:(+p.fb)/100,damp:+p.damp,spread:(+p.spread)/100,mod:(+p.mod)/100,rate:+p.rate,drive:(+p.drive)/100,mix:(+p.mix)/100,out:+p.out||0,hq:p._sq==='clean'?1:0}}
 function sndCmbNode(c){const i=c.createGain(),out=c.createGain(),an=c.createAnalyser();an.fftSize=2048;out.connect(an);const O={};for(const d of SNDCB_D)O[d[0]]=d[1];
   const X={in:i,out,an,node:null,o:O,cur:{},set(p){this.cur=p;const v=sndCmbMap(p),n=this.node;for(const q in v)if(v[q]===v[q]){O[q]=v[q];if(n){const a=n.parameters.get(q);try{a.setValueAtTime(v[q],c.currentTime)}catch(e){a.value=v[q]}}}}};
   const mk=()=>{if(X.node)return;try{const pd={};for(const q in O)pd[q]=O[q];const n=new AudioWorkletNode(c,'al-snd-cmb',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit',parameterData:pd});
     try{i.disconnect(out)}catch(e){}i.connect(n);n.connect(out);X.node=n}catch(e){console.warn('AudioLab Comb',e)}};
-  i.connect(out);if(typeof OfflineAudioContext!=='undefined'&&c instanceof OfflineAudioContext){(c._pre=c._pre||[]).push(mk);if(!c._wl)wlLoad(c)}else if(c._wl)mk();else{(c._wlq=c._wlq||[]).push(mk);wlLoad(c)}return X}
+  KIN.X.add(X);i.connect(out);if(typeof OfflineAudioContext!=='undefined'&&c instanceof OfflineAudioContext){(c._pre=c._pre||[]).push(mk);if(!c._wl)wlLoad(c)}else if(c._wl)mk();else{(c._wlq=c._wlq||[]).push(mk);wlLoad(c)}return X}
 /* the response drawn on the display: the same maths as the worklet, on a 48 kHz grid */
 function sndCmbResp(p,fs){const m=sndCmbMap(p),CH=SNDCB_C?SNDCB_C.CHORDS[m.chord]:[0],sr=48000,g=m.fb*.99,a=1-Math.exp(-2*Math.PI*Math.max(200,m.damp)/sr),nr=m.mode?1/Math.sqrt(1+g*g):Math.sqrt(1-g*g),wt=1/Math.sqrt(CH.length),out=[];
   for(const f of fs){const w=2*Math.PI*f/sr;let re=0,im=0;const er=Math.cos(w),ei=-Math.sin(w),dr=1-(1-a)*er,di=-(1-a)*ei,dd=dr*dr+di*di,Lr=a*dr/dd,Li=-a*di/dd;
@@ -36720,15 +36722,15 @@ const SNDCB_TIP={freq:'Pitch|The note the device rings at. A chord adds its othe
  mod:'Motion|Moves the pitch slowly, in opposite directions on the two sides.',rate:'Motion rate|How fast the motion goes.',drive:'Drive|Bends the loop with a soft curve, so loud rings get warmer and denser. Quiet sounds are not changed.',
  mix:'Mix|How much of the tuned sound you hear against the dry sound.',out:'Output|Level after the device, in dB.',
  mode:'Type|Resonator: the sound rings at the pitch, like a string or a pipe. Notch: the pitch and its overtones are cut out, like a flanger with a fixed delay.',
- chord:'Chord|The notes that ring together: '+SNDCB_CHORDS.map(m=>m[1]).join(', ')+'.'};
-function sndCmbP(o){return Object.assign({mode:'res',chord:'single',freq:220,fb:85,damp:8000,spread:20,mod:0,rate:.5,drive:0,mix:50,out:0},o||{})}
+ psrc:'Pitch from|Fixed: the Pitch knob. Played notes: the device rings at the newest note played on the track chosen under Notes from, like a tuned resonator you play.',ptrk:'Notes from|The instrument track whose notes set the pitch.',chord:'Chord|The notes that ring together: '+SNDCB_CHORDS.map(m=>m[1]).join(', ')+'.'};
+function sndCmbP(o){return Object.assign({mode:'res',chord:'single',psrc:'fixed',ptrk:'',freq:220,fb:85,damp:8000,spread:20,mod:0,rate:.5,drive:0,mix:50,out:0},o||{})}
 function sndDefCmb(){
  ND('comb',{name:'Comb and Resonator',vw:640,grp:['EQ & filter','#ffd166'],desc:'Comb and Resonator: tuned delay lines that ring at a note or a chord, or cut it out',
   hint:'Drag the dots: sideways for the pitch, up for the feedback; the purple dot for damping',
   logo:['#ffd166','#ff7a59','<path d="M6 36V14M14 36V22M22 36V12M30 36V24M38 36V16" stroke-width="2.8"/>','COMB'],
   p:{freq:[20,5000,220,'Hz',1],fb:[-100,100,85,'%'],damp:[200,20000,8000,'Hz',1],spread:[0,100,20,'%'],mod:[0,100,0,'%'],rate:[.05,8,.5,'Hz'],drive:[0,100,0,'%'],mix:[0,100,50,'%'],out:[-24,24,0,'dB']},
   dial:['freq','fb','damp','spread','mod','rate','drive','mix','out'],lab:{freq:'Pitch',fb:'Feedback',damp:'Damping',spread:'Spread',mod:'Motion',rate:'Motion rate',drive:'Drive',mix:'Mix',out:'Output'},
-  init:{mode:'res',chord:'single'},sel:[['mode','Type',SNDCB_MODES],['chord','Chord',SNDCB_CHORDS]],
+  init:{mode:'res',chord:'single',psrc:'fixed',ptrk:''},sel:[['mode','Type',SNDCB_MODES],['chord','Chord',SNDCB_CHORDS],['psrc','Pitch from',[['fixed','Fixed'],['notes','Played notes']]],['ptrk','Notes from',KINO]],
   pre:mergePre(PRS('Pitched',[['init','Pitched ring',sndCmbP()],['metal','Metal pipe',sndCmbP({freq:110,fb:93,damp:4500,mix:45})],['string','Plucked string',sndCmbP({freq:196,fb:96,damp:3000,spread:10,mix:60})],['tube','Hollow tube',sndCmbP({freq:330,fb:-85,damp:6000})]]),
    PRS('Chords',[['min7','Minor 7 drone',sndCmbP({chord:'min7',freq:110,fb:92,damp:5000,spread:30,mix:40})],['maj7','Major shimmer',sndCmbP({chord:'maj7',freq:220,fb:88,damp:9000,mod:20,rate:.3,mix:35})],['power','Power ring',sndCmbP({chord:'power',freq:82.4,fb:90,drive:25,mix:45})],['psy','Psy bell hit',sndCmbP({chord:'sus',freq:146.8,fb:94,damp:7000,drive:15,mix:35})]]),
    PRS('Creative',[['flange','Soft flange',sndCmbP({mode:'notch',freq:260,fb:70,mod:70,rate:.25,spread:40})],['sweep','Notch sweeper',sndCmbP({mode:'notch',freq:180,fb:-80,mod:90,rate:.15,spread:30})],['robot','Robot voice',sndCmbP({freq:120,fb:90,damp:12000,mix:55})]])),
@@ -36751,6 +36753,13 @@ function sndDefCmb(){
 {const _nd=ND;ND=function(type,d){const r=_nd.apply(this,arguments);if(type==='afilt'&&!FXDEF.comb)sndDefCmb();return r}}
 {const _rf=renderFx;renderFx=function(){const r=_rf.apply(this,arguments);try{const fx=document.getElementById('fxin'),t=typeof curT==='function'&&curT();if(fx&&t&&t.fx)for(const f of t.fx){if(f.type!=='comb')continue;const D=fx.querySelector(`.dev[data-id="${f.id}"]`);if(!D)continue;
    for(const k in SNDCB_TIP){const e=D.querySelector(`[data-c="fx:${f.id}:${k}"]`)||D.querySelector(`select[data-x="${k}"]`);if(e&&!e.title&&!e.dataset.tip)e.title=SNDCB_TIP[k].split('|').pop()}}}catch(e){}return r}}
+/* task KIN (Ilja 15 Dec 2026): key inputs. Notes played into the resonators: Comb and Resonator (Pitch from: Played notes) and Resonant Matter / Filament in
+   effect mode (Pitch from: MIDI track) ring at the newest note of the chosen track; 421Thalamus does it (bus_graph.h lastNote/fol, dev_cmb.h keyNote).
+   The Notes from lists are refilled with the instrument tracks each time a menu is drawn. The web preview follows live keys for the Comb only (clip notes: native).
+   No timer, no loop, no canvas: the Comb is nudged only when a key goes down. Off switch: UI.kinX=false. */
+{const _nt=ndTb;ndTb=function(f){if(f&&f.type==='comb')kinFill();return _nt.apply(this,arguments)}}
+{const _ps=phiSel;phiSel=function(r,I,k){if(k==='ksrcT')kinFill();return _ps.apply(this,arguments)}}
+{const _no=noteOn;noteOn=function(p,v,key){const r=_no.apply(this,arguments);try{if(UI.kinX!==false){const ts=liveTracks();if(ts.length){for(const t of ts)KIN.last[t.id]=p;for(const X of KIN.X){if(X.cur&&X.cur.psrc==='notes'&&ts.some(t=>String(t.id)===String(X.cur.ptrk)))X.set(X.cur)}}}}catch(e){}return r}}
 /* ==SND18-js-end== */
 /* ==SND19-js== v0.566 (task SND-19, lane L): Clouds (N6, a new granular effect). One worklet processor, al-snd-cld:
    - the input is written into a circular buffer of about 5 s (per side); up to 64 grains read it at once. Every grain has its own start (Position back in time, moved by Scatter),
@@ -55317,9 +55326,9 @@ const PHYMR={type:'rmat',pfx:'rm',name:'Resonant Matter',cat:'Physical',vw:560,g
   lab:{modes:'Modes',size:'Size',mat:'Material',damp:'Decay',inh:'Inharmonic',bloom:'Bloom',mute:'Mute',bright:'Brightness',free1:'Ratio 1',free2:'Ratio 2',free3:'Ratio 3',free4:'Ratio 4',free5:'Ratio 5',free6:'Ratio 6',free7:'Ratio 7',free8:'Ratio 8',strike:'Strike',pick:'Pick-up',
     hard:'Hardness',bpres:'Bow pressure',bspd:'Bow speed',noise:'Noise',pwid:'Width',voices:'Voices',glide:'Glide',tune:'Tune',fine:'Fine',mix:'Mix'},
   init:{shape:'Bar',exc:'Mallet',mode:'Instrument',ksrc:'Fixed',knote:'C3'},
-  sel:[['shape','Shape',PHYM.shapes],['exc','Exciter',['Mallet','Pluck','Bow','Audio']],['mode','Mode',['Instrument','Effect']],['ksrc','Pitch from',['Fixed','Song key']],['knote','Note',PHYK.notes]],
+  sel:[['shape','Shape',PHYM.shapes],['exc','Exciter',['Mallet','Pluck','Bow','Audio']],['mode','Mode',['Instrument','Effect']],['ksrc','Pitch from',['Fixed','Song key','MIDI track']],['ksrcT','Notes from',KINO],['knote','Note',PHYK.notes]],
   glob:[['mix'],['mode']],sec:[['Body',['modes','size','mat'],['shape']],['Ring',['damp','inh','bloom'],[]],['Touch',['mute','bright'],[]],['Ratios',['free1','free2','free3','free4','free5','free6','free7','free8'],[]],
-    ['Exciter',['hard','bpres','bspd','noise'],['exc']],['Where',['strike','pick','pwid'],[]],['Voice',['voices','glide','tune','fine'],[]],['Effect pitch',[],['ksrc','knote']]],
+    ['Exciter',['hard','bpres','bspd','noise'],['exc']],['Where',['strike','pick','pwid'],[]],['Voice',['voices','glide','tune','fine'],[]],['Effect pitch',[],['ksrc','ksrcT','knote']]],
   tabs:[['Sound',[['Body'],['Ring','Touch'],['Ratios']],'What it is and how it rings'],['Playing',[['Exciter','Where'],['Voice','glob'],['Effect pitch']],'How it is played, the voices and the output']],fold0:['Ratios','Voice','Effect pitch'],tip:Object.assign({},PHYK.tip,PHYMT),short:{},
   pre:PHYPRESETS.rmat,defNote:'A free steel-like bar struck with a mallet: a clean, bright note.',rep:72,
   visI:I=>({Ratios:I.shape!=='Free','Effect pitch':I.mode!=='Effect'}),
@@ -55371,9 +55380,9 @@ const PHYFR={type:'fila',pfx:'fl',name:'Filament',cat:'Physical',vw:560,grp:['Ph
   lab:{loss:'Sustain',bright:'Brightness',stiff:'Stiffness',nonlin:'Tension mod',symp:'Sympathetic',strike:'Strike',pick:'Pick-up',hard:'Hardness',bpres:'Pressure',bspd:'Bow speed',noise:'Noise',pwid:'Width',voices:'Voices',glide:'Glide',tune:'Tune',fine:'Fine',mix:'Mix'},
   init:{body:'String',len:'Real',syset:'Fifths',bodyr:'None',exc:'Pluck',mode:'Instrument',ksrc:'Fixed',knote:'C3'},
   sel:[['body','Model',['String','Stiff string','Tube (reed)','Tube (jet)']],['len','Length',PHYF.lens.map(x=>x==='Real'?['Real','Real']:[x,x+' x'])],['syset','Sympathetic tuning',['Octaves','Fifths','Chord','Song key']],
-    ['bodyr','Resonator body',['None','Guitar','Violin','Sitar bridge','Box']],['exc','Exciter',['Mallet','Pluck','Bow','Breath','Audio']],['mode','Mode',['Instrument','Effect']],['ksrc','Pitch from',['Fixed','Song key']],['knote','Note',PHYK.notes]],
+    ['bodyr','Resonator body',['None','Guitar','Violin','Sitar bridge','Box']],['exc','Exciter',['Mallet','Pluck','Bow','Breath','Audio']],['mode','Mode',['Instrument','Effect']],['ksrc','Pitch from',['Fixed','Song key','MIDI track']],['ksrcT','Notes from',KINO],['knote','Note',PHYK.notes]],
   glob:[['mix'],['mode']],sec:[['String',['loss','bright','stiff'],['body','len']],['Twang',['nonlin'],[]],['Sympathetic',['symp'],['syset']],['Body',[],['bodyr']],
-    ['Exciter',['hard','bpres','bspd','noise'],['exc']],['Where',['strike','pick','pwid'],[]],['Voice',['voices','glide','tune','fine'],[]],['Effect pitch',[],['ksrc','knote']]],
+    ['Exciter',['hard','bpres','bspd','noise'],['exc']],['Where',['strike','pick','pwid'],[]],['Voice',['voices','glide','tune','fine'],[]],['Effect pitch',[],['ksrc','ksrcT','knote']]],
   tabs:[['Sound',[['String','Twang'],['Sympathetic','Body']],'The string or tube, its twang, the sympathetic strings and the body'],['Playing',[['Exciter','Where'],['Voice','glob'],['Effect pitch']],'How it is played, the voices and the output']],fold0:['Twang','Voice','Effect pitch'],tip:Object.assign({},PHYK.tip,PHYFT,{bpres:'Pressure: how hard the bow presses, or how hard the breath blows (Breath exciter).'}),short:{},
   pre:PHYPRESETS.fila,defNote:'A plain plucked string: a quiet, warm note.',rep:38,
   visI:I=>({'Effect pitch':I.mode!=='Effect'}),

@@ -392,6 +392,11 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
                 if (b.chain->slot(k).type != "bhole") continue;
                 if (d["sc"].t == JValue::Object && d["sc"]["src"].t == JValue::String && !d["sc"]["src"].s.empty()) b.keyNames.push_back({k, d["sc"]["src"].s});
                 else if (d["src"].t == JValue::String && !d["src"].s.empty()) b.keyNames.push_back({k, d["src"].s}); }
+        // task KIN: notes from another track: Comb and Resonator (p.psrc "notes", p.ptrk) and an effect-mode Resonant Matter / Filament (inst ksrc "MIDI track", ksrcT)
+        if (n["fx"].t == JValue::Array)
+            for (size_t k = 0; k < b.chain->size(); k++) { const JValue& d = b.chain->slot(k).params;
+                if (b.chain->slot(k).type == "comb" && d["psrc"].str() == "notes" && d["ptrk"].t == JValue::String && !d["ptrk"].s.empty()) b.noteNames.push_back({k, d["ptrk"].s}); }
+        if (n["inst"].t == JValue::Object && n["inst"]["ksrc"].str() == "MIDI track" && n["inst"]["ksrcT"].t == JValue::String) b.instNoteSrc = n["inst"]["ksrcT"].s;
         // the track's own trim, width and phase (mxUtilOff in the app), after its devices
         if (n["trim"].t == JValue::Number || n["width"].t == JValue::Number || (n["phase"].t == JValue::Bool && n["phase"].b)) {
             JValue up; std::string e2;

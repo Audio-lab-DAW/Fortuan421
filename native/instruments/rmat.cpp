@@ -12,7 +12,7 @@
 // Voices 1..8: the oldest fades in 3 ms when too many sound; a struck voice rings on after its note off (as the real object;
 // Mute and aftertouch damp it), the bow lifts at note off. Glide, Tune, Fine, the pitch wheel: the mode angles follow every 32
 // samples. Effect mode (mode 'Effect'): one voice at Key note (ksrc 'Fixed'; 'Song key' and 'MIDI track' fall back to Key note
-// until the engine hands those over: NB needs), excited by the input, Mix against the dry input.
+// until the engine hands those over: NB needs; task KIN: 'MIDI track' plays the effect from that track's notes), excited by the input, Mix against the dry input.
 // Display report (drRead, 64 numbers): [0] shape index, [1] lowest mode Hz (newest voice), [2] Decay s, [3] modes sounding,
 // [4] voices sounding, [5] Bloom power moved in the last window, [6..7] 0, [8..15] Bloom flows of 8 mode groups, [16..63] the
 // levels (dB) of modes 1 to 48 (loudest voice).

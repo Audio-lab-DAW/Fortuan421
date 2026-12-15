@@ -155,6 +155,8 @@ struct Processor {
     // A key (sidechain) input for this block (task NB: the Ducker), set by the bus graph: the trigger track's output,
     // keyPos the frame of keyL/keyR that goes with this call's first frame. Devices that read it run on silence.
     const float* keyL = nullptr; const float* keyR = nullptr; int keyPos = 0;
+    // task KIN: the newest note played on the track this device takes notes from (MIDI pitch, -1 = none yet), set per block by the bus graph
+    int keyNote = -1;
     // ---- task NB 0.84 (BH2 E3's 'NB needs': Hawking's 'hout'): a device's SECOND OUTPUT. The bus graph points auxL/auxR at a
     // quantum-long pair (zeroed before the chain runs) only when a track takes this device's second output (scene "inputs":
     // {"from":"<track>","dev":"<fx id>"}); null otherwise. A device writes (adds) its second output at auxOutL()[i] for the call's
