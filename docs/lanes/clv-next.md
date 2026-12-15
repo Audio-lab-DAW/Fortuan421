@@ -15,5 +15,9 @@ Ilja 15 Dec 2026. Research + stages: docs/clips/clip-view-plan.md.
 - Per clip: `c.pm` 're' Trigger (grid default) / 'tog' Toggle (dock default) / 'hold' Gate (`clvPm`, `clvPress`, `clvRelease`, raw launch bypasses the dock toggle wrapper); `c.lg` '' Continue / 'start' / 'sync' (CVP.an anchor deleted / set to 0 in a ftF8bLaunch wrapper); `c.q` own quantise (S.ses.q swapped during the launch); `c.fa.b` + `c.fa.p` chance (ftF8bFollow wrapper). Scene `sc.keep` (ftF8bScene wrapper restores nx of tracks with no clip). Clip box `.clvC` (`clvBox`, rebuilt only when its key changes). Cell marks G / T / →.
 - Test: taskCLV.py now 34 checks.
 
+## Stage 3 (v1.583)
+- `clvRecGo(t,sc)` (click on an empty slot of an armed inst track, or the recording cell again for Open): puts an empty placeholder clip `c.rec=1` (len = UI.clvRecLen bars, Open = 64 bars) and launches it (`ftF8bSet` slot) at the next bar, so the track is silent and the clip plays on in time. Notes from a `noteOff` wrapper (same offset as recStop). End: `clvRecEnd` fills notes + real length (Open = whole bars). Fixed length ends in a `schedule` wrapper. Overdub `UI.clvOd`: notes into the playing slot clip at its phase (`clvOdSoon` -> changed + ftF8bChanged). Gotcha: an EMPTY slot that a track plays is turned into 'stop' by an FT-F8b sub (line ~46388), hence the placeholder clip.
+- Test: taskCLV.py 41 checks.
+
 ## Next
-Stage 2 leftovers: Repeat mode, scene tempo, gate on Push pads. Stage 3 recording into slots. Stage 4 drags between views. Stage 5 Push box + Mac app.
+Stage 2 leftovers: Repeat mode, scene tempo, gate on Push pads. Stage 3 leftovers: audio takes, record on scene launch. Stage 4 drags between views. Stage 5 Push box + Mac app.
