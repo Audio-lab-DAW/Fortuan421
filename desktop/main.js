@@ -1191,6 +1191,7 @@ if (!gotLock) {
       try { require('./native-engine').setup({ ipcMain, app }); } catch (e) { console.warn('native engine', e); app.exit(1); }
       return;
     }
+    try { require('./crash-guard').setup({ app, BrowserWindow, dialog, reportsDir: PR2_DIR, isMain: (w) => w === win }); } catch (e) { console.warn('crash guard', e); }  // task CRG: log + recover a lost page / graphics process (desktop/crash-guard.js)
     pickContent();
     lfRead(); lfStartWatch();
     registerScheme();
