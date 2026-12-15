@@ -51,7 +51,7 @@ with sync_playwright() as p:
     drag(pg,g,11,-30,hold=300);pg.wait_for_timeout(3000);print('after 2nd drag',ev(ST));ev("WZ_HOOKS.apply()");ev("WZ_HOOKS.leave()");pg.wait_for_timeout(3000);print('after Apply + leave',ev(ST));pg.screenshot(path='/tmp/wra_picked2.png')
   if scen=='click':
     pg,ev=page();g=enter(pg,ev);drag(pg,g,6,40);pg.wait_for_timeout(2500);print('after drag',ev(ST))
-    z=g['z'];pg.mouse.click(g['rx']+(g['G']['x']+g['G']['w']+100)*z,g['ry']+(g['G']['y']+g['G']['h']*.5)*z);pg.wait_for_timeout(2500);print('after click on repeat 2',ev(ST));pg.screenshot(path='/tmp/wra_click.png')
+    z=g['z'];pg.mouse.click(g['rx']+(g['G']['x']+g['G']['w']+20)*z,g['ry']+(g['G']['y']+g['G']['h']*.5)*z);pg.wait_for_timeout(2500);print('after click on repeat 2',ev(ST));pg.screenshot(path='/tmp/wra_click.png')
   if scen=='leave':
     pg,ev=page();g=enter(pg,ev);drag(pg,g,6,40);pg.wait_for_timeout(2500);ev("WZ_HOOKS.leave()");pg.wait_for_timeout(2500);print('after leave, no Apply',ev(ST))
     g=enter(pg,ev,1);print('re-enter on repeat 2',ev(ST));g=enter(pg,ev,0);print('re-enter on repeat 1',ev(ST))

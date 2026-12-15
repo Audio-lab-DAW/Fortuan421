@@ -9,7 +9,7 @@
 # 8. (stage 3) the bar has Markers on hits (as many markers as hits shown) and Find hits shows its sensitivity
 # 9. (stage 4) warp on with nothing moved: Smooth, Beats and Re-Pitch give the source back; Complex never goes over the source peak
 # 10. (stage 5) Beats Preserve/Loop/Envelope, Texture and Smooth grain size render (right length, no NaN, not silent); Quantize 1/16 triplets at 50 %
-# 11. (stage 6) the track does not grow taller in the warp view; moving one marker renders only around it, and the result matches a full render
+# 11. (stage 6/7) the warped track grows taller once on opening, steady, back on close; moving one marker renders only around it, and the result matches a full render
 # 7. (stage 2) five quick edits run at most two renders of the clip (newest wins)
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
@@ -116,7 +116,9 @@ with sync_playwright() as p:
   ck('mode menu offers Texture',ev("[...document.querySelectorAll('#ctxm *')].some(e=>e.textContent.trim()==='Texture')"))
   # stage 6
   ev("WZ_HOOKS.leave();WZ.dft.clear();WZ.org.clear()");pg.wait_for_timeout(200);h0=ev("lgzTh(0)");ev("WZ_HOOKS.enter(__c)");pg.wait_for_timeout(300);h1=ev("lgzTh(0)")
-  ck('track keeps its height in the warp view (%s -> %s)'%(h0,h1),h1==max(h0,72))
+  ck('the warped track grows taller once on opening (%s -> %s, Ilja 15 Dec 21:11)'%(h0,h1),h1>h0)
+  ev("(()=>{const c=WZ.c;c.warp.pts.splice(1,0,{s:1,b:2.3});changed(false);dirty=true})()");pg.wait_for_timeout(300);ck('...and keeps that height while working',ev("lgzTh(0)")==h1)
+  ev("WZ_HOOKS.leave();WZ.dft.clear();WZ.org.clear()");ck('closing puts the height back',ev("lgzTh(0)")==h0);ev("WZ_HOOKS.enter(__c)");pg.wait_for_timeout(300)
   fw=ev("(()=>{const c=WZ.c;return c.len*V.ppb/arrW})()");ck('the clip fills the width (%.2f of the arrangement)'%fw,.85<fw<.97)
   ev("window.__v=null");v0=ev("(()=>{WZ_HOOKS.leave();WZ.dft.clear();WZ.org.clear();return JSON.stringify([V.x,V.ppb])})()");ev("WZ_HOOKS.enter(__c)");pg.wait_for_timeout(300)
   ck('closing goes back to the view from before',ev("(()=>{const a=[V.x,V.ppb];WZ_HOOKS.leave();WZ.dft.clear();WZ.org.clear();const r=JSON.stringify([V.x,V.ppb]);WZ_HOOKS.enter(__c);return r})()")==v0)

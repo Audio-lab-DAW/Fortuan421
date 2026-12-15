@@ -5976,8 +5976,8 @@ function warpQuantize(c,grid,str){if(c.notes)return;if(UI.wfxX!==false)return wf
 function warpTempo(c,bpm){pushUndo();c.warp={mode:c.warp&&c.warp.mode,mp:c.warp&&c.warp.mp,on:true,pts:[{s:0,b:0},{s:c.dur,b:c.dur*bpm/60}]};wrpAuto(c);changed(false);toast('Warped from '+bpm+' BPM to the project tempo ('+S.bpm+' BPM).')}
 function warpWorker(){if(!WARPQ.w){const code=wseSrc()+'\n('+wseWk.toString()+')();\nonmessage=async e=>{const d=e.data;if(d.t==="ons"){const o=wrpOnsets(d.x0,d.x1,d.sr);postMessage({t:"ons",buf:d.buf,ons:o,dr:wrpDrum(d.x0,d.x1,d.sr,o)});return}const t0=performance.now();let ons=null,out,err="";const spk=wrpPk(d.chs);if(d.mode==="cx"){try{out=await wseRun(d)}catch(x){err=String(x&&x.message||x);out=null}self.wseFreeBig();if(out)wrpGuard(out,spk)}if(!out){ons=d.mode==="beats"&&!(d.o&&d.o.ons)?wrpOnsets(d.chs[0],d.chs[1]||d.chs[0],d.sr):null;out=(d.mode==="beats"?wrpBeats(d.chs,d.sr,d.pts,d.o&&d.o.ons||ons,d.o):d.mode==="pitch"?wrpPitch(d.chs,d.sr,d.pts):warpRender(d.chs,d.sr,d.pts,d.o)).map(o=>o.slice())}postMessage({id:d.id,key:d.key,cid:d.cid,buf:d.buf,ons,out,beats:d.beats,sr:d.sr,ms:performance.now()-t0,mode:err?"":d.mode,q:d.q,err},out.map(o=>o.buffer))};\n'+wseCx.toString()+'\n'+warpRender.toString()+'\n'+wrpBeats.toString()+'\n'+wrpPitch.toString()+'\n'+wrpOnsets.toString()+'\n'+wrpDrum.toString()+'\n'+wrpPk.toString()+'\n'+wrpGuard.toString();
   WARPQ.w=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));WARPQ.w.onmessage=warpDone}return WARPQ.w}
-function warpRun(c){const B=BUFS.get(c.buf);if(!B||!c.warp||!c.warp.on)return;if(!wseAuto(c))return;if(c.warp.am){if(c.warp.mode||c.warp.mp||UI.wrpX===false)delete c.warp.am;else{if(!WRPDR.has(c.buf)){wrpOns(c);return}delete c.warp.am;const dr=WRPDR.get(c.buf);if(dr>=6){c.warp.mode='beats';dirty=true;toast('Drums found in '+(c.name||'this clip')+': warp mode set to Beats so every hit stays sharp. Change it in the clip menu › Warp markers and quantize.')}}}const k=warpKey(c);if(WARPBUF.has(k)||WARPQ.jobs.has(k))return;if(typeof WFX==='object'&&UI.wfxX!==false&&wfxRunning(c.id)){WFX.wait.add(c.id);return}
-  const og=c.start-c.off,pts=c.warp.pts.map(q=>({s:q.s,t:tmapOn()?secSpan(og,og+q.b):q.b*60/S.bpm})),id=++WARPQ.seq;WARPQ.jobs.set(k,id);if(typeof WFX==='object')WFX.run.set(c.id,{id,t:performance.now()});
+function warpRun(c){const B=BUFS.get(c.buf);if(!B||!c.warp||!c.warp.on)return;if(!wseAuto(c))return;if(c.warp.am){if(c.warp.mode||c.warp.mp||UI.wrpX===false)delete c.warp.am;else{if(!WRPDR.has(c.buf)){wrpOns(c);return}delete c.warp.am;const dr=WRPDR.get(c.buf);if(dr>=6){c.warp.mode='beats';dirty=true;toast('Drums found in '+(c.name||'this clip')+': warp mode set to Beats so every hit stays sharp. Change it in the clip menu › Warp markers and quantize.')}}}const k=warpKey(c);if(WARPBUF.has(k)||WARPQ.jobs.has(k))return;if(typeof WFX==='object'&&UI.wfxX!==false&&wfxRunning(wfxU(c))){WFX.wait.add(wfxU(c));return}
+  const og=c.start-c.off,pts=c.warp.pts.map(q=>({s:q.s,t:tmapOn()?secSpan(og,og+q.b):q.b*60/S.bpm})),id=++WARPQ.seq;WARPQ.jobs.set(k,id);if(typeof WFX==='object'){const u=wfxU(c);WFX.run.set(u,{id,t:performance.now()});WFX.ru.set(id,u)}
   let o=typeof wfxOpt==='function'?wfxOpt(c):null,chs=null,sp=pts;const pr=typeof WFX==='object'&&UI.wfxX!==false?wfxPart(c,pts,o,B,id):null;/* task WFX stage 6: only the part that changed */
   if(pr){chs=pr.chs;sp=pr.pts;o=pr.o}else{chs=[];for(let i=0;i<B.buf.numberOfChannels;i++)chs.push(B.buf.getChannelData(i).slice())}
   warpWorker().postMessage({o,id,key:k,cid:c.id,buf:c.buf,mode:c.warp.mode==='cx'&&!wseOn()?'':c.warp.mode||'',q:c.warp.q||'',chs,sr:B.buf.sampleRate,pts:sp,part:!!pr,beats:c.warp.pts[c.warp.pts.length-1].b},chs.map(a=>a.buffer))}
@@ -6897,7 +6897,7 @@ function drawClip(g,t,c,G,w){
     if(!WARPBUF.has(warpKey(c))){g.fillStyle='#ffd27a';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('warping…',lx,G.y+G.h-4)}
     if(UI.swX===false&&UI.wrpX!==false&&(c.id===selC||c.id===hovC)&&!document.body.classList.contains('fxmin')&&!document.body.classList.contains('lvmL')){const O=wrpOns(c);if(O&&O.length){g.fillStyle='rgba(255,255,255,.38)';let j=1;for(const o of O){while(j<P.length-1&&P[j].s<o)j++;const a=P[j-1],z=P[j],bb=a.b+(z.b-a.b)*(o-a.s)/Math.max(1e-9,z.s-a.s),tx=G.x+(bb-c.off)*V.ppb;if(tx<G.x||tx>G.x+G.w)continue;if(Math.abs(tx-(G.x+(a.b-c.off)*V.ppb))<4||Math.abs(tx-(G.x+(z.b-c.off)*V.ppb))<4)continue;g.fillRect(Math.round(tx),yb-4,1,8)}}}
     if(c.warp.mode&&G.w>90){g.fillStyle='rgba(255,210,122,.8)';g.font='600 9px Inter,system-ui,sans-serif';g.textAlign='right';g.fillText(wseLabel(c),G.x+G.w-6,G.y+G.h-4);g.textAlign='left'}
-    if(!(WZ.on&&WZ.c===c))for(let i=1;i<P.length-1;i++){const mx=Math.round(G.x+(P[i].b-c.off)*V.ppb);if(mx<G.x||mx>G.x+G.w)continue;if(UI.swX===false){g.fillStyle='rgba(220,224,232,.16)';g.fillRect(mx,G.by,1,G.y+G.h-G.by);g.fillStyle='rgba(220,224,232,.5)';g.fillRect(mx-.5,yb-4,2,8)}else{const hl=1/lfDev(g);g.fillStyle='rgba(220,224,232,.1)';g.fillRect(Math.round(mx/hl)*hl,G.by,hl,G.y+G.h-G.by)}}/* task WZ, task SWV: hairline */
+    if(!(WZ.on&&(WZ.c===c||c._of===WZ.c)))for(let i=1;i<P.length-1;i++){const mx=Math.round(G.x+(P[i].b-c.off)*V.ppb);if(mx<G.x||mx>G.x+G.w)continue;if(UI.swX===false){g.fillStyle='rgba(220,224,232,.16)';g.fillRect(mx,G.by,1,G.y+G.h-G.by);g.fillStyle='rgba(220,224,232,.5)';g.fillRect(mx-.5,yb-4,2,8)}else{const hl=1/lfDev(g);g.fillStyle='rgba(220,224,232,.1)';g.fillRect(Math.round(mx/hl)*hl,G.by,hl,G.y+G.h-G.by)}}/* task WZ, task SWV: hairline */
     g.restore()}
   if(G.top&&DS3)dsClipName(g,c,G,col,mu,lx);
   else if(G.top){const hb=TH.hd==='none'?(sel?shade(col,.18):col):sel?shade(col,-.08):shade(col,TH.hdk??-.3),ht=inkOn(hb);if(TH.hd!=='none'){g.fillStyle=hb;g.globalAlpha=mu?.5:.92;g.fillRect(G.x,G.y,G.w,G.top);g.globalAlpha=1}
@@ -9261,7 +9261,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.580',BUILD='15 December 2026';
+const VERSION='1.581',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -44909,7 +44909,7 @@ function lkCheck(list){if(LK.S!==S){lkBaseAll();return 0}let n=0;
     const kind=lkKind(c);for(const{c:d}of lkGroup(c.link)){if(d===c||lkKind(d)!==kind)continue;lkCopyTo(c,d,{n:dn,e:de});LK.base.set(d.id,lkSnap(d));n++}
     LK.base.set(c.id,now)}
   if(n){LK.n.prop+=n;dirty=true}return n}
-const lkCands=()=>{const a=[],add=id=>{const f=id&&findClip(id);if(f&&f.c.link&&!a.includes(f.c))a.push(f.c)};add(selC);for(const id of SELCS)add(id);try{if(PR.open){const p=prClip();if(p&&p.link&&!a.includes(p))a.push(p)}}catch(e){}return a};
+const lkCands=()=>{const a=[],add=id=>{const f=id&&findClip(id);if(f&&f.c.link&&!a.includes(f.c))a.push(f.c)};try{if(typeof WZ==='object'&&WZ.on&&WZ.c)add(WZ.c.id)}catch(e){}add(selC);for(const id of SELCS)add(id);try{if(PR.open){const p=prClip();if(p&&p.link&&!a.includes(p))a.push(p)}}catch(e){}return a};
 /* a quarter second after an edit: every linked clip, and links left with one clip are dropped */
 function lkSweep(){LK.sweepT=0;LK.n.sweep++;const all=lkAllLinked();if(!all.length){LK.base.clear();return}lkCheck(all);
   const cnt=new Map();for(const c of all)cnt.set(c.link,(cnt.get(c.link)||0)+1);for(const c of all)if(cnt.get(c.link)<2){delete c.link;LK.base.delete(c.id);dirty=true}}
@@ -65960,7 +65960,7 @@ const crpIsGrp=(t,c)=>!!(c&&c.rg&&crpChain(t,c).length>1);
 {const _d=drawClip;drawClip=function(g,t,c,G,w){const e=c&&c.rg&&t?crpIdx(t).get(c.id):null;if(!e||!e.f)return _d.apply(this,arguments);
   const pl=e.f&1?CRP.padL:0,pr=e.f&2?CRP.pad:0,db=pl/V.ppb,k=Object.assign({},c,{start:c.start-db,off:(+c.off||0)-db,len:c.len+(pl+pr)/V.ppb});
   if(c.env){k.env={};for(const q in c.env){const p=c.env[q];k.env[q]=Array.isArray(p)?p.map(o=>Object.assign({},o,{b:o.b+db})):p}}
-  if(pl){k.name='';delete k.link}k._crp=e;
+  if(pl){k.name='';delete k.link}k._crp=e;k._of=c;/* task WFX 7 */
   /* X0 is lowered while a later repeat draws, so its sticky left labels (gain tag) sit in the hidden part instead of at the seam */
   const ox=X0,cx=Math.max(G.x,ox);g.save();g.beginPath();g.rect(cx,G.y-3,G.x+G.w-cx,G.h+6);g.clip();let r;if(pl)X0=Math.min(ox,G.x-pl);
   const gs=e.ch.sel&&!(c.id===selC||SELCS.has(c.id));/* task CEG: one selected repeat selects the look of the whole group, so the frame never stops at a seam */if(gs)SELCS.add(c.id);
@@ -70374,8 +70374,8 @@ function wzTag(g,c,G){if(!ad||ad.c!==c||ad.k!=='wm'||ad.pt==null)return;const P=
 /* the outermost drawing wrapper: the magnified view, then the two side pictures over it, then the rails */
 {const _d=drawArr;drawArr=function(ph){if(WZ.a&&!WZ.inSide){if(ph&&!dirty)return _d.apply(this,arguments);if(wzGlide())return;if(!WZ.on){dirty=true;return _d.apply(this,arguments)}}
   if(!WZ.on||WZ.inSide)return _d.apply(this,arguments);if(ph)return _d.apply(this,arguments);
-  if((WZ.sl||ad&&(ad.k==='wm'||ad.k==='wgrab')&&ad.c===WZ.c)&&WZ.G&&(WZ.side||WZ.id)&&UI.wzFast!==false){/* stage 3: only the clip's box */const G=WZ.G,g=arr.getContext('2d'),d=(window.devicePixelRatio||1)*ZOOM,on=UVT.on;
-    g.save();g.setTransform(d,0,0,d,0,0);g.beginPath();g.rect(Math.max(G.x-2,WZ.xa),Math.max(G.y-2,AY),Math.min(G.w+4,WZ.xb-Math.max(G.x-2,WZ.xa)),G.h+4);g.clip();PACR=[[G.x-PACM,G.y-PACM,G.x+G.w+PACM,G.y+G.h+PACM]];UVT.on=false;
+  if((WZ.sl||ad&&(ad.k==='wm'||ad.k==='wgrab')&&ad.c===WZ.c)&&WZ.G&&(WZ.side||WZ.id)&&UI.wzFast!==false){/* stage 3: only the clip's box */const G=(typeof wraFastG==='function'&&wraFastG())||WZ.G,g=arr.getContext('2d'),d=(window.devicePixelRatio||1)*ZOOM,on=UVT.on;
+    g.save();g.setTransform(d,0,0,d,0,0);g.beginPath();g.rect(Math.max(G.x-2,G.wa||WZ.xa),Math.max(G.y-2,AY),Math.min(G.w+4,(G.wb||WZ.xb)-Math.max(G.x-2,G.wa||WZ.xa)),G.h+4);g.clip();PACR=[[G.x-PACM,G.y-PACM,G.x+G.w+PACM,G.y+G.h+PACM]];UVT.on=false;
     if((WZ.sl?WZ.sl.pushed:ad.pushed)&&UI.wzLive!==false)WZ.pvOn=1;WZ.dr=1;let r;try{r=_d.apply(this,arguments)}finally{WZ.dr=0;UVT.on=on;PACR=null;g.restore()}try{g.save();g.setTransform(d,0,0,d,0,0);wzDeco(g);wzTag(g,WZ.c,G);g.restore()}catch(e){console.error('task WZ',e)}UVT.base=null;return r}
   if(!ad)wzLineHide();
   const k=wzSideKey(),now=performance.now();if(WZ.id){WZ.side=null;WZ.sk=k}else if(!WZ.side||(k!==WZ.sk&&!ad&&now-WZ.st>120)){WZ.sk=k;try{wzSides()}catch(e){console.error('task WZ sides',e);WZ.side=null}}else if(k!==WZ.sk)dirty=true;
@@ -70724,7 +70724,7 @@ function wfxQuantize(c,grid,str){const B=BUFS.get(c.buf);if(!B){toast('This clip
    when the render is back the waiting one goes at once. A job that never answered is forgotten after 60 s. */
 function wfxRunning(id){const r=WFX.run.get(id);if(!r)return false;if(performance.now()-r.t>60000){WFX.run.delete(id);return false}return true}
 function wfxClip(id){for(const t of S.tracks)for(const q of t.clips)if(q.id===id)return q;return null}
-function wfxDone(d){const r=d.cid!=null&&WFX.run.get(d.cid);if(r&&r.id===d.id){WFX.run.delete(d.cid);if(WFX.wait.delete(d.cid)){const c=wfxClip(d.cid);if(c&&c.warp&&c.warp.on&&!c.notes)warpRun(c)}}if(!WFX.run.size)wfxFlush()}
+function wfxDone(d){const u=WFX.ru.get(d.id)||d.cid;WFX.ru.delete(d.id);const r=u!=null&&WFX.run.get(u);if(r&&r.id===d.id){WFX.run.delete(u);if(WFX.wait.delete(u)){const c=wfxUClip(u);if(c&&c.warp&&c.warp.on&&!c.notes)warpRun(c)}}if(!WFX.run.size)wfxFlush()}
 /* hits of the clips around the opened one: asked for only when no render is running */
 function wfxFlush(){if(!WFX.nb.size||WFX.run.size)return;for(const q of WFX.nb){WFX.nb.delete(q);if(WRPON.get(q.buf)==='p'||Array.isArray(WRPON.get(q.buf))&&WRPDR.has(q.buf))continue;try{wrpOns(q)}catch(e){}return}}
 /* the view was opened and closed with nothing edited: warp was off before and only the two end markers are there */
@@ -70788,7 +70788,7 @@ function wfxSplice(pm,out,sr){const old=pm.W.buf,C=old.numberOfChannels,ab=ctx.c
    opening warp fits the clip to the width of the arrangement (sideways zoom, like Ableton's clip view), the track keeps the height it had
    (no auto track zoom while warping) and the wave does not grow taller on hover. Closing goes back to the view from before. */
 {const _en=wzEnter;wzEnter=function(c){if(UI.wfxX===false||UI.wzZoom===true||!c||c.notes||!wzOk())return _en.apply(this,arguments);if(WZ.on&&WZ.c===c)return true;
-  const was=WZ.on;if(!was){WFX.v0={x:V.x,ppb:V.ppb,y:V.y};const i=wzTrackOf(c);WFX.th=i>=0?lgzTh(i):V.th}
+  const was=WZ.on;if(!was){WFX.v0={x:V.x,ppb:V.ppb,y:V.y};const i=wzTrackOf(c);WFX.th=wfxTallH(i>=0?lgzTh(i):V.th)}
   if(UI.wfxFit!==false&&arrW>100&&c.len>0){const ppb=Math.max(.05,arrW*.92/c.len);V.ppb=ppb;V.x=Math.max(0,c.start-arrW*.04/ppb);if(was&&WZ.sv){WZ.sv.x=V.x;WZ.sv.ppb=V.ppb}}
   return _en.apply(this,arguments)}}
 {const _lv=wzLeave;wzLeave=function(){const on=WZ.on,v=WFX.v0;const r=_lv.apply(this,arguments);if(on&&v&&UI.wfxX!==false){V.x=v.x;V.ppb=v.ppb;if(v.y!=null)V.y=v.y;WFX.v0=null;try{clampV();layoutRows();renderHeaders()}catch(e){}UVT.force=1;dirty=true}return r}}
@@ -70811,6 +70811,44 @@ function wfxHitsLabel(c){return 'Find hits · '+Math.round(wzSens(c)*100)+'%'}
 {const _a=wzBarAct;wzBarAct=function(id){const c=WZ.c;if(id==='mk'&&c&&UI.wfxX!==false){const L=wzSug(c);if(!L){wrpOns(c);toast('The hits of this clip are still being found. Try again in a moment.');return}
   if(!c.warp||!c.warp.on)warpToggle(c);pushUndo();const P=c.warp.pts,E0=P[0],E1=P[P.length-1],n0=P.length-2;P.length=0;P.push(E0,E1);WZ.sel.clear();WZ.hsel.clear();UNDO.pop();const n=wzAddHits(c,L);if(!n){pushUndo();changed(false)}
   toast(n+' markers on the hits at '+Math.round(wzSens(c)*100)+'% sensitivity'+(n0?', the '+n0+' markers before were removed':'')+'. Undo with ⌘Z.');dirty=true;return}return _a.apply(this,arguments)}}
+/* task WFX stage 7 (Ilja 15 Dec 2026, 20:56-21:11; audit docs/warp/warp-repeats-audit.md, PR 798). A chain of repeats (task CRP) and
+   linked copies (task LK) are ONE warp unit: one set of markers, one draft, one render, one view. wrpUnit(c) = the link for a linked
+   audio clip, else the clip id. Fixes: the live drag preview shows on every repeat (C1), a click on another repeat inside the warp view
+   switches without parking the edit (C3), a draft is found from any repeat (C3), the last render is shown on every repeat while the next
+   one is made (C2), one running and one waiting render per unit (C4), a picked chain is not also made a linked warp group (C5), the open
+   clip is copied to the others at once (6). Also (Ilja 21:11): opening warp makes the warped track taller once, steady while working,
+   back on close. Off switch for the unit rule: UI.wraX=false. */
+if(!WFX.ru)WFX.ru=new Map();
+function wrpUnit(c){if(!c)return null;const o=c._of||c;return UI.wraX!==false&&!o.notes&&o.link?'u'+o.link:o.id}
+function wfxU(c){return UI.wraX!==false?wrpUnit(c):c.id}
+function wraMates(c){const u=wrpUnit(c),a=[];if(!u)return a;for(const t of S.tracks)for(const q of t.clips)if(!q.notes&&wrpUnit(q)===u)a.push(q);return a}
+function wzIs(c){return !!(c&&typeof WZ==='object'&&WZ.on&&WZ.c&&(c===WZ.c||c._of===WZ.c||UI.wraX!==false&&wrpUnit(c)===wrpUnit(WZ.c)))}
+function wfxUClip(u){for(const t of S.tracks)for(const q of t.clips)if(q.id===u||wrpUnit(q)===u)return q;return null}
+/* C1: every repeat of the open unit draws the open clip's live preview during a drag */
+{const _sv=srcView;srcView=function(c){if(c&&c!==WZ.c&&WZ.dr&&WZ.pvOn&&wzIs(c)&&c.warp&&c.warp.on&&WZ.c.warp&&wzSig(c.warp)!==wzSig(WZ.c.warp))return srcView(WZ.c);
+  if(c&&c._of===WZ.c&&WZ.on)return srcView(WZ.c);return _sv.apply(this,arguments)}}
+/* the drag's fast redraw box covers the visible repeats of the open clip's chain on its track */
+function wraFastG(){const c=WZ.c,G=WZ.G;if(UI.wraX===false||!c||!G||!c.rg)return null;const i=wzTrackOf(c),t=S.tracks[i];if(!t)return null;let a=G.x,z=G.x+G.w;
+  for(const q of crpChain(t,c)){if(q===c)continue;const g=clipGeom(i,q);if(!g)continue;a=Math.min(a,g.x);z=Math.max(z,g.x+g.w)}a=Math.max(a,X0);z=Math.min(z,X0+arrW);return z>a&&(a<G.x||z>G.x+G.w)?{x:a,y:G.y,w:z-a,h:G.h,wa:X0,wb:X0+arrW}:null}
+/* C3: another clip of the same unit becomes the edited one without closing or parking; its draft and baseline move with it */
+function wraMove(a,b){if(!a||!b||a===b)return;for(const M of [WZ.org,WZ.dft])if(M.has(a.id)&&!M.has(b.id)){M.set(b.id,M.get(a.id));M.delete(a.id)}}
+{const _e=wzEnter;wzEnter=function(c){if(UI.wraX===false||!c||c.notes||!WZ.on||!WZ.c||c===WZ.c||wrpUnit(c)!==wrpUnit(WZ.c)||wzTrackOf(c)<0)return _e.apply(this,arguments);
+  const o=WZ.c;wraMove(o,c);if(o.warp&&wzSig(c.warp)!==wzSig(o.warp))c.warp=JSON.parse(JSON.stringify(o.warp));
+  WZ.c=c;WZ.t=S.tracks[wzTrackOf(c)]||null;selC=c.id;WZ.sel.clear();WZ.hsel.clear();WZ.sgK='';WZ.sk='';WZ.oc=null;try{wzHpClose()}catch(e){}
+  if(c.start<V.x||c.start+c.len>V.x+arrW/V.ppb)V.x=Math.max(0,c.start-arrW*.04/V.ppb);try{wzTall(c)}catch(e){}
+  WZ.bk='';try{wzBarPaint()}catch(e){}UVT.force=1;dirty=true;return true}}
+/* opening again on any clip of the unit finds the draft left on another one */
+{const _b=wzBegin;wzBegin=function(c){if(UI.wraX!==false&&c&&!c.notes&&!WZ.dft.has(c.id)){const u=wrpUnit(c);for(const id of [...WZ.dft.keys()]){if(id===c.id)continue;const q=wzClipById(id);if(q&&wrpUnit(q)===u){wraMove(q,c);break}}}return _b.apply(this,arguments)}}
+/* C2: the last render is kept for every clip of the unit (repeats keep the previous warp while the next render is made) */
+{const _wd=warpDone;warpDone=function(e){const r=_wd.apply(this,arguments);try{const d=e&&e.data;if(UI.wraX!==false&&d&&d.t!=='ons'&&d.cid!=null){const W=WRPLAST.get(d.cid),c=W&&wzClipById(d.cid);
+  if(c)for(const q of wraMates(c))if(q!==c){WRPLAST.delete(q.id);WRPLAST.set(q.id,W)}}}catch(er){console.error('Fortuan warp repeats',er)}return r}}
+/* C5: a picked chain (or linked copies) counts as one clip when several picked clips become a linked warp group */
+{const _p=wgPicked;wgPicked=function(c){const L=_p.apply(this,arguments);if(UI.wraX===false||!L.length)return L;const seen=new Set([wrpUnit(c)]),out=[c];
+  for(const q of L){if(q===c)continue;const u=wrpUnit(q);if(seen.has(u))continue;seen.add(u);out.push(q)}return out.length>1?out:[]}}
+/* (Ilja 21:11) "it also needs to zoom in height": the warped track is made taller once on opening; it stays that height while working */
+function wfxTallH(b){if(UI.wfxTall===false)return b;return Math.max(b,Math.round(Math.min(Math.max(V.th*2.2,240),Math.max(V.th,(laneH>0?laneH:600)*.55),440)))}
+/* the picture cache of the other repeats knows the open clip's markers during a drag (else they keep their cached picture) */
+{const _s=clipSig;clipSig=function(t,c){const r=_s.apply(this,arguments);try{if(UI.wraX!==false&&WZ.on&&WZ.c&&c&&c!==WZ.c&&WZ.pvOn&&ad&&wzIs(c))return r+'|wra'+WZ.c.warp.pts.map(q=>q.b.toFixed(4)).join(',')}catch(e){}return r}}
 /* task DCR (13 Dec 2026, Ilja): double-click puts a value back to its default, everywhere. One shared helper, so every new value
    readout only needs to call DCR.reset. Already covered before this task: every [data-c] knob/fader/slider (CT, line "dblclick ... C.spec.d"),
    Mixer settings sliders (data-mxs), balance, EQ gain/band, Orbit dials, Proxima, LFO handles, Capture, Map height, panel dividers.
