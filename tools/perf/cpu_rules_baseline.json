@@ -2,31 +2,20 @@
  "counts": {
   "setInterval": 175,
   "requestAnimationFrame": 234,
-  "new canvas": 120,
+  "new canvas": 123,
   "MutationObserver": 64,
-  "ResizeObserver": 61,
-  "getComputedStyle": 119,
-  "getBoundingClientRect": 519,
-  "box-shadow": 686,
+  "ResizeObserver": 62,
+  "getComputedStyle": 123,
+  "getBoundingClientRect": 524,
+  "box-shadow": 688,
   "blur filter": 13,
   "backdrop-filter": 38,
-  "mask-image": 34,
+  "mask-image": 40,
   "will-change": 31,
   "canvas shadowBlur": 96,
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-13",
-   "why": "MVW 341: window clamp/drag runs only on open, resize and drag events, no loop",
-   "diff": {
-    "requestAnimationFrame": 2,
-    "MutationObserver": 1,
-    "ResizeObserver": 1,
-    "getComputedStyle": 1,
-    "getBoundingClientRect": 5
-   }
-  },
   {
    "when": "2026-12-13",
    "why": "task BMK: the benchmark run's synthetic input (one frame loop and the arrangement's rect per synthetic pointer/wheel event) runs only while a benchmark run is going; zero cost otherwise",
@@ -325,6 +314,18 @@
     "getComputedStyle": 2,
     "getBoundingClientRect": 1,
     "box-shadow": 1
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "PR GMC 2: mask-image/box-shadow only named to read a bar's look once and to remove the old per-frame mask writes; nothing new is drawn with them",
+   "diff": {
+    "new canvas": 3,
+    "ResizeObserver": 1,
+    "getComputedStyle": 4,
+    "getBoundingClientRect": 5,
+    "box-shadow": 2,
+    "mask-image": 6
    }
   }
  ]
