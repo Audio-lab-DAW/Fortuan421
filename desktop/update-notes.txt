@@ -25,3 +25,4 @@ v1.417 Under the hood: counters and test tools for the new parameter system (not
 1.547 Mixer: off-screen channels no longer drawn by the app (pictures, level bars, automated knobs), one light pass per automated fader move
 1.548 Extra light: pictures at normal resolution on Retina right away (no new app needed), Map strip 15 a second, leftover lights hidden
 1.549 Benchmark: every look now records its own full trace by itself (it used to follow the Record trace switch, which was off), and the Developer box says when traces cannot be recorded
+1.550 421Thalamus: Dual buffer no longer switches off for a few overloads and comes back on if the whole song on one path is worse; the automatic frame cap climbs back when frames are cheap
