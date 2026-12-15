@@ -3,19 +3,29 @@
    axolotl picture opens at once; one line says what is loading while the main window loads hidden. When the page is ready
    the main window appears and the splash fades out. Off with AL_SPLWIN=0. Not shown in hidden test runs. */
 const path = require('path');
-let spl = null, fading = false, afterCb = null;
+let spl = null, fading = false, afterCb = null, held = null, doneEarly = false, shownAt = 0;
+const MIN_SHOW = 2000;   // Ilja, 15 Dec 2026: the splash stays visible at least 2 s, so it can be seen and screenshotted
 const W = 1180, H = 740;
 function on() { return !!spl && !spl.isDestroyed(); }
-function open(BrowserWindow, version) {
+// task SFS 2 (Ilja, 15 Dec 2026): on the Mac with a full-screen window the splash must open AFTER the main window is full screen and as its child,
+// so it appears in that full-screen Space and the user is never moved between desktops. hold() reserves the splash; open() is called later.
+function hold(version) { if (process.env.AL_SPLWIN === '0') return false; held = { version: version || '' }; doneEarly = false; return true; }
+function isHeld() { return !!held; }
+function openHeld(BrowserWindow, parent) { const h = held; held = null; if (!h || doneEarly) return false; return open(BrowserWindow, h.version, parent); }
+function open(BrowserWindow, version, parent) {
   if (process.env.AL_SPLWIN === '0' || on()) return false;
   try {
+    // task SPC (Ilja, 15 Dec 2026: the splash looked cut off on the Intel Mac): the see-through window is never bigger than the screen it opens on
+    // (macOS squeezes a larger frameless window, which cropped the card); the card scales down to whatever size the window really has
+    let w = W, h = H;
+    try { const { screen } = require('electron'); const b = (parent && !parent.isDestroyed() ? screen.getDisplayMatching(parent.getBounds()) : screen.getPrimaryDisplay()).bounds; w = Math.min(W, Math.max(480, b.width - 40)); h = Math.min(H, Math.max(300, b.height - 40)); } catch (e) { /* ignore */ }
     spl = new BrowserWindow({
       // task SPW 3: a see-through window a bit larger than the 960x600 card, so the card can grow 1.22 times when it fades
-      width: W, height: H, center: true, frame: false, resizable: false, maximizable: false, minimizable: false,
+      width: w, height: h, useContentSize: true, center: true, ...(parent && !parent.isDestroyed() ? { parent } : {}), frame: false, resizable: false, maximizable: false, minimizable: false,
       fullscreenable: false, show: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, title: 'Fortuan',
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false }
     });
-    spl.once('ready-to-show', () => { if (on()) spl.show(); });
+    spl.once('ready-to-show', () => { if (on()) { spl.show(); shownAt = Date.now(); } });
     spl.on('closed', () => { spl = null; const cb = afterCb; afterCb = null; if (cb) { try { cb(); } catch (e) { /* ignore */ } } });   // task SFS: the hook runs when the splash is gone
     spl.loadFile(path.join(__dirname, 'spl', 'splash.html'), { query: { v: version || '' } });
     return true;
@@ -29,6 +39,8 @@ function status(text) {
 // then the splash card itself dives in (grows 1.22 times while it fades, about 0.8 s) and the window closes.
 function done(mainWin) {
   if (!mainWin || mainWin.isDestroyed()) return;
+  if (on() && !fading) { const left = shownAt ? MIN_SHOW - (Date.now() - shownAt) : MIN_SHOW; if (left > 0) { setTimeout(() => done(mainWin), left + 20); return; } }
+  if (held) { doneEarly = true; held = null; }
   if (!on() || fading) { if (!mainWin.isVisible()) mainWin.show(); return; }
   fading = true;
   try { spl.setAlwaysOnTop(true); } catch (e) { /* ignore */ }
@@ -40,4 +52,4 @@ function done(mainWin) {
 }
 // task SFS (Ilja, 15 Dec 2026): on the Mac the main window goes full screen only after the splash is gone, so the splash never sits on the old desktop and drags the user to another Space
 function afterClose(cb) { afterCb = cb; }
-module.exports = { open, status, done, on, afterClose };
+module.exports = { open, status, done, on, afterClose, hold, isHeld, openHeld };

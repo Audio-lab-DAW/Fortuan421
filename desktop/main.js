@@ -415,9 +415,9 @@ function wnlBar(o) {
   const h = Math.max(24, Math.min(64, Math.round((+o.h || 27) * zf)));
   try { win.setTitleBarOverlay({ color: bg, symbolColor: ok(o.fg) ? o.fg.trim() : '#ececf1', height: h }); } catch (e) { /* ignore */ }
 }
-ipcMain.on('al:spl-on', (e) => { e.returnValue = !!(SPLW && SPLW.on() && win && !win.isDestroyed() && e.sender === win.webContents); });   // task SPW: the page skips its own start splash
+ipcMain.on('al:spl-on', (e) => { e.returnValue = !!(SPLW && (SPLW.on() || SPLW.isHeld()) && win && !win.isDestroyed() && e.sender === win.webContents); });   // task SPW: the page skips its own start splash
 ipcMain.on('al:spl-status', (e, t) => { if (SPLW && win && !win.isDestroyed() && e.sender === win.webContents) SPLW.status(t); });   // task SPW: the page's start steps
-ipcMain.on('al:spl-done', (e) => { if (SPLW && SPLW.on() && !AL_HIDDEN && win && !win.isDestroyed() && e.sender === win.webContents) SPLW.done(win); });
+ipcMain.on('al:spl-done', (e) => { if (SPLW && (SPLW.on() || SPLW.isHeld()) && !AL_HIDDEN && win && !win.isDestroyed() && e.sender === win.webContents) SPLW.done(win); });
 ipcMain.on('al:wnl-on', (e) => { e.returnValue = !!(WNL && win && !win.isDestroyed() && e.sender === win.webContents); });
 ipcMain.on('al:wnl-bar', (e, o) => { if (win && !win.isDestroyed() && e.sender === win.webContents) wnlBar(o); });
 ipcMain.on('al:wnl-menu', (e) => {
@@ -454,18 +454,18 @@ function createWindow() {
     }
   });
   if (st.max) win.maximize();
-  // task SFS (Ilja, 15 Dec 2026): macOS opens a full-screen window in its own Space; with the splash still up on the old desktop the user got dragged to another desktop.
-  // On the Mac with a splash, go full screen only after the splash has closed. Windows/Linux and runs without splash are unchanged.
-  const sfsDefer = !!(st.full && isMac && SPLW && SPLW.on());
-  if (st.full && !sfsDefer) win.setFullScreen(true);
-  if (sfsDefer) {
-    const w2 = win; let gone = false;
-    const goFull = () => { if (gone) return; gone = true; try { if (w2 && !w2.isDestroyed() && !w2.isFullScreen()) w2.setFullScreen(true); } catch (e) { /* ignore */ } };
-    SPLW.afterClose(goFull);
-    w2.once('show', () => { setTimeout(() => { if (!SPLW.on()) goFull(); }, 50); });
-  }
+  // task SFS 2 (Ilja, 15 Dec 2026): macOS opens a full-screen window in its own Space. The splash used to sit on the old desktop, so the user was dragged between desktops.
+  // Now, on the Mac with a saved full-screen window, the main window goes full screen first (dark, nothing shown yet) and the splash opens afterwards as its child, in the same Space.
+  const sfsHold = !!(isMac && st.full && SPLW && SPLW.isHeld());
+  if (sfsHold) {
+    const w2 = win; let opened = false;
+    const openSpl = () => { if (opened) return; opened = true; try { if (w2 && !w2.isDestroyed()) SPLW.openHeld(BrowserWindow, w2); } catch (e) { /* ignore */ } };
+    w2.once('enter-full-screen', () => setTimeout(openSpl, 200));
+    setTimeout(openSpl, 3500);   // if the Space switch never reports, open it anyway
+    try { w2.show(); w2.setFullScreen(true); } catch (e) { /* ignore */ }
+  } else if (st.full) win.setFullScreen(true);
   win.once('ready-to-show', () => { if (!AL_HIDDEN && !(SPLW && SPLW.on())) win.show(); });   // task NB hidden checks; task SPW: with the splash window up, the main window shows when the page is ready
-  if (SPLW && SPLW.on()) {   // task SPW: say what is loading; show the main window when the page is ready (at the latest after 25 s)
+  if (SPLW && (SPLW.on() || SPLW.isHeld())) {   // task SPW: say what is loading; show the main window when the page is ready (at the latest after 25 s)
     const w0 = win;
     win.webContents.once('did-start-loading', () => SPLW.status('Loading the interface'));
     win.webContents.once('dom-ready', () => SPLW.status('Loading devices and sounds'));
@@ -1192,7 +1192,7 @@ if (!gotLock) {
     applyIcon(savedIcon(), true);
     if (curIcon !== icDef()) setTimeout(() => updateShortcuts(curIcon), 4000);   // an app update puts the installer's shortcuts back
     const splTest = process.env.AL_SPLWIN !== '1' && (app.commandLine.hasSwitch('remote-debugging-port') || process.argv.some(a => /^--remote-debugging-(port|pipe)/.test(a)));   // task SPW: a run driven by a test (Playwright) gets no splash window, so its first window stays the main one (AL_SPLWIN=1 tests the splash)
-    if (SPLW && !AL_HIDDEN && !splTest) SPLW.open(BrowserWindow, String(liveVer || app.getVersion() || '').replace(/\.0$/, ''));   // task SPW: the splash window first, before the main window loads
+    if (SPLW && !AL_HIDDEN && !splTest) { const splVer = String(liveVer || app.getVersion() || '').replace(/\.0$/, ''); if (isMac && loadState().full) SPLW.hold(splVer); else SPLW.open(BrowserWindow, splVer); }   // task SPW: the splash window first, before the main window loads
     createWindow();
     setupUpdater();
     try { require('./voice-ai').setup({ ipcMain, app }); } catch (e) { console.warn('AI voices', e); }  // task Z2: AI voices (desktop/voice-ai.js)
