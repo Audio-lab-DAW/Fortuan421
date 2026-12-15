@@ -2,27 +2,20 @@
  "counts": {
   "setInterval": 175,
   "requestAnimationFrame": 234,
-  "new canvas": 118,
+  "new canvas": 119,
   "MutationObserver": 63,
   "ResizeObserver": 61,
-  "getComputedStyle": 116,
-  "getBoundingClientRect": 517,
-  "box-shadow": 680,
+  "getComputedStyle": 117,
+  "getBoundingClientRect": 518,
+  "box-shadow": 685,
   "blur filter": 13,
   "backdrop-filter": 38,
   "mask-image": 34,
   "will-change": 31,
-  "canvas shadowBlur": 95,
+  "canvas shadowBlur": 96,
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-13",
-   "why": "task SMH v1.334: submenu flyout measures rows only when a submenu opens or the pointer crosses a menu row (no loop)",
-   "diff": {
-    "getBoundingClientRect": 5
-   }
-  },
   {
    "when": "2026-12-13",
    "why": "PR CDX: Clip FX renders a clip's effect chain once (idle, offline) so playback costs nothing",
@@ -317,6 +310,17 @@
    "diff": {
     "new canvas": 2,
     "canvas shadowBlur": 4
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "task NLC Bake: one canvas per baked shadow picture, made once (cached data URL), not a live canvas",
+   "diff": {
+    "new canvas": 1,
+    "getComputedStyle": 1,
+    "getBoundingClientRect": 1,
+    "box-shadow": 5,
+    "canvas shadowBlur": 1
    }
   }
  ]
