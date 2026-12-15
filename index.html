@@ -9239,7 +9239,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.516',BUILD='15 December 2026';
+const VERSION='1.517',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -63262,6 +63262,19 @@ setTimeout(()=>{upvVerify().catch(()=>{})},3500);
 document.head.appendChild(st)}
 window.UPV_HOOKS={verify:upvVerify,list:upvList,load:upvLoad,short:upvShort,fullFirst:upvFullFirst,ver:()=>VERSION,kind:()=>UYW.i&&UYW.i.kind,uyw:(o)=>{Object.assign(UYW.i||{},o||{});uywPaint()}};   /* tests (tools/feature-lab/upv/upv_test.py) */
 /* ===== end of task UPV ===== */
+/* ===== task UWN (Ilja, 15 Dec 2026, 04:03): after an update, "What's new" opens the Updates window; "You are up to date" now also lists everything new since the version you had before, scrollable.
+   al-uwn-last = the version that ran last time; al-uwn-from = the version before the latest update (kept until the next update). Reads the same notes as UPV (upvList). Without a known 'from' the last 20 changes show. ===== */
+let UWN_FROM='';
+try{const last=localStorage.getItem('al-uwn-last');if(last&&updCmp(VERSION,last)>0)localStorage.setItem('al-uwn-from',last);localStorage.setItem('al-uwn-last',VERSION);UWN_FROM=localStorage.getItem('al-uwn-from')||''}catch(e){}
+function uwnUpd(){const d=document.getElementById('updDlg');if(!d||(typeof UPDV2!=='undefined'&&UPDV2.rev)||UPD.busy)return;const n=d.querySelector('.updn');if(!n)return;
+  const r=UPD.r||{};if(r.status==='error')return;const inst=updV(r.installed||VERSION);let to=updV(r.latest||'');const o=typeof NBU!=='undefined'&&NBU.r&&NBU.r.offered;if(o&&o.page&&(!to||updCmp(o.page,to)>0))to=updV(String(o.page));
+  if(to&&updCmp(to,inst)>0)return;   /* an update is offered: UPV already lists what it brings */
+  if(!UPV.tried)upvLoad().then(L=>{if(L&&L.length)try{updPaint()}catch(e){}}).catch(()=>{});
+  const from=UWN_FROM&&updCmp(UWN_FROM,inst)<0?updV(UWN_FROM):'';let S=upvList(from||'0',inst,from?999:20);if(!S.all)return;
+  n.innerHTML=`<h5>${from?'New since '+esc(from):'Recent changes'} · ${S.all} change${S.all>1?'s':''}</h5>`+upvUl(S,'upvl');n.hidden=false;n.style.display='';n.style.setProperty('max-height','none','important');n.style.overflow='visible'}
+try{const _uwnU=updPaint;updPaint=function(){const ret=_uwnU.apply(this,arguments);try{uwnUpd()}catch(e){}return ret}}catch(e){}
+window.UWN_HOOKS={from:()=>UWN_FROM,paint:uwnUpd,set:(v)=>{UWN_FROM=v}};
+/* ===== end of task UWN ===== */
 /* ===== task UPN2 (Ilja, 13 Dec 2026, 23:51): the Updates window's Installed and Newest tiles show the release NAME next to the number ("1.352 · Axolotl").
    Name = the feed's releaseName when a feed carries one, else this release's RELEASE_NAME. While a full update downloads, unpacks or waits to restart,
    the status line never says "You are up to date". No timer, no loop: it only runs inside updPaint, when the window is open. ===== */
