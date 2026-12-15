@@ -23,7 +23,7 @@ struct Comb : Processor {
     struct Side { double hx = 0, hy = 0; Line ln[4]; } ch[2];
     struct C { double g = 0, a = 0, dr = 0, mix = 0, out = 1, nr = 1, md = 0; } c, T;
     double W[4] = {0, 0, 0, 0}, tw[4] = {0, 0, 0, 0}, Db[2][4] = {{0}};
-    double ph = 0, rate = 0; bool hq = true, notch = false, first = true, dirty = true, sleeping = false; long quiet = 0; int cnt = 0;
+    int usedKN = -2; double ph = 0, rate = 0; bool hq = true, notch = false, first = true, dirty = true, sleeping = false; long quiet = 0; int cnt = 0;
     explicit Comb(RenderContext& cx) : sr(cx.sampleRate) {
         int n = 1; while (n < sr / 18 + 16) n *= 2; M = n - 1;
         for (auto& s : ch) for (auto& l : s.ln) l.b.assign((size_t)n, 0.0);
@@ -48,7 +48,8 @@ struct Comb : Processor {
         T.g = g; T.a = a; T.dr = cl(p.nnNum("drive", 0), 0, 100, 0) / 100; T.mix = cl(p.nnNum("mix", 50), 0, 100, 50) / 100;
         T.out = std::exp(cl(p.nnNum("out", 0), -24, 24, 0) * DBG); T.nr = notch ? 1 / std::sqrt(1 + g * g) : std::sqrt(1 - g * g);
         T.md = cl(p.nnNum("mod", 0), 0, 100, 0) / 100 * .03;
-        const double frq = cl(p.nnNum("freq", 220), 20, 5000, 220), det = cl(p.nnNum("spread", 20), 0, 100, 20) / 100 * 20 * LN2 / 1200;
+        double frq = cl(p.nnNum("freq", 220), 20, 5000, 220); if (p.is("psrc", "notes") && keyNote >= 0) frq = cl(440 * std::exp((keyNote - 69) * LN2 / 12), 20, 5000, 220);
+        const double det = cl(p.nnNum("spread", 20), 0, 100, 20) / 100 * 20 * LN2 / 1200;
         rate = cl(p.nnNum("rate", .5), .05, 8, .5) / sr;
         for (int k = 0; k < 4; k++) {
             tw[k] = k < nv ? 1 / std::sqrt((double)nv) : 0;
@@ -60,6 +61,7 @@ struct Comb : Processor {
     }
     void clearAll() { for (auto& s : ch) { s.hx = s.hy = 0; for (auto& l : s.ln) { std::fill(l.b.begin(), l.b.end(), 0.0); l.lp = 0; l.on = false; l.wp = 0; } } }
     void process(const float* iL, const float* iR, float* oL, float* oR, int n) override {
+        if (keyNote != usedKN && p.is("psrc", "notes")) { usedKN = keyNote; dirty = true; }   // task KIN: Pitch from played notes
         if (dirty) targets();
         bool silentIn = true; for (int i = 0; i < n && silentIn; i++) if (iL[i] != 0 || iR[i] != 0) silentIn = false;
         if (sleeping) { if (silentIn) { for (int i = 0; i < n; i++) oL[i] = oR[i] = 0.f; return; } sleeping = false; }
