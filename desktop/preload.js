@@ -95,6 +95,13 @@ contextBridge.exposeInMainWorld('audiolabDesktop', {
     free: () => ipcRenderer.invoke('al:vai-free'),
     onProgress: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on('al:vai-progress', f); return () => ipcRenderer.removeListener('al:vai-progress', f); }
   },
+  // task CXS: the Cortex model download store (desktop/cortex-models.js): real-instrument models download on first use
+  cortexModels: {
+    status: (fresh) => ipcRenderer.invoke('al:crx-models-status', !!fresh),
+    get: (id) => ipcRenderer.invoke('al:crx-models-get', String(id || '')),
+    remove: (id) => ipcRenderer.invoke('al:crx-models-remove', String(id || '')),
+    onProgress: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on('al:crx-models-progress', f); return () => ipcRenderer.removeListener('al:crx-models-progress', f); }
+  },
   // task CX-L3: the Cortex Train helper (desktop/cortex-train.js); the Train page (CX-U3) pauses it while the song plays
   cortexTrain: {
     status: () => ipcRenderer.invoke('al:crx-train-status'),

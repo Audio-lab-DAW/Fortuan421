@@ -1,0 +1,11 @@
+{
+  "about": "task CXS: the Cortex models that are NOT built into 421Thalamus and download on first use (desktop/cortex-models.js). store_manifest.py turns this list into the release 'cortex-models' (workflow cortex-models.yml). Ids are what the page puts in ma..md.",
+  "dir": "models/v2",
+  "models": [
+    {"id": "strings", "name": "Strings", "note": "Bowed strings (violin, viola, cello), from NSynth single notes"},
+    {"id": "brass", "name": "Brass", "note": "Trumpet, trombone, horn, from NSynth single notes"},
+    {"id": "flute", "name": "Flute", "note": "Flutes, from NSynth single notes"},
+    {"id": "reed", "name": "Reed", "note": "Saxophone, clarinet, oboe, from NSynth single notes"},
+    {"id": "voice", "name": "Voice", "note": "Sung vowels, from NSynth single notes"}
+  ]
+}

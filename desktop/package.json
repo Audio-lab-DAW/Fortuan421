@@ -1,7 +1,7 @@
 {
   "name": "audiolab-studio",
   "productName": "AudioLab Pro",
-  "version": "1.532.0",
+  "version": "1.533.0",
   "description": "AudioLab Pro - a Digital Audio Workstation",
   "author": "Audio-lab-DAW",
   "license": "UNLICENSED",
@@ -46,6 +46,7 @@
       "voice-ai.js",
       "voice-ai-worker.js",
       "cortex-train.js",
+      "cortex-models.js",
       "native-engine.js",
       "native-feeder.js",
       "lt-midi.js",
