@@ -8383,7 +8383,7 @@ function kbDDArrow(){const b=document.querySelector('#kbov [data-km=piano]');if(
 {const st=document.createElement('style');st.textContent='#kbov .kbrows{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-width:26px;padding:0 7px}#kbov .kbrows span{font:var(--fw6) var(--fs1) var(--ffu)}#kbov .kbrows[aria-pressed=true]{color:#8fe3ff;border-color:rgba(76,201,240,.5)}#kbov:not([data-kbm=piano]) .kbrows{display:none}#kbov.kbn2 .kbrows span{display:none}';document.head.appendChild(st)}
 const typing=e=>{const tg=e.target;return tg.isContentEditable||/INPUT|SELECT|TEXTAREA/.test(tg.tagName)&&tg.type!=='range'&&tg.type!=='checkbox'};
 document.addEventListener('keydown',e=>{const c=e.getModifierState&&e.getModifierState('CapsLock');if(c!==CAPS&&e.key!=='CapsLock'){CAPS=!!c;kbSync()}
-  if(!$('#ib').hidden||e.metaKey||e.ctrlKey||e.altKey||typing(e)||(typeof DSM==='object'&&DSM.el))return;/* the preset wheel owns the arrow keys while it is open (focus may have left its select after MIDI playing) */if(kbOn()&&UI.kbOff)return;if(!kbOn()&&!S.tracks.some(t=>t.arm&&t.kind==='inst'))return;/* MIDI-only selected-track play must not take the computer keys */if(!liveTracks().length)return;
+  if(!$('#ib').hidden||e.metaKey||e.ctrlKey||e.altKey||typing(e)||(typeof DSM==='object'&&DSM.el&&/^(Arrow(Up|Down|Left|Right)|Enter| )$/.test(e.key)))return;/* the preset wheel owns the arrow keys (and Enter, Space) while it is open; every other key keeps playing (task KPM) */if(kbOn()&&UI.kbOff)return;if(!kbOn()&&!S.tracks.some(t=>t.arm&&t.kind==='inst'))return;/* MIDI-only selected-track play must not take the computer keys */if(!liveTracks().length)return;
   if(kbOn()&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();e.stopImmediatePropagation();kbOct=clamp(kbOct+(e.key==='ArrowUp'?1:-1),0,7);kbDraw();return}
   if(e.key&&e.key.length===1&&/^(Key|Digit|Bracket|Semicolon|Quote|Comma|Period|Slash|Minus|Equal|Backquote)/.test(e.code)&&!KBLAY&&KBSEEN.get(e.code)!==e.key)KBSEEN.set(e.code,e.key);
   if(kbOn()&&(UI.kbMode==='pads')&&PADC.has(e.code)){e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;noteOn(clamp(12+PADC.get(e.code),0,127),.9,'c'+e.code);kbDraw();return}
@@ -37900,7 +37900,7 @@ function dsmKey(e){if(!DSM.el||e.altKey||e.ctrlKey||e.metaKey)return;const k=e.k
   else if(k==='ArrowUp'){e.preventDefault();e.stopImmediatePropagation();dsmMove(-1,'Y')}
   else if(k==='ArrowRight'){e.preventDefault();e.stopImmediatePropagation();dsmMove(1,'X')}
   else if(k==='ArrowLeft'){e.preventDefault();e.stopImmediatePropagation();dsmMove(-1,'X')}
-  else if(k!=='Shift'&&k!=='Tab')e.stopImmediatePropagation()}
+  else if(k!=='Shift'&&k!=='Tab'&&!(kbOn()&&!UI.kbOff))e.stopImmediatePropagation()/* task KPM: with the keyboard piano on, only the arrows, Enter, Space and Esc belong to the wheel; every other key reaches the piano */}
 function dsmOpen(sel){dsmClose(false);const G=dsmGroups(sel);if(!G.length)return;DSM.sel=sel;DSM.key={a:[...sel.attributes].filter(x=>/^data-(s|x|vnp|vms|eq|a)$/.test(x.name)).map(x=>'['+x.name+(x.value?'="'+x.value+'"':'')+']').join(''),id:(sel.closest('.dev')||{dataset:{}}).dataset.id||''};DSM.G=G;DSM.orig=sel.value;DSM.gi=0;DSM.pi=0;
   G.forEach((g,a)=>g.o.forEach((o,b)=>{if(o.value===sel.value){DSM.gi=a;DSM.pi=b}}));
   const m=document.createElement('div');m.id='dsmenu';m.setAttribute('role','dialog');m.setAttribute('aria-label','Presets');
