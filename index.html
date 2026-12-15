@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <script>
+/* task BAK Solid: the arrangement canvas #arr is opaque (it paints every pixel itself; holes for the glass are a clip-path), so it is made with alpha:false and the compositor can skip the full-size glass canvas under it. UI.bakSolid=false (or UI.bakX=false) = transparent as before, from the next start */(function(){try{var u=JSON.parse(localStorage.getItem('audiolab-ui')||'{}');if(u.bakSolid===false||u.bakX===false)return;var g=HTMLCanvasElement.prototype.getContext;window.__bakSolid=0;HTMLCanvasElement.prototype.getContext=function(t,o){if(t==='2d'&&this.id==='arr'&&!window.__bakSolid){window.__bakSolid=1;o=Object.assign({},o||{},{alpha:false})}return g.call(this,t,o)}}catch(e){}})();
 /* task XLT: Extra light draws canvases at 1x on a Retina screen (UI.xltDpr=false keeps them sharp); XLT_DPR0() = the real ratio */(function(){try{var u=JSON.parse(localStorage.getItem('audiolab-ui')||'{}');window.__xltDpr=u.xlt===true&&u.xltDpr!==false;var d=Object.getOwnPropertyDescriptor(window,'devicePixelRatio')||Object.getOwnPropertyDescriptor(Window.prototype,'devicePixelRatio');if(!d||!d.get)return;window.XLT_DPR0=function(){return d.get.call(window)};Object.defineProperty(window,'devicePixelRatio',{configurable:true,enumerable:true,get:function(){var r=d.get.call(window);return window.__xltDpr?Math.min(r,1):r},set:function(){}})}catch(e){}})();
 /* hosted copy: register the isolation service worker once, then reload so the headers apply (no loop: one try per session) */
 (function(){try{if(self.crossOriginIsolated||!('serviceWorker' in navigator)||!window.isSecureContext||top!==self)return;
@@ -9241,7 +9242,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.559',BUILD='15 December 2026';
+const VERSION='1.560',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -76167,6 +76168,10 @@ window.MXF_HOOKS={n:()=>Object.assign({},MXF.n,{awake:MXF.aw?MXF.aw.length:-1,al
             degrees (about a third of a device pixel at the arc end on a 38 px dial). On by default on sharp (Retina) screens only, where the
             picture is identical to the eye; on a 1x screen it is slightly softer, so there it is opt-in (UI.bakDial=true). Measured headless
             with all 17 dials of a device moving every frame: dial layout 49.5 -> 38.7 ms/s; small, the dial's own text and lights cost more.
+     Solid  the arrangement canvas #arr is made with alpha:false (bak_edit.py puts a tiny getContext patch at the top of the first script,
+            because context attributes are fixed at the first call). It paints every pixel itself (checked in all themes and looks); the
+            glass holes are a clip-path, so they stay holes. The compositor can then skip the full-size glass canvas under it.
+            UI.bakSolid=false = transparent as before, from the next start.
    Counters: BAK_HOOKS.n(). Names start with bak / BAK. */
 const BAK={n:{edge:0,kfScan:0,kfBake:0,kfUse:0,kfOff:0,kfMove:0,kfSkip:0}};
 function bakOn(k){try{return UI.bakX!==false&&(!k||UI['bak'+k]!==false)}catch(e){return false}}
@@ -76250,7 +76255,7 @@ try{BKF.mo=new MutationObserver(()=>bakKfSoon());BKF.mo.observe(document.documen
 {const _t=tmApply;tmApply=function(){const r=_t.apply(this,arguments);bakKfSoon();return r}}
 {const _m=pmApply;pmApply=function(){const r=_m.apply(this,arguments);bakKfSoon();return r}}
 bakKfSoon(1500);
-window.BAK_HOOKS={n:()=>({...BAK.n,kfCache:BKF.cache.size}),edge:bakEdge,dials:bakKfScan};
+window.BAK_HOOKS={n:()=>({...BAK.n,kfCache:BKF.cache.size,solid:!!window.__bakSolid}),edge:bakEdge,dials:bakKfScan};
 /* ===== end of task BAK ===== */
 /* ===== task MBK (Ilja, 15 Dec 2026): MacBook Pro 2017 B1 Light reports (page 1.533). Three costs that hit a slow Mac in every look.
    1. krwScan (device dial screens) froze 0.75-1.5 s per track select on the MacBook (37-61 ms/s in every look, Lightest too): krwLamp measured each
