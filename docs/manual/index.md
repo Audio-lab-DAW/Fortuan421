@@ -12,6 +12,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Psy Bass](psy-bass.md) — Dedicated psytrance rolling bass with phase-locked saw/square, 24 dB ladder or 12 dB filter, attack tick and pitch blip, kick-synced gate, and step rolls.
 - [Quasar](quasar.md) — Black-hole one-shot and keyboard instrument built from merger chirps, ringdown bells, galaxy-cluster drone, and glowing disk gas (421Thalamus).
 - [Resonant Matter](resonant-matter.md) — Physical modal synthesizer (and resonator) with 7 shapes (`Bar`, `Plate`, `Bell`, `Glass bowl`, `Membrane`, `Tube`, `Free`), up to 64 modes per voice, `Mallet`/`Pluck`/`Bow`/`Audio` exciters, nonlinear gong `Bloom`, draggable `Strike`/`Pick-up`/`Size` handles, one-click `Render`, and 14 presets (421Thalamus).
+- [Sampler](sampler.md) — Zero-latency sample player and granular instrument (`Classic`, `One-shot`, `Grains`) with 3 built-in stereo samples (`Choir "ahh"`, `Glass tone`, `Rain texture`), drag-and-drop audio loading, `Rev`/`Loop`, interactive `Start`/`End`/`Position` waveform, multimode `Filter` (`Off`/`LP`/`HP`/`BP`) with `Env` & `LFO`, draggable `Amp` ADSR, multisample `Zones` & round robin, 64-slice keyboard chopping, `Hi-Fi` sinc interpolation, and 24 presets (including 6 that keep your loaded sample).
 - [Sub](sub.md) — Alias-free overtone sub-bass synth with exact harmonics, Phones and Top small-speaker layers, exact Drive, 808 pitch drop, glide, phase lock, stereo Width above 150 Hz, and one-click kick ducking.
 
 ## Effects
