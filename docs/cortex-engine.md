@@ -1,4 +1,4 @@
-# Cortex in 421Thalamus (tasks CX-E1 and CX-E2, 15 December 2026, alengine 1.50 and 1.51)
+# Cortex in 421Thalamus (tasks CX-E1, CX-E2 and CX-E3, 15 December 2026, alengine 1.50, 1.51 and 1.52)
 
 The engine side of Cortex, first stage: the inference core, the model loader and the MIDI instrument with the harmonic and noise
 layers. Contract: docs/cortex-device.md. Formulas: docs/cortex-dsp.md sections 1 to 6 (v1). Plan: docs/cortex-plan.md.
@@ -10,7 +10,8 @@ layers. Contract: docs/cortex-device.md. Formulas: docs/cortex-dsp.md sections 1
 | `native/instruments/crx_nn.h` | the inference core: aligned matrices (rows padded to 8 floats), the dot kernel (NEON on arm64; SSE2 or AVX2+FMA on x64, picked once by cpuid; plain C++ elsewhere), the decoder step (GRU r/z/n, dense 1 with ReLU, dense 2) |
 | `native/instruments/cortex_model.h` | the `.cortex` container (CRC checked), the decoder built from it, the store of loaded models, the built-in models |
 | `native/instruments/cortex_dsp.h` | controls (4.1), the harmonic bank (4.3), the noise layer with its own small mixed-radix FFT (4.4) |
-| `native/instruments/cortex.cpp` | the instrument `cortex`: voices, curves, morph, layers, report |
+| `native/instruments/cortex_layers.h` | CX-E3: the v2 control frame (7.2), the wavetable (one real inverse FFT of 2048 per frame by a complex FFT of 1024), the shaper (7.4), the blend of up to four models, the performer's note inputs (`PerfNotes`, 7.6) |
+| `native/instruments/cortex.cpp` | the instrument `cortex`: voices, curves, performer, morph and map, layers, report |
 | `native/instruments/tests/cortex_check.cpp` | checks against `tools/cortex-lab/refs/*.cxref`, the instrument, CPU per voice |
 | `tools/native-lab/cx_cortex_check.py` | ci_local's wrapper: cortex_check + the scene path through albus |
 
@@ -29,8 +30,15 @@ those flags do not touch. The CPU path can be forced to SSE2 with `AL_CRX_SSE=1`
 - **A project's own model** (CX-U3 later): the scene's `inst` gets `"mafile"` / `"mbfile"` = a `.cortex` file the shell
   writes next to the scene (named like an audio clip, relative to it); scene_load hands the absolute path to the instrument.
 - **Tests / development:** `AL_CORTEX_DIR=<folder>` makes any id `<folder>/<id>.cortex`.
+- **v2 (CX-E3):** `proxima-beam-v2`, `psy-bass-v2`, `base-v2` and their `-v2-light` twins (`tools/cortex-lab/models/v2/`),
+  and the performers `proxima-beam.perf`, `psy-bass.perf`, `base.perf`: about 2.9 MB more in the engine. The NSynth
+  instruments (strings, brass, flute, reed, voice) are NOT built in: the plan downloads models on first use (a later shell
+  and page stage); today they play from a path or `AL_CORTEX_DIR`.
+- **Performers:** a decoder finds its performer by name: built-in id X -> `<X without -light and -v2>.perf`; a file
+  `/dir/x.cortex` -> `/dir/x.perf.cortex`. One performer serves v1 and v2 of an instrument (its outputs are the decoders'
+  shared inputs), so the v1 built-ins now also play MIDI through the performer.
 - Refused (the track is silent, status -1 in the report): a damaged file (CRC), another container version, an arch other than
-  `ddsp-gru128-v1` / `ddsp-gru64-v1` (v2 is task CX-E3), wrong tensor shapes.
+  `ddsp-gru128-v1` / `ddsp-gru64-v1` / `ddsp-gru128-v2` / `ddsp-gru64-v2` / `performer-gru64-v1`, wrong tensor shapes.
 - Loading happens on the control side (when the scene loads); every loaded model stays in memory for the life of the engine,
   so the audio thread only ever swaps a pointer and a model change never reloads anything.
 
@@ -50,8 +58,37 @@ those flags do not touch. The CPU path can be forced to SSE2 with `AL_CRX_SSE=1`
 - Layers: Harmonic (`lh`) and Noise (`ln`) levels, Breath (noise trim), Brightness (harmonic k times k^(tone/100), level
   kept), Odd / even (-100 = odd only, +100 = even only, the fundamental stays), Harmonics (count). Level at the output (mono
   on both sides).
-- Read and kept, no effect yet: `mc`, `md`, `mapx`, `mapy`, `lw`, `ls`, `wpos`,
-  `sdrive` (CX-E3), `body`, `btype`, `bdec`, `bbright`, `room`, `rsize`, `mix` (CX-E4).
+- Read and kept, no effect yet: `body`, `btype`, `bdec`, `bbright`, `room`, `rsize` (CX-E4).
+
+## v2 layers, performer and map (task CX-E3, alengine 1.52)
+
+- **v2 models** add the wavetable and the shaper (docs/cortex-dsp.md 7.2 to 7.4). Each frame: the 16 wave weights mixed, cut
+  at the top, one 2048-point table built (double-buffered per voice, the tables swap by pointer), read with the harmonic
+  layer's own phase and crossfaded between frames; the shaper's two Chebyshev curves of cos(phase) with the per-frame DC.
+  The room tensor is loaded and kept for CX-E4. v1 and v2 models mix freely (a v1 model simply has no wavetable or shaper).
+- **Layers:** `lw` (Wavetable) and `ls` (Shaper) levels, -90 dB = off (no table built, no curve run). `wpos` Wave offset
+  turns the 16 wave weights round by up to 7.5 positions either way (fractional positions interpolated). `sdrive` Shaper
+  drive scales the curves' input; above 1 the input is clipped to [-1, 1] (the DC uses the same clip), so +24 dB is a hard
+  growl, with some aliasing at high notes. Brightness, Odd / even and Harmonics stay on the harmonic layer only.
+- **Performer (MIDI):** when model A has a performer, each voice runs it (GRU 64, one frame ahead with the decoder, reset with
+  it on a note from silence) on the inputs of 7.6: the sounding note (Octave included), gate, velocity, time since the note
+  and since the release, legato (the note began within 30 ms of the last note-off, or another key is held) and the step from
+  the instrument's previous note. Its pitch move is added to the note (Vibrato scales it, 0..200 %), its loudness is the
+  decoder's loudness input (Dynamics and Humanize apply around -10 dB, Loudness shift as before). The first frame of a note
+  starts from silence (or the stolen voice's level), so no click. A released voice ends when the performer's loudness falls
+  under -95 dB or 3 s after the release. Mono legato tells the performer a legato note. Models without a performer keep
+  CX-E1's plain curves (Scoop and Rate only work there).
+- **Performer pitch scale (a finding of CX-E3):** the lab trained the pitch output as 12 x semitones / 2400
+  (`performer.py` targets(): `1200 * semitones / 100`), so the contract's `tanh(o0) * 4800` gives 1/8.33 of the real move.
+  The engine multiplies by 100 / 12, which restores the learned moves (the beam's falls from above, the voice's scoops). The
+  reference check still compares the contract's number. CX-L2b should fix the training target and drop this factor.
+- **The map:** with Model C or D set, the weights are bilinear over the corners (A top left, B top right, C bottom left,
+  D bottom right) at Map X / Map Y, and Morph is not used; without them Morph blends A and B. A missing model's weight goes
+  to the others. Blend of the control frames: harmonic amplitudes, noise gains and wavetable magnitudes as shape (log) +
+  level (linear), each wavetable harmonic's phase from the weighted sum; the shaper runs each model's two curves with its
+  gain times its weight (up to 8 curves, all on the same phase, so still one sound). Model A's decoder always runs (its
+  state stays warm and the report shows its units); the others only while they have weight. Scenes may give `mcfile` /
+  `mdfile` like `mafile`.
 
 ## Audio in (task CX-E2, alengine 1.51)
 
@@ -93,7 +130,11 @@ nothing while idle.
 | 8..29 | the 64 harmonic amplitudes as bytes, 3 per number (`b0 + 256 b1 + 65536 b2`), byte = 255 * clamp((dB + 80) / 80) |
 | 30..35 | 16 noise bands (the mean of 4 of the 64 gains each), bytes as above |
 | 36..43 | the 24 report units' activations (the model header's `report_units`), byte = 255 * a / (1 + a) |
-| 44..63 | 0 |
+| 44 | CX-E3 flags: 1 model A is v2, 2 a performer plays MIDI, 4 the wavetable sounds, 8 the shaper sounds |
+| 45 | wavetable level, dB (sum of the coefficients' sizes; -100 when off) |
+| 46 | shaper gain, dB (-100 when off) |
+| 47..50 | the map's weights of A, B, C, D (0..1, sum 1) |
+| 51..63 | 0 |
 
 ## Measured
 
@@ -110,5 +151,12 @@ CPU per voice, 8 voices held at 48 kHz (`cortex_check`, the whole instrument):
 | Apple Silicon (Mac mini, native-app.yml `mac` job) | NEON | see the build's summary | |
 | Intel Mac (GitHub macos-15-intel) | AVX2 + FMA | see the build's summary | |
 
-Parts per voice on the cloud machine: decoder 0.20 % (Light 0.08 %), harmonic bank 0.17 %, noise layer 0.22 %. 8 voices of
+Parts per voice on the cloud machine: decoder 0.20 % (Light 0.08 %), harmonic bank 0.17 %, noise layer 0.22 %.
+
+CX-E3 (v2 + performer, the same 8 held voices): `proxima-beam-v2` 1.13 to 1.21 % of one core per voice, `-v2-light` 1.02 to
+1.04 % (cloud x64, AVX2); the v1 built-ins with their performer 0.73 to 0.79 % (Light 0.61 %). v2 against the reference
+bundles (refs/v2): raw outputs within 2e-6, wavetable coefficients 4e-8, shaper drive / gain / DC within 1e-6, layer audio:
+harmonic 3e-6, noise 2e-7, wavetable 2e-6, shaper 7e-7 (tolerance 1e-3); the seven performers' cents within 1e-4 and
+loudness 4e-7, their note inputs exact. The four layers' trims add up to the full sound within 5e-8; a map corner equals
+Morph at that model bit for bit. Apple Silicon and Intel Mac: the native build's run summary. 8 voices of
 GRU 128 = about 5 % of one core, inside the plan's budget (8 voices under 15 % on Apple Silicon).

@@ -50,11 +50,25 @@ if L:
 a = render(base, notes, True); b = render(base, notes, True)
 check(a and a == b, "two renders are byte-identical")
 shutil.copy(os.path.join(root, 'tools', 'cortex-lab', 'models', 'psy-bass.cortex'), os.path.join(out, 'mine.cortex'))
+# task CX-E3: a file's performer sits next to it (<name>.perf.cortex); the built-in psy-bass plays with psy-bass.perf
+shutil.copy(os.path.join(root, 'tools', 'cortex-lab', 'models', 'v2', 'psy-bass.perf.cortex'), os.path.join(out, 'mine.perf.cortex'))
 own = render({"preset": "cortex", "ma": "my-own", "mafile": "mine.cortex"}, notes, True)
 bi = render({"preset": "cortex", "ma": "psy-bass"}, notes, True)
 check(own and own == bi, "a project's own model file (mafile, next to the scene) plays like the built-in copy of the same file")
 z = render({"preset": "cortex", "ma": "no-such-model"}, notes)
 check(z and max(abs(v) for v in z) == 0, "a missing model: the track is silent and the song still renders")
+
+# ---- task CX-E3 (alengine 1.52): v2 layers, performer, the map with a project's own model in corner C ----
+v2 = render({"preset": "cortex", "ma": "psy-bass-v2", "voices": 4}, notes)
+if v2:
+    pk = max(abs(v) for v in v2); tail = max(abs(v) for v in v2[int(3.9 * SR):])
+    check(all(math.isfinite(v) for v in v2) and .005 < pk < 1.5 and tail < 1e-6, "a v2 model (wavetable, shaper, performer) plays and ends", {"peak": round(pk, 3), "after": tail})
+for f in ('strings.cortex', 'strings.perf.cortex'):
+    shutil.copy(os.path.join(root, 'tools', 'cortex-lab', 'models', 'v2', f), os.path.join(out, f))
+c1 = render({"preset": "cortex", "ma": "proxima-beam-v2", "mc": "strings", "mcfile": "strings.cortex", "mapx": 0, "mapy": 100}, notes, True)
+c2 = render({"preset": "cortex", "ma": "proxima-beam-v2", "mc": "strings", "mcfile": "strings.cortex", "mapx": 0, "mapy": 100}, notes, True)
+c0 = render({"preset": "cortex", "ma": "proxima-beam-v2", "mc": "none", "mapx": 0, "mapy": 100}, notes, True)
+check(c1 and c1 == c2 and c1 != c0, "the map: Model C from the project's own file (mcfile) sounds at the bottom left corner, byte-identical twice")
 
 # ---- task CX-E2 (alengine 1.51): Cortex as an effect on an audio track (Effect mode: the track's own sound is its input) ----
 def wav_write(path, x):

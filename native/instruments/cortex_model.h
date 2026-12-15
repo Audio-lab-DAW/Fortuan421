@@ -12,8 +12,19 @@
 //
 // Base models (an `embed` table, 5 + 8 inputs) are played with the MEAN of their instruments' embeddings folded into the GRU's
 // input bias (b_ih += W_ih[:, 5:] e): the panel's "Base (all starter sounds)". Fine-tuned models already have 5 inputs.
-// Refused: another container version, a damaged blob (CRC), an arch other than ddsp-gru128-v1 / ddsp-gru64-v1 (v2 layers are
-// task CX-E3), missing or misshapen tensors.
+// Archs played (task CX-E3): ddsp-gru128-v1 / ddsp-gru64-v1 (harmonic + noise, 129 outputs), ddsp-gru128-v2 / ddsp-gru64-v2
+// (+ wavetable `waves` (16, 128, 2), shaper `shape` (2, 12), room `room` (16800 or rows x 16800, kept for CX-E4); 150 outputs)
+// and the performer performer-gru64-v1 (9 inputs, 2 outputs; a base performer's `embed` (rows, 4) mean is folded in the same
+// way). Refused: another container version, a damaged blob (CRC), any other arch, missing or misshapen tensors.
+//
+// Performers (docs/cortex-dsp.md 7.6) are found by name next to their decoder: a built-in id X ("proxima-beam",
+// "proxima-beam-v2", "proxima-beam-v2-light") plays with the built-in "proxima-beam.perf" (the id without -light and -v2), a
+// file /dir/name.cortex with /dir/name.perf.cortex (also without -light), AL_CORTEX_DIR/<id>.perf.cortex likewise. The same
+// performer serves v1 and v2 decoders of one instrument: its outputs (pitch and loudness) are the decoders' common inputs.
+//
+// Built-in ids (CMakeLists.txt): v1 under their names, v2 with "-v2" before "-light" ("psy-bass-v2-light"), performers as
+// "<name>.perf". The NSynth instruments of v2 (strings, brass, flute, reed, voice) are not built in: the plan downloads them
+// on first use (a path or AL_CORTEX_DIR plays them now).
 #pragma once
 #include <algorithm>
 #include <cstdint>
@@ -44,14 +55,20 @@ static const CrxBuiltinEntry kCrxBuiltin[] = {{nullptr, nullptr, 0}};
 #endif
 
 constexpr int kHarm = 64, kNoise = 64, kUnits = 24, kMaxH = 256;
+constexpr int kWaves = 16, kWtHarm = 128, kCurves = 2, kOrder = 12, kRoomLen = 16800;
 
 struct Model {
     std::string id, name, arch;
     int H = 0, nOut = 129;
     double bandHz = 12000, noiseRefSr = 24000, noiseBias = -5;
-    bool light = false, base = false;
+    bool light = false, base = false, v2 = false, performer = false;
     int units[kUnits] = {};
     Decoder dec;
+    std::vector<float> waves;           // v2: kWaves x kWtHarm x 2 ([sin, cos])
+    float shape[kCurves][kOrder] = {};  // v2: Chebyshev coefficients of T_1..T_12 per curve
+    std::vector<float> room;            // v2: impulse at 48 kHz (rows x kRoomLen for a base model), for CX-E4
+    int roomRows = 0;
+    std::shared_ptr<const Model> perf;  // the performer that plays this decoder from MIDI (null: plain curves)
 };
 
 inline uint32_t crc32(const uint8_t* p, size_t n) {
@@ -96,15 +113,54 @@ struct Container {
     }
 };
 
+inline void makeDecoder(Decoder& d, int H, int I, int O, const float* wih, const float* whh, const float* bih, const float* bhh,
+                        const float* d1w, const float* d1b, const float* d2w, const float* d2b) {
+    d.H = H; d.I = I; d.O = O;
+    d.wih.make(3 * H, I, wih); d.whh.make(3 * H, H, whh);
+    d.d1.make(H, H + I, d1w); d.d2.make(O, H, d2w);
+    d.bih.make(3 * H); std::memcpy(d.bih.p, bih, sizeof(float) * 3 * H);
+    d.bhh.make(3 * H); std::memcpy(d.bhh.p, bhh, sizeof(float) * 3 * H);
+    d.b1.make(H); std::memcpy(d.b1.p, d1b, sizeof(float) * H);
+    d.b2.make(O); std::memcpy(d.b2.p, d2b, sizeof(float) * O);
+}
+
+// the performer (docs/cortex-dsp.md 7.6): GRU 64, 9 inputs (+ 4 embedding values in the base performer, folded in as the mean)
+inline bool parsePerformer(const Container& c, const std::shared_ptr<Model>& m, std::string& err) {
+    const int H = m->H, I = 9;
+    const Tensor* E = nullptr; auto itE = c.t.find("embed");
+    if (itE != c.t.end() && itE->second.shape.size() == 2 && itE->second.shape[1] == 4) E = &itE->second;
+    const int Iw = E ? I + 4 : I;
+    const Tensor* wih = c.get("gru.w_ih", {3 * H, Iw}); const Tensor* whh = c.get("gru.w_hh", {3 * H, H});
+    const Tensor* bih = c.get("gru.b_ih", {3 * H}); const Tensor* bhh = c.get("gru.b_hh", {3 * H});
+    const Tensor* d1w = c.get("d1.w", {H, H + I}); const Tensor* d1b = c.get("d1.b", {H});
+    const Tensor* d2w = c.get("d2.w", {2, H}); const Tensor* d2b = c.get("d2.b", {2});
+    if (!wih || !whh || !bih || !bhh || !d1w || !d1b || !d2w || !d2b) { err = "a performer tensor is missing or has the wrong shape"; return false; }
+    std::vector<float> w((size_t)3 * H * I), b(bih->p, bih->p + 3 * H);
+    for (int r = 0; r < 3 * H; r++) for (int i = 0; i < I; i++) w[(size_t)r * I + i] = wih->p[(size_t)r * Iw + i];
+    if (E) {
+        m->base = true; const int ni = E->shape[0]; double e[4] = {};
+        for (int k = 0; k < ni; k++) for (int j = 0; j < 4; j++) e[j] += E->p[(size_t)k * 4 + j] / ni;
+        for (int r = 0; r < 3 * H; r++) { double s = b[r]; for (int j = 0; j < 4; j++) s += (double)wih->p[(size_t)r * Iw + I + j] * e[j]; b[r] = (float)s; }
+    }
+    makeDecoder(m->dec, H, I, 2, w.data(), whh->p, b.data(), bhh->p, d1w->p, d1b->p, d2w->p, d2b->p);
+    m->nOut = 2;
+    return true;
+}
+
 inline std::shared_ptr<Model> parseModel(const uint8_t* p, size_t n, std::string& err) {
     Container c; if (!c.parse(p, n, err)) return nullptr;
     auto m = std::make_shared<Model>();
     m->arch = c.h["arch"].str(); m->name = c.h["name"].str();
-    if (m->arch != "ddsp-gru128-v1" && m->arch != "ddsp-gru64-v1") { err = "arch '" + m->arch + "' is not played by this engine (v1 only; v2 layers come with task CX-E3)"; return nullptr; }
+    const std::string& a = m->arch;
+    m->performer = a == "performer-gru64-v1";
+    m->v2 = a == "ddsp-gru128-v2" || a == "ddsp-gru64-v2";
+    if (!m->performer && !m->v2 && a != "ddsp-gru128-v1" && a != "ddsp-gru64-v1") { err = "arch '" + a + "' is not played by this engine"; return nullptr; }
     const int H = (int)c.h["hidden"].num(0);
     if (H < 8 || H > kMaxH) { err = "hidden size " + std::to_string(H); return nullptr; }
-    if ((int)c.h["n_harm"].num(kHarm) != kHarm || (int)c.h["n_noise"].num(kNoise) != kNoise) { err = "harmonic or noise count is not 64"; return nullptr; }
     m->H = H; m->light = H <= 64;
+    if (m->performer) return parsePerformer(c, m, err) ? m : nullptr;
+    if ((int)c.h["n_harm"].num(kHarm) != kHarm || (int)c.h["n_noise"].num(kNoise) != kNoise) { err = "harmonic or noise count is not 64"; return nullptr; }
+    const int O = m->v2 ? 150 : 129; m->nOut = O;
     m->bandHz = c.h["band_hz"].num(12000); m->noiseRefSr = c.h["noise_ref_sr"].num(24000); m->noiseBias = c.h["noise_bias"].num(-5);
     const JValue& ru = c.h["report_units"];
     for (int i = 0; i < kUnits; i++) m->units[i] = i < (int)ru.a.size() ? std::max(0, std::min(H - 1, (int)ru.a[i].num(0))) : i % H;
@@ -115,7 +171,7 @@ inline std::shared_ptr<Model> parseModel(const uint8_t* p, size_t n, std::string
     const Tensor* wih = c.get("gru.w_ih", {3 * H, Iw}); const Tensor* whh = c.get("gru.w_hh", {3 * H, H});
     const Tensor* bih = c.get("gru.b_ih", {3 * H}); const Tensor* bhh = c.get("gru.b_hh", {3 * H});
     const Tensor* d1w = c.get("d1.w", {H, H + 5}); const Tensor* d1b = c.get("d1.b", {H});
-    const Tensor* d2w = c.get("d2.w", {129, H}); const Tensor* d2b = c.get("d2.b", {129});
+    const Tensor* d2w = c.get("d2.w", {O, H}); const Tensor* d2b = c.get("d2.b", {O});
     if (!wih || !whh || !bih || !bhh || !d1w || !d1b || !d2w || !d2b) { err = "a decoder tensor is missing or has the wrong shape"; return nullptr; }
     std::vector<float> w5((size_t)3 * H * 5), b5(bih->p, bih->p + 3 * H);
     for (int r = 0; r < 3 * H; r++) for (int i = 0; i < 5; i++) w5[(size_t)r * 5 + i] = wih->p[(size_t)r * Iw + i];
@@ -125,13 +181,17 @@ inline std::shared_ptr<Model> parseModel(const uint8_t* p, size_t n, std::string
         for (int k = 0; k < ni; k++) for (int j = 0; j < 8; j++) e[j] += E->p[(size_t)k * 8 + j] / ni;
         for (int r = 0; r < 3 * H; r++) { double s = b5[r]; for (int j = 0; j < 8; j++) s += (double)wih->p[(size_t)r * Iw + 5 + j] * e[j]; b5[r] = (float)s; }
     }
-    Decoder& d = m->dec; d.H = H; d.I = 5; d.O = 129;
-    d.wih.make(3 * H, 5, w5.data()); d.whh.make(3 * H, H, whh->p);
-    d.d1.make(H, H + 5, d1w->p); d.d2.make(129, H, d2w->p);
-    d.bih.make(3 * H); std::memcpy(d.bih.p, b5.data(), sizeof(float) * 3 * H);
-    d.bhh.make(3 * H); std::memcpy(d.bhh.p, bhh->p, sizeof(float) * 3 * H);
-    d.b1.make(H); std::memcpy(d.b1.p, d1b->p, sizeof(float) * H);
-    d.b2.make(129); std::memcpy(d.b2.p, d2b->p, sizeof(float) * 129);
+    makeDecoder(m->dec, H, 5, O, w5.data(), whh->p, b5.data(), bhh->p, d1w->p, d1b->p, d2w->p, d2b->p);
+    if (m->v2) {
+        const Tensor* W = c.get("waves", {kWaves, kWtHarm, 2}); const Tensor* S = c.get("shape", {kCurves, kOrder});
+        if (!W || !S) { err = "a v2 layer tensor (waves, shape) is missing or has the wrong shape"; return nullptr; }
+        m->waves.assign(W->p, W->p + W->n);
+        for (int s = 0; s < kCurves; s++) for (int j = 0; j < kOrder; j++) m->shape[s][j] = S->p[s * kOrder + j];
+        auto itR = c.t.find("room");
+        if (itR != c.t.end() && !itR->second.shape.empty() && itR->second.shape.back() == kRoomLen) {
+            m->room.assign(itR->second.p, itR->second.p + itR->second.n); m->roomRows = (int)(itR->second.n / kRoomLen);
+        }
+    }
     return m;
 }
 
@@ -149,17 +209,26 @@ inline std::vector<std::string> builtinIds() {
     std::vector<std::string> v; for (const CrxBuiltinEntry& e : kCrxBuiltin) if (e.id) v.push_back(e.id); return v;
 }
 
+// the performer's name for a decoder's name: built-in id or AL_CORTEX_DIR id -> "<id without -light and -v2>.perf"; a path
+// "/dir/x-light.cortex" -> "/dir/x.perf.cortex"
+inline std::string perfName(const std::string& name, bool isPath) {
+    std::string b = name;
+    if (isPath && b.size() > 7 && b.compare(b.size() - 7, 7, ".cortex") == 0) b.resize(b.size() - 7);
+    auto cut = [&b](const char* suf) { const size_t n = std::strlen(suf); if (b.size() > n && b.compare(b.size() - n, n, suf) == 0) { b.resize(b.size() - n); return true; } return false; };
+    cut("-light"); cut("-v2");
+    return isPath ? b + ".perf.cortex" : b + ".perf";
+}
+
 // the store: name -> model (kept for the life of the process). Control side; a lock is fine here.
-inline std::shared_ptr<const Model> model(const std::string& nameIn, std::string& err) {
-    static std::mutex mu; static std::map<std::string, std::shared_ptr<const Model>> store;
+inline std::shared_ptr<const Model> modelLocked(std::map<std::string, std::shared_ptr<const Model>>& store, const std::string& nameIn,
+                                                std::string& err, bool wantPerf) {
     if (nameIn.empty() || nameIn == "none") { err.clear(); return nullptr; }
     std::string name = nameIn;
     const bool isPath = name.find('/') != std::string::npos || name.find('\\') != std::string::npos ||
                         (name.size() > 7 && name.compare(name.size() - 7, 7, ".cortex") == 0);
 #if defined(__APPLE__) && defined(__x86_64__)
-    if (!isPath && name.find("-light") == std::string::npos && builtin(name + "-light") && !std::getenv("AL_CRX_FULL")) name += "-light";
+    if (!isPath && name.find("-light") == std::string::npos && name.find(".perf") == std::string::npos && builtin(name + "-light") && !std::getenv("AL_CRX_FULL")) name += "-light";
 #endif
-    std::lock_guard<std::mutex> l(mu);
     auto it = store.find(name); if (it != store.end()) { err.clear(); return it->second; }
     std::shared_ptr<Model> m;
     if (const CrxBuiltinEntry* b = isPath ? nullptr : builtin(name)) {
@@ -172,8 +241,17 @@ inline std::shared_ptr<const Model> model(const std::string& nameIn, std::string
     }
     if (!m) return nullptr;
     m->id = name; err.clear();
+    if (wantPerf && !m->performer) {   // its performer, when one exists (none: the plain curves play it)
+        std::string pe; auto p = modelLocked(store, perfName(name, isPath), pe, false);
+        if (p && p->performer) m->perf = p;
+    }
     store[name] = m;
     return m;
+}
+inline std::shared_ptr<const Model> model(const std::string& name, std::string& err) {
+    static std::mutex mu; static std::map<std::string, std::shared_ptr<const Model>> store;
+    std::lock_guard<std::mutex> l(mu);
+    return modelLocked(store, name, err, true);
 }
 
 }  // namespace crx

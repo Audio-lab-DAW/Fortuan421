@@ -14,8 +14,13 @@
 // Audio in (task CX-E2, alengine 1.51): src Audio (Sidechain = the track's own input for now): one voice follows the input's
 // pitch and loudness through cortex_feat.h (Live or Studio tracker, Low notes), Sensitivity, Snap, Glide, Dynamics, Loudness
 // shift; Mix against the dry input delayed by the same latency() that delay compensation gets. MIDI notes do nothing then.
-// Not yet (later stages, as the plan says): performer, wavetable, shaper, Map C/D (CX-E3), body and room (CX-E4). Their ids
-// are read and kept, and change nothing here.
+// Task CX-E3 (alengine 1.52): v2 models (arch ddsp-gru*-v2, 150 outputs) add the wavetable (one 2048-point table per voice
+// per frame, read with the harmonic layer's phase) and the shaper (Chebyshev curves of cos(phase), per-frame DC), with the
+// Layers trims lw ls, Wave offset and Shaper drive; v1 and v2 models mix freely. The performer (`<name>.perf`, a GRU 64)
+// plays MIDI voices with the pitch and loudness moves of the device or player it learned (Vibrato scales its pitch moves;
+// models without a performer keep the plain curves above). Morph A/B, or with Model C/D the 4-model map (A top left, B top
+// right, C bottom left, D bottom right; Map X/Y the dot), blends the models' control frames (cortex_layers.h blendPos).
+// Not yet: body and room (CX-E4). Their ids are read and kept, and change nothing here.
 //
 // Real-time rules: models are loaded and parsed on the control side (setText / settle, before the song plays) and swapped
 // by pointer; renderSpan() never allocates, locks or touches a file. Idle voices cost nothing.
@@ -27,6 +32,7 @@
 #include "cortex_model.h"
 #include "cortex_dsp.h"
 #include "cortex_feat.h"
+#include "cortex_layers.h"
 
 namespace al {
 namespace inst {
@@ -49,14 +55,18 @@ struct Voice {
     double phi = 0;
     double f0[2] = {0, 0};
     alignas(32) float H[2][kHarm]; float N[2][kNoise];
-    alignas(32) float hA[kMaxH]; alignas(32) float hB[kMaxH];
-    const Model* mA = nullptr; const Model* mB = nullptr;
+    alignas(32) float hs[kMaxModels][kMaxH];           // GRU state per model of the map (A, B, C, D)
+    const Model* ms[kMaxModels] = {};
+    alignas(32) float hP[kMaxH]; PerfNotes pn;         // task CX-E3: the performer's state and note stream
+    alignas(32) float tabBuf[2][kWtLen + 8]; float* tab[2] = {tabBuf[0], tabBuf[1]}; bool wtOn[2] = {false, false};
+    ShaperFrame sh[2];
     double startDb = -100, pkDb = -100, relDb = -100; long long relFrame = 0;
     double st = 60, glideFrom = 60; long long glideAt = 0; int glideFrames = 0;   // semitones (MIDI)
     double humanCt = 0, humanDb = 0;
     uint32_t rng = 0x9E3779B9u;
     float ring[kRing];
     double lastF0 = 0, lastDb = -100; bool voiced = false; float act[kUnits];
+    double wtDb = -100, shDb = -100; float w[kMaxModels] = {1, 0, 0, 0};   // task CX-E3: for the report
 };
 
 struct Par {
@@ -64,6 +74,7 @@ struct Par {
     double vib = 100, vrate = 5.5, scoop = 100, human = 50; int voices = 4;
     double lh = 0, ln = 0; int hcount = 64; double oddeven = 0;
     double gate = -55, snap = 0, mix = 1;   // task CX-E2
+    double lw = 0, ls = 0, wpos = 0, sdrive = 0, mapx = 0, mapy = 0;   // task CX-E3
 };
 
 class Cortex final : public Instrument {
@@ -97,6 +108,10 @@ public:
         else if (key == "mb") { nameB_ = v; loadB(); }
         else if (key == "mapath") { fileA_ = v; loadA(); }   // a project's own model: scene_load turns "mafile" (next to the scene) into a path
         else if (key == "mbpath") { fileB_ = v; loadB(); }
+        else if (key == "mc") { nameC_ = v; loadX(2); }   // task CX-E3: the map's models C and D
+        else if (key == "md") { nameD_ = v; loadX(3); }
+        else if (key == "mcpath") { fileC_ = v; loadX(2); }
+        else if (key == "mdpath") { fileD_ = v; loadX(3); }
         else if (key == "src") { src_ = v; audA_ = v == "Audio" || v == "Sidechain"; }
         else if (key == "lat") studioA_ = v == "Studio";
         else if (key == "low") lowA_ = v == "On";
@@ -123,15 +138,16 @@ public:
 protected:
     void reset() override {
         for (Voice& v : v_) { v.on = false; std::memset(v.ring, 0, sizeof v.ring); }
-        born_ = 0; hrng_ = 0xC0E7E421u; sub_ = 0; repAt_ = 0; repLive_ = false; pitchModReset(); pm_ = 1; dirty_ = true;
+        born_ = 0; hrng_ = 0xC0E7E421u; now_ = 0; lastOff_ = -1; lastPitch_ = -1; legNext_ = false; sub_ = 0; repAt_ = 0; repLive_ = false; pitchModReset(); pm_ = 1; dirty_ = true;
     }
     void changed(const std::string&) override { dirty_ = true; }
     void settle() override { readPar(); setupAudio(); }
     void onNoteOn(int pitch, double vel) override {
         readPar();
         if (audA_) return;   // audio in: the input plays it, notes do nothing
-        const Model* A = mA_.load(std::memory_order_acquire);
+        const Model* A = mx_[0].load(std::memory_order_acquire);
         if (!A) return;
+        legNext_ = heldN_ > 0 || (lastOff_ >= 0 && now_ - lastOff_ < 0.03 * sr_);   // the performer's legato input (7.6)
         Voice* v = nullptr;
         if (par_.voices == 1) {   // mono: legato glide when a note is held
             for (Voice& x : v_) if (x.on && !x.released) { v = &x; break; }
@@ -153,19 +169,21 @@ protected:
         dropHeld(pitch);
         for (Voice& v : v_) if (v.on && !v.released && v.pitch == pitch) {
             if (par_.voices == 1 && heldN_ > 0) { legato(v, held_[heldN_ - 1], v.vel); continue; }
-            v.released = true; v.relFrame = v.k + 1; v.relDb = v.lastDb;
+            v.released = true; v.relFrame = v.k + 1; v.relDb = v.lastDb; v.pn.noteOff((double)v.relFrame / kFrameRate);
         }
+        lastOff_ = now_;
     }
     void onAllOff() override {
         heldN_ = 0;
-        for (Voice& v : v_) if (v.on && !v.released) { v.released = true; v.relFrame = v.k + 1; v.relDb = v.lastDb; }
+        for (Voice& v : v_) if (v.on && !v.released) { v.released = true; v.relFrame = v.k + 1; v.relDb = v.lastDb; v.pn.noteOff((double)v.relFrame / kFrameRate); }
+        lastOff_ = now_;
     }
     void renderSpan(float* L, float* R, int n) override {
         if (dirty_) readPar();
         std::memset(L, 0, sizeof(float) * (size_t)n);
         if (audA_) { renderAudio(L, n); std::memcpy(R, L, sizeof(float) * (size_t)n); return; }
         bool any = false; for (const Voice& v : v_) any |= v.on;
-        if (!any) { if (repLive_) { repLive_ = false; publish(nullptr); } std::memcpy(R, L, sizeof(float) * (size_t)n); return; }
+        if (!any) { now_ += n; if (repLive_) { repLive_ = false; publish(nullptr); } std::memcpy(R, L, sizeof(float) * (size_t)n); return; }
         const double g = dbg(par_.level);
         for (int i0 = 0; i0 < n; ) {
             const int m = std::min(n - i0, kSub - sub_);
@@ -174,15 +192,19 @@ protected:
             sub_ = (sub_ + m) % kSub; i0 += m;
         }
         for (int i = 0; i < n; i++) { const float y = (float)(L[i] * g); L[i] = R[i] = std::isfinite(y) ? y : 0.f; }
-        repAt_ += n;
+        repAt_ += n; now_ += n;
         if (repAt_ >= sr_ / 30) { repAt_ = 0; repLive_ = true; publish(newest()); }   // the report: at most 30 a second
     }
 
 private:
     // ---- models (control side) ----
-    void loadA() { std::string e; auto m = model(fileA_.empty() ? nameA_ : fileA_, e); holdA_ = m; mA_.store(m.get(), std::memory_order_release);
+    void loadA() { std::string e; auto m = model(fileA_.empty() ? nameA_ : fileA_, e); hold_[0] = m; mx_[0].store(m.get(), std::memory_order_release);
         statusA_ = m ? 1 : (e.empty() ? 0 : -1); errA_ = e; publishStatus(); }
-    void loadB() { std::string e; auto m = model(fileB_.empty() ? nameB_ : fileB_, e); holdB_ = m; mB_.store(m.get(), std::memory_order_release); }
+    void loadB() { loadX(1); }
+    void loadX(int i) {
+        const std::string& f = i == 1 ? fileB_ : i == 2 ? fileC_ : fileD_; const std::string& nm = i == 1 ? nameB_ : i == 2 ? nameC_ : nameD_;
+        std::string e; auto m = model(f.empty() ? nm : f, e); hold_[i] = m; mx_[i].store(m.get(), std::memory_order_release);
+    }
 
     void readPar() {
         dirty_ = false; Par& q = par_;
@@ -191,6 +213,7 @@ private:
         q.vrate = p("vrate"); q.scoop = p("scoop") / 100; q.human = p("human") / 100; q.voices = (int)clampd(std::lround(p("voices")), 1, kV);
         q.gate = p("gate"); q.snap = p("snap") / 100; q.mix = p("mix") / 100;   // task CX-E2
         q.lh = p("lh"); q.ln = p("ln"); q.hcount = (int)clampd(std::lround(p("hcount")), 8, 64); q.oddeven = p("oddeven") / 100;
+        q.lw = p("lw"); q.ls = p("ls"); q.wpos = p("wpos") / 100; q.sdrive = p("sdrive"); q.mapx = p("mapx") / 100; q.mapy = p("mapy") / 100;
     }
     void pushHeld(int pitch) { dropHeld(pitch); if (heldN_ < 16) held_[heldN_++] = pitch; }
     void dropHeld(int pitch) { int w = 0; for (int i = 0; i < heldN_; i++) if (held_[i] != pitch) held_[w++] = held_[i]; heldN_ = w; }
@@ -203,12 +226,14 @@ private:
         v.st = v.glideFrom = pitch; v.glideFrames = 0;
         v.pkDb = -10 + (-60 + 50 * clampd(vel, 0, 1) + 10) * par_.dyn;
         if (fresh) {   // a voice from silence: fresh GRU state, phase and noise (docs/cortex-dsp.md 3: reset on a note from silence)
-            v.mA = A; v.mB = nullptr; std::memset(v.hA, 0, sizeof v.hA); std::memset(v.hB, 0, sizeof v.hB);
+            freshState(v, A); v.pn.reset();
             v.phi = 0; std::memset(v.ring, 0, sizeof v.ring); v.rng = 0x9E3779B9u ^ (uint32_t)(v.born * 0x2545F491u);
             v.startDb = -100; v.ns = 0; v.k = 0; v.noteFrame = 0; v.on = true;
+            perfOn(v, false);
             frame(v, 0); shift(v); frame(v, 1);
         } else {       // stolen: the note starts again on the voice's own clock, from the level it had
             v.startDb = v.lastDb; v.noteFrame = v.k + 1;
+            perfOn(v, false);
         }
     }
     void legato(Voice& v, int pitch, double vel) {
@@ -216,6 +241,21 @@ private:
         v.glideFrom = currentSt(v, v.k + 1); v.st = pitch; v.pitch = pitch; v.glideAt = v.k + 1;
         v.glideFrames = (int)std::lround(par_.glide / 1000.0 * kFrameRate);
         v.released = false;
+        const Model* A = mx_[0].load(std::memory_order_acquire);
+        if (A && A->perf) { v.noteFrame = v.k + 1; v.startDb = v.lastDb; perfOn(v, true); }   // the performer hears a legato note
+    }
+    // task CX-E3: the performer's note stream of the voice (docs/cortex-dsp.md 7.6): the note at the voice's frame noteFrame,
+    // the sounding pitch (Octave included), legato and the step from the instrument's previous note
+    int soundingPitch(int pitch) const { return (int)clampd(pitch + 12 * par_.oct, 0, 127); }
+    void perfOn(Voice& v, bool leg) {
+        const int sp = soundingPitch(v.pitch);
+        v.pn.noteOn((double)v.noteFrame / kFrameRate, sp, clampd(v.vel, 0, 1), lastPitch_, leg || legNext_);
+        lastPitch_ = sp;
+    }
+    void freshState(Voice& v, const Model* A) {
+        std::memset(v.hs, 0, sizeof v.hs); std::memset(v.hP, 0, sizeof v.hP);
+        v.ms[0] = A; for (int i = 1; i < kMaxModels; i++) v.ms[i] = nullptr;
+        v.wtOn[0] = v.wtOn[1] = false; v.sh[0].nc = v.sh[1].nc = 0;
     }
     double currentSt(const Voice& v, long long j) const {
         if (v.glideFrames <= 0 || j >= v.glideAt + v.glideFrames) return v.st;
@@ -252,7 +292,7 @@ private:
         if (need > 0) { for (long long i = 0; i < need; i++) push1(0.f); zeroRun_ += need; }
         if (zeroRun_ > (long long)sr_ && !aud_.on) { stopAudio(); return; }
         if (zeroRun_ > (long long)sr_ && aud_.lastDb <= -99) { stopAudio(); return; }   // 1 s with no input and silent: idle, no cost
-        const Model* A = mA_.load(std::memory_order_acquire);
+        const Model* A = mx_[0].load(std::memory_order_acquire);
         const long long sp = outCnt_ - L_; const int pre = sp < 0 ? (int)std::min<long long>(n, -sp) : 0;
         if (pre < n && A) {
             if (!aud_.on) startAudio(A);
@@ -269,7 +309,7 @@ private:
     }
     void startAudio(const Model* A) {
         Voice& v = aud_;
-        v.audio = true; v.mA = A; v.mB = nullptr; std::memset(v.hA, 0, sizeof v.hA); std::memset(v.hB, 0, sizeof v.hB);
+        v.audio = true; freshState(v, A);
         v.phi = 0; std::memset(v.ring, 0, sizeof v.ring); v.rng = 0x9E3779B9u; v.released = false; v.endAt = -1;
         v.ns = 0; v.k = 0; v.noteFrame = 0; v.born = ++born_; v.on = true; v.lastDb = -100;
         frame(v, 0); shift(v); frame(v, 1);
@@ -281,7 +321,7 @@ private:
         const Feat& f = (j <= fqTop_ && j > fqTop_ - kFq) ? fq_[j & (kFq - 1)] : fq_[fqTop_ & (kFq - 1)];
         const bool open = f.loudDb >= par_.gate;
         if (open) gateClosed_ = 0;
-        else if (++gateClosed_ == kFrameRate) { std::memset(v.hA, 0, sizeof v.hA); std::memset(v.hB, 0, sizeof v.hB); }
+        else if (++gateClosed_ == kFrameRate) std::memset(v.hs, 0, sizeof v.hs);
         double fp = 0;
         if (f.f0 > 0) {
             double st = 69 + 12 * std::log2(f.f0 / 440) + 12 * par_.oct + par_.tune;
@@ -294,54 +334,101 @@ private:
         v.voiced = f.voiced;
     }
 
-    // control frame j of voice v into slot 1: inputs -> decoder(s) -> controls -> layer gains; then its noise grain into the ring
-    void frame(Voice& v, long long j) {
-        const Model* A = mA_.load(std::memory_order_acquire); const Model* B = mB_.load(std::memory_order_acquire);
-        if (!A) { std::memset(v.H[1], 0, sizeof v.H[1]); std::memset(v.N[1], 0, sizeof v.N[1]); v.endAt = (int)j; return; }
-        if (v.mA != A) { v.mA = A; std::memset(v.hA, 0, sizeof v.hA); }
-        if (v.mB != B) { v.mB = B; std::memset(v.hB, 0, sizeof v.hB); }
-        double f0, ld; float x[5]; bool end = false;
-        if (v.audio) audioFrame(v, j, f0, ld, x);
-        else {
+    // the map's weights (contract 2.6): Model C or D set -> bilinear over the corners (A top left, B top right, C bottom left,
+    // D bottom right) at Map X/Y; otherwise Morph between A and B. Missing models' weights go to the others.
+    int weights(const Model* const* M, double* w) const {
+        if (M[2] || M[3]) { const double x = par_.mapx, y = par_.mapy; w[0] = (1 - x) * (1 - y); w[1] = x * (1 - y); w[2] = (1 - x) * y; w[3] = x * y; }
+        else { w[0] = 1 - par_.morph; w[1] = par_.morph; w[2] = w[3] = 0; }
+        double sw = 0; for (int i = 0; i < kMaxModels; i++) { if (!M[i]) w[i] = 0; sw += w[i]; }
+        if (sw <= 1e-9) { w[0] = 1; sw = 1; }
+        int top = 0; for (int i = 0; i < kMaxModels; i++) { w[i] /= sw; if (w[i] > 1e-6) top = i + 1; }
+        return top;
+    }
+
+    // the inputs of MIDI frame j: the performer (task CX-E3) when model A has one, else the plain curves of CX-E1
+    void midiFrame(Voice& v, long long j, const Model* A, double& f0, double& ld, float* x, bool& end) {
         const double t = (double)(j - v.noteFrame) / kFrameRate;
-        // loudness (dB)
-        if (!v.released || j < v.relFrame) {
-            const double a = clampd(t / 0.01, 0, 1), dec = v.pkDb + v.humanDb - 6 * clampd(t / 0.3, 0, 1);
-            ld = v.startDb + (dec - v.startDb) * a;
-        } else ld = v.relDb - 40 * ((double)(j - v.relFrame) / kFrameRate) / 0.15;
-        end = v.released && ld <= -100;
-        ld = std::max(-100.0, ld);
-        // pitch (semitones), then Hz with the wheel's factor
         double st = currentSt(v, j) + 12 * par_.oct + par_.tune + v.humanCt / 100;
-        st -= 0.5 * par_.scoop * std::pow(1 - clampd(t / 0.06, 0, 1), 2);
-        st += 0.15 * par_.vib * clampd((t - 0.3) / 0.5, 0, 1) * std::sin(kTwoPi * par_.vrate * t);
+        if (A->perf) {
+            float xi[9], o[2]; v.pn.inputs(j, xi);
+            A->perf->dec.step(v.hP, xi, o, nullptr, scr_);
+            const double x1 = 1 / (1 + std::exp(-(double)o[0 + 1]));
+            // cents: tanh(o0) * 4800 is the contract's number; the lab trained it as 12 x semitones / 2400 (performer.py
+            // targets(): 1200 * semitones / 100), so the real cents are 100 / 12 of it (docs/cortex-dsp.md 7.6, CX-E3 note)
+            const double cents = std::tanh((double)o[0]) * 4800 * (100.0 / 12) * par_.vib;
+            st += cents / 100;
+            ld = -10 + (x1 * 100 - 100 + 10) * par_.dyn + v.humanDb;
+            ld = v.startDb + (ld - v.startDb) * clampd(t * kFrameRate, 0, 1);   // the note's first frame from its start level: no click
+            const double toff = v.released ? (double)(j - v.relFrame) / kFrameRate : 0;
+            end = v.released && j >= v.relFrame && (x1 <= 0.05 || toff > 3.0);
+        } else {
+            if (!v.released || j < v.relFrame) {
+                const double a = clampd(t / 0.01, 0, 1), dec = v.pkDb + v.humanDb - 6 * clampd(t / 0.3, 0, 1);
+                ld = v.startDb + (dec - v.startDb) * a;
+            } else ld = v.relDb - 40 * ((double)(j - v.relFrame) / kFrameRate) / 0.15;
+            end = v.released && ld <= -100;
+            st -= 0.5 * par_.scoop * std::pow(1 - clampd(t / 0.06, 0, 1), 2);
+            st += 0.15 * par_.vib * clampd((t - 0.3) / 0.5, 0, 1) * std::sin(kTwoPi * par_.vrate * t);
+        }
+        ld = std::max(-100.0, ld);
         f0 = clampd(440.0 * std::pow(2.0, (st - 69) / 12) * pm_, 20, sr_ * 0.49);
         x[0] = (float)((69 + 12 * std::log2(f0 / 440)) / 127); x[1] = (float)clampd((ld + par_.fshift + 100) / 100, 0, 1); x[2] = x[3] = x[4] = 0;
+    }
+
+    // control frame j of voice v into slot 1: inputs -> decoder(s) -> controls -> blend -> layer gains; the noise grain into
+    // the ring; the wavetable of the frame
+    void frame(Voice& v, long long j) {
+        const Model* M[kMaxModels]; for (int i = 0; i < kMaxModels; i++) M[i] = mx_[i].load(std::memory_order_acquire);
+        const Model* A = M[0];
+        if (!A) { std::memset(v.H[1], 0, sizeof v.H[1]); std::memset(v.N[1], 0, sizeof v.N[1]); v.wtOn[1] = false; v.sh[1].nc = 0; v.endAt = (int)j; return; }
+        for (int i = 0; i < kMaxModels; i++) if (v.ms[i] != M[i]) { v.ms[i] = M[i]; std::memset(v.hs[i], 0, sizeof v.hs[i]); }
+        double f0, ld; float x[5]; bool end = false;
+        if (v.audio) audioFrame(v, j, f0, ld, x);
+        else midiFrame(v, j, A, f0, ld, x, end);
+        double w[kMaxModels]; const int top = weights(M, w);
+        // the decoders: A always (its state stays warm, the report shows its units), the others while they have weight
+        int idx[kMaxModels], nm = 0; double band = 1e9, nref = A->noiseRefSr;
+        for (int i = 0; i < top || i == 0; i++) {
+            if (i > 0 && w[i] <= 1e-6) continue;
+            M[i]->dec.step(v.hs[i], x, rawM_, i == 0 ? act_ : nullptr, scr_);
+            if (w[i] <= 1e-6) continue;   // A at weight 0
+            controls2(rawM_, f0, *M[i], sr_, ctl_[i], par_.wpos * 7.5, dbg(par_.sdrive));
+            idx[nm++] = i; band = std::min(band, M[i]->bandHz);
+            if (nm == 1) nref = M[i]->noiseRefSr;
         }
         float* Hh = v.H[1]; float* Nn = v.N[1];
-        A->dec.step(v.hA, x, raw_, act_, scr(A));
-        controls(raw_, f0, A->bandHz, sr_, A->noiseBias, Hh, Nn);
-        double band = A->bandHz, nref = A->noiseRefSr;
-        if (B && par_.morph > 0) {
-            B->dec.step(v.hB, x, rawB_, nullptr, scr(B));
-            float hb[kHarm], nb[kNoise]; controls(rawB_, f0, B->bandHz, sr_, B->noiseBias, hb, nb);
-            // Blend (decision of CX-E1, docs/cortex-engine.md): the SHAPE on a log scale (each normalised amplitude and band gain
-            // by its geometric mean, so a half-way tone is one sound between the two), the LEVEL linearly (sum of harmonic
-            // amplitudes, mean noise gain). A pure log blend of the levels went 20 dB under both models when one of them is
-            // nearly silent in a layer (Psy bass has almost no harmonics at middle C: beam 0.25, bass 0.0002 -> 0.007).
-            const float m = (float)par_.morph;
-            auto blend = [m](float* a, const float* b, int n) {
-                double sa = 0, sb = 0, sm = 0;
-                for (int k = 0; k < n; k++) { sa += a[k]; sb += b[k]; }
-                for (int k = 0; k < n; k++) {
-                    const double x = sa > 1e-12 ? a[k] / sa : 0, y = sb > 1e-12 ? b[k] / sb : 0;
-                    a[k] = (float)((x == 0 || y == 0) ? (1 - m) * x + m * y : std::exp((1 - m) * std::log(x) + m * std::log(y))); sm += a[k];
-                }
-                const double lv = (1 - m) * sa + m * sb, r = sm > 1e-12 ? lv / sm : 0;
-                for (int k = 0; k < n; k++) a[k] = (float)(a[k] * r);
-            };
-            blend(Hh, hb, kHarm); blend(Nn, nb, kNoise);
-            band = std::min(band, B->bandHz);
+        ShaperFrame& sh = v.sh[1]; sh.nc = 0;
+        float wt[kWtHarm][2];
+        if (nm == 1) {
+            const Ctl& c = ctl_[idx[0]];
+            std::memcpy(Hh, c.harm, sizeof v.H[1]); std::memcpy(Nn, c.noise, sizeof v.N[1]); std::memcpy(wt, c.wt, sizeof wt);
+        } else {
+            // the blend (contract 2.6, cortex_layers.h blendPos): harmonic amplitudes, noise gains and wavetable magnitudes as
+            // shape (log) + level (linear); a wavetable harmonic's phase is the weighted sum's
+            const float* hi[kMaxModels]; const float* ni[kMaxModels]; double ww[kMaxModels];
+            float mag[kMaxModels][kWtHarm]; const float* mi[kMaxModels];
+            for (int q = 0; q < nm; q++) {
+                const Ctl& c = ctl_[idx[q]]; hi[q] = c.harm; ni[q] = c.noise; ww[q] = w[idx[q]]; mi[q] = mag[q];
+                for (int k = 0; k < kWtHarm; k++) mag[q][k] = std::sqrt(c.wt[k][0] * c.wt[k][0] + c.wt[k][1] * c.wt[k][1]);
+            }
+            blendPos(Hh, hi, ww, nm, kHarm); blendPos(Nn, ni, ww, nm, kNoise);
+            float mb[kWtHarm]; blendPos(mb, mi, ww, nm, kWtHarm);
+            for (int k = 0; k < kWtHarm; k++) {
+                double a = 0, b = 0; for (int q = 0; q < nm; q++) { a += ww[q] * ctl_[idx[q]].wt[k][0]; b += ww[q] * ctl_[idx[q]].wt[k][1]; }
+                const double r = std::sqrt(a * a + b * b);
+                if (r > 1e-12) { wt[k][0] = (float)(mb[k] * a / r); wt[k][1] = (float)(mb[k] * b / r); } else wt[k][0] = wt[k][1] = 0;
+            }
+        }
+        // the shaper: two curves per model (curves 2i, 2i+1 for map slot i), each model's gain times its weight
+        const double sg = dbg(par_.ls);
+        for (int q = 0; q < nm; q++) {
+            const int i = idx[q]; const Ctl& c = ctl_[i];
+            if (!c.v2) continue;
+            for (int s2 = 0; s2 < kCurves; s2++) {
+                const int cc = kCurves * i + s2;
+                while (sh.nc <= cc) { sh.g[sh.nc] = 0; sh.d[sh.nc] = 0; sh.dc[sh.nc] = 0; std::memset(sh.cs[sh.nc], 0, sizeof sh.cs[0]); sh.nc++; }
+                sh.d[cc] = c.drive[s2]; sh.g[cc] = (float)(c.gain[s2] * w[i] * sg); sh.dc[cc] = c.dc[s2]; std::memcpy(sh.cs[cc], c.cs[s2], sizeof sh.cs[0]);
+            }
         }
         // layers: Brightness tilt (level kept), Odd / even, Harmonics count, Harmonic level; Noise level + Breath
         double sum0 = 0, sum1 = 0;
@@ -353,8 +440,22 @@ private:
             Hh[k] = (float)(Hh[k] * gk); sum1 += Hh[k];
         }
         const double hg = dbg(par_.lh) * (par_.tone != 0 && sum1 > 1e-12 ? sum0 / sum1 : 1.0), ng = dbg(par_.ln + par_.breath);
-        if (end) { std::memset(Hh, 0, sizeof v.H[1]); std::memset(Nn, 0, sizeof v.N[1]); v.endAt = (int)j; }
-        else { for (int k = 0; k < kHarm; k++) Hh[k] = (float)(Hh[k] * hg); for (int b = 0; b < kNoise; b++) Nn[b] = (float)(Nn[b] * ng); }
+        const double wg = dbg(par_.lw);
+        bool wOn = false;
+        if (end) { std::memset(Hh, 0, sizeof v.H[1]); std::memset(Nn, 0, sizeof v.N[1]); sh.nc = 0; v.endAt = (int)j; }
+        else {
+            for (int k = 0; k < kHarm; k++) Hh[k] = (float)(Hh[k] * hg);
+            for (int b = 0; b < kNoise; b++) Nn[b] = (float)(Nn[b] * ng);
+            if (wg > 0) for (int k = 0; k < kWtHarm; k++) { wt[k][0] = (float)(wt[k][0] * wg); wt[k][1] = (float)(wt[k][1] * wg); wOn |= wt[k][0] != 0 || wt[k][1] != 0; }
+        }
+        bool sOn = false; for (int c = 0; c < sh.nc; c++) sOn |= sh.g[c] != 0;
+        if (!sOn) sh.nc = 0;
+        v.wtOn[1] = wOn;
+        if (wOn) wif_.build(wt, v.tab[1]);   // one 2048-point table per frame (7.3)
+        wtAmp_ = 0; for (int k = 0; k < kWtHarm; k++) wtAmp_ += std::fabs(wt[k][0]) + std::fabs(wt[k][1]);
+        v.wtDb = wOn ? 20 * std::log10(std::max(1e-9, (double)wtAmp_)) : -100;
+        double sgs = 0; for (int c = 0; c < sh.nc; c++) sgs += sh.g[c]; v.shDb = sOn ? 20 * std::log10(std::max(1e-9, sgs)) : -100;
+        for (int i = 0; i < kMaxModels; i++) v.w[i] = (float)w[i];
         v.f0[1] = f0; v.lastF0 = f0; v.lastDb = ld;
         for (int u = 0; u < kUnits; u++) v.act[u] = act_[A->units[u]];
         // the noise grain of frame j, centred on the frame: samples round(j hop) - N/2 .. + N - 1 of the voice
@@ -366,20 +467,22 @@ private:
     }
     static void shift(Voice& v) {
         v.f0[0] = v.f0[1]; std::memcpy(v.H[0], v.H[1], sizeof v.H[0]); std::memcpy(v.N[0], v.N[1], sizeof v.N[0]);
+        std::swap(v.tab[0], v.tab[1]); v.wtOn[0] = v.wtOn[1]; v.sh[0] = v.sh[1];
     }
-    // one scratch for every model size: the padding columns of every matrix are zeros, so what a larger model left beyond
-    // H + 5 adds nothing
-    Decoder::Scratch& scr(const Model*) { return scr_; }
 
     void renderVoice(Voice& v, float* out, int n) {
         const double hop = sr_ / kFrameRate;
+        double ph[64], tt[64];
         int done = 0;
         while (done < n && v.on) {
             const long long end = (long long)std::ceil((v.k + 1) * hop - 1e-9);
             const int m = (int)std::min<long long>(n - done, std::min<long long>(end - v.ns, 64));
             if (m > 0) {
                 const int K = topHarm(v.H[0], v.H[1]);
-                if (K > 0) harmonics(v.phi, v.f0[0], v.f0[1], v.H[0], v.H[1], K, (v.ns - v.k * hop) / hop, 1.0 / hop, m, sr_, out + done);
+                const bool v2 = v.wtOn[0] || v.wtOn[1] || v.sh[0].nc > 0 || v.sh[1].nc > 0;
+                if (K > 0 || v2) harmonics(v.phi, v.f0[0], v.f0[1], v.H[0], v.H[1], K, (v.ns - v.k * hop) / hop, 1.0 / hop, m, sr_, out + done,
+                                           v2 ? ph : nullptr, v2 ? tt : nullptr);
+                if (v2) wtShaper(ph, tt, m, v.wtOn[0] ? v.tab[0] : nullptr, v.wtOn[1] ? v.tab[1] : nullptr, v.sh[0], v.sh[1], out + done);
                 for (int i = 0; i < m; i++) { float& r = v.ring[(v.ns + i) & (kRing - 1)]; out[done + i] += r; r = 0; }
                 v.ns += m; done += m;
             }
@@ -402,7 +505,7 @@ private:
         int live = 0; for (const Voice& x : v_) live += x.on; o[2] = (float)live;
         o[3] = v ? (float)v->lastF0 : 0.f; o[4] = v ? (float)v->lastDb : -100.f;
         o[5] = audA_ ? (float)(1000.0 * L_ / sr_ + (!studioA_ && v && v->voiced && v->lastF0 > 0 ? 2000.0 / v->lastF0 : 0)) : 0.f;   // task CX-E2
-        const Model* B = mB_.load(std::memory_order_relaxed); o[6] = B ? (float)par_.morph : 0.f;
+        const Model* B = mx_[1].load(std::memory_order_relaxed); o[6] = B ? (float)par_.morph : 0.f;
         uint8_t hb[66] = {}, nb[18] = {}, ab[24] = {}; int hn = 0;
         if (v) {
             for (int k = 0; k < kHarm; k++) { hb[k] = db8(v->H[1][k]); if (v->H[1][k] > 0) hn = k + 1; }
@@ -413,12 +516,18 @@ private:
         for (int i = 0; i < 22; i++) o[8 + i] = pack3(hb + 3 * i);
         for (int i = 0; i < 6; i++) o[30 + i] = pack3(nb + 3 * i);
         for (int i = 0; i < 8; i++) o[36 + i] = pack3(ab + 3 * i);
-        for (int i = 44; i < kDrN; i++) o[i] = 0;
+        // task CX-E3: [44] flags (1 model A is v2, 2 a performer plays MIDI, 4 the wavetable sounds, 8 the shaper sounds),
+        // [45] wavetable level dB (sum of |coefficients|), [46] shaper gain dB, [47..50] the map's weights A B C D (0..1)
+        const Model* A = mx_[0].load(std::memory_order_relaxed);
+        o[44] = (float)((A && A->v2 ? 1 : 0) | (A && A->perf && !audA_ ? 2 : 0) | (v && v->wtOn[1] ? 4 : 0) | (v && v->sh[1].nc ? 8 : 0));
+        o[45] = v ? (float)v->wtDb : -100.f; o[46] = v ? (float)v->shDb : -100.f;
+        for (int i = 0; i < kMaxModels; i++) o[47 + i] = v ? v->w[i] : (i == 0 ? 1.f : 0.f);
+        for (int i = 51; i < kDrN; i++) o[i] = 0;
         drSeq_.fetch_add(1, std::memory_order_release);
     }
 
 public:
-    Cortex() { scr_.make(kMaxH, 5); loadA(); }   // control side: the default model (Proxima beam) is ready before any setJson
+    Cortex() { scr_.make(kMaxH, 9); wif_.make(); loadA(); }   // control side: the default model (Proxima beam) is ready before any setJson
 
 private:
     Voice v_[kV];
@@ -429,13 +538,16 @@ private:
     std::vector<float> dry_; long long inCnt_ = 0, outCnt_ = 0, zeroRun_ = 0; int L_ = 0; double stG_ = -1; int gateClosed_ = 0;
     Par par_; bool dirty_ = true;
     std::string nameA_ = "proxima-beam", nameB_ = "none", fileA_, fileB_, src_ = "MIDI", errA_;
-    std::shared_ptr<const Model> holdA_, holdB_;
-    std::atomic<const Model*> mA_{nullptr}, mB_{nullptr};
+    std::shared_ptr<const Model> hold_[kMaxModels];
+    std::atomic<const Model*> mx_[kMaxModels]{};
+    std::string nameC_ = "none", nameD_ = "none", fileC_, fileD_;
     int statusA_ = 0;
     NoiseShared ns_; std::vector<float> grain_;
     Decoder::Scratch scr_;
-    alignas(32) float raw_[136]; alignas(32) float rawB_[136]; alignas(32) float act_[kMaxH];
+    alignas(32) float act_[kMaxH];
     long long born_ = 0; uint32_t hrng_ = 0xC0E7E421u;
+    long long now_ = 0, lastOff_ = -1; int lastPitch_ = -1; bool legNext_ = false;   // task CX-E3: the performer's note stream
+    Ctl ctl_[kMaxModels]; WaveIfft wif_; alignas(32) float rawM_[152]; double wtAmp_ = 0;
     int held_[16] = {}; int heldN_ = 0;
     double pm_ = 1; int sub_ = 0; double repAt_ = 0; bool repLive_ = false;
     float drV_[kDrN] = {}; std::atomic<uint32_t> drSeq_{0};

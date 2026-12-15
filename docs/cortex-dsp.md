@@ -310,6 +310,11 @@ performer. Reset the performer's state with the decoder's (a note from silence).
 embedding (tensor `embed`, 6 rows) for the Train helper; playable performers have it folded into `gru.b_ih`.
 Reference: `refs/v2/<model>.perf.cxref` (500 frames of four test notes; tolerance 1 cent, 1e-3).
 
+**Engine note (CX-E3, 15 Dec 2026):** `performer.py` targets() writes the pitch target as `1200 * semitones / 100` = 12 x
+semitones (not cents), so `tanh(o0) * 4800` is 12 / 100 of the real move in cents. The engine plays `tanh(o0) * 4800 * 100 / 12`
+(the moves the performer learned); the reference bundles and the check keep the number above. Fix the target in the next
+training run (CX-L2b) and drop the factor in the same change.
+
 ### 7.7 Light and CPU
 
 GRU 64 for Light as before. New per-voice cost on top of section 1's estimate: the wavetable's inverse FFT (about 25,000

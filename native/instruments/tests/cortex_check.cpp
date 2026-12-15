@@ -1,6 +1,6 @@
 // task CX-E1: Cortex's checks. (1) the engine's decoder, controls, harmonic bank and noise layer against the lab's reference
 // bundles (tools/cortex-lab/refs/*.cxref, float64 numpy) within docs/cortex-dsp.md section 5's tolerances; (2) the built-in
-// models equal the files in the repository; (3) refusals (damaged file, v2 arch); (4) the instrument: notes sound, end,
+// models equal the files in the repository; (3) refusals (damaged file, unknown arch); task CX-E3: v2 layers and performers; (4) the instrument: notes sound, end,
 // do not depend on the block size, no NaN, report at most 30 a second; (5) CPU per voice (printed; fails only above the
 // plan's budget, 2 % of a core per voice for GRU 128 on this machine's kernel).
 // Usage: cortex_check [refs dir]      (ci_local: tools/native-lab/cx_cortex_check.py)
@@ -17,6 +17,7 @@
 #include "../cortex_model.h"
 #include "../cortex_dsp.h"
 #include "../cortex_feat.h"
+#include "../cortex_layers.h"
 
 using namespace al;
 using namespace al::crx;
@@ -100,6 +101,133 @@ static void checkRef(const std::string& name) {
                 name.c_str(), H, eRaw, eAct, eHarm, eNoi, eAh, pk, eAn, pn);
 }
 
+
+// task CX-E3: a v2 model (wavetable, shaper) against refs/v2/<name>.cxref: decoder, controls (harm, noise, wt, drive, gain,
+// DC) and the four layers' audio. `bi` = the built-in id ("" = file only: the NSynth instruments are not built in).
+static void checkRefV2(const std::string& name, const std::string& bi) {
+    std::vector<uint8_t> rb; Container R;
+    if (!loadContainer(refsDir + "/v2/" + name + ".cxref", rb, R)) return;
+    std::string e;
+    auto Mf = model(refsDir + "/../models/v2/" + name + ".cortex", e);
+    CHECK(Mf != nullptr && Mf->v2, "%s v2: model file: %s", name.c_str(), e.c_str());
+    if (!Mf) return;
+    auto M = bi.empty() ? Mf : model(bi, e);
+    CHECK(M != nullptr, "%s: built-in %s: %s", name.c_str(), bi.c_str(), e.c_str());
+    if (!M) return;
+    const int T = (int)R.h["frames"].num(0), H = M->H, AF = (int)R.h["audio_frames"].num(0), O = 150;
+    const double sr = R.h["sr"].num(48000);
+    const Tensor* X = R.get("inputs", {T, 5}); const Tensor* F0 = R.get("f0", {T}); const Tensor* RAW = R.get("raw", {T, O});
+    const Tensor* ACT = R.get("act", {T, H}); const Tensor* HARM = R.get("harm", {T, 64}); const Tensor* NOI = R.get("noise", {T, 64});
+    const Tensor* WT = R.get("wt", {T, 128, 2}); const Tensor* DR = R.get("drive", {T, 2}); const Tensor* SG = R.get("sgain", {T, 2});
+    const Tensor* SDC = R.get("sdc", {T, 2});
+    const int AN_ = AF * 192;
+    const Tensor* AH = R.get("audio_harm", {AN_}); const Tensor* AN = R.get("audio_noise", {AN_});
+    const Tensor* AW = R.get("audio_wt", {AN_}); const Tensor* AS = R.get("audio_shaper", {AN_});
+    const bool okT = X && F0 && RAW && ACT && HARM && NOI && WT && DR && SG && SDC && AH && AN && AW && AS;
+    CHECK(okT, "%s v2: a reference tensor is missing", name.c_str());
+    if (!okT) return;
+    Decoder::Scratch s; s.make(kMaxH, 9);
+    alignas(32) float h[kMaxH] = {}, hf[kMaxH] = {}; alignas(32) float raw[152], rawf[152], act[kMaxH];
+    std::vector<Ctl> C((size_t)T);
+    double eRaw = 0, eAct = 0, eHarm = 0, eNoi = 0, eWt = 0, eDr = 0, eG = 0, eDc = 0, eFile = 0, wPk = 0;
+    for (int t = 0; t < T; t++) {
+        M->dec.step(h, X->p + t * 5, raw, act, s);
+        if (M != Mf) { Mf->dec.step(hf, X->p + t * 5, rawf, nullptr, s); for (int o = 0; o < O; o++) eFile = std::max(eFile, (double)std::fabs(raw[o] - rawf[o])); }
+        for (int o = 0; o < O; o++) eRaw = std::max(eRaw, (double)std::fabs(raw[o] - RAW->p[t * O + o]));
+        for (int j = 0; j < H; j++) eAct = std::max(eAct, (double)std::fabs(act[j] - ACT->p[(size_t)t * H + j]));
+        Ctl& c = C[(size_t)t];
+        controls2(raw, F0->p[t], *M, sr, c);
+        for (int k = 0; k < 64; k++) {
+            const double a = c.harm[k], b = HARM->p[t * 64 + k]; eHarm = std::max(eHarm, std::fabs(a - b) / (std::fabs(b) + 1e-4));
+            const double q = c.noise[k], d = NOI->p[t * 64 + k]; eNoi = std::max(eNoi, std::fabs(q - d) / (std::fabs(d) + 1e-6));
+        }
+        for (int k = 0; k < 128; k++) for (int q = 0; q < 2; q++) {
+            const double r = WT->p[((size_t)t * 128 + k) * 2 + q]; wPk = std::max(wPk, std::fabs(r));
+            eWt = std::max(eWt, std::fabs(c.wt[k][q] - r));
+        }
+        for (int q = 0; q < 2; q++) {
+            eDr = std::max(eDr, (double)std::fabs(c.drive[q] - DR->p[t * 2 + q]));
+            eG = std::max(eG, std::fabs(c.gain[q] - SG->p[t * 2 + q]) / (std::fabs(SG->p[t * 2 + q]) + 1e-4));
+            eDc = std::max(eDc, (double)std::fabs(c.dc[q] - SDC->p[t * 2 + q]));
+        }
+    }
+    const double tRaw = R.h["tolerance"]["raw"].num(2e-3), tHarm = R.h["tolerance"]["harm_rel"].num(2e-3);
+    CHECK(eRaw <= tRaw && eAct <= tRaw, "%s v2: raw %.2e, act %.2e (tolerance %.0e)", name.c_str(), eRaw, eAct, tRaw);
+    CHECK(eHarm <= tHarm && eNoi <= tHarm, "%s v2: harm %.2e, noise %.2e relative", name.c_str(), eHarm, eNoi);
+    CHECK(eWt <= 1e-3 * std::max(1.0, wPk), "%s v2: wavetable coefficients off by %.2e (peak %.3f)", name.c_str(), eWt, wPk);
+    CHECK(eDr <= 1e-4 && eG <= tHarm && eDc <= 1e-4, "%s v2: shaper drive %.2e, gain %.2e rel, DC %.2e", name.c_str(), eDr, eG, eDc);
+    CHECK(eFile == 0, "%s v2: the built-in model differs from the file (%.2e)", name.c_str(), eFile);
+    // the layers' audio over audio_frames (frame k at k * 192)
+    const int hop = 192; std::vector<float> yh((size_t)AN_, 0.f), yw((size_t)AN_, 0.f), ys((size_t)AN_, 0.f);
+    WaveIfft wi; wi.make(); std::vector<float> ta(kWtLen + 1), tb(kWtLen + 1);
+    double phi = 0, ph[64], tt[64];
+    auto shf = [&](int k, ShaperFrame& f) { const Ctl& c = C[(size_t)k]; f.nc = 2; for (int q = 0; q < 2; q++) { f.d[q] = c.drive[q]; f.g[q] = c.gain[q]; f.dc[q] = c.dc[q]; std::memcpy(f.cs[q], c.cs[q], sizeof f.cs[q]); } };
+    for (int k = 0; k < AF; k++) {
+        wi.build(C[(size_t)k].wt, ta.data()); wi.build(C[(size_t)k + 1].wt, tb.data());
+        ShaperFrame sa, sb; shf(k, sa); shf(k + 1, sb);
+        for (int i0 = 0; i0 < hop; i0 += 64) {
+            const float* Ha = C[(size_t)k].harm; const float* Hb = C[(size_t)k + 1].harm;
+            harmonics(phi, F0->p[k], F0->p[k + 1], Ha, Hb, topHarm(Ha, Hb), (double)i0 / hop, 1.0 / hop, 64, sr, &yh[(size_t)k * hop + i0], ph, tt);
+            ShaperFrame none; 
+            wtShaper(ph, tt, 64, ta.data(), tb.data(), none, none, &yw[(size_t)k * hop + i0]);
+            wtShaper(ph, tt, 64, nullptr, nullptr, sa, sb, &ys[(size_t)k * hop + i0]);
+        }
+    }
+    auto err = [&](const std::vector<float>& y, const Tensor* ref, double& pk) { double e2 = 0; pk = 0; for (int i = 0; i < AN_; i++) { e2 = std::max(e2, (double)std::fabs(y[i] - ref->p[i])); pk = std::max(pk, (double)std::fabs(ref->p[i])); } return e2; };
+    double pH, pW, pS; const double eAh = err(yh, AH, pH), eAw = err(yw, AW, pW), eAs = err(ys, AS, pS);
+    CHECK(eAh <= 1e-3, "%s v2: harmonic audio off by %.2e", name.c_str(), eAh);
+    CHECK(eAw <= R.h["tolerance"]["audio_wt"].num(1e-3), "%s v2: wavetable audio off by %.2e (peak %.3f)", name.c_str(), eAw, pW);
+    CHECK(eAs <= R.h["tolerance"]["audio_shaper"].num(1e-3), "%s v2: shaper audio off by %.2e (peak %.3f)", name.c_str(), eAs, pS);
+    // noise as v1 (band 20 kHz, reference rate 48 kHz)
+    NoiseShared ns; ns.make(sr); std::vector<float> yn((size_t)(AF + 2) * hop, 0.f), g(ns.N); uint32_t rng = 0x9E3779B9u;
+    for (int k = 0; k <= AF; k++) {
+        ns.grain(C[(size_t)k].noise, M->bandHz, sr, std::sqrt(sr / M->noiseRefSr), rng, g.data());
+        for (int i = 0; i < ns.N; i++) { const long a = (long)k * hop - hop + i; if (a >= 0 && a < (long)yn.size()) yn[a] += g[i]; }
+    }
+    double eAn = 0, pN = 0; for (int i = 0; i < AN_; i++) { eAn = std::max(eAn, (double)std::fabs(yn[i] - AN->p[i])); pN = std::max(pN, (double)std::fabs(AN->p[i])); }
+    CHECK(eAn <= 1e-3, "%s v2: noise audio off by %.2e", name.c_str(), eAn);
+    std::printf("ok   v2 %-17s H %3d  raw %.1e  harm %.1e  wt %.1e  shaper d %.1e g %.1e dc %.1e | audio harm %.1e (pk %.3f) noise %.1e (pk %.3f) wt %.1e (pk %.3f) shaper %.1e (pk %.3f)\n",
+                name.c_str(), H, eRaw, eHarm, eWt, eDr, eG, eDc, eAh, pH, eAn, pN, eAw, pW, eAs, pS);
+}
+
+// task CX-E3: a performer against refs/v2/<name>.perf.cxref (the four test notes, 500 frames): the engine's note inputs
+// (PerfNotes, the same code the instrument uses) and the network's cents and loudness
+static void checkPerf(const std::string& name, const std::string& bi) {
+    std::vector<uint8_t> rb; Container R;
+    if (!loadContainer(refsDir + "/v2/" + name + ".perf.cxref", rb, R)) return;
+    std::string e;
+    auto P = model(bi.empty() ? refsDir + "/../models/v2/" + name + ".perf.cortex" : bi, e);
+    CHECK(P && P->performer, "%s performer: %s", name.c_str(), e.c_str());
+    if (!P) return;
+    if (!bi.empty()) { auto D = model(name, e); CHECK(D && D->perf == P, "%s: the decoder does not find its performer %s", name.c_str(), bi.c_str()); }
+    const Tensor* X = R.get("inputs", {500, 9}); const Tensor* C = R.get("cents", {500}); const Tensor* L = R.get("loud", {500});
+    CHECK(X && C && L, "%s.perf.cxref: a tensor is missing", name.c_str());
+    if (!(X && C && L)) return;
+    // the inputs from the notes, as the instrument makes them: one note stream, frame k = k / 250 s
+    PerfNotes pn; double eX = 0;
+    const double notes[4][4] = {{0.05, 0.3, 57, 0.9}, {0.36, 0.2, 60, 0.5}, {0.56, 0.6, 64, 1.0}, {1.4, 0.4, 52, 0.3}};
+    int cur = -1;
+    for (int k = 0; k < 500; k++) {
+        const double t = (double)k / 250;
+        for (int i = cur + 1; i < 4; i++) if (t >= notes[i][0]) {
+            const bool leg = cur >= 0 && notes[i][0] - (notes[cur][0] + notes[cur][1]) < 0.03;
+            pn.noteOn(notes[i][0], (int)notes[i][2], notes[i][3], cur >= 0 ? (int)notes[cur][2] : -1, leg);
+            pn.noteOff(notes[i][0] + notes[i][1]); cur = i;
+        }
+        float x[9]; pn.inputs(k, x);
+        for (int j = 0; j < 9; j++) eX = std::max(eX, (double)std::fabs(x[j] - X->p[k * 9 + j]));
+    }
+    Decoder::Scratch s; s.make(kMaxH, 9); alignas(32) float h[kMaxH] = {}; float o[8];
+    double eC = 0, eL = 0;
+    for (int k = 0; k < 500; k++) {
+        P->dec.step(h, X->p + k * 9, o, nullptr, s);
+        eC = std::max(eC, std::fabs(std::tanh((double)o[0]) * 4800 - C->p[k]));
+        eL = std::max(eL, std::fabs(1 / (1 + std::exp(-(double)o[1])) - L->p[k]));
+    }
+    CHECK(eX <= 1e-5, "%s performer: note inputs off by %.2e", name.c_str(), eX);
+    CHECK(eC <= R.h["tolerance"]["cents"].num(1) && eL <= R.h["tolerance"]["loud"].num(1e-3), "%s performer: cents %.3f, loudness %.2e", name.c_str(), eC, eL);
+    std::printf("ok   performer %-11s inputs %.1e  cents %.4f  loudness %.1e\n", name.c_str(), eX, eC, eL);
+}
 
 // task CX-E2: the Live and Studio trackers against tools/cortex-lab/refs/tracker.cxref (16 kHz in, frame by frame)
 static void checkTracker() {
@@ -216,6 +344,98 @@ static void checkInstrument() {
 }
 
 
+static double median(std::vector<float> v);
+// task CX-E3: the instrument with v2 models, the performer, the Layers trims and the map
+static std::vector<float> playRep(inst::Instrument& I, double sr, double secs, int blk, const std::vector<std::array<double, 3>>& notes,
+                                  std::vector<std::array<float, 64>>* reps) {
+    const long n = (long)(secs * sr); std::vector<float> L(n), R(n); uint32_t lastSeq = 0; std::array<float, 64> dr;
+    for (long a = 0; a < n; a += blk) {
+        const int m = (int)std::min<long>(blk, n - a);
+        for (auto& x : notes) {
+            const long on = (long)(x[1] * sr), off = (long)(x[2] * sr);
+            if (on >= a && on < a + m) I.noteOn((int)(on - a), (int)x[0], 0.8);
+            if (off >= a && off < a + m) I.noteOff((int)(off - a), (int)x[0]);
+        }
+        I.process(&L[a], &R[a], m);
+        uint32_t sq = 0; if (reps && I.drRead(dr.data(), sq) && sq != lastSeq) { lastSeq = sq; reps->push_back(dr); }
+    }
+    return L;
+}
+static void stats(const std::vector<float>& y, double& pk, double& rmsDb, bool& bad) {
+    pk = 0; double e = 0; bad = false; for (float x : y) { pk = std::max(pk, (double)std::fabs(x)); e += (double)x * x; bad |= !std::isfinite(x); }
+    rmsDb = 10 * std::log10(e / std::max<size_t>(1, y.size()) + 1e-20);
+}
+static void checkV2Instrument() {
+    const double sr = 48000;
+    std::vector<std::array<double, 3>> one = {{{60, 0.1, 1.1}}};
+    std::vector<std::array<double, 3>> notes = {{{60, 0.1, 0.9}}, {{64, 0.3, 1.2}}, {{67, 0.5, 1.4}}};
+    // v2 + performer: sounds, starts without a click, ends, flags in the report, pitch near the note while held
+    {
+        auto I = makeCortex(sr, "{\"ma\":\"proxima-beam-v2\",\"voices\":4}");
+        std::vector<std::array<float, 64>> R;
+        auto y = playRep(*I, sr, 3.5, 128, one, &R);
+        double pk, rd; bool bad; stats(y, pk, rd, bad);
+        double first = 0; for (long i = (long)(0.1 * sr); i < (long)(0.1 * sr) + 48; i++) first = std::max(first, (double)std::fabs(y[i]));
+        double tail = 0; for (size_t i = (size_t)(3.0 * sr); i < y.size(); i++) tail = std::max(tail, (double)std::fabs(y[i]));
+        int flags = 0; std::vector<float> f0; double wdb = -100, sdb = -100;
+        for (auto& r : R) if (r[2] > 0) { flags |= (int)r[44]; if (r[3] > 0) f0.push_back(r[3]); wdb = std::max(wdb, (double)r[45]); sdb = std::max(sdb, (double)r[46]); }
+        const double fm = median(f0), ct = 1200 * std::log2(std::max(fm, 1.0) / 261.63);
+        CHECK(!bad && pk > 0.01 && pk < 1.5, "v2 + performer: peak %.3f%s", pk, bad ? " (NaN)" : "");
+        CHECK(first < 0.02, "v2 + performer: the note starts with a jump to %.3f in the first ms", first);
+        CHECK(tail < 1e-6, "v2 + performer: still sounding 1.9 s after the note off (%.2e)", tail);
+        CHECK((flags & 15) == 15, "v2 report flags %d (want v2, performer, wavetable, shaper)", flags);
+        CHECK(std::fabs(ct) < 600, "v2 + performer: median pitch %.1f Hz for middle C (%.0f cents)", fm, ct);
+        std::printf("ok   v2 + performer: peak %.3f, rms %.1f dB, median pitch %.1f Hz (%+.0f cents), wavetable %.1f dB, shaper %.1f dB\n", pk, rd, fm, ct, wdb, sdb);
+    }
+    // the four layers add up: full = harmonic+noise only + wavetable only + shaper only (same performer, same noise seed)
+    {
+        auto run = [&](const char* js) { auto I = makeCortex(sr, js); return play(*I, sr, 1.5, 128, notes); };
+        auto full = run("{\"ma\":\"proxima-beam-v2\"}");
+        auto hn = run("{\"ma\":\"proxima-beam-v2\",\"lw\":-90,\"ls\":-90}");
+        auto w = run("{\"ma\":\"proxima-beam-v2\",\"lh\":-90,\"ln\":-90,\"ls\":-90}");
+        auto sh = run("{\"ma\":\"proxima-beam-v2\",\"lh\":-90,\"ln\":-90,\"lw\":-90}");
+        double e = 0, pw = 0, ps = 0;
+        for (size_t i = 0; i < full.size(); i++) { e = std::max(e, (double)std::fabs(full[i] - hn[i] - w[i] - sh[i])); pw = std::max(pw, (double)std::fabs(w[i])); ps = std::max(ps, (double)std::fabs(sh[i])); }
+        CHECK(e < 1e-5 && pw > 1e-3 && ps > 1e-4, "layers: the sum is off by %.2e (wavetable peak %.3f, shaper peak %.3f)", e, pw, ps);
+        // block size: the same samples at 37 and 512
+        auto I2 = makeCortex(sr, "{\"ma\":\"proxima-beam-v2\",\"mb\":\"psy-bass\",\"morph\":40}");
+        auto I3 = makeCortex(sr, "{\"ma\":\"proxima-beam-v2\",\"mb\":\"psy-bass\",\"morph\":40}");
+        auto b = play(*I2, sr, 1.5, 37, notes), c = play(*I3, sr, 1.5, 512, notes);
+        double d = 0; for (size_t i = 0; i < b.size(); i++) d = std::max(d, (double)std::fabs(b[i] - c[i]));
+        CHECK(d < 1e-6, "v2 morph: block size changes the sound (%.2e)", d);
+        std::printf("ok   layers add up (%.1e; wavetable peak %.3f, shaper peak %.3f), block sizes equal (%.1e)\n", e, pw, ps, d);
+    }
+    // the map: at a corner the other models do not sound (equal to that model with Morph); the middle of four is one sound
+    {
+        auto a = makeCortex(sr, "{\"ma\":\"proxima-beam-v2\",\"mb\":\"psy-bass-v2\",\"morph\":100}");
+        auto m = makeCortex(sr, "{\"ma\":\"proxima-beam-v2\",\"mb\":\"psy-bass-v2\",\"mc\":\"base-v2\",\"md\":\"psy-bass\",\"mapx\":100,\"mapy\":0}");
+        auto ya = play(*a, sr, 1.5, 128, notes), ym = play(*m, sr, 1.5, 128, notes);
+        double d = 0; for (size_t i = 0; i < ya.size(); i++) d = std::max(d, (double)std::fabs(ya[i] - ym[i]));
+        CHECK(d < 1e-6, "map corner B differs from Morph 100 (%.2e)", d);
+        auto mid = makeCortex(sr, "{\"ma\":\"proxima-beam-v2\",\"mb\":\"psy-bass-v2\",\"mc\":\"base-v2\",\"md\":\"psy-bass\",\"mapx\":50,\"mapy\":50}");
+        std::vector<std::array<float, 64>> R;
+        auto y = playRep(*mid, sr, 1.5, 128, notes, &R);
+        double pk, rd; bool bad; stats(y, pk, rd, bad);
+        double wsum = 0; for (auto& r : R) if (r[2] > 0) { wsum = r[47] + r[48] + r[49] + r[50]; }
+        CHECK(!bad && pk > 0.01 && pk < 1.5 && std::fabs(wsum - 1) < 1e-4, "map middle: peak %.3f, weights sum %.3f", pk, wsum);
+        std::printf("ok   map: corner = morph (%.1e), middle of four peak %.3f rms %.1f dB\n", d, pk, rd);
+    }
+    // knobs at their ends stay finite and safe; v1 + v2 morph; a model without a performer (plain curves); 44.1 kHz
+    struct V { const char* what; double sr; const char* js; };
+    for (const V& v : {V{"wpos -100", 48000, "{\"ma\":\"psy-bass-v2\",\"wpos\":-100}"}, V{"wpos 100", 48000, "{\"ma\":\"psy-bass-v2\",\"wpos\":100}"},
+                       V{"sdrive 24", 48000, "{\"ma\":\"psy-bass-v2\",\"sdrive\":24}"}, V{"sdrive -12", 48000, "{\"ma\":\"psy-bass-v2\",\"sdrive\":-12}"},
+                       V{"v1+v2 50", 48000, "{\"ma\":\"proxima-beam\",\"mb\":\"psy-bass-v2\",\"morph\":50}"},
+                       V{"vib 200", 48000, "{\"ma\":\"proxima-beam-v2\",\"vib\":200}"}, V{"vib 0", 48000, "{\"ma\":\"proxima-beam-v2\",\"vib\":0}"},
+                       V{"v2 44.1k", 44100, "{\"ma\":\"psy-bass-v2\",\"oct\":-1}"}, V{"v2 light", 48000, "{\"ma\":\"proxima-beam-v2-light\"}"},
+                       V{"base-v2", 48000, "{\"ma\":\"base-v2\"}"}, V{"mono legato", 48000, "{\"ma\":\"proxima-beam-v2\",\"voices\":1,\"glide\":80}"}}) {
+        auto J = makeCortex(v.sr, v.js);
+        auto y = play(*J, v.sr, 2.0, 256, notes);
+        double pk, rd; bool bad; stats(y, pk, rd, bad);
+        CHECK(!bad && pk > 0.005 && pk < 2.0, "%s: peak %.3f%s", v.what, pk, bad ? " (NaN)" : "");
+        std::printf("ok   play %-11s peak %.3f  rms %.1f dB\n", v.what, pk, rd);
+    }
+}
+
 // task CX-E2: Cortex as an effect (audio in): a harmonic tone in, the model follows its pitch, the delay is the one reported,
 // Low notes, Studio, Mix 0 = the dry input delayed exactly, idle after the input stops
 struct AudRun { std::vector<float> out; std::vector<float> f0; int lat = 0; int sound = 0; };
@@ -295,11 +515,14 @@ static void checkRefusals() {
     std::vector<uint8_t> b; std::string e;
     readFileBytes(refsDir + "/../models/psy-bass.cortex", b);
     if (b.size() > 2000) { b[b.size() - 1000] ^= 0x40; auto m = parseModel(b.data(), b.size(), e); CHECK(!m && e.find("CRC") != std::string::npos, "a damaged file was not refused (%s)", e.c_str()); }
+    // an arch this engine does not play (the header's arch renamed; the CRC covers only the blob)
     std::vector<uint8_t> v2;
     if (readFileBytes(refsDir + "/../models/v2/proxima-beam.cortex", v2)) {
-        auto m = parseModel(v2.data(), v2.size(), e); CHECK(!m && e.find("arch") != std::string::npos, "a v2 model was not refused (%s)", e.c_str());
+        std::string h((const char*)v2.data(), std::min<size_t>(v2.size(), 4096)); const size_t at = h.find("ddsp-gru128-v2");
+        if (at != std::string::npos) std::memcpy(&v2[at], "ddsp-gru128-v9", 14);
+        auto m = parseModel(v2.data(), v2.size(), e); CHECK(!m && e.find("arch") != std::string::npos, "an unknown arch was not refused (%s)", e.c_str());
     }
-    std::printf("ok   refusals (damaged file, v2 arch)\n");
+    std::printf("ok   refusals (damaged file, unknown arch)\n");
 }
 
 // CPU per voice: 8 voices held for 10 s at 48 kHz, 128-sample blocks; and the parts on their own
@@ -343,12 +566,20 @@ int main(int argc, char** argv) {
     std::printf("\n");
     CHECK(builtinIds().size() >= 4, "only %d built-in models (the CMake step did not find tools/cortex-lab/models)", (int)builtinIds().size());
     for (const char* n : {"proxima-beam", "psy-bass", "proxima-beam-light", "psy-bass-light"}) checkRef(n);
+    // task CX-E3: v2 models and performers
+    checkRefV2("proxima-beam", "proxima-beam-v2"); checkRefV2("proxima-beam-light", "proxima-beam-v2-light");
+    checkRefV2("psy-bass", "psy-bass-v2"); checkRefV2("strings", "");
+    checkPerf("proxima-beam", "proxima-beam.perf"); checkPerf("psy-bass", "psy-bass.perf");
+    for (const char* n : {"strings", "brass", "flute", "reed", "voice"}) checkPerf(n, "");
     checkTracker();
     checkRefusals();
     checkInstrument();
+    checkV2Instrument();
     checkAudioIn();
     cpu("proxima-beam", 4.0);
     cpu("proxima-beam-light", 4.0);
+    cpu("proxima-beam-v2", 4.0);
+    cpu("proxima-beam-v2-light", 4.0);
     std::printf("cortex_check: %s\n", fails ? ("FAIL " + std::to_string(fails)).c_str() : "PASS");
     return fails ? 1 : 0;
 }
