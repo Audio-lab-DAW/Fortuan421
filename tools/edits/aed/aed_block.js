@@ -95,5 +95,11 @@ addEventListener('keydown',e=>{if(!AED.on||e.key!=='Escape'||e.metaKey||e.ctrlKe
   for(const id of['set','ib','dlg','np','cdlg','a2m','cdmWin'])if(aedShown(document.getElementById(id)))return;e.preventDefault();e.stopImmediatePropagation();aedLeave()},true);
 function aedShown(el){return !!(el&&el.isConnected&&!el.hidden&&el.style.display!=='none'&&el.offsetParent!==null)}
 {const st=document.createElement('style');st.textContent='#aedBar{position:absolute;z-index:30;display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:16px;background:rgba(26,31,48,.94);border:1px solid rgba(255,255,255,.12);font:500 11.5px Inter,Arial,sans-serif;white-space:nowrap;color:#cfd6e6}#aedBar[hidden]{display:none}#aedBar button{all:unset;cursor:pointer;padding:3px 10px;border-radius:11px;color:#cfd6e6;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}#aedBar button:hover{background:rgba(255,255,255,.11)}#aedBar button[disabled]{opacity:.4;cursor:default}#aedBar button[data-aed=warp]{color:#ffe39a;border-color:rgba(255,211,90,.45)}#aedBar i{width:8px}#aedBar .aedNm{max-width:160px;overflow:hidden;text-overflow:ellipsis;padding:0 4px 0 6px;font-weight:700;color:#ececf1}';document.head.appendChild(st)}
+/* AED 3 (Ilja 16 Dec 04:09): while the clip gain square is dragged the clip shows the detailed wave (peaks in band colours, the same
+   look as during a warp-marker drag), back to the normal loudness wave on release. Same bands, no extra work. Off: UI.aedGw=false. */
+const AEDW=new WeakMap();
+function aedGwOn(c){return UI.aedGw!==false&&typeof ad!=='undefined'&&!!ad&&ad.k==='gain'&&ad.c===c}
+{const _w=dsWaveDraw;dsWaveDraw=function(g,c){if(!aedGwOn(c))return _w.apply(this,arguments);AED.gw=1;try{return _w.apply(this,arguments)}finally{AED.gw=0}}}
+{const _db=dsBands;dsBands=function(V0){const D=_db.apply(this,arguments);if(!AED.gw||!D||!(D.rch||D.rmono))return D;let o=AEDW.get(D);if(!o){o=Object.assign({},D,{rch:null,rmono:null});AEDW.set(D,o)}return o}}
 window.AED_HOOKS={state:()=>({on:AED.on,cid:AED.c&&AED.c.id,tid:AED.t&&AED.t.id,pk:AED.pk}),enter:aedEnter,leave:aedLeave,act:aedAct,editKids:aedEditKids};
 /* ===== end task AED ===== */
