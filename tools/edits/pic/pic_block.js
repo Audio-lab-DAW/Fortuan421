@@ -8,11 +8,11 @@
    Cost: no new canvas, loop, timer or observer. The box is placed only when its rectangle changes (a key compare in a drawArr
    wrapper); horizontal scroll/zoom only change PR.x/PR.ppb. Off: UI.picX=false. ===== */
 const PIC={on:false,c:null,t:null,sv:null,lp:null,hu:0,cut:0,k:'',rk:'',r:null,pick:new Set(),gh:null,dn:null,in:0,open:null,rz:null};
-const PICBAR=44;/* room under the clip for the floating tool bar (task PIC 2: floats like the warp bar) */
+const PICBAR=44;/* the floating tool bar under the clip (like the warp bar) */
 function picOk(){return UI.picX!==false}
 function picHost(){return UI.prHost==='win'?'win':'clip'}
 function picTi(){return PIC.t?S.tracks.indexOf(PIC.t):-1}
-function picTallH(){const L=laneH>0?laneH:600;if(PIC.hu)return Math.round(clamp(PIC.hu,120,Math.max(120,L)));return Math.max(160+PICBAR,Math.round(L-2*V.th))}/* the bar's room is the bottom of the grown row */
+function picTallH(){const L=laneH>0?laneH:600;if(PIC.hu)return Math.round(clamp(PIC.hu,120,Math.max(120,L)));return Math.max(160,Math.round(L-2*V.th-PICBAR))}/* room for the floating bar under the clip */
 function picCvOk(){return !!(arr&&arr.clientWidth>40&&!(typeof clvOpen==='function'&&clvOpen()))}
 /* the loop follows the clip, back to how it was on leave (same as warp) */
 function picLoop(c){if(UI.picLoop===false)return;if(c){if(!PIC.lp)PIC.lp={on:!!S.loop,r:S.loopRange?Object.assign({},S.loopRange):null};S.loopRange={a:c.start,b:c.start+c.len};S.loop=true}
@@ -26,9 +26,11 @@ function picEnter(t,c){if(!picOk()||!t||!c||!c.notes||!picCvOk())return false;co
   try{if(typeof WZ==='object'&&WZ.on)wzLeave()}catch(e){}try{if(typeof OVW==='object'&&OVW.on)ovwLeave(null)}catch(e){}try{if(typeof CPT==='object'&&CPT.on)cptLeave()}catch(e){}
   if(!PIC.on){PIC.sv={x:V.x,ppb:V.ppb,y:V.y};PIC.gh={g:PR.ghost,o:new Set(PR.ghostOff)};PIC.pick.clear()}
   PIC.pick.delete(c.id);PR.y-=PIC.cut;PIC.on=true;PIC.c=c;PIC.t=t;PIC.hu=0;PIC.cut=0;PIC.k='';PIC.rk='';
+  /* PIC 5 (Ilja 02:41): the velocity lane starts hidden the first time the clip piano roll opens; after that the app keeps whatever he left */
+  if(!UI.picVel0){UI.picVel0=1;try{prvHideSet(true)}catch(e){UI.prvHide=true}try{saveUI()}catch(e){}}
   picLoop(c);picFit();PIC.in=1;try{PIC.open(t,c)}finally{PIC.in=0}
   const el=$('#pr');el.classList.add('prnoanim','pic','prcmp');el.classList.remove('float','full');document.body.classList.remove('prfull');document.body.classList.add('picOn');
-  picUI();try{el.style.setProperty('--picC',c.color||t.color||'#5a9bff');const nm=document.getElementById('picName');if(nm)nm.textContent=c.name||t.name||''}catch(e){}picGhost();try{prAll()}catch(e){}try{picHdr()}catch(e){}try{changed(false)}catch(e){}dirty=true;return true}
+  picUI();try{el.style.setProperty('--picC',c.color||t.color||'#5a9bff');}catch(e){}picGhost();try{prAll()}catch(e){}try{picHdr()}catch(e){}try{changed(false)}catch(e){}dirty=true;return true}
 function picLeave(){if(!PIC.on)return;PIC.on=false;const el=$('#pr');el.classList.remove('pic','picUp');el.style.removeProperty('--picC');document.body.classList.remove('picOn');
   for(const k of['left','top','width','height','visibility'])el.style[k]='';if(PIC.gh){PR.ghost=PIC.gh.g;PR.ghostOff=PIC.gh.o;PIC.gh=null}
   PR.y-=PIC.cut;PIC.cut=0;picLoop(null);const sv=PIC.sv;PIC.sv=null;PIC.c=null;PIC.t=null;PIC.pick.clear();PIC.hu=0;PIC.k='';
@@ -36,11 +38,13 @@ function picLeave(){if(!PIC.on)return;PIC.on=false;const el=$('#pr');el.classLis
 /* place the piano roll over the clip's row: it spans the whole grid width, so a sideways scroll or zoom only moves PR.x/PR.ppb */
 function picSync(){if(!PIC.on)return;const c=PIC.c,i=picTi(),o=prClip();if(i<0||!o||o.c!==c||!picCvOk()){const e=$('#pr');if(e&&PR.open)closePR();else picLeave();return}
   const el=$('#pr'),z=ZOOM||1,rk=[arrW,laneH,z,innerWidth,innerHeight,AY].join('|');if(PIC.rk!==rk||!PIC.r){PIC.rk=rk;PIC.r=arr.getBoundingClientRect()}
-  const G=clipGeom(i,c),top0=G.y,y0=Math.max(top0,AY),y1=Math.min(G.y+G.h-PICBAR,AY+laneH),cut=y0-top0;
+  /* PIC 5 (Ilja 02:38): the box is exactly the clip's body under its own header, at every zoom and scroll; the keys sit inside on
+     the left, so the clip's visible beats are spread over the room right of them */
+  const G=clipGeom(i,c),top0=G.by,y0=Math.max(top0,AY),y1=Math.min(G.y+G.h,AY+laneH),cut=y0-top0;
   if(cut!==PIC.cut){PR.y+=cut-PIC.cut;PIC.cut=cut}
-  const xa=Math.max(X0,G.x-KEYW),xb=Math.min(X0+arrW,G.x+G.w);
-  PR.ppb=V.ppb;PR.x=c.off-c.start+V.x+(xa+KEYW-X0)/V.ppb;
-  const L=PIC.r.left/z+xa,T=PIC.r.top/z+y0,W=xb-xa,H=y1-y0,dn=G.y+G.h>AY+laneH+4&&y0-PICBAR>=AY,k=[L,T,W,H,dn?1:0].map(v=>Math.round(v)).join('|');
+  const xa=Math.max(X0,G.x),xb=Math.min(X0+arrW,G.x+G.w),ba=c.off+(xa-G.x)/V.ppb,bb=c.off+(xb-G.x)/V.ppb;
+  PR.ppb=Math.max(1e-3,(xb-xa-KEYW)/Math.max(1e-3,bb-ba));PR.x=ba;
+  const L=PIC.r.left/z+xa,T=PIC.r.top/z+y0,W=xb-xa,H=y1-y0,dn=G.y+G.h+PICBAR>AY+laneH&&G.y-PICBAR>=AY,k=[L,T,W,H,dn?1:0].map(v=>Math.round(v)).join('|');
   if(k!==PIC.k){PIC.k=k;if(H<60||W<KEYW+40)el.style.visibility='hidden';else{el.style.visibility='';el.style.left=Math.round(L)+'px';el.style.top=Math.round(T)+'px';el.style.width=Math.round(W)+'px';el.style.height=Math.round(H)+'px';el.classList.toggle('picUp',dn)}}}
 /* the separate Window button, the window's Back to clip button and the height handle (made once) */
 function picUI(){const el=$('#pr');if(!el)return;
@@ -50,11 +54,7 @@ function picUI(){const el=$('#pr');if(!el)return;
   if(!document.getElementById('picBack')){const w=el.querySelector('.prwin');if(w){const b=document.createElement('button');b.id='picBack';b.type='button';b.title='Back to editing inside the clip';b.setAttribute('aria-label','Back to clip');
     b.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="5" width="13" height="6" rx="1.4"/><path d="M4 8h3M9 8h3"/></svg>';
     b.onclick=e=>{e.stopPropagation();UI.prHost='clip';saveUI();const o=prClip();if(o&&!picEnter(o.t,o.c))toast('This clip is not in the arrangement view right now.')};w.insertBefore(b,w.firstChild)}}
-  if(!document.getElementById('picName')){const n=document.createElement('span');n.id='picName';el.appendChild(n)}
-  if(!document.getElementById('picRz')){const h=document.createElement('div');h.id='picRz';h.title='Drag to change the height';el.appendChild(h);
-    h.addEventListener('pointerdown',e=>{if(!PIC.on||e.button!==0)return;e.preventDefault();e.stopPropagation();h.setPointerCapture(e.pointerId);PIC.rz={y:e.clientY,h:lgzTh(picTi())}});
-    h.addEventListener('pointermove',e=>{const R=PIC.rz;if(!R||!PIC.on)return;PIC.hu=R.h+(e.clientY-R.y)/(ZOOM||1);try{layoutRows();renderHeaders();picHdr()}catch(er){}dirty=true});
-    const up=()=>{PIC.rz=null};h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up)}}
+}
 /* the grown track's header grows with it (same as warp's wfxHdr) */
 function picHdr(){const t=PIC.on&&PIC.t,L=picHdr,h=t?lgzTh(t):0,k=t&&h>V.th?t.id+'@'+h:'';
   if(L.k===k&&(!L.el||L.el.isConnected&&L.el.style.getPropertyValue('--th')===h+'px'))return;
@@ -82,5 +82,19 @@ addEventListener('pointerdown',e=>{if(!PIC.on||e.button!==0||!e.target.closest)r
 addEventListener('pointermove',e=>{const R=PIC.rz;if(!R||!PIC.on||!R.hasOwnProperty('top'))return;const dy=(e.clientY-R.y)/(ZOOM||1),L=laneH>0?laneH:600;
   const h=clamp(R.top?R.h-dy:R.h+dy,120,Math.max(120,L));PIC.hu=h;try{layoutRows();renderHeaders();picHdr()}catch(er){}dirty=true},true);
 addEventListener('pointerup',()=>{if(PIC.rz&&PIC.rz.hasOwnProperty('top')){PIC.rz=null;document.body.style.cursor=''}},true);
+/* PIC 4 (Ilja 02:37): windows opened from the clip's floating bar (Generate, Voice, Quantize/Feel) stay on the screen: one check one frame
+   after the click (no loop): if one runs off the bottom it goes above the bar, else it is pinned inside the screen and scrolls */
+function picFitPop(){if(!PIC.on)return;const bar=document.querySelector('#pr.pic>.prbar');if(!bar)return;const z=ZOOM||1,vh=innerHeight,vw=innerWidth,br=bar.getBoundingClientRect();
+  for(const el of[typeof FTG==='object'&&FTG.el,typeof FTVC==='object'&&FTVC.el,document.getElementById('feelP')]){if(!el||el.hidden||!el.isConnected)continue;const r=el.getBoundingClientRect();if(!r.height)continue;
+    let T=r.top;if(r.bottom>vh-4){T=br.top-r.height-6>=4?br.top-r.height-6:Math.max(4,vh-4-r.height);if(r.height>vh-8){T=4;el.style.maxHeight=Math.floor((vh-8)/z)+'px';el.style.overflowY='auto'}}
+    let X=r.left;if(r.right>vw-4)X=Math.max(4,vw-4-r.width);if(X<4)X=4;
+    if(Math.abs(T-r.top)>.5)el.style.top=(el.offsetTop+(T-r.top)/z)+'px';if(Math.abs(X-r.left)>.5)el.style.left=(el.offsetLeft+(X-r.left)/z)+'px'}}
+document.addEventListener('click',e=>{if(!PIC.on||!e.target.closest||!e.target.closest('#pr.pic>.prbar'))return;requestAnimationFrame(()=>{try{picFitPop()}catch(er){console.error('task PIC pop',er)}})},true);
+/* PIC 5 (Ilja 02:38): in the clip the piano roll uses the arrangement's own theme colours (TH, follows every theme), so it reads as
+   part of the song: rows in the track-lane colours, darker out-of-scale / black-key rows, velocity lane and edges in the base colour */
+function picRow(deg,blk,sc){if(sc)return sc.includes(deg)?(deg===0?TH.g1||TH.laneSel:TH.laneSel):TH.lane0;return blk?TH.lane0:TH.laneSel}
+function picBg(){return TH.bg||'#0c0c0f'}
+{const _r=dsP1Row;dsP1Row=function(DQ,deg,col){if(PIC.on&&UI.picTheme!==false){const k=(((deg+PR.root)%12)+12)%12;return picRow(deg,[1,3,6,8,10].includes(k),DQ&&DQ.sc||SCALES[PR.scale])}return _r.apply(this,arguments)}}
+{const _p=pnfRow;pnfRow=function(DQ,deg,blk,sc){if(PIC.on&&UI.picTheme!==false)return picRow(deg,blk,sc);return _p.apply(this,arguments)}}
 window.PIC_HOOKS={state:()=>({on:PIC.on,cid:PIC.c&&PIC.c.id,tid:PIC.t&&PIC.t.id,pick:[...PIC.pick],host:picHost(),k:PIC.k,cut:PIC.cut}),enter:picEnter,leave:()=>{if(PIC.on)closePR()}};
 /* ===== end task PIC ===== */
