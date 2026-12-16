@@ -10,7 +10,7 @@
      with a short note saying why. Tooltips on every group control say what they do.
    No loop, timer, canvas or observer of its own: layout runs on open/switch/link changes, the mode copy inside changed(), the bar
    placement inside the warp bar's own placement. Off: UI.wgmX=false. Test: tools/ui-tests/taskWGM.py (port 8851). */
-const WGM={max:5,tr:null,h:0,ms:'',mc:null,hel:new Map(),tt:0,n:{lay:0,copy:0}};
+const WGM={max:5,tr:null,h:0,ho:0,pv:new Map(),ms:'',mc:null,hel:new Map(),tt:0,n:{lay:0,copy:0}};
 function wgmOk(){return UI.wgmX!==false&&typeof wgOk==='function'&&wgOk()}
 function wgmOver(a,b){return a.start<b.start+b.len-1e-6&&a.start+a.len>b.start+1e-6}
 /* the clips that can be warped together with c: one audio clip per track, playing at the same time as c, on tracks right next to each other
@@ -32,14 +32,15 @@ function wgmNote(t){const now=performance.now();if(now-WGM.tt<3000)return;WGM.tt
 /* layout: fit the stack to the width, share the height, scroll it to the top */
 function wgmLay(fit){const c=WZ.c,had=!!WGM.tr;WGM.tr=null;if(!wgmOk()||!WZ.on||!c||!wgOn()){if(had)wgmHdr();return 0}
   const M=wgMembers(c).filter(q=>wzTrackOf(q)>=0);if(M.length<2)return 0;const I=[...new Set(M.map(wzTrackOf))].sort((a,b)=>a-b);WGM.tr=new Set(I.map(i=>S.tracks[i]));
-  const avail=(laneH>0?laneH:600)-WZBARH-14;WGM.h=Math.max(UI.wgmMinH||56,Math.min(wfxTallH(V.th),Math.floor(avail/I.length)));WGM.n.lay++;
+  /* Ilja 16 Dec 01:34: the open clip a little taller, the others 2/3 of it (2 clips) or 1/3 of it (3 to 5 clips) */
+  const avail=(laneH>0?laneH:600)-WZBARH-14,n=I.length,k=n<=2?(UI.wgmK2||2/3):(UI.wgmK3||1/3);WGM.h=Math.max(UI.wgmMinH||72,Math.min(wfxTallH(V.th),Math.floor(avail/(1+(n-1)*k))));WGM.ho=Math.max(UI.wgmMinO||40,Math.floor(WGM.h*k));WGM.n.lay++;
   if(fit&&UI.wfxFit!==false&&arrW>100){let a=1e9,z=-1e9;for(const q of M){a=Math.min(a,q.start);z=Math.max(z,q.start+q.len)}
     if(z>a){const ppb=Math.max(.05,arrW*.92/(z-a)),x=Math.max(0,a-arrW*.04/ppb);V.ppb=ppb;V.x=x;if(WZ.sv){WZ.sv.x=x;WZ.sv.ppb=ppb}}}
   try{layoutRows();if(fit&&TRY[I[0]]!=null){V.y=TRY[I[0]];clampV();layoutRows()}WZ.sk='';wzGeom();V.ppb=WZ.pm;V.x=WZ.vx;renderHeaders();wzLoop(c)}catch(e){console.error('task WGM',e)}
   WZ.bk='';WZ.bpk='';try{wzBarPaint()}catch(e){}WGM.mc=c.id;WGM.ms=wgmSig(c.warp);UVT.force=1;dirty=true;return I.length}
-{const _lz=lgzTh;lgzTh=function(x){if(WGM.tr&&WZ.on){const t=typeof x==='number'?S.tracks[x]:x;if(t&&WGM.tr.has(t))return WGM.h}return _lz.apply(this,arguments)}}
+{const _lz=lgzTh;lgzTh=function(x){if(WGM.tr&&WZ.on){const t=typeof x==='number'?S.tracks[x]:x;if(t&&WGM.tr.has(t))return t===WZ.t?WGM.h:WGM.ho}return _lz.apply(this,arguments)}}
 /* the track headers of the stack follow their lanes (same way as the warped track's header, task WFX) */
-function wgmHdr(){const want=new Map();if(WGM.tr&&WZ.on&&typeof hdrin!=='undefined'&&hdrin)for(const t of WGM.tr)want.set(String(t.id),WGM.h);
+function wgmHdr(){const want=new Map();if(WGM.tr&&WZ.on&&typeof hdrin!=='undefined'&&hdrin)for(const t of WGM.tr)want.set(String(t.id),t===WZ.t?WGM.h:WGM.ho);
   for(const[id,el]of WGM.hel){if(want.get(id)!==+el.dataset.wgmH||!el.isConnected){if(el.isConnected&&el!==lgzHdr.el&&el!==wfxHdr.el){el.style.removeProperty('--th');el.style.removeProperty('--mh');el.classList.remove('lgzbig')}delete el.dataset.wgmH;WGM.hel.delete(id)}}
   if(!want.size)return;for(const el of hdrin.children){if(!el.classList.contains('hdr')||!el.dataset)continue;const id=el.dataset.id,h=want.get(id);if(h==null)continue;
     if(el.dataset.wgmH===String(h)&&el.style.getPropertyValue('--th')===h+'px')continue;el.style.setProperty('--th',h+'px');el.style.setProperty('--mh',Math.max(4,h-7)+'px');el.classList.add('lgzbig');el.dataset.wgmH=h;WGM.hel.set(id,el)}}
@@ -57,6 +58,19 @@ function wgmHdr(){const want=new Map();if(WGM.tr&&WZ.on&&typeof hdrin!=='undefin
 {const _bp=wzBarPlace;wzBarPlace=function(){const G=WZ.G;if(!WGM.tr||!G||!WZ.on)return _bp.apply(this,arguments);let y0=1e9,y1=-1e9;
   for(const m of wgMembers(WZ.c)){const i=wzTrackOf(m);if(i<0)continue;const g=clipGeom(i,m);if(!g)continue;y0=Math.min(y0,g.y);y1=Math.max(y1,g.y+g.h)}
   if(y1<y0)return _bp.apply(this,arguments);WZ.G=Object.assign({},G,{y:y0,h:y1-y0});try{return _bp.apply(this,arguments)}finally{WZ.G=G;try{if(WZ.bar)wgmTips(WZ.bar,WZ.c,WGM.tr.size)}catch(e){}}}}
+/* Ilja 16 Dec 01:34: while a marker is dragged the fast redraw covered only the open clip, so the group's marker lines drawn on the
+   other clips piled up frame after frame ("all these lines"). The fast box now covers the whole stack, and every clip of the stack shows the
+   same live drag look as the open one (source wave remapped through its markers, loud and quiet parts in colour) from the markers it
+   will get (wgDerive of the open clip's live markers). One cached preview per clip, rebuilt only when its markers change. */
+{const _f=wraFastG;wraFastG=function(){const r=_f.apply(this,arguments);if(!WGM.tr||!WZ.on||!WZ.G)return r;const G=r||WZ.G;let y0=G.y,y1=G.y+G.h,a=G.x,z=G.x+G.w;
+  for(const m of wgMembers(WZ.c)){const i=wzTrackOf(m);if(i<0)continue;const g=clipGeom(i,m);if(!g)continue;y0=Math.min(y0,g.y);y1=Math.max(y1,g.y+g.h);a=Math.min(a,g.x);z=Math.max(z,g.x+g.w)}
+  a=Math.max(a,WZ.xa);z=Math.min(z,WZ.xb);return z>a?{x:a,y:y0,w:z-a,h:y1-y0,by:WZ.G.by,wa:WZ.xa,wb:WZ.xb}:r}}
+function wgmDrag(m){return !!(WGM.tr&&WZ.on&&WZ.dr&&WZ.pvOn&&WZ.c&&m&&m!==WZ.c&&m.warp&&m.warp.on&&m.wg&&wgSame(m,WZ.c)&&UI.wgmLive!==false)}
+function wgmPrev(m){const L=WZ.c;let P=null;try{P=wgDerive(L,m)}catch(e){}if(!P)return null;const q=Object.assign({},m,{warp:Object.assign({},m.warp,{pts:P})}),e=WGM.pv.get(m.id)||{},sk=WZ.pvK,sv=WZ.pvV;
+  WZ.pvK=e.k;WZ.pvV=e.v;try{const v=wzPrev(q);if(v)WGM.pv.set(m.id,{k:WZ.pvK,v});return v}finally{WZ.pvK=sk;WZ.pvV=sv}}
+{const _sv=srcView;srcView=function(c){if(wgmDrag(c)){const v=wgmPrev(c);if(v)return v}return _sv.apply(this,arguments)}}
+{const _s=clipSig;clipSig=function(t,c){const r=_s.apply(this,arguments);try{if(wgmDrag(c))return r+'|wgm'+WZ.c.warp.pts.map(q=>q.b.toFixed(4)+'/'+q.s.toFixed(4)).join(',')}catch(e){}return r}}
+addEventListener('pointerup',()=>{if(WGM.pv.size)WGM.pv.clear()});
 /* Mode, Complex quality, Tones grain and A/B: what is set on the open clip is set on every clip of the stack */
 function wgmSig(w){return w?[w.on?1:0,w.mode||'',w.mp||'',w.q||'',w.tg||'',w.bp||''].join('|'):''}
 function wgmCopy(c){const w=c.warp;if(!w)return 0;let n=0;for(const m of wgMembers(c)){if(m===c||!m.warp)continue;const v=m.warp;v.on=!!w.on;if(v.on&&!Array.isArray(v.pts))v.pts=warpDefault(m);
@@ -86,5 +100,5 @@ wgMenu=function(c){const M=wgMembers(c);openMenu(WZ.bx||200,(WZ.by||200)+34,[{he
   ...M.map(q=>({label:(q.wg.r?'★ ':'')+wgName(q)+(q===c?' (open)':''),check:!!q.wg.r,sub:q.wg.r?'The reference: Find Hit Markers and Quantize use only its hits. Click to use the hits of all linked clips again.':'Make this the reference: Find Hit Markers and Quantize use only its hits. Pick your tightest take.',act:()=>wgStar(q)})),
   '-',{label:'Unlink',sub:'Each clip keeps the warp it has now; from then on you warp it on its own.',act:wgUnlink},{head:'⌘/Ctrl-click a clip right above or below: add it or take it out (up to '+WGM.max+')'}])};
 if(window.WZ_HOOKS)Object.assign(window.WZ_HOOKS,{enter:wzEnter,leave:wzLeave});
-window.WGM_HOOKS={lay:wgmLay,run:wgmRun,state:()=>({tr:WGM.tr?[...WGM.tr].map(t=>S.tracks.indexOf(t)):null,h:WGM.h,n:Object.assign({},WGM.n)})};
+window.WGM_HOOKS={lay:wgmLay,run:wgmRun,state:()=>({tr:WGM.tr?[...WGM.tr].map(t=>S.tracks.indexOf(t)):null,h:WGM.h,ho:WGM.ho,pv:WGM.pv.size,n:Object.assign({},WGM.n)})};
 /* ===== end task WGM ===== */

@@ -40,9 +40,10 @@ with sync_playwright() as p:
     ck('warp view open',st['on'])
     ck('all %d clips in one linked group'%N,st['g'][0] and all(x==st['g'][0] for x in st['g']))
     ck('all clips warp',all(st['warp']))
-    ck('same height for every track of the stack',len(set(st['th']))==1)
-    ck('the stack and the bar fit the height (%d px each)'%st['th'][0],st['th'][0]*N+st['bar']<=st['laneH'])
-    ck('the stack uses most of the height',st['th'][0]*N>=.75*(st['laneH']-st['bar']) or st['th'][0]>=240)
+    hm,ho=st['th'][0],st['th'][1:];k=2/3 if N==2 else 1/3
+    ck('open clip %d px, the others %s px (%s of it)'%(hm,ho[0],'2/3' if N==2 else '1/3'),hm>max(ho) and len(set(ho))==1 and abs(ho[0]-max(40,int(hm*k)))<=1)
+    ck('the stack and the bar fit the height',sum(st['th'])+st['bar']<=st['laneH'])
+    ck('the stack uses most of the height',sum(st['th'])>=.75*(st['laneH']-st['bar']) or hm>=240)
     ck('tracks outside the stack keep their height',st['other']==[90,90])
     ck('the stack is scrolled to the top',abs(st['vy']-st['top'])<1)
     xa=st['X0']+(st['a']-st['vx'])*st['ppb'];xb=st['X0']+(st['z']-st['vx'])*st['ppb']
@@ -50,10 +51,20 @@ with sync_playwright() as p:
     G=json.loads(ev(GEO));bt=ev("(()=>{const r=WZ.bar.getBoundingClientRect(),a=arr.getBoundingClientRect();return (r.top-a.top)/ZOOM})()")
     ck('the bar sits under the last clip',bt>=G[-1]['y']+G[-1]['h']-1)
     hd=ev("JSON.stringify(__c.map(c=>{const t=S.tracks.find(t=>t.clips.includes(c)),el=[...hdrin.children].find(e=>e.dataset&&e.dataset.id===String(t.id));return el?Math.round(el.getBoundingClientRect().height/ZOOM):0}))")
-    ck('track headers follow their lanes',all(abs(h-st['th'][0])<=2 for h in json.loads(hd)))
+    ck('track headers follow their lanes',all(abs(h-t)<=2 for h,t in zip(json.loads(hd),st['th'])))
     if shot: pg.screenshot(path='%s-%d.png'%(shot,N))
     # a marker on the open clip lands on every clip
     ev("(()=>{const c=WZ.c,P=c.warp.pts;P.splice(1,0,{s:P[P.length-1].s*.5+.03,b:(P[P.length-1].b)*.5});changed(false)})()");pg.wait_for_timeout(300)
+    # drag that marker with the mouse: the fast redraw covers the whole stack (no piled lines) and every clip shows the live drag look
+    sv=json.loads(ev("JSON.stringify({X0,vx:V.x,ppb:V.ppb})"));G=json.loads(ev(GEO));g=G[0];B=ev("WZ.c.warp.pts[1].b+WZ.c.start-WZ.c.off");bx=sv['X0']+(B-sv['vx'])*sv['ppb'];yy=g['y']+g['h']*.55
+    ev("window.__FB=null;(()=>{const f=wraFastG;wraFastG=function(){const r=f.apply(this,arguments);window.__FB=r;return r};window.__SV=[];const s=srcView;srcView=function(c){const r=s.apply(this,arguments);if(WZ.dr&&WZ.pvOn&&c!==WZ.c&&__c.includes(c))__SV.push(!!(r&&r.wzB!==undefined));return r}})()")
+    pg.mouse.move(g['rx']+bx*z,g['ry']+yy*z);pg.mouse.down();pg.mouse.move(g['rx']+(bx+50)*z,g['ry']+yy*z,steps=8);pg.wait_for_timeout(250)
+    fb=json.loads(ev("JSON.stringify(__FB)"));Gl=json.loads(ev(GEO))
+    ck('drag: the fast redraw covers every clip of the stack',fb is not None and all(fb['y']<=q['y']+1 and fb['y']+fb['h']>=q['y']+q['h']-1 for q in Gl))
+    ck('drag: every other clip shows the live drag look',ev("__SV.length>0&&__SV.every(x=>x)"))
+    if shot: pg.screenshot(path='%s-drag-%d.png'%(shot,N))
+    pg.mouse.up();pg.wait_for_timeout(400)
+    ck('drag: the other clips follow the dragged marker on release',ev("(()=>{const c=WZ.c,B=c.warp.pts[1].b+c.start-c.off;return __c.every(m=>m.warp.pts.some(q=>Math.abs(q.b+m.start-m.off-B)<1e-6))})()"))
     ck('a marker on the open clip lands on all clips at the same song beat',ev("(()=>{const c=WZ.c,B=c.warp.pts[1].b+c.start-c.off;return __c.every(m=>m.warp.pts.some(q=>Math.abs(q.b+m.start-m.off-B)<1e-6))})()"))
     ev("wseSetMode(WZ.c,'cx','h')");pg.wait_for_timeout(200)
     ck('Mode set on the open clip is used by all',ev("__c.every(m=>m.warp.mode==='cx'&&m.warp.q==='h')"))
