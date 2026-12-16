@@ -1,10 +1,23 @@
 /* task PIC: the piano roll on the clip's row */
-#pr.pic{position:fixed!important;z-index:40;height:auto;overflow:visible!important;border:0!important;border-radius:0!important;transition:none!important;resize:none!important;outline:1px solid rgba(255,211,90,.55);outline-offset:0}
-#pr.pic>.prbar{flex-wrap:nowrap;overflow:hidden;padding-right:96px}
-#pr.pic #prTitle,#pr.pic #prGhost,#pr.pic #prFull,#pr.pic #picBack{display:none!important}
-#picWin{display:none}
-#pr.pic #picWin{display:flex;align-items:center;gap:5px;position:absolute;right:6px;top:5px;height:26px;z-index:3;padding:0 9px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:inherit;font:inherit;font-size:12px;cursor:pointer}
-#pr.pic #picWin svg{width:14px;height:14px}
+#pr.pic{position:fixed!important;z-index:40;height:auto;display:block;overflow:visible!important;border:0!important;border-radius:0!important;transition:none!important;resize:none!important;background:transparent!important;box-shadow:none!important}
+#pr.pic>.cv{position:absolute;inset:0;border-radius:6px;overflow:hidden;border:1.5px solid var(--picC,#5a9bff)}
+#pr.pic>.prbar{position:absolute;left:50%;top:calc(100% + 5px);bottom:auto;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;width:max-content;max-width:none;height:auto;padding:4px 6px;border-radius:16px;background:rgba(26,31,48,.94)!important;border:1px solid rgba(255,255,255,.12);font:500 11.5px Inter,Arial,sans-serif}
+#pr.pic.picUp>.prbar{top:auto;bottom:calc(100% + 6px)}
+#pr.pic>.prbar .ptbG,#pr.pic>.prbar .seg,#pr.pic>.prbar .prsel,#pr.pic>.prbar .prwin{background:none!important;box-shadow:none!important;border-color:transparent!important}
+#pr.pic>.prbar button{border-radius:11px!important;color:#cfd6e6;background:rgba(255,255,255,.05)!important;border:1px solid rgba(255,255,255,.08)!important;box-shadow:none!important}
+#pr.pic>.prbar button:hover{background:rgba(255,255,255,.11)!important}
+#pr.pic>.prbar button.on,#pr.pic>.prbar button[aria-expanded=true]{color:#ffe39a;background:rgba(255,211,90,.2)!important;border-color:rgba(255,211,90,.6)!important}
+#pr.pic>.prbar select{border-radius:11px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:#cfd6e6}
+#pr.pic #prTitle,#pr.pic #prGhost,#pr.pic #prFull,#pr.pic #picBack,#pr.pic #prHead{display:none!important}
+#picWin,#picName{display:none}
+#pr.pic #picName{display:block;position:absolute;left:calc(var(--keyw,56px) + 26px);top:3px;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 11px Inter,Arial,sans-serif;color:var(--picC,#5a9bff);pointer-events:none;z-index:2}
+#pr.pic #picWin{display:flex;align-items:center;gap:4px;position:absolute;right:4px;top:2px;height:17px;padding:0 8px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(26,31,48,.9);color:#cfd6e6;font:500 10.5px Inter,Arial,sans-serif;cursor:pointer;z-index:3}
+#pr.pic #picWin:hover{background:rgba(60,70,100,.95)}
+#pr.pic #picWin svg{width:12px;height:12px}
 #pr:not(.pic) #picRz{display:none}
-#pr.pic #picRz{position:absolute;left:0;right:0;bottom:-4px;height:8px;cursor:ns-resize;z-index:2}
+#pr.pic #picRz{position:absolute;left:0;right:0;bottom:-49px;height:10px;cursor:ns-resize;z-index:2}
+#pr.pic.picUp #picRz{bottom:-5px}
 #picBack svg{width:16px;height:16px}
+#pr.pic #prClose{color:#ffd9d9!important;margin-left:4px}
+#pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
+body.fxmin #pr.pic>.prbar{background:#1a1f30!important}

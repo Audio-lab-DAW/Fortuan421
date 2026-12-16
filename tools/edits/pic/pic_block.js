@@ -3,15 +3,16 @@
    loops, and the SAME piano roll (#pr / prc, every tool, Quantize/Feel, velocity views, keys with note names) sits right on the row.
    Then move, zoom, scroll and select freely; only X (or Escape) leaves. Click another MIDI clip = edit that one (fits again);
    Shift-click = its notes as ghosts (only the picked ones; the Ghost tracks button is hidden here, it stays in the window).
-   Window button (separate, at the right end of the clip's tool strip) = the old window; the window has "Back to clip"; UI.prHost remembers.
+   PIC 2 (Ilja 02:27): everything inside the clip: the box is the clip itself (keys tab + notes + velocity in one clip frame in the
+   clip's colour, name in the top strip), the tool bar floats under it like the warp bar. Window button (separate, top right of the clip) = the old window; the window has "Back to clip"; UI.prHost remembers.
    Cost: no new canvas, loop, timer or observer. The box is placed only when its rectangle changes (a key compare in a drawArr
    wrapper); horizontal scroll/zoom only change PR.x/PR.ppb. Off: UI.picX=false. ===== */
 const PIC={on:false,c:null,t:null,sv:null,lp:null,hu:0,cut:0,k:'',rk:'',r:null,pick:new Set(),gh:null,dn:null,in:0,open:null,rz:null};
-const PICBAR=0;/* the tool bar is the top strip of the clip box (always visible, also for the first track) */
+const PICBAR=44;/* room under the clip for the floating tool bar (task PIC 2: floats like the warp bar) */
 function picOk(){return UI.picX!==false}
 function picHost(){return UI.prHost==='win'?'win':'clip'}
 function picTi(){return PIC.t?S.tracks.indexOf(PIC.t):-1}
-function picTallH(){const L=laneH>0?laneH:600;if(PIC.hu)return Math.round(clamp(PIC.hu,120,Math.max(120,L)));return Math.max(160,Math.round(L-2*V.th-PICBAR))}
+function picTallH(){const L=laneH>0?laneH:600;if(PIC.hu)return Math.round(clamp(PIC.hu,120,Math.max(120,L)));return Math.max(160+PICBAR,Math.round(L-2*V.th))}/* the bar's room is the bottom of the grown row */
 function picCvOk(){return !!(arr&&arr.clientWidth>40&&!(typeof clvOpen==='function'&&clvOpen()))}
 /* the loop follows the clip, back to how it was on leave (same as warp) */
 function picLoop(c){if(UI.picLoop===false)return;if(c){if(!PIC.lp)PIC.lp={on:!!S.loop,r:S.loopRange?Object.assign({},S.loopRange):null};S.loopRange={a:c.start,b:c.start+c.len};S.loop=true}
@@ -27,19 +28,20 @@ function picEnter(t,c){if(!picOk()||!t||!c||!c.notes||!picCvOk())return false;co
   PIC.pick.delete(c.id);PR.y-=PIC.cut;PIC.on=true;PIC.c=c;PIC.t=t;PIC.hu=0;PIC.cut=0;PIC.k='';PIC.rk='';
   picLoop(c);picFit();PIC.in=1;try{PIC.open(t,c)}finally{PIC.in=0}
   const el=$('#pr');el.classList.add('prnoanim','pic','prcmp');el.classList.remove('float','full');document.body.classList.remove('prfull');document.body.classList.add('picOn');
-  picUI();picGhost();try{prAll()}catch(e){}try{picHdr()}catch(e){}try{changed(false)}catch(e){}dirty=true;return true}
-function picLeave(){if(!PIC.on)return;PIC.on=false;const el=$('#pr');el.classList.remove('pic');document.body.classList.remove('picOn');
+  picUI();try{el.style.setProperty('--picC',c.color||t.color||'#5a9bff');const nm=document.getElementById('picName');if(nm)nm.textContent=c.name||t.name||''}catch(e){}picGhost();try{prAll()}catch(e){}try{picHdr()}catch(e){}try{changed(false)}catch(e){}dirty=true;return true}
+function picLeave(){if(!PIC.on)return;PIC.on=false;const el=$('#pr');el.classList.remove('pic','picUp');el.style.removeProperty('--picC');document.body.classList.remove('picOn');
   for(const k of['left','top','width','height','visibility'])el.style[k]='';if(PIC.gh){PR.ghost=PIC.gh.g;PR.ghostOff=PIC.gh.o;PIC.gh=null}
   PR.y-=PIC.cut;PIC.cut=0;picLoop(null);const sv=PIC.sv;PIC.sv=null;PIC.c=null;PIC.t=null;PIC.pick.clear();PIC.hu=0;PIC.k='';
   if(sv){V.x=sv.x;V.ppb=sv.ppb;V.y=sv.y}try{layoutRows();renderHeaders();picHdr()}catch(e){}if(typeof UVT==='object')UVT.force=1;try{changed(false)}catch(e){}dirty=true}
 /* place the piano roll over the clip's row: it spans the whole grid width, so a sideways scroll or zoom only moves PR.x/PR.ppb */
 function picSync(){if(!PIC.on)return;const c=PIC.c,i=picTi(),o=prClip();if(i<0||!o||o.c!==c||!picCvOk()){const e=$('#pr');if(e&&PR.open)closePR();else picLeave();return}
   const el=$('#pr'),z=ZOOM||1,rk=[arrW,laneH,z,innerWidth,innerHeight,AY].join('|');if(PIC.rk!==rk||!PIC.r){PIC.rk=rk;PIC.r=arr.getBoundingClientRect()}
-  const top0=AY+TRY[i]-V.y,h0=lgzTh(i),y0=Math.max(top0,AY),y1=Math.min(top0+h0,AY+laneH),cut=y0-top0;
+  const G=clipGeom(i,c),top0=G.y,y0=Math.max(top0,AY),y1=Math.min(G.y+G.h-PICBAR,AY+laneH),cut=y0-top0;
   if(cut!==PIC.cut){PR.y+=cut-PIC.cut;PIC.cut=cut}
-  PR.ppb=V.ppb;PR.x=V.x-c.start+c.off+KEYW/V.ppb;
-  const L=PIC.r.left/z+X0,T=PIC.r.top/z+y0,W=arrW,H=y1-y0,k=[L,T,W,H].map(v=>Math.round(v)).join('|');
-  if(k!==PIC.k){PIC.k=k;if(H<60)el.style.visibility='hidden';else{el.style.visibility='';el.style.left=Math.round(L)+'px';el.style.top=Math.round(T)+'px';el.style.width=Math.round(W)+'px';el.style.height=Math.round(H)+'px'}}}
+  const xa=Math.max(X0,G.x-KEYW),xb=Math.min(X0+arrW,G.x+G.w);
+  PR.ppb=V.ppb;PR.x=c.off-c.start+V.x+(xa+KEYW-X0)/V.ppb;
+  const L=PIC.r.left/z+xa,T=PIC.r.top/z+y0,W=xb-xa,H=y1-y0,dn=G.y+G.h>AY+laneH+4&&y0-PICBAR>=AY,k=[L,T,W,H,dn?1:0].map(v=>Math.round(v)).join('|');
+  if(k!==PIC.k){PIC.k=k;if(H<60||W<KEYW+40)el.style.visibility='hidden';else{el.style.visibility='';el.style.left=Math.round(L)+'px';el.style.top=Math.round(T)+'px';el.style.width=Math.round(W)+'px';el.style.height=Math.round(H)+'px';el.classList.toggle('picUp',dn)}}}
 /* the separate Window button, the window's Back to clip button and the height handle (made once) */
 function picUI(){const el=$('#pr');if(!el)return;
   if(!document.getElementById('picWin')){const b=document.createElement('button');b.id='picWin';b.type='button';b.title='Open this clip in the piano roll window';
@@ -48,6 +50,7 @@ function picUI(){const el=$('#pr');if(!el)return;
   if(!document.getElementById('picBack')){const w=el.querySelector('.prwin');if(w){const b=document.createElement('button');b.id='picBack';b.type='button';b.title='Back to editing inside the clip';b.setAttribute('aria-label','Back to clip');
     b.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="5" width="13" height="6" rx="1.4"/><path d="M4 8h3M9 8h3"/></svg>';
     b.onclick=e=>{e.stopPropagation();UI.prHost='clip';saveUI();const o=prClip();if(o&&!picEnter(o.t,o.c))toast('This clip is not in the arrangement view right now.')};w.insertBefore(b,w.firstChild)}}
+  if(!document.getElementById('picName')){const n=document.createElement('span');n.id='picName';el.appendChild(n)}
   if(!document.getElementById('picRz')){const h=document.createElement('div');h.id='picRz';h.title='Drag to change the height';el.appendChild(h);
     h.addEventListener('pointerdown',e=>{if(!PIC.on||e.button!==0)return;e.preventDefault();e.stopPropagation();h.setPointerCapture(e.pointerId);PIC.rz={y:e.clientY,h:lgzTh(picTi())}});
     h.addEventListener('pointermove',e=>{const R=PIC.rz;if(!R||!PIC.on)return;PIC.hu=R.h+(e.clientY-R.y)/(ZOOM||1);try{layoutRows();renderHeaders();picHdr()}catch(er){}dirty=true});
