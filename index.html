@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.667',BUILD='16 December 2026';
+const VERSION='1.668',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -80720,7 +80720,7 @@ function lfFxClamp(f){f=f||document.getElementById('fxin');if(!f)return;if(f.scr
 /* live fix (7 Dec, Ilja): the selected mixer channel lights up in its own colour, like a selected track, with only a faint outline in that colour (no amber ring or glow) */
 {const st=document.createElement('style');st.textContent='html body #mixWin#mixWin .mx.sel{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 10%,#1a1d26),color-mix(in srgb,var(--c) 5%,#11141b))!important}html body #mixWin#mixWin .mx.sel+.mx::before,html body #mixWin#mixWin .mx.sel+.mx::after,html body #mixWin#mixWin .mx.lfPrev::before,html body #mixWin#mixWin .mx.lfPrev::after{display:none!important}html body #mixWin#mixWin .mx.sel::before{box-shadow:none!important;background:none!important}html body #mixWin#mixWin .mx.sel::after{box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 22%,transparent)!important;background:linear-gradient(to right,transparent,color-mix(in srgb,var(--c) 20%,rgba(255,255,255,.08)) 50%,transparent) center 3px/calc(100% - 20px) 1px no-repeat!important}';document.head.appendChild(st)}
 /* live fix (7 Dec, Ilja): the transport bar's top edge and everything on it 1 px lower, the bottom edge stays (the light made the bottom look taller) */
-{const st=document.createElement('style');st.textContent='html body #tr#tr#tr{height:39px!important;padding-top:1px!important}html body #dockB#dockB>#tr#tr:last-child{margin-top:4px!important}';document.head.appendChild(st)}
+{const st=document.createElement('style');st.textContent='html body #tr#tr#tr{height:39px!important;padding-top:1px!important}html body #dockB#dockB>#tr#tr:last-child{margin-top:4px!important}/* task TRZ: the devices panel (z 6, content may spill past its box) never paints over the transport bar's top edge */html body #dockB>#tr#tr{position:relative;z-index:8}html body.tredit #dockB>#tr#tr{z-index:60}';document.head.appendChild(st)}
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
    Step 1, link safety: the repository becomes Audio-lab-DAW/Fortuan421. A page fetch tries the new name first and the old ones after it
