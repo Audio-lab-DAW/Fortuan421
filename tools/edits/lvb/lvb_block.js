@@ -127,13 +127,15 @@ function lvbCopy(t,c){const ids=SELCS.size>1&&SELCS.has(c.id)?new Set(SELCS):new
    the playhead ramps from that base to full while the playhead passes, slice by slice: a pad holding 2 loops is split in 2 slices and each
    rises in turn, so you can count them. Empty pads in the playing column get a faint white. Odd lengths (3.3): a pad is the smallest
    power-of-two step that fits the page into 8 pads or fewer (3 bars = 6 pads of half a bar); the pads past the page end are dark and inert.
-   Tap a pad: an empty pad gets the track's last selected clip (repeated to fill the pad when it is shorter), else the track's first page
-   clip, else its first song clip, else an empty MIDI clip of one step; a pad with music is emptied (clips crossing its edges are split).
+   The pads do not catch the mouse (Ilja 04:53): you drag clips in, double-click to make MIDI clips or import audio, and select as in
+   the arrangement; selected clips and the right-drag box are drawn on top of the pads. lvbTap (fill / empty a pad) is kept for the Push.
    The timeline stays the truth (pads only draw and edit clips) and shows faint under the pads; "Pads" in the bar switches to the plain
    timeline. CPU: one canvas over the arrangement (cpu_rules_check accepted); drawn in full only with the arrangement's own full redraw;
    while playing only the playing column (and the one it left) is redrawn, at most 30/s, from the playhead's own per-frame call. Nothing
    when stopped. Off: UI.lvbPads=false (plain timeline). */
-function lvbPadsOn(){return lvbOn()&&UI.lvbPads!==false&&!(typeof OVW==='object'&&(OVW.on||OVW.a))}
+/* the in-clip editors (piano roll in the clip, task PIC; audio edit, task AED; warp zoom WZ) zoom into one clip: the pads step aside */
+function lvbEdit(){try{return(typeof PIC==='object'&&PIC.on)||(typeof AED==='object'&&AED.on)||(typeof WZ==='object'&&(WZ.on||WZ.a))}catch(e){return false}}
+function lvbPadsOn(){return lvbOn()&&UI.lvbPads!==false&&!(typeof OVW==='object'&&(OVW.on||OVW.a))&&!lvbEdit()}
 /* the pad step in beats and how many pads the page uses */
 function lvbGrid(){const n=lvbPg().bars,E=lvbBeats(n);let st;if((n&(n-1))===0)st=n/8;else{st=.5;while(n/st>8)st*=2}const cnt=Math.min(8,Math.ceil(n/st-1e-9));return{sb:lvbBeats(1)*st,cnt,E}}
 function lvbBase(){let v=2;try{v=p1gLv('pad')}catch(e){}return[.26,.4,.56][clamp(v|0,0,2)]}
@@ -155,7 +157,12 @@ function lvbRows(f){S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;const _h=lgzT
 function lvbPadAll(){const on=lvbPadsOn();if(!on){if(LVB.cv&&LVB.cv.style.display!=='none'){LVB.cv.style.display='none'}LVB.pkp=-2;return}
   const g=lvbPadCtx();if(LVB.cv.style.display==='none')LVB.cv.style.display='';const w=arr.width/((window.devicePixelRatio||1)*ZOOM),h=arr.height/((window.devicePixelRatio||1)*ZOOM);g.clearRect(0,0,w,h);
   const G=lvbGrid(),ph=lvbPh(),kp=ph>=0?Math.floor(ph/G.sb):-1,base=lvbBase();g.save();g.beginPath();g.rect(X0,AY,arrW,h-AY);g.clip();
-  lvbRows((t,y,_h)=>{if(y>h||y+_h<AY)return;for(let k=0;k<8;k++)lvbPad(g,t,y,_h,k,G,k===kp?ph:-1,base)});g.restore();lvbTitle(g);LVB.pkp=kp;LVB.G=G}
+  lvbRows((t,y,_h)=>{if(y>h||y+_h<AY)return;for(let k=0;k<8;k++)lvbPad(g,t,y,_h,k,G,k===kp?ph:-1,base)});lvbSelDraw(g,h);g.restore();lvbTitle(g);LVB.pkp=kp;LVB.G=G}
+/* the selection on top of the pads: selected clips outlined, the right-drag marquee box or time range (task RSL) */
+function lvbSelDraw(g,h){const sel=new Set(SELCS);if(selC)sel.add(selC);g.lineWidth=1.5;g.strokeStyle='rgba(255,255,255,.9)';
+  if(sel.size)S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;for(const c of t.clips){if(!sel.has(c.id))continue;const G=clipGeom(i,c);if(G.y>h||G.y+G.h<AY)continue;g.strokeRect(G.x+.75,G.y+.75,Math.max(1,G.w-1.5),Math.max(1,G.h-1.5))}});
+  const R=typeof RS!=='undefined'?RS:null;if(R&&!R.fake&&R.rect){const q=R.rect;g.fillStyle='rgba(120,170,255,.14)';g.fillRect(q.x0,q.y0,q.x1-q.x0,q.y1-q.y0);g.strokeStyle='rgba(150,190,255,.95)';g.lineWidth=1;g.strokeRect(q.x0+.5,q.y0+.5,q.x1-q.x0-1,q.y1-q.y0-1)}
+  else if(typeof SELR==='object'&&SELR){const x0=X0+(SELR.b0-V.x)*V.ppb,x1=X0+(SELR.b1-V.x)*V.ppb,r0=Math.min(SELR.r0,SELR.r1),r1=Math.max(SELR.r0,SELR.r1),t0=S.tracks[r0],t1=S.tracks[r1];if(t0&&t1){const y0=AY+TRY[r0]-V.y,y1=AY+TRY[r1]-V.y+lgzTh(t1);g.fillStyle='rgba(120,170,255,.16)';g.fillRect(x0,y0,x1-x0,y1-y0)}}}
 /* while playing: only the playing column (and the one it just left) */
 function lvbPadCol(){if(!lvbPadsOn()||!LVB.cv||LVB.pkp===-2)return;const now=performance.now();if(now-(LVB.pt||0)<32)return;LVB.pt=now;
   const G=LVB.G||lvbGrid(),ph=lvbPh(),kp=ph>=0?Math.floor(ph/G.sb):-1,g=lvbPadCtx(),h=arr.height/((window.devicePixelRatio||1)*ZOOM),base=lvbBase();
@@ -175,11 +182,8 @@ function lvbTap(t,k){const G=lvbGrid();if(k>=G.cnt)return false;const a=k*G.sb,b
   const src=lvbSrc(t);if(!src){toast('Nothing to put in yet: add or select a clip on '+t.name+' first.');return false}pushUndo();
   const L=src.len>0?src.len:G.sb,mk=(st,len)=>{const n=JSON.parse(JSON.stringify(src));n.id=rid();delete n.link;delete n.rg;delete n.rgL;delete n.rgO;n.start=st;n.len=len;if(!n.notes&&src.notes==null)n.off=src.off||0;t.clips.push(n);return n};
   if(L<=b-a+1e-6){for(let p=a;p<b-1e-6;p+=L)mk(p,Math.min(L,b-p))}else mk(a,Math.min(L,G.E-a));changed(false);return true}
-/* pointer: a tap on a pad in the pads look; nothing else of the arrangement sees it */
-function lvbHit(e){if(!lvbPadsOn()||e.target!==arr)return null;const r=arr.getBoundingClientRect(),z=ZOOM,x=(e.clientX-r.left)/z,y=(e.clientY-r.top)/z;if(x<X0||x>X0+arrW||y<AY)return null;
-  const G=lvbGrid(),k=Math.floor((x-X0)/V.ppb/G.sb+V.x/G.sb);if(k<0||k>=8)return null;const yy=y-AY+V.y;let hit=null;
-  S.tracks.forEach((t,i)=>{if(hit||HIDT.has(t))return;if(yy>=TRY[i]&&yy<TRY[i]+lgzTh(t))hit=t});return hit?{t:hit,k}:null}
-addEventListener('pointerdown',e=>{if(e.button!==0)return;const H=lvbHit(e);if(!H)return;e.preventDefault();e.stopImmediatePropagation();if(lvbTap(H.t,H.k))try{selT=H.t.id}catch(x){}},true);
-for(const ev of['dblclick','click','pointerup'])addEventListener(ev,e=>{if(lvbHit(e)){e.stopImmediatePropagation();if(ev==='dblclick')e.preventDefault()}},true);
+/* pointer (Ilja 16 Dec 04:53): the pads never catch the mouse. Clicks, drags, right-drag select, drops and double-clicks go to the
+   arrangement under them as in the song (double-click an empty row = new MIDI clip / sample picker, drag clips in), and the pads follow the
+   clips. lvbTap stays for controllers (Push mirror, stage 2c). */
 window.LVB_HOOKS={tap:lvbTap,grid:lvbGrid,pads:lvbPadsOn,padAll:lvbPadAll,st:LVB,on:lvbOn,view:lvbView,sync:lvbSync,setLen:lvbSetLen,beats:lvbBeats,step:lvbStep,copy:lvbCopy,double:lvbDouble,act:()=>{}};
 /* ===== end task LVB ===== */
