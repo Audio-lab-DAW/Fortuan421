@@ -8690,7 +8690,9 @@ const cloneFx=f=>({...JSON.parse(JSON.stringify(f)),id:rid()});
 function fxMenu(x,y,t,f){const i=t.fx.indexOf(f);openMenu(x,y,[{head:FXDEF[f.type].name+' · '+t.name},{label:f.on?'Turn off':'Turn on',crow:'pow',crowL:f.on?'Turn off':'Turn on',on:!!f.on,act:()=>{pushUndo();f.on=!f.on;mabFx(f,()=>agOnly(()=>{changed(true);renderMixer()}))}},{label:'Copy device',crow:'copy',crowL:'Copy',sub:'With all its settings',act:()=>{DEVCLIP=cloneFx(f);toast(FXDEF[f.type].name+' copied. Right-click another track\'s devices or mixer slots to paste.')}},
   {label:'Paste after this',crow:'paste',crowL:'Paste',dis:!DEVCLIP,act:()=>{pushUndo();t.fx.splice(i+1,0,cloneFx(DEVCLIP));changed(true);renderMixer()}},{label:'Duplicate',crow:'dup',crowL:'Duplicate',act:()=>{pushUndo();t.fx.splice(i+1,0,cloneFx(f));changed(true);renderMixer()}},'-',{label:'Delete',danger:1,crow:'del',crowL:'Delete',act:()=>{pushUndo();t.fx.splice(i,1);changed(true);renderMixer()}}])}
 function chainMenu(x,y,t){openMenu(x,y,[{head:'Devices · '+t.name},{label:'Paste device',dis:!DEVCLIP,sub:DEVCLIP?FXDEF[DEVCLIP.type].name:'Copy a device first',act:()=>{pushUndo();t.fx.push(cloneFx(DEVCLIP));changed(true);renderMixer()}},'-',{head:'Add effect'},...Object.entries(FXDEF).map(([k,d])=>({label:d.name,act:()=>{pushUndo();t.fx.push(mkFx(k));changed(true);renderMixer()}}))])}
-fxin.addEventListener('contextmenu',e=>{const t=curT();if(!t)return;const d=e.target.closest('.dev[data-d=fx]');e.preventDefault();e.stopPropagation();const z=ZOOM;if(d){const f=t.fx.find(q=>q.id===d.dataset.id);if(f)fxMenu(e.clientX/z,e.clientY/z,t,f)}else chainMenu(e.clientX/z,e.clientY/z,t)});
+fxin.addEventListener('contextmenu',e=>{const t=curT();if(!t)return;const d=e.target.closest('.dev[data-d=fx]');e.preventDefault();e.stopPropagation();const z=ZOOM;if(d){const f=t.fx.find(q=>q.id===d.dataset.id);if(f)fxMenu(e.clientX/z,e.clientY/z,t,f)}else devAreaMenu(e.clientX/z,e.clientY/z,t)});
+/* Ilja 16 Dec: right-click on an instrument or the empty devices area no longer opens the big Add-effect grid (#mfg) on top of the browser; a small menu instead, Add effect goes to the same effects browser as the ＋ Add effect button */
+function devAreaMenu(x,y,t){openMenu(x,y,[{head:'Devices · '+t.name},{label:'Add effect…',act:()=>openFxBrowser(t)},{label:'Paste device',dis:!DEVCLIP,sub:DEVCLIP?FXDEF[DEVCLIP.type].name:'Copy a device first',act:()=>{pushUndo();t.fx.push(cloneFx(DEVCLIP));changed(true);try{renderMixer()}catch(e){}try{renderFx()}catch(e){}}}])}
 
 /* devices: drag the bar out to make a window, drag the window back onto the bar's place to dock */
 let FXZONE=null;
@@ -9375,7 +9377,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.712',BUILD='16 December 2026';
+const VERSION='1.713',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
