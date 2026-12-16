@@ -39,7 +39,9 @@ function picLeave(){if(!PIC.on)return;PIC.on=false;const el=$('#pr');el.classLis
   PR.y-=PIC.cut;PIC.cut=0;if(PIC.rhS){PR.y=PR.y*PIC.rhS/PR.rh;PR.rh=PIC.rhS;PIC.rhS=0}PIC.th0=0;picLoop(null);const sv=PIC.sv;PIC.sv=null;PIC.c=null;PIC.t=null;PIC.pick.clear();PIC.pickA.clear();PIC.hu=0;PIC.hr=0;PIC.k='';
   if(sv){V.x=sv.x;V.ppb=sv.ppb;V.y=sv.y}try{layoutRows();renderHeaders();picHdr()}catch(e){}if(typeof UVT==='object')UVT.force=1;try{changed(false)}catch(e){}dirty=true}
 /* place the piano roll over the clip's row: it spans the whole grid width, so a sideways scroll or zoom only moves PR.x/PR.ppb */
-function picSync(){if(!PIC.on)return;if(!PR.open){picLeave();return}const c=PIC.c,i=picTi(),o=prClip();if(i<0||!o||o.c!==c||!picCvOk()){const e=$('#pr');if(e&&PR.open)closePR();else picLeave();return}
+/* PIC 17 (Ilja 04:23): undo/redo rebuild the song objects; follow the same clip and track by id instead of leaving */
+function picRebind(){if(!PIC.on||!PIC.c)return;const o=prClip();if(o&&o.c.id===PIC.c.id&&(o.c!==PIC.c||o.t!==PIC.t)){PIC.c=o.c;PIC.t=o.t;PIC.k='';try{layoutRows();renderHeaders()}catch(e){}}}
+function picSync(){if(!PIC.on)return;if(!PR.open){picLeave();return}picRebind();const c=PIC.c,i=picTi(),o=prClip();if(i<0||!o||o.c!==c||!picCvOk()){const e=$('#pr');if(e&&PR.open)closePR();else picLeave();return}
   const el=$('#pr'),z=ZOOM||1,rk=[arrW,laneH,z,innerWidth,innerHeight,AY].join('|');if(PIC.rk!==rk||!PIC.r){PIC.rk=rk;PIC.r=arr.getBoundingClientRect();PIC.vb=picVisBot()}
   /* PIC 5 (Ilja 02:38): the box is exactly the clip's body under its own header, at every zoom and scroll; the keys sit inside on
      the left, so the clip's visible beats are spread over the room right of them */
