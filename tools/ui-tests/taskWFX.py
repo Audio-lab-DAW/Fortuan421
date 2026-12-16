@@ -189,6 +189,9 @@ with sync_playwright() as p:
   pg.mouse.move(sx(xb(r['og']+6)),ym);pg.mouse.down();pg.mouse.move(sx(xb(r['og']+6.5)),ym,steps=6);pg.mouse.up();pg.wait_for_timeout(300)
   ck('stage 19: dragging one picked marker slides all three',ev("JSON.stringify(WZ.c.warp.pts.map(q=>+q.b.toFixed(2)))")=='[0,2,4.5,6.5,8.5,10,16]')
   ev("WZ.sel.clear();UI.wzSnap=''")
+  # stage 21: a grid snap lands only on its grid (never on another track's hit between the lines); one panel under the bar
+  ck('stage 21: Snap 1/4 puts a marker dragged to 6.02 on 6, 1/16 triplets on 6',ev("(()=>{const c=WZ.c,og=c.start-c.off,o=UI.wzSnap;UI.wzSnap='1';const a=wzSnapB(c,og+6.02,{},og);UI.wzSnap='t16';const b=wzSnapB(c,og+6.04,{},og);UI.wzSnap=o;return Math.abs(a-6)<1e-9&&Math.abs(b-6)<1e-9})()"))
+  ev("wfxQAOpen&&wfxQAOpen()");ev("wzHpOpen(WZ.c)");ck('stage 21: opening Sensitivity closes Amount',ev("!(WFX.qa&&!WFX.qa.hidden)&&wfxHpOn()"));ev("wzHpClose()")
   # stage 20: the markers on the clip are exactly the hits at the current sensitivity, both ways, also after the group rebuilt them
   ev("(()=>{const c=WZ.c;c.warp.on=true;c.warp.pts=warpDefault(c);c.warp.hf=0;c.warp.hfb=[];if(wfxHpOn())wzHpClose();changed(false)})()");pg.wait_for_timeout(600)
   ev("wzBarAct('hits')");pg.wait_for_timeout(600);ok20=True;seen=[]
