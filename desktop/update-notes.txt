@@ -35,3 +35,4 @@ v1.630: piano roll inside the clip now stays inside the clip: keys, notes and ve
 v1.631: piano roll inside the clip: the track's own height handles now resize only that track and the normal way round (bottom edge down = taller)
 v1.632: piano roll inside the clip is exactly the clip at every zoom (keys inside, the clip's own header on top), no separate resize, arrangement theme colours, velocity lane hidden the first time, no glow texture in its bar; Generate / Quantize / Voice windows stay on screen
 1.633: piano roll in the clip: keys just left of the clip, notes line up with the arrangement; ✕ really leaves; warp closes it
+v1.634: zoom in the warp view is the normal zoom (time and track height together); the warped clip is cropped, never squished

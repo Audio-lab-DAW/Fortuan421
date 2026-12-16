@@ -4,7 +4,7 @@
 # 2. after it opened, a small zoom-in bounce does not leave it (lock + threshold); a real zoom-in does
 # 3. right after leaving, zooming out does not open it again at once (cool-down)
 # 4. a notched mouse wheel (eased) still opens it about one notch past the far end
-# 5. warp view: zoom is time only, zooming out is held softly (the clip stays in view), never the overview; zooming in answers at once
+# 5. warp view: zoom is time and height together (task WFX 25, Ilja 16 Dec 02:45; was time only), zooming out is held softly (the clip stays in view), never the overview; zooming in answers at once
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
 src=sys.argv[1] if len(sys.argv)>1 else 'index.html';site='/tmp/ovzt/site';os.makedirs(site,exist_ok=True)
@@ -69,7 +69,7 @@ with sync_playwright() as p:
   ck('pointer is over the arrangement',ev("document.elementFromPoint(%f,%f)===arr"%(r[0],r[1])))
   s0=st();pinch(8,10);s1=st()
   ck('warp: zooming out answers at full speed at first',s1['ppb']<s0['ppb']*.55,(s0['ppb'],s1['ppb']))
-  ck('warp: zoom is time only',abs(s1['th']-s0['th'])<.01)
+  ck('warp: zoom is time and height together (task WFX 25)',s1['th']<s0['th']-.01)
   pinch(8,150);s2=st()
   ck('warp: never the overview, warp stays open',(not s2['ov']) and s2['wz'])
   ck('warp: held softly, the clip stays in view',s2['ppb']>=s2['fit']*.219 and s2['ppb']<s2['fit']*.3,(s2['ppb'],s2['fit']))
