@@ -27,3 +27,9 @@ Ilja 15 Dec 2026. Research + stages: docs/clips/clip-view-plan.md.
 
 ## Next
 Stage 2 leftovers: Repeat mode, scene tempo, gate on Push pads. Stage 3 leftovers: audio takes, record on scene launch. Left: Repeat mode, scene tempo, gate on pads, audio takes, record on scene launch, Launchpad box, Mac app e2e.
+
+## Task VTG (v1.619, Ilja 16 Dec)
+- The transport switch `.clvSw` with three buttons is gone. Two toggles `#clvTg` (data-t clip / arr, in #main, z 13) like Bitwig: Clips + Arrangement = 'both', one alone = 'clips' / 'arr', the last lit one cannot be turned off (`clvTgSet`). UI.clvV keeps the same values.
+- Band: `window.CLVB` (22 px) is added to AY at the five `RUL+SECH+TMPH()` sites (clv_edit.py). The toggles sit in the Tracks row (the "Tracks" word is removed, `clvCapWord`), placed by `CLV_HOOKS.pos` only when hdrin's top changes. `#bSecs` moved into #main right above them (strip row when shown, ruler row when not).
+- Collapse every track = 20 px rows (was 12). Look keyed to `#hdrin.nano` with 9 ids (the header CSS is a specificity race): name + M / S / arm + meter, no icon / picture / volume.
+- Test: tools/ui-tests/taskVTG.py (45 checks, DPR 1/1.25/1.5/2, sizes 80/125/150 %).

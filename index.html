@@ -6996,7 +6996,7 @@ function lglGrid(g,o,w,h){if(UI.lglGrid===false){dsA1Bands(g,o);dsA1Lines(g,o);r
 /* ==/DSA1-js== */
 function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   if(phOnly&&ARRC&&ARRWH===arr.width+'x'+arr.height&&!(REC.on&&ltRecFull())){const g=arr.getContext('2d'),d=window.devicePixelRatio||1,z=ZOOM;g.setTransform(1,0,0,1,0,0);g.drawImage(ARRC,0,0);g.setTransform(d*z,0,0,d*z,0,0);const ww=arr.width/(d*z);arrPH(g,ww,arr.height/(d*z));tmFlag(X0+(curDisp()-V.x)*V.ppb+phCfg().w/2,ww);return}
-  const{g,w,h}=fit(arr);X0=UI.tracksRight?0:HDRW;paDockH();/* task PA 2 */AY=TY+RUL+SECH+TMPH();arrW=Math.max(10,w-HDRW);laneH=Math.max(40,h-AY-BY);
+  const{g,w,h}=fit(arr);X0=UI.tracksRight?0:HDRW;paDockH();/* task PA 2 */AY=TY+RUL+SECH+TMPH()+(window.CLVB||0);arrW=Math.max(10,w-HDRW);laneH=Math.max(40,h-AY-BY);
   if(!initFit&&w>HDRW+10){V.ppb=arrW/(loopEnd()+8);initFit=true}
   clampV();
   g.fillStyle=TH.bg;g.fillRect(0,0,w,h);
@@ -7018,7 +7018,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   drawLoopRuler(g,w);odkRuler(g,w);/* task ODK */arvBtn(g,w);/* task ARV */
   g.save();uvGridClip(g,w,h);/* task UV H19 part 1: the section bar and the ruler numbers start at the grid edge */
   {const sy=TY+RUL;SECTXT.length=0;g.fillStyle=TH.bg;g.fillRect(0,sy,w,SECH);g.fillStyle='rgba(255,255,255,.09)';if(SECH)g.fillRect(0,sy+SECH-1,w,1);const secs=S.sections||[];
-    if(!secs.length){g.fillStyle='rgba(255,255,255,.28)';g.font='10px Inter,system-ui,sans-serif';g.fillText('Drag here to mark a section (intro, drop…)',X0+10,sy+13)}
+    if(!secs.length&&SECH){g.fillStyle='rgba(255,255,255,.28)';g.font='10px Inter,system-ui,sans-serif';g.fillText('Drag here to mark a section (intro, drop…)',X0+10,sy+13)}
     for(const sc of secs){const ss=PREVMAP&&!PREVT?PREVMAP(sc.start):sc.start,x1=X0+(ss-V.x)*V.ppb,x2=x1+sc.len*V.ppb;const drg=ad&&ad.k==='sec'&&ad.sc===sc&&ad.moved&&ad.mode==='move';if(drg){g.save();g.globalAlpha=.55}if(x2<0||x1>w)continue;const lr=S.loopRange&&S.loopRange.a===sc.start&&S.loopRange.b===sc.start+sc.len;
       rr(g,x1+1,sy+3,x2-x1-2,SECH-6,3);g.fillStyle=sc.color;g.globalAlpha=lr?.55:.26;g.fill();g.globalAlpha=lr?1:.7;g.strokeStyle=sc.color;g.lineWidth=1;g.stroke();g.globalAlpha=1;g.fillStyle=sc.color;g.fillRect(x1+1,sy+3,2.5,SECH-6);if(lr){g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=1;g.stroke()}
       SECTXT.push([x1,x2,sc.name,lr]);if(drg){g.restore();g.strokeStyle='#fff';g.lineWidth=1.5;rr(g,x1+1,sy+2,x2-x1-2,SECH-4,4);g.stroke()}}
@@ -7032,7 +7032,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   if(CUTFX){const a=performance.now()-CUTFX.t;if(a>=320)CUTFX=null;else{const p=Math.min(1,a/160),y1=AY+TRY[CUTFX.r0]-V.y,y2=AY+TRY[CUTFX.r1]+lgzTh(CUTFX.r1)-V.y,xx=Math.round(X0+(CUTFX.b-V.x)*V.ppb)+.5,ye=y1+(y2-y1)*p;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();g.globalAlpha=1-a/320;g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.moveTo(xx,y1);g.lineTo(xx,ye);g.stroke();g.fillStyle='#fff';g.fillRect(xx-2,ye-3,4,6);g.restore();dirty=true}}
   thUnder(g,w,h);if(play.on&&UI.follow&&(UI.followMode==='center'||UI.followMode==='stay'))ARRWH=null;else arrSnap();arrPH(g,w,h);tmFlag(X0+(curDisp()-V.x)*V.ppb+phCfg().w/2,w);clipCacheSweep();
   const hc=paDomQ(document,'#hdrcol');paSet(hc,'top',TY+'px');/* task PA 3 */{const capH=18,top0=(AY-TY)-capH-V.y,ch=ascHcH(hc,h),nT=S.tracks.length,bot=(AY-TY)-V.y+ascAddY(),gt0=(AY-TY)-capH,gt=clamp(top0+capH,0,ch),gb=clamp(Math.min(bot,(AY-TY)-V.y+TOTH),0,Math.max(0,ch-(BY||0)))/* the header glass stops where the device panel begins: glass under glass means both are recalculated and each change in one drags the other along */,gl=paDomQ(document,'#hglass'),cp=paDomQ(hc,'.cap');paSet(gl,'top',gt+'px');paSet(gl,'height',Math.max(0,gb-gt)+'px');paSet(gl,'display',gb-gt>1?'':'none');HGR.t=TY+gt;HGR.b=TY+gb;HGR.on=gb-gt>1;try{if(GB.on)gbClip()}catch(e){}paSet(cp,'top',top0+'px');const hid=top0+capH<=0;paSet(cp,'display',hid?'none':'');paSet(cp,'clip-path',top0<0?`inset(${-top0}px 0 0 0)`:'')}
-  {const tp=(AY-TY)+'px';if(hdrin.style.top!==tp)hdrin.style.top=tp}  {const dp=(window.devicePixelRatio||1)*ZOOM;paSet(hdrin,'transform',`translate3d(0,${(-Math.round(V.y*dp)/dp).toFixed(3)}px,0)`)}if(!(UV&&UV.hold&&uvHdrPose())){/* UV-1 (S13): laid out at rest only */paSet(hdrin,'--th',V.th+'px');lgzHdr();{const m=mshOf();paSet(hdrin,'--msh',m+'px');{const mh=paDomQ(hdrin,'.mhdr');if(mh)paSet(mh,'top',(TOTH+MSY0)+'px')}hdrin.classList.toggle('mcomp',m<64);hdrin.classList.toggle('mtiny',m<38)}paSet(hdrin,'--lh',LH+'px');paSet(hdrin,'--mh',Math.max(4,V.th-7)+'px');hdrin.classList.toggle('big',V.th>=92);hdrin.classList.toggle('lh2',LH>=28);hdrin.classList.toggle('huge',V.th>=150);hdrin.classList.toggle('small',V.th<70);hdrin.classList.toggle('noaut',V.th<88);hdrin.classList.toggle('tiny',V.th<46);hdrin.classList.toggle('micro',V.th<28);hdrin.classList.toggle('nano',V.th<21);}if(UI.collAll&&Math.abs(V.th-(UI.collTh||0))>3)UI.collAll=false;{const b=document.getElementById('bColl');if(b){const c=!!UI.collAll;if(b.classList.contains('on')!==c)b.classList.toggle('on',c)}}
+  {const tp=(AY-TY)+'px';if(hdrin.style.top!==tp){hdrin.style.top=tp;if(window.CLV_HOOKS)CLV_HOOKS.pos(AY-TY)}}  {const dp=(window.devicePixelRatio||1)*ZOOM;paSet(hdrin,'transform',`translate3d(0,${(-Math.round(V.y*dp)/dp).toFixed(3)}px,0)`)}if(!(UV&&UV.hold&&uvHdrPose())){/* UV-1 (S13): laid out at rest only */paSet(hdrin,'--th',V.th+'px');lgzHdr();{const m=mshOf();paSet(hdrin,'--msh',m+'px');{const mh=paDomQ(hdrin,'.mhdr');if(mh)paSet(mh,'top',(TOTH+MSY0)+'px')}hdrin.classList.toggle('mcomp',m<64);hdrin.classList.toggle('mtiny',m<38)}paSet(hdrin,'--lh',LH+'px');paSet(hdrin,'--mh',Math.max(4,V.th-7)+'px');hdrin.classList.toggle('big',V.th>=92);hdrin.classList.toggle('lh2',LH>=28);hdrin.classList.toggle('huge',V.th>=150);hdrin.classList.toggle('small',V.th<70);hdrin.classList.toggle('noaut',V.th<88);hdrin.classList.toggle('tiny',V.th<46);hdrin.classList.toggle('micro',V.th<28);hdrin.classList.toggle('nano',V.th<21);}if(UI.collAll&&Math.abs(V.th-(UI.collTh||0))>3)UI.collAll=false;{const b=document.getElementById('bColl');if(b){const c=!!UI.collAll;if(b.classList.contains('on')!==c)b.classList.toggle('on',c)}}
 }
 
 function mapSongEnd(){let e=0;for(const t of S.tracks)for(const c of t.clips)e=Math.max(e,c.start+c.len);return Math.ceil(e)}
@@ -9272,7 +9272,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.618',BUILD='16 December 2026';
+const VERSION='1.619',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -11098,7 +11098,7 @@ function lfFollowEase(ox){if(!LFF)return;const now=performance.now();if(!UI.foll
 /* the same glide for a jump to the playhead */
 function lfGlide(to){const from=V.x,t0=performance.now(),step=()=>{const p=Math.min(1,(performance.now()-t0)/200);V.x=from+(to-from)*(1-Math.pow(1-p,3));if(p>=1){V.x=to;clampV()}dirty=true;if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
 function setFollow(on,mode){if(on&&(!UI.follow||(mode&&mode!==UI.followMode)))LFF={d:null,off:0,t0:0};UI.follow=on;if(mode)UI.followMode=mode;saveUI();syncSettings();dirty=true}
-function collapseAll(){const old=V.th;if(UI.collAll){V.th=UI.collPrev||76;UI.collAll=false}else{UI.collPrev=old>40?old:76;V.th=12;UI.collAll=true}clampV();if(UI.collAll)UI.collTh=V.th;V.y=V.y/old*V.th;clampV();dirty=true;saveUI();syncColl()}
+function collapseAll(){const old=V.th;if(UI.collAll){V.th=UI.collPrev||76;UI.collAll=false}else{UI.collPrev=old>40?old:76;V.th=20;UI.collAll=true}clampV();if(UI.collAll)UI.collTh=V.th;V.y=V.y/old*V.th;clampV();dirty=true;saveUI();syncColl()}
 let AUTPREV=null,AUTHID=null;
 function autoAllToggle(mode){
   if(mode==='hide'){if(AUTHID){for(const t of S.tracks)t.lanes=AUTHID[t.id]||[];AUTHID=null;AUTPREV=null}else{AUTHID={};for(const t of S.tracks){AUTHID[t.id]=(t.lanes||[]).slice();t.lanes=[]}AUTPREV=null}renderHeaders();dirty=true;syncAut();return}
@@ -15534,7 +15534,7 @@ function ovwPH(g,w,h){const px=OVW.xo+curDisp()*OVW.pe,cw=HDRW+(OVW.HW-HDRW)*OVW
   if(px<x0-1||px>x1+1)return;g.fillStyle='#3ecf8e';g.fillRect(px,TY,1.5,h-TY);g.beginPath();g.moveTo(px-5,TY);g.lineTo(px+6,TY);g.lineTo(px+.75,TY+7);g.fill()}
 function ovwPaint(g,w,h,e){
   const G=ovwGeo(),m=(a,b)=>a+(b-a)*e,right=G.right,cw=m(HDRW,G.HW),cx=right?w-cw:0,Xc=right?0:cw,aw=w-cw;
-  const Xn=right?0:HDRW,AYn=TY+RUL+SECH+TMPH(),top=m(AYn,G.AY),pe=m(V.ppb,G.ppb),xo=m(Xn-V.x*V.ppb,G.X-G.x*G.ppb),xOf=b=>xo+b*pe,snapY=e>=1;
+  const Xn=right?0:HDRW,AYn=TY+RUL+SECH+TMPH()+(window.CLVB||0),top=m(AYn,G.AY),pe=m(V.ppb,G.ppb),xo=m(Xn-V.x*V.ppb,G.X-G.x*G.ppb),xOf=b=>xo+b*pe,snapY=e>=1;
   OVW.xo=xo;OVW.pe=pe;
   g.fillStyle=TH.bg;g.fillRect(0,0,w,h);g.fillStyle=`rgba(1,2,9,${(.5*e).toFixed(3)})`;g.fillRect(0,0,w,h);
   const R=[];for(let j=0;j<G.n;j++){const i=G.vis[j],t=S.tracks[i];let y=m(AYn+(TRY[i]||0)-V.y,G.AY+j*G.rh-G.y),y2=y+m(V.th,G.rh);if(snapY){y=Math.round(y);y2=Math.round(y2)}if(y>h||y2<top)continue;R.push({t,y,hh:y2-y,j})}
@@ -15613,7 +15613,7 @@ function ovwEnter(){if(OVW.on)return;const L=ovwEl();for(const k of['arr','arrv'
   toastOnce('ovw','Overview: the whole song. Double-click a spot to zoom in there, or press Esc to go back.')}
 function ovwLeave(p,mode){if(!OVW.on)return;const sv=OVW.sv||{x:V.x,y:V.y,ppb:V.ppb,th:V.th},H=p?ovwAt(p):null;for(const k of['ovw','ovwx','ovwy'])SZ.delete(k);
   V.ppb=sv.ppb;V.th=sv.th;V.x=sv.x;V.y=sv.y;let NP=null;if(H){/* zooming in leaves at the overview's own scale (one fluid zoom); a double-click zooms in twice as far */const k=mode==='zoom'?1:6/* live fix (6 Dec, the user): a double-click zooms in much further */,kt=mode==='zoom'?1:3;NP={ppb:clamp(H.G.ppb*k,Math.min(sv.ppb,ovwPpbMin()),600),th:Math.max(OVW.thMin||V.th,H.G.rh*kt)};V.ppb=NP.ppb;V.th=NP.th}
-  if(H){const Xn=UI.tracksRight?0:HDRW,AYn=TY+RUL+SECH+TMPH();layoutRows();V.x=H.b-(p.x-Xn)/V.ppb;
+  if(H){const Xn=UI.tracksRight?0:HDRW,AYn=TY+RUL+SECH+TMPH()+(window.CLVB||0);layoutRows();V.x=H.b-(p.x-Xn)/V.ppb;
     if(H.zone!=='top'&&H.G.n){const j=clamp(H.j,0,H.G.n-1),fr=clamp(H.rf-j,0,1);V.y=(TRY[H.G.vis[j]]||0)+fr*V.th-(p.y-AYn)}}
   clampV();V.ppb=NP?NP.ppb:sv.ppb;V.th=NP?NP.th:sv.th;OVW.on=false;OVZ.leftT=performance.now();OVZ.n.leave++;OVW.d=null;OVW.out=0;OVW.outL=0;OVW.acc=0;OVW.limT=0;document.body.classList.remove('ovw');const L=document.getElementById('ovwL');if(L)L.style.display='';
   ARRWH=null;try{ovwBase(false)}catch(err){console.error(err)}OVW.snap=ARRC&&ARRWH===arr.width+'x'+arr.height?snapTo(ARRC,null):null;
@@ -20778,7 +20778,7 @@ function ovwPpbMin(){try{return Math.min(arrW/(mapLen()-MAPL())*.55,600)}catch(e
 {const _g=ovwGeo;ovwGeo=function(){const want=OVW.y,G=_g.apply(this,arguments);if(OVW.th0==null)return G;
   const lo=-Math.max(0,G.ah-G.rh),hi=Math.max(0,(G.n-1)*G.rh),y=clamp(want==null||!isFinite(want)?G.y:want,lo,hi);OVW.y=y;G.y=y;return G}}
 {const _e=ovwEnter;ovwEnter=function(){if(OVW.on)return;const sv={x:V.x,y:V.y,ppb:V.ppb,th:V.th};OVW.th0=null;OVW.z0=0;const r=_e.apply(this,arguments);
-  try{OVW.z0=OVW.z;OVW.ZMAX=OVW.z;OVW.zmin=Math.min(OVW.zmin||1,OVW.z);OVW.th0=sv.th;const G=ovwGeo(),AYn=TY+RUL+SECH+TMPH();let j0=0;
+  try{OVW.z0=OVW.z;OVW.ZMAX=OVW.z;OVW.zmin=Math.min(OVW.zmin||1,OVW.z);OVW.th0=sv.th;const G=ovwGeo(),AYn=TY+RUL+SECH+TMPH()+(window.CLVB||0);let j0=0;
     for(let j=0;j<G.n;j++){const ti=G.vis[j];if((TRY[ti]||0)-sv.y+sv.th>0){j0=j;break}}
     if(G.n){const ys=AYn+(TRY[G.vis[j0]]||0)-sv.y;OVW.y=G.AY+j0*G.rh-ys;ovwGeo()}
     /* live fix: zoom out much further, more with many tracks: at the smallest, every track fits the height with room around it (100 tracks included) */
@@ -38243,7 +38243,7 @@ function uvArea(rs){let a=0;for(const r of rs)a+=r[2]*r[3];return a}
 function uvDedup(rs){const k=new Set(),o=[];for(const r of rs){const s=r.join(',');if(!k.has(s)){k.add(s);o.push(r)}}return o}
 /* decide, before lane A's drawArr paints: full, shift (the view moved) or edit (clips changed); sets the clip region for the last two */
 function uvPrep(){const UAL=uvATake();UVT.last={mode:'full',dx:0,dy:0,rects:null};
-  DPX=(window.devicePixelRatio||1)*ZOOM;const{g,w,h}=fit(arr);X0=UI.tracksRight?0:HDRW;paDockH();/* task PA 2 */AY=TY+RUL+SECH+TMPH();arrW=Math.max(10,w-HDRW);laneH=Math.max(40,h-AY-BY);
+  DPX=(window.devicePixelRatio||1)*ZOOM;const{g,w,h}=fit(arr);X0=UI.tracksRight?0:HDRW;paDockH();/* task PA 2 */AY=TY+RUL+SECH+TMPH()+(window.CLVB||0);arrW=Math.max(10,w-HDRW);laneH=Math.max(40,h-AY-BY);
   if(!initFit){UVT.why='fit';return null}clampV();layoutRows();
   if(paFollowMoves()){UVT.why='follow';UVT.force=0;UVT.next=null;return null}/* task PA 1: refused below anyway; no signature, no clip list */
   const D=(window.devicePixelRatio||1)*ZOOM,W=arr.width,H=arr.height,sig=uvSig(w,h),cl=uvClips(w,h,V.x,V.y),pre={X0,AY,TY,BY,arrW,w,h};
@@ -78285,7 +78285,7 @@ FTL8.subs.push(()=>{if(!CVP.on||!play.on)return;for(const z of FTL8B.st.values()
 {const st=document.createElement('style');st.textContent='#bPlay.cvp{outline:1.5px solid rgba(255,210,122,.9);outline-offset:-3px}';document.head.appendChild(st)}
 window.CVP_HOOKS={st:CVP,enter:cvpEnter,leave:cvpLeave,song:cvpSong,anchor:cvpAnchor};
 /* ===== end task CVP ===== */
-/* v1.584 (task CLV, Ilja 15 Dec 2026): Clip view and arrangement-only view. Plan and research: docs/clips/clip-view-plan.md.
+/* v1.619 (task CLV, Ilja 15 Dec 2026): Clip view and arrangement-only view. Plan and research: docs/clips/clip-view-plan.md.
    A small switch on the transport bar picks the view: Arrangement (the song only: no loop dock, no clip dock), Both (the arrangement
    with the loop dock, as before) or Clips (a full clip grid in place of the arrangement, like Ableton's Session view: tracks are columns,
    scenes are rows). Tab toggles Clips and the last arrangement view. The grid shows the clip launcher's slots (S.ses, task FT-F8), so docked
@@ -78305,17 +78305,75 @@ function clvSetView(v){if(!clvOn())return false;v=v==='arr'||v==='clips'?v:'both
 function clvApply(){const m=document.getElementById('main');if(!m)return;const on=clvView()==='clips';
   if(on){clvBuild();CLV.el.hidden=false;m.classList.add('clvOn');clvInset();CLV.w=0;clvDraw();clvRun()}else if(CLV.el){CLV.el.hidden=true;m.classList.remove('clvOn')}
   document.body.classList.toggle('clvArr',clvView()==='arr');clvSwPaint()}
-/* the view switch on the transport bar */
-function clvSwBuild(){if(CLV.sw||!clvOn())return;const tr=document.getElementById('tr'),mg=tr&&tr.querySelector('.mgrp');if(!tr)return;
-  const d=document.createElement('div');d.className='cb clvSw';d.setAttribute('role','group');d.setAttribute('aria-label','View');
-  const I={arr:'<path d="M2 4.5h8M2 8h12M2 11.5h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/>',
-    both:'<path d="M7 4.5h7M7 8h5M7 11.5h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/><rect x="1.6" y="3.2" width="3.4" height="9.6" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/>',
-    clips:'<g fill="currentColor"><rect x="2" y="2.5" width="5" height="4" rx="1"/><rect x="9" y="2.5" width="5" height="4" rx="1"/><rect x="2" y="9.5" width="5" height="4" rx="1"/><rect x="9" y="9.5" width="5" height="4" rx="1" opacity=".45"/></g>'};
-  const T={arr:'Arrangement only: the song, without the loop dock and clip dock',both:'Arrangement with the loop dock left of the song start',clips:'Clip view: every clip in a grid, tracks across and scenes down. Playing here plays only the clips you launch. Tab switches.'};
-  d.innerHTML=['arr','both','clips'].map(k=>`<button type="button" data-clv="${k}" aria-pressed="false" title="${T[k]}" aria-label="${k==='arr'?'Arrangement only':k==='both'?'Arrangement and loop dock':'Clip view'}"><svg class="ti" viewBox="0 0 16 16" aria-hidden="true">${I[k]}</svg></button>`).join('');
-  d.addEventListener('click',e=>{const b=e.target.closest('[data-clv]');if(b)clvSetView(b.dataset.clv)});
-  if(mg)tr.insertBefore(d,mg);else tr.appendChild(d);CLV.sw=d;clvSwPaint()}
-function clvSwPaint(){const d=CLV.sw;if(!d)return;const v=clvView();for(const b of d.querySelectorAll('[data-clv]')){const on=b.dataset.clv===v;if(b.classList.contains('on')!==on){b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))}}}
+/* task VTG (Ilja 16 Dec 2026): the view switch is two toggles like Bitwig's, Clip (left) and Arrangement (right), at the top of the track
+   header column, left of the song start, in their own band under the ruler and the marker strip. Either one or both can be on, never none:
+   Clip only = 'clips', Arrangement only = 'arr', both = 'both' (UI.clvV keeps the same three values, so saved state needs no change).
+   The marker strip button (#bSecs) sits right above the toggles: in the marker strip's own row when the strip is shown, otherwise in the
+   Tracks row. Nothing here runs per frame: the band is placed only when the arrangement's top (AY) changes (CLV_HOOKS.pos). */
+const CLV_TG={band:22,bh:16,bw:28};
+window.CLVB=clvOn()?CLV_TG.band:0;
+function clvTgSet(k){if(!clvOn())return false;const v=clvView();let c=v!=='arr',a=v!=='clips';if(k==='clip')c=!c;else if(k==='arr')a=!a;else return false;
+  if(!c&&!a){/* both off is not allowed: the last lit toggle stays on */clvSwPaint();const b=CLV.sw&&CLV.sw.querySelector(`[data-t="${k}"]`);if(b){b.classList.remove('nope');void b.offsetWidth;b.classList.add('nope')}return false}
+  return clvSetView(c&&a?'both':c?'clips':'arr')}
+function clvSwBuild(){if(CLV.sw||!clvOn())return;const m=document.getElementById('main');if(!m)return;
+  const st=document.createElement('style');st.textContent=`
+#clvTg{position:absolute;left:8px;top:0;z-index:13;display:flex;gap:3px;height:${CLV_TG.bh}px;pointer-events:auto}
+body.tr-right #clvTg{left:auto;right:8px}
+#clvTg button{width:${CLV_TG.bw}px;height:${CLV_TG.bh}px;min-height:0;padding:0;margin:0;display:grid;place-items:center;border-radius:4px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#7d8190;cursor:pointer;line-height:0}
+#clvTg button:hover{color:#d6d9e2;background:rgba(255,255,255,.09)}
+#clvTg button.on{color:var(--tm-accent,#5b9bff);border-color:rgba(91,155,255,.38);background:rgba(91,155,255,.12)}
+#clvTg button.on:hover{color:#8fbcff}
+#clvTg svg{width:16px;height:12px;display:block}
+#clvTg button.nope{animation:clvNope .22s ease-out}
+@keyframes clvNope{0%,100%{transform:none}30%{transform:translateX(-2px)}65%{transform:translateX(2px)}}
+#main.clvOn>#clvTg{top:8px!important}
+#main.clvOn #clvw .clvB{padding-left:${2*CLV_TG.bw+22}px}
+body.tr-right #main.clvOn #clvw .clvB{padding-left:10px;padding-right:${2*CLV_TG.bw+22}px}
+#main>#bSecs{position:absolute;left:8px;top:0;margin:0;height:16px;width:22px;min-height:0;padding:0;display:flex;align-items:center;justify-content:center;border-radius:3px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:#a9aebb;pointer-events:auto;cursor:pointer;z-index:6}
+#main>#bSecs svg{width:12px;height:12px}
+#main>#bSecs:hover,#main>#bSecs:focus-visible{color:#e4e8f1;background:rgba(255,255,255,.1)}
+#main>#bSecs.on{color:#e8f1ff;border-color:rgba(255,255,255,.22);background:rgba(255,255,255,.08)}
+body.tr-right #main>#bSecs{left:auto;right:8px}
+#main.clvOn>#bSecs{visibility:hidden}
+#hdrcol .cap{padding-left:${2*CLV_TG.bw+19}px!important}
+body.tr-right #hdrcol .cap{padding-left:10px!important;padding-right:${2*CLV_TG.bw+19}px!important}
+#hdrcol .cap #bColl{right:6px!important}#hdrcol .cap #bHcz{right:32px}
+body.tr-right #hdrcol .cap #bColl{right:auto!important;left:6px!important}body.tr-right #hdrcol .cap #bHcz{right:auto;left:32px}
+${clvCollCss()}`;document.head.appendChild(st);
+  const d=document.createElement('div');d.id='clvTg';d.className='clvSw';d.setAttribute('role','group');d.setAttribute('aria-label','View');
+  const I={clip:'<g fill="currentColor"><rect x="1" y="1" width="4" height="4" rx="1"/><rect x="6" y="1" width="4" height="4" rx="1"/><rect x="11" y="1" width="4" height="4" rx="1"/><rect x="1" y="7" width="4" height="4" rx="1"/><rect x="6" y="7" width="4" height="4" rx="1"/><rect x="11" y="7" width="4" height="4" rx="1"/></g>',
+    arr:'<g fill="currentColor"><rect x="1" y="1.5" width="14" height="3.6" rx="1.4"/><rect x="1" y="6.9" width="14" height="3.6" rx="1.4"/></g>'};
+  const T={clip:'Clips: the clip launcher (loop dock). Turn on with Arrangement for both side by side, or alone for clips only. Tab switches.',arr:'Arrangement: the song timeline. Turn on with Clips for both side by side, or alone for the song only.'};
+  d.innerHTML=['clip','arr'].map(k=>`<button type="button" data-t="${k}" aria-pressed="false" title="${T[k]}" aria-label="${k==='clip'?'Clips':'Arrangement'}"><svg viewBox="0 0 16 12" aria-hidden="true">${I[k]}</svg></button>`).join('');
+  d.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){e.stopPropagation();clvTgSet(b.dataset.t)}});
+  d.addEventListener('pointerdown',e=>e.stopPropagation());
+  m.appendChild(d);CLV.sw=d;clvCapWord();clvSecMove();clvSwPaint();clvPos()}
+function clvSwPaint(){const d=CLV.sw;if(!d)return;const v=clvView(),L={clip:v!=='arr',arr:v!=='clips'};for(const b of d.querySelectorAll('[data-t]')){const on=L[b.dataset.t];if(b.classList.contains('on')!==on){b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))}}}
+/* the marker strip button moves out of the Tracks row into #main, right above the toggles */
+function clvSecMove(){const m=document.getElementById('main'),b=document.getElementById('bSecs');if(!m||!b||b.parentNode===m)return;m.appendChild(b);clvPos()}
+/* place the band: the toggles sit in the CLVB rows right above the first track; the marker strip button sits in the row above them */
+function clvPos(ay){if(!CLV.sw)return;if(ay==null)ay=(typeof AY==='number'?AY:0)-(typeof TY==='number'?TY:0);const top=(typeof TY==='number'?TY:0)+ay-CLV_TG.bh-1;/* level with the Tracks row (18 px, right above the first track) */
+  const k=top+'|'+SECH;if(CLV.posK===k)return;CLV.posK=k;CLV.sw.style.top=top+'px';
+  const b=document.getElementById('bSecs');if(b&&b.parentNode!==document.getElementById('main'))clvSecMove();
+  if(b){const ty=(typeof TY==='number'?TY:0),y=SECH?ty+RUL+((SECH-16)>>1):ty+((RUL-16)>>1);b.style.top=y+'px'}}
+/* the "Tracks" word leaves the Tracks row: the toggles take its place */
+function clvCapWord(){const c=document.querySelector('#hdrcol .cap');if(!c)return;for(const n of c.childNodes)if(n.nodeType===3&&/Tracks/.test(n.textContent))n.textContent=''}
+/* Collapse every track (Ilja 16 Dec): one clean row per track, the name and M / S / arm always whole; no track icon or picture.
+   It is keyed to the 'nano' height class (V.th < 21) so any very thin height looks the same; sizes shrink with --th below 20 px. */
+function clvCollCss(){const N='html body '+'#hdrin'.repeat(9)+'.nano .hdr.hdr';return `
+${N} .tc svg,${N} .tc b{display:none!important}
+${N} .tc svg{display:none!important}
+${N} .zm{padding:0!important;margin:0!important;position:absolute!important;left:18px!important;right:0!important;top:0!important;height:var(--th,20px)!important;overflow:hidden!important}
+${N} .zw{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:3px!important;height:100%!important;max-height:none!important;padding:0 4px 0 2px!important;grid-template-columns:none!important;grid-template-rows:none!important}
+${N} .zw>*{display:none!important}
+${N} .zw>.zr1{display:flex!important;order:1;flex:1 1 auto!important;min-width:0!important;width:auto!important;height:auto!important;align-items:center!important;overflow:hidden!important;padding:0!important;margin:0!important;grid-area:auto!important}
+${N} .zw>.zr1>*:not(.nm){display:none!important}
+${N} .nm{display:block!important;font-size:min(11px,calc(var(--th,20px) - 6px))!important;line-height:normal!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;padding:0 2px!important;margin:0!important;max-width:100%!important}
+${N} .zw>.m,${N} .zw>.s,${N} .zw>.arm{display:grid!important;place-items:center;order:2;flex:0 0 18px!important;width:18px!important;min-width:0!important;height:min(14px,calc(var(--th,20px) - 5px))!important;max-height:none!important;min-height:0!important;padding:0!important;margin:0!important;font-size:min(10px,calc(var(--th,20px) - 9px))!important;line-height:1!important;grid-area:auto!important}
+${N} .zw>.s{order:3}${N} .zw>.arm{order:4}
+${N} .zw>.m,${N} .zw>.s,${N} .zw>.arm,${N} .zw>.vm,${N} .zw>.zr1{align-self:center!important;position:static!important;transform:none!important;top:auto!important}
+${N} .zw>.vm{display:flex!important;order:5;flex:0 0 9px!important;width:9px!important;height:min(14px,calc(var(--th,20px) - 5px))!important;padding:0!important;margin:0 0 0 1px!important;grid-area:auto!important}
+${N} .ms,${N} .pic{display:none!important}`}
 /* the grid */
 function clvBuild(){if(CLV.el)return CLV.el;const st=document.createElement('style');st.textContent=`
 #clvw{position:absolute;inset:0;z-index:12;display:flex;flex-direction:column;background:var(--tm-bg,#0e0e11);color:var(--tm-ink,#ececf1);font:400 12px Inter,system-ui,sans-serif}
@@ -78595,8 +78653,9 @@ function clvPushBox(){const W=clvPushWin();CLV.pbK=JSON.stringify(W);if(!W.lengt
 try{const _pp=pssPads;pssPads=function(){const r=_pp.apply(this,arguments);try{if(clvOpen()&&JSON.stringify(clvPushWin())!==CLV.pbK)clvSoon()}catch(e){}return r}}catch(e){}
 FTL8.subs.push(()=>{clvSoon()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)clvRun()});
-window.CLV_HOOKS={rec:clvRecGo,recEnd:clvRecEnd,view:clvView,setView:clvSetView,draw:()=>clvDraw(),state:CLV,at:clvAt,geom:clvGeom,press:clvPress,set:clvSet,fa:clvFaSet,sceneKeep:clvSceneKeep};
+window.CLV_HOOKS={pos:clvPos,tg:clvTgSet,rec:clvRecGo,recEnd:clvRecEnd,view:clvView,setView:clvSetView,draw:()=>clvDraw(),state:CLV,at:clvAt,geom:clvGeom,press:clvPress,set:clvSet,fa:clvFaSet,sceneKeep:clvSceneKeep};
 try{clvSwBuild();clvApply()}catch(e){console.error('Fortuan clip view',e)}
+setTimeout(()=>{try{clvSecMove();CLV.posK='';clvPos()}catch(e){}},1600);/* #bSecs is made after a 0 / 1500 ms timer (task LGF B) */
 /* ===== end task CLV ===== */
 }
 
