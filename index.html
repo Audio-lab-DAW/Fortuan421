@@ -7933,10 +7933,10 @@ function cdmCrop(t,c,toSel){const items=cdmTargets(t,c).filter(x=>cdmReady(x.c))
   changed(true);toast(n?'Cropped '+n+' clip'+(n>1?'s':'')+'. The file now holds only what plays.':'Nothing to crop.')}
 /* ---- consolidate and bounce in place: render the clips offline (idle) and put the result in a new clip ---- */
 async function cdmRender(t,clips,mode,tailS,prog){const b0=Math.min(...clips.map(c=>c.start)),b1=Math.max(...clips.map(c=>c.start+c.len));stop();ensureCtx();
-  const keep={mfx:S.mfx,master:S.master,bp:UI.bitPerfect,vol:t.vol,pan:t.pan,fx:t.fx,clips:t.clips};S.mfx=[];S.master=0;UI.bitPerfect=true;t.vol=1;t.pan=0;t.clips=clips;if(mode==='pre')t.fx=t.fx.filter(f=>MIDIFX.has(f.type));else t.fx=t.fx.slice(0,frzCutTo(t,mode));
+  const keep={mfx:S.mfx,master:S.master,bp:UI.bitPerfect,vol:t.vol,pan:t.pan,fx:t.fx,clips:t.clips,mu:clips.filter(c=>c.mute)};/* task AED fix (Ilja 16 Dec 04:07): a clip already bounced once is muted; rendering it muted gave a silent bounce, so the picked clips always sound here */for(const c of keep.mu)c.mute=false;S.mfx=[];S.master=0;UI.bitPerfect=true;t.vol=1;t.pan=0;t.clips=clips;if(mode==='pre')t.fx=t.fx.filter(f=>MIDIFX.has(f.type));else t.fx=t.fx.slice(0,frzCutTo(t,mode));
   try{let buf=await renderMixChunked(ctx.sampleRate,b0,b1,tailS,false,t.id,prog||null,true);const lat=mode==='pre'||UI.pdc===false?0:trkLat(t,ctx.sampleRate);
     if(lat>0&&lat<buf.length){const nb=new AudioBuffer({numberOfChannels:buf.numberOfChannels,length:buf.length-lat,sampleRate:buf.sampleRate});for(let k=0;k<buf.numberOfChannels;k++)nb.copyToChannel(buf.getChannelData(k).subarray(lat),k);buf=nb}
-    return{buf,b0,b1}}finally{S.mfx=keep.mfx;S.master=keep.master;UI.bitPerfect=keep.bp;t.vol=keep.vol;t.pan=keep.pan;t.fx=keep.fx;t.clips=keep.clips}}
+    return{buf,b0,b1}}finally{S.mfx=keep.mfx;S.master=keep.master;UI.bitPerfect=keep.bp;t.vol=keep.vol;t.pan=keep.pan;t.fx=keep.fx;t.clips=keep.clips;for(const c of keep.mu)c.mute=true}}
 function cdmSameTrack(t,c){if(SELCS.size<2||!SELCS.has(c.id))return null;const L=t.clips.filter(k=>SELCS.has(k.id)&&!k.notes);return L.length>=2&&L.length===SELCS.size?L:null}
 async function cdmConsolidate(t,c){const L=cdmSameTrack(t,c);if(!L||L.some(k=>!BUFS.has(k.buf))){toast('Select two or more audio clips on one track first.');return}
   if(FRZBUSY){toast('Another track is still being rendered.');return}FRZBUSY=true;let R;try{toast('Consolidating '+L.length+' clips…');R=await cdmRender(t,L,'pre',0)}catch(e){toast('Consolidate did not work ('+(e&&e.message||e)+'). Nothing was changed.');return}finally{FRZBUSY=false}
@@ -9330,7 +9330,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.641',BUILD='16 December 2026';
+const VERSION='1.642',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -72259,7 +72259,7 @@ function aedAct(id,e){const c=AED.c,t=AED.t;if(!c||!t)return;const mx=e?e.client
   if(id==='slice'){ftSlOpen(t,c);return}
   if(id==='sim'){if(window.SBF_HOOKS)SBF_HOOKS.clip(t,c);return}
   if(id==='edit'){const K=aedEditKids(t,c);if(K)openMenu(mx,my,K);else toast('Edit audio is switched off.');return}
-  if(id==='bounce'){cdmBounce(t,c);return}
+  if(id==='bounce'){/* the view follows the new bounced clip (the original is muted now), so the next press bounces what he sees selected */const n=S.tracks.length;Promise.resolve(cdmBounce(t,c)).then(()=>{if(!AED.on||AED.c!==c||S.tracks.length<=n)return;const nt=S.tracks[S.tracks.indexOf(t)+1],nc=nt&&nt.clips[0];if(nc&&nc.buf)aedEnter(nt,nc)}).catch(er=>console.error('task AED bounce',er));return}
   if(id==='norm'){normalize(c,-1,t);return}
   if(id==='normM'){openMenu(mx,my,[{head:'Normalize: loudest peak to'},...[-1,0,-3,-6].map(d=>({label:(d<0?'−'+(-d):d)+' dBFS',act:()=>normalize(c,d,t)}))]);return}
   if(id==='rev'){reverseClip(c);return}}
