@@ -34,3 +34,4 @@ v1.629: the sun of the Settings mark lights up the button beside it again, warme
 v1.630: piano roll inside the clip now stays inside the clip: keys, notes and velocity in one clip frame with its name, the tool bar floats under the clip like the warp bar with its own ✕, Window button top right; the height handle under the bar changes only that track
 v1.631: piano roll inside the clip: the track's own height handles now resize only that track and the normal way round (bottom edge down = taller)
 v1.632: piano roll inside the clip is exactly the clip at every zoom (keys inside, the clip's own header on top), no separate resize, arrangement theme colours, velocity lane hidden the first time, no glow texture in its bar; Generate / Quantize / Voice windows stay on screen
+1.633: piano roll in the clip: keys just left of the clip, notes line up with the arrangement; ✕ really leaves; warp closes it
