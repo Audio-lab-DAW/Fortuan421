@@ -62,3 +62,4 @@ v1.653: Clip | Track switch is now folder tabs, both fully above the panel edge
 1.660: Mixer and devices: the original grain 10% bigger with darker darks, texture only on device bodies (not between devices or on title strips), Mixer background paper on near-black
 v1.662: piano roll selection light reaches about 40% further, same brightness
 1.663: Live opens on pads: 8 pads per track over the page, lit in the clip colour, the playing pads ramp up slice by slice (2 loops in a pad = 2 slices), tap a pad to put the track's clip in or empty it; Pads switches to the plain timeline
+1.664: a repeated clip opens in the piano roll on its first repeat only; the other repeats mirror every edit live, are drawn as numbered, slightly dimmer copies with a seam notch and the count (×2.3); pulling the repeat tabs or sliding the clip while it is open no longer shrinks or hides it
