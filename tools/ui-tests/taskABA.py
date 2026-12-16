@@ -20,7 +20,7 @@ GEO="""()=>{const el=document.getElementById('splash');if(!el)return null;const 
  const C=r(q('.abaC')),out=[];for(const e of el.querySelectorAll('.abaT,.abaF,.abaI,.abI,.abaB,#abUpd,.abaX')){const b=r(e);if(b[0]<C[0]-1||b[1]<C[1]-1||b[2]>C[2]+1||b[3]>C[3]+1)out.push(e.className||e.id)}
  const pb=getComputedStyle(q('.abaP'),'::before');
  return{cls:el.className,card:C,vw:innerWidth,vh:innerHeight,canv:el.querySelectorAll('canvas').length,feat:el.querySelectorAll('.abaI').length,soon:el.querySelectorAll('.abaI.soon').length,
-  title:q('.abaT').innerText,img:/data:image\\/jpeg/.test(pb.backgroundImage),filt:pb.filter,out,upd:!!q('#abUpd'),info:el.querySelectorAll('.abI>div').length,
+  title:q('.abaT').innerText,img:/blob:/.test(pb.backgroundImage),filt:pb.filter,out,upd:!!q('#abUpd'),info:el.querySelectorAll('.abI>div').length,
   ovl:(()=>{const F=r(q('.abaF')),I=r(q('.abI')),B=r(q('.abaB'));return F[3]<=I[1]+1&&I[3]<=B[1]+1})()}}"""
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else None,args=['--autoplay-policy=no-user-gesture-required'])
@@ -33,7 +33,7 @@ with sync_playwright() as p:
         R(pg,'showAbout()');pg.wait_for_timeout(900);tag=f'{w}x{h}@{dpr}';g=pg.evaluate(GEO)
         ck(f'{tag}: new About window open',g and g['cls']=='aba',g and g['cls'])
         ck(f'{tag}: no canvas (no planets)',g['canv']==0,g['canv'])
-        ck(f'{tag}: axolotl picture from the splash JPEG, brightened',g['img'] and 'brightness' in g['filt'],g['filt'])
+        ck(f'{tag}: axolotl picture (1920 px WebP), brightened',g['img'] and 'brightness' in g['filt'],g['filt'])
         ck(f'{tag}: title, version, Axolotl Alpha','Fortuan' in g['title'] and '4:2:1' in g['title'].replace('\\n','') and 'VERSION' in g['title'] and 'AXOLOTL' in g['title'] and 'ALPHA' in g['title'],g['title'])
         ck(f'{tag}: 12 feature points, Synapse coming soon',g['feat']==12 and g['soon']==1,[g['feat'],g['soon']])
         ck(f'{tag}: info row and update button',g['info']>=5 and g['upd'],[g['info'],g['upd']])
@@ -45,6 +45,10 @@ with sync_playwright() as p:
         pg.keyboard.press('Escape');pg.wait_for_timeout(900);ck(f'{tag}: Esc closes',pg.evaluate("()=>!document.querySelector('#splash.aba')"))
         if w==1280:
             R(pg,'showAbout()');pg.wait_for_timeout(500);pg.mouse.click(5,5);pg.wait_for_timeout(900);ck(f'{tag}: backdrop click closes',pg.evaluate("()=>!document.querySelector('#splash.aba')"))
+            R(pg,"NBV.list={at:Date.now(),plugins:Array.from({length:12},(_,i)=>({id:'p'+i,name:'P'+i})),bad:[]};showAbout()");pg.wait_for_timeout(500)
+            ck(f'{tag}: VST3 count from the scan',pg.evaluate("()=>/VST3 PLUG-INS\\s*12|VST3 plug-ins\\s*12/i.test(document.querySelector('#splash.aba .abI').innerText)"),pg.evaluate("()=>document.querySelector('#splash.aba .abI').innerText"))
+            ck(f'{tag}: copyright not struck through',pg.evaluate("()=>getComputedStyle(document.querySelector('#splash.aba .abaCp'),'::before').content==='none'"))
+            pg.screenshot(path=os.path.join(OUT,'about_vst.png'));pg.keyboard.press('Escape');pg.wait_for_timeout(800);R(pg,'NBV.list=null')
             R(pg,'UI.abaX=false;showAbout()');pg.wait_for_timeout(900);ck(f'{tag}: UI.abaX=false brings the old window back',pg.evaluate("()=>!!document.querySelector('#splash.ab2')"))
             pg.keyboard.press('Escape');pg.wait_for_timeout(700);R(pg,'UI.abaX=true')
         ck(f'{tag}: no page errors',not errs,errs[:3]);c.close()
