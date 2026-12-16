@@ -22,6 +22,11 @@ SONG = {'bpm': 120, 'tracks': [{'name': n, 'kind': 'inst', 'preset': 'acid', 'cl
     {'name': 'Short ' + n, 'start': 72, 'len': 4, 'notes': [{'p': 55, 's': 0, 'l': 1, 'v': 100}]}]} for n in ('Lead', 'Bass', 'Drums')]}
 
 
+def LVB_TAP_OK(R):
+    r = J(R, "(()=>{const t=S.tracks[2],u=UNDO.length;LVB_HOOKS.tap(t,1);const a=t.clips.map(c=>c.start+'+'+c.len).sort().join();undo();return a})()")
+    return r == '0+4,8+4'
+
+
 def main():
     with sync_playwright() as p:
         b, ctx, pg, logs, R = O.boot(p)
@@ -122,22 +127,42 @@ def main():
             return J(R, f"(()=>{{const t=S.tracks[{ti}],i={ti},G=LVB_HOOKS.grid(),d=(window.devicePixelRatio||1)*ZOOM,x=X0+(({k}+.5)*G.sb-V.x)*V.ppb,y=AY+TRY[i]-V.y+lgzTh(t)/2;const p=document.getElementById('lvbPad').getContext('2d').getImageData(Math.round(x*d),Math.round(y*d),1,1).data;return[p[0],p[1],p[2],p[3]]}})()")
         lit, dark = px(0, 0), px(0, 3)
         ok(sum(lit[:3]) > sum(dark[:3]) + 60, 'a pad with music is lit, an empty one dark', {'lit': lit, 'empty': dark})
-        # tap an empty pad: the track's clip goes in
+        # Ilja 04:53: a press on a pad adds nothing; the pads let the arrangement's own mouse work through them
         q = pad_pt(0, 2); pg.mouse.click(q['x'], q['y']); pg.evaluate(O.WAIT_FRAME)
-        c = J(R, "S.tracks[0].clips.map(c=>c.name+'@'+c.start+'+'+c.len)")
-        ok(c == ['One@0+4', 'One@8+4'], 'a tap on an empty pad puts the track\'s clip there', c)
-        # a shorter clip repeats inside the pad (2 slices); a 16-bar page has 2-bar pads
-        R("(()=>{const t=S.tracks[1];t.clips=[mkClip({name:'Half',start:0,len:2,notes:[{p:40,s:0,l:1,v:100}]})];selC=t.clips[0].id;dirty=true;drawArr()})()")
-        q = pad_pt(1, 5); pg.mouse.click(q['x'], q['y']); pg.evaluate(O.WAIT_FRAME)
-        c = J(R, "({c:S.tracks[1].clips.map(c=>c.start+'+'+c.len),n:lvbSegs(S.tracks[1],20,24).length})")
-        ok(c['c'] == ['0+2', '20+2', '22+2'] and c['n'] == 2, 'a 2-beat clip fills a 1-bar pad twice (2 slices)', c)
-        # tap a pad with music: it is emptied; a clip crossing its edge is split
+        ok(J(R, "S.tracks[0].clips.length") == 1, 'a press on an empty pad adds no clip', J(R, "S.tracks[0].clips.map(c=>c.name)"))
+        q = pad_pt(0, 0); pg.mouse.click(q['x'], q['y']); pg.evaluate(O.WAIT_FRAME)
+        ok(J(R, "selC===S.tracks[0].clips[0].id"), 'a press on a lit pad selects its clip')
+        # drag the clip along the row onto pad 3
+        q0, q3 = pad_pt(0, 0), pad_pt(0, 3)
+        pg.mouse.move(q0['x'], q0['y']); pg.mouse.down()
+        for k in range(1, 9): pg.mouse.move(q0['x'] + (q3['x'] - q0['x']) * k / 8, q0['y']); pg.wait_for_timeout(15)
+        pg.mouse.up(); pg.evaluate(O.WAIT_FRAME)
+        st = J(R, "S.tracks[0].clips.map(c=>c.start)")
+        ok(st == [12], 'a clip dragged onto pad 4 moves there', st)
+        # double-click an empty pad of a MIDI track: a new MIDI clip in the page (not in the song, not in the loop dock)
+        q = pad_pt(1, 6); pg.mouse.dblclick(q['x'], q['y']); pg.wait_for_timeout(300)
+        d = J(R, "({c:S.tracks[1].clips.map(c=>({s:c.start,m:!!c.notes})),song:S.live.song[S.tracks[1].id].length,pic:typeof PIC==='object'&&PIC.on,pr:PR.open})")
+        ok(len(d['c']) == 1 and d['c'][0]['m'] and 20 <= d['c'][0]['s'] < 28 and d['song'] == 2, 'double-click an empty pad: a new MIDI clip in the page (the song keeps its 2)', d)
+        R("(()=>{try{if(PIC.on)picLeave()}catch(e){}try{if(PR.open)closePR()}catch(e){}})()"); O.redraw(pg, R)
+        # double-click a MIDI clip: the piano roll inside the clip (task PIC), the pads step aside
+        q = pad_pt(0, 3); pg.mouse.dblclick(q['x'], q['y']); pg.wait_for_timeout(400); O.redraw(pg, R)
+        d = J(R, "({pic:typeof PIC==='object'&&PIC.on,pr:PR.open,pads:LVB_HOOKS.pads(),disp:document.getElementById('lvbPad').style.display})")
+        ok((d['pic'] or d['pr']) and (not d['pic'] or d['disp'] == 'none'), 'double-click a MIDI clip opens its piano roll (in the clip; the pads step aside)', d)
+        R("(()=>{try{if(PIC.on)picLeave()}catch(e){}try{if(PR.open)closePR()}catch(e){}selC=null;SELCS.clear()})()"); O.redraw(pg, R)
+        # right-drag select over the pads ends on release; the box is drawn on top of the pads
+        q0, q1 = pad_pt(0, 1), pad_pt(2, 5)
+        pg.mouse.move(q0['x'], q0['y'] - 20); pg.mouse.down(button='right')
+        for k in range(1, 11): pg.mouse.move(q0['x'] + (q1['x'] - q0['x']) * k / 10, q0['y'] - 20 + (q1['y'] + 20 - q0['y'] + 20) * k / 10); pg.wait_for_timeout(20)
+        pg.evaluate(O.WAIT_FRAME)
+        mid = J(R, "({rs:typeof RS!=='undefined'&&!!RS&&!!RS.rect,sel:SELCS.size+(selC?1:0)})")
+        if SHOT: pg.screenshot(path=os.path.join(SHOT, 'lvb-marquee.png'))
+        pg.mouse.up(button='right'); pg.wait_for_timeout(200)
+        aft = J(R, "({rs:typeof RS!=='undefined'&&!!RS,menu:!ctxm.hidden,sel:SELCS.size+(selC&&!SELCS.has(selC)?1:0)})")
+        ok(mid['rs'] and not aft['rs'], 'right-drag select over the pads ends when the button is let go', {'during': mid, 'after': aft})
+        ok(aft['sel'] >= 1, 'it selected the clips in the box', aft)
+        R("(()=>{selC=null;SELCS.clear();if(!ctxm.hidden)closeMenu&&closeMenu()})()")
         R("(()=>{S.tracks[2].clips=[mkClip({name:'Long',start:0,len:12,notes:[{p:36,s:0,l:1,v:100},{p:36,s:6,l:1,v:100}]})];dirty=true})()"); O.redraw(pg, R)
-        q = pad_pt(2, 1); pg.mouse.click(q['x'], q['y']); pg.evaluate(O.WAIT_FRAME)
-        c = J(R, "S.tracks[2].clips.map(c=>c.start+'+'+c.len).sort()")
-        ok(c == ['0+4', '8+4'], 'a tap on a lit pad empties it (the long clip is split around it)', c)
-        R("undo()"); pg.evaluate(O.WAIT_FRAME)
-        ok(J(R, "S.tracks[2].clips.length") == 1, 'Undo brings it back')
+        ok(LVB_TAP_OK(R), 'the fill / empty actions stay for the Push (lvbTap)')
         # odd length: 3 bars = 6 pads of half a bar, the last two dark and inert
         click_sel('#lvbBar [data-a="n3"]'); O.redraw(pg, R)
         G = J(R, "LVB_HOOKS.grid()")
