@@ -1,0 +1,10 @@
+/* task PIC: the piano roll on the clip's row */
+#pr.pic{position:fixed!important;z-index:40;height:auto;overflow:visible!important;border:0!important;border-radius:0!important;transition:none!important;resize:none!important;outline:1px solid rgba(255,211,90,.55);outline-offset:0}
+#pr.pic>.prbar{flex-wrap:nowrap;overflow:hidden;padding-right:96px}
+#pr.pic #prTitle,#pr.pic #prGhost,#pr.pic #prFull,#pr.pic #picBack{display:none!important}
+#picWin{display:none}
+#pr.pic #picWin{display:flex;align-items:center;gap:5px;position:absolute;right:6px;top:5px;height:26px;z-index:3;padding:0 9px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:inherit;font:inherit;font-size:12px;cursor:pointer}
+#pr.pic #picWin svg{width:14px;height:14px}
+#pr:not(.pic) #picRz{display:none}
+#pr.pic #picRz{position:absolute;left:0;right:0;bottom:-4px;height:8px;cursor:ns-resize;z-index:2}
+#picBack svg{width:16px;height:16px}

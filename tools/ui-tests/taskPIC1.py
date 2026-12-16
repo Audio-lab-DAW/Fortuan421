@@ -1,0 +1,72 @@
+# for: task PIC
+# Piano roll inside the clip, stage 1 (Ilja 16 Dec 2026): python3 tools/ui-tests/taskPIC1.py index.html [shot.png]
+# double-click a MIDI clip = piano roll on the clip's row (fills width + height), notes line up with the arrangement,
+# zoom / scroll keep it open, click another MIDI clip switches, Shift-click = ghost, Window <-> Back to clip, X restores the view
+import subprocess,time,sys,os,json
+from playwright.sync_api import sync_playwright
+src=sys.argv[1] if len(sys.argv)>1 else 'index.html';shot=sys.argv[2] if len(sys.argv)>2 else None;site='/tmp/pict/site';os.makedirs(site,exist_ok=True)
+s=open(src,encoding='utf-8').read();assert 'window.UPD_HOOKS={' in s
+open(site+'/index.html','w',encoding='utf-8').write(s.replace('window.UPD_HOOKS={','window.__E=(c)=>eval(c);window.UPD_HOOKS={',1))
+subprocess.run(['pkill','-f','http.server 8857'],stderr=subprocess.DEVNULL)
+srv=subprocess.Popen(['python3','-m','http.server','8857','-d',site],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)
+SET=r"""(()=>{ensureCtx();S.bpm=120;const A=mkTrack('inst','keys','Keys'),B=mkTrack('inst','keys','Lead'),C=mkTrack('inst','keys','Pad');S.tracks=[A,B,C];
+ const ca=mkClip({start:8,len:8,name:'k',notes:[0,2,4,6].map(s=>({p:60+s,s,l:1,v:.8}))}),cb=mkClip({start:8,len:8,name:'l',notes:[1,3,5].map(s=>({p:72,s,l:1,v:.8}))}),cc=mkClip({start:24,len:4,name:'p',notes:[{p:48,s:0,l:2,v:.8}]});
+ A.clips.push(ca);B.clips.push(cb);C.clips.push(cc);window.__a=ca;window.__b=cb;window.__cc=cc;UI.prHost='clip';V.x=0;V.ppb=20;V.th=60;V.y=0;layoutRows();renderHeaders();changed(false);dirty=true;return 'ok'})()"""
+fails=[]
+def ck(n,v):
+  print(('ok   ' if v else 'FAIL ')+n)
+  if not v: fails.append(n)
+with sync_playwright() as p:
+  b=p.chromium.launch(executable_path=os.environ.get('AL_CHROME','/usr/bin/google-chrome'))
+  pg=b.new_context(service_workers='block',viewport={'width':1500,'height':900}).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)[:200]))
+  pg.goto('http://localhost:8857/index.html');pg.wait_for_timeout(6000)
+  ev=lambda c:pg.evaluate("c=>__E(c)",c)
+  ev("(()=>{try{document.querySelectorAll('#splash,.ws,#ws').forEach(e=>e.remove())}catch(e){}})()")
+  ev(SET);pg.wait_for_timeout(600)
+  v0=ev("[V.x,V.ppb,V.y]")
+  def clipxy(cn):
+    return json.loads(ev("(()=>{const c=%s,i=S.tracks.findIndex(t=>t.clips.includes(c)),G=clipGeom(i,c),r=arr.getBoundingClientRect(),z=ZOOM;return JSON.stringify({x:r.left+(G.x+G.w/2)*z,y:r.top+(G.y+G.h/2)*z})})()"%cn))
+  q=clipxy('__a');pg.mouse.dblclick(q['x'],q['y']);pg.wait_for_timeout(700)
+  st=ev("PIC_HOOKS.state()");print(st)
+  ck('double-click opens the piano roll on the clip',st['on'] and st['cid']==ev('__a.id'))
+  ck('pr is in clip mode, not a window',ev("(()=>{const e=$('#pr');return e.classList.contains('pic')&&!e.classList.contains('float')&&PR.open})()"))
+  ck('the clip fills the width',.8<ev('__a.len*V.ppb/arrW')<.97)
+  ck('the track fills the height (minus the tracks around it)',ev('lgzTh(0)')>ev('laneH')*.5)
+  ck('loop follows the clip',ev('S.loop&&S.loopRange.a===__a.start&&S.loopRange.b===__a.start+__a.len'))
+  # alignment: note 0 of clip at song beat 8 -> same page x in prc and arrangement
+  al=json.loads(ev("""(()=>{const c=__a,n=c.notes[0],pr=prc.getBoundingClientRect(),ar=arr.getBoundingClientRect(),z=ZOOM;
+   const xp=pr.left+(KEYW+(n.s-PR.x)*PR.ppb)*z,xa=ar.left+(X0+(c.start+n.s-c.off-V.x)*V.ppb)*z;return JSON.stringify({xp,xa})})()"""))
+  ck('notes line up with the arrangement grid %s'%al,abs(al['xp']-al['xa'])<1.5)
+  ck('ghost button hidden in the clip',ev("getComputedStyle(document.getElementById('prGhost')).display==='none'"))
+  ck('Window button shown',ev("getComputedStyle(document.getElementById('picWin')).display!=='none'"))
+  if shot: pg.screenshot(path=shot)
+  # zoom with ctrl+wheel over the clip keeps it open and in line
+  pr=ev("(()=>{const r=prc.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/3]})()")
+  zb=ev('V.ppb');pg.mouse.move(pr[0],pr[1]);pg.keyboard.down('Control');pg.mouse.wheel(0,200);pg.keyboard.up('Control');pg.wait_for_timeout(700)
+  ck('zoom keeps it open',ev("PIC.on"))
+  ck('zoom reached the arrangement (%s -> %s)'%(zb,ev('V.ppb')),abs(ev('V.ppb')-zb)>1e-6 and ev('Math.abs(PR.ppb-V.ppb)<1e-9'))
+  pg.mouse.wheel(300,0);pg.wait_for_timeout(500)
+  al=json.loads(ev("""(()=>{const c=__a,n=c.notes[1],pr=prc.getBoundingClientRect(),ar=arr.getBoundingClientRect(),z=ZOOM;
+   return JSON.stringify({xp:pr.left+(KEYW+(n.s-PR.x)*PR.ppb)*z,xa:ar.left+(X0+(c.start+n.s-c.off-V.x)*V.ppb)*z})})()"""))
+  ck('still in line after zoom + sideways scroll %s'%al,abs(al['xp']-al['xa'])<1.5 and ev("PIC.on"))
+  # Shift-click another clip = ghost, click = switch
+  ev("(()=>{V.y=0;dirty=true})()");pg.wait_for_timeout(300)
+  ev("(()=>{PIC.c&&picFit();dirty=true})()");pg.wait_for_timeout(300)
+  q=clipxy('__b')
+  pg.keyboard.down('Shift');pg.mouse.click(q['x'],q['y']);pg.keyboard.up('Shift');pg.wait_for_timeout(300)
+  ck('Shift-click picks a ghost clip',ev("PIC.pick.has(__b.id)&&PIC.c===__a&&PR.ghost&&!PR.ghostOff.has(S.tracks[1].id)&&PR.ghostOff.has(S.tracks[2].id)"))
+  if shot: pg.screenshot(path=shot.replace('.png','-ghost.png'))
+  pg.mouse.click(q['x'],q['y']);pg.wait_for_timeout(500)
+  ck('click switches to the other clip and fits it',ev("PIC.c===__b&&PR.cid===__b.id")and .8<ev('__b.len*V.ppb/arrW')<.97)
+  # Window and back
+  pg.click('#picWin');pg.wait_for_timeout(500)
+  ck('Window button opens the window',ev("!PIC.on&&PR.open&&$('#pr').classList.contains('float')&&UI.prHost==='win'"))
+  ck('view restored when going to the window',ev("Math.abs(V.ppb-%f)<1e-6"%v0[1]))
+  pg.click('#picBack');pg.wait_for_timeout(500)
+  ck('Back to clip returns to the clip',ev("PIC.on&&UI.prHost==='clip'"))
+  pg.keyboard.press('Escape');pg.keyboard.press('Escape');pg.wait_for_timeout(400)
+  ck('Escape leaves and restores the view + loop',ev("!PIC.on&&!PR.open&&Math.abs(V.ppb-%f)<1e-6"%v0[1]))
+  ck('no page errors %s'%errs[:3],not errs)
+  b.close()
+srv.kill()
+print('FAILED: %d'%len(fails) if fails else 'ALL OK');sys.exit(1 if fails else 0)
