@@ -2,7 +2,7 @@
  "counts": {
   "setInterval": 175,
   "requestAnimationFrame": 238,
-  "new canvas": 125,
+  "new canvas": 124,
   "MutationObserver": 64,
   "ResizeObserver": 63,
   "getComputedStyle": 128,
@@ -15,17 +15,9 @@
   "canvas shadowBlur": 96,
   "OfflineAudioContext": 25,
   "pixel read-back": 7,
-  "pixel upload": 29
+  "pixel upload": 28
  },
  "log": [
-  {
-   "when": "2026-12-14",
-   "why": "task VE2: one MutationObserver keeps the control index (replaces ~48 whole-page [data-c] searches a frame while automation plays); the rAF replaces tgVolPaint's own frame when the index is on (same one frame, no search)",
-   "diff": {
-    "requestAnimationFrame": 1,
-    "MutationObserver": 1
-   }
-  },
   {
    "when": "2026-12-14",
    "why": "task VE4: the 25 ms knob check timer (NBE.knobT) is replaced by veNbTimer at the same rate (old path, or the 200 ms cross-check); one timer at run time as before",
@@ -329,6 +321,14 @@
     "new canvas": 1,
     "box-shadow": 1,
     "pixel upload": 1
+   }
+  },
+  {
+   "when": "2026-12-16",
+   "why": "TXR2: texture options removed",
+   "diff": {
+    "new canvas": -1,
+    "pixel upload": -1
    }
   }
  ]
