@@ -37,3 +37,4 @@ v1.632: piano roll inside the clip is exactly the clip at every zoom (keys insid
 1.633: piano roll in the clip: keys just left of the clip, notes line up with the arrangement; ✕ really leaves; warp closes it
 v1.634: zoom in the warp view is the normal zoom (time and track height together); the warped clip is cropped, never squished
 1.635: piano roll in the clip: Shift-click audio for wave ghosts, proportional key zoom, softer fit, bar right above the clip
+v1.636: About window 10% smaller, smaller text, feature list moved down under the waterline
