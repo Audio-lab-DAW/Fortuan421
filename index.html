@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.706',BUILD='16 December 2026';
+const VERSION='1.707',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -80685,6 +80685,53 @@ document.addEventListener('contextmenu',e=>{const s=e.target.closest&&e.target.c
 .rcfree.on{border-color:var(--acc,#4cc9f0)!important;opacity:1}
 .dev.rcon .dfv>:not(.rcp){display:none!important}.dev.rcon .dfv{justify-content:flex-start}
 body.rcmap #fxin .dev [data-c]:not([data-c^="fx:rc:"]){outline:2px dashed var(--acc,#4cc9f0);outline-offset:2px;cursor:crosshair!important}`;document.head.appendChild(st)})();
+
+/* ----- task VRC stage 3 (Ilja: "a modulator button as well for each device ... instead of having the modulators at the
+   beginning of the devices. So each device has their own modulator panel built in"): the column of modulators at the
+   start of the chain is gone; every device has a Modulators button on its left rail (lit with the count when it has
+   some) that shows / hides its own modulator panel, joined to the device's left side. A modulator belongs to the device
+   it was added on (m.dev = 'inst' or the effect's id); older ones go to the device of their first target. The panel is
+   the same modulator engine and cards (modColHtml / modCard / modWire / modTick): add, 🎯 map, depth, on/off, remove.
+   Macros keep their own device. Off: UI.vrcModOff=true (the old column). */
+function mdOn(){try{return vrcOn()&&UI.vrcModOff!==true}catch(e){return false}}
+function mdDevOf(t,m){const has=id=>id==='inst'?!!t.inst:(t.fx||[]).some(f=>String(f.id)===String(id));
+  if(m.dev!=null&&has(String(m.dev)))return String(m.dev);
+  for(const r of m.routes||[]){const p=String(r.pid||'').split(':');if(p[0]==='f'&&p[1]===String(t.id)&&has(p[2]))return p[2];if((p[0]==='i'||p[0]==='c')&&p[1]===String(t.id)&&t.inst)return'inst'}
+  return t.inst?'inst':((t.fx||[])[0]?String(t.fx[0].id):'inst')}
+function mdTag(t){if(!t||t.kind==='master')return;for(const m of t.mods||[])if(m.dev==null||!(m.dev==='inst'?t.inst:(t.fx||[]).some(f=>String(f.id)===String(m.dev)))){m.dev=VRC.modDev!=null?VRC.modDev:mdDevOf(t,m)}VRC.modDev=null}
+const VRC_MIC='<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M1.5 8c1.6-5 3.4-5 5 0s3.4 5 5 0 2.2-3 3-2"/></svg>';
+function mdObj(t,fid){return rcObj(t,fid)}
+function mdBtn(t,fid,D){const n=(t.mods||[]).filter(m=>mdDevOf(t,m)===String(fid)).length,o=!!(D&&D.modOpen);
+  return`<button class="vrcm2${o?' on':''}${n?' has':''}" data-vrcm="${esc(String(t.id))}" data-vrcf="${esc(String(fid))}" aria-pressed="${o}" title="${o?'Hide':'Show'} this device's modulators${n?' ('+n+')':''}">${VRC_MIC}${n?`<i>${n}</i>`:''}</button>`}
+function mdPanel(t,fid){const F=Object.create(t);F.mods=(t.mods||[]).filter(m=>mdDevOf(t,m)===String(fid));let c=false;try{c=UI.modC;UI.modC=false}catch(e){}
+  let h='';try{h=modColHtml(F)}finally{try{UI.modC=c}catch(e){}}
+  return h.replace('<div class="dev modcol',`<div data-mdf="${esc(String(fid))}" class="dev modcol vrcmod`)}
+function mdDev(h,t,fid){if(typeof h!=='string'||!mdOn()||!t||t.kind==='master'||!S.tracks.includes(t))return h;const D=mdObj(t,fid);if(!D)return h;
+  const i=h.indexOf('<span class="vrchb">');if(i>=0){const e=h.indexOf('</span>',i);h=h.slice(0,e)+mdBtn(t,fid,D)+h.slice(e)}
+  else{const a=h.indexOf('<div class="devh">');if(a<0)return h;const j=a+'<div class="devh">'.length;h=h.slice(0,j)+`<span class="vrchb">${mdBtn(t,fid,D)}</span>`+h.slice(j)}
+  return D.modOpen?mdPanel(t,fid)+h:h}
+try{const _idM=instDevHtml;instDevHtml=function(t,kn0){const h=_idM.apply(this,arguments);try{if(!t||!t.inst)return h;mdTag(t);const s=h.search(/<div class="dev[ "]/);if(s<0)return h;return h.slice(0,s)+mdDev(h.slice(s),t,'inst')}catch(e){return h}}}catch(e){}
+try{const _fdM=fxDevHtml;fxDevHtml=function(t,f,kn){const h=_fdM.apply(this,arguments);try{if(!f)return h;mdTag(t);return mdDev(h,t,f.id)}catch(e){return h}}}catch(e){}
+/* the chain no longer starts with the modulators column (Macros stay) */
+try{const _mcM=modColHtml;modColHtml=function(t){if(mdOn()&&!(t&&Object.getPrototypeOf(t)!==Object.prototype&&S.tracks.includes(Object.getPrototypeOf(t))))return'';return _mcM.apply(this,arguments)}}catch(e){}
+/* every panel gets the modulator engine's own wiring (modWire wires the first '#fxin .modcol' it finds; the others are
+   hidden from it for that one call) */
+try{const _rfM=renderFx;renderFx=function(){const r=_rfM.apply(this,arguments);try{if(mdOn()){const L=[...document.querySelectorAll('#fxin .modcol.vrcmod')];for(const el of L){if(el._w)continue;
+    const others=L.filter(x=>x!==el&&!x._w);for(const o of others)o.classList.remove('modcol');try{modWire()}finally{for(const o of others)o.classList.add('modcol')}}}}catch(e){}return r}}catch(e){}
+/* the scopes of every panel (modPaint draws the first one); colours from the modulator kind, no style reads */
+try{const _mpM=modPaint;modPaint=function(){const r=_mpM.apply(this,arguments);if(!mdOn())return r;const L=document.querySelectorAll('#fxin .modcol.vrcmod');if(L.length<2)return r;
+  for(let k=1;k<L.length;k++)for(const cv of L[k].querySelectorAll('.mcard canvas.mscope')){const card=cv.closest('.mcard'),id=card.dataset.mid,H=MOD.hist.get(id)||[],{g,w,h}=fit(cv);
+    let c='#4cc9f0';try{const f=modFind(id);if(f&&MODT[f.m.type])c=MODT[f.m.type].c}catch(e){}
+    g.clearRect(0,0,w,h);g.fillStyle='rgba(255,255,255,.06)';g.fillRect(0,h/2,w,1);g.strokeStyle=c;g.lineWidth=1.6;g.beginPath();H.forEach((v,i)=>{const x=i/119*w,y=h/2-v*(h/2-3);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke()}
+  return r}}catch(e){}
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('.vrcmod [data-mo="add"]');if(a){VRC.modDev=a.closest('.vrcmod').dataset.mdf;return}
+  const b=e.target.closest&&e.target.closest('[data-vrcm]');if(!b)return;e.stopPropagation();e.preventDefault();
+  const t=S.tracks.find(x=>String(x.id)===b.dataset.vrcm),D=mdObj(t,b.dataset.vrcf);if(!D)return;D.modOpen=!D.modOpen;rcEdit()},true);
+(function(){const st=document.createElement('style');st.id='mdCss';st.textContent=`
+#fxin .modcol.vrcmod{margin-right:-6px;border-top-right-radius:0;border-bottom-right-radius:0;border-right-color:transparent}
+#fxin .modcol.vrcmod [data-mo="col"]{display:none}
+.vrchb .vrcm2{position:relative}.vrchb .vrcm2.has{color:#7fe3b0}.vrchb .vrcm2.on{color:var(--acc,#4cc9f0)}
+.vrchb .vrcm2 i{position:absolute;right:-2px;bottom:-2px;font:600 8px/10px var(--ffu,sans-serif);font-style:normal;min-width:10px;height:10px;border-radius:5px;background:#2b6b4c;color:#fff;text-align:center;padding:0 2px}`;document.head.appendChild(st)})();
 /* ===== end task VRC ===== */
 }
 
