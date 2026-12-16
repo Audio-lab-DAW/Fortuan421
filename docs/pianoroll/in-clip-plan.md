@@ -92,6 +92,6 @@ Fable: only PIC5's caching design. Everything else is Opus (the work is careful 
 3. **Track height:** fill the visible height minus two normal tracks (recommended), with the height handle remembered; or a fixed height?
 4. **Scrolling up/down the arrangement while open:** allow it, the clip moves with the song (recommended), or lock the view on the clip?
 5. **Loop the clip while open** like warp does (recommended), or leave the loop alone?
-6. **Several MIDI clips:** first version edits one clip and shows its neighbours as ghosts, double-click to switch (recommended); editing several clips at once later.
+6. **Several MIDI clips:** first version edits one clip (click another to switch, Shift-click to ghost it) (recommended); editing several clips at once later.
 7. **When switching to another clip:** keep the current zoom and scroll only if the new clip is out of view (recommended), or fit the new clip to the width again?
 8. **Shift-picked ghosts:** show only the picked clips while any are picked (recommended), or show them on top of the normal Ghost tracks?
