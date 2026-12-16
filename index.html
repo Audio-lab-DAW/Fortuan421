@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.682',BUILD='16 December 2026';
+const VERSION='1.683',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -29351,7 +29351,7 @@ const ST5={done:false,cur:'general',tmr:0,
  go(t,focus){/* used by the strip, the old page ids and the quick routes */const[pg,card]=ST5.alias(t);const b=document.querySelector('#setNav [data-tab="'+pg+'"]');if(b)b.click();else ST5.show(pg);
   const sel=focus||card;if(sel){requestAnimationFrame(()=>{const c=document.querySelector(sel),el=c&&(c.closest('.sbox')||c);if(!el)return;el.scrollIntoView({block:'start'});el.classList.remove('sflash');void el.offsetWidth;el.classList.add('sflash');setTimeout(()=>el.classList.remove('sflash'),1800)})}},
  tick(){const st=document.getElementById('set'),s=document.getElementById('st5Strip');if(!st||st.hidden||!s||document.hidden)return;
-  const put=(k,v,tip)=>{const b=s.querySelector('[data-st5r="'+k+'"] span');if(b&&b.textContent!==v)b.textContent=v;if(tip!=null){const bb=b&&b.parentNode;if(bb&&bb.dataset.full!==tip){bb.dataset.full=tip}}};
+  const put=(k,v,tip)=>{const b=s.querySelector('[data-st5r="'+k+'"] span');if(b&&b.textContent!==v)b.textContent=v;if(b&&b.title!==(tip||v))b.title=tip||v;if(tip!=null){const bb=b&&b.parentNode;if(bb&&bb.dataset.full!==tip){bb.dataset.full=tip}}};
   const c=typeof ctx!=='undefined'?ctx:null,sr=c?c.sampleRate:0;
   put('rate',c?(sr/1000)+' kHz'+(c.state!=='running'?' · '+(c.state==='suspended'?'paused':c.state):''):'not started');
   {const bl=c&&c.baseLatency?c.baseLatency:0;put('buf',c?(bl?Math.round(bl*sr)+' smp · '+(bl*1000).toFixed(1)+' ms':'not reported'):'–')}
@@ -29360,7 +29360,7 @@ const ST5={done:false,cur:'general',tmr:0,
   {let lv='';try{lv=GLE.lv}catch(e){}put('glass',{glass:'Glass',light:'Light',solid:'Solid'}[lv]||'–')}
   {let n='';const nm=document.getElementById('ifdName');if(nm&&nm.textContent.trim()&&nm.textContent.trim()!=='–')n=nm.textContent.trim();
    if(!n){const o=document.getElementById('outSel');if(o&&o.selectedOptions&&o.selectedOptions[0])n=o.selectedOptions[0].textContent.trim()}
-   if(!n)n='System default';put('out',n.length>30?n.slice(0,29)+'…':n,n)}}};
+   if(!n)n='System default';put('out',n,n)}}};
 {const _o5=openSettings;openSettings=function(tab){try{ST5.build()}catch(e){console.error('AudioLab settings pages (ST-S5)',e)}
   const[pg,card]=tab?ST5.alias(tab):[null,null];const r=_o5.call(this,pg||undefined);if(!pg){try{ST5.show(ST5.cur,true)}catch(e){}}
   if(card)ST5.go(pg,card);try{ST5.tick()}catch(e){}return r}}
@@ -54516,8 +54516,8 @@ function nbOutName(){const s=NBE.on&&NBE.st;return s&&s.device?String(s.device):
 try{if(typeof ltpOutDev==='function'){const _loNB=ltpOutDev;ltpOutDev=function(){const n=nbOutName();if(!n)return _loNB.apply(this,arguments);const s=NBE.st;
   return'Output device (421Thalamus): '+n+(s.rate?' at '+(+s.rate/1000)+' kHz':'')+(s.buffer?', buffer '+s.buffer:'')+(s.latencyFrames?', output latency '+s.latencyFrames+' frames ('+Math.round(s.latencyFrames/(+s.rate||48000)*1000)+' ms)':'')}}}catch(e){}
 try{if(typeof ST5==='object'&&ST5.tick){const _tkNB=ST5.tick;ST5.tick=function(){const r=_tkNB.apply(this,arguments);try{const n=nbOutName(),st=document.getElementById('st5Strip');if(n&&st){const s=NBE.st;
-  const put=(k,v,tip)=>{const b=st.querySelector('[data-st5r="'+k+'"] span');if(b&&b.textContent!==v)b.textContent=v;if(tip){const bb=b&&b.parentNode;if(bb)bb.dataset.full=tip}};
-  put('out',n.length>30?n.slice(0,29)+'…':n,n+' (421Thalamus)');if(s.rate)put('rate',(+s.rate/1000)+' kHz · native');if(s.buffer&&s.rate)put('buf',s.buffer+' smp · '+(s.buffer/s.rate*1000).toFixed(1)+' ms')}}catch(e){}return r}}}catch(e){}
+  const put=(k,v,tip)=>{const b=st.querySelector('[data-st5r="'+k+'"] span');if(b&&b.textContent!==v)b.textContent=v;if(b&&b.title!==(tip||v))b.title=tip||v;if(tip){const bb=b&&b.parentNode;if(bb)bb.dataset.full=tip}};
+  put('out',n,n+' (421Thalamus)');if(s.rate)put('rate',(+s.rate/1000)+' kHz · native');if(s.buffer&&s.rate)put('buf',s.buffer+' smp · '+(s.buffer/s.rate*1000).toFixed(1)+' ms')}}catch(e){}return r}}}catch(e){}
 /* task NB, item 6: the report names the engine's slow blocks (over half the buffer's time) and what was going on then */
 try{const _rpSl=window.NB_HOOKS.report;window.NB_HOOKS.report=function(){let r=_rpSl?_rpSl.apply(this,arguments):'';try{const s=NBE.on&&NBE.st;if(s&&Array.isArray(s.slow)){
   const L=s.slow.slice(-4).map(x=>Math.round(x.us/100)/10+' ms of '+Math.round(x.budgetUs/100)/10+' ms'+(x.why&&x.why.length?' during '+x.why.join(' + '):' (nothing else going on: the plug-ins or the system)')+', '+Math.round(x.agoMs/1000)+' s ago');
@@ -69050,14 +69050,20 @@ window.SFB=SFB;
 #set.sfb .sfbN:hover{color:#fff;border-color:rgba(255,255,255,.16)}
 #set.sfb .sfbN.on{color:#0c0d11;font-weight:var(--fw6,600);background:linear-gradient(180deg,color-mix(in srgb,var(--sfc) 88%,#fff),var(--sfc));border-color:color-mix(in srgb,var(--sfc) 60%,#fff)}
 #set.sfb .sfbN.on .sfbI{background:rgba(0,0,0,.2);color:#0c0d11}
-#set.sfb #setNav .navAtom{margin-top:10px;flex:none!important}
+#set.sfb #setNav .navAtom{margin-top:10px;flex:none!important;min-height:226px!important;border-radius:5px}
 /* the plate on the right: solid, textured */
 #set.sfb #st5Strip,#set.sfb #sfbHead,#set.sfb #setBody,#set.sfb #sfbRm{grid-column:2}
 #set.sfb #sfbPlate{grid-column:2;grid-row:1/6;z-index:-1;border-left:1px solid rgba(0,0,0,.55);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),linear-gradient(180deg,#191b21,#121419 55%,#101116)}
 #set.sfb #st5Strip{grid-row:1;grid-column:2;display:flex;flex-wrap:nowrap;gap:0;margin:12px 52px 0 16px;padding:0;border:1px solid rgba(0,0,0,.7);border-radius:9px;background:var(--sfw);overflow:hidden}
-#set.sfb #st5Strip button{flex:1 1 0;min-width:0;height:30px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 8px;border:0;border-right:1px solid rgba(255,255,255,.06);border-radius:0;background:none;white-space:nowrap;overflow:hidden}
+#set.sfb #st5Strip button{flex:1 1 0;min-width:0;height:30px;display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:0 16px;border:0;border-right:1px solid rgba(255,255,255,.06);border-radius:0;background:none;white-space:nowrap;overflow:hidden}
 #set.sfb #st5Strip button:last-child{border-right:0}
-#set.sfb #setX{position:absolute;top:12px;right:14px;z-index:3;width:30px;height:30px;border-radius:9px}
+/* task SPX: label never shrinks, the value is cut with an ellipsis (full text in the tooltip), nothing touches a label or a divider; the wide cells get more room */
+#set.sfb #st5Strip button i{flex:none}#set.sfb #st5Strip button span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+#set.sfb #st5Strip button{flex:0 0 auto}#set.sfb #st5Strip button[data-st5r="buf"]{flex:1 1 auto}#set.sfb #st5Strip button[data-st5r="out"]{flex:2 1 0}
+/* task SPX (Ilja, 16 Dec): the X is back at the top right (some people close with the X, not Done); the old title bar stays hidden, only the X shows */
+#set.sfb .setw>.sh{display:contents!important}#set.sfb .setw>.sh>b{display:none!important}
+#set.sfb #setX{position:absolute;top:12px;right:14px;z-index:3;width:30px;height:30px;padding:0;display:grid;place-items:center;border-radius:9px;border:1px solid rgba(255,255,255,.09);background:linear-gradient(180deg,#23262e,#1b1d24);color:#b9bdc9;font:500 14px/1 var(--ffu,Inter,sans-serif);cursor:pointer}
+#set.sfb #setX:hover{color:#fff;border-color:rgba(255,255,255,.18)}
 #set.sfb #sfbHead{grid-row:2;display:flex;align-items:center;gap:14px;padding:12px 16px 10px;min-height:54px}
 #set.sfb #sfbT{font:var(--fw7,700) 19px/1 var(--ffu,Inter,sans-serif);letter-spacing:-.01em;color:#f1f3f7;white-space:nowrap}
 #set.sfb #sfbT::before{content:"";display:inline-block;width:9px;height:9px;margin:0 9px 1px 0;border-radius:50%;background:var(--sfc)}
@@ -79770,7 +79776,7 @@ function sxaCard(){const el=document.querySelector('#setNav .navAtom');if(!el)re
 {const st=document.createElement('style');st.id='sxaCss';
  const box=(b,m)=>'--bx:'+b[0]+';--by:'+b[1]+';--bw:'+b[2]+';--bh:'+b[3]+';--cx:'+b[4]+';--m:'+m+'px;';
  st.textContent=
-  'html body #setNav .navAtom.sxaOn,html body #setNav .navAtom.sxaOn.ab2c.fbmOn{background:#05090c!important;overflow:hidden!important;border-color:rgba(170,222,226,.12)!important}'
+  'html body #setNav .navAtom.sxaOn,html body #setNav .navAtom.sxaOn.ab2c.fbmOn{background:#05090c!important;overflow:hidden!important;border-radius:5px!important;border-color:rgba(170,222,226,.12)!important}'
  +'#setNav .navAtom.sxaOn>canvas{display:none!important}'
  +'#setNav .navAtom.sxaOn>.sxaW{position:absolute;inset:0;container-type:size;overflow:hidden;pointer-events:none;z-index:0;border-radius:inherit}'
  /* the name block sits on a soft dark floor, so it reads on every look */
@@ -79779,12 +79785,12 @@ function sxaCard(){const el=document.querySelector('#setNav .navAtom');if(!el)re
  /* 1 and 2: fitted. --tb is the room the name takes at the bottom; the box (--bx..--bh of the picture) is as large as the card allows with --m on every side */
  +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA,#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA{--tb:95px;--mx:10px;--A:calc(100cqh - var(--tb) - var(--m));'
  +'--ih:min(calc(var(--A) / var(--bh)),calc((100cqw - 2*var(--mx)) / (1.6*var(--bw))));height:var(--ih);'
- +'left:calc(50cqw - 1.6*var(--cx)*var(--ih));top:calc(var(--m) + (var(--A) - var(--bh)*var(--ih)) / 2 - var(--by)*var(--ih));'
+ +'left:calc(50cqw - 1.6*var(--cx)*var(--ih));top:min(0px,calc(var(--m) + (var(--A) - var(--bh)*var(--ih)) / 2 - var(--by)*var(--ih)));'
  +'}'
  /* the picture's own edges never show: it fades into the card's colour at its sides and bottom (#030608 under the 1.6 brightness = the card's #05090c); no mask, a plain gradient on a still picture */
  +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA::after,#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA::after{content:"";position:absolute;inset:-1px;background:linear-gradient(90deg,#030608 0%,rgba(3,6,8,0) 22%,rgba(3,6,8,0) 78%,#030608 100%),linear-gradient(0deg,#030608 0%,rgba(3,6,8,0) 34%)}'
  /* task SXA 2 (Ilja, 16 Dec 01:14): look 1 about 15 % bigger: 4 px above the gills, and --tb keeps 14 px of open water between the feet and the name (the name block sits 81 px above the card's bottom) */
- +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA{'+box(SXA.BOX.whole,4)+'}'
+ +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA{'+box(SXA.BOX.whole,40)+'}'
  +'#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA{'+box(SXA.BOX.head,10)+'--tb:100px}'
  /* 3: big, the head near the top, the body runs off the bottom edge (intended) */
  +'#setNav .navAtom.sxaOn[data-sxa="3"] .sxaA{--ih:max(calc(100cqh * 1.75),calc(100cqw * .9));height:var(--ih);left:calc(50cqw - 1.6*.672*var(--ih));top:calc(8px - .275*var(--ih))}'
