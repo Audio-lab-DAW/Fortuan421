@@ -22,7 +22,7 @@ function picLoop(c){if(UI.picLoop===false)return;if(c){if(!PIC.lp)PIC.lp={on:!!S
 /* fit: the clip fills the width (room for the keys on the left), its track fills the height minus one track above and below */
 function picFit(){const i=picTi(),c=PIC.c;if(i<0||!c)return;try{layoutRows();renderHeaders()}catch(e){}
   const w=Math.max(80,(arrW-KEYW-28)*picK());V.ppb=Math.min(600,Math.max(.5,w/Math.max(.25,c.len)));V.x=c.start-Math.max(KEYW+10,(arrW-w)/2)/V.ppb;
-  PIC.hr=0;PIC.hr=picTallH()/Math.max(1,V.th);try{layoutRows();renderHeaders()}catch(e){}
+  PIC.fp=V.ppb;PIC.hr=0;PIC.hr=picTallH()/Math.max(1,V.th);try{layoutRows();renderHeaders()}catch(e){}
   const up=i>0?Math.min(TRY[i]-TRY[i-1],V.th*1.5):0;V.y=Math.max(0,TRY[i]-up-PICBAR);try{clampV()}catch(e){}if(typeof UVT==='object')UVT.force=1;dirty=true}
 function picGhost(){if(!PIC.on)return;PR.ghost=PIC.pick.size>0;PR.ghostOff=new Set(S.tracks.filter(t=>!t.clips.some(q=>PIC.pick.has(q.id))).map(t=>t.id))}
 function picEnter(t,c){if(!picOk()||!t||!c||!c.notes||!picCvOk())return false;const i=S.tracks.indexOf(t);if(i<0||!t.clips.includes(c))return false;
@@ -115,5 +115,16 @@ function picWaves(g,w,gh){if(!PIC.on||!PIC.pickA.size)return;const c=PIC.c,o=c.s
   g.restore()}
 {const _w=prvWaveBehind;prvWaveBehind=function(g,c,t,w,gh){const r=_w.apply(this,arguments);try{picWaves(g,w,gh)}catch(e){console.error('task PIC waves',e)}return r}}
 {const _b=prvBtns;prvBtns=function(){const r=_b.apply(this,arguments);if(PIC.on){const L=(prc.offsetLeft+KEYW+4)+'px';for(const id of['prvHideB','prvShowB','prvSel']){const e=document.getElementById(id);if(e&&e.style.left!==L)e.style.left=L}}return r}}
+/* PIC 10 (Ilja 03:49): no Overview while the clip piano roll is open; zoom has limits both ways like warp (out to 45 % of the fit,
+   in to 8x), always linked so the keys keep their proportion (Ableton-style time-only zoom still zooms time only) */
+function picZoomF(f){const fp=PIC.fp;if(!fp||f===1)return f;const lo=fp*.45,hi=fp*8;let p=V.ppb*f;if(f<1&&p<lo)p=Math.min(V.ppb,lo);if(f>1&&p>hi)p=Math.max(V.ppb,hi);return p/V.ppb}
+{const _e=ovwEnter;ovwEnter=function(){if(PIC.on)return;return _e.apply(this,arguments)}}
+{const _oz=ovzZoom;ovzZoom=function(z,th,fx,fy,beat,row){if(!PIC.on||UI.picZl===false)return _oz.apply(this,arguments);
+  const lk=fx!==1&&Math.abs(fx-fy)<1e-9,g=picZoomF(fx);if(lk)fy=g;fx=g;OVW.limT=0;OVW.acc=0;if(fx===1&&fy===1)return;return z.call(th,fx,fy,beat,row)}}
+/* PIC 11 (Ilja 03:51): no fade dots and no fade drag on the clip being edited */
+{const _d=drawClip;drawClip=function(g,t,c,G,w){if(!PIC.on||c!==PIC.c)return _d.apply(this,arguments);PIC.dc=1;try{return _d.apply(this,arguments)}finally{PIC.dc=0}}}
+{const _f=chlFadeH;chlFadeH=function(){if(PIC.dc)return;return _f.apply(this,arguments)}}
+function picIsG(G){if(!PIC.on)return false;const i=picTi();if(i<0)return false;const H=clipGeom(i,PIC.c);return Math.abs(H.x-G.x)<.5&&Math.abs(H.w-G.w)<.5&&Math.abs(H.y-G.y)<.5}
+{const _z=chlFz;chlFz=function(x,y,G){if(picIsG(G))return false;return _z.apply(this,arguments)}}
 window.PIC_HOOKS={state:()=>({on:PIC.on,cid:PIC.c&&PIC.c.id,tid:PIC.t&&PIC.t.id,pick:[...PIC.pick],host:picHost(),k:PIC.k,cut:PIC.cut}),enter:picEnter,leave:()=>{if(PIC.on)closePR()}};
 /* ===== end task PIC ===== */
