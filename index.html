@@ -9330,7 +9330,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.642',BUILD='16 December 2026';
+const VERSION='1.643',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -9988,7 +9988,7 @@ arr.addEventListener('pointermove',e=>{
   if(ad.k==='lpt'){const c=ad.c,b=V.x+(x-X0)/V.ppb;ad.q.b=uvHeld(ad,x)?ad.qb0:clamp(uvSnapB(b,e)-c.start,0,c.len);ad.q.v=clamp(1-(y-ad.LA.top-3-tlD(ad.LA.k))/(LH-6-tlD(ad.LA.k)),0,1);ad.pts.sort((a2,z)=>a2.b-z.b);uvATouch(ad.LA.k,ad.LA.t);return}
   if(ad.k==='cutmv'){const b=V.x+(x-X0)/V.ppb,nb=Math.max(0,snapA(ad.s0+b-ad.b0,e.altKey)),w=SELR.b1-SELR.b0;ad.moved=true;SELR={...SELR,b0:nb,b1:nb+w};dirty=true;return}
   if(ad.k==='rzsel'){/* task RZS: dragging an edge or corner only resizes the selection box; no clip moves, stretches or changes */const R0=ad.R,cn=ad.cn,b=V.x+(x-X0)/V.ppb,nb=Math.max(0,snapA(b,e.altKey)),ri=clamp(trackAt(y-AY+V.y),0,S.tracks.length-1);let a0=R0.b0,a1=R0.b1,q0=R0.r0,q1=R0.r1;if(cn.includes('l'))a0=nb;if(cn.includes('r'))a1=nb;if(cn.includes('t'))q0=ri;if(cn.includes('b'))q1=ri;if(a1<a0)[a0,a1]=[a1,a0];if(a1-a0<.0626)a1=a0+.0625;if(q1<q0)[q0,q1]=[q1,q0];ad.moved=true;SELR={b0:a0,b1:a1,r0:q0,r1:q1};SELCS.clear();for(const t of rowsOf(q0,q1))for(const c of t.clips)if(c.start>=a0-1e-6&&c.start+c.len<=a1+1e-6)SELCS.add(c.id);dirty=true;return}
-  if(ad.k==='block'){const b=V.x+(x-X0)/V.ppb,dB=gsnDelta(b-ad.b0,e.altKey,ad.b0)/* task GSN */;let dR=trackAt(y-AY+V.y)-ad.r0;ad.moved=true;
+  if(ad.k==='block'){const b=V.x+(x-X0)/V.ppb;let dB=gsnDelta(b-ad.b0,e.altKey,ad.b0)/* task GSN */;if(!ad.rip&&ad.items.length){if(ad.m0===undefined)ad.m0=Math.min(...ad.items.map(i=>i.s0));if(dB<-ad.m0)dB=-ad.m0}/* task CRO: the whole block stops at the song start, so repeats never split */let dR=trackAt(y-AY+V.y)-ad.r0;ad.moved=true;
     if(!ad.rip){/* task AK: rows are kept; a row that does not exist blocks the whole row move */const nT=S.tracks.length,lo=Math.min(...ad.items.map(i=>i.ti)),hi=Math.max(...ad.items.map(i=>i.ti));if(lo+dR<0||hi+dR>nT-1){if(!ad.blk){ad.blk=1;toast('There is no track there. The clips stay on their rows.')}dR=ad.dR0||0}else{ad.blk=0;ad.dR0=dR}}
     if(ad.rip){const s=ad.R.b0,L=ad.R.b1-ad.R.b0;ad.dst=Math.max(0,s+dB);PREVMAP=ad.dst>s-1e-6&&ad.dst<s+L+1e-6?(q=>q+ (ad.dst-s)*(q>=s-1e-6&&q<s+L-1e-6?1:0)):rippleMap(s,L,ad.dst);dirty=true;return}
     ad.stay=0;for(const it of ad.items){it.c.start=Math.max(0,it.s0+dB);const ti=clamp(it.ti+dR,0,S.tracks.length-1),tt=S.tracks[ti],ok=tt&&akOk(it.c,tt),dest=ok?tt:S.tracks[it.ti];if(!ok&&dR)ad.stay++;if(dest!==it.t){it.t.clips=it.t.clips.filter(q=>q!==it.c);dest.clips.push(it.c);it.t=dest}}if(ad.R){SELR={...ad.R,b0:ad.R.b0+dB,b1:ad.R.b1+dB,r0:clamp(ad.R.r0+dR,0,S.tracks.length-1),r1:clamp(ad.R.r1+dR,0,S.tracks.length-1)}}uvABlockMove(ad,dB,dR);dirty=true;return}
@@ -66861,6 +66861,18 @@ CET.uvM=48;
 {const _u=uvClips;uvClips=function(){const m=_u.apply(this,arguments);try{const A=cetAct();if(A){const M=CET.uvM;for(const c of A.ms){const a=m.get(c.id);if(a){const b=a.slice();b[0]-=M;b[2]+=2*M;b[4]+='|cet';m.set(c.id,b)}}}}catch(e){console.error('Fortuan clip edge tabs',e)}return m}}
 window.CET_HOOKS={state:()=>({k:CET.k,on:cetOn(),act:(()=>{const A=cetAct();if(!A)return null;const Q=cetGeo(A.t,A.ms);return Q?{n:A.ms.length,z:Q.z,R:Q.R,L:Q.L,drag:A.drag||null}:null})()})};
 /* ===== end of task CET ===== */
+/* ===== task CRO (16 Dec 2026, Ilja): a repeated clip stays ONE clip when it is moved.
+   Ilja: after pulling a clip out with the repeat tab and then grabbing the right part, the repeats split off, overlapped the first
+   one and showed as two clips. Cause: the block move put each clip at max(0, start + delta) on its own, so when the chain started
+   at the song start (beat 0) and was dragged left, the first repeat stayed at 0 while the later ones moved on, the seam opened and
+   the chain fell apart (the first part kept its name, the moved part drew its own header and link). Fixed in the block move
+   itself (the whole block stops at the song start, the same rule the arrow-key nudge already had), so a selection of several
+   clips also keeps its spacing. Here: the arrow-key nudge carries the whole chain even when only one repeat is selected.
+   Only an explicit cut (scissors, split, "Make this repeat a single clip") makes separate clips. No per-frame cost. */
+{const _m=ajMove;ajMove=function(){try{const ids=new Set([...SELCS,...(selC&&!SELCS.size?[selC]:[])]);let add=0;
+    for(const t of S.tracks)for(const c of t.clips)if(c.rg&&ids.has(c.id))for(const q of crpChain(t,c))if(!ids.has(q.id)){ids.add(q.id);add++}
+    if(add){SELCS.clear();for(const id of ids)SELCS.add(id)}}catch(er){console.error('Fortuan clip repeats',er)}return _m.apply(this,arguments)}}
+/* ===== end of task CRO ===== */
 /* ===== task FRZ (15 Dec 2026, Ilja: "the whole app froze again ... the app shouldn't be freezing just in general when users in the
    future are working with the app"). Chrome showed "Page Unresponsive" while moving over the arrangement of an older Fractal v1.1 session;
    after a while it came back. The same saved song, the same version and the same pointer paths did not stall in a headless Chrome nor in a
