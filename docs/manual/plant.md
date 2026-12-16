@@ -72,7 +72,7 @@ Clicking and dragging any card plays a held `C4–E4–G4` preview chord until y
 - **`Space`** (`0%` to `100%`, default `35%`, `Lush pad` `65%`): sends Plant's output into its built-in stereo chorus doubling (`12 ms / 17 ms` drifting at `0.35 Hz`) and reverb room (`~1.5 s` 8-line FDN per track in **421Thalamus**, or a shared `3 s` convolution hall in the web engine). Set to `0%` for tight dry basses, or `45–85%` for instant wide pads and plucks.
 - **`Level`** (`0%` to `100%`, default `50%`, `Lush pad` `42%`): overall output level of Plant before track effects and the mixer fader.
 
-*(Note: in **421Thalamus** (16-voice polyphony), all 16 continuous controls glide smoothly in ~6 ms on already-sounding notes, while `Attack`, `Decay`, and `Release` apply to the next note; pitch bend and mod wheel are supported automatically. In the **web engine** (`al-poly` 32-voice worklet), turning knobs also glides sounding voices smoothly in ~4 ms, and enabling project **Hi-Fi** upgrades Plant's oscillators to 8-tap band-limited BLEP/BLAMP and its filter to a zero-delay-feedback State Variable Filter.)*
+*(Note: in **421Thalamus** (16-voice polyphony), all 16 continuous controls glide smoothly in ~6 ms on already-sounding notes, while `Attack`, `Decay`, and `Release` apply to the next note; pitch bend and mod wheel are supported automatically. In the **web engine** (`al-poly` 32-voice worklet), turning knobs also glides sounding voices smoothly in ~4 ms, and enabling project **High quality** upgrades Plant's oscillators to 8-tap band-limited BLEP/BLAMP and its filter to a zero-delay-feedback State Variable Filter.)*
 
 ## Built-in presets (68)
 

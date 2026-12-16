@@ -79,7 +79,7 @@ Five live measurements of every particle, each with a bipolar amount knob (**`�
   - **`Drift`** (`0%` to `100%`, default `30%`): how quickly the flow pattern itself shifts and evolves over time.
 
 ### `Output` tab (feedback, pitch steps, filter, and mixing)
-- **`Feedback`** (`0%` to `100%`, default `0%`): lets each modulator phase-modulate itself in **1-operator pair mode** (`Operators = 1` or **`One per key`** on), shifting smooth sine FM toward a bright saw edge and gritty noise. *(In the web engine, Hi-Fi mode also runs pair synthesis at 2× rate for cleaner high-index FM.)*
+- **`Feedback`** (`0%` to `100%`, default `0%`): lets each modulator phase-modulate itself in **1-operator pair mode** (`Operators = 1` or **`One per key`** on), shifting smooth sine FM toward a bright saw edge and gritty noise. *(In the web engine, High quality mode also runs pair synthesis at 2× rate for cleaner high-index FM.)*
 - **`Keys change pitch`** (default **on**): when **off**, every MIDI key plays `C3` so a clip controls rhythm and phrasing without changing pitch.
 - **`Lock`** (default **off**): when **on**, live keys played by hand only sound while the song transport is playing (MIDI clip notes always play).
 - **`Pitch steps`** (default **`Free`**): quantizes **`Pitch`** vector modulation to **`Free`** (smooth glide), **`Semitones`** (chromatic), or **11 scales** rooted on the key you play (**`Major`**, **`Minor`**, **`Dorian`**, **`Phrygian`**, **`Lydian`**, **`Mixolydian`**, **`Harmonic minor`**, **`Major pentatonic`**, **`Minor pentatonic`**, **`Blues`**, **`Whole tone`**).

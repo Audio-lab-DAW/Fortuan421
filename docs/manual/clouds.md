@@ -16,7 +16,7 @@ Clouds is a granular effect that slices the last few seconds of incoming audio i
 Tips:
 - **Automatic level balance:** as you turn **Density** or **Size** up, Clouds automatically scales the overlapping grains so the cloud stays close to the input volume instead of suddenly getting louder.
 - **No clicks while tweaking:** **Feedback**, **Mix**, and **Output** glide smoothly over 10 ms, **Freeze** fades the recorder in/out over 30 ms, and **Position**, **Size**, **Pitch**, **Scatter**, and **Spread** take effect cleanly on each new grain.
-- **Hi-Fi reading & sleep:** Clouds follows the project's **Hi-Fi** setting (**Settings > Project > Hi-Fi**, on by default) — Hi-Fi uses smoother 4-point Hermite playback for cleaner highs when pitching grains up or down, while Classic uses lighter linear reading. In 421Thalamus, each Clouds device gets its own deterministic grain stream from its device ID (so playback and bounce sound identical), and when unfrozen it automatically sleeps after a buffer-length (~5 s) of silence.
+- **High quality reading & sleep:** Clouds follows the project's **High quality** setting (**Settings > Project > High quality**, on by default) — High quality uses smoother 4-point Hermite playback for cleaner highs when pitching grains up or down, while Classic uses lighter linear reading. In 421Thalamus, each Clouds device gets its own deterministic grain stream from its device ID (so playback and bounce sound identical), and when unfrozen it automatically sleeps after a buffer-length (~5 s) of silence.
 
 ## Direct picture handles
 You can adjust four core settings straight on the display:
@@ -63,4 +63,4 @@ You can adjust four core settings straight on the display:
 - **Nothing new enters the cloud (or it keeps playing forever after playback stops):** check that **Freeze** is unticked (the display's top line shows **frozen** when it is on).
 - **The effect sounds too chaotic or out of tune:** lower **Pitch random** toward **0 %** (even `15–30 %` spans several semitones) and check **Pitch** is at **0 st** (or a musical interval like **+7** or **±12 st**).
 - **A stutter feels uneven instead of rhythmic:** set both **Scatter** and **Timing** to **0 %** so grains start evenly from the same point in the buffer.
-- **High-pitched shimmer sounds slightly gritty:** check that **Hi-Fi** is enabled in **Settings > Project > Hi-Fi** so Clouds uses 4-point Hermite grain playback instead of linear interpolation.
+- **High-pitched shimmer sounds slightly gritty:** check that **High quality** is enabled in **Settings > Project > High quality** so Clouds uses 4-point Hermite grain playback instead of linear interpolation.

@@ -75,7 +75,7 @@ Every built-in table holds 8 frames of 255 harmonics, rendered with 4-point cubi
 - **`Release`** (`10 ms` to `6.0 s`, default `300 ms`): fade-out tail after you let go of a key.
 - **`Level`** (`0%` to `100%`, default `50%`): overall output volume of Wavetable before the track's effects and mixer fader.
 
-*(Note: in **421Thalamus**, turning continuous knobs — including `Position`, `Scan rate`, `Scan depth`, `Env scan`, `Voices`, `Detune`, `Stereo`, `Cutoff`, `Reso`, `Filter env`, `Sub`, `Noise`, `Sustain`, and `Level` — glides smoothly in ~6 ms on already-sounding notes; `Attack`, `Decay`, `Release`, and `Env time` apply to the next note. The web engine glides `Position`, `Scan rate`, `Scan depth`, `Voices`, `Detune`, `Stereo`, `Cutoff`, `Reso`, `Sub`, `Noise`, `Sustain`, and `Level` live too, and uses a zero-delay-feedback State Variable Filter whenever project **Hi-Fi** is on, matching 421Thalamus's filter character.)*
+*(Note: in **421Thalamus**, turning continuous knobs — including `Position`, `Scan rate`, `Scan depth`, `Env scan`, `Voices`, `Detune`, `Stereo`, `Cutoff`, `Reso`, `Filter env`, `Sub`, `Noise`, `Sustain`, and `Level` — glides smoothly in ~6 ms on already-sounding notes; `Attack`, `Decay`, `Release`, and `Env time` apply to the next note. The web engine glides `Position`, `Scan rate`, `Scan depth`, `Voices`, `Detune`, `Stereo`, `Cutoff`, `Reso`, `Sub`, `Noise`, `Sustain`, and `Level` live too, and uses a zero-delay-feedback State Variable Filter whenever project **High quality** is on, matching 421Thalamus's filter character.)*
 
 ## Custom wavetables (`Tables…` editor)
 

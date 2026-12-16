@@ -95,7 +95,7 @@ The signature neurofunk "moving chair" and pitch-bend controls:
 - **`Release`** (`0.01 s` to `2.0 s`, default `0.06 s`, logarithmic): smooth exponential tail after a note ends (keep short `0.02–0.05 s` for tight tearout, complextro, and psytrance stabs).
 - **`Level`** (`0%` to `100%`, default `60%`): overall output level of Growl (in addition to the device header's `Output` trim, `−24` to `+24 dB`).
 
-*(Engine note: in **421Thalamus**, Growl runs natively in real time with **8 voices**, smooth `6 ms` knob glides on sounding notes, pitch bend + mod wheel support, and `1.0 s` default sweep time for **`Once over the note`** and **`Squeal`** when played live on a keyboard — MIDI clip notes always sweep across their exact note length (`0.02–10 s`). In the **web engine**, Growl runs as an 8-voice `al-grw` worklet that also supports **4× oversampling with first-order ADAA** on `Drive` and `Fold` when **Settings > Project > Hi-Fi** is enabled, and live held notes sweep **`Once over the note`** / **`Squeal`** over `8.0 s`.)*
+*(Engine note: in **421Thalamus**, Growl runs natively in real time with **8 voices**, smooth `6 ms` knob glides on sounding notes, pitch bend + mod wheel support, and `1.0 s` default sweep time for **`Once over the note`** and **`Squeal`** when played live on a keyboard — MIDI clip notes always sweep across their exact note length (`0.02–10 s`). In the **web engine**, Growl runs as an 8-voice `al-grw` worklet that also supports **4× oversampling with first-order ADAA** on `Drive` and `Fold` when **Settings > Project > High quality** is enabled, and live held notes sweep **`Once over the note`** / **`Squeal`** over `8.0 s`.)*
 
 ## Built-in presets (36)
 
@@ -159,4 +159,4 @@ The signature neurofunk "moving chair" and pitch-bend controls:
 - **Turning `Scrape speed`, `Squeal from`/`to`, or `Bend time` does nothing:** those helper knobs only act when their parent amount (**`Scrape`**, **`Squeal`**, or **`Bend`**) is moved away from `0`.
 - **Turning `FM ratio` slightly between values doesn't change the pitch smoothly:** **`FM ratio`** snaps internally to **`0.5` steps** (`0.5, 1.0, 1.5, … 5.0`) so presets stay reliably musical or metallic without drifting out of tune.
 - **The mouth isn't moving at all:** check **`Move`** (`0%` locks the mouth on **`Vowel A`**), **`Mouth`** (`0%` bypasses the vowel filters completely), and make sure **`Vowel A`** and **`Vowel B`** aren't set to the same value.
-- **The top end sounds too harsh or fizzy on heavy `Drive` / `Fold`:** pull **`Tone`** down toward `4–7 kHz`, back off **`Fold`** or **`Crush`**, or turn on **Settings > Project > Hi-Fi** (in the web engine) for 4× anti-aliased saturation and folding.
+- **The top end sounds too harsh or fizzy on heavy `Drive` / `Fold`:** pull **`Tone`** down toward `4–7 kHz`, back off **`Fold`** or **`Crush`**, or turn on **Settings > Project > High quality** (in the web engine) for 4× anti-aliased saturation and folding.
