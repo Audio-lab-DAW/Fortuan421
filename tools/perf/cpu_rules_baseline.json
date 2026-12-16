@@ -5,7 +5,7 @@
   "new canvas": 125,
   "MutationObserver": 64,
   "ResizeObserver": 63,
-  "getComputedStyle": 128,
+  "getComputedStyle": 129,
   "getBoundingClientRect": 542,
   "box-shadow": 696,
   "blur filter": 13,
@@ -18,13 +18,6 @@
   "pixel upload": 28
  },
  "log": [
-  {
-   "when": "2026-12-14",
-   "why": "WCE 1e: one static shadow under the Mixer tab so it reads as raised (no animation)",
-   "diff": {
-    "box-shadow": 1
-   }
-  },
   {
    "when": "2026-12-14",
    "why": "task KRW: each dial lamp reads its colour once when the rows are laid out (not per frame)",
@@ -328,6 +321,13 @@
    "why": "task MFB: box-shadow:none removes the MXG group frame shadows (lighter, not heavier)",
    "diff": {
     "box-shadow": 1
+   }
+  },
+  {
+   "when": "2026-12-16",
+   "why": "task MFB3: one getComputedStyle per Mixer rebuild to copy the theme's channel colour onto group channels",
+   "diff": {
+    "getComputedStyle": 1
    }
   }
  ]
