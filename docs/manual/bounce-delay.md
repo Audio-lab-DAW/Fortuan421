@@ -2,7 +2,7 @@
 
 Bounce Delay creates repeats that land like a real bouncing ball — speeding up into a tight ratchet as the ball comes to rest, swelling in reverse into a dramatic wind-up, or stepping evenly across the stereo field, all locked to your song's tempo or set in milliseconds. Use it for rhythmic psytrance snare rolls, accelerating vocal or synth throws, reverse build-ups, tight marble-like percussion scatter, or wide multi-tap stereo echoes. It has **zero latency**, runs in both **421Thalamus** and the **web engine**, and lives under **Delay & space** in the left **Effects** browser.
 
-*(Want a bouncing-ball generator for **MIDI notes** with scales, melodies, and chords? Use [Bouncy Notes](bouncy-notes.md). Want a classic stereo or ping-pong delay with feedback-loop filters, diffusion, and ducking? Use [Echo delay](echo-delay.md).)*
+*(Want a standalone bouncing-ball **instrument** with Wood, Glass, Metal, String, and Drum resonators? See [Bounce](bounce.md). Want a bouncing-ball generator for **MIDI notes** with scales, melodies, and chords? Use [Bouncy Notes](bouncy-notes.md). Want a classic stereo or ping-pong delay with feedback-loop filters, diffusion, and ducking? Use [Echo delay](echo-delay.md).)*
 
 (Source of every name, range, and default below: `FXDEF.bdelay`, `BDP`, `bdTaps`, `BDelay` (`BDWL`), `bdDraw`, `DTIP`, `FXSPEC.bdelay`, and `DVSTART.bdelay`/`DVDOCK` in `index.html`, plus `al::dly2::BounceDelay` in `native/engine/core/dev_dly2.h`. The recipes are starting points to tune by ear.)
 
