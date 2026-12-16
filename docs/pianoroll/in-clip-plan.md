@@ -38,7 +38,7 @@ What is NOT refactored: drawPR's helpers, tools, quantize, feel, ghosts, velocit
 
 | | A. Clip window (recommended) | B. Focus stage | C. Lens |
 |---|---|---|---|
-| Look | The clip's track grows tall (most of the visible height), the clip fits the width; keys inside the clip's left edge, velocity lane along the clip's bottom; one floating bar just above the clip with all groups as icons (Tools, Snap/Scale/Chord, Quantize/Feel, Ghost, Window, X). Other tracks stay at normal height above and below. | Other tracks fold to thin coloured lines (with tiny note marks) so the clip takes almost the full arrangement; tools as a vertical rail left of the keys, a small bar on top. Most room to edit. | The old warp magnifier: clip zoomed in the middle, song squeezed left and right; small pill panels on the clip corners that open on hover (like the quiet warp view). Most song context. |
+| Look | The clip's track grows tall (most of the visible height), the clip fits the width; keys inside the clip's left edge, velocity lane along the clip's bottom; one floating bar just above the clip with all groups as icons (Tools, Snap/Scale/Chord, Quantize/Feel, X; Window button separate, see section 6). Other tracks stay at normal height above and below. | Other tracks fold to thin coloured lines (with tiny note marks) so the clip takes almost the full arrangement; tools as a vertical rail left of the keys, a small bar on top. Most room to edit. | The old warp magnifier: clip zoomed in the middle, song squeezed left and right; small pill panels on the clip corners that open on hover (like the quiet warp view). Most song context. |
 | Feels like | Editing in place, the song around it still readable | A piano roll window that grew out of the clip | A magnifying glass over the song |
 | Cost while editing | Same as the window today (one canvas). Arrangement repaints only on scroll/zoom. | Cheapest: fewer rows to draw. | Highest: two cached side pictures, rebuilt after each scroll or edit elsewhere (measured for warp: ~1 ms each, plus glide snapshots on enter/leave). |
 | Cost idle | 0 (no loop, no timer) | 0 | 0 |
@@ -95,3 +95,14 @@ Fable: only PIC5's caching design. Everything else is Opus (the work is careful 
 6. **Several MIDI clips:** first version edits one clip (click another to switch, Shift-click to ghost it) (recommended); editing several clips at once later.
 7. **When switching to another clip:** keep the current zoom and scroll only if the new clip is out of view (recommended), or fit the new clip to the width again?
 8. **Shift-picked ghosts:** show only the picked clips while any are picked (recommended), or show them on top of the normal Ghost tracks?
+
+## 6. Ilja's answers (16 Dec 2026, 02:13 Brussels) - these win over the recommendations above
+
+- Design **A, clip window**.
+- On enter the clip **fills the width and the height** (track = visible height minus the tracks around it). After that he can move, zoom in/out, scroll up and down and select other clips freely; the mode stays (X / Escape only).
+- The grown track can be **resized** by hand (height handle).
+- **Loop the clip** while open, like warp.
+- **Switching to another clip re-fits**: the new clip fills the width and the height again (not "keep the zoom").
+- **Shift-click ghosts:** show only the Shift-picked clips; several can be picked at once.
+- **No Ghost tracks button in the clip piano roll** (the per-track Ghost menu stays in the window piano roll only). In clip mode the ghost comes only from Shift-picked clips.
+- The **Window button** sits on its own, apart from the floating tool bar, clearly visible but out of the way (plan: a small separate button at the clip's top-right corner, outside the note area).
