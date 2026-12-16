@@ -2762,7 +2762,7 @@ body.lite .sciv{display:none}
 @container (max-width:620px){#xtWs .xtmain{grid-template-columns:1fr}#xtWs .xtfile{display:none}#xtWs .xtrow{grid-template-columns:minmax(0,1fr) minmax(96px,44%) 52px}#xtWs .xttags{display:none}}
 .lite #xtWs .xtrow.chg{background:rgba(var(--sel3),.1)}
 .xtflash{outline:2px solid var(--sel)!important;outline-offset:2px;border-radius:6px}
-/* lane N (task SQ1): the Hi-Fi switch (a row at the bottom of a device's controls, or a chip in the title strip) */
+/* lane N (task SQ1): the High quality switch (a row at the bottom of a device's controls, or a chip in the title strip) */
 .sqchip{display:inline-flex;align-items:center;gap:5px;flex:none;height:18px;padding:0 7px 0 3px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:rgba(255,255,255,.62);font:var(--fw6,600) 10px/16px Inter,system-ui,sans-serif;letter-spacing:.02em;cursor:pointer;white-space:nowrap}
 .sqchip>i{position:relative;width:20px;height:11px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
 .sqchip>i::after{content:'';position:absolute;left:1px;top:1px;width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.7)}
@@ -5345,7 +5345,7 @@ function mkFxNode(c,type){
       else{inL.gain.value=.5;inR.gain.value=.5;sLL.gain.value=sRR.gain.value=fb;xLR.gain.value=xRL.gain.value=0;pL.pan.value=pR.pan.value=0}DX.set(p)}}}
   if(type==='reverb'){const i=c.createGain(),pre=c.createDelay(1),hp=c.createBiquadFilter(),cv=c.createConvolver(),wet=c.createGain(),dry=c.createGain(),out=c.createGain(),an=c.createAnalyser();an.fftSize=2048;hp.type='highpass';
     i.connect(dry);dry.connect(out);i.connect(pre);pre.connect(hp);hp.connect(cv);cv.connect(wet);wet.connect(out);wet.connect(an);let key='',tmr=null,lastP=null;
-    const mk=p=>{cv.buffer=p._sq==='clean'?sndRvIr(c,p.decay,p.damp):irBuf(c,p.decay,p.damp)};/* task SND-15: Hi-Fi tail with early reflections */
+    const mk=p=>{cv.buffer=p._sq==='clean'?sndRvIr(c,p.decay,p.damp):irBuf(c,p.decay,p.damp)};/* task SND-15: High quality tail with early reflections */
     const DX=sndDxAttach(c,{loops:[],wet,out,key:i,drive:false});/* Duck: only put in the graph when the knob is up */
     return{in:i,out,an,dx:DX,resync:()=>{if(lastP)pre.delayTime.value=sndRvPre(lastP)},set:p=>{lastP=p;DX.set(p);const k=p.decay.toFixed(2)+'/'+Math.round(p.damp)+(p._sq==='clean'?'/h':'');if(k!==key){const first=!key;key=k;clearTimeout(tmr);if(first||c!==ctx)mk(p);else tmr=setTimeout(()=>mk(p),120)}
       pre.delayTime.value=sndRvPre(p);hp.frequency.value=p.lowcut;wet.gain.value=p.mix/100*1.4;dry.gain.value=1-p.mix/200}}}
@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.699',BUILD='16 December 2026';
+const VERSION='1.700',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -17489,7 +17489,7 @@ const VFMTIP={sc:'Makes the positions of the particles bigger or smaller as seen
   flow:'How strongly the stream pushes the particles.',det:'How fine the swirls of the stream are.',dri:'How fast the stream itself changes over time.',
   kick:'How fast the particles move when they are born.',
   seed:'The start number for all random choices. The same seed always gives the same movement.'};
-VFMP.fb=[0,100,0,'%'];VFML.fb='Feedback';VFMTIP.fb='How strongly the modulator bends itself. Adds a bright, buzzy edge that grows from a soft saw towards noise. 0 is off. With Hi-Fi on the pair also runs at twice the rate, so high Index is cleaner.';/*SND17a*/
+VFMP.fb=[0,100,0,'%'];VFML.fb='Feedback';VFMTIP.fb='How strongly the modulator bends itself. Adds a bright, buzzy edge that grows from a soft saw towards noise. 0 is off. With High quality on the pair also runs at twice the rate, so high Index is cleaner.';/*SND17a*/
 const VFMTG=[['','Nothing'],['ratio','Ratio'],['index','Index'],['pan','Pan'],['gain','Gain'],['detune','Detune'],['cut','Cutoff'],['pitch','Pitch']];
 const VFMWV=[['0','Sine'],['1','Triangle'],['2','Saw'],['3','Square']],VFMFT=[['','No filter'],['lp','Low pass'],['bp','Band pass'],['hp','High pass'],['no','Notch']],VFMAL=[['s','Stack'],['i','Fan in'],['o','Fan out']];
 const VFMA=['ax','ay','ad','as','am'],VFMT=['tx','ty','td','ts','tm'];
@@ -26976,7 +26976,7 @@ const AB2D=(()=>{let D=null,U=null;const n={build:0,tree:0,decode:0};
     ['Sample-exact timing','Notes land on the exact sample',0,'Note moved 293 samples: difference 0'],
     ['Look-ahead clock','Keeps time in the background',0,'Tick every 20 ms']]],
    ['Sound quality','#3ecf8e',[
-    ['Hi-Fi switch','Cleaner sound with one switch'],
+    ['High quality switch','Cleaner sound with one switch'],
     ['Why is this clipping?','Names the tracks behind a clip',1],
     ['Resample once','Sample rates are converted only once'],
     ['Clean pitched samples','High notes keep their top end',0,'+7 semitones: images −22 dB to −123 dB'],
@@ -33763,23 +33763,23 @@ function xtWsDraw(focusId){const w=XT_WS.el;if(!w||w.hidden)return;const all=xtS
   if(focusId){const el=L.querySelector(`[data-xs="${focusId}"]`);if(el)el.focus()}}
 XT_CMD_EXTRA.push({id:'view.workshop',g:'view',l:'Workshop: advanced settings by id',run:()=>xtWsOpen()});
 const XT_HOOKS={openWorkshop:q=>xtWsOpen(q),val:xtV};/* for lane B: a link at the foot of Settings may call XT_HOOKS.openWorkshop() (9.6 f) */
-/* ===== lane N (task SQ1): the Quality switch, shown as one on/off switch "Hi-Fi" (the user's AE1 picks Q0a, Q0b and Q10; docs/quality-build.md) =====
+/* ===== lane N (task SQ1): the Quality switch, shown as one on/off switch "High quality" (the user's AE1 picks Q0a, Q0b and Q10; docs/quality-build.md) =====
    One switch for every sound-quality improvement, so that no loaded song changes its sound without the user's yes:
    - per device: the field q on an effect (f.q) and quality on an instrument (t.inst.quality: an instrument's own parameters sit on the
      same object and several already use q as a number: the Clap, Growl, Vector FM and Orbit), 'classic' or 'clean'; missing = follow the
      song; read it with sqOf(device) (SQ_HOOKS.of), never .q directly;
    - per song: S.sq, 'classic' or 'clean'; missing = 'clean' (the user's decision R1, 28 Nov: every song, old ones included, opens with
-     the app's default, Hi-Fi on); it is the default for devices without their own;
-   - Hi-Fi on (clean) = the heavier extras (oversampling, finer filters, the sinc reads); off (classic) = lighter and faster, not the old sound;
+     the app's default, High quality on); it is the default for devices without their own;
+   - High quality on (clean) = the heavier extras (oversampling, finer filters, the sinc reads); off (classic) = lighter and faster, not the old sound;
    - new devices (added after the song was opened: browser, paste, menus, the Assistant, lessons) get 'clean', except in a song the user
      set to Classic by hand (S.sq==='classic'), where they get 'classic';
-   - "Hi-Fi everywhere" and "Hi-Fi off everywhere" (Settings > Project > Hi-Fi, the switch's menu, the command list) set the song
+   - "High quality everywhere" and "High quality off everywhere" (Settings > Project > High quality, the switch's menu, the command list) set the song
      and every device in one undo step.
    The value reaches the audio code as p._sq: a non-enumerable mirror on each effect's parameter object (never saved, never in undo, never in
    Object.keys), refreshed before syncGraph and the offline renders. A node keeps the last value it saw, so a copied p without the mirror
    keeps the device's quality. Instruments: lane L reads sqOf(t.inst) (or SQ_HOOKS.of).
-   In the interface it is one switch named Hi-Fi (on = 'clean', off = 'classic'), with its short line next to it: a row at the bottom of
-   the device's controls (the rail) on every device whose Hi-Fi sound differs (SQ.DEV; lane L adds its devices with SQ_HOOKS.reg), a chip in
+   In the interface it is one switch named High quality (on = 'clean', off = 'classic'), with its short line next to it: a row at the bottom of
+   the device's controls (the rail) on every device whose High quality sound differs (SQ.DEV; lane L adds its devices with SQ_HOOKS.reg), a chip in
    the title strip where a device has no rail. Lane I can place it in its own frame: set DV_HOOKS.placesQuality=true and call
    SQ_HOOKS.chip(deviceElement,true), which returns the row (switch and line) or null.
    Q10, the first Clean feature: the Soft Clipper with Asymmetry not 0 gets a one-pole DC blocker at 5 Hz after its output
@@ -33814,18 +33814,18 @@ function sqWrapClip(){if(SQ.wr)return;let N;try{N=NDN}catch(e){return}if(!N||typ
   x.set=function(p){const r=st.apply(this,arguments);if(p&&(p._sq==='clean'||p._sq==='classic'))q=p._sq;const want=q==='clean'&&!!(p&&+p.bias);
    if(want!==on){on=want;try{o.disconnect(want?sw:dc)}catch(e){}o.connect(want?dc:sw)}return r};
   return x}}
-/* the Hi-Fi switch in the device (the user's naming, 27 Nov 23:00 to 23:08 Brussels: one on/off switch "Hi-Fi", on = 'clean', off = 'classic',
+/* the High quality switch in the device (the user's naming, 27 Nov 23:00 to 23:08 Brussels: one on/off switch "High quality", on = 'clean', off = 'classic',
    with its short line shown next to it, not only on hover). It sits as a row at the bottom of the device's controls (the rail, .dfs); a device
-   without that rail gets a small Hi-Fi chip after its name in the title strip. */
-const SQL={on:'Hi-Fi on: higher quality sound.',off:'Hi-Fi off: lighter and faster, good for slower computers or big projects.'};
+   without that rail gets a small High quality chip after its name in the title strip. */
+const SQL={on:'High quality on: cleaner, higher quality sound.',off:'High quality off: lighter and faster, good for slower computers or big projects.'};
 function sqKey(own,kind){return kind==='fx'?own.type:'inst:'+(own.preset||'')}
 function sqOwn(D){if(!D||!D.dataset)return null;const t=typeof curT==='function'?curT():null;if(!t)return null;
  if(D.dataset.d==='fx'){const id=D.dataset.id;return(t.fx||[]).find(f=>f.id===id)||((typeof S==='object'&&S.mfx)||[]).find(f=>f.id===id)||null}
  return D.dataset.d==='inst'?t.inst||null:null}
-/* the switch for device element D (or null for a device without a Hi-Fi sound); row: with its short line under it */
+/* the switch for device element D (or null for a device without a High quality sound); row: with its short line under it */
 function sqChipFor(D,row){const own=sqOwn(D);if(!own)return null;const kind=D.dataset.d==='fx'?'fx':'inst',txt=SQ.DEV[sqKey(own,kind)];if(!txt)return null;
  const on=sqOf(own)==='clean',b=document.createElement('button');b.type='button';b.className='sqchip'+(on?' on':'');b.dataset.q=on?'clean':'classic';
- b.setAttribute('role','switch');b.setAttribute('aria-checked',String(on));b.setAttribute('aria-haspopup','menu');b.innerHTML='<i aria-hidden="true"></i>Hi-Fi';
+ b.setAttribute('role','switch');b.setAttribute('aria-checked',String(on));b.setAttribute('aria-haspopup','menu');b.innerHTML='<i aria-hidden="true"></i>High quality';
  b.title=SQL.on+' '+SQL.off+' On this device: '+txt+(sqOwnQ(own)?'':' (It follows the song.)')+' Right-click for the whole song.';
  if(!row)return b;const r=document.createElement('div');r.className='sqrow';const l=document.createElement('small');l.className='sqln';l.textContent=on?SQL.on:SQL.off;r.append(b,l);r.dataset.k=b.dataset.q+'|'+b.title;return r}
 function sqChips(){if(typeof window.DV_HOOKS==='object'&&DV_HOOKS&&DV_HOOKS.placesQuality)return;const root=document.getElementById('fxin');if(!root)return;
@@ -33835,66 +33835,66 @@ function sqChips(){if(typeof window.DV_HOOKS==='object'&&DV_HOOKS&&DV_HOOKS.plac
   if(oldR)oldR.remove();if(!h)continue;const b=sqChipFor(D,false);if(!b){if(oldC)oldC.remove();continue}if(oldC){if(oldC.title===b.title&&oldC.dataset.q===b.dataset.q)continue;oldC.replaceWith(b);continue}
   const nm=h.querySelector(':scope>span');nm?nm.after(b):h.appendChild(b)}}
 function sqSet(D,q){const own=sqOwn(D);if(!own||sqOwnQ(own)===q)return;pushUndo();own[sqF(own)]=q;sqScan();changed(true);
- try{toast(q==='clean'?'Hi-Fi on for this device: higher quality sound.':'Hi-Fi off for this device: lighter and faster.')}catch(e){}}
+ try{toast(q==='clean'?'High quality on for this device: cleaner sound.':'High quality off for this device: lighter and faster.')}catch(e){}}
 function sqUseAll(q){if(q!=='clean'&&q!=='classic')return;if(typeof S!=='object'||!S)return;pushUndo();S.sq=q;for(const[d]of sqDevs(S))d[sqF(d)]=q;sqScan();changed(true);
- try{toast(q==='clean'?'Hi-Fi everywhere in this song. One undo puts it back.':'Hi-Fi off everywhere in this song. One undo puts it back.')}catch(e){}try{sqSync()}catch(e){}}
+ try{toast(q==='clean'?'High quality everywhere in this song. One undo puts it back.':'High quality off everywhere in this song. One undo puts it back.')}catch(e){}try{sqSync()}catch(e){}}
 function sqMenu(D,x,y){const own=sqOwn(D);if(!own)return;const on=sqOf(own)==='clean',sp=sqProj()==='clean';
- openMenu(x,y,[{head:'Hi-Fi'},
-  {label:'Hi-Fi on',check:on,sub:'Higher quality sound',act:()=>sqSet(D,'clean')},
-  {label:'Hi-Fi off',check:!on,sub:'Lighter and faster',act:()=>sqSet(D,'classic')},'-',
-  {head:'This song: Hi-Fi '+(sp?'on':'off')},
-  {label:'Hi-Fi everywhere',sub:'Every device of this song, one undo step',act:()=>sqUseAll('clean')},
-  {label:'Hi-Fi off everywhere',sub:'Every device of this song, one undo step',act:()=>sqUseAll('classic')}])}
+ openMenu(x,y,[{head:'High quality'},
+  {label:'High quality on',check:on,sub:'Higher quality sound',act:()=>sqSet(D,'clean')},
+  {label:'High quality off',check:!on,sub:'Lighter and faster',act:()=>sqSet(D,'classic')},'-',
+  {head:'This song: High quality '+(sp?'on':'off')},
+  {label:'High quality everywhere',sub:'Every device of this song, one undo step',act:()=>sqUseAll('clean')},
+  {label:'High quality off everywhere',sub:'Every device of this song, one undo step',act:()=>sqUseAll('classic')}])}
 addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#fxin .sqchip');if(!b)return;e.stopImmediatePropagation();e.preventDefault();const D=b.closest('.dev');sqSet(D,b.dataset.q==='clean'?'classic':'clean')},true);
 addEventListener('contextmenu',e=>{const b=e.target.closest&&e.target.closest('#fxin .sqchip');if(!b)return;e.preventDefault();e.stopImmediatePropagation();const r=b.getBoundingClientRect();sqMenu(b.closest('.dev'),e.clientX||r.left,e.clientY||r.bottom)},true);
 addEventListener('keydown',e=>{const b=e.target.closest&&e.target.closest('#fxin .sqchip');if(!b)return;if(e.key==='ContextMenu'||(e.key==='F10'&&e.shiftKey)){e.preventDefault();e.stopImmediatePropagation();const r=b.getBoundingClientRect();sqMenu(b.closest('.dev'),r.left,r.bottom+2)}},true);
-/* Settings > Project: Hi-Fi for the song (lane B's cards and table) */
-const SQROW={id:'songHiFi',l:'Hi-Fi for this song',pg:'files',b:'Hi-Fi',sc:'project',k:'S.sq',c:'#sqProj',t:'check',
- h:SQL.on+' '+SQL.off+' Devices without their own choice follow the song; each device has its own Hi-Fi switch.',
+/* Settings > Project: High quality for the song (lane B's cards and table) */
+const SQROW={id:'songHiFi',l:'High quality for this song',pg:'files',b:'High quality',sc:'project',k:'S.sq',c:'#sqProj',t:'check',
+ h:SQL.on+' '+SQL.off+' Devices without their own choice follow the song; each device has its own High quality switch.',
  w:'hi-fi hifi high quality sound quality clean classic aliasing dc blocker oversampling resampling lighter faster song project'};
 function sqCounts(){const n={clean:0,classic:0,own:0};if(typeof S!=='object'||!S)return n;for(const[d,,kind]of sqDevs(S)){if(!SQ.DEV[sqKey(d,kind)])continue;n[sqOf(d)]++;if(sqOwnQ(d))n.own++}return n}
 function sqBuild(){if(document.getElementById('sqCard')||typeof ST5!=='object'||!ST5.done)return;const pg=ST5.sec('files');if(!pg)return;
- const c=ST5.card('sqCard','Hi-Fi','<label class="chk" title="'+esc(SQROW.h)+'"><input type="checkbox" id="sqProj" aria-label="'+esc(SQROW.l)+'"> Hi-Fi for this song</label>'+
-  '<p class="hint" id="sqLine"></p><p class="hint" id="sqStat"></p><div class="st5btns"><button type="button" id="sqAllC" title="Turn Hi-Fi on for this song and every device in it. One undo step puts it back.">Hi-Fi everywhere</button><button type="button" id="sqAllK" title="Turn Hi-Fi off for this song and every device in it: lighter and faster. One undo step puts it back.">Hi-Fi off everywhere</button></div>');
+ const c=ST5.card('sqCard','High quality','<label class="chk" title="'+esc(SQROW.h)+'"><input type="checkbox" id="sqProj" aria-label="'+esc(SQROW.l)+'"> High quality for this song</label>'+
+  '<p class="hint" id="sqLine"></p><p class="hint" id="sqStat"></p><div class="st5btns"><button type="button" id="sqAllC" title="Turn High quality on for this song and every device in it. One undo step puts it back.">High quality everywhere</button><button type="button" id="sqAllK" title="Turn High quality off for this song and every device in it: lighter and faster. One undo step puts it back.">High quality off everywhere</button></div>');
  const ref=document.getElementById('st8New');ref&&ref.parentNode===pg?ref.after(c):pg.appendChild(c);
  document.getElementById('sqProj').addEventListener('change',e=>{const v=e.target.checked?'clean':'classic';if(typeof S!=='object'||!S||S.sq===v)return;pushUndo();S.sq=v;sqScan();changed(true);sqSync()});
  document.getElementById('sqAllC').addEventListener('click',()=>sqUseAll('clean'));document.getElementById('sqAllK').addEventListener('click',()=>sqUseAll('classic'));sqSync()}
 function sqSync(){const s=document.getElementById('sqProj');if(!s)return;const on=sqProj()==='clean';if(s.checked!==on)s.checked=on;
  const l=document.getElementById('sqLine'),lt=on?SQL.on:SQL.off;if(l&&l.textContent!==lt)l.textContent=lt;
  const n=sqCounts(),T=n.clean+n.classic,st=document.getElementById('sqStat');
- if(st){const h=!T?'No device in this song has a Hi-Fi sound of its own yet.':T+' device'+(T===1?'':'s')+' with Hi-Fi: '+n.clean+' on, '+n.classic+' off.';if(st.textContent!==h)st.textContent=h}}
+ if(st){const h=!T?'No device in this song has a High quality sound of its own yet.':T+' device'+(T===1?'':'s')+' with High quality: '+n.clean+' on, '+n.classic+' off.';if(st.textContent!==h)st.textContent=h}}
 {if(typeof STT==='object'&&typeof STX==='object'&&!STX.has(SQROW.id)){const x=Object.assign({},SQROW);STT.push(x);STX.set(x.id,x)}
- const _s=ST5.show;ST5.show=function(){const x=_s.apply(this,arguments);try{sqBuild();sqSync()}catch(e){console.warn('Hi-Fi (SQ1)',e)}return x};
- const _o=openSettings;openSettings=function(){SQ.opens=(SQ.opens||0)+1;const x=_o.apply(this,arguments);setTimeout(()=>{try{sqBuild();sqSync()}catch(e){console.warn('Hi-Fi (SQ1)',e)}},0);return x};
+ const _s=ST5.show;ST5.show=function(){const x=_s.apply(this,arguments);try{sqBuild();sqSync()}catch(e){console.warn('High quality (SQ1)',e)}return x};
+ const _o=openSettings;openSettings=function(){SQ.opens=(SQ.opens||0)+1;const x=_o.apply(this,arguments);setTimeout(()=>{try{sqBuild();sqSync()}catch(e){console.warn('High quality (SQ1)',e)}},0);return x};
  /* the scan before the audio code reads the devices, and the switches after the devices panel is drawn */
- const _c=changed;changed=function(){try{sqScan()}catch(e){console.warn('Hi-Fi (SQ1)',e)}const r=_c.apply(this,arguments);try{sqSync()}catch(e){}return r};
+ const _c=changed;changed=function(){try{sqScan()}catch(e){console.warn('High quality (SQ1)',e)}const r=_c.apply(this,arguments);try{sqSync()}catch(e){}return r};
  const _g=syncGraph;syncGraph=function(){try{sqScan()}catch(e){}return _g.apply(this,arguments)};
  const _m=renderMix;renderMix=function(){try{sqScan()}catch(e){}return _m.apply(this,arguments)};
  const _k=renderMixChunked;renderMixChunked=function(){try{sqScan()}catch(e){}return _k.apply(this,arguments)};
- const _f=renderFx;renderFx=function(){const r=_f.apply(this,arguments);try{sqChips()}catch(e){console.warn('Hi-Fi (SQ1)',e)}return r};
- /* songs made in the New project window are saved with Hi-Fi on (a missing setting is on too, R1) */
+ const _f=renderFx;renderFx=function(){const r=_f.apply(this,arguments);try{sqChips()}catch(e){console.warn('High quality (SQ1)',e)}return r};
+ /* songs made in the New project window are saved with High quality on (a missing setting is on too, R1) */
  const _n=npGo0;npGo0=function(){const k=typeof npT==='string'?npT:'',n0=PJ.list.length,r=_n.apply(this,arguments);try{if(PJ.list.length>n0){const p=PJ.list[PJ.list.length-1];if(p&&p.S&&!p.S.sq){p.S.sq='clean';if(p.S===S)sqScan()}}}catch(e){}return r};
  setTimeout(()=>{try{sqWrapClip();sqScan()}catch(e){}},0)}
 /* the command list (SCA, read by lane H's registry) */
 setTimeout(()=>{try{if(typeof SCA!=='undefined'&&typeof SCM!=='undefined'&&!SCM.has('sq.cleanAll')){
- SCA.push({id:'sq.cleanAll',g:'edit',l:'Hi-Fi everywhere in this song',d:'higher quality sound on every device of this song, one undo step',ic:'M4 10h12M10 4v12',run:()=>sqUseAll('clean')});SCM.set('sq.cleanAll',SCA[SCA.length-1]);
- SCA.push({id:'sq.classicAll',g:'edit',l:'Hi-Fi off everywhere in this song',d:'lighter and faster on every device of this song, one undo step',ic:'M4 10h12',run:()=>sqUseAll('classic')});SCM.set('sq.classicAll',SCA[SCA.length-1])}}catch(e){}},0);
+ SCA.push({id:'sq.cleanAll',g:'edit',l:'High quality everywhere in this song',d:'higher quality sound on every device of this song, one undo step',ic:'M4 10h12M10 4v12',run:()=>sqUseAll('clean')});SCM.set('sq.cleanAll',SCA[SCA.length-1]);
+ SCA.push({id:'sq.classicAll',g:'edit',l:'High quality off everywhere in this song',d:'lighter and faster on every device of this song, one undo step',ic:'M4 10h12',run:()=>sqUseAll('classic')});SCM.set('sq.classicAll',SCA[SCA.length-1])}}catch(e){}},0);
 /* ===== end of lane N SQ1 ===== */
 /* ===== lane N (task SQ3): resample once (the user's AE1 pick Q11; docs/quality-build.md) =====
    A buffer whose rate is not the rate it plays at (the built-in sampler and drum sounds made at 44.1 kHz, bounces rendered at 44.1 kHz,
    the stem splitter's 44.1 kHz results, songs saved at another rate, every clip when the export rate differs from the engine's) is
    played by Chromium's AudioBufferSourceNode with linear interpolation: images at -20 dB for a 10 kHz tone (research doc, section 4).
-   With Hi-Fi on for the song (S.sq==='clean'), each such buffer is converted ONCE to the rate it plays at, with a windowed-sinc
+   With High quality on for the song (S.sq==='clean'), each such buffer is converted ONCE to the rate it plays at, with a windowed-sinc
    resampler (Kaiser, 32 zero crossings, beta 10, cut-off at 0.96 of the lower Nyquist), in a worker, and cached per rate
-   (WeakMap: the copy goes when the buffer goes). Hi-Fi off (every loaded song, the demos, the Fractals song) is today's linear path,
+   (WeakMap: the copy goes when the buffer goes). High quality off (every loaded song, the demos, the Fractals song) is today's linear path,
    untouched: the buffer setter passes the very same buffer.
-   How it reaches the audio code without changing anyone's code: AudioBufferSourceNode's buffer setter is wrapped. In a Hi-Fi song it
+   How it reaches the audio code without changing anyone's code: AudioBufferSourceNode's buffer setter is wrapped. In a High quality song it
    hands the node the converted copy for its context's rate if there is one. Live, a buffer without a copy plays as before and its copy
    is made in the worker for the next time. Offline renders that make files (renderMix, renderMixChunked, bounceRender, the stem
    splitter's neuTo44) first wait for the worker to convert every loaded buffer to their rate; a buffer made during the render (a
    drum sound made on demand) is converted on the spot by the same code, so a render never depends on timing. The worker and the main
    thread run the same function: the same bits.
-   Nothing runs per frame: conversions start when a buffer is loaded or made (BUFS.set, SBUF.set), when the song turns Hi-Fi on, and
+   Nothing runs per frame: conversions start when a buffer is loaded or made (BUFS.set, SBUF.set), when the song turns High quality on, and
    before an offline render. */
 const SQRS={v:1,Z:32,beta:10,cut:.96,MAXU:8192,cache:new WeakMap(),made:new WeakSet(),w:null,wbad:false,jobs:new Map(),seq:0,exp:0,off:false,desc:null,
  BK:new Map(),S:null,q:null,soon:new Set(),tm:0,n:{hit:0,sync:0,work:0,miss:0,pass:0,ms:0,smp:0}};
@@ -33958,31 +33958,31 @@ function sqRsPick(node,b){if(SQRS.off||!b||typeof b!=='object'||SQRS.made.has(b)
 {const d=typeof AudioBufferSourceNode!=='undefined'&&Object.getOwnPropertyDescriptor(AudioBufferSourceNode.prototype,'buffer');
  if(d&&d.set&&d.get&&d.configurable){SQRS.desc=d;Object.defineProperty(AudioBufferSourceNode.prototype,'buffer',{configurable:true,enumerable:d.enumerable,get:d.get,set(b){d.set.call(this,sqRsPick(this,b))}})}}
 SQ_HOOKS.resample=(b,sr)=>sqRsGet(b,sr);SQ_HOOKS.resampleNow=(b,sr)=>sqRsSync(b,sr);SQ_HOOKS.warm=sr=>sqRsWarm(sr);
-/* offline renders that make files: wait for the copies at their rate first (Hi-Fi songs only; Hi-Fi off calls straight through) */
+/* offline renders that make files: wait for the copies at their rate first (High quality songs only; High quality off calls straight through) */
 function sqRsWrap(fn,rate){return function(){const sr=rate(arguments);if(SQRS.off||sqProj()!=='clean')return fn.apply(this,arguments);const self=this,args=arguments;
  return sqRsWarm(sr).catch(()=>0).then(()=>{SQRS.exp++;let r;try{r=fn.apply(self,args)}catch(e){SQRS.exp--;throw e}return Promise.resolve(r).finally(()=>{SQRS.exp--})})}}
 {renderMix=sqRsWrap(renderMix,a=>+a[0]||(ctx&&ctx.sampleRate)||0);renderMixChunked=sqRsWrap(renderMixChunked,a=>+a[0]||(ctx&&ctx.sampleRate)||0);
  bounceRender=sqRsWrap(bounceRender,()=>44100);neuTo44=sqRsWrap(neuTo44,()=>44100);
  for(const M of[BUFS,SBUF]){const _s=M.set;M.set=function(k,v){const r=_s.call(this,k,v);try{sqRsSoon(v&&v.buf?v.buf:v)}catch(e){}return r}}
- /* the song turned Hi-Fi on, or a Hi-Fi song was opened: copies for the engine's rate */
+ /* the song turned High quality on, or a High quality song was opened: copies for the engine's rate */
  const _sc=sqScan;sqScan=function(){const r=_sc.apply(this,arguments);try{const q=sqProj();if((q!==SQRS.q||S!==SQRS.S)){SQRS.q=q;SQRS.S=S;if(q==='clean'&&ctx&&ctx.sampleRate)setTimeout(()=>sqRsWarm(ctx.sampleRate).catch(()=>{}),0)}}catch(e){}return r};
- const RT=' With Hi-Fi on, sounds made at another sample rate (built-in sounds, bounces, stems, exports at another rate) are converted once with a cleaner method.';
+ const RT=' With High quality on, sounds made at another sample rate (built-in sounds, bounces, stems, exports at another rate) are converted once with a cleaner method.';
  if(!SQROW.h.includes(RT))SQROW.h+=RT;const r=typeof STX==='object'&&STX.get&&STX.get('songHiFi');if(r&&!r.h.includes(RT))r.h+=RT}
-/* the Hi-Fi row's stable settings id (lane H's registry, docs/settings-ids.md), named once: project.songHiFi */
+/* the High quality row's stable settings id (lane H's registry, docs/settings-ids.md), named once: project.songHiFi */
 setTimeout(()=>{try{if(typeof XT_SET_NS==='object'&&XT_SET_NS&&!XT_SET_NS.songHiFi)XT_SET_NS.songHiFi='project.songHiFi'}catch(e){}},0);
 /* ===== end of lane N SQ3 ===== */
 /* ===== lane N (task SQ3b, part a): the pitched read (the user's AE1 pick Q12; docs/quality-build.md) =====
    A sample played at another pitch is read by Chromium's AudioBufferSourceNode with linear interpolation (playbackRate): at +7 semitones
-   a 10 kHz tone has images at -22 dB (research doc, section 4). With Hi-Fi on for the DEVICE (sqOf(inst)==='clean'), a note of the
+   a 10 kHz tone has images at -22 dB (research doc, section 4). With High quality on for the DEVICE (sqOf(inst)==='clean'), a note of the
    Sampler (Classic and One shot modes) or of a drum designer with Key tracking on gets, once per pitch, a copy of its sample already
    read at that pitch with a windowed sinc (Kaiser, 32 zero crossings, beta 10, the cut-off lowered to 0.96 of the new Nyquist when the
    pitch goes up, so nothing folds back), at the rate it plays at; the source then plays the copy at rate 1, with its start, length and
    loop points scaled the same way. One step: the copy also does SQ3's rate change (a 44.1 kHz sound in a 48 kHz engine).
-   Hi-Fi off is today's path, untouched (the very same nodes and values).
-   How, without changing anyone's code: sampPlay and pzPlay are wrapped; while a Hi-Fi note is being built, the context's
+   High quality off is today's path, untouched (the very same nodes and values).
+   How, without changing anyone's code: sampPlay and pzPlay are wrapped; while a High quality note is being built, the context's
    createBufferSource hands out nodes whose buffer is held back until start(), where the pitch is known (a node takes one buffer only).
    Live, a pitch without its copy yet plays as before and its copy is made in a worker for the next time (and when the song starts, the
-   notes of Hi-Fi Samplers are converted ahead); renders that make files (renderMix, renderMixChunked, bounceRender) convert a missing
+   notes of High quality Samplers are converted ahead); renders that make files (renderMix, renderMixChunked, bounceRender) convert a missing
    pitch on the spot with the same function (the same bits as the worker), so a file never depends on timing.
    Copies are cached per sample, rate and pitch (WeakMap on the sample; at most 160 MB in all, the oldest dropped first).
    Nothing runs per frame. The grain, emit and vgrain worklets come in part b. */
@@ -34045,7 +34045,7 @@ function sqPrNode(s){const d=SQRS.desc||Object.getOwnPropertyDescriptor(AudioBuf
    so on the copy they are divided by the pitch ratio */
 function sqPrSwap(s,b,a){if(SQP.off||!b)return b;const r=s.playbackRate.value;if(!(r>0)||s.detune.value!==0){SQP.n.pass++;return b}
  const c=s.context,sr=c&&c.sampleRate,b0=SQP.orig.get(b)||b,offl=typeof OfflineAudioContext!=='undefined'&&c instanceof OfflineAudioContext;
- /* the note at the sample's own pitch: only the rate change, SQ3's copy (one copy per rate, whatever the song's Hi-Fi) */
+ /* the note at the sample's own pitch: only the rate change, SQ3's copy (one copy per rate, whatever the song's High quality) */
  if(r===1){if(b.sampleRate===sr||b0.sampleRate===sr||!sqRsOk(b0.sampleRate,sr)){SQP.n.pass++;return b}let o=sqRsHas(b0,sr);
   if(!o){if(offl&&SQP.exp>0)o=sqRsSync(b0,sr);else{SQP.n.miss++;sqRsGet(b0,sr).catch(()=>{});return b}}if(o)SQP.n.hit++;return o||b}
  let o=sqPrHas(b0,sr,r);
@@ -34055,14 +34055,14 @@ function sqPrSwap(s,b,a){if(SQP.off||!b)return b;const r=s.playbackRate.value;if
  SQP.n.hit++;const ls=s.loopStart,le=s.loopEnd;s.playbackRate.value=1;
  if(a.length>1&&a[1]!==undefined)a[1]=(+a[1]||0)/r;if(a.length>2&&a[2]!==undefined)a[2]=+a[2]/r;
  if(ls)s.loopStart=ls/r;if(le)s.loopEnd=le/r;return o}
-/* a Hi-Fi note: the sources made while it is built are held as above */
+/* a High quality note: the sources made while it is built are held as above */
 function sqPrCall(fn,self,args,c){if(SQP.off||!c||typeof c.createBufferSource!=='function')return fn.apply(self,args);
  const own=Object.prototype.hasOwnProperty.call(c,'createBufferSource'),prev=c.createBufferSource;
  c.createBufferSource=function(){const s=prev.apply(this,arguments);try{sqPrNode(s)}catch(e){}return s};
  try{return fn.apply(self,args)}finally{if(own)c.createBufferSource=prev;else delete c.createBufferSource}}
 const sqPrSamp=I=>!!I&&I.preset==='sampler'&&I.mode!=='grain'&&sqOf(I)==='clean';
 const sqPrPz=I=>{try{return!!I&&!!PZD[I.preset]&&!!I.kt&&sqOf(I)==='clean'}catch(e){return false}};
-/* ahead of time (the song starts, a Hi-Fi song or device is set): the pitches of the notes of Hi-Fi Samplers and key-tracked drum designers */
+/* ahead of time (the song starts, a High quality song or device is set): the pitches of the notes of High quality Samplers and key-tracked drum designers */
 function sqPrWarm(sr){if(SQP.off||!sr||typeof S!=='object'||!S)return Promise.resolve(0);const L=[];
  for(const t of S.tracks||[]){const I=t.inst;if(!I)continue;let B=null,tu=0;
   if(sqPrSamp(I)){try{B=sampleBuf(I.buf);if(B&&I.rev)B=sampRev(B)}catch(e){B=null}tu=+I.tune||0}
@@ -34084,16 +34084,16 @@ SQ_HOOKS.pitched=(b,sr,r)=>sqPrGet(b,sr,r);SQ_HOOKS.pitchedNow=(b,sr,r)=>sqPrSyn
 /* ===== end of lane N SQ3b ===== */
 /* ===== lane N (task SQ3b, part b): the pitched read in the grain worklets (the user's AE1 pick Q12; docs/quality-build.md) =====
    The Sampler's Grains mode (al-grain), Emit (al-emit) and Vector Grain (al-vgrain) read their sample with linear interpolation inside
-   the worklet, at a pitch that can change every grain. With Hi-Fi on for the device, each read is a short windowed sinc instead
+   the worklet, at a pitch that can change every grain. With High quality on for the device, each read is a short windowed sinc instead
    (Kaiser, 8 zero crossings, beta 7, polyphase tables of 1024 phases, the nearest read; the cut-off lowered to 0.9 of
-   the new Nyquist in quarter-octave bands when a grain plays faster, up to 4 times; each phase sums to 1). Hi-Fi off is the linear read as before.
+   the new Nyquist in quarter-octave bands when a grain plays faster, up to 4 times; each phase sums to 1). High quality off is the linear read as before.
    The read lives in the worklet bundle as SQRD (window.SQ_WL, one guarded term in wlLoad after lane J's LT_WL); each processor got one
-   guarded term at its read (sq ? SQRD(...) : the old line). The device's Hi-Fi reaches the worklet in the parameter set the page sends
+   guarded term at its read (sq ? SQRD(...) : the old line). The device's High quality reaches the worklet in the parameter set the page sends
    (P.sq = 1 or 0). Emit with more than 32 sounding particles in a voice, and Vector Grain with more than 32 particles
    in all, read with a 4-point Hermite instead (SQR4), to stay light.
    emPar and vgPar are wrapped (their P is compared as JSON, so a change resends it); for the grain sampler the
-   parameter message gets it while gvPlay runs, and its parameter cache is cleared when the device's Hi-Fi changes. */
-window.SQ_WL=`/* lane N, task SQ3b part b: the Hi-Fi read for the grain worklets */
+   parameter message gets it while gvPlay runs, and its parameter cache is cleared when the device's High quality changes. */
+window.SQ_WL=`/* lane N, task SQ3b part b: the High quality read for the grain worklets */
 const SQRD=(()=>{const Z=8,PH=1024,BE=7;const i0=x=>{let s=1,t=1;for(let k=1;k<64;k++){const q=x/(2*k);t*=q*q;s+=t;if(t<1e-21*s)break}return s};const ib=i0(BE);
  /* bands: a grain at R input samples per output sample uses the smallest band >= R (1, then 2^(k/4) up to 4); each band a polyphase table
     of PH+1 phases (each normalised to a sum of 1), the nearest phase read (1/2048 of a sample at most) */
@@ -34106,7 +34106,7 @@ const SQRD=(()=>{const Z=8,PH=1024,BE=7;const i0=x=>{let s=1,t=1;for(let k=1;k<6
   if(j0>=0&&j0+T<=n){for(let t=0;t<T;t++)s+=h[o+t]*c[j0+t]}
   else for(let t=0;t<T;t++){let j=j0+t;if(wrap){j%=n;if(j<0)j+=n}else if(j<0||j>=n)continue;s+=h[o+t]*c[j]}
   return s}})();
-/* the light Hi-Fi read for many grains at once (Emit or Vector Grain with more than 32 particles): 4-point Hermite */
+/* the light High quality read for many grains at once (Emit or Vector Grain with more than 32 particles): 4-point Hermite */
 const SQR4=(c,pos,wrap)=>{const n=c.length,i=Math.floor(pos),f=pos-i,g=j=>{if(wrap){j%=n;if(j<0)j+=n;return c[j]}return j>=0&&j<n?c[j]:0};
  const xm=g(i-1),x0=g(i),x1=g(i+1),x2=g(i+2),c1=.5*(x1-xm),c2=xm-2.5*x0+2*x1-.5*x2,c3=.5*(x2-xm)+1.5*(x0-x1);return((c3*f+c2)*f+c1)*f+x0};
 `;
@@ -35737,8 +35737,8 @@ setTimeout(()=>{try{dsT2Stat();const m=$('#mtr');if(m&&!m.title)m.title='Master 
    through the same up/down pair so a mix below 100 % does not comb), and a sleep after 1 s of silence in and out.
    The core (sndFltCore) is plain arithmetic for the native port (NB): Math.exp, Math.log, Math.tan, Math.tanh, Math.sqrt only,
    doubles, no FMA, no flush to zero (the kit's flush() zeroes states below 1e-30). The worklet and the main thread run the same core.
-   Old projects: the Low-pass filter (filter) stays as it is; an Auto Filter without q (every saved one) has Hi-Fi off (q 'classic'), bit for
-   bit; a new Auto Filter starts with Hi-Fi on (q 'clean'; the AE1 rule: new devices start on). Own implementation; no code copied. */
+   Old projects: the Low-pass filter (filter) stays as it is; an Auto Filter without q (every saved one) has High quality off (q 'classic'), bit for
+   bit; a new Auto Filter starts with High quality on (q 'clean'; the AE1 rule: new devices start on). Own implementation; no code copied. */
 function sndFltCore(K){
   const LN2=0.6931471805599453,LN50=3.912023005428146,LN20=2.995732273553991,LN10_20=0.11512925464970229,CENT=LN2/1200;
   const Q24A=0.5411961001461969,Q24B=1.3065629648763766,BELL=2.9810717055349722; // Butterworth 4th order; 10^(12/20)-1
@@ -36198,7 +36198,7 @@ function sndF2Map(p){return{model:SNDF_M[p.model]??0,mode:SNDF_MD[p.mode]??0,os:
 const SNDF_TIP={model:'Model|Which filter circuit: Ladder 24 and Diode 24 are the warm 4-pole low-passes (Moog and 303 style), MS-20 12 screams at high resonance, SVF 12 and 24 are clean and can also be band-pass, high-pass, notch or peak, Comb rings at the cutoff pitch, Formant makes vowels.',
  mode:'Shape|Low-pass, band-pass, high-pass, notch or peak. Used by SVF 12 and SVF 24; MS-20 has low-pass and band-pass; on Comb, Notch gives the hollow (negative) comb. The ladders are always low-pass.',
  os:'Oversampling|2x runs the filter at twice the sample rate, so drive and high resonance stay clean (no whistling fold-back tones). Off uses less CPU.',
- q:'Hi-Fi|Hi-Fi on: higher quality sound (the new filter models at 2x, smoother sweeps, drive inside the filter, and Ladder, Diode and MS-20 in the Type list). Hi-Fi off: lighter and faster, good for slower computers or big projects.',
+ q:'High quality|High quality on: higher quality sound (the new filter models at 2x, smoother sweeps, drive inside the filter, and Ladder, Diode and MS-20 in the Type list). High quality off: lighter and faster, good for slower computers or big projects.',
  freq:'Cutoff|Where the filter starts to cut (for Comb: the pitch it rings at; for Formant: shifts the vowel up or down).',res:'Resonance|How much the filter rings at the cutoff. At 100 % the ladders, Diode and MS-20 start to whistle on their own.',
  drive:'Drive|Saturation inside the filter: louder parts get rounder and the resonance gets grittier. 0 % is clean.',vowel:'Vowel|For the Formant model: a, e, i, o, u and the shades in between.',
  mix:'Mix|How much of the filtered sound you hear against the dry sound.',out:'Output|Level after the filter, in dB.'};
@@ -36233,8 +36233,8 @@ function sndDefFilter2(){
  try{if(typeof FXIC==='object'&&!FXIC.filter2)FXIC.filter2='<path d="M3 8h8c4 0 5 2 7 6s2 7 3 7"/><path d="M11 8c2-3 4-3 5 0" opacity=".6"/>'}catch(e){}}
 // hook into ND: the Auto Filter gets its Clean mode and its new types; Filter v2 is defined right after it
 {const _nd=ND;ND=function(type,d){if(type==='afilt'&&d&&!d._snd){d._snd=1;
-   for(const t of[['ladder','Ladder 24 (Hi-Fi)'],['diode','Diode 24 (Hi-Fi)'],['ms20','MS-20 12 (Hi-Fi)']])if(!AFT.some(a=>a[0]===t[0]))AFT.push(t);
-   d.sel=[...(d.sel||[]),['q','Hi-Fi',[['classic','Off'],['clean','On']]]];/* the user's one switch (27 Nov, 23:00): q stays 'classic'|'clean' */d.init=Object.assign({},d.init||{},{q:'clean'});
+   for(const t of[['ladder','Ladder 24 (High quality)'],['diode','Diode 24 (High quality)'],['ms20','MS-20 12 (High quality)']])if(!AFT.some(a=>a[0]===t[0]))AFT.push(t);
+   d.sel=[...(d.sel||[]),['q','High quality',[['classic','Off'],['clean','On']]]];/* the user's one switch (27 Nov, 23:00): q stays 'classic'|'clean' */d.init=Object.assign({},d.init||{},{q:'clean'});
    const n0=d.node;d.node=(c,t)=>sndAfClean(c,n0(c,t))}
   const r=_nd.apply(this,arguments);if(type==='afilt'&&!FXDEF.filter2)sndDefFilter2();return r}}
 // presets carry no Quality: picking a preset on a Classic Auto Filter keeps it Classic (fxLib builds presets from a new device's settings)
@@ -36362,7 +36362,7 @@ function sndDefHall(){
 /* ==SND13-js-end== */
 /* ==SND14-js== v0.528 (task SND-14, lane L): Echo delay and Timeless delay get three things (B34, B35, B36). Two worklet processors:
    - al-snd-dxl, one per repeat line, sits inside the feedback loop after the filters: Diffusion (four Schroeder allpasses of 4 to 15 ms, g = 0.55,
-     crossfaded in by the knob, so every repeat is smeared a little more), and, for the Timeless delay with Hi-Fi on, the drive stage (tanh with the
+     crossfaded in by the knob, so every repeat is smeared a little more), and, for the Timeless delay with High quality on, the drive stage (tanh with the
      kit's first-order ADAA at 2x, the same gain k/tanh(k) as the old curve, so presets keep their loop gain) and Tape: a soft asymmetric saturation
      (bias, unit gain for small signals), a DC block and a high-cut that grows with the knob, so each repeat gets warmer. All off = an exact copy;
    - al-snd-dxd sits on the wet output: Duck, the dry input (input 1) lowers the wet sound (3 ms attack, 250 ms release), so repeats come up between
@@ -36435,9 +36435,9 @@ sndDxDefs();
 {const _rf=renderFx;renderFx=function(){const r=_rf.apply(this,arguments);try{const fx=document.getElementById('fxin'),t=typeof curT==='function'&&curT();if(fx&&t&&t.fx)for(const f of t.fx){if(f.type!=='delay'&&f.type!=='tdelay')continue;
    const D=fx.querySelector(`.dev[data-id="${f.id}"]`);if(!D)continue;for(const k in SNDDX_TIP){const e=D.querySelector(`[data-c="fx:${f.id}:${k}"]`);if(e&&!e.title&&!e.dataset.tip)e.title=SNDDX_TIP[k].split('|')[1]}}}catch(e){}return r}}
 /* ==SND14-js-end== */
-/* ==SND15-js== v0.531 task SND-15 (lane L): Space reverb: Duck and synced pre-delay (B31), early reflections and build-up in the Hi-Fi tail (B32); Convolution Reverb: True stereo (B33). tools/engine-lab/snd/snd15_edit.py */
+/* ==SND15-js== v0.531 task SND-15 (lane L): Space reverb: Duck and synced pre-delay (B31), early reflections and build-up in the High quality tail (B32); Convolution Reverb: True stereo (B33). tools/engine-lab/snd/snd15_edit.py */
 const SNDRV_SY=['free','1/16','1/8','1/8 dotted','1/4 triplet','1/4','1/4 dotted','1/2'];
-/* the Hi-Fi tail: the same dark noise as before, but it builds up over a few ms instead of starting at full level, and 14 early reflections
+/* the High quality tail: the same dark noise as before, but it builds up over a few ms instead of starting at full level, and 14 early reflections
    (alternating sides and signs, spaced out and fading) sit in front of it; the total energy is the old tail's, so the level does not move */
 function sndRvIr(c,dec,damp){const sr=c.sampleRate,len=Math.floor(sr*(dec*1.1+.1)),b=c.createBuffer(2,len,sr),ER=14;
   for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch),R=irRng(ch?5151:4141);let y=0,e0=0;
@@ -36467,7 +36467,7 @@ sndRvDefs();
      Drive curve), Fuzz (exponential), Diode (lopsided exponential), Sine, Clip, Fold, Rectify;
    - the input is scaled by g = 0.05 + 1.5 x Drive and the result by 1 / model(g), so full scale in is full scale out, as the old Drive curve was; the curve is
      no longer cut off at +-1 (the browser shaper clamped its input), so loud peaks keep saturating;
-   - Hi-Fi on: first-order ADAA at 2x oversampling (kit halfband); off: first-order ADAA at 1x. The dry path goes through the same halfband pair when the mix is
+   - High quality on: first-order ADAA at 2x oversampling (kit halfband); off: first-order ADAA at 1x. The dry path goes through the same halfband pair when the mix is
      below 100 %, so a part-wet mix stays phase-matched;
    - Bias adds an offset before the curve; a 3 Hz DC blocker follows every band; Tone is a one-pole low pass on the wet sound; Level trims a band in dB;
    - plain arithmetic for the native engine (task NB): + - * /, sqrt, abs, exp, log1p, tan, tanh, sin, cos, floor; evaluation order as written. */
@@ -36537,7 +36537,7 @@ function sndSatWL(){return '\n/* ===== AudioLab Saturate and Drive (task SND-16a
   "process(ins,outs,P){const i=ins[0]||[],o=outs[0];if(!o||!o[0])return true;const n=o[0].length,z=this.z&&this.z.length===n?this.z:(this.z=new Float32Array(n));this.e.block(i[0]||z,i[1]||i[0]||z,o[0],o[1]||o[0],n,P);return true}});\n"}
 {const _w=sndWL;sndWL=function(){return _w()+sndSatWL()}}
 /* ==SND18c-js== task SND-18b part 2 (B18): the live Growl voice. One voice class (sndGrwMake) runs the Growl one output sample at a time:
-   the offline render (grwRender, Hi-Fi 4x with the kit's Os4) and the worklet 'al-grw' use the same class, so a note sounds the same either way.
+   the offline render (grwRender, High quality 4x with the kit's Os4) and the worklet 'al-grw' use the same class, so a note sounds the same either way.
    Knobs act on sounding notes (setP: the derived settings are worked out again at the next control tick, every 16 inner samples).
    Plain arithmetic for the native engine: + - * /, sqrt, exp, log1p, tan, tanh, sin, cos, and one pow (the levelling). */
 function sndGrwMake(K,RT,VW){
@@ -36644,7 +36644,7 @@ function grwPush(I){if(!ctx)return;const m=GRWS.get(ctx);if(!m)return;for(const 
 /* ==/SND18c-js== */
 /* ==SND17b-js== FM6 (task SND-17b, lane L, N3): a six-operator FM instrument. Plain arithmetic (+ - * /, floor, sqrt, exp, sin, cos),
    a 4096-point sine table with linear reading, one worklet 'al-fm6' (the pooled voice engine of Vector FM: same messages), 16 voices.
-   Hi-Fi runs every voice at twice the rate with the kit's halfband (less aliasing at high levels). */
+   High quality runs every voice at twice the rate with the kit's halfband (less aliasing at high levels). */
 const FM6ALG=[
  {n:'Stack',t:'One tall chain: 6 bends 5, 5 bends 4, and so on down to 1, which you hear. The classic harsh, rich FM',c:[0],m:[[1],[2],[3],[4],[5],[]]},
  {n:'Pairs',t:'Three separate pairs: 2 bends 1, 4 bends 3, 6 bends 5. You hear 1, 3 and 5. Good for electric pianos',c:[0,2,4],m:[[1],[],[3],[],[5],[]]},
@@ -36727,7 +36727,7 @@ const FM6P={gain:[0,1,.6,'x%'],att:[.001,5,.005,'s',1],dec:[.005,8,.8,'s',1],sus
 const FM6L={gain:'Gain',att:'Attack',dec:'Decay',sus:'Sustain',rel:'Release',fb:'Feedback',ei:'Env > Mod',vi:'Vel > Mod',wd:'Width',cpit:'Pitch',cfin:'Fine'};
 const FM6TIP={gain:'The loudness of the whole instrument.',att:'How long the heard operators take to fade in. Short is a hit, long is a swell.',dec:'How long the sound takes to fall from its peak to the Sustain level.',
  sus:'The level held while you keep a key down. 0 makes every note die away by itself, like a bell or a pluck.',rel:'How long the sound rings after you let go of the key.',
- fb:'Operator 6 bends itself. Adds a bright, buzzy edge that grows from a soft saw towards noise. 0 is off. With Hi-Fi on the whole instrument also runs at twice the rate, so loud, bright settings are cleaner.',
+ fb:'Operator 6 bends itself. Adds a bright, buzzy edge that grows from a soft saw towards noise. 0 is off. With High quality on the whole instrument also runs at twice the rate, so loud, bright settings are cleaner.',
  ei:'How much the bending operators follow the loudness. High: the sound is bright at the start and gets softer as it dies, like a struck bell or piano. 0: the tone stays the same.',
  vi:'How much a harder key press brightens the tone. 0: every key sounds the same.',wd:'How far apart the heard operators are placed in the stereo field.',cpit:'Moves every operator up or down in semitones.',cfin:'Fine tuning of the whole instrument in cents.'};
 for(let k=1;k<=6;k++){FM6P['r'+k]=[.25,16,1,'rx',1];FM6P['l'+k]=[0,100,k===1?100:0,'%'];FM6P['t'+k]=[-50,50,0,'ct'];FM6L['r'+k]=FM6L['l'+k]=FM6L['t'+k]='Op '+k;
@@ -36893,7 +36893,7 @@ sndSatDefs();
 /* ==SND18-js== v0.552 (task SND-18a, lane L): Comb and Resonator (N4, a new device). One worklet processor, al-snd-cmb:
    - up to four tuned delay lines per channel (a Chord menu sets the notes), each a feedback comb (Resonator: y = x + g LP(y[n-D])) or a feed-forward comb
      (Notch: y = x + g LP(x[n-D])); Feedback goes from -100 to +100 % (negative = hollow, odd overtones only), the loop low pass (Damping) darkens every round trip;
-   - the delay is D = sr / f minus the low pass's own delay, so the pitch stays right; fractional delay by 4-point Lagrange (Hi-Fi on) or linear (off);
+   - the delay is D = sr / f minus the low pass's own delay, so the pitch stays right; fractional delay by 4-point Lagrange (High quality on) or linear (off);
    - Spread detunes left and right against each other (up to 20 cents), Motion moves the delay with a slow sine (opposite on the two sides), Drive bends the loop
      with a soft curve (tanh) that leaves small signals alone;
    - level: the wet sound is scaled by sqrt(1 - g^2) (Resonator) or 1 / sqrt(1 + g^2) (Notch), so noise keeps its level whatever the feedback;
@@ -37010,7 +37010,7 @@ function sndDefCmb(){
    - Freeze stops the writing (30 ms fade), the buffer is kept and the grains go on playing it; Feedback sends the grain sound (through tanh) back into the buffer;
    - a grain never reads closer to the write head than its own length times its speed (no clicks from reading what is not written yet);
    - level: grains are scaled by (overlap x 0.45) to the power 0.5 (random sum) to 1 (a steady, coherent sum), so the texture keeps the level of the input;
-   - reading: 4-point Hermite (Hi-Fi on) or linear (off); everything smoothed per sample (10 ms); one random stream per device (mulberry32 from the device's own seed);
+   - reading: 4-point Hermite (High quality on) or linear (off); everything smoothed per sample (10 ms); one random stream per device (mulberry32 from the device's own seed);
    - plain arithmetic for the native engine (task NB): + - * /, floor, exp, cos (table), tanh, integer mixing with Math.imul; evaluation order as written. */
 function sndCldCore(K){
   const PI=Math.PI,LN2=Math.log(2),DBG=0.11512925464970229,NE=1024,NG=64;
@@ -53307,7 +53307,7 @@ function nbApi(){const A=window.audiolabDesktop&&window.audiolabDesktop.nativeEn
   NBEP.a=A;NBEP.w=Object.assign({},A,{on:cb=>{if(typeof cb!=='function')return()=>{};const off=A.on(cb);NBEP.cbs.add(cb);nbEpOpen();return()=>{NBEP.cbs.delete(cb);try{off&&off()}catch(e){}}}});return NBEP.w}
 function nbKey(buf){let k=NBE.keys.get(buf);if(!k){k='nb'+Date.now().toString(36)+'_'+(++NBE.k);NBE.keys.set(buf,k)}return k}
 function nbFx(list){return(list||[]).filter(f=>f&&f.on!==false&&f.type).map(f=>({type:f.type,id:f.id,p:f.type==='vst3'?(f.p||{}):nbFxP(f)}))}   /* task NB costs (alengine 0.54): id names the device in status costs (FT-F37's CPU badges); a VST3 effect: {type:'vst3',p:{path,uid,name,key,state}} as the engine reads it */
-/* task NB run 41: the device's Hi-Fi switch (sqOf, non-enumerable p._sq on the page) goes to the engine as p._sq */
+/* task NB run 41: the device's High quality switch (sqOf, non-enumerable p._sq on the page) goes to the engine as p._sq */
 /* task NB FX run 48: a clip's notes after the track's Arpeggiator, MIDI Toolkit and Bouncy Notes (the web engine's own mfxNotes, so the
    patterns are the same note for note); the Chord is the engine's own (dev_midi.h), for clips and keys alike */
 function nbMfx(t,ns){try{return typeof mfxNotes==='function'?mfxNotes(t,ns):ns}catch(e){return ns}}

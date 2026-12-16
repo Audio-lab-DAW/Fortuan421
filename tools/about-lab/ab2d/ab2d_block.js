@@ -69,9 +69,9 @@ const AB2D=(()=>{let D=null,U=null;const n={build:0,tree:0,decode:0};
     ['Sample-exact timing','Physics and particle devices step in 64-sample pieces counted from the song start, so a note sounds the same wherever the audio blocks fall.','Note moved 293 samples: difference 0'],
     ['Look-ahead clock','Notes are planned a little ahead on a clock in its own thread, which keeps ticking when the window is in the background.','Tick every 20 ms']]],
    ['Sound quality','#3ecf8e',[
-    ['Hi-Fi switch','One switch per device, or for the whole project: oversampling, band-limited oscillators and finer filters for cleaner sound. Off is lighter, for slow computers.'],
+    ['High quality switch','One switch per device, or for the whole project: oversampling, band-limited oscillators and finer filters for cleaner sound. Off is lighter, for slow computers.'],
     ['Resample once','Sample-rate conversion uses a windowed-sinc filter and happens once, not again at every step.'],
-    ['Clean pitched samples','With Hi-Fi on, a Sampler note away from the sample’s own pitch plays a windowed-sinc copy, so high notes keep their top end.','+7 semitones: images −22 dB to −123 dB'],
+    ['Clean pitched samples','With High quality on, a Sampler note away from the sample’s own pitch plays a windowed-sinc copy, so high notes keep their top end.','+7 semitones: images −22 dB to −123 dB'],
     ['Safe export','Export can add a safety limiter that watches true peaks (the ones between samples), a short report and dither.'],
     ['Clean sub bass','Sub builds its wave from exact overtones, so nothing folds back as noise.','Up to 96 overtones, 168.9 dB clean']]],
    ['Timing and mixing','#f5c84c',[

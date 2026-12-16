@@ -52,9 +52,9 @@ Each band (**Low**, **Mid**, and **High**) can use any of the ten curves indepen
 ### Colour, blend, quality, and output
 - **Bias** (`−100 to +100 %`, default `0 %`): shifts the audio off-centre before every band's curve so one half of the waveform saturates harder than the other. Adds rich **even harmonics** (warmth and subtle octave thickness) even on symmetrical models like **Tube** or **Soft**, while the built-in 3 Hz DC blocker keeps the output centred.
 - **Tone** (`500 to 20000 Hz`, default `20000 Hz`): smooth low-pass filter on the **wet saturated signal only**. Pull it down (`3000–12000 Hz`) to shave harsh fuzz off heavy distortion while keeping your dry blend crisp. All the way up (`20000 Hz`) is completely off.
-- **Mix** (`0 to 100 %`, default `100 %`): blends the saturated sound against the untouched dry sound. Lowering **Mix** gives instant **parallel saturation** (punchy dry transients plus thick harmonics underneath), kept phase-aligned with the dry path even when **Hi-Fi** is on.
+- **Mix** (`0 to 100 %`, default `100 %`): blends the saturated sound against the untouched dry sound. Lowering **Mix** gives instant **parallel saturation** (punchy dry transients plus thick harmonics underneath), kept phase-aligned with the dry path even when **High quality** is on.
 - **Output** (`−24 to +24 dB`, default `0 dB`): final volume trim after the dry/wet mix for level-matching when comparing bypassed vs. active.
-- **Hi-Fi** *(Quality switch in the side rail)*: runs every band at **2× oversampling with anti-aliasing (ADAA)** so hard drive, **Clip**, **Fold**, and **Rectify** stay clean and free of harsh digital fizz. Turning **Hi-Fi** off drops to 1× ADAA to save CPU on gentle settings.
+- **High quality** *(Quality switch in the side rail)*: runs every band at **2× oversampling with anti-aliasing (ADAA)** so hard drive, **Clip**, **Fold**, and **Rectify** stay clean and free of harsh digital fizz. Turning **High quality** off drops to 1× ADAA to save CPU on gentle settings.
 
 ### Presets (11 built-in)
 - **Warm:** Warm tube *(default)*, Tape glue, Bass weight, Gentle master.
@@ -69,7 +69,7 @@ Each band (**Low**, **Mid**, and **High**) can use any of the ten curves indepen
 4. **Warm parallel fuzz on drums or synths.** Start from **Creative > Dark fuzz** (**Fuzz** on all three bands at **40 %**, **Tone 3500 Hz**) and pull **Mix** back to **25–40 %**. You keep all the crisp dry transients while the dark, furry distortion swells warmly underneath.
 
 ## If it does not sound right
-- **The high end sounds harsh, fizzy, or brittle:** make sure **Hi-Fi** is switched on in the side rail, pull **Tone** down (`5000–12000 Hz`), lower **High drive**, or trim **High level** (`−3 to −8 dB`) — especially when using **Clip**, **Fold**, or **Rectify** on the high band.
+- **The high end sounds harsh, fizzy, or brittle:** make sure **High quality** is switched on in the side rail, pull **Tone** down (`5000–12000 Hz`), lower **High drive**, or trim **High level** (`−3 to −8 dB`) — especially when using **Clip**, **Fold**, or **Rectify** on the high band.
 - **The bass lost its punch or turned muddy:** lower **Low drive** (`0–20 %`), switch the **Low** model to **Soft** or **Tube**, or raise **Low split** slightly so you can distort the mid-bass while leaving the deep sub cleaner.
 - **Heavy distortion feels too flat and squashed:** pull **Mix** down to **30–65 %** so the original dry attack punches through alongside the saturated body.
 - **Turning Saturate on changes the loudness:** use **Output** (or Alt-click the device's power button to compare level-matched) so you judge tone rather than volume.

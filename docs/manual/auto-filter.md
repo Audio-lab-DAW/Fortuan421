@@ -4,7 +4,7 @@ Auto Filter is Fortuan's self-moving multimode filter. It combines **twelve filt
 
 *(Want a static character filter with a separate Output trim and explicit Shape/Oversampling menus? Use **Filter**. Want to draw a custom beat-synced filter shape by hand? Try **LFO Shaper** in Filter mode.)*
 
-(Source of every name, range, and default below: the Auto Filter panel, presets, tooltips, display, and `al-snd-filter` Hi-Fi core in `index.html`, and the native engine in `native/engine/core/dev_filt.h`. The recipes are starting points to tune by ear.)
+(Source of every name, range, and default below: the Auto Filter panel, presets, tooltips, display, and `al-snd-filter` High quality core in `index.html`, and the native engine in `native/engine/core/dev_filt.h`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
 1. **Pick a preset or choose a Type.** A newly added Auto Filter loads **Sweeps > Slow low-pass sweep** (**Low-pass 24**, gently drifting with the LFO) so you hear movement right away. Open **Preset** for 40 starting points across **Sweeps**, **Wah and envelope**, **Rhythmic**, **Formant**, **Comb and metal**, **Utility**, and **Psytrance**.
@@ -17,7 +17,7 @@ Auto Filter is Fortuan's self-moving multimode filter. It combines **twelve filt
 
 Tips:
 - **Layer LFO and Envelope together:** the LFO and Envelope follower add together onto the same cutoff, so a bass or synth can wobble rhythmically on the beat *and* snap brighter whenever a louder note hits.
-- **Smooth, click-free sweeps:** with **Hi-Fi On** (the default on new devices), Auto Filter runs at **2× oversampling** with smooth per-sample sweeps and zero-comb dry/wet blending. In 421Thalamus, tempo-synced LFOs stay locked to song bar position and a `2 ms` modulation smoother keeps **Saw** and **Square** LFO edges free of clicks.
+- **Smooth, click-free sweeps:** with **High quality On** (the default on new devices), Auto Filter runs at **2× oversampling** with smooth per-sample sweeps and zero-comb dry/wet blending. In 421Thalamus, tempo-synced LFOs stay locked to song bar position and a `2 ms` modulation smoother keeps **Saw** and **Square** LFO edges free of clicks.
 
 ## Direct picture handles
 You can shape the main filter and modulation settings right on the display:
@@ -27,19 +27,19 @@ You can shape the main filter and modulation settings right on the display:
 
 ## The twelve filter types
 - **Low-pass 12**: gentle 2-pole (`12 dB/oct`) low-pass for natural darkening and open, musical sweeps.
-- **Low-pass 24** *(default)*: steeper 4-pole (`24 dB/oct`) low-pass for deep DJ cuts, wobbles, and punchy synth sweeps (flat Butterworth response at low resonance with **Hi-Fi On**).
+- **Low-pass 24** *(default)*: steeper 4-pole (`24 dB/oct`) low-pass for deep DJ cuts, wobbles, and punchy synth sweeps (flat Butterworth response at low resonance with **High quality On**).
 - **High-pass 12**: smooth `12 dB/oct` high-pass for thinning out lows or gentle bright risers.
 - **High-pass 24**: tight `24 dB/oct` high-pass for clean DJ build-ups and removing sub rumble.
 - **Band-pass**: isolates a focused slice of frequencies around **Cutoff**, cutting both lows and highs — classic for auto-wah, telephone/radio textures, and swirling psy leads.
 - **Notch**: carves a narrow dip around **Cutoff** for hollow, phaser-like movement across pads and guitars.
 - **Peak**: sweeps a resonant `+12 dB` boost bell across the spectrum to spotlight harmonics without losing the rest of the sound.
-- **Formant / vowel**: a parallel vowel filter bank (5 formants with **Hi-Fi On** / 421Thalamus; 3 formants in web Classic mode) that makes synths, basses, and pads speak. Turn **Vowel** to morph between **A**, **E**, **I**, **O**, and **U**, and move **Cutoff** to make the vocal tract sound deeper or smaller.
+- **Formant / vowel**: a parallel vowel filter bank (5 formants with **High quality On** / 421Thalamus; 3 formants in web Classic mode) that makes synths, basses, and pads speak. Turn **Vowel** to morph between **A**, **E**, **I**, **O**, and **U**, and move **Cutoff** to make the vocal tract sound deeper or smaller.
 - **Comb**: a short resonant delay tuned to the **Cutoff** frequency (`40 Hz` and up) for metallic rings, flanger-like sweeps, and plucked-string resonances.
-- **Ladder 24 (Hi-Fi)**: warm Moog-style 4-pole low-pass with saturation inside every stage and automatic bass-weight compensation.
-- **Diode 24 (Hi-Fi)**: squelchy 303-style 4-pole diode ladder low-pass that bites into gritty acid character with **Drive** raised.
-- **MS-20 12 (Hi-Fi)**: raw, aggressive 2-pole Sallen-Key low-pass whose resonant feedback soft-saturates so high **Resonance** screams without blowing up.
+- **Ladder 24 (High quality)**: warm Moog-style 4-pole low-pass with saturation inside every stage and automatic bass-weight compensation.
+- **Diode 24 (High quality)**: squelchy 303-style 4-pole diode ladder low-pass that bites into gritty acid character with **Drive** raised.
+- **MS-20 12 (High quality)**: raw, aggressive 2-pole Sallen-Key low-pass whose resonant feedback soft-saturates so high **Resonance** screams without blowing up.
 
-*(Keep **Hi-Fi On** when using **Ladder 24 (Hi-Fi)**, **Diode 24 (Hi-Fi)**, or **MS-20 12 (Hi-Fi)** — in the web engine with **Hi-Fi Off**, those three fall back to a plain 12 dB low-pass.)*
+*(Keep **High quality On** when using **Ladder 24 (High quality)**, **Diode 24 (High quality)**, or **MS-20 12 (High quality)** — in the web engine with **High quality Off**, those three fall back to a plain 12 dB low-pass.)*
 
 ## What each control does, in sound terms
 
@@ -47,12 +47,12 @@ You can shape the main filter and modulation settings right on the display:
 - **Type** *(default `Low-pass 24`)*: picks one of the twelve filter circuits above.
 - **LFO** (`Sine` *(default)*, `Triangle`, `Saw`, `Square`): chooses the shape of the automatic LFO sweep. **Sine** and **Triangle** glide smoothly back and forth; **Saw** ramps steadily upward and snaps back (ideal for rhythmic risers and pulsing gates); **Square** switches sharply between low and high cutoffs for choppy rhythmic stutters.
 - **Rate sync** (`Free` *(default)*, or 13 musical divisions from `1/32` to `4 bars`): locks the LFO speed to the project tempo (`1/32`, `1/16`, `1/16 dotted`, `1/8 triplet`, `1/8`, `1/8 dotted`, `1/4 triplet`, `1/4`, `1/4 dotted`, `1/2`, `1 bar`, `2 bars`, `4 bars`). Leave on **Free** to set the speed in Hz with **LFO rate**.
-- **Hi-Fi** (`On` *(default on new devices)* or `Off`): **On** runs the upgraded 2× oversampled filter engine with smooth per-sample modulation, circuit-internal **Drive**, zero-comb parallel **Mix**, 5-band **Formant**, damped feedback **Comb**, and the three analogue `(Hi-Fi)` models. **Off** uses the lighter, faster mode for busy projects or slower machines. Switching presets keeps your **Hi-Fi** setting unchanged.
+- **High quality** (`On` *(default on new devices)* or `Off`): **On** runs the upgraded 2× oversampled filter engine with smooth per-sample modulation, circuit-internal **Drive**, zero-comb parallel **Mix**, 5-band **Formant**, damped feedback **Comb**, and the three analogue `(High quality)` models. **Off** uses the lighter, faster mode for busy projects or slower machines. Switching presets keeps your **High quality** setting unchanged.
 
 ### Filter, modulation, and blend knobs
 - **Cutoff** (`30 to 18000 Hz`, default `1200 Hz`; new device starts at `900 Hz` via first preset): the resting frequency point before the LFO and Envelope move it. On **Comb**, it sets the resonant pitch in Hz (`220 Hz` = A3, `440 Hz` = A4). On **Formant / vowel**, `1200 Hz` is natural human voice scale; lower sounds deeper and larger, higher sounds smaller and brighter.
 - **Resonance** (`0.3 to 20.0`, default `1.2`; starts at `2.5`): boosts and rings the frequencies right around **Cutoff**. Values around `0.7–1.2` stay smooth and flat; `2.5–6` add clear sweep character; `8–20` create screaming acid peaks and strong metallic ring. On **Comb**, higher values increase feedback sustain (safely capped below runaway).
-- **Drive** (`0 to 100 %`, default `0 %`; starts at `5 %`): adds warm saturation. With **Hi-Fi On**, Drive pushes the internal filter circuit (**Ladder 24**, **Diode 24**, **MS-20 12**) or filter input (**SVF**, **Comb**, **Formant**), thickening low end and adding grit to high resonance; `0 %` is clean.
+- **Drive** (`0 to 100 %`, default `0 %`; starts at `5 %`): adds warm saturation. With **High quality On**, Drive pushes the internal filter circuit (**Ladder 24**, **Diode 24**, **MS-20 12**) or filter input (**SVF**, **Comb**, **Formant**), thickening low end and adding grit to high resonance; `0 %` is clean.
 - **LFO amount** (`0 to 100 %`, default `0 %`; starts at `45 %`): how far the LFO sweeps **Cutoff** above and below its resting point, reaching up to `±4 octaves` at `100 %`. Set to `0 %` to turn the LFO off.
 - **LFO rate** (`0.02 to 20.0 Hz`, default `0.5 Hz`; starts at `0.08 Hz`): speed of the LFO when **Rate sync** is **Free** — from a slow 50-second drift (`0.02 Hz`) to a fast fluttering tremolo-like blur (`20 Hz`). Ignored while **Rate sync** is set to a tempo division.
 - **Env amount** (`−100 to +100 %`, default `0 %`): makes **Cutoff** follow the loudness of the incoming audio.
@@ -73,9 +73,9 @@ You can shape the main filter and modulation settings right on the display:
 
 ## Four quick recipes (starting points)
 
-1. **Tempo-locked dubstep or bass wobble.** Start from **Rhythmic > Dubstep wobble 1/4** (**Low-pass 24**, **Cutoff 500 Hz**, **Resonance 6.0**, **Drive 15 %**, **LFO amount 70 %**, **Rate sync 1/4**, **LFO Sine**). Switch **Type** to **Ladder 24 (Hi-Fi)** or **Diode 24 (Hi-Fi)** for thicker analogue bite, and automate **Rate sync** between `1/4`, `1/8`, and `1/8 triplet` to build bass fills.
+1. **Tempo-locked dubstep or bass wobble.** Start from **Rhythmic > Dubstep wobble 1/4** (**Low-pass 24**, **Cutoff 500 Hz**, **Resonance 6.0**, **Drive 15 %**, **LFO amount 70 %**, **Rate sync 1/4**, **LFO Sine**). Switch **Type** to **Ladder 24 (High quality)** or **Diode 24 (High quality)** for thicker analogue bite, and automate **Rate sync** between `1/4`, `1/8`, and `1/8 triplet` to build bass fills.
 2. **Funky note-triggered auto-wah on clav, guitar, or synth chords.** Start from **Wah and envelope > Auto-wah (envelope)** (**Band-pass**, **Cutoff 700 Hz**, **Resonance 5.0**, **Env amount +70 %**, **Env speed 90 ms**). Lower **Cutoff** slightly if the wah sounds too bright, shorten **Env speed** (`40–70 ms`) for snappier funk stabs, or pull **Mix** to `70–85 %` to keep the dry low-mid body intact.
-3. **Psytrance dotted-8th acid groove.** Start from **Psytrance > Acid 3/16 movement** (**Low-pass 24**, **Resonance 12.0**, **Drive 20 %**, **LFO amount 45 %**, **Rate sync 1/8 dotted**, **Env amount +85 %**, **Env speed 120 ms**), or switch **Type** to **Diode 24 (Hi-Fi)** for authentic 303 squelch. Because the LFO runs in dotted 8ths against a 16th-note line while the envelope snaps on every hit, even a plain sawtooth sequence immediately comes alive.
+3. **Psytrance dotted-8th acid groove.** Start from **Psytrance > Acid 3/16 movement** (**Low-pass 24**, **Resonance 12.0**, **Drive 20 %**, **LFO amount 45 %**, **Rate sync 1/8 dotted**, **Env amount +85 %**, **Env speed 120 ms**), or switch **Type** to **Diode 24 (High quality)** for authentic 303 squelch. Because the LFO runs in dotted 8ths against a 16th-note line while the envelope snaps on every hit, even a plain sawtooth sequence immediately comes alive.
 4. **Talking synth pad or dubby envelope-ducked chords.**
    - *Talking pad:* load **Formant > Talking bass** (**Formant / vowel**, **Vowel 1.0**, **LFO amount 55 %**, **Rate sync 1/4**), change **Rate sync** to `1 bar` or `2 bars` for slow pad motion, and slowly automate **Vowel** between `0.0` (**A**), `2.0` (**I**), and `4.0` (**U**) while blending **Mix** around `65–85 %`.
    - *Dubby ducked chords:* load **Wah and envelope > Envelope closer** (**Low-pass 24**, **Cutoff 9000 Hz**, **Env amount −70 %**, **Env speed 140 ms**). Each loud chord strike clamps the highs down and lets the brightness bloom back as the chord fades.
@@ -84,6 +84,6 @@ You can shape the main filter and modulation settings right on the display:
 - **Turning LFO rate does nothing:** check **Rate sync** in the side rail — when it is set to a musical division (like `1/4` or `1/8`), the tempo controls the LFO speed and **LFO rate** is ignored. Switch **Rate sync** back to **Free** to dial Hz freely.
 - **LFO or Envelope is not moving the filter:** make sure **LFO amount** (for LFO) or **Env amount** (for the envelope follower) is above `0 %` (or negative for closing). *(Tip: the **Formant > Talking pad (LFO vowels)** preset loads with **LFO amount** at `0 %` — raise **LFO amount** to `35–60 %` to start the sweep.)*
 - **Turning Vowel does nothing:** **Vowel** only applies when **Type** is set to **Formant / vowel**.
-- **Ladder 24, Diode 24, or MS-20 12 sounds plain in the browser:** make sure **Hi-Fi** is switched **On** in the side rail so the analogue models run instead of falling back to the lightweight low-pass in the web engine.
+- **Ladder 24, Diode 24, or MS-20 12 sounds plain in the browser:** make sure **High quality** is switched **On** in the side rail so the analogue models run instead of falling back to the lightweight low-pass in the web engine.
 - **Negative comb hollow stops sounding hollow after tweaking Resonance:** that preset uses a hidden negative comb feedback (`−0.8`) to create its hollow clarinet character, whereas dragging the **Resonance** knob moves it into the positive `0.3–20` range. Reload **Comb and metal > Negative comb hollow** (or use **Filter** with **Model: Comb** and **Shape: Notch**) whenever you want a negative comb.
-- **High Resonance or Drive gets too loud or harsh:** keep **Hi-Fi On** so 2× oversampling prevents harsh digital aliasing, lower **Resonance** below `8–10`, or pull **Mix** back below `100 %` to balance the sweep against the dry track.
+- **High Resonance or Drive gets too loud or harsh:** keep **High quality On** so 2× oversampling prevents harsh digital aliasing, lower **Resonance** below `8–10`, or pull **Mix** back below `100 %` to balance the sweep against the dry track.

@@ -1,6 +1,6 @@
 # Space reverb: a plain-language guide
 
-Space reverb is an all-purpose stereo reverb covering everything from tight rooms and bright vocal plates to concert halls, techno kick rumbles, and 8-second dark washes. It combines a fast convolution tail with **Pre-delay** (free milliseconds or tempo-synced notes), **Damping**, input **Low cut**, built-in **Duck**ing, and an optional **Hi-Fi** room mode that adds fourteen early reflections and a natural swell-in. It has **zero latency**, runs in both **421Thalamus** and the **web engine**, and sits under **Space & time** in the track **＋ Add effect** menu (and **Delay & space** in the Effects browser).
+Space reverb is an all-purpose stereo reverb covering everything from tight rooms and bright vocal plates to concert halls, techno kick rumbles, and 8-second dark washes. It combines a fast convolution tail with **Pre-delay** (free milliseconds or tempo-synced notes), **Damping**, input **Low cut**, built-in **Duck**ing, and an optional **High quality** room mode that adds fourteen early reflections and a natural swell-in. It has **zero latency**, runs in both **421Thalamus** and the **web engine**, and sits under **Space & time** in the track **＋ Add effect** menu (and **Delay & space** in the Effects browser).
 
 *(Want algorithmic Hall/Plate modulation, octave-up Shimmer, or an infinite Freeze button? Use [Hall](hall.md). Want real room impulse files or True stereo? Use [Convolution Reverb](convolution-reverb.md).)*
 
@@ -15,10 +15,10 @@ Space reverb is an all-purpose stereo reverb covering everything from tight room
    - **Purple curve (`lows`):** the full-band decay envelope (`0` to `−60 dB` over **Decay** seconds). It brightens in real time with the loudness of the wet tail.
    - **Cyan curve (`highs`):** shows how much faster the high frequencies die away as you lower **Damping** — pulling **Damping** down slides the cyan curve inward to the left.
    - **Top-left readout:** shows `Decay … s · pre … ms`.
-3. **Folded by default:** Space reverb opens with its side rail tucked away so the decay curves fill the panel, with a hover-reveal bottom dock and **On-the-picture** control chips (`Pre-delay`, `Decay`, `Damping`, `Mix`, and `Low cut`). Click the **eye** button in the top-right header whenever you want the full side rail (including **Duck**, **Hi-Fi**, and **Gain**).
+3. **Folded by default:** Space reverb opens with its side rail tucked away so the decay curves fill the panel, with a hover-reveal bottom dock and **On-the-picture** control chips (`Pre-delay`, `Decay`, `Damping`, `Mix`, and `Low cut`). Click the **eye** button in the top-right header whenever you want the full side rail (including **Duck**, **High quality**, and **Gain**).
 
 Tips:
-- **Use Hi-Fi for realistic rooms:** when the project or device **Quality** is set to **Hi-Fi**, Space reverb replaces the instant tail with a smooth `18 ms` build-up preceded by **14 staggered stereo early reflections**, giving a richer, more three-dimensional room at the exact same loudness.
+- **Use High quality for realistic rooms:** when the project or device **Quality** is set to **High quality**, Space reverb replaces the instant tail with a smooth `18 ms` build-up preceded by **14 staggered stereo early reflections**, giving a richer, more three-dimensional room at the exact same loudness.
 - **Keep vocals and leads upfront with Pre-delay + Duck:** adding `20–50 ms` of **Pre-delay** (or a `1/16` synced gap) lets the dry attack arrive first, and raising **Duck** (`35–65%`) steps the tail back while notes play so it blooms cleanly in the spaces between them.
 - **Keep the mix clean with Low cut:** **Low cut** sits **before** the reverb tail. Raising it to `200–500 Hz` stops bass and low mids from ever entering the space and turning muddy.
 - **Mix keeps some dry signal even at 100%:** as you raise **Mix** from `0%` to `100%`, the wet tail rises smoothly while the dry signal tapers from full level down to half level (`−6 dB`), never dropping completely to zero. That makes Space reverb effortless as an insert on a track; if you want a 100%-wet-only return reverb with zero dry bleed, use [Hall](hall.md) or [Convolution Reverb](convolution-reverb.md) at `100%` Mix.
@@ -38,7 +38,7 @@ Tips:
 ### Header
 - **Preset** (`‹` / `›` arrows and menu): 36 ready-made spaces across eight categories (**Init**, **Rooms**, **Plates**, **Halls**, **Chambers**, **Creative**, **Dance**, **Psytrance**). Presets set `Decay`, `Pre-delay`, `Damping`, `Low cut`, `Mix`, and `Duck` (reset to `0%`), while keeping your current **Pre-delay sync** setting.
 - **Pre-delay sync** (`Free (ms)`, `1/16`, `1/8`, `1/8 dotted`, `1/4 triplet`, `1/4`, `1/4 dotted`, `1/2`): locks the gap before the reverb tail to a note value at the project tempo (up to `1 s` maximum). Choose **Free (ms)** to use the `0–200 ms` **Pre-delay** slider instead.
-- **Quality (Hi-Fi / Classic)** *(rail quality chip)*: **Classic** uses a smooth, instant stereo exponential tail; **Hi-Fi** adds an `18 ms` build-up and 14 early reflections so the space feels like real walls around the instrument without changing volume.
+- **Quality (High quality / Classic)** *(rail quality chip)*: **Classic** uses a smooth, instant stereo exponential tail; **High quality** adds an `18 ms` build-up and 14 early reflections so the space feels like real walls around the instrument without changing volume.
 
 ### Side-rail controls (hover the bottom dock or click the eye button)
 - **Damping** (`1000 Hz` to `20000 Hz`, default `6000 Hz`, dial): controls how quickly high frequencies fade away inside the reverb tail. Lower values (`2500–4500 Hz`) sound warm, velvety, and dark like a wooded hall or vintage plate; higher values (`9000–16000 Hz`) keep airy sheen and bright sizzle on snares, claps, and pads.
@@ -61,9 +61,9 @@ Tips:
 
 ## Four quick recipes (starting points)
 
-1. **Clear, upfront vocal plate.** Load **Plates > Vocal plate** (`Decay 1.6 s`, `Pre-delay 20 ms`, `Damping 9000 Hz`, `Low cut 200 Hz`, `Mix 22%`), turn **Quality** to **Hi-Fi**, open the side rail, and raise **Duck** to **`45%`** and **Low cut** to **`300 Hz`**. The vocal stays right in front of the mix while the bright plate blooms between phrases.
+1. **Clear, upfront vocal plate.** Load **Plates > Vocal plate** (`Decay 1.6 s`, `Pre-delay 20 ms`, `Damping 9000 Hz`, `Low cut 200 Hz`, `Mix 22%`), turn **Quality** to **High quality**, open the side rail, and raise **Duck** to **`45%`** and **Low cut** to **`300 Hz`**. The vocal stays right in front of the mix while the bright plate blooms between phrases.
 2. **Tight psytrance lead space.** Load **Psytrance > Lead, 1/64 pre-delay** (`Decay 1.6 s`, `Pre-delay 26 ms`, `Damping 7000 Hz`, `Low cut 400 Hz`, `Mix 16%`), or set **Pre-delay sync** to **`1/16`** for a tempo-locked gap on faster melodies. Add **`30–40%` Duck** so fast 16th-note runs never wash out.
-3. **Punchy snare or clap room.** Load **Plates > Snare plate** (`Decay 1.2 s`, `Pre-delay 8 ms`, `Damping 12000 Hz`, `Low cut 250 Hz`, `Mix 25%`) — or **Psytrance > Clap tail 1/8** for a shorter `0.6 s` burst — and enable **Hi-Fi** so the 14 early reflections add crisp drum-room body right behind the hit.
+3. **Punchy snare or clap room.** Load **Plates > Snare plate** (`Decay 1.2 s`, `Pre-delay 8 ms`, `Damping 12000 Hz`, `Low cut 250 Hz`, `Mix 25%`) — or **Psytrance > Clap tail 1/8** for a shorter `0.6 s` burst — and enable **High quality** so the 14 early reflections add crisp drum-room body right behind the hit.
 4. **Dark techno kick rumble (on a return track).** Send your kick to a return track with Space reverb, load **Dance > Techno rumble** (`Decay 3.0 s`, `Pre-delay 0 ms`, `Damping 2200 Hz`, `Low cut 20 Hz`, `Mix 40%`), raise **Mix** to **`85–100%`**, then place a [Filter](filter.md) (`100–160 Hz` low-pass) and [Ducker](ducker.md) (sidechained from the kick) after it to carve a pulsing sub rumble between every kick hit.
 
 ## If it does not sound right
