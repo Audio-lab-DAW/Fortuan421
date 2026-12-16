@@ -15,7 +15,6 @@ for o,n in[("const py=p=>PRUL+(127-p)*PR.rh-PR.y;","const py=p=>PRUL+(PR.fd?PR.f
   ("const pAt=y=>clamp(127-Math.floor((y-PRUL+PR.y)/PR.rh),0,127);","const pAt=y=>PR.fd?PR.fd.p[clamp(Math.floor((y-PRUL+PR.y)/PR.rh),0,PR.fd.p.length-1)]:clamp(127-Math.floor((y-PRUL+PR.y)/PR.rh),0,127);"),
   ("const pTop=Math.min(127,127-Math.floor(PR.y/PR.rh)),pBot=Math.max(0,127-Math.ceil((PR.y+gh-PRUL)/PR.rh));","const pTop=PR.fd?127:Math.min(127,127-Math.floor(PR.y/PR.rh)),pBot=PR.fd?0:Math.max(0,127-Math.ceil((PR.y+gh-PRUL)/PR.rh));"),
   ("PR.y=clamp(PR.y,-gh*.4,Math.max(-gh*.4,128*PR.rh-gh*.6))","PR.y=clamp(PR.y,-gh*.4,Math.max(-gh*.4,(PR.fd?PR.fd.p.length:128)*PR.rh-gh*.6))"),
-  ("function clampPR(){const gh=prc.clientHeight-VELH-PRUL;PR.rh=clamp(PR.rh,4,40);","function clampPR(){const gh=prc.clientHeight-VELH-PRUL;PR.rh=clamp(PR.rh,4,PR.fd?400:40);"),
   ("key=[PR.y,PR.rh,PR.scale,PR.root,H,D,pTop,pBot]","key=[PR.y,PR.rh,PR.fd?PR.fd.k:'',PR.scale,PR.root,H,D,pTop,pBot]")]:
   if n not in s:
     assert s.count(o)==1,o;s=s.replace(o,n,1)
