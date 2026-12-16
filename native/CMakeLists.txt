@@ -91,10 +91,17 @@ if(NOT AL_CARGO)
 endif()
 find_package(Threads REQUIRED)
 set(AL_RUSTFFT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/rustfft_ffi)
-set(AL_RUSTFFT_LIB ${CMAKE_BINARY_DIR}/cargo/release/${CMAKE_STATIC_LIBRARY_PREFIX}rustfft_ffi${CMAKE_STATIC_LIBRARY_SUFFIX})
+# task CXB (16 Dec 2026): the Intel app cross-built on an Apple Silicon Mac needs the wrapper for x86_64 too (rustup target add x86_64-apple-darwin)
+set(AL_RUSTFFT_TARGET_ARG "")
+set(AL_RUSTFFT_SUBDIR release)
+if(APPLE AND CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+  set(AL_RUSTFFT_TARGET_ARG --target x86_64-apple-darwin)
+  set(AL_RUSTFFT_SUBDIR x86_64-apple-darwin/release)
+endif()
+set(AL_RUSTFFT_LIB ${CMAKE_BINARY_DIR}/cargo/${AL_RUSTFFT_SUBDIR}/${CMAKE_STATIC_LIBRARY_PREFIX}rustfft_ffi${CMAKE_STATIC_LIBRARY_SUFFIX})
 add_custom_command(OUTPUT ${AL_RUSTFFT_LIB}
   COMMAND ${CMAKE_COMMAND} -E env MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}
-          ${AL_CARGO} build --release --locked --quiet --manifest-path ${AL_RUSTFFT_DIR}/Cargo.toml --target-dir ${CMAKE_BINARY_DIR}/cargo
+          ${AL_CARGO} build --release --locked --quiet ${AL_RUSTFFT_TARGET_ARG} --manifest-path ${AL_RUSTFFT_DIR}/Cargo.toml --target-dir ${CMAKE_BINARY_DIR}/cargo
   DEPENDS ${AL_RUSTFFT_DIR}/src/lib.rs ${AL_RUSTFFT_DIR}/Cargo.toml ${AL_RUSTFFT_DIR}/Cargo.lock
   COMMENT "cargo: Chromium's RustFFT wrapper" VERBATIM)
 add_custom_target(al_rustfft_build DEPENDS ${AL_RUSTFFT_LIB})

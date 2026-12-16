@@ -460,6 +460,9 @@ jobs:
           al_retry_dl "VST3 SDK download" "rm -rf '$RUNNER_TEMP/vst3sdk'" git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
       - name: Build the engine for Intel (alengine x86_64, with VST3)
         run: |
+          # the RustFFT wrapper is cross-built for x86_64 too: needs the Rust x86_64 target (rustup)
+          if command -v rustup >/dev/null 2>&1; then rustup target add x86_64-apple-darwin; fi
+          if ! cargo build --help >/dev/null 2>&1 || ! rustc --print target-libdir --target x86_64-apple-darwin 2>/dev/null | xargs -I{} test -d {}; then echo "::error title=Intel cross-build::the Rust x86_64 target is missing on the Mac mini: run once in Terminal: brew install rustup && rustup-init -y && ~/.cargo/bin/rustup target add x86_64-apple-darwin (and keep ~/.cargo/bin before /opt/homebrew/bin)"; fi
           cmake -S native -B build -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_BUILD_TYPE=Release > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
           cmake --build build --target alengine cortex_check -j "$(sysctl -n hw.ncpu)"
           file build/alengine
