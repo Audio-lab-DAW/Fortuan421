@@ -28,6 +28,7 @@ SETUP = r"""(()=>{const s=ftF8Ses(true);s.sc=[{id:'sA',n:'Verse'},{id:'sB',n:'Dr
 def main():
     with sync_playwright() as p:
         b, ctx, pg, logs, R = O.boot(p)
+        R("UI.lvbX=false")  # task LVB: Clips only is the Live page now; this tests the loop-dock mode behind the switch
         pg.evaluate('r => AudioLab.build(r)', SONG); pg.wait_for_timeout(600)
         R(SETUP); pg.wait_for_timeout(300)
         v0 = J(R, "({x:V.x,ppb:V.ppb})")
