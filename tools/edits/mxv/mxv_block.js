@@ -18,7 +18,9 @@ html body:not(.mxvOff) #mixWin .dacw .dacv{position:absolute;right:0;bottom:calc
  background:rgb(var(--gtr2));border:1px solid rgba(255,255,255,.24);border-radius:10px;opacity:0;transform:translateY(8px);pointer-events:none;
  transition:transform .3s cubic-bezier(.34,1.56,.64,1),opacity .16s linear}
 html body:not(.mxvOff) #mixWin .dacw .dacv input{flex:none;width:110px}
-html body:not(.mxvOff) #mixWin .dacw .dacv small{max-width:140px}
+html body:not(.mxvOff) #mixWin .dacw .dacv{flex-wrap:wrap;height:auto!important;width:max-content;min-width:250px;max-width:340px;box-sizing:border-box;padding:8px 12px!important;row-gap:6px}
+html body:not(.mxvOff) #mixWin .dacw .dacv small{order:-1;flex:0 0 100%;max-width:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--fw6) var(--fs2) var(--ffu);color:#e6e8ee}
+html body:not(.mxvOff) #mixWin .dacw .dacv input{flex:1 1 120px;width:auto;min-width:100px}
 html body:not(.mxvOff) #mixWin>.fwh.mxvO .dacv,html body:not(.mxvOff) #mixWin>.fwh:has(.dacv input:active) .dacv{opacity:1;transform:none;pointer-events:auto}
 html body.fxmin:not(.mxvOff) #mixWin .dacw .dacv{transition:none}
 `;
@@ -30,7 +32,7 @@ if(UI.mxvX===false)document.body.classList.add('mxvOff');
 /* the speaker button in the Mixer tab (always, in the native app and in the browser); click floats the panel above the Mixer */
 function mxvBtn(){try{if(UI.mxvX===false)return;mxvCss();const hd=document.querySelector('#mixWin>.fwh');if(!hd)return;let w=hd.querySelector('.dacw');
   if(!w){w=document.createElement('span');w.className='dacw';hd.insertBefore(w,hd.firstChild)}
-  if(!DAC.ok&&!w.querySelector('.dacv')){w.insertAdjacentHTML('beforeend','<div class="dacv mxvF"><div class="dvh"><b>Master</b><output>–</output></div><input type="range" min="0" max="100" step="1" value="0" aria-label="Master volume"><small>this app</small></div>');
+  if(!DAC.ok&&!w.querySelector('.dacv')){w.insertAdjacentHTML('beforeend','<div class="dacv mxvF"><div class="dvh"><b>Master</b><output>–</output></div><input type="range" min="0" max="100" step="1" value="0" aria-label="Master volume"><small>Master volume (this app)</small></div>');
     const i=w.querySelector('input');i.addEventListener('input',()=>{S.master=SPEC_MASTER.v(i.value/100);try{changed(false)}catch(e){}try{lkOut($('#mBtnV'),SPEC_MASTER.f(S.master))}catch(e){}mxvSync()});
     i.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();i.value=clamp(+i.value+(e.deltaY<0?2:-2),0,100);i.dispatchEvent(new Event('input'))},{passive:false});i.addEventListener('dblclick',e=>e.stopPropagation())}
   if(w.querySelector('.mxvS'))return;
