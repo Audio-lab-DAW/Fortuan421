@@ -127,5 +127,19 @@ function picZoomF(f){const fp=PIC.fp;if(!fp||f===1)return f;const lo=fp*.45,hi=f
 {const _f=chlFadeH;chlFadeH=function(){if(PIC.dc)return;return _f.apply(this,arguments)}}
 function picIsG(G){if(!PIC.on)return false;const i=picTi();if(i<0)return false;const H=clipGeom(i,PIC.c);return Math.abs(H.x-G.x)<.5&&Math.abs(H.w-G.w)<.5&&Math.abs(H.y-G.y)<.5}
 {const _z=chlFz;chlFz=function(x,y,G){if(picIsG(G))return false;return _z.apply(this,arguments)}}
+/* PIC 13 (Ilja 03:53): Fold, like Ableton: only the rows that hold notes. The button sits in the grey corner above the keys, in the
+   clip and in the window; off at first, remembered (UI.prFold). PR.fd = {p: pitches top to bottom, r: row per pitch, k} */
+function picFoldCalc(){const o=UI.prFold&&typeof prClip==='function'?prClip():null,c=o&&o.c;if(!c||!c.notes||!c.notes.length){if(PR.fd){PR.fd=null;try{clampPR()}catch(e){}}return}
+  const set=new Set();for(const n of c.notes)set.add(n.p);const p=[...set].sort((a,b)=>b-a),k=p.join(',');if(PR.fd&&PR.fd.k===k)return;
+  const r=new Float32Array(128).fill(-1e4);p.forEach((q,i)=>r[q]=i);PR.fd={p,r,k};try{clampPR()}catch(e){}}
+function picFoldSet(on){UI.prFold=!!on;saveUI();PR.fd=null;picFoldCalc();const o=prClip(),c=o&&o.c;
+  if(on)PR.y=0;else if(c&&c.notes&&c.notes.length){const hi=Math.max(...c.notes.map(n=>n.p)),gh=prc.clientHeight-VELH-PRUL;PR.y=(127-hi-1)*PR.rh-Math.max(0,gh*.15)}
+  try{clampPR()}catch(e){}dirty=true;if(typeof prDirty!=='undefined')prDirty=true}
+function picFoldBtn(){let b=document.getElementById('prFoldB');const P=prc.parentElement;if(!P)return;
+  if(!b){b=document.createElement('button');b.id='prFoldB';b.type='button';b.title='Fold: show only the rows that hold notes';b.setAttribute('aria-label','Fold');b.textContent='Fold';b.onclick=e=>{e.stopPropagation();picFoldSet(!UI.prFold)};P.appendChild(b)}
+  if(b.parentElement!==P)P.appendChild(b);const L=prc.offsetLeft+'px',T=prc.offsetTop+'px';if(b.style.left!==L)b.style.left=L;if(b.style.top!==T)b.style.top=T;
+  const W=KEYW+'px',H=Math.max(14,PRUL-2)+'px';if(b.style.width!==W)b.style.width=W;if(b.style.height!==H)b.style.height=H;b.classList.toggle('on',!!UI.prFold)}
+{const _d=drawPR;drawPR=function(){try{picFoldCalc()}catch(e){}return _d.apply(this,arguments)}}
+{const _b=prvBtns;prvBtns=function(){const r=_b.apply(this,arguments);try{picFoldBtn()}catch(e){}return r}}
 window.PIC_HOOKS={state:()=>({on:PIC.on,cid:PIC.c&&PIC.c.id,tid:PIC.t&&PIC.t.id,pick:[...PIC.pick],host:picHost(),k:PIC.k,cut:PIC.cut}),enter:picEnter,leave:()=>{if(PIC.on)closePR()}};
 /* ===== end task PIC ===== */

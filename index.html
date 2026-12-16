@@ -1567,6 +1567,14 @@ body.prdrag,body.prdrag *{cursor:row-resize!important;user-select:none}
 #pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
 body.fxmin #pr.pic>.prbar{background:#1a1f30!important}
 #pr.pic #prvWvB,#pr.pic #prvWvP{display:none!important}
+#prFoldB{position:absolute;z-index:6;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:4px 4px 0 0;background:transparent;color:#8d93a0;font:600 10px Inter,Arial,sans-serif;letter-spacing:.02em;cursor:pointer}
+#prFoldB:hover{color:#dfe4ee;background:rgba(255,255,255,.06)}
+#prFoldB.on{color:#ffe39a;background:rgba(255,211,90,.16)}
+#pr.pic>.prbar .prwin{display:flex!important;align-items:center;align-self:center;margin:0!important;padding:0!important;height:auto!important;position:static!important}
+#pr.pic #prClose{color:#ffd9d9!important;margin:0 0 0 4px!important;align-self:center;position:static!important;transform:none!important}
+#pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
+body.fxmin #pr.pic>.prbar{background:#1a1f30!important}
+#pr.pic #prvWvB,#pr.pic #prvWvP{display:none!important}
 #pr.pic>.prbar .prwin{display:flex!important;align-items:center;align-self:center;margin:0!important;padding:0!important;height:auto!important;position:static!important}
 #pr.pic #prClose{color:#ffd9d9!important;margin:0 0 0 4px!important;align-self:center;position:static!important;transform:none!important}
 #pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
@@ -9322,7 +9330,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.639',BUILD='16 December 2026';
+const VERSION='1.640',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10496,7 +10504,7 @@ for(const el of[map,arr]){
 
 /* ---------- piano roll ---------- */
 function prClip(){const t=S.tracks.find(t=>t.id===PR.tid),c=t&&t.clips.find(c=>c.id===PR.cid);return t&&c&&c.notes?{t,c}:null}
-function clampPR(){const gh=prc.clientHeight-VELH-PRUL;PR.rh=clamp(PR.rh,4,40);PR.ppb=clamp(PR.ppb,6,800);PR.y=clamp(PR.y,-gh*.4,Math.max(-gh*.4,128*PR.rh-gh*.6));PR.x=Math.max(-4,PR.x)}
+function clampPR(){const gh=prc.clientHeight-VELH-PRUL;PR.rh=clamp(PR.rh,4,40);PR.ppb=clamp(PR.ppb,6,800);PR.y=clamp(PR.y,-gh*.4,Math.max(-gh*.4,(PR.fd?PR.fd.p.length:128)*PR.rh-gh*.6));PR.x=Math.max(-4,PR.x)}
 function zoomPR(f,x,y){const b=bAt(x),row=(y-PRUL+PR.y)/PR.rh;PR.ppb*=f;PR.rh*=f;clampPR();PR.x=b-(x-KEYW)/PR.ppb;PR.y=row*PR.rh-(y-PRUL);clampPR();dirty=true}
 function openPR(t,c){
   PR.open=true;PR.tid=t.id;PR.cid=c.id;PR.x=Math.max(0,c.off-1);focusArea='pr';selC=c.id;
@@ -10506,9 +10514,9 @@ function openPR(t,c){
   dirty=true;
 }
 function closePR(){try{pqzRestore()}catch(e){}prevOff();PR.open=false;const pe=$('#pr');/* PRX: a window (floating or full screen) vanishes at once, no height slide through the docked position; docked keeps its slide */const prWin=pe.classList.contains('float')||pe.classList.contains('full');if(prWin)pe.classList.add('prnoanim');pe.classList.remove('open','full','float');if(prWin)void pe.offsetHeight;/* prnoanim is dropped by the next openPR */for(const k of['left','top','width','height','right','bottom'])pe.style[k]='';document.body.classList.remove('prfull');prDevShow(false);focusArea='arr';dirty=true}
-const py=p=>PRUL+(127-p)*PR.rh-PR.y;
+const py=p=>PRUL+(PR.fd?PR.fd.r[p]:127-p)*PR.rh-PR.y;
 const bAt=x=>PR.x+(x-KEYW)/PR.ppb;
-const pAt=y=>clamp(127-Math.floor((y-PRUL+PR.y)/PR.rh),0,127);
+const pAt=y=>PR.fd?PR.fd.p[clamp(Math.floor((y-PRUL+PR.y)/PR.rh),0,PR.fd.p.length-1)]:clamp(127-Math.floor((y-PRUL+PR.y)/PR.rh),0,127);
 function hitN(c,b,p){for(let i=c.notes.length-1;i>=0;i--){const n=c.notes[i];if(n.p===p&&b>=n.s&&b<n.s+n.l)return n}return null}
 function fitClip(c){let e=0;for(const n of c.notes)e=Math.max(e,n.s+n.l);if(e>c.off+c.len)c.len=Math.ceil((e-c.off)/4)*4}
 function stamp(c,p,s){return CHORDS[PR.chord].map(iv=>{const n={p:clamp(p+iv,0,127),s,l:PR.len,v:PR.vel,sel:true};c.notes.push(n);return n})}
@@ -10516,7 +10524,7 @@ function drawPR(){
   if(!PR.open)return;const o=prClip();if(!o){closePR();return}const{t,c}=o;
   VELH=UI.prvHide?0:Math.min(velBase(),Math.max(32,prc.clientHeight-PRUL-60));/* task PRV 2: hidden lane */const{g,w,h}=fit(prc);const gh=h-VELH,sc=SCALES[PR.scale],DQ=dsP1Begin(t,c);
   g.fillStyle=typeof PIC==='object'&&PIC.on&&UI.picTheme!==false?picBg():'#0c0c0f';g.fillRect(0,0,w,h);
-  const pTop=Math.min(127,127-Math.floor(PR.y/PR.rh)),pBot=Math.max(0,127-Math.ceil((PR.y+gh-PRUL)/PR.rh));
+  const pTop=PR.fd?127:Math.min(127,127-Math.floor(PR.y/PR.rh)),pBot=PR.fd?0:Math.max(0,127-Math.ceil((PR.y+gh-PRUL)/PR.rh));
   g.save();g.beginPath();g.rect(KEYW,PRUL,w-KEYW,gh-PRUL);g.clip();
   for(let p=pTop;p>=pBot;p--){const y=py(p),k=p%12,blk=[1,3,6,8,10].includes(k),deg=(k-PR.root+12)%12;
     let col=blk?'#121216':'#18181d';if(sc)col=sc.includes(deg)?(deg===0?'#262c3f':blk?'#1a1d27':'#1f2230'):(blk?'#0d0d10':'#111114');col=pnfOn()?pnfRow(DQ,deg,blk,sc):dsP1Row(DQ,deg,col);
@@ -29574,7 +29582,7 @@ function dsP1Ruler(g,DQ,c,w,lb){if(!DQ.on||DQ.drum)return;const L=dsP1Chords(c);
     if(x+off<end+6)continue;g.fillStyle='rgba('+DSP1.amb+',.95)';g.fillText(e.name,x+off,14);end=x+off+tw}
   g.restore()}
 /* PK3: narrow keys (24 px) and a name on every row, a cached picture of the whole key column */
-function dsP1Keys(g,DQ,pTop,pBot,gh){const H=gh-PRUL;if(H<=0)return;const D=DQ.d,key=[PR.y,PR.rh,PR.scale,PR.root,H,D,pTop,pBot].join('|');
+function dsP1Keys(g,DQ,pTop,pBot,gh){const H=gh-PRUL;if(H<=0)return;const D=DQ.d,key=[PR.y,PR.rh,PR.fd?PR.fd.k:'',PR.scale,PR.root,H,D,pTop,pBot].join('|');
   let cv=DSP1.kc;if(!cv){cv=DSP1.kc=document.createElement('canvas')}
   if(DSP1.kk!==key){DSP1.kk=key;const pw=Math.max(1,Math.round(KEYW*D)),ph=Math.max(1,Math.round(H*D));if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph}
     const k=cv.getContext('2d');k.setTransform(D,0,0,D,0,0);k.clearRect(0,0,KEYW,H);const KN=24,sc=DQ.sc;
@@ -72173,6 +72181,20 @@ function picZoomF(f){const fp=PIC.fp;if(!fp||f===1)return f;const lo=fp*.45,hi=f
 {const _f=chlFadeH;chlFadeH=function(){if(PIC.dc)return;return _f.apply(this,arguments)}}
 function picIsG(G){if(!PIC.on)return false;const i=picTi();if(i<0)return false;const H=clipGeom(i,PIC.c);return Math.abs(H.x-G.x)<.5&&Math.abs(H.w-G.w)<.5&&Math.abs(H.y-G.y)<.5}
 {const _z=chlFz;chlFz=function(x,y,G){if(picIsG(G))return false;return _z.apply(this,arguments)}}
+/* PIC 13 (Ilja 03:53): Fold, like Ableton: only the rows that hold notes. The button sits in the grey corner above the keys, in the
+   clip and in the window; off at first, remembered (UI.prFold). PR.fd = {p: pitches top to bottom, r: row per pitch, k} */
+function picFoldCalc(){const o=UI.prFold&&typeof prClip==='function'?prClip():null,c=o&&o.c;if(!c||!c.notes||!c.notes.length){if(PR.fd){PR.fd=null;try{clampPR()}catch(e){}}return}
+  const set=new Set();for(const n of c.notes)set.add(n.p);const p=[...set].sort((a,b)=>b-a),k=p.join(',');if(PR.fd&&PR.fd.k===k)return;
+  const r=new Float32Array(128).fill(-1e4);p.forEach((q,i)=>r[q]=i);PR.fd={p,r,k};try{clampPR()}catch(e){}}
+function picFoldSet(on){UI.prFold=!!on;saveUI();PR.fd=null;picFoldCalc();const o=prClip(),c=o&&o.c;
+  if(on)PR.y=0;else if(c&&c.notes&&c.notes.length){const hi=Math.max(...c.notes.map(n=>n.p)),gh=prc.clientHeight-VELH-PRUL;PR.y=(127-hi-1)*PR.rh-Math.max(0,gh*.15)}
+  try{clampPR()}catch(e){}dirty=true;if(typeof prDirty!=='undefined')prDirty=true}
+function picFoldBtn(){let b=document.getElementById('prFoldB');const P=prc.parentElement;if(!P)return;
+  if(!b){b=document.createElement('button');b.id='prFoldB';b.type='button';b.title='Fold: show only the rows that hold notes';b.setAttribute('aria-label','Fold');b.textContent='Fold';b.onclick=e=>{e.stopPropagation();picFoldSet(!UI.prFold)};P.appendChild(b)}
+  if(b.parentElement!==P)P.appendChild(b);const L=prc.offsetLeft+'px',T=prc.offsetTop+'px';if(b.style.left!==L)b.style.left=L;if(b.style.top!==T)b.style.top=T;
+  const W=KEYW+'px',H=Math.max(14,PRUL-2)+'px';if(b.style.width!==W)b.style.width=W;if(b.style.height!==H)b.style.height=H;b.classList.toggle('on',!!UI.prFold)}
+{const _d=drawPR;drawPR=function(){try{picFoldCalc()}catch(e){}return _d.apply(this,arguments)}}
+{const _b=prvBtns;prvBtns=function(){const r=_b.apply(this,arguments);try{picFoldBtn()}catch(e){}return r}}
 window.PIC_HOOKS={state:()=>({on:PIC.on,cid:PIC.c&&PIC.c.id,tid:PIC.t&&PIC.t.id,pick:[...PIC.pick],host:picHost(),k:PIC.k,cut:PIC.cut}),enter:picEnter,leave:()=>{if(PIC.on)closePR()}};
 /* ===== end task PIC ===== */
 /* ===== task AED (Ilja 16 Dec 2026, 03:51 Brussels): double-click an audio clip = edit it right in the clip.
