@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.676',BUILD='16 December 2026';
+const VERSION='1.677',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -40649,6 +40649,7 @@ function tabMenu(id,x,y){const p=PJ.list.find(q=>q.id===id);if(!p)return;const g
     {label:'Rename…',crow:'ren',crowL:'Rename',act:async()=>{const n=await askText('Project name',p.name);if(n&&n.trim()){p.name=n.trim();p.dirty=true;renderTabs();saveProjects()}}},
     {label:'Duplicate',crow:'dup',crowL:'Duplicate',act:()=>{const src=id===PJ.cur?S:p.S,nid='p'+rid();PJ.list.splice(PJ.list.indexOf(p)+1,0,{id:nid,name:p.name+' copy',S:JSON.parse(JSON.stringify(src)),dirty:true});saveProjects();switchProject(nid)}},
     {label:'New project…',act:()=>npOpen()},
+    {label:'Start screen and templates…',sub:'recent projects, templates and a new empty project',act:()=>{try{WS_HOOKS.open()}catch(e){npOpen()}}},
     {label:'Project file settings…',act:()=>{openSettings&&openSettings('files')}},'-',
     {label:'Close',crow:'close',crowL:'Close',act:()=>askCloseProject(id),dis:PJ.list.length<2},
     {label:'Close other tabs',dis:PJ.list.length<2,act:async()=>{for(const q of PJ.list.filter(q=>q.id!==id))await askCloseProject(q.id)}}])}

@@ -74,3 +74,4 @@ v1.662: piano roll selection light reaches about 40% further, same brightness
 1.673: Live: clips are drawn in front of the pads again, clear (waves, notes and repeat partitions as in the arrangement); the pad slots sit behind them and the playing column lights up with an outline
 1.674: Master strip: the picture (stereoscope) is bigger, the buttons under the fader are packed tighter
 1.676: Right-click any project tab: Save project to templates…, it then shows under Templates in New project
+1.677: Right-click a project tab: Start screen and templates… opens the start screen (templates, recent projects) any time; also in the + menu
