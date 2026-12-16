@@ -70,7 +70,7 @@ with sync_playwright() as p:
     R("closeSet()"); pg.wait_for_timeout(500); n0 = R(NOW); pg.wait_for_timeout(1000); n1 = R(NOW); ck('Settings closed: nothing drawn', n0 == n1, [n0, n1])
     ck('Settings closed: no frame asked for', R("FBMK.raf") == 0, R("FBMK.raf"))
     print('About')
-    R("showAbout()"); pg.wait_for_timeout(1500)
+    R("UI.abaX=false;showAbout()"); pg.wait_for_timeout(1500)
     a = json.loads(R("JSON.stringify((()=>{const s=document.querySelector('#splash.ab2'),cv=s&&s.querySelector('canvas.fbmAb'),at=s&&s.querySelector('.abAtom'),w=s&&s.querySelector('.abW');return{cv:!!cv&&FBMK.e.some(e=>e.cv===cv&&e.vis),at:at?getComputedStyle(at).visibility:'',t:w?w.innerText.replace(/\\s+/g,' ').trim():'',col:getComputedStyle(w.querySelector('.ovLg')).flexDirection}})())"))
     ck('About: the moving system with the gravity circles, the still mark hidden', a['cv'] and a['at'] == 'hidden', a)
     ck('About: Fortuan over 4 : 2 : 1', a['t'] == 'Fortuan 4 : 2 : 1' and a['col'] == 'column', a)

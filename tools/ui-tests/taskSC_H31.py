@@ -863,7 +863,7 @@ def main():
         # =====================================================================
         # 10. SC H31 g — A0 & C2 placements in About > Sound engine tab + theme repaint
         # =====================================================================
-        R("showAbout(); 0")
+        R("UI.abaX=false;showAbout(); 0")
         pg.wait_for_selector('#ab2dTabE', state='visible', timeout=8000)
         pg.locator('#ab2dTabE').click()
         pg.wait_for_selector('#ab2eP:not([hidden])', state='visible', timeout=5000)

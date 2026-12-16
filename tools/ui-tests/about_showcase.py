@@ -21,7 +21,7 @@ with sync_playwright() as p:
         pg.evaluate("l=>AudioLab.run('UI.lite='+l+';UI.liteMan='+l+';applyLite()')", 'true' if lite else 'false');pg.wait_for_timeout(300)
         print(mode,'version',pg.evaluate("()=>AudioLab.version"),'lite',pg.evaluate("()=>document.body.classList.contains('lite')"),'errors on load',errs)
         pg.evaluate("()=>{const n=document.getElementById('liteNote');n&&n.remove()}")
-        pg.evaluate("()=>AudioLab.run('showAbout()')");pg.wait_for_timeout(1500)
+        pg.evaluate("()=>AudioLab.run('UI.abaX=false;showAbout()')");pg.wait_for_timeout(1500)
         pg.screenshot(path=f'{OUT}/ad_{mode}_{W}_collapsed.png')
         # task QA 1: v0.359 (live fix "simpler About") removed the All features button (#abMore) and its expanded list; the window is one view now
         nT=pg.evaluate("()=>document.querySelectorAll('#splash .abT').length");sc=pg.evaluate("()=>{const s=document.getElementById('splash');return [s.clientHeight,s.scrollHeight]}")

@@ -50,7 +50,7 @@ with sync_playwright() as p:
     lt = R("(async()=>{" + FK + "const r=await ltpReport();return typeof r==='string'?r:JSON.stringify(r)})()")
     ok(NEW in lt and OLD not in lt, 'the performance report names 421Thalamus', [l for l in lt.split('\\n') if 'Thalamus' in l][:2] or lt[:300])
     # About: the Sound engine page
-    R("showAbout();0"); pg.wait_for_timeout(1300)
+    R("UI.abaX=false;showAbout();0"); pg.wait_for_timeout(1300)
     pg.evaluate("()=>{const t=document.getElementById('ab2dTabE');if(t)t.click()}"); pg.wait_for_timeout(600)
     ab = pg.evaluate("()=>{const e=document.getElementById('ab2eP');return e?e.innerText:''}")
     ok(NEW in ab and OLD not in ab, 'About > Sound engine: 421Thalamus, the native engine', ab[:200])
