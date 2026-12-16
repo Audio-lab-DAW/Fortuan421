@@ -43,3 +43,5 @@ v1.636: About window 10% smaller, smaller text, feature list moved down under th
 1.639: double-click an audio clip: it zooms in with a bar of edit buttons (stems, MIDI, slice, similar, edit audio, bounce, normalize, reverse, warp)
 1.640: piano roll Fold button (only rows with notes), in the clip and the window
 1.642: Bounce in place again on a bounced (muted) clip has sound; the audio clip view follows the new bounce
+1.643: a clip pulled out with the repeat tab stays one clip: grabbing any part and dragging it toward the song start no longer splits off the repeats (they stopped at the start one by one and overlapped)
+1.644: piano roll Fold: the folded rows fill the whole height
