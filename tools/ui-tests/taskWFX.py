@@ -228,6 +228,12 @@ with sync_playwright() as p:
   ck('the Amount slider moves them live (50 %%: %s)'%ev("WZ.bar.querySelector('[data-wz=q]').textContent"),any(abs((r2['og']+q['b'])-round(r2['og']+q['b']))>1e-3 for q in r2['pts']))
   pg.click('#wzBar [data-wz=q]',force=True);pg.wait_for_timeout(200);pg.click('#ctxm button[data-i="0"]');pg.wait_for_timeout(200)
   ck('Quantize Off puts the markers back',geo()['pts']==p0 and ev("WFX.qa.hidden"))
+  # stage 24: at the Lightest stop (Extra light, Live mode) the clip menu's Warp row still opens the warp view
+  ev("WZ.on&&wzLeave();window.__pm=UI.pm;UI.pm={on:true,st:0};pmApply()");pg.wait_for_timeout(300)
+  it=json.loads(ev("(()=>{const c=WZ_HOOKS&&S.tracks.flatMap(t=>t.clips).find(q=>q.buf&&!q.notes),r=smhWarpItem(c);return JSON.stringify({l:r.label,sw:!!r.wzSw,lite:document.body.classList.contains('fxmin')})})()"))
+  ck('stage 24: Lightest still gives the Warp row with its switch (%s)'%it['l'],it['lite'] and it['sw'] and it['l'].startswith('Warp') and it['l']!='Warp off')
+  ck('stage 24: and it opens the warp view',ev("(()=>{const c=S.tracks.flatMap(t=>t.clips).find(q=>q.buf&&!q.notes);smhWarpItem(c).act();return WZ.on&&WZ.c===c})()"))
+  ev("wzLeave();UI.pm=__pm;pmApply()");pg.wait_for_timeout(300)
   ck('no page errors',not pg.errs)
   if pg.errs:print(pg.errs[:3])
   b.close()

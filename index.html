@@ -9283,7 +9283,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.627',BUILD='16 December 2026';
+const VERSION='1.628',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -70947,7 +70947,7 @@ const WZMS=180,WZBARH=44;/* room kept under the clip for the warp bar */
 function wzMotion(){return !(matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)&&!document.body.classList.contains('lvmL')}
 function wzNat(){const sv=WZ.sv;return[X0+(WZ.ba-sv.x)*sv.ppb,X0+(WZ.bb-sv.x)*sv.ppb]}
 const WZY='#ffd35a';
-function wzOk(){return UI.wzX!==false&&!document.body.classList.contains('fxmin')}
+function wzOk(){return UI.wzX!==false/* every Performance stop (task WFX 24) */}
 function wzTrackOf(c){for(let i=0;i<S.tracks.length;i++)if(S.tracks[i].clips.includes(c))return i;return -1}
 /* the geometry: worked out on entering and when the arrangement changes width */
 function wzGeom(){const c=WZ.c,sv=WZ.sv;if(!c||!sv)return;const pa=barPos(c.start+1e-6),pz=barPos(c.start+c.len-1e-6);let ba=pa.start,bb=pz.start+pz.len;const span=Math.max(.25,bb-ba);
@@ -71191,7 +71191,7 @@ window.WZ_HOOKS={enter:wzEnter,leave:wzLeave,state:()=>({on:WZ.on,a:!!WZ.a,c:WZ.
    Look only: task WZ keeps every press, drag and key (its rails keep their y-bands, they are just not painted). No loop, timer or canvas of its own:
    one normal redraw when the pointer changes what it is near. Off: UI.wqX=false (the look of v1.344 comes back); never on in Lightest. */
 const WQ={h:false,near:-1,zone:'',gb:null,k:'',c:null,dt:0,dy:false};
-function wqOk(){return UI.wqX!==false&&!document.body.classList.contains('fxmin')}
+function wqOk(){return UI.wqX!==false/* every Performance stop (task WFX 24) */}
 function wqHide(c){return WZ.on&&WZ.c===c&&wqOk()}
 /* while the warped clip itself is being drawn: its gain badge, bar count, edge signs, fade dots and gain square step back (small guards in their drawing ask wqH()) */
 function wqH(){return WQ.h}
@@ -71935,6 +71935,12 @@ if(typeof smhWarpItem==='function'){const _wi=smhWarpItem;smhWarpItem=function(c
 if(window.WZ_HOOKS)Object.assign(window.WZ_HOOKS,{enter:wzEnter,leave:wzLeave});
 window.WGM_HOOKS={lab:wgmLab,lay:wgmLay,run:wgmRun,state:()=>({tr:WGM.tr?[...WGM.tr].map(t=>S.tracks.indexOf(t)):null,h:WGM.h,ho:WGM.ho,pv:WGM.pv.size,n:Object.assign({},WGM.n)})};
 /* ===== end task WGM ===== */
+/* task WFX stage 24 (Ilja 16 Dec 2026, 02:13-02:19): right-click > Warp did nothing and the menu showed the old "Warp off" row. Cause: with
+   Extra light (its Look switch) or Live mode's heaviest tier the page runs at the Lightest stop (body.fxmin), and the warp view and its menu row
+   were switched off there (wzOk/wqOk). The warp view is editing, not decoration, so it now works at every Performance stop.
+   The Warp row's count: "Warp 3" for three picked clips, "Warp · 3 linked" for a linked group (was "Warp 3 clips" / "Warp 3 linked clips"). */
+{const _l=wgmLab;wgmLab=function(c){const r=wgmCount(c);if(!r)return _l.apply(this,arguments);return r.k==='lnk'?'Warp · '+r.n+' linked':'Warp '+r.n}}
+/* ===== end task WFX stage 24 ===== */
 /* task DCR (13 Dec 2026, Ilja): double-click puts a value back to its default, everywhere. One shared helper, so every new value
    readout only needs to call DCR.reset. Already covered before this task: every [data-c] knob/fader/slider (CT, line "dblclick ... C.spec.d"),
    Mixer settings sliders (data-mxs), balance, EQ gain/band, Orbit dials, Proxima, LFO handles, Capture, Map height, panel dividers.

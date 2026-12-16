@@ -90,9 +90,9 @@ with sync_playwright() as p:
   ev(SET+'(3)');pg.wait_for_timeout(300)
   ck('menu: one clip on its own says Warp',ev("smhWarpItem(__c[0]).label")=='Warp')
   ev("SELCS=new Set(__c.map(c=>c.id));selC=__c[1].id")
-  ck('menu: 3 picked stacked clips say Warp 3 clips',ev("smhWarpItem(__c[1]).label")=='Warp 3 clips')
+  ck('menu: 3 picked stacked clips say Warp 3',ev("smhWarpItem(__c[1]).label")=='Warp 3')
   ev("WZ_HOOKS.enter(__c[1])");pg.wait_for_timeout(700);ev("WZ_HOOKS.leave();lgtSet('l','pointer');SELCS=new Set();selC=null");pg.wait_for_timeout(300)
-  ck('menu: a linked clip says Warp 3 linked clips',ev("smhWarpItem(__c[2]).label")=='Warp 3 linked clips' and 'share one set of warp markers' in ev("smhWarpItem(__c[2]).sub"))
+  ck('menu: a linked clip says Warp · 3 linked',ev("smhWarpItem(__c[2]).label")=='Warp · 3 linked' and 'share one set of warp markers' in ev("smhWarpItem(__c[2]).sub"))
   ck('menu: no pick note while the menu is built',ev("(()=>{const t=WGM.tt;smhWarpItem(__c[2]);return WGM.tt===t})()"))
   ev("WG_HOOKS.unlink&&(__c.forEach(c=>delete c.wg))")
   # 6 picked: 5 linked, around the clicked clip
