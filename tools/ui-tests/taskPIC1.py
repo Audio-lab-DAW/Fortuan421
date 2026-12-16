@@ -40,6 +40,10 @@ with sync_playwright() as p:
   ck('ghost button hidden in the clip',ev("getComputedStyle(document.getElementById('prGhost')).display==='none'"))
   ck('Window button shown',ev("getComputedStyle(document.getElementById('picWin')).display!=='none'"))
   if shot: pg.screenshot(path=shot)
+  hb=ev("[lgzTh(0),lgzTh(1),lgzTh(2),V.th]");r=ev("(()=>{const q=document.getElementById('picRz').getBoundingClientRect();return [q.left+q.width/2,q.top+q.height/2]})()")
+  pg.mouse.move(r[0],r[1]);pg.mouse.down();pg.mouse.move(r[0],r[1]-60,steps=4);pg.mouse.up();pg.wait_for_timeout(300)
+  ha=ev("[lgzTh(0),lgzTh(1),lgzTh(2),V.th]")
+  ck('height handle changes only the clip track %s -> %s'%(hb,ha),ha[0]<hb[0]-40 and ha[1:]==hb[1:])
   # zoom with ctrl+wheel over the clip keeps it open and in line
   pr=ev("(()=>{const r=prc.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/3]})()")
   zb=ev('V.ppb');pg.mouse.move(pr[0],pr[1]);pg.keyboard.down('Control');pg.mouse.wheel(0,200);pg.keyboard.up('Control');pg.wait_for_timeout(700)
