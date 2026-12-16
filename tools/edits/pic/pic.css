@@ -1,6 +1,7 @@
 /* task PIC: the piano roll on the clip's row */
 #pr.pic{position:fixed!important;z-index:40;height:auto;display:block;overflow:visible!important;border:0!important;border-radius:0!important;transition:none!important;resize:none!important;background:transparent!important;box-shadow:none!important}
-#pr.pic>.cv{position:absolute;inset:0;border-radius:0 0 5px 5px;overflow:hidden;border:1.5px solid var(--picC,#5a9bff);border-top:0}
+#pr.pic>.cv{position:absolute;inset:0;border-radius:0 0 5px 0;overflow:hidden;border:1.5px solid var(--picC,#5a9bff);border-top:0;border-left:0}
+#pr.pic>.cv::after{content:'';position:absolute;top:0;bottom:0;left:var(--picF,-9px);border-left:1.5px solid var(--picC,#5a9bff);pointer-events:none}
 #pr.pic>.prbar{position:absolute;left:50%;top:calc(100% + 5px);bottom:auto;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;width:max-content;max-width:none;height:auto;padding:4px 6px;border-radius:16px;background:rgba(26,31,48,.94)!important;border:1px solid rgba(255,255,255,.12);font:500 11.5px Inter,Arial,sans-serif}
 #pr.pic.picUp>.prbar{top:auto;bottom:calc(100% + 6px)}
 #pr.pic>.prbar .ptbG,#pr.pic>.prbar .seg,#pr.pic>.prbar .prsel,#pr.pic>.prbar .prwin{background:none!important;box-shadow:none!important;border-color:transparent!important}
@@ -17,6 +18,7 @@
 #pr.pic #picWin:hover{background:rgba(60,70,100,.95)}
 #pr.pic #picWin svg{width:12px;height:12px}
 #picBack svg{width:16px;height:16px}
-#pr.pic #prClose{color:#ffd9d9!important;margin-left:4px}
+#pr.pic>.prbar .prwin{display:flex!important;align-items:center;align-self:center;margin:0!important;padding:0!important;height:auto!important;position:static!important}
+#pr.pic #prClose{color:#ffd9d9!important;margin:0 0 0 4px!important;align-self:center;position:static!important;transform:none!important}
 #pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
 body.fxmin #pr.pic>.prbar{background:#1a1f30!important}
