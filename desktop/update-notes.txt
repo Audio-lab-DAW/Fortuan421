@@ -15,3 +15,4 @@ v1.539 Map wave: thin lighter lines that repeated across the wave body (and scro
 1.689: Mixer groups: channels inside a group have no resize line; drag the group's outer right edge to make all its channels wider or thinner together (double-click: normal widths)
 1.690: Master: no dead space above the A/B block after a resize (picture refits), new raised Pin button (tilted = scrolls, upright blue = kept in view)
 1.691: Mixer tab: the speaker button now always shows (native app without the output-device API uses the app's Master level)
+1.692: Mixer: a thin channel fits everything inside it (picture, fader, meters, M / S / record); a wide channel shows a bigger stereo scope; the stereo picture snaps to whole rows (scope, Phase, Balance, Width, then free phase history); pictures no longer flicker or vanish while scrolling the Mixer or resizing channels
