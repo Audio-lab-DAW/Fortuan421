@@ -123,10 +123,11 @@ def main():
         def pad_pt(ti, k):
             return J(R, f"(()=>{{const t=S.tracks[{ti}],i={ti},G=LVB_HOOKS.grid(),x=X0+(({k}+.5)*G.sb-V.x)*V.ppb,y=AY+TRY[i]-V.y+lgzTh(t)/2,a=arr.getBoundingClientRect(),z=ZOOM;return{{x:a.left+x*z,y:a.top+y*z}}}})()")
 
-        def px(ti, k):  # the pad's middle pixel on the pad canvas (alpha of the lit colour shows as brightness)
-            return J(R, f"(()=>{{const t=S.tracks[{ti}],i={ti},G=LVB_HOOKS.grid(),d=(window.devicePixelRatio||1)*ZOOM,x=X0+(({k}+.5)*G.sb-V.x)*V.ppb,y=AY+TRY[i]-V.y+lgzTh(t)/2;const p=document.getElementById('lvbPad').getContext('2d').getImageData(Math.round(x*d),Math.round(y*d),1,1).data;return[p[0],p[1],p[2],p[3]]}})()")
-        lit, dark = px(0, 0), px(0, 3)
-        ok(sum(lit[:3]) > sum(dark[:3]) + 60, 'a pad with music is lit, an empty one dark', {'lit': lit, 'empty': dark})
+        def px(ti, k, edge=False, cv='lvbPad'):  # a pixel of the pad (middle, or the left outline) on the pad canvas or the arrangement
+            return J(R, f"(()=>{{const t=S.tracks[{ti}],i={ti},G=LVB_HOOKS.grid(),d=(window.devicePixelRatio||1)*ZOOM,x={'X0+(' + str(k) + '*G.sb-V.x)*V.ppb+3' if edge else 'X0+((' + str(k) + '+.5)*G.sb-V.x)*V.ppb'},y=AY+TRY[i]-V.y+lgzTh(t)/2;const p=document.getElementById('{cv}').getContext('2d').getImageData(Math.round(x*d),Math.round(y*d),1,1).data;return[p[0],p[1],p[2],p[3]]}})()")
+        over, clip, slot = px(0, 0), px(0, 0, cv='arr'), px(0, 3, cv='arr')
+        ok(over[3] == 0, 'nothing is drawn over a clip while stopped (clips in front, clear)', over)
+        ok(sum(clip[:3]) > sum(slot[:3]) + 60, 'the clip shows in its own colour; an empty pad slot stays dark', {'clip': clip, 'slot': slot})
         # Ilja 04:53: a press on a pad adds nothing; the pads let the arrangement's own mouse work through them
         q = pad_pt(0, 2); pg.mouse.click(q['x'], q['y']); pg.evaluate(O.WAIT_FRAME)
         ok(J(R, "S.tracks[0].clips.length") == 1, 'a press on an empty pad adds no clip', J(R, "S.tracks[0].clips.map(c=>c.name)"))
@@ -172,13 +173,13 @@ def main():
         if SHOT: pg.screenshot(path=os.path.join(SHOT, 'lvb-pads-3bars.png'))
         # playing: only the playing column is redrawn, it ramps up; nothing when stopped
         click_sel('#lvbBar [data-a="n8"]'); R("(()=>{S.tracks[0].clips=[mkClip({name:'Bar',start:0,len:4,notes:[{p:60,s:0,l:1,v:100}]}),mkClip({name:'Bar2',start:4,len:4,notes:[{p:60,s:0,l:1,v:100}]})];pos=0;dirty=true})()"); O.redraw(pg, R)
-        base = px(0, 1)
+        base = px(0, 1, True)
         R("start()"); pg.wait_for_timeout(1500 + 500)  # 0.2 s lead + 1 bar (2 s) -> inside bar 2, about 1/4 to 1/2 through
-        a = J(R, "({b:curDisp(),k:LVB.pkp,n:LVB.n||0})"); p1 = px(0, 1); pg.wait_for_timeout(700); p2 = px(0, 1); b2 = J(R, "curDisp()")
+        a = J(R, "({b:curDisp(),k:LVB.pkp,n:LVB.n||0})"); p1 = px(0, 1, True); pg.wait_for_timeout(700); p2 = px(0, 1, True); b2 = J(R, "curDisp()")
         if SHOT: pg.screenshot(path=os.path.join(SHOT, 'lvb-pads-playing.png'))
         ok(a['k'] == int(a['b'] // 4), 'the playing column follows the playhead', a)
         ok(abs(J(R, "V.x")) < .01, 'the page stays in place while playing (Follow is held off in Live)', J(R, "V.x"))
-        ok(sum(p2[:3]) > sum(p1[:3]) >= sum(base[:3]) - 5 or b2 < 4 or b2 >= 8, 'the playing pad gets brighter as the playhead passes', {'base': base, 'then': p1, 'later': p2, 'b2': b2})
+        ok(p2[3] > max(p1[3], base[3]) or b2 < 4 or b2 >= 8, "the playing pad's outline gets brighter as the playhead passes", {'base': base, 'then': p1, 'later': p2, 'b2': b2})
         R("stop()"); pg.wait_for_timeout(300); n1 = J(R, "LVB.n||0"); pg.wait_for_timeout(600)
         ok(J(R, "LVB.n||0") == n1, 'stopped: no pad redraws', n1)
         click_sel('#lvbBar [data-a="pads"]'); O.redraw(pg, R)

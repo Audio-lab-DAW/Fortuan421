@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.671',BUILD='16 December 2026';
+const VERSION='1.672',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -79825,7 +79825,7 @@ function lvbLight(){const c=lvbRgb(TH.bg);return c[0]*.3+c[1]*.59+c[2]*.11>140}
 function lvbInk(a){return lvbLight()?`rgba(0,0,0,${a})`:`rgba(255,255,255,${a})`}
 function lvbBgA(a){const c=lvbRgb(TH.bg);return`rgba(${c[0]},${c[1]},${c[2]},${a})`}
 function lvbTitle(g){if(UI.lvbT===false)return;g.save();g.font='700 56px Inter,system-ui,sans-serif';g.textBaseline='top';try{g.letterSpacing='3px'}catch(e){}g.fillStyle=lvbInk(.08);g.fillText('Live',(UI.tracksRight?0:X0)+16,AY+8);g.restore()}
-{const _dl=drawLanes;drawLanes=function(g,w,h){if(lvbOn()&&!lvbPadsOn())try{lvbTitle(g)}catch(e){}return _dl.apply(this,arguments)}}
+{const _dl=drawLanes;drawLanes=function(g,w,h){if(lvbOn())try{if(lvbPadsOn())lvbSlots(g,h);lvbTitle(g)}catch(e){console.error('Fortuan Live',e)}return _dl.apply(this,arguments)}}
 function lvbEnd(g,w,h){const xe=X0+(lvbBeats()-V.x)*V.ppb,xr=X0+arrW;if(xe>=xr)return;const x=Math.max(X0,xe);g.fillStyle=lvbBgA(.66);g.fillRect(x,AY,xr-x,h-AY);
   if(xe>X0){g.fillStyle=lvbInk(.34);g.fillRect(xe,AY,1.5,h-AY)}
   const L=S.live;if(L&&L.nx!=null){const xn=X0+(lvbBeats(L.nx)-V.x)*V.ppb;if(xn>X0&&xn<xr){g.save();g.setLineDash([4,4]);g.strokeStyle=lvbInk(.4);g.lineWidth=1;g.beginPath();g.moveTo(xn+.5,AY);g.lineTo(xn+.5,h);g.stroke();g.restore()}}}
@@ -79886,7 +79886,7 @@ function lvbCopy(t,c){const ids=SELCS.size>1&&SELCS.has(c.id)?new Set(SELCS):new
    rises in turn, so you can count them. Empty pads in the playing column get a faint white. Odd lengths (3.3): a pad is the smallest
    power-of-two step that fits the page into 8 pads or fewer (3 bars = 6 pads of half a bar); the pads past the page end are dark and inert.
    The pads do not catch the mouse (Ilja 04:53): you drag clips in, double-click to make MIDI clips or import audio, and select as in
-   the arrangement; selected clips and the right-drag box are drawn on top of the pads. lvbTap (fill / empty a pad) is kept for the Push.
+   the arrangement. Clips are drawn in front of the pad slots (05:21), the playing column only adds outlines. lvbTap (fill / empty a pad) is kept for the Push.
    The timeline stays the truth (pads only draw and edit clips) and shows faint under the pads; "Pads" in the bar switches to the plain
    timeline. CPU: one canvas over the arrangement (cpu_rules_check accepted); drawn in full only with the arrangement's own full redraw;
    while playing only the playing column (and the one it left) is redrawn, at most 30/s, from the playhead's own per-frame call. Nothing
@@ -79903,24 +79903,20 @@ function lvbPadCtx(){const c=lvbPadMake();if(c.width!==arr.width||c.height!==arr
   if(typeof GB==='object'&&LVB.cp!==GB.clip){LVB.cp=GB.clip;c.style.clipPath=GB.clip||''}return g}
 function lvbPh(){if(!play.on)return-1;const E=lvbBeats(),b=curDisp();return b>=0&&b<E?b:-1}
 /* one pad of one row; ph = playhead beat when this column is playing */
-function lvbPad(g,t,y,h,k,G,ph,base){const a=k*G.sb,b=a+G.sb,x0=X0+(a-V.x)*V.ppb+2,w=G.sb*V.ppb-4,yy=y+3,hh=Math.max(4,h-7);if(w<2)return;
-  if(k>=G.cnt){g.fillStyle=lvbBgA(.9);rr(g,x0,yy,w,hh,3);g.fill();return}
-  g.fillStyle=lvbBgA(.8);rr(g,x0,yy,w,hh,3);g.fill();const S2=lvbSegs(t,a,Math.min(b,G.E));
-  if(!S2.length){g.fillStyle=ph>=0?lvbInk(.11):lvbInk(.035);rr(g,x0,yy,w,hh,3);g.fill();return}
-  const n=S2.length,sp=n>1?1:0;for(const s of S2){const sx=x0+(s.a-a)*V.ppb,sw=(s.e-s.a)*V.ppb;let al=base;
-    if(ph>=0&&ph>=s.a){const r=clamp((ph-s.a)/Math.max(1e-6,s.e-s.a),0,1);al=base+(1-base)*r*(2-r)}
-    g.globalAlpha=al;g.fillStyle=s.c.color||t.color||'#5b9bff';rr(g,Math.max(x0,sx+sp),yy,Math.min(sw-2*sp,x0+w-sx),hh,3);g.fill();g.globalAlpha=1}
-  if(n>1){g.fillStyle='rgba(0,0,0,.45)';for(let i=1;i<n;i++){const sx=x0+(S2[i].a-a)*V.ppb;if(sx>x0+1&&sx<x0+w-1)g.fillRect(sx-.5,yy+1,1,hh-2)}}}
+/* Ilja 16 Dec 05:21: clips stay in front, fully clear (waves, notes and the repeat partitions as in the arrangement). So the pad slots are
+   drawn UNDER the clips, on the arrangement canvas (lvbSlots), and the pad canvas holds only the playing column's light: an outline per
+   slice that ramps from the Pads brightness to full while the playhead passes, never a fill over a clip. */
+function lvbSlots(g,h){const G=lvbGrid();lvbRows((t,y,_h)=>{if(y>h||y+_h<AY)return;for(let k=0;k<8;k++){const a=k*G.sb,x0=X0+(a-V.x)*V.ppb+2,w=G.sb*V.ppb-4,yy=y+3,hh=Math.max(4,_h-7);if(w<2||x0>X0+arrW||x0+w<X0)continue;
+  if(k>=G.cnt){g.fillStyle='rgba(0,0,0,.28)';rr(g,x0,yy,w,hh,3);g.fill();continue}g.fillStyle=lvbInk(.03);rr(g,x0,yy,w,hh,3);g.fill();g.strokeStyle=lvbInk(.07);g.lineWidth=1;rr(g,x0+.5,yy+.5,w-1,hh-1,3);g.stroke()}})}
+function lvbPad(g,t,y,h,k,G,ph,base){if(ph<0||k>=G.cnt)return;const a=k*G.sb,b=a+G.sb,x0=X0+(a-V.x)*V.ppb+2,w=G.sb*V.ppb-4,yy=y+3,hh=Math.max(4,h-7);if(w<2)return;
+  const S2=lvbSegs(t,a,Math.min(b,G.E));if(!S2.length){g.fillStyle=lvbInk(.07);rr(g,x0,yy,w,hh,3);g.fill();return}
+  g.lineWidth=2;for(const s of S2){const sx=Math.max(x0,X0+(s.a-V.x)*V.ppb+1),ex=Math.min(x0+w,X0+(s.e-V.x)*V.ppb-1);if(ex-sx<2)continue;let al=base*.45;
+    if(ph>=s.a){const r=clamp((ph-s.a)/Math.max(1e-6,s.e-s.a),0,1);al=al+(1-al)*r*(2-r)}g.strokeStyle=`rgba(255,255,255,${al.toFixed(3)})`;rr(g,sx+1,yy+1,ex-sx-2,hh-2,3);g.stroke()}}
 function lvbRows(f){S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;const _h=lgzTh(t),y=AY+TRY[i]-V.y;f(t,y,_h)})}
 function lvbPadAll(){const on=lvbPadsOn();if(!on){if(LVB.cv&&LVB.cv.style.display!=='none'){LVB.cv.style.display='none'}LVB.pkp=-2;return}
   const g=lvbPadCtx();if(LVB.cv.style.display==='none')LVB.cv.style.display='';const w=arr.width/((window.devicePixelRatio||1)*ZOOM),h=arr.height/((window.devicePixelRatio||1)*ZOOM);g.clearRect(0,0,w,h);
   const G=lvbGrid(),ph=lvbPh(),kp=ph>=0?Math.floor(ph/G.sb):-1,base=lvbBase();g.save();g.beginPath();g.rect(X0,AY,arrW,h-AY);g.clip();
-  lvbRows((t,y,_h)=>{if(y>h||y+_h<AY)return;for(let k=0;k<8;k++)lvbPad(g,t,y,_h,k,G,k===kp?ph:-1,base)});lvbSelDraw(g,h);g.restore();lvbTitle(g);LVB.pkp=kp;LVB.G=G}
-/* the selection on top of the pads: selected clips outlined, the right-drag marquee box or time range (task RSL) */
-function lvbSelDraw(g,h){const sel=new Set(SELCS);if(selC)sel.add(selC);g.lineWidth=1.5;g.strokeStyle='rgba(255,255,255,.9)';
-  if(sel.size)S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;for(const c of t.clips){if(!sel.has(c.id))continue;const G=clipGeom(i,c);if(G.y>h||G.y+G.h<AY)continue;g.strokeRect(G.x+.75,G.y+.75,Math.max(1,G.w-1.5),Math.max(1,G.h-1.5))}});
-  const R=typeof RS!=='undefined'?RS:null;if(R&&!R.fake&&R.rect){const q=R.rect;g.fillStyle='rgba(120,170,255,.14)';g.fillRect(q.x0,q.y0,q.x1-q.x0,q.y1-q.y0);g.strokeStyle='rgba(150,190,255,.95)';g.lineWidth=1;g.strokeRect(q.x0+.5,q.y0+.5,q.x1-q.x0-1,q.y1-q.y0-1)}
-  else if(typeof SELR==='object'&&SELR){const x0=X0+(SELR.b0-V.x)*V.ppb,x1=X0+(SELR.b1-V.x)*V.ppb,r0=Math.min(SELR.r0,SELR.r1),r1=Math.max(SELR.r0,SELR.r1),t0=S.tracks[r0],t1=S.tracks[r1];if(t0&&t1){const y0=AY+TRY[r0]-V.y,y1=AY+TRY[r1]-V.y+lgzTh(t1);g.fillStyle='rgba(120,170,255,.16)';g.fillRect(x0,y0,x1-x0,y1-y0)}}}
+  if(kp>=0)lvbRows((t,y,_h)=>{if(y>h||y+_h<AY)return;lvbPad(g,t,y,_h,kp,G,ph,base)});g.restore();LVB.pkp=kp;LVB.G=G}
 /* while playing: only the playing column (and the one it just left) */
 function lvbPadCol(){if(!lvbPadsOn()||!LVB.cv||LVB.pkp===-2)return;const now=performance.now();if(now-(LVB.pt||0)<32)return;LVB.pt=now;
   const G=LVB.G||lvbGrid(),ph=lvbPh(),kp=ph>=0?Math.floor(ph/G.sb):-1,g=lvbPadCtx(),h=arr.height/((window.devicePixelRatio||1)*ZOOM),base=lvbBase();
