@@ -24,3 +24,6 @@
 #pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
 body.fxmin #pr.pic>.prbar{background:#1a1f30!important}
 #pr.pic #prvWvB,#pr.pic #prvWvP{display:none!important}
+#prFoldB{position:absolute;z-index:6;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:4px 4px 0 0;background:transparent;color:#8d93a0;font:600 10px Inter,Arial,sans-serif;letter-spacing:.02em;cursor:pointer}
+#prFoldB:hover{color:#dfe4ee;background:rgba(255,255,255,.06)}
+#prFoldB.on{color:#ffe39a;background:rgba(255,211,90,.16)}
