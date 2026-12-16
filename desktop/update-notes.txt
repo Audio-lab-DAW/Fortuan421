@@ -9,3 +9,4 @@ v1.541 Mac: the window always opens inside the screen, so the Settings button at
 v1.540 Start-up splash: smaller window (80% of the screen at most) that clicks pass through; no old in-page splash after the new one.
 v1.539 Map wave: thin lighter lines that repeated across the wave body (and scrolled with it) are gone; every wave column now reads the same number of samples and is coloured with its neighbours.
 1.711: Modulators now sit inside each device, like Bitwig: a column of slots after the rail (live wave, name, map arrow), empty ＋ slots below, a new column of ＋ when it fills; click a slot for its controls.
+1.712: Modulator slots inside devices no longer turn white on Retina screens: their wave pictures kept doubling in size every frame; now they show the live wave.

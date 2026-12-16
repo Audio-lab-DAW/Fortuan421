@@ -248,7 +248,7 @@ window.addEventListener('pointerdown',e=>{const tg=e.target;if(e.button!==0||!tg
 #fxin .mdin .mcard.mslot{display:block;padding:0;gap:0;cursor:pointer;background:rgba(0,0,0,.34);border:1px solid rgba(255,255,255,.07)}
 #fxin .mdin .mcard.mslot:hover{border-color:color-mix(in srgb,var(--c) 45%,transparent)}
 #fxin .mdin .mcard.mslot.on{border-color:color-mix(in srgb,var(--c) 85%,transparent);background:color-mix(in srgb,var(--c) 9%,rgba(0,0,0,.34))}
-#fxin .mdin .mslot .mscope{position:absolute;left:4px;right:4px;top:5px;bottom:20px;width:auto;height:auto;background:none;border-radius:0;pointer-events:none}
+#fxin .mdin .mslot .mscope{position:absolute;left:4px;top:5px;width:calc(100% - 8px);height:calc(100% - 25px);background:none;border-radius:0;pointer-events:none}
 #fxin .mdin .mslot .msn{position:absolute;right:6px;top:3px;font:var(--fw6) 9.5px/12px var(--ffu);letter-spacing:.04em;color:#c9ccd6;text-transform:uppercase;pointer-events:none;max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #fxin .mdin .mslot .mmap{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);width:30px;min-height:16px;height:16px;padding:0;display:grid;place-items:center;color:var(--c);background:transparent;border:1px solid transparent;border-radius:5px}
 #fxin .mdin .mslot .mmap:hover{background:rgba(255,255,255,.06)}#fxin .mdin .mslot .mmap.on{background:color-mix(in srgb,var(--c) 30%,transparent);border-color:var(--c)}
