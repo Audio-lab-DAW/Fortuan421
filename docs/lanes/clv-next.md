@@ -33,3 +33,8 @@ Stage 2 leftovers: Repeat mode, scene tempo, gate on Push pads. Stage 3 leftover
 - Band: `window.CLVB` (22 px) is added to AY at the five `RUL+SECH+TMPH()` sites (clv_edit.py). The toggles sit in the Tracks row (the "Tracks" word is removed, `clvCapWord`), placed by `CLV_HOOKS.pos` only when hdrin's top changes. `#bSecs` moved into #main right above them (strip row when shown, ruler row when not).
 - Collapse every track = 20 px rows (was 12). Look keyed to `#hdrin.nano` with 9 ids (the header CSS is a specificity race): name + M / S / arm + meter, no icon / picture / volume.
 - Test: tools/ui-tests/taskVTG.py (45 checks, DPR 1/1.25/1.5/2, sizes 80/125/150 %).
+
+## Task CVD (v1.621, Ilja 16 Dec 01:32)
+- Clips only = the loop dock stretched over the whole arrangement area (`clvDockOnly`, body.clvDock): a clampV wrapper holds V.x=-odkLeft(), V.ppb=arrW/odkLeft(); the old zoom/scroll is kept in CLV.vs and restored when the Arrangement comes back. The grid #clvw only with UI.clvGrid=true (taskCLV.py sets it).
+- Open with Ilja: how the dynamic longer/shorter live clips should work, scene launch / Stop all / record controls for the dock view (the grid bar had them).
+- Test: tools/ui-tests/taskCVD.py (12 checks).
