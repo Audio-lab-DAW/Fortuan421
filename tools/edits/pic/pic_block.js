@@ -34,13 +34,13 @@ function picEnter(t,c){if(!picOk()||!t||!c||!c.notes||!picCvOk())return false;co
   picLoop(c);picFit();PIC.in=1;try{PIC.open(t,c)}finally{PIC.in=0}
   const el=$('#pr');el.classList.add('prnoanim','pic','prcmp');el.classList.remove('float','full');document.body.classList.remove('prfull');document.body.classList.add('picOn');
   picUI();try{el.style.setProperty('--picC',c.color||t.color||'#5a9bff');}catch(e){}picGhost();try{prAll()}catch(e){}try{picHdr()}catch(e){}try{changed(false)}catch(e){}dirty=true;return true}
-function picLeave(){if(!PIC.on)return;PIC.on=false;const el=$('#pr');el.classList.remove('pic','picUp');el.style.removeProperty('--picC');el.style.removeProperty('--picF');el.style.removeProperty('--picHd');PIC.fx=null;PIC.hd=null;document.body.classList.remove('picOn');
+function picLeave(){if(!PIC.on)return;PIC.on=false;const el=$('#pr');el.classList.remove('pic','picUp','picIn');el.style.removeProperty('--picC');el.style.removeProperty('--picF');el.style.removeProperty('--picHd');PIC.fx=null;PIC.hd=null;document.body.classList.remove('picOn');
   for(const k of['left','top','width','height','visibility'])el.style[k]='';if(PIC.gh){PR.ghost=PIC.gh.g;PR.ghostOff=PIC.gh.o;PIC.gh=null}
   PR.y-=PIC.cut;PIC.cut=0;if(PIC.rhS){PR.y=PR.y*PIC.rhS/PR.rh;PR.rh=PIC.rhS;PIC.rhS=0}PIC.th0=0;picLoop(null);const sv=PIC.sv;PIC.sv=null;PIC.c=null;PIC.t=null;PIC.pick.clear();PIC.pickA.clear();PIC.hu=0;PIC.hr=0;PIC.k='';
   if(sv){V.x=sv.x;V.ppb=sv.ppb;V.y=sv.y}try{layoutRows();renderHeaders();picHdr()}catch(e){}if(typeof UVT==='object')UVT.force=1;try{changed(false)}catch(e){}dirty=true}
 /* place the piano roll over the clip's row: it spans the whole grid width, so a sideways scroll or zoom only moves PR.x/PR.ppb */
 function picSync(){if(!PIC.on)return;if(!PR.open){picLeave();return}const c=PIC.c,i=picTi(),o=prClip();if(i<0||!o||o.c!==c||!picCvOk()){const e=$('#pr');if(e&&PR.open)closePR();else picLeave();return}
-  const el=$('#pr'),z=ZOOM||1,rk=[arrW,laneH,z,innerWidth,innerHeight,AY].join('|');if(PIC.rk!==rk||!PIC.r){PIC.rk=rk;PIC.r=arr.getBoundingClientRect()}
+  const el=$('#pr'),z=ZOOM||1,rk=[arrW,laneH,z,innerWidth,innerHeight,AY].join('|');if(PIC.rk!==rk||!PIC.r){PIC.rk=rk;PIC.r=arr.getBoundingClientRect();PIC.vb=picVisBot()}
   /* PIC 5 (Ilja 02:38): the box is exactly the clip's body under its own header, at every zoom and scroll; the keys sit inside on
      the left, so the clip's visible beats are spread over the room right of them */
   const G=clipGeom(i,c),top0=G.by,y0=Math.max(top0,AY),y1=Math.min(G.y+G.h,AY+laneH),cut=y0-top0;
@@ -51,8 +51,10 @@ function picSync(){if(!PIC.on)return;if(!PR.open){picLeave();return}const c=PIC.
      exactly with every other clip (once the clip start is scrolled off, the keys stay at the grid's left edge over the clip) */
   const xa=Math.max(X0,G.x-KEYW),xb=Math.min(X0+arrW,G.x+G.w);
   PR.ppb=V.ppb;PR.x=c.off+(xa+KEYW-G.x)/V.ppb;const hd=Math.round(G.by-G.y)+'px';if(PIC.hd!==hd){PIC.hd=hd;el.style.setProperty('--picHd',hd)}const fx=Math.round(G.x-xa);if(fx!==PIC.fx){PIC.fx=fx;el.style.setProperty('--picF',(fx>=KEYW?fx:-9)+'px')}
-  const L=PIC.r.left/z+xa,T=PIC.r.top/z+y0,W=xb-xa,H=y1-y0,dn=G.y+G.h+PICBAR>AY+laneH&&G.y-PICBAR>=AY,k=[L,T,W,H,dn?1:0].map(v=>Math.round(v)).join('|');
-  if(k!==PIC.k){PIC.k=k;if(H<60||W<KEYW+40)el.style.visibility='hidden';else{el.style.visibility='';el.style.left=Math.round(L)+'px';el.style.top=Math.round(T)+'px';el.style.width=Math.round(W)+'px';el.style.height=Math.round(H)+'px';el.classList.toggle('picUp',dn)}}}
+  const L=PIC.r.left/z+xa,T=PIC.r.top/z+y0,W=xb-xa,H=y1-y0,vb=Math.min(AY+laneH,(PIC.vb-PIC.r.top)/z),nb=G.y+G.h+PICBAR>vb,dn=nb&&G.y-PICBAR-30>=AY,ins=nb&&!dn,k=[L,T,W,H,dn?1:ins?2:0].map(v=>Math.round(v)).join('|');
+  if(k!==PIC.k){PIC.k=k;if(H<60||W<KEYW+40)el.style.visibility='hidden';else{el.style.visibility='';el.style.left=Math.round(L)+'px';el.style.top=Math.round(T)+'px';el.style.width=Math.round(W)+'px';el.style.height=Math.round(H)+'px';el.classList.toggle('picUp',dn);el.classList.toggle('picIn',ins)}}}
+/* PIC 15 (Ilja 04:18): the lowest point still in view: the devices panel and the transport cover the arrangement's bottom */
+function picVisBot(){let b=innerHeight;for(const id of['fx','tr','dockB']){const e=document.getElementById(id);if(!e||e.hidden)continue;const r=e.getBoundingClientRect();if(r.height>4&&r.width>40&&r.top>PIC.r.top+40&&r.top<b)b=r.top}return Math.min(b,PIC.r.bottom)}
 /* the separate Window button, the window's Back to clip button and the height handle (made once) */
 function picUI(){const el=$('#pr');if(!el)return;/* PIC 6: the ✕ was bound to the first closePR (onclick=closePR), so it skipped the leave */const cx=document.getElementById('prClose');if(cx&&!cx._pic){cx._pic=1;cx.onclick=e=>{closePR()}}
   if(!document.getElementById('picWin')){const b=document.createElement('button');b.id='picWin';b.type='button';b.title='Open this clip in the piano roll window';
@@ -79,6 +81,10 @@ function picHdr(){const t=PIC.on&&PIC.t,L=picHdr,h=t?lgzTh(t):0,k=t&&h>V.th?t.id
 prc.addEventListener('wheel',e=>{if(!PIC.on)return;if(!(e.ctrlKey||e.metaKey||e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)))return;e.preventDefault();e.stopImmediatePropagation();
   arr.dispatchEvent(new WheelEvent('wheel',{deltaX:e.deltaX,deltaY:e.deltaY,deltaMode:e.deltaMode,clientX:e.clientX,clientY:e.clientY,ctrlKey:e.ctrlKey,metaKey:e.metaKey,shiftKey:e.shiftKey,altKey:e.altKey,bubbles:true,cancelable:true}))},{capture:true,passive:false});
 /* a click on another MIDI clip edits that one; Shift-click shows it as ghost notes (again = off) */
+/* PIC 16 (Ilja 04:19): a drag keeps the surface it started on: one started in the arrangement keeps moving the arrangement over the
+   piano roll, one started in the piano roll stays in it (pointer capture for the press) */
+arr.addEventListener('pointerdown',e=>{if(PIC.on&&UI.picCap!==false)try{arr.setPointerCapture(e.pointerId)}catch(er){}},true);
+prc.addEventListener('pointerdown',e=>{if(PIC.on&&UI.picCap!==false)try{prc.setPointerCapture(e.pointerId)}catch(er){}},true);
 arr.addEventListener('pointerdown',e=>{PIC.dn=null;if(!PIC.on||e.button!==0)return;const{x,y}=arrPt(e),H=arrHit(x,y);if(H&&H.c&&H.c!==PIC.c&&(H.c.notes||e.shiftKey&&H.c.buf))PIC.dn={x,y,c:H.c,t:H.t,sh:e.shiftKey}},true);
 addEventListener('pointerup',e=>{const d=PIC.dn;PIC.dn=null;if(!d||!PIC.on)return;const{x,y}=arrPt(e);if(Math.hypot(x-d.x,y-d.y)>4)return;
   if(d.sh&&!d.c.notes){const A=PIC.pickA;if(A.has(d.c.id))A.delete(d.c.id);else A.add(d.c.id);dirty=true;return}

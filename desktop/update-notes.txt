@@ -47,3 +47,4 @@ v1.636: About window 10% smaller, smaller text, feature list moved down under th
 1.644: piano roll Fold: the folded rows fill the whole height
 v1.645: the resting wave shows every hit again (faint true peaks behind the loudness body, body no longer swells in late)
 1.646: dragging the clip gain square shows the detailed wave (like a warp marker drag)
+1.647: piano roll in the clip: tool bar always in view, drags keep their surface
