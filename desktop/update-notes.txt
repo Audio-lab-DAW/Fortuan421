@@ -13,3 +13,4 @@ v1.607: warp: no more one-frame flashes of a spiky, taller wave after each edit 
 v1.608: warp: right-drag a box over the clip to pick several markers, then drag one to slide them all
 v1.609: Sing device inside 421Thalamus (needs the next native build, alengine 1.54): your voice plays the instrument at the engine's own buffer, about 15 to 25 ms voice to sound; the browser and older engines keep the page version
 v1.610: Cortex Train page: train your own Cortex model from .wav recordings (pauses while the song plays), Listen now while it trains, finished models under Mine and saved in the project
+v1.611: warp: hit markers follow the Sensitivity down as well as up in linked groups; Mode menu has a fixed width and a 3-step selector under each mode; grid dim blue, markers amber

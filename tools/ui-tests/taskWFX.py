@@ -178,8 +178,8 @@ with sync_playwright() as p:
   t=ev("ctxm.innerText");ck('Mode drop-down: Auto on top, then the modes, a tip line at the bottom, no render times',t.split('\n')[0].startswith('Auto') and all(k in t for k in ('Beats','Complex','Re-Pitch','Tones','Texture','Smooth')) and ' s\n' not in t and ev("!!ctxm.querySelector('.wfxFoot')"))
   ev("closeMenu();wseSetMode(WZ.c,'cx');WZ.bk='';wzBarPaint()");pg.wait_for_timeout(200)
   ck('stage 15: Mode button names the Complex quality (%s), no separate Quality button'%ev("WZ.bar.querySelector('[data-wz=wfm]').textContent"),ev("WZ.bar.querySelector('[data-wz=wfm]').textContent").startswith('Complex · ') and ev("!WZ.bar.querySelector('[data-wz=wfq]')"))
-  ev("wfxModeMenu(WZ.c,WZ.bar.querySelector('[data-wz=wfm]'))");ck('stage 15: the Mode menu holds the Quality slider under Complex',ev("!!ctxm.querySelector('.wfxQS input')"))
-  ev("(()=>{const I=ctxm.querySelector('.wfxQS input');I.value=0;I.dispatchEvent(new Event('change'))})()");ck('stage 15: slider to Fast sets Light quality',ev("WZ.c.warp.q==='l'"));ev("closeMenu()")
+  ev("wfxModeMenu(WZ.c,WZ.bar.querySelector('[data-wz=wfm]'))");ck('stage 20: the Mode menu holds the Fast | Normal | High selector under Complex, menu 250 px',ev("!!ctxm.querySelector('.wfxSeg button[data-i=\"2\"]')&&ctxm.offsetWidth===250"))
+  ev("ctxm.querySelector('.wfxSeg button[data-i=\"0\"]').click()");ck('stage 20: a click on Fast sets Light quality, menu stays open',ev("WZ.c.warp.q==='l'&&!ctxm.hidden"));ev("closeMenu()")
   ev("wseSetMode(WZ.c,'beats');WZ.bk='';wzBarPaint()");ck('...and no Complex quality for Beats',ev("!WZ.bar.querySelector('[data-wz=wfm]').textContent.includes('·')"))
   # stage 19: a right-button drag over the clip picks the markers in the box; dragging one picked marker slides them all
   ev("(()=>{const c=WZ.c;c.warp.on=true;c.warp.pts=warpDefault(c);for(const b of [2,4,6,8,10])c.warp.pts.splice(c.warp.pts.length-1,0,{s:b/2,b});WZ.sel.clear();UI.wzSnap='free';changed(false);dirty=true})()");pg.wait_for_timeout(800)
@@ -189,6 +189,15 @@ with sync_playwright() as p:
   pg.mouse.move(sx(xb(r['og']+6)),ym);pg.mouse.down();pg.mouse.move(sx(xb(r['og']+6.5)),ym,steps=6);pg.mouse.up();pg.wait_for_timeout(300)
   ck('stage 19: dragging one picked marker slides all three',ev("JSON.stringify(WZ.c.warp.pts.map(q=>+q.b.toFixed(2)))")=='[0,2,4.5,6.5,8.5,10,16]')
   ev("WZ.sel.clear();UI.wzSnap=''")
+  # stage 20: the markers on the clip are exactly the hits at the current sensitivity, both ways, also after the group rebuilt them
+  ev("(()=>{const c=WZ.c;c.warp.on=true;c.warp.pts=warpDefault(c);c.warp.hf=0;c.warp.hfb=[];if(wfxHpOn())wzHpClose();changed(false)})()");pg.wait_for_timeout(600)
+  ev("wzBarAct('hits')");pg.wait_for_timeout(600);ok20=True;seen=[]
+  for v in [100,60,20,5,0,80,10]:
+    ev("(()=>{const I=WZ.hp.querySelector('input');I.value=%d;I.dispatchEvent(new Event('input'))})()"%v);pg.wait_for_timeout(400)
+    ev("(()=>{const c=WZ.c;c.warp.pts=c.warp.pts.map(q=>({s:q.s,b:q.b,hit:q.hit}))})()")
+    n,L=ev("WZ.c.warp.pts.length-2"),ev("(wzSug(WZ.c)||[]).length");seen.append((v,n,L));ok20=ok20 and n==L
+  ck('stage 20: markers = hits at each step, up and down, even when the points are rebuilt %s'%seen,ok20)
+  ev("wzHpClose()")
   # stage 14: Find Hit Markers while the hits are still being found places them when they arrive; the slider then moves them; the grid follows Snap
   ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.hf=0;for(const q of c.warp.pts)delete q.hf;if(wfxHpOn())wzHpClose();changed(false)})()");pg.wait_for_timeout(1200)
   n0=ev("(()=>{const c=WZ.c;window.__O=WRPON.get(c.buf);WRPON.set(c.buf,'p');wzBarAct('hits');return c.warp.pts.length})()")
