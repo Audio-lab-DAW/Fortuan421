@@ -40,7 +40,7 @@ with sync_playwright() as p:
     ok(abs(pr - 0.94) < 1e-9 and rel and abs(rel['a'] - 0.94) < 1e-9 and abs(sp[2] - 1.03) < 1e-9 and sp[0] == 0.94 and sp[4] == 1 and ST(R)['p'] == 1, 'press: scales to 0.94; release springs past 1 (1.03) and settles at 1', (pr, rel, sp))
     so = ST(R); geo = J(R, "(()=>{const c=document.getElementById('smC').getBoundingClientRect(),t=document.getElementById('tr'),r=t.getBoundingClientRect();return{ct:c.top,cb:c.bottom,cw:c.width,tt:r.top+t.clientTop,tb:r.top+t.clientTop+t.clientHeight,ex:document.getElementById('bLogo').getAttribute('aria-expanded'),set:!document.getElementById('set').hidden}})()")
     ok(geo['set'] and geo['ex'] == 'true' and so['open'] and so['L'] == 1 and so['z'] == 1 and so['k'] == 1, 'click opens Settings: light on, zoomed, tilted, aria-expanded true', (so, geo))
-    ok(abs(geo['ct'] - geo['tt']) < 0.6 and abs(geo['cb'] - geo['tb']) < 0.6 and abs(geo['cw'] - 36) < 0.6, 'the zoomed mark is cut off at the bar top and bottom and clipped to the 36 px slot', geo)
+    ok(geo['ct'] >= geo['tt'] - 0.6 and geo['cb'] <= geo['tb'] + 0.6 and geo['cb'] - geo['ct'] >= geo['tb'] - geo['tt'] - 2.6 and abs(geo['cw'] - 36) < 0.6, 'the zoomed mark stays inside the bar (task SXA: canvas centred on the button, at most 2 px shorter than the bar) and the 36 px slot', geo)
     hh = so['geo']['hh'] * so['geo']['u1'] * 2
     ok(abs(hh - 0.85 * so['H']) < 0.01, 'the tilted outer orbit is 0.85 times the bar height (task PL: half the zoom)', (hh, so['H']))
     ok(abs(R("document.getElementById('bLogo').nextElementSibling.getBoundingClientRect().x") - nx0) < 0.01, 'nothing in the bar moves when it opens')

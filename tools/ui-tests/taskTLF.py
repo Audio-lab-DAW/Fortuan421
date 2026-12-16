@@ -131,7 +131,7 @@ def ref_geo(K, W, bh, H):
     c = K['c1']
     R3 = K['R'][2]
     rm2 = K['rm'][2]
-    u0 = (min(W, bh) - 2.0) / 2.0 / (R3 + rm2 * 2.0)
+    u0 = (min(W, bh, H) - 3.0) / 2.0 / (R3 + rm2 * 2.0)  # task SXA: the closed mark also fits the canvas height, 1.5 px margin
     hh = R3 * math.sqrt(math.sin(T) ** 2 + (c * math.cos(T)) ** 2)
     hx = R3 * math.sqrt(math.cos(T) ** 2 + (c * math.sin(T)) ** 2)
     fitW = (W / 2.0 - 1.5) / (hx + rm2)
@@ -192,7 +192,7 @@ with sync_playwright() as p:
     })()""")
     ok(pres['hasSM'] and pres['hasHooks'] and pres['fns'] and pres['btnSm'] and pres['hasCv'],
        'SM transport mark and TLF functions mounted on #bLogo.sm', pres)
-    ok(pres['W'] == pres['offW'] and pres['bh'] == pres['offH'] and pres['H'] == pres['trH']
+    ok(pres['W'] == pres['offW'] and pres['bh'] == pres['offH'] and pres['H'] <= pres['trH'] and pres['H'] >= pres['trH'] - 2 and pres['cy'] == pres['H'] / 2  # task SXA: canvas centred on the button, as tall as the room above and below
        and pres['geo'] and pres['geo']['u0'] > 0 and pres['geo']['u1'] > 0 and pres['geo']['hh'] > 0,
        'live SM dimensions and SM.geo initialized from #bLogo and #tr', pres)
 
@@ -240,7 +240,7 @@ with sync_playwright() as p:
        and abs(synth['wide']['u1'] * (rwide['hh'] + K['rm'][2]) - (40 / 2.0 - 1.5)) < 1e-9,
        'height-bound wide slot (120x40): u1 capped by fitH below fillU with exact 1.5 px bar margin',
        (synth['wide'], rwide['fitH'], rwide['fillU']))
-    ok(rnarr['fit'] < rnarr['u0'] and abs(synth['narrow']['u1'] - rnarr['u0']) < 1e-12,
+    ok(synth['narrow']['u1'] >= rnarr['u0'] - 1e-12 and abs(synth['narrow']['u1'] - max(rnarr['u0'], min(rnarr['fit'], rnarr['fillU']))) < 1e-12,  # task SXA: u0 has the same 1.5 px margin as fit now, so the floor rarely bites; opening still never shrinks
        'ultra-narrow slot (10x40): fit < u0 floors u1 at u0 so opening never shrinks the mark',
        (synth['narrow'], rnarr['u0'], rnarr['fit']))
     ok(abs(synth['restored']['u1'] - g0['u1']) < 1e-12,
@@ -279,8 +279,8 @@ with sync_playwright() as p:
        and st['open'] and st['z'] == 1 and st['k'] == 1 and st['L'] == 1 and st['p'] == 1,
        'clicking #bLogo opens Settings and settles open mark (z=1, k=1, L=1, p=1)', open_chk)
     ok(abs(open_chk['bw'] - pre_open['bw']) < 0.05 and abs(open_chk['nx'] - pre_open['nx']) < 0.05
-       and abs(open_chk['cw'] - st['W']) < 0.6 and abs(open_chk['ct'] - open_chk['tt']) < 0.6
-       and abs(open_chk['cb'] - open_chk['tb']) < 0.6,
+       and abs(open_chk['cw'] - st['W']) < 0.6 and open_chk['ct'] >= open_chk['tt'] - 0.6
+       and open_chk['cb'] <= open_chk['tb'] + 0.6 and open_chk['ch'] >= open_chk['tb'] - open_chk['tt'] - 2.6,  # task SXA: centred on the button, inside the bar
        'opening Settings leaves slot width, #smC bounds, and neighbour x position unchanged',
        (pre_open, open_chk))
 
