@@ -2,6 +2,29 @@
 
 Planning only, nothing built. Follows `docs/clips/clip-view-plan.md` (task CLV), the loop dock (task ODK) and Clip only play (task CVP).
 
+## 0. Ilja's answers (16 Dec 2026, 04:55 Brussels) — these win over the recommendations below
+
+- Snap: as recommended (follows Snap, starts at 1 bar, finer allowed). Lengths: 1-64 plus ×2 / ÷2. Odd lengths (3, 6, 12) and how they show on 8 pads: **open, decide later** (stage 1 builds powers of two only).
+- Length change while playing: at the end of the pass. Longer page: new bars empty, "Double page" copies.
+- Every clip plays from its own start. A clip longer than the page is cut at the end, the rest stays faded. Repeat tabs stop at the page end.
+- A clip looping by itself: **not now**, maybe later (Option C).
+- **Several pages: yes.** How Push switches pages: **open** (Ilja not sure yet; proposals below).
+- Play plays the view you are in. The loop dock shows the current page. Recording: MIDI adds to the clip each pass, audio keeps one take per pass. Music moves with Copy to Live (+ Place in song / Record to song as planned).
+- **The CPU-saving "Live mode" is renamed "Latency"**, with a hover tooltip that says it is for live playing and lists what it turns off (task for a Sonnet thread; it is an app change, not part of this doc).
+- Title: build as planned; Ilja changes it if he does not like it.
+- Pad 2 bars, clip 1 bar: the clip repeats inside the pad. A tap turns on the track's last selected / last played clip. **Live opens on the pads.** Push session mode becomes the step view in Live.
+- **Playing pads ramp up:** a pad that is on rises slowly from the Settings pad brightness to full while the playhead passes through it (not a jump), and you can see how many clips / loops are inside one pad (see 3.1).
+
+### 3.1 Pads that show what is inside them (Ilja 04:55)
+- **In the app:** a pad that holds several loops is drawn split into that many slices (thin dark seams; 2 loops = 2 halves, 4 = quarters); a pad half full shows only the filled part lit. While the playhead passes, the slice it is in ramps brighter and each next slice starts its own small ramp, so 2 loops in a pad read as two rising steps. Different clips in one pad keep their own clip colours per slice.
+- **On Push 1:** one pad has one colour, so the count shows in time: the pad steps up in brightness once per loop inside it (2 loops = 2 steps, 4 = 4 steps, capped by the palette's brightness steps). The LCD's top line can show the selected pad as "2×" when it holds repeats.
+- **Cost:** only the playing column changes, drawn inside the shared rAF behind a 30/s rate gate (Live mode cap applies), one small rectangle per track row; nothing when stopped. Push: at most one write per brightness step per lit pad (≤ 4 per pad per step), through the pad cache.
+
+### 3.2 Switching pages on Push (open, proposals for Ilja)
+1. **Scene buttons** (the 8 buttons right of the pads) = pages A-H; the current page lit, the next one blinking-free outlined (lit dim) until the switch at the end of the pass. My pick: simplest and where Push users expect scenes.
+2. **Shift + top row**: hold Shift, the top pad row becomes 8 page pads.
+3. **Page ◀ ▶ arrows** (Octave or Page buttons) step to the previous/next page at the pass end.
+
 ## 1. The system, restated
 
 Ilja's words (16 Dec, 04:43 Brussels): the playhead in the clip view goes left to right; at the top you pick 1, 2, 4, 8, 16 or more bars and that is how it loops; clips of any length sit wherever you put them inside those bars (an 8 bar loop on one track, a 1 bar loop below it repeated with the repeat tabs, or a 1 bar clip on bar 1, nothing on bar 2, again on bar 3); it plays exactly those bars, not clips looping by themselves like Ableton. The view should say **Live** at the top in big, subtle grey letters.
