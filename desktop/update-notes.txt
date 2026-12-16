@@ -14,3 +14,4 @@ v1.608: warp: right-drag a box over the clip to pick several markers, then drag 
 v1.609: Sing device inside 421Thalamus (needs the next native build, alengine 1.54): your voice plays the instrument at the engine's own buffer, about 15 to 25 ms voice to sound; the browser and older engines keep the page version
 v1.610: Cortex Train page: train your own Cortex model from .wav recordings (pauses while the song plays), Listen now while it trains, finished models under Mine and saved in the project
 v1.611: warp: hit markers follow the Sensitivity down as well as up in linked groups; Mode menu has a fixed width and a 3-step selector under each mode; grid dim blue, markers amber
+v1.612: loop on the ruler starts drawing after 2 px, follows the snap (1 bar snap = 1 bar loop, free = very short); right-click turns the loop off, right-click again removes it, also for the whole-song loop

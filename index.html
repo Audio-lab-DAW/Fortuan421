@@ -4926,7 +4926,7 @@ let IBCTX=null;const curT=()=>IBCTX||(selT==='__m'?MSTO:S.tracks.find(t=>t.id===
 function findClip(id){for(const t of S.tracks){const c=t.clips.find(c=>c.id===id);if(c)return{t,c}}return null}
 const songEnd=()=>{let e=0;for(const t of S.tracks)for(const c of t.clips)e=Math.max(e,c.start+c.len);return e};
 const loopEnd=()=>Math.max(4,Math.ceil(songEnd()/4)*4);
-let LPV=null;const LMIN=1;/* LPV: the loop being drawn, moved or resized while the song plays; the transport keeps the old loop until the mouse is let go. LMIN: shortest loop, one beat */
+let LPV=null;const LMIN=1/16;/* task LPD: was 1 beat; the snap sets the real minimum */ /* LPV: the loop being drawn, moved or resized while the song plays; the transport keeps the old loop until the mouse is let go. LMIN: shortest loop, one beat */
 const loopA=()=>S.loopRange?S.loopRange.a:0,loopB=()=>S.loopRange?S.loopRange.b:loopEnd();
 /* loop section: a bold brace on the ruler, lines running down the arrangement while it is on, and a quiet grey ghost of it while it is off */
 const loopShow=()=>LPV?{a:LPV.a,b:LPV.b,on:LPV.on}:S.loopRange?{a:S.loopRange.a,b:S.loopRange.b,on:!!S.loop}:(S.loop?{a:0,b:loopEnd(),on:true}:null);
@@ -9272,7 +9272,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.611',BUILD='16 December 2026';
+const VERSION='1.612',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -9937,7 +9937,7 @@ arr.addEventListener('pointermove',e=>{
   if(ad.k==='pan'){if(FLOCK()){const dx=x-(ad.fx??ad.x0);if(Math.abs(dx)>42&&Math.abs(x-ad.x0)>Math.abs(y-ad.y0)*.6){ad.fx=x;if(phFlash()){ad.vx=V.x;ad.x0=x}}}else V.x=ad.vx-(x-ad.x0)/V.ppb;V.y=ad.vy-(y-ad.y0);clampV();dirty=true;return}
   const b=V.x+(x-X0)/V.ppb;
   if(ad.k==='loopmv'){if(!ad.moved&&Math.abs(x-ad.x0)<4)return;if(!ad.moved){pushUndo();ad.moved=true}const d=(x-ad.x0)/V.ppb;loopSet(ad.edge==='a'?{a:clamp(snapA(ad.a+d,e.altKey),0,Math.max(0,ad.b-LMIN)),b:ad.b}:ad.edge==='b'?{a:ad.a,b:Math.max(ad.a+LMIN,snapA(ad.b+d,e.altKey))}:(na=>({a:na,b:na+(ad.b-ad.a)}))(Math.max(0,snapA(ad.a+d,e.altKey))),!!S.loop);return}
-  if(ad.k==='ruler'){if(ad.still&&!ad.zoom&&!ad.lr&&Math.abs(x-ad.x0)>6&&Math.abs(x-ad.x0)>Math.abs(y-ad.y0))ad.lr=true;
+  if(ad.k==='ruler'){if(ad.still&&!ad.zoom&&!ad.lr&&Math.abs(x-ad.x0)>2&&Math.abs(x-ad.x0)>Math.abs(y-ad.y0))ad.lr=true;/* task LPD: reacts after 2 px */
     if(ad.lr){const bb=snapA(b,e.altKey),a0=snapA(ad.beat,e.altKey),lo=Math.min(a0,bb),hi=Math.max(a0,bb);if(!ad.pushed){pushUndo();ad.pushed=true}if(hi-Math.max(0,lo)>=LMIN-1e-9)loopSet({a:Math.max(0,lo),b:hi},true);else if(LPV){LPV=null;dirty=true}return}
     if(ad.y0<AY&&(ad.zoom||Math.abs(y-ad.y0)>5)){ad.zoom=true;pos=ad.p0;V.ppb=ad.ppb*Math.exp((y-ad.y0)*.012);clampV();V.x=ad.beat-(ad.x0-X0)/V.ppb-(x-ad.x0)/V.ppb;clampV();dirty=true;return}
     if(ad.still)return;pos=Math.max(0,snapA(b,e.altKey));dirty=true;return}
@@ -48862,7 +48862,7 @@ function ftSnMenu(cx,cy){openMenu(cx,cy,[{head:'Snap in the arrangement'},
   {head:'Grid lines'},{label:'Show sixteenth lines',check:UI.subTicks!==false,act:()=>{UI.subTicks=UI.subTicks===false?true:false;try{saveUI()}catch(e){}dirty=true;toast(UI.subTicks===false?'Sixteenth lines hidden.':'Sixteenth lines shown.')}}])}
 function ftSnNext(){const i=FTSN.list.findIndex(o=>o[0]===ftSnCur()),n=FTSN.list[(i+1)%FTSN.list.length][0];ftSnSet(n);toast('Snap: '+ftSnName(n));return true}
 function ftSnCtx(e){if((typeof RS!=='undefined'&&RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);if(x<X0||y<TY||y>=TY+RUL)return;
-  {const K=typeof lgfSkipX==='function'&&lgfSkipX();if(K&&x>=K.x1-6&&x<=K.x2+6)return}/* task LGF: the skip band has its own menu */const P=loopX();if(P&&S.loopRange&&x>=P.x1-8&&x<=P.x2+8)return;/* task QA 1 (lane C's FT-F5): the Follow button sits on the ruler; its own menu (followMenu) keeps its right-click */if(typeof FB!=='undefined'&&FB&&x>=FB.x-2&&x<=FB.x+FB.w+2&&y>=FB.y-2&&y<=FB.y+FB.h+2)return;e.preventDefault();e.stopImmediatePropagation();ftSnMenu(e.clientX,e.clientY)}
+  {const K=typeof lgfSkipX==='function'&&lgfSkipX();if(K&&x>=K.x1-6&&x<=K.x2+6)return}/* task LGF: the skip band has its own menu */const P=loopX();if(P&&x>=P.x1-8&&x<=P.x2+8)return;/* task LPD: also a loop without a range (the whole-song loop) keeps its own right-click */ /* task QA 1 (lane C's FT-F5): the Follow button sits on the ruler; its own menu (followMenu) keeps its right-click */if(typeof FB!=='undefined'&&FB&&x>=FB.x-2&&x<=FB.x+FB.w+2&&y>=FB.y-2&&y<=FB.y+FB.h+2)return;e.preventDefault();e.stopImmediatePropagation();ftSnMenu(e.clientX,e.clientY)}
 arr.addEventListener('contextmenu',ftSnCtx,true);
 try{SCA.push({id:'snap.menu',g:'edit',l:'Snap and grid menu',d:'',ic:'M4 4h12M4 10h12M4 16h12M7 3v14M13 3v14',run:()=>{const r=arr.getBoundingClientRect();ftSnMenu(r.left+r.width/2,r.top+TY+RUL+6);return true}});SCM.set('snap.menu',SCA[SCA.length-1]);
   SCA.push({id:'snap.next',g:'edit',l:'Snap: next step',d:'',ic:'M4 10h12M12 6l4 4-4 4',run:ftSnNext});SCM.set('snap.next',SCA[SCA.length-1])}catch(e){}
@@ -48968,8 +48968,10 @@ function lgfRulerCtx(e){if((typeof RS!=='undefined'&&RS&&!RS.fake)||performance.
   const K=lgfSkipX();if(K&&x>=K.x1-6&&x<=K.x2+6){e.preventDefault();e.stopImmediatePropagation();openMenu(e.clientX,e.clientY,[{head:'Skip part'},
     {label:'Loop this part instead',sub:'it turns back into the gold loop',act:()=>{pushUndo();const R=S.skipR;S.skipR=null;loopSet({a:R.a,b:R.b},true);if(LPV)loopCommit();changed(false);dirty=true}},
     {label:'Stop skipping it',sub:'the part plays again',act:()=>{pushUndo();S.skipR=null;changed(false);dirty=true;toast('The part plays again.')}}]);return}
-  const P=loopX();if(!(P&&S.loopRange&&x>=P.x1-8&&x<=P.x2+8))return;e.preventDefault();e.stopImmediatePropagation();
-  {const b=$('#bLoop');if(b)b.click();toast(S.loop?'Loop on.':'Loop off.')}}
+  const P=loopX();if(!(P&&x>=P.x1-8&&x<=P.x2+8))return;e.preventDefault();e.stopImmediatePropagation();
+  /* task LPD (Ilja, 16 Dec): left click turns the loop on, right-click turns it off (stays drawn, dim), right-click on an off loop removes the bar; works for a whole-song loop too */
+  if(S.loop){LPV=null;const b=$('#bLoop');if(b)b.click();else{S.loop=false;syncTransportUI();changed(false)}dirty=true;toast('Loop off. Right-click it again to remove it, click it to turn it back on.')}
+  else{pushUndo();LPV=null;S.loopRange=null;S.loop=false;syncTransportUI();try{loopSync()}catch(e){}changed(false);dirty=true;toast('Loop removed. Drag along the ruler to draw a new one.')}}
 arr.addEventListener('contextmenu',lgfRulerCtx,true);
 /* the empty space under the last track: a quiet dashed box; double-click adds a track */
 function lgfEmptyBox(w,h){const ye=AY+TOTH-V.y,top=ye+10,bot=Math.min(h-6,ye+MSY0-12);if(bot-top<26||top>h)return null;const xs=X0+(0-V.x)*V.ppb,bx=Math.max(X0,xs)+10;/* task ECL: box from the song start */return{x:bx,y:top,w:Math.max(0,Math.min(w,X0+arrW)-bx-10),h:bot-top}}
