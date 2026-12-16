@@ -48,7 +48,10 @@ with sync_playwright() as p:
     g2 = pg.evaluate(GEO)
     ok(g2['no'] or g2['pic'] >= 100, 'short Master: picture gone or big', g2)
     ok(g2['gap'] >= g2['side'] - 1, 'short Master: bottom gap kept', g2)
-    pg.query_selector('#mixWin').screenshot(path='/tmp/mbr_short.png')
+    for Hm in (340, 400, 470, 560):
+        pg.evaluate("h=>{const m=document.querySelector('#mixWin .mx.master');m.style.height=h+'px';m.style.maxHeight=h+'px'}", Hm); pg.wait_for_timeout(900)
+        g3 = pg.evaluate("()=>{const m=document.querySelector('#mixWin .mx.master'),a=m.querySelector(':scope>.mxmon').getBoundingClientRect(),b=m.querySelector(':scope>.mxb').getBoundingClientRect(),s=m.getBoundingClientRect().height/m.offsetHeight;return {gap:Math.round((b.top-a.bottom)/s),pic:Math.round(m.querySelector('.mxvw').getBoundingClientRect().height/s)}}")
+        ok(g3['gap'] <= 4, 'height %d: no dead space between Mono row and A/B' % Hm, g3)
     ok(not errs, 'no page errors', errs)
     b.close()
 print('task MBR: ' + ('all ok' if not FAIL else 'FAILED')); sys.exit(1 if FAIL else 0)

@@ -13,3 +13,4 @@ v1.539 Map wave: thin lighter lines that repeated across the wave body (and scro
 1.687: Mixer groups: M / S / record always inside grouped channels; their faders get shorter by exactly the room that is missing (Balance screen, small windows)
 1.688: Mixer tab: a speaker button opens the output volume slider (device name, %) as a floating panel above the Mixer; click away or Esc closes it
 1.689: Mixer groups: channels inside a group have no resize line; drag the group's outer right edge to make all its channels wider or thinner together (double-click: normal widths)
+1.690: Master: no dead space above the A/B block after a resize (picture refits), new raised Pin button (tilted = scrolls, upright blue = kept in view)
