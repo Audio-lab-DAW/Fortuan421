@@ -189,6 +189,50 @@ def main():
         R("UI.lvbX=false"); click_sel('#clvTg [data-t="arr"]')
         ok(J(R, "({v:CLV_HOOKS.view(),dock:document.body.classList.contains('clvDock'),on:S.live.on})") == {'v': 'clips', 'dock': True, 'on': 0}, 'UI.lvbX=false: Clips only is the loop dock again')
         click_sel('#clvTg [data-t="arr"]'); R("delete UI.lvbX;saveUI()")
+
+        # Ilja 16 Dec 05:26: with both toggles on, the Live page shows left of the song, like Live alone
+        R("(()=>{UI.clvV='both';clvApply();const L=S.live,P=L.pg[L.cur|0];P.bars=8;P.t={};const t0=S.tracks[0],t1=S.tracks[1];"
+          "P.t[t0.id]=[mkClip({start:0,len:4,name:'PgA',notes:[{p:60,s:0,l:1,v:100}]})];P.t[t1.id]=[mkClip({start:8,len:8,name:'PgB',notes:[{p:48,s:0,l:1,v:100}]})];"
+          "V.y=0;V.ppb=arrW/120;V.x=-1e9;clampV();dirty=true})()"); O.redraw(pg, R)
+        s = J(R, "(()=>{const G=LVB_HOOKS.st&&lvbDockX();return{dock:LVB_HOOKS.dock(),v:CLV_HOOKS.view(),on:S.live.on,LR:ODK.LR.length,Z:G.Z,pp:V.ppb,xa:G.xa,xs:G.xs,X0,left:odkLeft(),song:S.tracks[0].clips.length}})()")
+        ok(s['dock'] and s['v'] == 'both' and s['on'] == 0 and s['xa'] >= s['X0'] - 1 and s['xs'] > s['xa'], 'both view: the page sits left of the song start, fully in view when scrolled left', s)
+        ok(s['Z'] > s['pp'] * 1.2, 'the page has its own readable zoom while the song is zoomed out', s)
+        pc = lambda ti, ci: J(R, "(()=>{const G=lvbDockX(),t=S.tracks[%d],c=S.live.pg[S.live.cur|0].t[t.id][%d],a=arr.getBoundingClientRect(),z=ZOOM;return{x:a.left+(G.xa+(c.start+Math.min(c.len,2)/2)*G.Z)*z,y:a.top+(AY+TRY[%d]-V.y+lgzTh(t)/2)*z}})()" % (ti, ci, ti))
+        px = lambda x, y: J(R, "(()=>{const a=arr.getBoundingClientRect(),z=ZOOM,g=arr.getContext('2d'),d=(window.devicePixelRatio||1)*z,q=g.getImageData(Math.round((%f-a.left)*d),Math.round((%f-a.top)*d),1,1).data;return[...q]})()" % (x, y))
+        a = pc(0, 0); col = px(a['x'], a['y'] - 6)
+        hit = J(R, "(()=>{const a=arr.getBoundingClientRect(),z=ZOOM;const H=LVB_HOOKS.dockHit({x:(%f-a.left)/z,y:(%f-a.top)/z});return H&&H.c&&H.c.name})()" % (a['x'], a['y']))
+        ok(hit == 'PgA' and sum(col[:3]) > 90, 'the page clip is drawn in the dock and found under the mouse', [hit, col])
+        if SHOT:
+            pg.screenshot(path=os.path.join(SHOT, 'lvb-both.png'))
+        # drag the first clip 4 beats right inside the page
+        G = J(R, "(()=>{const G=lvbDockX();return{Z:G.Z*ZOOM}})()")
+        pg.mouse.move(a['x'], a['y']); pg.mouse.down(); pg.mouse.move(a['x'] + 20, a['y']); pg.mouse.move(a['x'] + 4 * G['Z'], a['y']); pg.mouse.up(); pg.evaluate(O.WAIT_FRAME)
+        s = J(R, "(()=>{const P=S.live.pg[S.live.cur|0];return{st:P.t[S.tracks[0].id].map(c=>c.start),song:S.tracks[0].clips.length,on:S.live.on}})()")
+        ok(s['st'] == [4] and s['song'] == 2 and s['on'] == 0, 'dragging a page clip moves it inside the page (the song is untouched)', s)
+        R("undo()"); O.redraw(pg, R)
+        s = J(R, "S.live.pg[S.live.cur|0].t[S.tracks[0].id].map(c=>c.start)")
+        ok(s == [0], 'undo puts it back', s)
+        # drag it onto the song: a copy lands there, the page keeps it
+        a = pc(0, 0); xs = J(R, "(()=>{const a=arr.getBoundingClientRect(),z=ZOOM;return a.left+(X0+(16-V.x)*V.ppb)*z})()")
+        pg.mouse.move(a['x'], a['y']); pg.mouse.down(); pg.mouse.move(a['x'] + 20, a['y']); pg.mouse.move(xs, a['y']); pg.mouse.up(); pg.evaluate(O.WAIT_FRAME)
+        s = J(R, "(()=>({song:S.tracks[0].clips.map(c=>c.name),page:S.live.pg[S.live.cur|0].t[S.tracks[0].id].map(c=>c.name+'@'+c.start)}))()")
+        ok(s['song'].count('PgA') == 1 and s['page'] == ['PgA@0'], 'dropping a page clip on the song copies it into the song', s)
+        R("undo()"); O.redraw(pg, R)
+        # a song clip taken into the page (odkTake 'dock') becomes a copy in the page at that bar
+        s = J(R, "(()=>{const t=S.tracks[2],c=t.clips[0],G=lvbDockX();ODK.zdx=0;odkTake(c.id,'dock',{x:G.xa+lvbBeats(2)*G.Z+2,y:AY+TRY[2]-V.y+10});const L=S.live.pg[S.live.cur|0].t[t.id]||[];return{song:t.clips.length,page:L.map(c=>c.start),dock:odkAny()}})()")
+        ok(s['song'] == 2 and len(s['page']) == 1 and abs(s['page'][0] - 8) < 1e-6 and not s['dock'], 'a song clip dragged into the page: a copy at that bar, the song keeps it, no launcher loop', s)
+        R("undo()")
+        # double-click a page clip = Live alone with it selected
+        O.redraw(pg, R); a = pc(1, 0)
+        pg.mouse.dblclick(a['x'], a['y']); pg.wait_for_timeout(200)
+        s = J(R, "(()=>{const f=findClip(selC);return{v:CLV_HOOKS.view(),on:S.live.on,sel:f&&f.c.name,dock:LVB_HOOKS.dock()}})()")
+        ok(s['v'] == 'clips' and s['on'] == 1 and s['sel'] == 'PgB', 'double-click a page clip opens Live with it selected', s)
+        # Live alone: bar 1 stays at the left edge (no blank box, the playhead never runs under the headers)
+        s = J(R, "(()=>{V.x=-5;clampV();const a=V.x;V.x=3;clampV();return[a,V.x]})()")
+        ok(s == [0, 0], 'Live: the page cannot slide away from the left edge or under the headers', s)
+        R("(()=>{UI.clvV='both';clvApply();dirty=true})()"); O.redraw(pg, R)
+        s = J(R, "(()=>{UI.lvbDock=false;dirty=true;drawArr();const r=LVB_HOOKS.dock();delete UI.lvbDock;dirty=true;drawArr();return r})()")
+        ok(s is False, 'UI.lvbDock=false gives the loop dock back')
         ok(not [l for l in logs if 'PAGEERROR' in l or 'Live' in l], 'no errors', logs)
     print(f'{O.N[0] - len(O.FAIL)}/{O.N[0]} passed')
     sys.exit(1 if O.FAIL else 0)

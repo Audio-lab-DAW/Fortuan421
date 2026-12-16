@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.674',BUILD='16 December 2026';
+const VERSION='1.675',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -79803,7 +79803,10 @@ function lvbSel(){selC=null;try{selClear()}catch(e){}try{if(PR.open&&!prClip())c
 function lvbSync(){if(LVB.busy||!S)return;const want=lvbView(),on=!!(S.live&&S.live.on);if(want===on)return;LVB.busy=1;try{want?lvbIn():lvbOut()}catch(e){console.error('Fortuan Live',e)}finally{LVB.busy=0}lvbBar()}
 /* the page fills the arrangement width (a little room past the end shows the faded part) */
 function lvbFit(){if(!(arrW>0))return;V.ppb=arrW/(lvbBeats()*1.04);V.x=0;LVB.fit=1;try{clampV()}catch(e){}LVB.fit=0;dirty=true}
-{const _c=clampV;clampV=function(){const p0=V.ppb,r=_c.apply(this,arguments);if(lvbOn()&&arrW>0){/* the song's zoom limit can be tighter than a long page: the whole page always fits */const mn=arrW/(lvbBeats()*1.1);if(p0<V.ppb&&p0>=mn-1e-9)V.ppb=p0;if(LVB.fit)V.x=0}return r}}
+{const _c=clampV;clampV=function(){const p0=V.ppb,r=_c.apply(this,arguments);if(lvbOn()&&arrW>0){/* the song's zoom limit can be tighter than a long page: the whole page always fits */const mn=arrW/(lvbBeats()*1.1);if(p0<V.ppb&&p0>=mn-1e-9)V.ppb=p0;if(LVB.fit)V.x=0;
+    /* Ilja 16 Dec 05:31: the page's first bar never slides under the track headers or away from them (the playhead ran under the headers and a
+       blank box without grid showed left of the page): bar 1 sits at the arrangement's left edge; a page longer than the screen scrolls only to its end */
+    const vis=arrW/V.ppb,span=lvbBeats()*1.04;V.x=span<=vis+1e-9?0:clamp(V.x,0,span-vis)}return r}}
 /* the loop range is the page while Live is shown */
 function lvbHold(){if(!lvbOn())return;const b=lvbBeats(),R=S.loopRange;if(!S.loop||!R||R.a!==0||Math.abs(R.b-b)>1e-9){S.loop=true;S.loopRange={a:0,b};try{syncTransportUI()}catch(e){}}}
 /* ---- length ---- */
@@ -79886,7 +79889,7 @@ function lvbCopy(t,c){const ids=SELCS.size>1&&SELCS.has(c.id)?new Set(SELCS):new
     const it={label:n>1?'Copy '+n+' clips to Live':'Copy to Live',sub:'into the Live page, from the first bar',act:()=>lvbCopy(M.t,M.c)};let i=items.findIndex(o=>o&&o.label==='Copy');
     items=i>=0?items.slice(0,i+1).concat([it],items.slice(i+1)):items.concat(['-',it])}catch(e){console.error('Fortuan Live',e)}}return _om.call(this,cx,cy,items)}}
 /* the Clip toggle's tooltip says what it is now */
-{const tip=()=>{const b=document.querySelector('#clvTg [data-t="clip"]');if(!b||!lvbOk())return;const t='Live: turn on alone for the Live page (one playhead loops the bars you pick; your song stays untouched). With Arrangement too: the loop dock beside the song. Tab switches.';if(b.title!==t){b.title=t;b.setAttribute('aria-label','Live')}};setTimeout(tip,0);
+{const tip=()=>{const b=document.querySelector('#clvTg [data-t="clip"]');if(!b||!lvbOk())return;const t='Live: turn on alone for the Live page (one playhead loops the bars you pick; your song stays untouched). With Arrangement too: the Live page left of the song. Tab switches.';if(b.title!==t){b.title=t;b.setAttribute('aria-label','Live')}};setTimeout(tip,0);
   const _p=clvSwPaint;clvSwPaint=function(){const r=_p.apply(this,arguments);try{tip()}catch(e){}return r}}
 /* ---- stage 2b (task LVB 2b, Ilja 16 Dec 04:45 + 04:55): the 8 pads ----
    Live opens on the pads: every track row is 8 pads over the page, like steps on the Push (16 bars = 2 bars a pad). A pad with music under
@@ -79948,7 +79951,70 @@ function lvbTap(t,k){const G=lvbGrid();if(k>=G.cnt)return false;const a=k*G.sb,b
 /* pointer (Ilja 16 Dec 04:53): the pads never catch the mouse. Clicks, drags, right-drag select, drops and double-clicks go to the
    arrangement under them as in the song (double-click an empty row = new MIDI clip / sample picker, drag clips in), and the pads follow the
    clips. lvbTap stays for controllers (Push mirror, stage 2c). */
-window.LVB_HOOKS={tap:lvbTap,grid:lvbGrid,pads:lvbPadsOn,padAll:lvbPadAll,st:LVB,on:lvbOn,view:lvbView,sync:lvbSync,setLen:lvbSetLen,beats:lvbBeats,step:lvbStep,copy:lvbCopy,double:lvbDouble,act:()=>{}};
+/* ---- Live beside the song (Ilja 16 Dec 05:26): with both toggles on, the space left of the song start (where the loop dock was) shows the
+   Live page exactly like Live alone: the same track rows, the page's clips at their places, the pad slots and the big grey "Live" title,
+   the song to its right. The page sits at the dock's start (odkStart, the dock is made as long as the page) and ends one bar before the
+   song start. The page has its own zoom there (at least half the arrangement's width for the whole page, more when the song is zoomed in
+   further), so it reads like Live alone even when the song is zoomed out; the space left of the song grows to fit it. Drawn inside the arrangement's own full redraw, in place of the docked loops (the launcher loops stay in the Clips grid and
+   on the Push); nothing per frame. The page's clips stay in S.live.pg[cur].t (S.live.on is 0 here), so the song tools never see them.
+   Mouse: drag a page clip to move it inside the page (or onto another fitting track); drop it on the song = a copy in the song; a song clip
+   dragged into the page = a copy in the page; files and samples dropped on the page land at that bar; double-click = open Live alone (the
+   clip selected) for editing; right-click = Open Live / Remove from Live. Off: UI.lvbDock=false (the loop dock as before). */
+function lvbDock(){try{return lvbOk()&&UI.lvbDock!==false&&!lvbOn()&&clvOn()&&!clvGridOn()&&clvView()==='both'&&UI.odkX!==false}catch(e){return false}}
+/* the page's geometry left of the song: its zoom Z (pixels per beat), its left edge xa, vx = the view start that puts page beat 0 at xa */
+function lvbDockX(){const E=lvbBeats(),bl=odkBar(),xs=X0+(0-V.x)*V.ppb,Z=Math.max(V.ppb,Math.min(arrW*.5,1100)/(E+1.75*bl)),xa=xs-(E+bl)*Z;return{xs,E,bl,Z,xa,vx:(X0-xa)/Z}}
+{const _l=odkLeft;odkLeft=function(){const r=_l.apply(this,arguments);if(!lvbDock()||!(V.ppb>0))return r;const{E,bl,Z}=lvbDockX();return Math.max(r,(E+1.75*bl)*Z/V.ppb)}}
+function lvbDockDraw(g,w,h){const{xs,E,Z,xa,vx:px}=lvbDockX();if(xs<=X0)return;const xe=xa+E*Z,l=Math.max(X0,xa),r=Math.min(xs-1,xe,w);if(r<=l)return;
+  const P=lvbPg(),vx=V.x,pp=V.ppb;g.save();g.beginPath();g.rect(l,AY,r-l,h-AY);g.clip();
+  /* the dock's own grid is at the song's zoom: under the page, the rows are cleared and the page's bar lines drawn at its zoom */
+  lvbRows((t,y,_h)=>{if(y>h||y+_h<AY)return;const i=S.tracks.indexOf(t);g.fillStyle=t.id===selT?TH.laneSel:(i%2?TH.lane1:TH.lane0);g.fillRect(l,y,r-l,_h-1)});
+  V.x=px;V.ppb=Z;/* the page's own beats and zoom map onto the dock */
+  try{const ye=Math.min(h,AY+TOTH-V.y);g.fillStyle=lvbInk(.07);for(let n=0;n<=P.bars;n++){const x=Math.round(xa+lvbBeats(n)*Z);if(x>=l-1&&x<=r+1)g.fillRect(x,AY,1,ye-AY)}
+    if(UI.lvbPads!==false)lvbSlots(g,h);
+    if(UI.lvbT!==false){g.save();g.font='700 56px Inter,system-ui,sans-serif';g.textBaseline='top';try{g.letterSpacing='3px'}catch(e){}g.fillStyle=lvbInk(.08);g.fillText('Live',xa+16,AY+8);g.restore()}
+    S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;const L=P.t[t.id];if(!Array.isArray(L)||!L.length)return;const th=lgzTh(t),y=AY+TRY[i]-V.y;if(y>h||y+th<AY)return;
+      for(const c of L){if(!(c.start<E-1e-9))continue;try{const G=clipGeom(i,c);if(G.x>r||G.x+G.w<l)continue;drawClip(g,t,c,G,w);if(LVB.dd&&LVB.dd.c===c&&LVB.dd.moved){g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=1.5;rr(g,G.x+.75,G.y+.75,G.w-1.5,G.h-1.5,4);g.stroke()}}catch(e){}}})}
+  finally{V.x=vx;V.ppb=pp;g.restore()}
+  if(xe<xs-1&&xe>X0){g.fillStyle=lvbInk(.34);g.fillRect(xe,AY,1.5,h-AY)}}
+{const _ol=odkLoops;odkLoops=function(g,w,h){if(lvbDock()){ODK.LR=[];ODK.ER=[];try{lvbDockDraw(g,w,h)}catch(e){console.error('Fortuan Live dock',e)}return}return _ol.apply(this,arguments)}}
+/* the clip-view add routes (CVA) would make launcher loops that are not shown here: the page takes them instead */
+if(typeof cvaInDock==='function'){const _o=cvaInDock;cvaInDock=function(){if(lvbDock())return false;return _o.apply(this,arguments)}}
+/* a canvas point over the page: its track, the page beat, the clip under it */
+function lvbDockB(p,G){return(p.x-G.xa)/G.Z}
+/* snapping inside the page follows the page's zoom, not the song's */
+function lvbSnap(b,G){const pp=V.ppb;V.ppb=G.Z;try{return gsnSnap(b)}catch(e){return b}finally{V.ppb=pp}}
+function lvbDockPt(p){if(!lvbDock()||!p)return null;const G=lvbDockX();if(!(p.x>X0&&p.x<G.xs-2&&p.y>=AY))return null;const yy=p.y-AY+V.y;if(yy<0||yy>=TOTH)return null;
+  const i=trackAt(yy),t=S.tracks[i];if(!t||HIDT.has(t))return null;return{t,i,b:lvbDockB(p,G),E:G.E}}
+function lvbDockHit(p){const Q=lvbDockPt(p);if(!Q)return null;const L=lvbPg().t[Q.t.id];Q.c=null;if(Array.isArray(L))for(let k=L.length-1;k>=0;k--){const c=L[k];if(Q.b>=c.start&&Q.b<Math.min(c.start+c.len,Q.E)){Q.c=c;break}}return Q}
+function lvbDockList(t){const P=lvbPg();return Array.isArray(P.t[t.id])?P.t[t.id]:(P.t[t.id]=[])}
+function lvbDockCopy(c,start){const n=JSON.parse(JSON.stringify(c));n.id=rid();delete n.link;n.start=start;return n}
+function lvbOpen(c){clvSetView('clips');if(c&&lvbOn()){selC=c.id;dirty=true}}
+const lvbEat=e=>{e.preventDefault();e.stopImmediatePropagation()};
+addEventListener('pointerdown',e=>{if(e.target!==arr||e.button!==0||!lvbDock())return;const p=arrPt(e),H=lvbDockHit(p);if(!H||!H.c)return;lvbEat(e);
+  LVB.dd={t:H.t,c:H.c,dx:H.b-H.c.start,s0:H.c.start,x0:p.x,y0:p.y,moved:0,out:0};try{arr.setPointerCapture(e.pointerId)}catch(x){}},true);
+addEventListener('pointermove',e=>{const D=LVB.dd;if(!D)return;lvbEat(e);const p=arrPt(e);if(!D.moved){if(Math.hypot(p.x-D.x0,p.y-D.y0)<=4)return;D.moved=1;pushUndo()}
+  const G=lvbDockX(),E=G.E;D.out=p.x>=G.xs-2;if(!D.out){const s=lvbSnap(lvbDockB(p,G)-D.dx,G);D.c.start=clamp(s,0,Math.max(0,E-Math.min(D.c.len,E)))}else D.c.start=D.s0;D.p=p;dirty=true},true);
+function lvbDockUp(e,cancel){const D=LVB.dd;if(!D)return;LVB.dd=null;lvbEat(e);try{arr.releasePointerCapture(e.pointerId)}catch(x){}if(!D.moved)return;if(cancel){D.c.start=D.s0;dirty=true;return}
+  const p=arrPt(e),yy=p.y-AY+V.y;let tt=yy>=0&&yy<TOTH?S.tracks[trackAt(yy)]:null;if(!tt||HIDT.has(tt)||!ftF8Fits(tt,D.c))tt=D.t;
+  if(D.out){D.c.start=D.s0;let b=V.x+(p.x-X0)/V.ppb-D.dx;try{b=gsnSnap(b)}catch(x){}tt.clips.push(lvbDockCopy(D.c,Math.max(0,b)));changed(false);toast('Copied to the song.');return}
+  if(tt!==D.t){const a=lvbDockList(D.t),i=a.indexOf(D.c);if(i>=0)a.splice(i,1);lvbDockList(tt).push(D.c)}changed(false)}
+addEventListener('pointerup',e=>lvbDockUp(e,false),true);
+addEventListener('pointercancel',e=>lvbDockUp(e,true),true);
+addEventListener('dblclick',e=>{if(e.target!==arr||!lvbDock())return;const p=arrPt(e),H=lvbDockHit(p);if(!H)return;lvbEat(e);lvbOpen(H.c)},true);
+addEventListener('contextmenu',e=>{if(e.target!==arr||!lvbDock())return;const p=arrPt(e),H=lvbDockHit(p);if(!H)return;lvbEat(e);const P=lvbPg(),c=H.c;
+  openMenu(e.clientX,e.clientY,[{head:'Live · page '+P.id+' · '+P.bars+(P.bars===1?' bar':' bars')},{label:'Open Live',sub:'only the Clips toggle on, to edit and play the page',act:()=>lvbOpen(c)}].concat(c?[{label:'Remove from Live',act:()=>{pushUndo();const a=lvbDockList(H.t),i=a.indexOf(c);if(i>=0)a.splice(i,1);changed(false)}}]:[]))},true);
+/* files from the computer and samples from the sample browser dropped on the page land at that bar */
+function lvbDockImport(src,t,b){const seen=new Set();for(const q of S.tracks)for(const c of q.clips||[])seen.add(c);const tid=t&&t.kind==='audio'?t.id:null,idx=t?S.tracks.indexOf(t)+1:S.tracks.length;
+  const mv=()=>{let n=0;for(const q of S.tracks){const keep=[];for(const c of q.clips||[]){if(seen.has(c)){keep.push(c);continue}c.start=Math.max(0,b+c.start);lvbDockList(q).push(c);n++}q.clips=keep}if(n){changed(true);toast(n===1?'Added to Live.':'Added '+n+' clips to Live.')}};
+  const go=files=>{const r=importFiles(files,tid,0,idx);if(r&&typeof r.then==='function')r.then(mv,x=>{mv();throw x});else mv()};
+  if(Array.isArray(src))go(src);else ftsbFile(src).then(f=>{if(f)go([f])})}
+addEventListener('drop',e=>{if(e.target!==arr||!lvbDock())return;const p=arrPt(e),Q=lvbDockPt(p);if(!Q)return;const en=typeof FTSB==='object'&&FTSB.drag,files=e.dataTransfer?[...e.dataTransfer.files]:[];if(!en&&!files.length)return;
+  lvbEat(e);try{FDRAG=null}catch(x){}dirty=true;let b=lvbSnap(Q.b,lvbDockX());b=clamp(b,0,Math.max(0,Q.E-1e-3));if(en){FTSB.drag=null;lvbDockImport(en,Q.t,b)}else lvbDockImport(files,Q.t,b)},true);
+/* a song clip dragged into the page: a copy lands at that bar (the song keeps it) */
+{const _t=odkTake;odkTake=function(id,z,p){if(z!=='dock'||!lvbDock())return _t.apply(this,arguments);let t=null,c=null;for(const q of S.tracks){const k=(q.clips||[]).find(x=>x.id===id);if(k){t=q;c=k;break}}if(!c)return;
+  const G=lvbDockX(),E=G.E,yy=p.y-AY+V.y;let d=yy>=0&&yy<TOTH?S.tracks[trackAt(yy)]:null;if(!d||HIDT.has(d)||!ftF8Fits(d,c))d=t;if(!ftF8Fits(d,c)){toast('This clip does not fit this track.');return}
+  let b=lvbSnap(lvbDockB(p,G)-(ODK.zdx||0),G);b=clamp(b,0,Math.max(0,E-1e-3));pushUndo();lvbDockList(d).push(lvbDockCopy(c,b));changed(false);toast('Copied to Live (page '+lvbPg().id+').')}}
+window.LVB_HOOKS={dock:lvbDock,dockHit:lvbDockHit,dockDraw:lvbDockDraw,open:lvbOpen,tap:lvbTap,grid:lvbGrid,pads:lvbPadsOn,padAll:lvbPadAll,st:LVB,on:lvbOn,view:lvbView,sync:lvbSync,setLen:lvbSetLen,beats:lvbBeats,step:lvbStep,copy:lvbCopy,double:lvbDouble,act:()=>{}};
 /* ===== end task LVB ===== */
 }
 

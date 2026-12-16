@@ -33,6 +33,7 @@ with sync_playwright() as p:
   pg=b.new_context(service_workers='block',viewport={'width':1600,'height':1300}).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)[:200]))
   pg.goto('http://localhost:8814/index.html');pg.wait_for_timeout(6000)
   pg.evaluate("()=>{for(const i of['splash','liteNote','wsS']){const s=document.getElementById(i);if(s)s.remove()}}")
+  pg.evaluate("c=>__E(c)","UI.lvbDock=false")  # task LVB: both toggles on = the Live page left of the song; this tests the launcher loops in the dock
   r=json.loads(pg.evaluate("c=>__E(c)",SET));z=r['z'];sx=lambda x:r['rx']+x*z;sy=lambda y:r['ry']+y*z
   pg.mouse.move(3,3);pg.wait_for_timeout(300)
   I=json.loads(pg.evaluate("c=>__E(c)",INFO));bl=I['bl'];pp=I['ppb'];print(json.dumps(I))

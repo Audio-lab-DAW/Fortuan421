@@ -31,6 +31,7 @@ SONG = {'bpm': 120, 'tracks': [
 def main():
     with sync_playwright() as p:
         b, ctx, pg, logs, R = O.boot(p)
+        R("UI.lvbDock=false")  # task LVB: both toggles on = the Live page left of the song; this tests the launcher loops in the dock
         pg.evaluate('r => AudioLab.build(r)', SONG)
         pg.wait_for_timeout(600)
         R(r"""(()=>{const t=S.tracks[0];for(const n of ['Riff A','Riff B']){const c=t.clips.find(x=>x.name===n);odkTake(c.id,'dock',{x:X0+100,y:AY+TRY[0]+15})}
