@@ -57,3 +57,4 @@ v1.653: Clip | Track switch is now folder tabs, both fully above the panel edge
 1.654: Scissors tool: hold and drag for a cut line that follows the snap, up/down over several tracks, release cuts them all; Glue tool: slide over several clips and tracks to glue them in one go
 1.655: Mixer texture options to pick from (darker, coarser; also on devices), behind a switch, look unchanged until picked
 1.656: Mixer: every channel's stereoscope moves again on Optimised and Full effects (only the selected one did), the white pan line shows on the first Mixer open, no dotted texture in the channel screens, the Mixer's top-right tab is 20% smaller and the Master strip taller
+1.657: everything added in the clip view stays there: double-click or right-click an empty clip row (MIDI clip or sample), track menu adds, dropped files and samples, paste, capture, record and bounce make clips in the clip view, never on the arrangement
