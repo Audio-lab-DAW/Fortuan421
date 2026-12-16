@@ -1,12 +1,12 @@
 {
  "counts": {
   "setInterval": 175,
-  "requestAnimationFrame": 238,
+  "requestAnimationFrame": 239,
   "new canvas": 125,
   "MutationObserver": 64,
   "ResizeObserver": 63,
   "getComputedStyle": 128,
-  "getBoundingClientRect": 540,
+  "getBoundingClientRect": 542,
   "box-shadow": 695,
   "blur filter": 13,
   "backdrop-filter": 38,
@@ -18,14 +18,6 @@
   "pixel upload": 28
  },
  "log": [
-  {
-   "when": "2026-12-14",
-   "why": "task ISL: live interface size; 2 frame requests fired only by a slider move, will-change on body only while the slider is held",
-   "diff": {
-    "requestAnimationFrame": 2,
-    "will-change": 1
-   }
-  },
   {
    "when": "2026-12-14",
    "why": "task KRW: the lit grain behind the devices is cut to the lamp's own device; one device rect read per lamp per relight (layout time only)",
@@ -328,6 +320,14 @@
    "why": "MBR: three rect reads once per Mixer fit (not per frame), to hide the Master picture when it cannot be big",
    "diff": {
     "getBoundingClientRect": 3
+   }
+  },
+  {
+   "when": "2026-12-16",
+   "why": "task MCW: one rAF per drag move (plain rAF = the one frame batch, only while dragging); 2 box reads at drag start only",
+   "diff": {
+    "requestAnimationFrame": 1,
+    "getBoundingClientRect": 2
    }
   }
  ]
