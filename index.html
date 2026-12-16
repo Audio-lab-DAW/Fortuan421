@@ -9338,7 +9338,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.644',BUILD='16 December 2026';
+const VERSION='1.645',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -72031,6 +72031,20 @@ window.WGM_HOOKS={lab:wgmLab,lay:wgmLay,run:wgmRun,state:()=>({tr:WGM.tr?[...WGM
 {const _l=wzLeave;wzLeave=function(){const was=WZ.on,t=WFX.th0;const r=_l.apply(this,arguments);try{if(was&&!WZ.on&&t>0&&V.th!==t&&UI.wfxPz!==false){V.th=t;try{layoutRows()}catch(e){}clampV();dirty=true}}catch(e){}WFX.th0=0;return r}}
 if(window.WZ_HOOKS)Object.assign(window.WZ_HOOKS,{enter:wzEnter,leave:wzLeave});
 /* ===== end task WFX stage 25 ===== */
+/* task WFX stage 26 (Ilja 16 Dec 2026, 04:11): "the normal WAV file ... you can't see the hits ... every hit is slowly going up in volume".
+   Cause: the resting wave (task SWV) draws only the loudness body, a 30 ms running RMS. That running average rises AFTER each attack (so every
+   hit swells up late) and a short, sharp hit has little RMS, so a drum loop's hits vanish behind its bass. The detailed look (while dragging)
+   draws true peaks, which is why it looked right. Now the resting wave keeps the same one-colour body, centred on the hit (the body is read
+   20 ms ahead, which takes away the late swell), with the true peaks drawn faintly behind it in the same colour, so every attack shows as a
+   sharp spike. Same once-per-buffer analysis, one extra fill into the clip's cached picture. Off: UI.wfxPk=false. */
+const WFXPK={a:.45/* peak outline strength */,ms:.02/* look-ahead of the body */,m:new WeakMap()};
+function wfxPkAhead(R,d){if(d<1)return R;let o=WFXPK.m.get(R);if(o&&o.d===d)return o.r;const N=R.length/3,r=new Float32Array(R.length);
+  for(let b=0;b<3;b++)for(let i=0;i<N;i++){let v=R[i*3+b];for(let k=1;k<=d&&i+k<N;k++){const z=R[(i+k)*3+b];if(z>v)v=z}r[i*3+b]=v}WFXPK.m.set(R,{d,r});return r}
+{const _bc=dsBandCols;dsBandCols=function(g,c,full,A,x,y,w,h,ga,xmax,R){if(!R||UI.swX===false||UI.wfxPk===false||!A)return _bc.apply(this,arguments);
+  try{const N=R.length/3,sec=full*60/(S.bpm||120)/N,d=sec>0?Math.min(8,Math.round(WFXPK.ms/sec)):0;
+    const a0=g.globalAlpha;g.globalAlpha=a0*WFXPK.a;SWV.draw(g,c,full,A,x,y,w,h,ga,xmax);g.globalAlpha=a0;
+    return _bc.call(this,g,c,full,A,x,y,w,h,ga,xmax,wfxPkAhead(R,d))}catch(e){return _bc.apply(this,arguments)}}}
+/* ===== end task WFX stage 26 ===== */
 /* task DCR (13 Dec 2026, Ilja): double-click puts a value back to its default, everywhere. One shared helper, so every new value
    readout only needs to call DCR.reset. Already covered before this task: every [data-c] knob/fader/slider (CT, line "dblclick ... C.spec.d"),
    Mixer settings sliders (data-mxs), balance, EQ gain/band, Orbit dials, Proxima, LFO handles, Capture, Map height, panel dividers.
