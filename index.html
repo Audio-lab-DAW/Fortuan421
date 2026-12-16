@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.704',BUILD='16 December 2026';
+const VERSION='1.705',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -40661,7 +40661,10 @@ const ICSAVE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 function savedList(){try{return JSON.parse(localStorage.getItem('audiolab-saved'))||[]}catch(e){return[]}}
 function savedPut(L){try{localStorage.setItem('audiolab-saved',JSON.stringify(L));return true}catch(e){toast('Could not save: browser storage is full.');return false}}
 function closeTab(id){const i=PJ.list.findIndex(p=>p.id===id),p=PJ.list[i];if(id===PJ.cur)switchProject(PJ.list[i+1]?PJ.list[i+1].id:PJ.list[i-1].id);PJ.list=PJ.list.filter(q=>q.id!==id);renderTabs();saveProjects()}
-async function askCloseProject(id){if(PJ.list.length===1){toast('This is the only open project.');return}const p=PJ.list.find(q=>q.id===id);if(!p)return;if(id===PJ.cur)p.S=S;
+/* task WSL: closing the last tab puts a fresh empty project behind the start screen and opens it; closing the start screen (X, Esc) or opening a project goes back to the normal view */
+function wsLastClose(id){try{const o=PJ.list.find(q=>q.id===id);if(o)o.dirty=false;const nid='p'+rid(),NS=wsBlankS();PJ.list.push({id:nid,name:'Untitled',S:NS,wsBlank:1});closeTab(id);setTimeout(()=>{try{WS_HOOKS.open()}catch(e){npOpen()}},0)}catch(e){console.error('AudioLab start screen',e)}}
+async function askCloseProject(id){const last=PJ.list.length===1;const p=PJ.list.find(q=>q.id===id);if(!p)return;if(id===PJ.cur)p.S=S;if(last&&typeof wsIsBlank==='function'&&wsIsBlank(p)){wsLastClose(id);return}
+  const closeTab=last?(i=>wsLastClose(i)):window.closeTab;
   const a=await askChoice(`Close “${p.name}”?`,p.file&&!p.dirty?`Everything is saved in ${p.file}. Save again, or close without saving.`:'Save it as a .421 file first, or close it without saving.',[{label:'Cancel',v:null},{label:'Don’t save',v:'del',cls:'dng'},{label:'Save…',v:'save',cls:'pri'}],ICSAVE);
   if(a==='save'){const has=FH.has(p.id)&&p.file;const s1=await askChoice(`Where should “${p.name}” be saved?`,has?`Save over ${p.file}, or choose another folder and name. The tab closes afterwards.`:'Next you choose the folder and the file name for the .421 file. The tab closes afterwards.',has?[{label:'Go back',v:null},{label:'Choose location…',v:'as'},{label:'Save to '+p.file,v:'same',cls:'pri'}]:[{label:'Go back',v:null},{label:'Choose location…',v:'as',cls:'pri'}],ICSAVE);if(!s1)return;
     if(await writeProject(p,s1==='as'))closeTab(id)}
@@ -40678,7 +40681,7 @@ function tabMenu(id,x,y){const p=PJ.list.find(q=>q.id===id);if(!p)return;const g
     {label:'New project…',act:()=>npOpen()},
     {label:'Start screen and templates…',sub:'recent projects, templates and a new empty project',act:()=>{try{WS_HOOKS.open()}catch(e){npOpen()}}},
     {label:'Project file settings…',act:()=>{openSettings&&openSettings('files')}},'-',
-    {label:'Close',crow:'close',crowL:'Close',act:()=>askCloseProject(id),dis:PJ.list.length<2},
+    {label:'Close',crow:'close',crowL:'Close',act:()=>askCloseProject(id)},
     {label:'Close other tabs',dis:PJ.list.length<2,act:async()=>{for(const q of PJ.list.filter(q=>q.id!==id))await askCloseProject(q.id)}}])}
 
 /* with three projects open the app drops into light mode by itself, and goes back when you are down to two */
