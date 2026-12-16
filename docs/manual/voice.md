@@ -2,7 +2,7 @@
 
 Voice is an all-in-one vocal workshop for singing and speech. It combines **live pitch correction** (from subtle polish to robotic hard tune), **character voices** (`Man`, `Woman`, `Child`, `Giant`, `Small creature`, `Robot`), a **stereo doubler and up to 8-voice harmony choir**, **Melodyne-style per-note pitch/drift/vibrato/formant/level editing** on clips, one-click **Pop vocal chains**, and local **AI voice conversion** (desktop app). It runs in both **421Thalamus** and the **web engine** with automatic delay compensation, and lives under **Pitch & voice** in the track **`＋ Add effect`** popup and under **Tone & colour** in the left **Effects** browser.
 
-*(Need only a lightweight auto-tuner with a clickable 12-note scale strip? Use [Pitch Correction](pitch-correction.md). Want simple polyphonic/audio pitch and formant shifting? Use [Pitch & Formant](pitch-and-formant.md). Want classic synth-carrier robot vocals? Use [Vocoder](vocoder.md).)*
+*(Need only a lightweight auto-tuner with a clickable 12-note scale strip? Use [Pitch Correction](pitch-correction.md). Want simple polyphonic/audio pitch and formant shifting? Use [Pitch & Formant](pitch-and-formant.md). Want to hum or sing directly into a key-locked synth? Use [Sing Synth](sing-synth.md). Want classic synth-carrier robot vocals? Use [Vocoder](vocoder.md).)*
 
 (Source of every name, range, and default below: `vxCore`, `vxWLF`, `vxDraw`, `vxWinOpen`, `vxChain`, `vxInit` (`ND('voice')`), and `vaiOpen` in `index.html`, `al::vox::Voice` in `native/engine/core/dev_voice.h`, plus `desktop/voice-ai.js` and `desktop/voice-ai-worker.js`. The recipes are starting points to tune by ear.)
 
