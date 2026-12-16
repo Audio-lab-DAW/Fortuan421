@@ -27,3 +27,5 @@ body.fxmin #pr.pic>.prbar{background:#1a1f30!important}
 #prFoldB{position:absolute;z-index:6;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:4px 4px 0 0;background:transparent;color:#8d93a0;font:600 10px Inter,Arial,sans-serif;letter-spacing:.02em;cursor:pointer}
 #prFoldB:hover{color:#dfe4ee;background:rgba(255,255,255,.06)}
 #prFoldB.on{color:#ffe39a;background:rgba(255,211,90,.16)}
+#pr.pic.picIn>.prbar{top:auto;bottom:8px}
+#pr.pic.picIn #picWin{top:calc(-1*var(--picHd,18px) - 26px)}
