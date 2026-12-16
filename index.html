@@ -9377,7 +9377,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.713',BUILD='16 December 2026';
+const VERSION='1.714',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -41095,7 +41095,7 @@ function krwLamp(k,row,vrow,sp2){if(!k.querySelector(':scope>svg'))return;const 
 /* how bright the arc's light is for a value: a steep curve (Ilja: at half much darker, at full clearly the brightest) */
 function krwLv(k){const l=k.querySelector(':scope>i.krwLa');if(!l)return;const off=!!(k.closest&&k.closest('.dev.off')),s=off?0:(k._krw==null?0:k._krw);if(k._krwS===s&&k._krwOf===off)return;k._krwS=s;k._krwOf=off;
   let lay=KRW.lay;if(!lay||!lay.isConnected)lay=KRW.lay=document.querySelector('#fxin>.lspL');if(!lay)return;const v=s/KRW.steps;
-  lay.style.setProperty('--lv-'+l.dataset.lspLive+'C','color-mix(in srgb,'+k._krwC+' '+Math.round(96*v*v)+'%,transparent)');
+  lay.style.setProperty('--lv-'+l.dataset.lspLive+'C','color-mix(in srgb,'+k._krwC+' '+Math.round(62*v*v)+'%,transparent)'/* task KRE 3: 35 % more see-through */);
   /* task KRD: the figures give a little light already (35 %), more as the value grows (100 % at full); none when the device is off */
   const o=k.querySelector(':scope>i.krwLo');if(o&&o.dataset.lspLive)lay.style.setProperty('--lv-'+o.dataset.lspLive+'C',off?'transparent':'color-mix(in srgb,color-mix(in srgb,#fff '+Math.round(100*v)+'%,#9aa0ad) '+Math.round(45+15*v)+'%,transparent)'/* task KRE: grey at rest, white as the value grows (light engine lamp) */)}
 function krwOffSync(d){try{for(const k of d.querySelectorAll('.kn'))if(k._krwC){k._krwS=-1;krwLv(k)}}catch(e){}}
