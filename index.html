@@ -9358,7 +9358,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.652',BUILD='16 December 2026';
+const VERSION='1.653',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -67171,7 +67171,12 @@ function cdvSpread(m){const L=cdvSelClips(),sp=UI.cdvSp||{g:3,st:0,ct:10};if(!L.
 #fxin .cdvrl{display:flex;align-items:center;gap:6px;font-size:11px;color:#6fe0a0;height:20px}#fxin .cdvrl b{width:7px;height:7px;border-radius:50%;background:currentColor}#fxin .cdvrl.bz{color:#f5c84c}
 #fxin .cdvsp{flex:1 1 auto}#fxin .cdvout .cdvtrk{width:100%;text-align:left}
 #fxTitle .cdvsw{display:inline-flex;gap:2px;margin:0 8px;vertical-align:middle}#fxTitle .cdvsw button{font:inherit;font-size:11px;padding:2px 9px;border-radius:6px;border:1px solid rgba(255,255,255,.14);background:transparent;color:inherit;opacity:.7;cursor:pointer}
-#fxTitle .cdvsw{padding:2px;border-radius:9px;background:rgba(255,255,255,.07)}#fxTitle .cdvsw button{border-color:transparent;border-radius:7px;font-weight:600}#fxTitle .cdvsw button.on{opacity:1;background:#f5c84c;color:#17130a}#fxTitle .cdvtn{height:22px;padding:0 10px;border-radius:12px;background:color-mix(in srgb,var(--c) 20%,transparent)}#fxTitle .cdvtn{font-size:12px;display:inline-flex;align-items:center;gap:6px}#fxTitle .cdvtn i{width:8px;height:8px;border-radius:2px;background:var(--c)}#fxTitle .cdvtn em{opacity:.55;font-style:normal}`;document.head.appendChild(st)}
+#fxTitle .cdvsw{padding:2px;border-radius:9px;background:rgba(255,255,255,.07)}#fxTitle .cdvsw button{border-color:transparent;border-radius:7px;font-weight:600}#fxTitle .cdvsw button.on{opacity:1;background:#f5c84c;color:#17130a}#fxTitle .cdvtn{height:22px;padding:0 10px;border-radius:12px;background:color-mix(in srgb,var(--c) 20%,transparent)}#fxTitle .cdvtn{font-size:12px;display:inline-flex;align-items:center;gap:6px}#fxTitle .cdvtn i{width:8px;height:8px;border-radius:2px;background:var(--c)}#fxTitle .cdvtn em{opacity:.55;font-style:normal}
+/* Ilja 16 Dec: folder tabs standing on the panel (round on top, flat where they meet it), both fully above its edge (the title strip sits 4 px low) */
+#fxTitle .cdvsw{padding:0;border-radius:0;background:none;gap:3px;align-self:flex-end;margin:0 8px 4px;pointer-events:auto}
+#fxTitle .cdvsw button{height:19px;min-height:0;line-height:15px;padding:0 11px;box-sizing:border-box;border-radius:8px 8px 0 0;background:rgba(255,255,255,.07);opacity:.75}
+#fxTitle .cdvsw button.on{height:21px;opacity:1;background:#f5c84c;color:#17130a}
+body.fx-top #fxTitle .cdvsw{align-self:flex-start;margin:-4px 8px 0}body.fx-top #fxTitle .cdvsw button{border-radius:0 0 8px 8px}`;document.head.appendChild(st)}
 /* task CDS (15 Dec 2026, design picks): warp markers in the picture (Warp tab): yellow #ffd35a 1 px line + 8 px triangle, white hit ticks 7 px
    at the bottom. Drawn inside cdvPaint (on change only). Drag a marker (Shift = no snap), double-click = marker on the nearest hit, right-click = remove. */
 function cdvWarpDraw(g,c,x0,ww,y0,hh){const P=c.warp.pts,X=b=>x0+(b-c.off)/c.len*ww;let O=WRPON.get(c.buf);if(O==null&&!playing)O=wrpOns(c);
