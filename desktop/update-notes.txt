@@ -69,3 +69,4 @@ v1.662: piano roll selection light reaches about 40% further, same brightness
 1.666: Live pads let the mouse through: no clip appears on a press, drag clips in, double-click makes a MIDI clip or imports audio, double-click a clip opens its piano roll or audio edit inside it, right-drag select ends on release and its box shows over the pads
 1.670: Velocity button docks in the piano roll keys column
 1.671: Mixer moves when grabbed on its empty background; channel-view button on the Mixer tab
+1.672: Mixer and track pan screens show only the centre line and the live dots (no arcs, no texture)

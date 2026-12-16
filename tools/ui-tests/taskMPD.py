@@ -38,7 +38,7 @@ with sync_playwright() as p:
     px = R("(()=>{const c=document.querySelector('#mixWin .mx.master canvas.mxv'),g=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<g.length;i+=4)if(g[i])n++;return n})()")
     ok(px > 100, 'Master picture canvas has pixels', px)
     f = R("getComputedStyle(document.querySelector('#mixWin .mx:not(.master) .mxp[data-k=\"hp\"]')).backgroundImage.indexOf('svg')>0")
-    ok(f, 'pan screen has its frame when silent')
+    ok(not f, 'pan screen has no arcs (task PSL)')
     ok(not errs, 'no page errors', errs)
     b.close()
 print('task MPD: ' + ('all ok' if not FAIL else 'FAILED')); sys.exit(1 if FAIL else 0)

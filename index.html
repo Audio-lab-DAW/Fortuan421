@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.671',BUILD='16 December 2026';
+const VERSION='1.672',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -78864,13 +78864,9 @@ window.SSV_HOOKS={all:ssvAll,tabK:ssvTabK,n:()=>Object.assign({},SSV.n)};
       shared Mixer canvas (task MXC), but the master is a sticky strip with z-index 5 and its own background, so it lay on top of that picture:
       an empty bluish box at the top of the Master. Now the master's one picture is drawn on its own canvas (the old way, fit()), above its
       background. The channel pictures stay in the shared canvas. UI.mpdOwn=false = the old way.
-   2. A Mixer pan screen is black while nothing plays (the stereoscope only draws dots while sound runs). Its frame (a faint dome and base line,
-      the same shape the stereoscope draws) is now the screen's CSS background, drawn once by the browser; the moving picture covers it while playing.
-      UI.mpdFrame=false = plain black. Nothing runs per frame. ===== */
+   2. (16 Dec, task PSL) The dome/base-line frame of the pan screens was removed again: Ilja wants only the centre line and the live dots. ===== */
 {const _g=mxcG;mxcG=function(cv){if(UI.mpdOwn!==false&&cv&&cv.dataset&&cv.dataset.id==='master'){if(MXC.open){MXC.g.restore();MXC.open=false}return null}return _g.apply(this,arguments)};try{Object.defineProperty(mxcG,'name',{value:'mxcG'})}catch(e){}}
-{const fr='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 30" preserveAspectRatio="none"><g fill="none" stroke="#cdd6eb" stroke-opacity=".32" stroke-width="1" vector-effect="non-scaling-stroke"><path vector-effect="non-scaling-stroke" d="M3 28 A47 25 0 0 1 97 28"/><path vector-effect="non-scaling-stroke" d="M26 28 A24 13 0 0 1 74 28" stroke-opacity=".18"/><path vector-effect="non-scaling-stroke" d="M2 28.5H98"/></g></svg>')+'")';
- const st=document.createElement('style');st.id='mpdCss';
- st.textContent='html body #mixWin.mxc .mx.master canvas.mxv{opacity:1}'+(UI.mpdFrame===false?'':'html body #mixWin#mixWin .mx:not(.master) .mxp[data-k="hp"]{background-image:'+fr+';background-size:100% 100%;background-repeat:no-repeat}');document.head.appendChild(st)}
+{const st=document.createElement('style');st.id='mpdCss';st.textContent='html body #mixWin.mxc .mx.master canvas.mxv{opacity:1}html body #mixWin#mixWin .mx:not(.master) .mxp[data-k="hp"]{position:relative;z-index:6;background-image:none}';document.head.appendChild(st)}
 window.MPD_HOOKS={own:()=>UI.mpdOwn!==false};
 /* ===== end of task MPD ===== */
 /* ===== task NLC (Ilja, 15 Dec 2026): Extra light's unseen savings in the normal looks; blurred shadows baked =====
@@ -80444,7 +80440,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    /* task LSP 8: where no light falls, a matte surface still shows its grain, flat and very faint; every control and every drawn display on it is cut out */
    /* it is worked out again only when the room's layout has changed */
    if(room.flat&&!room.flatDirty)for(const s of room.flat)out.push(s);else{const k0=out.length;
-   const GLS=LSP_MAT.filter(m=>m[0]==='glass').map(m=>m[1]).join(','),scr=[];for(const cv of fx.querySelectorAll('canvas')){if(room.cull&&cv.closest(room.cull))continue;const r=cv.getBoundingClientRect();if(r.width>3&&r.height>3)scr.push(Object.assign(loc(r),{el:cv}))}
+   const GLS=LSP_MAT.filter(m=>m[0]==='glass').map(m=>m[1]).join(','),scr=[];for(const cv of fx.querySelectorAll('canvas,.mxp[data-k="hp"]')){if(room.cull&&cv.closest(room.cull))continue;const r=cv.getBoundingClientRect();if(r.width>3&&r.height>3)scr.push(Object.assign(loc(r),{el:cv}))}
    for(const sfE of flats){if(sfE.closest('.lspL'))continue;const r=sfE.getBoundingClientRect();if(r.width<8||r.height<8)continue;let gl=false;if(!(sfE===fx&&room.own))for(let p=sfE;p&&p!==fx.parentElement;p=p.parentElement){if(p.matches(GLS)||p.dataset.lsp==='glass'){gl=true;break}if(p===fx)break}if(gl)continue;
     const g=loc(r),sub=[];for(const e of sfE.querySelectorAll(GLS+',[data-lsp="glass"]')){const q=e.getBoundingClientRect();if(q.width>3&&q.height>3)sub.push(Object.assign(loc(q),{el:e}))}
     const list=sub.concat(scr.filter(c=>c.w*c.h<g.w*g.h*.6),ALL,sfE===fx&&room.own?flats.filter(f=>f!==fx).map(f=>Object.assign(loc(f.getBoundingClientRect()),{el:f})):[]).filter(b=>sfE.contains(b.el)).map(b=>b.el.classList&&b.el.classList.contains('fm')&&b.el.closest('#mixWin')?Object.assign({},b,{x:b.x-2.5,y:b.y-2.5,w:b.w+5,h:b.h+5}):b);
