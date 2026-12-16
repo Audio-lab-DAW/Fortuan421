@@ -205,6 +205,7 @@ def boot(p):
 def main():
     with sync_playwright() as p:
         b, ctx, pg, logs, R = boot(p)
+        R("UI.lvbDock=false")  # task LVB: with both toggles on the dock shows the Live page now; this tests the loop dock behind the switch
 
         BASE = J(R, r"""({
           odkX: UI.odkX ?? null,
