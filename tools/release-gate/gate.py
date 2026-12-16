@@ -120,6 +120,10 @@ if 'a' in ONLY:
     r = sh(['node', os.path.join(HERE, 'lint.js'), os.path.join(NEW, 'index.html')])
     step('a lint', r.returncode == 0, r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr[-300:])
     if r.returncode: say(r.stdout)
+    # task FUA: the updater must recognise the app by its real name (a rename once left 14-15 Dec apps unable to full-update)
+    r = sh(['node', os.path.join(NEW, 'desktop', 'scripts', 'update_name_check.js'), os.path.join(NEW, 'index.html')])
+    step('a update name', r.returncode == 0, (r.stdout.strip().splitlines() or [r.stderr[-300:]])[-1])
+    if r.returncode: say(r.stdout)
 
 # ---------- c, cf, d) the start-up smoke test, frame times and the windows ----------
 ALLSCEN = ALLSCEN_   # every scenario of smoke_electron.js

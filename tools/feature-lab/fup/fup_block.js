@@ -4,8 +4,8 @@
    the full build was never mentioned in that sentence. Now: (1) when a full build is on offer the Updates window never says "up to date" and
    has no "Page update only" button; (2) a page update that arrives (release branch) is not offered alone: the app asks for the full build
    and shows it as soon as one with the same or a newer page exists (the release gate now starts that build itself, .github/workflows/release-gate.yml);
-   while the build is being made the Updates window says so; (3) after 12 h with no full build the page update is offered after all (3 h until 15 Dec: the full build of the day often comes later than that), so
-   updates cannot get stuck. Off switch: UI.fupX=true. One recheck timer (network only, every 10 min, at most 72 times, only after a page update arrived). ===== */
+   while the build is being made the Updates window says so; (3) task FUA (Ilja, 16 Dec 2026, 22:07: "always download the full app ... so you never have an app shell that is too old"): a page
+   update is never installed alone in the native app any more (it used to be after 12 h without a full build); the app keeps asking, hourly after 12 h. Off switch: UI.fupX=true. One recheck timer (network only, every 10 min, at most 72 times, only after a page update arrived). ===== */
 const FUP={want:'',tm:0,n:0};
 function fupOn(){return typeof asuOn==='function'&&asuOn()&&!(typeof UI!=='undefined'&&UI.fupX)}
 function fupFull(){const r=typeof NBU!=='undefined'&&NBU.r;return r&&r.nativeTest&&r.decision&&r.decision.kind==='full'&&r.canInstall&&r.offered?r:null}
@@ -14,7 +14,7 @@ function fupFinish(orig,t,a){clearTimeout(FUP.tm);FUP.tm=0;FUP.n=0;try{orig.appl
   UPD.ready={v:String(v),notes:notes||''};FUP.want=want;
   const look=async()=>{FUP.tm=0;let r=null;try{r=await asuCheck(true)}catch(e){}
     const b=r&&r.offered;if(b&&r.canInstall&&r.decision&&r.decision.kind==='full'&&updCmp(updV(String(b.page||b.version||'0')),want)>=0)return;   /* the full window is open */
-    if(++FUP.n>72)return fupFinish(_u,t,a);FUP.tm=setTimeout(look,6e5)};
+    ++FUP.n;FUP.tm=setTimeout(look,FUP.n>72?36e5:6e5)};   /* task FUA (Ilja, 16 Dec 22:07): never a page-only update in the native app; keeps asking (hourly after 12 h) until the full build is there */
   clearTimeout(FUP.tm);FUP.n=0;look();return true}}
 /* the Updates window: full build on offer = no "up to date", no page-only button; a page update without its full build says so */
 try{const _upF=updPaint;updPaint=function(){const ret=_upF.apply(this,arguments);try{const dl=document.getElementById('updDlg');
