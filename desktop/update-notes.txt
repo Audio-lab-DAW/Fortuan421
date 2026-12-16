@@ -32,3 +32,4 @@ v1.627: piano roll inside the clip: double-click a MIDI clip and it fills the sc
 v1.628: right-click Warp opens the warp view again in Extra light / Lightest; Warp row says Warp 3 or Warp · 3 linked
 v1.629: the sun of the Settings mark lights up the button beside it again, warmer and farther; the axolotl on the Settings card is brighter
 v1.630: piano roll inside the clip now stays inside the clip: keys, notes and velocity in one clip frame with its name, the tool bar floats under the clip like the warp bar with its own ✕, Window button top right; the height handle under the bar changes only that track
+v1.631: piano roll inside the clip: the track's own height handles now resize only that track and the normal way round (bottom edge down = taller)
