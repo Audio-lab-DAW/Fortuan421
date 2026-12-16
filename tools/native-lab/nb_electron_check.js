@@ -233,14 +233,14 @@ const res = []; const check = (ok, what, x) => { res.push(!!ok); console.log((ok
       const x = JSON.parse(await R("(()=>{const keep=NBV.list;NBV.list={at:Date.now(),plugins:[{name:'Zeta Synth',vendor:'Acme Audio',uid:'U1',path:'/L/Zeta.vst3',instrument:true,effect:false},{name:'Wide Verb',vendor:'Echo Co',uid:'U2',path:'/L/Verb.vst3',instrument:false,effect:true}],bad:[]};nbVbSync();"
         + "const o={};const n0=S.tracks.length;openBrowser(null,S.tracks.length);DSB.q='acme';dsB1List&&dsB1List();o.instRows=[...document.querySelectorAll('#dsbRows .dsbr b,#ibPlane .ibc b')].map(b=>b.textContent);const ki=IBG.find(g=>g[0]==='VST3 plug-ins');o.instGrp=ki?ki[2].length:0;"
         + "ib.sel=ki&&ki[2][0];o.desc=ibDesc(ib.sel);chooseIB();const t=S.tracks[S.tracks.length-1];o.added=S.tracks.length-n0;o.preset=t.inst&&t.inst.preset;o.key=!!(t.inst&&t.inst.vst3&&t.inst.vst3.key);o.name=t.name;"
-        + "const h=instDevHtml(t,null);o.panel=/Zeta Synth/.test(h)&&/Acme Audio/.test(h)&&/Open window/.test(h)&&/Bypass/.test(h);o.stand=/Resonance|data-s=\"wave\"|Cutoff/.test(h);"
+        + "const h=instDevHtml(t,null);o.panel=/Zeta Synth/.test(h)&&/Acme Audio/.test(h)&&/Open window|data-vrcw=/.test(h)&&/Bypass/.test(h);o.stand=/Resonance|data-s=\"wave\"|Cutoff/.test(h);"
         + "DSB.q='';openFxBrowser(t);const kf=FBG.find(g=>g[0]==='VST3 plug-ins');o.fxGrp=kf?kf[2].length:0;ib.sel=kf&&kf[2][0];chooseIB();const f=t.fx[t.fx.length-1];o.fxType=f&&f.type;o.fxName=f&&f.p&&f.p.name;"
         + "const fh=fxDevHtml(t,f,null);o.fxPanel=/Wide Verb/.test(fh)&&/Echo Co/.test(fh)&&/Bypass/.test(fh);"
         + "selT=t.id;renderFx();const bb=document.querySelector('[data-nbvb][data-nbvf=\"inst\"]');if(bb)bb.click();o.byp=!!t.inst.byp;o.skel=/\"byp\":true/.test(nbSkel(nbScene(true).scene));"
         + "S.tracks=S.tracks.filter(x=>x!==t);NBV.list=keep;nbVbSync();changed(true);DSB.q='';return JSON.stringify(o)})()"));
       check(x.instGrp === 1 && x.instRows.includes('Zeta Synth') && /only through 421Thalamus/.test(x.desc) && x.added === 1 && x.preset === 'vst3' && x.key && x.name === 'Zeta Synth', 'VST3: a scanned instrument is in the instrument browser (search by maker) and becomes a VST3 track', x);
       check(x.fxGrp === 1 && x.fxType === 'vst3' && x.fxName === 'Wide Verb', 'VST3: a scanned effect is in the effects browser and goes into the chain', x);
-      check(x.panel && !x.stand && x.fxPanel && x.byp && x.skel, 'VST3 device panel: name, maker, Open window, Bypass (sent to the engine), no stand-in synth knobs', x);
+      check(x.panel && !x.stand && x.fxPanel && x.byp && x.skel, 'VST3 device panel: name, maker, Open window (or the header window button, task VRC), Bypass (sent to the engine), no stand-in synth knobs', x);
       // task NB RL1: the panel says 'Plays in the native engine' only when the engine reports that instance processing
       const y = JSON.parse(await R("(()=>{const k={on:NBE.on,ready:NBE.ready,st:NBE.st,info:NBE.info};const o={},sp={name:'Zeta'};NBE.on=NBE.ready=true;"
         + "NBE.st={plugins:[{key:'a',instance:3,active:true,processing:true,blocks:900,idleMs:20}]};o.ok=nbVbRun('a',sp,true);"
