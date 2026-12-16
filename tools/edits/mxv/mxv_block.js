@@ -4,10 +4,11 @@
    and X were left). Now a small speaker stub with the level (44%) is always in the tab, at every width and track count; the slider and the
    device name are a drawer behind the tab, slid out by CSS :hover (stub, tab or a 48 px strip to its left) with the bounce ease of
    the Mixer button. Dragging the slider keeps it open. Cost: CSS only (transform/opacity on a held layer), one text write in dacPaint;
-   no loop, no timer, no observer. UI.mxvX=false = the old bar. Lightest (body.fxmin) has no slide. */
+   no loop, no timer, no observer. UI.mxvX=false = the old bar. Lightest (body.fxmin) has no slide.    16 Dec (Ilja): the always-visible stub (speaker + 38%) overlapped the Proxima channel and made the tab wider than the Master strip. It is now
+   hidden (display:none, JS keeps it in sync); the tab is only name, view and gear, and the drawer (name, slider and %) appears on hover. */
 const MXV_CSS=`
-html body:not(.mxvOff) #mixWin>.fwh .dacw{display:flex!important;flex:none;overflow:visible;position:static;align-items:center}
-html body:not(.mxvOff) #mixWin .dacw .mxvS{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 7px;box-sizing:border-box;border-radius:7px;font:var(--fw6) var(--fs1) var(--ffu);color:#e6e8ee;cursor:default;white-space:nowrap;min-width:52px;justify-content:center}
+html body:not(.mxvOff) #mixWin>.fwh .dacw{display:flex!important;flex:none;overflow:visible;position:static;align-items:center;width:0;min-width:0}
+html body:not(.mxvOff) #mixWin .dacw .mxvS{display:none;align-items:center;gap:4px;height:28px;padding:0 7px;box-sizing:border-box;border-radius:7px;font:var(--fw6) var(--fs1) var(--ffu);color:#e6e8ee;cursor:default;white-space:nowrap;min-width:52px;justify-content:center}
 html body:not(.mxvOff) #mixWin .dacw .mxvS svg{width:14px;height:14px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 html body:not(.mxvOff) #mixWin .dacw .mxvS.off{color:#7d8292}
 html body:not(.mxvOff) #mixWin.fwin.fwin>.fwh{overflow:visible!important}
