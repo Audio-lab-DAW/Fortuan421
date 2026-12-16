@@ -9377,7 +9377,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.714',BUILD='16 December 2026';
+const VERSION='1.715',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -81071,7 +81071,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  lobe=c=>'conic-gradient(from '+(c-90)+'deg at 50% 50%,transparent 0deg,rgba(0,0,0,.5) 30deg,rgba(0,0,0,.87) 60deg,#000 90deg,rgba(0,0,0,.87) 120deg,rgba(0,0,0,.5) 150deg,transparent 180deg,transparent 360deg)',
  ring='linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0)';
  let css='.lspL{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3}'+
-  '.lspL i{position:absolute;display:block;box-sizing:border-box;pointer-events:none;}.lspL>.lspW{left:0;top:0;width:0;height:0}.lspL i.lspN{animation:lspIn .22s ease-out}@keyframes lspIn{from{opacity:0}}.lspN{animation-duration:.05s!important}'+
+  '.lspL i{position:absolute;display:block;box-sizing:border-box;pointer-events:none;}.lspL>.lspW{left:0;top:0;width:0;height:0}.lspL i.lspH{opacity:.8}/* task KRE 4 (Ilja 16 Dec): every edge light is a little see-through, so the shape of the edge shows through it; screens keep their own .7 */.lspL i.lspN{animation:lspIn .22s ease-out}@keyframes lspIn{from{opacity:0}}.lspN{animation-duration:.05s!important}'+
   /* task LSP 24 (Ilja, 9 Dec 01:14): while the tracks are scaled, a row of header controls stays until about a fifth of it is cut off, then it goes
      (it was dropped as soon as one pixel was missing); the part that does not fit is cut by the header's control area */
   /* task LSP 27 (Ilja, 9 Dec): Solo on the tracks takes the theme accent, the same fill as Solo in the Mixer (.mxb .s.on) */
