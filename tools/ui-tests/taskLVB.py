@@ -62,7 +62,7 @@ def main():
 
         # 3) the length picker, with real clicks
         def bars():
-            return J(R, "({b:S.live.pg[0].bars,r:S.loopRange.b,nx:S.live.nx==null?null:S.live.nx,txt:document.querySelector('#lvbBar .lvbNx').textContent,on:[...document.querySelectorAll('#lvbBar button.on')].map(b=>b.textContent)})")
+            return J(R, "({b:S.live.pg[0].bars,r:S.loopRange.b,nx:S.live.nx==null?null:S.live.nx,txt:document.querySelector('#lvbBar .lvbNx').textContent,on:[...document.querySelectorAll('#lvbBar button[data-a^=n].on')].map(b=>b.textContent)})")
         click_sel('#lvbBar [data-a="n4"]'); s = bars()
         ok(s['b'] == 4 and s['r'] == 16 and s['on'] == ['4'], 'a click on 4 makes a 4-bar page (16 beats), 4 lit', s)
         click_sel('#lvbBar [data-a="dbl"]'); s1 = bars(); click_sel('#lvbBar [data-a="half"]'); click_sel('#lvbBar [data-a="half"]'); s2 = bars()
@@ -108,6 +108,58 @@ def main():
         R("undo()"); pg.evaluate(O.WAIT_FRAME); O.redraw(pg, R)
         s = J(R, "({on:S.live.on,tc:S.tracks.map(t=>t.clips.map(c=>c.name)),song:S.live.song})")
         ok(s['on'] == 0 and s['tc'][0] == ['Song Lead', 'Short Lead'] and s['song'] is None, 'Undo of a Live step from the song view keeps the song clips in the song', s)
+        # ---- stage 2b: the 8 pads ----
+        click_sel('#clvTg [data-t="arr"]'); pg.wait_for_timeout(200)  # Live again
+        R("(()=>{const t=S.tracks[0];t.clips=[mkClip({name:'One',start:0,len:4,notes:[{p:60,s:0,l:1,v:100}]})];S.tracks[1].clips=[];S.tracks[2].clips=[];LVB_HOOKS.setLen(8);selC=t.clips[0].id;dirty=true})()"); O.redraw(pg, R)
+        s = J(R, "(()=>{const c=document.getElementById('lvbPad');return{c:!!c,disp:c&&c.style.display,G:LVB_HOOKS.grid(),pads:LVB_HOOKS.pads(),btn:document.querySelector('#lvbBar [data-a=\"pads\"]').classList.contains('on')}})()")
+        ok(s['c'] and s['disp'] != 'none' and s['pads'] and s['btn'], 'Live opens on the pads (one pad canvas, Pads lit)', s)
+        ok(s['G']['sb'] == 4 and s['G']['cnt'] == 8, '8 bars = 8 pads of 1 bar', s['G'])
+
+        def pad_pt(ti, k):
+            return J(R, f"(()=>{{const t=S.tracks[{ti}],i={ti},G=LVB_HOOKS.grid(),x=X0+(({k}+.5)*G.sb-V.x)*V.ppb,y=AY+TRY[i]-V.y+lgzTh(t)/2,a=arr.getBoundingClientRect(),z=ZOOM;return{{x:a.left+x*z,y:a.top+y*z}}}})()")
+
+        def px(ti, k):  # the pad's middle pixel on the pad canvas (alpha of the lit colour shows as brightness)
+            return J(R, f"(()=>{{const t=S.tracks[{ti}],i={ti},G=LVB_HOOKS.grid(),d=(window.devicePixelRatio||1)*ZOOM,x=X0+(({k}+.5)*G.sb-V.x)*V.ppb,y=AY+TRY[i]-V.y+lgzTh(t)/2;const p=document.getElementById('lvbPad').getContext('2d').getImageData(Math.round(x*d),Math.round(y*d),1,1).data;return[p[0],p[1],p[2],p[3]]}})()")
+        lit, dark = px(0, 0), px(0, 3)
+        ok(sum(lit[:3]) > sum(dark[:3]) + 60, 'a pad with music is lit, an empty one dark', {'lit': lit, 'empty': dark})
+        # tap an empty pad: the track's clip goes in
+        q = pad_pt(0, 2); pg.mouse.click(q['x'], q['y']); pg.evaluate(O.WAIT_FRAME)
+        c = J(R, "S.tracks[0].clips.map(c=>c.name+'@'+c.start+'+'+c.len)")
+        ok(c == ['One@0+4', 'One@8+4'], 'a tap on an empty pad puts the track\'s clip there', c)
+        # a shorter clip repeats inside the pad (2 slices); a 16-bar page has 2-bar pads
+        R("(()=>{const t=S.tracks[1];t.clips=[mkClip({name:'Half',start:0,len:2,notes:[{p:40,s:0,l:1,v:100}]})];selC=t.clips[0].id;dirty=true;drawArr()})()")
+        q = pad_pt(1, 5); pg.mouse.click(q['x'], q['y']); pg.evaluate(O.WAIT_FRAME)
+        c = J(R, "({c:S.tracks[1].clips.map(c=>c.start+'+'+c.len),n:lvbSegs(S.tracks[1],20,24).length})")
+        ok(c['c'] == ['0+2', '20+2', '22+2'] and c['n'] == 2, 'a 2-beat clip fills a 1-bar pad twice (2 slices)', c)
+        # tap a pad with music: it is emptied; a clip crossing its edge is split
+        R("(()=>{S.tracks[2].clips=[mkClip({name:'Long',start:0,len:12,notes:[{p:36,s:0,l:1,v:100},{p:36,s:6,l:1,v:100}]})];dirty=true})()"); O.redraw(pg, R)
+        q = pad_pt(2, 1); pg.mouse.click(q['x'], q['y']); pg.evaluate(O.WAIT_FRAME)
+        c = J(R, "S.tracks[2].clips.map(c=>c.start+'+'+c.len).sort()")
+        ok(c == ['0+4', '8+4'], 'a tap on a lit pad empties it (the long clip is split around it)', c)
+        R("undo()"); pg.evaluate(O.WAIT_FRAME)
+        ok(J(R, "S.tracks[2].clips.length") == 1, 'Undo brings it back')
+        # odd length: 3 bars = 6 pads of half a bar, the last two dark and inert
+        click_sel('#lvbBar [data-a="n3"]'); O.redraw(pg, R)
+        G = J(R, "LVB_HOOKS.grid()")
+        ok(G['cnt'] == 6 and G['sb'] == 2, '3 bars = 6 pads of half a bar', G)
+        n0 = J(R, "S.tracks[0].clips.length"); q = pad_pt(0, 7); pg.mouse.click(q['x'], q['y']); pg.evaluate(O.WAIT_FRAME)
+        ok(J(R, "S.tracks[0].clips.length") == n0, 'a pad past the page end does nothing')
+        if SHOT: pg.screenshot(path=os.path.join(SHOT, 'lvb-pads-3bars.png'))
+        # playing: only the playing column is redrawn, it ramps up; nothing when stopped
+        click_sel('#lvbBar [data-a="n8"]'); R("(()=>{S.tracks[0].clips=[mkClip({name:'Bar',start:0,len:4,notes:[{p:60,s:0,l:1,v:100}]}),mkClip({name:'Bar2',start:4,len:4,notes:[{p:60,s:0,l:1,v:100}]})];pos=0;dirty=true})()"); O.redraw(pg, R)
+        base = px(0, 1)
+        R("start()"); pg.wait_for_timeout(1500 + 500)  # 0.2 s lead + 1 bar (2 s) -> inside bar 2, about 1/4 to 1/2 through
+        a = J(R, "({b:curDisp(),k:LVB.pkp,n:LVB.n||0})"); p1 = px(0, 1); pg.wait_for_timeout(700); p2 = px(0, 1); b2 = J(R, "curDisp()")
+        if SHOT: pg.screenshot(path=os.path.join(SHOT, 'lvb-pads-playing.png'))
+        ok(a['k'] == int(a['b'] // 4), 'the playing column follows the playhead', a)
+        ok(abs(J(R, "V.x")) < .01, 'the page stays in place while playing (Follow is held off in Live)', J(R, "V.x"))
+        ok(sum(p2[:3]) > sum(p1[:3]) >= sum(base[:3]) - 5 or b2 < 4 or b2 >= 8, 'the playing pad gets brighter as the playhead passes', {'base': base, 'then': p1, 'later': p2, 'b2': b2})
+        R("stop()"); pg.wait_for_timeout(300); n1 = J(R, "LVB.n||0"); pg.wait_for_timeout(600)
+        ok(J(R, "LVB.n||0") == n1, 'stopped: no pad redraws', n1)
+        click_sel('#lvbBar [data-a="pads"]'); O.redraw(pg, R)
+        ok(J(R, "({p:LVB_HOOKS.pads(),d:document.getElementById('lvbPad').style.display})") == {'p': False, 'd': 'none'}, 'Pads off: the plain timeline')
+        click_sel('#lvbBar [data-a="pads"]')
+        click_sel('#clvTg [data-t="arr"]')
         R("UI.lvbX=false"); click_sel('#clvTg [data-t="arr"]')
         ok(J(R, "({v:CLV_HOOKS.view(),dock:document.body.classList.contains('clvDock'),on:S.live.on})") == {'v': 'clips', 'dock': True, 'on': 0}, 'UI.lvbX=false: Clips only is the loop dock again')
         click_sel('#clvTg [data-t="arr"]'); R("delete UI.lvbX;saveUI()")
