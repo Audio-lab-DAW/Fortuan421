@@ -14,3 +14,4 @@ v1.539 Map wave: thin lighter lines that repeated across the wave body (and scro
 1.714: Dials: the colour light of a dial on its screen edge is 35% more see-through, so the edge shape shows through.
 1.715: Light: every edge light from the light engine is 20% more see-through, so the shape of the edge shows through.
 1.716: Mixer: faders keep their sunk-in well in the Level meters view; the Mixer no longer opens with only one or two channels and an empty window; channels wake earlier and pictures draw at once when scrolling sideways.
+1.717: Modulated knobs and sliders stay where you set them and stay draggable; the modulation shows as a ring/band with a moving dot/line, and its end notch (or Cmd/Ctrl-drag) sets how far it reaches.
