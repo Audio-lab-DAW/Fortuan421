@@ -27,3 +27,4 @@ v1.621: Clips only now looks like the loop dock beside the arrangement (one row 
 v1.622: Drag mode menu (Overlap, No overlap, X-fade, Shuffle) shows a small line icon on every row, and the closed button shows the icon of the chosen mode
 v1.624: warp view stays open while you grab and move the arrangement or click beside the clip; only ✕ and Escape leave
 v1.625: Settings card (bottom left of Settings) shows the axolotl instead of the moving planets (4 looks, UI.sxaAx 1-4); the transport Settings mark can no longer be cut off at the bottom
+v1.626: Settings card axolotl about 15 % bigger, with open water between its feet and the name

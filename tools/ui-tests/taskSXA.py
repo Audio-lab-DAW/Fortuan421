@@ -111,7 +111,7 @@ with sync_playwright() as p:
                     inside = c['box'][0] >= c['card'][0] + M and c['box'][1] >= c['card'][1] + M and c['box'][2] <= c['card'][2] - M and c['box'][3] <= c['card'][3] - M
                     ok(inside, 'fitted axolotl inside the card with a margin: ' + t, c)
                     if v == 1:
-                        ok(c['box'][3] <= c['nameTop'] + 1, 'whole axolotl stays above the name: ' + t, c)
+                        ok(c['box'][3] <= c['nameTop'] - 10, 'whole axolotl stays above the name with at least 10 px of open space: ' + t, c)
                 else:
                     cov = c['pic'][0] <= c['card'][0] + 1.5 and c['pic'][1] <= c['card'][1] + 1.5 and c['pic'][2] >= c['card'][2] - 1.5 and c['pic'][3] >= c['card'][3] - 1.5  # inside the card's 1 px border
                     ok(cov, 'intended crop: the picture covers the card (no bare edge): ' + t, c)
