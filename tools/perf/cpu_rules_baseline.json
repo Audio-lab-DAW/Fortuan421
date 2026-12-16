@@ -2,12 +2,12 @@
  "counts": {
   "setInterval": 175,
   "requestAnimationFrame": 238,
-  "new canvas": 124,
+  "new canvas": 125,
   "MutationObserver": 64,
   "ResizeObserver": 63,
   "getComputedStyle": 128,
   "getBoundingClientRect": 537,
-  "box-shadow": 693,
+  "box-shadow": 694,
   "blur filter": 13,
   "backdrop-filter": 38,
   "mask-image": 40,
@@ -15,16 +15,9 @@
   "canvas shadowBlur": 96,
   "OfflineAudioContext": 25,
   "pixel read-back": 7,
-  "pixel upload": 28
+  "pixel upload": 29
  },
  "log": [
-  {
-   "when": "2026-12-14",
-   "why": "task MBS: two box-shadow:none that take the old Mixer group frame's shadows away (nothing new is painted)",
-   "diff": {
-    "box-shadow": 2
-   }
-  },
   {
    "when": "2026-12-14",
    "why": "task VE2: one MutationObserver keeps the control index (replaces ~48 whole-page [data-c] searches a frame while automation plays); the rAF replaces tgVolPaint's own frame when the index is on (same one frame, no search)",
@@ -327,6 +320,15 @@
    "why": "task QLV: Quantize window placement and drag, read only on open, drag and window resize (user events, no loop)",
    "diff": {
     "getBoundingClientRect": 4
+   }
+  },
+  {
+   "when": "2026-12-16",
+   "why": "TXR: Mixer/device texture options, one 256px canvas drawn once per picked option into blob tiles (no per-frame work); box-shadow is the existing grab-handle box",
+   "diff": {
+    "new canvas": 1,
+    "box-shadow": 1,
+    "pixel upload": 1
    }
   }
  ]
