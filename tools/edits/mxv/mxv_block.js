@@ -23,14 +23,25 @@ html body:not(.mxvOff) #mixWin>.fwh.mxvO .dacv,html body:not(.mxvOff) #mixWin>.f
 html body.fxmin:not(.mxvOff) #mixWin .dacw .dacv{transition:none}
 `;
 function mxvCss(){if(document.getElementById('mxvCss'))return;const st=document.createElement('style');st.id='mxvCss';st.textContent=MXV_CSS;document.head.appendChild(st)}
-/* the level in the stub (always visible), copied from DAC; called when the device level is painted or the slider moves */
-function mxvSync(){const s=document.querySelector('#mixWin .dacw .mxvS');if(!s)return;const o=s.querySelector('output'),t=DAC.has?Math.round(DAC.v*100)+'%':'fixed';if(o.textContent!==t)o.textContent=t;s.classList.toggle('off',!DAC.has);s.title=DAC.has?'Output volume of '+DAC.name+': click to set it':'Output volume: '+(DAC.name?DAC.name+' has a fixed level over USB':'no output device found')}
+/* the level in the stub, copied from DAC; without the output-device API (older shell, other OS) the panel is the app's own Master level instead */
+function mxvSync(){const s=document.querySelector('#mixWin .dacw .mxvS');if(!s)return;if(!DAC.ok){const f=document.querySelector('#mixWin .dacv.mxvF');if(f){const i=f.querySelector('input'),o=f.querySelector('output'),n=Math.round(SPEC_MASTER.n(S.master)*100);if(+i.value!==n&&document.activeElement!==i)i.value=n;o.textContent=SPEC_MASTER.f(S.master)}s.title='Master volume: click to set it';return}
+  const o=s.querySelector('output'),t=DAC.has?Math.round(DAC.v*100)+'%':'fixed';if(o.textContent!==t)o.textContent=t;s.classList.toggle('off',!DAC.has);s.title=DAC.has?'Output volume of '+DAC.name+': click to set it':'Output volume: '+(DAC.name?DAC.name+' has a fixed level over USB':'no output device found')}
 if(UI.mxvX===false)document.body.classList.add('mxvOff');
+/* the speaker button in the Mixer tab (always, in the native app and in the browser); click floats the panel above the Mixer */
+function mxvBtn(){try{if(UI.mxvX===false)return;mxvCss();const hd=document.querySelector('#mixWin>.fwh');if(!hd)return;let w=hd.querySelector('.dacw');
+  if(!w){w=document.createElement('span');w.className='dacw';hd.insertBefore(w,hd.firstChild)}
+  if(!DAC.ok&&!w.querySelector('.dacv')){w.insertAdjacentHTML('beforeend','<div class="dacv mxvF"><div class="dvh"><b>Master</b><output>–</output></div><input type="range" min="0" max="100" step="1" value="0" aria-label="Master volume"><small>this app</small></div>');
+    const i=w.querySelector('input');i.addEventListener('input',()=>{S.master=SPEC_MASTER.v(i.value/100);try{changed(false)}catch(e){}try{lkOut($('#mBtnV'),SPEC_MASTER.f(S.master))}catch(e){}mxvSync()});
+    i.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();i.value=clamp(+i.value+(e.deltaY<0?2:-2),0,100);i.dispatchEvent(new Event('input'))},{passive:false});i.addEventListener('dblclick',e=>e.stopPropagation())}
+  if(w.querySelector('.mxvS'))return;
+  w.insertAdjacentHTML('beforeend','<b class="mxvS" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M3.5 8v4h3l4.5 3.5v-11L6.5 8z"/><path d="M14 7.5a3.6 3.6 0 0 1 0 5M16.3 5.4a6.6 6.6 0 0 1 0 9.2"/></svg><output>–</output></b>');
+  const sp=w.querySelector('.mxvS');sp.addEventListener('click',e=>{e.stopPropagation();hd.classList.toggle('mxvO');mxvSync()});
+  if(!window._mxvC){window._mxvC=1;document.addEventListener('pointerdown',e=>{const h=document.querySelector('#mixWin>.fwh.mxvO');if(h&&!e.target.closest('#mixWin .dacw'))h.classList.remove('mxvO')},true);document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelector('#mixWin>.fwh.mxvO')?.classList.remove('mxvO')})}
+  const r2=w.querySelector('input');if(r2&&DAC.ok)r2.addEventListener('input',mxvSync);mxvSync()}catch(e){}}
 if(typeof DAC==='object'&&DAC.ok){
-  {const _m=dacMount;dacMount=function(){const r=_m.apply(this,arguments);try{if(UI.mxvX===false)return r;mxvCss();const w=document.querySelector('#mixWin .dacw');if(w&&!w.querySelector('.mxvS')){
-    w.insertAdjacentHTML('beforeend','<b class="mxvS" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M3.5 8v4h3l4.5 3.5v-11L6.5 8z"/><path d="M14 7.5a3.6 3.6 0 0 1 0 5M16.3 5.4a6.6 6.6 0 0 1 0 9.2"/></svg><output>–</output></b>');
-    const hd=w.closest('.fwh'),sp=w.querySelector('.mxvS');sp.addEventListener('click',e=>{e.stopPropagation();hd.classList.toggle('mxvO')});if(!window._mxvC){window._mxvC=1;document.addEventListener('pointerdown',e=>{const h=document.querySelector('#mixWin>.fwh.mxvO');if(h&&!e.target.closest('#mixWin .dacw'))h.classList.remove('mxvO')},true);document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelector('#mixWin>.fwh.mxvO')?.classList.remove('mxvO')})}
-    const r2=w.querySelector('input');if(r2)r2.addEventListener('input',mxvSync);mxvSync()}}catch(e){}return r}}
+  {const _m=dacMount;dacMount=function(){const r=_m.apply(this,arguments);mxvBtn();return r}}
   {const _p=dacPaint;dacPaint=function(){const r=_p.apply(this,arguments);try{mxvSync()}catch(e){}return r}}
+}else{
+  {const _r=renderMixer;renderMixer=function(){const r=_r.apply(this,arguments);mxvBtn();return r}}
 }
 /* ===== end of task MXV ===== */
