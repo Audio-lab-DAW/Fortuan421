@@ -97,6 +97,9 @@ with sync_playwright() as p:
   if shot: pg.screenshot(path=shot.replace('.png','-ghost.png'))
   pg.mouse.click(q['x'],q['y']);pg.wait_for_timeout(500)
   ck('click switches to the other clip and fits it',ev("PIC.c===__b&&PR.cid===__b.id")and .65<ev('__b.len*V.ppb/arrW')<.85)
+  tb=ev("[lgzTh(1),TRY[1]+lgzTh(1)-V.y]");r=ev("(()=>{const q=document.querySelector('#hdrin .rsz[data-ri=\"0\"]:not(.top)').getBoundingClientRect();return [q.left+q.width/2,q.top+q.height/2]})()")
+  pg.mouse.move(r[0],r[1]);pg.mouse.down();pg.mouse.move(r[0],r[1]+15);pg.mouse.move(r[0],r[1]+30);pg.mouse.up();pg.wait_for_timeout(300)
+  ta=ev("[lgzTh(1),TRY[1]+lgzTh(1)-V.y]");ck('top edge dragged down makes the track smaller, bottom stays %s %s'%(tb,ta),abs((tb[0]-ta[0])-30/ev('ZOOM'))<3 and abs(ta[1]-tb[1])<3)
   al=ev("(()=>{const b=$('#pr.pic>.prbar').getBoundingClientRect(),x=$('#prClose').getBoundingClientRect();return [(b.top+b.bottom)/2,(x.top+x.bottom)/2]})()")
   ck('the bar ✕ is lined up with the bar %s'%al,abs(al[0]-al[1])<2)
   # Window and back

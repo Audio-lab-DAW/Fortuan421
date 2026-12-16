@@ -40,4 +40,5 @@ v1.634: zoom in the warp view is the normal zoom (time and track height together
 v1.636: About window 10% smaller, smaller text, feature list moved down under the waterline
 1.637: piano roll in the clip: no Overview, zoom limits both ways, no fade dots on the edited clip
 1.638: piano roll in the clip: the top edge of its track resizes from the top
-1.639: piano roll Fold button (only rows with notes), in the clip and the window
+1.639: double-click an audio clip: it zooms in with a bar of edit buttons (stems, MIDI, slice, similar, edit audio, bounce, normalize, reverse, warp)
+1.640: piano roll Fold button (only rows with notes), in the clip and the window

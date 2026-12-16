@@ -85,10 +85,11 @@ addEventListener('pointerup',e=>{const d=PIC.dn;PIC.dn=null;if(!d||!PIC.on)retur
   if(d.sh){if(PIC.pick.has(d.c.id))PIC.pick.delete(d.c.id);else PIC.pick.add(d.c.id);picGhost();dirty=true;return}picEnter(d.t,d.c)},true);
 /* PIC 3 (Ilja 02:34): the track's own header handles resize only this track while it is open, the normal way round
    (bottom edge down = taller, top edge up = taller); the shared all-track drag would have changed V.th, which shrank it */
-addEventListener('pointerdown',e=>{if(!PIC.on||e.button!==0||!e.target.closest)return;const r=e.target.closest('#hdrin .rsz');if(!r)return;const i=+r.dataset.ri;if(S.tracks[i]!==PIC.t)return;
-  e.preventDefault();e.stopImmediatePropagation();PIC.rz={y:e.clientY,h:lgzTh(i),vy:V.y,top:r.classList.contains('top')};document.body.style.cursor='ns-resize'},true);
+addEventListener('pointerdown',e=>{if(!PIC.on||e.button!==0||!e.target.closest)return;const r=e.target.closest('#hdrin .rsz');if(!r)return;const ri=+r.dataset.ri,j=S.tracks.indexOf(PIC.t),top=r.classList.contains('top')&&ri===j||!r.classList.contains('top')&&ri===j-1;/* PIC 12 (Ilja 03:55): the line above the track (the upper track's bottom handle) is this track's top edge */
+  if(ri!==j&&!top)return;
+  e.preventDefault();e.stopImmediatePropagation();PIC.rz={y:e.clientY,h:lgzTh(j),vy:V.y,top};document.body.style.cursor='ns-resize'},true);
 addEventListener('pointermove',e=>{const R=PIC.rz;if(!R||!PIC.on||!R.hasOwnProperty('top'))return;const dy=(e.clientY-R.y)/(ZOOM||1),L=laneH>0?laneH:600;
-  const h=clamp(R.top?R.h-dy:R.h+dy,40,Math.max(120,L*1.5));PIC.hr=h/Math.max(1,V.th);try{layoutRows();renderHeaders();picHdr()}catch(er){}dirty=true},true);
+  const h=clamp(R.top?R.h-dy:R.h+dy,40,Math.max(120,L*1.5));PIC.hr=h/Math.max(1,V.th);if(R.top)V.y=Math.max(-L*.4,R.vy+(h-R.h));/* top edge follows the pointer, the bottom stays */try{layoutRows();renderHeaders();picHdr()}catch(er){}dirty=true},true);
 addEventListener('pointerup',()=>{if(PIC.rz&&PIC.rz.hasOwnProperty('top')){PIC.rz=null;document.body.style.cursor=''}},true);
 /* PIC 4 (Ilja 02:37): windows opened from the clip's floating bar (Generate, Voice, Quantize/Feel) stay on the screen: one check one frame
    after the click (no loop): if one runs off the bottom it goes above the bar, else it is pinned inside the screen and scrolls */
