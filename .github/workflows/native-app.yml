@@ -551,7 +551,8 @@ jobs:
     steps:
       - name: Tools on this Mac, Rosetta
         run: |
-          for d in /opt/homebrew/bin /usr/local/bin "$HOME/.cargo/bin"; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
+          # Homebrew's rustup (keg-only) comes last so it wins over Homebrew's own cargo: it has the x86_64 target (rustup default stable; rustup target add x86_64-apple-darwin)
+          for d in /opt/homebrew/bin /usr/local/bin "$HOME/.cargo/bin" /opt/homebrew/opt/rustup/bin; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
           rm -rf "$RUNNER_TEMP"/vst3sdk* "$RUNNER_TEMP/appdata"
           if arch -x86_64 /usr/bin/true 2>/dev/null; then echo "RUNX=1" >> "$GITHUB_ENV"; echo "Intel cross-build on the Mac mini, checks under Rosetta" >> "$GITHUB_STEP_SUMMARY"
           else echo "RUNX=0" >> "$GITHUB_ENV"; echo "::warning title=no Rosetta::the Intel programs are built but not run here (install Rosetta: softwareupdate --install-rosetta)"; fi
