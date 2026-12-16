@@ -5,29 +5,31 @@
    device name are a drawer behind the tab, slid out by CSS :hover (stub, tab or a 48 px strip to its left) with the bounce ease of
    the Mixer button. Dragging the slider keeps it open. Cost: CSS only (transform/opacity on a held layer), one text write in dacPaint;
    no loop, no timer, no observer. UI.mxvX=false = the old bar. Lightest (body.fxmin) has no slide.    16 Dec (Ilja): the always-visible stub (speaker + 38%) overlapped the Proxima channel and made the tab wider than the Master strip. It is now
-   hidden (display:none, JS keeps it in sync); the tab is only name, view and gear, and the drawer (name, slider and %) appears on hover. */
+   a small speaker button (icon only); pressing it floats the panel (name, slider, %) above the Mixer, outside click / Esc closes it. Hover did not work for Ilja. */
 const MXV_CSS=`
-html body:not(.mxvOff) #mixWin>.fwh .dacw{display:flex!important;flex:none;overflow:visible;position:static;align-items:center;width:0;min-width:0}
-html body:not(.mxvOff) #mixWin .dacw .mxvS{display:none;align-items:center;gap:4px;height:28px;padding:0 7px;box-sizing:border-box;border-radius:7px;font:var(--fw6) var(--fs1) var(--ffu);color:#e6e8ee;cursor:default;white-space:nowrap;min-width:52px;justify-content:center}
+html body:not(.mxvOff) #mixWin>.fwh .dacw{display:flex!important;flex:none;overflow:visible;position:static;align-items:center}
+html body:not(.mxvOff) #mixWin .dacw .mxvS{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 5px;box-sizing:border-box;border-radius:6px;font:var(--fw6) var(--fs1) var(--ffu);color:#e6e8ee;cursor:pointer;white-space:nowrap;min-width:26px;justify-content:center}
+html body:not(.mxvOff) #mixWin .dacw .mxvS output{display:none}
+html body:not(.mxvOff) #mixWin>.fwh.mxvO .dacw .mxvS{background:rgba(255,255,255,.14)}
 html body:not(.mxvOff) #mixWin .dacw .mxvS svg{width:14px;height:14px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 html body:not(.mxvOff) #mixWin .dacw .mxvS.off{color:#7d8292}
 html body:not(.mxvOff) #mixWin.fwin.fwin>.fwh{overflow:visible!important}
-html body:not(.mxvOff) #mixWin>.fwh::after{content:'';position:absolute;right:100%;top:0;width:48px;height:100%}
-html body:not(.mxvOff) #mixWin .dacw .dacv{position:absolute;right:calc(100% + 4px);top:0;height:34px!important;padding:0 12px!important;margin:0;
- background:rgb(var(--gtr2));border:1px solid rgba(255,255,255,.24);border-radius:10px;opacity:0;transform:translateX(46px);pointer-events:none;
+html body:not(.mxvOff) #mixWin .dacw .dacv{position:absolute;right:0;bottom:calc(100% + 8px);height:34px!important;padding:0 12px!important;margin:0;
+ background:rgb(var(--gtr2));border:1px solid rgba(255,255,255,.24);border-radius:10px;opacity:0;transform:translateY(8px);pointer-events:none;
  transition:transform .3s cubic-bezier(.34,1.56,.64,1),opacity .16s linear}
 html body:not(.mxvOff) #mixWin .dacw .dacv input{flex:none;width:110px}
 html body:not(.mxvOff) #mixWin .dacw .dacv small{max-width:140px}
-html body:not(.mxvOff) #mixWin>.fwh:hover .dacv,html body:not(.mxvOff) #mixWin>.fwh:has(.dacv input:active) .dacv{opacity:1;transform:none;pointer-events:auto}
+html body:not(.mxvOff) #mixWin>.fwh.mxvO .dacv,html body:not(.mxvOff) #mixWin>.fwh:has(.dacv input:active) .dacv{opacity:1;transform:none;pointer-events:auto}
 html body.fxmin:not(.mxvOff) #mixWin .dacw .dacv{transition:none}
 `;
 function mxvCss(){if(document.getElementById('mxvCss'))return;const st=document.createElement('style');st.id='mxvCss';st.textContent=MXV_CSS;document.head.appendChild(st)}
 /* the level in the stub (always visible), copied from DAC; called when the device level is painted or the slider moves */
-function mxvSync(){const s=document.querySelector('#mixWin .dacw .mxvS');if(!s)return;const o=s.querySelector('output'),t=DAC.has?Math.round(DAC.v*100)+'%':'fixed';if(o.textContent!==t)o.textContent=t;s.classList.toggle('off',!DAC.has);s.title=DAC.has?'Output volume of '+DAC.name+': move the mouse here to change it':'Output volume: '+(DAC.name?DAC.name+' has a fixed level over USB':'no output device found')}
+function mxvSync(){const s=document.querySelector('#mixWin .dacw .mxvS');if(!s)return;const o=s.querySelector('output'),t=DAC.has?Math.round(DAC.v*100)+'%':'fixed';if(o.textContent!==t)o.textContent=t;s.classList.toggle('off',!DAC.has);s.title=DAC.has?'Output volume of '+DAC.name+': click to set it':'Output volume: '+(DAC.name?DAC.name+' has a fixed level over USB':'no output device found')}
 if(UI.mxvX===false)document.body.classList.add('mxvOff');
 if(typeof DAC==='object'&&DAC.ok){
   {const _m=dacMount;dacMount=function(){const r=_m.apply(this,arguments);try{if(UI.mxvX===false)return r;mxvCss();const w=document.querySelector('#mixWin .dacw');if(w&&!w.querySelector('.mxvS')){
     w.insertAdjacentHTML('beforeend','<b class="mxvS" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M3.5 8v4h3l4.5 3.5v-11L6.5 8z"/><path d="M14 7.5a3.6 3.6 0 0 1 0 5M16.3 5.4a6.6 6.6 0 0 1 0 9.2"/></svg><output>–</output></b>');
+    const hd=w.closest('.fwh'),sp=w.querySelector('.mxvS');sp.addEventListener('click',e=>{e.stopPropagation();hd.classList.toggle('mxvO')});if(!window._mxvC){window._mxvC=1;document.addEventListener('pointerdown',e=>{const h=document.querySelector('#mixWin>.fwh.mxvO');if(h&&!e.target.closest('#mixWin .dacw'))h.classList.remove('mxvO')},true);document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelector('#mixWin>.fwh.mxvO')?.classList.remove('mxvO')})}
     const r2=w.querySelector('input');if(r2)r2.addEventListener('input',mxvSync);mxvSync()}}catch(e){}return r}}
   {const _p=dacPaint;dacPaint=function(){const r=_p.apply(this,arguments);try{mxvSync()}catch(e){}return r}}
 }
