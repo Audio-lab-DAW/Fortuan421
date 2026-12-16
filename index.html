@@ -1543,8 +1543,15 @@ body.prdrag,body.prdrag *{cursor:row-resize!important;user-select:none}
 #pr.float{overflow:visible!important;border:0!important;border-radius:10px 0 10px 10px!important;box-shadow:0 18px 54px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.35)!important;min-width:380px!important;min-height:200px!important}
 /* task PIC: the piano roll on the clip's row */
 #pr.pic{position:fixed!important;z-index:40;height:auto;display:block;overflow:visible!important;border:0!important;border-radius:0!important;transition:none!important;resize:none!important;background:transparent!important;box-shadow:none!important}
-#pr.pic>.cv{position:absolute;inset:0;border-radius:0 0 5px 0;overflow:hidden;border:1.5px solid var(--picC,#5a9bff);border-top:0;border-left:0}
-#pr.pic>.cv::after{content:'';position:absolute;top:0;bottom:0;left:var(--picF,-9px);border-left:1.5px solid var(--picC,#5a9bff);pointer-events:none}
+#pr.pic>.cv{position:absolute;inset:0;overflow:hidden;border:0}
+/* task PIP (Ilja 16 Dec): one rounded outline round the whole clip (header + body), keys stay outside it; sides cut off by the screen lose their edge */
+#pr.pic::before{content:'';position:absolute;left:var(--picF,0px);right:0;top:calc(-1*var(--picHd,18px));bottom:0;box-sizing:border-box;border:1.5px solid var(--picC,#5a9bff);border-radius:6px;pointer-events:none;z-index:2}
+#pr.pic.picNL::before{left:0;border-left-width:0;border-top-left-radius:0;border-bottom-left-radius:0}
+#pr.pic.picNR::before{border-right-width:0;border-top-right-radius:0;border-bottom-right-radius:0}
+#pr.pic.picNT::before{top:0;border-top-width:0;border-top-left-radius:0;border-top-right-radius:0}
+#pr.pic.picNB::before{border-bottom-width:0;border-bottom-left-radius:0;border-bottom-right-radius:0}
+#picPh{position:absolute;left:0;top:0;z-index:2;pointer-events:none;display:none}
+#pr.pic #ltPrPh{display:none!important}
 #pr.pic>.prbar{position:absolute;left:50%;top:calc(100% + 5px);bottom:auto;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;width:max-content;max-width:none;height:auto;padding:4px 6px;border-radius:16px;background:rgba(26,31,48,.94)!important;border:1px solid rgba(255,255,255,.12);font:500 11.5px Inter,Arial,sans-serif}
 #pr.pic.picUp>.prbar{top:0;bottom:auto;transform:translate(-50%,calc(-100% - var(--picHd,18px) - 4px))}
 #pr.pic.picUp #picWin{top:calc(-1*var(--picHd,18px) - 74px)}
@@ -1562,6 +1569,16 @@ body.prdrag,body.prdrag *{cursor:row-resize!important;user-select:none}
 #pr.pic #picWin:hover{background:rgba(60,70,100,.95)}
 #pr.pic #picWin svg{width:12px;height:12px}
 #picBack svg{width:16px;height:16px}
+#pr.pic>.prbar .prwin{display:flex!important;align-items:center;align-self:center;margin:0!important;padding:0!important;height:auto!important;position:static!important}
+#pr.pic #prClose{color:#ffd9d9!important;margin:0 0 0 4px!important;align-self:center;position:static!important;transform:none!important}
+#pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
+body.fxmin #pr.pic>.prbar{background:#1a1f30!important}
+#pr.pic #prvWvB,#pr.pic #prvWvP{display:none!important}
+#prFoldB{position:absolute;z-index:6;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:4px 4px 0 0;background:transparent;color:#8d93a0;font:600 10px Inter,Arial,sans-serif;letter-spacing:.02em;cursor:pointer}
+#prFoldB:hover{color:#dfe4ee;background:rgba(255,255,255,.06)}
+#prFoldB.on{color:#ffe39a;background:rgba(255,211,90,.16)}
+#pr.pic.picIn>.prbar{top:auto;bottom:8px}
+#pr.pic.picIn #picWin{top:calc(-1*var(--picHd,18px) - 26px)}
 #pr.pic>.prbar .prwin{display:flex!important;align-items:center;align-self:center;margin:0!important;padding:0!important;height:auto!important;position:static!important}
 #pr.pic #prClose{color:#ffd9d9!important;margin:0 0 0 4px!important;align-self:center;position:static!important;transform:none!important}
 #pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
@@ -9358,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.666',BUILD='16 December 2026';
+const VERSION='1.667',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -72164,7 +72181,7 @@ function picEnter(t,c){if(!picOk()||!t||!c||!c.notes||!picCvOk())return false;co
   picLoop(c);picFit();PIC.in=1;try{PIC.open(t,c)}finally{PIC.in=0}
   const el=$('#pr');el.classList.add('prnoanim','pic','prcmp');el.classList.remove('float','full');document.body.classList.remove('prfull');document.body.classList.add('picOn');
   picUI();try{el.style.setProperty('--picC',c.color||t.color||'#5a9bff');}catch(e){}picGhost();try{prAll()}catch(e){}try{picHdr()}catch(e){}try{changed(false)}catch(e){}dirty=true;return true}
-function picLeave(){if(!PIC.on)return;PIC.on=false;const el=$('#pr');el.classList.remove('pic','picUp','picIn');el.style.removeProperty('--picC');el.style.removeProperty('--picF');el.style.removeProperty('--picHd');PIC.fx=null;PIC.hd=null;document.body.classList.remove('picOn');
+function picLeave(){if(!PIC.on)return;PIC.on=false;PIC.xa=null;if(PIC.phe){PIC.phe.style.display='none';PIC.phv=0}const el=$('#pr');el.classList.remove('pic','picUp','picIn');el.style.removeProperty('--picC');el.style.removeProperty('--picF');el.style.removeProperty('--picHd');PIC.fx=null;PIC.hd=null;document.body.classList.remove('picOn');
   for(const k of['left','top','width','height','visibility'])el.style[k]='';if(PIC.gh){PR.ghost=PIC.gh.g;PR.ghostOff=PIC.gh.o;PIC.gh=null}
   PR.y-=PIC.cut;PIC.cut=0;if(PIC.rhS){PR.y=PR.y*PIC.rhS/PR.rh;PR.rh=PIC.rhS;PIC.rhS=0}PIC.th0=0;picLoop(null);const sv=PIC.sv;PIC.sv=null;PIC.c=null;PIC.t=null;PIC.pick.clear();PIC.pickA.clear();PIC.hu=0;PIC.hr=0;PIC.k='';
   if(sv){V.x=sv.x;V.ppb=sv.ppb;V.y=sv.y}try{layoutRows();renderHeaders();picHdr()}catch(e){}if(typeof UVT==='object')UVT.force=1;try{changed(false)}catch(e){}dirty=true}
@@ -72177,14 +72194,22 @@ function picSync(){if(!PIC.on)return;if(!PR.open){picLeave();return}picRebind();
      the left, so the clip's visible beats are spread over the room right of them */
   const G=clipGeom(i,c),top0=G.by,y0=Math.max(top0,AY),y1=Math.min(G.y+G.h,AY+laneH),cut=y0-top0;
   /* PIC 8 (Ilja 02:56): linked zoom changes the key height in the same proportion as the track (the same key stays at the top) */
-  if(!PIC.th0||Math.abs(PR.rh-PIC.rhL)>1e-6){PIC.th0=V.th;PIC.rh0=PR.rh}{const nr=clamp(PIC.rh0*V.th/PIC.th0,PR.fd?1.5:4,PR.fd?400:40);if(Math.abs(nr-PR.rh)>1e-6){PR.y=(PR.y-PIC.cut)*nr/PR.rh+PIC.cut;PR.rh=nr}PIC.rhL=PR.rh}
+  if(!PIC.th0||Math.abs(PR.rh-PIC.rhL)>1e-6){PIC.th0=V.th;PIC.rh0=PR.rh}{const nr=clamp(PIC.rh0*V.th/PIC.th0,4,40);if(Math.abs(nr-PR.rh)>1e-6){PR.y=(PR.y-PIC.cut)*nr/PR.rh+PIC.cut;PR.rh=nr}PIC.rhL=PR.rh}
   if(cut!==PIC.cut){PR.y+=cut-PIC.cut;PIC.cut=cut}
   /* PIC 7 (Ilja 02:47): the keys sit just outside the clip on the left; the notes inside use the arrangement's own scale, so they line up
      exactly with every other clip (once the clip start is scrolled off, the keys stay at the grid's left edge over the clip) */
   const xa=Math.max(X0,G.x-KEYW),xb=Math.min(X0+arrW,G.x+G.w);
   PR.ppb=V.ppb;PR.x=c.off+(xa+KEYW-G.x)/V.ppb;const hd=Math.round(G.by-G.y)+'px';if(PIC.hd!==hd){PIC.hd=hd;el.style.setProperty('--picHd',hd)}const fx=Math.round(G.x-xa);if(fx!==PIC.fx){PIC.fx=fx;el.style.setProperty('--picF',(fx>=KEYW?fx:-9)+'px')}
-  const L=PIC.r.left/z+xa,T=PIC.r.top/z+y0,W=xb-xa,H=y1-y0,vb=Math.min(AY+laneH,(PIC.vb-PIC.r.top)/z),nb=G.y+G.h+PICBAR>vb,dn=nb&&G.y-PICBAR-30>=AY,ins=nb&&!dn,k=[L,T,W,H,dn?1:ins?2:0].map(v=>Math.round(v)).join('|');
-  if(k!==PIC.k){PIC.k=k;if(H<60||W<KEYW+40)el.style.visibility='hidden';else{el.style.visibility='';el.style.left=Math.round(L)+'px';el.style.top=Math.round(T)+'px';el.style.width=Math.round(W)+'px';el.style.height=Math.round(H)+'px';el.classList.toggle('picUp',dn);el.classList.toggle('picIn',ins)}}}
+  const L=PIC.r.left/z+xa,T=PIC.r.top/z+y0,W=xb-xa,H=y1-y0,vb=Math.min(AY+laneH,(PIC.vb-PIC.r.top)/z),nb=G.y+G.h+PICBAR>vb,dn=nb&&G.y-PICBAR-30>=AY,ins=nb&&!dn,nl=fx<KEYW?1:0,nr=G.x+G.w>X0+arrW+1?1:0,nt=cut>0?1:0,nbm=G.y+G.h>y1+1?1:0,k=[L,T,W,H,dn?1:ins?2:0,nl,nr,nt,nbm].map(v=>Math.round(v)).join('|');PIC.xa=xa;PIC.W=W;PIC.H=H;
+  if(k!==PIC.k){PIC.k=k;if(H<60||W<KEYW+40)el.style.visibility='hidden';else{el.style.visibility='';el.style.left=Math.round(L)+'px';el.style.top=Math.round(T)+'px';el.style.width=Math.round(W)+'px';el.style.height=Math.round(H)+'px';el.classList.toggle('picUp',dn);el.classList.toggle('picIn',ins);el.classList.toggle('picNL',!!nl);el.classList.toggle('picNR',!!nr);el.classList.toggle('picNT',!!nt);el.classList.toggle('picNB',!!nbm);PIC.pk=''}}}
+/* task PIP (Ilja 16 Dec): the arrangement playhead lies under the fixed #pr; a thin line inside #pr (moved only when its place changes) shows it over the notes, not over the keys */
+{const _p=arrPH;arrPH=function(){const r=_p.apply(this,arguments);try{picPh()}catch(e){console.error('task PIP',e)}return r}}
+function picPh(){let e=PIC.phe;if(!PIC.on||!PR.open||PIC.xa==null){if(e&&PIC.phv){e.style.display='none';PIC.phv=0}return}
+  const el=document.getElementById('pr');if(!el)return;if(!e||!e.isConnected){e=PIC.phe=document.createElement('div');e.id='picPh';PIC.phv=0;PIC.pk='';el.appendChild(e)}
+  const P=phCfg(),rel=X0+(curDisp()-V.x)*V.ppb-PIC.xa,x=Math.round(rel*4)/4;
+  if(rel<KEYW-1||rel>PIC.W||el.style.visibility==='hidden'){if(PIC.phv){e.style.display='none';PIC.phv=0}return}
+  const k=P.c+'|'+P.w+'|'+Math.round(PIC.H)+'|'+x;if(k===PIC.pk&&PIC.phv)return;PIC.pk=k;
+  e.style.background=P.c;e.style.width=P.w+'px';e.style.height=Math.round(PIC.H)+'px';e.style.transform='translate3d('+x+'px,0,0)';if(!PIC.phv){e.style.display='block';PIC.phv=1}}
 /* PIC 15 (Ilja 04:18): the lowest point still in view: the devices panel and the transport cover the arrangement's bottom */
 function picVisBot(){let b=innerHeight;for(const id of['fx','tr','dockB']){const e=document.getElementById(id);if(!e||e.hidden)continue;const r=e.getBoundingClientRect();if(r.height>4&&r.width>40&&r.top>PIC.r.top+40&&r.top<b)b=r.top}return Math.min(b,PIC.r.bottom)}
 /* the separate Window button, the window's Back to clip button and the height handle (made once) */
@@ -72277,10 +72302,7 @@ function picFoldBtn(){let b=document.getElementById('prFoldB');const P=prc.paren
   if(!b){b=document.createElement('button');b.id='prFoldB';b.type='button';b.title='Fold: show only the rows that hold notes';b.setAttribute('aria-label','Fold');b.textContent='Fold';b.onclick=e=>{e.stopPropagation();picFoldSet(!UI.prFold)};P.appendChild(b)}
   if(b.parentElement!==P)P.appendChild(b);const L=prc.offsetLeft+'px',T=prc.offsetTop+'px';if(b.style.left!==L)b.style.left=L;if(b.style.top!==T)b.style.top=T;
   const W=KEYW+'px',H=Math.max(14,PRUL-2)+'px';if(b.style.width!==W)b.style.width=W;if(b.style.height!==H)b.style.height=H;b.classList.toggle('on',!!UI.prFold)}
-/* PIC 14 (Ilja 16 Dec): Fold squishes the rows so every used pitch fits in view at once, like Ableton, no scrolling; refits on every draw
-   (notes added/removed, window or clip resized). Plain arithmetic, no extra frames. */
-function picFoldFit(){if(!PR.fd||!PR.fd.p.length)return;const gh=prc.clientHeight-VELH-PRUL;if(gh<=0)return;const rh=Math.max(1.5,Math.min(400,gh/PR.fd.p.length));if(Math.abs(rh-PR.rh)>1e-4)PR.rh=rh;if(PR.y)PR.y=0}
-{const _d=drawPR;drawPR=function(){try{picFoldCalc();picFoldFit()}catch(e){}return _d.apply(this,arguments)}}
+{const _d=drawPR;drawPR=function(){try{picFoldCalc()}catch(e){}return _d.apply(this,arguments)}}
 {const _b=prvBtns;prvBtns=function(){const r=_b.apply(this,arguments);try{picFoldBtn()}catch(e){}return r}}
 window.PIC_HOOKS={state:()=>({on:PIC.on,cid:PIC.c&&PIC.c.id,tid:PIC.t&&PIC.t.id,pick:[...PIC.pick],host:picHost(),k:PIC.k,cut:PIC.cut}),enter:picEnter,leave:()=>{if(PIC.on)closePR()}};
 /* ===== end task PIC ===== */
