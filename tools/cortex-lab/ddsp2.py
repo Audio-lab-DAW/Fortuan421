@@ -166,10 +166,13 @@ def wave_tables(coef):
 
 def phase(f0, sr, hop, phase0=None):
     f = upsample(f0[..., None], hop)[..., 0]
-    phi = torch.cumsum(2 * math.pi * f.double() / sr, 1)
+    # task CXB: Apple's GPU (MPS) has no float64, so the phase sums on the CPU in float64 and comes back as float32
+    mps = f.device.type == 'mps'
+    phi = torch.cumsum(2 * math.pi * (f.cpu() if mps else f).double() / sr, 1)
     if phase0 is not None:
-        phi = phi + phase0[:, None]
-    return torch.remainder(phi, 2 * math.pi)
+        phi = phi + phase0[:, None].to(phi.device, phi.dtype)
+    phi = torch.remainder(phi, 2 * math.pi)
+    return phi.float().to(f.device) if mps else phi
 
 
 def wavetable_synth(tables, phi, hop):
