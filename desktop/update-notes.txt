@@ -80,3 +80,4 @@ v1.662: piano roll selection light reaches about 40% further, same brightness
 1.681: Mixer: drag the right edge of any channel to make that channel wider or thinner (double-click the edge: normal width); saved with the song
 1.682: Mixer tab: the output volume (speaker and %) is hidden until you hover the tab; the tab is now narrower than the Master strip so it no longer covers channels
 1.683: Settings: an X at the top right closes the window; the top read-outs (Engine, Buffer, Out...) have room around their values and cut long names with ... (full name on hover); the axolotl card is taller and less rounded, with more water and light rays above the water line
+1.684: Mixer: every channel shows its track icon; a group and its channels share one tinted background with a folder tab (group icon + name) and a bridge over their tops, group channel thinner
