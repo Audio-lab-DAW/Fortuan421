@@ -9358,7 +9358,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.660',BUILD='16 December 2026';
+const VERSION='1.661',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -68486,7 +68486,7 @@ function lvaDress(){const w=document.getElementById('aip');if(!w||w.dataset.lva)
   '#aip>.aih,#aip>.asset,#aip>.aim,#aip>.aiq,#aip>.aif{position:relative;z-index:1}'+
   /* text over a picture (Ilja, 14 Dec): a solid panel, the picture kept under a tone ceiling and away from the copy, solid message bubbles as the local scrim */
   '#aip{background:#101116}#aip .aib.a{background:#1c1f28;border:1px solid rgba(255,255,255,.05)}'+
-  '#aip .aih .aiaxm{color:#c9cfff;flex:none}';document.head.appendChild(st)}
+  '#aip .aih .aiaxm{color:#c9cfff;flex:none}#aip .aih [data-asset]{flex:none;width:32px;height:30px;min-height:30px;padding:0;font-size:19px;line-height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px}';document.head.appendChild(st)}
 try{lvaBtn()}catch(e){}
 /* ===== end task LVA ===== */
 /* ===== task SDL (12 Dec 2026, Ilja): short names in the mixer's effects rack, and the Sample Delay device =====
