@@ -7,7 +7,7 @@
 function pnfHit(a,x0,x1){if(!a||x1<=x0)return false;for(let i=0;i<a.length;i+=2)if(a[i]<x1&&a[i+1]>x0)return true;return false}
 function pnfLitIdx(){const L=PRVL.r;PNF.lr=L;let sig=PR.x+'|'+PR.y+'|'+PR.ppb+'|'+PR.rh+'|'+DSP1.rev+'|'+L.length;for(const q of L)sig+='|'+q[0]+','+q[1]+','+q[2];if(sig===PNF.ls)return;PNF.ls=sig;PNF.lc=new Map();
   const rows=PNF.rows={},o=prClip();if(!o)return;for(const n of o.c.notes){if(n.m)continue;const x=KEYW+(n.s-PR.x)*PR.ppb;(rows[n.p]||(rows[n.p]=[])).push(x,x+Math.max(3,n.l*PR.ppb-1))}}
-function pnfLitCalc(x,y,nw){const rh=PR.rh,D=Math.max(300,rh*16),S=Math.max(70,rh*4),rows=PNF.rows,rp=Math.round(127-(y-PRUL+PR.y)/rh),rx0=x,rx1=x+nw,ry0=y+1,ry1=y+rh-1,own=rows[rp];
+function pnfLitCalc(x,y,nw){const rh=PR.rh,D=Math.max(420,rh*22),S=Math.max(98,rh*5.6),rows=PNF.rows,rp=Math.round(127-(y-PRUL+PR.y)/rh),rx0=x,rx1=x+nw,ry0=y+1,ry1=y+rh-1,own=rows[rp];
   let T=0,B=0,L=0,R=0,tc=0,bc=0;
   for(const[sx,sy,sw] of PRVL.r){const lx0=sx,lx1=sx+sw,ly0=sy+1,ly1=sy+rh-1,dx=Math.max(0,lx0-rx1,rx0-lx1),dy=Math.max(0,ly0-ry1,ry0-ly1),d=Math.hypot(dx,dy);if(d>=D||d===0)continue;
     const lp=Math.round(127-(sy-PRUL+PR.y)/rh),lcx=sx+sw/2,qx=Math.max(rx0,Math.min(rx1,lcx)),ax=Math.max(lx0,Math.min(lx1,qx));
