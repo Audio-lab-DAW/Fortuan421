@@ -27,7 +27,7 @@ with sync_playwright() as p:
         pg.select_option('#feelP select[data-qzm]','t'); assert R("PQZ.o.mod")=='t'
         pg.select_option('#feelP select[data-qzg]','0'); assert R("PQZ.o.g")==0
         assert 'Keep strum' in pg.inner_text('#feelP')
-        # live selection (Ilja 08:17): the preview and the counts follow a new selection at once
+        # live selection (Ilja 08:17): the preview and the counts follow a new selection at once; task QLV: quantize is live, the first notes keep theirs
         R("(()=>{pqzRestore();const ns=prClip().c.notes;window._q0=ns.map(n=>n.s);ns.forEach((n,i)=>n.sel=i<10)})()"); pg.keyboard.press('Shift'); pg.wait_for_timeout(150)
         assert '10 selected' in pg.inner_text('#feelP .qzwSt'), pg.inner_text('#feelP .qzwSt')
         pg.select_option('#feelP select[data-qzg]','0.25'); pg.wait_for_timeout(150)
@@ -36,7 +36,7 @@ with sync_playwright() as p:
         R("prClip().c.notes.forEach((n,i)=>n.sel=i>=20&&i<30)"); sc=pg.evaluate("()=>QZW_HOOKS.info().sel")
         bx=pg.evaluate("()=>{const r=document.getElementById('prc').getBoundingClientRect();return [r.left,r.top]}"); pg.mouse.move(bx[0]+5,bx[1]+5); pg.mouse.down(button='right'); pg.mouse.up(button='right'); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
         R("prClip().c.notes.forEach((n,i)=>n.sel=i>=20&&i<30)"); pg.keyboard.press('Shift'); pg.wait_for_timeout(200)
-        print('live selection', mv(0,10), mv(20,30), pg.inner_text('#feelP .qzwSt')); assert mv(0,10)==0 and mv(20,30)>0 and '10 selected' in pg.inner_text('#feelP .qzwSt') and pg.evaluate("()=>QZW_HOOKS.info().sel")>sc
+        print('live selection', mv(0,10), mv(20,30), pg.inner_text('#feelP .qzwSt')); assert mv(0,10)>0 and mv(20,30)>0 and '10 selected' in pg.inner_text('#feelP .qzwSt') and pg.evaluate("()=>QZW_HOOKS.info().sel")>sc
         R("pqzRestore();prClip().c.notes.forEach(n=>n.sel=false)"); pg.keyboard.press('Shift'); pg.wait_for_timeout(100); assert '40 notes' in pg.inner_text('#feelP .qzwSt')
         # the only lamp in the window is the record switch
         lit=pg.evaluate("()=>{const P=document.getElementById('feelP');return [...P.querySelectorAll('button')].filter(b=>b.matches(QZW_HOOKS.info().lit)).length}"); assert lit==2,lit
