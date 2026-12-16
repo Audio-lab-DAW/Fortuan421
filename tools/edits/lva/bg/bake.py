@@ -1,6 +1,6 @@
 import numpy as np, json, sys
 from PIL import Image, ImageFilter
-W=Image.open('/mnt/project-files/axolotl/v6/waterline-gold-round24.jpg').convert('RGB')
+W=Image.open('/mnt/project-files/axolotl/v6/waterline-gold-round27-A-fade.jpg').convert('RGB')
 H=Image.open('/mnt/project-files/axolotl/v5/hero-yellow-nose-transparent.png').convert('RGBA')
 TINT=(206,214,232)
 def smooth(x,a,b): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
@@ -38,7 +38,7 @@ wh=bake('A',W,(1000,270,1640,960),560,floor=.13,fade=(.2,.1,0,0)); add('A','A  G
 # B face, large, half off the right edge
 wh=bake('B',W,(640,400,1560,1237),620,fade=(.2,0,0,.12)); add('B','B  Face, half off frame','large face, cut by the right edge and the bottom',wh,'left:40px;bottom:-150px')
 # C water line across the panel
-wh=bake('C',W,(660,0,1500,1237),380,floor=.2,peak=.36,fade=(.3,0,.05,0)); add('C','C  Water line','the surface across the panel, rays above, head below, the tail ending at the top of the suggestions',wh,'left:0;bottom:86px')
+wh=bake('C',W,(660,0,1500,1237),380,floor=.15,gamma=.95,peak=.46,fade=(.3,0,.05,0)); add('C','C  Water line','the surface across the panel, rays above, head below, the tail ending at the top of the suggestions',wh,'left:0;bottom:86px')
 # D peek: eyes over the message box
 wh=bake('D',W,(560,280,1480,640),440,fade=(.3,.12,0,.12)); add('D','D  Peek over the message box','only eyes, forehead and gill tips above the suggestions',wh,'left:-30px;bottom:86px')
 # E tail (older blue model)
