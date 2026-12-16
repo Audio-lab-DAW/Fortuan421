@@ -189,6 +189,11 @@ with sync_playwright() as p:
   pg.mouse.move(sx(xb(r['og']+6)),ym);pg.mouse.down();pg.mouse.move(sx(xb(r['og']+6.5)),ym,steps=6);pg.mouse.up();pg.wait_for_timeout(300)
   ck('stage 19: dragging one picked marker slides all three',ev("JSON.stringify(WZ.c.warp.pts.map(q=>+q.b.toFixed(2)))")=='[0,2,4.5,6.5,8.5,10,16]')
   ev("WZ.sel.clear();UI.wzSnap=''")
+  # stage 23: grabbing the arrangement or clicking beside the clip keeps the warp view open; Escape leaves
+  r=geo();sx=lambda x:r['rx']+x*r['z'];G=r['G'];y0=r['ry']+(G['y']+G['h']+30)*r['z'];v0=ev("V.x")
+  pg.mouse.move(sx(G['x']+150),y0);pg.mouse.down();pg.mouse.move(sx(G['x']+300),y0,steps=8);pg.mouse.up();pg.wait_for_timeout(300)
+  ck('stage 23: a grab below the clip moves the arrangement, warp stays open',ev("WZ.on")and abs(ev("V.x")-v0)>1)
+  r=geo();G=r['G'];pg.mouse.click(sx(G['x']+G['w']+20),r['ry']+(G['y']+G['h']/2)*r['z']);pg.wait_for_timeout(300);ck('stage 23: a click beside the clip keeps warp open',ev("WZ.on"))
   # stage 22: with slider markers on and the slider closed the button keeps "Hit markers · NN%", unlit
   ev("(()=>{const c=WZ.c;c.warp.on=true;c.warp.pts=warpDefault(c);c.warp.hf=0;c.warp.hfb=[];changed(false)})()");pg.wait_for_timeout(400);ev("wzBarAct('hits')");pg.wait_for_timeout(500);ev("wzHpClose();WZ.bk='';wzBarPaint()")
   h=ev("(()=>{const h=WZ.bar.querySelector('[data-wz=hits]');return JSON.stringify([h.textContent,h.classList.contains('wfxGlow')])})()")

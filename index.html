@@ -9273,7 +9273,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.623',BUILD='16 December 2026';
+const VERSION='1.624',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -71745,6 +71745,18 @@ function wfxHitsSet(c){const w=c&&c.warp;return !!(w&&w.on&&w.hf&&((Array.isArra
 wfxHitsBtn=function(h,c){const on=wfxHpOn(),t=on||wfxHitsSet(c)?wfxHitsLabel(c):'Find Hit Markers';if(h.textContent!==t)h.textContent=t;h.classList.toggle('wfxGlow',on);
   h.title=on?'Set the Sensitivity below: the markers follow it. Click again to turn hit markers off.':wfxHitsSet(c)?'Hit markers are on. Click to change the Sensitivity.':'Put a warp marker on every hit and open the Sensitivity slider'};
 {const _p=wzBarPaint;wzBarPaint=function(){const r=_p.apply(this,arguments);try{const b=WZ.bar,c=WZ.c;if(b&&c&&UI.wfxX!==false){const h=b.querySelector('[data-wz="hits"]');if(h)wfxHitsBtn(h,c)}}catch(e){}return r}}
+/* task WFX stage 23 (Ilja 16 Dec 2026, 01:52): "When you're in warp mode and you want to move around by grabbing the arrangement, it goes out of warp. So it
+   should stay in warp unless you press the X button or you press escape." Measured: a press beside the warped clip (on its own row, left or right of it)
+   went through wzSide and closed the view when it found no audio clip there. Now a press on empty space keeps the view open (grab and move as usual);
+   a press on another audio clip still switches to it. Only ✕ and Escape (or the warp key) leave. Off: UI.wfxX=false. */
+{const _s=wzSide;wzSide=function(e,x,y){if(UI.wfxX===false)return _s.apply(this,arguments);const s=x<WZ.xa?'L':'R',v=WZ[s];let H=null;if(v&&!WZ.id){const sv={x:V.x,ppb:V.ppb};V.x=v.x;V.ppb=v.ppb;WZ.inSide=1;try{H=arrHit(x,y)}finally{V.x=sv.x;V.ppb=sv.ppb;WZ.inSide=0}}else{try{H=arrHit(x,y)}catch(er){}}
+  if(H&&H.c&&H.c!==WZ.c&&!H.c.notes&&H.c.buf){wzEnter(H.c);dirty=true;return}if(e&&e.clientX!=null)WFX.pan={x0:e.clientX,y0:e.clientY,vx:V.x,vy:V.y}}}
+/* a grab beside the clip moves the arrangement like everywhere else, warp view open */
+addEventListener('pointermove',e=>{const P=WFX.pan;if(!P)return;if(!(e.buttons&1)){WFX.pan=null;return}const z=ZOOM||1;V.x=P.vx-(e.clientX-P.x0)/z/V.ppb;V.y=Math.max(0,P.vy-(e.clientY-P.y0)/z);WZ.vx=V.x;WZ.pm=V.ppb;try{const c=WZ.c,i=wzTrackOf(c);if(i>=0){const G=clipGeom(i,c);WZ.xa=G.x;WZ.xb=G.x+G.w;if(WZ.sv){WZ.sv.x=V.x;WZ.sv.ppb=V.ppb}}}catch(er){}try{clampV()}catch(er){}UVT&&(UVT.force=1);dirty=true;e.stopImmediatePropagation()},true);
+addEventListener('pointerup',()=>{WFX.pan=null},true);
+/* the fitted warp view no longer snaps the scroll back to the clip: moving the arrangement is kept, the clip's edges follow */
+{const _cv=clampV;clampV=function(){if(UI.wfxX!==false&&WZ.on&&WZ.id&&!WZ.inSide&&WZ.c&&Math.abs(arrW-WZ.aw)<=.5&&WZ.cs===WZ.c.start+'|'+WZ.c.len){WZ.vx=V.x;WZ.pm=V.ppb;if(WZ.sv){WZ.sv.x=V.x;WZ.sv.ppb=V.ppb}
+  const r=_cv.apply(this,arguments);try{const c=WZ.c,i=wzTrackOf(c);if(i>=0){const G=clipGeom(i,c);WZ.xa=G.x;WZ.xb=G.x+G.w}}catch(e){}return r}return _cv.apply(this,arguments)}}
 /* task WFX stage 7 (Ilja 15 Dec 2026, 20:56-21:11; audit docs/warp/warp-repeats-audit.md, PR 798). A chain of repeats (task CRP) and
    linked copies (task LK) are ONE warp unit: one set of markers, one draft, one render, one view. wrpUnit(c) = the link for a linked
    audio clip, else the clip id. Fixes: the live drag preview shows on every repeat (C1), a click on another repeat inside the warp view
