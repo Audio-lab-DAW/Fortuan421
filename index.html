@@ -7665,7 +7665,7 @@ function mabTog(t){const q=CSS.escape(String(t.id));for(const r of document.quer
   try{ltMonPaint()}catch(e){}dirty=true}
 /* task MAB 3: an effect switched on or off: the sound path at once, the device and its Mixer slot greyed in place (old: every header, the Mixer and the devices panel rebuilt) */
 function mabFx(f,old){if(UI.mabLite===false){old();return}changed(false);try{syncGraph()}catch(e){console.error('AudioLab effect power',e)}const q=CSS.escape(String(f.id));
-  for(const d of document.querySelectorAll('#fxin .dev[data-d="fx"][data-id="'+q+'"],#mixWin .slot[data-fid="'+q+'"]'))d.classList.toggle('off',!f.on);try{cabSoon()}catch(e){}dirty=true}
+  for(const d of document.querySelectorAll('#fxin .dev[data-d="fx"][data-id="'+q+'"],#mixWin .slot[data-fid="'+q+'"]')){d.classList.toggle('off',!f.on);if(window.krwOffSync)krwOffSync(d)}try{cabSoon()}catch(e){}dirty=true}
 function mabLite(){changed(false);try{syncGraph()}catch(e){console.error('AudioLab A/B',e)}
   const ids=['mx:master','hp:master','fx:vol','fx:pan'];for(const t of S.tracks)ids.push('mx:'+t.id+':vol','mx:'+t.id+':pan','hd:'+t.id,'hp:'+t.id);
   for(const id of ids)try{paintSel(id)}catch(e){}try{lkOut($('#mBtnV'),SPEC_MASTER.f(S.master))}catch(e){}try{mxNums()}catch(e){}try{pr3MsPaint()}catch(e){}}
@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.700',BUILD='16 December 2026';
+const VERSION='1.701',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -40993,7 +40993,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
           const orc=op.getBoundingClientRect(),H=orc.height/ks,fs=parseFloat(getComputedStyle(op).fontSize)||11,fb=Y(orc.bottom)-((H-fs)/2+fs*.2)-(k._krwV||0);gb=Math.max(gb,fb);gt=Math.min(gt,fb-.72*fs);V.push([o,fb,(H-fs)/2+fs*.2]);
           const vr=v.getBoundingClientRect(),s0=k._krwSc||1,c0=Y((vr.top+vr.bottom)/2)-(k._krwY||0);
           let t=1e9,u=-1e9;for(const c of v.children){const r=c.getBoundingClientRect();if(r.width+r.height>0){t=Math.min(t,r.top);u=Math.max(u,r.bottom)}}
-          if(t<u){const y0=k._krwY||0,m=(Y(t)+Y(u))/2-y0;ih=Math.max(ih,(Y(u)-Y(t))/s0);C.push([o,c0+(m-c0)/s0,c0])}}
+          if(t<u){const y0=k._krwY||0,m=(Y(t)+Y(u))/2-y0;ih=Math.max(ih,(Y(u)-Y(t))/s0);C.push([o,c0+(m-c0)/s0,c0])}/* task KRD: ink width and centre (container pixels) and the figures' width, for a screen sized by its content */{let l=1e9,r=-1e9;for(const c of v.children){const q=c.getBoundingClientRect();if(q.width+q.height>0){l=Math.min(l,q.left);r=Math.max(r,q.right)}}const kl=k.getBoundingClientRect().left,rg=document.createRange();rg.selectNodeContents(op);const tr=rg.getBoundingClientRect();o.kw=l<r?{w:(r-l)/ks/s0,c:o.x+((l+r)/2-kl)/ks}:null;o.tw=tr.width/ks}}
         const B=(ri+1<rows.length?rows[ri+1].t-R.m[0].y-1:ch-R.m[0].y)-.5,lh=lb-lt,gh=gb-gt,
           fix=3+lh+3+2*(KRWL+1)+2+gh+2*(KRWL+1.5)+1,ex0=Math.max(0,Math.min(KRWR,(B-fix-.8*ih)/4)),
           /* Ilja (01:58): the numbers stay where they were; the labels go 3 px higher with more room under them; the rings are bigger (110 %),
@@ -41002,12 +41002,14 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
           /* one screen (Ilja 15 Dec 05:40): the values stay where they are; the line between dials and values sits 2.5 px above the figures, so the dials
              get the room the second screen's walls took (up to 1.3 x). 2 px of free space above the ring, inside the top wall. */
           dv=one?vc-gh/2-2.5:vt2-2,db=one?dv:vt2-2,dh=db-dt,
-          pt=one?KRWL+2:KRWL+.5+1,pb=one?2:KRWL+.5+2/* Ilja 02:18: 1 px more room above the ring, 2 px below */,sc=ih?Math.max(one?.72:.8,Math.min(one?1.17:1.1,(dh-pt-pb)/ih*(one?.9:1))):1/* Ilja 15 Dec 06:17: 10 % smaller than the first one-screen version (a guess) */,cc=(dt+pt+db-pb)/2+.5;
-        if(C.length===R.m.length){g.d={y:+dt.toFixed(2),h:+dh.toFixed(2)};g.v={y:+vt2.toFixed(2),h:+vh.toFixed(2)};if(one){g.one=1;g.d.h=+(vt2+vh-dt).toFixed(2);g.dl=+(dv-dt).toFixed(2)}const set=(k,key,cssv,y)=>{y=+y.toFixed(2);if(k[key]!==y){k[key]=y;k.style.setProperty(cssv,y+(cssv==='--krwS'?'':'px'))}};
+          pt=one?KRWL+2:KRWL+.5+1,pb=one?2:KRWL+.5+2/* Ilja 02:18: 1 px more room above the ring, 2 px below */,sc=ih?Math.max(one?.72:.8,Math.min(one?1.3:1.1,(dh-pt-pb)/ih*(one?.98:1))):1/* Ilja 15 Dec 06:17: 10 % smaller than the first one-screen version (a guess) */,cc=(dt+pt+db-pb)/2+.5;
+        g.sc=sc;if(C.length===R.m.length){g.d={y:+dt.toFixed(2),h:+dh.toFixed(2)};g.v={y:+vt2.toFixed(2),h:+vh.toFixed(2)};if(one){g.one=1;g.d.h=+(vt2+vh-dt).toFixed(2);g.dl=+(dv-dt).toFixed(2)}const set=(k,key,cssv,y)=>{y=+y.toFixed(2);if(k[key]!==y){k[key]=y;k.style.setProperty(cssv,y+(cssv==='--krwS'?'':'px'))}};
           for(const [o,m,c0] of C){set(o.k,'_krwSc','--krwS',sc);set(o.k,'_krwY','--krwY',cc-(c0+sc*(m-c0)))}
-          for(const [o,f,tb] of V){set(o.k,'_krwV','--krwV',vc-(f-gh/2)-1/* Ilja 02:27: a pixel higher, room for the ticks */);set(o.k,'_krwTb','--krwTb',tb)}
+          for(const [o,f,tb] of V){set(o.k,'_krwV','--krwV',vc-(f-gh/2)-2.5/* Ilja 02:27: a pixel higher, room for the ticks; Ilja 16 Dec: 1.5 px more (task KRD) */);set(o.k,'_krwTb','--krwTb',tb)}
           for(const [o,f] of L)set(o.k,'_krwL','--krwL',lh-f+1/* Ilja 02:27: a pixel lower, more room under the screens above */)}}
-      return g});
+      /* task KRD (Ilja 16 Dec): a screen per dial, as wide as what it shows (ring, figures, 52 px ticks) + 7 px each side, centred on the ring */
+      if(g.d&&R.m.every(o=>o.kw)){return R.m.map(o=>{const hw=Math.min(Math.max(o.kw.w*g.sc,o.tw,52)/2+7,o.kw.c,cw-o.kw.c,...R.m.filter(q=>q!==o).map(q=>Math.abs(q.kw.c-o.kw.c)/2-1)),w=Math.round(hw*2),x=Math.round(o.kw.c-w/2);return{...g,m:[o],x,w,dl:0}})}
+      return [g]}).flat();
     plan.push({p,geo});sig+=geo.map(g=>g.x+','+g.y+','+g.w+','+g.h+'/'+g.m.length+(g.d?'s'+g.d.y+','+g.d.h+','+g.v.y+','+g.v.h+(g.one?'o':''):'')).join(';')+'|'}
   /* the dial grids and the dials too: a grid can reflow (4 to 5 dials a row) without the device changing size (Kick designer, 21:43), and
      a dial that grows (its value font arriving) moves the rows of a spaced-out grid (Hat designer). The observer only fires on a size change. */
@@ -41040,7 +41042,7 @@ function krwZ(k){const d=k.closest('.dev')||k,w=d.offsetWidth;return w?d.getBoun
 /* Ilja (14 Dec 23:57): the whole screen gives light, so every lit thing on it is a lamp of its own and the wall shows what is next to it: the
    label's light on the top wall, the value's on the bottom wall, the arc's colour on all of them from further away (the engine mixes them by
    distance). The label and the value are steady, dim, in their own ink; the arc follows the dial's value. */
-function krwMk(k,cls,row){let l=k.querySelector(':scope>i.'+cls);if(!l){l=document.createElement('i');l.className='krwLp '+cls;l.setAttribute('aria-hidden','true');k.append(l)}l._krwR=row;return l}
+function krwMk(k,cls,row){let l=k.querySelector(':scope>i.'+cls);if(!l){l=document.createElement('i');l.className='krwLp '+cls;l.setAttribute('aria-hidden','true');k.append(l)}l._krwR=row;if(cls==='krwLo'&&!l.dataset.lspLive)l.dataset.lspLive='krw'+(++KRW.n)/* task KRD: the figures' light follows the value */;return l}
 function krwBox(l,x,y,w,h){const s=l.style;s.left=Math.round(x)+'px';s.top=Math.round(y)+'px';s.width=Math.max(4,Math.round(w))+'px';s.height=Math.max(4,Math.round(h))+'px'}
 /* a clip that keeps two bands of an element (one along it, the wall, and the element itself), joined by a hair-thin bridge 20 px outside it;
    bands are [from,to] in the element's own pixels, down the element (side 0) or across it (side 1); w is the element's size the other way */
@@ -41057,7 +41059,7 @@ function krwLamp(k,row,vrow,sp2){if(!k.querySelector(':scope>svg'))return;const 
    RR=row&&row.isConnected?yy(row):null,RV=vrow&&vrow.isConnected?yy(vrow):RR,two=!!sp2,
    t0=sp?sp.offsetTop+sp.offsetHeight:0,t1=op?op.offsetTop:k.offsetHeight,txt=(e,pw)=>{const w=Math.min(e.offsetWidth,W-4,(e.textContent||'').trim().length*pw+4);return[(W-w)/2,e.offsetTop+2,w,e.offsetHeight-4]};
   /* the arc: the round area between the label and the value; its strength is the dial's value */
-  const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const d=Math.max(8,t1-t0-2);krwBox(a,(W-d)/2,(t0+t1-d)/2,d,d)}
+  const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const d=Math.max(8,t1-t0-2);krwBox(a,(W-d)/2,(t0+t1-d)/2-3,d,d)}/* task KRD: the dial sits high in its screen, its light favours the top wall */
   /* split: the label is ink on the panel, outside the screens: no lamp of its own and no reflection */
   if(two&&sp){const l=k.querySelector(':scope>i.krwLt');if(l)l.remove();sp.style.clipPath=''}
   if(!two&&sp&&sp.offsetHeight>5){const l=krwMk(k,'krwLt',row),cs=krwCs(sp);l.dataset.lspPow='.17';l.style.background=cs.color;krwBox(l,...txt(sp,5.4));
@@ -41086,9 +41088,12 @@ function krwLamp(k,row,vrow,sp2){if(!k.querySelector(':scope>svg'))return;const 
    if(side){v.dataset.krwS=side;v.style.clipPath=cut}else if(v.dataset.krwS){delete v.dataset.krwS;v.style.clipPath=''}}
   k._krwC=krwCs(k).getPropertyValue('--c').trim()||'#ff9d2e';k._krwS=-1;krwLv(k)}
 /* how bright the arc's light is for a value: a steep curve (Ilja: at half much darker, at full clearly the brightest) */
-function krwLv(k){const l=k.querySelector(':scope>i.krwLa');if(!l)return;const s=k._krw==null?0:k._krw;if(k._krwS===s)return;k._krwS=s;
+function krwLv(k){const l=k.querySelector(':scope>i.krwLa');if(!l)return;const off=!!(k.closest&&k.closest('.dev.off')),s=off?0:(k._krw==null?0:k._krw);if(k._krwS===s&&k._krwOf===off)return;k._krwS=s;k._krwOf=off;
   let lay=KRW.lay;if(!lay||!lay.isConnected)lay=KRW.lay=document.querySelector('#fxin>.lspL');if(!lay)return;const v=s/KRW.steps;
-  lay.style.setProperty('--lv-'+l.dataset.lspLive+'C','color-mix(in srgb,'+k._krwC+' '+Math.round(96*v*v)+'%,transparent)')}
+  lay.style.setProperty('--lv-'+l.dataset.lspLive+'C','color-mix(in srgb,'+k._krwC+' '+Math.round(96*v*v)+'%,transparent)');
+  /* task KRD: the figures give a little light already (35 %), more as the value grows (100 % at full); none when the device is off */
+  const o=k.querySelector(':scope>i.krwLo');if(o&&o.dataset.lspLive)lay.style.setProperty('--lv-'+o.dataset.lspLive+'C',off?'transparent':'color-mix(in srgb,'+(o.style.background||'#fff')+' '+Math.round(35+65*v)+'%,transparent)')}
+function krwOffSync(d){try{for(const k of d.querySelectorAll('.kn'))if(k._krwC){k._krwS=-1;krwLv(k)}}catch(e){}}
 function krwMirror(k){const m=k._krwM,o=k._krwO;if(!m||!o)return;const h=o.innerHTML;if(m._h!==h){m._h=h;m.innerHTML=h}}
 function krwHk(el,n,C){if(el._krwM)krwMirror(el);const a=C&&C.spec&&C.spec.bi?Math.abs(n-.5)*2:n,s=Math.round(Math.max(0,Math.min(1,a))*KRW.steps);if(el._krw===s)return;el._krw=s;if(el._krwC)krwLv(el)}
 window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!v;KRW.sig='';krwScan()},state:()=>({sig:KRW.sig,rows:document.querySelectorAll('#fxin .krwR').length})};
@@ -78629,7 +78634,7 @@ function mbkLampAll(J){MBK.n.lampBatch++;const D=[];
     if(op&&op.offsetHeight>5){const cs=krwCs(op);d.lo={col:cs.color,fs:parseFloat(cs.fontSize)||10,box:txt(op,6.2),Y:RV?yy(op):null,font:cs.font,ls:cs.letterSpacing,ta:cs.textAlign}}
     d.X=RR?yy(v):null;d.first=k.classList.contains('krwF');d.last=k.classList.contains('krwL');d.c=krwCs(k).getPropertyValue('--c').trim()||'#ff9d2e';D.push(d)}
   for(const d of D){const {k,row,vrow,sp,op,v,W,RR,RV,two,t0,t1}=d;
-    const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const q=Math.max(8,t1-t0-2);krwBox(a,(W-q)/2,(t0+t1-q)/2,q,q)}
+    const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const q=Math.max(8,t1-t0-2);krwBox(a,(W-q)/2,(t0+t1-q)/2-3,q,q)}
     if(two&&sp){const l=k.querySelector(':scope>i.krwLt');if(l)l.remove();sp.style.clipPath=''}
     if(d.lt){const l=krwMk(k,'krwLt',row);l.dataset.lspPow='.17';l.style.background=d.lt.col;krwBox(l,...d.lt.box);
       if(RR){const fs=d.lt.fs,Y=d.lt.Y,H=Y[1]-Y[0],pt=Math.max(0,(H-fs)/2+fs*.03),dd=Math.round(Y[0]-pt-RR[0]-KRWW);
