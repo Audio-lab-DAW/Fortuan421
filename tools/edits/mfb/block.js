@@ -1,25 +1,50 @@
-/* ===== task MFB (Ilja 16 Dec 2026, pick "B + E" on the Mixer top designs page): each Mixer channel shows its track icon in the header (the same
-   icon as on the track list), and a group and its channels sit together: one tinted background runs behind the group channel and all its channels,
-   a bridge line in the group colour spans their tops with a folder tab (the group's icon and name), the grouped channels move down a little so the
-   bridge has room, and the group channel itself is thinner (80 points, unless its width was dragged with MCW). Replaces the MXG coloured frame. No loop, canvas, timer or observer: it only adds a few
-   elements and classes when the Mixer is rebuilt (wrapper on renderMixer after mxgSync). Switch: UI.mfbOff=true brings back the MXG frame. */
+/* ===== task MFB (Ilja 16 Dec 2026, picked design J = B folder tab + E group bridge on the Mixer top designs page; redone 16 Dec 21:00 to match
+   the mock): each Mixer channel shows its track icon in its header (the same icon as on the track list). A group and its channels sit in ONE
+   continuous box (.mfbBox, a sibling behind the strips inside .mxs, so it scrolls with them and is never cut between channels): tinted in the group
+   colour, a thin group-coloured edge, and a bridge across its top with short tails at both ends and the group's icon + name inside the bridge line.
+   The grouped channels sit lower inside the box (room for the bridge, nothing sticks out of the Mixer), the group channel is thinner and has a
+   folder tab that is part of its own top (the tab and the channel's top line are one shape). Replaces the MXG coloured frame.
+   Cost: no loop, timer, canvas or observer. The boxes are placed when the Mixer is rebuilt, after mxFit and after an MCW width drag frame
+   (offsetLeft/offsetWidth reads at those moments only). Switch: UI.mfbOff=true brings back the MXG frame. */
 {const st=document.createElement('style');st.id='mfbCss';st.textContent=
  '#mixWin .mxn .mfbi{display:inline-grid;place-items:center;width:13px;height:13px;flex:none;margin-right:3px;color:var(--c);vertical-align:-2px}'+
  '#mixWin .mxn .mfbi svg{width:13px!important;height:13px!important;display:block}#mixWin .mx.kgrp .mxn .mfbi{display:none}'+
- 'body:not(.mfbOff) #mixWin .mxs .mx.mxg{box-shadow:none!important;margin-top:15px;position:relative;overflow:visible}'+
+ 'body:not(.mfbOff) #mixWin .mxs .mx.mxg{box-shadow:none!important;margin-top:27px;z-index:1}'+
+ 'body:not(.mfbOff) #mixWin .mxs .mx.mxg.mxgl{margin-left:7px}body:not(.mfbOff) #mixWin .mxs .mx.mxg.mxgr{margin-right:7px}'+
  '#mixWin:not(.mxcmp) .mxs .mx.mfbN{width:80px!important;flex-basis:80px!important}'+
- '#mixWin .mx>.mfbg{position:absolute;left:-2px;right:-2px;top:-16px;bottom:-1px;z-index:-1;pointer-events:none;background:linear-gradient(color-mix(in srgb,var(--gc) 20%,transparent),color-mix(in srgb,var(--gc) 7%,transparent) 120px,color-mix(in srgb,var(--gc) 4%,transparent))}'+
- '#mixWin .mx.mxgl>.mfbg{left:-1px;border-top-left-radius:10px}#mixWin .mx.mxgr>.mfbg{right:-1px;border-top-right-radius:10px}'+
- '#mixWin .mx>.mfbg:before{content:"";position:absolute;left:0;right:0;top:0;height:9px;border-top:2px solid var(--gc)}'+
- '#mixWin .mx.mxgl>.mfbg:before{border-left:2px solid var(--gc);border-top-left-radius:10px}#mixWin .mx.mxgr>.mfbg:before{border-right:2px solid var(--gc);border-top-right-radius:10px}'+
- '#mixWin .mx>.mfbt{position:absolute;left:5px;top:-17px;height:13px;max-width:calc(100% + 40px);display:flex;align-items:center;gap:3px;padding:0 9px 0 5px;border-radius:6px 8px 0 0;background:var(--gc);color:#111;font:700 10px/13px system-ui,sans-serif;white-space:nowrap;overflow:hidden;z-index:2;pointer-events:none;clip-path:polygon(0 0,calc(100% - 6px) 0,100% 100%,0 100%)}'+
- '#mixWin .mx>.mfbt .mfbi{display:inline-grid;width:10px;height:10px;color:#111}#mixWin .mx>.mfbt .mfbi svg{width:10px!important;height:10px!important;display:block}'+
- '#mixWin .mx>.mfbt span{overflow:hidden;text-overflow:ellipsis}';document.head.appendChild(st)}
+ /* the group channel: its top line is the group colour and the folder tab grows out of it (one shape, top-left corner square) */
+ 'body:not(.mfbOff) #mixWin .mxs .mx.mxg.kgrp{border-top-color:var(--gc)!important;border-top-left-radius:0!important;overflow:visible}'+
+ '#mixWin .mx>.mfbt{position:absolute;left:-1px;top:-10px;width:44px;height:9px;background:var(--gc);border-radius:5px 0 0 0;pointer-events:none;z-index:3;'+
+   'clip-path:polygon(0 0,calc(100% - 9px) 0,100% 100%,0 100%);display:flex;align-items:center;padding-left:5px;color:rgba(0,0,0,.72)}'+
+ '#mixWin .mx>.mfbt svg{width:9px!important;height:9px!important;display:block}'+
+ /* one box per run of a group's channels */
+ '#mixWin .mxs>.mfbBox{position:absolute;z-index:0;pointer-events:none;border-radius:12px 12px 9px 9px;border:1px solid color-mix(in srgb,var(--gc) 42%,transparent);'+
+   'background:linear-gradient(color-mix(in srgb,var(--gc) 17%,transparent),color-mix(in srgb,var(--gc) 6%,transparent) 140px,color-mix(in srgb,var(--gc) 3%,transparent))}'+
+ '#mixWin .mxs>.mfbBox>b{position:absolute;left:7px;right:7px;top:8px;height:7px;border:2px solid var(--gc);border-bottom:0;border-radius:7px 7px 0 0}'+
+ '#mixWin .mxs>.mfbBox.mfbC>b{border-left:0;border-top-left-radius:0;left:0}#mixWin .mxs>.mfbBox.mfbD>b{border-right:0;border-top-right-radius:0;right:0}'+
+ '#mixWin .mxs>.mfbBox>b>span{position:absolute;left:10px;top:-8px;max-width:calc(100% - 16px);display:flex;align-items:center;gap:4px;padding:0 6px;height:14px;'+
+   'font:700 10.5px/14px system-ui,-apple-system,sans-serif;color:var(--gc);white-space:nowrap;overflow:hidden;background:color-mix(in srgb,var(--gc) 17%,#111113);border-radius:7px}'+
+ '#mixWin .mxs>.mfbBox>b>span>i{display:inline-grid;width:11px;height:11px;flex:none}#mixWin .mxs>.mfbBox>b>span svg{width:11px!important;height:11px!important;display:block}'+
+ '#mixWin .mxs>.mfbBox>b>span>em{font-style:normal;overflow:hidden;text-overflow:ellipsis}';document.head.appendChild(st)}
 function mfbIcon(t){if(t.icon)return ticHtml(t.icon);if(t.kind==='group')return TGI.m;return t.kind==='audio'?ICW:ICK}
-function mfbSync(){const w=document.getElementById('mixWin');if(!w||w.hidden)return;document.body.classList.toggle('mfbOff',!!UI.mfbOff);
-  for(const mx of w.querySelectorAll('.mxs>.mx[data-id]')){const t=trkById(mx.dataset.id);if(!t)continue;
+/* where the boxes go: read only here (Mixer rebuilt, fitted, or an MCW drag frame) */
+function mfbPlace(){const w=document.getElementById('mixWin');if(!w||w.hidden)return;const ms=w.querySelector('.mxs');if(!ms)return;
+  const B=[...ms.querySelectorAll(':scope>.mfbBox')];for(const b of B){const a=b._a,z=b._z;if(!a||!z||!a.isConnected||!z.isConnected){b.style.display='none';continue}
+    const L=a.offsetLeft-5,R=z.offsetLeft+z.offsetWidth+5,T=a.offsetTop-26;b.style.display='';b.style.left=L+'px';b.style.width=(R-L)+'px';b.style.top=T+'px';b.style.height=(a.offsetHeight+28)+'px'}}
+function mfbSync(){const w=document.getElementById('mixWin');if(!w||w.hidden)return;const ms=w.querySelector('.mxs');if(!ms)return;const off=!!UI.mfbOff;document.body.classList.toggle('mfbOff',off);
+  ms.querySelectorAll(':scope>.mfbBox').forEach(b=>b.remove());let run=null;const runs=[];
+  for(const mx of ms.querySelectorAll(':scope>.mx[data-id]')){const t=trkById(mx.dataset.id);if(!t)continue;
     const nm=mx.querySelector('.mxn');if(nm&&!nm.querySelector(':scope>.mfbi')){const i=document.createElement('i');i.className='mfbi';i.setAttribute('aria-hidden','true');i.innerHTML=mfbIcon(t);const b=nm.querySelector(':scope>b');if(b)b.before(i);else nm.prepend(i)}
-    mx.classList.toggle('mfbN',!UI.mfbOff&&t.kind==='group'&&mx.classList.contains('mxg')&&!(typeof mcwW==='function'&&mcwW(t)));mx.querySelector(':scope>.mfbg')?.remove();mx.querySelector(':scope>.mfbt')?.remove();if(UI.mfbOff||!mx.classList.contains('mxg'))continue;
-    const g=document.createElement('i');g.className='mfbg';mx.prepend(g);
-    const G=t.kind==='group'?t:grpOf(t);if(G&&(t.kind==='group'||mx.classList.contains('mxgl'))){const b=document.createElement('i');b.className='mfbt';b.title='Group: '+G.name;b.innerHTML='<i class="mfbi">'+mfbIcon(G)+'</i><span>'+esc(G.name)+'</span>';mx.prepend(b)}}}/* a run of a group's channels that a loose channel splits gets its own tab */
+    mx.querySelector(':scope>.mfbt')?.remove();const G=t.kind==='group'?t:grpOf(t),on=!off&&mx.classList.contains('mxg')&&!mx.classList.contains('mxgh');
+    mx.classList.toggle('mfbN',on&&t.kind==='group'&&!(typeof mcwW==='function'&&mcwW(t)));
+    if(!on||!G){run=null;continue}
+    if(t.kind==='group'){const b=document.createElement('i');b.className='mfbt';b.setAttribute('aria-hidden','true');b.innerHTML=mfbIcon(t);mx.prepend(b)}
+    if(mx.classList.contains('mxgl')||!run||run.g!==G){run={g:G,a:mx,z:mx,cont:t.kind!=='group'&&runs.some(r=>r.g===G)};runs.push(run)}else run.z=mx}
+  /* the box goes first in .mxs so it paints behind the channels; a group split by a loose channel continues in a second box (open on its left side) */
+  for(let k=runs.length-1;k>=0;k--){const r=runs[k],b=document.createElement('div');b.className='mfbBox'+(r.cont?' mfbC':'')+(runs.slice(k+1).some(x=>x.g===r.g)?' mfbD':'');
+    b.style.setProperty('--gc',r.g.color);b._a=r.a;b._z=r.z;
+    b.innerHTML='<b>'+(r.cont?'':'<span title="Group: '+esc(r.g.name)+'"><i>'+mfbIcon(r.g)+'</i><em>'+esc(r.g.name)+'</em></span>')+'</b>';ms.prepend(b)}
+  mfbPlace()}
 {const _rmF=renderMixer;renderMixer=function(){const r=_rmF.apply(this,arguments);try{mfbSync()}catch(e){console.error('Fortuan mixer group tops',e)}return r}}
+{const _mfF=mxFit;mxFit=function(){const r=_mfF.apply(this,arguments);try{mfbPlace()}catch(e){}return r}}
+if(typeof mcwRelayout==='function'){const _mr=mcwRelayout;mcwRelayout=function(){const r=_mr.apply(this,arguments);try{mfbPlace()}catch(e){}return r}}
