@@ -9273,7 +9273,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.622',BUILD='16 December 2026';
+const VERSION='1.623',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -38743,7 +38743,19 @@ const NTQ={v:'1.594',
  STATE:/\b(?:connected|disconnected|reconnected|installs?|installed|restarts?|updates?)\b|…$|\.\.\.$|^(?:export|saved|saving|recover|opened|restart|update|download|install|record|rendered|bounced|frozen|imported|audio (?:output|input|engine)|421thalamus|reconnect|connected|plugged|offline|online|back online|brought back|went back|benchmark|crash|bounc|freez|encod|consolidat|render)/i,
  HINT:/(?:^|[.:;]\s+|,\s+then\s+)(?:right-click|click|double-click|drag|shift|alt|option|hold|press|point|use|turn|tap|⌘|ctrl|cmd|undo|open|pick|play|move|scroll|type)\b|\btip\b/i,
  norm(t){return String(t).replace(/[“"«][^”"»]{0,60}[”"»]/g,'"x"').replace(/\d+(?:[.,]\d+)?/g,'#').replace(/\s+/g,' ').trim().slice(0,160)},
- kind(o){const t=String(o.text||'');if(!NTQ.on())return'show';
+ lvl(){try{if(UI.ntfLvl==='off'||UI.ntfLvl==='all'||UI.ntfLvl==='imp')return UI.ntfLvl;return UI.ntfQ===false?'all':'imp'}catch(e){return'imp'}},
+ /* task NTL: at the Important level only these count as needing a card: the strong "you must do something" phrases (the weak words still/already/only/empty
+    and plain "Saved"/"Opened" are minor) */
+ NEEDI:/\bfirst\b|^nothing\b|^no |^select |^pick |^arm |^add |^type |^choose |^stop |^close |try again|still (?:being|loading|running)|\bneeds?\b|only (?:in|on|works|plays)|is busy|^wait|^turn on|^connect |\bno \w+ (?:to|yet|here)\b|\bha(?:s|ve) no\b|shows no|\bdo(?:es)? not\b|\bdo(?:es)?n[’']t/i,
+ MINOR:/^(?:saved|opened)\b/i,
+ kind(o){const t=String(o.text||'');const L=NTQ.lvl();
+  if(L==='off')return o.loud?'show':'quiet';
+  if(L==='all')return'show';
+  if(!NTQ.on())return'show';
+  if(o.loud||o.keep||o.node||o.action||o.mute||o.kind==='warn'||o.kind==='error')return'show';
+  if(NTQ.ERR.test(t)||NTQ.NEEDI.test(t)||(NTQ.STATE.test(t)&&!NTQ.MINOR.test(t)))return'show';
+  return'quiet'},
+ kindOld(o){const t=String(o.text||'');if(!NTQ.on())return'show';
   if(o.loud||o.keep||o.node||o.action||o.go||o.mute||o.kind==='warn'||o.kind==='error')return'show';
   if(NTQ.ERR.test(t)||NTQ.NEED.test(t)||NTQ.STATE.test(t))return'show';
   const two=/[.!?]\s+\S/.test(t.replace(/[.!?]\s*$/,''));
@@ -38761,6 +38773,22 @@ const NTQ={v:'1.594',
 {const st=document.createElement('style');st.id='ntqCss';st.textContent='html body #ctxm.ovnLogM>button[data-i].lfNtq{opacity:.62}';document.head.appendChild(st)}
 {const ntqLog=ovnLog;ovnLog=function(){const L=OVN.log.slice(-12).reverse();const r=ntqLog.apply(this,arguments);try{L.forEach((o,i)=>{if(o.q){const e=ctxm.querySelector('[data-i="'+(i+1)+'"]');if(e)e.classList.add('lfNtq')}})}catch(e){}return r}}
 try{window.notify=notify;OV_HOOKS.notify=notify}catch(e){}
+/* ===== task NTL (Ilja, 16 Dec 2026: "turn it off completely, only important notifications, or all of them; standard only important").
+   UI.ntfLvl = 'off' (no cards, everything goes to the bell's list), 'imp' (default: errors, failed saves/exports/builds, engine and device problems,
+   updates, things you must act on; small "you just did X" confirmations stay quiet), 'all' (every card). One place: NTQ.kind. The level is set in
+   Settings > General (Notifications) and by right-clicking a card or the bell. Quiet notices still go into the bell's list. A card with {loud:true} shows even at Off. */
+{const NTL={lv:[['off','Off','no cards at all'],['imp','Important only','errors, failed saves and exports, device and engine problems, updates, things to do'],['all','All','every notice, also small confirmations']],
+ set(v){UI.ntfLvl=v;try{delete UI.ntfQ}catch(e){}try{saveUI()}catch(e){}const s=document.getElementById('ntfLvlSel');if(s)s.value=v;if(v==='off'){try{for(const c of OVN.list.slice())ovnDrop(c)}catch(e){}}},
+ menu(x,y){const c=NTQ.lvl();openMenu(x,y,[{head:'Notifications'}].concat(NTL.lv.map(l=>({label:l[1],sub:l[2],check:c===l[0],act:()=>NTL.set(l[0])}))))},
+ row:{id:'ntfLvl',l:'Notifications',pg:'general',b:'Help while you work',sc:'app',k:'UI.ntfLvl',c:'#ntfLvlSel',t:'select',d:'imp',h:'Off: no notification cards (they still collect in the bell). Important only: errors, failed saves and exports, device and engine problems, updates and things you must do. All: every notice, also small confirmations like Loop removed.',w:'notifications toasts messages cards important off all quiet bell loop removed snap'},
+ build(){try{if(typeof STX==='object'&&!STX.has(NTL.row.id)){STT.push(NTL.row);STX.set(NTL.row.id,NTL.row)}}catch(e){}
+  if(document.getElementById('ntfLvlSel'))return;const sp=document.getElementById('setSplash'),lb=sp&&sp.closest('label');if(!lb)return;const n=document.createElement('label');n.className='chk';n.title='Which notification cards show';
+  n.innerHTML='Notifications <select id="ntfLvlSel">'+NTL.lv.map(l=>'<option value="'+l[0]+'">'+l[1]+'</option>').join('')+'</select>';lb.after(n);const s=n.querySelector('select');s.value=NTQ.lvl();s.onchange=()=>NTL.set(s.value)}};
+ window.NTL=NTL;
+ try{const _os=openSettings;openSettings=function(){const r=_os.apply(this,arguments);try{NTL.build();const s=document.getElementById('ntfLvlSel');if(s)s.value=NTQ.lvl()}catch(e){}return r};}catch(e){}
+ const hook=e=>{const t=e.target&&e.target.closest&&e.target.closest('#ovNt .ovn,#ovNtBell');if(!t)return;e.preventDefault();e.stopPropagation();NTL.menu(e.clientX,e.clientY)};
+ document.addEventListener('contextmenu',hook,true);
+ try{NTL.build()}catch(e){}}
 /* ===== end of task NTQ ===== */
 
 /* ===== task NT: clickable notifications. A notice can say where it came from: notify({...,go}) or toast(text,go).
