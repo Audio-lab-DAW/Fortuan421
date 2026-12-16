@@ -9358,7 +9358,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.649',BUILD='16 December 2026';
+const VERSION='1.650',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -39834,7 +39834,7 @@ const UV_AKEYS={
   free:{l:UVMAC?'Cmd':'Ctrl',d:'move points freely, without the grid',t:e=>UVMAC?e.metaKey:e.ctrlKey},
   copy:{l:'Shift',d:'Shift + drag drops a copy of the selected points or of an automation-only range; Shift + arrows copy it one grid step over (H16)',t:e=>e.shiftKey},
   addSel:{l:'Shift (click)',d:'click adds a point to the selection, or takes it out',t:e=>e.shiftKey},
-  withClips:{l:'Ctrl (right-drag)',d:'box select takes the automation along with the clips (H8.3)',t:e=>e.ctrlKey||e.altKey},
+  withClips:{l:'Ctrl (right-drag)',d:'box select takes the automation along with the clips (H8.3)',t:e=>e.ctrlKey||e.altKey||e.shiftKey},
   nudgeL:{l:'Left arrow',d:'move the selection one grid step earlier (H16)',k:'ArrowLeft'},
   nudgeR:{l:'Right arrow',d:'move the selection one grid step later (H16)',k:'ArrowRight'},
   copyK:{l:UVMAC?'Cmd+C':'Ctrl+C',d:'copy the selection (H16)',k:'c'},
@@ -49221,8 +49221,12 @@ function lgtAct(tool,e,x,y){const b=V.x+(x-X0)/V.ppb,H=arrHit(x,y),c=H&&H.c,t=H&
   if(tool==='glue'){lgtGlue(t,c);return true}
   if(tool==='fade'){if(c.notes)return false;const G=H.G;arr.setPointerCapture(e.pointerId);ad={k:x<G.x+G.w/2?'fi':'fo',c,G,t,b0:b,pushed:false};return true}
   return false}
-addEventListener('pointerdown',e=>{if(e.target!==arr)return;const k=e.button===0&&!e.ctrlKey?'l':e.button===2?'r':null;if(!k)return;const tool=lgtCur(k);if(tool==='pointer'||tool==='menu')return;const{x,y}=arrPt(e);if(!lgtZone(x,y))return;
+addEventListener('pointerdown',e=>{if(e.target!==arr)return;const k=e.button===0&&!e.ctrlKey?'l':e.button===2?'r':null;if(!k)return;const tool=lgtCur(k);if(tool==='pointer'||tool==='menu')return;const{x,y}=arrPt(e);
+  /* task RCT (Ilja, 16 Dec): only Menu (menu + right-drag select, Ctrl/Shift = marquee range) and Marquee select. Every other right-click tool never opens a menu or starts a selection: it does its job or nothing. */
+  if(k==='r'&&tool!=='marquee'&&y>=AY&&x>=X0){LGT.noCtx=performance.now();let ok=false;if(lgtZone(x,y))ok=lgtAct(tool,e,x,y);e.preventDefault();e.stopImmediatePropagation();if(ok)dirty=true;return}
+  if(!lgtZone(x,y))return;
   if(k==='r')LGT.noCtx=performance.now();if(lgtAct(tool,e,x,y)){e.preventDefault();e.stopImmediatePropagation();dirty=true}},true);
+addEventListener('pointerup',e=>{if(e.button===2&&e.target===arr&&LGT.noCtx&&lgtCur('r')!=='menu')LGT.noCtx=performance.now()},true);
 addEventListener('contextmenu',e=>{if(e.target===arr&&performance.now()-LGT.noCtx<900){e.preventDefault();e.stopImmediatePropagation()}},true);
 {const _f=rsFollow;rsFollow=function(al){if(RS&&RS.tool)return false;return _f.apply(this,arguments)}}
 /* Logic's range actions: right-click inside a range */
@@ -49234,6 +49238,10 @@ function lgtRangeMenu(cx,cy){const R={...SELR};const run=id=>{SELR={...R};const 
     ...(UI.skipX===true?[{label:'Skip this range when playing',act:()=>{pushUndo();S.skipR={a:R.b0,b:R.b1};changed(false);dirty=true}}]:[])])}
 addEventListener('pointerdown',e=>{LGT.keepR=null;if(e.target!==arr||e.button!==2||lgtCur('r')!=='menu'||!SELR||rsNarrow(SELR))return;const{x,y}=arrPt(e);if(inSelR(x,y))LGT.keepR={...SELR}},true);
 addEventListener('contextmenu',e=>{if(e.target!==arr||lgtCur('r')!=='menu')return;const K=LGT.keepR;LGT.keepR=null;if(K){SELR=K;dirty=true}else{if((RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);if(!SELR||rsNarrow(SELR)||!inSelR(x,y))return}e.preventDefault();e.stopImmediatePropagation();lgtRangeMenu(e.clientX,e.clientY)},true);
+/* task RCT (Ilja, 16 Dec): while warp, the pitch editor, the audio clip editor or a MIDI editor (piano roll, MIDI in the clip) is open, a right-click tool such as Eraser, Marquee or Pitch steps aside to Menu and a left-click tool to Pointer; the chosen tool comes back when the editor closes (UI.lgtL/UI.lgtR are never touched). Warp and Pitch themselves keep driving their own editors. */
+function lgtEd(){try{return!!((typeof WZ==='object'&&WZ.on)||(typeof CPT==='object'&&CPT.on)||(typeof AED==='object'&&AED.on)||(typeof PIC==='object'&&PIC.on)||(typeof PR==='object'&&PR.open))}catch(e){return false}}
+{const _lc=lgtCur;lgtCur=function(k){const v=_lc.apply(this,arguments);if(v==='menu'||v==='pointer'||!lgtEd())return v;if(k==='r')return'menu';return v==='warp'||v==='pitch'?v:'pointer'}}
+for(const ty of['pointerup','pointerdown','keyup'])addEventListener(ty,()=>{setTimeout(()=>{const z=lgtEd();if(z!==LGT.edS){LGT.edS=z;lgtPaint()}},60)},true);
 try{SCA.push({id:'tools.menu',g:'edit',l:'Tools at the mouse (left-click and right-click tool)',d:'T',ic:'M4 2l8.2 7.2-3.6.4 2.1 4.1-1.7.9-2.1-4.2L4 13z',run:()=>lgtBoth(LGT.mx||innerWidth/2,LGT.my||innerHeight/2)});SCM.set('tools.menu',SCA[SCA.length-1])}catch(e){}
 /*LGF-E-END*/
 /*LGF-F*/
