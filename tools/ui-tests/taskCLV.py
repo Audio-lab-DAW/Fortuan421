@@ -36,6 +36,7 @@ def main():
           ftF8Put(L.id,'sA',mkClip({start:0,len:4,name:'Lead A',notes:[{p:60,s:0,l:1,v:100},{p:64,s:2,l:1,v:100}]}));
           ftF8Put(L.id,'sB',mkClip({start:0,len:8,name:'Lead B',notes:[{p:62,s:0,l:2,v:100}]}));
           ftF8Put(B.id,'sB',mkClip({start:0,len:4,name:'Bass B',notes:[{p:36,s:0,l:1,v:100}]}));ftF8bSetQ(-1);ftF8Done();pos=0})()""")
+        R("UI.clvGrid=true")  # task CVD: Clips only is the loop dock now; this test keeps checking the old grid behind UI.clvGrid
         sw = J(R, "[...document.querySelectorAll('#clvTg [data-t]')].map(b=>b.dataset.t+':'+b.classList.contains('on'))")
         ok(sw == ['clip:true', 'arr:true'], 'the two view toggles (Clips, Arrangement) sit above the tracks, both on', sw)
 

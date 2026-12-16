@@ -10,14 +10,22 @@ const CLV={el:null,cv:null,g:null,bar:null,sw:null,w:0,h:0,dpr:1,sx:0,sy:0,sel:n
 const CLV_K={CW:112,HR:30,RH:32,SW:132,SR:34,PAD:3};
 function clvOn(){return UI.clvX!==false}
 function clvView(){if(!clvOn())return'both';const v=UI.clvV;return v==='arr'||v==='clips'?v:'both'}
-function clvOpen(){return clvView()==='clips'&&!!CLV.el}
+/* task CVD (Ilja 16 Dec): Clips only is the loop dock itself, stretched over the whole arrangement area (the same clips at their own
+   lengths, one row per track, scenes stacked in the row), not a separate grid. The old grid stays behind UI.clvGrid=true. */
+function clvGridOn(){return UI.clvGrid===true}
+function clvDockOnly(){return clvView()==='clips'&&!clvGridOn()&&odkOn()}
+function clvOpen(){return clvView()==='clips'&&clvGridOn()&&!!CLV.el}
 function clvSetView(v){if(!clvOn())return false;v=v==='arr'||v==='clips'?v:'both';const o=clvView();if(v===o){clvSwPaint();return true}
   if(v!=='clips')CLV.ret=v;UI.clvV=v;try{saveUI()}catch(e){}
   if(v==='arr'&&typeof FTL8B==='object'&&FTL8B.st.size){/* the song only: tracks playing a loop go back to the song at the next launch point */try{ftF8bBack()}catch(e){}}
   clvApply();try{clampV()}catch(e){}dirty=true;return true}
-function clvApply(){const m=document.getElementById('main');if(!m)return;const on=clvView()==='clips';
+function clvApply(){const m=document.getElementById('main');if(!m)return;const on=clvOpen()||(clvView()==='clips'&&clvGridOn());
   if(on){clvBuild();CLV.el.hidden=false;m.classList.add('clvOn');clvInset();CLV.w=0;clvDraw();clvRun()}else if(CLV.el){CLV.el.hidden=true;m.classList.remove('clvOn')}
-  document.body.classList.toggle('clvArr',clvView()==='arr');clvSwPaint()}
+  const dk=clvDockOnly();if(dk&&!CLV.vs)CLV.vs={x:V.x,ppb:V.ppb};else if(!dk&&CLV.vs){V.x=CLV.vs.x;V.ppb=CLV.vs.ppb;CLV.vs=null}
+  document.body.classList.toggle('clvDock',dk);document.body.classList.toggle('clvArr',clvView()==='arr');clvSwPaint();dirty=true}
+/* Clips only: the view is held so the loop dock (and the clip dock left of it) fills the arrangement area and the song starts at its right edge */
+function clvDockFit(){if(!(arrW>0))return;const L=odkLeft();if(!(L>0))return;V.ppb=arrW/L;V.x=-L}
+{const _c=clampV;clampV=function(){const r=_c.apply(this,arguments);if(clvDockOnly())clvDockFit();return r}}
 /* task VTG (Ilja 16 Dec 2026): the view switch is two toggles like Bitwig's, Clip (left) and Arrangement (right), at the top of the track
    header column, left of the song start, in their own band under the ruler and the marker strip. Either one or both can be on, never none:
    Clip only = 'clips', Arrangement only = 'arr', both = 'both' (UI.clvV keeps the same three values, so saved state needs no change).
