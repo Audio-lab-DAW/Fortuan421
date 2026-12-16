@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.668',BUILD='16 December 2026';
+const VERSION='1.669',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -13522,7 +13522,7 @@ function prvBtns(gh){const P=prc.parentElement,hid=!!UI.prvHide;let a=document.g
   if(!a){a=document.createElement('button');a.id='prvHideB';a.type='button';a.title='Hide the velocity lane';a.setAttribute('aria-label','Hide the velocity lane');a.innerHTML=DSHC(true);a.onclick=()=>prvHideSet(true);P.appendChild(a)}
   if(!b){b=document.createElement('button');b.id='prvShowB';b.type='button';b.title='Show the velocity lane';b.setAttribute('aria-label','Show the velocity lane');b.innerHTML=DSHC(false)+'<span>Velocity</span>';b.onclick=()=>prvHideSet(false);P.appendChild(b)}
   if(a.hidden!==hid)a.hidden=hid;if(b.hidden!==!hid)b.hidden=!hid;const sl=document.getElementById('prvSel'),sh=hid||VELH<50;if(sl&&sl.hidden!==sh)sl.hidden=sh;
-  const L=(prc.offsetLeft+3)+'px';if(hid){const T=(prc.offsetTop+prc.clientHeight-25)+'px';if(b.style.top!==T)b.style.top=T;if(b.style.left!==L)b.style.left=L}
+  const L=(prc.offsetLeft+3)+'px';if(hid){const T=(prc.offsetTop+prc.clientHeight-(b.offsetHeight||26)-3)+'px';/* PFS: bottom gap = left gap (3 px) */if(b.style.top!==T)b.style.top=T;if(b.style.left!==L)b.style.left=L}
   else{const T=(prc.offsetTop+gh+5)+'px';if(a.style.top!==T)a.style.top=T;if(a.style.left!==L)a.style.left=L}
   prvWvBtn(hid?b:a,hid)}
 const PRVWM=[['off','Off'],['behind','Behind the notes'],['each','Behind each note'],['in','Inside the notes']];
@@ -72293,6 +72293,7 @@ function picIsG(G){if(!PIC.on)return false;const i=picTi();if(i<0)return false;c
 /* PIC 13 (Ilja 03:53): Fold, like Ableton: only the rows that hold notes. The button sits in the grey corner above the keys, in the
    clip and in the window; off at first, remembered (UI.prFold). PR.fd = {p: pitches top to bottom, r: row per pitch, k} */
 function picFoldCalc(){const o=UI.prFold&&typeof prClip==='function'?prClip():null,c=o&&o.c;if(!c||!c.notes||!c.notes.length){if(PR.fd){PR.fd=null;try{clampPR()}catch(e){}}return}
+  if(PIC.fz&&PR.fd)return;/* PFS: rows stay put while the pointer is down in the roll (select, box-select, drag); refit on release */
   const set=new Set();for(const n of c.notes)set.add(n.p);const p=[...set].sort((a,b)=>b-a),k=p.join(',');if(PR.fd&&PR.fd.k===k)return;
   const r=new Float32Array(128).fill(-1e4);p.forEach((q,i)=>r[q]=i);PR.fd={p,r,k};try{clampPR()}catch(e){}}
 function picFoldSet(on){UI.prFold=!!on;saveUI();PR.fd=null;picFoldCalc();const o=prClip(),c=o&&o.c;
@@ -72301,8 +72302,14 @@ function picFoldSet(on){UI.prFold=!!on;saveUI();PR.fd=null;picFoldCalc();const o
 function picFoldBtn(){let b=document.getElementById('prFoldB');const P=prc.parentElement;if(!P)return;
   if(!b){b=document.createElement('button');b.id='prFoldB';b.type='button';b.title='Fold: show only the rows that hold notes';b.setAttribute('aria-label','Fold');b.textContent='Fold';b.onclick=e=>{e.stopPropagation();picFoldSet(!UI.prFold)};P.appendChild(b)}
   if(b.parentElement!==P)P.appendChild(b);const L=prc.offsetLeft+'px',T=prc.offsetTop+'px';if(b.style.left!==L)b.style.left=L;if(b.style.top!==T)b.style.top=T;
-  const W=KEYW+'px',H=Math.max(14,PRUL-2)+'px';if(b.style.width!==W)b.style.width=W;if(b.style.height!==H)b.style.height=H;b.classList.toggle('on',!!UI.prFold)}
-{const _d=drawPR;drawPR=function(){try{picFoldCalc()}catch(e){}return _d.apply(this,arguments)}}
+  const W=KEYW+'px',H=PRUL+'px';if(b.style.width!==W)b.style.width=W;if(b.style.height!==H){b.style.height=H;b.style.minHeight='0';b.style.lineHeight=H;b.style.borderRadius='9px 9px 0 0'}b.classList.toggle('on',!!UI.prFold)}
+/* PFS (Ilja 16 Dec): selecting or dragging notes with Fold on made the rows jump back and forth. The row set is frozen from pointer-down in the roll until release, then refitted once. No loop, one listener pair. */
+window.addEventListener('pointerdown',e=>{if(e.target===prc&&UI.prFold&&PR.fd)PIC.fz=1},true);
+{const up=()=>{if(!PIC.fz)return;PIC.fz=0;try{picFoldCalc()}catch(e){}dirty=true;if(typeof prDirty!=='undefined')prDirty=true};window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);window.addEventListener('blur',up)}
+{const _d=drawPR;drawPR=function(){try{picFoldCalc()}catch(e){}const r=_d.apply(this,arguments);
+  /* PFS: round off the two top corners of the Fold button's cell (the canvas is square there, which showed black corners) */
+  try{if(PR.open&&typeof PIC==='object'&&PIC.on){const g=prc.getContext('2d'),k=prc.width/Math.max(1,prc.clientWidth),R=9*k;g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='destination-out';
+   for(const x of[0,KEYW*k]){g.beginPath();const d=x?-1:1;g.moveTo(x,0);g.lineTo(x+d*R,0);g.arc(x+d*R,R,R,-Math.PI/2,x?0:Math.PI,!x);g.closePath();g.fill()}g.restore()}}catch(e){}return r}}
 {const _b=prvBtns;prvBtns=function(){const r=_b.apply(this,arguments);try{picFoldBtn()}catch(e){}return r}}
 window.PIC_HOOKS={state:()=>({on:PIC.on,cid:PIC.c&&PIC.c.id,tid:PIC.t&&PIC.t.id,pick:[...PIC.pick],host:picHost(),k:PIC.k,cut:PIC.cut}),enter:picEnter,leave:()=>{if(PIC.on)closePR()}};
 /* ===== end task PIC ===== */
@@ -80734,7 +80741,7 @@ function lfFxClamp(f){f=f||document.getElementById('fxin');if(!f)return;if(f.scr
 /* live fix (7 Dec, Ilja): the selected mixer channel lights up in its own colour, like a selected track, with only a faint outline in that colour (no amber ring or glow) */
 {const st=document.createElement('style');st.textContent='html body #mixWin#mixWin .mx.sel{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 10%,#1a1d26),color-mix(in srgb,var(--c) 5%,#11141b))!important}html body #mixWin#mixWin .mx.sel+.mx::before,html body #mixWin#mixWin .mx.sel+.mx::after,html body #mixWin#mixWin .mx.lfPrev::before,html body #mixWin#mixWin .mx.lfPrev::after{display:none!important}html body #mixWin#mixWin .mx.sel::before{box-shadow:none!important;background:none!important}html body #mixWin#mixWin .mx.sel::after{box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 22%,transparent)!important;background:linear-gradient(to right,transparent,color-mix(in srgb,var(--c) 20%,rgba(255,255,255,.08)) 50%,transparent) center 3px/calc(100% - 20px) 1px no-repeat!important}';document.head.appendChild(st)}
 /* live fix (7 Dec, Ilja): the transport bar's top edge and everything on it 1 px lower, the bottom edge stays (the light made the bottom look taller) */
-{const st=document.createElement('style');st.textContent='html body #tr#tr#tr{height:39px!important;padding-top:1px!important}html body #dockB#dockB>#tr#tr:last-child{margin-top:4px!important}/* task TRZ: the devices panel (z 6, content may spill past its box) never paints over the transport bar's top edge */html body #dockB>#tr#tr{position:relative;z-index:8}html body.tredit #dockB>#tr#tr{z-index:60}';document.head.appendChild(st)}
+{const st=document.createElement('style');st.textContent='html body #tr#tr#tr{height:39px!important;padding-top:1px!important}html body #dockB#dockB>#tr#tr:last-child{margin-top:4px!important}/* task TRZ: the devices panel (z 6, content may spill past its box) never paints over the transport bar top edge */html body #dockB>#tr#tr{position:relative;z-index:8}html body.tredit #dockB>#tr#tr{z-index:60}';document.head.appendChild(st)}
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
    Step 1, link safety: the repository becomes Audio-lab-DAW/Fortuan421. A page fetch tries the new name first and the old ones after it
