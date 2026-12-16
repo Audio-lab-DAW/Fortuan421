@@ -58,6 +58,10 @@ with sync_playwright() as p:
   r=ev("[S.tracks.length,AED.on,AED.t&&AED.t.name,S.tracks.filter(t=>/bounced/.test(t.name)).map(t=>(%s)(t.clips[0]))]"%pk);print(r)
   ck('two bounces from the bar: two new tracks, both with sound, view on the newest',r[0]==n0+2 and r[1] and 'bounced' in r[2] and len(r[3])==2 and min(r[3])>.05)
   ev("(()=>{S.tracks=S.tracks.filter(t=>!/bounced/.test(t.name));for(const t of S.tracks)for(const c of t.clips)c.mute=false;aedEnter(S.tracks[1],__a);dirty=true})()");pg.wait_for_timeout(400)
+  # AED 3: dragging the clip gain square shows the detailed wave (no loudness body), normal again after
+  gw=ev("""(()=>{const seen=[],_b=dsBandCols;dsBandCols=function(g,c,f,A,x,y,w,h,ga,xm,R){seen.push(!!R);return _b.apply(this,arguments)};const cv=document.createElement('canvas'),g=cv.getContext('2d'),G=clipGeom(1,__a);
+    try{dsWaveDraw(g,__a,G,2000,'#888');const n0=seen.splice(0);ad={k:'gain',c:__a,t:S.tracks[1]};dsWaveDraw(g,__a,G,2000,'#888');const n1=seen.splice(0);ad=null;dsWaveDraw(g,__a,G,2000,'#888');const n2=seen.splice(0);return [n0,n1,n2]}finally{dsBandCols=_b;ad=null}})()""")
+  print(gw);ck('gain drag = detailed wave, release = loudness wave',all(gw[0]) and gw[1] and not any(gw[1]) and all(gw[2]))
   # zoom: ctrl+wheel keeps it open, keeps proportion, never the overview even far out
   r0=ev('lgzTh(1)/V.th');c=clipxy('__a');pg.mouse.move(c['x'],c['y'])
   for i in range(30):
