@@ -1,7 +1,14 @@
 /* task PIC: the piano roll on the clip's row */
 #pr.pic{position:fixed!important;z-index:40;height:auto;display:block;overflow:visible!important;border:0!important;border-radius:0!important;transition:none!important;resize:none!important;background:transparent!important;box-shadow:none!important}
-#pr.pic>.cv{position:absolute;inset:0;border-radius:0 0 5px 0;overflow:hidden;border:1.5px solid var(--picC,#5a9bff);border-top:0;border-left:0}
-#pr.pic>.cv::after{content:'';position:absolute;top:0;bottom:0;left:var(--picF,-9px);border-left:1.5px solid var(--picC,#5a9bff);pointer-events:none}
+#pr.pic>.cv{position:absolute;inset:0;overflow:hidden;border:0}
+/* task PIP (Ilja 16 Dec): one rounded outline round the whole clip (header + body), keys stay outside it; sides cut off by the screen lose their edge */
+#pr.pic::before{content:'';position:absolute;left:var(--picF,0px);right:0;top:calc(-1*var(--picHd,18px));bottom:0;box-sizing:border-box;border:1.5px solid var(--picC,#5a9bff);border-radius:6px;pointer-events:none;z-index:2}
+#pr.pic.picNL::before{left:0;border-left-width:0;border-top-left-radius:0;border-bottom-left-radius:0}
+#pr.pic.picNR::before{border-right-width:0;border-top-right-radius:0;border-bottom-right-radius:0}
+#pr.pic.picNT::before{top:0;border-top-width:0;border-top-left-radius:0;border-top-right-radius:0}
+#pr.pic.picNB::before{border-bottom-width:0;border-bottom-left-radius:0;border-bottom-right-radius:0}
+#picPh{position:absolute;left:0;top:0;z-index:2;pointer-events:none;display:none}
+#pr.pic #ltPrPh{display:none!important}
 #pr.pic>.prbar{position:absolute;left:50%;top:calc(100% + 5px);bottom:auto;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;width:max-content;max-width:none;height:auto;padding:4px 6px;border-radius:16px;background:rgba(26,31,48,.94)!important;border:1px solid rgba(255,255,255,.12);font:500 11.5px Inter,Arial,sans-serif}
 #pr.pic.picUp>.prbar{top:0;bottom:auto;transform:translate(-50%,calc(-100% - var(--picHd,18px) - 4px))}
 #pr.pic.picUp #picWin{top:calc(-1*var(--picHd,18px) - 74px)}
