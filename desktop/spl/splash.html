@@ -13,17 +13,18 @@ transition:opacity .75s ease .05s,transform .8s cubic-bezier(.3,.6,.3,1)}
 .c::before{content:'';position:absolute;inset:0;background:url(splash.jpg) 100% center/cover no-repeat;filter:brightness(1.35) saturate(1.05)}
 .c.out{opacity:0;transform:scale(1.22)}
 .t{position:absolute;left:64px;bottom:112px}
-h1{margin:0;font-weight:600;font-size:92px;letter-spacing:-.5px;line-height:1;text-shadow:0 0 22px rgba(150,215,220,.25)}
-h1 sup{font-size:44px;font-weight:500;color:#aadee2;margin-left:14px;vertical-align:46px;letter-spacing:1px}
-h1 sup i{font-style:normal;color:#5c78eb}
-.v{margin-top:30px;font-size:21px;letter-spacing:3.4px;color:rgba(170,222,226,.88);font-weight:500}
-.r{margin-top:14px;font-size:21px;letter-spacing:3.4px;color:rgba(170,222,226,.75);display:flex;align-items:baseline;gap:14px}
-.r b{font-weight:600;font-size:34px;letter-spacing:4.5px;color:rgba(236,200,124,.96);text-shadow:0 0 16px rgba(232,196,120,.25)}
-.s{position:absolute;left:64px;bottom:42px;font-size:15px;letter-spacing:.4px;color:rgba(190,215,218,.7);transition:opacity .18s}
+h1{margin:0;font-weight:600;line-height:1}
+/* Ilja, 16 Dec 2026: only a large 4:2:1, numbers in water-teal, colons deeper, sampled from the picture's water */
+h1 sup{display:block;font-size:112px;font-weight:600;color:#86c9c8;letter-spacing:2px;text-shadow:0 0 26px rgba(90,190,190,.28)}
+h1 sup i{font-style:normal;color:#3f8498}
+.v{margin-top:22px;font-size:18px;letter-spacing:3.4px;color:rgba(170,222,226,.88);font-weight:500}
+.r{margin-top:12px;font-size:18px;letter-spacing:3.4px;color:rgba(170,222,226,.75);display:flex;align-items:baseline;gap:14px}
+.r b{font-weight:500;font-size:inherit;letter-spacing:inherit;color:rgba(214,178,104,.95)}
+.s{position:absolute;left:64px;bottom:42px;font-size:14px;letter-spacing:.4px;color:rgba(190,215,218,.7);transition:opacity .18s}
 .s.f{opacity:.25}
 </style></head>
 <body><div id="k" style="transform-origin:center"><div class="c" id="c">
-<div class="t"><h1>Fortuan<sup>4<i>:</i>2<i>:</i>1</sup></h1>
+<div class="t"><h1><sup>4<i>:</i>2<i>:</i>1</sup></h1>
 <div class="v" id="v">VERSION</div><div class="r"><b>AXOLOTL</b><span>·</span><span>ALPHA</span></div></div>
 <div class="s" id="s">Starting</div></div></div>
 <script>
