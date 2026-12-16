@@ -9,6 +9,8 @@
       and 2 (Head) are fitted: the axolotl's box (SXA_HOOKS.BOX, fractions of the picture) lies inside the card with a
       margin and above the name. Looks 3 (Rising) and 4 (Scene) are cut by the card's edge ON PURPOSE (not checked for
       clipping, only that the picture is there and covers the card). The planets' canvas is hidden and no longer drawn.
+   C) The sun of the mark lights the button beside it (#bAI) while the mark is hovered (Ilja 16 Dec: it had got too faint
+      to see): the left quarter of that button gets clearly brighter (red channel, the sun is warm).
    python3 tools/ui-tests/taskSXA.py [index.html] [out dir]"""
 import sys, os, json
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../test-songs'))
@@ -91,6 +93,24 @@ with sync_playwright() as p:
         mark_ok(pg, tag + ' after a measurement taken mid-move')
         pg.evaluate("()=>{const b=document.getElementById('bLogo');b.style.setProperty('transform','translateY(-6px)','important');AudioLab.run('smSize()');b.style.removeProperty('transform');AudioLab.run('smKick()')}")
         mark_ok(pg, tag + ' after a measurement taken mid-move (up)')
+        if w == 1512:
+            pg.evaluate("TEN.size(100)")
+            pg.mouse.move(5, h - 5)
+            pg.wait_for_timeout(1200)
+            q = pg.evaluate("()=>{const a=document.getElementById('bAI').getBoundingClientRect();return {x:a.x+2,y:a.y+3,width:a.width*.25,height:a.height-6}}")
+            def red():
+                from PIL import Image, ImageStat
+                import io
+                return ImageStat.Stat(Image.open(io.BytesIO(pg.screenshot(clip=q))).convert('RGB')).mean[0]
+            r0 = red()
+            bb = pg.evaluate("()=>{const b=document.getElementById('bLogo').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]}")
+            pg.mouse.move(bb[0], bb[1])
+            pg.wait_for_timeout(1500)
+            r1 = red()
+            ok(r1 - r0 >= 12, 'the sun lights the button beside the mark: ' + tag, '%.1f -> %.1f' % (r0, r1))
+            pg.mouse.move(5, h - 5)
+            pg.evaluate("TEN.size(90)")
+            pg.wait_for_timeout(400)
         pg.click('#bLogo')
         pg.wait_for_timeout(1100)
         mark_ok(pg, tag + ' open')
