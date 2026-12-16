@@ -9377,7 +9377,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.715',BUILD='16 December 2026';
+const VERSION='1.716',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -78421,7 +78421,7 @@ function mxoCull(ms,exact){if(!ms)return;const S0=ms.querySelectorAll(':scope>.m
   if(exact){L=ms.scrollLeft;R=L+ms.clientWidth}else{L=MXO.sl||0;R=L+innerWidth/(ZOOM||1)}
   const pw=(cmp?46:(mxsO().w||96))+4;
   for(let i=0;i<S0.length;i++){const e=S0[i];let x0,x1;if(exact){x0=e.offsetLeft;x1=x0+e.offsetWidth}else{x0=8+i*pw;x1=x0+pw}
-    const off=x1<L-pw||x0>R+pw;if(off!==e.classList.contains('mxoOff')){e.classList.toggle('mxoOff',off);MXO.n[off?'sleep':'wake']++}}}
+    const mg=typeof mlwMg==='function'?mlwMg(pw,R-L):pw/* task MLW: wake further ahead */,off=x1<L-mg||x0>R+mg;if(off!==e.classList.contains('mxoOff')){e.classList.toggle('mxoOff',off);MXO.n[off?'sleep':'wake']++}}}
 function mxoRoom(){try{const r=window.LSP_HOOKS&&LSP_HOOKS.roomOf&&LSP_HOOKS.roomOf('#mixWin .mxs');if(r){const c=mxoOn('Cull')?'.mx.mxoOff':'';if(r.cull!==c){r.cull=c;LSP_HOOKS.touch&&LSP_HOOKS.touch(document.querySelector('#mixWin .mxs'))}}}catch(e){}}
 {const st=document.createElement('style');st.id='mxoCss';st.textContent='html body #mixWin .mxs>.mx.mxoOff{content-visibility:hidden}';document.head.appendChild(st)}
 {const _f=mxFit;mxFit=function(){if(!mxoOn())return _f.apply(this,arguments);const w=document.getElementById('mixWin'),ms=w&&!w.hidden&&w.querySelector('.mxs');
@@ -80272,6 +80272,39 @@ window.CVA_HOOKS={on:cvaOn,clips:cvaClips,inDock:cvaInDock,put:cvaPut,newMidi:cv
    showed pinned but the Master scrolled with the channels. One CSS rule, nothing runs. */
 {const st=document.createElement('style');st.id='mpfCss';st.textContent='html body #mixWin:not(.mxunpin) .mxs>.mx.master{position:sticky!important}';document.head.appendChild(st)}
 /* ===== end of task MPF ===== */
+/* ===== task MLW (Ilja 16 Dec 2026 23:36): sunk-in fader wells in Level meters view, no empty channels while scrolling the Mixer =====
+   1. In the Level meters view the picture already shows the meters, so each strip hid its whole meter column next to the fader (.fm),
+      and with it the sunk-in well the fader slides in: the fader looked flat. Now the well stays in every view; only its level bars
+      and peak marks are left out in that view (no meter is drawn twice, the GPU meter canvas skips bars that are not shown).
+   1b. Found on the way: the GPU meter canvas (task GMC) is a sibling of the channel row and only got position:absolute once it had bars
+      to draw. With no bars (Level meters view) it stayed in the row's flow and squeezed the channel row to a part of the Mixer: the rest
+      of the window stayed empty. It is now always out of the flow.
+   2. Scrolling the Mixer sideways sometimes showed an empty channel or an empty picture for a moment (or until the next change while
+      stopped). Two causes:
+      a) Off-screen strips sleep (task MXO) and woke only one strip before they scroll in. A quick scroll (the trackpad scrolls on the
+         compositor, ahead of the page) brought in strips that were still asleep. Now strips wake well ahead: at least 4 strips or a
+         third of the visible width on each side. Strips further away still sleep.
+      b) A picture that scrolls in was drawn only after the browser's visibility observer reported it, one or two frames later; the
+         forced redraw after a scroll could be used up by then, so while stopped a picture could stay empty. Now the scroll itself marks
+         the pictures that are inside the shared picture canvas as visible (from the places already measured, no layout read) and keeps
+         the forced redraw for a few more frames.
+   UI.mlwX=false = all off; UI.mlwWell / UI.mlwWake / UI.mlwVis = each part. Counters: MLW_HOOKS.n. */
+const MLW={n:{vis:0,force:0}};
+function mlwOn(k){return UI.mlwX!==false&&(!k||UI['mlw'+k]!==false)}
+{const st=document.createElement('style');st.id='mlwCss';
+  st.textContent='html body #mixWin canvas.gmcMx{position:absolute;pointer-events:none}html body #mixWin:not(.mlwOff) .mxs .mx.nobgm .fm{display:flex}html body #mixWin:not(.mlwOff) .mxs .mx.nobgm .fm>u,html body #mixWin:not(.mlwOff) .mxs .mx.nobgm .fm>s{display:none!important}';
+  document.head.appendChild(st)}
+function mlwWell(){const w=document.getElementById('mixWin');if(w)w.classList.toggle('mlwOff',!mlwOn('Well'))}
+/* 2a: wake margin for task MXO's sleeping strips (pw = one strip, vw = visible width) */
+function mlwMg(pw,vw){if(!mlwOn('Wake'))return pw;return Math.max(4*pw,(vw||0)/3)}
+/* 2b: pictures inside the shared canvas after a scroll count as visible at once */
+function mlwVis(ms){if(!mlwOn('Vis')||!MXC.ok||MXC.ms!==ms||!MXC.cv||typeof MXV==='undefined'||!MXV)return;const c=MXC.cv,dx=(MXC.sl-ms.scrollLeft)*MXC.ks,Z=ZOOM||1,k=MXC.k;
+  for(const cv of MXV){if(cv._mxfS)continue;const R=MXC.r.get(cv);if(!R)continue;const x=R.x+(R.pin?0:dx),wd=R.w*Z*k;if(x+wd>0&&x<c.width&&CVIS.get(cv)===false){CVIS.set(cv,true);MLW.n.vis++}}
+  if(MXC.force<4){MXC.force=4;MLW.n.force++}}
+{const _s=mcfScroll;mcfScroll=function(ms){const r=_s.apply(this,arguments);if(r)try{mlwVis(ms)}catch(e){console.error('task MLW',e)}return r};if(window.mcfScroll===_s)window.mcfScroll=mcfScroll}
+{const _r=renderMixer;renderMixer=function(){const r=_r.apply(this,arguments);try{mlwWell()}catch(e){}return r};if(window.renderMixer===_r)window.renderMixer=renderMixer}
+window.MLW_HOOKS={n:MLW.n,well:mlwWell,vis:mlwVis};
+/* ===== end of task MLW ===== */
 /* ===== task LVB (Ilja 16 Dec 2026): Live, one playhead over a page of N bars ===== */
 /* Plan and Ilja's answers: docs/clips/live-bars-plan.md (section 0 and 3.3). Clips only (the Clip toggle alone) is now Live: a looping mini
    arrangement of N bars that belongs to the Live view, not to the song.
