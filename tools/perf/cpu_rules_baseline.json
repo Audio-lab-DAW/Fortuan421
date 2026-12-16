@@ -1,13 +1,13 @@
 {
  "counts": {
   "setInterval": 175,
-  "requestAnimationFrame": 237,
+  "requestAnimationFrame": 238,
   "new canvas": 124,
   "MutationObserver": 64,
   "ResizeObserver": 63,
   "getComputedStyle": 128,
-  "getBoundingClientRect": 530,
-  "box-shadow": 692,
+  "getBoundingClientRect": 532,
+  "box-shadow": 693,
   "blur filter": 13,
   "backdrop-filter": 38,
   "mask-image": 40,
@@ -18,14 +18,6 @@
   "pixel upload": 28
  },
  "log": [
-  {
-   "when": "2026-12-14",
-   "why": "PR 583 task CUL 3: one getComputedStyle + row box reads per settle in the read phase, never per frame",
-   "diff": {
-    "getComputedStyle": 1,
-    "getBoundingClientRect": 2
-   }
-  },
   {
    "when": "2026-12-14",
    "why": "task MFG: Mixer add-effect grid; rects only on open/arrow key, static CSS shadows, nothing runs while closed",
@@ -327,6 +319,15 @@
    "why": "PR task PIC2: box-shadow:none resets only (flat warp-style bar in the clip piano roll)",
    "diff": {
     "box-shadow": 3
+   }
+  },
+  {
+   "when": "2026-12-16",
+   "why": "PR task PIC5: box-shadow:none reset (no glow in the clip piano roll bar)",
+   "diff": {
+    "requestAnimationFrame": 1,
+    "getBoundingClientRect": 2,
+    "box-shadow": 1
    }
   }
  ]

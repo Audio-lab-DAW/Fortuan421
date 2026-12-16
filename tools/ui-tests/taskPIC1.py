@@ -11,7 +11,7 @@ subprocess.run(['pkill','-f','http.server 8857'],stderr=subprocess.DEVNULL)
 srv=subprocess.Popen(['python3','-m','http.server','8857','-d',site],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)
 SET=r"""(()=>{ensureCtx();S.bpm=120;const A=mkTrack('inst','keys','Keys'),B=mkTrack('inst','keys','Lead'),C=mkTrack('inst','keys','Pad');S.tracks=[A,B,C];
  const ca=mkClip({start:8,len:8,name:'k',notes:[0,2,4,6].map(s=>({p:60+s,s,l:1,v:.8}))}),cb=mkClip({start:8,len:8,name:'l',notes:[1,3,5].map(s=>({p:72,s,l:1,v:.8}))}),cc=mkClip({start:24,len:4,name:'p',notes:[{p:48,s:0,l:2,v:.8}]});
- A.clips.push(ca);B.clips.push(cb);C.clips.push(cc);window.__a=ca;window.__b=cb;window.__cc=cc;UI.prHost='clip';V.x=0;V.ppb=20;V.th=60;V.y=0;layoutRows();renderHeaders();changed(false);dirty=true;return 'ok'})()"""
+ A.clips.push(ca);B.clips.push(cb);C.clips.push(cc);window.__a=ca;window.__b=cb;window.__cc=cc;UI.prHost='clip';V.x=0;V.ppb=20;V.th=90;V.y=0;layoutRows();renderHeaders();changed(false);dirty=true;return 'ok'})()"""
 fails=[]
 def ck(n,v):
   print(('ok   ' if v else 'FAIL ')+n)
@@ -31,36 +31,40 @@ with sync_playwright() as p:
   ck('double-click opens the piano roll on the clip',st['on'] and st['cid']==ev('__a.id'))
   ck('pr is in clip mode, not a window',ev("(()=>{const e=$('#pr');return e.classList.contains('pic')&&!e.classList.contains('float')&&PR.open})()"))
   ck('the clip fills the width',.8<ev('__a.len*V.ppb/arrW')<.97)
-  ck('the track fills the height (minus the tracks around it)',ev('lgzTh(0)')>ev('laneH')*.5)
+  ck('the track fills the height (minus the tracks around it)',ev('lgzTh(0)>=Math.max(160,laneH-2*V.th-PICBAR)-1'))
   ck('loop follows the clip',ev('S.loop&&S.loopRange.a===__a.start&&S.loopRange.b===__a.start+__a.len'))
-  # alignment: note 0 of clip at song beat 8 -> same page x in prc and arrangement
-  al=json.loads(ev("""(()=>{const c=__a,n=c.notes[0],pr=prc.getBoundingClientRect(),ar=arr.getBoundingClientRect(),z=ZOOM;
-   const xp=pr.left+(KEYW+(n.s-PR.x)*PR.ppb)*z,xa=ar.left+(X0+(c.start+n.s-c.off-V.x)*V.ppb)*z;return JSON.stringify({xp,xa})})()"""))
-  ck('notes line up with the arrangement grid %s'%al,abs(al['xp']-al['xa'])<1.5)
+  bx=json.loads(ev("""(()=>{const c=__a,i=0,G=clipGeom(i,c),ar=arr.getBoundingClientRect(),pr=$('#pr').getBoundingClientRect(),z=ZOOM,n=c.notes[0];
+   return JSON.stringify({l:pr.left,r:pr.right,cl:ar.left+G.x*z,cr:ar.left+(G.x+G.w)*z,t:pr.top,ct:ar.top+G.by*z,nx:prc.getBoundingClientRect().left+(KEYW+(n.s-PR.x)*PR.ppb)*z,kx:prc.getBoundingClientRect().left+KEYW*z})})()"""))
+  ck('the piano roll is exactly the clip (under its header) %s'%bx,abs(bx['l']-bx['cl'])<1.5 and abs(bx['r']-bx['cr'])<1.5 and abs(bx['t']-bx['ct'])<1.5)
+  ck('the clip start sits right after the keys',abs(bx['nx']-bx['kx'])<1)
+  ck('rows use the arrangement theme colours',ev("picRow(0,false,null)===TH.laneSel&&picBg()===TH.bg"))
   ck('ghost button hidden in the clip',ev("getComputedStyle(document.getElementById('prGhost')).display==='none'"))
+  ck('velocity lane hidden the first time',ev('UI.prvHide===true&&VELH===0'))
+  ev('prvHideSet(false)');pg.wait_for_timeout(200)
   ck('Window button shown',ev("getComputedStyle(document.getElementById('picWin')).display!=='none'"))
   if shot: pg.screenshot(path=shot)
-  hb=ev("[lgzTh(0),lgzTh(1),lgzTh(2),V.th]");r=ev("(()=>{const q=document.getElementById('picRz').getBoundingClientRect();return [q.left+q.width/2,q.top+q.height/2]})()")
-  pg.mouse.move(r[0],r[1]);pg.mouse.down();pg.mouse.move(r[0],r[1]-60,steps=4);pg.mouse.up();pg.wait_for_timeout(300)
-  ha=ev("[lgzTh(0),lgzTh(1),lgzTh(2),V.th]")
-  ck('height handle changes only the clip track %s -> %s'%(hb,ha),ha[0]<hb[0]-40 and ha[1:]==hb[1:])
+  ck('no own resize handles in the clip',ev("!document.getElementById('picRz')&&[...document.querySelectorAll('#pr .rzh')].every(e=>getComputedStyle(e).display==='none')"))
   hb=ev("[lgzTh(0),lgzTh(1),lgzTh(2),V.th]");r=ev("(()=>{const q=document.querySelector('#hdrin .rsz[data-ri=\"0\"]:not(.top)').getBoundingClientRect();return [q.left+q.width/2,q.top+q.height/2]})()")
   pg.mouse.move(r[0],r[1]);pg.mouse.down();pg.mouse.move(r[0],r[1]+40,steps=4);pg.mouse.up();pg.wait_for_timeout(300)
   ha=ev("[lgzTh(0),lgzTh(1),lgzTh(2),V.th]")
   ck('header bottom handle down = taller, only this track %s -> %s'%(hb,ha),ha[0]>hb[0]+20 and ha[1:]==hb[1:])
+  pg.click('#prGen');pg.wait_for_timeout(400)
+  g=ev("(()=>{const r=FTG.el.getBoundingClientRect();return [r.top,r.bottom,innerHeight,FTG.el.hidden]})()")
+  ck('Generate window stays inside the screen %s'%g,(not g[3]) and g[1]<=g[2]+.5 and g[0]>=0)
+  ev("(()=>{const x=FTG.el.querySelector('[data-x],.x,button[aria-label=Close]');if(x)x.click();else FTG.el.hidden=true;FTG.open=false})()");pg.wait_for_timeout(200)
   # zoom with ctrl+wheel over the clip keeps it open and in line
   pr=ev("(()=>{const r=prc.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/3]})()")
   zb=ev('V.ppb');pg.mouse.move(pr[0],pr[1]);pg.keyboard.down('Control');pg.mouse.wheel(0,200);pg.keyboard.up('Control');pg.wait_for_timeout(700)
   ck('zoom keeps it open',ev("PIC.on"))
-  ck('zoom reached the arrangement (%s -> %s)'%(zb,ev('V.ppb')),abs(ev('V.ppb')-zb)>1e-6 and ev('Math.abs(PR.ppb-V.ppb)<1e-9'))
+  ck('zoom reached the arrangement (%s -> %s)'%(zb,ev('V.ppb')),abs(ev('V.ppb')-zb)>1e-6)
   pg.mouse.wheel(300,0);pg.wait_for_timeout(500)
-  al=json.loads(ev("""(()=>{const c=__a,n=c.notes[1],pr=prc.getBoundingClientRect(),ar=arr.getBoundingClientRect(),z=ZOOM;
-   return JSON.stringify({xp:pr.left+(KEYW+(n.s-PR.x)*PR.ppb)*z,xa:ar.left+(X0+(c.start+n.s-c.off-V.x)*V.ppb)*z})})()"""))
-  ck('still in line after zoom + sideways scroll %s'%al,abs(al['xp']-al['xa'])<1.5 and ev("PIC.on"))
+  bx=json.loads(ev("""(()=>{const c=__a,G=clipGeom(0,c),ar=arr.getBoundingClientRect(),pr=$('#pr').getBoundingClientRect(),z=ZOOM;
+   return JSON.stringify({l:pr.left,r:pr.right,cl:Math.max(ar.left+X0*z,ar.left+G.x*z),cr:Math.min(ar.left+(X0+arrW)*z,ar.left+(G.x+G.w)*z)})})()"""))
+  ck('still exactly the clip after zoom + sideways scroll %s'%bx,abs(bx['l']-bx['cl'])<1.5 and abs(bx['r']-bx['cr'])<1.5 and ev("PIC.on"))
   # Shift-click another clip = ghost, click = switch
   ev("(()=>{V.y=0;dirty=true})()");pg.wait_for_timeout(300)
   ev("(()=>{PIC.c&&picFit();dirty=true})()");pg.wait_for_timeout(300)
-  q=clipxy('__b')
+  q=clipxy('__b');q['y']=ev("(()=>{const G=clipGeom(1,__b),r=arr.getBoundingClientRect();return r.top+(G.y+G.h-5)*ZOOM})()")
   pg.keyboard.down('Shift');pg.mouse.click(q['x'],q['y']);pg.keyboard.up('Shift');pg.wait_for_timeout(300)
   ck('Shift-click picks a ghost clip',ev("PIC.pick.has(__b.id)&&PIC.c===__a&&PR.ghost&&!PR.ghostOff.has(S.tracks[1].id)&&PR.ghostOff.has(S.tracks[2].id)"))
   if shot: pg.screenshot(path=shot.replace('.png','-ghost.png'))
