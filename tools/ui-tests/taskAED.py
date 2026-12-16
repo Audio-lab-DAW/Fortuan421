@@ -50,6 +50,14 @@ with sync_playwright() as p:
   ck('Normalize sets the clip gain (peak to -1 dBFS) %s -> %s'%(g0,ev('__a.gain')),3<ev('__a.gain')<7.5)
   b0=ev('__a.buf');pg.click('#aedBar [data-aed=rev]');pg.wait_for_timeout(300)
   ck('Reverse runs (clip still open)',ev('AED.on&&AED.c===__a'))
+  # Bounce in place twice from the bar: the view follows the new clip and every bounce has sound (Ilja 16 Dec 04:07: the second one was silent)
+  pk="(c=>{const B=BUFS.get(c.buf);if(!B)return 0;const d=B.buf.getChannelData(0);let m=0;for(let i=0;i<d.length;i++)m=Math.max(m,Math.abs(d[i]));return m})"
+  n0=ev('S.tracks.length')
+  for i in range(2):
+    pg.click('#aedBar [data-aed=bounce]');pg.wait_for_timeout(5000)
+  r=ev("[S.tracks.length,AED.on,AED.t&&AED.t.name,S.tracks.filter(t=>/bounced/.test(t.name)).map(t=>(%s)(t.clips[0]))]"%pk);print(r)
+  ck('two bounces from the bar: two new tracks, both with sound, view on the newest',r[0]==n0+2 and r[1] and 'bounced' in r[2] and len(r[3])==2 and min(r[3])>.05)
+  ev("(()=>{S.tracks=S.tracks.filter(t=>!/bounced/.test(t.name));for(const t of S.tracks)for(const c of t.clips)c.mute=false;aedEnter(S.tracks[1],__a);dirty=true})()");pg.wait_for_timeout(400)
   # zoom: ctrl+wheel keeps it open, keeps proportion, never the overview even far out
   r0=ev('lgzTh(1)/V.th');c=clipxy('__a');pg.mouse.move(c['x'],c['y'])
   for i in range(30):

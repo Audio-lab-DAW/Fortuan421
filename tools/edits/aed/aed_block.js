@@ -55,7 +55,7 @@ function aedAct(id,e){const c=AED.c,t=AED.t;if(!c||!t)return;const mx=e?e.client
   if(id==='slice'){ftSlOpen(t,c);return}
   if(id==='sim'){if(window.SBF_HOOKS)SBF_HOOKS.clip(t,c);return}
   if(id==='edit'){const K=aedEditKids(t,c);if(K)openMenu(mx,my,K);else toast('Edit audio is switched off.');return}
-  if(id==='bounce'){cdmBounce(t,c);return}
+  if(id==='bounce'){/* the view follows the new bounced clip (the original is muted now), so the next press bounces what he sees selected */const n=S.tracks.length;Promise.resolve(cdmBounce(t,c)).then(()=>{if(!AED.on||AED.c!==c||S.tracks.length<=n)return;const nt=S.tracks[S.tracks.indexOf(t)+1],nc=nt&&nt.clips[0];if(nc&&nc.buf)aedEnter(nt,nc)}).catch(er=>console.error('task AED bounce',er));return}
   if(id==='norm'){normalize(c,-1,t);return}
   if(id==='normM'){openMenu(mx,my,[{head:'Normalize: loudest peak to'},...[-1,0,-3,-6].map(d=>({label:(d<0?'−'+(-d):d)+' dBFS',act:()=>normalize(c,d,t)}))]);return}
   if(id==='rev'){reverseClip(c);return}}
