@@ -1,7 +1,7 @@
 {
  "counts": {
   "setInterval": 175,
-  "requestAnimationFrame": 241,
+  "requestAnimationFrame": 243,
   "new canvas": 127,
   "MutationObserver": 64,
   "ResizeObserver": 64,
@@ -18,15 +18,6 @@
   "pixel upload": 28
  },
  "log": [
-  {
-   "when": "2026-12-15",
-   "why": "KRW: Ilja asked for a half-pixel blur on the value reflections; one tiny 1.5 px window per dial, repainted only when its text changes; exact boxes read once per layout",
-   "diff": {
-    "getComputedStyle": 1,
-    "getBoundingClientRect": 5,
-    "blur filter": 1
-   }
-  },
   {
    "when": "2026-12-15",
    "why": "task SPW 2: start-up splash card only; blur and shadow live for about 1 s at start-up in one short CSS transition, nothing runs afterwards",
@@ -331,6 +322,13 @@
    "why": "task MSS: one offscreen picture for the Master stereoscope stand-in, only drawn when the Map strip stereoscope is hidden; replaces the Master's own dots",
    "diff": {
     "new canvas": 1
+   }
+  },
+  {
+   "when": "2026-12-16",
+   "why": "task CXM: Cortex microphone Test level bar, one rAF chain only during an 8 s test, 30/s via pcuCap, stops by itself",
+   "diff": {
+    "requestAnimationFrame": 2
    }
   }
  ]

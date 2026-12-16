@@ -29,3 +29,12 @@ Source `tools/edits/cxu2/cxu2_block.js` (insert: `python3 tools/edits/cxu1/cxu1_
 - Trained ids `mine-<name>-<job>`. Shell (desktop/cortex-train.js): `al:crx-train-keep` (job snapshot or model -> `userData/cortex-train/mine/<id>-<n>.cortex`, a new file per version because the engine caches models by path; `<id>.json` names the newest), `al:crx-train-put` (a project's saved model written once), `fillScene` gives `mine-*` ids their `mafile`..`mdfile` (called in native-engine.js writeProject after the store's).
 - In the project: `S.crxModels[id] = {name, g:'Mine', b64, p64}` (model + performer bytes). The page puts them to the shell on the first `nbSend` of a session, then sends the song again.
 - Not done: clips of the song as recordings (files only for now); Listen now reloads the song in the engine (seamless reload) rather than a pointer swap without reload.
+
+## Microphone box (task CXM, v1.697)
+- Input tab, first box: Input device (= `UI.inDev`, the app's one input, same as Settings > Inputs), Channel (`UI.inCh`), Test, Listen, a level bar and a state line.
+- Listen: `CXM.on` (per session, not saved) + src Audio; a `nbMonMode` wrapper returns 'in' for that Cortex track when the engine says `cortexIn`, so 421Thalamus hands the monitored input to Cortex (same path as the Sing device, task SNG3).
+- Test: page `getUserMedia(inCons())` for 8 s, `mtrPeak`, one rAF chain at 30/s that stops by itself; the bar moves only `background-position`.
+- Notice: in the desktop app the picture says why there is no sound (engine without Cortex: update the app; 421Thalamus not running).
+- Updates window: a shell whose `nativeUpdateCheck` answers `nativeTest:false` (shells up to ~1.518 test the old name "Fortuan 4:2:1 Alpha") gets "Download the full app" (releases/latest).
+- Block tools/edits/cxm/ (insert after end of CX-U3), test tools/ui-tests/taskCXM.py (Chrome fake microphone), off switch `UI.cxmX=true`.
+- Not verified on a real Mac: the engine hearing the microphone through Cortex (needs alengine 1.51+, which stuck 1.518 apps do not have).
