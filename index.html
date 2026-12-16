@@ -1580,6 +1580,16 @@ body.fxmin #pr.pic>.prbar{background:#1a1f30!important}
 #prFoldB{position:absolute;z-index:6;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:4px 4px 0 0;background:transparent;color:#8d93a0;font:600 10px Inter,Arial,sans-serif;letter-spacing:.02em;cursor:pointer}
 #prFoldB:hover{color:#dfe4ee;background:rgba(255,255,255,.06)}
 #prFoldB.on{color:#ffe39a;background:rgba(255,211,90,.16)}
+#pr.pic.picIn>.prbar{top:auto;bottom:8px}
+#pr.pic.picIn #picWin{top:calc(-1*var(--picHd,18px) - 26px)}
+#pr.pic>.prbar .prwin{display:flex!important;align-items:center;align-self:center;margin:0!important;padding:0!important;height:auto!important;position:static!important}
+#pr.pic #prClose{color:#ffd9d9!important;margin:0 0 0 4px!important;align-self:center;position:static!important;transform:none!important}
+#pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
+body.fxmin #pr.pic>.prbar{background:#1a1f30!important}
+#pr.pic #prvWvB,#pr.pic #prvWvP{display:none!important}
+#prFoldB{position:absolute;z-index:6;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:4px 4px 0 0;background:transparent;color:#8d93a0;font:600 10px Inter,Arial,sans-serif;letter-spacing:.02em;cursor:pointer}
+#prFoldB:hover{color:#dfe4ee;background:rgba(255,255,255,.06)}
+#prFoldB.on{color:#ffe39a;background:rgba(255,211,90,.16)}
 #pr.pic>.prbar .prwin{display:flex!important;align-items:center;align-self:center;margin:0!important;padding:0!important;height:auto!important;position:static!important}
 #pr.pic #prClose{color:#ffd9d9!important;margin:0 0 0 4px!important;align-self:center;position:static!important;transform:none!important}
 #pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
@@ -9348,7 +9358,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.647',BUILD='16 December 2026';
+const VERSION='1.648',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -72142,7 +72152,9 @@ function picLeave(){if(!PIC.on)return;PIC.on=false;const el=$('#pr');el.classLis
   PR.y-=PIC.cut;PIC.cut=0;if(PIC.rhS){PR.y=PR.y*PIC.rhS/PR.rh;PR.rh=PIC.rhS;PIC.rhS=0}PIC.th0=0;picLoop(null);const sv=PIC.sv;PIC.sv=null;PIC.c=null;PIC.t=null;PIC.pick.clear();PIC.pickA.clear();PIC.hu=0;PIC.hr=0;PIC.k='';
   if(sv){V.x=sv.x;V.ppb=sv.ppb;V.y=sv.y}try{layoutRows();renderHeaders();picHdr()}catch(e){}if(typeof UVT==='object')UVT.force=1;try{changed(false)}catch(e){}dirty=true}
 /* place the piano roll over the clip's row: it spans the whole grid width, so a sideways scroll or zoom only moves PR.x/PR.ppb */
-function picSync(){if(!PIC.on)return;if(!PR.open){picLeave();return}const c=PIC.c,i=picTi(),o=prClip();if(i<0||!o||o.c!==c||!picCvOk()){const e=$('#pr');if(e&&PR.open)closePR();else picLeave();return}
+/* PIC 17 (Ilja 04:23): undo/redo rebuild the song objects; follow the same clip and track by id instead of leaving */
+function picRebind(){if(!PIC.on||!PIC.c)return;const o=prClip();if(o&&o.c.id===PIC.c.id&&(o.c!==PIC.c||o.t!==PIC.t)){PIC.c=o.c;PIC.t=o.t;PIC.k='';try{layoutRows();renderHeaders()}catch(e){}}}
+function picSync(){if(!PIC.on)return;if(!PR.open){picLeave();return}picRebind();const c=PIC.c,i=picTi(),o=prClip();if(i<0||!o||o.c!==c||!picCvOk()){const e=$('#pr');if(e&&PR.open)closePR();else picLeave();return}
   const el=$('#pr'),z=ZOOM||1,rk=[arrW,laneH,z,innerWidth,innerHeight,AY].join('|');if(PIC.rk!==rk||!PIC.r){PIC.rk=rk;PIC.r=arr.getBoundingClientRect();PIC.vb=picVisBot()}
   /* PIC 5 (Ilja 02:38): the box is exactly the clip's body under its own header, at every zoom and scroll; the keys sit inside on
      the left, so the clip's visible beats are spread over the room right of them */
