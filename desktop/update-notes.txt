@@ -53,3 +53,4 @@ v1.649: piano roll glides are now coloured tubes that go to the real start/end p
 v1.650: right-click tools: only Menu (and Marquee) select; Pencil, Scissors, Glue, Eraser, Mute, Fade, Pitch and Warp just do their job on right-click or right-drag, no menu, no selection; Shift or Ctrl right-drag is the marquee range; the tool steps aside to Menu/Pointer while warp, the pitch editor or a MIDI editor is open
 1.651: a track made taller than the others (audio clip edit, piano roll in the clip, auto track zoom) shows the full-size header buttons and a level meter as tall as the track; the other tracks keep the compact buttons
 1.652: the Quantize window is live (every change applies at once and stays, one undo per move), movable, opens below the piano roll bar when there is room, one fixed size with no scrolling on any tab; the live dial lights up above 0%.
+v1.653: Clip | Track switch is now folder tabs, both fully above the panel edge
