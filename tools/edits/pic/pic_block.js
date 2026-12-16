@@ -75,5 +75,12 @@ prc.addEventListener('wheel',e=>{if(!PIC.on)return;if(!(e.ctrlKey||e.metaKey||e.
 arr.addEventListener('pointerdown',e=>{PIC.dn=null;if(!PIC.on||e.button!==0)return;const{x,y}=arrPt(e),H=arrHit(x,y);if(H&&H.c&&H.c.notes&&H.c!==PIC.c)PIC.dn={x,y,c:H.c,t:H.t,sh:e.shiftKey}},true);
 addEventListener('pointerup',e=>{const d=PIC.dn;PIC.dn=null;if(!d||!PIC.on)return;const{x,y}=arrPt(e);if(Math.hypot(x-d.x,y-d.y)>4)return;
   if(d.sh){if(PIC.pick.has(d.c.id))PIC.pick.delete(d.c.id);else PIC.pick.add(d.c.id);picGhost();dirty=true;return}picEnter(d.t,d.c)},true);
+/* PIC 3 (Ilja 02:34): the track's own header handles resize only this track while it is open, the normal way round
+   (bottom edge down = taller, top edge up = taller); the shared all-track drag would have changed V.th, which shrank it */
+addEventListener('pointerdown',e=>{if(!PIC.on||e.button!==0||!e.target.closest)return;const r=e.target.closest('#hdrin .rsz');if(!r)return;const i=+r.dataset.ri;if(S.tracks[i]!==PIC.t)return;
+  e.preventDefault();e.stopImmediatePropagation();PIC.rz={y:e.clientY,h:lgzTh(i),vy:V.y,top:r.classList.contains('top')};document.body.style.cursor='ns-resize'},true);
+addEventListener('pointermove',e=>{const R=PIC.rz;if(!R||!PIC.on||!R.hasOwnProperty('top'))return;const dy=(e.clientY-R.y)/(ZOOM||1),L=laneH>0?laneH:600;
+  const h=clamp(R.top?R.h-dy:R.h+dy,120,Math.max(120,L));PIC.hu=h;try{layoutRows();renderHeaders();picHdr()}catch(er){}dirty=true},true);
+addEventListener('pointerup',()=>{if(PIC.rz&&PIC.rz.hasOwnProperty('top')){PIC.rz=null;document.body.style.cursor=''}},true);
 window.PIC_HOOKS={state:()=>({on:PIC.on,cid:PIC.c&&PIC.c.id,tid:PIC.t&&PIC.t.id,pick:[...PIC.pick],host:picHost(),k:PIC.k,cut:PIC.cut}),enter:picEnter,leave:()=>{if(PIC.on)closePR()}};
 /* ===== end task PIC ===== */
