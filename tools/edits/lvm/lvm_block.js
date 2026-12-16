@@ -1,4 +1,4 @@
-/* ===== task LVM (Ilja, 11 Dec 2026, 16:45; built 12 Dec; made manual 13 Dec, task LVM 2): Live mode.
+/* ===== task LVM (Ilja, 11 Dec 2026, 16:45; built 12 Dec; made manual 13 Dec, task LVM 2): Live mode (renamed Latency, 16 Dec: Live is now the name of the clip/pad view; ids UI.lvm, LVM_HOOKS, #lvmB stay).
    Ilja (13 Dec): "the live button should be manual ... sometimes it goes live when you don't really want to be in a live. It should be kind of grayed
    out and not take up too much visual space ... when you press it you can turn it off and on, but when you right click it there is a menu with the
    settings for the live ... a slider, standard somewhere in the middle, and then you can slide it to have insane CPU savings on a slow computer
@@ -51,7 +51,7 @@ const LVG={t:-1,v:true,last:0};
 {const _g=pr3DynGate;pr3DynGate=function(now){const v=_g.apply(this,arguments),f=lvmFps();if(!f)return v;if(LVG.t===now)return LVG.v;LVG.t=now;if(!v)return LVG.v=false;
   let hz=60;try{hz=FPS.real||FPS.hz||60}catch(e){}const vs=1000/hz;if(hz<=f*1.1)return LVG.v=true;if(LVG.last&&now-LVG.last<1000/f-vs*.5&&now>LVG.last)return LVG.v=false;LVG.last=now;return LVG.v=true}}
 /* keeps the glass you had (UI.lvmFx0) and puts it back when Live is left */
-function lvmFx(on){try{if(on){if(!UI.lvmFx0)UI.lvmFx0={...fxGet()};UI.fx={...fxGet(),refr:false,blur:'off',edge:false,anim:false}}else if(UI.lvmFx0){UI.fx={...UI.lvmFx0};delete UI.lvmFx0}else return;applyTrans()}catch(e){console.error('Fortuan live mode',e)}}
+function lvmFx(on){try{if(on){if(!UI.lvmFx0)UI.lvmFx0={...fxGet()};UI.fx={...fxGet(),refr:false,blur:'off',edge:false,anim:false}}else if(UI.lvmFx0){UI.fx={...UI.lvmFx0};delete UI.lvmFx0}else return;applyTrans()}catch(e){console.error('Fortuan latency',e)}}
 /* one place that applies a change of mode or level */
 function lvmApply(prevLive,prevTier){const live=lvmLive(),t=lvmTier(),glassOff=live&&t>=1,wasGlassOff=prevLive&&prevTier>=1;
   lvmSet();if(glassOff!==wasGlassOff)lvmFx(glassOff);
@@ -61,22 +61,26 @@ function lvmApply(prevLive,prevTier){const live=lvmLive(),t=lvmTier(),glassOff=l
 function lvmSetMode(m){const pl=lvmLive(),pt=lvmTier();UI.lvm=m==='live'?'live':'off';lvmApply(pl,pt)}
 function lvmSetLevel(v){const pl=lvmLive(),pt=lvmTier();UI.lvmLv=Math.max(0,Math.min(100,Math.round(+v||0)));lvmApply(pl,pt)}
 function lvmBtn(){const b=LVM.btn;if(!b)return;const on=lvmLive();b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
-  const t=on?'Live mode is on ('+lvmTierName()+' CPU saving). Click to switch it off. Right-click for settings.':'Live mode is off. Click to switch it on: a lighter screen for playing in front of an audience. Right-click for settings.';if(b.title!==t)b.title=t}
+  const t=lvmTip(on);if(b.title!==t)b.title=t}
+/* the hover text of the Latency button and its panel: what it is for and what the chosen level turns off (the same tiers as lvmWhat, added up) */
+const LVM_OFF=['animation at a slower step; light grain and flat texture; glass page copies at 75 %','frosted glass (solid panels); decorative animation; soft light shadows','the Lighter look; screen updates capped at 60 a second','the Lightest look: no shadows, no light engine','screen updates capped at 30 a second'];
+function lvmTip(on){const t=lvmTier(),all=[];for(let i=0;i<=t;i++)all.push(LVM_OFF[i]);
+ return 'Latency: for playing live. It lowers the CPU and GPU load and the delay you feel, by simplifying what is drawn. '+(on?'On at '+lvmTierName()+' ('+lvmLv()+'/100). It turns off: '+all.join('; ')+'. ':'Off now. At the middle setting it turns off: '+LVM_OFF[0]+'; '+LVM_OFF[1]+'. ')+'Meters and stereoscopes keep their speed. Click: on/off. Right-click: the slider.'}
 function lvmSync(){for(const s of document.querySelectorAll('.lvmSeg'))for(const b of s.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.lvm===lvmMode()));
   const lv=lvmLv(),t=lvmTier(lv);for(const r of document.querySelectorAll('.lvmRng')){if(+r.value!==lv)r.value=lv;r.style.setProperty('--lvp',lv+'%')}
-  for(const e of document.querySelectorAll('.lvmTn'))e.textContent=LVM_T[t][1];for(const e of document.querySelectorAll('.lvmWt'))e.textContent=lvmWhat(t);lvmBtn()}
+  for(const e of document.querySelectorAll('.lvmTn'))e.textContent=LVM_T[t][1];for(const e of document.querySelectorAll('.lvmWt'))e.textContent=lvmWhat(t);if(LVM.pop)LVM.pop.title=lvmTip(lvmLive());lvmBtn()}
 /* the slider and switch, the same in the right-click menu and in Settings > Performance */
-function lvmCtl(){return '<div class="lvmh"><b>Live mode</b><span class="lvmSeg" role="group" aria-label="Live mode"><button type="button" data-lvm="off">Off</button><button type="button" data-lvm="live">On</button></span></div>'+
+function lvmCtl(){return '<div class="lvmh"><b>Latency</b><span class="lvmSeg" role="group" aria-label="Latency"><button type="button" data-lvm="off">Off</button><button type="button" data-lvm="live">On</button></span></div>'+
  '<label class="lvml"><span>CPU saving</span><span class="lvmTn"></span></label>'+
- '<input class="lvmRng" type="range" min="0" max="100" step="1" aria-label="Live mode CPU saving" title="Drag up for more saving. Double-click: back to the middle.">'+
+ '<input class="lvmRng" type="range" min="0" max="100" step="1" aria-label="Latency CPU saving" title="Drag up for more saving. Double-click: back to the middle.">'+
  '<div class="lvmEnds"><span>Less</span><span>Middle</span><span>Most</span></div><small class="lvmWt"></small>'}
 function lvmWire(root){root.querySelector('.lvmSeg').addEventListener('click',e=>{const x=e.target.closest('[data-lvm]');if(x)lvmSetMode(x.dataset.lvm)});
   const r=root.querySelector('.lvmRng');r.addEventListener('input',()=>{lvmSetLevel(r.value)});r.addEventListener('dblclick',()=>lvmSetLevel(50))}
 function lvmPopClose(){const p=LVM.pop;if(p&&!p.hidden){p.hidden=true;document.removeEventListener('pointerdown',lvmPopOut,true);document.removeEventListener('keydown',lvmPopKey,true)}}
 function lvmPopOut(e){if(LVM.pop&&!LVM.pop.contains(e.target)&&e.target!==LVM.btn)lvmPopClose()}
 function lvmPopKey(e){if(e.key==='Escape'){lvmPopClose();e.stopPropagation()}}
-function lvmPopOpen(){let p=LVM.pop;if(!p){p=document.createElement('div');p.id='lvmPop';p.className='lvmBox';p.setAttribute('role','dialog');p.setAttribute('aria-label','Live mode settings');p.hidden=true;
-  p.innerHTML=lvmCtl()+'<small class="lvmMs">Meters and stereoscopes keep their speed.</small>';document.body.appendChild(p);lvmWire(p);LVM.pop=p}
+function lvmPopOpen(){let p=LVM.pop;if(!p){p=document.createElement('div');p.id='lvmPop';p.className='lvmBox';p.setAttribute('role','dialog');p.setAttribute('aria-label','Latency settings');p.hidden=true;
+  p.innerHTML=lvmCtl()+'<small class="lvmMs">Meters and stereoscopes keep their speed.</small>';p.title=lvmTip(lvmLive());document.body.appendChild(p);lvmWire(p);LVM.pop=p}
   if(!p.hidden){lvmPopClose();return}p.hidden=false;lvmSync();try{popPlace(p,LVM.btn)}catch(e){}
   document.addEventListener('pointerdown',lvmPopOut,true);document.addEventListener('keydown',lvmPopKey,true)}
 (function(){const st=document.createElement('style');st.id='lvmCss';st.textContent=
@@ -96,15 +100,15 @@ function lvmPopOpen(){let p=LVM.pop;if(!p){p=document.createElement('div');p.id=
  '#lvmPop{position:fixed;z-index:9000;width:250px;padding:12px 14px;background:#16181e;border:1px solid rgba(255,255,255,.12);border-radius:10px;color:#e6e8ee;font-size:var(--fs2,12px)}'+
  '#lvmPop .lvmMs{color:#6f7482;margin-top:8px}#lvmBox{margin:0 0 12px}';document.head.appendChild(st)})();
 /* the transport button, left of the CPU meter: click = on/off, right-click = settings */
-(function(){const tr=document.getElementById('tr'),cpu=document.getElementById('cpu');if(!tr)return;const b=document.createElement('button');b.id='lvmB';b.type='button';b.textContent='LIVE';b.setAttribute('aria-label','Live mode');b.setAttribute('aria-haspopup','dialog');
+(function(){const tr=document.getElementById('tr'),cpu=document.getElementById('cpu');if(!tr)return;const b=document.createElement('button');b.id='lvmB';b.type='button';b.textContent='LATENCY';b.setAttribute('aria-label','Latency');b.setAttribute('aria-haspopup','dialog');
  if(cpu&&cpu.parentNode)cpu.before(b);else tr.appendChild(b);LVM.btn=b;b.addEventListener('click',e=>{lvmSetMode(lvmLive()?'off':'live');if(e.detail)b.blur()});
  b.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();lvmPopOpen()})})();
 /* Settings > Performance: Off | On and the same slider */
 function lvmSettings(){const sec=document.querySelector('#setBody section[data-page=perf]');if(!sec||sec.querySelector('#lvmBox'))return;const box=document.createElement('div');box.id='lvmBox';box.className='pmhero lvmBox';
- box.innerHTML=lvmCtl()+'<small>For playing in front of an audience. Switch it on and off with the small LIVE button on the transport bar (right-click it for this slider). It never switches on by itself. Meters and stereoscopes keep their speed.</small>';
+ box.innerHTML=lvmCtl()+'<small>For playing live in front of an audience. Switch it on and off with the small LATENCY button on the transport bar (right-click it for this slider). It never switches on by itself. Meters and stereoscopes keep their speed.</small>';
  const h=sec.querySelector('.pmhero');if(h)h.after(box);else sec.prepend(box);lvmWire(box);lvmSync()}
-{const _b=pmBuild;pmBuild=function(){const r=_b.apply(this,arguments);try{lvmSettings()}catch(e){console.error('Fortuan live mode',e)}return r}}
-setTimeout(()=>{try{lvmSettings();const live=lvmLive();if(!live&&UI.lvmFx0)lvmFx(false);lvmApply(false,0)}catch(e){console.error('Fortuan live mode',e)}},0);
+{const _b=pmBuild;pmBuild=function(){const r=_b.apply(this,arguments);try{lvmSettings()}catch(e){console.error('Fortuan latency',e)}return r}}
+setTimeout(()=>{try{lvmSettings();const live=lvmLive();if(!live&&UI.lvmFx0)lvmFx(false);lvmApply(false,0)}catch(e){console.error('Fortuan latency',e)}},0);
 window.LVM_HOOKS={stat:()=>({mode:lvmMode(),level:lvmLv(),tier:lvmTierName(),st:LVM.st,fps:lvmFps(),extrasOff:lvmExtrasOff(),uvs:UVP.s}),set:lvmSetMode,level:lvmSetLevel,
  extrasOff:lvmExtrasOff,open:lvmPopOpen,pad:()=>{}};
 /* ===== end of task LVM ===== */
