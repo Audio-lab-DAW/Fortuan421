@@ -36,11 +36,19 @@ def main():
           ftF8Put(L.id,'sA',mkClip({start:0,len:4,name:'Lead A',notes:[{p:60,s:0,l:1,v:100},{p:64,s:2,l:1,v:100}]}));
           ftF8Put(L.id,'sB',mkClip({start:0,len:8,name:'Lead B',notes:[{p:62,s:0,l:2,v:100}]}));
           ftF8Put(B.id,'sB',mkClip({start:0,len:4,name:'Bass B',notes:[{p:36,s:0,l:1,v:100}]}));ftF8bSetQ(-1);ftF8Done();pos=0})()""")
-        sw = J(R, "[...document.querySelectorAll('.clvSw [data-clv]')].map(b=>b.dataset.clv+':'+b.classList.contains('on'))")
-        ok(sw == ['arr:false', 'both:true', 'clips:false'], 'the view switch sits on the transport bar, Both is on', sw)
+        sw = J(R, "[...document.querySelectorAll('#clvTg [data-t]')].map(b=>b.dataset.t+':'+b.classList.contains('on'))")
+        ok(sw == ['clip:true', 'arr:true'], 'the two view toggles (Clips, Arrangement) sit above the tracks, both on', sw)
 
-        def btn(k):
-            bb = pg.locator(f'.clvSw [data-clv="{k}"]').bounding_box(); pg.mouse.click(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2); pg.evaluate(O.WAIT_FRAME); pg.evaluate(O.WAIT_FRAME)
+        def tg(k):
+            bb = pg.locator(f'#clvTg [data-t="{k}"]').bounding_box(); pg.mouse.click(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2); pg.evaluate(O.WAIT_FRAME); pg.evaluate(O.WAIT_FRAME)
+
+        def btn(v):
+            # task VTG: reach a view with the two toggles (clips = Clip only, arr = Arrangement only, both = both lit)
+            cur = J(R, "CLV_HOOKS.view()")
+            if cur == v: return
+            if v == 'both': tg('clip' if cur == 'arr' else 'arr')
+            elif v == 'arr': (tg('arr'), tg('clip')) if cur == 'clips' else tg('clip')
+            else: (tg('clip'), tg('arr')) if cur == 'arr' else tg('arr')
 
         # 1. Arrangement only: no loop dock
         btn('arr')

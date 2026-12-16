@@ -18,17 +18,75 @@ function clvSetView(v){if(!clvOn())return false;v=v==='arr'||v==='clips'?v:'both
 function clvApply(){const m=document.getElementById('main');if(!m)return;const on=clvView()==='clips';
   if(on){clvBuild();CLV.el.hidden=false;m.classList.add('clvOn');clvInset();CLV.w=0;clvDraw();clvRun()}else if(CLV.el){CLV.el.hidden=true;m.classList.remove('clvOn')}
   document.body.classList.toggle('clvArr',clvView()==='arr');clvSwPaint()}
-/* the view switch on the transport bar */
-function clvSwBuild(){if(CLV.sw||!clvOn())return;const tr=document.getElementById('tr'),mg=tr&&tr.querySelector('.mgrp');if(!tr)return;
-  const d=document.createElement('div');d.className='cb clvSw';d.setAttribute('role','group');d.setAttribute('aria-label','View');
-  const I={arr:'<path d="M2 4.5h8M2 8h12M2 11.5h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/>',
-    both:'<path d="M7 4.5h7M7 8h5M7 11.5h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/><rect x="1.6" y="3.2" width="3.4" height="9.6" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/>',
-    clips:'<g fill="currentColor"><rect x="2" y="2.5" width="5" height="4" rx="1"/><rect x="9" y="2.5" width="5" height="4" rx="1"/><rect x="2" y="9.5" width="5" height="4" rx="1"/><rect x="9" y="9.5" width="5" height="4" rx="1" opacity=".45"/></g>'};
-  const T={arr:'Arrangement only: the song, without the loop dock and clip dock',both:'Arrangement with the loop dock left of the song start',clips:'Clip view: every clip in a grid, tracks across and scenes down. Playing here plays only the clips you launch. Tab switches.'};
-  d.innerHTML=['arr','both','clips'].map(k=>`<button type="button" data-clv="${k}" aria-pressed="false" title="${T[k]}" aria-label="${k==='arr'?'Arrangement only':k==='both'?'Arrangement and loop dock':'Clip view'}"><svg class="ti" viewBox="0 0 16 16" aria-hidden="true">${I[k]}</svg></button>`).join('');
-  d.addEventListener('click',e=>{const b=e.target.closest('[data-clv]');if(b)clvSetView(b.dataset.clv)});
-  if(mg)tr.insertBefore(d,mg);else tr.appendChild(d);CLV.sw=d;clvSwPaint()}
-function clvSwPaint(){const d=CLV.sw;if(!d)return;const v=clvView();for(const b of d.querySelectorAll('[data-clv]')){const on=b.dataset.clv===v;if(b.classList.contains('on')!==on){b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))}}}
+/* task VTG (Ilja 16 Dec 2026): the view switch is two toggles like Bitwig's, Clip (left) and Arrangement (right), at the top of the track
+   header column, left of the song start, in their own band under the ruler and the marker strip. Either one or both can be on, never none:
+   Clip only = 'clips', Arrangement only = 'arr', both = 'both' (UI.clvV keeps the same three values, so saved state needs no change).
+   The marker strip button (#bSecs) sits right above the toggles: in the marker strip's own row when the strip is shown, otherwise in the
+   Tracks row. Nothing here runs per frame: the band is placed only when the arrangement's top (AY) changes (CLV_HOOKS.pos). */
+const CLV_TG={band:22,bh:16,bw:28};
+window.CLVB=clvOn()?CLV_TG.band:0;
+function clvTgSet(k){if(!clvOn())return false;const v=clvView();let c=v!=='arr',a=v!=='clips';if(k==='clip')c=!c;else if(k==='arr')a=!a;else return false;
+  if(!c&&!a){/* both off is not allowed: the last lit toggle stays on */clvSwPaint();const b=CLV.sw&&CLV.sw.querySelector(`[data-t="${k}"]`);if(b){b.classList.remove('nope');void b.offsetWidth;b.classList.add('nope')}return false}
+  return clvSetView(c&&a?'both':c?'clips':'arr')}
+function clvSwBuild(){if(CLV.sw||!clvOn())return;const m=document.getElementById('main');if(!m)return;
+  const st=document.createElement('style');st.textContent=`
+#clvTg{position:absolute;left:8px;top:0;z-index:13;display:flex;gap:3px;height:${CLV_TG.bh}px;pointer-events:auto}
+body.tr-right #clvTg{left:auto;right:8px}
+#clvTg button{width:${CLV_TG.bw}px;height:${CLV_TG.bh}px;min-height:0;padding:0;margin:0;display:grid;place-items:center;border-radius:4px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#7d8190;cursor:pointer;line-height:0}
+#clvTg button:hover{color:#d6d9e2;background:rgba(255,255,255,.09)}
+#clvTg button.on{color:var(--tm-accent,#5b9bff);border-color:rgba(91,155,255,.38);background:rgba(91,155,255,.12)}
+#clvTg button.on:hover{color:#8fbcff}
+#clvTg svg{width:16px;height:12px;display:block}
+#clvTg button.nope{animation:clvNope .22s ease-out}
+@keyframes clvNope{0%,100%{transform:none}30%{transform:translateX(-2px)}65%{transform:translateX(2px)}}
+#main.clvOn>#clvTg{top:8px!important}
+#main.clvOn #clvw .clvB{padding-left:${2*CLV_TG.bw+22}px}
+body.tr-right #main.clvOn #clvw .clvB{padding-left:10px;padding-right:${2*CLV_TG.bw+22}px}
+#main>#bSecs{position:absolute;left:8px;top:0;margin:0;height:16px;width:22px;min-height:0;padding:0;display:flex;align-items:center;justify-content:center;border-radius:3px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:#a9aebb;pointer-events:auto;cursor:pointer;z-index:6}
+#main>#bSecs svg{width:12px;height:12px}
+#main>#bSecs:hover,#main>#bSecs:focus-visible{color:#e4e8f1;background:rgba(255,255,255,.1)}
+#main>#bSecs.on{color:#e8f1ff;border-color:rgba(255,255,255,.22);background:rgba(255,255,255,.08)}
+body.tr-right #main>#bSecs{left:auto;right:8px}
+#main.clvOn>#bSecs{visibility:hidden}
+#hdrcol .cap{padding-left:${2*CLV_TG.bw+19}px!important}
+body.tr-right #hdrcol .cap{padding-left:10px!important;padding-right:${2*CLV_TG.bw+19}px!important}
+#hdrcol .cap #bColl{right:6px!important}#hdrcol .cap #bHcz{right:32px}
+body.tr-right #hdrcol .cap #bColl{right:auto!important;left:6px!important}body.tr-right #hdrcol .cap #bHcz{right:auto;left:32px}
+${clvCollCss()}`;document.head.appendChild(st);
+  const d=document.createElement('div');d.id='clvTg';d.className='clvSw';d.setAttribute('role','group');d.setAttribute('aria-label','View');
+  const I={clip:'<g fill="currentColor"><rect x="1" y="1" width="4" height="4" rx="1"/><rect x="6" y="1" width="4" height="4" rx="1"/><rect x="11" y="1" width="4" height="4" rx="1"/><rect x="1" y="7" width="4" height="4" rx="1"/><rect x="6" y="7" width="4" height="4" rx="1"/><rect x="11" y="7" width="4" height="4" rx="1"/></g>',
+    arr:'<g fill="currentColor"><rect x="1" y="1.5" width="14" height="3.6" rx="1.4"/><rect x="1" y="6.9" width="14" height="3.6" rx="1.4"/></g>'};
+  const T={clip:'Clips: the clip launcher (loop dock). Turn on with Arrangement for both side by side, or alone for clips only. Tab switches.',arr:'Arrangement: the song timeline. Turn on with Clips for both side by side, or alone for the song only.'};
+  d.innerHTML=['clip','arr'].map(k=>`<button type="button" data-t="${k}" aria-pressed="false" title="${T[k]}" aria-label="${k==='clip'?'Clips':'Arrangement'}"><svg viewBox="0 0 16 12" aria-hidden="true">${I[k]}</svg></button>`).join('');
+  d.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){e.stopPropagation();clvTgSet(b.dataset.t)}});
+  d.addEventListener('pointerdown',e=>e.stopPropagation());
+  m.appendChild(d);CLV.sw=d;clvCapWord();clvSecMove();clvSwPaint();clvPos()}
+function clvSwPaint(){const d=CLV.sw;if(!d)return;const v=clvView(),L={clip:v!=='arr',arr:v!=='clips'};for(const b of d.querySelectorAll('[data-t]')){const on=L[b.dataset.t];if(b.classList.contains('on')!==on){b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))}}}
+/* the marker strip button moves out of the Tracks row into #main, right above the toggles */
+function clvSecMove(){const m=document.getElementById('main'),b=document.getElementById('bSecs');if(!m||!b||b.parentNode===m)return;m.appendChild(b);clvPos()}
+/* place the band: the toggles sit in the CLVB rows right above the first track; the marker strip button sits in the row above them */
+function clvPos(ay){if(!CLV.sw)return;if(ay==null)ay=(typeof AY==='number'?AY:0)-(typeof TY==='number'?TY:0);const top=(typeof TY==='number'?TY:0)+ay-CLV_TG.bh-1;/* level with the Tracks row (18 px, right above the first track) */
+  const k=top+'|'+SECH;if(CLV.posK===k)return;CLV.posK=k;CLV.sw.style.top=top+'px';
+  const b=document.getElementById('bSecs');if(b&&b.parentNode!==document.getElementById('main'))clvSecMove();
+  if(b){const ty=(typeof TY==='number'?TY:0),y=SECH?ty+RUL+((SECH-16)>>1):ty+((RUL-16)>>1);b.style.top=y+'px'}}
+/* the "Tracks" word leaves the Tracks row: the toggles take its place */
+function clvCapWord(){const c=document.querySelector('#hdrcol .cap');if(!c)return;for(const n of c.childNodes)if(n.nodeType===3&&/Tracks/.test(n.textContent))n.textContent=''}
+/* Collapse every track (Ilja 16 Dec): one clean row per track, the name and M / S / arm always whole; no track icon or picture.
+   It is keyed to the 'nano' height class (V.th < 21) so any very thin height looks the same; sizes shrink with --th below 20 px. */
+function clvCollCss(){const N='html body '+'#hdrin'.repeat(9)+'.nano .hdr.hdr';return `
+${N} .tc svg,${N} .tc b{display:none!important}
+${N} .tc svg{display:none!important}
+${N} .zm{padding:0!important;margin:0!important;position:absolute!important;left:18px!important;right:0!important;top:0!important;height:var(--th,20px)!important;overflow:hidden!important}
+${N} .zw{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:3px!important;height:100%!important;max-height:none!important;padding:0 4px 0 2px!important;grid-template-columns:none!important;grid-template-rows:none!important}
+${N} .zw>*{display:none!important}
+${N} .zw>.zr1{display:flex!important;order:1;flex:1 1 auto!important;min-width:0!important;width:auto!important;height:auto!important;align-items:center!important;overflow:hidden!important;padding:0!important;margin:0!important;grid-area:auto!important}
+${N} .zw>.zr1>*:not(.nm){display:none!important}
+${N} .nm{display:block!important;font-size:min(11px,calc(var(--th,20px) - 6px))!important;line-height:normal!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;padding:0 2px!important;margin:0!important;max-width:100%!important}
+${N} .zw>.m,${N} .zw>.s,${N} .zw>.arm{display:grid!important;place-items:center;order:2;flex:0 0 18px!important;width:18px!important;min-width:0!important;height:min(14px,calc(var(--th,20px) - 5px))!important;max-height:none!important;min-height:0!important;padding:0!important;margin:0!important;font-size:min(10px,calc(var(--th,20px) - 9px))!important;line-height:1!important;grid-area:auto!important}
+${N} .zw>.s{order:3}${N} .zw>.arm{order:4}
+${N} .zw>.m,${N} .zw>.s,${N} .zw>.arm,${N} .zw>.vm,${N} .zw>.zr1{align-self:center!important;position:static!important;transform:none!important;top:auto!important}
+${N} .zw>.vm{display:flex!important;order:5;flex:0 0 9px!important;width:9px!important;height:min(14px,calc(var(--th,20px) - 5px))!important;padding:0!important;margin:0 0 0 1px!important;grid-area:auto!important}
+${N} .ms,${N} .pic{display:none!important}`}
 /* the grid */
 function clvBuild(){if(CLV.el)return CLV.el;const st=document.createElement('style');st.textContent=`
 #clvw{position:absolute;inset:0;z-index:12;display:flex;flex-direction:column;background:var(--tm-bg,#0e0e11);color:var(--tm-ink,#ececf1);font:400 12px Inter,system-ui,sans-serif}
@@ -308,6 +366,7 @@ function clvPushBox(){const W=clvPushWin();CLV.pbK=JSON.stringify(W);if(!W.lengt
 try{const _pp=pssPads;pssPads=function(){const r=_pp.apply(this,arguments);try{if(clvOpen()&&JSON.stringify(clvPushWin())!==CLV.pbK)clvSoon()}catch(e){}return r}}catch(e){}
 FTL8.subs.push(()=>{clvSoon()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)clvRun()});
-window.CLV_HOOKS={rec:clvRecGo,recEnd:clvRecEnd,view:clvView,setView:clvSetView,draw:()=>clvDraw(),state:CLV,at:clvAt,geom:clvGeom,press:clvPress,set:clvSet,fa:clvFaSet,sceneKeep:clvSceneKeep};
+window.CLV_HOOKS={pos:clvPos,tg:clvTgSet,rec:clvRecGo,recEnd:clvRecEnd,view:clvView,setView:clvSetView,draw:()=>clvDraw(),state:CLV,at:clvAt,geom:clvGeom,press:clvPress,set:clvSet,fa:clvFaSet,sceneKeep:clvSceneKeep};
 try{clvSwBuild();clvApply()}catch(e){console.error('Fortuan clip view',e)}
+setTimeout(()=>{try{clvSecMove();CLV.posK='';clvPos()}catch(e){}},1600);/* #bSecs is made after a 0 / 1500 ms timer (task LGF B) */
 /* ===== end task CLV ===== */

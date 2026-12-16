@@ -21,3 +21,4 @@ v1.615: new About window: the axolotl picture of the splash, Fortuan 4:2:1 with 
 v1.616: warp: the Hit markers button keeps its % while hit markers are on, lit only while the slider is open
 v1.617: About: sharp axolotl picture (full resolution), copyright line no longer struck through, VST3 plug-in count from the scan next to instruments and effects; splash card picture at twice the resolution
 v1.618: warp several stacked clips: the open clip is taller and the others 2/3 (2 clips) or 1/3 (3 to 5) of it; dragging a marker no longer piles up white lines on the other clips, and all linked clips show the detailed drag look together
+v1.619: view switch is now two toggles like Bitwig (Clips left, Arrangement right) above the tracks, under the ruler and marker strip, never both off; marker strip button right above them; Collapse every track makes clean 20 px rows with the whole name and M / S / arm, no icon
