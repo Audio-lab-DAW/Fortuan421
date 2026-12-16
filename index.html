@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.703',BUILD='16 December 2026';
+const VERSION='1.704',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -80609,6 +80609,79 @@ document.addEventListener('change',async e=>{const s=e.target.closest&&e.target.
 .vrchb button{display:inline-flex;align-items:center;justify-content:center;width:22px;height:20px;padding:0}
 .vrchb button.on{color:var(--acc,#4cc9f0)}
 body.fxmin .vrcs{gap:3px}`;document.head.appendChild(st)})();
+
+/* ----- task VRC stage 2 (Ilja: "like remote controls on Bitwig ... you can just map any parameter"): every device gets a
+   Remote Controls button on its left rail. Open, the device's picture side shows one page of 8 knobs; each knob drives
+   the device parameter it is mapped to (same value, same undo, automation and modulation land on the real parameter).
+   Pages: tabs 1, 2, 3 … and ＋; right-click a tab to rename or remove it. A free knob: click it, then click or touch any
+   control of the device. Right-click a knob: map again / clear. A new set starts with the device's first 8 controls.
+   Data on the device: (f or t.inst).rc = {pg, open, pages:[{n, s:[cid|null ×8]}]}. Off: UI.vrcRcOff=true. */
+const RC={map:null};
+function rcOn(){try{return vrcOn()&&UI.vrcRcOff!==true}catch(e){return false}}
+function rcObj(t,fid){if(!t)return null;if(fid==='inst')return t.inst||null;return(t.fx||[]).find(x=>String(x.id)===String(fid))||null}
+function rcCids(h){const o=[];const re=/data-c="([^"]+)"/g;let m;while((m=re.exec(h)))if(!/^fx:(rc|vrc):/.test(m[1])&&!o.includes(m[1])&&CT.has(m[1]))o.push(m[1]);return o}
+function rcEnsure(D,h,fid,vst){if(D.rc&&Array.isArray(D.rc.pages)&&D.rc.pages.length)return D.rc;
+  let L=rcCids(h);if(vst){const d=VRC.k.get(vst.key);if(d)L=d.ps.filter(p=>!p.ro).slice(0,8).map(p=>'fx:vrc:'+vst.key+':'+p.id)}
+  D.rc={pg:0,open:false,pages:[{n:'Page 1',s:Array.from({length:8},(_,i)=>L[i]||null)}]};return D.rc}
+/* the control a slot drives: the device's own entry, or a VST3 parameter from the cache (not on the shown page) */
+function rcTarget(cid){if(!cid)return null;const C=CT.get(cid);if(C)return C;const m=/^fx:vrc:(.+):(\d+)$/.exec(cid);if(!m)return null;const d=VRC.k.get(m[1]),p=d&&d.by.get(+m[2]);if(!p)return null;
+  return{kind:'kn',label:p.n,spec:vrcSpec(d,p),get:()=>d.v.get(p.id)??p.v,set:v=>{d.v.set(p.id,v);vrcQueue(m[1],p.id,v)}}}
+function rcLabel(cid){const C=rcTarget(cid);return C?String(C.label||'').replace(/\s*\(.*\)$/,''):''}
+function rcPanel(t,D,fid,h,vst){const R=rcEnsure(D,h,fid,vst),pg=Math.min(R.pg||0,R.pages.length-1),P=R.pages[pg];
+  const knobs=P.s.map((cid,i)=>{const C=rcTarget(cid),mp=RC.map&&RC.map.t===t.id&&RC.map.f===String(fid)&&RC.map.i===i;
+    if(!C)return`<button class="rcfree${mp?' on':''}" data-rcslot="${i}" title="Free knob: click, then click any control of this device to map it">${mp?'Click a control…':'＋'}</button>`;
+    return`<div class="rck${mp?' on':''}" data-rcslot="${i}">${ctl('kn','fx:rc:'+fid+':'+i,rcLabel(cid)||('Knob '+(i+1)),C.spec,C.get,v=>{C.set(v);const o=document.querySelector(`[data-c="${vrcEsc(cid)}"]`);if(o)try{paintCtl(o)}catch(e){}},C.after)}</div>`}).join('');
+  const tabs=R.pages.map((x,i)=>`<button data-rcpg="${i}" class="${i===pg?'on':''}" title="${esc(x.n)} · right-click to rename or remove">${i+1}</button>`).join('')+`<button data-rcpg="add" title="Add a page of 8 knobs">＋</button>`;
+  return`<div class="rcp" data-rct="${esc(String(t.id))}" data-rcf="${esc(String(fid))}"><div class="rcph"><b title="Remote Controls: 8 knobs, each mapped to any parameter of this device">${esc(P.n)}</b><span class="rctb">${tabs}</span></div><div class="rcg">${knobs}</div></div>`}
+const VRC_RIC='<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="4.5" cy="5" r="2.2"/><circle cx="11.5" cy="5" r="2.2"/><circle cx="4.5" cy="11.5" r="2.2"/><circle cx="11.5" cy="11.5" r="2.2"/><path d="M4.5 5V3.2M11.5 5l1.2-1.2M4.5 11.5l-1.3 1.2M11.5 11.5h1.8" stroke-linecap="round"/></svg>';
+function rcBtn(t,fid,D){const o=!!(D&&D.rc&&D.rc.open);return`<button class="vrcr${o?' on':''}" data-vrcr="${esc(String(t.id))}" data-vrcf="${esc(String(fid))}" aria-pressed="${o}" title="${o?'Hide':'Show'} Remote Controls (8 knobs you map to any parameter)">${VRC_RIC}</button>`}
+/* puts the rail button in, and the panel as the device body's first piece (the picture side) */
+function rcDev(h,t,fid,vst){if(typeof h!=='string'||!rcOn()||!t||!S.tracks.includes(t))return h;const D=rcObj(t,fid);if(!D)return h;
+  const i=h.indexOf('<div class="devh">');if(i<0)return h;const j=i+'<div class="devh">'.length;
+  const k=h.indexOf('<span class="vrchb">',j);
+  if(k===j){const e=h.indexOf('</span>',k);h=h.slice(0,e)+rcBtn(t,fid,D)+h.slice(e)}else h=h.slice(0,j)+`<span class="vrchb">${rcBtn(t,fid,D)}</span>`+h.slice(j);
+  if(!(D.rc&&D.rc.open))return h;
+  const b=h.indexOf('<div class="devb"');if(b<0)return h;const c=h.indexOf('>',b)+1;
+  h=h.slice(0,c)+rcPanel(t,D,fid,h,vst)+h.slice(c);return h.replace(/<div class="dev([ "])/,'<div class="dev rcon$1')}
+try{const _idR=instDevHtml;instDevHtml=function(t,kn0){const h=_idR.apply(this,arguments);try{const I=t&&t.inst;if(!I)return h;const s=h.search(/<div class="dev[ "]/);if(s<0)return h;
+  return h.slice(0,s)+rcDev(h.slice(s),t,'inst',I.preset==='vst3'&&I.vst3?I.vst3:null)}catch(e){return h}}}catch(e){}
+try{const _fdR=fxDevHtml;fxDevHtml=function(t,f,kn){const h=_fdR.apply(this,arguments);try{return f?rcDev(h,t,f.id,f.type==='vst3'&&f.p&&f.p.key?f.p:null):h}catch(e){return h}}}catch(e){}
+/* automation, modulation and MIDI learn on a remote knob go to the parameter it drives */
+try{const _c2R=ct2pa;ct2pa=function(cid,t){if(cid&&cid.startsWith('fx:rc:')&&t){const m=/^fx:rc:(.+):(\d)$/.exec(cid),D=m&&rcObj(t,m[1]),P=D&&D.rc&&D.rc.pages[D.rc.pg||0],c=P&&P.s[+m[2]];if(c)return _c2R.call(this,c,t)}return _c2R.apply(this,arguments)}}catch(e){}
+function rcFind(el){const p=el.closest('.rcp,.dev');if(!p)return null;const r=el.closest('.rcp');let tid,fid;
+  if(r){tid=r.dataset.rct;fid=r.dataset.rcf}else{const b=p.querySelector('[data-vrcr]');if(!b)return null;tid=b.dataset.vrcr;fid=b.dataset.vrcf}
+  const t=S.tracks.find(x=>String(x.id)===tid),D=rcObj(t,fid);return D?{t,fid:String(fid),D}:null}
+function rcEdit(){try{changed(false)}catch(e){}try{renderFx()}catch(e){}}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-vrcr]');if(!b)return;e.stopPropagation();e.preventDefault();
+  const t=S.tracks.find(x=>String(x.id)===b.dataset.vrcr),D=rcObj(t,b.dataset.vrcf);if(!D)return;if(!D.rc){const dv=b.closest('.dev');rcEnsure(D,dv?dv.outerHTML:'',b.dataset.vrcf,null)}D.rc.open=!D.rc.open;RC.map=null;document.body.classList.remove('rcmap');rcEdit()},true);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.rcp [data-rcpg]');if(!b)return;e.stopPropagation();const x=rcFind(b);if(!x)return;const R=x.D.rc;
+  if(b.dataset.rcpg==='add'){try{pushUndo()}catch(er){}R.pages.push({n:'Page '+(R.pages.length+1),s:Array(8).fill(null)});R.pg=R.pages.length-1}else R.pg=+b.dataset.rcpg;RC.map=null;rcEdit()},true);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.rcp .rcfree');if(!b)return;e.stopPropagation();const x=rcFind(b);if(!x)return;const i=+b.closest('[data-rcslot]').dataset.rcslot;
+  RC.map=RC.map&&RC.map.t===x.t.id&&RC.map.f===x.fid&&RC.map.i===i?null:{t:x.t.id,f:x.fid,i};document.body.classList.toggle('rcmap',!!RC.map);renderFx();if(RC.map)try{toast('Now click any control of this device. Esc cancels.')}catch(er){}},true);
+/* map mode: the next control touched in the same device is taken (it does not move) */
+document.addEventListener('pointerdown',e=>{if(!RC.map)return;const k=e.target.closest&&e.target.closest('[data-c]');const inP=e.target.closest&&e.target.closest('.rcp');
+  if(k&&!inP&&!/^fx:rc:/.test(k.dataset.c)){const dv=k.closest('.dev'),b=dv&&dv.querySelector('[data-vrcr]');e.preventDefault();e.stopImmediatePropagation();
+    if(!b||b.dataset.vrcr!==String(RC.map.t)||b.dataset.vrcf!==RC.map.f){try{toast('Pick a control of the same device.')}catch(er){}return}
+    const t=S.tracks.find(x=>x.id===RC.map.t),D=rcObj(t,RC.map.f);if(D&&D.rc){try{pushUndo()}catch(er){}const P=D.rc.pages[D.rc.pg||0];P.s[RC.map.i]=k.dataset.c}
+    RC.map=null;document.body.classList.remove('rcmap');rcEdit();return}
+  if(!inP&&!(e.target.closest&&e.target.closest('.vrcs .vrct'))){RC.map=null;document.body.classList.remove('rcmap');renderFx()}},true);
+document.addEventListener('keydown',e=>{if(RC.map&&e.key==='Escape'){RC.map=null;document.body.classList.remove('rcmap');renderFx();e.stopPropagation()}},true);
+document.addEventListener('contextmenu',e=>{const s=e.target.closest&&e.target.closest('.rcp [data-rcslot],.rcp [data-rcpg]');if(!s)return;e.preventDefault();e.stopPropagation();const x=rcFind(s);if(!x)return;const R=x.D.rc;
+  if(s.dataset.rcpg!=null){const i=+s.dataset.rcpg;if(!(i>=0))return;const P=R.pages[i];
+    openMenu(e.clientX,e.clientY,[{head:P.n},{label:'Rename page…',act:()=>{R.pg=i;renderFx();const b=document.querySelector(`.rcp[data-rct="${vrcEsc(String(x.t.id))}"][data-rcf="${vrcEsc(x.fid)}"] .rcph b`);if(!b)return;b.contentEditable='true';b.focus();try{document.getSelection().selectAllChildren(b)}catch(er){}
+      const done=ok=>{b.onblur=b.onkeydown=null;const n=b.textContent.trim().slice(0,24);if(ok&&n&&n!==P.n){P.n=n;rcEdit()}else renderFx()};b.onkeydown=k=>{k.stopPropagation();if(k.key==='Enter'){k.preventDefault();done(true)}else if(k.key==='Escape')done(false)};b.onblur=()=>done(true)}},...(R.pages.length>1?[{label:'Remove page',act:()=>{try{pushUndo()}catch(er){}R.pages.splice(i,1);R.pg=Math.max(0,Math.min(R.pg,R.pages.length-1));rcEdit()}}]:[])]);return}
+  const i=+s.dataset.rcslot,P=R.pages[R.pg||0];
+  openMenu(e.clientX,e.clientY,[{head:'Knob '+(i+1)+(P.s[i]?' · '+rcLabel(P.s[i]):'')},{label:'Map to another control…',act:()=>{RC.map={t:x.t.id,f:x.fid,i};document.body.classList.add('rcmap');renderFx()}},...(P.s[i]?[{label:'Clear',act:()=>{try{pushUndo()}catch(er){}P.s[i]=null;rcEdit()}}]:[])])},true);
+(function(){const st=document.createElement('style');st.id='rcCss';st.textContent=`
+.rcp{display:flex;flex-direction:column;gap:4px;padding:2px 6px;min-width:262px}
+.rcph{display:flex;align-items:center;gap:6px;font-size:var(--fs1,11px)}.rcph b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
+.rctb{display:flex;gap:2px}.rctb button{min-width:20px;height:18px;padding:0 4px;font-size:var(--fs1,11px)}.rctb button.on{background:var(--acc,#4cc9f0);color:#000}
+.rcg{display:grid;grid-template-columns:repeat(4,60px);grid-auto-rows:minmax(74px,auto);gap:2px 4px;justify-content:start}
+.rcg .kn{width:60px}.rck.on .kn{outline:2px dashed var(--acc,#4cc9f0)}
+.rcfree{width:60px;height:70px;border:1px dashed rgba(255,255,255,.22)!important;background:transparent!important;opacity:.7;font-size:var(--fs1,11px);white-space:normal;line-height:1.2}
+.rcfree.on{border-color:var(--acc,#4cc9f0)!important;opacity:1}
+.dev.rcon .dfv>:not(.rcp){display:none!important}.dev.rcon .dfv{justify-content:flex-start}
+body.rcmap #fxin .dev [data-c]:not([data-c^="fx:rc:"]){outline:2px dashed var(--acc,#4cc9f0);outline-offset:2px;cursor:crosshair!important}`;document.head.appendChild(st)})();
 /* ===== end task VRC ===== */
 }
 
