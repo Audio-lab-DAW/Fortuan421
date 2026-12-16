@@ -27,7 +27,7 @@ function sxaCard(){const el=document.querySelector('#setNav .navAtom');if(!el)re
 {const st=document.createElement('style');st.id='sxaCss';
  const box=(b,m)=>'--bx:'+b[0]+';--by:'+b[1]+';--bw:'+b[2]+';--bh:'+b[3]+';--cx:'+b[4]+';--m:'+m+'px;';
  st.textContent=
-  'html body #setNav .navAtom.sxaOn,html body #setNav .navAtom.sxaOn.ab2c.fbmOn{background:#05090c!important;overflow:hidden!important;border-color:rgba(170,222,226,.12)!important}'
+  'html body #setNav .navAtom.sxaOn,html body #setNav .navAtom.sxaOn.ab2c.fbmOn{background:#05090c!important;overflow:hidden!important;border-radius:5px!important;border-color:rgba(170,222,226,.12)!important}'
  +'#setNav .navAtom.sxaOn>canvas{display:none!important}'
  +'#setNav .navAtom.sxaOn>.sxaW{position:absolute;inset:0;container-type:size;overflow:hidden;pointer-events:none;z-index:0;border-radius:inherit}'
  /* the name block sits on a soft dark floor, so it reads on every look */
@@ -36,12 +36,12 @@ function sxaCard(){const el=document.querySelector('#setNav .navAtom');if(!el)re
  /* 1 and 2: fitted. --tb is the room the name takes at the bottom; the box (--bx..--bh of the picture) is as large as the card allows with --m on every side */
  +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA,#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA{--tb:95px;--mx:10px;--A:calc(100cqh - var(--tb) - var(--m));'
  +'--ih:min(calc(var(--A) / var(--bh)),calc((100cqw - 2*var(--mx)) / (1.6*var(--bw))));height:var(--ih);'
- +'left:calc(50cqw - 1.6*var(--cx)*var(--ih));top:calc(var(--m) + (var(--A) - var(--bh)*var(--ih)) / 2 - var(--by)*var(--ih));'
+ +'left:calc(50cqw - 1.6*var(--cx)*var(--ih));top:min(0px,calc(var(--m) + (var(--A) - var(--bh)*var(--ih)) / 2 - var(--by)*var(--ih)));'
  +'}'
  /* the picture's own edges never show: it fades into the card's colour at its sides and bottom (#030608 under the 1.6 brightness = the card's #05090c); no mask, a plain gradient on a still picture */
  +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA::after,#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA::after{content:"";position:absolute;inset:-1px;background:linear-gradient(90deg,#030608 0%,rgba(3,6,8,0) 22%,rgba(3,6,8,0) 78%,#030608 100%),linear-gradient(0deg,#030608 0%,rgba(3,6,8,0) 34%)}'
  /* task SXA 2 (Ilja, 16 Dec 01:14): look 1 about 15 % bigger: 4 px above the gills, and --tb keeps 14 px of open water between the feet and the name (the name block sits 81 px above the card's bottom) */
- +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA{'+box(SXA.BOX.whole,4)+'}'
+ +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA{'+box(SXA.BOX.whole,40)+'}'
  +'#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA{'+box(SXA.BOX.head,10)+'--tb:100px}'
  /* 3: big, the head near the top, the body runs off the bottom edge (intended) */
  +'#setNav .navAtom.sxaOn[data-sxa="3"] .sxaA{--ih:max(calc(100cqh * 1.75),calc(100cqw * .9));height:var(--ih);left:calc(50cqw - 1.6*.672*var(--ih));top:calc(8px - .275*var(--ih))}'
