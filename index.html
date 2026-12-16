@@ -1575,6 +1575,14 @@ body.fxmin #pr.pic>.prbar{background:#1a1f30!important}
 #pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
 body.fxmin #pr.pic>.prbar{background:#1a1f30!important}
 #pr.pic #prvWvB,#pr.pic #prvWvP{display:none!important}
+#prFoldB{position:absolute;z-index:6;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:4px 4px 0 0;background:transparent;color:#8d93a0;font:600 10px Inter,Arial,sans-serif;letter-spacing:.02em;cursor:pointer}
+#prFoldB:hover{color:#dfe4ee;background:rgba(255,255,255,.06)}
+#prFoldB.on{color:#ffe39a;background:rgba(255,211,90,.16)}
+#pr.pic>.prbar .prwin{display:flex!important;align-items:center;align-self:center;margin:0!important;padding:0!important;height:auto!important;position:static!important}
+#pr.pic #prClose{color:#ffd9d9!important;margin:0 0 0 4px!important;align-self:center;position:static!important;transform:none!important}
+#pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
+body.fxmin #pr.pic>.prbar{background:#1a1f30!important}
+#pr.pic #prvWvB,#pr.pic #prvWvP{display:none!important}
 #pr.pic>.prbar .prwin{display:flex!important;align-items:center;align-self:center;margin:0!important;padding:0!important;height:auto!important;position:static!important}
 #pr.pic #prClose{color:#ffd9d9!important;margin:0 0 0 4px!important;align-self:center;position:static!important;transform:none!important}
 #pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
@@ -9330,7 +9338,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.643',BUILD='16 December 2026';
+const VERSION='1.644',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10504,7 +10512,7 @@ for(const el of[map,arr]){
 
 /* ---------- piano roll ---------- */
 function prClip(){const t=S.tracks.find(t=>t.id===PR.tid),c=t&&t.clips.find(c=>c.id===PR.cid);return t&&c&&c.notes?{t,c}:null}
-function clampPR(){const gh=prc.clientHeight-VELH-PRUL;PR.rh=clamp(PR.rh,4,40);PR.ppb=clamp(PR.ppb,6,800);PR.y=clamp(PR.y,-gh*.4,Math.max(-gh*.4,(PR.fd?PR.fd.p.length:128)*PR.rh-gh*.6));PR.x=Math.max(-4,PR.x)}
+function clampPR(){const gh=prc.clientHeight-VELH-PRUL;PR.rh=clamp(PR.rh,4,PR.fd?400:40);PR.ppb=clamp(PR.ppb,6,800);PR.y=clamp(PR.y,-gh*.4,Math.max(-gh*.4,(PR.fd?PR.fd.p.length:128)*PR.rh-gh*.6));PR.x=Math.max(-4,PR.x)}
 function zoomPR(f,x,y){const b=bAt(x),row=(y-PRUL+PR.y)/PR.rh;PR.ppb*=f;PR.rh*=f;clampPR();PR.x=b-(x-KEYW)/PR.ppb;PR.y=row*PR.rh-(y-PRUL);clampPR();dirty=true}
 function openPR(t,c){
   PR.open=true;PR.tid=t.id;PR.cid=c.id;PR.x=Math.max(0,c.off-1);focusArea='pr';selC=c.id;
@@ -72116,7 +72124,7 @@ function picSync(){if(!PIC.on)return;if(!PR.open){picLeave();return}const c=PIC.
      the left, so the clip's visible beats are spread over the room right of them */
   const G=clipGeom(i,c),top0=G.by,y0=Math.max(top0,AY),y1=Math.min(G.y+G.h,AY+laneH),cut=y0-top0;
   /* PIC 8 (Ilja 02:56): linked zoom changes the key height in the same proportion as the track (the same key stays at the top) */
-  if(!PIC.th0||Math.abs(PR.rh-PIC.rhL)>1e-6){PIC.th0=V.th;PIC.rh0=PR.rh}{const nr=clamp(PIC.rh0*V.th/PIC.th0,4,40);if(Math.abs(nr-PR.rh)>1e-6){PR.y=(PR.y-PIC.cut)*nr/PR.rh+PIC.cut;PR.rh=nr}PIC.rhL=PR.rh}
+  if(PR.fd){PIC.th0=0;picFoldFill()}else{if(!PIC.th0||Math.abs(PR.rh-PIC.rhL)>1e-6){PIC.th0=V.th;PIC.rh0=PR.rh}{const nr=clamp(PIC.rh0*V.th/PIC.th0,4,40);if(Math.abs(nr-PR.rh)>1e-6){PR.y=(PR.y-PIC.cut)*nr/PR.rh+PIC.cut;PR.rh=nr}PIC.rhL=PR.rh}}
   if(cut!==PIC.cut){PR.y+=cut-PIC.cut;PIC.cut=cut}
   /* PIC 7 (Ilja 02:47): the keys sit just outside the clip on the left; the notes inside use the arrangement's own scale, so they line up
      exactly with every other clip (once the clip start is scrolled off, the keys stay at the grid's left edge over the clip) */
@@ -72200,10 +72208,12 @@ function picIsG(G){if(!PIC.on)return false;const i=picTi();if(i<0)return false;c
 {const _z=chlFz;chlFz=function(x,y,G){if(picIsG(G))return false;return _z.apply(this,arguments)}}
 /* PIC 13 (Ilja 03:53): Fold, like Ableton: only the rows that hold notes. The button sits in the grey corner above the keys, in the
    clip and in the window; off at first, remembered (UI.prFold). PR.fd = {p: pitches top to bottom, r: row per pitch, k} */
-function picFoldCalc(){const o=UI.prFold&&typeof prClip==='function'?prClip():null,c=o&&o.c;if(!c||!c.notes||!c.notes.length){if(PR.fd){PR.fd=null;try{clampPR()}catch(e){}}return}
-  const set=new Set();for(const n of c.notes)set.add(n.p);const p=[...set].sort((a,b)=>b-a),k=p.join(',');if(PR.fd&&PR.fd.k===k)return;
-  const r=new Float32Array(128).fill(-1e4);p.forEach((q,i)=>r[q]=i);PR.fd={p,r,k};try{clampPR()}catch(e){}}
-function picFoldSet(on){UI.prFold=!!on;saveUI();PR.fd=null;picFoldCalc();const o=prClip(),c=o&&o.c;
+/* PIC 14 (Ilja 04:13): folded rows stretch to fill the roll's height, live with every resize/zoom */
+function picFoldFill(){const f=PR.fd;if(!f)return;const gh=prc.clientHeight-VELH-PRUL;if(!(gh>0))return;const rh=Math.max(4,gh/f.p.length);if(Math.abs(rh-PR.rh)>1e-6||(rh>4&&PR.y!==0)){PR.rh=rh;if(rh>4)PR.y=0;try{clampPR()}catch(e){}}}
+function picFoldCalc(){const o=UI.prFold&&typeof prClip==='function'?prClip():null,c=o&&o.c;if(!c||!c.notes||!c.notes.length){if(PR.fd){PR.fd=null;if(PR.fdRh){PR.rh=PR.fdRh;PR.fdRh=0}try{clampPR()}catch(e){}}return}
+  const set=new Set();for(const n of c.notes)set.add(n.p);const p=[...set].sort((a,b)=>b-a),k=p.join(',');if(PR.fd&&PR.fd.k===k){picFoldFill();return}
+  const r=new Float32Array(128).fill(-1e4);p.forEach((q,i)=>r[q]=i);if(!PR.fd&&!PR.fdRh)PR.fdRh=PR.rh;PR.fd={p,r,k};picFoldFill()}
+function picFoldSet(on){UI.prFold=!!on;saveUI();PR.fd=null;if(!on&&PR.fdRh){PR.rh=PR.fdRh;PR.fdRh=0}picFoldCalc();const o=prClip(),c=o&&o.c;
   if(on)PR.y=0;else if(c&&c.notes&&c.notes.length){const hi=Math.max(...c.notes.map(n=>n.p)),gh=prc.clientHeight-VELH-PRUL;PR.y=(127-hi-1)*PR.rh-Math.max(0,gh*.15)}
   try{clampPR()}catch(e){}dirty=true;if(typeof prDirty!=='undefined')prDirty=true}
 function picFoldBtn(){let b=document.getElementById('prFoldB');const P=prc.parentElement;if(!P)return;

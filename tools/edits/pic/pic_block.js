@@ -45,7 +45,7 @@ function picSync(){if(!PIC.on)return;if(!PR.open){picLeave();return}const c=PIC.
      the left, so the clip's visible beats are spread over the room right of them */
   const G=clipGeom(i,c),top0=G.by,y0=Math.max(top0,AY),y1=Math.min(G.y+G.h,AY+laneH),cut=y0-top0;
   /* PIC 8 (Ilja 02:56): linked zoom changes the key height in the same proportion as the track (the same key stays at the top) */
-  if(!PIC.th0||Math.abs(PR.rh-PIC.rhL)>1e-6){PIC.th0=V.th;PIC.rh0=PR.rh}{const nr=clamp(PIC.rh0*V.th/PIC.th0,4,40);if(Math.abs(nr-PR.rh)>1e-6){PR.y=(PR.y-PIC.cut)*nr/PR.rh+PIC.cut;PR.rh=nr}PIC.rhL=PR.rh}
+  if(PR.fd){PIC.th0=0;picFoldFill()}else{if(!PIC.th0||Math.abs(PR.rh-PIC.rhL)>1e-6){PIC.th0=V.th;PIC.rh0=PR.rh}{const nr=clamp(PIC.rh0*V.th/PIC.th0,4,40);if(Math.abs(nr-PR.rh)>1e-6){PR.y=(PR.y-PIC.cut)*nr/PR.rh+PIC.cut;PR.rh=nr}PIC.rhL=PR.rh}}
   if(cut!==PIC.cut){PR.y+=cut-PIC.cut;PIC.cut=cut}
   /* PIC 7 (Ilja 02:47): the keys sit just outside the clip on the left; the notes inside use the arrangement's own scale, so they line up
      exactly with every other clip (once the clip start is scrolled off, the keys stay at the grid's left edge over the clip) */
@@ -129,10 +129,12 @@ function picIsG(G){if(!PIC.on)return false;const i=picTi();if(i<0)return false;c
 {const _z=chlFz;chlFz=function(x,y,G){if(picIsG(G))return false;return _z.apply(this,arguments)}}
 /* PIC 13 (Ilja 03:53): Fold, like Ableton: only the rows that hold notes. The button sits in the grey corner above the keys, in the
    clip and in the window; off at first, remembered (UI.prFold). PR.fd = {p: pitches top to bottom, r: row per pitch, k} */
-function picFoldCalc(){const o=UI.prFold&&typeof prClip==='function'?prClip():null,c=o&&o.c;if(!c||!c.notes||!c.notes.length){if(PR.fd){PR.fd=null;try{clampPR()}catch(e){}}return}
-  const set=new Set();for(const n of c.notes)set.add(n.p);const p=[...set].sort((a,b)=>b-a),k=p.join(',');if(PR.fd&&PR.fd.k===k)return;
-  const r=new Float32Array(128).fill(-1e4);p.forEach((q,i)=>r[q]=i);PR.fd={p,r,k};try{clampPR()}catch(e){}}
-function picFoldSet(on){UI.prFold=!!on;saveUI();PR.fd=null;picFoldCalc();const o=prClip(),c=o&&o.c;
+/* PIC 14 (Ilja 04:13): folded rows stretch to fill the roll's height, live with every resize/zoom */
+function picFoldFill(){const f=PR.fd;if(!f)return;const gh=prc.clientHeight-VELH-PRUL;if(!(gh>0))return;const rh=Math.max(4,gh/f.p.length);if(Math.abs(rh-PR.rh)>1e-6||(rh>4&&PR.y!==0)){PR.rh=rh;if(rh>4)PR.y=0;try{clampPR()}catch(e){}}}
+function picFoldCalc(){const o=UI.prFold&&typeof prClip==='function'?prClip():null,c=o&&o.c;if(!c||!c.notes||!c.notes.length){if(PR.fd){PR.fd=null;if(PR.fdRh){PR.rh=PR.fdRh;PR.fdRh=0}try{clampPR()}catch(e){}}return}
+  const set=new Set();for(const n of c.notes)set.add(n.p);const p=[...set].sort((a,b)=>b-a),k=p.join(',');if(PR.fd&&PR.fd.k===k){picFoldFill();return}
+  const r=new Float32Array(128).fill(-1e4);p.forEach((q,i)=>r[q]=i);if(!PR.fd&&!PR.fdRh)PR.fdRh=PR.rh;PR.fd={p,r,k};picFoldFill()}
+function picFoldSet(on){UI.prFold=!!on;saveUI();PR.fd=null;if(!on&&PR.fdRh){PR.rh=PR.fdRh;PR.fdRh=0}picFoldCalc();const o=prClip(),c=o&&o.c;
   if(on)PR.y=0;else if(c&&c.notes&&c.notes.length){const hi=Math.max(...c.notes.map(n=>n.p)),gh=prc.clientHeight-VELH-PRUL;PR.y=(127-hi-1)*PR.rh-Math.max(0,gh*.15)}
   try{clampPR()}catch(e){}dirty=true;if(typeof prDirty!=='undefined')prDirty=true}
 function picFoldBtn(){let b=document.getElementById('prFoldB');const P=prc.parentElement;if(!P)return;
