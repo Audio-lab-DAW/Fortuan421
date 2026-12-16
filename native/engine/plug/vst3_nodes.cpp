@@ -10,6 +10,7 @@
 #include "ara_link.h"   // task ARA stage 2
 #include "../../common/json.h"
 #include "../../host/plugin_api.h"
+#include "../../host/live_tools.h"   // task VRC: EventKind
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -57,8 +58,10 @@ struct Entry {
     // task ARA stage 2: the page asked for ARA ("ara":true in the spec); link: the plug-in's ARA document when it bound (it
     // keeps the plug-in alive, so it is let go first, on the main thread)
     bool araWanted = false; std::shared_ptr<AraLink> link; std::string araWhy;
+    int vrcRestarts = -1;   // task VRC: restarts seen by the last plugvals (a restart = every value again)
 };
 int gSerial = 0;
+std::mutex vrcOutM; std::function<void(const std::string&)> vrcOut;   // task VRC: where plug-in events go (the engine's writer)
 std::mutex gM;
 std::map<std::string, Entry> gCache;
 std::vector<std::string> gLog;
@@ -94,6 +97,15 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         e.araWanted = wantAra; e.link = link; e.araWhy = link ? std::string() : araWhy;
         if (wantAra) gLog.push_back(plugLabel(spec) + (link ? ": ARA on (" + link->factoryName + ")" : ": ARA not used: " + araWhy));
         it = gCache.emplace(key, e).first;
+        {   // task VRC (alengine 1.55): gestures, restarts and preset loads from the plug-in tell the page to read its values again
+            const std::string k = key;
+            e.p->setEventSink([k](uint32_t kind, uint32_t arg) {
+                const char* w = kind == evGestureBegin ? "begin" : kind == evGestureEnd ? "end" : kind == evRestart ? "restart" : kind == evPresetLoaded ? "preset" : kind == evStateSet ? "state" : nullptr;
+                if (!w) return;
+                std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
+                if (out) out("{\"ev\":\"plug\",\"key\":" + jstr(k) + ",\"k\":\"" + w + "\",\"id\":" + std::to_string(arg) + "}");
+            });
+        }
         gLog.push_back("loaded " + plugLabel(spec) + " (" + key + ")");
         for (const std::string& l : e.p->diag().setup) if (l.rfind("live controllers:", 0) == 0) gLog.push_back(plugLabel(spec) + ": " + l);   // task NB P1F
     }
@@ -376,4 +388,94 @@ std::string vst3TakeLatencyJson() {
 
 bool vst3ScannerChild(int argc, char** argv, int& code) { return scannerChildMain(argc, argv, code); }
 
+
+// ===== task VRC (alengine 1.55, Ilja 16 Dec: Bitwig-style VST devices): the plug-in's parameters and presets on the device
+// panel. plugparams: every visible parameter (id, name, unit, default, steps, value, text, flags) and the presets the host
+// can load (the root unit's program list, or .vstpreset files). plugset: set one ("id","v") or many ("list":"[[id,v],..]")
+// from the panel, answers their texts. plugvals: what changed since the last call (the touched parameters; every value after
+// a restart); "same":true when nothing did. plugpreset: load preset "i" and answer every value. All plug-in calls on the
+// main thread (VST3's UI thread).
+void vst3SetEventOut(std::function<void(const std::string&)> f) { std::lock_guard<std::mutex> g(vrcOutM); vrcOut = std::move(f); }
+namespace {
+std::shared_ptr<PluginInstance> vrcFind(const std::string& key, Entry** eo = nullptr) {
+    auto it = gCache.find(key);
+    if (it == gCache.end()) return nullptr;
+    if (eo) *eo = &it->second;
+    return it->second.p;
+}
+std::string vrcVal(PluginInstance* p, uint32_t id) {
+    const double v = p->getParam(id);
+    return "[" + std::to_string(id) + "," + jnum(v) + "," + jstr(p->paramText(id, v)) + "]";
+}
+std::string vrcAllVals(PluginInstance* p) {
+    std::string s = "["; bool first = true; int n = 0;
+    for (const ParamInfo& i : p->params()) { if (i.hidden) continue; if (++n > 4096) break; s += (first ? "" : ",") + vrcVal(p, i.id); first = false; }
+    return s + "]";
+}
+}  // namespace
+std::string vst3ParamsJson(const std::string& key) {
+    std::lock_guard<std::mutex> g(gM);
+    Entry* e = nullptr; std::shared_ptr<PluginInstance> p = vrcFind(key, &e);
+    if (!p) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"not loaded\"";
+    std::string s = "\"ok\":true,\"key\":" + jstr(key) + ",\"params\":[";
+    std::vector<PresetInfo> pr;
+    plugUiSync([&] {
+        bool first = true; int n = 0;
+        for (const ParamInfo& i : p->params()) {
+            if (i.hidden) continue; if (++n > 4096) break;
+            const double v = p->getParam(i.id);
+            s += std::string(first ? "" : ",") + "{\"id\":" + std::to_string(i.id) + ",\"n\":" + jstr(i.name) + ",\"u\":" + jstr(i.units) + ",\"d\":" + jnum(i.defaultValue) +
+                 ",\"s\":" + std::to_string(i.steps) + ",\"v\":" + jnum(v) + ",\"t\":" + jstr(p->paramText(i.id, v)) +
+                 (i.automatable ? "" : ",\"na\":1") + (i.readOnly ? ",\"ro\":1" : "") + (i.isBypass ? ",\"byp\":1" : "") + "}";
+            first = false;
+        }
+        pr = p->presets();
+    });
+    s += "],\"presets\":[";
+    for (size_t i = 0; i < pr.size() && i < 4096; i++) s += (i ? "," : "") + std::string("{\"i\":") + std::to_string(i) + ",\"n\":" + jstr(pr[i].name) + ",\"src\":" + jstr(pr[i].source == "program list" ? "list" : "file") + "}";
+    const EditStats es = p->editStats(); e->vrcRestarts = es.restarts; p->takeTouchedParams();
+    return s + "]";
+}
+std::string vst3SetJson(const std::string& key, bool hasId, double id, double v, const std::string& list) {
+    std::lock_guard<std::mutex> g(gM);
+    Entry* e = nullptr; std::shared_ptr<PluginInstance> p = vrcFind(key, &e);
+    if (!p) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"not loaded\"";
+    std::vector<std::pair<uint32_t, double>> L;
+    if (hasId) L.push_back({(uint32_t)id, std::max(0.0, std::min(1.0, v))});
+    if (!list.empty()) { JValue a; std::string err; if (parseJson(list, a, err) && a.t == JValue::Array) for (auto& x : a.a) if (x.t == JValue::Array && x.a.size() >= 2) L.push_back({(uint32_t)x.a[0].num(0), std::max(0.0, std::min(1.0, x.a[1].num(0)))}); }
+    std::string s = "\"ok\":true,\"key\":" + jstr(key) + ",\"vals\":[";
+    plugUiSync([&] { bool first = true; for (auto& kv : L) { p->setParam(kv.first, kv.second); s += (first ? "" : ",") + vrcVal(p.get(), kv.first); first = false; } });
+    e->stamp = -1;   // the state is read back at the next save
+    return s + "]";
+}
+std::string vst3ValsJson(const std::string& key) {
+    std::lock_guard<std::mutex> g(gM);
+    Entry* e = nullptr; std::shared_ptr<PluginInstance> p = vrcFind(key, &e);
+    if (!p) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"not loaded\"";
+    const EditStats es = p->editStats();
+    std::set<uint32_t> t = p->takeTouchedParams();
+    const bool all = es.restarts != e->vrcRestarts; e->vrcRestarts = es.restarts;
+    if (!all && t.empty()) return "\"ok\":true,\"key\":" + jstr(key) + ",\"same\":true";
+    std::string s = "\"ok\":true,\"key\":" + jstr(key) + ",\"all\":" + (all ? "true" : "false") + ",\"vals\":";
+    plugUiSync([&] {
+        if (all) { s += vrcAllVals(p.get()); return; }
+        s += "["; bool first = true; for (uint32_t id : t) { s += (first ? "" : ",") + vrcVal(p.get(), id); first = false; } s += "]";
+    });
+    return s;
+}
+std::string vst3PresetJson(const std::string& key, int index) {
+    std::lock_guard<std::mutex> g(gM);
+    Entry* e = nullptr; std::shared_ptr<PluginInstance> p = vrcFind(key, &e);
+    if (!p) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"not loaded\"";
+    std::string err, s; bool ok = false;
+    { BusyMark bm; plugUiSync([&] {
+        std::vector<PresetInfo> pr = p->presets();
+        if (index < 0 || index >= (int)pr.size()) { err = "no such preset"; return; }
+        ok = p->loadPreset(pr[(size_t)index], err);
+        if (ok) s = vrcAllVals(p.get());
+    }); }
+    if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err.empty() ? std::string("not loaded") : err);
+    e->stamp = -1; e->vrcRestarts = p->editStats().restarts; p->takeTouchedParams();
+    return "\"ok\":true,\"key\":" + jstr(key) + ",\"i\":" + std::to_string(index) + ",\"vals\":" + s;
+}
 }  // namespace al

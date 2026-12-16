@@ -1,0 +1,165 @@
+/* ===== task VRC (Ilja, 16 Dec 2026: "like Bitwig"): a VST3 device shows every parameter of the plug-in (pages, search) with
+   its presets at the top left (only when the plug-in offers presets), and a header button on the left shows / hides the
+   plug-in's own window. Needs 421Thalamus 1.55 (plugparams, plugset, plugvals, plugpreset and the 'plug' event).
+   Values the plug-in changes itself (its window, a preset) come back on its gesture / restart events: while a gesture runs
+   the panel reads them at most 30 times a second through the frame batch, otherwise only on the 2 s status. Nothing runs
+   while no VST3 device is on screen. Off: UI.vrcOff=true (the old panel). Stage 2 / 3 add Remote Controls and Modulators. */
+const VRC={k:new Map(),busy:new Set(),poll:new Set(),act:new Set(),q:new Map(),qf:0,old:false,lt:0,loop:0,find:new Map()};
+function vrcOn(){try{return UI.vrcOff!==true}catch(e){return true}}
+function vrcEsc(s){try{return CSS.escape(s)}catch(e){return String(s).replace(/["\\]/g,'\\$&')}}
+function vrcSpOf(key){for(const x of(typeof nbVstInProject==='function'?nbVstInProject():[]))if(x.sp&&x.sp.key===key)return x;return null}
+function vrcTxt(d,id,v){const t=d.t.get(id);if(t&&Math.abs(t[0]-v)<1e-6&&t[1])return t[1];const p=d.by.get(id);return p&&p.s>0&&p.s<=1?(v>=.5?'On':'Off'):Math.round(v*100)+'%'}
+function vrcSpec(d,p){const st=p.s>0?p.s:0;return{n:v=>clamp(+v||0,0,1),v:n=>{n=clamp(n,0,1);return st?Math.round(n*st)/st:n},f:v=>vrcTxt(d,p.id,v),d:p.d,bi:false}}
+function vrcInner(key){const sp=vrcSpOf(key);
+  if(!nbApi())return'<small class="vrcm">The plug-in\'s parameters show in the desktop app with 421Thalamus.</small>';
+  if(!NBE.on)return'<small class="vrcm">Turn on View > Play Through 421Thalamus to see and change the plug-in\'s parameters here.</small>';
+  if(VRC.old)return'<small class="vrcm">Update Fortuan to see the plug-in\'s parameters and presets here (needs 421Thalamus 1.55, in the next app build).</small>';
+  const d=VRC.k.get(key);if(!d){vrcFetch(key);return'<small class="vrcm">Reading the plug-in\'s parameters…</small>'}
+  if(!d.ps.length)return'<small class="vrcm">This plug-in shows no parameters to the host. Use its own window.</small>';
+  const q=(VRC.find.get(key)||'').trim().toLowerCase(),PER=48;let L=d.ps;if(q)L=L.filter(p=>p.n.toLowerCase().includes(q));
+  const pages=Math.max(1,Math.ceil(L.length/PER));UI.vrcPg=UI.vrcPg||{};let pg=Math.min(UI.vrcPg[key]||0,pages-1);if(q)pg=0;
+  const pre=d.pr.length?`<label class="vrcpre" title="The plug-in's presets: pick one to load it">Preset <select data-vrcpre="${esc(key)}"><option value="-1"${sp&&sp.sp.vrcPre>=0?'':' selected'}>${d.pr.length} presets…</option>${d.pr.map(x=>`<option value="${x.i}"${sp&&sp.sp.vrcPre===x.i?' selected':''}>${esc(x.n)}</option>`).join('')}</select></label>`:'';
+  const tabs=pages>1?`<span class="vrctb" role="tablist">${Array.from({length:pages},(_,i)=>`<button role="tab" data-vrcpg="${i}" class="${i===pg?'on':''}" title="Parameters ${i*PER+1} to ${Math.min(L.length,(i+1)*PER)}">${i*PER+1}–${Math.min(L.length,(i+1)*PER)}</button>`).join('')}</span>`:'';
+  const g=L.slice(pg*PER,pg*PER+PER).map(p=>ctl('hb','fx:vrc:'+key+':'+p.id,p.n+(p.u?' ('+p.u+')':''),vrcSpec(d,p),()=>d.v.get(p.id)??p.v,v=>{d.v.set(p.id,v);vrcQueue(key,p.id,v)})).join('');
+  return`<div class="vrct">${pre}${tabs}<input class="vrcq" type="search" placeholder="Find" value="${esc(VRC.find.get(key)||'')}" aria-label="Find a parameter"><small class="vrcn">${L.length} of ${d.ps.length}</small></div><div class="vrcg">${g||'<small class="vrcm">No parameter has that name.</small>'}</div>`}
+function vrcSide(sp,shown){if(!sp||!sp.key)return'';return`<div class="spside vrcs" data-vrck="${esc(sp.key)}"${shown?'':' hidden'}>${vrcInner(sp.key)}</div>`}
+function vrcFill(key){for(const el of document.querySelectorAll(`.vrcs[data-vrck="${vrcEsc(key)}"]`)){el.innerHTML=vrcInner(key);try{paintAll(el)}catch(e){}}}
+async function vrcFetch(key){const A=nbApi();if(!A||!NBE.on||!NBE.ready||VRC.busy.has(key))return;VRC.busy.add(key);
+  try{const r=await A.cmd('plugparams',{key});
+    if(r&&r.ok){const ps=(r.params||[]).filter(p=>!p.byp);const d={ps,pr:r.presets||[],by:new Map(ps.map(p=>[p.id,p])),v:new Map(ps.map(p=>[p.id,p.v])),t:new Map(ps.map(p=>[p.id,[p.v,p.t]]))};VRC.k.set(key,d);vrcFill(key)}
+    else if(r&&/unknown|not allowed|not a command|no such command/i.test(String(r.error||''))){VRC.old=true;vrcFill(key)}}
+  catch(e){if(/not allowed|unknown/i.test(String(e&&e.message||e)))VRC.old=true;vrcFill(key)}
+  finally{VRC.busy.delete(key)}}
+function vrcApply(key,vals){const d=VRC.k.get(key);if(!d||!Array.isArray(vals))return;
+  for(const x of vals){if(!Array.isArray(x))continue;const[id,v,t]=x;d.v.set(id,+v);d.t.set(id,[+v,t||'']);
+    const el=document.querySelector(`[data-c="${vrcEsc('fx:vrc:'+key+':'+id)}"]`);if(el)try{paintCtl(el)}catch(e){}}}
+/* knob moves from the panel: one plugset per plug-in per frame, the answer brings the plug-in's own texts */
+function vrcQueue(key,id,v){let m=VRC.q.get(key);if(!m)VRC.q.set(key,m=new Map());m.set(id,v);if(!VRC.qf)VRC.qf=requestAnimationFrame(vrcFlush)}
+function vrcFlush(){VRC.qf=0;const A=nbApi();const Q=[...VRC.q];VRC.q.clear();if(!A||!NBE.on)return;
+  for(const[key,m]of Q)A.cmd('plugset',{key,list:JSON.stringify([...m].map(([i,v])=>[i,+v]))}).then(r=>{if(r&&r.ok)vrcApply(key,r.vals)}).catch(()=>{})}
+async function vrcPoll(key){const A=nbApi();if(!A||!NBE.on||!NBE.ready||VRC.poll.has(key)||!VRC.k.has(key))return;VRC.poll.add(key);
+  try{const r=await A.cmd('plugvals',{key});if(r&&r.ok&&!r.same)vrcApply(key,r.vals)}catch(e){}finally{VRC.poll.delete(key)}}
+/* while the plug-in's own window has a control held, its values are read at most 30 a second (the one frame batch) */
+const vrcTick=pcuCap(()=>{for(const k of VRC.act)vrcPoll(k)},33);
+function vrcLoop(){VRC.loop=0;if(!VRC.act.size)return;vrcTick();VRC.loop=requestAnimationFrame(vrcLoop)}
+function vrcShown(){return new Set([...document.querySelectorAll('.vrcs[data-vrck]')].map(e=>e.dataset.vrck))}
+try{const A=nbApi();if(A&&A.on)A.on(e=>{if(!e||!vrcOn())return;
+  if(e.ev==='plug'&&e.key){const k=String(e.key);if(!VRC.k.has(k))return;
+    if(e.k==='begin'){if(!vrcShown().has(k))return;VRC.act.add(k);if(!VRC.loop)VRC.loop=requestAnimationFrame(vrcLoop)}
+    else{if(e.k==='end')VRC.act.delete(k);vrcPoll(k)}}
+  if(e.ev==='editor'&&e.key&&e.open===false)requestAnimationFrame(()=>vrcWinPaint())})}catch(e){}
+/* the 2 s status: a quiet check of the shown plug-ins (plug-ins that never report gestures), and a first read once the engine runs */
+try{const _rfV=nbVbRefresh;nbVbRefresh=function(){const r=_rfV.apply(this,arguments);try{if(vrcOn())for(const k of vrcShown()){if(VRC.k.has(k))vrcPoll(k);else if(!VRC.busy.has(k))vrcFill(k)}vrcWinPaint()}catch(e){}return r}}catch(e){}
+/* the header: show / hide the plug-in's window, on the left (stage 2 and 3 add Remote Controls and Modulators here for every device) */
+const VRC_WIC='<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M2 6h12"/></svg>';
+function vrcWinOpen(key){try{return!!(NBF&&NBF.m&&NBF.m.has(key))}catch(e){return false}}
+function vrcHead(t,sp,fi){if(!sp||!sp.key||!t||!S.tracks.includes(t))return'';const o=vrcWinOpen(sp.key);
+  return`<span class="vrchb"><button class="vrcw${o?' on':''}" data-vrcw="${esc(String(t.id))}" data-vrcf="${esc(String(fi))}" data-vrcwk="${esc(sp.key)}" aria-pressed="${o}" title="${o?'Hide':'Show'} the plug-in's own window"${NBE.on?'':' disabled'}>${VRC_WIC}</button></span>`}
+function vrcWinPaint(){for(const b of document.querySelectorAll('[data-vrcwk]')){const o=vrcWinOpen(b.dataset.vrcwk);b.classList.toggle('on',o);b.setAttribute('aria-pressed',String(o));b.title=(o?'Hide':'Show')+' the plug-in\'s own window';b.disabled=!NBE.on}}
+function vrcDev(h,t,sp,fi,shown){if(typeof h!=='string'||!vrcOn())return h;
+  h=h.replace(/<button data-nbvw="[^"]*" data-nbvf="[^"]*"[^>]*>Open window<\/button>/,'');
+  const i=h.indexOf('<div class="devh">');if(i>=0){const j=i+'<div class="devh">'.length;h=h.slice(0,j)+vrcHead(t,sp,fi)+h.slice(j)}
+  h=h.replace('<div class="fxsl"></div>','');
+  const e=h.lastIndexOf('</div></div>');if(e<0)return h;return h.slice(0,e)+vrcSide(sp,shown)+h.slice(e)}
+try{const _idV=instDevHtml;instDevHtml=function(t,kn0){const h=_idV.apply(this,arguments);const I=t&&t.inst;if(!I||!(I.preset==='vst3'||I.nbv)||!I.vst3)return h;
+  const s=h.indexOf('<div class="dev nbvdev');if(s<0)return h;return h.slice(0,s)+vrcDev(h.slice(s),t,I.vst3,'inst',true)}}catch(e){}
+try{const _fdV=fxDevHtml;fxDevHtml=function(t,f,kn){const h=_fdV.apply(this,arguments);if(!f||f.type!=='vst3'||!f.p||!f.p.key)return h;return vrcDev(h,t,f.p,f.id,f.kOpen!==false)}}catch(e){}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-vrcw]');if(!b)return;e.stopPropagation();e.preventDefault();
+  const x=vrcSpOf(b.dataset.vrcwk);if(!x)return;if(vrcWinOpen(x.sp.key)){try{nbPfDrop(x.sp.key,true)}catch(er){}vrcWinPaint();return}
+  b.disabled=true;Promise.resolve(nbVstWin(x.sp)).finally(()=>{b.disabled=false;vrcWinPaint()})},true);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.vrcs [data-vrcpg]');if(!b)return;e.stopPropagation();const k=b.closest('.vrcs').dataset.vrck;UI.vrcPg=UI.vrcPg||{};UI.vrcPg[k]=+b.dataset.vrcpg;try{saveUI()}catch(er){}vrcFill(k)},true);
+document.addEventListener('input',e=>{const q=e.target.closest&&e.target.closest('.vrcs .vrcq');if(!q)return;const k=q.closest('.vrcs').dataset.vrck,pos=q.selectionStart;VRC.find.set(k,q.value);vrcFill(k);
+  const n=document.querySelector(`.vrcs[data-vrck="${vrcEsc(k)}"] .vrcq`);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(er){}}},true);
+document.addEventListener('keydown',e=>{if(e.target&&e.target.closest&&e.target.closest('.vrcs .vrcq'))e.stopPropagation()},true);   /* typing a name is not a shortcut */
+document.addEventListener('change',async e=>{const s=e.target.closest&&e.target.closest('[data-vrcpre]');if(!s)return;e.stopPropagation();const key=s.dataset.vrcpre,i=+s.value,A=nbApi();if(i<0||!A)return;
+  const r=await A.cmd('plugpreset',{key,i}).catch(er=>({ok:false,error:String(er)}));const x=vrcSpOf(key);
+  if(r&&r.ok){if(x)x.sp.vrcPre=i;vrcApply(key,r.vals);const d=VRC.k.get(key),p=d&&d.pr.find(y=>y.i===i);try{toast((p?p.n:'Preset')+' loaded.')}catch(er){}}
+  else{try{toast('The preset did not load'+(r&&r.error?': '+r.error:'')+'.')}catch(er){}}},true);
+(function(){const st=document.createElement('style');st.id='vrcCss';st.textContent=`
+.vrcs{display:flex;flex-direction:column;gap:5px;min-width:430px;max-width:660px;min-height:0;overflow:hidden;padding:2px 4px 4px}
+.vrcs[hidden]{display:none}
+.dfs:has(>.dfc>.vrcs){align-self:stretch;max-height:100%;min-height:0}.nbvdev>.devb:has(.vrcs){align-items:stretch!important}.nbvdev>.devb:has(.vrcs)>.dfv{align-self:center}
+.vrct{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:var(--fs1,11px)}
+.vrcpre{display:flex;align-items:center;gap:4px;opacity:.95}.vrcpre select{max-width:190px}
+.vrctb{display:flex;gap:2px;overflow-x:auto;max-width:280px;scrollbar-width:none}.vrctb button{padding:1px 6px;font-size:var(--fs1,11px);white-space:nowrap}.vrctb button.on{background:var(--acc,#4cc9f0);color:#000}
+.vrcq{width:90px;font-size:var(--fs1,11px)}.vrcn{opacity:.55;margin-left:auto}
+.vrcg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:3px 8px;overflow-y:auto;min-height:0;flex:1;align-content:start}
+.vrcg .hb{min-width:0}.vrcm{opacity:.65;padding:6px 2px;max-width:420px}
+.vrchb{display:inline-flex;gap:2px;margin-right:4px;flex:none}
+.vrchb button{display:inline-flex;align-items:center;justify-content:center;width:22px;height:20px;padding:0}
+.vrchb button.on{color:var(--acc,#4cc9f0)}
+body.fxmin .vrcs{gap:3px}`;document.head.appendChild(st)})();
+
+/* ----- task VRC stage 2 (Ilja: "like remote controls on Bitwig ... you can just map any parameter"): every device gets a
+   Remote Controls button on its left rail. Open, the device's picture side shows one page of 8 knobs; each knob drives
+   the device parameter it is mapped to (same value, same undo, automation and modulation land on the real parameter).
+   Pages: tabs 1, 2, 3 … and ＋; right-click a tab to rename or remove it. A free knob: click it, then click or touch any
+   control of the device. Right-click a knob: map again / clear. A new set starts with the device's first 8 controls.
+   Data on the device: (f or t.inst).rc = {pg, open, pages:[{n, s:[cid|null ×8]}]}. Off: UI.vrcRcOff=true. */
+const RC={map:null};
+function rcOn(){try{return vrcOn()&&UI.vrcRcOff!==true}catch(e){return false}}
+function rcObj(t,fid){if(!t)return null;if(fid==='inst')return t.inst||null;return(t.fx||[]).find(x=>String(x.id)===String(fid))||null}
+function rcCids(h){const o=[];const re=/data-c="([^"]+)"/g;let m;while((m=re.exec(h)))if(!/^fx:(rc|vrc):/.test(m[1])&&!o.includes(m[1])&&CT.has(m[1]))o.push(m[1]);return o}
+function rcEnsure(D,h,fid,vst){if(D.rc&&Array.isArray(D.rc.pages)&&D.rc.pages.length)return D.rc;
+  let L=rcCids(h);if(vst){const d=VRC.k.get(vst.key);if(d)L=d.ps.filter(p=>!p.ro).slice(0,8).map(p=>'fx:vrc:'+vst.key+':'+p.id)}
+  D.rc={pg:0,open:false,pages:[{n:'Page 1',s:Array.from({length:8},(_,i)=>L[i]||null)}]};return D.rc}
+/* the control a slot drives: the device's own entry, or a VST3 parameter from the cache (not on the shown page) */
+function rcTarget(cid){if(!cid)return null;const C=CT.get(cid);if(C)return C;const m=/^fx:vrc:(.+):(\d+)$/.exec(cid);if(!m)return null;const d=VRC.k.get(m[1]),p=d&&d.by.get(+m[2]);if(!p)return null;
+  return{kind:'kn',label:p.n,spec:vrcSpec(d,p),get:()=>d.v.get(p.id)??p.v,set:v=>{d.v.set(p.id,v);vrcQueue(m[1],p.id,v)}}}
+function rcLabel(cid){const C=rcTarget(cid);return C?String(C.label||'').replace(/\s*\(.*\)$/,''):''}
+function rcPanel(t,D,fid,h,vst){const R=rcEnsure(D,h,fid,vst),pg=Math.min(R.pg||0,R.pages.length-1),P=R.pages[pg];
+  const knobs=P.s.map((cid,i)=>{const C=rcTarget(cid),mp=RC.map&&RC.map.t===t.id&&RC.map.f===String(fid)&&RC.map.i===i;
+    if(!C)return`<button class="rcfree${mp?' on':''}" data-rcslot="${i}" title="Free knob: click, then click any control of this device to map it">${mp?'Click a control…':'＋'}</button>`;
+    return`<div class="rck${mp?' on':''}" data-rcslot="${i}">${ctl('kn','fx:rc:'+fid+':'+i,rcLabel(cid)||('Knob '+(i+1)),C.spec,C.get,v=>{C.set(v);const o=document.querySelector(`[data-c="${vrcEsc(cid)}"]`);if(o)try{paintCtl(o)}catch(e){}},C.after)}</div>`}).join('');
+  const tabs=R.pages.map((x,i)=>`<button data-rcpg="${i}" class="${i===pg?'on':''}" title="${esc(x.n)} · right-click to rename or remove">${i+1}</button>`).join('')+`<button data-rcpg="add" title="Add a page of 8 knobs">＋</button>`;
+  return`<div class="rcp" data-rct="${esc(String(t.id))}" data-rcf="${esc(String(fid))}"><div class="rcph"><b title="Remote Controls: 8 knobs, each mapped to any parameter of this device">${esc(P.n)}</b><span class="rctb">${tabs}</span></div><div class="rcg">${knobs}</div></div>`}
+const VRC_RIC='<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="4.5" cy="5" r="2.2"/><circle cx="11.5" cy="5" r="2.2"/><circle cx="4.5" cy="11.5" r="2.2"/><circle cx="11.5" cy="11.5" r="2.2"/><path d="M4.5 5V3.2M11.5 5l1.2-1.2M4.5 11.5l-1.3 1.2M11.5 11.5h1.8" stroke-linecap="round"/></svg>';
+function rcBtn(t,fid,D){const o=!!(D&&D.rc&&D.rc.open);return`<button class="vrcr${o?' on':''}" data-vrcr="${esc(String(t.id))}" data-vrcf="${esc(String(fid))}" aria-pressed="${o}" title="${o?'Hide':'Show'} Remote Controls (8 knobs you map to any parameter)">${VRC_RIC}</button>`}
+/* puts the rail button in, and the panel as the device body's first piece (the picture side) */
+function rcDev(h,t,fid,vst){if(typeof h!=='string'||!rcOn()||!t||!S.tracks.includes(t))return h;const D=rcObj(t,fid);if(!D)return h;
+  const i=h.indexOf('<div class="devh">');if(i<0)return h;const j=i+'<div class="devh">'.length;
+  const k=h.indexOf('<span class="vrchb">',j);
+  if(k===j){const e=h.indexOf('</span>',k);h=h.slice(0,e)+rcBtn(t,fid,D)+h.slice(e)}else h=h.slice(0,j)+`<span class="vrchb">${rcBtn(t,fid,D)}</span>`+h.slice(j);
+  if(!(D.rc&&D.rc.open))return h;
+  const b=h.indexOf('<div class="devb"');if(b<0)return h;const c=h.indexOf('>',b)+1;
+  h=h.slice(0,c)+rcPanel(t,D,fid,h,vst)+h.slice(c);return h.replace(/<div class="dev([ "])/,'<div class="dev rcon$1')}
+try{const _idR=instDevHtml;instDevHtml=function(t,kn0){const h=_idR.apply(this,arguments);try{const I=t&&t.inst;if(!I)return h;const s=h.search(/<div class="dev[ "]/);if(s<0)return h;
+  return h.slice(0,s)+rcDev(h.slice(s),t,'inst',I.preset==='vst3'&&I.vst3?I.vst3:null)}catch(e){return h}}}catch(e){}
+try{const _fdR=fxDevHtml;fxDevHtml=function(t,f,kn){const h=_fdR.apply(this,arguments);try{return f?rcDev(h,t,f.id,f.type==='vst3'&&f.p&&f.p.key?f.p:null):h}catch(e){return h}}}catch(e){}
+/* automation, modulation and MIDI learn on a remote knob go to the parameter it drives */
+try{const _c2R=ct2pa;ct2pa=function(cid,t){if(cid&&cid.startsWith('fx:rc:')&&t){const m=/^fx:rc:(.+):(\d)$/.exec(cid),D=m&&rcObj(t,m[1]),P=D&&D.rc&&D.rc.pages[D.rc.pg||0],c=P&&P.s[+m[2]];if(c)return _c2R.call(this,c,t)}return _c2R.apply(this,arguments)}}catch(e){}
+function rcFind(el){const p=el.closest('.rcp,.dev');if(!p)return null;const r=el.closest('.rcp');let tid,fid;
+  if(r){tid=r.dataset.rct;fid=r.dataset.rcf}else{const b=p.querySelector('[data-vrcr]');if(!b)return null;tid=b.dataset.vrcr;fid=b.dataset.vrcf}
+  const t=S.tracks.find(x=>String(x.id)===tid),D=rcObj(t,fid);return D?{t,fid:String(fid),D}:null}
+function rcEdit(){try{changed(false)}catch(e){}try{renderFx()}catch(e){}}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-vrcr]');if(!b)return;e.stopPropagation();e.preventDefault();
+  const t=S.tracks.find(x=>String(x.id)===b.dataset.vrcr),D=rcObj(t,b.dataset.vrcf);if(!D)return;if(!D.rc){const dv=b.closest('.dev');rcEnsure(D,dv?dv.outerHTML:'',b.dataset.vrcf,null)}D.rc.open=!D.rc.open;RC.map=null;document.body.classList.remove('rcmap');rcEdit()},true);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.rcp [data-rcpg]');if(!b)return;e.stopPropagation();const x=rcFind(b);if(!x)return;const R=x.D.rc;
+  if(b.dataset.rcpg==='add'){try{pushUndo()}catch(er){}R.pages.push({n:'Page '+(R.pages.length+1),s:Array(8).fill(null)});R.pg=R.pages.length-1}else R.pg=+b.dataset.rcpg;RC.map=null;rcEdit()},true);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.rcp .rcfree');if(!b)return;e.stopPropagation();const x=rcFind(b);if(!x)return;const i=+b.closest('[data-rcslot]').dataset.rcslot;
+  RC.map=RC.map&&RC.map.t===x.t.id&&RC.map.f===x.fid&&RC.map.i===i?null:{t:x.t.id,f:x.fid,i};document.body.classList.toggle('rcmap',!!RC.map);renderFx();if(RC.map)try{toast('Now click any control of this device. Esc cancels.')}catch(er){}},true);
+/* map mode: the next control touched in the same device is taken (it does not move) */
+document.addEventListener('pointerdown',e=>{if(!RC.map)return;const k=e.target.closest&&e.target.closest('[data-c]');const inP=e.target.closest&&e.target.closest('.rcp');
+  if(k&&!inP&&!/^fx:rc:/.test(k.dataset.c)){const dv=k.closest('.dev'),b=dv&&dv.querySelector('[data-vrcr]');e.preventDefault();e.stopImmediatePropagation();
+    if(!b||b.dataset.vrcr!==String(RC.map.t)||b.dataset.vrcf!==RC.map.f){try{toast('Pick a control of the same device.')}catch(er){}return}
+    const t=S.tracks.find(x=>x.id===RC.map.t),D=rcObj(t,RC.map.f);if(D&&D.rc){try{pushUndo()}catch(er){}const P=D.rc.pages[D.rc.pg||0];P.s[RC.map.i]=k.dataset.c}
+    RC.map=null;document.body.classList.remove('rcmap');rcEdit();return}
+  if(!inP&&!(e.target.closest&&e.target.closest('.vrcs .vrct'))){RC.map=null;document.body.classList.remove('rcmap');renderFx()}},true);
+document.addEventListener('keydown',e=>{if(RC.map&&e.key==='Escape'){RC.map=null;document.body.classList.remove('rcmap');renderFx();e.stopPropagation()}},true);
+document.addEventListener('contextmenu',e=>{const s=e.target.closest&&e.target.closest('.rcp [data-rcslot],.rcp [data-rcpg]');if(!s)return;e.preventDefault();e.stopPropagation();const x=rcFind(s);if(!x)return;const R=x.D.rc;
+  if(s.dataset.rcpg!=null){const i=+s.dataset.rcpg;if(!(i>=0))return;const P=R.pages[i];
+    openMenu(e.clientX,e.clientY,[{head:P.n},{label:'Rename page…',act:()=>{R.pg=i;renderFx();const b=document.querySelector(`.rcp[data-rct="${vrcEsc(String(x.t.id))}"][data-rcf="${vrcEsc(x.fid)}"] .rcph b`);if(!b)return;b.contentEditable='true';b.focus();try{document.getSelection().selectAllChildren(b)}catch(er){}
+      const done=ok=>{b.onblur=b.onkeydown=null;const n=b.textContent.trim().slice(0,24);if(ok&&n&&n!==P.n){P.n=n;rcEdit()}else renderFx()};b.onkeydown=k=>{k.stopPropagation();if(k.key==='Enter'){k.preventDefault();done(true)}else if(k.key==='Escape')done(false)};b.onblur=()=>done(true)}},...(R.pages.length>1?[{label:'Remove page',act:()=>{try{pushUndo()}catch(er){}R.pages.splice(i,1);R.pg=Math.max(0,Math.min(R.pg,R.pages.length-1));rcEdit()}}]:[])]);return}
+  const i=+s.dataset.rcslot,P=R.pages[R.pg||0];
+  openMenu(e.clientX,e.clientY,[{head:'Knob '+(i+1)+(P.s[i]?' · '+rcLabel(P.s[i]):'')},{label:'Map to another control…',act:()=>{RC.map={t:x.t.id,f:x.fid,i};document.body.classList.add('rcmap');renderFx()}},...(P.s[i]?[{label:'Clear',act:()=>{try{pushUndo()}catch(er){}P.s[i]=null;rcEdit()}}]:[])])},true);
+(function(){const st=document.createElement('style');st.id='rcCss';st.textContent=`
+.rcp{display:flex;flex-direction:column;gap:4px;padding:2px 6px;min-width:262px}
+.rcph{display:flex;align-items:center;gap:6px;font-size:var(--fs1,11px)}.rcph b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
+.rctb{display:flex;gap:2px}.rctb button{min-width:20px;height:18px;padding:0 4px;font-size:var(--fs1,11px)}.rctb button.on{background:var(--acc,#4cc9f0);color:#000}
+.rcg{display:grid;grid-template-columns:repeat(4,60px);grid-auto-rows:minmax(74px,auto);gap:2px 4px;justify-content:start}
+.rcg .kn{width:60px}.rck.on .kn{outline:2px dashed var(--acc,#4cc9f0)}
+.rcfree{width:60px;height:70px;border:1px dashed rgba(255,255,255,.22)!important;background:transparent!important;opacity:.7;font-size:var(--fs1,11px);white-space:normal;line-height:1.2}
+.rcfree.on{border-color:var(--acc,#4cc9f0)!important;opacity:1}
+.dev.rcon .dfv>:not(.rcp){display:none!important}.dev.rcon .dfv{justify-content:flex-start}
+body.rcmap #fxin .dev [data-c]:not([data-c^="fx:rc:"]){outline:2px dashed var(--acc,#4cc9f0);outline-offset:2px;cursor:crosshair!important}`;document.head.appendChild(st)})();
+/* ===== end task VRC ===== */
