@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.686',BUILD='16 December 2026';
+const VERSION='1.687',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -79074,6 +79074,7 @@ function mcwGrips(ms){if(!ms||!mcwOn())return;for(const mx of ms.querySelectorAl
  /* no group tint inside a channel (Ilja 16 Dec 21:05): the channels look like loose ones, only the box around them is tinted */
  'body:not(.mfbOff) #mixWin .mxs .mx.mxg:not(.sel){background-image:linear-gradient(rgba(255,255,255,.04),rgba(255,255,255,.016))!important;background-color:var(--mfbS,rgb(23,25,29))!important}'+
  'body:not(.mfbOff) #mixWin .mxs .mx.mxg.mxgl{margin-left:7px}body:not(.mfbOff) #mixWin .mxs .mx.mxg.mxgr{margin-right:7px}'+
+ '#mixWin .mxs .mx.mfbF .mxf{min-height:0!important;height:auto!important}#mixWin .mxs .mx.mfbF .mxf .fwrap{min-height:0!important;flex:none!important;height:var(--mfbFh)!important}'+
  '#mixWin:not(.mxcmp) .mxs .mx.mfbN{width:80px!important;flex-basis:80px!important}'+
  /* the group channel: its top line is the group colour and the folder tab grows out of it (one shape, top-left corner square) */
  'body:not(.mfbOff) #mixWin .mxs .mx.mxg.kgrp{border-top-color:var(--gc)!important;border-top-left-radius:0!important;overflow:visible}'+
@@ -79109,9 +79110,17 @@ function mfbSync(){const w=document.getElementById('mixWin');if(!w||w.hidden)ret
     b.innerHTML='<b>'+(r.cont?'':'<span title="Group: '+esc(r.g.name)+'"><i>'+mfbIcon(r.g)+'</i><em>'+esc(r.g.name)+'</em></span>')+'</b>';ms.prepend(b)}
   mfbPlace()}
 {const _rmF=renderMixer;renderMixer=function(){const r=_rmF.apply(this,arguments);try{mfbSync()}catch(e){console.error('Fortuan mixer group tops',e)}return r}}
-/* grouped channels sit 27 px lower and keep 7 px under M / S / record: the faders give that room back (mxFit sets --fh afresh on every call) */
-{const _mfF=mxFit;mxFit=function(){const r=_mfF.apply(this,arguments);try{const ms=document.querySelector('#mixWin .mxs');if(ms&&!UI.mfbOff&&ms.querySelector(':scope>.mx.mxg')){const fh=parseFloat(ms.style.getPropertyValue('--fh'));if(fh>0)ms.style.setProperty('--fh',Math.max(70,fh-8)+'px')}mfbPlace()}catch(e){}return r}}
+/* grouped channels sit 27 px lower and keep 7 px under M / S / record: their own faders get shorter by exactly the room that is missing
+   (Ilja 16 Dec 21:10: buttons were cut off under the box on channels with a Balance screen). Measured once per fit; loose channels keep --fh (MXO writes --fh on .fwrap itself, so grouped ones use --mfbFh). */
+function mfbFh(ms){const G=[...ms.querySelectorAll(':scope>.mx.mxg')];for(const m of G){m.style.removeProperty('--mfbFh');m.classList.remove('mfbF')}if(UI.mfbOff||!G.length)return;
+  const fh=parseFloat(ms.style.getPropertyValue('--fh'))||128;let over=0;
+  for(const m of G){if(m.classList.contains('mxgh'))continue;const r=m.getBoundingClientRect();if(!r.height)continue;let mb=0;
+    for(const c of m.children){if(c.classList.contains('mfbt')||c.classList.contains('mcwG'))continue;const q=c.getBoundingClientRect();if(q.height&&q.bottom>mb)mb=q.bottom}
+    over=Math.max(over,mb-(r.bottom-8))}
+  if(over>0.5){const v=Math.max(56,Math.floor(fh-over));for(const m of G){m.style.setProperty('--mfbFh',v+'px');m.classList.add('mfbF')}}}
+{const _mfF=mxFit;mxFit=function(){const r=_mfF.apply(this,arguments);try{const ms=document.querySelector('#mixWin .mxs');if(ms)mfbFh(ms);mfbPlace()}catch(e){}return r}}
 if(typeof mcwRelayout==='function'){const _mr=mcwRelayout;mcwRelayout=function(){const r=_mr.apply(this,arguments);try{mfbPlace()}catch(e){}return r}}
+/* ===== end of task MFB */
 /* while dragging, the Mixer does not size its own window (the drag does) */
 {const _a=mxAutoW;mxAutoW=function(){if(MCW.d)return;return _a.apply(this,arguments)}}
 /* the shared canvases and the cables read their places again (same frame, after the width was written) */
