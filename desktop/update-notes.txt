@@ -26,3 +26,4 @@ v1.620: clip menu Warp row says how many clips it warps: "Warp 3 clips" for pick
 v1.621: Clips only now looks like the loop dock beside the arrangement (one row per track, clips at their own lengths), stretched over the whole area; turning the Arrangement back on returns to the old zoom
 v1.622: Drag mode menu (Overlap, No overlap, X-fade, Shuffle) shows a small line icon on every row, and the closed button shows the icon of the chosen mode
 v1.624: warp view stays open while you grab and move the arrangement or click beside the clip; only ✕ and Escape leave
+v1.625: Settings card (bottom left of Settings) shows the axolotl instead of the moving planets (4 looks, UI.sxaAx 1-4); the transport Settings mark can no longer be cut off at the bottom
