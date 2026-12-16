@@ -3,7 +3,8 @@
 #pr.pic>.cv{position:absolute;inset:0;border-radius:0 0 5px 0;overflow:hidden;border:1.5px solid var(--picC,#5a9bff);border-top:0;border-left:0}
 #pr.pic>.cv::after{content:'';position:absolute;top:0;bottom:0;left:var(--picF,-9px);border-left:1.5px solid var(--picC,#5a9bff);pointer-events:none}
 #pr.pic>.prbar{position:absolute;left:50%;top:calc(100% + 5px);bottom:auto;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;width:max-content;max-width:none;height:auto;padding:4px 6px;border-radius:16px;background:rgba(26,31,48,.94)!important;border:1px solid rgba(255,255,255,.12);font:500 11.5px Inter,Arial,sans-serif}
-#pr.pic.picUp>.prbar{top:auto;bottom:calc(100% + 6px)}
+#pr.pic.picUp>.prbar{top:0;bottom:auto;transform:translate(-50%,calc(-100% - var(--picHd,18px) - 4px))}
+#pr.pic.picUp #picWin{top:calc(-1*var(--picHd,18px) - 74px)}
 #pr.pic>.prbar .ptbG,#pr.pic>.prbar .seg,#pr.pic>.prbar .prsel,#pr.pic>.prbar .prwin{background:none!important;box-shadow:none!important;border-color:transparent!important}
 #pr.pic>.prbar button{border-radius:11px!important;color:#cfd6e6;background:rgba(255,255,255,.05)!important;border:1px solid rgba(255,255,255,.08)!important;box-shadow:none!important}
 #pr.pic>.prbar button:hover{background:rgba(255,255,255,.11)!important}
@@ -14,7 +15,7 @@
 /* PIC 5 (Ilja 02:41): no light-engine texture or glow halos in the clip's bar */
 #pr.pic>.prbar *::before,#pr.pic>.prbar *::after{background-image:none!important;filter:none!important;box-shadow:none!important;opacity:0!important}
 #pr.pic>.prbar *{background-image:none!important;text-shadow:none!important;filter:none!important}
-#pr.pic #picWin{display:flex;align-items:center;gap:4px;position:absolute;right:4px;top:-19px;height:17px;padding:0 8px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(26,31,48,.9);color:#cfd6e6;font:500 10.5px Inter,Arial,sans-serif;cursor:pointer;z-index:3}
+#pr.pic #picWin{display:flex;align-items:center;gap:4px;position:absolute;right:0;top:calc(-1*var(--picHd,18px) - 26px);height:22px;padding:0 8px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(26,31,48,.9);color:#cfd6e6;font:500 10.5px Inter,Arial,sans-serif;cursor:pointer;z-index:3}
 #pr.pic #picWin:hover{background:rgba(60,70,100,.95)}
 #pr.pic #picWin svg{width:12px;height:12px}
 #picBack svg{width:16px;height:16px}
@@ -22,3 +23,4 @@
 #pr.pic #prClose{color:#ffd9d9!important;margin:0 0 0 4px!important;align-self:center;position:static!important;transform:none!important}
 #pr.pic #prClose:hover{background:rgba(255,90,90,.25)!important;border-color:rgba(255,120,120,.6)!important}
 body.fxmin #pr.pic>.prbar{background:#1a1f30!important}
+#pr.pic #prvWvB,#pr.pic #prvWvP{display:none!important}
