@@ -6,13 +6,11 @@ s = open(F, encoding='utf-8').read()
 B = open(os.path.join(os.path.dirname(__file__), 'block.js'), encoding='utf-8').read().rstrip('\n') + '\n'
 i = s.find('/* ===== task MFB')
 if i >= 0:
-    end_mark = "console.error('Fortuan mixer group tops',e)}return r}}\n"
-    j = s.index(end_mark, i) + len(end_mark)
-    while True:  # older blocks may carry extra wrapper lines after the renderMixer one
-        k = s.find('\n', j)
-        line = s[j:k+1]
-        if line.startswith('{const _mfF=mxFit') or line.startswith("if(typeof mcwRelayout==='function'){const _mr="): j = k + 1
-        else: break
+    em = '/* ===== end of task MFB */\n'
+    k = s.find(em, i)
+    if k >= 0: j = k + len(em)
+    else:  # blocks before v1.687 end with the mcwRelayout wrapper line
+        k = s.index("if(typeof mcwRelayout==='function'){const _mr=", i); j = s.index('\n', k) + 1
     s = s[:i] + s[j:]
 # after MCW so mcwRelayout exists when wrapped
 a = '/* ===== task MCW (Ilja, 16 Dec 2026)'
