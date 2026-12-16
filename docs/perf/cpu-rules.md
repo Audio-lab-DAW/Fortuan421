@@ -8,7 +8,7 @@ lagging, that's going to be a problem." Read this before you add anything that d
 - If a feature cannot be built cheaply inside an engine, do not pick for him: ask first, with two or three concrete ways to build it and what each costs.
 - Rates: ambient effects 30/s, meters and scopes 30/s. The playhead, dragging and moving around run at the screen's full rate (240 Hz or more, never capped).
 - What matters most: stable, smooth and snappy.
-- Live mode: task LVM, manual only since 13 Dec (small LIVE button on the transport bar: click = on/off, right-click = CPU saving slider Gentle / Balanced / Strong / Very strong / Maximum; also in Settings > Performance).
+- Latency (was "Live mode"; renamed 16 Dec because Live is now the clip/pad view; ids `UI.lvm`, `LVM_HOOKS`, `body.lvmL` unchanged): task LVM, manual only since 13 Dec (small LATENCY button on the transport bar: click = on/off, right-click = CPU saving slider Gentle / Balanced / Strong / Very strong / Maximum; also in Settings > Performance).
 
 **The rule in one line:** a new feature plugs into the engine that already does its kind of work. It never brings its own
 loop, timer, canvas, light, meter reading or glass. If no engine fits, stop and ask Ilja before building one.

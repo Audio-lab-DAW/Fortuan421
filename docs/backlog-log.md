@@ -16777,17 +16777,4 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskUHX.py` (`# fo
 - Standing work (3) -> (1): checked `docs/lanes/qa-queue.md` (all lines 5–19 already have `(API` notes), so rotated to the user manual and wrote `docs/manual/vector-fm.md` (plain-language guide to **Vector FM** covering the interactive particle field, draggable X/Y range bars, live Bessel overtone strip, always-visible top controls + `Operators`/`Vectors`/`Particles`/`Output` tabs, `One per key`, `1–4` operator chains with `Stack`/`Fan in`/`Fan out`, 4 band-limited waveforms, `Forces` vs `Flow` physics, pair `Feedback`, 11 `Pitch steps` scales, per-carrier SVF, all 27 presets across 9 groups, 3 quick recipes, and troubleshooting), updated `docs/manual/index.md` (80 pages: 23 instruments + 56 effects + 4 MIDI effects), and cross-linked from `docs/manual/orbit.md` and `docs/manual/vector-grain.md`.
 - Small notes for Lane L / NB2 (`index.html` / `native/instruments/particle_fm.cpp`, not edited here): `vfmPar` (`17414`) & `al-vfm` (`17344`) read `sqHq(I)` for 2× pair oversampling (mentioned in `VFMTIP.fb`), but `SQ.DEV['inst:vfm']` is unregistered (hiding the Hi-Fi switch) and native `particle_fm.cpp:614-633` runs 1×; `vfmDev` (`17500`) `Stack` tooltip says `"only the last is heard"` while `vfmCore.car` (`17284`) / `VFMWLB` (`17352`) make `pos===0` (the first particle in the chain) the carrier; `Feedback` (`fb`) only applies in 1-operator pair mode (`17344`/`particle_fm.cpp:614`), not `ops=2..4`.
 Summary line: task GEM: added Vector FM user manual page (`docs/manual/vector-fm.md`), updated `docs/manual/index.md`, and cross-linked from `orbit.md` and `vector-grain.md`.
-
-## 16 December 2026, task RG: release gate on GitHub, v1.635 nightly full suite failed (a warning, nothing blocked)
-- Snapshot 24ecedd9bf (v1.635) against v1.603; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/49700506367 (logs in its artifacts).
-- Failed: c start-up smoke test (push1-loop,push1-loop-on,iac-push,iac-push-short; 60 s idle, mouse over the window) [smoke-2]: not clean: push1-loop
-- Failed: b UI tests 1/10 (60 run, 13 skipped) [ui-1]: regressions: taskFT_F21.py, taskGNX.py
-- Failed: b UI tests 5/10 (64 run, 9 skipped) [ui-5]: regressions: taskAPI_93.py, taskFT_F17.py
-- Failed: b UI tests 8/10 (65 run, 7 skipped) [ui-8]: regressions: taskNP_25.py
-- Harness: UI test shards without a result: 4 of 10 came back
-- Likely: taskAPI_93.py: the test was last changed by: 777a0b3e task API: taskAPI_93, clip copy/paste/cut between Quasar and Proxima (7/7)
-- Likely: taskFT_F17.py: the test was last changed by: a336aa67 v0.594: task FT-F17: Multi Shaper (filter, pan, width and crush curves per bar, locked to the song), 
-- Likely: taskFT_F21.py: the test was last changed by: 69fefad5 v0.554: task FT-F21: FX throws (hold Throw on a return strip: the selected track's send goes up and b
-- Likely: taskGNX.py: the test was last changed by: d0e668f8 Generate window stage 2: Chords tab, 20 genres, own presets (task GNC, v1.373) (#554)
-- Likely: taskNP_25.py: the test was last changed by: 1663d79b task QA 27 (lane A, tests only): v0.781 engine checks pass; 49 recent UI tests: 41 pass, QS3_1 follow
-- Installed apps keep v1.603. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
+- 16 Dec (task LAT, v1.656): CPU-saving Live mode renamed Latency (button LATENCY, panel, Settings, help card, bmk labels, hover text lvmTip); ids UI.lvm/LVM_HOOKS/#lvmB kept; tools/ui-tests/taskLAT.py.

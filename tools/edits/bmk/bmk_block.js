@@ -15,7 +15,7 @@
 const BMK={VER:'B1',TEST:'T2',run:null,ab:false,last:null,el:null,
  SIZES:[['light','Light','8 tracks'],['normal','Normal','24 tracks, like a real song'],['heavy','Heavy','64 tracks, with stress tracks']],
  PASSES:[['full','Full','glass and every light effect'],['opt','Optimised','Performance stop 2'],['lighter','Lighter','Performance stop 1'],['lightest','Lightest','Performance stop 0'],
-  ['glLight','Glass Light','Full, glass level Light'],['glSolid','Glass Solid','Full, glass level Solid'],['liveBal','Live mode Balanced','Live mode at 50'],['liveMax','Live mode Maximum','Live mode at 100']],
+  ['glLight','Glass Light','Full, glass level Light'],['glSolid','Glass Solid','Full, glass level Solid'],['liveBal','Latency Balanced','Latency at 50'],['liveMax','Latency Maximum','Latency at 100']],
  /* the steps of one pass: key, name, seconds. The run waits each step out exactly, so every pass lasts the same. */
  STEPS:[['play','Play, hands off',20],['mixer','Mixer open',15],['scroll','Scroll and zoom',10],['nodes','Node editing (envelope dots, Automation editor sliders)',15],
   ['devices','Devices panel and track select ×5',10],['warp','Warp view and Find hits',8],['track','Add a track and delete it',6],['push','Push: pads, modes, Mixer mode',10],
