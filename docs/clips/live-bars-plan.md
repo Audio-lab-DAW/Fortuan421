@@ -54,7 +54,20 @@ Option B plus a per-clip switch "Loop by itself" (an Ableton-style clip inside t
 - Cost: per free clip a phase in the scheduler; tiny. UI cost: a second rule to explain.
 - Recommended later, only if Ilja asks; it is the opposite of the main idea.
 
-**Recommendation: B, built in stages so that stage 1 is A.**
+**Recommendation: B, built in stages so that stage 1 is A** (see Option D for the look).
+
+### Option D: step pads (Ilja's 16 Dec 04:45 addition, recommended as the main look)
+Every track row in Live is shown as **8 pads from left to right**, like a step sequencer on the Push. The pads always span the whole page, so one pad = N/8 bars: 1 bar = half a beat per pad, 2 bars = 1 beat, 4 bars = half a bar, 8 bars = 1 bar, 16 bars = 2 bars, 32 = 4, 64 = 8.
+- **Lights.** Pads with music under them light in the track's (clip's) colour at the pad brightness from Settings; empty pads are dark. The column under the playhead goes to full brightness and moves one pad at a time left to right, so you see what is on, what is off and where you are.
+- **The timeline is the truth.** Pads are a view of the page's clips, not a second data store. Pad on = a copy of the track's current clip placed at that step (a repeat in the `c.rg` chain if it touches its neighbour); pad off = that step removed (the clip split if needed). Undo works as for any clip edit.
+- **Pressing a pad:** tap = on/off. Hold a pad and tap another on the same row (or drag along the row) = one clip from the first to the last pad. A clip longer than one pad lights all its pads with joined edges (the first one a little brighter, like a note head); a clip shorter than a pad lights the pad and shows a small fill mark of how much of the step it covers.
+- **Which clip a pad turns on:** the track's last selected / last played clip; if none, the track's first song clip; if none, an empty MIDI clip of one step.
+- **Detail view.** The pads sit over the normal Live timeline (clips at real lengths, drawn faint under the pads) so fine placement still works; a toggle switches Pads / Timeline.
+- **Push 1 / Launchpad.** In Live, session mode shows the same thing: 8 columns = 8 steps, 8 rows = 8 tracks (the orange session box moves over tracks with the arrows), track colour dim = on, full = playing column, off = dark. Pressing a hardware pad = the same tap as in the app. The 8 scene buttons on the right pick pages A-H (stage 3). Push 1 has only a few brightness steps per colour, so dim and full use its palette's dim/bright pair.
+- **Cost.** The app pads are one canvas; on each step change only the two columns that changed (leaving and entering) are redrawn, at most 8 times per pass, inside the shared rAF; no DOM lamps and no light-engine relight per step. Push/Launchpad: one MIDI write per pad that changes (at most 16 per step for 8 rows), through the existing pad cache that skips unchanged pads. Nothing runs when stopped.
+
+**Recommendation now: B + D.** Pages for sections, the 8-pad step look as the main way to see and switch music on/off, the timeline underneath for fine work.
+
 
 ### The name
 - View: **Live** (Ilja's pick), drawn as the big title. The two toggles in the Tracks row (`#clvTg`, task VTG) become **Live** | **Arrangement**.
@@ -72,6 +85,8 @@ Each stage its own PR, headless test, off switch `UI.lvbX=false`, `cpu_rules_che
 |---|---|---|
 | 1 | Page data `S.live`, Live view on the CVD framework, length picker (1/2/4/8/16/32/64/typed, ×2 and ÷2), play = one playhead looping 0..N, track clip swap in web engine **and** 421Thalamus, title, save/load, undo. | **Opus** (timing + engine) |
 | 2 | Editing: drag clips in (from the browser, the song, the shelf), snap, repeat tabs stop at the page end, cut-at-end drawing, length change rules while playing. | Sonnet |
+| 2b | Step pads (Option D): 8 pads per track row, playing column lit, tap / hold-drag editing, pad brightness from Settings. | Sonnet |
+| 2c | Push 1 / Launchpad mirror of the step pads (box = 8 tracks x 8 steps, dim/full colours, one write per changed pad). | **Opus** (hardware timing) |
 | 3 | Pages: page strip, switch at pass end / next bar / now-keep-position, Push 1 + Launchpad pads pick pages, keyboard. | **Opus** (boundary timing) |
 | 4 | Recording into the page: MIDI overdub per pass, audio takes per pass, count-in, Record to song. | **Opus** |
 | 5 | Between views: Copy to Live from a song range, Place page in song at a bar, loop dock moves onto pages (if Ilja agrees). | Sonnet |
@@ -96,3 +111,9 @@ Stages 1-2 give Ilja the whole idea to try; stage 3 makes it a performance tool.
 13. **Moving music between Live and the song?** Recommended: right-click "Copy to Live" on a song range; "Place page in song" at a bar; "Record to song" records the performance (page switches included).
 14. **Name clash: the CPU-saving "Live mode" button.** Recommended: rename it to "Boost"; the view is "Live".
 15. **The title.** Recommended: big bold "Live", about 56 px, theme text colour at 8 %, top-left under the Live ruler, behind the clips.
+16. **Lengths that are not 8-friendly (3, 6, 12 bars) with 8 pads?** Recommended: 8 pads only for powers of two (1-64); other lengths show one pad per bar and scroll in groups of 8, like Push step pages.
+17. **A pad is 2 bars wide and the clip is 1 bar: does it repeat inside the pad?** Recommended: yes, the clip repeats to fill the pad (repeat tabs made for you); a longer clip spans several pads.
+18. **Which clip does a tap turn on?** Recommended: the track's last selected or last played clip; none = an empty MIDI clip of one step.
+19. **Pads or timeline as the default look in Live?** Recommended: pads on top with the timeline faint underneath; one toggle switches to the plain timeline.
+20. **Push: in Live, does session mode always become this step view?** Recommended: yes while Live is open; the old clip grid comes back in Arrangement.
+21. **The playing column: whole column lit, or only pads that are on?** Recommended: only pads that are on go to full brightness; empty pads in that column get a faint white so you still see the position.
