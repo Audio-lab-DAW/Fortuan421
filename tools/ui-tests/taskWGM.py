@@ -86,6 +86,15 @@ with sync_playwright() as p:
     ev("WZ_HOOKS.leave();lgtSet('l','pointer')");pg.wait_for_timeout(400)
     print('   after close',ev("JSON.stringify({on:WZ.on,x:V.x,ppb:V.ppb,y:V.y,th:__c.map(c=>lgzTh(S.tracks.findIndex(t=>t.clips.includes(c)))),st:WGM_HOOKS.state()})"),v0)
     ck('closing gives the view and the heights back',ev("JSON.stringify({x:V.x,ppb:V.ppb,y:V.y})")==v0 and ev("__c.every(c=>lgzTh(S.tracks.findIndex(t=>t.clips.includes(c)))===90)") and ev("WGM_HOOKS.state().tr===null"))
+  # the clip menu's Warp row says how many clips it warps
+  ev(SET+'(3)');pg.wait_for_timeout(300)
+  ck('menu: one clip on its own says Warp',ev("smhWarpItem(__c[0]).label")=='Warp')
+  ev("SELCS=new Set(__c.map(c=>c.id));selC=__c[1].id")
+  ck('menu: 3 picked stacked clips say Warp 3 clips',ev("smhWarpItem(__c[1]).label")=='Warp 3 clips')
+  ev("WZ_HOOKS.enter(__c[1])");pg.wait_for_timeout(700);ev("WZ_HOOKS.leave();lgtSet('l','pointer');SELCS=new Set();selC=null");pg.wait_for_timeout(300)
+  ck('menu: a linked clip says Warp 3 linked clips',ev("smhWarpItem(__c[2]).label")=='Warp 3 linked clips' and 'share one set of warp markers' in ev("smhWarpItem(__c[2]).sub"))
+  ck('menu: no pick note while the menu is built',ev("(()=>{const t=WGM.tt;smhWarpItem(__c[2]);return WGM.tt===t})()"))
+  ev("WG_HOOKS.unlink&&(__c.forEach(c=>delete c.wg))")
   # 6 picked: 5 linked, around the clicked clip
   print('--- limits')
   ev(SET+'(6)');pg.wait_for_timeout(300)

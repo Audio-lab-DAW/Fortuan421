@@ -99,6 +99,14 @@ function wgmTips(b,c,n){const T={wfm:'Mode: how the audio is stretched. Set here
 wgMenu=function(c){const M=wgMembers(c);openMenu(WZ.bx||200,(WZ.by||200)+34,[{head:'Linked: one set of markers, kept in phase'},
   ...M.map(q=>({label:(q.wg.r?'★ ':'')+wgName(q)+(q===c?' (open)':''),check:!!q.wg.r,sub:q.wg.r?'The reference: Find Hit Markers and Quantize use only its hits. Click to use the hits of all linked clips again.':'Make this the reference: Find Hit Markers and Quantize use only its hits. Pick your tightest take.',act:()=>wgStar(q)})),
   '-',{label:'Unlink',sub:'Each clip keeps the warp it has now; from then on you warp it on its own.',act:wgUnlink},{head:'⌘/Ctrl-click a clip right above or below: add it or take it out (up to '+WGM.max+')'}])};
+/* Ilja 16 Dec 01:43: the clip menu's Warp row says how many clips it warps: "Warp 3 clips" when several stacked clips are picked,
+   "Warp 2 linked clips" when the clip belongs to a linked group, plain "Warp" for one clip on its own */
+function wgmCount(c){if(!wgmOk()||!c||c.notes||!c.buf)return null;const t0=WGM.tt;WGM.tt=performance.now()/* no pick note while a menu is built */;let L=[];try{L=wgPicked(c)}catch(e){}finally{WGM.tt=t0}
+  if(L.length>1)return{n:L.length,k:'sel'};if(c.wg){const M=wgMembers(c);if(M.length>1)return{n:M.length,k:'lnk'}}return null}
+function wgmLab(c){const r=wgmCount(c);return r?'Warp '+r.n+(r.k==='lnk'?' linked clips':' clips'):null}
+function wgmSub(c){const r=wgmCount(c);if(!r)return null;return r.k==='lnk'?'These '+r.n+' clips share one set of warp markers and open together, so they stay in phase. Unlink them in the warp bar\'s Linked menu.':'Open the '+r.n+' picked clips together in one warp view: one set of markers moves all of them in phase.'}
+if(typeof smhWarpItem==='function'){const _wi=smhWarpItem;smhWarpItem=function(c){const r=_wi.apply(this,arguments);try{if(r&&/^Warp$/.test(r.label)){const l=wgmLab(c);if(l){r.label=l;r.sub=wgmSub(c)}}}catch(e){console.error('task WGM menu',e)}return r}}
+{const _ws=ovWarpSub;ovWarpSub=function(L){const R=_ws.apply(this,arguments);try{const c=WZ.menuC;const l=c&&wgmLab(c);if(l&&Array.isArray(R))for(const it of R)if(it&&it.label==='Warp in the arrangement'){it.label=l+' in the arrangement';it.sub=wgmSub(c)}}catch(e){}return R}}
 if(window.WZ_HOOKS)Object.assign(window.WZ_HOOKS,{enter:wzEnter,leave:wzLeave});
-window.WGM_HOOKS={lay:wgmLay,run:wgmRun,state:()=>({tr:WGM.tr?[...WGM.tr].map(t=>S.tracks.indexOf(t)):null,h:WGM.h,ho:WGM.ho,pv:WGM.pv.size,n:Object.assign({},WGM.n)})};
+window.WGM_HOOKS={lab:wgmLab,lay:wgmLay,run:wgmRun,state:()=>({tr:WGM.tr?[...WGM.tr].map(t=>S.tracks.indexOf(t)):null,h:WGM.h,ho:WGM.ho,pv:WGM.pv.size,n:Object.assign({},WGM.n)})};
 /* ===== end task WGM ===== */
