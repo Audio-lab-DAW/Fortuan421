@@ -23,6 +23,7 @@
 // alengine 0.8 (task NB, N4: VST3 in the app), when built with the VST 3 SDK (AL_WITH_VST3):
 //   {"cmd":"plugins","folders":"/a|/b"}   scan (each bundle in a child process); answered when done, other commands go on
 //   {"cmd":"plugstate","key":"..."}   the plug-ins' states as base64 for the project file (every instance without key)
+//   {"cmd":"plugparams"|"plugvals","key":K} {"cmd":"plugset","key":K,"id":N,"v":0..1|"list":"[[id,v],..]"} {"cmd":"plugpreset","key":K,"i":N}: task VRC (1.55)
 //   {"cmd":"pluglist"}   the loaded instances.  In the scene: "inst":{"preset":"vst3","vst3":{...}}, {"type":"vst3","p":{...}}
 //   (engine/plug/plug_hooks.h). The answer to "project" also carries "plugins" (what was loaded, states not taken).
 // task ARA stage 2 (docs/ara-plan.md): an effect spec with "ara":true (the page sends it for an ARA plug-in that is the first
@@ -158,6 +159,8 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.55 (task VRC, 16 Dec, Bitwig-style VST devices): plugparams / plugset / plugvals / plugpreset (the device panel shows
+//   every parameter of a VST3 plug-in and its presets) and {"ev":"plug","key","k":"begin"|"end"|"restart"|"preset"|"state","id"}.
 // alengine 1.54 (task SNG3, 16 Dec, the Sing device's stage 3): the Sing device ('sing', dev_midi.h + sing_front.h) plays the
 //   track's instrument from the monitored input: the Cortex Live tracker and the page's note finder (sngCore) in C++, notes at
 //   the input sample where they are found, Glide as a slide. The page asks for mode In while Sing listens. "caps" says
@@ -3460,7 +3463,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.54\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.55\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -3735,6 +3738,10 @@ static int run() {
             if (E.bouncing.load()) say(re + "\"ok\":false,\"error\":\"an export is running: try again when it is done\"}");
             else { const int was = E.source.load(); quiesce(); const std::string r = vst3Renew(m.str("key")); E.source = was; say(re + r + "}"); }
         }
+        else if (c == "plugparams") say(re + vst3ParamsJson(m.str("key")) + "}");   // task VRC (alengine 1.55): the device panel's parameters and presets
+        else if (c == "plugset") say(re + vst3SetJson(m.str("key"), m.has("id"), m.num("id", 0), m.num("v", 0), m.str("list")) + "}");
+        else if (c == "plugvals") say(re + vst3ValsJson(m.str("key")) + "}");
+        else if (c == "plugpreset") say(re + vst3PresetJson(m.str("key"), (int)m.num("i", -1)) + "}");
         else if (c == "editor") {   // task NB, 0.9: the plug-in's own window
             const std::string a = m.has("action") ? m.str("action") : std::string("open");
             PlugEditorArgs ex;   // task NB N1 part 2: the in-app panel
@@ -3791,6 +3798,7 @@ int main(int argc, char** argv) {
 #ifdef AL_WITH_VST3
     { int code = 0; if (vst3ScannerChild(argc, argv, code)) return code; }   // the scanner child (--al-scan-one)
     vst3Install();
+    vst3SetEventOut([](const std::string& l) { say(l); });   // task VRC
 #ifdef _WIN32
     E.selfExe = alwin::selfPath();   // task NB N3 W4: the scanner child is this program on Windows too
 #else

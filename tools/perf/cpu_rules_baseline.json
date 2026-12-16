@@ -1,7 +1,7 @@
 {
  "counts": {
   "setInterval": 175,
-  "requestAnimationFrame": 243,
+  "requestAnimationFrame": 247,
   "new canvas": 127,
   "MutationObserver": 64,
   "ResizeObserver": 64,
@@ -18,14 +18,6 @@
   "pixel upload": 28
  },
  "log": [
-  {
-   "when": "2026-12-15",
-   "why": "KRW: one rect read per label, once per layout, to give it room",
-   "diff": {
-    "getComputedStyle": 1,
-    "getBoundingClientRect": 1
-   }
-  },
   {
    "when": "2026-12-15",
    "why": "task KRW: ring ink box and value width read once at the start of a dial turn, not per frame",
@@ -328,6 +320,13 @@
    "why": "KRD: dial screen widths measured from content (ring, figures) in the existing per-layout loop, 3 reads, no per-frame cost",
    "diff": {
     "getBoundingClientRect": 3
+   }
+  },
+  {
+   "when": "2026-12-16",
+   "why": "PR VRC (task VRC, v1.702): 4 plain requestAnimationFrame calls that join the one frame batch: per-frame coalescing of panel knob sends, a gesture-only value read loop (stops when the plug-in's gesture ends) capped at 30/s with pcuCap, one repaint after a window closes",
+   "diff": {
+    "requestAnimationFrame": 4
    }
   }
  ]
