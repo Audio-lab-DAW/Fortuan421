@@ -4,11 +4,11 @@ Planning only, nothing built. Follows `docs/clips/clip-view-plan.md` (task CLV),
 
 ## 0. Ilja's answers (16 Dec 2026, 04:55 Brussels) — these win over the recommendations below
 
-- Snap: as recommended (follows Snap, starts at 1 bar, finer allowed). Lengths: 1-64 plus ×2 / ÷2. Odd lengths (3, 6, 12) and how they show on 8 pads: **open, decide later** (stage 1 builds powers of two only).
+- Snap: as recommended (follows Snap, starts at 1 bar, finer allowed). Lengths: 1-64 plus ×2 / ÷2. Odd lengths: decided 05:01, see 3.3.
 - Length change while playing: at the end of the pass. Longer page: new bars empty, "Double page" copies.
 - Every clip plays from its own start. A clip longer than the page is cut at the end, the rest stays faded. Repeat tabs stop at the page end.
 - A clip looping by itself: **not now**, maybe later (Option C).
-- **Several pages: yes.** How Push switches pages: **open** (Ilja not sure yet; proposals below).
+- **Several pages: yes.** How Push switches pages: decided 05:01, the top button row (see 3.3).
 - Play plays the view you are in. The loop dock shows the current page. Recording: MIDI adds to the clip each pass, audio keeps one take per pass. Music moves with Copy to Live (+ Place in song / Record to song as planned).
 - **The CPU-saving "Live mode" is renamed "Latency"**, with a hover tooltip that says it is for live playing and lists what it turns off (task for a Sonnet thread; it is an app change, not part of this doc).
 - Title: build as planned; Ilja changes it if he does not like it.
@@ -99,6 +99,11 @@ Every track row in Live is shown as **8 pads from left to right**, like a step s
 
 ### The title
 "Live" in the top-left of the track area under the Live ruler, about 56 px tall, bold, letter-spaced, the theme's text colour at about 8 % opacity (dark and light themes), behind the clips, no clicks. Drawn once into the Live view's background canvas (no new layer, no CSS filter or shadow), so it costs nothing per frame. It slides with nothing; it is redrawn only on resize/theme change. Off in Lightest? Not needed (it is free), but `UI.lvbT=false` hides it.
+
+### 3.3 Decided 16 Dec 05:01 Brussels: Push page row and odd lengths
+- **Pages on Push 1 = the top button row** (the 8 small half-pads right under the display, the highest row). Button 1-8 = page A-H; the display's bottom line shows the letter above each button (only pages that exist; an empty slot shows "+" to make a new page). Current page lit full, the queued page lit dim until the switch at the end of the pass, empty slots off. The second button row and the scene buttons keep their current jobs. Replaces the proposals in 3.2.
+- **Lengths:** the picker shows 1, 2, 4, 8, 16, 32 (the usual ones), with 3 and 6 as smaller extra buttons; ×2 / ÷2 walk 3 → 6 → 12 → 24 and 1 → 2 → 4 ... 64. Typed lengths are not offered (keeps the pads clean).
+- **How odd lengths sit on the 8 pads:** one pad = the smallest power-of-two step (1/2, 1, 2, 4... bars) that fits the page into 8 pads or fewer; the pads left over at the right are dark and do nothing. So 3 bars = 6 pads of half a bar, 6 bars = 6 pads of 1 bar, 12 bars = 6 pads of 2 bars, 24 bars = 6 pads of 4 bars. Powers of two still fill all 8 pads exactly as before.
 
 ## 4. Staged build plan
 
