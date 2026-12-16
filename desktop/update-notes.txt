@@ -49,3 +49,4 @@ v1.645: the resting wave shows every hit again (faint true peaks behind the loud
 1.646: dragging the clip gain square shows the detailed wave (like a warp marker drag)
 1.647: piano roll in the clip: tool bar always in view, drags keep their surface
 1.648: piano roll in the clip: Cmd/Ctrl+Z undoes note edits and keeps it open
+v1.649: piano roll glides are now coloured tubes that go to the real start/end pitch, with a round tip and the amount in semitones (drag the tip to change it); old black line under Old glide look in Slide and pressure
