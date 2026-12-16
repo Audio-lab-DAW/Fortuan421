@@ -37,7 +37,7 @@ with sync_playwright() as p:
   ck('the other clip warps too',c2['on'])
   ck('the magnifier covers both clips',st['ba']<=12+1e-6 and st['bb']>=36-1e-6)
   ck('the loop covers both clips',ev("S.loopRange.a===12&&S.loopRange.b===36"))
-  ck('both tracks of the stack share the height (task WGM)',ev("lgzTh(0)===lgzTh(1)&&lgzTh(2)===V.th"))
+  ck('the open track is taller, the other is 2/3 of it (task WGM)',ev("lgzTh(0)>lgzTh(1)&&Math.abs(lgzTh(1)-Math.floor(lgzTh(0)*2/3))<=1&&lgzTh(2)===V.th"))
   for _ in range(20):
     if ev("Array.isArray(WRPON.get(__1.buf))&&Array.isArray(WRPON.get(__2.buf))"):break
     pg.wait_for_timeout(500)
