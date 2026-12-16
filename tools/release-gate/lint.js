@@ -10,7 +10,7 @@
      node tools/release-gate/lint.js [index.html]        exit 0 when clean */
 const fs = require('fs'), path = require('path');
 const dep = (m) => { for (const p of [path.join(__dirname, '.deps', 'node_modules', m), m]) { try { return require(p); } catch (e) { /* next */ } } throw new Error('missing ' + m + ': npm install --prefix tools/release-gate/.deps acorn@8.14.0'); };
-const acorn = dep('acorn');
+const acorn = dep('acorn'), walk = dep('acorn-walk');
 const FILE = path.resolve(process.argv[2] || path.join(__dirname, '..', '..', 'index.html'));
 const html = fs.readFileSync(FILE, 'utf8');
 let allow = {}; try { allow = JSON.parse(fs.readFileSync(path.join(__dirname, 'lint-allow.json'), 'utf8')); } catch (e) { /* none */ }
@@ -29,6 +29,7 @@ const seen = new Map(), lex = new Map();
 for (const s of scripts) {
   let ast; try { ast = acorn.parse(s.code, { ecmaVersion: 'latest', sourceType: s.module ? 'module' : 'script', allowHashBang: true, allowReturnOutsideFunction: true }); }
   catch (e) { fail.push('script at line ' + lineOf(s.at) + ' does not parse: ' + e.message + ' (line ' + (lineOf(s.at) + (e.loc ? e.loc.line - 1 : 0)) + ')'); continue; }
+  s.ast = ast;
   const ns = s.module ? new Map() : seen, nl = s.module ? new Map() : lex;
   /* the app's main script is one block { ... }: its direct statements are the page's top level */
   const body = []; for (const n of ast.body) { if (n.type === 'BlockStatement') body.push(...n.body); else body.push(n); }
@@ -44,11 +45,18 @@ let stat = html; for (const s of scripts.slice().reverse()) stat = stat.slice(0,
 const ids = new Map(); const ire = /\sid\s*=\s*["']([^"'${}]+)["']/g;
 while ((m = ire.exec(stat))) { const k = m[1]; (ids.get(k) || ids.set(k, []).get(k)).push(lineOf(m.index)); }
 /* ids inside one string or template in the scripts (a piece of markup written twice the same id) */
+/* the strings and templates come from the parser (not a quote-matching regex, which lost its place at templates nested in ${...}
+   and paired the closing backtick of one template with the opening one of the next, 16 Dec); a template's own text is its quasis joined */
 for (const s of scripts) {
-  const sre = /`(?:[^`\\]|\\.)*`|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g; let q;
-  while ((q = sre.exec(s.code))) { const t = q[0]; if (t.length < 20 || !/\sid=/.test(t)) continue; const c = new Map(); let r; const re2 = /\sid=\\?["']([A-Za-z][\w-]*)\\?["']/g;
+  if (!s.ast) continue;
+  /* a CSS url("data:image/svg+xml,...") is a document of its own: its filter ids do not meet the page's (or another picture's) */
+  const one = (t, at) => { t = t.replace(/url\(\s*"data:[^"]*"\s*\)|url\(\s*'data:[^']*'\s*\)/g, 'url()'); if (t.length < 20 || !/\sid=/.test(t)) return; const c = new Map(); let r; const re2 = /\sid=\\?["']([A-Za-z][\w-]*)\\?["']/g;
     while ((r = re2.exec(t))) c.set(r[1], (c.get(r[1]) || 0) + 1);
-    for (const [k, n] of c) if (n > 1) (ids.get(k) || ids.set(k, []).get(k)).push(lineOf(s.at + q.index), lineOf(s.at + q.index)); }
+    for (const [k, n] of c) if (n > 1) (ids.get(k) || ids.set(k, []).get(k)).push(lineOf(at), lineOf(at)); };
+  walk.full(s.ast, (n) => {
+    if (n.type === 'Literal' && typeof n.value === 'string') one(n.raw, s.at + n.start);
+    else if (n.type === 'TemplateLiteral') one('`' + n.quasis.map((q) => q.value.raw).join('${}') + '`', s.at + n.start);
+  });
 }
 for (const [k, ls] of ids) if (ls.length > 1) { if (allow[k]) note.push('id "' + k + '" twice (lines ' + ls.join(', ') + '), allowed: ' + allow[k]); else fail.push('element id "' + k + '" is written twice (lines ' + ls.join(', ') + ')'); }
 
