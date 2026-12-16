@@ -7281,7 +7281,7 @@ function mapGeom(w,h){const L=mapLen(),RB=Math.max(S.tracks.length,1)+.15,RT=-.1
 function mapBox(w,h){const M=mapGeom(w,h),x=M.bx(V.x),y=M.ry(V.y/V.th),x1=M.bx(V.x+arrW/V.ppb),y1=M.ry((V.y+laneH)/V.th),cx0=clamp(x,0,w-8),cx1=clamp(x1,cx0+8,w),cy0=clamp(y,0,h-8),cy1=clamp(y1,cy0+8,h);return{x:cx0,y:cy0,w:cx1-cx0,h:cy1-cy0}}
 const LFMAPH={k:''};
 function mapPH(g,w,h,M){
-  mphDraw(g,M.bx(curDisp()),h)/* task MPH */;lfMapSel(g,M,w,h);/* live fix: selected clips show on the Map */
+  mphDraw(g,M.bx(curDisp()),h,1)/* task MPH: plain full-height line, no head (Ilja 16 Dec) */;lfMapSel(g,M,w,h);/* live fix: selected clips show on the Map */
   /* live fix: where you are looking is a rounded frame in the accent colour, shaped like a trim box: solid side handles with a grip line, thin top and bottom
      edges joining them, a slightly lifted inside and a dark line round it. Outside is only a little darker, so the rest of the song stays readable */
   const B=mphSnapB(mapBox(w,h))/* task MPH: whole device pixels */;g.fillStyle='rgba(0,0,0,.2)';g.fillRect(0,0,B.x,h);g.fillRect(B.x+B.w,0,w-B.x-B.w,h);g.fillRect(B.x,0,B.w,B.y);g.fillRect(B.x,B.y+B.h,B.w,h-B.y-B.h);
@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.702',BUILD='16 December 2026';
+const VERSION='1.703',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}

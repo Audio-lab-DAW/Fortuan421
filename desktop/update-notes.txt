@@ -26,3 +26,4 @@ v1.539 Map wave: thin lighter lines that repeated across the wave body (and scro
 1.700: The Hi-Fi switch is now called High quality (device switches, tooltips, Settings buttons, menus, manual); saved projects load as before.
 1.701: Dials: each dial has its own screen as wide as it needs, ring centred; numbers and ticks 1.5 px higher, dials a bit bigger; the dial lights the top wall more, the numbers always give a little light that grows with the value; no light from dials of a device that is off or from a dial at its centre.
 1.702: VST3 devices like Bitwig: every parameter of the plug-in on the device (pages of 48, Find), its presets at the top left when it has any, and a window button on the device's left rail that shows / hides the plug-in's own window (needs the next native build, 421Thalamus 1.55)
+1.703: Map: the playhead is just a plain green line from top to bottom, no triangle head; grabbing, dragging and double-click work as before.
