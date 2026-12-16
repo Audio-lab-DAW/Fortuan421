@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.695',BUILD='16 December 2026';
+const VERSION='1.696',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -79321,7 +79321,14 @@ function mcfPut(L){if(!L||!MXC.ok||!MXC.g)return;const g=MXC.g,s=MCF.sc,Z=ZOOM||
   for(const[cv,x,y,w,h] of L){const R=MXC.r.get(cv);if(!R||w<1||h<1)continue;const ssc=cv.classList.contains('ssec'),nw=ssc?R.dw:R.w*Z*k,nh=ssc?R.dh:R.h*Z*k;
     const sx=Math.max(0,x),sy=Math.max(0,y),ex=Math.min(s.width,x+w),ey=Math.min(s.height,y+h);if(ex-sx<1||ey-sy<1)continue;const fx=nw/w,fy=nh/h;
     g.drawImage(s,sx,sy,ex-sx,ey-sy,R.x+(sx-x)*fx,R.y+(sy-y)*fy,(ex-sx)*fx,(ey-sy)*fy)}g.restore();MCF.n.keep=(MCF.n.keep|0)+1}
-{const _g=mxcGeo;mxcGeo=function(){let L=null;try{L=mcfOld()}catch(e){}const r=_g.apply(this,arguments);MXC.psl=null;MXC.err=0;try{mcfPut(L)}catch(e){console.error('task MCF keep',e)}return r}}
+/* MTC fix 6 defers the real measure to the next frame's read phase (or the first picture drawn), so the old pixels are kept from the
+   first call until the measure really ran; during a channel drag the measure runs at once (the drag frame needs the new places). */
+const mcfDefer=()=>typeof MTC==='object'&&MTC&&typeof MTC.on==='function'&&MTC.on('Mxc')&&typeof MTC.mxcFlush==='function';
+function mcfSettle(){const L=MCF.pend;if(!L)return;MCF.pend=null;try{if(mcfDefer())MTC.mxcFlush();MXC.psl=null;MXC.err=0;mcfPut(L)}catch(e){console.error('task MCF keep',e)}}
+{const _g=mxcGeo;mxcGeo=function(){if(!MCF.pend){try{MCF.pend=mcfOld()}catch(e){}}const r=_g.apply(this,arguments);
+  if(!mcfDefer()||(typeof MCW==='object'&&MCW.d)||(typeof MFBG==='object'&&MFBG.d))mcfSettle();else if(!MCF.pend){MXC.psl=null;MXC.err=0}else if(!MCF.ps){MCF.ps=1;(window.pcuPre||requestAnimationFrame)(()=>{MCF.ps=0;mcfSettle()})}return r}}
+{const _G=mxcG;mxcG=function(){if(MCF.pend)mcfSettle();return _G.apply(this,arguments)}}
+{const _S=mxcSse;mxcSse=function(){if(MCF.pend)mcfSettle();return _S.apply(this,arguments)}}
 /* Ilja 21:26: a wide channel shows a bigger stereo scope: when the rows would not fit under a full-width square, the square takes the height that leaves the
    Phase, Balance and Width rows whole, as long as that square is still at least the size of a normal channel's; else the scope fills the height. */
 function mcfSq(W,H){const b=Math.min(W,H);if(!mcfOn()||H-b>=78)return b;const k=Math.floor(Math.min(W,H-78));return k>=(MCF.msq||64)?k:b}
