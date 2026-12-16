@@ -19,3 +19,4 @@ v1.613: warp: changes are heard live while playing (new render crossfades in), o
 v1.614: warp: pick 2 to 5 audio clips stacked on tracks next to each other and press W: one warp view fits the whole stack to the screen, every track gets the same height, one set of markers moves all of them; Mode, A/B and Reset act on all, cutting tools are off on linked clips; tooltips explain Linked
 v1.615: new About window: the axolotl picture of the splash, Fortuan 4:2:1 with version and Axolotl Alpha, twelve feature points (Cortex, Sing, automation editor, warping, clip view and more); the orbiting planets are gone
 v1.616: warp: the Hit markers button keeps its % while hit markers are on, lit only while the slider is open
+v1.617: About: sharp axolotl picture (full resolution), copyright line no longer struck through, VST3 plug-in count from the scan next to instruments and effects; splash card picture at twice the resolution
