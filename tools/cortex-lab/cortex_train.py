@@ -164,6 +164,7 @@ def run(a, ctl):
         if ctl.wait():
             break
         x, f0, y, _ = train2.batch(D, idx, rng, B, T, P)
+        x, f0, y = x.float(), f0.float(), y.float()   # task CXB: Apple's GPU (MPS) takes no float64
         y = y + 1e-5 * torch.randn_like(y)          # the -100 dBFS floor of train2.py (silence must not decide the loss)
         inst = torch.full((B,), iid, dtype=torch.long)
         raw, _, _ = model(x.to(dev), inst.to(dev))
