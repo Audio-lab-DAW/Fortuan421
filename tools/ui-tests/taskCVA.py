@@ -29,6 +29,7 @@ COUNT = "(()=>({arr:S.tracks.reduce((a,t)=>a+t.clips.length,0),slots:(()=>{const
 def main():
     with sync_playwright() as p:
         b, ctx, pg, logs, R = O.boot(p)
+        R("UI.lvbX=false")  # task LVB: Clips only is the Live page now; this tests the loop-dock mode behind the switch
         pg.evaluate('r => AudioLab.build(r)', SONG); pg.wait_for_timeout(600)
         R("(()=>{delete S.ses;ftF8Done();UI.clvV='both';clvApply();pos=0;dirty=true})()")
         cnt = lambda: J(R, COUNT)

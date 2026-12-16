@@ -45,3 +45,10 @@ Stage 2 leftovers: Repeat mode, scene tempo, gate on Push pads. Stage 3 leftover
 - Routes: window-capture dblclick (empty dock row: inst = 1-bar MIDI clip + piano roll, audio = file picker; MIDI loop = edit), contextmenu (records the row; odkMenuL gets New MIDI clip / Add a sample…), drop (files + FTSB.drag), trackMenu items (Add MIDI clip here / Import audio… keep their labels for other wrappers), ftsbUse, clipPaste (`cvaPaste`), #bRec click (= clvRecGo into a free slot of the armed inst track), Delete/⌘D guard, entering Clips clears the song selection. Loop menu: Duplicate. A stem split from a clip-view import keeps a track that still has docked loops.
 - Dock zone = `cvaInDock(p)`: left of the song start on a track row, in every view (Both too). Deliberate song writes are untouched (Record to song, Place in the song, dragging a loop into the song).
 - Test tools/ui-tests/taskCVA.py (24). Not covered: audio takes in the clip view (Record says so), Push/Launchpad new-clip, assistant/Generate writes.
+
+## Task LVB stage 1 (v1.659, Ilja 16 Dec): Live
+- Plan docs/clips/live-bars-plan.md (0 + 3.3). Block `task LVB` (tools/edits/lvb/lvb_block.js, `python3 tools/edits/lvb/apply.py index.html`) at the end of the main block.
+- Clips only (Clip toggle alone) = Live when UI.lvbX!==false. Data S.live {on,pg:[{id,bars,t}],cur,song,sl,nx}. While on, t.clips IS the page list (song lists in S.live.song); `lvbSync` (clvSetView wrapper + every full drawArr) swaps when view and S disagree, so undo / open / tabs stay right.
+- Loop = S.loopRange 0..page (held by `lvbHold`); new length while playing waits in S.live.nx, applied laSec()+0.1 s after the scheduler's wrap. `lvbCut` wraps schedule + nbScene: clips cut at the page end. odkOn + cvaOn return false in Live.
+- Bar #lvbBar (Bars ÷2 1 2 4 8 16 32 3 6 ×2, right-click ×2 = Double page) at AY-17. Title + faded end drawn via drawLanes / odkLoops wrappers. Copy to Live in the song clip menu.
+- Test tools/ui-tests/taskLVB.py (26). taskCVD/taskCVA set UI.lvbX=false (they test the dock mode).
