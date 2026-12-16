@@ -9272,7 +9272,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.615',BUILD='16 December 2026';
+const VERSION='1.616',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -71703,6 +71703,14 @@ if(typeof wfxQAOpen==='function'){const _q=wfxQAOpen;wfxQAOpen=function(){try{if
    Now Snap is one thing: a grid snap lands only on its grid lines, "Only hits on other tracks" only on hits, Free is free (⌘/Alt still frees it). */
 {const _s=wzSnapB;wzSnapB=function(c,b,e,og){if(UI.wfxX===false||!WZ.on||c!==WZ.c)return _s.apply(this,arguments);const m=UI.wzSnap||'song';if(e&&(e.metaKey||e.altKey)||m==='free')return b-og;if(m==='hits')return _s.apply(this,arguments);
   if(m==='song')return snapA(b,false)-og;const st=wzStep();return Math.round(b/st)*st-og}}
+/* task WFX stage 22 (Ilja 16 Dec 2026, 01:36): "Once you change the hit markers, it should still show the percentage even though it's not selected, to show
+   that the hit markers are on without it being yellow ... That only is when you press it and you're actually changing the sensitivity bar."
+   The button reads "Hit markers · 55%" while the clip has slider markers, unlit; lit (yellow) only while the Sensitivity slider is open.
+   Press when closed = open the slider; press when open = hit markers off (as before). ✕ on the slider just closes it. Off: UI.wfxX=false. */
+function wfxHitsSet(c){const w=c&&c.warp;return !!(w&&w.on&&w.hf&&((Array.isArray(w.hfb)&&w.hfb.length)||w.pts.some(q=>q.hf)))}
+wfxHitsBtn=function(h,c){const on=wfxHpOn(),t=on||wfxHitsSet(c)?wfxHitsLabel(c):'Find Hit Markers';if(h.textContent!==t)h.textContent=t;h.classList.toggle('wfxGlow',on);
+  h.title=on?'Set the Sensitivity below: the markers follow it. Click again to turn hit markers off.':wfxHitsSet(c)?'Hit markers are on. Click to change the Sensitivity.':'Put a warp marker on every hit and open the Sensitivity slider'};
+{const _p=wzBarPaint;wzBarPaint=function(){const r=_p.apply(this,arguments);try{const b=WZ.bar,c=WZ.c;if(b&&c&&UI.wfxX!==false){const h=b.querySelector('[data-wz="hits"]');if(h)wfxHitsBtn(h,c)}}catch(e){}return r}}
 /* task WFX stage 7 (Ilja 15 Dec 2026, 20:56-21:11; audit docs/warp/warp-repeats-audit.md, PR 798). A chain of repeats (task CRP) and
    linked copies (task LK) are ONE warp unit: one set of markers, one draft, one render, one view. wrpUnit(c) = the link for a linked
    audio clip, else the clip id. Fixes: the live drag preview shows on every repeat (C1), a click on another repeat inside the warp view

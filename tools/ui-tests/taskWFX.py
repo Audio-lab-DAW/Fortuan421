@@ -189,6 +189,11 @@ with sync_playwright() as p:
   pg.mouse.move(sx(xb(r['og']+6)),ym);pg.mouse.down();pg.mouse.move(sx(xb(r['og']+6.5)),ym,steps=6);pg.mouse.up();pg.wait_for_timeout(300)
   ck('stage 19: dragging one picked marker slides all three',ev("JSON.stringify(WZ.c.warp.pts.map(q=>+q.b.toFixed(2)))")=='[0,2,4.5,6.5,8.5,10,16]')
   ev("WZ.sel.clear();UI.wzSnap=''")
+  # stage 22: with slider markers on and the slider closed the button keeps "Hit markers · NN%", unlit
+  ev("(()=>{const c=WZ.c;c.warp.on=true;c.warp.pts=warpDefault(c);c.warp.hf=0;c.warp.hfb=[];changed(false)})()");pg.wait_for_timeout(400);ev("wzBarAct('hits')");pg.wait_for_timeout(500);ev("wzHpClose();WZ.bk='';wzBarPaint()")
+  h=ev("(()=>{const h=WZ.bar.querySelector('[data-wz=hits]');return JSON.stringify([h.textContent,h.classList.contains('wfxGlow')])})()")
+  ck('stage 22: closed slider, markers on: button keeps the %% and is not lit (%s)'%h,json.loads(h)[0].startswith('Hit markers') and not json.loads(h)[1])
+  ev("wzBarAct('hits')");ev("wzBarAct('hits')");pg.wait_for_timeout(300);ck('stage 22: press to open, press again = off',ev("WZ.bar.querySelector('[data-wz=hits]').textContent==='Find Hit Markers'"))
   # stage 21: a grid snap lands only on its grid (never on another track's hit between the lines); one panel under the bar
   ck('stage 21: Snap 1/4 puts a marker dragged to 6.02 on 6, 1/16 triplets on 6',ev("(()=>{const c=WZ.c,og=c.start-c.off,o=UI.wzSnap;UI.wzSnap='1';const a=wzSnapB(c,og+6.02,{},og);UI.wzSnap='t16';const b=wzSnapB(c,og+6.04,{},og);UI.wzSnap=o;return Math.abs(a-6)<1e-9&&Math.abs(b-6)<1e-9})()"))
   ev("wfxQAOpen&&wfxQAOpen()");ev("wzHpOpen(WZ.c)");ck('stage 21: opening Sensitivity closes Amount',ev("!(WFX.qa&&!WFX.qa.hidden)&&wfxHpOn()"));ev("wzHpClose()")
