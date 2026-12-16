@@ -30,3 +30,4 @@ v1.625: Settings card (bottom left of Settings) shows the axolotl instead of the
 v1.626: Settings card axolotl about 15 % bigger, with open water between its feet and the name
 v1.627: piano roll inside the clip: double-click a MIDI clip and it fills the screen with the full piano roll on its own row (tools on top, keys left, velocity below); move and zoom freely, click another MIDI clip to edit it, Shift-click to see its notes as ghosts, Window button for the old window (Back to clip returns); only ✕ and Escape leave
 v1.628: right-click Warp opens the warp view again in Extra light / Lightest; Warp row says Warp 3 or Warp · 3 linked
+v1.629: the sun of the Settings mark lights up the button beside it again, warmer and farther; the axolotl on the Settings card is brighter

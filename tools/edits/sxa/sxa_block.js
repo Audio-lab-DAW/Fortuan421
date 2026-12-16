@@ -32,14 +32,14 @@ function sxaCard(){const el=document.querySelector('#setNav .navAtom');if(!el)re
  +'#setNav .navAtom.sxaOn>.sxaW{position:absolute;inset:0;container-type:size;overflow:hidden;pointer-events:none;z-index:0;border-radius:inherit}'
  /* the name block sits on a soft dark floor, so it reads on every look */
  +'#setNav .navAtom.sxaOn>.sxaW::after{content:"";position:absolute;z-index:1;left:0;right:0;bottom:0;height:min(104px,62cqh);background:linear-gradient(0deg,rgba(5,9,12,.92) 0%,rgba(5,9,12,.7) 45%,rgba(5,9,12,0) 100%)}'
- +'#setNav .navAtom.sxaOn .sxaA{position:absolute;aspect-ratio:1.6;background-color:#05090c;background-position:center;background-size:100% 100%;background-repeat:no-repeat;filter:brightness(1.35) saturate(1.05)}'
+ +'#setNav .navAtom.sxaOn .sxaA{position:absolute;aspect-ratio:1.6;background-color:#030608;background-position:center;background-size:100% 100%;background-repeat:no-repeat;filter:brightness(1.6) saturate(1.08)}'
  /* 1 and 2: fitted. --tb is the room the name takes at the bottom; the box (--bx..--bh of the picture) is as large as the card allows with --m on every side */
  +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA,#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA{--tb:95px;--mx:10px;--A:calc(100cqh - var(--tb) - var(--m));'
  +'--ih:min(calc(var(--A) / var(--bh)),calc((100cqw - 2*var(--mx)) / (1.6*var(--bw))));height:var(--ih);'
  +'left:calc(50cqw - 1.6*var(--cx)*var(--ih));top:calc(var(--m) + (var(--A) - var(--bh)*var(--ih)) / 2 - var(--by)*var(--ih));'
  +'}'
- /* the picture's own edges never show: it fades into the card's colour at its sides and bottom (#040709 under the 1.35 brightness = the card's #05090c); no mask, a plain gradient on a still picture */
- +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA::after,#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA::after{content:"";position:absolute;inset:-1px;background:linear-gradient(90deg,#040709 0%,rgba(4,7,9,0) 22%,rgba(4,7,9,0) 78%,#040709 100%),linear-gradient(0deg,#040709 0%,rgba(4,7,9,0) 34%)}'
+ /* the picture's own edges never show: it fades into the card's colour at its sides and bottom (#030608 under the 1.6 brightness = the card's #05090c); no mask, a plain gradient on a still picture */
+ +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA::after,#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA::after{content:"";position:absolute;inset:-1px;background:linear-gradient(90deg,#030608 0%,rgba(3,6,8,0) 22%,rgba(3,6,8,0) 78%,#030608 100%),linear-gradient(0deg,#030608 0%,rgba(3,6,8,0) 34%)}'
  /* task SXA 2 (Ilja, 16 Dec 01:14): look 1 about 15 % bigger: 4 px above the gills, and --tb keeps 14 px of open water between the feet and the name (the name block sits 81 px above the card's bottom) */
  +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA{'+box(SXA.BOX.whole,4)+'}'
  +'#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA{'+box(SXA.BOX.head,10)+'--tb:100px}'
@@ -51,6 +51,8 @@ function sxaCard(){const el=document.querySelector('#setNav .navAtom');if(!el)re
  +'#setNav .navAtom.sxaOn b.fbWm{z-index:1}#setNav .navAtom.sxaOn .fbWm .fbWmT{color:#f5f8f8}#setNav .navAtom.sxaOn .fbWm .fbWmN{color:#86c9c8}'
  +'#setNav .navAtom.sxaOn #navVer{position:relative;z-index:1;color:rgba(170,222,226,.82)!important}';
  document.head.appendChild(st)}
+/* the sun of the Settings mark throws its light onto the button beside it (Ilja 16 Dec): a longer, stronger lamp than the light engine's small-lamp default */
+setTimeout(()=>{try{const b=document.getElementById('bLogo');if(b){b.dataset.lspFar='3';b.dataset.lspBoost='2'}}catch(e){}},0);
 setTimeout(()=>{try{sxaCard()}catch(e){console.warn('Settings card axolotl (SXA)',e)}},0)/* after the whole script ran: the card and its orbit painter (fbmCard, further down) exist */
 window.SXA_HOOKS={card:sxaCard,set:n=>SXA.set(n),v:sxaV,BOX:SXA.BOX,n:()=>SXA.n};
 /* ===== end of task SXA */
