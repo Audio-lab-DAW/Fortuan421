@@ -48,6 +48,7 @@ with sync_playwright() as p:
   ck('Velocity button right of the keys, wave button hidden',w['vl']>=w['kr'] and w['wv']=='none')
   q=json.loads(ev("(()=>{const c=__d,i=S.tracks.findIndex(t=>t.clips.includes(c)),G=clipGeom(i,c),r=arr.getBoundingClientRect(),z=ZOOM;return JSON.stringify({x:r.left+(Math.max(G.x,X0)+60)*z,y:r.top+(G.y+8)*z})})()"));print('audio click',q,ev("(()=>{const e=document.elementFromPoint(%f,%f);return e&&(e.id||e.className)})()"%(q['x'],q['y'])));pg.keyboard.down('Shift');pg.mouse.click(q['x'],q['y']);pg.keyboard.up('Shift');pg.wait_for_timeout(300)
   ck('Shift-click an audio clip = its wave ghost',ev("PIC.on&&PIC.pickA.has(__d.id)"))
+  ck('no fade dots or fade drag on the edited clip',ev("(()=>{const G=clipGeom(0,__a),p=chlDot(G,0,1);let n=0;const o=chlFadeH;PIC.dc=1;try{}finally{PIC.dc=0}return !chlFz(p.x,p.y,G,G.x,1)})()"))
   ev("(()=>{window.__vy=V.y;$('#pr').classList.add('picUp')})()");pg.wait_for_timeout(200)
   u=json.loads(ev("(()=>{const G=clipGeom(0,__a),ar=arr.getBoundingClientRect(),b=document.querySelector('#pr.pic>.prbar').getBoundingClientRect(),w=document.getElementById('picWin').getBoundingClientRect();return JSON.stringify({up:$('#pr').classList.contains('picUp'),bb:b.bottom,bt:b.top,ht:ar.top+G.y*ZOOM,wb:w.bottom,vy:V.y})})()"))
   ck('bar flipped above sits right on the clip header, Window above the bar %s'%u,u['up'] and -12<u['ht']-u['bb']<12 and u['wb']<=u['bt']+.5)
@@ -67,6 +68,16 @@ with sync_playwright() as p:
   ck('zoom keeps it open',ev("PIC.on"))
   ra=ev('[lgzTh(0)/V.th,PR.rh/V.th]');ck('zoom scales the clip track like every track, key rows scale in the same proportion %s %s'%(rb,ra),abs(ra[0]-rb[0])<.05 and abs(ra[1]-rb[1])<.02*rb[1])
   ck('zoom reached the arrangement (%s -> %s)'%(zb,ev('V.ppb')),abs(ev('V.ppb')-zb)>1e-6)
+  th0=ev('V.th');x0=ev('V.x');p0=ev('V.ppb');y0=ev('V.y')
+  for _ in range(40):
+    pg.keyboard.down('Control');pg.mouse.wheel(0,400);pg.keyboard.up('Control');pg.wait_for_timeout(30)
+  pg.wait_for_timeout(500)
+  ck('zooming far out never opens the Overview and stops at the limit',ev("PIC.on&&!OVW.on&&V.ppb>=PIC.fp*.45-1e-6"))
+  for _ in range(60):
+    pg.keyboard.down('Control');pg.mouse.wheel(0,-400);pg.keyboard.up('Control');pg.wait_for_timeout(30)
+  pg.wait_for_timeout(500)
+  ck('zooming far in stops at the limit',ev("PIC.on&&V.ppb<=PIC.fp*8+1e-6"))
+  ev("V.y=%s;V.th=%s;V.x=%s;V.ppb=%s;layoutRows();renderHeaders();dirty=true"%(y0,th0,x0,p0));pg.wait_for_timeout(400);print("after restore",ev("[V.ppb,PIC.k,PIC.fp]"))
   pg.mouse.wheel(300,0);pg.wait_for_timeout(500)
   bx=json.loads(ev("""(()=>{const c=__a,G=clipGeom(0,c),ar=arr.getBoundingClientRect(),pr=$('#pr').getBoundingClientRect(),z=ZOOM;
    return JSON.stringify({l:pr.left,r:pr.right,cl:Math.max(ar.left+X0*z,ar.left+(G.x-KEYW)*z),cr:Math.min(ar.left+(X0+arrW)*z,ar.left+(G.x+G.w)*z)})})()"""))
