@@ -32,3 +32,4 @@ v1.539 Map wave: thin lighter lines that repeated across the wave body (and scro
 1.706: Devices: no track colour line on top of devices (only the track box keeps it), no track colour in section headers, one corner radius for everything inside a device with the frame's corners following it, a little taller devices.
 1.707: Modulators inside every device: the modulator column at the start of the chain is gone; each device has a Modulators button on its left rail (lit with the count) that shows / hides its own modulator panel next to it; modulators added there belong to that device, older ones moved to the device they modulate
 1.708: Devices: the title is back in the device rail (the new Remote Controls / Modulators buttons had pushed it out), and the rail no longer takes the track colour.
+1.709: Dials: the numbers under the dials now give a clear white light on the screen's bottom wall (grey at rest, whiter as the value grows); the dial's light favours the top wall.

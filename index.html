@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.708',BUILD='16 December 2026';
+const VERSION='1.709',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -41062,14 +41062,14 @@ function krwLamp(k,row,vrow,sp2){if(!k.querySelector(':scope>svg'))return;const 
    RR=row&&row.isConnected?yy(row):null,RV=vrow&&vrow.isConnected?yy(vrow):RR,two=!!sp2,
    t0=sp?sp.offsetTop+sp.offsetHeight:0,t1=op?op.offsetTop:k.offsetHeight,txt=(e,pw)=>{const w=Math.min(e.offsetWidth,W-4,(e.textContent||'').trim().length*pw+4);return[(W-w)/2,e.offsetTop+2,w,e.offsetHeight-4]};
   /* the arc: the round area between the label and the value; its strength is the dial's value */
-  const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const d=Math.max(8,t1-t0-2);krwBox(a,(W-d)/2,(t0+t1-d)/2-3,d,d)}/* task KRD: the dial sits high in its screen, its light favours the top wall */
+  const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const d=Math.max(8,t1-t0-2);krwBox(a,(W-d)/2,(t0+t1-d)/2-5,d,d)}/* task KRD: the dial sits high in its screen, its light favours the top wall */
   /* split: the label is ink on the panel, outside the screens: no lamp of its own and no reflection */
   if(two&&sp){const l=k.querySelector(':scope>i.krwLt');if(l)l.remove();sp.style.clipPath=''}
   if(!two&&sp&&sp.offsetHeight>5){const l=krwMk(k,'krwLt',row),cs=krwCs(sp);l.dataset.lspPow='.17';l.style.background=cs.color;krwBox(l,...txt(sp,5.4));
    /* and the label mirrors in the top wall (Ilja 00:22): the reflection is cut to the wall's 2 px by a clip, so it never shows inside the screen or past it */
    if(RR){const fs=parseFloat(cs.fontSize)||10,Y=yy(sp),H=Y[1]-Y[0],pt=Math.max(0,(H-fs)/2+fs*.03),d=Math.round(Y[0]-pt-RR[0]-KRWW);
     sp.style.setProperty('--krwRd',d+'px');sp.style.setProperty('--krwRp',pt.toFixed(2)+'px');sp.style.clipPath=krwCut(W,[RR[0]-Y[0],RR[0]-Y[0]+KRWW],[Math.max(pt-.4,RR[0]-Y[0]+KRWW),H+20],0)}}
-  if(op&&op.offsetHeight>5){const l=krwMk(k,'krwLo',vrow||row),cs=krwCs(op);l.dataset.lspPow='.22';l.style.background=cs.color;krwBox(l,...txt(op,6.2));
+  if(op&&op.offsetHeight>5){const l=krwMk(k,'krwLo',vrow||row),cs=krwCs(op);l.dataset.lspPow='1'/* task KRE: the figures' own light, white (grey at rest), clearly visible on the bottom wall */;l.style.background=cs.color;krwBox(l,...txt(op,6.2));
    /* Ilja (15 Dec 00:07, 00:22): the value mirrors faintly in the bottom wall, the glossy plastic 2 px round the screen. A box reflection (painted
       with the text, no layer, no loop) with the glyphs' feet at the wall's top, cut by a clip to exactly the wall (the browser places reflections
       on whole pixels, so the clip, not the mask, sets the edges) */
@@ -41095,7 +41095,7 @@ function krwLv(k){const l=k.querySelector(':scope>i.krwLa');if(!l)return;const o
   let lay=KRW.lay;if(!lay||!lay.isConnected)lay=KRW.lay=document.querySelector('#fxin>.lspL');if(!lay)return;const v=s/KRW.steps;
   lay.style.setProperty('--lv-'+l.dataset.lspLive+'C','color-mix(in srgb,'+k._krwC+' '+Math.round(96*v*v)+'%,transparent)');
   /* task KRD: the figures give a little light already (35 %), more as the value grows (100 % at full); none when the device is off */
-  const o=k.querySelector(':scope>i.krwLo');if(o&&o.dataset.lspLive)lay.style.setProperty('--lv-'+o.dataset.lspLive+'C',off?'transparent':'color-mix(in srgb,'+(o.style.background||'#fff')+' '+Math.round(35+65*v)+'%,transparent)')}
+  const o=k.querySelector(':scope>i.krwLo');if(o&&o.dataset.lspLive)lay.style.setProperty('--lv-'+o.dataset.lspLive+'C',off?'transparent':'color-mix(in srgb,color-mix(in srgb,#fff '+Math.round(100*v)+'%,#9aa0ad) '+Math.round(75+25*v)+'%,transparent)'/* task KRE: grey at rest, white as the value grows (light engine lamp) */)}
 function krwOffSync(d){try{for(const k of d.querySelectorAll('.kn'))if(k._krwC){k._krwS=-1;krwLv(k)}}catch(e){}}
 function krwMirror(k){const m=k._krwM,o=k._krwO;if(!m||!o)return;const h=o.innerHTML;if(m._h!==h){m._h=h;m.innerHTML=h}}
 function krwHk(el,n,C){if(el._krwM)krwMirror(el);const a=C&&C.spec&&C.spec.bi?Math.abs(n-.5)*2:n,s=Math.round(Math.max(0,Math.min(1,a))*KRW.steps);if(el._krw===s)return;el._krw=s;if(el._krwC)krwLv(el)}
@@ -41105,7 +41105,7 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!
  st.textContent=W+' .krwP{isolation:isolate}'+W+' .krwP.krwPs{position:relative}'+
   /* the row screen: the track pan screen's floor, lip and walls */
   W+' .krwR{position:absolute;z-index:-2;pointer-events:none;border-radius:3px;background:var(--krwD,none),#15171d;box-shadow:0 -.5px 0 rgba(0,0,0,.5),0 .75px 0 rgba(255,255,255,.012)}'+
-  'html body #fxin .lspL i.krwH{opacity:.5!important}'+/* Ilja 00:44: the light on the screen wall is see-through, the wall shows under it */
+  'html body #fxin .lspL i.krwH{opacity:.7!important}'+/* Ilja 00:44: the light on the screen wall is see-through, the wall shows under it */
   W+' .krwR::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;'+
    /* 19:24 Ilja's picks from the effects page: glass edge (a hair-thin lit line inside the bottom wall, a faint sheen under the top wall), the vignette,
      wall shade (each wall shades the screen a little further in) and picture under the glass (the top wall's shadow reaches further down). All fixed: drawn once. */
@@ -78637,12 +78637,12 @@ function mbkLampAll(J){MBK.n.lampBatch++;const D=[];
     if(op&&op.offsetHeight>5){const cs=krwCs(op);d.lo={col:cs.color,fs:parseFloat(cs.fontSize)||10,box:txt(op,6.2),Y:RV?yy(op):null,font:cs.font,ls:cs.letterSpacing,ta:cs.textAlign}}
     d.X=RR?yy(v):null;d.first=k.classList.contains('krwF');d.last=k.classList.contains('krwL');d.c=krwCs(k).getPropertyValue('--c').trim()||'#ff9d2e';D.push(d)}
   for(const d of D){const {k,row,vrow,sp,op,v,W,RR,RV,two,t0,t1}=d;
-    const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const q=Math.max(8,t1-t0-2);krwBox(a,(W-q)/2,(t0+t1-q)/2-3,q,q)}
+    const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const q=Math.max(8,t1-t0-2);krwBox(a,(W-q)/2,(t0+t1-q)/2-5,q,q)}
     if(two&&sp){const l=k.querySelector(':scope>i.krwLt');if(l)l.remove();sp.style.clipPath=''}
     if(d.lt){const l=krwMk(k,'krwLt',row);l.dataset.lspPow='.17';l.style.background=d.lt.col;krwBox(l,...d.lt.box);
       if(RR){const fs=d.lt.fs,Y=d.lt.Y,H=Y[1]-Y[0],pt=Math.max(0,(H-fs)/2+fs*.03),dd=Math.round(Y[0]-pt-RR[0]-KRWW);
         sp.style.setProperty('--krwRd',dd+'px');sp.style.setProperty('--krwRp',pt.toFixed(2)+'px');sp.style.clipPath=krwCut(W,[RR[0]-Y[0],RR[0]-Y[0]+KRWW],[Math.max(pt-.4,RR[0]-Y[0]+KRWW),H+20],0)}}
-    if(d.lo){const o=d.lo,l=krwMk(k,'krwLo',vrow||row);l.dataset.lspPow='.22';l.style.background=o.col;krwBox(l,...o.box);
+    if(d.lo){const o=d.lo,l=krwMk(k,'krwLo',vrow||row);l.dataset.lspPow='1'/* task KRE: the figures' own light, white (grey at rest), clearly visible on the bottom wall */;l.style.background=o.col;krwBox(l,...o.box);
       if(RV){const fs=o.fs,Y=o.Y,H=Y[1]-Y[0],feet=Y[1]-((H-fs)/2+fs*.2),wt=RV[1]-KRWW;op.style.clipPath='';
         let w=k.querySelector(':scope>i.krwMw');if(!w){w=document.createElement('i');w.className='krwMw';w.setAttribute('aria-hidden','true');w.innerHTML='<b></b>';k.append(w)}
         const m=w.firstChild,L=Y[2]-8,ws=w.style,ms=m.style;ws.left=L.toFixed(2)+'px';ws.top=wt.toFixed(2)+'px';ws.width=(Y[3]-Y[2]+16).toFixed(2)+'px';ws.height=KRWW+'px';
