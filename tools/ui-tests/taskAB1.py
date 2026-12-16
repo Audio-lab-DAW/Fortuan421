@@ -50,7 +50,7 @@ with sync_playwright() as p:
             cx,pg,errs=page(b,w,h,dpr,lite);tag0=f'{w}x{h}@{dpr}'+('_light' if lite else '')
             ck(f'{tag0}: Light level as asked',pg.evaluate("()=>document.body.classList.contains('lite')")==lite)
             for k in ('corner','sheet'):
-                tag=f'{k}_{tag0}';R(pg,f'AB1.force("{k}");showAbout()');pg.wait_for_timeout(1300);g=pg.evaluate(GEO)
+                tag=f'{k}_{tag0}';R(pg,f'AB1.force("{k}");UI.abaX=false;showAbout()');pg.wait_for_timeout(1300);g=pg.evaluate(GEO)
                 ck(f'{tag}: the forced picture is shown',g and g['kind']==k and 'ab2' in g['cls'],g and g['kind'])
                 # task QA 6: task FB (v0.610) draws the moving 4:2:1 system on a third canvas (canvas.fbmAb) where the still atom was; the atom stays in the layout, hidden
                 ck(f'{tag}: three canvases, picture, atom and the moving system of task FB',g['canv']==3 and g['fbm'] is not None,[g['canv'],g['fbm']])
@@ -90,12 +90,12 @@ with sync_playwright() as p:
     print('20000 picks',st);ck('pick: Earth 3 in 5 (corner and sheet about half each), orbit and arcs 1 in 5 each',abs(st[0]['corner']+st[0]['sheet']-12000)<450 and abs(st[0]['corner']-st[0]['sheet'])<450 and abs(st[0]['orbit']-4000)<350 and abs(st[0]['arcs']-4000)<350 and sum(st[0].values())==20000,st);ck('pick: the same one can come twice in a row (plain chance)',st[1]>=3,st[1])
     seq=[]
     for i in range(40):
-        R(pg,'showAbout()');pg.wait_for_timeout(60);seq.append(pg.evaluate("()=>document.getElementById('splash').dataset.abp"));R(pg,'hideSplash()');pg.wait_for_timeout(700 if i%10==0 else 30)
+        R(pg,'UI.abaX=false;showAbout()');pg.wait_for_timeout(60);seq.append(pg.evaluate("()=>document.getElementById('splash').dataset.abp"));R(pg,'hideSplash()');pg.wait_for_timeout(700 if i%10==0 else 30)
     print('40 openings',''.join(k[0] for k in seq));ck('40 real openings: Earth seen and another picture seen, no restart needed',seq.count('corner')+seq.count('sheet')>=12 and len(set(seq))>=3 and all(k in ('corner','sheet','orbit','arcs') for k in seq),[seq.count(k) for k in ('corner','sheet','orbit','arcs')])
     pg.wait_for_timeout(900);ck('after 40 openings: one splash at most, nothing running',pg.evaluate("()=>document.querySelectorAll('#splash').length")==0 and not R(pg,'AB1.running()'))
     ck('localStorage hook forces a picture',R(pg,"localStorage.setItem('audiolab-about-test','sheet');const a=[1,2,3,4,5,6,7,8].every(()=>AB1.pick()==='sheet');localStorage.removeItem('audiolab-about-test');a"))
     # the frame gate of task AO holds both drawings
-    R(pg,'AB1.force("corner");showAbout()');pg.wait_for_timeout(800);R(pg,'AO.gate=true');pg.wait_for_timeout(150);n0=counts(pg);pg.wait_for_timeout(900);n1=counts(pg)
+    R(pg,'AB1.force("corner");UI.abaX=false;showAbout()');pg.wait_for_timeout(800);R(pg,'AO.gate=true');pg.wait_for_timeout(150);n0=counts(pg);pg.wait_for_timeout(900);n1=counts(pg)
     ck('frame gate shut (app in the background): nothing drawn',n0==n1,[n0,n1]);R(pg,'AO.open()');pg.wait_for_timeout(700);n2=counts(pg);ck('frame gate open: it runs again',n2['bg']>n1['bg'],[n1,n2])  # task QA 6: the atom is hidden since task FB (v0.610), only the picture counts
     # Light level switched while open
     R(pg,'UI.lite=true;UI.liteMan=true;applyLite()');pg.wait_for_timeout(400);n0=counts(pg);pg.wait_for_timeout(800);n1=counts(pg);ck('Light switched on while open: still picture',n0==n1 and not R(pg,'AB1.running()'),[n0,n1])
@@ -105,7 +105,7 @@ with sync_playwright() as p:
     g=pg.evaluate("()=>{const s=document.getElementById('splash');return{more:!!document.getElementById('abMore'),tiles:s.querySelectorAll('.abT').length,em:s.querySelector('.abC').textContent.includes('\u2014'),sh:[s.clientWidth,s.scrollWidth]}}")
     ck('one view: Under the hood tiles, no All features button, no em dash, no sideways scroll',g['tiles']>0 and not g['more'] and not g['em'] and g['sh'][1]<=g['sh'][0],g)
     pg.click('#abUpd');pg.wait_for_timeout(800);ck('Check for updates opens the update window',pg.evaluate("()=>!!document.getElementById('updDlg')"));R(pg,'updClose();hideSplash()');pg.wait_for_timeout(800)
-    R(pg,'showAbout()');pg.wait_for_timeout(400);pg.click('#splash .abx');pg.wait_for_timeout(800);ck('the close button closes',pg.evaluate("()=>!document.getElementById('splash')"))
+    R(pg,'UI.abaX=false;showAbout()');pg.wait_for_timeout(400);pg.click('#splash .abx');pg.wait_for_timeout(800);ck('the close button closes',pg.evaluate("()=>!document.getElementById('splash')"))
     R(pg,"openSettings('general')");pg.wait_for_timeout(600);pg.evaluate("()=>document.getElementById('genHood').scrollIntoView()");pg.wait_for_timeout(300);pg.click('#genHood');pg.wait_for_timeout(900)
     ck('Settings, General, About opens the new window',pg.evaluate("()=>!!document.querySelector('#splash.ab.ab2 .abF')"));R(pg,'hideSplash()');pg.wait_for_timeout(800)
     # outside About nothing changed: the nav logo is still the app's atom, the loading splash preview has no About parts
@@ -117,10 +117,10 @@ with sync_playwright() as p:
     print('cost, ms a picture',{k:round(v,3) for k,v in cost.items()});ck('cost: a picture under 3 ms, the atom under 1 ms here',max(cost['corner'],cost['sheet'],cost['corner1080'],cost['sheet1080'])<3 and cost['atom']<1,cost)
     ck('no errors',not errs,errs);cx.close()
     # reduce motion: one still picture
-    cx,pg,errs=page(b,1280,720,reduced_motion='reduce');R(pg,'AB1.force("sheet");showAbout()');pg.wait_for_timeout(900);n0=counts(pg);pg.wait_for_timeout(800);n1=counts(pg)
+    cx,pg,errs=page(b,1280,720,reduced_motion='reduce');R(pg,'AB1.force("sheet");UI.abaX=false;showAbout()');pg.wait_for_timeout(900);n0=counts(pg);pg.wait_for_timeout(800);n1=counts(pg)
     ck('reduce motion: one still picture, no frames',n0==n1 and n0['bg']>=1 and not R(pg,'AB1.running()'),[n0,n1]);ck('reduce motion: no errors',not errs,errs);cx.close()
     # a small window
-    cx,pg,errs=page(b,700,560);R(pg,'AB1.force("corner");showAbout()');pg.wait_for_timeout(900);g=pg.evaluate(GEO);pg.screenshot(path=f'{OUT}/ab1_small_700x560.png')
+    cx,pg,errs=page(b,700,560);R(pg,'AB1.force("corner");UI.abaX=false;showAbout()');pg.wait_for_timeout(900);g=pg.evaluate(GEO);pg.screenshot(path=f'{OUT}/ab1_small_700x560.png')
     ck('small window: inside the screen, no sideways scroll',g['win'][2]<=g['vw'] and g['win'][3]<=g['vh'] and g['sh'][3]<=g['sh'][2],[g['win'],g['sh']]);ck('small window: no errors',not errs,errs);cx.close()
     b.close()
 print(f'{N[1]} of {N[0]} checks pass');sys.exit(0 if N[1]==N[0] else 1)

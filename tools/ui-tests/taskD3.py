@@ -61,9 +61,9 @@ with sync_playwright() as p:
                 snap(pg,'set_%s_s%d'%(t,i),350)
         c.close()
     if G('about'):
-        c,pg,R=fresh();R('AB1.force("corner");showAbout()');snap(pg,'about_corner',1500)
+        c,pg,R=fresh();R('AB1.force("corner");UI.abaX=false;showAbout()');snap(pg,'about_corner',1500)
         pg.evaluate("()=>{const b=[...document.querySelectorAll('#splash button')].find(b=>/feature|all/i.test(b.textContent));b&&b.click()}");snap(pg,'about_all',900);c.close()
-        c,pg,R=fresh();R('AB1.force("sheet");showAbout()');snap(pg,'about_sheet',1500);c.close()
+        c,pg,R=fresh();R('AB1.force("sheet");UI.abaX=false;showAbout()');snap(pg,'about_sheet',1500);c.close()
     if G('alldev') and not os.environ.get('NOALL'):
         c,pg,R=fresh();R("devHide(false);1")
         insts=json.loads(R("JSON.stringify(IBG.flatMap(g=>g[2]))"));fxs=json.loads(R("JSON.stringify(FBG.flatMap(g=>g[2]))"))

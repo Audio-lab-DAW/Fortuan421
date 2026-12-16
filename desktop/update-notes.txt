@@ -17,3 +17,4 @@ v1.611: warp: hit markers follow the Sensitivity down as well as up in linked gr
 v1.612: loop on the ruler starts drawing after 2 px, follows the snap (1 bar snap = 1 bar loop, free = very short); right-click turns the loop off, right-click again removes it, also for the whole-song loop
 v1.613: warp: changes are heard live while playing (new render crossfades in), one slider panel at a time, snapped marker drags land only on the grid
 v1.614: warp: pick 2 to 5 audio clips stacked on tracks next to each other and press W: one warp view fits the whole stack to the screen, every track gets the same height, one set of markers moves all of them; Mode, A/B and Reset act on all, cutting tools are off on linked clips; tooltips explain Linked
+v1.615: new About window: the axolotl picture of the splash, Fortuan 4:2:1 with version and Axolotl Alpha, twelve feature points (Cortex, Sing, automation editor, warping, clip view and more); the orbiting planets are gone

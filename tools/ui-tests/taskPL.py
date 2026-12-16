@@ -81,7 +81,7 @@ with sync_playwright() as p:
     ok(sp['a'] and abs(sp['a'][1] - splash(PH)) < 1e-9, 'About: the same eclipse (the light does not depend on the view)', sp['a'])
     # About tilted 10 degrees further down
     ok(abs(R("PL_HOOKS.aboutDeg()-PL_HOOKS.splashDeg()") - 10) < 1e-9, 'About: the planets seen 10 degrees more obliquely than the splash', R("PL_HOOKS.aboutDeg()"))
-    R("showAbout()"); pg.wait_for_timeout(1500); ab = J(R, "PL_HOOKS.about()")
+    R("UI.abaX=false;showAbout()"); pg.wait_for_timeout(1500); ab = J(R, "PL_HOOKS.about()")
     ok(ab and abs(ab['q'] - math.cos(math.acos(.42) + math.radians(10))) < 1e-12, 'About draws with that tilt', ab)
     R("try{hideSplash()}catch(e){}"); pg.wait_for_timeout(500)
     # the splash stays 2 s after loading is done, then closes
@@ -95,7 +95,7 @@ with sync_playwright() as p:
     img = lambda: R("document.getElementById('smC').toDataURL()")
     a0 = img(); R("SM_HOOKS.toggle()"); pg.wait_for_timeout(300); a1 = img(); pg.wait_for_timeout(800); a2 = img(); s = J(R, "SM_HOOKS.state()")
     ok(s['still'] and s['phi'] == 0 and a1 == a2 and s['L'] == 1, 'reduced motion: the mark opens by a fade and does not move', s['phi'])
-    R("SM_HOOKS.toggle();showAbout()"); pg.wait_for_timeout(1200)
+    R("SM_HOOKS.toggle();UI.abaX=false;showAbout()"); pg.wait_for_timeout(1200)
     c0 = R("(()=>{const c=document.querySelector('canvas.fbmAb');return c?c.toDataURL():''})()"); pg.wait_for_timeout(800); c1 = R("(()=>{const c=document.querySelector('canvas.fbmAb');return c?c.toDataURL():''})()")
     ok(c0 and c0 == c1, 'reduced motion: About stands still')
     ok(not logs, 'no console errors (reduced motion)', logs[:3]); b.close()

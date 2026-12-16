@@ -36,12 +36,12 @@ with sync_playwright() as p:
     ok(58 <= e <= 62 and 18.5 <= o <= 21.5 and 18.5 <= a <= 21.5 and 28 <= c['corner'] / 200.0 <= 32, 'Y1: Earth 3 in 5 (corner and sheet even), orbit corner 1 in 5, field arcs 1 in 5 (20,000 picks)', c)
     seq = []
     for i in range(30):
-        R('showAbout()'); pg.wait_for_timeout(40); seq.append(R("document.getElementById('splash').dataset.abp")); R('hideSplash()'); pg.wait_for_timeout(400 if i % 10 == 0 else 40)
+        R('UI.abaX=false;showAbout()'); pg.wait_for_timeout(40); seq.append(R("document.getElementById('splash').dataset.abp")); R('hideSplash()'); pg.wait_for_timeout(400 if i % 10 == 0 else 40)
     ok(len(set(seq)) >= 3, 'chosen at each opening, no restart needed (30 openings)', {k: seq.count(k) for k in set(seq)})
     pg.wait_for_timeout(800)
     # ---------- each new picture ----------
     for k in ('orbit', 'arcs'):
-        R(f'AB1.force("{k}");showAbout()'); pg.wait_for_timeout(1500)
+        R(f'AB1.force("{k}");UI.abaX=false;showAbout()'); pg.wait_for_timeout(1500)
         g = J("(()=>{const s=document.getElementById('splash');return{k:s&&s.dataset.abp,ab2:s&&s.classList.contains('ab2'),atom:!!s.querySelector('.abAtom'),vals:s.querySelectorAll('.abI .v').length}})()")
         ok(g['k'] == k and g['ab2'] and g['atom'] and g['vals'] == 8, f'{k}: shown in the same About window (atom, 8 values)', g)
         lit = R(LIT); ok(lit > 200, f'{k}: the drawing is there beside the text', lit)
@@ -65,7 +65,7 @@ with sync_playwright() as p:
     R("UI.scOn=true")
     # ---------- the Earth pictures are unchanged ----------
     for k in ('corner', 'sheet'):
-        R(f'AB1.force("{k}");showAbout()'); pg.wait_for_timeout(1000)
+        R(f'AB1.force("{k}");UI.abaX=false;showAbout()'); pg.wait_for_timeout(1000)
         ok(R("document.getElementById('splash').dataset.abp") == k and R(LIT) > 200, f'{k}: the Earth as before')
         if SH and k == 'corner': pg.screenshot(path=os.path.join(SH, 'scB_corner.png'))
         R('hideSplash()'); pg.wait_for_timeout(700)
