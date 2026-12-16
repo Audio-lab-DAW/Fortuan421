@@ -27,11 +27,11 @@ function lvbStep(n,up){n=n|0;let o=n;while(o>1&&o%2===0)o/=2;const lo=o===1?1:o;
 function lvbIn(){const L=lvbD();if(L.on)return;if(play.on)stop();try{if(typeof FTL8B==='object'&&FTL8B.st.size)ftF8bBack()}catch(e){}
   const P=lvbPg();L.song={};for(const t of S.tracks){L.song[t.id]=t.clips;t.clips=Array.isArray(P.t[t.id])?P.t[t.id]:[]}P.t={};
   L.sl={lo:!!S.loop,r:S.loopRange?{a:S.loopRange.a,b:S.loopRange.b}:null,pos};L.on=1;delete L.nx;S.loop=true;S.loopRange={a:0,b:lvbBeats()};pos=0;
-  lvbSel();if(!LVB.vs)LVB.vs={x:V.x,ppb:V.ppb};lvbFit();try{syncTransportUI()}catch(e){}changed(true)}
+  lvbSel();if(!LVB.vs)LVB.vs={x:V.x,ppb:V.ppb};/* the page fits the screen: Follow would scroll it away */if(LVB.fol==null){LVB.fol=!!UI.follow;UI.follow=false}lvbFit();try{syncTransportUI()}catch(e){}changed(true)}
 function lvbOut(){const L=S.live;if(!L||!L.on)return;if(play.on)stop();const P=lvbPg(),so=L.song||{};P.t={};
   for(const t of S.tracks){if(t.clips.length)P.t[t.id]=t.clips;t.clips=Array.isArray(so[t.id])?so[t.id]:[]}
   L.song=null;L.on=0;delete L.nx;const sl=L.sl||{};S.loop=!!sl.lo;S.loopRange=sl.r||null;if(sl.pos!=null)pos=sl.pos;delete L.sl;
-  lvbSel();if(LVB.vs){V.x=LVB.vs.x;V.ppb=LVB.vs.ppb;LVB.vs=null;try{clampV()}catch(e){}}try{syncTransportUI()}catch(e){}changed(true)}
+  lvbSel();if(LVB.vs){V.x=LVB.vs.x;V.ppb=LVB.vs.ppb;LVB.vs=null;try{clampV()}catch(e){}}if(LVB.fol!=null){UI.follow=LVB.fol;LVB.fol=null}try{syncTransportUI()}catch(e){}changed(true)}
 function lvbSel(){selC=null;try{selClear()}catch(e){}try{if(PR.open&&!prClip())closePR()}catch(e){}}
 function lvbSync(){if(LVB.busy||!S)return;const want=lvbView(),on=!!(S.live&&S.live.on);if(want===on)return;LVB.busy=1;try{want?lvbIn():lvbOut()}catch(e){console.error('Fortuan Live',e)}finally{LVB.busy=0}lvbBar()}
 /* the page fills the arrangement width (a little room past the end shows the faded part) */
@@ -90,21 +90,21 @@ body.lvbLight #lvbBar .lvbL{color:#666b77}`;document.head.appendChild(st);
   const b=(a,t,x,c)=>`<button type="button" data-a="${a}" title="${t}"${c?` class="${c}"`:''}>${x}</button>`;
   d.innerHTML='<span class="lvbL">Bars</span>'+b('half','Half as long (at the end of the pass while playing)','÷2')+LVB_LENS.map(n=>b('n'+n,n+(n===1?' bar':' bars')+': the playhead loops over this many bars',n)).join('')+
     LVB_ODD.map(n=>b('n'+n,n+' bars (odd length: '+(n===3?'6 pads of half a bar':'6 pads of 1 bar')+')',n,'odd')).join('')+
-    b('dbl','Twice as long: the new bars are empty. Right-click: Double page (copy the content into the new half)','×2')+'<span class="lvbNx" aria-live="polite"></span>';
+    b('dbl','Twice as long: the new bars are empty. Right-click: Double page (copy the content into the new half)','×2')+'<span class="lvbNx" aria-live="polite"></span>'+b('pads','Pads: 8 pads per track, like steps on the Push. Off: the plain timeline for fine placing.','Pads');
   d.addEventListener('click',e=>{const x=e.target.closest('[data-a]');if(!x)return;e.stopPropagation();lvbAct(x.dataset.a)});
   d.addEventListener('contextmenu',e=>{const x=e.target.closest('[data-a="dbl"]');if(!x)return;e.preventDefault();e.stopPropagation();openMenu(e.clientX,e.clientY,[{head:'Live page'},{label:'Double page',sub:'twice as long, the content copied into the new half',dis:lvbPg().bars*2>64,act:lvbDouble}])});
   d.addEventListener('pointerdown',e=>e.stopPropagation());m.appendChild(d);LVB.el=d}
 function lvbCur(){const L=lvbD();return L.nx!=null?L.nx:lvbPg().bars}
-function lvbAct(a){const L=lvbD(),n=lvbCur();if(a==='half')lvbSetLen(lvbStep(n,false));else if(a==='dbl')lvbSetLen(lvbStep(n,true));else if(a[0]==='n')lvbSetLen(+a.slice(1));try{LVB_HOOKS.act(a)}catch(e){}}
+function lvbAct(a){const L=lvbD(),n=lvbCur();if(a==='half')lvbSetLen(lvbStep(n,false));else if(a==='dbl')lvbSetLen(lvbStep(n,true));else if(a==='pads'){UI.lvbPads=UI.lvbPads===false;try{saveUI()}catch(e){}LVB.pk='';lvbBar();dirty=true}else if(a[0]==='n')lvbSetLen(+a.slice(1));try{LVB_HOOKS.act(a)}catch(e){}}
 /* Double page: the page gets twice as long and every clip in it is copied into the new half */
 function lvbDouble(){const L=lvbD(),P=lvbPg(),n=P.bars;if(n*2>64)return;if(L.on&&play.on){toast('Double page works while stopped.');return}const B=lvbBeats(n);pushUndo();
   const each=f=>{if(L.on){for(const t of S.tracks)f(t.clips)}else for(const k in P.t)f(P.t[k])};
   each(list=>{const add=[];for(const c of list){if(c.start>=B-1e-9)continue;const k=JSON.parse(JSON.stringify(c));k.id=rid();delete k.link;k.start=c.start+B;add.push(k)}list.push(...add)});
   P.bars=n*2;if(L.on){S.loopRange={a:0,b:lvbBeats()};lvbFit()}lvbBar();changed(true)}
 function lvbBar(){const on=lvbOn();if(on)lvbBuild();const d=LVB.el;if(!d)return;if(d.hidden===on)d.hidden=!on;document.body.classList.toggle('lvbLight',on&&lvbLight());if(!on)return;
-  const L=lvbD(),n=lvbPg().bars,nx=L.nx,k=n+'|'+nx;if(k!==LVB.pk){LVB.pk=k;for(const x of d.querySelectorAll('[data-a^="n"]')){const v=+x.dataset.a.slice(1);x.classList.toggle('on',v===n);x.classList.toggle('nx',nx!=null&&v===nx)}
+  const L=lvbD(),n=lvbPg().bars,nx=L.nx,k=n+'|'+nx+'|'+(UI.lvbPads!==false);if(k!==LVB.pk){LVB.pk=k;for(const x of d.querySelectorAll('[data-a^="n"]')){const v=+x.dataset.a.slice(1);x.classList.toggle('on',v===n);x.classList.toggle('nx',nx!=null&&v===nx)}
     d.querySelector('[data-a="half"]').disabled=lvbStep(nx!=null?nx:n,false)===(nx!=null?nx:n);d.querySelector('[data-a="dbl"]').disabled=lvbStep(nx!=null?nx:n,true)===(nx!=null?nx:n);
-    const s=d.querySelector('.lvbNx');s.textContent=nx!=null?'next: '+nx:(LVB_LENS.includes(n)||LVB_ODD.includes(n)?'':n+' bars')}lvbBarPos()}
+    const pb=d.querySelector('[data-a="pads"]');if(pb){pb.classList.toggle('on',UI.lvbPads!==false);pb.setAttribute('aria-pressed',String(UI.lvbPads!==false))}const s=d.querySelector('.lvbNx');s.textContent=nx!=null?'next: '+nx:(LVB_LENS.includes(n)||LVB_ODD.includes(n)?'':n+' bars')}lvbBarPos()}
 function lvbBarPos(){const d=LVB.el;if(!d||d.hidden)return;const top=(typeof AY==='number'?AY:0)-17,left=(UI.tracksRight?0:X0)+10,k=top+'|'+left;if(k===LVB.pos)return;LVB.pos=k;d.style.top=top+'px';d.style.left=left+'px'}
 /* every full arrangement redraw: the right clips in place, the page's loop held, the bar placed (all cheap compares) */
 {const _d=drawArr;drawArr=function(ph){if(!ph){lvbSync();if(lvbOn()){lvbHold();lvbBar()}else if(LVB.el&&!LVB.el.hidden)lvbBar()}return _d.apply(this,arguments)}}
@@ -121,6 +121,65 @@ function lvbCopy(t,c){const ids=SELCS.size>1&&SELCS.has(c.id)?new Set(SELCS):new
 /* the Clip toggle's tooltip says what it is now */
 {const tip=()=>{const b=document.querySelector('#clvTg [data-t="clip"]');if(!b||!lvbOk())return;const t='Live: turn on alone for the Live page (one playhead loops the bars you pick; your song stays untouched). With Arrangement too: the loop dock beside the song. Tab switches.';if(b.title!==t){b.title=t;b.setAttribute('aria-label','Live')}};setTimeout(tip,0);
   const _p=clvSwPaint;clvSwPaint=function(){const r=_p.apply(this,arguments);try{tip()}catch(e){}return r}}
-function lvbPadsOn(){return false}
-window.LVB_HOOKS={st:LVB,on:lvbOn,view:lvbView,sync:lvbSync,setLen:lvbSetLen,beats:lvbBeats,step:lvbStep,copy:lvbCopy,double:lvbDouble,act:()=>{}};
+/* ---- stage 2b (task LVB 2b, Ilja 16 Dec 04:45 + 04:55): the 8 pads ----
+   Live opens on the pads: every track row is 8 pads over the page, like steps on the Push (16 bars = 2 bars a pad). A pad with music under
+   it lights in the clip's colour at the Pads brightness of Settings > Push 1 (Low / Medium / Full = dim, mid, bright base); the column under
+   the playhead ramps from that base to full while the playhead passes, slice by slice: a pad holding 2 loops is split in 2 slices and each
+   rises in turn, so you can count them. Empty pads in the playing column get a faint white. Odd lengths (3.3): a pad is the smallest
+   power-of-two step that fits the page into 8 pads or fewer (3 bars = 6 pads of half a bar); the pads past the page end are dark and inert.
+   Tap a pad: an empty pad gets the track's last selected clip (repeated to fill the pad when it is shorter), else the track's first page
+   clip, else its first song clip, else an empty MIDI clip of one step; a pad with music is emptied (clips crossing its edges are split).
+   The timeline stays the truth (pads only draw and edit clips) and shows faint under the pads; "Pads" in the bar switches to the plain
+   timeline. CPU: one canvas over the arrangement (cpu_rules_check accepted); drawn in full only with the arrangement's own full redraw;
+   while playing only the playing column (and the one it left) is redrawn, at most 30/s, from the playhead's own per-frame call. Nothing
+   when stopped. Off: UI.lvbPads=false (plain timeline). */
+function lvbPadsOn(){return lvbOn()&&UI.lvbPads!==false&&!(typeof OVW==='object'&&(OVW.on||OVW.a))}
+/* the pad step in beats and how many pads the page uses */
+function lvbGrid(){const n=lvbPg().bars,E=lvbBeats(n);let st;if((n&(n-1))===0)st=n/8;else{st=.5;while(n/st>8)st*=2}const cnt=Math.min(8,Math.ceil(n/st-1e-9));return{sb:lvbBeats(1)*st,cnt,E}}
+function lvbBase(){let v=2;try{v=p1gLv('pad')}catch(e){}return[.26,.4,.56][clamp(v|0,0,2)]}
+function lvbSegs(t,a,b){const o=[];for(const c of t.clips){if(c.mute)continue;const sa=Math.max(a,c.start),se=Math.min(b,c.start+c.len);if(se-sa>1e-6)o.push({a:sa,e:se,c})}o.sort((p,q)=>p.a-q.a);return o}
+function lvbPadMake(){if(LVB.cv&&LVB.cv.isConnected)return LVB.cv;const c=document.createElement('canvas');c.id='lvbPad';c.setAttribute('aria-hidden','true');c.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';arr.after(c);LVB.cv=c;LVB.cp=null;return c}
+function lvbPadCtx(){const c=lvbPadMake();if(c.width!==arr.width||c.height!==arr.height){c.width=arr.width;c.height=arr.height}const g=c.getContext('2d'),d=(window.devicePixelRatio||1)*ZOOM;g.setTransform(d,0,0,d,0,0);
+  if(typeof GB==='object'&&LVB.cp!==GB.clip){LVB.cp=GB.clip;c.style.clipPath=GB.clip||''}return g}
+function lvbPh(){if(!play.on)return-1;const E=lvbBeats(),b=curDisp();return b>=0&&b<E?b:-1}
+/* one pad of one row; ph = playhead beat when this column is playing */
+function lvbPad(g,t,y,h,k,G,ph,base){const a=k*G.sb,b=a+G.sb,x0=X0+(a-V.x)*V.ppb+2,w=G.sb*V.ppb-4,yy=y+3,hh=Math.max(4,h-7);if(w<2)return;
+  if(k>=G.cnt){g.fillStyle=lvbBgA(.9);rr(g,x0,yy,w,hh,3);g.fill();return}
+  g.fillStyle=lvbBgA(.8);rr(g,x0,yy,w,hh,3);g.fill();const S2=lvbSegs(t,a,Math.min(b,G.E));
+  if(!S2.length){g.fillStyle=ph>=0?lvbInk(.11):lvbInk(.035);rr(g,x0,yy,w,hh,3);g.fill();return}
+  const n=S2.length,sp=n>1?1:0;for(const s of S2){const sx=x0+(s.a-a)*V.ppb,sw=(s.e-s.a)*V.ppb;let al=base;
+    if(ph>=0&&ph>=s.a){const r=clamp((ph-s.a)/Math.max(1e-6,s.e-s.a),0,1);al=base+(1-base)*r*(2-r)}
+    g.globalAlpha=al;g.fillStyle=s.c.color||t.color||'#5b9bff';rr(g,Math.max(x0,sx+sp),yy,Math.min(sw-2*sp,x0+w-sx),hh,3);g.fill();g.globalAlpha=1}
+  if(n>1){g.fillStyle='rgba(0,0,0,.45)';for(let i=1;i<n;i++){const sx=x0+(S2[i].a-a)*V.ppb;if(sx>x0+1&&sx<x0+w-1)g.fillRect(sx-.5,yy+1,1,hh-2)}}}
+function lvbRows(f){S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;const _h=lgzTh(t),y=AY+TRY[i]-V.y;f(t,y,_h)})}
+function lvbPadAll(){const on=lvbPadsOn();if(!on){if(LVB.cv&&LVB.cv.style.display!=='none'){LVB.cv.style.display='none'}LVB.pkp=-2;return}
+  const g=lvbPadCtx();if(LVB.cv.style.display==='none')LVB.cv.style.display='';const w=arr.width/((window.devicePixelRatio||1)*ZOOM),h=arr.height/((window.devicePixelRatio||1)*ZOOM);g.clearRect(0,0,w,h);
+  const G=lvbGrid(),ph=lvbPh(),kp=ph>=0?Math.floor(ph/G.sb):-1,base=lvbBase();g.save();g.beginPath();g.rect(X0,AY,arrW,h-AY);g.clip();
+  lvbRows((t,y,_h)=>{if(y>h||y+_h<AY)return;for(let k=0;k<8;k++)lvbPad(g,t,y,_h,k,G,k===kp?ph:-1,base)});g.restore();lvbTitle(g);LVB.pkp=kp;LVB.G=G}
+/* while playing: only the playing column (and the one it just left) */
+function lvbPadCol(){if(!lvbPadsOn()||!LVB.cv||LVB.pkp===-2)return;const now=performance.now();if(now-(LVB.pt||0)<32)return;LVB.pt=now;
+  const G=LVB.G||lvbGrid(),ph=lvbPh(),kp=ph>=0?Math.floor(ph/G.sb):-1,g=lvbPadCtx(),h=arr.height/((window.devicePixelRatio||1)*ZOOM),base=lvbBase();
+  const cols=kp===LVB.pkp?[kp]:[LVB.pkp,kp];g.save();g.beginPath();g.rect(X0,AY,arrW,h-AY);g.clip();
+  for(const k of cols){if(k<0||k>=8)continue;const x=X0+(k*G.sb-V.x)*V.ppb;g.clearRect(x+1,AY,G.sb*V.ppb-2,h-AY);lvbRows((t,y,_h)=>{if(y>h||y+_h<AY)return;lvbPad(g,t,y,_h,k,G,k===kp?ph:-1,base)})}
+  g.restore();if(LVB.pkp!==kp&&LVB.pkp>=0&&kp>=0){}LVB.pkp=kp;LVB.n=(LVB.n||0)+1}
+{const _ph=arrPH;arrPH=function(){const r=_ph.apply(this,arguments);if(play.on&&LVB.cv&&LVB.pkp!==-2)try{lvbPadCol()}catch(e){console.error('Fortuan Live pads',e)}return r}}
+{const _d=drawArr;drawArr=function(ph){const r=_d.apply(this,arguments);if(!ph||(LVB.cv&&LVB.cv.style.display!=='none'&&!lvbPadsOn()))try{lvbPadAll()}catch(e){console.error('Fortuan Live pads',e)}lvbLastSel();return r}}
+/* the clip a tap puts in: the track's last selected clip (any view), noted when the selection changes */
+function lvbLastSel(){if(selC===LVB.sel)return;LVB.sel=selC;if(!selC)return;const f=findClip(selC);if(f)LVB.last.set(String(f.t.id),JSON.stringify(f.c))}
+function lvbSrc(t){const j=LVB.last.get(String(t.id));if(j)try{return JSON.parse(j)}catch(e){}if(t.clips.length)return JSON.parse(JSON.stringify(t.clips[0]));
+  const so=S.live&&S.live.song&&S.live.song[t.id];if(so&&so.length)return JSON.parse(JSON.stringify(so[0]));
+  if(t.kind!=='audio'&&t.inst)return{name:t.name,off:0,mute:false,env:{},envShow:null,notes:[]};return null}
+function lvbTap(t,k){const G=lvbGrid();if(k>=G.cnt)return false;const a=k*G.sb,b=Math.min(a+G.sb,G.E);
+  if(lvbSegs(t,a,b).length){pushUndo();for(const c of[...t.clips]){if(c.start<a-1e-6&&c.start+c.len>a+1e-6)splitClip(t,c,a)}for(const c of[...t.clips]){if(c.start<b-1e-6&&c.start+c.len>b+1e-6)splitClip(t,c,b)}
+    t.clips=t.clips.filter(c=>!(c.start>=a-1e-6&&c.start+c.len<=b+1e-6));selC=null;changed(false);return true}
+  const src=lvbSrc(t);if(!src){toast('Nothing to put in yet: add or select a clip on '+t.name+' first.');return false}pushUndo();
+  const L=src.len>0?src.len:G.sb,mk=(st,len)=>{const n=JSON.parse(JSON.stringify(src));n.id=rid();delete n.link;delete n.rg;delete n.rgL;delete n.rgO;n.start=st;n.len=len;if(!n.notes&&src.notes==null)n.off=src.off||0;t.clips.push(n);return n};
+  if(L<=b-a+1e-6){for(let p=a;p<b-1e-6;p+=L)mk(p,Math.min(L,b-p))}else mk(a,Math.min(L,G.E-a));changed(false);return true}
+/* pointer: a tap on a pad in the pads look; nothing else of the arrangement sees it */
+function lvbHit(e){if(!lvbPadsOn()||e.target!==arr)return null;const r=arr.getBoundingClientRect(),z=ZOOM,x=(e.clientX-r.left)/z,y=(e.clientY-r.top)/z;if(x<X0||x>X0+arrW||y<AY)return null;
+  const G=lvbGrid(),k=Math.floor((x-X0)/V.ppb/G.sb+V.x/G.sb);if(k<0||k>=8)return null;const yy=y-AY+V.y;let hit=null;
+  S.tracks.forEach((t,i)=>{if(hit||HIDT.has(t))return;if(yy>=TRY[i]&&yy<TRY[i]+lgzTh(t))hit=t});return hit?{t:hit,k}:null}
+addEventListener('pointerdown',e=>{if(e.button!==0)return;const H=lvbHit(e);if(!H)return;e.preventDefault();e.stopImmediatePropagation();if(lvbTap(H.t,H.k))try{selT=H.t.id}catch(x){}},true);
+for(const ev of['dblclick','click','pointerup'])addEventListener(ev,e=>{if(lvbHit(e)){e.stopImmediatePropagation();if(ev==='dblclick')e.preventDefault()}},true);
+window.LVB_HOOKS={tap:lvbTap,grid:lvbGrid,pads:lvbPadsOn,padAll:lvbPadAll,st:LVB,on:lvbOn,view:lvbView,sync:lvbSync,setLen:lvbSetLen,beats:lvbBeats,step:lvbStep,copy:lvbCopy,double:lvbDouble,act:()=>{}};
 /* ===== end task LVB ===== */
