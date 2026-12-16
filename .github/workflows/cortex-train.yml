@@ -103,9 +103,15 @@ jobs:
         if: steps.have.outputs.skip != '1'
         run: |
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-          PY=""; for c in python3.12 python3.11 python3.13 python3; do command -v $c > /dev/null && { PY=$c; break; }; done
-          [ -n "$PY" ] || { echo "::error title=build Mac::no python3 on the Mac mini (brew install python@3.12)"; exit 1; }
-          VENV="$RUNNER_TEMP/ctvenv"; rm -rf "$VENV"; "$PY" -m venv "$VENV"; echo "VENV=$VENV" >> "$GITHUB_ENV"
+          # PyTorch and SciPy need a Python with wheels (3.10 to 3.13); the Mac's own python3 may be newer, so uv fetches 3.12 into the temp folder
+          VENV="$RUNNER_TEMP/ctvenv"; rm -rf "$VENV"; echo "VENV=$VENV" >> "$GITHUB_ENV"
+          PY=""; for c in python3.12 python3.11 python3.13; do command -v $c > /dev/null && { PY=$c; break; }; done
+          if [ -n "$PY" ]; then "$PY" -m venv "$VENV"
+          else
+            export UV_INSTALL_DIR="$RUNNER_TEMP/uv" UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/uvpy" UV_NO_MODIFY_PATH=1
+            curl -LsSf https://astral.sh/uv/install.sh | sh
+            "$RUNNER_TEMP/uv/uv" venv --python 3.12 --seed "$VENV"
+          fi
           "$VENV/bin/python" -m pip install -q --upgrade pip
           "$VENV/bin/python" -m pip install -q -r tools/cortex-lab/requirements.txt pyinstaller==6.*
       - name: Freeze
