@@ -112,6 +112,8 @@ contextBridge.exposeInMainWorld('audiolabDesktop', {
     resume: () => ipcRenderer.invoke('al:crx-train-resume'),
     stop: () => ipcRenderer.invoke('al:crx-train-stop'),
     read: (id, which) => ipcRenderer.invoke('al:crx-train-read', id, which),
+    keep: (job, which, id) => ipcRenderer.invoke('al:crx-train-keep', String(job), String(which), String(id)),   // task CX-U3
+    put: (id, a, pb) => ipcRenderer.invoke('al:crx-train-put', String(id), a, pb || null),
     onProgress: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on('al:crx-train-progress', f); return () => ipcRenderer.removeListener('al:crx-train-progress', f); }
   },
   // task NB-N2b: the native engine (desktop/native-engine.js). Idle until the page calls start(). The sound goes

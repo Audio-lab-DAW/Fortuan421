@@ -174,7 +174,7 @@ merge, wait for the build, then the next. Lab and page stages do not change the 
 | 7 | **CX-E3** performer, wavetable, shaper, morph and the 4-model map | Opus | L | **yes (3)** | 6 |
 | 8 | **CX-E4** body (phy_kit) + room | Opus | M | **yes (4)** | 7 |
 | 9 | **CX-L3** `cortex-train` helper, fine-tune from the base, timed per platform (done 15 Dec; Mac timing from CI) | Opus | L | no (shell only) | 1 |
-| 10 | **CX-U3** Train page, "Mine" models, presets, ids, tests | Sonnet | M | no | 9 |
+| 10 | **CX-U3** Train page, "Mine" models, presets, ids, tests (done 16 Dec, v1.610) | Sonnet | M | no | 9 |
 | 11 | **CX-W1** (optional) the core as a WASM worklet for the web build | Opus | M | no | 4 |
 | 12 | **RV-L1** lab: causal RAVE-style model, Lite size, measured on both Macs | Opus | L | no | 3 |
 | 13 | **RV-E1** conv layers, inference thread, the Synapse device (`snps`) | Opus | L | **yes (5)** | 12 |

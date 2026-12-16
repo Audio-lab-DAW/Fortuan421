@@ -20,3 +20,12 @@ Source `tools/edits/cxu2/cxu2_block.js` (insert: `python3 tools/edits/cxu1/cxu1_
 - "Engine not built yet" texts are gone (device description, hint, toast, picture notice now say Cortex plays in 421Thalamus only).
 - Gotcha found: the kit's `phiTick` calls `r.key(inst)` with the inst itself, `phyDraw` with `{p}`; the Cortex key accepts both.
 - Not done: Train page (CX-U3), downloading NSynth models.
+
+## CX-U3: the Train page (16 Dec 2026, v1.610)
+
+- Block `task CX-U3` after `task CXS` (`tools/edits/cxu3/`, run cxu1, cxu2, cxs, cxu3 inserts in that order); test `tools/ui-tests/taskCXU3.py` (12/12, fake helper `window.CXT_FAKE`).
+- Page: recordings (.wav, Add or drop; paths through `audiolabDesktop.files.pathOf`), name, minutes (5 to 60), "most like" (`--like`: talk, drone, swell, beam, saw, psyb), Train (first time: downloads the helper), Stop, Listen now (newest snapshot). Line + bar written in place per message; the page re-renders only on start/exit.
+- Pause on Play: wraps `sclk` ('go' / 'stop' from the transport), so no observer or timer. Off switch `UI.cxtOn=false`.
+- Trained ids `mine-<name>-<job>`. Shell (desktop/cortex-train.js): `al:crx-train-keep` (job snapshot or model -> `userData/cortex-train/mine/<id>-<n>.cortex`, a new file per version because the engine caches models by path; `<id>.json` names the newest), `al:crx-train-put` (a project's saved model written once), `fillScene` gives `mine-*` ids their `mafile`..`mdfile` (called in native-engine.js writeProject after the store's).
+- In the project: `S.crxModels[id] = {name, g:'Mine', b64, p64}` (model + performer bytes). The page puts them to the shell on the first `nbSend` of a session, then sends the song again.
+- Not done: clips of the song as recordings (files only for now); Listen now reloads the song in the engine (seamless reload) rather than a pointer swap without reload.

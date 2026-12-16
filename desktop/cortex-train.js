@@ -15,10 +15,13 @@ const cp = require('child_process');
 
 const TAG = 'cortex-train';
 const PREFIX = 'cortex-train-';   // unpacked folders: cortex-train-<asset id>
+const MINE_RE = /^mine-[a-z0-9-]{1,40}$/;   // task CX-U3: ids of models trained here ("Mine" in the model menus)
+let ROOT = '';                                 // userData/cortex-train (set by setup)
 const asset = () => 'cortex-train-' + (process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'win' : 'linux') + '-' + process.arch + '.zip';
 
 function setup({ ipcMain, app }) {
   const root = () => path.join(app.getPath('userData'), 'cortex-train');
+  ROOT = root();
   const jobsDir = () => path.join(root(), 'jobs');
   const current = () => { try { return JSON.parse(fs.readFileSync(path.join(root(), 'current.json'), 'utf8')); } catch (e) { return null; } };
   const exeOf = (c) => c && path.join(root(), c.tag, 'cortex-train', process.platform === 'win32' ? 'cortex-train.exe' : 'cortex-train');
@@ -116,7 +119,51 @@ function setup({ ipcMain, app }) {
     const f = path.join(jobsDir(), String(id).replace(/[^\w-]/g, ''), ['snapshot', 'model', 'model.perf'].includes(which) ? which + '.cortex' : 'model.cortex');
     const b = fs.readFileSync(f); return new Uint8Array(b.buffer, b.byteOffset, b.length);
   });
+
+  /* ---- task CX-U3: trained models the engine can play ("Mine"). Each version gets its own file name, because the engine keeps
+     models by path: mine/<id>-<n>.cortex (+ .perf.cortex), mine/<id>.json names the newest; older versions are removed. ---- */
+  const mineDir = () => path.join(root(), 'mine');
+  function mineWrite(id, a, pb) {
+    if (!MINE_RE.test(String(id))) throw new Error('not a trained model id');
+    fs.mkdirSync(mineDir(), { recursive: true });
+    const n = Date.now().toString(36), f = path.join(mineDir(), id + '-' + n + '.cortex');
+    fs.writeFileSync(f + '.part', a); fs.renameSync(f + '.part', f);
+    if (pb && pb.length) fs.writeFileSync(f.replace(/\.cortex$/, '.perf.cortex'), pb);
+    const old = mineOf(id); fs.writeFileSync(path.join(mineDir(), id + '.json'), JSON.stringify({ file: path.basename(f), size: a.length, at: Date.now() }));
+    if (old) for (const x of [old, old.replace(/\.cortex$/, '.perf.cortex')]) { try { fs.rmSync(x, { force: true }); } catch (e) { /* in use */ } }
+    return { ok: true, id, size: a.length };
+  }
+  H('al:crx-train-keep', (e, jobId, which, id) => {   // a job's snapshot or finished model becomes model <id>
+    try {
+      const d = path.join(jobsDir(), String(jobId).replace(/[^\w-]/g, ''));
+      const a = fs.readFileSync(path.join(d, which === 'snapshot' ? 'snapshot.cortex' : 'model.cortex'));
+      let pb = null; try { pb = fs.readFileSync(path.join(d, 'model.perf.cortex')); } catch (x) { /* no performer yet: the engine plays plain curves */ }
+      return mineWrite(String(id), a, pb);
+    } catch (x) { return { ok: false, err: x.message }; }
+  });
+  H('al:crx-train-put', (e, id, a, pb) => {   // a project brought its own trained model (saved inside the project): write it once
+    try { const o = mineOf(String(id)); if (o) { const st = fs.statSync(o); if (a && st.size === a.length) return { ok: true, id, have: true }; }
+      return mineWrite(String(id), Buffer.from(a || []), pb ? Buffer.from(pb) : null); } catch (x) { return { ok: false, err: x.message }; }
+  });
   app.on('will-quit', () => { if (job) { try { job.p.kill(); } catch (e) { /* ignore */ } } });
 }
 
-module.exports = { setup, asset, PREFIX, TAG };
+// task CX-U3: the newest file of a trained model, or '' (none here)
+function mineOf(id) {
+  if (!ROOT || !MINE_RE.test(String(id))) return '';
+  try { const m = JSON.parse(fs.readFileSync(path.join(ROOT, 'mine', id + '.json'), 'utf8')); const f = path.join(ROOT, 'mine', path.basename(String(m.file || '')));
+    return fs.statSync(f).isFile() ? f : ''; } catch (e) { return ''; }
+}
+// task CX-U3: before the shell writes a scene, trained models ("mine-...") get their absolute path as mafile..mdfile (like task CXS)
+function fillScene(scene) {
+  if (!ROOT || !scene || !Array.isArray(scene.nodes)) return 0;
+  let n = 0;
+  const fill = (o) => { if (!o || typeof o !== 'object') return; for (const k of ['ma', 'mb', 'mc', 'md']) { const id = o[k]; if (typeof id === 'string' && MINE_RE.test(id) && !o[k + 'file']) { const f = mineOf(id); if (f) { o[k + 'file'] = f; n++; } } } };
+  for (const nd of scene.nodes) {
+    if (nd && nd.inst && nd.inst.preset === 'cortex') { nd.inst = Object.assign({}, nd.inst); fill(nd.inst); }
+    for (const f of (nd && Array.isArray(nd.fx) ? nd.fx : [])) if (f && f.type === 'cortex' && f.p && typeof f.p === 'object') { f.p = Object.assign({}, f.p); fill(f.p); }
+  }
+  return n;
+}
+
+module.exports = { setup, asset, PREFIX, TAG, fillScene, mineOf };
