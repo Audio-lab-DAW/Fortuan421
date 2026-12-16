@@ -8,29 +8,3 @@ v1.541 Start-up splash no longer closes by itself after 20 seconds; Esc closes i
 v1.541 Mac: the window always opens inside the screen, so the Settings button at the left of the transport bar is no longer cut off (needs the next native build).
 v1.540 Start-up splash: smaller window (80% of the screen at most) that clicks pass through; no old in-page splash after the new one.
 v1.539 Map wave: thin lighter lines that repeated across the wave body (and scrolled with it) are gone; every wave column now reads the same number of samples and is coloured with its neighbours.
-1.685: Mixer groups like the picked design: one continuous box behind a group and its channels, bridge on top with the group icon and name inside it, folder tab part of the group channel's top
-1.686: Mixer groups: no group tint inside the channels (only the box around them), room under M / S / record so they no longer touch the box edge
-1.687: Mixer groups: M / S / record always inside grouped channels; their faders get shorter by exactly the room that is missing (Balance screen, small windows)
-1.688: Mixer tab: a speaker button opens the output volume slider (device name, %) as a floating panel above the Mixer; click away or Esc closes it
-1.689: Mixer groups: channels inside a group have no resize line; drag the group's outer right edge to make all its channels wider or thinner together (double-click: normal widths)
-1.690: Master: no dead space above the A/B block after a resize (picture refits), new raised Pin button (tilted = scrolls, upright blue = kept in view)
-1.691: Mixer tab: the speaker button now always shows (native app without the output-device API uses the app's Master level)
-1.692: Mixer: a thin channel fits everything inside it (picture, fader, meters, M / S / record); a wide channel shows a bigger stereo scope; the stereo picture snaps to whole rows (scope, Phase, Balance, Width, then free phase history); pictures no longer flicker or vanish while scrolling the Mixer or resizing channels
-1.693: Master: the light top line follows the rounded top corners
-1.694: Mixer: the Master's stereoscope is now a live copy of the big bottom-left one, drawn in the same frame at the same rate (smooth, identical)
-1.695: Mixer volume panel: the output device name is shown in full on top (e.g. Bose SoundLink Mini II), panel up to 340 px wide with ellipsis and tooltip for longer names
-1.696: Mixer: pictures no longer flicker while you drag a channel's width (the deferred measure wiped them)
-1.697: Cortex: Microphone box on the Input tab (pick the input and channel, Test shows the level and says permission needed / no signal / working, Listen plays Cortex from the microphone through 421Thalamus); in an app too old for Cortex it says to update; old apps whose own updater cannot see itself get a Download the full app button in the Updates window
-1.698: Updates in the Mac and Windows app are always the whole app (app shell, 421Thalamus and page): a page update is never installed alone any more, the app waits for the full build; the release gate now checks that the updater recognises the app's name
-1.699: Mixer: the window moves only when you grab its MIXER tab again (grabbing the group bar or empty top no longer moves it while scrolling); the pinned Master now always stays in view, also when the Master or the last channel is selected
-1.700: The Hi-Fi switch is now called High quality (device switches, tooltips, Settings buttons, menus, manual); saved projects load as before.
-1.701: Dials: each dial has its own screen as wide as it needs, ring centred; numbers and ticks 1.5 px higher, dials a bit bigger; the dial lights the top wall more, the numbers always give a little light that grows with the value; no light from dials of a device that is off or from a dial at its centre.
-1.702: VST3 devices like Bitwig: every parameter of the plug-in on the device (pages of 48, Find), its presets at the top left when it has any, and a window button on the device's left rail that shows / hides the plug-in's own window (needs the next native build, 421Thalamus 1.55)
-1.703: Map: the playhead is just a plain green line from top to bottom, no triangle head; grabbing, dragging and double-click work as before.
-1.704: Remote Controls on every device (like Bitwig): a knobs button on the device's left rail opens pages of 8 knobs, each mapped to any parameter of that device (click a free knob, then a control; right-click to remap or clear; ＋ adds pages, right-click a page to rename or remove it). Automation and modulation on a remote knob go to the parameter it drives
-1.705: Closing the last project tab now works: a fresh empty project opens behind the start screen (templates, new project, open file, recent projects); closing the start screen or opening a project returns to the normal view. Unsaved changes still ask first.
-1.706: Devices: no track colour line on top of devices (only the track box keeps it), no track colour in section headers, one corner radius for everything inside a device with the frame's corners following it, a little taller devices.
-1.707: Modulators inside every device: the modulator column at the start of the chain is gone; each device has a Modulators button on its left rail (lit with the count) that shows / hides its own modulator panel next to it; modulators added there belong to that device, older ones moved to the device they modulate
-1.708: Devices: the title is back in the device rail (the new Remote Controls / Modulators buttons had pushed it out), and the rail no longer takes the track colour.
-1.709: Dials: the numbers under the dials now give a clear white light on the screen's bottom wall (grey at rest, whiter as the value grows); the dial's light favours the top wall.
-1.710: Dials: the white light of the numbers is 40% fainter, stays near and lights only the bottom wall (a little the sides), so dial colours stay clean.
