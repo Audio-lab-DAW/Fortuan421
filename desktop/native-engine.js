@@ -112,6 +112,8 @@ function writeProject(scene, bufs, written, name) {
   for (const n of (scene && scene.nodes) || []) if (n.inst && typeof n.inst.sfile === 'string') n.inst = Object.assign({}, n.inst, { sfile: safeKey(n.inst.sfile) + '.wav' });
   // task CXS: Cortex models from the download store play from their files in app storage (absolute paths as mafile..mdfile)
   try { let CM; try { CM = require('./cortex-models'); } catch (e) { CM = require('./app/cortex-models.js'); } CM.fillScene(scene); } catch (e) { /* no store: built-in models only */ }
+  // task CX-U3: models trained on this computer (ids mine-...) play from userData/cortex-train/mine
+  try { let CT; try { CT = require('./cortex-train'); } catch (e) { CT = require('./app/cortex-train.js'); } CT.fillScene(scene); } catch (e) { /* no Train helper module */ }
   const p = path.join(PROJ_DIR, name || 'scene.json'), tmp = p + '.part';
   fs.writeFileSync(tmp, JSON.stringify(scene)); fs.renameSync(tmp, p);
   return p;
