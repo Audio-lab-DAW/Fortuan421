@@ -9375,7 +9375,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.678',BUILD='16 December 2026';
+const VERSION='1.679',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -80058,8 +80058,10 @@ window.LVB_HOOKS={dock:lvbDock,dockHit:lvbDockHit,dockDraw:lvbDockDraw,open:lvbO
     b.title='Full screen: hides the browser\'s toolbars and tabs so only Fortuan is visible. Click again, or press Esc, to leave.';
     b.innerHTML='<svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     tg.appendChild(b);
-    const fsSync=()=>{const on=!!document.fullscreenElement;b.setAttribute('aria-pressed',on);b.title=on?'Leave full screen (Esc)':'Full screen: hides the browser\'s toolbars and tabs so only Fortuan is visible. Click again, or press Esc, to leave.'};
-    b.addEventListener('click',()=>{if(document.fullscreenElement){document.exitFullscreen().catch(()=>{})}else{document.documentElement.requestFullscreen().catch(()=>toast('The browser did not allow full screen here'))}});
+    const fsD=window.audiolabDesktop&&window.audiolabDesktop.toggleFullScreen?window.audiolabDesktop:null;let fsOn=false;/* task SFS 3: in the app the window itself goes full screen (on the Mac on the current desktop, no new Space) */
+    const fsSync=()=>{const on=fsD?fsOn:!!document.fullscreenElement;b.setAttribute('aria-pressed',on);b.title=on?(fsD?'Leave full screen':'Leave full screen (Esc)'):'Full screen: hides the browser\'s toolbars and tabs so only Fortuan is visible. Click again, or press Esc, to leave.'};
+    b.addEventListener('click',()=>{if(fsD){fsD.toggleFullScreen().then(v=>{fsOn=!!v;fsSync()}).catch(()=>{});return}if(document.fullscreenElement){document.exitFullscreen().catch(()=>{})}else{document.documentElement.requestFullscreen().catch(()=>toast('The browser did not allow full screen here'))}});
+    if(fsD){try{fsD.onFullScreen&&fsD.onFullScreen(v=>{fsOn=v;fsSync()});fsD.isFullScreen().then(v=>{fsOn=!!v;fsSync()}).catch(()=>{})}catch(_){}}
     document.addEventListener('fullscreenchange',fsSync);fsSync()}}
 /* live fix: one selection colour for the mixer and the tracks, picked in Settings > Appearance */
 const LFSEL=[['yellow','Yellow','245,200,76'],['blue','Blue','110,182,255'],['green','Green','62,207,142'],['pink','Pink','255,127,184'],['white','White','230,234,242']];

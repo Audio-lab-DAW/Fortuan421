@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld('audiolabDesktop', {
   midiRetried: () => ipcRenderer.invoke('al:midi-retried'),   // v0.207: Windows, install a downloaded new app now
   // torn-off projects in their own windows
   isFullScreen: () => ipcRenderer.invoke('al:is-fullscreen'),
+  toggleFullScreen: () => ipcRenderer.invoke('al:toggle-fullscreen'),   // task SFS 3: the app's own full screen (same desktop on the Mac)
+  onFullScreen: (cb) => { const f = (e, on) => { try { cb(!!on); } catch (err) { /* ignore */ } }; ipcRenderer.on('al:fullscreen', f); return () => ipcRenderer.removeListener('al:fullscreen', f); },
   displayHz: () => ipcRenderer.invoke('al:display-hz'),
   tear: (d) => ipcRenderer.invoke('al:tear', d),
   childData: () => ipcRenderer.invoke('al:child-data'),

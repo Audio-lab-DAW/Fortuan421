@@ -143,6 +143,30 @@ try { NM = require('./native-migrate'); } catch (e) { try { NM = require('./app/
 let pendingFile = null;   // a .audiolab path waiting for the app to finish loading
 let appReady = false;     // the web app's global functions exist
 
+/* ---------- full screen on the Mac without a new desktop (task SFS 3) ----------
+   Ilja (16 Dec 2026, asked several times): starting the app in full screen moved them to another desktop. macOS's own full screen ALWAYS makes a
+   new Space and slides to it; SFS (PR 727: full screen after the splash) and SFS 2 (PR 747: full screen first, splash as its child) both still used
+   it, so the slide only moved in time. Now the Mac app's own full screen (start-up restore, View > Toggle Full Screen, the page's full-screen button)
+   is the same-desktop kind (setSimpleFullScreen): it covers the screen, hides the menu bar and Dock, and stays on the current desktop.
+   The green window button is still macOS's own full screen (a new desktop); the next start then opens full screen on the current desktop. */
+let sfsNormal = null;   // the window's bounds before it went same-desktop full screen
+function macSfsOn(w) { try { return !!(isMac && w && !w.isDestroyed() && w.isSimpleFullScreen()); } catch (e) { return false; } }
+function anyFull(w) { try { return !!(w && !w.isDestroyed() && (w.isFullScreen() || macSfsOn(w))); } catch (e) { return false; } }
+function macSfsSet(w, on) {
+  if (!w || w.isDestroyed()) return;
+  try {
+    if (on) { if (w.isFullScreen() || macSfsOn(w)) return; sfsNormal = w.getNormalBounds(); w.setSimpleFullScreen(true); }
+    else { if (!macSfsOn(w)) return; w.setSimpleFullScreen(false); if (sfsNormal) { try { w.setBounds(sfsNormal); } catch (e) { /* ignore */ } } sfsNormal = null; }
+  } catch (e) { /* ignore */ }
+  try { w.webContents.send('al:fullscreen', anyFull(w)); } catch (e) { /* ignore */ }
+}
+function toggleFull(w) {
+  if (!w || w.isDestroyed()) return;
+  if (!isMac) { try { w.setFullScreen(!w.isFullScreen()); } catch (e) { /* ignore */ } return; }
+  if (w.isFullScreen()) { try { w.setFullScreen(false); } catch (e) { /* ignore */ } return; }   // came in through the green button: leave it the macOS way
+  macSfsSet(w, !macSfsOn(w));
+}
+
 /* ---------- window state ---------- */
 const stateFile = () => path.join(app.getPath('userData'), 'window-state.json');
 function loadState() {
@@ -151,8 +175,9 @@ function loadState() {
 function saveState() {
   if (!win || win.isDestroyed()) return;
   try {
-    const b = win.getNormalBounds();
-    fs.writeFileSync(stateFile(), JSON.stringify({ ...b, max: win.isMaximized(), full: win.isFullScreen(), v120: 1 }));
+    const sfs = macSfsOn(win);
+    const b = (sfs && sfsNormal) ? sfsNormal : win.getNormalBounds();   // task SFS 3: in the Mac's same-desktop full screen the window's own bounds are the whole screen; keep the size it had before
+    fs.writeFileSync(stateFile(), JSON.stringify({ ...b, max: win.isMaximized(), full: win.isFullScreen() || sfs, v120: 1 }));
   } catch (e) { /* ignore */ }
 }
 
@@ -483,17 +508,12 @@ function createWindow() {
     }
   });
   if (st.max) win.maximize();
-  // task SFS 2 (Ilja, 15 Dec 2026): macOS opens a full-screen window in its own Space. The splash used to sit on the old desktop, so the user was dragged between desktops.
-  // Now, on the Mac with a saved full-screen window, the main window goes full screen first (dark, nothing shown yet) and the splash opens afterwards as its child, in the same Space.
-  const sfsHold = !!(isMac && st.full && SPLW && SPLW.isHeld());
-  if (sfsHold) {
-    const w2 = win; let opened = false;
-    const openSpl = () => { if (opened) return; opened = true; try { if (w2 && !w2.isDestroyed()) SPLW.openHeld(BrowserWindow, w2); } catch (e) { /* ignore */ } };
-    w2.once('enter-full-screen', () => setTimeout(openSpl, 200));
-    setTimeout(openSpl, 3500);   // if the Space switch never reports, open it anyway
-    try { w2.show(); w2.setFullScreen(true); } catch (e) { /* ignore */ }
-  } else if (st.full) win.setFullScreen(true);
-  win.once('ready-to-show', () => { if (AL_HIDDEN) return; if (SPLW && SPLW.on()) { SPLW.behind(win); return; } win.show(); });   // task SPB: with the splash up, the main window opens under it (not focused) and the page draws behind the card   // task NB hidden checks; task SPW: with the splash window up, the main window shows when the page is ready
+  // task SFS 3: a window saved in full screen opens full screen on the CURRENT desktop on the Mac (no macOS full-screen Space, see macSfsSet);
+  // Windows and Linux keep their real full screen (no desktops are involved there)
+  const sfsStart = !!(isMac && st.full && !AL_HIDDEN);
+  if (sfsStart) macSfsSet(win, true);
+  else if (st.full && !isMac) win.setFullScreen(true);
+  win.once('ready-to-show', () => { if (AL_HIDDEN) return; if (SPLW && SPLW.on()) { SPLW.behind(win); } else win.show(); if (sfsStart && !macSfsOn(win)) macSfsSet(win, true); });   // task SPB: with the splash up, the main window opens under it (not focused) and the page draws behind the card   // task NB hidden checks; task SPW: with the splash window up, the main window shows when the page is ready
   if (SPLW && (SPLW.on() || SPLW.isHeld())) {   // task SPW: say what is loading; show the main window when the page is ready (at the latest after 25 s)
     const w0 = win;
     win.webContents.once('did-start-loading', () => SPLW.status('Loading the interface'));
@@ -502,6 +522,7 @@ function createWindow() {
   }
   // task WNS 2 (Ilja, 13 Dec): real full screen on Windows and Linux: the menu bar (File, Edit, View...) hides in full screen,
   // both the window's own (F11, View > Toggle Full Screen) and the page's full-screen button; it comes back on leaving
+  for (const ev of ['enter-full-screen', 'leave-full-screen']) win.on(ev, () => { try { if (win && !win.isDestroyed()) win.webContents.send('al:fullscreen', anyFull(win)); } catch (e) { /* ignore */ } });   // task SFS 3: the page's full-screen button follows
   if (WNL) { try { win.setMenuBarVisibility(false); } catch (e) { /* ignore */ } }   // task WNL: never a menu bar; Alt opens the menu
   if (!isMac && !WNL) {
     const fsMenu = (full) => { try { if (win && !win.isDestroyed()) { win.setAutoHideMenuBar(full); win.setMenuBarVisibility(!full); } } catch (e) { /* ignore */ } };
@@ -647,7 +668,7 @@ function buildMenu() {
     {
       label: 'View',
       submenu: [
-        { role: 'togglefullscreen' },
+        isMac ? { label: 'Toggle Full Screen', accelerator: 'Ctrl+Cmd+F', click: () => toggleFull(win) } : { role: 'togglefullscreen' },   // task SFS 3: same-desktop full screen on the Mac
         { label: 'Song Overview', click: () => runInApp("window.AudioLab&&window.AudioLab.run('ovwToggle()')") },
         ...(nbOs ? [isNativeApp()
           ? { label: 'Start 421Thalamus Again', click: () => runInApp('window.nbN2Retry&&window.nbN2Retry()') }   // task NB N2: 421Brain always plays in the Native Test app; this is its Retry
@@ -939,7 +960,8 @@ function overTabs(kw) {
   return inX && nearTop ? { x: p.x - cb.x } : null;
 }
 ipcMain.handle('al:display-hz', () => { try { const d = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay(); return d.displayFrequency || 0; } catch (e) { return 0; } });
-ipcMain.handle('al:is-fullscreen', () => !!(win && !win.isDestroyed() && win.isFullScreen()));
+ipcMain.handle('al:is-fullscreen', () => anyFull(win));
+ipcMain.handle('al:toggle-fullscreen', (e) => { if (!win || win.isDestroyed() || e.sender !== win.webContents) return false; toggleFull(win); return anyFull(win); });   // task SFS 3: the page's full-screen button
 /* ---------- app activity (v0.218, task AO): tell every window whether AudioLab is in front, and save power while it is not ----------
    The page cannot see everything itself: which of the app's windows has the focus, hide (Cmd+H) and minimise. Every change is sent to all windows as
    { focused: one of AudioLab's windows has the focus, visible: this window is shown and not minimised, minimized }. The page answers with
@@ -1085,7 +1107,7 @@ let bmkCover = null, bmkT = null, bmkFull = false;
 const bmkWait = (w, ev, ms) => new Promise((res) => { let done = false; const f = () => { if (!done) { done = true; res(true); } }; try { w.once(ev, f); } catch (e) { res(false); return; } setTimeout(() => { if (!done) { done = true; try { w.removeListener(ev, f); } catch (e) { /* ignore */ } res(false); } }, ms); });
 function bmkState(w, t0) { const s = actState(w); let full = false; try { full = w.isFullScreen() || w.isSimpleFullScreen(); } catch (e) { /* ignore */ } return { ok: true, ...s, full, ms: Date.now() - t0 }; }
 function bmkBack(w) { clearTimeout(bmkT); bmkT = null; try { if (bmkCover && !bmkCover.isDestroyed()) bmkCover.destroy(); } catch (e) { /* ignore */ } bmkCover = null;
-  try { if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); if (bmkFull && !w.isFullScreen()) w.setFullScreen(true); bmkFull = false; } } catch (e) { /* ignore */ } actSoon(); }
+  try { if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); if (bmkFull === 'sfs') macSfsSet(w, true); else if (bmkFull && !w.isFullScreen()) w.setFullScreen(true); bmkFull = false; } } catch (e) { /* ignore */ } actSoon(); }
 ipcMain.handle('al:bmk-win', async (e, a, ms) => {
   const w = BrowserWindow.fromWebContents(e.sender); if (!w || w.isDestroyed()) return false;
   ms = Math.max(1000, Math.min(60000, +ms || 10000)); const t0 = Date.now();
@@ -1105,7 +1127,7 @@ ipcMain.handle('al:bmk-win', async (e, a, ms) => {
   }
   if (a === 'min') {
     try { bmkFull = w.isFullScreen(); if (bmkFull) { const left = bmkWait(w, 'leave-full-screen', 3000); w.setFullScreen(false); await left; await new Promise((r) => setTimeout(r, 300)); }
-      if (w.isSimpleFullScreen()) w.setSimpleFullScreen(false);
+      if (macSfsOn(w)) { macSfsSet(w, false); bmkFull = 'sfs'; } else if (w.isSimpleFullScreen()) w.setSimpleFullScreen(false);
       const gone = bmkWait(w, 'minimize', 2500); w.minimize(); await gone; } catch (x) { return false; }
     bmkT = setTimeout(() => bmkBack(w), ms); await new Promise((r) => setTimeout(r, 120)); return bmkState(w, t0);
   }
@@ -1234,7 +1256,7 @@ if (!gotLock) {
     applyIcon(savedIcon(), true);
     if (curIcon !== icDef()) setTimeout(() => updateShortcuts(curIcon), 4000);   // an app update puts the installer's shortcuts back
     const splTest = process.env.AL_SPLWIN !== '1' && (app.commandLine.hasSwitch('remote-debugging-port') || process.argv.some(a => /^--remote-debugging-(port|pipe)/.test(a)));   // task SPW: a run driven by a test (Playwright) gets no splash window, so its first window stays the main one (AL_SPLWIN=1 tests the splash)
-    if (SPLW && !AL_HIDDEN && !splTest) { const splVer = String(liveVer || app.getVersion() || '').replace(/\.0$/, ''); if (isMac && loadState().full) SPLW.hold(splVer); else SPLW.open(BrowserWindow, splVer); }   // task SPW: the splash window first, before the main window loads
+    if (SPLW && !AL_HIDDEN && !splTest) { const splVer = String(liveVer || app.getVersion() || '').replace(/\.0$/, ''); SPLW.open(BrowserWindow, splVer); }   // task SFS 3: no more holding the splash for a macOS full-screen Space (the start stays on the current desktop)   // task SPW: the splash window first, before the main window loads
     createWindow();
     setupUpdater();
     try { require('./voice-ai').setup({ ipcMain, app }); } catch (e) { console.warn('AI voices', e); }  // task Z2: AI voices (desktop/voice-ai.js)
