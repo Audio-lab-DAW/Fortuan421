@@ -166,7 +166,16 @@ int main() {
         std::snprintf(b, sizeof b, "pulse: Length 1/16 at 150 BPM lasts %.1f ms (100)", ms); ok(std::fabs(ms - 100) < 0.2, b);
         const Out lg = run(psy + ",\"len\":300", {{0.05, 0.01, 33}}, 0.5);
         long last2 = 0; for (long i = 0; i < (long)lg.L.size(); i++) if (lg.L[i] != 0) last2 = i;
-        ok(std::fabs((last2 - a0 + 1) / SR - 0.3) < 0.001, "pulse: a note shorter than Length still lasts Length (no tail, no early cut)");
+        // task PXH (Ilja, 17 Dec 2026): One-shot off (the default), a note shorter than Length ends Release (0.15 s) after the key;
+        // One-shot on plays the whole Length; a key held past Length still stops at Length
+        ok(std::fabs((last2 - a0 + 1) / SR - 0.16) < 0.001, "pulse: a short key ends Release after it (not the whole Length)");
+        const Out lgs = run(psy + ",\"len\":300,\"shot\":1", {{0.05, 0.01, 33}}, 0.5);
+        long last3 = 0; for (long i = 0; i < (long)lgs.L.size(); i++) if (lgs.L[i] != 0) last3 = i;
+        ok(std::fabs((last3 - a0 + 1) / SR - 0.3) < 0.001, "pulse: One-shot on, a short key still lasts Length");
+        const Out lgl = run(psy + ",\"len\":300", {{0.05, 0.4, 33}}, 0.6);
+        long last4 = 0; for (long i = 0; i < (long)lgl.L.size(); i++) if (lgl.L[i] != 0) last4 = i;
+        ok(std::fabs((last4 - a0 + 1) / SR - 0.3) < 0.001, "pulse: a key held past Length stops at Length");
+        ok(maxD2(lg.L, (long)(0.06 * SR), (long)(0.2 * SR)) < 0.05 && peak(lg.L, (long)(0.215 * SR)) == 0, "pulse: the key's fade has no click and ends");
     }
     // ---- hover: one held note, the knobs ----
     const std::string hov = "\"mode\":\"Hover\",\"cenv\":0,\"drift\":0,\"e115\":0,\"aa\":0.005,\"ad\":0.1,\"as\":100,\"ar\":0.05";

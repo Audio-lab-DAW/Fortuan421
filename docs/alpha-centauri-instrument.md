@@ -165,3 +165,5 @@ Each is built and measured in the lab (tools/as-lab/preset.py; docs/alpha-centau
 - Bob Lazar's account of the "Sport Model" (unproven; design brief only): https://en.wikipedia.org/wiki/Bob_Lazar ; https://ufologie.patrickgross.org/htm/sportsmodel.htm
 - Spaceship and alien sound design: https://asoundeffect.com/stellar-spaceship-sound-effects ; https://www.asoundeffect.com/arrival-sound ; https://www.mixonline.com/sfp/prometheus-369319
 - To read for the algorithm (AS1 adds links): Curtis Roads, Microsound (pulsar synthesis); formant-grain (FOF) synthesis; phase distortion; modal and comb synthesis.
+
+Changed by task PXH (17 Dec 2026, Ilja: a short key press kept Proxima sounding for its whole Length): in mode Pulse, One-shot now counts too. Off (the default): letting go of the key ends the note over Release (`ar`), never later than Length. On: the note always lasts exactly Length. Tick and Beam stay one-shots; Warp is unchanged (One-shot on: exactly Length; off: held until the key).
