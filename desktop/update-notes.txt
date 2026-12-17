@@ -24,3 +24,4 @@ v1.539 Map wave: thin lighter lines that repeated across the wave body (and scro
 1.724: Warp: warps apply again while a modulator (LFO) or automation is moving a knob (each change restarted the render wait, so nothing rendered); the "warping…" label is gone.
 1.725: The loop start/end lines no longer run through the section strip (the black bar under the ruler); they start below it, behind the clips.
 1.727: Dials: the light of a dial leans to the side its arc is on (centre dials: right when turned right, left when turned left, even at centre; left-start dials: left first, both sides when full).
+1.728: Proxima Centauri: a short key press no longer keeps the note sounding for its whole Length; with One-shot off the note ends with the key (over its Release), One-shot on plays the whole Length (needs the next native build).

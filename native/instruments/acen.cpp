@@ -860,7 +860,12 @@ protected:
             }
             v.held = false;
             if (!v.win && !v.shot) release(v);
-            else if (v.win || v.shot) v.env2.release(std::max(1L, (long)std::lround(std::max(0.002, p("mr")) * sr_)));
+            else if (v.win || v.shot) {
+                v.env2.release(std::max(1L, (long)std::lround(std::max(0.002, p("mr")) * sr_)));
+                // task PXH (Ilja, 17 Dec 2026: a short key press held Proxima for its whole Length): a Pulse note with One-shot
+                // off ends with the key, fading over the Release time; it never plays past its Length. One-shot on: the whole Length.
+                if (v.kind == as3::Pulse && p("shot") < 0.5) gateOff(v);
+            }
         }
     }
     void onAllOff() override {
@@ -1299,6 +1304,17 @@ private:
         hx1_ = hx2_ = hy1_ = hy2_ = 0;
         fieldOn_ = echoOn_ = false;   // cleared when they start again
         for (int a = 0; a < 4; a++) { dcut_[a] = dcut1_[a] = 0; } dcutOn_ = false;
+    }
+    // task PXH: the key let go of a Pulse note: its window now ends Release later (never later than Length), with the window's own
+    // cosine fade over that time, so the crystal and the comb are cut with it as at Length
+    void gateOff(V& v) {
+        if (v.rel || v.tail) return;
+        v.rel = true;
+        const long left = v.lenN - v.nOut;
+        if (left <= v.dnN) return;   // already fading out at Length
+        const long relN = std::max(v.dnN, (long)std::lround(std::max(0.002, k_.ar) * sr_));
+        if (relN >= left) return;    // Length comes first
+        v.lenN = v.nOut + relN; v.dnN = relN;
     }
     void release(V& v) {
         if (v.rel) return;

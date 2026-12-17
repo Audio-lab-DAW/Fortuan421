@@ -159,6 +159,9 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.56 (task PXH, 17 Dec, Ilja: a short key press held Proxima Centauri for its whole Length): in mode Pulse with One-shot
+//   off, letting go of the key ends the note over the Release time (never past Length); One-shot on plays the whole Length. No
+//   message changed. Check acen_check.
 // alengine 1.55 (task VRC, 16 Dec, Bitwig-style VST devices): plugparams / plugset / plugvals / plugpreset (the device panel shows
 //   every parameter of a VST3 plug-in and its presets) and {"ev":"plug","key","k":"begin"|"end"|"restart"|"preset"|"state","id"}.
 // alengine 1.54 (task SNG3, 16 Dec, the Sing device's stage 3): the Sing device ('sing', dev_midi.h + sing_front.h) plays the
@@ -3463,7 +3466,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.55\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.56\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
