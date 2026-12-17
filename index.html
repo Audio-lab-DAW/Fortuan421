@@ -7126,7 +7126,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
     for(const sc of secs){const ss=PREVMAP&&!PREVT?PREVMAP(sc.start):sc.start,x1=X0+(ss-V.x)*V.ppb,x2=x1+sc.len*V.ppb;const drg=ad&&ad.k==='sec'&&ad.sc===sc&&ad.moved&&ad.mode==='move';if(drg){g.save();g.globalAlpha=.55}if(x2<0||x1>w)continue;const lr=S.loopRange&&S.loopRange.a===sc.start&&S.loopRange.b===sc.start+sc.len;
       rr(g,x1+1,sy+3,x2-x1-2,SECH-6,3);g.fillStyle=sc.color;g.globalAlpha=lr?.55:.26;g.fill();g.globalAlpha=lr?1:.7;g.strokeStyle=sc.color;g.lineWidth=1;g.stroke();g.globalAlpha=1;g.fillStyle=sc.color;g.fillRect(x1+1,sy+3,2.5,SECH-6);if(lr){g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=1;g.stroke()}
       SECTXT.push([x1,x2,sc.name,lr]);if(drg){g.restore();g.strokeStyle='#fff';g.lineWidth=1.5;rr(g,x1+1,sy+2,x2-x1-2,SECH-4,4);g.stroke()}}
-    drawLoopLines(g,w,sy+SECH,sy);for(const[x1,x2,nm,lr] of SECTXT){g.save();g.beginPath();g.rect(x1,sy,x2-x1,SECH);g.clip();g.font='500 10px Inter,system-ui,sans-serif';const tx=Math.max(x1,X0)+8;g.fillStyle='rgba(236,238,244,.92)';if(!(window.nlcSecTxt&&nlcSecTxt(g,(lr?'⟲ ':'')+nm,tx,sy+13,SECH))){g.shadowColor='rgba(0,0,0,.8)';g.shadowBlur=3;g.fillText((lr?'⟲ ':'')+nm,tx,sy+13)}/* task NLC Sec */g.restore()}
+    /* Ilja 17 Dec: no loop lines in the section strip (the black bar); they start below it, behind the clips */for(const[x1,x2,nm,lr] of SECTXT){g.save();g.beginPath();g.rect(x1,sy,x2-x1,SECH);g.clip();g.font='500 10px Inter,system-ui,sans-serif';const tx=Math.max(x1,X0)+8;g.fillStyle='rgba(236,238,244,.92)';if(!(window.nlcSecTxt&&nlcSecTxt(g,(lr?'⟲ ':'')+nm,tx,sy+13,SECH))){g.shadowColor='rgba(0,0,0,.8)';g.shadowBlur=3;g.fillText((lr?'⟲ ':'')+nm,tx,sy+13)}/* task NLC Sec */g.restore()}
     if(ad&&ad.k==='sec'&&ad.dst!=null){const xd=X0+((ad.cp?ad.dst:ad.dst>ad.s0?ad.dst-ad.l0:ad.dst)-V.x)*V.ppb;g.fillStyle='#fff';g.fillRect(xd-1,sy,2,h-sy);if(ad.cp)ftAmGhost(g,xd,sy,ad)}}
   g.restore();
   if(UI.tempoLane)drawTempoLane(g,w);if(NI_arcH())NI_arcDraw(g,w);
@@ -9378,7 +9378,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.724',BUILD='17 December 2026';
+const VERSION='1.725',BUILD='17 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}

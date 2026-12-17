@@ -22,3 +22,4 @@ v1.539 Map wave: thin lighter lines that repeated across the wave body (and scro
 1.722: Warp: after a reload, warped clips no longer stay on "warping…" (a busy render queue was restarted as if stuck) and no longer draw flat waves with a line through the middle.
 1.723: Warp: if the warp worker cannot start or never answers, it restarts without the Complex core (Smooth renderer), so warped clips render instead of staying on "warping…".
 1.724: Warp: warps apply again while a modulator (LFO) or automation is moving a knob (each change restarted the render wait, so nothing rendered); the "warping…" label is gone.
+1.725: The loop start/end lines no longer run through the section strip (the black bar under the ruler); they start below it, behind the clips.
