@@ -124,6 +124,13 @@ if 'a' in ONLY:
     r = sh(['node', os.path.join(NEW, 'desktop', 'scripts', 'update_name_check.js'), os.path.join(NEW, 'index.html')])
     step('a update name', r.returncode == 0, (r.stdout.strip().splitlines() or [r.stderr[-300:]])[-1])
     if r.returncode: say(r.stdout)
+    # task ICN (17 Dec): the Mac icons must decode to the logo at every size, with 16/32 px as is32/il32 (PNG icp4/icp5 draw as noise in small rows)
+    ic = os.path.join(NEW, 'tools', 'mac-icon', 'icns_check.py')
+    if os.path.exists(ic):
+        b = os.path.join(NEW, 'desktop', 'build')
+        r = sh(['python3', '-I', ic, os.path.join(b, 'icon.icns'), os.path.join(NEW, 'desktop', 'dock-icon.png'), '--any-art', os.path.join(b, 'doc.icns')])
+        step('a Mac icon', r.returncode == 0, (r.stdout.strip().splitlines() or [r.stderr[-300:]])[-1])
+        if r.returncode: say(r.stdout)
 
 # ---------- c, cf, d) the start-up smoke test, frame times and the windows ----------
 ALLSCEN = ALLSCEN_   # every scenario of smoke_electron.js

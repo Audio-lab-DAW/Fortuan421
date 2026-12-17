@@ -2,9 +2,12 @@
 """Fails when an .icns (or a .png) does not decode to the Fortuan logo (task ICG, 15 Dec 2026).
 Ilja's Dock showed multicoloured noise instead of the rings. This reads every picture inside the icns with a stdlib-only PNG decoder
 (no Pillow on the runner), and for each size checks: it decodes, the size matches its icns type, it is a few flat colours (noise has thousands),
-and at 32 px it matches the icon's own biggest picture, whose centre must be the logo's yellow dot on navy. Usage: icns_check.py FILE.icns|FILE.png [...]"""
+and at 32 px it matches the icon's own biggest picture, whose centre must be the logo's yellow dot on navy. Usage: icns_check.py FILE.icns|FILE.png [...]
+Task ICN (17 Dec): the noise came back on a fresh install because the 16/32 px pictures were PNGs under 'icp4'/'icp5', which macOS draws
+as noise inside an .app (fine when the .icns is opened alone). An .icns now fails if it has 'icp4'/'icp5' at all and must carry
+'is32'+'s8mk' and 'il32'+'l8mk' instead (tools/mac-icon/icns_small.py writes them); those are decoded and compared like the PNG sizes."""
 import struct, sys, zlib, os
-SIZES = {b'icp4': 16, b'icp5': 32, b'ic11': 32, b'ic12': 64, b'ic07': 128, b'ic08': 256, b'ic13': 256, b'ic09': 512, b'ic14': 512, b'ic10': 1024}
+SIZES = {b'is32': 16, b'il32': 32, b'ic11': 32, b'ic12': 64, b'ic07': 128, b'ic08': 256, b'ic13': 256, b'ic09': 512, b'ic14': 512, b'ic10': 1024}
 
 def png(d):
     assert d[:8] == b'\x89PNG\r\n\x1a\n', 'not a PNG'
@@ -68,15 +71,27 @@ def centre(img):
     w, h, bpp, rows = img; r = rows[h // 2]; q = (w // 2) * bpp; return r[q], r[q + 1], r[q + 2]
 
 def main(files):
-    bad = []
+    bad = []; logo = True
     for f in files:
+        if f == '--any-art': logo = False; continue  # following files (doc.icns) need not have the logo's yellow centre
         ents = entries(f); seen = set(); dec = {}
+        raw = dict(ents)
         for t, b in ents:
-            try: dec[t] = png(b); seen.add(t)
+            if t in (b'icp4', b'icp5'):
+                bad.append('%s %s: macOS draws %s as noise inside an app (task ICN); run tools/mac-icon/icns_small.py on it' % (f, t.decode(), 'a PNG' if b[:4] == b'\x89PNG' else 'this entry')); continue
+            if t in (b's8mk', b'l8mk', b'TOC ', b'info', b'name'): continue
+            try:
+                if t in (b'is32', b'il32'):
+                    from icns_small import decode_small
+                    mk = b's8mk' if t == b'is32' else b'l8mk'
+                    if mk not in raw: raise AssertionError('has no %s mask' % mk.decode())
+                    dec[t] = decode_small(b, raw[mk], SIZES[t])
+                else: dec[t] = png(b)
+                seen.add(t)
             except Exception as e: bad.append('%s %s: %s' % (f, t.decode(), e))
         if not dec: bad.append(f + ': no picture inside'); continue
         top = max(dec.values(), key=lambda m: m[0]); ref = small(top); r, g, b = centre(top)
-        if not (r > 180 and g > 150 and b < 140 and r - b > 80): bad.append('%s: the centre of the biggest picture is (%d,%d,%d), the logo has a yellow dot there' % (f, r, g, b))
+        if logo and not (r > 180 and g > 150 and b < 140 and r - b > 80): bad.append('%s: the centre of the biggest picture is (%d,%d,%d), the logo has a yellow dot there' % (f, r, g, b))
         for t, im in dec.items():
             try:
                 if t in SIZES and (im[0], im[1]) != (SIZES[t], SIZES[t]): raise AssertionError('%s should be %d px, is %dx%d' % (t.decode(), SIZES[t], im[0], im[1]))
@@ -86,8 +101,10 @@ def main(files):
                 if dd > 25 and im[0] >= 32: raise AssertionError('does not look like the other sizes (difference %.1f)' % dd)
             except Exception as e: bad.append('%s %s: %s' % (f, t.decode(), e))
         if f.endswith('.icns'):
-            miss = [k.decode() for k in (b'icp4', b'icp5', b'ic07', b'ic08', b'ic09', b'ic10') if k not in seen]
+            miss = [k.decode() for k in (b'is32', b'il32', b'ic07', b'ic08', b'ic09', b'ic10') if k not in seen]
             if miss: bad.append('%s: missing sizes %s' % (f, miss))
     if bad: print('ICON CHECK FAILED:\n  ' + '\n  '.join(bad)); sys.exit(1)
     print('icon check ok')
-main(sys.argv[1:])
+if __name__ == '__main__':
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    main(sys.argv[1:])
