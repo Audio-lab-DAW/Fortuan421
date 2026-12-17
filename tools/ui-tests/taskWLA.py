@@ -39,7 +39,9 @@ with sync_playwright() as p:
   # hairlines
   ck('marker lines on warped clips are visible (stronger than .1)',ev("(()=>{let f=[];const g=arr.getContext('2d'),o=g.fillRect;const t=S.tracks.find(t=>t.clips.includes(__c[0])),i=S.tracks.indexOf(t),G=clipGeom(i,__c[0]);g.fillRect=function(){f.push(g.fillStyle);return o.apply(this,arguments)};try{g.save();drawClip(g,t,__c[0],G,{});g.restore()}finally{g.fillRect=o}return f.some(s=>/rgba\\(236, 240, 248, 0\\.3\\)/.test(s))})()"))
   # drawn from markers while a render is missing
-  ck('while a render is missing the clip is drawn from its markers',ev("(()=>{const c=__c[0],k=warpKey(c),W=WARPBUF.get(k);WARPBUF.delete(k);let v;WLA.draw++;try{v=srcView(c)}finally{WLA.draw--}const p=srcView(c);WARPBUF.set(k,W);return !!(v&&v.wzB!==undefined)&&!(p&&p.wzB!==undefined)})()"))
+  ck('while a render is missing the clip is drawn as before (no stand-in picture by default)',ev("(()=>{const c=__c[0],k=warpKey(c),W=WARPBUF.get(k);WARPBUF.delete(k);let v;WLA.draw++;try{v=srcView(c)}finally{WLA.draw--}WARPBUF.set(k,W);return !(v&&v.wzB!==undefined)})()"))
+  # a long render queue (after a reload every warped clip renders): old jobs whose worker still answers are not dropped
+  ck('a busy queue that still answers is not dropped',ev("(()=>{UI.wlaMs=1000;const c=__c[0],id=99999,k='qtest';WARPQ.jobs.set(k,id);WLA.t0.set(id,{t:performance.now()-5000,k,cid:c.id});WLA.rep=performance.now();const w=WARPQ.w,l=WLA.lost;WLA_HOOKS.watch();const ok=WARPQ.w===w&&WLA.lost===l&&WARPQ.jobs.has(k);WARPQ.jobs.delete(k);WLA.t0.delete(id);delete UI.wlaMs;return ok})()"))
   # a worker that never answers
   ev("UI.wlaMs=1500;window.__RW=WARPQ.w;WARPQ.w={postMessage(){},terminate(){window.__T=1}}")
   ev("(()=>{const c=__c[0];c.warp.pts[1].b+=.25;changed(false)})()");pg.wait_for_timeout(800)

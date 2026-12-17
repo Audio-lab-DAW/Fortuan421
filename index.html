@@ -9377,7 +9377,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.721',BUILD='17 December 2026';
+const VERSION='1.722',BUILD='17 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -72132,7 +72132,7 @@ function wlaClean(id,key){if(key!=null&&WARPQ.jobs.get(key)===id)WARPQ.jobs.dele
 function wlaFail(key,cid,why){const n=(WLA.fail.get(key)||0)+1;WLA.fail.set(key,n);if(WLA.fail.size>200)WLA.fail.delete(WLA.fail.keys().next().value);
   if(cid!=null){WRPLAST.delete(cid)/* the next render is a whole one, not a part spliced onto the last */}console.warn('Fortuan warp: render '+(n>1?'failed again':'failed')+' ('+why+')');dirty=true}
 /* worker replies: a failed one is cleaned up instead of leaving the job open; a reply made under a stand-in key is stored under the real one */
-{const _wd=warpDone;warpDone=function(e){const d=e&&e.data;if(!wlaOn()||!d||d.t==='ons')return _wd.apply(this,arguments);
+{const _wd=warpDone;warpDone=function(e){const d=e&&e.data;WLA.rep=performance.now();if(!wlaOn()||!d||d.t==='ons')return _wd.apply(this,arguments);
   const rk=WLA.alias.get(d.id);if(rk!=null){WLA.alias.delete(d.id);if(WARPQ.jobs.get(d.key)===d.id)WARPQ.jobs.delete(d.key);WARPQ.jobs.set(rk,d.id);d.key=rk}WLA.t0.delete(d.id);
   if(d.fail||!d.out||!d.out.length||!d.out[0]||!d.out[0].length){wlaClean(d.id,d.key);wlaFail(d.key,d.cid,d.err||'no audio');return}
   try{const r=_wd.apply(this,arguments);WLA.fail.delete(d.key);return r}catch(er){console.error('Fortuan warp reply',er);wlaClean(d.id,d.key);wlaFail(d.key,d.cid,String(er&&er.message||er))}}}
@@ -72144,15 +72144,16 @@ function wlaFail(key,cid,why){const n=(WLA.fail.get(key)||0)+1;WLA.fail.set(key,
   else r=_r.apply(this,arguments);
   if(WARPQ.seq!==s0)WLA.t0.set(WARPQ.seq,{t:performance.now(),k,cid:c.id});return r}}
 /* the once-a-second warp check also drops renders that never answered and starts the worker again */
-function wlaWatch(){if(!wlaOn()||!WLA.t0.size)return;const now=performance.now();let lost=null;for(const[id,j]of WLA.t0)if(now-j.t>wlaLimit(j.cid)){lost=j;break}if(!lost)return;
+function wlaWatch(){if(!wlaOn()||!WLA.t0.size)return;const now=performance.now();let lost=null;for(const j of WLA.t0.values())if(!lost||j.t<lost.t)lost=j;/* v1.722: the worker works its queue one job at a time, so only "no answer at all" counts: time since the oldest open job was sent or since the last answer, whichever is later */
+  if(!lost||now-Math.max(lost.t,WLA.rep||0)<=wlaLimit(lost.cid))return;
   WLA.lost++;try{if(WARPQ.w)WARPQ.w.terminate()}catch(e){}WARPQ.w=null;for(const[id,j]of [...WLA.t0])wlaClean(id,j.k);for(const[k,id]of [...WARPQ.jobs])wlaClean(id,k);WARPQ.jobs.clear();
   for(const[b,o]of [...WRPON])if(o==='p')WRPON.delete(b)/* hit searches that were in the stopped worker */;if(typeof WFX==='object'){WFX.run.clear();WFX.wait.clear()}
   wlaFail(lost.k,lost.cid,'no answer after '+Math.round((now-lost.t)/1000)+' s');try{warpSync(true)}catch(e){}}
 {const _s=warpSync;warpSync=function(){try{wlaWatch()}catch(e){console.error('Fortuan warp watch',e)}return _s.apply(this,arguments)}}
 /* drawing a warped clip whose render is not back yet: its markers laid over the source wave (task WZ's drag picture), one per clip */
 function wlaPrev(c){let e=WLA.pv.get(c.id);const k=warpSig(c);if(e&&e.k===k)return e.v;const sk=WZ.pvK,sv=WZ.pvV;WZ.pvK=null;WZ.pvV=null;let v=null;try{v=wzPrev(c)}catch(er){}finally{WZ.pvK=sk;WZ.pvV=sv}
-  if(!v)return null;WLA.pv.delete(c.id);WLA.pv.set(c.id,{k,v});if(WLA.pv.size>32)WLA.pv.delete(WLA.pv.keys().next().value);return v}
-{const _sv=srcView;srcView=function(c){if(WLA.draw&&wlaOn()&&c&&c.warp&&c.warp.on&&!c.notes&&Array.isArray(c.warp.pts)&&c.warp.pts.length>1&&!WARPBUF.has(warpKey(c))&&UI.wlaPv!==false){const v=wlaPrev(c);if(v)return v}return _sv.apply(this,arguments)}}
+  if(!v||!v.wzB)return null/* v1.722: the source's bands are not made yet: draw as before instead of a flat outline */;WLA.pv.delete(c.id);WLA.pv.set(c.id,{k,v});if(WLA.pv.size>32)WLA.pv.delete(WLA.pv.keys().next().value);return v}
+{const _sv=srcView;srcView=function(c){if(WLA.draw&&wlaOn()&&c&&c.warp&&c.warp.on&&!c.notes&&Array.isArray(c.warp.pts)&&c.warp.pts.length>1&&!WARPBUF.has(warpKey(c))&&UI.wlaPv===true/* v1.722: off by default, the stand-in picture drew flat waves with a line through the middle (Ilja 17 Dec 01:24) */){const v=wlaPrev(c);if(v)return v}return _sv.apply(this,arguments)}}
 {const _d=drawClip;drawClip=function(){WLA.draw++;try{return _d.apply(this,arguments)}finally{WLA.draw--}}}
 /* a cached clip picture is made again when "warping…" comes or goes */
 {const _s=clipSig;clipSig=function(t,c){const r=_s.apply(this,arguments);try{if(c&&c.warp&&c.warp.on&&!c.notes)return r+(wlaShow(c)?'|wl1':'|wl0')}catch(e){}return r}}
