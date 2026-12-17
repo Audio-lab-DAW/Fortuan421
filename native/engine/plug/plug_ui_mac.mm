@@ -5,7 +5,9 @@
 #import <Cocoa/Cocoa.h>
 #include "plug_ui.h"
 #include "../../host/plugin_api.h"
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -22,6 +24,13 @@ struct OpenWin {
     bool panel = false;      // task NB N1 part 2: an in-app panel (borderless, non-activating), placed by the page's frame
     bool wantShow = false;   // panel: the page's frame is showing (it hides while the app is in the background or Settings is open)
     bool placed = false;     // panel: it has had a frame
+    // task VPW (Ilja, 17 Dec 2026: "resize any VST ... actually resize the VST, not just the window"): the plug-in's view sits in
+    // host (inside the window's content view); zoom scales it (host's bounds stay the view's own size, its frame is zoom times
+    // that), so a plug-in that keeps its size, or allows only some sizes, still gets bigger or smaller as a whole
+    NSView* host = nil;
+    int vw = 0, vh = 0;      // the plug-in view's own size (points, unzoomed)
+    double zoom = 1;
+    bool zoomMode = false;   // the grip zooms (the plug-in keeps its size, or did not take the size asked once)
 };
 std::map<std::string, OpenWin> gOpen;   // main thread only
 std::atomic<bool> gLoop{false};
@@ -57,6 +66,19 @@ void closeOne(const std::string& key) {
     if (w.p) w.p->closeEditor();
     if (w.win) { w.win.delegate = nil; [w.win orderOut:nil]; [w.win close]; }
 }
+// task VPW: the window shows the plug-in's view (vw x vh points) at o.zoom; a panel keeps its top-left corner (the page's hole)
+void applySize(OpenWin& o, int vw, int vh) {
+    if (!o.win || !o.host || vw < 1 || vh < 1) return;
+    o.vw = vw; o.vh = vh;
+    const double z = o.zoom > 0 ? o.zoom : 1;
+    const CGFloat W = (CGFloat)std::lround(vw * z), H = (CGFloat)std::lround(vh * z);
+    const NSRect f0 = o.win.frame;
+    [o.win setContentSize:NSMakeSize(W, H)];
+    if (o.panel || o.placed) [o.win setFrameTopLeftPoint:NSMakePoint(f0.origin.x, NSMaxY(f0))];
+    [o.host setFrame:NSMakeRect(0, 0, W, H)];
+    [o.host setBoundsSize:NSMakeSize(vw, vh)];   // zoom: the plug-in draws in its own points, shown zoom times as big
+    [o.host setNeedsDisplay:YES];
+}
 }  // namespace
 
 // task NB N1 part 1: a key the plug-in does not use ends at its window without the system's beep (the page plays it)
@@ -73,6 +95,20 @@ void closeOne(const std::string& key) {
 @interface ALPlugPanel : NSPanel
 @end
 @implementation ALPlugPanel
+// task VPW (Ilja, 17 Dec 2026: "with a lot of VSTs ... you cannot press anywhere inside"): the panel never becomes key by itself
+// (becomesKeyOnlyIfNeeded), and AppKit gives a click in a window that is not key only to a view that accepts the first mouse;
+// many plug-in views do not, so every click was swallowed. A click on such a view makes the panel key first (it stays
+// non-activating: the app stays in front, and keys still reach the page through the key monitor).
+- (void)sendEvent:(NSEvent*)e {
+    const NSEventType t = e.type;
+    if (!self.isKeyWindow && (t == NSEventTypeLeftMouseDown || t == NSEventTypeRightMouseDown || t == NSEventTypeOtherMouseDown)) {
+        NSView* cv = self.contentView;
+        NSView* sup = cv.superview ? cv.superview : cv;   // hitTest takes a point in the view's superview
+        NSView* hit = cv ? [cv hitTest:[sup convertPoint:e.locationInWindow fromView:nil]] : nil;
+        if (!hit || ![hit acceptsFirstMouse:e]) [self makeKeyWindow];
+    }
+    [super sendEvent:e];
+}
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (BOOL)canBecomeMainWindow { return NO; }
 - (void)keyDown:(NSEvent*)e { (void)e; }
@@ -87,6 +123,7 @@ NSWindow* makePanel(NSRect content) {
     p.floatingPanel = YES;              // above the app's windows (hidden whenever the app is not in front, plugUiApp)
     p.becomesKeyOnlyIfNeeded = YES;     // key only for typing into the plug-in; a knob click leaves the keyboard with the app
     p.hidesOnDeactivate = NO;           // the engine is never the active app: the shell says when to hide
+    p.acceptsMouseMovedEvents = YES;    // task VPW: hover in the plug-in (knob highlights, tooltips)
     p.hasShadow = NO;                   // the page's frame draws the edge
     p.backgroundColor = NSColor.blackColor;
     p.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorMoveToActiveSpace;
@@ -241,8 +278,10 @@ bool plugUiOpen(const std::string& key, const std::string& title, std::shared_pt
         win.level = NSFloatingWindowLevel;
         win.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorMoveToActiveSpace;
     }
+    NSView* content = [[NSView alloc] initWithFrame:fr];   // task VPW: the plug-in's parent sits inside, so it can be zoomed
     NSView* host = [[NSView alloc] initWithFrame:fr];
-    win.contentView = host;
+    [content addSubview:host];
+    win.contentView = content;
     w = 0; h = 0;
     // the plug-in resized its view: the window it is in now (a floating window may have become a panel) takes that size;
     // a panel keeps its top-left corner where the page's hole is
@@ -251,18 +290,16 @@ bool plugUiOpen(const std::string& key, const std::string& title, std::shared_pt
         if (nw <= 0 || nh <= 0) return;
         auto i = gOpen.find(k0);
         if (i == gOpen.end() || !i->second.win) return;
-        NSWindow* s = i->second.win;
-        const NSRect f0 = s.frame;
-        [s setContentSize:NSMakeSize(nw, nh)];
-        if (i->second.panel) [s setFrameTopLeftPoint:NSMakePoint(f0.origin.x, NSMaxY(f0))];
+        applySize(i->second, nw, nh);   // task VPW: at the zoom the user set
     }, err);
     if (!ok) { [win close]; if (err.empty()) err = "the plug-in did not open its window"; return false; }
-    if (w > 0 && h > 0) [win setContentSize:NSMakeSize(w, h)];
+    if (w > 0 && h > 0) { [win setContentSize:NSMakeSize(w, h)]; [host setFrame:NSMakeRect(0, 0, w, h)]; }
     if (inApp) {   // task NB N1 part 2: hidden until the page sends where its hole is
         ALPlugWinDelegate* d = [ALPlugWinDelegate new];
         d->key = key;
         win.delegate = d;
         OpenWin o; o.win = win; o.delegate = d; o.p = p; o.onClosed = std::move(onClosed); o.panel = true;
+        o.host = host; o.vw = w > 0 ? w : 600; o.vh = h > 0 ? h : 400;
         gOpen[key] = o;
         return true;
     }
@@ -281,6 +318,7 @@ bool plugUiOpen(const std::string& key, const std::string& title, std::shared_pt
     d->key = key;
     win.delegate = d;
     OpenWin o; o.win = win; o.delegate = d; o.p = p; o.onClosed = std::move(onClosed);
+    o.host = host; o.vw = w > 0 ? w : 600; o.vh = h > 0 ? h : 400;
     gOpen[key] = o;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -346,21 +384,42 @@ bool plugUiResize(const std::string& key, int& w, int& h, std::string& err) {
     auto it = gOpen.find(key);
     if (it == gOpen.end() || !it->second.win) { err = "this plug-in's window is not open"; return false; }
     OpenWin& o = it->second;
-    if (!o.p || !o.p->editorCanResize()) { err = "this plug-in keeps its own size"; return false; }
-    int nw = w, nh = h;
-    if (!o.p->resizeEditor(nw, nh)) { err = "the plug-in did not take that size"; return false; }
-    NSWindow* s = o.win;
-    const NSRect f0 = s.frame;
-    [s setContentSize:NSMakeSize(nw, nh)];
-    [s setFrameTopLeftPoint:NSMakePoint(f0.origin.x, NSMaxY(f0))];
-    for (NSView* v in s.contentView.subviews) [v setFrame:NSMakeRect(0, 0, nw, nh)];
-    NSSize sz = s.contentView.frame.size; w = (int)sz.width; h = (int)sz.height;
+    if (!o.p || !o.host) { err = "this plug-in's window is not open"; return false; }
+    // task VPW: a plug-in that resizes is asked for the size itself (onSize, within its checkSizeConstraint): more of it shows.
+    // One that keeps its size, or does not take the size asked (HALion took the width but not the height), is zoomed instead,
+    // as a whole, the same zoom both ways so it never stretches (from then on for this window). The zoom stays 0.5 to 3.
+    int vw = o.vw > 0 ? o.vw : w, vh = o.vh > 0 ? o.vh : h;
+    if (!o.zoomMode && o.p->editorCanResize()) {
+        int nw = w, nh = h;
+        const int ow = vw, oh = vh;
+        const int tw = std::max(12, w / 16), th = std::max(12, h / 16);
+        // took it (near enough: some plug-ins size in steps), or stayed bigger than asked (its smallest size): its own size, no zoom
+        if (o.p->resizeEditor(nw, nh) && nw >= w - tw && nh >= h - th) {
+            for (NSView* v in o.host.subviews) [v setFrame:NSMakeRect(0, 0, nw, nh)];
+            o.zoom = 1; applySize(o, nw, nh);
+            NSSize sz = o.win.contentView.frame.size; w = (int)sz.width; h = (int)sz.height;
+            return true;
+        }
+        int bw = ow, bh = oh;   // it did not follow: back to the size it had, and zoom from now on
+        if (o.p->resizeEditor(bw, bh)) { vw = bw; vh = bh; for (NSView* v in o.host.subviews) [v setFrame:NSMakeRect(0, 0, bw, bh)]; }
+        o.zoomMode = true;
+    }
+    o.zoomMode = true;
+    if (vw < 1 || vh < 1) { err = "the plug-in has no size"; return false; }
+    // the side the grip moved more decides the zoom (a sideways drag zooms as much as a downward one)
+    const double z0 = o.zoom > 0 ? o.zoom : 1, zw = (double)w / vw, zh = (double)h / vh;
+    double z = std::fabs(zw - z0) >= std::fabs(zh - z0) ? zw : zh;
+    if (std::fabs(z - 1) < 0.03) z = 1;   // a pixel or two off: no zoom (sharp)
+    o.zoom = std::max(0.5, std::min(3.0, z));
+    applySize(o, vw, vh);
+    NSSize sz = o.win.contentView.frame.size; w = (int)sz.width; h = (int)sz.height;
     return true;
 }
 
+// task VPW: every open plug-in can be made bigger or smaller (its own resize, or the zoom)
 bool plugUiCanResize(const std::string& key) {
     auto it = gOpen.find(key);
-    return it != gOpen.end() && it->second.p && it->second.p->editorCanResize();
+    return it != gOpen.end() && it->second.p && it->second.host;
 }
 
 int plugUiApp(bool shown) {
