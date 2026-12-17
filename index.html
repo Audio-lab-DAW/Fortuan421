@@ -9377,7 +9377,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.720',BUILD='17 December 2026';
+const VERSION='1.721',BUILD='17 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -80915,8 +80915,9 @@ body.fxmin #fxin .mdin .mslot .mscope{display:none}`;document.head.appendChild(s
    With 421Thalamus playing, the dot/line follows the engine's report (VE_HOOKS.rep) when it has the parameter.
    Cost: no loop, timer, canvas, observer or layout read of its own; the overlay is painted only when modTick repaints the control (value
    changed), as before. Switch: UI.mrnOff=true = old behaviour (the control itself moves).
-   Ilja 17 Dec 01:04: the moving part was hard to see: line now 4 px bright colour between dark edges, dot bigger with a dark rim, band and ring brighter (still see-through). ===== */
+   Ilja 17 Dec 01:18: slider strip moved OUTSIDE the bar and drawn like the dial ring (see mrnDraw). Ilja 17 Dec 01:04: the moving part was hard to see: line now 4 px bright colour between dark edges, dot bigger with a dark rim, band and ring brighter (still see-through). ===== */
 const MRN={by:new Map(),t:0,dr:null,pid:new Map()};
+const MRN_ANC=(()=>{try{return CSS.supports('anchor-name','--x')&&CSS.supports('anchor-scope','--x')}catch(e){return false}})();
 const MRN_TR={vb:['.vt',3,1],cs:['.cr',7,0],fd:['.ft',4.5,0],tv:['.tvt',0,1],hb:[null,0,0]};/* track element, inset px, vertical */
 function mrnOff(){try{return UI.mrnOff===true}catch(e){return true}}
 /* the reach of one modulator, before the route's depth: [low, high] of what modVal returns */
@@ -80945,10 +80946,12 @@ function mrnDraw(el,C,E,b,v){const lo=clamp(b+E.lo,0,1),hi=clamp(b+E.hi,0,1),H=m
   if(C.kind==='kn'){const sv=el.querySelector('svg');if(!sv)return;let R=sv.querySelector('.mrnR');if(!R){sv.insertAdjacentHTML('beforeend','<path class="mrnR"/><circle class="mrnV" r="2.5"/><circle class="mrnH" r="2.7"><title>Drag: how far the modulation reaches · double-click: flip</title></circle>');R=sv.querySelector('.mrnR')}
     const A=n=>-135+270*n,RR=16.6;R.setAttribute('d',mrnArc(A(lo),A(hi),RR));const[vx,vy]=kp(A(v),RR),[hx,hy]=kp(A(h),RR),V=sv.querySelector('.mrnV'),HH=sv.querySelector('.mrnH');
     V.setAttribute('cx',vx.toFixed(2));V.setAttribute('cy',vy.toFixed(2));HH.setAttribute('cx',hx.toFixed(2));HH.setAttribute('cy',hy.toFixed(2));return}
-  const T=MRN_TR[C.kind],tr=T[0]?el.querySelector(T[0]):el;if(!tr)return;let O=tr.querySelector(':scope>.mrnO');
-  if(!O){tr.insertAdjacentHTML('beforeend',`<i class="mrnO ${T[2]?'v':'h'}" style="--mi:${T[1]}px"><s></s><b></b><a title="Drag: how far the modulation reaches · double-click: flip"></a></i>`);O=tr.querySelector(':scope>.mrnO')}
-  O.style.setProperty('--ma',lo.toFixed(4));O.style.setProperty('--mb',hi.toFixed(4));O.style.setProperty('--mv',v.toFixed(4));O.style.setProperty('--mh',h.toFixed(4));O.classList.toggle('near',Math.abs(h-b)<.07)/* on top of the main handle: the main handle wins (Cmd/Ctrl-drag sets the depth) */}
-function mrnClear(el){el._mrnO=false;el._mrnK='';el.classList.remove('mrnOn');for(const x of el.querySelectorAll('.mrnO,.mrnR,.mrnV,.mrnH'))x.remove()}
+  /* Ilja 17 Dec 01:18: outside the bar, drawn like the dial's ring: a strip beside the track (CSS anchor positioning on the track,
+     so no layout read), range in the ring's colour, the moving value as the same light dot, the depth notch as the same ring dot */
+  const T=MRN_TR[C.kind],tr=T[0]?el.querySelector(T[0]):el;if(!tr)return;const out=MRN_ANC&&tr!==el,host=out?el:tr;let O=host.querySelector(':scope>.mrnO');
+  if(!O){if(out)tr.classList.add('mrnAn');host.insertAdjacentHTML('beforeend',`<i class="mrnO ${T[2]?'v':'h'} ${out?'out':'in'}" style="--mi:${T[1]}px"><s></s><b></b><a title="Drag: how far the modulation reaches · double-click: flip"></a></i>`);O=host.querySelector(':scope>.mrnO')}
+  O.style.setProperty('--ma',lo.toFixed(4));O.style.setProperty('--mb',hi.toFixed(4));O.style.setProperty('--mv',v.toFixed(4));O.style.setProperty('--mh',h.toFixed(4));O.classList.toggle('near',!O.classList.contains('out')&&Math.abs(h-b)<.07)/* on top of the main handle: the main handle wins (Cmd/Ctrl-drag sets the depth) */}
+function mrnClear(el){el._mrnO=false;el._mrnK='';el.classList.remove('mrnOn');for(const x of el.querySelectorAll('.mrnO,.mrnR,.mrnV,.mrnH'))x.remove();for(const x of el.querySelectorAll('.mrnAn'))x.classList.remove('mrnAn')}
 /* modTick: unchanged, then the index for the paint */
 {const _mt=modTick;modTick=function(now){const r=_mt.apply(this,arguments);try{if(!mrnOff())mrnBuild()}catch(e){if(!mrnBuild._e){mrnBuild._e=1;console.warn('task MRN',e)}}return r}}
 /* paint: a modulated control shows its base, the overlay shows the modulation */
@@ -80980,22 +80983,24 @@ window.addEventListener('dblclick',e=>{if(mrnOff())return;const h=e.target.close
 .kn svg .mrnV{fill:color-mix(in srgb,var(--mrnC) 45%,#fff);stroke:rgba(0,0,0,.75);stroke-width:1.1;pointer-events:none}
 .kn svg .mrnH{fill:#0d0f14;stroke:var(--mrnC);stroke-width:1.3;cursor:ns-resize;pointer-events:all;opacity:.75}
 .kn:hover svg .mrnH,.kn.mrnDr svg .mrnH{opacity:1;fill:var(--mrnC)}
-.mrnO{position:absolute;inset:0;pointer-events:none;z-index:3;--ma:0;--mb:0;--mv:0;--mh:0}
+.mrnO{position:absolute;pointer-events:none;z-index:3;--ma:0;--mb:0;--mv:0;--mh:0;--mL:color-mix(in srgb,var(--mrnC) 80%,#fff)}
+[data-c].mrnOn{anchor-scope:--mrnT}[data-c].mrnOn:not(.kn){position:relative}.mrnAn{anchor-name:--mrnT}
+.mrnO.v.out{position-anchor:--mrnT;top:anchor(top);bottom:anchor(bottom);left:calc(anchor(right) + 2px);width:8px}
+.mrnO.h.out{position-anchor:--mrnT;left:anchor(left);right:anchor(right);top:calc(anchor(bottom) + 2px);height:8px}
+.mrnO.v.in{top:0;bottom:0;right:0;width:8px}.mrnO.h.in{left:0;right:0;bottom:0;height:8px}
 .mrnO>s,.mrnO>b,.mrnO>a{position:absolute;display:block;text-decoration:none}
-.mrnO>s{background:color-mix(in srgb,var(--mrnC) 85%,#fff);opacity:.42}
-.mrnO>b{--mrnL:color-mix(in srgb,var(--mrnC) 75%,#fff)}
-.mrnO>a{pointer-events:auto;opacity:.75}
+.mrnO>s{background:var(--mL);opacity:.62;border-radius:2px}
+.mrnO>b{width:5px;height:5px;border-radius:50%;background:color-mix(in srgb,var(--mrnC) 45%,#fff);border:1.2px solid rgba(0,0,0,.75)}
+.mrnO>a{pointer-events:auto;width:12px;height:12px}
+.mrnO>a::after{content:'';position:absolute;left:2px;top:2px;width:5px;height:5px;border-radius:50%;background:#0d0f14;border:1.4px solid var(--mrnC);opacity:.8}
+[data-c]:hover .mrnO>a::after,.mrnDr .mrnO>a::after{opacity:1;background:var(--mrnC)}
 .mrnO.near>a{pointer-events:none;opacity:.4}
-.mrnO>a::after{content:'';position:absolute;background:var(--mrnC);border-radius:1px}
-[data-c]:hover .mrnO>a,.mrnDr .mrnO>a{opacity:1}
-.mrnO.v>s{left:0;right:0;bottom:calc(var(--mi) + (100% - 2*var(--mi)) * var(--ma));height:calc((100% - 2*var(--mi)) * (var(--mb) - var(--ma)))}
-.mrnO.v>b{left:0;right:0;height:8px;margin-bottom:-4px;background:linear-gradient(rgba(0,0,0,.75) 0 2px,var(--mrnL) 2px 6px,rgba(0,0,0,.75) 6px);bottom:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mv))}
-.mrnO.v>a{left:0;right:0;height:9px;margin-bottom:-4.5px;bottom:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mh));cursor:ns-resize}
-.mrnO.v>a::after{left:2px;right:2px;top:3px;height:3px}
-.mrnO.h>s{top:0;bottom:0;left:calc(var(--mi) + (100% - 2*var(--mi)) * var(--ma));width:calc((100% - 2*var(--mi)) * (var(--mb) - var(--ma)))}
-.mrnO.h>b{top:0;bottom:0;width:8px;margin-left:-4px;background:linear-gradient(90deg,rgba(0,0,0,.75) 0 2px,var(--mrnL) 2px 6px,rgba(0,0,0,.75) 6px);left:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mv))}
-.mrnO.h>a{top:-4px;bottom:-4px;width:9px;margin-left:-4.5px;left:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mh));cursor:ew-resize}
-.mrnO.h>a::after{top:2px;bottom:2px;left:3px;width:3px}
+.mrnO.v>s{left:2.5px;width:3px;bottom:calc(var(--mi) + (100% - 2*var(--mi)) * var(--ma));height:calc((100% - 2*var(--mi)) * (var(--mb) - var(--ma)))}
+.mrnO.v>b{left:-0.2px;bottom:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mv));margin-bottom:-3.7px}
+.mrnO.v>a{left:-2px;bottom:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mh));margin-bottom:-6px;cursor:ns-resize}
+.mrnO.h>s{top:2.5px;height:3px;left:calc(var(--mi) + (100% - 2*var(--mi)) * var(--ma));width:calc((100% - 2*var(--mi)) * (var(--mb) - var(--ma)))}
+.mrnO.h>b{top:-0.2px;left:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mv));margin-left:-3.7px}
+.mrnO.h>a{top:-2px;left:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mh));margin-left:-6px;cursor:ew-resize}
 [data-mrn-d]::after{content:attr(data-mrn-d);position:absolute;left:50%;top:-14px;transform:translateX(-50%);font:600 10px/12px var(--ffu);color:var(--mrnC);pointer-events:none;white-space:nowrap}`;document.head.appendChild(st)})();
 try{window.MRN_HOOKS={stat:()=>({targets:MRN.by.size,age:Math.round(performance.now()-MRN.t)}),build:mrnBuild}}catch(e){}
 /* ===== end task MRN ===== */

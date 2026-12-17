@@ -18,3 +18,4 @@ v1.539 Map wave: thin lighter lines that repeated across the wave body (and scro
 1.718: Warp: "warping…" shows only while a warp is really rendering; warped clips show faint marker lines; a warp render that fails or hangs is retried, so an applied warp no longer looks or plays unwarped after closing the warp view.
 1.719: Modulation on knobs and sliders is easier to see: a brighter, thicker moving line/dot with dark edges and a clearer range band.
 1.720: LFO, Random and Steps modulators keep their wave through late frames (opening or switching tracks): missed moments are worked out at their own time, Free ones no longer lose time; the wave picture is on a real time axis.
+1.721: Slider modulation now sits outside the bar as a strip beside it, drawn like the dial's ring (range, moving dot, depth notch).
