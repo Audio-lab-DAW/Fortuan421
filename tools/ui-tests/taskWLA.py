@@ -56,6 +56,11 @@ with sync_playwright() as p:
   ck('a reply that throws in warpDone closes the job',ev("!WARPQ.jobs.has(warpKey(__c[0]))&&WLA.fail.get(warpKey(__c[0]))===2"))
   ev("(()=>{const c=__c[0],k=warpKey(c);WARPBUF.delete(k)})()");pg.wait_for_timeout(2500)
   ck('after two failures: rendered with the plain renderer under the real key',ev("WARPBUF.has(warpKey(__c[0]))&&!WARPQ.jobs.size"))
+  # a worker whose code cannot run (Ilja 17 Dec 01:55: no render ever came back): started again without the Complex core, the clip renders
+  ev("(()=>{window.__src=WSE.src;try{WARPQ.w&&WARPQ.w.terminate()}catch(e){}WARPQ.w=null;WARPQ.jobs.clear();WLA.t0.clear();WSE.src='this is ( not javascript';const c=__c[1];c.warp.pts[1].b+=.25;changed(false)})()")
+  pg.wait_for_timeout(4000)
+  ck('broken worker code: restarted without the Complex core and the clip renders',ev("WLA.noCore===1&&WARPBUF.has(warpKey(__c[1]))&&!WLA_HOOKS.show(__c[1])"))
+  errs[:]=[e for e in errs if 'not javascript' not in e and 'Unexpected' not in e]
   ck('no page errors',not errs)
   if errs: print(errs[:3])
   if shot: pg.screenshot(path=shot+'.png')

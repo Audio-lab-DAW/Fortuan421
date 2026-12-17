@@ -9377,7 +9377,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.722',BUILD='17 December 2026';
+const VERSION='1.723',BUILD='17 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -72135,7 +72135,7 @@ function wlaFail(key,cid,why){const n=(WLA.fail.get(key)||0)+1;WLA.fail.set(key,
 {const _wd=warpDone;warpDone=function(e){const d=e&&e.data;WLA.rep=performance.now();if(!wlaOn()||!d||d.t==='ons')return _wd.apply(this,arguments);
   const rk=WLA.alias.get(d.id);if(rk!=null){WLA.alias.delete(d.id);if(WARPQ.jobs.get(d.key)===d.id)WARPQ.jobs.delete(d.key);WARPQ.jobs.set(rk,d.id);d.key=rk}WLA.t0.delete(d.id);
   if(d.fail||!d.out||!d.out.length||!d.out[0]||!d.out[0].length){wlaClean(d.id,d.key);wlaFail(d.key,d.cid,d.err||'no audio');return}
-  try{const r=_wd.apply(this,arguments);WLA.fail.delete(d.key);return r}catch(er){console.error('Fortuan warp reply',er);wlaClean(d.id,d.key);wlaFail(d.key,d.cid,String(er&&er.message||er))}}}
+  try{const r=_wd.apply(this,arguments);WLA.fail.delete(d.key);WLA.okR=1;return r}catch(er){console.error('Fortuan warp reply',er);wlaClean(d.id,d.key);wlaFail(d.key,d.cid,String(er&&er.message||er))}}}
 /* every render start is timed; a key that failed twice renders with the plain renderer (no stretch core, no part splice) */
 {const _r=warpRun;warpRun=function(c){if(!wlaOn()||!c||!c.warp||!c.warp.on||c.notes)return _r.apply(this,arguments);const k=warpKey(c);if(WARPBUF.has(k)||WARPQ.jobs.has(k))return _r.apply(this,arguments);
   const n=WLA.fail.get(k)||0;if(n>=4)return;/* gave up on these markers: the next edit tries again */const s0=WARPQ.seq;let r;
@@ -72143,11 +72143,21 @@ function wlaFail(key,cid,why){const n=(WLA.fail.get(key)||0)+1;WLA.fail.set(key,
     if(WARPQ.seq!==s0){const id=WARPQ.seq;for(const[kk,v]of WARPQ.jobs)if(v===id&&kk!==k){WARPQ.jobs.delete(kk);WARPQ.jobs.set(k,id);WLA.alias.set(id,k);break}if(!WLA.warned.has(c.id)){WLA.warned.add(c.id);toast('The warp of '+(c.name||'this clip')+' did not render in its mode, so it plays with the Smooth renderer for now.')}}}
   else r=_r.apply(this,arguments);
   if(WARPQ.seq!==s0)WLA.t0.set(WARPQ.seq,{t:performance.now(),k,cid:c.id});return r}}
+/* v1.723 (Ilja 17 Dec 01:55: renders never finished at all on his Mac, every warped clip stuck on "warping…", the view showing only the drag
+   picture): the worker carries the Complex stretch core (#wseCore) in its own code. If that worker cannot start or throws outside a job, or
+   stops answering twice, it is started again WITHOUT the core: Complex then falls back to the plain renderer, which every browser runs.
+   The reason is written to the console ('Fortuan warp worker') so a report shows it. */
+function wlaReset(why){try{if(WARPQ.w)WARPQ.w.terminate()}catch(e){}WARPQ.w=null;for(const[id,j]of [...WLA.t0])wlaClean(id,j.k);for(const[k,id]of [...WARPQ.jobs])wlaClean(id,k);WARPQ.jobs.clear();
+  for(const[b,o]of [...WRPON])if(o==='p')WRPON.delete(b);if(typeof WFX==='object'){WFX.run.clear();WFX.wait.clear()}console.warn('Fortuan warp worker restarted: '+why)}
+function wlaNoCore(why){if(WLA.noCore)return;WLA.noCore=1;WSE.src='';console.error('Fortuan warp worker: started without the Complex core ('+why+')');try{toast('Complex warping could not start here, so warped clips use the Smooth renderer for now. Everything else works.')}catch(e){}}
+{const _w=warpWorker;warpWorker=function(){const had=!!WARPQ.w,w=_w.apply(this,arguments);if(!had&&w&&wlaOn()&&!w._wla){w._wla=1;
+  w.addEventListener('error',e=>{try{e.preventDefault()}catch(x){}const m=String(e&&e.message||'error');console.error('Fortuan warp worker error: '+m+(e&&e.lineno?' (line '+e.lineno+')':''));if(WARPQ.w!==w)return;
+    if(!WLA.noCore)wlaNoCore(m);wlaReset(m);WLA.lost++;try{warpSync(true)}catch(x){}});
+  w.addEventListener('messageerror',()=>console.error('Fortuan warp worker: a reply could not be read'))}return w}}
 /* the once-a-second warp check also drops renders that never answered and starts the worker again */
 function wlaWatch(){if(!wlaOn()||!WLA.t0.size)return;const now=performance.now();let lost=null;for(const j of WLA.t0.values())if(!lost||j.t<lost.t)lost=j;/* v1.722: the worker works its queue one job at a time, so only "no answer at all" counts: time since the oldest open job was sent or since the last answer, whichever is later */
-  if(!lost||now-Math.max(lost.t,WLA.rep||0)<=wlaLimit(lost.cid))return;
-  WLA.lost++;try{if(WARPQ.w)WARPQ.w.terminate()}catch(e){}WARPQ.w=null;for(const[id,j]of [...WLA.t0])wlaClean(id,j.k);for(const[k,id]of [...WARPQ.jobs])wlaClean(id,k);WARPQ.jobs.clear();
-  for(const[b,o]of [...WRPON])if(o==='p')WRPON.delete(b)/* hit searches that were in the stopped worker */;if(typeof WFX==='object'){WFX.run.clear();WFX.wait.clear()}
+  const lim=WLA.okR||UI.wlaMs>0?wlaLimit(lost.cid):Math.min(wlaLimit(lost.cid),10000)/* no render has come back from this worker yet: 10 s */;if(!lost||now-Math.max(lost.t,WLA.rep||0)<=lim)return;
+  WLA.lost++;wlaReset('no answer');if(WLA.lost>=2||!WLA.okR)wlaNoCore(WLA.okR?'no answer twice':'no render ever came back');
   wlaFail(lost.k,lost.cid,'no answer after '+Math.round((now-lost.t)/1000)+' s');try{warpSync(true)}catch(e){}}
 {const _s=warpSync;warpSync=function(){try{wlaWatch()}catch(e){console.error('Fortuan warp watch',e)}return _s.apply(this,arguments)}}
 /* drawing a warped clip whose render is not back yet: its markers laid over the source wave (task WZ's drag picture), one per clip */
