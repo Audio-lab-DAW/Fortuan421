@@ -5917,7 +5917,7 @@ function addBuf(buf){const id=rid();BUFS.set(id,{buf,peaks:peaks(buf)});bufStore
 /* ---------- warp: pitch-preserving time map for audio clips ----------
    c.warp = {on, pts:[{s, b}]}: s = seconds into the source file, b = beats from the source start.
    The map is piecewise linear. A clip with warp on plays a rendered copy (WARPBUF) whose time axis is beats. */
-const WARPBUF=new Map(),WARPQ={w:null,jobs:new Map(),seq:0},WARPT=new Map();
+const WARPBUF=new Map(),WARPQ={w:null,jobs:new Map(),seq:0},WARPT=new Map();const WARPTK=new Map();/* task WNL: clip id -> warp key its WARPT wait was started for */
 /* task WRP: WRPON = hit times per source buffer (from the warp worker), WRPLAST = a clip's last finished render, shown and played while the next one is made */
 const WRPON=new Map(),WRPLAST=new Map(),WRPDR=new Map()/* task WRP2: drum score per source buffer */;
 // Warp render: pitch-preserving time-map of an audio clip.
@@ -6097,7 +6097,8 @@ function warpRun(c){const B=BUFS.get(c.buf);if(!B||!c.warp||!c.warp.on)return;if
   warpWorker().postMessage({o,id,key:k,cid:c.id,buf:c.buf,mode:c.warp.mode==='cx'&&!wseOn()?'':c.warp.mode||'',q:c.warp.q||'',chs,sr:B.buf.sampleRate,pts:sp,part:!!pr,beats:c.warp.pts[c.warp.pts.length-1].b},chs.map(a=>a.buffer))}
 /* Queue a render for every warped clip whose render is missing. force=true restarts the wait after an edit (so a drag renders once it stops). */
 function warpSync(force){if(!S||!S.tracks)return;for(const t of S.tracks)for(const c of t.clips){if(c.notes||!c.warp||!c.warp.on)continue;if(typeof WFX==='object'&&UI.wfxX!==false&&!wfxBusy(c))wrpNorm(c);const k=warpKey(c);if(WARPBUF.has(k)||WARPQ.jobs.has(k))continue;if(WARPT.has(c.id)&&!force)continue;
-  clearTimeout(WARPT.get(c.id));WARPT.set(c.id,setTimeout(()=>{WARPT.delete(c.id);if(c.warp&&c.warp.on)warpRun(c)},250))}}
+  if(WARPT.has(c.id)&&WARPTK.get(c.id)===k&&UI.wnlX!==false)continue;/* task WNL: the markers did not change since the wait started: let it run out (a modulator or automation calling changed() every frame restarted it forever, so nothing ever rendered) */
+  clearTimeout(WARPT.get(c.id));WARPTK.set(c.id,k);WARPT.set(c.id,setTimeout(()=>{WARPT.delete(c.id);WARPTK.delete(c.id);if(c.warp&&c.warp.on)warpRun(c)},250))}}
 setInterval(()=>{warpSync(false);if(typeof WFX==='object')wfxFlush()},1000);
 function warpDone(e){const d=e.data;if(d.t==='ons'){WRPON.set(d.buf,d.ons);if(d.dr!=null)WRPDR.set(d.buf,d.dr);dirty=true;warpSync(true);if(typeof WFX==='object')wfxFlush();return}const pm=typeof WFX==='object'?WFX.pm.get(d.id):null;if(pm)WFX.pm.delete(d.id);if(d.ons&&d.buf&&!(pm&&pm.W))WRPON.set(d.buf,d.ons);if(WARPQ.jobs.get(d.key)===d.id)WARPQ.jobs.delete(d.key);if(typeof WFX==='object')wfxDone(d);ensureCtx();
   let ab;if(pm&&pm.W)ab=wfxSplice(pm,d.out,d.sr);else{ab=ctx.createBuffer(d.out.length,d.out[0].length,d.sr);d.out.forEach((a,i)=>ab.copyToChannel(a,i))}
@@ -7008,7 +7009,7 @@ function drawClip(g,t,c,G,w){
     else{miniWave(g,c,G.x,G.by+2,G.w,G.bh-4,ink,0,w);g.fillStyle=shade(col,-.4);g.fillRect(G.x,G.by+G.bh/2,G.w,1)}}
   else{scClip(g,G);g.fillStyle=txt;g.font='11px Inter,system-ui,sans-serif';g.fillText('Audio not loaded: drop the file again',lx,G.by+G.bh/2+4)}
   if(c.warp&&c.warp.on&&!c.notes&&G.bh>=24&&!(typeof wqHide==='function'&&wqHide(c))/* task WQ */){const yb=G.y+G.h-7,P=c.warp.pts;g.save();if(UI.swX===false){g.fillStyle='rgba(8,9,12,.42)';g.fillRect(G.x,G.y+G.h-13,G.w,13)}/* task SWV: no dark strip, no ticks */
-    if(typeof wlaShow==='function'?wlaShow(c):!WARPBUF.has(warpKey(c))){g.fillStyle='#ffd27a';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('warping…',lx,G.y+G.h-4)}
+    /* task WNL (Ilja 17 Dec 02:19): no "warping…" label on clips any more */
     if(UI.swX===false&&UI.wrpX!==false&&(c.id===selC||c.id===hovC)&&!document.body.classList.contains('fxmin')&&!document.body.classList.contains('lvmL')){const O=wrpOns(c);if(O&&O.length){g.fillStyle='rgba(255,255,255,.38)';let j=1;for(const o of O){while(j<P.length-1&&P[j].s<o)j++;const a=P[j-1],z=P[j],bb=a.b+(z.b-a.b)*(o-a.s)/Math.max(1e-9,z.s-a.s),tx=G.x+(bb-c.off)*V.ppb;if(tx<G.x||tx>G.x+G.w)continue;if(Math.abs(tx-(G.x+(a.b-c.off)*V.ppb))<4||Math.abs(tx-(G.x+(z.b-c.off)*V.ppb))<4)continue;g.fillRect(Math.round(tx),yb-4,1,8)}}}
     if(c.warp.mode&&G.w>90){g.fillStyle='rgba(255,210,122,.8)';g.font='600 9px Inter,system-ui,sans-serif';g.textAlign='right';g.fillText(wseLabel(c),G.x+G.w-6,G.y+G.h-4);g.textAlign='left'}
     if(!(WZ.on&&(WZ.c===c||c._of===WZ.c)))for(let i=1;i<P.length-1;i++){const mx=Math.round(G.x+(P[i].b-c.off)*V.ppb);if(mx<G.x||mx>G.x+G.w)continue;if(UI.swX===false){g.fillStyle='rgba(220,224,232,.16)';g.fillRect(mx,G.by,1,G.y+G.h-G.by);g.fillStyle='rgba(220,224,232,.5)';g.fillRect(mx-.5,yb-4,2,8)}else{const hl=1/lfDev(g);g.fillStyle=UI.wlaX===false?'rgba(220,224,232,.1)':'rgba(236,240,248,.3)';g.fillRect(Math.round(mx/hl)*hl,G.by,hl,G.y+G.h-G.by)}}/* task WZ, task SWV: hairline; task WLA: a little stronger */
@@ -9377,7 +9378,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.723',BUILD='17 December 2026';
+const VERSION='1.724',BUILD='17 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -71381,7 +71382,7 @@ function wqDeco(g){const c=WZ.c,i=wzTrackOf(c);if(i<0)return;const G=clipGeom(i,
   if(P){wzSelClean(c);for(let k=1;k<P.length-1;k++){const x=xb(og+P[k].b),sl=WZ.sel.has(P[k]),hot=mv?mv.has(P[k]):(!act&&WQ.near===k),w=hot||sl?1.5:1;
       g.fillStyle=hot?WZY:sl?'#ffffff':'rgba(255,255,255,.34)';g.fillRect(x-w/2,ty,w,bot-ty);if(hot||sl){rr(g,x-5,ty,10,13,3);g.fill()}}
     if(mv){g.font='600 10px Inter, Arial, sans-serif';g.textAlign='center';const spb=60/(S.bpm||120);for(let k=1;k<P.length;k++){if(!(mv.has(P[k-1])||mv.has(P[k])))continue;const a=P[k-1],z=P[k],x0=xb(og+a.b),x1=xb(og+z.b);if(x1-x0<44)continue;const r=(z.s-a.s)/Math.max(1e-9,(z.b-a.b)*spb);if(Math.abs(r-1)<.005)continue;g.fillStyle='rgba(255,227,154,.9)';g.fillText(Math.round(r*100)+'%',(x0+x1)/2,ty+32)}g.textAlign='start'}
-    if(typeof wlaShow==='function'?wlaShow(c):!WARPBUF.has(warpKey(c))){g.fillStyle='rgba(255,255,255,.6)';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('warping…',Math.max(G.x,WZ.xa)+6,bot-5)}
+    /* task WNL: no "warping…" label in the warp view either */
     const k=WZ.sl?WZ.sl.k:WZ.hv;if(k!=null&&k>=0&&k<P.length-1)wzSlDraw(g,P,k,xb,og,ty+12,by)}
   g.restore();if(WZ.box){const B=WZ.box,x0=Math.min(B.x0,B.x1),x1=Math.max(B.x0,B.x1);g.save();g.fillStyle='rgba(255,255,255,.08)';g.fillRect(x0,G.y,x1-x0,G.h);g.strokeStyle='rgba(255,255,255,.75)';g.setLineDash([4,3]);g.lineWidth=1;g.strokeRect(x0+.5,G.y+.5,x1-x0-1,G.h-1);g.restore()}WZ.G=G}
 {const _d=wzDeco;wzDeco=function(g){return wqOk()?wqDeco(g):_d(g)}}
