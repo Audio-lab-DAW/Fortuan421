@@ -9378,7 +9378,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.726',BUILD='17 December 2026';
+const VERSION='1.727',BUILD='17 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -41065,7 +41065,7 @@ function krwLamp(k,row,vrow,sp2){if(!k.querySelector(':scope>svg'))return;const 
    RR=row&&row.isConnected?yy(row):null,RV=vrow&&vrow.isConnected?yy(vrow):RR,two=!!sp2,
    t0=sp?sp.offsetTop+sp.offsetHeight:0,t1=op?op.offsetTop:k.offsetHeight,txt=(e,pw)=>{const w=Math.min(e.offsetWidth,W-4,(e.textContent||'').trim().length*pw+4);return[(W-w)/2,e.offsetTop+2,w,e.offsetHeight-4]};
   /* the arc: the round area between the label and the value; its strength is the dial's value */
-  const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const d=Math.max(8,t1-t0-2);krwBox(a,(W-d)/2,(t0+t1-d)/2-5,d,d)}/* task KRD: the dial sits high in its screen, its light favours the top wall */
+  const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const d=Math.max(8,t1-t0-2);krwBox(a,(W-d)/2,(t0+t1-d)/2-5,d/3,d);const b2=krwMk(k,'krwLb',row);if(!b2.dataset.lspLive)b2.dataset.lspLive='krw'+(++KRW.n);krwBox(b2,(W+d)/2-d/3,(t0+t1-d)/2-5,d/3,d)}/* task KRE 5: two half lamps, the light leans to the side the arc is on *//* task KRD: the dial sits high in its screen, its light favours the top wall */
   /* split: the label is ink on the panel, outside the screens: no lamp of its own and no reflection */
   if(two&&sp){const l=k.querySelector(':scope>i.krwLt');if(l)l.remove();sp.style.clipPath=''}
   if(!two&&sp&&sp.offsetHeight>5){const l=krwMk(k,'krwLt',row),cs=krwCs(sp);l.dataset.lspPow='.17';l.style.background=cs.color;krwBox(l,...txt(sp,5.4));
@@ -41094,14 +41094,14 @@ function krwLamp(k,row,vrow,sp2){if(!k.querySelector(':scope>svg'))return;const 
    if(side){v.dataset.krwS=side;v.style.clipPath=cut}else if(v.dataset.krwS){delete v.dataset.krwS;v.style.clipPath=''}}
   k._krwC=krwCs(k).getPropertyValue('--c').trim()||'#ff9d2e';k._krwS=-1;krwLv(k)}
 /* how bright the arc's light is for a value: a steep curve (Ilja: at half much darker, at full clearly the brightest) */
-function krwLv(k){const l=k.querySelector(':scope>i.krwLa');if(!l)return;const off=!!(k.closest&&k.closest('.dev.off')),s=off?0:(k._krw==null?0:k._krw);if(k._krwS===s&&k._krwOf===off)return;k._krwS=s;k._krwOf=off;
+function krwLv(k){const l=k.querySelector(':scope>i.krwLa');if(!l)return;const off=!!(k.closest&&k.closest('.dev.off')),s=off?0:(k._krw==null?0:k._krw);const sa=off?0:(k._krwA||0),sb=off?0:(k._krwB||0);if(k._krwS===s&&k._krwOf===off&&k._krwSa===sa&&k._krwSb===sb)return;k._krwS=s;k._krwOf=off;k._krwSa=sa;k._krwSb=sb;
   let lay=KRW.lay;if(!lay||!lay.isConnected)lay=KRW.lay=document.querySelector('#fxin>.lspL');if(!lay)return;const v=s/KRW.steps;
-  lay.style.setProperty('--lv-'+l.dataset.lspLive+'C','color-mix(in srgb,'+k._krwC+' '+Math.round(62*v*v)+'%,transparent)'/* task KRE 3: 35 % more see-through */);
+  {const wa=sa/KRW.steps,wb=sb/KRW.steps,l2=k.querySelector(':scope>i.krwLb'),c=(w)=>'color-mix(in srgb,'+k._krwC+' '+Math.round(62*w*w)+'%,transparent)'/* task KRE 3: 35 % more see-through */;lay.style.setProperty('--lv-'+l.dataset.lspLive+'C',c(wa));if(l2&&l2.dataset.lspLive)lay.style.setProperty('--lv-'+l2.dataset.lspLive+'C',c(wb))}
   /* task KRD: the figures give a little light already (35 %), more as the value grows (100 % at full); none when the device is off */
   const o=k.querySelector(':scope>i.krwLo');if(o&&o.dataset.lspLive)lay.style.setProperty('--lv-'+o.dataset.lspLive+'C',off?'transparent':'color-mix(in srgb,color-mix(in srgb,#fff '+Math.round(100*v)+'%,#9aa0ad) '+Math.round(45+15*v)+'%,transparent)'/* task KRE: grey at rest, white as the value grows (light engine lamp) */)}
 function krwOffSync(d){try{for(const k of d.querySelectorAll('.kn'))if(k._krwC){k._krwS=-1;krwLv(k)}}catch(e){}}
 function krwMirror(k){const m=k._krwM,o=k._krwO;if(!m||!o)return;const h=o.innerHTML;if(m._h!==h){m._h=h;m.innerHTML=h}}
-function krwHk(el,n,C){if(el._krwM)krwMirror(el);const a=C&&C.spec&&C.spec.bi?Math.abs(n-.5)*2:n,s=Math.round(Math.max(0,Math.min(1,a))*KRW.steps);if(el._krw===s)return;el._krw=s;if(el._krwC)krwLv(el)}
+function krwHk(el,n,C){if(el._krwM)krwMirror(el);const a=C&&C.spec&&C.spec.bi?Math.abs(n-.5)*2:n,s=Math.round(Math.max(0,Math.min(1,a))*KRW.steps);/* task KRE 5: the arc's left and right parts (angle from the top, 135 deg each side) light the left and right half lamps, in steps */const bi=C&&C.spec&&C.spec.bi,ag=-135+270*n,aL=bi?Math.max(0,-ag):Math.min(ag,0)+135,aR=bi?Math.max(0,ag):Math.max(ag,0),sl=Math.round(Math.max(0,Math.min(1,aL/135))*KRW.steps),sr=Math.round(Math.max(0,Math.min(1,aR/135))*KRW.steps);if(el._krw===s&&el._krwA===sl&&el._krwB===sr)return;el._krw=s;el._krwA=sl;el._krwB=sr;if(el._krwC)krwLv(el)}
 window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!v;KRW.sig='';krwScan()},state:()=>({sig:KRW.sig,rows:document.querySelectorAll('#fxin .krwR').length})};
 {const _rf=renderFx;renderFx=function(){const r=_rf.apply(this,arguments);krwSoon();return r}}
 {const st=document.createElement('style');st.id='krwCss';const W='html body:not(.krwOff) #fxin',C='color-mix(in srgb,var(--c,#ff9d2e) ';
@@ -41132,7 +41132,7 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!
   /* split (Ilja 00:47): the value steps down so both screens have room round what they show and a strip of panel between them; the label is printed ink */
   W+' .krwP>.kn.krw2>output{margin-top:2px;transform:translateY(var(--krwV,0px))}'+W+' .krwP>.kn.krw2>svg{transform:translateY(var(--krwY,0px)) scale(var(--krwS,1))}'+W+' .krwP>.kn.krw2>span{transform:translateY(var(--krwL,0px))}'+W+' .krwP>.kn>span.krwLs{font-size:85%!important}'+W+' .krwP>.kn>span.krwL2{font-size:72%!important}'+W+' .krwP>.kn.krw2>span{-webkit-box-reflect:none!important}'+
   W+' .krwP>.kn:not(.krw2)>span{-webkit-box-reflect:above var(--krwRd,0px) linear-gradient(rgba(0,0,0,.32),rgba(0,0,0,.32) var(--krwRp,4px),rgba(0,0,0,.08) calc(var(--krwRp,4px) + 4px),transparent calc(var(--krwRp,4px) + 4px))}'+
-  W+' .krwP>.kn>i.krwLp{position:absolute;pointer-events:none;border-radius:3px;background:var(--c,#ff9d2e);opacity:0}'+W+' .krwP>.kn>i.krwLa{border-radius:50%}'+
+  W+' .krwP>.kn>i.krwLp{position:absolute;pointer-events:none;border-radius:3px;background:var(--c,#ff9d2e);opacity:0}'+W+' .krwP>.kn>i.krwLa,'+W+' .krwP>.kn>i.krwLb{border-radius:50%}'+
   /* Lightest: plain flat squares */
   'html body.fxmin:not(.krwOff) #fxin .krwR{box-shadow:none;background:#15171d}html body.fxmin:not(.krwOff) #fxin .krwR::after{display:none}html body.fxmin #fxin .krwP>.kn>output,html body.fxmin #fxin .krwP>.kn>span,html body.fxmin #fxin .krwP>.kn>svg{-webkit-box-reflect:none}html body.fxmin #fxin .krwP>.kn>i.krwMw{display:none}'+
   'html body.krwOff #fxin .krwR{display:none}';
@@ -78704,7 +78704,7 @@ function mbkLampAll(J){MBK.n.lampBatch++;const D=[];
     if(op&&op.offsetHeight>5){const cs=krwCs(op);d.lo={col:cs.color,fs:parseFloat(cs.fontSize)||10,box:txt(op,6.2),Y:RV?yy(op):null,font:cs.font,ls:cs.letterSpacing,ta:cs.textAlign}}
     d.X=RR?yy(v):null;d.first=k.classList.contains('krwF');d.last=k.classList.contains('krwL');d.c=krwCs(k).getPropertyValue('--c').trim()||'#ff9d2e';D.push(d)}
   for(const d of D){const {k,row,vrow,sp,op,v,W,RR,RV,two,t0,t1}=d;
-    const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const q=Math.max(8,t1-t0-2);krwBox(a,(W-q)/2,(t0+t1-q)/2-5,q,q)}
+    const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const q=Math.max(8,t1-t0-2);krwBox(a,(W-q)/2,(t0+t1-q)/2-5,q/3,q);const b2=krwMk(k,'krwLb',row);if(!b2.dataset.lspLive)b2.dataset.lspLive='krw'+(++KRW.n);krwBox(b2,(W+q)/2-q/3,(t0+t1-q)/2-5,q/3,q)}
     if(two&&sp){const l=k.querySelector(':scope>i.krwLt');if(l)l.remove();sp.style.clipPath=''}
     if(d.lt){const l=krwMk(k,'krwLt',row);l.dataset.lspPow='.17';l.style.background=d.lt.col;krwBox(l,...d.lt.box);
       if(RR){const fs=d.lt.fs,Y=d.lt.Y,H=Y[1]-Y[0],pt=Math.max(0,(H-fs)/2+fs*.03),dd=Math.round(Y[0]-pt-RR[0]-KRWW);
