@@ -149,23 +149,50 @@ let appReady = false;     // the web app's global functions exist
    it, so the slide only moved in time. Now the Mac app's own full screen (start-up restore, View > Toggle Full Screen, the page's full-screen button)
    is the same-desktop kind (setSimpleFullScreen): it covers the screen, hides the menu bar and Dock, and stays on the current desktop.
    The green window button is still macOS's own full screen (a new desktop); the next start then opens full screen on the current desktop. */
-let sfsNormal = null;   // the window's bounds before it went same-desktop full screen
+let sfsNormal = null;   // the main window's bounds before it went same-desktop full screen (saveState keeps these)
 function macSfsOn(w) { try { return !!(isMac && w && !w.isDestroyed() && w.isSimpleFullScreen()); } catch (e) { return false; } }
 function anyFull(w) { try { return !!(w && !w.isDestroyed() && (w.isFullScreen() || macSfsOn(w))); } catch (e) { return false; } }
-function macSfsSet(w, on) {
+function macSfsSet(w, on, before) {
   if (!w || w.isDestroyed()) return;
   try {
-    if (on) { if (w.isFullScreen() || macSfsOn(w)) return; sfsNormal = w.getNormalBounds(); w.setSimpleFullScreen(true); }
-    else { if (!macSfsOn(w)) return; w.setSimpleFullScreen(false); if (sfsNormal) { try { w.setBounds(sfsNormal); } catch (e) { /* ignore */ } } sfsNormal = null; }
+    if (on) {
+      if (w.isFullScreen() || macSfsOn(w)) return;
+      const nb = before || (w.isMaximized() && w._alNB) || w.getNormalBounds();   // task TFS: a zoomed window keeps the size it had before the zoom
+      w._alSfsN = nb; if (w === win) sfsNormal = nb;
+      w.setSimpleFullScreen(true);
+    } else {
+      if (!macSfsOn(w)) return;
+      const nb = w._alSfsN; w.setSimpleFullScreen(false);
+      if (nb) { try { w.setBounds(nb); } catch (e) { /* ignore */ } }
+      w._alSfsN = null; if (w === win) sfsNormal = null;
+    }
   } catch (e) { /* ignore */ }
   try { w.webContents.send('al:fullscreen', anyFull(w)); } catch (e) { /* ignore */ }
 }
 function toggleFull(w) {
   if (!w || w.isDestroyed()) return;
   if (!isMac) { try { w.setFullScreen(!w.isFullScreen()); } catch (e) { /* ignore */ } return; }
-  if (w.isFullScreen()) { try { w.setFullScreen(false); } catch (e) { /* ignore */ } return; }   // came in through the green button: leave it the macOS way
+  if (w.isFullScreen()) { try { w.setFullScreen(false); } catch (e) { /* ignore */ } return; }   // a window that is somehow in macOS's own full screen: leave it the macOS way
   macSfsSet(w, !macSfsOn(w));
 }
+/* task TFS (Ilja, 17 Dec 2026: "actual full screen ... without it going to another desktop automatically"): after SFS 3 the green window button,
+   Globe+F and macOS's own View > Enter Full Screen were still macOS's full screen, which always makes a new desktop (Space) and slides to it.
+   Mac windows are now made with fullscreenable:false, so macOS's own full screen can't start at all, and the green button (which then zooms)
+   is turned into the same-desktop full screen: it covers the whole screen, the title bar and window buttons go, the menu bar and Dock hide,
+   and it stays on the current desktop. Clicking it again / ⌃⌘F / the page's button / Esc-free leave puts the window back where it was. */
+const macWinOpts = () => (isMac ? { fullscreenable: false } : {});
+function macFullWire(w) {
+  if (!isMac || !w) return;
+  w._alOwnMax = 0;
+  const keep = () => { try { if (!w.isDestroyed() && !w.isMaximized() && !w.isMinimized() && !macSfsOn(w) && !w.isFullScreen()) w._alNB = w.getBounds(); } catch (e) { /* ignore */ } };
+  w.on('resize', keep); w.on('move', keep); w.once('ready-to-show', keep);
+  w.on('maximize', () => {   // the green button (or a title bar double-click set to Zoom): go same-desktop full screen instead of zooming
+    if (Date.now() - (w._alOwnMax || 0) < 2000 || macSfsOn(w)) return;
+    const nb = w._alNB;
+    setImmediate(() => { try { if (!w.isDestroyed() && !macSfsOn(w)) macSfsSet(w, true, nb); } catch (e) { /* ignore */ } });
+  });
+}
+function ownMaximize(w) { try { w._alOwnMax = Date.now(); w.maximize(); } catch (e) { /* ignore */ } }
 
 /* ---------- window state ---------- */
 const stateFile = () => path.join(app.getPath('userData'), 'window-state.json');
@@ -497,6 +524,7 @@ function createWindow() {
     show: false,
     paintWhenInitiallyHidden: true,
     autoHideMenuBar: false,
+    ...macWinOpts(),   // task TFS: no macOS full screen (new desktop) on the Mac, see macFullWire
     ...(WNL ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#0c0e10', symbolColor: '#ececf1', height: 27 } } : {}),   // task WNL: no title bar on Windows
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -507,7 +535,8 @@ function createWindow() {
       spellcheck: false
     }
   });
-  if (st.max) win.maximize();
+  macFullWire(win);   // task TFS
+  if (st.max) { if (isMac) ownMaximize(win); else win.maximize(); }
   // task SFS 3: a window saved in full screen opens full screen on the CURRENT desktop on the Mac (no macOS full-screen Space, see macSfsSet);
   // Windows and Linux keep their real full screen (no desktops are involved there)
   const sfsStart = !!(isMac && st.full && !AL_HIDDEN);
@@ -668,7 +697,7 @@ function buildMenu() {
     {
       label: 'View',
       submenu: [
-        isMac ? { label: 'Toggle Full Screen', accelerator: 'Ctrl+Cmd+F', click: () => toggleFull(win) } : { role: 'togglefullscreen' },   // task SFS 3: same-desktop full screen on the Mac
+        isMac ? { label: 'Toggle Full Screen', accelerator: 'Ctrl+Cmd+F', click: (mi, bw) => toggleFull((bw && !bw.isDestroyed() && [...kids.values()].some((k) => k.win === bw)) ? bw : win) } : { role: 'togglefullscreen' },   // task SFS 3: same-desktop full screen on the Mac
         { label: 'Song Overview', click: () => runInApp("window.AudioLab&&window.AudioLab.run('ovwToggle()')") },
         ...(nbOs ? [isNativeApp()
           ? { label: 'Start 421Thalamus Again', click: () => runInApp('window.nbN2Retry&&window.nbN2Retry()') }   // task NB N2: 421Brain always plays in the Native Test app; this is its Retry
@@ -691,7 +720,11 @@ function buildMenu() {
         { role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }
       ]
     },
-    { role: 'windowMenu' },
+    isMac ? { label: 'Window', role: 'window', submenu: [   // task TFS: Zoom stays a zoom (the green button is full screen now)
+      { role: 'minimize' },
+      { label: 'Zoom', click: (mi, bw) => { const w = bw || win; if (!w || w.isDestroyed() || macSfsOn(w)) return; if (w.isMaximized()) w.unmaximize(); else ownMaximize(w); } },
+      { type: 'separator' }, { role: 'front' }
+    ] } : { role: 'windowMenu' },
     {
       label: 'Help',
       submenu: [
@@ -1139,7 +1172,8 @@ ipcMain.handle('al:tear', (e, d) => {
   let x = Number.isFinite(d.x) ? d.x : undefined, y = Number.isFinite(d.y) ? d.y : undefined;
   if (x != null) x = Math.max(disp.x, Math.min(disp.x + disp.width - 200, x));
   if (y != null) y = Math.max(disp.y, Math.min(disp.y + disp.height - 100, y));
-  const kw = new BrowserWindow({ width: w, height: h, x, y, minWidth: 700, minHeight: 420, backgroundColor: '#0c0e14', title: (d.name || 'Project') + ' · Fortuan 4:2:1', ...(winIcon() ? { icon: winIcon() } : {}), ...(AL_HIDDEN ? { show: false } : {}), webPreferences: kidPrefs() });
+  const kw = new BrowserWindow({ width: w, height: h, x, y, minWidth: 700, minHeight: 420, backgroundColor: '#0c0e14', title: (d.name || 'Project') + ' · Fortuan 4:2:1', ...(winIcon() ? { icon: winIcon() } : {}), ...macWinOpts(), ...(AL_HIDDEN ? { show: false } : {}), webPreferences: kidPrefs() });
+  macFullWire(kw);   // task TFS: the green button of a torn-off project window is same-desktop full screen too
   const id = kw.webContents.id;
   kids.set(id, { win: kw, data: d });
   kw.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
