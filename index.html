@@ -9377,7 +9377,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.718',BUILD='16 December 2026';
+const VERSION='1.719',BUILD='16 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -80891,7 +80891,8 @@ body.fxmin #fxin .mdin .mslot .mscope{display:none}`;document.head.appendChild(s
    (C.get swapped for the call) and sets the overlay; the knob/slider drag starts from the base (cd.n0) and keeps r.b on the dragged value.
    With 421Thalamus playing, the dot/line follows the engine's report (VE_HOOKS.rep) when it has the parameter.
    Cost: no loop, timer, canvas, observer or layout read of its own; the overlay is painted only when modTick repaints the control (value
-   changed), as before. Switch: UI.mrnOff=true = old behaviour (the control itself moves). ===== */
+   changed), as before. Switch: UI.mrnOff=true = old behaviour (the control itself moves).
+   Ilja 17 Dec 01:04: the moving part was hard to see: line now 4 px bright colour between dark edges, dot bigger with a dark rim, band and ring brighter (still see-through). ===== */
 const MRN={by:new Map(),t:0,dr:null,pid:new Map()};
 const MRN_TR={vb:['.vt',3,1],cs:['.cr',7,0],fd:['.ft',4.5,0],tv:['.tvt',0,1],hb:[null,0,0]};/* track element, inset px, vertical */
 function mrnOff(){try{return UI.mrnOff===true}catch(e){return true}}
@@ -80918,7 +80919,7 @@ function mrnArc(a0,a1,r){if(a1-a0<.4)return'';const t0=a0*Math.PI/180,t1=a1*Math
 function mrnDraw(el,C,E,b,v){const lo=clamp(b+E.lo,0,1),hi=clamp(b+E.hi,0,1),H=mrnEnd(E,b),h=H?H.end:hi;
   const key=lo.toFixed(4)+hi.toFixed(4)+v.toFixed(4)+h.toFixed(4)+E.c;if(el._mrnK===key)return;el._mrnK=key;
   if(!el._mrnO){el._mrnO=true;el.classList.add('mrnOn')}el.style.setProperty('--mrnC',E.c);
-  if(C.kind==='kn'){const sv=el.querySelector('svg');if(!sv)return;let R=sv.querySelector('.mrnR');if(!R){sv.insertAdjacentHTML('beforeend','<path class="mrnR"/><circle class="mrnV" r="1.6"/><circle class="mrnH" r="2.7"><title>Drag: how far the modulation reaches · double-click: flip</title></circle>');R=sv.querySelector('.mrnR')}
+  if(C.kind==='kn'){const sv=el.querySelector('svg');if(!sv)return;let R=sv.querySelector('.mrnR');if(!R){sv.insertAdjacentHTML('beforeend','<path class="mrnR"/><circle class="mrnV" r="2.5"/><circle class="mrnH" r="2.7"><title>Drag: how far the modulation reaches · double-click: flip</title></circle>');R=sv.querySelector('.mrnR')}
     const A=n=>-135+270*n,RR=16.6;R.setAttribute('d',mrnArc(A(lo),A(hi),RR));const[vx,vy]=kp(A(v),RR),[hx,hy]=kp(A(h),RR),V=sv.querySelector('.mrnV'),HH=sv.querySelector('.mrnH');
     V.setAttribute('cx',vx.toFixed(2));V.setAttribute('cy',vy.toFixed(2));HH.setAttribute('cx',hx.toFixed(2));HH.setAttribute('cy',hy.toFixed(2));return}
   const T=MRN_TR[C.kind],tr=T[0]?el.querySelector(T[0]):el;if(!tr)return;let O=tr.querySelector(':scope>.mrnO');
@@ -80952,24 +80953,24 @@ window.addEventListener('dblclick',e=>{if(mrnOff())return;const h=e.target.close
   e.preventDefault();e.stopPropagation();const o=mrnRoute(G.E);if(!o)return;pushUndo();o.r.d=-o.r.d;changed(false);renderFx()},true);
 (function(){const st=document.createElement('style');st.id='mrnCss';st.textContent=`
 .kn.mrnOn svg{overflow:visible}
-.kn svg .mrnR{fill:none;stroke:var(--mrnC);stroke-width:2.2;stroke-linecap:round;opacity:.5;pointer-events:none}
-.kn svg .mrnV{fill:var(--mrnC);pointer-events:none}
+.kn svg .mrnR{fill:none;stroke:color-mix(in srgb,var(--mrnC) 80%,#fff);stroke-width:2.6;stroke-linecap:round;opacity:.62;pointer-events:none}
+.kn svg .mrnV{fill:color-mix(in srgb,var(--mrnC) 45%,#fff);stroke:rgba(0,0,0,.75);stroke-width:1.1;pointer-events:none}
 .kn svg .mrnH{fill:#0d0f14;stroke:var(--mrnC);stroke-width:1.3;cursor:ns-resize;pointer-events:all;opacity:.75}
 .kn:hover svg .mrnH,.kn.mrnDr svg .mrnH{opacity:1;fill:var(--mrnC)}
 .mrnO{position:absolute;inset:0;pointer-events:none;z-index:3;--ma:0;--mb:0;--mv:0;--mh:0}
 .mrnO>s,.mrnO>b,.mrnO>a{position:absolute;display:block;text-decoration:none}
-.mrnO>s{background:var(--mrnC);opacity:.3}
-.mrnO>b{background:var(--mrnC)}
+.mrnO>s{background:color-mix(in srgb,var(--mrnC) 85%,#fff);opacity:.42}
+.mrnO>b{--mrnL:color-mix(in srgb,var(--mrnC) 75%,#fff)}
 .mrnO>a{pointer-events:auto;opacity:.75}
 .mrnO.near>a{pointer-events:none;opacity:.4}
 .mrnO>a::after{content:'';position:absolute;background:var(--mrnC);border-radius:1px}
 [data-c]:hover .mrnO>a,.mrnDr .mrnO>a{opacity:1}
 .mrnO.v>s{left:0;right:0;bottom:calc(var(--mi) + (100% - 2*var(--mi)) * var(--ma));height:calc((100% - 2*var(--mi)) * (var(--mb) - var(--ma)))}
-.mrnO.v>b{left:0;right:0;height:2px;margin-bottom:-1px;bottom:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mv))}
+.mrnO.v>b{left:0;right:0;height:8px;margin-bottom:-4px;background:linear-gradient(rgba(0,0,0,.75) 0 2px,var(--mrnL) 2px 6px,rgba(0,0,0,.75) 6px);bottom:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mv))}
 .mrnO.v>a{left:0;right:0;height:9px;margin-bottom:-4.5px;bottom:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mh));cursor:ns-resize}
 .mrnO.v>a::after{left:2px;right:2px;top:3px;height:3px}
 .mrnO.h>s{top:0;bottom:0;left:calc(var(--mi) + (100% - 2*var(--mi)) * var(--ma));width:calc((100% - 2*var(--mi)) * (var(--mb) - var(--ma)))}
-.mrnO.h>b{top:0;bottom:0;width:2px;margin-left:-1px;left:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mv))}
+.mrnO.h>b{top:0;bottom:0;width:8px;margin-left:-4px;background:linear-gradient(90deg,rgba(0,0,0,.75) 0 2px,var(--mrnL) 2px 6px,rgba(0,0,0,.75) 6px);left:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mv))}
 .mrnO.h>a{top:-4px;bottom:-4px;width:9px;margin-left:-4.5px;left:calc(var(--mi) + (100% - 2*var(--mi)) * var(--mh));cursor:ew-resize}
 .mrnO.h>a::after{top:2px;bottom:2px;left:3px;width:3px}
 [data-mrn-d]::after{content:attr(data-mrn-d);position:absolute;left:50%;top:-14px;transform:translateX(-50%);font:600 10px/12px var(--ffu);color:var(--mrnC);pointer-events:none;white-space:nowrap}`;document.head.appendChild(st)})();
