@@ -62,6 +62,12 @@ struct Entry {
 };
 int gSerial = 0;
 std::mutex vrcOutM; std::function<void(const std::string&)> vrcOut;   // task VRC: where plug-in events go (the engine's writer)
+// task VPW (Ilja, 17 Dec 2026): a plug-in window the engine closes itself (its instance was let go: swapped while browsing,
+// removed) tells the page, so the page's frame for it goes too (it stayed as a black box with the old name)
+void vpwSayClosed(const std::string& key) {
+    std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
+    if (out) out("{\"ev\":\"editor\",\"key\":" + jstr(key) + ",\"open\":false}");
+}
 std::mutex gM;
 std::map<std::string, Entry> gCache;
 std::vector<std::string> gLog;
@@ -78,7 +84,9 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
     auto it = gCache.find(key);
     if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra)) {
         std::shared_ptr<PluginInstance> old = it->second.p; std::shared_ptr<AraLink> oldL = it->second.link; gCache.erase(it); it = gCache.end();
-        plugUiSync([&] { plugUiClose(key); oldL.reset(); old.reset(); });   // its window closes, and it is let go on the main thread
+        bool was = false;
+        plugUiSync([&] { was = plugUiClose(key); oldL.reset(); old.reset(); });   // its window closes, and it is let go on the main thread
+        if (was) vpwSayClosed(key);   // task VPW
     }
     if (it == gCache.end()) {
         PluginInfo info; info.format = "vst3"; info.path = path; info.uid = uid; info.name = spec["name"].str();
@@ -229,7 +237,9 @@ int vst3Sweep() {
         for (auto it = gCache.begin(); it != gCache.end();) { if (!it->second.used) { gone.emplace_back(it->first, it->second.p); if (it->second.link) goneL.push_back(it->second.link); it = gCache.erase(it); } else ++it; }
     }
     const int n = (int)gone.size();
-    if (n) plugUiSync([&] { for (auto& kv : gone) plugUiClose(kv.first); goneL.clear(); gone.clear(); });
+    std::vector<std::string> shut;   // task VPW: the windows that were open, so the page drops their frames
+    if (n) plugUiSync([&] { for (auto& kv : gone) if (plugUiClose(kv.first)) shut.push_back(kv.first); goneL.clear(); gone.clear(); });
+    for (const std::string& k : shut) vpwSayClosed(k);
     return n;
 }
 
