@@ -207,6 +207,10 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     stop();
     uint32_t buf = 256; double r = 48000;
     { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(device); if (!d) { err = "no such device"; return false; } buf = d->buffer; r = d->rate; }
+    // task CXR (alengine 1.57): AL_NULL_INPUT_RATE=<Hz> makes the input run at another rate than the output (with
+    // AL_NULL_INPUT_TONE: the tone at that rate, about frames * inRate / outRate per call), as a USB microphone beside a
+    // Bluetooth speaker does
+    if (getenv("AL_NULL_INPUT_RATE") && atof(getenv("AL_NULL_INPUT_RATE")) > 0) r = atof(getenv("AL_NULL_INPUT_RATE"));
     dev = device; fn = f; user = u; channels = 2; rate = r; latencyFrames = buf;
     const size_t cap = 16384; scratch.assign(cap * 2, 0.f); ptrs = { scratch.data(), scratch.data() + cap };
     std::lock_guard<std::mutex> g(gTap.m);
@@ -240,6 +244,13 @@ static void nullLoop(uint32_t dev, const float* L, const float* R, uint32_t n) {
         if (c == 0) y = .5 * std::sin(6.283185307179586 * 70 * t * (1 + 1.2 * std::exp(-t / .008))) * std::exp(-t / .06);
         else y = .3 * z * std::exp(-t / (c == 1 ? .016 : .25)) * (t < .4 ? 1 : 0);
         o0[i] = (float)y; o1[i] = 0.f;
+    }
+    if (getenv("AL_NULL_INPUT_RATE") && toneHz > 0) {   // task CXR: the tone at the input's own rate, its own frame count
+        double outRate = 48000; { std::lock_guard<std::mutex> g2(gLock); NullDev* d = find(dev); if (d) outRate = d->rate; }
+        static double acc = 0; acc += n * s->rate / outRate; uint32_t m = (uint32_t)acc; acc -= m; static double ph2 = 0;
+        if (m > cap) m = (uint32_t)cap;
+        for (uint32_t i = 0; i < m; i++) { o0[i] = (float)(0.25 * std::sin(ph2 * 6.283185307179586)); o1[i] = 0.f; ph2 += toneHz / s->rate; if (ph2 >= 1) ph2 -= 1; }
+        n = m;
     }
     s->fn(s->user, s->ptrs.data(), 2, (int)n);
     s->callbacks++; s->framesTotal += n;

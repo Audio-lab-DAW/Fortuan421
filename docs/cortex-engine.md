@@ -113,6 +113,11 @@ those flags do not touch. The CPU path can be forced to SSE2 with `AL_CRX_SSE=1`
 - One second after the input stops (the track's clips end, monitoring ends) and the sound has died, the pipeline goes idle
   and costs nothing.
 - CPU, cloud x64: audio in, Live, GRU 128: 0.87 % of one core (Studio computes the NSDF over the whole range: more).
+- Monitored input at another rate (task CXR, alengine 1.57): before 1.57 'monitor' refused an input whose rate differed from the
+  output's, so a 48 kHz USB microphone beside a 44.1 kHz Bluetooth speaker gave Cortex nothing (Ilja, 17 Dec). The input's thread
+  now converts it (16-tap windowed sinc, about 8 input frames); 'monitor' says "resampled", status "monitor" "rs"/"inRate". The
+  page's Microphone box (task CXD) shows the refusal, no input, input level 0, and the level + conversion while it works.
+  Check tools/native-lab/cxr_mic_rate_check.py (null device: AL_NULL_INPUT_RATE). Recording still needs the same rate.
 
 ## Body and room (task CX-E4, alengine 1.53)
 

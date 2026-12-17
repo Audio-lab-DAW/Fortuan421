@@ -159,6 +159,12 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.57 (task CXR, 17 Dec, Ilja: Cortex heard nothing from his USB microphone): input monitoring no longer refuses an input
+//   whose rate differs from the output's (his USB mic runs at 48 kHz, his Bluetooth speaker at 44.1 kHz: 'monitor' answered "the
+//   input runs at 48000 Hz and the output at 44100 Hz" and nothing was heard). The input's thread converts it to the output's rate
+//   (16-tap windowed sinc, 256 phases, cut-off below the lower Nyquist; about 8 input frames of delay) before the monitoring ring.
+//   'monitor' says "resampled":true and the input's rate; status "monitor" adds "rs" (frames converted). Recording still needs
+//   the same rate. Check cxr_mic_rate_check.
 // alengine 1.56 (task PXH, 17 Dec, Ilja: a short key press held Proxima Centauri for its whole Length): in mode Pulse with One-shot
 //   off, letting go of the key ends the note over the Release time (never past Length); One-shot on plays the whole Length. No
 //   message changed. Check acen_check.
@@ -2832,6 +2838,55 @@ static void recPushEv(int kind, uint64_t at, double beat) {   // the input's thr
     E.evW.store(w + 1, std::memory_order_release);
 }
 // the input's thread: a meter, and while armed and playing every frame into the ring
+// task CXR (alengine 1.57): the monitoring input at the output's rate when the two differ. Input's thread only; no allocation.
+struct CxrRs {
+    static constexpr int TAPS = 16, HALF = 8, PH = 256, CAP = 16384 + 64;
+    double ratio = 0, pos = HALF - 1; int n = 0; float tab[(PH + 1) * TAPS] = {}; float buf[Eng::MONS][CAP] = {};
+    void make(double r) {   // r = input rate / output rate
+        ratio = r; pos = HALF - 1; n = 0; for (auto& b : buf) std::fill(b, b + CAP, 0.f);
+        const double fc = std::min(1.0, 1.0 / r) * 0.94;   // of the input's Nyquist
+        for (int p = 0; p <= PH; p++) {
+            const double f = (double)p / PH; double sum = 0; float* t = tab + (size_t)p * TAPS;
+            for (int k = 0; k < TAPS; k++) {
+                const double x = (k - (HALF - 1)) - f, w = std::fabs(x) >= HALF ? 0.0 : 0.42 + 0.5 * std::cos(3.141592653589793 * x / HALF) + 0.08 * std::cos(2 * 3.141592653589793 * x / HALF);
+                const double sx = x == 0 ? 1.0 : std::sin(3.141592653589793 * fc * x) / (3.141592653589793 * fc * x);
+                t[k] = (float)(fc * sx * w); sum += t[k];
+            }
+            if (sum != 0) for (int k = 0; k < TAPS; k++) t[k] = (float)(t[k] / sum);   // unity gain at DC
+        }
+    }
+} gCxr;
+std::atomic<uint64_t> gCxrFrames{0}; std::atomic<bool> gCxrReset{true};
+// returns false when the ring has no room (the frames are dropped, as without conversion)
+static bool cxrPush(const float* const* in, int C, int frames, double ratio) {
+    CxrRs& R = gCxr; const int M = Eng::MONS;
+    if (gCxrReset.exchange(false, std::memory_order_acq_rel) || std::fabs(R.ratio - ratio) > 1e-9) R.make(ratio);
+    if (R.n + frames > CxrRs::CAP) { R.n = 0; R.pos = CxrRs::HALF - 1; }   // cannot happen with the HAL's buffers; start over
+    for (int c = 0; c < M; c++) { float* b = R.buf[c] + R.n; if (c < C) std::memcpy(b, in[c], sizeof(float) * (size_t)frames); else std::fill(b, b + frames, 0.f); }
+    R.n += frames;
+    const uint64_t w0 = E.monW.load(std::memory_order_relaxed), r = E.monR.load(std::memory_order_acquire);
+    const int est = (int)std::ceil(frames / ratio) + 2;
+    bool room = w0 - r + (uint64_t)est <= Eng::MONCAP; uint64_t w = w0;
+    while ((int)R.pos + CxrRs::HALF < R.n) {
+        const int i0 = (int)R.pos; const double fr = (R.pos - i0) * CxrRs::PH; const int p = (int)fr; const float a = (float)(fr - p);
+        const float* t0 = R.tab + (size_t)p * CxrRs::TAPS; const float* t1 = t0 + CxrRs::TAPS;
+        if (room) {
+            float* d = E.monRing.data() + (w % Eng::MONCAP) * M;
+            for (int c = 0; c < M; c++) {
+                if (c >= C) { d[c] = 0.f; continue; }
+                const float* x = R.buf[c] + i0 - (CxrRs::HALF - 1); float s = 0.f;
+                for (int k = 0; k < CxrRs::TAPS; k++) s += x[k] * (t0[k] + a * (t1[k] - t0[k]));
+                d[c] = s;
+            }
+            w++;
+        }
+        R.pos += R.ratio;
+    }
+    const int keep0 = (int)R.pos - (CxrRs::HALF - 1);   // the oldest frame still needed
+    if (keep0 > 0) { for (int c = 0; c < M; c++) std::memmove(R.buf[c], R.buf[c] + keep0, sizeof(float) * (size_t)(R.n - keep0)); R.n -= keep0; R.pos -= keep0; }
+    if (room) { E.monW.store(w, std::memory_order_release); gCxrFrames.fetch_add(w - w0, std::memory_order_relaxed); }
+    return room;
+}
 static void onInput(void*, const float* const* in, int ch, int frames) {
     const int64_t nowNs = steadyNs();
     if (E.inHoldNs.load(std::memory_order_relaxed) > nowNs) return;   // alengine 0.16: a test holds the input back (a stall)
@@ -2841,7 +2896,9 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
     E.inPeak.store(pk, std::memory_order_relaxed);
     if (E.monWant.load(std::memory_order_relaxed)) {   // alengine 0.17: input monitoring
         const int C = std::min(ch, E.monCh.load(std::memory_order_relaxed)), M = Eng::MONS; const uint64_t w = E.monW.load(std::memory_order_relaxed), r = E.monR.load(std::memory_order_acquire);
-        if (w - r + (uint64_t)frames > Eng::MONCAP) E.monDrop += (uint64_t)frames;
+        const double ir = E.input.rate, orr = E.rate.load(std::memory_order_relaxed);
+        if (ir > 0 && orr > 0 && std::fabs(ir - orr) > 0.5) { if (!cxrPush(in, C, frames, ir / orr)) E.monDrop += (uint64_t)frames; }   // task CXR: another rate
+        else if (w - r + (uint64_t)frames > Eng::MONCAP) E.monDrop += (uint64_t)frames;
         else {
             for (int i = 0; i < frames; i++) { float* d = E.monRing.data() + ((w + (uint64_t)i) % Eng::MONCAP) * M; for (int c = 0; c < M; c++) d[c] = c < C ? in[c][i] : 0.f; }
             E.monW.store(w + (uint64_t)frames, std::memory_order_release);
@@ -3029,7 +3086,8 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
         x.c0 = c0; x.c1 = c1; if (sl.size() < 64) sl.push_back(x);
     }
     if (!sl.empty() && !E.inOn.load()) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
-    if (!sl.empty() && std::fabs(E.input.rate - E.rate.load()) > 0.5) return "\"ok\":false,\"error\":" + jstr("the input runs at " + jnum(E.input.rate) + " Hz and the output at " + jnum(E.rate.load()) + " Hz: set both to the same rate to listen");
+    const bool rsOn = !sl.empty() && std::fabs(E.input.rate - E.rate.load()) > 0.5;   // task CXR (alengine 1.57): converted on the input's thread, no longer refused
+    if (rsOn && !E.monWant.load()) gCxrReset.store(true);
     // the table the device's thread is not reading: wait (at most 100 ms) until it has taken the last one
     const bool live = E.isOpen.load() && E.source.load() == 4;
     for (int i = 0; i < 50 && live && E.monAck.load() != E.monGen.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -3042,8 +3100,8 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     E.monGen.store(ng, std::memory_order_release);
     if (sl.empty() && E.inOn.load() && !E.recArmed.load() && !E.recRun.load()) { E.monCh = 0; E.input.stop(); E.inOn = false; }
     const double rt = E.rate.load() > 0 ? E.rate.load() : 48000;
-    const double lat = (double)E.input.latencyFrames + E.monMargin.load() + (double)(od.latency + od.safetyOffset + od.streamLatency + od.buffer);
-    return "\"ok\":true,\"monitoring\":" + std::to_string(sl.size()) + ",\"channels\":" + std::to_string(E.monCh.load()) + ",\"latencyMs\":" + jnum(std::round(lat * 10000.0 / rt) / 10);
+    const double lat = (double)E.input.latencyFrames * (rsOn && E.input.rate > 0 ? rt / E.input.rate : 1.0) + (rsOn ? CxrRs::HALF : 0) + E.monMargin.load() + (double)(od.latency + od.safetyOffset + od.streamLatency + od.buffer);
+    return "\"ok\":true,\"monitoring\":" + std::to_string(sl.size()) + ",\"channels\":" + std::to_string(E.monCh.load()) + ",\"latencyMs\":" + jnum(std::round(lat * 10000.0 / rt) / 10) + ",\"resampled\":" + (rsOn ? "true" : "false") + ",\"inRate\":" + jnum(E.input.rate);
 }
 static std::string recordCmd(const Msg& m) {
     if (m.flag("off")) {
@@ -3153,7 +3211,7 @@ static std::string statusJson() {
         ",\"output\":{\"waiting\":" + std::to_string(out::waiting.load()) + ",\"waitingMax\":" + std::to_string(out::waitingMax.load()) + ",\"eventsDropped\":" + std::to_string(out::dropped.load()) + "}" + ",\"volumeCeiling\":" + jnum(ceilingOf(E.dev)) + ",\"ramping\":" + tf(E.ramping.load()) +
         ",\"callbacks\":" + std::to_string(cb) + ",\"framesPerCallbackMin\":" + std::to_string(cb ? E.stream.minFrames.load() : 0) + ",\"framesPerCallbackMax\":" + std::to_string(E.stream.maxFrames.load()) +
         ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"renderAvgMicroseconds\":" + jnum(cb ? E.stream.sumNs.load() / 1000.0 / cb : 0) + ",\"renderWorstMicroseconds\":" + jnum(E.stream.worstNs.load() / 1000.0) +
-        ",\"source\":" + std::to_string(E.source.load()) + ",\"playing\":" + tf(E.playing.load()) + ",\"beat\":" + jnum((double)E.playFrame.load() / framesPerBeat()) + ",\"projectQuanta\":" + std::to_string(E.projQuanta.load()) + ",\"paramsDone\":" + std::to_string(E.parDone.load()) + ",\"paramsApplied\":" + std::to_string(E.parApplied.load()) + ",\"autoLanes\":" + std::to_string(E.autoLanes.load()) + ",\"autoQuanta\":" + std::to_string(E.autoQuanta.load()) + ",\"autoSets\":" + std::to_string(E.autoSets.load()) + ",\"projectLoads\":" + std::to_string(E.loads.load()) + ",\"inputOn\":" + tf(E.inOn.load()) + ",\"recording\":" + tf(E.recOn.load()) + ",\"recArmed\":" + tf(E.recArmed.load()) + ",\"recFrames\":" + std::to_string(E.recFrames.load()) + ",\"inPeak\":" + jnum(E.inPeak.exchange(0)) + ",\"takes\":" + std::to_string(E.takesDone.load()) + ",\"live\":{\"in\":" + std::to_string(E.liveIn.load()) + ",\"applied\":" + std::to_string(E.liveApplied.load()) + ",\"unknown\":" + std::to_string(E.liveUnknown.load()) + ",\"dropped\":" + std::to_string(E.liveDropped.load()) + ",\"waitMaxUs\":" + std::to_string(E.liveWaitMaxUs.load()) + ",\"waitAvgUs\":" + std::to_string(E.liveApplied.load() ? E.liveWaitSumUs.load() / E.liveApplied.load() : 0) + "}" + ",\"monitor\":{\"live\":" + tf(E.monLive.load()) + ",\"want\":" + tf(E.monWant.load()) + ",\"drop\":" + std::to_string(E.monDrop.load()) + ",\"under\":" + std::to_string(E.monUnder.load()) + ",\"skip\":" + std::to_string(E.monSkip.load()) + ",\"marginFrames\":" + std::to_string(E.monMargin.load()) + "}" + ",\"meters\":{\"on\":" + tf(E.mtWanted.load()) + ",\"lines\":" + std::to_string(E.mtMsgs.load()) + ",\"usAvg\":" + jnum(E.mtMsgs.load() ? std::round(E.mtUsSum.load() * 10.0 / E.mtMsgs.load()) / 10 : 0) + ",\"usMax\":" + std::to_string(E.mtUsMax.load()) + ",\"handOverNsAvg\":" + std::to_string(E.mtPubs.load() ? E.mtPubNs.load() / E.mtPubs.load() : 0) + "}" + tbJson() + pvStatus() + ",\"exporting\":" + tf(E.bouncing.load()) + ",\"exports\":" + std::to_string(E.bounces.load()) + ",\"peak\":" + jnum(E.peak.load()) +
+        ",\"source\":" + std::to_string(E.source.load()) + ",\"playing\":" + tf(E.playing.load()) + ",\"beat\":" + jnum((double)E.playFrame.load() / framesPerBeat()) + ",\"projectQuanta\":" + std::to_string(E.projQuanta.load()) + ",\"paramsDone\":" + std::to_string(E.parDone.load()) + ",\"paramsApplied\":" + std::to_string(E.parApplied.load()) + ",\"autoLanes\":" + std::to_string(E.autoLanes.load()) + ",\"autoQuanta\":" + std::to_string(E.autoQuanta.load()) + ",\"autoSets\":" + std::to_string(E.autoSets.load()) + ",\"projectLoads\":" + std::to_string(E.loads.load()) + ",\"inputOn\":" + tf(E.inOn.load()) + ",\"recording\":" + tf(E.recOn.load()) + ",\"recArmed\":" + tf(E.recArmed.load()) + ",\"recFrames\":" + std::to_string(E.recFrames.load()) + ",\"inPeak\":" + jnum(E.inPeak.exchange(0)) + ",\"takes\":" + std::to_string(E.takesDone.load()) + ",\"live\":{\"in\":" + std::to_string(E.liveIn.load()) + ",\"applied\":" + std::to_string(E.liveApplied.load()) + ",\"unknown\":" + std::to_string(E.liveUnknown.load()) + ",\"dropped\":" + std::to_string(E.liveDropped.load()) + ",\"waitMaxUs\":" + std::to_string(E.liveWaitMaxUs.load()) + ",\"waitAvgUs\":" + std::to_string(E.liveApplied.load() ? E.liveWaitSumUs.load() / E.liveApplied.load() : 0) + "}" + ",\"monitor\":{\"live\":" + tf(E.monLive.load()) + ",\"want\":" + tf(E.monWant.load()) + ",\"drop\":" + std::to_string(E.monDrop.load()) + ",\"under\":" + std::to_string(E.monUnder.load()) + ",\"skip\":" + std::to_string(E.monSkip.load()) + ",\"marginFrames\":" + std::to_string(E.monMargin.load()) + ",\"rs\":" + std::to_string(gCxrFrames.load()) + ",\"inRate\":" + jnum(E.inOn.load() ? E.input.rate : 0) + "}" + ",\"meters\":{\"on\":" + tf(E.mtWanted.load()) + ",\"lines\":" + std::to_string(E.mtMsgs.load()) + ",\"usAvg\":" + jnum(E.mtMsgs.load() ? std::round(E.mtUsSum.load() * 10.0 / E.mtMsgs.load()) / 10 : 0) + ",\"usMax\":" + std::to_string(E.mtUsMax.load()) + ",\"handOverNsAvg\":" + std::to_string(E.mtPubs.load() ? E.mtPubNs.load() / E.mtPubs.load() : 0) + "}" + tbJson() + pvStatus() + ",\"exporting\":" + tf(E.bouncing.load()) + ",\"exports\":" + std::to_string(E.bounces.load()) + ",\"peak\":" + jnum(E.peak.load()) +
         ",\"pageRate\":" + jnum(E.pageRate.load()) + ",\"rateOk\":" + tf(E.source.load() != 3 || E.rateOk.load()) + ",\"framesAtWrongRate\":" + std::to_string(E.mismatchFrames.load()) +
         ",\"ring\":{\"fill\":" + std::to_string(E.ring.frames ? E.ring.fill() : 0) + ",\"received\":" + std::to_string(E.sockFrames.load()) + ",\"ranEmpty\":" + std::to_string(E.ring.underruns.load()) +
         ",\"fillMinMs\":" + (E.ring.fillMin.load() == UINT64_MAX || E.ring.fillMinResetReq.load() ? std::string("null") : jnum(std::round(E.ring.fillMin.load() * 10000.0 / E.rate.load()) / 10)) +   // task NB-R5
@@ -3466,7 +3524,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.56\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.57\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
