@@ -15,13 +15,21 @@ struct Lattice : Processor {
     explicit Lattice(RenderContext& c) : sr(c.sampleRate) { core.prepare(sr); }
     void apply() {
         for (int k = 0; k < latt::kNPar; k++) { const double x = p.num(latt::PAR[k].key); if (std::isfinite(x)) core.setNum(latt::PAR[k].key, x); }
-        static const char* const S[] = {"grid", "gshape", "edge", "rtype", "exc", "knote"};
+        static const char* const S[] = {"grid", "gshape", "edge", "rtype", "exc", "knote", "hifi"};
         for (const char* k : S) { const JValue& x = p.at(k); if (x.t == JValue::String) core.setText(k, x.s); }
-        core.forceEffect();
+        core.forceEffect(); usedKN = -2;
+    }
+    // Pitch from "MIDI track" (task KIN's notes, scene_load.h): the newest note of that track retunes the surface; "Song key": the page
+    // writes the key's note into knote itself
+    int usedKN = -2;
+    void followNotes() {
+        if (keyNote == usedKN) return; usedKN = keyNote;
+        if (keyNote >= 0 && p.is("ksrc", "MIDI track")) core.setNum("knote", keyNote);
     }
     void ready() override { apply(); lastPv = pv; }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (lastPv != pv) { apply(); lastPv = pv; }
+        followNotes();
         for (int i0 = 0; i0 < n; i0 += 4096) {
             const int k = std::min(4096, n - i0);
             for (int i = 0; i < k; i++) m[i] = (float)((L[i0 + i] + (R ? R[i0 + i] : L[i0 + i])) * 0.5f);

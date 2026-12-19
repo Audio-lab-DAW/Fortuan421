@@ -68,6 +68,8 @@ for ex in ['Mallet', 'Pluck', 'Bow', 'Audio']:
     cases.append(('exciter ' + ex, {'exc': ex, 'noise': -30, 'bpres': 70, 'bspd': 40, 'hard': 80}))
 cases.append(('extremes high', {'tens': 100, 'stiff': 100, 'loss': 10, 'hiloss': 100, 'rattle': 100, 'gap': 100, 'hard': 100, 'pwid': 100, 'gain': 12, 'sx': 100, 'sy': 100, 'px': 100, 'py': 100}))
 cases.append(('extremes low', {'tens': 0, 'stiff': 0, 'loss': .01, 'hiloss': 0, 'gap': 0, 'rattle': 100, 'rtype': 'Chain', 'hard': 0, 'tune': -36, 'sx': 0, 'sy': 0, 'px': 0, 'py': 0}))
+for nm, P in [('Hi-Fi rattle', {'hifi': 'On', 'rattle': 60, 'gap': 20, 'gshape': 'Circle'}), ('Hi-Fi bow 16x16', {'hifi': 'On', 'exc': 'Bow', 'grid': '16x16'}), ('Hi-Fi pluck chain', {'hifi': 'On', 'exc': 'Pluck', 'rattle': 40, 'rtype': 'Chain'})]:
+    cases.append((nm, P))
 worst = -999; rt = []
 for name, P in cases:
     pk, er, js, secs, tail, fin = run(''.join(c for c in name if c.isalnum()), P, NOTES)
@@ -92,7 +94,7 @@ for i in range(96000):
     t = i % 24000; s = (s * 1103515245 + 12345) & 0x7fffffff; nz = (s / 2 ** 30 - 1)
     xs.append(.7 * math.sin(2 * math.pi * 60 * t / 48000) * math.exp(-t / 2400) + (.3 * nz * math.exp(-(t - 12000) / 900) if t >= 12000 else 0))
 open(inp, 'wb').write(struct.pack('<%df' % len(xs), *xs))
-for nm, P in [('effect, snare wires', {'mode': 'Effect', 'knote': 'D2', 'rattle': 50, 'gap': 20, 'mix': 60}), ('effect, round plate', {'mode': 'Effect', 'knote': 40, 'gshape': 'Circle', 'stiff': 80, 'mix': 100})]:
+for nm, P in [('effect, snare wires', {'mode': 'Effect', 'knote': 'D2', 'rattle': 50, 'gap': 20, 'mix': 60}), ('effect, round plate', {'mode': 'Effect', 'knote': 40, 'gshape': 'Circle', 'stiff': 80, 'mix': 100}), ('effect, Hi-Fi', {'mode': 'Effect', 'knote': 'A1', 'hifi': 'On', 'rattle': 50, 'gap': 20})]:
     pk, er, js, *_ = run(''.join(c for c in nm if c.isalnum()), P, [], inp=inp)
     ok(pk > 0.002 and er <= pk * 1e-5, 'web = 421Thalamus: ' + nm, 'peak %.3f, difference %g' % (pk, er))
 caps = [n for n, P in cases[:len(PRE)] if run('c' + ''.join(c for c in n if c.isalnum()), P, [(0, 'on', 60, .8), (4800, 'off', 60, 0)], frames=9600)[2]['cap']]

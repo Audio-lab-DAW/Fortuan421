@@ -20,7 +20,8 @@ const LATT={tens:'Tension: how tight the surface is pulled. 50 rings at the note
   bpres:'Pressure: how hard the bow presses (Bow only).',bspd:'Bow speed: how fast the bow moves (Bow only).',noise:'Noise: a breath of noise that excites the surface while the key is held; -90 dB is off.',
   voices:'Voices: how many notes can ring at once (1 to 4). Each is a whole surface, so fewer is lighter. The oldest fades out in 3 ms.',
   tune:'Tune: transposes in semitones.',fine:'Fine: tunes in cents (hundredths of a semitone).',mix:'Mix: how much of the ringing surface you hear against the dry sound.',gain:'Volume: the output level.',
-  knote:'Note: the note the surface is tuned to in effect mode.',mode:'Mode: Instrument plays from notes; Effect rings the surface with the sound on this track.'};
+  knote:'Note: the note the surface is tuned to in effect mode (Pitch from Fixed; with Song key its octave is kept).',hifi:'Hi-Fi: the surface runs at twice the rate: cleaner rattle and high notes, twice the work.',
+  ksrc:'Pitch from: Fixed rings at Note; Song key at the song\'s key note (in Note\'s octave); MIDI track at the newest note played on that track.',ksrcT:'Notes from: the instrument track whose notes set the pitch.',mode:'Mode: Instrument plays from notes; Effect rings the surface with the sound on this track.'};
 /* the display: the surface seen at a slant, its 7 x 7 heights from the report (the newest voice) or still; the strike point, the two
    pick-ups, the edge (solid: fixed, dashed: free, a bar: clamped) and the rattle under it, lit when it hits. Painted only when a knob or
    the report changed (phiTick / phyDraw). */
@@ -72,12 +73,12 @@ const PHYLT={type:'latt',pfx:'lt',name:'Lattice',cat:'Physical',vw:580,grp:['Phy
   hint:'Shape and Edge set what it is, Rattle what buzzes under it',
   logo:['#c9b27c','#2a2113','<path d="M8 30l12-14h22l-12 14z" stroke-width="1.8"/><path d="M14 23h22M17 19.5h22M11 26.5h22M15 30l12-14M22 30l12-14M29 30l12-14" stroke-width="1.1"/><path d="M10 37h26" stroke-width="1.6" stroke-dasharray="2 2"/>','LATTICE'],
   icon:'<path d="M3 17l5-9h13l-5 9z"/><path d="M6 12.5h12M7.5 17l5-9M12 17l5-9"/><path d="M4 21h14" stroke-dasharray="2 2"/>',
-  p:LATP,lab:LATL,init:{grid:'12x12',gshape:'Square',edge:'Fixed',rtype:'Snare wires',exc:'Mallet',mode:'Instrument',knote:'C3'},
+  p:LATP,lab:LATL,init:{grid:'12x12',gshape:'Square',edge:'Fixed',rtype:'Snare wires',exc:'Mallet',mode:'Instrument',knote:'C3',hifi:'Off',ksrc:'Fixed',ksrcT:''},
   sel:[['grid','Grid',LATC.GRIDS.map(x=>[x,x.replace('x',' x ')])],['gshape','Shape',LATC.SHAPES],['edge','Edge',LATC.EDGES],['rtype','Rattle type',LATC.RTYPES],
-    ['exc','Exciter',LATC.EXCS],['mode','Mode',LATC.MODES],['knote','Note',PHYK.notes]],
+    ['exc','Exciter',LATC.EXCS],['mode','Mode',LATC.MODES],['knote','Note',PHYK.notes],['hifi','Hi-Fi',LATC.HIFIS],['ksrc','Pitch from',['Fixed','Song key','MIDI track']],['ksrcT','Notes from',KINO]],
   gI:[['gain'],[]],
   sec:[['Surface',['tens','stiff'],['gshape','grid']],['Edge',[],['edge']],['Decay',['loss','hiloss'],[]],['Rattle',['rattle','gap'],['rtype']],
-    ['Exciter',['hard','bpres','bspd','noise'],['exc']],['Strike',['sx','sy'],[]],['Pick-up',['px','py','pwid'],[]],['Voice',['voices','tune','fine'],[]]],
+    ['Exciter',['hard','bpres','bspd','noise'],['exc']],['Strike',['sx','sy'],[]],['Pick-up',['px','py','pwid'],[]],['Voice',['voices','tune','fine'],['hifi']]],
   tabs:[['Surface',[['Surface','Edge'],['Decay'],['Rattle']],'What it is: the shape, the grid, how it rings and what rattles under it'],
     ['Playing',[['Exciter'],['Strike','Pick-up']],'How it is hit and where you listen'],['Voice',[['Voice'],['glob']],'The voices, the tuning and the output']],
   fold0:[],tip:LATT,short:{},pre:LATPRESETS,defNote:'A square skin hit with a mallet: a clean, short drum tone.',rep:64,
@@ -86,10 +87,11 @@ const PHYLT={type:'latt',pfx:'lt',name:'Lattice',cat:'Physical',vw:580,grp:['Phy
    (phiReg) has the whole panel with tabs. PHY.reg.latt is the effect's entry (its panel reads it); its key reads an effect or an instrument. */
 try{if(typeof ND==='function'&&!FXDEF.latt){const R=PHYLT,eff=R.pre.filter(q=>q.values.mode==='Effect'),EK=['tens','stiff','loss','hiloss','rattle','gap','px','py','pwid','mix','gain'],ep={};for(const k of EK)ep[k]=LATP[k];
   phyReg(Object.assign({},R,{p:ep,init:Object.assign({},R.init,{mode:'Effect',exc:'Audio'}),pre:eff,defNote:'Rings the sound on this track through a square skin: a plain starting point.',
-    sel:R.sel.filter(s=>!['mode','exc'].includes(s[0])),glob:[['mix','gain'],['knote']],
-    sec:[['Surface',['tens','stiff'],['gshape','grid']],['Edge',[],['edge']],['Decay',['loss','hiloss'],[]],['Rattle',['rattle','gap'],['rtype']],['Pick-up',['px','py','pwid'],[]]],fold0:[],
+    sel:R.sel.filter(s=>!['mode','exc'].includes(s[0])),glob:[['mix','gain'],['hifi']],
+    sec:[['Surface',['tens','stiff'],['gshape','grid']],['Edge',[],['edge']],['Decay',['loss','hiloss'],[]],['Rattle',['rattle','gap'],['rtype']],['Pick-up',['px','py','pwid'],[]],['Pitch',[],['ksrc','ksrcT','knote']]],fold0:[],
+    vis:(p,q)=>{const e=q('knote');if(e)e.classList.toggle('phoff',p.ksrc==='Song key'||p.ksrc==='MIDI track');const t=q('ksrcT');if(t)t.classList.toggle('phoff',p.ksrc!=='MIDI track')},
     key:x=>{const q=x&&x.type&&x.p?x.p:(x||{});return R.key(q)+'|'+q.mix},paint:R.paint}))}
-  if(typeof phiReg==='function')phiReg(Object.assign({},PHYLT,{sel:PHYLT.sel.filter(s=>s[0]!=='mode'&&s[0]!=='knote').map(s=>s[0]==='exc'?['exc','Exciter',['Mallet','Pluck','Bow']]:s)}));
+  if(typeof phiReg==='function')phiReg(Object.assign({},PHYLT,{sel:PHYLT.sel.filter(s=>!['mode','knote','ksrc','ksrcT'].includes(s[0])).map(s=>s[0]==='exc'?['exc','Exciter',['Mallet','Pluck','Bow']]:s)}));
   if(!PHY.reg.latt)PHY.reg.latt=PHYLT}
 catch(e){console.warn('Fortuan Lattice',e)}
 /* the worklets: 'al-latt' plays notes (the pooled voice engine's messages, as al-mlth: {P,id,sw}, {n:[[when,dur,hz,vel,id,tag,pitch]]},
@@ -157,8 +159,17 @@ try{CHSENG.push(['al-latt',()=>LATS,I=>latOK(I)])}catch(e){}
 /* a knob or choice that moves while a note rings reaches the web engine at once (as 421Thalamus's) */
 try{const _c=changed;changed=function(){const r=_c.apply(this,arguments);try{const t=typeof curT==='function'?curT():null;if(t&&latOK(t.inst))latPush(t.inst)}catch(e){}return r}}catch(e){}
 /* the effect half: the worklet instead of the pass-through, and its report to the picture */
-try{if(FXDEF.latt&&NDN.latt){NDN.latt0=c=>{const g=c.createGain();return{in:g,out:g,set(){}}};NDN.latt=c=>latOn()&&!phyNative()?wk(c,'al-latt-fx'):NDN.latt0(c);
+try{if(FXDEF.latt&&NDN.latt){NDN.latt0=c=>{const g=c.createGain();return{in:g,out:g,set(){}}};NDN.latt=c=>latOn()&&!phyNative()?latKin(wk(c,'al-latt-fx')):NDN.latt0(c);
   const _d=VIZX.latt;VIZX.latt=function(g,w,h,f,X){try{if(X&&X.m&&X.m.fr&&X._ltr!==X.m.fr){X._ltr=X.m.fr;if(!phyFeed(String(f.id),X.m.fr,64,'latt'))PHY.st.delete(String(f.id))}}catch(e){}return _d.apply(this,arguments)}}}catch(e){console.warn('task LTC effect',e)}
+/* Pitch from (effect): Song key writes the key's note into Note (its octave kept), here and for 421Thalamus; MIDI track follows the
+   newest live key of that track in the web engine (task KIN's KIN.last; 421Thalamus reads the clip notes itself, scene_load.h) */
+function latKeyNote(p){try{const k=ftcKey(),i=Math.max(0,PHYK.notes.indexOf(p.knote||'C3')),r=((k.root|0)%12+12)%12;return PHYK.notes[Math.min(127,12*Math.floor(i/12)+r)]}catch(e){return p.knote}}
+function latSongKey(){try{for(const t of S.tracks)for(const f of t.fx||[])if(f&&f.type==='latt'&&f.p&&f.p.ksrc==='Song key'){const n=latKeyNote(f.p);if(n&&n!==f.p.knote)f.p.knote=n}}catch(e){}}
+try{const _c2=changed;changed=function(){latSongKey();return _c2.apply(this,arguments)}}catch(e){}
+function latKin(w){const kx={cur:{},set(){w.set(w.p)}};const s0=w.set;
+  w.set=function(p){p=p||{};kx.cur=p.ksrc==='MIDI track'&&p.ksrcT?{psrc:'notes',ptrk:p.ksrcT}:{};const kn=kx.cur.ptrk!=null?KIN.last[kx.cur.ptrk]:undefined;
+    const q=kn>=0&&kn<128?Object.assign({},p,{knote:PHYK.notes[kn]}):p;this.p=p;if(this.node)this.node.port.postMessage({p:q});else s0.call(this,q),this.p=p};
+  try{KIN.X.add(kx)}catch(e){}return w}
 /* the dial boxes (task DBX): Tension is the main dial, Decay and Mix boxed, the rest plain */
 if(typeof DBX!=='undefined'&&DBX.T){DBX.T['i:latt']='tens|loss,gain';DBX.T.latt='tens|loss,mix';DBX.M=null}
 /* words: Lattice plays in the web engine and in 421Thalamus */

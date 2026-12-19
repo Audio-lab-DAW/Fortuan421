@@ -42,6 +42,9 @@ static const char* const kEdges[] = {"Fixed", "Free", "Clamped one side"};
 static const char* const kRTypes[] = {"Snare wires", "Loose plate", "Sitar buzz", "Chain"};
 static const char* const kExcs[] = {"Mallet", "Pluck", "Bow", "Audio"};
 static const char* const kModes[] = {"Instrument", "Effect"};
+static const char* const kHifis[] = {"Off", "On"};
+// Hi-Fi: the grid runs at twice the rate and a 7-tap half-band filter brings it back (cleaner rattle and high notes; twice the work)
+static const double HB[7] = {-0.0322, 0, 0.2822, 0.5, 0.2822, 0, -0.0322};
 // the lowest mode (D1, the smallest eigenvalue above 0) and the highest (Dm) of K for each shape x grid x edge
 static const double DT[4][4][3][2] = {
     {{{0.241229517, 7.75877048}, {0.152240935, 7.69551813}, {0.0340538006, 7.71270352}}, {{0.11623273, 7.88376727}, {0.0681483474, 7.86370331}, {0.0157705974, 7.86901797}},
@@ -135,7 +138,7 @@ public:
     void reset() {
         for (int i = 0; i < kV; i++) clearVoice(v_[i]);
         dcL_ = dcR_ = 0; rng_.seed(0x1A771CE5u); count_ = 0; blk_ = 0; dirty_ = true; repN_ = 0; pm = 1; pmU_ = 1; had_ = 0; drSeq = 0;
-        std::memset(inBuf_, 0, sizeof inBuf_); inW_ = inR_ = 0; gKey_ = -1; rKey_ = -1; readAll();
+        std::memset(inBuf_, 0, sizeof inBuf_); inW_ = inR_ = 0; clearHb(); gKey_ = -1; rKey_ = -1; readAll();
     }
     // a knob by its key (clamped to its range); false: not a knob of Lattice
     bool setNum(const std::string& key, double x) {
@@ -152,6 +155,7 @@ public:
         else if (key == "rtype") { if ((i = nameIdx(kRTypes, s)) >= 0) rtA_ = i; }
         else if (key == "exc") { if ((i = nameIdx(kExcs, s)) >= 0) exA_ = i; }
         else if (key == "mode") { if ((i = nameIdx(kModes, s)) >= 0) moA_ = i; }
+        else if (key == "hifi") { if ((i = nameIdx(kHifis, s)) >= 0) hqA_ = i; }
         else if (key == "knote") { if ((i = noteOfName(s.c_str())) >= 0) vals_[P_KNOTE] = i; }
         else return false;
         dirty_ = true; return true;
@@ -164,6 +168,7 @@ public:
         else if (key == "rtype") rtA_ = (int)clampd(f, 0, 3);
         else if (key == "exc") exA_ = (int)clampd(f, 0, 3);
         else if (key == "mode") moA_ = (int)clampd(f, 0, 1);
+        else if (key == "hifi") hqA_ = (int)clampd(f, 0, 1);
         else return false;
         dirty_ = true; return true;
     }
@@ -178,7 +183,7 @@ public:
         if (live >= poly) {
             Voice* old = nullptr;
             for (int i = 0; i < kV; i++) { Voice& v = v_[i]; if (v.on && v.fade == 0 && (!old || v.born < old->born)) old = &v; }
-            if (old) old->fade = old->fadeN = std::max(1, (int)(.003 * sr_));
+            if (old) old->fade = old->fadeN = std::max(1, (int)(.003 * ir_));
         }
         for (int i = 0; i < kV; i++) if (!v_[i].on) { slot = &v_[i]; break; }
         if (!slot) for (int i = 0; i < kV; i++) { Voice& v = v_[i]; if (!slot || (v.fade > 0 && (slot->fade == 0 || v.fade < slot->fade))) slot = &v; }
@@ -186,7 +191,7 @@ public:
         start(*slot, pitch, vel);
     }
     void noteOff(int pitch) { update(); if (mo_ == 1) return; for (int i = 0; i < kV; i++) { Voice& v = v_[i]; if (v.on && v.held && v.note == pitch) v.held = false; } }
-    void allOff() { for (int i = 0; i < kV; i++) { Voice& v = v_[i]; if (v.on) { v.held = false; v.fade = v.fadeN = std::max(1, (int)(.003 * sr_)); } } }
+    void allOff() { for (int i = 0; i < kV; i++) { Voice& v = v_[i]; if (v.on) { v.held = false; v.fade = v.fadeN = std::max(1, (int)(.003 * ir_)); } } }
     void input(const float* x, int n) { for (int i = 0; i < n; i++) { inBuf_[inW_ & (kIn - 1)] = x[i]; inW_++; } }
     bool wantsInput() const { return ex_ == 3 || exA_ == 3 || moA_ == 1; }
     int voices() const { int n = 0; for (int i = 0; i < kV; i++) if (v_[i].on) n++; return n; }
@@ -200,10 +205,17 @@ public:
             if (blk_ == 0) blockStart();
             double inx = 0;
             if (ex_ == 3 && inR_ < inW_) { inx = inBuf_[inR_ & (kIn - 1)]; inR_++; }
-            o[0] = 0; o[1] = 0;
-            for (int k = 0; k < kV; k++) if (v_[k].on) tick(v_[k], inx, o);
-            dcL_ += .0005 * (o[0] - dcL_); dcR_ += .0005 * (o[1] - dcR_);
-            double yl = o[0] - dcL_, yr = o[1] - dcR_;
+            double sl, sr2;
+            if (!hq_) { o[0] = 0; o[1] = 0; for (int k = 0; k < kV; k++) if (v_[k].on) tick(v_[k], inx, o); sl = o[0]; sr2 = o[1]; }
+            else {
+                for (int s = 0; s < 2; s++) {
+                    o[0] = 0; o[1] = 0; for (int k = 0; k < kV; k++) if (v_[k].on) tick(v_[k], inx, o);
+                    for (int j = 6; j > 0; j--) { hbL_[j] = hbL_[j - 1]; hbR_[j] = hbR_[j - 1]; } hbL_[0] = o[0]; hbR_[0] = o[1];
+                }
+                sl = 0; sr2 = 0; for (int j = 0; j < 7; j++) { sl += HB[j] * hbL_[j]; sr2 += HB[j] * hbR_[j]; }
+            }
+            dcL_ += .0005 * (sl - dcL_); dcR_ += .0005 * (sr2 - dcR_);
+            double yl = sl - dcL_, yr = sr2 - dcR_;
             if (!std::isfinite(yl) || !std::isfinite(yr)) { emergency(); yl = yr = 0; }
             if (mo_ == 1) { yl = inx + mix_ * (yl - inx); yr = inx + mix_ * (yr - inx); }
             L[i] = (float)softLimit(yl, .9, 1); R[i] = (float)softLimit(yr, .9, 1); count_++;
@@ -214,7 +226,8 @@ public:
 private:
     // ---- settings ----
     double sr_ = 48000, vals_[kNPar];
-    int grA_ = 1, shA_ = 0, edA_ = 0, rtA_ = 0, exA_ = 0, moA_ = 0; bool dirty_ = true;
+    int grA_ = 1, shA_ = 0, edA_ = 0, rtA_ = 0, exA_ = 0, moA_ = 0, hqA_ = 0, hq_ = 0; bool dirty_ = true; double ir_ = 48000, hbL_[7] = {}, hbR_[7] = {};
+    void clearHb() { for (int j = 0; j < 7; j++) { hbL_[j] = 0; hbR_[j] = 0; } }
     int gr_ = 1, sh_ = 0, ed_ = 0, rt_ = 0, ex_ = 0, mo_ = 0, gKey_ = -1; long rKey_ = -1;
     int C_ = 1, R_ = 1, n_ = 0, nr_ = 0, si_ = 0, ns_ = 0, pL_ = 0, pR_ = 0, knote_ = 48;
     double D1_ = 1, Dm_ = 4, tens_ = 50, stiff_ = 0, loss_ = 1, hiloss_ = 0, rattle_ = 0, gap_ = 0, hard_ = 50, bpres_ = 0, bspd_ = 0, ng_ = 0, pwid_ = 0;
@@ -269,9 +282,9 @@ private:
         for (int i = 0; i < n; i++) rg_[i] = rt_ == 3 ? .5 + r.uni() : 1;
     }
     void readAll() {
-        const double sr = sr_;
+        hq_ = hqA_; ir_ = sr_ * (hq_ ? 2 : 1); const double sr = ir_;
         gr_ = grA_; sh_ = shA_; ed_ = edA_; rt_ = rtA_; ex_ = exA_; mo_ = moA_; if (mo_ == 1) ex_ = 3;
-        const int gk = gr_ * 100 + sh_ * 10 + ed_; if (gk != gKey_) { gKey_ = gk; geometry(); rKey_ = -1; }
+        const int gk = gr_ * 100 + sh_ * 10 + ed_ + hq_ * 1000; if (gk != gKey_) { gKey_ = gk; geometry(); rKey_ = -1; clearHb(); }
         tens_ = vals_[P_TENS]; stiff_ = vals_[P_STIFF] / 100; loss_ = vals_[P_LOSS]; hiloss_ = vals_[P_HILOSS] / 100; rattle_ = vals_[P_RATTLE] / 100; gap_ = vals_[P_GAP] / 100;
         hard_ = vals_[P_HARD]; bpres_ = vals_[P_BPRES] / 100; bspd_ = vals_[P_BSPD] / 100; ng_ = vals_[P_NOISE] > -89.5 ? kpow10(vals_[P_NOISE] / 20) : 0; pwid_ = vals_[P_PWID] / 100;
         tune_ = vals_[P_TUNE]; fine_ = vals_[P_FINE]; knote_ = (int)lroundJs(vals_[P_KNOTE]); mix_ = vals_[P_MIX] / 100; gain_ = kpow10(vals_[P_GAIN] / 20);
@@ -291,7 +304,7 @@ private:
     double noteHz(int n) const { return 440 * kpow2((n - 69 + tune_ + fine_ / 100) / 12) * kpow2((tens_ - 50) / 50); }
     // the per-note part: tension and stiffness from the note, the stability limit, the force and output scales
     void design(Voice& v) {
-        const double sr = sr_, D1 = D1_, Dm = Dm_; double f = noteHz(v.note) * pm; if (f > .2 * sr) f = .2 * sr;
+        const double sr = ir_, D1 = D1_, Dm = Dm_; double f = noteHz(v.note) * pm; if (f > .2 * sr) f = .2 * sr;
         // losses: the lowest mode dies in Decay, the highest High damping times faster (s1 is the frequency-dependent part, kept stable)
         const double g1 = 6.907755 / (loss_ * sr), gm = g1 * kpow10(3 * hiloss_); double s1 = 2 * (gm - g1) / (Dm - D1); if (s1 > .4 / Dm) s1 = .4 / Dm;
         double s0 = g1 - .5 * s1 * D1; if (s0 < 0) s0 = 0;
@@ -301,18 +314,20 @@ private:
         if (top > room) { const double c = room / top; l2 *= c; m2 *= c; v.cap = 1; }
         const double Ae = a0 + l2 * D1 + m2 * D1 * D1, cw = clampd((2 - Ae - As1) / (2 * q), -1, 1); v.hz = std::acos(cw) * sr / (2 * kPi);
         v.l2 = l2; v.m2 = m2; v.a0 = a0; v.s1 = s1; v.inv = 1 / (1 + s0); v.c1 = 1 - s0;
-        const double sa = std::sqrt(Ae); v.sa = sa; v.fN = sa * GN[sh_][gr_]; v.oN = .2 / sa;
+        const double sa = std::sqrt(Ae); v.sa = sa; v.fN = sa * GN[sh_][gr_] * (hq_ ? .5 : 1); v.oN = .2 / sa;
     }
     void start(Voice& v, int note, double vel) {
         v.on = true; v.held = true; v.note = note; v.vel = vel; v.born = count_; v.fade = 0; v.pk = 0; v.quiet = 0; v.sz = 0; v.hits = 0;
         design(v);
-        const double h = clampd(hard_ + (vel - .7) * 40, 0, 100); long W = lroundJs(sr_ * (4e-4 + 6e-3 * (1 - h / 100) * (1 - h / 100))); if (W < 2) W = 2;
-        v.eK = 0; v.eW = ex_ == 0 ? W : ex_ == 1 ? lroundJs(.003 * sr_) : 0; v.eA = (.3 + .7 * vel); v.eLp = 0; v.bEnv = 0; v.nEnv = 0;
+        const double h = clampd(hard_ + (vel - .7) * 40, 0, 100); long W = lroundJs(ir_ * (4e-4 + 6e-3 * (1 - h / 100) * (1 - h / 100))); if (W < 2) W = 2;
+        v.eK = 0; v.eW = ex_ == 0 ? W : ex_ == 1 ? lroundJs(.003 * ir_) : 0; v.eA = (.3 + .7 * vel); v.eLp = 0; v.bEnv = 0; v.nEnv = 0;
     }
     void update() {
         if (!dirty_) return;
         dirty_ = false; const int og = gKey_, om = mo_; readAll();
         if (gKey_ != og || mo_ != om) { for (int i = 0; i < kV; i++) v_[i].on = false; return; }
+        // effect mode: a new Note (or a played note) retunes the ringing surface
+        if (mo_ == 1 && v_[0].on) v_[0].note = knote_;
         for (int i = 0; i < kV; i++) if (v_[i].on) design(v_[i]);
     }
     void blockStart() {
@@ -330,7 +345,7 @@ private:
         if (v.eK < v.eW) { if (ex == 0) F = (1 - kcos(2 * kPi * v.eK / v.eW)) * v.eA * .5; else { v.eLp += (.15 + .8 * hard_ / 100) * (rng_.white() - v.eLp); F = v.eLp * v.eA * 2; } v.eK++; }
         if (ex == 2) {
             if (v.held) { v.bEnv += bAi_; if (v.bEnv > 1) v.bEnv = 1; } else v.bEnv *= bRc_;
-            if (v.bEnv > 1e-6) { const double dv = (.05 + bspd_) * v.bEnv - (u[si] - up[si]) / v.sa; F += (.05 + .95 * bpres_) * v.bEnv * 2 * dv * .07 / (.0049 + dv * dv) * 5; }
+            if (v.bEnv > 1e-6) { const double dv = (.05 + bspd_) * v.bEnv - (u[si] - up[si]) / v.sa; F += (.05 + .95 * bpres_) * v.bEnv * 2 * dv * .07 / (.0049 + dv * dv) * (hq_ ? 10 : 5); }
         } else if (ex == 3) F += inx * 2;
         if (ng_ > 0) { if (v.held) { v.nEnv += nAi_; if (v.nEnv > 1) v.nEnv = 1; } else v.nEnv *= nRc_; if (v.nEnv > 1e-6) F += rng_.white() * ng_ * v.nEnv * .5; }
         u[n] = 0; Lc[n] = 0;
@@ -396,7 +411,7 @@ private:
         }
         drSeq++;
     }
-    void emergency() { for (int i = 0; i < kV; i++) { clearGrid(v_[i]); v_[i].sz = 0; } dcL_ = dcR_ = 0; }
+    void emergency() { for (int i = 0; i < kV; i++) { clearGrid(v_[i]); v_[i].sz = 0; } dcL_ = dcR_ = 0; clearHb(); }
 };
 
 }  // namespace latt

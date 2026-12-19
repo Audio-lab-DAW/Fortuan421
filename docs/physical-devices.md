@@ -101,7 +101,7 @@ Hi-Fi (`sqHq(I)` / the Quality switch): 2x oversampling for the nonlinear parts 
 
 ## 4. Lattice (mass-spring grid, instrument and effect), type id `latt`
 
-**Built (task LTC, 19 Dec 2026, alengine 1.62): see docs/lattice.md** for what was built and how it differs from this plan (defaults 12x12 and 2 voices, Tension moves the pitch an octave either way, no ksrc yet).
+**Built (task LTC, 19 Dec 2026, alengine 1.63): see docs/lattice.md** for what was built and how it differs from this plan (defaults 12x12 and 2 voices, Tension moves the pitch an octave either way, no ksrc yet).
 
 **How:** a grid of masses joined by springs (finite-difference wave equation on a 2D grid, with stiffness and losses). Each sample, every point moves by its neighbours' pull. Strike puts energy into one point, pick-ups read two points. **Collisions** (the reason to have this beside modal): points hitting a limit (a "wire" under a snare, a loose plate on a frame, a buzzing contact) are computed in the grid, so rattles, buzz and snare sizzle come out by themselves.
 

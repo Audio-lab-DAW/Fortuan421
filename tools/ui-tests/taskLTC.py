@@ -66,11 +66,14 @@ with sync_playwright() as p:
       const tail=(a)=>{const d=a.getChannelData(0);return st(d.subarray(Math.round(.6*48000),Math.round(1.9*48000)))};
       out.on=tail(await renderMix(48000,0,2,0,false,null,false));f.on=false;changed(true);out.byp=tail(await renderMix(48000,0,2,0,false,null,false));f.on=true;changed(true);
       const D=document.querySelector('#fxin .phdev');out.panel=!!D;out.secs=[...(D?D.querySelectorAll('.phs .phh'):[])].map(x=>x.textContent);
+      f.p.ksrc='Song key';f.p.knote='E2';changed(false);const k=ftcKey();out.sk=[PHYK.notes.indexOf(f.p.knote)%12,((k.root|0)%12+12)%12,f.p.knote.replace(/[^0-9-]/g,'')];f.p.ksrc='Fixed';f.p.knote='C3';changed(true);
       ensureCtx();await ctx.resume();syncGraph();try{play.on||togglePlay()}catch(e){}await w(1200);out.rep=!!PHY.st.get(String(f.id));try{stop()}catch(e){}
       return JSON.stringify(out)})()"""))
     ok(e['fx'] and e['panel'], 'Lattice is a track effect with its panel', e['secs'])
     ok(not e['on']['nan'] and e['on']['pk'] > e['byp']['pk'] * 1.5 + 1e-4, 'the effect rings after the hit has gone', [e['on'], e['byp']])
     ok(e['rep'], 'the effect feeds its picture while playing')
+    ok(e['sk'][0] == e['sk'][1] and e['sk'][2] == '2', 'Pitch from Song key: Note becomes the key note in its own octave', e['sk'])
+    ok('Pitch' in e['secs'], 'the effect has a Pitch box (Fixed, Song key, MIDI track)', e['secs'])
     if SHOT:
         el = pg.query_selector('#fxin .phdev')
         if el: el.screenshot(path=SHOT.replace('.png', '-fx.png'))

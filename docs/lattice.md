@@ -3,7 +3,7 @@
 A surface of masses joined by springs: a drum skin, a metal plate or a string that a mallet, a pluck, a bow or the track's own sound
 sets ringing. Points of the surface can hit something when they swing too far (snare wires, a loose plate, a sitar bridge, a chain),
 so buzz, sizzle and rattle come out of the surface itself. Instrument and track effect, in the web engine and in 421Thalamus
-(alengine 1.62), the same samples in both (lat_check: 45 scenes bit-equal, worst -266 dB below the peak).
+(alengine 1.63), the same samples in both (lat_check: 45 scenes bit-equal, worst -266 dB below the peak).
 
 ## Files
 - `native/engine/core/latt_core.h`: the core (one for both). `native/instruments/latt.cpp`: the instrument. `native/engine/core/dev_latt.h`: the effect.
@@ -22,7 +22,11 @@ so buzz, sizzle and rattle come out of the surface itself. Instrument and track 
 ## CPU (one core, 48 kHz, 4 voices bowed, -O2 renderer in the cloud)
 8x8 4 %, 12x12 10 %, 16x16 19 %, 24x24 45 %. The default (12x12, 2 voices) is about 5 %. Idle costs nothing (the worklets skip after 0.25 s of silence, the effect after 3 s of silent input; 421Thalamus sleeps the track).
 
-## Not done yet (later stages)
-- Hi-Fi (2x oversampling) for the collisions; 24x24 only in Hi-Fi.
-- Effect pitch from the song key or a MIDI track (Filament's `ksrc`); today the effect rings at its Note.
-- Render button (421Thalamus plays middle C once onto a new audio track) works as for the other Physical devices; not tried on the Mac.
+## Later stages (same PR)
+- Hi-Fi (`hifi` Off/On, instrument Voice box and effect Output box): the grid runs at twice the rate and a 7-tap half-band filter brings it back; the force is halved (bow doubled) so the level stays the same. Twice the CPU.
+- The effect's Pitch box: Pitch from Fixed (Note), Song key (the page writes the key's note into Note, in Note's octave, so the web engine and 421Thalamus agree) or MIDI track (the newest note of that track: 421Thalamus from the clip notes through scene_load.h noteNames like Comb; the web engine from live keys through task KIN).
+- A new Note while the effect rings retunes it at once (before, the running surface kept its first note).
+
+## Not done
+- 24x24 is not limited to Hi-Fi (it works at the plain rate; the tooltip says what it costs).
+- The web engine follows only live keys for Pitch from MIDI track, not clip notes (as Comb).
