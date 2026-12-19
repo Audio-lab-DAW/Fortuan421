@@ -19,7 +19,7 @@ NOBUILD=0; APP=0; for a in "$@"; do case $a in --no-build) NOBUILD=1;; --app) AP
 if [ $NOBUILD = 0 ]; then
   J=${CI_JOBS:-4}
   cmake -S native -B build -DCMAKE_BUILD_TYPE=Release > cmake.txt 2>&1 || { tail -40 cmake.txt; echo "ci_local: FAIL cmake"; exit 1; }
-  cmake --build build --target alengine albus quasar_check acen_check inst_check alauxcheck as_ref_dump as_field_level as_consonant_check api_fx_idle_cost phy_check cortex_check alstftcheck alvoccheck alpvstress -j "$J" || { echo "ci_local: FAIL build"; exit 1; }
+  cmake --build build --target alengine albus quasar_check acen_check inst_check alauxcheck as_ref_dump as_field_level as_consonant_check api_fx_idle_cost phy_check cortex_check synapse_check alstftcheck alvoccheck alpvstress -j "$J" || { echo "ci_local: FAIL build"; exit 1; }
 fi
 # every check gets an ABSOLUTE out dir (songs name their audio clips by path; a relative one doubled, runs #12 to #14)
 CHECKS=(
@@ -104,6 +104,7 @@ CHECKS=(
   "fwe_check:out-fwe"  # task FWE (15 Dec): Filament in the web engine (fweCore in node) = 421Thalamus's fila.cpp sample for sample, every preset, model, exciter and the effect
   "sng3_sing_check:out-sng3"  # task SNG3 (16 Dec, alengine 1.54): the Sing device plays the track's instrument from the monitored input (A3 sung = A3 played, Octave, off = silent, monitoring off ends the note)
   "cxr_mic_rate_check:out-cxr"  # task CXR (17 Dec, alengine 1.57): a 48 kHz microphone with a 44.1 kHz output is converted, not refused: heard at its real pitch, no gaps, Cortex plays from it
+  "rv_synapse_check:out-synapse"  # task RV-E1 (19 Dec, alengine 1.60): Synapse against the lab's PyTorch output, the effect in an audio track's chain (delay = fxLat, Mix 0 = dry), byte-identical renders, CPU printed
   "mlt_check:out-mlt"  # task MLT (19 Dec, alengine 1.58): Monolith in the web engine (mltCore in node) = 421Thalamus's mlth.cpp sample for sample, every preset, template, object, routing, noise type and voice mode
 )
 n=0; ok=0; failed=(); retried=()
