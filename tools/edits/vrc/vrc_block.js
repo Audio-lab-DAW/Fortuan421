@@ -317,15 +317,18 @@ function mdlPaint(){MDL.f=0;const el=MDL.el;if(!el)return;
   const z=parseFloat(getComputedStyle(document.documentElement).zoom)||1;x/=z;y/=z;
   const x0=(r.left+r.width/2)/z,y0=(r.top+r.height/2)/z,dx=x-x0,dy=y-y0,L=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
   el.style.display='block';el.style.color=c;el.classList.toggle('snap',!!MDL.tg);
-  el.firstChild.style.transform=`translate(${x0}px,${y0-1}px) rotate(${a}rad) scaleX(${Math.max(0,L)})`;
-  el.children[1].style.transform=`translate(${x-5}px,${y-5}px)`;el.lastChild.style.transform=`translate(${x+12}px,${y+10}px)`;const tx=MDL.tg?'Click to link':'Click a knob · Esc cancels';if(el.lastChild.textContent!==tx)el.lastChild.textContent=tx}
+  el.firstChild.style.transform=`translate(${x0}px,${y0-1}px) rotate(${a}rad) scaleX(${Math.max(0,L-5)})`;
+  el.children[1].style.transform=`translate(${x-5}px,${y-5}px)`;el.lastChild.style.transform=`translate(${x+12}px,${y+10}px)`;const tx=MDL.tg?'Click to link':'Click a knob · right-click or Esc cancels';if(el.lastChild.textContent!==tx)el.lastChild.textContent=tx}
 function mdlKick(){if(!MDL.el){const d=document.createElement('div');d.id='mdLine';d.innerHTML='<i></i><b></b><span>Click a knob · Esc cancels</span>';document.body.appendChild(d);MDL.el=d}if(!MDL.f)MDL.f=requestAnimationFrame(mdlPaint)}
 window.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#fxin [data-mo="map"]');if(!b)return;MDL.from=b.closest('.mslot')?'.mslot':b.closest('.mded')?'.mded':null;MDL.tg=null;
   const r=b.getBoundingClientRect();MDL.x=r.left+r.width/2;MDL.y=r.top+r.height/2;setTimeout(mdlKick,0)},true);
 window.addEventListener('pointermove',e=>{if(!MOD.map){if(MDL.el&&MDL.el.style.display!=='none')mdlKick();return}MDL.x=e.clientX;MDL.y=e.clientY;
   const k=e.target&&e.target.closest&&e.target.closest('#fxin [data-c],#devWin [data-c],.macdev [data-mi]');MDL.tg=k&&!k.closest('.modcol')?k:null;mdlKick()},{passive:true});
-window.addEventListener('pointerdown',()=>{if(MDL.el)setTimeout(mdlKick,0)},true);
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&MOD.map){MOD.map=null;document.body.classList.remove('modmap');mdlKick();try{renderFx()}catch(err){}}},true);
+/* right-click while mapping stops it (and never links or opens a menu) */
+function mdlStop(){MOD.map=null;document.body.classList.remove('modmap');mdlKick();try{renderFx()}catch(err){}}
+window.addEventListener('pointerdown',e=>{if(MOD.map&&e.button!==0){e.preventDefault();e.stopImmediatePropagation();MDL.cx=1;mdlStop();return}if(MDL.el)setTimeout(mdlKick,0)},true);
+window.addEventListener('contextmenu',e=>{if(MDL.cx||MOD.map){MDL.cx=0;e.preventDefault();e.stopImmediatePropagation();if(MOD.map)mdlStop()}},true);
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&MOD.map)mdlStop()},true);
 /* the ＋ target list's "click a knob instead" row shows the same arrow */
 {const _o=openMenu;openMenu=function(x,y,items){try{if(Array.isArray(items))items=items.map(it=>it&&typeof it.label==='string'&&it.label.startsWith('🎯 ')?{...it,label:it.label.slice(3),ic:MDI_ARR}:it)}catch(err){}return _o.call(this,x,y,items)}}
 /* a new modulator belongs to the device whose ＋ was clicked, and opens its controls */
@@ -356,7 +359,7 @@ window.addEventListener('pointerdown',e=>{const tg=e.target;if(e.button!==0||!tg
 #fxin .mdin .mded .mct .mmap svg{width:17px;height:11px}#fxin .mdin .mded .mdia svg{width:15px;height:9px;vertical-align:-1px}#fxin .mdin .mded .mdia{color:var(--c)}
 #mdLine{position:fixed;left:0;top:0;width:0;height:0;z-index:99990;pointer-events:none;display:none}#mdLine>*{transition:none!important;animation:none!important;margin:0;zoom:1}
 #mdLine i{position:absolute;left:0;top:0;width:1px;height:2px;background:currentColor;opacity:.85;transform-origin:0 50%}
-#mdLine b{position:absolute;left:0;top:0;width:10px;height:10px;border-radius:50%;border:2px solid currentColor;box-sizing:border-box;background:rgba(0,0,0,.4)}
+#mdLine b{position:absolute;left:0;top:0;width:10px;height:10px;border-radius:50%;border:2px solid currentColor;box-sizing:border-box;background:rgba(10,12,18,.92)}
 #mdLine.snap b{background:currentColor}
 #mdLine span{position:absolute;left:0;top:0;white-space:nowrap;font:var(--fw6,600) 10.5px/14px var(--ffu,sans-serif);color:#e8ebf3;background:rgba(10,12,18,.82);border:1px solid currentColor;border-radius:5px;padding:1px 6px}
 #fxin .mdin .mmap .mml{display:block;font:var(--fw6,600) 7.5px/8px var(--ffu,sans-serif);letter-spacing:.08em;font-style:normal;margin-top:1px}
