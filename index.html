@@ -9389,7 +9389,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.752',BUILD='19 December 2026';
+const VERSION='1.753',BUILD='19 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -74777,6 +74777,251 @@ function gdbIn(e){if(!e||!e.dr)return;for(const id in e.dr){const v=e.dr[id];if(
 {const _mi=nbMIn;nbMIn=function(e){const r=_mi.apply(this,arguments);try{if(e&&e.dr)gdbIn(e)}catch(err){}return r}}
 window.GDB_HOOKS={types:['glue','dbus'],glue:gdbGlueCore,bus:gdbBusCore,stat:()=>({fed:GDBN.fed})};
 /* ===== end task GDB ===== */
+/* ===== task KST (Ilja, 19 Dec 2026: "start all 3 of them and also make the later stages for the same device"): Keystone ('kstone') =====
+   A key-aware spectral reverb (docs/keystone.md): a feedback-delay-network reverb whose late tail goes through an FFT (4096, 4x overlap)
+   that keeps only the notes of the song key, an own scale, the chord lane at the playhead, a MIDI track's notes or what it hears
+   (Listen), and turns the rest down (Strength, Width). Freeze holds the tail as a pad that each new chord recolours; Shimmer feeds
+   the kept notes an octave up back into the tail; Duck ducks the tail under the dry sound. The early reflections skip the FFT, so
+   the dry sound and the first 60 ms have no latency (the masked tail starts 85 ms late, like a pre-delay).
+   One AudioWorklet processor (kstCore, plain arithmetic; node runs it too) and the same code line for line in 421Thalamus
+   (native/engine/core/dev_kstone.h; tools/native-lab/kst_check.py compares them sample for sample).
+   CPU rules (docs/perf/cpu-rules.md): no loop, timer, canvas or light of its own; the ring is drawn by the shared device display loop
+   from the reports the processor posts once per FFT hop (about 47 a second); 421Thalamus sends the same 64 numbers in its meter line.
+   A silent input after the tail costs nothing (zeros). The chord timeline is worked out on the page once per edit (changed()), never
+   per frame. Off switches: UI.kstDust=false (no dust in the picture), UI.gdbTabs=false (plain parameter list).
+   Layout (Ilja's device standard, 9 Dec): picture on the left, parameters on the right in tabs, presets at the top of the parameter side. ===== */
+/* ---------- the DSP (runs in the worklet; the main thread and node can run it too). native/engine/core/dev_kstone.h is the same code,
+   line for line: change both. ---------- */
+function kstCore(){
+  const TAU=6.283185307179586,LN10=2.302585092994046,HAD=0.35355339059327373;
+  const num=(v,d)=>{v=+v;return v===v&&v!==Infinity&&v!==-Infinity?v:d},cl=(v,a,b)=>v<a?a:v>b?b:v;
+  /* the eight tail lines (ms at Size 1/6), the four input diffusers, the eight early taps (ms) and their gains */
+  const LMS=[37.1,41.9,47.3,53.9,61.1,67.7,73.9,83.3],APMS=[4.7,3.6,12.7,9.3],ERMS=[7.3,11.9,17.1,23.3,29.9,37.7,46.1,57.3],ERG=[0.62,-0.55,0.5,-0.44,0.39,-0.33,0.28,-0.22];
+  /* radix-2 complex FFT in place (no scaling); inv: the inverse direction */
+  function fftTab(n){const rev=new Int32Array(n),cs=new Float64Array(n>>1),sn=new Float64Array(n>>1);let b=0;while((1<<b)<n)b++;
+    for(let i=0;i<n;i++){let r=0;for(let j=0;j<b;j++)if(i&(1<<j))r|=1<<(b-1-j);rev[i]=r}for(let i=0;i<(n>>1);i++){cs[i]=Math.cos(TAU*i/n);sn[i]=Math.sin(TAU*i/n)}return{n,rev,cs,sn}}
+  function fft(T,re,im,inv){const n=T.n,rev=T.rev,cs=T.cs,sn=T.sn;
+    for(let i=0;i<n;i++){const j=rev[i];if(j>i){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+    for(let s=2;s<=n;s<<=1){const h=s>>1,st=n/s;for(let i=0;i<n;i+=s)for(let j=0;j<h;j++){const c=cs[j*st],w=inv?sn[j*st]:-sn[j*st],a=i+j,b=a+h,xr=re[b]*c-im[b]*w,xi=re[b]*w+im[b]*c;re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi}}}
+  /* the wet signal's soft limit: straight up to 0.8, then a knee to 1.0 */
+  function sclip(v){const a=v<0?-v:v;if(a<=0.8)return v;const s=0.8+0.2*Math.tanh((a-0.8)/0.2);return v<0?-s:s}
+  class Engine{
+    constructor(sr){this.sr=sr;const N=sr>60000?8192:4096,H=N>>2,K=(N>>1)+1;this.N=N;this.H=H;this.K=K;this.T=fftTab(N);
+      this.win=new Float64Array(N);for(let i=0;i<N;i++)this.win[i]=0.5-0.5*Math.cos(TAU*i/N);
+      this.bL=new Float64Array(N);this.bR=new Float64Array(N);this.yL=new Float64Array(N);this.yR=new Float64Array(N);this.yF=new Float64Array(N);this.pos=0;this.hc=0;
+      this.re=new Float64Array(N);this.im=new Float64Array(N);this.fr=new Float64Array(N);this.fi=new Float64Array(N);
+      this.G=new Float64Array(K).fill(1);this.A=new Float64Array(2*K);this.F=new Float64Array(2*K);this.ph=new Float64Array(2*K);
+      this.p1=new Int32Array(K);this.p2=new Int32Array(K);this.d1=new Float64Array(K);this.mw=new Float64Array(K);this.lf=new Float64Array(K);this.bd=new Int32Array(K);
+      const bin=sr/N;for(let k=0;k<K;k++){const f=k*bin;if(k<1||f<30){this.p1[k]=0;this.p2[k]=0;this.d1[k]=0;this.mw[k]=0;this.lf[k]=0;this.bd[k]=-1;continue}
+        const m=69+12*Math.log2(f/440),r=Math.round(m);this.p1[k]=((r%12)+12)%12;this.p2[k]=(((m>r?r+1:r-1)%12)+12)%12;this.d1[k]=(m>r?m-r:r-m)*100;
+        this.mw[k]=1200*Math.log2((f+bin)/f);this.lf[k]=cl(f*0.0594630943592953/bin-1,0,1);
+        this.bd[k]=f<100||f>8000?-1:f<261.6255653005986?0:f<523.2511306011972?1:f<1046.5022612023945?2:3}
+      const dm=Math.ceil(0.16*sr)+4;this.dm=dm;this.dl=new Float64Array(8*dm);this.dw=0;this.len=new Float64Array(8);this.lp=new Float64Array(8);this.g=new Float64Array(8);
+      this.apn=new Int32Array(4);this.apw=new Int32Array(4);this.apo=new Int32Array(4);let ao=0;for(let i=0;i<4;i++){const n=Math.max(2,Math.round(APMS[i]*0.001*sr));this.apn[i]=n;this.apo[i]=ao;ao+=n}this.ap=new Float64Array(ao);
+      const pn=Math.ceil(0.42*sr)+4;this.pn=pn;this.pL=new Float64Array(pn);this.pR=new Float64Array(pn);this.pw=0;this.er=new Int32Array(8);this.erS=new Float64Array(8);this.pds=0;this.eS=0;this.pA=1-Math.exp(-1/(0.05*sr));
+      this.w=new Float64Array(12);this.C=new Float64Array(12);this.ce=new Float64Array(12);this.rep=new Float64Array(64);this.ke=new Float64Array(48);this.cu=new Float64Array(12);this.rs=0;
+      this.s8=new Float64Array(8);this.m8=new Float64Array(8);this.tl=new Float64Array(2048);this.tn=0;this.ti=0;this.last=-1;this.seed=0x2545f491;
+      this.hs=0;this.env=0;this.eA=1-Math.exp(-1/(0.005*sr));this.eR=1-Math.exp(-1/(0.3*sr));this.mixS=0;this.dgS=1;this.sm=1-Math.exp(-1/(0.02*sr));
+      this.fzA=0;this.fzE=0;this.fzOn=false;this.q=0;this.zz=true;this.mi=0;this.mo=0;this.first=true;this.set({});this.first=true}
+    set(p){const sr=this.sr;this.size=cl(num(p.size,55),0,100)/100;this.rt=cl(num(p.decay,4),0.3,60);this.preI=Math.round(cl(num(p.pdly,20),0,250)*0.001*sr);
+      this.dA=1-Math.exp(-TAU*Math.min(cl(num(p.damp,7000),500,20000),sr*0.45)/sr);this.hA=1-Math.exp(-TAU*cl(num(p.lo,120),10,2000)/sr);
+      this.early=cl(num(p.early,25),0,100)/100;this.str=cl(num(p.strength,80),0,100)/100;this.wd=cl(num(p.width,30),5,100);this.shim=cl(num(p.shimmer,0),0,100)/100;
+      this.duck=cl(num(p.duck,0),0,100)/100;this.mix=cl(num(p.mix,35),0,100)/100;
+      const tr=v=>v===true||v==='true'||v===1;this.fz=tr(p.freeze);this.hold=tr(p.hold);
+      const s=String(p.src==null?'song':p.src);this.src=s==='chords'?2:s==='track'?3:s==='learn'?4:s==='scale'?1:0;this.kp=(num(p.kp,2741)|0)&4095;
+      const tl=p.tl;this.tn=0;if(tl&&tl.length>=2){const n=Math.min(1024,tl.length>>1);for(let i=0;i<n;i++){this.tl[2*i]=num(tl[2*i],0);this.tl[2*i+1]=num(tl[2*i+1],0)}this.tn=n}this.ti=0;
+      for(let j=0;j<8;j++)this.er[j]=Math.round(ERMS[j]*0.001*sr*(0.4+0.9*this.size));
+      if(this.first){this.first=false;this.mixS=this.mix;this.pds=this.preI;this.eS=this.early;for(let j=0;j<8;j++)this.erS[j]=this.er[j];for(let i=0;i<8;i++)this.len[i]=LMS[i]*0.001*sr*(0.25+1.5*this.size)}}
+    /* the pitch classes the tail keeps, for a hop whose output centre is at song beat b (on: the song is playing) */
+    weights(b,on){const w=this.w;let m=-1;
+      if(this.src===4){let mx=0;for(let i=0;i<12;i++)if(this.C[i]>mx)mx=this.C[i];if(mx>1e-12){for(let i=0;i<12;i++)w[i]=cl((this.C[i]/mx-0.2)/0.3,0,1);return}m=4095}
+      else if(this.src>=2){let c=0;if(on&&this.tn>0){const T=this.tl,n=this.tn;let i=this.ti;if(i>=n)i=n-1;while(i+1<n&&b>=T[2*i+2])i++;while(i>0&&b<T[2*i])i--;this.ti=i;if(b>=T[2*i])c=T[2*i+1]|0}
+        if(c>0){m=c;this.last=c}else m=this.hold&&this.last>0?this.last:this.kp}
+      else m=this.kp;
+      if(m===0)m=4095;for(let i=0;i<12;i++)w[i]=(m>>i)&1}
+    rnd(){this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;return this.seed/4294967296}
+    hop(b,on){const N=this.N,K=this.K,re=this.re,im=this.im,fr=this.fr,fi=this.fi,win=this.win,pos=this.pos,G=this.G,A=this.A,F=this.F,ph=this.ph,w=this.w;
+      for(let j=0;j<N;j++){const k=(pos+j)%N;re[j]=this.bL[k]*win[j];im[j]=this.bR[k]*win[j]}
+      fft(this.T,re,im,false);
+      /* learn: the pitch classes of what rings (before the mask), about 2.5 s memory */
+      if(this.src===4&&!this.hold){const ce=this.ce;ce.fill(0);let tot=0;for(let k=1;k<K-1;k++){if(this.bd[k]<0)continue;const a=re[k],bb=im[k],c=re[N-k],d=im[N-k],xr=0.5*(a+c),xi=0.5*(bb-d),zr=0.5*(bb+d),zi=0.5*(c-a),e=(xr*xr+xi*xi+zr*zr+zi*zi)*this.lf[k];ce[this.p1[k]]+=e;tot+=e}
+        const ld=Math.exp(-this.H/(this.sr*2.5));if(tot>1e-12)for(let i=0;i<12;i++)this.C[i]=this.C[i]*ld+(ce[i]/tot)*(1-ld)}
+      this.weights(b,on);
+      const fzOn=this.fz;if(fzOn&&!this.fzOn){for(let k=0;k<2*K;k++){F[k]=A[k];ph[k]=TAU*this.rnd()}this.fzE=0;for(let k=0;k<2*K;k++)this.fzE+=F[k]}
+      /* pressed while nothing rang: it waits for the first sound and holds that */
+      else if(fzOn&&this.fzE<1e-6){this.fzE=0;for(let k=0;k<2*K;k++){F[k]=A[k];this.fzE+=F[k]}}this.fzOn=fzOn;
+      this.fzA+=((fzOn?1:0)-this.fzA)*0.25;if(!fzOn&&this.fzA<1e-3)this.fzA=0;const fa=this.fzA,sh=this.shim>0;
+      const str=this.str,wd=this.wd,ke=this.ke,cu=this.cu;ke.fill(0);cu.fill(0);if(sh){fr.fill(0);fi.fill(0)}
+      for(let k=0;k<K;k++){const k2=(N-k)&(N-1),a=re[k],bb=im[k],c=re[k2],d=im[k2];
+        let xr=0.5*(a+c),xi=0.5*(bb-d),zr=0.5*(bb+d),zi=0.5*(c-a);if(k===0||k===K-1){xi=0;zi=0}
+        /* the mask: kept near a note of the scale or chord (Width, at least one bin; fading to nothing over another half Width), the rest turned down by Strength */
+        let t=1;if(this.lf[k]>0){const W=wd>this.mw[k]?wd:this.mw[k],V=W*0.5>15?W*0.5:15,d1=this.d1[k],d2=100-d1,f1=d1<=W?1:d1>=W+V?0:1-(d1-W)/V,f2=d2<=W?1:d2>=W+V?0:1-(d2-W)/V,k1=w[this.p1[k]]*f1,k2b=w[this.p2[k]]*f2,kp=k1>k2b?k1:k2b;t=1-str*this.lf[k]*(1-kp)}
+        G[k]+=0.35*(t-G[k]);const g=G[k];
+        const mL=Math.sqrt(xr*xr+xi*xi),mR=Math.sqrt(zr*zr+zi*zi);A[k]=0.75*A[k]+0.25*mL;A[K+k]=0.75*A[K+k]+0.25*mR;
+        const bd=this.bd[k];if(bd>=0){cu[this.p1[k]]+=(mL*mL+mR*mR)*(1-g*g);ke[bd*12+this.p1[k]]+=(mL*mL+mR*mR)*g*g}
+        xr*=g;xi*=g;zr*=g;zi*=g;
+        /* Freeze: the held spectrum (before the mask, so a new chord recolours it) with turning phases */
+        if(fa>0){const s1=0.6*(this.rnd()-0.5),s2=0.6*(this.rnd()-0.5);ph[k]+=1.5707963267948966*k+s1;ph[K+k]+=1.5707963267948966*k+s2;if(ph[k]>1e4)ph[k]-=TAU*Math.floor(ph[k]/TAU);if(ph[K+k]>1e4)ph[K+k]-=TAU*Math.floor(ph[K+k]/TAU);
+          const aL=fa*F[k]*g,aR=fa*F[K+k]*g;xr+=aL*Math.cos(ph[k]);xi+=aL*Math.sin(ph[k]);zr+=aR*Math.cos(ph[K+k]);zi+=aR*Math.sin(ph[K+k])}
+        /* Shimmer: each kept bin an octave up (twice the frequency, twice the phase), mono, back into the tail */
+        if(sh&&k>0&&2*k<K-1){let sr2=0,si2=0;const l2=xr*xr+xi*xi,r2=zr*zr+zi*zi;if(l2>1e-24){const r=Math.sqrt(l2);sr2+=(xr*xr-xi*xi)/r;si2+=2*xr*xi/r}if(r2>1e-24){const r=Math.sqrt(r2);sr2+=(zr*zr-zi*zi)/r;si2+=2*zr*zi/r}
+          fr[2*k]=0.5*sr2;fi[2*k]=0.5*si2;fr[N-2*k]=0.5*sr2;fi[N-2*k]=-0.5*si2}
+        /* both channels back into one spectrum: left in the real part, right in the imaginary part */
+        if(k===0||k===K-1){re[k]=xr;im[k]=zr}else{re[k]=xr-zi;im[k]=xi+zr;re[N-k]=xr+zi;im[N-k]=zr-xi}}
+      fft(this.T,re,im,true);const sc=1/(N*1.5);
+      for(let j=0;j<N;j++){const k=(pos+j)%N,ww=win[j]*sc;this.yL[k]+=re[j]*ww;this.yR[k]+=im[j]*ww}
+      if(sh){fft(this.T,fr,fi,true);for(let j=0;j<N;j++){const k=(pos+j)%N;this.yF[k]+=fr[j]*win[j]*sc}}
+      /* the report for the picture: the kept energy per octave band and note, what was turned down per note */
+      const rep=this.rep,nz=2/N;let mb=0;for(let i=0;i<12;i++)if(w[i]>0.5)mb|=1<<i;rep[0]=mb;rep[1]=this.mi;rep[2]=this.mo;rep[3]=fa;
+      for(let i=0;i<48;i++)rep[4+i]=Math.sqrt(ke[i])*nz;for(let i=0;i<12;i++)rep[52+i]=Math.sqrt(cu[i])*nz;this.mi=0;this.mo=0;this.rs++}
+    /* one block; inR may equal inL (mono). beat: the song's beat at the block's first frame, bps: beats per frame, on: the song plays */
+    block(inL,inR,oL,oR,n,beat,bps,on){const N=this.N,sr=this.sr;let pk=0;for(let i=0;i<n;i++){const a=inL[i]<0?-inL[i]:inL[i],b=inR[i]<0?-inR[i]:inR[i];if(a>pk)pk=a;if(b>pk)pk=b}
+      if(pk===0&&!this.fz&&this.fzA===0&&this.q>N+this.preI+this.dm){if(!this.zz){this.zz=true;this.bL.fill(0);this.bR.fill(0);this.yL.fill(0);this.yR.fill(0);this.yF.fill(0);this.dl.fill(0);this.ap.fill(0);this.pL.fill(0);this.pR.fill(0);this.lp.fill(0);this.hs=0;this.env=0;this.A.fill(0)}
+        for(let i=0;i<n;i++){oL[i]=0;oR[i]=0}this.mixS=this.mix;this.pds=this.preI;this.eS=this.early;for(let j=0;j<8;j++)this.erS[j]=this.er[j];return}
+      this.zz=false;
+      /* the tail lines follow Size over about 80 ms; their gains give Decay (RT60) */
+      const sz=0.25+1.5*this.size,bs=1-Math.exp(-n/(0.08*sr));for(let i=0;i<8;i++){this.len[i]+=(LMS[i]*0.001*sr*sz-this.len[i])*bs;this.g[i]=Math.exp(-3*LN10*this.len[i]/(sr*this.rt))}
+      const g0=this.g[0],inG=0.6*Math.sqrt(Math.sqrt(1-g0*g0)),fbG=this.shim*0.5,dm=this.dm,dl=this.dl,len=this.len,gg=this.g,lp=this.lp,dA=this.dA,hA=this.hA,ap=this.ap,
+        pn=this.pn,pL=this.pL,pR=this.pR,er=this.er,erS=this.erS,preI=this.preI,pA=this.pA,early=this.early,duck=this.duck,eA=this.eA,eR=this.eR,sm=this.sm,mix=this.mix;
+      let pds=this.pds,eS=this.eS,env=this.env,hs=this.hs,mixS=this.mixS,dgS=this.dgS,q=this.q,mo=this.mo,dw=this.dw,pw=this.pw;
+      for(let i=0;i<n;i++){const xl=inL[i],xr=inR[i],ax=xl<0?-xl:xl,ay=xr<0?-xr:xr,a=ax>ay?ax:ay;env+=(a>env?eA:eR)*(a-env);
+        /* pre-delay and early taps glide (50 ms) to new times: no click when Pre-delay or Size moves */
+        pL[pw]=xl;pR[pw]=xr;pds+=pA*(preI-pds);eS+=sm*(early-eS);let rp=pw-pds;if(rp<0)rp+=pn;const i0=rp|0,f0=rp-i0,i1=i0+1>=pn?0:i0+1;
+        let eL=0,eRr=0;if(eS>1e-6)for(let j=0;j<8;j++){erS[j]+=pA*(er[j]-erS[j]);let qq=rp-erS[j];if(qq<0)qq+=pn;const k0=qq|0,fk=qq-k0,k1=k0+1>=pn?0:k0+1,vL=pL[k0]+(pL[k1]-pL[k0])*fk,vR=pR[k0]+(pR[k1]-pR[k0])*fk;
+          if(j&1){eL+=ERG[j]*vR;eRr+=ERG[j]*vL}else{eL+=ERG[j]*vL;eRr+=ERG[j]*vR}}else for(let j=0;j<8;j++)erS[j]=er[j];
+        const mono=0.5*((pL[i0]+(pL[i1]-pL[i0])*f0)+(pR[i0]+(pR[i1]-pR[i0])*f0));hs+=hA*(mono-hs);let u=mono-hs;
+        const fb=this.yF[this.pos];this.yF[this.pos]=0;if(fbG>0)u+=fbG*Math.tanh(fb);
+        for(let j=0;j<4;j++){const o=this.apo[j],w=this.apw[j],d=ap[o+w],y=d-0.6*u;ap[o+w]=u+0.6*y;u=y;this.apw[j]=w+1>=this.apn[j]?0:w+1}
+        const s=this.s8,M=this.m8;for(let j=0;j<8;j++){let rp=dw-len[j];while(rp<0)rp+=dm;const r0=rp|0,fr=rp-r0,r1=r0+1>=dm?0:r0+1,b=j*dm;s[j]=dl[b+r0]+(dl[b+r1]-dl[b+r0])*fr}
+        const a0=s[0]+s[1],a1=s[0]-s[1],a2=s[2]+s[3],a3=s[2]-s[3],a4=s[4]+s[5],a5=s[4]-s[5],a6=s[6]+s[7],a7=s[6]-s[7],
+          b0=a0+a2,b2=a0-a2,b1=a1+a3,b3=a1-a3,b4=a4+a6,b6=a4-a6,b5=a5+a7,b7=a5-a7;
+        M[0]=(b0+b4)*HAD;M[1]=(b1+b5)*HAD;M[2]=(b2+b6)*HAD;M[3]=(b3+b7)*HAD;M[4]=(b0-b4)*HAD;M[5]=(b1-b5)*HAD;M[6]=(b2-b6)*HAD;M[7]=(b3-b7)*HAD;
+        for(let j=0;j<8;j++){lp[j]+=dA*(M[j]-lp[j]);dl[j*dm+dw]=(j&1?-u:u)*inG+gg[j]*lp[j]}
+        dw=dw+1>=dm?0:dw+1;pw=pw+1>=pn?0:pw+1;
+        const tL=0.5*(s[0]+s[2]+s[4]+s[6]),tR=0.5*(s[1]+s[3]+s[5]+s[7]);
+        const P=this.pos;this.bL[P]=tL;this.bR[P]=tR;const yl=this.yL[P],yr=this.yR[P];this.yL[P]=0;this.yR[P]=0;this.pos=P+1>=N?0:P+1;
+        if(++this.hc>=this.H){this.hc=0;this.mo=mo;this.hop(beat+(i+N*0.5)*bps,on);mo=this.mo}
+        const dg=1/(1+duck*12*env);dgS+=sm*(dg-dgS);mixS+=sm*(mix-mixS);
+        const wl=sclip((yl+eS*eL)*dgS),wr=sclip((yr+eS*eRr)*dgS),l=xl+mixS*(wl-xl),r=xr+mixS*(wr-xr);oL[i]=l;oR[i]=r;
+        const ol=l<0?-l:l,or=r<0?-r:r;if(ol>mo)mo=ol;if(or>mo)mo=or;
+        const lv=(tL<0?-tL:tL)+(yl<0?-yl:yl)+(eL<0?-eL:eL)+a;q=lv>1e-7?0:q+1}
+      for(let j=0;j<8;j++)if(lp[j]<1e-30&&lp[j]>-1e-30)lp[j]=0;if(hs<1e-30&&hs>-1e-30)hs=0;
+      this.pds=pds;this.eS=eS;this.env=env<1e-30?0:env;this.hs=hs;this.mixS=mixS;this.dgS=dgS;this.q=q>1e9?1e9:q;this.mo=mo;this.dw=dw;this.pw=pw;if(pk>this.mi)this.mi=pk}}
+  return{v:1,Engine,sclip}}
+/* ---------- end of the Keystone DSP ---------- */
+/* the worklet processor, appended to the shared DSP kit's module. The song's beat: (currentTime - at) x bpm / 60 (at, on and bpm
+   come with the settings: kstNode's sp, sent again on start, stop and loop jumps through resync) */
+function kstWL(){return '\n/* ===== task KST: Keystone processor ===== */\nlet KSTZ=new Float32Array(128);\nconst KSTC=('+kstCore.toString()+')();\n'+
+  "registerProcessor('al-kst',class extends AudioWorkletProcessor{constructor(o){super();const q=(o&&o.processorOptions)||{};this.q=q.p||{};this.e=new KSTC.Engine(sampleRate);this.e.set(this.q);this.rs=0;"+
+  "this.port.onmessage=e=>{const d=e.data||{};if(d.p){this.q=d.p;this.e.set(d.p)}}}process(ins,outs){const i=ins[0]||[],o=outs[0];if(!o||!o[0])return true;const n=o[0].length,z=KSTZ.length>=n?KSTZ:(KSTZ=new Float32Array(n)),L=i[0]||z,R=i[1]||L,"+
+  "q=this.q,bpm=+q.bpm>1?+q.bpm:120,bps=bpm/60/sampleRate,b=(currentTime-(+q.at||0))*bpm/60;this.e.block(L,R,o[0],o[1]||o[0],n,b,bps,q.on!==false);"+
+  "if(this.e.rs!==this.rs){this.rs=this.e.rs;this.port.postMessage({r:Array.from(this.e.rep)})}return true}});\n"}
+{const _w=sndWL;sndWL=function(){return _w()+kstWL()}}
+const KST={rev:0,tl:new WeakMap(),fed:0,ix:new Map(),at:-1e9,
+  SC:{major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10],dorian:[0,2,3,5,7,9,10],phrygian:[0,1,3,5,7,8,10],lydian:[0,2,4,6,7,9,11],mixolydian:[0,2,4,5,7,9,10],'harmonic minor':[0,2,3,5,7,8,11],
+    'melodic minor':[0,2,3,5,7,9,11],'major pentatonic':[0,2,4,7,9],'minor pentatonic':[0,3,5,7,10],blues:[0,3,5,6,7,10],'whole tone':[0,2,4,6,8,10],'root and fifth':[0,7],'major chord':[0,4,7],'minor chord':[0,3,7]},
+  NN:['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'],
+  tabs:[['rev','Reverb',['size','decay','pdly','damp','lo','early'],'The reverb: size, decay, pre-delay, damping, low cut and the early reflections'],
+    ['key','Key',['src','root','scale','srcT','hold','strength','width'],'Which notes the tail keeps (song key, own scale, chord lane, a MIDI track or what it hears) and how strictly'],
+    ['frz','Freeze',['freeze','shimmer'],'Freeze holds the tail as a pad; Shimmer adds the kept notes an octave up'],
+    ['out','Output',['duck','mix'],'Duck the tail under the dry sound, and dry/wet']]};
+/* ---------- the notes in force, worked out on the page (12-bit pitch-class masks) ---------- */
+const kstBits=pcs=>{let m=0;for(const p of pcs||[])m|=1<<(((p|0)%12+12)%12);return m};
+function kstSongBits(){try{const k=NI_key();return k&&k.pcs?kstBits(k.pcs):4095}catch(e){return 2741}}
+function kstKey(p){if(String(p.src)==='scale'){const iv=KST.SC[p.scale]||KST.SC.minor,r=((+p.root|0)%12+12)%12;return kstBits(iv.map(i=>i+r))}return kstSongBits()}
+/* the chord lane or a MIDI track's notes as [beat, bits, beat, bits, ...] (0 = nothing sounding); made again only after an edit */
+function kstTimeline(p){const src=String(p.src||'song');if(src!=='chords'&&src!=='track')return null;const key=KST.rev+'|'+src+'|'+(p.srcT||''),c=KST.tl.get(p);if(c&&c.k===key)return c.v;
+  const out=[];const push=(b,m)=>{if(out.length>=2048)return;if(out.length&&Math.abs(out[out.length-2]-b)<1e-9){out[out.length-1]=m;if(out.length>=4&&out[out.length-3]===m)out.length-=2;return}if(out.length&&out[out.length-1]===m)return;out.push(Math.round(b*1e6)/1e6,m)};
+  try{if(src==='chords'){const L=(S.chords||[]).slice().sort((a,b)=>a.b-b.b);for(let i=0;i<L.length;i++){const x=L[i],m=kstBits(gnxQ(x.q).map(v=>v+(x.r|0)));push(+x.b,m);const e=+x.b+(+x.l||0),nx=L[i+1];if(!nx||nx.b>e+1e-9)push(e,0)}}
+    else{const t=(S.tracks||[]).find(t=>String(t.id)===String(p.srcT));if(t){const ev=[];for(const n of NI_allNotes(t)){ev.push([n.b,1,n.p]);ev.push([n.b+n.l,-1,n.p])}ev.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+      const cnt=new Int32Array(12);for(let i=0;i<ev.length;){const b=ev[i][0];while(i<ev.length&&ev[i][0]===b){const pc=((ev[i][2]%12)+12)%12;cnt[pc]+=ev[i][1];i++}let m=0;for(let j=0;j<12;j++)if(cnt[j]>0)m|=1<<j;push(b,m)}}}}catch(e){console.warn('task KST timeline',e)}
+  KST.tl.set(p,{k:key,v:out});return out}
+/* what the processors get on top of the knobs: the key bits and the timeline (web and 421Thalamus alike) */
+function kstDerive(p){const o={kp:kstKey(p)},tl=kstTimeline(p);if(tl)o.tl=tl;return o}
+{const _c=changed;changed=function(){KST.rev++;return _c.apply(this,arguments)}}
+{const _p=nbFxP;nbFxP=function(f){const r=_p.apply(this,arguments);if(f&&f.type==='kstone')try{return Object.assign({},r,kstDerive(f.p||{}))}catch(e){}return r}}
+const KST_P=['size','decay','pdly','damp','lo','early','strength','width','shimmer','duck','mix','src','hold','freeze'];
+function kstNode(c){const x=wk(c,'al-kst');x.sp=p=>{const o={};for(const k of KST_P)if(p&&p[k]!==undefined)o[k]=p[k];Object.assign(o,kstDerive(p||{}));o.at=originT(c);o.on=c===ctx?!!play.on:true;o.bpm=S.bpm;return o};
+  x.resync=()=>{if(x.p)x.set(x.p)};return x}
+{const _s=stop;stop=function(){const r=_s.apply(this,arguments);try{setTimeout(ndResync,0)}catch(e){}return r}}
+/* ---------- the picture: the keyboard bent into a ring (C at the top, clockwise), four octave bands from the inside out; kept notes
+   glow, what was turned down drifts off as dust. Drawn by the shared device display loop from the reports (x.m.r) ---------- */
+function kstGeo(w,h){const R=Math.max(26,Math.min(h/2-24,w*0.3)),cx=R+18,cy=h/2-6,sx=cx+R+30;return{R,cx,cy,sx,r0:R*0.36}}
+const kstLv=v=>{const d=v>1e-7?20*Math.log10(v):-140;return d<-72?0:d>-12?1:(d+72)/60};
+function kstName(p,mb){const src=String(p.src||'song');if(src==='learn')return'LISTENING';const n=[];for(let i=0;i<12;i++)if(mb>>i&1)n.push(KST.NN[i]);
+  if(n.length&&n.length<=5)return n.join(' ');if(src==='scale')return KST.NN[((+p.root|0)%12+12)%12]+' '+String(p.scale||'minor').toUpperCase();try{return NI_key().name.toUpperCase()}catch(e){return''}}
+function kstDraw(g,w,h,f,X){const p=f.p||{},{L,bg}=gdbL(),G=kstGeo(w,h),m=(X&&X.m)||{},r=Array.isArray(m.r)&&m.r.length>=64?m.r:null,hr=1/INS.dpr(g),{R,cx,cy,r0}=G,ACC='#7fd1ff',GOLD='#ffd27f';
+  vbg(g,w,h,bg);const mb=r?(r[0]|0):kstKey(p),fa=r?+r[3]||0:0,bw=(R-r0)/4,A0=-Math.PI/2,st=Math.PI/6,gap=0.035;
+  for(let pc=0;pc<12;pc++){const a0=A0+(pc-0.5)*st+gap,a1=A0+(pc+0.5)*st-gap,inK=(mb>>pc)&1,blk=[1,3,6,8,10].includes(pc);
+    for(let b=0;b<4;b++){const ri=r0+b*bw+1,ro=r0+(b+1)*bw-1,lv=r?kstLv(+r[4+b*12+pc]||0):0;g.beginPath();g.arc(cx,cy,ro,a0,a1);g.arc(cx,cy,ri,a1,a0,true);g.closePath();
+      g.fillStyle=blk?'rgba(255,255,255,.035)':'rgba(255,255,255,.07)';g.fill();if(lv>0){g.fillStyle=inK?'rgba(127,209,255,'+(0.18+0.82*lv).toFixed(3)+')':'rgba(255,210,127,'+(0.1+0.35*lv).toFixed(3)+')';g.fill()}}
+    if(inK){g.strokeStyle=ACC;g.lineWidth=1.2;g.beginPath();g.arc(cx,cy,R+2,a0,a1);g.stroke()}
+    const am=A0+pc*st;g.font=(inK?'600 ':'')+'8px '+L.mono;g.textAlign='center';g.textBaseline='middle';g.fillStyle=inK?L.ink:L.lab;g.fillText(KST.NN[pc],cx+Math.cos(am)*(R+11),cy+Math.sin(am)*(R+11));
+    /* the dust: what was turned down at this note drifts outward and fades */
+    if(r&&UI.kstDust!==false){const c=kstLv(+r[52+pc]||0);if(c>0){const t=performance.now()/1000,k=Math.round(c*7);g.fillStyle=L.mut;for(let j=0;j<k;j++){const ph=(t*0.35+j*0.381966+pc*0.137)%1,an=am+(((j*7919+pc*104729)%97)/97-0.5)*st*0.8,rr=R+16+ph*Math.max(8,Math.min(cx-R-6,22));
+        g.globalAlpha=(1-ph)*0.8;g.fillRect(cx+Math.cos(an)*rr-hr,cy+Math.sin(an)*rr-hr,2*hr+1,2*hr+1)}g.globalAlpha=1}}}
+  /* the centre: what it keeps, Freeze, and the Decay dot */
+  g.textAlign='center';g.textBaseline='middle';g.font='600 9px '+L.mono;g.fillStyle=L.ink;g.fillText(kstName(p,mb),cx,cy-r0*0.38);
+  if(p.freeze||fa>0.01){g.font='600 8px '+L.mono;g.fillStyle='rgba(255,210,127,'+(0.35+0.65*Math.max(fa,p.freeze?0.4:0)).toFixed(3)+')';g.fillText('FREEZE',cx,cy+r0*0.45)}
+  else if(+p.shimmer>0){g.font='8px '+L.mono;g.fillStyle=L.mut;g.fillText('SHIMMER '+Math.round(+p.shimmer)+'%',cx,cy+r0*0.45)}
+  /* the Strength track on the right */
+  const{sx}=G,ty0=cy-R,ty1=cy+R,s=Math.max(0,Math.min(100,(p.strength??80)))/100;g.strokeStyle=L.gMid;g.lineWidth=hr;g.beginPath();g.moveTo(sx,ty0);g.lineTo(sx,ty1);g.stroke();
+  g.strokeStyle=ACC;g.lineWidth=2;g.beginPath();g.moveTo(sx,ty1);g.lineTo(sx,ty1-s*(ty1-ty0));g.stroke();g.font='7px '+L.mono;g.fillStyle=L.lab;g.fillText('STRENGTH',sx,ty0-8);
+  /* the readings on the right */
+  g.textAlign='left';g.textBaseline='top';const tx=sx+16;if(tx<w-40){const src={song:'SONG KEY',scale:'OWN SCALE',chords:'CHORD LANE',track:'MIDI TRACK',learn:'LISTEN'}[String(p.src||'song')]||'';
+    g.font='7px '+L.mono;g.fillStyle=L.lab;g.fillText('KEY FROM',tx,ty0);g.font='600 9px '+L.mono;g.fillStyle=L.ink;g.fillText(src+(p.hold&&String(p.src)!=='song'&&String(p.src)!=='scale'?' · HOLD':''),tx,ty0+10);
+    const dc=+p.decay||4,[val,u]=INS.parts(dc,'s',{d:dc<10?1:0});g.font='7px '+L.mono;g.fillStyle=L.lab;g.fillText('DECAY',tx,ty0+30);g.font='600 11px '+L.mono;g.fillStyle=L.ink;g.fillText(val,tx,ty0+40);const vw=g.measureText(val).width;g.font='8px '+L.mono;g.fillStyle=L.unit;g.fillText(u,tx+vw+3,ty0+42);
+    let kept=0,cut=0;if(r){for(let i=4;i<52;i++)kept+=(+r[i]||0)**2;for(let i=52;i<64;i++)cut+=(+r[i]||0)**2}const tot=kept+cut;g.font='7px '+L.mono;g.fillStyle=L.lab;g.fillText('TURNED DOWN',tx,ty0+62);
+    const bx=tx,by=ty0+73,bwid=Math.max(30,w-tx-12);g.fillStyle='rgba(255,255,255,.08)';g.fillRect(bx,by,bwid,4);if(tot>1e-12){g.fillStyle=GOLD;g.fillRect(bx,by,bwid*cut/tot,4)}
+    g.font='600 9px '+L.mono;g.fillStyle=L.ink;g.fillText(tot>1e-12?Math.round(100*cut/tot)+' %':'–',bx,by+8)}
+  INS.corner(g,'SIZE '+Math.round(+p.size||0)+'%  PRE '+Math.round(+p.pdly||0)+' MS  WIDTH '+Math.round(+p.width||30)+' CT  MIX '+Math.round((p.mix??35))+'%'+(+p.duck>0?'  DUCK '+Math.round(+p.duck)+'%':''),6,h-12)}
+function kstHnd(p,w,h){const G=kstGeo(w,h),{R,cx,cy,sx}=G,dc=Math.max(0.3,Math.min(60,+p.decay||4)),y=cy+R*0.55-Math.log(dc/0.3)/Math.log(200)*R*1.1,s=Math.max(0,Math.min(100,(p.strength??80)))/100;
+  return[{x:cx,y,c:'#ffd27f',l:'Decay',v:(dc<10?dc.toFixed(1):Math.round(dc))+' s',drag:(x,yy)=>{const t=clamp((cy+R*0.55-yy)/(R*1.1),0,1);p.decay=Math.round(0.3*Math.pow(200,t)*10)/10}},
+    {x:sx,y:cy+R-s*2*R,c:'#7fd1ff',l:'Strength',v:Math.round(s*100)+'%',drag:(x,yy)=>{p.strength=clamp(Math.round((cy+R-yy)/(2*R)*100),0,100)}}]}
+/* ---------- the device ---------- */
+const kS=o=>Object.assign({size:55,decay:4,pdly:20,damp:7000,lo:120,early:25,strength:80,width:30,shimmer:0,duck:0,mix:35,src:'song',root:'0',scale:'minor',srcT:'',hold:false,freeze:false},o||{});
+try{if(typeof ND==='function'&&!FXDEF.kstone){
+  ND('kstone',{name:'Keystone',vw:440,grp:['Delay & space','#7fd1ff'],desc:'A big reverb that keeps only the notes of the song key or the chord playing, so huge tails stay clean; Freeze holds the tail as a pad, Shimmer adds the kept notes an octave up',
+    hint:'The ring is the keyboard bent into a circle: lit notes are kept, the dust is what it turned down · drag the gold dot for Decay, the blue dot for Strength',
+    logo:['#7fd1ff','#ffd27f','<circle cx="24" cy="24" r="15" stroke-width="2.4"/><path d="M24 9v6M24 33v6M9 24h6M33 24h6" stroke-width="2.4"/><path d="M19 28l5-9 5 9z" stroke-width="2"/>','KEYSTONE'],
+    p:{size:[0,100,55,'%'],decay:[0.3,60,4,'s',1],pdly:[0,250,20,'ms'],damp:[1000,20000,7000,'Hz',1],lo:[20,1000,120,'Hz',1],early:[0,100,25,'%'],strength:[0,100,80,'%'],width:[5,100,30,'ct'],shimmer:[0,100,0,'%'],duck:[0,100,0,'%'],mix:[0,100,35,'%']},
+    dial:['size','decay','pdly','damp','lo','early','strength','width','shimmer','duck','mix'],
+    lab:{size:'Size',decay:'Decay',pdly:'Pre-delay',damp:'Damping',lo:'Low cut',early:'Early',strength:'Strength',width:'Width',shimmer:'Shimmer',duck:'Duck',mix:'Dry/wet'},
+    init:{src:'song',root:'0',scale:'minor',srcT:'',hold:false,freeze:false},
+    sel:[['src','Key from',[['song','Song key'],['scale','Own scale'],['chords','Chord lane'],['track','MIDI track'],['learn','Listen']]],['root','Root',KST.NN.map((n,i)=>[String(i),n])],
+      ['scale','Scale',Object.keys(KST.SC).map(k=>[k,k[0].toUpperCase()+k.slice(1)])],['srcT','Track',KINO],['hold','Hold notes',null,'chk'],['freeze','Freeze',null,'chk']],
+    pre:mergePre(PRS('Vocals & leads',[['vocal','In-key vocal hall',kS({size:70,decay:3.2,pdly:40,damp:8000,lo:180,early:20,strength:85,mix:28,duck:35})],['lead','Long lead tail',kS({size:85,decay:7,pdly:60,strength:90,width:25,mix:32,duck:45})],
+        ['psy','Psy lead tail (ducked)',kS({size:75,decay:6,pdly:80,lo:300,strength:95,width:20,mix:40,duck:80})],['piano','Piano bloom',kS({size:60,decay:4.5,damp:6000,strength:75,width:40,mix:30})]]),
+      PRS('Pads & ambient',[['wash','Huge chord wash',kS({src:'chords',hold:true,size:100,decay:18,pdly:30,early:10,strength:95,width:20,mix:45})],['shim','Shimmer heaven',kS({size:90,decay:12,damp:12000,lo:250,strength:90,shimmer:60,mix:40})],
+        ['frz','Freeze the first sound',kS({freeze:true,size:90,decay:10,strength:90,mix:50})],['learn','Ambient from anything (Listen)',kS({src:'learn',size:95,decay:14,strength:90,mix:50})],
+        ['dark','Dark cathedral',kS({size:100,decay:25,damp:2500,lo:90,strength:80,mix:40})],['trk','Follow a MIDI track',kS({src:'track',hold:true,decay:6,strength:95,mix:40})]]),
+      PRS('Rooms & mixes',[['room','Tight in-key room',kS({size:20,decay:0.9,pdly:5,early:50,strength:70,mix:25})],['mixb','Full mix, subtle',kS({size:50,decay:2,lo:250,strength:60,width:40,mix:12})]])),
+    node:c=>kstNode(c),draw:(g,w,h,f,X)=>kstDraw(g,w,h,f,X),hnd:kstHnd});
+  try{const c=FXCAT.find(x=>x[0]==='Space & time');if(c&&!c[1].includes('kstone')){const i=c[1].indexOf('reverb');c[1].splice(i<0?c[1].length:i+1,0,'kstone')}}catch(e){}
+  try{SDL_FX.kstone='Keystn'}catch(e){}
+  try{FXIC.kstone='<circle cx="12" cy="12" r="8"/><path d="M12 4v3M12 17v3M4 12h3M17 12h3"/>'}catch(e){}
+  try{Object.assign(FXMETA.kstone=FXMETA.kstone||{},{vocal:{t:'A clean hall for vocals: the tail keeps only the notes of the song key.'},lead:{t:'A long tail for leads that never clashes with the next chord.'},
+    psy:{t:'Bright, long and ducked under the lead, so it fills the gaps only.'},piano:{t:'A warm bloom for keys; a wider Width lets more of the piano\'s own colour through.'},
+    wash:{t:'Follows the chord lane: every chord change cleans the tail to the new chord (Hold keeps the last chord in gaps).'},shim:{t:'An octave up on the kept notes, fed back into the tail.'},
+    frz:{t:'Freeze is on: the first sound that comes in is held as a pad and recoloured by each new key or chord.'},learn:{t:'Listens to what plays and keeps the notes it hears most.'},
+    dark:{t:'A huge, dark space; out-of-key notes fall away.'},trk:{t:'Pick a MIDI track in the Key tab: the tail keeps the notes that track plays.'},room:{t:'A short room with strong early reflections.'},mixb:{t:'A little in-key space for a whole mix.'}})}catch(e){}
+  if(typeof DBX!=='undefined'&&DBX.T&&!DBX.T.kstone){DBX.T.kstone='strength|decay,mix';DBX.M=null}   // task DBX table: Strength is the main dial, Decay and Mix boxed
+}}catch(e){console.warn('task KST',e)}
+/* ---------- the tabs: the shared tab layout of task GDB (presets on top of the parameter side), the key controls shown only where they act ---------- */
+if(typeof GDB!=='undefined'&&GDB.tabs)GDB.tabs.kstone=KST.tabs;
+{const _d=fxDevHtml;fxDevHtml=function(t,f,kn){const h=_d.apply(this,arguments);if(!f||f.type!=='kstone')return h;try{const T=document.createElement('template');T.innerHTML=h;const D=T.content.querySelector('.dev');if(!D)return h;D.classList.add('kstdev');
+  const src=String(f.p.src||'song'),hide=k=>{const s=D.querySelector(`[data-x="${k}"]`),l=s&&(s.closest('label')||s);if(l)l.remove()};
+  if(src!=='scale'){hide('root');hide('scale')}if(src!=='track')hide('srcT');if(src==='song'||src==='scale')hide('hold');return T.innerHTML}catch(e){console.warn('task KST tabs',e);return h}}}
+{const _nt=ndTb;ndTb=function(f){if(f&&f.type==='kstone')kinFill();return _nt.apply(this,arguments)}}
+document.addEventListener('change',e=>{const el=e.target;if(!el||!el.dataset||el.dataset.x!=='src')return;const dv=el.closest&&el.closest('.dev.kstdev');if(dv)setTimeout(renderFx,0)},true);
+/* ---------- 421Thalamus: the reports arrive in the meter line ("dr": [count, 64 numbers]); each goes into the device's node like the worklet's ---------- */
+function kstX(id){let o=KST.ix.get(id);const now=performance.now();if(o||now-KST.at<500)return o;KST.at=now;KST.ix=new Map();
+  try{for(const t of S.tracks.concat([MSTO])){const fx=t.fx||[];const M=t===MSTO?MFXM:(NODES.get(t.id)||{}).fxm;if(!M)continue;for(const f of fx)if(f&&f.type==='kstone'){const X=M.get(f.id);if(X)KST.ix.set(String(f.id),X)}}}catch(e){}return KST.ix.get(id)}
+function kstIn(e){for(const id in e.dr){const v=e.dr[id];if(!Array.isArray(v)||v.length!==65)continue;const X=kstX(id);if(!X)continue;X.m=X.m||{};X.m.r=v.slice(1);KST.fed++}}
+{const _mi=nbMIn;nbMIn=function(e){const r=_mi.apply(this,arguments);try{if(e&&e.dr)kstIn(e)}catch(err){}return r}}
+{const st=document.createElement('style');st.textContent=`#fxin .kstdev .gdbsw select{max-width:118px}`;document.head.appendChild(st)}
+window.KST_HOOKS={core:kstCore,derive:kstDerive,timeline:kstTimeline,key:kstKey,stat:()=>({fed:KST.fed,rev:KST.rev})};
+/* ===== end task KST ===== */
 /* ===== task CX-U1 (Ilja, 15 Dec 2026: "build the whole Cortex device"): the page side of Cortex ('cortex'), the neural instrument and effect.
    Contract docs/cortex-device.md, plan docs/cortex-plan.md, panel notes docs/cortex-panel.md. It reuses the physical family's panel kit
    (task PHY3: phyReg for the effect on audio tracks, phiReg for the instrument on MIDI tracks, phiPanel/phiTick for the tabbed panel and the

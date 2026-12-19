@@ -106,6 +106,7 @@ CHECKS=(
   "cxr_mic_rate_check:out-cxr"  # task CXR (17 Dec, alengine 1.57): a 48 kHz microphone with a 44.1 kHz output is converted, not refused: heard at its real pitch, no gaps, Cortex plays from it
   "rv_synapse_check:out-synapse"  # task RV-E1 (19 Dec, alengine 1.60): Synapse against the lab's PyTorch output, the effect in an audio track's chain (delay = fxLat, Mix 0 = dry), byte-identical renders, CPU printed
   "mlt_check:out-mlt"  # task MLT (19 Dec, alengine 1.58): Monolith in the web engine (mltCore in node) = 421Thalamus's mlth.cpp sample for sample, every preset, template, object, routing, noise type and voice mode
+  "kst_check:out-kst"  # task KST (19 Dec): Keystone in the web engine (kstCore in node) = 421Thalamus's dev_kstone.h sample for sample; key mask, chord timeline, Listen, Freeze, Shimmer, sleep
   "tpg_check:out-tpg"  # task TPG (19 Dec, alengine 1.61): Topograph in the web engine (tpgCore in node) = 421Thalamus's topo.cpp sample for sample, every preset, terrain, orbit, the ripples, Hi-Fi and the voice modes
   "lat_check:out-lat"  # task LTC (19 Dec, alengine 1.63): Lattice in the web engine (latCore in node) = 421Thalamus's latt_core.h sample for sample: every preset, shape x grid x edge, rattle type, exciter, voices, 44.1 kHz and the effect
 )

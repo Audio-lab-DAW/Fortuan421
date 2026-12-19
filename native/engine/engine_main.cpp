@@ -171,6 +171,10 @@
 //   native/engine/core/latt_core.h, with its own exp and cos so the web engine plays the same bits. Display report on "di" (64
 //   numbers). Hi-Fi (hifi On: the grid at twice the rate, a half-band filter back). The effect's Pitch from "MIDI track" (ksrc,
 //   ksrcT) follows that track's newest note (scene_load.h noteNames, as Comb). No message changed. Check lat_check.
+// alengine 1.62 (task KST, 19 Dec, Ilja: "start all 3 of them and also make the later stages"): the new effect Keystone ('kstone',
+//   native/engine/core/dev_kstone.h, docs/keystone.md): a key-aware spectral reverb (8-line FDN tail through an FFT 4096 key mask,
+//   Freeze, octave Shimmer fed back, Duck); reads the song's beat (beat0, currentFrame) and rolling() for the chord timeline the page
+//   sends in its settings ('tl'), the key bits in 'kp'. Display report on "dr" (64 numbers per hop). No message changed. Check kst_check.
 // alengine 1.61 (task TPG, 19 Dec, Ilja: "start all 3 of them", the heavy devices list): the new instrument Topograph ('topo',
 //   native/instruments/topo.cpp): wave terrain + scanned synthesis, an orbit over two morphed landscapes that ripple like water;
 //   display report on "di". No message changed. Check tpg_check (the web engine plays the same samples).
