@@ -83,8 +83,12 @@ latency, so it is a preview (about 40 to 70 ms), not the live instrument.
    (worklet 'al-vxk') on the same microphone, sorted by Mouth Kit's vote (vxkClass) over the sounds taught in Mouth Kit or its
    built-in examples; armed + Record writes them into the take. 421Thalamus is not asked to hear the voice in Drums (alengine 1.61
    also keeps its front silent there); the page plays the hits through voiceOn. Done: PR 991, v1.749, test taskSNG6.py.
-7. **SNG7 (page): Push.** While Sing listens on the selected track, the Push 1 display's top line shows the sung note, its cents and
-   the note played, and the track's Push pads light the note played.
+7. **SNG7 (page): Push.** While Sing listens on a track the Push plays, the Push 1 display's 4th line ends with what Sing plays
+   (its last box: "Sing D#4 +2" with the number of harmony voices, "Sing Kick" in Drums), and in Note mode the pads of the notes
+   Sing plays (the note and its harmony) light like held pads. Painted on note and hit events only. Done: v1.750, test taskSNG7.py.
+8. **Engine part of stages 5 and 6 (alengine, one native build):** `Sing::harmony` in dev_midi.h, harmony notes in BusNode::singRun,
+   caps `singh`, silent front in Drums. Written; it goes in after the native build that carries alengine 1.61 (Topograph), so
+   only one engine change rides on each build. Until then the page plays the harmony as live notes into 421Thalamus.
 
 ## Decision for Ilja
 - **How the instrument sits "inside" Sing.** Recommended (building this now): Sing is a front device and the track's own
