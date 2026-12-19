@@ -103,3 +103,11 @@ steps with a gate after each one.
 `examples/fractals_drop/remake2.py` follows docs/remake/method.md: every sound of the one-bar loop from numbers measured
 on the song's averaged beat and checked by native renders, followers for what does not repeat, the master by balance and
 crest factor, scored with `listen.py` (66.7 on 19 Dec 2026). Fitted values go to OUT/fit.json, so a rerun only renders.
+
+## Remake 4 of the Fractals drop (task RMK4): rebuilt from zero
+
+`examples/fractals_drop/rebuild4.py "<song.flac>" OUT` takes the whole song. It finds the kick + bass loop in bars 33-38
+(they play alone there), subtracts it from each bar of the drop to get everything else, and builds the drop from
+that: three bass notes a beat, a saw bass with a fast closing filter, the acid line as notes on four resonant voices,
+hats, clap, the break bars. Every level comes from the song. `docs/remake/fractals-drop-list.md` has the list of what
+changed against remake 3 and what is still missing.
