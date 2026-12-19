@@ -15,6 +15,7 @@ add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp ac
   acen.cpp   # task NI: the rest of the app's instruments; task AS3: Proxima Centauri (acen)
   rmat.cpp fila.cpp   # ==== task PHY2: Resonant Matter (rmat), Filament (fila) ====
   mlth.cpp   # task MLT: Monolith (mlth), exciter into modal bands and a waveguide object
+  topo.cpp   # task TPG: Topograph (topo), wave terrain + scanned synthesis
   cortex.cpp   # task CX-E1: Cortex (cortex), the neural instrument
   synapse.cpp)   # task RV-E1: Synapse (snps), the RAVE-style neural device
 # ==== task CX-E1: Cortex's built-in models, compiled in from tools/cortex-lab/models/*.cortex (the files in the repository are
