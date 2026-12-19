@@ -21,3 +21,4 @@ v1.542 Mac/Windows: if the window ever goes gray because its page or graphics pa
 1.748: New instrument Topograph (Physical): an orbit flies over a landscape that ripples like water; ten terrains, five orbits incl. a chaos attractor, push, press and rain on the water, 17 presets (plays in the web engine now, in 421Thalamus from the next native build, alengine 1.61).
 1.749: Sing device: Drums mode. Beatbox into the microphone and your kicks, snares and hats play the track's drum pads (it uses the sounds you taught Mouth Kit); recorded into the take too. New preset Beatbox drums.
 1.750: Sing device on the Push 1: the display shows what Sing plays (note and harmony, or the drum in Drums mode) and the pads of the notes Sing plays light up.
+1.751: Modulators: removing a modulator is now a bin on its tile on the left; the open modulator's ✕ (which looked like close) is gone, ‹ closes it.
