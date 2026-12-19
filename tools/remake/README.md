@@ -97,3 +97,9 @@ steps with a gate after each one.
 | `listen.py` | The listener score: bass note, kick and bass movement, the pattern of every bar, the right notes at the right time, tone against noise, sections, tone, dynamics. `listen(ref, mix, sr, bpm)` returns the score, the eight answers and `fails` in words. `python3 listen.py song_cut.wav --bpm 145` scores damaged copies of the song against itself; run it once per song. Use this, not `measure.compare`, to judge a remake. |
 | `loopsplit.py` | `loop_split(x, sr, bpm)`: the repeating loop and everything that does not repeat, without stems, with sameness and rest level per bar. |
 | `songmap.py` `kick_start` | Moves the grid to the kick's first sample (the sub band alone was 45 ms late on Fractals). |
+
+## Remake 2 of the Fractals drop (task RMK3)
+
+`examples/fractals_drop/remake2.py` follows docs/remake/method.md: every sound of the one-bar loop from numbers measured
+on the song's averaged beat and checked by native renders, followers for what does not repeat, the master by balance and
+crest factor, scored with `listen.py` (66.7 on 19 Dec 2026). Fitted values go to OUT/fit.json, so a rerun only renders.
