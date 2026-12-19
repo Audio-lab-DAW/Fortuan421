@@ -165,6 +165,12 @@
 //   (16-tap windowed sinc, 256 phases, cut-off below the lower Nyquist; about 8 input frames of delay) before the monitoring ring.
 //   'monitor' says "resampled":true and the input's rate; status "monitor" adds "rs" (frames converted). Recording still needs
 //   the same rate. Check cxr_mic_rate_check.
+// alengine 1.60 (task RV-E1, 19 Dec, Ilja: "Start building synapse"): the effect 'snps' Synapse (native/engine/core/dev_synapse.h,
+//   native/instruments/synapse_*.h, docs/synapse-engine.md): a causal RAVE-style autoencoder of our own (16-band PQMF, encoder
+//   to an 8-number latent at 187.5 frames a second, decoder), models compiled in from tools/synapse-lab/models, all of them loaded
+//   at prepare so a model switch only swaps a pointer; delay 367 samples at 48 kHz (fxLat on the page matches); sleeps after 1 s
+//   of silence; display report in "di" at most 30 a second. "caps" says "synapse":true. Checks synapse_check (against the lab's
+//   reference outputs) and rv_synapse_check.py.
 // alengine 1.59 (task VSB, 19 Dec, Ilja 17 Dec: "I just clicked inside of the VST and it became black"): an in-app plug-in panel that
 //   has the keyboard (a click made it key, task VPW) no longer hides when the shell's 'app' line says the app is not in front: that
 //   line came from the app window's blur that the click itself caused. The panel stays, and keys keep reaching the page. No message changed.
@@ -3530,7 +3536,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.59\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.60\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -3690,7 +3696,7 @@ static int run() {
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "mpe") { const std::string r = queueMpe(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NP 23, live MPE
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true}");   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"synapse\":true}");   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
         else if (c == "cin") {   // task NP 29 (alengine 1.14): the count-in's clicks for the next 'play'
             std::string e; bool ok = true; al::np::CinSet* S = nullptr;
             if (m.has("on") && !m.flag("on")) NPC.put(nullptr);

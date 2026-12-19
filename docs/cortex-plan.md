@@ -326,6 +326,12 @@ while idle (progress comes as events). UI test with `# for: task CX-U3`. Block P
 **CX-W1, RV-L1, RV-E1, RV-U1:** as the table says, each written as a full brief by the
 thread that finishes the stage before it (it knows the real numbers by then). Block P applies to each.
 
+**RV-L1, RV-E1, RV-U1 built together (19 Dec 2026, Ilja: "Start building synapse"; alengine 1.60).** Lab
+tools/synapse-lab (README), form docs/synapse-dsp.md, engine docs/synapse-engine.md, page docs/synapse-panel.md.
+Differences from this plan: the model is about 50 times smaller than BRAVE's measured one (std 0.48 M parameters, Light
+for the Intel Mac), so it runs on the audio thread and no inference thread was built; delay 367 samples at 48 kHz (7.6 ms);
+three domain models (Proxima Centauri, Quasar, drums) fine-tuned from one base, all trained on our own device renders.
+
 ## 8. Ilja's answers (15 Dec 2026, 05:16 Brussels)
 
 1. **Low notes switch: yes.** Live mode gets a "Low notes" switch, off by default, so Live stays under about 15 ms; notes
