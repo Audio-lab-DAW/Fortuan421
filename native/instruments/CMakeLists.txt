@@ -14,6 +14,7 @@ add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp ac
   plant.cpp quasar.cpp sfx.cpp pzdrums.cpp sbass.cpp perc.cpp sampler.cpp venom.cpp wtab.cpp growl.cpp fractal.cpp particle_fm.cpp bounce.cpp emit.cpp vgrain.cpp grid.cpp fm6.cpp vx_synth.cpp vx_kit.cpp xs_inst.cpp
   acen.cpp   # task NI: the rest of the app's instruments; task AS3: Proxima Centauri (acen)
   rmat.cpp fila.cpp   # ==== task PHY2: Resonant Matter (rmat), Filament (fila) ====
+  mlth.cpp   # task MLT: Monolith (mlth), exciter into modal bands and a waveguide object
   cortex.cpp)   # task CX-E1: Cortex (cortex), the neural instrument
 # ==== task CX-E1: Cortex's built-in models, compiled in from tools/cortex-lab/models/*.cortex (the files in the repository are
 # the only copy). Configure time: each file becomes an array of 32-bit words in cortex_builtin.inc (cortex_model.h reads it as

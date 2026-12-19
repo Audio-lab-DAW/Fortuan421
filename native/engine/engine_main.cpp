@@ -165,6 +165,9 @@
 //   (16-tap windowed sinc, 256 phases, cut-off below the lower Nyquist; about 8 input frames of delay) before the monitoring ring.
 //   'monitor' says "resampled":true and the input's rate; status "monitor" adds "rs" (frames converted). Recording still needs
 //   the same rate. Check cxr_mic_rate_check.
+// alengine 1.58 (task MLT, 19 Dec, Ilja: a modeling synth like an exciter-into-resonators instrument): the new instrument Monolith
+//   ('mlth', native/instruments/mlth.cpp): Impact and Noise excite 8 tuned bands and a waveguide object; display report on "di".
+//   No message changed. Check mlt_check (the web engine plays the same samples).
 // alengine 1.56 (task PXH, 17 Dec, Ilja: a short key press held Proxima Centauri for its whole Length): in mode Pulse with One-shot
 //   off, letting go of the key ends the note over the Release time (never past Length); One-shot on plays the whole Length. No
 //   message changed. Check acen_check.
@@ -3524,7 +3527,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.57\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.58\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
