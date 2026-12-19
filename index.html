@@ -9389,7 +9389,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.758',BUILD='19 December 2026';
+const VERSION='1.759',BUILD='19 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -75879,7 +75879,7 @@ FT_HOOKS.singLook={rest:sg4Rest,tag:sg4Tag,key:sg4Key};
    velocity). Thirds and fifths step through the project key (no key: a major third and a fifth); Chord lane takes the next two
    chord tones above the sung note from the chord lane at the song position (no chord there: third and fifth). The page plays the
    harmony with each note (voiceOn) and writes it into the take with the note. An engine that answers caps with singh (alengine
-   1.61) plays the harmony itself while it hears the voice: the page sends km / kr (the key), hc (the chord at the playhead) and hcl
+   1.64) plays the harmony itself while it hears the voice: the page sends km / kr (the key), hc (the chord at the playhead) and hcl
    (the chord lane, "beat,length,mask;...") with Sing's settings. One rule: sg5Harm here and Sing::harmony in dev_midi.h. */
 const SG5={caps:null,busy:false,at:0,eng:null,seg:[],
  MODES:[['off','Off'],['3','Third above'],['35','Third and fifth'],['3dn','Third below'],['8dn','Octave below'],['chord','Chord lane']]};
@@ -75935,7 +75935,7 @@ FT_HOOKS.singHarmony={harm:sg5Harm,lane:sg5Lane,state:SG5};
    microphone stream, sorted by Mouth Kit's nearest-neighbour vote (vxkClass) over the hits you taught Mouth Kit, or its built-in
    examples. Kick 36, rim 37, snare 38, clap 39, closed hat 42, tom 45, open hat 46 (General MIDI, what drum kits answer). Velocity
    from the hit's peak, through Loudness to velocity. Armed while recording: hits go into the take. The pitch tracker keeps running for
-   the level. 421Thalamus is not asked to hear the voice in Drums (its front plays pitched notes; alengine 1.61 also stays silent in
+   the level. 421Thalamus is not asked to hear the voice in Drums (its front plays pitched notes; alengine 1.64 also stays silent in
    Drums), the page plays the hits through voiceOn (desktop: live notes into 421Thalamus). No timer or loop: drum notes end on the
    tracker's next frames. */
 const SG6={node:null,mu:null,busy:false,on:[],hits:[],mon:null,

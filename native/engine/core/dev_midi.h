@@ -13,6 +13,7 @@
 #pragma once
 #include <cmath>
 #include <cstring>
+#include <cstdlib>
 #include <atomic>
 #include "device.h"
 #include "../../instruments/sing_front.h"   // task SNG3: the Sing device's front
@@ -56,11 +57,54 @@ struct Chord : Pass {
 // Settings: resp Instant / Fast / Steady, gate dB, rel ms, range (Low and Middle: low notes on), glide %, oct, vel %, and the
 // page's key while Stay in key is Project key: km (scale as a 12-bit mask), kr (root). set() runs on the control thread: it
 // parses into want and moves gen; the audio thread takes want when gen moved (settings it gets mid-note end that note first).
+// task SNG5 (alengine 1.61, Sing stage 5): harmony voices. harm off / 3 (a third above in the key) / 35 (third and fifth) /
+// 3dn (a third below) / 8dn (an octave below) / chord (the next two chord tones above the sung note: the chord lane, 'hcl'
+// "beat,length,mask;..." while the song rolls, else 'hc', the chord at the playhead; no chord: third and fifth), hlev % of
+// the sung note's velocity. Thirds and fifths step through the key (km / kr, sent whenever harmony is on); no key: a major
+// third and a fifth. The rule is the page's sg5Harm (tools/edits/sng5/sng5_block.js), line for line. task SNG6: mode Drums
+// (the page plays beatbox hits itself): the engine's front stays silent.
 struct Sing : Pass {
-    struct Want { sng::SegOpts so; bool low = true; double glide = 0, vel = 100; int oct = 0; };
+    struct HSeg { double b = 0, l = 0; uint16_t m = 0; };
+    static constexpr int kSeg = 128;
+    struct Want { sng::SegOpts so; bool low = true; double glide = 0, vel = 100; int oct = 0;
+                  int harm = 0; double hlev = 70; uint16_t km = 0; int kr = 0; uint16_t hc = 0; HSeg hs[kSeg]; int nhs = 0; bool drums = false; };
     Want want; std::atomic<int> gen{1}; int seen = 0;
     sng::Front front;
-    explicit Sing(RenderContext& c) : Pass(c) { front.make(c.sampleRate > 0 ? c.sampleRate : 48000); }
+    RenderContext* rc = nullptr;
+    // the audio thread's own copy of the harmony settings (taken with the rest in take())
+    int harm = 0; double hlev = 70; uint16_t km = 0; int kr = 0; uint16_t hc = 0; HSeg hs[kSeg]; int nhs = 0; bool drums = false;
+    explicit Sing(RenderContext& c) : Pass(c), rc(&c) { front.make(c.sampleRate > 0 ? c.sampleRate : 48000); }
+    bool inKey(int q) const { return (km >> ((((q - kr) % 12) + 12) % 12)) & 1; }
+    int step(int q, int n) const {   // n scale tones up (n > 0) or down from q's own scale tone (q itself, or the nearest one under it)
+        int b = q; for (int i = 0; i < 12 && !inKey(b); i++) b--;
+        const int d = n > 0 ? 1 : -1;
+        for (int k = 0; k < std::abs(n); k++) { b += d; for (int i = 0; i < 12 && !inKey(b); i++) b += d; }
+        return b;
+    }
+    uint16_t chordAt(int off, double sr) const {
+        if (!RenderContext::rolling() || !rc) return hc;
+        const double beat = (double)rc->beat0 + ((double)rc->currentFrame + off) * (double)rc->bpm / 60.0 / sr;
+        for (int i = 0; i < nhs; i++) if (beat >= hs[i].b - 1e-6 && beat < hs[i].b + hs[i].l - 1e-6) return hs[i].m;
+        return 0;
+    }
+    // the harmony notes for the played note q (at most 2), into out; returns how many
+    int harmony(int q, int off, double sr, int* out) const {
+        int n = 0, c[2];
+        auto third = [&](int x) { return km ? step(x, 2) : x + 4; };
+        auto fifth = [&](int x) { return km ? step(x, 4) : x + 7; };
+        switch (harm) {
+            case 1: c[n++] = third(q); break;
+            case 2: c[n++] = third(q); c[n++] = fifth(q); break;
+            case 3: c[n++] = km ? step(q, -2) : q - 3; break;
+            case 4: c[n++] = q - 12; break;
+            case 5: { const uint16_t m = chordAt(off, sr);
+                if (m) { for (int x = q + 1; x <= q + 12 && n < 2; x++) if (((x % 12) != (q % 12)) && ((m >> (x % 12)) & 1)) c[n++] = x; }
+                else { c[n++] = third(q); c[n++] = fifth(q); } } break;
+            default: break;
+        }
+        int k = 0; for (int i = 0; i < n; i++) { const int x = c[i]; if (x < 0 || x > 127 || x == q) continue; bool dup = false; for (int j = 0; j < k; j++) dup |= out[j] == x; if (!dup) out[k++] = x; }
+        return k;
+    }
     void ready() override { parse(); }
     void set(const JValue& np) override { Processor::set(np); parse(); }
     double num(const char* k, double def, double lo, double hi) const {
@@ -78,6 +122,16 @@ struct Sing : Pass {
         w.so.snap = text("key", "free") == "project" && km > 0; w.so.mask = (uint16_t)km; w.so.root = (int)num("kr", 0, 0, 11);
         w.low = text("range", "mid") != "high";
         w.glide = num("glide", 0, 0, 100); w.vel = num("vel", 100, 0, 100); w.oct = (int)sng::jsRound(num("oct", 0, -2, 2));
+        { const std::string h = text("harm", "off");   // task SNG5
+          w.harm = h == "3" ? 1 : h == "35" ? 2 : h == "3dn" ? 3 : h == "8dn" ? 4 : h == "chord" ? 5 : 0;
+          w.hlev = num("hlev", 70, 0, 100); w.km = (uint16_t)km; w.kr = (int)num("kr", 0, 0, 11); w.hc = (uint16_t)num("hc", 0, 0, 4095);
+          const std::string L = text("hcl", ""); size_t i = 0;
+          while (i < L.size() && w.nhs < kSeg) { double b = 0, l = 0, m = 0; char* e = nullptr;
+              b = std::strtod(L.c_str() + i, &e); if (!e || *e != ',') break; i = (size_t)(e - L.c_str()) + 1;
+              l = std::strtod(L.c_str() + i, &e); if (!e || *e != ',') break; i = (size_t)(e - L.c_str()) + 1;
+              m = std::strtod(L.c_str() + i, &e); if (!e) break; i = (size_t)(e - L.c_str()); if (i < L.size() && L[i] == ';') i++;
+              if (std::isfinite(b) && std::isfinite(l) && l > 0 && m > 0 && m < 4096) w.hs[w.nhs++] = HSeg{b, l, (uint16_t)m}; } }
+        w.drums = text("mode", "melody") == "drums";   // task SNG6
         want = w; gen.fetch_add(1, std::memory_order_release);
     }
     // the audio thread: take new settings (note finder ones restart it; Glide / Octave / Loudness act at once)
@@ -86,8 +140,9 @@ struct Sing : Pass {
         const bool first = seen == 0; seen = g; const Want w = want;
         const auto& a = front.seg.o; const auto& b = w.so;
         const bool segChanged = first || a.on != b.on || a.ch != b.ch || a.rel != b.rel || a.gate != b.gate || a.snap != b.snap || a.mask != b.mask || a.root != b.root || w.low != front.low;
-        if (segChanged) front.settings(w.so, w.low, emit, 0);
+        if (segChanged || w.drums != drums) front.settings(w.so, w.low, emit, 0);
         front.glide = w.glide; front.vel = w.vel; front.oct = w.oct;
+        harm = w.harm; hlev = w.hlev; km = w.km; kr = w.kr; hc = w.hc; nhs = w.nhs; for (int i = 0; i < nhs; i++) hs[i] = w.hs[i]; drums = w.drums;
     }
 };
 
