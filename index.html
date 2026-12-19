@@ -9378,7 +9378,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.734',BUILD='17 December 2026';
+const VERSION='1.735',BUILD='17 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -81067,6 +81067,42 @@ function vpwCheck(){if(!vpwOn()||typeof NBF!=='object')return;const M=vpwSlots()
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-vrcw]');if(!b||!vpwOn())return;if(vrcSpOf(b.dataset.vrcwk))return;
   e.stopPropagation();toast('This plug-in is still loading into 421Thalamus: try again in a moment.')},true);
 window.VPW_HOOKS={check:vpwCheck,slots:vpwSlots,stat:()=>({opened:VPW.n,waiting:VPW.gone.size,frames:typeof NBF==='object'?NBF.m.size:0})};
+/* ---- VPW 2 (Ilja, 17 Dec 04:49: "a zoom percentage on the top next to the grab icon ... the drag corner ... is outside of
+   the window and way too big"): the window's tab gets a zoom menu (50 to 300 %) left of the plug-in's name: 421Thalamus shows
+   the plug-in's own view that many times as big (alengine 'editor' action 'zoom', Mac); the choice is kept with the plug-in
+   (sp.vpwZoom) and comes back when its window opens again. The corner grip moves into a thin bar under the plug-in, inside
+   the frame, and is small; it still resizes the plug-in (more of it shows) at the zoom chosen. ---- */
+const VPW_Z=[50,75,100,125,150,200,250,300];
+(function(){if(document.getElementById('vpwCss'))return;const st=document.createElement('style');st.id='vpwCss';
+  st.textContent='.nbpf.vpw{border-radius:0}'+
+  '.nbpf.vpw .vpwft{position:absolute;left:-1px;right:-1px;top:100%;height:11px;box-sizing:border-box;background:rgb(var(--gtr2,30,33,42));border:1px solid rgba(255,255,255,.24);border-top:0;border-radius:0 0 6px 6px;pointer-events:auto}'+
+  '.nbpf.vpw .nbpfg{right:2px;bottom:-11px;width:10px;height:10px;background:linear-gradient(135deg,transparent 52%,rgba(255,255,255,.5) 52% 60%,transparent 60% 74%,rgba(255,255,255,.5) 74% 82%,transparent 82%)}'+
+  '.nbpf.vpw .nbpfg:hover{background:linear-gradient(135deg,transparent 52%,rgba(255,255,255,.9) 52% 60%,transparent 60% 74%,rgba(255,255,255,.9) 74% 82%,transparent 82%)}'+
+  '.nbpf .vpwz{flex:none;height:20px;min-height:20px!important;padding:0 16px 0 6px!important;margin:0;border-radius:6px;border:1px solid rgba(255,255,255,.18)!important;background:rgba(0,0,0,.22) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%275%27%3E%3Cpath d=%27M1 1l3 3 3-3%27 fill=%27none%27 stroke=%27white%27 stroke-opacity=%27.6%27 stroke-width=%271.2%27/%3E%3C/svg%3E") no-repeat right 5px center!important;-webkit-appearance:none;appearance:none;color:inherit;font:var(--fw6,600) var(--fs1,11px) var(--ffu,system-ui);font-variant-numeric:tabular-nums;opacity:.85;cursor:pointer}'+
+  '.nbpf .vpwz:hover{opacity:1;border-color:rgba(255,255,255,.32)!important}.nbpf .vpwz:focus{outline:none}';
+  document.head.appendChild(st)})();
+function vpwMac(){try{return!/win/i.test(navigator.platform||'')}catch(e){return true}}
+function vpwZSel(f,z){const s=f&&f.el&&f.el.querySelector('.vpwz');if(!s)return;const p=Math.round((+z||1)*100);
+  if(!VPW_Z.includes(p)&&!s.querySelector('option[data-x]'))s.insertAdjacentHTML('beforeend','<option data-x value="'+p+'">'+p+' %</option>');
+  const x=s.querySelector('option[data-x]');if(x&&VPW_Z.includes(p))x.remove();else if(x){x.value=String(p);x.textContent=p+' %'}
+  s.value=String(p)}
+async function vpwZoom(key,z){const f=NBF.m.get(key),A=nbApi();if(!f||!A)return;const x=vrcSpOf(key),sp=x&&x.sp;
+  const r=await A.cmd('editor',{key,action:'zoom',zoom:z}).catch(()=>null);
+  if(!r||!r.ok){vpwZSel(f,sp&&sp.vpwZoom||1);const er=(r&&r.error)||'no answer';
+    toast(/action is/.test(er)?'Zoom needs the next app build (421Thalamus).':(sp&&sp.name||'The plug-in')+': '+er+'.');return}
+  if(sp)sp.vpwZoom=+r.zoom||z;vpwZSel(f,r.zoom||z);if(r.cssW)nbPfSize(f,r.cssW,r.cssH);else nbPfSend(f)}
+function vpwDress(f,sp){if(!f||!f.el||f.el.classList.contains('vpw'))return;f.el.classList.add('vpw');
+  f.el.insertAdjacentHTML('beforeend','<div class="vpwft"></div>');const g=f.el.querySelector('.nbpfg');if(g)f.el.appendChild(g);   /* the grip above the bar */
+  if(!vpwMac())return;const tab=f.el.querySelector('.nbpfh'),name=tab&&tab.querySelector('span');if(!tab||!name)return;
+  const s=document.createElement('select');s.className='vpwz';s.title='Zoom: show the plug-in bigger or smaller';s.setAttribute('aria-label','Zoom');
+  s.innerHTML=VPW_Z.map(p=>'<option value="'+p+'">'+p+' %</option>').join('');s.value='100';tab.insertBefore(s,name);
+  for(const t of['pointerdown','mousedown','dblclick'])s.addEventListener(t,e=>e.stopPropagation());
+  s.addEventListener('keydown',e=>e.stopPropagation());
+  s.addEventListener('change',()=>{const z=(+s.value||100)/100;s.blur();vpwZoom(f.key,z)})}
+{const _sh2=nbPfShow;nbPfShow=function(sp,r){const isNew=!NBF.m.has(sp.key);const x=_sh2.apply(this,arguments);
+  try{if(vpwOn()){const f=NBF.m.get(sp.key);vpwDress(f,sp);if(f){if(r&&r.zoom)vpwZSel(f,r.zoom);
+    if(isNew&&sp.vpwZoom&&Math.abs(sp.vpwZoom-1)>.01&&vpwMac())vpwZoom(sp.key,sp.vpwZoom)}}}catch(e){console.warn('Fortuan plug-in zoom',e)}return x};window.nbPfShow=nbPfShow}
+VPW_HOOKS.zoom=vpwZoom;
 /* ===== end task VPW ===== */
 /* ===== task MRN (Ilja, 16 Dec 2026: "You should still be able to slide attack up and down. The main slider shouldn't be moving, but there
    should be an indication that the LFO is going up and down ... and you can change where the LFO goes up and down. So you can pick the range.")

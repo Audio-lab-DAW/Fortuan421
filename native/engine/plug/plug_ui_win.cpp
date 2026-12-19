@@ -390,6 +390,10 @@ bool plugUiCanResize(const std::string& key) {
     return it != gOpen.end() && it->second.p && it->second.p->editorCanResize();
 }
 
+// task VPW: the zoom menu is the Mac's for now (Windows plug-ins scale with the system's DPI)
+bool plugUiZoom(const std::string&, double, int&, int&, std::string& err) { err = "zoom is not available on Windows yet"; return false; }
+double plugUiZoomOf(const std::string&) { return 1; }
+
 int plugUiApp(bool shown) {
     gAppShown = shown; int n = 0;
     for (auto& kv : gOpen) {

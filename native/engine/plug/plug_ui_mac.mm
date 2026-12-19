@@ -30,7 +30,6 @@ struct OpenWin {
     NSView* host = nil;
     int vw = 0, vh = 0;      // the plug-in view's own size (points, unzoomed)
     double zoom = 1;
-    bool zoomMode = false;   // the grip zooms (the plug-in keeps its size, or did not take the size asked once)
 };
 std::map<std::string, OpenWin> gOpen;   // main thread only
 std::atomic<bool> gLoop{false};
@@ -385,35 +384,43 @@ bool plugUiResize(const std::string& key, int& w, int& h, std::string& err) {
     if (it == gOpen.end() || !it->second.win) { err = "this plug-in's window is not open"; return false; }
     OpenWin& o = it->second;
     if (!o.p || !o.host) { err = "this plug-in's window is not open"; return false; }
-    // task VPW: a plug-in that resizes is asked for the size itself (onSize, within its checkSizeConstraint): more of it shows.
-    // One that keeps its size, or does not take the size asked (HALion took the width but not the height), is zoomed instead,
-    // as a whole, the same zoom both ways so it never stretches (from then on for this window). The zoom stays 0.5 to 3.
+    // task VPW: a plug-in that resizes is asked for the size itself (onSize, within its checkSizeConstraint), at the zoom the
+    // tab's menu set: more of it shows, and it keeps what it takes (HALion: the width). One that keeps its own size is zoomed by
+    // the grip instead, as a whole, the same both ways (0.5 to 3). The zoom menu (plugUiZoom) sets the zoom for both kinds.
+    const double z0 = o.zoom > 0 ? o.zoom : 1;
     int vw = o.vw > 0 ? o.vw : w, vh = o.vh > 0 ? o.vh : h;
-    if (!o.zoomMode && o.p->editorCanResize()) {
-        int nw = w, nh = h;
-        const int ow = vw, oh = vh;
-        const int tw = std::max(12, w / 16), th = std::max(12, h / 16);
-        // took it (near enough: some plug-ins size in steps), or stayed bigger than asked (its smallest size): its own size, no zoom
-        if (o.p->resizeEditor(nw, nh) && nw >= w - tw && nh >= h - th) {
-            for (NSView* v in o.host.subviews) [v setFrame:NSMakeRect(0, 0, nw, nh)];
-            o.zoom = 1; applySize(o, nw, nh);
-            NSSize sz = o.win.contentView.frame.size; w = (int)sz.width; h = (int)sz.height;
-            return true;
-        }
-        int bw = ow, bh = oh;   // it did not follow: back to the size it had, and zoom from now on
-        if (o.p->resizeEditor(bw, bh)) { vw = bw; vh = bh; for (NSView* v in o.host.subviews) [v setFrame:NSMakeRect(0, 0, bw, bh)]; }
-        o.zoomMode = true;
+    if (o.p->editorCanResize()) {
+        int nw = std::max(1, (int)std::lround(w / z0)), nh = std::max(1, (int)std::lround(h / z0));
+        if (!o.p->resizeEditor(nw, nh)) { err = "the plug-in did not take that size"; return false; }
+        for (NSView* v in o.host.subviews) [v setFrame:NSMakeRect(0, 0, nw, nh)];
+        applySize(o, nw, nh);
+        NSSize sz = o.win.contentView.frame.size; w = (int)sz.width; h = (int)sz.height;
+        return true;
     }
-    o.zoomMode = true;
     if (vw < 1 || vh < 1) { err = "the plug-in has no size"; return false; }
     // the side the grip moved more decides the zoom (a sideways drag zooms as much as a downward one)
-    const double z0 = o.zoom > 0 ? o.zoom : 1, zw = (double)w / vw, zh = (double)h / vh;
+    const double zw = (double)w / vw, zh = (double)h / vh;
     double z = std::fabs(zw - z0) >= std::fabs(zh - z0) ? zw : zh;
     if (std::fabs(z - 1) < 0.03) z = 1;   // a pixel or two off: no zoom (sharp)
     o.zoom = std::max(0.5, std::min(3.0, z));
     applySize(o, vw, vh);
     NSSize sz = o.win.contentView.frame.size; w = (int)sz.width; h = (int)sz.height;
     return true;
+}
+
+// task VPW: the zoom menu on the window's tab: the plug-in's own size times zoom, its top-left corner stays
+bool plugUiZoom(const std::string& key, double zoom, int& w, int& h, std::string& err) {
+    auto it = gOpen.find(key);
+    if (it == gOpen.end() || !it->second.win || !it->second.host) { err = "this plug-in's window is not open"; return false; }
+    OpenWin& o = it->second;
+    o.zoom = std::max(0.5, std::min(3.0, zoom));
+    applySize(o, o.vw, o.vh);
+    NSSize sz = o.win.contentView.frame.size; w = (int)sz.width; h = (int)sz.height;
+    return true;
+}
+double plugUiZoomOf(const std::string& key) {
+    auto it = gOpen.find(key);
+    return it != gOpen.end() && it->second.zoom > 0 ? it->second.zoom : 1;
 }
 
 // task VPW: every open plug-in can be made bigger or smaller (its own resize, or the zoom)

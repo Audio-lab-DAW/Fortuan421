@@ -44,6 +44,10 @@ int plugUiApp(bool shown);
 // width and height come back as the size it took. False with err when it keeps its own size or is not open.
 bool plugUiResize(const std::string& key, int& width, int& height, std::string& err);
 bool plugUiCanResize(const std::string& key);
+// task VPW (Ilja, 17 Dec: a zoom % menu on the window's tab): shows the plug-in's view zoom times its own size (0.5 to 3);
+// width and height come back as the window's size in points. plugUiZoomOf: the zoom now (1 when not open).
+bool plugUiZoom(const std::string& key, double zoom, int& width, int& height, std::string& err);
+double plugUiZoomOf(const std::string& key);
 // a plug-in resized its own view (main thread): the page makes the hole that size. Set it before plugUiMain.
 void plugUiSizeSink(std::function<void(const std::string& key, int width, int height)> sink);
 }  // namespace al
