@@ -9389,7 +9389,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.752',BUILD='19 December 2026';
+const VERSION='1.753',BUILD='19 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -14730,6 +14730,25 @@ window.AudioLab=(()=>{const R=new Map(),A=new Map();let n=0;const b64=u=>{let o=
   pull(id,ch,off,cnt){const x=R.get(id);if(!x)return null;if(x instanceof Uint8Array)return b64(x.subarray(off,off+cnt));const d=x.getChannelData(ch).subarray(off,off+cnt);return b64(new Uint8Array(d.buffer,d.byteOffset,d.byteLength))},free(id){R.delete(id)},
   audioNew(ch,len,sr){ensureCtx();const id='a'+(++n);A.set(id,ctx.createBuffer(ch,len,sr));return id},audioPut(id,ch,off,s){const u=unb(s);A.get(id).copyToChannel(new Float32Array(u.buffer,0,u.length>>2),ch,off)},audioDone(id){const b=A.get(id);A.delete(id);return addBuf(b)},
   async pack(){const bl=await packProject(curP()),u=new Uint8Array(await bl.arrayBuffer()),id='r'+(++n);R.set(id,u);return{id,len:u.length}}}})();
+/* ===== task RMK (song remake in the native app, 19 Dec 2026): renders for the remake framework through 421Thalamus =====
+   AudioLab.render() renders on the web engine. The remake loop must score what the native app plays, so these render
+   through the engine's own offline export (nbBounce): the mix, one track (only) or a list of tracks (the others muted for
+   the render, then put back). Used by tools/remake/native.py. Nothing here runs unless a script calls it. */
+try{(()=>{const RMK_R=new Map();let rmkN=0;const b64=u=>{let o='';for(let i=0;i<u.length;i+=0x8000)o+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(o)};
+  Object.assign(window.AudioLab,{
+    nativeOn(){try{return !!(NBE.on&&NBE.ready&&nbApi()&&nbApi().bounce)}catch(e){return false}},
+    nativeInfo(){try{return {on:!!NBE.on,ready:!!NBE.ready,info:NBE.info||null,last:NBX.last}}catch(e){return {on:false,error:String(e)}}},
+    async nativeStart(){try{if(!NBE.on)await nbSet(true)}catch(e){}return this.nativeOn()},
+    async renderNative(o){o=o||{};if(!this.nativeOn())throw new Error('421Thalamus is not on');ensureCtx();
+      const sr=o.sr||48000,b0=o.b0||0,b1=o.b1!=null?o.b1:Math.max(4,...S.tracks.flatMap(t=>t.clips.map(c=>c.start+c.len))),sv=S.tracks.map(t=>[t.mute,t.solo]);
+      const keep=o.tracks||(o.only!=null?[o.only]:null);let buf;
+      try{if(keep)for(const t of S.tracks){t.solo=false;t.mute=!keep.includes(t.id)&&t.kind!=='return'&&t.kind!=='group'}
+        buf=await nbBounce(sr,b0,b1,o.tail||0,null)}
+      finally{S.tracks.forEach((t,i)=>{t.mute=sv[i][0];t.solo=sv[i][1]})}
+      const id='n'+(++rmkN);RMK_R.set(id,buf);return{id,sr:buf.sampleRate,ch:buf.numberOfChannels,len:buf.length,skipped:(NBX.last&&NBX.last.skipped)||[],renderMs:NBX.last&&NBX.last.renderMs}},
+    pullNative(id,ch,off,cnt){const x=RMK_R.get(id);if(!x)return null;const d=x.getChannelData(ch).subarray(off,off+cnt);return b64(new Uint8Array(d.buffer,d.byteOffset,d.byteLength))},
+    freeNative(id){RMK_R.delete(id)}})})()}catch(e){}
+/* end task RMK */
 /* task WS-F (lane Q): the Fractals song is a test song and is not part of the app any more; it lives in tools/test-songs/ (see frxProject) */
 /* ===================== NOTE CACHE (v0.137) =====================
    Every sequenced note used to build its own synth out of fresh audio nodes (a dense song: 500+ new nodes a second, each with
