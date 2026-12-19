@@ -25,3 +25,4 @@ v1.542 Mac/Windows: if the window ever goes gray because its page or graphics pa
 1.752: New effect Keystone (Delay & space): a big reverb that keeps only the notes of the song key, your own scale, the chord lane or a MIDI track (or what it hears), so long tails never clash; Freeze holds the tail as a pad that each new chord recolours, Shimmer adds an octave, Duck; 12 presets (plays in the web engine now, in 421Thalamus from the next native build, alengine 1.62).
 1.753: Song remake framework: scripts can now render through 421Thalamus (AudioLab.renderNative), so remakes are scored on the native sound.
 1.754: Modulators: the Map button is now a dot and arrow with MAP under it; after one click a line follows the mouse from it and snaps to the knob under it, click to link, Esc cancels.
+1.755: Modulators: the map line stops at its end dot; right-click stops mapping.
