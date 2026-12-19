@@ -9389,7 +9389,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.744',BUILD='19 December 2026';
+const VERSION='1.745',BUILD='19 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -74634,6 +74634,7 @@ function snpPaint(g,w,h,f,v){const p=f.p||{},L=window.LOOK||{},T=L.tm||{},ink=T.
   txt(g,live?'in '+Math.round(+v[2]||-100)+' dB · out '+Math.round(+v[3]||-100)+' dB':'',10,by-4,mut,8.5);txt(g,'0 to 24 kHz',w-10,by-4,mut,8.5,'right');
   if(phyNative()&&SNP.caps===false){g.fillStyle='rgba(7,8,12,.78)';g.fillRect(0,h-26,w,26);txt(g,'This 421Thalamus has no Synapse yet: the sound passes through',w/2,h-14,'rgba(255,255,255,.9)',10.5,'center');txt(g,'It arrives with the next app update.',w/2,h-4,'rgba(255,255,255,.6)',8.5,'center')}}
 try{if(typeof phyReg==='function'&&!FXDEF.snps){
+  if(typeof DBX!=='undefined'&&DBX.T&&!DBX.T.snps){DBX.T.snps='mix|s1';DBX.M=null}   // task DBX table: Mix is the main dial, Shape 1 boxed, the rest plain
   phyReg({type:'snps',name:'Synapse',cat:'Pitch & voice',vw:600,grp:['Pitch & voice','#7ad7ff'],
     desc:'A small trained network that hears any sound and plays it back as drums, Proxima Centauri or Quasar. Works on beats, noise, chords and voices',
     hint:'Synapse plays in 421Thalamus · Model picks the sound it rebuilds, Shape 1 to 4 move its character',

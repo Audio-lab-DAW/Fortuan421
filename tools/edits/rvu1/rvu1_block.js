@@ -52,6 +52,7 @@ function snpPaint(g,w,h,f,v){const p=f.p||{},L=window.LOOK||{},T=L.tm||{},ink=T.
   txt(g,live?'in '+Math.round(+v[2]||-100)+' dB · out '+Math.round(+v[3]||-100)+' dB':'',10,by-4,mut,8.5);txt(g,'0 to 24 kHz',w-10,by-4,mut,8.5,'right');
   if(phyNative()&&SNP.caps===false){g.fillStyle='rgba(7,8,12,.78)';g.fillRect(0,h-26,w,26);txt(g,'This 421Thalamus has no Synapse yet: the sound passes through',w/2,h-14,'rgba(255,255,255,.9)',10.5,'center');txt(g,'It arrives with the next app update.',w/2,h-4,'rgba(255,255,255,.6)',8.5,'center')}}
 try{if(typeof phyReg==='function'&&!FXDEF.snps){
+  if(typeof DBX!=='undefined'&&DBX.T&&!DBX.T.snps){DBX.T.snps='mix|s1';DBX.M=null}   // task DBX table: Mix is the main dial, Shape 1 boxed, the rest plain
   phyReg({type:'snps',name:'Synapse',cat:'Pitch & voice',vw:600,grp:['Pitch & voice','#7ad7ff'],
     desc:'A small trained network that hears any sound and plays it back as drums, Proxima Centauri or Quasar. Works on beats, noise, chords and voices',
     hint:'Synapse plays in 421Thalamus · Model picks the sound it rebuilds, Shape 1 to 4 move its character',
