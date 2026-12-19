@@ -70,17 +70,19 @@ latency, so it is a preview (about 40 to 70 ms), not the live instrument.
 4. **SNG4 (page): the device standard and a clearer picture.** Parameters right in the shared panel of the physical devices
    (`PHY.reg.sing`, phyArrange: the Sing column with Listen, Instrument..., Response and Glide; Pitch: Octave, Stay in key, Voice;
    Feel: Gate, Release, Loudness to velocity), presets at the top left (FXPRE: Clean lead, Expressive lead, Bass from your voice,
-   Whistle, Hummed pad), Glide is the main dial (DBX.T). Picture: the voice's level with the gate line, the key's rows, the sung
+   Whistle, Hummed pad), Glide is the main dial (DBX.T). Done: PR 988, v1.746, test taskSNG4.py. Picture: the voice's level with the gate line, the key's rows, the sung
    pitch and the note played, the sung note with its cents, a resting picture when not listening. `UI.sg4Old=true` = old picture.
 5. **SNG5 (page + engine): harmony voices.** Harmony Off / Third above / Third and fifth / Third below / Octave below / Chord lane
    (the next two chord tones above the sung note, from S.chords at the song position; no chord: third and fifth), Harmony level.
    Thirds and fifths step through the project key (no key: a major third and a fifth). The page plays them with the note and writes
    them into the take; 421Thalamus plays them itself from alengine 1.61 (`singh` in caps; the page sends km / kr, `hc` the chord at
-   the playhead and `hcl` the chord lane). One rule, `sg5Harm` in the page and `Sing::harmony` in dev_midi.h.
-6. **SNG6 (page): Drums mode.** Mode Melody / Drums: in Drums, beatbox sounds play the track's drum pads (kick, snare, hat) instead
-   of pitched notes; the hit is found from the level jump and sorted by its brightness (the low share and the zero crossings of the
-   first 12 ms), Kick / Snare / Hat notes are settable. The engine's front stays silent in Drums (alengine 1.61); the page plays the
-   hits through voiceOn (desktop: live notes into 421Thalamus).
+   the playhead and `hcl` the chord lane). One rule, `sg5Harm` in the page and `Sing::harmony` in dev_midi.h. Page done: PR 989,
+   v1.747, test taskSNG5.py.
+6. **SNG6 (page): Drums mode.** Mode Melody / Drums: in Drums, beatbox sounds play the track's drum pads (General MIDI kick 36,
+   rim 37, snare 38, clap 39, closed hat 42, tom 45, open hat 46) instead of pitched notes. The hits come from Mouth Kit's hit finder
+   (worklet 'al-vxk') on the same microphone, sorted by Mouth Kit's vote (vxkClass) over the sounds taught in Mouth Kit or its
+   built-in examples; armed + Record writes them into the take. 421Thalamus is not asked to hear the voice in Drums (alengine 1.61
+   also keeps its front silent there); the page plays the hits through voiceOn. Done: PR 991, v1.749, test taskSNG6.py.
 7. **SNG7 (page): Push.** While Sing listens on the selected track, the Push 1 display's top line shows the sung note, its cents and
    the note played, and the track's Push pads light the note played.
 
