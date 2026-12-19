@@ -11,3 +11,4 @@ v1.542 Mac/Windows: if the window ever goes gray because its page or graphics pa
 v1.541 Start-up splash no longer closes by itself after 20 seconds; Esc closes it.
 1.734: The loop start/end lines now run over the section strip and the dark bars above the first track (like the playhead), not hidden behind them; in the tracks they stay behind the clips.
 1.735: Plug-in windows: a zoom menu (50 to 300 %) on the window's tab left of the name, and a small resize corner inside a thin bar under the plug-in (zoom needs the next native build).
+1.737: New instrument Monolith (Physical): a hit and a noise ring 8 tuned bands and a modelled string, tube, plate, skin, box or spring; plays in the web engine and in 421Thalamus (needs the next native build).
