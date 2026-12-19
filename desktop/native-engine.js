@@ -206,20 +206,29 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
     return eng.send(Object.assign({ cmd: 'editor', action: 'frame', key, show: f.o.show !== false }, s)).then(r => nbCss(r, f.w.webContents));
   };
   let nbAppT = null;
+  const nbAppNow = () => {
+    let shown = false;
+    try {
+      const { BrowserWindow } = require('electron');
+      const fw = BrowserWindow.getFocusedWindow();
+      const any = [...nbFrames.values()].some(f => f.w && !f.w.isDestroyed() && f.w.isVisible() && !f.w.isMinimized());
+      shown = !!fw && any;
+    } catch (e) { /* ignore */ }
+    return shown;
+  };
+  const nbAppSend = shown => {
+    eng.send({ cmd: 'editor', action: 'app', shown }).catch(() => {});
+    if (shown) for (const [k, f] of nbFrames) nbFrameSend(k, f).catch(() => {});
+  };
   const nbAppSoon = () => {   // one 'app' line after the focus settles (a blur then a focus between the app's own windows)
+    // task VSB (Ilja, 17 Dec 2026: "when I come from another desktop ... the VST appears black again for like half a second"): the app
+    // back in front shows the plug-ins at once; only hiding waits the 60 ms (a blur that a focus follows changes nothing)
+    if (eng && nbFrames.size && nbAppNow()) { if (nbAppT) { clearTimeout(nbAppT); nbAppT = null; } nbAppSend(true); return; }
     if (nbAppT) return;
     nbAppT = setTimeout(() => {
       nbAppT = null;
       if (!eng || !nbFrames.size) return;
-      let shown = false;
-      try {
-        const { BrowserWindow } = require('electron');
-        const fw = BrowserWindow.getFocusedWindow();
-        const any = [...nbFrames.values()].some(f => f.w && !f.w.isDestroyed() && f.w.isVisible() && !f.w.isMinimized());
-        shown = !!fw && any;
-      } catch (e) { /* ignore */ }
-      eng.send({ cmd: 'editor', action: 'app', shown }).catch(() => {});
-      if (shown) for (const [k, f] of nbFrames) nbFrameSend(k, f).catch(() => {});
+      nbAppSend(nbAppNow());
     }, 60);
   };
   const nbWatched = new WeakSet();

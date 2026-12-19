@@ -43,6 +43,16 @@ id gKeyMon = nil;
 bool gAppShown = true;
 std::function<void(const std::string&, int, int)> gSizeSink;
 
+// task VSB (Ilja, 17 Dec 2026: "I just clicked inside of the VST and it became black"): a click that makes a panel key (task VPW,
+// for views that do not take the first mouse) takes the key window away from the app's window, so the shell saw the app as not in
+// front and hid every panel, leaving the page's black hole (and the keys going nowhere). While one of our panels has the keyboard
+// the app is still in front: the panel is non-activating, so the app stays the active one. Another app taking over makes the panel
+// let the keyboard go (windowDidResignKey), and the shell's 'app' line hides the panels as before.
+bool gAppWant = true;   // the shell's last 'app' line
+bool anyPanelKey() {
+    for (auto& kv : gOpen) if (kv.second.panel && kv.second.win && [kv.second.win isKeyWindow]) return true;
+    return false;
+}
 // an in-app panel shows when the page's frame shows, the app is in front and Settings is not open
 void panelShow(OpenWin& o) {
     if (!o.panel || !o.win) return;
@@ -151,7 +161,16 @@ NSWindow* makePanel(NSRect content) {
     NSSize s = it->second.win.contentView.frame.size;
     gSizeSink(key, (int)s.width, (int)s.height);
 }
-- (void)windowDidResignKey:(NSNotification*)n { (void)n; releaseHeld(); }
+- (void)windowDidResignKey:(NSNotification*)n {
+    (void)n; releaseHeld();
+    // task VSB: the app was kept in front only for this panel's sake; once the keyboard has settled elsewhere, the shell's word counts
+    if (gAppWant) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(250 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+        if (gAppWant || anyPanelKey() || !gAppShown) return;
+        gAppShown = false;
+        for (auto& kv : gOpen) panelShow(kv.second);
+    });
+}
 @end
 
 namespace {
@@ -430,7 +449,9 @@ bool plugUiCanResize(const std::string& key) {
 }
 
 int plugUiApp(bool shown) {
-    gAppShown = shown; int n = 0;
+    gAppWant = shown;
+    gAppShown = shown || anyPanelKey();   // task VSB: a click into a panel is not the app going to the background
+    int n = 0;
     for (auto& kv : gOpen) {
         if (!kv.second.panel || !kv.second.win) continue;
         const bool was = kv.second.win.visible; panelShow(kv.second); n += was != (bool)kv.second.win.visible;
