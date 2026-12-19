@@ -3,8 +3,8 @@
     python3 songmap.py song.flac out_dir [--from-bar 145 --bars 48] [--bpm 145]
 
 Steps (each one cached in out_dir, so a second run is quick):
-  1. grid     tempo and the first downbeat, from the kick (the sub band's onsets, least squares over the song);
-              Beat This! (MIT) is used instead when it is installed and its checkpoint can be downloaded.
+  1. grid     tempo and the first downbeat, from the kick (the sub band's onsets, least squares over the song),
+              then moved to the kick's first sample (kick_start; the sub band alone is tens of ms late).
   2. cut      the asked bars (1-based, as the remake will number them) into cut.wav
   3. stems    Demucs htdemucs_6s (drums, bass, other, vocals, guitar, piano); HF_HUB_DISABLE_XET=1 in the cloud
   4. levels   per bar and stem (dB), to see sections, breaks and fills
@@ -58,6 +58,28 @@ def grid_from_kick(m, sr, bpm_hint=None):
         P = 60 / round(bpm)
         t0 = float(np.median(t - np.round((t - t0) / P) * P))
     return float(P), float(t0 - np.floor(t0 / P) * P), int(len(t))
+
+
+def kick_start(m, sr, P, t0, look=0.09):
+    """Where the kick really starts, against a grid found from the sub band (task RMK2). The sub band's envelope
+    rises tens of ms after the kick's first sample (Fractals: 39 ms), and a grid that late puts every 16th cell
+    across two notes. The beats are averaged sample by sample (kick and bass repeat exactly, the rest averages out);
+    in that average the kick starts right after the quietest millisecond before the low end comes up.
+    Returns the correction in seconds (negative = the kick starts earlier than t0), 0.0 when no clear start is found."""
+    nb = int((len(m) / sr - t0) / P) - 1
+    a = int(look * sr); L = int(.06 * sr)
+    seg = [m[int(round((t0 + k * P) * sr)) - a:int(round((t0 + k * P) * sr)) + L] for k in range(1, nb)]
+    seg = [s for s in seg if len(s) == a + L]
+    if len(seg) < 16: return 0.0
+    rms = np.array([np.sqrt(np.mean(s * s)) for s in seg])
+    avg = np.mean([s for s, r in zip(seg, rms) if r > np.median(rms) * .5], 0)   # leave the breaks out
+    ms = sr // 1000
+    e = np.array([np.abs(avg[i:i + ms]).max() for i in range(0, len(avg) - ms, ms)])
+    e = 20 * np.log10(e / e.max() + 1e-9)
+    q = int(np.argmin(np.convolve(e, np.ones(3) / 3, "same")[:int(look * 1000) + 10]))   # the gap before the kick
+    if e[q] > -18: return 0.0
+    on = next((i for i in range(q, len(e)) if e[i] > -8), None)
+    return 0.0 if on is None else (on - look * 1000) / 1000.0
 
 
 def downbeat_phase(m, sr, P, t0):
@@ -166,14 +188,16 @@ def main():
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", a.song, "-ar", "44100", full], check=True)
     y, sr = sf.read(full); m = mono(y)
     P, t0, nk = grid_from_kick(m, sr, a.bpm)
+    ks = kick_start(m, sr, P, t0)
+    if ks: print(f"grid moved {ks * 1000:+.0f} ms to the kick's first sample")
     ph = downbeat_phase(m, sr, P, t0)
-    bar0 = t0 + ph * P   # first downbeat
+    bar0 = t0 + ph * P + ks   # first downbeat (can be a few ms before the file's start; bar numbers stay)
     print(f"grid: {60 / P:.3f} BPM, first downbeat {bar0:.3f} s ({nk} kicks fitted)")
     nb_total = int((len(m) / sr - bar0) / (4 * P))
     fb = a.from_bar; nbars = a.bars or nb_total - fb + 1
     s = bar0 + (fb - 1) * 4 * P; e = s + nbars * 4 * P
     cut = os.path.join(a.out, "cut.wav")
-    sf.write(cut, y[int(round(s * sr)):int(round(e * sr))], sr, subtype="FLOAT")
+    sf.write(cut, y[max(0, int(round(s * sr))):int(round(e * sr))], sr, subtype="FLOAT")
     sdir = os.path.join(a.out, "stems", "htdemucs_6s", "cut")
     if not os.path.exists(os.path.join(sdir, "drums.wav")):
         subprocess.run([sys.executable, "-m", "demucs", "-n", "htdemucs_6s", "-o", os.path.join(a.out, "stems"), cut], check=True,
