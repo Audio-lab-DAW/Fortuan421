@@ -9389,7 +9389,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.741',BUILD='19 December 2026';
+const VERSION='1.742',BUILD='19 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -70305,7 +70305,7 @@ window.PRZ_HOOKS={feed:przFeed,raw:przRaw,def:przDefault,on:przOn,set:przSet,sta
    - #ptbSnd: the click/draw note sound on or off (UI.ptbSnd=false = silent; the piano keys at the left always sound).
    Off switch: UI.ptbX=false (old bar after a reload). PTB_HOOKS.info(). */
 const PTB={on:UI.ptbX!==false,pe:false,x:0,lsp:false,
-  G:[['tools','Tools',['prTools']],['grid','Grid',['prSnapL','prScaleL','prLock','prChordL']],['time','Timing',['prQz','prQl','prFeel']],['notes','Notes',['prFx','prNp','prNx']],['make','Create',['prGen','prVc']],['view','View',['prGhost','ptbSnd']]]};
+  G:[['tools','Tools',['prTools']],['grid','Grid',['prSnapL','prScaleL','prLock','prChordL','prChSets']],['time','Timing',['prQz','prQl','prFeel']],['notes','Notes',['prFx','prNp','prNx']],['make','Create',['prGen','prVc']],['view','View',['prGhost','ptbSnd']]]};
 {const S=d=>'<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-ptb="1">'+d+'</svg>',p=(d,x)=>'<path d="'+d+'"'+(x||'')+'/>',F=' fill="currentColor" stroke="none"',r=(x,y,w,h,q,f)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+q+'"'+(f?F:'')+'/>',c=(x,y,q)=>'<circle cx="'+x+'" cy="'+y+'" r="'+q+'"'+F+'/>';
  PTB.I={prSnapL:p('M4 2.5v6a4 4 0 0 0 8 0v-6H9.4v6a1.4 1.4 0 0 1-2.800 0v-6zM4 5.200h2.600M9.400 5.200H12'),
   prScaleL:p('M2.500 13.500h2.800v-3h2.800v-3h2.800v-3h2.600'),
@@ -81813,7 +81813,7 @@ function clnLaneMenu(mx,my,b){const key=ftcKey(),cm=clnSetChordsCMB(),R=clnFillR
   if(cm){const row=cm.ch.slice(0,8).filter(Boolean).slice(0,4);if(row.length)items.push({label:'Fill from the chord set “'+cm.name+'”',sub:row.map(ftcName).join(' ')+', one per bar',act:()=>clnFill(b,row,cm.name)})}
   items.push('-',{label:'New track that follows',sub:'Plays the chord lane by itself',kids:fol.map(([m,p,n,s])=>({label:n,sub:s,act:()=>clnNewFollow(m,p,n)}))},
     {label:'Push melody pads follow the lane',sub:'While the song plays and no chord pad is held',check:UI.clnPush!==false,act:()=>{UI.clnPush=UI.clnPush===false;saveUI()}},
-    {label:'Chord window…',act:()=>ftcOpen()},'-',{label:'Clear all chords',danger:1,dis:!ftcList().length,act:()=>{pushUndo();delete S.chords;CLN.sel=-1;changed(false);dirty=true}},{label:'Hide the chord lane',act:()=>clnShow(false)});
+    {label:'Chord window…',act:()=>ftcOpen()},{label:'Chord sets…',sub:'Your saved sets of chords',act:()=>{try{BTS_HOOKS.chords()}catch(e){}}},'-',{label:'Clear all chords',danger:1,dis:!ftcList().length,act:()=>{pushUndo();delete S.chords;CLN.sel=-1;changed(false);dirty=true}},{label:'Hide the chord lane',act:()=>clnShow(false)});
   openMenu(mx,my,items)}
 arr.addEventListener('pointerdown',e=>{if(!clnOn())return;const{x,y}=arrPt(e),H=clnHit(x,y);if(!H){if(CLN.focus){CLN.focus=false}return}
   if(H.k==='label'){e.stopImmediatePropagation();e.preventDefault();return}if(e.button!==0)return;e.stopImmediatePropagation();e.preventDefault();CLN.focus=true;
@@ -81954,6 +81954,32 @@ if(typeof cmbHarm==='function'){const _h=cmbHarm;cmbHarm=function(){try{if(clnOn
 try{XT_CMD_DYN.set('view.chordLane',{id:'view.chordLane',g:'view',l:'Chord lane on the timeline (show / hide)',run:()=>{clnShow(!clnShown());return true}});XT_CMD.map=null;XT_CMD.n=-1}catch(e){}
 window.CLN_HOOKS={sync:clnSync,gen:clnGen,voice:clnVoice,hits:clnHits,fill:clnFill,place:clnPlace,detect:clnDetect,setMode:clnSetMode,panel:clnPanel,show:clnShow,height:clnLaneH,state:CLN};
 /* ===== end task CLN ===== */
+/* ===== task BTS (Ilja, 17 Dec 2026, 05:27): "samples and chords in a devices panel: does that make sense? I don't think so ... place them somewhere
+   else where it makes sense." The device browser is for devices only (Instruments | Effects). The two others keep their drawer, each with its own door:
+     Samples (audio): a Samples button on the top bar, left of Snap, beside the arrangement tools: samples land on the timeline. Click again closes it.
+     Chord sets (MIDI): the chord lane's right-click menu, a Sets button beside the piano roll's Chord menu, and as before the Push window's Chords
+       tab, Settings > Record and MIDI and the command palette.
+   No new drawing, loop or light: two plain buttons in existing lit groups, and CSS that hides the old switch buttons. Off: UI.btsX=false + reload. ===== */
+const BTS={on:()=>UI.btsX!==false};
+function btsSmp(){try{if(typeof SBD!=='undefined'&&SBD.open){sbdClose();return}sbdOpen()}catch(e){console.warn('bts',e)}btsSync()}
+function btsChords(){try{if(CMB.dOpen){cmbdClose();return}cmbdOpen()}catch(e){console.warn('bts',e)}}
+function btsSync(){const b=document.getElementById('bSmp');if(b){const on=typeof SBD!=='undefined'&&!!SBD.open;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false')}}
+function btsMount(){if(!BTS.on())return;document.body.classList.add('bts');
+  const sg=document.getElementById('gsngrp');
+  if(sg&&!document.getElementById('btsgrp')){const g=document.createElement('div');g.className='cb';g.id='btsgrp';g.setAttribute('role','group');g.setAttribute('aria-label','Samples');
+    g.innerHTML='<button id="bSmp" type="button" aria-pressed="false" data-al="browser.samples" title="Samples: your own samples and loops. Drag one onto the timeline or into the Sampler."><svg class="ti" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 8v0M4.400 5.500v5M6.800 3v10M9.200 6v4M11.600 4.500v7M14 7.200v1.600"/></svg><b>Samples</b></button>';
+    sg.parentElement.insertBefore(g,sg);g.firstChild.addEventListener('click',e=>{e.stopPropagation();btsSmp()})}
+  const cl=document.getElementById('prChordL');
+  if(cl&&!document.getElementById('prChSets')){const b=document.createElement('button');b.id='prChSets';b.type='button';b.className='prsel';b.title='Chord sets: your saved sets of chords, to load, edit and pin';b.innerHTML='<span>Sets</span>';
+    cl.insertAdjacentElement('afterend',b);b.addEventListener('click',e=>{e.stopPropagation();btsChords()})}
+  if(!BTS.w){BTS.w=1;try{const _o=sbdOpen,_c=sbdClose;sbdOpen=function(){const r=_o.apply(this,arguments);btsSync();return r};sbdClose=function(){const r=_c.apply(this,arguments);btsSync();return r};try{SBD_HOOKS.open=sbdOpen}catch(e){}}catch(e){}}}
+{const st=document.createElement('style');st.id='btsCss';st.textContent='body.bts #ibxBar .ibxseg [data-sbdm],body.bts #ibxBar .ibxseg [data-cmbm],body.bts #sbd .sbdSeg button:not(.on),body.bts #cmbd .sbdSeg button:not(.on){display:none!important}'
+  +'body.bts #sbd .sbdSeg button.on,body.bts #cmbd .sbdSeg button.on{pointer-events:none}'
+  +'#ptabs>#btsgrp{order:1;margin-right:6px!important}#btsgrp #bSmp{display:flex!important;align-items:center;gap:5px;width:auto!important;padding:0 8px 0 7px!important;color:#cfe8ff;font:var(--fw6) var(--fs1) var(--ffu);letter-spacing:.01em}#btsgrp #bSmp svg.ti{width:15px;height:15px}#btsgrp #bSmp b{color:#e8f1ff;font-weight:inherit}#btsgrp #bSmp.on{color:#ffd23c}#btsgrp #bSmp.on b{color:#ffd23c}';
+  document.head.appendChild(st)}
+setTimeout(()=>{try{btsMount()}catch(e){console.warn('bts',e)}},0);setTimeout(()=>{try{btsMount()}catch(e){}},1500);
+window.BTS_HOOKS={samples:btsSmp,chords:btsChords,mount:btsMount};
+/* ===== end task BTS ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}

@@ -54,9 +54,9 @@ M.click(*row(1),button='right');W(400);R("[...ctxm.querySelectorAll('button')].f
 s=J("{seed:SBD.seed&&SBD.seed.name,pill:!!document.querySelector('#sbd .sbdC.seed'),sorted:SBD.res.every((e,i,A)=>!i||SBD.sc.get(A[i-1].k)>=SBD.sc.get(e.k)),m:document.querySelectorAll('.sbdR .m').length}")
 ok('Find similar: the pill and the list in order of likeness',s['seed'] and s['pill'] and s['sorted'] and s['m']>3)
 M.click(*at('#sbd [data-a=unseed]'));W(300);ok('the cross on the pill brings the whole list back',R("SBD.res.length")==38 and not R("!!SBD.seed"))
-# the three modes swap in place
-M.click(*at('#sbd [data-sbdm=inst]'));W(500);ok('Instruments opens the instrument drawer',not R("SBD.open") and not R("$('#ib').hidden") and R("ib.mode")=='inst')
-M.click(*at('#ibxBar [data-sbdm=smp]'));W(500);ok('Samples in the instrument drawer comes back, nothing added',R("SBD.open") and R("$('#ib').hidden") and R("S.tracks.length")==2)
+# task BTS (17 Dec): the drawer no longer switches to devices; the Samples button on the top bar opens and closes it
+ok('the drawer has no device switch (task BTS)',al.page.evaluate("()=>[...document.querySelectorAll('#sbd .sbdSeg button')].filter(b=>b.offsetWidth).length")==1)
+R("openBrowser(null);1");W(500);ok('the device browser closes the Samples drawer',not R("SBD.open") and not R("$('#ib').hidden"));R("BTS_HOOKS.samples();1");W(500);ok('the Samples button brings it back, nothing added',R("SBD.open") and R("$('#ib').hidden") and R("S.tracks.length")==2)
 ok('a dragged row is what the arrangement and the Sampler take',al.page.evaluate("""()=>AudioLab.run(`(()=>{const r=document.querySelector('.sbdR');r.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:new DataTransfer()}));const k=FTSB.drag===SBD.res[+r.dataset.i];FTSB.drag=null;return k})()`)"""))
 R("sbdQ('list').focus();1");K.press('Escape');W(500);s=J("{open:SBD.open,old:FTSB.el.hidden,vis:getComputedStyle(SBD.el).visibility,src:!!FTP.src}")
 ok('Esc closes; nothing left running',not s['open'] and s['old'] and s['vis']=='hidden' and not s['src'])
