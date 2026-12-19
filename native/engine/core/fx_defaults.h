@@ -39,6 +39,7 @@ static const FxDefault kFxDefaults[] = {
     {"glue", "thr", -10}, {"glue", "makeup", 0}, {"glue", "range", 24}, {"glue", "hpf", 20}, {"glue", "mix", 100},
     {"hall", "size", 1}, {"hall", "decay", 2.8}, {"hall", "pdl", 20}, {"hall", "damp", 7000}, {"hall", "lowcut", 80}, {"hall", "diff", 70}, {"hall", "mod", 35}, {"hall", "rate", 0.6}, {"hall", "shim", 0}, {"hall", "duck", 0}, {"hall", "width", 100}, {"hall", "mix", 30}, {"hall", "out", 0},
     {"imager", "x1", 120}, {"imager", "x2", 1000}, {"imager", "x3", 6000}, {"imager", "w1", 100}, {"imager", "w2", 100}, {"imager", "w3", 100}, {"imager", "w4", 100}, {"imager", "mg", 0}, {"imager", "sg", 0}, {"imager", "out", 0},
+    {"kstone", "size", 55}, {"kstone", "decay", 4}, {"kstone", "pdly", 20}, {"kstone", "damp", 7000}, {"kstone", "lo", 120}, {"kstone", "early", 25}, {"kstone", "strength", 80}, {"kstone", "width", 30}, {"kstone", "shimmer", 0}, {"kstone", "duck", 0}, {"kstone", "mix", 35},
     {"limit", "gain", 0}, {"limit", "ceil", -0.3}, {"limit", "rel", 120}, {"limit", "look", 2}, {"limit", "out", 0},
     {"loud", "target", -14}, {"loud", "tpmax", -1},
     {"mband", "x1", 200}, {"mband", "x2", 2500}, {"mband", "t1", -24}, {"mband", "r1", 2}, {"mband", "a1", 20}, {"mband", "l1", 200}, {"mband", "g1", 0}, {"mband", "t2", -24}, {"mband", "r2", 2}, {"mband", "a2", 15}, {"mband", "l2", 160}, {"mband", "g2", 0}, {"mband", "t3", -24}, {"mband", "r3", 2}, {"mband", "a3", 8}, {"mband", "l3", 120}, {"mband", "g3", 0}, {"mband", "out", 0},

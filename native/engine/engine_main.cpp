@@ -165,6 +165,10 @@
 //   (16-tap windowed sinc, 256 phases, cut-off below the lower Nyquist; about 8 input frames of delay) before the monitoring ring.
 //   'monitor' says "resampled":true and the input's rate; status "monitor" adds "rs" (frames converted). Recording still needs
 //   the same rate. Check cxr_mic_rate_check.
+// alengine 1.62 (task KST, 19 Dec, Ilja: "start all 3 of them and also make the later stages"): the new effect Keystone ('kstone',
+//   native/engine/core/dev_kstone.h, docs/keystone.md): a key-aware spectral reverb (8-line FDN tail through an FFT 4096 key mask,
+//   Freeze, octave Shimmer fed back, Duck); reads the song's beat (beat0, currentFrame) and rolling() for the chord timeline the page
+//   sends in its settings ('tl'), the key bits in 'kp'. Display report on "dr" (64 numbers per hop). No message changed. Check kst_check.
 // alengine 1.61 (task TPG, 19 Dec, Ilja: "start all 3 of them", the heavy devices list): the new instrument Topograph ('topo',
 //   native/instruments/topo.cpp): wave terrain + scanned synthesis, an orbit over two morphed landscapes that ripple like water;
 //   display report on "di". No message changed. Check tpg_check (the web engine plays the same samples).
@@ -3539,7 +3543,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.61\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.62\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
