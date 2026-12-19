@@ -9389,7 +9389,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.747',BUILD='19 December 2026';
+const VERSION='1.748',BUILD='19 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -56678,6 +56678,380 @@ document.addEventListener('change',e=>{const s=e.target.closest&&e.target.closes
 /* words: Monolith plays in the web engine and in 421Thalamus */
 try{if(PRESETS.mlth)PRESETS.mlth.desc=PHYML.desc+'. Plays in the web engine and in 421Thalamus.'}catch(e){}
 /* ===== end task MLT ===== */
+/* ===== task TPG: Topograph (topo), wave terrain + scanned synthesis: an orbit flies over two morphed landscapes at the note's
+   frequency, the height under it is the sound, and the ground ripples like water (push, press, rain). The core is
+   native/instruments/topo.cpp line for line (same samples in the web engine and 421Thalamus; check tools/native-lab/tpg_check.py,
+   UI test tools/ui-tests/taskTPG.py). Edit tools/edits/tpg/ and re-run tpg_insert.py. Off switch for the web sound UI.tpgOn=false. ===== */
+const TPGPRESETS=[{"name":"Rolling Hills","note":"The starting sound: an orbit circling over soft hills, warm and round, the ground rippling a little.","values":{}},{"name":"Glass Lead","note":"A clear, glassy mono lead on the Organ landscape; push the Size for more bite.","values":{"ta":"Organ","det":70,"size":70,"cx":10,"cy":-30,"cut":14000,"res":20,"att":2,"dec":300,"sus":70,"rel":250,"vmode":"Mono","glide":40,"rip":10,"push":30}},{"name":"Tide Pad","note":"Slow waves rolling into dunes while the water swells and rain falls: an evolving pad.","values":{"ta":"Waves","tb":"Dunes","morph":20,"emorph":60,"eatt":3000,"edec":4000,"esus":60,"erel":3000,"rip":60,"ten":30,"damp":20,"rain":30,"drift":40,"att":900,"dec":2000,"sus":85,"rel":2500,"cut":5000,"spread":80,"size":60}},{"name":"Crater Bell","note":"A rose orbit over a crater: a struck bell whose water keeps moving after the hit.","values":{"ta":"Crater","det":60,"oshape":"Rose","ratio":"3:2","att":0,"dec":2500,"sus":0,"rel":2500,"rip":40,"push":90,"ten":70,"cut":12000,"size":65}},{"name":"Rossler Growl","note":"The chaotic orbit over ridges, through a resonant filter: a growling mono bass that splits into octaves.","values":{"oshape":"Attractor","chaos":55,"ta":"Ridges","cut":1800,"res":50,"fenv":50,"edec":400,"drive":40,"vmode":"Mono","glide":60,"tune":-12,"rel":200}},{"name":"Saddle Bass","note":"A squashed orbit over a saddle: a hollow, round bass with a filter pluck.","values":{"ta":"Saddle","sq":60,"size":80,"cut":900,"res":30,"fenv":60,"edec":250,"esus":10,"drive":30,"vmode":"Mono","tune":-12,"rel":120,"rip":5}},{"name":"Dune Choir","note":"A Lissajous figure gliding from dunes to hills: a slow vocal sweep.","values":{"ta":"Dunes","tb":"Hills","oshape":"Lissajous","ratio":"2:3","emorph":80,"eatt":1500,"edec":2000,"esus":70,"erel":1500,"cut":3500,"res":45,"ktrk":80,"att":300,"rel":1500,"drift":30,"rip":30}},{"name":"Rain Garden","note":"Drops falling on terraced ground: a pad that glitters and never stands still.","values":{"rain":80,"rip":90,"ten":60,"damp":15,"ta":"Plateaus","det":30,"size":40,"cut":6000,"att":400,"dec":1500,"sus":80,"rel":3000,"spread":100}},{"name":"Ripple Keys","note":"Every key drops a stone into the water: a keys sound that wobbles as it decays.","values":{"push":100,"rip":70,"ten":85,"damp":50,"att":2,"dec":900,"sus":30,"rel":600,"ta":"Hills","det":50,"oshape":"Epicycle","ratio":"1:2"}},{"name":"Period Doubling","note":"The Attractor at the edge of chaos: turn Chaos to hear the tone split into octaves below.","values":{"oshape":"Attractor","chaos":30,"ta":"Organ","det":60,"att":50,"sus":90,"rel":800,"cut":8000}},{"name":"Static Storm","note":"Full chaos over fractal country with rain: a noisy, alien texture through a band-pass.","values":{"oshape":"Attractor","chaos":100,"ta":"Fractal","det":100,"rip":50,"rain":60,"fmode":"Band-pass","cut":2500,"res":60,"att":500,"dec":1500,"sus":80,"rel":2000}},{"name":"Morph Bass","note":"Each note morphs from waves to plateaus and back: a punchy, shape-shifting bass.","values":{"ta":"Waves","tb":"Plateaus","emorph":100,"eatt":0,"edec":600,"esus":0,"cut":1500,"fenv":40,"vmode":"Mono","tune":-12,"sq":30,"rel":150}},{"name":"Alien Signal","note":"A drifting rose over noisy ground: an eerie signal, a good partner for Proxima Centauri.","values":{"oshape":"Rose","ratio":"7:5","ta":"Noise","det":80,"drift":70,"tilt":45,"rip":30,"rain":20,"cut":9000,"res":35,"att":200,"dec":1200,"sus":75,"rel":1500}},{"name":"Breath Flute","note":"A small orbit on the Organ's first harmonic; key pressure presses the water like breath.","values":{"ta":"Organ","det":5,"size":30,"drift":15,"att":120,"dec":800,"sus":85,"rel":400,"press":60,"rip":35,"ten":70,"push":10,"cut":7000}},{"name":"Crystal Hi-Fi","note":"A bright epicycle over fractal ground in Hi-Fi: clean, sparkling highs.","values":{"hifi":"Hi-Fi","ta":"Fractal","det":90,"size":85,"att":1,"dec":1800,"sus":0,"rel":1800,"oshape":"Epicycle","ratio":"5:4","cut":20000,"rip":15}},{"name":"Plateau Square","note":"Terraced ground gives a hollow square-like tone: a retro poly synth.","values":{"ta":"Plateaus","det":100,"size":70,"cut":4000,"res":25,"att":3,"dec":600,"sus":80,"rel":300,"rip":0}},{"name":"Ridge Sweep","note":"The orbit grows over the ridges while you hold the note: a slow brightening swell.","values":{"ta":"Ridges","esize":80,"eatt":2500,"edec":1000,"esus":100,"erel":2000,"size":20,"att":400,"dec":1000,"sus":90,"rel":2000,"cut":7000,"spread":70}}];
+/* the core: native/instruments/topo.cpp line for line, in plain JavaScript (doubles as there, the same random generator to the
+   bit), so the web engine and 421Thalamus play the same samples. Runs in the audio thread (the function is turned into text, as
+   the other worklet engines), on the page (the picture builds the same landscape) and in node for tools/native-lab/tpg_check.py.
+   Any change here goes into topo.cpp too. */
+function tpgCore(){
+ const kPi=Math.PI,kV=8,kBlk=32,kT=64,kTM=kT-1,kR=16,kRM=kR-1,kS=4096,kDrN=64,kStk=16,kTr=16,kHB=47,kHR=64,kHRM=kHR-1;
+ const TERR=['Hills','Waves','Ridges','Crater','Saddle','Dunes','Plateaus','Organ','Noise','Fractal'];
+ const SHAPES=['Ellipse','Lissajous','Rose','Epicycle','Attractor'],RATIOS=['1:1','1:2','2:1','2:3','3:2','3:4','3:5','4:5','5:4','5:7','7:5'];
+ const RA=[1,1,2,2,3,3,3,4,5,5,7],RB=[1,2,1,3,2,4,5,5,4,7,5];
+ const FMODES=['Low-pass','Band-pass','High-pass','Off'],VMODES=['Poly','Mono','Legato'],QUAL=['Standard','Hi-Fi'];
+ /* the half-band filter of Hi-Fi (47 taps, Kaiser 8): the odd taps from the edge to the middle; the even ones are 0 */
+ const HB=[-3.2368087846022732e-05,0.00021460425686417524,-0.00069000360080541043,0.0016906510319408036,-0.0035394678469438628,0.0066708475820561304,
+  -0.011685384108269973,0.01951168258705124,-0.031906212044827478,0.05323959921792349,-0.099534583629436915,0.31606293622138282],HBC=0.49999539684182204;
+ const PAR=[['morph',0,100,0],['det',0,100,40],['rip',0,100,25],['ten',0,100,50],['damp',0,100,40],['push',0,100,50],['press',0,100,0],['rain',0,100,0],
+  ['size',0,100,55],['cx',-100,100,25],['cy',-100,100,-15],['tilt',-180,180,0],['sq',0,100,0],['chaos',0,100,40],['drift',0,100,0],
+  ['cut',20,20000,9000],['res',0,100,15],['ktrk',0,100,50],['fenv',-100,100,0],['drive',0,100,0],
+  ['att',0,5000,6],['dec',1,10000,600],['sus',0,100,80],['rel',1,10000,500],['vsens',0,100,50],
+  ['eatt',0,5000,0],['edec',1,10000,800],['esus',0,100,0],['erel',1,10000,600],['esize',-100,100,0],['emorph',-100,100,0],
+  ['spread',0,100,40],['gain',-24,12,0],['voices',1,8,6],['glide',0,2000,0],['tune',-36,36,0],['fine',-100,100,0]];
+ const clampd=(v,lo,hi)=>v<lo?lo:(v>hi?hi:v),lround=x=>x<0?-Math.round(-x):Math.round(x);
+ const softLimit=(x,knee,ceil)=>{const a=Math.abs(x);if(a<=knee)return x;const room=ceil-knee,over=a-knee,y=knee+room*over/(over+room);return x<0?-y:y};
+ const flush=x=>Math.abs(x)<1e-30?0:x;
+ /* xorshift32: the same numbers as topo.cpp's Rng */
+ class Rng{constructor(){this.s=0x9E3779B9}seed(x){this.s=(x>>>0)||0x9E3779B9}
+  next(){let x=this.s;x=(x^(x<<13))>>>0;x=(x^(x>>>17))>>>0;x=(x^(x<<5))>>>0;this.s=x;return x}
+  uni(){return this.next()/4294967296}white(){return this.next()/2147483648-1}}
+ /* a sine table (4096 steps, read with a straight line between them: -130 dB) so the orbit costs no sin() a sample */
+ const SIN=new Float64Array(kS+1);for(let i=0;i<=kS;i++)SIN[i]=Math.sin(2*kPi*i/kS);
+ const sinT=c=>{c=c-Math.floor(c);const q=c*kS,i=Math.floor(q),f=q-i;return SIN[i]+(SIN[i+1]-SIN[i])*f};
+ const cosT=c=>sinT(c+.25);
+ /* the noise landscapes' waves: whole-number spatial frequencies (so the landscape wraps round without a seam) and phases, from the
+    generator seeded once */
+ const NZ=(()=>{const r=new Rng();r.seed(0x70906A11);const o=[];for(let n=0;n<24;n++){let fx=0,fy=0;while(fx===0&&fy===0){fx=Math.floor(r.uni()*7)-3;fy=Math.floor(r.uni()*7)-3}
+   o.push([fx,fy,r.uni()])}return o})();
+ /* one landscape, kT x kT heights over x, y in [-1, 1) (the edges wrap round), mean 0, the highest point 1. d = Detail 0..1 */
+ function terrain(type,d,T){const PI=kPi;let mx=0,sum=0;
+  for(let j=0;j<kT;j++){const y=-1+2*j/kT,Y=PI*y;for(let i=0;i<kT;i++){const x=-1+2*i/kT,X=PI*x;let z=0;
+   if(type===0)z=Math.cos(X)*Math.cos(Y)+d*(.5*Math.cos(2*X)*Math.cos(3*Y)+.3*Math.sin(3*X+2*Y));
+   else if(type===1)z=Math.sin(X+Y)+d*(.5*Math.sin(3*X-Y)+.25*Math.sin(5*X+2*Y));
+   else if(type===2){const s=Math.sin(X+2*Y),s2=Math.sin(3*X-Y);z=1-2*Math.sqrt(s*s+.01)+d*(.6-1.2*Math.sqrt(s2*s2+.01))}
+   else if(type===3){const r=Math.sqrt((2-Math.cos(X)-Math.cos(Y))/4),q=(r-.55)/.12;z=Math.cos(PI*(1+3*d)*r)-.6*Math.exp(-q*q)}
+   else if(type===4)z=.5*(Math.cos(X)-Math.cos(Y))+d*.4*Math.cos(2*X)*Math.cos(2*Y);
+   else if(type===5)z=Math.sin(X+.9*Math.sin(Y))+d*.4*Math.sin(3*X+1.5*Math.cos(2*Y));
+   else if(type===6){const h=Math.cos(X)*Math.cos(Y)+.5*Math.cos(2*X+Y);z=Math.tanh((1.5+6*d)*h)}
+   else if(type===7){const b=.5+.5*Math.cos(Y);for(let k=1;k<=8;k++)z+=Math.sin(k*X)/k*(k===1?1:Math.pow(d,.5*(k-1))*b)}
+   else if(type===8){for(let n=0;n<24;n++){const q=NZ[n],fx=n<12?q[0]:2*q[0],fy=n<12?q[1]:2*q[1],a=(n<12?1:d)/Math.sqrt(fx*fx+fy*fy);z+=a*Math.cos(fx*X+fy*Y+2*PI*q[2])}}
+   else{const g=.3+.45*d;let a=1,m=1;for(let o=0;o<5;o++){for(let n=0;n<3;n++){const q=NZ[o*3+n];z+=a*Math.cos(m*(q[0]*X+q[1]*Y)+2*PI*q[2])}a*=g;m*=2}}
+   T[j*kT+i]=z;sum+=z}}
+  const mean=sum/(kT*kT);for(let k=0;k<kT*kT;k++){T[k]-=mean;const a=Math.abs(T[k]);if(a>mx)mx=a}
+  const s=mx>1e-12?1/mx:1;for(let k=0;k<kT*kT;k++)T[k]*=s}
+ /* the orbit's point at phase ph (cycles) for the drawn shapes; the Attractor is the voice's own state */
+ function orbit(shape,a,b,sq,ph,o){
+  if(shape===0){o[0]=cosT(ph);o[1]=sinT(ph)*(1-.95*sq)}
+  else if(shape===1){o[0]=sinT(a*ph+.25);o[1]=sinT(b*ph)}
+  else if(shape===2){const r=cosT(a*ph);o[0]=r*cosT(ph);o[1]=r*sinT(ph)}
+  else{const k=a+b;o[0]=.62*cosT(ph)+.38*cosT(k*ph);o[1]=.62*sinT(ph)-.38*sinT(k*ph)}}
+ /* Catmull-Rom weights */
+ function cw(f,w){w[0]=((-.5*f+1)*f-.5)*f;w[1]=((1.5*f-2.5)*f)*f+1;w[2]=((-1.5*f+2)*f+.5)*f;w[3]=((.5*f-.5)*f)*f}
+ class Voice{constructor(){this.on=false;this.held=false;this.note=60;this.born=0;this.vel=1;this.amp=1;this.fGo=261.6;this.fNow=261.6;this.fade=0;this.fadeN=1;
+   this.ph=0;this.ax=0;this.ay=0;this.az=0;this.aSt=0;this.aE=0;this.mSt=0;this.mE=0;this.hz=0;this.ic1=0;this.ic2=0;this.a1=0;this.a2=0;this.a3=0;this.k=2;
+   this.dx=0;this.dy=0;this.tx=0;this.ty=0;this.dN=0;this.pl=1;this.pr=1;this.slot=0;this.x=0;this.y=0;this.m=0;this.S=0;this.fc=0;
+   this.trX=new Float64Array(kTr);this.trY=new Float64Array(kTr);this.trI=0;this.trN=0;this.trS=1}}
+ class Engine{
+  constructor(sr){this.sr=sr;this.vals={};for(const q of PAR)this.vals[q[0]]=q[3];this.taA=0;this.tbA=3;this.shA=0;this.raA=3;this.fmA=0;this.vmA=0;this.qA=0;
+   this.TA=new Float64Array(kT*kT);this.TB=new Float64Array(kT*kT);this.U=[new Float64Array(kR*kR),new Float64Array(kR*kR),new Float64Array(kR*kR)];
+   this.hbL=new Float64Array(kHR);this.hbR=new Float64Array(kHR);this.wx=new Float64Array(4);this.wy=new Float64Array(4);this.oo=new Float64Array(2);
+   this.v=[];for(let i=0;i<kV;i++)this.v.push(new Voice());this.drV=new Float32Array(kDrN);this.rng=new Rng();this.stk=new Int32Array(kStk);this.reset()}
+  reset(){for(let i=0;i<kV;i++){this.v[i]=new Voice();this.v[i].slot=i}this.dcL=this.dcR=0;this.rng.seed(0x70906AF1);this.count=0;this.blk=0;this.dirty=true;this.nStk=0;this.repN=0;
+   this.pm=1;this.pmU=1;this.had=0;this.drSeq=0;this.u0=0;this.u1=1;this.u2=2;for(let k=0;k<3;k++)this.U[k].fill(0);this.hbL.fill(0);this.hbR.fill(0);this.hbW=0;
+   this.tKey='';this.tAge=1e9;this.readAll();this.terrains()}
+  /* the project's settings: numbers clamped to the knob's range, switches by name */
+  set(P){if(!P)return;for(const q of PAR){const x=P[q[0]];if(typeof x==='number'&&Number.isFinite(x))this.vals[q[0]]=clampd(x,q[1],q[2]);else if(typeof x==='boolean')this.vals[q[0]]=clampd(x?1:0,q[1],q[2])}
+   const S=(k,L)=>{const x=P[k];if(typeof x==='string')return L.indexOf(x);if(typeof x==='number'&&Number.isFinite(x))return clampd(Math.floor(x),0,L.length-1);return-1};
+   let i;if((i=S('ta',TERR))>=0)this.taA=i;if((i=S('tb',TERR))>=0)this.tbA=i;if((i=S('oshape',SHAPES))>=0)this.shA=i;if((i=S('ratio',RATIOS))>=0)this.raA=i;
+   if((i=S('fmode',FMODES))>=0)this.fmA=i;if((i=S('vmode',VMODES))>=0)this.vmA=i;if((i=S('hifi',QUAL))>=0)this.qA=i;this.dirty=true}
+  p(k){return this.vals[k]}
+  readAll(){const p=k=>this.vals[k];
+   this.ta=this.taA;this.tb=this.tbA;this.sh=this.shA;this.ra=this.raA;this.fm=this.fmA;this.vm=this.vmA;this.os=this.qA?2:1;const R=this.sr*this.os;this.R=R;
+   this.morph=p('morph')/100;this.det=p('det')/100;this.rip=p('rip')/100;this.c2=.03+.42*p('ten')/100;const dm=p('damp')/100;this.dmp=1-(.002+.15*dm*dm);
+   this.push=p('push')/100;this.press=p('press')/100;const rn=p('rain')/100;this.rainP=rn*rn*40*kBlk/this.sr;
+   this.size=p('size')/100;this.cx=p('cx')/100;this.cy=p('cy')/100;const tl=p('tilt')/360;this.ct=cosT(tl);this.st=sinT(tl);this.sq=p('sq')/100;
+   this.chaos=p('chaos')/100;this.rc=2.3+3.9*this.chaos;this.rs=1/(2.6+1.6*this.rc);this.drift=p('drift')/100*.45;
+   this.cut=p('cut');this.res=p('res')/100;this.ktrk=p('ktrk')/100;this.fenv=p('fenv')/100;this.drive=p('drive')/100;this.dg=1+9*this.drive;this.dgN=1/Math.tanh(this.dg);
+   this.aInc=1/Math.max(1,p('att')*1e-3*R);this.aDc=Math.exp(-4.6/Math.max(1,p('dec')*1e-3*R));this.aSus=p('sus')/100;this.aRc=Math.exp(-4.6/Math.max(1,p('rel')*1e-3*R));
+   this.eInc=1/Math.max(1,p('eatt')*1e-3*R);this.eDc=Math.exp(-4.6/Math.max(1,p('edec')*1e-3*R));this.eSus=p('esus')/100;this.eRc=Math.exp(-4.6/Math.max(1,p('erel')*1e-3*R));
+   this.esize=p('esize')/100;this.emorph=p('emorph')/100;this.vsens=p('vsens')/100;
+   this.spread=p('spread')/100;this.gain=Math.pow(10,p('gain')/20);this.glideMs=p('glide');this.tune=p('tune');this.fine=p('fine');this.aDC=1-Math.exp(-2*kPi*8/R)}
+  noteHz(n){return 440*Math.pow(2,(n-69+this.tune+this.fine/100)/12)}
+  /* the two landscapes: built again when Terrain A / B or Detail changed, at most every 16 blocks while Detail moves */
+  terrains(){const key=this.ta+':'+this.tb+':'+this.det;if(key===this.tKey)return;if(this.tKey!==''&&this.tAge<16)return;this.tKey=key;this.tAge=0;terrain(this.ta,this.det,this.TA);terrain(this.tb,this.det,this.TB)}
+  /* the filter's coefficients from the voice's cutoff now (block rate) */
+  coef(v){const R=this.R;let fc=this.cut*Math.pow(2,(v.note-60)/12*this.ktrk)*Math.pow(2,this.fenv*v.mE*7);fc=clampd(fc,16,.45*R);v.fc=fc;
+   const g=Math.tan(kPi*fc/R),k=2-1.96*this.res;v.k=k;v.a1=1/(1+g*(g+k));v.a2=g*v.a1;v.a3=g*v.a2}
+  start(v,note,vel,from,keep){v.on=true;v.held=true;v.note=note;v.vel=vel;v.born=this.count;v.fade=0;
+   v.amp=1-this.vsens+this.vsens*vel;v.fGo=this.noteHz(note);v.fNow=(this.glideMs>0&&from>0)?from:v.fGo;
+   if(!keep){v.ph=0;v.ax=-1;v.ay=-3;v.az=0;v.aE=0;v.mE=0;v.hz=0;v.ic1=v.ic2=0;v.trN=0;v.trI=0;v.dN=0;v.dx=v.dy=v.tx=v.ty=0}
+   v.aSt=0;v.mSt=0;v.inc=v.fNow*this.pm/this.R;v.trS=1;
+   const sp=this.spread*(v.slot%2?1:-1)*(.3+.7*(v.slot>>1)/3),a=(sp+1)*kPi/4;v.pl=Math.cos(a)*Math.SQRT2;v.pr=Math.sin(a)*Math.SQRT2;
+   this.coef(v);
+   /* pressing a note pushes the surface where its orbit flies */
+   if(this.push>0)this.splat(this.cx,this.cy,this.push*(.4+.6*vel)*1.2)}
+  release(v){v.held=false;v.aSt=2;v.mSt=2}
+  /* a push into the ripple surface at x, y: a soft 3 x 3 dent */
+  splat(x,y,a){const ui=Math.floor((x+1)*kR/2+.5),uj=Math.floor((y+1)*kR/2+.5),U=this.U[this.u1];
+   for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const w=(di===0?1:.5)*(dj===0?1:.5);U[((uj+dj)&kRM)*kR+((ui+di)&kRM)]+=a*w}}
+  noteOn(pitch,vel){this.update();if(!(vel>0)){this.noteOff(pitch);return}
+   if(this.vm>0){let j=0;for(let i=0;i<this.nStk;i++)if(this.stk[i]!==pitch)this.stk[j++]=this.stk[i];this.nStk=j;if(this.nStk>=kStk){for(let i=1;i<kStk;i++)this.stk[i-1]=this.stk[i];this.nStk=kStk-1}this.stk[this.nStk++]=pitch;
+    const v=this.v[0];for(let i=1;i<kV;i++)if(this.v[i].on){const u=this.v[i];u.held=false;u.fade=u.fadeN=Math.max(1,Math.trunc(.003*this.R))}
+    if(v.on&&v.fade===0&&this.vm===2&&v.held){v.note=pitch;v.fGo=this.noteHz(pitch);if(this.glideMs<=0)v.fNow=v.fGo;return}
+    this.start(v,pitch,vel,v.on?v.fNow:-1,v.on&&v.fade===0);return}
+   const poly=lround(clampd(this.p('voices'),1,8));let live=0,slot=null;
+   for(const v of this.v)if(v.on&&v.fade===0)live++;
+   let from=-1,nb=-1;for(const v of this.v)if(v.on&&v.born>nb){nb=v.born;from=v.fNow}
+   if(live>=poly){let old=null;for(const v of this.v)if(v.on&&v.fade===0&&(!old||v.born<old.born))old=v;if(old)old.fade=old.fadeN=Math.max(1,Math.trunc(.003*this.R))}
+   for(const v of this.v)if(!v.on){slot=v;break}
+   if(!slot)for(const v of this.v)if(!slot||(v.fade>0&&(slot.fade===0||v.fade<slot.fade)))slot=v;
+   this.start(slot,pitch,vel,from,false)}
+  noteOff(pitch){this.update();
+   if(this.vm>0){let j=0;for(let i=0;i<this.nStk;i++)if(this.stk[i]!==pitch)this.stk[j++]=this.stk[i];this.nStk=j;const v=this.v[0];
+    if(v.on&&v.held&&v.note===pitch){if(this.nStk>0){const n=this.stk[this.nStk-1];v.note=n;v.fGo=this.noteHz(n);if(this.glideMs<=0)v.fNow=v.fGo}else this.release(v)}return}
+   for(const v of this.v)if(v.on&&v.held&&v.note===pitch)this.release(v)}
+  allOff(){this.nStk=0;for(const v of this.v)if(v.on){v.held=false;v.fade=v.fadeN=Math.max(1,Math.trunc(.003*this.R))}}
+  update(){if(!this.dirty)return;this.dirty=false;const oR=this.R;this.readAll();
+   for(const v of this.v)if(v.on){if(this.R!==oR&&v.fade>0)v.fade=v.fadeN=1;this.coef(v)}}
+  voices(){let n=0;for(const v of this.v)if(v.on)n++;return n}
+  quiet(){}
+  blockStart(){this.update();this.tAge++;this.terrains();
+   /* 421Thalamus: pm = the pitch wheel and vibrato (Instrument::pitchMod); the web engine has none, 1 */
+   const gk=this.glideMs>0?1-Math.exp(-kBlk/(this.glideMs*1e-3*this.sr/3)):1;let any=0;
+   for(const v of this.v)if(v.on){any=1;
+    if(v.fNow!==v.fGo){v.fNow=Math.exp(Math.log(v.fNow)+gk*(Math.log(v.fGo)-Math.log(v.fNow)));if(Math.abs(v.fNow/v.fGo-1)<1e-6)v.fNow=v.fGo}
+    v.inc=v.fNow*this.pm/this.R;
+    /* drift: the orbit's centre wanders to a new random place about twice a second */
+    if(this.drift>0){if(--v.dN<=0){v.dN=lround(this.sr*.5/kBlk);v.tx=this.rng.white()*this.drift;v.ty=this.rng.white()*this.drift}v.dx+=.05*(v.tx-v.dx);v.dy+=.05*(v.ty-v.dy)}
+    /* Press: a held note keeps pushing the surface where its orbit is */
+    if(this.press>0&&v.held)this.splat(v.x,v.y,this.press*.06*v.aE);
+    this.coef(v)}
+   this.pmU=this.pm;
+   /* the ripple surface: one step of the wave equation a block (it only moves while something sounds) */
+   if(any&&this.rip>0){if(this.rainP>0&&this.rng.uni()<this.rainP){const x=this.rng.white(),y=this.rng.white(),a=(.4+.6*this.rng.uni())*(this.rng.uni()<.5?-1:1);this.splat(x,y,a)}
+    const A=this.U[this.u0],B=this.U[this.u1],C=this.U[this.u2],c2=this.c2,dm=this.dmp;
+    for(let j=0;j<kR;j++){const r=j*kR,ru=((j+1)&kRM)*kR,rd=((j-1)&kRM)*kR;for(let i=0;i<kR;i++){const b=B[r+i],lap=B[ru+i]+B[rd+i]+B[r+((i+1)&kRM)]+B[r+((i-1)&kRM)]-4*b;
+     let u=b+(b-A[r+i])*dm+c2*lap;if(u>3)u=3;else if(u<-3)u=-3;else if(u<1e-30&&u>-1e-30)u=0;C[r+i]=u}}
+    const t=this.u0;this.u0=this.u1;this.u1=this.u2;this.u2=t}}
+  /* the height of the landscape (and its ripples) under x, y; bf: where in the block (the ripples glide from the last step to this one) */
+  height(v,x,y,bf){const wx=this.wx,wy=this.wy;
+   let u=(x+1)*kT/2,w=(y+1)*kT/2;const i0=Math.floor(u),j0=Math.floor(w);cw(u-i0,wx);cw(w-j0,wy);const m=v.m;let ha=0,hb=0;
+   for(let b=0;b<4;b++){const r=((j0-1+b)&kTM)*kT;let sa=0,sb=0;for(let a=0;a<4;a++){const c=r+((i0-1+a)&kTM);if(m<1)sa+=wx[a]*this.TA[c];if(m>0)sb+=wx[a]*this.TB[c]}ha+=wy[b]*sa;hb+=wy[b]*sb}
+   let h=ha*(1-m)+hb*m;
+   if(this.rip>0){u=(x+1)*kR/2;w=(y+1)*kR/2;const k0=Math.floor(u),l0=Math.floor(w),fu=u-k0,fw=w-l0,P=this.U[this.u0],Q=this.U[this.u1];
+    const a=(l0&kRM)*kR,b=((l0+1)&kRM)*kR,c0=k0&kRM,c1=(k0+1)&kRM,w00=(1-fu)*(1-fw),w10=fu*(1-fw),w01=(1-fu)*fw,w11=fu*fw;
+    const r0=w00*P[a+c0]+w10*P[a+c1]+w01*P[b+c0]+w11*P[b+c1],r1=w00*Q[a+c0]+w10*Q[a+c1]+w01*Q[b+c0]+w11*Q[b+c1];
+    h+=this.rip*.6*(r0+(r1-r0)*bf)}
+   return h}
+  /* one voice, one sample at the inner rate */
+  tick(v,bf){
+   if(v.aSt===0){v.aE+=this.aInc;if(v.aE>=1){v.aE=1;v.aSt=1}}else if(v.aSt===1)v.aE=this.aSus+(v.aE-this.aSus)*this.aDc;else{v.aE*=this.aRc;if(v.aE<1e-5){v.aE=0;v.on=false;return 0}}
+   if(v.mSt===0){v.mE+=this.eInc;if(v.mE>=1){v.mE=1;v.mSt=1}}else if(v.mSt===1)v.mE=this.eSus+(v.mE-this.eSus)*this.eDc;else v.mE*=this.eRc;
+   let ox,oy;
+   if(this.sh===4){/* the step is rounded to 2^-40 so a last-bit difference of the maths libraries never grows in the chaos */const h=Math.floor(v.inc*2*kPi*.91*1099511627776+.5)/1099511627776,c=this.rc,ax=v.ax,ay=v.ay,az=v.az;
+    const k1x=-ay-az,k1y=ax+.2*ay,k1z=.2+az*(ax-c),mx=ax+.5*h*k1x,my=ay+.5*h*k1y,mz=az+.5*h*k1z;
+    const k2x=-my-mz,k2y=mx+.2*my,k2z=.2+mz*(mx-c);v.ax=ax+h*k2x;v.ay=ay+h*k2y;v.az=az+h*k2z;
+    if(!(Math.abs(v.ax)+Math.abs(v.ay)+Math.abs(v.az)<1e3)){v.ax=-1;v.ay=-3;v.az=0}
+    ox=v.ax*this.rs;oy=v.ay*this.rs}
+   else{v.ph+=v.inc;if(v.ph>=1)v.ph-=1;orbit(this.sh,RA[this.ra],RB[this.ra],this.sq,v.ph,this.oo);ox=this.oo[0];oy=this.oo[1]}
+   let S=this.size*(1+this.esize*v.mE);if(S<0)S=0;else if(S>1.5)S=1.5;
+   const x=this.cx+v.dx+S*(ox*this.ct-oy*this.st),y=this.cy+v.dy+S*(ox*this.st+oy*this.ct);v.x=x;v.y=y;v.S=S;
+   let m=this.morph+this.emorph*v.mE;if(m<0)m=0;else if(m>1)m=1;v.m=m;
+   if(--v.trS<=0){v.trX[v.trI]=x;v.trY[v.trI]=y;v.trI=(v.trI+1)%kTr;if(v.trN<kTr)v.trN++;v.trS=Math.max(1,Math.floor(this.R/(v.fNow*kTr)*(this.sh===4?3:1)))}
+   let s=this.height(v,x,y,bf);
+   v.hz+=this.aDC*(s-v.hz);s-=v.hz;
+   if(this.drive>0)s=Math.tanh(s*this.dg)*this.dgN;
+   if(this.fm<3){const v3=s-v.ic2,v1=v.a1*v.ic1+v.a2*v3,v2=v.ic2+v.a2*v.ic1+v.a3*v3;v.ic1=2*v1-v.ic1;v.ic2=2*v2-v.ic2;
+    s=this.fm===0?v2:(this.fm===1?v1*v.k:s-v.k*v1-v2)}
+   let g=v.aE*v.amp*.32;
+   if(v.fade>0){g*=v.fade/v.fadeN;if(--v.fade===0){v.on=false;return 0}}
+   return s*g}
+  /* writes n frames into L, R from frame at */
+  render(L,R,n,_x,at){for(let i=0;i<n;i++){if(this.blk===0)this.blockStart();
+    let l=0,r=0;
+    for(let q=0;q<this.os;q++){const bf=(this.blk*this.os+q)/(kBlk*this.os);let a=0,b=0;
+     for(let k=0;k<kV;k++){const v=this.v[k];if(!v.on)continue;const s=this.tick(v,bf);a+=v.pl*s;b+=v.pr*s}
+     if(this.os===1){l=a;r=b}else{this.hbL[this.hbW]=a;this.hbR[this.hbW]=b;this.hbW=(this.hbW+1)&kHRM}}
+    if(this.os===2){const w=this.hbW-1;l=HBC*this.hbL[(w-23)&kHRM];r=HBC*this.hbR[(w-23)&kHRM];
+     for(let k=0;k<12;k++){const a=(w-2*k)&kHRM,b=(w-46+2*k)&kHRM;l+=HB[k]*(this.hbL[a]+this.hbL[b]);r+=HB[k]*(this.hbR[a]+this.hbR[b])}}
+    l*=this.gain;r*=this.gain;this.dcL+=.0005*(l-this.dcL);this.dcR+=.0005*(r-this.dcR);let yl=l-this.dcL,yr=r-this.dcR;
+    if(!Number.isFinite(yl)||!Number.isFinite(yr)){this.emergency();yl=yr=0}
+    L[at+i]=softLimit(yl,.9,1);R[at+i]=softLimit(yr,.9,1);this.count++;
+    if(++this.blk===kBlk){this.blk=0;this.blockEnd()}}}
+  blockEnd(){for(const v of this.v)if(v.on){v.ic1=flush(v.ic1);v.ic2=flush(v.ic2);v.hz=flush(v.hz)}
+   this.repN+=kBlk;if(this.repN>=this.sr/30){this.repN=0;const n=this.voices();if(n||this.had){this.had=n?1:0;this.report()}}}
+  report(){let nv=null,n=0;for(const v of this.v)if(v.on){n++;if(!nv||v.born>nv.born)nv=v}
+   const d=this.drV;d.fill(0);d[0]=n;d[1]=nv?nv.fNow:0;d[2]=nv?nv.aE:0;d[3]=nv?nv.mE:0;d[4]=this.ta;d[5]=this.tb;d[6]=this.sh;d[7]=nv?nv.m:this.morph;
+   if(nv){for(let k=0;k<kTr;k++){const j=(nv.trI+k)%kTr,ok=k>=kTr-nv.trN;d[8+2*k]=ok?nv.trX[j]:nv.x;d[9+2*k]=ok?nv.trY[j]:nv.y}d[40]=nv.x;d[41]=nv.y;d[42]=nv.S;d[63]=nv.fc}
+   const U=this.U[this.u1];for(let j=0;j<4;j++)for(let i=0;i<5;i++)d[43+j*5+i]=U[Math.floor((j+.5)*kR/4)*kR+Math.floor((i+.5)*kR/5)];
+   this.drSeq++}
+  emergency(){for(const v of this.v){v.ic1=v.ic2=0;v.hz=0;v.ax=-1;v.ay=-3;v.az=0}for(let k=0;k<3;k++)this.U[k].fill(0);this.hbL.fill(0);this.hbR.fill(0);this.dcL=this.dcR=0}}
+ return{Engine,PAR,TERR,SHAPES,RATIOS,RA,RB,FMODES,VMODES,QUAL,terrain,orbit,kT,kR}}
+/* end tpgCore */
+/* ---------- Topograph: the page side ---------- */
+const TPGC=tpgCore();
+const TPGP=(()=>{const o={};const U={morph:'%',det:'%',rip:'%',ten:'%',damp:'%',push:'%',press:'%',rain:'%',size:'%',cx:'%',cy:'%',tilt:'tp:deg',sq:'%',chaos:'%',drift:'%',
+  cut:'Hz',res:'%',ktrk:'%',fenv:'%',drive:'%',att:'ms',dec:'ms',sus:'%',rel:'ms',vsens:'%',eatt:'ms',edec:'ms',esus:'%',erel:'ms',esize:'%',emorph:'%',
+  spread:'%',gain:'dB',voices:'n',glide:'ms',tune:'st',fine:'ct'};
+  for(const q of TPGC.PAR){const lg=['cut','att','dec','rel','eatt','edec','erel','glide'].includes(q[0]);o[q[0]]=lg?[q[1],q[2],q[3],U[q[0]]||'%',1]:[q[1],q[2],q[3],U[q[0]]||'%']}return o})();
+{const _f=fmt;fmt=function(v,u){return u==='tp:deg'?Math.round(v)+'°':_f(v,u)}}
+const TPGL={morph:'Morph',det:'Detail',rip:'Ripple',ten:'Tension',damp:'Damping',push:'Push',press:'Press',rain:'Rain',size:'Size',cx:'Centre X',cy:'Centre Y',tilt:'Tilt',sq:'Squash',
+  chaos:'Chaos',drift:'Drift',cut:'Cutoff',res:'Resonance',ktrk:'Key track',fenv:'Env amount',drive:'Drive',att:'Attack',dec:'Decay',sus:'Sustain',rel:'Release',vsens:'Velocity',
+  eatt:'Attack',edec:'Decay',esus:'Sustain',erel:'Release',esize:'Env > Size',emorph:'Env > Morph',spread:'Spread',gain:'Volume',voices:'Voices',glide:'Glide',tune:'Tune',fine:'Fine'};
+const TPGT={ta:'Terrain A: the landscape the orbit flies over. Hills and Waves are soft and round, Ridges and Plateaus buzz, Crater rings, Saddle is hollow, Dunes lean, Organ is a row of harmonics, Noise and Fractal are rough country.',
+  tb:'Terrain B: the second landscape. Morph blends from A to B.',morph:'Morph: blends the landscape from Terrain A (left) to Terrain B (right).',
+  det:'Detail: adds the smaller hills on top of the big ones: brighter, busier.',rip:'Ripple: how much the moving water surface lifts and lowers the ground under the orbit. The tone starts to live and shimmer.',
+  ten:'Tension: how fast the ripples run across the surface. High is a quick, bright shimmer, low a slow swell.',damp:'Damping: how soon the ripples die away. Low keeps the water moving long after a note.',
+  push:'Push: every note you press drops a stone where its orbit flies, harder with velocity.',press:'Press: a held note keeps pressing the water while you hold it (map the key pressure here to play it with your fingers).',
+  rain:'Rain: drops fall at random places while notes sound: a lively, never-quite-still tone.',
+  oshape:'Orbit: the path that flies over the landscape. Ellipse is the purest, Lissajous, Rose and Epicycle draw richer figures (set by Ratio), Attractor is a chaotic orbit whose Chaos goes from a tone through octaves below into noise.',
+  ratio:'Ratio: the figure of Lissajous, Rose and Epicycle. Simple ratios are harmonic, odd ones bell-like.',size:'Size: how wide the orbit is. Bigger crosses more hills: brighter and louder.',
+  cx:'Centre X: where the orbit flies, left to right. The main sweep: turn it and the tone travels across the hills.',cy:'Centre Y: where the orbit flies, front to back.',
+  tilt:'Tilt: turns the orbit on the landscape.',sq:'Squash: flattens the Ellipse into a line, like a classic scanned string.',chaos:'Chaos: for the Attractor orbit: a clean tone at 0, then the pitch splits into octaves below (period doubling), then noise.',
+  drift:'Drift: the orbit\'s centre wanders slowly on its own, so each note moves a little.',cut:'Cutoff: the filter\'s corner frequency.',res:'Resonance: a peak at the cutoff.',
+  ktrk:'Key track: how much the cutoff follows the note (100 % = it moves with the keys).',fenv:'Env amount: how far the mod envelope moves the cutoff, up (right) or down (left), up to 7 octaves.',
+  fmode:'Filter: Low-pass, Band-pass, High-pass, or Off.',drive:'Drive: soft saturation before the filter: thicker, warmer.',att:'Attack: how long a note takes to fade in.',
+  dec:'Decay: how long it takes to fall to Sustain.',sus:'Sustain: the level while you hold the key.',rel:'Release: how long the note rings after you let go.',vsens:'Velocity: how much how hard you play changes the level.',
+  eatt:'Mod envelope attack.',edec:'Mod envelope decay.',esus:'Mod envelope sustain.',erel:'Mod envelope release.',esize:'Env > Size: the mod envelope makes the orbit bigger (right) or smaller (left).',
+  emorph:'Env > Morph: the mod envelope moves the landscape toward B (right) or A (left).',spread:'Spread: spreads the voices left and right.',gain:'Volume: the output level.',
+  vmode:'Voice mode: Poly plays chords; Mono one note at a time; Legato glides to the next note without starting again while you hold the first.',
+  voices:'Voices: how many notes can ring at once in Poly.',glide:'Glide: how long the pitch takes to slide to the next note.',tune:'Tune: transposes in semitones.',fine:'Fine: tunes in cents.',
+  hifi:'Quality: Hi-Fi flies the orbit at twice the rate and filters the result down: cleaner highs on bright landscapes, about twice the CPU.'};
+/* the picture: the landscape as a lifted contour map (a topographic map seen from the front), the ripples as glints on the water,
+   the orbit drawn on the ground, its centre and size as handles. Landscapes and contours are cached by their settings; painted only
+   when a knob or the report changed (phiTick), at most 30 times a second while a note sounds. */
+const TPGV={T:new Map(),C:new Map(),A:new Map()};
+function tpgTab(ty,d){const k=ty+':'+d;let T=TPGV.T.get(k);if(!T){T=new Float64Array(64*64);TPGC.terrain(ty,d,T);if(TPGV.T.size>12)TPGV.T.delete(TPGV.T.keys().next().value);TPGV.T.set(k,T)}return T}
+function tpgMix(I,m){const ta=Math.max(0,TPGC.TERR.indexOf(I.ta||'Hills')),tb=Math.max(0,TPGC.TERR.indexOf(I.tb||'Crater')),d=Math.round(+(I.det??40))/100,mm=Math.round(m*20)/20,k=ta+':'+tb+':'+d+':'+mm;
+  let M=TPGV.C.get(k);if(M)return M;const A=tpgTab(ta,d),B=tpgTab(tb,d);M=new Float64Array(4096);for(let i=0;i<4096;i++)M[i]=A[i]*(1-mm)+B[i]*mm;M.key=k;
+  if(TPGV.C.size>8)TPGV.C.delete(TPGV.C.keys().next().value);TPGV.C.set(k,M);return M}
+function tpgH(M,x,y){const u=((x+1)*32%64+64)%64,w=((y+1)*32%64+64)%64,i=Math.floor(u),j=Math.floor(w),f=u-i,g=w-j,a=M[j*64+i],b=M[j*64+((i+1)&63)],c=M[((j+1)&63)*64+i],d=M[((j+1)&63)*64+((i+1)&63)];
+  return(a*(1-f)+b*f)*(1-g)+(c*(1-f)+d*f)*g}
+/* the view: x left to right, y front (bottom) to back (top), the ground lifted by its height */
+function tpgProj(w,h){const pad=10,sk=w*.14,W=w-2*pad-sk,H=h-40,top=22;
+  const P=(x,y,z)=>[pad+(x+1)/2*W+(y+1)/2*sk,top+H*.16+(1-(y+1)/2)*H*.78-(z||0)*H*.15];
+  P.inv=(X,Y)=>{const y=2*(1-(Y-top-H*.16)/(H*.78))-1,x=2*(X-pad-(y+1)/2*sk)/W-1;return[x,y]};P.W=W;P.H=H;P.sk=sk;return P}
+function tpgWrap(x){return((x+1)%2+2)%2-1}
+/* contour lines of the landscape at 7 heights, in screen space (cached by landscape and size) */
+function tpgCont(M,w,h){const k=M.key+'|'+w+'x'+h;let o=TPGV.A.get(k);if(o)return o;const P=tpgProj(w,h),N=32,st=2,L=[-.72,-.48,-.24,0,.24,.48,.72];o=[];
+  const z=(i,j)=>M[((j*st)&63)*64+((i*st)&63)],gx=i=>-1+2*i/N;
+  for(const lv of L){const p=new Path2D();
+   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const a=z(i,j),b=z(i+1,j),c=z(i+1,j+1),d=z(i,j+1),cs=(a>lv?8:0)|(b>lv?4:0)|(c>lv?2:0)|(d>lv?1:0);if(cs===0||cs===15)continue;
+    const x0=gx(i),x1=gx(i+1),y0=gx(j),y1=gx(j+1),t=(p,q)=>(lv-p)/(q-p);
+    const E=[[x0+(x1-x0)*t(a,b),y0],[x1,y0+(y1-y0)*t(b,c)],[x0+(x1-x0)*t(d,c),y1],[x0,y0+(y1-y0)*t(a,d)]];
+    const S={1:[[3,2]],2:[[1,2]],3:[[3,1]],4:[[0,1]],5:[[3,0],[1,2]],6:[[0,2]],7:[[3,0]],8:[[3,0]],9:[[0,2]],10:[[0,1],[3,2]],11:[[0,1]],12:[[3,1]],13:[[1,2]],14:[[3,2]]}[cs];
+    for(const s of S){const A=P(E[s[0]][0],E[s[0]][1],lv),B=P(E[s[1]][0],E[s[1]][1],lv);p.moveTo(A[0],A[1]);p.lineTo(B[0],B[1])}}
+   o.push([lv,p])}
+  if(TPGV.A.size>6)TPGV.A.delete(TPGV.A.keys().next().value);TPGV.A.set(k,o);return o}
+/* the orbit's path from the knobs (the Attractor's from a short run of the same equations) */
+function tpgPath(I){const sh=Math.max(0,TPGC.SHAPES.indexOf(I.oshape||'Ellipse')),ri=Math.max(0,TPGC.RATIOS.indexOf(I.ratio||'2:3')),sq=(+(I.sq??0))/100,o=new Float64Array(2),pts=[];
+  if(sh===4){const ch=Math.round(+(I.chaos??40)),c=2.3+3.9*ch/100,rs=1/(2.6+1.6*c),k='a'+ch;let A=TPGV.A.get(k);if(!A){A=[];let x=-1,y=-3,z=0;const h=.03;
+    for(let n=0;n<9000;n++){const k1x=-y-z,k1y=x+.2*y,k1z=.2+z*(x-c),mx=x+.5*h*k1x,my=y+.5*h*k1y,mz=z+.5*h*k1z;x+=h*(-my-mz);y+=h*(mx+.2*my);z+=h*(.2+mz*(mx-c));if(n>=5000&&n%10===0)A.push([x*rs,y*rs])}TPGV.A.set(k,A)}return A}
+  for(let n=0;n<=160;n++){TPGC.orbit(sh,TPGC.RA[ri],TPGC.RB[ri],sq,n/160,o);pts.push([o[0],o[1]])}return pts}
+function tpgPlace(I,pts,S,dx,dy){const tl=(+(I.tilt??0))*Math.PI/180,ct=Math.cos(tl),st=Math.sin(tl),cx=(+(I.cx??25))/100+(dx||0),cy=(+(I.cy??-15))/100+(dy||0);
+  return pts.map(q=>[cx+S*(q[0]*ct-q[1]*st),cy+S*(q[0]*st+q[1]*ct)])}
+function tpgPaint(g,w,h,f,v,sc){const I=f.p||{},L=window.LOOK||{},T=L.tm||{},ink=T.inkD||L.ink||'#ececf1',mut=L.mut||'#9f9fab',un=L.unit||'#e8a255',hi='#ffd68a',wat='#7fd4ff',PI=Math.PI;
+  vbg(g,w,h,T.display||'#07080c');const live=!!(v&&v[0]>=1),m=live?Math.max(0,Math.min(1,v[7])):(+(I.morph??0))/100,M=tpgMix(I,m),P=tpgProj(w,h);
+  const ta=I.ta||'Hills',tb=I.tb||'Crater';txt(g,(m<.03?ta:m>.97?tb:ta+' → '+tb+' '+Math.round(m*100)+'%')+' · '+(I.oshape||'Ellipse'),10,14,ink,10);
+  if(live)txt(g,(v[1]<1000?v[1].toFixed(1):Math.round(v[1]))+' Hz',w-10,14,mut,9,'right');else txt(g,(I.oshape==='Attractor'?'Chaos '+Math.round(+(I.chaos??40))+'%':['Lissajous','Rose','Epicycle'].includes(I.oshape)?'Ratio '+(I.ratio||'2:3'):'')+((I.hifi==='Hi-Fi')?'  Hi-Fi':''),w-10,14,mut,9,'right');
+  g.save();
+  /* the tile's edge: the landscape wraps round, so this is one tile of an endless country */
+  const c0=P(-1,-1,0),c1=P(1,-1,0),c2=P(1,1,0),c3=P(-1,1,0);g.globalAlpha=.22;g.strokeStyle=mut;g.lineWidth=1;g.beginPath();g.moveTo(c0[0],c0[1]);g.lineTo(c1[0],c1[1]);g.lineTo(c2[0],c2[1]);g.lineTo(c3[0],c3[1]);g.closePath();g.stroke();
+  /* contours, back to front by height: low ones cool, high ones warm */
+  const C=tpgCont(M,w,h),CC=['#4d6a8a','#56789a','#6f8aa0','#9a9a92','#c19a6a','#d99c5a',un];for(let k=0;k<C.length;k++){const t=k/(C.length-1);g.globalAlpha=.32+.45*t;g.strokeStyle=CC[k];g.lineWidth=t>.8?1.3:1;g.stroke(C[k][1])}
+  /* the ripples: glints on the water where the surface moves (the report), or a still sprinkle that shows how much Ripple there is */
+  const rip=(+(I.rip??25))/100;if(rip>0){g.fillStyle=wat;
+   for(let j=0;j<8;j++)for(let i=0;i<10;i++){const x=-1+(i+.5)/5,y=-1+(j+.5)/4;let r;
+     if(live){const fx=(i+.5)/2-.5,fy=(j+.5)/2-.5,i0=Math.max(0,Math.min(3,Math.floor(fx))),j0=Math.max(0,Math.min(2,Math.floor(fy))),a=Math.max(0,Math.min(1,fx-i0)),b=Math.max(0,Math.min(1,fy-j0)),R=(ii,jj)=>v[43+jj*5+ii];
+      r=(R(i0,j0)*(1-a)+R(i0+1,j0)*a)*(1-b)+(R(i0,j0+1)*(1-a)+R(i0+1,j0+1)*a)*b}else r=((i*7+j*3)%5-2)*.08;
+     const al=Math.min(1,Math.abs(r)*rip*1.6);if(al<.04)continue;const q=P(x,y,tpgH(M,x,y)+r*rip*.6);g.globalAlpha=.15+.65*al;g.fillRect(q[0]-2,q[1]-.5,4,1)}}
+  /* the orbit on the ground, from the knobs (while a note sounds: at its real size), and the voice flying on it as a comet */
+  const S0=(+(I.size??55))/100,S1=live&&v[42]>=0?v[42]:S0,pts=tpgPlace(I,tpgPath(I),S1),line=(Q,al,lw,col)=>{g.globalAlpha=al;g.strokeStyle=col;g.lineWidth=lw;g.beginPath();let px=null,py=null;
+    for(const q of Q){const x=tpgWrap(q[0]),y=tpgWrap(q[1]),s=P(x,y,tpgH(M,x,y)+.04);if(px===null||Math.abs(x-px)>1||Math.abs(y-py)>1)g.moveTo(s[0],s[1]);else g.lineTo(s[0],s[1]);px=x;py=y}g.stroke()};
+  line(pts,live?.7:.85,1.5,hi);
+  if(live){const e=Math.max(.25,Math.min(1,v[2]));for(let k=11;k<16;k++){const a=[v[8+2*k],v[9+2*k]],b=k<15?[v[10+2*k],v[11+2*k]]:[v[40],v[41]];if(Math.abs(a[0]-b[0])>.6||Math.abs(a[1]-b[1])>.6)continue;line([a,b],(k-10)/6*e,1+(k-10)*.4,'#fff')}
+   const x=tpgWrap(v[40]),y=tpgWrap(v[41]),s=P(x,y,tpgH(M,x,y)+.04);g.globalAlpha=.25*e;g.fillStyle=hi;g.beginPath();g.arc(s[0],s[1],6,0,2*PI);g.fill();g.globalAlpha=1;g.fillStyle='#fff';g.beginPath();g.arc(s[0],s[1],2.4,0,2*PI);g.fill()}
+  /* the bottom line: what the knobs say */
+  g.globalAlpha=1;txt(g,'Ripple '+Math.round(rip*100)+'%'+((+(I.rain??0))>0?' · rain':'')+' · size '+Math.round(S0*100)+'%',10,h-6,mut,8);
+  if(live&&v[63]>0)txt(g,'Filter '+(v[63]<1000?Math.round(v[63]):(v[63]/1000).toFixed(1)+'k')+' Hz',w-10,h-6,mut,8,'right');
+  g.restore()}
+const PHYTP={type:'topo',pfx:'tp',name:'Topograph',cat:'Physical',vw:620,grp:['Physical','#c9b27c'],desc:'Wave terrain and scanned synthesis: an orbit flies over a landscape that ripples like water, and the height under it is the sound. Evolving pads, glassy leads, vocal sweeps, morphing basses',
+  hint:'Centre X sweeps the orbit across the hills; Ripple makes the ground move',
+  logo:['#7fd4ff','#0f1d26','<path d="M4 34c6-10 10-10 14-4s8 6 12-2 8-10 14-2" stroke-width="2"/><path d="M6 24c5-7 9-7 12-3s7 4 10-1 7-7 12-1" stroke-width="1.4" opacity=".7"/><ellipse cx="25" cy="17" rx="11" ry="5" stroke-width="2"/><circle cx="35" cy="16" r="2.2" fill="#ffd68a" stroke="none"/>','TOPOGRAPH'],
+  icon:'<path d="M2 18c3-5 5-5 7-2s4 3 6-1 4-5 7-1"/><path d="M3 12c3-3 5-3 7-1s4 2 6-1 3-3 6 0" opacity=".6"/><ellipse cx="12" cy="7" rx="6" ry="2.6"/>',
+  p:TPGP,lab:TPGL,init:{ta:'Hills',tb:'Crater',oshape:'Ellipse',ratio:'2:3',fmode:'Low-pass',vmode:'Poly',hifi:'Standard'},
+  sel:[['ta','Terrain A',TPGC.TERR],['tb','Terrain B',TPGC.TERR],['oshape','Orbit',TPGC.SHAPES],['ratio','Ratio',TPGC.RATIOS],['fmode','Filter',TPGC.FMODES],['vmode','Voice mode',TPGC.VMODES],['hifi','Quality',TPGC.QUAL]],
+  gI:[['gain'],['hifi']],
+  sec:[['Landscape',['morph','det'],['ta','tb']],['Water',['rip','ten','damp'],[]],['Touch',['push','press','rain'],[]],
+    ['Orbit',['size','cx','cy'],['oshape','ratio']],['Shape',['tilt','sq','chaos','drift'],[]],
+    ['Filter',['cut','res','ktrk','fenv','drive'],['fmode']],['Amp envelope',['att','dec','sus','rel','vsens'],[]],['Mod envelope',['eatt','edec','esus','erel','esize','emorph'],[]],
+    ['Voice',['voices','glide','tune','fine','spread'],['vmode']]],
+  tabs:[['Orbit',[['Orbit'],['Shape']],'Where and how the orbit flies over the landscape'],['Terrain',[['Landscape'],['Water','Touch']],'The two landscapes and the water that ripples on them'],
+    ['Tone',[['Filter'],['Amp envelope']],'The filter and the loudness of each note'],['Motion',[['Mod envelope']],'An envelope that moves the cutoff, the orbit\'s size and the morph with each note'],['Voice',[['Voice'],['glob']],'Voices, tuning and the output']],
+  fold0:[],tip:TPGT,short:{},pre:TPGPRESETS.map(q=>({name:q.name,note:q.note,values:q.values})),defNote:'An orbit circling over soft hills: warm and round, the ground rippling a little.',rep:64,
+  key:I=>['ta','tb','morph','det','rip','rain','oshape','ratio','size','cx','cy','tilt','sq','chaos','hifi'].map(k=>I[k]).join(','),paint:tpgPaint};
+try{if(typeof phiReg==='function'){PHY.reg.topo=PHYTP;phiReg(PHYTP)}}catch(e){console.warn('Fortuan Topograph',e)}
+/* the worklet 'al-topo' plays notes (the pooled voice engine's messages, as al-mlth: {P,id,sw}, {n:[[when,dur,hz,vel,id,tag,pitch]]},
+   {off:[tag,fast]}, {x}, {live}, {die}); it skips the maths once nothing has sounded for 0.25 s, so an idle Topograph costs nothing.
+   With {live} it posts the display report (the same 64 numbers as 421Thalamus's) whenever the core makes a new one (30 a second). */
+function tpgProc(){const C=tpgCore(),SR=sampleRate;
+ class Topo extends AudioWorkletProcessor{
+  constructor(o){super();this.e=new C.Engine(SR);this.pp=new Map();this.pid=-1;this.pend=[];this.tg=new Map();this.live=0;this.dead=0;this.q=0;this.ds=0;this.zz=new Float32Array(128);
+   this.port.onmessage=e=>this.apply(e.data);const po=(o&&o.processorOptions)||{};for(const d of(po.msgs||[]))this.apply(d)}
+  apply(d){if(!d)return;
+   if(d.P){this.pp.set(d.id,d.P);if(this.pp.size>64)this.pp.delete(this.pp.keys().next().value);if(d.sw||this.pid<0){this.e.set(d.P);this.pid=d.id}}
+   if(d.n)for(const q of d.n){const s=Math.round(q[0]*SR),p=Math.round(q[6]!=null?q[6]:69+12*Math.log2(q[2]/440)),tg=q[5]||0;
+    this.pend.push([s,1,p,q[3],tg,q[4]]);this.pend.push([s+Math.max(1,Math.round(q[1]*SR)),0,p,0,tg,0])}
+   if(d.off){const tg=d.off[0];let on=false;for(let k=this.pend.length-1;k>=0;k--){const x=this.pend[k];if(x[4]===tg){if(x[1]===1)on=true;this.pend.splice(k,1)}}
+    if(!on&&this.tg.has(tg)){this.e.noteOff(this.tg.get(tg));this.tg.delete(tg)}}
+   if(d.x){this.pend.length=0;this.tg.clear();this.e.allOff()}
+   if(d.live)this.live=1;if(d.die){this.dead=1;this.pend.length=0}}
+  fire(x){if(x[1]){if(x[5]!==this.pid&&this.pp.has(x[5])){this.e.set(this.pp.get(x[5]));this.pid=x[5]}if(x[4])this.tg.set(x[4],x[2]);this.e.noteOn(x[2],x[3])}
+   else{if(x[4])this.tg.delete(x[4]);this.e.noteOff(x[2])}}
+  process(ins,outs){const out=outs[0],L=out[0],R=out[1]||(this.zz.length>=L.length?this.zz:(this.zz=new Float32Array(L.length))),N=L.length,f0=currentFrame,e=this.e;if(this.dead)return true;
+   let due=null;const pd=this.pend;if(pd.length){for(let k=pd.length-1;k>=0;k--)if(pd[k][0]<f0+N){(due||(due=[])).push(pd[k]);pd.splice(k,1)}if(due&&due.length>1)due.sort((a,b)=>a[0]-b[0]||a[1]-b[1])}
+   if(!due&&this.q>SR*.25){L.fill(0);R.fill(0);return true}
+   let done=0;if(due)for(const x of due){const off=Math.max(0,Math.min(N,x[0]-f0));if(off>done){e.render(L,R,off-done,null,done);done=off}this.fire(x)}
+   if(done<N)e.render(L,R,N-done,null,done);
+   const nv=e.voices();if(nv||due)this.q=0;else{let pk=0;for(let i=0;i<N;i++){const a=Math.abs(L[i])+Math.abs(R[i]);if(a>pk)pk=a}if(pk<1e-7){this.q+=N;if(this.q>SR*.25)e.quiet()}else this.q=0}
+   if(this.live&&e.drSeq!==this.ds){this.ds=e.drSeq;this.port.postMessage({fr:new Float32Array(e.drV)})}
+   return true}}
+ registerProcessor('al-topo',Topo)}
+function tpgWL(){return '\n/* ===== task TPG: Topograph in the web engine (topo.cpp line for line) ===== */\n'+tpgCore.toString()+'\n('+tpgProc.toString()+')();\n'}
+{const _w=sndWL;sndWL=function(){return _w()+tpgWL()}}
+/* off switch: UI.tpgOn=false makes the web engine silent for Topograph (it then plays in 421Thalamus only) */
+function tpgOn(){return!(typeof UI==='object'&&UI&&UI.tpgOn===false)}
+function tpgOK(I){return!!I&&I.preset==='topo'&&tpgOn()}
+{const _fi=fweIs;fweIs=function(ty){return ty==='topo'?tpgOn():_fi(ty)}}
+const TPGS=new WeakMap(),TPGK=Object.keys(TPGP).concat(PHYTP.sel.map(s=>s[0]));
+function tpgPar(I){const o={};for(const k of TPGK){const v=I[k];if(typeof v==='number'||typeof v==='string'||typeof v==='boolean')o[k]=v}return o}
+function tpgSendP(st,I,c){const P=tpgPar(I),sig=JSON.stringify(P);if(sig!==st.sig){st.sig=sig;st.pid=st.nid++;pvSend(st,{P,id:st.pid,sw:c===ctx?1:0})}return st.pid}
+/* the picture: the worklet's report into the same place 421Thalamus's goes */
+function tpgRep(I,a){try{const t=S.tracks.find(x=>x.inst===I);if(!t)return;const id=String(t.id);if(!a||a.length<64||!(a[0]>=1)){PHYI.st.delete(id);PHYI.last=performance.now();return}
+  const s=PHYI.st.get(id)||{v:new Float32Array(64),seq:0,at:0};s.v.set(a.subarray?a.subarray(0,64):a.slice(0,64));s.seq++;s.at=PHYI.last=performance.now();PHYI.st.set(id,s)}catch(e){}}
+function tpgPlay(c,I,ch,p,w,dur,v,tag){const key=ch.triv?ch.dest:ch.in,st=pvState(c,key,'al-topo',TPGS),id=tpgSendP(st,I,c);if(!id)return null;
+ if(c===ctx){st.I=I;if(!st.hk){st.hk=1;pvSend(st,{live:1});const hook=n=>{if(st.node)st.node.port.onmessage=e=>{if(e.data&&e.data.fr)tpgRep(st.I,e.data.fr)};else if(n<200)setTimeout(()=>hook(n+1),50)};hook(0)}}
+ if(!st.nb){st.nb=[];if(c===ctx)queueMicrotask(()=>pvFlush(st))}st.nb.push([w,Math.max(.005,dur),440*Math.pow(2,(p-69)/12),Math.max(0,Math.min(1.5,v)),id,tag||0,p]);
+ if(c===ctx){reg(c,st.stub||(st.stub={stop(){st.nb=null;pvSend(st,{x:1})},onended:null}));if(!ch.triv&&!st.tmo)st.tmo=setTimeout(()=>pvDrop(c,st),Math.max(0,(ch.end-c.currentTime)*1000)+20000)}
+ try{hitMark(c,I,w,p,tag?.3:dur)}catch(e){}return st}
+function tpgPush(I){if(!ctx)return;const m=TPGS.get(ctx);if(!m)return;for(const st of m.values())if(st.I===I)tpgSendP(st,I,ctx)}
+{const _s=synth0;synth0=function(c,I,dest,p,w,dur,v){if(tpgOK(I)&&!phyNative()){if(c===ctx||c._wl){if(PVCH&&!CAPTS)tpgPlay(c,I,PVCH,p,w,dur,v);else tpgPlay(c,I,{triv:false,dest,in:dest,end:w+dur+9},p,w,dur,v,0)}return}return _s.apply(this,arguments)}}
+{const _v=voiceOn;voiceOn=function(t,p,v){if(t&&tpgOK(t.inst)&&!(typeof nbLiveOk==='function'&&nbLiveOk(t))&&!phyNative()){ensureCtx();if(ctx.state!=='running')ctx.resume();let N=NODES.get(t.id);if(!N){syncGraph();N=NODES.get(t.id)}if(!N)return null;
+  const tag=PVTAG++,st=tpgPlay(ctx,t.inst,{triv:true,dest:N.in,in:N.in,end:0},p,ctx.currentTime+.002,3600,v||.85,tag);if(!st)return null;pvFlush(st);return{off(fast){pvSend(st,{off:[tag,fast?1:0]})}}}return _v.apply(this,arguments)}}
+if(typeof OfflineAudioContext!=='undefined'&&!OfflineAudioContext.prototype._tpg){const sr0=OfflineAudioContext.prototype.startRendering;OfflineAudioContext.prototype.startRendering=function(){const m=TPGS.get(this);if(m)for(const st of m.values())st.fin&&st.fin();return sr0.apply(this,arguments)};OfflineAudioContext.prototype._tpg=1}
+try{CHSENG.push(['al-topo',()=>TPGS,I=>tpgOK(I)])}catch(e){}
+/* a knob or choice that moves while a note rings reaches the web engine at once (as 421Thalamus's) */
+try{const _c=changed;changed=function(){const r=_c.apply(this,arguments);try{const t=typeof curT==='function'?curT():null;if(t&&tpgOK(t.inst))tpgPush(t.inst)}catch(e){}return r}}catch(e){}
+/* words: Topograph plays in the web engine and in 421Thalamus */
+try{if(PRESETS.topo)PRESETS.topo.desc=PHYTP.desc+'. Plays in the web engine and in 421Thalamus.'}catch(e){}
+/* the shared tables of other lanes that are defined further down the page: dial boxes (task DBX: Centre X / Y and Morph are the main
+   dials, Size, Ripple and Cutoff boxed), the key-pressure default (task PRZ: pressure presses the water) and the picture's handles
+   (task IVT: drag the orbit's centre, and its edge for Size) */
+setTimeout(()=>{
+  try{if(typeof DBX!=='undefined'&&DBX.T&&!DBX.T.topo){DBX.T.topo='cx,cy,morph|size,rip,cut,gain';DBX.M=null}}catch(e){}
+  try{if(typeof PRZDEF!=='undefined'&&!PRZDEF.topo)PRZDEF.topo=[['c:','tp:press',.5]]}catch(e){}
+  try{if(typeof ivtReg==='function')ivtReg('phi_topo',(I,w,h)=>{const P=tpgProj(w,h),g=(k,d)=>+(I[k]??d),cx=g('cx',25)/100,cy=g('cy',-15)/100,S=g('size',55)/100,tl=g('tilt',0)*Math.PI/180,
+     M=tpgMix(I,g('morph',0)/100),c=P(tpgWrap(cx),tpgWrap(cy),tpgH(M,tpgWrap(cx),tpgWrap(cy))),ex=cx+S*Math.cos(tl),ey=cy+S*Math.sin(tl),e=P(tpgWrap(ex),tpgWrap(ey),tpgH(M,tpgWrap(ex),tpgWrap(ey))),
+     x0=g('cx',25),y0=g('cy',-15),s0=g('size',55);
+    return[{id:'ctr',x:c[0],y:c[1],c:'#ffd68a',tag:()=>'Centre '+Math.round(g('cx',25))+', '+Math.round(g('cy',-15)),
+       set:(I,x,y,dx,dy)=>{const yy=-dy/(P.H*.78)*2,xx=(dx-yy/2*P.sk)/P.W*2;I.cx=clamp(Math.round(x0+xx*100),-100,100);I.cy=clamp(Math.round(y0+yy*100),-100,100)}},
+      {id:'size',x:e[0],y:e[1],c:'#7fd4ff',tag:()=>'Size '+Math.round(g('size',55))+'%',set:(I,x,y,dx)=>{I.size=clamp(Math.round(s0+dx/P.W*200),0,100)}}]})}catch(e){}
+},0);
+/* ===== end task TPG ===== */
 /* ===== task AS4 C1: Proxima Centauri ('acen'), the page side of the alien spaceship synth that plays only in 421Thalamus (engine:
    task AS3, native/instruments/acen.cpp). The contract is docs/alpha-centauri-instrument.md, section 2: every id, range and default
    below comes from it (AS3's envelope defaults where the contract says only "fast pluck"). Every value lives on t.inst and reaches
