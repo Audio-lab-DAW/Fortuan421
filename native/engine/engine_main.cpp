@@ -165,6 +165,12 @@
 //   (16-tap windowed sinc, 256 phases, cut-off below the lower Nyquist; about 8 input frames of delay) before the monitoring ring.
 //   'monitor' says "resampled":true and the input's rate; status "monitor" adds "rs" (frames converted). Recording still needs
 //   the same rate. Check cxr_mic_rate_check.
+// alengine 1.63 (task LTC, 19 Dec, Ilja: "start all 3 of them and also make the later stages", the heavy devices list): Lattice
+//   ('latt'), a grid of masses on springs (square, 2:1, round or one row; fixed, free or clamped edge) with rattling collisions,
+//   as an instrument (native/instruments/latt.cpp) and as a track effect (native/engine/core/dev_latt.h); one core for both,
+//   native/engine/core/latt_core.h, with its own exp and cos so the web engine plays the same bits. Display report on "di" (64
+//   numbers). Hi-Fi (hifi On: the grid at twice the rate, a half-band filter back). The effect's Pitch from "MIDI track" (ksrc,
+//   ksrcT) follows that track's newest note (scene_load.h noteNames, as Comb). No message changed. Check lat_check.
 // alengine 1.62 (task KST, 19 Dec, Ilja: "start all 3 of them and also make the later stages"): the new effect Keystone ('kstone',
 //   native/engine/core/dev_kstone.h, docs/keystone.md): a key-aware spectral reverb (8-line FDN tail through an FFT 4096 key mask,
 //   Freeze, octave Shimmer fed back, Duck); reads the song's beat (beat0, currentFrame) and rolling() for the chord timeline the page
@@ -3543,7 +3549,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.62\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.63\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
