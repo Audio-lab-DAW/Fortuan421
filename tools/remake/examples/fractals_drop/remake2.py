@@ -15,7 +15,9 @@ first, each sound from numbers measured on the song's own averaged beat, and che
              at the measured level, and noise hits in 1500-14000 Hz whose velocity follows the loop split's rest per 16th.
   4c sections: the hats' level per bar follows the song's 5-14 kHz band (they come in at bar 149, louder after 160).
   5 master   an EQ to the song's long-term balance (at most 6 dB a band), a limiter of at most 3 dB, then the faders.
-Result (19 Dec 2026, app 1.758): listen.py 66.7 (remake 1: 4; the song's own drum and bass stems: 80). Still failing:
+Result (19 Dec 2026, app 1.758): listen.py 66.7 (remake 1: 4; the song's own drum and bass stems: 80); Ilja heard 1-2/10, the bass
+not psytrance. Remake 3: the bass starts from the Psy Bass preset and is fitted on the note's band levels in 5 ms slices
+(level-free, pitch fixed), listen.py 63.8. Still failing:
 the pattern inside the bars in 300-2000 Hz (the song's rolling mid layer is followed by level, not transcribed).
 Engine note: a clip volume envelope (clip env "vol") on an instrument clip did not change the 421Thalamus render in
 these headless renders, so every level that moves here moves by note velocity.
@@ -216,9 +218,9 @@ def kick_from_numbers():
                 ctype="tick", kt=False, gain=.9, pc=pc, ac=ac)
 
 
-DEF = {"bass": dict(ft="24", rt=True, so=0, oc=0, cut=160, res=10, fe=2.5, fd=.02, ad=.12, ar=.01, tk=10, gt=95, mix=0, sub=0,
-                    drv=0, sat=15, kt=0, lc=25, ph=0, fa=.0001, fs=0, fc=60, aa=.0005, **{"as": 1}, ac=60, vc=0, vl=100, acc=0,
-                    ld=10, bl=12, bt=.004, r=.01, lv=0, go=0, _len=.234),
+DEF = {"bass": dict(ft="24", rt=True, so=0, oc=0, cut=420, res=10, fe=2, fd=.045, ad=.075, ar=.02, tk=25, gt=95, mix=0, sub=0,
+                    drv=0, sat=20, kt=30, lc=30, ph=0, fa=.0001, fs=0, fc=60, aa=.0005, **{"as": 0}, ac=60, vc=0, vl=100, acc=0,
+                    ld=25, bl=0, bt=.02, r=.04, lv=0, go=0, _len=.234),   # the Psy Bass preset, gated by note length
        "hat": dict(gain=.7, kt=0, pitch=9, tone=10000, hp=8000, noise=20, dec=.03, drive=10, vt=0, rr=0),
        "ohat": dict(gain=.7, kt=0, pitch=10, tone=9000, hp=6500, noise=24, dec=.16, drive=15, vt=0, rr=0),
        "clap": dict(gain=.8, kt=0, bursts=4, spread=11, bd=6, tail=.18, freq=1500, q=1.6, room=25, drive=12, vt=0, rr=0),
@@ -317,16 +319,30 @@ try:
         return {"f0": round(float(f0), 2), "harm_db": float(np.sum(np.abs(np.maximum(h, -50) - np.maximum(tb_h, -50))[1:] * HW[1:]) / HW[1:].sum()),
                 "env_db": float(np.mean(np.abs((e - e.max()) - (tb_env - tb_env.max()))))}
 
-    def bloss(P):
-        r = bass_report(solo("Bass", P))
-        return r["harm_db"] / 3 + r["env_db"] / 2
+    BBANDS = [(40, 120), (120, 250), (250, 500), (500, 1000), (1000, 2000)]
+
+    def bass_frames(b):
+        """The first bass note, band by band in 5 ms slices: how bright it is and how that moves inside every cycle."""
+        o = []
+        for lo, hi in BBANDS:
+            e = sosfiltfilt(sos(lo, hi), b) ** 2
+            o.append([10 * np.log10(e[int((.207 + t / 1000) * SR):int((.212 + t / 1000) * SR)].mean() + 1e-14) for t in range(0, 100, 5)])
+        o = np.array(o)
+        return np.maximum(o - o.max(), -40)
+    TBF = bass_frames(TB13)
+    from listen import bass_f0
+    tb_f0b = bass_f0(ref[:, :int(16 * SPB)], SR, 60 / BPM)[0]
+
+    def bloss(P):                                # level-free: the note's shape in time and band, against the song's
+        x = solo("Bass", P); F = bass_frames(beat_avg(x, (0, 2)))
+        f0 = bass_f0(x, SR, 60 / BPM)[0]            # the pitch is measured, never searched: a sound that moves it is out
+        return float(np.mean(np.abs(F - TBF))) + 20 * max(0.0, abs(12 * np.log2(max(f0, 1) / tb_f0b)) - .3)
 
     if "bass" not in fit:
-        search("bass", {"cut": [50, 70, 90, 120, 160, 220, 320, 480, 700, 1000, 1500, 2200], "res": [0, 10, 25, 45, 65],
-                        "fe": [0, .5, 1, 2, 3, 4.5], "fd": [.005, .01, .02, .04, .08], "bl": [0, 6, 12, 18, 24],
-                        "bt": [.002, .003, .004, .006, .008], "mix": [0, 30, 60, 100], "sat": [0, 15, 40, 70, 100],
-                        "drv": [0, 20, 50], "ld": [0, 10, 30, 60], "sub": [0, 30, 60], "ad": [.06, .12, .3],
-                        "ph": [0, 90, 180, 270]}, bloss, rounds=3)
+        search("bass", {"cut": [150, 250, 420, 700, 1000, 1500], "res": [0, 10, 25, 40], "fe": [0, 1, 2, 3, 4],
+                        "fd": [.02, .045, .08, .15, .3], "as": [0, .3, .6, 1], "ad": [.075, .15, .3], "fs": [0, .3, .6],
+                        "mix": [0, 30, 60], "sat": [0, 20, 50, 80], "drv": [0, 25, 50], "ld": [0, 25, 50], "tk": [0, 25, 60],
+                        "_len": [.2, .234]}, bloss, rounds=2)
         save_fit("bass", P["bass"])
     print("bass", bass_report(solo("Bass", P)), flush=True)
     print("  remake harmonics", np.round(harmonics(sosfiltfilt(sos(0, 6000), beat_avg(solo("Bass", P), (0, 2))))[1], 1).tolist(), flush=True)
