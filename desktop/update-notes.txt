@@ -16,3 +16,4 @@ v1.542 Mac/Windows: if the window ever goes gray because its page or graphics pa
 1.743: Cortex: pick the microphone and press Listen on the first tab, five tabs in signal order, and the picture can be dragged and pressed
 1.744: New effect Synapse (Pitch & voice): our own neural timbre transfer; it turns any sound into Proxima Centauri, Quasar or drums, with four Shape knobs, Width and Noise (needs the next 421Thalamus, alengine 1.60).
 1.745: Synapse: lit box on Mix (main dial) and Shape 1 only, like the other devices.
+1.746: Sing device: parameters on the right with presets at the top left (Clean lead, Expressive lead, Bass from your voice, Whistle, Hummed pad); the picture shows your voice's level and the gate, the key's rows, the sung note and how many cents off it is, and a resting picture when Sing is not listening.
