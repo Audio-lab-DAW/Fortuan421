@@ -86,3 +86,14 @@ xvfb-run -a python3 tools/remake/examples/fractals_drop/remake.py /tmp/map /tmp/
 ```
 Demucs downloads its weights from Hugging Face; in the cloud set `HF_HUB_DISABLE_XET=1` (songmap.py does). The Linux engine is
 the same C++ as the Mac app; confirm a finished remake once with an export on the Mac.
+
+## Method 2 and the listener score (task RMK2, 19 December 2026)
+
+Read `docs/remake/method.md` before a remake. It says why the first native remake failed, what to measure, and the
+steps with a gate after each one.
+
+| File | What it does |
+|---|---|
+| `listen.py` | The listener score: bass note, kick and bass movement, the pattern of every bar, the right notes at the right time, tone against noise, sections, tone, dynamics. `listen(ref, mix, sr, bpm)` returns the score, the eight answers and `fails` in words. `python3 listen.py song_cut.wav --bpm 145` scores damaged copies of the song against itself; run it once per song. Use this, not `measure.compare`, to judge a remake. |
+| `loopsplit.py` | `loop_split(x, sr, bpm)`: the repeating loop and everything that does not repeat, without stems, with sameness and rest level per bar. |
+| `songmap.py` `kick_start` | Moves the grid to the kick's first sample (the sub band alone was 45 ms late on Fractals). |
