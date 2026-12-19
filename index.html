@@ -7131,7 +7131,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   g.restore();
   if(UI.tempoLane)drawTempoLane(g,w);if(NI_arcH())NI_arcDraw(g,w);
   g.save();uvGridClip(g,w,h);dsA1Ruler(g,w,b0,b1);
-  drawLoopLabel(g,w);g.restore();g.restore();g.fillStyle='#25252c';g.fillRect(RCL,TY+RUL-LKG.hp,Math.max(0,w-RCL),LKG.hp);
+  drawLoopLabel(g,w);g.restore();g.restore();g.fillStyle='#25252c';g.fillRect(RCL,TY+RUL-LKG.hp,Math.max(0,w-RCL),LKG.hp);drawLoopLines(g,w,AY,TY+RUL);/* task LLB (Ilja 17 Dec): the loop start/end lines run unbroken from the ruler's bottom edge down over the section strip and the dark bars above the first track, like the playhead (not over the grey ruler); in the tracks they stay behind the clips */
   if(SELR){const r0=Math.min(SELR.r0,SELR.r1),r1=Math.max(SELR.r0,SELR.r1),x1=X0+(SELR.b0-V.x)*V.ppb,x2=X0+(SELR.b1-V.x)*V.ppb,y1=AY+TRY[r0]-V.y,y2=AY+TRY[r1]+lgzTh(r1)-V.y;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();if(rsNarrow(SELR)){g.strokeStyle=lkSel(.95);g.lineWidth=2;g.beginPath();g.moveTo(Math.round(x1)+.5,y1);g.lineTo(Math.round(x1)+.5,y2);g.stroke();g.fillStyle=lkT().sel;g.font='600 10px Inter,sans-serif';g.fillText('Cutting line',x1+6,Math.max(y1,AY)+12)}else{g.fillStyle=lkSel(.12);g.fillRect(x1,y1,x2-x1,y2-y1);g.strokeStyle=lkSel(.95);g.lineWidth=1;g.strokeStyle=lkSel(.7);g.strokeRect(Math.round(x1)+.5,Math.round(y1)+.5,Math.round(x2-x1),Math.round(y2-y1));/* task LGF E: plainer range, no dashes, no beat label */if(!RS){g.fillStyle=lkSel(.9);for(const[hx,hy]of[[x1,y1],[x2,y1],[x1,y2],[x2,y2]])g.fillRect(Math.round(hx)-2,Math.round(hy)-2,4,4)}}g.restore()}
   if(CUTFX){const a=performance.now()-CUTFX.t;if(a>=320)CUTFX=null;else{const p=Math.min(1,a/160),y1=AY+TRY[CUTFX.r0]-V.y,y2=AY+TRY[CUTFX.r1]+lgzTh(CUTFX.r1)-V.y,xx=Math.round(X0+(CUTFX.b-V.x)*V.ppb)+.5,ye=y1+(y2-y1)*p;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();g.globalAlpha=1-a/320;g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.moveTo(xx,y1);g.lineTo(xx,ye);g.stroke();g.fillStyle='#fff';g.fillRect(xx-2,ye-3,4,6);g.restore();dirty=true}}
   thUnder(g,w,h);if(play.on&&UI.follow&&(UI.followMode==='center'||UI.followMode==='stay'))ARRWH=null;else arrSnap();arrPH(g,w,h);tmFlag(X0+(curDisp()-V.x)*V.ppb+phCfg().w/2,w);clipCacheSweep();
@@ -9378,7 +9378,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.733',BUILD='17 December 2026';
+const VERSION='1.734',BUILD='17 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
