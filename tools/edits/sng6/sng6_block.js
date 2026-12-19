@@ -4,7 +4,7 @@
    microphone stream, sorted by Mouth Kit's nearest-neighbour vote (vxkClass) over the hits you taught Mouth Kit, or its built-in
    examples. Kick 36, rim 37, snare 38, clap 39, closed hat 42, tom 45, open hat 46 (General MIDI, what drum kits answer). Velocity
    from the hit's peak, through Loudness to velocity. Armed while recording: hits go into the take. The pitch tracker keeps running for
-   the level. 421Thalamus is not asked to hear the voice in Drums (its front plays pitched notes; alengine 1.61 also stays silent in
+   the level. 421Thalamus is not asked to hear the voice in Drums (its front plays pitched notes; alengine 1.64 also stays silent in
    Drums), the page plays the hits through voiceOn (desktop: live notes into 421Thalamus). No timer or loop: drum notes end on the
    tracker's next frames. */
 const SG6={node:null,mu:null,busy:false,on:[],hits:[],mon:null,

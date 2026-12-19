@@ -165,6 +165,10 @@
 //   (16-tap windowed sinc, 256 phases, cut-off below the lower Nyquist; about 8 input frames of delay) before the monitoring ring.
 //   'monitor' says "resampled":true and the input's rate; status "monitor" adds "rs" (frames converted). Recording still needs
 //   the same rate. Check cxr_mic_rate_check.
+// alengine 1.64 (task SNG5/SNG6, 19 Dec, Ilja: "make the later stages for the same device", the Sing device): Sing plays harmony
+// voices itself (harm 3 / 35 / 3dn / 8dn / chord, hlev; km / kr key, hc the chord at the playhead, hcl the chord lane at the song
+// position; the page's sg5Harm rule, Sing::harmony in dev_midi.h; the notes go through nOn / nOff with the sung note, so Chord and
+// followers act on them too), 'caps' says singh; in mode Drums (the page plays beatbox hits) the front stays silent.
 // alengine 1.63 (task LTC, 19 Dec, Ilja: "start all 3 of them and also make the later stages", the heavy devices list): Lattice
 //   ('latt'), a grid of masses on springs (square, 2:1, round or one row; fixed, free or clamped edge) with rattling collisions,
 //   as an instrument (native/instruments/latt.cpp) and as a track effect (native/engine/core/dev_latt.h); one core for both,
@@ -3549,7 +3553,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.63\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.64\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -3709,7 +3713,7 @@ static int run() {
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "mpe") { const std::string r = queueMpe(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NP 23, live MPE
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"synapse\":true}");   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"singh\":true,\"synapse\":true}");   // task SNG5 1.64: singh   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
         else if (c == "cin") {   // task NP 29 (alengine 1.14): the count-in's clicks for the next 'play'
             std::string e; bool ok = true; al::np::CinSet* S = nullptr;
             if (m.has("on") && !m.flag("on")) NPC.put(nullptr);

@@ -75,20 +75,21 @@ latency, so it is a preview (about 40 to 70 ms), not the live instrument.
 5. **SNG5 (page + engine): harmony voices.** Harmony Off / Third above / Third and fifth / Third below / Octave below / Chord lane
    (the next two chord tones above the sung note, from S.chords at the song position; no chord: third and fifth), Harmony level.
    Thirds and fifths step through the project key (no key: a major third and a fifth). The page plays them with the note and writes
-   them into the take; 421Thalamus plays them itself from alengine 1.61 (`singh` in caps; the page sends km / kr, `hc` the chord at
+   them into the take; 421Thalamus plays them itself from alengine 1.64 (`singh` in caps; the page sends km / kr, `hc` the chord at
    the playhead and `hcl` the chord lane). One rule, `sg5Harm` in the page and `Sing::harmony` in dev_midi.h. Page done: PR 989,
    v1.747, test taskSNG5.py.
 6. **SNG6 (page): Drums mode.** Mode Melody / Drums: in Drums, beatbox sounds play the track's drum pads (General MIDI kick 36,
    rim 37, snare 38, clap 39, closed hat 42, tom 45, open hat 46) instead of pitched notes. The hits come from Mouth Kit's hit finder
    (worklet 'al-vxk') on the same microphone, sorted by Mouth Kit's vote (vxkClass) over the sounds taught in Mouth Kit or its
-   built-in examples; armed + Record writes them into the take. 421Thalamus is not asked to hear the voice in Drums (alengine 1.61
+   built-in examples; armed + Record writes them into the take. 421Thalamus is not asked to hear the voice in Drums (alengine 1.64
    also keeps its front silent there); the page plays the hits through voiceOn. Done: PR 991, v1.749, test taskSNG6.py.
 7. **SNG7 (page): Push.** While Sing listens on a track the Push plays, the Push 1 display's 4th line ends with what Sing plays
    (its last box: "Sing D#4 +2" with the number of harmony voices, "Sing Kick" in Drums), and in Note mode the pads of the notes
    Sing plays (the note and its harmony) light like held pads. Painted on note and hit events only. Done: v1.750, test taskSNG7.py.
 8. **Engine part of stages 5 and 6 (alengine, one native build):** `Sing::harmony` in dev_midi.h, harmony notes in BusNode::singRun,
-   caps `singh`, silent front in Drums. Written; it goes in after the native build that carries alengine 1.61 (Topograph), so
-   only one engine change rides on each build. Until then the page plays the harmony as live notes into 421Thalamus.
+   caps `singh`, silent front in Drums: alengine 1.64, merged after the native build that carried alengine 1.63 (Lattice),
+   so only one engine change rides on each build. Check tools/native-lab/sng8_sing_harmony_check.py. Before it the page plays
+   the harmony as live notes into 421Thalamus.
 
 ## Decision for Ilja
 - **How the instrument sits "inside" Sing.** Recommended (building this now): Sing is a front device and the track's own

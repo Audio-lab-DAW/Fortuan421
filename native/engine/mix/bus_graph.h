@@ -207,7 +207,7 @@ struct BusNode {
     // listens) its input, mono, goes through the on Sing's front before the instrument renders; the notes it finds go through
     // nOn / nOff (so the Chord and followers act on them too) at the input sample where they were found, the Glide slide as
     // control 4 (semitones; pitch bend +-2 for an instrument that does not take it). Monitoring off: everything ends. ----
-    int sgHeld = -1; bool sgBent = false;
+    int sgHeld = -1; bool sgBent = false; int sgH[2] = {-1, -1};   // task SNG5: the harmony notes sounding with sgHeld
     midi::Sing* singDev() {
         if (!chain) return nullptr;
         for (size_t i = 0; i < chain->size(); i++) { ChainSlot& s = chain->slot(i); if (s.on && s.type == "sing") return static_cast<midi::Sing*>(&s.dev->proc()); }
@@ -216,8 +216,12 @@ struct BusNode {
     void singRun(const float* monIn, int monCh, int monStride, int Q, double sr, float* x) {
         midi::Sing* sg = singDev();
         auto emit = [&](int off, int kind, int pitch, double v) {
-            if (kind == 0) { nOn(off, pitch, v, -1, Q, sr); sgHeld = pitch; }
-            else if (kind == 1) { nOff(off, pitch, Q); if (sgHeld == pitch) sgHeld = -1; }
+            if (kind == 0) { nOn(off, pitch, v, -1, Q, sr); sgHeld = pitch;
+                sgH[0] = sgH[1] = -1;   // task SNG5: the harmony voices start with the note
+                if (sg && sg->harm) { int h[2]; const int n = sg->harmony(pitch, off, sr, h); const double hv = v * sg->hlev / 100.0;
+                    for (int i = 0; i < n; i++) if (hv > 0) { nOn(off, h[i], hv, -1, Q, sr); sgH[i] = h[i]; } } }
+            else if (kind == 1) { nOff(off, pitch, Q); if (sgHeld == pitch) sgHeld = -1;
+                for (int& hx : sgH) if (hx >= 0) { nOff(off, hx, Q); hx = -1; } }
             else { if (!inst->control(4, 0, v)) inst->control(2, 0, std::max(-1.0, std::min(1.0, v / 2))); sgBent = v != 0; }
         };
         const bool listen = sg && monIn && monOn && !monAdd;
@@ -228,6 +232,7 @@ struct BusNode {
         }
         if (sg->front.sr != sr) sg->front.make(sr);   // only when the rate differs from the one it was built for
         sg->take(emit);
+        if (sg->drums) { if (sg->front.active) sg->front.stop(emit); return; }   // task SNG6: Drums mode, the page plays the hits
         const bool k0 = monC0 < monCh, k1 = monC1 < monCh && monC1 != monC0;
         for (int i = 0; i < Q; i++) { const float* f = monIn + (size_t)i * monStride; x[i] = k0 && k1 ? .5f * (f[monC0] + f[monC1]) : k0 ? f[monC0] : k1 ? f[monC1] : 0.f; }
         sg->front.process(x, Q, emit);

@@ -3,7 +3,7 @@
    velocity). Thirds and fifths step through the project key (no key: a major third and a fifth); Chord lane takes the next two
    chord tones above the sung note from the chord lane at the song position (no chord there: third and fifth). The page plays the
    harmony with each note (voiceOn) and writes it into the take with the note. An engine that answers caps with singh (alengine
-   1.61) plays the harmony itself while it hears the voice: the page sends km / kr (the key), hc (the chord at the playhead) and hcl
+   1.64) plays the harmony itself while it hears the voice: the page sends km / kr (the key), hc (the chord at the playhead) and hcl
    (the chord lane, "beat,length,mask;...") with Sing's settings. One rule: sg5Harm here and Sing::harmony in dev_midi.h. */
 const SG5={caps:null,busy:false,at:0,eng:null,seg:[],
  MODES:[['off','Off'],['3','Third above'],['35','Third and fifth'],['3dn','Third below'],['8dn','Octave below'],['chord','Chord lane']]};
