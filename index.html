@@ -9389,7 +9389,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.751',BUILD='19 December 2026';
+const VERSION='1.752',BUILD='19 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -82450,14 +82450,17 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
    frame, no new timers, canvases only one small scope per modulator. Rail button still shows / hides it.
    Off: UI.mdInOff=true (stage 3 panel outside the device). */
 const MDI_ROWS=3,MDI_ARR='<svg viewBox="0 0 20 12" width="18" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="3.2" fill="currentColor" stroke="none"/><path d="M9 6h9M14.5 2.5 18 6l-3.5 3.5"/></svg>';
+/* Ilja 19 Dec: the ✕ in the open modulator looked like "close" but removed it. Removing is now a bin on each slot (left column);
+   the open controls keep only ‹ to close them. */
+const MDI_BIN='<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M6.2 4V2.6h3.6V4M3.8 4l.7 9.4h7l.7-9.4M6.6 6.6v4.6M9.4 6.6v4.6"/></svg>';
 function mdiKey(t,fid){return String(t.id)+':'+String(fid)}
 function mdiSel(t,fid,L){UI.mdEd=UI.mdEd||{};const id=UI.mdEd[mdiKey(t,fid)];return L.some(m=>m.id===id)?id:null}
 function mdIn(t,fid){const L=(t.mods||[]).filter(m=>mdDevOf(t,m)===String(fid)),sel=mdiSel(t,fid,L),key=esc(mdiKey(t,fid));
   const cols=Math.max(1,Math.ceil((L.length+1)/MDI_ROWS)),cells=cols*MDI_ROWS;let h='';
   for(const m of L){const T=MODT[m.type]||{n:'Mod',c:'#4cc9f0',ic:''},n=(m.routes||[]).length;
-    h+=`<div class="mcard mslot${m.off?' off':''}${m.id===sel?' on':''}" data-mid="${m.id}" data-mds="${key}" style="--c:${T.c}" title="${esc(mlName(t,m))}${n?' · '+n+' target'+(n>1?'s':''):''}: click to ${m.id===sel?'close':'open'} its controls"><canvas class="mscope"></canvas><b class="msn">${esc(mlName(t,m))}</b><button data-mo="map" class="mmap${MOD.map===m.id?' on':''}" title="Map: then click any knob or slider in the devices to modulate it">${MDI_ARR}</button>${n?`<i class="msk">${n}</i>`:''}</div>`}
+    h+=`<div class="mcard mslot${m.off?' off':''}${m.id===sel?' on':''}" data-mid="${m.id}" data-mds="${key}" style="--c:${T.c}" title="${esc(mlName(t,m))}${n?' · '+n+' target'+(n>1?'s':''):''}: click to ${m.id===sel?'close':'open'} its controls"><canvas class="mscope"></canvas><b class="msn">${esc(mlName(t,m))}</b><button data-mo="map" class="mmap${MOD.map===m.id?' on':''}" title="Map: then click any knob or slider in the devices to modulate it">${MDI_ARR}</button><button data-mo="del" class="mbin" title="Remove this modulator (undo brings it back)">${MDI_BIN}</button>${n?`<i class="msk">${n}</i>`:''}</div>`}
   for(let i=L.length;i<cells;i++)h+=`<button class="mslot madd2" data-mdadd="${esc(String(fid))}" title="Add a modulator to this device">＋</button>`;
-  let ed='';const m=sel&&L.find(x=>x.id===sel);if(m){const T=MODT[m.type]||{c:'#4cc9f0'};ed=`<div class="mded" style="--c:${T.c}">${modCard(t,m).replace('<div class="mct">','<div class="mct"><button data-mdx="'+key+'" class="mdx" title="Close the controls">‹</button>')}</div>`}
+  let ed='';const m=sel&&L.find(x=>x.id===sel);if(m){const T=MODT[m.type]||{c:'#4cc9f0'};ed=`<div class="mded" style="--c:${T.c}">${modCard(t,m).replace('<div class="mct">','<div class="mct"><button data-mdx="'+key+'" class="mdx" title="Close the controls">‹</button>').replace(/<button data-mo="del"[^>]*>[^<]*<\/button>/,'')}</div>`}
   return`<div class="modcol vrcmod mdin" data-mdf="${esc(String(fid))}" data-d="mods"><div class="mdgrid" style="--mdc:${cols}">${h}</div>${ed}</div>`}
 /* a new modulator belongs to the device whose ＋ was clicked, and opens its controls */
 function mdiAdd(t,fid,k){pushUndo();t.mods=t.mods||[];const m=modNew(k);m.dev=String(fid);t.mods.push(m);UI.modC=false;UI.mlTab=UI.mlTab||{};UI.mlTab[t.id]=m.id;UI.mdEd=UI.mdEd||{};UI.mdEd[mdiKey(t,fid)]=m.id;saveUI();changed(false);renderFx()}
@@ -82482,6 +82485,8 @@ window.addEventListener('pointerdown',e=>{const tg=e.target;if(e.button!==0||!tg
 #fxin .mdin .mslot .msn{position:absolute;right:6px;top:3px;font:var(--fw6) 9.5px/12px var(--ffu);letter-spacing:.04em;color:#c9ccd6;text-transform:uppercase;pointer-events:none;max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #fxin .mdin .mslot .mmap{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);width:30px;min-height:16px;height:16px;padding:0;display:grid;place-items:center;color:var(--c);background:transparent;border:1px solid transparent;border-radius:5px}
 #fxin .mdin .mslot .mmap:hover{background:rgba(255,255,255,.06)}#fxin .mdin .mslot .mmap.on{background:color-mix(in srgb,var(--c) 30%,transparent);border-color:var(--c)}
+#fxin .mdin .mslot .mbin{position:absolute;left:3px;bottom:2px;width:18px;min-height:16px;height:16px;padding:0;display:grid;place-items:center;color:#7d8292;background:transparent;border:1px solid transparent;border-radius:5px}
+#fxin .mdin .mslot .mbin:hover{color:#ff8a8a;background:rgba(255,90,90,.12);border-color:rgba(255,120,120,.35)}
 #fxin .mdin .mslot .msk{position:absolute;right:5px;bottom:3px;font:var(--fw6) 9px/12px var(--ffu);font-style:normal;color:var(--c);pointer-events:none}
 #fxin .mdin .mslot.off{opacity:.5}
 #fxin .mdin .madd2{display:grid;place-items:center;font-size:20px;line-height:1;color:#7d8292;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);padding:0;min-height:0;height:auto;width:auto}
