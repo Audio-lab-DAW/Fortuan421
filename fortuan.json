@@ -1,0 +1,34 @@
+{
+ "kind": "fortuan-alpha",
+ "name": "Fortuan",
+ "version": "1.759",
+ "page": "1.759",
+ "engine": "alengine 1.64",
+ "engineVersion": "1.64",
+ "protocol": 1,
+ "shell": "1.759.0",
+ "tag": "native-app-713",
+ "build": 713,
+ "platform": "darwin-arm64",
+ "file": "Fortuan-Apple-Silicon-1.759-Axolotl.zip",
+ "size": 172382241,
+ "sha256": "951eaf5302fa4a4bb8fbe6c507981d34e0fb8877268dbc1b9e4243be8592c0ee",
+ "url": "https://github.com/Audio-lab-DAW/Fortuan421/releases/download/native-app-713/Fortuan-Apple-Silicon-1.759-Axolotl.zip",
+ "notes": "421Thalamus 1.64 (the native engine) with page 1.759. Unsigned test build: the app reinstalls itself and restarts.",
+ "released": "2026-12-19T21:49:47.896Z",
+ "win": {
+  "platform": "win32-x64",
+  "file": "Fortuan-Windows-Setup-1.759-Axolotl.exe",
+  "size": 192306443,
+  "sha256": "f46613171bdc6ffec5d0d3745d33fa970b55a725dbe51c4db39d9f84c1d5128c",
+  "url": "https://github.com/Audio-lab-DAW/Fortuan421/releases/download/native-app-713/Fortuan-Windows-Setup-1.759-Axolotl.exe"
+ },
+ "macx64": {
+  "platform": "darwin-x64",
+  "file": "Fortuan-Apple-Intel-1.759-Axolotl.zip",
+  "size": 167528339,
+  "sha256": "98fbc4d858a3d40e9fbd58117bb92ea1dab5657f4a8b4f16d79b19f474d859a0",
+  "url": "https://github.com/Audio-lab-DAW/Fortuan421/releases/download/native-app-713/Fortuan-Apple-Intel-1.759-Axolotl.zip"
+ },
+ "complete": true
+}
