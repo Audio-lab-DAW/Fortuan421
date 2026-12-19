@@ -362,18 +362,25 @@ std::string vst3EditorJson(const std::string& key, const std::string& action, st
         int w = 0, h = 0; std::string err; bool ok = false;
         plugUiSync([&] { ok = plugUiFrame(key, ex.fr, w, h, err); });
         if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err);
-        bool rz = false; plugUiSync([&] { rz = plugUiCanResize(key); });
-        return "\"ok\":true,\"key\":" + jstr(key) + ",\"inApp\":true,\"shown\":" + (ex.fr.show ? "true" : "false") + ",\"resizable\":" + (rz ? "true" : "false") + ",\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
+        bool rz = false; double z = 1; plugUiSync([&] { rz = plugUiCanResize(key); z = plugUiZoomOf(key); });
+        return "\"ok\":true,\"key\":" + jstr(key) + ",\"inApp\":true,\"shown\":" + (ex.fr.show ? "true" : "false") + ",\"resizable\":" + (rz ? "true" : "false") + ",\"zoom\":" + jnum(z) + ",\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
     }
     if (action == "size") {   // task VF: the page's corner grip (w, h in points), for a plug-in that allows resizing
         if (!std::isfinite(ex.fr.w) || !std::isfinite(ex.fr.h) || ex.fr.w < 1 || ex.fr.h < 1 || ex.fr.w > 16384 || ex.fr.h > 16384)
             return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"the size is 1 to 16384 points\"";
         int w = (int)std::lround(ex.fr.w), h = (int)std::lround(ex.fr.h); std::string err; bool ok = false;
-        plugUiSync([&] { ok = plugUiResize(key, w, h, err); });
+        double z = 1; plugUiSync([&] { ok = plugUiResize(key, w, h, err); z = plugUiZoomOf(key); });
         if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"resizable\":false,\"error\":" + jstr(err);
-        return "\"ok\":true,\"key\":" + jstr(key) + ",\"inApp\":true,\"resizable\":true,\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
+        return "\"ok\":true,\"key\":" + jstr(key) + ",\"inApp\":true,\"resizable\":true,\"zoom\":" + jnum(z) + ",\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
     }
-    if (action != "open") return "\"ok\":false,\"error\":\"action is open, close, list, behind, front, frame, size or app\"";
+    if (action == "zoom") {   // task VPW: the window tab's zoom menu
+        if (!std::isfinite(ex.zoom) || ex.zoom < 0.25 || ex.zoom > 4) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"the zoom is 0.5 to 3\"";
+        int w = 0, h = 0; std::string err; bool ok = false; double z = 1;
+        plugUiSync([&] { ok = plugUiZoom(key, ex.zoom, w, h, err); z = plugUiZoomOf(key); });
+        if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err);
+        return "\"ok\":true,\"key\":" + jstr(key) + ",\"inApp\":true,\"zoom\":" + jnum(z) + ",\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
+    }
+    if (action != "open") return "\"ok\":false,\"error\":\"action is open, close, list, behind, front, frame, size, zoom or app\"";
     if (!p) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr("this plug-in is not loaded in the engine: turn on the native engine first");
     int w = 0, h = 0; std::string err; bool ok = false;
     BusyMark bm; plugUiSync([&] { ok = plugUiOpen(key, name.empty() ? std::string("Plug-in") : name, p, [key, onClosed] { if (onClosed) onClosed(key); }, w, h, err, ex.inApp); });

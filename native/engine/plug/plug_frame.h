@@ -19,6 +19,7 @@ struct PlugEditorArgs {
     PlugFrame fr;
     bool inApp = false;   // open: the plug-in goes into a borderless in-app panel, hidden until its first frame
     bool shown = true;    // app: false while the app is in the background, hidden or minimised (the panels hide with it)
+    double zoom = 0;      // task VPW: action "zoom": the plug-in shown this many times its own size (0.5 to 3)
 };
 
 // A frame the engine takes: finite, on some screen-sized plane (at most 100000 points from the origin), a size of 1 to 16384.
