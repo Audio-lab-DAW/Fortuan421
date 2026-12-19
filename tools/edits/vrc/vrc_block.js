@@ -300,10 +300,34 @@ function mdiSel(t,fid,L){UI.mdEd=UI.mdEd||{};const id=UI.mdEd[mdiKey(t,fid)];ret
 function mdIn(t,fid){const L=(t.mods||[]).filter(m=>mdDevOf(t,m)===String(fid)),sel=mdiSel(t,fid,L),key=esc(mdiKey(t,fid));
   const cols=Math.max(1,Math.ceil((L.length+1)/MDI_ROWS)),cells=cols*MDI_ROWS;let h='';
   for(const m of L){const T=MODT[m.type]||{n:'Mod',c:'#4cc9f0',ic:''},n=(m.routes||[]).length;
-    h+=`<div class="mcard mslot${m.off?' off':''}${m.id===sel?' on':''}" data-mid="${m.id}" data-mds="${key}" style="--c:${T.c}" title="${esc(mlName(t,m))}${n?' · '+n+' target'+(n>1?'s':''):''}: click to ${m.id===sel?'close':'open'} its controls"><canvas class="mscope"></canvas><b class="msn">${esc(mlName(t,m))}</b><button data-mo="map" class="mmap${MOD.map===m.id?' on':''}" title="Map: then click any knob or slider in the devices to modulate it">${MDI_ARR}</button><button data-mo="del" class="mbin" title="Remove this modulator (undo brings it back)">${MDI_BIN}</button>${n?`<i class="msk">${n}</i>`:''}</div>`}
+    h+=`<div class="mcard mslot${m.off?' off':''}${m.id===sel?' on':''}" data-mid="${m.id}" data-mds="${key}" style="--c:${T.c}" title="${esc(mlName(t,m))}${n?' · '+n+' target'+(n>1?'s':''):''}: click to ${m.id===sel?'close':'open'} its controls"><canvas class="mscope"></canvas><b class="msn">${esc(mlName(t,m))}</b><button data-mo="map" class="mmap${MOD.map===m.id?' on':''}" title="Map: click, then click any knob or slider in the devices to modulate it">${MDI_ARR}<em class="mml">MAP</em></button><button data-mo="del" class="mbin" title="Remove this modulator (undo brings it back)">${MDI_BIN}</button>${n?`<i class="msk">${n}</i>`:''}</div>`}
   for(let i=L.length;i<cells;i++)h+=`<button class="mslot madd2" data-mdadd="${esc(String(fid))}" title="Add a modulator to this device">＋</button>`;
-  let ed='';const m=sel&&L.find(x=>x.id===sel);if(m){const T=MODT[m.type]||{c:'#4cc9f0'};ed=`<div class="mded" style="--c:${T.c}">${modCard(t,m).replace('<div class="mct">','<div class="mct"><button data-mdx="'+key+'" class="mdx" title="Close the controls">‹</button>').replace(/<button data-mo="del"[^>]*>[^<]*<\/button>/,'')}</div>`}
+  let ed='';const m=sel&&L.find(x=>x.id===sel);if(m){const T=MODT[m.type]||{c:'#4cc9f0'};ed=`<div class="mded" style="--c:${T.c}">${modCard(t,m).replace('<div class="mct">','<div class="mct"><button data-mdx="'+key+'" class="mdx" title="Close the controls">‹</button>').replace(/<button data-mo="del"[^>]*>[^<]*<\/button>/,'').replace(/(class="mmap[^"]*"[^>]*>)🎯</,'$1'+MDI_ARR+'<em class="mml">MAP</em><').replace(/🎯/g,'<span class="mdia">'+MDI_ARR+'</span>')}</div>`}
   return`<div class="modcol vrcmod mdin" data-mdf="${esc(String(fid))}" data-d="mods"><div class="mdgrid" style="--mdc:${cols}">${h}</div>${ed}</div>`}
+/* task MDB (Ilja 19 Dec, pick B): the map button is the same dot-and-arrow as on the slots. After one click (no holding) a line
+   runs from that button to the mouse and snaps to the control under it; click a knob to link, anywhere else or Esc cancels.
+   One fixed element moved with transform on pointermove through the one frame batch (rAF), only while mapping. */
+const MDL={el:null,x:0,y:0,f:0,from:null,tg:null};
+function mdlPaint(){MDL.f=0;const el=MDL.el;if(!el)return;
+  if(!MOD.map){el.style.display='none';return}
+  const o=(MDL.from&&document.querySelector('#fxin '+MDL.from+' .mmap.on'))||document.querySelector('#fxin .mmap.on');if(!o){el.style.display='none';return}
+  const r=o.getBoundingClientRect(),c=getComputedStyle(o).color;let x=MDL.x,y=MDL.y;
+  if(MDL.tg&&MDL.tg.isConnected){const q=MDL.tg.getBoundingClientRect();x=q.left+q.width/2;y=q.top+q.height/2}
+  /* the page is CSS-zoomed (interface size): boxes and the mouse are in screen px, our translate is in zoomed px */
+  const z=parseFloat(getComputedStyle(document.documentElement).zoom)||1;x/=z;y/=z;
+  const x0=(r.left+r.width/2)/z,y0=(r.top+r.height/2)/z,dx=x-x0,dy=y-y0,L=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+  el.style.display='block';el.style.color=c;el.classList.toggle('snap',!!MDL.tg);
+  el.firstChild.style.transform=`translate(${x0}px,${y0-1}px) rotate(${a}rad) scaleX(${Math.max(0,L)})`;
+  el.children[1].style.transform=`translate(${x-5}px,${y-5}px)`;el.lastChild.style.transform=`translate(${x+12}px,${y+10}px)`;const tx=MDL.tg?'Click to link':'Click a knob · Esc cancels';if(el.lastChild.textContent!==tx)el.lastChild.textContent=tx}
+function mdlKick(){if(!MDL.el){const d=document.createElement('div');d.id='mdLine';d.innerHTML='<i></i><b></b><span>Click a knob · Esc cancels</span>';document.body.appendChild(d);MDL.el=d}if(!MDL.f)MDL.f=requestAnimationFrame(mdlPaint)}
+window.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#fxin [data-mo="map"]');if(!b)return;MDL.from=b.closest('.mslot')?'.mslot':b.closest('.mded')?'.mded':null;MDL.tg=null;
+  const r=b.getBoundingClientRect();MDL.x=r.left+r.width/2;MDL.y=r.top+r.height/2;setTimeout(mdlKick,0)},true);
+window.addEventListener('pointermove',e=>{if(!MOD.map){if(MDL.el&&MDL.el.style.display!=='none')mdlKick();return}MDL.x=e.clientX;MDL.y=e.clientY;
+  const k=e.target&&e.target.closest&&e.target.closest('#fxin [data-c],#devWin [data-c],.macdev [data-mi]');MDL.tg=k&&!k.closest('.modcol')?k:null;mdlKick()},{passive:true});
+window.addEventListener('pointerdown',()=>{if(MDL.el)setTimeout(mdlKick,0)},true);
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&MOD.map){MOD.map=null;document.body.classList.remove('modmap');mdlKick();try{renderFx()}catch(err){}}},true);
+/* the ＋ target list's "click a knob instead" row shows the same arrow */
+{const _o=openMenu;openMenu=function(x,y,items){try{if(Array.isArray(items))items=items.map(it=>it&&typeof it.label==='string'&&it.label.startsWith('🎯 ')?{...it,label:it.label.slice(3),ic:MDI_ARR}:it)}catch(err){}return _o.call(this,x,y,items)}}
 /* a new modulator belongs to the device whose ＋ was clicked, and opens its controls */
 function mdiAdd(t,fid,k){pushUndo();t.mods=t.mods||[];const m=modNew(k);m.dev=String(fid);t.mods.push(m);UI.modC=false;UI.mlTab=UI.mlTab||{};UI.mlTab[t.id]=m.id;UI.mdEd=UI.mdEd||{};UI.mdEd[mdiKey(t,fid)]=m.id;saveUI();changed(false);renderFx()}
 window.addEventListener('click',e=>{const tg=e.target;if(!tg||!tg.closest||!mdOn())return;
@@ -329,6 +353,15 @@ window.addEventListener('pointerdown',e=>{const tg=e.target;if(e.button!==0||!tg
 #fxin .mdin .mslot .mmap:hover{background:rgba(255,255,255,.06)}#fxin .mdin .mslot .mmap.on{background:color-mix(in srgb,var(--c) 30%,transparent);border-color:var(--c)}
 #fxin .mdin .mslot .mbin{position:absolute;left:3px;bottom:2px;width:18px;min-height:16px;height:16px;padding:0;display:grid;place-items:center;color:#7d8292;background:transparent;border:1px solid transparent;border-radius:5px}
 #fxin .mdin .mslot .mbin:hover{color:#ff8a8a;background:rgba(255,90,90,.12);border-color:rgba(255,120,120,.35)}
+#fxin .mdin .mded .mct .mmap svg{width:17px;height:11px}#fxin .mdin .mded .mdia svg{width:15px;height:9px;vertical-align:-1px}#fxin .mdin .mded .mdia{color:var(--c)}
+#mdLine{position:fixed;left:0;top:0;width:0;height:0;z-index:99990;pointer-events:none;display:none}#mdLine>*{transition:none!important;animation:none!important;margin:0;zoom:1}
+#mdLine i{position:absolute;left:0;top:0;width:1px;height:2px;background:currentColor;opacity:.85;transform-origin:0 50%}
+#mdLine b{position:absolute;left:0;top:0;width:10px;height:10px;border-radius:50%;border:2px solid currentColor;box-sizing:border-box;background:rgba(0,0,0,.4)}
+#mdLine.snap b{background:currentColor}
+#mdLine span{position:absolute;left:0;top:0;white-space:nowrap;font:var(--fw6,600) 10.5px/14px var(--ffu,sans-serif);color:#e8ebf3;background:rgba(10,12,18,.82);border:1px solid currentColor;border-radius:5px;padding:1px 6px}
+#fxin .mdin .mmap .mml{display:block;font:var(--fw6,600) 7.5px/8px var(--ffu,sans-serif);letter-spacing:.08em;font-style:normal;margin-top:1px}
+#fxin .mdin .mslot .mmap{height:24px;min-height:24px;bottom:1px;align-content:center;gap:0}
+#fxin .mdin .mded .mct .mmap{width:30px;min-height:28px;height:28px;display:grid;place-items:center;align-content:center;gap:0;color:var(--c)}
 #fxin .mdin .mslot .msk{position:absolute;right:5px;bottom:3px;font:var(--fw6) 9px/12px var(--ffu);font-style:normal;color:var(--c);pointer-events:none}
 #fxin .mdin .mslot.off{opacity:.5}
 #fxin .mdin .madd2{display:grid;place-items:center;font-size:20px;line-height:1;color:#7d8292;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);padding:0;min-height:0;height:auto;width:auto}
