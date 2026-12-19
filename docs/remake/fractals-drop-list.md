@@ -1,0 +1,43 @@
+# Fractals drop: what remake 3 got wrong, and what remake 4 does instead
+
+Task RMK4, 19 December 2026. Ilja on remake 3: "doesn't even remotely sound like the song", "the bass doesn't sound
+like psytrance at all". This is the list he asked for: the song analysed again, compared with remake 3, each point with
+what was changed. Everything here was measured on the song file; the script is
+`tools/remake/examples/fractals_drop/rebuild4.py`.
+
+## Two new ways of listening that made the difference
+
+1. **The song has the kick and bass alone in bars 33-38.** Their average is a clean kick + bass loop with nothing
+   else on it. Sound design is fitted to that, not to a stem from a splitter.
+2. **Subtracting that loop from each bar of the drop** (sample-exact; the low end cancels by 27 dB) leaves everything
+   else: the acid line, hats, clap, effects. No stem splitter, no smearing. Every note below was read from that.
+
+## The list
+
+| # | In the song (measured) | Remake 3 | Remake 4 |
+|---|---|---|---|
+| 1 | The bass plays **three notes a beat**, on 16th steps 2, 3 and 4 of every beat (kick, bass, bass, bass). The first one starts 104 ms after the kick, under the kick's tail, and is about 12 dB quieter above 120 Hz. | Two notes a beat. The first note was read as part of the kick. This is the rolling psytrance pattern that was missing. | Three notes a beat, the first at a quarter of the level. |
+| 2 | The bass is a **saw** whose filter starts wide open (harmonics past 2 kHz at the note's start) and closes in about 40 ms. Harmonics 2 to 5 sit at -5, -9, -13, -18 dB under the fundamental. | "Nearly a sine" was the reading (2nd harmonic -11 dB, 3rd -23 dB), so the bass came out as a thin pulse with a weak fundamental and fixed notches. | Psy Bass as a plain saw, the filter envelope fitted to the song's note: harmonics 1 to 40 in five slices of the note, 360 native renders, mean error 2.6 dB. |
+| 3 | The kick's body holds 48 Hz until 185 ms and then stops; its click is a thin broadband tick. | Pitch curve was right; the click was a 1 kHz knock. | Pitch and level curves measured on the bare loop, click type and sweep start chosen against the first 50 ms. |
+| 4 | The mid layer is an **acid line on A1** (partials on multiples of 55.0 Hz) with a resonant filter that moves, plus a short G3. Bars 145-148: one stab on the "and" of beats 1 and 3 (filter near 730 Hz) with an echo. Bars 149-175: a two-beat riff (held note, sweep from about 850 to 300 Hz, G3, sweep). Bars 177-190: a second riff. | A held A-minor chord pad and noise bursts that followed the level. No riff, no filter movement. This is the biggest audible gap after the bass. | Four resonant saw voices on Psy Bass, each at its own filter place, playing the riffs as notes, with a dotted-8th echo and a room. |
+| 5 | Hats and clap are quiet. Nothing in bars 145-148; closed hats on 16ths and an open hat on the offbeats from bar 149; the open hat 6 dB louder from bar 161; the clap only just above the hats. | Hats present but levels set by a band fit; clap too present. | Each level set from its own slot and band in the song without the loop. |
+| 6 | Breaks: bar 160 one soft kick then no low end; bar 168 a kick on every 16th that fades, then a short roll; bar 176 no low end, then a kick roll that rises from beat 3; bars 191-192 the loop thins out through a high-pass. | Low end faded by level only, no rolls. | The rolls and the high-passed bar are written as notes. |
+| 7 | The whole track is tuned to A = 440 for the acid line; the bass itself reads 54.2 Hz, 25 cents under. | Tried to match 54.1 Hz and could not (no fine tune). | A1 at 55.0 Hz for both. The 25 cents on the bass are not matched. |
+| 8 | Master: -5.5 LUFS, clipped hard, the same low-end level in every bar. | A limiter, which pumped. | A soft clipper to the song's loudness, so the kick keeps its level in every bar. |
+| 9 | The listener score (listen.py) rewarded the thin bass. | 64-68 while it sounded wrong. | Reported only. Judged by level per 16th and band against the song, and by spectrogram pictures side by side. |
+
+## Where remake 4 stands, in numbers
+
+Level per 16th of the beat, song / remake, bars 161-166 (dB): 30-120 Hz -6.9 -7.4 -10.6 -10.7 / -5.5 -5.9 -9.3 -8.9;
+6-16 kHz -23.2 -26.2 -17.2 -24.8 / -23.3 -25.2 -16.6 -22.1. Level per bar follows the song within 2 dB in the low end
+and the highs over all 48 bars, breaks included. Loudness -5.3 against -5.5 LUFS.
+
+## What is still not the song
+
+- The mids between the notes (400-3000 Hz) are 2 to 4 dB under the song on 16th steps 2 and 4: the song has a haze of
+  effects and tails there that is not rebuilt.
+- The acid line's filter moves per note, not as freely as in the song (some notes glide in pitch; those are plain notes
+  here).
+- Bars 177-190: something low changes on beat 4.5 in the song (the loop no longer cancels there). It is not rebuilt.
+- The fills in the break bars (tom hits in bar 160, the long low note in bar 168) are left out.
+- The remake is nearly mono; the song's acid line and hats are wide.
