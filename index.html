@@ -9389,7 +9389,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.739',BUILD='19 December 2026';
+const VERSION='1.740',BUILD='19 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -17599,7 +17599,7 @@ function vfmDev(t,I,kn){const thumb=typeof IBCTX!=='undefined'&&IBCTX,open=I.kOp
   let body='';
   if(open){const tabs=sg('tab',tab,[['o','Operators'],['v','Vectors'],['p','Particles'],['f','Output']],'Choose what the lower row shows'),top=`<div class="emk vgk">${['sc','spd','gain','num','att','dec','sus','rel'].map(K).join('')}</div>`,ops=Math.round(clamp(+I.ops||1,1,4));
    if(tab==='o')body=`<div class="emr">${B('pn','One per key',I.pn,'On: every held key gets one particle of its own (up to 16), and it is always a pair. Off: every note plays all the particles set with Voices')}<span class="eml">Operators</span>${sg('ops',I.pn?1:ops,[[1,'1'],[2,'2'],[3,'3'],[4,'4']],'1: every particle is a pair, a modulator that bends a carrier. 2 to 4: every particle is one oscillator and that many are joined into a chain. 12 voices with 3 operators give 4 chains')}${ops>1&&!I.pn?sl('alg',I.alg||'s',VFMAL,'How the oscillators of a chain are joined. Stack: each one bends the next and only the last is heard. Fan in: all bend the first one. Fan out: one bends all the others'):''}</div>
-<div class="vgat">${[['cpit',sl('cw',I.cw||'0',VFMWV.map(([v,l])=>[v,'Carrier: '+l.toLowerCase()]),'The wave of the oscillators you hear')],['cfin',''],['rat',B('rn','N',I.rn,'On: the Ratio only takes whole numbers (and one half), which always sounds in tune. Off: any ratio, also between the numbers')],['idx',B('x10','x10',I.x10,'On: the Index is ten times stronger, for very harsh sounds')],['ei',sl('mw',I.mw||'0',VFMWV.map(([v,l])=>[v,'Mod: '+l.toLowerCase()]),'The wave of the modulators, the oscillators that bend the others')]].map(([k,x],i)=>`<div class="vga${i?'':' w2'}">${K(k)}${x}</div>`).join('')}</div>`;
+<div class="vgat">${[['cpit',sl('cw',I.cw||'0',VFMWV.map(([v,l])=>[v,'Carrier: '+l.toLowerCase()]),'The wave of the oscillators you hear')],['cfin','<b class="dbxSp"></b>'],['rat',B('rn','N',I.rn,'On: the Ratio only takes whole numbers (and one half), which always sounds in tune. Off: any ratio, also between the numbers')],['idx',B('x10','x10',I.x10,'On: the Index is ten times stronger, for very harsh sounds')],['ei',sl('mw',I.mw||'0',VFMWV.map(([v,l])=>[v,'Mod: '+l.toLowerCase()]),'The wave of the modulators, the oscillators that bend the others')]].map(([k,x],i)=>`<div class="vga${i?'':' w2'}">${K(k)}${x}</div>`).join('')}</div>`;
    else if(tab==='v')body=`<div class="vgat">${VFMA.map((k,i)=>`<div class="vga">${K(k)}${sl(VFMT[i],I[VFMT[i]]||'',VFMTG,'What this value of a particle changes')}</div>`).join('')}</div><p class="emh">Each knob takes one thing about a particle and lets it change what you choose under it.</p>`;
    else if(tab==='p'){const w=I.mot==='w';body=`<div class="emr"><span class="eml">Motion</span>${sg('mot',w?'w':'f',[['f','Forces'],['w','Flow']],'Forces: the particles pull and push each other and are pulled to the middle. Flow: a slowly changing stream carries them')}</div><div class="emk vgk">${['mass','rm',...(w?['flow','det','dri','drag']:['grav','mag','cen','drag']),'kick','seed'].map(K).join('')}</div>`}
    else body=`<div class="emk vgk">${K('fb')}</div><div class="emr">${B('kf','Keys change pitch',I.kf!==false,'On: the key you play sets the pitch. Off: every key plays the same pitch (C3), so a clip only sets the rhythm')}${B('lock','Lock',I.lock,'On: keys you play by hand only sound while the song is playing. Notes in clips always play')}<span class="eml">Pitch steps</span>${sl('snap',I.snap||'',[['','Free'],['semi','Semitones'],...Object.keys(PBSC).filter(k=>PBSC[k]).map(k=>[k,k[0].toUpperCase()+k.slice(1)])],'When a particle drives Pitch: glide freely, move in semitones, or only land on the notes of a scale that starts at the key you play')}</div>
@@ -18034,7 +18034,7 @@ function orbDev(t,I,kn){const thumb=typeof IBCTX!=='undefined'&&IBCTX,open=I.kOp
   let body='';
   if(open){const tabs=sg('tab',tab,[['o','Operators'],['v','Vectors'],['p','Orbits'],['t','Texture'],['f','Output']],'Choose what the lower row shows'),top=`<div class="emk vgk">${['sc','spd','gain','num','att','dec','sus','rel'].map(K).join('')}</div>`,ops=Math.round(clamp(+I.ops||1,1,4));
    if(tab==='o')body=`<div class="emr">${B('pn','One per key',I.pn,'On: every held key gets one ball of its own (up to 16), and it is always a pair. Off: every note plays all the balls set with Voices')}<span class="eml">Operators</span>${sg('ops',I.pn?1:ops,[[1,'1'],[2,'2'],[3,'3'],[4,'4']],'1: every ball is a pair, a modulator that bends a carrier. 2 to 4: every ball is one oscillator and that many are joined into a chain. 12 voices with 3 operators give 4 chains')}${ops>1&&!I.pn?sl('alg',I.alg||'s',ORBAL,'How the oscillators of a chain are joined. Stack: each one bends the next and only the last is heard. Fan in: all bend the first one. Fan out: one bends all the others'):''}</div>
-<div class="vgat">${[['cpit',sl('cw',I.cw||'0',ORBWV.map(([v,l])=>[v,'Carrier: '+l.toLowerCase()]),'The wave of the oscillators you hear')],['cfin',''],['rat',B('rn','N',I.rn,'On: the Ratio only takes whole numbers (and one half), which always sounds in tune. Off: any ratio, also between the numbers')],['idx',B('x10','x10',I.x10,'On: the Index is ten times stronger, for very harsh sounds')],['ei',sl('mw',I.mw||'0',ORBWV.map(([v,l])=>[v,'Mod: '+l.toLowerCase()]),'The wave of the modulators, the oscillators that bend the others')]].map(([k,x],i)=>`<div class="vga${i?'':' w2'}">${K(k)}${x}</div>`).join('')}</div>`;
+<div class="vgat">${[['cpit',sl('cw',I.cw||'0',ORBWV.map(([v,l])=>[v,'Carrier: '+l.toLowerCase()]),'The wave of the oscillators you hear')],['cfin','<b class="dbxSp"></b>'],['rat',B('rn','N',I.rn,'On: the Ratio only takes whole numbers (and one half), which always sounds in tune. Off: any ratio, also between the numbers')],['idx',B('x10','x10',I.x10,'On: the Index is ten times stronger, for very harsh sounds')],['ei',sl('mw',I.mw||'0',ORBWV.map(([v,l])=>[v,'Mod: '+l.toLowerCase()]),'The wave of the modulators, the oscillators that bend the others')]].map(([k,x],i)=>`<div class="vga${i?'':' w2'}">${K(k)}${x}</div>`).join('')}</div>`;
    else if(tab==='v')body=`<div class="vgat">${ORBA.map((k,i)=>`<div class="vga">${K(k)}${sl(ORBT[i],I[ORBT[i]]||'',ORBTG,'What this value of a ball changes')}</div>`).join('')}</div><p class="emh">Each knob takes one thing about a ball and lets it change what you choose under it.</p>`;
    else if(tab==='p'){body=`<div class="emr">${B('rvs','Clockwise',I.rvs,'Which way the balls go round')}${B('clr','Clear dropped balls',false,'Forget the balls you dropped, threw or removed and the masses you set by scrolling. The balls start at their seeded places again')}<span class="eml" title="${esc(ORBTIP.seed)}">Seed</span>${sl('seed',Math.round(I.seed??ORBP.seed[2]),Array.from({length:99},(_,i)=>[i+1,String(i+1)]),ORBTIP.seed)}<span class="eml" title="Click in the chart to drop a ball. Drag while dropping to throw it: the line shows the direction and speed. Right-click a ball to remove it. Scroll over a ball to make it heavier or lighter">Click the chart to drop a ball, drag to throw</span></div><div class="emk vgk">${['cen','grav','kick','pre','mass','rm','mag','drag'].map(K).join('')}</div>`}
    else if(tab==='t')body=`<div class="emk vgk">${['dust','trn','dsz','clk','png','std','fb'].map(K).join('')}</div><p class="emh">Dust hits the balls at random, Transit hits a ball each time it crosses the dashed line. A hit is a Click of noise, and with Ping the ball's own note. Steady is the tone between hits. For rough tones choose Grit as a wave on the Operators tab.</p>`;
@@ -40946,6 +40946,40 @@ function drawMasterPop(){const c=$('#mpm'),{g,w,h}=fit(c),y=db=>h-dbN(db)*h;g.cl
    - Lightest (body.fxmin, Ilja 19:01: "a normal square for the really light mode"): the same rows as plain flat squares, no walls, no glow, no light.
    - Only for tests: KRW_HOOKS.off(true). ===== */
 const KRW={n:0,lay:null,off:false,sig:'',q:0,ro:null,seen:new WeakSet(),pos:new WeakMap(),steps:8,reg:false};
+/* ===== task DBX (Ilja, 17 Dec 2026, 05:21): a lit dial screen only where it helps you find your way. "More important dials will be in boxes and less
+   important ones not ... for important dials the box should be a little bit larger ... when there is a single dial it's fine to have it in a box."
+   Every dial keeps the KRW layout (label, ring, value, ticks); dbxLv(k) says what it gets:
+     2 = a main dial: screen, a little wider, ring a little bigger      1 = screen as before      0 = no screen, ring a little smaller, no lamp
+   Rules, in this order: VST parameter pages keep every screen (Ilja); the table DBX_T (device type -> 'main dials|other boxed dials', by control id);
+   a dial with no other dial near it (DBX.far px, same device) keeps its screen. Off: UI.dbxX=false (every dial boxed again), KRW_HOOKS.off as before. ===== */
+const DBX={far:128,big:1.1,small:.9,wide:6,
+  T:{saw:'cutoff',square:'cutoff',sub:'cutoff',bass:'cutoff',reese:'cutoff',pad:'cutoff',strings:'cutoff',pluck:'cutoff',keys:'cutoff',
+    drums:'tune',acid:'cut',sfx:'tone',plant:'morph',perc:'tune',sampler:'tune',kick:'tune',wtab:'cut',zsnare:'tune|dec',zclap:'freq',zhat:'dec',ztom:'tune',
+    growl:'mouth|fm,depth,scr,drive',emit:'rate1|lv1',vgrain:'gsz|gain',vfm:'idx|gain',fm6:'',orb:'idx|gain',sbass:'shp|drv',bball:'grav|tune',psyb:'cut|acc',
+    'i:crk':'spd|mix',vxsyn:'str|thr',vxkit:'gain','i:rmat':'mat|hard,mix','i:fila':'loss|hard,mix',mlth:'imp,mlev|olev,xlev,gain',acen:'tune',quasar:'tune','i:cortex':'morph|mix,gate',
+    comp:'ratio|mix',delay:'time|feedback,mix',reverb:'decay|mix',drive:'drive|mix',filter:'freq',chord:'|strum',side:'depth',ott:'depth',tdelay:'time|feedback,mix',
+    blur:'blur|mix',phaser:'rate|mix',bnotes:'grav',spec:'',loud:'target',limit:'|rel',clip:'gain|mix',afilt:'freq|mix',filter2:'freq|mix',hall:'decay|mix',sat:'|mix',
+    comb:'freq|mix',clouds:'dens|mix',chorus:'depth|mix',crush:'bits|mix',gate:'|floor',shaper:'depth',ftvs:'depth',ftms:'depth',ftrot:'deg',mutil:'trans',tuner:'|ref',
+    imager:'|sg',mband:'',trans:'attack,sustain|mix',deess:'freq|range',vocoder:'formant|mix',fshift:'shift|mix',pshift:'pitch',pcorr:'speed',conv:'decay|mix',
+    reson:'depth',vdelay:'fb|mix',bdelay:'bounce|mix',measure:'',crk:'spd|mix',voice:'corr|mix',duck:'amt',etape:'time|rep,blend',bhole:'mass|mix,morph',
+    prism:'pitch|mix',rmat:'mat|mix',fila:'loss|mix',ftrack:'',glue:'thr',dbus:'drive',cortex:'morph|mix,gate',sing:'|vel'},M:null};
+function dbxOn(){try{return UI.dbxX!==false}catch(e){return true}}
+function dbxType(d){try{const t=S.tracks.find(x=>x.id===selT);if(!t||!d)return'';if(d.dataset.d==='fx'){const f=t.fx.find(x=>x.id===d.dataset.id);return f?f.type:''}
+  if(d.dataset.d==='inst'&&t.inst){const p=t.inst.preset;return DBX.T['i:'+p]!=null?'i:'+p:p}}catch(e){}return''}
+function dbxMap(ty){if(!DBX.M){DBX.M={};for(const k in DBX.T){const [a,b]=DBX.T[k].split('|'),m={};for(const x of (a||'').split(','))if(x)m[x]=2;for(const x of (b||'').split(','))if(x)m[x]=1;DBX.M[k]=m}}return DBX.M[ty]||null}
+/* called once per layout for the dials of one device (read phase): cs = [{k,cx,cy}] in screen pixels */
+function dbxMark(d,cs){const on=dbxOn(),m=on?dbxMap(dbxType(d)):null,far=DBX.far*(cs.length?krwZ(cs[0].k):1);
+  for(const o of cs){const k=o.k;let lv=1;
+    if(on&&!k.closest('.vrcs')){const id=(k.dataset.c||'').split(':').pop();lv=m&&m[id]||0;
+      if(!lv){let near=false;for(const q of cs)if(q!==o&&Math.abs(q.cx-o.cx)<far&&Math.abs(q.cy-o.cy)<far){near=true;break}if(!near)lv=1}}
+    k._dbx=lv}}
+/* where the room under a row of dials ends: the container's bottom, or the top of the first other control under the dials */
+function dbxBand(p,o,ch){let b=ch;for(const c of p.children){if(c.classList.contains('kn')||c.tagName==='I'||!c.offsetHeight)continue;const t=c.offsetTop;if(t>=o.y+o.h*.6&&t<b)b=t}return b}
+function dbxLv(k){return k._dbx==null?1:k._dbx}
+function dbxStrip(k){k.classList.add('dbxN');k.classList.remove('dbxM');for(const l of k.querySelectorAll(':scope>i.krwLp,:scope>i.krwMw'))l.remove();
+  for(const t of k.querySelectorAll(':scope>span,:scope>output,:scope>svg')){if(t.style.clipPath)t.style.clipPath='';if(t.dataset.krwS)delete t.dataset.krwS}k._krwM=null;k._krwC=null}
+window.DBX_HOOKS={lv:dbxLv,table:DBX.T,state:()=>({boxed:document.querySelectorAll('#fxin .krwR').length,plain:document.querySelectorAll('#fxin .kn.dbxN').length,main:document.querySelectorAll('#fxin .kn.dbxM').length})};
+/* ===== end task DBX ===== */
 function krwOn(){return !KRW.off}
 /* Ilja (15 Dec 12:52): the old dials flashed for about a quarter of a second. renderFx often runs inside a frame callback (track select, the frame
    batch), and the layout was asked for with requestAnimationFrame, which then landed in the NEXT frame: one frame was painted with the fresh
@@ -40968,6 +41002,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
   const P=new Map();
   if(on)for(const k of root.querySelectorAll('.dev .kn')){if(k.closest('.lspL'))continue;const p=k.parentElement;let a=P.get(p);if(!a){a=[];P.set(p,a)}a.push({k})}
   for(const p of P.keys()){if(!KRW.pos.has(p))KRW.pos.set(p,getComputedStyle(p).position==='static');p.classList.add('krwP');if(KRW.pos.get(p))p.classList.add('krwPs')}
+  {const B=new Map();for(const a0 of P.values())for(const o of a0){const d=o.k.closest('.dev');if(!d||o.k.offsetWidth<4)continue;const r=o.k.getBoundingClientRect();let a=B.get(d);if(!a){a=[];B.set(d,a)}a.push({k:o.k,cx:(r.left+r.right)/2,cy:(r.top+r.bottom)/2})}for(const [d,cs] of B)dbxMark(d,cs)}/* task DBX */
   const plan=[];let sig='';
   /* Ilja (15 Dec 00:47): the split look. The label is printed on the panel above (ink: it never moves), the dial has its own screen and the
      value under it its own screen. A dial with a label, a dial and a value gets krw2 BEFORE it is measured (its value moves down to make room to make
@@ -41011,7 +41046,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
           const vr=v.getBoundingClientRect(),s0=k._krwSc||1,c0=Y((vr.top+vr.bottom)/2)-(k._krwY||0);
           let t=1e9,u=-1e9;for(const c of v.children){const r=c.getBoundingClientRect();if(r.width+r.height>0){t=Math.min(t,r.top);u=Math.max(u,r.bottom)}}
           if(t<u){const y0=k._krwY||0,m=(Y(t)+Y(u))/2-y0;ih=Math.max(ih,(Y(u)-Y(t))/s0);C.push([o,c0+(m-c0)/s0,c0])}/* task KRD: ink width and centre (container pixels) and the figures' width, for a screen sized by its content */{let l=1e9,r=-1e9;for(const c of v.children){const q=c.getBoundingClientRect();if(q.width+q.height>0){l=Math.min(l,q.left);r=Math.max(r,q.right)}}const kl=k.getBoundingClientRect().left,rg=document.createRange();rg.selectNodeContents(op);const tr=rg.getBoundingClientRect();o.kw=l<r?{w:(r-l)/ks/s0,c:o.x+((l+r)/2-kl)/ks}:null;o.tw=tr.width/ks}}
-        const B=(ri+1<rows.length?rows[ri+1].t-R.m[0].y-1:ch-R.m[0].y)-.5,lh=lb-lt,gh=gb-gt,
+        const B=(ri+1<rows.length?rows[ri+1].t-R.m[0].y-1:dbxBand(p,R.m[0],ch)-R.m[0].y)-.5,lh=lb-lt,gh=gb-gt,
           fix=3+lh+3+2*(KRWL+1)+2+gh+2*(KRWL+1.5)+1,ex0=Math.max(0,Math.min(KRWR,(B-fix-.8*ih)/4)),
           /* Ilja (01:58): the numbers stay where they were; the labels go 3 px higher with more room under them; the rings are bigger (110 %),
              never shrunk, and may come close to the walls */
@@ -41021,26 +41056,26 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
           dv=one?vc-gh/2-2.5:vt2-2,db=one?dv:vt2-2,dh=db-dt,
           pt=one?KRWL+2:KRWL+.5+1,pb=one?2:KRWL+.5+2/* Ilja 02:18: 1 px more room above the ring, 2 px below */,sc=ih?Math.max(one?.72:.8,Math.min(one?1.3:1.1,(dh-pt-pb)/ih*(one?.98:1))):1/* Ilja 15 Dec 06:17: 10 % smaller than the first one-screen version (a guess) */,cc=(dt+pt+db-pb)/2+.5;
         g.sc=sc;if(C.length===R.m.length){g.d={y:+dt.toFixed(2),h:+dh.toFixed(2)};g.v={y:+vt2.toFixed(2),h:+vh.toFixed(2)};if(one){g.one=1;g.d.h=+(vt2+vh-dt).toFixed(2);g.dl=+(dv-dt).toFixed(2)}const set=(k,key,cssv,y)=>{y=+y.toFixed(2);if(k[key]!==y){k[key]=y;k.style.setProperty(cssv,y+(cssv==='--krwS'?'':'px'))}};
-          for(const [o,m,c0] of C){set(o.k,'_krwSc','--krwS',sc);set(o.k,'_krwY','--krwY',cc-(c0+sc*(m-c0)))}
+          for(const [o,m,c0] of C){const q=sc*(dbxLv(o.k)===2?DBX.big:dbxLv(o.k)?1:DBX.small)/* task DBX */;set(o.k,'_krwSc','--krwS',q);set(o.k,'_krwY','--krwY',cc-(c0+q*(m-c0)))}
           for(const [o,f,tb] of V){set(o.k,'_krwV','--krwV',vc-(f-gh/2)-2.5/* Ilja 02:27: a pixel higher, room for the ticks; Ilja 16 Dec: 1.5 px more (task KRD) */);set(o.k,'_krwTb','--krwTb',tb)}
           for(const [o,f] of L)set(o.k,'_krwL','--krwL',lh-f+1/* Ilja 02:27: a pixel lower, more room under the screens above */)}}
       /* task KRD (Ilja 16 Dec): a screen per dial, as wide as what it shows (ring, figures, 52 px ticks) + 7 px each side, centred on the ring */
-      if(g.d&&R.m.every(o=>o.kw)){return R.m.map(o=>{const hw=Math.min(Math.max(o.kw.w*g.sc,o.tw,52)/2+7,o.kw.c,cw-o.kw.c,...R.m.filter(q=>q!==o).map(q=>Math.abs(q.kw.c-o.kw.c)/2-1)),w=Math.round(hw*2),x=Math.round(o.kw.c-w/2);return{...g,m:[o],x,w,dl:0}})}
-      return [g]}).flat();
-    plan.push({p,geo});sig+=geo.map(g=>g.x+','+g.y+','+g.w+','+g.h+'/'+g.m.length+(g.d?'s'+g.d.y+','+g.d.h+','+g.v.y+','+g.v.h+(g.one?'o':''):'')).join(';')+'|'}
+      if(g.d&&R.m.every(o=>o.kw)){return R.m.map(o=>{const lv=dbxLv(o.k),hw=Math.min(Math.max(o.kw.w*g.sc*(lv===2?DBX.big:1),o.tw,52)/2+7+(lv===2?DBX.wide:0),o.kw.c,cw-o.kw.c,...R.m.filter(q=>q!==o).map(q=>Math.abs(q.kw.c-o.kw.c)/2-1)),w=Math.round(hw*2),x=Math.round(o.kw.c-w/2);return{...g,m:[o],x,w,dl:0,nb:!lv,lv}})}
+      g.nb=!g.m.some(o=>dbxLv(o.k));return [g]}).flat();
+    plan.push({p,geo});sig+=geo.map(g=>(g.nb?'n':'')+(g.lv||'')+g.x+','+g.y+','+g.w+','+g.h+'/'+g.m.length+(g.d?'s'+g.d.y+','+g.d.h+','+g.v.y+','+g.v.h+(g.one?'o':''):'')).join(';')+'|'}
   /* the dial grids and the dials too: a grid can reflow (4 to 5 dials a row) without the device changing size (Kick designer, 21:43), and
      a dial that grows (its value font arriving) moves the rows of a spaced-out grid (Hat designer). The observer only fires on a size change. */
   if(KRW.ro)for(const d of [...root.querySelectorAll(':scope>.dev'),...P.keys(),...[].concat(...P.values()).map(o=>o.k)])if(!KRW.seen.has(d)){KRW.seen.add(d);KRW.ro.observe(d)}
   /* write: each row screen lives inside the FIRST dial of its row (that dial is position:relative and makes no stacking context, so the
      screen's z-index -1 still lands behind the whole row). Not as a child of the grid: the device layout counts the grid's children to
      choose its rows (n=kn.children.length), and two extra children gave the Hat designer a third grid row and moved every dial (21:43). */
-  const keep=new Set(plan.map(o=>o.p)),host=new Set();for(const o of plan)for(const g of o.geo){host.add(g.m[0].k);g.m[0].k._krwN=1}
+  const keep=new Set(plan.map(o=>o.p)),host=new Set();for(const o of plan)for(const g of o.geo){if(g.nb){g.m[0].k._krwN=0;continue}host.add(g.m[0].k);g.m[0].k._krwN=1}
   for(const p of root.querySelectorAll('.krwP'))if(!keep.has(p)){p.classList.remove('krwP','krwPs');for(const k of p.querySelectorAll(':scope>.kn')){k.classList.remove('krwF','krwL');for(const l of k.querySelectorAll(':scope>i.krwLp'))l.remove();for(const t of k.querySelectorAll(':scope>span,:scope>output,:scope>svg'))t.style.clipPath='';for(const t of k.querySelectorAll(':scope>i.krwMw'))t.remove();for(const x of ['--krwY','--krwV','--krwL','--krwS'])k.style.removeProperty(x);k._krwY=k._krwV=k._krwL=0;k._krwSc=1;k._krwM=null;k._krwC=null}}
   for(const e of root.querySelectorAll('.krwR'))if(!host.has(e.parentElement))e.remove();
   if(sig===KRW.sig&&[...host].every(k=>k.querySelectorAll(':scope>.krwR').length===k._krwN))return;KRW.sig=sig;
   const mbkJ=typeof mbkOn==='function'&&mbkOn('Krw')?[]:null;/* task MBK: lamps in two passes */
   for(const {p,geo} of plan){p.classList.add('krwP');if(KRW.pos.get(p))p.classList.add('krwPs');
-    for(const g of geo){const h=g.m[0].k;let e=h.querySelector(':scope>.krwR');if(!e){e=document.createElement('i');e.className='krwR';e.setAttribute('aria-hidden','true');h.append(e)}
+    for(const g of geo){if(g.nb){for(const o of g.m)dbxStrip(o.k);continue}for(const o of g.m){o.k.classList.remove('dbxN');o.k.classList.toggle('dbxM',g.lv===2)}const h=g.m[0].k;let e=h.querySelector(':scope>.krwR');if(!e){e=document.createElement('i');e.className='krwR';e.setAttribute('aria-hidden','true');h.append(e)}
       const s=e.style;s.left=(g.x-g.m[0].x)+'px';s.top=(g.d?g.d.y:g.y-g.m[0].y)+'px'/* split screens are measured in the first dial's own pixels already */;s.width=g.w+'px';s.height=(g.d||g).h+'px';
       /* faint divider lines floating between the dials (Ilja 21:16): not reaching the top or bottom wall; worked out here once per layout */
       let D='';for(let j=1;j<g.m.length;j++){const a=g.m[j-1],b=g.m[j];D+=(D?',':'')+'linear-gradient(transparent,rgba(255,255,255,.075) 30%,rgba(255,255,255,.075) 70%,transparent) '+Math.round((a.x+a.w+b.x)/2-g.x)+'px 50%/1px 80% no-repeat'}
@@ -41146,7 +41181,7 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!
   W+' .krwP>.kn>i.krwLp{position:absolute;pointer-events:none;border-radius:3px;background:var(--c,#ff9d2e);opacity:0}'+W+' .krwP>.kn>i.krwLa,'+W+' .krwP>.kn>i.krwLb{border-radius:50%}'+
   /* Lightest: plain flat squares */
   'html body.fxmin:not(.krwOff) #fxin .krwR{box-shadow:none;background:#15171d}html body.fxmin:not(.krwOff) #fxin .krwR::after{display:none}html body.fxmin #fxin .krwP>.kn>output,html body.fxmin #fxin .krwP>.kn>span,html body.fxmin #fxin .krwP>.kn>svg{-webkit-box-reflect:none}html body.fxmin #fxin .krwP>.kn>i.krwMw{display:none}'+
-  'html body.krwOff #fxin .krwR{display:none}';
+  'html body.krwOff #fxin .krwR{display:none}'+'#fxin .dbxSp{display:block;height:22px}';
  document.head.appendChild(st)}
 /* Ilja (15 Dec 02:01): no tooltips on the device dials. While a dial turns, its value moves up a little smaller in its own value screen and the change
    (+196 Hz) pops up under it in a very small font, with the Mixer button hover bounce (cubic-bezier(.2,1.5,.32,1), 220 ms). Classes are written once at

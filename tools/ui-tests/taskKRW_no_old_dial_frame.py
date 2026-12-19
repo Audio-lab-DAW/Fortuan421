@@ -19,6 +19,7 @@ window.__FL={log:[],on:false,fr:0};
    if(k.closest('.lspL'))return null; if(!k.checkVisibility({visibilityProperty:true,opacityProperty:true}))return null;
    if(document.body.classList.contains('krwOff'))return null;
    const p=k.parentElement; if(!p.classList.contains('krwP'))return 'noP';
+   if(k.classList.contains('dbxN')){const sv=k.querySelector(':scope>svg');return getComputedStyle(sv).boxShadow!=='none'?'well':null}/* task DBX: a plain dial has no screen and no lamp */
    if(!k._krwC)return 'noLamp';
    // row screen present among siblings?
    if(!p.querySelector(':scope>.kn>.krwR'))return 'noRow';
