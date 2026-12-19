@@ -64,3 +64,25 @@ parameters; clip `env` holds the clip envelopes (`vol`, `pan`, `cut`, `res`; `b`
 ## Requirements
 
 Python 3 with `playwright` (Chromium), `numpy`, `scipy`, `librosa`, `soundfile`, `pyloudnorm`, `matplotlib`, and `demucs` for the stems.
+
+## Native renders and the song map (task RMK, 19 December 2026)
+
+The native app (421Thalamus) sounds a little different from the web engine, so a remake is now scored on native renders.
+
+| File | What it does |
+|---|---|
+| `native.py` | `NativeLab`: the bridge client inside the real desktop app (Electron + `desktop/`) with 421Thalamus attached. `render_native(b0, b1, only=, tracks=)` renders offline through the engine's export (`AudioLab.renderNative` in index.html, block `tools/edits/rmk/`). `render()` (web) still works for a quick look. |
+| `songmap.py` | Listens to a song: whole-BPM grid from the kick, the asked bars cut out, Demucs 6 stems, levels per bar, kick/clap/hat per 16th, bass notes, one note per 16th for the melodic stems, key. Writes `songmap.json` (about 40 s for 48 bars on 4 cloud cores). |
+| `examples/fractals_drop/remake.py` | The first remake on this path: the Fractals drop (bars 145-192). Fits kick and bass on small grids of native renders, picks each part's octave, mixes by band energy, matches loudness, scores per 8 bars, writes the `.421`, `remake.wav`, `ab.wav` (original, 1 s, remake) and `report.json`. |
+
+Set up in the cloud (Linux, about 5 minutes):
+```
+cmake -S native -B /tmp/nb -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C /tmp/nb alengine
+mkdir -p /tmp/el && (cd /tmp/el && npm i electron@45 && node node_modules/electron/install.js)
+(cd desktop && npm ci --ignore-scripts)
+pip install numpy scipy soundfile librosa pyloudnorm playwright torch torchaudio demucs
+python3 tools/remake/songmap.py song.flac /tmp/map --from-bar 145 --bars 48
+xvfb-run -a python3 tools/remake/examples/fractals_drop/remake.py /tmp/map /tmp/map/out
+```
+Demucs downloads its weights from Hugging Face; in the cloud set `HF_HUB_DISABLE_XET=1` (songmap.py does). The Linux engine is
+the same C++ as the Mac app; confirm a finished remake once with an export on the Mac.

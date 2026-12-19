@@ -23,3 +23,4 @@ v1.542 Mac/Windows: if the window ever goes gray because its page or graphics pa
 1.750: Sing device on the Push 1: the display shows what Sing plays (note and harmony, or the drum in Drums mode) and the pads of the notes Sing plays light up.
 1.751: Modulators: removing a modulator is now a bin on its tile on the left; the open modulator's ✕ (which looked like close) is gone, ‹ closes it.
 1.752: New effect Keystone (Delay & space): a big reverb that keeps only the notes of the song key, your own scale, the chord lane or a MIDI track (or what it hears), so long tails never clash; Freeze holds the tail as a pad that each new chord recolours, Shimmer adds an octave, Duck; 12 presets (plays in the web engine now, in 421Thalamus from the next native build, alengine 1.62).
+1.753: Song remake framework: scripts can now render through 421Thalamus (AudioLab.renderNative), so remakes are scored on the native sound.
