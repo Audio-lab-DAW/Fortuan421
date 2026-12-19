@@ -39,11 +39,11 @@ with sync_playwright() as p:
         desc:FXDESC.cortex,def:!!FXDEF.cortex,pre:Object.keys(FXPRE.cortex?FXPRE.cortex:{}).length})})()"""))
     i = r['inst']
     ok(i['has'] and i['cv'] and i['side'], 'instrument panel: picture left, parameters right', i['has'])
-    ok(i['tabs'] == ['Sound', 'Input', 'Performer', 'Layers', 'Map', 'Train'], 'tabs on top', i['tabs'])
+    ok(i['tabs'] == ['Sound', 'Playing', 'Layers', 'Map', 'Train'], 'tabs on top (task CXL: Input and Performer became Playing)', i['tabs'])
     ok(i['kn'] >= 20 and 'ma' in i['sels'] and 'src' in i['sels'] and 'lat' in i['sels'] and 'low' in i['sels'], 'knobs and switches (model, input, latency, low notes)', [i['kn'], i['sels']])
     ok(i['groups'][:2] == ['Our devices', 'Shipped'], 'model menu groups (task CXS adds Real instruments after them)', i['groups'])
     ok(i['train'] and i['trainDis'], 'Train page shell, nothing active', i['train'])
-    ok(set(i['out']) >= {'mix', 'level', 'src'}, 'output box holds Mix, Level and Input', i['out'])
+    ok(set(i['out']) >= {'mix', 'level'}, 'output box holds Mix and Level (task CXL: the input menu sits with Tracking)', i['out'])
     ok(r['vox'] and r['notPhy'], 'listed under Voice in the instrument browser, not Physical')
     ok(r['lanes'] >= 25, 'parameters are automatable', r['lanes'])
     ok(r['ready0'] is False and r['pk'] < 1e-6, 'engine not ready: no sound, no fake sound', [r['ready0'], r['pk']])

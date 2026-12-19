@@ -38,3 +38,8 @@ Source `tools/edits/cxu2/cxu2_block.js` (insert: `python3 tools/edits/cxu1/cxu1_
 - Updates window: a shell whose `nativeUpdateCheck` answers `nativeTest:false` (shells up to ~1.518 test the old name "Fortuan 4:2:1 Alpha") gets "Download the full app" (releases/latest).
 - Block tools/edits/cxm/ (insert after end of CX-U3), test tools/ui-tests/taskCXM.py (Chrome fake microphone), off switch `UI.cxmX=true`.
 - Not verified on a real Mac: the engine hearing the microphone through Cortex (needs alengine 1.51+, which stuck 1.518 apps do not have).
+
+## Layout, microphone in one place, touchable picture (task CXL, 19 Dec 2026)
+- Tabs are now Sound, Playing, Layers, Map, Train. The Microphone box is the first box of Sound; Listen on = microphone, Listen off = notes again.
+- The picture takes presses: drag blends (Morph or Map X/Y), a corner press picks a model, Harmonics drag sets the harmonic count.
+- Details: docs/lanes/cortex-layout-next.md; why this order: docs/design/parameter-placement.md.

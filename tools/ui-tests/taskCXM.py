@@ -24,7 +24,7 @@ with sync_playwright() as p:
     R = lambda c: pg.evaluate("c=>AudioLab.run(c)", c)
     r = json.loads(R("""(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));try{if(play.on)stop()}catch(e){}
       S.tracks.length=0;const t=mkTrack('inst','cortex','Cx');S.tracks.push(t);selT=t.id;changed(true);renderFx();await w(500);
-      const box=()=>fxin.querySelector('.phid .cxm'),o={};o.box=!!box();o.inTab=!!box()&&box().closest('.phipg').dataset.phpg==='1';
+      const box=()=>fxin.querySelector('.phid .cxm'),o={};o.box=!!box();o.inTab=!!box()&&box().closest('.phipg').dataset.phpg==='0';
       o.devs=box()?box().querySelectorAll('select[data-cxm=dev] option').length:0;o.state0=box()&&box().querySelector('.cxms').textContent;
       box().querySelector('[data-cxm=test]').click();await w(1000);o.bgs=[];for(let i=0;i<30;i++){await w(50);o.bgs.push(box().querySelector('.cxmm i').style.backgroundPosition)}await w(1000);o.testing=!!CXM_HOOKS.S.test;o.state1=box().querySelector('.cxms').textContent;
       o.labels=(CXM_HOOKS.S.ins||[]).filter(d=>d.label).length;await w(7000);o.stopped=!CXM_HOOKS.S.test&&!CXM_HOOKS.S.raf;o.state2=box().querySelector('.cxms').textContent;
@@ -38,13 +38,13 @@ with sync_playwright() as p:
       NBU.r.nativeTest=true;o.stuck2=CXM_HOOKS.stuck();NBE.on=false;CRX.caps=null;delete window.audiolabDesktop;try{updClose()}catch(e){}
       UI.cxmX=true;renderFx();await w(200);o.off=!fxin.querySelector('.phid .cxm');UI.cxmX=false;
       return JSON.stringify(o)})()"""))
-    ok(r['box'] and r['inTab'], 'Microphone box on the Input tab')
+    ok(r['box'] and r['inTab'], 'Microphone box on the first tab, Sound (task CXL moved it from Input)')
     ok(r['devs'] >= 1 and 'Test' in (r['state0'] or ''), 'input list and a first state line', [r['devs'], r['state0']])
     ok(r['testing'] and 'Working' in r['state1'], 'Test opens the (fake) microphone and says Working', r['state1'])
     ok(any(x and not x.startswith('100%') for x in r['bgs']), 'the level bar moves (background only)', sorted(set(r['bgs']))[:4])
     ok(r['labels'] >= 1, 'device names appear once the microphone is allowed', r['labels'])
     ok(r['stopped'] and 'Working' in r['state2'], 'the test stops by itself after 8 s and keeps the result', r['state2'])
-    ok(r['want0'] is False and r['src'] == 'Audio' and r['want1'] and r['mon'] == 'in' and r['btn'] == 'Listening', 'Listen sets Input to Audio and puts the track in the monitoring list (mode in)', [r['src'], r['mon']])
+    ok(r['want0'] is False and r['src'] == 'Audio' and r['want1'] and r['mon'] == 'in' and r['btn'].startswith('Listening'), 'Listen sets Input to Audio and puts the track in the monitoring list (mode in)', [r['src'], r['mon']])
     ok(r['mon2'] == 'off', 'Listen again takes it out')
     ok(r['ch'] == 'r', 'Channel sets the app input channel', r['ch'])
     ok(r['why0'] == '' and 'has no Cortex yet' in r['why1'] and '1.49' in r['why1'], 'notice says the engine is too old in the desktop app', r['why1'])
