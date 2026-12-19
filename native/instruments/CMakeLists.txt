@@ -14,6 +14,7 @@ add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp ac
   plant.cpp quasar.cpp sfx.cpp pzdrums.cpp sbass.cpp perc.cpp sampler.cpp venom.cpp wtab.cpp growl.cpp fractal.cpp particle_fm.cpp bounce.cpp emit.cpp vgrain.cpp grid.cpp fm6.cpp vx_synth.cpp vx_kit.cpp xs_inst.cpp
   acen.cpp   # task NI: the rest of the app's instruments; task AS3: Proxima Centauri (acen)
   rmat.cpp fila.cpp   # ==== task PHY2: Resonant Matter (rmat), Filament (fila) ====
+  latt.cpp   # task LTC: Lattice (latt), the mass-spring grid
   mlth.cpp   # task MLT: Monolith (mlth), exciter into modal bands and a waveguide object
   topo.cpp   # task TPG: Topograph (topo), wave terrain + scanned synthesis
   cortex.cpp   # task CX-E1: Cortex (cortex), the neural instrument

@@ -9389,7 +9389,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.749',BUILD='19 December 2026';
+const VERSION='1.750',BUILD='19 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -55951,7 +55951,7 @@ function phiReg(r){const IP={init:{n:'Default',g:'Basics',t:r.defNote}},ins=r.pr
 #fxin .phid .dspr>button.phiplay{width:auto;padding:0 9px;white-space:nowrap}#fxin .phid .dspr>button.phiplay.on{color:#c9b27c}#fxin .phid .phik{column-gap:12px}#fxin .phid .phik>.kn{min-width:max-content}`;document.head.appendChild(st)}
 /* task PHYUI: the preset row's Preview on Resonant Matter and Filament: press plays middle C in 421Thalamus, release (at least 0.35 s later) lets it ring out */
 {let pv=null,pvT=0,pvB=null;const off=()=>{const h=pv;pv=null;if(pvB){pvB.classList.remove('on');pvB=null}try{if(h&&h.off)h.off()}catch(e){}};
-  fxin.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.phid [data-ip="play"]');if(!b||e.button)return;const t=curT(),ty=t&&t.inst&&t.inst.preset;if(ty!=='rmat'&&ty!=='fila'&&ty!=='mlth')return;
+  fxin.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.phid [data-ip="play"]');if(!b||e.button)return;const t=curT(),ty=t&&t.inst&&t.inst.preset;if(ty!=='rmat'&&ty!=='fila'&&ty!=='mlth'&&ty!=='latt')return;
     e.preventDefault();e.stopPropagation();off();if(!phyNative()&&!(typeof fweIs==='function'&&fweIs(ty))){try{toast((PRESETS[ty]||{}).name+' plays in 421Thalamus only. '+(typeof nbApi==='function'&&nbApi()?'Turn it on in View > Play Through 421Thalamus.':'It plays in the Fortuan desktop app.'))}catch(x){}return}
     try{pv=voiceOn(t,60,.85)}catch(x){pv=null}pvT=performance.now();pvB=b;b.classList.add('on')},true);
   fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.phid [data-ip="play"]');if(b){e.stopPropagation();e.preventDefault()}},true);
@@ -56678,6 +56678,354 @@ document.addEventListener('change',e=>{const s=e.target.closest&&e.target.closes
 /* words: Monolith plays in the web engine and in 421Thalamus */
 try{if(PRESETS.mlth)PRESETS.mlth.desc=PHYML.desc+'. Plays in the web engine and in 421Thalamus.'}catch(e){}
 /* ===== end task MLT ===== */
+/* ===== task LTC: Lattice (latt), a grid of masses on springs (square, 2:1, round or one row; fixed, free or clamped) that a mallet, pluck,
+   bow or the track's sound sets ringing, with points that rattle against snare wires, a loose plate, a sitar bridge or a chain.
+   The core is native/engine/core/latt_core.h line for line (same samples in the web engine and 421Thalamus; check
+   tools/native-lab/lat_check.py, UI test tools/ui-tests/taskLTC.py, docs/lattice.md). Edit tools/edits/lat/ and re-run lat_insert.py.
+   Off switch for the web sound UI.latOn=false. ===== */
+const LATPRESETS=[{"name":"Tight Snare","note":"A small tight skin over snare wires: crack and sizzle. Play around D2.","values":{"grid":"12x12","gshape":"Circle","edge":"Fixed","tens":62,"stiff":10,"loss":0.35,"hiloss":45,"rattle":55,"gap":18,"rtype":"Snare wires","sx":35,"sy":45,"px":60,"py":55,"hard":75}},{"name":"Brush Snare","note":"Soft brushed skin: a breathy hit with loose wires.","values":{"grid":"12x12","gshape":"Circle","edge":"Fixed","tens":55,"stiff":8,"loss":0.4,"hiloss":60,"rattle":45,"gap":28,"rtype":"Snare wires","exc":"Pluck","hard":20,"noise":-24,"sx":40,"sy":40}},{"name":"Tom Skin","note":"A round tom head: a deep thump that bends a little.","values":{"grid":"12x12","gshape":"Circle","edge":"Fixed","tens":45,"stiff":5,"loss":0.9,"hiloss":55,"hard":45,"sx":30,"sy":50,"px":55,"py":50}},{"name":"Frame Drum","note":"A wide frame drum played near the rim: warm, airy, long.","values":{"grid":"16x16","gshape":"Circle","edge":"Fixed","tens":40,"stiff":3,"loss":1.4,"hiloss":50,"hard":30,"sx":15,"sy":50,"px":70,"py":45}},{"name":"Thunder Sheet","note":"A big hanging sheet of metal: a low roar that blooms and rattles.","values":{"grid":"16x16","gshape":"Rectangle 2:1","edge":"Free","tens":30,"stiff":70,"loss":4,"hiloss":25,"rattle":12,"gap":45,"rtype":"Loose plate","hard":60,"sx":20,"sy":30}},{"name":"Spring Plate","note":"A stiff steel plate: bright, inharmonic and long, like a plate reverb you can play.","values":{"grid":"12x12","gshape":"Square","edge":"Free","tens":50,"stiff":85,"loss":3,"hiloss":30,"hard":85,"sx":25,"sy":35,"px":75,"py":65}},{"name":"Sitar Buzz","note":"A string on a flat bridge: every note buzzes as it rings.","values":{"grid":"16x16","gshape":"String (1D)","edge":"Fixed","tens":50,"stiff":15,"loss":2.5,"hiloss":35,"rattle":25,"gap":35,"rtype":"Sitar buzz","exc":"Pluck","hard":70,"sx":15,"px":80,"voices":3}},{"name":"Rattle Bass","note":"A slack skin on a loose frame: a low note with a rattle on top.","values":{"grid":"12x12","gshape":"Square","edge":"Fixed","tens":35,"stiff":15,"loss":0.8,"hiloss":45,"rattle":30,"gap":30,"rtype":"Loose plate","hard":55,"voices":1}},{"name":"Chain Hit","note":"A hanging chain struck once: links clatter against each other.","values":{"grid":"8x8","gshape":"String (1D)","edge":"Clamped one side","tens":60,"stiff":40,"loss":1.2,"hiloss":40,"rattle":70,"gap":15,"rtype":"Chain","hard":90,"sx":70}},{"name":"Clang Plate","note":"A small steel plate hit hard: a bright clang for industrial beats.","values":{"grid":"12x12","gshape":"Rectangle 2:1","edge":"Free","tens":60,"stiff":100,"loss":1.5,"hiloss":35,"hard":100,"rattle":8,"gap":50,"rtype":"Loose plate","sx":30,"sy":20}},{"name":"Bowed Sheet","note":"A metal sheet bowed at the edge: hold the key for an eerie drone.","values":{"grid":"12x12","gshape":"Square","edge":"Clamped one side","tens":50,"stiff":60,"loss":3,"hiloss":30,"exc":"Bow","bpres":65,"bspd":45,"sx":90,"sy":20,"voices":1}},{"name":"Psy Snare","note":"A short, bright, tight snare with a hard click for fast patterns.","values":{"grid":"8x8","gshape":"Circle","edge":"Fixed","tens":70,"stiff":20,"loss":0.2,"hiloss":55,"rattle":60,"gap":12,"rtype":"Snare wires","hard":95}},{"name":"Loop Through Snare Wires","note":"The track's drums ring a snare skin: every kick shakes the wires.","values":{"mode":"Effect","exc":"Audio","knote":"D2","grid":"12x12","gshape":"Circle","edge":"Fixed","stiff":10,"loss":0.4,"hiloss":45,"rattle":55,"gap":20,"rtype":"Snare wires","mix":45}},{"name":"Metal Room","note":"The sound rings a big steel sheet behind it: a metallic shadow.","values":{"mode":"Effect","exc":"Audio","knote":"A1","grid":"16x16","gshape":"Rectangle 2:1","edge":"Free","stiff":75,"loss":2.5,"hiloss":30,"mix":35}},{"name":"Tuned Skin","note":"The sound rings a tom skin tuned to a fixed note.","values":{"mode":"Effect","exc":"Audio","knote":"G2","grid":"12x12","gshape":"Circle","edge":"Fixed","stiff":5,"loss":0.9,"hiloss":50,"mix":50}}];
+/* the core: native/engine/core/latt_core.h line for line, in plain JavaScript (doubles as there, the same random generator to the
+   bit), so the web engine and 421Thalamus play the same samples. Runs in the audio thread (the function is turned into text, as the
+   other worklet engines) and in node for tools/native-lab/lat_check.py. Any change here goes into latt_core.h too.
+   The grid: masses on a square, 2:1, round or one-row grid joined by springs (finite differences: membrane tension through the
+   Laplacian K, plate stiffness through K twice), losses s0 (Decay) and s1 (High damping, frequency dependent), tuned exactly so the
+   lowest mode is the note; the stability limit is kept (a note too high for the grid is lowered and the picture says so).
+   Collisions: some points hit a limit (Rattle, Gap): snare wires under a skin, a loose plate, a sitar bridge, a chain. */
+function latCore(){
+ const kPi=Math.PI,kV=4,kMaxP=577,kBlk=32,kDrN=64,kBudget=3.9;
+ const GRIDS=['8x8','12x12','16x16','24x24'],GSIDE=[8,12,16,24],SHAPES=['Square','Rectangle 2:1','Circle','String (1D)'],EDGES=['Fixed','Free','Clamped one side'];
+ /* the force scale per shape x grid: a medium hit moves the grid about 1 (the Gap's unit) */
+ const GN=[[.98,1.72,2.96,5.9],[.63,1.21,1.97,3.82],[.83,1.57,2.62,4.97],[.38,.54,.71,1.02]];
+ const RTYPES=['Snare wires','Loose plate','Sitar buzz','Chain'],EXCS=['Mallet','Pluck','Bow','Audio'],MODES=['Instrument','Effect'];
+ const NOTES=(()=>{const n=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],o=[];for(let m=0;m<=127;m++)o.push(n[m%12]+(Math.floor(m/12)-1));return o})();
+ /* the lowest mode (D1, the smallest eigenvalue above 0) and the highest (Dm) of K for each shape x grid x edge (tools/native-lab/lat_geom.py) */
+ const DT=[[[[0.241229517,7.75877048],[0.152240935,7.69551813],[0.0340538006,7.71270352]],[[0.11623273,7.88376727],[0.0681483474,7.86370331],[0.0157705974,7.86901797]],[[0.0681076013,7.9318924],[0.0384294392,7.92314112],[0.00905615485,7.92542796]],[[0.0315411947,7.96845881],[0.0171102773,7.96577945],[0.0041092145,7.96646975]]],
+  [[[0.50258077,7.49741923],[0.152240935,7.26197263],[0.0340538006,7.27915802]],[[0.256178629,7.74382137],[0.0681483474,7.66390246],[0.0157705974,7.66921713]],[[0.154668559,7.84533144],[0.0384294392,7.80932963],[0.00905615485,7.81161646]],[[0.0738869625,7.92611304],[0.0171102773,7.91474138],[0.0041092145,7.91543168]]],
+  [[[0.285265592,7.71473441],[0.189121382,7.65148711],[0.0738532772,7.68517723]],[[0.143018271,7.85698173],[0.0899768224,7.83519727],[0.0368353587,7.8465703]],[[0.0792208385,7.92077916],[0.0496223779,7.91199493],[0.0204370434,7.9164941]],[[0.0381136834,7.96188632],[0.0232182692,7.95911551],[0.00991048459,7.96052028]]],
+  [[[0.0340538006,3.9659462],[0.0384294392,3.96157056],[0.00905615485,3.96385739]],[[0.0157705974,3.9842294],[0.0171102773,3.98288972],[0.0041092145,3.98358003]],[[0.00905615485,3.99094385],[0.00963054666,3.99036945],[0.00233554634,3.99066327]],[[0.0041092145,3.99589079],[0.00428215352,3.99571785],[0.00104886191,3.99580565]]]];
+ const PAR=[['tens',0,100,50],['stiff',0,100,20],['loss',.01,10,.8],['hiloss',0,100,40],['rattle',0,100,0],['gap',0,100,30],['sx',0,100,30],['sy',0,100,40],
+  ['px',0,100,70],['py',0,100,60],['hard',0,100,50],['bpres',0,100,50],['bspd',0,100,50],['noise',-90,0,-90],['pwid',0,100,50],['voices',1,4,2],
+  ['tune',-36,36,0],['fine',-100,100,0],['knote',0,127,48],['mix',0,100,100],['gain',-24,12,0]];
+ const clampd=(v,lo,hi)=>v<lo?lo:(v>hi?hi:v),lround=x=>x<0?-Math.round(-x):Math.round(x);
+ /* exp and cos of our own (plain arithmetic, the same bits in every browser, node and 421Thalamus; correct to about 1e-15) */
+ const LN2H=0.6931471803691238,LN2L=1.9082149292705877e-10,IL2=1.4426950408889634;
+ const kexp=x=>{if(x<-700)return 0;if(x>700)x=700;const k=Math.floor(x*IL2+.5),r=x-k*LN2H-k*LN2L;let p=1;for(let i=17;i>=1;i--)p=1+r*p/i;let s=1;if(k>0)for(let i=0;i<k;i++)s*=2;else for(let i=0;i<-k;i++)s*=.5;return p*s};
+ const kcos=x=>{const t=2*kPi,k=Math.floor(x/t+.5),r=x-k*t,r2=r*r;let p=1;for(let i=30;i>=2;i-=2)p=1-r2*p/(i*(i-1));return p};
+ const kpow10=x=>kexp(x*2.302585092994046),kpow2=x=>kexp(x*0.6931471805599453);
+ const softLimit=(x,knee,ceil)=>{const a=Math.abs(x);if(a<=knee)return x;const room=ceil-knee,over=a-knee,y=knee+room*over/(over+room);return x<0?-y:y};
+ /* xorshift32: the same numbers as latt_core.h's Rng */
+ class Rng{constructor(){this.s=0x9E3779B9}seed(x){this.s=(x>>>0)||0x9E3779B9}
+  next(){let x=this.s;x=(x^(x<<13))>>>0;x=(x^(x>>>17))>>>0;x=(x^(x<<5))>>>0;this.s=x;return x}
+  uni(){return this.next()/4294967296}white(){return this.next()/2147483648-1}}
+ class Voice{constructor(){this.on=false;this.held=false;this.note=60;this.born=0;this.vel=1;this.fade=0;this.fadeN=1;
+   this.ua=new Float64Array(kMaxP);this.ub=new Float64Array(kMaxP);this.la=new Float64Array(kMaxP);this.lb=new Float64Array(kMaxP);this.cur=0;
+   this.l2=0;this.m2=0;this.sa=1;this.a0=0;this.s1=0;this.inv=1;this.c1=1;this.fN=0;this.oN=0;this.hz=0;this.cap=0;
+   this.eK=0;this.eW=0;this.eA=0;this.eLp=0;this.bEnv=0;this.nEnv=0;this.sz=0;this.hpL=0;this.pk=0;this.quiet=0;this.hits=0}}
+ class Engine{
+  constructor(sr){this.sr=sr;this.vals={};for(const q of PAR)this.vals[q[0]]=q[3];this.grA=1;this.shA=0;this.edA=0;this.rtA=0;this.exA=0;this.moA=0;
+   this.nb=new Int32Array(4*kMaxP);this.deg=new Float64Array(kMaxP);this.gx=new Int32Array(kMaxP);this.gy=new Int32Array(kMaxP);this.map=new Int32Array(48*48);
+   this.rp=new Int32Array(kMaxP);this.rg=new Float64Array(kMaxP);this.sp=new Int32Array(5);this.sw=new Float64Array(5);
+   this.v=[];for(let i=0;i<kV;i++)this.v.push(new Voice());this.drV=new Float32Array(kDrN);this.rng=new Rng();this.gKey=-1;this.rKey=-1;this.reset()}
+  reset(){for(let i=0;i<kV;i++)this.v[i]=new Voice();this.dcL=this.dcR=0;this.rng.seed(0x1A771CE5);this.count=0;this.blk=0;this.dirty=true;this.repN=0;this.pm=1;this.pmU=1;this.had=0;this.drSeq=0;
+   this.inBuf=new Float64Array(8192);this.inW=0;this.inR=0;this.gKey=-1;this.rKey=-1;this.readAll()}
+  /* the project's settings: numbers clamped to the knob's range, switches by name */
+  set(P){if(!P)return;for(const q of PAR){const x=P[q[0]];if(typeof x==='number'&&Number.isFinite(x))this.vals[q[0]]=clampd(x,q[1],q[2]);else if(typeof x==='boolean')this.vals[q[0]]=clampd(x?1:0,q[1],q[2])}
+   const S=(k,L)=>{const x=P[k];if(typeof x==='string')return L.indexOf(x);if(typeof x==='number'&&Number.isFinite(x))return clampd(Math.floor(x),0,L.length-1);return-1};
+   let i;if((i=S('grid',GRIDS))>=0)this.grA=i;if((i=S('gshape',SHAPES))>=0)this.shA=i;if((i=S('edge',EDGES))>=0)this.edA=i;if((i=S('rtype',RTYPES))>=0)this.rtA=i;
+   if((i=S('exc',EXCS))>=0)this.exA=i;if((i=S('mode',MODES))>=0)this.moA=i;if(typeof P.knote==='string'&&(i=NOTES.indexOf(P.knote))>=0)this.vals.knote=i;
+   this.dirty=true}
+  p(k){return this.vals[k]}
+  /* the grid: active points, their 4 neighbours (missing ones point at the zero slot n), and the spring count (a fixed edge counts) */
+  geometry(){const sh=this.sh,N=GSIDE[this.gr],ed=this.ed;let C=N,R=N;if(sh===3){C=2*N;R=1}else if(sh===1){R=N/2}
+   this.C=C;this.R=R;let n=0;
+   for(let y=0;y<R;y++)for(let x=0;x<C;x++){const dx=x+.5-C/2,dy=y+.5-R/2,ok=sh!==2||dx*dx+dy*dy<=(C/2)*(C/2);this.map[y*C+x]=ok?n:-1;if(ok){this.gx[n]=x;this.gy[n]=y;n++}}
+   this.n=n;const dn=sh===3?2:4,DX=[-1,1,0,0],DY=[0,0,-1,1];
+   for(let i=0;i<n;i++){const x=this.gx[i],y=this.gy[i];let d=0;
+    for(let k=0;k<4;k++){let j=n;if(k<dn){const xx=x+DX[k],yy=y+DY[k];if(xx>=0&&xx<C&&yy>=0&&yy<R&&this.map[yy*C+xx]>=0){j=this.map[yy*C+xx];d+=1}
+      else if(ed===0||(ed===2&&x<C/2&&(DX[k]===-1||sh===2)))d+=1}
+     this.nb[4*i+k]=j}
+    this.deg[i]=d}
+   this.D1=DT[sh][this.gr][ed][0];this.Dm=DT[sh][this.gr][ed][1];
+   for(const v of this.v){for(let i=0;i<kMaxP;i++){v.ua[i]=v.ub[i]=v.la[i]=v.lb[i]=0}}}
+  /* the nearest active point to (fx, fy) in 0..1 */
+  near(fx,fy){const C=this.C,R=this.R,x=lround(fx*(C-1)),y=lround(fy*(R-1));if(this.map[y*C+x]>=0)return this.map[y*C+x];
+   let b=0,bd=1e30;for(let i=0;i<this.n;i++){const dx=this.gx[i]-x,dy=this.gy[i]-y,d=dx*dx+dy*dy;if(d<bd){bd=d;b=i}}return b}
+  /* the rattling points: a fixed shuffle, the first Rattle share of the points; Chain gives each link its own gap */
+  rattlers(){const n=this.n,r=new Rng();r.seed(0xC0111DE5);for(let i=0;i<n;i++)this.rp[i]=i;
+   for(let i=n-1;i>0;i--){const j=r.next()%(i+1),t=this.rp[i];this.rp[i]=this.rp[j];this.rp[j]=t}
+   this.nr=lround(this.rattle*.5*n);for(let i=0;i<n;i++)this.rg[i]=this.rt===3?.5+r.uni():1}
+  readAll(){const sr=this.sr,p=k=>this.vals[k];
+   this.gr=this.grA;this.sh=this.shA;this.ed=this.edA;this.rt=this.rtA;this.ex=this.exA;this.mo=this.moA;if(this.mo===1)this.ex=3;
+   const gk=this.gr*100+this.sh*10+this.ed;if(gk!==this.gKey){this.gKey=gk;this.geometry();this.rKey=-1}
+   this.tens=p('tens');this.stiff=p('stiff')/100;this.loss=p('loss');this.hiloss=p('hiloss')/100;this.rattle=p('rattle')/100;this.gap=p('gap')/100;
+   this.hard=p('hard');this.bpres=p('bpres')/100;this.bspd=p('bspd')/100;this.ng=p('noise')>-89.5?kpow10(p('noise')/20):0;this.pwid=p('pwid')/100;
+   this.tune=p('tune');this.fine=p('fine');this.knote=lround(p('knote'));this.mix=p('mix')/100;this.gain=kpow10(p('gain')/20);
+   const rk=this.gKey*1000+lround(this.rattle*200)+this.rt*500000;if(rk!==this.rKey){this.rKey=rk;this.rattlers()}
+   this.gTh=.03+this.gap*Math.sqrt(this.gap);
+   this.si=this.near(p('sx')/100,p('sy')/100);
+   /* the strike's neighbours share the force more with a soft mallet */
+   const s=this.si,soft=.5*(1-this.hard/100);this.sp[0]=s;this.sw[0]=1;let ns=1;for(let k=0;k<4;k++){const j=this.nb[4*s+k];if(j<this.n){this.sp[ns]=j;this.sw[ns]=soft;ns++}}this.ns=ns;
+   let ws=0;for(let k=0;k<ns;k++)ws+=this.sw[k];for(let k=0;k<ns;k++)this.sw[k]/=ws;
+   const pw=this.pwid*.3,ppx=p('px')/100,ppy=p('py')/100;this.pL=this.near(clampd(ppx-pw,0,1),ppy);this.pR=this.near(clampd(ppx+pw,0,1),ppy);
+   this.aHp=1-kexp(-2*kPi*2500/sr);this.szD=kexp(-1/(.004*sr));
+   this.bAi=1/(.02*sr);this.bRc=kexp(-1/(.03*sr));this.nAi=1/(.01*sr);this.nRc=kexp(-1/(.05*sr))}
+  noteHz(n){return 440*kpow2((n-69+this.tune+this.fine/100)/12)*kpow2((this.tens-50)/50)}
+  /* the per-note part: tension and stiffness from the note, the stability limit, the force and output scales */
+  design(v){const sr=this.sr,D1=this.D1,Dm=this.Dm;let f=this.noteHz(v.note)*this.pm;if(f>.2*sr)f=.2*sr;
+   /* losses: the lowest mode dies in Decay, the highest High damping times faster (s1 is the frequency-dependent part, kept stable) */
+   const g1=6.907755/(this.loss*sr),gm=g1*kpow10(3*this.hiloss);let s1=2*(gm-g1)/(Dm-D1);if(s1>.4/Dm)s1=.4/Dm;let s0=g1-.5*s1*D1;if(s0<0)s0=0;
+   const As1=s1*D1,w0=2*kPi*f/sr,q=Math.sqrt((1+s0)*(1-s0-As1));
+   const A1=2-As1-2*kcos(w0)*q,a0=this.ed===1?.01*A1:0,Ap=A1-a0,sg=8*this.stiff*this.stiff*D1/Dm;
+   let l2=Ap/(D1*(1+sg)),m2=l2*sg/D1;const top=l2*Dm+m2*Dm*Dm,room=kBudget-a0-2*s1*Dm;v.cap=0;
+   if(top>room){const c=room/top;l2*=c;m2*=c;v.cap=1}
+   const Ae=a0+l2*D1+m2*D1*D1,cw=clampd((2-Ae-As1)/(2*q),-1,1);v.hz=Math.acos(cw)*sr/(2*kPi);
+   v.l2=l2;v.m2=m2;v.a0=a0;v.s1=s1;v.inv=1/(1+s0);v.c1=1-s0;
+   const sa=Math.sqrt(Ae);v.sa=sa;v.fN=sa*GN[this.sh][this.gr];v.oN=.2/sa}
+  start(v,note,vel){v.on=true;v.held=true;v.note=note;v.vel=vel;v.born=this.count;v.fade=0;v.pk=0;v.quiet=0;v.sz=0;v.hits=0;
+   this.design(v);
+   const h=clampd(this.hard+(vel-.7)*40,0,100);let W=lround(this.sr*(4e-4+6e-3*(1-h/100)*(1-h/100)));if(W<2)W=2;
+   v.eK=0;v.eW=this.ex===0?W:this.ex===1?lround(.003*this.sr):0;v.eA=(.3+.7*vel);v.eLp=0;v.bEnv=0;v.nEnv=0}
+  noteOn(pitch,vel){this.update();if(!(vel>0)){this.noteOff(pitch);return}if(this.mo===1)return;
+   const poly=lround(clampd(this.p('voices'),1,4));let live=0,slot=null;
+   for(const v of this.v)if(v.on&&v.fade===0)live++;
+   if(live>=poly){let old=null;for(const v of this.v)if(v.on&&v.fade===0&&(!old||v.born<old.born))old=v;if(old)old.fade=old.fadeN=Math.max(1,Math.trunc(.003*this.sr))}
+   for(const v of this.v)if(!v.on){slot=v;break}
+   if(!slot)for(const v of this.v)if(!slot||(v.fade>0&&(slot.fade===0||v.fade<slot.fade)))slot=v;
+   for(let i=0;i<kMaxP;i++){slot.ua[i]=slot.ub[i]=slot.la[i]=slot.lb[i]=0}slot.cur=0;
+   this.start(slot,pitch,vel)}
+  noteOff(pitch){this.update();if(this.mo===1)return;for(const v of this.v)if(v.on&&v.held&&v.note===pitch)v.held=false}
+  allOff(){for(const v of this.v)if(v.on){v.held=false;v.fade=v.fadeN=Math.max(1,Math.trunc(.003*this.sr))}}
+  update(){if(!this.dirty)return;this.dirty=false;const og=this.gKey,om=this.mo;this.readAll();
+   if(this.gKey!==og||this.mo!==om){for(const v of this.v)v.on=false;return}
+   for(const v of this.v)if(v.on)this.design(v)}
+  blockStart(){this.update();
+   if(this.mo===1&&!this.v[0].on){const v=this.v[0];for(let i=0;i<kMaxP;i++){v.ua[i]=v.ub[i]=v.la[i]=v.lb[i]=0}v.cur=0;this.start(v,this.knote,1)}
+   /* 421Thalamus: pm = the pitch wheel and vibrato (Instrument::pitchMod); the web engine has none, 1 */
+   const pmc=this.pm!==this.pmU;if(pmc)for(const v of this.v)if(v.on)this.design(v);this.pmU=this.pm}
+  /* one sample of one voice: the force at the strike, the grid step, the collisions, the two pick-ups */
+  tick(v,inx,o){const n=this.n,nb=this.nb,deg=this.deg,u=v.cur?v.ub:v.ua,up=v.cur?v.ua:v.ub,Lc=v.cur?v.lb:v.la,Lp=v.cur?v.la:v.lb;
+   let F=0;const ex=this.ex,si=this.si;
+   if(v.eK<v.eW){if(ex===0)F=(1-kcos(2*kPi*v.eK/v.eW))*v.eA*.5;else{v.eLp+=(.15+.8*this.hard/100)*(this.rng.white()-v.eLp);F=v.eLp*v.eA*2}v.eK++}
+   if(ex===2){if(v.held){v.bEnv+=this.bAi;if(v.bEnv>1)v.bEnv=1}else v.bEnv*=this.bRc;
+    if(v.bEnv>1e-6){const dv=(.05+this.bspd)*v.bEnv-(u[si]-up[si])/v.sa;F+=(.05+.95*this.bpres)*v.bEnv*2*dv*.07/(.0049+dv*dv)*5}}
+   else if(ex===3)F+=inx*2;
+   if(this.ng>0){if(v.held){v.nEnv+=this.nAi;if(v.nEnv>1)v.nEnv=1}else v.nEnv*=this.nRc;if(v.nEnv>1e-6)F+=this.rng.white()*this.ng*v.nEnv*.5}
+   u[n]=0;Lc[n]=0;
+   for(let i=0;i<n;i++){const b=4*i;Lc[i]=deg[i]*u[i]-u[nb[b]]-u[nb[b+1]]-u[nb[b+2]]-u[nb[b+3]]}
+   const l2=v.l2,m2=v.m2,a0=v.a0,s1=v.s1,inv=v.inv,c1=v.c1;
+   /* the step (positions past +-8 are held there: never a blow-up) */
+   if(m2>0){for(let i=0;i<n;i++){const b=4*i,x=u[i],lc=Lc[i],mm=deg[i]*lc-Lc[nb[b]]-Lc[nb[b+1]]-Lc[nb[b+2]]-Lc[nb[b+3]];let y=(2*x-c1*up[i]-a0*x-l2*lc-m2*mm-s1*(lc-Lp[i]))*inv;if(y>8)y=8;else if(y<-8)y=-8;up[i]=y}}
+   else for(let i=0;i<n;i++){const x=u[i],lc=Lc[i];let y=(2*x-c1*up[i]-a0*x-l2*lc-s1*(lc-Lp[i]))*inv;if(y>8)y=8;else if(y<-8)y=-8;up[i]=y}
+   if(F!==0){const g=F*v.fN*inv;for(let k=0;k<this.ns;k++){const j=this.sp[k];let y=up[j]+g*this.sw[k];if(y>8)y=8;else if(y<-8)y=-8;up[j]=y}if(this.ed===1){const z=g/n;for(let i=0;i<n;i++)up[i]-=z}}
+   /* the collisions: up is the new position now */
+   const nr=this.nr;let sz=0;
+   if(nr>0){const rt=this.rt,th=this.gTh;
+    for(let k=0;k<nr;k++){const i=this.rp[k],x=up[i],g=th*this.rg[i];
+     if(rt===0||rt===2){if(x<-g){const q=-g-x;up[i]=-g+(rt===0?.2:.6)*q;if(rt===0)sz+=q;v.hits++}}
+     else{const a=Math.abs(x);if(a>g){const q=a-g,s=x<0?-1:1;up[i]=s*(g-(rt===1?.5:.3)*q);sz+=(rt===1?.3:.6)*q;v.hits++}}}}
+   v.sz=v.sz*this.szD+sz;let hs=0;if(v.sz>1e-7){const w=this.rng.white();v.hpL+=this.aHp*(w-v.hpL);hs=(w-v.hpL)*v.sz*.3}
+   const oN=v.oN,yl=(up[this.pL]-u[this.pL])*oN+hs,yr=(up[this.pR]-u[this.pR])*oN+hs;
+   v.cur^=1;
+   const pa=Math.abs(yl)+Math.abs(yr);if(pa>v.pk)v.pk=pa;
+   let g=this.gain;if(v.fade>0){g*=v.fade/v.fadeN;if(--v.fade===0){v.on=false;return}}
+   o[0]+=g*yl;o[1]+=g*yr}
+  render(L,R,n,inp,o0){o0=o0|0;const o=this.o2||(this.o2=new Float64Array(2));
+   if(inp)for(let i=0;i<n;i++){this.inBuf[this.inW&8191]=inp[i];this.inW++}
+   for(let i=0;i<n;i++){if(this.blk===0)this.blockStart();
+    let inx=0;if(this.ex===3&&this.inR<this.inW){inx=this.inBuf[this.inR&8191];this.inR++}
+    o[0]=0;o[1]=0;for(let k=0;k<kV;k++)if(this.v[k].on)this.tick(this.v[k],inx,o);
+    this.dcL+=.0005*(o[0]-this.dcL);this.dcR+=.0005*(o[1]-this.dcR);let yl=o[0]-this.dcL,yr=o[1]-this.dcR;
+    if(!Number.isFinite(yl)||!Number.isFinite(yr)){this.emergency();yl=yr=0}
+    if(this.mo===1){yl=inx+this.mix*(yl-inx);yr=inx+this.mix*(yr-inx)}
+    L[o0+i]=softLimit(yl,.9,1);R[o0+i]=softLimit(yr,.9,1);this.count++;
+    if(++this.blk===kBlk){this.blk=0;this.blockEnd()}}}
+  input(x,n){for(let i=0;i<n;i++){this.inBuf[this.inW&8191]=x[i];this.inW++}}
+  blockEnd(){for(const v of this.v){if(!v.on)continue;
+    const exciting=v.eK<v.eW||(this.ex===2&&v.bEnv>1e-6)||(this.ng>0&&v.nEnv>1e-6)||this.mo===1;
+    if(v.pk<1e-6)v.quiet+=kBlk;else v.quiet=0;v.pk=0;if(!exciting&&v.quiet>4096)v.on=false}
+   this.repN+=kBlk;if(this.repN>=this.sr/30){this.repN=0;let n=0;for(const v of this.v)if(v.on)n++;if(n||this.had){this.had=n?1:0;this.report()}}}
+  /* the display report (64 numbers): [0] voices, [1] newest Hz, [2] shape, [3] cols, [4] rows, [5] lowered (1), [6] rattle hits,
+     [7] exciting, [8..56] 7 x 7 heights of the newest voice (-9: outside a round grid), [57] its largest height, [58..63] 0 */
+  report(){let nv=null,n=0;for(const v of this.v)if(v.on){n++;if(!nv||v.born>nv.born)nv=v}
+   const d=this.drV;d.fill(0);d[0]=n;d[2]=this.sh;d[3]=this.C;d[4]=this.R;
+   if(nv){d[1]=nv.hz;d[5]=nv.cap;d[6]=nv.hits;d[7]=nv.eK<nv.eW||nv.bEnv>.01||this.mo===1?1:0;nv.hits=0;const u=nv.cur?nv.ub:nv.ua;let mx=0;
+    for(let j=0;j<7;j++)for(let i=0;i<7;i++){let k;if(this.R===1){const x=lround((j*7+i)*(this.C-1)/48);k=this.map[x]}else{const x=lround(i*(this.C-1)/6),y=lround(j*(this.R-1)/6);k=this.map[y*this.C+x]}
+     const h=k>=0?u[k]:-9;d[8+j*7+i]=h;if(k>=0&&Math.abs(h)>mx)mx=Math.abs(h)}
+    d[57]=mx}
+   this.drSeq++}
+  emergency(){for(const v of this.v){for(let i=0;i<kMaxP;i++){v.ua[i]=v.ub[i]=v.la[i]=v.lb[i]=0}v.sz=0}this.dcL=this.dcR=0}
+  quiet(){for(const v of this.v)v.on=false;this.dcL=this.dcR=0}
+  voices(){let n=0;for(const v of this.v)if(v.on)n++;return n}
+  wantsInput(){return this.ex===3||this.exA===3||this.moA===1}}
+ return{Engine,kexp,kcos,PAR,GRIDS,SHAPES,EDGES,RTYPES,EXCS,MODES,NOTES}}
+/* end latCore */
+/* ---------- Lattice: the page side ---------- */
+const LATC=latCore();
+const LATP={tens:[0,100,50,'%'],stiff:[0,100,20,'%'],loss:[.01,10,.8,'ph:s',1],hiloss:[0,100,40,'%'],rattle:[0,100,0,'%'],gap:[0,100,30,'%'],
+  sx:[0,100,30,'%'],sy:[0,100,40,'%'],px:[0,100,70,'%'],py:[0,100,60,'%'],hard:[0,100,50,'%'],bpres:[0,100,50,'%'],bspd:[0,100,50,'%'],noise:[-90,0,-90,'ph:off'],
+  pwid:[0,100,50,'%'],voices:[1,4,2,'n'],tune:[-36,36,0,'st'],fine:[-100,100,0,'ct'],mix:[0,100,100,'%'],gain:[-24,12,0,'dB']};
+const LATL={tens:'Tension',stiff:'Stiffness',loss:'Decay',hiloss:'High damping',rattle:'Rattle',gap:'Gap',sx:'Strike x',sy:'Strike y',px:'Pick-up x',py:'Pick-up y',
+  hard:'Hardness',bpres:'Pressure',bspd:'Bow speed',noise:'Noise',pwid:'Width',voices:'Voices',tune:'Tune',fine:'Fine',mix:'Mix',gain:'Volume'};
+const LATT={tens:'Tension: how tight the surface is pulled. 50 rings at the note you play; tighter rings higher (an octave up at 100), slacker lower (an octave down at 0).',
+  stiff:'Stiffness: from a soft skin (0) to a stiff metal plate (100). Stiffer spreads the higher tones apart, like a bell or a sheet of steel.',
+  loss:'Decay: how long the lowest tone rings, in seconds.',hiloss:'High damping: how much sooner the high tones die than the low ones. Left is glass or steel, right is felt or a damped skin.',
+  rattle:'Rattle: how many points of the surface hit something when they swing too far: snare wires, a loose plate, a sitar bridge or a chain.',
+  gap:'Gap: how far a point can swing before it hits. Small is a tight buzz on every hit, large only rattles on hard hits.',
+  rtype:'Rattle type: Snare wires (a sizzle under the skin), Loose plate (the surface knocks on both sides), Sitar buzz (a bridge under one side) or Chain (loose links of different lengths).',
+  grid:'Grid: how many masses make the surface. More is finer and brighter, and costs more: 12 x 12 is the default, 24 x 24 is about 4 times the work.',
+  gshape:'Shape: a Square, a Rectangle 2:1, a round skin (Circle) or one row of masses (String, 1D).',
+  edge:'Edge: Fixed holds the rim (a drum head), Free lets it swing (a plate hanging on a string), Clamped one side holds only the left side (a ruler on a table).',
+  sx:'Strike x: where it is hit, from left to right.',sy:'Strike y: where it is hit, from front to back. The middle brings out the lowest tone, the rim the higher ones.',
+  px:'Pick-up x: where you listen, from left to right.',py:'Pick-up y: where you listen, from front to back.',pwid:'Width: the left and right pick-ups move apart for a wider sound.',
+  exc:'Exciter: a Mallet hit, a Pluck, a Bow drawn over the surface, or the sound coming in (Audio, effect mode).',hard:'Hardness: a soft mallet (dark, round) to a hard one (a bright click).',
+  bpres:'Pressure: how hard the bow presses (Bow only).',bspd:'Bow speed: how fast the bow moves (Bow only).',noise:'Noise: a breath of noise that excites the surface while the key is held; -90 dB is off.',
+  voices:'Voices: how many notes can ring at once (1 to 4). Each is a whole surface, so fewer is lighter. The oldest fades out in 3 ms.',
+  tune:'Tune: transposes in semitones.',fine:'Fine: tunes in cents (hundredths of a semitone).',mix:'Mix: how much of the ringing surface you hear against the dry sound.',gain:'Volume: the output level.',
+  knote:'Note: the note the surface is tuned to in effect mode.',mode:'Mode: Instrument plays from notes; Effect rings the surface with the sound on this track.'};
+/* the display: the surface seen at a slant, its 7 x 7 heights from the report (the newest voice) or still; the strike point, the two
+   pick-ups, the edge (solid: fixed, dashed: free, a bar: clamped) and the rattle under it, lit when it hits. Painted only when a knob or
+   the report changed (phiTick / phyDraw). */
+function latPaint(g,w,h,f,v,sc){const p=f.p||{},L=window.LOOK||{},T=L.tm||{},ink=T.inkD||L.ink||'#ececf1',mut=L.mut||'#9f9fab',un=L.unit||'#e8a255',hi='#ffd68a',PI=Math.PI;
+  vbg(g,w,h,T.display||'#07080c');const live=!!(v&&v[0]>=1),sh=Math.max(0,LATC.SHAPES.indexOf(p.gshape||'Square')),ed=Math.max(0,LATC.EDGES.indexOf(p.edge||'Fixed')),
+    rt=Math.max(0,LATC.RTYPES.indexOf(p.rtype||'Snare wires')),rat=(+p.rattle||0)/100,gap=(+p.gap||0)/100,hit=live&&v[6]>0,eff=p.mode==='Effect';
+  txt(g,(sh===3?'String':LATC.SHAPES[sh])+' · '+(sh===3?'1 x '+2*(parseInt(p.grid||'12x12',10)||12):(p.grid||'12x12'))+' · '+LATC.EDGES[ed],10,14,ink,10);
+  if(live&&v[1]>0)txt(g,(v[1]<1000?v[1].toFixed(1):Math.round(v[1]))+' Hz',w-10,14,mut,9,'right');else txt(g,eff?'Rings at '+(p.knote||'C3'):(p.exc||'Mallet'),w-10,14,mut,9,'right');
+  /* where the surface sits: a slanted plane (a square seen from the front and above), narrower for 2:1, a line for the string */
+  const top=30,bot=h-(rat>0?34:22),cx=w/2,depth=sh===3?0:Math.min(bot-top-20,(w-60)*.42)*(sh===1?.5:1),wd=Math.min(w-70,(bot-top)*1.9),sk=wd*.22,y0=top+(bot-top-depth)*.55,amp=Math.max(10,(bot-top)*.32);
+  const P=(u,q,z)=>[cx-wd/2+u*wd-sk*(1-q)+sk*.5,y0+q*depth-z*amp];
+  let mx=live?Math.max(1e-6,v[57]):1,lv=live?Math.max(.12,Math.min(1,(20*Math.log10(Math.max(v[57],1e-9))+30)/36)):0;
+  const H=(i,j)=>{if(!live)return 0;const x=v[8+j*7+i];return x<-8?0:x/mx*lv};
+  const inside=()=>true;
+  g.save();g.lineCap='round';g.lineJoin='round';
+  /* the rattle under the surface: wires, a second plate, a bridge or chain links, nearer when the Gap is small */
+  if(rat>0){const yb=bot+6-gap*8,a=.35+.5*rat;g.globalAlpha=hit?.95:a;g.strokeStyle=hit?hi:mut;g.fillStyle=hit?hi:mut;g.lineWidth=1;
+    if(rt===0){const n=3+Math.round(rat*7);for(let k=0;k<n;k++){const u=.15+.7*k/Math.max(1,n-1),A=P(u,1,0),B=P(u,0,0);g.beginPath();g.moveTo(A[0],yb+4);g.lineTo(B[0]+8,yb-6);g.stroke()}}
+    else if(rt===1){const A=P(0,1,0),B=P(1,1,0);g.setLineDash([4,3]);g.beginPath();g.moveTo(A[0]+6,yb+2);g.lineTo(B[0]-6,yb+2);g.lineTo(B[0]+sk*.5,yb-8);g.lineTo(A[0]+sk*.5+12,yb-8);g.closePath();g.stroke();g.setLineDash([])}
+    else if(rt===2){const A=P(.08,1,0);g.lineWidth=2.2;g.beginPath();g.moveTo(A[0],yb);g.lineTo(A[0]+wd*.12,yb);g.stroke();g.lineWidth=1;txt(g,'bridge',A[0]+wd*.06,yb+10,mut,8,'center')}
+    else{const n=4+Math.round(rat*8);for(let k=0;k<n;k++){const u=.1+.8*k/Math.max(1,n-1),A=P(u,1,0);g.beginPath();g.ellipse(A[0],yb+(k%2?2:-2),4,2.2,0,0,2*PI);g.stroke()}}
+    g.globalAlpha=1;txt(g,LATC.RTYPES[rt]+(hit?' · rattling':''),10,h-6,hit?hi:mut,8)}
+  /* the surface */
+  const col=live?hi:un;g.strokeStyle=col;g.lineWidth=live?1.4:1.1;
+  if(sh===3){g.globalAlpha=live?.95:.7;g.beginPath();for(let k=0;k<49;k++){const z=live?Math.max(-1,Math.min(1,(v[8+k]||0)/mx*lv)):0,[x,y]=P(k/48,.5,z);k?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+    g.globalAlpha=.8;g.strokeStyle=ink;g.lineWidth=2;for(const u of ed===1?[]:ed===2?[0]:[0,1]){const[x,y]=P(u,.5,0);g.beginPath();g.moveTo(x,y-8);g.lineTo(x,y+8);g.stroke()}}
+  else{
+    /* a round skin: the grid is cut at the rim (points outside it stay still) */
+    if(sh===2){g.save();g.beginPath();for(let k=0;k<=48;k++){const a=k/48*2*PI,[x,y]=P(.5+.5*Math.cos(a),.5+.5*Math.sin(a),Math.sin(a)<0?1.2:0);k?g.lineTo(x,y):g.moveTo(x,y)}g.clip()}
+    for(let j=0;j<7;j++)for(let i=0;i<7;i++){if(!inside(i,j))continue;const z=H(i,j);if(z===null)continue;const A=P(i/6,j/6,z);
+      for(const[di,dj]of[[1,0],[0,1]]){const i2=i+di,j2=j+dj;if(i2>6||j2>6||!inside(i2,j2))continue;const z2=H(i2,j2);if(z2===null)continue;const B=P(i2/6,j2/6,z2);
+        g.globalAlpha=live?.35+.6*Math.min(1,Math.abs(z+z2)):.42;g.beginPath();g.moveTo(A[0],A[1]);g.lineTo(B[0],B[1]);g.stroke()}}
+    if(sh===2)g.restore();
+    /* the edge */
+    g.globalAlpha=.75;g.strokeStyle=ink;g.lineWidth=1.3;if(ed===1)g.setLineDash([3,4]);g.beginPath();
+    if(sh===2){for(let k=0;k<=48;k++){const a=k/48*2*PI,[x,y]=P(.5+.5*Math.cos(a),.5+.5*Math.sin(a),0);k?g.lineTo(x,y):g.moveTo(x,y)}}
+    else{const c=[P(0,0,0),P(1,0,0),P(1,1,0),P(0,1,0)];g.moveTo(c[0][0],c[0][1]);for(const q of c.slice(1))g.lineTo(q[0],q[1]);g.closePath()}
+    g.stroke();g.setLineDash([]);
+    if(ed===2){g.lineWidth=4;g.strokeStyle=mut;g.beginPath();if(sh===2){for(let k=0;k<=16;k++){const a=PI/2+k/16*PI,[x,y]=P(.5+.5*Math.cos(a),.5+.5*Math.sin(a),0);k?g.lineTo(x,y):g.moveTo(x,y)}}else{const A=P(0,0,0),B=P(0,1,0);g.moveTo(A[0],A[1]);g.lineTo(B[0],B[1])}g.stroke()}}
+  /* the strike point and the two pick-ups */
+  const q1=sh===3?.5:(+p.sy||0)/100,q2=sh===3?.5:(+p.py||0)/100,pw=(+p.pwid||0)/100*.3,ppx=(+p.px||0)/100;
+  const S=P((+p.sx||0)/100,q1,0);g.globalAlpha=eff?0:1;g.fillStyle=live&&v[7]?hi:un;g.beginPath();g.arc(S[0],S[1],3.6,0,2*PI);g.fill();
+  if(!eff){g.globalAlpha=.6;g.strokeStyle=g.fillStyle;g.lineWidth=1.4;g.beginPath();g.moveTo(S[0]-9,S[1]-16);g.lineTo(S[0]-2,S[1]-4);g.stroke()}
+  g.globalAlpha=.9;g.strokeStyle=ink;g.lineWidth=1.2;for(const[u,l]of[[Math.max(0,ppx-pw),'L'],[Math.min(1,ppx+pw),'R']]){const[x,y]=P(u,q2,0);g.beginPath();g.arc(x,y,3,0,2*PI);g.stroke();txt(g,l,x,y-6,mut,7,'center')}
+  g.restore();
+  if(live&&v[5]>=1)txt(g,'Note lowered: the grid cannot ring this high',w-10,h-6,hi,8,'right');
+  else if(!live)txt(g,(+p.stiff||0)>60?'Plate':(+p.stiff||0)>25?'Stiff skin':'Skin',w-10,h-6,mut,8,'right')}
+const PHYLT={type:'latt',pfx:'lt',name:'Lattice',cat:'Physical',vw:580,grp:['Physical','#c9b27c'],desc:'A surface of masses on springs: a skin, a plate or a string you hit, pluck or bow, with snare wires, a loose plate, a sitar bridge or a chain that rattle against it',
+  hint:'Shape and Edge set what it is, Rattle what buzzes under it',
+  logo:['#c9b27c','#2a2113','<path d="M8 30l12-14h22l-12 14z" stroke-width="1.8"/><path d="M14 23h22M17 19.5h22M11 26.5h22M15 30l12-14M22 30l12-14M29 30l12-14" stroke-width="1.1"/><path d="M10 37h26" stroke-width="1.6" stroke-dasharray="2 2"/>','LATTICE'],
+  icon:'<path d="M3 17l5-9h13l-5 9z"/><path d="M6 12.5h12M7.5 17l5-9M12 17l5-9"/><path d="M4 21h14" stroke-dasharray="2 2"/>',
+  p:LATP,lab:LATL,init:{grid:'12x12',gshape:'Square',edge:'Fixed',rtype:'Snare wires',exc:'Mallet',mode:'Instrument',knote:'C3'},
+  sel:[['grid','Grid',LATC.GRIDS.map(x=>[x,x.replace('x',' x ')])],['gshape','Shape',LATC.SHAPES],['edge','Edge',LATC.EDGES],['rtype','Rattle type',LATC.RTYPES],
+    ['exc','Exciter',LATC.EXCS],['mode','Mode',LATC.MODES],['knote','Note',PHYK.notes]],
+  gI:[['gain'],[]],
+  sec:[['Surface',['tens','stiff'],['gshape','grid']],['Edge',[],['edge']],['Decay',['loss','hiloss'],[]],['Rattle',['rattle','gap'],['rtype']],
+    ['Exciter',['hard','bpres','bspd','noise'],['exc']],['Strike',['sx','sy'],[]],['Pick-up',['px','py','pwid'],[]],['Voice',['voices','tune','fine'],[]]],
+  tabs:[['Surface',[['Surface','Edge'],['Decay'],['Rattle']],'What it is: the shape, the grid, how it rings and what rattles under it'],
+    ['Playing',[['Exciter'],['Strike','Pick-up']],'How it is hit and where you listen'],['Voice',[['Voice'],['glob']],'The voices, the tuning and the output']],
+  fold0:[],tip:LATT,short:{},pre:LATPRESETS,defNote:'A square skin hit with a mallet: a clean, short drum tone.',rep:64,
+  key:I=>[I.grid,I.gshape,I.edge,I.rtype,I.rattle,I.gap,I.stiff,I.sx,I.sy,I.px,I.py,I.pwid,I.exc,I.mode,I.knote].join(','),paint:latPaint};
+/* the effect (phyReg: a track effect, Mode Effect, Exciter Audio) has its own short panel: no strike, exciter or voices; the instrument
+   (phiReg) has the whole panel with tabs. PHY.reg.latt is the effect's entry (its panel reads it); its key reads an effect or an instrument. */
+try{if(typeof ND==='function'&&!FXDEF.latt){const R=PHYLT,eff=R.pre.filter(q=>q.values.mode==='Effect'),EK=['tens','stiff','loss','hiloss','rattle','gap','px','py','pwid','mix','gain'],ep={};for(const k of EK)ep[k]=LATP[k];
+  phyReg(Object.assign({},R,{p:ep,init:Object.assign({},R.init,{mode:'Effect',exc:'Audio'}),pre:eff,defNote:'Rings the sound on this track through a square skin: a plain starting point.',
+    sel:R.sel.filter(s=>!['mode','exc'].includes(s[0])),glob:[['mix','gain'],['knote']],
+    sec:[['Surface',['tens','stiff'],['gshape','grid']],['Edge',[],['edge']],['Decay',['loss','hiloss'],[]],['Rattle',['rattle','gap'],['rtype']],['Pick-up',['px','py','pwid'],[]]],fold0:[],
+    key:x=>{const q=x&&x.type&&x.p?x.p:(x||{});return R.key(q)+'|'+q.mix},paint:R.paint}))}
+  if(typeof phiReg==='function')phiReg(Object.assign({},PHYLT,{sel:PHYLT.sel.filter(s=>s[0]!=='mode'&&s[0]!=='knote').map(s=>s[0]==='exc'?['exc','Exciter',['Mallet','Pluck','Bow']]:s)}));
+  if(!PHY.reg.latt)PHY.reg.latt=PHYLT}
+catch(e){console.warn('Fortuan Lattice',e)}
+/* the worklets: 'al-latt' plays notes (the pooled voice engine's messages, as al-mlth: {P,id,sw}, {n:[[when,dur,hz,vel,id,tag,pitch]]},
+   {off:[tag,fast]}, {x}, {live}, {die}); 'al-latt-fx' is the effect (Mode Effect: the input rings the surface at Note). Both skip the
+   maths once nothing has sounded for 0.25 s (the effect: 3 s of silent input), so an idle Lattice costs nothing. With {live} they post
+   the display report (the same 64 numbers as 421Thalamus's) whenever the core makes a new one (30 a second while it rings). */
+function latProc(){const C=latCore(),SR=sampleRate;
+ class Latt extends AudioWorkletProcessor{
+  constructor(o){super();this.e=new C.Engine(SR);this.pp=new Map();this.pid=-1;this.pend=[];this.tg=new Map();this.live=0;this.dead=0;this.q=0;this.ds=0;this.zz=new Float32Array(128);
+   this.port.onmessage=e=>this.apply(e.data);const po=(o&&o.processorOptions)||{};for(const d of(po.msgs||[]))this.apply(d)}
+  apply(d){if(!d)return;
+   if(d.P){this.pp.set(d.id,d.P);if(this.pp.size>64)this.pp.delete(this.pp.keys().next().value);if(d.sw||this.pid<0){this.e.set(d.P);this.pid=d.id}}
+   if(d.n)for(const q of d.n){const s=Math.round(q[0]*SR),p=Math.round(q[6]!=null?q[6]:69+12*Math.log2(q[2]/440)),tg=q[5]||0;
+    this.pend.push([s,1,p,q[3],tg,q[4]]);this.pend.push([s+Math.max(1,Math.round(q[1]*SR)),0,p,0,tg,0])}
+   if(d.off){const tg=d.off[0];let on=false;for(let k=this.pend.length-1;k>=0;k--){const x=this.pend[k];if(x[4]===tg){if(x[1]===1)on=true;this.pend.splice(k,1)}}
+    if(!on&&this.tg.has(tg)){this.e.noteOff(this.tg.get(tg));this.tg.delete(tg)}}
+   if(d.x){this.pend.length=0;this.tg.clear();this.e.allOff()}
+   if(d.live)this.live=1;if(d.die){this.dead=1;this.pend.length=0}}
+  fire(x){if(x[1]){if(x[5]!==this.pid&&this.pp.has(x[5])){this.e.set(this.pp.get(x[5]));this.pid=x[5]}if(x[4])this.tg.set(x[4],x[2]);this.e.noteOn(x[2],x[3])}
+   else{if(x[4])this.tg.delete(x[4]);this.e.noteOff(x[2])}}
+  process(ins,outs){const out=outs[0],L=out[0],R=out[1]||(this.zz.length>=L.length?this.zz:(this.zz=new Float32Array(L.length))),N=L.length,f0=currentFrame,e=this.e;if(this.dead)return true;
+   let due=null;const pd=this.pend;if(pd.length){for(let k=pd.length-1;k>=0;k--)if(pd[k][0]<f0+N){(due||(due=[])).push(pd[k]);pd.splice(k,1)}if(due&&due.length>1)due.sort((a,b)=>a[0]-b[0]||a[1]-b[1])}
+   if(!due&&this.q>SR*.25){L.fill(0);R.fill(0);return true}
+   let done=0;if(due)for(const x of due){const off=Math.max(0,Math.min(N,x[0]-f0));if(off>done){e.render(L,R,off-done,null,done);done=off}this.fire(x)}
+   if(done<N)e.render(L,R,N-done,null,done);
+   const nv=e.voices();if(nv||due)this.q=0;else{let pk=0;for(let i=0;i<N;i++){const a=Math.abs(L[i])+Math.abs(R[i]);if(a>pk)pk=a}if(pk<1e-7){this.q+=N;if(this.q>SR*.25)e.quiet()}else this.q=0}
+   if(this.live&&e.drSeq!==this.ds){this.ds=e.drSeq;this.port.postMessage({fr:new Float32Array(e.drV)})}
+   return true}}
+ registerProcessor('al-latt',Latt);
+ class LattFx extends AudioWorkletProcessor{
+  constructor(o){super();this.e=new C.Engine(SR);const po=(o&&o.processorOptions)||{};this.set(po.p);this.m=new Float32Array(128);this.q=0;this.ds=0;
+   this.port.onmessage=e=>{const d=e.data||{};if(d.p)this.set(d.p)}}
+  set(p){this.e.set(Object.assign({},p||{},{mode:'Effect',exc:'Audio'}))}
+  process(ins,outs){const i=ins[0]||[],o=outs[0];if(!o||!o[0])return true;const N=o[0].length,L=o[0],R=o[1]||o[0];if(this.m.length<N)this.m=new Float32Array(N);const m=this.m,a=i[0],b=i[1]||i[0];
+   let sil=true;if(a){for(let k=0;k<N;k++){const v=(a[k]+b[k])*.5;m[k]=v;if(v!==0)sil=false}}else m.fill(0,0,N);
+   if(sil){this.q+=N;if(this.q>SR*3){if(this.q-N<=SR*3)this.e.quiet();L.fill(0);if(R!==L)R.fill(0);return true}}else this.q=0;
+   this.e.input(m,N);this.e.render(L,R,N,null,0);
+   if(this.e.drSeq!==this.ds){this.ds=this.e.drSeq;this.port.postMessage({fr:new Float32Array(this.e.drV)})}
+   return true}}
+ registerProcessor('al-latt-fx',LattFx)}
+function latWL(){return '\n/* ===== task LTC: Lattice in the web engine (latt_core.h line for line) ===== */\n'+latCore.toString()+'\n('+latProc.toString()+')();\n'}
+{const _w=sndWL;sndWL=function(){return _w()+latWL()}}
+/* ---------- main thread ---------- */
+/* off switch: UI.latOn=false makes the web engine silent for Lattice (it then plays in 421Thalamus only; the effect lets the sound through) */
+function latOn(){return!(typeof UI==='object'&&UI&&UI.latOn===false)}
+function latOK(I){return!!I&&I.preset==='latt'&&latOn()}
+{const _fi=fweIs;fweIs=function(ty){return ty==='latt'?latOn():_fi(ty)}}
+const LATS=new WeakMap(),LATK=Object.keys(LATP).concat(PHYLT.sel.map(s=>s[0]));
+function latPar(I){const o={};for(const k of LATK){const v=I[k];if(typeof v==='number'||typeof v==='string'||typeof v==='boolean')o[k]=v}o.mode='Instrument';return o}
+function latSendP(st,I,c){const P=latPar(I),sig=JSON.stringify(P);if(sig!==st.sig){st.sig=sig;st.pid=st.nid++;pvSend(st,{P,id:st.pid,sw:c===ctx?1:0})}return st.pid}
+/* the picture: the worklet's report into the same place 421Thalamus's goes */
+function latRep(I,a){try{const t=S.tracks.find(x=>x.inst===I);if(!t)return;const id=String(t.id);if(!a||a.length<64||!(a[0]>=1)){PHYI.st.delete(id);PHYI.last=performance.now();return}
+  const s=PHYI.st.get(id)||{v:new Float32Array(64),seq:0,at:0};s.v.set(a.subarray?a.subarray(0,64):a.slice(0,64));s.seq++;s.at=PHYI.last=performance.now();PHYI.st.set(id,s)}catch(e){}}
+function latPlay(c,I,ch,p,w,dur,v,tag){const key=ch.triv?ch.dest:ch.in,st=pvState(c,key,'al-latt',LATS),id=latSendP(st,I,c);if(!id)return null;
+ if(c===ctx){st.I=I;if(!st.hk){st.hk=1;pvSend(st,{live:1});const hook=n=>{if(st.node)st.node.port.onmessage=e=>{if(e.data&&e.data.fr)latRep(st.I,e.data.fr)};else if(n<200)setTimeout(()=>hook(n+1),50)};hook(0)}}
+ if(!st.nb){st.nb=[];if(c===ctx)queueMicrotask(()=>pvFlush(st))}st.nb.push([w,Math.max(.005,dur),440*Math.pow(2,(p-69)/12),Math.max(0,Math.min(1.5,v)),id,tag||0,p]);
+ if(c===ctx){reg(c,st.stub||(st.stub={stop(){st.nb=null;pvSend(st,{x:1})},onended:null}));if(!ch.triv&&!st.tmo)st.tmo=setTimeout(()=>pvDrop(c,st),Math.max(0,(ch.end-c.currentTime)*1000)+20000)}
+ try{hitMark(c,I,w,p,tag?.3:dur)}catch(e){}return st}
+function latPush(I){if(!ctx)return;const m=LATS.get(ctx);if(!m)return;for(const st of m.values())if(st.I===I)latSendP(st,I,ctx)}
+{const _s=synth0;synth0=function(c,I,dest,p,w,dur,v){if(latOK(I)&&!phyNative()){if(c===ctx||c._wl){if(PVCH&&!CAPTS)latPlay(c,I,PVCH,p,w,dur,v);else latPlay(c,I,{triv:false,dest,in:dest,end:w+dur+9},p,w,dur,v,0)}return}return _s.apply(this,arguments)}}
+{const _v=voiceOn;voiceOn=function(t,p,v){if(t&&latOK(t.inst)&&!(typeof nbLiveOk==='function'&&nbLiveOk(t))&&!phyNative()){ensureCtx();if(ctx.state!=='running')ctx.resume();let N=NODES.get(t.id);if(!N){syncGraph();N=NODES.get(t.id)}if(!N)return null;
+  const tag=PVTAG++,st=latPlay(ctx,t.inst,{triv:true,dest:N.in,in:N.in,end:0},p,ctx.currentTime+.002,3600,v||.85,tag);if(!st)return null;pvFlush(st);return{off(fast){pvSend(st,{off:[tag,fast?1:0]})}}}return _v.apply(this,arguments)}}
+if(typeof OfflineAudioContext!=='undefined'&&!OfflineAudioContext.prototype._lat){const sr0=OfflineAudioContext.prototype.startRendering;OfflineAudioContext.prototype.startRendering=function(){const m=LATS.get(this);if(m)for(const st of m.values())st.fin&&st.fin();return sr0.apply(this,arguments)};OfflineAudioContext.prototype._lat=1}
+try{CHSENG.push(['al-latt',()=>LATS,I=>latOK(I)])}catch(e){}
+/* a knob or choice that moves while a note rings reaches the web engine at once (as 421Thalamus's) */
+try{const _c=changed;changed=function(){const r=_c.apply(this,arguments);try{const t=typeof curT==='function'?curT():null;if(t&&latOK(t.inst))latPush(t.inst)}catch(e){}return r}}catch(e){}
+/* the effect half: the worklet instead of the pass-through, and its report to the picture */
+try{if(FXDEF.latt&&NDN.latt){NDN.latt0=c=>{const g=c.createGain();return{in:g,out:g,set(){}}};NDN.latt=c=>latOn()&&!phyNative()?wk(c,'al-latt-fx'):NDN.latt0(c);
+  const _d=VIZX.latt;VIZX.latt=function(g,w,h,f,X){try{if(X&&X.m&&X.m.fr&&X._ltr!==X.m.fr){X._ltr=X.m.fr;if(!phyFeed(String(f.id),X.m.fr,64,'latt'))PHY.st.delete(String(f.id))}}catch(e){}return _d.apply(this,arguments)}}}catch(e){console.warn('task LTC effect',e)}
+/* the dial boxes (task DBX): Tension is the main dial, Decay and Mix boxed, the rest plain */
+if(typeof DBX!=='undefined'&&DBX.T){DBX.T['i:latt']='tens|loss,gain';DBX.T.latt='tens|loss,mix';DBX.M=null}
+/* words: Lattice plays in the web engine and in 421Thalamus */
+try{if(PRESETS.latt)PRESETS.latt.desc=PHYLT.desc+'. Plays in the web engine and in 421Thalamus.';
+  Object.defineProperty(FXDESC,'latt',{get:()=>PHYLT.desc+'. Plays in the web engine and in 421Thalamus.',enumerable:true,configurable:true})}catch(e){}
+/* ===== end task LTC ===== */
 /* ===== task TPG: Topograph (topo), wave terrain + scanned synthesis: an orbit flies over two morphed landscapes at the note's
    frequency, the height under it is the sound, and the ground ripples like water (push, press, rain). The core is
    native/instruments/topo.cpp line for line (same samples in the web engine and 421Thalamus; check tools/native-lab/tpg_check.py,
