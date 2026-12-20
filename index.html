@@ -9391,7 +9391,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.771',BUILD='20 December 2026';
+const VERSION='1.772',BUILD='20 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -60320,6 +60320,10 @@ function mglHDraw(E,g,clr){const c=MGLH.g,R=g.mh;c.save();c.setTransform(1,0,0,1
  +'html body #hdrclip.mglH #hdrin#hdrin .hdr .zw>.lfpw:not(.pnsG)>.ufsc{opacity:0!important}';document.head.appendChild(st)}
 try{window.MGL_HOOKS={atlas:()=>({on:mglAtOn(),tiles:[...SSE.c.values()].filter(E=>E.ma).length,w:MGLA.cv?MGLA.cv.width:0,h:MGLA.cv?MGLA.cv.height:0}),paint:()=>({painted:MGLP.n,seen:MGLP.all}),hdr:()=>({on:MGLH.on,copies:MGLH.n,w:MGLH.cv?MGLH.cv.width:0,h:MGLH.cv?MGLH.cv.height:0})}}catch(e){}
 /* ===== end of task MGL ===== */
+/* ===== task LRV (Ilja, 20 Dec 2026): the light engine's header room follows the rows' scroll; see lspRoom in the light engine ===== */
+window.LRV_ON=()=>{try{return UI.lrv!==false}catch(e){return true}};
+{const _s=paSet;paSet=function(el,prop){const r=_s.apply(this,arguments);if(prop==='transform'&&el&&el.id==='hdrin'&&window.LRV_HOOKS)try{LRV_HOOKS.scroll()}catch(e){}return r}}
+/* ===== end of task LRV ===== */
 /* ===== task CUL 4 (Ilja, 14 Dec 2026: "let's add some extra culling"): automation playback is not a song edit =====
    paApply (automation moving knobs while playing) called changed(false) on every step. changed() is the song-edit signal: besides the value
    refreshes it also re-fingerprinted the whole song for the Map (mapSchedule -> mapEstimate/mpqHashes/mapHash 30 ms later), rebuilt the
@@ -83972,6 +83976,11 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  [0,90,180,270].forEach((az,i)=>{const m='var(--m),'+lobe((az+270)%360);css+='.lspL .lspG>b:nth-child('+(i+1)+'){background-image:'+tile(az)+';-webkit-mask-image:'+m+';mask-image:'+m+';-webkit-mask-composite:source-in;mask-composite:intersect}'});
  st.textContent=css;document.head.appendChild(st);
  let tA=0,tB=0;const seen=new WeakSet();
+ /* task LRV: the header room's lit window (see lspRoom); LRV_HOOKS.stat() for tests; off switch UI.lrv=false (read through window.LRV_ON, set in the main block) */
+ const LRV={n:{pass:0,rows:0,far:0,scroll:0}},lrvOn=()=>!(typeof window.LRV_ON==='function'&&!window.LRV_ON()),
+  lrvTy=H=>{const m=/translate3d\([^,]*,\s*(-?[\d.]+)px/.exec(H.style.transform||'');return(parseFloat(H.style.top)||0)+(m?+m[1]:0)};
+ window.LRV_HOOKS={stat:()=>Object.assign({},LRV.n),scroll(){const r=ROOMS.find(q=>q.rows);if(!r||!r.el||!r.lrvW||r.hot||!r.lrvK)return;const W=r.lrvW,d=lrvTy(r.el)-W.ty;
+  if(W.v0-d-REACH<W.y0||W.v1-d+REACH>W.y1){LRV.n.scroll++;lspSoon(r)}}};
  window.LSP_HOOKS=Object.assign(window.LSP_HOOKS||{},{material(sel,kind){LSP_MAT.unshift([kind==='glass'?'glass':'matte',sel]);lspDirty()},relief(sel,h){LSP_MAP.unshift([sel,+h||0]);RCV=LSP_MAP.map(m=>m[0]).join(',');lspDirty()},map:()=>LSP_MAP.map(m=>m.slice()),refresh(){lspDirty()},touch(el){/* task OMT: a lamp of one room relights that room only */if(el&&el.nodeType===1&&window.LSP_TOUCH_OLD===true)return;/* task MXF: UI is not reachable in here; the old test threw, so nothing was relit */if(el&&el.nodeType===1&&window.LSP_TOUCH_ALL!==true){const r=ROOMS.find(q=>{const f=document.querySelector(q.sel);return !!f&&f.contains(el)});if(r){lspSoon(r);return}}lspSoon()},roomOf(sel){/* task MXO: a room's settings object (cull) */return ROOMS.find(r=>r.sel===sel)||null},room(o){/* task P1P: a room of another lane (a window of its own) */if(o&&o.sel&&!ROOMS.some(r=>r.sel===o.sel))ROOMS.push(o);lspDirty()}});
  let RCV=LSP_MAP.map(m=>m[0]).join(',');
  /* task LSP 8: is this button lit, and in which colour? Read from its own paint (first colour of its gradient, else its background); kept per button until its class changes */
@@ -84039,8 +84048,17 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   /* task LSP 31: on the tracks every light belongs to one row (the row of its lamp, or of the control it lies on) */
   const RW=room.rows?[...fx.children].filter(e=>e!==lay&&(e.classList.contains('hdr')||e.classList.contains('lhd'))).map(e=>Object.assign(loc(e.getBoundingClientRect()),{el:e})):[],
    rowAt=y=>{let r=-1,d=1e9;for(let i=0;i<RW.length;i++){const q=RW[i];if(y>=q.y&&y<q.y+q.h)return i;const e=Math.min(Math.abs(y-q.y),Math.abs(y-q.y-q.h));if(e<d){d=e;r=i}}return r};
+  /* task LRV (Ilja, 20 Dec 2026): with many tracks the header room relit EVERY row on each pass (82 ms a pass at Heavy in the cloud, the top
+     script cost of the 1.761 Mac bench). Only rows in or near the visible part of the column are worked out now; a far row keeps the lights it
+     has (dropped when the room's layout changed, so nothing stale can show), and scrolling relights once rows come within reach (lrvScroll). */
+  const lrvLay=!!room.flatDirty;let LRF=null;
+  if(room.rows&&lrvOn()&&fx.parentElement){const cl=fx.parentElement.getBoundingClientRect(),v0=(cl.top-oy)/k+sy,v1=(cl.bottom-oy)/k+sy,M=Math.max(REACH*2,v1-v0),y0=v0-M,y1=v1+M;
+   const far=new Set();let a=-1,b=-1;RW.forEach((q,i)=>{if(q.y+q.h<y0||q.y>y1)far.add(q.el);else{if(a<0)a=i;b=i}});
+   room.lrvW={v0,v1,y0,y1,ty:lrvTy(fx)};LRV.n.pass++;LRV.n.rows+=RW.length-far.size;LRV.n.far+=far.size;
+   if(far.size){LRF=far;const key=a+':'+b+':'+RW.length;if(key!==room.lrvK){room.lrvK=key;room.flatDirty=true}}else if(room.lrvK){room.lrvK=null;room.flatDirty=true}}else if(room.rows)room.lrvW=null;
+  const lrvFar=el=>{if(!LRF)return false;const h=el.closest('.hdr,.lhd');return!!h&&LRF.has(h)};
   const Ls=[],out=[];
-  for(const el of els){const pc=el.id==='bLogo'?'':lspPaint(el);if(pc==null)continue;const b=box(el);if(!b)continue;if(pc)b.col='--lspC:'+pc+';';
+  for(const el of els){if(LRF&&lrvFar(el))continue;/* task LRV */const pc=el.id==='bLogo'?'':lspPaint(el);if(pc==null)continue;const b=box(el);if(!b)continue;if(pc)b.col='--lspC:'+pc+';';
    b.frame=el.matches(FRAME);b.pow=b.frame?.3:el.matches(SOFT)?.5:1;if(+el.dataset.lspPow>0)b.pow*=Math.min(1,+el.dataset.lspPow);/* task PPV 17 hook: a smaller, softer lamp */
    /* a lamp can name its own colour and a round bulb in its middle (the sun of the Settings mark) */
    const d=el.dataset;if(+d.lspFar>1)b.far=Math.min(4,+d.lspFar);/* task LVA: a longer throw for a small lamp */if(+d.lspBoost>1)b.pow*=+d.lspBoost;/* task CLF: the clip flash is a much stronger lamp, so its light lands farther */if(d.lspC)b.col='--lspC:'+d.lspC.replace(/[^#\w(),.% ]/g,'')+';';if(+d.lspBulb){const s=+d.lspBulb,cy=d.lspY!=null&&d.lspY!==''?+d.lspY:b.h/2;b.x+=b.w/2-s/2;b.y+=cy-s/2;b.w=b.h=s;b.rad='50%';b.bulb=true}
@@ -84049,7 +84067,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    b.krw=el._krwR||null;b.bot=el.classList.contains('krwLo');/* task KRE 2: the figures' light stays near and lights mostly the bottom wall *//* task KRW: a dial's lamp lights only its own row screen */b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));b.i=Ls.length;Ls.push(b)}
   {const lit=new Set(Ls.map(l=>l.el)),C=[],ALL=[];
    /* everything in relief near a lamp, measured once */
-   for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL')||(room.cull&&el.closest(room.cull)))continue;const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;
+   for(const el of fx.querySelectorAll(RCV)){if(LRF&&lrvFar(el))continue;/* task LRV */if(el.closest('.lspL')||(room.cull&&el.closest(room.cull)))continue;const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;
     /* task LSP 24 (Ilja, 9 Dec 01:14): a control hidden or cut off by its clipping parent (a header row that no longer fits, while zooming or
        with an automation lane open) is not lit: its highlight and shadow showed as ghost boxes below the header. Lit only when (almost) whole. */
     {const cv=lspClip(el,r0,fx,cache);if(!cv||cv.w*cv.h<r0.width*r0.height*.97)continue}
@@ -84165,8 +84183,8 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    /* task LSP 8: where no light falls, a matte surface still shows its grain, flat and very faint; every control and every drawn display on it is cut out */
    /* it is worked out again only when the room's layout has changed */
    if(room.flat&&!room.flatDirty)for(const s of room.flat)out.push(s);else{const k0=out.length;
-   const GLS=LSP_MAT.filter(m=>m[0]==='glass').map(m=>m[1]).join(','),scr=[];for(const cv of fx.querySelectorAll('canvas,.mxp[data-k="hp"]')){if(room.cull&&cv.closest(room.cull))continue;const r=cv.getBoundingClientRect();if(r.width>3&&r.height>3)scr.push(Object.assign(loc(r),{el:cv}))}
-   for(const sfE of flats){if(sfE.closest('.lspL'))continue;const r=sfE.getBoundingClientRect();if(r.width<8||r.height<8)continue;let gl=false;if(!(sfE===fx&&room.own))for(let p=sfE;p&&p!==fx.parentElement;p=p.parentElement){if(p.matches(GLS)||p.dataset.lsp==='glass'){gl=true;break}if(p===fx)break}if(gl)continue;
+   const GLS=LSP_MAT.filter(m=>m[0]==='glass').map(m=>m[1]).join(','),scr=[];for(const cv of fx.querySelectorAll('canvas,.mxp[data-k="hp"]')){if(room.cull&&cv.closest(room.cull))continue;if(LRF&&lrvFar(cv))continue;/* task LRV */const r=cv.getBoundingClientRect();if(r.width>3&&r.height>3)scr.push(Object.assign(loc(r),{el:cv}))}
+   for(const sfE of flats){if(sfE.closest('.lspL'))continue;if(LRF&&LRF.has(sfE))continue;/* task LRV */const r=sfE.getBoundingClientRect();if(r.width<8||r.height<8)continue;let gl=false;if(!(sfE===fx&&room.own))for(let p=sfE;p&&p!==fx.parentElement;p=p.parentElement){if(p.matches(GLS)||p.dataset.lsp==='glass'){gl=true;break}if(p===fx)break}if(gl)continue;
     const g=loc(r),sub=[];for(const e of sfE.querySelectorAll(GLS+',[data-lsp="glass"]')){const q=e.getBoundingClientRect();if(q.width>3&&q.height>3)sub.push(Object.assign(loc(q),{el:e}))}
     const list=sub.concat(scr.filter(c=>c.w*c.h<g.w*g.h*.6),ALL,sfE===fx&&room.own?flats.filter(f=>f!==fx).map(f=>Object.assign(loc(f.getBoundingClientRect()),{el:f})):[]).filter(b=>sfE.contains(b.el)).map(b=>b.el.classList&&b.el.classList.contains('fm')&&b.el.closest('#mixWin')?Object.assign({},b,{x:b.x-2.5,y:b.y-2.5,w:b.w+5,h:b.h+5}):b);
     out.push('<i class="lspF"'+anc(g)+' style="left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+';border-radius:'+rad(sfE)+';clip-path:path(evenodd,\'M0 0H'+g.w.toFixed(1)+'V'+g.h.toFixed(1)+'H0Z'+lspHoles(g,list,0,0,g.w,g.h,new Set(),[])+'\')"></i>')}
@@ -84180,7 +84198,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   /* task LSP 31 (Ilja, 9 Dec 21:18: "it should be all one thing consolidated"): on the tracks the lights of one row (pools, edges, shadows, grain: all of them) sit together in
      one holder per row, so that while the tracks are pinched every kind of light moves and is cut with its row in the same way, by one style write per row */
   if(RW.length){const B=new Map();for(const s of out){const m=/ data-a="(-?\d+),/.exec(s),r=RW[rowAt(m?+m[1]:0)].el;let l=B.get(r);if(!l)B.set(r,l=[]);l.push(s)}
-   const hv=new Map();for(const n of [...lay.children]){if(n._row&&n._row.isConnected&&B.has(n._row)&&!hv.has(n._row))hv.set(n._row,n);else n.remove()}
+   const hv=new Map();for(const n of [...lay.children]){if(n._row&&n._row.isConnected&&B.has(n._row)&&!hv.has(n._row))hv.set(n._row,n);else if(LRF&&!lrvLay&&n._row&&n._row.isConnected&&LRF.has(n._row)&&!hv.has(n._row))hv.set(n._row,n);/* task LRV */else n.remove()}
    for(const [el,list] of B){let c=hv.get(el);if(!c){c=document.createElement('i');c.className='lspW';c._row=el;lay.appendChild(c)}sync(c,list)}}
   else sync(lay,out);room.mtcS=room.mtcN;/* task MTC */
   if(fresh.length){
