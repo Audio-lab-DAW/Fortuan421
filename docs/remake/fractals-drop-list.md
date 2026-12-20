@@ -82,3 +82,14 @@ Result, level per bar and band over bars 193-256, mean difference to the song: 1
 1.6 (400-3000), 2.6 (6-16 kHz). Open: the bridge has no noise floor in the highs in 194-200 (song: crash tail and noise,
 8 to 24 dB more), the falling tone on the last beat of 208 is missing, the hats play through the break bars
 (the song thins them: +5 to +9 dB in 216, 224, 232), the second riff is 3-4 dB low in the mids in 221-224.
+
+## Remake 8: the same music as a tidy project (20 December 2026)
+
+Ilja on remake 7's project: "even though it sounds good, it's a wall of clips ... that's not how people make songs", and
+"the whole song is in the red". `tools/remake/examples/fractals_drop/rebuild8.py`:
+- 13 tracks instead of 27: the eight filtered copies of kick and bass became one pair, "Kick filter" and "Bass filter",
+  each with a Filter in high-pass and one in low-pass whose cutoff is automated (bar 192, the bridge, bar 256).
+- Every track is cut into 8-bar clips on the phrases, only where it plays (123 clips of 8 bars instead of 27 clips of 112 bars).
+- The clipper's output is 6 dB down: peak -6.3 dBFS, the same tone, 6 dB quieter than the original master.
+Checked against remake 7's render: every bar that does not use the filter tracks is identical; the filter bars are within
+1 dB per band, except bars 201-204 (up to 3 dB more below 90 Hz: the cutoff now climbs smoothly instead of in steps).
