@@ -82842,7 +82842,7 @@ function mdDevOf(t,m){const has=id=>id==='inst'?!!t.inst:(t.fx||[]).some(f=>Stri
   for(const r of m.routes||[]){const p=String(r.pid||'').split(':');if(p[0]==='f'&&p[1]===String(t.id)&&has(p[2]))return p[2];if((p[0]==='i'||p[0]==='c')&&p[1]===String(t.id)&&t.inst)return'inst'}
   return t.inst?'inst':((t.fx||[])[0]?String(t.fx[0].id):'inst')}
 function mdTag(t){if(!t||t.kind==='master')return;for(const m of t.mods||[])if(m.dev==null||!(m.dev==='inst'?t.inst:(t.fx||[]).some(f=>String(f.id)===String(m.dev)))){m.dev=VRC.modDev!=null?VRC.modDev:mdDevOf(t,m)}VRC.modDev=null}
-const VRC_MIC='<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M1.5 8c1.6-5 3.4-5 5 0s3.4 5 5 0 2.2-3 3-2"/></svg>';
+const VRC_MIC='<svg viewBox="0 0 20 12" width="18" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="3.2" fill="currentColor" stroke="none"/><path d="M9 6h9M14.5 2.5 18 6l-3.5 3.5"/></svg>'/* task MIC: the same icon as the Map button, no word */;
 function mdObj(t,fid){return rcObj(t,fid)}
 function mdBtn(t,fid,D){const n=(t.mods||[]).filter(m=>mdDevOf(t,m)===String(fid)).length,o=!!(D&&D.modOpen);
   return`<button class="vrcm2${o?' on':''}${n?' has':''}" data-vrcm="${esc(String(t.id))}" data-vrcf="${esc(String(fid))}" aria-pressed="${o}" title="${o?'Hide':'Show'} this device's modulators${n?' ('+n+')':''}">${VRC_MIC}${n?`<i>${n}</i>`:''}</button>`}
