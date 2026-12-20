@@ -4,7 +4,7 @@ Lattice is a **physical mass-spring synthesizer and resonator** built from a liv
 
 Lattice runs identically (sample-for-sample) in both **421Thalamus** and the **web engine**, adds **zero latency**, and lives under **Physical** in both the **Instruments** browser (Command Palette: **`Add a Lattice track (the physical instrument)`**) and the **Effects** browser / **`＋ Add effect`** menu (Command Palette: **`Add Lattice to the selected track`**).
 
-*(Want pitched struck bars, bells, and singing bowls? See [Resonant Matter](resonant-matter.md). Want waveguide strings, sympathetic sitars, and flutes/reeds? See [Filament](filament.md). Want dispersive all-pass laser chirps? See [Prism](prism.md). Want synthesized snare drums with fast drum-style knobs? See [Snare Designer](snare-designer.md).)*
+*(Want pitched struck bars, bells, and singing bowls? See [Resonant Matter](resonant-matter.md). Want waveguide strings, sympathetic sitars, and flutes/reeds? See [Filament](filament.md). Want wave-terrain and scanned water-surface synthesis? See [Topograph](topograph.md). Want dispersive all-pass laser chirps? See [Prism](prism.md). Want synthesized snare drums with fast drum-style knobs? See [Snare Designer](snare-designer.md).)*
 
 (Source of every name, range, default, and preset below: `task LTC` in `index.html`, `tools/edits/lat/lat_page.js`, `lat_core.js`, `lat_presets.json`, `docs/lattice.md`, and `al::latt::Core` in `native/engine/core/latt_core.h` + `native/instruments/latt.cpp` + `native/engine/core/dev_latt.h`. The recipes are starting points to tune by ear.)
 
