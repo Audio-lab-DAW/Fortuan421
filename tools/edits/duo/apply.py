@@ -27,4 +27,8 @@ rep("cmbWin:{name:'Chord memory',row:'.cmbTop'}","cmbWin:{name:'Chord Match',row
 rep("['presets','Chord memory','Store named chords in a strip, play them from the top row of the Push, and the melody pads fit the chord you hold.','',1,'Chords in a strip, melody pads follow']",
  "['presets','Chord Match','Chords on the top pads of the Push, notes that always match the held chord below, each half on its own instrument; 80 presets.','',1,'Chords on top, matching notes below']")
 rep("['presets','Chord memory','Chord strips, the pads follow along']","['presets','Chord Match','Chords on top, matching notes below']")
+# task CMH (Ilja, 21 Dec: "fix the chord match button"): the tab rules lived in the lazily added Chord Match style, so before the tab was
+# opened 'Chord Match' wrapped onto two lines. They now sit in the Push window's own style: one line, the label shrinks before it wraps.
+rep(".p1pR .seg button,.p1pTabs button{flex:1 1 0;min-width:0;padding:0 3px;min-height:22px;height:22px;font:var(--fw6) var(--fs1) var(--ffu)}",
+ ".p1pR .seg button,.p1pTabs button{flex:1 1 0;min-width:0;padding:0 3px;min-height:22px;height:22px;font:var(--fw6) var(--fs1) var(--ffu)}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v=\"cm\"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}")
 open(p,'w').write(s);print('ok')
