@@ -151,3 +151,19 @@ melody writing and chord-scale practice agree on:
 - Light: chord pads full brightness; note pads the held chord's colour, root full, chord notes one step dimmer, the rest two steps.
   On screen a note pad is a dark tile with a lit strip (tall = root), same shape as a chord pad.
 - Chords stay in scale order on row 1 (pad 1 home, 4, 5 and 6 the other chords of most songs) with the job colours; not changed here.
+
+## Next-chord hints (task CMH, 21 Dec 2026)
+
+After a chord pad is played, up to three chord pads that most often follow it are marked: a white ring on screen (thick = likeliest), a
+slow breathe on the Push (its own half-note pulse, no app timer). Off: ⋯ menu > Hint the next chords (`UI.cmbHint=false`).
+Rules (`cmbNextSteps`), checked one by one in tools/edits/cmh/cmh_test.js:
+- A dominant seventh that is not the key's own V goes down a fifth (E7 to Am, A7 to Dm) and nowhere else.
+- A sus chord goes to the plain chord on the same root first.
+- A diminished chord that is not the key's own goes a semitone up (D#dim7 to Em).
+- The borrowed minor iv (Fm in C) goes home.
+- Otherwise the chord's step in the key picks from `CMB_NEXT`, likeliest first. Major: I to IV V vi; ii to V IV; iii to vi IV; IV to I V;
+  V to I vi; vi to IV ii V; vii° to I; bVII to IV I; bVI to bVII I. Minor: i to bVI bVII iv; iv to v i; v to i bVI; bVI to bVII bIII;
+  bVII to bIII i; ii° to v. Sources: de Clercq and Temperley, "A corpus analysis of rock harmony" (Popular Music 30/1, 2011): IV-I, V-I,
+  I-IV, I-V, vi-IV, bVII-IV lead their tables; common-practice root movement (down a fifth, up a step) for ii-V and the dominants.
+- Push light (Ilja, 21 Dec): chord pads one palette step under full, note pads one step under that. The Push 1 has three steps per
+  colour, so the root and chord notes are told apart on screen only (letters, strip).

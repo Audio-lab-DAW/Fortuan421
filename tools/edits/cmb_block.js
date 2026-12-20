@@ -184,6 +184,28 @@ function cmbChHex(s,i){const n=36+(7-(i>>3))*8+(i&7),p=s.pc&&s.pc[n];if(p&&p.c)r
 /* the colour the note pads take: the chord they follow (held, else played last, else the first); a chord-lane chord takes its job colour */
 function cmbHarmHex(){const c=cmbHarm(),s=cmbStrip();if(!c)return'#4a4e5a';let i=CMB.cur>=0&&s.ch[CMB.cur]===c?CMB.cur:s.ch.indexOf(c);if(i>=0)return cmbChHex(s,i);
   const t={r:c.r,q:c.q};const tmp={ch:[t],cfg:s.cfg};return cmbChHex(tmp,0)}
+/* ---- task CMH (Ilja, 21 Dec: "you can add hints. Make sure those hints are actually correct"): after a chord, the chord pads that most
+   often follow it are marked (at most three, the likeliest first). The rules are the ones harmony teaching and song statistics agree on
+   (de Clercq & Temperley, "A corpus analysis of rock harmony", 2011: IV-I, V-I, I-IV, I-V, vi-IV, bVII-IV and ii-V lead their rows):
+   (1) a dominant seventh that is not the key's own V resolves down a fifth (E7 to Am) and nowhere else; (2) a sus chord resolves to the
+   plain chord on its own root; (3) a diminished chord outside the table resolves a semitone up; (4) otherwise the chord's step in the
+   key picks from CMB_NEXT (semitones above the key note: the next steps, likeliest first). Only pads of the rows in use are marked, one
+   per step, the played chord's own row first. Off: UI.cmbHint=false (the ... menu). docs/chord-sets.md, 'Next-chord hints'. ---- */
+const CMB_NEXT={maj:{0:[5,7,9],2:[7,5],4:[9,5],5:[0,7],7:[0,9],9:[5,2,7],11:[0],10:[5,0],8:[10,0],3:[8,5],1:[0],6:[7]},
+  min:{0:[8,10,5],2:[7],3:[8,10],5:[7,0],7:[0,8],8:[10,3],10:[3,0],11:[0],1:[0],6:[7]}};
+function cmbNextSteps(c,K){const I=new Set(cmbQ(c.q)[3].map(v=>(v%12+12)%12)),r=((c.r|0)%12+12)%12,k=((K.r|0)%12+12)%12,iv=(r-k+12)%12,mn=CMB_SC[K.sn]?CMB_SC[K.sn][0][2]===3:/minor|dorian|phrygian|blues/i.test(String(K.sn||'')),
+    T=CMB_NEXT[mn?'min':'maj'],out=[],add=v=>{v=(v%12+12)%12;if(v!==r&&!out.includes(v))out.push(v)};
+  if(I.has(4)&&I.has(10)&&iv!==7){add(r+5);return{same:false,pcs:out}}
+  const sus=!I.has(3)&&!I.has(4)&&(I.has(5)||I.has(2))&&I.has(7);
+  if(I.has(3)&&I.has(6)&&!(mn?iv===2||iv===11:iv===11)){add(r+1);return{same:false,pcs:out}}/* a diminished chord that is not the key's own leads a semitone up */
+  if(!mn&&iv===5&&I.has(3))add(k);/* the borrowed minor fourth goes home */
+  else for(const v of T[iv]||[])add(k+v);
+  return{same:sus,pcs:out.slice(0,3)}}
+/* pad index -> rank (0 = likeliest) of the chord pads to play next; empty when hints are off or nothing was played yet */
+function cmbHints(){const M=new Map();if(UI.cmbHint===false||!cmbEn())return M;const s=cmbStrip(),N=cmbRows()*8,i=CMB.cur;if(!(i>=0&&i<N)||!s.ch[i])return M;
+  const c=s.ch[i],X=cmbNextSteps(c,cmbKeyOf(s)),row=i>>3,find=ok=>{let b=-1;for(let j=0;j<N;j++){const q=s.ch[j];if(j===i||!q||M.has(j)||!ok(q))continue;if((j>>3)===row)return j;if(b<0)b=j}return b};
+  let rk=0;if(X.same){const j=find(q=>(q.r|0)%12===(c.r|0)%12&&(()=>{const I=cmbQ(q.q)[3];return I.includes(4)||I.includes(3)})());if(j>=0)M.set(j,rk++)}
+  for(const pc of X.pcs){if(rk>=3)break;const j=find(q=>((q.r|0)%12+12)%12===pc);if(j>=0)M.set(j,rk++)}return M}
 /* Push LED shades of one colour for the note pads: the root full, the chord's other notes one step dimmer, the in-between notes two steps (white: white, grey, dark grey) */
 const cmbShade=(c,lv)=>c<5?[3,2,1][lv]:c+lv;/* task CMX: lv 0 = the chord's root, 1 = its other notes, 2 = the notes in between */
 function cmbCfg(){const c=UI.cmb=UI.cmb&&typeof UI.cmb==='object'?UI.cmb:{};for(const[k,v]of[['on',false],['p',0],['ct',''],['mt','']])if(c[k]==null)c[k]=v;/* filled in place: callers keep the same object */
@@ -274,14 +296,14 @@ function cmbDim(hex,b){const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||''));if(!m)
 function cmbHue(n){const h=((performance.now()/4000+(n-36)*.03)%1+1)%1,f=k=>{const t=(k+h*12)%12,v=.5-.5*Math.max(-1,Math.min(t-3,9-t,1));return Math.round(v*255).toString(16).padStart(2,'0')};return'#'+f(0)+f(8)+f(4)}
 function cmbPads(d){const st=d.p1,s=cmbStrip(),h=CMB.hold.get(d),R=cmbRows(),M=st.cmbM||(st.cmbM=new Map()),tc=p1Col((cmbTr('c')[0]||{}).color),tm=p1Col((cmbTr('m')[0]||{}).color),hot=c=>c===21?3:21,dm=c=>c>=4?c+1:c/* task CPK: idle pads one palette step dimmer, so a pad being played (full) stands out */;
   const A=st.cmbAn||(st.cmbAn=new Map());let rb=false;
-  const put=(n,c,isHot)=>{let an=0;const ps=c&&!isHot?cmbPS(n):null;
+  const HN=cmbHints(),put=(n,c,isHot,hint)=>{let an=hint&&c?10:0/* task CMH: a hinted chord pad breathes slowly (the Push's own pulse, half notes) */;const ps=c&&!isHot?cmbPS(n):null;
       if(ps){const x=(n-36)%8,y=(n-36)>>3;if(ps.fx==='rainbow'){rb=true;c=p1Col(cmbDim(cmbHue(n),ps.b))}else c=p1Col(cmbDim(ps.c||cmbPC(d,x,y,1),ps.b));an=CMB_FXCH[ps.fx]||0}
       if(st.led.get(n)!==c||(A.get(n)|0)!==an){st.led.set(n,c);A.set(n,an);p1Send(d,[0x90,n,c]);if(an&&c)p1Send(d,[0x90|an,n,c])}};
   if(cmbBrOn(d)){A.clear();return cmbBrPads(d,(n,c)=>{if(st.led.get(n)!==c){st.led.set(n,c);p1Send(d,[0x90,n,c])}})}
-  for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i,cc=c?p1Col(cmbChHex(s,i)):0;put(36+(7-r)*8+x,!c?0:ht?hot(cc):i===CMB.cur?3:cc,ht||i===CMB.cur)/* task CMX: chord pads at full brightness, the note pads below are dimmer, so the two halves read at a glance *//* task CPS: the chord played last stays white over its pad colour; task DUO: each chord its own colour */}
+  for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i,cc=c?p1Col(cmbChHex(s,i)):0;put(36+(7-r)*8+x,!c?0:ht?hot(cc):i===CMB.cur?3:dm(cc),ht||i===CMB.cur,!ht&&HN.has(i))/* Ilja, 21 Dec: chord pads only the smallest step brighter than the note pads, never full: chords one palette step down, notes two *//* task CPS: the chord played last stays white over its pad colour; task DUO: each chord its own colour */}
   const held=new Set([...M.values()].map(e=>e.m)),hc=p1Col(cmbHarmHex());
-  /* the note pads are one colour, the followed chord's: its root full, its other notes one step dimmer, the notes in between two steps (task CMX) */
-  for(let y=0;y<8-R;y++)for(let x=0;x<8;x++){const p=cmbMel(x,y),ht=!!p&&held.has(p.m);put(36+y*8+x,!p?0:ht?hot(hc):cmbShade(hc,p.root?0:p.ct?1:2),ht)}
+  /* the note pads are one colour, the followed chord's, the dimmest step of it; the chord pads one step brighter (task CMX, Ilja 21 Dec) */
+  for(let y=0;y<8-R;y++)for(let x=0;x<8;x++){const p=cmbMel(x,y),ht=!!p&&held.has(p.m);put(36+y*8+x,!p?0:ht?hot(hc):cmbShade(hc,2),ht)/* the Push has three steps per colour: the root and chord notes show on screen (letters, strip) */}
   if(rb)cmbRbKick();try{p1pSoon()}catch(e){}}
 /* the rainbow's one timeout: repaints the chord grid's pads (only changed LEDs are sent) while a rainbow pad shows on some Push */
 function cmbRbKick(){if(CMB.rbT)return;CMB.rbT=setTimeout(()=>{CMB.rbT=0;let any=false;for(const d of CTL.devs.values())if(d.p1&&cmbAct(d)&&!cmbBrOn(d)){any=true;try{cmbPads(d)}catch(e){}}if(!any)return},100)}
@@ -301,19 +323,20 @@ document.addEventListener('contextmenu',e=>{const el=e.target.closest&&e.target.
 function cmbPC(d,x,y,raw){const s=cmbStrip(),R=cmbRows(),hex=t=>{const c=String((t||{}).color||'').trim();return/^#?[0-9a-f]{6}$/i.test(c)?c.replace(/^#?/,'#'):'#4c8dff'};
   if(cmbBrOn(d)){if(cmbBrG())return cmbPCG(d,x,y);const O=cmbBrO(d),j=(7-y)*8+x,i=O[j],c=cmbCfg();if(i==null)return'#0d0e12';const M=cmbMeta(i);return i===c.p?'#5cff8a':M.pin&&M.g<0||j<cmbBrPinN(d)?cmbDim('#f5c84c',.5):M.g>=0?cmbDim(CMB_LIBG[M.g][1],.5):'#4a4e5a'}
   const n=36+y*8+x,ps=raw?null:cmbPS(n),look=c=>!ps?c:ps.fx==='rainbow'?'linear-gradient(135deg,#ff4d4d,#ffd23c,#3ecf8e,#4c8dff,#b583ff)':cmbDim(ps.c||c,ps.b);
-  if(y>=8-R){const i=(7-y)*8+x,c=s.ch[i];return!c?'#14151a':CMB.hold.get(d)===i?'#5cff8a':i===CMB.cur?'#e8ebf2':look(cmbChHex(s,i))}
+  if(y>=8-R){const i=(7-y)*8+x,c=s.ch[i];return!c?'#14151a':CMB.hold.get(d)===i?'#5cff8a':i===CMB.cur?'#e8ebf2':look(cmbDim(cmbChHex(s,i),.72))}
   const p=cmbMel(x,y);if(!p)return'#0d0e12';const M=d.p1&&d.p1.cmbM;if(M)for(const e of M.values())if(e.m===p.m)return'#5cff8a';if(CMB.wm&&CMB.wm.m===p.m)return'#5cff8a';
   /* task CMX: a note pad is a dark tile in the chord's colour with a lit strip along its bottom (tall and full = the root, medium = a chord
      note, thin = a note in between); chord pads are fully lit. Same square shape, the halves still never look alike. */
-  const hx=cmbHarmHex(),lv=p.root?0:p.ct?1:2;if(raw||ps)return look(cmbDim(hx,[.7,.42,.2][lv]));
-  return'linear-gradient(to top,'+cmbDim(hx,[1,.8,.5][lv])+' 0 '+[26,14,7][lv]+'%,'+cmbDim(hx,[.44,.3,.17][lv])+' '+[26,14,7][lv]+'%)'}
+  const hx=cmbHarmHex(),lv=p.root?0:p.ct?1:2;if(raw||ps)return look(cmbDim(hx,.42));
+  return'linear-gradient(to top,'+cmbDim(hx,[1,.8,.5][lv])+' 0 '+[26,14,7][lv]+'%,'+cmbDim(hx,.34)+' '+[26,14,7][lv]+'%)'}
 /* chord names (or set names on the chord sets page) written on the panel's pads; only changed ones are touched */
-function cmbPadTxt(pads,on,d){const s=cmbStrip(),R=cmbRows(),br=on&&cmbBrOn(d),O=br?cmbBrO(d):null,c=cmbCfg();
+function cmbPadTxt(pads,on,d){const s=cmbStrip(),R=cmbRows(),br=on&&cmbBrOn(d),O=br?cmbBrO(d):null,c=cmbCfg(),HN=on&&!br?cmbHints():new Map();
   for(let j=0;j<64;j++){const el=pads[j];if(!el)continue;const y=7-(j>>3);let t='';
     let nt=false,rt=false;
     if(br){if(cmbBrG())t=cmbTxtG(d,j);else{const i=O[j];if(i!=null)t=p1Short(cmbMeta(i).name,9)}}else if(on&&y>=8-R)t=cmbName(s.ch[j]);
     else if(on){/* the note pads show their note letters live */nt=true;const p=cmbMel(j&7,y);if(p){t=cmbNNs(s.cfg)[p.m%12];rt=p.root}}
     if((el.dataset.cn||'')!==t){if(t)el.dataset.cn=t;else delete el.dataset.cn}
+    {const hk=on&&!br&&y>=8-R&&HN.has(j)?(HN.get(j)?'2':'1'):'';if((el.dataset.hn||'')!==hk){if(hk)el.dataset.hn=hk;else delete el.dataset.hn}}
     if(el.classList.contains('cmbNt')!==nt)el.classList.toggle('cmbNt',nt);if(el.classList.contains('cmbRt')!==rt)el.classList.toggle('cmbRt',rt);
     {const m=/^#([0-9a-f]{6})$/i.exec(el.dataset.c||''),dk=!!m&&(()=>{const n=parseInt(m[1],16);return(n>>16)*.3+((n>>8)&255)*.59+(n&255)*.11<110})();if(el.classList.contains('cmbDk')!==dk)el.classList.toggle('cmbDk',dk)}
     const ps=on&&!br?cmbPS(36+y*8+(j&7)):null,fx=ps&&ps.fx&&ps.fx!=='none'&&ps.fx!=='rainbow'?ps.fx:'';if((el.dataset.fx||'')!==fx){if(fx)el.dataset.fx=fx;else delete el.dataset.fx}}}
@@ -537,10 +560,12 @@ body.fxmin #p1pWin .p1pPads>i[data-cn]::after{font-weight:500}
 #p1pWin .p1pPads>i[data-fx]{position:relative}#p1pWin .p1pPads>i[data-fx]::before{position:absolute;right:3px;top:2px;font:600 9px/1 var(--ffu);color:rgba(0,0,0,.7);pointer-events:none}
 #p1pWin .p1pPads>i[data-fx^=br]::before{content:'≈'}#p1pWin .p1pPads>i[data-fx^=fl]::before{content:'✦'}
 #p1pWin .p1pPads>i[data-fx$="1"]::before{opacity:.55}#p1pWin .p1pPads>i[data-fx$="3"]::before{font-size:11px}
+/* task CMH: next-chord hints: a white ring inside the pad, solid for the likeliest, thinner for the others; static, no animation */
+#p1pWin .p1pPads>i[data-hn],.cmbPads>i[data-hn]{outline:2px solid rgba(255,255,255,.55);outline-offset:-4px}#p1pWin .p1pPads>i[data-hn="1"],.cmbPads>i[data-hn="1"]{outline:3px solid #fff;outline-offset:-5px}
 /* task CMX: note pads keep the pad shape; light letters on the dark tile, the root bold */
 #p1pWin .p1pPads>i.cmbNt::after{font-weight:500;color:rgba(255,255,255,.78)}#p1pWin .p1pPads>i.cmbRt::after{font-weight:700;color:#fff}
 #p1pWin .p1pPads>i.cmbDk::after{color:rgba(255,255,255,.82)}
-#p1pWin .p1pTabs button{white-space:nowrap;flex:1 1 auto!important}#p1pWin .p1pTabs button[data-v="cm"]{flex-grow:1.6!important}
+/* the Push window tab rules are in the window's own style (task CMH, tools/edits/duo/apply.py) */
 .cmbPads>i.cmbN>b{color:rgba(255,255,255,.78)}.cmbPads>i.cmbN.rt>b{font-weight:700;color:#fff}.cmbPads>i.cmbN.on>b{color:rgba(0,0,0,.8)}
 .cmbx .cmbPk{display:inline-flex;align-items:center;gap:6px;flex:1 1 200px;justify-content:flex-start;text-align:left;overflow:hidden}.cmbx .cmbPk>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cmbx .cmbPk>small{color:#8d93a3;white-space:nowrap;margin-right:auto}
 .cmbTop .cmbNm{flex:0 1 130px!important}.cmbx .cmbPow{min-width:150px}
@@ -627,7 +652,7 @@ const cmbMsTxt=v=>v>0?v+' ms':'Off';
 /* task DUO: the ⋯ menu of the panel tab and the window */
 function cmbMenu(b,X){const z=ZOOM||1,r=b.getBoundingClientRect(),c=cmbCfg(),inWin=!!X.closest('#cmbWin'),d=p1pDev();
   openMenu(r.left/z,r.bottom/z+4,[{label:'New preset (filled from the key)',act:()=>cmbDo('new',X)},{label:'Copy this preset',act:()=>cmbDo('dup',X)},{label:'Delete this preset',dis:c.ps.length<2||!!cmbStrip().bi,act:()=>cmbDo('del',X)},'-',
-    {label:'Fill empty pads from the song key',act:()=>cmbDo('fill',X)},{label:'Every chord a step lower',act:()=>cmbDo('trD',X)},{label:'Every chord a step higher',act:()=>cmbDo('trU',X)},'-',
+    {label:'Hint the next chords',check:UI.cmbHint!==false,act:()=>{UI.cmbHint=UI.cmbHint===false;cmbSave();for(const d of CTL.devs.values())if(d.p1)d.p1.led.clear();cmbRefresh()}},'-',{label:'Fill empty pads from the song key',act:()=>cmbDo('fill',X)},{label:'Every chord a step lower',act:()=>cmbDo('trD',X)},{label:'Every chord a step higher',act:()=>cmbDo('trU',X)},'-',
     ...(d?[{label:'Presets on the Push pads (as holding Note)',check:cmbBrOn(d),act:()=>cmbDo('sets',X)}]:[]),...(inWin?[]:[{label:'Big window (rename, pad editor)',act:()=>cmbOpen(true)}])])}
 /* ---- task DUO (Ilja, 20 Dec: "a better drop-down menu where everything is grouped better, because those are going to be a lot of presets"):
    the preset picker. Groups on the left (yours, then styles, moods, progressions, keys and modes, easy start), the group's presets on the right
@@ -668,12 +693,12 @@ function cmbSetOpts(){const c=cmbCfg(),n=c.ps.length,N=cmbCount(),o=k=>{const M=
   for(let g=0;n+g*8<N;g++){h+='<optgroup label="'+esc(CMB_LIBG[g][0])+'">';for(let k=n+g*8;k<Math.min(N,n+g*8+8);k++)if(!cmbMeta(k).pin)h+=o(k);h+='</optgroup>'}return h}
 function cmbWinPaint(){cmbTabPaint();const w=CMB.w;if(!w||w.hidden||!w.isConnected)return;const X=w.querySelector('.cmbW');if(!X)return;const c=cmbCfg(),s=cmbStrip(),cf=s.cfg,R=cmbRows();if(CMB.sel>=R*8)CMB.sel=0;
   const i=CMB.sel,ch=s.ch[i],held=CMB.snd?CMB.snd.i:-1,wm=CMB.wm?CMB.wm.m:-1,tk=k=>{const q=String((cmbTr(k)[0]||{}).color||'').trim();return/^#?[0-9a-f]{6}$/i.test(q)?q.replace(/^#?/,'#'):'#4c8dff'};
-  const sig=JSON.stringify([c,i,CMB.cur,held,wm,!!CMB.adv,cmbHarmHex(),PR.root,PR.scale,S.tracks.map(t=>t.kind==='inst'?t.id+t.name+t.color:'').join(),p1Track().map(t=>t.id).join()]);if(sig===CMB.wsig)return;CMB.wsig=sig;
+  const sig=JSON.stringify([c,i,CMB.cur,held,wm,!!CMB.adv,UI.cmbHint!==false,cmbHarmHex(),PR.root,PR.scale,S.tracks.map(t=>t.kind==='inst'?t.id+t.name+t.color:'').join(),p1Track().map(t=>t.id).join()]);if(sig===CMB.wsig)return;CMB.wsig=sig;
   const ae=document.activeElement,keepNm=ae&&ae.classList&&ae.classList.contains('cmbNm')&&X.contains(ae);
-  const NN=cmbNNs(cf),dark=h=>{const m=/^#([0-9a-f]{6})$/i.exec(h);if(!m)return false;const n=parseInt(m[1],16);return(n>>16)*.3+((n>>8)&255)*.59+(n&255)*.11<90},D={};
+  const HN=cmbHints(),NN=cmbNNs(cf),dark=h=>{const m=/^#([0-9a-f]{6})$/i.exec(h);if(!m)return false;const n=parseInt(m[1],16);return(n>>16)*.3+((n>>8)&255)*.59+(n&255)*.11<90},D={};
   let pads='';for(let y=7;y>=0;y--)for(let x=0;x<8;x++){const n=36+y*8+x,ps=cmbPS(n),fx=ps&&ps.fx&&ps.fx!=='none'&&ps.fx!=='rainbow'?' data-fx="'+ps.fx+'"':'';let col=cmbPC(D,x,y);
     if(y>=8-R){const j=(7-y)*8+x,q=s.ch[j],on=held===j;if(on)col='#5cff8a';
-      pads+='<i class="cmbS'+(q?'':' e')+(j===i?' sel':'')+(j===CMB.cur?' cur':'')+(on?' on':'')+(dark(col)?' dk':'')+'" role="button" data-i="'+j+'" style="background:'+col+'"'+fx+' title="'+(q?esc(cmbName(q))+': hold to hear it':'Empty pad')+'"><b>'+(q?esc(cmbName(q)):'+')+'</b></i>'}
+      pads+='<i class="cmbS'+(q?'':' e')+(j===i?' sel':'')+(j===CMB.cur?' cur':'')+(on?' on':'')+(dark(col)?' dk':'')+'" role="button" data-i="'+j+'"'+(HN.has(j)&&!on?' data-hn="'+(HN.get(j)?2:1)+'"':'')+' style="background:'+col+'"'+fx+' title="'+(q?esc(cmbName(q))+(HN.has(j)?': a good next chord':': hold to hear it'):'Empty pad')+'"><b>'+(q?esc(cmbName(q)):'+')+'</b></i>'}
     else{const p=cmbMel(x,y),on=!!p&&p.m===wm;if(on)col='#5cff8a';
       pads+='<i class="cmbN'+(on?' on':'')+(p&&p.root?' rt':'')+(dark(col)?' dk':'')+'" role="button" data-n="'+n+'" style="background:'+col+'"'+fx+'><b>'+(p?NN[p.m%12]:'')+'</b></i>'}}
   const opt=(L,v)=>L.map(([a,b])=>'<option value="'+a+'"'+(String(a)===String(v)?' selected':'')+'>'+esc(b)+'</option>').join('');
