@@ -12,7 +12,7 @@ html body #mixWin.mxzOn .mx .mxout{flex-shrink:0;height:20px;min-height:20px!imp
 html body #mixWin.mxzOn .mx .mxf>output{display:none!important}
 html body #mixWin.mxzOn .mx.master,html body #mixWin.mxzOn.wceOn .mx.master{margin-top:var(--mxzTop,24px)!important;padding-top:6px!important}
 html body #mixWin.mxzOn>.abxtab{display:none}
-html body #mixWin.mxzOn.mxcab>.abxtab{display:block}
+html body #mixWin.mxzOn.mxcab>.abxtab{display:flex}
 `;
 function mxzCss(){if(document.getElementById('mxzCss'))return;const st=document.createElement('style');st.id='mxzCss';st.textContent=MXZ_CSS;document.head.appendChild(st)}
 /* where the master starts: under the channel names and under the window tab, measured once per fit */
