@@ -277,7 +277,7 @@ def main():
 
               // Rows 0..1 (notes 84..99) are chords; all 16 filled in Pop in C -> all idle dimmed to tc+1
               // task DUO: each chord pad in its own colour (cmbChHex), idle one palette step dimmer
-              const dmx = c => c >= 4 ? c + 1 : c, shade = (c, g) => c < 5 ? [3, 2, 1, 1, 1][Math.max(0, Math.min(4, g))] : c + Math.min(2, Math.max(0, g));
+              const dmx = c => c /* task CMX: chord pads idle at full brightness */, shade = (c, lv) => c < 5 ? [3, 2, 1][lv] : c + lv;
               const idleChordLeds = [], idleChordExp = [];
               for (let r = 0; r < 2; r++)
                 for (let x = 0; x < 8; x++) { idleChordLeds.push(L0[36 + (7 - r) * 8 + x]); idleChordExp.push(dmx(p1Col(cmbChHex(s, r * 8 + x)))) }
@@ -291,7 +291,7 @@ def main():
                   const p = cmbMel(x, y);
                   const n = 36 + y * 8 + x;
                   const got = L0[n];
-                  const exp = !p ? 0 : p.deg < 0 ? 1 : shade(hc, p.deg);
+                  const exp = !p ? 0 : shade(hc, p.root ? 0 : p.ct ? 1 : 2);
                   if (got !== exp) melBad.push({ x, y, n, got, exp });
                   if (p && p.root && rootNote < 0) rootNote = n;
                   if (p && !p.root && p.ct && ctNote < 0) ctNote = n;
@@ -301,10 +301,10 @@ def main():
 
               // Screen panel colours (cmbPC) while idle
               const idlePcChord = cmbPC(d, 0, 7);
-              const expIdlePcChord = cmbDim(cmbChHex(s, 0), 0.72);
+              const expIdlePcChord = cmbChHex(s, 0);
               const rx = (rootNote - 36) % 8, ry = (rootNote - 36) >> 3;
               const idlePcRoot = cmbPC(d, rx, ry);
-              const expIdlePcRoot = cmbDim(cmbHarmHex(), 1);
+              const expIdlePcRoot = 'linear-gradient(to top,' + cmbHarmHex() + ' 0 26%,' + cmbDim(cmbHarmHex(), .44) + ' 26%)';
 
               // Press chord pad 0 (note 92): full bright green (hot(41)=21); neighbour 93 stays dimmed (42)
               window.__cpkOut.length = 0;
@@ -381,7 +381,7 @@ def main():
             })()""")
             ok(
                 grid_leds['allIdleChordsDim'],
-                'cmbPads dims all 16 idle chord pads one palette step of their own colour',
+                'cmbPads lights all 16 idle chord pads at full brightness in their own colour (task CMX)',
                 grid_leds['idleChordSample'],
             )
             ok(
@@ -389,7 +389,7 @@ def main():
                 and grid_leds['ctNote'] >= 36
                 and grid_leds['scNote'] >= 36
                 and len(grid_leds['melBad']) == 0,
-                'note pads take the followed chord colour in shades by job (root full), other scale notes 1',
+                'note pads take the followed chord colour: root full, chord notes one step dimmer, the rest two steps',
                 grid_leds['melBad'][:4],
             )
             ok(
@@ -397,7 +397,7 @@ def main():
                 and grid_leds['heldNeighborLed'] == grid_leds['nb']
                 and grid_leds['curChordLed'] == 3
                 and grid_leds['curNeighborLed'] == grid_leds['nb'],
-                'chord pad lights full bright (21) while held, turns white (3) on release while idle pads stay dimmed',
+                'chord pad lights full bright (21) while held, turns white (3) on release while idle pads stay full',
                 (grid_leds['heldChordLed'], grid_leds['heldNeighborLed'], grid_leds['curChordLed'], grid_leds['curNeighborLed']),
             )
             ok(
@@ -420,7 +420,7 @@ def main():
                 and grid_leds['heldPcChord'] == '#5cff8a'
                 and grid_leds['curPcChord'] == '#e8ebf2'
                 and grid_leds['heldPcMel'] == '#5cff8a',
-                'cmbPC: chord pads in their colour (72%), root note pad full chord colour, held (#5cff8a) & last-played (#e8ebf2)',
+                'cmbPC: chord pads in their full colour, root note pad a dark tile with a full strip, held (#5cff8a) & last-played (#e8ebf2)',
                 (grid_leds['idlePcChord'], grid_leds['idlePcRoot'], grid_leds['heldPcChord'], grid_leds['curPcChord']),
             )
 
@@ -932,8 +932,8 @@ def main():
               };
             })()""")
             ok(
-                after_rel['brOn'] is False and after_rel['act'] is True and after_rel['chord0Led'] == 42,
-                'releasing Note closes the grid sets page and restores the dimmed chord grid pads (42)',
+                after_rel['brOn'] is False and after_rel['act'] is True and after_rel['chord0Led'] == 41,
+                'releasing Note closes the grid sets page and restores the chord grid pads (41)',
                 after_rel,
             )
 

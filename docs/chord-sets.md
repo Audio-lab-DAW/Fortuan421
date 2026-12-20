@@ -134,3 +134,20 @@ Add one line to `CMB_LIB` in `tools/edits/cmb_block.js`, inside the family it be
 - **Settings:** chord rows on top (1 to 4), voicing (`close`, `drop2`, `open`, `bass`), chord strum in ms, note pads (`chord`, `scale`, `safe`, `strum`), note octave, note strum ms, direction (`up` or `down`), inversion (`a` for voice leading, `0` for root position).
 - **Chords:** 8 per row, separated by spaces; rows separated by `/`. A chord is root, type as shown on the pads (`m7`, `maj9`, `sus4`, `7#9`, ...; the full list is `CMB_Q`), optional `@octave` and `^inversion`, then `.` and its job letter (`h f s d c x`). Example: `Ebmaj9.h Fm7.s`. `-` leaves a pad empty.
 - A set with only two rows gets rows 3 and 4 made from its key.
+
+## Note pads built for playing (task CMX, 21 Dec 2026)
+
+Ilja: "find the best orientation for notes play-wise ... instead of all the notes just being ranked by pitch", for players with no
+musical knowledge. The note pads' default, **Melody** (`fit:'chord'`; the old chord-notes-only layout is `fit:'tones'`), follows what
+melody writing and chord-scale practice agree on:
+
+- Most melodies move by step and land on chord notes. So one pad to the right is always the next note up, and the chord's own notes are
+  the brighter pads to land on.
+- A note a whole step above a chord note colours the chord (9th, 6th); a note a semitone above one fights it (F over C major). The pads
+  only hold the chord's notes, the key's notes that sit a whole step above one, and the key's seventh for a plain triad; never a
+  semitone above a chord note, never a tritone from the root or third (`cmbEasy`). Over C in C major that is C D E G A B.
+- One row up is two steps, a third: two pads above each other always harmonise.
+- Home is the bottom left pad: the chord's root, within a fourth of the key note, so a chord change never throws the hand far.
+- Light: chord pads full brightness; note pads the held chord's colour, root full, chord notes one step dimmer, the rest two steps.
+  On screen a note pad is a dark tile with a lit strip (tall = root), same shape as a chord pad.
+- Chords stay in scale order on row 1 (pad 1 home, 4, 5 and 6 the other chords of most songs) with the job colours; not changed here.
