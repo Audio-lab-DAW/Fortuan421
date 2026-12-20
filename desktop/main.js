@@ -169,20 +169,24 @@ function macSfsSet(w, on, before) {
   } catch (e) { /* ignore */ }
   try { w.webContents.send('al:fullscreen', anyFull(w)); } catch (e) { /* ignore */ }
 }
+/* task NFS (Ilja, 20 Dec 2026: "it's still like some sort of weird windowed full screen where it goes over other applications ... make it actually
+   full screen"): the same-desktop kind (SFS 3 / TFS) only covered the screen; the other apps' windows stayed on that desktop behind it.
+   Full screen on the Mac is now macOS's own full screen everywhere: the window gets its own Space (like the green button, Ctrl+Cmd+F,
+   Mission Control shows it as its own desktop, swipe to get back to the other windows). A window still in the old same-desktop mode is let out of it. */
 function toggleFull(w) {
   if (!w || w.isDestroyed()) return;
-  if (!isMac) { try { w.setFullScreen(!w.isFullScreen()); } catch (e) { /* ignore */ } return; }
-  if (w.isFullScreen()) { try { w.setFullScreen(false); } catch (e) { /* ignore */ } return; }   // a window that is somehow in macOS's own full screen: leave it the macOS way
-  macSfsSet(w, !macSfsOn(w));
+  if (isMac && macSfsOn(w)) { macSfsSet(w, false); return; }
+  try { w.setFullScreen(!w.isFullScreen()); } catch (e) { /* ignore */ }
 }
 /* task TFS (Ilja, 17 Dec 2026: "actual full screen ... without it going to another desktop automatically"): after SFS 3 the green window button,
    Globe+F and macOS's own View > Enter Full Screen were still macOS's full screen, which always makes a new desktop (Space) and slides to it.
    Mac windows are now made with fullscreenable:false, so macOS's own full screen can't start at all, and the green button (which then zooms)
    is turned into the same-desktop full screen: it covers the whole screen, the title bar and window buttons go, the menu bar and Dock hide,
    and it stays on the current desktop. Clicking it again / ⌃⌘F / the page's button / Esc-free leave puts the window back where it was. */
-const macWinOpts = () => (isMac ? { fullscreenable: false } : {});
+const macWinOpts = () => (isMac ? { fullscreenable: true } : {});   // task NFS: macOS's own full screen again (green button, Globe+F, View > Enter Full Screen)
+const NFS_OLD_WIRE = false;   // task NFS: the TFS green-button-to-same-desktop conversion is off
 function macFullWire(w) {
-  if (!isMac || !w) return;
+  if (!NFS_OLD_WIRE || !isMac || !w) return;
   w._alOwnMax = 0;
   const keep = () => { try { if (!w.isDestroyed() && !w.isMaximized() && !w.isMinimized() && !macSfsOn(w) && !w.isFullScreen()) w._alNB = w.getBounds(); } catch (e) { /* ignore */ } };
   w.on('resize', keep); w.on('move', keep); w.once('ready-to-show', keep);
@@ -537,12 +541,13 @@ function createWindow() {
   });
   macFullWire(win);   // task TFS
   if (st.max) { if (isMac) ownMaximize(win); else win.maximize(); }
-  // task SFS 3: a window saved in full screen opens full screen on the CURRENT desktop on the Mac (no macOS full-screen Space, see macSfsSet);
-  // Windows and Linux keep their real full screen (no desktops are involved there)
-  const sfsStart = !!(isMac && st.full && !AL_HIDDEN);
-  if (sfsStart) macSfsSet(win, true);
-  else if (st.full && !isMac) win.setFullScreen(true);
-  win.once('ready-to-show', () => { if (AL_HIDDEN) return; if (SPLW && SPLW.on()) { SPLW.behind(win); } else win.show(); if (sfsStart && !macSfsOn(win)) macSfsSet(win, true); });   // task SPB: with the splash up, the main window opens under it (not focused) and the page draws behind the card   // task NB hidden checks; task SPW: with the splash window up, the main window shows when the page is ready
+  // task NFS: a window saved in full screen opens in macOS's own full screen (its own Space) on the Mac. It goes full screen once it is on screen:
+  // after the splash is gone (so the splash never stays behind on the old desktop), or right when shown if there is no splash.
+  const nfsStart = !!(isMac && st.full && !AL_HIDDEN);
+  if (st.full && !isMac) win.setFullScreen(true);
+  const nfsGo = () => { try { if (win && !win.isDestroyed() && !win.isFullScreen()) { if (!win.isVisible()) win.show(); win.setFullScreen(true); } } catch (e) { /* ignore */ } };
+  if (nfsStart && SPLW && (SPLW.on() || SPLW.isHeld())) SPLW.afterClose(() => setTimeout(nfsGo, 50));
+  win.once('ready-to-show', () => { if (AL_HIDDEN) return; if (SPLW && SPLW.on()) { SPLW.behind(win); } else { win.show(); if (nfsStart) setTimeout(nfsGo, 50); } });   // task SPB: with the splash up, the main window opens under it (not focused) and the page draws behind the card   // task NB hidden checks; task SPW: with the splash window up, the main window shows when the page is ready
   if (SPLW && (SPLW.on() || SPLW.isHeld())) {   // task SPW: say what is loading; show the main window when the page is ready (at the latest after 25 s)
     const w0 = win;
     win.webContents.once('did-start-loading', () => SPLW.status('Loading the interface'));
@@ -697,7 +702,7 @@ function buildMenu() {
     {
       label: 'View',
       submenu: [
-        isMac ? { label: 'Toggle Full Screen', accelerator: 'Ctrl+Cmd+F', click: (mi, bw) => toggleFull((bw && !bw.isDestroyed() && [...kids.values()].some((k) => k.win === bw)) ? bw : win) } : { role: 'togglefullscreen' },   // task SFS 3: same-desktop full screen on the Mac
+        { role: 'togglefullscreen' },   // task NFS: macOS's own full screen (own Space) on the Mac, F11 elsewhere
         { label: 'Song Overview', click: () => runInApp("window.AudioLab&&window.AudioLab.run('ovwToggle()')") },
         ...(nbOs ? [isNativeApp()
           ? { label: 'Start 421Thalamus Again', click: () => runInApp('window.nbN2Retry&&window.nbN2Retry()') }   // task NB N2: 421Brain always plays in the Native Test app; this is its Retry

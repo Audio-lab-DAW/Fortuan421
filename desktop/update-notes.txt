@@ -10,3 +10,4 @@ v1.668 The devices panel can no longer cover or cut the top edge of the transpor
 v1.544 Mixer: the blue Push box of a strip is now behind the pinned Master strip (it drew over the Master's faders and buttons), and strips picked by the Push scroll clear of the Master.
 1.760: the Mixer's cable-area pull tab at the bottom edge is a centred pill again (two grip lines).
 1.761: benchmark traces are recorded again on Macs (the memory check counted only unused memory, ~0.1 GB); a missing trace now stops the run at once and is the first line of the report.
+1.762: Mac: full screen is real macOS full screen again: the green button, View > Toggle Full Screen (⌃⌘F) and the full-screen button give Fortuan its own desktop, so other apps' windows are no longer hidden behind it (swipe or Mission Control to reach them). Needs the next native build.
