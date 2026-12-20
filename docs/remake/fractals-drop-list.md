@@ -41,3 +41,18 @@ and the highs over all 48 bars, breaks included. Loudness -5.3 against -5.5 LUFS
 - Bars 177-190: something low changes on beat 4.5 in the song (the loop no longer cancels there). It is not rebuilt.
 - The fills in the break bars (tom hits in bar 160, the long low note in bar 168) are left out.
 - The remake is nearly mono; the song's acid line and hats are wide.
+
+## Remake 5 (20 December 2026)
+
+Ilja on remake 4: "very good, 8 out of 10", "the main acid synth should sound a little bit more acid".
+`tools/remake/examples/fractals_drop/rebuild5.py`:
+
+- The riff plays on the Acid instrument: accents on the "and" of beats 1 and 3 (filter from about 900 down to 350 Hz),
+  the G3 tied into the next A1 so the pitch slides down, more resonance and drive.
+- Echo and room wetter; hats left and right, acid voices left and right. Side level 18 dB under mid (remake 4: 24,
+  the song: 12).
+- The mids between the notes are now within 1 to 3 dB of the song on the bass steps in bars 149-175.
+- The long low note in the bar 168 break is in. Tom hits for bar 160 were tried and left out.
+
+Still open: the second riff (bars 177-190) is 3 dB thin in the mids, the change on beat 4.5 there, the tom fill of
+bar 160, the bass's 25 cents, and the rest of the width.
