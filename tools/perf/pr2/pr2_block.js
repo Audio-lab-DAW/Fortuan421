@@ -73,6 +73,8 @@ function pr2Fx(){const L=[],T=(k,v)=>L.push('  '+k.padEnd(26)+v);
   try{if(D&&D.perf&&D.perf.gpuInfo&&!PR2.gpu)PR2.gpu=await D.perf.gpuInfo()}catch(e){}
   let more=[];try{more=pr2Sections(rec)}catch(e){more=['','== REPORT 2 failed: '+e]}
   txt=txt.replace(/\n\(Numbers come from this computer[^\n]*$/,'')+'\n'+more.join('\n')+'\n\n(Numbers come from this computer. Send the whole file back in the chat'+(PR2.traceFile?', with the trace file next to it':'')+'.)';
+  /* task HTR: a recording that should have a trace and has none says so on its very first line */
+  try{if(D&&D.perf&&D.perf.traceStart&&UI.ltpTrace!==false&&!PR2.traceFile)txt='!!! NO CHROMIUM TRACE IN THIS RECORDING: '+(PR2.traceErr?String(PR2.traceErr).replace(/^ERR: (not recorded: )?/,''):'it could not start')+' (details under == CHROMIUM TRACE)\n'+txt}catch(e){}
   PR2.file='';try{if(D&&D.perf&&D.perf.save)PR2.file=await D.perf.save(name,txt,false);else pr2Download(name+'.txt',txt)}catch(e){}
   pr2Labels();return txt}}
 function pr2Download(fn,txt){try{const u=URL.createObjectURL(new Blob([txt],{type:'text/plain'})),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},8000)}catch(e){}}
@@ -123,7 +125,7 @@ function pr2Sections(rec){const t0=rec.t0,t1=rec.t1,secs=(t1-t0)/1000,L=[],K=ltp
  L.push('','== EFFECTS AND WHAT THE PAGE HOLDS (at the end; the start in brackets where it differed)');const F1=pr2Fx(),F0=PR2.fx0||[];
  F1.forEach((l,i)=>{const k=l.slice(0,28),o=F0.find(x=>x.slice(0,28)===k);L.push(l+(o&&o!==l&&!/counted in/.test(l)?'  [start: '+o.slice(28).trim()+']':''))});
  /* 7. trace */
- L.push('','== CHROMIUM TRACE');L.push(PR2.traceFile?'  saved: '+PR2.traceFile+' (open it at ui.perfetto.dev, or in Chrome: DevTools > Performance > Load profile). Send it with this report.':window.audiolabDesktop&&window.audiolabDesktop.perf?(UI.ltpTrace===false?'  not recorded: the trace switch next to Record is off':PR2.traceErr?'  not recorded: '+PR2.traceErr.replace(/^ERR: /,'')+(/ERR/.test(PR2.traceErr)&&!PR2.trace?' (it could not start)':''):'  not recorded (it could not start; the next desktop app build says why)'):'  not available here (the next desktop app build records one with the report)');
+ L.push('','== CHROMIUM TRACE');L.push(PR2.traceFile?'  saved: '+PR2.traceFile+' (open it at ui.perfetto.dev, or in Chrome: DevTools > Performance > Load profile). Send it with this report.':window.audiolabDesktop&&window.audiolabDesktop.perf?(UI.ltpTrace===false?'  not recorded: the trace switch next to Record is off':PR2.traceErr?'  not recorded: '+PR2.traceErr.replace(/^ERR: (not recorded: )?/,'')+(/ERR/.test(PR2.traceErr)&&!PR2.trace?' (it could not start)':''):'  not recorded (it could not start; the next desktop app build says why)'):'  not available here (the next desktop app build records one with the report)');
  if(PR2.file)L.push('  this report is saved as: '+PR2.file);
  /* 8. a first reading */
  L.push('','== FIRST READING (automatic, rough)');const R=[];

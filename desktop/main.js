@@ -1086,6 +1086,17 @@ ipcMain.handle('al:gpuinfo', async () => {
       walk(full, '', 0); o.full = pick; } else o.full = { timeout: true }; } catch (e) { o.full = { error: String(e && e.message || e) }; }
   return o;
 });
+/* task HTR: memory the system can hand out now, in KB (macOS: free + inactive + speculative + purgeable pages; elsewhere Electron's free) */
+function htrAvailKB() {
+  let base = 0; try { const mi = process.getSystemMemoryInfo(); base = (mi && mi.free) || 0; } catch (e) { /* ignore */ }
+  if (process.platform !== 'darwin') return Promise.resolve(base);
+  return new Promise((res) => { try { execFile('/usr/bin/vm_stat', [], { timeout: 2000 }, (e, out) => {
+    if (e || !out) { res(base); return; }
+    const ps = +((/page size of (\d+) bytes/.exec(out) || [])[1]) || 16384;
+    const pg = (k) => { const m = new RegExp('Pages ' + k + ':\\s+(\\d+)').exec(out); return m ? +m[1] : 0; };
+    const kb = Math.round((pg('free') + pg('inactive') + pg('speculative') + pg('purgeable')) * ps / 1024);
+    res(Math.max(base, kb)); }); } catch (e) { res(base); } });
+}
 ipcMain.handle('al:trace-start', async (ev, o) => {
   if (pr2Tracing) return true;
   /* 8 Dec (Ilja: 60 s recordings came back without a trace): a trace that was never stopped (a page reload while recording, a failed stop)
@@ -1101,9 +1112,14 @@ ipcMain.handle('al:trace-start', async (ev, o) => {
   const whole = !!(o && o.whole);
   /* task MGW (14 Dec, Ilja's Mac mini ran out of memory in the Heavy looks with a 900 MB trace ring): the ring is only as large as a quarter of
      the memory that is free now (at most 900 MB, at least 150 MB), and below 1.5 GB free no trace is started at all (the report says why). */
+  /* task HTR (Ilja 20 Dec: a whole Heavy benchmark with a trace of every look came back with no trace at all, 'only 0.1 GB of memory
+     free'): on macOS process.getSystemMemoryInfo().free counts only pages nobody uses, which is always tiny (macOS fills spare memory
+     with file cache and gives it back on demand), so every trace was refused on a 16 GB Mac. The check now uses the memory that can
+     really be had (free + inactive + speculative + purgeable pages from vm_stat; elsewhere Electron's free already means available),
+     the ring is a quarter of that, and only below 600 MB available is no trace started. */
   let ringKB = whole ? 900000 : 400000;
-  try { const mi = process.getSystemMemoryInfo(); const freeKB = (mi && mi.free) || 0;
-    if (freeKB && freeKB < 1500000) return 'ERR: not recorded: only ' + (freeKB / 1048576).toFixed(1) + ' GB of memory free (a trace needs about 1.5 GB)';
+  try { const freeKB = await htrAvailKB();
+    if (freeKB && freeKB < 600000) return 'ERR: only ' + (freeKB / 1048576).toFixed(1) + ' GB of memory available (a trace needs at least 0.6 GB)';
     if (freeKB) ringKB = Math.max(150000, Math.min(ringKB, Math.round(freeKB / 4))); } catch (e) { /* ignore */ }
   const opts = { record_mode: 'record-continuously', recording_mode: 'record-continuously', trace_buffer_size_in_kb: ringKB, included_categories: whole ? PR2_CATS.filter((c) => !BGR_DROP.test(c)) : (o && o.lean) ? PR2_CATS.filter((c) => !/invalidationTracking/.test(c)) : PR2_CATS };   // task BMK: lean = the whole pass fits
   try { await contentTracing.startRecording(opts); pr2Tracing = true; return true; }
