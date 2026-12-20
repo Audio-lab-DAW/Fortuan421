@@ -89,7 +89,7 @@ Ilja on remake 7's project: "even though it sounds good, it's a wall of clips ..
 "the whole song is in the red". `tools/remake/examples/fractals_drop/rebuild8.py`:
 - 13 tracks instead of 27: the eight filtered copies of kick and bass became one pair, "Kick filter" and "Bass filter",
   each with a Filter in high-pass and one in low-pass whose cutoff is automated (bar 192, the bridge, bar 256).
-- Every track is cut into 8-bar clips on the phrases, only where it plays (79 clips instead of 27 clips of 112 bars).
+- Every track is cut into 8-bar clips on the phrases, only where it plays (123 clips of 8 bars instead of 27 clips of 112 bars).
 - The clipper's output is 6 dB down: peak -6.3 dBFS, the same tone, 6 dB quieter than the original master.
 Checked against remake 7's render: every bar that does not use the filter tracks is identical; the filter bars are within
 1 dB per band, except bars 201-204 (up to 3 dB more below 90 Hz: the cutoff now climbs smoothly instead of in steps).
