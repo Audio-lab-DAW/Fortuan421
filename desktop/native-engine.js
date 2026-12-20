@@ -469,6 +469,35 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
     if (r.ok) lastProject = p;
     return r;
   });
+  // task CPP (alengine 1.65): a job of the page's maths run by the engine (waveform analysis first). src = { key, sr, ch }: the
+  // audio by its key; ch (the channels) only when this shell has not written that key yet (then it is written once, as for the
+  // project, and the project send later finds it). The answer's parts come back as Float32Arrays by name.
+  const JOB_KINDS = new Set(['wave']); let jobN = 0;
+  ipcMain.handle('al:native-job', async (e, kind, src, o) => {
+    if (!eng) return { ok: false, error: 'the engine is not running' };
+    kind = String(kind || ''); if (!JOB_KINDS.has(kind)) return { ok: false, error: 'unknown job' };
+    src = src && typeof src === 'object' ? src : {}; o = o && typeof o === 'object' ? o : {};
+    const k = safeKey(String(src.key || '')); if (!k) return { ok: false, error: 'the audio key is missing' };
+    const f = path.join(PROJ_DIR, k + '.wav');
+    try {
+      fs.mkdirSync(PROJ_DIR, { recursive: true });
+      if (!(written.has(k) && fs.existsSync(f))) {
+        if (!Array.isArray(src.ch) || !src.ch.length) return { ok: false, error: 'unknown audio', need: true };
+        wavFloat(f, Math.round(+src.sr || 48000), src.ch.map(c => c instanceof Float32Array ? c : new Float32Array(c))); written.add(k);
+      }
+    } catch (x) { return { ok: false, error: 'could not write the audio for the engine: ' + (x && x.message || x) }; }
+    const out = path.join(PROJ_DIR, 'job-' + process.pid + '-' + (++jobN) + '.f32'), msg = { cmd: 'ajob', kind, in: f, out };
+    for (const n of ['pn', 'n', 'fc0', 'fc1']) if (Number.isFinite(+o[n])) msg[n] = +o[n];
+    for (const n of ['peaks', 'bands']) if (n in o) msg[n] = !!o[n];
+    const r = await eng.send(msg, 600000);
+    try {
+      if (!r || !r.ok) return r || { ok: false, error: 'no answer' };
+      const b = fs.readFileSync(out), all = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), parts = {}; let at = 0;
+      for (const [nm, len] of r.parts || []) { parts[nm] = all.slice(at, at + len); at += len; }
+      return { ok: true, kind, ms: r.ms, frames: r.frames, ch: r.ch, sr: r.sr, parts };
+    } catch (x) { return { ok: false, error: 'could not read the job back: ' + (x && x.message || x) }; }
+    finally { try { fs.unlinkSync(out); } catch (x) { /* gone */ } }
+  });
   // task NB, export: the page's scene (written fresh, the playing project stays), rendered offline by the engine
   ipcMain.handle('al:native-bounce', async (e, scene, bufs, o) => {
     if (!eng) return { ok: false, error: 'the engine is not running' };
