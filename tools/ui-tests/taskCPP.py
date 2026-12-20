@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Task CPP stage 1: the waveform analysis from 421Thalamus's job threads. The page's peaks() and dsBandJob() go through a test engine
+   (alajob, the engine's own job code, behind a stand-in for the desktop bridge) and must give exactly the page's own numbers; the
+   audio is sent once per buffer; an engine error falls back to the page's function; a save never writes an unfilled picture.
+   ALAJOB=<path to alajob> python3 tools/ui-tests/taskCPP.py [index.html]   (AL_CHROME=/usr/bin/google-chrome)"""
+# for: task CPP
+import sys, os, json, struct, subprocess, tempfile
+import numpy as np
+src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'taskFT_F25a.py'), encoding='utf-8').read()
+exec(compile(src[:src.index('# for: task FT-F25a')], 'taskFT_F25a_head', 'exec'))
+BIN = os.environ.get('ALAJOB', 'native/build/alajob')
+TMP = tempfile.mkdtemp(prefix='cpp-'); WR = {}; CNT = {'writes': 0, 'jobs': 0, 'fail': 0}
+def job(kind, srcd, o):
+    try: return job1(kind, srcd, o)
+    except Exception as x: print('job error', repr(x)[:300], flush=True); raise
+def job1(kind, srcd, o):
+    CNT['jobs'] += 1
+    if CNT['fail']: return {'ok': False, 'error': 'test failure'}
+    key = srcd['key']; f = os.path.join(TMP, key + '.wav')
+    if key not in WR:
+        if not srcd.get('ch'): return {'ok': False, 'error': 'unknown audio', 'need': True}
+        import base64; ch = np.stack([np.frombuffer(base64.b64decode(x), dtype='<f4') for x in srcd['ch']]); n = ch.shape[1]; c = ch.shape[0]  # bits as they are (JSON would turn -0 into 0); n = ch.shape[1]; c = ch.shape[0]
+        with open(f, 'wb') as h:
+            h.write(b'RIFF' + struct.pack('<I', 36 + n * c * 4) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 3, c, int(srcd['sr']), int(srcd['sr']) * c * 4, c * 4, 32) + b'data' + struct.pack('<I', n * c * 4))
+            h.write(ch.T.astype('<f4').tobytes())
+        WR[key] = 1; CNT['writes'] += 1
+    out = os.path.join(TMP, 'out.f32'); msg = dict(o); msg.update(kind=kind, **{'in': f, 'out': out})
+    r = json.loads(subprocess.check_output([BIN, json.dumps(msg)]))
+    a = np.fromfile(out, dtype='<f4'); parts = {}; at = 0
+    import base64
+    for nm, ln in r['parts']: parts[nm] = base64.b64encode(a[at:at + ln].tobytes()).decode(); at += ln
+    r['parts'] = parts; return r
+STUB = """(()=>{const A={job:async(k,s,o)=>{const r=await window.__cppJob(k,{key:s.key,sr:s.sr,ch:s.ch?s.ch.map(a=>{const u=new Uint8Array(a.buffer,a.byteOffset,a.length*4);let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)}):null},o);
+   if(r&&r.parts)for(const n in r.parts){const t=atob(r.parts[n]),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);r.parts[n]=new Float32Array(u.buffer)}return r},cmd:async()=>({ok:true}),live(){},pv(){},mpe(){},on(){return()=>{}}};
+ nbApi=()=>A;NBE.on=true;return typeof cppStat})()"""
+MK = """(()=>{const sr=48000,n=sr*6+11,b=ctx.createBuffer(2,n,sr),L=b.getChannelData(0),R=b.getChannelData(1);let s=421;const r=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
+ for(let i=0;i<n;i++){const t=i/sr,bt=t%.5;L[i]=(r()*2-1)*.3*Math.exp(-bt*6)+.4*Math.sin(2*Math.PI*55*t);R[i]=.6*Math.sin(2*Math.PI*(40*t+300*t*t))}window.__B=b;return n})()"""
+CMP = "((a,b)=>{if(!a||!b||a.length!==b.length)return -1;const x=new Uint32Array(a.buffer,a.byteOffset,a.length),y=new Uint32Array(b.buffer,b.byteOffset,b.length);let d=0;for(let i=0;i<x.length;i++)if(x[i]!==y[i])d++;return d})"
+with sync_playwright() as p:
+    _l = p.chromium.launch; p.chromium.launch = lambda **k: _l(executable_path=os.environ.get('AL_CHROME') or None, **k)
+    b, pg, logs, R = boot(p)
+    pg.expose_function('__cppJob', job)
+    ok(R(STUB) == 'function', 'the CPP block is in the page and the test engine is wired')
+    R(MK)
+    # the page's own numbers first (engine off)
+    R("(()=>{UI.cppX=false;window.__J=peaks(__B);const e={t0:performance.now()};dsBandJob(__B,__J.length/2,e);window.__JE=e;return 1})()")
+    pg.wait_for_function("()=>AudioLab.run('__JE.ok')", timeout=60000)
+    R("UI.cppX=true;0")
+    ok(R("cppOn('Wave')") is True, 'the stage is on with the engine on')
+    R("(()=>{window.__P=peaks(__B);window.__P0=Array.from(__P.subarray(0,8));return 1})()")
+    ok(R("__P0.every(v=>v===0)&&__P.length===4000"), 'peaks() answers at once with a picture still to fill', R("JSON.stringify(__P0)"))
+    pg.wait_for_function("()=>AudioLab.run('!CPP.pend.has(__P)')", timeout=30000)
+    ok(R(CMP + "(__P,__J)") == 0 and R(CMP + "(__P.ch[0],__J.ch[0])") == 0 and R(CMP + "(__P.ch[1],__J.ch[1])") == 0, 'engine peaks = the page\'s peaks, every float (mix and both channels)')
+    R("(()=>{const e={t0:performance.now()};dsBandJob(__B,__P.length/2,e);window.__E=e;return 1})()")
+    pg.wait_for_function("()=>AudioLab.run('__E.ok')", timeout=30000)
+    d = J(R, "[0,1].map(k=>" + CMP + "(__E.ch[k],__JE.ch[k])).concat([0,1].map(k=>" + CMP + "(__E.rch[k],__JE.rch[k])),[" + CMP + "(__E.mono,__JE.mono)," + CMP + "(__E.rmono,__JE.rmono)])")
+    ok(d == [0] * 6 and R("__E.eng") == 1, 'engine bands and loudness body = the page\'s, every float (bands, body, mono)', d)
+    ok(CNT['writes'] == 1 and CNT['jobs'] == 2, 'the audio went to the engine once for two jobs', CNT)
+    ok(R("NBE.sentKeys.has(nbKey(__B))") is True, 'the project send knows the audio is there (never sent again)')
+    # an engine error: the page's own function fills the picture
+    CNT['fail'] = 1
+    R("(()=>{window.__F=peaks(__B);const e={t0:performance.now()};dsBandJob(__B,__F.length/2,e);window.__FE=e;return 1})()")
+    pg.wait_for_function("()=>AudioLab.run('!CPP.pend.has(__F)&&__FE.ok')", timeout=60000)
+    ok(R(CMP + "(__F,__J)") == 0 and R(CMP + "(__FE.mono,__JE.mono)") == 0 and not R("__FE.eng"), 'an engine error falls back to the page\'s functions, same numbers')
+    CNT['fail'] = 0
+    # a save before the engine's answer fills the picture first
+    R("(()=>{CPP.q.set(nbKey(__B),new Promise(()=>{}));window.__S=peaks(__B);const u=pfPeaksEnc(__S,__B.length);window.__SU=u.length;return 1})()")
+    ok(R("!CPP.pend.has(__S)") and R(CMP + "(__S,__J)") == 0, 'a save in between fills the picture with the page\'s function (never empty in a file)')
+    R("CPP.q.clear();0")
+    # short audio stays on the page
+    R("(()=>{const b=ctx.createBuffer(1,48000,48000);b.getChannelData(0).fill(.5);window.__T=peaks(b);return 1})()")
+    ok(not R("CPP.pend.has(__T)") and R("__T[1]") > .49, 'short audio stays on the page (no engine trip)')
+    st = J(R, "cppStat()"); print(st)
+    R("NBE.on=false;0")
+    ok(not [l for l in logs if 'pageerror' in l], 'no page errors', [l for l in logs if 'pageerror' in l][:3])
+    b.close()
+print('%d checks, %d failed' % (N[0], len(FAIL))); sys.exit(1 if FAIL else 0)
