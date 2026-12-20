@@ -1,3 +1,4 @@
+v1.766 The tabs above the devices are now off by default (more room); turn them on in Settings > Layout > Panels > Device tabs.
 v1.758 Preset wheel: scrolling, the ▲▼ buttons and switching groups with the mouse only browse and no longer change the sound; the Up/Down arrow keys load presets as you go (Left/Right change group without loading), a click on a row loads it. A dot marks the preset that is playing.
 v1.736 Keyboard piano: computer keys play again while the instrument browser is open (arrows/Enter stay the browser's, click the search box to type); the Push button only shows with a Push or pad controller connected.
 v1.733 Start-up: only one splash shows (the small splash window, now a little bigger); the second, larger copy from the page is gone and the card is no longer cut off while it fades (needs the next native build).
