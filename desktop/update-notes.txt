@@ -10,3 +10,4 @@ v1.669 Piano roll Fold: rows stay put while you select, box-select or drag notes
 v1.668 The devices panel can no longer cover or cut the top edge of the transport bar, at any window size.
 v1.544 Mixer: the blue Push box of a strip is now behind the pinned Master strip (it drew over the Master's faders and buttons), and strips picked by the Push scroll clear of the Master.
 1.767: Chord memory is now Chord Match, its own mode (4th Push window tab): 80 presets in 10 groups with a grouped picker, rows always full, an instrument per half, note pads show letters and change colour and pattern with every chord.
+1.768: Chord Match: note pads laid out for melodies (every pad fits the chord, sideways = next note, a row up = harmony, home bottom left), chord pads brighter than note pads on the Push, note pads square again with a lit strip.

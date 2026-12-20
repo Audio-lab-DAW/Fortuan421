@@ -33,7 +33,7 @@ const CMB={hold:new Map(),cur:-1,sel:0,last:null,snd:null,w:null,gen:0,br:new Ma
   CMB_SC={major:[[0,2,4,5,7,9,11],0],minor:[[0,2,3,5,7,8,10],3],dorian:[[0,2,3,5,7,9,10],10],mixolydian:[[0,2,4,5,7,9,10],5],lydian:[[0,2,4,6,7,9,11],7],phrygian:[[0,1,3,5,7,8,10],8],
     'harmonic minor':[[0,2,3,5,7,8,11],3],'phrygian dominant':[[0,1,4,5,7,8,10],8],'major pentatonic':[[0,2,4,7,9],0],'minor pentatonic':[[0,3,5,7,10],3],blues:[[0,3,5,6,7,10],3]},
   CMB_VO=[['close','Close'],['drop2','Drop 2'],['open','Open'],['bass','+ Bass']],
-  CMB_FIT=[['chord','Chord notes'],['scale','Scale'],['safe','Safe scale'],['strum','Strum']];
+  CMB_FIT=[['chord','Melody'],['tones','Chord notes'],['scale','Scale'],['safe','Safe scale'],['strum','Strum']];
 /* ---- task CPS: the built-in chord sets. Data only: [name, key and note-pad scale, 'chord rows, voicing, chord strum ms, note pads, note
    octave, note strum ms, direction, inversion (a = voice leading, 0 = root position)', chord rows 1 and 2 (row 3 where it has its own)].
    A chord: root, type as shown on the pads, @octave and ^inversion where they differ, then its job: h home, f home family, s away
@@ -48,91 +48,91 @@ const CMB_LIBG=[['Pop & songs','#ff5cc8','Styles'],['Soul, jazz & gospel','#ff9a
   CMB_PCN={C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11},
   CMB_LIB=[
   /* Pop & songs */
-  ['Pop four','C major pentatonic','2,close,0,scale,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Bb.c Gsus4.d/Cmaj7.h Dm7.s Em7.f Fmaj7.s G7.d Am7.f Fm.c E7.x'],
-  ['Pop minor','A minor pentatonic','2,close,0,scale,0,40,up,a','Am.h Bdim.s C.f Dm.s Em.d F.f G.f E.d/Am7.h Bm7b5.s Cmaj7.f Dm7.s Em7.d Fmaj7.f Gadd9.f E7.d'],
-  ['Ballad','Eb major','2,open,25,safe,0,40,up,a','Eb.h Fm.s Gm.f Ab.s Bb.d Cm.f Db.c Bbsus4.d/Ebadd9.h Fm7.s Gm7.f Abmaj7.s Bb7sus4.d Cm7.f Abm.c G7.x'],
-  ['Royal road','F major pentatonic','2,close,10,scale,0,40,up,a','F.h Gm.s Am.f Bb.s C.d Dm.f Eb.c A7.x/Bbmaj7.s C7.d Am7.f Dm7.f Gm7.s C7sus4.d Fmaj7.h A7.x'],
-  ['Indie dream','D major pentatonic','2,open,20,scale,0,40,up,a','D.h Em.s F#m.f G.s A.d Bm.f C.c Asus4.d/Dadd9.h Em7.s F#m7.f Gmaj7.s A7sus4.d Bm7.f Cmaj7.c Gm.c'],
-  ['Rock power','E blues','2,close,0,scale,0,40,up,0','E5@3.h G5.f A5.s B5.d C5.c D5.c F5@3.x Bb5.x/Em@3.h G.f A.s Bm.d C.c D.c Asus4.s E7#9@3.h'],
-  ['Folk & country','G major pentatonic','2,open,30,scale,0,40,up,a','G.h Am.s Bm.f C.s D.d Em.f F.c D7.d/G7.x A7.x B7.x Cadd9.s Dsus4.d Em7.f Gsus4.h E7.x'],
+  ['Pop four','C major pentatonic','2,close,0,chord,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Bb.c Gsus4.d/Cmaj7.h Dm7.s Em7.f Fmaj7.s G7.d Am7.f Fm.c E7.x'],
+  ['Pop minor','A minor pentatonic','2,close,0,chord,0,40,up,a','Am.h Bdim.s C.f Dm.s Em.d F.f G.f E.d/Am7.h Bm7b5.s Cmaj7.f Dm7.s Em7.d Fmaj7.f Gadd9.f E7.d'],
+  ['Ballad','Eb major','2,open,25,chord,0,40,up,a','Eb.h Fm.s Gm.f Ab.s Bb.d Cm.f Db.c Bbsus4.d/Ebadd9.h Fm7.s Gm7.f Abmaj7.s Bb7sus4.d Cm7.f Abm.c G7.x'],
+  ['Royal road','F major pentatonic','2,close,10,chord,0,40,up,a','F.h Gm.s Am.f Bb.s C.d Dm.f Eb.c A7.x/Bbmaj7.s C7.d Am7.f Dm7.f Gm7.s C7sus4.d Fmaj7.h A7.x'],
+  ['Indie dream','D major pentatonic','2,open,20,chord,0,40,up,a','D.h Em.s F#m.f G.s A.d Bm.f C.c Asus4.d/Dadd9.h Em7.s F#m7.f Gmaj7.s A7sus4.d Bm7.f Cmaj7.c Gm.c'],
+  ['Rock power','E blues','2,close,0,chord,0,40,up,0','E5@3.h G5.f A5.s B5.d C5.c D5.c F5@3.x Bb5.x/Em@3.h G.f A.s Bm.d C.c D.c Asus4.s E7#9@3.h'],
+  ['Folk & country','G major pentatonic','2,open,30,chord,0,40,up,a','G.h Am.s Bm.f C.s D.d Em.f F.c D7.d/G7.x A7.x B7.x Cadd9.s Dsus4.d Em7.f Gsus4.h E7.x'],
   ['Anthem','A major pentatonic','2,open,0,chord,0,40,up,a','A.h Bm.s C#m.f D.s E.d F#m.f G.c Esus4.d/Asus2.h Bm7.s C#m7.f Dadd9.s Eadd9.d F#m7.f Dmaj7.s Dm.c'],
   /* Soul, jazz & gospel */
-  ['Neo-soul','C dorian','2,drop2,20,safe,0,40,up,a','Cm9.h Dm7.s Ebmaj9.f F9.s Gm7.d Abmaj7.c Bbmaj7.f Dbmaj7.x/Fm9.s Bb13.d Ebmaj9.f Abmaj9.s Dm7b5.s G7#9.d Cm11.h Db9.x'],
-  ['Jazz ii-V-I','C major','2,drop2,15,safe,0,40,up,a','Dm9.s G13.d Cmaj9.h A7b9.x Dm7.s Db7.x C69.h Fmaj7.s/Bm7b5.s E7#9.d Am9.f Fmaj7#11.s Em7.f A7.x Ebdim7.x G9sus4.d'],
-  ['Jazz blues','F blues','2,close,10,scale,0,40,up,a','F13.h Bb9.s Bdim7.x Cm9.x F7#5.x D7b9.x Gm9.s C13.d/F7.h Bb7.s C7.d F9.h Bb13.s C7#9.d Gb7.x F69.h'],
-  ['Gospel','Ab major pentatonic','2,bass,10,scale,0,40,up,a','Abmaj7.h Bbm7.s Cm7.f Dbmaj7.s Eb9sus4.d Fm7.f Gb.c Eb7.d/Ab7.x Adim7.x C7#9.x Ddim7.x Dbm6.c F7b9.x Bb9.x Ab69.h'],
-  ['R&B slow jam','Db major','2,open,25,safe,0,40,up,a','Dbmaj9.h Ebm9.s Fm7.f Gbmaj9.s Ab9sus4.d Bbm9.f Bmaj7.c Ab13.d/Gbmaj7.s Fm7.f Ebm7.s Dbmaj7.h Bbm7.f Ab9sus4.d Gbm6.c F7#9.x'],
-  ['Funk','E minor pentatonic','2,close,0,scale,0,40,up,a','E9.h F#m7.s G13.c A9.s B7#9.d C#m7b5.c D9.c E7#9.h/Em9.h F#m7.s Gmaj7.f A13.s Bm7.d C#m7b5.c Dmaj7.f B7#9.d'],
-  ['Bossa nova','D major','2,drop2,15,safe,0,40,up,a','Dmaj9.h E9.x Em9.s Eb9.x A13.d F#m7.f B7b9.x Gmaj7.s/Bm9.f Em9.s C#m7b5.s F#7b9.d Bm6.f Gmaj7.s Cmaj7.c A9sus4.d'],
-  ['Motown soul','G major pentatonic','2,close,10,scale,0,40,up,a','G.h Am7.s Bm7.f C.s D7.d Em.f F.c D9sus4.d/G6.h Gmaj7.h G7.x Cmaj7.s Cm6.c A7.x D7#5.d E7.x'],
+  ['Neo-soul','C dorian','2,drop2,20,chord,0,40,up,a','Cm9.h Dm7.s Ebmaj9.f F9.s Gm7.d Abmaj7.c Bbmaj7.f Dbmaj7.x/Fm9.s Bb13.d Ebmaj9.f Abmaj9.s Dm7b5.s G7#9.d Cm11.h Db9.x'],
+  ['Jazz ii-V-I','C major','2,drop2,15,chord,0,40,up,a','Dm9.s G13.d Cmaj9.h A7b9.x Dm7.s Db7.x C69.h Fmaj7.s/Bm7b5.s E7#9.d Am9.f Fmaj7#11.s Em7.f A7.x Ebdim7.x G9sus4.d'],
+  ['Jazz blues','F blues','2,close,10,chord,0,40,up,a','F13.h Bb9.s Bdim7.x Cm9.x F7#5.x D7b9.x Gm9.s C13.d/F7.h Bb7.s C7.d F9.h Bb13.s C7#9.d Gb7.x F69.h'],
+  ['Gospel','Ab major pentatonic','2,bass,10,chord,0,40,up,a','Abmaj7.h Bbm7.s Cm7.f Dbmaj7.s Eb9sus4.d Fm7.f Gb.c Eb7.d/Ab7.x Adim7.x C7#9.x Ddim7.x Dbm6.c F7b9.x Bb9.x Ab69.h'],
+  ['R&B slow jam','Db major','2,open,25,chord,0,40,up,a','Dbmaj9.h Ebm9.s Fm7.f Gbmaj9.s Ab9sus4.d Bbm9.f Bmaj7.c Ab13.d/Gbmaj7.s Fm7.f Ebm7.s Dbmaj7.h Bbm7.f Ab9sus4.d Gbm6.c F7#9.x'],
+  ['Funk','E minor pentatonic','2,close,0,chord,0,40,up,a','E9.h F#m7.s G13.c A9.s B7#9.d C#m7b5.c D9.c E7#9.h/Em9.h F#m7.s Gmaj7.f A13.s Bm7.d C#m7b5.c Dmaj7.f B7#9.d'],
+  ['Bossa nova','D major','2,drop2,15,chord,0,40,up,a','Dmaj9.h E9.x Em9.s Eb9.x A13.d F#m7.f B7b9.x Gmaj7.s/Bm9.f Em9.s C#m7b5.s F#7b9.d Bm6.f Gmaj7.s Cmaj7.c A9sus4.d'],
+  ['Motown soul','G major pentatonic','2,close,10,chord,0,40,up,a','G.h Am7.s Bm7.f C.s D7.d Em.f F.c D9sus4.d/G6.h Gmaj7.h G7.x Cmaj7.s Cm6.c A7.x D7#5.d E7.x'],
   /* Hip-hop & beats */
-  ['Lofi','C major','2,drop2,30,safe,0,40,up,a','Cmaj9.h Dm9.s Em7.f Fmaj9.s G13.d Am9.f Bbmaj7.c Abmaj7.c/Fmaj9.s E7#9.x Am9.f Gm9.x C9.x Fm6.c Dm7b5.c G7b9.d'],
-  ['Boom bap','A minor pentatonic','2,close,10,scale,0,40,up,a','Am9.h Bm7b5.s Cmaj7.f Dm9.s Em7.d Fmaj7.f G7.f E7#9.d/Am6.h Bbmaj7.x Cmaj9.f Dm7.s E7b9.d Fmaj7#11.f F#m7b5.x AmMaj7.h'],
-  ['Trap','F minor pentatonic','2,close,0,scale,0,40,up,a','Fm.h Gb.c Ab.f Bbm.s Cm.d Db.f Eb.f C.d/Fmadd9.h Gbmaj7.c Abmaj7.f Bbm7.s Cm7.d Dbmaj7.f Ebadd9.f Edim.x'],
-  ['Drill','E harmonic minor','2,close,0,safe,0,40,up,a','Em.h F.c G.f Am.s Bm.d C.f D.f B.d/Emadd9.h Fmaj7.c Gmaj7.f Am7.s Bm7.d Cmaj7.f D#dim7.x B7b9.d'],
-  ['Phonk','D phrygian','2,close,0,safe,0,40,up,0','Dm.h Eb.c F.f Gm.s Am.d Bb.f Cm.c A.d/D5@3.h Eb5@3.c F5@3.f G5.s A5.d Bb5.f C5.c Ab5.x'],
-  ['Emo trap','B minor pentatonic','2,open,35,scale,0,40,up,a','Bm.h C#m7b5.s D.f Em.s F#m.d G.f A.f F#.d/Bmadd9.h C#m7b5.s Dadd9.f Em9.s F#m7.d Gmaj7.f Aadd9.f F#7.d'],
-  ['Trapsoul','Bb minor','2,open,25,safe,0,40,up,a','Bbm9.h Cm7b5.s Dbmaj9.f Ebm9.s Fm7.d Gbmaj9.f Ab9sus4.f F7#9.d/Gbmaj7.f Ab.f Bbm7.h Dbmaj7.f Ebm7.s F7#5.d Bmaj7.c Bbm11.h'],
-  ['West coast','G minor pentatonic','2,close,10,scale,1,40,up,a','Gm9.h Am7.s Bbmaj7.f C9.s Dm7.d Ebmaj7.c F9.f D7#9.d/Gm7.h Gm6.h Gm11.h C13.s Cm9.c Eb9.x A7#9.x D7#5.d'],
+  ['Lofi','C major','2,drop2,30,chord,0,40,up,a','Cmaj9.h Dm9.s Em7.f Fmaj9.s G13.d Am9.f Bbmaj7.c Abmaj7.c/Fmaj9.s E7#9.x Am9.f Gm9.x C9.x Fm6.c Dm7b5.c G7b9.d'],
+  ['Boom bap','A minor pentatonic','2,close,10,chord,0,40,up,a','Am9.h Bm7b5.s Cmaj7.f Dm9.s Em7.d Fmaj7.f G7.f E7#9.d/Am6.h Bbmaj7.x Cmaj9.f Dm7.s E7b9.d Fmaj7#11.f F#m7b5.x AmMaj7.h'],
+  ['Trap','F minor pentatonic','2,close,0,chord,0,40,up,a','Fm.h Gb.c Ab.f Bbm.s Cm.d Db.f Eb.f C.d/Fmadd9.h Gbmaj7.c Abmaj7.f Bbm7.s Cm7.d Dbmaj7.f Ebadd9.f Edim.x'],
+  ['Drill','E harmonic minor','2,close,0,chord,0,40,up,a','Em.h F.c G.f Am.s Bm.d C.f D.f B.d/Emadd9.h Fmaj7.c Gmaj7.f Am7.s Bm7.d Cmaj7.f D#dim7.x B7b9.d'],
+  ['Phonk','D phrygian','2,close,0,chord,0,40,up,0','Dm.h Eb.c F.f Gm.s Am.d Bb.f Cm.c A.d/D5@3.h Eb5@3.c F5@3.f G5.s A5.d Bb5.f C5.c Ab5.x'],
+  ['Emo trap','B minor pentatonic','2,open,35,chord,0,40,up,a','Bm.h C#m7b5.s D.f Em.s F#m.d G.f A.f F#.d/Bmadd9.h C#m7b5.s Dadd9.f Em9.s F#m7.d Gmaj7.f Aadd9.f F#7.d'],
+  ['Trapsoul','Bb minor','2,open,25,chord,0,40,up,a','Bbm9.h Cm7b5.s Dbmaj9.f Ebm9.s Fm7.d Gbmaj9.f Ab9sus4.f F7#9.d/Gbmaj7.f Ab.f Bbm7.h Dbmaj7.f Ebm7.s F7#5.d Bmaj7.c Bbm11.h'],
+  ['West coast','G minor pentatonic','2,close,10,chord,1,40,up,a','Gm9.h Am7.s Bbmaj7.f C9.s Dm7.d Ebmaj7.c F9.f D7#9.d/Gm7.h Gm6.h Gm11.h C13.s Cm9.c Eb9.x A7#9.x D7#5.d'],
   /* House & dance */
   ['Deep house','A minor pentatonic','2,close,0,chord,0,40,up,0','Am7.h Bm7.c Cmaj7.f Dm7.s Em7.d Fmaj7.f G6.f Dm9.s/Am9.h Bm9.c Cm9.x Dm9.s Em9.d Fm9.x F#m9@3.x Gm9.c'],
-  ['Piano house','Bb major pentatonic','2,bass,0,scale,0,40,up,a','Bb.h Cm.s Dm.f Eb.s F.d Gm.f Ab.c Fsus4.d/Bbmaj7.h Cm7.s Dm7.f Ebmaj7.s F7sus4.d Gm7.f Ebm6.c D7.x'],
-  ['Nu-disco','F# dorian','2,close,0,safe,0,40,up,a','F#m7.h G#m7.s Amaj7.f B9.s C#m7.d Dmaj7.c E.f C#7#9.d/F#m9.h Bm9.c Amaj9.f B13.s E9sus4.f Dmaj9.c D#m7b5.x C#7#5.d'],
+  ['Piano house','Bb major pentatonic','2,bass,0,chord,0,40,up,a','Bb.h Cm.s Dm.f Eb.s F.d Gm.f Ab.c Fsus4.d/Bbmaj7.h Cm7.s Dm7.f Ebmaj7.s F7sus4.d Gm7.f Ebm6.c D7.x'],
+  ['Nu-disco','F# dorian','2,close,0,chord,0,40,up,a','F#m7.h G#m7.s Amaj7.f B9.s C#m7.d Dmaj7.c E.f C#7#9.d/F#m9.h Bm9.c Amaj9.f B13.s E9sus4.f Dmaj9.c D#m7b5.x C#7#5.d'],
   ['UK garage','C minor pentatonic','2,close,0,chord,0,40,up,a','Cm9.h Dm7b5.s Ebmaj9.f Fm9.s Gm7.d Abmaj9.f Bb9sus4.f G7#9.d/Cm7^0.h Dbmaj7^0.x Ebm7^0.x Fm7^0.s Gbmaj7^0.x Gm7^0.d Abm7^0.x Bbm7^0.x'],
-  ['Progressive','E minor pentatonic','2,open,0,scale,0,40,up,a','Em.h F#m7b5.s G.f Am.s Bm.d C.f D.f Bsus4.d/Emadd9.h F#m7.c Gadd9.f Am9.s Bm7.d Cmaj9.f Dadd9.f B7sus4.d'],
+  ['Progressive','E minor pentatonic','2,open,0,chord,0,40,up,a','Em.h F#m7b5.s G.f Am.s Bm.d C.f D.f Bsus4.d/Emadd9.h F#m7.c Gadd9.f Am9.s Bm7.d Cmaj9.f Dadd9.f B7sus4.d'],
   ['Future bass','F# major pentatonic','2,open,0,chord,0,40,up,a','F#maj9.h G#m9.s A#m7.f Bmaj9.s C#9sus4.d D#m9.f Emaj7.c C#.d/Bmaj7.s C#add9.d A#m7.f D#m7.f Bm6.c A#7#5.x D#m11.f F#69.h'],
-  ['Amapiano','G minor','2,close,10,safe,0,40,up,a','Gm9.h Am7b5.s Bbmaj9.f Cm9.s Dm7.d Ebmaj9.f F9sus4.f D7#9.d/Ebmaj7.f F6.f Gm7.h Bbmaj7.f Cm7.s D7#5.d Abmaj7.x Gm11.h'],
-  ['Afro house','B dorian','2,close,0,safe,0,40,up,a','Bm7.h C#m7.c D6.f Em9.s F#m7.d Gmaj7.f A6.f F#7sus4.d/Bm11.h C#m7b5.s Dmaj9.f Em7.s F#7#9.d Gmaj7#11.f Aadd9.f E9.c'],
+  ['Amapiano','G minor','2,close,10,chord,0,40,up,a','Gm9.h Am7b5.s Bbmaj9.f Cm9.s Dm7.d Ebmaj9.f F9sus4.f D7#9.d/Ebmaj7.f F6.f Gm7.h Bbmaj7.f Cm7.s D7#5.d Abmaj7.x Gm11.h'],
+  ['Afro house','B dorian','2,close,0,chord,0,40,up,a','Bm7.h C#m7.c D6.f Em9.s F#m7.d Gmaj7.f A6.f F#7sus4.d/Bm11.h C#m7b5.s Dmaj9.f Em7.s F#7#9.d Gmaj7#11.f Aadd9.f E9.c'],
   /* Techno, trance & bass */
-  ['Techno drone','A phrygian','1,close,0,scale,0,40,up,0','Am.h Bb.c Cm.x Dm.s Em.d F.f Gm.c A5.h/Am7.h Bbmaj7.c Cm7.x Dm7.s Em7b5.d Fmaj7.f Gm7.c Asus4.h'],
+  ['Techno drone','A phrygian','1,close,0,chord,0,40,up,0','Am.h Bb.c Cm.x Dm.s Em.d F.f Gm.c A5.h/Am7.h Bbmaj7.c Cm7.x Dm7.s Em7b5.d Fmaj7.f Gm7.c Asus4.h'],
   ['Melodic techno','C minor','2,open,0,strum,0,90,up,a','Cm.h Ddim.s Eb.f Fm.s Gm.d Ab.f Bb.f G.d/Cmadd9.h Dm7b5.s Ebmaj7.f Fm9.s Gm7.d Abmaj9.f Bbadd9.f Gsus4.d'],
   ['Trance','A minor','2,open,0,strum,1,60,up,a','Am.h Bm7b5.s C.f Dm.s Em.d F.f G.f E.d/Amadd9.h Bm7b5.s Cadd9.f Dm9.s Em7.d Fadd9.f Gsus4.f Esus4.d'],
-  ['Bass music','F minor pentatonic','1,close,0,scale,-1,40,up,0','F5@2.h Gb5@2.c Ab5@2.f Bb5@2.s C5@3.d Db5@3.f Eb5@3.f B5@2.x/Fm@3.h Gb@3.c Ab@3.f Bbm@3.s Cm.d Db.f Eb.f C.d'],
-  ['Liquid DnB','D minor','2,open,10,safe,0,40,up,a','Dm9.h Em7b5.s Fmaj9.f Gm9.s Am7.d Bbmaj9.f C9sus4.f A7#9.d/Bbmaj7.f C6.f Dm7.h Fmaj7.f Gm7.s A7#5.d Ebmaj7.x Dm11.h'],
+  ['Bass music','F minor pentatonic','1,close,0,chord,-1,40,up,0','F5@2.h Gb5@2.c Ab5@2.f Bb5@2.s C5@3.d Db5@3.f Eb5@3.f B5@2.x/Fm@3.h Gb@3.c Ab@3.f Bbm@3.s Cm.d Db.f Eb.f C.d'],
+  ['Liquid DnB','D minor','2,open,10,chord,0,40,up,a','Dm9.h Em7b5.s Fmaj9.f Gm9.s Am7.d Bbmaj9.f C9sus4.f A7#9.d/Bbmaj7.f C6.f Dm7.h Fmaj7.f Gm7.s A7#5.d Ebmaj7.x Dm11.h'],
   ['Synthwave','C# minor','2,open,0,strum,0,120,up,a','C#m.h D#dim.s E.f F#m.s G#m.d A.f B.f G#.d/C#madd9.h D#m7.c Emaj7.f F#.c G#sus4.d Amaj7.f Badd9.f G#7.d'],
   ['Dub techno','C minor pentatonic','1,close,0,chord,0,40,up,0','Cm9.h Dbm9.x Ebm9.x Fm9.s Gm9.d Abm9.x Bbm9.c Bm9.x/Cm7.h Cm6.h Cm11.h C7sus4.h Fm7.s Fm6.s Gm7.d Gm11.d'],
   ['Rave stabs','E minor pentatonic','2,close,0,chord,0,40,up,0','Em.h F.c G.f Am.s Bm.d C.f D.f Bb.x/E.x F#.x G.f A.x B.d C.f D.f Eb.x'],
   /* Score & world */
   ['Cinematic epic','D minor','3,bass,0,chord,0,40,up,a','Dm.h Edim.s F.f Gm.s Am.d Bb.f C.f A.d/Dmadd9.h Em7b5.s Fmaj7.f Gm7.s Asus4.d Bbmaj7.f Cadd9.f A7.d/Bbm.x F#m.x Fm.x Eb.c G.c Ab.x Db.x D5@3.h'],
-  ['Film piano','G minor','2,open,40,safe,0,40,up,a','Gm.h Am7b5.s Bb.f Cm.s Dm.d Eb.f F.f D.d/Gmadd9.h Am7b5.s Bbadd9.f Cm9.s Dm7.d Ebmaj7.f Fadd9.f D7sus4.d'],
-  ['Ambient lydian','C lydian','2,open,60,scale,0,40,up,a','Cadd9.h D.c Em7.f F#m7b5.c Gmaj7.d Am9.f Bm7.f D6.c/Cmaj7#11.h Csus2.h C69.h Dadd9.c Em9.f G69.d Am11.f Bm11.f'],
-  ['Ambient drone','D major pentatonic','2,open,80,scale,0,40,up,a','Dsus2.h Em7.s Gsus2.s Asus4.d A7sus4.d Bm7.f Csus2.c D5.h/Dadd9.h D69.h Gadd9.s G69.s Aadd9.d Bm11.f Cmaj7.c Cadd9.c'],
-  ['Reggaeton','F# minor pentatonic','2,close,0,scale,0,40,up,a','F#m.h G#dim.s A.f Bm.s C#m.d D.f E.f C#.d/F#m7.h G#m7b5.s Amaj7.f Bm7.s C#7.d Dmaj7.f E6.f C#7b9.d'],
-  ['Afrobeats','E major pentatonic','2,close,20,scale,0,40,up,a','E.h F#m.s G#m.f A.s B.d C#m.f D.c B7.d/Emaj7.h F#m7.s G#m7.f Amaj7.s B9sus4.d C#m7.f A6.s E69.h'],
-  ['Flamenco','E phrygian dominant','2,close,45,scale,0,40,up,a','E.h F.c G.f Am.s Bm7b5.x C.f Dm.s E7.h/E7b9.h Fmaj7.c G7.f Am7.s Fmaj7#11.c C7.x Dm6.s Esus4.h'],
-  ['Reggae','G major pentatonic','2,close,0,scale,0,40,up,a','G.h Am.s Bm.f C.s D.d Em.f F.c D7.d/Em7.f Am7.s Bm7.f Cmaj7.s D7sus4.d Dm7.c Fmaj7.c G7.x'],
+  ['Film piano','G minor','2,open,40,chord,0,40,up,a','Gm.h Am7b5.s Bb.f Cm.s Dm.d Eb.f F.f D.d/Gmadd9.h Am7b5.s Bbadd9.f Cm9.s Dm7.d Ebmaj7.f Fadd9.f D7sus4.d'],
+  ['Ambient lydian','C lydian','2,open,60,chord,0,40,up,a','Cadd9.h D.c Em7.f F#m7b5.c Gmaj7.d Am9.f Bm7.f D6.c/Cmaj7#11.h Csus2.h C69.h Dadd9.c Em9.f G69.d Am11.f Bm11.f'],
+  ['Ambient drone','D major pentatonic','2,open,80,chord,0,40,up,a','Dsus2.h Em7.s Gsus2.s Asus4.d A7sus4.d Bm7.f Csus2.c D5.h/Dadd9.h D69.h Gadd9.s G69.s Aadd9.d Bm11.f Cmaj7.c Cadd9.c'],
+  ['Reggaeton','F# minor pentatonic','2,close,0,chord,0,40,up,a','F#m.h G#dim.s A.f Bm.s C#m.d D.f E.f C#.d/F#m7.h G#m7b5.s Amaj7.f Bm7.s C#7.d Dmaj7.f E6.f C#7b9.d'],
+  ['Afrobeats','E major pentatonic','2,close,20,chord,0,40,up,a','E.h F#m.s G#m.f A.s B.d C#m.f D.c B7.d/Emaj7.h F#m7.s G#m7.f Amaj7.s B9sus4.d C#m7.f A6.s E69.h'],
+  ['Flamenco','E phrygian dominant','2,close,45,chord,0,40,up,a','E.h F.c G.f Am.s Bm7b5.x C.f Dm.s E7.h/E7b9.h Fmaj7.c G7.f Am7.s Fmaj7#11.c C7.x Dm6.s Esus4.h'],
+  ['Reggae','G major pentatonic','2,close,0,chord,0,40,up,a','G.h Am.s Bm.f C.s D.d Em.f F.c D7.d/Em7.f Am7.s Bm7.f Cmaj7.s D7sus4.d Dm7.c Fmaj7.c G7.x'],
   /* task DUO: Moods */
-  ['Happy & bright','G major pentatonic','2,close,0,scale,0,40,up,a','G.h Am.s Bm.f C.s D.d Em.f Cadd9.s Dsus4.d/Gadd9.h Am7.s Bm7.f Cmaj7.s D7.d Em7.f G6.h D9sus4.d'],
-  ['Sad & tender','D minor','2,open,25,safe,0,40,up,a','Dm.h Edim.s F.f Gm.s Am.d Bb.f C.f A.d/Dm9.h Em7b5.s Fmaj7.f Gm7.s Am7.d Bbmaj7.f Csus4.f A7sus4.d'],
-  ['Dreamy','F lydian','2,open,40,scale,0,40,up,a','Fmaj7.h G.c Am7.f Bm7b5.c Cmaj7.d Dm9.f Em7.s Fmaj9.h/Fmaj7#11.h G6.c Am9.f Cmaj9.d Dm11.f Em9.s Gadd9.c F69.h'],
-  ['Dark & moody','C minor','2,close,0,safe,0,40,up,a','Cm.h Ddim.s Eb.f Fm.s Gm.d Ab.f Bb.f G.d/Cm7.h Dm7b5.s Ebmaj7.f Fm9.s G7b9.d Abmaj7.f Db.c Bdim7.x'],
-  ['Tense & suspense','E phrygian','2,close,0,safe,0,40,up,0','Em.h F.c G.f Am.s Bdim.d C.f Dm.s Fm.c/Em7.h Fmaj7.c Gdim7.x AmMaj7.s Bm7b5.d Cmaj7.f Bb.c Eaug.x'],
-  ['Hopeful','A major','2,open,20,safe,0,40,up,a','A.h Bm.s C#m.f D.s E.d F#m.f Dmaj7.s Esus4.d/Aadd9.h Bm7.s C#m7.f Dadd9.s E7sus4.d F#m9.f Dmaj9.s Asus2.h'],
+  ['Happy & bright','G major pentatonic','2,close,0,chord,0,40,up,a','G.h Am.s Bm.f C.s D.d Em.f Cadd9.s Dsus4.d/Gadd9.h Am7.s Bm7.f Cmaj7.s D7.d Em7.f G6.h D9sus4.d'],
+  ['Sad & tender','D minor','2,open,25,chord,0,40,up,a','Dm.h Edim.s F.f Gm.s Am.d Bb.f C.f A.d/Dm9.h Em7b5.s Fmaj7.f Gm7.s Am7.d Bbmaj7.f Csus4.f A7sus4.d'],
+  ['Dreamy','F lydian','2,open,40,chord,0,40,up,a','Fmaj7.h G.c Am7.f Bm7b5.c Cmaj7.d Dm9.f Em7.s Fmaj9.h/Fmaj7#11.h G6.c Am9.f Cmaj9.d Dm11.f Em9.s Gadd9.c F69.h'],
+  ['Dark & moody','C minor','2,close,0,chord,0,40,up,a','Cm.h Ddim.s Eb.f Fm.s Gm.d Ab.f Bb.f G.d/Cm7.h Dm7b5.s Ebmaj7.f Fm9.s G7b9.d Abmaj7.f Db.c Bdim7.x'],
+  ['Tense & suspense','E phrygian','2,close,0,chord,0,40,up,0','Em.h F.c G.f Am.s Bdim.d C.f Dm.s Fm.c/Em7.h Fmaj7.c Gdim7.x AmMaj7.s Bm7b5.d Cmaj7.f Bb.c Eaug.x'],
+  ['Hopeful','A major','2,open,20,chord,0,40,up,a','A.h Bm.s C#m.f D.s E.d F#m.f Dmaj7.s Esus4.d/Aadd9.h Bm7.s C#m7.f Dadd9.s E7sus4.d F#m9.f Dmaj9.s Asus2.h'],
   ['Epic & big','D minor','2,bass,0,chord,0,40,up,a','Dm.h Bb.c F.f C.d Gm.s A.d Eb.c D5@3.h/Dmadd9.h Bbadd9.c Fadd9.f Csus2.d Gm9.s Asus4.d Ebmaj7.c Dsus2.h'],
-  ['Chill & warm','Eb major','2,drop2,30,safe,0,40,up,a','Ebmaj9.h Fm9.s Gm7.f Abmaj9.s Bb9sus4.d Cm9.f Dbmaj7.c Bb13.d/Abmaj7.s Gm7.f Fm7.s Ebmaj7.h Cm11.f Bb7sus4.d Abm6.c G7#9.x'],
+  ['Chill & warm','Eb major','2,drop2,30,chord,0,40,up,a','Ebmaj9.h Fm9.s Gm7.f Abmaj9.s Bb9sus4.d Cm9.f Dbmaj7.c Bb13.d/Abmaj7.s Gm7.f Fm7.s Ebmaj7.h Cm11.f Bb7sus4.d Abm6.c G7#9.x'],
   /* Famous progressions: row 1 the key in scale order, row 2 the progression left to right */
-  ['Axis I-V-vi-IV','C major','2,close,0,scale,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Bdim.d G7.d/C.h G.d Am.f F.s C.h G.d F.s Gsus4.d'],
-  ['Sad axis vi-IV-I-V','A minor','2,close,0,scale,0,40,up,a','Am.h Bdim.s C.f Dm.s Em.d F.f G.f E.d/Am.h F.f C.f G.f Am.h F.f C.f E.d'],
-  ['Doo-wop I-vi-IV-V','G major','2,close,10,scale,0,40,up,a','G.h Am.s Bm.f C.s D.d Em.f F#dim.d D7.d/G.h Em.f C.s D.d G.h Em7.f Am7.s D7.d'],
-  ['Canon','D major','2,open,20,scale,0,40,up,a','D.h Em.s F#m.f G.s A.d Bm.f C#dim.d A7.d/D.h A.d Bm.f F#m.f G.s D.h G.s A.d'],
-  ['Andalusian','A minor','2,close,30,safe,0,40,up,0','Am.h Bdim.s C.f Dm.s E.d F.f G.f E7.d/Am.h G.f F.f E.d Am.h G.f F.f E7.d'],
-  ['12-bar blues','A blues','2,close,0,scale,0,40,up,0','A7.h Bm7.x C#dim.x D7.s E7.d F#m7.x G7.x E7#9.d/A9.h D9.s E9.d A13.h D13.s Bm7.x E7#9.d A7#9.h'],
-  ['Circle of fifths','C major','2,drop2,10,safe,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Bdim.s G7.d/Cmaj7.h Fmaj7.s Bm7b5.s E7.x Am7.f Dm7.s G7.d Cmaj7.h'],
-  ['Mixolydian rock','D mixolydian','2,close,0,scale,0,40,up,a','D.h Em.s F#dim.x G.s Am.d Bm.f C.c A.d/D.h C.c G.s D.h D.h C.c G.s A.d'],
+  ['Axis I-V-vi-IV','C major','2,close,0,chord,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Bdim.d G7.d/C.h G.d Am.f F.s C.h G.d F.s Gsus4.d'],
+  ['Sad axis vi-IV-I-V','A minor','2,close,0,chord,0,40,up,a','Am.h Bdim.s C.f Dm.s Em.d F.f G.f E.d/Am.h F.f C.f G.f Am.h F.f C.f E.d'],
+  ['Doo-wop I-vi-IV-V','G major','2,close,10,chord,0,40,up,a','G.h Am.s Bm.f C.s D.d Em.f F#dim.d D7.d/G.h Em.f C.s D.d G.h Em7.f Am7.s D7.d'],
+  ['Canon','D major','2,open,20,chord,0,40,up,a','D.h Em.s F#m.f G.s A.d Bm.f C#dim.d A7.d/D.h A.d Bm.f F#m.f G.s D.h G.s A.d'],
+  ['Andalusian','A minor','2,close,30,chord,0,40,up,0','Am.h Bdim.s C.f Dm.s E.d F.f G.f E7.d/Am.h G.f F.f E.d Am.h G.f F.f E7.d'],
+  ['12-bar blues','A blues','2,close,0,chord,0,40,up,0','A7.h Bm7.x C#dim.x D7.s E7.d F#m7.x G7.x E7#9.d/A9.h D9.s E9.d A13.h D13.s Bm7.x E7#9.d A7#9.h'],
+  ['Circle of fifths','C major','2,drop2,10,chord,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Bdim.s G7.d/Cmaj7.h Fmaj7.s Bm7b5.s E7.x Am7.f Dm7.s G7.d Cmaj7.h'],
+  ['Mixolydian rock','D mixolydian','2,close,0,chord,0,40,up,a','D.h Em.s F#dim.x G.s Am.d Bm.f C.c A.d/D.h C.c G.s D.h D.h C.c G.s A.d'],
   /* Keys & modes: row 1 the key's triads, row 2 its seventh chords (to learn and to write in a mode) */
-  ['Ionian triads','C major','2,close,0,scale,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Bdim.d C@5.h/Cmaj7.h Dm7.s Em7.f Fmaj7.s G7.d Am7.f Bm7b5.d Cmaj7@5.h'],
-  ['Aeolian triads','A minor','2,close,0,scale,0,40,up,a','Am.h Bdim.s C.f Dm.s Em.d F.f G.f Am@4.h/Am7.h Bm7b5.s Cmaj7.f Dm7.s Em7.d Fmaj7.f G7.f Am7@4.h'],
-  ['Dorian mode','D dorian','2,close,0,scale,0,40,up,a','Dm.h Em.s F.f G.s Am.d Bdim.c C.f Dm@5.h/Dm7.h Em7.s Fmaj7.f G7.s Am7.d Bm7b5.c Cmaj7.f Dm9.h'],
-  ['Mixolydian mode','G mixolydian','2,close,0,scale,0,40,up,a','G.h Am.s Bdim.c C.s Dm.d Em.f F.c G@4.h/G7.h Am7.s Bm7b5.c Cmaj7.s Dm7.d Em7.f Fmaj7.c G9.h'],
-  ['Lydian mode','F lydian','2,open,0,scale,0,40,up,a','F.h G.c Am.f Bdim.c C.d Dm.f Em.s F@5.h/Fmaj7.h G7.c Am7.f Bm7b5.c Cmaj7.d Dm7.f Em7.s Fmaj7#11.h'],
-  ['Phrygian mode','E phrygian','2,close,0,scale,0,40,up,0','Em.h F.c G.f Am.s Bdim.d C.f Dm.s Em@5.h/Em7.h Fmaj7.c G7.f Am7.s Bm7b5.d Cmaj7.f Dm7.s Em7@5.h'],
-  ['Harmonic-minor','A harmonic minor','2,close,0,scale,0,40,up,a','Am.h Bdim.s Caug.f Dm.s E.d F.f G#dim.d Am@4.h/AmMaj7.h Bm7b5.s Caug.f Dm7.s E7.d Fmaj7.f G#dim7.d Am9.h'],
-  ['Blues & pentatonic','C blues','2,close,0,scale,0,40,up,0','C7.h Eb.c F7.s Gm7.d Bb.f Ab.c F9.s G7#9.d/Cm7.h Ebmaj7.c Fm7.s Gm7.d Bb7.f C9.h F13.s C7#9.h'],
+  ['Ionian triads','C major','2,close,0,chord,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Bdim.d C@5.h/Cmaj7.h Dm7.s Em7.f Fmaj7.s G7.d Am7.f Bm7b5.d Cmaj7@5.h'],
+  ['Aeolian triads','A minor','2,close,0,chord,0,40,up,a','Am.h Bdim.s C.f Dm.s Em.d F.f G.f Am@4.h/Am7.h Bm7b5.s Cmaj7.f Dm7.s Em7.d Fmaj7.f G7.f Am7@4.h'],
+  ['Dorian mode','D dorian','2,close,0,chord,0,40,up,a','Dm.h Em.s F.f G.s Am.d Bdim.c C.f Dm@5.h/Dm7.h Em7.s Fmaj7.f G7.s Am7.d Bm7b5.c Cmaj7.f Dm9.h'],
+  ['Mixolydian mode','G mixolydian','2,close,0,chord,0,40,up,a','G.h Am.s Bdim.c C.s Dm.d Em.f F.c G@4.h/G7.h Am7.s Bm7b5.c Cmaj7.s Dm7.d Em7.f Fmaj7.c G9.h'],
+  ['Lydian mode','F lydian','2,open,0,chord,0,40,up,a','F.h G.c Am.f Bdim.c C.d Dm.f Em.s F@5.h/Fmaj7.h G7.c Am7.f Bm7b5.c Cmaj7.d Dm7.f Em7.s Fmaj7#11.h'],
+  ['Phrygian mode','E phrygian','2,close,0,chord,0,40,up,0','Em.h F.c G.f Am.s Bdim.d C.f Dm.s Em@5.h/Em7.h Fmaj7.c G7.f Am7.s Bm7b5.d Cmaj7.f Dm7.s Em7@5.h'],
+  ['Harmonic-minor','A harmonic minor','2,close,0,chord,0,40,up,a','Am.h Bdim.s Caug.f Dm.s E.d F.f G#dim.d Am@4.h/AmMaj7.h Bm7b5.s Caug.f Dm7.s E7.d Fmaj7.f G#dim7.d Am9.h'],
+  ['Blues & pentatonic','C blues','2,close,0,chord,0,40,up,0','C7.h Eb.c F7.s Gm7.d Bb.f Ab.c F9.s G7#9.d/Cm7.h Ebmaj7.c Fm7.s Gm7.d Bb7.f C9.h F13.s C7#9.h'],
   /* Easy start: few, friendly chords */
   ['White-key starter','C major','2,close,0,chord,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Csus2.h Gsus4.d/C.h Am.f F.s G.d C.h F.s G.d C.h'],
   ['Three-chord songs','G major','2,close,0,chord,0,40,up,a','G.h C.s D.d G.h C.s D.d Em.f D7.d/G.h C.s G.h D.d G.h C.s D.d G.h'],
   ['Two-chord vamp','A minor','2,close,0,chord,0,40,up,a','Am.h G.f Am7.h G6.f Am9.h Gadd9.f Dm.s Em.d/Am.h G.f Am.h G.f Fmaj7.f G.f Am.h Em.d'],
-  ['Power fifths','E minor pentatonic','1,close,0,scale,0,40,up,0','E5@3.h F#5@3.s G5@3.f A5@3.s B5@3.d C5@3.f D5@3.f Bb5@3.x/E5.h F#5.s G5@4.f A5@4.s B5@4.d C5@5.f D5@5.f Bb5@4.x'],
+  ['Power fifths','E minor pentatonic','1,close,0,chord,0,40,up,0','E5@3.h F#5@3.s G5@3.f A5@3.s B5@3.d C5@3.f D5@3.f Bb5@3.x/E5.h F#5.s G5@4.f A5@4.s B5@4.d C5@5.f D5@5.f Bb5@4.x'],
   ['All 12 majors','C major','2,close,0,chord,0,40,up,0','C.h Db.x D.x Eb.x E.x F.s F#.x G.d/Ab.c A.x Bb.c B.x C7.x D7.x E7.x G7.d'],
   ['All 12 minors','A minor','2,close,0,chord,0,40,up,0','Cm.x C#m.x Dm.s Ebm.x Em.d Fm.c F#m.x Gm.x/G#m.x Am.h Bbm.x Bm.x Am7.h Dm7.s Em7.d Am9.h'],
   ['Sus & airy','D major','2,open,20,chord,0,40,up,a','Dsus2.h Esus4.s F#m7.f Gsus2.s Asus4.d Bm7.f Cadd9.c Dsus4.h/Dadd9.h Em7.s Gadd9.s A7sus4.d Bm11.f Cmaj7.c G69.s D69.h'],
@@ -184,8 +184,8 @@ function cmbChHex(s,i){const n=36+(7-(i>>3))*8+(i&7),p=s.pc&&s.pc[n];if(p&&p.c)r
 /* the colour the note pads take: the chord they follow (held, else played last, else the first); a chord-lane chord takes its job colour */
 function cmbHarmHex(){const c=cmbHarm(),s=cmbStrip();if(!c)return'#4a4e5a';let i=CMB.cur>=0&&s.ch[CMB.cur]===c?CMB.cur:s.ch.indexOf(c);if(i>=0)return cmbChHex(s,i);
   const t={r:c.r,q:c.q};const tmp={ch:[t],cfg:s.cfg};return cmbChHex(tmp,0)}
-/* Push LED shades of one colour for the note pads: the root full, the 3rd one step dimmer, the rest two steps (white: white, grey, dark grey) */
-const cmbShade=(c,dg)=>c<5?[3,2,1,1,1][Math.max(0,Math.min(4,dg))]:c+Math.min(2,Math.max(0,dg));
+/* Push LED shades of one colour for the note pads: the root full, the chord's other notes one step dimmer, the in-between notes two steps (white: white, grey, dark grey) */
+const cmbShade=(c,lv)=>c<5?[3,2,1][lv]:c+lv;/* task CMX: lv 0 = the chord's root, 1 = its other notes, 2 = the notes in between */
 function cmbCfg(){const c=UI.cmb=UI.cmb&&typeof UI.cmb==='object'?UI.cmb:{};for(const[k,v]of[['on',false],['p',0],['ct',''],['mt','']])if(c[k]==null)c[k]=v;/* filled in place: callers keep the same object */
   if(!Array.isArray(c.ps)||!c.ps.length)c.ps=[cmbDef()];
   for(const s of c.ps){if(!Array.isArray(s.ch))s.ch=[];while(s.ch.length<CMB_N)s.ch.push(null);s.ch.length=CMB_N;if(typeof s.name!=='string')s.name='Chord set';
@@ -230,8 +230,8 @@ function cmbPlay(i,v){cmbStop();const c=cmbStrip().ch[i];if(!c)return;const ns=c
   CMB.lastV=ns;CMB.snd={i,v,keys,tok};cmbSpread(keys,ns,v,ts,Math.max(0,Math.min(250,+cmbSt().cs||0)),tok)}
 /* the chord the bottom pads follow: the one held, else the one held last, else the set's first */
 function cmbHarm(){const s=cmbStrip(),n=cmbRows()*8;if(CMB.cur>=0&&CMB.cur<n&&s.ch[CMB.cur])return s.ch[CMB.cur];return s.ch.slice(0,n).find(Boolean)||null}
-/* a bottom pad (x, y counted from the bottom row): its note or null (dark, silent). Chord notes and Strum: each row climbs by half the
-   chord's notes, so the rows overlap like fourths; Scale: the Push's own layout, out-of-key pads silent. */
+/* a bottom pad (x, y counted from the bottom row): its note or null (dark, silent). Melody, Chord notes and Strum follow the chord (below);
+   Scale: the Push's own layout, out-of-key pads silent. */
 function cmbMel(x,y){const c=cmbHarm(),o=p1S(),cf=cmbSt();if(!c)return null;const rl=new Map();cmbQ(c.q)[3].forEach((iv,k)=>{const q=((c.r|0)+iv)%12;if(!rl.has(q))rl.set(q,k)});const pc=new Set(rl.keys()),dg=m=>rl.has(m%12)?rl.get(m%12):-1;
   if(cf.fit==='scale'||cf.fit==='safe'){let m;const sc=cf.ks&&CMB_SC[cf.ks];
     /* the set's own scale (task CPS): every pad is in key, each row starts 3 scale steps up (2 in a five-note scale), like the Push's fourths */
@@ -240,10 +240,26 @@ function cmbMel(x,y){const c=cmbHarm(),o=p1S(),cf=cmbSt();if(!c)return null;cons
     /* Safe scale: a note a semitone above a chord note (the "avoid note") plays that chord note instead */
     if(cf.fit==='safe'&&!pc.has(m%12)&&pc.has((m+11)%12))m--;
     if(m<0||m>127)return null;return{m,root:m%12===(c.r|0),ct:pc.has(m%12),deg:dg(m)}}
-  /* task DUO: the notes sit at their own pitch (each row starts from C, not from the chord's root), so every chord lays its notes out in its
-     own pattern: the root, 3rd and 5th land on different pads for C, F or G. Rows climb by half the chord's notes, like fourths. */
-  const P=[...pc].sort((a,b)=>a-b),n=P.length,k=y*Math.max(1,Math.ceil(n/2))+x,at=j=>12*(o.oct+2+(cf.mo|0))+12*Math.floor(j/n)+P[j%n],m=at(k);
-  if(m<0||m>127)return null;const r={m,root:m%12===(c.r|0),ct:true,deg:dg(m)};if(cf.fit==='strum'){r.ns=[];for(let j=0;j<n;j++){const q=at(k+j);if(q<=127)r.ns.push(q)}if(cf.sd==='down')r.ns.reverse()}return r}
+  /* task CMX (Ilja, 21 Dec: "find the best orientation for notes play-wise ... instead of all the notes just being ranked by pitch"): the
+     note pads are built from the chord, home at the bottom left. Melody: the chord's own playing scale (cmbEasy), one step per pad to the
+     right, a third (two steps) per row up, so sideways is a smooth line and two pads above each other always harmonise. Chord notes and
+     Strum: the chord's notes only, rows climbing by half the chord. The root sits within a fourth of the key note, so a chord change
+     never throws the hand an octave away. */
+  const K=cmbKeyOf(cmbStrip()),r0=12*(o.oct+2+(cf.mo|0))+K.r+((((c.r|0)-K.r)%12+17)%12-5),ez=cf.fit!=='tones'&&cf.fit!=='strum',P=ez?cmbEasy(c):[...new Set(cmbQ(c.q)[3].map(v=>(v%12+12)%12))].sort((a,b)=>a-b),
+    n=P.length,k=y*(ez?2:Math.max(1,Math.ceil(n/2)))+x,at=j=>r0+12*Math.floor(j/n)+P[j%n],m=at(k);
+  if(m<0||m>127)return null;const r={m,root:m%12===(c.r|0),ct:pc.has(m%12),deg:dg(m)};if(cf.fit==='strum'){r.ns=[];for(let j=0;j<n;j++){const q=at(k+j);if(q<=127)r.ns.push(q)}if(cf.sd==='down')r.ns.reverse()}return r}
+/* task CMX: the notes a melody can use over chord c, as semitones above its root (5 to 8 of them, sorted, 0 first). Rules from chord-scale
+   practice, so every pad sounds right without knowing why: (1) the chord's own notes; (2) the key's notes that sit a whole step above a
+   chord note (the "available tensions"), never one a semitone above a chord note (the "avoid note": F over C major) and never a tritone
+   from the root or the third; (3) a plain triad also takes the key's seventh; (4) a chord from outside the key that ends up with fewer
+   than five notes is filled from its own pentatonic. docs/chord-sets.md, 'Note pads built for playing'. */
+function cmbEasy(c){const s=cmbStrip(),K=cmbKeyOf(s),id=(c.r|0)+'|'+c.q+'|'+K.r+'|'+K.sn,M=CMB.ez||(CMB.ez=new Map());let P=M.get(id);if(P)return P;
+  const C=new Set(cmbQ(c.q)[3].map(v=>(v%12+12)%12)),sc=(CMB_SC[K.sn]&&CMB_SC[K.sn][0])||(typeof SCALES!=='undefined'&&SCALES[K.sn])||CMB_SC.major[0],pool=new Set(sc.map(v=>(((K.r+v-(c.r|0))%12)+12)%12));
+  const th=C.has(4)?4:C.has(3)?3:-1,ok=t=>!C.has(t)&&!C.has((t+11)%12)&&t!==6&&(th<0||(t-th+12)%12!==6),out=new Set(C);
+  for(const t of pool)if(ok(t)&&C.has((t+10)%12))out.add(t);
+  if(!C.has(10)&&!C.has(11)&&!C.has(9)){const v=th===4?(pool.has(11)?11:pool.has(10)?10:-1):(pool.has(10)?10:-1);if(v>=0&&ok(v))out.add(v)}
+  if(out.size<5)for(const t of th===4?[2,9,7]:th===3?[10,5,7]:[2,10,7,5])if(out.size<5&&(C.has(t)||ok(t)))out.add(t);
+  P=[...out].sort((a,b)=>a-b);if(M.size>400)M.clear();M.set(id,P);return P}
 function cmbMelOff(e){if(!e)return;if(e.tok)e.tok.dead=true;for(const k of e.ks)noteOff(k)}
 function cmbMelAll(st){if(st&&st.cmbM&&st.cmbM.size){for(const e of st.cmbM.values())cmbMelOff(e);st.cmbM.clear()}}
 /* ---- pad looks (Ilja, 14 Dec 05:15): right-click a pad = its own colour, an effect (rainbow, breathing in 3 speeds, flashing in 3 speeds)
@@ -262,10 +278,10 @@ function cmbPads(d){const st=d.p1,s=cmbStrip(),h=CMB.hold.get(d),R=cmbRows(),M=s
       if(ps){const x=(n-36)%8,y=(n-36)>>3;if(ps.fx==='rainbow'){rb=true;c=p1Col(cmbDim(cmbHue(n),ps.b))}else c=p1Col(cmbDim(ps.c||cmbPC(d,x,y,1),ps.b));an=CMB_FXCH[ps.fx]||0}
       if(st.led.get(n)!==c||(A.get(n)|0)!==an){st.led.set(n,c);A.set(n,an);p1Send(d,[0x90,n,c]);if(an&&c)p1Send(d,[0x90|an,n,c])}};
   if(cmbBrOn(d)){A.clear();return cmbBrPads(d,(n,c)=>{if(st.led.get(n)!==c){st.led.set(n,c);p1Send(d,[0x90,n,c])}})}
-  for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i,cc=c?p1Col(cmbChHex(s,i)):0;put(36+(7-r)*8+x,!c?0:ht?hot(cc):i===CMB.cur?3:dm(cc),ht||i===CMB.cur)/* task CPS: the chord played last stays white over its pad colour; task DUO: each chord its own colour */}
+  for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i,cc=c?p1Col(cmbChHex(s,i)):0;put(36+(7-r)*8+x,!c?0:ht?hot(cc):i===CMB.cur?3:cc,ht||i===CMB.cur)/* task CMX: chord pads at full brightness, the note pads below are dimmer, so the two halves read at a glance *//* task CPS: the chord played last stays white over its pad colour; task DUO: each chord its own colour */}
   const held=new Set([...M.values()].map(e=>e.m)),hc=p1Col(cmbHarmHex());
-  /* task DUO: the note pads are one colour, the followed chord's, in shades by job (root brightest): a new chord = a new colour and pattern */
-  for(let y=0;y<8-R;y++)for(let x=0;x<8;x++){const p=cmbMel(x,y),ht=!!p&&held.has(p.m);put(36+y*8+x,!p?0:ht?hot(hc):p.deg<0?1:cmbShade(hc,p.deg),ht)}
+  /* the note pads are one colour, the followed chord's: its root full, its other notes one step dimmer, the notes in between two steps (task CMX) */
+  for(let y=0;y<8-R;y++)for(let x=0;x<8;x++){const p=cmbMel(x,y),ht=!!p&&held.has(p.m);put(36+y*8+x,!p?0:ht?hot(hc):cmbShade(hc,p.root?0:p.ct?1:2),ht)}
   if(rb)cmbRbKick();try{p1pSoon()}catch(e){}}
 /* the rainbow's one timeout: repaints the chord grid's pads (only changed LEDs are sent) while a rainbow pad shows on some Push */
 function cmbRbKick(){if(CMB.rbT)return;CMB.rbT=setTimeout(()=>{CMB.rbT=0;let any=false;for(const d of CTL.devs.values())if(d.p1&&cmbAct(d)&&!cmbBrOn(d)){any=true;try{cmbPads(d)}catch(e){}}if(!any)return},100)}
@@ -285,15 +301,18 @@ document.addEventListener('contextmenu',e=>{const el=e.target.closest&&e.target.
 function cmbPC(d,x,y,raw){const s=cmbStrip(),R=cmbRows(),hex=t=>{const c=String((t||{}).color||'').trim();return/^#?[0-9a-f]{6}$/i.test(c)?c.replace(/^#?/,'#'):'#4c8dff'};
   if(cmbBrOn(d)){if(cmbBrG())return cmbPCG(d,x,y);const O=cmbBrO(d),j=(7-y)*8+x,i=O[j],c=cmbCfg();if(i==null)return'#0d0e12';const M=cmbMeta(i);return i===c.p?'#5cff8a':M.pin&&M.g<0||j<cmbBrPinN(d)?cmbDim('#f5c84c',.5):M.g>=0?cmbDim(CMB_LIBG[M.g][1],.5):'#4a4e5a'}
   const n=36+y*8+x,ps=raw?null:cmbPS(n),look=c=>!ps?c:ps.fx==='rainbow'?'linear-gradient(135deg,#ff4d4d,#ffd23c,#3ecf8e,#4c8dff,#b583ff)':cmbDim(ps.c||c,ps.b);
-  if(y>=8-R){const i=(7-y)*8+x,c=s.ch[i];return!c?'#14151a':CMB.hold.get(d)===i?'#5cff8a':i===CMB.cur?'#e8ebf2':look(cmbDim(cmbChHex(s,i),.72))}
+  if(y>=8-R){const i=(7-y)*8+x,c=s.ch[i];return!c?'#14151a':CMB.hold.get(d)===i?'#5cff8a':i===CMB.cur?'#e8ebf2':look(cmbChHex(s,i))}
   const p=cmbMel(x,y);if(!p)return'#0d0e12';const M=d.p1&&d.p1.cmbM;if(M)for(const e of M.values())if(e.m===p.m)return'#5cff8a';if(CMB.wm&&CMB.wm.m===p.m)return'#5cff8a';
-  return look(p.deg<0?'#26282f':cmbDim(cmbHarmHex(),[1,.58,.36,.3,.3][Math.min(4,p.deg)]))}
+  /* task CMX: a note pad is a dark tile in the chord's colour with a lit strip along its bottom (tall and full = the root, medium = a chord
+     note, thin = a note in between); chord pads are fully lit. Same square shape, the halves still never look alike. */
+  const hx=cmbHarmHex(),lv=p.root?0:p.ct?1:2;if(raw||ps)return look(cmbDim(hx,[.7,.42,.2][lv]));
+  return'linear-gradient(to top,'+cmbDim(hx,[1,.8,.5][lv])+' 0 '+[26,14,7][lv]+'%,'+cmbDim(hx,[.44,.3,.17][lv])+' '+[26,14,7][lv]+'%)'}
 /* chord names (or set names on the chord sets page) written on the panel's pads; only changed ones are touched */
 function cmbPadTxt(pads,on,d){const s=cmbStrip(),R=cmbRows(),br=on&&cmbBrOn(d),O=br?cmbBrO(d):null,c=cmbCfg();
   for(let j=0;j<64;j++){const el=pads[j];if(!el)continue;const y=7-(j>>3);let t='';
     let nt=false,rt=false;
     if(br){if(cmbBrG())t=cmbTxtG(d,j);else{const i=O[j];if(i!=null)t=p1Short(cmbMeta(i).name,9)}}else if(on&&y>=8-R)t=cmbName(s.ch[j]);
-    else if(on){/* task DUO: the note pads show their note letters live; they are round, the chord pads square */nt=true;const p=cmbMel(j&7,y);if(p){t=cmbNNs(s.cfg)[p.m%12];rt=p.root}}
+    else if(on){/* the note pads show their note letters live */nt=true;const p=cmbMel(j&7,y);if(p){t=cmbNNs(s.cfg)[p.m%12];rt=p.root}}
     if((el.dataset.cn||'')!==t){if(t)el.dataset.cn=t;else delete el.dataset.cn}
     if(el.classList.contains('cmbNt')!==nt)el.classList.toggle('cmbNt',nt);if(el.classList.contains('cmbRt')!==rt)el.classList.toggle('cmbRt',rt);
     {const m=/^#([0-9a-f]{6})$/i.exec(el.dataset.c||''),dk=!!m&&(()=>{const n=parseInt(m[1],16);return(n>>16)*.3+((n>>8)&255)*.59+(n&255)*.11<110})();if(el.classList.contains('cmbDk')!==dk)el.classList.toggle('cmbDk',dk)}
@@ -495,7 +514,7 @@ const CMB_CSS=`#cmbWin.fwin{background:#101116!important;border-color:rgba(255,2
 .cmbMood{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .cmbx .cmbMood>button,.cmbx .cmbFit>button{height:auto;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.1}
 .cmbx .cmbMood>button>b,.cmbx .cmbFit>button>b{font-weight:600;font-size:12px}.cmbx .cmbMood>button>small,.cmbx .cmbFit>button>small{font-size:9.5px;color:#8d93a3;white-space:nowrap}
-.cmbx button.on>small{color:#c9d6ff}.cmbFit{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.cmbx button.on>small{color:#c9d6ff}.cmbFit{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
 .cmbFit>button>svg{width:40px;height:20px;display:block}.cmbFit>button>svg rect{fill:#3a3e4a}.cmbFit>button>svg rect.h{fill:#7aa2ff}.cmbFit>button>svg rect.w{fill:#e8ebf2}
 .cmbBt{display:flex;gap:6px;flex-wrap:wrap}.cmbBt>button{flex:1 1 auto}
 .cmbx details{border-radius:10px;border:1px solid rgba(255,255,255,.075);background:rgba(255,255,255,.02)}
@@ -518,11 +537,11 @@ body.fxmin #p1pWin .p1pPads>i[data-cn]::after{font-weight:500}
 #p1pWin .p1pPads>i[data-fx]{position:relative}#p1pWin .p1pPads>i[data-fx]::before{position:absolute;right:3px;top:2px;font:600 9px/1 var(--ffu);color:rgba(0,0,0,.7);pointer-events:none}
 #p1pWin .p1pPads>i[data-fx^=br]::before{content:'≈'}#p1pWin .p1pPads>i[data-fx^=fl]::before{content:'✦'}
 #p1pWin .p1pPads>i[data-fx$="1"]::before{opacity:.55}#p1pWin .p1pPads>i[data-fx$="3"]::before{font-size:11px}
-/* task DUO: note pads round with their letter, chord pads square: the two halves never look alike */
-#p1pWin .p1pPads>i.cmbNt{border-radius:50%/42%}#p1pWin .p1pPads>i.cmbNt::after{font-weight:500}#p1pWin .p1pPads>i.cmbRt::after{font-weight:700;text-decoration:underline}
+/* task CMX: note pads keep the pad shape; light letters on the dark tile, the root bold */
+#p1pWin .p1pPads>i.cmbNt::after{font-weight:500;color:rgba(255,255,255,.78)}#p1pWin .p1pPads>i.cmbRt::after{font-weight:700;color:#fff}
 #p1pWin .p1pPads>i.cmbDk::after{color:rgba(255,255,255,.82)}
 #p1pWin .p1pTabs button{white-space:nowrap;flex:1 1 auto!important}#p1pWin .p1pTabs button[data-v="cm"]{flex-grow:1.6!important}
-.cmbPads>i.cmbN{border-radius:50%/42%}.cmbPads>i.cmbN.rt>b{font-weight:700;text-decoration:underline}
+.cmbPads>i.cmbN>b{color:rgba(255,255,255,.78)}.cmbPads>i.cmbN.rt>b{font-weight:700;color:#fff}.cmbPads>i.cmbN.on>b{color:rgba(0,0,0,.8)}
 .cmbx .cmbPk{display:inline-flex;align-items:center;gap:6px;flex:1 1 200px;justify-content:flex-start;text-align:left;overflow:hidden}.cmbx .cmbPk>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cmbx .cmbPk>small{color:#8d93a3;white-space:nowrap;margin-right:auto}
 .cmbTop .cmbNm{flex:0 1 130px!important}.cmbx .cmbPow{min-width:150px}
 .cmbTwo{flex-direction:row!important;gap:10px!important}.cmbTwo>div{flex:1 1 0;display:flex;flex-direction:column;gap:5px;padding-left:8px;border-left:3px solid var(--cmbc);min-width:0}
@@ -660,15 +679,15 @@ function cmbWinPaint(){cmbTabPaint();const w=CMB.w;if(!w||w.hidden||!w.isConnect
   const opt=(L,v)=>L.map(([a,b])=>'<option value="'+a+'"'+(String(a)===String(v)?' selected':'')+'>'+esc(b)+'</option>').join('');
   const seg=(g,L,v,dis)=>'<div class="seg" data-cg="'+g+'" role="group">'+L.map(([a,b])=>'<button type="button" data-v="'+a+'"'+(String(a)===String(v)?' class="on"':'')+(dis?' disabled':'')+'>'+esc(b)+'</button>').join('')+'</div>';
   const mood=ch&&CMB_MOOD.find(m=>m[0]===ch.q),inMood=q=>CMB_MOOD.some(m=>m[0]===q);
-  const pic={chord:[0,2,4,7,9,11],scale:[0,1,2,3,4,5,6,7,8,9,10,11],strum:[0,2,4]},fitPic=k=>'<svg viewBox="0 0 40 20" aria-hidden="true">'+Array.from({length:12},(_,j)=>{const x=1+(j%6)*6.5,y=j<6?11:2;
-      return k==='strum'?(j<6?'<rect class="'+(j<3?'h':'')+'" x="'+(4+j*6)+'" y="'+(13-j*2)+'" width="4" height="'+(5+j*2)+'" rx="1"/>':''):'<rect class="'+(k==='chord'?'h':[0,2,4,7,9,11].includes(j)?'h':k==='safe'?'':'w')+'" x="'+x+'" y="'+y+'" width="5" height="7" rx="1"/>'}).join('')+'</svg>';
+  const pic={chord:[0,2,4,7,9,11],tones:[0,4,7],scale:[0,1,2,3,4,5,6,7,8,9,10,11],strum:[0,2,4]},fitPic=k=>'<svg viewBox="0 0 40 20" aria-hidden="true">'+Array.from({length:12},(_,j)=>{const x=1+(j%6)*6.5,y=j<6?11:2;
+      return k==='strum'?(j<6?'<rect class="'+(j<3?'h':'')+'" x="'+(4+j*6)+'" y="'+(13-j*2)+'" width="4" height="'+(5+j*2)+'" rx="1"/>':''):'<rect class="'+(k==='chord'?([0,2,4,6,7,9,11].includes(j)?'h':''):k==='tones'?([0,3,6,9].includes(j)?'h':''):[0,2,4,7,9,11].includes(j)?'h':k==='safe'?'':'w')+'" x="'+x+'" y="'+y+'" width="5" height="7" rx="1"/>'}).join('')+'</svg>';
   const trSel=(k,lab)=>'<select data-o="'+k+'t" aria-label="'+lab+'" title="'+lab+'">'+cmbTrOpts(k==='c'?c.ct:c.mt,'Selected track')+'</select>';
   const card0='<section class="cmbCard cmbTwo"><div style="--cmbc:'+tk('c')+'"><i>▲ Chords play on</i>'+trSel('c','Instrument the chords play on')+'</div><div style="--cmbc:'+tk('m')+'"><i>▼ Notes play on</i>'+trSel('m','Instrument the notes play on')+'</div></section>';
   const card1='<section class="cmbCard"><h4>Pad '+(i+1)+(ch?'<b>'+esc(cmbName(ch))+'</b><em>'+esc((mood?mood[1]+' · ':'')+cmbQ(ch.q)[2])+'</em>':'<em>Empty: pick a note to add a chord</em>')+'</h4>'+
     '<div class="cmbKeys" role="group" aria-label="Note">'+NN.map((nm,k)=>'<button type="button" data-w="root" data-v="'+k+'" class="'+(nm.length>1?'bk':'')+(ch&&ch.r===k?' on':'')+'">'+nm+'</button>').join('')+'</div>'+
     '<div class="cmbMood" role="group" aria-label="Mood">'+CMB_MOOD.map(([q,l])=>'<button type="button" data-w="q" data-v="'+q+'"'+(ch&&ch.q===q?' class="on"':'')+'><b>'+l+'</b><small>'+esc(cmbQ(q)[2])+'</small></button>').join('')+'</div>'+
     '<div class="cmbBt"><button type="button" data-a="cap" title="Play a chord on any keyboard or the Push, then press this">Use what I just played</button><button type="button" data-a="clr"'+(ch?'':' disabled')+'>Clear</button></div></section>';
-  const card2='<section class="cmbCard"><h4>Bottom pads play</h4><div class="cmbFit" data-cg="fit" role="group">'+[['chord','Chord notes','Never wrong'],['scale','Whole key','All notes'],['safe','Safe key','Clashes fixed'],['strum','Strum','Whole chord']].map(([a,b,t])=>
+  const card2='<section class="cmbCard"><h4>Bottom pads play</h4><div class="cmbFit" data-cg="fit" role="group">'+[['chord','Melody','Always fits'],['tones','Chord notes','Chord only'],['scale','Whole key','All notes'],['safe','Safe key','No clashes'],['strum','Strum','Whole chord']].map(([a,b,t])=>
       '<button type="button" data-v="'+a+'"'+(cf.fit===a?' class="on"':'')+'>'+fitPic(a)+'<b>'+b+'</b><small>'+t+'</small></button>').join('')+'</div></section>';
   const adv='<details'+(CMB.adv?' open':'')+'><summary>More settings</summary><div class="cmbAdv">'+
     '<i>This chord pad</i>'+
@@ -721,8 +740,8 @@ function cmbTabPaint(){const X=document.querySelector('#p1pWin .p1pT[data-t="cm"
       row('Voicing',seg('vo',CMB_VO,cf.vo))+
       row('Strum','<div class="p1pRg"><input type="range" min="0" max="250" step="5" data-cr="cs" value="'+(cf.cs|0)+'" aria-label="Chord strum"><output>'+cmbMsTxt(cf.cs|0)+'</output></div>','Chord pads: notes spread in time, lowest first (Off = together)')+'</div>'+
     '<div class="cmbG cmbGn" style="--cmbc:'+hex(cmbTr('m')[0])+'"><div class="cmbGh"><i>▼ Bottom · notes that match</i>'+trSel('m','Instrument the notes play on')+'</div>'+
-      row('Play',seg('fit',CMB_FIT.map(([a,b])=>[a,{chord:'Chord',scale:'Scale',safe:'Safe',strum:'Strum'}[a],{chord:'Only the held chord’s notes',scale:'The whole scale, the chord’s notes lit',safe:'Safe scale: the scale, but a note that clashes with the held chord plays the chord note next to it',strum:'Each pad strums the held chord from its note'}[a]]),cf.fit))+
-      row('Key','<div class="cmbRw"><select data-cg="ks" aria-label="Scale of the note pads" style="flex:1.6 1 0">'+opt([['','Push scale'],...Object.keys(CMB_SC).map(k=>[k,k[0].toUpperCase()+k.slice(1)])],cf.ks||'')+'</select>'+(cf.ks?'<select data-cg="kr" aria-label="Key">'+opt(cmbNNs(cf).map((n,k)=>[k,n]),cf.kr|0)+'</select>':'')+'</div>','The note pads’ scale (Scale and Safe)')+
+      row('Play',seg('fit',CMB_FIT.map(([a,b])=>[a,{chord:'Melody',tones:'Chord',scale:'Scale',safe:'Safe',strum:'Strum'}[a],{chord:'Notes laid out for melodies: every pad fits the held chord, sideways is the next note, a row up is a harmony',tones:'Only the held chord’s notes',scale:'The whole scale, the chord’s notes lit',safe:'Safe scale: the scale, but a note that clashes with the held chord plays the chord note next to it',strum:'Each pad strums the held chord from its note'}[a]]),cf.fit))+
+      row('Key','<div class="cmbRw"><select data-cg="ks" aria-label="Scale of the note pads" style="flex:1.6 1 0">'+opt([['','Push scale'],...Object.keys(CMB_SC).map(k=>[k,k[0].toUpperCase()+k.slice(1)])],cf.ks||'')+'</select>'+(cf.ks?'<select data-cg="kr" aria-label="Key">'+opt(cmbNNs(cf).map((n,k)=>[k,n]),cf.kr|0)+'</select>':'')+'</div>','The key the note pads take their in-between notes from')+
       row('Octave',seg('mo',[-2,-1,0,1,2].map(v=>[v,(v>0?'+':'')+v]),cf.mo|0))+
       (cf.fit==='strum'?row('Strum','<div class="cmbRw"><div class="p1pRg" style="flex:1"><input type="range" min="5" max="250" step="5" data-cr="ms" value="'+(cf.ms|0)+'" aria-label="Note pad strum speed"><output>'+(cf.ms|0)+' ms</output></div>'+seg('sd',[['up','↑','Up'],['down','↓','Down']],cf.sd)+'</div>','Each note pad strums the held chord from its note: speed and direction'):'')+'</div>'}
 try{XT_CMD_DYN.set('view.chordMemory',{id:'view.chordMemory',g:'view',l:CMB_NAME+' (chords on top, matching notes below, on the Push pads)',run:()=>{cmbOpen();return true}});XT_CMD.map=null;XT_CMD.n=-1}catch(e){}
@@ -750,7 +769,7 @@ document.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.
 function cmbMove(i,dir){const c=cmbCfg(),j=i+dir;if(j<0||j>=c.ps.length)return;const bi=c.p>=c.ps.length,cur=c.ps[c.p];[c.ps[i],c.ps[j]]=[c.ps[j],c.ps[i]];if(!bi)c.p=c.ps.indexOf(cur);/* task CPS: a built-in set in use keeps its index */cmbSave();cmbRefresh()}
 function cmbNew(from){const c=cmbCfg(),s=from?{name:from.name+' copy',pin:false,ch:from.ch.map(x=>x&&Object.assign({},x)),cfg:Object.assign({},from.cfg),pc:JSON.parse(JSON.stringify(from.pc||{}))}:cmbFillRows({name:'My preset '+(c.ps.length+1),pin:false,ch:Array(CMB_N).fill(null),cfg:Object.assign({},CMB_D)},2);if(c.p>=c.ps.length)c.p++;c.ps.push(s);cmbSave();return c.ps.length-1}
 function cmbDel(i){const c=cmbCfg();if(c.ps.length<2){toast('This is the only chord set. Clear its chords instead.');return false}if(!confirm('Delete the chord set “'+c.ps[i].name+'”?'))return false;const bi=c.p>=c.ps.length,cur=c.ps[c.p];c.ps.splice(i,1);if(bi)c.p--;else{c.p=Math.max(0,c.ps.indexOf(cur));if(c.ps.indexOf(cur)<0)CMB.cur=-1}cmbSave();cmbRefresh();return true}
-const cmbInfo=s=>{const R=Math.max(1,Math.min(4,s.cfg.rows|0)),n=s.ch.slice(0,R*8).filter(Boolean).length;return R+' + '+(8-R)+' · '+n+' chord'+(n===1?'':'s')+' · '+({chord:'chord notes',scale:'scale',strum:'strum'}[s.cfg.fit]||'')};
+const cmbInfo=s=>{const R=Math.max(1,Math.min(4,s.cfg.rows|0)),n=s.ch.slice(0,R*8).filter(Boolean).length;return R+' + '+(8-R)+' · '+n+' chord'+(n===1?'':'s')+' · '+({chord:'melody notes',tones:'chord notes',scale:'scale',safe:'safe scale',strum:'strum'}[s.cfg.fit]||'')};
 /* 1. the Settings card */
 function cmbSetsCard(){let box=document.getElementById('cmbSets');if(!box){box=document.createElement('div');box.id='cmbSets';box.className='sbox';
     box.addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;const i=+b.closest('[data-i]')?.dataset.i,a=b.dataset.cs,c=cmbCfg();

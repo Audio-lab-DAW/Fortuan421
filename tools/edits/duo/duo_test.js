@@ -21,8 +21,10 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
     o.rowKeyC = T.nm(cmbCfg().ps[0].ch[16]) === 'Fm6';/* borrowed iv minor 6 of C major (the set's first chord is C) */
     const pat = () => { let r = ''; for (let x = 0; x < 8; x++) { const p = T.mel(x, 0); r += p ? p.deg : '-' } return r };
     pf.msg(d, [0x90, 92, 100]); await w(30); o.patC = pat(); o.lettersC = W.querySelector('.p1pPads>i:nth-child(57)').dataset.cn; pf.msg(d, [0x80, 92, 0]);
-    pf.msg(d, [0x90, 95, 100]); await w(30); o.patF = pat(); pf.msg(d, [0x80, 95, 0]);
-    o.diff = o.patC !== o.patF; o.round = !!W.querySelector('.p1pPads>i.cmbNt') && !W.querySelector('.p1pPads>i:nth-child(1)').classList.contains('cmbNt');
+    pf.msg(d, [0x90, 94, 100]); await w(30); o.patAm = pat(); o.homeA = T.mel(0, 0).m % 12 === 9 && T.mel(0, 0).root; pf.msg(d, [0x80, 94, 0]); await w(30);
+    /* task CMX: chord pads full brightness, note pads dimmer shades of the followed chord's colour; note pads keep the pad shape */
+    const L = n => d.p1.led.get(n) | 0, hc = L(36); o.chordsFull = L(93) % 4 === 1 && L(36) % 4 === 1 && L(37) === hc + 2 && L(38) === hc + 1;
+    o.diff = o.patC !== o.patAm && o.patC[0] === '0'; { const el = W.querySelector('.p1pPads>i.cmbNt'); o.square = !!el && !/%/.test(getComputedStyle(el).borderRadius) && getComputedStyle(el).borderRadius === getComputedStyle(W.querySelector('.p1pPads>i:nth-child(1)')).borderRadius; }
     o.trackPickers = !!W.querySelector('.cmbIn .cmbGh select[data-o="ct"]') && !!W.querySelector('.cmbIn .cmbGh select[data-o="mt"]');
     W.querySelector('.cmbIn [data-a="pick"]').click(); await w(60); const P = document.getElementById('cmbPick'); o.pickOpen = !!P && !P.hidden;
     P.querySelector('[data-g="8"]').click(); await w(30); o.moods = P.querySelectorAll('.cpkI').length === 8;
