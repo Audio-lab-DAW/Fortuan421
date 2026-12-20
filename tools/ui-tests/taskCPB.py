@@ -232,12 +232,12 @@ def main():
               const recIdxBuiltInOff = cmbRecIdx('b:Neo-soul');
               delete UI.cmbLibX;
 
-              const cols = Array.from({ length: 8 }, (_, g) => cmbGrpCol(g));
+              const cols = Array.from({ length: 12 }, (_, g) => cmbGrpCol(g));
               const libCols = CMB_LIBG.map(x => x[1]);
 
               const n = cmbCfg().ps.length;
               const grpOfUser = cmbGrpOf(0);
-              const grpOfFams = [0, 8, 16, 24, 32, 40].map(k => cmbGrpOf(n + k));
+              const grpOfFams = [0, 8, 16, 24, 32, 40, 48, 56, 64, 72].map(k => cmbGrpOf(n + k));
 
               const A = P1GL.sel;
               const wrap = {
@@ -310,8 +310,8 @@ def main():
             })()""")
             ok(all(pure['fns'].values()), 'all task CPB helpers and group-page renderers are defined', pure['fns'])
             ok(
-                pure['brgShort'] == ['Favs', 'My sets', 'Pop', 'Soul/Jz', 'Hip-hop', 'House', 'Techno', 'Score'],
-                'CMB_BRG defines the 8 groups in order',
+                pure['brgShort'] == ['Favs', 'My sets', 'Pop', 'Soul/Jz', 'Hip-hop', 'House', 'Techno', 'Score', 'Moods', 'Progs', 'Keys', 'Easy'],
+                'CMB_BRG defines the 12 groups in order (task DUO: 4 more kinds)',
                 pure['brgShort'],
             )
             ok(
@@ -319,7 +319,7 @@ def main():
                 'cmbBrG() defaults to groups mode and disables only for UI.cmbBrL="grid"',
             )
             ok(
-                pure['grpNOn'] == 8 and pure['grpNOff'] == 2 and pure['recIdxBuiltInOff'] is None,
+                pure['grpNOn'] == 12 and pure['grpNOff'] == 2 and pure['recIdxBuiltInOff'] is None,
                 'cmbGrpN() and cmbRecIdx() respect UI.cmbLibX=false',
                 (pure['grpNOn'], pure['grpNOff'], pure['recIdxBuiltInOff']),
             )
@@ -327,11 +327,11 @@ def main():
                 pure['cols'][0] == '#ffd23c'
                 and pure['cols'][1] == '#e8ebf2'
                 and pure['cols'][2:] == pure['libCols'],
-                'cmbGrpCol(0..7) returns Favs, My sets, and all 6 CMB_LIBG family colours',
+                'cmbGrpCol(0..11) returns Favs, My sets, and all 10 CMB_LIBG family colours',
                 pure['cols'],
             )
             ok(
-                pure['grpOfUser'] == 1 and pure['grpOfFams'] == [2, 3, 4, 5, 6, 7],
+                pure['grpOfUser'] == 1 and pure['grpOfFams'] == [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
                 'cmbGrpOf() maps user sets to group 1 and built-in families to groups 2..7',
                 (pure['grpOfUser'], pure['grpOfFams']),
             )
@@ -437,12 +437,12 @@ def main():
                 popExpectedDim: p1Col(CMB_LIBG[0][1]) + 1,
                 sepAllDark: sepLeds.every(v => v === 0),
                 tryLitCount: tryLeds.filter(v => v > 0).length,
-                loadedSetGreen: L[84] === 21,
+                loadedSetGreen: L[76] === 21,
                 cells: {
                   g0: cmbBrCell(d, 0),
                   g7: cmbBrCell(d, 7),
-                  s0: cmbBrCell(d, 8),
-                  s1: cmbBrCell(d, 9),
+                  s0: cmbBrCell(d, 16),
+                  s1: cmbBrCell(d, 17),
                   sep: cmbBrCell(d, 48),
                   t0: cmbBrCell(d, 56),
                   t7: cmbBrCell(d, 63),
@@ -471,7 +471,7 @@ def main():
                 and opened['cells']['sep'] is None
                 and opened['cells']['t0'] == {'k': 't', 'x': 0}
                 and opened['cells']['t7'] == {'k': 't', 'x': 7},
-                'cmbBrCell() maps rows 0 (groups), 1..5 (sets), 6 (blank), and 7 (try chords)',
+                'cmbBrCell() maps rows 0-1 (12 groups), 2..5 (sets), 6 (blank), and 7 (try chords)',
                 opened['cells'],
             )
 
@@ -494,13 +494,13 @@ def main():
                 line2Names: /ii-V-I/.test(d.p1.disp[2]) && /blues/.test(d.p1.disp[2]) && /soul/.test(d.p1.disp[2]),
                 noSelYet: !d.p1.disp[1].includes(P1GL.sel) && !d.p1.disp[2].includes(P1GL.sel),
                 soulPadFull: L1[95] === p1Col(CMB_LIBG[1][1]),
-                row1DimHue: Array.from({ length: 8 }, (_, x) => L1[84 + x]).every(v => v === p1Col(CMB_LIBG[1][1]) + 1),
+                row1DimHue: Array.from({ length: 8 }, (_, x) => L1[76 + x]).every(v => v === p1Col(CMB_LIBG[1][1]) + 1),
               };
 
               // Tap pad j=8 (first set in Soul/Jz = Neo-soul)
               window.__cpbOut.length = 0;
               d.p1.led.clear();
-              pad(8, true); pad(8, false);
+              pad(16, true); pad(16, false);
               const L2 = window.__cpbLeds();
               const loaded = {
                 name: cmbMeta(cmbCfg().p).name,
@@ -510,27 +510,27 @@ def main():
                 line1Sel: d.p1.disp[1].startsWith(P1GL.sel + 'Neo-sou'),
                 line2Sel: d.p1.disp[2].startsWith(P1GL.sel + 'l'),
                 line3Chords: /Cm9/.test(d.p1.disp[3]) && /Dm7/.test(d.p1.disp[3]) && /Ebmaj9/.test(d.p1.disp[3]),
-                pad8Green: L2[84] === 21,
-                otherSetDim: L2[85] === p1Col(CMB_LIBG[1][1]) + 1,
+                pad8Green: L2[76] === 21,
+                otherSetDim: L2[77] === p1Col(CMB_LIBG[1][1]) + 1,
               };
 
               // Tap group pad 0 (Favs): pinned Pop in C on row 0 (j=8), unpinned recent Neo-soul on row 1 (j=16)
               pad(0, true); pad(0, false);
               const favs = {
                 g: CMB.br.get(d).g,
-                cell8: cmbBrCell(d, 8),
-                cell16: cmbBrCell(d, 16),
+                cell8: cmbBrCell(d, 16),
+                cell16: cmbBrCell(d, 24),
                 followsLoadedRow: d.p1.disp[1].startsWith(P1GL.sel + 'Neo-sou') && d.p1.disp[2].startsWith(P1GL.sel + 'l'),
               };
 
               // Shift + pad j=16 pins Neo-soul in UI.cmb.bp without adding to UI.cmb.ps
               const psLenBefore = cmbCfg().ps.length;
               window.__cpbPf.msg(d, [0xB0, P1.CC.shift, 127]);
-              pad(16, true); pad(16, false);
+              pad(24, true); pad(24, false);
               const pinnedBp = !!(cmbCfg().bp && cmbCfg().bp['Neo-soul']);
               const psLenAfterPin = cmbCfg().ps.length;
               // Now Neo-soul is pinned (moves to row 0, j=9); Shift + pad 9 unpins it
-              pad(9, true); pad(9, false);
+              pad(17, true); pad(17, false);
               window.__cpbPf.msg(d, [0xB0, P1.CC.shift, 0]);
               const unpinnedBp = !(cmbCfg().bp && cmbCfg().bp['Neo-soul']);
 
@@ -782,7 +782,7 @@ def main():
               const oct0 = CMB.br.get(d).off;
               pf.msg(d, [0xB0, P1.CC.oct_dn, 127]); pf.msg(d, [0xB0, P1.CC.oct_dn, 0]);
               const oct1 = CMB.br.get(d).off;
-              const topRowAfterDn = cmbBrCell(d, 8); // row 1 col 0 should now be set index 8
+              const topRowAfterDn = cmbBrCell(d, 16); // row 1 col 0 should now be set index 8
               pf.msg(d, [0xB0, P1.CC.oct_dn, 127]); pf.msg(d, [0xB0, P1.CC.oct_dn, 0]);
               pf.msg(d, [0xB0, P1.CC.oct_dn, 127]); pf.msg(d, [0xB0, P1.CC.oct_dn, 0]);
               const octMax = CMB.br.get(d).off; // clamps at 2
@@ -840,14 +840,14 @@ def main():
                 knobs['oct']['oct0'] == 0
                 and knobs['oct']['oct1'] == 1
                 and knobs['oct']['topRowAfterDn'] == {'k': 's', 'i': 8}
-                and knobs['oct']['octMax'] == 2
+                and knobs['oct']['octMax'] == 3
                 and knobs['oct']['octBack0'] == 0,
-                'Octave down/up scrolls a 49-set group row by row and clamps at [0, 2]',
+                'Octave down/up scrolls a 49-set group row by row and clamps at [0, 3] (4 set rows under 2 group rows)',
                 knobs['oct'],
             )
             ok(
-                knobs['wrapRes'] == {'p': 48, 'off': 2, 'name': 'User 49'},
-                'Knob 2 wrapping to row 6 auto-scrolls b.off to 2',
+                knobs['wrapRes'] == {'p': 48, 'off': 3, 'name': 'User 49'},
+                'Knob 2 wrapping to row 6 auto-scrolls b.off to 3',
                 knobs['wrapRes'],
             )
 
@@ -877,6 +877,7 @@ def main():
                 btnOn: !!(btn && btn.classList.contains('on')),
                 padCount: pads.length,
                 row0Labels: pads.slice(0, 8).map(el => el.dataset.cn || ''),
+                row1Labels: pads.slice(8, 16).map(el => el.dataset.cn || ''),
                 row6Empty: pads.slice(48, 56).every(el => !(el.dataset.cn || '')),
                 row7HasChords: pads.slice(56, 64).every(el => (el.dataset.cn || '').length > 0),
                 row0Col2Matches: pads[2] && pads[2].dataset.c === cmbPCG(d, 2, 7),
@@ -888,6 +889,7 @@ def main():
                 and panel_open['btnOn']
                 and panel_open['padCount'] == 64
                 and panel_open['row0Labels'] == ['Favs', 'My sets', 'Pop', 'Soul/Jz', 'Hip-hop', 'House', 'Techno', 'Score']
+                and panel_open['row1Labels'] == ['Moods', 'Progs', 'Keys', 'Easy', '', '', '', '']
                 and panel_open['row6Empty']
                 and panel_open['row7HasChords']
                 and panel_open['row0Col2Matches']
@@ -906,7 +908,7 @@ def main():
             panel_grp = J(R, r"""(() => ({
               g: CMB.br.get(window.__cpbD).g,
               p: cmbCfg().p,
-              row1FirstLabel: document.querySelectorAll('#p1pWin .p1pPads > i')[8].dataset.cn || '',
+              row1FirstLabel: document.querySelectorAll('#p1pWin .p1pPads > i')[16].dataset.cn || '',
             }))()""")
             ok(
                 drag_cls == 0
@@ -918,13 +920,13 @@ def main():
             )
 
             # Click panel pad j=8 (Pop four) -> loads Pop four
-            set_pad = pg.locator('#p1pWin .p1pPads > i').nth(8)
+            set_pad = pg.locator('#p1pWin .p1pPads > i').nth(16)
             set_pad.dispatch_event('pointerdown', {'button': 0, 'bubbles': True})
             set_pad.dispatch_event('pointerup', {'button': 0, 'bubbles': True})
             pg.evaluate(WAIT_FRAME)
             panel_load = J(R, r"""(() => ({
               name: cmbMeta(cmbCfg().p).name,
-              pad8Green: document.querySelectorAll('#p1pWin .p1pPads > i')[8].dataset.c === '#5cff8a',
+              pad8Green: document.querySelectorAll('#p1pWin .p1pPads > i')[16].dataset.c === '#5cff8a',
               row7FirstChord: document.querySelectorAll('#p1pWin .p1pPads > i')[56].dataset.cn || '',
             }))()""")
             ok(
