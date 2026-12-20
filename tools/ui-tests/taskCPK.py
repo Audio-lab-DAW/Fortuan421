@@ -313,7 +313,7 @@ def main():
               const heldNeighborLed = d.p1.led.get(93);
               const heldPcChord = cmbPC(d, 0, 7);
 
-              // Release chord pad 0: last-played chord turns white (3), neighbour stays dimmed (42)
+              // Release chord pad 0: last-played chord keeps its colour at full (41, Ilja 21 Dec), neighbour stays dimmed
               pf.msg(d, [0x80, 92, 0]);
               const curChordLed = d.p1.led.get(92);
               const curNeighborLed = d.p1.led.get(93);
@@ -395,9 +395,9 @@ def main():
             ok(
                 grid_leds['heldChordLed'] == 21
                 and grid_leds['heldNeighborLed'] == grid_leds['nb']
-                and grid_leds['curChordLed'] == 3
+                and grid_leds['curChordLed'] == 41
                 and grid_leds['curNeighborLed'] == grid_leds['nb'],
-                'chord pad lights full bright (21) while held, turns white (3) on release while idle pads stay one step down',
+                'chord pad lights green (21) while held, keeps its colour at full (41) on release while idle pads stay one step down',
                 (grid_leds['heldChordLed'], grid_leds['heldNeighborLed'], grid_leds['curChordLed'], grid_leds['curNeighborLed']),
             )
             ok(
@@ -418,9 +418,9 @@ def main():
                 grid_leds['idlePcChord'] == grid_leds['expIdlePcChord']
                 and grid_leds['idlePcRoot'] == grid_leds['expIdlePcRoot']
                 and grid_leds['heldPcChord'] == '#5cff8a'
-                and grid_leds['curPcChord'] == '#e8ebf2'
+                and grid_leds['curPcChord'] == '#4c8dff'
                 and grid_leds['heldPcMel'] == '#5cff8a',
-                'cmbPC: chord pads in their colour (72%), root note pad a dark tile with a full strip, held (#5cff8a) & last-played (#e8ebf2)',
+                'cmbPC: chord pads in their colour (72%), root note pad a dark tile with a full strip, held (#5cff8a) & last-played (own colour, full)',
                 (grid_leds['idlePcChord'], grid_leds['idlePcRoot'], grid_leds['heldPcChord'], grid_leds['curPcChord']),
             )
 

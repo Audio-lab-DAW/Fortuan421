@@ -300,7 +300,7 @@ function cmbPads(d){const st=d.p1,s=cmbStrip(),h=CMB.hold.get(d),R=cmbRows(),M=s
       if(ps){const x=(n-36)%8,y=(n-36)>>3;if(ps.fx==='rainbow'){rb=true;c=p1Col(cmbDim(cmbHue(n),ps.b))}else c=p1Col(cmbDim(ps.c||cmbPC(d,x,y,1),ps.b));an=CMB_FXCH[ps.fx]||0}
       if(st.led.get(n)!==c||(A.get(n)|0)!==an){st.led.set(n,c);A.set(n,an);p1Send(d,[0x90,n,c]);if(an&&c)p1Send(d,[0x90|an,n,c])}};
   if(cmbBrOn(d)){A.clear();return cmbBrPads(d,(n,c)=>{if(st.led.get(n)!==c){st.led.set(n,c);p1Send(d,[0x90,n,c])}})}
-  for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i,cc=c?p1Col(cmbChHex(s,i)):0;put(36+(7-r)*8+x,!c?0:ht?hot(cc):i===CMB.cur?3:dm(cc),ht||i===CMB.cur,!ht&&HN.has(i))/* Ilja, 21 Dec: chord pads only the smallest step brighter than the note pads, never full: chords one palette step down, notes two *//* task CPS: the chord played last stays white over its pad colour; task DUO: each chord its own colour */}
+  for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i,cc=c?p1Col(cmbChHex(s,i)):0;put(36+(7-r)*8+x,!c?0:ht?hot(cc):i===CMB.cur?cc:dm(cc),ht||i===CMB.cur,!ht&&HN.has(i))/* Ilja, 21 Dec: the chord played last keeps its colour at full brightness (was white); the others only the smallest step brighter than the note pads: chords one palette step down, notes two *//* task CPS: the chord played last stays white over its pad colour; task DUO: each chord its own colour */}
   const held=new Set([...M.values()].map(e=>e.m)),hc=p1Col(cmbHarmHex());
   /* the note pads are one colour, the followed chord's, the dimmest step of it; the chord pads one step brighter (task CMX, Ilja 21 Dec) */
   for(let y=0;y<8-R;y++)for(let x=0;x<8;x++){const p=cmbMel(x,y),ht=!!p&&held.has(p.m);put(36+y*8+x,!p?0:ht?hot(hc):cmbShade(hc,2),ht)/* the Push has three steps per colour: the root and chord notes show on screen (letters, strip) */}
@@ -323,7 +323,7 @@ document.addEventListener('contextmenu',e=>{const el=e.target.closest&&e.target.
 function cmbPC(d,x,y,raw){const s=cmbStrip(),R=cmbRows(),hex=t=>{const c=String((t||{}).color||'').trim();return/^#?[0-9a-f]{6}$/i.test(c)?c.replace(/^#?/,'#'):'#4c8dff'};
   if(cmbBrOn(d)){if(cmbBrG())return cmbPCG(d,x,y);const O=cmbBrO(d),j=(7-y)*8+x,i=O[j],c=cmbCfg();if(i==null)return'#0d0e12';const M=cmbMeta(i);return i===c.p?'#5cff8a':M.pin&&M.g<0||j<cmbBrPinN(d)?cmbDim('#f5c84c',.5):M.g>=0?cmbDim(CMB_LIBG[M.g][1],.5):'#4a4e5a'}
   const n=36+y*8+x,ps=raw?null:cmbPS(n),look=c=>!ps?c:ps.fx==='rainbow'?'linear-gradient(135deg,#ff4d4d,#ffd23c,#3ecf8e,#4c8dff,#b583ff)':cmbDim(ps.c||c,ps.b);
-  if(y>=8-R){const i=(7-y)*8+x,c=s.ch[i];return!c?'#14151a':CMB.hold.get(d)===i?'#5cff8a':i===CMB.cur?'#e8ebf2':look(cmbDim(cmbChHex(s,i),.72))}
+  if(y>=8-R){const i=(7-y)*8+x,c=s.ch[i];return!c?'#14151a':CMB.hold.get(d)===i?'#5cff8a':i===CMB.cur?look(cmbChHex(s,i)):look(cmbDim(cmbChHex(s,i),.72))}
   const p=cmbMel(x,y);if(!p)return'#0d0e12';const M=d.p1&&d.p1.cmbM;if(M)for(const e of M.values())if(e.m===p.m)return'#5cff8a';if(CMB.wm&&CMB.wm.m===p.m)return'#5cff8a';
   /* task CMX: a note pad is a dark tile in the chord's colour with a lit strip along its bottom (tall and full = the root, medium = a chord
      note, thin = a note in between); chord pads are fully lit. Same square shape, the halves still never look alike. */
