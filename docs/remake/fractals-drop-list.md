@@ -63,3 +63,22 @@ Ilja on remake 5: 5 out of 10, "the previous version was much better"; the Acid 
 Remake 4 is the base again. `tools/remake/examples/fractals_drop/rebuild6.py` is `rebuild4.py` with one change:
 the long low note under the fill in bar 168 (Psy Bass A1 from beat 3.25, velocity .3). The render equals remake 4 in every other bar (difference under -140 dB).
 Low end of bar 168 per half beat, song / remake 6: -8.2 -9.9 -12.0 -14.9 -18.8 -25.8 -25.5 -14.9 / -6.5 -8.6 -10.6 -13.3 -15.8 -23.2 -31.1 -15.5 dB (remake 4 had -38.6 and -45.5 in the gap).
+
+## Remake 7: the part after the drop (20 December 2026)
+
+Ilja: "let's add another part of the song ... as long as it connects to what we have now". Added: bars 193-256.
+`tools/remake/examples/fractals_drop/rebuild7.py`; the drop (145-192) is remake 6, checked identical in the render.
+
+What the song does there (each bar against the bare loop of bars 33-38, per band):
+- Bridge 193-208: the kick and bass loop goes on, 3 dB down. 193-194 through a low-pass that opens; 200-204 through a
+  high-pass that climbs (-7.5, -11.8, -13.6, -18.5, -25.8 dB at 30-60 Hz), 205-206 nearly back, 207 thin, 208 no low end.
+  Bars 201-208 are the same build as 137-144.
+- Over it an acid line on A1 in 16ths (partials on 54.5 Hz multiples); the strongest partial climbs from about 330 Hz
+  (bar 194) over 440 (198) and 500-770 (202) to 770-1100 Hz (206). Crashes at 193 and 201, a small one at 197, hats from 201.
+- Next drop 209-256: bars 209-224 play the second riff (as 185-190), breaks at 216 (as 168) and 224 (as 176);
+  225-256 play the first riff; breaks at 232 (as 168), 239-240 (low end thins, kick roll as 176), 255-256 (as 191-192).
+
+Result, level per bar and band over bars 193-256, mean difference to the song: 1.8 dB (30-120 Hz), 1.4 (120-400),
+1.6 (400-3000), 2.6 (6-16 kHz). Open: the bridge has no noise floor in the highs in 194-200 (song: crash tail and noise,
+8 to 24 dB more), the falling tone on the last beat of 208 is missing, the hats play through the break bars
+(the song thins them: +5 to +9 dB in 216, 224, 232), the second riff is 3-4 dB low in the mids in 221-224.
