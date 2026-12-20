@@ -1,6 +1,6 @@
 # Proxima Centauri: a plain-language guide
 
-Proxima Centauri is the alien spaceship synth. It makes strange, hard, metallic and laser-like sounds, and it can also make a very tight bass. The panel is designed as the inside of an alien cockpit. It works only in 421Thalamus. *(For everyday risers, downlifters, sweeps, lasers, and drop impacts, see [FX](fx.md).)*
+Proxima Centauri is the alien spaceship synth. It makes strange, hard, metallic and laser-like sounds, and it can also make a very tight bass. The panel is designed as the inside of an alien cockpit. It works only in 421Thalamus. *(For everyday risers, downlifters, sweeps, lasers, and drop impacts, see [FX](fx.md); to reshape any audio track into Proxima Centauri textures in real time, see [Synapse](synapse.md).)*
 
 (Source of every name and number: docs/alpha-centauri-instrument.md, the contract; the file name still says Alpha Centauri, it is the same instrument. The cockpit look is built after the sound, so a control may look plainer than described here at first. The recipes are starting points to tune by ear.)
 
