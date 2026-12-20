@@ -1,6 +1,6 @@
 # Sub: a plain-language guide
 
-**Sub** is Fortuan's dedicated sub-bass instrument. Instead of taking a bright synth wave and trying to filter the buzz out afterwards, Sub starts with a pure sine wave and builds the sound upwards from **up to 96 exact sine overtones** — fading out anything near half the sample rate so there is never aliasing or stray frequencies that do not belong to the note. Every note stays clean on every key and hits with the exact same phase and punch. It runs identically in both 421Thalamus and the web engine, and sits in the **Bass & acid** group of the Instrument Browser right after Psy Bass (separate from the simpler basic **Sub bass** preset further down the list).
+**Sub** is Fortuan's dedicated sub-bass instrument. Instead of taking a bright synth wave and trying to filter the buzz out afterwards, Sub starts with a pure sine wave and builds the sound upwards from **up to 96 exact sine overtones** — fading out anything near half the sample rate so there is never aliasing or stray frequencies that do not belong to the note. Every note stays clean on every key and hits with the exact same phase and punch. It runs identically in both 421Thalamus and the web engine, and sits in the **Bass & acid** group of the Instrument Browser right after Psy Bass (separate from the simpler basic [**Sub bass**](analog-synths.md) preset further down the list).
 
 *(For talking vowel growls, dubstep wubs, and neuro Reeses, see [Growl](growl.md); for rolling psytrance bass, see [Psy Bass](psy-bass.md); for 303 acid lines, see [Acid](acid.md).)*
 
