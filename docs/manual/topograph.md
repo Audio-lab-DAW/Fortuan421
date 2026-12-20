@@ -4,7 +4,7 @@ Topograph is a **wave-terrain and scanned-synthesis instrument** where sound is 
 
 Topograph runs identically (sample-for-sample) in both **421Thalamus** and the **web engine**, adds **zero latency** in **`Standard`** mode (under `0.5 ms` in **`Hi-Fi`**), and lives under **Physical** in the **Instruments** browser (Command Palette: **`Add a Topograph track (the physical instrument)`**).
 
-*(Want a physical drum skin, metal plate, or rattling string/resonator? See [Lattice](lattice.md), [Filament](filament.md), or [Resonant Matter](resonant-matter.md). Want gravitational multi-ball FM orbits? See [Orbit](orbit.md). Want classic frame-by-frame wavetable scanning? See [Wavetable](wavetable.md) or [Venom](venom.md). Want alien sci-fi transmissions and bass? See [Proxima Centauri](proxima-centauri.md).)*
+*(Want a physical drum skin, metal plate, or rattling string/resonator? See [Lattice](lattice.md), [Monolith](monolith.md), [Filament](filament.md), or [Resonant Matter](resonant-matter.md). Want gravitational multi-ball FM orbits? See [Orbit](orbit.md). Want classic frame-by-frame wavetable scanning? See [Wavetable](wavetable.md) or [Venom](venom.md). Want alien sci-fi transmissions and bass? See [Proxima Centauri](proxima-centauri.md).)*
 
 (Source of every name, range, default, handle, and preset below: `task TPG` in `index.html`, `tools/edits/tpg/tpg_page.js`, `tpg_core.js`, `tpg_presets.json`, `docs/topograph.md`, and `al::inst::Topograph` in `native/instruments/topo.cpp`. The recipes are starting points to tune by ear.)
 
