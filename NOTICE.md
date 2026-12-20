@@ -1,0 +1,23 @@
+# Fortuan: licence and third-party notices
+
+Fortuan (the app, the page `index.html`, the desktop shell in `desktop/` and the 421Thalamus engine in `native/`) is free
+software under the **GNU General Public License, version 3 or (at your option) any later version** (`GPL-3.0-or-later`).
+The full text is in [LICENSE](LICENSE). Ilja chose this licence on 21 December 2026 so that Fortuan can be fully open source and
+can use the ASIO SDK (GPLv3) on Windows.
+
+Parts of this repository and libraries it uses keep their own licences, all compatible with GPLv3:
+
+| Part | Where | Licence |
+| --- | --- | --- |
+| ARA API (Celemony) | `native/third_party/ara_api/` | Apache-2.0 ([LICENSE.txt](native/third_party/ara_api/LICENSE.txt)) |
+| LLVM libc maths | `native/third_party/llvm-libc/` | Apache-2.0 with LLVM exception ([LICENSE.TXT](native/third_party/llvm-libc/LICENSE.TXT)) |
+| fdlibm (Sun) | `native/third_party/fdlibm/` | Sun permissive notice ([LICENSE](native/third_party/fdlibm/LICENSE)) |
+| RustFFT bridge | `native/third_party/rustfft_ffi/` | BSD-3-Clause (RustFFT itself MIT or Apache-2.0) |
+| DAWproject schema (Bitwig) | `tools/feature-lab/ft2/dawproject/` | MIT ([LICENSE](tools/feature-lab/ft2/dawproject/LICENSE)) |
+| VST3 SDK (Steinberg) | fetched at build time | MIT |
+| Electron | desktop shell dependency | MIT |
+
+Downloaded AI models (stem splitting, Cortex, Synapse, voices) carry the licences named where they are downloaded.
+
+New code added to this repository is GPL-3.0-or-later unless its file says otherwise. A new third-party library must have a
+GPLv3-compatible licence (MIT, BSD, zlib, Apache-2.0, MPL-2.0, LGPL, GPL) and gets a line in the table above.

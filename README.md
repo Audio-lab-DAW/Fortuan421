@@ -30,3 +30,7 @@ Mac and Windows apps live in [`desktop/`](desktop/README.md). Build them from th
 
 ## Install as an app (no download, no Mac security prompts)
 Open the site in Chrome, then use the install icon at the right of the address bar (or ⋮ ▸ Cast, save and share ▸ Install page as app). AudioLab Pro then opens in its own window and Dock icon, with direct output-device selection.
+
+## Licence
+
+Fortuan is free software under the GNU General Public License v3 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for third-party parts.
