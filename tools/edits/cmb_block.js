@@ -41,7 +41,9 @@ const CMB={hold:new Map(),cur:-1,sel:0,last:null,snd:null,w:null,gen:0,br:new Ma
    Row 1 is always in scale order (pad 1 = home, 4 = the fourth, 5 = the fifth ...), row 2 is the same step with a richer chord, or a
    progression played left to right. Rows 3 and 4 are made from the key when a set does not bring them: borrowed and secondary chords,
    then row 1 as low fifths for the left hand. docs/chord-sets.md explains each choice. ---- */
-const CMB_LIBG=[['Pop & songs','#ff5cc8'],['Soul, jazz & gospel','#ff9a3c'],['Hip-hop & beats','#b583ff'],['House & dance','#2fd6d0'],['Techno, trance & bass','#4c8dff'],['Score & world','#9be84a']],
+const CMB_LIBG=[['Pop & songs','#ff5cc8','Styles'],['Soul, jazz & gospel','#ff9a3c','Styles'],['Hip-hop & beats','#b583ff','Styles'],['House & dance','#2fd6d0','Styles'],['Techno, trance & bass','#4c8dff','Styles'],['Score & world','#9be84a','Styles'],
+    /* task DUO (Ilja, 20 Dec): more kinds of presets than genres */
+    ['Moods','#ff4d4d','Moods'],['Famous progressions','#3ecf8e','Progressions'],['Keys & modes','#6a6dff','Keys & modes'],['Easy start','#e05cff','Easy start']],
   CMB_FN={h:'#4c8dff',f:'#2fd6d0',s:'#3ecf8e',d:'#ff9a3c',c:'#b583ff',x:'#ff5cc8'},
   CMB_PCN={C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11},
   CMB_LIB=[
@@ -98,7 +100,43 @@ const CMB_LIBG=[['Pop & songs','#ff5cc8'],['Soul, jazz & gospel','#ff9a3c'],['Hi
   ['Reggaeton','F# minor pentatonic','2,close,0,scale,0,40,up,a','F#m.h G#dim.s A.f Bm.s C#m.d D.f E.f C#.d/F#m7.h G#m7b5.s Amaj7.f Bm7.s C#7.d Dmaj7.f E6.f C#7b9.d'],
   ['Afrobeats','E major pentatonic','2,close,20,scale,0,40,up,a','E.h F#m.s G#m.f A.s B.d C#m.f D.c B7.d/Emaj7.h F#m7.s G#m7.f Amaj7.s B9sus4.d C#m7.f A6.s E69.h'],
   ['Flamenco','E phrygian dominant','2,close,45,scale,0,40,up,a','E.h F.c G.f Am.s Bm7b5.x C.f Dm.s E7.h/E7b9.h Fmaj7.c G7.f Am7.s Fmaj7#11.c C7.x Dm6.s Esus4.h'],
-  ['Reggae','G major pentatonic','2,close,0,scale,0,40,up,a','G.h Am.s Bm.f C.s D.d Em.f F.c D7.d/Em7.f Am7.s Bm7.f Cmaj7.s D7sus4.d Dm7.c Fmaj7.c G7.x']];
+  ['Reggae','G major pentatonic','2,close,0,scale,0,40,up,a','G.h Am.s Bm.f C.s D.d Em.f F.c D7.d/Em7.f Am7.s Bm7.f Cmaj7.s D7sus4.d Dm7.c Fmaj7.c G7.x'],
+  /* task DUO: Moods */
+  ['Happy & bright','G major pentatonic','2,close,0,scale,0,40,up,a','G.h Am.s Bm.f C.s D.d Em.f Cadd9.s Dsus4.d/Gadd9.h Am7.s Bm7.f Cmaj7.s D7.d Em7.f G6.h D9sus4.d'],
+  ['Sad & tender','D minor','2,open,25,safe,0,40,up,a','Dm.h Edim.s F.f Gm.s Am.d Bb.f C.f A.d/Dm9.h Em7b5.s Fmaj7.f Gm7.s Am7.d Bbmaj7.f Csus4.f A7sus4.d'],
+  ['Dreamy','F lydian','2,open,40,scale,0,40,up,a','Fmaj7.h G.c Am7.f Bm7b5.c Cmaj7.d Dm9.f Em7.s Fmaj9.h/Fmaj7#11.h G6.c Am9.f Cmaj9.d Dm11.f Em9.s Gadd9.c F69.h'],
+  ['Dark & moody','C minor','2,close,0,safe,0,40,up,a','Cm.h Ddim.s Eb.f Fm.s Gm.d Ab.f Bb.f G.d/Cm7.h Dm7b5.s Ebmaj7.f Fm9.s G7b9.d Abmaj7.f Db.c Bdim7.x'],
+  ['Tense & suspense','E phrygian','2,close,0,safe,0,40,up,0','Em.h F.c G.f Am.s Bdim.d C.f Dm.s Fm.c/Em7.h Fmaj7.c Gdim7.x AmMaj7.s Bm7b5.d Cmaj7.f Bb.c Eaug.x'],
+  ['Hopeful','A major','2,open,20,safe,0,40,up,a','A.h Bm.s C#m.f D.s E.d F#m.f Dmaj7.s Esus4.d/Aadd9.h Bm7.s C#m7.f Dadd9.s E7sus4.d F#m9.f Dmaj9.s Asus2.h'],
+  ['Epic & big','D minor','2,bass,0,chord,0,40,up,a','Dm.h Bb.c F.f C.d Gm.s A.d Eb.c D5@3.h/Dmadd9.h Bbadd9.c Fadd9.f Csus2.d Gm9.s Asus4.d Ebmaj7.c Dsus2.h'],
+  ['Chill & warm','Eb major','2,drop2,30,safe,0,40,up,a','Ebmaj9.h Fm9.s Gm7.f Abmaj9.s Bb9sus4.d Cm9.f Dbmaj7.c Bb13.d/Abmaj7.s Gm7.f Fm7.s Ebmaj7.h Cm11.f Bb7sus4.d Abm6.c G7#9.x'],
+  /* Famous progressions: row 1 the key in scale order, row 2 the progression left to right */
+  ['Axis I-V-vi-IV','C major','2,close,0,scale,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Bdim.d G7.d/C.h G.d Am.f F.s C.h G.d F.s Gsus4.d'],
+  ['Sad axis vi-IV-I-V','A minor','2,close,0,scale,0,40,up,a','Am.h Bdim.s C.f Dm.s Em.d F.f G.f E.d/Am.h F.f C.f G.f Am.h F.f C.f E.d'],
+  ['Doo-wop I-vi-IV-V','G major','2,close,10,scale,0,40,up,a','G.h Am.s Bm.f C.s D.d Em.f F#dim.d D7.d/G.h Em.f C.s D.d G.h Em7.f Am7.s D7.d'],
+  ['Canon','D major','2,open,20,scale,0,40,up,a','D.h Em.s F#m.f G.s A.d Bm.f C#dim.d A7.d/D.h A.d Bm.f F#m.f G.s D.h G.s A.d'],
+  ['Andalusian','A minor','2,close,30,safe,0,40,up,0','Am.h Bdim.s C.f Dm.s E.d F.f G.f E7.d/Am.h G.f F.f E.d Am.h G.f F.f E7.d'],
+  ['12-bar blues','A blues','2,close,0,scale,0,40,up,0','A7.h Bm7.x C#dim.x D7.s E7.d F#m7.x G7.x E7#9.d/A9.h D9.s E9.d A13.h D13.s Bm7.x E7#9.d A7#9.h'],
+  ['Circle of fifths','C major','2,drop2,10,safe,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Bdim.s G7.d/Cmaj7.h Fmaj7.s Bm7b5.s E7.x Am7.f Dm7.s G7.d Cmaj7.h'],
+  ['Mixolydian rock','D mixolydian','2,close,0,scale,0,40,up,a','D.h Em.s F#dim.x G.s Am.d Bm.f C.c A.d/D.h C.c G.s D.h D.h C.c G.s A.d'],
+  /* Keys & modes: row 1 the key's triads, row 2 its seventh chords (to learn and to write in a mode) */
+  ['Ionian triads','C major','2,close,0,scale,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Bdim.d C@5.h/Cmaj7.h Dm7.s Em7.f Fmaj7.s G7.d Am7.f Bm7b5.d Cmaj7@5.h'],
+  ['Aeolian triads','A minor','2,close,0,scale,0,40,up,a','Am.h Bdim.s C.f Dm.s Em.d F.f G.f Am@4.h/Am7.h Bm7b5.s Cmaj7.f Dm7.s Em7.d Fmaj7.f G7.f Am7@4.h'],
+  ['Dorian mode','D dorian','2,close,0,scale,0,40,up,a','Dm.h Em.s F.f G.s Am.d Bdim.c C.f Dm@5.h/Dm7.h Em7.s Fmaj7.f G7.s Am7.d Bm7b5.c Cmaj7.f Dm9.h'],
+  ['Mixolydian mode','G mixolydian','2,close,0,scale,0,40,up,a','G.h Am.s Bdim.c C.s Dm.d Em.f F.c G@4.h/G7.h Am7.s Bm7b5.c Cmaj7.s Dm7.d Em7.f Fmaj7.c G9.h'],
+  ['Lydian mode','F lydian','2,open,0,scale,0,40,up,a','F.h G.c Am.f Bdim.c C.d Dm.f Em.s F@5.h/Fmaj7.h G7.c Am7.f Bm7b5.c Cmaj7.d Dm7.f Em7.s Fmaj7#11.h'],
+  ['Phrygian mode','E phrygian','2,close,0,scale,0,40,up,0','Em.h F.c G.f Am.s Bdim.d C.f Dm.s Em@5.h/Em7.h Fmaj7.c G7.f Am7.s Bm7b5.d Cmaj7.f Dm7.s Em7@5.h'],
+  ['Harmonic-minor','A harmonic minor','2,close,0,scale,0,40,up,a','Am.h Bdim.s Caug.f Dm.s E.d F.f G#dim.d Am@4.h/AmMaj7.h Bm7b5.s Caug.f Dm7.s E7.d Fmaj7.f G#dim7.d Am9.h'],
+  ['Blues & pentatonic','C blues','2,close,0,scale,0,40,up,0','C7.h Eb.c F7.s Gm7.d Bb.f Ab.c F9.s G7#9.d/Cm7.h Ebmaj7.c Fm7.s Gm7.d Bb7.f C9.h F13.s C7#9.h'],
+  /* Easy start: few, friendly chords */
+  ['White-key starter','C major','2,close,0,chord,0,40,up,a','C.h Dm.s Em.f F.s G.d Am.f Csus2.h Gsus4.d/C.h Am.f F.s G.d C.h F.s G.d C.h'],
+  ['Three-chord songs','G major','2,close,0,chord,0,40,up,a','G.h C.s D.d G.h C.s D.d Em.f D7.d/G.h C.s G.h D.d G.h C.s D.d G.h'],
+  ['Two-chord vamp','A minor','2,close,0,chord,0,40,up,a','Am.h G.f Am7.h G6.f Am9.h Gadd9.f Dm.s Em.d/Am.h G.f Am.h G.f Fmaj7.f G.f Am.h Em.d'],
+  ['Power fifths','E minor pentatonic','1,close,0,scale,0,40,up,0','E5@3.h F#5@3.s G5@3.f A5@3.s B5@3.d C5@3.f D5@3.f Bb5@3.x/E5.h F#5.s G5@4.f A5@4.s B5@4.d C5@5.f D5@5.f Bb5@4.x'],
+  ['All 12 majors','C major','2,close,0,chord,0,40,up,0','C.h Db.x D.x Eb.x E.x F.s F#.x G.d/Ab.c A.x Bb.c B.x C7.x D7.x E7.x G7.d'],
+  ['All 12 minors','A minor','2,close,0,chord,0,40,up,0','Cm.x C#m.x Dm.s Ebm.x Em.d Fm.c F#m.x Gm.x/G#m.x Am.h Bbm.x Bm.x Am7.h Dm7.s Em7.d Am9.h'],
+  ['Sus & airy','D major','2,open,20,chord,0,40,up,a','Dsus2.h Esus4.s F#m7.f Gsus2.s Asus4.d Bm7.f Cadd9.c Dsus4.h/Dadd9.h Em7.s Gadd9.s A7sus4.d Bm11.f Cmaj7.c G69.s D69.h'],
+  ['Sevenths made easy','F major','2,drop2,0,chord,0,40,up,a','Fmaj7.h Gm7.s Am7.f Bbmaj7.s C7.d Dm7.f Em7b5.d C7sus4.d/Fmaj7.h Dm7.f Gm7.s C7.d Am7.f Dm7.f Bbmaj7.s C7.d']];
 /* one built-in set, read from its line the first time it is asked for */
 function cmbLibSet(k){const got=CMB.lib||(CMB.lib=[]);if(got[k])return got[k];const L=CMB_LIB[k];if(!L)return null;
   const kp=L[1].split(' '),kr=CMB_PCN[kp[0]],ks=kp.slice(1).join(' '),f=L[2].split(','),inv=f[7]==='0'?0:'a',ch=Array(CMB_N).fill(null),fn=Array(CMB_N).fill(''),pc={};
@@ -114,6 +152,8 @@ function cmbLibSet(k){const got=CMB.lib||(CMB.lib=[]);if(got[k])return got[k];co
   Object.defineProperty(s,'pin',{get(){const c=UI.cmb;return!!(c&&c.bp&&c.bp[L[0]])},set(v){const c=cmbCfg();if(!c.bp||typeof c.bp!=='object')c.bp={};if(v)c.bp[L[0]]=1;else delete c.bp[L[0]]}});
   return got[k]=s}
 const cmbEn=()=>UI.cmbX!==false;
+/* task DUO (Ilja, 20 Dec 23:42): the mode's shown name (ids stay cmb*) */
+const CMB_NAME='Chord Match';
 const cmbQ=q=>CMB_Q.find(x=>x[0]===q)||CMB_Q[0];
 /* note names: flats when the set's own key is a flat key (Eb, not D#) */
 const cmbFl=cf=>{const sc=cf&&cf.ks&&CMB_SC[cf.ks];return!!sc&&[5,10,3,8,1].includes(((cf.kr|0)+sc[1])%12)};
@@ -122,7 +162,30 @@ const cmbKeyTxt=cf=>cf&&cf.ks&&CMB_SC[cf.ks]?cmbNNs(cf)[(cf.kr|0)%12]+' '+cf.ks:
 const cmbName=(c,cf)=>c?cmbNNs(cf||cmbSt())[((c.r|0)%12+12)%12]+cmbQ(c.q)[1]:'';
 const cmbMk=(r,q,o)=>({r:((r|0)%12+12)%12,q:q||'maj',o:o==null?4:o,inv:'a'});
 function cmbDef(){const ch=Array(CMB_N).fill(null);[[0,'maj'],[7,'maj'],[9,'min'],[5,'maj'],[2,'min'],[4,'min'],[7,'sus4'],[11,'dim']].forEach(([r,q],i)=>ch[i]=cmbMk(r,q));
-  [[0,'maj7'],[7,'7'],[9,'m7'],[5,'maj7'],[2,'m7'],[4,'m7'],[7,'7sus4'],[11,'m7b5']].forEach(([r,q],i)=>ch[8+i]=cmbMk(r,q));return{name:'Pop in C',pin:true,ch,cfg:Object.assign({},CMB_D)}}
+  [[0,'maj7'],[7,'7'],[9,'m7'],[5,'maj7'],[2,'m7'],[4,'m7'],[7,'7sus4'],[11,'m7b5']].forEach(([r,q],i)=>ch[8+i]=cmbMk(r,q));const s={name:'Pop in C',pin:true,ch,cfg:Object.assign({},CMB_D)};cmbFillRows(s,4,0,'major');return s}
+/* ---- task DUO (Ilja, 20 Dec: "when you pick 2+6 or 3+5, it should all be filled on the top"): every chord row in use is full. Empty pads of
+   the rows in use get chords of the set's key (else the song's key): row 1 the key's chords in scale order + V7, row 2 their sevenths +
+   V sus 4, row 3 borrowed and secondary chords, row 4 row 1 as low fifths. Only empty pads are filled; a chord you set is never replaced. ---- */
+/* the key a set is in: its own key, else its first chord (pad 1 is home), else the song's key */
+function cmbKeyOf(s){const cf=s.cfg||{};if(cf.ks&&CMB_SC[cf.ks])return{r:cf.kr|0,sn:cf.ks};const c=s.ch&&s.ch[0];if(c)return{r:c.r|0,sn:cmbQ(c.q)[3][1]===3?'minor':'major'};return{r:PR.root|0,sn:PR.scale}}
+function cmbFillRows(s,R,r0,sc0){let r=r0,sn=sc0;if(r==null){const k=cmbKeyOf(s);r=k.r;sn=k.sn}
+  let sc=(CMB_SC[sn]&&CMB_SC[sn][0].length===7?CMB_SC[sn][0]:null)||(typeof SCALES!=='undefined'&&SCALES[sn]&&SCALES[sn].length===7?SCALES[sn]:null);
+  if(!sc)sc=/minor|blues|phrygian|dorian/i.test(String(sn||''))?CMB_SC.minor[0]:CMB_SC.major[0];
+  const minor=sc[2]===3,ivs=(k,n)=>[0,2,4,6].slice(0,n).map(j=>sc[(k+j)%7]+(k+j>=7?12:0)-sc[k]).join();
+  const T={'0,4,7':'maj','0,3,7':'min','0,3,6':'dim','0,4,8':'aug'},F={'0,4,7,11':'maj7','0,3,7,10':'m7','0,4,7,10':'7','0,3,6,10':'m7b5','0,3,6,9':'dim7','0,3,7,11':'mmaj7','0,4,8,11':'maj7'};
+  const mk=(st,q)=>{const x=((r+st)%12+12)%12;return{r:x,q,o:x>=7?3:4,inv:'a'}},put=(i,c)=>{if(!s.ch[i])s.ch[i]=c},n=Math.max(1,Math.min(4,R|0)),d5=minor?7:7;
+  for(let k=0;k<7;k++){if(n>0)put(k,mk(sc[k],T[ivs(k,3)]||'maj'));if(n>1)put(8+k,mk(sc[k],F[ivs(k,4)]||'maj7'))}if(n>0)put(7,mk(d5,'7'));if(n>1)put(15,mk(d5,'7sus4'));
+  if(n>2)(minor?[[1,'maj7'],[5,'maj'],[7,'7'],[0,'maj'],[5,'m6'],[0,'mmaj7'],[9,'m7b5'],[11,'dim7']]:[[5,'m6'],[8,'maj7'],[10,'maj'],[3,'maj7'],[2,'7'],[4,'7'],[9,'7'],[6,'m7b5']]).forEach(([st,q],x)=>put(16+x,mk(st,q)));
+  if(n>3)for(let x=0;x<8;x++){const c=s.ch[x];if(c)put(24+x,{r:c.r,q:'5',o:Math.max(2,(c.o|0)-1),inv:0})}return s}
+/* the colour of chord pad i: its own pad colour, else its job in the set's key (home, family, away, tension, colour), as the built-in sets */
+function cmbChHex(s,i){const n=36+(7-(i>>3))*8+(i&7),p=s.pc&&s.pc[n];if(p&&p.c)return p.c;const c=s.ch[i];if(!c)return'#4a4e5a';if(s.fn&&CMB_FN[s.fn[i]])return CMB_FN[s.fn[i]];
+  const K=cmbKeyOf(s.ch&&s.ch.length>1?s:cmbStrip()),k=K.r,mn=CMB_SC[K.sn]?CMB_SC[K.sn][0][2]===3:/minor|dorian|phrygian|blues/i.test(String(K.sn||'')),iv=(((c.r|0)-k)%12+12)%12;
+  const J=mn?{0:'h',3:'f',8:'f',10:'f',5:'s',2:'s',7:'d',11:'d'}:{0:'h',4:'f',9:'f',2:'s',5:'s',7:'d',11:'d'};return CMB_FN[J[iv]||'c']}
+/* the colour the note pads take: the chord they follow (held, else played last, else the first); a chord-lane chord takes its job colour */
+function cmbHarmHex(){const c=cmbHarm(),s=cmbStrip();if(!c)return'#4a4e5a';let i=CMB.cur>=0&&s.ch[CMB.cur]===c?CMB.cur:s.ch.indexOf(c);if(i>=0)return cmbChHex(s,i);
+  const t={r:c.r,q:c.q};const tmp={ch:[t],cfg:s.cfg};return cmbChHex(tmp,0)}
+/* Push LED shades of one colour for the note pads: the root full, the 3rd one step dimmer, the rest two steps (white: white, grey, dark grey) */
+const cmbShade=(c,dg)=>c<5?[3,2,1,1,1][Math.max(0,Math.min(4,dg))]:c+Math.min(2,Math.max(0,dg));
 function cmbCfg(){const c=UI.cmb=UI.cmb&&typeof UI.cmb==='object'?UI.cmb:{};for(const[k,v]of[['on',false],['p',0],['ct',''],['mt','']])if(c[k]==null)c[k]=v;/* filled in place: callers keep the same object */
   if(!Array.isArray(c.ps)||!c.ps.length)c.ps=[cmbDef()];
   for(const s of c.ps){if(!Array.isArray(s.ch))s.ch=[];while(s.ch.length<CMB_N)s.ch.push(null);s.ch.length=CMB_N;if(typeof s.name!=='string')s.name='Chord set';
@@ -169,16 +232,18 @@ function cmbPlay(i,v){cmbStop();const c=cmbStrip().ch[i];if(!c)return;const ns=c
 function cmbHarm(){const s=cmbStrip(),n=cmbRows()*8;if(CMB.cur>=0&&CMB.cur<n&&s.ch[CMB.cur])return s.ch[CMB.cur];return s.ch.slice(0,n).find(Boolean)||null}
 /* a bottom pad (x, y counted from the bottom row): its note or null (dark, silent). Chord notes and Strum: each row climbs by half the
    chord's notes, so the rows overlap like fourths; Scale: the Push's own layout, out-of-key pads silent. */
-function cmbMel(x,y){const c=cmbHarm(),o=p1S(),cf=cmbSt();if(!c)return null;const pc=new Set(cmbQ(c.q)[3].map(i=>((c.r|0)+i)%12));
+function cmbMel(x,y){const c=cmbHarm(),o=p1S(),cf=cmbSt();if(!c)return null;const rl=new Map();cmbQ(c.q)[3].forEach((iv,k)=>{const q=((c.r|0)+iv)%12;if(!rl.has(q))rl.set(q,k)});const pc=new Set(rl.keys()),dg=m=>rl.has(m%12)?rl.get(m%12):-1;
   if(cf.fit==='scale'||cf.fit==='safe'){let m;const sc=cf.ks&&CMB_SC[cf.ks];
     /* the set's own scale (task CPS): every pad is in key, each row starts 3 scale steps up (2 in a five-note scale), like the Push's fourths */
     if(sc){const L=sc[0].length,k=y*(L>5?3:2)+x;m=12*(o.oct+2+(cf.mo|0))+(cf.kr|0)+12*Math.floor(k/L)+sc[0][k%L]}
     else{const p=p1Pad(x,y,o);if(!p.in)return null;m=p.m+12*(cf.mo|0)}
     /* Safe scale: a note a semitone above a chord note (the "avoid note") plays that chord note instead */
     if(cf.fit==='safe'&&!pc.has(m%12)&&pc.has((m+11)%12))m--;
-    if(m<0||m>127)return null;return{m,root:m%12===(c.r|0),ct:pc.has(m%12)}}
-  const T=[...pc].map(q=>((q-(c.r|0))%12+12)%12).sort((a,b)=>a-b),n=T.length,k=y*Math.max(1,Math.ceil(n/2))+x,at=j=>12*(o.oct+2+(cf.mo|0))+(c.r|0)+12*Math.floor(j/n)+T[j%n],m=at(k);
-  if(m<0||m>127)return null;const r={m,root:k%n===0,ct:true};if(cf.fit==='strum'){r.ns=[];for(let j=0;j<n;j++){const q=at(k+j);if(q<=127)r.ns.push(q)}if(cf.sd==='down')r.ns.reverse()}return r}
+    if(m<0||m>127)return null;return{m,root:m%12===(c.r|0),ct:pc.has(m%12),deg:dg(m)}}
+  /* task DUO: the notes sit at their own pitch (each row starts from C, not from the chord's root), so every chord lays its notes out in its
+     own pattern: the root, 3rd and 5th land on different pads for C, F or G. Rows climb by half the chord's notes, like fourths. */
+  const P=[...pc].sort((a,b)=>a-b),n=P.length,k=y*Math.max(1,Math.ceil(n/2))+x,at=j=>12*(o.oct+2+(cf.mo|0))+12*Math.floor(j/n)+P[j%n],m=at(k);
+  if(m<0||m>127)return null;const r={m,root:m%12===(c.r|0),ct:true,deg:dg(m)};if(cf.fit==='strum'){r.ns=[];for(let j=0;j<n;j++){const q=at(k+j);if(q<=127)r.ns.push(q)}if(cf.sd==='down')r.ns.reverse()}return r}
 function cmbMelOff(e){if(!e)return;if(e.tok)e.tok.dead=true;for(const k of e.ks)noteOff(k)}
 function cmbMelAll(st){if(st&&st.cmbM&&st.cmbM.size){for(const e of st.cmbM.values())cmbMelOff(e);st.cmbM.clear()}}
 /* ---- pad looks (Ilja, 14 Dec 05:15): right-click a pad = its own colour, an effect (rainbow, breathing in 3 speeds, flashing in 3 speeds)
@@ -197,9 +262,10 @@ function cmbPads(d){const st=d.p1,s=cmbStrip(),h=CMB.hold.get(d),R=cmbRows(),M=s
       if(ps){const x=(n-36)%8,y=(n-36)>>3;if(ps.fx==='rainbow'){rb=true;c=p1Col(cmbDim(cmbHue(n),ps.b))}else c=p1Col(cmbDim(ps.c||cmbPC(d,x,y,1),ps.b));an=CMB_FXCH[ps.fx]||0}
       if(st.led.get(n)!==c||(A.get(n)|0)!==an){st.led.set(n,c);A.set(n,an);p1Send(d,[0x90,n,c]);if(an&&c)p1Send(d,[0x90|an,n,c])}};
   if(cmbBrOn(d)){A.clear();return cmbBrPads(d,(n,c)=>{if(st.led.get(n)!==c){st.led.set(n,c);p1Send(d,[0x90,n,c])}})}
-  for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i;put(36+(7-r)*8+x,!c?0:ht?hot(tc):i===CMB.cur?3:dm(tc),ht||i===CMB.cur)/* task CPS: the chord played last stays white over its pad colour */}
-  const held=new Set([...M.values()].map(e=>e.m));
-  for(let y=0;y<8-R;y++)for(let x=0;x<8;x++){const p=cmbMel(x,y),ht=!!p&&held.has(p.m);put(36+y*8+x,!p?0:ht?hot(tm):p.root?dm(tm):p.ct?3:1,ht)}
+  for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i,cc=c?p1Col(cmbChHex(s,i)):0;put(36+(7-r)*8+x,!c?0:ht?hot(cc):i===CMB.cur?3:dm(cc),ht||i===CMB.cur)/* task CPS: the chord played last stays white over its pad colour; task DUO: each chord its own colour */}
+  const held=new Set([...M.values()].map(e=>e.m)),hc=p1Col(cmbHarmHex());
+  /* task DUO: the note pads are one colour, the followed chord's, in shades by job (root brightest): a new chord = a new colour and pattern */
+  for(let y=0;y<8-R;y++)for(let x=0;x<8;x++){const p=cmbMel(x,y),ht=!!p&&held.has(p.m);put(36+y*8+x,!p?0:ht?hot(hc):p.deg<0?1:cmbShade(hc,p.deg),ht)}
   if(rb)cmbRbKick();try{p1pSoon()}catch(e){}}
 /* the rainbow's one timeout: repaints the chord grid's pads (only changed LEDs are sent) while a rainbow pad shows on some Push */
 function cmbRbKick(){if(CMB.rbT)return;CMB.rbT=setTimeout(()=>{CMB.rbT=0;let any=false;for(const d of CTL.devs.values())if(d.p1&&cmbAct(d)&&!cmbBrOn(d)){any=true;try{cmbPads(d)}catch(e){}}if(!any)return},100)}
@@ -219,13 +285,18 @@ document.addEventListener('contextmenu',e=>{const el=e.target.closest&&e.target.
 function cmbPC(d,x,y,raw){const s=cmbStrip(),R=cmbRows(),hex=t=>{const c=String((t||{}).color||'').trim();return/^#?[0-9a-f]{6}$/i.test(c)?c.replace(/^#?/,'#'):'#4c8dff'};
   if(cmbBrOn(d)){if(cmbBrG())return cmbPCG(d,x,y);const O=cmbBrO(d),j=(7-y)*8+x,i=O[j],c=cmbCfg();if(i==null)return'#0d0e12';const M=cmbMeta(i);return i===c.p?'#5cff8a':M.pin&&M.g<0||j<cmbBrPinN(d)?cmbDim('#f5c84c',.5):M.g>=0?cmbDim(CMB_LIBG[M.g][1],.5):'#4a4e5a'}
   const n=36+y*8+x,ps=raw?null:cmbPS(n),look=c=>!ps?c:ps.fx==='rainbow'?'linear-gradient(135deg,#ff4d4d,#ffd23c,#3ecf8e,#4c8dff,#b583ff)':cmbDim(ps.c||c,ps.b);
-  if(y>=8-R){const i=(7-y)*8+x,c=s.ch[i];return!c?'#14151a':CMB.hold.get(d)===i?'#5cff8a':i===CMB.cur?'#e8ebf2':look(cmbDim(hex(cmbTr('c')[0]),.6))}
-  const p=cmbMel(x,y);if(!p)return'#0d0e12';const M=d.p1&&d.p1.cmbM;if(M)for(const e of M.values())if(e.m===p.m)return'#5cff8a';return look(p.root?cmbDim(hex(cmbTr('m')[0]),.6):p.ct?'#a4a9b3':'#34373f')}
+  if(y>=8-R){const i=(7-y)*8+x,c=s.ch[i];return!c?'#14151a':CMB.hold.get(d)===i?'#5cff8a':i===CMB.cur?'#e8ebf2':look(cmbDim(cmbChHex(s,i),.72))}
+  const p=cmbMel(x,y);if(!p)return'#0d0e12';const M=d.p1&&d.p1.cmbM;if(M)for(const e of M.values())if(e.m===p.m)return'#5cff8a';if(CMB.wm&&CMB.wm.m===p.m)return'#5cff8a';
+  return look(p.deg<0?'#26282f':cmbDim(cmbHarmHex(),[1,.58,.36,.3,.3][Math.min(4,p.deg)]))}
 /* chord names (or set names on the chord sets page) written on the panel's pads; only changed ones are touched */
 function cmbPadTxt(pads,on,d){const s=cmbStrip(),R=cmbRows(),br=on&&cmbBrOn(d),O=br?cmbBrO(d):null,c=cmbCfg();
   for(let j=0;j<64;j++){const el=pads[j];if(!el)continue;const y=7-(j>>3);let t='';
+    let nt=false,rt=false;
     if(br){if(cmbBrG())t=cmbTxtG(d,j);else{const i=O[j];if(i!=null)t=p1Short(cmbMeta(i).name,9)}}else if(on&&y>=8-R)t=cmbName(s.ch[j]);
+    else if(on){/* task DUO: the note pads show their note letters live; they are round, the chord pads square */nt=true;const p=cmbMel(j&7,y);if(p){t=cmbNNs(s.cfg)[p.m%12];rt=p.root}}
     if((el.dataset.cn||'')!==t){if(t)el.dataset.cn=t;else delete el.dataset.cn}
+    if(el.classList.contains('cmbNt')!==nt)el.classList.toggle('cmbNt',nt);if(el.classList.contains('cmbRt')!==rt)el.classList.toggle('cmbRt',rt);
+    {const m=/^#([0-9a-f]{6})$/i.exec(el.dataset.c||''),dk=!!m&&(()=>{const n=parseInt(m[1],16);return(n>>16)*.3+((n>>8)&255)*.59+(n&255)*.11<110})();if(el.classList.contains('cmbDk')!==dk)el.classList.toggle('cmbDk',dk)}
     const ps=on&&!br?cmbPS(36+y*8+(j&7)):null,fx=ps&&ps.fx&&ps.fx!=='none'&&ps.fx!=='rainbow'?ps.fx:'';if((el.dataset.fx||'')!==fx){if(fx)el.dataset.fx=fx;else delete el.dataset.fx}}}
 /* the display: chord names of the row in use on the bottom line (over their pads), the set's name and tracks on the line above; holding a
    chord pad: its root, type, inversion and octave over knobs 1-4 */
@@ -264,7 +335,8 @@ function cmbBrPads(d,put){if(cmbBrG())return cmbBrPadsG(d,put);const c=cmbCfg(),
    shown row (each name wraps over two lines under its pad), line 4 the loaded set's chords over the bottom pads. Knob 1 = group,
    knob 2 = set inside the group. UI.cmbBrL='grid' brings back the old page (everything at once). No loop, no timer: repaints on events. ---- */
 const cmbBrG=()=>UI.cmbBrL!=='grid';
-const CMB_BRG=[['Favs','Favourites','#ffd23c'],['My sets','My sets','#e8ebf2'],['Pop','Pop & songs'],['Soul/Jz','Soul, jazz & gospel'],['Hip-hop','Hip-hop & beats'],['House','House & dance'],['Techno','Techno, trance & bass'],['Score','Score & world']];
+const CMB_BRG=[['Favs','Favourites','#ffd23c'],['My sets','My sets','#e8ebf2'],['Pop','Pop & songs'],['Soul/Jz','Soul, jazz & gospel'],['Hip-hop','Hip-hop & beats'],['House','House & dance'],['Techno','Techno, trance & bass'],['Score','Score & world'],
+  ['Moods','Moods'],['Progs','Famous progressions'],['Keys','Keys & modes'],['Easy','Easy start']];
 const cmbGrpCol=g=>g<2?CMB_BRG[g][2]:(CMB_LIBG[g-2]||['','#4a4e5a'])[1];
 /* recently loaded sets, by name ('u:' your own, 'b:' built in) so they survive reordering */
 function cmbRecKey(i){const c=cmbCfg(),n=c.ps.length;return i<n?'u:'+c.ps[i].name:'b:'+((CMB_LIB[i-n]||[''])[0])}
@@ -279,11 +351,14 @@ function cmbGrpItems(g){const c=cmbCfg(),n=c.ps.length,N=cmbCount();
   const a=[],s=n+(g-2)*8;for(let i=s;i<s+8&&i<N;i++)a.push(i);return a}
 const cmbGrpOf=i=>{const M=cmbMeta(i);return!M?1:M.g<0?1:M.g+2};
 const cmbGrpN=()=>2+(cmbLibOn()?CMB_LIBG.length:0);
+/* task DUO: more than 8 groups take the top two pad rows; the sets get the rows left above the empty row and the try-row */
+const cmbGrpRows=()=>Math.max(1,Math.ceil(cmbGrpN()/8));
+const cmbBrVis=()=>6-cmbGrpRows();
 /* what pad j (0 = top left, row by row) of the groups page is */
-function cmbBrCell(d,j){const b=CMB.br.get(d)||{},y=j>>3,x=j&7;if(y===0)return x<cmbGrpN()?{k:'g',g:x}:null;
+function cmbBrCell(d,j){const b=CMB.br.get(d)||{},y=j>>3,x=j&7,GR=cmbGrpRows();if(y<GR)return y*8+x<cmbGrpN()?{k:'g',g:y*8+x}:null;
   if(y===7){const c=cmbStrip().ch[x];return c?{k:'t',x}:null}if(y===6)return null;
-  const A=cmbGrpItems(b.g|0),i=A[((b.off|0)+y-1)*8+x];return i==null?null:{k:'s',i}}
-function cmbBrRows(d){const b=CMB.br.get(d);if(!b)return;const mx=Math.max(0,Math.ceil(cmbGrpItems(b.g|0).length/8)-5);b.off=Math.max(0,Math.min(mx,b.off|0))}
+  const A=cmbGrpItems(b.g|0),i=A[((b.off|0)+y-GR)*8+x];return i==null?null:{k:'s',i}}
+function cmbBrRows(d){const b=CMB.br.get(d);if(!b)return;const mx=Math.max(0,Math.ceil(cmbGrpItems(b.g|0).length/8)-cmbBrVis());b.off=Math.max(0,Math.min(mx,b.off|0))}
 /* the open group: open it (no set is loaded; tap a set for that) */
 function cmbBrGrp(d,g){const b=CMB.br.get(d);if(!b)return;b.g=g;b.off=0;try{d.p1.led.clear()}catch(e){}cmbRefresh(d)}
 /* a pad pressed (on) or let go (off) on the groups page; the panel's pads use the same */
@@ -297,9 +372,9 @@ function cmbWrap2(t,sel){t=String(t||'').replace(/[^\x20-\x7E]/g,'');const w1=se
   if(t.length>w1){const sp=t.lastIndexOf(' ',w1);const k=sp>0?sp:w1;a=t.slice(0,k);b=t.slice(k).trim();if(b.length>8)b=p1Short(b,8)}
   if(sel&&b.length>7)b=p1Short(b,7);return[(sel?P1GL.sel:'')+a.slice(0,w1),(sel?P1GL.sel:'')+b]}/* task PIB: the arrow on both lines = one lit bar two lines tall */
 function cmbBrLineG(d,i){const c=cmbCfg(),b=CMB.br.get(d)||{},g=b.g|0,G=cmbGrpN();
-  if(i===0)return p1Cell8(CMB_BRG.map((x,k)=>k>=G?'':p1Nm(x[0],k===g)));
+  if(i===0){const p0=g>=8?8:0;return p1Cell8(CMB_BRG.slice(p0,p0+8).map((x,k)=>k+p0>=G?'':p1Nm(x[0],k+p0===g)).concat(Array(8).fill('')).slice(0,8))}/* task DUO: the group row the open group is in */
   if(i===3){const s=cmbStrip();return p1Cell8(s.ch.slice(0,8).map(x=>x?cmbName(x):''))}
-  cmbBrRows(d);const A=cmbGrpItems(g),off=b.off|0;let r=0;const at=A.indexOf(c.p);if(at>=0&&(at>>3)>=off&&(at>>3)<off+5)r=(at>>3)-off;
+  cmbBrRows(d);const A=cmbGrpItems(g),off=b.off|0;let r=0;const at=A.indexOf(c.p);if(at>=0&&(at>>3)>=off&&(at>>3)<off+cmbBrVis())r=(at>>3)-off;
   const row=A.slice((off+r)*8,(off+r)*8+8);if(!A.length)return i===1?p1Cell(['No sets here yet',g===0?'Shift + pad pins':'Make your own in','','']):p1Cell(['',g===0?'a set':'the Chords tab','','']);
   return p1Cell8(Array.from({length:8},(_,x)=>{const k=row[x];if(k==null)return'';const w=cmbWrap2(cmbMeta(k).name,k===c.p);return w[i-1]}))}
 function cmbBrPadsG(d,put){const c=cmbCfg(),b=CMB.br.get(d)||{},tc=p1Col((cmbTr('c')[0]||{}).color);cmbBrRows(d);
@@ -318,7 +393,7 @@ function cmbBrKnobG(d,i,dir){const b=CMB.br.get(d),c=cmbCfg();if(!b)return;const
   if(i===0){const G=cmbGrpN();let g=b.g|0;for(let k=0;k<G;k++){g=(g+dir+G)%G;if(cmbGrpItems(g).some(x=>x!=null))break}b.g=g;b.off=0;const A=cmbGrpItems(g).filter(x=>x!=null);
     const to=A.includes(L[g])?L[g]:A[0];if(to!=null&&to!==c.p)cmbLoad(to,d);else cmbRefresh(d);return}
   const A=cmbGrpItems(b.g|0).filter(x=>x!=null);if(!A.length)return;const k=A.indexOf(c.p),to=A[k<0?0:(k+dir+A.length)%A.length];L[b.g|0]=to;
-  const at=cmbGrpItems(b.g|0).indexOf(to)>>3;if(at<(b.off|0))b.off=at;else if(at>=(b.off|0)+5)b.off=at-4;if(to!==c.p)cmbLoad(to,d)}
+  const at=cmbGrpItems(b.g|0).indexOf(to)>>3,V=cmbBrVis();if(at<(b.off|0))b.off=at;else if(at>=(b.off|0)+V)b.off=at-V+1;if(to!==c.p)cmbLoad(to,d)}
 function cmbBrOpen(d,on){const b=CMB.br.get(d);if(!b)return;if(b.open===on)return;b.open=on;if(on){if(b.g==null){b.g=cmbGrpOf(cmbCfg().p);b.off=0}/* task CPB: open on the loaded set's group */cmbMelAll(d.p1);CMB.hold.delete(d);cmbStop()}try{d.p1.led.clear()}catch(e){}cmbRefresh(d)}
 function cmbLoad(i,d){const c=cmbCfg(),M=cmbMeta(i);if(!M)return;cmbStop();if(d)cmbMelAll(d.p1);c.p=i;cmbRecAdd(i);CMB.cur=-1;CMB.sel=0;CMB.lastV=null;if(!c.on)c.on=true;cmbSave();try{const k=cmbKeyTxt(cmbSt());toast('Chord set: '+M.name+(k?' · '+k:''))}catch(e){}cmbRefresh()}
 function cmbPin(i){if(!cmbMeta(i))return;const s=cmbSet(i);s.pin=!s.pin;cmbSave();cmbRefresh()}
@@ -334,7 +409,10 @@ function cmbDetect(ms){if(!ms||ms.length<2)return null;const pc=new Set(ms.map(m
   if(!best)return null;let rm=ms.find(m=>m%12===best.r);if(rm==null)rm=lo;const inv=ms.findIndex(m=>m%12===best.r);return{r:best.r,q:best.q,o:Math.max(0,Math.min(8,Math.floor(rm/12)-1)),inv:inv>0?Math.min(inv,cmbQ(best.q)[3].length-1):0}}
 function cmbStore(i){const c=cmbDetect(CMB.last);if(!c){toast('Play a chord first (two notes or more), then store it.');return false}cmbOwn().ch[i]=c;cmbSave();toast('Chord '+(i+1)+': '+cmbName(c));return true}
 function cmbOnOff(on){const c=cmbCfg();on=on==null?!c.on:!!on;if(c.on===on)return;c.on=on;cmbSave();if(!on){cmbStop();CMB.hold.clear();for(const d of CTL.devs.values())if(d.p1)cmbMelAll(d.p1)}
-  for(const d of CTL.devs.values())if(d.prof&&d.prof.id==='push1'&&d.p1){d.p1.led.clear()}cmbRefresh();toast('Chords '+(on?'on: '+cmbStrip().name:'off'))}
+  for(const d of CTL.devs.values())if(d.prof&&d.prof.id==='push1'&&d.p1){d.p1.led.clear()}cmbRefresh();toast(CMB_NAME+' '+(on?'on: '+cmbStrip().name:'off'))}
+/* task DUO: the Chords tab's power (chords on scale pads, task PCH) and Chord Match are two modes: turning Chords on turns Chord Match off */
+function cmbPchOn(){try{return!!pchCfg().ch&&!(cmbEn()&&cmbCfg().on)}catch(e){return false}}
+function cmbPchTog(d){const c=pchCfg();if(cmbPchOn()){c.last=c.ch;pchSet(d,'ch','')}else{if(cmbEn()&&cmbCfg().on)cmbOnOff(false);pchSet(d,'ch',c.ch||c.last||'triad')}}
 /* the Push panel's Chords tab = the Push's chord page: Scales and the arpeggiator's page step aside (the arpeggiator keeps running) */
 function cmbTabOn(d){if(d&&d.p1&&!ctlOff(d)){d.p1.scales=false;d.p1.ses=false;if(typeof PRP!=='undefined'&&PRP.d===d)PRP.pg=false;try{P1M.sent={}}catch(e){}}if(!cmbCfg().on)cmbOnOff(true);else{for(const x of CTL.devs.values())if(x.p1)x.p1.led.clear();cmbRefresh()}}
 function cmbEnc(d,i,raw){const st=d.p1,A=st.cmbA||(st.cmbA=[]),dl=raw<64?raw:raw-128;A[i]=(A[i]||0)+dl;if(Math.abs(A[i])<3)return;const dir=Math.sign(A[i]);A[i]=0;
@@ -439,12 +517,39 @@ const CMB_CSS=`#cmbWin.fwin{background:#101116!important;border-color:rgba(255,2
 body.fxmin #p1pWin .p1pPads>i[data-cn]::after{font-weight:500}
 #p1pWin .p1pPads>i[data-fx]{position:relative}#p1pWin .p1pPads>i[data-fx]::before{position:absolute;right:3px;top:2px;font:600 9px/1 var(--ffu);color:rgba(0,0,0,.7);pointer-events:none}
 #p1pWin .p1pPads>i[data-fx^=br]::before{content:'≈'}#p1pWin .p1pPads>i[data-fx^=fl]::before{content:'✦'}
-#p1pWin .p1pPads>i[data-fx$="1"]::before{opacity:.55}#p1pWin .p1pPads>i[data-fx$="3"]::before{font-size:11px}`;
+#p1pWin .p1pPads>i[data-fx$="1"]::before{opacity:.55}#p1pWin .p1pPads>i[data-fx$="3"]::before{font-size:11px}
+/* task DUO: note pads round with their letter, chord pads square: the two halves never look alike */
+#p1pWin .p1pPads>i.cmbNt{border-radius:50%/42%}#p1pWin .p1pPads>i.cmbNt::after{font-weight:500}#p1pWin .p1pPads>i.cmbRt::after{font-weight:700;text-decoration:underline}
+#p1pWin .p1pPads>i.cmbDk::after{color:rgba(255,255,255,.82)}
+#p1pWin .p1pTabs button{white-space:nowrap;flex:1 1 auto!important}#p1pWin .p1pTabs button[data-v="cm"]{flex-grow:1.6!important}
+.cmbPads>i.cmbN{border-radius:50%/42%}.cmbPads>i.cmbN.rt>b{font-weight:700;text-decoration:underline}
+.cmbx .cmbPk{display:inline-flex;align-items:center;gap:6px;flex:1 1 200px;justify-content:flex-start;text-align:left;overflow:hidden}.cmbx .cmbPk>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cmbx .cmbPk>small{color:#8d93a3;white-space:nowrap;margin-right:auto}
+.cmbTop .cmbNm{flex:0 1 130px!important}.cmbx .cmbPow{min-width:150px}
+.cmbTwo{flex-direction:row!important;gap:10px!important}.cmbTwo>div{flex:1 1 0;display:flex;flex-direction:column;gap:5px;padding-left:8px;border-left:3px solid var(--cmbc);min-width:0}
+.cmbTwo>div>i{font:600 9.5px/1 Futura,"Futura PT","Avenir Next",Avenir,sans-serif;font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:var(--cmbc)}.cmbTwo select{width:100%}
+#p1pWin .cmbIn .cmbHd{gap:4px}#p1pWin .cmbIn .cmbHd>button{height:21px;min-height:21px;font-size:10px;padding:0 5px}
+#p1pWin .cmbIn .cmbPow{display:inline-flex;align-items:center;gap:5px;min-width:54px}#p1pWin .cmbIn .cmbPow>i{width:20px;height:11px;border-radius:6px;background:#2b2e37;position:relative;flex:none}
+#p1pWin .cmbIn .cmbPow>i::after{content:'';position:absolute;left:2px;top:2px;width:7px;height:7px;border-radius:50%;background:#8d93a3}#p1pWin .cmbIn .cmbPow[aria-checked=true]>i{background:#2a9c63}#p1pWin .cmbIn .cmbPow[aria-checked=true]>i::after{left:11px;background:#fff}
+#p1pWin .cmbIn .cmbPk{flex:1 1 0;display:flex;align-items:center;gap:5px;min-width:0;text-align:left}#p1pWin .cmbIn .cmbPk>b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#p1pWin .cmbIn .cmbPk>small{color:#8d93a3;white-space:nowrap;margin-right:auto;font-size:9px}
+#p1pWin .cmbIn .cmbIc{flex:none;min-width:22px}#p1pWin .cmbIn .cmbIc.on{color:#f5c84c}
+#p1pWin .cmbIn .cmbGh{display:flex;align-items:center;gap:6px;min-width:0}#p1pWin .cmbIn .cmbGh>i{flex:none;font:var(--fw6) 9px/1 var(--ffu);font-style:normal;color:var(--cmbc,#4c8dff);letter-spacing:.04em;text-transform:uppercase}
+#p1pWin .cmbIn .cmbGh>select{flex:1 1 0;min-width:0;height:19px;font-size:9.5px}
+#cmbPick{position:fixed;z-index:9600;width:560px;height:420px;display:grid;grid-template-rows:auto minmax(0,1fr);gap:8px;padding:10px;box-sizing:border-box;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:#101116;color:#e4e7ef;font:500 12px/1.25 var(--ffu,Inter,system-ui,sans-serif)}
+#cmbPick[hidden]{display:none}#cmbPick input[type=search]{height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:#08090c;color:inherit;padding:0 10px;font:inherit;outline:0}
+#cmbPick .cpkB{display:grid;grid-template-columns:172px minmax(0,1fr);gap:8px;min-height:0}#cmbPick nav{display:flex;flex-direction:column;gap:1px;overflow:auto;scrollbar-width:thin}
+#cmbPick nav>i{font:600 9.5px/1 Futura,"Futura PT","Avenir Next",Avenir,sans-serif;font-style:normal;letter-spacing:.08em;text-transform:uppercase;color:#8d93a3;padding:8px 6px 4px}
+#cmbPick nav>button{display:flex;align-items:center;gap:7px;height:25px;padding:0 6px;border:0;border-radius:6px;background:none;color:#cfd3dd;font:inherit;text-align:left;cursor:pointer}#cmbPick nav>button:hover{background:rgba(255,255,255,.06)}
+#cmbPick nav>button.on{background:#2b3244;color:#fff}#cmbPick nav>button>b{width:8px;height:8px;border-radius:2px;background:var(--c);flex:none}#cmbPick nav>button>small{margin-left:auto;color:#7d8392;font-size:10px}
+#cmbPick .cpkL{overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:5px;scrollbar-width:thin}#cmbPick .cpkL>p{grid-column:1/-1;color:#8d93a3;margin:10px}
+#cmbPick .cpkI{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;padding:6px 8px 7px 10px;border-radius:7px;background:#181a21;border-left:3px solid var(--c);cursor:pointer}
+#cmbPick .cpkI:hover{background:#20232c}#cmbPick .cpkI.on{background:#26304a}#cmbPick .cpkI>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cmbPick .cpkI>span{color:#5a5f6c;cursor:pointer}#cmbPick .cpkI>span.pn,#cmbPick .cpkI>span:hover{color:#f5c84c}#cmbPick .cpkI>small{grid-column:1/-1;color:#8d93a3;font-size:10px}
+#cmbPick .cpkI>em{grid-column:1/-1;font-style:normal;color:#b9bfcc;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`;
 function cmbCss(){if(document.getElementById('cmbCss'))return;const st=document.createElement('style');st.id='cmbCss';st.textContent=CMB_CSS;document.head.appendChild(st)}
 function cmbTrOpts(sel,lab){return'<option value="">'+(lab||'Selected track')+'</option>'+S.tracks.filter(t=>t.kind==='inst').map(t=>'<option value="'+esc(t.id)+'"'+(t.id===sel?' selected':'')+'>'+esc(t.name)+'</option>').join('')}
 /* the palette command and the big window: with a Push the panel's Chords tab opens instead (the builder moved there, task CPM) */
 function cmbOpen(big){if(!big)try{const d=p1pDev();if(d){p1pOpen();p1pSet(d,'tab','cm');p1pSoon();return document.getElementById('p1pWin')}}catch(e){}
-  cmbCss();const vw=innerWidth/ZOOM,vh=innerHeight/ZOOM,w=fwin('cmbWin','Chord memory',{x:Math.round(Math.max(20,vw/2-440)),y:Math.round(Math.max(60,vh*.12)),w:908,h:506},()=>{cmbStopMouse()});
+  cmbCss();const vw=innerWidth/ZOOM,vh=innerHeight/ZOOM,w=fwin('cmbWin',CMB_NAME,{x:Math.round(Math.max(20,vw/2-440)),y:Math.round(Math.max(60,vh*.12)),w:908,h:506},()=>{cmbStopMouse()});
   if(CMB.w!==w){CMB.w=w;const B=w.querySelector('.fwb');B.innerHTML='<div class="cmbx"><div class="cmbW"></div></div>';const X=B.firstChild.firstChild;cmbWire(X);cmbWinWire(X)}
   if(!CMB.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){CMB.lsp=true;try{LSP_HOOKS.material('#cmbWin .cmbCard','matte');LSP_HOOKS.relief('#cmbWin .cmbPads',-2);LSP_HOOKS.relief('#cmbWin .cmbKeys>button,#cmbWin .cmbDv',0);LSP_HOOKS.room({sel:'#cmbWin .cmbx',lit:'#cmbWin button.on,#cmbWin .cmbPow[aria-checked="true"]'})}catch(e){}}
   if(w.offsetWidth<908)w.style.width='908px';if(w.offsetHeight<506)w.style.height='506px';/* a size saved by the old, smaller window */
@@ -454,9 +559,9 @@ function cmbOpen(big){if(!big)try{const d=p1pDev();if(d){p1pOpen();p1pSet(d,'tab
    rows below, drag the grip between them to move the split), and beside them the picked pad in plain words (a note, a mood) with the
    musical settings folded under "More settings". Event driven only: it repaints when its signature changes, nothing runs while closed. ---- */
 const CMB_MOOD=[['maj','Happy'],['min','Sad'],['maj7','Dreamy'],['m7','Mellow'],['7','Bluesy'],['sus4','Floating'],['dim','Tense'],['5','Strong']];
-function cmbSetRows(v){v=Math.max(1,Math.min(4,v|0));if(cmbSt().rows===v)return;cmbOwn().cfg.rows=v;CMB.cur=-1;if(CMB.sel>=v*8)CMB.sel=0;for(const d of CTL.devs.values())if(d.p1){cmbMelAll(d.p1);d.p1.led.clear()}cmbSave();cmbRefresh()}
+function cmbSetRows(v){v=Math.max(1,Math.min(4,v|0));if(cmbSt().rows===v)return;const o=cmbOwn();o.cfg.rows=v;cmbFillRows(o,v)/* task DUO */;CMB.cur=-1;if(CMB.sel>=v*8)CMB.sel=0;for(const d of CTL.devs.values())if(d.p1){cmbMelAll(d.p1);d.p1.led.clear()}cmbSave();cmbRefresh()}
 /* a hidden button with the action, clicked: one path (cmbWire) for the menu's items too */
-function cmbDo(a){const X=CMB.w&&CMB.w.querySelector('.cmbW');if(!X)return;const b=document.createElement('button');b.hidden=true;b.dataset.a=a;X.appendChild(b);b.click();b.remove()}
+function cmbDo(a,X){X=X||CMB.w&&CMB.w.querySelector('.cmbW');if(!X)return;const b=document.createElement('button');b.hidden=true;b.dataset.a=a;X.appendChild(b);b.click();b.remove()}
 function cmbWinWire(X){
   X.addEventListener('pointerdown',e=>{if(e.button)return;
     const dv=e.target.closest('.cmbDv');
@@ -473,17 +578,17 @@ function cmbWinWire(X){
     CMB.wm={n,m:p.m,ks,tok};cmbWinPaint()});
   if(!CMB.upW){CMB.upW=1;const up=()=>{if(CMB.mouse!=null||CMB.wm)cmbStopMouse()};addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true)}
   X.addEventListener('click',e=>{const b=e.target.closest('[data-w]');if(!b||!X.contains(b))return;e.stopPropagation();const w=b.dataset.w;
-    if(w==='menu'){const z=ZOOM||1,c=cmbCfg();openMenu(e.clientX/z,e.clientY/z+8,[{label:'New chord set',act:()=>cmbDo('new')},{label:'Copy this set',act:()=>cmbDo('dup')},{label:'Delete this set',dis:c.ps.length<2||!!cmbStrip().bi,act:()=>cmbDo('del')},'-',
-        {label:'Fill with the chords of the song key',act:()=>cmbDo('fill')}]);return}});
+    if(w==='menu'){cmbMenu(b,X);return}});
   X.addEventListener('toggle',e=>{if(e.target.tagName==='DETAILS')CMB.adv=e.target.open},true)}
 /* one set of handlers for both places: data-a = action, data-o = set-wide value, data-k = selected chord's value, data-cg / data-cr = the set's settings */
 function cmbWire(X){
   X.addEventListener('click',e=>{const b=e.target.closest('[data-a],[data-cg]>button');if(!b||!X.contains(b))return;e.stopPropagation();const c=cmbCfg(),i=CMB.sel;let s=cmbStrip();const own=()=>s=cmbOwn();
     const g=b.parentNode.dataset&&b.parentNode.dataset.cg;
     if(g){const v=b.dataset.v;if(g==='inv'){if(!s.ch[i])return;const ch=own().ch[i];ch.inv=v==='a'?'a':+v;CMB.lastV=null}else if(g==='oc'){if(!s.ch[i])return;const ch=own().ch[i];ch.o=Math.max(0,Math.min(8,(ch.o|0)+(+v)))}
-      else{own().cfg[g]=g==='rows'||g==='mo'?+v:v;if(g==='rows'){CMB.cur=-1;for(const d of CTL.devs.values())if(d.p1){cmbMelAll(d.p1);d.p1.led.clear()}}}cmbSave();cmbRefresh();return}
+      else{own().cfg[g]=g==='rows'||g==='mo'?+v:v;if(g==='rows'){cmbFillRows(s,+v)/* task DUO */;CMB.cur=-1;for(const d of CTL.devs.values())if(d.p1){cmbMelAll(d.p1);d.p1.led.clear()}}}cmbSave();cmbRefresh();return}
     const a=b.dataset.a;
-    if(a==='pow')cmbOnOff();else if(a==='new'){c.ps.push({name:'Chord set '+(c.ps.length+1),pin:false,ch:Array(CMB_N).fill(null),cfg:Object.assign({},s.cfg)});c.p=c.ps.length-1;CMB.cur=-1;CMB.sel=0}
+    if(a==='pow')cmbOnOff();else if(a==='pick'){cmbPickOpen(b);return}else if(a==='menu'){cmbMenu(b,X);return}
+    else if(a==='new'){const n={name:'My preset '+(c.ps.length+1),pin:false,ch:Array(CMB_N).fill(null),cfg:Object.assign({},s.cfg,{kr:0,ks:''})};cmbFillRows(n,Math.max(2,n.cfg.rows|0));c.ps.push(n);c.p=c.ps.length-1;CMB.cur=-1;CMB.sel=0}
     else if(a==='dup'){c.ps.push({name:(s.name+' copy').slice(0,24),pin:false,ch:s.ch.map(x=>x&&Object.assign({},x)),cfg:Object.assign({},s.cfg),pc:JSON.parse(JSON.stringify(s.pc||{}))});c.p=c.ps.length-1}
     else if(a==='trD'||a==='trU'){cmbTrans(a==='trU'?1:-1);cmbRefresh();return}
     else if(a==='del'){if(s.bi){toast('Built-in sets stay. Unpin it, or copy it and change the copy.');return}if(c.ps.length<2){toast('This is the only chord set. Clear its chords instead.');return}if(!confirm('Delete the chord set “'+s.name+'”?'))return;c.ps.splice(c.p,1);c.p=Math.max(0,c.p-1);CMB.cur=-1}
@@ -491,7 +596,7 @@ function cmbWire(X){
     else if(a==='cap'){cmbStore(i);CMB.cur=i}else if(a==='clr'){own().ch[i]=null;if(CMB.cur===i)CMB.cur=-1}
     else if(a==='add'){own().ch[i]=cmbMk(s.cfg.ks?s.cfg.kr|0:PR.root|0,'maj');CMB.cur=i}
     else if(a==='mvL'||a==='mvR'){const j=i+(a==='mvL'?-1:1);if(j<0||j>=CMB_N)return;own();[s.ch[i],s.ch[j]]=[s.ch[j],s.ch[i]];CMB.sel=j;if(CMB.cur===i)CMB.cur=j;else if(CMB.cur===j)CMB.cur=i}
-    else if(a==='fill')cmbFill();else return;cmbSave();cmbRefresh()});
+    else if(a==='fill'){cmbFillRows(own(),cmbRows(),PR.root|0,PR.scale);toast('Empty chord pads filled from the song key')}/* task DUO: only empty pads */else return;cmbSave();cmbRefresh()});
   X.addEventListener('change',e=>{const x=e.target,c=cmbCfg();let s=cmbStrip();e.stopPropagation();if(x.dataset.k&&!s.ch[CMB.sel])return;if(x.dataset.k||x.dataset.cr||x.dataset.cg)s=cmbOwn();
     if(x.dataset.o==='p'){c.p=+x.value;CMB.cur=-1;CMB.sel=0;CMB.lastV=null;for(const d of CTL.devs.values())if(d.p1){cmbMelAll(d.p1);d.p1.led.clear()}}else if(x.dataset.o){c[x.dataset.o]=x.value}
     else if(x.dataset.k){const ch=s.ch[CMB.sel];if(!ch)return;const k=x.dataset.k;ch[k]=k==='q'?x.value:k==='inv'&&x.value==='a'?'a':+x.value;if(ch.inv!=='a')ch.inv=Math.min(ch.inv|0,cmbQ(ch.q)[3].length-1);CMB.lastV=null}
@@ -500,6 +605,36 @@ function cmbWire(X){
     if(t.classList.contains('cmbNm')){const was=cmbStrip().bi;cmbOwn().name=t.value.slice(0,24)||'Chord set';cmbSave();try{p1All()}catch(x){}if(!was)for(const o of document.querySelectorAll('select[data-o=p] option:checked'))o.textContent=(cmbStrip().pin?'★ ':'')+cmbStrip().name}});
   X.addEventListener('keydown',e=>e.stopPropagation())}
 const cmbMsTxt=v=>v>0?v+' ms':'Off';
+/* task DUO: the ⋯ menu of the panel tab and the window */
+function cmbMenu(b,X){const z=ZOOM||1,r=b.getBoundingClientRect(),c=cmbCfg(),inWin=!!X.closest('#cmbWin'),d=p1pDev();
+  openMenu(r.left/z,r.bottom/z+4,[{label:'New preset (filled from the key)',act:()=>cmbDo('new',X)},{label:'Copy this preset',act:()=>cmbDo('dup',X)},{label:'Delete this preset',dis:c.ps.length<2||!!cmbStrip().bi,act:()=>cmbDo('del',X)},'-',
+    {label:'Fill empty pads from the song key',act:()=>cmbDo('fill',X)},{label:'Every chord a step lower',act:()=>cmbDo('trD',X)},{label:'Every chord a step higher',act:()=>cmbDo('trU',X)},'-',
+    ...(d?[{label:'Presets on the Push pads (as holding Note)',check:cmbBrOn(d),act:()=>cmbDo('sets',X)}]:[]),...(inWin?[]:[{label:'Big window (rename, pad editor)',act:()=>cmbOpen(true)}])])}
+/* ---- task DUO (Ilja, 20 Dec: "a better drop-down menu where everything is grouped better, because those are going to be a lot of presets"):
+   the preset picker. Groups on the left (yours, then styles, moods, progressions, keys and modes, easy start), the group's presets on the right
+   with their key and first chords, a search over all. Plain DOM built when it opens; nothing runs while closed. ---- */
+function cmbPickGroups(){const G=[{h:'Yours'},{g:0,n:'Favourites',c:'#ffd23c'},{g:'r',n:'Recent',c:'#a4a9b3'},{g:1,n:'My presets',c:'#e8ebf2'}];if(!cmbLibOn())return G;let sec='';
+  CMB_LIBG.forEach((L,k)=>{const h=L[2]==='Styles'?'Styles':'More kinds';if(h!==sec){sec=h;G.push({h})}G.push({g:k+2,n:L[0],c:L[1]})});return G}
+function cmbPickItems(g){if(g==='r')return cmbRecent();if(g===0){const P=cmbOrder().filter(i=>i!=null&&cmbMeta(i).pin);return P}return cmbGrpItems(g).filter(i=>i!=null)}
+function cmbPickOpen(anchor){cmbCss();let P=document.getElementById('cmbPick');if(P&&!P.hidden){cmbPickClose();return}
+  if(!P){P=document.createElement('div');P.id='cmbPick';P.setAttribute('role','dialog');P.setAttribute('aria-label',CMB_NAME+' presets');document.body.appendChild(P);
+    P.addEventListener('pointerdown',e=>e.stopPropagation());P.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();cmbPickClose()}});P.addEventListener('keyup',e=>e.stopPropagation());
+    P.addEventListener('input',e=>{if(e.target.matches('input[type=search]')){CMB.pq=e.target.value;cmbPickPaint(true)}});
+    P.addEventListener('click',e=>{const pin=e.target.closest('[data-pin]');if(pin){e.stopPropagation();cmbPin(+pin.dataset.pin);cmbPickPaint(true);return}
+      const g=e.target.closest('[data-g]');if(g){CMB.pg=g.dataset.g==='r'?'r':+g.dataset.g;CMB.pq='';const q=P.querySelector('input[type=search]');if(q)q.value='';cmbPickPaint();return}
+      const it=e.target.closest('[data-i]');if(it){cmbLoad(+it.dataset.i,p1pDev());cmbPickClose()}});
+    P.innerHTML='<input type="search" placeholder="Search presets: name, style, mood, key" aria-label="Search presets" spellcheck="false" autocomplete="off"><div class="cpkB"><nav></nav><div class="cpkL"></div></div>';
+    CMB.pickOut=e=>{if(!P.hidden&&!P.contains(e.target)&&!(e.target.closest&&e.target.closest('[data-a="pick"]')))cmbPickClose()};addEventListener('pointerdown',CMB.pickOut,true)}
+  if(CMB.pg==null)CMB.pg=cmbGrpOf(cmbCfg().p);P.hidden=false;cmbPickPaint();
+  const z=ZOOM||1,r=anchor.getBoundingClientRect(),W=560,H=420,vw=innerWidth/z,vh=innerHeight/z;let x=r.left/z,y=r.bottom/z+4;if(x+W>vw-8)x=Math.max(8,vw-W-8);if(y+H>vh-8)y=Math.max(8,r.top/z-H-4);
+  P.style.left=x+'px';P.style.top=y+'px';const q=P.querySelector('input[type=search]');try{q.focus({preventScroll:true})}catch(e){}}
+function cmbPickClose(){const P=document.getElementById('cmbPick');if(P)P.hidden=true}
+function cmbPickPaint(listOnly){const P=document.getElementById('cmbPick');if(!P||P.hidden)return;const c=cmbCfg(),q=(CMB.pq||'').trim().toLowerCase(),G=cmbPickGroups();
+  if(!listOnly)P.querySelector('nav').innerHTML=G.map(x=>x.h?'<i>'+esc(x.h)+'</i>':'<button type="button" data-g="'+x.g+'" class="'+(String(x.g)===String(CMB.pg)&&!q?'on':'')+'" style="--c:'+x.c+'"><b></b>'+esc(x.n)+'<small>'+cmbPickItems(x.g).length+'</small></button>').join('');
+  let L;if(q){L=[];for(let i=0,N=cmbCount();i<N;i++){const M=cmbMeta(i),gn=M.g>=0?CMB_LIBG[M.g][0]:'my presets',k=cmbKeyTxt(cmbSet(i).cfg);if((M.name+' '+gn+' '+k).toLowerCase().includes(q))L.push(i)}}else L=cmbPickItems(CMB.pg);
+  const row=i=>{const M=cmbMeta(i),s=cmbSet(i),R=Math.max(1,Math.min(4,s.cfg.rows|0)),k=cmbKeyTxt(s.cfg),ch=s.ch.slice(0,8).filter(Boolean).slice(0,6).map(x=>cmbName(x,s.cfg)).join(' '),col=M.g>=0?CMB_LIBG[M.g][1]:'#e8ebf2';
+    return'<div class="cpkI'+(i===c.p?' on':'')+'" data-i="'+i+'" role="button" tabindex="0" style="--c:'+col+'"><b>'+esc(M.name)+'</b><span data-pin="'+i+'" class="'+(M.pin?'pn':'')+'" title="Favourite (first on the Push)">★</span><small>'+esc((k?k+' · ':'')+R+' + '+(8-R))+'</small><em>'+esc(ch)+'</em></div>'};
+  P.querySelector('.cpkL').innerHTML=L.length?L.map(row).join(''):'<p>'+(q?'No preset fits the search.':CMB.pg===0?'No favourites yet: press ★ on a preset.':CMB.pg==='r'?'Nothing played yet.':'No presets here yet. ⋯ > New preset makes one.')+'</p>'}
 function cmbStopMouse(){const m=CMB.wm;if(m){CMB.wm=null;m.tok.dead=true;for(const k of m.ks)noteOff(k)}if(CMB.mouse!=null){CMB.mouse=null;cmbStop();cmbRefresh()}else if(m)cmbWinPaint()}
 /* the chords of the project key: row 1 = I to vii and V7, row 2 = the key's seventh chords and V sus4 */
 function cmbFill(){const sc=SCALES[PR.scale],r0=PR.root|0;if(!sc||sc.length!==7){toast('Fill from key needs a 7-note key (major, minor, dorian ...). Pick one in the piano roll or Scales.');return}
@@ -514,19 +649,21 @@ function cmbSetOpts(){const c=cmbCfg(),n=c.ps.length,N=cmbCount(),o=k=>{const M=
   for(let g=0;n+g*8<N;g++){h+='<optgroup label="'+esc(CMB_LIBG[g][0])+'">';for(let k=n+g*8;k<Math.min(N,n+g*8+8);k++)if(!cmbMeta(k).pin)h+=o(k);h+='</optgroup>'}return h}
 function cmbWinPaint(){cmbTabPaint();const w=CMB.w;if(!w||w.hidden||!w.isConnected)return;const X=w.querySelector('.cmbW');if(!X)return;const c=cmbCfg(),s=cmbStrip(),cf=s.cfg,R=cmbRows();if(CMB.sel>=R*8)CMB.sel=0;
   const i=CMB.sel,ch=s.ch[i],held=CMB.snd?CMB.snd.i:-1,wm=CMB.wm?CMB.wm.m:-1,tk=k=>{const q=String((cmbTr(k)[0]||{}).color||'').trim();return/^#?[0-9a-f]{6}$/i.test(q)?q.replace(/^#?/,'#'):'#4c8dff'};
-  const sig=JSON.stringify([c,i,CMB.cur,held,wm,!!CMB.adv,PR.root,PR.scale,S.tracks.map(t=>t.kind==='inst'?t.id+t.name+t.color:'').join(),p1Track().map(t=>t.id).join()]);if(sig===CMB.wsig)return;CMB.wsig=sig;
+  const sig=JSON.stringify([c,i,CMB.cur,held,wm,!!CMB.adv,cmbHarmHex(),PR.root,PR.scale,S.tracks.map(t=>t.kind==='inst'?t.id+t.name+t.color:'').join(),p1Track().map(t=>t.id).join()]);if(sig===CMB.wsig)return;CMB.wsig=sig;
   const ae=document.activeElement,keepNm=ae&&ae.classList&&ae.classList.contains('cmbNm')&&X.contains(ae);
   const NN=cmbNNs(cf),dark=h=>{const m=/^#([0-9a-f]{6})$/i.exec(h);if(!m)return false;const n=parseInt(m[1],16);return(n>>16)*.3+((n>>8)&255)*.59+(n&255)*.11<90},D={};
   let pads='';for(let y=7;y>=0;y--)for(let x=0;x<8;x++){const n=36+y*8+x,ps=cmbPS(n),fx=ps&&ps.fx&&ps.fx!=='none'&&ps.fx!=='rainbow'?' data-fx="'+ps.fx+'"':'';let col=cmbPC(D,x,y);
     if(y>=8-R){const j=(7-y)*8+x,q=s.ch[j],on=held===j;if(on)col='#5cff8a';
       pads+='<i class="cmbS'+(q?'':' e')+(j===i?' sel':'')+(j===CMB.cur?' cur':'')+(on?' on':'')+(dark(col)?' dk':'')+'" role="button" data-i="'+j+'" style="background:'+col+'"'+fx+' title="'+(q?esc(cmbName(q))+': hold to hear it':'Empty pad')+'"><b>'+(q?esc(cmbName(q)):'+')+'</b></i>'}
     else{const p=cmbMel(x,y),on=!!p&&p.m===wm;if(on)col='#5cff8a';
-      pads+='<i class="cmbN'+(on?' on':'')+(dark(col)?' dk':'')+'" role="button" data-n="'+n+'" style="background:'+col+'"'+fx+'><b>'+(p?NN[p.m%12]:'')+'</b></i>'}}
+      pads+='<i class="cmbN'+(on?' on':'')+(p&&p.root?' rt':'')+(dark(col)?' dk':'')+'" role="button" data-n="'+n+'" style="background:'+col+'"'+fx+'><b>'+(p?NN[p.m%12]:'')+'</b></i>'}}
   const opt=(L,v)=>L.map(([a,b])=>'<option value="'+a+'"'+(String(a)===String(v)?' selected':'')+'>'+esc(b)+'</option>').join('');
   const seg=(g,L,v,dis)=>'<div class="seg" data-cg="'+g+'" role="group">'+L.map(([a,b])=>'<button type="button" data-v="'+a+'"'+(String(a)===String(v)?' class="on"':'')+(dis?' disabled':'')+'>'+esc(b)+'</button>').join('')+'</div>';
   const mood=ch&&CMB_MOOD.find(m=>m[0]===ch.q),inMood=q=>CMB_MOOD.some(m=>m[0]===q);
   const pic={chord:[0,2,4,7,9,11],scale:[0,1,2,3,4,5,6,7,8,9,10,11],strum:[0,2,4]},fitPic=k=>'<svg viewBox="0 0 40 20" aria-hidden="true">'+Array.from({length:12},(_,j)=>{const x=1+(j%6)*6.5,y=j<6?11:2;
       return k==='strum'?(j<6?'<rect class="'+(j<3?'h':'')+'" x="'+(4+j*6)+'" y="'+(13-j*2)+'" width="4" height="'+(5+j*2)+'" rx="1"/>':''):'<rect class="'+(k==='chord'?'h':[0,2,4,7,9,11].includes(j)?'h':k==='safe'?'':'w')+'" x="'+x+'" y="'+y+'" width="5" height="7" rx="1"/>'}).join('')+'</svg>';
+  const trSel=(k,lab)=>'<select data-o="'+k+'t" aria-label="'+lab+'" title="'+lab+'">'+cmbTrOpts(k==='c'?c.ct:c.mt,'Selected track')+'</select>';
+  const card0='<section class="cmbCard cmbTwo"><div style="--cmbc:'+tk('c')+'"><i>▲ Chords play on</i>'+trSel('c','Instrument the chords play on')+'</div><div style="--cmbc:'+tk('m')+'"><i>▼ Notes play on</i>'+trSel('m','Instrument the notes play on')+'</div></section>';
   const card1='<section class="cmbCard"><h4>Pad '+(i+1)+(ch?'<b>'+esc(cmbName(ch))+'</b><em>'+esc((mood?mood[1]+' · ':'')+cmbQ(ch.q)[2])+'</em>':'<em>Empty: pick a note to add a chord</em>')+'</h4>'+
     '<div class="cmbKeys" role="group" aria-label="Note">'+NN.map((nm,k)=>'<button type="button" data-w="root" data-v="'+k+'" class="'+(nm.length>1?'bk':'')+(ch&&ch.r===k?' on':'')+'">'+nm+'</button>').join('')+'</div>'+
     '<div class="cmbMood" role="group" aria-label="Mood">'+CMB_MOOD.map(([q,l])=>'<button type="button" data-w="q" data-v="'+q+'"'+(ch&&ch.q===q?' class="on"':'')+'><b>'+l+'</b><small>'+esc(cmbQ(q)[2])+'</small></button>').join('')+'</div>'+
@@ -542,21 +679,21 @@ function cmbWinPaint(){cmbTabPaint();const w=CMB.w;if(!w||w.hidden||!w.isConnect
     '<i>All chord pads</i>'+
     '<span>Spread</span>'+seg('vo',CMB_VO,cf.vo)+
     '<span>Strum</span><div class="cmbRg"><input type="range" min="0" max="250" step="5" data-cr="cs" value="'+(cf.cs|0)+'" aria-label="Chord strum"><output>'+cmbMsTxt(cf.cs|0)+'</output></div>'+
-    '<span>Plays on</span><select data-o="ct" aria-label="Chords track">'+cmbTrOpts(c.ct)+'</select>'+
+
     '<i>Bottom pads</i>'+
     '<span>Higher / lower</span>'+seg('mo',[-2,-1,0,1,2].map(v=>[v,(v>0?'+':'')+v]),cf.mo|0)+
     (cf.fit==='strum'?'<span>Strum speed</span><div class="cmbRg"><input type="range" min="5" max="250" step="5" data-cr="ms" value="'+(cf.ms|0)+'" aria-label="Note pad strum speed"><output>'+(cf.ms|0)+' ms</output></div><span>Strum</span>'+seg('sd',[['up','Up'],['down','Down']],cf.sd):'')+
     '<span>Key</span><div class="seg"><select data-cg="ks" aria-label="Key of the note pads" style="flex:1.6 1 0;width:auto">'+opt([['','Same as the Push'],...Object.keys(CMB_SC).map(k=>[k,k[0].toUpperCase()+k.slice(1)])],cf.ks||'')+'</select>'+(cf.ks?'<select data-cg="kr" aria-label="Key note" style="flex:1 1 0;width:auto">'+opt(NN.map((n,k)=>[k,n]),cf.kr|0)+'</select>':'')+'</div>'+
-    '<span>Plays on</span><select data-o="mt" aria-label="Notes track">'+cmbTrOpts(c.mt)+'</select>'+
+
     '<i>Whole set</i>'+
     '<span>Move all</span><div class="seg"><button type="button" data-a="trD" title="Every chord and the key one step down">Lower</button><button type="button" data-a="trU" title="Every chord and the key one step up">Higher</button></div></div></details>';
   const sc=X.querySelector('.cmbR'),scT=sc?sc.scrollTop:0;
-  X.innerHTML='<div class="cmbTop"><button type="button" class="cmbPow" data-a="pow" role="switch" aria-checked="'+!!c.on+'" title="Chords on the Push’s pads (also Shift + Note on the Push)"><i></i>On the Push</button>'+
-    '<select data-o="p" aria-label="Chord set">'+cmbSetOpts()+'</select><input class="cmbNm" type="text" maxlength="24" aria-label="Chord set name" value="'+esc(s.name)+'">'+
-    '<button type="button" class="cmbPin cmbIc" data-a="pin" role="switch" aria-checked="'+!!s.pin+'" title="Pin: pinned sets come first on the Push (hold Note)">★</button><button type="button" class="cmbIc" data-w="menu" title="New, copy, delete, fill" aria-label="More">⋯</button></div>'+
+  X.innerHTML='<div class="cmbTop"><button type="button" class="cmbPow" data-a="pow" role="switch" aria-checked="'+!!c.on+'" title="'+CMB_NAME+' on the Push’s pads (also Shift + Note on the Push)"><i></i>'+CMB_NAME+(c.on?' on':' off')+'</button>'+
+    '<button type="button" class="cmbPk" data-a="pick" title="Pick a preset (grouped, with search)"><b>'+esc(s.name)+'</b><small>'+esc(cmbKeyTxt(cf)||'')+'</small>▾</button><input class="cmbNm" type="text" maxlength="24" aria-label="Preset name" title="Rename" value="'+esc(s.name)+'">'+
+    '<button type="button" class="cmbPin cmbIc" data-a="pin" role="switch" aria-checked="'+!!s.pin+'" title="Favourite: first on the Push (hold Note)">★</button><button type="button" class="cmbIc" data-w="menu" title="New, copy, delete, fill" aria-label="More">⋯</button></div>'+
     '<div class="cmbL"><div class="cmbPw"><div class="cmbRail"><span style="--c:'+tk('c')+';height:'+(R*44-6)+'px">Chords</span><div class="cmbDv" title="Drag: how many rows are chords"></div><span style="--c:'+tk('m')+';flex:1">Notes<small>fit the chord</small></span></div>'+
     '<div class="cmbPads">'+pads+'<u style="top:'+(6+R*44-4)+'px"></u></div></div></div>'+
-    '<div class="cmbR">'+card1+card2+adv+'</div>';
+    '<div class="cmbR">'+card0+card1+card2+adv+'</div>';
   if(scT)X.querySelector('.cmbR').scrollTop=scT;
   if(keepNm){const n=X.querySelector('.cmbNm');n.focus();n.setSelectionRange(n.value.length,n.value.length)}
   try{if(CMB.lsp)LSP_HOOKS.touch()}catch(e){}}
@@ -571,23 +708,24 @@ function cmbTabPaint(){const X=document.querySelector('#p1pWin .p1pT[data-t="cm"
   const chordRow=ch?'<div class="cmbRw"><select data-k="r" aria-label="Root">'+opt(cmbNNs(cf).map((n,k)=>[k,n]),ch.r)+'</select><select data-k="q" aria-label="Type">'+opt(CMB_Q.map(q=>[q[0],q[2]]),ch.q)+'</select>'+
       '<span class="seg" data-cg="oc"><button type="button" data-v="-1" title="Octave down">−</button></span><b title="Octave">'+ch.o+'</b><span class="seg" data-cg="oc"><button type="button" data-v="1" title="Octave up">+</button></span><button type="button" data-a="clr" title="Clear this chord">✕</button></div>'
     :'<div class="cmbRw"><button type="button" data-a="add" style="flex:1">Add chord</button><button type="button" data-a="cap" style="flex:1" title="The chord you played last (2 notes or more)">Use last played</button></div>';
+  /* task DUO: on/off and the preset first; each half with the instrument it plays on in its own header (two instruments at once) */
+  const trSel=(k,lab)=>'<select data-o="'+k+'t" aria-label="'+lab+'" title="'+lab+'">'+cmbTrOpts(k==='c'?c.ct:c.mt,'Selected track')+'</select>';
   X.innerHTML=
-    row('Set','<div class="cmbRw"><select data-o="p" aria-label="Chord set" style="flex:1.3 1 0">'+cmbSetOpts()+'</select><input type="text" class="cmbNm" maxlength="24" aria-label="Chord set name" value="'+esc(s.name)+'" style="flex:1 1 0">'+
-      '<button type="button" data-a="sets" class="'+(cmbBrOn(p1pDev())?'on':'')+'" title="Chord sets page on the pads (the same as holding Note on the Push): click a set to load it, drag it to move it, Shift + click pins it">Sets</button><button type="button" data-a="pin" class="'+(s.pin?'on':'')+'" title="Pin: pinned sets come first when you hold Note on the Push">★</button><button type="button" data-a="new" title="New chord set">＋</button><button type="button" data-a="dup" title="Copy this set">⧉</button><button type="button" data-a="del" title="Delete this set">🗑</button><button type="button" data-a="big" title="Big window">⤢</button></div>')+
-    row('Split',seg('rows',[1,2,3,4].map(k=>[k,k+' + '+(8-k),k+' chord row'+(k>1?'s':'')+' on top, '+(8-k)+' note rows below']),R),'Pad rows: chords on top + notes below')+
-    '<div class="cmbG" style="--cmbc:'+hex(cmbTr('c')[0])+'"><i>Top: chords</i>'+
+    '<div class="cmbRw cmbHd"><button type="button" class="cmbPow" data-a="pow" role="switch" aria-checked="'+!!c.on+'" title="'+CMB_NAME+' on or off (Shift + Note on the Push)"><i></i>'+(c.on?'On':'Off')+'</button>'+
+      '<button type="button" class="cmbPk" data-a="pick" title="Pick a preset (grouped, with search)"><b>'+esc(s.name)+'</b><small>'+esc(cmbKeyTxt(cf)||'')+'</small>▾</button>'+
+      '<button type="button" data-a="sets" class="cmbIc'+(cmbBrOn(p1pDev())?' on':'')+'" title="Presets on the pads (as holding Note on the Push): click one to load it">▦</button>'+'<button type="button" data-a="pin" class="cmbIc'+(s.pin?' on':'')+'" title="Favourite: first on the Push (hold Note)">★</button><button type="button" class="cmbIc" data-a="menu" title="New, copy, delete, fill, transpose" aria-label="More">⋯</button></div>'+
+    row('Split',seg('rows',[1,2,3,4].map(k=>[k,k+' + '+(8-k),k+' chord row'+(k>1?'s':'')+' on top, '+(8-k)+' note rows below']),R),'Pad rows: chords on top + notes below. Every chord row is always full.')+
+    '<div class="cmbG" style="--cmbc:'+hex(cmbTr('c')[0])+'"><div class="cmbGh"><i>▲ Top · chords</i>'+trSel('c','Instrument the chords play on')+'</div>'+
       row('Chord '+(i+1),chordRow,'Tap a chord pad to pick it')+
       row('Invert',seg('inv',[['a','Auto','Voice leading: the inversion closest to the chord before'],...cmbQ((ch||{}).q)[3].map((x,k)=>[k,['Root','1st','2nd','3rd','4th'][k]])],ch?ch.inv:'',!ch))+
       row('Voicing',seg('vo',CMB_VO,cf.vo))+
       row('Strum','<div class="p1pRg"><input type="range" min="0" max="250" step="5" data-cr="cs" value="'+(cf.cs|0)+'" aria-label="Chord strum"><output>'+cmbMsTxt(cf.cs|0)+'</output></div>','Chord pads: notes spread in time, lowest first (Off = together)')+'</div>'+
-    '<div class="cmbG" style="--cmbc:'+hex(cmbTr('m')[0])+'"><i>Bottom: notes</i>'+
+    '<div class="cmbG cmbGn" style="--cmbc:'+hex(cmbTr('m')[0])+'"><div class="cmbGh"><i>▼ Bottom · notes that match</i>'+trSel('m','Instrument the notes play on')+'</div>'+
       row('Play',seg('fit',CMB_FIT.map(([a,b])=>[a,{chord:'Chord',scale:'Scale',safe:'Safe',strum:'Strum'}[a],{chord:'Only the held chord’s notes',scale:'The whole scale, the chord’s notes lit',safe:'Safe scale: the scale, but a note that clashes with the held chord plays the chord note next to it',strum:'Each pad strums the held chord from its note'}[a]]),cf.fit))+
-      row('Key','<div class="cmbRw"><select data-cg="ks" aria-label="Scale of the note pads" style="flex:1.6 1 0">'+opt([['','Push scale'],...Object.keys(CMB_SC).map(k=>[k,k[0].toUpperCase()+k.slice(1)])],cf.ks||'')+'</select>'+(cf.ks?'<select data-cg="kr" aria-label="Key">'+opt(cmbNNs(cf).map((n,k)=>[k,n]),cf.kr|0)+'</select>':'')+
-        '<button type="button" data-a="trD" title="Transpose: every chord and the key a semitone down">−</button><button type="button" data-a="trU" title="Transpose: every chord and the key a semitone up">+</button></div>','The note pads’ scale (Scale and Safe); − and + move the whole set to another key')+
+      row('Key','<div class="cmbRw"><select data-cg="ks" aria-label="Scale of the note pads" style="flex:1.6 1 0">'+opt([['','Push scale'],...Object.keys(CMB_SC).map(k=>[k,k[0].toUpperCase()+k.slice(1)])],cf.ks||'')+'</select>'+(cf.ks?'<select data-cg="kr" aria-label="Key">'+opt(cmbNNs(cf).map((n,k)=>[k,n]),cf.kr|0)+'</select>':'')+'</div>','The note pads’ scale (Scale and Safe)')+
       row('Octave',seg('mo',[-2,-1,0,1,2].map(v=>[v,(v>0?'+':'')+v]),cf.mo|0))+
-      (cf.fit==='strum'?row('Strum','<div class="cmbRw"><div class="p1pRg" style="flex:1"><input type="range" min="5" max="250" step="5" data-cr="ms" value="'+(cf.ms|0)+'" aria-label="Note pad strum speed"><output>'+(cf.ms|0)+' ms</output></div>'+seg('sd',[['up','↑','Up'],['down','↓','Down']],cf.sd)+'</div>','Each note pad strums the held chord from its note: speed and direction'):'')+'</div>'+
-    row('Tracks','<div class="cmbRw"><select data-o="ct" aria-label="Chords track">'+cmbTrOpts(c.ct,'Chords: selected')+'</select><select data-o="mt" aria-label="Notes track">'+cmbTrOpts(c.mt,'Notes: selected')+'</select><button type="button" data-a="fill" title="Put the chords of the project key on the first two rows">Fill</button></div>')}
-try{XT_CMD_DYN.set('view.chordMemory',{id:'view.chordMemory',g:'view',l:'Chord memory (chords on the Push pads)',run:()=>{cmbOpen();return true}});XT_CMD.map=null;XT_CMD.n=-1}catch(e){}
+      (cf.fit==='strum'?row('Strum','<div class="cmbRw"><div class="p1pRg" style="flex:1"><input type="range" min="5" max="250" step="5" data-cr="ms" value="'+(cf.ms|0)+'" aria-label="Note pad strum speed"><output>'+(cf.ms|0)+' ms</output></div>'+seg('sd',[['up','↑','Up'],['down','↓','Down']],cf.sd)+'</div>','Each note pad strums the held chord from its note: speed and direction'):'')+'</div>'}
+try{XT_CMD_DYN.set('view.chordMemory',{id:'view.chordMemory',g:'view',l:CMB_NAME+' (chords on top, matching notes below, on the Push pads)',run:()=>{cmbOpen();return true}});XT_CMD.map=null;XT_CMD.n=-1}catch(e){}
 /* ---- task CPM 3 (Ilja, 14 Dec 05:49): the chord sets page also opens from the Push window (the Sets button in its Chords tab, it stays
    until pressed again), and there a set can be grabbed with the mouse and dropped on another pad: it moves there; dropped among the pinned
    sets it becomes pinned, dropped after them it is unpinned. A click without moving loads the set, Shift + click pins it. ---- */
@@ -610,7 +748,7 @@ document.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.
       clip box (placed like task SBD's #sbd), because the instrument browser's handlers key on #ib.
    Both are plain DOM painted on open and after a change only: no loop, no timer, no canvas. ---- */
 function cmbMove(i,dir){const c=cmbCfg(),j=i+dir;if(j<0||j>=c.ps.length)return;const bi=c.p>=c.ps.length,cur=c.ps[c.p];[c.ps[i],c.ps[j]]=[c.ps[j],c.ps[i]];if(!bi)c.p=c.ps.indexOf(cur);/* task CPS: a built-in set in use keeps its index */cmbSave();cmbRefresh()}
-function cmbNew(from){const c=cmbCfg(),s=from?{name:from.name+' copy',pin:false,ch:from.ch.map(x=>x&&Object.assign({},x)),cfg:Object.assign({},from.cfg),pc:JSON.parse(JSON.stringify(from.pc||{}))}:{name:'Chord set '+(c.ps.length+1),pin:false,ch:Array(CMB_N).fill(null),cfg:Object.assign({},CMB_D)};if(c.p>=c.ps.length)c.p++;c.ps.push(s);cmbSave();return c.ps.length-1}
+function cmbNew(from){const c=cmbCfg(),s=from?{name:from.name+' copy',pin:false,ch:from.ch.map(x=>x&&Object.assign({},x)),cfg:Object.assign({},from.cfg),pc:JSON.parse(JSON.stringify(from.pc||{}))}:cmbFillRows({name:'My preset '+(c.ps.length+1),pin:false,ch:Array(CMB_N).fill(null),cfg:Object.assign({},CMB_D)},2);if(c.p>=c.ps.length)c.p++;c.ps.push(s);cmbSave();return c.ps.length-1}
 function cmbDel(i){const c=cmbCfg();if(c.ps.length<2){toast('This is the only chord set. Clear its chords instead.');return false}if(!confirm('Delete the chord set “'+c.ps[i].name+'”?'))return false;const bi=c.p>=c.ps.length,cur=c.ps[c.p];c.ps.splice(i,1);if(bi)c.p--;else{c.p=Math.max(0,c.ps.indexOf(cur));if(c.ps.indexOf(cur)<0)CMB.cur=-1}cmbSave();cmbRefresh();return true}
 const cmbInfo=s=>{const R=Math.max(1,Math.min(4,s.cfg.rows|0)),n=s.ch.slice(0,R*8).filter(Boolean).length;return R+' + '+(8-R)+' · '+n+' chord'+(n===1?'':'s')+' · '+({chord:'chord notes',scale:'scale',strum:'strum'}[s.cfg.fit]||'')};
 /* 1. the Settings card */
@@ -622,7 +760,7 @@ function cmbSetsCard(){let box=document.getElementById('cmbSets');if(!box){box=d
     box.addEventListener('change',e=>{if(e.target.dataset.cbl!=null){UI.cmbBrL=e.target.value==='grid'?'grid':'';saveUIq();for(const d of CTL.devs.values())if(d.p1)d.p1.led.clear();cmbRefresh();return}/* task CPB */if(e.target.dataset.cn)cmbRefresh()});box.addEventListener('keydown',e=>e.stopPropagation())}
   return box}
 function cmbSetsPaint(){const box=document.getElementById('cmbSets');if(!box||!box.isConnected)return;const c=cmbCfg(),a=document.activeElement;if(a&&box.contains(a)&&a.dataset.cn)return;
-  box.innerHTML='<h4>Chord sets</h4><p class="cmbSH">Your chord sets for the Push’s chord pads: each keeps its chords, its pad split, both halves’ settings and its pad colours. Pinned sets come first when you hold Note on the Push.</p><label class="cmbSH">Hold Note on the Push shows <select data-cbl="1"><option value=""'+(cmbBrG()?' selected':'')+'>Groups: families on the top pads, then their sets</option><option value="grid"'+(cmbBrG()?'':' selected')+'>Everything at once</option></select></label><div class="cmbSL">'+
+  box.innerHTML='<h4>'+CMB_NAME+' presets</h4><p class="cmbSH">Your '+CMB_NAME+' presets for the Push’s pads: each keeps its chords, its pad split, both halves’ settings and its pad colours. Pinned sets come first when you hold Note on the Push.</p><label class="cmbSH">Hold Note on the Push shows <select data-cbl="1"><option value=""'+(cmbBrG()?' selected':'')+'>Groups: families on the top pads, then their sets</option><option value="grid"'+(cmbBrG()?'':' selected')+'>Everything at once</option></select></label><div class="cmbSL">'+
     c.ps.map((s,i)=>'<div class="cmbSR'+(i===c.p?' cur':'')+'" data-i="'+i+'"><button type="button" data-cs="pin" class="cmbSP'+(s.pin?' on':'')+'" aria-pressed="'+!!s.pin+'" title="Pin: first on the Push (hold Note)">★</button>'+
       '<input type="text" data-cn="1" maxlength="24" value="'+esc(s.name)+'" aria-label="Name"><small>'+esc(cmbInfo(s))+'</small>'+
       '<button type="button" data-cs="up" title="Move up"'+(i?'':' disabled')+'>↑</button><button type="button" data-cs="dn" title="Move down"'+(i<c.ps.length-1?'':' disabled')+'>↓</button>'+
@@ -686,7 +824,7 @@ const CMB_CSS2=`#cmbd{position:fixed;z-index:9000;left:var(--ibxL,0px);top:var(-
 setTimeout(()=>{try{if(!cmbEn())return;{const st=document.createElement('style');st.id='cmbCss2';st.textContent=CMB_CSS2;document.head.appendChild(st)}
   /* Settings: a sub-page Chord sets on the Record and MIDI tab */
   if(typeof SFB==='object'&&SFB.T){const _as=SFB.assign;SFB.assign=function(){try{const box=cmbSetsCard(),sec=SFB.sec('midi');if(sec&&box.parentNode!==sec){sec.appendChild(box);delete box.dataset.sfbS}cmbSetsPaint()}catch(e){}return _as.apply(this,arguments)};
-    const g=SFB.T.find(t=>t[0]==='record');if(g&&!g[3].some(s=>s[0]==='chords'))g[3].push(['chords','Chord sets','midi',['#cmbSets']])}
+    const g=SFB.T.find(t=>t[0]==='record');if(g&&!g[3].some(s=>s[0]==='chords'))g[3].push(['chords',CMB_NAME+' presets','midi',['#cmbSets']])}
   /* the drawer: Chords in both switches; the other modes opening close it */
   const seg=document.querySelector('#ibxBar .ibxseg');if(seg&&!seg.querySelector('[data-cmbm]')){const b=document.createElement('button');b.dataset.cmbm='cmb';b.title='Your chord sets for the Push';b.textContent='Chords';seg.appendChild(b);b.addEventListener('click',e=>{e.stopPropagation();cmbdOpen()})}
   document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#sbd .sbdSeg [data-cmbm]');if(b){e.stopPropagation();cmbdOpen()}},true);
@@ -695,6 +833,6 @@ setTimeout(()=>{try{if(!cmbEn())return;{const st=document.createElement('style')
    const _sb=sbdBuild;sbdBuild=function(){const r=_sb.apply(this,arguments);try{seg2()}catch(e){}return r};seg2()}
   {const pre=()=>{if(CMB.dOpen)cmbdClose(true)};const _ob=openBrowser,_of=openFxBrowser,_co=chgOpen;openBrowser=function(){pre();return _ob.apply(this,arguments)};openFxBrowser=function(){pre();return _of.apply(this,arguments)};chgOpen=function(){pre();return _co.apply(this,arguments)}}
   addEventListener('resize',()=>{if(CMB.dOpen)cmbdPlace()});
-  try{XT_CMD_DYN.set('browser.chords',{id:'browser.chords',g:'view',l:'Chord sets (browser drawer)',run:()=>{cmbdOpen();return true}});XT_CMD.map=null;XT_CMD.n=-1}catch(e){}
+  try{XT_CMD_DYN.set('browser.chords',{id:'browser.chords',g:'view',l:CMB_NAME+' presets (browser drawer)',run:()=>{cmbdOpen();return true}});XT_CMD.map=null;XT_CMD.n=-1}catch(e){}
  }catch(e){console.error('Fortuan chord sets',e)}},0);
 /* ===== end of task CMB ===== */

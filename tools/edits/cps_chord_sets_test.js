@@ -19,8 +19,8 @@ const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PRP={', 'wi
     UI.cmb = null; UI.cmbBrL = 'grid'/* task CPB: this test is for the everything-at-once page */; const c = cmbCfg(); c.ct = t1.id; c.mt = t1.id;
     c.ps.push({ name: 'Minor vibe', pin: false, ch: [{ r: 9, q: 'min', o: 4, inv: 0 }, ...Array(31).fill(null)] }); cmbCfg(); const n = c.ps.length, NB = () => cmbCfg().ps.length;
     // 1. 48 sets after the user's
-    o.n48 = cmbCount() - n === 48 && LIB.length === 48; o.namesOk = LIB.every((L, k) => cmbMeta(n + k).name === L[0] && cmbMeta(n + k).g === (k >> 3)); o.builtinFlag = cmbSet(n).bi === true && !cmbSet(0).bi;
-    o.families = new Set(LIB.map((L, k) => k >> 3)).size === 6;
+    o.n48 = cmbCount() - n === 80 && LIB.length === 80 /* task DUO: 10 families */; o.namesOk = LIB.every((L, k) => cmbMeta(n + k).name === L[0] && cmbMeta(n + k).g === (k >> 3)); o.builtinFlag = cmbSet(n).bi === true && !cmbSet(0).bi;
+    o.families = new Set(LIB.map((L, k) => k >> 3)).size === 10;
     // 2. the sets page: hold Note
     msg([0xB0, 50, 127]); await w(450); o.pageOpen = T.br(d);
     let O = cmbOrder(); const row = r => O.slice(r * 8, r * 8 + 8);
@@ -69,7 +69,7 @@ const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PRP={', 'wi
   });
   console.log(JSON.stringify(R)); console.log('errors', errs); await b.close();
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const T = [['48 sets after user sets', R.n48 && R.namesOk && R.builtinFlag && R.families], ['hold-Note page: user sets row 0, one family per pad row 1-6', R.pageOpen && R.famRows && R.userRow && R.padsLit === 48],
+  const T = [['80 sets after user sets', R.n48 && R.namesOk && R.builtinFlag && R.families], ['hold-Note page: user sets row 0, one family per pad row 1-6', R.pageOpen && R.famRows && R.userRow && R.padsLit === 48],
     ['Octave down scrolls the page one row (first built-in on top), clamps, up returns', R.off1[0] === 1 && R.off1[1] != null && R.offMax >= 2 && R.offMax <= 5 && R.off0 === 0],
     ['tap a pad loads the built-in (p >= ps.length, chords on)', R.loadedP >= R.psLen && R.loadedName === R.expect && R.chordsOn && R.stillBuiltin],
     ['Shift+pad pins by name (UI.cmb.bp)', R.pinByName && R.pinMeta && R.pinFirst], ['unpinned/pinned built-ins never in UI.cmb.ps, JSON clean', R.psLen === 2 && R.noBuiltinSaved && R.jsonClean && R.pageClosed],

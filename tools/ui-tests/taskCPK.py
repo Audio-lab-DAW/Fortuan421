@@ -252,8 +252,8 @@ def main():
             pg.evaluate(WAIT_FRAME)
             ok(all(setup['fns'].values()), 'all task CPK Push chord functions and P1 constants exist', setup['fns'])
             ok(
-                setup['tcCol'] == 41 and setup['tmCol'] == 9 and setup['userCount'] == 2 and setup['totalCount'] == 50,
-                'deterministic two-track Push 1 setup ready (blue=41, orange=9, 2 user + 48 built-in sets)',
+                setup['tcCol'] == 41 and setup['tmCol'] == 9 and setup['userCount'] == 2 and setup['totalCount'] == 82,
+                'deterministic two-track Push 1 setup ready (blue=41, orange=9, 2 user + 80 built-in sets)',
                 setup,
             )
 
@@ -276,9 +276,12 @@ def main():
               const tm = p1Col(S.tracks[1].color); // 9
 
               // Rows 0..1 (notes 84..99) are chords; all 16 filled in Pop in C -> all idle dimmed to tc+1
-              const idleChordLeds = [];
+              // task DUO: each chord pad in its own colour (cmbChHex), idle one palette step dimmer
+              const dmx = c => c >= 4 ? c + 1 : c, shade = (c, g) => c < 5 ? [3, 2, 1, 1, 1][Math.max(0, Math.min(4, g))] : c + Math.min(2, Math.max(0, g));
+              const idleChordLeds = [], idleChordExp = [];
               for (let r = 0; r < 2; r++)
-                for (let x = 0; x < 8; x++) idleChordLeds.push(L0[36 + (7 - r) * 8 + x]);
+                for (let x = 0; x < 8; x++) { idleChordLeds.push(L0[36 + (7 - r) * 8 + x]); idleChordExp.push(dmx(p1Col(cmbChHex(s, r * 8 + x)))) }
+              const hc = p1Col(cmbHarmHex()), nb = dmx(p1Col(cmbChHex(s, 1)));
 
               // Bottom 6 rows (y=0..5) are melody pads: inspect root, ct-only, and scale-only pads
               let rootNote = -1, ctNote = -1, scNote = -1;
@@ -288,7 +291,7 @@ def main():
                   const p = cmbMel(x, y);
                   const n = 36 + y * 8 + x;
                   const got = L0[n];
-                  const exp = !p ? 0 : p.root ? tm + 1 : p.ct ? 3 : 1;
+                  const exp = !p ? 0 : p.deg < 0 ? 1 : shade(hc, p.deg);
                   if (got !== exp) melBad.push({ x, y, n, got, exp });
                   if (p && p.root && rootNote < 0) rootNote = n;
                   if (p && !p.root && p.ct && ctNote < 0) ctNote = n;
@@ -298,10 +301,10 @@ def main():
 
               // Screen panel colours (cmbPC) while idle
               const idlePcChord = cmbPC(d, 0, 7);
-              const expIdlePcChord = cmbDim('#4c8dff', 0.6);
+              const expIdlePcChord = cmbDim(cmbChHex(s, 0), 0.72);
               const rx = (rootNote - 36) % 8, ry = (rootNote - 36) >> 3;
               const idlePcRoot = cmbPC(d, rx, ry);
-              const expIdlePcRoot = cmbDim('#ff9a3c', 0.6);
+              const expIdlePcRoot = cmbDim(cmbHarmHex(), 1);
 
               // Press chord pad 0 (note 92): full bright green (hot(41)=21); neighbour 93 stays dimmed (42)
               window.__cpkOut.length = 0;
@@ -323,21 +326,22 @@ def main():
               pf.msg(d, [0x80, rootNote, 0]);
               const relMelLed = d.p1.led.get(rootNote);
 
-              // Green chord track (#00ff00 -> p1Col=21): idle dims to 22, held flips to white (hot(21)=3)
-              S.tracks[0].color = '#00ff00';
+              const relExp = shade(hc, 0);
+              // Green chord pad (#00ff00 -> p1Col=21): idle dims to 22, held flips to white (hot(21)=3)
+              s.pc = s.pc || {}; s.pc[92] = { c: '#00ff00' };
               CMB.cur = -1;
               const Lgreen = window.__cpkPaint();
-              const greenTc = p1Col(S.tracks[0].color);
+              const greenTc = p1Col('#00ff00');
               const greenIdleLed = Lgreen[92];
               pf.msg(d, [0x90, 92, 100]);
               const greenHotLed = d.p1.led.get(92);
               pf.msg(d, [0x80, 92, 0]);
 
-              // White/neutral track (#ffffff -> p1Col=3 < 4): dm(3) stays 3 (not 4)
-              S.tracks[0].color = '#ffffff';
+              // White/neutral pad colour (#ffffff -> p1Col=3 < 4): dm(3) stays 3 (not 4)
+              s.pc[92] = { c: '#ffffff' };
               CMB.cur = -1;
               const Lwhite = window.__cpkPaint();
-              const whiteTc = p1Col(S.tracks[0].color);
+              const whiteTc = p1Col('#ffffff');delete s.pc[92];
               const whiteIdleLed = Lwhite[92];
 
               // Restore track colour & default fit
@@ -348,7 +352,8 @@ def main():
               return {
                 tc,
                 tm,
-                allIdleChordsDim: idleChordLeds.length === 16 && idleChordLeds.every(v => v === tc + 1),
+                allIdleChordsDim: idleChordLeds.length === 16 && idleChordLeds.every((v, k) => v === idleChordExp[k]),
+                nb, relExp,
                 idleChordSample: idleChordLeds.slice(0, 4),
                 rootNote,
                 ctNote,
@@ -376,7 +381,7 @@ def main():
             })()""")
             ok(
                 grid_leds['allIdleChordsDim'],
-                'cmbPads dims all 16 idle chord pads one palette step (tc+1 = 42)',
+                'cmbPads dims all 16 idle chord pads one palette step of their own colour',
                 grid_leds['idleChordSample'],
             )
             ok(
@@ -384,29 +389,29 @@ def main():
                 and grid_leds['ctNote'] >= 36
                 and grid_leds['scNote'] >= 36
                 and len(grid_leds['melBad']) == 0,
-                'cmbPads dims idle melody root pads (tm+1 = 10), keeps chord tones 3 and scale notes 1',
+                'note pads take the followed chord colour in shades by job (root full), other scale notes 1',
                 grid_leds['melBad'][:4],
             )
             ok(
                 grid_leds['heldChordLed'] == 21
-                and grid_leds['heldNeighborLed'] == 42
+                and grid_leds['heldNeighborLed'] == grid_leds['nb']
                 and grid_leds['curChordLed'] == 3
-                and grid_leds['curNeighborLed'] == 42,
-                'chord pad lights full bright (21) while held, turns white (3) on release while idle pads stay dimmed (42)',
+                and grid_leds['curNeighborLed'] == grid_leds['nb'],
+                'chord pad lights full bright (21) while held, turns white (3) on release while idle pads stay dimmed',
                 (grid_leds['heldChordLed'], grid_leds['heldNeighborLed'], grid_leds['curChordLed'], grid_leds['curNeighborLed']),
             )
             ok(
-                grid_leds['heldMelLed'] == 21 and grid_leds['relMelLed'] == 10,
-                'root melody pad lights full bright (21) while held and returns to dimmed (10) on release',
+                grid_leds['heldMelLed'] in (21, 3) and grid_leds['relMelLed'] == grid_leds['relExp'],
+                'root note pad lights while held and returns to its chord colour on release',
                 (grid_leds['heldMelLed'], grid_leds['relMelLed']),
             )
             ok(
                 grid_leds['greenTc'] == 21
-                and grid_leds['greenIdleLed'] == 22
+                and grid_leds['greenIdleLed'] == 21
                 and grid_leds['greenHotLed'] == 3
                 and grid_leds['whiteTc'] == 3
                 and grid_leds['whiteIdleLed'] == 3,
-                'green track dims to 22 and flashes white (3) on hold; low palette index (<4) is not incremented by dm()',
+                'green pad colour shows full (own pad colour) and flashes white (3) on hold; low palette index (<4) is not incremented by dm()',
                 (grid_leds['greenTc'], grid_leds['greenIdleLed'], grid_leds['greenHotLed'], grid_leds['whiteTc'], grid_leds['whiteIdleLed']),
             )
             ok(
@@ -415,7 +420,7 @@ def main():
                 and grid_leds['heldPcChord'] == '#5cff8a'
                 and grid_leds['curPcChord'] == '#e8ebf2'
                 and grid_leds['heldPcMel'] == '#5cff8a',
-                'cmbPC dims idle chord/root screen colours (60%) and highlights held (#5cff8a) & last-played (#e8ebf2)',
+                'cmbPC: chord pads in their colour (72%), root note pad full chord colour, held (#5cff8a) & last-played (#e8ebf2)',
                 (grid_leds['idlePcChord'], grid_leds['idlePcRoot'], grid_leds['heldPcChord'], grid_leds['curPcChord']),
             )
 
@@ -454,7 +459,7 @@ def main():
               // Unpinned user set (j=1, note 93) = 1; padding slots (j=2..7) = 0; row 7 (j=56..63) = 0
               const unpinnedUserLed = L0[93];
               const padRow0Empty = Array.from({ length: 6 }, (_, k) => L0[94 + k]).every(v => v === 0);
-              const bottomRowEmpty = Array.from({ length: 8 }, (_, k) => L0[36 + k]).every(v => v === 0);
+              const bottomRowEmpty = Array.from({ length: 8 }, (_, k) => L0[36 + k]).every(v => v === p1Col(CMB_LIBG[6][1]) + 1);/* task DUO: 10 families, the 7th (Moods) is the bottom row */
 
               // Screen colours on grid sets page
               const pc0 = {
@@ -563,14 +568,14 @@ def main():
                 (br_disp['d0'][0][:20], br_disp['d0'][1][:20]),
             )
             ok(
-                br_disp['l3UserCells'] == ['Knob 1 Group', 'My sets', 'Knob 2 Set', 'Pop in C 1/50'],
+                br_disp['l3UserCells'] == ['Knob 1 Group', 'My sets', 'Knob 2 Set', 'Pop in C 1/82'],
                 'cmbBrLine line 3 shows Knob 1 Group / My sets / Knob 2 Set / set name + index',
                 br_disp['l3UserCells'],
             )
             ok(
                 br_disp['l1SelPopFourAfter']
                 and br_disp['l0NoSelAfter']
-                and br_disp['l3PopCells'] == ['Knob 1 Group', 'Pop & songs', 'Knob 2 Set', 'Pop four 3/50'],
+                and br_disp['l3PopCells'] == ['Knob 1 Group', 'Pop & songs', 'Knob 2 Set', 'Pop four 3/82'],
                 'cmbBrLine updates selection marker and line 3 group/set/counter when switching to a built-in set',
                 br_disp['l3PopCells'],
             )
@@ -601,7 +606,7 @@ def main():
               cmbLoad(0, d);
               d.p1.cmbK = [];
               const gCw = [];
-              for (let k = 0; k < 7; k++) {
+              for (let k = 0; k < 11; k++) {
                 tick(0, 2);
                 gCw.push({ p: c.p, g: cmbMeta(c.p).g, name: cmbMeta(c.p).name });
               }
@@ -710,21 +715,21 @@ def main():
                 (knobs['afterOneTick'], knobs['afterCancel'], knobs['afterTwoTicks'], knobs['afterFastCw'], knobs['afterFastCcw']),
             )
             n_u = knobs['n']
-            exp_gcw = [(n_u + g * 8, g) for g in range(6)] + [(0, -1)]
+            exp_gcw = [(n_u + g * 8, g) for g in range(10)] + [(0, -1)]
             got_gcw = [(x['p'], x['g']) for x in knobs['gCw']]
             ok(
                 got_gcw == exp_gcw
-                and knobs['gCcwWrap']['p'] == n_u + 40
-                and knobs['gCcwWrap']['g'] == 5
+                and knobs['gCcwWrap']['p'] == n_u + 72
+                and knobs['gCcwWrap']['g'] == 9
                 and knobs['midCw'] == {'p': n_u + 16, 'g': 2}
                 and knobs['midCcw'] == {'p': n_u + 8, 'g': 1},
-                'Knob 1 in grid mode steps cleanly across My sets and all 6 built-in families (wrapping both ways)',
+                'Knob 1 in grid mode steps cleanly across My sets and all 10 built-in families (wrapping both ways)',
                 (got_gcw, knobs['gCcwWrap'], knobs['midCw'], knobs['midCcw']),
             )
             ok(
                 knobs['k2WrapBack']['p'] == knobs['N'] - 1
-                and knobs['k2WrapBack']['name'] == 'Reggae'
-                and knobs['k2WrapBack']['rec0'] == 'b:Reggae'
+                and knobs['k2WrapBack']['name'] == 'Sevenths made easy'
+                and knobs['k2WrapBack']['rec0'] == 'b:Sevenths made easy'
                 and knobs['k2WrapBack']['cur'] == -1
                 and knobs['k2WrapFwd'] == {'p': 0, 'name': 'Pop in C'}
                 and knobs['k2CrossFam']['p'] == 2
@@ -732,7 +737,7 @@ def main():
                 and knobs['k2CrossFam']['on'] is True
                 and knobs['k2CrossFam']['pad84Led'] == 21
                 and knobs['k2CrossFam']['pad92Led'] == 14
-                and 'Pop four 3/50' in knobs['k2CrossFam']['line3'],
+                and 'Pop four 3/82' in knobs['k2CrossFam']['line3'],
                 'Knob 2 in grid mode steps through all sets one by one (wrapping both ways) and updates LEDs & display',
                 (knobs['k2WrapBack'], knobs['k2WrapFwd'], knobs['k2CrossFam']),
             )
@@ -905,7 +910,7 @@ def main():
                 (interact['pinBefore'], interact['pinAfter'], interact['pinnedPadLed'], interact['shiftedUserLed'], interact['pinRestored']),
             )
             ok(
-                interact['maxOff'] == 4
+                interact['maxOff'] == 8
                 and interact['afterOctDn'] == {'off': 1, 'firstSet': 2, 'pinN': 0}
                 and interact['clampedMax'] == interact['maxOff']
                 and interact['clampedMin'] == 0
