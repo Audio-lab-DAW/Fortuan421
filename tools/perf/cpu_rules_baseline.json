@@ -13,18 +13,11 @@
   "mask-image": 40,
   "will-change": 31,
   "canvas shadowBlur": 96,
-  "OfflineAudioContext": 25,
+  "OfflineAudioContext": 26,
   "pixel read-back": 7,
   "pixel upload": 28
  },
  "log": [
-  {
-   "when": "2026-12-15",
-   "why": "task XLT 3: a 1x1 sink canvas for Mixer strip pictures that Extra light does not draw (only if the shared one is missing)",
-   "diff": {
-    "new canvas": 1
-   }
-  },
   {
    "when": "2026-12-15",
    "why": "task XLT 4: the word box-shadow in the Extra light soft-shadow switch (it removes blurred shadows, adds none)",
@@ -329,6 +322,13 @@
    "why": "task LRV: one header-column box read per light pass, replaces hundreds of reads of far rows",
    "diff": {
     "getBoundingClientRect": 1
+   }
+  },
+  {
+   "when": "2026-12-20",
+   "why": "task CPP: the same shared FTA.oc decoder the sample browser already uses (created only if missing), no new context",
+   "diff": {
+    "OfflineAudioContext": 1
    }
   }
  ]

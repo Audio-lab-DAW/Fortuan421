@@ -16,6 +16,18 @@ function constText(name) { const m = HTML.match(new RegExp('const DSW_COL=[^;]*;
 const env = {};
 // eslint-disable-next-line no-new-func
 new Function('env', constText('DSW_FC') + ';let dirty=false;const CLC={clear(){}};' + fnText('peaks') + ';' + fnText('dsBandJob') + ';env.peaks=peaks;env.dsBandJob=dsBandJob;')(env);
+// stage 2: hits, listening, key, loudness map cells
+const env2 = {};
+{
+  const mj = HTML.match(/FTA_MAJ=\[[^\]]*\]/)[0], mi = HTML.match(/FTA_MIN=\[[^\]]*\]/)[0];
+  const ma = HTML.indexOf('const mn=new Float32Array(n),mx=new Float32Array(n)'), mb = HTML.indexOf('if(a>pk[q])pk[q]=a}', ma);
+  if (ma < 0 || mb < 0) throw new Error('no map cell loop in mapAnalyze');
+  const loop = HTML.slice(ma, mb + 'if(a>pk[q])pk[q]=a}'.length);
+  // eslint-disable-next-line no-new-func
+  new Function('env', 'const SBX_NB=20,' + mj + ',' + mi + ';' + ['wrpOnsets', 'wrpDrum', 'fftIP', 'sbxFeat', 'sbxChroma', 'ftsbChroma', 'kBiquads', 'kFilter'].map(fnText).join(';') +
+    ';function mapCells(L,R,KL,KR,off,spq,n,k1,k2){const cc=null;' + loop + ';return{mn,mx,lo,md,hi,ms,pk,cn}}' +
+    ';Object.assign(env,{wrpOnsets,wrpDrum,sbxFeat,sbxChroma,ftsbChroma,kBiquads,kFilter,mapCells})')(env2);
+}
 function wav(file, sr, chs) {
   const n = chs[0].length, c = chs.length, b = Buffer.alloc(44 + n * c * 4);
   b.write('RIFF', 0); b.writeUInt32LE(36 + n * c * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(3, 20); b.writeUInt16LE(c, 22);
@@ -31,6 +43,8 @@ function signal(kind, n, sr, seed) {
     if (kind === 'noise') a[i] = (r() * 2 - 1) * .7;
     else if (kind === 'sweep') a[i] = .8 * Math.sin(2 * Math.PI * (30 * t + 900 * t * t));
     else if (kind === 'drums') { const bt = t % .5, e = Math.exp(-bt * 18); a[i] = e * (Math.sin(2 * Math.PI * (55 + 120 * Math.exp(-bt * 40)) * bt) + (r() - .5) * (bt > .25 ? .9 : .1)); }
+    else if (kind === 'chord') a[i] = .3 * (Math.sin(2 * Math.PI * 261.63 * t) + Math.sin(2 * Math.PI * 329.63 * t) + Math.sin(2 * Math.PI * 392 * t) + .5 * Math.sin(2 * Math.PI * 130.81 * t)) + (r() - .5) * .02;
+    else if (kind === 'note') a[i] = .6 * Math.sin(2 * Math.PI * 440 * t) * (1 - Math.exp(-t * 30));
     else if (kind === 'quiet') a[i] = (r() - .5) * 1e-4;
     else a[i] = 0;
   }
@@ -59,6 +73,41 @@ const same = (a, b) => { if (!a || !b || a.length !== b.length) return 'length '
     const lines = [];
     for (const nm of Object.keys(want)) { const d = same(want[nm], got[nm]); if (d) { bad++; lines.push(nm + ': ' + d); } }
     console.log((lines.length ? 'DIFF ' : 'same ') + C.name + ' · ' + Object.keys(want).length + ' parts · engine ' + res.ms + ' ms (' + (Date.now() - t0) + ' ms with start)' + (lines.length ? '\n   ' + lines.join('\n   ') : ''));
+  }
+  // stage 2: every case again, through the hits, listen and map jobs
+  const eq = (a, b) => Object.is(a, b) || (typeof a === 'number' && typeof b === 'string' && Object.is(a, Number(b)));
+  const deep = (a, b, p, out) => {
+    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') { if (!eq(a, b)) out.push(p + ': ' + a + ' vs ' + b); return; }
+    const ka = Object.keys(a), kb = Object.keys(b); if (ka.length !== kb.length) out.push(p + ': keys ' + ka + ' vs ' + kb);
+    for (const k of ka) deep(a[k], b[k], p + '.' + k, out);
+  };
+  const job = (o) => { const r = JSON.parse(cp.execFileSync(BIN, [JSON.stringify(o)]).toString()); return r; };
+  const C2 = CASES.concat([
+    { name: 'stereo drums 44.1k 35 s (longer than the 30 s window)', sr: 44100, n: 44100 * 35, ch: ['drums', 'sweep'] },
+    { name: 'mono sweep 22.05k', sr: 22050, n: 22050 * 12, ch: ['sweep'] },
+    { name: 'stereo chord 48k (a key)', sr: 48000, n: 48000 * 9, ch: ['chord', 'chord'] },
+    { name: 'mono note 44.1k (one clear note)', sr: 44100, n: 44100 * 4, ch: ['note'] },
+  ]);
+  for (const [ci, C] of C2.entries()) {
+    const chs = C.ch.map((k, j) => signal(k, C.n, C.sr, 977 + ci * 5 + j)), inF = path.join(tmp, 's2in' + ci + '.wav'), outF = path.join(tmp, 's2out' + ci + '.f32');
+    wav(inF, C.sr, chs);
+    const buf = { numberOfChannels: chs.length, length: C.n, sampleRate: C.sr, duration: C.n / C.sr, getChannelData: k => chs[k] };
+    const lines = []; let parts = 0;
+    // hits
+    const x1 = chs.length > 1 ? chs[1] : chs[0], ons = env2.wrpOnsets(chs[0], x1, C.sr), dr = env2.wrpDrum(chs[0], x1, C.sr, ons);
+    const h = job({ kind: 'hits', in: inF, out: outF }); deep({ ons, dr }, h.res, 'hits', lines); parts++;
+    // listening: only the first 30 s go to the engine, with the whole length
+    const cut = Math.min(C.n, C.sr * 30), inC = path.join(tmp, 's2cut' + ci + '.wav'); wav(inC, C.sr, chs.map(c => c.subarray(0, cut)));
+    let F = null, ch = null, k = null; try { F = env2.sbxFeat(buf) } catch (x) { F = 'throw' } try { ch = env2.sbxChroma(buf) } catch (x) { ch = 'throw' } try { k = env2.ftsbChroma(buf) } catch (x) { k = 'throw' }
+    const l = job({ kind: 'listen', in: inC, out: outF, len: C.n }); deep({ feat: F, chroma: ch, key: k }, l.res, 'listen', lines); parts += 3;
+    // map cells at 11025-style settings on this audio
+    const sr = C.sr, bpm = 123, spq = sr * 60 / bpm / 4, off = Math.round(spq * 1.37) + .25, n = Math.max(1, Math.floor((C.n - off) / spq) - 1), k1 = 1 - Math.exp(-6.2832 * 200 / sr), k2 = 1 - Math.exp(-6.2832 * 2000 / sr);
+    const L = chs[0], R = chs.length > 1 ? chs[1] : chs[0], KL = env2.kFilter(L, sr), KR = chs.length > 1 ? env2.kFilter(R, sr) : KL, want = env2.mapCells(L, R, KL, KR, off, spq, n, k1, k2);
+    const [A, B] = env2.kBiquads(sr), mo = { kind: 'map', in: inF, out: outF, off, spq, n, k1, k2 }; A.forEach((v, i) => { mo['a' + i] = v }); B.forEach((v, i) => { mo['b' + i] = v });
+    const mr = job(mo), raw = fs.readFileSync(outF), all = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)); let at = 0;
+    for (const [nm, len] of mr.parts) { const d = same(want[nm], all.subarray(at, at + len)); at += len; parts++; if (d) lines.push('map.' + nm + ': ' + d); }
+    bad += lines.length;
+    console.log((lines.length ? 'DIFF ' : 'same ') + 'stage 2 · ' + C.name + ' · ' + parts + ' results · ' + ons.length + ' hits, key ' + JSON.stringify(k) + ', words ' + (F && F.br != null ? [F.br, F.pu, F.tn].join('/') : 'none') + ' · engine ' + h.ms + ' + ' + l.ms + ' + ' + mr.ms + ' ms' + (lines.length ? '\n   ' + lines.slice(0, 12).join('\n   ') : ''));
   }
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(bad ? 'ajob same check: ' + bad + ' parts differ' : 'ajob same check: every part identical');

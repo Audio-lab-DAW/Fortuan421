@@ -2,6 +2,7 @@
 """Task CPP stage 1: the waveform analysis from 421Thalamus's job threads. The page's peaks() and dsBandJob() go through a test engine
    (alajob, the engine's own job code, behind a stand-in for the desktop bridge) and must give exactly the page's own numbers; the
    audio is sent once per buffer; an engine error falls back to the page's function; a save never writes an unfilled picture.
+   Stage 2: hits, the sample browser's listening and the loudness map's cells from the same engine.
    ALAJOB=<path to alajob> python3 tools/ui-tests/taskCPP.py [index.html]   (AL_CHROME=/usr/bin/google-chrome)"""
 # for: task CPP
 import sys, os, json, struct, subprocess, tempfile
@@ -9,28 +10,29 @@ import numpy as np
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'taskFT_F25a.py'), encoding='utf-8').read()
 exec(compile(src[:src.index('# for: task FT-F25a')], 'taskFT_F25a_head', 'exec'))
 BIN = os.environ.get('ALAJOB', 'native/build/alajob')
-TMP = tempfile.mkdtemp(prefix='cpp-'); WR = {}; CNT = {'writes': 0, 'jobs': 0, 'fail': 0}
+TMP = tempfile.mkdtemp(prefix='cpp-'); WR = {}; CNT = {'writes': 0, 'jobs': 0, 'fail': 0, 'kj': 0}
 def job(kind, srcd, o):
     try: return job1(kind, srcd, o)
     except Exception as x: print('job error', repr(x)[:300], flush=True); raise
 def job1(kind, srcd, o):
     CNT['jobs'] += 1
     if CNT['fail']: return {'ok': False, 'error': 'test failure'}
-    key = srcd['key']; f = os.path.join(TMP, key + '.wav')
-    if key not in WR:
+    if not srcd.get('tmp'): CNT['kj'] += 1
+    key = 'tmp%d' % CNT['jobs'] if srcd.get('tmp') else srcd['key']; f = os.path.join(TMP, key + '.wav')
+    if key not in WR or srcd.get('tmp'):
         if not srcd.get('ch'): return {'ok': False, 'error': 'unknown audio', 'need': True}
         import base64; ch = np.stack([np.frombuffer(base64.b64decode(x), dtype='<f4') for x in srcd['ch']]); n = ch.shape[1]; c = ch.shape[0]  # bits as they are (JSON would turn -0 into 0); n = ch.shape[1]; c = ch.shape[0]
         with open(f, 'wb') as h:
             h.write(b'RIFF' + struct.pack('<I', 36 + n * c * 4) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 3, c, int(srcd['sr']), int(srcd['sr']) * c * 4, c * 4, 32) + b'data' + struct.pack('<I', n * c * 4))
             h.write(ch.T.astype('<f4').tobytes())
-        WR[key] = 1; CNT['writes'] += 1
+        if not srcd.get('tmp'): WR[key] = 1; CNT['writes'] += 1
     out = os.path.join(TMP, 'out.f32'); msg = dict(o); msg.update(kind=kind, **{'in': f, 'out': out})
     r = json.loads(subprocess.check_output([BIN, json.dumps(msg)]))
     a = np.fromfile(out, dtype='<f4'); parts = {}; at = 0
     import base64
     for nm, ln in r['parts']: parts[nm] = base64.b64encode(a[at:at + ln].tobytes()).decode(); at += ln
     r['parts'] = parts; return r
-STUB = """(()=>{const A={job:async(k,s,o)=>{const r=await window.__cppJob(k,{key:s.key,sr:s.sr,ch:s.ch?s.ch.map(a=>{const u=new Uint8Array(a.buffer,a.byteOffset,a.length*4);let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)}):null},o);
+STUB = """(()=>{const A={job:async(k,s,o)=>{const r=await window.__cppJob(k,{key:s.key,tmp:s.tmp,sr:s.sr,ch:s.ch?s.ch.map(a=>{const u=new Uint8Array(a.buffer,a.byteOffset,a.length*4);let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)}):null},o);
    if(r&&r.parts)for(const n in r.parts){const t=atob(r.parts[n]),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);r.parts[n]=new Float32Array(u.buffer)}return r},cmd:async()=>({ok:true}),live(){},pv(){},mpe(){},on(){return()=>{}}};
  nbApi=()=>A;NBE.on=true;return typeof cppStat})()"""
 MK = """(()=>{const sr=48000,n=sr*6+11,b=ctx.createBuffer(2,n,sr),L=b.getChannelData(0),R=b.getChannelData(1);let s=421;const r=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
@@ -55,7 +57,7 @@ with sync_playwright() as p:
     pg.wait_for_function("()=>AudioLab.run('__E.ok')", timeout=30000)
     d = J(R, "[0,1].map(k=>" + CMP + "(__E.ch[k],__JE.ch[k])).concat([0,1].map(k=>" + CMP + "(__E.rch[k],__JE.rch[k])),[" + CMP + "(__E.mono,__JE.mono)," + CMP + "(__E.rmono,__JE.rmono)])")
     ok(d == [0] * 6 and R("__E.eng") == 1, 'engine bands and loudness body = the page\'s, every float (bands, body, mono)', d)
-    ok(CNT['writes'] == 1 and CNT['jobs'] == 2, 'the audio went to the engine once for two jobs', CNT)
+    ok(CNT['writes'] == 1 and CNT['kj'] == 2, 'the audio went to the engine once for two jobs', CNT)
     ok(R("NBE.sentKeys.has(nbKey(__B))") is True, 'the project send knows the audio is there (never sent again)')
     # an engine error: the page's own function fills the picture
     CNT['fail'] = 1
@@ -70,6 +72,28 @@ with sync_playwright() as p:
     # short audio stays on the page
     R("(()=>{const b=ctx.createBuffer(1,48000,48000);b.getChannelData(0).fill(.5);window.__T=peaks(b);return 1})()")
     ok(not R("CPP.pend.has(__T)") and R("__T[1]") > .49, 'short audio stays on the page (no engine trip)')
+    # stage 2: hits (the warp worker's answer against the engine's)
+    R("(()=>{BUFS.set('cppT',{buf:__B,name:'t'});UI.cppHits=false;wrpOns({buf:'cppT'});return 1})()")
+    pg.wait_for_function("()=>AudioLab.run('Array.isArray(WRPON.get(\\'cppT\\'))&&WRPDR.has(\\'cppT\\')')", timeout=60000)
+    R("(()=>{window.__HW=JSON.stringify([WRPON.get('cppT'),WRPDR.get('cppT')]);WRPON.delete('cppT');WRPDR.delete('cppT');UI.cppHits=true;window.__J0=CPP.st.jobs;wrpOns({buf:'cppT'});return 1})()")
+    pg.wait_for_function("()=>AudioLab.run('Array.isArray(WRPON.get(\\'cppT\\'))&&WRPDR.has(\\'cppT\\')')", timeout=60000)
+    ok(R("JSON.stringify([WRPON.get('cppT'),WRPDR.get('cppT')])===__HW&&CPP.st.jobs===__J0+1"), 'engine hits and drum score = the warp worker\'s, every number', R("__HW.slice(0,80)"))
+    # stage 2: the sample browser's listening of a file (key, colour, sound words) against the page's
+    R("""(()=>{const b=__B,n=b.length,sr=b.sampleRate,d=new DataView(new ArrayBuffer(44+n*8));const w=(o,s)=>{for(let i=0;i<s.length;i++)d.setUint8(o+i,s.charCodeAt(i))};
+      w(0,'RIFF');d.setUint32(4,36+n*8,true);w(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,3,true);d.setUint16(22,2,true);d.setUint32(24,sr,true);d.setUint32(28,sr*8,true);d.setUint16(32,8,true);d.setUint16(34,32,true);w(36,'data');d.setUint32(40,n*8,true);
+      const L=b.getChannelData(0),R=b.getChannelData(1);for(let i=0;i<n;i++){d.setFloat32(44+i*8,L[i],true);d.setFloat32(48+i*8,R[i],true)}window.__WF=new File([d.buffer],'loop 120 bpm.wav');return 1})()""")
+    R("(async()=>{UI.cppListen=false;window.__LP=JSON.stringify(await sbxAnalyseFile({n:'loop 120 bpm.wav'},__WF));UI.cppListen=true;window.__J1=CPP.st.jobs;window.__LE=JSON.stringify(await sbxAnalyseFile({n:'loop 120 bpm.wav'},__WF));return 1})()")
+    pg.wait_for_function("()=>AudioLab.run('!!window.__LE')", timeout=60000)
+    ok(R("__LE===__LP&&__LP.length>20&&CPP.st.jobs>__J1"), 'engine listening of a sample = the page\'s (key, colour, words, fingerprint)', R("(()=>{const a=JSON.parse(__LE),b=JSON.parse(__LP);return Object.keys(b).filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k])).map(k=>k+':'+JSON.stringify(a[k])+' vs '+JSON.stringify(b[k])).join(' ; ')+' jobs '+(CPP.st.jobs-__J1)})()"))
+    # stage 2: the loudness map's cells come from the engine; mapAnalyze asks for them
+    R("(async()=>{const P=await cppMapCells(__B,48000,100.5,1462.3,150,.1,.6);window.__MC=P?Object.keys(P).map(k=>k+P[k].length).join(','):'null'})();0")
+    pg.wait_for_function("()=>AudioLab.run('!!window.__MC')", timeout=30000); m = R("__MC")
+    ok(m == 'mn150,mx150,lo150,md150,hi150,ms150,pk150,cn150', 'the map job answers eight cell arrays of the asked size', m)
+    ok(open(sys.argv[1] if len(sys.argv) > 1 else 'index.html', encoding='utf-8').read().count("await cppMapCells(buf,sr,") == 1, 'mapAnalyze asks the engine for a piece\'s cells')
+    CNT['fail'] = 1
+    R("window.__MC=0;(async()=>{window.__MC=String(await cppMapCells(__B,48000,100.5,1462.3,150,.1,.6))})();0"); pg.wait_for_function("()=>AudioLab.run('!!window.__MC')", timeout=30000)
+    ok(R("__MC") == 'null', 'an engine error leaves the map to measure the piece itself')
+    CNT['fail'] = 0
     st = J(R, "cppStat()"); print(st)
     R("NBE.on=false;0")
     ok(not [l for l in logs if 'pageerror' in l], 'no page errors', [l for l in logs if 'pageerror' in l][:3])

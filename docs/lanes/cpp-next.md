@@ -1,4 +1,5 @@
 # task CPP: the page's maths in 421Thalamus (Ilja, 20 Dec 2026: "port everything ... seamlessly")
+Ilja 20 Dec 23:45: the whole app moves to C++ later: keep the JS fallbacks minimal, the engine ports are what lasts.
 Rules: each job = a port of the page's own function to the bit (doubles for JS numbers, floats for Float32Array stores,
 al::js maths, -ffp-contract=off); the page's JS stays as the fallback (web preview, old engine, any error); off switch
 UI.cppX=false (all) and UI.cpp<Stage>=false; one engine change per native build.
@@ -14,7 +15,9 @@ Plumbing (stage 1, alengine 1.65, v1.769):
 
 Stages:
 1. DONE wave: peaks() (async fill in place, pfPeaksEnc fills first), dsBandJob (bands + LQW body). Buffers < 262144 frames stay on page.
-2. loudness map maths (mapAnalyze K-filter + cells after renderMix), warp worker 'ons' hits, sbxFeat/sbxChroma (find similar, chords).
+2. DONE (alengine 1.66, v1.773) kinds hits (wrpOns wrapper -> warpDone), listen (sbxAnalyseFile wrapper: sbxFeat, sbxChroma, ftsbChroma
+   on the first 30 s, src.tmp audio), map (cppMapCells hook in mapAnalyze, cc = engine cells). Answers with small results carry
+   "res" (JSON, %.17g; NaN as a string). Unknown kind = that kind stays on the page (CPP.nk). Off UI.cppHits/cppListen/cppMap.
 3. warp renders: Smooth WSOLA, Beats, Re-Pitch, Complex (Signalsmith source native), Complex High (wse_high.h).
 4. Pitch Editor (a2mCore analysis, PSOLA stage), clip device renders (CDV stages).
 5. master spectrum (nbMSpec FFT) + scope values ready-made from the engine.

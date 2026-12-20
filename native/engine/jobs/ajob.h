@@ -7,6 +7,7 @@
 // once. Each kind's maths is a port of the page's function, to the bit (native/tests/ajob_check.cpp, tools/native-lab/ajob_same_check.js).
 #pragma once
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <condition_variable>
 #include <cstdio>
@@ -19,6 +20,7 @@
 #include <vector>
 #include "../../common/wav.h"
 #include "../minijson.h"
+#include "aj_listen.h"
 #include "aj_wave.h"
 #ifdef __APPLE__
 #include <pthread.h>
@@ -85,6 +87,13 @@ inline bool readPlanar(const std::string& path, std::vector<std::vector<float>>&
     }
 }
 
+// a JSON number as JavaScript would parse it back to the same double; NaN and the infinities as strings (the page reads them with Number)
+inline std::string jn(double v) {
+    if (std::isnan(v)) return "\"NaN\""; if (std::isinf(v)) return v > 0 ? "\"Infinity\"" : "\"-Infinity\"";
+    char b[40]; snprintf(b, sizeof b, "%.17g", v); return b;
+}
+inline std::string jarr(const std::vector<double>& a) { std::string s = "["; for (size_t i = 0; i < a.size(); i++) { if (i) s += ","; s += jn(a[i]); } return s + "]"; }
+
 // the job itself, on the job's thread: reads, computes, writes; the JSON fields of the answer (without braces)
 inline std::string run(const Msg& m) {
     const auto t0 = std::chrono::steady_clock::now();
@@ -95,7 +104,7 @@ inline std::string run(const Msg& m) {
     const size_t len = plan.empty() ? 0 : plan[0].size(); const int nc = (int)plan.size();
     if (!len || nc < 1) return "\"ok\":false,\"error\":\"the audio is empty\"";
     std::vector<const float*> chs; for (auto& c : plan) chs.push_back(c.data());
-    Out o;
+    Out o; std::string res;
     if (kind == "wave") {
         if (m.flag("peaks", true)) { const int N = (int)m.num("pn", 2000); if (N < 1 || N > 1000000) return "\"ok\":false,\"error\":\"pn\"";
             Peaks P = peaks(chs, len, N); o.add("P", P.P); for (size_t c = 0; c < P.C.size(); c++) o.add("C" + std::to_string(c), P.C[c]); }
@@ -104,6 +113,25 @@ inline std::string run(const Msg& m) {
             for (size_t c = 0; c < B.ch.size(); c++) o.add("B" + std::to_string(c), B.ch[c]);
             for (size_t c = 0; c < B.rch.size(); c++) o.add("R" + std::to_string(c), B.rch[c]);
             o.add("BM", B.mono); o.add("RM", B.rmono); }
+    } else if (kind == "hits") {   // stage 2: wrpOnsets + wrpDrum
+        const float* x1 = nc > 1 ? chs[1] : chs[0];
+        const std::vector<double> on = onsets(chs[0], x1, len, sr);
+        res = "{\"ons\":" + jarr(on) + ",\"dr\":" + jn(drum(chs[0], x1, len, sr, on)) + "}";
+    } else if (kind == "listen") {   // stage 2: sbxFeat, sbxChroma, ftsbChroma; "len" = the whole buffer's frames (only its start is sent)
+        const size_t full = (size_t)std::max<double>((double)len, m.num("len", 0)); const float* X1 = nc > 1 ? chs[1] : nullptr;
+        res = "{";
+        if (m.flag("feat", true)) { const Feat F = feat(chs[0], X1, full, sr);
+            res += "\"feat\":" + (F.ok ? "{\"br\":" + jn(F.br) + ",\"pu\":" + jn(F.pu) + ",\"nz\":" + jn(F.nz) + ",\"lo\":" + jn(F.lo) + ",\"tn\":" + jn(F.tn) + ",\"ai\":" + jn(F.ai) + ",\"fp\":" + jarr(F.fp) + "}" : std::string("null")) + ","; }
+        if (m.flag("chroma", true)) { const std::vector<double> c = chroma(chs[0], std::min(len, full), sr); res += "\"chroma\":" + (c.empty() ? std::string("null") : jarr(c)) + ","; }
+        if (m.flag("key", true)) { const Key K = key(chs[0], X1, std::min(len, full), sr);
+            res += "\"key\":" + (K.ok ? "{\"r\":" + std::to_string(K.r) + ",\"m\":" + std::to_string(K.m) + ",\"c\":" + jn(K.c) + "}" : std::string("null")) + ","; }
+        if (res.size() > 1) res.pop_back();
+        res += "}";
+    } else if (kind == "map") {   // stage 2: the loudness map's cells; a0..a4, b0..b4 = kBiquads(sr) from the page
+        const size_t n = (size_t)m.num("n", 0); if (n < 1 || n > 10000000) return "\"ok\":false,\"error\":\"n\"";
+        double A[5], B[5]; for (int i = 0; i < 5; i++) { A[i] = m.num(("a" + std::to_string(i)).c_str(), 0); B[i] = m.num(("b" + std::to_string(i)).c_str(), 0); }
+        MapCells M = mapCells(chs[0], nc > 1 ? chs[1] : chs[0], nc > 1, len, m.num("off", 0), m.num("spq", 1), n, m.num("k1", 0), m.num("k2", 0), A, B);
+        o.add("mn", M.mn); o.add("mx", M.mx); o.add("lo", M.lo); o.add("md", M.md); o.add("hi", M.hi); o.add("ms", M.ms); o.add("pk", M.pk); o.add("cn", M.cn);
     } else return "\"ok\":false,\"error\":" + q("unknown kind " + kind);
     if (!writeParts(out, o, err)) return "\"ok\":false,\"error\":" + q(err);
     std::string parts = "[";
@@ -112,7 +140,7 @@ inline std::string run(const Msg& m) {
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     char b[64]; snprintf(b, sizeof b, "%.3f", ms);
     return "\"ok\":true,\"kind\":" + q(kind) + ",\"frames\":" + std::to_string(len) + ",\"ch\":" + std::to_string(nc) + ",\"sr\":" + std::to_string(sr) +
-           ",\"ms\":" + b + ",\"parts\":" + parts;
+           ",\"ms\":" + b + ",\"parts\":" + parts + (res.empty() ? "" : ",\"res\":" + res);
 }
 
 inline void lowPriority() {

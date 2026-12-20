@@ -16,6 +16,9 @@
 #include "shared/math/log.h"
 #include "shared/math/log10.h"
 #include "shared/math/sin.h"
+#include "shared/math/log2.h"   // task CPP: Math.log2, log1p, tan (correctly rounded in Chromium 158, as LLVM's)
+#include "shared/math/log1p.h"
+#include "shared/math/tan.h"
 #endif
 
 namespace al {
@@ -85,6 +88,18 @@ inline double log10(double x) { return LIBC_NAMESPACE::shared::log10(x); }
 inline double log(double x) { return std::log(x); }
 #else
 inline double log(double x) { return LIBC_NAMESPACE::shared::log(x); }
+#endif
+// task CPP (20 Dec 2026): Math.log2, Math.log1p and Math.tan are correctly rounded in Chromium 158 (100,000 arguments each:
+// 0 differ from the exact value; glibc's log2 differs on 31, its tan on 232, its log1p on 2,910; fdlibm on 211 / 2,908 / 3,693),
+// so the engine takes LLVM's (vendored with sin/cos/exp/log10, same commit).
+#ifdef AL_MATH_SYSTEM
+inline double log2(double x) { return std::log2(x); }
+inline double log1p(double x) { return std::log1p(x); }
+inline double tan(double x) { return std::tan(x); }
+#else
+inline double log2(double x) { return LIBC_NAMESPACE::shared::log2(x); }
+inline double log1p(double x) { return LIBC_NAMESPACE::shared::log1p(x); }
+inline double tan(double x) { return LIBC_NAMESPACE::shared::tan(x); }
 #endif
 inline double tanh(double x) { return std::tanh(x); }
 inline double pow(double x, double y) {

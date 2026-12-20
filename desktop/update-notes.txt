@@ -1,3 +1,4 @@
+v1.773 Hit detection, the loudness map and the sample browser's listening (key, pitch colour, sound words) run in 421Thalamus now, with the same results as before (needs the new app build).
 v1.770 Long audio clips get their waveform (peaks, bands and loudness body) from 421Thalamus now, off the screen thread, with the same picture as before (needs the new app build; the page computes it as before otherwise).
 v1.766 The tabs above the devices are now off by default (more room); turn them on in Settings > Layout > Panels > Device tabs.
 v1.758 Preset wheel: scrolling, the ▲▼ buttons and switching groups with the mouse only browse and no longer change the sound; the Up/Down arrow keys load presets as you go (Left/Right change group without loading), a click on a row loads it. A dot marks the preset that is playing.
