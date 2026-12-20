@@ -12,3 +12,4 @@ v1.544 Mixer: the blue Push box of a strip is now behind the pinned Master strip
 1.761: benchmark traces are recorded again on Macs (the memory check counted only unused memory, ~0.1 GB); a missing trace now stops the run at once and is the first line of the report.
 1.762: Mac: full screen is real macOS full screen again: the green button, View > Toggle Full Screen (⌃⌘F) and the full-screen button give Fortuan its own desktop, so other apps' windows are no longer hidden behind it (swipe or Mission Control to reach them). Needs the next native build.
 1.763: The Automation editor window no longer grows taller with every redraw until it fills the screen and shows a blank middle.
+1.764: Mixer Master bars follow the transport meter, a short Mixer shrinks the Master, the bottom edge resizes smoothly.
