@@ -6,7 +6,7 @@
   "MutationObserver": 63,
   "ResizeObserver": 64,
   "getComputedStyle": 131,
-  "getBoundingClientRect": 557,
+  "getBoundingClientRect": 558,
   "box-shadow": 698,
   "blur filter": 13,
   "backdrop-filter": 38,
@@ -18,13 +18,6 @@
   "pixel upload": 28
  },
  "log": [
-  {
-   "when": "2026-12-15",
-   "why": "task XLT 2: the Map strip loop re-requests itself when Extra light skips a frame (same loop, 15 a second)",
-   "diff": {
-    "requestAnimationFrame": 1
-   }
-  },
   {
    "when": "2026-12-15",
    "why": "task XLT 3: a 1x1 sink canvas for Mixer strip pictures that Extra light does not draw (only if the shared one is missing)",
@@ -329,6 +322,13 @@
    "diff": {
     "MutationObserver": -1,
     "getBoundingClientRect": 2
+   }
+  },
+  {
+   "when": "2026-12-20",
+   "why": "task LRV: one header-column box read per light pass, replaces hundreds of reads of far rows",
+   "diff": {
+    "getBoundingClientRect": 1
    }
   }
  ]
