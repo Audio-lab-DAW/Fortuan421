@@ -56,3 +56,10 @@ Ilja on remake 4: "very good, 8 out of 10", "the main acid synth should sound a 
 
 Still open: the second riff (bars 177-190) is 3 dB thin in the mids, the change on beat 4.5 there, the tom fill of
 bar 160, the bass's 25 cents, and the rest of the width.
+
+## Remake 6 (20 December 2026)
+
+Ilja on remake 5: 5 out of 10, "the previous version was much better"; the Acid instrument was not what he meant, and he dropped the remark about the synths.
+Remake 4 is the base again. `tools/remake/examples/fractals_drop/rebuild6.py` is `rebuild4.py` with one change:
+the long low note under the fill in bar 168 (Psy Bass A1 from beat 3.25, velocity .3). The render equals remake 4 in every other bar (difference under -140 dB).
+Low end of bar 168 per half beat, song / remake 6: -8.2 -9.9 -12.0 -14.9 -18.8 -25.8 -25.5 -14.9 / -6.5 -8.6 -10.6 -13.3 -15.8 -23.2 -31.1 -15.5 dB (remake 4 had -38.6 and -45.5 in the gap).
