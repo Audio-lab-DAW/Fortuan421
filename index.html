@@ -4565,6 +4565,7 @@ var SPLBG=(function(){var W=window,D=document,PI=Math.PI,TAU=PI*2,S=null,
         <h4>Panels</h4>
         <div class="pnlrow"><label class="chk"><input type="checkbox" id="layMap"> Map (overview of the whole song)</label></div>
         <div class="pnlrow"><label class="chk"><input type="checkbox" id="layViz"> Visualizer (spectrogram, levels, waveform with beats, clipping)</label><select id="layVizDock" aria-label="Where the visualizer sits"><option value="top">Docked at the top</option><option value="bottom">Docked at the bottom</option><option value="left">Docked on the left</option><option value="right">Docked on the right</option><option value="float">Floating window</option></select></div>
+        <div class="pnlrow"><label class="chk"><input type="checkbox" id="layDevTabs"> Device tabs (the track tabs and Master above the devices; off saves room)</label></div>
         <h4>Themes: the look of another DAW</h4>
         <div class="dawpres" id="dawPres"></div>
         <p class="hint">One click sets the colours, the clip look, the fader and meter design and the meter colours. It is only a starting point: you can still change each of them afterwards. Your glass, effect level and scale stay as they are.</p>
@@ -9390,7 +9391,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.765',BUILD='20 December 2026';
+const VERSION='1.766',BUILD='20 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -39466,15 +39467,12 @@ prc.addEventListener('pointermove',e=>{if(UVC.rep||!UVC.on||!pd||!UVC.kinds[pd.k
   catch(err){}finally{UVC.rep=false}},true);
 UV_HOOKS.ahead=uvAhead;UV_HOOKS.replaying=()=>UVC.rep;
 /* ===== end of lane O UV-3b ===== */
-/* live fix: a small eye next to Master hides the device tabs (the track tabs and Master); the eye stays, to bring them back */
-(function lfTabEye(){const bar=document.getElementById('fxTitle');if(!bar)return;
- const st=document.createElement('style');st.textContent='#lfEye{display:inline-grid;place-items:center;flex:none;width:22px;height:20px;min-height:0;padding:0;margin-left:2px;background:rgba(20,21,26,.75);border:1px solid rgba(255,255,255,.1);border-radius:6px;color:#aab0bd;pointer-events:auto}#lfEye:hover{color:#fff}#lfEye svg{width:14px;height:14px}#fxTitle.lftabsoff>.fxsw,#fxTitle.lftabsoff>.fxmst{display:none!important}';document.head.appendChild(st);
- const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>';
- const b=document.createElement('button');b.type='button';b.id='lfEye';
- const sync=()=>{const off=!!UI.tabsOff;bar.classList.toggle('lftabsoff',off);b.innerHTML=EYE+(off?'<path d="M4 20 20 4"/>':'')+'</svg>';b.title=off?'Show the device tabs':'Hide the device tabs';b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(off))};
- const place=()=>{const m=bar.querySelector(':scope>.fxmst');if(m&&m.nextElementSibling!==b)m.after(b)};
- b.addEventListener('pointerdown',e=>e.stopPropagation());b.addEventListener('click',e=>{e.stopPropagation();UI.tabsOff=!UI.tabsOff;saveUI();sync()});
- place();sync();new MutationObserver(place).observe(bar,{childList:true})})();
+/* Ilja 20 Dec 2026: the device tabs (the track tabs and Master above the devices) are hidden by default; Settings > Layout > Panels turns them on (UI.devTabs=true) */
+(function dvTabsSw(){const st=document.createElement('style');st.id='dvTabsCss';
+ st.textContent='html body.dvTabsOff #fx.dsh.collapsed>#fxTitle,html body.dvTabsOff #fx>#fxTitle{display:none!important}body.dvTabsOff.dstabbar #fx:not(.collapsed):not(.popped){margin-top:0!important;margin-bottom:0!important}';document.head.appendChild(st);
+ const sync=()=>{document.body.classList.toggle('dvTabsOff',UI.devTabs!==true);const c=document.getElementById('layDevTabs');if(c)c.checked=UI.devTabs===true;try{dispatchEvent(new Event('resize'))}catch(e){}};
+ const c=document.getElementById('layDevTabs');if(c)c.addEventListener('change',()=>{UI.devTabs=c.checked;saveUI();sync()});
+ sync()})();
 /* task DS H3: the device tabs float free only against the arrangement; with anything between (transport, map, other panel) or the devices outside the docks they get their own bar */
 {const st=document.createElement('style');st.textContent='body.dstabbar #fx:not(.collapsed):not(.popped){margin-top:25px!important}body.dstabbar.fx-top #fx:not(.collapsed):not(.popped){margin-top:0!important;margin-bottom:25px!important}'+
  'body.dstabbar #fx:not(.collapsed):not(.popped)>#fxTitle,body.dstabbar #fx.dsh:not(.collapsed):not(.popped)>#fxTitle{translate:none!important;left:0!important;right:0!important;background:rgba(var(--gtr2),.94)!important;border-radius:10px 10px 0 0!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)!important}'+
