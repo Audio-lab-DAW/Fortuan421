@@ -7241,9 +7241,9 @@ async function mapAnalyze(){const end=mapSongEnd();if(!end||!S.tracks.length)ret
       const H=mpqHashes(D),cur=play.on?curDisp()/MAPCH:(V.x+arrW/V.ppb/2)/MAPCH;let ci=-1,bd=1e9,todo=0;for(let c=0;c<nch;c++){if(D.h[c]===H[c])continue;todo++;if(bad.has(c))continue;const m=c+.5-cur,d=play.on&&m<-.5?-m+nch:Math.abs(m);if(d<bd){bd=d;ci=c}}
       MPQ.todo=todo;MPQ.nch=nch;if(ci<0)break;const hs=H[ci],t0=performance.now(),q0=ci*MAPCH*4,qN=Math.min(N,(ci+1)*MAPCH*4),A0=MAP.A.slice(q0,qN);
       try{const b0=Math.max(0,ci*MAPCH-mapPre(ci*MAPCH)),b1=Math.min(end,(ci+1)*MAPCH),buf=await renderMix(sr,b0,b1,0,false,null,true);if(MAP.d!==D)break;
-        const L=buf.getChannelData(0),R=buf.getChannelData(buf.numberOfChannels>1?1:0),KL=kFilter(L,sr),KR=buf.numberOfChannels>1?kFilter(R,sr):KL,off=(ci*MAPCH-b0)*60/bpm*sr,n=qN-q0;
+        const cc=typeof cppMapCells==='function'?await cppMapCells(buf,sr,(ci*MAPCH-b0)*60/bpm*sr,spq,qN-q0,k1,k2):null;if(MAP.d!==D)break;/* task CPP: 421Thalamus measures the cells */const L=buf.getChannelData(0),R=buf.getChannelData(buf.numberOfChannels>1?1:0),KL=cc?L:kFilter(L,sr),KR=cc?L:buf.numberOfChannels>1?kFilter(R,sr):KL,off=(ci*MAPCH-b0)*60/bpm*sr,n=qN-q0;
         const mn=new Float32Array(n),mx=new Float32Array(n),lo=new Float32Array(n),md=new Float32Array(n),hi=new Float32Array(n),ms=new Float32Array(n),pk=new Float32Array(n),cn=new Float32Array(n);let l1=0,l2=0;
-        for(let i=Math.max(0,Math.floor(off-spq*2));i<L.length;i++){const x=(L[i]+R[i])*.5;l1+=k1*(x-l1);l2+=k2*(x-l2);if(i<off)continue;const q=Math.floor((i-off)/spq);if(q>=n)break;
+        if(cc){mn.set(cc.mn);mx.set(cc.mx);lo.set(cc.lo);md.set(cc.md);hi.set(cc.hi);ms.set(cc.ms);pk.set(cc.pk);cn.set(cc.cn)}else for(let i=Math.max(0,Math.floor(off-spq*2));i<L.length;i++){const x=(L[i]+R[i])*.5;l1+=k1*(x-l1);l2+=k2*(x-l2);if(i<off)continue;const q=Math.floor((i-off)/spq);if(q>=n)break;
           if(x<mn[q])mn[q]=x;if(x>mx[q])mx[q]=x;lo[q]+=l1*l1;const m=l2-l1;md[q]+=m*m;const hh=x-l2;hi[q]+=hh*hh;ms[q]+=KL[i]*KL[i]+KR[i]*KR[i];cn[q]++;const a=Math.max(Math.abs(L[i]),Math.abs(R[i]));if(a>pk[q])pk[q]=a}
         for(let q=0;q<n;q++){const Q=q0+q;D.mn[Q]=mn[q];D.mx[Q]=mx[q];D.lo[Q]=lo[q];D.mid[Q]=md[q];D.hi[Q]=hi[q];D.ms[Q]=cn[q]?ms[q]/cn[q]:0;D.pk[Q]=pk[q];D.st[Q]=2;D.es[Q]=A0[q];D.sc[Q]=1}
         D.h[ci]=hs;D.sf[ci]=0;MPQ.todo=Math.max(0,todo-1);MPQ.gen++;mapLU(D);dirty=true;
@@ -9391,7 +9391,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.772',BUILD='20 December 2026';
+const VERSION='1.773',BUILD='21 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -83634,9 +83634,9 @@ function pjsStat(){return{on:!UI.pjsOff,frames:PJS.n,snap:PJS.snap,slew:PJS.slew
    save in between fills it with the page's own function first, so a file never holds an empty picture).
    Off: UI.cppX=false (every stage), UI.cppWave=false (this stage). Short audio (under CPP.minFrames) stays on the page: sending it costs
    more than computing it. cppStat(): counters. ===== */
-const CPP={minFrames:262144,q:new Map(),pend:new WeakSet(),no:false,st:{jobs:0,ms:0,engMs:0,fall:0,sent:0,sentMB:0,err:''}};
+const CPP={minFrames:262144,q:new Map(),pend:new WeakSet(),no:false,nk:new Set(),st:{jobs:0,ms:0,engMs:0,fall:0,sent:0,sentMB:0,err:''}};
 function cppApi(){const A=typeof nbApi==='function'?nbApi():null;return A&&typeof A.job==='function'?A:null}
-function cppOn(stage){return UI.cppX!==false&&UI['cpp'+stage]!==false&&!CPP.no&&typeof NBE==='object'&&NBE.on&&!!cppApi()}
+function cppOn(stage,kind){return UI.cppX!==false&&UI['cpp'+stage]!==false&&!CPP.no&&!(kind&&CPP.nk.has(kind))&&typeof NBE==='object'&&NBE.on&&!!cppApi()}
 function cppStat(){return Object.assign({on:cppOn('Wave'),pendingKeys:CPP.q.size},CPP.st)}
 /* one engine job for a buffer; jobs for the same buffer queue behind each other, so its audio is sent only once */
 function cppJob(kind,buf,o){const key=nbKey(buf),prev=CPP.q.get(key)||Promise.resolve();
@@ -83644,10 +83644,15 @@ function cppJob(kind,buf,o){const key=nbKey(buf),prev=CPP.q.get(key)||Promise.re
     const ch=()=>{const a=[];for(let i=0;i<Math.min(2,buf.numberOfChannels);i++)a.push(buf.getChannelData(i));return a};
     const known=NBE.sentKeys&&NBE.sentKeys.has(key);let r=await A.job(kind,known?{key,sr:buf.sampleRate}:{key,sr:buf.sampleRate,ch:ch()},o);
     if(r&&!r.ok&&r.need){r=await A.job(kind,{key,sr:buf.sampleRate,ch:ch()},o)}
-    if(!r||!r.ok){const er=String(r&&r.error||'no answer');CPP.st.err=er;if(/unknown command|unknown job/.test(er))CPP.no=true;throw new Error(er)}
+    if(!r||!r.ok)throw cppErr(kind,r)
     if(!known){NBE.sentKeys.add(key);CPP.st.sent++;CPP.st.sentMB+=buf.length*Math.min(2,buf.numberOfChannels)*4/1048576}
     CPP.st.jobs++;CPP.st.ms+=performance.now()-t0;CPP.st.engMs+=+r.ms||0;return r});
   CPP.q.set(key,p);p.then(()=>{if(CPP.q.get(key)===p)CPP.q.delete(key)},()=>{if(CPP.q.get(key)===p)CPP.q.delete(key)});return p}
+/* an engine or shell that does not know a kind (older build): that kind stays on the page; no 'ajob' at all: every kind */
+function cppErr(kind,r){const er=String(r&&r.error||'no answer');CPP.st.err=er;if(/unknown command/.test(er))CPP.no=true;else if(/unknown job|unknown kind/.test(er))CPP.nk.add(kind);return new Error(er)}
+/* a job on audio that is no project buffer (a sample being listened to, a loudness map piece): written to a temporary file */
+async function cppTmp(kind,ch,sr,o){const A=cppApi();if(!A)throw new Error('no engine');const t0=performance.now();const r=await A.job(kind,{tmp:1,sr,ch},o);
+  if(!r||!r.ok)throw cppErr(kind,r);CPP.st.jobs++;CPP.st.ms+=performance.now()-t0;CPP.st.engMs+=+r.ms||0;return r}
 function cppRedraw(){try{CLC.clear()}catch(_){}dirty=true}
 /* peaks: the page's function as it is, kept for the fallback and for a save that comes before the engine's answer */
 {const _pk=peaks;
@@ -83667,6 +83672,28 @@ function cppRedraw(){try{CLC.clear()}catch(_){}dirty=true}
   e.n=0;cppJob('wave',buf,{peaks:false,bands:true,n:N,fc0:DSW_FC[0],fc1:DSW_FC[1]}).then(r=>{const x=r.parts,nc=Math.min(2,buf.numberOfChannels),ch=[],rch=[];
     for(let k=0;k<nc;k++){if(!x['B'+k]||x['B'+k].length!==N*3||!x['R'+k])throw new Error('bands size');ch.push(x['B'+k]);rch.push(x['R'+k])}
     e.ch=ch;e.rch=rch;e.mono=nc===1?ch[0]:x.BM;e.rmono=nc===1?rch[0]:x.RM;e.eng=1;e.ms=performance.now()-e.t0;e.ok=true;cppRedraw()}).catch(()=>{CPP.st.fall++;_bj(buf,N,e)})}}
+/* ---- stage 2 (alengine 1.66): hits, the sample browser's listening, the loudness map's cells. Off: UI.cppHits / UI.cppListen / UI.cppMap=false ---- */
+/* hits: wrpOnsets + wrpDrum of a clip's source, as the warp worker's 'ons' job answered them (the buffer's audio is usually there already) */
+{const _wo=wrpOns;
+ wrpOns=function(c){const o=WRPON.get(c.buf);if(o==='p')return null;if(o&&WRPDR.has(c.buf))return o;const B=BUFS.get(c.buf);
+  if(!B||!cppOn('Hits','hits')||!(B.buf.numberOfChannels>0))return _wo.apply(this,arguments);
+  WRPON.set(c.buf,'p');cppJob('hits',B.buf,{}).then(r=>{const x=r.res;if(!x||!Array.isArray(x.ons))throw new Error('hits');warpDone({data:{t:'ons',buf:c.buf,ons:x.ons,dr:Number(x.dr)}})})
+   .catch(()=>{CPP.st.fall++;if(WRPON.get(c.buf)==='p')WRPON.delete(c.buf);_wo(c)});return null}}
+/* the sample browser: key, pitch colour and sound words of a file from the engine (its first 30 s go there); tempo and the rest stay here */
+{const _af=sbxAnalyseFile;
+ sbxAnalyseFile=async function(e,f){if(!f||f.size>24e6||!cppOn('Listen','listen'))return _af.apply(this,arguments);let buf;
+  try{const oc=FTA.oc||(FTA.oc=new OfflineAudioContext(1,1,44100));buf=await oc.decodeAudioData(await f.arrayBuffer())}catch(x){return{v:SBX_V,d:0,b:0,k:null,t:'?'}}
+  if(!sbxIdle())return null;let x=null;
+  try{const sr=buf.sampleRate,cut=Math.min(buf.length,sr*30),ch=[];for(let i=0;i<Math.min(2,buf.numberOfChannels);i++)ch.push(buf.getChannelData(i).slice(0,cut));x=(await cppTmp('listen',ch,sr,{len:buf.length})).res}catch(_){CPP.st.fall++}
+  await ftsbTick();let t=null;try{t=ftsbTempo(buf,e.n)}catch(_){}await ftsbTick();if(!sbxIdle())return null;
+  if(!x)return sbxAnalyseBuffer(buf,e.n,{t});
+  const N=v=>typeof v==='string'?Number(v):v,F=x.feat?{br:N(x.feat.br),pu:N(x.feat.pu),nz:N(x.feat.nz),lo:N(x.feat.lo),tn:N(x.feat.tn),ai:N(x.feat.ai),fp:x.feat.fp.map(N)}:null;
+  return sbxAnalyseBuffer(buf,e.n,{k:x.key||null,t,F,ch:x.chroma?x.chroma.map(N):null})}}
+/* the loudness map: the cells of one rendered piece (mapAnalyze asks; null = it measures them itself) */
+async function cppMapCells(buf,sr,off,spq,n,k1,k2){if(!cppOn('Map','map')||!buf||!(buf.numberOfChannels>0)||!(n>0))return null;
+  try{const[A,B]=kBiquads(sr),o={off,spq,n,k1,k2};A.forEach((v,i)=>{o['a'+i]=v});B.forEach((v,i)=>{o['b'+i]=v});
+    const ch=[buf.getChannelData(0)];if(buf.numberOfChannels>1)ch.push(buf.getChannelData(1));const P=(await cppTmp('map',ch,sr,o)).parts;
+    for(const k of['mn','mx','lo','md','hi','ms','pk','cn'])if(!P[k]||P[k].length!==n)throw new Error('map size');return P}catch(_){CPP.st.fall++;return null}}
 /* ===== end task CPP ===== */
 }
 

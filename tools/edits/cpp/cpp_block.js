@@ -8,9 +8,9 @@
    save in between fills it with the page's own function first, so a file never holds an empty picture).
    Off: UI.cppX=false (every stage), UI.cppWave=false (this stage). Short audio (under CPP.minFrames) stays on the page: sending it costs
    more than computing it. cppStat(): counters. ===== */
-const CPP={minFrames:262144,q:new Map(),pend:new WeakSet(),no:false,st:{jobs:0,ms:0,engMs:0,fall:0,sent:0,sentMB:0,err:''}};
+const CPP={minFrames:262144,q:new Map(),pend:new WeakSet(),no:false,nk:new Set(),st:{jobs:0,ms:0,engMs:0,fall:0,sent:0,sentMB:0,err:''}};
 function cppApi(){const A=typeof nbApi==='function'?nbApi():null;return A&&typeof A.job==='function'?A:null}
-function cppOn(stage){return UI.cppX!==false&&UI['cpp'+stage]!==false&&!CPP.no&&typeof NBE==='object'&&NBE.on&&!!cppApi()}
+function cppOn(stage,kind){return UI.cppX!==false&&UI['cpp'+stage]!==false&&!CPP.no&&!(kind&&CPP.nk.has(kind))&&typeof NBE==='object'&&NBE.on&&!!cppApi()}
 function cppStat(){return Object.assign({on:cppOn('Wave'),pendingKeys:CPP.q.size},CPP.st)}
 /* one engine job for a buffer; jobs for the same buffer queue behind each other, so its audio is sent only once */
 function cppJob(kind,buf,o){const key=nbKey(buf),prev=CPP.q.get(key)||Promise.resolve();
@@ -18,10 +18,15 @@ function cppJob(kind,buf,o){const key=nbKey(buf),prev=CPP.q.get(key)||Promise.re
     const ch=()=>{const a=[];for(let i=0;i<Math.min(2,buf.numberOfChannels);i++)a.push(buf.getChannelData(i));return a};
     const known=NBE.sentKeys&&NBE.sentKeys.has(key);let r=await A.job(kind,known?{key,sr:buf.sampleRate}:{key,sr:buf.sampleRate,ch:ch()},o);
     if(r&&!r.ok&&r.need){r=await A.job(kind,{key,sr:buf.sampleRate,ch:ch()},o)}
-    if(!r||!r.ok){const er=String(r&&r.error||'no answer');CPP.st.err=er;if(/unknown command|unknown job/.test(er))CPP.no=true;throw new Error(er)}
+    if(!r||!r.ok)throw cppErr(kind,r)
     if(!known){NBE.sentKeys.add(key);CPP.st.sent++;CPP.st.sentMB+=buf.length*Math.min(2,buf.numberOfChannels)*4/1048576}
     CPP.st.jobs++;CPP.st.ms+=performance.now()-t0;CPP.st.engMs+=+r.ms||0;return r});
   CPP.q.set(key,p);p.then(()=>{if(CPP.q.get(key)===p)CPP.q.delete(key)},()=>{if(CPP.q.get(key)===p)CPP.q.delete(key)});return p}
+/* an engine or shell that does not know a kind (older build): that kind stays on the page; no 'ajob' at all: every kind */
+function cppErr(kind,r){const er=String(r&&r.error||'no answer');CPP.st.err=er;if(/unknown command/.test(er))CPP.no=true;else if(/unknown job|unknown kind/.test(er))CPP.nk.add(kind);return new Error(er)}
+/* a job on audio that is no project buffer (a sample being listened to, a loudness map piece): written to a temporary file */
+async function cppTmp(kind,ch,sr,o){const A=cppApi();if(!A)throw new Error('no engine');const t0=performance.now();const r=await A.job(kind,{tmp:1,sr,ch},o);
+  if(!r||!r.ok)throw cppErr(kind,r);CPP.st.jobs++;CPP.st.ms+=performance.now()-t0;CPP.st.engMs+=+r.ms||0;return r}
 function cppRedraw(){try{CLC.clear()}catch(_){}dirty=true}
 /* peaks: the page's function as it is, kept for the fallback and for a save that comes before the engine's answer */
 {const _pk=peaks;
@@ -41,4 +46,26 @@ function cppRedraw(){try{CLC.clear()}catch(_){}dirty=true}
   e.n=0;cppJob('wave',buf,{peaks:false,bands:true,n:N,fc0:DSW_FC[0],fc1:DSW_FC[1]}).then(r=>{const x=r.parts,nc=Math.min(2,buf.numberOfChannels),ch=[],rch=[];
     for(let k=0;k<nc;k++){if(!x['B'+k]||x['B'+k].length!==N*3||!x['R'+k])throw new Error('bands size');ch.push(x['B'+k]);rch.push(x['R'+k])}
     e.ch=ch;e.rch=rch;e.mono=nc===1?ch[0]:x.BM;e.rmono=nc===1?rch[0]:x.RM;e.eng=1;e.ms=performance.now()-e.t0;e.ok=true;cppRedraw()}).catch(()=>{CPP.st.fall++;_bj(buf,N,e)})}}
+/* ---- stage 2 (alengine 1.66): hits, the sample browser's listening, the loudness map's cells. Off: UI.cppHits / UI.cppListen / UI.cppMap=false ---- */
+/* hits: wrpOnsets + wrpDrum of a clip's source, as the warp worker's 'ons' job answered them (the buffer's audio is usually there already) */
+{const _wo=wrpOns;
+ wrpOns=function(c){const o=WRPON.get(c.buf);if(o==='p')return null;if(o&&WRPDR.has(c.buf))return o;const B=BUFS.get(c.buf);
+  if(!B||!cppOn('Hits','hits')||!(B.buf.numberOfChannels>0))return _wo.apply(this,arguments);
+  WRPON.set(c.buf,'p');cppJob('hits',B.buf,{}).then(r=>{const x=r.res;if(!x||!Array.isArray(x.ons))throw new Error('hits');warpDone({data:{t:'ons',buf:c.buf,ons:x.ons,dr:Number(x.dr)}})})
+   .catch(()=>{CPP.st.fall++;if(WRPON.get(c.buf)==='p')WRPON.delete(c.buf);_wo(c)});return null}}
+/* the sample browser: key, pitch colour and sound words of a file from the engine (its first 30 s go there); tempo and the rest stay here */
+{const _af=sbxAnalyseFile;
+ sbxAnalyseFile=async function(e,f){if(!f||f.size>24e6||!cppOn('Listen','listen'))return _af.apply(this,arguments);let buf;
+  try{const oc=FTA.oc||(FTA.oc=new OfflineAudioContext(1,1,44100));buf=await oc.decodeAudioData(await f.arrayBuffer())}catch(x){return{v:SBX_V,d:0,b:0,k:null,t:'?'}}
+  if(!sbxIdle())return null;let x=null;
+  try{const sr=buf.sampleRate,cut=Math.min(buf.length,sr*30),ch=[];for(let i=0;i<Math.min(2,buf.numberOfChannels);i++)ch.push(buf.getChannelData(i).slice(0,cut));x=(await cppTmp('listen',ch,sr,{len:buf.length})).res}catch(_){CPP.st.fall++}
+  await ftsbTick();let t=null;try{t=ftsbTempo(buf,e.n)}catch(_){}await ftsbTick();if(!sbxIdle())return null;
+  if(!x)return sbxAnalyseBuffer(buf,e.n,{t});
+  const N=v=>typeof v==='string'?Number(v):v,F=x.feat?{br:N(x.feat.br),pu:N(x.feat.pu),nz:N(x.feat.nz),lo:N(x.feat.lo),tn:N(x.feat.tn),ai:N(x.feat.ai),fp:x.feat.fp.map(N)}:null;
+  return sbxAnalyseBuffer(buf,e.n,{k:x.key||null,t,F,ch:x.chroma?x.chroma.map(N):null})}}
+/* the loudness map: the cells of one rendered piece (mapAnalyze asks; null = it measures them itself) */
+async function cppMapCells(buf,sr,off,spq,n,k1,k2){if(!cppOn('Map','map')||!buf||!(buf.numberOfChannels>0)||!(n>0))return null;
+  try{const[A,B]=kBiquads(sr),o={off,spq,n,k1,k2};A.forEach((v,i)=>{o['a'+i]=v});B.forEach((v,i)=>{o['b'+i]=v});
+    const ch=[buf.getChannelData(0)];if(buf.numberOfChannels>1)ch.push(buf.getChannelData(1));const P=(await cppTmp('map',ch,sr,o)).parts;
+    for(const k of['mn','mx','lo','md','hi','ms','pk','cn'])if(!P[k]||P[k].length!==n)throw new Error('map size');return P}catch(_){CPP.st.fall++;return null}}
 /* ===== end task CPP ===== */
