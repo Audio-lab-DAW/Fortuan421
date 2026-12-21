@@ -309,9 +309,9 @@ void installA(AppCore& app, Reg& C) {
     std::snprintf(b, sizeof b, "%s: timing nudge %+.0f ms", S->tracks[t].name.c_str(), v);
     ap->ui().notify(b, 0);
   };
-  C("lt.nudgeEarly", "Timing nudge: selected channel 1 ms earlier", "Mixer", "nudge early timing delay", [nudge] { nudge(-1, false); });
-  C("lt.nudgeLate", "Timing nudge: selected channel 1 ms later", "Mixer", "nudge late timing delay", [nudge] { nudge(1, false); });
-  C("lt.nudgeReset", "Timing nudge: reset the selected channel", "Mixer", "nudge reset timing", [nudge] { nudge(0, true); });
+  C("lt.nudgeEarly", "Nudge selected channel earlier (1 ms)", "Mixer", "nudge early timing delay", [nudge] { nudge(-1, false); });
+  C("lt.nudgeLate", "Nudge selected channel later (1 ms)", "Mixer", "nudge late timing delay", [nudge] { nudge(1, false); });
+  C("lt.nudgeReset", "Nudge reset for the selected channel", "Mixer", "nudge reset timing", [nudge] { nudge(0, true); });
 
   // ---- device A/B (Proxima Centauri, Quasar: the instrument; Black Hole: the effect) and the Abduction pull
   auto ab = [ap](const std::string& preset, const std::string& fxType, const std::string& name, bool setB) {
@@ -374,7 +374,7 @@ void installA(AppCore& app, Reg& C) {
   });
   for (auto& r : kRenders) {
     std::string preset = r[1], name = r[2];
-    C(r[0], (name + (preset == "acen" ? ": render the test note to a new audio track" : ": render middle C to a new audio track")).c_str(), "Devices",
+    C(r[0], (name + (preset == "acen" ? ": render the test note to a new audio track" : ": render a C4 note to a new audio track")).c_str(), "Devices",
       "render bounce test note audio", [ap, preset, name] {
         song::Song* S = songOf(*ap);
         if (!S) return needSong(*ap);
