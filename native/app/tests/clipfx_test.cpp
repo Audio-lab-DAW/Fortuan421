@@ -258,7 +258,7 @@ void testSongCache() {
   auto st = cache.state("c1");
   check(st && !st->playing.empty() && S0->playAs.count("c1") && fs::exists(S0->playAs["c1"]), "Cache: rendered on the worker, the clip plays it");
   std::string scene = S0->sceneJson(48000, d);
-  check(scene.find(S0->playAs["c1"]) != std::string::npos && scene.find("b1.wav") != std::string::npos, "Scene: the engine plays the render (c1) and the recording (c3)");
+  check(scene.find(fs::path(S0->playAs["c1"]).filename().string()) != std::string::npos && scene.find("b1.wav") != std::string::npos, "Scene: the engine plays the render (c1) and the recording (c3)");
   Buf rendered;
   readWav(S0->playAs["c1"], rendered);
   check(std::fabs(rendered.seconds() - 4) < 0.01, "Render: 8 beats at 120 BPM = 4 s");
