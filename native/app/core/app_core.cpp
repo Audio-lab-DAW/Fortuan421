@@ -13,6 +13,7 @@
 #include "pianoroll/piano_roll.h"
 #include "clipfx/install.h"
 #include "cmds/more_commands.h"
+#include "lessons/lessons.h"
 #include "include/core/SkCanvas.h"
 #include "frame/windows_more.h"  // task NGP settings
 #include "midiwin/midiwin.h"
@@ -190,6 +191,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
+  lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
 }
 
 // stage 15: what analysis and AI may do to the song. Song changes other stages own are used when they exist
