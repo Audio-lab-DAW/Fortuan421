@@ -444,7 +444,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] Fit to headroom (the song's loudest moments and the tracks that make them) _(commands registry (xtCommands))_ `command:mix.mfit`
 - [ ] Mix snapshots (keep the mixer under a name and flip back) _(commands registry (xtCommands))_ `command:mix.snaps`
-- [ ] Mixer window (key Shift+M) _(commands registry (xtCommands))_ `command:view.mixer`
+- [x] Mixer window (key Shift+M) _(commands registry (xtCommands))_ `command:view.mixer`
 - [ ] Phrases and DJ check (phrase lines of 8, 16 or 32 bars, is the intro and outro mixable) _(commands registry (xtCommands))_ `command:arr.phrases`
 - [ ] Routing map (key every output, send and sidechain of the project at once, with latency; drag a track to re-route it) _(commands registry (xtCommands))_ `command:mix.routing`
 - [ ] VCA faders (move several tracks together without moving their faders) _(commands registry (xtCommands))_ `command:mix.vca`
@@ -462,7 +462,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from devAreaMenu(): Devices · · Add effect… · Paste device _(task MMF)_ `menu:devAreaMenu`
 - [ ] Menu from ftSnMenu(): Snap in the arrangement · Grid lines · Show sixteenth lines _(task FT-F5)_ `menu:ftSnMenu`
 - [ ] Menu from ftX11bRemove(): Send from · After the fader · Before the fader · Remove send _(task FT)_ `menu:ftX11bRemove`
-- [ ] Menu from ftX11Ctx(): Send from · After the fader · Before the fader _(task FT-X11)_ `menu:ftX11Ctx`
+- [x] Menu from ftX11Ctx(): Send from · After the fader · Before the fader _(task FT-X11)_ `menu:ftX11Ctx`
 - [ ] Menu from fxMenu(): Copy device · Paste after this · Duplicate · Delete · Devices · · Paste device · Add effect · Add effect… _(task MMF)_ `menu:fxMenu`
 - [ ] Menu from hczOutMenu(): Output of · Master · Put in a new group · Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczOutMenu`
 - [ ] Menu from hczSendMenu(): Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczSendMenu`
@@ -471,47 +471,47 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from mxsPop(): Loudness target _(task QA)_ `menu:mxsPop`
 - [ ] Menu from mxTailBtn(): Duck under _(task SND)_ `menu:mxTailBtn`
 - [ ] Menu from mxTailToggle(): No track called Kick: which track is th… · Duck under _(task SND)_ `menu:mxTailToggle`
-- [ ] Menu from openMixer(): Each strip shows · Colours and options _(task MDG)_ `menu:openMixer`
+- [x] Menu from openMixer(): Each strip shows · Colours and options _(task MDG)_ `menu:openMixer`
 - [ ] Menu from re(): Microphone · Default input · Channel · Input 1 (left) · Input 2 (right) · Both, mixed · Names appear after the first time Live… _(task PW)_ `menu:re`
 - [ ] Menu from sub(): Centre this channel · Stereo field behind pan · Fader and meter design (every channel) _(task S2)_ `menu:sub`
 - [ ] Menu from w9VwLabel(): Centre this channel · Stereo field behind pan · Fader and meter design (every channel) _(task S2)_ `menu:w9VwLabel`
 ### Mixer
 
-- [ ] Add-effect tile grid (pins, VST3, built-in) with a solid menu floor _(mixer-add-effect-grid.md)_ `behaviour:mixer-add-effect-grid-md-add-effect-tile-grid-pins-vst3-built`
+- [x] Add-effect tile grid (pins, VST3, built-in) with a solid menu floor _(mixer-add-effect-grid.md)_ `behaviour:mixer-add-effect-grid-md-add-effect-tile-grid-pins-vst3-built`
 - [ ] Clipping map window (Where it clipped) _(clipping-map.md)_ `behaviour:clipping-map-md-clipping-map-window-where-it-clipped`
-- [ ] Fewer visible strips update while playing (sleep rules) _(mixer-sleep-mxf.md)_ `behaviour:mixer-sleep-mxf-md-fewer-visible-strips-update-while-playin`
-- [ ] Level meters view: wells scroll with the strips _(mixer-wells-scroll-mlw.md)_ `behaviour:mixer-wells-scroll-mlw-md-level-meters-view-wells-scroll-with-the`
+- [x] Fewer visible strips update while playing (sleep rules) _(mixer-sleep-mxf.md)_ `behaviour:mixer-sleep-mxf-md-fewer-visible-strips-update-while-playin`
+- [x] Level meters view: wells scroll with the strips _(mixer-wells-scroll-mlw.md)_ `behaviour:mixer-wells-scroll-mlw-md-level-meters-view-wells-scroll-with-the`
 - [ ] Master picture grows by packing rows under the fader; picture sizes and stereo rows fit _(master-picture-big-mbg.md)_ `behaviour:master-picture-big-mbg-md-master-picture-grows-by-packing-rows-und`
-- [ ] Master stays pinned in view _(mixer-pin-drag-mpf.md)_ `behaviour:mixer-pin-drag-mpf-md-master-stays-pinned-in-view`
+- [x] Master stays pinned in view _(mixer-pin-drag-mpf.md)_ `behaviour:mixer-pin-drag-mpf-md-master-stays-pinned-in-view`
 - [ ] Mixer button screen with level bars and level-driven light _(mixer-button-screen.md)_ `behaviour:mixer-button-screen-md-mixer-button-screen-with-level-bars-and`
-- [ ] Mixer opens fast (Ilja's 7 speed-ups) _(mixer-open-mxo.md)_ `behaviour:mixer-open-mxo-md-mixer-opens-fast-ilja-s-7-speed-ups`
-- [ ] Mixer settings pop-up (#mxsPop) _(mixer-settings-popup.md)_ `behaviour:mixer-settings-popup-md-mixer-settings-pop-up-mxspop`
-- [ ] Mixer slot short names from one table; Sample Delay device replaced the nudge row _(mixer-short-names-sample-delay.md)_ `behaviour:mixer-short-names-sample-delay-md-mixer-slot-short-names-from-one-table-s`
+- [x] Mixer opens fast (Ilja's 7 speed-ups) _(mixer-open-mxo.md)_ `behaviour:mixer-open-mxo-md-mixer-opens-fast-ilja-s-7-speed-ups`
+- [x] Mixer settings pop-up (#mxsPop) _(mixer-settings-popup.md)_ `behaviour:mixer-settings-popup-md-mixer-settings-pop-up-mxspop`
+- [x] Mixer slot short names from one table; Sample Delay device replaced the nudge row _(mixer-short-names-sample-delay.md)_ `behaviour:mixer-short-names-sample-delay-md-mixer-slot-short-names-from-one-table-s`
 - [ ] Mixer tab: DAC volume stub hidden, tab narrower than Master _(mixer-tab-volume-hidden.md)_ `behaviour:mixer-tab-volume-hidden-md-mixer-tab-dac-volume-stub-hidden-tab-n`
 - [ ] Mixer window stacks above the browser drawer / Cards _(mixer-over-browser.md)_ `behaviour:mixer-over-browser-md-mixer-window-stacks-above-the-browser-dr`
 - [ ] Output menu size, no value box, sends off on open, cable tab _(mixer-layout-mxz.md)_ `behaviour:mixer-layout-mxz-md-output-menu-size-no-value-box-sends-of`
-- [ ] Strip icons, group folder tab and bridge _(mixer-top-designs.md)_ `behaviour:mixer-top-designs-md-strip-icons-group-folder-tab-and-bridge`
-- [ ] Strip widths and the strip edge grip; window auto-width _(mixer-channel-width-mcw.md)_ `behaviour:mixer-channel-width-mcw-md-strip-widths-and-the-strip-edge-grip-wi`
+- [x] Strip icons, group folder tab and bridge _(mixer-top-designs.md)_ `behaviour:mixer-top-designs-md-strip-icons-group-folder-tab-and-bridge`
+- [x] Strip widths and the strip edge grip; window auto-width _(mixer-channel-width-mcw.md)_ `behaviour:mixer-channel-width-mcw-md-strip-widths-and-the-strip-edge-grip-wi`
 ### Settings
 
 - [ ] Settings › Mixer › Mixer: Cables (switch) _(Settings window (#set))_ `setting:Mixer/Cables`
 - [ ] Settings › Mixer › Mixer: Channel number (switch) _(Settings window (#set))_ `setting:Mixer/Channel number`
 - [ ] Settings › Mixer › Mixer: dB scale (switch) _(Settings window (#set))_ `setting:Mixer/dB scale`
-- [ ] Settings › Mixer › Mixer: Effect slots (switch) _(Settings window (#set))_ `setting:Mixer/Effect slots`
+- [x] Settings › Mixer › Mixer: Effect slots (switch) _(Settings window (#set))_ `setting:Mixer/Effect slots`
 - [ ] Settings › Mixer › Mixer: Fader height (slider) _(Settings window (#set))_ `setting:Mixer/Fader height`
 - [ ] Settings › Mixer › Mixer: Group colour band (switch) _(Settings window (#set))_ `setting:Mixer/Group colour band`
 - [ ] Settings › Mixer › Mixer: Highest peak (switch) _(Settings window (#set))_ `setting:Mixer/Highest peak`
-- [ ] Settings › Mixer › Mixer: Keep the master in view (switch) _(Settings window (#set))_ `setting:Mixer/Keep the master in view`
+- [x] Settings › Mixer › Mixer: Keep the master in view (switch) _(Settings window (#set))_ `setting:Mixer/Keep the master in view`
 - [ ] Settings › Mixer › Mixer: Loudness and peak (switch) _(Settings window (#set))_ `setting:Mixer/Loudness and peak`
 - [ ] Settings › Mixer › Mixer: Loudness target (switch) _(Settings window (#set))_ `setting:Mixer/Loudness target`
 - [ ] Settings › Mixer › Mixer: Master strip width (slider) _(Settings window (#set))_ `setting:Mixer/Master strip width`
-- [ ] Settings › Mixer › Mixer: Mute, solo, record (switch) _(Settings window (#set))_ `setting:Mixer/Mute, solo, record`
-- [ ] Settings › Mixer › Mixer: Pan (switch) _(Settings window (#set))_ `setting:Mixer/Pan`
+- [x] Settings › Mixer › Mixer: Mute, solo, record (switch) _(Settings window (#set))_ `setting:Mixer/Mute, solo, record`
+- [x] Settings › Mixer › Mixer: Pan (switch) _(Settings window (#set))_ `setting:Mixer/Pan`
 - [ ] Settings › Mixer › Mixer: Pan control [Automatic / Slider / Half dial / Full dial] (choice) _(Settings window (#set))_ `setting:Mixer/Pan control`
 - [ ] Settings › Mixer › Mixer: Picture (switch) _(Settings window (#set))_ `setting:Mixer/Picture`
-- [ ] Settings › Mixer › Mixer: Sends (switch) _(Settings window (#set))_ `setting:Mixer/Sends`
+- [x] Settings › Mixer › Mixer: Sends (switch) _(Settings window (#set))_ `setting:Mixer/Sends`
 - [ ] Settings › Mixer › Mixer: Stereo correlation (switch) _(Settings window (#set))_ `setting:Mixer/Stereo correlation`
-- [ ] Settings › Mixer › Mixer: Strip width (slider) _(Settings window (#set))_ `setting:Mixer/Strip width`
+- [x] Settings › Mixer › Mixer: Strip width (slider) _(Settings window (#set))_ `setting:Mixer/Strip width`
 - [ ] Settings › Mixer › Mixer: True peak (switch) _(Settings window (#set))_ `setting:Mixer/True peak`
 - [ ] Settings › Mixer › Mixer: Volume number (switch) _(Settings window (#set))_ `setting:Mixer/Volume number`
 ### Windows and pop-ups

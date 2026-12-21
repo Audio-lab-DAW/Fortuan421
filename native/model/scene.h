@@ -112,7 +112,9 @@ public:
                 for (const std::string& rid : sendRids(t, id)) {
                     double lv = numOr0(sends.get(rid));
                     if ((!(lv > 0) && !sendLane(id, rid)) || !byId_.count(rid) || rid == id) continue;
-                    ObjBuilder c; c.set(key("from"), Value::str(id)); c.set(key("send"), Value::num(std::max(0.0, lv))); add(rid, c.build());
+                    ObjBuilder c; c.set(key("from"), Value::str(id)); c.set(key("send"), Value::num(std::max(0.0, lv)));
+                    if (truthy(t.get("sendPre").get(rid))) c.set(key("pre"), Value::boolean(true));   // NUI8: a pre-fader send (alengine 'sendPre')
+                    add(rid, c.build());
                 }
             }
         }

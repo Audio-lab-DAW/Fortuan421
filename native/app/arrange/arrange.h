@@ -44,6 +44,7 @@ class ArrHeaders;
 class ArrRuler;
 class ArrOverview;
 class ArrClock;
+class MixerPanel;
 
 class ArrangeScreen : public View {
  public:
@@ -67,6 +68,10 @@ class ArrangeScreen : public View {
   double cursor() const { return fCursor; }
   void setBpm(double b);
   void toggleTrack(int track, const char* key);  // "mute" | "solo"
+  // stage 8: the Mixer floats over the arrangement (X or the top bar's Mixer button)
+  MixerPanel* mixer() const { return fMixer; }
+  void toggleMixer();
+  void soundChanged(bool reload);  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
   enum class Tool { Pointer, Scissors };
@@ -145,7 +150,7 @@ class ArrangeScreen : public View {
   std::vector<song::Meter> fMeters;
   std::unordered_map<std::string, int> fTrackIndex;
   double fBeat = 0, fCursor = 0, fLastMeterT = -1;
-  bool fWasPlaying = false, fReloadAgain = false;
+  bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
   std::string fWorkDir;
   ArrTimeline* fTimeline = nullptr;
   ArrHeaders* fHeaders = nullptr;
@@ -159,6 +164,8 @@ class ArrangeScreen : public View {
   void updateLiveValues(double beat);
   void refreshButtons();
   NumberField* fTempo = nullptr;
+  MixerPanel* fMixer = nullptr;
+  Button* fMixerBtn = nullptr;
   Label *fName = nullptr, *fStatus = nullptr;
   friend class ArrTimeline;
   friend class ArrHeaders;
