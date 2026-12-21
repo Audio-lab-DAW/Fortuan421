@@ -110,6 +110,10 @@ jobs:
           set -o pipefail
           build/fortuan_native_files_test --out nui-out/files --engine | tee files.txt
           { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
+        run: |
+          build/fortuan_native_ctl_test --out nui-out/ctl | tee ctl.txt
+          { echo "### Linux controllers"; echo; echo '```'; tail -3 ctl.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Device panels and browser drawer (every device of the catalog, stage 9)
         run: |
           build/fortuan_native_devices_test --out nui-out/devices --ids docs/ids-devices.txt | tee devices.txt
@@ -219,6 +223,9 @@ jobs:
       - name: Files and export checks (stage 16)
         run: |
           build/Release/fortuan_native_files_test.exe --out nui-out/files | tail -3
+      - name: Controller checks
+        run: |
+          build/Release/fortuan_native_ctl_test.exe --out nui-out/ctl
       - name: GPU check (Direct3D 12 offscreen; WARP on this machine)
         run: |
           timeout 300 "build/Release/Fortuan Native.exe" --selftest nui-out/gpu || { echo "::error title=Windows GPU selftest::$(cat nui-out/gpu/summary.json 2>/dev/null)"; exit 1; }

@@ -12,6 +12,8 @@
 #include "core/ui/view.h"
 #include "arrange/arrange.h"
 #include "devices/dock.h"
+#include "ctl/controllers.h"
+#include "ctl/song_model.h"
 #include "frame/frame.h"
 #include "ai/ai.h"
 #include "files/files.h"
@@ -74,6 +76,7 @@ class AppCore {
   ai::AiServices* ai() const { return fAi.get(); }
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
+  ctl::Controllers* controllers() { return fCtl.get(); }
 
  private:
   ai::SongBridge songBridge();
@@ -94,6 +97,8 @@ class AppCore {
   void plugCovered();
   std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
+  std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
+  std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;

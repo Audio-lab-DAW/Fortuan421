@@ -1,0 +1,156 @@
+// Fortuan Native (task NUI stage 12): what a controller can see and do in the app. The controllers (Push 1, generic
+// MIDI with MIDI learn) talk only to this interface; the app's screens (song, engine, devices, browser, Mixer, clip
+// launcher) implement it. Tests use a made-up model. Everything is called on the UI thread.
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace fn::ctl {
+
+struct CTrack {
+  std::string id, name;
+  uint32_t rgb = 0x7a8bff;  // the track colour (0xRRGGBB)
+  bool inst = false;        // plays notes (instrument track)
+  bool drum = false;        // a drum kit: the Push shows its 16 pads
+  bool arm = false, mute = false, solo = false;
+  bool group = false;
+};
+
+struct CParam {
+  std::string id;      // the value engine's id: "hd:<track>" volume, "hp:<track>" pan, "fx:<track>:<dev>:<key>", "ms" master
+  std::string name;    // "Cutoff"
+  std::string text;    // "1.20 kHz"
+  double norm = 0;     // 0..1
+  bool bipolar = false;
+  bool valid() const { return !id.empty(); }
+};
+
+struct CDevice {
+  std::string name;
+  bool track = false;  // the track's own controls (volume, pan, sends), not a device
+  std::vector<std::string> params;  // ids in panel order
+};
+
+// One list of the browser on the Push display (groups, devices, presets)
+struct CList {
+  std::string title;
+  std::vector<std::string> items;
+  std::vector<uint32_t> colors;  // optional per item (group colours for the pad picture)
+  int sel = 0;
+};
+
+enum class Slot : uint8_t { Empty, Stopped, Playing, Queued, Recording };
+
+struct CDrumPad {
+  std::string name;
+  uint32_t rgb = 0x555555;  // the pad type's colour (kick red, snare orange, ...); empty pads grey
+  bool empty = true, mute = false;
+};
+
+class Model {
+ public:
+  virtual ~Model() = default;
+
+  // ---- tracks
+  virtual std::vector<CTrack> tracks() = 0;
+  virtual int selectedTrack() = 0;   // index into tracks(), -1 none
+  virtual void selectTrack(int i) = 0;
+  virtual void setArm(int i, bool on) = 0;
+  virtual void setMute(int i, bool on) = 0;
+  virtual void setSolo(int i, bool on) = 0;
+  virtual void newTrack() {}                 // New: an instrument track after the selected one (inside its group)
+
+  // ---- parameters (one id space with MIDI learn and automation)
+  virtual CParam param(const std::string& id) = 0;
+  virtual void setParam(const std::string& id, double norm) = 0;
+  virtual void gestureEnd(const std::string& id) {}   // a turn ended: one undo step per gesture
+  virtual std::vector<CDevice> devices(int track) = 0;
+
+  // ---- notes played live (the engine's live queue; recorded when recording)
+  virtual void note(int track, bool on, int pitch, float vel) = 0;
+  virtual void pressure(int track, int pitch, float v) {}   // pitch -1 = the whole channel
+  virtual void bend(int track, float v) {}                  // -1..1
+  virtual void cc(int track, int num, float v) {}           // 0..1 (mod wheel = 1)
+  virtual void allNotesOff() {}
+
+  // ---- key of the song (pads in key)
+  virtual int keyRoot() = 0;                       // 0 = C
+  virtual std::string scaleName() = 0;             // "major"
+  virtual std::vector<int> scale() = 0;            // semitones from the root
+  virtual std::vector<std::string> scaleNames() = 0;
+  virtual void setKey(int root, const std::string& scale) = 0;
+
+  // ---- transport
+  virtual bool playing() = 0;
+  virtual bool recording() { return false; }
+  virtual void play() = 0;
+  virtual void stop() = 0;
+  virtual void record() {}
+  virtual double beat() = 0;            // the song position heard now
+  virtual void setBeat(double b) {}     // move the song position
+  virtual double bpm() = 0;
+  virtual void setBpm(double b) = 0;
+  virtual bool metronome() { return false; }
+  virtual void setMetronome(bool on) {}
+  virtual bool loop() { return false; }
+  virtual void setLoop(bool on) {}
+  virtual void undo() {}
+  virtual void redo() {}
+  virtual void duplicate() {}
+  virtual void deleteSel() {}
+  virtual void quantize() {}
+
+  // ---- levels (Mixer mode on the pads, master meter); dB, -inf = silence
+  virtual float levelDb(int track) { return -120; }
+  virtual float masterDb() { return -120; }
+  virtual bool mixerOpen() { return false; }
+  virtual void openMixer(bool open) {}
+
+  // ---- drum kits
+  virtual std::vector<CDrumPad> drumPads(int track) { return {}; }
+
+  // ---- clip launcher (Session mode): track column x scene row
+  virtual int scenes() { return 0; }
+  virtual Slot slot(int track, int scene) { return Slot::Empty; }
+  virtual uint32_t slotColor(int track, int scene) { return 0; }
+  virtual void launch(int track, int scene) {}
+  virtual void launchScene(int scene) {}
+  virtual void stopTrack(int track) {}
+
+  // ---- browser on the Push display: kind 0 instruments, 1 effects, 2 presets of the focused device
+  // level 0 groups, 1 devices of the group, 2 presets of the device
+  virtual CList browse(int kind, int level, const std::vector<int>& path) { return {}; }
+  virtual void browseAdd(int kind, const std::vector<int>& path) {}   // Select: add/apply (new track for Add Track)
+
+  // ---- where the Push works (the blue focus box): kind "track", "device", "tracks" (a bank of 8), "browser", "mixer"
+  virtual void focus(const std::string& kind, int first, int count, int device) {}
+};
+
+// No song open (the start screen, the gallery): controllers light up and show the app, pads stay quiet.
+class EmptyModel : public Model {
+ public:
+  std::vector<CTrack> tracks() override { return {}; }
+  int selectedTrack() override { return -1; }
+  void selectTrack(int) override {}
+  void setArm(int, bool) override {}
+  void setMute(int, bool) override {}
+  void setSolo(int, bool) override {}
+  CParam param(const std::string&) override { return {}; }
+  void setParam(const std::string&, double) override {}
+  std::vector<CDevice> devices(int) override { return {}; }
+  void note(int, bool, int, float) override {}
+  int keyRoot() override { return 0; }
+  std::string scaleName() override { return "major"; }
+  std::vector<int> scale() override { return {0, 2, 4, 5, 7, 9, 11}; }
+  std::vector<std::string> scaleNames() override { return {"major"}; }
+  void setKey(int, const std::string&) override {}
+  bool playing() override { return false; }
+  void play() override {}
+  void stop() override {}
+  double beat() override { return 0; }
+  double bpm() override { return 120; }
+  void setBpm(double) override {}
+};
+
+}  // namespace fn::ctl

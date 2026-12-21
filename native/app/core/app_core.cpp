@@ -126,6 +126,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     };
     fFrame->cmds.add(std::move(s));
   }
+  // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
+  fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
+  fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     fG.files->setText("Opened 1 file: " + p);
@@ -332,6 +335,7 @@ bool AppCore::openSong(const std::string& p) {
     fUi.notify("This song " + err, 3);
     return false;
   }
+  fCtl->hub().appChanged();  // the Push shows the new song's tracks
   return true;
 }
 

@@ -62,6 +62,8 @@ Open after stage 0: Ilja to skim the switch list (toggle rows: keep or drop) and
 Stage 14 app frame (native/app/frame/, docs/native-ui/app-frame.md): AppFrame owned by AppCore = Prefs, Registry (ONE command list: menus, palette Cmd/Ctrl+K,
 shortcuts), Settings as data (settings_schema.cpp: add a row, read Prefs::get), start screen, About, history, Time Machine, Notices gate, Updater logic (IO injected), PerfRecorder + Benchmark,
 CrashGuard, Session. Check: build/fortuan_native_frame_test --out DIR (ctest `frame`). Gallery tests build AppCore(host, n, false).
+Stage 12 controllers (native/app/ctl/, docs/native-ui/controllers.md): Hub over MidiSystem (Core MIDI / WinMM / VirtualMidi), ctl::Model is the
+app side, Push1 paints wanted state and sends diffs, pulses stepped on the frame clock (no MIDI clock). Check: build/fortuan_native_ctl_test --out DIR.
 
 Stage 6 arrangement (native/app/song/, native/app/arrange/, docs/native-ui/arrangement.md): Song (fm value + typed copy, .421 audio -> WAV),
 Engine (SimEngine | thal_engine.cpp = libthalamus in-process, FN_ENGINE), ArrangeScreen (top bar, map, headers, ruler, timeline).

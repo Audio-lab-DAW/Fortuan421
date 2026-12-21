@@ -1,0 +1,33 @@
+// Fortuan Native (task NUI stage 12): the controllers in the app. Owns the hub (on the platform's MIDI), ties its wakes to
+// the window's frame clock, registers the commands (MIDI learn, stop all controllers, Controllers window, Push window,
+// pad pressure) and keeps the Push in step with Settings. AppCore makes one; the song layer gives the ctl::Model.
+#pragma once
+#include <memory>
+
+#include "ctl/hub.h"
+
+namespace fn::frame { class AppFrame; }
+namespace fn::ui { class Window; class View; }
+
+namespace fn::ctl {
+
+class Controllers {
+ public:
+  // midi = makePlatformMidi() in the apps, a VirtualMidi in tests, nullptr = none
+  Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::unique_ptr<MidiSystem> midi);
+  ~Controllers();
+  Hub& hub() { return *fHub; }
+  ui::View* openWindow();      // the Controllers window (devices on/off, mappings)
+  ui::View* openPush();        // the Push window
+  std::string learnTarget;     // the parameter MIDI learn binds (the last knob the user touched)
+
+ private:
+  class Clock;
+  frame::AppFrame& fFr;
+  ui::Window& fWin;
+  std::unique_ptr<Clock> fClock;
+  std::unique_ptr<Hub> fHub;
+  int fObs = 0;
+};
+
+}  // namespace fn::ctl

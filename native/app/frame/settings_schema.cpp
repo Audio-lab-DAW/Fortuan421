@@ -72,7 +72,12 @@ std::vector<SettingTab> build() {
   t.push_back({"midi", "Record and MIDI", {
     T("midi.armSwitch", "Switch to Recording when I arm", false),
     T("midi.push1", "Use a Push 1 when it is connected", true, "", "ableton controller"),
-    T("midi.pushSleep", "Push sleeps after 5 minutes of quiet", true),
+    C("midi.padBrightness", "Push pads brightness", "high", {"low|Low", "medium|Medium", "high|High"},
+      "Played pads and Chord Match shades keep their own brightness"),
+    C("midi.pushHold", "Push hold time (Repeat, Scales, Quantize)", "180", {"100|100 ms", "140|140 ms", "180|180 ms", "250|250 ms", "350|350 ms"},
+      "Shorter than this is a tap; longer shows the button's settings"),
+    A("ctl.mappings", "Controllers and MIDI mappings…", "Turn devices on or off, see what MIDI learn bound"),
+    A("view.push", "Push window…", "What the Push 1 shows, and click its pads and buttons"),
     C("midi.recQuantize", "Quantize while recording", "off", {"off|Off", "1/16|1/16", "1/8|1/8", "1/4|1/4"}),
     N("midi.preroll", "Count-in", 1, 0, 4, 1, " bars"),
     T("midi.metronomeRec", "Metronome while recording", true),

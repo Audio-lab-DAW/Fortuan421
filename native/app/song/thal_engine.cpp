@@ -105,6 +105,14 @@ class ThalEngine : public Engine {
   void playIn(double beat, double inMs) override { lastCountInMs = inMs; post([beat, inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); fLastHeard = -1; }
   void stop() override { post([] { thal::stop(); }); }
   void setLoop(bool on, double a, double b) override { post([on, a, b] { thal::loop(on && b > a, a, b); }); }
+  void live(const std::string& id, const char* kind, int p, double v) override {
+    std::string q;  // a track id is plain text (letters, digits, '-', '_'); quotes and backslashes are dropped
+    for (char c : id) if (c != '"' && c != '\\') q += c;
+    char b[64];
+    std::snprintf(b, sizeof b, "\",\"p\":%d,\"v\":%.4f}", p, v);
+    std::string cmd = std::string("{\"cmd\":\"live\",\"n\":\"") + q + "\",\"t\":\"" + kind + b;
+    post([cmd] { thal::command(cmd); });
+  }
   bool playing() const override { return thal::position().playing; }
   double beat(double now) override {
     thal::Position p = thal::position();

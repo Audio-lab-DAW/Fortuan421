@@ -1,0 +1,435 @@
+// Fortuan Native (task NUI stage 12): headless checks of the controllers: the hub on a virtual MIDI system, generic MIDI and
+// MIDI learn, and the Push 1 profile byte for byte (hello, screen lines, pads, buttons, modes, hold menus, arpeggiator,
+// browser, pressure, stepped pulses, brightness, goodbye), plus a picture of the app's Push window.
+//   fortuan_native_ctl_test --out DIR      (exit code 0 = every check passed)
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <map>
+#include <set>
+#include <string>
+
+#include "core/text.h"
+#include "core/ui/view.h"
+#include "ctl/hub.h"
+#include "ctl/push1.h"
+#include "ctl/push_view.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "platform/fontmgr.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using namespace fn::ctl;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+
+// ---- a made-up song: 10 tracks (one drum kit), devices with 12 params, 4 scenes of clips
+struct Fake : Model {
+  std::vector<CTrack> ts;
+  int sel = 0;
+  std::map<std::string, double> vals;
+  struct N { int t; bool on; int p; float v; };
+  std::vector<N> notes;
+  std::vector<std::pair<int, float>> press;
+  bool play_ = false, metro = false, mixer = false;
+  double beat_ = 0, bpm_ = 120;
+  int root = 0;
+  std::string sc = "major";
+  std::vector<std::pair<int, int>> launched;
+  std::vector<std::vector<int>> added;
+  int addedKind = -1;
+  float lv[10] = {-60, -30, -12, -3, -120, -120, -120, -120, -120, -120};
+
+  Fake() {
+    for (int i = 0; i < 10; i++) {
+      CTrack t;
+      t.id = "t" + std::to_string(i);
+      t.name = i == 1 ? "Drums" : "Synth " + std::to_string(i);
+      t.rgb = i == 0 ? 0x3d8bff : i == 1 ? 0xff5a3c : 0x40d070;
+      t.inst = true;
+      t.drum = i == 1;
+      ts.push_back(t);
+    }
+  }
+  std::vector<CTrack> tracks() override { return ts; }
+  int selectedTrack() override { return sel; }
+  void selectTrack(int i) override { sel = i; }
+  void setArm(int i, bool on) override { ts[i].arm = on; }
+  void setMute(int i, bool on) override { ts[i].mute = on; }
+  void setSolo(int i, bool on) override { ts[i].solo = on; }
+  CParam param(const std::string& id) override {
+    CParam p;
+    p.id = id;
+    const auto c = id.find(':');
+    p.name = id.rfind("hd:", 0) == 0 ? "Volume" : id.rfind("hp:", 0) == 0 ? "Pan" : id.substr(id.rfind(':') + 1);
+    (void)c;
+    p.norm = vals.count(id) ? vals[id] : (id.rfind("hp:", 0) == 0 ? .5 : .25);
+    p.bipolar = id.rfind("hp:", 0) == 0;
+    char b[32];
+    std::snprintf(b, sizeof b, "%.0f %%", p.norm * 100);
+    p.text = b;
+    return p;
+  }
+  void setParam(const std::string& id, double n) override { vals[id] = n; }
+  std::vector<CDevice> devices(int t) override {
+    CDevice tr{"Track", true, {"hd:" + ts[t].id, "hp:" + ts[t].id}};
+    CDevice d{"Pulsar", false, {}};
+    static const char* names[] = {"Cutoff", "Reso", "Drive", "Attack", "Decay", "Sustain", "Release", "Mix", "Width", "Tone", "Glide", "Spread"};
+    for (auto* n : names) d.params.push_back("fx:" + ts[t].id + ":0:" + n);
+    return {tr, d};
+  }
+  void note(int t, bool on, int p, float v) override { notes.push_back({t, on, p, v}); }
+  void pressure(int t, int p, float v) override { press.push_back({p, v}); }
+  int keyRoot() override { return root; }
+  std::string scaleName() override { return sc; }
+  std::vector<int> scale() override { return {0, 2, 4, 5, 7, 9, 11}; }
+  std::vector<std::string> scaleNames() override { return {"major", "minor", "dorian"}; }
+  void setKey(int r, const std::string& s) override { root = r; sc = s; }
+  bool playing() override { return play_; }
+  void play() override { play_ = true; }
+  void stop() override { play_ = false; }
+  double beat() override { return beat_; }
+  void setBeat(double b) override { beat_ = b; }
+  double bpm() override { return bpm_; }
+  void setBpm(double b) override { bpm_ = b; }
+  bool metronome() override { return metro; }
+  void setMetronome(bool on) override { metro = on; }
+  float levelDb(int t) override { return lv[t]; }
+  float masterDb() override { return -6; }
+  bool mixerOpen() override { return mixer; }
+  void openMixer(bool o) override { mixer = o; }
+  std::vector<CDrumPad> drumPads(int t) override {
+    std::vector<CDrumPad> r(16);
+    r[0] = {"Kick", 0xff3030, false, false};
+    r[1] = {"Snare", 0xff9a30, false, false};
+    r[2] = {"Hat", 0x40e060, false, false};
+    return r;
+  }
+  int scenes() override { return 4; }
+  Slot slot(int t, int s) override { return t == 0 && s == 0 ? Slot::Playing : t < 3 && s < 2 ? Slot::Stopped : Slot::Empty; }
+  void launch(int t, int s) override { launched.push_back({t, s}); }
+  CList browse(int kind, int level, const std::vector<int>& path) override {
+    CList l;
+    if (level == 0) l.items = {"Synths", "Drums", "Keys"};
+    else if (level == 1) l.items = {"Pulsar", "Quasar", "Orbit", "Monolith"};
+    else l.items = {"Default", "Warm pad", "Bright lead"};
+    return l;
+  }
+  void browseAdd(int kind, const std::vector<int>& path) override { addedKind = kind; added.push_back(path); }
+};
+
+std::vector<uint8_t> lineMsg(VirtualMidi& m, int line) {  // the last display line sent for `line`
+  for (auto it = m.sent.rbegin(); it != m.sent.rend(); ++it)
+    if (it->b.size() > 5 && it->b[0] == 0xF0 && (it->b[4] == 0x18 + line || it->b[4] == 0x1C + line)) return it->b;
+  return {};
+}
+int count(VirtualMidi& m, uint8_t status) {
+  int n = 0;
+  for (auto& s : m.sent) n += !s.b.empty() && s.b[0] == status;
+  return n;
+}
+std::string lcd(Push1* p, int l) { return p ? p->lcd()[l] : ""; }
+bool has(const std::string& s, const std::string& k) { return s.find(k) != std::string::npos; }
+
+struct TestHost : Host {
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return "/tmp"; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "ctl-out";
+  for (int i = 1; i + 1 < argc; i++)
+    if (std::string(argv[i]) == "--out") out = argv[i + 1];
+  fs::create_directories(out);
+
+  Fake model;
+  double now = 100;
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& m = *vm;
+  m.plug({"in:iac", "IAC Driver Bus 1", "Apple Inc.", true, false}, {"out:iac", "IAC Driver Bus 1", "Apple Inc.", false, false});
+  m.plug({"in:user", "Ableton Push User Port", "Ableton", true, false}, {"out:user", "Ableton Push User Port", "Ableton", false, false});
+  Hub hub(std::move(vm), model, nullptr, [&] { return now; });
+  double asked = -1;
+  hub.wakeAt = [&](double t) { asked = t; };
+  auto advance = [&](double dt) {  // the frame clock: run every wake that comes due
+    const double end = now + dt;
+    for (int guard = 0; guard < 10000; guard++) {
+      const double due = hub.nextDue();
+      if (due < 0 || due > end) break;
+      now = std::max(now, due);
+      hub.tick();
+    }
+    now = end;
+  };
+
+  check(hub.devices().size() == 2, "two devices found (input + output paired by name)");
+  check(!hub.find("IAC Driver Bus 1")->on, "a virtual port (IAC) is never turned on by itself");
+  check(hub.find("Ableton Push User Port")->on && !hub.push(), "the Push's User Port is generic MIDI, not the Push profile");
+  check(isPush1("Ableton Push Live Port") && isPush1("Ableton Push") && !isPush1("Ableton Push 2") && !isPush1("MIDIIN2 (Ableton Push)"),
+        "Push 1 names: Live Port yes; Push 2, User Port, MIDIIN2 no");
+
+  // ---- plug a Push 1: hello, screen, pads, buttons
+  m.plug({"in:p1", "Ableton Push Live Port", "Ableton", true, false}, {"out:p1", "Ableton Push Live Port", "Ableton", false, false});
+  Push1* p = hub.push();
+  check(p != nullptr, "the Push 1 turns on by itself when plugged in");
+  if (!p) return 1;
+  bool live = false;
+  for (auto& s : m.sent) live |= s.b.size() == 9 && s.b[4] == 0x62 && s.b[6] == 1;
+  check(live, "hello: Live mode SysEx (F0 47 7F 15 62 00 01 00 F7)");
+  check(m.sent.size() > 60 && count(m, 0x90) == 64, "all 64 pad colours sent once (" + std::to_string(count(m, 0x90)) + ")");
+  check(lineMsg(m, 0).size() == 77 && lineMsg(m, 0)[5] == 0 && lineMsg(m, 0)[6] == 69, "a display line = 8 head bytes + 68 chars + F7");
+  check(has(lcd(p, 0), "Cutoff") && has(lcd(p, 3), "Pulsar") && has(lcd(p, 3), "Bank 1/2"),
+        "device page: names line 1, where-you-are line 4 (" + lcd(p, 3).substr(0, 40) + ")");
+  check(lcd(p, 0).substr(9, 4) == "Reso" && lcd(p, 0).substr(17, 5) == "Drive", "cells at columns 0, 9, 17 (8 chars each)");
+  check(lcd(p, 2).find('\x05') != std::string::npos && lcd(p, 2).find('\x06') != std::string::npos, "bars use the Push glyphs 5 / 6");
+  size_t before = m.sent.size();
+  hub.appChanged();
+  check(m.sent.size() == before, "nothing changed: nothing is sent again");
+
+  // ---- Note mode pads
+  check(p->padPitch(0, 0) == 36 && p->padPitch(1, 0) == 38 && p->padPitch(0, 1) == 41, "in key, fourths: C2 bottom left, D next, F above");
+  check(p->pad(0) == p1::colorOf(0x3d8bff) && p->pad(1) == p1::kWhite, "root pads in the track colour, key notes white");
+  m.sent.clear();
+  m.inject("in:p1", {0x90, 36, 100});
+  check(!model.notes.empty() && model.notes.back().on && model.notes.back().p == 36 && model.notes.back().t == 0,
+        "pad press plays C2 on the selected instrument track");
+  check(p->pad(0) == p1::kPadGreen, "a held pad lights green");
+  m.inject("in:p1", {0xA0, 36, 90});
+  check(!model.press.empty() && model.press.back().first == 36 && std::fabs(model.press.back().second - 90 / 127.f) < 1e-3,
+        "pad pressure goes to the note's pressure");
+  m.inject("in:p1", {0x80, 36, 0});
+  check(!model.notes.back().on && model.notes.back().p == 36, "release: note off");
+  m.inject("in:p1", {0xB0, p1::OctUp, 127});
+  m.inject("in:p1", {0xB0, p1::OctUp, 0});
+  check(p->padPitch(0, 0) == 48, "Octave up: the bottom-left pad is C3");
+  m.inject("in:p1", {0xB0, p1::OctDn, 127});
+
+  // ---- knobs: device params, touch read-out, one undo step per turn
+  m.inject("in:p1", {0x90, 0, 127});  // touch knob 1
+  check(has(lcd(p, 0), "CUTOFF"), "touching a knob writes its name in capitals");
+  m.inject("in:p1", {0xB0, 71, 10});
+  check(model.vals.count("fx:t0:0:Cutoff") && model.vals["fx:t0:0:Cutoff"] > .25, "knob 1 turns Cutoff up");
+  m.inject("in:p1", {0xB0, 71, 120});  // -8
+  m.inject("in:p1", {0x80, 0, 0});
+  check(!has(lcd(p, 0), "CUTOFF"), "let go: normal name again");
+  m.inject("in:p1", {0xB0, p1::PgR, 127});
+  check(has(lcd(p, 0), "Width") && has(lcd(p, 3), "Bank 2/2"), "> pages to the next bank of 8");
+  m.inject("in:p1", {0xB0, p1::PgL, 127});
+  m.inject("in:p1", {0xB0, p1::Tempo, 2});
+  check(model.beat_ == 2, "tempo knob = song position, a beat per click");
+  m.inject("in:p1", {0xB0, p1::Shift, 127});
+  m.inject("in:p1", {0xB0, p1::Tempo, 3});
+  m.inject("in:p1", {0xB0, p1::Shift, 0});
+  check(model.bpm_ == 123, "Shift + tempo knob = tempo");
+
+  // ---- Scales: tap vs hold
+  m.inject("in:p1", {0xB0, p1::Scales, 127});
+  check(p->page() == Push1::Page::Scales, "Scales press shows the Scales page at once");
+  now += 0.05;
+  m.inject("in:p1", {0xB0, p1::Scales, 0});
+  check(p->page() == Push1::Page::Scales && has(lcd(p, 0), "Root"), "a tap keeps it");
+  m.inject("in:p1", {0xB0, 71, 1}); m.inject("in:p1", {0xB0, 71, 1}); m.inject("in:p1", {0xB0, 71, 1});
+  check(model.root == 1 && has(lcd(p, 1), "C#"), "knob 1 on Scales changes the root (3 clicks a step)");
+  m.inject("in:p1", {0xB0, p1::Scales, 127});
+  now += 0.05;
+  m.inject("in:p1", {0xB0, p1::Scales, 0});
+  check(p->page() == Push1::Page::Device, "second tap: Scales page off");
+  model.root = 0;
+  m.inject("in:p1", {0xB0, p1::Repeat, 127});
+  advance(0.3);
+  check(p->page() == Push1::Page::Hold && !p->arp().on && has(lcd(p, 0), "Style"),
+        "holding Repeat shows its settings and does not switch it on");
+  m.inject("in:p1", {0xB0, p1::Repeat, 0});
+  check(p->page() == Push1::Page::Device && !p->arp().on, "let go: back, still off");
+
+  // ---- Repeat = arpeggiator, stepped on the clock (no MIDI clock)
+  m.inject("in:p1", {0xB0, p1::Repeat, 127});
+  m.inject("in:p1", {0xB0, p1::Repeat, 0});
+  check(p->arp().on && p->page() == Push1::Page::Repeat, "Repeat tap: arpeggiator on, its page shows");
+  check(p->button(p1::RateHi - 4) == p1::kGreen, "rate column lights the rate (1/16)");
+  model.notes.clear();
+  m.inject("in:p1", {0x90, 36, 100});
+  m.inject("in:p1", {0x90, 38, 100});  // C and E held (in key: pad 2 = E)
+  advance(1.0);  // 120 bpm, 1/16 = 0.125 s: 8 steps
+  int ons = 0;
+  for (auto& n : model.notes) ons += n.on;
+  check(ons >= 7 && ons <= 9, "held notes arpeggiate: " + std::to_string(ons) + " notes in a second at 1/16, 120 bpm");
+  m.inject("in:p1", {0x80, 36, 0});
+  m.inject("in:p1", {0x80, 38, 0});
+  advance(0.3);
+  bool allOff = true;
+  {
+    std::map<int, int> on;
+    for (auto& n : model.notes) on[n.p] += n.on ? 1 : -1;
+    for (auto& [k, v] : on) allOff &= v == 0;
+  }
+  check(allOff, "pads let go: the arp stops, every note it started ends");
+  m.inject("in:p1", {0xB0, p1::Repeat, 127});
+  m.inject("in:p1", {0xB0, p1::Repeat, 0});
+  check(!p->arp().on, "Repeat tap on its page: off");
+
+  // ---- Volume = Mixer mode: pad meters, master meter
+  m.inject("in:p1", {0xB0, p1::Volume, 127});
+  advance(0.1);
+  check(p->mode() == Push1::Mode::Mixer && model.mixer, "Volume: Mixer opens, pads show the Mixer");
+  check(p->pad(0) == p1::colorOf(0x3d8bff), "column bottom = the track colour");
+  check(p->pad(8 + 3) == p1::kPadGreen && p->pad(7 * 8 + 3) == 0 && p->pad(6 * 8 + 3) == p1::kPadOrange,
+        "track at -3 dB: greens and orange lit, red off");
+  check(p->pad(8 + 4) == 0, "silent track: column dark");
+  check(p->button(p1::RateLo) == p1::kGreen && p->button(p1::RateHi) == 0, "master meter on the rate column (-6 dB)");
+  check(has(lcd(p, 3), "Mixer") && has(lcd(p, 1), "25 %"), "screen: names, volumes, bars, 'Mixer'");
+  m.inject("in:p1", {0xB0, p1::Volume, 127});
+  check(p->mode() == Push1::Mode::Note && !model.mixer, "Volume again: Mixer closes, back to the device");
+
+  // ---- lower row: arm / mute / solo
+  m.inject("in:p1", {0xB0, p1::Row2 + 2, 127});
+  check(model.ts[2].arm && p->button(p1::Row2 + 2) == p1::kPadRed, "lower row arms the track (red)");
+  m.inject("in:p1", {0xB0, p1::Mute, 127});
+  m.inject("in:p1", {0xB0, p1::Row2 + 3, 127});
+  check(model.ts[3].mute, "Mute + lower row mutes");
+  m.inject("in:p1", {0xB0, p1::Mute, 127});
+  m.inject("in:p1", {0xB0, p1::Row2 + 2, 127});
+
+  // ---- drum kit: the kit's pad colours, pads play 36..
+  m.inject("in:p1", {0xB0, p1::Row1 + 1, 127});
+  check(model.sel == 1 && p->mode() == Push1::Mode::Drum, "upper row selects the drum kit: Drum mode");
+  check(p->pad(1) == p1::colorOf(0xff9a30) && p->pad(0) == p1::shade(p1::colorOf(0xff3030), -1) && p->pad(3) == 0,
+        "kit pads in their type colours (selected pale, empty dark)");
+  model.notes.clear();
+  m.inject("in:p1", {0x90, 37, 90});
+  check(!model.notes.empty() && model.notes.back().p == 37 && model.notes.back().t == 1, "drum pad 2 plays note 37 on the kit");
+  check(p->pad(1) == p1::kWhite, "a hit drum pad lights white");
+  m.inject("in:p1", {0x80, 37, 0});
+  m.inject("in:p1", {0xB0, p1::Row1, 127});
+
+  // ---- Session: clips, pulses stepped here
+  m.inject("in:p1", {0xB0, p1::Session, 127});
+  check(p->mode() == Push1::Mode::Session, "Session mode");
+  std::set<int> shades;
+  for (int i = 0; i < 6; i++) { advance(0.15); shades.insert(p->pad(7 * 8)); }
+  check(shades.size() >= 2, "a playing clip pulses (stepped by the app, " + std::to_string(shades.size()) + " shades)");
+  check(p->pad(7 * 8 + 1) == p1::colorOf(0xff5a3c) && p->pad(5 * 8) == 0, "stopped clip = track colour, empty slot dark");
+  m.inject("in:p1", {0x90, 36 + 6 * 8 + 2, 100});
+  check(!model.launched.empty() && model.launched.back() == std::make_pair(2, 1), "a pad launches its clip");
+  m.inject("in:p1", {0xB0, p1::Note, 127});
+
+  // ---- browser on the display: Add Track lists, knobs move, Select adds + flash
+  m.inject("in:p1", {0xB0, p1::AddTrack, 127});
+  check(p->page() == Push1::Page::Browser && has(lcd(p, 0), "Select: add") && has(lcd(p, 1), "Synths"),
+        "Add Track: the browser on the display");
+  for (int i = 0; i < 4; i++) m.inject("in:p1", {0xB0, 73, 1});  // knob 3: device list, 4 clicks a step
+  check(has(lcd(p, 1), "Quasar"), "knob 3 moves the instrument list");
+  m.inject("in:p1", {0xB0, p1::Select, 127});
+  check(model.addedKind == 3 && !model.added.empty() && model.added.back()[1] == 1, "Select adds the picked instrument as a new track");
+  check(p->pad(40) == p1::kWhite, "all pads flash white");
+  advance(1.0);
+  {
+    int white = 0;
+    for (int i = 0; i < 64; i++) white += p->pad(i) == p1::kWhite;
+    check(white < 64 && p->pad(0) == p1::colorOf(0x3d8bff) && p->page() == Push1::Page::Device, "flash fades, browser closed");
+  }
+
+  // ---- metronome glow stepped on the beat
+  m.inject("in:p1", {0xB0, p1::Metro, 127});
+  std::set<int> mv;
+  for (int i = 0; i < 10; i++) { advance(0.1); mv.insert(p->button(p1::Metro)); }
+  check(model.metro && mv.size() >= 2, "metronome on: its light glows each beat (stepped)");
+  m.inject("in:p1", {0xB0, p1::Metro, 127});
+
+  // ---- Play: double press goes back
+  model.beat_ = 8;
+  m.inject("in:p1", {0xB0, p1::Play, 127});
+  check(model.play_, "Play plays");
+  model.beat_ = 12;
+  now += 0.2;
+  m.inject("in:p1", {0xB0, p1::Play, 127});
+  check(!model.play_ && model.beat_ == 8, "double Play: stop and back to where it started");
+  now += 1;
+
+  // ---- Pads brightness: ordinary colours dim, played pads keep their shade
+  {
+    auto o = p->opts();
+    o.bright = 0;
+    p->setOpts(o);
+    check(p->pad(1) == p1::shade(p1::kWhite, 2), "brightness low: key notes dimmer");
+    m.inject("in:p1", {0x90, 37, 100});
+    check(p->pad(1) == p1::kPadGreen, "a held pad stays full green (raw shade)");
+    m.inject("in:p1", {0x80, 37, 0});
+    o.bright = 2;
+    p->setOpts(o);
+  }
+
+  // ---- generic keyboard + MIDI learn
+  m.plug({"in:kb", "Keystation 49 MIDI In", "M-Audio", true, false}, {});
+  check(hub.find("Keystation 49") && hub.find("Keystation 49")->on, "a keyboard turns on by itself (generic)");
+  model.notes.clear();
+  m.inject("in:kb", {0x90, 60, 64});
+  check(!model.notes.empty() && model.notes.back().p == 60, "keyboard keys play the selected track");
+  hub.learn("fx:t0:0:Drive");
+  m.inject("in:kb", {0xB0, 21, 5});
+  check(hub.maps().size() == 1 && hub.learning().empty(), "MIDI learn: the next control moved is bound");
+  m.inject("in:kb", {0xB0, 21, 127});
+  check(std::fabs(model.vals["fx:t0:0:Drive"] - 1.0) < 1e-6, "the learned knob moves Drive");
+
+  // ---- the app's Push window: a picture, a click on a pad plays
+  {
+    TestHost host;
+    TextKit text(host.fm);
+    ui::Window win(host, text);
+    auto root = std::make_unique<ui::View>();
+    root->padding(20);
+    PushView* pv = root->add<PushView>(hub);
+    win.setRoot(std::move(root));
+    const int W = 760, H = 552;
+    auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+    m.inject("in:p1", {0x90, 36 + 9, 100});  // hold a pad, so the picture shows a played pad
+    win.draw(surf->getCanvas(), W, H, 1, now, true);
+    sk_sp<SkImage> img = surf->makeImageSnapshot();
+    SkFILEWStream f((out + "/push-window.png").c_str());
+    SkPixmap pm;
+    check(img->peekPixels(&pm) && SkPngEncoder::Encode(&f, pm, {}), "the Push window is drawn (push-window.png)");
+    m.inject("in:p1", {0x80, 36 + 9, 0});
+    model.notes.clear();
+    PointerEvent d;
+    d.kind = PointerEvent::Down;
+    d.x = 20 + 132 + 5;   // pad (0, 0): bottom-left
+    d.y = 20 + 150 + 7 * 44 + 5;
+    win.pointer(d);
+    d.kind = PointerEvent::Up;
+    win.pointer(d);
+    check(model.notes.size() == 2 && model.notes[0].p == 36 && model.notes[0].on && !model.notes[1].on,
+          "clicking a pad in the Push window plays it like the hardware");
+    (void)pv;
+  }
+
+  // ---- unplug: goodbye
+  m.sent.clear();
+  hub.setOn("Ableton Push Live Port", false);
+  check(lineMsg(m, 0).size() == 8 && lineMsg(m, 0)[4] == 0x1C, "switched off: the display is cleared");
+  int dark = 0;
+  for (auto& s : m.sent) dark += s.b.size() == 3 && s.b[0] == 0x90 && s.b[2] == 0;
+  check(dark == 64 && !hub.push(), "every pad dark, profile gone");
+  check(asked >= 0, "the hub asked the frame clock for wakes (no timers of its own)");
+
+  std::printf("%s: %d failed\n", gFails ? "FAILED" : "all passed", gFails);
+  return gFails ? 1 : 0;
+}

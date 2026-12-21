@@ -1,0 +1,188 @@
+// Fortuan Native (task NUI stage 12): the app's Push window (see push_view.h).
+#include "ctl/push_view.h"
+
+#include "core/ui/widgets.h"
+#include "ctl/hub.h"
+#include "ctl/push1.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkFont.h"
+#include "include/core/SkPath.h"
+#include "include/core/SkRRect.h"
+
+namespace fn::ctl {
+
+namespace {
+constexpr float kW = 720, kH = 512;
+constexpr float kLcdX = 12, kLcdY = 12, kLcdW = 696, kLineH = 19;
+constexpr float kPadX = 132, kPadY = 150, kPad = 52, kPadH = 38, kGap = 6;
+constexpr float kRowY1 = 104, kRowY2 = 126, kRowH = 16;
+constexpr float kRateX = kPadX + 8 * kPad + 7 * kGap + 12;  // 602
+constexpr float kLeftX = 12, kLeftW = 108, kKeyH = 28;
+constexpr float kRightX = kRateX + 52 + 8;
+const int kLeftKeys[] = {p1::Scales, p1::Repeat, p1::Accent, p1::OctUp, p1::OctDn, p1::Note, p1::Session, p1::Shift, p1::Select, p1::Undo};
+const char* kLeftNames[] = {"Scales", "Repeat", "Accent", "Octave +", "Octave -", "Note", "Session", "Shift", "Select", "Undo"};
+const int kRightKeys[] = {p1::Device, p1::Browse, p1::Volume, p1::Pan, p1::Mute, p1::Solo, p1::Metro, p1::Quantize, p1::Rec, p1::Play};
+const char* kRightNames[] = {"Device", "Browse", "Volume", "Pan", "Mute", "Solo", "Metro", "Quant", "Rec", "Play"};
+const char* kRates[] = {"1/4", "1/4t", "1/8", "1/8t", "1/16", "1/16t", "1/32", "1/32t"};
+
+SkColor rgbColor(uint32_t rgb) { return SkColorSetRGB((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
+
+// a single-colour or bi-colour button's light as the Push shows it
+SkColor btnColor(int cc, uint8_t v) {
+  if (v == 0 || v == 255) return SkColorSetRGB(28, 28, 30);
+  const bool bi = (cc >= p1::Row1 && cc < p1::Row1 + 8) || (cc >= p1::RateLo && cc <= p1::RateHi);
+  if (cc >= p1::Row2 && cc < p1::Row2 + 8) return rgbColor(p1::rgbOf(v));
+  if (bi) {
+    static const SkColor base[4] = {SkColorSetRGB(255, 50, 40), SkColorSetRGB(255, 150, 30), SkColorSetRGB(250, 230, 60),
+                                    SkColorSetRGB(70, 230, 90)};
+    const int g = std::min(3, (v - 1) / 6), lvl = (v - 1) % 6;
+    const float k = lvl < 3 ? .35f : 1.f;
+    const SkColor c = base[g];
+    return SkColorSetRGB(SkColorGetR(c) * k, SkColorGetG(c) * k, SkColorGetB(c) * k);
+  }
+  if (v >= 100) return SkColorSetRGB(255, 214, 120);
+  if (v >= 4) return SkColorSetRGB(240, 170, 60);
+  return SkColorSetRGB(96, 70, 30);
+}
+}  // namespace
+
+PushView::PushView(Hub& hub) : fHub(hub) {
+  width(kW).height(kH);
+  hubChanged();
+}
+
+PushView::~PushView() {
+  if (fHooked) fHooked->onPaint = nullptr;
+}
+
+Push1* PushView::push() const { return fHub.push(); }
+
+void PushView::hubChanged() {
+  Push1* p = push();
+  if (p != fHooked) {
+    if (fHooked) fHooked->onPaint = nullptr;
+    fHooked = p;
+    if (p) p->onPaint = [this] { invalidate(); };
+  }
+  invalidate();
+}
+
+void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(SkColorSetRGB(17, 17, 19));
+  c->drawRRect(SkRRect::MakeRectXY(bounds(), 10, 10), p);
+  Push1* ps = push();
+  // the LCD: amber cells on a dark glass, four blocks of 17
+  const SkRect lcd = SkRect::MakeXYWH(kLcdX, kLcdY, kLcdW, kLineH * 4 + 10);
+  p.setColor(SkColorSetRGB(24, 20, 10));
+  c->drawRRect(SkRRect::MakeRectXY(lcd, 4, 4), p);
+  const float cw = kLcdW / 68.f;
+  SkFont f = x.text.mono();
+  f.setSize(13);
+  for (int l = 0; l < 4; l++) {
+    const std::string s = ps ? ps->lcd()[l] : (l == 1 ? std::string("                  No Push 1 connected") : std::string());
+    const float y0 = kLcdY + 5 + l * kLineH;
+    for (int i = 0; i < 68; i++) {
+      const float cx = kLcdX + i * cw;
+      p.setColor(SkColorSetARGB(18, 255, 190, 80));  // the faint LCD cell
+      c->drawRect(SkRect::MakeXYWH(cx + .5f, y0 + 1, cw - 1, kLineH - 2), p);
+      const unsigned char ch = i < (int)s.size() ? (unsigned char)s[i] : ' ';
+      p.setColor(SkColorSetRGB(255, 186, 72));
+      if (ch == (unsigned char)p1::kFullGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, cw - 2, kLineH - 6), p);
+      else if (ch == (unsigned char)p1::kHalfGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, (cw - 2) / 2, kLineH - 6), p);
+      else if (ch == (unsigned char)p1::kEmptyGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + kLineH / 2 - .5f, cw - 2, 1), p);
+      else if (ch == 127) {
+        SkPath t;
+        t.moveTo(cx + 2, y0 + 4).lineTo(cx + cw - 1, y0 + kLineH / 2).lineTo(cx + 2, y0 + kLineH - 4).close();
+        c->drawPath(t, p);
+      } else if (ch == 31) {
+        SkPath t;
+        t.moveTo(cx + 1, y0 + 6).lineTo(cx + cw - 1, y0 + 6).lineTo(cx + cw / 2, y0 + kLineH - 5).close();
+        c->drawPath(t, p);
+      } else if (ch > 32 && ch < 127) {
+        const char str[2] = {(char)ch, 0};
+        c->drawString(str, cx + 1, y0 + kLineH - 5, f, p);
+      }
+    }
+  }
+  SkFont small = x.text.ui();
+  small.setSize(9);
+  auto key = [&](const SkRect& r, int cc, const char* label) {
+    const uint8_t v = ps ? ps->button(cc) : 0;
+    p.setColor(SkColorSetRGB(36, 36, 40));
+    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), p);
+    p.setColor(btnColor(cc, v));
+    if (label) c->drawString(label, r.left() + 4, r.bottom() - 5, small, p);
+    else c->drawRRect(SkRRect::MakeRectXY(r.makeInset(3, 4), 2, 2), p);
+  };
+  for (int i = 0; i < 8; i++) {
+    const float bx = kPadX + i * (kPad + kGap);
+    key(SkRect::MakeXYWH(bx, kRowY1, kPad, kRowH), p1::Row1 + i, nullptr);
+    key(SkRect::MakeXYWH(bx, kRowY2, kPad, kRowH), p1::Row2 + i, nullptr);
+  }
+  // pads: bottom-left = pad 0
+  for (int y = 0; y < 8; y++)
+    for (int xx = 0; xx < 8; xx++) {
+      const SkRect r = SkRect::MakeXYWH(kPadX + xx * (kPad + kGap), kPadY + (7 - y) * (kPadH + kGap), kPad, kPadH);
+      const uint8_t v = ps ? ps->pad(y * 8 + xx) : 0;
+      p.setColor(SkColorSetRGB(40, 40, 44));
+      c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), p);
+      if (v && v != 255) {
+        p.setColor(rgbColor(p1::rgbOf(v)));
+        c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 2), 3, 3), p);
+      }
+    }
+  for (int r = 0; r < 8; r++)
+    key(SkRect::MakeXYWH(kRateX, kPadY + r * (kPadH + kGap) + 8, 46, kPadH - 16), p1::RateHi - r, kRates[r]);
+  for (int i = 0; i < 10; i++) key(SkRect::MakeXYWH(kLeftX, kPadY + i * (kKeyH + 7), kLeftW, kKeyH), kLeftKeys[i], kLeftNames[i]);
+  for (int i = 0; i < 10; i++)
+    key(SkRect::MakeXYWH(kRightX, kPadY + i * (kKeyH + 7), kW - 12 - kRightX, kKeyH), kRightKeys[i], kRightNames[i]);
+}
+
+PushView::Hit PushView::hitAt(SkPoint pt) const {
+  for (int y = 0; y < 8; y++)
+    for (int xx = 0; xx < 8; xx++)
+      if (SkRect::MakeXYWH(kPadX + xx * (kPad + kGap), kPadY + (7 - y) * (kPadH + kGap), kPad, kPadH).contains(pt.x(), pt.y()))
+        return {0, y * 8 + xx};
+  for (int i = 0; i < 8; i++) {
+    const float bx = kPadX + i * (kPad + kGap);
+    if (SkRect::MakeXYWH(bx, kRowY1, kPad, kRowH).contains(pt.x(), pt.y())) return {1, p1::Row1 + i};
+    if (SkRect::MakeXYWH(bx, kRowY2, kPad, kRowH).contains(pt.x(), pt.y())) return {1, p1::Row2 + i};
+  }
+  for (int r = 0; r < 8; r++)
+    if (SkRect::MakeXYWH(kRateX, kPadY + r * (kPadH + kGap), 46, kPadH).contains(pt.x(), pt.y())) return {1, p1::RateHi - r};
+  for (int i = 0; i < 10; i++) {
+    if (SkRect::MakeXYWH(kLeftX, kPadY + i * (kKeyH + 7), kLeftW, kKeyH).contains(pt.x(), pt.y())) return {1, kLeftKeys[i]};
+    if (SkRect::MakeXYWH(kRightX, kPadY + i * (kKeyH + 7), kW - 12 - kRightX, kKeyH).contains(pt.x(), pt.y()))
+      return {1, kRightKeys[i]};
+  }
+  return {};
+}
+
+bool PushView::pointer(const PointerEvent& e, SkPoint local) {
+  Push1* ps = push();
+  if (!ps) return false;
+  if (e.kind == PointerEvent::Down) {
+    fDown = hitAt(local);
+    if (fDown.kind == 0) ps->mirrorPad(fDown.i, true, 100);
+    else if (fDown.kind == 1) ps->mirrorButton(fDown.i, true);
+    return fDown.kind >= 0;
+  }
+  if (e.kind == PointerEvent::Up && fDown.kind >= 0) {
+    if (fDown.kind == 0) ps->mirrorPad(fDown.i, false);
+    else ps->mirrorButton(fDown.i, false);
+    fDown = {};
+    return true;
+  }
+  return fDown.kind >= 0;
+}
+
+ui::View* openPushWindow(ui::Window& w, Hub& hub) {
+  for (ui::View* l : w.layers())
+    if (l->describe() == "Push 1") return l;
+  auto v = std::make_unique<PushView>(hub);
+  return w.openLayer(std::move(v), {40, 60}, false, false);
+}
+
+}  // namespace fn::ctl

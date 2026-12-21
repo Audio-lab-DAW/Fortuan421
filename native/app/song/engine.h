@@ -103,6 +103,8 @@ class Engine {
     (void)tracksJson; (void)dir; done(false, "this engine cannot record");
   }
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
+  // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
+  virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }
 };
 
 std::unique_ptr<Engine> makeSimEngine();
