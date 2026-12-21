@@ -47,6 +47,9 @@ target_include_directories(fn_yoga PUBLIC "${_yoga}")
 if(NOT MSVC AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   target_compile_options(fn_yoga PRIVATE -fno-rtti -w)
 endif()
+if(EMSCRIPTEN)
+  target_compile_options(fn_yoga PRIVATE -fno-exceptions)  # the WASM build links without exception support
+endif()
 
 # ---- resources compiled in: the page's fonts (Inter, JetBrains Mono) and theme files --------------------------
 include(cmake/Embed.cmake)
