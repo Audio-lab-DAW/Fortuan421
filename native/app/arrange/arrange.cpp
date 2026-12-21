@@ -65,6 +65,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fToolBtn->tip = "Scissors: click a clip to cut it (C; Esc = pointer)";
   fArchBtn = bar->add<Button>("Archive", [this] { SkRect r = fArchBtn->winRect(); archiveMenu({r.left(), r.bottom() + 2}); });
   fArchBtn->tip = "Archived tracks and automation";
+  fRecBtn = bar->add<Button>("Auto: Read", [this] { setAutoRec(autoRec == AutoRec::Off ? AutoRec::Touch : autoRec == AutoRec::Touch ? AutoRec::Latch : AutoRec::Off); });
+  fRecBtn->tip = "Automation recording: Read, Touch (writes while you hold a knob), Latch (keeps writing until Stop)";
   fFollowBtn = bar->add<Button>("Follow", [this] { follow = !follow; fFollowBtn->setOn(follow); });
   fFollowBtn->setOn(true);
   fFollowBtn->tip = "The view follows the playhead";
@@ -121,6 +123,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fClipsV->setHidden(true);
   fLive = body->add<LiveView>(this);
   fLive->setHidden(true);
+  fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   char d[64];
   std::snprintf(d, sizeof d, "fortuan-native-%d", (int)std::chrono::steady_clock::now().time_since_epoch().count() % 100000);
   fWorkDir = (std::filesystem::temp_directory_path() / d).string();
@@ -128,6 +131,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
 }
 
 ArrangeScreen::~ArrangeScreen() {
+  for (std::thread& t : fWarpThreads) if (t.joinable()) t.join();  // renders use the engine
   fEngine.reset();
   std::error_code ec;
   std::filesystem::remove_all(fWorkDir, ec);
@@ -221,6 +225,7 @@ void ArrangeScreen::reloadEngine() {
   if (fEngine->loading()) { fReloadAgain = true; wake(); return; }
   std::error_code ec;
   std::filesystem::create_directories(fWorkDir, ec);
+  prepareWarps();
   std::string scene = fSong->sceneJson(48000, fWorkDir + "/audio");
   fStatus->setText(fEngine->name() + ": loading…");
   ++stats.loads;
@@ -329,6 +334,7 @@ bool ArrangeScreen::tick(double now) {
     if (fDockOn) fDock->beatTo(b);
     if (fMode == Mode::Live) fLive->beatTo(b, pl);
     updateLiveValues(b);
+    if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
     // follow, page by page: one full redraw per page instead of a scroll every frame
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
     if (pl && follow && (x > w * 0.92f || x < 0)) {
@@ -338,6 +344,7 @@ bool ArrangeScreen::tick(double now) {
     }
     if (!pl && fWasPlaying) { fPlayBtn->setOn(false); fPlayBtn->setText("▶ Play"); }
   }
+  if (fWarpDone->exchange(0) > 0) reloadEngine();  // a warp render finished: the clip plays from it
   // meters: what the engine measured (30 a second is enough for the eye)
   if (fSong && now - fLastMeterT >= 1 / 30.0) {
     fLastMeterT = now;
@@ -356,7 +363,7 @@ bool ArrangeScreen::tick(double now) {
   fWasPlaying = pl;
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
-  if (pl || fEngine->loading() || meterTail || fReloadAgain) return true;
+  if (pl || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0) return true;
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
 }

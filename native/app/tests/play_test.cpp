@@ -54,9 +54,36 @@ int main(int argc, char** argv) {
   need(known >= (int)s.tracks.size() / 2, "the meters name the song's tracks");
   e->stop();
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  // stage 7b: a warped audio clip is rendered by the engine's warp job (Beats), then plays from that render
+  int warped = 0;
+  double warpMs = 0;
+  for (auto& tr : s.tracks) {
+    for (auto& c : tr.clips) {
+      if (c.midi || warped) continue;
+      std::string id = c.id;
+      if (!s.setWarp(id, true, nullptr, false) || !s.setWarpMode(id, "beats")) continue;
+      int a, b;
+      s.findClip(id, a, b);
+      std::string key, raw = dir + "/w.raw", wav = dir + "/w.wav";
+      std::string job = s.warpJob(s.tracks[a].clips[b], dir + "/audio", raw, key);
+      if (job.empty()) continue;
+      auto w0 = std::chrono::steady_clock::now();
+      std::string r = e->runJob(job);
+      warpMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - w0).count();
+      double secs = std::strtod(key.c_str() + key.rfind(',') + 1, nullptr);
+      auto au = s.audio.find(s.tracks[a].clips[b].buf);
+      bool okw = r.find("\"ok\":true") != std::string::npos && fn::song::Song::warpRawToWav(raw, wav, secs, au != s.audio.end() ? (int)std::lround(au->second.sr) : 48000);
+      need(okw, "the engine renders a warped clip (Beats)");
+      if (!okw) std::fprintf(stderr, "warp job: %s\n%s\n", job.c_str(), r.c_str());
+      s.warpWav[id] = wav;
+      need(s.sceneJson(48000, dir + "/audio").find(wav) != std::string::npos, "the warped clip plays from its render");
+      warped = 1;
+    }
+  }
+  need(warped == 1 || audio == 0, "an audio clip was warped");
   std::printf("{\"ok\":%s,\"why\":\"%s\",\"engine\":\"%s\",\"beat\":%.3f,\"expected\":%.3f,\"meterLines\":%d,\"tracksMetered\":%d,"
-              "\"loudest\":%.4f,\"audioFiles\":%d,\"load\":%s}\n",
-              why.empty() ? "true" : "false", why.c_str(), e->name().c_str(), beat, want, meterLines, known, loudest, audio,
+              "\"loudest\":%.4f,\"audioFiles\":%d,\"warpRenderMs\":%.0f,\"load\":%s}\n",
+              why.empty() ? "true" : "false", why.c_str(), e->name().c_str(), beat, want, meterLines, known, loudest, audio, warpMs,
               res.empty() ? "null" : ("{" + res + "}").c_str());
   e.reset();
   return why.empty() ? 0 : 1;

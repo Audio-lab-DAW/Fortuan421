@@ -7,7 +7,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <condition_variable>
 #include <mutex>
+#include <unordered_map>
 #include <thread>
 
 #include "song/engine.h"
@@ -103,7 +105,26 @@ class ThalEngine : public Engine {
   }
 
  private:
+  std::string runJob(const std::string& job) override {
+    if (job.size() < 2 || job[0] != '{') return "";
+    std::string req = std::to_string(4210000000LL + ++fJobN);  // numbers the app's own lines never use
+    thal::command("{\"req\":" + req + "," + job.substr(1));
+    std::unique_lock<std::mutex> lk(fJobM);
+    fJobCv.wait_for(lk, std::chrono::minutes(10), [&] { return fJobs.count(req) > 0; });
+    std::string r = fJobs[req];
+    fJobs.erase(req);
+    return r;
+  }
+
   void line(const std::string& l) {
+    size_t q = l.find("\"req\":421");
+    if (q != std::string::npos && q < 64) {  // a job's answer
+      size_t a = q + 6, e = l.find_first_not_of("0123456789", a);
+      std::lock_guard<std::mutex> g(fJobM);
+      fJobs[l.substr(a, e - a)] = l;
+      fJobCv.notify_all();
+      return;
+    }
     if (l.rfind("{\"ev\":\"meters\"", 0) != 0) return;
     std::vector<float> t;
     size_t i = arrayAt(l, "\"t\":[");
@@ -133,6 +154,10 @@ class ThalEngine : public Engine {
   std::atomic<bool> fLoading{false};
   bool fOpen = false;
   std::mutex fM;
+  std::mutex fJobM;
+  std::condition_variable fJobCv;
+  std::unordered_map<std::string, std::string> fJobs;
+  std::atomic<int> fJobN{0};
   std::function<void()> fDone;
   std::vector<float> fT;
   std::vector<std::string> fIds;

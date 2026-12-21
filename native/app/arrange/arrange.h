@@ -8,7 +8,9 @@
 // their own small boxes (30 a second), a scroll or zoom redraws the timeline once. Each clip's notes or waveform are
 // recorded once into an SkPicture in beat units and replayed with a matrix, so zooming never rebuilds them.
 #pragma once
+#include <atomic>
 #include <memory>
+#include <thread>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -40,11 +42,30 @@ struct ArrHit {
   std::string clipId;
 };
 
+class ArrangeScreen;
+// the audio clip edit bar (stage 7b): shown while one audio clip is selected
+class ClipBar : public Box {
+ public:
+  explicit ClipBar(ArrangeScreen* s);
+  void sync();  // the selection or the clip changed
+  const std::string& clipId() const { return fId; }
+  NumberField *fGain = nullptr, *fFi = nullptr, *fFo = nullptr;
+  Button *fWarp = nullptr, *fMode = nullptr, *fMute = nullptr;
+
+ private:
+  void fade(double fi, double fo);
+  ArrangeScreen* fS;
+  Label* fName = nullptr;
+  std::string fId, fModeNow;
+  bool fSync = false;
+};
+
 class ArrTimeline;
 class ArrHeaders;
 class ArrRuler;
 class ArrOverview;
 class ArrClock;
+class AutoEditor;
 
 class ArrangeScreen : public View, public ClipsHost {
  public:
@@ -94,7 +115,20 @@ class ArrangeScreen : public View, public ClipsHost {
   void trackMenu(int track, SkPoint at);
   void clipMenu(const std::string& id, SkPoint at);
   void laneMenu(int track, int lane, SkPoint at);
+  void shapeMenu(int track, int lane, const std::string& clipId, int seg, SkPoint at);  // a line's shape (right-click)
+  void openAutoEditor(int track, int lane, const std::string& clipId);                 // the Automation editor window
   void laneRemoveAsk(int track, int lane, SkPoint at);
+  AutoEditor* autoEd = nullptr;
+  // ---- automation recording (stage 7b, the page's Touch / Latch, task TLA). Off: moving an automated knob turns its
+  // lane off (the page's override). Touch: while playing, a held knob writes its lane; on release the line glides back
+  // to the old one. Latch: writing goes on after release, with the last value, until the transport stops.
+  enum class AutoRec { Off, Touch, Latch };
+  AutoRec autoRec = AutoRec::Off;
+  double autoGlideMs = 250;
+  void setAutoRec(AutoRec m);
+  // a knob of a track: key "vol" | "pan", v = lane value 0..1, phase 0 press, 1 move, 2 release
+  void touchParam(int track, const std::string& key, double v, int phase);
+  bool recording() const { return fRec.active; }  // the open Automation editor (null when closed)
   double snapBeat(double b, bool free) const;   // to the Snap grid (free = Shift: no snap)
   double snapStep() const;
   // rows: a track's main row, then its lanes; hidden tracks (in a folded group) take no room
@@ -134,6 +168,8 @@ class ArrangeScreen : public View, public ClipsHost {
   Button* loopButton() const { return fLoopBtn; }
   NumberField* tempoField() const { return fTempo; }
   Button* archiveButton() const { return fArchBtn; }
+  ClipBar* clipBar() const { return fClipBar; }
+  Button* recButton() const { return fRecBtn; }
 
   // ---- stage 11: Clips view, loop dock, Live view, Latency
   enum class Mode { Arrangement, Clips, Live };
@@ -185,6 +221,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrRuler* fRuler = nullptr;
   ArrOverview* fOverview = nullptr;
   ArrClock* fClock = nullptr;
+  ClipBar* fClipBar = nullptr;
   Button *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
   Button *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
   song::Launcher fLaunch;
@@ -199,6 +236,24 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<fm::Value> fClipboard;
   std::vector<int> fClipboardRows;
   void updateLiveValues(double beat);
+  struct Rec {
+    bool active = false, held = false;
+    int track = -1;
+    std::string id;           // pauto id "t:<tid>:<key>"
+    double b0 = 0, last = 0, lastT = -1;
+    std::vector<song::Pt> old, pts;
+  } fRec;
+  void recStep(double beat, bool force = false);
+  void recFinish(double beat);
+  Button* fRecBtn = nullptr;
+  // warp renders (stage 7b): one worker per render, joined when the screen goes
+  void prepareWarps();
+  std::vector<std::thread> fWarpThreads;
+  std::set<std::string> fWarpTried;
+  std::shared_ptr<std::atomic<int>> fWarpDone = std::make_shared<std::atomic<int>>(0), fWarpPending = std::make_shared<std::atomic<int>>(0);
+ public:
+  int warpPending() const { return *fWarpPending; }
+ private:
   void refreshButtons();
   NumberField* fTempo = nullptr;
   Label *fName = nullptr, *fStatus = nullptr;
@@ -238,7 +293,8 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim } fG = G::None;
+  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim, Bend } fG = G::None;
+  int fSegIdx = -1;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fRow0 = 0, fLaneTrack = -1, fLaneIdx = -1, fDotIdx = -1;
@@ -263,6 +319,7 @@ class ArrHeaders : public View {
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
   const std::vector<MeterView*>& meterViews() const { return fMeters; }
   SkRect foldRect(int track) const;
+  SkRect panRect(int track) const;  // the pan arc (a knob: drag it)
   SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕
   void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane), bounds().width(), laneTopV(track, lane) + 20)); }
   int dropIndex = -1;  // where a dragged track would land (drawn as a line), -1 = none
@@ -272,7 +329,8 @@ class ArrHeaders : public View {
   float laneTopV(int track, int lane) const;
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
-  int fDragTrack = -1;
+  int fDragTrack = -1, fPanTrack = -1;
+  double fPanV0 = 0.5;
   SkPoint fP0{0, 0};
   bool fMoved = false;
 };
