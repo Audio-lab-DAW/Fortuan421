@@ -165,3 +165,14 @@ envelope, lane archive, loop drawing, save + reopen, undo to the start. `dragFra
 Stage 7b adds ~25 checks (bend, baked stairs, shape kept in the file, editor apply / cancel / undo, Touch and Latch
 with the header pan, Read override, clip bar, warp job); `fortuan_native_play_test` renders a Beats warp through the
 linked engine and checks the scene plays the render.
+
+## Stage 11: Clips view, loop dock, Live view, Latency (task NUI11)
+
+- Data: `Song::ses` (native/app/song/ses.cpp) = the page's S.ses: scenes `sc`, slots `sl[track][scene]` (normal clips, start 0, len = loop), quantise `q`. Scenes named "Dock N" are the loop dock's loops; the Clips grid leaves them out. Every edit is one undo step; saved in the .421 as the page does.
+- Launcher (native/app/song/launcher.cpp, no drawing): launch / scene / stop / back. A launch is sent at once to the engine with the beat of the next launch point (now / 1 beat / 1, 2, 4 bars): `Engine::launch` = the 'clips' command (switched on the frame, no reload). Slot loops are fed 128 beats at a time. A scene reload (any song edit that reloads the engine) hands every track back to its song clips. MIDI slots only; audio slots wait for the warp/stretch stage.
+- Views (native/app/clips/clips.cpp): `ClipsView` (toolbar + grid: scenes down, tracks across, stop buttons, scene menu, cell menu, loop length), `LoopDock` (left of the song start, lines up with the track rows, one column per dock loop, sweeping line, click = launch / hand back), `LiveView` (one playhead loops a page of 1/2/4/8/16/32 bars, 8 step pads per track, display only, length change waits for the pass end, the engine loop is set without touching the song's loop).
+- Arrange screen: Arrangement / Clips / Live buttons + Dock + Latency in the top bar (arrange_clips.cpp); clip menu: "Copy to the Clips view", "Park in the loop dock". Latency Off / Auto / On: clips are drawn without note or waveform pictures (Auto = Clips or Live view open, or a loop playing); meters are never touched.
+- Drawing cost: progress lines and sweep lines invalidate only their own strip; Clips view full redraw 2.5 ms (CPU raster, 1440x900), a playing frame redraws ~7% of the window (the top bar clock included).
+- Test: `fortuan_native_clips_test` (ctest clips), ~60 checks with real pointer events and a recording engine.
+- Follow-up in the same PR: drag a slot to another scene row (Alt copies), rename scene / clip (small modal text box, `askText`), clip-only play (Play or the first launch in the Clips view silences the MIDI tracks that are not launched; Back to arrangement restores them).
+- Not done (later): drag from the arrangement into the grid / dock (menus do it now); audio slots (need the engine's aclips launch + warp); record into slots; scene tempo; Live pages with their own clip sets and tap-to-fill pads (Push, stage 12); Latency kept in Settings; engine dual path.
