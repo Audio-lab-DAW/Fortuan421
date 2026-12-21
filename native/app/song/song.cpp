@@ -248,8 +248,54 @@ std::vector<Fx> fxOf(const Value& L) {
 }
 }  // namespace
 
+// writes a changed song value as one undo step (or into the newest one after amendNext): changed tracks one by
+// one, every other changed top-level key whole
+void Song::commitRoot(const Value& R, const char* label) {
+  const Value& before = fStore.root();
+  if (R.sameNode(before)) { fLabel.clear(); fAmend = false; return; }
+  fm::Tx tx = fAmend ? fStore.amend() : fStore.begin(fLabel.empty() ? std::string(label) : fLabel);
+  fLabel.clear();
+  fAmend = false;
+  const fm::KeyId kT = fm::key("tracks");
+  Value Ta = R.get("tracks"), Tb = before.get("tracks");
+  for (uint32_t k = 0; R.isObj() && k < R.obj()->size(); ++k) {
+    fm::KeyId key = R.obj()->keyAt(k);
+    Value a = R.obj()->valAt(k);
+    const Value* b = before.isObj() ? before.find(key) : nullptr;
+    if (b && a.sameNode(*b)) continue;
+    if (key == kT && b && Ta.isArr() && Tb.isArr() && Ta.size() == Tb.size()) {
+      for (uint32_t i = 0; i < Ta.size(); ++i)
+        if (!Ta.at(i).sameNode(Tb.at(i))) tx.set({fm::Seg::key(kT), fm::Seg::idx(i)}, Ta.at(i));
+      continue;
+    }
+    tx.set({fm::Seg::key(key)}, a);
+  }
+  for (uint32_t k = 0; before.isObj() && k < before.obj()->size(); ++k) {
+    fm::KeyId key = before.obj()->keyAt(k);
+    if (!R.find(key)) tx.erase({}, key);
+  }
+  tx.commit();
+}
+
+double Song::vcaGain(const Track& t) const {
+  if (t.vca.empty()) return 1;
+  for (const Vca& v : vcas)
+    if (v.id == t.vca) return v.mute || v.db <= -60 ? 0 : std::pow(10, v.db / 20);
+  return 1;
+}
+
 void Song::rebuild() {
   const Value& S = fStore.root();
+  vcas.clear();
+  Value V = S.get("vca");
+  for (size_t i = 0; i < V.size(); ++i) {
+    Vca v;
+    v.id = text(V.at(i).get("id"));
+    v.name = text(V.at(i).get("n"));
+    v.db = std::clamp(num(V.at(i).get("db"), 0), -60.0, 6.0);
+    v.mute = truthy(V.at(i).get("mute"));
+    if (!v.id.empty()) vcas.push_back(v);
+  }
   masterDb = std::clamp(num(S.get("master"), 0), -60.0, 6.0);
   masterFx = fxOf(S.get("mfx"));
   bpm = std::clamp(num(S.get("bpm"), 120), 20.0, 999.0);
@@ -297,6 +343,7 @@ void Song::rebuild() {
       k.lanes.push_back(l);
     }
     k.out = text(t.get("out"));
+    k.vca = text(t.get("vca"));
     k.mxw = (float)num(t.get("mxw"), 0);
     Value sd = t.get("sends");
     if (sd.isObj())
@@ -443,7 +490,9 @@ fm::Path tpath(int t, const char* key) { return {fm::Seg::key(fm::key("tracks"))
 }  // namespace
 void Song::mixSet(const char* label, int t, const char* key, Value v) {
   if (t >= (int)tracks.size()) return;
-  fm::Tx x = fStore.begin(label);
+  fm::Tx x = fAmend ? fStore.amend() : fStore.begin(fLabel.empty() ? std::string(label) : fLabel);
+  fLabel.clear();
+  fAmend = false;
   if (t < 0) x.set({fm::Seg::key(fm::key(key))}, v);
   else if (v.isNull()) x.erase({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)t)}, fm::key(key));
   else x.set(tpath(t, key), v);
@@ -469,6 +518,59 @@ void Song::setMixerWidth(int t, float w) {
   mixSet("Strip width", t, "mxw", w > 0 ? Value::num(std::round(w)) : Value());
 }
 void Song::setMasterDb(double db) { mixSet("Master volume", -1, "master", Value::num(std::clamp(db, -60.0, 6.0))); }
+void Song::setVcas(Value list) {
+  Value fRoot = fStore.root();
+  fRoot = fm::objWith(fRoot, fm::key("vca"), list);
+  // members of a VCA that is gone lose their tag
+  std::vector<std::string> ids;
+  for (size_t i = 0; i < list.size(); ++i) ids.push_back(text(list.at(i).get("id")));
+  Value tl = fRoot.get("tracks");
+  std::vector<Value> xs;
+  bool ch = false;
+  for (size_t i = 0; i < tl.size(); ++i) {
+    std::string v = text(tl.at(i).get("vca"));
+    if (!v.empty() && std::find(ids.begin(), ids.end(), v) == ids.end()) { xs.push_back(fm::objWithout(tl.at(i), fm::key("vca"))); ch = true; }
+    else xs.push_back(tl.at(i));
+  }
+  if (ch) fRoot = fm::objWith(fRoot, fm::key("tracks"), fm::makeArr(std::move(xs)));
+  commitRoot(fRoot, "VCA");
+}
+void Song::setTrackVca(int t, const std::string& v) { if (t >= 0) mixSet("VCA member", t, "vca", v.empty() ? Value() : Value::str(v)); }
+void Song::setSongKey(const char* key, Value v) {
+  Value R = fStore.root();
+  commitRoot(v.isNull() ? fm::objWithout(R, fm::key(key)) : fm::objWith(R, fm::key(key), v), "Mixer");
+}
+void Song::setMixValue(int t, const char* key, Value v) { if (t >= 0) mixSet("Mixer", t, key, v); }
+void Song::recallMix(const Value& byId, const Value& master, bool lv, bool pn, bool ms, bool sd, bool fx) {
+  Value fRoot = fStore.root();
+  Value tl = fRoot.get("tracks");
+  std::vector<Value> xs;
+  for (size_t i = 0; i < tl.size(); ++i) {
+    Value t = tl.at(i);
+    Value r = byId.get(text(t.get("id")));
+    if (r.isObj()) {
+      auto put = [&](const char* k, Value v) { if (!v.isNull()) t = fm::objWith(t, fm::key(k), v); };
+      if (lv) put("vol", r.get("vol"));
+      if (pn) put("pan", r.get("pan"));
+      if (ms) { put("mute", r.get("mute")); put("solo", r.get("solo")); }
+      if (sd) { put("sends", r.get("sends")); put("sendPre", r.get("pre")); }
+      if (fx) {
+        Value F = t.get("fx"), R = r.get("fx");
+        std::vector<Value> fs;
+        for (size_t j = 0; j < F.size(); ++j) {
+          Value f = F.at(j), q = R.get(text(f.get("id")));
+          if (q.isObj()) { f = fm::objWith(f, fm::key("on"), q.get("on")); if (q.get("p").isObj()) f = fm::objWith(f, fm::key("p"), q.get("p")); }
+          fs.push_back(f);
+        }
+        t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(fs)));
+      }
+    }
+    xs.push_back(t);
+  }
+  fRoot = fm::objWith(fRoot, fm::key("tracks"), fm::makeArr(std::move(xs)));
+  if (lv && master.isNum()) fRoot = fm::objWith(fRoot, fm::key("master"), master);
+  commitRoot(fRoot, "Recall snapshot");
+}
 
 // the fx list of a track (or the master's mfx when t < 0), changed by f, written back as one step
 void Song::editFx(const char* label, int t, const std::function<void(std::vector<Value>&)>& f) {

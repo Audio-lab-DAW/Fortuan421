@@ -10,6 +10,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
 #include "song/shape.h"
 #include "include/core/SkPath.h"
@@ -96,6 +97,9 @@ void ArrangeScreen::edited(bool reload) {
   selTrack = std::clamp(selTrack, 0, std::max(0, (int)fSong->tracks.size() - 1));
   updateRows();
   songChanged(reload);
+  fTempo->setValue(fSong->bpm);
+  fLoopBtn->setOn(fSong->loopOn);
+  fMixer->songChanged();
   if (fClipBar) fClipBar->sync();
 }
 

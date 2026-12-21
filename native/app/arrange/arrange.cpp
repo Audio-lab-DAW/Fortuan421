@@ -147,6 +147,8 @@ void ArrangeScreen::toggleMixer() {
   fMixerBtn->setOn(!fMixer->hidden());
 }
 
+bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
+
 void ArrangeScreen::soundChanged(bool reload) {
   fHeaders->invalidate();
   if (reload) reloadEngine();
@@ -250,6 +252,7 @@ void ArrangeScreen::songChanged(bool reload) {
   if (reload) reloadEngine();
   viewChanged();
   fHeaders->invalidate();
+  if (onSongChanged) onSongChanged();
 }
 
 void ArrangeScreen::reloadEngine() {

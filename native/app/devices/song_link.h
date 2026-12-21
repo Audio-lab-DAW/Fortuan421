@@ -1,0 +1,27 @@
+// Fortuan Native (task NUI stage 9): devices <-> the song value and the engine.
+// A track's instrument is t.inst = {preset: <type>, ...flat params}; its effects are t.fx = [{id, type, on, p:{...}}]
+// (the Pro EQ keeps p.bands = [{t,f,g,q,on,sl,pl}]). These functions turn those into DeviceStates and back, and make the
+// engine's live 'params' entries ({"n":track id,"k":"fx"|"inst","i":scene fx index,"p":{key:value}}).
+#pragma once
+#include <string>
+#include <vector>
+
+#include "devices/catalog.h"
+#include "value.h"
+
+namespace fn::dev {
+
+// the instrument (id "inst", when the track has one) then the effects, in song order
+std::vector<DeviceState> devicesOfTrack(const fm::Value& track);
+// the song values back: the old value keeps the keys the panel does not know
+fm::Value instValue(const fm::Value& old, const DeviceState& s);
+fm::Value fxValue(const fm::Value& old, const DeviceState& s);
+// a fresh effect / instrument value for the browser's live add (new id from the clock)
+fm::Value newFx(const DeviceDef& d, const std::string& id);
+fm::Value newInst(const DeviceDef& d);
+// the scene's index of effect slot `slot` (the scene skips switched-off and empty slots), -1 = not in the scene
+int sceneFxIndex(const fm::Value& fxList, int slot);
+// one 'params' list entry (JSON) for a value change; "" when the key is not a number (choices need a new scene)
+std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceState& s, const std::string& key);
+
+}  // namespace fn::dev

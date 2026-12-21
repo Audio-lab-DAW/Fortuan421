@@ -94,7 +94,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // stage 8: the Mixer floats over the arrangement (X or the top bar's Mixer button)
   MixerPanel* mixer() const { return fMixer; }
   void toggleMixer();
-  void soundChanged(bool reload);  // the Mixer changed the song: headers redraw, a new scene when reload
+  void soundChanged(bool reload);
+  bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
   enum class Tool { Pointer, Scissors };
@@ -155,6 +156,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool follow = true;          // the view follows the playhead (page by page)
   std::string snap = "1/16";
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
+  std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }

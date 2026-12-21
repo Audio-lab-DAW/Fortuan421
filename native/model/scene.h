@@ -70,7 +70,7 @@ public:
             ObjBuilder n;
             n.set(key("id"), Value::str(id));
             n.set(key("kind"), Value::str(bus ? kind : (truthy(inst) ? "midi" : "audio")));
-            n.set(key("vol"), Value::num(aud ? numOr0(t.get("vol")) : 0));
+            n.set(key("vol"), Value::num(aud ? numOr0(t.get("vol")) * vcaGain(t) : 0));   // NUI8: times its VCA (ftF27G)
             n.set(key("pan"), Value::num(numOr0(t.get("pan"))));
             n.set(key("fx"), fxList(t.get("fx")));
             if (!bus && truthy(inst)) {
@@ -263,8 +263,21 @@ private:
         ObjBuilder g; g.set(key("mods"), makeArr(std::move(mods))); g.set(key("cables"), makeArr(std::move(cables)));
         return objWith(o, key("g"), g.build());
     }
+    double vcaGain(const Value& t) const {   // the page's ftF27G: a VCA's level multiplies its members' faders
+        Value id = t.get("vca"), V = S_.get("vca");
+        if (!truthy(id) || !V.isArr()) return 1;
+        for (size_t i = 0; i < V.size(); i++) {
+            Value v = V.at(i);
+            if (idText(v.get("id")) != idText(id)) continue;
+            double db = numOr0(v.get("db"));
+            return truthy(v.get("mute")) || db <= -60 ? 0 : std::pow(10, db / 20);
+        }
+        return 1;
+    }
     double masterGain() const {
         double m = numOr0(S_.get("master"));
+        Value hg = S_.get("hg");   // NUI8: the headroom guard's turn-down (S.hg.g, dB <= 0) while it is on
+        if (hg.isObj() && truthy(hg.get("on"))) m += std::min(0.0, numOr0(hg.get("g")));
         if (m <= -60) return 0;
         return (opt_.bitPerfect ? 1 : std::pow(10, opt_.headroomDb / 20)) * std::pow(10, m / 20);
     }

@@ -14,7 +14,8 @@ namespace fn::song {
 struct Meter {
   float l = 0, r = 0;  // peak 0..1+ (linear) over the last meter period
   float corr = 0;      // left/right correlation -1..1 (stage 8: the Mixer's stereo screens)
-  std::vector<int8_t> scope;  // the node's last frames, interleaved L R (-127..127, scaled to its own peak); empty = none
+  std::vector<int8_t> scope;
+  float tp = 0, lufsM = -70, lufsS = -70;  // the master only: true peak (linear), loudness momentary / short-term (LUFS)  // the node's last frames, interleaved L R (-127..127, scaled to its own peak); empty = none
 };
 
 class Engine {

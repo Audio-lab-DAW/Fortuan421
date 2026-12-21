@@ -31,6 +31,7 @@ JS = r"""(()=>{
   const pre=[];const P=(typeof FXPRE!=='undefined'&&FXPRE[k])||{};
   for(const [pk,pv] of Object.entries(P)){if(Array.isArray(pv))pre.push({id:pk,name:String(pv[0]),v:plain(pv[1])||{}})}
   const g=grp(typeof FBG!=='undefined'?FBG:[],k);const R=PR[k];
+  if(k==='eq'&&typeof EQPRE!=='undefined')for(const [pk,pv] of Object.entries(EQPRE)){try{pre.push({id:pk,name:String(pv[0]),v:{},bands:pv[1]().map(b=>[String(b[0]),+b[1],+b[2],+b[3]])})}catch(e){}}
   if(R&&Array.isArray(R.pre))for(const q of R.pre)if(q&&q.name)pre.push({id:String(q.id||q.name),name:String(q.name),v:plain(q.values)||{}});
   fx.push({type:k,kind:'fx',name:String(d.name||k),group:g[0],color:g[1],desc:String((typeof FXDESC!=='undefined'&&FXDESC[k])||d.desc||''),
    p:ps,tabs:tabsOf(R)||tabsOf(d),sec:secOf(R),sel:selOf((R&&R.sel)||(typeof FXSEL!=='undefined'&&FXSEL[k])),presets:pre,viz:!!d.viz,midi:g[0]==='MIDI'||!!d.midi})}
@@ -38,10 +39,20 @@ JS = r"""(()=>{
  for(const [k,d] of Object.entries(PRESETS)){if(!d)continue;const g=grp(typeof IBG!=='undefined'?IBG:[],k);
   const ps=[];const src=Object.assign({},typeof IPAR!=='undefined'?IPAR:{},d.par||{});
   for(const [pk,pd] of Object.entries(src)){const s=spec(pd);if(s)ps.push({k:pk,s,l:(typeof ILAB!=='undefined'&&ILAB[pk])||(typeof PLAB!=='undefined'&&PLAB[pk])||pk,dial:true})}
-  const R=PR[k];if(R&&R.p){ps.length=0;for(const [pk,pd] of Object.entries(R.p)){const s=spec(pd);if(s)ps.push({k:pk,s,l:(R.lab&&R.lab[pk])||pk,dial:true})}}
+  const R=PR[k];
+  // the instrument's own panel (instDevHtml): its knobs are registered in CT with their specs; read them back
+  let probed=false,selP=[];try{const t=mkTrack('inst',k);CT.clear();const h=instDevHtml(t,()=>'');const got=[];
+   for(const [id,c] of CT){if(!c.spec||!c.spec.v||/^fx:d:/.test(id))continue;const lo=+c.spec.v(0),hi=+c.spec.v(1),mid=+c.spec.v(.5),df=+c.spec.d;
+    if(![lo,hi].every(isFinite))continue;const key=id.split(':').pop();if(got.some(g=>g.k===key))continue;
+    const f=String(c.spec.f(isFinite(df)?df:lo)).replace(/\s+/g,' ').trim(),u=(f.match(/[^0-9.\-−+ ]+.*$/)||[''])[0].trim();
+    got.push({k:key,s:[lo,hi,isFinite(df)?df:lo,u,Math.abs(mid-(lo+hi)/2)>Math.abs(hi-lo)*0.1?1:0],l:String(c.label||key),dial:true})}
+   if(got.length>=3&&!(R&&R.p)){ps.length=0;ps.push(...got);probed=true}
+   const dp=new DOMParser().parseFromString(h,'text/html');selP=[...dp.querySelectorAll('select')].map(s=>({k:String(s.dataset.s||s.dataset.x||s.getAttribute('aria-label')||''),l:String(s.getAttribute('aria-label')||s.dataset.s||''),chk:false,
+     o:[...s.options].map(o=>[String(o.value),String(o.textContent)])})).filter(x=>x.k&&x.o.length>1&&x.k!=='browse')}catch(e){}
+  if(!probed&&R&&R.p){ps.length=0;for(const [pk,pd] of Object.entries(R.p)){const s=spec(pd);if(s)ps.push({k:pk,s,l:(R.lab&&R.lab[pk])||pk,dial:true})}}
   const ipre=R&&Array.isArray(R.pre)?R.pre.filter(q=>q&&q.name).map(q=>({id:String(q.id||q.name),name:String(q.name),v:plain(q.values)||{}})):[];
   inst.push({type:k,kind:'inst',name:String(d.name||k),group:g[0],color:g[1],desc:String(d.desc||''),engine:String(d.type||d.syn||d.kind||''),
-   p:ps,tabs:tabsOf(R),sec:secOf(R),sel:selOf(R&&R.sel),presets:ipre,viz:false,midi:false})}
+   p:ps,tabs:probed?null:tabsOf(R),sec:probed?null:secOf(R),sel:R&&R.sel&&!probed?selOf(R.sel):(probed?selP:[]),presets:ipre,viz:false,midi:false})}
  const tables={};for(const n of ['PRESETS_L','PHYPRESETS','MLTPRESETS','LATPRESETS','TPGPRESETS']){try{const v=eval(n);tables[n]=Array.isArray(v)?v.map(x=>String(x&&(x.name||x[0])||'')):Object.keys(v)}catch(e){}}
  return JSON.stringify({version:VERSION,fx,inst,tables})})()"""
 
@@ -61,6 +72,14 @@ def main():
         pg.wait_for_timeout(3000)
         o = json.loads(pg.evaluate("c=>AudioLab.run(c)", JS))
         b.close()
+    # instrument knobs read from their panels carry the shown unit; turn it back into the stored value's unit
+    for d in o['inst']:
+        for q in d['p']:
+            u, hi = q['s'][3], q['s'][1]
+            if 'Hz' in u and u != 'Hz':
+                q['s'][3] = 'Hz'
+            elif u == 'ms' and hi <= 30:
+                q['s'][3] = 's'
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8') as f:
         json.dump(o, f, ensure_ascii=False, separators=(',', ':'), sort_keys=True)

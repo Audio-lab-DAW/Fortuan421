@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "core/app_core.h"
+#include "mixer/mixer.h"
 #include "spectral/view.h"
 
 #include <algorithm>
@@ -13,6 +14,28 @@
 
 namespace fn {
 
+namespace {
+// the undo history window (stage 14) over the open song's store (stage 2)
+class SongHistory : public frame::HistoryModel {
+ public:
+  explicit SongHistory(ui::ArrangeScreen* a) : fA(a) {}
+  std::vector<frame::HistoryEntry> undoList() const override {
+    std::vector<frame::HistoryEntry> o;
+    if (song::Song* s = fA->song()) { auto& u = s->history().undoSteps(); for (size_t i = u.size(); i-- > 0;) o.push_back({u[i].label, "", ""}); }
+    return o;
+  }
+  std::vector<frame::HistoryEntry> redoList() const override {
+    std::vector<frame::HistoryEntry> o;
+    if (song::Song* s = fA->song()) { auto& r = s->history().redoSteps(); for (size_t i = r.size(); i-- > 0;) o.push_back({r[i].label, "", ""}); }
+    return o;
+  }
+  void jump(int steps) override { for (int i = 0; i < std::abs(steps); ++i) fA->undoRedo(steps > 0); }
+
+ private:
+  ui::ArrangeScreen* fA;
+};
+}  // namespace
+
 AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host.fontMgr()), fUi(host, fText), fStartup(startup) {
   fG = ui::buildGallery(fUi, shapes);
   // the window's root holds the screens: the widget gallery and (stage 6) the arrangement, one shown at a time
@@ -21,6 +44,25 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fGalleryRoot->grow();
   fArr = root->add<ui::ArrangeScreen>(song::makeEngine());
   fArr->setHidden(true);
+  // stage 9: the devices dock under the arrangement: the selected track's instrument and effects, the browser drawer
+  fDevices = root->add<dev::DevicesDock>();
+  fDevices->setHidden(true);
+  fDevices->write = [this](int t, const char* k, fm::Value v, bool reload) {
+    song::Song* s = fArr->song();
+    if (!s || !s->setTrackDevices(t, k, std::move(v), false)) return;
+    fArr->edited(reload);
+  };
+  fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
+  fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
+    auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
+    plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
+  };
+  fArr->onSongChanged = [this] {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    fDevices->setTracks(s->value().get("tracks"));
+    if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
+  };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
   fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
@@ -80,7 +122,35 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fUi.addShortcut({Key::Space, 0, when([this] { fArr->togglePlay(); }), "Play / stop"});
   fUi.addShortcut({Key::Home, 0, when([this] { fArr->locate(0); }), "Go to the start"});
   fUi.addShortcut({Key::L, 0, when([this] { fArr->toggleLoop(); }), "Loop on / off"});
+  fUi.addShortcut({Key::D, kShift, when([this] { showDevices(!fDevicesOn); }), "Show / hide the devices"});
   fUi.addShortcut({Key::X, 0, when([this] { fArr->toggleMixer(); }), "Mixer"});
+  // stage 8: undo (the song model's store) and the Mixer's commands, in the one registry (menus, palette, shortcuts)
+  fHist = std::make_unique<SongHistory>(fArr);
+  fFrame->history = fHist.get();
+  auto C = [this](const char* id, const char* title, const char* group, std::function<void()> run, Key k = Key::Unknown, uint32_t m = 0) {
+    frame::CommandDef d;
+    d.id = id; d.title = title; d.group = group; d.run = std::move(run); d.key = k; d.mods = m;
+    fFrame->cmds.add(std::move(d));
+    std::string cid = id;
+    if (k != Key::Unknown) fUi.addShortcut({k, m, [this, cid] { fFrame->cmds.run(cid); }, title});
+  };
+  auto mx = [this](std::function<void(ui::MixerPanel*)> f) {
+    return [this, f] {
+      if (!fArr->song()) { fUi.notify("Open a song first", 0); return; }
+      showArrangement(true);
+      if (fArr->mixer()->hidden()) fArr->toggleMixer();
+      f(fArr->mixer());
+    };
+  };
+  C("edit.undo", "Undo", "Edit", [this] { if (!fArr->undoRedo(false)) fUi.notify("Nothing to undo", 0); }, Key::Z, kPrimary);
+  C("edit.redo", "Redo", "Edit", [this] { if (!fArr->undoRedo(true)) fUi.notify("Nothing to redo", 0); }, Key::Z, kPrimary | kShift);
+  C("view.mixer", "Mixer window", "View", [this] { if (fArr->song()) { showArrangement(true); fArr->toggleMixer(); } }, Key::M, kShift);
+  C("mix.vca", "VCA faders", "View", mx([](ui::MixerPanel* m) { m->openVca(); }));
+  C("mix.snaps", "Mix snapshots", "View", mx([](ui::MixerPanel* m) { m->openSnapshots(); }));
+  C("mix.routing", "Routing map", "View", mx([](ui::MixerPanel* m) { m->openRouting(); }));
+  C("mix.guardToggle", "Headroom guard: on or off", "Edit", mx([](ui::MixerPanel* m) { m->setGuard(!m->guardOn()); }));
+  C("mix.guardReset", "Headroom guard: reset to 0 dB", "Edit", mx([](ui::MixerPanel* m) { m->resetGuard(); }));
+
   // task NBM: the benchmark B1 (replaces the app frame's placeholder; the Performance window's button runs it too)
   auto B = [this](const char* id, const char* title, std::function<void()> run, const char* kw) {
     frame::CommandDef d;
@@ -129,8 +199,15 @@ void AppCore::plugCovered() {
   fPlug->setCovered(covered);
 }
 
+void AppCore::showDevices(bool on) {
+  fDevicesOn = on;
+  fDevices->setHidden(!on || fArr->hidden());
+  fUi.invalidateAll();
+}
+
 void AppCore::showArrangement(bool on) {
   fArr->setHidden(!on);
+  fDevices->setHidden(!on || !fDevicesOn);
   fGalleryRoot->setHidden(on);
   fUi.invalidateAll();
 }
