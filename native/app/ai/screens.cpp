@@ -12,6 +12,11 @@
 #include "frame/frame.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
+#include "include/codec/SkCodec.h"
+#include "include/codec/SkWebpDecoder.h"
+#include "include/core/SkData.h"
+#include "include/core/SkImage.h"
+#include "core/ui/resources.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -190,8 +195,37 @@ View* AiServices::openMixCheck(const std::string& focus) {
 // ======================================================================= Assistant
 
 namespace {
+// the axolotl picture behind the chat (decoded once; null when the build has no WebP decoder)
+sk_sp<SkImage> axolotlPicture(char k) {
+  static sk_sp<SkImage> img[2];
+  static bool tried[2] = {false, false};
+  const int i = k == 'D';
+  if (!tried[i]) {
+    tried[i] = true;
+    const std::string name = std::string("ai/axolotl-") + k + ".webp";
+    if (const res::Blob* b = res::find(name.c_str())) {
+      SkCodec::Result r;
+      if (auto codec = SkWebpDecoder::Decode(SkData::MakeWithoutCopy(b->data, b->size), &r)) img[i] = std::get<0>(codec->getImage());
+    }
+  }
+  return img[i];
+}
+
 class AssistantView : public Panel {
  public:
+  // the page's look: C (the water line) while the chat is empty, then D (the peek) at the bottom once it talks
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    Panel::paint(c, x);
+    sk_sp<SkImage> im = axolotlPicture(fAi.assistant.messages().empty() ? 'C' : 'D');
+    if (!im) return;
+    const SkRect r = bounds();
+    const float s = r.width() / im->width();
+    const float h = im->height() * s;
+    c->save();
+    c->clipRRect(SkRRect::MakeRectXY(r, 8, 8), true);
+    c->drawImageRect(im, SkRect::MakeXYWH(r.left(), r.bottom() - h, r.width(), h), SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
+    c->restore();
+  }
   explicit AssistantView(AiServices& ai) : Panel(400, "axolotl", 0xff101116), fAi(ai) {
     fProv = head()->add<Label>("", 1, Label::Custom);
     fProv->setColor(0xff9aa0b0);

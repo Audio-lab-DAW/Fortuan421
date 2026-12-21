@@ -11,7 +11,7 @@ Code in `native/app/ai/`. `AppCore` owns one `ai::AiServices`, which registers t
 | Stems | `stems.h/.cpp` | The page's six models: HTDemucs 4 and 6 (chunks of 343980 with 25% crossfade), Kim vocals, BS-RoFormer SW, karaoke (RoFormer STFT in/out), and Quick (built-in HPSS + bands). Stems go to `<settings>/stems/<name>-<model>/`. Adding them as tracks waits on arrangement editing. |
 | Listening | `listen.h/.cpp` | Sample library: `aj_listen.h` features, chroma, key, words; Find similar (z-scored weights), Fits this song (key + tempo). Listens only when idle, saved to `samples.json`. |
 | Mix check | `mix.h/.cpp`, `measureSong` in `ai.cpp` | Peak, BS.1770 gated LUFS, crest, 9 bands, low end, centroid, width, mono loss; findings for hot/quiet tracks, high-pass, mono, low clashes, headroom. Measures audio clips; MIDI tracks once the engine can bounce. |
-| Generate | `generate.h/.cpp` | 11 genres from the page's gnx block: Euclid kit, chords (voice-led), bass, melody, transforms, key/chord fit. Saves a .mid file; writing into clips comes with the piano roll. |
+| Generate | `generate.h/.cpp` | 11 genres from the page's gnx block: Euclid kit, chords (voice-led), bass, melody, transforms, key/chord fit. Writes a clip into the song (`writeNotesClip`) and a .mid file. |
 | Sing | `singToNotes` in `ai.cpp` | `aj_pitch.h` a2m pitch track to notes. |
 | Assistant | `assistant.h/.cpp`, `skills.cpp` | axolotl chat: Claude, Gemini, Groq, OpenRouter, Ollama, OpenAI, your own (OpenAI-compatible). One Skills registry (song, mix, music, devices, commands, teach); local answers for the chips without a key; up to 8 tool rounds; monthly cost stop; per-answer undo. |
 | Screens | `screens.cpp` | Assistant (panel #101116, bubbles #1c1f28, "Hi, I'm axolotl."), Generate, Split into stems, Samples, Cortex models, mix answers. |
@@ -20,5 +20,7 @@ Check: `build/fortuan_native_ai_test --out DIR [--song F]` (archives, SHA, STFT 
 mix, generate, sing, assistant against a fake AI, screenshots of every panel, idle = no frames). A real model run:
 `FN_ORT_LIB=libonnxruntime.so FN_STEM_MODEL=htdemucs.onnx FN_STEM_WAV=song.wav`.
 
-Not done yet: the axolotl picture behind the chat, stems/notes written into the song (stages 7, 8, 10), voice AI (Sing with voices),
+Written notes (Generate, the assistant's beats/chords/melodies) become a new MIDI clip on the selected instrument track after its last clip, one undo step. The axolotl picture is the page's baked crops (C on open, D once the chat talks), embedded as WebP.
+
+Not done yet: stems as new audio tracks (needs adding audio buffers to the song), voice AI (Sing with voices),
 Synapse/Cortex rendering inside the engine (they are engine devices), Mac/Windows HTTP only tested by CI compile.

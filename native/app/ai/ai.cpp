@@ -9,6 +9,7 @@
 #include "../engine/jobs/aj_pitch.h"
 #include "frame/frame.h"
 #include "song/song.h"
+#include "edits.h"
 
 namespace fs = std::filesystem;
 
@@ -110,6 +111,45 @@ void AiServices::registerCommands() {
 }
 
 // ---- MIDI file
+int writeNotesClip(song::Song& s, int track, const std::vector<GNote>& notes, const std::string& name, double& atBeat) {
+  auto ok = [&](int t) { return t >= 0 && t < (int)s.tracks.size() && !s.tracks[t].bus && !s.tracks[t].group && s.tracks[t].kind != "audio"; };
+  if (!ok(track)) {
+    track = -1;
+    for (int i = 0; i < (int)s.tracks.size() && track < 0; ++i) if (ok(i)) track = i;
+  }
+  if (track < 0 || notes.empty()) return -1;
+  double end = 0, last = 0;
+  for (auto& c : s.tracks[track].clips) end = std::max(end, c.start + c.len);
+  for (auto& n : notes) last = std::max(last, n.s + n.l);
+  const double start = std::ceil(end / 4 - 1e-9) * 4, len = std::max(4.0, std::ceil(last / 4 - 1e-9) * 4);
+  using fm::Value;
+  std::vector<Value> ns;
+  for (auto& n : notes) {
+    fm::ObjBuilder o;
+    o.set(fm::key("s"), Value::num(std::round(n.s * 1e4) / 1e4));
+    o.set(fm::key("l"), Value::num(std::round(n.l * 1e4) / 1e4));
+    o.set(fm::key("p"), Value::num(n.p));
+    o.set(fm::key("v"), Value::num(std::round(n.v * 1e3) / 1e3));
+    ns.push_back(o.build());
+  }
+  fm::ObjBuilder c;
+  c.set(fm::key("id"), Value::str("c" + fm::edits::newId()));
+  c.set(fm::key("name"), Value::str(name));
+  c.set(fm::key("start"), Value::num(start));
+  c.set(fm::key("len"), Value::num(len));
+  c.set(fm::key("off"), Value::num(0));
+  c.set(fm::key("notes"), fm::makeArr(std::move(ns)));
+  fm::Tx t = s.store().begin(("Write " + name).c_str());
+  Value clips = t.root().get("tracks").at((size_t)track).get("clips");
+  std::vector<Value> cl;
+  for (size_t i = 0; i < clips.size(); ++i) cl.push_back(clips.at(i));
+  cl.push_back(c.build());
+  t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)track), fm::Seg::key(fm::key("clips"))}, fm::makeArr(std::move(cl)));
+  if (!t.commit()) return -1;
+  atBeat = start;
+  return track;
+}
+
 bool writeMidiFile(const std::string& path, const std::vector<GNote>& notes, double bpm, std::string& err) {
   struct Ev { uint32_t t; uint8_t a, b, c; };
   std::vector<Ev> ev;

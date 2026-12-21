@@ -469,8 +469,23 @@ int main(int argc, char** argv) {
     r.settle();
     check(ai->assistantView && r.find(ai->assistantView, "Hi, I'm axolotl."), "assistant opens with the greeting");
     r.shot("assistant-welcome");
+    auto clipCount = [&] {
+      size_t n = 0;
+      if (song::Song* s = ai->bridge.song ? ai->bridge.song() : nullptr) for (auto& t : s->tracks) n += t.clips.size();
+      return n;
+    };
+    const size_t clipsBefore = clipCount();
     ai->assistant.send("Write a techno beat");
     r.settle();
+    if (!songPath.empty()) {
+      check(clipCount() == clipsBefore + 1, "the beat is written into a new clip of the song (" + ai->assistant.messages()[1].text + ")");
+      check(ai->bridge.undo && ai->bridge.undo() && clipCount() == clipsBefore, "undo takes the written clip back");
+      ai->assistant.send("Write a techno beat");
+      r.settle();
+      ai->assistant.clear();
+      ai->assistant.send("Write a techno beat");
+      r.settle();
+    }
     check(!ai->generated.empty() && ai->assistant.messages().size() == 2, "assistant writes a beat locally (" + std::to_string(ai->generated.size()) + " notes)");
     ai->assistant.send("Check my mix");
     r.waitJobs(120);

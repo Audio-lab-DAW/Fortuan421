@@ -42,6 +42,9 @@ struct SongBridge {
 
 // The notes as a Standard MIDI File (type 0, 480 ticks per beat).
 bool writeMidiFile(const std::string& path, const std::vector<GNote>& notes, double bpm, std::string& err);
+// writes notes as a new MIDI clip on `track` (or the first instrument track when that one can't hold notes), after the
+// track's last clip, as one undo step; returns the track index used, -1 when the song has no instrument track
+int writeNotesClip(song::Song& s, int track, const std::vector<GNote>& notes, const std::string& name, double& atBeat);
 // Sing to notes: pitch track (the engine's a2m) -> notes in beats at `bpm`.
 std::vector<GNote> singToNotes(const Audio& a, double bpm);
 // Every audio track of the song measured (its clips' decoded audio placed on the timeline, up to `maxSeconds`).
