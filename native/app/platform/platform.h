@@ -87,7 +87,8 @@ enum class Command : uint16_t {
   None = 0, About, OpenFile, Copy, Paste, ToggleHud, ToggleAnimation, MoreShapes, FewerShapes, FullScreen, Minimize, Quit,
   Cut, SelectAll, ShowGallery, ShowShapes, NextTheme, ZoomIn, ZoomOut, ZoomReset,
   Settings, Palette, StartScreen, TimeMachine, Performance, CheckUpdates, ShowArrangement,
-  Undo, Redo, Save, Duplicate, Delete, SplitAtPlayhead, Glue, Benchmark, BenchmarkTrace
+  Undo, Redo, Save, Duplicate, Delete, SplitAtPlayhead, Glue, Benchmark, BenchmarkTrace,
+  SaveAs, Export, ImportAudio  // stage 16
 };
 
 struct MenuItem {
@@ -117,6 +118,11 @@ class Host {
   virtual std::string clipboardText() = 0;
   // Opens the platform's file dialog; the callback gets the chosen paths (empty when cancelled).
   virtual void openFileDialog(std::function<void(std::vector<std::string>)> done) = 0;
+  // stage 16: the platform's save dialog, starting with `suggested` (a file name, or a full path); the callback gets the
+  // chosen path ("" = cancelled). Without one (tests, headless): the suggested name in the settings folder.
+  virtual void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) {
+    done(suggested.find_first_of("/\\") != std::string::npos ? suggested : settingsDir() + "/" + suggested);
+  }
   virtual void toggleFullScreen() = 0;
   virtual void minimize() = 0;
   virtual void quit() = 0;

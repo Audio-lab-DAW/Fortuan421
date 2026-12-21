@@ -278,6 +278,20 @@ class Song {
   // The engine's scene (fm::scene, the C++ nbScene) as JSON text. audioDir: where the WAV files of the audio clips are
   // (written by writeAudio); "" = audio tracks go without clips.
   std::string sceneJson(double sampleRate, const std::string& audioDir) const;
+  // the same with only these tracks audible (a stem export: every other track is muted, group and return buses stay)
+  std::string sceneJsonOnly(double sampleRate, const std::string& audioDir, const std::vector<std::string>& trackIds) const;
+
+  // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC
+  // part), and as a WAV into the audio folder now so the engine plays it. Returns the buffer id ("" = failed).
+  std::string addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err);
+  // one undo step: an audio clip of buffer `buf` (len in beats from its frames) on `track` at `beat`; track < 0 = a new
+  // audio track named `name` at the end. Returns the clip id ("" = failed); *trackOut = the track it went on.
+  std::string addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut = nullptr);
+  const std::string& audioDir() const { return fAudioDir; }
+  // the pictures saved at the front of every .421 (preview/icon.png 512x512, preview/wide.png 1280x720, read by the
+  // Finder / Explorer thumbnail extensions), as {name, png}; set by the app's file services (empty = none)
+  static std::function<std::vector<std::pair<std::string, std::string>>(const Song&)> previews;
+  bool hasNewAudio() const { return !fNewParts.empty(); }
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   int writeAudio(const std::string& dir, std::string& err);
   // task NGP clipfx: a buffer's WAV file ("" = none); setWav adds one made in the app (absolute path; not saved in the .421)
@@ -314,6 +328,8 @@ class Song {
   bool done(fm::Tx& t, bool live);
   std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir (or an absolute path)
   std::string fAudioDir;
+  std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
+  std::string sceneFrom(const fm::Value& song, double sr, const std::string& audioDir) const;
 };
 
 SkColor parseColor(std::string_view css, SkColor fallback);

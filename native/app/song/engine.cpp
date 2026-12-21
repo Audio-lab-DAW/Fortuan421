@@ -4,7 +4,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <vector>
 
 namespace fn::song {
 
@@ -25,6 +28,33 @@ std::vector<std::string> sceneIds(const std::string& s) {
   return o;
 }
 
+// a stereo float WAV with a quiet 220 Hz tone (the test clock's exports and takes)
+// a path inside a JSON string: Windows' backslashes escaped
+std::string jsonPath(const std::string& p) {
+  std::string o;
+  for (char c : p) {
+    if (c == '\\' || c == '"') o += '\\';
+    o += c;
+  }
+  return o;
+}
+
+bool toneWav(const std::string& path, double secs, double rate) {
+  const uint32_t n = (uint32_t)std::max(1.0, std::round(secs * rate)), dl = n * 8;
+  std::string b = "RIFF";
+  auto p32 = [&](uint32_t v) { for (int i = 0; i < 4; ++i) b += (char)(v >> (8 * i)); };
+  auto p16 = [&](uint16_t v) { b += (char)v; b += (char)(v >> 8); };
+  p32(36 + dl); b += "WAVEfmt "; p32(16); p16(3); p16(2); p32((uint32_t)rate); p32((uint32_t)rate * 8); p16(8); p16(32); b += "data"; p32(dl);
+  for (uint32_t i = 0; i < n; ++i) {
+    float v = (float)(0.25 * std::sin(2 * 3.14159265358979 * 220 * i / rate));
+    b.append((const char*)&v, 4);
+    b.append((const char*)&v, 4);
+  }
+  std::ofstream f(path, std::ios::binary);
+  f.write(b.data(), (std::streamsize)b.size());
+  return bool(f);
+}
+
 double sceneBpm(const std::string& s) {
   size_t i = s.find("\"bpm\":");
   double b = i == std::string::npos ? 120 : std::atof(s.c_str() + i + 6);
@@ -42,7 +72,10 @@ class SimEngine : public Engine {
     fDone = std::move(done);
   }
   bool loading() const override { return bool(fDone); }
-  void play(double beat) override { fPlaying = true; fFrom = beat; fT0 = -1; }
+  void play(double beat) override {
+    fPlaying = true; fFrom = beat; fT0 = -1;
+    if (fRecording && fRecBeat < 0) fRecBeat = beat;
+  }
   void stop() override { fFrom = fLast; fPlaying = false; }
   void setLoop(bool on, double a, double b) override { fLoop = on && b > a; fA = a; fB = b; }
   bool playing() const override { return fPlaying; }
@@ -85,15 +118,55 @@ class SimEngine : public Engine {
   }
   void poll() override {
     if (fDone) { auto d = std::move(fDone); fDone = nullptr; d(true, "test clock"); }
+    auto q = std::move(fLater);
+    fLater.clear();
+    for (auto& f : q) f();
+  }
+  void bounce(const BounceJob& j, const std::string&, std::function<void(bool, std::string)> done) override {
+    fPlaying = false;
+    const double secs = (j.to - j.from) * 60.0 / fBpm + j.tail;
+    const bool ok = j.to > j.from && toneWav(j.out, secs, j.rate);
+    ++bounces;
+    fLater.push_back([=] { done(ok, ok ? "\"ok\":true,\"engine\":\"test clock\"" : "\"ok\":false,\"error\":\"cannot write\""); });
+  }
+  double bounceProgress() const override { return 1; }
+  void recordStart(const std::string& tracks, const std::string& dir, std::function<void(bool, std::string)> done) override {
+    fRecTracks = tracks;
+    fRecDir = dir;
+    fRecBeat = fPlaying ? fLast : -1;  // else where play starts
+    fRecording = true;
+    fLater.push_back([done] { done(true, "\"ok\":true"); });
+  }
+  void recordStop(std::function<void(bool, std::string)> done) override {
+    if (!fRecording) { done(false, "not recording"); return; }
+    fRecording = false;
+    // one take per track id in the list, one second of tone each
+    std::string takes;
+    size_t at = 0;
+    int k = 0;
+    while ((at = fRecTracks.find("\"id\":\"", at)) != std::string::npos) {
+      at += 6;
+      size_t e = fRecTracks.find('"', at);
+      std::string id = fRecTracks.substr(at, e - at), path = fRecDir + "/take-" + std::to_string(k++) + ".wav";
+      toneWav(path, 1.0, 48000);
+      char b[64];
+      std::snprintf(b, sizeof b, "%.6f", std::max(0.0, fRecBeat));
+      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + jsonPath(path) + "\",\"beat\":" + b + ",\"frames\":48000,\"rate\":48000}";
+    }
+    fLater.push_back([done, takes] { done(true, "\"ok\":true,\"takes\":[" + takes + "]"); });
   }
 
  public:
-  int launches = 0;
+  int launches = 0, bounces = 0;
   std::string lastTrack, lastNode;
   double lastAt = 0;
 
  private:
   std::function<void(bool, std::string)> fDone;
+  std::vector<std::function<void()>> fLater;
+  std::string fRecTracks, fRecDir;
+  double fRecBeat = 0;
+  bool fRecording = false;
   bool fPlaying = false, fLoop = false;
   double fFrom = 0, fT0 = -1, fBpm = 120, fA = 0, fB = 16, fLast = 0;
   std::vector<std::string> fIds;
