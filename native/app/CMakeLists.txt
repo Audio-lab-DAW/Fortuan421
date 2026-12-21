@@ -93,7 +93,7 @@ add_library(fn_core STATIC
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp
   core/ui/materials.cpp core/ui/materials_demo.cpp
   song/song.cpp song/engine.cpp arrange/arrange.cpp
-  devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
+  devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp devices/song_link.cpp devices/dock.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
 if(APPLE)

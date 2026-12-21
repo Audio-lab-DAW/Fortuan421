@@ -15,6 +15,9 @@
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
 #include "devices/browser.h"
+#include "devices/dock.h"
+#include "devices/song_link.h"
+#include "json.h"
 #include "devices/catalog.h"
 #include "devices/panel.h"
 #include "include/core/SkCanvas.h"
@@ -379,6 +382,94 @@ int main(int argc, char** argv) {
     r.win.scroll(se);
     r.settle();
     check(ch->panels()[0]->winRect().left() < 0, "chain: scrolls sideways");
+  }
+
+
+  // ---- the devices dock: a song's tracks, live values to the engine, writes back, live add, remove
+  {
+    Rig r(1500, 640);
+    fm::Value tracks;
+    std::string err;
+    bool okJson = fm::json::read(R"([{"id":"t1","name":"Drums","kind":"audio"},
+      {"id":"t2","name":"Bass","inst":{"preset":"saw","cut":0.5},
+       "fx":[{"id":"f1","type":"comp","on":true,"p":{"threshold":-18,"ratio":4}},
+             {"id":"f2","type":"delay","on":false,"p":{}},
+             {"id":"f3","type":"eq","on":true,"p":{"out":0,"bands":[{"t":"peaking","f":1000,"g":3,"q":1,"on":true}]}}]}])",
+                                 tracks, err);
+    check(okJson, "dock: test tracks parse " + err);
+    auto* dock = r.root->add<DevicesDock>();
+    dock->width(1460);
+    std::vector<std::string> sent;
+    int writes = 0, reloads = 0;
+    std::string lastKey;
+    fm::Value lastVal;
+    dock->params = [&](const std::string& l) { sent.push_back(l); };
+    dock->write = [&](int t, const char* k, fm::Value v, bool reload) {
+      ++writes; reloads += reload; lastKey = k; lastVal = v;
+      std::vector<fm::Value> xs;  // the app writes the song, then hands the tracks back
+      for (size_t i = 0; i < tracks.size(); ++i) xs.push_back((int)i == t ? fm::objWith(tracks.at(i), fm::key(k), v) : tracks.at(i));
+      tracks = fm::makeArr(std::move(xs));
+      dock->setTracks(tracks);
+    };
+    dock->setTracks(tracks);
+    r.settle();
+    auto ps = dock->chain()->panels();
+    check(dock->track() == 1 && ps.size() == 4, "dock: shows the first track with devices (" + std::to_string(ps.size()) + " panels)");
+    check(ps.size() == 4 && ps[0]->state().inst && ps[1]->state().get(*cat.fx("comp"), "ratio") == 4 && !ps[2]->state().on,
+          "dock: values and on/off read from the song");
+    check(ps.size() == 4 && ps[3]->state().bands.size() == 1 && ps[3]->state().bands[0].g == 3, "dock: Pro EQ bands read from the song");
+    r.png(out + "/dock.png");
+    if (ps.size() == 4) {
+      DevicePanel* comp = ps[1];
+      ui::Dial* thr = comp->dial("threshold");
+      r.drag(mid(thr), {mid(thr).x(), mid(thr).y() - 40});
+      check(!sent.empty() && sent.back().find("\"n\":\"t2\",\"k\":\"fx\",\"i\":0,\"p\":{\"threshold\":") != std::string::npos,
+            "dock: a dial sends a live value to the engine (" + (sent.empty() ? std::string("none") : sent.back()) + ")");
+      check(writes > 0 && reloads == 0 && lastKey == "fx" && lastVal.at(0).get("p").get("threshold").num() > -18,
+            "dock: the dial's value goes into the song without a new scene");
+      check(dock->chain()->panels().size() == 4 && dock->chain()->panels()[1] == comp, "dock: a value change keeps the panels");
+      // the third effect (Pro EQ) is the second in the scene (the delay is off)
+      sent.clear();
+      dock->chain()->panels()[3]->setValue("out", 2);
+      DeviceState es = dock->chain()->panels()[3]->state();
+      std::string e = paramsEntry("t2", sceneFxIndex(tracks.at(1).get("fx"), 2), es, "out");
+      check(e.find("\"i\":1") != std::string::npos, "dock: scene fx index skips switched-off effects (" + e + ")");
+      std::string ie = paramsEntry("t2", -1, dock->chain()->panels()[0]->state(), "cut");
+      check(ie.find("\"k\":\"inst\"") != std::string::npos, "dock: instrument values go as inst (" + ie + ")");
+      // live add from the browser
+      dock->openBrowser(false);
+      r.settle();
+      check(dock->browserOpen() && dock->browser()->winRect().bottom() <= dock->chain()->winRect().top() + 1,
+            "dock: the browser opens above the devices");
+      int w0 = writes;
+      dock->browser()->onAdd(*cat.fx("reverb"));
+      r.settle();
+      check(writes == w0 + 1 && reloads == 1 && dock->chain()->panels().size() == 5 &&
+                dock->chain()->panels().back()->def().type == "reverb", "dock: live add puts the effect at the end of the chain");
+      r.png(out + "/dock-browser.png");
+      // remove (the header's ✕ of the compressor)
+      std::string cid = dock->chain()->panels()[1]->state().id;
+      dock->chain()->panels()[1]->setFolded(false);
+      View* rm = nullptr;
+      std::function<void(View*)> walk = [&](View* v) {
+        for (auto& k : v->children()) {
+          if (!rm && k->describe() == "Remove") rm = k.get();
+          walk(k.get());
+        }
+      };
+      walk(dock->chain()->panels()[1]);
+      bool clicked = rm != nullptr;
+      if (rm) r.click(mid(rm));
+      r.settle();
+      check(clicked && reloads == 2 && dock->chain()->panels().size() == 4 && !dock->chain()->panel(cid), "dock: remove takes the effect out");
+      // another track
+      dock->setTrack(0);
+      r.settle();
+      check(dock->chain()->panels().empty(), "dock: a track without devices shows none");
+      dock->closeBrowser();
+      r.settle();
+      check(!dock->browserOpen(), "dock: browser closes");
+    }
   }
 
   std::printf("%d checks, %d failed\n", gChecks, gFails);

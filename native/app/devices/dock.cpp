@@ -3,7 +3,6 @@
 
 #include <chrono>
 
-#include "core/ui/window.h"
 #include "devices/song_link.h"
 
 namespace fn::dev {
@@ -35,7 +34,7 @@ DevicesDock::DevicesDock() {
   fBrowser = add<BrowserDrawer>();
   fBrowser->height(270);
   fBrowser->setHidden(true);
-  fBrowser->onAdd = [this](const DeviceDef& d) { add(d); };
+  fBrowser->onAdd = [this](const DeviceDef& d) { addDevice(d); };
   fBrowser->onClose = [this] { closeBrowser(); };
   fBrowser->onCards = [this](bool full) { fBrowser->height(full ? 560 : 270); relayout(); };
 
@@ -89,7 +88,7 @@ void DevicesDock::rebuild() {
 
 void DevicesDock::pickTrack() {
   if (!window()) return;
-  std::vector<MenuItem> items;
+  std::vector<ui::MenuItem> items;
   for (size_t i = 0; i < fTracks.size(); ++i) {
     std::string n(fTracks.at(i).get("name").str());
     items.push_back({n.empty() ? "Track " + std::to_string(i + 1) : n, [this, i] { setTrack((int)i); }});
@@ -169,7 +168,7 @@ void DevicesDock::remove(const std::string& id) {
   put("fx", fm::makeArr(std::move(xs)), true);
 }
 
-void DevicesDock::add(const DeviceDef& d) {
+void DevicesDock::addDevice(const DeviceDef& d) {
   if (fTrack < 0) return;
   fm::Value t = trackValue();
   if (d.inst) {

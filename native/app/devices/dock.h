@@ -37,7 +37,7 @@ class DevicesDock : public ui::View {
   void rebuild();
   void changed(const DeviceState& s, const std::string& key);
   void remove(const std::string& id);
-  void add(const DeviceDef& d);
+  void addDevice(const DeviceDef& d);
   void pickTrack();
   void put(const char* key, const fm::Value& v, bool reload);
   std::string shape() const;  // ids and types of the shown devices
