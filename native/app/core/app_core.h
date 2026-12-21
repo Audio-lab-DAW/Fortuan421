@@ -10,7 +10,9 @@
 #include "core/text.h"
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
+#include "arrange/arrange.h"
 #include "ctl/controllers.h"
+#include "ctl/song_model.h"
 #include "frame/frame.h"
 #include "platform/platform.h"
 
@@ -51,6 +53,10 @@ class AppCore {
   int shapeCount() const { return fG.shapes->scene().count(); }
   ui::Window& ui() { return fUi; }
   ui::Gallery& gallery() { return fG; }
+  // stage 6: the arrangement (shown once a song is open, or View > Arrangement)
+  ui::ArrangeScreen* arrangement() const { return fArr; }
+  void showArrangement(bool on);
+  bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
   ctl::Controllers* controllers() { return fCtl.get(); }
 
  private:
@@ -58,8 +64,10 @@ class AppCore {
   TextKit fText;
   ui::Window fUi;
   ui::Gallery fG;
+  ui::View* fGalleryRoot = nullptr;
+  ui::ArrangeScreen* fArr = nullptr;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
-  ctl::EmptyModel fNoSong;
+  std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
   std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
   bool fStartup = false;
   FrameStats fStats;

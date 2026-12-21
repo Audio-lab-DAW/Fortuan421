@@ -1,0 +1,146 @@
+// Fortuan Native (task NUI stage 6): 421Thalamus linked in-process (libthalamus, native/engine/thalamus/thalamus.h).
+// One engine per process. Its lines (answers, meters) arrive on the engine's writer thread and are kept for the UI;
+// a song loads on a worker thread (scene file in the work folder, then thal::loadProject), so the UI never waits.
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <mutex>
+#include <thread>
+
+#include "song/engine.h"
+#include "thalamus.h"
+
+namespace fn::song {
+namespace {
+
+// "...\"key\":[" -> the position after '[' (npos when missing)
+size_t arrayAt(const std::string& l, const char* key) {
+  size_t i = l.find(key);
+  return i == std::string::npos ? i : i + std::strlen(key);
+}
+
+class ThalEngine : public Engine {
+ public:
+  ThalEngine() {
+    thal::setSink([this](const std::string& l) { line(l); }, [] {});
+    thal::init("Fortuan Native");
+    thal::start();
+  }
+  ~ThalEngine() override {
+    if (fWorker.joinable()) fWorker.join();
+    thal::stop(true);
+    thal::command("{\"cmd\":\"quit\"}");
+    thal::shutdown();
+  }
+  std::string name() const override { return "421Thalamus"; }
+  bool hasSound() const override { return true; }
+
+  void load(const std::string& scene, const std::string& dir, std::function<void(bool, std::string)> done) override {
+    if (fWorker.joinable()) fWorker.join();
+    fLoading = true;
+    fWorker = std::thread([this, scene, dir, done = std::move(done)] {
+      std::string path = dir + "/scene.json", res;
+      bool ok = false;
+      { std::ofstream f(path, std::ios::binary); f << scene; }
+      if (!fOpen) {
+        std::string o = thal::openOutput("");
+        fOpen = o.rfind("\"ok\":true", 0) == 0;
+        if (!fOpen) res = "the sound output did not open: " + o;
+      }
+      if (fOpen) {
+        res = thal::loadProject(path);
+        ok = res.rfind("\"ok\":true", 0) == 0;
+        thal::command("{\"cmd\":\"meters\",\"on\":true}");
+      }
+      std::lock_guard<std::mutex> g(fM);
+      fDone = [done, ok, res] { done(ok, res); };
+      fLoading = false;
+    });
+  }
+  bool loading() const override { return fLoading; }
+  void play(double beat) override { thal::play(std::max(0.0, beat)); fLastHeard = -1; }
+  void stop() override { thal::stop(); }
+  void live(const std::string& id, const char* kind, int p, double v) override {
+    std::string q;  // a track id is plain text (letters, digits, '-', '_'); quotes and backslashes are dropped
+    for (char c : id) if (c != '"' && c != '\\') q += c;
+    char b[64];
+    std::snprintf(b, sizeof b, "\",\"p\":%d,\"v\":%.4f}", p, v);
+    thal::command(std::string("{\"cmd\":\"live\",\"n\":\"") + q + "\",\"t\":\"" + kind + b);
+  }
+  void setLoop(bool on, double a, double b) override { thal::loop(on && b > a, a, b); }
+  bool playing() const override { return thal::position().playing; }
+  double beat(double now) override {
+    thal::Position p = thal::position();
+    if (p.framesPerBeat <= 0) return 0;
+    if (p.rate > 0) fBpm = p.rate * 60.0 / p.framesPerBeat;
+    long long f = p.heardFrame >= 0 ? p.heardFrame : p.frame;
+    if (!p.playing) { fLastHeard = -1; return fStopBeat = f / p.framesPerBeat; }
+    // the heard frame moves once per device buffer: between moves, go on at the device's pace (at most 60 ms)
+    if (f != fLastHeard) { fLastHeard = f; fAt = now; }
+    double ahead = std::min(0.06, std::max(0.0, now - fAt)) * (p.rate > 0 ? p.rate : 48000);
+    return (f + ahead) / p.framesPerBeat;
+  }
+  double bpm() const override { return fBpm; }
+  bool meters(std::vector<std::pair<std::string, Meter>>& out) override {
+    std::lock_guard<std::mutex> g(fM);
+    if (!fNew) return false;
+    fNew = false;
+    out.clear();
+    for (size_t i = 0; i < fIds.size() && 5 * i + 1 < fT.size(); ++i) out.push_back({fIds[i], {fT[5 * i], fT[5 * i + 1]}});
+    return true;
+  }
+  void poll() override {
+    std::function<void()> d;
+    { std::lock_guard<std::mutex> g(fM); d = std::move(fDone); fDone = nullptr; }
+    if (d) d();
+  }
+
+ private:
+  void line(const std::string& l) {
+    if (l.rfind("{\"ev\":\"meters\"", 0) != 0) return;
+    std::vector<float> t;
+    size_t i = arrayAt(l, "\"t\":[");
+    if (i == std::string::npos) return;
+    while (i < l.size() && l[i] != ']') {
+      char* e = nullptr;
+      t.push_back(std::strtof(l.c_str() + i, &e));
+      i = size_t(e - l.c_str());
+      if (i < l.size() && l[i] == ',') ++i;
+      else if (i < l.size() && l[i] != ']') break;
+    }
+    std::vector<std::string> ids;
+    size_t k = arrayAt(l, "\"ids\":[");
+    if (k != std::string::npos) {
+      while (k < l.size() && l[k] != ']') {
+        if (l[k] == '"') { size_t e = l.find('"', k + 1); if (e == std::string::npos) break; ids.push_back(l.substr(k + 1, e - k - 1)); k = e + 1; }
+        else ++k;
+      }
+    }
+    std::lock_guard<std::mutex> g(fM);
+    fT.swap(t);
+    if (k != std::string::npos) fIds.swap(ids);
+    fNew = true;
+  }
+
+  std::thread fWorker;
+  std::atomic<bool> fLoading{false};
+  bool fOpen = false;
+  std::mutex fM;
+  std::function<void()> fDone;
+  std::vector<float> fT;
+  std::vector<std::string> fIds;
+  bool fNew = false;
+  long long fLastHeard = -1;
+  double fAt = 0, fBpm = 120, fStopBeat = 0;
+};
+
+std::unique_ptr<Engine> makeThal() { return std::make_unique<ThalEngine>(); }
+}  // namespace
+
+// called by the window apps' main (FN_ENGINE builds)
+void useThalamus() { setEngineFactory(&makeThal); }
+
+}  // namespace fn::song

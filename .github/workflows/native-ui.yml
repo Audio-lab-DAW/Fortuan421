@@ -12,12 +12,18 @@ on:
   pull_request:
     paths:
       - 'native/app/**'
+      - 'native/engine/**'
+      - 'native/model/**'
+      - 'native/instruments/**'
       - 'tools/native-app/**'
       - '.github/workflows/native-ui.yml'
   push:
     branches: [main]
     paths:
       - 'native/app/**'
+      - 'native/engine/**'
+      - 'native/model/**'
+      - 'native/instruments/**'
       - 'tools/native-app/**'
       - '.github/workflows/native-ui.yml'
   workflow_dispatch:
@@ -64,6 +70,17 @@ jobs:
         run: |
           build/fortuan_native_frame_test --out nui-out/frame | tee frame.txt
           { echo "### Linux app frame"; echo; echo '```'; tail -3 frame.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Arrangement (stage 6) - Fractals with its vocals, drawn, played on the test clock, zoomed, muted
+        run: |
+          cmake --build build --target almodel
+          python3 tools/native-app/make_fractals_421.py build/engine-lab/almodel nui-out/Fractals.421
+          build/fortuan_native_arrange_test --out nui-out/arrange --song nui-out/Fractals.421 | tee arrange.txt
+          { echo "### Linux arrangement"; echo; echo '```'; tail -2 arrange.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fractals through the linked 421Thalamus (null device)
+        run: |
+          build/fortuan_native_play_test nui-out/Fractals.421 2 | tee play.txt
+          grep -q '"audioClips":10' play.txt || { echo "::error title=play test::the vocals did not reach the engine"; exit 1; }
+          { echo "### Linux 421Thalamus in-process"; echo; echo '```'; cut -c1-600 play.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
         run: |
           build/fortuan_native_ctl_test --out nui-out/ctl | tee ctl.txt
@@ -92,6 +109,8 @@ jobs:
           path: ~/skia
           key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
       - name: Build (clang-cl, like Skia)
+        env:
+          RUSTFLAGS: '-C target-feature=+crt-static'   # RustFFT wrapper with the static C runtime, as Skia's /MT
         run: |
           set -o pipefail
           SK=$(tools/native-app/fetch_skia.sh windows-Release-x64 ~/skia)
@@ -107,6 +126,9 @@ jobs:
         run: |
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt
+      - name: Arrangement checks (stage 6)
+        run: |
+          build/Release/fortuan_native_arrange_test.exe --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab
       - name: Controller checks
         run: |
           build/Release/fortuan_native_ctl_test.exe --out nui-out/ctl
@@ -152,8 +174,11 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: Tools
         run: |
-          for d in /opt/homebrew/bin /usr/local/bin; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
-          { echo "arch: $(uname -m)"; sw_vers; xcodebuild -version | head -1; cmake --version | head -1; } | tee machine.txt
+          for d in /opt/homebrew/bin /usr/local/bin "$HOME/.cargo/bin"; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # 421Thalamus is linked into the app (stage 6): its RustFFT wrapper is built for both slices
+          if command -v rustup > /dev/null 2>&1; then rustup target add x86_64-apple-darwin aarch64-apple-darwin; fi
+          { echo "arch: $(uname -m)"; sw_vers; xcodebuild -version | head -1; cmake --version | head -1; cargo --version || true; } | tee machine.txt
       - uses: actions/cache@v4
         if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
         with:
@@ -165,6 +190,10 @@ jobs:
         run: |
           build-arm64/fortuan_native_headless --out nui-out/headless --frames 120
           { echo "### Mac headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Arrangement and 421Thalamus checks (stage 6)
+        run: |
+          build-arm64/fortuan_native_arrange_test --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab | tail -2
+          build-arm64/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)
         run: |
           B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
@@ -199,6 +228,7 @@ jobs:
           name: fortuan-native-mac-checks
           path: |
             nui-out/headless
+            nui-out/arrange
             nui-out/gpu
             nui-out/gpu-x64
             nui-out/window
