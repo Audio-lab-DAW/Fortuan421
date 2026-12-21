@@ -1,0 +1,44 @@
+// Fortuan Native (task NGP7): the features behind the last parity commands (docs/native-ui/last-gaps-2.md).
+//  rest_a.cpp: device A/B states and renders, the Quality switch for the whole song, timing nudge, linked clips,
+//  drag-copy / marquee hints, MIDI clips bounced onto audio tracks, note chance and slide windows, automation over a range,
+//  fair compare, settings toggles (Extra light, half resolution, Dual Path, pressure, MPE, CPU per track, take mode,
+//  auto track zoom, MIDI In/Out), stems by group.
+// One call from AppCore (install) registers every command in the frame's one Registry (menus, palette, keys).
+#pragma once
+#include <string>
+#include <vector>
+
+#include "value.h"
+
+namespace fn {
+class AppCore;
+}
+namespace fn::song {
+class Song;
+}
+
+namespace fn::rest {
+
+void install(AppCore& app);
+const std::vector<std::string>& ids();  // every command id this part registers
+
+// ---- pure helpers (tested on their own)
+// the knobs of a device value as state B: every key but the ones that are not sound (b, morph, preset, names, buffers)
+fm::Value snapB(const fm::Value& knobs);
+// A/B: morph to 0 or 100 (the engine morphs every knob toward b); false when no B is stored
+bool flipAB(fm::Value& knobs);
+// timing nudge: per track id the delay in frames the scene gives it (negatives make every other track wait)
+std::vector<std::pair<std::string, int>> nudgePlan(const fm::Value& song, double sr);
+// automation shapes over [a, b): fade in, fade out, swell, dip, hold (points in song beats, values 0..1)
+struct RangePt { double b, v; };
+std::vector<RangePt> rangeShape(const std::string& shape, double a, double b, double from, double to);
+// the linked copies of a clip (same "link"), the clip itself included
+std::vector<std::string> linkedClips(const song::Song& s, const std::string& clipId);
+
+// ---- what the windows' buttons do (tests drive these)
+int setNoteChance(AppCore& app, double ch, int rt, const std::string& cd, int which);  // which: 1 chance, 2 ratchet, 4 condition
+int setNoteExpr(AppCore& app, const std::string& slide, double semis, const std::string& press, double depth);
+bool autoRange(AppCore& app, const std::string& shape);  // fadeIn fadeOut swell dip hold ramp over the loop / selected clips
+bool autoPiece(AppCore& app, const std::string& op);     // repeat stretch cut copy paste
+
+}  // namespace fn::rest

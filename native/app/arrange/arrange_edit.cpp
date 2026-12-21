@@ -790,8 +790,10 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     // selection: Shift/Cmd adds or takes away; a press on an unselected clip selects only it
+    fShiftOff.clear();
     if (e.mods & (kShift | kPrimary)) {
-      if (fS->sel.count(c.id)) { fS->sel.erase(c.id); fS->fTimeline->invalidate(); }
+      // task NGP7: Shift on a selected clip waits for the release (a Shift-drag copies the selection)
+      if (fS->sel.count(c.id)) { if (e.mods & kShift) fShiftOff = c.id; else { fS->sel.erase(c.id); fS->fTimeline->invalidate(); } }
       else fS->select({c.id}, true);
     } else if (!fS->sel.count(c.id)) fS->select({c.id}, false);
     fOrig.clear();
@@ -801,7 +803,11 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     fOrig.push_back({c.id, c.start, c.len, c.fi, c.fo, h.track});  // the pressed one last (edges use it)
     fRow0 = h.track;
-    fCopy = e.mods & kAlt;
+    fCopy = (e.mods & kAlt) || (e.mods & kShift);  // task NGP7: Shift-drag copies too (the page's ajdup), Alt+Shift links
+    fLink = (e.mods & kAlt) && (e.mods & kShift);
+    fCopyIds.clear();
+    fCopySrc.clear();
+    fSteps0 = S->history().undoSteps().size();
     switch (h.zone) {
       case ArrHit::Repeat: fG = G::Repeat; break;
       case ArrHit::ResizeR: fG = G::ResizeR; break;
@@ -848,7 +854,8 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
           std::vector<song::Song::ClipMove> stay;
           for (const auto& x : m) stay.push_back({x.id, 0, -1});
           for (size_t i = 0; i < stay.size(); ++i) { int a, bb; if (S->findClip(stay[i].id, a, bb)) stay[i].start = S->tracks[a].clips[bb].start; }
-          S->moveClips(stay, true, true);
+          S->moveClips(stay, true, true, &fCopyIds);
+          for (const auto& x : stay) fCopySrc.push_back(x.id);
           fCopied = true;
         }
         S->moveClips(m, false, true);
@@ -987,9 +994,45 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (g == G::Dot || g == G::Pencil || g == G::Trim || g == G::Bend) { S->endGesture(); fS->autoChanged(); return true; }
+    if (g == G::Move && !fMoved && !fShiftOff.empty()) {  // Shift-click on a selected clip: it leaves the selection
+      fS->sel.erase(fShiftOff);
+      fShiftOff.clear();
+      fS->fTimeline->invalidate();
+      return true;
+    }
+    if (g == G::Move && fMoved && fCopied && fLink && fCopySrc.size() == fCopyIds.size()) {  // linked copies (one undo step)
+      S->endGesture();
+      if (S->linkClips(fCopySrc, fCopyIds)) S->squashSince(fSteps0, "Linked copy");
+      fS->edited(true);
+      return true;
+    }
     if (g == G::Move && !fMoved && !(e.mods & (kShift | kPrimary))) {  // a click on a selected clip: only it
       int a, b;
       if (S->findClip(fClipId, a, b)) fS->select({fClipId}, false);
+      return true;
+    }
+    if (g == G::Move && fMoved && fS->onMidiOnAudio) {  // task NGP7: MIDI clips that landed on an audio track
+      S->endGesture();
+      std::vector<std::pair<std::string, int>> drop;
+      std::vector<song::Song::ClipMove> back;
+      std::set<std::string> seen;
+      for (const Orig& o : fOrig) {
+        int a, b;
+        if (!seen.insert(o.id).second || !S->findClip(o.id, a, b)) continue;
+        if (S->tracks[a].clips[b].midi && S->tracks[a].kind == "audio" && o.track != a && S->tracks[o.track].kind != "audio") {
+          drop.push_back({o.id, a});
+          back.push_back({o.id, o.start, o.track});
+        }
+      }
+      if (!back.empty()) {
+        std::vector<std::pair<std::string, double>> at;
+        for (auto& [id, t] : drop) { int a, b; if (S->findClip(id, a, b)) at.push_back({id, S->tracks[a].clips[b].start}); }
+        S->moveClips(back, false, false);
+        fS->edited(true);
+        for (size_t i = 0; i < drop.size() && i < at.size(); ++i) fS->onMidiOnAudio(drop[i].first, drop[i].second, at[i].second);
+        return true;
+      }
+      fS->edited(true);
       return true;
     }
     if (g != G::None && fMoved) { S->endGesture(); fS->edited(true); }

@@ -167,7 +167,13 @@ ArrangeScreen::~ArrangeScreen() {
 float ArrangeScreen::rowHeight(int t) const {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return fV.rowH;
   if (fSong->tracks[t].hidden) return 0;
-  return fSong->tracks[t].bus ? fV.groupH : fV.rowH;
+  const float h = fSong->tracks[t].bus ? fV.groupH : fV.rowH;
+  return autoZoom && t == selTrack ? std::max(h, std::min(220.f, h * 2.6f)) : h;
+}
+void ArrangeScreen::setAutoZoom(bool on) {
+  if (autoZoom == on) return;
+  autoZoom = on;
+  updateRows();
 }
 float ArrangeScreen::laneTop(int t, int lane) const { return fRowY[t] + rowHeight(t) + lane * fV.laneH; }
 int ArrangeScreen::trackAtY(float y, int* lane) const {
@@ -213,6 +219,7 @@ bool ArrangeScreen::open(const std::string& path, std::string& err) {
 void ArrangeScreen::selectTrack(int t) {
   if (t == selTrack) return;
   selTrack = t;
+  if (autoZoom) updateRows();
   if (onSelTrack) onSelTrack(t);
 }
 
