@@ -889,17 +889,18 @@ setTimeout(()=>{try{if(!cmbEn())return;{const st=document.createElement('style')
  }catch(e){console.error('Fortuan chord sets',e)}},0);
 /* ---- task CMR (Ilja, 21 Dec 2026: "the [row] that has the track selected ... it's flickering a lot. It should be glowing dim, and it
    should be glowing in a wave"): the lower button row's selected-track glow (the Push mapping's 'Smooth pulse', task P1M) was sent as
-   exact-RGB messages about 33 times a second, from 10 % to full; on the Push 1 that flickers and is far too bright. Now the Push makes the
-   wave itself: the track's colour one shade under full, on the Push's own pulse channel (the speed follows the mapping's wave speed),
-   sent once; no timer, no stream of messages. The old exact-RGB wave stays behind UI.p1m.rgbwave=true. ---- */
+   exact-RGB messages about 33 times a second, from 10 % to full; on the Push 1 that flickers and is far too bright. Now it steps through
+   the Push's own palette shades of the track's colour (off, dim, medium), changing only when the step changes. The old exact-RGB wave
+   stays behind UI.p1m.rgbwave=true. ---- */
 const CMR={sent:new Map()};
 {const _l=p1mLights;p1mLights=function(d){const U=UI.p1m=UI.p1m&&typeof UI.p1m==='object'?UI.p1m:{};if(U.rgbwave||U.nosmooth||!d||!d.p1)return _l.apply(this,arguments);
   const sm=new Map();try{for(const c of Object.values(P1M.by.id)){if(c.k!=='b'||c.led!=='rgb'||c.grp!=='lo')continue;const e=P1M.get(c.id),o=e&&e.on;if(o&&o.an==='smooth')sm.set(c.num,o.ws)}}catch(e){}
   U.nosmooth=true;let r;try{r=_l.apply(this,arguments)}finally{delete U.nosmooth}
   try{if(!sm.size)return r;const keep=[];for(const w of P1M.wv||[]){if(!sm.has(w.num)||!w.lv||!w.lv.length){keep.push(w);continue}
-      const v=w.lv[0],ws=sm.get(w.num),ch=[10,10,9,8,7,10][ws==null?1:ws]||10,key=v+':'+ch;P1M.sent[w.num]=key;
-      if(CMR.sent.get(w.num)!==key){CMR.sent.set(w.num,key);p1Raw(d,[0xB0,w.num,v]);p1Raw(d,[0xB0|ch,w.num,v])}}
-    for(const n of sm.keys())if(!keep.some(w=>w.num===n)&&!(P1M.wv||[]).some(w=>w.num===n))CMR.sent.delete(n);
-    P1M.wv=keep;if(!keep.length&&P1M.iv){clearInterval(P1M.iv);P1M.iv=0}}catch(e){console.error('Fortuan Push row glow',e)}return r}}
+      /* Ilja, 21 Dec 01:59: "the selected track should be glowing on and off": the Push 1 animates its own pulse only with MIDI clock,
+         which Fortuan does not send, so the glow is stepped here: off, dim, medium and back, through the mapping's one wave timer
+         (P1M.tick: a palette value only when the step changes, a few messages a second, no exact-RGB stream) */
+      const v=w.lv[0],lv=v>=4?[0,v+1,v]:[0,1,2];keep.push({num:w.num,lv,ws:sm.get(w.num)})}
+    P1M.wv=keep}catch(e){console.error('Fortuan Push row glow',e)}return r}}
 {const pf=CTL.profs.find(p=>p.id==='push1');if(pf){const _a=pf.attach;pf.attach=function(){CMR.sent.clear();return _a.apply(this,arguments)}}}
 /* ===== end of task CMB ===== */
