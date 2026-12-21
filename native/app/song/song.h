@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "include/core/SkColor.h"
+#include "pf421.h"
+#include "store.h"
 #include "value.h"
 
 namespace fn::song {
@@ -18,19 +20,53 @@ struct Note {
   uint8_t p = 60;
 };
 
+// an automation / envelope point: beat (song beats for lanes, clip beats for clip envelopes), value 0..1, bend
+struct Pt {
+  double b = 0, v = 0, c = 0;
+  fm::Value raw;  // the point as read (its shape and other keys travel through edits)
+};
+
+// a warp marker: s = seconds into the audio, b = beats from the clip's audio start
+struct WarpPt {
+  double s = 0, b = 0;
+};
+
 struct Clip {
   std::string id, name, buf;  // buf = the audio clip's buffer id ("" for MIDI)
   double start = 0, len = 4, off = 0, dur = 0, gain = 0;
+  double fi = 0, fo = 0;       // fade in / out, beats (audio clips)
+  std::string rg;              // repeat chain id (corner-notch / Logic-edge repeats: one clip made of repeats)
+  double rgL = 0;              // the chain's repeat length
   bool mute = false, midi = false;
   std::vector<Note> notes;
   int lo = 127, hi = 0;  // the notes' pitch range
+  std::unordered_map<std::string, std::vector<Pt>> env;  // clip envelopes by key (vol pan cut res, e:<param>): visible dots
+  std::unordered_map<std::string, bool> envOff;          // bypassed envelopes
+  bool warpOn = false;
+  std::string warpMode;
+  std::vector<WarpPt> warp;
+  bool pitchEdit = false;  // has a Pitch Editor (c.cd.pe)
+};
+
+// one automation lane under a track: a clip-envelope key (vol, pan, cut, res) or a parameter lane "p:<id>"
+struct Lane {
+  std::string key, label;
+  bool param = false, off = false;
+};
+
+// an archived track (or a group with its members) or automation, in S.arch
+struct ArchEntry {
+  std::string id, kind, label;  // kind "tracks" | "auto"
+  int count = 0;
 };
 
 struct Track {
   std::string id, name, kind, grp;
   SkColor color = 0xff7a8bff;
   int depth = 0;  // how many groups it sits in
-  bool mute = false, solo = false, bus = false;
+  bool mute = false, solo = false, bus = false, group = false, fold = false;
+  bool hidden = false;  // inside a folded group
+  std::vector<Lane> lanes;
   double vol = 0.8, pan = 0;
   std::vector<Clip> clips;
 };
@@ -58,6 +94,7 @@ struct Audio {
 
 class Song {
  public:
+  Song();
   bool open(const std::string& path, std::string& err);
   bool openValue(const fm::Value& song, const std::string& name);  // a song value (tests, templates)
   bool empty() const { return tracks.empty(); }
@@ -70,25 +107,82 @@ class Song {
   std::vector<Section> sections;
   std::unordered_map<std::string, Peaks> peaks;  // by buffer id
   std::unordered_map<std::string, Audio> audio;  // by buffer id
-  std::string fileBytes;                         // the .421 (zip) for reading audio parts later
+  std::unordered_map<std::string, std::vector<Pt>> pauto;  // parameter lanes by id ("t:<track>:vol", ...)
+  std::unordered_map<std::string, std::string> pautoL;     // their labels
+  std::vector<ArchEntry> arch;
   uint64_t version = 0;                          // grows with every change (screens compare it)
+  const std::string& fileBytes() const { return fFile.bytes; }
+
+  // ---- the edit history (stage 7): every change is one undo step in the stage 2 store
+  fm::Store& store() { return fStore; }
+  bool undo() { return fStore.undo(); }
+  bool redo() { return fStore.redo(); }
+  bool canUndo() const { return fStore.canUndo(); }
+  bool canRedo() const { return fStore.canRedo(); }
+  std::string undoLabel() const { return fStore.canUndo() ? fStore.undoSteps().back().label : ""; }
+  std::string redoLabel() const { return fStore.canRedo() ? fStore.redoSteps().back().label : ""; }
+  bool dirty() const { return fStore.seq() != fSavedSeq; }
+  // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from
+  bool save(const std::string& path, std::string& err);
+  // the engine's automation list (the page's nbAutoList for track volume and pan lanes) as JSON text
+  std::string autoListJson() const;
+  // ---- arrangement edits (stage 7). Each is one undo step; live = part of a drag (one step from press to release,
+  // the caller passes absolute values computed from the press and calls endGesture() on release)
+  struct ClipMove { std::string id; double start = 0; int track = -1; };
+  bool moveClips(const std::vector<ClipMove>& m, bool copy, bool live, std::vector<std::string>* newIds = nullptr);
+  bool setClipEdges(const std::string& id, double start, double len, bool live);  // resize; the left edge moves the offset
+  bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`
+  bool setFades(const std::string& id, double fi, double fo, bool live);
+  int splitClips(const std::vector<std::string>& ids, double at);
+  bool glueClips(const std::vector<std::string>& ids);
+  bool deleteClips(const std::vector<std::string>& ids);
+  std::vector<std::string> duplicateClips(const std::vector<std::string>& ids);
+  bool muteClips(const std::vector<std::string>& ids);
+  bool unchainClips(const std::vector<std::string>& ids);  // repeats become separate clips
+  std::vector<fm::Value> copyClips(const std::vector<std::string>& ids, double& firstBeat, int& firstTrack) const;
+  std::vector<std::string> pasteClips(const std::vector<fm::Value>& clips, const std::vector<int>& trackOffsets, double at, int track);
+  bool cropClips(const std::vector<std::string>& ids, double a, double b);
+  bool splitAtHits(const std::string& id, double minGap);  // audio: cuts at the loud starts the peaks show
+  bool setFold(int track, bool fold);
+  bool moveTrack(int from, int to, const std::string& grp);  // `to` = the index it goes before (in the list without it)
+  bool archiveTrack(int track);
+  bool restoreArchive(const std::string& id);
+  bool dropArchive(const std::string& id);
+  bool deleteTrack(int track);
+  bool showLane(int track, const std::string& key, bool on);
+  // a lane's points: param lanes ("p:<id>") in song beats; clip envelopes (vol pan cut res) per clip, clip beats
+  bool setPoints(int track, const std::string& key, const std::string& clipId, std::vector<Pt> pts, bool live, const char* label = "Edit automation");
+  bool setLaneOff(int track, const std::string& key, bool off);
+  bool removeLane(int track, const std::string& key, bool archive);
+  bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);
+  void endGesture() { fStore.closeStep(); fLive = false; }
+  const std::vector<Pt>* lanePoints(int track, const std::string& key, const std::string& clipId) const;
+
+  // finds a clip by id: track and clip index, false when gone
+  bool findClip(const std::string& id, int& track, int& clip) const;
+  int trackIndex(const std::string& id) const;
 
   // ---- changes (into the song value, then the typed copy is rebuilt)
   void setTrackFlag(int track, const char* key, bool on);  // "mute" | "solo"
   void setBpm(double bpm);
-  void setLoop(bool on, double a, double b);
+  void setLoop(bool on, double a, double b, bool live = false);
 
   // The engine's scene (fm::scene, the C++ nbScene) as JSON text. audioDir: where the WAV files of the audio clips are
   // (written by writeAudio); "" = audio tracks go without clips.
   std::string sceneJson(double sampleRate, const std::string& audioDir) const;
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   int writeAudio(const std::string& dir, std::string& err);
-  const fm::Value& value() const { return fRoot; }
+  const fm::Value& value() const { return fStore.root(); }
 
  private:
   void rebuild();
   void setTrackKey(int track, const char* key, fm::Value v);
-  fm::Value fRoot;
+  fm::Store fStore;
+  fm::pf::Song fFile;  // the file as read (raw copies of audio and unchanged pieces on save)
+  uint64_t fSavedSeq = 0;
+  bool fLive = false;
+  fm::Tx tx(const char* label, bool live);
+  bool done(fm::Tx& t, bool live);
   std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir
 };
 

@@ -76,11 +76,15 @@ std::vector<Menu> AppCore::menus() {
       {"File",
        {{"Start Screen…", Command::StartScreen, Key::N},
         {"Open…", Command::OpenFile, Key::O},
+        {"Save", Command::Save, Key::S},
         {"Time Machine…", Command::TimeMachine},
         {""},
         {"Settings…", Command::Settings, Key::Comma}}},
       {"Edit",
-       {{"Cut", Command::Cut, Key::X}, {"Copy", Command::Copy, Key::C}, {"Paste", Command::Paste, Key::V},
+       {{"Undo", Command::Undo, Key::Z}, {"Redo", Command::Redo, Key::Z, true}, {""},
+        {"Cut", Command::Cut, Key::X}, {"Copy", Command::Copy, Key::C}, {"Paste", Command::Paste, Key::V},
+        {"Duplicate", Command::Duplicate, Key::D}, {"Delete", Command::Delete},
+        {"Split at Playhead", Command::SplitAtPlayhead, Key::E}, {"Glue", Command::Glue, Key::J}, {""},
         {"Select All", Command::SelectAll, Key::A}}},
       {"View",
        {{"Show Performance HUD", Command::ToggleHud, Key::H, true},
@@ -170,6 +174,12 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
 
 void AppCore::command(Command c) {
   auto edit = [this](Key k) { fUi.key({true, false, k, kPrimary}); };  // the focused field does the edit
+  // a focused field other than the arrangement takes Undo / Redo itself
+  auto editField = [this](Key k, uint32_t mods) {
+    ui::View* f = fUi.focused();
+    if (!f || f == fArr || fArr->hidden()) return false;
+    return fUi.key({true, false, k, kPrimary | mods});
+  };
   switch (c) {
     case Command::OpenFile: fFrame->cmds.run("file.open"); break;
     case Command::Settings: fFrame->cmds.run("app.settings"); break;
@@ -191,6 +201,14 @@ void AppCore::command(Command c) {
     case Command::ShowGallery: showArrangement(false); fG.tabs->select(0); break;
     case Command::ShowShapes: showArrangement(false); fG.tabs->select(3); fG.shapes->start(); break;
     case Command::ShowArrangement: showArrangement(true); break;
+    // arrangement edits (stage 7); a focused text field keeps its own undo / clipboard keys
+    case Command::Undo: if (!editField(Key::Z, 0)) fArr->undo(); break;
+    case Command::Redo: if (!editField(Key::Z, kShift)) fArr->redo(); break;
+    case Command::Save: fArr->save(); break;
+    case Command::Duplicate: fArr->duplicateSelection(); break;
+    case Command::Delete: fArr->deleteSelection(); break;
+    case Command::SplitAtPlayhead: fArr->splitAtPlayhead(); break;
+    case Command::Glue: fArr->glueSelection(); break;
     case Command::NextTheme: fFrame->cmds.run("view.themeNext"); break;
     case Command::ZoomIn: fFrame->cmds.run("view.zoomIn"); break;
     case Command::ZoomOut: fFrame->cmds.run("view.zoomOut"); break;
