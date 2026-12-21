@@ -196,6 +196,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   C("mix.routing", "Routing map", "View", mx([](ui::MixerPanel* m) { m->openRouting(); }));
   C("mix.guardToggle", "Headroom guard: on or off", "Edit", mx([](ui::MixerPanel* m) { m->setGuard(!m->guardOn()); }));
   C("mix.guardReset", "Headroom guard: reset to 0 dB", "Edit", mx([](ui::MixerPanel* m) { m->resetGuard(); }));
+  fArr->mixer()->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP4: the Master's Fit to headroom
 
   // task NBM: the benchmark B1 (replaces the app frame's placeholder; the Performance window's button runs it too)
   auto B = [this](const char* id, const char* title, std::function<void()> run, const char* kw) {
