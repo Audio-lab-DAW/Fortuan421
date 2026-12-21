@@ -12,6 +12,7 @@
 #include "bench/b1.h"
 #include "clipfx/install.h"
 #include "include/core/SkCanvas.h"
+#include "frame/windows_more.h"  // task NGP settings
 #include "midiwin/midiwin.h"
 #include "samples/install.h"
 
@@ -74,6 +75,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fi.platform = FN_APP_PLATFORM;
   fFrame = std::make_unique<frame::AppFrame>(host, fUi, fi);
   fFrame->begin();
+  // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
+  frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; }});
   // the gallery's own size slider and theme button write the setting, so they persist and stay in step with Settings
   fG.size->onChange = [this](float v) { fFrame->prefs.set("look.zoom", frame::Json(0.75 + std::round(v * 15) * 0.05)); };
   fFrame->prefs.observe([this](const std::string& id) {

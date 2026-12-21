@@ -152,6 +152,7 @@ std::vector<SettingTab> build() {
     A("help.showFolder", "Show the settings folder"),
     A("help.resetAll", "Reset every setting…"),
   }});
+  addMoreSettings(t);  // task NGP: the rest of the page's rows (settings_more.cpp)
   return t;
 }
 
