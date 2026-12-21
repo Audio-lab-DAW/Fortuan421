@@ -137,6 +137,7 @@ struct Shortcut {
   uint32_t mods = 0;  // exact match (kPrimary, kShift, kAlt)
   std::function<void()> run;
   std::string what;
+  std::string owner;  // "cmd" = from the command registry (Registry::install replaces those in place)
 };
 
 struct DrawStats {
@@ -180,6 +181,8 @@ class Window {
   View* hovered() const { return fHover; }
   View* captured() const { return fCapture; }
   void addShortcut(Shortcut s) { fShortcuts.push_back(std::move(s)); }
+  // the shortcuts of one owner become `list`, at the place of the first old one (the end if there was none)
+  void replaceShortcuts(const std::string& owner, std::vector<Shortcut> list);
   bool keyFocus = false;  // focus came from the keyboard (Tab): widgets show their focus ring only then
 
   // ---- overlay layers (menus, tooltips, notifications, dialogs): above the tree, newest on top.

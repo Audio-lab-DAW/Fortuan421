@@ -53,3 +53,16 @@ kept in the settings (`lessons.progress`). Tracks are found by name (Kick, Bass)
 Rise, Drop or Peak). The master peak comes from the arrangement's meters (`@master`, chained onto `onMeters`).
 
 Test: `build/fortuan_native_lessons_test --out DIR` (45 checks, about 3 s).
+
+## Workshop: Commands (task NGP5)
+`native/app/workshop/`: the Workshop's Commands tab (`view.commandsTab`). Every command with its key; Run, Key… (own
+key like Shift+T or Mod+Alt+K; the command that had it gives it up and gets it back when the own key goes), Bar (My
+toolbar: buttons in the arrangement's top bar, `ArrangeScreen::userBar`, hidden while empty). Macros chain commands,
+are registered as `macro.<name>` (with own keys and toolbar buttons like any command) and run as one undo step
+(`Song::squashSince`). All of it is kept in the settings (`workshop.commands`) in the page's commands.json form; Save
+file… / Open file… (a broken file changes nothing). `Registry::install` now replaces the registry's shortcuts in place
+(`Window::replaceShortcuts`), so a key change leaves no stale shortcut; `Registry::remove` for deleted macros.
+The page's other Workshop tabs (CSS snippets, scripts, make from text, controls picker) change the web page itself and
+have no native counterpart.
+
+Test: `build/fortuan_native_workshop_test --out DIR` (37 checks, under 1 s).
