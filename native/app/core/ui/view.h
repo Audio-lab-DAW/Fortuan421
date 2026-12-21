@@ -1,0 +1,245 @@
+// Fortuan Native (task NUI stage 4): the retained view tree every screen is built from.
+// - View: one node of the tree, laid out by Yoga (flexbox, the page's own layout model), paints itself in local points.
+// - Window: owns the tree, the overlay layers (menus, tooltips, notifications, dialogs), the theme, input routing
+//   (hit test, pointer capture, hover, focus, keyboard shortcuts) and the ONE frame clock: views never own a timer, a loop
+//   or a canvas. They call invalidate() when their look changes, relayout() when their size may change, animate() to get
+//   tick(now) calls on display frames, and wakeAt(t) for something due later (a tooltip, a caret blink).
+// - Dirty areas: invalidated rectangles are redrawn into a retained backing surface (clipped), which is then copied to the
+//   window's single GPU surface. A frame where nothing changed is not drawn at all.
+#pragma once
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "core/text.h"
+#include "core/ui/theme.h"
+#include "include/core/SkRect.h"
+#include "include/core/SkRefCnt.h"
+#include "platform/platform.h"
+
+class SkCanvas;
+class SkSurface;
+typedef struct YGNode* YGNodeRef;
+
+namespace fn::ui {
+
+class Window;
+
+struct Ctx {
+  const Theme& th;
+  const TextKit& text;
+  double now;
+};
+
+class View {
+ public:
+  View();
+  virtual ~View();
+  View(const View&) = delete;
+  View& operator=(const View&) = delete;
+
+  // ---- tree
+  template <class T, class... A>
+  T* add(A&&... a) {
+    auto v = std::make_unique<T>(std::forward<A>(a)...);
+    T* p = v.get();
+    addChild(std::move(v));
+    return p;
+  }
+  View* addChild(std::unique_ptr<View> v);
+  void removeChild(View* v);
+  void clearChildren();
+  View* parent() const { return fParent; }
+  const std::vector<std::unique_ptr<View>>& children() const { return fKids; }
+  Window* window() const { return fWin; }
+
+  // ---- layout (Yoga, in points); each returns *this so calls chain
+  YGNodeRef node() const { return fNode; }
+  View& width(float w);
+  View& height(float h);
+  View& widthPct(float p);
+  View& minWidth(float w);
+  View& grow(float g = 1);
+  View& shrink(float s);
+  View& row();     // children left to right (default: top to bottom)
+  View& wrap();
+  View& padding(float all);
+  View& padding(float v, float h);
+  View& margin(float all);
+  View& gap(float g);
+  View& alignItems(int a);    // 0 start, 1 centre, 2 end, 3 stretch
+  View& alignSelf(int a);
+  View& justify(int j);       // 0 start, 1 centre, 2 end, 3 space-between
+  void setMeasured();         // a leaf that sizes itself with measure()
+  virtual SkSize measure(float maxW, bool wExact, float maxH, bool hExact) { return {0, 0}; }
+
+  // ---- geometry after layout
+  SkRect frame() const { return fFrame; }  // in the parent's content space (points)
+  SkRect bounds() const { return SkRect::MakeWH(fFrame.width(), fFrame.height()); }
+  SkRect winRect() const;                  // in window points
+  SkPoint toLocal(SkPoint win) const;
+
+  // ---- state
+  bool hidden() const { return fHidden; }
+  void setHidden(bool h);
+  bool hovered() const { return fHover; }
+  bool focused() const { return fFocus; }
+  bool enabled() const { return fEnabled; }
+  void setEnabled(bool e);
+  std::string tip;           // tooltip text ("" = none)
+  bool clips = false;        // clip children to the bounds
+  SkPoint scrollOff{0, 0};   // children are drawn and hit-tested moved by this (scroll views)
+  float outset = 3;          // how far the look may paint outside the bounds (focus ring, glow), points
+  float alpha = 1;           // whole-view opacity (fades); < 1 paints through one layer
+
+  void invalidate();                    // redraw my area at the next frame
+  void invalidate(const SkRect& local); // part of it
+  void relayout();                      // my size may change: lay out again, then redraw what moved
+  void animate();                       // tick(now) on every display frame until it returns false
+  void wakeAt(double t);                // one frame at time t (seconds of the frame clock)
+  void focus();
+  double now() const;
+
+  // ---- hooks for subclasses
+  virtual void paint(SkCanvas* c, const Ctx& x) {}      // local points, under the children
+  virtual void paintOver(SkCanvas* c, const Ctx& x) {}  // over the children (scroll bars, rings)
+  virtual bool pointer(const PointerEvent& e, SkPoint local) { return false; }  // true = handled (Down: captures)
+  virtual bool scroll(const ScrollEvent& e, SkPoint local) { return false; }
+  virtual bool key(const KeyEvent& e) { return false; }
+  virtual bool text(const TextEvent& e) { return false; }
+  virtual bool canFocus() const { return false; }
+  virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
+  virtual void hoverChanged() { invalidate(); }
+  virtual void focusChanged() { invalidate(); }
+  virtual void themeChanged() {}                 // drop cached text and colours
+  virtual bool tick(double now) { return false; }  // animation step; true = keep ticking
+  virtual void wake(double now) {}               // a wakeAt() came due
+  virtual std::string describe() const { return {}; }  // for tests and accessibility later
+
+ private:
+  friend class Window;
+  void attach(Window* w);
+  View* fParent = nullptr;
+  Window* fWin = nullptr;
+  std::vector<std::unique_ptr<View>> fKids;
+  YGNodeRef fNode;
+  SkRect fFrame = SkRect::MakeEmpty();
+  SkRect fLastWin = SkRect::MakeEmpty();
+  bool fHidden = false, fHover = false, fFocus = false, fEnabled = true;
+};
+
+// A keyboard shortcut that runs whatever has focus (registered by screens; widgets handle their own keys first).
+struct Shortcut {
+  Key key = Key::Unknown;
+  uint32_t mods = 0;  // exact match (kPrimary, kShift, kAlt)
+  std::function<void()> run;
+  std::string what;
+};
+
+struct DrawStats {
+  int dirtyRects = 0;       // rectangles redrawn in the last drawn frame
+  double dirtyShare = 0;    // share of the window they covered (0..1)
+  int viewsPainted = 0;     // views whose paint() ran
+  uint64_t framesDrawn = 0, framesFull = 0, framesBlitOnly = 0;
+};
+
+class Window {
+ public:
+  Window(Host& host, const TextKit& text);
+  ~Window();
+
+  void setRoot(std::unique_ptr<View> root);
+  View* root() const { return fRoot.get(); }
+
+  // ---- theme and interface size
+  const Theme& theme() const { return fTheme; }
+  void setTheme(const std::string& id);
+  void setZoom(float z);  // interface size; layout happens in points / zoom
+  float zoom() const { return fTheme.zoom; }
+  const TextKit& text() const { return fText; }
+  Host& host() { return fHost; }
+
+  // ---- frame clock (the platform's): AppCore forwards these
+  bool needsFrame(double now) const;
+  // Draws into the window's surface. `full` forces a whole redraw (tests compare it with the dirty-area result).
+  void draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full = false);
+  const DrawStats& stats() const { return fStats; }
+  double now() const { return fNow; }
+  SkSize size() const { return fSize; }  // window in points (after zoom)
+
+  // ---- input, platform points
+  void pointer(const PointerEvent& e);
+  void scroll(const ScrollEvent& e);
+  bool key(const KeyEvent& e);   // false = nobody used it (AppCore then tries its menu shortcuts)
+  bool text(const TextEvent& e);
+  void focus(View* v);
+  View* focused() const { return fFocus; }
+  View* hovered() const { return fHover; }
+  View* captured() const { return fCapture; }
+  void addShortcut(Shortcut s) { fShortcuts.push_back(std::move(s)); }
+  bool keyFocus = false;  // focus came from the keyboard (Tab): widgets show their focus ring only then
+
+  // ---- overlay layers (menus, tooltips, notifications, dialogs): above the tree, newest on top.
+  // `modal` layers dim what is under them and take all input; non-modal ones close when the pointer goes down outside.
+  View* openLayer(std::unique_ptr<View> v, SkPoint at, bool modal = false, bool closeOutside = true);
+  void closeLayer(View* v);
+  void closeLayersAbove(View* keep);  // keep = nullptr closes all non-modal menus
+  bool hasLayer(const View* v) const;
+  View* topLayer() const;
+  std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
+  bool tooltipOpen() const { return fTip != nullptr; }
+  void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
+  void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
+
+  // ---- used by View
+  void invalidateWin(const SkRect& r);
+  void invalidateAll();
+  void layoutDirty() { fLayoutDirty = true; fHost.requestFrame(); }
+  void animate(View* v);
+  void wakeAt(View* v, double t);
+  void forget(View* v);
+  void tooltipTarget(View* v);
+
+ private:
+  struct Layer {
+    std::unique_ptr<View> v;
+    SkPoint at;
+    bool modal, closeOutside;
+  };
+  View* hitTest(SkPoint p, View** layerOut = nullptr) const;
+  View* hitIn(View* v, SkPoint p) const;  // p in v's parent content space
+  void layoutAll();
+  void layoutLayer(Layer& l);
+  void collectMoved(View* v, float ox, float oy);
+  void paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip);
+  void setHover(View* v);
+  void runWakes();
+  void showTip();
+  void cycleFocus(bool back);
+
+  Host& fHost;
+  const TextKit& fText;
+  Theme fTheme;
+  std::unique_ptr<View> fRoot;
+  std::vector<Layer> fLayers;
+  std::vector<std::unique_ptr<View>> fGrave;
+  std::vector<View*> fToasts;
+  View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
+  double fTipDue = -1;
+  SkPoint fPtr{-1, -1};
+  std::vector<View*> fAnim;
+  struct Wake { View* v; double t; };
+  std::vector<Wake> fWakes;
+  std::vector<SkRect> fDirty;
+  bool fAllDirty = true, fLayoutDirty = true;
+  SkSize fSize{0, 0};
+  float fScale = 1;
+  double fNow = 0;
+  sk_sp<SkSurface> fBacking;
+  bool fNeedBlit = true;
+  std::vector<Shortcut> fShortcuts;
+  DrawStats fStats;
+};
+
+}  // namespace fn::ui

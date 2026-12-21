@@ -44,6 +44,7 @@ int runGpuSelftest(GrDirectContext* ctx, Host& host, const std::string& out, int
   if (!surf) return fail("could not make a GPU render target");
 
   AppCore app(host, shapes);
+  app.command(Command::ShowShapes);  // stage 4: the shape test is a tab of the widget gallery
   using clk = std::chrono::steady_clock;
   const int N = 240;
   static double gpu[N];

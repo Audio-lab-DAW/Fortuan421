@@ -1,0 +1,34 @@
+# Fortuan Native, stage 4: the UI toolkit (task NUI4)
+
+The retained view system every later screen is built from. Code: `native/app/core/ui/`. Plan and rules: README.md here.
+
+## Parts
+
+| Part | Files | What it does |
+| --- | --- | --- |
+| View tree | `view.h/.cpp` (`View`) | Children, Yoga flexbox layout in points (`row()`, `grow()`, `padding()`, `gap()`...), `paint()` in local points, `paintOver()`, hit test (`hitSelf`), `clips`, `scrollOff`, `alpha`, tooltip text `tip`. |
+| Window | `view.h/.cpp` (`Window`) | Owns the tree and the overlay layers (menus, tooltips, notifications, dialogs), theme, interface size, input routing (hit test, pointer capture, hover, focus, Tab, shortcuts, Escape), the frame clock, dirty areas. |
+| Frame clock | `View::invalidate / relayout / animate / wakeAt` | No view owns a timer, loop or canvas. `animate()` = `tick(now)` each display frame until it returns false; `wakeAt(t)` = one call at time t (tooltip delay, caret blink, notification timeout). Nothing pending = `needsFrame()` false = no frames. |
+| Dirty areas | `Window::draw` | Invalidated rectangles (merged, max 24) are redrawn into one retained backing surface, clipped and snapped to device pixels; the backing is then copied to the window's GPU surface. Layout changes dirty only views whose window rectangle moved. |
+| Text | `core/text.*` | Inter 400/600/700 + JetBrains Mono compiled into the program (`cmake/Embed.cmake`, fonts from `tools/native-app/fetch_fonts.sh`), Skia paragraph + HarfBuzz + ICU, system fonts as fallback (CJK, Arabic, emoji). `Label` caches its paragraph. |
+| Theme | `theme.*` | The page's `themes/*.tokens.json` compiled in; Orbit night default; page sizes `--fs1..4`, button literals (`button`, `button.on`). `Window::setTheme(id)`, `setZoom(0.75..1.5)` (Cmd/Ctrl + = / - / 0). |
+| Widgets | `widgets.*` | `Label`, `Box`, `Button` (+ toggling), `Toggle`, `Dial` (shape only), `Slider`, `NumberField` (unit in amber, drag / arrows / type), `TextField` (caret, selection, word moves, clipboard, IME composing + caret rect to the platform), `openMenu` (checks, shortcuts, danger, disabled, hover submenus, keyboard), `ScrollView`, `Tabs`, `openDialog` (modal), notifications (`Window::notify`), tooltips. |
+| Animation | `anim.h` | `Tween` + easing read with the frame time. |
+| Gallery | `gallery.*` | The app's window content for now: every widget, a Text tab, a 60-row list, and stage 3's shape test as a tab (View > Shapes Test, Cmd/Ctrl+2). |
+
+## Tests
+
+`fortuan_native_headless --out DIR [--golden native/app/tests/golden] [--update-golden]` drives the gallery (about 70 checks):
+hover redraws only the button (well under 1 % of the window), idle = no frames after every interaction, tooltip timing,
+dial drag / fine drag / double-click reset, number typing, Tab focus, menus by mouse and keyboard with hover submenus,
+modal dialog, notification fade, text editing with IME and UTF-8 selection, scrolling, themes, interface size, and that
+the window after hundreds of partial frames equals a full redraw. Golden PNGs (1x, Latin text only) are compared on
+Linux CI, where Skia and the embedded fonts make them stable. Screenshots of every step are written at 2x.
+
+## Not yet (later stage 4 tasks or the stage that needs them)
+
+- Side-by-side pictures against the Electron page (Ilja: the app must work, not match bit for bit; the look comes in stage 5).
+- Accessibility tree (VoiceOver, UI Automation) from `View::describe()`; right-to-left layout; text field undo.
+- `Host::requestFrameAt(t)`: until the platforms have it, a pending wake keeps the clock running with frames that only copy the
+  backing (`DrawStats::framesBlitOnly`), e.g. 0.53 s caret blinks while a text field has focus.
+- Several windows (the code is per window).

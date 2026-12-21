@@ -29,11 +29,55 @@ if(NOT EXISTS "${SKIA_DIR}/include/core/SkCanvas.h")
 endif()
 include(cmake/Skia.cmake)
 
+# ---- Yoga (MIT): flexbox layout for the view tree, pinned by commit; compiled here with our flags --------------
+include(FetchContent)
+set(FN_YOGA_DIR "" CACHE PATH "A Yoga checkout to use instead of fetching (offline builds)")
+if(FN_YOGA_DIR)
+  set(_yoga "${FN_YOGA_DIR}")
+else()
+  FetchContent_Declare(yoga GIT_REPOSITORY https://github.com/facebook/yoga.git
+    GIT_TAG 042f5013152eb81c1552dec945b88f7b95ca350f   # v3.2.1
+    GIT_SHALLOW FALSE SOURCE_SUBDIR _none_)            # sources only: its own CMake adds -Werror and tests
+  FetchContent_MakeAvailable(yoga)
+  set(_yoga "${yoga_SOURCE_DIR}")
+endif()
+file(GLOB_RECURSE _yoga_src "${_yoga}/yoga/*.cpp")
+add_library(fn_yoga STATIC ${_yoga_src})
+target_include_directories(fn_yoga PUBLIC "${_yoga}")
+if(NOT MSVC AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  target_compile_options(fn_yoga PRIVATE -fno-rtti -w)
+endif()
+
+# ---- resources compiled in: the page's fonts (Inter, JetBrains Mono) and theme files --------------------------
+include(cmake/Embed.cmake)
+if(NOT FN_FONT_DIR)
+  execute_process(COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/native-app/fetch_fonts.sh" "${CMAKE_BINARY_DIR}/_fonts"
+    OUTPUT_VARIABLE _fd OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _fr)
+  if(_fr EQUAL 0)
+    set(_fontdir "${_fd}")
+  else()
+    message(WARNING "fonts could not be fetched: the app falls back to system fonts")
+  endif()
+else()
+  set(_fontdir "${FN_FONT_DIR}")
+endif()
+set(_embed)
+foreach(f Inter-Regular.ttf Inter-SemiBold.ttf Inter-Bold.ttf JetBrainsMono-Regular.ttf)
+  list(APPEND _embed "fonts/${f}" "${_fontdir}/${f}")
+endforeach()
+file(GLOB _themes "${CMAKE_CURRENT_SOURCE_DIR}/../../themes/*.tokens.json")
+foreach(f ${_themes})
+  get_filename_component(_n "${f}" NAME)
+  list(APPEND _embed "themes/${_n}" "${f}")
+endforeach()
+fn_embed("${CMAKE_BINARY_DIR}/fn_resources.cpp" ${_embed})
+
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
-  core/app_core.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp)
+  core/app_core.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
+  core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp core/ui/gallery.cpp "${CMAKE_BINARY_DIR}/fn_resources.cpp")
 target_include_directories(fn_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(fn_core PUBLIC fn_skia)
+target_link_libraries(fn_core PUBLIC fn_skia fn_yoga)
 
 # ---- headless: CPU raster, PNGs, checks ----------------------------------------------------------------------
 add_executable(fortuan_native_headless platform/headless/main_headless.cpp)
@@ -68,6 +112,12 @@ elseif(APPLE)
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
   target_link_libraries(fortuan_native PRIVATE fn_core "-framework Cocoa" "-framework QuartzCore" "-framework Metal"
     "-framework CoreVideo" "-framework UniformTypeIdentifiers")
+  if(_fontdir)  # the fonts' licence texts ship with the app that embeds them
+    add_custom_command(TARGET fortuan_native POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:fortuan_native>/Resources/licences"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_fontdir}/Inter-OFL.txt" "${_fontdir}/JetBrainsMono-OFL.txt"
+              "$<TARGET_BUNDLE_CONTENT_DIR:fortuan_native>/Resources/licences/")
+  endif()
 elseif(WIN32)
   add_executable(fortuan_native WIN32 platform/win/main_win.cpp platform/gpu_selftest.cpp platform/win/app.rc)
   target_link_options(fortuan_native PRIVATE /MANIFEST:NO)   # app.rc embeds our own manifest
@@ -78,4 +128,9 @@ elseif(WIN32)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SKIA_LIB_DIR}/icudtl.dat" "$<TARGET_FILE_DIR:fortuan_native>/icudtl.dat")
   add_custom_command(TARGET fortuan_native_headless POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SKIA_LIB_DIR}/icudtl.dat" "$<TARGET_FILE_DIR:fortuan_native_headless>/icudtl.dat")
+  if(_fontdir)  # the fonts' licence texts ship with the app that embeds them
+    add_custom_command(TARGET fortuan_native POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_fontdir}/Inter-OFL.txt" "${_fontdir}/JetBrainsMono-OFL.txt"
+              "$<TARGET_FILE_DIR:fortuan_native>/")
+  endif()
 endif()

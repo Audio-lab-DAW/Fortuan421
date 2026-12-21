@@ -93,17 +93,7 @@ fn::Key keyOf(WPARAM vk) {
     case VK_F11: return fn::Key::F11;
     case VK_OEM_PLUS: case VK_ADD: return fn::Key::Plus;
     case VK_OEM_MINUS: case VK_SUBTRACT: return fn::Key::Minus;
-    case 'A': return fn::Key::A;
-    case 'C': return fn::Key::C;
-    case 'F': return fn::Key::F;
-    case 'H': return fn::Key::H;
-    case 'O': return fn::Key::O;
-    case 'P': return fn::Key::P;
-    case 'Q': return fn::Key::Q;
-    case 'V': return fn::Key::V;
-    case 'X': return fn::Key::X;
-    case 'Z': return fn::Key::Z;
-    default: return fn::Key::Unknown;
+    default: return ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) ? fn::letterKey((char)vk) : fn::Key::Unknown;
   }
 }
 
@@ -114,11 +104,8 @@ std::wstring shortcutText(const fn::MenuItem& it) {
     case fn::Key::Minus: k = L"-"; break;
     case fn::Key::Unknown: return L"";
     default: {
-      const wchar_t c = it.key == fn::Key::A ? L'A' : it.key == fn::Key::C ? L'C' : it.key == fn::Key::F ? L'F'
-                      : it.key == fn::Key::H ? L'H' : it.key == fn::Key::O ? L'O' : it.key == fn::Key::P ? L'P'
-                      : it.key == fn::Key::Q ? L'Q' : it.key == fn::Key::V ? L'V' : it.key == fn::Key::X ? L'X'
-                      : it.key == fn::Key::Z ? L'Z' : L'?';
-      k = std::wstring(1, c);
+      const char c = fn::keyChar(it.key);
+      k = std::wstring(1, c ? (wchar_t)c : L'?');
     }
   }
   return std::wstring(L"\tCtrl+") + (it.shiftShortcut ? L"Shift+" : L"") + k;
@@ -357,6 +344,18 @@ class WinWindow : public fn::Host {
 
   HMENU menuBar = nullptr;
   float scale() const { return hwnd ? GetDpiForWindow(hwnd) / 96.f : 1.f; }
+  // the input method's candidate window opens at the focused text field's caret (points -> pixels)
+  void setTextInputRect(float x, float y, float w, float h) override {
+    if (!hwnd) return;
+    if (HIMC imc = ImmGetContext(hwnd)) {
+      const float s = scale();
+      COMPOSITIONFORM cf{CFS_POINT, {LONG(x * s), LONG(y * s)}, {}};
+      ImmSetCompositionWindow(imc, &cf);
+      CANDIDATEFORM cand{0, CFS_EXCLUDE, {LONG(x * s), LONG(y * s)}, {LONG(x * s), LONG(y * s), LONG((x + w) * s), LONG((y + h) * s)}};
+      ImmSetCandidateWindow(imc, &cand);
+      ImmReleaseContext(hwnd, imc);
+    }
+  }
 
   // ---- swap chain ----
   void releaseBuffers() {
@@ -716,6 +715,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   }
   gMain = &ww;
   ww.core = std::make_unique<fn::AppCore>(ww);
+  if (!ww.selftestDir.empty()) ww.core->command(fn::Command::ShowShapes);  // the window check measures the shape test
   ww.settingsDir();
   DragAcceptFiles(ww.hwnd, TRUE);
   BOOL dark = TRUE;

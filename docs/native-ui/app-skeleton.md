@@ -30,8 +30,8 @@ What exists after stage 3 (task NUI3) and how the later stages plug into it. Pla
     build-app/fortuan_native_headless --out out                         # Linux / any platform
     tools/native-app/build_mac.sh ~/skia out                             # Mac: out/Fortuan Native.app (universal)
 
-In the app: Cmd/Ctrl+Shift+H HUD, Cmd/Ctrl+P pause (idle = no frames), Cmd/Ctrl+= / - shapes +/- 1,000, Cmd/Ctrl+Shift+F
-full screen (F11 on Windows), type for text, drop files, scroll to pan, pinch to zoom.
+In the app (stage 4: the widget gallery, docs/native-ui/ui-toolkit.md): Cmd/Ctrl+Shift+H HUD, Cmd/Ctrl+2 shape test
+(Cmd/Ctrl+P pause, Cmd/Ctrl+Shift+= / - shapes +/- 1,000), Cmd/Ctrl+= / - / 0 interface size, Cmd/Ctrl+Shift+F full screen.
 
 ## Working without a full native build
 

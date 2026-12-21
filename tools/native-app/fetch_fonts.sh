@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# task NUI stage 3: the fonts the browser (WASM) build bundles, since a web page has no system fonts to ask Skia for.
+# task NUI stage 3/4: the fonts every build bundles (stage 4 embeds them in the app: the same text on Mac, Windows, web, tests).
 # Inter (the page's UI font) and JetBrains Mono, both SIL Open Font License 1.1, pinned by sha256.
-#   tools/native-app/fetch_fonts.sh <dest>     -> <dest>/Inter-Regular.ttf, Inter-Bold.ttf, JetBrainsMono-Regular.ttf, OFL texts
+#   tools/native-app/fetch_fonts.sh <dest>     -> <dest>/Inter-Regular.ttf, Inter-SemiBold.ttf, Inter-Bold.ttf, JetBrainsMono-Regular.ttf, OFL texts
 set -euo pipefail
 D="$1"; mkdir -p "$D"
 [ -f "$D/.ok" ] && { echo "$D"; exit 0; }
@@ -15,6 +15,7 @@ get https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip 9883fdd4a
 get https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip 6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf jbm.zip
 x() { if command -v unzip > /dev/null; then unzip -q -o -j "$1" "$2" -d "$3"; else 7z e -bd -y -o"$3" "$1" "$2" > /dev/null; fi; }
 x "$T/inter.zip" extras/ttf/Inter-Regular.ttf "$D"
+x "$T/inter.zip" extras/ttf/Inter-SemiBold.ttf "$D"
 x "$T/inter.zip" extras/ttf/Inter-Bold.ttf "$D"
 x "$T/inter.zip" LICENSE.txt "$T"; mv "$T/LICENSE.txt" "$D/Inter-OFL.txt"
 x "$T/jbm.zip" fonts/ttf/JetBrainsMono-Regular.ttf "$D"

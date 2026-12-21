@@ -1,0 +1,1055 @@
+// Fortuan Native (task NUI stage 4): see widgets.h.
+#include "core/ui/widgets.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cctype>
+#include <cstdlib>
+
+#include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
+#include "include/core/SkPath.h"
+#include "include/core/SkRRect.h"
+#include "include/effects/SkGradientShader.h"
+#include "modules/skparagraph/include/Paragraph.h"
+#include "yoga/Yoga.h"
+
+namespace fn::ui {
+using skia::textlayout::Paragraph;
+
+// ======================================================================= helpers
+
+static SkPaint fill(SkColor c) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(c);
+  return p;
+}
+static SkPaint stroke(SkColor c, float w) {
+  SkPaint p = fill(c);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(w);
+  return p;
+}
+static float fsOf(const Theme& t, int s) { return s <= 1 ? t.fs1 : s == 2 ? t.fs2 : s == 3 ? t.fs3 : t.fs4; }
+
+// the page's `button` face: vertical gradient, 1px dark border, a light line inside the top edge
+static void buttonFace(SkCanvas* c, const Theme& t, SkRect r, bool hover, bool pressed, bool on, bool enabled) {
+  SkRRect rr = SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radius, t.radius);
+  SkColor top = on ? t.onTop : hover ? t.btnTopHi : t.btnTop, bot = on ? t.onBot : hover ? t.btnBotHi : t.btnBot;
+  if (pressed) std::swap(top, bot);
+  SkPoint pts[2] = {{0, r.top()}, {0, r.bottom()}};
+  SkColor cols[2] = {top, bot};
+  SkPaint g = fill(SK_ColorBLACK);
+  g.setShader(SkGradientShader::MakeLinear(pts, cols, nullptr, 2, SkTileMode::kClamp));
+  if (!enabled) g.setAlphaf(0.5f);
+  c->drawRRect(rr, g);
+  c->drawRRect(rr, stroke(on ? t.onEdge : t.btnEdge, 1));
+  if (!pressed) {  // inset 0 1px 0 rgba(255,255,255,.07)
+    SkPaint hl = stroke(SkColorSetARGB(on ? 40 : 18, 255, 255, 255), 1);
+    c->drawLine(r.left() + t.radius, r.top() + 1.5f, r.right() - t.radius, r.top() + 1.5f, hl);
+  }
+}
+
+static void focusRing(SkCanvas* c, const Theme& t, SkRect r, float radius) {
+  c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1.5f, 1.5f), radius + 1.5f, radius + 1.5f), stroke(t.focusIn, 2));
+}
+
+// value and text boxes: the theme's sunk-in screen colour on dark themes, a light well on light ones
+static SkColor fieldBg(const Theme& t) { return t.light ? mix(0xffffffff, t.panel2, 0.7f) : t.display; }
+
+static bool showRing(const View* v) { return v->focused() && v->window() && v->window()->keyFocus; }
+
+// UTF-8 byte index <-> UTF-16 unit index (Skia paragraph positions are UTF-16)
+static size_t u8to16(const std::string& s, size_t i8) {
+  size_t n = 0;
+  for (size_t i = 0; i < i8 && i < s.size();) {
+    unsigned char ch = (unsigned char)s[i];
+    size_t len = ch < 0x80 ? 1 : ch < 0xE0 ? 2 : ch < 0xF0 ? 3 : 4;
+    n += len == 4 ? 2 : 1;
+    i += len;
+  }
+  return n;
+}
+static size_t u16to8(const std::string& s, size_t i16) {
+  size_t n = 0, i = 0;
+  while (i < s.size() && n < i16) {
+    unsigned char ch = (unsigned char)s[i];
+    size_t len = ch < 0x80 ? 1 : ch < 0xE0 ? 2 : ch < 0xF0 ? 3 : 4;
+    n += len == 4 ? 2 : 1;
+    i += len;
+  }
+  return std::min(i, s.size());
+}
+static size_t prevChar(const std::string& s, size_t i) {
+  if (!i) return 0;
+  --i;
+  while (i > 0 && ((unsigned char)s[i] & 0xC0) == 0x80) --i;
+  return i;
+}
+static size_t nextChar(const std::string& s, size_t i) {
+  if (i >= s.size()) return s.size();
+  ++i;
+  while (i < s.size() && ((unsigned char)s[i] & 0xC0) == 0x80) ++i;
+  return i;
+}
+static size_t wordLeft(const std::string& s, size_t i) {
+  while (i > 0 && s[i - 1] == ' ') --i;
+  while (i > 0 && s[i - 1] != ' ') --i;
+  return i;
+}
+static size_t wordRight(const std::string& s, size_t i) {
+  while (i < s.size() && s[i] == ' ') ++i;
+  while (i < s.size() && s[i] != ' ') ++i;
+  return i;
+}
+
+// ======================================================================= Label
+
+Label::Label(std::string text, int size, Role role, int weight) : fText(std::move(text)), fSize(size), fWeight(weight), fRole(role) {
+  setMeasured();
+  outset = 1;
+}
+
+void Label::setText(const std::string& t) {
+  if (t == fText) return;
+  invalidate();
+  fText = t;
+  fP.reset();
+  relayout();
+}
+
+void Label::build(const Ctx* x, float w) {
+  const Window* win = window();
+  if (!win) return;
+  const Theme& t = win->theme();
+  TextStyle st;
+  st.size = fsOf(t, fSize);
+  st.weight = fWeight;
+  st.mono = fMono;
+  st.align = fAlign;
+  st.maxLines = fMax;
+  st.color = colorFn ? colorFn(t) : fRole == Ink ? t.ink : fRole == Lab ? t.lab : fRole == Mut ? t.mut : fRole == Dis ? t.dis : fRole == Unit ? t.unit
+           : fRole == Accent ? t.accent : fRole == OnAccent ? t.onAccent : fColor;
+  if (!enabled()) st.color = t.dis;
+  fP = win->text().layout(fText, st, w);
+  fPW = w;
+}
+
+SkSize Label::measure(float maxW, bool exact, float, bool) {
+  build(nullptr, maxW);
+  if (!fP) return {0, 0};
+  float w = exact ? maxW : std::min(maxW, std::ceil(fP->getMaxIntrinsicWidth()));
+  if (w != fPW) build(nullptr, w);  // lay out again at the width we will paint with
+  return {w, std::ceil(fP->getHeight())};
+}
+
+void Label::paint(SkCanvas* c, const Ctx& x) {
+  if (!fP || fPW != bounds().width()) build(&x, bounds().width());
+  if (fP) fP->paint(c, 0, std::round((bounds().height() - fP->getHeight()) / 2));
+}
+
+// ======================================================================= Box
+
+void Box::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  SkColor col = fFill == Panel ? t.panel : fFill == Panel2 ? t.panel2 : fFill == Display ? t.display : fFill == Chrome ? t.chrome
+              : fFill == Line ? t.line : 0;
+  SkRRect rr = SkRRect::MakeRectXY(bounds(), fRadius, fRadius);
+  if (col) c->drawRRect(rr, fill(col));
+  if (fEdge) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), fRadius, fRadius), stroke(t.line, 1));
+}
+
+// ======================================================================= Button
+
+Button::Button(std::string text, std::function<void()> click) : onClick(std::move(click)) {
+  row().alignItems(1).justify(1).padding(3, 9);
+  YGNodeStyleSetMinHeight(node(), 26);  // the page's min-height:26px
+  fLabel = add<Label>(std::move(text), 2, Label::Custom, 500);
+  fLabel->colorFn = [this](const Theme& t) { return !enabled() ? t.dis : fOn ? 0xffffffff : t.btnInk; };
+}
+
+void Button::paint(SkCanvas* c, const Ctx& x) {
+  buttonFace(c, x.th, bounds(), hovered() && enabled(), fPressed && hovered(), fOn, enabled());
+  if (showRing(this)) focusRing(c, x.th, bounds(), x.th.radius);
+}
+
+bool Button::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.button != 0) return false;
+  if (e.kind == PointerEvent::Down) {
+    fPressed = true;
+    invalidate();
+    return true;
+  }
+  if (e.kind == PointerEvent::Up && fPressed) {
+    fPressed = false;
+    invalidate();
+    if (bounds().contains(p.x(), p.y())) {
+      if (fToggles) setOn(!fOn);
+      if (onClick) onClick();
+    }
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fPressed) {
+    // pressed look follows whether the pointer is still over the button
+    bool in = bounds().contains(p.x(), p.y());
+    if (in != hovered()) invalidate();
+    return true;
+  }
+  return false;
+}
+
+bool Button::key(const KeyEvent& e) {
+  if (e.key == Key::Space || e.key == Key::Enter) {
+    if (fToggles) setOn(!fOn);
+    if (onClick) onClick();
+    return true;
+  }
+  return false;
+}
+
+// ======================================================================= Toggle
+
+Toggle::Toggle(bool on, std::function<void(bool)> cb) : onChange(std::move(cb)), fOn(on) {
+  width(30).height(16);
+  fKnob.jump(on ? 1 : 0);
+}
+
+void Toggle::setOn(bool on, bool anim) {
+  if (on == fOn) return;
+  fOn = on;
+  if (anim && window()) {
+    fKnob.start(fKnob.at(now()), on ? 1 : 0, now(), 0.14);
+    animate();
+  } else {
+    fKnob.jump(on ? 1 : 0);
+  }
+  invalidate();
+}
+
+bool Toggle::tick(double now) {
+  invalidate();
+  return fKnob.running(now);
+}
+
+void Toggle::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  float k = fKnob.at(x.now);
+  SkRect r = bounds();
+  SkRRect track = SkRRect::MakeRectXY(r, r.height() / 2, r.height() / 2);
+  c->drawRRect(track, fill(mix(t.accentFill, t.line, k)));
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), r.height() / 2, r.height() / 2),
+               stroke(mix(t.onEdge, t.btnEdge, k), 1));
+  float d = r.height() - 4, cx = r.left() + 2 + d / 2 + (r.width() - 4 - d) * k;
+  c->drawCircle(cx, r.centerY(), d / 2, fill(hovered() ? 0xffffffff : mix(0xffffffff, t.lab, 0.25f + 0.75f * k)));
+  if (showRing(this)) focusRing(c, t, r, r.height() / 2);
+}
+
+bool Toggle::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.button != 0) return false;
+  if (e.kind == PointerEvent::Down) return true;
+  if (e.kind == PointerEvent::Up) {
+    if (bounds().makeOutset(4, 4).contains(p.x(), p.y())) {
+      setOn(!fOn);
+      if (onChange) onChange(fOn);
+    }
+    return true;
+  }
+  return false;
+}
+
+bool Toggle::key(const KeyEvent& e) {
+  if (e.key != Key::Space && e.key != Key::Enter) return false;
+  setOn(!fOn);
+  if (onChange) onChange(fOn);
+  return true;
+}
+
+// ======================================================================= ValueView, Dial, Slider
+
+void ValueView::setValue(float v, bool notify) {
+  v = std::clamp(v, 0.f, 1.f);
+  if (v == fV) return;
+  fV = v;
+  invalidate();
+  valueChanged();
+  if (notify && onChange) onChange(fV);
+}
+
+bool ValueView::key(const KeyEvent& e) {
+  float st = (e.mods & kShift) ? 0.01f : 0.05f;
+  if (e.key == Key::Up || e.key == Key::Right) { setValue(fV + st, true); return true; }
+  if (e.key == Key::Down || e.key == Key::Left) { setValue(fV - st, true); return true; }
+  if (e.key == Key::Home) { setValue(0, true); return true; }
+  if (e.key == Key::End) { setValue(1, true); return true; }
+  if (e.key == Key::Delete || e.key == Key::Backspace) { setValue(defaultValue, true); return true; }
+  return false;
+}
+
+Dial::Dial(std::string name, float size) : fSize(size) {
+  alignItems(1).padding(0, 2);
+  YGNodeStyleSetPadding(node(), YGEdgeTop, size + 4);
+  minWidth(size + 16);
+  fName = add<Label>(std::move(name), 1, Label::Lab, 500);
+  fValue = add<Label>("", 1, Label::Ink);
+  fValue->mono();
+  refresh();
+}
+
+void Dial::refresh() {
+  std::string s;
+  if (format) {
+    s = format(fV);
+  } else {
+    char b[32];
+    std::snprintf(b, sizeof b, "%d %%", (int)std::lround(fV * 100));
+    s = b;
+  }
+  fValue->setText(s);
+}
+
+void Dial::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  const float cx = bounds().width() / 2, cy = 2 + fSize / 2, r = fSize / 2 - 2;
+  SkRect oval = SkRect::MakeLTRB(cx - r, cy - r, cx + r, cy + r);
+  // body
+  c->drawCircle(cx, cy, r - 3, fill(hovered() || fDragging ? t.btnTopHi : t.btnTop));
+  c->drawCircle(cx, cy, r - 3, stroke(t.btnEdge, 1));
+  // 270° track and value arc (from 135°)
+  SkPaint tr = stroke(t.line, 3);
+  tr.setStrokeCap(SkPaint::kRound_Cap);
+  c->drawArc(oval, 135, 270, false, tr);
+  SkPaint va = stroke(enabled() ? t.accent : t.dis, 3);
+  va.setStrokeCap(SkPaint::kRound_Cap);
+  float a0 = bipolar ? 270 : 135, a1 = 135 + 270 * fV;
+  if (std::fabs(a1 - a0) > 0.5f) c->drawArc(oval, std::min(a0, a1), std::fabs(a1 - a0), false, va);
+  // pointer
+  float ang = (135 + 270 * fV) * 3.14159265f / 180;
+  SkPaint pl = stroke(t.ink, 2);
+  pl.setStrokeCap(SkPaint::kRound_Cap);
+  c->drawLine(cx + std::cos(ang) * (r - 9), cy + std::sin(ang) * (r - 9), cx + std::cos(ang) * (r - 3.5f),
+              cy + std::sin(ang) * (r - 3.5f), pl);
+  if (showRing(this)) c->drawCircle(cx, cy, r + 2.5f, stroke(t.focusIn, 2));
+}
+
+bool Dial::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 0) {
+    if (e.clicks >= 2) {  // double-click: back to the default
+      setValue(defaultValue, true);
+      return true;
+    }
+    fDragging = true;
+    fDragStart = p.y();
+    fV0 = fV;
+    invalidate();
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fDragging) {
+    float k = (e.mods & kShift) ? fine : 1.f;
+    setValue(fV0 + (fDragStart - p.y()) / 150.f * k, true);  // 150 pt for the whole range
+    return true;
+  }
+  if (e.kind == PointerEvent::Up && fDragging) {
+    fDragging = false;
+    invalidate();
+    return true;
+  }
+  return false;
+}
+
+bool Dial::scroll(const ScrollEvent& e, SkPoint) {
+  setValue(fV + (e.precise ? -e.dy / 300.f : (e.dy > 0 ? -0.02f : 0.02f)), true);
+  return true;
+}
+
+Slider::Slider(float w) { width(w).height(18); }
+
+void Slider::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  SkRect r = bounds();
+  float y = r.centerY(), l = r.left() + 7, rr = r.right() - 7, xv = l + (rr - l) * fV;
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, y - 2, rr, y + 2), 2, 2), fill(t.line));
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, y - 2, xv, y + 2), 2, 2), fill(enabled() ? t.accent : t.dis));
+  c->drawCircle(xv, y, 6.5f, fill(hovered() || fDragging ? 0xffffffff : mix(0xffffffff, t.lab, 0.6f)));
+  c->drawCircle(xv, y, 6.5f, stroke(t.btnEdge, 1));
+  if (showRing(this)) c->drawCircle(xv, y, 9, stroke(t.focusIn, 2));
+}
+
+bool Slider::pointer(const PointerEvent& e, SkPoint p) {
+  auto at = [&] { return (p.x() - 7) / std::max(1.f, bounds().width() - 14); };
+  if (e.kind == PointerEvent::Down && e.button == 0) {
+    if (e.clicks >= 2) { setValue(defaultValue, true); return true; }
+    fDragging = true;
+    setValue(at(), true);
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fDragging) { setValue(at(), true); return true; }
+  if (e.kind == PointerEvent::Up && fDragging) { fDragging = false; invalidate(); return true; }
+  return false;
+}
+
+// ======================================================================= NumberField
+
+NumberField::NumberField(double v, double lo, double hi, std::string unit, int dec)
+    : fValue(v), fLo(lo), fHi(hi), fUnit(std::move(unit)), fDec(dec) {
+  width(86).height(22);
+}
+
+std::string NumberField::shown() const {
+  if (fEditing) return fEdit;
+  char b[48];
+  std::snprintf(b, sizeof b, "%.*f", fDec, fValue);
+  std::string s = b;
+  if (s[0] == '-') s = "\xE2\x88\x92" + s.substr(1);  // a real minus sign
+  return s;
+}
+
+void NumberField::setValue(double v, bool notify) {
+  v = std::clamp(v, fLo, fHi);
+  if (v == fValue) return;
+  fValue = v;
+  invalidate();
+  if (notify && onChange) onChange(v);
+}
+
+void NumberField::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  SkRect r = bounds();
+  c->drawRRect(SkRRect::MakeRectXY(r, t.radius, t.radius), fill(fieldBg(t)));
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radius, t.radius),
+               stroke(fEditing ? t.focusIn : hovered() ? mix(t.mut, t.line, 0.5f) : t.line, 1));
+  // value in ink with equal-width digits, the unit in amber (the page's L2 read-outs)
+  std::string val = shown(), key = val + "|" + fUnit + "|" + std::to_string(r.width()) + (fEditing ? "e" : "");
+  if (!fP || key != fPKey) {
+    TextStyle st;
+    st.size = t.fs2;
+    st.color = t.ink;
+    st.mono = true;
+    fP = x.text.layout(val, st, 1e5f);
+    fPKey = key;
+  }
+  TextStyle us;
+  us.size = t.fs1;
+  us.color = t.unit;
+  auto up = fUnit.empty() || fEditing ? nullptr : x.text.layout(fUnit, us, 1e5f);
+  float vw = fP->getMaxIntrinsicWidth(), uw = up ? up->getMaxIntrinsicWidth() + 3 : 0;
+  float x0 = fEditing ? 6 : r.width() - 6 - vw - uw;
+  fP->paint(c, x0, std::round((r.height() - fP->getHeight()) / 2));
+  if (up) up->paint(c, x0 + vw + 3, std::round((r.height() - up->getHeight()) / 2) + 0.5f);
+  if (fEditing) c->drawRect(SkRect::MakeXYWH(x0 + vw + 1, 4, 1, r.height() - 8), fill(t.ink));
+  if (showRing(this) && !fEditing) focusRing(c, t, r, t.radius);
+}
+
+bool NumberField::pointer(const PointerEvent& e, SkPoint p) {
+  if (fEditing) return e.kind == PointerEvent::Down;
+  if (e.kind == PointerEvent::Down && e.button == 0) {
+    if (e.clicks >= 2) {
+      fEditing = true;
+      fEdit = shown();
+      invalidate();
+      return true;
+    }
+    fDrag = true;
+    fY0 = p.y();
+    fV0 = fValue;
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fDrag) {
+    double k = (e.mods & kShift) ? 0.1 : 1;
+    setValue(fV0 + std::round((fY0 - p.y()) * k) * step, true);
+    return true;
+  }
+  if (e.kind == PointerEvent::Up && fDrag) { fDrag = false; return true; }
+  return false;
+}
+
+void NumberField::commit() {
+  std::string s = fEdit;
+  size_t m = s.find("\xE2\x88\x92");
+  if (m != std::string::npos) s.replace(m, 3, "-");
+  char* end = nullptr;
+  double v = std::strtod(s.c_str(), &end);
+  fEditing = false;
+  if (end != s.c_str()) setValue(v, true);
+  invalidate();
+}
+
+bool NumberField::key(const KeyEvent& e) {
+  if (fEditing) {
+    if (e.key == Key::Enter) { commit(); return true; }
+    if (e.key == Key::Escape) { fEditing = false; invalidate(); return true; }
+    if (e.key == Key::Backspace) { if (!fEdit.empty()) fEdit.pop_back(); invalidate(); return true; }
+    return e.key != Key::Tab;
+  }
+  double st = (e.mods & kShift) ? step * 10 : step;
+  if (e.key == Key::Up) { setValue(fValue + st, true); return true; }
+  if (e.key == Key::Down) { setValue(fValue - st, true); return true; }
+  if (e.key == Key::Enter) { fEditing = true; fEdit = shown(); invalidate(); return true; }
+  return false;
+}
+
+bool NumberField::text(const TextEvent& e) {
+  if (e.composing) return true;
+  if (!fEditing) {  // typing a digit starts editing (as the page's value boxes do)
+    if (e.utf8.empty() || !(std::isdigit((unsigned char)e.utf8[0]) || e.utf8[0] == '-' || e.utf8[0] == '.')) return false;
+    fEditing = true;
+    fEdit.clear();
+  }
+  for (char ch : e.utf8)
+    if (std::isdigit((unsigned char)ch) || ch == '.' || ch == '-' || ch == ',') fEdit += ch == ',' ? '.' : ch;
+  invalidate();
+  return true;
+}
+
+void NumberField::focusChanged() {
+  if (!focused() && fEditing) commit();
+  invalidate();
+}
+
+// ======================================================================= TextField
+
+TextField::TextField(std::string text, std::string ph, float w) : fText(std::move(text)), fPlaceholder(std::move(ph)) {
+  width(w).height(24);
+  fCaret = fAnchor = fText.size();
+  clips = false;
+}
+
+void TextField::setValue(const std::string& t) {
+  fText = t;
+  fCaret = fAnchor = t.size();
+  fComp.clear();
+  fP.reset();
+  invalidate();
+}
+
+std::string TextField::selected() const {
+  size_t a = std::min(fCaret, fAnchor), b = std::max(fCaret, fAnchor);
+  return fText.substr(a, b - a);
+}
+
+void TextField::layoutText(const Ctx& x) {
+  std::string shown = fText;
+  shown.insert(fCaret, fComp);
+  std::string key = shown + "|" + std::to_string(x.th.fs2);
+  if (fP && key == fPKey) return;
+  TextStyle st;
+  st.size = x.th.fs2;
+  st.color = x.th.ink;
+  st.tabular = false;
+  fP = x.text.layout(shown.empty() ? std::string(" ") : shown, st, 1e5f);
+  fPKey = key;
+}
+
+float TextField::xOf(size_t i8) {
+  if (!fP || i8 == 0) return 0;
+  std::string shown = fText;
+  shown.insert(fCaret, fComp);
+  auto rects = fP->getRectsForRange(0, (unsigned)u8to16(shown, i8), skia::textlayout::RectHeightStyle::kTight,
+                                    skia::textlayout::RectWidthStyle::kTight);
+  float r = 0;
+  for (auto& b : rects) r = std::max(r, b.rect.right());
+  return r;
+}
+
+size_t TextField::indexAt(float px) {
+  if (!fP) return 0;
+  auto pos = fP->getGlyphPositionAtCoordinate(px, 6);
+  return std::min(u16to8(fText, (size_t)std::max(0, pos.position)), fText.size());
+}
+
+void TextField::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  SkRect r = bounds();
+  c->drawRRect(SkRRect::MakeRectXY(r, t.radius, t.radius), fill(fieldBg(t)));
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radius, t.radius), stroke(focused() ? t.focusIn : t.line, 1));
+  layoutText(x);
+  const float pad = 7, inner = r.width() - 2 * pad;
+  // keep the caret in view
+  float cx = xOf(fCaret + fComp.size());
+  if (cx - fScrollX > inner) fScrollX = cx - inner;
+  if (cx - fScrollX < 0) fScrollX = cx;
+  c->save();
+  c->clipRect(r.makeInset(2, 2));
+  c->translate(pad - fScrollX, std::round((r.height() - fP->getHeight()) / 2));
+  if (fCaret != fAnchor && fComp.empty()) {
+    float a = xOf(std::min(fCaret, fAnchor)), b = xOf(std::max(fCaret, fAnchor));
+    c->drawRect(SkRect::MakeLTRB(a, 0, b, fP->getHeight()), fill(withAlpha(t.accent, focused() ? 0.38f : 0.18f)));
+  }
+  if (fText.empty() && fComp.empty()) {
+    TextStyle st;
+    st.size = t.fs2;
+    st.color = t.dis;
+    x.text.layout(fPlaceholder, st, 1e5f)->paint(c, 0, 0);
+  } else {
+    fP->paint(c, 0, 0);
+  }
+  if (!fComp.empty()) {  // input method text: underlined
+    float a = xOf(fCaret), b = xOf(fCaret + fComp.size());
+    c->drawRect(SkRect::MakeLTRB(a, fP->getHeight() - 1, b, fP->getHeight()), fill(t.ink));
+  }
+  if (focused() && fCaretOn) c->drawRect(SkRect::MakeXYWH(std::round(cx) - 0.5f, 0, 1.25f, fP->getHeight()), fill(t.ink));
+  c->restore();
+}
+
+void TextField::blinkRestart() {
+  fCaretOn = true;
+  if (focused()) wakeAt(now() + 0.53);
+  invalidate();
+  if (focused() && window() && fP) {  // the input method's candidate window goes next to the caret
+    SkRect w = winRect();
+    float z = window()->zoom();
+    window()->host().setTextInputRect((w.x() + 7 + xOf(fCaret) - fScrollX) * z, w.y() * z, 2 * z, w.height() * z);
+  }
+}
+
+void TextField::wake(double now) {
+  if (!focused()) return;
+  fCaretOn = !fCaretOn;
+  invalidate();
+  wakeAt(now + 0.53);
+}
+
+void TextField::focusChanged() {
+  if (!focused()) fComp.clear();
+  blinkRestart();
+}
+
+void TextField::changed() {
+  fP.reset();
+  blinkRestart();
+  if (onChange) onChange(fText);
+}
+
+void TextField::replaceSel(const std::string& s) {
+  size_t a = std::min(fCaret, fAnchor), b = std::max(fCaret, fAnchor);
+  fText.replace(a, b - a, s);
+  fCaret = fAnchor = a + s.size();
+  changed();
+}
+
+bool TextField::pointer(const PointerEvent& e, SkPoint p) {
+  float px = p.x() - 7 + fScrollX;
+  if (e.kind == PointerEvent::Down && e.button == 0) {
+    size_t i = indexAt(px);
+    if (e.clicks == 2) {
+      fAnchor = wordLeft(fText, i < fText.size() && fText[i] != ' ' ? i + 1 : i);
+      fCaret = wordRight(fText, i);
+    } else if (e.clicks >= 3) {
+      fAnchor = 0;
+      fCaret = fText.size();
+    } else {
+      fCaret = i;
+      if (!(e.mods & kShift)) fAnchor = i;
+      fDrag = true;
+    }
+    blinkRestart();
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fDrag) {
+    fCaret = indexAt(px);
+    blinkRestart();
+    return true;
+  }
+  if (e.kind == PointerEvent::Up) { fDrag = false; return true; }
+  return false;
+}
+
+bool TextField::key(const KeyEvent& e) {
+  const bool sh = e.mods & kShift, prim = e.mods & kPrimary, word = e.mods & kAlt;
+  auto move = [&](size_t to) {
+    if (!sh && fCaret != fAnchor && (e.key == Key::Left || e.key == Key::Right) && !prim && !word)
+      to = e.key == Key::Left ? std::min(fCaret, fAnchor) : std::max(fCaret, fAnchor);
+    fCaret = to;
+    if (!sh) fAnchor = to;
+    blinkRestart();
+    return true;
+  };
+  if (!fComp.empty()) return true;  // the input method owns the keys while composing
+  switch (e.key) {
+    case Key::Left: return move(prim ? 0 : word ? wordLeft(fText, fCaret) : prevChar(fText, fCaret));
+    case Key::Right: return move(prim ? fText.size() : word ? wordRight(fText, fCaret) : nextChar(fText, fCaret));
+    case Key::Home: case Key::Up: return move(0);
+    case Key::End: case Key::Down: return move(fText.size());
+    case Key::Backspace:
+      if (fCaret == fAnchor) fAnchor = word ? wordLeft(fText, fCaret) : prim ? 0 : prevChar(fText, fCaret);
+      replaceSel("");
+      return true;
+    case Key::Delete:
+      if (fCaret == fAnchor) fAnchor = word ? wordRight(fText, fCaret) : nextChar(fText, fCaret);
+      replaceSel("");
+      return true;
+    case Key::Enter:
+      if (onEnter) onEnter(fText);
+      return true;
+    case Key::Escape:
+      return false;  // the window takes focus away
+    default: break;
+  }
+  if (prim && window()) {
+    Host& h = window()->host();
+    if (e.key == Key::A) { fAnchor = 0; fCaret = fText.size(); blinkRestart(); return true; }
+    if (e.key == Key::C) { if (fCaret != fAnchor) h.setClipboardText(selected()); return true; }
+    if (e.key == Key::X) { if (fCaret != fAnchor) { h.setClipboardText(selected()); replaceSel(""); } return true; }
+    if (e.key == Key::V) {
+      std::string s = h.clipboardText();
+      s.erase(std::remove_if(s.begin(), s.end(), [](char ch) { return ch == '\n' || ch == '\r'; }), s.end());
+      replaceSel(s);
+      return true;
+    }
+  }
+  return false;
+}
+
+bool TextField::text(const TextEvent& e) {
+  if (e.composing) {
+    if (fComp.empty() && fCaret != fAnchor) replaceSel("");
+    fComp = e.utf8;
+    fP.reset();
+    blinkRestart();
+    return true;
+  }
+  fComp.clear();
+  std::string s;
+  for (char ch : e.utf8)
+    if ((unsigned char)ch >= 0x20) s += ch;
+  if (!s.empty()) replaceSel(s);
+  else changed();
+  return true;
+}
+
+// ======================================================================= menus
+
+namespace {
+class MenuView;
+
+class MenuRow : public View {
+ public:
+  MenuRow(MenuView* m, MenuItem it, int i);
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  void hoverChanged() override;
+  bool sep() const { return fIt.label == "-"; }
+  const MenuItem& item() const { return fIt; }
+  std::string describe() const override { return fIt.label; }
+  int index;
+  bool active = false;
+
+ private:
+  MenuView* fMenu;
+  MenuItem fIt;
+};
+
+class MenuView : public View {
+ public:
+  MenuView(std::vector<MenuItem> items, MenuView* parent) : parentMenu(parent) {
+    padding(4, 0);
+    minWidth(170);
+    outset = 8;
+    for (size_t i = 0; i < items.size(); ++i) rows.push_back(add<MenuRow>(this, std::move(items[i]), (int)i));
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const Theme& t = x.th;
+    SkRect r = bounds();
+    // a cheap drop shadow (no blur: the CPU rules), then the panel and its hairline
+    c->drawRRect(SkRRect::MakeRectXY(r.makeOffset(0, 3).makeOutset(1, 1), t.radiusL + 1, t.radiusL + 1),
+                 fill(SkColorSetARGB(70, 0, 0, 0)));
+    c->drawRRect(SkRRect::MakeRectXY(r, t.radiusL, t.radiusL), fill(mix(t.panel2, t.glass, 0.5f)));
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radiusL, t.radiusL),
+                 stroke(t.light ? withAlpha(t.ink, 0.18f) : SkColorSetARGB(28, 255, 255, 255), 1));
+  }
+  void setActive(int i, bool openSub) {
+    for (MenuRow* r : rows)
+      if (r->active != (r->index == i)) { r->active = r->index == i; r->invalidate(); }
+    active = i;
+    // a submenu opens beside its row on hover; any other row closes the one that is open
+    if (sub && (i < 0 || rows[i] != subRow)) closeSub();
+    if (openSub && i >= 0 && !rows[i]->item().kids.empty() && !sub) openSubmenu(rows[i]);
+  }
+  void openSubmenu(MenuRow* r);
+  void closeSub() {
+    if (sub && window()) window()->closeLayersAbove(this);
+    sub = nullptr;
+    subRow = nullptr;
+  }
+  void choose(MenuRow* r) {
+    if (r->item().disabled || r->sep()) return;
+    if (!r->item().kids.empty()) { setActive(r->index, true); return; }
+    auto run = r->item().run;
+    Window* w = window();
+    for (MenuView* m = this; m; m = m->parentMenu)
+      if (!m->parentMenu) { w->closeLayer(m); w->closeLayersAbove(nullptr); break; }
+    if (run) run();
+  }
+  bool key(const KeyEvent& e) override {
+    int n = (int)rows.size();
+    auto step = [&](int d) {
+      for (int k = 1; k <= n; ++k) {
+        int i = ((active < 0 ? (d > 0 ? -1 : 0) : active) + d * k + n * 4) % n;
+        if (!rows[i]->sep() && !rows[i]->item().disabled) { setActive(i, false); return; }
+      }
+    };
+    if (e.key == Key::Down) { step(1); return true; }
+    if (e.key == Key::Up) { step(-1); return true; }
+    if (e.key == Key::Right && active >= 0 && !rows[active]->item().kids.empty()) {
+      setActive(active, true);
+      if (sub) sub->setActive(0, false);
+      return true;
+    }
+    if (e.key == Key::Left && parentMenu) {
+      parentMenu->closeSub();
+      return true;
+    }
+    if ((e.key == Key::Enter || e.key == Key::Space) && active >= 0) { choose(rows[active]); return true; }
+    if (e.key == Key::Escape) {
+      Window* w = window();
+      if (parentMenu) parentMenu->closeSub();
+      else w->closeLayer(this);
+      return true;
+    }
+    return true;  // a menu swallows other keys while open
+  }
+  std::vector<MenuRow*> rows;
+  MenuView *parentMenu, *sub = nullptr;
+  MenuRow* subRow = nullptr;
+  int active = -1;
+};
+
+MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std::move(it)) {
+  if (sep()) {
+    height(9);
+    return;
+  }
+  row().alignItems(1).height(24).padding(0, 10).gap(18);
+  auto* l = add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink);
+  if (fIt.danger) l->setColor(0xffff6b6b);
+  l->grow();
+  YGNodeStyleSetMargin(l->node(), YGEdgeLeft, 14);  // room for the check mark
+  if (fIt.disabled) l->setEnabled(false);
+  if (!fIt.shortcut.empty()) add<Label>(fIt.shortcut, 1, Label::Mut);
+  if (!fIt.kids.empty()) add<Label>("\xE2\x80\xBA", 3, Label::Mut);  // ›
+}
+
+void MenuRow::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  if (sep()) {
+    c->drawRect(SkRect::MakeXYWH(8, 4, bounds().width() - 16, 1), fill(withAlpha(t.light ? t.ink : 0xffffffff, 0.08f)));
+    return;
+  }
+  if (active && !fIt.disabled)
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(4, 0), 4, 4), fill(t.accentFill));
+  if (fIt.check && fIt.checked) {
+    SkPath p;
+    p.moveTo(10, 12.5f);
+    p.lineTo(13, 15.5f);
+    p.lineTo(18.5f, 8.5f);
+    SkPaint s = stroke(active ? t.onAccent : t.accent, 1.6f);
+    s.setStrokeCap(SkPaint::kRound_Cap);
+    s.setStrokeJoin(SkPaint::kRound_Join);
+    c->drawPath(p, s);
+  }
+}
+
+void MenuRow::hoverChanged() {
+  if (!sep() && hovered()) fMenu->setActive(index, true);
+}
+
+bool MenuRow::pointer(const PointerEvent& e, SkPoint) {
+  if (e.kind == PointerEvent::Down) return true;
+  if (e.kind == PointerEvent::Up) { fMenu->choose(this); return true; }
+  return false;
+}
+
+void MenuView::openSubmenu(MenuRow* r) {
+  SkRect rr = r->winRect(), me = winRect();
+  auto v = std::make_unique<MenuView>(r->item().kids, this);
+  sub = v.get();
+  subRow = r;
+  Window* w = window();
+  float x = me.right() - 4;
+  w->openLayer(std::move(v), {x, rr.y() - 4});
+  // no room on the right: open to the left (placed after layout knows its width)
+  if (x + 170 > w->size().width()) w->placeLayer(sub, {me.left() - 170 + 4, rr.y() - 4});
+}
+}  // namespace
+
+View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at) {
+  w.closeLayersAbove(nullptr);
+  return w.openLayer(std::make_unique<MenuView>(std::move(items), nullptr), at);
+}
+
+// ======================================================================= ScrollView
+
+ScrollView::ScrollView() {
+  clips = true;
+  YGNodeStyleSetOverflow(node(), YGOverflowScroll);
+  fContent = add<View>();
+  fContent->shrink(0);
+}
+
+void ScrollView::scrollTo(float y) {
+  float max = std::max(0.f, fContent->frame().height() - bounds().height());
+  y = std::clamp(y, 0.f, max);
+  if (y == -scrollOff.y()) return;
+  scrollOff.fY = -y;
+  invalidate();
+  relayout();  // children's window rectangles moved (no size change: only the moved-rect walk runs)
+}
+
+bool ScrollView::scroll(const ScrollEvent& e, SkPoint) {
+  float max = std::max(0.f, fContent->frame().height() - bounds().height());
+  if (max <= 0) return false;
+  scrollTo(-scrollOff.y() - (e.precise ? e.dy : e.dy * 40));
+  return true;
+}
+
+void ScrollView::paintOver(SkCanvas* c, const Ctx& x) {
+  float h = bounds().height(), ch = fContent->frame().height();
+  if (ch <= h + 0.5f) return;
+  float th = std::max(24.f, h * h / ch), ty = (h - th) * (-scrollOff.y() / (ch - h));
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(bounds().width() - 6, ty + 2, 4, th - 4), 2, 2),
+               fill(withAlpha(x.th.mut, hovered() ? 0.55f : 0.35f)));
+}
+
+// ======================================================================= Tabs
+
+Tabs::Tabs() {
+  fBar = add<View>();
+  fBar->row().gap(2).padding(0, 0);
+  fBody = add<View>();
+  fBody->grow();
+  YGNodeStyleSetMargin(fBody->node(), YGEdgeTop, 8);
+}
+
+View* Tabs::addTab(const std::string& title) {
+  int i = (int)fPages.size();
+  Button* b = fBar->add<Button>(title, [this, i] { select(i); });
+  fButtons.push_back(b);
+  View* p = fBody->add<View>();
+  p->grow();
+  fPages.push_back(p);
+  p->setHidden(true);
+  if (fSel < 0) select(0);
+  return p;
+}
+
+void Tabs::select(int i) {
+  if (i < 0 || i >= (int)fPages.size()) return;
+  if (fSel == i) { fButtons[i]->setOn(true); return; }
+  if (fSel >= 0) { fPages[fSel]->setHidden(true); fButtons[fSel]->setOn(false); }
+  fSel = i;
+  fPages[i]->setHidden(false);
+  fButtons[i]->setOn(true);
+  if (onSelect) onSelect(i);
+}
+
+// ======================================================================= dialog, tooltip, toast
+
+namespace {
+class DialogView : public Box {
+ public:
+  DialogView(std::function<void(int)> done) : Box(Box::Panel2, 8, true), fDone(std::move(done)) {
+    width(380).padding(18).gap(12);
+    outset = 12;
+  }
+  void finish(int i) {
+    auto d = fDone;
+    Window* w = window();
+    if (w) w->closeLayer(this);
+    if (d) d(i);
+  }
+  bool key(const KeyEvent& e) override {
+    if (e.key == Key::Escape) { finish(-1); return true; }
+    if (e.key == Key::Enter) { finish(last); return true; }
+    if (e.key == Key::Tab) return false;  // the window moves focus between the buttons
+    return true;
+  }
+  int last = 0;
+
+ private:
+  std::function<void(int)> fDone;
+};
+
+class Tooltip : public Box {
+ public:
+  explicit Tooltip(const std::string& t) : Box(Box::None) {
+    padding(4, 8);
+    YGNodeStyleSetMaxWidth(node(), 280);
+    add<Label>(t, 1, Label::Custom)->colorFn = [](const Theme& th) { return th.tipInk; };
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), fill(x.th.tip));
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), 4, 4), stroke(x.th.tipEdge, 1));
+  }
+};
+
+class Toast : public Box {
+ public:
+  Toast(const std::string& text, int kind) : Box(Box::None), fKind(kind) {
+    row().alignItems(1).gap(10).padding(10, 14);
+    YGNodeStyleSetMaxWidth(node(), 320);
+    YGNodeStyleSetMinWidth(node(), 200);
+    auto* dot = add<View>();
+    dot->width(8).height(8);
+    auto* l = add<Label>(text, 2, Label::Ink);
+    l->lines(3).shrink(1);
+    outset = 8;
+    alpha = 0;
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const Theme& t = x.th;
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), t.radiusL, t.radiusL), fill(mix(t.panel2, t.glass, 0.5f)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), t.radiusL, t.radiusL), stroke(t.line, 1));
+    SkColor dc = fKind == 1 ? t.ok : fKind == 2 ? t.warn : fKind == 3 ? t.over : t.accent;
+    SkRect d = children()[0]->frame();
+    c->drawCircle(d.centerX(), d.centerY(), 4, fill(dc));
+  }
+  bool tick(double now) override {
+    if (fT0 < 0) {  // first frame: start the fade-in and the 4 s stay (Window::notify starts the ticks)
+      fT0 = now;
+      wakeAt(now + 4);
+    }
+    float a = fOut < 0 ? (float)std::min(1.0, (now - fT0) / 0.18) : (float)std::max(0.0, 1 - (now - fOut) / 0.25);
+    if (a != alpha) { alpha = a; invalidate(); }
+    if (fOut >= 0 && a <= 0) { window()->closeLayer(this); return false; }
+    return fOut >= 0 || a < 1;
+  }
+  void wake(double now) override {
+    fOut = now;
+    animate();
+  }
+  bool pointer(const PointerEvent& e, SkPoint) override {  // click dismisses
+    if (e.kind == PointerEvent::Down && fOut < 0) wake(now());
+    return true;
+  }
+  bool hitSelf(SkPoint) const override { return true; }
+
+ private:
+  int fKind;
+  double fT0 = -1, fOut = -1;
+};
+}  // namespace
+
+View* openDialog(Window& w, const std::string& title, const std::string& body, std::vector<std::string> buttons,
+                 std::function<void(int)> done) {
+  auto d = std::make_unique<DialogView>(std::move(done));
+  DialogView* dv = d.get();
+  d->add<Label>(title, 4, Label::Ink, 600);
+  d->add<Label>(body, 2, Label::Lab);
+  View* row = d->add<View>();
+  row->row().justify(2).gap(8);
+  YGNodeStyleSetMargin(row->node(), YGEdgeTop, 6);
+  for (size_t i = 0; i < buttons.size(); ++i) {
+    Button* b = row->add<Button>(buttons[i], [dv, i] { dv->finish((int)i); });
+    if (i + 1 == buttons.size()) b->setOn(true);  // the default button
+  }
+  dv->last = (int)buttons.size() - 1;
+  View* v = w.openLayer(std::move(d), {0, 0}, true);
+  w.focus(nullptr);
+  return v;
+}
+
+std::unique_ptr<View> makeTooltip(const std::string& text) { return std::make_unique<Tooltip>(text); }
+std::unique_ptr<View> makeToast(const std::string& text, int kind) { return std::make_unique<Toast>(text, kind); }
+
+}  // namespace fn::ui
