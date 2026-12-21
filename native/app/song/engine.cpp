@@ -39,10 +39,20 @@ class SimEngine : public Engine {
     return fLast = b;
   }
   double bpm() const override { return fBpm; }
+  bool launch(const std::string& track, const std::string& node, double at) override {
+    ++launches;
+    lastTrack = track; lastNode = node; lastAt = at;
+    return true;
+  }
   bool meters(std::vector<std::pair<std::string, Meter>>&) override { return false; }
   void poll() override {
     if (fDone) { auto d = std::move(fDone); fDone = nullptr; d(true, "test clock"); }
   }
+
+ public:
+  int launches = 0;
+  std::string lastTrack, lastNode;
+  double lastAt = 0;
 
  private:
   std::function<void(bool, std::string)> fDone;
