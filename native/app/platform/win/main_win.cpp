@@ -167,9 +167,6 @@ struct Gpu {
 };
 Gpu gGpu;
 
-class WinWindow;
-WinWindow* gMain = nullptr;
-
 struct GpuDone {
   double* slot;
 };
@@ -180,6 +177,9 @@ void onGpuDone(void* c, const skgpu::GpuStats& s) {
 }
 
 }  // namespace
+
+class WinWindow;
+static WinWindow* gMain = nullptr;
 
 // ---------------------------------------------------------------------------------------------------------------
 class WinWindow : public fn::Host {
