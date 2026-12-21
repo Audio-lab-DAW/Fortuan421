@@ -64,6 +64,10 @@ jobs:
         run: |
           build/fortuan_native_frame_test --out nui-out/frame | tee frame.txt
           { echo "### Linux app frame"; echo; echo '```'; tail -3 frame.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Device panels and browser drawer (every device of the catalog, stage 9)
+        run: |
+          build/fortuan_native_devices_test --out nui-out/devices --ids docs/ids-devices.txt | tee devices.txt
+          { echo "### Linux devices"; echo; echo '```'; tail -3 devices.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -98,6 +102,7 @@ jobs:
       - name: App frame checks
         run: |
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame
+          build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt
       - name: GPU check (Direct3D 12 offscreen; WARP on this machine)
         run: |
           timeout 300 "build/Release/Fortuan Native.exe" --selftest nui-out/gpu || { echo "::error title=Windows GPU selftest::$(cat nui-out/gpu/summary.json 2>/dev/null)"; exit 1; }

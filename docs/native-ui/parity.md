@@ -16,7 +16,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 | 6 | Transport + arrangement that plays | 58 | 0 |
 | 7 | Arrangement editing | 127 | 0 |
 | 8 | Mixer | 78 | 0 |
-| 9 | Devices and browser drawer | 197 | 0 |
+| 9 | Devices and browser drawer | 197 | 71 |
 | 10 | Piano roll and MIDI editing | 113 | 0 |
 | 11 | Clips/Live view and loop dock | 20 | 0 |
 | 12 | Controllers | 34 | 0 |
@@ -533,7 +533,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 ### Browser
 
-- [ ] Browser drawer modes: instruments, effects, samples, chords _(browser-tabs-bts.md)_ `behaviour:browser-tabs-bts-md-browser-drawer-modes-instruments-effec`
+- [x] Browser drawer modes: instruments, effects, samples, chords _(browser-tabs-bts.md)_ `behaviour:browser-tabs-bts-md-browser-drawer-modes-instruments-effec`
 - [ ] Instrument/effects browser drawer from behind the devices, live add, Cards full window _(browser-drawer.md)_ `behaviour:browser-drawer-md-instrument-effects-browser-drawer-from-b`
 - [ ] Samples tab: listening engine Find similar / Fits this song _(samples-tab.md)_ `behaviour:samples-tab-md-samples-tab-listening-engine-find-simil`
 - [ ] VSTs tried in the browser play and keep their state _(vst-browser-sound-vsb.md)_ `behaviour:vst-browser-sound-vsb-md-vsts-tried-in-the-browser-play-and-keep`
@@ -565,16 +565,16 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] Add a device from a file _(commands registry (xtCommands))_ `command:device.import`
 - [ ] CPU per track and device (key a small CPU read-out on every track header, mixer strip and device (on or off)) _(commands registry (xtCommands))_ `command:view.cpuPer`
-- [ ] Effects browser (selected track) _(commands registry (xtCommands))_ `command:view.effectsBrowser`
-- [ ] Instrument browser _(commands registry (xtCommands))_ `command:view.instrumentBrowser`
+- [x] Effects browser (selected track) _(commands registry (xtCommands))_ `command:view.effectsBrowser`
+- [x] Instrument browser _(commands registry (xtCommands))_ `command:view.instrumentBrowser`
 - [ ] New device in My devices _(commands registry (xtCommands))_ `command:device.new`
 - [ ] New script instrument in My devices _(commands registry (xtCommands))_ `command:device.newInstrument`
 - [ ] Show / hide devices (key Shift+D) _(commands registry (xtCommands))_ `command:view.devices`
 - [ ] Workshop: make a theme, device or script from text _(commands registry (xtCommands))_ `command:view.makeTab`
 ### Devices
 
-- [ ] Device panel standard: picture left, parameters right, tabs on top for complex devices, presets always visible top-left of the parameter side _(MEMORY.md (Ilja 9 Dec))_ `behaviour:memory-md-ilja-9-dec-device-panel-standard-picture-left-par`
-- [ ] Device pictures never grow (size stable at DPR 1.25 / 1.5); aspect ratio pinned _(device-size-stability.md)_ `behaviour:device-size-stability-md-device-pictures-never-grow-size-stable`
+- [x] Device panel standard: picture left, parameters right, tabs on top for complex devices, presets always visible top-left of the parameter side _(MEMORY.md (Ilja 9 Dec))_ `behaviour:memory-md-ilja-9-dec-device-panel-standard-picture-left-par`
+- [x] Device pictures never grow (size stable at DPR 1.25 / 1.5); aspect ratio pinned _(device-size-stability.md)_ `behaviour:device-size-stability-md-device-pictures-never-grow-size-stable`
 - [ ] Dials get boxes / lit screens per Ilja's rules _(dial-boxes-dbx.md)_ `behaviour:dial-boxes-dbx-md-dials-get-boxes-lit-screens-per-ilja-s`
 - [ ] Glue and drum bus devices _(glue-drum-bus.md)_ `behaviour:glue-drum-bus-md-glue-and-drum-bus-devices`
 - [ ] Instrument pictures are touchable (hover, drag, numbers) _(instrument-touch.md)_ `behaviour:instrument-touch-md-instrument-pictures-are-touchable-hover`
@@ -583,72 +583,72 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Pro EQ compact menu panel (band tiles + analyser switches) _(pro-eq-menu.md)_ `behaviour:pro-eq-menu-md-pro-eq-compact-menu-panel-band-tiles`
 - [ ] Split devices with tabs (Proxima Centauri), physical devices layout + Preview _(split-devices.md)_ `behaviour:split-devices-md-split-devices-with-tabs-proxima-centaur`
 - [ ] Track controls window (presets, Normal/Compact, Per track, tray) _(track-controls-editor.md)_ `behaviour:track-controls-editor-md-track-controls-window-presets-normal-c`
-- [ ] Device Arpeggiator ('arp', MIDI): panel, picture, 4 parameters, presets _(FXDEF)_ `device:arp`
-- [ ] Device Auto Filter ('afilt', Tone & colour): panel, picture, 9 parameters, presets _(FXDEF)_ `device:afilt`
-- [ ] Device Bitcrusher ('crush', Tone & colour): panel, picture, 9 parameters, presets _(FXDEF)_ `device:crush`
-- [ ] Device Black Hole ('bhole', Delay & space): panel, picture, 51 parameters, presets _(FXDEF)_ `device:bhole`
-- [ ] Device Blur ('blur', Delay & space): panel, picture, 5 parameters, presets _(FXDEF)_ `device:blur`
-- [ ] Device Bounce Delay ('bdelay', Delay & space): panel, picture, 8 parameters, presets _(FXDEF)_ `device:bdelay`
-- [ ] Device Bouncy Notes ('bnotes', MIDI): panel, picture, 13 parameters, presets _(FXDEF)_ `device:bnotes`
-- [ ] Device Chord ('chord', MIDI): panel, picture, 2 parameters, presets _(FXDEF)_ `device:chord`
-- [ ] Device Chorus / Flanger ('chorus', Modulation): panel, picture, 8 parameters, presets _(FXDEF)_ `device:chorus`
-- [ ] Device Clipper ('clip', Dynamics): panel, picture, 5 parameters, presets _(FXDEF)_ `device:clip`
-- [ ] Device Clouds ('clouds', Delay & space): panel, picture, 13 parameters, presets _(FXDEF)_ `device:clouds`
-- [ ] Device Comb and Resonator ('comb', EQ & filter): panel, picture, 9 parameters, presets _(FXDEF)_ `device:comb`
-- [ ] Device Compressor ('comp', Dynamics): panel, picture, 9 parameters, presets _(FXDEF)_ `device:comp`
-- [ ] Device Convolution Reverb ('conv', Delay & space): panel, picture, 8 parameters, presets _(FXDEF)_ `device:conv`
-- [ ] Device Cortex ('cortex', Pitch & voice): panel, picture, 32 parameters, presets _(FXDEF)_ `device:cortex`
-- [ ] Device De-Esser ('deess', Dynamics): panel, picture, 8 parameters, presets _(FXDEF)_ `device:deess`
-- [ ] Device Drive ('drive', Tone & colour): panel, picture, 4 parameters, presets _(FXDEF)_ `device:drive`
-- [ ] Device Drum Bus ('dbus', Colour & distortion): panel, picture, 9 parameters, presets _(FXDEF)_ `device:dbus`
-- [ ] Device Ducker ('duck', Dynamics): panel, picture, 9 parameters, presets _(FXDEF)_ `device:duck`
-- [ ] Device Echo delay ('delay', Delay & space): panel, picture, 7 parameters, presets _(FXDEF)_ `device:delay`
-- [ ] Device Echo Tape ('etape', Delay & space): panel, picture, 30 parameters, presets _(FXDEF)_ `device:etape`
-- [ ] Device Filament ('fila', Physical): panel, picture, 17 parameters, presets _(FXDEF)_ `device:fila`
-- [ ] Device Filter ('filter2', Tone & colour): panel, picture, 6 parameters, presets _(FXDEF)_ `device:filter2`
-- [ ] Device Fractal ('crk', Modulation): panel, picture, 23 parameters, presets _(FXDEF)_ `device:crk`
-- [ ] Device Frequency Shifter ('fshift', Modulation): panel, picture, 6 parameters, presets _(FXDEF)_ `device:fshift`
-- [ ] Device Gate ('gate', Dynamics): panel, picture, 10 parameters, presets _(FXDEF)_ `device:gate`
-- [ ] Device Glue Compressor ('glue', Dynamics): panel, picture, 5 parameters, presets _(FXDEF)_ `device:glue`
-- [ ] Device Hall ('hall', Delay & space): panel, picture, 13 parameters, presets _(FXDEF)_ `device:hall`
-- [ ] Device Keystone ('kstone', Delay & space): panel, picture, 11 parameters, presets _(FXDEF)_ `device:kstone`
-- [ ] Device Lattice ('latt', Physical): panel, picture, 11 parameters, presets _(FXDEF)_ `device:latt`
-- [ ] Device LFO Shaper ('shaper', Modulation): panel, picture, 4 parameters, presets _(FXDEF)_ `device:shaper`
-- [ ] Device Limiter ('limit', Dynamics): panel, picture, 5 parameters, presets _(FXDEF)_ `device:limit`
-- [ ] Device Loudness ('loud', Analysis): panel, picture, 2 parameters, presets _(FXDEF)_ `device:loud`
-- [ ] Device Low-pass filter ('filter', Tone & colour): panel, picture, 2 parameters, presets _(FXDEF)_ `device:filter`
-- [ ] Device Meter ('measure', Analysis): panel, picture, 7 parameters, presets _(FXDEF)_ `device:measure`
-- [ ] Device MIDI Toolkit ('mutil', MIDI): panel, picture, 17 parameters, presets _(FXDEF)_ `device:mutil`
-- [ ] Device Multi Shaper ('ftms', Modulation): panel, picture, 4 parameters, presets _(FXDEF)_ `device:ftms`
-- [ ] Device Multiband Dynamics ('mband', Dynamics): panel, picture, 18 parameters, presets _(FXDEF)_ `device:mband`
-- [ ] Device OTT ('ott', Dynamics): panel, picture, 8 parameters, presets _(FXDEF)_ `device:ott`
-- [ ] Device Phase Rotate ('ftrot', Stereo & utility): panel, picture, 2 parameters, presets _(FXDEF)_ `device:ftrot`
-- [ ] Device Phaser ('phaser', Modulation): panel, picture, 4 parameters, presets _(FXDEF)_ `device:phaser`
-- [ ] Device Pitch & Formant ('pshift', Tone & colour): panel, picture, 3 parameters, presets _(FXDEF)_ `device:pshift`
-- [ ] Device Pitch Correction ('pcorr', Tone & colour): panel, picture, 3 parameters, presets _(FXDEF)_ `device:pcorr`
-- [ ] Device Prism ('prism', Tone): panel, picture, 10 parameters, presets _(FXDEF)_ `device:prism`
-- [ ] Device Pro EQ ('eq', Tone & colour): panel, picture, 1 parameters, presets _(FXDEF)_ `device:eq`
-- [ ] Device Rack ('ftrack', Stereo & utility): panel, picture, 5 parameters, presets _(FXDEF)_ `device:ftrack`
-- [ ] Device Resonance Suppressor ('reson', Dynamics): panel, picture, 8 parameters, presets _(FXDEF)_ `device:reson`
-- [ ] Device Resonant Matter ('rmat', Physical): panel, picture, 28 parameters, presets _(FXDEF)_ `device:rmat`
-- [ ] Device Sample Delay ('sdly', Stereo & utility): panel, picture, 1 parameters, presets _(FXDEF)_ `device:sdly`
-- [ ] Device Saturate ('sat', Colour & distortion): panel, picture, 12 parameters, presets _(FXDEF)_ `device:sat`
-- [ ] Device Sidechain ('side', Dynamics): panel, picture, 4 parameters, presets _(FXDEF)_ `device:side`
-- [ ] Device Sing ('sing', MIDI): panel, picture, 6 parameters, presets _(FXDEF)_ `device:sing`
-- [ ] Device Space reverb ('reverb', Delay & space): panel, picture, 6 parameters, presets _(FXDEF)_ `device:reverb`
-- [ ] Device Spectrum ('spec', Analysis): panel, picture, 7 parameters, presets _(FXDEF)_ `device:spec`
-- [ ] Device Step FX ('ftsf', Modulation): panel, picture, 1 parameters, presets _(FXDEF)_ `device:ftsf`
-- [ ] Device Stereo Imager ('imager', Stereo & utility): panel, picture, 10 parameters, presets _(FXDEF)_ `device:imager`
-- [ ] Device Synapse ('snps', Pitch & voice): panel, picture, 10 parameters, presets _(FXDEF)_ `device:snps`
-- [ ] Device Tape Stop / Stutter ('tstop', Delay & space): panel, picture, 1 parameters, presets _(FXDEF)_ `device:tstop`
-- [ ] Device Timeless delay ('tdelay', Delay & space): panel, picture, 12 parameters, presets _(FXDEF)_ `device:tdelay`
-- [ ] Device Transient Shaper ('trans', Dynamics): panel, picture, 11 parameters, presets _(FXDEF)_ `device:trans`
-- [ ] Device Tuner ('tuner', Analysis): panel, picture, 2 parameters, presets _(FXDEF)_ `device:tuner`
-- [ ] Device Vector Delay ('vdelay', Delay & space): panel, picture, 37 parameters, presets _(FXDEF)_ `device:vdelay`
-- [ ] Device Vocoder ('vocoder', Modulation): panel, picture, 12 parameters, presets _(FXDEF)_ `device:vocoder`
-- [ ] Device Voice ('voice', Tone & colour): panel, picture, 12 parameters, presets _(FXDEF)_ `device:voice`
-- [ ] Device Volume Shaper ('ftvs', Modulation): panel, picture, 3 parameters, presets _(FXDEF)_ `device:ftvs`
-- [ ] Device VST3 plug-in ('vst3', no group): panel, picture, 0 parameters, presets _(FXDEF)_ `device:vst3`
+- [x] Device Arpeggiator ('arp', MIDI): panel, picture, 4 parameters, presets _(FXDEF)_ `device:arp`
+- [x] Device Auto Filter ('afilt', Tone & colour): panel, picture, 9 parameters, presets _(FXDEF)_ `device:afilt`
+- [x] Device Bitcrusher ('crush', Tone & colour): panel, picture, 9 parameters, presets _(FXDEF)_ `device:crush`
+- [x] Device Black Hole ('bhole', Delay & space): panel, picture, 51 parameters, presets _(FXDEF)_ `device:bhole`
+- [x] Device Blur ('blur', Delay & space): panel, picture, 5 parameters, presets _(FXDEF)_ `device:blur`
+- [x] Device Bounce Delay ('bdelay', Delay & space): panel, picture, 8 parameters, presets _(FXDEF)_ `device:bdelay`
+- [x] Device Bouncy Notes ('bnotes', MIDI): panel, picture, 13 parameters, presets _(FXDEF)_ `device:bnotes`
+- [x] Device Chord ('chord', MIDI): panel, picture, 2 parameters, presets _(FXDEF)_ `device:chord`
+- [x] Device Chorus / Flanger ('chorus', Modulation): panel, picture, 8 parameters, presets _(FXDEF)_ `device:chorus`
+- [x] Device Clipper ('clip', Dynamics): panel, picture, 5 parameters, presets _(FXDEF)_ `device:clip`
+- [x] Device Clouds ('clouds', Delay & space): panel, picture, 13 parameters, presets _(FXDEF)_ `device:clouds`
+- [x] Device Comb and Resonator ('comb', EQ & filter): panel, picture, 9 parameters, presets _(FXDEF)_ `device:comb`
+- [x] Device Compressor ('comp', Dynamics): panel, picture, 9 parameters, presets _(FXDEF)_ `device:comp`
+- [x] Device Convolution Reverb ('conv', Delay & space): panel, picture, 8 parameters, presets _(FXDEF)_ `device:conv`
+- [x] Device Cortex ('cortex', Pitch & voice): panel, picture, 32 parameters, presets _(FXDEF)_ `device:cortex`
+- [x] Device De-Esser ('deess', Dynamics): panel, picture, 8 parameters, presets _(FXDEF)_ `device:deess`
+- [x] Device Drive ('drive', Tone & colour): panel, picture, 4 parameters, presets _(FXDEF)_ `device:drive`
+- [x] Device Drum Bus ('dbus', Colour & distortion): panel, picture, 9 parameters, presets _(FXDEF)_ `device:dbus`
+- [x] Device Ducker ('duck', Dynamics): panel, picture, 9 parameters, presets _(FXDEF)_ `device:duck`
+- [x] Device Echo delay ('delay', Delay & space): panel, picture, 7 parameters, presets _(FXDEF)_ `device:delay`
+- [x] Device Echo Tape ('etape', Delay & space): panel, picture, 30 parameters, presets _(FXDEF)_ `device:etape`
+- [x] Device Filament ('fila', Physical): panel, picture, 17 parameters, presets _(FXDEF)_ `device:fila`
+- [x] Device Filter ('filter2', Tone & colour): panel, picture, 6 parameters, presets _(FXDEF)_ `device:filter2`
+- [x] Device Fractal ('crk', Modulation): panel, picture, 23 parameters, presets _(FXDEF)_ `device:crk`
+- [x] Device Frequency Shifter ('fshift', Modulation): panel, picture, 6 parameters, presets _(FXDEF)_ `device:fshift`
+- [x] Device Gate ('gate', Dynamics): panel, picture, 10 parameters, presets _(FXDEF)_ `device:gate`
+- [x] Device Glue Compressor ('glue', Dynamics): panel, picture, 5 parameters, presets _(FXDEF)_ `device:glue`
+- [x] Device Hall ('hall', Delay & space): panel, picture, 13 parameters, presets _(FXDEF)_ `device:hall`
+- [x] Device Keystone ('kstone', Delay & space): panel, picture, 11 parameters, presets _(FXDEF)_ `device:kstone`
+- [x] Device Lattice ('latt', Physical): panel, picture, 11 parameters, presets _(FXDEF)_ `device:latt`
+- [x] Device LFO Shaper ('shaper', Modulation): panel, picture, 4 parameters, presets _(FXDEF)_ `device:shaper`
+- [x] Device Limiter ('limit', Dynamics): panel, picture, 5 parameters, presets _(FXDEF)_ `device:limit`
+- [x] Device Loudness ('loud', Analysis): panel, picture, 2 parameters, presets _(FXDEF)_ `device:loud`
+- [x] Device Low-pass filter ('filter', Tone & colour): panel, picture, 2 parameters, presets _(FXDEF)_ `device:filter`
+- [x] Device Meter ('measure', Analysis): panel, picture, 7 parameters, presets _(FXDEF)_ `device:measure`
+- [x] Device MIDI Toolkit ('mutil', MIDI): panel, picture, 17 parameters, presets _(FXDEF)_ `device:mutil`
+- [x] Device Multi Shaper ('ftms', Modulation): panel, picture, 4 parameters, presets _(FXDEF)_ `device:ftms`
+- [x] Device Multiband Dynamics ('mband', Dynamics): panel, picture, 18 parameters, presets _(FXDEF)_ `device:mband`
+- [x] Device OTT ('ott', Dynamics): panel, picture, 8 parameters, presets _(FXDEF)_ `device:ott`
+- [x] Device Phase Rotate ('ftrot', Stereo & utility): panel, picture, 2 parameters, presets _(FXDEF)_ `device:ftrot`
+- [x] Device Phaser ('phaser', Modulation): panel, picture, 4 parameters, presets _(FXDEF)_ `device:phaser`
+- [x] Device Pitch & Formant ('pshift', Tone & colour): panel, picture, 3 parameters, presets _(FXDEF)_ `device:pshift`
+- [x] Device Pitch Correction ('pcorr', Tone & colour): panel, picture, 3 parameters, presets _(FXDEF)_ `device:pcorr`
+- [x] Device Prism ('prism', Tone): panel, picture, 10 parameters, presets _(FXDEF)_ `device:prism`
+- [x] Device Pro EQ ('eq', Tone & colour): panel, picture, 1 parameters, presets _(FXDEF)_ `device:eq`
+- [x] Device Rack ('ftrack', Stereo & utility): panel, picture, 5 parameters, presets _(FXDEF)_ `device:ftrack`
+- [x] Device Resonance Suppressor ('reson', Dynamics): panel, picture, 8 parameters, presets _(FXDEF)_ `device:reson`
+- [x] Device Resonant Matter ('rmat', Physical): panel, picture, 28 parameters, presets _(FXDEF)_ `device:rmat`
+- [x] Device Sample Delay ('sdly', Stereo & utility): panel, picture, 1 parameters, presets _(FXDEF)_ `device:sdly`
+- [x] Device Saturate ('sat', Colour & distortion): panel, picture, 12 parameters, presets _(FXDEF)_ `device:sat`
+- [x] Device Sidechain ('side', Dynamics): panel, picture, 4 parameters, presets _(FXDEF)_ `device:side`
+- [x] Device Sing ('sing', MIDI): panel, picture, 6 parameters, presets _(FXDEF)_ `device:sing`
+- [x] Device Space reverb ('reverb', Delay & space): panel, picture, 6 parameters, presets _(FXDEF)_ `device:reverb`
+- [x] Device Spectrum ('spec', Analysis): panel, picture, 7 parameters, presets _(FXDEF)_ `device:spec`
+- [x] Device Step FX ('ftsf', Modulation): panel, picture, 1 parameters, presets _(FXDEF)_ `device:ftsf`
+- [x] Device Stereo Imager ('imager', Stereo & utility): panel, picture, 10 parameters, presets _(FXDEF)_ `device:imager`
+- [x] Device Synapse ('snps', Pitch & voice): panel, picture, 10 parameters, presets _(FXDEF)_ `device:snps`
+- [x] Device Tape Stop / Stutter ('tstop', Delay & space): panel, picture, 1 parameters, presets _(FXDEF)_ `device:tstop`
+- [x] Device Timeless delay ('tdelay', Delay & space): panel, picture, 12 parameters, presets _(FXDEF)_ `device:tdelay`
+- [x] Device Transient Shaper ('trans', Dynamics): panel, picture, 11 parameters, presets _(FXDEF)_ `device:trans`
+- [x] Device Tuner ('tuner', Analysis): panel, picture, 2 parameters, presets _(FXDEF)_ `device:tuner`
+- [x] Device Vector Delay ('vdelay', Delay & space): panel, picture, 37 parameters, presets _(FXDEF)_ `device:vdelay`
+- [x] Device Vocoder ('vocoder', Modulation): panel, picture, 12 parameters, presets _(FXDEF)_ `device:vocoder`
+- [x] Device Voice ('voice', Tone & colour): panel, picture, 12 parameters, presets _(FXDEF)_ `device:voice`
+- [x] Device Volume Shaper ('ftvs', Modulation): panel, picture, 3 parameters, presets _(FXDEF)_ `device:ftvs`
+- [x] Device VST3 plug-in ('vst3', no group): panel, picture, 0 parameters, presets _(FXDEF)_ `device:vst3`
 ### Feature list (About)
 
 - [ ] Interface and DAC mode: A bit-perfect checklist, automatic sample-rate switching and a measured round trip for your audio interface. _(AHF)_ `feature:interface-and-dac-mode`

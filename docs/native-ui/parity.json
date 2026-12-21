@@ -4018,7 +4018,7 @@
    "text": "Browser drawer modes: instruments, effects, samples, chords",
    "ref": "browser-tabs-bts.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:browser-drawer-md-instrument-effects-browser-drawer-from-b",
@@ -4278,7 +4278,7 @@
    "text": "Effects browser (selected track)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.instrumentBrowser",
@@ -4288,7 +4288,7 @@
    "text": "Instrument browser",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:device.new",
@@ -4338,7 +4338,7 @@
    "text": "Device panel standard: picture left, parameters right, tabs on top for complex devices, presets always visible top-left of the parameter side",
    "ref": "MEMORY.md (Ilja 9 Dec)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:device-size-stability-md-device-pictures-never-grow-size-stable",
@@ -4348,7 +4348,7 @@
    "text": "Device pictures never grow (size stable at DPR 1.25 / 1.5); aspect ratio pinned",
    "ref": "device-size-stability.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:dial-boxes-dbx-md-dials-get-boxes-lit-screens-per-ilja-s",
@@ -4438,7 +4438,7 @@
    "text": "Device Arpeggiator ('arp', MIDI): panel, picture, 4 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:afilt",
@@ -4448,7 +4448,7 @@
    "text": "Device Auto Filter ('afilt', Tone & colour): panel, picture, 9 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:crush",
@@ -4458,7 +4458,7 @@
    "text": "Device Bitcrusher ('crush', Tone & colour): panel, picture, 9 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:bhole",
@@ -4468,7 +4468,7 @@
    "text": "Device Black Hole ('bhole', Delay & space): panel, picture, 51 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:blur",
@@ -4478,7 +4478,7 @@
    "text": "Device Blur ('blur', Delay & space): panel, picture, 5 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:bdelay",
@@ -4488,7 +4488,7 @@
    "text": "Device Bounce Delay ('bdelay', Delay & space): panel, picture, 8 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:bnotes",
@@ -4498,7 +4498,7 @@
    "text": "Device Bouncy Notes ('bnotes', MIDI): panel, picture, 13 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:chord",
@@ -4508,7 +4508,7 @@
    "text": "Device Chord ('chord', MIDI): panel, picture, 2 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:chorus",
@@ -4518,7 +4518,7 @@
    "text": "Device Chorus / Flanger ('chorus', Modulation): panel, picture, 8 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:clip",
@@ -4528,7 +4528,7 @@
    "text": "Device Clipper ('clip', Dynamics): panel, picture, 5 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:clouds",
@@ -4538,7 +4538,7 @@
    "text": "Device Clouds ('clouds', Delay & space): panel, picture, 13 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:comb",
@@ -4548,7 +4548,7 @@
    "text": "Device Comb and Resonator ('comb', EQ & filter): panel, picture, 9 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:comp",
@@ -4558,7 +4558,7 @@
    "text": "Device Compressor ('comp', Dynamics): panel, picture, 9 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:conv",
@@ -4568,7 +4568,7 @@
    "text": "Device Convolution Reverb ('conv', Delay & space): panel, picture, 8 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:cortex",
@@ -4578,7 +4578,7 @@
    "text": "Device Cortex ('cortex', Pitch & voice): panel, picture, 32 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:deess",
@@ -4588,7 +4588,7 @@
    "text": "Device De-Esser ('deess', Dynamics): panel, picture, 8 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:drive",
@@ -4598,7 +4598,7 @@
    "text": "Device Drive ('drive', Tone & colour): panel, picture, 4 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:dbus",
@@ -4608,7 +4608,7 @@
    "text": "Device Drum Bus ('dbus', Colour & distortion): panel, picture, 9 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:duck",
@@ -4618,7 +4618,7 @@
    "text": "Device Ducker ('duck', Dynamics): panel, picture, 9 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:delay",
@@ -4628,7 +4628,7 @@
    "text": "Device Echo delay ('delay', Delay & space): panel, picture, 7 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:etape",
@@ -4638,7 +4638,7 @@
    "text": "Device Echo Tape ('etape', Delay & space): panel, picture, 30 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:fila",
@@ -4648,7 +4648,7 @@
    "text": "Device Filament ('fila', Physical): panel, picture, 17 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:filter2",
@@ -4658,7 +4658,7 @@
    "text": "Device Filter ('filter2', Tone & colour): panel, picture, 6 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:crk",
@@ -4668,7 +4668,7 @@
    "text": "Device Fractal ('crk', Modulation): panel, picture, 23 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:fshift",
@@ -4678,7 +4678,7 @@
    "text": "Device Frequency Shifter ('fshift', Modulation): panel, picture, 6 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:gate",
@@ -4688,7 +4688,7 @@
    "text": "Device Gate ('gate', Dynamics): panel, picture, 10 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:glue",
@@ -4698,7 +4698,7 @@
    "text": "Device Glue Compressor ('glue', Dynamics): panel, picture, 5 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:hall",
@@ -4708,7 +4708,7 @@
    "text": "Device Hall ('hall', Delay & space): panel, picture, 13 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:kstone",
@@ -4718,7 +4718,7 @@
    "text": "Device Keystone ('kstone', Delay & space): panel, picture, 11 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:latt",
@@ -4728,7 +4728,7 @@
    "text": "Device Lattice ('latt', Physical): panel, picture, 11 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:shaper",
@@ -4738,7 +4738,7 @@
    "text": "Device LFO Shaper ('shaper', Modulation): panel, picture, 4 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:limit",
@@ -4748,7 +4748,7 @@
    "text": "Device Limiter ('limit', Dynamics): panel, picture, 5 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:loud",
@@ -4758,7 +4758,7 @@
    "text": "Device Loudness ('loud', Analysis): panel, picture, 2 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:filter",
@@ -4768,7 +4768,7 @@
    "text": "Device Low-pass filter ('filter', Tone & colour): panel, picture, 2 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:measure",
@@ -4778,7 +4778,7 @@
    "text": "Device Meter ('measure', Analysis): panel, picture, 7 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:mutil",
@@ -4788,7 +4788,7 @@
    "text": "Device MIDI Toolkit ('mutil', MIDI): panel, picture, 17 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:ftms",
@@ -4798,7 +4798,7 @@
    "text": "Device Multi Shaper ('ftms', Modulation): panel, picture, 4 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:mband",
@@ -4808,7 +4808,7 @@
    "text": "Device Multiband Dynamics ('mband', Dynamics): panel, picture, 18 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:ott",
@@ -4818,7 +4818,7 @@
    "text": "Device OTT ('ott', Dynamics): panel, picture, 8 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:ftrot",
@@ -4828,7 +4828,7 @@
    "text": "Device Phase Rotate ('ftrot', Stereo & utility): panel, picture, 2 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:phaser",
@@ -4838,7 +4838,7 @@
    "text": "Device Phaser ('phaser', Modulation): panel, picture, 4 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:pshift",
@@ -4848,7 +4848,7 @@
    "text": "Device Pitch & Formant ('pshift', Tone & colour): panel, picture, 3 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:pcorr",
@@ -4858,7 +4858,7 @@
    "text": "Device Pitch Correction ('pcorr', Tone & colour): panel, picture, 3 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:prism",
@@ -4868,7 +4868,7 @@
    "text": "Device Prism ('prism', Tone): panel, picture, 10 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:eq",
@@ -4878,7 +4878,7 @@
    "text": "Device Pro EQ ('eq', Tone & colour): panel, picture, 1 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:ftrack",
@@ -4888,7 +4888,7 @@
    "text": "Device Rack ('ftrack', Stereo & utility): panel, picture, 5 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:reson",
@@ -4898,7 +4898,7 @@
    "text": "Device Resonance Suppressor ('reson', Dynamics): panel, picture, 8 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:rmat",
@@ -4908,7 +4908,7 @@
    "text": "Device Resonant Matter ('rmat', Physical): panel, picture, 28 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:sdly",
@@ -4918,7 +4918,7 @@
    "text": "Device Sample Delay ('sdly', Stereo & utility): panel, picture, 1 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:sat",
@@ -4928,7 +4928,7 @@
    "text": "Device Saturate ('sat', Colour & distortion): panel, picture, 12 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:side",
@@ -4938,7 +4938,7 @@
    "text": "Device Sidechain ('side', Dynamics): panel, picture, 4 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:sing",
@@ -4948,7 +4948,7 @@
    "text": "Device Sing ('sing', MIDI): panel, picture, 6 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:reverb",
@@ -4958,7 +4958,7 @@
    "text": "Device Space reverb ('reverb', Delay & space): panel, picture, 6 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:spec",
@@ -4968,7 +4968,7 @@
    "text": "Device Spectrum ('spec', Analysis): panel, picture, 7 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:ftsf",
@@ -4978,7 +4978,7 @@
    "text": "Device Step FX ('ftsf', Modulation): panel, picture, 1 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:imager",
@@ -4988,7 +4988,7 @@
    "text": "Device Stereo Imager ('imager', Stereo & utility): panel, picture, 10 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:snps",
@@ -4998,7 +4998,7 @@
    "text": "Device Synapse ('snps', Pitch & voice): panel, picture, 10 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:tstop",
@@ -5008,7 +5008,7 @@
    "text": "Device Tape Stop / Stutter ('tstop', Delay & space): panel, picture, 1 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:tdelay",
@@ -5018,7 +5018,7 @@
    "text": "Device Timeless delay ('tdelay', Delay & space): panel, picture, 12 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:trans",
@@ -5028,7 +5028,7 @@
    "text": "Device Transient Shaper ('trans', Dynamics): panel, picture, 11 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:tuner",
@@ -5038,7 +5038,7 @@
    "text": "Device Tuner ('tuner', Analysis): panel, picture, 2 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:vdelay",
@@ -5048,7 +5048,7 @@
    "text": "Device Vector Delay ('vdelay', Delay & space): panel, picture, 37 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:vocoder",
@@ -5058,7 +5058,7 @@
    "text": "Device Vocoder ('vocoder', Modulation): panel, picture, 12 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:voice",
@@ -5068,7 +5068,7 @@
    "text": "Device Voice ('voice', Tone & colour): panel, picture, 12 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:ftvs",
@@ -5078,7 +5078,7 @@
    "text": "Device Volume Shaper ('ftvs', Modulation): panel, picture, 3 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:vst3",
@@ -5088,7 +5088,7 @@
    "text": "Device VST3 plug-in ('vst3', no group): panel, picture, 0 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:interface-and-dac-mode",

@@ -59,3 +59,7 @@ Open after stage 0: Ilja to skim the switch list (toggle rows: keep or drop) and
 Stage 14 app frame (native/app/frame/, docs/native-ui/app-frame.md): AppFrame owned by AppCore = Prefs, Registry (ONE command list: menus, palette Cmd/Ctrl+K,
 shortcuts), Settings as data (settings_schema.cpp: add a row, read Prefs::get), start screen, About, history, Time Machine, Notices gate, Updater logic (IO injected), PerfRecorder + Benchmark,
 CrashGuard, Session. Check: build/fortuan_native_frame_test --out DIR (ctest `frame`). Gallery tests build AppCore(host, n, false).
+
+Stage 9 devices (native/app/devices/, docs/native-ui/devices.md): catalog.json from the page (tools/native-ui/devices_dump.py, compiled in),
+DevicePanel = the one panel engine (picture left, presets + tabs top of the parameter side), family pictures, BrowserDrawer.
+Check: build/fortuan_native_devices_test --out DIR --ids docs/ids-devices.txt (every device, every tab fits, browser, chain).

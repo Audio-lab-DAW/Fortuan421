@@ -1,0 +1,583 @@
+// Fortuan Native (task NUI stage 9): device pictures per family (see pictures.h).
+#include "devices/pictures.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+
+#include "core/ui/theme.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
+#include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
+#include "include/core/SkRRect.h"
+#include "include/effects/SkGradientShader.h"
+
+namespace fn::dev {
+using ui::mix;
+using ui::withAlpha;
+
+namespace {
+constexpr float kPi = 3.14159265f;
+
+struct P {  // value reader: first key that exists, as 0..1 or as the real value
+  const DeviceDef& d;
+  const DeviceState& s;
+  const ParamDef* find(std::initializer_list<const char*> ks) const {
+    for (auto* k : ks)
+      if (auto* p = d.param(k)) return p;
+    return nullptr;
+  }
+  float n(std::initializer_list<const char*> ks, float dflt = 0.5f) const {
+    auto* p = find(ks);
+    return p ? (float)p->toNorm(s.get(d, p->k)) : dflt;
+  }
+  float v(std::initializer_list<const char*> ks, float dflt) const {
+    auto* p = find(ks);
+    return p ? (float)s.get(d, p->k) : dflt;
+  }
+  // a stable 0..1 from the device's values (so pictures of devices without a known key still move)
+  float any(int i) const {
+    int n = 0;
+    for (auto& p : d.params)
+      if (n++ == i) return (float)p.toNorm(s.get(d, p.k));
+    return 0.5f;
+  }
+};
+
+SkPaint stroke(SkColor c, float w) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(w);
+  p.setStrokeCap(SkPaint::kRound_Cap);
+  p.setStrokeJoin(SkPaint::kRound_Join);
+  p.setColor(c);
+  return p;
+}
+SkPaint fill(SkColor c) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(c);
+  return p;
+}
+// a curve y(t), t 0..1 across the box, y 0..1 bottom to top; stroke + soft fill under it
+void curve(SkCanvas* c, const SkRect& b, SkColor col, int n, const std::function<float(float)>& f, bool under = true,
+           float w = 1.6f) {
+  SkPathBuilder pb;
+  for (int i = 0; i <= n; ++i) {
+    float t = i / (float)n, y = std::clamp(f(t), -0.05f, 1.05f);
+    float X = b.left() + t * b.width(), Y = b.bottom() - y * b.height();
+    if (i == 0) pb.moveTo(X, Y); else pb.lineTo(X, Y);
+  }
+  SkPath line = pb.snapshot();
+  if (under) {
+    pb.lineTo(b.right(), b.bottom());
+    pb.lineTo(b.left(), b.bottom());
+    pb.close();
+    SkPoint pts[2] = {{0, b.top()}, {0, b.bottom()}};
+    SkColor cs[2] = {withAlpha(col, 0.32f), withAlpha(col, 0.02f)};
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setShader(SkGradientShader::MakeLinear(pts, cs, nullptr, 2, SkTileMode::kClamp));
+    c->drawPath(pb.detach(), p);
+  }
+  c->drawPath(line, stroke(col, w));
+}
+void grid(SkCanvas* c, const SkRect& b, const ui::Theme& th, int nx, int ny) {
+  SkPaint g = stroke(withAlpha(th.ink, 0.07f), 1);
+  for (int i = 1; i < nx; ++i) {
+    float x = b.left() + b.width() * i / nx;
+    c->drawLine(x, b.top(), x, b.bottom(), g);
+  }
+  for (int i = 1; i < ny; ++i) {
+    float y = b.top() + b.height() * i / ny;
+    c->drawLine(b.left(), y, b.right(), y, g);
+  }
+}
+float hash(int i) {
+  uint32_t x = (uint32_t)i * 2654435761u;
+  x ^= x >> 15;
+  x *= 2246822519u;
+  x ^= x >> 13;
+  return (x & 0xffff) / 65535.f;
+}
+int seedOf(const std::string& s) {
+  int h = 7;
+  for (char ch : s) h = h * 31 + (unsigned char)ch;
+  return h & 0x7fffffff;
+}
+
+// ------------------------------------------------------------------------------------------------- families
+void dynamics(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  const auto& t = a.d.type;
+  if (t == "side" || t == "duck") {  // the pump: level over one beat
+    float depth = p.n({"depth", "amt"}, 0.7f), shape = p.n({"shape", "rl", "cv"}, 0.5f);
+    curve(c, b, a.col, 96, [&](float x) {
+      float ph = std::fmod(x * 2, 1.f);
+      float r = std::pow(std::min(1.f, ph / (0.15f + shape * 0.7f)), 0.6f);
+      return 0.9f - depth * 0.8f * (1 - r);
+    });
+    return;
+  }
+  // transfer curve: in dB (x) -> out dB (y), -60..0
+  float thr = p.v({"threshold", "thr", "th", "t1", "ceil"}, -18);
+  if (const ParamDef* q = p.find({"threshold", "thr", "th", "t1"}); q && q->lo >= 0) thr = -60 + 60 * (float)q->toNorm(thr);
+  float ratio = std::max(1.f, p.v({"ratio", "r1"}, t == "limit" || t == "clip" ? 40.f : 4.f));
+  float knee = p.v({"knee"}, 3);
+  if (t == "gate") ratio = 1 / std::max(0.05f, 1 - p.n({"floor"}, 0.8f));
+  bool expand = t == "gate";
+  // diagonal guide
+  c->drawLine(b.left(), b.bottom(), b.right(), b.top(), stroke(withAlpha(a.th.ink, 0.12f), 1));
+  curve(c, b, a.col, 120, [&](float x) {
+    float in = -60 + 60 * x, out;
+    if (expand) out = in >= thr ? in : thr + (in - thr) * ratio;
+    else {
+      float o = in - thr;
+      if (2 * o < -knee) out = in;
+      else if (2 * std::fabs(o) <= knee && knee > 0) out = in + (1 / ratio - 1) * (o + knee / 2) * (o + knee / 2) / (2 * knee);
+      else out = thr + o / ratio;
+    }
+    return (out + 60) / 60;
+  });
+  float tx = b.left() + b.width() * (thr + 60) / 60;
+  c->drawLine(tx, b.top(), tx, b.bottom(), stroke(withAlpha(a.col, 0.35f), 1));
+}
+
+float biquadMag(float f, float f0, float q, int kind) {  // rough analog magnitudes, kind 0 LP 1 HP 2 BP 3 peak
+  float w = f / f0, w2 = w * w;
+  float den = std::sqrt((1 - w2) * (1 - w2) + (w / q) * (w / q));
+  if (kind == 0) return 1 / den;
+  if (kind == 1) return w2 / den;
+  if (kind == 2) return (w / q) / den;
+  return 1;
+}
+void eq(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  grid(c, b, a.th, 6, 4);
+  const auto& t = a.d.type;
+  float f0 = p.v({"freq", "cutoff"}, 1000), q = std::max(0.2f, p.v({"q", "res"}, 1));
+  if (const ParamDef* r = p.find({"res"}); r && r->hi > 2 && r->unit == "%") q = 0.5f + 12 * (float)r->toNorm(p.v({"res"}, 0));
+  int kind = 0;
+  if (t == "comb") {
+    float fb = p.n({"fb"}, 0.6f), damp = p.n({"damp"}, 0.3f);
+    curve(c, b, a.col, 220, [&](float x) {
+      float f = 20 * std::pow(1000.f, x);
+      float ph = 2 * kPi * f / std::max(20.f, f0);
+      float m = 1 / std::sqrt(1 + fb * fb - 2 * fb * std::cos(ph));
+      return 0.15f + 0.7f * std::min(1.f, m / (1 / (1 - fb * 0.98f))) * (1 - damp * x * 0.7f);
+    });
+    return;
+  }
+  if (t == "eq") {  // Pro EQ: a gentle tilt shaped by the output trim (bands come with the EQ editor)
+    float o = p.n({"out"}, 0.5f);
+    curve(c, b, a.col, 120, [&](float x) { return 0.5f + (o - 0.5f) * 0.6f + 0.08f * std::sin(x * 6.3f); });
+    return;
+  }
+  curve(c, b, a.col, 160, [&](float x) {
+    float f = 20 * std::pow(1000.f, x);
+    float m = biquadMag(f, std::max(20.f, f0), q, kind);
+    float db = 20 * std::log10(std::max(1e-4f, m));
+    return 0.62f + db / 48;
+  });
+  float fx = b.left() + b.width() * std::log(std::max(20.f, f0) / 20) / std::log(1000.f);
+  c->drawCircle(fx, b.top() + b.height() * 0.38f, 4, fill(a.col));
+}
+
+void delay(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  grid(c, b, a.th, 8, 1);
+  float time = p.n({"time", "timeR", "ms", "stop"}, 0.3f), fb = p.n({"feedback", "fb", "rep", "decay", "bounce"}, 0.45f);
+  float mix = p.n({"mix", "blend"}, 0.4f);
+  float gap = 0.06f + time * 0.22f;
+  bool bounce = a.d.type == "bdelay";
+  float x = 0.04f, h = 0.92f;
+  int i = 0;
+  c->drawRect(SkRect::MakeXYWH(b.left() + b.width() * x - 1.5f, b.bottom() - b.height() * 0.95f, 3, b.height() * 0.95f),
+              fill(withAlpha(a.th.ink, 0.7f)));
+  h *= 0.35f + mix * 0.6f;
+  while ((x += gap) < 0.98f && h > 0.02f && i < 40) {
+    float hh = h * b.height();
+    c->drawRect(SkRect::MakeXYWH(b.left() + b.width() * x - 2, b.bottom() - hh, 4, hh), fill(withAlpha(a.col, 0.35f + 0.6f * h)));
+    h *= 0.25f + fb * 0.72f;
+    if (bounce) gap *= 0.8f;
+    ++i;
+  }
+}
+
+void space(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  const auto& t = a.d.type;
+  if (t == "bhole") {  // the black hole: a disc with a lit ring, size by mass
+    float mass = p.n({"mass"}, 0.5f), hor = p.n({"hor", "edge"}, 0.5f), spin = p.n({"spin"}, 0.3f);
+    SkPoint m{b.centerX(), b.centerY()};
+    float R = std::min(b.width(), b.height()) * (0.18f + 0.22f * mass);
+    for (int i = 0; i < 5; ++i) {
+      SkRect o = SkRect::MakeXYWH(m.x() - R * (2.1f + i * 0.25f), m.y() - R * (0.5f + i * 0.08f) * (0.6f + spin), R * (4.2f + i * 0.5f),
+                                  R * (1.f + i * 0.16f) * (0.6f + spin));
+      c->drawOval(o, stroke(withAlpha(a.col, 0.5f - i * 0.08f), 1.4f));
+    }
+    SkColor cs[3] = {SK_ColorBLACK, SK_ColorBLACK, withAlpha(a.col, 0.0f)};
+    float pos[3] = {0, 0.72f + 0.2f * hor, 1};
+    SkPaint d;
+    d.setAntiAlias(true);
+    d.setShader(SkGradientShader::MakeRadial(m, R * 1.25f, cs, pos, 3, SkTileMode::kClamp));
+    c->drawCircle(m, R * 1.25f, d);
+    c->drawCircle(m, R, stroke(withAlpha(mix(a.col, SK_ColorWHITE, 0.5f), 0.9f), 1.6f));
+    return;
+  }
+  if (t == "clouds" || t == "blur") {  // grains: dots spread by size/density
+    float dens = p.n({"dens", "blur"}, 0.6f), size = p.n({"size"}, 0.4f), spread = p.n({"spread", "scat", "hold"}, 0.5f);
+    int n = 20 + (int)(dens * 110);
+    int sd = seedOf(a.d.type);
+    for (int i = 0; i < n; ++i) {
+      float x = hash(sd + i * 3), y = 0.5f + (hash(sd + i * 3 + 1) - 0.5f) * (0.25f + 0.7f * spread);
+      float r = 1 + 3.5f * size * hash(sd + i * 3 + 2);
+      c->drawCircle(b.left() + x * b.width(), b.top() + y * b.height(), r, fill(withAlpha(a.col, 0.25f + 0.5f * hash(i + 99))));
+    }
+    return;
+  }
+  // a tail: early reflections, then the decay
+  float decay = p.n({"decay", "size", "damp"}, 0.5f), pre = p.n({"predelay", "pdl", "pdel", "pdly"}, 0.1f);
+  float damp = p.n({"damp"}, 0.5f), mix = p.n({"mix"}, 0.3f);
+  float x0 = 0.04f + pre * 0.2f;
+  int sd = seedOf(a.d.type);
+  for (int i = 0; i < 9; ++i) {
+    float x = x0 + 0.015f * i + 0.02f * hash(sd + i);
+    float h = (0.5f + 0.45f * hash(sd + i + 50)) * (0.4f + 0.6f * mix);
+    c->drawRect(SkRect::MakeXYWH(b.left() + b.width() * x, b.bottom() - b.height() * h, 2, b.height() * h), fill(withAlpha(a.th.ink, 0.5f)));
+  }
+  curve(c, b, a.col, 120, [&](float x) {
+    if (x < x0 + 0.1f) return 0.f;
+    float t = (x - x0 - 0.1f) / (0.15f + decay * 0.85f);
+    return (0.4f + 0.5f * mix) * std::exp(-t * (2.2f + damp * 1.5f));
+  });
+}
+
+void modulation(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  grid(c, b, a.th, 4, 2);
+  const auto& t = a.d.type;
+  float rate = p.n({"rate", "spd", "lrate", "lfoRate", "vrate"}, 0.4f), depth = p.n({"depth", "dep", "amt", "lfoDepth"}, 0.6f);
+  float phase = p.n({"phase", "pha"}, 0);
+  if (t == "crk") {  // Fractal: steps of a pattern made from its levels l1..l8
+    int ns = std::clamp((int)p.v({"ns"}, 8), 2, 8);
+    float w = b.width() / ns;
+    for (int i = 0; i < ns; ++i) {
+      std::string k = "l" + std::to_string(i + 1);
+      float h = p.d.param(k) ? (float)p.d.param(k)->toNorm(p.s.get(p.d, k)) : 0.5f;
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(b.left() + i * w + 2, b.bottom() - h * b.height(), w - 4, h * b.height()), 2, 2),
+                   fill(withAlpha(a.col, 0.35f + 0.6f * h)));
+    }
+    return;
+  }
+  float cycles = 1 + rate * 5;
+  int shape = t == "ftvs" || t == "shaper" ? 1 : t == "ftsf" ? 2 : 0;
+  curve(c, b, a.col, 200, [&](float x) {
+    float ph = x * cycles + phase;
+    float s = shape == 2 ? (std::fmod(ph, 1.f) < 0.5f ? 1.f : -1.f)
+              : shape == 1 ? 1 - 2 * std::fabs(std::fmod(ph + 10, 1.f) - 0.5f) * 2
+                           : std::sin(ph * 2 * kPi);
+    return 0.5f + 0.42f * depth * s;
+  }, false, 2);
+}
+
+void drive(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  grid(c, b, a.th, 4, 4);
+  const auto& t = a.d.type;
+  float dr = p.n({"drive", "d1", "gain", "crunch"}, 0.4f), bias = p.n({"bias"}, 0.5f) - 0.5f;
+  if (t == "crush") {
+    int bits = std::clamp((int)p.v({"bits"}, 8), 1, 16), steps = 1 << std::min(bits, 6);
+    curve(c, b, a.col, 200, [&](float x) {
+      float s = std::sin(x * 2 * kPi);
+      return 0.5f + 0.42f * std::round(s * steps / 2) / (steps / 2.f);
+    }, false, 2);
+    return;
+  }
+  float k = 1 + dr * 9;
+  c->drawLine(b.left(), b.bottom(), b.right(), b.top(), stroke(withAlpha(a.th.ink, 0.12f), 1));
+  curve(c, b, a.col, 160, [&](float x) {
+    float in = x * 2 - 1 + bias * 0.4f;
+    float out = t == "clip" ? std::clamp(in * k * 0.5f, -1.f, 1.f) : std::tanh(in * k) / std::tanh(k);
+    return 0.5f + 0.48f * out;
+  }, false, 2);
+}
+
+void analysis(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  const auto& t = a.d.type;
+  if (t == "tuner") {
+    SkPoint m{b.centerX(), b.bottom() - 6};
+    float R = std::min(b.width() / 2, b.height()) - 10;
+    for (int i = -5; i <= 5; ++i) {
+      float an = -kPi / 2 + i * 0.12f;
+      float r0 = R * (i == 0 ? 0.72f : 0.84f);
+      c->drawLine(m.x() + std::cos(an) * r0, m.y() + std::sin(an) * r0, m.x() + std::cos(an) * R, m.y() + std::sin(an) * R,
+                  stroke(withAlpha(i == 0 ? a.col : a.th.ink, i == 0 ? 0.9f : 0.35f), i == 0 ? 2.f : 1.f));
+    }
+    c->drawLine(m.x(), m.y(), m.x(), m.y() - R * 0.8f, stroke(a.col, 2));
+    return;
+  }
+  if (t == "loud" || t == "measure") {  // loudness: a target line over a level history
+    float tgt = p.n({"target", "tlufs"}, 0.6f);
+    int sd = seedOf(t);
+    curve(c, b, withAlpha(a.col, 0.8f), 80, [&](float x) { return 0.35f + 0.3f * hash(sd + (int)(x * 80)) * (0.6f + 0.4f * std::sin(x * 9)); });
+    float y = b.bottom() - b.height() * (0.3f + 0.5f * tgt);
+    c->drawLine(b.left(), y, b.right(), y, stroke(withAlpha(a.th.warn, 0.8f), 1.2f));
+    return;
+  }
+  // spectrum: bars falling with the slope
+  float slope = p.n({"slope"}, 0.5f);
+  int n = 32;
+  int sd = seedOf(t);
+  float w = b.width() / n;
+  for (int i = 0; i < n; ++i) {
+    float x = i / (float)n;
+    float h = std::clamp(0.85f - x * (0.2f + 0.5f * (1 - slope)) - 0.25f * hash(sd + i), 0.04f, 1.f);
+    c->drawRect(SkRect::MakeXYWH(b.left() + i * w + 1, b.bottom() - h * b.height(), w - 2, h * b.height()), fill(withAlpha(a.col, 0.3f + 0.6f * h)));
+  }
+}
+
+void stereo(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  const auto& t = a.d.type;
+  SkPoint m{b.centerX(), b.centerY()};
+  float R = std::min(b.width(), b.height()) * 0.42f;
+  c->drawLine(m.x() - R, m.y() + R, m.x() + R, m.y() - R, stroke(withAlpha(a.th.ink, 0.1f), 1));
+  c->drawLine(m.x() - R, m.y() - R, m.x() + R, m.y() + R, stroke(withAlpha(a.th.ink, 0.1f), 1));
+  c->drawCircle(m, R, stroke(withAlpha(a.th.ink, 0.12f), 1));
+  if (t == "sdly") {
+    float ms = p.n({"ms"}, 0.5f);
+    c->drawLine(m.x() - R, m.y() + 12, m.x() - R + 2 * R * ms, m.y() + 12, stroke(a.col, 3));
+    c->drawCircle(m.x() - R + 2 * R * ms, m.y() + 12, 4, fill(a.col));
+    return;
+  }
+  float w = t == "ftrot" ? 0.4f + 0.6f * p.n({"deg"}, 0.5f) : p.n({"w2", "width", "m1", "w1"}, 0.5f);
+  float rot = t == "ftrot" ? (p.n({"deg"}, 0.5f) - 0.5f) * kPi : 0;
+  c->save();
+  c->translate(m.x(), m.y());
+  c->rotate(-45 + rot * 57.3f);
+  SkRect e = SkRect::MakeXYWH(-R * 0.18f - R * 0.8f * w, -R * 0.95f, 2 * (R * 0.18f + R * 0.8f * w), R * 1.9f);
+  c->drawOval(e, fill(withAlpha(a.col, 0.22f)));
+  c->drawOval(e, stroke(a.col, 1.6f));
+  c->restore();
+}
+
+void midi(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  grid(c, b, a.th, 8, 6);
+  const auto& t = a.d.type;
+  int sd = seedOf(t);
+  if (t == "chord") {
+    float strum = p.n({"strum"}, 0);
+    int notes[4] = {0, 4, 7, 11};
+    for (int i = 0; i < 4; ++i) {
+      float y = b.bottom() - b.height() * (0.15f + notes[i] / 16.f);
+      float x0 = b.left() + b.width() * (0.12f + strum * 0.08f * i);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, y - 4, b.left() + b.width() * 0.8f, y + 4), 2, 2), fill(a.col));
+    }
+    return;
+  }
+  float gate = p.n({"gate", "len"}, 0.5f), oct = p.n({"oct", "range"}, 0.3f);
+  int n = 8;
+  for (int i = 0; i < n; ++i) {
+    float x = b.left() + b.width() * i / n;
+    float pitch = t == "arp" ? std::fmod(i * (0.15f + oct * 0.2f), 0.9f) : hash(sd + i) * 0.8f;
+    float y = b.bottom() - b.height() * (0.1f + pitch);
+    float wdt = b.width() / n * (0.2f + 0.75f * gate);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 2, y - 4, wdt, 8), 2, 2), fill(withAlpha(a.col, 0.55f + 0.4f * hash(sd + i + 7))));
+  }
+}
+
+void pitch(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  grid(c, b, a.th, 6, 4);
+  float pt = p.n({"pitch", "shift", "tune", "oct"}, 0.5f), fm = p.n({"formant", "fm", "fsp", "body"}, 0.5f);
+  float amt = p.n({"amount", "corr", "morph", "mix"}, 0.6f);
+  int sd = seedOf(a.d.type);
+  // a sung line (thin) and its corrected / shifted copy (thick)
+  curve(c, b, withAlpha(a.th.ink, 0.4f), 100, [&](float x) { return 0.45f + 0.08f * std::sin(x * 17 + sd % 7) + 0.05f * std::sin(x * 41); }, false, 1);
+  curve(c, b, a.col, 100, [&](float x) {
+    float raw = 0.45f + 0.08f * std::sin(x * 17 + sd % 7) + 0.05f * std::sin(x * 41);
+    float snapped = std::round(raw * 12) / 12;
+    return raw + (snapped - raw) * amt + (pt - 0.5f) * 0.5f;
+  }, false, 2.2f);
+  // formant: a soft hump at the bottom
+  curve(c, b, withAlpha(a.col, 0.5f), 80, [&](float x) { float d = (x - 0.2f - 0.6f * fm) * 5; return 0.22f * std::exp(-d * d); }, true, 1);
+}
+
+void physical(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  const auto& t = a.d.type;
+  if (t == "latt" || t == "topo") {  // a surface: grid of masses displaced
+    float ten = p.n({"tens", "morph", "rip"}, 0.5f), px = p.n({"px", "cx"}, 0.5f), py = p.n({"py", "cy"}, 0.5f);
+    int nx = 14, ny = 8;
+    for (int j = 0; j < ny; ++j) {
+      SkPathBuilder pb;
+      for (int i = 0; i < nx; ++i) {
+        float u = i / (float)(nx - 1), v = j / (float)(ny - 1);
+        float d = std::hypot(u - px, v - py);
+        float z = std::cos(d * (8 + 18 * ten)) * std::exp(-d * 3) * 0.12f;
+        float X = b.left() + 8 + u * (b.width() - 16) + (v - 0.5f) * 14, Y = b.top() + 10 + v * (b.height() - 20) - z * b.height();
+        if (i == 0) pb.moveTo(X, Y); else pb.lineTo(X, Y);
+      }
+      c->drawPath(pb.detach(), stroke(withAlpha(a.col, 0.3f + 0.6f * j / ny), 1.2f));
+    }
+    return;
+  }
+  if (t == "fila") {  // a string between two bridges, plucked at `strike`
+    float st = p.n({"strike"}, 0.3f), br = p.n({"bright", "hard"}, 0.5f);
+    float y = b.centerY();
+    for (int k = 0; k < 3; ++k)
+      curve(c, b, withAlpha(a.col, 0.9f - k * 0.3f), 120, [&](float x) {
+        float d = x < st ? x / st : (1 - x) / (1 - st);
+        return 0.5f + (0.32f - 0.09f * k) * d * (k % 2 ? -1 : 1) + 0.02f * br * std::sin(x * 60);
+      }, false, 1.6f);
+    c->drawLine(b.left() + 6, y - 20, b.left() + 6, y + 20, stroke(a.th.ink, 2));
+    c->drawLine(b.right() - 6, y - 20, b.right() - 6, y + 20, stroke(a.th.ink, 2));
+    return;
+  }
+  // modes: lines at the object's ratios, heights falling with damping
+  int modes = std::clamp((int)p.v({"modes"}, 16), 4, 48);
+  float inh = p.n({"inh", "mtilt", "spread"}, 0.1f), damp = p.n({"damp", "mdec", "fb"}, 0.5f), mat = p.n({"mat", "tone", "imp"}, 0.5f);
+  for (int i = 1; i <= modes; ++i) {
+    float r = i * std::sqrt(1 + inh * 0.6f * i * i * 0.05f);
+    float x = std::log(r) / std::log((float)modes * 2.2f);
+    if (x > 1) break;
+    float h = std::exp(-(i - 1) * (0.05f + 0.25f * (1 - mat))) * (0.4f + 0.6f * damp);
+    float X = b.left() + 6 + x * (b.width() - 12);
+    c->drawLine(X, b.bottom(), X, b.bottom() - h * b.height() * 0.92f, stroke(withAlpha(a.col, 0.35f + 0.6f * h), 2));
+  }
+}
+
+void synth(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  grid(c, b, a.th, 6, 4);
+  const auto& t = a.d.type;
+  // the wave (top 60 %): shape by instrument kind, filtered by cutoff
+  SkRect w = SkRect::MakeLTRB(b.left(), b.top() + 4, b.right(), b.top() + b.height() * 0.58f);
+  float cut = p.n({"cutoff"}, 0.6f), res = p.n({"res"}, 0.2f);
+  int kind = (t == "square" || t == "bass" || t == "psyb") ? 1 : (t == "sub" || t == "keys" || t == "pad" || t == "strings" || t == "orb") ? 2 : 0;
+  int harm = 2 + (int)(cut * 18);
+  curve(c, w, a.col, 180, [&](float x) {
+    float ph = x * 2 * 2 * kPi, s = 0;
+    if (kind == 2) s = std::sin(ph) + 0.15f * cut * std::sin(2 * ph);
+    else
+      for (int h = 1; h <= harm; ++h) {
+        if (kind == 1 && h % 2 == 0) continue;
+        float g = 1.f / h * (h == harm ? 1 + res * 2 : 1);
+        s += (kind == 0 ? (h % 2 ? 1 : -1) : 1) * g * std::sin(h * ph);
+      }
+    return 0.5f + 0.38f * std::clamp(s * (kind == 2 ? 0.9f : 0.6f), -1.2f, 1.2f);
+  }, false, 1.8f);
+  // the envelope (bottom): A D S R
+  SkRect e = SkRect::MakeLTRB(b.left() + 4, b.top() + b.height() * 0.64f, b.right() - 4, b.bottom() - 4);
+  float A = p.n({"a"}, 0.1f), D = p.n({"d"}, 0.3f), S = p.v({"s"}, 0.6f), R = p.n({"r"}, 0.3f);
+  float tot = A + D + 0.5f + R;
+  float xa = A / tot, xd = (A + D) / tot, xs = (A + D + 0.5f) / tot;
+  curve(c, e, withAlpha(a.col, 0.85f), 120, [&](float x) {
+    if (x < xa) return xa > 0 ? x / xa : 1.f;
+    if (x < xd) return 1 - (1 - S) * (x - xa) / std::max(1e-3f, xd - xa);
+    if (x < xs) return S;
+    return S * (1 - (x - xs) / std::max(1e-3f, 1 - xs));
+  }, true, 1.4f);
+}
+
+void drums(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  // a 16-step pattern of the kit's voices; the decay knob lengthens the hits
+  int sd = seedOf(a.d.type);
+  float dec = p.n({"d", "r"}, 0.4f);
+  int rows = a.d.type == "drums" || a.d.type == "quasar" ? 4 : 1;
+  float rh = b.height() / rows;
+  for (int r = 0; r < rows; ++r)
+    for (int i = 0; i < 16; ++i) {
+      bool on = rows == 1 ? (i % 4 == 0 || hash(sd + i) > 0.8f) : hash(sd + r * 31 + i) > (r == 0 ? 0.7f : 0.55f) || (r == 0 && i % 4 == 0);
+      SkRect cell = SkRect::MakeXYWH(b.left() + i * b.width() / 16 + 1.5f, b.top() + r * rh + 2, b.width() / 16 - 3, rh - 4);
+      c->drawRRect(SkRRect::MakeRectXY(cell, 2, 2), fill(on ? withAlpha(a.col, 0.5f + 0.4f * dec) : withAlpha(a.th.ink, 0.06f)));
+    }
+}
+
+void sampler(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  int sd = seedOf(a.d.type);
+  float A = p.n({"a"}, 0.05f), R = p.n({"r"}, 0.3f);
+  int n = (int)b.width() / 2;
+  for (int i = 0; i < n; ++i) {
+    float x = i / (float)n;
+    float env = std::min(1.f, x / std::max(0.02f, A * 0.5f)) * std::exp(-x * (1 + 3 * (1 - R)));
+    float h = env * (0.3f + 0.7f * hash(sd + i)) * b.height() * 0.45f;
+    float X = b.left() + i * 2;
+    c->drawLine(X, b.centerY() - h, X, b.centerY() + h, stroke(withAlpha(a.col, 0.75f), 1.4f));
+  }
+}
+
+void plugin(SkCanvas* c, const SkRect& b, const PicArgs& a, const P&) {
+  SkRect r = b.makeInset(b.width() * 0.3f, b.height() * 0.25f);
+  c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), stroke(withAlpha(a.col, 0.8f), 2));
+  c->drawLine(r.left(), r.top() + 10, r.right(), r.top() + 10, stroke(withAlpha(a.col, 0.6f), 1.5f));
+}
+}  // namespace
+
+void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& a) {
+  // the screen: dark sunk-in glass, the device colour as a faint glow from below
+  SkRRect rr = SkRRect::MakeRectXY(r, 6, 6);
+  c->save();
+  c->clipRRect(rr, true);
+  SkColor base = a.th.light ? mix(a.th.display, SK_ColorWHITE, 0.55f) : mix(a.th.display, SK_ColorBLACK, 0.45f);
+  c->drawColor(base);
+  {
+    SkColor cs[2] = {withAlpha(a.col, 0.14f), withAlpha(a.col, 0)};
+    SkPaint g;
+    g.setShader(SkGradientShader::MakeRadial({r.centerX(), r.bottom()}, r.width() * 0.75f, cs, nullptr, 2, SkTileMode::kClamp));
+    c->drawRect(r, g);
+  }
+  SkRect in = r.makeInset(a.small ? 6 : 10, a.small ? 6 : 10);
+  P p{a.d, a.s};
+  switch (a.d.family) {
+    case Family::Dynamics: dynamics(c, in, a, p); break;
+    case Family::Eq: eq(c, in, a, p); break;
+    case Family::Delay: delay(c, in, a, p); break;
+    case Family::Space: space(c, in, a, p); break;
+    case Family::Modulation: modulation(c, in, a, p); break;
+    case Family::Drive: drive(c, in, a, p); break;
+    case Family::Analysis: analysis(c, in, a, p); break;
+    case Family::Stereo: stereo(c, in, a, p); break;
+    case Family::Midi: midi(c, in, a, p); break;
+    case Family::Pitch: pitch(c, in, a, p); break;
+    case Family::Physical: physical(c, in, a, p); break;
+    case Family::Synth: case Family::Bass: synth(c, in, a, p); break;
+    case Family::Drums: drums(c, in, a, p); break;
+    case Family::Sampler: sampler(c, in, a, p); break;
+    case Family::Plugin: plugin(c, in, a, p); break;
+  }
+  // glass: top sheen and an inner edge
+  SkPoint pts[2] = {{0, r.top()}, {0, r.top() + r.height() * 0.35f}};
+  SkColor sh[2] = {SkColorSetARGB(a.th.light ? 40 : 22, 255, 255, 255), SK_ColorTRANSPARENT};
+  SkPaint s;
+  s.setShader(SkGradientShader::MakeLinear(pts, sh, nullptr, 2, SkTileMode::kClamp));
+  c->drawRect(r, s);
+  c->restore();
+  c->drawRRect(rr, stroke(SkColorSetARGB(a.th.light ? 60 : 140, 0, 0, 0), 1));
+}
+
+TouchPair touchPair(const DeviceDef& d) {
+  auto pick = [&](std::initializer_list<const char*> ks) -> const ParamDef* {
+    for (auto* k : ks)
+      if (auto* p = d.param(k)) return p;
+    return nullptr;
+  };
+  TouchPair t;
+  switch (d.family) {
+    case Family::Dynamics: t = {pick({"threshold", "thr", "th", "t1", "depth", "amt", "ceil", "gain"}), pick({"ratio", "r1", "shape", "makeup", "knee", "up", "sustain", "out"})}; break;
+    case Family::Eq: t = {pick({"freq", "cutoff"}), pick({"q", "res", "fb", "out"})}; break;
+    case Family::Delay: t = {pick({"time", "timeR", "ms", "stop", "size"}), pick({"feedback", "fb", "rep", "decay", "bounce"})}; break;
+    case Family::Space: t = {pick({"decay", "size", "mass", "pos"}), pick({"mix", "damp", "dens", "hor"})}; break;
+    case Family::Modulation: t = {pick({"rate", "spd", "lrate", "lfoRate", "shift"}), pick({"depth", "dep", "amt", "fb", "mix"})}; break;
+    case Family::Drive: t = {pick({"drive", "d1", "gain", "crunch", "bits"}), pick({"mix", "tone", "bias", "out"})}; break;
+    case Family::Stereo: t = {pick({"w2", "width", "deg", "ms", "m1"}), pick({"out", "hz", "m2"})}; break;
+    case Family::Midi: t = {pick({"gate", "strum", "len", "grav"}), pick({"oct", "vel", "range", "mass"})}; break;
+    case Family::Pitch: t = {pick({"pitch", "shift", "tune", "morph", "corr", "in"}), pick({"formant", "fm", "amount", "body", "mix"})}; break;
+    case Family::Physical: t = {pick({"px", "cx", "strike", "size", "imp", "amt"}), pick({"py", "cy", "damp", "tens", "bright", "morph", "pitch"})}; break;
+    case Family::Synth: case Family::Bass: case Family::Drums: case Family::Sampler: t = {pick({"cutoff"}), pick({"res"})}; break;
+    default: break;
+  }
+  int n = 0;
+  for (auto& p : d.params) {  // fall back to the first two dials
+    if (!p.dial) continue;
+    if (!t.x && n == 0) t.x = &p;
+    else if (!t.y && &p != t.x) { t.y = &p; break; }
+    ++n;
+  }
+  return t;
+}
+
+}  // namespace fn::dev

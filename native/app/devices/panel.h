@@ -1,0 +1,120 @@
+// Fortuan Native (task NUI stage 9): the one panel engine every device and instrument is built by.
+// Ilja's standard (9 Dec): picture left, parameters right; tabs on top for complex devices; presets always visible at the
+// top left of the parameter side, next to the tabs. The frame (colour line, name, power, modulators with the Map icon,
+// fold, remove) is the same for all. Values go out through DeviceHost; the song / engine side decides what they do.
+#pragma once
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "core/ui/materials.h"
+#include "core/ui/widgets.h"
+#include "devices/catalog.h"
+#include "devices/pictures.h"
+
+namespace fn::dev {
+
+// what the panels tell the rest of the app (all optional)
+struct DeviceHost {
+  std::function<void(const DeviceState&, const std::string& key)> changed;  // key: param, choice, "on" or "preset"
+  std::function<void(const std::string& id)> remove;
+  std::function<void(const std::string& id)> modulators;  // the Map button: open the device's modulators
+  std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
+};
+
+// the picture on the left: draws the family picture; dragging moves the touch pair (x and y), numbers while dragging
+class PictureView : public ui::View {
+ public:
+  PictureView(const DeviceDef& d, DeviceState& s, float w, float h);
+  std::function<void(const std::string& key)> onTouch;
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  void hoverChanged() override { invalidate(); }
+  std::string describe() const override { return "picture " + fD.type; }
+  TouchPair pair() const { return fPair; }
+
+ private:
+  const DeviceDef& fD;
+  DeviceState& fS;
+  TouchPair fPair;
+  bool fDrag = false;
+  SkPoint fLast{0, 0};
+};
+
+// a small icon button (power, Map, fold, remove, preset arrows)
+class IconButton : public ui::View {
+ public:
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus };
+  IconButton(Icon i, std::function<void()> click, std::string tip);
+  bool on = false;
+  SkColor lit = 0;
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  std::string describe() const override { return tip; }
+  std::function<void()> onClick;
+
+ private:
+  Icon fIcon;
+  bool fDown = false;
+};
+
+class DevicePanel : public ui::View {
+ public:
+  DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host);
+  const DeviceDef& def() const { return fD; }
+  const DeviceState& state() const { return fS; }
+  void setState(const DeviceState& s);  // from outside (undo, automation): refreshes every control
+  void setValue(const std::string& k, double v);
+  void applyPreset(int i);
+  void selectTab(int i);
+  int tab() const { return fTab; }
+  int tabCount() const { return (int)fPages.size(); }
+  void setFolded(bool f);
+  bool folded() const { return fFolded; }
+  ui::Dial* dial(const std::string& k) const;
+  PictureView* picture() const { return fPic; }
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  std::string describe() const override { return "device " + fD.type; }
+
+ private:
+  void build();
+  void sync();
+  void emit(const std::string& k);
+  std::string presetText() const;
+  const DeviceDef& fD;
+  DeviceState fS;
+  DeviceHost* fHost;
+  View *fBody = nullptr, *fTabsBar = nullptr;
+  ui::Label *fName = nullptr, *fPresetLabel = nullptr;
+  IconButton* fPower = nullptr;
+  PictureView* fPic = nullptr;
+  std::vector<View*> fPages;
+  std::vector<ui::Button*> fTabBtns;
+  std::vector<std::pair<std::string, ui::Dial*>> fDials;
+  std::vector<std::pair<std::string, ui::Button*>> fChoices;
+  int fTab = 0;
+  bool fFolded = false, fSyncing = false;
+};
+
+// a track's device chain: instrument first, then the effects, then "+ Add effect", in one scrolling row.
+// Track tabs above the devices are off by default (Ilja).
+class DeviceChain : public ui::View {
+ public:
+  explicit DeviceChain(DeviceHost* host);
+  void setDevices(const std::vector<DeviceState>& list);
+  std::vector<DevicePanel*> panels() const { return fPanels; }
+  DevicePanel* panel(const std::string& id) const;
+  bool showTrackTabs = false;
+
+ private:
+  DeviceHost* fHost;
+  ui::ScrollView* fScroll;
+  View* fRow;
+  std::vector<DevicePanel*> fPanels;
+};
+
+// the Map icon (folded map) used by the modulator buttons, drawn in r
+void drawMapIcon(SkCanvas* c, const SkRect& r, SkColor col, float stroke = 1.4f);
+
+}  // namespace fn::dev
