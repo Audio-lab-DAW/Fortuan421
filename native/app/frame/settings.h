@@ -31,6 +31,7 @@ struct SettingTab {
 };
 
 const std::vector<SettingTab>& settingsSchema();
+void addMoreSettings(std::vector<SettingTab>& tabs);  // settings_more.cpp (task NGP): the page's remaining rows
 void defineSettings(Prefs& p);  // registers every default
 const SettingRow* findSetting(const std::string& id);
 // rows matching a search text (label, hint, keywords, tab title), in schema order

@@ -77,6 +77,7 @@ endforeach()
 foreach(k C D)  # stage 15: the axolotl chat picture (the page's baked crops: C water line on open, D peek once it talks)
   list(APPEND _embed "ai/axolotl-${k}.webp" "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/edits/lva/bg/${k}.webp")
 endforeach()
+list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 fn_embed("${CMAKE_BINARY_DIR}/fn_resources.cpp" ${_embed})
 
@@ -177,6 +178,8 @@ endif()
 # ---- headless: CPU raster, PNGs, checks ----------------------------------------------------------------------
 add_executable(fortuan_native_headless platform/headless/main_headless.cpp)
 target_link_libraries(fortuan_native_headless PRIVATE fn_core)
+# task NGP: the rest of the Settings rows and the small frame windows (keyboard shortcuts, CPU box, What is new)
+target_sources(fn_core PRIVATE frame/settings_more.cpp frame/windows_more.cpp)
 # app frame checks (settings, palette, start screen, updater, crash guard...); not in the browser build
 if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
@@ -188,6 +191,8 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_clips_test tests/clips_test.cpp)
   target_link_libraries(fortuan_native_clips_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_clips_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  add_executable(fortuan_native_settings_test tests/settings_test.cpp)
+  target_link_libraries(fortuan_native_settings_test PRIVATE fn_core)
   add_executable(fortuan_native_devices_test tests/devices_test.cpp)
   target_link_libraries(fortuan_native_devices_test PRIVATE fn_core)
   # stage 13: plug-ins (scan list, device panel, Remote Controls, editor frame) on a fake engine
@@ -222,6 +227,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME frame COMMAND fortuan_native_frame_test --out ${CMAKE_BINARY_DIR}/frame-out)
   add_test(NAME arrange COMMAND fortuan_native_arrange_test --out ${CMAKE_BINARY_DIR}/arrange-out)
   add_test(NAME clips COMMAND fortuan_native_clips_test --out ${CMAKE_BINARY_DIR}/clips-out)
+  add_test(NAME settings COMMAND fortuan_native_settings_test --out ${CMAKE_BINARY_DIR}/settings-out)
   add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)
   add_test(NAME plugins COMMAND fortuan_native_plugins_test --out ${CMAKE_BINARY_DIR}/plugins-out)
   add_test(NAME mixer COMMAND fortuan_native_mixer_test --out ${CMAKE_BINARY_DIR}/mixer-out)

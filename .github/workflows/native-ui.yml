@@ -73,6 +73,10 @@ jobs:
         run: |
           build/fortuan_native_frame_test --out nui-out/frame | tee frame.txt
           { echo "### Linux app frame"; echo; echo '```'; tail -3 frame.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Settings rows and small frame windows (task NGP)
+        run: |
+          build/fortuan_native_settings_test --out nui-out/settings | tee settings.txt
+          { echo "### Linux settings"; echo; echo '```'; tail -3 settings.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Arrangement (stage 6) - Fractals with its vocals, drawn, played on the test clock, zoomed, muted
         run: |
           cmake --build build --target almodel
@@ -162,6 +166,7 @@ jobs:
       - name: App frame checks
         run: |
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame
+          build/Release/fortuan_native_settings_test.exe --out nui-out/settings
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins
           FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai
