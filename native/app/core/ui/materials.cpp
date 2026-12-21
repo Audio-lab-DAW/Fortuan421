@@ -502,7 +502,7 @@ void histFft(std::vector<float>& re, std::vector<float>& im) {
     if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
   }
   for (size_t len = 2; len <= n; len <<= 1) {
-    const double a = -2 * M_PI / (double)len;
+    const double a = -2 * 3.14159265358979323846 / (double)len;
     const float wr = (float)std::cos(a), wi = (float)std::sin(a);
     for (size_t i = 0; i < n; i += len) {
       float cr = 1, ci = 0;
@@ -550,7 +550,7 @@ void HistoryView::push(float l, float r, const std::vector<int8_t>& sc) {
       std::vector<float> re(n), im(n, 0.f);
       const size_t f0 = frames - n;
       for (size_t i = 0; i < n; ++i) {
-        float w = 0.5f - 0.5f * (float)std::cos(2 * M_PI * (double)i / (double)(n - 1));
+        float w = 0.5f - 0.5f * (float)std::cos(2 * 3.14159265358979323846 * (double)i / (double)(n - 1));
         re[i] = w * (sc[2 * (f0 + i)] + sc[2 * (f0 + i) + 1]) / 254.f;
       }
       histFft(re, im);
