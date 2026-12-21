@@ -29,6 +29,16 @@ std::vector<std::string> sceneIds(const std::string& s) {
 }
 
 // a stereo float WAV with a quiet 220 Hz tone (the test clock's exports and takes)
+// a path inside a JSON string: Windows' backslashes escaped
+std::string jsonPath(const std::string& p) {
+  std::string o;
+  for (char c : p) {
+    if (c == '\\' || c == '"') o += '\\';
+    o += c;
+  }
+  return o;
+}
+
 bool toneWav(const std::string& path, double secs, double rate) {
   const uint32_t n = (uint32_t)std::max(1.0, std::round(secs * rate)), dl = n * 8;
   std::string b = "RIFF";
@@ -141,7 +151,7 @@ class SimEngine : public Engine {
       toneWav(path, 1.0, 48000);
       char b[64];
       std::snprintf(b, sizeof b, "%.6f", std::max(0.0, fRecBeat));
-      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + path + "\",\"beat\":" + b + ",\"frames\":48000,\"rate\":48000}";
+      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + jsonPath(path) + "\",\"beat\":" + b + ",\"frames\":48000,\"rate\":48000}";
     }
     fLater.push_back([done, takes] { done(true, "\"ok\":true,\"takes\":[" + takes + "]"); });
   }
