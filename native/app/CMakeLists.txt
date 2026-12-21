@@ -124,6 +124,11 @@ target_link_libraries(fn_core PUBLIC ${CMAKE_DL_LIBS})
 target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edits.cpp spectral/view.cpp spectral/song_model.cpp)
 # task NGP (midiwin): Capture and Chord Match
 target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/chordmatch.cpp midiwin/sinks.cpp midiwin/midiwin.cpp midiwin/windows.cpp)
+# task NGP samples: sample library (listening via the engine's aj_listen.h over al::js maths), clip log, their screens
+target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
+set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES
+  "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc;${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc/include"
+  COMPILE_DEFINITIONS "LIBC_NAMESPACE=__llvm_libc_al")
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
 # task NBM: the benchmark B1 songs (bench/b1) are found here when running from the build tree
 target_compile_definitions(fn_core PRIVATE FN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -209,6 +214,8 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_midiwin_test PRIVATE fn_core)
   add_executable(fortuan_native_clipfx_test tests/clipfx_test.cpp)
   target_link_libraries(fortuan_native_clipfx_test PRIVATE fn_core)
+  add_executable(fortuan_native_samples_test tests/samples_test.cpp)
+  target_link_libraries(fortuan_native_samples_test PRIVATE fn_core)
 endif()
 enable_testing()
 if(NOT EMSCRIPTEN)
@@ -222,6 +229,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME pianoroll COMMAND fortuan_native_pianoroll_test --out ${CMAKE_BINARY_DIR}/pianoroll-out)
   add_test(NAME midiwin COMMAND fortuan_native_midiwin_test --out ${CMAKE_BINARY_DIR}/midiwin-out)
   add_test(NAME clipfx COMMAND fortuan_native_clipfx_test --out ${CMAKE_BINARY_DIR}/clipfx-out)
+  add_test(NAME samples COMMAND fortuan_native_samples_test --out ${CMAKE_BINARY_DIR}/samples-out)
 endif()
 add_test(NAME headless COMMAND fortuan_native_headless --out ${CMAKE_BINARY_DIR}/headless-out --frames 120)
 if(EMSCRIPTEN)
