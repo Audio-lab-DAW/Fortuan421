@@ -254,6 +254,13 @@ void DevicesDock::addDrawer(const std::string& name, std::unique_ptr<ui::View> p
   relayout();
 }
 
+void DevicesDock::clearDrawers() {
+  fDrawers.clear();
+  fDrawerOn.clear();
+  fDrawerBox->clearChildren();
+  fDrawerBtns->clearChildren();
+}
+
 ui::View* DevicesDock::drawer(const std::string& name) const {
   for (auto& d : fDrawers) if (d.name == name) return d.page->children().empty() ? nullptr : d.page->children()[0].get();
   return nullptr;

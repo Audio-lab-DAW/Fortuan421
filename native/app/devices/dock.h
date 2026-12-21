@@ -38,6 +38,7 @@ class DevicesDock : public ui::View {
   void closeDrawers() { openDrawer(""); }
   std::string drawerOpen() const { return fDrawerOn; }
   ui::View* drawer(const std::string& name) const;
+  void clearDrawers();  // the app's shutdown: pages go before the features they point into (Sample library)
   // stage 9b: the shown track's levels from the engine's meters (every frame is fine: unchanged values cost nothing);
   // analysis devices draw them
   void setLive(float l, float r, float corr, const std::vector<int8_t>* scope = nullptr);
