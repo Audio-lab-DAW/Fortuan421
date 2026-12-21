@@ -28,14 +28,15 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
     await play(92); o.afterC = H(); await play(93); o.afterG = H(); await play(94); o.afterAm = H(); await play(98); o.afterGsus = H(); await play(85); o.afterG7 = H(); await play(99); o.afterBdim = H();
     o.marks = o.afterC === 'F G Am' && o.afterG === 'C Am' && o.afterAm === 'F Dm G' && o.afterGsus === 'G C Am' && o.afterG7 === 'Cmaj7 Am7' && o.afterBdim === 'C';
     await play(92); sent.length = 0; d.p1.led.clear(); cmbPads(d); const pulse = sent.filter(m => m[0] === 0x9a).map(m => m[1]).sort().join();
-    o.pushPulse = pulse === '93,94,95'; o.panelMarks = [...W.querySelectorAll('.p1pPads>i[data-hn]')].map(e => e.dataset.cn + e.dataset.hn).join() === 'G2,Am2,F1';
+    { const v = n => d.p1.led.get(n), base = n => p1Col(cmbChHex(T.strip(), n - 92)); o.pushPulse = pulse === '' && [93, 94, 95].every(n => { const b = base(n), g = b - ((b - 4) % 4); return v(n) === g + 2 || v(n) === g + 3 }) && v(96) === base(96) + 1;
+      const seen = new Set(); for (let k = 0; k < 12; k++) { await w(70); seen.add(v(93)) } o.hintSteps = seen.size >= 2 } o.panelMarks = [...W.querySelectorAll('.p1pPads>i[data-hn]')].map(e => e.dataset.cn + e.dataset.hn).join() === 'G2,Am2,F1';
     // 3. colours: the window's note pad shows the colour of the Push pad, for every note pad, under four chords
     const bad = []; for (const n of [92, 93, 94, 95]) { await play(n); cmbPads(d); const hc = p1Col(cmbHarmHex()); for (let y = 0; y < 6; y++) for (let x = 0; x < 8; x++) { const led = d.p1.led.get(36 + y * 8 + x), scr = cmbPC(d, x, y), m = /#[0-9a-f]{6}/i.exec(scr), p = cmbMel(x, y), lv = p.root ? 0 : p.ct ? 1 : 2; if (!m || p1Col(m[0]) !== hc || led !== hc + 2 || !scr.includes([' 26%', ' 14%', ' 7%'][lv])) bad.push([n, x, y, led, scr]) } o['hue' + n] = hc }
-    { const s = T.strip(); for (let i = 0; i < 16; i++) { const L = d.p1.led.get(36 + (7 - (i >> 3)) * 8 + (i & 7)), cc = p1Col(cmbChHex(s, i)); if (i !== T.CMB().cur && L !== cc + 1) bad.push(['chord', i, L, cc]) } }
+    { const s = T.strip(); for (let i = 0; i < 16; i++) { const L = d.p1.led.get(36 + (7 - (i >> 3)) * 8 + (i & 7)), cc = p1Col(cmbChHex(s, i)); if (i !== T.CMB().cur && !cmbHints().has(i) && L !== cc + 1) bad.push(['chord', i, L, cc]) } }
     o.coloursBad = bad.slice(0, 4); o.colours = !bad.length && new Set([o.hue92, o.hue93, o.hue94, o.hue95]).size >= 3;
     // 3b. Pads brightness Low / Medium (task P1G) must not squeeze Chord Match's shades: what goes out on the wire
     { const wire = new Map(), send0 = d.out.send; d.out.send = m => { if (m[0] === 0x90) wire.set(m[1], m[2]) };
-      const keep = UI.p1; o.levels = true;
+      const keep = UI.p1; o.levels = true; UI.cmbHint = false;
       for (const lv of [0, 1]) { UI.p1 = Object.assign({}, keep || {}, { lv: { pad: lv } }); await play(92); d.p1.led.clear(); wire.clear(); cmbPads(d);
         const hc = p1Col(cmbChHex(T.strip(), 0)); if (!(wire.get(92) === hc && wire.get(93) % 4 === 2 && wire.get(36) % 4 === 3)) o.levels = false }
       UI.p1 = keep; d.out.send = send0 }

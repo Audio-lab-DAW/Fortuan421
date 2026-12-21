@@ -182,7 +182,7 @@ def main():
                 p1Col: typeof p1Col === 'function',
                 p1Enc: Array.isArray(P1 && P1.ENC) && P1.ENC.length === 8,
               };
-              UI.cmb = null;
+              UI.cmb = null; UI.cmbHint = false; // hints glow (task CMH); these checks are about the plain shades
               delete UI.cmbBrL;
               delete UI.cmbLibX;
               UI.p1pAuto = false;

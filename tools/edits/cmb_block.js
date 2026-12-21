@@ -304,17 +304,22 @@ function cmbHue(n){const h=((performance.now()/4000+(n-36)*.03)%1+1)%1,f=k=>{con
 function cmbLed(d,a){if(!d||ctlOff(d))return;try{if(typeof P1W!=='undefined'&&!P1W.own&&P1W.sh&&P1W.sh.size&&d===P1W.d&&P1W.sh.has(a[1]))return}catch(e){}p1Raw(d,a)}
 function cmbPads(d){const st=d.p1,s=cmbStrip(),h=CMB.hold.get(d),R=cmbRows(),M=st.cmbM||(st.cmbM=new Map()),tc=p1Col((cmbTr('c')[0]||{}).color),tm=p1Col((cmbTr('m')[0]||{}).color),hot=c=>c===21?3:21,dm=c=>c>=4?c+1:c/* task CPK: idle pads one palette step dimmer, so a pad being played (full) stands out */;
   const A=st.cmbAn||(st.cmbAn=new Map());let rb=false;
-  const HN=cmbHints(),put=(n,c,isHot,hint)=>{let an=hint&&c?10:0/* task CMH: a hinted chord pad breathes slowly (the Push's own pulse, half notes) */;const ps=c&&!isHot?cmbPS(n):null,ch=((n-36)>>3)>=8-R;
-      if(ps){const x=(n-36)%8,y=(n-36)>>3;if(ps.fx==='rainbow'){rb=true;c=p1Col(cmbDim(cmbHue(n),ps.b))}else c=p1Col(cmbDim(ps.c||cmbPC(d,x,y,1),ps.b));if(ch&&!ps.fx||ch&&ps.fx==='none')c=dm(c)/* a chord pad stays one step under full, as without a look */;an=CMB_FXCH[ps.fx]||an}
-      if(st.led.get(n)!==c||(A.get(n)|0)!==an){st.led.set(n,c);A.set(n,an);cmbLed(d,[0x90,n,c]);if(an&&c)cmbLed(d,[0x90|an,n,c])}};
+  /* Ilja, 21 Dec: the Push 1 animates its own pulse and blink only with MIDI clock, which Fortuan does not send, so hint, breathe and
+     flash are stepped here through the colour's palette shades, on the rainbow's one 100 ms timeout (only changed LEDs are sent) */
+  const T=performance.now()/1000,step=(c,k)=>{if(!c)return c;const g=c>=4&&c<=63?c-((c-4)%4):-1;
+      if(k[0]==='f'){const per={fl1:1,fl2:.5,fl3:.25}[k]||1;return(T/per)%1<.5?c:0}
+      const per={hint:1.6,br1:2,br2:1,br3:.5}[k]||2,ph=(1-Math.cos(2*Math.PI*T/per))/2,L=g<0?(k==='hint'?[2,3]:[1,2,3]):k==='hint'?[g+3,g+2]:[g+3,g+2,g+1];return L[Math.min(L.length-1,Math.floor(ph*L.length))]};
+  const HN=cmbHints(),put=(n,c,isHot,hint)=>{let an=hint&&c?'hint':''/* task CMH: a hinted chord pad glows slowly */;const ps=c&&!isHot?cmbPS(n):null,ch=((n-36)>>3)>=8-R;
+      if(ps){const x=(n-36)%8,y=(n-36)>>3;if(ps.fx==='rainbow'){rb=true;c=p1Col(cmbDim(cmbHue(n),ps.b))}else c=p1Col(cmbDim(ps.c||cmbPC(d,x,y,1),ps.b));if(ch&&!ps.fx||ch&&ps.fx==='none')c=dm(c)/* a chord pad stays one step under full, as without a look */;an=CMB_FXCH[ps.fx]?ps.fx:an}
+      if(an&&c){c=step(c,an);rb=true}if(st.led.get(n)!==c){st.led.set(n,c);cmbLed(d,[0x90,n,c])}};
   if(cmbBrOn(d)){A.clear();return cmbBrPads(d,(n,c)=>{if(st.led.get(n)!==c){st.led.set(n,c);p1Send(d,[0x90,n,c])}})}
   for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i,cc=c?p1Col(cmbChHex(s,i)):0;put(36+(7-r)*8+x,!c?0:ht?hot(cc):i===CMB.cur?cc:dm(cc),ht||i===CMB.cur,!ht&&HN.has(i))/* Ilja, 21 Dec: the chord played last keeps its colour at full brightness (was white); the others only the smallest step brighter than the note pads: chords one palette step down, notes two *//* task CPS: the chord played last stays white over its pad colour; task DUO: each chord its own colour */}
   const held=new Set([...M.values()].map(e=>e.m)),hc=p1Col(cmbHarmHex());
   /* the note pads are one colour, the followed chord's, the dimmest step of it; the chord pads one step brighter (task CMX, Ilja 21 Dec) */
   for(let y=0;y<8-R;y++)for(let x=0;x<8;x++){const p=cmbMel(x,y),ht=!!p&&held.has(p.m);put(36+y*8+x,!p?0:ht?hot(hc):cmbShade(hc,2),ht)/* the Push has three steps per colour: the root and chord notes show on screen (letters, strip) */}
-  if(rb)cmbRbKick();try{p1pSoon()}catch(e){}}
+  if(rb)cmbRbKick();if(!CMB.rbRun)try{p1pSoon()}catch(e){}/* the glow steps only change LEDs: no panel repaint 10 times a second */}
 /* the rainbow's one timeout: repaints the chord grid's pads (only changed LEDs are sent) while a rainbow pad shows on some Push */
-function cmbRbKick(){if(CMB.rbT)return;CMB.rbT=setTimeout(()=>{CMB.rbT=0;let any=false;for(const d of CTL.devs.values())if(d.p1&&cmbAct(d)&&!cmbBrOn(d)){any=true;try{cmbPads(d)}catch(e){}}if(!any)return},100)}
+function cmbRbKick(){if(CMB.rbT)return;CMB.rbT=setTimeout(()=>{CMB.rbT=0;let any=false;CMB.rbRun=true;for(const d of CTL.devs.values())if(d.p1&&cmbAct(d)&&!cmbBrOn(d)){any=true;try{cmbPads(d)}catch(e){}}CMB.rbRun=false;if(!any)return},100)}
 /* the right-click menu of a pad (panel pads, the big window's chord slots) */
 function cmbPadMenu(x,y,n){const s=cmbStrip(),p=(s.pc||{})[n]||{},own=()=>{const t=cmbOwn();return t.pc||(t.pc={})},set=(k,v)=>{const pc=own(),q=pc[n]||(pc[n]={});q[k]=v;if(!q.c&&(!q.fx||q.fx==='none')&&(q.b==null||q.b>=1))delete pc[n];cmbSave();for(const d of CTL.devs.values())if(d.p1)d.p1.led.clear();cmbRefresh()};
   const px=(n-36)%8,py=(n-36)>>3,R=cmbRows(),i=(7-py)*8+px,what=py>=8-R?(s.ch[i]?'Chord '+(i+1)+' · '+cmbName(s.ch[i]):'Chord '+(i+1)+' (empty)'):'Note pad · row '+(py+1)+', column '+(px+1);
