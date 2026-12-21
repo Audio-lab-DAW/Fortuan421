@@ -619,6 +619,18 @@ int hostMain(const std::function<int()>& body) {
     return body();
 #endif
 }
+void attachWindows() {
+#ifdef AL_WITH_VST3
+    plugUiAttach();
+#endif
+}
+void pluginsOff(bool off) {
+#ifdef AL_WITH_VST3
+    vst3Off = off;
+#else
+    (void)off;
+#endif
+}
 void start() { startEngine(); }
 bool command(const std::string& line) { return commandLine(line); }
 bool pingLine(const std::string& line) {

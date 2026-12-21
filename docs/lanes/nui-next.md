@@ -67,3 +67,7 @@ Linux: the engine lab is built with _GLIBCXX_USE_CXX11_ABI=0 inside the app buil
 Stage 9 devices (native/app/devices/, docs/native-ui/devices.md): catalog.json from the page (tools/native-ui/devices_dump.py, compiled in),
 DevicePanel = the one panel engine (picture left, presets + tabs top of the parameter side), family pictures, BrowserDrawer.
 Check: build/fortuan_native_devices_test --out DIR --ids docs/ids-devices.txt (every device, every tab fits, browser, chain).
+Stage 13 plug-ins (native/app/plugins/, docs/native-ui/plugins.md): PluginHost over Engine::send (protocol lines, answers on the UI
+thread), scan list in plugins.json, pluginDef -> the one panel engine, PluginDevice (+ Remote Controls), EditorFrame (engine panel over
+a hole, Host::screenPoint). UI thread never enters the engine lock (ThalEngine's one engine thread). Check: fortuan_native_plugins_test
+--out D; fortuan_native_play_test --plugins build/VST3/Release (Linux, -DVST3_SDK_ROOT, -DAL_SDK_EXAMPLES=ON, target al-strict-synth).

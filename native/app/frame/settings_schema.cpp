@@ -65,6 +65,9 @@ std::vector<SettingTab> build() {
     T("audio.fadeIn", "Fade in over 1.5 s for a new or returning device", true),
     S("audio.newDeviceLevel", "A new device starts at", 20, 0, 100, 5, " %"),
     C("audio.unplug", "When the listening device is unplugged", "pause", {"pause|Pause playback", "keep|Keep playing", "ask|Ask"}),
+    H("Plug-ins"),
+    A("plugins.list", "VST3 plug-ins…", "What was found, what did not load, the song's plug-ins"),
+    T("audio.araClips", "Play audio clips through ARA plug-ins (experimental)", false, "Melodyne and other ARA plug-ins first on an audio track play its clips", "melodyne ara"),
   }});
   t.push_back({"midi", "Record and MIDI", {
     T("midi.armSwitch", "Switch to Recording when I arm", false),

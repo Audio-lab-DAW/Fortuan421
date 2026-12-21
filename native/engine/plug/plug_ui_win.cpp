@@ -277,6 +277,20 @@ void plugUiSync(const std::function<void()>& f) {
 
 bool plugUiWindows() { return gLoop.load(); }
 
+// task NUI13: Fortuan Native's main thread runs its own message loop; plug-in windows open on it and plugUiSync sends
+// to a message-only window made on it (handled whenever that loop pumps). Call on the app's main thread.
+void plugUiAttach() {
+    if (gLoop.load()) return;
+    const char* no = getenv("AL_ENGINE_NO_UI");
+    if (no && *no && *no != '0') return;
+    OleInitialize(nullptr);   // S_FALSE when the app did it already
+    registerClasses();
+    gSync = CreateWindowExW(0, kSyncClass, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!gSync) return;
+    gMainTid = GetCurrentThreadId();
+    gLoop = true;
+}
+
 bool plugUiOpen(const std::string& key, const std::string& title, std::shared_ptr<PluginInstance> p, std::function<void()> onClosed,
                 int& w, int& h, std::string& err, bool inApp) {
     if (!gLoop.load()) { err = "the engine runs without windows (AL_ENGINE_NO_UI)"; return false; }

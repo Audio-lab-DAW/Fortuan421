@@ -94,6 +94,7 @@ add_library(fn_core STATIC
   core/ui/materials.cpp core/ui/materials_demo.cpp
   song/song.cpp song/engine.cpp arrange/arrange.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
+  plugins/plugins.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
 if(APPLE)
@@ -147,12 +148,16 @@ if(NOT EMSCRIPTEN)
   target_compile_definitions(fortuan_native_arrange_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   add_executable(fortuan_native_devices_test tests/devices_test.cpp)
   target_link_libraries(fortuan_native_devices_test PRIVATE fn_core)
+  # stage 13: plug-ins (scan list, device panel, Remote Controls, editor frame) on a fake engine
+  add_executable(fortuan_native_plugins_test tests/plugins_test.cpp)
+  target_link_libraries(fortuan_native_plugins_test PRIVATE fn_core)
 endif()
 enable_testing()
 if(NOT EMSCRIPTEN)
   add_test(NAME frame COMMAND fortuan_native_frame_test --out ${CMAKE_BINARY_DIR}/frame-out)
   add_test(NAME arrange COMMAND fortuan_native_arrange_test --out ${CMAKE_BINARY_DIR}/arrange-out)
   add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)
+  add_test(NAME plugins COMMAND fortuan_native_plugins_test --out ${CMAKE_BINARY_DIR}/plugins-out)
 endif()
 add_test(NAME headless COMMAND fortuan_native_headless --out ${CMAKE_BINARY_DIR}/headless-out --frames 120)
 if(EMSCRIPTEN)

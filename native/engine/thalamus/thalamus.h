@@ -29,6 +29,12 @@ void init(const char* argv0);
 // On the Mac the main thread must run the plug-in windows: body runs on a thread and its code ends the process there.
 // Elsewhere body runs here. Without the VST3 SDK it is just body().
 int hostMain(const std::function<int()>& body);
+// task NUI13: an app that runs the system's window loop on its own main thread (Fortuan Native) calls this once, on that
+// thread, after init(), instead of hostMain: plug-in windows then open in the app. Never call a typed call or command()
+// on that thread while another thread may be inside one: plug-in calls wait for the main thread (run them on a worker).
+void attachWindows();
+// task NUI13: safe mode (the app started after a crash): no plug-in is loaded from now on (a project's plug-ins are left out).
+void pluginsOff(bool off);
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line
 bool command(const std::string& line);   // one protocol line; false after "quit" (then call shutdown)
 bool pingLine(const std::string& line);  // any thread, never waits on a command: answers a {"cmd":"ping"} line; false if not one

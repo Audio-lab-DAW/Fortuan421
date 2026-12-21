@@ -176,6 +176,17 @@ class MacWindow : public fn::Host {
     return 60;
   }
 
+  bool screenPoint(float x, float y, double& sx, double& sy) override {  // task NUI13: where a plug-in panel goes
+    if (!window || !view) return false;
+    NSPoint w = [view convertPoint:NSMakePoint(x, y) toView:nil];  // the view is flipped: (x, y) is top-left based
+    NSPoint p = [window convertPointToScreen:w];
+    NSScreen* primary = NSScreen.screens.firstObject;
+    if (!primary) return false;
+    sx = p.x;
+    sy = primary.frame.size.height - p.y;  // the engine turns it back (plugFrameTopMac)
+    return true;
+  }
+
   void render(double displayTime);
   void updateDrawableSize();
 };
@@ -497,6 +508,13 @@ void MacWindow::render(double now) {
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)a { return YES; }
 - (void)applicationWillTerminate:(NSNotification*)n { if (_main && _main->core) _main->core->frame().shutdown(); }  // settings, session, crash guard
 - (void)windowDidChangeScreen:(NSNotification*)n { if (_main) _main->updateDrawableSize(); }
+// task NUI13: plug-in panels follow the window and hide while the app is in the background
+- (void)windowDidMove:(NSNotification*)n { if (_main && _main->core) _main->core->windowMoved(); }
+- (void)windowDidResize:(NSNotification*)n { if (_main && _main->core) _main->core->windowMoved(); }
+- (void)windowDidMiniaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
+- (void)windowDidDeminiaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
+- (void)applicationDidResignActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
+- (void)applicationDidBecomeActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
 @end
 
 static NSMenu* buildMenuBar(FNAppDelegate* del) {
@@ -546,6 +564,12 @@ static NSMenu* buildMenuBar(FNAppDelegate* del) {
 }
 
 int main(int argc, const char* argv[]) {
+  #ifdef FN_ENGINE
+  {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
+    int code = 0;
+    if (fn::song::pluginScannerChild(argc, const_cast<char**>(argv), code)) return code;
+  }
+  #endif
   @autoreleasepool {
     std::string selftest, selftestWindow;
     for (int i = 1; i + 1 < argc; ++i) {
@@ -591,7 +615,7 @@ int main(int argc, const char* argv[]) {
     mw.window.contentView = mw.view;
     mw.layer = (CAMetalLayer*)mw.view.layer;
     #ifdef FN_ENGINE
-    if (mw.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
+    if (mw.selftestDir.empty()) fn::song::useThalamus(argv[0]);  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
     #endif
     mw.core = std::make_unique<fn::AppCore>(mw);
     if (!mw.selftestDir.empty()) mw.core->command(fn::Command::ShowShapes);  // the window check measures the shape test

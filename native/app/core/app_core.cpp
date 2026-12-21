@@ -33,6 +33,27 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (id == "performance.hud") fUi.invalidateAll();
   });
   fG.themeBtn->setText("Theme: " + fUi.theme().name);
+  // stage 13: VST3 plug-ins through the engine; safe mode (after a crash) keeps every plug-in out
+  fPlug = std::make_unique<plug::PluginHost>(fArr->engine(), startup ? host.settingsDir() : std::string());
+  fPlug->setSafeMode(fFrame->safeMode());
+  fPlug->setAraClips(fFrame->prefs.flag("audio.araClips"));
+  fFrame->prefs.observe([this](const std::string& id) {
+    if (id == "audio.araClips") fPlug->setAraClips(fFrame->prefs.flag("audio.araClips"));
+  });
+  {
+    frame::CommandDef d;
+    d.id = "plugins.list"; d.title = "VST3 plug-ins…"; d.group = "View"; d.keywords = "vst vst3 plugin scan ara melodyne";
+    d.run = [this] { plug::openPluginsWindow(fUi, *fPlug); };
+    fFrame->cmds.add(std::move(d));
+    frame::CommandDef s;
+    s.id = "plugins.scan"; s.title = "Scan for VST3 plug-ins"; s.group = "View"; s.keywords = "vst vst3 plugin rescan";
+    s.run = [this] {
+      fPlug->scan([this](const std::string& err) {
+        fUi.notify(err.empty() ? "VST3 scan: " + std::to_string(fPlug->list().plugins.size()) + " plug-ins found" : "VST3 scan: " + err, err.empty() ? 1 : 2);
+      });
+    };
+    fFrame->cmds.add(std::move(s));
+  }
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     fG.files->setText("Opened 1 file: " + p);
@@ -49,7 +70,33 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fUi.addShortcut({Key::Home, 0, when([this] { fArr->locate(0); }), "Go to the start"});
   fUi.addShortcut({Key::L, 0, when([this] { fArr->toggleLoop(); }), "Loop on / off"});
 }
-AppCore::~AppCore() = default;
+AppCore::~AppCore() {
+  // the plug-in windows and panels go before the engine they talk to
+  for (ui::View* l : fUi.layers()) fUi.closeLayer(l);
+  fPlug.reset();
+}
+
+void AppCore::windowMoved() {
+  for (ui::View* l : fUi.layers())
+    if (l->describe().rfind("editor ", 0) == 0) static_cast<plug::EditorFrame*>(l)->place();
+}
+
+void AppCore::appShown(bool shown) { if (fPlug) fPlug->setAppShown(shown); }
+
+// a layer over an open plug-in window (a menu, Settings, the palette) hides the plug-in panels: they are system windows
+// above the app and would cover it
+void AppCore::plugCovered() {
+  std::vector<ui::View*> L = fUi.layers();
+  bool covered = false, seen = false;
+  std::vector<SkRect> eds;
+  for (ui::View* l : L) {
+    bool ed = l->describe().rfind("editor ", 0) == 0;
+    if (ed) { eds.push_back(l->winRect()); seen = true; continue; }
+    if (!seen || l == fUi.tooltip()) continue;
+    for (auto& r : eds) if (SkRect::Intersects(r, l->winRect())) covered = true;
+  }
+  fPlug->setCovered(covered);
+}
 
 void AppCore::showArrangement(bool on) {
   fArr->setHidden(!on);
@@ -108,6 +155,7 @@ bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
 
 void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full) {
   fUi.draw(c, widthPx, heightPx, scale, now, full);
+  plugCovered();
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
     fStartup = false;
     fFrame->showStartup();
