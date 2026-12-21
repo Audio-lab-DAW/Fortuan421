@@ -591,6 +591,8 @@ int main(int argc, char** argv) {
       if (go && go->onClick) go->onClick();
       std::printf("split: started\n");
       r.waitJobs(60);
+      // the split runs as chained jobs (read, split, write): the pool can be idle for a moment between them
+      for (int i = 0; i < 300 && ai->lastSplitInfo.empty(); ++i) r.waitJobs(0.2);
       check(ai->lastSplitInfo.rfind("4 stems", 0) == 0, "Split sheet: Quick split wrote 4 stems (" + ai->lastSplitInfo + ")");
       if (!songPath.empty() && ai->bridge.song()) {
         song::Song& s = *ai->bridge.song();

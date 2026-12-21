@@ -342,7 +342,7 @@ static bool commandLine(const std::string& line) {
     }
     else if (c == "meters") { if (m.has("on")) E.mtWanted = m.flag("on"); if (m.has("scopes")) E.scWanted = m.flag("scopes"); say(re + "\"ok\":true,\"on\":" + tf(E.mtWanted.load()) + "}"); }   // task NB, meters
     else if (c == "preview") {   // task NGP2: a one-shot sound outside the song (pv_preview.h)
-        if (m.flag("stop", false)) { std::lock_guard<std::mutex> pl(PVM); PVW.stop(); say(re + "\"ok\":true}"); return true; }
+        if (m.flag("stop", false)) { std::lock_guard<std::mutex> pl(gPreviewLock); PVW.stop(); say(re + "\"ok\":true}"); return true; }
         Wav w; std::string err; const double gn = m.has("gain") ? m.num("gain", -1) : 0.8;
         bool ok = std::isfinite(gn) && gn >= 0 && gn <= 4;
         if (!ok) err = "gain is 0 to 4";
@@ -352,7 +352,7 @@ static bool commandLine(const std::string& line) {
         if (ok) {
             auto* S = new al::pv::Sound(); const size_t n = w.frames(); S->L.resize(n); if (w.ch > 1) S->R.resize(n);
             for (size_t i = 0; i < n; i++) { S->L[i] = w.data[i * w.ch]; if (w.ch > 1) S->R[i] = w.data[i * w.ch + 1]; }
-            S->rate = w.sr; S->gain = (float)gn; { std::lock_guard<std::mutex> pl(PVM); id = PVW.play(S); }
+            S->rate = w.sr; S->gain = (float)gn; { std::lock_guard<std::mutex> pl(gPreviewLock); id = PVW.play(S); }
             if (!id) { ok = false; err = "too many previews waiting"; }
         } else if (err.empty()) err = "needs a 32-bit float WAV";
         say(re + "\"ok\":" + tf(ok) + (ok ? ",\"id\":" + std::to_string(id) : ",\"error\":" + jstr(err)) + "}");
