@@ -1,0 +1,59 @@
+# libthalamus: 421Thalamus as a library (C++ stage 1, task NUI1)
+
+Plan: "Fortuan: plan for moving the whole DAW to C++" (stage 1). Goal: the native app links the engine in-process; alengine,
+the helper program the Electron app runs, becomes a thin program over the same library. No behaviour change.
+
+## Files
+
+| File | What |
+|---|---|
+| `native/engine/thalamus/thalamus.h` | the public API (namespace `thal`) |
+| `native/engine/thalamus/engine.cpp` | the library's one translation unit: the protocol notes, the includes, the parts in order, then the API |
+| `native/engine/thalamus/parts/*.inc` | the engine's code, cut at its own section comments (below); not compiled alone |
+| `native/engine/alengine_main.cpp` | alengine: stdin line reader with the `ping` fast path, the parent watch, the 1.5 s shutdown guard, `main` |
+| `native/tests/thal_play.cpp` | `thaltest`: a song played through the library in-process |
+| `tools/native-lab/thal_lib_check.py` | the check (in `ci_local.sh`): thaltest plays and exports; its export = alengine's, byte for byte; `--base OLD` also compares an alengine built before |
+| `tools/edits/nui1/split_engine.py` | the script that made the split from `engine_main.cpp` (kept for the record; the old file is gone) |
+
+CMake: `thalamus` is a static library (Windows: `thalamus` with WASAPI and `thalamus_null`). Programs link it with
+`al_link_thalamus(<target> <lib>)`, a whole-archive link: instruments and devices register themselves from static objects
+that nothing names, and a plain archive link drops them (every instrument then comes back as "left out").
+
+## The parts (in order; one translation unit, so the machine code is the old one)
+
+| Part | Holds |
+|---|---|
+| `out.inc` | the writer thread and `say()`; the sink (`thal::setSink`, default stdout) |
+| `selftest.inc` | the checks that need no sound card |
+| `state.inc` | `struct Eng` (the engine's state, one `E`), knobs applied on the audio thread |
+| `values.inc` | value engine: parameter table (VE3), value report (VE8) |
+| `clips_live.inc` | clip launcher, live notes and MPE, slow-block notes |
+| `render.inc` | monitoring, standing render (OVS), `renderProject`, the device callback |
+| `meters.inc` | analysis taps, the meter thread |
+| `twobuf.inc` | the playback path's thread (H26), workgroups, `quiesce`, live knobs (`params`) |
+| `modgraph.inc` | modulation graph and automation (VE7) |
+| `scene.inc` | seamless reload (SM) and `loadProject` |
+| `bounce.inc` | export |
+| `socket.inc` | the page's sound socket / pipe (Electron's web-engine path) |
+| `device_args.inc` | formats, volume ceiling, `numArg` |
+| `record.inc` | recording, input, monitoring commands, Capture buffer |
+| `status.inc` | two-buffer status, costs, `statusJson` |
+| `device.inc` | open/close the output, format worker, pending output, device watcher |
+| `commands.inc` | `ping`, `play`/`stop`/`loop`/`status` bodies shared with the API, start, the command dispatch (`commandLine`, every `{"cmd":..}`), shutdown, the ready line with the engine's version |
+
+## API (thalamus.h)
+
+- Lines: `setSink(line, flush)`, `say(line)`. Every answer and event is the same JSON line alengine prints.
+- Life: `scannerChild` (VST3 scan child), `init(argv0)`, `hostMain(body)` (Mac: main thread runs plug-in windows), `start`,
+  `command(line)` (false after quit), `pingLine(line)` (any thread), `shutdown`, `selftest`, `devicesLine`.
+- Typed: `loadProject`, `openOutput`, `closeOutput`, `play`, `stop`, `loop`, `status`, `setParam(gen, handle, base, raw)`,
+  `position()` (atomics: playing, frame, heard frame, rate, frames per beat).
+
+## Still to do in stage 1 (next tasks)
+
+1. Parts into real translation units with an internal header (`engine_internal.h`), `E` behind it; then the dispatcher
+   (`commandLine`) moves out of the library into a protocol layer that alengine and tests use, and the library keeps typed calls only.
+2. Typed API for the rest: meter / playhead / value rings read without JSON (today meters arrive as lines through the sink),
+   jobs (`ajob`), the VST3 host calls, bounce, record, the modulation graph.
+3. The engine state as an object (`thal::Engine`) instead of the one global, so a test can make two.
+4. Bit checks each step: `thal_lib_check.py --base <alengine from main>`, `nb_graph_check`, `ve_same_check`, `nb_export_check`.

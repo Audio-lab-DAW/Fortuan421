@@ -1,0 +1,314 @@
+// 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
+// ---- task NB, recording (alengine 0.12) ----------------------------------------------------------------
+static int64_t steadyNs() { return (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+static void recPushEv(int kind, uint64_t at, double beat) {   // the input's thread (or the command thread once the input has stopped)
+    const uint64_t w = E.evW.load(std::memory_order_relaxed);
+    if (w - E.evR.load(std::memory_order_acquire) >= 64) return;
+    E.recEv[w % 64].kind = kind; E.recEv[w % 64].at = at; E.recEv[w % 64].beat = beat;
+    E.evW.store(w + 1, std::memory_order_release);
+}
+// the input's thread: a meter, and while armed and playing every frame into the ring
+// task CXR (alengine 1.57): the monitoring input at the output's rate when the two differ. Input's thread only; no allocation.
+struct CxrRs {
+    static constexpr int TAPS = 16, HALF = 8, PH = 256, CAP = 16384 + 64;
+    double ratio = 0, pos = HALF - 1; int n = 0; float tab[(PH + 1) * TAPS] = {}; float buf[Eng::MONS][CAP] = {};
+    void make(double r) {   // r = input rate / output rate
+        ratio = r; pos = HALF - 1; n = 0; for (auto& b : buf) std::fill(b, b + CAP, 0.f);
+        const double fc = std::min(1.0, 1.0 / r) * 0.94;   // of the input's Nyquist
+        for (int p = 0; p <= PH; p++) {
+            const double f = (double)p / PH; double sum = 0; float* t = tab + (size_t)p * TAPS;
+            for (int k = 0; k < TAPS; k++) {
+                const double x = (k - (HALF - 1)) - f, w = std::fabs(x) >= HALF ? 0.0 : 0.42 + 0.5 * std::cos(3.141592653589793 * x / HALF) + 0.08 * std::cos(2 * 3.141592653589793 * x / HALF);
+                const double sx = x == 0 ? 1.0 : std::sin(3.141592653589793 * fc * x) / (3.141592653589793 * fc * x);
+                t[k] = (float)(fc * sx * w); sum += t[k];
+            }
+            if (sum != 0) for (int k = 0; k < TAPS; k++) t[k] = (float)(t[k] / sum);   // unity gain at DC
+        }
+    }
+} gCxr;
+std::atomic<uint64_t> gCxrFrames{0}; std::atomic<bool> gCxrReset{true};
+// returns false when the ring has no room (the frames are dropped, as without conversion)
+static bool cxrPush(const float* const* in, int C, int frames, double ratio) {
+    CxrRs& R = gCxr; const int M = Eng::MONS;
+    if (gCxrReset.exchange(false, std::memory_order_acq_rel) || std::fabs(R.ratio - ratio) > 1e-9) R.make(ratio);
+    if (R.n + frames > CxrRs::CAP) { R.n = 0; R.pos = CxrRs::HALF - 1; }   // cannot happen with the HAL's buffers; start over
+    for (int c = 0; c < M; c++) { float* b = R.buf[c] + R.n; if (c < C) std::memcpy(b, in[c], sizeof(float) * (size_t)frames); else std::fill(b, b + frames, 0.f); }
+    R.n += frames;
+    const uint64_t w0 = E.monW.load(std::memory_order_relaxed), r = E.monR.load(std::memory_order_acquire);
+    const int est = (int)std::ceil(frames / ratio) + 2;
+    bool room = w0 - r + (uint64_t)est <= Eng::MONCAP; uint64_t w = w0;
+    while ((int)R.pos + CxrRs::HALF < R.n) {
+        const int i0 = (int)R.pos; const double fr = (R.pos - i0) * CxrRs::PH; const int p = (int)fr; const float a = (float)(fr - p);
+        const float* t0 = R.tab + (size_t)p * CxrRs::TAPS; const float* t1 = t0 + CxrRs::TAPS;
+        if (room) {
+            float* d = E.monRing.data() + (w % Eng::MONCAP) * M;
+            for (int c = 0; c < M; c++) {
+                if (c >= C) { d[c] = 0.f; continue; }
+                const float* x = R.buf[c] + i0 - (CxrRs::HALF - 1); float s = 0.f;
+                for (int k = 0; k < CxrRs::TAPS; k++) s += x[k] * (t0[k] + a * (t1[k] - t0[k]));
+                d[c] = s;
+            }
+            w++;
+        }
+        R.pos += R.ratio;
+    }
+    const int keep0 = (int)R.pos - (CxrRs::HALF - 1);   // the oldest frame still needed
+    if (keep0 > 0) { for (int c = 0; c < M; c++) std::memmove(R.buf[c], R.buf[c] + keep0, sizeof(float) * (size_t)(R.n - keep0)); R.n -= keep0; R.pos -= keep0; }
+    if (room) { E.monW.store(w, std::memory_order_release); gCxrFrames.fetch_add(w - w0, std::memory_order_relaxed); }
+    return room;
+}
+static void onInput(void*, const float* const* in, int ch, int frames) {
+    const int64_t nowNs = steadyNs();
+    if (E.inHoldNs.load(std::memory_order_relaxed) > nowNs) return;   // alengine 0.16: a test holds the input back (a stall)
+    const int64_t lastNs = E.inLastNs.exchange(nowNs);
+    float pk = E.inPeak.load(std::memory_order_relaxed);
+    for (int c = 0; c < ch && c < 8; c++) for (int i = 0; i < frames; i++) { const float a = std::fabs(in[c][i]); if (a > pk) pk = a; }
+    E.inPeak.store(pk, std::memory_order_relaxed);
+    if (E.monWant.load(std::memory_order_relaxed)) {   // alengine 0.17: input monitoring
+        const int C = std::min(ch, E.monCh.load(std::memory_order_relaxed)), M = Eng::MONS; const uint64_t w = E.monW.load(std::memory_order_relaxed), r = E.monR.load(std::memory_order_acquire);
+        const double ir = E.input.rate, orr = E.rate.load(std::memory_order_relaxed);
+        if (ir > 0 && orr > 0 && std::fabs(ir - orr) > 0.5) { if (!cxrPush(in, C, frames, ir / orr)) E.monDrop += (uint64_t)frames; }   // task CXR: another rate
+        else if (w - r + (uint64_t)frames > Eng::MONCAP) E.monDrop += (uint64_t)frames;
+        else {
+            for (int i = 0; i < frames; i++) { float* d = E.monRing.data() + ((w + (uint64_t)i) % Eng::MONCAP) * M; for (int c = 0; c < M; c++) d[c] = c < C ? in[c][i] : 0.f; }
+            E.monW.store(w + (uint64_t)frames, std::memory_order_release);
+        }
+    }
+    const long long pub = E.outPub.load();
+    // alengine 0.15: a take starts only once the device has taken the play's seek (seekReq consumed, outPub fresh); a
+    // stale outPub from an earlier play (stopped by an export or a reload, not by the callback) placed takes 30 beats late
+    const bool want = E.recArmed.load() && E.playing.load() && E.source.load() == 4 && pub >= 0 && E.seekReq.load() < 0 && !E.bouncing.load() && E.inCap > 0;
+    if (!want) { if (E.recOn.load()) { recPushEv(2, E.inW.load(std::memory_order_relaxed), 0); E.recOn = false; } return; }
+    if (!E.recOn.load()) {
+        // the graph frame the device takes now, less the way out (output latency) and the way in (input latency, this
+        // buffer included): the frame that was heard when this buffer's first sample came in; less the lead: the beat
+        const double nowFrame = (double)pub + (double)(steadyNs() - E.outPubNs.load()) * 1e-9 * E.rate.load();
+        const double f0 = nowFrame - E.outLat.load() - (double)E.input.latencyFrames - E.graphLead.load();
+        recPushEv(1, E.inW.load(std::memory_order_relaxed), f0 / E.outFpb.load());
+        E.recOn = true;
+    }
+    uint64_t w = E.inW.load(std::memory_order_relaxed); const uint64_t r = E.inR.load(std::memory_order_acquire);
+    if (w - r + (uint64_t)frames > E.inCap) { if (E.inOverruns.load(std::memory_order_relaxed) == E.recOver0.load(std::memory_order_relaxed)) E.recDisk++; E.inOverruns += (uint64_t)frames; return; }   // the writer fell 4 s behind
+    E.recOver0.store(E.inOverruns.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    {   // alengine 0.16: the input stopped calling for a while (more than 4 buffers): silence for the gap, so what follows stays in place
+        const double gap = lastNs > 0 ? (double)(nowNs - lastNs) * 1e-9 * E.input.rate - frames : 0;
+        if (gap > 4.0 * frames && E.recOn.load(std::memory_order_relaxed)) {
+            const uint64_t g = (uint64_t)std::min(gap, (double)(E.inCap / 2)); const int C0 = E.inCh;
+            if (w - r + g + (uint64_t)frames <= E.inCap) { for (uint64_t i = 0; i < g; i++) { float* d = E.inRing.data() + ((w + i) % E.inCap) * (size_t)C0; for (int c = 0; c < C0; c++) d[c] = 0.f; } w += g; E.inGapFill += (int64_t)g; }
+        }
+    }
+    const int C = E.inCh;
+    for (int i = 0; i < frames; i++) { float* d = E.inRing.data() + ((w + (uint64_t)i) % E.inCap) * (size_t)C; for (int c = 0; c < C; c++) d[c] = c < ch ? in[c][i] : 0.f; }
+    E.inW.store(w + (uint64_t)frames, std::memory_order_release);
+}
+// a 32-bit float stereo WAV written as it comes; the sizes are filled in when it closes
+struct RecFile { FILE* f = nullptr; std::string path, id, name; int c0 = 0, c1 = 0, n = 0; uint64_t frames = 0; double beat = 0; float bpk = 0; int bn = 0; uint64_t b0 = 0, bDone = 0; std::string pk; bool bad = false; };
+// alengine 0.16 (R1): the sidecar that lets the shell put back a take after a crash
+static void recSide(const RecFile& f, uint32_t sr, bool open) {
+    FILE* j = fopen((f.path.substr(0, f.path.size() - 4) + ".json").c_str(), "wb"); if (!j) return;
+    std::string proj; { std::lock_guard<std::mutex> g(E.recM); proj = E.recProject; }
+    const std::string t = "{\"id\":" + jstr(f.id) + ",\"name\":" + jstr(f.name) + ",\"project\":" + jstr(proj) + ",\"wav\":" + jstr(f.path) + ",\"beat\":" + jnum(f.beat) + ",\"rate\":" + std::to_string(sr) + ",\"take\":" + std::to_string(f.n) + ",\"open\":" + (open ? "true" : "false") + ",\"frames\":" + std::to_string(f.frames) + ",\"time\":" + std::to_string((long long)time(nullptr)) + "}\n";
+    fwrite(t.data(), 1, t.size(), j); fclose(j);
+}
+static void recHeader(FILE* f, uint32_t sr, uint64_t frames) {
+    const uint32_t dl = (uint32_t)std::min<uint64_t>(frames * 8, 0xffffffffull - 36), riff = 36 + dl, fmtLen = 16, byteRate = sr * 8; const uint16_t fmt = 3, ch = 2, align = 8, bits = 32;
+    fseek(f, 0, SEEK_SET);
+    fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fmtLen, 4, 1, f); fwrite(&fmt, 2, 1, f); fwrite(&ch, 2, 1, f);
+    fwrite(&sr, 4, 1, f); fwrite(&byteRate, 4, 1, f); fwrite(&align, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&dl, 4, 1, f);
+    fseek(f, 0, SEEK_END);
+}
+// task NP 26 (alengine 0.98): {"cmd":"retro","sec":0..600,"peaks":B,"out":path,"n":frames}: sec sets the ring (0 = off; the
+// same sec keeps it), peaks answers B peaks oldest to newest, out writes the last n frames as a 32-bit float stereo WAV
+static std::string retroCmd(const Msg& m) {
+    const double rate = E.rate.load() > 0 ? E.rate.load() : 48000;
+    if (m.has("sec")) { const double v = m.num("sec", 0); if (!std::isfinite(v) || v < 0 || v > 600) return "\"ok\":false,\"error\":\"sec: 0 to 600\""; if (!NPR.set((int)std::lround(v), rate)) return "\"ok\":false,\"error\":\"not enough memory for the sound buffer\""; }
+    std::string r = "\"ok\":true,\"sec\":" + std::to_string(NPR.sec()) + ",\"rate\":" + jnum(rate) + ",\"fill\":" + jnum(std::round(NPR.fill() * 10000) / 10000);
+    if (m.has("peaks")) {
+        const int B = (int)std::max(0.0, std::min(4000.0, m.num("peaks", 0))); const std::vector<float> P = NPR.peaks(B);
+        r += ",\"p\":["; for (size_t i = 0; i < P.size(); i++) { char t[24]; snprintf(t, sizeof t, "%s%.4g", i ? "," : "", (double)P[i]); r += t; } r += "]";
+    }
+    if (m.has("out")) {
+        const std::string path = m.str("out"); if (path.empty()) return "\"ok\":false,\"error\":\"out: a file\"";
+        const double nn = m.num("n", 0); if (!std::isfinite(nn) || nn < 0) return "\"ok\":false,\"error\":\"n: frames\"";
+        std::vector<float> st; double rr = rate; const size_t n = NPR.last((size_t)std::min(nn, 600.0 * 384000), st, rr);
+        FILE* f = fopen(path.c_str(), "wb"); if (!f) return "\"ok\":false,\"error\":" + jstr("cannot write " + path);
+        recHeader(f, (uint32_t)std::llround(rr), n); const bool ok = fwrite(st.data(), sizeof(float), n * 2, f) == n * 2; fclose(f);
+        if (!ok) return "\"ok\":false,\"error\":\"the disk refused the sound buffer\"";
+        r += ",\"path\":" + jstr(path) + ",\"frames\":" + std::to_string(n) + ",\"fileRate\":" + jnum(rr);
+    }
+    return r;
+}
+static void recWriter() {
+    std::vector<RecFile> open; std::vector<float> st; uint64_t dropBase = E.stream.overloads.load();
+    const uint32_t sr = (uint32_t)std::llround(E.input.rate > 0 ? E.input.rate : E.rate.load());
+    auto lastSay = std::chrono::steady_clock::now(), lastHdr = lastSay; uint64_t stallFlag = 0;
+    static const char* HX = "0123456789abcdef";
+    auto sayRec = [&](bool force) {   // alengine 0.16: new peak blocks and the counters, about 25 times a second
+        const auto now = std::chrono::steady_clock::now();
+        if (!force && std::chrono::duration<double>(now - lastSay).count() < 0.04) return;
+        lastSay = now;
+        std::string t; bool any = false;
+        for (auto& f : open) { if (f.pk.empty() && !force) continue; t += std::string(any ? "," : "") + "{\"id\":" + jstr(f.id) + ",\"n\":" + std::to_string(f.n) + ",\"beat\":" + jnum(f.beat) + ",\"rate\":" + std::to_string(sr) + ",\"b0\":" + std::to_string(f.b0) + ",\"pk\":\"" + f.pk + "\"}"; any = true; f.b0 = f.bDone; f.pk.clear(); }
+        if (!any && !force) return;
+        say("{\"ev\":\"rec\",\"takes\":[" + t + "],\"drop\":" + std::to_string(E.recDrop.load()) + ",\"disk\":" + std::to_string(E.recDisk.load()) + ",\"stall\":" + std::to_string(E.recStall.load()) + ",\"input\":" + std::to_string(E.recInLost.load()) + ",\"frames\":" + std::to_string(E.recFrames.load()) + "}");
+    };
+    auto closeAll = [&] {
+        sayRec(true);
+        for (auto& f : open) {
+            if (!f.f) continue;
+            recHeader(f.f, sr, f.frames); if (fflush(f.f) != 0 || ferror(f.f)) E.recDisk++; fclose(f.f); recSide(f, sr, false);
+            std::lock_guard<std::mutex> g(E.recM);
+            E.takesJson += std::string(E.takesJson.empty() ? "" : ",") + "{\"id\":" + jstr(f.id) + ",\"path\":" + jstr(f.path) + ",\"beat\":" + jnum(f.beat) + ",\"frames\":" + std::to_string(f.frames) + ",\"rate\":" + std::to_string(sr) + "}";
+            E.takesDone++;
+        }
+        open.clear();
+    };
+    for (;;) {
+        const bool running = E.recRun.load();
+        const uint64_t w = E.inW.load(std::memory_order_acquire);
+        uint64_t r = E.inR.load(std::memory_order_relaxed);
+        for (;;) {
+            const bool hasEv = E.evR.load(std::memory_order_relaxed) < E.evW.load(std::memory_order_acquire);
+            Eng::RecEv ev; if (hasEv) ev = E.recEv[E.evR.load(std::memory_order_relaxed) % 64];
+            const uint64_t upto = hasEv && ev.at < w ? std::max(ev.at, r) : w;
+            if (upto > r && !open.empty()) {
+                const size_t n = (size_t)(upto - r); st.resize(n * 2);
+                for (auto& f : open) {
+                    for (size_t i = 0; i < n; i++) { const float* d = E.inRing.data() + ((r + i) % E.inCap) * (size_t)E.inCh; st[2 * i] = d[f.c0]; st[2 * i + 1] = d[f.c1]; }
+                    if (f.f && fwrite(st.data(), sizeof(float), n * 2, f.f) != n * 2 && !f.bad) { f.bad = true; E.recDisk++; }
+                    for (size_t i = 0; i < n; i++) {   // peak blocks of 256 frames
+                        const float a = std::max(std::fabs(st[2 * i]), std::fabs(st[2 * i + 1])); if (a > f.bpk) f.bpk = a;
+                        if (++f.bn == 256) { const int q = (int)std::lround(std::min(1.f, f.bpk) * 255.f); f.pk += HX[q >> 4]; f.pk += HX[q & 15]; f.bpk = 0; f.bn = 0; f.bDone++; }
+                    }
+                    f.frames += n;
+                }
+                E.recFrames += n;
+            }
+            r = upto; E.inR.store(r, std::memory_order_release);
+            if (!hasEv || ev.at > r) break;
+            if (ev.kind == 1) {
+                closeAll();
+                std::vector<Eng::RecTrack> tr; std::string dir; int n;
+                { std::lock_guard<std::mutex> g(E.recM); tr = E.recTracks; dir = E.recDir; n = ++E.takeN; }
+                dropBase = E.stream.overloads.load();   // dropouts count from the take's start (the counters run from record on)
+                for (auto& t : tr) {
+                    RecFile f; f.id = t.id; f.name = t.name; f.n = n; f.c0 = t.c0; f.c1 = t.c1; f.beat = ev.beat;
+                    std::string safe; for (char c : t.id) safe += (isalnum((unsigned char)c) || c == '-' || c == '_') ? c : '_';
+                    f.path = dir + "/take-" + std::to_string(n) + "-" + safe + ".wav";
+                    f.f = fopen(f.path.c_str(), "wb");
+                    if (f.f) recHeader(f.f, sr, 0); else E.recDisk++;
+                    recSide(f, sr, true);
+                    open.push_back(f);
+                }
+            } else closeAll();
+            E.evR.store(E.evR.load(std::memory_order_relaxed) + 1, std::memory_order_release);
+        }
+        if (!running && E.evR.load() >= E.evW.load() && E.inR.load() >= E.inW.load()) break;
+        if (!open.empty()) {   // alengine 0.16: R7 counters, R1 a valid file on disk every second
+            const uint64_t ov = E.stream.overloads.load(); if (ov > dropBase) { E.recDrop += ov - dropBase; dropBase = ov; }
+            const int64_t li = E.inLastNs.load(), nowNs = steadyNs();
+            const bool want = E.recArmed.load() && E.playing.load() && E.source.load() == 4 && E.inOn.load();
+            if (want && li > 0 && nowNs - li > 1000000000LL) {
+                if (!stallFlag) { stallFlag = 1; const DeviceInfo di = deviceInfo(E.input.dev); if (di.name.empty() && di.uid.empty()) E.recInLost++; else E.recStall++; }
+            } else stallFlag = 0;
+            const auto now = std::chrono::steady_clock::now();
+            if (std::chrono::duration<double>(now - lastHdr).count() >= 1.0) { lastHdr = now; for (auto& f : open) if (f.f) { recHeader(f.f, sr, f.frames); if (fflush(f.f) != 0 && !f.bad) { f.bad = true; E.recDisk++; } } }
+            sayRec(false);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    closeAll();
+}
+static std::string inputCmd(const Msg& m) {
+    if (!m.flag("on")) {
+        if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
+        E.monWant = false; E.monCh = 0; E.input.stop(); E.inOn = false; return "\"ok\":true,\"on\":false";
+    }
+    if (E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
+    uint32_t dev = m.has("uid") && !m.str("uid").empty() ? deviceByUid(m.str("uid")) : defaultInputDevice();
+    if (!dev) return "\"ok\":false,\"error\":\"no such input device\"";
+    std::string err;
+    if (!E.input.start(dev, onInput, nullptr, err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); }
+    E.inOn = true; E.monCh = std::min(E.input.channels, (int)Eng::MONS);   // alengine 0.17: monitoring reads these
+    const DeviceInfo d = deviceInfo(dev);
+    std::string warn = "";
+    if (E.isOpen.load() && std::fabs(E.input.rate - E.rate.load()) > 0.5) warn = "the input runs at " + jnum(E.input.rate) + " Hz and the output at " + jnum(E.rate.load()) + " Hz: set both to the same rate to record";
+    return "\"ok\":true,\"on\":true,\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"channels\":" + std::to_string(E.input.channels) + ",\"rate\":" + jnum(E.input.rate) + ",\"latencyFrames\":" + std::to_string(E.input.latencyFrames) + ",\"warning\":" + jstr(warn);
+}
+// alengine 0.17 (task NB, input monitoring): {"cmd":"monitor","tracks":"[{\"id\":\"t3\",\"ch\":[0,1],\"mode\":\"in\"|\"auto\",
+// \"armed\":true}]","uid":"..."} the tracks that listen to the input (opened if needed, like record's); an empty list
+// ends monitoring (and closes the input when nothing records).
+static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 25: addOk for 'vxin'
+    JValue a; std::string err;
+    const std::string ts = m.has("tracks") ? m.str("tracks") : "[]";
+    if (!parseJson(ts, a, err) || a.t != JValue::Array) return "\"ok\":false,\"error\":\"tracks: a list of {id, ch, mode, armed}\"";
+    std::vector<Eng::MonSlot> sl;
+    for (auto& t : a.a) {
+        Eng::MonSlot x; const std::string id = t["id"].str(), md = t["mode"].str("in");
+        if (id.empty() || id.size() >= sizeof(x.id)) return "\"ok\":false,\"error\":\"a track without a usable id\"";
+        if (md != "in" && md != "auto" && !(addOk && md == "add")) continue;   // "off": not listed
+        if (t["gain"].t == JValue::Number) x.gain = (float)std::max(0.0, std::min(4.0, t["gain"].n));   // task NP 25
+        memcpy(x.id, id.c_str(), id.size() + 1); x.mode = md == "in" ? 1 : md == "add" ? 3 : 2; x.armed = t["armed"].t == JValue::Bool ? t["armed"].b : false;
+        const JValue& ch = t["ch"]; int c0 = 0, c1 = -1;
+        if (ch.t == JValue::Array && !ch.a.empty()) { c0 = (int)ch.a[0].num(0); c1 = ch.a.size() > 1 ? (int)ch.a[1].num(0) : -1; } else if (ch.t == JValue::Number) c0 = (int)ch.n;
+        if (c1 < 0) c1 = c0;
+        if (c0 < 0 || c1 < 0 || c0 > 63 || c1 > 63) return "\"ok\":false,\"error\":\"ch: input channels from 0\"";
+        x.c0 = c0; x.c1 = c1; if (sl.size() < 64) sl.push_back(x);
+    }
+    if (!sl.empty() && !E.inOn.load()) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    const bool rsOn = !sl.empty() && std::fabs(E.input.rate - E.rate.load()) > 0.5;   // task CXR (alengine 1.57): converted on the input's thread, no longer refused
+    if (rsOn && !E.monWant.load()) gCxrReset.store(true);
+    // the table the device's thread is not reading: wait (at most 100 ms) until it has taken the last one
+    const bool live = E.isOpen.load() && E.source.load() == 4;
+    for (int i = 0; i < 50 && live && E.monAck.load() != E.monGen.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    const uint32_t ng = E.monGen.load() + 1; const int b = (int)(ng & 1);
+    for (size_t i = 0; i < sl.size(); i++) E.monCfg[b][i] = sl[i];
+    E.monCnt[b] = (int)sl.size();
+    const DeviceInfo od = E.dev ? deviceInfo(E.dev) : DeviceInfo();
+    E.monMargin = 128 + (int)std::max<uint32_t>(256, od.buffer);   // one quantum and the larger of a device buffer or 256 frames in hand
+    E.monWant = !sl.empty() && E.inOn.load();
+    E.monGen.store(ng, std::memory_order_release);
+    if (sl.empty() && E.inOn.load() && !E.recArmed.load() && !E.recRun.load()) { E.monCh = 0; E.input.stop(); E.inOn = false; }
+    const double rt = E.rate.load() > 0 ? E.rate.load() : 48000;
+    const double lat = (double)E.input.latencyFrames * (rsOn && E.input.rate > 0 ? rt / E.input.rate : 1.0) + (rsOn ? CxrRs::HALF : 0) + E.monMargin.load() + (double)(od.latency + od.safetyOffset + od.streamLatency + od.buffer);
+    return "\"ok\":true,\"monitoring\":" + std::to_string(sl.size()) + ",\"channels\":" + std::to_string(E.monCh.load()) + ",\"latencyMs\":" + jnum(std::round(lat * 10000.0 / rt) / 10) + ",\"resampled\":" + (rsOn ? "true" : "false") + ",\"inRate\":" + jnum(E.input.rate);
+}
+static std::string recordCmd(const Msg& m) {
+    if (m.flag("off")) {
+        E.recArmed = false;
+        for (int i = 0; i < 200 && E.recOn.load() && E.inOn.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));   // the input's thread ends the take
+        if (E.recOn.load()) { recPushEv(2, E.inW.load(), 0); E.recOn = false; }   // the input stopped calling: end it here
+        E.recRun = false; if (E.recThread.joinable()) E.recThread.join();
+        std::string t; { std::lock_guard<std::mutex> g(E.recM); t = E.takesJson; E.takesJson.clear(); }
+        return "\"ok\":true,\"takes\":[" + t + "],\"overruns\":" + std::to_string(E.inOverruns.load()) + ",\"frames\":" + std::to_string(E.recFrames.load()) + ",\"drop\":" + std::to_string(E.recDrop.load()) + ",\"disk\":" + std::to_string(E.recDisk.load()) + ",\"stall\":" + std::to_string(E.recStall.load()) + ",\"input\":" + std::to_string(E.recInLost.load()) + ",\"gapFrames\":" + std::to_string(E.inGapFill.load());
+    }
+    if (E.bouncing.load()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
+    if (E.recRun.load()) return "\"ok\":false,\"error\":\"already recording: send record off first\"";
+    if (!E.inOn.load()) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    if (std::fabs(E.input.rate - E.rate.load()) > 0.5) return "\"ok\":false,\"error\":" + jstr("the input runs at " + jnum(E.input.rate) + " Hz and the output at " + jnum(E.rate.load()) + " Hz: set both to the same rate to record");
+    const std::string dir = m.str("dir");
+    if (dir.empty()) return "\"ok\":false,\"error\":\"no folder for the takes (dir)\"";
+    JValue a; std::string err;
+    if (!parseJson(m.str("tracks"), a, err) || a.t != JValue::Array || a.a.empty()) return "\"ok\":false,\"error\":\"tracks: a list of {id, ch}\"";
+    std::vector<Eng::RecTrack> tr;
+    for (auto& t : a.a) {
+        Eng::RecTrack x; x.id = t["id"].str(); x.name = t["name"].str(); const JValue& ch = t["ch"];
+        if (x.id.empty()) return "\"ok\":false,\"error\":\"a track without id\"";
+        int c0 = 0, c1 = -1;
+        if (ch.t == JValue::Array && !ch.a.empty()) { c0 = (int)ch.a[0].num(0); c1 = ch.a.size() > 1 ? (int)ch.a[1].num(0) : -1; } else if (ch.t == JValue::Number) c0 = (int)ch.n;
+        if (c1 < 0) c1 = c0;   // mono: the same channel on both sides
+        if (c0 < 0 || c1 < 0 || c0 >= E.input.channels || c1 >= E.input.channels) return "\"ok\":false,\"error\":" + jstr("track " + x.id + ": the input has " + std::to_string(E.input.channels) + " channels");
+        x.c0 = c0; x.c1 = c1; tr.push_back(x);
+    }
+    { const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer); }
+    E.inCap = 0;   // the input's thread writes nothing while the ring is replaced
+    E.inCh = std::max(1, E.input.channels);
+    std::vector<float> ring((size_t)std::max(48000.0, E.input.rate) * 4 * (size_t)E.inCh, 0.f);   // 4 s of every input channel
+    E.inRing.swap(ring); E.inW = 0; E.inR = 0; E.evW = 0; E.evR = 0; E.inOverruns = 0; E.recOver0 = 0; E.recFrames = 0; E.recOn = false; E.inGapFill = 0; E.inLastNs = 0;
+    E.recDrop = 0; E.recDisk = 0; E.recStall = 0; E.recInLost = 0;
+    { std::lock_guard<std::mutex> g(E.recM); E.recTracks = tr; E.recDir = dir; E.takesJson.clear(); E.recProject = m.str("project"); }
+    E.inCap = E.inRing.size() / (size_t)E.inCh;
+    E.recRun = true; E.recThread = std::thread(recWriter);
+    E.recArmed = true;
+    return "\"ok\":true,\"armed\":" + std::to_string(tr.size()) + ",\"channels\":" + std::to_string(E.input.channels) + ",\"rate\":" + jnum(E.input.rate) + ",\"inputLatencyFrames\":" + std::to_string(E.input.latencyFrames) + ",\"outputLatencyFrames\":" + jnum(E.outLat.load());
+}

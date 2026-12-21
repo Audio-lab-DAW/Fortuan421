@@ -19,6 +19,13 @@ Parity list (stage 0, PR see below):
 - Gotchas: top-level consts are not on window: read them with `AudioLab.run('expr')`. The Settings walk clicks every visible
   checkbox twice (on, off) to learn which UI key it flips. app.test proxy warnings in the headless run are harmless (routed).
 
+Stage 1 libthalamus (docs/native-ui/thalamus.md, PR 1027, alengine 1.69):
+- Engine = native/engine/thalamus/ (engine.cpp one TU over parts/*.inc; API thalamus.h); alengine = native/engine/alengine_main.cpp.
+- Command dispatch, 'caps' and the ready line (engine version) live in thalamus/parts/commands.inc. Jobs stay in native/engine/jobs/.
+- Link programs with al_link_thalamus() (whole archive) or every instrument is dropped.
+- Check: tools/native-lab/thal_lib_check.py build/alengine build/albus OUT [--base OLD_ALENGINE] (in ci_local).
+- Next: real TUs + engine_internal.h, dispatcher out of the library, typed rings (meters/playhead/values), engine as an object.
+
 Stages: 0 parity (done) | 1 libthalamus | 2 C++ document + undo | 3 skeleton + Skia | 4 UI toolkit | 5 materials | 6 transport +
 arrangement plays (first milestone) | 7 arrangement editing | 8 Mixer | 9 devices + browser | 10 piano roll | 11 Clips/Live + loop dock
 | 12 controllers | 13 plug-ins | 14 app frame | 15 analysis + AI | 16 export + switch-over.

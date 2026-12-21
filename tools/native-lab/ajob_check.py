@@ -28,7 +28,7 @@ def line(want, t=60):
     return ''
 ok('"ready"' in line('"ready"'), 'the engine starts')
 p.stdin.write(json.dumps({'cmd': 'caps', 'req': 1}) + '\n'); p.stdin.flush()
-ok('"ajob":["wave"]' in line('"re":"caps"'), 'caps names the job kinds')
+ok('"ajob":["wave"' in line('"re":"caps"'), 'caps names the job kinds (wave first, then the later stages)')
 eo = os.path.join(OUT, 'eng.f32'); co = os.path.join(OUT, 'cli.f32')
 p.stdin.write(json.dumps({'cmd': 'ajob', 'req': 2, 'kind': 'wave', 'in': w, 'out': eo, 'bands': True, 'n': 6000}) + '\n')
 p.stdin.write(json.dumps({'cmd': 'status', 'req': 3}) + '\n'); p.stdin.flush()
