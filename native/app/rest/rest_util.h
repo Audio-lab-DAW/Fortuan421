@@ -66,7 +66,8 @@ void installViews(AppCore& app, Reg& C);  // song_views.cpp: phrases, build, ene
 void installC(AppCore& app, Reg& C);      // files_c.cpp: DAWproject, bundle, signing, OSC, device import, zones, warp tool
 void installRacks(AppCore& app, Reg& C);
 void installPitch(AppCore& app, Reg& C);
-void installSync(AppCore& app, Reg& C);   // midi_sync.cpp: MIDI clock and time code (task NGP8)  // pitch_tool.cpp: the Pitch tool and its render stage (task NGP8)  // racks.cpp: Rack chains, macros, saved racks (task NGP8)
+void installSync(AppCore& app, Reg& C);
+void installRecComputer(AppCore& app, Reg& C);   // rec_computer.cpp (task NGP8)   // midi_sync.cpp: MIDI clock and time code (task NGP8)  // pitch_tool.cpp: the Pitch tool and its render stage (task NGP8)  // racks.cpp: Rack chains, macros, saved racks (task NGP8)
 bool saveBundle(AppCore& app, const std::string& out, std::string& err);
 bool exportAlbum(AppCore& app, const std::string& outWav, std::function<void(bool, std::string)> done);
 void openCpuPer(AppCore& app);

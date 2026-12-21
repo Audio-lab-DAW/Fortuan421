@@ -225,12 +225,14 @@ static std::string inputCmd(const Msg& m) {
         E.monWant = false; E.monCh = 0; E.input.stop(); E.inOn = false; return "\"ok\":true,\"on\":false";
     }
     if (E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
-    uint32_t dev = m.has("uid") && !m.str("uid").empty() ? deviceByUid(m.str("uid")) : defaultInputDevice();
+    const bool comp = m.str("uid") == "computer";   // task NGP8: the computer's own sound (coreaudio.h, kComputerAudioDevice)
+    uint32_t dev = comp ? kComputerAudioDevice : m.has("uid") && !m.str("uid").empty() ? deviceByUid(m.str("uid")) : defaultInputDevice();
     if (!dev) return "\"ok\":false,\"error\":\"no such input device\"";
     std::string err;
     if (!E.input.start(dev, onInput, nullptr, err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); }
     E.inOn = true; E.monCh = std::min(E.input.channels, (int)Eng::MONS);   // alengine 0.17: monitoring reads these
-    const DeviceInfo d = deviceInfo(dev);
+    DeviceInfo d = comp ? DeviceInfo() : deviceInfo(dev);
+    if (comp) { d.name = "Computer audio"; d.uid = "computer"; }
     std::string warn = "";
     if (E.isOpen.load() && std::fabs(E.input.rate - E.rate.load()) > 0.5) warn = "the input runs at " + jnum(E.input.rate) + " Hz and the output at " + jnum(E.rate.load()) + " Hz: set both to the same rate to record";
     return "\"ok\":true,\"on\":true,\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"channels\":" + std::to_string(E.input.channels) + ",\"rate\":" + jnum(E.input.rate) + ",\"latencyFrames\":" + std::to_string(E.input.latencyFrames) + ",\"warning\":" + jstr(warn);

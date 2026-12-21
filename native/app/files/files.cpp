@@ -464,7 +464,7 @@ void FileServices::toggleRecord() {
       bool parsed = false;
       Json j = Json::parse("{" + res + "}", &parsed);
       song::Song* s = fArr->song();
-      int n = 0;
+      int n = 0, first = -1;
       std::string err;
       if (parsed && s)
         for (const Json& t : j.find("takes") ? j.find("takes")->a : std::vector<Json>{}) {
@@ -472,14 +472,30 @@ void FileServices::toggleRecord() {
           for (auto& [id, ti] : fRecTracks) if (id == t.get("id")) track = ti;
           Pcm p;
           if (!readAudio(t.get("path"), p, err)) continue;
+          double beat = t.getNum("beat");
+          if (recTrim && !p.L.empty()) {  // task NGP8: silence off both ends
+            size_t a = 0, b = p.L.size();
+            auto loud = [&](size_t i) { return std::fabs(p.L[i]) > 1e-4f || (!p.R.empty() && std::fabs(p.R[i]) > 1e-4f); };
+            while (a < b && !loud(a)) ++a;
+            while (b > a && !loud(b - 1)) --b;
+            if (b <= a) continue;  // nothing but silence
+            p.L = std::vector<float>(p.L.begin() + (long)a, p.L.begin() + (long)b);
+            if (!p.R.empty()) p.R = std::vector<float>(p.R.begin() + (long)a, p.R.begin() + (long)b);
+            beat += a / p.sr * s->bpm / 60.0;
+          }
           std::string buf = s->addAudio(p.L, p.R, p.sr, err);
           if (buf.empty()) continue;
-          std::string name = "Take " + std::to_string(++n);
+          ++n;
+          std::string name = recTakeName.empty() ? "Take " + std::to_string(n) : recTakeName;
           int at = -1;
-          s->addAudioClip(track, buf, t.getNum("beat"), name, &at);
+          s->addAudioClip(track, buf, beat, name, &at);
           if (track < 0) for (auto& r : fRecTracks) if (r.second < 0) r.second = at;  // later takes of the same new track
+          if (first < 0) first = track >= 0 ? track : at;
         }
       fArr->edited(true);
+      recInput.clear(); recTakeName.clear(); recTrim = false; recNewTrack = false;
+      fArr->engine().recordInput.clear();
+      if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(first); }
       fWin.notify(n ? "Recorded " + std::to_string(n) + " take" + (n == 1 ? "" : "s") : "Nothing was recorded" + (err.empty() ? "" : ": " + err), n ? 1 : 2);
     });
     return;
@@ -487,7 +503,7 @@ void FileServices::toggleRecord() {
   if (fRec != RecOff) return;
   // the selected track when it is an audio track, else a new one (made when the take comes in)
   int ti = fArr->selTrack;
-  bool audio = ti >= 0 && ti < (int)s.tracks.size() && !s.tracks[ti].bus;
+  bool audio = !recNewTrack && ti >= 0 && ti < (int)s.tracks.size() && !s.tracks[ti].bus;
   if (audio) for (auto& c : s.tracks[ti].clips) if (c.midi) audio = false;
   if (audio && s.value().get("tracks").at((size_t)ti).find("inst")) audio = false;
   fRecTracks = {{audio ? s.tracks[ti].id : std::string("new"), audio ? ti : -1}};
@@ -496,8 +512,14 @@ void FileServices::toggleRecord() {
   std::error_code ec;
   fs::create_directories(dir, ec);
   fRec = RecStarting;
+  e.recordInput = recInput;
   e.recordStart(tracks, dir, [this](bool ok, std::string res) {
-    if (!ok) { fRec = RecOff; fWin.notify("Recording did not start: " + res.substr(0, 160), 3); return; }
+    if (!ok) {
+      fRec = RecOff; fArr->engine().recordInput.clear(); recInput.clear(); recTakeName.clear(); recTrim = false; recNewTrack = false;
+      fWin.notify("Recording did not start: " + res.substr(0, 160), 3);
+      if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }
+      return;
+    }
     fRec = RecOn;
     if (!fArr->playing()) fArr->play(fArr->cursor());
     fWin.notify("Recording… press R again to stop", 2);

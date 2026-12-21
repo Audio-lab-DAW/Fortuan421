@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP8): the features that needed 421Thalamus first: racks, the Pitch tool, MIDI clock and time code,
 // recording the computer's own sound.
-//   fortuan_native_ngp8_test --out DIR [--song FILE]      (exit 0 = every check passed)
+//   fortuan_native_ngp8_test --out DIR [--song FILE] [--engine]      (exit 0 = every check passed)
+// --engine: also 421Thalamus itself on this machine's sound device (Linux: the null device; the Windows and Mac CI
+// machines have no sound output, so their CI runs without it)
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -23,6 +25,8 @@
 #include "platform/fontmgr.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "files/files.h"
+#include "song/engine.h"
 #include "song/song.h"
 #include "../../engine/core/graph.h"
 
@@ -112,11 +116,17 @@ double pitchOf(const std::vector<float>& x, double sr, double a, double b) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  bool engine = false;
   std::string out = "ngp8-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
     if (a == "--out" && i + 1 < argc) out = argv[++i];
     else if (a == "--song" && i + 1 < argc) songPath = argv[++i];
+    else if (a == "--engine") engine = true;
+  }
+  {
+    int code = 0;
+    if (song::pluginScannerChild(argc, argv, code)) return code;
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::remove_all(out);
@@ -339,8 +349,91 @@ int main(int argc, char** argv) {
     rest::syncPorts().clear();
   }
 
+  // ---- Record computer audio (the test clock's recording: a second of tone per take)
+  {
+    check(R.find("rec.computer") != nullptr, "command rec.computer");
+    const size_t n0 = S->tracks.size();
+    R.run("rec.computer");
+    A->engine().poll();
+    settle(0.2);
+    check(app->fileServices().recording() && A->engine().recordInput == "computer", "rec.computer records from the computer's sound (input \"computer\")");
+    check(R.find("rec.computer")->checked(), "the command shows it is on");
+    A->engine().beat(now);
+    settle(0.5);
+    R.run("rec.computer");
+    for (int i = 0; i < 40 && app->fileServices().recording(); ++i) { A->engine().poll(); settle(0.05); }
+    settle(0.2);
+    const int ct = rest::computerTrack(*S);
+    check(!app->fileServices().recording() && S->tracks.size() == n0 + 1 && ct >= 0 && S->tracks[(size_t)ct].name == "Computer audio",
+          "Stop: a new track \"Computer audio\" holds the take");
+    check(ct >= 0 && !S->tracks[(size_t)ct].clips.empty() && S->tracks[(size_t)ct].clips[0].name.rfind("Computer audio ", 0) == 0,
+          "the clip is named with the time (" + (ct >= 0 && !S->tracks[(size_t)ct].clips.empty() ? S->tracks[(size_t)ct].clips[0].name : std::string()) + ")");
+    int wavs = 0;
+    std::error_code ec;
+    for (auto& e : fs::directory_iterator(out + "/state/Computer recordings", ec)) wavs += e.path().extension() == ".wav" ? 1 : 0;
+    check(wavs == 1, "a WAV of it in the Sample browser folder Computer recordings");
+    check(A->engine().recordInput.empty() && app->fileServices().recInput.empty(), "the next recording uses the normal input again");
+    R.run("rec.computer");
+    A->engine().poll();
+    settle(0.2);
+    check(app->fileServices().recording() && A->selTrack == ct, "the next one records onto the same track");
+    R.run("rec.computer");
+    for (int i = 0; i < 40 && app->fileServices().recording(); ++i) { A->engine().poll(); settle(0.05); }
+    settle(0.2);
+    check(S->tracks.size() == n0 + 1 && S->tracks[(size_t)ct].clips.size() == 2, "a second take on that track");
+  }
+
   const double ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
   app.reset();
+  // ---- 421Thalamus itself (the null device on Linux): the computer's sound as an input, MIDI clock while a song plays
+  if (engine) {
+    song::Song s;
+    std::string err;
+    if (s.open(songPath, err)) {
+      std::string dir = out + "/thal";
+      fs::create_directories(dir);
+      s.writeAudio(dir + "/audio", err);
+      song::useThalamus(argv[0]);
+      auto e = song::makeEngine();
+      bool done = false, ok = false;
+      e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool o, std::string) { done = true; ok = o; });
+      for (int i = 0; i < 600 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+      check(done && ok, "421Thalamus loads the song");
+      std::string ans;
+      e->send("{\"cmd\":\"input\",\"on\":true,\"uid\":\"computer\"}", [&](const std::string& a) { ans = a; });
+      for (int i = 0; i < 200 && ans.empty(); ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+      check(ans.find("\"ok\":true") != std::string::npos && ans.find("Computer audio") != std::string::npos, "421Thalamus opens the computer's sound as its input (" + ans.substr(0, 120) + ")");
+      ans.clear();
+      e->send("{\"cmd\":\"input\",\"on\":false}", [&](const std::string& a) { ans = a; });
+      for (int i = 0; i < 200 && ans.empty(); ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+      e->syncOut(true, true, true, 25);
+      std::vector<song::Engine::SyncMsg> ev;
+      e->play(0);
+      const auto t0 = std::chrono::steady_clock::now();
+      while (std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(1500)) { e->poll(); e->syncDrain(ev); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+      e->stop();
+      std::this_thread::sleep_for(std::chrono::milliseconds(150));
+      e->syncDrain(ev);
+      int clocks = 0, qf = 0, start = 0, stop = 0;
+      std::vector<int64_t> at;
+      for (auto& m : ev) {
+        if (m.bytes.empty()) continue;
+        if (m.bytes[0] == 0xF8) { ++clocks; at.push_back(m.ns); }
+        if (m.bytes[0] == 0xF1) ++qf;
+        if (m.bytes[0] == 0xFA) ++start;
+        if (m.bytes[0] == 0xFC) ++stop;
+      }
+      double mean = 0;
+      if (at.size() > 10) mean = (at.back() - at[5]) / 1e9 / (double)(at.size() - 6);
+      const double want = 60.0 / s.bpm / 24;
+      check(start == 1 && stop == 1, "421Thalamus sends Start with Play and Stop with Stop (" + std::to_string(start) + "/" + std::to_string(stop) + ")");
+      check(clocks > 30 && std::fabs(mean - want) < want * 0.05, "the clock at the song's tempo: " + std::to_string(clocks) + " clocks, every " +
+            std::to_string(mean * 1000).substr(0, 5) + " ms (want " + std::to_string(want * 1000).substr(0, 5) + ")");
+      check(qf > 60, "MIDI Time Code quarter frames (" + std::to_string(qf) + ")");
+      e->syncOut(false, true, false, 25);
+    } else check(false, "the song opens for 421Thalamus (" + err + ")");
+  }
+
   std::printf("%d checks, %d failed, %.1f s\n", gChecks, gFails, ms_ / 1000);
   return gFails ? 1 : 0;
 }

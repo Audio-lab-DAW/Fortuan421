@@ -205,6 +205,7 @@ struct NullTap { std::mutex m; InputStream* in = nullptr; std::vector<float> dl[
 uint32_t defaultInputDevice() { return defaultOutputDevice(); }
 bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     stop();
+    if (device == kComputerAudioDevice) device = defaultOutputDevice();   // task NGP8: the computer's sound = what the output plays
     uint32_t buf = 256; double r = 48000;
     { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(device); if (!d) { err = "no such device"; return false; } buf = d->buffer; r = d->rate; }
     // task CXR (alengine 1.57): AL_NULL_INPUT_RATE=<Hz> makes the input run at another rate than the output (with

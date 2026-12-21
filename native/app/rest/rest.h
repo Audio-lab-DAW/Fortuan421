@@ -85,4 +85,7 @@ std::vector<SyncPort>& syncPorts();
 void syncInput(const std::string& port, const unsigned char* b, int n, double tSec);
 void syncShutdown();  // the clock sender thread stops (AppCore teardown: before the MIDI system and the engine go)
 int syncFollowApply(AppCore& app);   // what the followed device did since the last call, applied (bits of SyncFollow)
+// task NGP8: Record computer audio (rec_computer.cpp)
+int computerTrack(const song::Song& s);   // the track marked for the computer's sound, -1 none
+bool recComputerStart(AppCore& app);      // starts recording what the computer plays (false: no song or already recording)
 }  // namespace fn::rest
