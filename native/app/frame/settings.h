@@ -3,6 +3,7 @@
 // no tab is hand-drawn. Stages that need a setting add a row here and read it with Prefs::get(id).
 #pragma once
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,7 @@ struct SettingTab {
 };
 
 const std::vector<SettingTab>& settingsSchema();
+void addMoreSettings(std::vector<SettingTab>& tabs);  // settings_more.cpp (task NGP): the page's remaining rows
 void defineSettings(Prefs& p);  // registers every default
 const SettingRow* findSetting(const std::string& id);
 // rows matching a search text (label, hint, keywords, tab title), in schema order
@@ -40,6 +42,9 @@ std::vector<std::pair<const SettingTab*, const SettingRow*>> searchSettings(cons
 // `run` executes an Action row's command id.
 ui::View* openSettings(ui::Window& w, Prefs& p, std::function<void(const std::string&)> run = {},
                        const std::string& tab = "", const std::string& search = "");
+// Some rows of the schema by id, as a list view of their own (the Export window shows the Export rows this way)
+std::unique_ptr<ui::View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids,
+                                           std::function<void(const std::string&)> run = {});
 // "What is changed": every setting that differs from its default (text lines, "Tab › Label: value")
 std::vector<std::string> describeChanges(const Prefs& p);
 

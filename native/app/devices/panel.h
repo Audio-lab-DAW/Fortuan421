@@ -21,6 +21,7 @@ struct DeviceHost {
   std::function<void(const std::string& id)> remove;
   std::function<void(const std::string& id)> modulators;  // the Map button: open the device's modulators
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
+  std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
 };
 
 // the picture on the left: draws the family picture; dragging moves the touch pair (x and y), numbers while dragging
@@ -28,11 +29,16 @@ class PictureView : public ui::View {
  public:
   PictureView(const DeviceDef& d, DeviceState& s, float w, float h);
   std::function<void(const std::string& key)> onTouch;
+  // Pro EQ: drag a band's dot (frequency, gain), wheel = its width, double-click empty space adds a bell, Alt-click removes
+  int selBand = -1;
+  std::function<void(int band, bool rebuild)> onBand;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override { invalidate(); }
   std::string describe() const override { return "picture " + fD.type; }
   TouchPair pair() const { return fPair; }
+  const LiveLevels* live = nullptr;  // analysis devices: the track's live levels (owned by the panel)
 
  private:
   const DeviceDef& fD;
@@ -59,6 +65,16 @@ class IconButton : public ui::View {
   bool fDown = false;
 };
 
+// the preset name: click = the preset menu, scroll = step through the presets
+class PresetButton : public ui::Button {
+ public:
+  using ui::Button::Button;
+  std::function<void(int)> onStep;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+ private:
+  float fAcc = 0;
+};
+
 class DevicePanel : public ui::View {
  public:
   DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host);
@@ -67,13 +83,21 @@ class DevicePanel : public ui::View {
   void setState(const DeviceState& s);  // from outside (undo, automation): refreshes every control
   void setValue(const std::string& k, double v);
   void applyPreset(int i);
+  void stepPreset(int d);  // the preset wheel / arrows: next (+1) or previous (-1), wrapping
   void selectTab(int i);
   int tab() const { return fTab; }
+  int band() const { return fBand; }
   int tabCount() const { return (int)fPages.size(); }
   void setFolded(bool f);
   bool folded() const { return fFolded; }
   ui::Dial* dial(const std::string& k) const;
   PictureView* picture() const { return fPic; }
+  // stage 9b: the track's levels for analysis pictures (a meter in the picture + the picture drawn from them);
+  // other families ignore it. Redraws the picture at most 30 times a second.
+  bool wantsLive() const { return fD.family == Family::Analysis; }
+  void setLive(float l, float r, float corr, const std::vector<int8_t>* scope);
+  const LiveLevels& live() const { return fLive; }
+  ui::MeterView* meter() const { return fMeter; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   std::string describe() const override { return "device " + fD.type; }
 
@@ -89,10 +113,24 @@ class DevicePanel : public ui::View {
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
   IconButton* fPower = nullptr;
   PictureView* fPic = nullptr;
+  ui::MeterView* fMeter = nullptr;
+  LiveLevels fLive;
+  double fLiveT = -1;
   std::vector<View*> fPages;
   std::vector<ui::Button*> fTabBtns;
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
+  void buildEq(View* side);
+  void eqBands();  // the band chips + the selected band's controls again
+  void selectBand(int i);
+  void eqLater();
+  void wake(double now) override;
+  bool tick(double now) override;
+  float fFoldFrom = 0;
+  double fFoldT0 = -1;
+  bool fEqDirty = false;
+  View* fEqBox = nullptr;
+  int fBand = 0;
   int fTab = 0;
   bool fFolded = false, fSyncing = false;
 };

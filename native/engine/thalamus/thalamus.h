@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace thal {
 
@@ -29,6 +30,12 @@ void init(const char* argv0);
 // On the Mac the main thread must run the plug-in windows: body runs on a thread and its code ends the process there.
 // Elsewhere body runs here. Without the VST3 SDK it is just body().
 int hostMain(const std::function<int()>& body);
+// task NUI13: an app that runs the system's window loop on its own main thread (Fortuan Native) calls this once, on that
+// thread, after init(), instead of hostMain: plug-in windows then open in the app. Never call a typed call or command()
+// on that thread while another thread may be inside one: plug-in calls wait for the main thread (run them on a worker).
+void attachWindows();
+// task NUI13: safe mode (the app started after a crash): no plug-in is loaded from now on (a project's plug-ins are left out).
+void pluginsOff(bool off);
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line
 bool command(const std::string& line);   // one protocol line; false after "quit" (then call shutdown)
 bool pingLine(const std::string& line);  // any thread, never waits on a command: answers a {"cmd":"ping"} line; false if not one
@@ -50,6 +57,13 @@ std::string status();                                      // as {"cmd":"status"
 // gen = the table's generation from the pmap answer. Takes the command lock as the 'pv' command; the audio thread reads lock-free.
 // Returns 1 when posted, 0 for an unknown handle, -1 for a stale or missing table, -2 for a bad value.
 int setParam(uint64_t gen, int handle, double base, double raw = 0, bool hasRaw = false);
+
+// task NGP2: a one-shot sound outside the song (the Sample browser's preview, the spectral editor's Hear): mono when R is
+// empty, at its own rate (the engine resamples), mixed past every meter whether the song plays or not; up to 8 at once.
+// Returns the sound's id (0 = refused). Any thread; never waits on the command lock (the hand-over is lock-free).
+uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain = 0.8f);
+void previewStop();          // every preview fades out
+bool previewPlaying();
 
 struct Position {
     bool playing = false;

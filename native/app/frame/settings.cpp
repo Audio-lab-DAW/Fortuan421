@@ -1,4 +1,5 @@
 #include "frame/settings.h"
+#include "frame/splash.h"
 
 #include <algorithm>
 #include <cmath>
@@ -46,6 +47,7 @@ std::vector<std::string> describeChanges(const Prefs& p) {
   std::vector<std::string> out;
   for (auto& id : p.changedIds()) {
     const SettingRow* r = findSetting(id);
+    if (!r && id.rfind("pianoroll.", 0) == 0) continue;  // the piano roll's own state (stage 10b), not a Settings row
     std::string tab;
     for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) tab = t.title;
     out.push_back(r ? tab + " › " + r->label + ": " + valueText(*r, p.get(id)) : id + ": " + p.get(id).dump());
@@ -214,6 +216,9 @@ class SettingsView : public Box {
       int i = idx++;
       fTabs.push_back(tabs->add<TabItem>(t.title, [this, i] { select(i); }));
     }
+    // task SPN (Ilja 21 Dec 2026): the Settings card under the tabs shows the splash picture and title, like the page's
+    tabs->add<View>()->grow();
+    tabs->add<ArtView>(Art::Splash, 0.5f, 1.f, 6.f)->height(150);  // the bottom stays (title), a little sky is cut
     fScroll = body->add<ScrollView>();
     fScroll->grow();
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
@@ -270,7 +275,28 @@ class SettingsView : public Box {
   int fTab = 0, fObs = 0;
 };
 
+// stage 16: a few rows of the schema in another window (the Export window), kept in step with the stored values
+class SettingsList : public View {
+ public:
+  SettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run) : fPrefs(p) {
+    gap(0);
+    for (auto& id : ids)
+      if (const SettingRow* r = findSetting(id)) fRows.push_back(add<RowView>(*r, fPrefs, run, ""));
+    fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
+  }
+  ~SettingsList() override { fPrefs.unobserve(fObs); }
+
+ private:
+  Prefs& fPrefs;
+  std::vector<RowView*> fRows;
+  int fObs = 0;
+};
+
 }  // namespace
+
+std::unique_ptr<View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run) {
+  return std::make_unique<SettingsList>(p, ids, std::move(run));
+}
 
 View* openSettings(Window& w, Prefs& p, std::function<void(const std::string&)> run, const std::string& tab,
                    const std::string& search) {

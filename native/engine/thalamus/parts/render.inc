@@ -323,6 +323,10 @@ static void render(void*, float** out, int, int frames) {
         PWK.mix(out[0], out[1], frames);   // task PW 5: the click, past the meters and the listening stage (as the web click)
         NPC.mix(out[0], out[1], frames);   // task NP 29: the count-in's clicks, at the same point
     }
+    if (PVW.playing()) {   // task NGP2: previews, past every meter, whether the song plays or not; held at full scale
+        PVW.mix(out[0], out[1], frames, E.rate.load());
+        for (int c = 0; c < 2; c++) for (int i = 0; i < frames; i++) out[c][i] = std::max(-1.f, std::min(1.f, out[c][i]));
+    }
     E.inRender.store(0);
     E.cbOutNs.store(steadyNs(), std::memory_order_relaxed); E.cbInNs.store(0, std::memory_order_relaxed);   // task OVS
 }

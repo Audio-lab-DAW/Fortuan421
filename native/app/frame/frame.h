@@ -21,7 +21,8 @@ namespace fn::frame {
 
 struct FrameInfo {
   std::string version = "0.1.0";
-  std::string release = "";
+  std::string release = "Axolotl";  // the release name (task SPN: shown on the splash, About and the Settings card)
+  std::string product = "";         // the version Fortuan shows (the page's numbering, e.g. 1.789; FN_DAW_VERSION)
   std::string platform = "";   // "mac-arm64" | "mac-x64" | "win-x64" | "linux-x64"
   std::string engine = "421Thalamus";
   std::string build = "";
@@ -75,7 +76,7 @@ class AppFrame {
   ui::Window& fWin;
   Benchmark fBench;
   ui::View* fClock = nullptr;
-  bool fCrashed = false, fSafe = false, fDown = false;
+  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false;
   friend class ClockView;
 };
 

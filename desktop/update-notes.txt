@@ -29,3 +29,7 @@ v1.775 Faster with 421Thalamus playing: no hidden render-ahead or web audio runn
 v1.782 The Pitch Editor's analysis and renders, Audio to MIDI's listening and clip Transpose (Complex) are made by 421Thalamus now, with the same results as before (needs the new app build).
 1.784: Push: the selected track on the lower row glows on and off again (off, dim, medium), stepped by Fortuan since the Push 1 only pulses by itself with MIDI clock.
 1.786: Chord Match on the Push: next-chord hints glow and pad looks breathe or flash again (stepped by Fortuan; the Push 1 only animates itself with MIDI clock).
+1.787: Chord Match: Accent plays its pads at full velocity; Repeat, pad pressure and a sustain pedal work on them.
+1.788: Capture keeps your last 1,000 notes and holds still while you pause; drag chosen notes onto the arrangement; Mix/Input works again after the audio restarts.
+1.789: New Piano instrument: a modelled acoustic piano with 8 piano types, Hammer noise and Key noise sliders, sustain and soft pedal (plays in 421Thalamus).
+1.790: New splash, About window and Settings card: Ilja's axolotl in the water, with Fortuan, 4 : 2 : 1 and the version drawn live where the pictures had them (the native app shows the same).

@@ -152,11 +152,19 @@ std::vector<ui::MenuItem> Registry::menuFor(const std::string& group) const {
 }
 
 void Registry::install(Window& w) {
+  std::vector<Shortcut> list;
   for (auto& c : fCmds) {
     if (c.key == Key::Unknown) continue;
     std::string id = c.id;
-    w.addShortcut({c.key, c.mods, [this, id] { run(id); }, c.title});
+    list.push_back({c.key, c.mods, [this, id] { run(id); }, c.title, "cmd"});
   }
+  w.replaceShortcuts("cmd", std::move(list));  // again after a change: no stale or doubled keys
+}
+
+bool Registry::remove(const std::string& id) {
+  for (auto it = fCmds.begin(); it != fCmds.end(); ++it)
+    if (it->id == id) { fCmds.erase(it); return true; }
+  return false;
 }
 
 std::vector<std::string> Registry::conflicts() const {

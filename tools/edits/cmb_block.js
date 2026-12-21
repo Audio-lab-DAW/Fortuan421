@@ -232,12 +232,17 @@ function cmbSave(){saveUIq()}
 function cmbOrder(){const n=cmbCfg().ps.length,N=cmbCount(),a=[],b=[];for(let i=0;i<N;i++){if(cmbMeta(i).pin)a.push(i);else if(i<n)b.push(i)}
   const O=a.concat(b);if(N>n){while(O.length%8)O.push(null);for(let i=n;i<N;i++)O.push(i)}return O}
 /* is the chord grid on the pads of this Push now (Note view; Scales, Session, the browser, the Mixer and the arpeggiator page keep their pads) */
-function cmbAct(d){if(!cmbEn()||!d||!d.p1||!cmbCfg().on)return false;const st=d.p1;try{if(ctlOff(d)||ML.on||st.scales||st.ses||st.br||st.pmxA)return false;if(typeof prpShown==='function'&&prpShown(d))return false}catch(e){return false}return true}
+function cmbAct(d){if(!cmbEn()||!d||!d.p1||!cmbCfg().on)return false;const st=d.p1;try{if(ctlOff(d)||ML.on||st.scales||st.ses||st.br||st.pmxA)return false}catch(e){return false}return true}/* task CMA: Repeat's page only takes the display and knobs, the pads stay Chord Match */
+const cmbRpg=d=>{try{return typeof prpShown==='function'&&prpShown(d)}catch(e){return false}};
 /* the chord sets page (hold Note) */
 const cmbBrOn=d=>!!(d&&CMB.br.get(d)&&CMB.br.get(d).open);
 /* the tracks: the chosen one, else the armed or selected instrument tracks (like the pads) */
 function cmbTr(k){const c=cmbCfg(),id=k==='c'?c.ct:c.mt,t=id&&S.tracks.find(x=>x.id===id&&x.kind==='inst');return t?[t]:p1Track()}
-function cmbVoice(key,m,v,ts){if(LIVE.has(key)||!ts.length||m<0||m>127)return;const hs=ts.map(t=>({t,h:voiceOn(t,m-24,v)})),b=play.on&&!play.counting?curDisp():null;LIVE.set(key,{p:m-24,v,hs,b});try{flashArm()}catch(e){}}
+/* task CMA (Ilja, 21 Dec): with Repeat on, Chord Match's notes go to the arpeggiator like the Push's own pads (its noteOff wrapper releases them) */
+function cmbArp(){try{return!!(typeof PRP!=='undefined'&&PRP.on&&PRP.d&&!ctlOff(PRP.d)&&!(typeof pstMode==='function'&&pstMode()==='strum'))}catch(e){return false}}
+/* task CMA: a sustain pedal (any keyboard's CC64) also holds Chord Match's notes */
+{const _n=noteOff;noteOff=function(k){if(typeof SUSDN!=='undefined'&&SUSDN&&typeof k==='string'&&k.startsWith('cmb:')&&LIVE.has(k)){SUSQ.add(k);return}return _n.apply(this,arguments)}}
+function cmbVoice(key,m,v,ts){if(LIVE.has(key)||!ts.length||m<0||m>127)return;if(cmbArp()){CMB.arpN=(CMB.arpN|0)+1;prpHold(key,m-24,v,ts,false);return}const hs=ts.map(t=>({t,h:voiceOn(t,m-24,v)})),b=play.on&&!play.counting?curDisp():null;LIVE.set(key,{p:m-24,v,hs,b});try{flashArm()}catch(e){}}
 /* plays notes now or spread in time (strum): one timeout per note, a token stops the ones not played yet */
 function cmbSpread(keys,ns,v,ts,ms,tok){ns.forEach((m,j)=>{if(!ms||!j)cmbVoice(keys[j],m,v,ts);else setTimeout(()=>{if(!tok.dead)cmbVoice(keys[j],m,v,ts)},j*ms)})}
 /* a chord's notes (pad numbers, as the Push uses: MIDI): root in its octave, the inversion moves the lowest notes up an octave; Auto
@@ -492,6 +497,12 @@ function cmbMsg(d,a,_m,self){const st=d.p1,s=a[0],c=s&0xf0;if(!cmbEn()||!st||s>=
     if(c===0xB0&&(a[1]===P1.CC.oct_dn||a[1]===P1.CC.oct_up)){if(a[2]>0){const b=CMB.br.get(d);b.off=(b.off|0)+(a[1]===P1.CC.oct_dn?1:-1);if(cmbBrG())cmbBrRows(d);else cmbBrO(d);try{d.p1.led.clear()}catch(e){}cmbRefresh(d)}return}
     return _m.apply(self,[d,a])}
   if(!cmbAct(d)){cmbMelAll(st);return _m.apply(self,[d,a])}
+  /* task CMA: Accent = every chord and note pad at full velocity (the Push's own Accent code sits under this one, so it never saw these pads) */
+  if(c===0x90&&a[2]>0&&a[1]>=36&&a[1]<=99&&st.accent&&!P1.accNow){P1.accNow=true;try{return cmbMsg(d,a,_m,self)}finally{P1.accNow=false}}
+  /* task CMA: pad pressure moves the Pressure modulator of the track the pressed pad plays (Push's Pressure choice Off = ignored) */
+  if(c===0xA0&&a[1]>=36&&a[1]<=99){let o=null;try{o=p1S()}catch(e){}if((o&&o.at==='off')||typeof przFeed!=='function')return;const n=a[1],e=st.cmbM&&st.cmbM.get(n);let k=e&&e.ks[0];
+    if(!k){const x=(n-36)%8,y=(n-36)>>3;if(y>=8-cmbRows()&&CMB.snd&&CMB.snd.i===(7-y)*8+x)k=CMB.snd.keys[0]}if(k)try{przFeed('pad'+n,k,a[2]/127)}catch(er){}return}
+  if((c===0x80||(c===0x90&&a[2]===0))&&a[1]>=36&&a[1]<=99&&typeof przDrop==='function')try{przDrop('pad'+a[1])}catch(e){}
   if((c===0x90||c===0x80)&&a[1]>=36&&a[1]<=99){const n=a[1],x=(n-36)%8,y=(n-36)>>3,on=c===0x90&&a[2]>0,o=p1S(),M=st.cmbM||(st.cmbM=new Map()),R=cmbRows();
     if(y>=8-R){const i=(7-y)*8+x,b=p1b(d);if(on){if(b.del){b.delUsed=true;cmbOwn().ch[i]=null;if(CMB.cur===i)CMB.cur=-1;cmbSave();toast('Chord '+(i+1)+' cleared');cmbRefresh(d);return}
         CMB.sel=i;if(b.shift){if(cmbStore(i)){CMB.cur=i}cmbRefresh(d);return}
@@ -501,8 +512,7 @@ function cmbMsg(d,a,_m,self){const st=d.p1,s=a[0],c=s&0xf0;if(!cmbEn()||!st||s>=
       if(p.ns){const ks=p.ns.map((m,j)=>'cmb:m:'+n+'#'+j),tok={dead:false};cmbSpread(ks,p.ns,v,ts,Math.max(5,Math.min(250,+cmbSt().ms||40)),tok);M.set(n,{ks,m:p.m,tok})}
       else{const k='cmb:m:'+n;cmbVoice(k,p.m,v,ts);M.set(n,{ks:[k],m:p.m})}}
     else{const e=M.get(n);if(e){M.delete(n);cmbMelOff(e)}}cmbPads(d);return}
-  if(c===0xA0)return;/* pad pressure follows the Push's own grid, not the strip's notes */
-  if(c===0xB0&&P1.ENC.includes(a[1])&&CMB.hold.get(d)!=null){cmbEnc(d,P1.ENC.indexOf(a[1]),a[2]);return}
+  if(c===0xB0&&P1.ENC.includes(a[1])&&CMB.hold.get(d)!=null&&!cmbRpg(d)){cmbEnc(d,P1.ENC.indexOf(a[1]),a[2]);return}
   return _m.apply(self,[d,a])}
 /* put on last (after every Push block), so the chords see the pads first and paint over the note grid */
 setTimeout(()=>{try{const pf=CTL.profs.find(p=>p.id==='push1');if(!pf)return;const _m=pf.msg,_y=pf.bye,_dt=pf.detach;
@@ -510,7 +520,7 @@ setTimeout(()=>{try{const pf=CTL.profs.find(p=>p.id==='push1');if(!pf)return;con
   const gone=function(d){try{CMB.hold.delete(d);CMB.br.delete(d);if(d&&d.p1)cmbMelAll(d.p1);cmbStop()}catch(e){}};
   if(typeof _y==='function')pf.bye=function(d){gone(d);return _y.apply(this,arguments)};if(typeof _dt==='function')pf.detach=function(d){gone(d);return _dt.apply(this,arguments)};
   const _p=p1Pads;p1Pads=function(d){if((cmbAct(d)||cmbBrOn(d))&&!(typeof PBR!=='undefined'&&PBR.fl&&PBR.fl.has(d)))return cmbPads(d);if(d&&d.p1&&d.p1.cmbAn&&d.p1.cmbAn.size)d.p1.cmbAn.clear();return _p.apply(this,arguments)};
-  const _l=p1Line;p1Line=function(d,i,txt){if(cmbAct(d)||cmbBrOn(d))try{txt=cmbLine(d,i,txt)}catch(e){}return _l.call(this,d,i,txt)};
+  const _l=p1Line;p1Line=function(d,i,txt){if((cmbAct(d)&&!cmbRpg(d))||cmbBrOn(d))try{txt=cmbLine(d,i,txt)}catch(e){}return _l.call(this,d,i,txt)};
   /* the Note button's release must reach us: drop the guard's echo entry for it (the trap task PHM 3 found) */
   try{const _g=ctlGuard;ctlGuard=function(d,a){try{if(d&&d.p1&&a&&a.length===3&&(a[0]&0xf0)===0xB0&&a[1]===P1.CC.note&&CTL.echo)CTL.echo.delete(ctlEK(a))}catch(e){}return _g.apply(this,arguments)}}catch(e){}
  }catch(e){console.error('Fortuan chord memory',e)}},0);

@@ -1,0 +1,263 @@
+// Fortuan Native (task NUI stage 10): the piano roll. Docked under the arrangement (the page's window host): double-click
+// a MIDI clip, its menu's "Open in piano roll", or P with a MIDI clip selected. One owner for MIDI editing:
+//   PianoRoll   state (the open clip, its notes as a working copy, selection, tool, snap, scale, quantize settings) and
+//               the top bar (tools with their own right-click menus, Snap, Quantize, Key/scale, velocity lane, note sound,
+//               keyboard piano with scale lock and chords).
+//   PrCanvas    keys, ruler, grid, flat notes, velocity lane, the quantize preview ghosts; every pointer gesture.
+//   QuantizeWindow (quantize_window.cpp) the compact Quantize window: grid, feel, preview, Back to played.
+// Drawing follows docs/perf/cpu-rules.md: no timer; the canvas redraws on edits, only a thin playhead strip while playing.
+// A drag edits the working copy; the song gets one undo step on release (Song::setClipNotes).
+#pragma once
+#include <set>
+#include <string>
+#include <vector>
+
+#include "core/ui/widgets.h"
+#include "pianoroll/extras.h"
+#include "pianoroll/note_ops.h"
+
+namespace fn::ui {
+
+class ArrangeScreen;
+class PrCanvas;
+class StepGrid;
+
+class PianoRoll : public View {
+ public:
+  explicit PianoRoll(ArrangeScreen* s);
+  // ---- host
+  bool openClip(const std::string& clipId);  // false: not a MIDI clip
+  void close();
+  bool isOpen() const { return !clipId.empty() && !hidden(); }
+  void songChanged();                        // the song changed elsewhere (undo, arrangement edits): reload the notes
+  void playheadTo(double songBeat);
+  ArrangeScreen* screen() const { return fS; }
+
+  // ---- what is open
+  std::string clipId, trackId;
+  int track = -1;
+  double clipStart = 0, clipLen = 4, clipOff = 0;
+  SkColor color = 0xff7a8bff;
+  std::vector<pr::Note> notes;   // working copy (clip beats as stored)
+  std::vector<char> sel;         // parallel to notes
+  std::vector<pr::Note> ghost;   // the quantize preview (dashed), empty = none
+  std::vector<int> selected() const;
+  int selCount() const;
+  void selectAll(bool on = true);
+  void selectIdx(const std::vector<int>& ix, bool add);
+  // writes the working copy into the song (one undo step), keeps the selection
+  void commit(const char* label);
+  void loadNotes();  // from the song (keeps the selection when the count is the same)
+
+  // ---- tools and settings
+  enum class Tool { Select, Draw, Paint, Velocity, Erase, Slice, Mute, Hand };
+  Tool tool = Tool::Select;
+  void setTool(Tool t);
+  static const char* toolName(Tool t);
+  double snap = 0.25;            // beats; 0 = off
+  double drawLen = 0;            // new note length; 0 = the last note's length or the grid
+  double lastLen = 0.25;
+  int root = 0;                  // key: C
+  int scale = 0;                 // index in pr::scales() (0 = chromatic: no marks)
+  bool velLane = true, noteSound = true, keysOn = false, chords = false, scaleLock = false;
+  int octave = 5;                // keyboard piano: the Z/X octave (C5 = 60)
+  bool sliceSelect = true;       // Slice: select the right-hand pieces afterwards
+  pr::QOpts q;
+  double snapStep() const { return snap > 0 ? snap : 1 / 16.0; }
+  double snapB(double b, bool free) const;
+
+  // ---- commands (menus, keys, tests)
+  void quantize(bool preview = false);      // preview only fills `ghost`
+  void backToPlayed();
+  void deleteSel();
+  void duplicateSel();
+  void copySel(bool cut);
+  void paste();
+  void transposeSel(int semis);
+  void nudgeSel(double beats);
+  void velocity(pr::Vel how, double v = 0.8);
+  void length(pr::Len how);
+  void muteSel();
+  void openQuantize();
+  void notesMenu(SkPoint at);
+  void toolMenu(Tool t, SkPoint at);
+  void keyMenu(SkPoint at);
+  void preview(int pitch, float vel, bool on);  // the note sound (keys at the left always sound)
+  int quantizeStrums = 0;
+  // ghost notes: other tracks' notes drawn faintly behind (picked in the Ghosts menu, track ids)
+  std::set<std::string> ghostTracks;
+  void ghostMenu(SkPoint at);
+  // slide (glide) and pressure: the page's n.nex {ps:[[t,semitones]], pp:[[t,0..1]]}; t = 0..1 along the note
+  void setSlide(const std::vector<int>& which, double semis);
+  void clearExpr(const std::vector<int>& which);
+  // Link: the piano roll's time follows the arrangement's zoom and scroll (notes line up with the clips above)
+  bool link = false;
+  void syncFromArrange();   // the arrangement moved
+  void pushToArrange();     // the piano roll zoomed / scrolled in time
+  // Capture (the page's Capture button, capture-button.md): every note played on the keyboard piano (and, from stage
+  // 12, a MIDI controller) is remembered; Capture turns the last phrase into a new MIDI clip on this track.
+  void notePlayed(int pitch, float vel, bool on);  // feed for any live note source
+  struct Played { double t = 0, beat = -1, len = 0; int p = 60; float v = 0.8f; bool open = true; };
+  std::vector<Played> played;
+  double capGap = 4;            // a phrase ends after this many seconds of silence
+  int capQuant = 0;             // 0 = keep my timing, else 1/capQuant notes
+  bool capWherePlayed = true;   // where I played it (when the song was running) or at the playhead
+  std::string capture();        // the new clip's id ("" = nothing played)
+  void captureMenu(SkPoint at);
+  // Export MIDI: the clip ("" = the whole song) as a .mid beside the song; returns the path ("" = nothing written)
+  std::string exportMidi(bool wholeSong);
+  // the keyboard piano (QWERTY): which pitches each held key sounds
+  bool key(const KeyEvent& e) override;
+  bool keyUp(const KeyEvent& e) override;
+  bool canFocus() const override { return true; }
+  std::vector<int> heldPitches() const;
+  // the chord lane (S.chords, song beats) shown above the notes, and Chord Match on the keyboard piano
+  std::vector<song::Song::LaneChord> lane;
+  void chordMenu(SkPoint at, double songBeat);
+  int chordsFromClip();                 // fills the lane under this clip from its notes; returns how many chords
+  int fitToLane();                      // selected notes (all when none) onto the lane's chord tones
+  bool chordMatch = false;              // A S D F G H J K play the set's chords, W E T Y U O P easy notes over the last one
+  int chordSet = 0, cmLast = 0;
+  double songOff() const { return clipStart - clipOff; }
+
+  // ---- stage 10b
+  // Quantize to another track's hits: the tracks that have notes (id, name), and q.base / q.hits filled before quantizing
+  std::vector<std::pair<std::string, std::string>> hitTracks() const;
+  void prepareQuantize();
+  // pressure curves (n.nex pp): the Velocity tool's Alt-drag across a note draws them; v per 1/32 of the note
+  void setPressure(int idx, const std::vector<double>& v);
+  std::vector<double> pressureOf(int idx) const;  // 33 samples (t = i/32), 1 where none
+  // editing inside the zoomed clip (the page's PIC design A): the same piano roll floats over the clip, keys just left of
+  // it, its time locked to the arrangement so the notes line up with the other clips; Window / In clip switch hosts
+  bool inClip = false;
+  void setHost(bool clip);
+  void place();             // in clip: follow the clip's box (the arrangement scrolled, zoomed or the clip moved)
+  SkRect clipBox() const;   // the open clip's box in the arrangement screen's space (empty when not visible)
+  // step sequencer clips (c.steps): the open clip shows the step grid instead of the notes
+  bool stepClip = false;
+  pr::Steps steps;
+  void stepsChanged(const char* label);    // writes the pattern and its notes as one undo step
+  void stepsToNormal();                    // keeps the notes, drops the pattern
+  StepGrid* stepGrid() const { return fSteps; }
+  // the chord lane changed (here, in the arrangement's chord row): follow tracks rebuild
+  void chordLaneChanged();
+  int followAll(bool force = false);       // rebuilds every follow track's clip; returns how many were written
+  // the piano roll's settings (Prefs "pianoroll.state"): tools, snap, key, quantize, capture, host...
+  std::string settingsJson() const;
+  void applySettings(const std::string& json);
+  std::function<void(const std::string&)> onSettings;
+  void settingsChanged() { if (onSettings) onSettings(settingsJson()); }
+  // the arrangement's track / clip menu entries this stage adds (step clips, follow, takes)
+  void trackMenuMore(int track, std::vector<MenuItem>& items);
+  void clipMenuMore(const std::string& clipId, std::vector<MenuItem>& items);
+
+  PrCanvas* canvas() const { return fCanvas; }
+  Button* toolButton(Tool t) const { return fToolBtn[(int)t]; }
+  Button* quantizeButton() const { return fQBtn; }
+  View* quantizeWindow() const { return fQWin; }
+  void quantizeWindowClosed() { fQWin = nullptr; ghost.clear(); }
+  void refreshBar();
+  struct Stats { int commits = 0, loads = 0, previews = 0; } stats;
+
+ private:
+  ArrangeScreen* fS;
+  PrCanvas* fCanvas = nullptr;
+  Label* fName = nullptr;
+  Button* fToolBtn[8] = {};
+  Button *fLinkBtn = nullptr, *fCapBtn = nullptr, *fGhostBtn = nullptr, *fSnapBtn = nullptr, *fQBtn = nullptr, *fKeyBtn = nullptr, *fVelBtn = nullptr, *fSndBtn = nullptr, *fKeysBtn = nullptr;
+  View* fQWin = nullptr;
+  Button* fHostBtn = nullptr;
+  View* fBar = nullptr;
+  StepGrid* fSteps = nullptr;
+  bool fCommitting = false;
+  std::vector<pr::Note> fClip;   // clipboard
+  std::vector<std::pair<Key, std::vector<int>>> fHeld;
+};
+
+class PrCanvas : public View {
+ public:
+  explicit PrCanvas(PianoRoll* r) : fR(r) { grow(); clips = true; outset = 0; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  void paintOver(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  bool canFocus() const override { return true; }
+  void fit();                       // the whole clip in view, notes centred
+  void playheadTo(double clipBeat);
+
+  // geometry (local points)
+  static constexpr float KEYW = 54, RUL0 = 18, RUL = 34;  // ruler 0..RUL0, chord lane RUL0..RUL
+  float rowH = 12, velH = 64;
+  double x0 = 0, ppb = 40;          // clip beat at the grid's left edge, points per beat
+  float y0 = 0;                     // vertical scroll (points from pitch 127's top)
+  float xOf(double b) const { return KEYW + float((b - x0) * ppb); }
+  double beatAt(float x) const { return x0 + (x - KEYW) / ppb; }
+  float yOf(int p) const { return RUL + (127 - p) * rowH - y0; }
+  int pitchAt(float y) const { return std::clamp(127 - (int)std::floor((y - RUL + y0) / rowH), 0, 127); }
+  float gridBottom() const { return bounds().height() - (fR->velLane ? velH : 0); }
+  SkRect noteRect(const pr::Note& n) const;
+  int noteAt(SkPoint p) const;      // topmost note under p, -1 = none
+  int pressedKey = -1;
+  bool needFit = false;             // fit on the next paint (the size is known only after layout)
+  int notesDrawn = 0, ghostsDrawn = 0, chordsDrawn = 0, paints = 0;
+
+ private:
+  void drawKeys(SkCanvas* c, const Ctx& x, float gb);
+  void drawVel(SkCanvas* c, const Ctx& x);
+  void drawChords(SkCanvas* c, const Ctx& x);
+  std::vector<int> fChordHeld;
+  PianoRoll* fR;
+  enum class G { None, Press, Slide, Move, ResizeR, ResizeL, Box, Draw, Paint, Erase, Vel, VelLane, Pan, Key } fG = G::None;
+  SkPoint fP0{0, 0};
+  double fB0 = 0;
+  int fPitch0 = 0, fIdx = -1, fLastPitch = -1;
+  bool fMoved = false, fCopy = false, fRight = false;
+  std::vector<pr::Note> fBase;
+  std::vector<char> fSel0;
+  SkRect fBox = SkRect::MakeEmpty();
+  float fPlayX = -1;
+  double fPaintEnd = -1;
+  std::vector<double> fPress;  // the pressure being drawn (33 samples)
+  float fPressT = -1, fPressV = 0;
+};
+
+// the step grid of a step sequencer clip (the page's FTSQ editor): rows x steps, click to set / clear, drag a step up or
+// down for its level, right-click a step for accent, slide, chance and ratchet
+class StepGrid : public View {
+ public:
+  explicit StepGrid(PianoRoll* r);
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  void sync();
+  static constexpr float LW = 112, RH = 22, TOP = 34;
+  SkRect cellRect(int row, int step) const;
+  bool cellAt(SkPoint p, int& row, int& step) const;
+  int playStep = -1;
+
+ private:
+  PianoRoll* fR;
+  int fRow = -1, fStep = -1;
+  float fY0 = 0;
+  double fLv0 = 0;
+  bool fMoved = false, fAdded = false;
+  std::vector<Button*> fN, fRes;
+};
+
+// the arrangement's chord lane row (S.chords, under the ruler): chord names on the song's time; right-click to add,
+// change or remove chords; a click plays the chord on the selected track
+class ArrChordRow : public View {
+ public:
+  explicit ArrChordRow(ArrangeScreen* s) : fS(s) { height(22); clips = true; outset = 0; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  int chordsDrawn = 0;
+
+ private:
+  ArrangeScreen* fS;
+  std::vector<int> fHeld;
+};
+
+// the compact Quantize window (a non-modal layer); returns the layer
+View* openQuantizeWindow(PianoRoll* r, SkPoint at);
+
+}  // namespace fn::ui

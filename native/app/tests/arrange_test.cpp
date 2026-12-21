@@ -12,11 +12,14 @@
 
 #include "core/app_core.h"
 #include "json.h"
+#include "arrange/auto_editor.h"
+#include "song/shape.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "devices/dock.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -110,6 +113,34 @@ int main(int argc, char** argv) {
   const int pics = A->timeline()->picturesBuilt;
   check(pics > 20, "each clip's notes are recorded once (" + std::to_string(pics) + " pictures)");
   double msFull = fullMs(5);
+
+  // stage 9: the devices dock under the arrangement shows a track's devices; a dial goes into the song after the hand rests
+  {
+    dev::DevicesDock* D = app.devicesDock();
+    check(D && !D->hidden() && D->chain()->panels().size() > 0, "devices: the dock shows the devices of a track (" +
+          std::to_string(D ? D->chain()->panels().size() : 0) + " on " + (D ? D->trackId() : std::string("?")) + ")");
+    if (D && !D->chain()->panels().empty()) {
+      dev::DevicePanel* P = D->chain()->panels()[0];
+      std::string k;
+      for (auto& q : P->def().params) if (P->dial(q.k)) { k = q.k; break; }
+      uint64_t loads0 = A->stats.loads, sent0 = A->engine().paramsSent;
+      uint64_t v0 = S->version;
+      if (!k.empty()) {
+        ui::Dial* d = P->dial(k);
+        d->setValue(d->value() > 0.5f ? 0.2f : 0.8f, true);
+      }
+      settle(0.6);
+      check(!k.empty() && S->version != v0 && S->canUndo(), "devices: a dial change becomes one song step (" + k + ")");
+      check(A->engine().paramsSent > sent0 && A->stats.loads == loads0, "devices: the engine gets the value live, without a new scene");
+      shot("arrange-devices");
+      app.key({true, false, Key::D, kShift});
+      settle(0.2);
+      check(D->hidden(), "devices: Shift+D hides the dock");
+      app.key({true, false, Key::D, kShift});
+      settle(0.2);
+      check(!D->hidden(), "devices: Shift+D shows it again");
+    }
+  }
 
   // idle: nothing changes, nothing is drawn
   settle(0.5);
@@ -330,17 +361,17 @@ int main(int argc, char** argv) {
   app.key({true, false, Key::Right, 0});
   check(clipOf(pid)->start > 0.2, "Right nudges the selected clip later (" + std::to_string(clipOf(pid)->start) + ")");
   app.key({true, false, Key::Z, kPrimary});
-  // fades on an audio clip: drag the fade-in dot (this .audiolab has no recordings: an audio track is added for the test)
+  // fades on an audio clip: drag the fade-in dot (on an audio track the test adds: the .audiolab has no recordings)
   {
     fm::Tx t = S->store().begin("Add audio track");
     fm::Value tr, cl;
     std::string err;
-    fm::json::read(R"({"id":"awoh6ich","kind":"audio","name":"Vocals","color":"#e07a5f","clips":[{"id":"aud1","name":"Vocal","start":0,"len":16,"off":0,"dur":20,"buf":"b1"}]})", tr, err);
+    fm::json::read(R"({"id":"tstaud01","kind":"audio","name":"Vocals","color":"#e07a5f","clips":[{"id":"aud1","name":"Vocal","start":0,"len":16,"off":0,"dur":20,"buf":"b1"}]})", tr, err);
     t.insert({fm::Seg::key(fm::key("tracks"))}, (uint32_t)S->tracks.size(), tr);
     t.commit();
     A->edited();
   }
-  int voc = S->trackIndex("awoh6ich");
+  int voc = S->trackIndex("tstaud01");
   check(voc >= 0 && !S->tracks[voc].clips[0].midi, "the test's audio track is there");
   A->view().y0 = std::max(0.f, A->rowTop(voc) - 100);
   A->viewChanged();
@@ -425,6 +456,152 @@ int main(int argc, char** argv) {
   SkRect rw = A->ruler()->winRect();
   drag(rw.left() + 16 * 8, rw.top() + 21, rw.left() + 48 * 8 + 2, rw.top() + 21);
   check(S->loopOn && std::fabs(S->loopA - 16) < 1e-9 && std::fabs(S->loopB - 48) < 0.3, "dragging in the loop strip draws the loop (" + std::to_string(S->loopA) + ".." + std::to_string(S->loopB) + ")");
+  // ================================================================ stage 7b: shapes, editor, Touch/Latch, warp modes, clip bar
+  {
+    A->view().x0 = 0;
+    A->view().y0 = A->rowTop(pad) - 120;
+    A->viewChanged();
+    frame();
+    const std::string pv = "t:" + S->tracks[pad].id + ":vol";
+    std::vector<song::Pt> two(2);
+    two[0].b = 0; two[0].v = 1; two[1].b = 32; two[1].v = 0;
+    S->setPoints(pad, lane, "", two, false, "test");
+    A->autoChanged();
+    frame();
+    int li = 0;
+    for (size_t i = 0; i < S->tracks[pad].lanes.size(); ++i) if (S->tracks[pad].lanes[i].key == lane) li = (int)i;
+    float ltop = tw.top() + A->laneTop(pad, li) - A->view().y0, lh = A->view().laneH;
+    float mx = tw.left() + float((16 - A->view().x0) * A->view().ppb), my = ltop + 4 + 0.5f * (lh - 8);
+    drag(mx, my, mx, my + 30, 0, kPrimary);
+    const auto& bp = S->pauto.at(pv);
+    check(bp.size() == 2 && bp[0].c < -0.2 && std::fabs(song::ptsAt(bp, 16, 0) - 0.5) > 0.05, "Cmd-dragging a line bends it (c " + std::to_string(bp.empty() ? 0 : bp[0].c) + ")");
+    std::vector<song::Pt> sh = S->pauto.at(pv);
+    sh[0].s = "st";
+    sh[0].c = 0;
+    S->setPoints(pad, lane, "", sh, false, "Shape");
+    A->autoChanged();
+    std::string al = S->autoListJson();
+    size_t dotsSent = 0;
+    { size_t k = al.find("\"k\":\"vol\",\"pts\":["), e = al.find(']', k); for (size_t i = k; i < e; ++i) dotsSent += al[i] == ','; }
+    check(S->pauto.at(pv)[0].s == "st" && dotsSent / 3 > 6, "a Stairs line goes to 421Thalamus baked into plain dots (" + std::to_string(dotsSent / 3 + 1) + ")");
+    {
+      std::string e2;
+      std::string to = out + "/shape.421";
+      S->save(to, e2);
+      song::Song back;
+      back.open(to, e2);
+      auto it = back.pauto.find(pv);
+      check(it != back.pauto.end() && !it->second.empty() && it->second[0].s == "st", "the shape is kept in the file (the page's s field)");
+      S->path = "";
+    }
+    // right-click on the line opens its shape menu (a menu layer)
+    frame();
+    press(mx, ltop + 4 + float(1 - song::ptsAt(S->pauto.at(pv), 16, 0)) * (lh - 8), 1);
+    release(mx, my, 1);
+    shot("edit-shape-menu");
+    app.key({true, false, Key::Escape, 0});
+    frame();
+    // the Automation editor: Sine x4, Apply = one undo step; Flip then Cancel leaves the lane as it was
+    A->openAutoEditor(pad, li, "");
+    frame();
+    check(A->autoEd != nullptr, "the Automation editor opens");
+    if (A->autoEd) {
+      A->autoEd->r0 = 0; A->autoEd->r1 = 32;
+      A->autoEd->gen = "sine";
+      A->autoEd->cycles = 4;
+      A->autoEd->apply();
+      frame();
+      shot("edit-auto-editor");
+      const auto& q = S->pauto.at(pv);
+      check(q.size() >= 9 && q[0].s == "sc", "Sine x4 writes the lane live (" + std::to_string(q.size()) + " dots)");
+      A->autoEd->finish(true);
+      frame();
+    }
+    check(A->autoEd == nullptr && S->pauto.at(pv).size() >= 9, "Apply keeps it and closes");
+    std::vector<song::Pt> kept = S->pauto.at(pv);
+    A->openAutoEditor(pad, li, "");
+    if (A->autoEd) { A->autoEd->flip = true; A->autoEd->apply(); A->autoEd->finish(false); }
+    frame();
+    bool same = S->pauto.at(pv).size() == kept.size();
+    for (size_t i = 0; same && i < kept.size(); ++i) same = std::fabs(S->pauto.at(pv)[i].v - kept[i].v) < 1e-9;
+    check(same, "Cancel puts the lane back");
+    A->undo();
+    check(S->pauto.at(pv).size() == 2, "one undo takes the editor's work away");
+    // Touch: hold the Pad's pan while playing; the lane is written, then glides back
+    S->setLoop(false, 0, 0);
+    A->edited(false);
+    A->setAutoRec(fn::ui::ArrangeScreen::AutoRec::Touch);
+    check(A->recButton()->on(), "the Auto button shows Touch");
+    A->locate(40);
+    A->play(40);
+    frame();
+    A->touchParam(pad, "pan", 0.9, 0);
+    for (int i = 0; i < 30; ++i) frame();
+    A->touchParam(pad, "pan", 0.2, 1);
+    for (int i = 0; i < 30; ++i) frame();
+    A->touchParam(pad, "pan", 0.2, 2);
+    for (int i = 0; i < 10; ++i) frame();
+    A->stop();
+    frame();
+    const std::string pp = "t:" + S->tracks[pad].id + ":pan";
+    auto tp = S->pauto.find(pp);
+    bool lanePan = false;
+    for (const song::Lane& l : S->tracks[pad].lanes) lanePan = lanePan || l.key == "p:" + pp;
+    check(tp != S->pauto.end() && tp->second.size() >= 3 && lanePan, "Touch writes the held pan into a new lane (" + std::to_string(tp == S->pauto.end() ? 0 : tp->second.size()) + " dots)");
+    if (tp != S->pauto.end() && !tp->second.empty()) {
+      double v41 = song::ptsAt(tp->second, 40.6, 0), vEnd = song::ptsAt(tp->second, tp->second.back().b, 0);
+      check(std::fabs(v41 - 0.9) < 0.02 && std::fabs(vEnd - 0.2) < 0.02, "the lane holds 0.9, then 0.2 (" + std::to_string(v41) + ", " + std::to_string(vEnd) + ")");
+    }
+    check(S->autoListJson().find("\"k\":\"pan\"") != std::string::npos && !A->recording(), "the recorded pan goes to the engine; recording ended on release");
+    // Latch with the header's pan arc (real pointer): writing goes on after release until Stop
+    A->setAutoRec(fn::ui::ArrangeScreen::AutoRec::Latch);
+    A->locate(56);
+    A->play(56);
+    frame();
+    SkRect hwp = A->headers()->winRect(), pr = A->headers()->panRect(pad);
+    press(hwp.left() + pr.centerX(), hwp.top() + pr.centerY());
+    for (int i = 1; i <= 10; ++i) { app.pointer({PointerEvent::Move, hwp.left() + pr.centerX(), hwp.top() + pr.centerY() - i * 3.f, 0, 1, 0}); frame(); }
+    release(hwp.left() + pr.centerX(), hwp.top() + pr.centerY() - 30);
+    check(A->recording(), "Latch keeps writing after the knob is let go");
+    for (int i = 0; i < 40; ++i) frame();
+    double endB = A->beatNow();
+    A->stop();
+    frame();
+    tp = S->pauto.find(pp);
+    check(!A->recording() && tp != S->pauto.end() && tp->second.back().b > endB - 0.5 && song::ptsAt(tp->second, endB - 0.3, 0) > 0.7,
+          "Stop ends Latch; the lane holds the knob's last value to there (" + std::to_string(tp == S->pauto.end() ? 0 : tp->second.back().b) + ")");
+    A->setAutoRec(fn::ui::ArrangeScreen::AutoRec::Off);
+    // Read mode: moving an automated knob turns its automation off
+    SkRect pr2 = A->headers()->panRect(pad);
+    drag(hwp.left() + pr2.centerX(), hwp.top() + pr2.centerY(), hwp.left() + pr2.centerX(), hwp.top() + pr2.centerY() + 20);
+    check(S->value().get("pautoOff").get(pp).isBool() && S->tracks[pad].pan < -0.05, "in Read, dragging an automated pan turns its lane off and sets the pan");
+    // warp modes + the audio clip edit bar
+    A->view().y0 = std::max(0.f, A->rowTop(voc) - 100);
+    A->viewChanged();
+    A->select({vid}, false);
+    frame();
+    check(!A->clipBar()->hidden() && A->clipBar()->clipId() == vid, "selecting one audio clip shows the clip edit bar");
+    A->clipBar()->fGain->setValue(-6, true);
+    check(std::fabs(clipOf(vid)->gain + 6) < 1e-9, "the bar's Gain sets the clip gain");
+    A->clipBar()->fFo->setValue(2, true);
+    check(std::fabs(clipOf(vid)->fo - 2) < 1e-9, "the bar's Fade out sets the fade");
+    check(S->setWarpMode(vid, "pitch") && clipOf(vid)->warpMode == "pitch" && clipOf(vid)->warpOn, "a warp mode can be picked (Re-Pitch)");
+    A->edited();
+    frame();
+    check(A->clipBar()->fMode->describe() == "Re-Pitch", "the bar shows the mode");
+    shot("edit-clip-bar");
+    A->select({pid}, false);
+    frame();
+    check(A->clipBar()->hidden(), "a MIDI clip hides the bar");
+    // the job line for a clip with real audio: a fake recording entry
+    song::Clip wc = *clipOf(vid);
+    std::string key;
+    std::string wj = S->warpJob(wc, "/tmp", "/tmp/x.raw", key);
+    if (S->audio.count(wc.buf)) check(wj.find("\"kind\":\"warp\",\"mode\":\"pitch\"") != std::string::npos && wj.find("\"pts\":\"0,") != std::string::npos, "the clip's warp job asks 421Thalamus for a Re-Pitch render");
+    else check(wj.empty(), "a clip without decoded audio plays unwarped (no job)");
+    for (int i = 0; i < 30 && A->warpPending() > 0; ++i) settle(0.1);
+    check(A->warpPending() == 0, "no render is left waiting (the test clock renders nothing: the clip plays unwarped)");
+  }
   // save as .421, read it back: the edits are in the file
   A->view().y0 = A->rowTop(pad) - 120;
   {

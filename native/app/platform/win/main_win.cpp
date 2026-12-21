@@ -18,12 +18,17 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
 
+#ifdef small  // rpcndr.h: #define small char (a field name in the device pictures)
+#undef small
+#endif
+#include "bench/b1.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
@@ -301,6 +306,19 @@ class WinWindow : public fn::Host {
     }
     done(out);
   }
+  void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
+    std::vector<wchar_t> buf(32768, 0);
+    std::wstring w = toWide(suggested);
+    for (wchar_t& c : w) if (c == L'/') c = L'\\';
+    std::copy(w.begin(), w.begin() + (long)std::min(w.size(), buf.size() - 1), buf.begin());
+    OPENFILENAMEW ofn = {sizeof(ofn)};
+    ofn.hwndOwner = hwnd;
+    ofn.lpstrFile = buf.data();
+    ofn.nMaxFile = (DWORD)buf.size();
+    ofn.lpstrFilter = L"All files\0*.*\0\0";
+    ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
+    done(GetSaveFileNameW(&ofn) ? toUtf8(buf.data()) : std::string());
+  }
   void toggleFullScreen() override {
     if (!fullScreen) {
       GetWindowPlacement(hwnd, &placement);
@@ -342,6 +360,16 @@ class WinWindow : public fn::Host {
     if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1)
       return dm.dmDisplayFrequency;
     return 60;
+  }
+
+  bool screenPoint(float x, float y, double& sx, double& sy) override {  // task NUI13: where a plug-in panel goes
+    if (!hwnd) return false;
+    const float k = scale();
+    POINT p = {(LONG)std::lround(x * k), (LONG)std::lround(y * k)};
+    if (!ClientToScreen(hwnd, &p)) return false;
+    sx = p.x;
+    sy = p.y;
+    return true;
   }
 
   HMENU menuBar = nullptr;
@@ -537,7 +565,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CLOSE: DestroyWindow(h); return 0;
     case WM_DESTROY: w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
+      w->core->appShown(wp != SIZE_MINIMIZED);
       if (wp != SIZE_MINIMIZED) {
+        w->core->windowMoved();
         w->resize();
         w->render();  // draw at once while the edge is dragged
       }
@@ -550,6 +580,8 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     case WM_ERASEBKGND: return 1;
+    case WM_MOVE: w->core->windowMoved(); return 0;  // task NUI13: plug-in panels follow the window
+    case WM_ACTIVATEAPP: w->core->appShown(wp != 0); return 0;
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
     case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); return 0;
     case WM_TIMER:
@@ -669,13 +701,29 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
+  #ifdef FN_ENGINE
+  {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
+    std::vector<std::string> a8;
+    for (int i = 0; i < __argc; ++i) a8.push_back(toUtf8(__wargv[i]));
+    std::vector<char*> av;
+    for (auto& s : a8) av.push_back(s.data());
+    av.push_back(nullptr);
+    int code = 0;
+    if (fn::song::pluginScannerChild(__argc, av.data(), code)) return code;
+  }
+  #endif
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-  std::string selftest, selftestWindow;
-  for (int i = 1; i + 1 < __argc; ++i) {
+  std::string selftest, selftestWindow, bench;
+  bool benchTrace = false, benchQuit = false;
+  for (int i = 1; i < __argc; ++i) {
     std::wstring a = __wargv[i];
+    if (a == L"--bench-trace") benchTrace = true;  // task NBM: --bench light|normal|heavy|all [--bench-quit]
+    if (a == L"--bench-quit") benchQuit = true;
+    if (i + 1 >= __argc) continue;
     if (a == L"--selftest") selftest = toUtf8(__wargv[i + 1]);
     if (a == L"--selftest-window") selftestWindow = toUtf8(__wargv[i + 1]);
+    if (a == L"--bench") bench = toUtf8(__wargv[i + 1]);
   }
   const bool haveGpu = gGpu.make();
   if (!selftest.empty()) {
@@ -719,6 +767,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   ww.core = std::make_unique<fn::AppCore>(ww);
   if (!ww.selftestDir.empty()) ww.core->command(fn::Command::ShowShapes);  // the window check measures the shape test
   ww.settingsDir();
+  if (!bench.empty()) ww.core->bench().start(bench, benchTrace, benchQuit);
   DragAcceptFiles(ww.hwnd, TRUE);
   BOOL dark = TRUE;
   DwmSetWindowAttribute(ww.hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));

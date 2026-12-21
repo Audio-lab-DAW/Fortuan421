@@ -65,6 +65,9 @@ std::vector<SettingTab> build() {
     T("audio.fadeIn", "Fade in over 1.5 s for a new or returning device", true),
     S("audio.newDeviceLevel", "A new device starts at", 20, 0, 100, 5, " %"),
     C("audio.unplug", "When the listening device is unplugged", "pause", {"pause|Pause playback", "keep|Keep playing", "ask|Ask"}),
+    H("Plug-ins"),
+    A("plugins.list", "VST3 plug-ins…", "What was found, what did not load, the song's plug-ins"),
+    T("audio.araClips", "Play audio clips through ARA plug-ins (experimental)", false, "Melodyne and other ARA plug-ins first on an audio track play its clips", "melodyne ara"),
   }});
   t.push_back({"midi", "Record and MIDI", {
     T("midi.armSwitch", "Switch to Recording when I arm", false),
@@ -80,6 +83,11 @@ std::vector<SettingTab> build() {
     T("midi.metronomeRec", "Metronome while recording", true),
     T("midi.keyboardPiano", "Computer keys play notes", true, "The keyboard piano"),
     T("midi.thru", "Play through the armed track", true),
+    C("midi.capQuantize", "Quantize the capture", "off", {"off|Off: keep my timing", "1/16|1/16 notes", "1/8|1/8 notes", "1/4|1/4 notes"}, "Capture: moves the captured notes onto the grid"),
+    C("midi.capPlace", "Place a capture", "played", {"played|Where I played it", "playhead|At the playhead"}),
+    N("midi.capGap", "Capture: a phrase ends after a silence of", 10, 2, 60, 1, " s"),
+    N("midi.capLookBack", "Capture: look back at most", 5, 1, 30, 1, " min"),
+    N("midi.capLength", "Capture window keeps", 60, 30, 300, 30, " s"),
   }});
   t.push_back({"mixer", "Mixer", {
     T("mixer.pinMaster", "Pin the Master strip", true),
@@ -108,14 +116,25 @@ std::vector<SettingTab> build() {
     N("project.timeMachineKeep", "Keep snapshots", 50, 5, 500, 5, ""),
   }});
   t.push_back({"export", "Export", {
-    C("export.format", "File format", "wav", {"wav|WAV", "flac|FLAC", "mp3|MP3"}),
-    C("export.bitDepth", "Bit depth", "24", {"16|16 bit", "24|24 bit", "32|32 bit float"}),
-    C("export.rate", "Sample rate", "project", {"project|Project", "44100|44.1 kHz", "48000|48 kHz", "96000|96 kHz"}),
-    T("export.dither", "Dither when lowering the bit depth", true),
-    T("export.normalize", "Normalise to the peak", false),
-    T("export.truePeak", "True-peak limiter", true),
-    T("export.report", "Write a loudness report", true),
-    T("export.stems", "Also export stems", false),
+    C("export.preset", "Preset", "custom", {"custom|Your own choices", "streaming|Streaming: Spotify, YouTube (-14 LUFS)", "apple|Apple Music and podcasts (-16 LUFS)",
+      "club|Club and festival (-9 LUFS)", "cd|CD master (16 bit, 44.1 kHz)", "archive|Archive (32-bit float, no processing)"}, "Sets the rows below"),
+    C("export.format", "File format", "wav", {"wav|WAV", "flac|FLAC (smaller, lossless)", "mp3|MP3"}),
+    C("export.bitDepth", "Bit depth", "24", {"16|16 bit (CD)", "24|24 bit (studio)", "32|32-bit float (no rounding)"}, "WAV and FLAC; FLAC goes up to 24 bit"),
+    C("export.mp3", "MP3 quality", "320", {"320|320 kbit/s", "256|256 kbit/s", "192|192 kbit/s", "128|128 kbit/s"}),
+    C("export.rate", "Sample rate", "project", {"project|Same as the engine (48 kHz)", "44100|44.1 kHz", "48000|48 kHz", "88200|88.2 kHz", "96000|96 kHz",
+      "176400|176.4 kHz", "192000|192 kHz"}, "MP3: 44.1 or 48 kHz"),
+    C("export.range", "Range", "song", {"song|Whole song", "loop|The loop", "playhead|From the playhead to the end"}),
+    C("export.tail", "Tail (reverb and delay ring-out)", "2", {"0|None", "1|1 s", "2|2 s", "4|4 s", "8|8 s"}),
+    C("export.loudness", "Loudness target", "off", {"off|Off (keep levels as mixed)", "-16|-16 LUFS (Apple Music, podcasts)", "-14|-14 LUFS (Spotify, YouTube)",
+      "-11|-11 LUFS (loud streaming)", "-9|-9 LUFS (club, festival)", "-7|-7 LUFS (very loud)"}),
+    C("export.normalize", "Normalize", "off", {"off|Off (keep levels as mixed)", "-1|Peak to -1.0 dBFS", "-0.1|Peak to -0.1 dBFS"}, "Used when the loudness target is off"),
+    T("export.truePeak", "Safety limiter on the export", true, "True peak: catches peaks above the ceiling"),
+    C("export.ceiling", "True-peak ceiling", "-1", {"-1|-1.0 dBTP", "-1.5|-1.5 dBTP", "-2|-2.0 dBTP", "-0.5|-0.5 dBTP"}),
+    C("export.dither", "Dither", "tpdf", {"tpdf|TPDF (recommended)", "shaped|TPDF + noise shaping", "off|Off"}, "When the bit depth goes down"),
+    T("export.report", "Write a loudness report beside the file", true),
+    T("export.stems", "Also export stems (one file per track)", false),
+    T("export.stemsByGroup", "Stems by group: a group and its tracks in one file", false),
+    X("export.fileName", "File name", "{song}", "{song} = the song's name, {date} = today"),
   }});
   t.push_back({"performance", "Performance", {
     C("performance.frameLimit", "Frame limit", "display", {"display|Display rate", "60|60 a second", "30|30 a second"}, "The playhead, drags and scrolling are never capped"),
@@ -138,6 +157,7 @@ std::vector<SettingTab> build() {
     A("help.showFolder", "Show the settings folder"),
     A("help.resetAll", "Reset every setting…"),
   }});
+  addMoreSettings(t);  // task NGP: the rest of the page's rows (settings_more.cpp)
   return t;
 }
 

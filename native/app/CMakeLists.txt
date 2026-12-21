@@ -11,6 +11,7 @@ if(NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
 endif()
 if(WIN32)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")   # skia-pack's .lib files are built with /MT (libcmt)
+  set(SMTG_USE_STATIC_CRT ON CACHE BOOL "" FORCE)    # stage 13: the VST3 SDK (in the engine lab) the same (/MT)
 endif()
 project(fortuan_native VERSION 0.1.0 LANGUAGES C CXX)
 if(APPLE AND NOT EMSCRIPTEN)
@@ -73,7 +74,13 @@ foreach(f ${_themes})
   get_filename_component(_n "${f}" NAME)
   list(APPEND _embed "themes/${_n}" "${f}")
 endforeach()
+foreach(k C D)  # stage 15: the axolotl chat picture (the page's baked crops: C water line on open, D peek once it talks)
+  list(APPEND _embed "ai/axolotl-${k}.webp" "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/edits/lva/bg/${k}.webp")
+endforeach()
+list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
+# task SPN: Ilja's splash and About pictures (text painted out by tools/edits/spn; the title is drawn live)
+list(APPEND _embed "art/splash.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/splash.jpg" "art/about.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/about.jpg")
 fn_embed("${CMAKE_BINARY_DIR}/fn_resources.cpp" ${_embed})
 
 # ---- the song model (stage 2, native/model/: header-only + miniz) and dr_flac (public domain / MIT-0) for .421 audio --
@@ -90,12 +97,54 @@ add_library(fn_core STATIC
   core/app_core.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp core/ui/gallery.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
-  frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp
+  frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp
   core/ui/materials.cpp core/ui/materials_demo.cpp
+  song/song.cpp song/edit.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp
   ctl/hub.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
+  song/devices_edit.cpp devices/song_link.cpp devices/dock.cpp devices/mods.cpp  # stage 9 part 2
+  plugins/plugins.cpp
+  bench/b1.cpp
+  pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
+  pianoroll/extras.cpp pianoroll/piano_roll_more.cpp
+  ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
+  ai/skills.cpp ai/screens.cpp ai/ai.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
+# stage 15 (ai/): the platform's network + key store, ONNX Runtime's C API header (the library itself is downloaded on first
+# use), the engine's listening maths (native/engine/jobs/aj_listen.h over al::js maths)
+if(APPLE AND NOT EMSCRIPTEN)
+  target_sources(fn_core PRIVATE ai/net_mac.mm)
+  set_source_files_properties(ai/net_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  target_link_libraries(fn_core PUBLIC "-framework Foundation" "-framework Security")
+elseif(WIN32)
+  target_sources(fn_core PRIVATE ai/net_win.cpp)
+  target_link_libraries(fn_core PUBLIC winhttp advapi32)
+else()
+  target_sources(fn_core PRIVATE ai/net_none.cpp)
+endif()
+target_include_directories(fn_core PRIVATE ../third_party ../third_party/llvm-libc ../third_party/llvm-libc/include)
+target_compile_definitions(fn_core PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
+target_link_libraries(fn_core PUBLIC ${CMAKE_DL_LIBS})
+# task NGP spectral: repair devices + spectral editor of audio clips (native/app/spectral/)
+target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edits.cpp spectral/view.cpp spectral/song_model.cpp)
+# task NGP (midiwin): Capture and Chord Match
+target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/chordmatch.cpp midiwin/sinks.cpp midiwin/midiwin.cpp midiwin/windows.cpp)
+# task NGP samples: sample library (listening via the engine's aj_listen.h over al::js maths), clip log, their screens
+target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
+set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES
+  "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc;${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc/include"
+  COMPILE_DEFINITIONS "LIBC_NAMESPACE=__llvm_libc_al")
+# stage 16: files, export, recording (own line so other stages' source lists do not collide)
+target_sources(fn_core PRIVATE files/audio.cpp files/files.cpp)
+# shine 3.1.1 (LGPL-2.0-or-later, native/third_party/shine): the MP3 encoder of the export
+file(GLOB _shine_src ../third_party/shine/*.c)
+add_library(fn_shine STATIC ${_shine_src})
+target_include_directories(fn_shine PUBLIC ../third_party/shine)
+if(NOT MSVC AND NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  target_compile_options(fn_shine PRIVATE -w)
+endif()
+target_link_libraries(fn_core PUBLIC fn_shine)
 # MIDI (stage 12): Core MIDI on Mac, WinMM on Windows, none elsewhere (tests use ctl::VirtualMidi)
 if(APPLE AND NOT EMSCRIPTEN)
   target_sources(fn_core PRIVATE platform/mac/midi_mac.cpp)
@@ -107,6 +156,28 @@ else()
   target_sources(fn_core PRIVATE ctl/midi_none.cpp)
 endif()
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
+# task SPN: the version Fortuan shows (splash, About, Settings card): -DFN_DAW_VERSION=..., else desktop/app-version-dev.json's
+# "version" while the page still exists, else native/app/VERSION
+set(FN_DAW_VERSION "" CACHE STRING "the version the app shows (empty = from desktop/app-version-dev.json or native/app/VERSION)")
+set(_dawv "${FN_DAW_VERSION}")
+if(NOT _dawv AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/app-version-dev.json")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/app-version-dev.json")
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/app-version-dev.json" _dj)
+  string(JSON _dawv ERROR_VARIABLE _de GET "${_dj}" version)
+  if(_de)
+    set(_dawv "")
+  endif()
+endif()
+if(NOT _dawv AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+  file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" _dawv LIMIT_COUNT 1)
+endif()
+if(NOT _dawv)
+  set(_dawv "${PROJECT_VERSION}")
+endif()
+target_compile_definitions(fn_core PUBLIC FN_DAW_VERSION="${_dawv}")
+# task NBM: the benchmark B1 songs (bench/b1) are found here when running from the build tree
+target_compile_definitions(fn_core PRIVATE FN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 if(APPLE)
   set(_plat "mac-arm64")
   if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
@@ -120,6 +191,10 @@ endif()
 target_compile_definitions(fn_core PUBLIC FN_APP_PLATFORM="${_plat}")
 target_include_directories(fn_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fn_core PUBLIC fn_skia fn_yoga fn_model)
+# task NGP clipfx: audio clip devices (render-once pipeline, gain line, Clip FX, Slice & Rearrange, Strip silence, Bounce)
+target_sources(fn_core PRIVATE clipfx/audio.cpp clipfx/settings.cpp clipfx/effects.cpp clipfx/pitch.cpp clipfx/slices.cpp
+  clipfx/pipeline.cpp clipfx/song_model.cpp clipfx/render.cpp clipfx/tools.cpp clipfx/panel.cpp clipfx/install.cpp clipfx/spectral_stages.cpp)
+target_include_directories(fn_core PRIVATE ../third_party/signalsmith)
 
 # ---- 421Thalamus in-process (stage 6): the engine lab's library 'thalamus' (native/CMakeLists.txt, needs cargo for
 # Chromium's RustFFT wrapper). The window apps link it; the headless checks keep the test clock (SimEngine).
@@ -148,6 +223,13 @@ endif()
 # ---- headless: CPU raster, PNGs, checks ----------------------------------------------------------------------
 add_executable(fortuan_native_headless platform/headless/main_headless.cpp)
 target_link_libraries(fortuan_native_headless PRIVATE fn_core)
+# task NGP: the rest of the Settings rows and the small frame windows (keyboard shortcuts, CPU box, What is new)
+target_sources(fn_core PRIVATE frame/settings_more.cpp frame/windows_more.cpp)
+# task NGP3: the parity list's missing commands (one file over the app's features)
+target_sources(fn_core PRIVATE cmds/more_commands.cpp)
+target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp)  # task NGP7: the last parity commands
+target_sources(fn_core PRIVATE lessons/lessons.cpp)  # task NGP4: Lessons
+target_sources(fn_core PRIVATE workshop/workshop.cpp)  # task NGP5: Workshop
 # app frame checks (settings, palette, start screen, updater, crash guard...); not in the browser build
 if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
@@ -156,17 +238,91 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_arrange_test tests/arrange_test.cpp)
   target_link_libraries(fortuan_native_arrange_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_arrange_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  add_executable(fortuan_native_clips_test tests/clips_test.cpp)
+  target_link_libraries(fortuan_native_clips_test PRIVATE fn_core)
+  target_compile_definitions(fortuan_native_clips_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  add_executable(fortuan_native_settings_test tests/settings_test.cpp)
+  target_link_libraries(fortuan_native_settings_test PRIVATE fn_core)
   add_executable(fortuan_native_ctl_test tests/ctl_test.cpp)
   target_link_libraries(fortuan_native_ctl_test PRIVATE fn_core)
   add_executable(fortuan_native_devices_test tests/devices_test.cpp)
   target_link_libraries(fortuan_native_devices_test PRIVATE fn_core)
+  # stage 13: plug-ins (scan list, device panel, Remote Controls, editor frame) on a fake engine
+  add_executable(fortuan_native_plugins_test tests/plugins_test.cpp)
+  target_link_libraries(fortuan_native_plugins_test PRIVATE fn_core)
+  # stage 8: the Mixer with the test clock and made-up meters
+  add_executable(fortuan_native_mixer_test tests/mixer_test.cpp)
+  target_link_libraries(fortuan_native_mixer_test PRIVATE fn_core)
+  target_compile_definitions(fortuan_native_mixer_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  # task NBM: the benchmark B1 run on the test clock (songs from bench/b1)
+  add_executable(fortuan_native_bench_test tests/bench_test.cpp)
+  target_link_libraries(fortuan_native_bench_test PRIVATE fn_core)
+  # stage 15: analysis and AI (stems, listening, mix checks, Generate, assistant with a fake AI, screens)
+  add_executable(fortuan_native_ai_test tests/ai_test.cpp)
+  target_link_libraries(fortuan_native_ai_test PRIVATE fn_core)
+  target_include_directories(fortuan_native_ai_test PRIVATE ../third_party)
+  add_executable(fortuan_native_spectral_test tests/spectral_test.cpp)
+  target_link_libraries(fortuan_native_spectral_test PRIVATE fn_core)
+  # stage 10: the piano roll (note operations, then real pointer / key events on Fractals)
+  add_executable(fortuan_native_pianoroll_test tests/pianoroll_test.cpp)
+  target_link_libraries(fortuan_native_pianoroll_test PRIVATE fn_core)
+  target_compile_definitions(fortuan_native_pianoroll_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  add_executable(fortuan_native_midiwin_test tests/midiwin_test.cpp)
+  target_link_libraries(fortuan_native_midiwin_test PRIVATE fn_core)
+  add_executable(fortuan_native_clipfx_test tests/clipfx_test.cpp)
+  target_link_libraries(fortuan_native_clipfx_test PRIVATE fn_core)
+  add_executable(fortuan_native_samples_test tests/samples_test.cpp)
+  target_link_libraries(fortuan_native_samples_test PRIVATE fn_core)
+  # task NGP2: preview voice, Chord Match live notes, new audio saved in the song (samples, bounces, drops)
+  add_executable(fortuan_native_ngp2_test tests/ngp2_test.cpp)
+  target_compile_definitions(fortuan_native_ngp2_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_ngp2_test PRIVATE fn_engine)
+    target_include_directories(fortuan_native_ngp2_test PRIVATE ../engine/thalamus)
+  else()
+    target_link_libraries(fortuan_native_ngp2_test PRIVATE fn_core)
+  endif()
+  # task NGP3: the parity list's missing commands through the registry
+  add_executable(fortuan_native_workshop_test tests/workshop_test.cpp)
+  target_link_libraries(fortuan_native_workshop_test PRIVATE fn_core)
+  add_executable(fortuan_native_lessons_test tests/lessons_test.cpp)
+  target_link_libraries(fortuan_native_lessons_test PRIVATE fn_core)
+  add_executable(fortuan_native_ngp7_test tests/ngp7_test.cpp)  # task NGP7: the last parity commands (rest/)
+  target_compile_definitions(fortuan_native_ngp7_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  target_link_libraries(fortuan_native_ngp7_test PRIVATE fn_core)
+  add_executable(fortuan_native_ngp3_test tests/ngp3_test.cpp)
+  target_compile_definitions(fortuan_native_ngp3_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  target_link_libraries(fortuan_native_ngp3_test PRIVATE fn_core)
+  # stage 16: codecs, loudness, export window, stems, Save As, new audio, recording, Electron hand-over
+  add_executable(fortuan_native_files_test tests/files_test.cpp)
+  target_compile_definitions(fortuan_native_files_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_files_test PRIVATE fn_engine)
+  else()
+    target_link_libraries(fortuan_native_files_test PRIVATE fn_core)
+  endif()
 endif()
 enable_testing()
 if(NOT EMSCRIPTEN)
   add_test(NAME frame COMMAND fortuan_native_frame_test --out ${CMAKE_BINARY_DIR}/frame-out)
   add_test(NAME arrange COMMAND fortuan_native_arrange_test --out ${CMAKE_BINARY_DIR}/arrange-out)
+  add_test(NAME clips COMMAND fortuan_native_clips_test --out ${CMAKE_BINARY_DIR}/clips-out)
+  add_test(NAME settings COMMAND fortuan_native_settings_test --out ${CMAKE_BINARY_DIR}/settings-out)
   add_test(NAME ctl COMMAND fortuan_native_ctl_test --out ${CMAKE_BINARY_DIR}/ctl-out)
   add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)
+  add_test(NAME plugins COMMAND fortuan_native_plugins_test --out ${CMAKE_BINARY_DIR}/plugins-out)
+  add_test(NAME mixer COMMAND fortuan_native_mixer_test --out ${CMAKE_BINARY_DIR}/mixer-out)
+  add_test(NAME spectral COMMAND fortuan_native_spectral_test --out ${CMAKE_BINARY_DIR}/spectral-out)
+  add_test(NAME pianoroll COMMAND fortuan_native_pianoroll_test --out ${CMAKE_BINARY_DIR}/pianoroll-out)
+  add_test(NAME midiwin COMMAND fortuan_native_midiwin_test --out ${CMAKE_BINARY_DIR}/midiwin-out)
+  add_test(NAME clipfx COMMAND fortuan_native_clipfx_test --out ${CMAKE_BINARY_DIR}/clipfx-out)
+  add_test(NAME samples COMMAND fortuan_native_samples_test --out ${CMAKE_BINARY_DIR}/samples-out)
+  add_test(NAME files COMMAND fortuan_native_files_test --out ${CMAKE_BINARY_DIR}/files-out)
+  add_test(NAME ngp2 COMMAND fortuan_native_ngp2_test --out ${CMAKE_BINARY_DIR}/ngp2-out)
+  add_test(NAME ngp3 COMMAND fortuan_native_ngp3_test --out ${CMAKE_BINARY_DIR}/ngp3-out)
+  add_test(NAME ngp7 COMMAND fortuan_native_ngp7_test --out ${CMAKE_BINARY_DIR}/ngp7-out)
+  add_test(NAME lessons COMMAND fortuan_native_lessons_test --out ${CMAKE_BINARY_DIR}/lessons-out)
+  add_test(NAME workshop COMMAND fortuan_native_workshop_test --out ${CMAKE_BINARY_DIR}/workshop-out)
 endif()
 add_test(NAME headless COMMAND fortuan_native_headless --out ${CMAKE_BINARY_DIR}/headless-out --frames 120)
 if(EMSCRIPTEN)
@@ -222,4 +378,17 @@ endif()
 
 if(FN_ENGINE AND TARGET fortuan_native)
   target_link_libraries(fortuan_native PRIVATE fn_engine)
+endif()
+
+# task NBM: the benchmark B1 songs ship with the window app (Mac: Contents/Resources/bench, Windows: bench\ next to the exe)
+if(TARGET fortuan_native AND NOT EMSCRIPTEN)
+  file(GLOB _b1 "${CMAKE_CURRENT_SOURCE_DIR}/bench/b1/*.421")
+  if(APPLE)
+    set(_b1dir "$<TARGET_BUNDLE_CONTENT_DIR:fortuan_native>/Resources/bench")
+  else()
+    set(_b1dir "$<TARGET_FILE_DIR:fortuan_native>/bench")
+  endif()
+  add_custom_command(TARGET fortuan_native POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${_b1dir}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_b1} "${_b1dir}/")
 endif()

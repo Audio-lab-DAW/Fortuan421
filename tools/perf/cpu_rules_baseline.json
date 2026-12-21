@@ -6,7 +6,7 @@
   "MutationObserver": 63,
   "ResizeObserver": 64,
   "getComputedStyle": 131,
-  "getBoundingClientRect": 558,
+  "getBoundingClientRect": 560,
   "box-shadow": 698,
   "blur filter": 13,
   "backdrop-filter": 38,
@@ -18,13 +18,6 @@
   "pixel upload": 28
  },
  "log": [
-  {
-   "when": "2026-12-15",
-   "why": "task XLT 4: the word box-shadow in the Extra light soft-shadow switch (it removes blurred shadows, adds none)",
-   "diff": {
-    "box-shadow": 4
-   }
-  },
   {
    "when": "2026-12-15",
    "why": "task NLC: 2 offscreen caches (baked shadow sprites, not live per-element canvases) and 4 shadowBlur lines that only run as the switch-off fallback or once per baked picture",
@@ -329,6 +322,13 @@
    "why": "task CPP: the same shared FTA.oc decoder the sample browser already uses (created only if missing), no new context",
    "diff": {
     "OfflineAudioContext": 1
+   }
+  },
+  {
+   "when": "2026-12-21",
+   "why": "task CPH: getBoundingClientRect only on Capture lane pointer/wheel events, not per frame",
+   "diff": {
+    "getBoundingClientRect": 2
    }
   }
  ]

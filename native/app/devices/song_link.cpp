@@ -1,0 +1,176 @@
+// Fortuan Native (task NUI stage 9): devices <-> the song value and the engine (song_link.h).
+#include "devices/song_link.h"
+
+#include <cmath>
+#include <cstdio>
+
+namespace fn::dev {
+namespace {
+
+using fm::Value;
+
+std::string num(double v) {
+  if (!std::isfinite(v)) v = 0;
+  char b[40];
+  std::snprintf(b, sizeof b, "%.9g", v);
+  return b;
+}
+std::string jstr(std::string_view s) {
+  std::string o = "\"";
+  for (char c : s) {
+    if (c == '"' || c == '\\') { o += '\\'; o += c; }
+    else if ((unsigned char)c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); o += b; }
+    else o += c;
+  }
+  return o + "\"";
+}
+
+// flat object -> numbers and texts of the state (bools as 0/1 numbers)
+void readFlat(const Value& o, DeviceState& s, std::string_view skip) {
+  const fm::ObjRep* r = o.obj();
+  if (!r) return;
+  for (uint32_t i = 0; i < r->size(); ++i) {
+    const std::string& k = fm::keyText(r->keyAt(i));
+    if (k == skip || k.empty() || k[0] == '_') continue;
+    const Value& v = r->valAt(i);
+    if (v.isNum()) s.v[k] = v.num();
+    else if (v.isBool()) s.v[k] = v.boolean() ? 1 : 0;
+    else if (v.isStr()) s.s[k] = std::string(v.str());
+  }
+}
+// numbers and texts back into an object; a key that was a bool stays a bool
+Value writeFlat(Value o, const DeviceState& s) {
+  if (!o.isObj()) o = fm::ObjBuilder().build();
+  for (auto& [k, x] : s.v) {
+    const Value* old = o.find(k);
+    o = fm::objWith(o, fm::key(k), old && old->isBool() ? Value::boolean(x >= .5) : Value::num(x));
+  }
+  for (auto& [k, x] : s.s) o = fm::objWith(o, fm::key(k), Value::str(x));
+  return o;
+}
+
+Value bandsValue(const std::vector<Band>& bs) {
+  std::vector<Value> out;
+  for (auto& b : bs) {
+    fm::ObjBuilder o;
+    o.set(fm::key("t"), Value::str(b.t));
+    o.set(fm::key("f"), Value::num(b.f));
+    o.set(fm::key("g"), Value::num(b.g));
+    o.set(fm::key("q"), Value::num(b.q));
+    o.set(fm::key("on"), Value::boolean(b.on));
+    o.set(fm::key("sl"), Value::num(12));
+    o.set(fm::key("pl"), Value::str("st"));
+    out.push_back(o.build());
+  }
+  return fm::makeArr(std::move(out));
+}
+
+}  // namespace
+
+std::vector<DeviceState> devicesOfTrack(const Value& t) {
+  std::vector<DeviceState> out;
+  const Catalog& cat = Catalog::get();
+  Value I = t.get("inst");
+  if (I.isObj()) {
+    std::string type(I.get("preset").str());
+    if (const DeviceDef* d = cat.inst(type)) {
+      DeviceState s = DeviceState::fresh(*d, "inst");
+      readFlat(I, s, "preset");
+      out.push_back(std::move(s));
+    }
+  }
+  Value F = t.get("fx");
+  for (size_t i = 0; i < F.size(); ++i) {
+    Value f = F.at(i);
+    std::string type(f.get("type").str());
+    if (type == "vst3") {  // a plug-in slot: name and key for its own panel
+      DeviceState s;
+      s.type = "vst3";
+      s.id = f.get("id").isStr() ? std::string(f.get("id").str()) : "fx" + std::to_string(i);
+      Value on = f.get("on");
+      s.on = !(on.isBool() && !on.boolean());
+      Value p = f.get("p");
+      for (const char* k : {"name", "key", "path", "uid"})
+        if (p.get(k).isStr()) s.s[k] = std::string(p.get(k).str());
+      out.push_back(std::move(s));
+      continue;
+    }
+    const DeviceDef* d = cat.fx(type);
+    if (!d) continue;
+    std::string id(f.get("id").isStr() ? std::string(f.get("id").str()) : "fx" + std::to_string(i));
+    DeviceState s = DeviceState::fresh(*d, id);
+    Value on = f.get("on");
+    s.on = !(on.isBool() && !on.boolean());
+    Value p = f.get("p");
+    readFlat(p, s, "bands");
+    Value B = p.get("bands");
+    if (B.isArr()) {
+      s.bands.clear();
+      for (size_t j = 0; j < B.size(); ++j) {
+        Value b = B.at(j);
+        Band x;
+        if (b.get("t").isStr()) x.t = std::string(b.get("t").str());
+        x.f = b.get("f").isNum() ? b.get("f").num() : 1000;
+        x.g = b.get("g").num();
+        x.q = b.get("q").isNum() ? b.get("q").num() : 1;
+        x.on = !(b.get("on").isBool() && !b.get("on").boolean());
+        s.bands.push_back(x);
+      }
+    }
+    out.push_back(std::move(s));
+  }
+  return out;
+}
+
+Value instValue(const Value& old, const DeviceState& s) {
+  Value o = writeFlat(old, s);
+  return fm::objWith(o, fm::key("preset"), Value::str(s.type));
+}
+
+Value fxValue(const Value& old, const DeviceState& s) {
+  Value o = old.isObj() ? old : fm::ObjBuilder().build();
+  o = fm::objWith(o, fm::key("id"), Value::str(s.id));
+  o = fm::objWith(o, fm::key("type"), Value::str(s.type));
+  o = fm::objWith(o, fm::key("on"), Value::boolean(s.on));
+  Value p = writeFlat(o.get("p"), s);
+  if (s.type == "eq") p = fm::objWith(p, fm::key("bands"), bandsValue(s.bands));
+  return fm::objWith(o, fm::key("p"), p);
+}
+
+Value newFx(const DeviceDef& d, const std::string& id) { return fxValue(Value(), DeviceState::fresh(d, id)); }
+Value newInst(const DeviceDef& d) { return instValue(Value(), DeviceState::fresh(d, "inst")); }
+
+int sceneFxIndex(const Value& F, int slot) {
+  int n = 0;
+  for (size_t i = 0; i < F.size(); ++i) {
+    Value f = F.at(i);
+    Value on = f.get("on");
+    bool in = f.isObj() && f.get("type").isStr() && !f.get("type").str().empty() && !(on.isBool() && !on.boolean());
+    if ((int)i == slot) return in ? n : -1;
+    if (in) ++n;
+  }
+  return -1;
+}
+
+std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceState& s, const std::string& key) {
+  std::string p;
+  if (s.type == "eq" && key.rfind("band", 0) == 0) {
+    // the bands go as one list value (the engine takes p.bands whole)
+    p = "\"bands\":[";
+    for (size_t i = 0; i < s.bands.size(); ++i) {
+      auto& b = s.bands[i];
+      p += (i ? "," : "") + std::string("{\"t\":") + jstr(b.t) + ",\"f\":" + num(b.f) + ",\"g\":" + num(b.g) + ",\"q\":" + num(b.q) +
+           ",\"on\":" + (b.on ? "true" : "false") + ",\"sl\":12,\"pl\":\"st\"}";
+    }
+    p += "]";
+  } else {
+    auto it = s.v.find(key);
+    if (it == s.v.end()) return "";
+    p = jstr(key) + ":" + num(it->second);
+  }
+  if (s.inst) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{" + p + "}}";
+  if (sceneFx < 0) return "";
+  return "{\"n\":" + jstr(trackId) + ",\"k\":\"fx\",\"i\":" + std::to_string(sceneFx) + ",\"p\":{" + p + "}}";
+}
+
+}  // namespace fn::dev

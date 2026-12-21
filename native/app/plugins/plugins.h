@@ -1,0 +1,252 @@
+// Fortuan Native (task NUI stage 13): VST3 plug-ins in the native app.
+// 421Thalamus hosts the plug-ins (native/engine/plug/, linked in-process); this module is the app's side of it:
+//   - PluginHost: the engine's plug-in commands (plugins, pluglist, plugparams, plugset, plugvals, plugpreset, editor)
+//     as calls with answers on the UI thread, the scan list (kept in <settings>/plugins.json), safe mode, ARA switch.
+//   - pluginDef(): a plug-in's parameters as a device description, so the one panel engine (devices/panel.h) draws it.
+//   - PluginDevice: the device panel of one loaded plug-in (parameters by group as tabs, presets top left, the plug-in's
+//     own texts on the dials), its Remote Controls (Bitwig-style pages of 8 mappable dials) and the editor window button.
+//   - EditorFrame: the in-app window for the plug-in's own editor (tab with name, zoom menu, close; corner grip). The
+//     plug-in's view is a borderless panel the engine places over the frame's hole (screen points from Host::screenPoint).
+//   - PluginsWindow: the scan list (found plug-ins, the ones that failed and why), the plug-ins of the open song.
+// Values flow by events: a plug-in's own edits ({"ev":"plug"} begin/end/restart/preset) ask for the changed values;
+// nothing polls while nothing happens (Ilja's CPU rules).
+#pragma once
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "core/ui/widgets.h"
+#include "devices/catalog.h"
+#include "devices/panel.h"
+#include "frame/json.h"
+#include "song/engine.h"
+
+namespace fn::plug {
+using frame::Json;
+
+// ---- the scan list --------------------------------------------------------------------------------------------------
+struct Found {
+  std::string name, vendor, version, path, uid, cats;
+  bool inst = false, fx = false, ara = false;
+};
+struct Failed {
+  enum Kind { Intel, Slow, Crash, Other };
+  std::string path, why;
+  Kind kind = Other;
+};
+struct ScanList {
+  std::vector<Found> plugins;  // instruments and effects, sorted by name
+  std::vector<Failed> bad;
+  std::vector<std::string> folders;
+  std::string hostArch;
+  double seconds = 0;
+  bool empty() const { return plugins.empty() && bad.empty(); }
+};
+ScanList parseScan(const Json& answer);  // the 'plugins' command's answer
+Json scanToJson(const ScanList& l);
+ScanList scanFromJson(const Json& j);
+const char* failKindName(Failed::Kind k);
+
+// ---- one loaded plug-in's parameters -----------------------------------------------------------------------------------
+struct Param {
+  uint32_t id = 0;
+  std::string name, unit, text;
+  double def = 0, v = 0;  // 0..1 (VST3 normalised)
+  int steps = 0;          // 0 = continuous, 1 = on/off
+  bool ro = false, bypass = false, automatable = true;
+};
+struct PresetRef {
+  int i = 0;
+  std::string name;
+  bool file = false;  // a .vstpreset file (else the plug-in's program list)
+};
+struct Value { uint32_t id; double v; std::string text; };
+struct Loaded {  // pluglist entry: an instance of the open song
+  std::string key, name, vendor;
+  bool inst = false;
+};
+
+// ---- the engine side --------------------------------------------------------------------------------------------------
+class PluginHost {
+ public:
+  explicit PluginHost(song::Engine& e, std::string settingsDir = "");
+  ~PluginHost();
+  song::Engine& engine() { return fE; }
+
+  // safe mode (the app started after a crash, AppFrame::safeMode): nothing loads, scans or opens
+  void setSafeMode(bool on);
+  bool safeMode() const { return fSafe; }
+  bool windows() const { return fE.pluginWindows(); }
+
+  // the scan (seconds to a minute: each bundle in a child process); folders empty = the system's VST3 folders
+  void scan(std::function<void(const std::string& err)> done, const std::vector<std::string>& folders = {});
+  bool scanning() const { return fScanning; }
+  const ScanList& list() const { return fList; }
+  void setList(ScanList l);  // tests; saved to plugins.json
+  const Found* find(const std::string& path, const std::string& uid) const;
+
+  // ARA (Melodyne...): the first ARA plug-in on an audio track plays its clips (the song's scene marks it)
+  void setAraClips(bool on);
+  bool araClips() const { return fAra; }
+
+  void loaded(std::function<void(std::vector<Loaded>, std::string err)> done);
+  void params(const std::string& key, std::function<void(std::vector<Param>, std::vector<PresetRef>, std::string err)> done);
+  void set(const std::string& key, uint32_t id, double v, std::function<void(std::vector<Value>)> done = {});
+  void values(const std::string& key, std::function<void(std::vector<Value>, bool all)> done);
+  void preset(const std::string& key, int i, std::function<void(std::vector<Value>, std::string err)> done);
+  // editor: action open|close|frame|size|zoom|behind|front|app (the engine's "editor" command); args add x,y,w,h,show,zoom,...
+  void editor(const std::string& key, const std::string& action, Json args, std::function<void(const Json&)> done = {});
+
+  // events from the engine (UI thread): a plug-in edited itself (k = begin|end|restart|preset|state) or its window closed
+  struct Listener {
+    std::function<void(const std::string& k, uint32_t id)> plug;
+    std::function<void(bool open, int w, int h)> editor;
+  };
+  void listen(const std::string& key, void* owner, Listener l);
+  void unlisten(void* owner);
+
+  // what stands between the plug-in panels and the user: a covering layer (a menu, Settings...) or the app in the back
+  void setCovered(bool covered);
+  void setAppShown(bool shown);
+  int linesSent() const { return fSent; }  // tests
+  std::string lastLine() const { return fLast; }
+
+ private:
+  void send(Json cmd, std::function<void(const Json&)> done);
+  void event(const std::string& line);
+  void save();
+  song::Engine& fE;
+  std::string fDir;
+  ScanList fList;
+  bool fSafe = false, fScanning = false, fAra = false, fCovered = false, fShown = true;
+  int fSent = 0;
+  std::string fLast;
+  struct L { std::string key; void* owner; Listener l; };
+  std::vector<L> fListen;
+};
+
+// a plug-in's parameters as a device description (type "vst3", family Plugin): groups by name prefix become tabs,
+// on/off parameters a switch, the rest dials (0..1, the plug-in's own texts are put on the dials by PluginDevice)
+dev::DeviceDef pluginDef(const std::string& name, const std::string& vendor, bool inst, const std::vector<Param>& ps,
+                         const std::vector<PresetRef>& presets);
+std::string groupOf(const std::string& paramName, const std::vector<std::string>& names);
+
+// ---- Remote Controls: pages of 8 dials, each mapped to a parameter id (-1 = empty) ----------------------------------------
+struct RcPage {
+  std::string name;
+  int ids[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+};
+struct RcState {
+  int pg = 0;
+  std::vector<RcPage> pages;
+  Json toJson() const;            // the page's rc = {pg, pages:[{n, s:[id x8]}]}
+  static RcState fromJson(const Json& j);
+  static RcState defaults(const std::vector<Param>& ps);  // one page per group, its first 8 parameters
+};
+
+class EditorFrame;
+
+// the device panel of one loaded plug-in
+class PluginDevice : public ui::View {
+ public:
+  PluginDevice(PluginHost& host, Loaded who);
+  ~PluginDevice() override;
+  const std::string& key() const { return fWho.key; }
+  bool ready() const { return fPanel != nullptr; }
+  dev::DevicePanel* panel() const { return fPanel; }
+  const std::vector<Param>& params() const { return fParams; }
+  RcState& rc() { return fRc; }
+  void showRc(bool on);
+  bool rcShown() const { return fRcOn; }
+  void setMapping(bool on);   // Map: the next parameter touched goes into the selected Remote Controls slot
+  bool mapping() const { return fMapping; }
+  void selectSlot(int s);
+  void setRcPage(int p);
+  void openEditor();
+  void applyValues(const std::vector<Value>& vals);  // from the plug-in (no echo back)
+  std::string describe() const override { return "plug-in " + fWho.name; }
+  std::function<void(const RcState&)> onRcChanged;   // the song keeps rc (t.inst.rc / fx.rc)
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool tick(double now) override;
+
+ private:
+  void build(std::vector<Param> ps, std::vector<PresetRef> pr, const std::string& err);
+  void buildRc();
+  void refreshRc();
+  std::string dialText(uint32_t id, double v) const;
+  PluginHost& fH;
+  Loaded fWho;
+  std::vector<Param> fParams;
+  std::map<uint32_t, size_t> fIdx;
+  std::unique_ptr<dev::DeviceDef> fDef;
+  dev::DeviceHost fDH;
+  dev::DevicePanel* fPanel = nullptr;
+  ui::Label* fStatus = nullptr;
+  View *fRcView = nullptr, *fRcDials = nullptr, *fRcPages = nullptr;
+  ui::Button *fRcBtn = nullptr, *fMapBtn = nullptr;
+  std::vector<ui::Dial*> fRcD;
+  RcState fRc;
+  bool fRcOn = true, fMapping = false, fEditing = false;
+  int fSlot = 0;
+};
+
+// the plug-in's own editor inside the app: a tab (name, zoom %, close) over a hole the engine fills with the plug-in's view
+class EditorFrame : public ui::View {
+ public:
+  EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool resizable);
+  ~EditorFrame() override;
+  const std::string& key() const { return fKey; }
+  SkSize hole() const { return {(float)fPW, (float)fPH}; }
+  double zoom() const { return fZoom; }
+  void setZoom(double z);
+  void setHoleSize(int w, int h);    // the plug-in resized itself, or answered a size
+  void place();                       // tell the engine where the hole is now (after a move / layout)
+  void close();
+  std::function<void()> onClosed;
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  void paintOver(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  std::string describe() const override { return "editor " + fName; }
+  Json lastFrame() const { return fSentFrame; }  // tests
+
+ private:
+  PluginHost& fH;
+  std::string fKey, fName;
+  int fPW, fPH;
+  bool fResizable;
+  double fZoom = 1;
+  Json fSentFrame;
+  bool fGrip = false, fMove = false;
+  SkPoint fDown{0, 0};
+  SkSize fGripStart{0, 0};
+  ui::Label* fTitle = nullptr;
+  ui::Button* fZoomBtn = nullptr;
+};
+
+// the VST3 plug-ins window: the open song's plug-ins, everything the scan found, what failed and why, Scan again
+class PluginsWindow : public ui::View {
+ public:
+  explicit PluginsWindow(PluginHost& host);
+  void refresh();  // rebuild from the host's list (and ask the engine what is loaded)
+  std::function<void(const Loaded&)> onOpen;  // a plug-in of the song: show its device panel
+  std::function<void()> onClose;
+  std::string describe() const override { return "plug-ins window"; }
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool key(const KeyEvent& e) override;
+  bool canFocus() const override { return true; }
+
+ private:
+  void rebuild(const std::vector<Loaded>& loaded, const std::string& err);
+  PluginHost& fH;
+  ui::Button* fScanBtn;
+  ui::Label* fInfo;
+  ui::ScrollView* fScroll;
+};
+
+// opens the windows above as layers of the app window
+ui::View* openPluginsWindow(ui::Window& w, PluginHost& h);
+ui::View* openPluginDevice(ui::Window& w, PluginHost& h, const Loaded& who);
+
+}  // namespace fn::plug

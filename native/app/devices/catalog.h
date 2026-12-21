@@ -36,10 +36,22 @@ struct Tab {
   std::vector<Section> sections;
 };
 
+// a Pro EQ band (the page's p.bands entries): type peaking/lowshelf/highshelf/highpass/lowpass/notch/bandpass/tilt
+struct Band {
+  std::string t = "peaking";
+  double f = 1000, q = 1, g = 0;
+  bool on = true;
+  double db(double hz, double sr = 48000) const;  // this band's gain in dB at hz (RBJ biquads)
+};
+const char* bandTypeName(const std::string& t);  // "Bell", "Low cut"...
+extern const std::vector<std::string> kBandTypes;
+
 struct Preset {
   std::string id, name, folder;   // folder: the page's "Group|Name" names
   std::map<std::string, std::string> text;  // choices
   std::map<std::string, double> num;
+  std::vector<Band> bands;  // Pro EQ presets
+  bool hasBands = false;
 };
 
 enum class Family {
@@ -88,6 +100,7 @@ struct DeviceState {
   std::map<std::string, double> v;
   std::map<std::string, std::string> s;
   std::string preset;  // preset id last applied ("" = own settings)
+  std::vector<Band> bands;  // Pro EQ
   double get(const DeviceDef& d, const std::string& k) const;  // value or the parameter's default
   static DeviceState fresh(const DeviceDef& d, const std::string& id);  // defaults + the first preset's choices
   void apply(const DeviceDef& d, const Preset& p);

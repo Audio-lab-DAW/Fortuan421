@@ -1,14 +1,49 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "core/app_core.h"
+#include "mixer/mixer.h"
+#include "spectral/view.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 
+#include "bench/b1.h"
+#include "pianoroll/piano_roll.h"
+#include "clipfx/install.h"
+#include "cmds/more_commands.h"
+#include "rest/rest.h"
+#include "lessons/lessons.h"
+#include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
+#include "frame/windows_more.h"  // task NGP settings
+#include "midiwin/midiwin.h"
+#include "samples/install.h"
 
 namespace fn {
+
+namespace {
+// the undo history window (stage 14) over the open song's store (stage 2)
+class SongHistory : public frame::HistoryModel {
+ public:
+  explicit SongHistory(ui::ArrangeScreen* a) : fA(a) {}
+  std::vector<frame::HistoryEntry> undoList() const override {
+    std::vector<frame::HistoryEntry> o;
+    if (song::Song* s = fA->song()) { auto& u = s->history().undoSteps(); for (size_t i = u.size(); i-- > 0;) o.push_back({u[i].label, "", ""}); }
+    return o;
+  }
+  std::vector<frame::HistoryEntry> redoList() const override {
+    std::vector<frame::HistoryEntry> o;
+    if (song::Song* s = fA->song()) { auto& r = s->history().redoSteps(); for (size_t i = r.size(); i-- > 0;) o.push_back({r[i].label, "", ""}); }
+    return o;
+  }
+  void jump(int steps) override { for (int i = 0; i < std::abs(steps); ++i) fA->undoRedo(steps > 0); }
+
+ private:
+  ui::ArrangeScreen* fA;
+};
+}  // namespace
 
 AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host.fontMgr()), fUi(host, fText), fStartup(startup) {
   fG = ui::buildGallery(fUi, shapes);
@@ -18,13 +53,44 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fGalleryRoot->grow();
   fArr = root->add<ui::ArrangeScreen>(song::makeEngine());
   fArr->setHidden(true);
+  // stage 9: the devices dock under the arrangement: the selected track's instrument and effects, the browser drawer
+  fDevices = root->add<dev::DevicesDock>();
+  fDevices->setHidden(true);
+  fDevices->write = [this](int t, const char* k, fm::Value v, bool reload) {
+    song::Song* s = fArr->song();
+    if (!s || !s->setTrackDevices(t, k, std::move(v), false)) return;
+    fArr->edited(reload);
+  };
+  fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
+  fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
+    auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
+    plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
+  };
+  // stage 9b: Chord sets = its own drawer in the dock (Ilja 17 Dec, task BTS), the Chord Match preset picker
+  fDevices->addDrawer("Chord sets", midiwin::makeChordPicker(midiwin::hub()), "Chord Match presets: pick the chord set the pads play");
+  fArr->onSongChanged = [this] {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    fDevices->setTracks(s->value().get("tracks"));
+    if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
+  };
+  // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
+  fArr->onSelTrack = [this](int t) {
+    if (t == fDevTrack || !fArr->song()) return;
+    fDevTrack = t;
+    fDevices->setTrack(t);
+  };
+  fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
   fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
   frame::FrameInfo fi;
   fi.version = FN_APP_VERSION;
+  fi.product = FN_DAW_VERSION;  // task SPN: the version the splash, About and Settings card show
   fi.platform = FN_APP_PLATFORM;
   fFrame = std::make_unique<frame::AppFrame>(host, fUi, fi);
   fFrame->begin();
+  // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
+  frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; }});
   // the gallery's own size slider and theme button write the setting, so they persist and stay in step with Settings
   fG.size->onChange = [this](float v) { fFrame->prefs.set("look.zoom", frame::Json(0.75 + std::round(v * 15) * 0.05)); };
   fFrame->prefs.observe([this](const std::string& id) {
@@ -33,6 +99,33 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (id == "performance.hud") fUi.invalidateAll();
   });
   fG.themeBtn->setText("Theme: " + fUi.theme().name);
+  // stage 10b: the piano roll's own settings (tools, snap, key, quantize, capture, where it opens) live in Prefs
+  fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
+  fArr->pianoRoll()->applySettings(fFrame->prefs.text("pianoroll.state"));
+  fArr->pianoRoll()->onSettings = [this](const std::string& s) {
+    if (fFrame->prefs.text("pianoroll.state") != s) fFrame->prefs.set("pianoroll.state", frame::Json(s));
+  };
+  // stage 13: VST3 plug-ins through the engine; safe mode (after a crash) keeps every plug-in out
+  fPlug = std::make_unique<plug::PluginHost>(fArr->engine(), startup ? host.settingsDir() : std::string());
+  fPlug->setSafeMode(fFrame->safeMode());
+  fPlug->setAraClips(fFrame->prefs.flag("audio.araClips"));
+  fFrame->prefs.observe([this](const std::string& id) {
+    if (id == "audio.araClips") fPlug->setAraClips(fFrame->prefs.flag("audio.araClips"));
+  });
+  {
+    frame::CommandDef d;
+    d.id = "plugins.list"; d.title = "VST3 plug-ins…"; d.group = "View"; d.keywords = "vst vst3 plugin scan ara melodyne";
+    d.run = [this] { plug::openPluginsWindow(fUi, *fPlug); };
+    fFrame->cmds.add(std::move(d));
+    frame::CommandDef s;
+    s.id = "plugins.scan"; s.title = "Scan for VST3 plug-ins"; s.group = "View"; s.keywords = "vst vst3 plugin rescan";
+    s.run = [this] {
+      fPlug->scan([this](const std::string& err) {
+        fUi.notify(err.empty() ? "VST3 scan: " + std::to_string(fPlug->list().plugins.size()) + " plug-ins found" : "VST3 scan: " + err, err.empty() ? 1 : 2);
+      });
+    };
+    fFrame->cmds.add(std::move(s));
+  }
   // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
@@ -44,18 +137,189 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       fFrame->session.addRecent(p);
     }
   };
+  smp::SamplesFeature* smpf = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
+  // stage 9b: Samples = its own drawer in the devices dock (Ilja 17 Dec, task BTS), the compact Sample browser
+  fDevices->addDrawer("Samples", std::make_unique<smp::SampleBrowser>(smpf->lib, smpf->sampleHost, true),
+                      "Samples: your folders, Find similar, Fits this song");
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
+  fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
+  spectral::install(fFrame->cmds, fUi, fArr);  // task NGP: Spectrum view + repair of audio clips (audio.spectral*)
+  midiwin::install(*fFrame, fUi, fArr);  // task NGP: Capture and Chord Match commands
+  clipfx::install(fFrame->cmds, fUi, *fArr);  // task NGP clipfx: clip devices, renders, Strip silence, Bounce
   // transport keys while the arrangement is shown (a focused text field takes its keys first)
   auto when = [this](std::function<void()> f) { return [this, f] { if (!fArr->hidden()) f(); }; };
   fUi.addShortcut({Key::Space, 0, when([this] { fArr->togglePlay(); }), "Play / stop"});
   fUi.addShortcut({Key::Home, 0, when([this] { fArr->locate(0); }), "Go to the start"});
   fUi.addShortcut({Key::L, 0, when([this] { fArr->toggleLoop(); }), "Loop on / off"});
+  fUi.addShortcut({Key::D, kShift, when([this] { showDevices(!fDevicesOn); }), "Show / hide the devices"});
+  fUi.addShortcut({Key::X, 0, when([this] { fArr->toggleMixer(); }), "Mixer"});
+  // stage 8: undo (the song model's store) and the Mixer's commands, in the one registry (menus, palette, shortcuts)
+  fHist = std::make_unique<SongHistory>(fArr);
+  fFrame->history = fHist.get();
+  auto C = [this](const char* id, const char* title, const char* group, std::function<void()> run, Key k = Key::Unknown, uint32_t m = 0) {
+    frame::CommandDef d;
+    d.id = id; d.title = title; d.group = group; d.run = std::move(run); d.key = k; d.mods = m;
+    fFrame->cmds.add(std::move(d));
+    std::string cid = id;
+    if (k != Key::Unknown) fUi.addShortcut({k, m, [this, cid] { fFrame->cmds.run(cid); }, title});
+  };
+  auto mx = [this](std::function<void(ui::MixerPanel*)> f) {
+    return [this, f] {
+      if (!fArr->song()) { fUi.notify("Open a song first", 0); return; }
+      showArrangement(true);
+      if (fArr->mixer()->hidden()) fArr->toggleMixer();
+      f(fArr->mixer());
+    };
+  };
+  C("edit.undo", "Undo", "Edit", [this] { if (!fArr->undoRedo(false)) fUi.notify("Nothing to undo", 0); }, Key::Z, kPrimary);
+  C("edit.redo", "Redo", "Edit", [this] { if (!fArr->undoRedo(true)) fUi.notify("Nothing to redo", 0); }, Key::Z, kPrimary | kShift);
+  C("view.mixer", "Mixer window", "View", [this] { if (fArr->song()) { showArrangement(true); fArr->toggleMixer(); } }, Key::M, kShift);
+  C("mix.vca", "VCA faders", "View", mx([](ui::MixerPanel* m) { m->openVca(); }));
+  C("mix.snaps", "Mix snapshots", "View", mx([](ui::MixerPanel* m) { m->openSnapshots(); }));
+  C("mix.routing", "Routing map", "View", mx([](ui::MixerPanel* m) { m->openRouting(); }));
+  C("mix.guardToggle", "Headroom guard: on or off", "Edit", mx([](ui::MixerPanel* m) { m->setGuard(!m->guardOn()); }));
+  C("mix.guardReset", "Headroom guard: reset to 0 dB", "Edit", mx([](ui::MixerPanel* m) { m->resetGuard(); }));
+
+  // task NBM: the benchmark B1 (replaces the app frame's placeholder; the Performance window's button runs it too)
+  auto B = [this](const char* id, const char* title, std::function<void()> run, const char* kw) {
+    frame::CommandDef d;
+    d.id = id; d.title = title; d.group = "Help"; d.run = std::move(run); d.keywords = kw;
+    fFrame->cmds.add(std::move(d));
+  };
+  std::function<void()> frameBench;  // the app frame's own scripted steps (tests set benchmarkSteps) stay as they were
+  if (const frame::CommandDef* d = fFrame->cmds.find("help.benchmark")) frameBench = d->run;
+  B("help.benchmark", "Run the benchmark (B1: Light, Normal, Heavy)…", [this, frameBench] {
+      if (fFrame->benchmarkSteps && frameBench) frameBench(); else fB1->start("all", false); }, "performance test fps cpu gpu bench");
+  B("help.benchmarkTrace", "Run the benchmark with an Instruments trace…", [this] { fB1->start("all", true); }, "performance test trace instruments signpost");
+  B("help.benchmarkLight", "Run the benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
+  B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
+  fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
+  cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
+  rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
+  lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
+  workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)
 }
-AppCore::~AppCore() = default;
+
+// stage 15: what analysis and AI may do to the song. Song changes other stages own are used when they exist
+// (checked at compile time), so this keeps working as stages 7, 8 and 10 land.
+ai::SongBridge AppCore::songBridge() {
+  ai::SongBridge b;
+  b.song = [this]() -> song::Song* { return fArr->song() && !fArr->song()->empty() ? fArr->song() : nullptr; };
+  b.toggle = [this](int t, const char* k) { fArr->toggleTrack(t, k); };
+  b.setBpm = [this](double v) { fArr->setBpm(v); };
+  b.playing = [this] { return fArr->playing(); };
+  b.selectedTrack = [this] { return fArr->song() ? fArr->selTrack : -1; };
+  // task NGP3: Add a Cortex track / Add Cortex or Synapse to the selected track (track -2 = a new instrument track)
+  b.addDevice = [this](int t, const std::string& type) {
+    if (t == -2) { bool ok = cmds::addInstrumentTrack(*this, type) >= 0; if (ok) showDevices(true); return ok; }
+    bool ok = cmds::addEffect(*this, t, type);
+    if (ok) showDevices(true);
+    return ok;
+  };
+  b.setNum = [this](int t, const char* k, double v) {
+    auto set = [&](auto& s) -> bool {
+      if constexpr (requires { s.setTrackNum(t, k, v); }) { s.setTrackNum(t, k, v); return true; }
+      else return false;
+    };
+    return fArr->song() && set(*fArr->song());
+  };
+  b.undo = [this] {
+    return fArr->song() && fArr->undo();
+  };
+  b.writeNotes = [this](const std::vector<ai::GNote>& n, const std::string& name) -> std::string {
+    std::error_code ec;
+    const std::string dir = fHost.settingsDir() + "/generated";
+    std::filesystem::create_directories(dir, ec);
+    std::string safe;
+    for (char c : name) safe += std::isalnum((unsigned char)c) ? c : '-';
+    const std::string p = dir + "/" + safe + ".mid";
+    std::string err;
+    const double bpm = fArr->song() ? fArr->song()->bpm : 120;
+    if (!ai::writeMidiFile(p, n, bpm, err)) return err;
+    double at = 0;
+    const int t = fArr->song() && !fArr->song()->empty() ? ai::writeNotesClip(*fArr->song(), fArr->selTrack, n, name, at) : -1;
+    if (t < 0) return "Saved as " + p + " (open a song with an instrument track to write it into a clip).";
+    fArr->edited(true);
+    return "Written into " + fArr->song()->tracks[t].name + " at bar " + std::to_string((int)(at / 4) + 1) + " (undo takes it back). Also saved as " + p + ".";
+  };
+  // stage 15b: split stems / sung takes become new audio tracks from the song's start, one undo step for the set
+  b.addAudio = [this](const std::vector<std::string>& wavs, const std::string& name) -> std::string {
+    song::Song* s = fArr->song();
+    if (!s || s->empty()) return "";
+    int added = 0, first = -1;
+    std::string err;
+    for (auto& w : wavs) {
+      ai::Audio a;
+      if (!ai::readWav(w, a, err) || !a.frames()) continue;
+      const std::string buf = s->addAudio(a.ch[0], a.ch.size() > 1 ? a.ch[1] : std::vector<float>(), a.sr, err);
+      if (buf.empty()) continue;
+      if (added) s->amendNext();
+      const std::string tn = wavs.size() == 1 ? name : [&] { auto u = std::filesystem::u8path(w).stem().u8string(); return std::string(u.begin(), u.end()); }();
+      int t = -1;
+      if (s->addAudioClip(-1, buf, 0, tn, &t).empty()) continue;
+      if (first < 0) first = t;
+      ++added;
+    }
+    if (!added) return err.empty() ? "" : "Could not add the audio: " + err;
+    fArr->selTrack = first;
+    fArr->edited(true);
+    return added == 1 ? "Added as the track " + name + " (undo takes it back)."
+                      : "Added " + std::to_string(added) + " tracks (" + name + " stems; one undo takes them back).";
+  };
+  return b;
+}
+
+void AppCore::frameDone(const FrameTiming& t) {
+  fStats.add(t);
+  // stage 9b: the shown track's levels into the dock's analysis pictures (the dock skips unchanged values)
+  if (!fDevices->hidden() && fDevTrack >= 0 && (size_t)fDevTrack < fArr->meters().size()) {
+    const song::Meter& m = fArr->meters()[(size_t)fDevTrack];
+    fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
+  }
+  fFrame->frameDone(t, fUi.stats().dirtyShare);
+  fB1->frame(t, fUi.stats().dirtyShare);
+}
+AppCore::~AppCore() {
+  // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
+  // destroyed in an order the C++ library picks (libc++: last first), so the pages go now
+  fDevices->clearDrawers();
+  // the plug-in windows and panels go before the engine they talk to
+  for (ui::View* l : fUi.layers()) fUi.closeLayer(l);
+  fPlug.reset();
+}
+
+void AppCore::windowMoved() {
+  for (ui::View* l : fUi.layers())
+    if (l->describe().rfind("editor ", 0) == 0) static_cast<plug::EditorFrame*>(l)->place();
+}
+
+void AppCore::appShown(bool shown) { if (fPlug) fPlug->setAppShown(shown); }
+
+// a layer over an open plug-in window (a menu, Settings, the palette) hides the plug-in panels: they are system windows
+// above the app and would cover it
+void AppCore::plugCovered() {
+  std::vector<ui::View*> L = fUi.layers();
+  bool covered = false, seen = false;
+  std::vector<SkRect> eds;
+  for (ui::View* l : L) {
+    bool ed = l->describe().rfind("editor ", 0) == 0;
+    if (ed) { eds.push_back(l->winRect()); seen = true; continue; }
+    if (!seen || l == fUi.tooltip()) continue;
+    for (auto& r : eds) if (SkRect::Intersects(r, l->winRect())) covered = true;
+  }
+  fPlug->setCovered(covered);
+}
+
+void AppCore::showDevices(bool on) {
+  fDevicesOn = on;
+  fDevices->setHidden(!on || fArr->hidden());
+  fUi.invalidateAll();
+}
 
 void AppCore::showArrangement(bool on) {
   fArr->setHidden(!on);
+  fDevices->setHidden(!on || !fDevicesOn);
   fGalleryRoot->setHidden(on);
   fUi.invalidateAll();
 }
@@ -81,6 +345,9 @@ std::vector<Menu> AppCore::menus() {
        {{"Start Screen…", Command::StartScreen, Key::N},
         {"Open…", Command::OpenFile, Key::O},
         {"Save", Command::Save, Key::S},
+        {"Save As…", Command::SaveAs, Key::S, true},
+        {"Export…", Command::Export, Key::E, true},
+        {"Place Audio File…", Command::ImportAudio, Key::I, true},
         {"Time Machine…", Command::TimeMachine},
         {""},
         {"Settings…", Command::Settings, Key::Comma}}},
@@ -100,6 +367,8 @@ std::vector<Menu> AppCore::menus() {
         {"Next Theme", Command::NextTheme, Key::T, true},
         {"Command Palette…", Command::Palette, Key::K},
         {"Performance…", Command::Performance},
+        {"Run Benchmark (B1)", Command::Benchmark},
+        {"Run Benchmark with Instruments Trace", Command::BenchmarkTrace},
         {""},
         {"Bigger Interface", Command::ZoomIn, Key::Plus},
         {"Smaller Interface", Command::ZoomOut, Key::Minus},
@@ -115,7 +384,9 @@ std::vector<Menu> AppCore::menus() {
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
 
 void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full) {
+  fScale = scale;
   fUi.draw(c, widthPx, heightPx, scale, now, full);
+  plugCovered();
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
     fStartup = false;
     fFrame->showStartup();
@@ -169,6 +440,29 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   fFiles = paths;
   for (const std::string& p : paths)
     if (openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }
+  if (!fArr->hidden() && fArr->song()) {  // stage 16: audio files dropped on the arrangement go in at the playhead
+    int n = 0;
+    std::string err;
+    // task NGP2: on the track row and the snapped beat under the pointer (the Capture drop's spot), else at the playhead
+    midiwin::Hub::DropSpot d;
+    if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()));  // window points, as pointer events
+    double at = d.ok ? d.beat : fArr->cursor();
+    for (const std::string& p : paths) {
+      bool ok = d.ok ? fFiles2->placeAudioAt(p, d.track, at, err) : fFiles2->placeAudio(p, err);
+      if (!ok) continue;
+      ++n;
+      if (d.ok && fArr->song()) {  // the next file of the same drop goes after this one, on the same track
+        song::Song* S = fArr->song();
+        if (fArr->selTrack >= 0 && fArr->selTrack < (int)S->tracks.size()) {
+          d.track = fArr->selTrack;
+          double next = at;
+          for (auto& c : S->tracks[d.track].clips) if (std::fabs(c.start - at) < 1e-9) next = std::max(next, c.start + c.len);
+          at = next;
+        }
+      }
+    }
+    if (n) { fUi.notify("Placed " + std::to_string(n) + " audio file" + (n == 1 ? "" : "s"), 1); return; }
+  }
   if (!paths.empty()) fFrame->session.addRecent(paths[0]);
   std::string s = "Dropped " + std::to_string(paths.size()) + " file(s): ";
   for (size_t i = 0; i < paths.size() && i < 3; ++i) s += (i ? ", " : "") + paths[i];
@@ -191,6 +485,8 @@ void AppCore::command(Command c) {
     case Command::StartScreen: fFrame->cmds.run("file.start"); break;
     case Command::TimeMachine: fFrame->cmds.run("project.timeMachine"); break;
     case Command::Performance: fFrame->cmds.run("view.performance"); break;
+    case Command::Benchmark: fFrame->cmds.run("help.benchmark"); break;
+    case Command::BenchmarkTrace: fFrame->cmds.run("help.benchmarkTrace"); break;
     case Command::CheckUpdates: fFrame->cmds.run("help.checkUpdates"); break;
     case Command::About: fFrame->cmds.run("app.about"); break;
     case Command::Cut: edit(Key::X); break;
@@ -209,6 +505,9 @@ void AppCore::command(Command c) {
     case Command::Undo: if (!editField(Key::Z, 0)) fArr->undo(); break;
     case Command::Redo: if (!editField(Key::Z, kShift)) fArr->redo(); break;
     case Command::Save: fArr->save(); break;
+    case Command::SaveAs: fFrame->cmds.run("file.saveAs"); break;
+    case Command::Export: fFrame->cmds.run("file.export"); break;
+    case Command::ImportAudio: fFrame->cmds.run("arr.placeAudio"); break;
     case Command::Duplicate: fArr->duplicateSelection(); break;
     case Command::Delete: fArr->deleteSelection(); break;
     case Command::SplitAtPlayhead: fArr->splitAtPlayhead(); break;

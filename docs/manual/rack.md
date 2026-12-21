@@ -4,7 +4,7 @@ Rack splits a track's audio into **parallel chains** inside a single device slot
 
 Rack lives under **Stereo & utility** in the left **Effects** browser, and you can also build or recall one straight from the Command Palette (**`Put the track’s effects in a rack`** or **`Add a saved rack`**). It works in both **421Thalamus** and the **web engine**.
 
-*(Want to split audio across separate mixer tracks or send multiple tracks into one shared reverb? Use Send/Return tracks or a Group track in the Mixer. Want a built-in parallel dry/wet knob on a single effect? Many effects already have their own `Mix` or `Depth` control. Want to move Rack Macros or any device knob automatically with LFOs, steps, envelopes, or particle fields? See [Modulators](modulators.md).)*
+*(Want to split audio across separate mixer tracks or send multiple tracks into one shared reverb? Use Send/Return tracks or a Group track in the Mixer. Want a built-in parallel dry/wet knob on a single effect? Many effects already have their own `Mix` or `Depth` control. Want a customisable cross-track control board with XY pads, sliders, and buttons? See [Macros](macros.md). Want to move Rack Macros or any device knob automatically with LFOs, steps, envelopes, or particle fields? See [Modulators](modulators.md).)*
 
 (Source of every name, range, and default below: `FTR33`, `ND('ftrack')`, `ftF33Html`, `ftF33Node`, `ftF33NbSplit`, `FTR33B`, `ftF33MacHtml`, `ftF33PreMenu`, `ftF33NbMacLanes`, and `NPRK` in `index.html`. The recipes are starting points to tune by ear.)
 

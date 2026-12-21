@@ -4,7 +4,7 @@
 
 Each Remote Controls knob is a **direct window into the real device parameter**: it shows the exact same value and units, updates the original control live, shares the same **Undo** history, and sends any automation or modulation straight to the underlying parameter.
 
-*(Looking to animate knobs automatically, host third-party plug-ins, or build parallel effect chains with multi-target Macros? See [Modulators](modulators.md), [VST3 plug-ins](vst3.md), and [Rack](rack.md).)*
+*(Looking to animate knobs automatically, build a custom cross-track control board with XY pads and sliders, host third-party plug-ins, or build parallel effect chains with multi-target Macros? See [Modulators](modulators.md), [Macros](macros.md), [VST3 plug-ins](vst3.md), and [Rack](rack.md).)*
 
 (Source of every control, layout rule, page action, mapping rule, and integration below: `task VRC stage 2` — `RC`, `rcOn`, `rcEnsure`, `rcTarget`, `rcLabel`, `rcPanel`, `rcBtn`, `rcDev`, and the `ct2pa` wrapper — plus `task DFC` and `task VSP` in `index.html`. The recipes are starting points to tune by ear.)
 
@@ -20,7 +20,7 @@ Fortuan gives you three ways to control parameters — pick whichever fits the j
 | Tool | Scope | What one knob moves | Best for |
 |---|---|---|---|
 | **Remote Controls** | Inside **one device** | **One** parameter of that device (1-to-1, full range, same units) | Putting the 8 controls you actually touch on a deep synth, effect, or VST3 plug-in right up front across named pages |
-| **Track Macros (`🎛 Macros`)** & **[Rack](rack.md) Macros** | Across **any tracks, mixer, or Rack chains** | **Multiple** parameters at once, each with its own `from`/`to` range and invert | One-knob builds/drops, cross-fading wet/dry effects, or custom XY pads and sliders |
+| **[Track Macros (`🎛 Macros`)](macros.md)** & **[Rack](rack.md) Macros** | Across **any tracks, mixer, or Rack chains** | **Multiple** parameters at once, each with its own `from`/`to` range and invert | One-knob builds/drops, cross-fading wet/dry effects, or custom XY pads and sliders |
 | **[Modulators](modulators.md)** | Built into **every device** | Animates one or more parameters on the track automatically (`LFO`, `Random`, `Steps`, `Envelope`, `Sidechain`, `Vector Map`, `Pressure`) | Self-moving filters, rhythmic gates, human drift, and expressive aftertouch |
 
 You can combine all three freely: for example, map a synth's **Cutoff** onto Remote Controls Page 1, modulate **Cutoff** with an **LFO**, and also tie it into a Track Macro.
@@ -63,7 +63,7 @@ You can combine all three freely: for example, map a synth's **Cutoff** onto Rem
 5. **Cancelling map mode:** press **`Esc`**, click the active **`Click a control…`** slot again, or click empty space outside the panel.
 
 ## Automation, Modulators, MIDI Learn, and saving
-- **Automation, Modulators, and Track Macros:** when you record automation, attach a **[Modulator](modulators.md)** (`MAP`), or link a Track Macro to a Remote Controls knob, Fortuan automatically routes it to the **real underlying parameter**. That means your automation lane and modulation stay locked to that exact sound parameter even if you switch Remote Controls pages, clear the slot, or close the Remote Controls panel.
+- **[Automation](automation.md), [Modulators](modulators.md), and [Track Macros](macros.md):** when you record automation, attach a Modulator (`MAP`), or link a Track Macro to a Remote Controls knob, Fortuan automatically routes it to the **real underlying parameter**. That means your automation lane and modulation stay locked to that exact sound parameter even if you switch Remote Controls pages, clear the slot, or close the Remote Controls panel.
 - **MIDI Learn (`⌘L` / `Ctrl+L`):** clicking a Remote Controls knob during MIDI Learn binds your hardware MIDI knob or fader to that Remote Controls **slot** (while Remote Controls are open). If you want a hardware knob to stay permanently tied to one specific sound parameter even when Remote Controls are closed or switched to another page, MIDI-learn the parameter directly on the device instead.
 - **Project saving:** Remote Controls pages, custom page names, slot mappings, and open/closed state are stored inside each device in your `.421` project file. *(They are Fortuan-specific UI pages and are not exported into `.dawproject` files.)*
 
@@ -89,7 +89,7 @@ You can combine all three freely: for example, map a synth's **Cutoff** onto Rem
 3. Add **`Page 2`** (rename **`Detail`**) for fine controls (`Crossovers`, `Tone`, `Bias`, `Attack`, `Release`). Switch between `1` and `2` in one click without ever opening nested menus.
 
 ## Troubleshooting
-- **Clicking a control says "Pick a control of the same device":** Remote Controls only map controls inside the **same** device. To drive controls across multiple devices, tracks, or the Mixer from one dial or XY pad, add a **Track Macro** device (`＋` in any device's Modulators panel › **`🎛 Macros`**).
+- **Clicking a control says "Pick a control of the same device":** Remote Controls only map controls inside the **same** device. To drive controls across multiple devices, tracks, or the Mixer from one dial or XY pad, add a **[Track Macro](macros.md)** device (`＋` in any device's Modulators panel › **`🎛 Macros`**).
 - **My VST3 plug-in opened Remote Controls with 8 empty `＋` slots instead of auto-filling Page 1:** in the current build, VST3 plug-ins start with 8 blank slots the first time you open Remote Controls. Click each **`＋`** slot and pick the parameters you want from the VST3 parameter panel beside it (using **Parameter group**, **Find**, and **`‹`/`›`** freely without cancelling map mode).
 - **A mapped VST3 knob disappears after reloading or before 421Thalamus finishes loading:** VST3 parameter metadata arrives once **421Thalamus** opens the plug-in. Wait a moment for *"Reading the plug-in's parameters…"* to finish — your saved Remote Controls slots reconnect automatically as soon as the plug-in reports its parameters.
 - **I don't see a Remote Controls button on a Master-bus effect:** Remote Controls are currently shown on instruments and effects on **instrument and audio tracks**, not on the **Master** chain.

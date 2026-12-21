@@ -1,0 +1,310 @@
+#include "frame/windows_more.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <memory>
+#include <sstream>
+
+#include "core/ui/resources.h"
+
+namespace fn::frame {
+using namespace ui;
+
+namespace {
+std::string lower(std::string s) {
+  for (char& c : s) c = (char)std::tolower((unsigned char)c);
+  return s;
+}
+
+class PopBox : public Box {
+ public:
+  PopBox(float w) : Box(Box::Panel2, 8, true) { width(w).padding(14).gap(8); outset = 14; }
+  bool key(const KeyEvent& e) override {
+    if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
+    return false;
+  }
+};
+
+// ---- keyboard shortcuts window
+class KeysView : public PopBox {
+ public:
+  KeysView(const Registry& r, std::function<void()> toSettings) : PopBox(640), fReg(r) {
+    height(540);
+    View* top = add<View>();
+    top->row().alignItems(1).gap(10);
+    top->add<Label>("Keyboard shortcuts", 4, Label::Ink, 600);
+    top->add<View>()->grow();
+    fCount = top->add<Label>("", 1, Label::Mut);
+    fCount->mono();
+    fSearch = add<TextField>("", "Find a shortcut or a key", 612.f);
+    fSearch->onChange = [this](const std::string&) { fill(); };
+    fScroll = add<ScrollView>();
+    fScroll->grow();
+    View* foot = add<View>();
+    foot->row().alignItems(1).gap(8);
+    foot->add<Label>("Esc close · " + Registry::shortcutText(Key::K, kPrimary) + " commands", 1, Label::Mut);
+    foot->add<View>()->grow();
+    if (toSettings) foot->add<Button>("Command palette…", [this, toSettings] { window()->closeLayer(this); toSettings(); });
+    foot->add<Button>("Close", [this] { window()->closeLayer(this); })->setOn(true);
+    fill();
+  }
+  void setQuery(const std::string& q) { fSearch->setValue(q); fill(); }
+  int shown() const { return fShown; }
+
+ private:
+  void fill() {
+    View* c = fScroll->content();
+    c->clearChildren();
+    auto rows = keyRows(fReg, fSearch->value());
+    int conflicts = 0;
+    for (auto& k : keyRows(fReg)) conflicts += k.conflict;
+    std::string g;
+    for (auto& k : rows) {
+      if (k.group != g) {
+        g = k.group;
+        c->add<Label>(g, 1, Label::Mut, 600)->margin(2);
+      }
+      View* row = c->add<View>();
+      row->row().alignItems(1).gap(10).padding(3, 6);
+      row->add<Label>(k.title, 2, Label::Ink)->grow();
+      Label* key = row->add<Label>(k.keys, 2, k.conflict ? Label::Custom : Label::Unit);
+      key->mono();
+      if (k.conflict) key->colorFn = [](const Theme& t) { return t.warn; };
+    }
+    if (rows.empty()) c->add<Label>("No shortcut matches “" + fSearch->value() + "”.", 2, Label::Mut);
+    fShown = (int)rows.size();
+    char b[64];
+    std::snprintf(b, sizeof b, "%d KEYS · %d IN CONFLICT", (int)keyRows(fReg).size(), conflicts);
+    fCount->setText(b);
+    fScroll->scrollTo(0);
+    c->relayout();
+  }
+  const Registry& fReg;
+  TextField* fSearch;
+  ScrollView* fScroll;
+  Label* fCount;
+  int fShown = 0;
+};
+
+// ---- CPU and frame box: refreshed by one wake a second while open
+class CpuView : public PopBox {
+ public:
+  CpuView(PerfRecorder& r, double hz, std::function<std::vector<std::string>()> eng, std::function<std::string()> lat,
+          std::function<void()> report)
+      : PopBox(300), fRec(r), fHz(hz), fEng(std::move(eng)), fLat(std::move(lat)) {
+    add<Label>("CPU and frames", 3, Label::Ink, 600);
+    fBig = add<Label>("", 4, Label::Ink, 600);
+    fBig->mono();
+    fBar = add<Box>(Box::Display, 3);
+    fBar->height(8);
+    fFill = fBar->add<Box>(Box::Line, 3);
+    fFill->height(8);
+    fGrid = add<Label>("", 2, Label::Lab);
+    fGrid->mono().lines(12);
+    fNote = add<Label>("", 1, Label::Mut);
+    fNote->lines(2);
+    View* row = add<View>();
+    row->row().gap(8).justify(2);
+    if (report) row->add<Button>("Performance report…", [this, report] { window()->closeLayer(this); report(); });
+    row->add<Button>("Close", [this] { window()->closeLayer(this); });
+    refresh();
+  }
+  void wake(double) override { refresh(); }
+  void refresh() {
+    CpuNumbers n = cpuNumbers(fRec, fHz);
+    char b[256];
+    std::snprintf(b, sizeof b, "%.0f %%", n.load);
+    fBig->setText(b);
+    float pct = (float)std::clamp(n.load, 0.0, 100.0);
+    fFill->widthPct(std::max(1.f, pct));
+    std::string t;
+    std::snprintf(b, sizeof b, "Frames a second  %6.1f\nUI ms (median)   %6.2f\nUI ms (95 %%)     %6.2f\nDropped frames   %6d\n", n.fps, n.uiP50, n.uiP95, n.dropped);
+    t = b;
+    if (fLat) t += "Latency          " + fLat() + "\n";
+    if (fEng) for (auto& l : fEng()) t += l + "\n";
+    fGrid->setText(t);
+    fNote->setText(n.frames == 0 ? "Nothing was drawn in the last 5 s: the screen rests while nothing changes."
+                                 : n.dropped > 0 ? "Some frames came late in the last 5 s." : "Every frame on time in the last 5 s.");
+    relayout();
+    if (window()) wakeAt(window()->now() + 1.0);
+  }
+
+ private:
+  PerfRecorder& fRec;
+  double fHz;
+  std::function<std::vector<std::string>()> fEng;
+  std::function<std::string()> fLat;
+  Label *fBig, *fGrid, *fNote;
+  Box *fBar, *fFill;
+};
+
+// "1.10" > "1.2": part by part as whole numbers
+bool versionNewer(const std::string& a, const std::string& b) {
+  size_t i = 0, j = 0;
+  while (i < a.size() || j < b.size()) {
+    long x = 0, y = 0;
+    while (i < a.size() && a[i] != '.') x = x * 10 + (a[i++] - '0');
+    while (j < b.size() && b[j] != '.') y = y * 10 + (b[j++] - '0');
+    if (x != y) return x > y;
+    ++i; ++j;
+  }
+  return false;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- keys
+
+std::vector<KeyRow> keyRows(const Registry& r, const std::string& query) {
+  std::map<std::pair<int, uint32_t>, int> uses;
+  for (auto& c : r.all()) if (c.key != Key::Unknown) ++uses[{(int)c.key, c.mods}];
+  std::vector<std::string> groups = r.groups();
+  std::string q = lower(query);
+  std::vector<KeyRow> out;
+  for (auto& g : groups)
+    for (auto& c : r.all()) {
+      if (c.group != g || c.key == Key::Unknown || c.title.empty()) continue;
+      KeyRow k{c.group, c.title, Registry::shortcutText(c.key, c.mods), c.id, uses[{(int)c.key, c.mods}] > 1};
+      if (!q.empty() && lower(k.title + " " + k.group + " " + k.keys + " " + c.keywords).find(q) == std::string::npos) continue;
+      out.push_back(std::move(k));
+    }
+  return out;
+}
+
+View* openKeys(Window& w, const Registry& r, std::function<void()> toSettings) {
+  return w.openLayer(std::make_unique<KeysView>(r, std::move(toSettings)), {0, 0}, true);
+}
+
+// ---------------------------------------------------------------- CPU box
+
+CpuNumbers cpuNumbers(const PerfRecorder& r, double hz, double seconds) {
+  PerfSummary s = r.lastSeconds(seconds);
+  CpuNumbers n;
+  n.frames = s.frames;
+  n.dropped = s.dropped;
+  n.fps = s.fps;
+  n.uiP50 = s.uiP50;
+  n.uiP95 = s.uiP95;
+  double budget = 1000.0 / (hz > 0 ? hz : 60);
+  n.load = s.frames ? 100.0 * s.uiP50 / budget : 0;
+  return n;
+}
+
+View* openCpuBox(Window& w, PerfRecorder& r, double hz, std::function<std::vector<std::string>()> eng,
+                 std::function<std::string()> lat, std::function<void()> report) {
+  auto v = std::make_unique<CpuView>(r, hz, std::move(eng), std::move(lat), std::move(report));
+  CpuView* p = v.get();
+  View* l = w.openLayer(std::move(v), {std::max(8.f, w.size().width() - 320), 44}, false, true);
+  p->wakeAt(w.now() + 1.0);
+  return l;
+}
+
+// ---------------------------------------------------------------- what is new
+
+std::vector<NoteLine> parseUpdateNotes(const std::string& text) {
+  std::vector<NoteLine> out;
+  std::istringstream in(text);
+  std::string line;
+  while (std::getline(in, line)) {
+    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+    if (line.empty()) continue;
+    size_t i = (line[0] == 'v' || line[0] == 'V') ? 1 : 0;
+    size_t j = i;
+    while (j < line.size() && (std::isdigit((unsigned char)line[j]) || line[j] == '.')) ++j;
+    if (j == i) continue;  // not a release line
+    NoteLine n;
+    n.version = line.substr(i, j - i);
+    size_t k = j;
+    if (k < line.size() && line[k] == ':') ++k;
+    while (k < line.size() && line[k] == ' ') ++k;
+    n.text = line.substr(k);
+    out.push_back(std::move(n));
+  }
+  std::stable_sort(out.begin(), out.end(), [](const NoteLine& a, const NoteLine& b) { return versionNewer(a.version, b.version); });
+  return out;
+}
+
+std::string embeddedUpdateNotes() {
+  const res::Blob* b = res::find("notes/update-notes.txt");
+  return b ? std::string((const char*)b->data, b->size) : std::string();
+}
+
+View* openWhatsNew(Window& w, const std::vector<NoteLine>& notes, const std::string& appVersion) {
+  auto box = std::make_unique<PopBox>(620);
+  PopBox* b = box.get();
+  b->height(520);
+  b->add<Label>("What is new", 4, Label::Ink, 600);
+  b->add<Label>("Fortuan " + appVersion + (notes.empty() ? "" : " · newest change " + notes[0].version), 2, Label::Lab);
+  ScrollView* sv = b->add<ScrollView>();
+  sv->grow();
+  View* c = sv->content();
+  for (auto& n : notes) {
+    View* r = c->add<View>();
+    r->row().gap(10).padding(4, 4);
+    Label* v = r->add<Label>(n.version, 2, Label::Accent, 600);
+    v->mono();
+    v->width(56);
+    r->add<Label>(n.text, 2, Label::Ink)->lines(5).grow().shrink(1);
+  }
+  if (notes.empty()) c->add<Label>("No update notes in this build.", 2, Label::Mut);
+  View* row = b->add<View>();
+  row->row().gap(8).justify(2);
+  Window* win = &w;
+  std::string all;
+  for (auto& n : notes) all += n.version + "  " + n.text + "\n";
+  row->add<Button>("Copy", [win, all] { win->host().setClipboardText(all); win->notify("Copied", 1); });
+  row->add<Button>("Close", [win, b] { win->closeLayer(b); })->setOn(true);
+  return w.openLayer(std::move(box), {0, 0}, true);
+}
+
+// ---------------------------------------------------------------- wiring
+
+std::string snapForArrangement(const std::string& v) {
+  if (v == "off") return "Off";
+  if (v == "bar") return "1 bar";
+  if (v == "1/2" || v == "1/4" || v == "1/8" || v == "1/16" || v == "1/32") return v;
+  return "1/16";
+}
+
+void installMore(AppFrame& f, MoreHooks h) {
+  AppFrame* F = &f;
+  auto C = [F](const char* id, const char* title, const char* group, std::function<void()> run, const char* kw) {
+    CommandDef d;
+    d.id = id; d.title = title; d.group = group; d.run = std::move(run); d.keywords = kw;
+    F->cmds.add(std::move(d));
+  };
+  C("help.shortcuts", "Keyboard shortcuts", "Help", [F] {
+      openKeys(F->window(), F->cmds, [F] { F->cmds.run("app.palette"); });
+    }, "keys key sheet hotkeys");
+  C("view.cpu", "CPU and frame box", "View", [F] {
+      openCpuBox(F->window(), F->perf, F->host().displayHz() > 0 ? F->host().displayHz() : 60,
+                 [F] { return F->engineLines ? F->engineLines() : std::vector<std::string>{}; },
+                 [F] {
+                   std::string b = F->prefs.text("audio.buffer"), r = F->prefs.text("audio.sampleRate");
+                   if (b == "auto") return std::string("automatic buffer");
+                   double rate = r == "auto" ? 48000 : std::atof(r.c_str());
+                   char t[64];
+                   std::snprintf(t, sizeof t, "%.1f ms (%s samples)", 1000.0 * std::atof(b.c_str()) / (rate > 0 ? rate : 48000), b.c_str());
+                   return std::string(t);
+                 },
+                 [F] { F->cmds.run("view.performance"); });
+    }, "cpu load fps dropped performance");
+  C("help.whatsNew", "What is new", "Help", [F] {
+      openWhatsNew(F->window(), parseUpdateNotes(embeddedUpdateNotes()), F->info.version);
+    }, "update notes release changes changelog");
+  // rows whose native code is on main: Snap and Follow reach the arrangement
+  auto apply = [F, h](const std::string& id) {
+    if (id == "arrange.snap" && h.snap) h.snap(snapForArrangement(F->prefs.text("arrange.snap")));
+    if (id == "arrange.follow" && h.follow) h.follow(F->prefs.flag("arrange.follow"));
+  };
+  apply("arrange.snap");
+  apply("arrange.follow");
+  f.prefs.observe(apply);
+  f.cmds.install(f.window());
+}
+
+}  // namespace fn::frame

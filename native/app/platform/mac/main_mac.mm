@@ -32,6 +32,7 @@
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlTypes.h"
 #include "platform/fontmgr.h"
+#include "bench/b1.h"
 #include "platform/gpu_selftest.h"
 
 @class FNView;
@@ -155,6 +156,22 @@ class MacWindow : public fn::Host {
                 (*cb)(out);
               }];
   }
+  void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
+    NSSavePanel* p = [NSSavePanel savePanel];
+    NSString* s = [NSString stringWithUTF8String:suggested.c_str()];
+    if ([s containsString:@"/"]) {
+      p.directoryURL = [NSURL fileURLWithPath:s.stringByDeletingLastPathComponent isDirectory:YES];
+      p.nameFieldStringValue = s.lastPathComponent;
+    } else {
+      p.nameFieldStringValue = s;
+    }
+    p.canCreateDirectories = YES;
+    auto cb = std::make_shared<std::function<void(std::string)>>(std::move(done));
+    [p beginSheetModalForWindow:window
+              completionHandler:^(NSModalResponse r) {
+                (*cb)(r == NSModalResponseOK && p.URL ? std::string(p.URL.path.UTF8String) : std::string());
+              }];
+  }
   void toggleFullScreen() override { [window toggleFullScreen:nil]; }
   void minimize() override { [window miniaturize:nil]; }
   void quit() override { [NSApp terminate:nil]; }
@@ -174,6 +191,18 @@ class MacWindow : public fn::Host {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;
     if (@available(macOS 12.0, *)) return (double)s.maximumFramesPerSecond;
     return 60;
+  }
+
+  bool screenPoint(float x, float y, double& sx, double& sy) override {  // task NUI13: where a plug-in panel goes
+    if (!window || !view) return false;
+    NSView* v = (NSView*)view;  // FNView is only forward-declared here
+    NSPoint w = [v convertPoint:NSMakePoint(x, y) toView:nil];  // the view is flipped: (x, y) is top-left based
+    NSPoint p = [window convertPointToScreen:w];
+    NSScreen* primary = NSScreen.screens.firstObject;
+    if (!primary) return false;
+    sx = p.x;
+    sy = primary.frame.size.height - p.y;  // the engine turns it back (plugFrameTopMac)
+    return true;
   }
 
   void render(double displayTime);
@@ -497,6 +526,13 @@ void MacWindow::render(double now) {
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)a { return YES; }
 - (void)applicationWillTerminate:(NSNotification*)n { if (_main && _main->core) _main->core->frame().shutdown(); }  // settings, session, crash guard
 - (void)windowDidChangeScreen:(NSNotification*)n { if (_main) _main->updateDrawableSize(); }
+// task NUI13: plug-in panels follow the window and hide while the app is in the background
+- (void)windowDidMove:(NSNotification*)n { if (_main && _main->core) _main->core->windowMoved(); }
+- (void)windowDidResize:(NSNotification*)n { if (_main && _main->core) _main->core->windowMoved(); }
+- (void)windowDidMiniaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
+- (void)windowDidDeminiaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
+- (void)applicationDidResignActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
+- (void)applicationDidBecomeActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
 @end
 
 static NSMenu* buildMenuBar(FNAppDelegate* del) {
@@ -546,11 +582,23 @@ static NSMenu* buildMenuBar(FNAppDelegate* del) {
 }
 
 int main(int argc, const char* argv[]) {
+  #ifdef FN_ENGINE
+  {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
+    int code = 0;
+    if (fn::song::pluginScannerChild(argc, const_cast<char**>(argv), code)) return code;
+  }
+  #endif
   @autoreleasepool {
-    std::string selftest, selftestWindow;
-    for (int i = 1; i + 1 < argc; ++i) {
-      if (std::string(argv[i]) == "--selftest") selftest = argv[i + 1];
-      if (std::string(argv[i]) == "--selftest-window") selftestWindow = argv[i + 1];
+    std::string selftest, selftestWindow, bench;
+    bool benchTrace = false, benchQuit = false;
+    for (int i = 1; i < argc; ++i) {
+      std::string a = argv[i];
+      if (a == "--bench-trace") benchTrace = true;  // task NBM: --bench light|normal|heavy|all [--bench-trace] [--bench-quit]
+      if (a == "--bench-quit") benchQuit = true;
+      if (i + 1 >= argc) continue;
+      if (a == "--selftest") selftest = argv[i + 1];
+      if (a == "--selftest-window") selftestWindow = argv[i + 1];
+      if (a == "--bench") bench = argv[i + 1];
     }
     const bool haveGpu = gGpu.make();
     if (!selftest.empty()) {  // CI: offscreen Metal, no window
@@ -591,11 +639,12 @@ int main(int argc, const char* argv[]) {
     mw.window.contentView = mw.view;
     mw.layer = (CAMetalLayer*)mw.view.layer;
     #ifdef FN_ENGINE
-    if (mw.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
+    if (mw.selftestDir.empty()) fn::song::useThalamus(argv[0]);  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
     #endif
     mw.core = std::make_unique<fn::AppCore>(mw);
     if (!mw.selftestDir.empty()) mw.core->command(fn::Command::ShowShapes);  // the window check measures the shape test
     mw.settingsDir();  // make the folder
+    if (!bench.empty()) mw.core->bench().start(bench, benchTrace, benchQuit);
     del.main = &mw;
     [mw.window makeFirstResponder:mw.view];
     [mw.window makeKeyAndOrderFront:nil];

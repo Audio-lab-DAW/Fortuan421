@@ -29,7 +29,33 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Instruments | Effects (Samples and Chord sets are their own drawers, task BTS). Search, groups in colour, cards = the device's
   own picture as thumbnail; click selects, double-click / Add / Enter in search = live add (`onAdd`); Cards = full window (`onCards`).
 
+## Devices dock (`dock.h`, `song_link.h`)
+- One track's chain read from the song value: `t.inst` (`preset` = type, flat params) and `t.fx` (`{id,type,on,p}`, Pro EQ
+  `p.bands`). Track picker, Instruments / Effects buttons; the browser drawer opens above the devices.
+- A dial: live `params` entry to the engine (`{"n":track,"k":"fx","i":scene index,"p":{..}}`, the scene index skips switched-off
+  slots; instruments `"k":"inst"`) and a song write without a new scene. Power, presets, choices, add, remove: song write + new scene.
+- Structural changes rebuild the chain on the next frame (`later()`), never inside the click that asked.
+
+## Modulators tab (`mods.h`)
+- The Map button opens the track's `t.mods` (LFO, Random, Steps, Envelope, Sidechain; the page's modNew defaults): one tab
+  each, picture (Steps: click/drag bars), dials, routes with a depth dial (`{pid:'f:<track>:<fx>:<key>' | 'i:<track>:<key>', d}`),
+  "Map to a knob of <device>". Writes the whole `t.mods`.
+- Preset wheel: scroll over the preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
+
+## Stage 9b: selection, live levels, own drawers
+- The dock follows the selected track: `ArrangeScreen::selectTrack(t)` (header and clip clicks, opening a piano roll) calls
+  `onSelTrack`; AppCore moves the dock there. Song changes still re-read the tracks through `onSongChanged`.
+- Live levels: AppCore's `frameDone` hands the shown track's meter (`ArrangeScreen::meters()`) to `DevicesDock::setLive`
+  (skips unchanged values and chains without an analysis device). Analysis panels (Spectrum, Loudness, Meter, Tuner) get a
+  stereo `MeterView` at the picture's right edge (the window's one meter pass) and their picture draws `LiveLevels`
+  (level history for Loudness / Meter, correlation dot for Meter, a 32-band DFT of the scope frames for Spectrum when the
+  engine sends scopes, else level-scaled bars, the Tuner needle leans with the balance). Pictures redraw at most 30/s.
+- Own drawers (Ilja 17 Dec, task BTS: Samples and Chord sets are not browser modes): `DevicesDock::addDrawer(name, page)`
+  puts a button in the dock's bar and the page where the browser opens; one drawer at a time, the device browser and a
+  drawer close each other. Pages are plugged in from AppCore: `devicesDock()->addDrawer("Samples", <smp::SampleBrowser,
+  compact>)` (PR 1068); Chord sets = `midiwin::makeChordPicker(hub())` (PR 1067 picker, docked: stays open).
+- Test: `fortuan_native_devices_test` writes dock-live.png and dock-drawer.png.
+
 ## Not done yet
-- Hooking the chain and drawer into the arrangement screen (needs stage 6's song layer to write device values and the engine).
-- Bespoke instrument pictures (Proxima Centauri, Orbit, Element 115...), Pro EQ band editor, modulators tab, preset wheel,
-  hide/show motion, live meters inside analysis pictures (meter pass), saved user presets.
+- The engine plays `t.mods` only through stage 7's automation list ('auto' lanes with mods).
+- Saved user presets. The Tuner has no pitch from the engine yet (needle = balance).

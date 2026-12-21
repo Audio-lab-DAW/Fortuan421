@@ -68,6 +68,7 @@ class Button : public View {
   bool on() const { return fOn; }
   Button& toggles() { fToggles = true; return *this; }
   std::function<void()> onClick;
+  std::function<void()> onRightClick;  // a right-click on the button (its settings menu)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
@@ -129,6 +130,7 @@ class Dial : public ValueView {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void refresh();  // the read-out again (after `format` changed)
+  void setName(const std::string& n);  // task NUI13: Remote Controls slots change what they control
 
  private:
   void valueChanged() override { refresh(); }

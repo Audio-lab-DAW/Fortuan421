@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "arrange/arrange.h"
+#include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
 
 #include <algorithm>
@@ -12,6 +13,7 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkPictureRecorder.h"
 #include "include/core/SkRRect.h"
+#include "mixer/mixer.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -30,6 +32,9 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fName->width(190);
   fName->lines(1);
   bar->add<View>()->width(6);
+  userBar = bar->add<View>();  // task NGP5: My toolbar (the Workshop's command buttons)
+  userBar->row().alignItems(1).gap(4);
+  userBar->setHidden(true);
   fPlayBtn = bar->add<Button>("▶ Play", [this] { togglePlay(); });
   fPlayBtn->tip = "Play / stop (Space)";
   bar->add<Button>("■", [this] { stop(); locate(0); })->tip = "Stop and go to the start (Home)";
@@ -65,12 +70,38 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fToolBtn->tip = "Scissors: click a clip to cut it (C; Esc = pointer)";
   fArchBtn = bar->add<Button>("Archive", [this] { SkRect r = fArchBtn->winRect(); archiveMenu({r.left(), r.bottom() + 2}); });
   fArchBtn->tip = "Archived tracks and automation";
+  fRecBtn = bar->add<Button>("Auto: Read", [this] { setAutoRec(autoRec == AutoRec::Off ? AutoRec::Touch : autoRec == AutoRec::Touch ? AutoRec::Latch : AutoRec::Off); });
+  fRecBtn->tip = "Automation recording: Read, Touch (writes while you hold a knob), Latch (keeps writing until Stop)";
   fFollowBtn = bar->add<Button>("Follow", [this] { follow = !follow; fFollowBtn->setOn(follow); });
   fFollowBtn->setOn(true);
   fFollowBtn->tip = "The view follows the playhead";
+  bar->add<View>()->width(4);
+  const char* mn[3] = {"Arrangement", "Clips", "Live"};
+  for (int i = 0; i < 3; ++i) {
+    fModeBtn[i] = bar->add<Button>(mn[i], [this, i] { setMode(Mode(i)); });
+    fModeBtn[i]->setOn(i == 0);
+  }
+  fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across (Tab)";
+  fModeBtn[2]->tip = "Live: one playhead loops a page of bars";
+  fDockBtn = bar->add<Button>("Dock", [this] { setDock(!fDockOn); });
+  fDockBtn->tip = "The loop dock left of the song start: loops that play on their own";
+  fLatBtn = bar->add<Button>("Latency", [this] {
+    std::vector<MenuItem> items;
+    const char* nm[3] = {"Off", "Auto (clip and Live views, playing loops)", "On"};
+    for (int i = 0; i < 3; ++i) {
+      MenuItem m; m.label = nm[i]; m.check = true; m.checked = latency == i;
+      m.run = [this, i] { setLatency(i); };
+      items.push_back(m);
+    }
+    SkRect r = fLatBtn->winRect();
+    openMenu(*window(), items, {r.left(), r.bottom() + 2});
+  });
+  fLatBtn->tip = "For playing live: draws the arrangement simply; meters are never slowed";
+  fMixerBtn = bar->add<Button>("Mixer", [this] { toggleMixer(); });
+  fMixerBtn->tip = "Show / hide the Mixer (X)";
   bar->add<View>()->grow();
   fStatus = bar->add<Label>("", 1, Label::Mut);
-  fStatus->width(220);
+  fStatus->width(150);
   fStatus->lines(1);
   // ---- overview
   fOverview = add<ArrOverview>(this);
@@ -78,24 +109,56 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   View* body = add<View>();
   body->row().grow();
   View* left = body->add<View>();
+  fLeftV = left;
   left->width(214);
   View* corner = left->add<Box>(Box::Panel2);
   corner->height(38);
+  fChordSpacer = left->add<Box>(Box::Panel2);  // beside the chord lane row (stage 10b)
+  fChordSpacer->height(22);
+  fChordSpacer->setHidden(true);
   fHeaders = left->add<ArrHeaders>(this);
   fHeaders->grow();
   left->add<Box>(Box::Line)->height(0);
-  body->add<Box>(Box::Line)->width(1);
+  fLineV = body->add<Box>(Box::Line);
+  fLineV->width(1);
+  fDock = body->add<LoopDock>(this);
+  fDock->width(0);
+  fDock->setHidden(true);
   View* right = body->add<View>();
+  fRightV = right;
   right->grow();
   fRuler = right->add<ArrRuler>(this);
+  chordRow = right->add<ArrChordRow>(this);
+  chordRow->setHidden(true);
   fTimeline = right->add<ArrTimeline>(this);
+  fClipsV = body->add<ClipsView>(this);
+  fClipsV->setHidden(true);
+  fLive = body->add<LiveView>(this);
+  fLive->setHidden(true);
+  fPiano = add<PianoRoll>(this);
+  fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   char d[64];
   std::snprintf(d, sizeof d, "fortuan-native-%d", (int)std::chrono::steady_clock::now().time_since_epoch().count() % 100000);
   fWorkDir = (std::filesystem::temp_directory_path() / d).string();
   fStatus->setText("Sound: " + fEngine->name());
+  fMixer = add<MixerPanel>(this);  // last child: floats over the body
+  fMixer->setHidden(true);
+}
+
+void ArrangeScreen::toggleMixer() {
+  fMixer->open(fMixer->hidden());
+  fMixerBtn->setOn(!fMixer->hidden());
+}
+
+bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
+
+void ArrangeScreen::soundChanged(bool reload) {
+  fHeaders->invalidate();
+  if (reload) reloadEngine();
 }
 
 ArrangeScreen::~ArrangeScreen() {
+  for (std::thread& t : fWarpThreads) if (t.joinable()) t.join();  // renders use the engine
   fEngine.reset();
   std::error_code ec;
   std::filesystem::remove_all(fWorkDir, ec);
@@ -104,7 +167,13 @@ ArrangeScreen::~ArrangeScreen() {
 float ArrangeScreen::rowHeight(int t) const {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return fV.rowH;
   if (fSong->tracks[t].hidden) return 0;
-  return fSong->tracks[t].bus ? fV.groupH : fV.rowH;
+  const float h = fSong->tracks[t].bus ? fV.groupH : fV.rowH;
+  return autoZoom && t == selTrack ? std::max(h, std::min(220.f, h * 2.6f)) : h;
+}
+void ArrangeScreen::setAutoZoom(bool on) {
+  if (autoZoom == on) return;
+  autoZoom = on;
+  updateRows();
 }
 float ArrangeScreen::laneTop(int t, int lane) const { return fRowY[t] + rowHeight(t) + lane * fV.laneH; }
 int ArrangeScreen::trackAtY(float y, int* lane) const {
@@ -147,10 +216,27 @@ bool ArrangeScreen::open(const std::string& path, std::string& err) {
   return openSong(std::move(s));
 }
 
+void ArrangeScreen::selectTrack(int t) {
+  if (t == selTrack) return;
+  selTrack = t;
+  if (autoZoom) updateRows();
+  if (onSelTrack) onSelTrack(t);
+}
+
+bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
+  if (!fPiano->openClip(clipId)) return false;
+  int ti, ci;
+  if (fSong->findClip(clipId, ti, ci)) { selectTrack(ti); if (!sel.count(clipId)) select({clipId}, false); }
+  return true;
+}
+
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (!s) return false;
   if (playing()) fEngine->stop();
+  if (fPiano && !fPiano->clipId.empty()) fPiano->close();
   fSong = std::move(s);
+  fLaunch.bind(fSong.get(), fEngine.get());
+  fLaunch.needTransport = [this] { if (!playing()) play(fCursor); };
   fV.x0 = 0;
   fV.y0 = 0;
   // fit the song (or 64 bars) into the width
@@ -165,15 +251,25 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fLoopBtn->setOn(fSong->loopOn);
   updateRows();
   songChanged(true);
+  fMixer->songChanged();
   return true;
 }
 
 void ArrangeScreen::songChanged(bool reload) {
   fOverview->drop();
+  if (reload) fLaunch.reset();            // a reloaded scene plays every track's song clips again
+  fClipsV->refresh();
+  fDock->dataChanged();
+  if (fSong && fSong->ses.anyDock() && !fDockOn && fMode == Mode::Arrangement) setDock(true);
+  fLive->pads()->invalidate();
+  if (fPiano) fPiano->songChanged();
+  updateChordRow();
   refreshButtons();
   if (reload) reloadEngine();
   viewChanged();
   fHeaders->invalidate();
+  if (onSongChanged) onSongChanged();
+  if (onClipsChanged) onClipsChanged();  // task NGP clipfx
 }
 
 void ArrangeScreen::reloadEngine() {
@@ -181,13 +277,14 @@ void ArrangeScreen::reloadEngine() {
   if (fEngine->loading()) { fReloadAgain = true; wake(); return; }
   std::error_code ec;
   std::filesystem::create_directories(fWorkDir, ec);
+  prepareWarps();
   std::string scene = fSong->sceneJson(48000, fWorkDir + "/audio");
   fStatus->setText(fEngine->name() + ": loading…");
   ++stats.loads;
   fEngine->load(scene, fWorkDir, [this](bool ok, std::string res) {
     stats.loadOk = ok;
     stats.lastLoad = res;
-    if (fSong) { fEngine->setLoop(fSong->loopOn, fSong->loopA, fSong->loopB); fEngine->setAuto(fSong->autoListJson()); }
+    if (fSong) { fEngine->setLoop(fSong->loopOn, fSong->loopA, fSong->loopB); fEngine->setAuto(fSong->autoListJson()); if (fMode == Mode::Live) fLive->activate(); }
     fStatus->setText(ok ? fEngine->name() + (fEngine->hasSound() ? ": ready" : "") : "Sound: " + res.substr(0, 120));
     if (!ok && window()) window()->notify("421Thalamus could not load the song: " + res.substr(0, 200), 3);
     if (fReloadAgain) { fReloadAgain = false; reloadEngine(); }
@@ -206,6 +303,17 @@ void ArrangeScreen::viewChanged() {
   fHeaders->invalidate();
   fOverview->invalidate();
   fHeaders->placeMeters();
+  if (fDockOn) fDock->invalidate();
+  if (fPiano) fPiano->syncFromArrange();
+  if (chordRow && !chordRow->hidden()) chordRow->invalidate();
+}
+
+void ArrangeScreen::updateChordRow() {
+  const bool on = fSong && (chordRowOn || !fSong->chords().empty());
+  if (on == !chordRow->hidden()) { chordRow->invalidate(); return; }
+  chordRow->setHidden(!on);
+  fChordSpacer->setHidden(!on);
+  relayout();
 }
 
 void ArrangeScreen::scrollBy(double beats, float dy) {
@@ -224,7 +332,10 @@ void ArrangeScreen::zoomAt(double f, float x) {
 void ArrangeScreen::togglePlay() { playing() ? stop() : play(fCursor); }
 void ArrangeScreen::play(double beat) {
   if (!fSong) return;
-  fEngine->play(beat);
+  const bool was = playing();
+  const double cin = !was && countIn ? countIn() : 0;  // task NGP6: the count-in (ms of head start; 0 = none)
+  if (cin > 0) fEngine->playIn(beat, cin); else fEngine->play(beat);
+  if (!was && fMode == Mode::Clips) fLaunch.silenceOthers(beat);   // clip-only play: the song's own clips stay quiet
   fPlayBtn->setOn(true);
   fPlayBtn->setText("❚❚ Stop");
   wake();
@@ -265,6 +376,7 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
   fTimeline->invalidate();
   fHeaders->invalidate();
   refreshButtons();
+  if (!fMixer->hidden()) fMixer->valuesChanged();
   reloadEngine();
 }
 
@@ -279,8 +391,15 @@ bool ArrangeScreen::tick(double now) {
     fTimeline->playheadTo(b);
     fRuler->playheadTo(b);
     fOverview->playheadTo(b);
+    fPiano->playheadTo(b);
     fClock->set(b, fSong->bpm);
+    fLaunch.transport = pl;
+    fLaunch.update(b);
+    if (fMode == Mode::Clips) fClipsV->canvas()->beatTo(b);
+    if (fDockOn) fDock->beatTo(b);
+    if (fMode == Mode::Live) fLive->beatTo(b, pl);
     updateLiveValues(b);
+    if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
     // follow, page by page: one full redraw per page instead of a scroll every frame
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
     if (pl && follow && (x > w * 0.92f || x < 0)) {
@@ -290,6 +409,7 @@ bool ArrangeScreen::tick(double now) {
     }
     if (!pl && fWasPlaying) { fPlayBtn->setOn(false); fPlayBtn->setText("▶ Play"); }
   }
+  if (fWarpDone->exchange(0) > 0) reloadEngine();  // a warp render finished: the clip plays from it
   // meters: what the engine measured (30 a second is enough for the eye)
   if (fSong && now - fLastMeterT >= 1 / 30.0) {
     fLastMeterT = now;
@@ -299,16 +419,19 @@ bool ArrangeScreen::tick(double now) {
     if (fEngine->meters(m)) {
       for (auto& e : fMeters) e = {};
       for (auto& [id, v] : m) { auto it = fTrackIndex.find(id); if (it != fTrackIndex.end()) fMeters[it->second] = v; }
+      if (!fMixer->hidden()) fMixer->metersIn(m);
       changed = true;
     } else if (!pl) {  // fall to zero after a stop
       for (auto& e : fMeters) { if (e.l > 0 || e.r > 0) changed = true; e.l *= 0.6f; e.r *= 0.6f; if (e.l < 0.002f) e.l = 0; if (e.r < 0.002f) e.r = 0; }
     }
+    if (!pl && !fMixer->hidden() && fMixer->metersIdle()) fMixerTail = true; else if (!pl) fMixerTail = false;
     if (changed) { ++stats.meterUpdates; fHeaders->metersChanged(old); }
+    if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
   fWasPlaying = pl;
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
-  if (pl || fEngine->loading() || meterTail || fReloadAgain) return true;
+  if (pl || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
 }
@@ -333,13 +456,19 @@ bool ArrangeScreen::key(const KeyEvent& e) {
   }
   if (e.mods & kAlt) return false;
   switch (e.key) {
+    case Key::Tab: setMode(fMode == Mode::Arrangement ? Mode::Clips : Mode::Arrangement); return true;
     case Key::Delete:
     case Key::Backspace: deleteSelection(); return true;
     case Key::Escape: setTool(Tool::Pointer); select({}, false); return true;
     case Key::C: setTool(tool == Tool::Scissors ? Tool::Pointer : Tool::Scissors); return true;
+    case Key::P:  // the selected MIDI clip in the piano roll (again: close it)
+      if (fPiano->isOpen() && (sel.empty() || sel.count(fPiano->clipId))) { fPiano->close(); return true; }
+      for (const std::string& id : sel) if (openPianoRoll(id)) return true;
+      return false;
     case Key::Space: togglePlay(); return true;
     case Key::Home: locate(0); return true;
     case Key::L: toggleLoop(); return true;
+    case Key::X: toggleMixer(); return true;
     case Key::Left:
     case Key::Right:
     case Key::Up:

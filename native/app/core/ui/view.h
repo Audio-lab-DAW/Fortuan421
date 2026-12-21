@@ -108,6 +108,7 @@ class View {
   virtual bool pointer(const PointerEvent& e, SkPoint local) { return false; }  // true = handled (Down: captures)
   virtual bool scroll(const ScrollEvent& e, SkPoint local) { return false; }
   virtual bool key(const KeyEvent& e) { return false; }
+  virtual bool keyUp(const KeyEvent& e) { return false; }  // key releases go through the focus chain (keyboard piano)
   virtual bool text(const TextEvent& e) { return false; }
   virtual bool canFocus() const { return false; }
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
@@ -136,6 +137,7 @@ struct Shortcut {
   uint32_t mods = 0;  // exact match (kPrimary, kShift, kAlt)
   std::function<void()> run;
   std::string what;
+  std::string owner;  // "cmd" = from the command registry (Registry::install replaces those in place)
 };
 
 struct DrawStats {
@@ -179,6 +181,8 @@ class Window {
   View* hovered() const { return fHover; }
   View* captured() const { return fCapture; }
   void addShortcut(Shortcut s) { fShortcuts.push_back(std::move(s)); }
+  // the shortcuts of one owner become `list`, at the place of the first old one (the end if there was none)
+  void replaceShortcuts(const std::string& owner, std::vector<Shortcut> list);
   bool keyFocus = false;  // focus came from the keyboard (Tab): widgets show their focus ring only then
 
   // ---- overlay layers (menus, tooltips, notifications, dialogs): above the tree, newest on top.
@@ -191,6 +195,7 @@ class Window {
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
   bool tooltipOpen() const { return fTip != nullptr; }
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
+  View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
 
   // ---- shared materials of this window (light engine, meter pass, glass), stage 5 (materials.h)

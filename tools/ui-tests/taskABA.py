@@ -34,7 +34,7 @@ with sync_playwright() as p:
         ck(f'{tag}: new About window open',g and g['cls']=='aba',g and g['cls'])
         ck(f'{tag}: no canvas (no planets)',g['canv']==0,g['canv'])
         ck(f'{tag}: axolotl picture (WebP blob) shown',g['img'],g['filt'])   # task SPX 3: the black-background picture needs no brightening
-        ck(f'{tag}: title, version, Axolotl Alpha','Fortuan' in g['title'] and '4:2:1' in g['title'].replace('\\n','') and 'VERSION' in g['title'] and 'AXOLOTL' in g['title'] and 'ALPHA' in g['title'],g['title'])
+        ck(f'{tag}: title, version, Axolotl (task SPN: under the axolotl, like Ilja\'s picture)','Fortuan' in g['title'] and '4:2:1' in g['title'].replace('\\n','').replace(' ','') and 'v'+str(R(pg,'VERSION')) in g['title'] and 'Axolotl' in g['title'],g['title'])
         ck(f'{tag}: 12 feature points, Synapse coming soon',g['feat']==12 and g['soon']==1,[g['feat'],g['soon']])
         ck(f'{tag}: info row and update button',g['info']>=5 and g['upd'],[g['info'],g['upd']])
         ck(f'{tag}: card inside the screen',g['card'][0]>=0 and g['card'][1]>=0 and g['card'][2]<=g['vw'] and g['card'][3]<=g['vh'],g['card'])

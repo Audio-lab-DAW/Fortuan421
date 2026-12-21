@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cctype>
 #include <set>
 
 #include "core/ui/resources.h"
@@ -67,7 +68,7 @@ static SkColor css(const std::string& s, SkColor d) {
 Family familyOf(const std::string& t, const std::string& g, bool inst) {
   auto in = [&](std::initializer_list<const char*> l) { for (auto* x : l) if (t == x) return true; return false; };
   if (t == "vst3") return Family::Plugin;
-  if (in({"rmat", "fila", "latt", "mlth", "topo", "prism"})) return Family::Physical;
+  if (in({"rmat", "fila", "latt", "mlth", "topo", "prism", "pno"})) return Family::Physical;
   if (inst) {
     if (in({"cortex", "vxsyn", "vxkit"})) return Family::Pitch;
     if (g.rfind("Drums", 0) == 0) return Family::Drums;
@@ -220,6 +221,10 @@ static DeviceDef readDef(const Json& j, bool inst) {
       c.k = x.get("k");
       c.label = x.get("l", c.k);
       c.check = x.find("chk") && x.find("chk")->boolean();
+      if (c.label.size() > 22 || c.label.empty()) {  // a long description as the name: show the key instead
+        c.label = c.k;
+        if (!c.label.empty()) c.label[0] = (char)std::toupper((unsigned char)c.label[0]);
+      }
       if (auto* o = x.find("o"))
         for (auto& v : o->a)
           if (v.a.size() >= 2) c.opts.push_back({v.a[0].str(), v.a[1].str()});
@@ -233,6 +238,11 @@ static DeviceDef readDef(const Json& j, bool inst) {
       if (auto bar = q.name.find('|'); bar != std::string::npos) {
         q.folder = q.name.substr(0, bar);
         q.name = q.name.substr(bar + 1);
+      }
+      if (auto* bs = x.find("bands"); bs && bs->type == Json::Arr) {
+        q.hasBands = true;
+        for (auto& b : bs->a)
+          if (b.a.size() >= 4) q.bands.push_back(Band{b.a[0].str(), b.a[1].num(), b.a[2].num(), b.a[3].num(), true});
       }
       if (auto* v = x.find("v"))
         for (auto& [k, val] : v->o) {
@@ -304,6 +314,10 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
   s.inst = d.inst;
   for (auto& p : d.params) s.v[p.k] = p.def;
   for (auto& c : d.choices) s.s[c.k] = c.check ? "0" : (c.opts.empty() ? "" : c.opts[0].first);
+  if (d.type == "eq")  // the page's new Pro EQ (index.html, type==='eq' p.bands)
+    s.bands = {{"highpass", 30, .7, 0, false}, {"lowshelf", 120, .7, 0, true}, {"peaking", 400, 1, 0, true},
+               {"peaking", 1500, 1, 0, true}, {"peaking", 5000, 1, 0, true}, {"highshelf", 10000, .7, 0, true},
+               {"lowpass", 18000, .7, 0, false}};
   return s;
 }
 
@@ -311,7 +325,60 @@ void DeviceState::apply(const DeviceDef& d, const Preset& p) {
   for (auto& [k, x] : p.num)
     if (auto* q = d.param(k)) v[k] = std::clamp(x, std::min(q->lo, q->hi), std::max(q->lo, q->hi));
   for (auto& [k, x] : p.text) s[k] = x;
+  if (p.hasBands) bands = p.bands;
   preset = p.id;
+}
+
+const std::vector<std::string> kBandTypes = {"peaking", "lowshelf", "highshelf", "highpass", "lowpass", "notch", "bandpass", "tilt"};
+
+const char* bandTypeName(const std::string& t) {
+  if (t == "peaking") return "Bell";
+  if (t == "lowshelf") return "Low shelf";
+  if (t == "highshelf") return "High shelf";
+  if (t == "highpass") return "Low cut";
+  if (t == "lowpass") return "High cut";
+  if (t == "notch") return "Notch";
+  if (t == "bandpass") return "Band pass";
+  if (t == "tilt") return "Tilt shelf";
+  return "Band";
+}
+
+double Band::db(double hz, double sr) const {
+  if (!on) return 0;
+  const double kPi = 3.14159265358979;
+  double w0 = 2 * kPi * std::clamp(f, 10.0, sr * 0.49) / sr, cw = std::cos(w0), sw = std::sin(w0);
+  double Q = std::max(0.1, q), alpha = sw / (2 * Q);
+  double gain = g;
+  std::string type = t;
+  if (type == "tilt") { type = "highshelf"; }
+  double A = std::pow(10.0, gain / 40);
+  double b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+  if (type == "peaking") {
+    b0 = 1 + alpha * A; b1 = -2 * cw; b2 = 1 - alpha * A; a0 = 1 + alpha / A; a1 = -2 * cw; a2 = 1 - alpha / A;
+  } else if (type == "lowshelf" || type == "highshelf") {
+    double sa = 2 * std::sqrt(A) * alpha, s = type == "lowshelf" ? 1 : -1;
+    b0 = A * ((A + 1) - s * (A - 1) * cw + sa);
+    b1 = s * 2 * A * ((A - 1) - s * (A + 1) * cw);
+    b2 = A * ((A + 1) - s * (A - 1) * cw - sa);
+    a0 = (A + 1) + s * (A - 1) * cw + sa;
+    a1 = -s * 2 * ((A - 1) + s * (A + 1) * cw);
+    a2 = (A + 1) + s * (A - 1) * cw - sa;
+  } else if (type == "highpass") {
+    b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+  } else if (type == "lowpass") {
+    b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+  } else if (type == "notch") {
+    b0 = 1; b1 = -2 * cw; b2 = 1; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+  } else if (type == "bandpass") {
+    b0 = alpha; b1 = 0; b2 = -alpha; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+  }
+  double w = 2 * kPi * hz / sr, c1 = std::cos(w), s1 = std::sin(w), c2 = std::cos(2 * w), s2 = std::sin(2 * w);
+  double nr = b0 + b1 * c1 + b2 * c2, ni = -(b1 * s1 + b2 * s2);
+  double dr = a0 + a1 * c1 + a2 * c2, di = -(a1 * s1 + a2 * s2);
+  double m = std::sqrt((nr * nr + ni * ni) / std::max(1e-30, dr * dr + di * di));
+  double db = 20 * std::log10(std::max(1e-9, m));
+  if (type == "highpass" || type == "lowpass") db *= 2;  // the page's default 24 dB/oct slope for the cuts
+  return db;
 }
 
 }  // namespace fn::dev

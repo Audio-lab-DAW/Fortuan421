@@ -38,6 +38,9 @@ drive the gallery; Linux CI compares native/app/tests/golden (refresh: --update-
 Stage 5 materials (core/ui/materials.*, docs/native-ui/materials.md): Window::materials() = LightEngine (lamps as numbers,
 one SkSL shader for bands/walls/pools), MeterPass (all meters of a dirty area = one drawVertices, 30/s grid), glass backdrops.
 New looks join these; LitButton, MatPanel, Glass, DialRow, MeterWell, MeterView are the building blocks.
+Stage 8 Mixer (native/app/mixer/, docs/native-ui/mixer.md): MixerPanel floats over ArrangeScreen (X / Mixer button); one
+self-painting MixerStrip per track, meters+scopes = MeterViews in the one pass; live values via Engine::params(), song on release.
+Check: build/fortuan_native_mixer_test --out DIR [--song F]. Effect table: python3 tools/native-app/mixer_fx_table.py.
 Stages: 0 parity (done) | 1 libthalamus | 2 C++ document + undo | 3 skeleton + Skia | 4 UI toolkit | 5 materials | 6 transport +
 arrangement plays (first milestone) | 7 arrangement editing | 8 Mixer | 9 devices + browser | 10 piano roll | 11 Clips/Live + loop dock
 | 12 controllers | 13 plug-ins | 14 app frame | 15 analysis + AI | 16 export + switch-over.
@@ -71,3 +74,16 @@ step per drag, Song::endGesture), gestures/menus/lanes in arrange/arrange_edit.c
 Stage 9 devices (native/app/devices/, docs/native-ui/devices.md): catalog.json from the page (tools/native-ui/devices_dump.py, compiled in),
 DevicePanel = the one panel engine (picture left, presets + tabs top of the parameter side), family pictures, BrowserDrawer.
 Check: build/fortuan_native_devices_test --out DIR --ids docs/ids-devices.txt (every device, every tab fits, browser, chain).
+Stage 13 plug-ins (native/app/plugins/, docs/native-ui/plugins.md): PluginHost over Engine::send (protocol lines, answers on the UI
+thread), scan list in plugins.json, pluginDef -> the one panel engine, PluginDevice (+ Remote Controls), EditorFrame (engine panel over
+a hole, Host::screenPoint). UI thread never enters the engine lock (ThalEngine's one engine thread). Check: fortuan_native_plugins_test
+--out D; fortuan_native_play_test --plugins build/VST3/Release (Linux, -DVST3_SDK_ROOT, -DAL_SDK_EXAMPLES=ON, target al-strict-synth).
+Stage 11 (native/app/clips/, song/ses.cpp + launcher.cpp, docs/native-ui/arrangement.md 'Stage 11'): Song::ses = S.ses; Launcher sends the 'clips' command with the quantised beat; ClipsView / LoopDock / LiveView; Latency Off/Auto/On. Test: fortuan_native_clips_test.
+Stage 10 piano roll (native/app/pianoroll/, docs/native-ui/pianoroll.md): PianoRoll docked in ArrangeScreen, notes via
+Song::clipNotes/setClipNotes (song/notes.cpp), pure note_ops (quantize...), Engine::note -> thal 'live'. Test: ctest `pianoroll`.
+Stage 15 analysis + AI (native/app/ai/, docs/native-ui/analysis-ai.md): AiServices owned by AppCore (commands help.assistant, note.generate,
+note.sing, audio.splitStems, smp.panel, ni.*); Jobs = 2 worker threads, results back on the UI thread; ONNX Runtime 1.22 loaded at run time
+(downloaded once, pinned SHA-256); stems (6 models), Cortex store, sample listening (aj_listen.h), mix check, Generate, axolotl chat (Skills registry).
+Check: build/fortuan_native_ai_test --out DIR [--song F] (stand-in models; FN_ORT_LIB/FN_STEM_MODEL/FN_STEM_WAV run a real model).
+Stage 15b: stems -> new audio tracks (bridge addAudio, one undo via Song::amendNext), AI voices ai/voice.cpp (OpenVoice V2, command audio.voiceAi).
+Stage 16 (native/app/files/, docs/native-ui/files-export.md): FileServices = Export window (Settings › Export rows) + Exporter (engine bounce -> loudness/limiter/dither -> WAV/FLAC/MP3, stems), Save As, place audio, Record (R), Electron hand-over. Test: fortuan_native_files_test [--engine].

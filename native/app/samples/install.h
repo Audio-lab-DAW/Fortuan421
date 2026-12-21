@@ -1,0 +1,64 @@
+// Fortuan Native (task NGP samples): wires the sample library and the clip log into the app with one call from AppCore.
+//   commands: smp.panel (Sample browser…), smp.addFolder, smp.rescan, mix.whereClipped (Where it clipped…), mix.clearClips
+//   the listening thread runs only while the transport is stopped (fed by ArrangeScreen::onMeters)
+//   the clip log is fed by the same hook (track meters; "@master" once the engine reports the master)
+#pragma once
+#include "arrange/arrange.h"
+#include "frame/frame.h"
+#include "samples/cliplog.h"
+#include "samples/library.h"
+#include "samples/views.h"
+
+namespace fn::smp {
+
+class SamplesFeature;
+// Adds a hidden holder view to the window's root (it lives as long as the window) and registers the commands.
+SamplesFeature* installSamples(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr);
+
+// the adapters over today's arrangement + song (also used by the tests)
+class ArrangeSampleHost : public SampleHost {
+ public:
+  ArrangeSampleHost(Host& host, ui::ArrangeScreen* arr) : fHost(host), fArr(arr) {}
+  SongInfo song() override;
+  bool preview(const Sample& s, double rate, std::string* why) override;
+  bool insert(const Sample& s, std::string* why) override;
+  void stopPreview() override;
+  void pickFolder(std::function<void(const std::string&)> done) override;
+
+ private:
+  Host& fHost;
+  ui::ArrangeScreen* fArr;
+};
+
+class ArrangeClipHost : public ClipLogHost {
+ public:
+  explicit ArrangeClipHost(ui::ArrangeScreen* arr) : fArr(arr) {}
+  std::vector<ClipTrackInfo> tracks() override;
+  double songBeats() override;
+  void locate(const std::string& track, double beat) override;
+
+ private:
+  ui::ArrangeScreen* fArr;
+};
+
+class SamplesFeature : public ui::View {
+ public:
+  SamplesFeature(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr);
+  ~SamplesFeature() override;
+  Library lib;
+  ClipLog clipLog;
+  ArrangeSampleHost sampleHost;
+  ArrangeClipHost clipHost;
+  // the transport as the meter hook last saw it (read by the listening thread)
+  std::atomic<bool> playing{false};
+  std::atomic<double> lastTick{0};
+  void meters(double beat, bool playing, const std::vector<std::pair<std::string, song::Meter>>* m);
+  ui::View* openBrowser();
+  ui::View* openClips();
+
+ private:
+  ui::Window& fWin;
+  ui::ArrangeScreen* fArr;
+};
+
+}  // namespace fn::smp

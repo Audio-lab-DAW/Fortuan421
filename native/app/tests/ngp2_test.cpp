@@ -1,0 +1,255 @@
+// Fortuan Native (task NGP2): the last native gaps: preview sound, live notes from Chord Match, new audio saved in the song.
+//   fortuan_native_ngp2_test --out DIR [--song FILE] [--engine]      (exit 0 = every check passed)
+// Test clock (SimEngine) counts what would sound: a Sample browser preview reaches the engine at the file's rate, Chord
+// Match's pads play live notes on the track, a sample added to a track, a bounced clip and audio files dropped on a track
+// row become audio of the song that a save writes into the .421 and a reopen reads back. --engine (FN_ENGINE builds): the
+// preview reaches 421Thalamus linked in-process.
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <thread>
+
+#include "clipfx/model.h"
+#include "clipfx/tools.h"
+#include "core/app_core.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkSurface.h"
+#include "midiwin/midiwin.h"
+#include "platform/fontmgr.h"
+#include "samples/install.h"
+#include "samples/library.h"
+#include "song/engine.h"
+#include "song/song.h"
+#if defined(FN_ENGINE)
+#include "thalamus.h"
+#endif
+
+namespace fs = std::filesystem;
+using namespace fn;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  std::vector<std::string> nextOpen;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done(nextOpen); }
+  void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override { done(dir + "/" + fs::path(suggested).filename().string()); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+std::vector<float> sine(double hz, double secs, double sr) {
+  std::vector<float> v((size_t)(secs * sr));
+  for (size_t i = 0; i < v.size(); ++i) v[i] = (float)(0.3 * std::sin(2 * 3.14159265358979323846 * hz * (double)i / sr));
+  return v;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "ngp2-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
+  bool engine = false;
+  for (int i = 1; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--out" && i + 1 < argc) out = argv[++i];
+    else if (a == "--song" && i + 1 < argc) songPath = argv[++i];
+    else if (a == "--engine") engine = true;
+  }
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::remove_all(out);
+  fs::create_directories(out + "/state");
+  out = fs::absolute(out).string();
+
+  // two sounds on disk: a mono 44.1 kHz tone and a stereo 48 kHz tone
+  const std::string toneA = out + "/tone 330.wav", toneB = out + "/tone 550 stereo.wav";
+  auto a441 = sine(330, 1.0, 44100), b48 = sine(550, 0.5, 48000);
+  check(smp::writeWav(toneA, a441, {}, 44100) && smp::writeWav(toneB, b48, b48, 48000), "test sounds written");
+
+  TestHost host;
+  host.dir = out + "/state";
+  const int W = 1280, H = 800;
+  auto app = std::make_unique<AppCore>(host, 0, false);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  double now = 0;
+  auto frame = [&](double dt = 1 / 60.0) {
+    now += dt;
+    if (!app->needsFrame(now)) return;
+    app->draw(surf->getCanvas(), W, H, 1, now);
+    app->frameDone({2.0, -1, dt * 1000});
+  };
+  auto settle = [&](double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); };
+  settle(0.2);
+  check(app->openSong(songPath), "the song opens");
+  settle(0.5);
+  ui::ArrangeScreen* A = app->arrangement();
+  song::Song* S = A ? A->song() : nullptr;
+  check(S && !S->tracks.empty() && !S->audioDir().empty(), "it has tracks and an audio folder");
+  if (!S) return 1;
+  song::Engine& E = A->engine();
+
+  // ---- 1. the preview voice: Sample browser
+  {
+    smp::ArrangeSampleHost sh(host, A);
+    smp::Sample x;
+    x.path = toneA;
+    x.name = "tone 330";
+    std::string why;
+    const int before = E.previewsPlayed;
+    bool ok = sh.preview(x, 1.0, &why);
+    check(ok && E.previewsPlayed == before + 1 && E.previewFrames >= 44100 && std::fabs(E.previewRate - 44100) < 1,
+          "Sample browser preview reaches the engine at the file's own rate (" + why + ")");
+    sh.preview(x, 1.5, &why);
+    check(std::fabs(E.previewRate - 66150) < 1 && E.previewStops >= 2, "at a song-tempo rate of 1.5 it plays faster, and a new pick stops the last one");
+    const int st = E.previewStops;
+    sh.stopPreview();
+    check(E.previewStops == st + 1, "closing the browser stops the preview");
+    smp::Sample bad;
+    bad.path = out + "/missing.wav";
+    bad.name = "missing";
+    why.clear();
+    ok = sh.preview(bad, 1, &why);
+    check(!ok && !why.empty(), "a file that cannot be read says so (" + why + ")");
+
+    // ---- 2a. the sample goes into the song on the selected track at the playhead
+    A->locate(12);
+    A->selTrack = -1;
+    const size_t nt = S->tracks.size();
+    x.path = toneB;
+    x.name = "tone 550 stereo";
+    ok = sh.insert(x, &why);
+    S = A->song();
+    check(ok && S->tracks.size() == nt + 1 && S->tracks.back().clips.size() == 1 && std::fabs(S->tracks.back().clips[0].start - 12) < 1e-9 &&
+              S->audio.count(S->tracks.back().clips[0].buf) && S->hasNewAudio(),
+          "To a track: the sample is a clip at beat 12 on a new audio track, its audio new in the song (" + why + ")");
+  }
+
+  // ---- 1b. Chord Match pads sound on the track's instrument (live notes)
+  {
+    auto& h = midiwin::hub();
+    const int on = E.notesOn, off = E.notesOff;
+    check(bool(h.noteOut), "Chord Match's note out is connected to the engine");
+    h.padDown(0, 0, 0.8f);
+    h.padUp(0, 0);
+    h.padDown(2, 6, 0.8f);
+    h.padUp(2, 6);
+    check(E.notesOn > on && E.notesOff - off == E.notesOn - on,
+          "pads play live notes and every note is let go (" + std::to_string(E.notesOn - on) + " on, " + std::to_string(E.notesOff - off) + " off)");
+  }
+
+  // ---- 2b. Bounce in place: the bounced audio becomes the song's own (not a loose temp WAV)
+  std::string bounced;
+  {
+    std::string clip;
+    for (auto& t : S->tracks)
+      for (auto& c : t.clips)
+        if (!c.midi && !c.buf.empty() && clip.empty() && c.buf.rfind("bnc", 0) != 0 && c.len > 0) clip = c.id;
+    check(!clip.empty(), "an audio clip to bounce");
+    clipfx::SongHooks hk;
+    hk.song = [A] { return A->song(); };
+    hk.selection = [clip] { return std::vector<std::string>{clip}; };
+    hk.edited = [A](bool reload) { A->edited(reload); };
+    hk.notify = [](const std::string&, int) {};
+    auto m = clipfx::makeSongModel(hk);
+    clipfx::BounceOpts o;
+    int n = clipfx::bounce(*m, {clip}, out + "/bounce", o);
+    S = A->song();
+    int ti, ci;
+    if (S->findClip(clip, ti, ci)) bounced = S->tracks[ti].clips[ci].buf;
+    else
+      for (auto& t : S->tracks) for (auto& c : t.clips) if (c.buf.rfind("bnc", 0) == 0) bounced = c.buf;
+    check(n == 1 && !bounced.empty() && bounced.rfind("bnc", 0) == 0 && S->audio.count(bounced) && S->audio[bounced].enc == "flac",
+          "Bounce in place: the new buffer " + bounced + " is audio of the song (a FLAC part at the next save)");
+    check(S->wavPath(bounced).rfind(S->audioDir(), 0) == 0, "and its WAV is in the song's audio folder, where the engine reads");
+  }
+
+  // ---- 2c. audio files dropped on a track row: that track, at the beat under the pointer, one after the other
+  {
+    int target = -1;
+    for (int i = 0; i < (int)S->tracks.size() && target < 0; ++i)  // an audio track (a drop on an instrument track makes a new one)
+      if (!S->tracks[i].bus && !S->tracks[i].group)
+        for (auto& c : S->tracks[i].clips) if (!c.midi && !c.buf.empty()) { target = i; break; }
+    auto& h = midiwin::hub();
+    ui::ArrTimeline* tl = A->timeline();
+    bool placed = false;
+    if (tl && target >= 0 && h.dropAt) {
+      auto& V = A->view();
+      V.y0 = std::max(0.f, A->rowTop(target) - 10);  // the row in view
+      A->viewChanged();
+      settle(0.2);
+      SkRect r = tl->winRect();
+      const double beat = std::ceil(V.x0) + 8;
+      float x = r.left() + (float)((beat - V.x0) * V.ppb) + 1;
+      float y = r.top() + A->rowTop(target) - V.y0 + A->rowHeight(target) / 2;
+      // scroll the row into view if needed (a tall song): the drop only counts on a visible row
+      if (y > r.top() && y < r.bottom()) {
+        const float z = app->ui().zoom();
+        midiwin::Hub::DropSpot d = h.dropAt(SkPoint::Make(x, y));
+        const size_t before = S->tracks[target].clips.size(), nt = S->tracks.size();
+        app->filesDropped({toneA, toneB}, x * z, y * z);
+        S = A->song();
+        double first = -1, second = -1;
+        for (auto& c : S->tracks[target].clips) {
+          if (c.name == "tone 330" && std::fabs(c.start - d.beat) < 1e-6) first = c.start;
+          if (c.name == "tone 550 stereo" && c.start > d.beat) second = c.start;
+        }
+        placed = d.ok && S->tracks.size() == nt && S->tracks[target].clips.size() == before + 2 && std::fabs(first - d.beat) < 1e-6 && second > first;
+        check(placed, "two files dropped on track " + std::to_string(target + 1) + " land on it at beat " + std::to_string(d.beat) + ", one after the other (" +
+                          std::to_string(first) + ", " + std::to_string(second) + ")");
+      }
+    }
+    if (!placed) check(false, "a visible audio track row to drop on (track " + std::to_string(target) + (tl ? "" : ", no timeline") + ")");
+  }
+
+  // ---- 2d. save + reopen: every new buffer is a part of the .421
+  {
+    std::string err;
+    std::vector<std::string> bufs;
+    for (auto& [id, a] : S->audio) if (a.enc == "flac" && a.part.rfind("audio/", 0) == 0) bufs.push_back(id);
+    const std::string file = out + "/With new audio.421";
+    check(S->save(file, err), "the song saves (" + err + ")");
+    song::Song again;
+    bool ok = again.open(file, err);
+    int found = 0;
+    for (auto& id : bufs) found += again.audio.count(id) ? 1 : 0;
+    check(ok && found == (int)bufs.size() && again.audio.count(bounced), "after reopening, all " + std::to_string(bufs.size()) + " new buffers are in the file, the bounce too");
+    int n = again.writeAudio(out + "/reopen", err);
+    std::string wp = again.wavPath(bounced);
+    check(n >= found && !wp.empty() && fs::exists(fs::u8path(wp)), "and they decode to WAV files the engine can play");
+    // a second folder (an analysis) never moves the song's audio folder
+    std::string dir0 = again.audioDir();
+    again.writeAudio(out + "/elsewhere", err);
+    check(again.audioDir() == dir0 && again.wavPath(bounced).rfind(dir0, 0) == 0, "decoding into another folder keeps the song's audio folder");
+  }
+
+  // ---- the real engine: the preview reaches 421Thalamus linked in-process
+#if defined(FN_ENGINE)
+  if (engine) {
+    song::useThalamus();
+    auto e = song::makeEngine();
+    e->preview(a441, {}, 44100);
+    check(thal::previewPlaying(), "421Thalamus holds the preview");
+    e->previewStop();
+    e.reset();
+  }
+#else
+  if (engine) check(false, "--engine needs a build with FN_ENGINE");
+#endif
+
+  app.reset();
+  std::printf("%d failed\n", gFails);
+  return gFails ? 1 : 0;
+}

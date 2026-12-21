@@ -18,6 +18,10 @@ class PluginInstance;
 int plugUiMain(const std::function<int()>& body);   // returns only where there is no window loop; otherwise ends the process with body's code
 void plugUiSync(const std::function<void()>& f);    // runs f on the main thread and waits (directly when that is this thread, or no loop runs)
 bool plugUiWindows();                               // true when windows can open (the Mac, with the loop running)
+// task NUI13 (native app): the program's own main thread already runs the system's window loop (Fortuan Native links the
+// engine in-process). Call once ON that main thread instead of plugUiMain: plug-in windows then open on it and plugUiSync
+// hands calls to it. Nothing where there are no windows.
+void plugUiAttach();
 
 // These run on the main thread (call them through plugUiSync).
 // Opens the instance's window, or brings it to the front when open. onClosed: the user closed it (main thread).
