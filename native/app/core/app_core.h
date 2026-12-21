@@ -94,6 +94,8 @@ class AppCore {
   std::unique_ptr<frame::HistoryModel> fHist;  // stage 8: the song's undo history for the history window
   dev::DevicesDock* fDevices = nullptr;
   bool fDevicesOn = true;
+  ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
+  double fCpuT = -1;
   int fDevTrack = -1;
   bench::B1Runner* fB1 = nullptr;
   float fScale = 1;

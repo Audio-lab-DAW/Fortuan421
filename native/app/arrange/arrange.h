@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "core/ui/materials.h"
+#include "arrange/frame_bars.h"
 #include "clips/clips.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkPicture.h"
@@ -32,7 +33,8 @@ struct ArrView {
   double x0 = 0;      // beat at the timeline's left edge
   double ppb = 12;    // points per beat
   float y0 = 0;       // vertical scroll (points)
-  float rowH = 46, groupH = 30, laneH = 40;
+  float rowH = 74, groupH = 74, laneH = 40;  // task WLP2: the web app's track rows (74 pt, groups the same)
+  float masterH = 94;  // task WLP2: the add-track row (30) and the Master row (64) under the tracks
 };
 
 // what the pointer is over in the timeline (stage 7)
@@ -97,6 +99,18 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<double()> countIn;  // task NGP6: before a play from stopped: the head start in ms (it arms the clicks), 0 = none
   View* userBar = nullptr;  // task NGP5: My toolbar (workshop/workshop.cpp fills it; hidden when empty)
   void toggleMixer();
+  // ---- task WLP (stream 1): the web app's frame. The transport bar and the Map go under the devices dock: AppCore
+  // takes them with takeBottom() and puts them last in the window's root (they stay with the screen when nobody does).
+  std::unique_ptr<View> takeBottom() { return std::move(fBottomOwn); }
+  View* bottom() const { return fBottom; }
+  ArrMapPanel* mapPanel() const { return fMap; }
+  void toggleMap();
+  void setCpu(double pct) { if (fCpu) fCpu->set(pct); }
+  CpuMeter* cpuMeter() const { return fCpu; }
+  void frameStateChanged();  // on/off looks of the bars follow (commands' checked states, loop, tool, follow)
+  std::function<void(const std::string&)> runCmd;        // set by AppCore: runs a command of the app's registry
+  std::function<bool(const std::string&)> cmdOn;         // a command's checked state
+  std::function<void()> onSamples;                       // the Samples drawer of the devices dock
   void soundChanged(bool reload);
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
@@ -155,13 +169,23 @@ class ArrangeScreen : public View, public ClipsHost {
   void viewChanged();          // x0/ppb/y0 moved: redraw the areas that depend on them
   float rowTop(int track) const { return fRowY[track]; }
   float rowHeight(int track) const;
-  float contentHeight() const { return fRowY.empty() ? 0 : fRowY.back(); }
+  float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
+  float masterTop() const { return fRowY.empty() ? 0 : fRowY.back(); }  // task WLP2: where the Master row starts
+  // task WLP2: the Master lane's loudness map, one cell per beat (0..255 = the master's peak, 255 = 0 dBFS and over), filled while the
+  // song plays (the web's "play the song to draw its map"); masterLv = the master meter now
+  std::vector<uint8_t> masterMap;
+  float masterLv = 0;
   float timelineWidth() const;
   bool follow = true;          // the view follows the playhead (page by page)
   std::string snap = "1/16";
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
+  std::function<void(int track)> onEditTrack;       // task WLP2: the header's e button (AppCore shows the devices dock)
+  std::string armTrack;                             // task WLP2: the header's record button (lit on this track id)
+  std::function<void(const std::string& id)> onCommand;  // task WLP2: runs an app command (the + Audio / + Instrument buttons)
+  bool collapsed = false;                           // task WLP2: every row thin (the corner's collapse button)
+  void setCollapsed(bool on);
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
   // task NGP7: a MIDI clip dragged onto an audio track goes back and is bounced to audio there (the page's akbounce)
   std::function<void(const std::string& clipId, int dstTrack, double beat)> onMidiOnAudio;
@@ -298,6 +322,17 @@ class ArrangeScreen : public View, public ClipsHost {
   MixerPanel* fMixer = nullptr;
   Button* fMixerBtn = nullptr;
   Label *fName = nullptr, *fStatus = nullptr;
+  // task WLP: the frame bars (frame_bars.cpp)
+  void buildTopBar();
+  void buildBottom();
+  View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
+  std::unique_ptr<View> fBottomOwn;
+  ArrMapPanel* fMap = nullptr;
+  CpuMeter* fCpu = nullptr;
+  Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr;
+  LocatorLcd *fLocL = nullptr, *fLocR = nullptr;
+  friend class LocatorLcd;
+  friend class ArrMapPanel;
   friend class ArrTimeline;
   friend class ArrHeaders;
   friend class ArrRuler;
@@ -362,7 +397,11 @@ class ArrHeaders : public View {
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void metersChanged(const std::vector<song::Meter>& old);
   SkRect meterRect(int track) const;
-  SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo
+  SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
+  SkRect volRect(int track) const;                 // the volume box (drag sideways)
+  SkRect iconRect(int track) const;                // the instrument picture box
+  SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
+                                                   // 5 the add-track row, 6 + Audio, 7 + Instrument
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
   const std::vector<MeterView*>& meterViews() const { return fMeters; }
   SkRect foldRect(int track) const;
@@ -376,15 +415,32 @@ class ArrHeaders : public View {
   float laneTopV(int track, int lane) const;
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
-  int fDragTrack = -1, fPanTrack = -1;
-  double fPanV0 = 0.5;
+  int fDragTrack = -1, fPanTrack = -1, fVolTrack = -1;
+  bool fMasterDrag = false;
+  double fMasterDb0 = 0;
+  double fPanV0 = 0.5, fVolV0 = 0.8;
+  float contentX(int track) const;  // where a row's picture box starts (after the group indent and colour column)
   SkPoint fP0{0, 0};
   bool fMoved = false;
 };
 
+// task WLP2: the corner over the headers (the web's .cap): auto track zoom and collapse-all buttons
+class ArrCorner : public View {
+ public:
+  explicit ArrCorner(ArrangeScreen* s) : fS(s) { height(30); }  // = ArrRuler::kH (the ruler row beside it)
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  SkRect button(int which) const { return SkRect::MakeXYWH(8 + which * 30.f, 5.5f, 26, 19); }  // 0 auto zoom, 1 collapse
+
+ private:
+  ArrangeScreen* fS;
+};
+
 class ArrRuler : public View {
  public:
-  explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(38); clips = true; outset = 0; }
+  // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row), the sections' lines
+  static constexpr float kH = 30, kRowA = 13, kRowB = 26;
+  explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; outset = 0; }
   bool drawingLoop() const { return fLoopDraw; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
@@ -402,7 +458,7 @@ class ArrRuler : public View {
 
 class ArrOverview : public View {
  public:
-  explicit ArrOverview(ArrangeScreen* s) : fS(s) { height(30); clips = true; outset = 0; }
+  explicit ArrOverview(ArrangeScreen* s) : fS(s) { grow(); clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void drop() { fPic.reset(); }
@@ -413,20 +469,10 @@ class ArrOverview : public View {
   float xOf(double b) const;
   ArrangeScreen* fS;
   sk_sp<SkPicture> fPic;
-  float fPicW = 0, fPlayX = -1;
-  bool fDrag = false;
+  float fPicW = 0, fPicH = 0, fPlayX = -1;
+  bool fDrag = false, fHide = false;
+  SkRect hideRect() const { return SkRect::MakeXYWH(bounds().width() - 48, 3, 44, 16); }
 };
 
-// bars.beats.sixteenths and minutes:seconds, drawn without paragraphs (it changes every frame while playing)
-class ArrClock : public View {
- public:
-  ArrClock() { width(176); height(26); outset = 0; }
-  void set(double beat, double bpm);
-  void paint(SkCanvas* c, const Ctx& x) override;
-  bool hitSelf(SkPoint) const override { return false; }
-
- private:
-  std::string fBars, fTime;
-};
 
 }  // namespace fn::ui

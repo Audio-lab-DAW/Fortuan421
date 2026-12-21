@@ -228,6 +228,53 @@ int main(int argc, char** argv) {
   check(S->tracks[2].mute, "clicking M mutes the Bass");
   check((int)A->stats.loads == loads0 + 1, "the engine gets the new scene");
   check(S->sceneJson(48000, "").find("\"id\":\"93nsuock\",\"kind\":\"midi\",\"vol\":0") != std::string::npos, "the muted track goes to the engine at volume 0");
+  {  // task WLP2: the web header's buttons and boxes
+    auto clickAt = [&](SkRect r) {
+      float cx = hw.left() + r.centerX(), cy = hw.top() + r.centerY();
+      app.pointer({PointerEvent::Move, cx, cy});
+      app.pointer({PointerEvent::Down, cx, cy, 0, 1, 0});
+      app.pointer({PointerEvent::Up, cx, cy, 0, 1, 0});
+      settle(0.1);
+    };
+    int edited = -1;
+    A->onEditTrack = [&](int t) { edited = t; };
+    clickAt(A->headers()->buttonRect(2, 3));
+    check(edited == 2 && A->selTrack == 2, "the header's e button selects the track and asks for its devices");
+    clickAt(A->headers()->buttonRect(2, 2));
+    check(A->armTrack == S->tracks[2].id, "the header's record button arms the track");
+    clickAt(A->headers()->buttonRect(2, 5));
+    bool volLane = false;
+    for (const auto& L : S->tracks[2].lanes) volLane |= L.key == "p:t:" + S->tracks[2].id + ":vol";
+    check(volLane, "the automation button shows the volume lane");
+    clickAt(A->headers()->buttonRect(2, 5));
+    double v0 = S->tracks[2].vol;
+    SkRect vr = A->headers()->volRect(2);
+    float vx = hw.left() + vr.centerX(), vy = hw.top() + vr.centerY();
+    app.pointer({PointerEvent::Move, vx, vy});
+    app.pointer({PointerEvent::Down, vx, vy, 0, 1, 0});
+    app.pointer({PointerEvent::Move, vx - 20, vy, 0, 1, 0});
+    app.pointer({PointerEvent::Up, vx - 20, vy, 0, 1, 0});
+    settle(0.2);
+    check(S->tracks[2].vol < v0 - 0.05, "dragging the volume box left turns the track down");
+    check(A->contentHeight() > A->masterTop() + 40 && A->headers()->masterRect(3).height() > 10, "the Master row sits under the tracks");
+    std::string ran;
+    A->onCommand = [&](const std::string& id) { ran = id; };
+    A->view().y0 = std::max(0.f, A->masterTop() - 200);
+    A->viewChanged();
+    settle(0.1);
+    clickAt(A->headers()->masterRect(7));
+    check(ran == "track.newInstrument", "+ Instrument under the tracks runs the new instrument track command");
+    A->onCommand = nullptr;
+    A->view().y0 = 0;
+    A->setCollapsed(true);
+    settle(0.1);
+    check(A->rowHeight(2) < 30, "collapse makes every row thin");
+    shot("arrange-collapsed");
+    A->setCollapsed(false);
+    A->viewChanged();
+    settle(0.1);
+    A->onEditTrack = nullptr;
+  }
   // the ruler locates
   SkRect rr = A->ruler()->winRect();
   app.pointer({PointerEvent::Move, rr.left() + 200, rr.centerY()});

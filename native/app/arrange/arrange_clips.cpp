@@ -11,7 +11,6 @@ void ArrangeScreen::layoutMode() {
   fLeftV->setHidden(!arr);
   fLineV->setHidden(!arr);
   fRightV->setHidden(!arr);
-  fOverview->setHidden(!arr);
   const bool dockOn = arr && fDockOn;
   fDock->setHidden(!dockOn);
   if (dockOn) fDock->width(fDock->wantedWidth());
@@ -20,6 +19,7 @@ void ArrangeScreen::layoutMode() {
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
   fDockBtn->setOn(fDockOn);
   fLatBtn->setOn(latencyActive());
+  frameStateChanged();
 }
 
 void ArrangeScreen::setMode(Mode m) {
@@ -41,7 +41,7 @@ void ArrangeScreen::setDock(bool on) {
 
 void ArrangeScreen::setLatency(int m) {
   latency = std::clamp(m, 0, 2);
-  fLatBtn->setText(latency == 0 ? "Latency" : latency == 1 ? "Latency auto" : "LATENCY");
+  fLatBtn->setText(latency == 1 ? "Latency auto" : "Latency");  // task WLP: drawn in capitals, lit while it acts
   layoutMode();
   fTimeline->dropPictures();
   fTimeline->invalidate();

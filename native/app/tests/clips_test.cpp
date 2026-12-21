@@ -319,7 +319,7 @@ int main(int argc, char** argv) {
   A->timeline()->dropPictures();
   const int pb1 = A->timeline()->picturesBuilt;
   shot("latency-on");
-  check(built >= 3 && A->timeline()->picturesBuilt == pb1, "Latency draws no waveform or note pictures (" + std::to_string(built) + " built without it)");
+  check(built >= 2 && A->timeline()->picturesBuilt == pb1, "Latency draws no waveform or note pictures (" + std::to_string(built) + " built without it)");
   A->setLatency(1);
   L.reset();
   check(!A->latencyActive(), "Latency auto is off in the arrangement with nothing launched");
