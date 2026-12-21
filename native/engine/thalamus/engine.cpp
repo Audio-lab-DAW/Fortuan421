@@ -539,6 +539,9 @@ static al::pw::Click PWK;
 #include "../core/mod_graph.h"     // task VE7: the modulation graph (lanes, sources, routes, controls, the value law)
 static al::np::Retro NPR;
 static al::np::CountIn NPC;   // task NP 29
+#include "../mix/pv_preview.h"   // task NGP2: one-shot previews (Sample browser, spectral Hear) over what the device plays
+static al::pv::Preview PVW;
+static std::mutex PVM;   // the previews' one writer at a time (command thread, typed calls); never the command lock
 #include "../plug/plug_keys.h"   // task NB N1: keys from a plug-in window
 #include "../plug/plug_frame.h"  // task NB N1 part 2: the in-app panel's place
 #include "../../host/ctl_params.h"   // task NB P1F: pitch bend and mod wheel by title
@@ -697,6 +700,14 @@ int setParam(uint64_t gen, int handle, double base, double raw, bool hasRaw) {
     if (!T->post(handle, (float)std::max(0.0, std::min(1.0, base)), raw, hasRaw)) { E.pvUnknown++; return 0; }
     E.pvVals++; return 1;
 }
+uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain) {
+    std::lock_guard<std::mutex> l(PVM);
+    auto* S = new al::pv::Sound(); S->L = std::move(L); S->R = std::move(R); S->rate = rate; S->gain = std::max(0.f, std::min(4.f, gain));
+    if (!S->R.empty() && S->R.size() != S->L.size()) S->R.resize(S->L.size(), 0.f);
+    return PVW.play(S);
+}
+void previewStop() { std::lock_guard<std::mutex> l(PVM); PVW.stop(); }
+bool previewPlaying() { return PVW.playing(); }
 Position position() {
     Position p;
     p.playing = E.playing.load(std::memory_order_relaxed);

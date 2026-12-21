@@ -22,6 +22,7 @@ class ArrangeSampleHost : public SampleHost {
   SongInfo song() override;
   bool preview(const Sample& s, double rate, std::string* why) override;
   bool insert(const Sample& s, std::string* why) override;
+  void stopPreview() override;
   void pickFolder(std::function<void(const std::string&)> done) override;
 
  private:

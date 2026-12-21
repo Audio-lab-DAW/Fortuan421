@@ -102,7 +102,12 @@ class SongModel : public ClipModel {
   std::string sourcePath(const std::string& buf) const override { song::Song* s = S(); return s ? s->wavPath(buf) : ""; }
   bool addAudio(const std::string& buf, const std::string& file, const Buf& a) override {
     song::Song* s = S();
-    if (!s || !writeWav(file, a)) return false;
+    if (!s || a.ch.empty() || !a.frames()) return false;
+    // task NGP2: into the song itself (a FLAC part of the .421 at the next save, a WAV in the song's audio folder now)
+    std::string err;
+    if (!s->audioDir().empty()) return !s->addAudioAs(buf, a.ch[0], a.ch.size() > 1 ? a.ch[1] : std::vector<float>(), a.sr, err).empty();
+    // a song without an audio folder (tests, a song never opened from a file): only the WAV beside it, not saved
+    if (!writeWav(file, a)) return false;
     s->setWav(buf, file);
     // a waveform overview for the arrangement (min/max pairs, 2048 bins)
     song::Peaks P;

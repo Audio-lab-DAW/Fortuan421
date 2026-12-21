@@ -434,7 +434,7 @@ bool EditorBox::doExtract() {
   int64_t st = 0;
   Chans x = extract(fAudio, fSr, fSpb, fSel, fftSizeOf(fSp), true, &st);
   fM.extracted(fId, x, fSr, st);
-  window()->notify("Extracted to a new audio track below", 1);
+  window()->notify("Extracted to a new audio track", 1);
   return true;
 }
 
