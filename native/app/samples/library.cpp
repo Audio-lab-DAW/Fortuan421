@@ -668,6 +668,10 @@ int Library::listenNow(int max) {
 }
 
 void Library::startIdle(std::function<bool()> busy) {
+#ifdef __EMSCRIPTEN__
+  (void)busy;  // the browser build has no threads: no background listening there
+  return;
+#endif
   stopIdle();
   fBusy = std::move(busy);
   fStop = false;
