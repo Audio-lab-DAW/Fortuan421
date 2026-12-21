@@ -67,6 +67,8 @@ class AppCore {
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
+  // a new, unsaved song from a start-screen template ("" = the plain one the app opens with); shows the arrangement
+  bool newSong(const std::string& templateKey, double bpm = 120);
   plug::PluginHost& plugins() { return *fPlug; }  // stage 13: VST3 plug-ins
   // task NBM: the one-press benchmark B1 (sizes "light" | "normal" | "heavy" | "all")
   bench::B1Runner& bench() { return *fB1; }

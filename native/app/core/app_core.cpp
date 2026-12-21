@@ -20,6 +20,8 @@
 #include "frame/windows_more.h"  // task NGP settings
 #include "midiwin/midiwin.h"
 #include "samples/install.h"
+#include "json.h"
+#include "pf421.h"
 
 namespace fn {
 
@@ -136,6 +138,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       fFrame->session.project = p;
       fFrame->session.addRecent(p);
     }
+  };
+  fFrame->newProject = [this](const frame::Template& t) {
+    if (newSong(t.key, t.bpm)) fFrame->session.project.clear();
   };
   smp::SamplesFeature* smpf = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
   // stage 9b: Samples = its own drawer in the devices dock (Ilja 17 Dec, task BTS), the compact Sample browser
@@ -341,6 +346,57 @@ bool AppCore::openSong(const std::string& p) {
   return true;
 }
 
+namespace {
+// the tracks of a new song per start-screen template (frame/panels.cpp builtinTemplates); "" = the plain start song
+std::string templateTracks(const std::string& key) {
+  auto inst = [](const char* id, const char* name, const char* color, const char* preset) {
+    return std::string("{\"id\":\"") + id + "\",\"name\":\"" + name + "\",\"color\":\"" + color +
+           "\",\"kind\":\"inst\",\"vol\":0.8,\"inst\":{\"preset\":\"" + preset + "\"},\"fx\":[],\"clips\":[]}";
+  };
+  auto audio = [](const char* id, const char* name, const char* color, const char* fx = "") {
+    std::string f = fx;
+    return std::string("{\"id\":\"") + id + "\",\"name\":\"" + name + "\",\"color\":\"" + color +
+           "\",\"kind\":\"audio\",\"vol\":0.8,\"fx\":[" + f + "],\"clips\":[]}";
+  };
+  auto fx = [](const char* id, const char* type) { return std::string("{\"id\":\"") + id + "\",\"type\":\"" + type + "\",\"on\":true,\"p\":{}}"; };
+  std::vector<std::string> t;
+  if (key == "beat") {
+    t = {inst("t1", "Drums", "#f72585", "drums"), inst("t2", "Bass", "#7209b7", "bass"), inst("t3", "Sampler", "#4cc9f0", "sampler")};
+  } else if (key == "band") {
+    t = {audio("t1", "Vocals", "#f72585"), audio("t2", "Guitar", "#ff9f1c"), audio("t3", "Bass", "#7209b7"),
+         audio("t4", "Drums", "#4cc9f0"), audio("t5", "Click", "#8d99ae")};
+  } else if (key == "song") {
+    t = {inst("t1", "Chords", "#4cc9f0", "keys"), inst("t2", "Melody", "#f72585", "pluck"), audio("t3", "Vocals", "#ff9f1c")};
+  } else if (key == "voice") {
+    t = {audio("t1", "Voice", "#ff9f1c", (fx("f1", "eq") + "," + fx("f2", "comp") + "," + fx("f3", "deess") + "," + fx("f4", "limit")).c_str())};
+  } else if (key == "mix") {
+    t = {audio("t1", "Drums bus", "#4cc9f0", fx("f1", "comp").c_str()), audio("t2", "Music bus", "#7209b7"),
+         audio("t3", "Vocal bus", "#f72585"), audio("t4", "Master bus", "#8d99ae", (fx("f2", "eq") + "," + fx("f3", "limit")).c_str())};
+  } else {
+    t = {inst("t1", "Instrument", "#4cc9f0", "keys"), audio("t2", "Audio", "#f72585")};
+  }
+  std::string o;
+  for (auto& x : t) o += (o.empty() ? "" : ",") + x;
+  return o;
+}
+}  // namespace
+
+bool AppCore::newSong(const std::string& key, double bpm) {
+  const std::string sections = key == "song"
+      ? R"(,"sections":[{"name":"Intro","start":0,"len":16},{"name":"Verse","start":16,"len":32},{"name":"Chorus","start":48,"len":32}])"
+      : "";
+  const std::string j = "{\"bpm\":" + std::to_string((int)std::lround(bpm)) + ",\"tracks\":[" + templateTracks(key) + "]" + sections + "}";
+  fm::Value v;
+  std::string err;
+  if (!fm::json::read(j, v, err, fm::pf::fileJson())) { fUi.notify("Could not make a new song: " + err, 3); return false; }
+  auto s = std::make_unique<song::Song>();
+  if (!s->openValue(v, "Untitled")) return false;
+  showArrangement(true);
+  if (!fArr->openSong(std::move(s))) return false;
+  if (fCtl) fCtl->hub().appChanged();
+  return true;
+}
+
 std::vector<Menu> AppCore::menus() {
   return {
       {"File",
@@ -364,8 +420,6 @@ std::vector<Menu> AppCore::menus() {
         {"Pause Animation", Command::ToggleAnimation, Key::P},
         {""},
         {"Arrangement", Command::ShowArrangement, Key::Num3},
-        {"Widget Gallery", Command::ShowGallery, Key::Num1},
-        {"Shapes Test", Command::ShowShapes, Key::Num2},
         {"Next Theme", Command::NextTheme, Key::T, true},
         {"Command Palette…", Command::Palette, Key::K},
         {"Performance…", Command::Performance},
@@ -375,9 +429,6 @@ std::vector<Menu> AppCore::menus() {
         {"Bigger Interface", Command::ZoomIn, Key::Plus},
         {"Smaller Interface", Command::ZoomOut, Key::Minus},
         {"Actual Size", Command::ZoomReset, Key::Num0},
-        {""},
-        {"More Shapes", Command::MoreShapes, Key::Plus, true},
-        {"Fewer Shapes", Command::FewerShapes, Key::Minus, true},
         {""},
         {"Full Screen", Command::FullScreen, Key::F, true}}},
   };
@@ -391,6 +442,9 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   plugCovered();
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
     fStartup = false;
+    // the app opens on the DAW, never on the widget gallery: an empty song now, the restored project or the
+    // start screen's pick replaces it (the gallery stays in View > Widget Gallery for the toolkit tests)
+    if (!fArr->song()) newSong("");
     fFrame->showStartup();
     if (fFiles2) fFiles2->autoImportFromElectron();  // task NUI16: the old app's hand-over, once
   }
@@ -434,6 +488,12 @@ void AppCore::key(const KeyEvent& e) {
         command(it.cmd);
         return;
       }
+  // the toolkit test screens: not in the menus (Ilja 21 Dec), keys kept for the gallery/web checks
+  const bool sh = e.mods & kShift;
+  if (e.key == Key::Num1 && !sh) { command(Command::ShowGallery); return; }
+  if (e.key == Key::Num2 && !sh) { command(Command::ShowShapes); return; }
+  if (e.key == Key::Plus && sh) { command(Command::MoreShapes); return; }
+  if (e.key == Key::Minus && sh) { command(Command::FewerShapes); return; }
   if (e.key == Key::Q) command(Command::Quit);
 }
 
@@ -507,7 +567,10 @@ void AppCore::command(Command c) {
     // arrangement edits (stage 7); a focused text field keeps its own undo / clipboard keys
     case Command::Undo: if (!editField(Key::Z, 0)) fArr->undo(); break;
     case Command::Redo: if (!editField(Key::Z, kShift)) fArr->redo(); break;
-    case Command::Save: fArr->save(); break;
+    case Command::Save:  // a new song has no file yet: Save asks where, like Save As
+      if (fArr->song() && fArr->song()->path.empty()) fFrame->cmds.run("file.saveAs");
+      else fArr->save();
+      break;
     case Command::SaveAs: fFrame->cmds.run("file.saveAs"); break;
     case Command::Export: fFrame->cmds.run("file.export"); break;
     case Command::ImportAudio: fFrame->cmds.run("arr.placeAudio"); break;
