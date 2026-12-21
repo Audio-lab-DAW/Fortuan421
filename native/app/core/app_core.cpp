@@ -29,6 +29,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->edited(reload);
   };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
+  fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
+    auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
+    plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
+  };
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;

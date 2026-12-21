@@ -21,6 +21,7 @@ struct DeviceHost {
   std::function<void(const std::string& id)> remove;
   std::function<void(const std::string& id)> modulators;  // the Map button: open the device's modulators
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
+  std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
 };
 
 // the picture on the left: draws the family picture; dragging moves the touch pair (x and y), numbers while dragging

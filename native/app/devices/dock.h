@@ -37,6 +37,7 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const char* key, fm::Value v, bool reload)> write;
   std::function<void(const std::string& listJson)> params;
   std::function<void(const std::string& deviceId)> modulators;
+  std::function<void(const DeviceState& plugin)> openPlugin;  // a VST3 slot's Open button
   uint64_t paramsSent = 0, writes = 0;
 
  private:

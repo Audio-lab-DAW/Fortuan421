@@ -83,6 +83,18 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
   for (size_t i = 0; i < F.size(); ++i) {
     Value f = F.at(i);
     std::string type(f.get("type").str());
+    if (type == "vst3") {  // a plug-in slot: name and key for its own panel
+      DeviceState s;
+      s.type = "vst3";
+      s.id = f.get("id").isStr() ? std::string(f.get("id").str()) : "fx" + std::to_string(i);
+      Value on = f.get("on");
+      s.on = !(on.isBool() && !on.boolean());
+      Value p = f.get("p");
+      for (const char* k : {"name", "key", "path", "uid"})
+        if (p.get(k).isStr()) s.s[k] = std::string(p.get(k).str());
+      out.push_back(std::move(s));
+      continue;
+    }
     const DeviceDef* d = cat.fx(type);
     if (!d) continue;
     std::string id(f.get("id").isStr() ? std::string(f.get("id").str()) : "fx" + std::to_string(i));

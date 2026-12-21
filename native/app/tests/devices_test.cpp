@@ -511,6 +511,26 @@ int main(int argc, char** argv) {
       if (rm) r.click(mid(rm));
       r.settle();
       check(clicked && reloads == 2 && dock->chain()->panels().size() == 4 && !dock->chain()->panel(cid), "dock: remove takes the effect out");
+      // a VST3 slot shows as a card whose Open button asks for the plug-in's own panel
+      {
+        fm::Value F = tracks.at(1).get("fx");
+        fm::Value v3;
+        fm::json::read(R"({"id":"v1","type":"vst3","on":true,"p":{"name":"Pro-Q 4","key":"k1"}})", v3, err);
+        std::vector<fm::Value> xs;
+        for (size_t i = 0; i < F.size(); ++i) xs.push_back(F.at(i));
+        xs.push_back(v3);
+        dock->write(1, "fx", fm::makeArr(std::move(xs)), true);
+        r.settle();
+        std::string opened;
+        dock->openPlugin = [&](const DeviceState& s) { opened = s.s.count("key") ? s.s.at("key") : ""; };
+        View* ob = nullptr;
+        std::function<void(View*)> fo = [&](View* v) {
+          for (auto& k : v->children()) { if (!ob && k->tip == "Open Pro-Q 4") ob = k.get(); fo(k.get()); }
+        };
+        fo(dock->chain());
+        if (ob) static_cast<ui::Button*>(ob)->onClick();  // (the card may sit past the right edge)
+        check(ob && opened == "k1", "dock: a VST3 slot opens its plug-in panel (" + opened + ")");
+      }
       // another track
       dock->setTrack(0);
       r.settle();

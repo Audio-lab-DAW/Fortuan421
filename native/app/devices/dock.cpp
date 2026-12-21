@@ -21,6 +21,7 @@ DevicesDock::DevicesDock() {
   clips = true;
   fHost.changed = [this](const DeviceState& s, const std::string& k) { changed(s, k); };
   fHost.remove = [this](const std::string& id) { remove(id); };
+  fHost.openPlugin = [this](const DeviceState& s) { if (openPlugin) openPlugin(s); };
   fHost.modulators = [this](const std::string& id) {
     if (modulators) modulators(id);
     if (!fMods->hidden() && fModsFor == id) closeModulators();

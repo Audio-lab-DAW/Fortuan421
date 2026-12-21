@@ -660,6 +660,17 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
   fPanels.clear();
   const Catalog& cat = Catalog::get();
   for (auto& s : list) {
+    if (s.type == "vst3") {  // a plug-in: a slim card in the chain; its own panel opens from it (stage 13's PluginDevice)
+      View* card = fRow->add<View>();
+      card->width(150).height(214).padding(8).gap(6);
+      auto nm = s.s.count("name") ? s.s.at("name") : std::string("Plug-in");
+      card->add<Label>(nm, 2, Label::Ink, 600);
+      card->add<Label>("VST3", 1, Label::Lab);
+      DeviceState st = s;
+      card->add<Button>("Open", [this, st] { if (fHost && fHost->openPlugin) fHost->openPlugin(st); })->tip = "Open " + nm;
+      card->add<Button>("Remove", [this, id = s.id] { if (fHost && fHost->remove) fHost->remove(id); });
+      continue;
+    }
     const DeviceDef* d = cat.find(s.type, s.inst);
     if (!d) continue;
     fPanels.push_back(fRow->add<DevicePanel>(*d, s, fHost));
