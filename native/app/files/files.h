@@ -94,6 +94,12 @@ class FileServices {
   bool placeAudioAt(const std::string& path, int track, double beat, std::string& err);  // task NGP2: a drop on a track row
   void toggleRecord();
   bool recording() const { return fRec != RecOff; }
+  // task NGP8 (rec.computer): how the next recording goes; reset after it ends
+  std::string recInput;        // "" = the default input, "computer" = what the computer plays
+  std::string recTakeName;     // "" = "Take N"
+  bool recTrim = false;        // silence trimmed off both ends of each take
+  bool recNewTrack = false;    // the takes go on a new track
+  std::function<void(int track)> onRecorded;   // after the takes are placed (the first take's track, -1 none)
   // first start: projects and the recent list from the Electron app's migrate folder; returns how many projects came
   int importFromElectron(const std::string& migrateDir, std::string& msg);
   std::string electronMigrateDir() const;

@@ -12,6 +12,10 @@
 #include <mach/thread_policy.h>
 #include <os/workgroup.h>
 #include <pthread.h>
+#include <dlfcn.h>
+#include <unistd.h>
+#include <objc/runtime.h>
+#include <objc/message.h>
 #include <algorithm>
 #include <cstring>
 #include <unistd.h>
@@ -566,8 +570,61 @@ static OSStatus inProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferLi
     s->callbacks++; s->framesTotal += frames;
     return noErr;
 }
+// ---- task NGP8 (rec.computer): the computer's sound through a process tap (macOS 14.2+). The tap API is reached at run time
+// (dlsym, the Objective-C runtime), so the app builds with any SDK and older systems get a plain answer instead of a crash.
+static AudioObjectID gCompTap = 0, gCompAgg = 0;
+static void computerTapEnd() {
+    if (gCompAgg) { AudioHardwareDestroyAggregateDevice(gCompAgg); gCompAgg = 0; }
+    if (gCompTap) {
+        typedef OSStatus (*DestroyTap)(AudioObjectID);
+        if (auto d = (DestroyTap)dlsym(RTLD_DEFAULT, "AudioHardwareDestroyProcessTap")) d(gCompTap);
+        gCompTap = 0;
+    }
+}
+static bool computerTap(AudioObjectID& out, std::string& err) {
+    computerTapEnd();
+    typedef OSStatus (*CreateTap)(id, AudioObjectID*);
+    auto create = (CreateTap)dlsym(RTLD_DEFAULT, "AudioHardwareCreateProcessTap");
+    Class D = objc_getClass("CATapDescription"), A = objc_getClass("NSArray");
+    if (!create || !D || !A) { err = "recording the computer's sound needs macOS 14.2 or later"; return false; }
+    id none = ((id (*)(Class, SEL))objc_msgSend)(A, sel_registerName("array"));
+    id desc = ((id (*)(Class, SEL))objc_msgSend)(D, sel_registerName("alloc"));
+    desc = ((id (*)(id, SEL, id))objc_msgSend)(desc, sel_registerName("initStereoGlobalTapButExcludeProcesses:"), none);
+    if (!desc) { err = "the system made no tap"; return false; }
+    ((void (*)(id, SEL, BOOL))objc_msgSend)(desc, sel_registerName("setPrivate:"), (BOOL)1);
+    AudioObjectID tap = 0;
+    OSStatus e = create(desc, &tap);
+    if (e != noErr || !tap) {
+        ((void (*)(id, SEL))objc_msgSend)(desc, sel_registerName("release"));
+        err = "macOS did not allow recording the computer's sound (System Settings, Privacy & Security, Screen & System Audio Recording): error " + osErr(e);
+        return false;
+    }
+    gCompTap = tap;
+    id uuid = ((id (*)(id, SEL))objc_msgSend)(desc, sel_registerName("UUID"));
+    CFStringRef tapUid = (CFStringRef)((id (*)(id, SEL))objc_msgSend)(uuid, sel_registerName("UUIDString"));
+    CFMutableDictionaryRef sub = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFDictionarySetValue(sub, CFSTR("uid"), tapUid);          // kAudioSubTapUIDKey
+    CFDictionarySetValue(sub, CFSTR("drift"), kCFBooleanTrue); // kAudioSubTapDriftCompensationKey
+    CFArrayRef taps = CFArrayCreate(nullptr, (const void**)&sub, 1, &kCFTypeArrayCallBacks);
+    char name[96]; snprintf(name, sizeof name, "com.fortuan.computer-audio.%d", (int)getpid());
+    CFStringRef aggUid = CFStringCreateWithCString(nullptr, name, kCFStringEncodingUTF8);
+    CFMutableDictionaryRef agg = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFDictionarySetValue(agg, CFSTR(kAudioAggregateDeviceUIDKey), aggUid);
+    CFDictionarySetValue(agg, CFSTR(kAudioAggregateDeviceNameKey), CFSTR("Fortuan computer audio"));
+    CFDictionarySetValue(agg, CFSTR(kAudioAggregateDeviceIsPrivateKey), kCFBooleanTrue);
+    CFDictionarySetValue(agg, CFSTR("taps"), taps);               // kAudioAggregateDeviceTapListKey
+    CFDictionarySetValue(agg, CFSTR("tapautostart"), kCFBooleanTrue);   // kAudioAggregateDeviceTapAutoStartKey
+    AudioObjectID dev = 0;
+    e = AudioHardwareCreateAggregateDevice(agg, &dev);
+    CFRelease(agg); CFRelease(aggUid); CFRelease(taps); CFRelease(sub);
+    ((void (*)(id, SEL))objc_msgSend)(desc, sel_registerName("release"));
+    if (e != noErr || !dev) { computerTapEnd(); err = "the computer's sound could not be opened: error " + osErr(e); return false; }
+    gCompAgg = dev; out = dev;
+    return true;
+}
 bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     stop();
+    if (device == kComputerAudioDevice) { AudioObjectID a = 0; if (!computerTap(a, err)) return false; device = a; }   // task NGP8
     const AudioObjectPropertyScope I = kAudioObjectPropertyScopeInput;
     int nch = ::al::channels(device, I);   // the file's helper, not the member
     if (nch <= 0) { err = "this device has no inputs"; return false; }
@@ -595,11 +652,12 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     return true;
 }
 void InputStream::stop() {
-    if (!procId) { running = false; return; }
+    if (!procId) { running = false; if (gCompAgg && dev == gCompAgg) computerTapEnd(); return; }
     AudioDeviceIOProcID pid = (AudioDeviceIOProcID)procId;
     AudioDeviceStop(dev, pid);
     AudioDeviceDestroyIOProcID(dev, pid);
     procId = nullptr; running = false;
+    if (gCompAgg && dev == gCompAgg) computerTapEnd();   // task NGP8: the tap goes with the recording (the Mac's indicator goes off)
 }
 
 

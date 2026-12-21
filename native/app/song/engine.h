@@ -107,6 +107,7 @@ class Engine {
   virtual void recordStart(const std::string& tracksJson, const std::string& dir, std::function<void(bool, std::string)> done) {
     (void)tracksJson; (void)dir; done(false, "this engine cannot record");
   }
+  std::string recordInput;   // task NGP8: the input recordStart records from ("" = the default, "computer" = the computer's sound)
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
   virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }

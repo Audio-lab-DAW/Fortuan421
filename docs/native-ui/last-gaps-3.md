@@ -38,3 +38,15 @@ on purpose"). Each one got its engine part first, then its app part in `native/a
   clock and time code arrive through `MidiSystem::onSync` (never seen by controllers or MIDI learn); "Follow from"
   picks one input or any. `rest::syncPorts()` adds outputs of its own (the test's virtual port).
 
+## Record computer audio (`rec.computer`)
+- **Engine**: input device `kComputerAudioDevice` (native/common/coreaudio.h), asked for with the record input uid
+  `computer`. Windows: WASAPI loopback of the default output. Mac (14.2 and later): a Core Audio process tap of the
+  whole system except Fortuan itself, in a private aggregate device (needs the "Screen & System Audio Recording"
+  permission; Info.plist says why). Linux has no system capture (the null device answers, for tests).
+- **App** (`rest/rec_computer.cpp`): toggles a recording onto the computer-audio track (made when missing, named
+  "Computer audio"), with the song's own output muted while recording unless prefs `rec.computer.song` is on (so the
+  song does not record itself). A copy of each take goes to `<settings>/Computer recordings`. `FileServices` gained
+  `recInput`, `recTakeName`, `recTrim`, `recNewTrack` and `onRecorded` for this.
+- Not checked on real machines yet: the Mac tap and the Windows loopback only build and start in CI.
+
+Still not done: the Workshop's web-only tabs and `device.new*`.

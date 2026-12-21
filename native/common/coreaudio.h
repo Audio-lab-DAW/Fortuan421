@@ -108,6 +108,11 @@ struct InputStream {
     void stop();
 };
 uint32_t defaultInputDevice();
+// task NGP8 (rec.computer): the computer's own sound as an input: what every program plays (YouTube, another app). Windows:
+// WASAPI loopback of the default output; macOS 14.2 and later: a Core Audio process tap (all processes, not muted) in a private
+// aggregate device, made at start and removed at stop (the system asks the person once: Screen & System Audio Recording); the
+// null device: its own output (the loop-back cable). InputStream::start takes this id; the uid "computer" names it.
+constexpr uint32_t kComputerAudioDevice = 0xC0A0D10u;
 
 // task NB (the lane's Next 2): the playback thread on the Mac audio workgroup. joinDeviceWorkgroup makes the calling thread
 // a real-time thread with the given period (time-constraint policy) and joins the device's I/O workgroup (macOS 11+), so

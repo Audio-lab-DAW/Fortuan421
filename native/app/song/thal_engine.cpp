@@ -245,7 +245,8 @@ class ThalEngine : public Engine {
     });
   }
   void recordStart(const std::string& tracks, const std::string& dir, std::function<void(bool, std::string)> done) override {
-    ask("{\"cmd\":\"record\",\"tracks\":\"" + esc(tracks) + "\",\"dir\":\"" + esc(dir) + "\"}", std::move(done));
+    ask("{\"cmd\":\"record\",\"tracks\":\"" + esc(tracks) + "\",\"dir\":\"" + esc(dir) + "\"" +
+        (recordInput.empty() ? std::string() : ",\"uid\":\"" + esc(recordInput) + "\"") + "}", std::move(done));
   }
   void recordStop(std::function<void(bool, std::string)> done) override { ask("{\"cmd\":\"record\",\"off\":true}", std::move(done)); }
 

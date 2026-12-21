@@ -687,7 +687,7 @@ const std::vector<std::string>& ids() {
     "ni.energyArc", "ni.drawArc", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.harmonicRuler", "help.tour",
     // part C
     "file.exportDawproject", "file.importDawproject", "file.bundle", "share.sign", "osc.panel", "device.import", "smp.zones", "wz.tool",
-    "fx.rack", "fx.rackPreset", "fx.rackPanel", "cpt.tool", "midi.sync",
+    "fx.rack", "fx.rackPreset", "fx.rackPanel", "cpt.tool", "midi.sync", "rec.computer",
   };
   return v;
 }
@@ -713,6 +713,7 @@ void install(AppCore& app) {
   installRacks(app, C);
   installPitch(app, C);
   installSync(app, C);
+  installRecComputer(app, C);
 }
 
 }  // namespace fn::rest
