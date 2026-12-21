@@ -5,6 +5,8 @@
 
 #include "devices/mods.h"
 #include "devices/song_link.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkRRect.h"
 
 namespace fn::dev {
 using namespace fn::ui;
@@ -29,16 +31,18 @@ DevicesDock::DevicesDock() {
   };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
 
+  // task WLP: the web dock: no button bar, only the "Devices" drop-down at the top right (browsers, drawers, tracks)
   View* bar = add<View>();
   fBar = bar;
-  bar->row().alignItems(1).gap(6).padding(4, 8).height(32);
-  fTrackBtn = bar->add<Button>("No track", [this] { pickTrack(); });
-  fTrackBtn->tip = "The track whose devices show here";
-  bar->add<Button>("Instruments", [this] { fHost.browse(true); })->tip = "Browse instruments";
-  bar->add<Button>("Effects", [this] { fHost.browse(false); })->tip = "Browse effects";
-  fDrawerBtns = bar->add<View>();  // stage 9b: the own drawers' buttons (Samples, Chord sets)
-  fDrawerBtns->row().alignItems(1).gap(6);
+  bar->row().alignItems(1).justify(2).gap(6).padding(2, 12).height(26);
   fInfo = bar->add<Label>("", 1, Label::Lab);
+  fInfo->grow(1);
+  fDrawerBtns = bar->add<View>();  // stage 9b: the own drawers' buttons live in the Devices menu (kept for their state)
+  fDrawerBtns->row().alignItems(1).gap(6);
+  fDrawerBtns->setHidden(true);
+  fTrackBtn = bar->add<Button>("Devices  \xE2\x96\xBE", [this] { devicesMenu(); });
+  fTrackBtn->tip = "Instruments, effects, Samples, Chord sets and which track shows here";
+  fTrackBtn->height(22);
 
   fBrowser = add<BrowserDrawer>();
   fBrowser->height(270);
@@ -56,8 +60,76 @@ DevicesDock::DevicesDock() {
   fMods->write = [this](const fm::Value& m) { put("mods", m, true); };
   fMods->onClose = [this] { closeModulators(); };
 
-  fChain = add<DeviceChain>(&fHost);
-  fChain->height(232);
+  // the track strip, an arrow, then the chain, in one framed row
+  fMain = add<View>();
+  fMain->row().alignItems(0).padding(6, 8).gap(0);
+  fStrip = fMain->add<TrackStrip>();
+  fStrip->onPick = [this] { pickTrack(); };
+  fStrip->onNum = [this](const char* k, double v, bool commit) { if (fTrack >= 0 && trackNum) trackNum(fTrack, k, v, commit); };
+  fStrip->onKey = [this](const char* k, fm::Value v) { if (fTrack >= 0 && trackKey) trackKey(fTrack, k, std::move(v)); };
+  fStrip->onToggle = [this](const char* k) { if (fTrack >= 0 && toggleTrack) toggleTrack(fTrack, k); };
+  fStrip->onRecord = [this] { if (record) record(); };
+  fStrip->onFxOn = [this] { fxOnOff(); };
+  fMain->add<ChainArrow>()->width(18).height(214);
+  fChain = fMain->add<DeviceChain>(&fHost);
+  fChain->height(226).grow(1).shrink(1);
+}
+
+void DevicesDock::paint(SkCanvas* c, const Ctx& x) {
+  // task WLP: the web dock's frame around the strip and the devices
+  if (!fMain) return;
+  SkRect r = fMain->frame().makeInset(2, 1);
+  SkRRect rr = SkRRect::MakeRectXY(r, 12, 12);
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(0xff111217);
+  c->drawRRect(rr, p);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(1);
+  p.setColor(withAlpha(SK_ColorWHITE, 0.09f));
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 12, 12), p);
+}
+
+void DevicesDock::devicesMenu() {
+  if (!window()) return;
+  std::vector<ui::MenuItem> items;
+  ui::MenuItem inst{"Instruments", [this] { fHost.browse(true); }};
+  inst.check = true;
+  inst.checked = browserOpen() && fBrowser->instMode();
+  items.push_back(inst);
+  ui::MenuItem fx{"Effects", [this] { fHost.browse(false); }};
+  fx.check = true;
+  fx.checked = browserOpen() && !fBrowser->instMode();
+  items.push_back(fx);
+  for (auto& d : fDrawers) {
+    ui::MenuItem m{d.name, [this, n = d.name] { openDrawer(fDrawerOn == n ? "" : n); }};
+    m.check = true;
+    m.checked = fDrawerOn == d.name;
+    items.push_back(m);
+  }
+  ui::MenuItem tr{"Show the devices of"};
+  for (size_t i = 0; i < fTracks.size(); ++i) {
+    std::string n(fTracks.at(i).get("name").str());
+    ui::MenuItem m{n.empty() ? "Track " + std::to_string(i + 1) : n, [this, i] { setTrack((int)i); }};
+    m.check = true;
+    m.checked = (int)i == fTrack;
+    tr.kids.push_back(m);
+  }
+  if (!tr.kids.empty()) items.push_back(tr);
+  SkRect r = fTrackBtn->winRect();
+  openMenu(*window(), items, {r.left(), r.bottom() + 2});
+}
+
+// FX on: every device of the track off, or (when all are off) on again; one step, a new scene
+void DevicesDock::fxOnOff() {
+  if (fTrack < 0) return;
+  fm::Value F = trackValue().get("fx");
+  if (!F.size()) return;
+  bool any = false;
+  for (size_t i = 0; i < F.size(); ++i) { fm::Value on = F.at(i).get("on"); any |= on.isNull() || (on.isBool() && on.boolean()); }
+  std::vector<fm::Value> xs;
+  for (size_t i = 0; i < F.size(); ++i) xs.push_back(fm::objWith(F.at(i), fm::key("on"), fm::Value::boolean(!any)));
+  put("fx", fm::makeArr(std::move(xs)), true);
 }
 
 std::string DevicesDock::trackId() const {
@@ -75,6 +147,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
       if (fTracks.at(i).get("inst").isObj() || fTracks.at(i).get("fx").size()) { fTrack = (int)i; break; }
   }
   if (shape() != fShape) { later(); return; }
+  if (fTrack >= 0) fStrip->setTrack(trackValue(), fTrack);
   // same devices: values changed elsewhere (undo, another screen) go into the panels in place
   auto list = devicesOfTrack(trackValue());
   for (auto& s : list)
@@ -92,15 +165,14 @@ void DevicesDock::setTrack(int i) {
 
 void DevicesDock::rebuild() {
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) {
-    fTrackBtn->setText("No track");
+    fStrip->setTrack(fm::Value(), -1);
     fShape.clear();
     fChain->setDevices({});
     return;
   }
   fShape = shape();
   fm::Value t = trackValue();
-  std::string name(t.get("name").str());
-  fTrackBtn->setText((name.empty() ? "Track " + std::to_string(fTrack + 1) : name) + "  \xE2\x96\xBE");
+  fStrip->setTrack(t, fTrack);
   auto list = devicesOfTrack(t);
   fInfo->setText(list.empty() ? "No devices on this track" : "");
   fChain->setDevices(list);
@@ -113,8 +185,9 @@ void DevicesDock::pickTrack() {
     std::string n(fTracks.at(i).get("name").str());
     items.push_back({n.empty() ? "Track " + std::to_string(i + 1) : n, [this, i] { setTrack((int)i); }});
   }
-  SkRect r = fTrackBtn->winRect();
-  openMenu(*window(), items, {r.left(), r.bottom() + 2});
+  SkRect r = fStrip->winRect();
+  SkRect n = fStrip->rect(TrackStrip::Name);
+  openMenu(*window(), items, {r.left() + n.left(), r.top() + n.bottom() + 2});
 }
 
 void DevicesDock::openBrowser(bool inst) {
@@ -287,11 +360,13 @@ bool DevicesDock::wantsLive() const {
 }
 
 void DevicesDock::setLive(float l, float r, float corr, const std::vector<int8_t>* scope) {
-  if (!wantsLive()) return;
+  if (hidden()) return;
   if (l == fLastL && r == fLastR) return;  // nothing new (stopped, or the same meter frame again)
   fLastL = l;
   fLastR = r;
   ++liveSets;
+  fStrip->setLevel(l, r);  // task WLP: the track strip's meter (the window's one meter pass)
+  if (!wantsLive()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsLive()) p->setLive(l, r, corr, scope);
 }
 

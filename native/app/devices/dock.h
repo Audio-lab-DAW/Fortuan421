@@ -11,6 +11,7 @@
 #include "devices/browser.h"
 #include "devices/mods.h"
 #include "devices/panel.h"
+#include "devices/track_strip.h"
 #include "value.h"
 
 namespace fn::dev {
@@ -53,6 +54,15 @@ class DevicesDock : public ui::View {
   std::function<void(const std::string& listJson)> params;
   std::function<void(const std::string& deviceId)> modulators;
   std::function<void(const DeviceState& plugin)> openPlugin;  // a VST3 slot's Open button
+  // task WLP: the track strip at the left: vol / pan live while dragging (commit = one undo step), other track keys
+  // (trim, width, phase) as one step with a new scene, mute / solo, the record button
+  std::function<void(int track, const char* key, double v, bool commit)> trackNum;
+  std::function<void(int track, const char* key, fm::Value v)> trackKey;
+  std::function<void(int track, const char* key)> toggleTrack;
+  std::function<void()> record;
+  TrackStrip* strip() const { return fStrip; }
+  void devicesMenu();  // the "Devices" drop-down: browsers, drawers, which track
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
   uint64_t paramsSent = 0, writes = 0;
 
  private:
@@ -61,6 +71,9 @@ class DevicesDock : public ui::View {
   void remove(const std::string& id);
   void addDevice(const DeviceDef& d);
   void pickTrack();
+  void fxOnOff();
+  TrackStrip* fStrip = nullptr;
+  View* fMain = nullptr;
   void put(const char* key, const fm::Value& v, bool reload);
   std::string shape() const;  // ids and types of the shown devices
   void later();
