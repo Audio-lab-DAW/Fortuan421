@@ -33,6 +33,10 @@ class BrowserDrawer : public ui::View {
   BrowserDrawer();
   void setMode(bool inst);
   bool instMode() const { return fInst; }
+  // task NGP samples: a Samples tab whose page is given by the app (samples/views.h SampleBrowser, compact)
+  void setSamplesView(std::unique_ptr<ui::View> v);
+  void showSamples();
+  bool samplesMode() const { return fSamplesOn; }
   void setQuery(const std::string& q);
   void setGroup(const std::string& g);  // "" = all
   void setCards(bool full);              // Cards: the whole window
@@ -53,7 +57,9 @@ class BrowserDrawer : public ui::View {
   bool fInst = false, fCards = false;
   std::string fQuery, fGroup;
   const DeviceDef* fSel = nullptr;
-  ui::Button *fBInst, *fBFx, *fBCards;
+  ui::Button *fBInst, *fBFx, *fBCards, *fBSamples = nullptr;
+  View *fBar = nullptr, *fBody = nullptr, *fSamples = nullptr;
+  bool fSamplesOn = false;
   ui::TextField* fSearch;
   View *fGroups, *fGrid;
   ui::ScrollView* fScroll;

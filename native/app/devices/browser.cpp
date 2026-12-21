@@ -95,9 +95,12 @@ BrowserDrawer::BrowserDrawer() {
   padding(8).gap(6).alignItems(3);
   clips = true;
   View* bar = add<View>();
+  fBar = bar;
   bar->row().alignItems(1).gap(6);
   fBInst = bar->add<Button>("Instruments", [this] { setMode(true); });
   fBFx = bar->add<Button>("Effects", [this] { setMode(false); });
+  fBSamples = bar->add<Button>("Samples", [this] { showSamples(); });  // task NGP: shown once the app gives a page
+  fBSamples->setHidden(true);
   fSearch = bar->add<TextField>("", "Search devices", 220);
   fSearch->onChange = [this](const std::string& q) { setQuery(q); };
   fSearch->onEnter = [this](const std::string&) {
@@ -111,6 +114,7 @@ BrowserDrawer::BrowserDrawer() {
   bar->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the browser";
   View* body = add<View>();
   body->row().grow(1).gap(8).alignItems(3);
+  fBody = body;
   fGroups = body->add<View>();
   fGroups->width(190).gap(1);
   fScroll = body->add<ScrollView>();
@@ -132,7 +136,32 @@ void BrowserDrawer::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(SkRect::MakeXYWH(8, 0.5f, b.width() - 16, 1), p);
 }
 
+void BrowserDrawer::setSamplesView(std::unique_ptr<View> v) {
+  if (fSamples) return;
+  fBSamples->setHidden(false);
+  fSamples = fBody->addChild(std::move(v));
+  fSamples->grow(1);
+  fSamples->setHidden(true);
+}
+
+void BrowserDrawer::showSamples() {
+  if (!fSamples) return;
+  fSamplesOn = true;
+  fBInst->setOn(false);
+  fBFx->setOn(false);
+  fBSamples->setOn(true);
+  for (View* v : {(View*)fGroups, (View*)fScroll, (View*)fSearch, (View*)fInfo}) v->setHidden(true);
+  fSamples->setHidden(false);
+  relayout();
+}
+
 void BrowserDrawer::setMode(bool inst) {
+  if (fSamples) {  // task NGP: leave the Samples tab
+    fSamplesOn = false;
+    fBSamples->setOn(false);
+    for (View* v : {(View*)fGroups, (View*)fScroll, (View*)fSearch, (View*)fInfo}) v->setHidden(false);
+    fSamples->setHidden(true);
+  }
   fInst = inst;
   fBInst->setOn(inst);
   fBFx->setOn(!inst);

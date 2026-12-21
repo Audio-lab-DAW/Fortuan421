@@ -1,0 +1,100 @@
+// Fortuan Native (task NGP samples): the screens of the sample library and the clip log.
+//   SampleBrowser  - one view for both the Sample browser window (command smp.panel) and the browser drawer's Samples tab
+//                    (compact): search, folders, favourites, colours, tags, kinds, Fits this song, Find similar, preview,
+//                    To a track. It reads the Library and asks the app through SampleHost.
+//   Where it clipped - a window over the ClipLog: one row per track with its clips and red dots where it clipped (bigger
+//                    = more hits), the master's waveform (1 byte per beat) with its own dots, the list below; a click
+//                    locates to the bar and selects the track; Clear empties the log.
+// Neither owns a timer: the browser takes a wake twice a second only while samples wait to be listened to.
+#pragma once
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "core/ui/widgets.h"
+#include "samples/cliplog.h"
+#include "samples/library.h"
+
+namespace fn::smp {
+
+// what the sample screens need from the app (the arrangement, the engine)
+class SampleHost {
+ public:
+  virtual ~SampleHost() = default;
+  virtual SongInfo song() = 0;
+  // Preview: rate = playback rate for the song's tempo (1 = as recorded). false = no preview voice (why says so).
+  virtual bool preview(const Sample& s, double rate, std::string* why) = 0;
+  virtual void stopPreview() {}
+  // To a track: the sample as an audio clip on the selected track at the playhead. false + why when it cannot.
+  virtual bool insert(const Sample& s, std::string* why) = 0;
+  virtual void pickFolder(std::function<void(const std::string&)> done) = 0;
+};
+
+class SampleRow;
+
+class SampleBrowser : public ui::View {
+ public:
+  SampleBrowser(Library& lib, SampleHost& host, bool compact);
+  ~SampleBrowser() override;
+  void setQuery(const std::string& q);
+  void setFavOnly(bool on);
+  void setFitsOnly(bool on);
+  void setKind(const std::string& k);
+  void showSimilar(const std::string& path, bool sameKind = false);  // the list becomes the closest samples
+  void clearSimilar();
+  void select(const std::string& path);
+  const std::string& selection() const { return fSel; }
+  std::vector<std::string> shownPaths() const;
+  bool similarMode() const { return !fSimTo.empty(); }
+  void previewSelected();
+  void insertSelected();
+  bool songTempo = true;  // preview at the song's tempo
+  void refresh();         // rebuild the rows from the library (also on wake when it changed)
+  void wake(double now) override;
+  bool key(const KeyEvent& e) override;
+  bool canFocus() const override { return true; }
+  std::string describe() const override { return "samples"; }
+  void rowMenu(const std::string& path, SkPoint at);
+  std::string lastMessage;  // the last preview / insert answer (tests)
+
+ private:
+  void rebuildList();
+  void showDetail();
+  void say(const std::string& s);
+  Library& fLib;
+  SampleHost& fHost;
+  bool fCompact;
+  std::string fQuery, fKind, fSel, fSimTo;
+  bool fFav = false, fFits = false, fSimSame = false;
+  uint64_t fSeen = 0;
+  ui::TextField *fSearch, *fTag = nullptr;
+  ui::Button *fBFav, *fBFits, *fBTempo;
+  std::vector<std::pair<std::string, ui::Button*>> fKinds;
+  ui::ScrollView* fScroll;
+  ui::View *fList, *fDetail, *fFolders = nullptr;
+  ui::Label *fStatus, *fInfo;
+  std::vector<SampleRow*> fRows;
+};
+
+// opens the Sample browser window (a layer)
+ui::View* openSampleBrowser(ui::Window& w, Library& lib, SampleHost& host);
+
+// ---- Where it clipped
+struct ClipTrackInfo {
+  std::string id, name;
+  uint32_t color = 0xff7a8bff;
+  std::vector<std::pair<double, double>> clips;  // start, length (beats)
+};
+class ClipLogHost {
+ public:
+  virtual ~ClipLogHost() = default;
+  virtual std::vector<ClipTrackInfo> tracks() = 0;
+  virtual double songBeats() = 0;
+  virtual void locate(const std::string& track, double beat) = 0;  // locate + select the track ("@master" = no track)
+};
+class ClipMapView;
+ui::View* openClipLog(ui::Window& w, ClipLog& log, ClipLogHost& host);
+// the window's map and list without the layer (tests, embedding)
+ui::View* buildClipLog(ui::View* into, ClipLog& log, ClipLogHost& host, std::function<void()> close);
+
+}  // namespace fn::smp
