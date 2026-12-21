@@ -78,3 +78,19 @@ dialog for Export MIDI, Chord Match pads on the Push, follow "fit" mode, groove 
 
 ## Numbers (Linux CPU raster, 1440x900@1x, headless)
 Full redraw with the piano roll open ~12-16 ms; playing frame median ~1.5 ms, 0.7 % of the window redrawn.
+
+## Web look inside clips (task WLP stream 5, 21 Dec 2026)
+Ilja asked for the web app's look in Fortuan Native, keeping the note editor and warping inside clips.
+- Note editor in clip (`pianoroll/in_clip.cpp`, look shared in `pianoroll/pic_look.h`): the canvas sits on the clip (keys just
+  left of it), draws the clip's light name strip with "N notes · B bars", a bar ruler counted from the clip's start with the
+  chord lane's names in amber, a frame in the clip colour, Fold (rows with notes only, `PianoRoll::fold`, saved in
+  "pianoroll.state") over the keys and the Velocity toggle under them. The Window pill sits over the clip's top right corner;
+  the round tool bar (icon tools, snap, root, scale, lock, chords, velocity lane, quantize, link, ghosts, capture, keyboard
+  piano, close) floats under the clip. The overlay is transparent to the pointer outside its parts (`hitSelf`). The docked
+  window host keeps its old top bar.
+- Warp view (`arrange/warp_bar.*`, `arrange/warp_bar_draw.cpp`): with the Warp tool (W) on an audio clip (the one it last
+  pressed, or the selected one) that clip's row grows to 180 pt, a dark band under the name strip shows the grid dots, the
+  markers get amber handles (stretch % beside a dragged marker), and a round bar floats under the clip: Mode ▾, Quantize ▾
+  (markers onto 1/4..1/32), Find Hit Markers, Clear all, A / B (original / warped), ✕. The audio clip edit bar hides meanwhile.
+- Test: `fortuan_native_pianoroll_test` (in-clip bar, Window pill, Fold, warp bar commands; the warp checks need a song with
+  an audio clip that has peaks, e.g. CI's Fractals.421). Shots: pianoroll-in-clip, pianoroll-in-clip-fold, warp-in-clip.

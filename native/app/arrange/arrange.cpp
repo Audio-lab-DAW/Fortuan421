@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "arrange/arrange.h"
+#include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
 
@@ -137,6 +138,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fLive->setHidden(true);
   fPiano = add<PianoRoll>(this);
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
+  fWarpBar = add<WarpBar>(this);  // task WLP: the warp view's round bar under the clip
   char d[64];
   std::snprintf(d, sizeof d, "fortuan-native-%d", (int)std::chrono::steady_clock::now().time_since_epoch().count() % 100000);
   fWorkDir = (std::filesystem::temp_directory_path() / d).string();
@@ -168,6 +170,7 @@ float ArrangeScreen::rowHeight(int t) const {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return fV.rowH;
   if (fSong->tracks[t].hidden) return 0;
   const float h = fSong->tracks[t].bus ? fV.groupH : fV.rowH;
+  if (fWarpBar && t == fWarpBar->track()) return std::max(h, 180.f);  // task WLP: the warp view's clip grows tall (the page's wzTall)
   return autoZoom && t == selTrack ? std::max(h, std::min(220.f, h * 2.6f)) : h;
 }
 void ArrangeScreen::setAutoZoom(bool on) {
@@ -305,6 +308,7 @@ void ArrangeScreen::viewChanged() {
   fHeaders->placeMeters();
   if (fDockOn) fDock->invalidate();
   if (fPiano) fPiano->syncFromArrange();
+  if (fWarpBar) fWarpBar->place();
   if (chordRow && !chordRow->hidden()) chordRow->invalidate();
 }
 

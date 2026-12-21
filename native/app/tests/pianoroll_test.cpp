@@ -3,6 +3,7 @@
 // First the note operations on their own (quantize, Back to played, velocity, length, slice, scales), then the piano roll
 // on Fractals with real pointer and key events: open from a double-click, draw, move, copy, resize, box select, erase,
 // slice, mute, velocity lane, notes menu, Quantize window with preview, keyboard piano, undo, save and reopen.
+#include <set>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -12,6 +13,7 @@
 #include <string>
 
 #include "arrange/arrange.h"
+#include "arrange/warp_bar.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -631,7 +633,23 @@ int main(int argc, char** argv) {
       return std::fabs(px - ax) < 1.0f;
     };
     SkRect cb = R->clipBox();
-    check(R->isOpen() && R->inClip && !cb.isEmpty() && std::fabs(R->frame().top() - cb.top()) < 1 && aligned(), "In clip: the piano roll sits on the clip, a beat at the same x as in the arrangement");
+    const SkRect cw = C->winRect(), aw = A->winRect();
+    check(R->isOpen() && R->inClip && !cb.isEmpty() && std::fabs(cw.top() - aw.top() - cb.top()) < 1 && aligned(), "In clip: the piano roll sits on the clip, a beat at the same x as in the arrangement");
+    // the web look (task WLP): the round bar floats under the clip, the Window pill over its top right corner
+    {
+      const SkRect pb = R->picBar()->winRect(), wp = R->windowPill()->winRect();
+      check(!R->picBar()->hidden() && pb.top() >= cw.bottom() && pb.top() < cw.bottom() + 12 && pb.width() > 400, "In clip: the round tool bar floats right under the clip");
+      check(!R->windowPill()->hidden() && wp.bottom() <= cw.top() + 1 && wp.right() <= cw.right() + 1, "In clip: the Window pill sits over the clip's top right corner");
+      const int before = C->rows();
+      R->setFold(true);
+      settle(0.1);
+      std::set<int> ps;
+      for (auto& n : R->notes) ps.insert(n.p);
+      check(C->rows() == (int)ps.size() && C->rows() < before, "In clip: Fold shows only the rows that hold notes (" + std::to_string(C->rows()) + ")");
+      shot("pianoroll-in-clip-fold");
+      R->setFold(false);
+      settle(0.1);
+    }
     A->scrollBy(1.5, 0);
     settle(0.1);
     check(aligned(), "In clip: scrolling the arrangement keeps the notes lined up");
@@ -651,6 +669,53 @@ int main(int argc, char** argv) {
     R->setHost(false);
     settle(0.2);
     check(!R->inClip && R->frame().width() > 1000, "Window: back under the tracks");
+    // ---- warping inside an audio clip with the web look (task WLP): the warp view's band, markers and round bar
+    {
+      std::string vid;
+      int vt = -1;
+      for (size_t t = 0; t < S->tracks.size() && vid.empty(); ++t)
+        for (auto& c : S->tracks[t].clips) if (!c.midi && !c.buf.empty() && S->peaks.count(c.buf)) { vid = c.id; vt = (int)t; break; }
+      if (vid.empty()) std::printf("note the song has no audio clip with peaks: the warp view checks are skipped\n");
+      if (!vid.empty()) {
+        R->close();
+        A->view().ppb = 9; A->view().x0 = 0; A->view().y0 = std::max(0.f, A->rowTop(vt) - 200); A->viewChanged();
+        A->setTool(ui::ArrangeScreen::Tool::Warp);
+        A->select({vid}, false);
+        settle(0.15);
+        ui::WarpBar* wb = A->warpBar();
+        const SkRect wr = wb->winRect(), tw = A->timeline()->winRect();
+        const float clipBottom = tw.top() + A->rowTop(vt) - A->view().y0 + A->rowHeight(vt);
+        check(wb->clipId() == vid && !wb->hidden() && (std::fabs(wr.top() - clipBottom - 5) < 8 || wr.bottom() <= clipBottom - A->rowHeight(vt)), "Warp tool on an audio clip: the round warp bar floats under it (or over it at the bottom)");
+        check(A->clipBar()->hidden(), "the warp view's bar replaces the audio clip edit bar");
+        check(wb->findHits(), "Find hits puts warp markers on the clip's loud starts");
+        int ti, ci;
+        S->findClip(vid, ti, ci);
+        const size_t nm = S->tracks[ti].clips[ci].warp.size();
+        check(S->tracks[ti].clips[ci].warpOn && nm > 2, "the clip is warped with " + std::to_string(nm) + " markers");
+        wb->quantize(0.25);
+        S->findClip(vid, ti, ci);
+        bool onGrid = true;
+        {
+          const auto& c = S->tracks[ti].clips[ci];
+          std::vector<song::WarpPt> w = c.warp;
+          std::sort(w.begin(), w.end(), [](auto& a, auto& b) { return a.s < b.s; });
+          for (size_t i = 1; i + 1 < w.size(); ++i) {
+            double sb = c.start - c.off + w[i].b, q = std::round(sb / 0.25) * 0.25;
+            if (std::fabs(sb - q) > 1e-3 && std::fabs(w[i].b - w[i - 1].b) > 0.01 && std::fabs(w[i + 1].b - w[i].b) > 0.01) onGrid = false;
+          }
+        }
+        check(onGrid, "Quantize pulls the warp markers onto 1/16");
+        settle(0.1);
+        shot("warp-in-clip");
+        check(wb->clearAll(), "Clear all keeps only the first and last marker");
+        S->findClip(vid, ti, ci);
+        check(S->tracks[ti].clips[ci].warp.size() == 2, "two markers left");
+        A->setTool(ui::ArrangeScreen::Tool::Pointer);
+        settle(0.05);
+        check(wb->hidden() && wb->clipId().empty(), "back to the pointer: the warp bar goes");
+        A->select({}, false);
+      }
+    }
     // ---- step sequencer clip from the track menu
     {
       std::vector<ui::MenuItem> items;
