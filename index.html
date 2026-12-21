@@ -9391,7 +9391,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.781',BUILD='21 December 2026';
+const VERSION='1.782',BUILD='21 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -83818,6 +83818,39 @@ setTimeout(()=>{if(!pftOn('Rep'))return;
 },80);
 window.PFT_HOOKS={st:PFT,on:pftOn,n:()=>Object.assign({E:(PM1.E||[]).length,autoE:(PFT.aE||[]).length,capOn:PFT.capOn,capN:PFT.capN,step:PR3D.n},PFT.n),part:pftPartOf};
 /* ===== end of task PFT ===== */
+/* ===== task OPX (bench B1 1.761 leftovers, 21 Dec 2026, after PR 1031): the sound graph's sync beside 421Thalamus, minimised frames, the hex badges' page search =====
+   Switches (all on by default; false = as before): UI.opxX (everything), UI.opxRest, UI.opxBg, UI.opxHx. Counters: OPX_HOOKS.n().
+   1 REST  syncGraph (the web engine's graph sync, 0.62 ms/frame and 1144 runs in 133 s in the Heavy report while 421Thalamus played) was
+           still asked for by every automation step, modulator paint and send/gain move (sgSoon). While the web engine rests beside
+           421Thalamus (PW 2c: its AudioContext is suspended, nothing it would play is heard) such a sync changes nothing anyone hears; it is
+           now held and done ONCE when the web engine wakes (Stop, a preview, a key, 421Thalamus off, a display that reads it...).
+           Structural changes (changed(true): a new track, a device added) still sync at once, as before.
+   2 BG    sgSoon waited for "the next frame" (requestAnimationFrame). Minimised, the background pump ran that callback 4 times a second and
+           each run counted as a page frame (PFZ: the last thing that kept "minimised = 0 page frames" from holding). Hidden or minimised,
+           the sync now waits on a 16 ms timer instead: same work, no frame.
+   3 HX    hxTick searched the whole page (querySelectorAll 'canvas.hxc,canvas.ldbc' + '.navAtom .bubc') 4 times a second, about 1 ms each
+           with Heavy's 9658 elements. Now it reads the browser's live class lists (no search). ===== */
+const OPX={held:false,n:{held:0,flush:0,raf:0,tm:0,hxScan:0}};
+function opxOn(k){try{return UI.opxX!==false&&(!k||UI['opx'+k]!==false)}catch(e){return true}}
+function opxResting(){try{return!!(PWZ.on&&play.on&&pwOn())}catch(e){return false}}
+function opxHidden(){try{if(document.hidden)return true;const h=AOS.host;return!!(h&&h.minimized)}catch(e){return false}}
+{const _s=sgSoon;sgSoon=function(){if(opxOn('Rest')&&opxResting()){if(!OPX.held)OPX.n.held++;OPX.held=true;return}
+  if(SGQ)return;
+  if(opxOn('Bg')&&opxHidden()){OPX.n.tm++;SGQ=-1;setTimeout(()=>{SGQ=0;syncGraph()},16);return}
+  OPX.n.raf++;return _s.apply(this,arguments)}}
+try{Object.defineProperty(sgSoon,'name',{value:'sgSoon'})}catch(e){}
+/* a sync that ran clears the held one; every way out of the rest goes through pwWake (Stop, 421Thalamus off via pwcTick, a sound, a display), which does the held one */
+{const _g=syncGraph;syncGraph=function(){OPX.held=false;return _g.apply(this,arguments)};try{Object.defineProperty(syncGraph,'name',{value:'syncGraph'})}catch(e){}}
+function opxFlush(){if(!OPX.held||opxResting())return;OPX.held=false;OPX.n.flush++;try{sgSoon()}catch(e){}}
+{const _w=pwWake;pwWake=function(){const r=_w.apply(this,arguments);opxFlush();return r}}
+/* 3: the hex badges and the atom's bubble from live class lists */
+{const HC=document.getElementsByClassName('hxc'),LC=document.getElementsByClassName('ldbc'),BC=document.getElementsByClassName('bubc'),_o=ltHxCvs;
+ ltHxCvs=function(){if(!opxOn('Hx'))return _o.apply(this,arguments);const L=LTHX,A=L.a;A.length=0;
+  for(const x of HC)if(x.tagName==='CANVAS')A.push(x);for(const x of LC)if(x.tagName==='CANVAS'&&!x.classList.contains('hxc'))A.push(x);
+  if(L.bn!==BC.length||(L.b&&!L.b.isConnected)){OPX.n.hxScan++;L.bn=BC.length;L.b=null;for(const x of BC)if(x.closest('.navAtom')){L.b=x;break}}
+  L.t=performance.now();return A}}
+window.OPX_HOOKS={st:OPX,n:()=>Object.assign({held:OPX.held},OPX.n),on:opxOn,flush:opxFlush};
+/* ===== end of task OPX ===== */
 /* ===== task CPP (Ilja, 20 Dec 2026: "translate it to C++ and implement it seamlessly"): the page's heavy maths moves into 421Thalamus,
    stage by stage, each one a port to the bit of the page's own function (tools/native-lab/ajob_same_check.js), each with the page's
    JavaScript kept as the fallback (web preview, an older engine, any error) and its own off switch.
@@ -83900,40 +83933,24 @@ function cppWarp(d,post){const o=d.o||{},cx=d.mode==='cx',m=cx?{q:d.q==='l'?1:d.
     const x=r.res,ons=x&&Array.isArray(x.ons)?x.ons:null;warpDone({data:{id:d.id,key:d.key,cid:d.cid,buf:d.buf,ons,out,beats:d.beats,sr:d.sr,ms:+r.ms||0,mode:d.mode,q:d.q,err:''}})})
    .catch(()=>{CPP.st.fall++;post(d,d.chs.map(a=>a.buffer))})}
 {const _ww=warpWorker;warpWorker=function(){const w=_ww.apply(this,arguments);if(w&&!w._cpp){w._cpp=1;const pm=w.postMessage.bind(w);w.postMessage=function(d,tr){if(cppWarpOk(d)){cppWarp(d,pm);return}return pm(d,tr)}}return w}}
+/* ---- stage 4 (alengine 1.69): Audio to MIDI's analysis (a2dCore), the Pitch Editor's analysis and render (cpeCall 'an' / 'r'), and
+   the clip devices' Transpose (cdvCall 'pitch' with the stretcher: kind cx, the same by ear). Off: UI.cppA2m, UI.cppCpe, UI.cppCdv=false. ---- */
+async function cppA2m(x,sr,all){const r=await cppTmp('a2m',[x],sr,{sr,all:!!all}),P=r.parts,R=r.res||{};if(!P.f0||R.F!==P.f0.length)throw new Error('a2m parts');
+  const o={F:R.F,H:R.H,W:R.W,f0:P.f0,ap:P.ap,rms:P.rms,flux:P.flux};if(all)Object.assign(o,{x:null,sr,sal:P.sal,NB:R.NB,band:P.band,flat:P.flat,env:P.env,EH:R.EH,dur:x.length/sr});return o}
+{const _a=a2dCore;a2dCore=function(x,sr){if(!cppOn('A2m','a2m')||!x||!x.length)return _a.apply(this,arguments);const xc=x.slice();return cppA2m(x,sr,true).catch(()=>{CPP.st.fall++;return _a(xc,sr)})}}
+{const _c=cpeCall;cpeCall=function(op,o,tr){if(!cppOn('Cpe','cpe')||!o)return _c.apply(this,arguments);
+  if(op==='an'&&o.x){const xc=o.x.slice();return cppA2m(o.x,o.sr,false).catch(()=>{CPP.st.fall++;return _c(op,Object.assign({},o,{x:xc}),[xc.buffer])})}
+  if(op==='r'&&o.chs&&o.chs.length&&o.chs.length<=2){const nt=[];for(const n of o.n||[]){nt.push(n.a,n.b,n.p,n.d,n.dr,n.vb,n.fm,n.g,n.pl?n.pl.length:-1);if(n.pl)for(const v of n.pl)nt.push(v==null?'nan':v)}
+    const m={sr:o.sr,hop:o.hop,o0:o.o0,cv:Array.from(o.cv).join(','),notes:nt.join(',')};if(o.tm)m.tm=o.tm.map(q=>q[0]+','+q[1]).join(',');
+    const keep=o.chs.map(a=>a.slice()),cv=o.cv.slice();
+    return cppTmp('cpe',o.chs,o.sr,m).then(r=>{const out=[];for(let k=0;k<o.chs.length;k++){if(!r.parts['O'+k])throw new Error('cpe parts');out.push(r.parts['O'+k])}return out})
+      .catch(()=>{CPP.st.fall++;const o2=Object.assign({},o,{chs:keep,cv});return _c(op,o2,[...keep.map(a=>a.buffer),cv.buffer])})}
+  return _c.apply(this,arguments)}}
+{const _d=cdvCall;cdvCall=function(op,chs,o){if(op!=='pitch'||!o||!o.wse||!chs||!chs.length||chs.length>2||!cppOn('Cdv','cx'))return _d.apply(this,arguments);
+  const n=chs[0].length/o.sr,keep=chs.map(a=>a.slice());
+  return cppTmp('cx',chs,o.sr,{pts:'0,0,'+n+','+n,q:0,st:o.semis||0,fm:o.fm||0,fk:true}).then(r=>{const out=[];for(let k=0;k<chs.length;k++){if(!r.parts['O'+k])throw new Error('cx parts');out.push(r.parts['O'+k])}return out})
+    .catch(()=>{CPP.st.fall++;return _d(op,keep,o)})}}
 /* ===== end task CPP ===== */
-/* ===== task OPX (bench B1 1.761 leftovers, 21 Dec 2026, after PR 1031): the sound graph's sync beside 421Thalamus, minimised frames, the hex badges' page search =====
-   Switches (all on by default; false = as before): UI.opxX (everything), UI.opxRest, UI.opxBg, UI.opxHx. Counters: OPX_HOOKS.n().
-   1 REST  syncGraph (the web engine's graph sync, 0.62 ms/frame and 1144 runs in 133 s in the Heavy report while 421Thalamus played) was
-           still asked for by every automation step, modulator paint and send/gain move (sgSoon). While the web engine rests beside
-           421Thalamus (PW 2c: its AudioContext is suspended, nothing it would play is heard) such a sync changes nothing anyone hears; it is
-           now held and done ONCE when the web engine wakes (Stop, a preview, a key, 421Thalamus off, a display that reads it...).
-           Structural changes (changed(true): a new track, a device added) still sync at once, as before.
-   2 BG    sgSoon waited for "the next frame" (requestAnimationFrame). Minimised, the background pump ran that callback 4 times a second and
-           each run counted as a page frame (PFZ: the last thing that kept "minimised = 0 page frames" from holding). Hidden or minimised,
-           the sync now waits on a 16 ms timer instead: same work, no frame.
-   3 HX    hxTick searched the whole page (querySelectorAll 'canvas.hxc,canvas.ldbc' + '.navAtom .bubc') 4 times a second, about 1 ms each
-           with Heavy's 9658 elements. Now it reads the browser's live class lists (no search). ===== */
-const OPX={held:false,n:{held:0,flush:0,raf:0,tm:0,hxScan:0}};
-function opxOn(k){try{return UI.opxX!==false&&(!k||UI['opx'+k]!==false)}catch(e){return true}}
-function opxResting(){try{return!!(PWZ.on&&play.on&&pwOn())}catch(e){return false}}
-function opxHidden(){try{if(document.hidden)return true;const h=AOS.host;return!!(h&&h.minimized)}catch(e){return false}}
-{const _s=sgSoon;sgSoon=function(){if(opxOn('Rest')&&opxResting()){if(!OPX.held)OPX.n.held++;OPX.held=true;return}
-  if(SGQ)return;
-  if(opxOn('Bg')&&opxHidden()){OPX.n.tm++;SGQ=-1;setTimeout(()=>{SGQ=0;syncGraph()},16);return}
-  OPX.n.raf++;return _s.apply(this,arguments)}}
-try{Object.defineProperty(sgSoon,'name',{value:'sgSoon'})}catch(e){}
-/* a sync that ran clears the held one; every way out of the rest goes through pwWake (Stop, 421Thalamus off via pwcTick, a sound, a display), which does the held one */
-{const _g=syncGraph;syncGraph=function(){OPX.held=false;return _g.apply(this,arguments)};try{Object.defineProperty(syncGraph,'name',{value:'syncGraph'})}catch(e){}}
-function opxFlush(){if(!OPX.held||opxResting())return;OPX.held=false;OPX.n.flush++;try{sgSoon()}catch(e){}}
-{const _w=pwWake;pwWake=function(){const r=_w.apply(this,arguments);opxFlush();return r}}
-/* 3: the hex badges and the atom's bubble from live class lists */
-{const HC=document.getElementsByClassName('hxc'),LC=document.getElementsByClassName('ldbc'),BC=document.getElementsByClassName('bubc'),_o=ltHxCvs;
- ltHxCvs=function(){if(!opxOn('Hx'))return _o.apply(this,arguments);const L=LTHX,A=L.a;A.length=0;
-  for(const x of HC)if(x.tagName==='CANVAS')A.push(x);for(const x of LC)if(x.tagName==='CANVAS'&&!x.classList.contains('hxc'))A.push(x);
-  if(L.bn!==BC.length||(L.b&&!L.b.isConnected)){OPX.n.hxScan++;L.bn=BC.length;L.b=null;for(const x of BC)if(x.closest('.navAtom')){L.b=x;break}}
-  L.t=performance.now();return A}}
-window.OPX_HOOKS={st:OPX,n:()=>Object.assign({held:OPX.held},OPX.n),on:opxOn,flush:opxFlush};
-/* ===== end of task OPX ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}

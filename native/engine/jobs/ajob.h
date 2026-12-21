@@ -22,6 +22,7 @@
 #include "../minijson.h"
 #include "aj_cx.h"
 #include "aj_listen.h"
+#include "aj_pitch.h"
 #include "aj_warp.h"
 #include "aj_wave.h"
 #ifdef __APPLE__
@@ -153,6 +154,25 @@ inline std::string run(const Msg& m) {
         std::vector<std::pair<double, double>> pts; for (size_t i = 0; i + 1 < pv.size(); i += 2) pts.emplace_back(pv[i], pv[i + 1]);
         std::vector<std::vector<float>> W = cx(chs, len, sr, pts, m.num("st", 0), m.num("fm", 0), m.flag("fk", true), (int)m.num("q", 0));
         if (m.flag("guard", false)) guard(W, peakAbs(chs, len));
+        for (size_t c = 0; c < W.size(); c++) o.add("O" + std::to_string(c), W[c]);
+    } else if (kind == "a2m") {   // stage 4: a2mCore on the first channel; "sr" overrides the file's rate (the page's rate need not be whole)
+        const double r = m.num("sr", sr); A2m A = a2m(chs[0], len, r > 0 ? r : sr);
+        o.add("rms", A.rms); o.add("f0", A.f0); o.add("ap", A.ap); o.add("flux", A.flux);
+        if (m.flag("all", true)) { o.add("sal", A.sal); o.add("band", A.band); o.add("flat", A.flat); o.add("env", A.env); }
+        res = "{\"F\":" + std::to_string(A.F) + ",\"H\":256,\"W\":2048,\"NB\":61,\"EH\":128}";
+    } else if (kind == "cpe") {   // stage 4: the Pitch Editor's render. cv, notes (a,b,p,d,dr,vb,fm,g,np,pl... per note; np -1 = no line), tm (s,o pairs)
+        const double r = m.num("sr", sr), hop = m.num("hop", 0), o0 = m.num("o0", 0);
+        const std::vector<double> cvd = numList(m.str("cv")), nd = numList(m.str("notes")), tmd = numList(m.str("tm"));
+        if (cvd.empty() || !(hop > 0)) return "\"ok\":false,\"error\":\"cv/hop\"";
+        std::vector<float> cv(cvd.begin(), cvd.end()); std::vector<CpeNote> notes;
+        for (size_t i = 0; i + 9 <= nd.size();) {
+            CpeNote n{nd[i], nd[i + 1], nd[i + 2], nd[i + 3], nd[i + 4], nd[i + 5], nd[i + 6], nd[i + 7]}; const double np = nd[i + 8]; i += 9;
+            if (np >= 0) { n.hasPl = true; for (long k = 0; k < (long)np && i < nd.size(); k++) n.pl.push_back(nd[i++]); }
+            notes.push_back(std::move(n));
+        }
+        std::vector<std::pair<double, double>> tm; for (size_t i = 0; i + 1 < tmd.size(); i += 2) tm.emplace_back(tmd[i], tmd[i + 1]);
+        std::vector<std::vector<float>> W; for (auto* c : chs) W.emplace_back(c, c + len);
+        cpeRender(W, r > 0 ? r : sr, cv, hop, o0, notes, tm);
         for (size_t c = 0; c < W.size(); c++) o.add("O" + std::to_string(c), W[c]);
     } else return "\"ok\":false,\"error\":" + q("unknown kind " + kind);
     if (!writeParts(out, o, err)) return "\"ok\":false,\"error\":" + q(err);
