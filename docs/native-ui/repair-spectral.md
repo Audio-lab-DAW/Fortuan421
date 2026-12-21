@@ -19,8 +19,8 @@ Native port of the page's task CDR (tools/edits/cdr/). Code: `native/app/spectra
 - `song_model.cpp`: `SpectralModel` over song::Song and the arrangement's selection; `install()` is the one call in app_core.cpp.
 
 ## Not done yet
-- The render-once pipeline: `native/app/clipfx/pipeline.h` was not on main when this merged, so the two stages are not registered.
-  The clipfx worker wires `registerStage(50, repairStage)` and `registerStage(55, spectralStage)` when they rebase.
+- (Done by the clipfx worker: `native/app/clipfx/spectral_stages.cpp` registers `repairStage` at 50 and `spectralStage` at 55 in the
+  render-once pipeline, so repair and spectral edits are heard through the clip's cached render.)
 - Extract writes a WAV (temp folder `fortuan-spectral/`) and says so; putting it on a new audio track below needs a song-layer call that
   adds an audio buffer. Hear renders the selection to `preview.wav`; playing it needs an engine preview call.
 - The page's Wave | Notes | Spectrum switch inside the piano roll: here it is its own window. No lasso tool in the UI (the data is read),

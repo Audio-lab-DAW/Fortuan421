@@ -10,6 +10,7 @@
 #include <filesystem>
 
 #include "bench/b1.h"
+#include "clipfx/install.h"
 #include "include/core/SkCanvas.h"
 #include "midiwin/midiwin.h"
 
@@ -113,6 +114,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   spectral::install(fFrame->cmds, fUi, fArr);  // task NGP: Spectrum view + repair of audio clips (audio.spectral*)
   midiwin::install(*fFrame, fUi, fArr);  // task NGP: Capture and Chord Match commands
+  clipfx::install(fFrame->cmds, fUi, *fArr);  // task NGP clipfx: clip devices, renders, Strip silence, Bounce
   // transport keys while the arrangement is shown (a focused text field takes its keys first)
   auto when = [this](std::function<void()> f) { return [this, f] { if (!fArr->hidden()) f(); }; };
   fUi.addShortcut({Key::Space, 0, when([this] { fArr->togglePlay(); }), "Play / stop"});

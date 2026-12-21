@@ -157,6 +157,11 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string snap = "1/16";
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
+  // task NGP clipfx (native/app/clipfx/install.cpp): after every song change (and drag steps); extra clip right-click entries;
+  // drawn on a clip
+  std::function<void()> onClipsChanged;
+  std::function<void(const std::string& clipId, std::vector<MenuItem>& items)> clipMenuExtra;
+  std::function<void(SkCanvas*, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }
