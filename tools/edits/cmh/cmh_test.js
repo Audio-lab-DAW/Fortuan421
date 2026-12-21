@@ -39,6 +39,11 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
       for (const lv of [0, 1]) { UI.p1 = Object.assign({}, keep || {}, { lv: { pad: lv } }); await play(92); d.p1.led.clear(); wire.clear(); cmbPads(d);
         const hc = p1Col(cmbChHex(T.strip(), 0)); if (!(wire.get(92) === hc && wire.get(93) % 4 === 2 && wire.get(36) % 4 === 3)) o.levels = false }
       UI.p1 = keep; d.out.send = send0 }
+    // 3c. a built-in preset (job colours kept as pad looks on all 4 rows): with 1+7 only row 1 is lit as chords, one step under full
+    { const wire = new Map(), send0 = d.out.send; d.out.send = m => { if (m[0] === 0x90) wire.set(m[1], m[2]) }; const keep = UI.p1;
+      UI.p1 = Object.assign({}, keep || {}, { lv: { pad: 0 } }); const c = cmbCfg(); cmbLoad(c.ps.length + 3, d); cmbOwn().cfg.rows = 1; T.CMB().cur = -1; d.p1.led.clear(); wire.clear(); cmbPads(d);
+      let ok = true; for (let x = 0; x < 8; x++) { if (wire.get(92 + x) % 4 !== 2) ok = false; for (let y = 0; y < 7; y++) if (wire.get(36 + y * 8 + x) % 4 !== 3) ok = false }
+      o.splitRows = ok; UI.p1 = keep; d.out.send = send0; cmbLoad(0, d) }
     // 4. the off switch
     await play(92); UI.cmbHint = false; d.p1.led.clear(); sent.length = 0; cmbPads(d); cmbRefresh(); await w(150); o.off = H() === '' && !sent.some(m => m[0] === 0x9a) && !W.querySelector('.p1pPads>i[data-hn]'); UI.cmbHint = true;
     cmbOpen(true); await w(300); const B = document.getElementById('cmbWin'); o.bigWin = [...B.querySelectorAll('.cmbPads>i[data-hn]')].map(e => e.textContent + e.dataset.hn).join() === 'G2,Am2,F1';

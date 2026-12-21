@@ -407,11 +407,11 @@ def main():
             )
             ok(
                 grid_leds['greenTc'] == 21
-                and grid_leds['greenIdleLed'] == 21
+                and grid_leds['greenIdleLed'] == 22  # own pad colour, one step under full like every idle chord pad (Ilja 21 Dec)
                 and grid_leds['greenHotLed'] == 3
                 and grid_leds['whiteTc'] == 3
                 and grid_leds['whiteIdleLed'] == 3,
-                'green pad colour shows full (own pad colour) and flashes white (3) on hold; low palette index (<4) is not incremented by dm()',
+                'green pad colour shows one step under full (own pad colour) and flashes white (3) on hold; low palette index (<4) is not incremented by dm()',
                 (grid_leds['greenTc'], grid_leds['greenIdleLed'], grid_leds['greenHotLed'], grid_leds['whiteTc'], grid_leds['whiteIdleLed']),
             )
             ok(
