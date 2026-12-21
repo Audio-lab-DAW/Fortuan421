@@ -105,6 +105,7 @@ add_library(fn_core STATIC
   plugins/plugins.cpp
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
+  pianoroll/extras.cpp pianoroll/piano_roll_more.cpp
   ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
   ai/skills.cpp ai/screens.cpp ai/ai.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")

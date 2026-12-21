@@ -11,6 +11,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "mixer/mixer.h"
+#include "pianoroll/piano_roll.h"
 #include "song/shape.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPathEffect.h"
@@ -278,6 +279,7 @@ void ArrangeScreen::trackMenu(int ti, SkPoint at) {
     };
     items.push_back(o);
   }
+  if (fPiano) fPiano->trackMenuMore(ti, items);  // stage 10b: step clips, follow the chord lane, takes, chord lane row
   items.push_back({"-"});
   MenuItem ar; ar.label = t.group ? "Archive group (with its tracks)" : "Archive track";
   ar.run = [this, ti] { if (fSong->archiveTrack(ti)) edited(); };
@@ -336,6 +338,7 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at) {
     env.kids.push_back(m);
   }
   items.push_back(env);
+  if (fPiano) fPiano->clipMenuMore(id, items);  // stage 10b: step clips, takes
   if (clipMenuExtra) clipMenuExtra(id, items);
   items.push_back({"-"});
   add(sel.size() > 1 ? "Delete clips" : "Delete", [this] { deleteSelection(); }, "⌫", true);

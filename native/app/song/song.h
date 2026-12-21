@@ -233,7 +233,14 @@ class Song {
   // sus4 maj7 min7 dom7 (the page's FTC.Q ids). One transaction per write.
   struct LaneChord { double b = 0, l = 4; int r = 0; std::string q = "maj"; };
   std::vector<LaneChord> chords() const;
-  bool setChords(std::vector<LaneChord> cs, const char* label = "Edit the chord lane");  // an empty MIDI clip; "" when the track is not an instrument
+  bool setChords(std::vector<LaneChord> cs, const char* label = "Edit the chord lane");
+  // stage 10b: generic edits of one track / clip value (one undo step; f returns false = nothing changed). Keys the typed
+  // copy does not know (steps, chf, tk, clnG ...) live only in the value and travel through every edit and save.
+  bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
+  bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f);
+  fm::Value clipValue(const std::string& clipId) const;
+  fm::Value trackValue(int track) const;
+  static fm::Value notesValue(const std::vector<ENote>& ns, double* end = nullptr);  // sorted, rounded, as setClipNotes writes  // an empty MIDI clip; "" when the track is not an instrument
 
   // finds a clip by id: track and clip index, false when gone
   bool findClip(const std::string& id, int& track, int& clip) const;

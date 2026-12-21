@@ -110,6 +110,9 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   left->width(214);
   View* corner = left->add<Box>(Box::Panel2);
   corner->height(38);
+  fChordSpacer = left->add<Box>(Box::Panel2);  // beside the chord lane row (stage 10b)
+  fChordSpacer->height(22);
+  fChordSpacer->setHidden(true);
   fHeaders = left->add<ArrHeaders>(this);
   fHeaders->grow();
   left->add<Box>(Box::Line)->height(0);
@@ -122,6 +125,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fRightV = right;
   right->grow();
   fRuler = right->add<ArrRuler>(this);
+  chordRow = right->add<ArrChordRow>(this);
+  chordRow->setHidden(true);
   fTimeline = right->add<ArrTimeline>(this);
   fClipsV = body->add<ClipsView>(this);
   fClipsV->setHidden(true);
@@ -248,6 +253,7 @@ void ArrangeScreen::songChanged(bool reload) {
   if (fSong && fSong->ses.anyDock() && !fDockOn && fMode == Mode::Arrangement) setDock(true);
   fLive->pads()->invalidate();
   if (fPiano) fPiano->songChanged();
+  updateChordRow();
   refreshButtons();
   if (reload) reloadEngine();
   viewChanged();
@@ -289,6 +295,15 @@ void ArrangeScreen::viewChanged() {
   fHeaders->placeMeters();
   if (fDockOn) fDock->invalidate();
   if (fPiano) fPiano->syncFromArrange();
+  if (chordRow && !chordRow->hidden()) chordRow->invalidate();
+}
+
+void ArrangeScreen::updateChordRow() {
+  const bool on = fSong && (chordRowOn || !fSong->chords().empty());
+  if (on == !chordRow->hidden()) { chordRow->invalidate(); return; }
+  chordRow->setHidden(!on);
+  fChordSpacer->setHidden(!on);
+  relayout();
 }
 
 void ArrangeScreen::scrollBy(double beats, float dy) {

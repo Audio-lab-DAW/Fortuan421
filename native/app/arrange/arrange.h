@@ -178,6 +178,10 @@ class ArrangeScreen : public View, public ClipsHost {
 
   // ---- the piano roll (stage 10), docked under the tracks
   bool openPianoRoll(const std::string& clipId);
+  // stage 10b: the arrangement's chord lane row under the ruler (shown when the song has chords or when asked)
+  View* chordRow = nullptr;
+  bool chordRowOn = false;
+  void updateChordRow();
   PianoRoll* pianoRoll() const { return fPiano; }
   ArrTimeline* timeline() const { return fTimeline; }
   ArrHeaders* headers() const { return fHeaders; }
@@ -247,7 +251,7 @@ class ArrangeScreen : public View, public ClipsHost {
   song::Launcher fLaunch;
   Mode fMode = Mode::Arrangement;
   bool fDockOn = false;
-  View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr;
+  View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr;
   LoopDock* fDock = nullptr;
   ClipsView* fClipsV = nullptr;
   LiveView* fLive = nullptr;

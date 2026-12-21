@@ -47,6 +47,7 @@ std::vector<std::string> describeChanges(const Prefs& p) {
   std::vector<std::string> out;
   for (auto& id : p.changedIds()) {
     const SettingRow* r = findSetting(id);
+    if (!r && id.rfind("pianoroll.", 0) == 0) continue;  // the piano roll's own state (stage 10b), not a Settings row
     std::string tab;
     for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) tab = t.title;
     out.push_back(r ? tab + " › " + r->label + ": " + valueText(*r, p.get(id)) : id + ": " + p.get(id).dump());

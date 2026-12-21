@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 10): note operations (see note_ops.h).
 #include "pianoroll/note_ops.h"
+#include "pianoroll/extras.h"
 
 #include <algorithm>
 #include <set>
@@ -79,12 +80,17 @@ std::vector<Note> quantize(const std::vector<Note>& in, const std::vector<int>& 
     return s;
   };
   auto skip = [&](double d) { return o.rg > 0 && std::fabs(d) < o.rg / 100.0 * step / 2; };
+  auto target = [&](double x) {
+    if (o.src == 1 && o.gv >= 0 && o.gv < (int)grooves().size()) return grooveTarget(grooves()[o.gv], x, o.base);
+    if (o.src == 2) return hitTarget(o.hits, x, step, o.sw);
+    return nearest(x, step, o.sw);
+  };
   for (auto& g : groups) {
     const int a = g[0];
     double s0 = ns[a].s;
     double ds = 0;
     if (o.st) {
-      double tgt = nearest(s0, step, o.sw) + keep;
+      double tgt = target(s0) + keep;
       if (!skip(s0 - tgt)) ds = (tgt - s0) * strength(tgt);
     }
     for (int i : g) {

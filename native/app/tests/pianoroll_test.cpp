@@ -132,6 +132,34 @@ void opsChecks() {
     check(pr::chordPitches(7, "maj", 48) == std::vector<int>({55, 59, 62}), "chord pitches: G from C4 up");
   }
 }
+// stage 10b: grooves, track hits, step clips, follow tracks, takes (pure)
+void opsChecks10b() {
+  pr::QOpts g; g.g = 16; g.src = 1; g.gv = 1;  // Swing 8 · 58 %
+  auto q = pr::quantize({mk(0.52, 0.2, 60), mk(1.03, 0.2, 60)}, {}, g, 0.25);
+  check(approx(q[0].s, 0.58) && approx(q[1].s, 1.0), "Quantize to a groove: the off-beat eighth goes late by the swing (" + std::to_string(q[0].s) + ")");
+  pr::QOpts t; t.g = 16; t.src = 2; t.hits = {0.3, 1.1};
+  q = pr::quantize({mk(0.27, 0.2, 60), mk(0.7, 0.2, 60)}, {}, t, 0.25);
+  check(approx(q[0].s, 0.3) && approx(q[1].s, 0.75), "Quantize to a track: near a hit goes to the hit, else to the grid");
+  pr::Steps st = pr::newSteps(false, 9, pr::scales()[2].mask);
+  check(st.rows.size() == 8 && st.n == 16, "a new step pattern: 8 key rows x 16 steps");
+  pr::Step a; st.set(7, 0, &a); st.set(7, 4, &a);
+  pr::Step r; r.rt = 2; r.ac = true; st.set(0, 8, &r);
+  check(pr::stepsNotes(st, 4).size() == 4 && pr::stepsNotes(st, 8).size() == 8, "a step pattern writes its notes (ratchet = 2 hits), repeated over the clip");
+  pr::Steps back = pr::stepsFrom(pr::stepsValue(st));
+  check(back.at(7, 4) && back.at(0, 8) && back.at(0, 8)->rt == 2 && back.at(0, 8)->ac && !back.at(1, 1), "the step pattern survives writing and reading (c.steps)");
+  std::vector<pr::LaneChord> lane = {{0, 4, 0, "maj"}, {4, 4, 9, "min"}};
+  pr::Follow f;
+  check(pr::followNotes(lane, f, 0).size() == 6, "follow: chords mode holds each chord's three notes");
+  f.m = "bass"; f.r = 1;
+  auto bass = pr::followNotes(lane, f, 0);
+  check(bass.size() == 8 && bass[0].p % 12 == 0 && bass[4].p % 12 == 9, "follow: bass plays the roots on the beats");
+  f.m = "arp"; f.r = 0;
+  check(pr::followNotes(lane, f, 0).size() == 16, "follow: arpeggio in eighths");
+  pr::Takes T;
+  check(pr::takesFromLoop(T, 17, 0, 4, 1, 3) && T.P.size() == 5 && T.comp.size() == 1 && T.comp[0].k == 3, "a loop recording cut into 5 passes, the comp = the last full one asked for");
+  check(pr::takesUse(T, 1, 0, 2) && T.comp.size() == 2 && T.comp[0].k == 1 && approx(T.comp[1].x0, 2), "comping: the first half from take 1, the rest stays");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -145,6 +173,7 @@ int main(int argc, char** argv) {
   fs::create_directories(out + "/state");
   for (auto& e : fs::directory_iterator(out + "/state")) fs::remove_all(e.path());
   opsChecks();
+  opsChecks10b();
 
   TestHost host;
   host.dir = out + "/state";
@@ -557,6 +586,222 @@ int main(int argc, char** argv) {
   key(Key::Escape);
   key(Key::Escape);
   check(!R->isOpen(), "Esc closes the piano roll");
+
+  // ================================================================ stage 10b
+  {
+    auto runItem = [&](std::vector<ui::MenuItem>& items, const std::string& label, const std::string& kid = "") {
+      for (auto& m : items)
+        if (m.label.rfind(label, 0) == 0) {
+          if (kid.empty()) { if (m.run) { m.run(); return true; } return false; }
+          for (auto& k : m.kids) if (k.label.rfind(kid, 0) == 0 && k.run) { k.run(); return true; }
+        }
+      return false;
+    };
+    // ---- pressure: Velocity tool, Alt-drag across a note
+    A->view().ppb = 8; A->view().x0 = 0; A->view().y0 = A->rowTop(pad) - 60; A->viewChanged();
+    check(A->openPianoRoll(cid), "the Pad clip opens again");
+    settle(0.2);
+    int li = 0;
+    for (size_t i = 0; i < R->notes.size(); ++i) if (R->notes[i].l > R->notes[li].l) li = (int)i;
+    const pr::Note ln = R->notes[li];
+    C->ppb = 40; C->x0 = ln.s - 0.5; C->y0 = std::max(0.f, (127 - ln.p) * C->rowH - 80); C->invalidate(); frame();
+    R->setTool(ui::PianoRoll::Tool::Velocity);
+    {
+      SkRect nr = C->noteRect(ln), w = C->winRect();
+      float y = w.top() + nr.centerY();
+      press(w.left() + nr.left() + 2, y, 0, kAlt);
+      for (int i = 1; i <= 10; ++i) { app.pointer({PointerEvent::Move, w.left() + nr.left() + 2 + (nr.width() - 4) * i / 10, y + 25 - 5.f * i, 0, 1, kAlt}); frame(); }
+      release(w.left() + nr.right() - 2, y - 25, 0, kAlt);
+    }
+    bool hasPP = false;
+    for (auto& n : S->clipNotes(cid)) if (n.p == ln.p && approx(n.s, ln.s) && n.raw.get("nex").get("pp").size() >= 2) hasPP = true;
+    check(hasPP, "Alt-drag with the Velocity tool draws the note's pressure curve (nex.pp)");
+    shot("pianoroll-pressure");
+    R->setTool(ui::PianoRoll::Tool::Select);
+    // ---- Quantize to a track: the other track's hits are read
+    auto ht = R->hitTracks();
+    if (!ht.empty()) { R->q.src = 2; R->q.tk = ht[0].first; R->prepareQuantize(); check(!R->q.hits.empty(), "Quantize to a track reads " + ht[0].second + "'s hits (" + std::to_string(R->q.hits.size()) + ")"); }
+    R->q.src = 0;
+    // ---- in clip: the piano roll floats over the clip, notes lined up with the arrangement
+    R->setHost(true);
+    settle(0.2);
+    auto aligned = [&]() {
+      float px = C->winRect().left() + C->xOf(R->clipOff + 1);
+      float ax = A->timeline()->winRect().left() + A->timeline()->xOf(R->clipStart + 1);
+      return std::fabs(px - ax) < 1.0f;
+    };
+    SkRect cb = R->clipBox();
+    check(R->isOpen() && R->inClip && !cb.isEmpty() && std::fabs(R->frame().top() - cb.top()) < 1 && aligned(), "In clip: the piano roll sits on the clip, a beat at the same x as in the arrangement");
+    A->scrollBy(1.5, 0);
+    settle(0.1);
+    check(aligned(), "In clip: scrolling the arrangement keeps the notes lined up");
+    A->zoomAt(1.5, 100);
+    settle(0.1);
+    check(aligned() && approx(C->ppb, A->view().ppb), "In clip: zooming the arrangement zooms the notes with it");
+    shot("pianoroll-in-clip");
+    {
+      R->setTool(ui::PianoRoll::Tool::Draw);
+      const size_t before = S->clipNotes(cid).size();
+      SkRect w = C->winRect();
+      C->y0 = std::max(0.f, (127 - 100) * C->rowH - 60); C->invalidate(); frame();
+      click(w.left() + ui::PrCanvas::KEYW + 40, w.top() + C->yOf(100) + C->rowH / 2);
+      check(S->clipNotes(cid).size() == before + 1, "In clip: drawing a note works inside the clip");
+      R->setTool(ui::PianoRoll::Tool::Select);
+    }
+    R->setHost(false);
+    settle(0.2);
+    check(!R->inClip && R->frame().width() > 1000, "Window: back under the tracks");
+    // ---- step sequencer clip from the track menu
+    {
+      std::vector<ui::MenuItem> items;
+      R->trackMenuMore(pad, items);
+      check(runItem(items, "Add step sequencer clip"), "the track menu has Add step sequencer clip");
+      settle(0.2);
+      check(R->isOpen() && R->stepClip && !R->stepGrid()->hidden() && R->canvas()->hidden(), "a step clip opens with its step grid");
+      ui::StepGrid* G = R->stepGrid();
+      std::string sid = R->clipId;
+      auto cellAt = [&](int r, int i) { SkRect c = G->cellRect(r, i), w = G->winRect(); return SkPoint{w.left() + c.centerX(), w.top() + c.centerY()}; };
+      SkPoint c0 = cellAt(7, 0), c4 = cellAt(7, 4);
+      click(c0.x(), c0.y());
+      check(S->clipNotes(sid).size() == 1, "clicking a step adds it: the clip has its note");
+      click(c4.x(), c4.y());
+      check(S->clipNotes(sid).size() == 2, "a second step: two notes");
+      drag(c4.x(), c4.y(), c4.x(), c4.y() + 30);
+      double lv = R->steps.at(7, 4) ? R->steps.at(7, 4)->lv : 1;
+      check(lv < 0.6, "dragging a step down lowers its level (" + std::to_string(lv) + ")");
+      size_t layers = app.ui().layers().size();
+      click(c4.x(), c4.y(), 1);
+      check(app.ui().layers().size() == layers + 1, "right-click on a step opens its options");
+      key(Key::Escape);
+      pr::Step r; r.rt = 3; R->steps.set(0, 2, &r); R->stepsChanged("Edit step");
+      check(S->clipNotes(sid).size() == 5, "a ratchet of 3 adds three hits");
+      shot("pianoroll-steps");
+      A->undo(); frame();
+      check(S->clipNotes(sid).size() == 2 && R->steps.at(0, 2) == nullptr, "undo takes the ratchet step back (pattern and notes together)");
+      click(c0.x(), c0.y());
+      check(S->clipNotes(sid).size() == 1, "clicking a set step clears it");
+      std::vector<ui::MenuItem> cm;
+      R->clipMenuMore(sid, cm);
+      check(runItem(cm, "Make a normal clip") && !R->stepClip && !S->clipValue(sid).get("steps").isObj() && S->clipNotes(sid).size() == 1, "Make a normal clip keeps the notes and drops the pattern");
+      R->close();
+    }
+    // ---- the chord lane row in the arrangement + a follow track
+    {
+      S->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}, {8, 4, 5, "maj"}, {12, 4, 7, "maj"}});
+      A->edited(false);
+      R->chordLaneChanged();
+      A->view().x0 = 0; A->viewChanged();
+      settle(0.2);
+      auto* row = static_cast<ui::ArrChordRow*>(A->chordRow);
+      check(!row->hidden() && row->chordsDrawn == 4, "the arrangement shows the chord lane row (" + std::to_string(row->chordsDrawn) + " chords)");
+      check(std::fabs(A->headers()->winRect().top() - A->timeline()->winRect().top()) < 0.5f, "track headers stay level with the tracks under the chord row");
+      shot("arrangement-chord-row");
+      std::vector<ui::MenuItem> items;
+      R->trackMenuMore(pad, items);
+      check(runItem(items, "Follow the chord lane", "Chords"), "track menu: Follow the chord lane > Chords");
+      settle(0.1);
+      std::string fid = std::string(S->trackValue(pad).get("chf").get("cid").str());
+      check(!fid.empty() && S->clipNotes(fid).size() == 12 && S->clipValue(fid).get("clnG").boolean(), "the follow track gets a clip with the lane's chords (12 notes)");
+      auto lane = S->chords();
+      lane[1].q = "maj";
+      S->setChords(lane);
+      R->chordLaneChanged();
+      bool major = false;
+      for (auto& n : S->clipNotes(fid)) if (approx(n.s, 4) && n.p % 12 == 1) major = true;
+      check(major, "changing a lane chord rewrites the follow clip (A minor to A major)");
+      auto ns2 = S->clipNotes(fid);
+      ns2.pop_back();
+      S->setClipNotes(fid, ns2, false);
+      lane[2].r = 2;
+      S->setChords(lane);
+      R->chordLaneChanged();
+      check(S->trackValue(pad).get("chf").get("p").boolean() && S->clipNotes(fid).size() == 11, "a hand-edited follow clip pauses following");
+      items.clear();
+      R->trackMenuMore(pad, items);
+      check(runItem(items, "Follow the chord lane", "Rebuild") && S->clipNotes(fid).size() == 12, "Rebuild writes it again");
+      items.clear();
+      R->trackMenuMore(pad, items);
+      check(runItem(items, "Follow the chord lane", "Off") && !S->trackValue(pad).get("chf").isObj(), "Follow off");
+      // right-click on the chord row opens the chord menu
+      size_t layers = app.ui().layers().size();
+      SkRect rw = row->winRect();
+      click(rw.left() + 30, rw.centerY(), 1);
+      check(app.ui().layers().size() == layers + 1, "right-click on the arrangement's chord row opens the chord menu");
+      key(Key::Escape);
+    }
+    // ---- loop-record takes on an audio clip
+    {
+      int ati = -1, aci = -1;
+      for (size_t t = 0; t < S->tracks.size() && ati < 0; ++t)
+        for (size_t c = 0; c < S->tracks[t].clips.size(); ++c) if (!S->tracks[t].clips[c].midi && !S->tracks[t].clips[c].buf.empty()) { ati = (int)t; aci = (int)c; break; }
+      if (ati < 0) {  // the old .audiolab test song has no audio: a stand-in recording on the last track
+        const int lt = (int)S->tracks.size() - 1;
+        S->editTrack(lt, "test recording", [&](fm::Value& t) {
+          std::vector<fm::Value> cs;
+          for (size_t i = 0; i < t.get("clips").size(); ++i) cs.push_back(t.get("clips").at(i));
+          fm::Value c = fm::emptyObj();
+          c = fm::objWith(c, fm::key("id"), fm::Value::str("tkrec1"));
+          c = fm::objWith(c, fm::key("name"), fm::Value::str("Take test"));
+          c = fm::objWith(c, fm::key("start"), fm::Value::num(96));
+          c = fm::objWith(c, fm::key("len"), fm::Value::num(16));
+          c = fm::objWith(c, fm::key("off"), fm::Value::num(0));
+          c = fm::objWith(c, fm::key("buf"), fm::Value::str("tkbuf1"));
+          c = fm::objWith(c, fm::key("dur"), fm::Value::num(16 * 60 / S->bpm));
+          cs.push_back(c);
+          t = fm::objWith(t, fm::key("clips"), fm::makeArr(std::move(cs)));
+          return true;
+        });
+        int a, b;
+        if (S->findClip("tkrec1", a, b)) { ati = a; aci = b; }
+      }
+      check(ati >= 0, "an audio clip to record takes on");
+      if (ati >= 0) {
+        const song::Clip ac = S->tracks[ati].clips[aci];
+        // the old .audiolab test song carries no audio length: take the clip's own length then
+        const double dur = ac.dur > 0 ? ac.dur : std::max(4.0, ac.len) * 60 / S->bpm;
+        const double tot = dur * S->bpm / 60, L = tot / 3.2;
+        S->editClip(ac.id, "loop", [&](fm::Value& c) {
+          c = fm::objWith(c, fm::key("dur"), fm::Value::num(dur));
+          fm::Value lp = fm::emptyObj();
+          lp = fm::objWith(lp, fm::key("a"), fm::Value::num(ac.start));
+          lp = fm::objWith(lp, fm::key("L"), fm::Value::num(L));
+          lp = fm::objWith(lp, fm::key("o"), fm::Value::num(0));
+          lp = fm::objWith(lp, fm::key("n"), fm::Value::num(2));
+          c = fm::objWith(c, fm::key("ltLoop"), lp);
+          return true;
+        });
+        std::vector<ui::MenuItem> cm;
+        R->clipMenuMore(ac.id, cm);
+        check(runItem(cm, "Cut the loop recording into takes"), "clip menu: Cut the loop recording into takes");
+        pr::Takes T = pr::takesFrom(S->trackValue(ati).get("tk"));
+        int comp = 0;
+        for (auto& c : S->tracks[ati].clips) if (S->clipValue(c.id).get("ltTk").str() == T.id) ++comp;
+        check(T.P.size() >= 3 && comp == 1, "the track has its takes (" + std::to_string(T.P.size()) + ") and plays one comp clip");
+        std::vector<ui::MenuItem> tm;
+        R->trackMenuMore(ati, tm);
+        check(runItem(tm, "Takes", "Use take 2"), "track menu: Takes > Use take 2");
+        T = pr::takesFrom(S->trackValue(ati).get("tk"));
+        bool off = false;
+        for (auto& c : S->tracks[ati].clips) if (S->clipValue(c.id).get("ltTk").str() == T.id) off = approx(c.off, T.o + (T.P[1].k - 1) * T.L + T.comp[0].x0, 1e-6);
+        check(T.comp.size() == 1 && T.comp[0].k == T.P[1].k && off, "the comp clip now plays take 2's audio");
+        tm.clear();
+        R->trackMenuMore(ati, tm);
+        check(runItem(tm, "Takes", "Keep the comp") && !S->trackValue(ati).get("tk").isObj(), "Keep the comp, drop the takes");
+        settle(0.2);
+      }
+    }
+    // ---- the piano roll's settings are kept (Prefs pianoroll.state)
+    {
+      R->snap = 0.5; R->q.sw = 62; R->root = 2;
+      R->refreshBar();
+      std::string kept = app.frame().prefs.text("pianoroll.state");
+      check(kept.find("\"snap\":0.5") != std::string::npos, "the piano roll's settings go to Prefs");
+      R->snap = 0.25; R->q.sw = 50; R->root = 0;
+      R->applySettings(kept);
+      check(approx(R->snap, 0.5) && R->q.sw == 62 && R->root == 2, "and come back from them (snap, swing, key)");
+      R->snap = 0.25; R->q.sw = 50; R->root = 0; R->refreshBar();
+    }
+  }
 
   char js[512];
   std::snprintf(js, sizeof js, "{\"fails\":%d,\"window\":\"%dx%d@1x\",\"fullRedrawMs\":%.2f,\"playFrameMsMedian\":%.3f,\"playDirtyShareMedian\":%.4f,\"backend\":\"CPU raster\"}\n",

@@ -42,13 +42,9 @@ std::vector<Song::ENote> Song::clipNotes(const std::string& id) const {
   return r;
 }
 
-bool Song::setClipNotes(const std::string& id, std::vector<ENote> ns, bool live, const char* label) {
-  int ti, ci;
-  if (!findClip(id, ti, ci)) return false;
+fm::Value Song::notesValue(const std::vector<ENote>& in, double* endOut) {
+  std::vector<ENote> ns = in;
   std::stable_sort(ns.begin(), ns.end(), [](const ENote& a, const ENote& b) { return a.s < b.s || (a.s == b.s && a.p < b.p); });
-  fm::Tx t = tx(label, live);
-  fm::Path cp{Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)};
-  Value c = t.root().get("tracks").at(ti).get("clips").at(ci);
   std::vector<Value> out;
   double end = 0;
   for (const ENote& e : ns) {
@@ -64,11 +60,51 @@ bool Song::setClipNotes(const std::string& id, std::vector<ENote> ns, bool live,
     end = std::max(end, e.s + e.l);
     out.push_back(n);
   }
-  c = with(c, "notes", fm::makeArr(std::move(out)));
+  if (endOut) *endOut = end;
+  return fm::makeArr(std::move(out));
+}
+
+bool Song::setClipNotes(const std::string& id, std::vector<ENote> ns, bool live, const char* label) {
+  int ti, ci;
+  if (!findClip(id, ti, ci)) return false;
+  fm::Tx t = tx(label, live);
+  fm::Path cp{Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)};
+  Value c = t.root().get("tracks").at(ti).get("clips").at(ci);
+  double end = 0;
+  c = with(c, "notes", notesValue(ns, &end));
   double off = num(c.get("off")), len = num(c.get("len"), 4);
   if (end > off + len + 1e-9) c = with(c, "len", N(std::ceil((end - off) / 4 - 1e-9) * 4));
   t.set(cp, c);
   return done(t, live);
+}
+
+bool Song::editTrack(int ti, const char* label, const std::function<bool(fm::Value&)>& f) {
+  if (ti < 0 || ti >= (int)tracks.size()) return false;
+  fm::Tx t = tx(label, false);
+  Value v = t.root().get("tracks").at(ti);
+  if (!f(v)) return false;
+  t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti)}, v);
+  return done(t, false);
+}
+
+bool Song::editClip(const std::string& id, const char* label, const std::function<bool(fm::Value&)>& f) {
+  int ti, ci;
+  if (!findClip(id, ti, ci)) return false;
+  fm::Tx t = tx(label, false);
+  Value v = t.root().get("tracks").at(ti).get("clips").at(ci);
+  if (!f(v)) return false;
+  t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, v);
+  return done(t, false);
+}
+
+fm::Value Song::clipValue(const std::string& id) const {
+  int ti, ci;
+  if (!findClip(id, ti, ci)) return Value();
+  return value().get("tracks").at(ti).get("clips").at(ci);
+}
+fm::Value Song::trackValue(int ti) const {
+  if (ti < 0 || ti >= (int)tracks.size()) return Value();
+  return value().get("tracks").at(ti);
 }
 
 std::string Song::addMidiClip(int ti, double start, double len) {

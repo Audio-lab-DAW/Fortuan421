@@ -23,6 +23,12 @@ struct QOpts {
   int ob = 0;         // looser off-beats %
   int kf = 0;         // keep feel %: keeps this share of the average early/late
   bool ch = true;     // keep strums and chords together
+  // stage 10b: what starts go to (the page's PQZ 3 "Quantize to"): 0 the grid, 1 a groove of the pool, 2 another track's hits
+  int src = 0;
+  int gv = 1;           // groove index in pr::grooves()
+  std::string tk;       // the track whose hits (src 2)
+  double base = 0;      // song beat of clip beat 0 (grooves line up with the song's bars); set by the piano roll
+  std::vector<double> hits;  // src 2: the hits in clip beats, sorted; set by the piano roll
 };
 double gridStep(const QOpts& o, double snapStep);   // beats
 std::string gridName(const QOpts& o, double snapStep);
