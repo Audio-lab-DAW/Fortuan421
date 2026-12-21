@@ -4,7 +4,7 @@ Monolith is a **dual-resonator physical-modelling synthesizer** built around a c
 
 Monolith runs identically (sample-for-sample) in both **421Thalamus** and the **web engine**, adds **zero latency**, and lives under **Physical** in the **Instruments** browser (Command Palette: **`Add a Monolith track (the physical instrument)`**).
 
-*(Want a 64-mode single-body synthesizer and audio resonator with gong bloom? See [Resonant Matter](resonant-matter.md). Want waveguide strings, sympathetic sitars, and flute/reed tubes? See [Filament](filament.md). Want a 2-D mass-spring drum skin or plate with physical snare-wire rattle? See [Lattice](lattice.md). Want wave-terrain and scanned water-surface synthesis? See [Topograph](topograph.md). Want a quick 7-body struck percussion synth? See [Percussion](percussion.md).)*
+*(Want a physically modelled 88-key acoustic grand or upright piano? See [Piano](piano.md). Want a 64-mode single-body synthesizer and audio resonator with gong bloom? See [Resonant Matter](resonant-matter.md). Want waveguide strings, sympathetic sitars, and flute/reed tubes? See [Filament](filament.md). Want a 2-D mass-spring drum skin or plate with physical snare-wire rattle? See [Lattice](lattice.md). Want wave-terrain and scanned water-surface synthesis? See [Topograph](topograph.md). Want a quick 7-body struck percussion synth? See [Percussion](percussion.md).)*
 
 (Source of every name, range, default, template, object, and preset below: `task MLT` in `index.html`, `tools/edits/mlt/mlt_page.js`, `mlt_core.js`, `mlt_presets.json`, `docs/monolith.md`, and `al::inst::Monolith` in `native/instruments/mlth.cpp`. The recipes are starting points to tune by ear.)
 

@@ -247,6 +247,7 @@ void ArrangeScreen::songChanged(bool reload) {
   viewChanged();
   fHeaders->invalidate();
   if (onSongChanged) onSongChanged();
+  if (onClipsChanged) onClipsChanged();  // task NGP clipfx
 }
 
 void ArrangeScreen::reloadEngine() {
@@ -393,6 +394,7 @@ bool ArrangeScreen::tick(double now) {
     }
     if (!pl && !fMixer->hidden() && fMixer->metersIdle()) fMixerTail = true; else if (!pl) fMixerTail = false;
     if (changed) { ++stats.meterUpdates; fHeaders->metersChanged(old); }
+    if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
   fWasPlaying = pl;
   bool meterTail = false;

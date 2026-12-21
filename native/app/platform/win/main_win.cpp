@@ -306,6 +306,19 @@ class WinWindow : public fn::Host {
     }
     done(out);
   }
+  void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
+    std::vector<wchar_t> buf(32768, 0);
+    std::wstring w = toWide(suggested);
+    for (wchar_t& c : w) if (c == L'/') c = L'\\';
+    std::copy(w.begin(), w.begin() + (long)std::min(w.size(), buf.size() - 1), buf.begin());
+    OPENFILENAMEW ofn = {sizeof(ofn)};
+    ofn.hwndOwner = hwnd;
+    ofn.lpstrFile = buf.data();
+    ofn.nMaxFile = (DWORD)buf.size();
+    ofn.lpstrFilter = L"All files\0*.*\0\0";
+    ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
+    done(GetSaveFileNameW(&ofn) ? toUtf8(buf.data()) : std::string());
+  }
   void toggleFullScreen() override {
     if (!fullScreen) {
       GetWindowPlacement(hwnd, &placement);

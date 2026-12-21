@@ -10468,7 +10468,7 @@
    "text": "Place an audio file at the playhead…",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:file.exportDawproject",
@@ -10568,7 +10568,7 @@
    "text": "Settings (open or close) (key Mod+,)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:share.sign",
@@ -10588,7 +10588,7 @@
    "text": "desktop/native-migrate.js (371 lines): AudioLab: the path from this Electron app to the native AudioLab (task MG1, 27 November 2026). // The user's wish (27 N…",
    "ref": "desktop/",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:same-sound-every-time",
@@ -10608,7 +10608,7 @@
    "text": "Export: formats, stems, post-processing (limiter, true peak, dither), presets",
    "ref": "docs/release-gate.md + Settings › Export",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:docs-native-migration-md-migration-from-the-electron-app-through",
@@ -10618,7 +10618,7 @@
    "text": "Migration from the Electron app through the MG1 window",
    "ref": "docs/native-migration.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:ftF28TabMenu",
@@ -10688,7 +10688,7 @@
    "text": "Mac menu bar item: Open Song…",
    "ref": "desktop/main.js",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menubar:Open the native Fortuan",
@@ -10708,7 +10708,7 @@
    "text": "Mac menu bar item: Save",
    "ref": "desktop/main.js",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menubar:Save As…",
@@ -10718,7 +10718,7 @@
    "text": "Mac menu bar item: Save As…",
    "ref": "desktop/main.js",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Bit depth",
@@ -10728,7 +10728,7 @@
    "text": "Settings › Export: Bit depth [16-bit (CD) / 24-bit (studio) / 32-bit float (no roundi…] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Dither",
@@ -10738,7 +10738,7 @@
    "text": "Settings › Export: Dither [TPDF (recommended) / TPDF + noise shaping / Off] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/File name",
@@ -10748,7 +10748,7 @@
    "text": "Settings › Export: File name (field)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Fixed seed",
@@ -10768,7 +10768,7 @@
    "text": "Settings › Export: Loudness target [Off (keep levels as mix… / -16 LUFS (Apple Music,… / -14 LUFS (Spotify, YouT… / -11 LUFS (loud streamin… / -9 LUFS (club, festival) / -7 LUFS (very loud)] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Normalize",
@@ -10778,7 +10778,7 @@
    "text": "Settings › Export: Normalize [Off (keep levels as mix… / Peak to −1.0 dBFS / Peak to −0.1 dBFS] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Pick a folder first when the browser allows it; otherwise a ",
@@ -10798,7 +10798,7 @@
    "text": "Settings › Export: Preset [Preset: your own choices / Streaming: Spotify, You… / Apple Music and podcast… / Club and festival maste… / CD master (16-bit, 44.1… / Archive (32-bit float,…] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Range",
@@ -10808,7 +10808,7 @@
    "text": "Settings › Export: Range [Whole song / From the playhead to th…] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Safety limiter on the export (true peak: catches peaks above",
@@ -10818,7 +10818,7 @@
    "text": "Settings › Export: Safety limiter on the export (true peak: catches peaks above −1 dBTP) (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Sample rate",
@@ -10828,7 +10828,7 @@
    "text": "Settings › Export: Sample rate [Same as the engine (44.… / 44.1 kHz / 48 kHz / 88.2 kHz / 96 kHz / 176.4 kHz / 192 kHz] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Stems by group: a group, its tracks and their share of the r",
@@ -10838,7 +10838,7 @@
    "text": "Settings › Export: Stems by group: a group, its tracks and their share of the returns in one file (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Tail (reverb and delay ring-out)",
@@ -10848,7 +10848,7 @@
    "text": "Settings › Export: Tail (reverb and delay ring-out) [None / 1 s / 2 s / 4 s / 8 s] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/True-peak ceiling",
@@ -10858,7 +10858,7 @@
    "text": "Settings › Export: True-peak ceiling [-1.0 dBTP / -1.5 dBTP / -2.0 dBTP / -0.5 dBTP] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/🎲 Fixed seed",

@@ -101,6 +101,11 @@ jobs:
           build/fortuan_native_plugins_test --out nui-out/plugins | tee plugins.txt
           build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
           { echo "### Linux plug-ins"; echo; echo '```'; tail -1 plugins.txt; cat plugins-e2e.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Files, export, recording (stage 16) - codecs, loudness, Export window, stems, Save As, 421Thalamus render
+        run: |
+          set -o pipefail
+          build/fortuan_native_files_test --out nui-out/files --engine | tee files.txt
+          { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Device panels and browser drawer (every device of the catalog, stage 9)
         run: |
           build/fortuan_native_devices_test --out nui-out/devices --ids docs/ids-devices.txt | tee devices.txt
@@ -117,6 +122,14 @@ jobs:
         run: |
           build/fortuan_native_midiwin_test --out nui-out/midiwin | tee midiwin.txt
           { echo "### Linux Capture and Chord Match"; echo; echo '```'; tail -2 midiwin.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Audio clip devices (task NGP clipfx - render pipeline, gain line, Clip FX, slices, Strip silence, Bounce)
+        run: |
+          build/fortuan_native_clipfx_test --out nui-out/clipfx | tee clipfx.txt
+          { echo "### Linux clip devices"; echo; echo '```'; tail -4 clipfx.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Samples + Where it clipped (sample library, listening, Find similar, Fits this song, clip log; task NGP)
+        run: |
+          build/fortuan_native_samples_test --out nui-out/samples | tee samples.txt
+          { echo "### Linux samples"; echo; echo '```'; grep -E 'ms per|checks' samples.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -159,6 +172,8 @@ jobs:
           FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin
+          build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx
+          build/Release/fortuan_native_samples_test.exe --out nui-out/samples
       - name: Arrangement checks (stage 6)
         run: |
           build/Release/fortuan_native_arrange_test.exe --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab
@@ -166,6 +181,9 @@ jobs:
         run: |
           build/Release/fortuan_native_mixer_test.exe --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab
           build/Release/fortuan_native_pianoroll_test.exe --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab
+      - name: Files and export checks (stage 16)
+        run: |
+          build/Release/fortuan_native_files_test.exe --out nui-out/files | tail -3
       - name: GPU check (Direct3D 12 offscreen; WARP on this machine)
         run: |
           timeout 300 "build/Release/Fortuan Native.exe" --selftest nui-out/gpu || { echo "::error title=Windows GPU selftest::$(cat nui-out/gpu/summary.json 2>/dev/null)"; exit 1; }
@@ -234,6 +252,7 @@ jobs:
           build-arm64/fortuan_native_plugins_test --out nui-out/plugins | tail -1
           build-arm64/fortuan_native_mixer_test --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab | tail -2
           build-arm64/fortuan_native_pianoroll_test --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab | tail -2
+          ( set -o pipefail; build-arm64/fortuan_native_files_test --out nui-out/files | tail -3 )
           build-arm64/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)
         run: |

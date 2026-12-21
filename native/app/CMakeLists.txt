@@ -126,6 +126,21 @@ target_link_libraries(fn_core PUBLIC ${CMAKE_DL_LIBS})
 target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edits.cpp spectral/view.cpp spectral/song_model.cpp)
 # task NGP (midiwin): Capture and Chord Match
 target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/chordmatch.cpp midiwin/sinks.cpp midiwin/midiwin.cpp midiwin/windows.cpp)
+# task NGP samples: sample library (listening via the engine's aj_listen.h over al::js maths), clip log, their screens
+target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
+set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES
+  "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc;${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc/include"
+  COMPILE_DEFINITIONS "LIBC_NAMESPACE=__llvm_libc_al")
+# stage 16: files, export, recording (own line so other stages' source lists do not collide)
+target_sources(fn_core PRIVATE files/audio.cpp files/files.cpp)
+# shine 3.1.1 (LGPL-2.0-or-later, native/third_party/shine): the MP3 encoder of the export
+file(GLOB _shine_src ../third_party/shine/*.c)
+add_library(fn_shine STATIC ${_shine_src})
+target_include_directories(fn_shine PUBLIC ../third_party/shine)
+if(NOT MSVC AND NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  target_compile_options(fn_shine PRIVATE -w)
+endif()
+target_link_libraries(fn_core PUBLIC fn_shine)
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
 # task SPN: the version Fortuan shows (splash, About, Settings card): -DFN_DAW_VERSION=..., else desktop/app-version-dev.json's
 # "version" while the page still exists, else native/app/VERSION
@@ -162,6 +177,10 @@ endif()
 target_compile_definitions(fn_core PUBLIC FN_APP_PLATFORM="${_plat}")
 target_include_directories(fn_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fn_core PUBLIC fn_skia fn_yoga fn_model)
+# task NGP clipfx: audio clip devices (render-once pipeline, gain line, Clip FX, Slice & Rearrange, Strip silence, Bounce)
+target_sources(fn_core PRIVATE clipfx/audio.cpp clipfx/settings.cpp clipfx/effects.cpp clipfx/pitch.cpp clipfx/slices.cpp
+  clipfx/pipeline.cpp clipfx/song_model.cpp clipfx/render.cpp clipfx/tools.cpp clipfx/panel.cpp clipfx/install.cpp clipfx/spectral_stages.cpp)
+target_include_directories(fn_core PRIVATE ../third_party/signalsmith)
 
 # ---- 421Thalamus in-process (stage 6): the engine lab's library 'thalamus' (native/CMakeLists.txt, needs cargo for
 # Chromium's RustFFT wrapper). The window apps link it; the headless checks keep the test clock (SimEngine).
@@ -225,6 +244,18 @@ if(NOT EMSCRIPTEN)
   target_compile_definitions(fortuan_native_pianoroll_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   add_executable(fortuan_native_midiwin_test tests/midiwin_test.cpp)
   target_link_libraries(fortuan_native_midiwin_test PRIVATE fn_core)
+  add_executable(fortuan_native_clipfx_test tests/clipfx_test.cpp)
+  target_link_libraries(fortuan_native_clipfx_test PRIVATE fn_core)
+  add_executable(fortuan_native_samples_test tests/samples_test.cpp)
+  target_link_libraries(fortuan_native_samples_test PRIVATE fn_core)
+  # stage 16: codecs, loudness, export window, stems, Save As, new audio, recording, Electron hand-over
+  add_executable(fortuan_native_files_test tests/files_test.cpp)
+  target_compile_definitions(fortuan_native_files_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_files_test PRIVATE fn_engine)
+  else()
+    target_link_libraries(fortuan_native_files_test PRIVATE fn_core)
+  endif()
 endif()
 enable_testing()
 if(NOT EMSCRIPTEN)
@@ -237,6 +268,9 @@ if(NOT EMSCRIPTEN)
   add_test(NAME spectral COMMAND fortuan_native_spectral_test --out ${CMAKE_BINARY_DIR}/spectral-out)
   add_test(NAME pianoroll COMMAND fortuan_native_pianoroll_test --out ${CMAKE_BINARY_DIR}/pianoroll-out)
   add_test(NAME midiwin COMMAND fortuan_native_midiwin_test --out ${CMAKE_BINARY_DIR}/midiwin-out)
+  add_test(NAME clipfx COMMAND fortuan_native_clipfx_test --out ${CMAKE_BINARY_DIR}/clipfx-out)
+  add_test(NAME samples COMMAND fortuan_native_samples_test --out ${CMAKE_BINARY_DIR}/samples-out)
+  add_test(NAME files COMMAND fortuan_native_files_test --out ${CMAKE_BINARY_DIR}/files-out)
 endif()
 add_test(NAME headless COMMAND fortuan_native_headless --out ${CMAKE_BINARY_DIR}/headless-out --frames 120)
 if(EMSCRIPTEN)

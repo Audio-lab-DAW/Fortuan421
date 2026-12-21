@@ -72,6 +72,20 @@ class Engine {
   }
   int notesOn = 0, notesOff = 0;
   virtual void liveNote(const std::string& track, bool on, int pitch, float vel) { (void)track; (void)on; (void)pitch; (void)vel; }                    // UI thread, every frame: runs finished load callbacks
+  // ---- export (stage 16): renders a scene offline into a stereo 32-bit float WAV (out) at `rate`, from beat `from` to beat
+  // `to` plus `tail` seconds. Playback stops first. done(ok, the engine's answer as JSON text) comes from poll().
+  struct BounceJob { std::string scene, out; double from = 0, to = 0, tail = 0, rate = 48000; };
+  virtual void bounce(const BounceJob& job, const std::string& workDir, std::function<void(bool, std::string)> done) {
+    (void)job; (void)workDir; done(false, "this engine cannot export");
+  }
+  virtual double bounceProgress() const { return 0; }  // 0..1 of the running export
+  virtual void cancelBounce() {}
+  // ---- recording (stage 16): tracksJson = [{"id","name","ch":[l,r]}], takes go into dir as WAV files. done(ok, answer):
+  // start answers when the input is open, stop with {"takes":[{"id","path","beat","frames","rate"}]}.
+  virtual void recordStart(const std::string& tracksJson, const std::string& dir, std::function<void(bool, std::string)> done) {
+    (void)tracksJson; (void)dir; done(false, "this engine cannot record");
+  }
+  virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
 };
 
 std::unique_ptr<Engine> makeSimEngine();
