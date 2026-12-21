@@ -1,0 +1,26 @@
+# task NUI: native C++ app (cheat sheet, max 40 lines)
+Plan: docs/native-ui/README.md (short) and the Claude Doc https://claude.ai/artifact/MNAkynWLsL3gfggK4xRa9s. Briefs per stage:
+/mnt/project-files/cpp-ui/stage-briefs.md (COMMON PART + stage section). Code goes in native/app/, docs in docs/native-ui/.
+
+Rules (all stages):
+- Skia (Ganesh: Metal / D3D, CPU raster headless), one GPU surface + one frame clock per window, retained view tree, dirty areas.
+- Own platform layer (Cocoa/Metal, Win32/DXGI, headless); Yoga; Skia paragraph + HarfBuzz + ICU. No JUCE, Qt or browser.
+- GPL-3.0-or-later (PR 1025): every new library GPLv3-compatible + a line in NOTICE.md.
+- No own loops/timers/canvases per feature (docs/perf/cpu-rules.md); decided switches dropped (parity.md switch audit).
+- Report UI ms / GPU ms / fps in every PR that adds a screen; headless screenshot test per screen.
+- Draft PR, then merge it yourself when ready (Ilja's rule). No Co-Authored / Claude lines in commits or PR bodies (CLAUDE.md).
+
+Parity list (stage 0, PR see below):
+- docs/native-ui/parity.md: ~1,100 lines by stage + switch audit (368 switches). parity.json = same with ids and `done`.
+- Start a stage by reading its section; tick lines in parity.json (`done: true`) and rebuild, or edit both by hand.
+- Rebuild: `AL_CHROME=/usr/bin/google-chrome python3 tools/native-ui/parity_scan.py --runtime --out docs/native-ui/scan.json`
+  then `python3 tools/native-ui/parity_build.py docs/native-ui/scan.json` (keeps ticks). pip playwright; Chrome at /usr/bin.
+- Move a line: docs/native-ui/stage_overrides.tsv `<id>\t<stage>`. Add a behaviour: docs/native-ui/behaviours.tsv.
+- Gotchas: top-level consts are not on window: read them with `AudioLab.run('expr')`. The Settings walk clicks every visible
+  checkbox twice (on, off) to learn which UI key it flips. app.test proxy warnings in the headless run are harmless (routed).
+
+Stages: 0 parity (done) | 1 libthalamus | 2 C++ document + undo | 3 skeleton + Skia | 4 UI toolkit | 5 materials | 6 transport +
+arrangement plays (first milestone) | 7 arrangement editing | 8 Mixer | 9 devices + browser | 10 piano roll | 11 Clips/Live + loop dock
+| 12 controllers | 13 plug-ins | 14 app frame | 15 analysis + AI | 16 export + switch-over.
+
+Open after stage 0: Ilja to skim the switch list (toggle rows: keep or drop) and the stage groups.
