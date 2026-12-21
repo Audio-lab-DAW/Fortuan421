@@ -194,5 +194,73 @@ inline void cpeRender(std::vector<std::vector<float>>& chs, double sr, const std
     }
 }
 
+
+// ---- task NGP8 (21 Dec 2026): the Pitch Editor's pitch line and notes (the page's cpeCurve and cpeSeg), so the native app's
+// Pitch tool finds the notes of an audio clip in 421Thalamus as the page did. Times in samples of x (s0 = where x starts in the
+// recording, dec = its decimation).
+struct CpeCurve { int F = 0, H = 256, W = 2048; double s0 = 0, dec = 1, sr = 48000, rmax = -200, hop = 256, o0 = 0; std::vector<float> cv, rms, fl; };
+inline CpeCurve cpeCurve(const A2m& r, double s0, double dec, double sr, double thrDb = 38, double apMax = .3, double lo = 28, double hi = 100) {
+    CpeCurve A; const int F = r.F; A.F = F; A.H = r.H; A.W = r.W; A.s0 = s0; A.dec = dec; A.sr = sr; A.rms = r.rms; A.fl = r.flux;
+    std::vector<float> m((size_t)F, NAN);
+    double rmax = -200; for (int f = 0; f < F; f++) if (r.rms[f] > rmax) rmax = r.rms[f];
+    const double thr = js::max(-58, rmax - thrDb);
+    for (int f = 0; f < F; f++) { const double h = r.f0[f]; if (r.rms[f] > thr && r.ap[f] < apMax && h > 30) { const double v = 69 + 12 * std::log2(h / 440); if (v >= lo && v <= hi) m[f] = (float)v; } }
+    std::vector<float> cv((size_t)F, NAN);
+    for (int f = 0; f < F; f++) {
+        if (std::isnan(m[f])) continue;
+        float w[5]; int n = 0;
+        for (int k = -2; k <= 2; k++) { const int j = f + k; if (j >= 0 && j < F && !std::isnan(m[j])) w[n++] = m[j]; }
+        std::sort(w, w + n); cv[f] = w[n >> 1];
+    }
+    for (int f = 1; f < F; f++) {   // octave slips against the last voiced frame
+        if (std::isnan(cv[f])) continue;
+        double ref = NAN; for (int k = 1; k < 12 && std::isnan(ref); k++) if (f - k >= 0 && !std::isnan(cv[f - k])) ref = cv[f - k];
+        if (!std::isnan(ref)) { const double d = cv[f] - ref; if (std::fabs(std::fabs(d) - 12) < .6) cv[f] = (float)(cv[f] - (d > 0 ? 12 : -12)); }
+    }
+    for (int f = 0; f < F;) { if (std::isnan(cv[f])) { f++; continue; } int e = f; while (e < F && !std::isnan(cv[e])) e++; if (e - f < 3) for (int k = f; k < e; k++) cv[k] = NAN; f = e; }
+    A.cv = std::move(cv); A.rmax = rmax; A.hop = r.H * dec; A.o0 = s0 + r.W / 2.0 * dec;
+    return A;
+}
+inline double cpeT(const CpeCurve& A, double f) { return (A.o0 + f * A.hop) / A.sr; }
+inline double cpeMed(const CpeCurve& A, double s, double e) {
+    const long a = (long)js::max(0, std::ceil((s * A.sr - A.o0) / A.hop)), b = (long)js::min(A.F - 1, std::floor((e * A.sr - A.o0) / A.hop));
+    std::vector<float> w; for (long f = a; f <= b; f++) if (!std::isnan(A.cv[(size_t)f])) w.push_back(A.cv[(size_t)f]);
+    if (w.empty()) return NAN; std::sort(w.begin(), w.end()); return w[w.size() >> 1];
+}
+struct CpeFound { double s, e, p; };   // seconds of the recording, the sung pitch (MIDI, fractional)
+// notes: voiced runs, split where the slow pitch line settles on another semitone or where a new note is struck
+inline std::vector<CpeFound> cpeSeg(const CpeCurve& A) {
+    const int F = A.F; const int R = (int)js::max(1, std::round(.07 * A.sr / A.hop));
+    std::vector<float> sl((size_t)F, NAN);
+    for (int f = 0; f < F; f++) {
+        if (std::isnan(A.cv[f])) continue;
+        double s = 0; int k = 0;
+        for (int j = std::max(0, f - R); j <= std::min(F - 1, f + R); j++) if (!std::isnan(A.cv[j])) { s += A.cv[j]; k++; }
+        sl[f] = (float)(s / k);
+    }
+    struct Run { int a, b; double L; };
+    std::vector<Run> out; bool has = false; Run cur{0, 0, 0}; int gap = 0, offN = 0, farAt = 0;
+    auto end = [&](int f) { if (has) { cur.b = f; out.push_back(cur); has = false; } };
+    for (int f = 0; f < F; f++) {
+        const double v = sl[f];
+        if (std::isnan(v)) { if (has && ++gap > 3) end(f - gap); continue; }
+        gap = 0;
+        if (!has) { cur = {f, 0, std::round(v)}; has = true; offN = 0; continue; }
+        if (f - cur.a == 3) cur.L = std::round(v);
+        if (std::fabs(v - cur.L) > .7) { if (!offN) farAt = f; if (++offN >= 5) { end(farAt - 1); cur = {farAt, 0, std::round(v)}; has = true; offN = 0; continue; } }
+        else offN = 0;
+        if (f - cur.a > 10 && A.fl[f] > .4 && A.fl[f] > A.fl[f - 1] && f >= 3 && A.rms[f] - A.rms[f - 3] > 4) { end(f - 1); cur = {f, 0, std::round(v)}; has = true; offN = 0; }
+    }
+    if (has) end(F - 1);
+    const double h = A.hop / A.sr / 2;
+    std::vector<CpeFound> r;
+    for (const Run& n : out) {
+        if (cpeT(A, n.b) - cpeT(A, n.a) < .05) continue;
+        const double s = cpeT(A, n.a) - h, e = cpeT(A, n.b) + h, p = cpeMed(A, s, e);
+        if (!std::isnan(p)) r.push_back({std::round(s * 1e4) / 1e4, std::round(e * 1e4) / 1e4, std::round(p * 1e3) / 1e3});
+    }
+    return r;
+}
+
 }  // namespace aj
 }  // namespace al

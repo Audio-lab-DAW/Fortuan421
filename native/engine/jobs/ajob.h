@@ -160,6 +160,12 @@ inline std::string run(const Msg& m) {
         o.add("rms", A.rms); o.add("f0", A.f0); o.add("ap", A.ap); o.add("flux", A.flux);
         if (m.flag("all", true)) { o.add("sal", A.sal); o.add("band", A.band); o.add("flat", A.flat); o.add("env", A.env); }
         res = "{\"F\":" + std::to_string(A.F) + ",\"H\":256,\"W\":2048,\"NB\":61,\"EH\":128}";
+    } else if (kind == "cpeFind") {   // task NGP8: the Pitch Editor's notes (cpeCurve + cpeSeg) on the first channel: s, e, p per note
+        const double r = m.num("sr", sr); A2m A = a2m(chs[0], len, r > 0 ? r : sr);
+        const CpeCurve C = cpeCurve(A, 0, 1, r > 0 ? r : sr); const std::vector<CpeFound> N = cpeSeg(C);
+        std::vector<float> nl; for (const CpeFound& n : N) { nl.push_back((float)n.s); nl.push_back((float)n.e); nl.push_back((float)n.p); }
+        o.add("notes", nl); o.add("cv", C.cv);
+        res = "{\"F\":" + std::to_string(C.F) + ",\"notes\":" + std::to_string(N.size()) + ",\"hop\":" + std::to_string(C.hop) + ",\"o0\":" + std::to_string(C.o0) + "}";
     } else if (kind == "cpe") {   // stage 4: the Pitch Editor's render. cv, notes (a,b,p,d,dr,vb,fm,g,np,pl... per note; np -1 = no line), tm (s,o pairs)
         const double r = m.num("sr", sr), hop = m.num("hop", 0), o0 = m.num("o0", 0);
         const std::vector<double> cvd = numList(m.str("cv")), nd = numList(m.str("notes")), tmd = numList(m.str("tm"));

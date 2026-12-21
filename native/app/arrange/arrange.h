@@ -100,7 +100,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
-  enum class Tool { Pointer, Scissors, Warp };  // Warp (task NGP7, W): drag an audio clip's hits
+  enum class Tool { Pointer, Scissors, Warp, Pitch };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
   Tool tool = Tool::Pointer;
   void setTool(Tool t);
   std::set<std::string> sel;          // selected clip ids
@@ -172,6 +172,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(SkCanvas*, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;
   // task NGP7: drawn over the clips, under the playhead (phrase lines, the energy arc); x = (beat - x0) * ppb
   std::function<void(SkCanvas*, const SkRect& area, double x0, double ppb)> timelineOver;
+  // task NGP8: a tool whose gestures live outside the arrangement (the Pitch tool): phase 0 press, 1 drag, 2 up, on an audio
+  // clip (its rectangle in the timeline); false on the press = the arrangement handles it as the pointer would
+  std::function<bool(int phase, const std::string& clipId, SkPoint p, const SkRect& clip, uint32_t mods, int clicks)> toolGesture;
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }
@@ -327,7 +330,7 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim, Bend } fG = G::None;
+  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim, Bend, Hook } fG = G::None;
   int fSegIdx = -1;
   SkPoint fP0{0, 0};
   double fB0 = 0;

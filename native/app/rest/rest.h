@@ -68,4 +68,12 @@ fm::Value rackFresh(const fm::Value& p);
 fm::Value rackMap(const std::string& devId, const std::string& devType, const std::string& knob, int macro, double lo, double hi);
 bool rackWrapTrack(AppCore& app, int track, int* moved);
 bool rackAddPreset(AppCore& app, int track, const fm::Value& preset);
+// task NGP8: the Pitch tool's notes (pitch_tool.cpp): c.cd.pe.n, seconds of the recording
+struct PeNote { double s = 0, e = 0, p = 60, d = 0, dr = 0, vb = 1, fm = 0, g = 0; };
+std::vector<PeNote> peNotes(const fm::Value& clip);
+bool peEdited(const PeNote& n);
+bool peActive(const fm::Value& clip);
+fm::Value peWithFound(const fm::Value& clip, const std::vector<PeNote>& found);
+fm::Value peSetShift(const fm::Value& clip, int note, double semitones);
+std::vector<PeNote> peFind(const std::vector<float>& mono, double sr);
 }  // namespace fn::rest
