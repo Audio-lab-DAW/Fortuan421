@@ -123,6 +123,11 @@ jobs:
           node tools/native-lab/doc_sync_test.js build/aldoc --steps 1000 | tee out/doc-sync.txt
           node tools/native-lab/doc_sync_test.js build-asan/aldoc --steps 150 --seed 11 | tail -8 | tee out/doc-sync-asan.txt
           grep -q '^PASS' out/doc-sync.txt && grep -q '^PASS' out/doc-sync-asan.txt
+      - name: 'Song model for the native app (task NUI stage 2): text byte-equal to the page, Release and sanitizers'
+        run: |
+          node native/model/tests/text_test.js build/almodel | tee out/model-text.txt
+          node native/model/tests/text_test.js build-asan/almodel --numbers 100000 --seed 5 | tee out/model-text-asan.txt
+          grep -q '^PASS' out/model-text.txt && grep -q '^PASS' out/model-text-asan.txt
       - name: Python, Playwright and Chromium (to run the app's own engine)
         run: |
           python3 -m pip install --quiet --break-system-packages playwright numpy || python3 -m pip install --quiet playwright numpy
