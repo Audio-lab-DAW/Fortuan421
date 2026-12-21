@@ -22,7 +22,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 | 12 | Controllers | 34 | 0 |
 | 13 | Plug-ins | 11 | 0 |
 | 14 | App frame (Settings, start screen, menus, updates...) | 199 | 10 |
-| 15 | Analysis and AI | 71 | 0 |
+| 15 | Analysis and AI | 71 | 17 |
 | 16 | Files, export, switch-over | 68 | 0 |
 | | Switch audit (below) | 368 switches, 300 to drop | |
 
@@ -1235,30 +1235,30 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 ### AI
 
-- [ ] Generate window _(generate-window.md)_ `behaviour:generate-window-md-generate-window`
-- [ ] Sample browser listening engine (Find similar, Fits this song) _(sample-browser.md)_ `behaviour:sample-browser-md-sample-browser-listening-engine-find-si`
-- [ ] Stem splitter with a model drop-down (six models) _(stem-split-models.md)_ `behaviour:stem-split-models-md-stem-splitter-with-a-model-drop-down-si`
+- [x] Generate window _(generate-window.md)_ `behaviour:generate-window-md-generate-window`
+- [x] Sample browser listening engine (Find similar, Fits this song) _(sample-browser.md)_ `behaviour:sample-browser-md-sample-browser-listening-engine-find-si`
+- [x] Stem splitter with a model drop-down (six models) _(stem-split-models.md)_ `behaviour:stem-split-models-md-stem-splitter-with-a-model-drop-down-si`
 ### Assistant
 
 - [ ] Assistant menu tabs Mix / Dynamics / Write / Arrange / Sound _(assistant-menu-axm.md)_ `behaviour:assistant-menu-axm-md-assistant-menu-tabs-mix-dynamics-wri`
 - [ ] Assistant writes chords from chord sets and melodies through the Generate engine _(assistant-music-acm.md)_ `behaviour:assistant-music-acm-md-assistant-writes-chords-from-chord-sets`
 - [ ] Axolotl assistant chat: look, welcome, console, cards, settings _(assistant-chat-look.md)_ `behaviour:assistant-chat-look-md-axolotl-assistant-chat-look-welcome-c`
 - [ ] Measured checks: kick/bass phase, mono, vocal chain, width, rides, export check _(assistant-measured-checks.md)_ `behaviour:assistant-measured-checks-md-measured-checks-kick-bass-phase-mono`
-- [ ] Shared skills registry, mix analyser, production skills with reversible A/B variants _(assistant-production-apx.md)_ `behaviour:assistant-production-apx-md-shared-skills-registry-mix-analyser-pr`
+- [x] Shared skills registry, mix analyser, production skills with reversible A/B variants _(assistant-production-apx.md)_ `behaviour:assistant-production-apx-md-shared-skills-registry-mix-analyser-pr`
 - [ ] Tick-off cards, reference match, energy map _(assistant-arf.md)_ `behaviour:assistant-arf-md-tick-off-cards-reference-match-energy`
 ### Commands: edit
 
-- [ ] Generate notes (Euclid, melody, transforms)… _(commands registry (xtCommands))_ `command:note.generate`
-- [ ] Sing to notes… _(commands registry (xtCommands))_ `command:note.sing`
+- [x] Generate notes (Euclid, melody, transforms)… _(commands registry (xtCommands))_ `command:note.generate`
+- [x] Sing to notes… _(commands registry (xtCommands))_ `command:note.sing`
 ### Commands: fx
 
-- [ ] Add a Cortex track (the physical instrument) _(commands registry (xtCommands))_ `command:inst.cortex.add`
-- [ ] Add Cortex to the selected track _(commands registry (xtCommands))_ `command:fx.cortex.add`
-- [ ] Add Synapse to the selected track _(commands registry (xtCommands))_ `command:fx.snps.add`
+- [x] Add a Cortex track (the physical instrument) _(commands registry (xtCommands))_ `command:inst.cortex.add`
+- [x] Add Cortex to the selected track _(commands registry (xtCommands))_ `command:fx.cortex.add`
+- [x] Add Synapse to the selected track _(commands registry (xtCommands))_ `command:fx.snps.add`
 - [ ] Cortex: render middle C to a new audio track _(commands registry (xtCommands))_ `command:inst.cortex.render`
 ### Commands: help
 
-- [ ] Assistant _(commands registry (xtCommands))_ `command:help.assistant`
+- [x] Assistant _(commands registry (xtCommands))_ `command:help.assistant`
 - [ ] Command palette (every command, and the Assistant) (key Mod+K) _(commands registry (xtCommands))_ `command:help.palette`
 ### Commands: project
 
@@ -1268,19 +1268,19 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Draw your energy line (the energy you want over the song; the parts under it are marked) _(commands registry (xtCommands))_ `command:ni.drawArc`
 - [ ] Energy arc on / off (loudness, tracks playing and brightness over the song) _(commands registry (xtCommands))_ `command:ni.energyArc`
 - [ ] Frequency map of the whole song _(commands registry (xtCommands))_ `command:ni.freqMap`
-- [ ] Gain staging check (tracks too hot into their devices or too quiet, the master's headroom) _(commands registry (xtCommands))_ `command:ni.gainStaging`
+- [x] Gain staging check (tracks too hot into their devices or too quiet, the master's headroom) _(commands registry (xtCommands))_ `command:ni.gainStaging`
 - [ ] Harmonic ruler on / off (note names of the strongest peaks under every spectrum view) _(commands registry (xtCommands))_ `command:ni.harmonicRuler`
-- [ ] High-pass hints (tracks with low end they do not need, one-click gentle cut) _(commands registry (xtCommands))_ `command:ni.hpHints`
+- [x] High-pass hints (tracks with low end they do not need, one-click gentle cut) _(commands registry (xtCommands))_ `command:ni.hpHints`
 - [ ] Kick and bass lab (is the kick in tune with the bass?) _(commands registry (xtCommands))_ `command:ni.kickBass`
 - [ ] Level journey of the selected track (level after each device) _(commands registry (xtCommands))_ `command:ni.levelJourney`
-- [ ] Mono loss map (what each track loses in mono, band by band) _(commands registry (xtCommands))_ `command:ni.monoLoss`
-- [ ] Show clashes between tracks in the mixer _(commands registry (xtCommands))_ `command:ni.clashes`
+- [x] Mono loss map (what each track loses in mono, band by band) _(commands registry (xtCommands))_ `command:ni.monoLoss`
+- [x] Show clashes between tracks in the mixer _(commands registry (xtCommands))_ `command:ni.clashes`
 - [ ] Why is this clipping? (explain the last clip) _(commands registry (xtCommands))_ `command:ni.clipExplain`
 ### Desktop shell
 
-- [ ] desktop/as-assistant.js (328 lines): The built-in Assistant on the Claude API, only on the owner's own Mac (task AS, 4 Dec 2026). // // The key lives in the… _(desktop/)_ `shell:desktop/as-assistant.js`
+- [x] desktop/as-assistant.js (328 lines): The built-in Assistant on the Claude API, only on the owner's own Mac (task AS, 4 Dec 2026). // // The key lives in the… _(desktop/)_ `shell:desktop/as-assistant.js`
 - [ ] desktop/as-key-preload.js (3 lines): Task AS: the small "Claude API key" window (desktop/as-assistant.js). It can only hand a key to the main process; it ne… _(desktop/)_ `shell:desktop/as-key-preload.js`
-- [ ] desktop/cortex-models.js (189 lines): Fortuan: the Cortex model download store (task CXS, docs/cortex-plan.md section 3, docs/cortex-models-store.md). // - T… _(desktop/)_ `shell:desktop/cortex-models.js`
+- [x] desktop/cortex-models.js (189 lines): Fortuan: the Cortex model download store (task CXS, docs/cortex-plan.md section 3, docs/cortex-models-store.md). // - T… _(desktop/)_ `shell:desktop/cortex-models.js`
 - [ ] desktop/cortex-train.js (169 lines): Fortuan: the Cortex Train helper (task CX-L3, docs/cortex-plan.md section 3). Kept in its own file so main.js needs one… _(desktop/)_ `shell:desktop/cortex-train.js`
 - [ ] desktop/spl-window.js (75 lines): task SPW (Ilja, 15 Dec 2026): the start-up splash window, like Cubase and Pro Tools. A small borderless window with the… _(desktop/)_ `shell:desktop/spl-window.js`
 - [ ] desktop/voice-ai-worker.js (122 lines): AudioLab Pro: AI voices (task Z2). Runs in its own Electron utility process, so a long conversion never blocks the app.… _(desktop/)_ `shell:desktop/voice-ai-worker.js`
@@ -1293,7 +1293,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Dockable analyser: Spectrum, spectrogram, stereo field, waveform, loudness and correlation in one window you can dock to any edge. _(AHF)_ `feature:dockable-analyser`
 - [ ] Live voice changer: Pitch correction, formant and a choir of up to 8 voices while you sing. _(AHF)_ `feature:live-voice-changer`
 - [ ] Preset library: Every preset is rendered and checked: none silent, none clipping, levels matched by measurement. _(AHF)_ `feature:preset-library`
-- [ ] Stem splitter: Splits a finished song into vocals, drums, bass and other parts on your own computer, offline after one download. _(AHF)_ `feature:stem-splitter`
+- [x] Stem splitter: Splits a finished song into vocals, drums, bass and other parts on your own computer, offline after one download. _(AHF)_ `feature:stem-splitter`
 - [ ] Voice note editing: See a recording as notes and move, split, join or correct them. _(AHF)_ `feature:voice-note-editing`
 ### Menus
 

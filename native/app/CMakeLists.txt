@@ -94,7 +94,24 @@ add_library(fn_core STATIC
   core/ui/materials.cpp core/ui/materials_demo.cpp
   song/song.cpp song/edit.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
+  ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/stems.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
+  ai/skills.cpp ai/screens.cpp ai/ai.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
+# stage 15 (ai/): the platform's network + key store, ONNX Runtime's C API header (the library itself is downloaded on first
+# use), the engine's listening maths (native/engine/jobs/aj_listen.h over al::js maths)
+if(APPLE AND NOT EMSCRIPTEN)
+  target_sources(fn_core PRIVATE ai/net_mac.mm)
+  set_source_files_properties(ai/net_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  target_link_libraries(fn_core PUBLIC "-framework Foundation" "-framework Security")
+elseif(WIN32)
+  target_sources(fn_core PRIVATE ai/net_win.cpp)
+  target_link_libraries(fn_core PUBLIC winhttp advapi32)
+else()
+  target_sources(fn_core PRIVATE ai/net_none.cpp)
+endif()
+target_include_directories(fn_core PRIVATE ../third_party ../third_party/llvm-libc ../third_party/llvm-libc/include)
+target_compile_definitions(fn_core PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
+target_link_libraries(fn_core PUBLIC ${CMAKE_DL_LIBS})
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
 if(APPLE)
   set(_plat "mac-arm64")
@@ -150,6 +167,10 @@ if(NOT EMSCRIPTEN)
   target_compile_definitions(fortuan_native_clips_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   add_executable(fortuan_native_devices_test tests/devices_test.cpp)
   target_link_libraries(fortuan_native_devices_test PRIVATE fn_core)
+  # stage 15: analysis and AI (stems, listening, mix checks, Generate, assistant with a fake AI, screens)
+  add_executable(fortuan_native_ai_test tests/ai_test.cpp)
+  target_link_libraries(fortuan_native_ai_test PRIVATE fn_core)
+  target_include_directories(fortuan_native_ai_test PRIVATE ../third_party)
 endif()
 enable_testing()
 if(NOT EMSCRIPTEN)

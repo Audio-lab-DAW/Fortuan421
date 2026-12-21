@@ -70,3 +70,7 @@ Stage 9 devices (native/app/devices/, docs/native-ui/devices.md): catalog.json f
 DevicePanel = the one panel engine (picture left, presets + tabs top of the parameter side), family pictures, BrowserDrawer.
 Check: build/fortuan_native_devices_test --out DIR --ids docs/ids-devices.txt (every device, every tab fits, browser, chain).
 Stage 11 (native/app/clips/, song/ses.cpp + launcher.cpp, docs/native-ui/arrangement.md 'Stage 11'): Song::ses = S.ses; Launcher sends the 'clips' command with the quantised beat; ClipsView / LoopDock / LiveView; Latency Off/Auto/On. Test: fortuan_native_clips_test.
+Stage 15 analysis + AI (native/app/ai/, docs/native-ui/analysis-ai.md): AiServices owned by AppCore (commands help.assistant, note.generate,
+note.sing, audio.splitStems, smp.panel, ni.*); Jobs = 2 worker threads, results back on the UI thread; ONNX Runtime 1.22 loaded at run time
+(downloaded once, pinned SHA-256); stems (6 models), Cortex store, sample listening (aj_listen.h), mix check, Generate, axolotl chat (Skills registry).
+Check: build/fortuan_native_ai_test --out DIR [--song F] (stand-in models; FN_ORT_LIB/FN_STEM_MODEL/FN_STEM_WAV run a real model).

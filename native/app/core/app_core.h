@@ -12,6 +12,7 @@
 #include "core/ui/view.h"
 #include "arrange/arrange.h"
 #include "frame/frame.h"
+#include "ai/ai.h"
 #include "platform/platform.h"
 
 namespace fn {
@@ -55,8 +56,11 @@ class AppCore {
   ui::ArrangeScreen* arrangement() const { return fArr; }
   void showArrangement(bool on);
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
+  // stage 15: analysis and AI (assistant, Generate, stems, sample listening, Cortex models, mix checks)
+  ai::AiServices* ai() const { return fAi.get(); }
 
  private:
+  ai::SongBridge songBridge();
   Host& fHost;
   TextKit fText;
   ui::Window fUi;
@@ -64,6 +68,7 @@ class AppCore {
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
+  std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;

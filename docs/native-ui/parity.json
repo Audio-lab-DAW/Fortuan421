@@ -9758,7 +9758,7 @@
    "text": "Generate window",
    "ref": "generate-window.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:sample-browser-md-sample-browser-listening-engine-find-si",
@@ -9768,7 +9768,7 @@
    "text": "Sample browser listening engine (Find similar, Fits this song)",
    "ref": "sample-browser.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:stem-split-models-md-stem-splitter-with-a-model-drop-down-si",
@@ -9778,7 +9778,7 @@
    "text": "Stem splitter with a model drop-down (six models)",
    "ref": "stem-split-models.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:assistant-menu-axm-md-assistant-menu-tabs-mix-dynamics-wri",
@@ -9828,7 +9828,7 @@
    "text": "Shared skills registry, mix analyser, production skills with reversible A/B variants",
    "ref": "assistant-production-apx.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:assistant-arf-md-tick-off-cards-reference-match-energy",
@@ -9848,7 +9848,7 @@
    "text": "Generate notes (Euclid, melody, transforms)…",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:note.sing",
@@ -9858,7 +9858,7 @@
    "text": "Sing to notes…",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:inst.cortex.add",
@@ -9868,7 +9868,7 @@
    "text": "Add a Cortex track (the physical instrument)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:fx.cortex.add",
@@ -9878,7 +9878,7 @@
    "text": "Add Cortex to the selected track",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:fx.snps.add",
@@ -9888,7 +9888,7 @@
    "text": "Add Synapse to the selected track",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:inst.cortex.render",
@@ -9908,7 +9908,7 @@
    "text": "Assistant",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:help.palette",
@@ -9968,7 +9968,7 @@
    "text": "Gain staging check (tracks too hot into their devices or too quiet, the master's headroom)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ni.harmonicRuler",
@@ -9988,7 +9988,7 @@
    "text": "High-pass hints (tracks with low end they do not need, one-click gentle cut)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ni.kickBass",
@@ -10018,7 +10018,7 @@
    "text": "Mono loss map (what each track loses in mono, band by band)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ni.clashes",
@@ -10028,7 +10028,7 @@
    "text": "Show clashes between tracks in the mixer",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ni.clipExplain",
@@ -10048,7 +10048,7 @@
    "text": "desktop/as-assistant.js (328 lines): The built-in Assistant on the Claude API, only on the owner's own Mac (task AS, 4 Dec 2026). // // The key lives in the…",
    "ref": "desktop/",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "shell:desktop/as-key-preload.js",
@@ -10068,7 +10068,7 @@
    "text": "desktop/cortex-models.js (189 lines): Fortuan: the Cortex model download store (task CXS, docs/cortex-plan.md section 3, docs/cortex-models-store.md). // - T…",
    "ref": "desktop/",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "shell:desktop/cortex-train.js",
@@ -10178,7 +10178,7 @@
    "text": "Stem splitter: Splits a finished song into vocals, drums, bass and other parts on your own computer, offline after one download.",
    "ref": "AHF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:voice-note-editing",

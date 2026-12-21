@@ -76,6 +76,10 @@ jobs:
           python3 tools/native-app/make_fractals_421.py build/engine-lab/almodel nui-out/Fractals.421
           build/fortuan_native_arrange_test --out nui-out/arrange --song nui-out/Fractals.421 | tee arrange.txt
           { echo "### Linux arrangement"; echo; echo '```'; tail -2 arrange.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Analysis and AI (stage 15) - stems with stand-in models, listening, mix check, generate, sing, assistant
+        run: |
+          build/fortuan_native_ai_test --out nui-out/ai --song nui-out/Fractals.421 | tee ai.txt
+          { echo "### Linux analysis and AI"; echo; echo '```'; tail -2 ai.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Fractals through the linked 421Thalamus (null device)
         run: |
           build/fortuan_native_play_test nui-out/Fractals.421 2 | tee play.txt
@@ -122,6 +126,7 @@ jobs:
         run: |
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt
+          build/Release/fortuan_native_ai_test.exe --out nui-out/ai
       - name: Arrangement checks (stage 6)
         run: |
           build/Release/fortuan_native_arrange_test.exe --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab
