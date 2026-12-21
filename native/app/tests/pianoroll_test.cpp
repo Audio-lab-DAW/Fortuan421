@@ -30,7 +30,7 @@ void check(bool ok, const std::string& what) {
   std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
   if (!ok) ++gFails;
 }
-bool near(double a, double b, double e = 1e-6) { return std::fabs(a - b) < e; }
+bool approx(double a, double b, double e = 1e-6) { return std::fabs(a - b) < e; }
 struct TestHost : Host {
   std::string dir;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
@@ -54,59 +54,59 @@ void opsChecks() {
   // straight 1/16, full strength
   std::vector<pr::Note> ns = {mk(0.27, 0.2, 60), mk(1.12, 0.5, 62)};
   auto q = pr::quantize(ns, {}, o, 0.25);
-  check(near(q[0].s, 0.25) && near(q[1].s, 1.0), "quantize 1/16 pulls starts onto the grid");
-  check(near(q[0].l, 0.2) && near(q[0].qo, 0.02), "lengths stay, the played offset is remembered (qo)");
+  check(approx(q[0].s, 0.25) && approx(q[1].s, 1.0), "quantize 1/16 pulls starts onto the grid");
+  check(approx(q[0].l, 0.2) && approx(q[0].qo, 0.02), "lengths stay, the played offset is remembered (qo)");
   auto back = pr::played(q, {});
-  check(near(back[0].s, 0.27) && near(back[1].s, 1.12) && back[0].qo == 0, "Back to played timing restores the starts");
+  check(approx(back[0].s, 0.27) && approx(back[1].s, 1.12) && back[0].qo == 0, "Back to played timing restores the starts");
   // strength 50 %
   o.str = 50;
   q = pr::quantize(ns, {}, o, 0.25);
-  check(near(q[0].s, 0.26), "strength 50 % goes half way");
+  check(approx(q[0].s, 0.26), "strength 50 % goes half way");
   o.str = 100;
   // only the chosen notes
   q = pr::quantize(ns, {1}, o, 0.25);
-  check(near(q[0].s, 0.27) && near(q[1].s, 1.0), "only the selected notes move");
+  check(approx(q[0].s, 0.27) && approx(q[1].s, 1.0), "only the selected notes move");
   // swing 75 % on 1/8: the off step sits half a step late
   pr::QOpts s8; s8.g = 8; s8.sw = 75;
   q = pr::quantize({mk(0.7, 0.2, 60), mk(1.05, 0.2, 60)}, {}, s8, 0.25);
-  check(near(q[0].s, 0.75) && near(q[1].s, 1.0), "swing 75 % puts the off-beat eighth at 0.75");
+  check(approx(q[0].s, 0.75) && approx(q[1].s, 1.0), "swing 75 % puts the off-beat eighth at 0.75");
   // triplets
   pr::QOpts t8; t8.g = 8; t8.mod = 't';
   q = pr::quantize({mk(0.3, 0.2, 60)}, {}, t8, 0.25);
-  check(near(q[0].s, 1 / 3.0), "1/8 triplets: 0.3 goes to 1/3");
+  check(approx(q[0].s, 1 / 3.0), "1/8 triplets: 0.3 goes to 1/3");
   check(pr::gridName(t8, 0.25) == "1/8T" && pr::gridName(pr::QOpts{}, 0.25) == "1/16", "grid names");
   // strums stay together
   int strums = 0;
   q = pr::quantize({mk(1.06, 1, 60), mk(1.08, 1, 64), mk(1.1, 1, 67)}, {}, o, 0.25, &strums);
-  check(strums == 1 && near(q[0].s, 1.0) && near(q[1].s, 1.02) && near(q[2].s, 1.04), "a strum moves as one and keeps its spread");
+  check(strums == 1 && approx(q[0].s, 1.0) && approx(q[1].s, 1.02) && approx(q[2].s, 1.04), "a strum moves as one and keeps its spread");
   // non-quantize range
   pr::QOpts r = o; r.rg = 50;
   q = pr::quantize({mk(0.29, 0.2, 60), mk(0.6, 0.2, 60)}, {}, r, 0.25);
-  check(near(q[0].s, 0.29) && near(q[1].s, 0.5), "non-quantize 50 %: close notes stay, far ones are fixed");
+  check(approx(q[0].s, 0.29) && approx(q[1].s, 0.5), "non-quantize 50 %: close notes stay, far ones are fixed");
   // ends and lengths
   pr::QOpts e = o; e.en = true;
   q = pr::quantize({mk(0.27, 0.3, 60)}, {}, e, 0.25);
-  check(near(q[0].s, 0.25) && near(q[0].s + q[0].l, 0.5), "Ends: the end goes to the grid too");
+  check(approx(q[0].s, 0.25) && approx(q[0].s + q[0].l, 0.5), "Ends: the end goes to the grid too");
   pr::QOpts L = o; L.ln = true;
   q = pr::quantize({mk(0, 0.6, 60)}, {}, L, 0.25);
-  check(near(q[0].l, 0.5), "Lengths: rounded to whole grid steps");
+  check(approx(q[0].l, 0.5), "Lengths: rounded to whole grid steps");
   // stats
   pr::QStat st = pr::quantizeStat({mk(0.27, 0.2, 60), mk(1, 0.2, 60)}, {}, o, 0.25, 120);
-  check(st.off == 1 && near(st.furthestMs, 10, 0.01), "the read-out: 1 note off, 10 ms at 120 BPM");
+  check(st.off == 1 && approx(st.furthestMs, 10, 0.01), "the read-out: 1 note off, 10 ms at 120 BPM");
   // velocity, length, transpose, slice
   std::vector<pr::Note> v = {mk(0, 1, 60, 0.5), mk(1, 1, 62, 0.9), mk(2, 1, 64, 0.2)};
   pr::velocity(v, {}, pr::Vel::Set, 0.6);
-  check(near(v[0].v, 0.6) && near(v[2].v, 0.6), "velocity: set to");
+  check(approx(v[0].v, 0.6) && approx(v[2].v, 0.6), "velocity: set to");
   pr::velocity(v, {}, pr::Vel::FadeIn);
-  check(v[0].v < v[1].v && v[1].v < v[2].v && near(v[2].v, 1), "velocity: fade in");
+  check(v[0].v < v[1].v && v[1].v < v[2].v && approx(v[2].v, 1), "velocity: fade in");
   pr::length(v, {0, 1}, pr::Len::Half, 0.25);
-  check(near(v[0].l, 0.5) && near(v[2].l, 1), "length: half (selected only)");
+  check(approx(v[0].l, 0.5) && approx(v[2].l, 1), "length: half (selected only)");
   pr::length(v, {}, pr::Len::Legato, 0.25);
-  check(near(v[0].l, 1) && near(v[1].l, 1), "length: legato reaches the next note");
+  check(approx(v[0].l, 1) && approx(v[1].l, 1), "length: legato reaches the next note");
   pr::transpose(v, {0}, 100);
   check(v[0].p == 127, "transpose stays inside 0..127");
   int cut = pr::slice(v, {1, 2}, 2.5);
-  check(cut == 1 && v.size() == 4 && near(v[2].l, 0.5) && near(v[3].s, 2.5), "slice cuts the notes that cross the line");
+  check(cut == 1 && v.size() == 4 && approx(v[2].l, 0.5) && approx(v[3].s, 2.5), "slice cuts the notes that cross the line");
   // scales
   const unsigned major = pr::scales()[1].mask;
   check(pr::inScale(64, 0, major) && !pr::inScale(61, 0, major) && pr::inScale(61, 1, major), "C major has E, not C#; C# major has C#");
@@ -212,19 +212,19 @@ int main(int argc, char** argv) {
   auto ns = S->clipNotes(cid);
   auto findP = [&](int pitch) { std::vector<pr::Note> r; for (auto& n : S->clipNotes(cid)) if (n.p == pitch) r.push_back(n); return r; };
   auto added = findP(P);
-  check(ns.size() == n0 + 1 && added.size() == 1 && near(added[0].s, R->clipOff + 1.0) && near(added[0].l, 0.25), "Draw: a click adds a 1/16 note on the grid");
+  check(ns.size() == n0 + 1 && added.size() == 1 && approx(added[0].s, R->clipOff + 1.0) && approx(added[0].l, 0.25), "Draw: a click adds a 1/16 note on the grid");
   check(A->engine().notesOn > 0 && A->engine().notesOff > 0, "drawing plays the note (note sound)");
   // drag to draw a longer note
   SkPoint p2 = at(R->clipOff + 2, P - 1);
   drag(p2.x(), p2.y(), p2.x() + 40 * 1.5f, p2.y());
   auto d2 = findP(P - 1);
-  check(d2.size() == 1 && near(d2[0].l, 1.75, 0.01), "Draw: a drag sets the length (" + std::to_string(d2.empty() ? 0 : d2[0].l) + ")");
+  check(d2.size() == 1 && approx(d2[0].l, 1.75, 0.01), "Draw: a drag sets the length (" + std::to_string(d2.empty() ? 0 : d2[0].l) + ")");
   // ---- Select tool: move one beat right and a semitone up
   R->setTool(ui::PianoRoll::Tool::Select);
   SkPoint m0 = at(R->clipOff + 1.0, P);
   drag(m0.x() + 2, m0.y(), m0.x() + 2 + 40, m0.y() - C->rowH);
   auto mv = findP(P + 1);
-  check(mv.size() == 1 && near(mv[0].s, R->clipOff + 2.0) && findP(P).empty(), "Select: dragging moves the note a beat later and a semitone up");
+  check(mv.size() == 1 && approx(mv[0].s, R->clipOff + 2.0) && findP(P).empty(), "Select: dragging moves the note a beat later and a semitone up");
   // Alt-drag copies
   SkPoint m1 = at(R->clipOff + 2.0, P + 1);
   drag(m1.x() + 2, m1.y(), m1.x() + 2 + 80, m1.y(), 0, kAlt);
@@ -235,7 +235,7 @@ int main(int argc, char** argv) {
   float ex = wr.left() + C->xOf(lst[1].s + lst[1].l) - 2, ey = wr.top() + C->yOf(P + 1) + C->rowH / 2;
   drag(ex, ey, ex + 40, ey);
   lst = findP(P + 1);
-  check(lst.size() == 2 && near(lst[1].l, 1.25), "dragging a note's right edge makes it longer (" + std::to_string(lst.size() == 2 ? lst[1].l : 0) + ")");
+  check(lst.size() == 2 && approx(lst[1].l, 1.25), "dragging a note's right edge makes it longer (" + std::to_string(lst.size() == 2 ? lst[1].l : 0) + ")");
   // box select (drag on empty space) then Delete
   SkPoint b0 = at(R->clipOff + 0.5, P + 3), b1 = at(R->clipOff + 6, P - 3);
   drag(b0.x(), b0.y(), b1.x(), b1.y());
@@ -267,7 +267,7 @@ int main(int argc, char** argv) {
   SkPoint sp = at(sl[0].s + 1.0, P);
   click(sp.x() - 3, sp.y());
   sl = findP(P);
-  check(sl.size() == sl0 + 1 && near(sl[0].l, 1.0), "Slice: a click cuts the note at the grid");
+  check(sl.size() == sl0 + 1 && approx(sl[0].l, 1.0), "Slice: a click cuts the note at the grid");
   // ---- Mute tool
   R->setTool(ui::PianoRoll::Tool::Mute);
   SkPoint mp = at(sl[0].s + 0.1, P);
@@ -281,7 +281,7 @@ int main(int argc, char** argv) {
     SkRect w = cw();
     float vx = w.left() + C->xOf(vn.s) + 0.5f, vy = w.top() + C->gridBottom() + 5 + (C->velH - 10) * 0.75f;
     click(vx, vy);
-    check(near(findP(P)[1].v, 0.25, 0.03), "the velocity lane sets a note's velocity (" + std::to_string(findP(P)[1].v) + ")");
+    check(approx(findP(P)[1].v, 0.25, 0.03), "the velocity lane sets a note's velocity (" + std::to_string(findP(P)[1].v) + ")");
   }
   // ---- right-click: the notes menu
   {
@@ -306,7 +306,7 @@ int main(int argc, char** argv) {
     C->focus();
     key(Key::Q);
     auto qn = findP(P + 5);
-    check(qn.size() == 2 && near(qn[0].s, R->clipOff + 0.25) && near(qn[1].s, R->clipOff + 1.5), "Q quantizes the selected notes to 1/16");
+    check(qn.size() == 2 && approx(qn[0].s, R->clipOff + 0.25) && approx(qn[1].s, R->clipOff + 1.5), "Q quantizes the selected notes to 1/16");
     // Shift+Q: the Quantize window with its preview
     size_t layers = app.ui().layers().size();
     key(Key::Q, kShift);
@@ -318,7 +318,7 @@ int main(int argc, char** argv) {
     R->q.g = 0;
     R->backToPlayed();
     qn = findP(P + 5);
-    check(near(qn[0].s, R->clipOff + 0.27) && near(qn[1].s, R->clipOff + 1.53), "Back to played timing puts them back");
+    check(approx(qn[0].s, R->clipOff + 0.27) && approx(qn[1].s, R->clipOff + 1.53), "Back to played timing puts them back");
     app.ui().closeLayer(R->quantizeWindow());
     R->quantizeWindowClosed();
     frame();
@@ -358,7 +358,7 @@ int main(int argc, char** argv) {
     drag(sp0.x(), sp0.y(), sp0.x(), sp0.y() - C->rowH * 3, 0, kShift);
     auto sn2 = findP(P + 5);
     double last = sn2[1].raw.get("nex").get("ps").at(2).at(1).num();
-    check(near(last, 3, 0.26), "Shift-drag with the Velocity tool draws a slide of 3 semitones (" + std::to_string(last) + ")");
+    check(approx(last, 3, 0.26), "Shift-drag with the Velocity tool draws a slide of 3 semitones (" + std::to_string(last) + ")");
     R->clearExpr(R->selected());
     R->commit("Clear slide and pressure");
     check(!findP(P + 5)[0].raw.get("nex").isObj(), "Clear slide and pressure");
@@ -379,7 +379,7 @@ int main(int argc, char** argv) {
     auto rn = pr::readMidi(mid, &bpm);
     size_t want = 0;
     for (auto& t : S->tracks) for (auto& c : t.clips) if (c.midi && !c.mute) for (auto& n : S->clipNotes(c.id)) if (!n.m && std::min(n.s + n.l, c.off + c.len) > std::max(n.s, c.off)) ++want;
-    check(!mid.empty() && rn.size() == want && near(bpm, S->bpm, 0.01), "Export MIDI: every note comes back from the file (" + std::to_string(rn.size()) + " of " + std::to_string(want) + ")");
+    check(!mid.empty() && rn.size() == want && approx(bpm, S->bpm, 0.01), "Export MIDI: every note comes back from the file (" + std::to_string(rn.size()) + " of " + std::to_string(want) + ")");
     auto one = pr::readMidi(pr::midiFile(*S, {cid}));
     auto cn = S->clipNotes(cid);
     size_t w1 = 0;
@@ -387,7 +387,7 @@ int main(int argc, char** argv) {
     for (auto& n : cn) if (!n.m && n.s < R->clipOff + R->clipLen && n.s + n.l > R->clipOff) { ++w1; first = std::min(first, R->clipStart + std::max(n.s, R->clipOff) - R->clipOff); }
     double got = 1e9;
     for (auto& n : one) got = std::min(got, n.beat);
-    check(one.size() == w1 && near(got, first, 1e-3), "Export MIDI of one clip: its notes at song beats (" + std::to_string(one.size()) + " of " + std::to_string(w1) + ")");
+    check(one.size() == w1 && approx(got, first, 1e-3), "Export MIDI of one clip: its notes at song beats (" + std::to_string(one.size()) + " of " + std::to_string(w1) + ")");
   }
   // ---- undo all of it: the clip as opened
   int steps = 0;
@@ -415,7 +415,7 @@ int main(int argc, char** argv) {
     check(s2.open(saved, e2), "the saved song reopens");
     auto a = S->clipNotes(cid), b = s2.clipNotes(cid);
     bool same = a.size() == b.size();
-    for (size_t i = 0; same && i < a.size(); ++i) same = near(a[i].s, b[i].s) && near(a[i].l, b[i].l) && a[i].p == b[i].p && near(a[i].v, b[i].v, 1e-3);
+    for (size_t i = 0; same && i < a.size(); ++i) same = approx(a[i].s, b[i].s) && approx(a[i].l, b[i].l) && a[i].p == b[i].p && approx(a[i].v, b[i].v, 1e-3);
     check(same && s2.clipNotes(nid).size() == 1, "the notes come back the same after save and open");
   }
   // ---- cost: a full redraw with the piano roll open, and a playing frame
