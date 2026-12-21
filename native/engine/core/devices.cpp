@@ -37,6 +37,7 @@
 #include "dev_latt.h"      // task LTC: Lattice as an effect
 // ==== end task PHY2 ====
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
+#include "dev_rack.h"    // task NGP8: the Rack (chains side by side)
 
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
@@ -44,6 +45,7 @@ void registerCoreDevices() {
     static bool done = false;
     if (done) return;
     done = true;
+    deviceRegistry()["ftrack"] = mk<rack::Rack>();   // task NGP8
     deviceRegistry()["limit"] = mk<dyn::Lim>();
     deviceRegistry()["gate"] = mk<dyn::Gate>();
     deviceRegistry()["trans"] = mk<dyn::Trn>();

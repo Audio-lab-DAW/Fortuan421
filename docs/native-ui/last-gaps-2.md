@@ -101,7 +101,6 @@ Fit to headroom does not find the loudest moments of each track's own effects (t
 - Teardown fix: AppCore frees closed layers before the plug-in host (a plug-in panel closed at quit called the freed
   host; it showed as a rare heap error in the plug-ins test).
 
-Not done, on purpose: `fx.rack` / `fx.rackPreset` (parallel chains need a rack in 421Thalamus; the engine has none),
-`cpt.tool` (the Pitch Editor clip device is not in the native app yet), `midi.sync` and `ctl.*` (MIDI input and output
-belong to the controllers PR 1053), `rec.computer` (recording the computer's own output needs a system capture in the
-engine), the Workshop's CSS / scripts / make / controls picker / script panel tabs and `device.new*` (web-only).
+Not done, on purpose: the Workshop's CSS / scripts / make / controls picker / script panel tabs and `device.new*`
+(web-only). Racks, the Pitch tool, MIDI clock and computer sound came later with their engine parts: see
+docs/native-ui/last-gaps-3.md (task NGP8). `ctl.*` belongs to the controllers PR 1053.

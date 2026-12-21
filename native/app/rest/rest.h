@@ -59,4 +59,13 @@ bool signatureOk(const song::Song& s, const std::string& sigJson, const std::str
 int ensureZoneFiles(const song::Song& s);  // the zones' samples where 421Thalamus reads them
 bool addZone(AppCore& app, int track, const std::string& file, int lo, int hi, int root, std::string& err);
 
+// task NGP8: racks (racks.cpp)
+bool rackDeviceOk(const std::string& type);
+fm::Value rackChain(const std::string& name);
+fm::Value newRack(const std::string& id);
+fm::Value rackWrap(const fm::Value& fxList, const std::string& rackId, int* moved);
+fm::Value rackFresh(const fm::Value& p);
+fm::Value rackMap(const std::string& devId, const std::string& devType, const std::string& knob, int macro, double lo, double hi);
+bool rackWrapTrack(AppCore& app, int track, int* moved);
+bool rackAddPreset(AppCore& app, int track, const fm::Value& preset);
 }  // namespace fn::rest
