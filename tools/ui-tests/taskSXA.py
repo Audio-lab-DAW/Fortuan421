@@ -126,12 +126,10 @@ with sync_playwright() as p:
                     ok(False, 'card ' + t, 'no card')
                     continue
                 ok(c['on'] and c['img'] and c['planets'] == 'none', 'card shows the axolotl, planets hidden: ' + t, c)
-                if v in (1, 2):
+                if v == 2:  # task SPN: look 1 is the splash picture filling the card (checked like 3 and 4)
                     M = 3
                     inside = c['box'][0] >= c['card'][0] + M and c['box'][1] >= c['card'][1] + M and c['box'][2] <= c['card'][2] - M and c['box'][3] <= c['card'][3] - M
                     ok(inside, 'fitted axolotl inside the card with a margin: ' + t, c)
-                    if v == 1:
-                        ok(c['box'][3] <= c['nameTop'] - 10, 'whole axolotl stays above the name with at least 10 px of open space: ' + t, c)
                 else:
                     cov = c['pic'][0] <= c['card'][0] + 1.5 and c['pic'][1] <= c['card'][1] + 1.5 and c['pic'][2] >= c['card'][2] - 1.5 and c['pic'][3] >= c['card'][3] - 1.5  # inside the card's 1 px border
                     ok(cov, 'intended crop: the picture covers the card (no bare edge): ' + t, c)

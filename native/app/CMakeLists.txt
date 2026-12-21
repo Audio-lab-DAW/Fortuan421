@@ -77,7 +77,10 @@ endforeach()
 foreach(k C D)  # stage 15: the axolotl chat picture (the page's baked crops: C water line on open, D peek once it talks)
   list(APPEND _embed "ai/axolotl-${k}.webp" "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/edits/lva/bg/${k}.webp")
 endforeach()
+list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
+# task SPN: Ilja's splash and About pictures (text painted out by tools/edits/spn; the title is drawn live)
+list(APPEND _embed "art/splash.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/splash.jpg" "art/about.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/about.jpg")
 fn_embed("${CMAKE_BINARY_DIR}/fn_resources.cpp" ${_embed})
 
 # ---- the song model (stage 2, native/model/: header-only + miniz) and dr_flac (public domain / MIT-0) for .421 audio --
@@ -94,7 +97,7 @@ add_library(fn_core STATIC
   core/app_core.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp core/ui/gallery.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
-  frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp
+  frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp
   core/ui/materials.cpp core/ui/materials_demo.cpp
   song/song.cpp song/edit.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
@@ -102,7 +105,7 @@ add_library(fn_core STATIC
   plugins/plugins.cpp
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
-  ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/stems.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
+  ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
   ai/skills.cpp ai/screens.cpp ai/ai.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
 # stage 15 (ai/): the platform's network + key store, ONNX Runtime's C API header (the library itself is downloaded on first
@@ -140,6 +143,26 @@ if(NOT MSVC AND NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
 endif()
 target_link_libraries(fn_core PUBLIC fn_shine)
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
+# task SPN: the version Fortuan shows (splash, About, Settings card): -DFN_DAW_VERSION=..., else desktop/app-version-dev.json's
+# "version" while the page still exists, else native/app/VERSION
+set(FN_DAW_VERSION "" CACHE STRING "the version the app shows (empty = from desktop/app-version-dev.json or native/app/VERSION)")
+set(_dawv "${FN_DAW_VERSION}")
+if(NOT _dawv AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/app-version-dev.json")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/app-version-dev.json")
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/app-version-dev.json" _dj)
+  string(JSON _dawv ERROR_VARIABLE _de GET "${_dj}" version)
+  if(_de)
+    set(_dawv "")
+  endif()
+endif()
+if(NOT _dawv AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+  file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" _dawv LIMIT_COUNT 1)
+endif()
+if(NOT _dawv)
+  set(_dawv "${PROJECT_VERSION}")
+endif()
+target_compile_definitions(fn_core PUBLIC FN_DAW_VERSION="${_dawv}")
 # task NBM: the benchmark B1 songs (bench/b1) are found here when running from the build tree
 target_compile_definitions(fn_core PRIVATE FN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 if(APPLE)
@@ -187,6 +210,8 @@ endif()
 # ---- headless: CPU raster, PNGs, checks ----------------------------------------------------------------------
 add_executable(fortuan_native_headless platform/headless/main_headless.cpp)
 target_link_libraries(fortuan_native_headless PRIVATE fn_core)
+# task NGP: the rest of the Settings rows and the small frame windows (keyboard shortcuts, CPU box, What is new)
+target_sources(fn_core PRIVATE frame/settings_more.cpp frame/windows_more.cpp)
 # app frame checks (settings, palette, start screen, updater, crash guard...); not in the browser build
 if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
@@ -198,6 +223,8 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_clips_test tests/clips_test.cpp)
   target_link_libraries(fortuan_native_clips_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_clips_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  add_executable(fortuan_native_settings_test tests/settings_test.cpp)
+  target_link_libraries(fortuan_native_settings_test PRIVATE fn_core)
   add_executable(fortuan_native_devices_test tests/devices_test.cpp)
   target_link_libraries(fortuan_native_devices_test PRIVATE fn_core)
   # stage 13: plug-ins (scan list, device panel, Remote Controls, editor frame) on a fake engine
@@ -240,6 +267,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME frame COMMAND fortuan_native_frame_test --out ${CMAKE_BINARY_DIR}/frame-out)
   add_test(NAME arrange COMMAND fortuan_native_arrange_test --out ${CMAKE_BINARY_DIR}/arrange-out)
   add_test(NAME clips COMMAND fortuan_native_clips_test --out ${CMAKE_BINARY_DIR}/clips-out)
+  add_test(NAME settings COMMAND fortuan_native_settings_test --out ${CMAKE_BINARY_DIR}/settings-out)
   add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)
   add_test(NAME plugins COMMAND fortuan_native_plugins_test --out ${CMAKE_BINARY_DIR}/plugins-out)
   add_test(NAME mixer COMMAND fortuan_native_mixer_test --out ${CMAKE_BINARY_DIR}/mixer-out)

@@ -1,4 +1,5 @@
 #include "frame/settings.h"
+#include "frame/splash.h"
 
 #include <algorithm>
 #include <cmath>
@@ -214,6 +215,9 @@ class SettingsView : public Box {
       int i = idx++;
       fTabs.push_back(tabs->add<TabItem>(t.title, [this, i] { select(i); }));
     }
+    // task SPN (Ilja 21 Dec 2026): the Settings card under the tabs shows the splash picture and title, like the page's
+    tabs->add<View>()->grow();
+    tabs->add<ArtView>(Art::Splash, 0.5f, 1.f, 6.f)->height(150);  // the bottom stays (title), a little sky is cut
     fScroll = body->add<ScrollView>();
     fScroll->grow();
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });

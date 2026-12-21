@@ -12,6 +12,7 @@
 #include "bench/b1.h"
 #include "clipfx/install.h"
 #include "include/core/SkCanvas.h"
+#include "frame/windows_more.h"  // task NGP settings
 #include "midiwin/midiwin.h"
 #include "samples/install.h"
 
@@ -79,9 +80,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
   frame::FrameInfo fi;
   fi.version = FN_APP_VERSION;
+  fi.product = FN_DAW_VERSION;  // task SPN: the version the splash, About and Settings card show
   fi.platform = FN_APP_PLATFORM;
   fFrame = std::make_unique<frame::AppFrame>(host, fUi, fi);
   fFrame->begin();
+  // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
+  frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; }});
   // the gallery's own size slider and theme button write the setting, so they persist and stay in step with Settings
   fG.size->onChange = [this](float v) { fFrame->prefs.set("look.zoom", frame::Json(0.75 + std::round(v * 15) * 0.05)); };
   fFrame->prefs.observe([this](const std::string& id) {
@@ -213,6 +217,30 @@ ai::SongBridge AppCore::songBridge() {
     if (t < 0) return "Saved as " + p + " (open a song with an instrument track to write it into a clip).";
     fArr->edited(true);
     return "Written into " + fArr->song()->tracks[t].name + " at bar " + std::to_string((int)(at / 4) + 1) + " (undo takes it back). Also saved as " + p + ".";
+  };
+  // stage 15b: split stems / sung takes become new audio tracks from the song's start, one undo step for the set
+  b.addAudio = [this](const std::vector<std::string>& wavs, const std::string& name) -> std::string {
+    song::Song* s = fArr->song();
+    if (!s || s->empty()) return "";
+    int added = 0, first = -1;
+    std::string err;
+    for (auto& w : wavs) {
+      ai::Audio a;
+      if (!ai::readWav(w, a, err) || !a.frames()) continue;
+      const std::string buf = s->addAudio(a.ch[0], a.ch.size() > 1 ? a.ch[1] : std::vector<float>(), a.sr, err);
+      if (buf.empty()) continue;
+      if (added) s->amendNext();
+      const std::string tn = wavs.size() == 1 ? name : [&] { auto u = std::filesystem::u8path(w).stem().u8string(); return std::string(u.begin(), u.end()); }();
+      int t = -1;
+      if (s->addAudioClip(-1, buf, 0, tn, &t).empty()) continue;
+      if (first < 0) first = t;
+      ++added;
+    }
+    if (!added) return err.empty() ? "" : "Could not add the audio: " + err;
+    fArr->selTrack = first;
+    fArr->edited(true);
+    return added == 1 ? "Added as the track " + name + " (undo takes it back)."
+                      : "Added " + std::to_string(added) + " tracks (" + name + " stems; one undo takes them back).";
   };
   return b;
 }

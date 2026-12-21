@@ -41,6 +41,7 @@ AiServices::AiServices(ui::Window& w, frame::AppFrame& f, SongBridge b, std::uni
       jobs(2),
       store(w.host().settingsDir() + "/models", http.get()),
       splitter(store, f.info.platform),
+      voice(store, f.info.platform, w.host().settingsDir()),
       cortex(store, f.info.platform),
       assistant(http.get(), keys.get(), jobs, skills),
       platform(f.info.platform),
@@ -92,6 +93,7 @@ void AiServices::registerCommands() {
     win.host().openFileDialog([this](std::vector<std::string> p) { if (!p.empty()) singToNotesFrom(p[0]); });
   });
   add("audio.splitStems", "Split into stems…", "Edit", "stems demucs roformer vocals drums bass karaoke separate", [this] { openSplit(); });
+  add("audio.voiceAi", "AI voices: sing with another voice…", "Edit", "voice ai openvoice singer timbre convert clone", [this] { openVoices(); });
   add("smp.panel", "Sample browser: listen, find similar, fits this song…", "View", "samples similar fits key tempo library", [this] { openSamples(); });
   add("inst.cortex.models", "Cortex models (download real instruments)…", "View", "cortex models nsynth strings brass", [this] { openCortex(); });
   add("ni.mixCheck", "Check my mix (levels, clashes, mono, high-pass)", "View", "analyse mix check loudness lufs", [this] { openMixCheck(); });

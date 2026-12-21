@@ -28,6 +28,8 @@ class TextKit {
   explicit TextKit(sk_sp<SkFontMgr> mgr);
   const SkFont& ui() const { return fUi; }      // 12 pt label font (Inter)
   const SkFont& mono() const { return fMono; }  // 11 pt numbers (HUD)
+  // task SPN: the bundled Inter at a weight (400, 600, 700; others round to the nearest) and size, for text drawn glyph by glyph
+  SkFont inter(int weight, float size) const;
   bool bundled() const { return fBundled; }     // the embedded fonts loaded
   std::unique_ptr<skia::textlayout::Paragraph> paragraph(const std::string& utf8, float size, SkColor color, float width,
                                                          bool bold = false) const;
@@ -38,6 +40,7 @@ class TextKit {
   sk_sp<skia::textlayout::FontCollection> fFonts;
   sk_sp<SkUnicode> fUnicode;  // one ICU instance for every paragraph
   SkFont fUi, fMono;
+  sk_sp<SkTypeface> fInter[3];  // 400, 600, 700 (task SPN)
   bool fBundled = false;
 };
 
