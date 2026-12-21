@@ -1,0 +1,64 @@
+// Fortuan Native (task WLP stream 3): the track strip at the left of the devices dock, in the web app's look.
+// Name (click = pick another track), Gain (the track's trim), the volume fader with its level meter, Pan, Width,
+// the volume read-out, M / S / record / phase, Mono, Bass mono, FX on, A / B. One view draws it all (one paint, hit
+// areas), the meter is a MeterView child so it joins the window's one meter pass.
+#pragma once
+#include <functional>
+#include <string>
+
+#include "core/ui/materials.h"
+#include "value.h"
+
+namespace fn::dev {
+
+class TrackStrip : public ui::View {
+ public:
+  TrackStrip();
+  void setTrack(const fm::Value& t, int index);  // the track's value (from the song), -1 = none
+  void setLevel(float l, float r) { if (fMeter) fMeter->setLevel(l, r); }
+  ui::MeterView* meter() const { return fMeter; }
+
+  // out (the dock wires them to the app)
+  std::function<void()> onPick;                                          // the name: the track menu
+  std::function<void(const char* key, double v, bool commit)> onNum;     // "vol" | "pan": live while dragging, commit on release
+  std::function<void(const char* key, fm::Value v)> onKey;               // "trim" | "width" | "phase": one step, new scene
+  std::function<void(const char* key)> onToggle;                         // "mute" | "solo"
+  std::function<void()> onRecord;
+  std::function<void()> onFxOn;                                          // all the track's devices on / off
+
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void hoverChanged() override { fHot = -1; invalidate(); }
+  std::string describe() const override { return "track strip " + fName; }
+
+  // the parts (local rects; tests click them)
+  enum Part { None = -1, Name, Gain, Fader, Pan, Width, Readout, Mute, Solo, Rec, Phase, Mono, BassMono, FxOn, A, B, AtoB, kParts };
+  SkRect rect(Part p) const;
+  Part partAt(SkPoint p) const;
+  // shown values
+  double vol() const { return fLiveVol >= 0 ? fLiveVol : fVol; }
+  double pan() const { return fLivePan > -2 ? fLivePan : fPan; }
+  double trim() const { return fLiveTrim > -99 ? fLiveTrim : fTrim; }
+  double widthPct() const { return fLiveWidth >= 0 ? fLiveWidth : fWidth; }
+
+ private:
+  void drag(SkPoint p, bool commit);
+  int fIndex = -1;
+  std::string fName;
+  SkColor fColor = 0xff7a8bff;
+  double fVol = 0.8, fPan = 0, fTrim = 0, fWidth = 100;
+  double fLiveVol = -1, fLivePan = -9, fLiveTrim = -100, fLiveWidth = -1;
+  bool fMute = false, fSolo = false, fPhase = false, fFxOn = true, fHasFx = false;
+  Part fDrag = None;
+  int fHot = -1;
+  SkPoint fDown{0, 0};
+  double fStart = 0;
+  ui::MeterView* fMeter = nullptr;
+};
+
+// fader law shared with the Mixer: position 0..1 <-> linear gain 0..2 (+6 dB at the top, 0 dB at 0.707)
+float stripFaderPos(double gain);
+double stripFaderGain(float pos);
+
+}  // namespace fn::dev
