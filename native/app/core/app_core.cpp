@@ -68,6 +68,38 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->edited(reload);
   };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
+  // task WLP: the dock's track strip (vol / pan live like the Mixer's fader, then one undo step; trim / width / phase
+  // need a new scene; mute / solo and record as in the headers and the transport)
+  fDevices->trackNum = [this](int t, const char* k, double v, bool commit) {
+    song::Song* s = fArr->song();
+    if (!s || t < 0 || t >= (int)s->tracks.size()) return;
+    const song::Track& tr = s->tracks[t];
+    double live = v;
+    if (std::string(k) == "vol") {
+      bool solo = false;
+      for (auto& o : s->tracks) solo |= o.solo;
+      live = tr.mute || (solo && !tr.solo && !tr.bus) ? 0 : v * s->vcaGain(tr);
+    }
+    char num[40];
+    std::snprintf(num, sizeof num, "%.6g", live);
+    fArr->engine().params("[{\"n\":\"" + tr.id + "\",\"k\":\"" + k + "\",\"v\":" + num + "}]");
+    if (!commit) return;
+    s->label(std::string(std::string(k) == "pan" ? "Pan " : "Volume ") + tr.name);
+    s->setTrackNum(t, k, v);
+    fArr->edited(false);
+  };
+  fDevices->trackKey = [this](int t, const char* k, fm::Value v) {
+    song::Song* s = fArr->song();
+    if (!s || t < 0 || t >= (int)s->tracks.size()) return;
+    s->label(std::string(k) == "trim" ? "Track gain" : std::string(k) == "width" ? "Track width" : "Track phase");
+    s->setMixValue(t, k, std::move(v));
+    fArr->edited(true);
+  };
+  fDevices->toggleTrack = [this](int t, const char* k) {
+    fArr->toggleTrack(t, k);
+    if (song::Song* s = fArr->song()) fDevices->setTracks(s->value().get("tracks"));
+  };
+  fDevices->record = [this] { fFrame->cmds.run("transport.record"); };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
@@ -196,6 +228,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   C("mix.routing", "Routing map", "View", mx([](ui::MixerPanel* m) { m->openRouting(); }));
   C("mix.guardToggle", "Headroom guard: on or off", "Edit", mx([](ui::MixerPanel* m) { m->setGuard(!m->guardOn()); }));
   C("mix.guardReset", "Headroom guard: reset to 0 dB", "Edit", mx([](ui::MixerPanel* m) { m->resetGuard(); }));
+  fArr->mixer()->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP4: the Master's Fit to headroom
 
   // task NBM: the benchmark B1 (replaces the app frame's placeholder; the Performance window's button runs it too)
   auto B = [this](const char* id, const char* title, std::function<void()> run, const char* kw) {

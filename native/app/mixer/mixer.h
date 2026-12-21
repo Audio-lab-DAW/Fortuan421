@@ -26,7 +26,7 @@ class ArrangeScreen;
 class MixerPanel;
 
 struct MixerOpts {
-  bool fx = true, sends = true, out = true;  // sections shown in the strips
+  bool fx = true, sends = false, out = true;  // sections shown in the strips (task WLP4: sends off by default, Settings > Sends)
   bool meters = false;                       // Level meters view: big meters, no faders
   bool compact = false;                      // narrow strips, per-strip widths ignored
   float stripW = 84;                         // the Mixer's strip width (Narrow 64, Normal 84, Wide 120)
@@ -73,7 +73,9 @@ class MixerStrip : public View {
   float lufsM() const { return fLufsM; }
 
   // part rectangles (local points) for tests
-  enum Part { None, Name, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip };
+  enum Part { None, Name, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip,
+              // the Master's tool buttons (task WLP4: the web Mixer's Master panel)
+              Guard, GuardReset, Fit, Vca, Snaps, Routing };
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
   SkRect faderRect() const { return fFader; }
@@ -84,6 +86,8 @@ class MixerStrip : public View {
   SkRect muteRect() const { return fMute; }
   SkRect soloRect() const { return fSolo; }
   SkRect gripRect() const;
+  SkRect picRect() const { return fPic; }
+  SkRect toolRect(Part p) const;  // the Master's tool buttons (empty when the strip is too short for them)
 
  private:
   friend class MixerPanel;
@@ -98,8 +102,10 @@ class MixerStrip : public View {
   float fW = 84, fH = 300;
   bool fShortMaster = false;
   // parts
-  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fValue, fLoud;
-  int fFxRows = 0, fSendRows = 0;
+  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fValue, fLoud, fPic;
+  SkRect fGuardR, fGuardRst, fFitR, fVcaR, fSnapR, fRouteR;  // the Master's tool buttons
+  int fFxRows = 0, fSendRows = 0, fInstRow = 0;  // fInstRow 1 = the instrument chip is the first row of the inserts
+  std::string fInst;                              // the instrument's type (chip), "" = none
   MeterView *fMeter = nullptr, *fScope = nullptr;
   HistoryView* fHist = nullptr;
   // drags
@@ -134,6 +140,8 @@ class MixerPanel : public View {
   void optsChanged();         // after MixerOpts changed: widths and parts again
   MixerOpts opts;
   std::function<void(const MixerOpts&)> onOpts;  // AppCore keeps them in the settings
+  std::function<void(const std::string&)> runCmd;  // AppCore: runs a registry command (the Master's Fit to headroom)
+  int wellRows() const { return fWellRows; }       // inserts rows every strip shows, so the outputs line up
 
   // meters from the engine (30 a second, the arrangement's gate); idle = not playing, levels fall
   void metersIn(const std::vector<std::pair<std::string, song::Meter>>& m);
@@ -189,6 +197,7 @@ class MixerPanel : public View {
   MixerStrip* fMaster = nullptr;
   float fHeight = 420, fDragH0 = 0, fDragY0 = 0;
   bool fResizing = false;
+  int fWellRows = 3;
   std::vector<float> fFall;  // per strip (and master last) shown level while falling after a stop
   Button *fGuardBtn = nullptr;
   bool fCableOn = false;
