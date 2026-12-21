@@ -4,6 +4,7 @@
 // Changes stage 6 makes (mute, solo, tempo, loop) go into the value, so the engine's scene and a later save see them.
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -61,8 +62,18 @@ struct ArchEntry {
   int count = 0;
 };
 
+struct Fx {  // one effect slot (the page's t.fx[i]: {id, type, on, p})
+  std::string id, type;
+  bool on = true;
+};
+
 struct Track {
   std::string id, name, kind, grp;
+  std::string out;                                      // "" = its group or the master, "master", or a track id
+  std::vector<std::pair<std::string, double>> sends;    // return id -> level 0..1 (t.sends)
+  std::vector<std::string> sendPre;                     // returns whose send is taken before the fader (t.sendPre)
+  std::vector<Fx> fx;
+  float mxw = 0;                                        // the Mixer strip's own width (t.mxw), 0 = the Mixer's width
   SkColor color = 0xff7a8bff;
   int depth = 0;  // how many groups it sits in
   bool mute = false, solo = false, bus = false, group = false, fold = false;
@@ -123,6 +134,8 @@ class Song {
   double loopA = 0, loopB = 16;
   std::vector<Track> tracks;
   std::vector<Section> sections;
+  double masterDb = 0;   // S.master, -60 (off) .. +6
+  std::vector<Fx> masterFx;  // S.mfx
   std::unordered_map<std::string, Peaks> peaks;  // by buffer id
   std::unordered_map<std::string, Audio> audio;  // by buffer id
   std::unordered_map<std::string, std::vector<Pt>> pauto;  // parameter lanes by id ("t:<track>:vol", ...)
@@ -198,6 +211,25 @@ class Song {
   bool setTrackValue(int track, const char* key, double v, bool live);
   const std::vector<Pt>* lanePoints(int track, const std::string& key, const std::string& clipId) const;
 
+  // ---- notes (stage 10): a MIDI clip's notes as the piano roll edits them. s = clip beats as stored (before the clip's
+  // offset), m = muted, qo/ql = how far quantize moved the start / length (Back to played timing adds them back)
+  struct ENote {
+    double s = 0, l = 0.25, v = 0.8;
+    int p = 60;
+    bool m = false;
+    double qo = 0, ql = 0;
+    fm::Value raw;  // the note as read: its other keys (glide nex, chance ch, ratchet rt, condition cd) travel along
+  };
+  std::vector<ENote> clipNotes(const std::string& clipId) const;
+  // writes the whole list (sorted by start); the clip grows to whole bars when notes end past it (the page's fitClip)
+  bool setClipNotes(const std::string& clipId, std::vector<ENote> ns, bool live, const char* label = "Edit notes");
+  std::string addMidiClip(int track, double start, double len);
+  // ---- the chord lane (stage 10): S.chords [{b,l,r,q}] in song beats, r = root pitch class, q = maj min dim aug sus2
+  // sus4 maj7 min7 dom7 (the page's FTC.Q ids). One transaction per write.
+  struct LaneChord { double b = 0, l = 4; int r = 0; std::string q = "maj"; };
+  std::vector<LaneChord> chords() const;
+  bool setChords(std::vector<LaneChord> cs, const char* label = "Edit the chord lane");  // an empty MIDI clip; "" when the track is not an instrument
+
   // finds a clip by id: track and clip index, false when gone
   bool findClip(const std::string& id, int& track, int& clip) const;
   int trackIndex(const std::string& id) const;
@@ -206,6 +238,17 @@ class Song {
   void setTrackFlag(int track, const char* key, bool on);  // "mute" | "solo"
   void setBpm(double bpm);
   void setLoop(bool on, double a, double b, bool live = false);
+  // ---- the Mixer (stage 8). track = -1 means the master where it makes sense (fx). Each change rebuilds the typed copy.
+  void setTrackNum(int track, const char* key, double v);       // "vol" | "pan"
+  void setSend(int track, const std::string& ret, double level);
+  void setSendPre(int track, const std::string& ret, bool pre);
+  void setOut(int track, const std::string& out);               // "" = default (group or master)
+  void setMixerWidth(int track, float w);                       // <= 0 = back to the Mixer's width
+  void setMasterDb(double db);
+  void setFxOn(int track, int slot, bool on);
+  void addFx(int track, const std::string& type, const std::vector<std::pair<std::string, double>>& defaults, int at = -1);
+  void removeFx(int track, int slot);
+  void moveFx(int track, int from, int to);
 
   // The engine's scene (fm::scene, the C++ nbScene) as JSON text. audioDir: where the WAV files of the audio clips are
   // (written by writeAudio); "" = audio tracks go without clips.
@@ -227,6 +270,8 @@ class Song {
   void rebuild();
   void readSes();
   void setTrackKey(int track, const char* key, fm::Value v);
+  void mixSet(const char* label, int track, const char* key, fm::Value v);  // track -1: a top-level key; null v erases
+  void editFx(const char* label, int track, const std::function<void(std::vector<fm::Value>&)>& f);
   fm::Store fStore;
   fm::pf::Song fFile;  // the file as read (raw copies of audio and unchanged pieces on save)
   uint64_t fSavedSeq = 0;
@@ -237,5 +282,9 @@ class Song {
 };
 
 SkColor parseColor(std::string_view css, SkColor fallback);
+
+// task NUI13 (ARA, as the page's nbAraFx): when set, the first plug-in on an audio track that the filter says offers ARA
+// (by its bundle path and uid) gets "ara":true in the scene and plays the track's clips. Null = off (the default).
+void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok);
 
 }  // namespace fn::song

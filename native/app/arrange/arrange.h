@@ -65,7 +65,9 @@ class ArrHeaders;
 class ArrRuler;
 class ArrOverview;
 class ArrClock;
+class MixerPanel;
 class AutoEditor;
+class PianoRoll;
 
 class ArrangeScreen : public View, public ClipsHost {
  public:
@@ -89,6 +91,10 @@ class ArrangeScreen : public View, public ClipsHost {
   double cursor() const { return fCursor; }
   void setBpm(double b);
   void toggleTrack(int track, const char* key);  // "mute" | "solo"
+  // stage 8: the Mixer floats over the arrangement (X or the top bar's Mixer button)
+  MixerPanel* mixer() const { return fMixer; }
+  void toggleMixer();
+  void soundChanged(bool reload);  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
   enum class Tool { Pointer, Scissors };
@@ -159,6 +165,9 @@ class ArrangeScreen : public View, public ClipsHost {
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
 
+  // ---- the piano roll (stage 10), docked under the tracks
+  bool openPianoRoll(const std::string& clipId);
+  PianoRoll* pianoRoll() const { return fPiano; }
   ArrTimeline* timeline() const { return fTimeline; }
   ArrHeaders* headers() const { return fHeaders; }
   ArrRuler* ruler() const { return fRuler; }
@@ -213,7 +222,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<song::Meter> fMeters;
   std::unordered_map<std::string, int> fTrackIndex;
   double fBeat = 0, fCursor = 0, fLastMeterT = -1;
-  bool fWasPlaying = false, fReloadAgain = false;
+  bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
   std::string fWorkDir;
   ArrTimeline* fTimeline = nullptr;
   ArrHeaders* fHeaders = nullptr;
@@ -221,6 +230,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrOverview* fOverview = nullptr;
   ArrClock* fClock = nullptr;
   ClipBar* fClipBar = nullptr;
+  PianoRoll* fPiano = nullptr;
   Button *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
   Button *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
   song::Launcher fLaunch;
@@ -255,6 +265,8 @@ class ArrangeScreen : public View, public ClipsHost {
  private:
   void refreshButtons();
   NumberField* fTempo = nullptr;
+  MixerPanel* fMixer = nullptr;
+  Button* fMixerBtn = nullptr;
   Label *fName = nullptr, *fStatus = nullptr;
   friend class ArrTimeline;
   friend class ArrHeaders;

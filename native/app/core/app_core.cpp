@@ -8,6 +8,7 @@
 #include <cstring>
 #include <filesystem>
 
+#include "bench/b1.h"
 #include "include/core/SkCanvas.h"
 
 namespace fn {
@@ -20,6 +21,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fGalleryRoot->grow();
   fArr = root->add<ui::ArrangeScreen>(song::makeEngine());
   fArr->setHidden(true);
+  fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
   fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
   frame::FrameInfo fi;
@@ -35,6 +37,27 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (id == "performance.hud") fUi.invalidateAll();
   });
   fG.themeBtn->setText("Theme: " + fUi.theme().name);
+  // stage 13: VST3 plug-ins through the engine; safe mode (after a crash) keeps every plug-in out
+  fPlug = std::make_unique<plug::PluginHost>(fArr->engine(), startup ? host.settingsDir() : std::string());
+  fPlug->setSafeMode(fFrame->safeMode());
+  fPlug->setAraClips(fFrame->prefs.flag("audio.araClips"));
+  fFrame->prefs.observe([this](const std::string& id) {
+    if (id == "audio.araClips") fPlug->setAraClips(fFrame->prefs.flag("audio.araClips"));
+  });
+  {
+    frame::CommandDef d;
+    d.id = "plugins.list"; d.title = "VST3 plug-ins…"; d.group = "View"; d.keywords = "vst vst3 plugin scan ara melodyne";
+    d.run = [this] { plug::openPluginsWindow(fUi, *fPlug); };
+    fFrame->cmds.add(std::move(d));
+    frame::CommandDef s;
+    s.id = "plugins.scan"; s.title = "Scan for VST3 plug-ins"; s.group = "View"; s.keywords = "vst vst3 plugin rescan";
+    s.run = [this] {
+      fPlug->scan([this](const std::string& err) {
+        fUi.notify(err.empty() ? "VST3 scan: " + std::to_string(fPlug->list().plugins.size()) + " plug-ins found" : "VST3 scan: " + err, err.empty() ? 1 : 2);
+      });
+    };
+    fFrame->cmds.add(std::move(s));
+  }
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     fG.files->setText("Opened 1 file: " + p);
@@ -51,6 +74,20 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fUi.addShortcut({Key::Space, 0, when([this] { fArr->togglePlay(); }), "Play / stop"});
   fUi.addShortcut({Key::Home, 0, when([this] { fArr->locate(0); }), "Go to the start"});
   fUi.addShortcut({Key::L, 0, when([this] { fArr->toggleLoop(); }), "Loop on / off"});
+  fUi.addShortcut({Key::X, 0, when([this] { fArr->toggleMixer(); }), "Mixer"});
+  // task NBM: the benchmark B1 (replaces the app frame's placeholder; the Performance window's button runs it too)
+  auto B = [this](const char* id, const char* title, std::function<void()> run, const char* kw) {
+    frame::CommandDef d;
+    d.id = id; d.title = title; d.group = "Help"; d.run = std::move(run); d.keywords = kw;
+    fFrame->cmds.add(std::move(d));
+  };
+  std::function<void()> frameBench;  // the app frame's own scripted steps (tests set benchmarkSteps) stay as they were
+  if (const frame::CommandDef* d = fFrame->cmds.find("help.benchmark")) frameBench = d->run;
+  B("help.benchmark", "Run the benchmark (B1: Light, Normal, Heavy)…", [this, frameBench] {
+      if (fFrame->benchmarkSteps && frameBench) frameBench(); else fB1->start("all", false); }, "performance test fps cpu gpu bench");
+  B("help.benchmarkTrace", "Run the benchmark with an Instruments trace…", [this] { fB1->start("all", true); }, "performance test trace instruments signpost");
+  B("help.benchmarkLight", "Run the benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
+  B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
 }
 
@@ -91,7 +128,39 @@ ai::SongBridge AppCore::songBridge() {
   };
   return b;
 }
-AppCore::~AppCore() = default;
+
+void AppCore::frameDone(const FrameTiming& t) {
+  fStats.add(t);
+  fFrame->frameDone(t, fUi.stats().dirtyShare);
+  fB1->frame(t, fUi.stats().dirtyShare);
+}
+AppCore::~AppCore() {
+  // the plug-in windows and panels go before the engine they talk to
+  for (ui::View* l : fUi.layers()) fUi.closeLayer(l);
+  fPlug.reset();
+}
+
+void AppCore::windowMoved() {
+  for (ui::View* l : fUi.layers())
+    if (l->describe().rfind("editor ", 0) == 0) static_cast<plug::EditorFrame*>(l)->place();
+}
+
+void AppCore::appShown(bool shown) { if (fPlug) fPlug->setAppShown(shown); }
+
+// a layer over an open plug-in window (a menu, Settings, the palette) hides the plug-in panels: they are system windows
+// above the app and would cover it
+void AppCore::plugCovered() {
+  std::vector<ui::View*> L = fUi.layers();
+  bool covered = false, seen = false;
+  std::vector<SkRect> eds;
+  for (ui::View* l : L) {
+    bool ed = l->describe().rfind("editor ", 0) == 0;
+    if (ed) { eds.push_back(l->winRect()); seen = true; continue; }
+    if (!seen || l == fUi.tooltip()) continue;
+    for (auto& r : eds) if (SkRect::Intersects(r, l->winRect())) covered = true;
+  }
+  fPlug->setCovered(covered);
+}
 
 void AppCore::showArrangement(bool on) {
   fArr->setHidden(!on);
@@ -138,6 +207,8 @@ std::vector<Menu> AppCore::menus() {
         {"Next Theme", Command::NextTheme, Key::T, true},
         {"Command Palette…", Command::Palette, Key::K},
         {"Performance…", Command::Performance},
+        {"Run Benchmark (B1)", Command::Benchmark},
+        {"Run Benchmark with Instruments Trace", Command::BenchmarkTrace},
         {""},
         {"Bigger Interface", Command::ZoomIn, Key::Plus},
         {"Smaller Interface", Command::ZoomOut, Key::Minus},
@@ -153,7 +224,9 @@ std::vector<Menu> AppCore::menus() {
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
 
 void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full) {
+  fScale = scale;
   fUi.draw(c, widthPx, heightPx, scale, now, full);
+  plugCovered();
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
     fStartup = false;
     fFrame->showStartup();
@@ -229,6 +302,8 @@ void AppCore::command(Command c) {
     case Command::StartScreen: fFrame->cmds.run("file.start"); break;
     case Command::TimeMachine: fFrame->cmds.run("project.timeMachine"); break;
     case Command::Performance: fFrame->cmds.run("view.performance"); break;
+    case Command::Benchmark: fFrame->cmds.run("help.benchmark"); break;
+    case Command::BenchmarkTrace: fFrame->cmds.run("help.benchmarkTrace"); break;
     case Command::CheckUpdates: fFrame->cmds.run("help.checkUpdates"); break;
     case Command::About: fFrame->cmds.run("app.about"); break;
     case Command::Cut: edit(Key::X); break;

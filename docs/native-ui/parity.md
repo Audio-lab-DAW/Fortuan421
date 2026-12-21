@@ -17,7 +17,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 | 7 | Arrangement editing | 127 | 25 |
 | 8 | Mixer | 78 | 0 |
 | 9 | Devices and browser drawer | 197 | 71 |
-| 10 | Piano roll and MIDI editing | 113 | 0 |
+| 10 | Piano roll and MIDI editing | 113 | 10 |
 | 11 | Clips/Live view and loop dock | 20 | 0 |
 | 12 | Controllers | 34 | 0 |
 | 13 | Plug-ins | 11 | 0 |
@@ -444,7 +444,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] Fit to headroom (the song's loudest moments and the tracks that make them) _(commands registry (xtCommands))_ `command:mix.mfit`
 - [ ] Mix snapshots (keep the mixer under a name and flip back) _(commands registry (xtCommands))_ `command:mix.snaps`
-- [ ] Mixer window (key Shift+M) _(commands registry (xtCommands))_ `command:view.mixer`
+- [x] Mixer window (key Shift+M) _(commands registry (xtCommands))_ `command:view.mixer`
 - [ ] Phrases and DJ check (phrase lines of 8, 16 or 32 bars, is the intro and outro mixable) _(commands registry (xtCommands))_ `command:arr.phrases`
 - [ ] Routing map (key every output, send and sidechain of the project at once, with latency; drag a track to re-route it) _(commands registry (xtCommands))_ `command:mix.routing`
 - [ ] VCA faders (move several tracks together without moving their faders) _(commands registry (xtCommands))_ `command:mix.vca`
@@ -462,7 +462,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from devAreaMenu(): Devices · · Add effect… · Paste device _(task MMF)_ `menu:devAreaMenu`
 - [ ] Menu from ftSnMenu(): Snap in the arrangement · Grid lines · Show sixteenth lines _(task FT-F5)_ `menu:ftSnMenu`
 - [ ] Menu from ftX11bRemove(): Send from · After the fader · Before the fader · Remove send _(task FT)_ `menu:ftX11bRemove`
-- [ ] Menu from ftX11Ctx(): Send from · After the fader · Before the fader _(task FT-X11)_ `menu:ftX11Ctx`
+- [x] Menu from ftX11Ctx(): Send from · After the fader · Before the fader _(task FT-X11)_ `menu:ftX11Ctx`
 - [ ] Menu from fxMenu(): Copy device · Paste after this · Duplicate · Delete · Devices · · Paste device · Add effect · Add effect… _(task MMF)_ `menu:fxMenu`
 - [ ] Menu from hczOutMenu(): Output of · Master · Put in a new group · Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczOutMenu`
 - [ ] Menu from hczSendMenu(): Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczSendMenu`
@@ -471,47 +471,47 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from mxsPop(): Loudness target _(task QA)_ `menu:mxsPop`
 - [ ] Menu from mxTailBtn(): Duck under _(task SND)_ `menu:mxTailBtn`
 - [ ] Menu from mxTailToggle(): No track called Kick: which track is th… · Duck under _(task SND)_ `menu:mxTailToggle`
-- [ ] Menu from openMixer(): Each strip shows · Colours and options _(task MDG)_ `menu:openMixer`
+- [x] Menu from openMixer(): Each strip shows · Colours and options _(task MDG)_ `menu:openMixer`
 - [ ] Menu from re(): Microphone · Default input · Channel · Input 1 (left) · Input 2 (right) · Both, mixed · Names appear after the first time Live… _(task PW)_ `menu:re`
 - [ ] Menu from sub(): Centre this channel · Stereo field behind pan · Fader and meter design (every channel) _(task S2)_ `menu:sub`
 - [ ] Menu from w9VwLabel(): Centre this channel · Stereo field behind pan · Fader and meter design (every channel) _(task S2)_ `menu:w9VwLabel`
 ### Mixer
 
-- [ ] Add-effect tile grid (pins, VST3, built-in) with a solid menu floor _(mixer-add-effect-grid.md)_ `behaviour:mixer-add-effect-grid-md-add-effect-tile-grid-pins-vst3-built`
+- [x] Add-effect tile grid (pins, VST3, built-in) with a solid menu floor _(mixer-add-effect-grid.md)_ `behaviour:mixer-add-effect-grid-md-add-effect-tile-grid-pins-vst3-built`
 - [ ] Clipping map window (Where it clipped) _(clipping-map.md)_ `behaviour:clipping-map-md-clipping-map-window-where-it-clipped`
-- [ ] Fewer visible strips update while playing (sleep rules) _(mixer-sleep-mxf.md)_ `behaviour:mixer-sleep-mxf-md-fewer-visible-strips-update-while-playin`
-- [ ] Level meters view: wells scroll with the strips _(mixer-wells-scroll-mlw.md)_ `behaviour:mixer-wells-scroll-mlw-md-level-meters-view-wells-scroll-with-the`
+- [x] Fewer visible strips update while playing (sleep rules) _(mixer-sleep-mxf.md)_ `behaviour:mixer-sleep-mxf-md-fewer-visible-strips-update-while-playin`
+- [x] Level meters view: wells scroll with the strips _(mixer-wells-scroll-mlw.md)_ `behaviour:mixer-wells-scroll-mlw-md-level-meters-view-wells-scroll-with-the`
 - [ ] Master picture grows by packing rows under the fader; picture sizes and stereo rows fit _(master-picture-big-mbg.md)_ `behaviour:master-picture-big-mbg-md-master-picture-grows-by-packing-rows-und`
-- [ ] Master stays pinned in view _(mixer-pin-drag-mpf.md)_ `behaviour:mixer-pin-drag-mpf-md-master-stays-pinned-in-view`
+- [x] Master stays pinned in view _(mixer-pin-drag-mpf.md)_ `behaviour:mixer-pin-drag-mpf-md-master-stays-pinned-in-view`
 - [ ] Mixer button screen with level bars and level-driven light _(mixer-button-screen.md)_ `behaviour:mixer-button-screen-md-mixer-button-screen-with-level-bars-and`
-- [ ] Mixer opens fast (Ilja's 7 speed-ups) _(mixer-open-mxo.md)_ `behaviour:mixer-open-mxo-md-mixer-opens-fast-ilja-s-7-speed-ups`
-- [ ] Mixer settings pop-up (#mxsPop) _(mixer-settings-popup.md)_ `behaviour:mixer-settings-popup-md-mixer-settings-pop-up-mxspop`
-- [ ] Mixer slot short names from one table; Sample Delay device replaced the nudge row _(mixer-short-names-sample-delay.md)_ `behaviour:mixer-short-names-sample-delay-md-mixer-slot-short-names-from-one-table-s`
+- [x] Mixer opens fast (Ilja's 7 speed-ups) _(mixer-open-mxo.md)_ `behaviour:mixer-open-mxo-md-mixer-opens-fast-ilja-s-7-speed-ups`
+- [x] Mixer settings pop-up (#mxsPop) _(mixer-settings-popup.md)_ `behaviour:mixer-settings-popup-md-mixer-settings-pop-up-mxspop`
+- [x] Mixer slot short names from one table; Sample Delay device replaced the nudge row _(mixer-short-names-sample-delay.md)_ `behaviour:mixer-short-names-sample-delay-md-mixer-slot-short-names-from-one-table-s`
 - [ ] Mixer tab: DAC volume stub hidden, tab narrower than Master _(mixer-tab-volume-hidden.md)_ `behaviour:mixer-tab-volume-hidden-md-mixer-tab-dac-volume-stub-hidden-tab-n`
 - [ ] Mixer window stacks above the browser drawer / Cards _(mixer-over-browser.md)_ `behaviour:mixer-over-browser-md-mixer-window-stacks-above-the-browser-dr`
 - [ ] Output menu size, no value box, sends off on open, cable tab _(mixer-layout-mxz.md)_ `behaviour:mixer-layout-mxz-md-output-menu-size-no-value-box-sends-of`
-- [ ] Strip icons, group folder tab and bridge _(mixer-top-designs.md)_ `behaviour:mixer-top-designs-md-strip-icons-group-folder-tab-and-bridge`
-- [ ] Strip widths and the strip edge grip; window auto-width _(mixer-channel-width-mcw.md)_ `behaviour:mixer-channel-width-mcw-md-strip-widths-and-the-strip-edge-grip-wi`
+- [x] Strip icons, group folder tab and bridge _(mixer-top-designs.md)_ `behaviour:mixer-top-designs-md-strip-icons-group-folder-tab-and-bridge`
+- [x] Strip widths and the strip edge grip; window auto-width _(mixer-channel-width-mcw.md)_ `behaviour:mixer-channel-width-mcw-md-strip-widths-and-the-strip-edge-grip-wi`
 ### Settings
 
 - [ ] Settings › Mixer › Mixer: Cables (switch) _(Settings window (#set))_ `setting:Mixer/Cables`
 - [ ] Settings › Mixer › Mixer: Channel number (switch) _(Settings window (#set))_ `setting:Mixer/Channel number`
 - [ ] Settings › Mixer › Mixer: dB scale (switch) _(Settings window (#set))_ `setting:Mixer/dB scale`
-- [ ] Settings › Mixer › Mixer: Effect slots (switch) _(Settings window (#set))_ `setting:Mixer/Effect slots`
+- [x] Settings › Mixer › Mixer: Effect slots (switch) _(Settings window (#set))_ `setting:Mixer/Effect slots`
 - [ ] Settings › Mixer › Mixer: Fader height (slider) _(Settings window (#set))_ `setting:Mixer/Fader height`
 - [ ] Settings › Mixer › Mixer: Group colour band (switch) _(Settings window (#set))_ `setting:Mixer/Group colour band`
 - [ ] Settings › Mixer › Mixer: Highest peak (switch) _(Settings window (#set))_ `setting:Mixer/Highest peak`
-- [ ] Settings › Mixer › Mixer: Keep the master in view (switch) _(Settings window (#set))_ `setting:Mixer/Keep the master in view`
+- [x] Settings › Mixer › Mixer: Keep the master in view (switch) _(Settings window (#set))_ `setting:Mixer/Keep the master in view`
 - [ ] Settings › Mixer › Mixer: Loudness and peak (switch) _(Settings window (#set))_ `setting:Mixer/Loudness and peak`
 - [ ] Settings › Mixer › Mixer: Loudness target (switch) _(Settings window (#set))_ `setting:Mixer/Loudness target`
 - [ ] Settings › Mixer › Mixer: Master strip width (slider) _(Settings window (#set))_ `setting:Mixer/Master strip width`
-- [ ] Settings › Mixer › Mixer: Mute, solo, record (switch) _(Settings window (#set))_ `setting:Mixer/Mute, solo, record`
-- [ ] Settings › Mixer › Mixer: Pan (switch) _(Settings window (#set))_ `setting:Mixer/Pan`
+- [x] Settings › Mixer › Mixer: Mute, solo, record (switch) _(Settings window (#set))_ `setting:Mixer/Mute, solo, record`
+- [x] Settings › Mixer › Mixer: Pan (switch) _(Settings window (#set))_ `setting:Mixer/Pan`
 - [ ] Settings › Mixer › Mixer: Pan control [Automatic / Slider / Half dial / Full dial] (choice) _(Settings window (#set))_ `setting:Mixer/Pan control`
 - [ ] Settings › Mixer › Mixer: Picture (switch) _(Settings window (#set))_ `setting:Mixer/Picture`
-- [ ] Settings › Mixer › Mixer: Sends (switch) _(Settings window (#set))_ `setting:Mixer/Sends`
+- [x] Settings › Mixer › Mixer: Sends (switch) _(Settings window (#set))_ `setting:Mixer/Sends`
 - [ ] Settings › Mixer › Mixer: Stereo correlation (switch) _(Settings window (#set))_ `setting:Mixer/Stereo correlation`
-- [ ] Settings › Mixer › Mixer: Strip width (slider) _(Settings window (#set))_ `setting:Mixer/Strip width`
+- [x] Settings › Mixer › Mixer: Strip width (slider) _(Settings window (#set))_ `setting:Mixer/Strip width`
 - [ ] Settings › Mixer › Mixer: True peak (switch) _(Settings window (#set))_ `setting:Mixer/True peak`
 - [ ] Settings › Mixer › Mixer: Volume number (switch) _(Settings window (#set))_ `setting:Mixer/Volume number`
 ### Windows and pop-ups
@@ -765,7 +765,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Note slide and pressure… _(commands registry (xtCommands))_ `command:note.expr`
 - [ ] Paste (also between projects) (key Mod+V) _(commands registry (xtCommands))_ `command:edit.paste`
 - [ ] Pitch tool: retune the notes of the selected audio clip right on the clip _(commands registry (xtCommands))_ `command:cpt.tool`
-- [ ] Quantize the selected clip (1/16) _(commands registry (xtCommands))_ `command:clip.quantize16`
+- [x] Quantize the selected clip (1/16) _(commands registry (xtCommands))_ `command:clip.quantize16`
 ### Commands: fx
 
 - [ ] Add a Proxima Centauri track (the alien spaceship synth) _(commands registry (xtCommands))_ `command:inst.acen.add`
@@ -795,7 +795,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Chord lane on the timeline (show / hide) _(commands registry (xtCommands))_ `command:view.chordLane`
 - [ ] Chord Match presets (browser drawer) _(commands registry (xtCommands))_ `command:browser.chords`
 - [ ] Keyboard piano on / off _(commands registry (xtCommands))_ `command:view.keyboard`
-- [ ] Open the selected clip in the piano roll _(commands registry (xtCommands))_ `command:view.pianoRoll`
+- [x] Open the selected clip in the piano roll _(commands registry (xtCommands))_ `command:view.pianoRoll`
 - [ ] Workshop: pick a control to hide, rename or move _(commands registry (xtCommands))_ `command:view.controlsPicker`
 ### Desktop shell
 
@@ -818,7 +818,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Bounces on the beat: Bounce and Bouncy Notes work out every bounce with a formula, so each ball lands exactly on the grid. _(AHF)_ `feature:bounces-on-the-beat`
 - [ ] Fractal: Pulse patterns from slow note lengths up to audio rate, without harsh aliasing. _(AHF)_ `feature:fractal`
 - [ ] Proxima Centauri: A spaceship cockpit that is also a synth, with its own panel and presets. _(AHF)_ `feature:proxima-centauri`
-- [ ] Scale lock and chords: Lock the keyboard piano to a scale and play whole chords from one key. _(AHF)_ `feature:scale-lock-and-chords`
+- [x] Scale lock and chords: Lock the keyboard piano to a scale and play whole chords from one key. _(AHF)_ `feature:scale-lock-and-chords`
 - [ ] Swap while playing: Change a preset, an instrument or an effect while the song plays, with no gap and no dropped note. _(AHF)_ `feature:swap-while-playing`
 ### MIDI
 
@@ -827,7 +827,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Chord Match: window, 80 presets, picker, Melody fit, next-chord hints _(chord-match-duo.md)_ `behaviour:chord-match-duo-md-chord-match-window-80-presets-picker`
 - [ ] Chord sets library (48 built-in, Safe scale, per-set key, copy on edit) _(chord-sets-library.md)_ `behaviour:chord-sets-library-md-chord-sets-library-48-built-in-safe-sc`
 - [ ] Chords on the Push pads: panel Chords tab, split rows, sets/pins _(chord-memory.md)_ `behaviour:chord-memory-md-chords-on-the-push-pads-panel-chords-ta`
-- [ ] Keyboard piano scale lock and chords _(keyboard-piano-scale.md)_ `behaviour:keyboard-piano-scale-md-keyboard-piano-scale-lock-and-chords`
+- [x] Keyboard piano scale lock and chords _(keyboard-piano-scale.md)_ `behaviour:keyboard-piano-scale-md-keyboard-piano-scale-lock-and-chords`
 ### Menus
 
 - [ ] Menu from ck(): Capture · Capture MIDI now · Open the capture panel · A phrase ends after a silence of · Look back at most · Quantize the capture · Place it · Where I played it (when the song was ru… · At the playhead · Sound buffer keeps · Forget the notes played so far _(task PR3)_ `menu:ck`
@@ -835,7 +835,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from clnPick(): Chords of the key ( · Root · Kind · From the chord set “ · Length · Duplicate after it · Split in half · Chord window… · Delete chord · Chord lane · Add a chord here · Fill a progression · Fill from the chord set “ · New track that follows _(task GNM)_ `menu:clnPick`
 - [ ] Menu from cptAct(): Reset pitch · Reset timing · Clear drawn pitch · Key: · Scale: · Follow the piano roll\'s key · Pitch on the clip _(task CPT)_ `menu:cptAct`
 - [ ] Menu from dvMenu(): When the rail is closed · Hover reveal · On the picture _(task LT)_ `menu:dvMenu`
-- [ ] Menu from ed(): Quantize · Quantize settings… · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half · Double _(task PRV)_ `menu:ed`
+- [x] Menu from ed(): Quantize · Quantize settings… · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half · Double _(task PRV)_ `menu:ed`
 - [ ] Menu from envN(): Automation · · Add automation lane… · Show lanes · In use · Last open · No empty · None · This track · Read · Record · Clip write · Automation editor… · Record mode (all tracks) · Glide back after Touch _(task ARX)_ `menu:envN`
 - [ ] Menu from ftF33PreMenu(): Save this rack as a preset… · Load into this rack · Delete a saved rack · No saved racks yet · Add a saved rack to _(task FT)_ `menu:ftF33PreMenu`
 - [ ] Menu from ftF8SlotMenu(): Edit notes · Place in the song at the playhead · Duplicate into the next scene · Rename… · Replace with the selected arrangement c… · Delete · Empty slot · New MIDI clip · Copy the selected arrangement clip here · Duplicate · Move left · Move right · Delete scene _(task FT)_ `menu:ftF8SlotMenu`
@@ -846,9 +846,9 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from kn(): Ducker presets _(task MX-4)_ `menu:kn`
 - [ ] Menu from modWire(): Add a modulator _(task PRV)_ `menu:modWire`
 - [ ] Menu from ovnLog(): Recent notifications · Nothing yet _(task PR3)_ `menu:ovnLog`
-- [ ] Menu from pqzMenu(): Piano roll · Quantize settings… · Quantize · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half _(task PRV)_ `menu:pqzMenu`
+- [x] Menu from pqzMenu(): Piano roll · Quantize settings… · Quantize · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half _(task PRV)_ `menu:pqzMenu`
 - [ ] Menu from prSelState(): Ghost notes · Show ghost notes · Colour · Tracks · No other instrument tracks _(task PQZ)_ `menu:prSelState`
-- [ ] Menu from prtMenu(): Slice · Grid for cuts · After cutting, select · Alt while cutting switches Precise / gr… · Draw · new note length · Velocity · Paint · step · Erase · Mute · Select · Select all · Invert selection · Hand · drag direction · Show the whole clip _(task PRT)_ `menu:prtMenu`
+- [x] Menu from prtMenu(): Slice · Grid for cuts · After cutting, select · Alt while cutting switches Precise / gr… · Draw · new note length · Velocity · Paint · step · Erase · Mute · Select · Select all · Invert selection · Hand · drag direction · Show the whole clip _(task PRT)_ `menu:prtMenu`
 - [ ] Menu from syncSigUI(): Tempo change · · Set the tempo… · Jump to the next tempo · Glide to the next tempo · Delete this tempo change · Delete this time signature change · Add a tempo change here · Hide the tempo lane _(task CLN)_ `menu:syncSigUI`
 - [ ] Menu from tlModeMenu(): Automation record mode · Write · Touch · Latch · Glide back after Touch _(task TLA)_ `menu:tlModeMenu`
 - [ ] Menu from withSplash(): New project… · Open project… · Demo: Fractals remake · Cancel · Everything, with clips · Tracks, devices and mixer _(task TGF)_ `menu:withSplash`
@@ -856,14 +856,14 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from wzBarAct(): Snap while dragging a marker · Also snap to hits on other tracks · Hold ⌘ or Alt while dragging: no snap · Quantize: pull the hits onto the grid · Halfway (keeps some feel) _(task WFX)_ `menu:wzBarAct`
 ### Piano roll
 
-- [ ] Compact Quantize window: timing screen, slots, names _(quantize-window.md)_ `behaviour:quantize-window-md-compact-quantize-window-timing-screen`
+- [x] Compact Quantize window: timing screen, slots, names _(quantize-window.md)_ `behaviour:quantize-window-md-compact-quantize-window-timing-screen`
 - [ ] Edit MIDI inside the zoomed clip; a repeat chain edits one repeat and mirrors _(piano-roll-in-clip.md)_ `behaviour:piano-roll-in-clip-md-edit-midi-inside-the-zoomed-clip-a-repe`
-- [ ] Flat notes, grid picks, out-of-scale marker, selection light _(piano-roll-flat-notes.md)_ `behaviour:piano-roll-flat-notes-md-flat-notes-grid-picks-out-of-scale-mar`
+- [x] Flat notes, grid picks, out-of-scale marker, selection light _(piano-roll-flat-notes.md)_ `behaviour:piano-roll-flat-notes-md-flat-notes-grid-picks-out-of-scale-mar`
 - [ ] Live Quantize/Feel window (floating, fixed 440x320) _(quantize-live-window.md)_ `behaviour:quantize-live-window-md-live-quantize-feel-window-floating-fix`
 - [ ] Note glide / pressure drawn and dragged _(piano-roll-glide-look.md)_ `behaviour:piano-roll-glide-look-md-note-glide-pressure-drawn-and-dragged`
 - [ ] Quantize panel, pocket view, nudge, record quantize, right-drag box select _(piano-roll-quantize.md)_ `behaviour:piano-roll-quantize-md-quantize-panel-pocket-view-nudge-reco`
 - [ ] Quantize/Feel light trim, drop-downs, Keep strum _(piano-roll-light-trim.md)_ `behaviour:piano-roll-light-trim-md-quantize-feel-light-trim-drop-downs-ke`
-- [ ] Tools with their own right-click menus; precise Slice _(piano-roll-tool-menus.md)_ `behaviour:piano-roll-tool-menus-md-tools-with-their-own-right-click-menus`
+- [x] Tools with their own right-click menus; precise Slice _(piano-roll-tool-menus.md)_ `behaviour:piano-roll-tool-menus-md-tools-with-their-own-right-click-menus`
 - [ ] Top bar in six lit groups, new icons, note sound switch _(piano-roll-top-bar.md)_ `behaviour:piano-roll-top-bar-md-top-bar-in-six-lit-groups-new-icons-no`
 - [ ] Velocity view menu, quiet quantize ghost, wave ghost _(piano-roll-velocity-views.md)_ `behaviour:piano-roll-velocity-views-md-velocity-view-menu-quiet-quantize-ghost`
 ### Shell services (ipc)

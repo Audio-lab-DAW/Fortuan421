@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "arrange/arrange.h"
+#include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
 
 #include <algorithm>
@@ -12,6 +13,7 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkPictureRecorder.h"
 #include "include/core/SkRRect.h"
+#include "mixer/mixer.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -92,6 +94,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
     openMenu(*window(), items, {r.left(), r.bottom() + 2});
   });
   fLatBtn->tip = "For playing live: draws the arrangement simply; meters are never slowed";
+  fMixerBtn = bar->add<Button>("Mixer", [this] { toggleMixer(); });
+  fMixerBtn->tip = "Show / hide the Mixer (X)";
   bar->add<View>()->grow();
   fStatus = bar->add<Label>("", 1, Label::Mut);
   fStatus->width(150);
@@ -123,11 +127,24 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fClipsV->setHidden(true);
   fLive = body->add<LiveView>(this);
   fLive->setHidden(true);
+  fPiano = add<PianoRoll>(this);
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   char d[64];
   std::snprintf(d, sizeof d, "fortuan-native-%d", (int)std::chrono::steady_clock::now().time_since_epoch().count() % 100000);
   fWorkDir = (std::filesystem::temp_directory_path() / d).string();
   fStatus->setText("Sound: " + fEngine->name());
+  fMixer = add<MixerPanel>(this);  // last child: floats over the body
+  fMixer->setHidden(true);
+}
+
+void ArrangeScreen::toggleMixer() {
+  fMixer->open(fMixer->hidden());
+  fMixerBtn->setOn(!fMixer->hidden());
+}
+
+void ArrangeScreen::soundChanged(bool reload) {
+  fHeaders->invalidate();
+  if (reload) reloadEngine();
 }
 
 ArrangeScreen::~ArrangeScreen() {
@@ -183,9 +200,17 @@ bool ArrangeScreen::open(const std::string& path, std::string& err) {
   return openSong(std::move(s));
 }
 
+bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
+  if (!fPiano->openClip(clipId)) return false;
+  int ti, ci;
+  if (fSong->findClip(clipId, ti, ci)) { selTrack = ti; if (!sel.count(clipId)) select({clipId}, false); }
+  return true;
+}
+
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (!s) return false;
   if (playing()) fEngine->stop();
+  if (fPiano && !fPiano->clipId.empty()) fPiano->close();
   fSong = std::move(s);
   fLaunch.bind(fSong.get(), fEngine.get());
   fLaunch.needTransport = [this] { if (!playing()) play(fCursor); };
@@ -203,6 +228,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fLoopBtn->setOn(fSong->loopOn);
   updateRows();
   songChanged(true);
+  fMixer->songChanged();
   return true;
 }
 
@@ -213,6 +239,7 @@ void ArrangeScreen::songChanged(bool reload) {
   fDock->dataChanged();
   if (fSong && fSong->ses.anyDock() && !fDockOn && fMode == Mode::Arrangement) setDock(true);
   fLive->pads()->invalidate();
+  if (fPiano) fPiano->songChanged();
   refreshButtons();
   if (reload) reloadEngine();
   viewChanged();
@@ -251,6 +278,7 @@ void ArrangeScreen::viewChanged() {
   fOverview->invalidate();
   fHeaders->placeMeters();
   if (fDockOn) fDock->invalidate();
+  if (fPiano) fPiano->syncFromArrange();
 }
 
 void ArrangeScreen::scrollBy(double beats, float dy) {
@@ -312,6 +340,7 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
   fTimeline->invalidate();
   fHeaders->invalidate();
   refreshButtons();
+  if (!fMixer->hidden()) fMixer->valuesChanged();
   reloadEngine();
 }
 
@@ -326,6 +355,7 @@ bool ArrangeScreen::tick(double now) {
     fTimeline->playheadTo(b);
     fRuler->playheadTo(b);
     fOverview->playheadTo(b);
+    fPiano->playheadTo(b);
     fClock->set(b, fSong->bpm);
     fLaunch.transport = pl;
     fLaunch.update(b);
@@ -353,16 +383,18 @@ bool ArrangeScreen::tick(double now) {
     if (fEngine->meters(m)) {
       for (auto& e : fMeters) e = {};
       for (auto& [id, v] : m) { auto it = fTrackIndex.find(id); if (it != fTrackIndex.end()) fMeters[it->second] = v; }
+      if (!fMixer->hidden()) fMixer->metersIn(m);
       changed = true;
     } else if (!pl) {  // fall to zero after a stop
       for (auto& e : fMeters) { if (e.l > 0 || e.r > 0) changed = true; e.l *= 0.6f; e.r *= 0.6f; if (e.l < 0.002f) e.l = 0; if (e.r < 0.002f) e.r = 0; }
     }
+    if (!pl && !fMixer->hidden() && fMixer->metersIdle()) fMixerTail = true; else if (!pl) fMixerTail = false;
     if (changed) { ++stats.meterUpdates; fHeaders->metersChanged(old); }
   }
   fWasPlaying = pl;
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
-  if (pl || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0) return true;
+  if (pl || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
 }
@@ -392,9 +424,14 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Backspace: deleteSelection(); return true;
     case Key::Escape: setTool(Tool::Pointer); select({}, false); return true;
     case Key::C: setTool(tool == Tool::Scissors ? Tool::Pointer : Tool::Scissors); return true;
+    case Key::P:  // the selected MIDI clip in the piano roll (again: close it)
+      if (fPiano->isOpen() && (sel.empty() || sel.count(fPiano->clipId))) { fPiano->close(); return true; }
+      for (const std::string& id : sel) if (openPianoRoll(id)) return true;
+      return false;
     case Key::Space: togglePlay(); return true;
     case Key::Home: locate(0); return true;
     case Key::L: toggleLoop(); return true;
+    case Key::X: toggleMixer(); return true;
     case Key::Left:
     case Key::Right:
     case Key::Up:

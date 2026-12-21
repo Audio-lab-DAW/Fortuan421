@@ -87,7 +87,7 @@ enum class Command : uint16_t {
   None = 0, About, OpenFile, Copy, Paste, ToggleHud, ToggleAnimation, MoreShapes, FewerShapes, FullScreen, Minimize, Quit,
   Cut, SelectAll, ShowGallery, ShowShapes, NextTheme, ZoomIn, ZoomOut, ZoomReset,
   Settings, Palette, StartScreen, TimeMachine, Performance, CheckUpdates, ShowArrangement,
-  Undo, Redo, Save, Duplicate, Delete, SplitAtPlayhead, Glue
+  Undo, Redo, Save, Duplicate, Delete, SplitAtPlayhead, Glue, Benchmark, BenchmarkTrace
 };
 
 struct MenuItem {
@@ -126,6 +126,9 @@ class Host {
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}
+  // task NUI13: a window point (points, top-left) as the plug-in panels place themselves: on the Mac points with a top-left
+  // origin on the main screen, on Windows physical screen pixels. False where there is no screen (headless, browser).
+  virtual bool screenPoint(float x, float y, double& sx, double& sy) { return false; }
 };
 
 }  // namespace fn

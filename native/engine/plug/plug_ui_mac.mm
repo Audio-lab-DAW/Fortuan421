@@ -268,6 +268,15 @@ void plugUiSync(const std::function<void()>& f) {
 
 bool plugUiWindows() { return gLoop.load(); }
 
+// task NUI13: Fortuan Native runs [NSApp run] itself; its main thread is the plug-ins' UI thread (no key monitor: the
+// app's own key handling stays as it is; no activation policy change: the app keeps its Dock icon)
+void plugUiAttach() {
+    if (gLoop.load() || ![NSThread isMainThread]) return;
+    const char* no = getenv("AL_ENGINE_NO_UI");
+    if (no && *no && *no != '0') return;
+    gLoop = true;
+}
+
 bool plugUiOpen(const std::string& key, const std::string& title, std::shared_ptr<PluginInstance> p, std::function<void()> onClosed,
                 int& w, int& h, std::string& err, bool inApp) {
     if (!gLoop.load()) { err = "the engine runs without windows (AL_ENGINE_NO_UI)"; return false; }

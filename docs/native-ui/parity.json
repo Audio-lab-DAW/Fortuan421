@@ -3278,7 +3278,7 @@
    "text": "Mixer window (key Shift+M)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:arr.phrases",
@@ -3418,7 +3418,7 @@
    "text": "Menu from ftX11Ctx(): Send from · After the fader · Before the fader",
    "ref": "task FT-X11",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:fxMenu",
@@ -3508,7 +3508,7 @@
    "text": "Menu from openMixer(): Each strip shows · Colours and options",
    "ref": "task MDG",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:re",
@@ -3548,7 +3548,7 @@
    "text": "Add-effect tile grid (pins, VST3, built-in) with a solid menu floor",
    "ref": "mixer-add-effect-grid.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:clipping-map-md-clipping-map-window-where-it-clipped",
@@ -3568,7 +3568,7 @@
    "text": "Fewer visible strips update while playing (sleep rules)",
    "ref": "mixer-sleep-mxf.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:mixer-wells-scroll-mlw-md-level-meters-view-wells-scroll-with-the",
@@ -3578,7 +3578,7 @@
    "text": "Level meters view: wells scroll with the strips",
    "ref": "mixer-wells-scroll-mlw.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:master-picture-big-mbg-md-master-picture-grows-by-packing-rows-und",
@@ -3598,7 +3598,7 @@
    "text": "Master stays pinned in view",
    "ref": "mixer-pin-drag-mpf.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:mixer-button-screen-md-mixer-button-screen-with-level-bars-and",
@@ -3618,7 +3618,7 @@
    "text": "Mixer opens fast (Ilja's 7 speed-ups)",
    "ref": "mixer-open-mxo.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:mixer-settings-popup-md-mixer-settings-pop-up-mxspop",
@@ -3628,7 +3628,7 @@
    "text": "Mixer settings pop-up (#mxsPop)",
    "ref": "mixer-settings-popup.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:mixer-short-names-sample-delay-md-mixer-slot-short-names-from-one-table-s",
@@ -3638,7 +3638,7 @@
    "text": "Mixer slot short names from one table; Sample Delay device replaced the nudge row",
    "ref": "mixer-short-names-sample-delay.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:mixer-tab-volume-hidden-md-mixer-tab-dac-volume-stub-hidden-tab-n",
@@ -3678,7 +3678,7 @@
    "text": "Strip icons, group folder tab and bridge",
    "ref": "mixer-top-designs.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:mixer-channel-width-mcw-md-strip-widths-and-the-strip-edge-grip-wi",
@@ -3688,7 +3688,7 @@
    "text": "Strip widths and the strip edge grip; window auto-width",
    "ref": "mixer-channel-width-mcw.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Cables",
@@ -3728,7 +3728,7 @@
    "text": "Settings › Mixer › Mixer: Effect slots (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Fader height",
@@ -3768,7 +3768,7 @@
    "text": "Settings › Mixer › Mixer: Keep the master in view (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Loudness and peak",
@@ -3808,7 +3808,7 @@
    "text": "Settings › Mixer › Mixer: Mute, solo, record (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Pan",
@@ -3818,7 +3818,7 @@
    "text": "Settings › Mixer › Mixer: Pan (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Pan control",
@@ -3848,7 +3848,7 @@
    "text": "Settings › Mixer › Mixer: Sends (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Stereo correlation",
@@ -3868,7 +3868,7 @@
    "text": "Settings › Mixer › Mixer: Strip width (slider)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/True peak",
@@ -6088,7 +6088,7 @@
    "text": "Quantize the selected clip (1/16)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:inst.acen.add",
@@ -6308,7 +6308,7 @@
    "text": "Open the selected clip in the piano roll",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.controlsPicker",
@@ -6498,7 +6498,7 @@
    "text": "Scale lock and chords: Lock the keyboard piano to a scale and play whole chords from one key.",
    "ref": "AHF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:swap-while-playing",
@@ -6568,7 +6568,7 @@
    "text": "Keyboard piano scale lock and chords",
    "ref": "keyboard-piano-scale.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:ck",
@@ -6628,7 +6628,7 @@
    "text": "Menu from ed(): Quantize · Quantize settings… · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half · Double",
    "ref": "task PRV",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:envN",
@@ -6738,7 +6738,7 @@
    "text": "Menu from pqzMenu(): Piano roll · Quantize settings… · Quantize · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half",
    "ref": "task PRV",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:prSelState",
@@ -6758,7 +6758,7 @@
    "text": "Menu from prtMenu(): Slice · Grid for cuts · After cutting, select · Alt while cutting switches Precise / gr… · Draw · new note length · Velocity · Paint · step · Erase · Mute · Select · Select all · Invert selection · Hand · drag direction · Show the whole clip",
    "ref": "task PRT",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:syncSigUI",
@@ -6818,7 +6818,7 @@
    "text": "Compact Quantize window: timing screen, slots, names",
    "ref": "quantize-window.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:piano-roll-in-clip-md-edit-midi-inside-the-zoomed-clip-a-repe",
@@ -6838,7 +6838,7 @@
    "text": "Flat notes, grid picks, out-of-scale marker, selection light",
    "ref": "piano-roll-flat-notes.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:quantize-live-window-md-live-quantize-feel-window-floating-fix",
@@ -6888,7 +6888,7 @@
    "text": "Tools with their own right-click menus; precise Slice",
    "ref": "piano-roll-tool-menus.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:piano-roll-top-bar-md-top-bar-in-six-lit-groups-new-icons-no",
