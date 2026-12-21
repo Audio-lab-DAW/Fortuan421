@@ -111,8 +111,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   View* left = body->add<View>();
   fLeftV = left;
   left->width(214);
-  View* corner = left->add<Box>(Box::Panel2);
-  corner->height(38);
+  left->add<ArrCorner>(this);  // task WLP2: auto zoom + collapse
   fChordSpacer = left->add<Box>(Box::Panel2);  // beside the chord lane row (stage 10b)
   fChordSpacer->height(22);
   fChordSpacer->setHidden(true);
@@ -167,8 +166,15 @@ ArrangeScreen::~ArrangeScreen() {
 float ArrangeScreen::rowHeight(int t) const {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return fV.rowH;
   if (fSong->tracks[t].hidden) return 0;
-  const float h = fSong->tracks[t].bus ? fV.groupH : fV.rowH;
-  return autoZoom && t == selTrack ? std::max(h, std::min(220.f, h * 2.6f)) : h;
+  const float h = collapsed ? 24.f : fSong->tracks[t].bus ? fV.groupH : fV.rowH;  // task WLP2: collapse = thin rows
+  if (autoZoom && t == selTrack) return collapsed ? fV.rowH : std::max(h, std::min(220.f, h * 2.6f));
+  return h;
+}
+void ArrangeScreen::setCollapsed(bool on) {
+  if (collapsed == on) return;
+  collapsed = on;
+  updateRows();
+  viewChanged();
 }
 void ArrangeScreen::setAutoZoom(bool on) {
   if (autoZoom == on) return;
@@ -428,8 +434,8 @@ bool ArrangeScreen::tick(double now) {
             uint8_t q = (uint8_t)std::clamp(masterLv * 255.f, 0.f, 255.f);
             if (q > masterMap[cell]) {
               masterMap[cell] = q;
-              float my = masterTop() - fV.y0, mx = float((cell - fV.x0) * fV.ppb);
-              fTimeline->invalidate(SkRect::MakeXYWH(mx - 1, my, float(fV.ppb) + 2, fV.masterH));
+              float my = masterTop() - fV.y0 + 30, mx = float((cell - fV.x0) * fV.ppb);
+              fTimeline->invalidate(SkRect::MakeXYWH(mx - 1, my, float(fV.ppb) + 2, fV.masterH - 30));
             }
           }
         }
@@ -658,7 +664,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   }
   // task WLP2: the Master lane: the loudness map (one bar per beat from the master's peaks while the song played)
   {
-    float my = fS->masterTop() - v.y0, mh = v.masterH;
+    float my = fS->masterTop() - v.y0 + 30, mh = v.masterH - 30;  // under the add-track row
     if (my < clip.bottom() && my + mh > clip.top()) {
       c->drawRect(SkRect::MakeLTRB(clip.left(), my, clip.right(), my + mh), fillP(0xff141618));
       const auto& mm = fS->masterMap;
@@ -748,9 +754,12 @@ SkRect ArrHeaders::iconRect(int t) const {
   return SkRect::MakeXYWH(contentX(t), y + 5, 34, 38);
 }
 SkRect ArrHeaders::masterRect(int which) const {
-  float y = fS->masterTop() - fS->fV.y0, w = bounds().width(), h = fS->fV.masterH;
+  float y0 = fS->masterTop() - fS->fV.y0, w = bounds().width(), y = y0 + 30, h = fS->fV.masterH - 30;
   switch (which) {
     case 0: return SkRect::MakeXYWH(0, y, w, h);
+    case 5: return SkRect::MakeXYWH(0, y0, w, 30);
+    case 6: return SkRect::MakeXYWH(26, y0 + 7, 62, 17);
+    case 7: return SkRect::MakeXYWH(94, y0 + 7, 86, 17);
     case 1: return SkRect::MakeLTRB(26, y + 22, w - 22, y + 36);
     default: { static const float bx[3] = {26, 78, 132}, bw[3] = {48, 50, 56}; return SkRect::MakeXYWH(bx[which - 2], y + 41, bw[which - 2], 16); }
   }

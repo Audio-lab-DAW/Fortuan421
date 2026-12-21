@@ -1221,6 +1221,17 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
         for (int q = 1; q < 4; ++q) c->drawLine(k.left() + q * 3.f, k.top(), k.left() + q * 3.f, k.bottom(), kp);
       }
     }
+    if (h < 40) {  // task WLP2: collapsed rows: colour column, name, M S
+      SkRect mb0 = buttonRect((int)i, 0);
+      c->save();
+      c->clipRect(SkRect::MakeLTRB(ind + 22, y, mb0.left() - 3, y + h));
+      textAt(c, x, t.name, ind + 24, y + h / 2 + 4.5f, 12, t.mute ? th.dis : 0xfff1f2f5, false, true);
+      c->restore();
+      hdrButton(c, x, buttonRect((int)i, 0), "M", t.mute, 0xffe0a03b, 0xff101114);
+      hdrButton(c, x, buttonRect((int)i, 1), "S", t.solo, 0xff3b78e0, 0xffffffff);
+      c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(0xff0f1012));
+      continue;
+    }
     // the picture box
     SkRect ib = iconRect((int)i);
     {
@@ -1348,6 +1359,19 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       c->drawLine(0, std::floor(ly + lh) - 0.5f, w, std::floor(ly + lh) - 0.5f, lineP(0xff0f1012));
     }
   }
+  // task WLP2: the add-track row over the Master (the web's + Audio / + Instrument)
+  {
+    SkRect ar = masterRect(5);
+    if (ar.top() < clip.bottom() && ar.bottom() > clip.top()) {
+      c->drawRect(ar, fillP(0xff16181b));
+      for (int b = 6; b <= 7; ++b) {
+        SkRect r = masterRect(b);
+        hdrButton(c, x, r, "", false, 0, 0);
+        const char* l = b == 6 ? "+  Audio" : "+  Instrument";
+        textAt(c, x, l, r.centerX() - textW(x, l, 10.5f) / 2, r.centerY() + 3.8f, 10.5f, 0xffc9ccd3, false, true);
+      }
+    }
+  }
   // task WLP2: the Master row (the web's .mhdr): speaker column, MASTER and its level, the master gain box, FX / Mixer / Map
   {
     SkRect mr = masterRect(0);
@@ -1430,6 +1454,13 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     fMoved = false;
     fDragTrack = -1;
     int lane = -1;
+    if (masterRect(5).contains(p.x(), p.y())) {  // task WLP2: + Audio / + Instrument
+      if (fS->onCommand) {
+        if (masterRect(6).makeOutset(1, 1).contains(p.x(), p.y())) fS->onCommand("track.newAudio");
+        else if (masterRect(7).makeOutset(1, 1).contains(p.x(), p.y())) fS->onCommand("track.newInstrument");
+      }
+      return true;
+    }
     if (masterRect(0).contains(p.x(), p.y())) {  // task WLP2: the Master row
       SkRect wr = winRect();
       if (masterRect(1).contains(p.x(), p.y())) {
@@ -1471,7 +1502,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     if (e.button == 1) { fS->trackMenu(ti, at); return true; }
     for (int b = 0; b < 2; ++b)
       if (buttonRect(ti, b).makeOutset(1, 1).contains(p.x(), p.y())) { fS->toggleTrack(ti, b == 0 ? "mute" : "solo"); return true; }
-    {  // task WLP2: record arm, e (devices), R (read automation), automation (volume lane), lanes (the lane list)
+    if (fS->rowHeight(ti) >= 40) {  // task WLP2: record arm, e (devices), R (read automation), automation (volume lane), lanes
       const song::Track& T = S->tracks[ti];
       const bool grp = T.group || T.bus;
       if (buttonRect(ti, 2).makeOutset(1, 1).contains(p.x(), p.y())) {
@@ -1520,7 +1551,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       if (S->setFold(ti, !S->tracks[ti].fold)) fS->edited(false);
       return true;
     }
-    if (!S->tracks[ti].bus && panRect(ti).contains(p.x(), p.y())) {  // the pan arc: drag up/right = right (a knob: Touch/Latch record it)
+    if (!S->tracks[ti].bus && fS->rowHeight(ti) >= 40 && panRect(ti).contains(p.x(), p.y())) {  // the pan arc: drag up/right = right (a knob: Touch/Latch record it)
       fPanTrack = ti;
       fP0 = p;
       fPanV0 = e.clicks >= 2 ? 0.5 : (S->tracks[ti].pan + 1) / 2;
@@ -1787,4 +1818,34 @@ void ArrangeScreen::prepareWarps() {
     }
 }
 
+}  // namespace fn::ui
+
+// ============================================================================================ corner (task WLP2)
+namespace fn::ui {
+
+void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
+  c->drawRect(bounds(), fillP(0xff16181b));
+  c->drawLine(0, bounds().height() - 0.5f, bounds().width(), bounds().height() - 0.5f, lineP(0xff0f1012));
+  for (int b = 0; b < 2; ++b) {
+    SkRect r = button(b);
+    bool on = b == 0 ? fS->autoZoom : fS->collapsed;
+    hdrButton(c, x, r, "", on, 0xff3b6fd8, 0xffffffff);
+    SkPaint ip = lineP(0xffe6e8ec, 1.3f);
+    ip.setAntiAlias(true);
+    const float l = r.left() + 7, rr2 = r.right() - 7;
+    if (b == 0) {  // one tall row among thin ones
+      c->drawRoundRect(SkRect::MakeLTRB(l, r.top() + 4, rr2, r.top() + 11), 1.5f, 1.5f, ip);
+      c->drawLine(l, r.top() + 14, rr2, r.top() + 14, ip);
+    } else {  // thin strips
+      for (int q = 0; q < 3; ++q) c->drawLine(l, r.top() + 5.5f + q * 4, rr2, r.top() + 5.5f + q * 4, ip);
+    }
+  }
+}
+
+bool ArrCorner::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind != PointerEvent::Down || e.button != 0) return e.kind == PointerEvent::Down;
+  if (button(0).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setAutoZoom(!fS->autoZoom); fS->viewChanged(); invalidate(); }
+  else if (button(1).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setCollapsed(!fS->collapsed); invalidate(); }
+  return true;
+}
 }  // namespace fn::ui

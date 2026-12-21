@@ -257,6 +257,22 @@ int main(int argc, char** argv) {
     settle(0.2);
     check(S->tracks[2].vol < v0 - 0.05, "dragging the volume box left turns the track down");
     check(A->contentHeight() > A->masterTop() + 40 && A->headers()->masterRect(3).height() > 10, "the Master row sits under the tracks");
+    std::string ran;
+    A->onCommand = [&](const std::string& id) { ran = id; };
+    A->view().y0 = std::max(0.f, A->masterTop() - 200);
+    A->viewChanged();
+    settle(0.1);
+    clickAt(A->headers()->masterRect(7));
+    check(ran == "track.newInstrument", "+ Instrument under the tracks runs the new instrument track command");
+    A->onCommand = nullptr;
+    A->view().y0 = 0;
+    A->setCollapsed(true);
+    settle(0.1);
+    check(A->rowHeight(2) < 30, "collapse makes every row thin");
+    shot("arrange-collapsed");
+    A->setCollapsed(false);
+    A->viewChanged();
+    settle(0.1);
     A->onEditTrack = nullptr;
   }
   // the ruler locates

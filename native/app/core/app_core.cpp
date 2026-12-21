@@ -96,6 +96,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fi.platform = FN_APP_PLATFORM;
   fFrame = std::make_unique<frame::AppFrame>(host, fUi, fi);
   fFrame->begin();
+  fArr->onCommand = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP2: + Audio / + Instrument
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; }});
   // the gallery's own size slider and theme button write the setting, so they persist and stay in step with Settings

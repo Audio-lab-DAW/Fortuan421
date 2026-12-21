@@ -33,7 +33,7 @@ struct ArrView {
   double ppb = 12;    // points per beat
   float y0 = 0;       // vertical scroll (points)
   float rowH = 74, groupH = 74, laneH = 40;  // task WLP2: the web app's track rows (74 pt, groups the same)
-  float masterH = 64;  // task WLP2: the Master row under the tracks
+  float masterH = 94;  // task WLP2: the add-track row (30) and the Master row (64) under the tracks
 };
 
 // what the pointer is over in the timeline (stage 7)
@@ -168,6 +168,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
   std::function<void(int track)> onEditTrack;       // task WLP2: the header's e button (AppCore shows the devices dock)
   std::string armTrack;                             // task WLP2: the header's record button (lit on this track id)
+  std::function<void(const std::string& id)> onCommand;  // task WLP2: runs an app command (the + Audio / + Instrument buttons)
+  bool collapsed = false;                           // task WLP2: every row thin (the corner's collapse button)
+  void setCollapsed(bool on);
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
   // task NGP7: a MIDI clip dragged onto an audio track goes back and is bounced to audio there (the page's akbounce)
   std::function<void(const std::string& clipId, int dstTrack, double beat)> onMidiOnAudio;
@@ -367,7 +370,8 @@ class ArrHeaders : public View {
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
   SkRect iconRect(int track) const;                // the instrument picture box
-  SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map
+  SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
+                                                   // 5 the add-track row, 6 + Audio, 7 + Instrument
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
   const std::vector<MeterView*>& meterViews() const { return fMeters; }
   SkRect foldRect(int track) const;
@@ -388,6 +392,18 @@ class ArrHeaders : public View {
   float contentX(int track) const;  // where a row's picture box starts (after the group indent and colour column)
   SkPoint fP0{0, 0};
   bool fMoved = false;
+};
+
+// task WLP2: the corner over the headers (the web's .cap): auto track zoom and collapse-all buttons
+class ArrCorner : public View {
+ public:
+  explicit ArrCorner(ArrangeScreen* s) : fS(s) { height(38); }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  SkRect button(int which) const { return SkRect::MakeXYWH(8 + which * 30.f, 10, 26, 19); }  // 0 auto zoom, 1 collapse
+
+ private:
+  ArrangeScreen* fS;
 };
 
 class ArrRuler : public View {
