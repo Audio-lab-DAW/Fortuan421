@@ -45,4 +45,5 @@ Open after stage 0: Ilja to skim the switch list (toggle rows: keep or drop) and
 - Signals check: `build/almodel signals songs... --runs 100 --steps 60`, `almodel edits song.json`, `almodel fields songs...`.
 - File check: `almodel roundtrip FILES`, `almodel pfcheck`, `almodel save IN OUT.421`, `node native/model/tests/pf_read_check.js build/almodel songs`.
 - Ilja 21 Dec: native must work, need not be bit-for-bit with the web app (no bounce compares).
-- Status: T1 values+text, T2 ops/store/history, T3 signals/index/views/edits, T4 .421 file; next T5 params+snapshot, T6 scene.
+- Params check: `almodel params song.json native/model/params.json`; `almodel stress 3 song.json` (TSan build in the tsan job). Regenerate params.json with tools/native-lab/model_params_dump.js when FXDEF changes.
+- Status: T1 values+text, T2 ops/store/history, T3 signals/index/views/edits, T4 .421 file, T5 params+snapshot; next T6 scene.
