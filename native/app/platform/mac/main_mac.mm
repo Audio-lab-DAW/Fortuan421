@@ -156,6 +156,22 @@ class MacWindow : public fn::Host {
                 (*cb)(out);
               }];
   }
+  void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
+    NSSavePanel* p = [NSSavePanel savePanel];
+    NSString* s = [NSString stringWithUTF8String:suggested.c_str()];
+    if ([s containsString:@"/"]) {
+      p.directoryURL = [NSURL fileURLWithPath:s.stringByDeletingLastPathComponent isDirectory:YES];
+      p.nameFieldStringValue = s.lastPathComponent;
+    } else {
+      p.nameFieldStringValue = s;
+    }
+    p.canCreateDirectories = YES;
+    auto cb = std::make_shared<std::function<void(std::string)>>(std::move(done));
+    [p beginSheetModalForWindow:window
+              completionHandler:^(NSModalResponse r) {
+                (*cb)(r == NSModalResponseOK && p.URL ? std::string(p.URL.path.UTF8String) : std::string());
+              }];
+  }
   void toggleFullScreen() override { [window toggleFullScreen:nil]; }
   void minimize() override { [window miniaturize:nil]; }
   void quit() override { [NSApp terminate:nil]; }
