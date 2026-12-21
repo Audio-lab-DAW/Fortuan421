@@ -113,6 +113,10 @@ jobs:
         run: |
           build/fortuan_native_midiwin_test --out nui-out/midiwin | tee midiwin.txt
           { echo "### Linux Capture and Chord Match"; echo; echo '```'; tail -2 midiwin.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Audio clip devices (task NGP clipfx - render pipeline, gain line, Clip FX, slices, Strip silence, Bounce)
+        run: |
+          build/fortuan_native_clipfx_test --out nui-out/clipfx | tee clipfx.txt
+          { echo "### Linux clip devices"; echo; echo '```'; tail -4 clipfx.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -154,6 +158,7 @@ jobs:
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin
+          build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx
       - name: Arrangement checks (stage 6)
         run: |
           build/Release/fortuan_native_arrange_test.exe --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab

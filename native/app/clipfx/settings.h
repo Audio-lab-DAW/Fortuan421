@@ -1,0 +1,66 @@
+// Fortuan Native (task NGP clipfx): an audio clip's device settings as the render reads them (the page's c.cd, c.gain,
+// fades, c.warp). Parsed on the UI thread from the clip's song value into plain numbers, so the worker never reads the song.
+//   c.cd = {st, ct, fm, rev, pol, mono, swap,      Audio Clip device (semitones, cents, formant semitones, switches)
+//           gl:[{x,v,c}],                          gain line: x beats of the clip's audio, v dB, c bend to the next dot
+//           fx:[{id,type,on,p:{...}}], tail, ring,  Clip FX chain, tail beats, beats the clip was made longer by (Ring out)
+//           sl:{on,by,gr,n,p:[{i,r,x,m,st,g}],seed,amt},  Slice & Rearrange
+//           sp:{...}}                              repair / spectral (another worker's stages read it through StageCtx::clip)
+//   c.gain dB, c.fi/c.fo beats, c.fic/c.foc curve (-1..1, exponent 4^-v), c.fis/c.fos S-shape: played live by the engine.
+#pragma once
+#include <string>
+#include <vector>
+
+#include "value.h"
+
+namespace fn::clipfx {
+
+struct GainPt { double x = 0, v = 0, c = 0; };  // beats of the clip's audio, dB, bend
+struct FxSpec {
+  std::string id, type;  // type: eq | comp | reverb | delay
+  bool on = true;
+  std::vector<std::pair<std::string, double>> p;
+  double get(const std::string& k, double d) const { for (auto& q : p) if (q.first == k) return q.second; return d; }
+};
+struct SlicePad { int i = 0; bool r = false, m = false; int x = 1; double st = 0, g = 0; };  // source slice, reverse, mute, stutter, semitones, dB
+struct SliceSet {
+  bool on = false;
+  std::string by = "hits";  // hits | grid | bars
+  double gr = 1;            // grid size, beats
+  int n = 1;                // bars per slice
+  std::vector<SlicePad> p;  // play order
+  int seed = 1;
+  double amt = 0;
+};
+struct WarpSet { bool on = false; std::string mode = "beats"; std::vector<std::pair<double, double>> pts; };  // (seconds, beats)
+
+struct ClipJob {
+  std::string clipId, buf, name;
+  double bpm = 120, off = 0, len = 4, dur = 0;  // beats, beats, beats, seconds of the recording
+  double gain = 0, fi = 0, fo = 0, fic = 0, foc = 0;
+  bool fis = false, fos = false;
+  double st = 0, ct = 0, fm = 0;
+  bool rev = false, pol = false, mono = false, swap = false;
+  std::vector<GainPt> gl;
+  std::vector<FxSpec> fx;
+  double tail = 0, ring = 0;
+  SliceSet sl;
+  WarpSet warp;
+  fm::Value clip;  // the whole clip value (registered stages read their own keys from it)
+  double spb() const { return 60.0 / bpm; }
+  bool fxOn() const { for (auto& f : fx) if (f.on) return true; return false; }
+};
+
+ClipJob parseClip(const fm::Value& clip, double bpm);
+// the stages of the Audio Clip device that need a render (registered stages add theirs: see pipeline.h)
+bool builtinActive(const ClipJob& j);
+// the render's identity: everything that changes the rendered audio (gain and fades are played live, not in it)
+std::string renderKey(const ClipJob& j);
+
+// value helpers for the edits
+fm::Value gainLineValue(const std::vector<GainPt>& pts);
+fm::Value fxValue(const std::vector<FxSpec>& fx);
+fm::Value sliceValue(const SliceSet& s);
+FxSpec makeFx(const std::string& type);  // defaults of a built-in Clip FX effect
+const std::vector<std::pair<std::string, std::string>>& fxTypes();  // type, shown name
+
+}  // namespace fn::clipfx

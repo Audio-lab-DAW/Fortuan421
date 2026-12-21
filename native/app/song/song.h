@@ -37,6 +37,8 @@ struct Clip {
   std::string id, name, buf;  // buf = the audio clip's buffer id ("" for MIDI)
   double start = 0, len = 4, off = 0, dur = 0, gain = 0;
   double fi = 0, fo = 0;       // fade in / out, beats (audio clips)
+  double fic = 0, foc = 0;     // fade curves (-1..1, exponent 4^-v) and S shapes (task NGP clipfx: played by the engine)
+  bool fis = false, fos = false;
   std::string rg;              // repeat chain id (corner-notch / Logic-edge repeats: one clip made of repeats)
   double rgL = 0;              // the chain's repeat length
   bool mute = false, midi = false;
@@ -271,6 +273,12 @@ class Song {
   std::string sceneJson(double sampleRate, const std::string& audioDir) const;
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   int writeAudio(const std::string& dir, std::string& err);
+  // task NGP clipfx: a buffer's WAV file ("" = none); setWav adds one made in the app (absolute path; not saved in the .421)
+  std::string wavPath(const std::string& buf) const;
+  void setWav(const std::string& buf, const std::string& absPath) { fWav[buf] = absPath; }
+  // task NGP clipfx: clip id -> a WAV file (absolute) the engine plays instead of the clip's buffer, from the clip's start
+  // (the clip devices' cached render of the clip's used audio). Read by sceneJson.
+  std::unordered_map<std::string, std::string> playAs;
   const fm::Value& value() const { return fStore.root(); }
   // ---- warp (stage 7b): a warped audio clip plays from a render 421Thalamus makes (its 'ajob' warp / cx kinds).
   // warpJob: the job line for a clip (kind, mode, pts as seconds in the recording -> seconds of song time from the clip's
@@ -297,7 +305,8 @@ class Song {
   bool fLive = false;
   fm::Tx tx(const char* label, bool live);
   bool done(fm::Tx& t, bool live);
-  std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir
+  std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir (or an absolute path)
+  std::string fAudioDir;
 };
 
 SkColor parseColor(std::string_view css, SkColor fallback);

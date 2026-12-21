@@ -247,6 +247,7 @@ void ArrangeScreen::songChanged(bool reload) {
   viewChanged();
   fHeaders->invalidate();
   if (onSongChanged) onSongChanged();
+  if (onClipsChanged) onClipsChanged();  // task NGP clipfx
 }
 
 void ArrangeScreen::reloadEngine() {
