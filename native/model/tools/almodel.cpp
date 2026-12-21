@@ -9,6 +9,7 @@
 //   almodel save IN OUT.421             write a song (.json, .audiolab or .421) as a .421
 //   almodel pfcheck                     damaged and hostile .421 files are refused
 //   almodel params SONG.json PARAMS.json  the parameter registry: entries, pmap, gestures, rebuilds
+//   almodel scene SONG OUT.json [--frames N]  the engine scene from the model (SONG: .json, .421 or .audiolab)
 //   almodel stress SECONDS SONG.json     a writer edits at full speed, a reader takes and walks snapshots (run under TSan)
 //   almodel selftest                   the store's rules: abort, amend, limits, refusals
 #include "../json.h"
@@ -19,6 +20,7 @@
 #include "../pf421.h"
 #include "../params.h"
 #include "../snapshot.h"
+#include "../scene.h"
 #include <deque>
 #include <thread>
 #include <chrono>
@@ -418,6 +420,28 @@ static int cmdParams(int argc, char** argv) {
     return bad ? 1 : 0;
 }
 
+static int cmdScene(int argc, char** argv) {
+    if (argc < 4) { fprintf(stderr, "usage: almodel scene SONG OUT.json [--frames N]\n"); return 2; }
+    std::string in = argv[2], err; Value song;
+    if (in.size() > 5 && in.compare(in.size() - 5, 5, ".json") == 0) {
+        std::string text; if (!readFile(in, text) || !json::read(text, song, err)) { fprintf(stderr, "cannot read %s %s\n", in.c_str(), err.c_str()); return 1; }
+    } else {
+        pf::Song s; if (!pf::open(in, s, err)) { fprintf(stderr, "cannot open %s: %s\n", in.c_str(), err.c_str()); return 1; }
+        song = s.song;
+    }
+    auto t0 = std::chrono::steady_clock::now();
+    Value sc = scene::build(song);
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    for (int i = 4; i + 1 < argc; i++) if (std::string(argv[i]) == "--frames") sc = objWith(sc, key("frames"), Value::num(std::atof(argv[i + 1])));
+    std::string text = json::toText(sc);
+    FILE* f = fopen(argv[3], "wb"); if (!f) { fprintf(stderr, "cannot write %s\n", argv[3]); return 1; }
+    fwrite(text.data(), 1, text.size(), f); fclose(f);
+    size_t midi = 0, notes = 0; Value nodes = sc.get("nodes");
+    for (size_t i = 0; i < nodes.size(); i++) { Value n = nodes.at(i); if (n.get("kind").str() == "midi") { midi++; Value c = n.get("clips"); for (size_t j = 0; j < c.size(); j++) notes += c.at(j).get("notes").size(); } }
+    printf("scene: %zu nodes (%zu instruments, %zu notes), built in %.2f ms, %zu bytes\n", nodes.size(), midi, notes, ms, text.size());
+    return 0;
+}
+
 static int cmdStress(int argc, char** argv) {
     if (argc < 4) { fprintf(stderr, "usage: almodel stress SECONDS SONG.json\n"); return 2; }
     double secs = atof(argv[2]);
@@ -505,6 +529,7 @@ int main(int argc, char** argv) {
     if (c == "pfcheck") return cmdPfcheck();
     if (c == "params") return cmdParams(argc, argv);
     if (c == "stress") return cmdStress(argc, argv);
+    if (c == "scene") return cmdScene(argc, argv);
     if (c == "edits") return cmdEdits(argc, argv);
     fprintf(stderr, "almodel: unknown command %s\n", c.c_str());
     return 2;

@@ -259,3 +259,7 @@ the journal (autosave) which reuses pieces and the history, and collaboration be
   - The registry rebuilds (new generation) only when the set of knobs changes: tracks/devices added, removed, moved, a device's type or its numeric key set. A knob's value moving does not rebuild.
   - Gestures: `Gesture::move` sends values to the sink only; `end()` commits one Tx.
   - Hand-over is a one-slot `Mailbox` (latest wins) instead of the design's 64-slot ring: the engine only ever wants the newest song. TSan stress in the tsan job.
+- T6 (`scene.h`, `almodel scene`, `tools/native-lab/model_scene_check.py`):
+  - `scene::build(song)` is nbScene with trkAudible, mxDestT (outputs, groups, loop guard), nbSdRids (sends and send lanes), nbFx and niSmpInst (Grid patch, own wavetables). Under 0.4 ms for Fractals.
+  - Ilja (21 Dec): plays, not bit-equal. So no page-scene compare and no bounce compare. Left out: audio clips and the Sampler's own file (audio decoding is a later stage), mfxNotes (arpeggiator, MIDI tools), the timing nudge, sqOf.
+  - Check: the three ref songs and Fractals_remake.audiolab: albus renders sound with nothing non-finite, alengine on the null device loads each with `project` (every instrument, nothing skipped) and plays it.

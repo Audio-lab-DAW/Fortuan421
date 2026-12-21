@@ -168,6 +168,11 @@ jobs:
           build-asan/almodel params out/model/psytrance.json native/model/params.json | tee out/model-params-asan.txt
           build-asan/almodel stress 2 out/model/psytrance.json | tee out/model-stress-asan.txt
           for f in params params-asan stress-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
+      - name: 'Song model scene (task NUI stage 2 T6): built from the model, albus renders it, alengine loads and plays it'
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          python3 tools/native-lab/model_scene_check.py build/almodel build/albus build/alengine out/model/scene out/model/fractals.json out/model/psytrance.json out/model/shrine.json tools/test-songs/Fractals_remake.audiolab | tee out/model-scene.txt
       - name: Python, Playwright and Chromium (to run the app's own engine)
         run: |
           python3 -m pip install --quiet --break-system-packages playwright numpy || python3 -m pip install --quiet playwright numpy
