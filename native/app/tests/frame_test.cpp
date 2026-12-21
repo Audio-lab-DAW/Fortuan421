@@ -481,7 +481,8 @@ void testStartup(const std::string& out) {
     r.shot("splash");
     check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) == nullptr, "Start-up: the splash is one view (no labels)");
     r.settle(2.6);
-    check(r.findAny("Splash") == nullptr && r.findAny("New project") != nullptr, "Start-up: the start screen opens after the splash");
+    // Ilja 21 Dec: no start screen by default, the app goes straight into the arrangement
+    check(r.findAny("Splash") == nullptr && r.findAny("New project") == nullptr, "Start-up: no start screen after the splash (off by default)");
     r.closeAll();
     r.fr().cmds.run("app.about");
     r.settle(0.2);

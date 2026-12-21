@@ -420,8 +420,6 @@ std::vector<Menu> AppCore::menus() {
         {"Pause Animation", Command::ToggleAnimation, Key::P},
         {""},
         {"Arrangement", Command::ShowArrangement, Key::Num3},
-        {"Widget Gallery", Command::ShowGallery, Key::Num1},
-        {"Shapes Test", Command::ShowShapes, Key::Num2},
         {"Next Theme", Command::NextTheme, Key::T, true},
         {"Command Palette…", Command::Palette, Key::K},
         {"Performance…", Command::Performance},
@@ -431,9 +429,6 @@ std::vector<Menu> AppCore::menus() {
         {"Bigger Interface", Command::ZoomIn, Key::Plus},
         {"Smaller Interface", Command::ZoomOut, Key::Minus},
         {"Actual Size", Command::ZoomReset, Key::Num0},
-        {""},
-        {"More Shapes", Command::MoreShapes, Key::Plus, true},
-        {"Fewer Shapes", Command::FewerShapes, Key::Minus, true},
         {""},
         {"Full Screen", Command::FullScreen, Key::F, true}}},
   };
