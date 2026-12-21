@@ -26,9 +26,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->write = [this](int t, const char* k, fm::Value v, bool reload) {
     song::Song* s = fArr->song();
     if (!s || !s->setTrackDevices(t, k, std::move(v), false)) return;
-    // without the engine's live values (stage 8's Engine::params) a value change needs a new scene too
-    fArr->edited(reload || !fDevices->params);
+    fArr->edited(reload);
   };
+  fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;
@@ -68,6 +68,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fUi.addShortcut({Key::Home, 0, when([this] { fArr->locate(0); }), "Go to the start"});
   fUi.addShortcut({Key::L, 0, when([this] { fArr->toggleLoop(); }), "Loop on / off"});
   fUi.addShortcut({Key::D, kShift, when([this] { showDevices(!fDevicesOn); }), "Show / hide the devices"});
+  fUi.addShortcut({Key::X, 0, when([this] { fArr->toggleMixer(); }), "Mixer"});
   // task NBM: the benchmark B1 (replaces the app frame's placeholder; the Performance window's button runs it too)
   auto B = [this](const char* id, const char* title, std::function<void()> run, const char* kw) {
     frame::CommandDef d;

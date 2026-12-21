@@ -3,6 +3,8 @@
 #include "song/shape.h"
 
 #include <algorithm>
+#include <chrono>
+#include <functional>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -230,8 +232,26 @@ bool Song::save(const std::string& to, std::string& err) {
   return true;
 }
 
+namespace {
+std::vector<Fx> fxOf(const Value& L) {
+  std::vector<Fx> o;
+  for (size_t i = 0; i < L.size(); ++i) {
+    Value f = L.at(i);
+    Fx x;
+    x.id = text(f.get("id"));
+    x.type = text(f.get("type"));
+    Value on = f.get("on");
+    x.on = !(on.isBool() && !on.boolean());
+    o.push_back(x);
+  }
+  return o;
+}
+}  // namespace
+
 void Song::rebuild() {
   const Value& S = fStore.root();
+  masterDb = std::clamp(num(S.get("master"), 0), -60.0, 6.0);
+  masterFx = fxOf(S.get("mfx"));
   bpm = std::clamp(num(S.get("bpm"), 120), 20.0, 999.0);
   loopOn = truthy(S.get("loop"));
   Value lr = S.get("loopRange");
@@ -276,6 +296,16 @@ void Song::rebuild() {
       }
       k.lanes.push_back(l);
     }
+    k.out = text(t.get("out"));
+    k.mxw = (float)num(t.get("mxw"), 0);
+    Value sd = t.get("sends");
+    if (sd.isObj())
+      for (uint32_t q = 0; q < sd.obj()->size(); ++q) k.sends.push_back({fm::keyText(sd.obj()->keyAt(q)), num(sd.obj()->valAt(q))});
+    Value sp = t.get("sendPre");
+    if (sp.isObj())
+      for (uint32_t q = 0; q < sp.obj()->size(); ++q)
+        if (truthy(sp.obj()->valAt(q))) k.sendPre.push_back(fm::keyText(sp.obj()->keyAt(q)));
+    k.fx = fxOf(t.get("fx"));
     grpOf[k.id] = k.grp;
     Value C = t.get("clips");
     for (size_t j = 0; j < C.size(); ++j) {
@@ -393,6 +423,85 @@ void Song::setLoop(bool on, double a, double b, bool live) {
   r.set(fm::key("b"), Value::num(b));
   t.set({fm::Seg::key(fm::key("loopRange"))}, r.build());
   done(t, live);
+}
+
+// ---- the Mixer (stage 8)
+namespace {
+Value trackAt(const Value& root, int i) { Value T = root.get("tracks"); return i >= 0 && (size_t)i < T.size() ? T.at(i) : Value(); }
+std::string newId() {  // the page's rid(): 8 base-36 characters
+  static uint64_t n = 0x9e3779b97f4a7c15ull ^ (uint64_t)std::chrono::steady_clock::now().time_since_epoch().count();
+  n = n * 6364136223846793005ull + 1442695040888963407ull;
+  std::string o;
+  uint64_t v = n >> 11;
+  for (int i = 0; i < 8; ++i) { o += "0123456789abcdefghijklmnopqrstuvwxyz"[v % 36]; v /= 36; }
+  return o;
+}
+}  // namespace
+// one Mixer change = one undo step
+namespace {
+fm::Path tpath(int t, const char* key) { return {fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)t), fm::Seg::key(fm::key(key))}; }
+}  // namespace
+void Song::mixSet(const char* label, int t, const char* key, Value v) {
+  if (t >= (int)tracks.size()) return;
+  fm::Tx x = fStore.begin(label);
+  if (t < 0) x.set({fm::Seg::key(fm::key(key))}, v);
+  else if (v.isNull()) x.erase({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)t)}, fm::key(key));
+  else x.set(tpath(t, key), v);
+  x.commit();
+}
+void Song::setTrackNum(int t, const char* key, double v) { mixSet(std::string(key) == "pan" ? "Pan" : "Volume", t, key, Value::num(v)); }
+void Song::setSend(int t, const std::string& ret, double lv) {
+  Value s = trackAt(fStore.root(), t).get("sends");
+  if (!s.isObj()) s = fm::emptyObj();
+  mixSet("Send", t, "sends", fm::objWith(s, fm::key(ret), Value::num(std::clamp(lv, 0.0, 1.0))));
+}
+void Song::setSendPre(int t, const std::string& ret, bool pre) {
+  Value s = trackAt(fStore.root(), t).get("sendPre");
+  if (!s.isObj()) s = fm::emptyObj();
+  mixSet("Send before fader", t, "sendPre", pre ? fm::objWith(s, fm::key(ret), Value::boolean(true)) : fm::objWithout(s, fm::key(ret)));
+}
+void Song::setOut(int t, const std::string& out) {
+  if (t < 0) return;
+  mixSet("Output", t, "out", out.empty() ? Value() : Value::str(out));
+}
+void Song::setMixerWidth(int t, float w) {
+  if (t < 0) return;
+  mixSet("Strip width", t, "mxw", w > 0 ? Value::num(std::round(w)) : Value());
+}
+void Song::setMasterDb(double db) { mixSet("Master volume", -1, "master", Value::num(std::clamp(db, -60.0, 6.0))); }
+
+// the fx list of a track (or the master's mfx when t < 0), changed by f, written back as one step
+void Song::editFx(const char* label, int t, const std::function<void(std::vector<Value>&)>& f) {
+  Value L = t < 0 ? fStore.root().get("mfx") : trackAt(fStore.root(), t).get("fx");
+  std::vector<Value> xs;
+  for (size_t i = 0; i < L.size(); ++i) xs.push_back(L.at(i));
+  f(xs);
+  mixSet(label, t, t < 0 ? "mfx" : "fx", fm::makeArr(std::move(xs)));
+}
+void Song::setFxOn(int t, int slot, bool on) {
+  editFx(on ? "Effect on" : "Effect off", t, [&](std::vector<Value>& xs) { if (slot >= 0 && slot < (int)xs.size()) xs[slot] = fm::objWith(xs[slot], fm::key("on"), Value::boolean(on)); });
+}
+void Song::addFx(int t, const std::string& type, const std::vector<std::pair<std::string, double>>& defs, int at) {
+  fm::ObjBuilder p;
+  for (auto& [k, v] : defs) p.set(fm::key(k), Value::num(v));
+  fm::ObjBuilder f;
+  f.set(fm::key("id"), Value::str(newId()));
+  f.set(fm::key("type"), Value::str(type));
+  f.set(fm::key("on"), Value::boolean(true));
+  f.set(fm::key("p"), p.build());
+  Value fx = f.build();
+  editFx("Add effect", t, [&](std::vector<Value>& xs) { xs.insert(at < 0 || at > (int)xs.size() ? xs.end() : xs.begin() + at, fx); });
+}
+void Song::removeFx(int t, int slot) {
+  editFx("Remove effect", t, [&](std::vector<Value>& xs) { if (slot >= 0 && slot < (int)xs.size()) xs.erase(xs.begin() + slot); });
+}
+void Song::moveFx(int t, int from, int to) {
+  editFx("Move effect", t, [&](std::vector<Value>& xs) {
+    if (from < 0 || from >= (int)xs.size()) return;
+    Value v = xs[from];
+    xs.erase(xs.begin() + from);
+    xs.insert(xs.begin() + std::clamp(to, 0, (int)xs.size()), v);
+  });
 }
 
 int Song::writeAudio(const std::string& dir, std::string& err) {

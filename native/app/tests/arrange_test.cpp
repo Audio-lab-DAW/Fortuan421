@@ -123,7 +123,7 @@ int main(int argc, char** argv) {
       dev::DevicePanel* P = D->chain()->panels()[0];
       std::string k;
       for (auto& q : P->def().params) if (P->dial(q.k)) { k = q.k; break; }
-      uint64_t loads0 = A->stats.loads;
+      uint64_t loads0 = A->stats.loads, sent0 = A->engine().paramsSent;
       uint64_t v0 = S->version;
       if (!k.empty()) {
         ui::Dial* d = P->dial(k);
@@ -131,7 +131,7 @@ int main(int argc, char** argv) {
       }
       settle(0.6);
       check(!k.empty() && S->version != v0 && S->canUndo(), "devices: a dial change becomes one song step (" + k + ")");
-      check(A->stats.loads > loads0, "devices: the engine gets the new value");
+      check(A->engine().paramsSent > sent0 && A->stats.loads == loads0, "devices: the engine gets the value live, without a new scene");
       shot("arrange-devices");
       app.key({true, false, Key::D, kShift});
       settle(0.2);

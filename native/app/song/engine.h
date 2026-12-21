@@ -4,6 +4,7 @@
 // a song loads on a worker thread, the playhead and meters are read from atomics on display frames.
 #pragma once
 #include <functional>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -12,6 +13,8 @@ namespace fn::song {
 
 struct Meter {
   float l = 0, r = 0;  // peak 0..1+ (linear) over the last meter period
+  float corr = 0;      // left/right correlation -1..1 (stage 8: the Mixer's stereo screens)
+  std::vector<int8_t> scope;  // the node's last frames, interleaved L R (-127..127, scaled to its own peak); empty = none
 };
 
 class Engine {
@@ -28,9 +31,9 @@ class Engine {
   virtual bool playing() const = 0;
   virtual double beat(double now) = 0;        // the beat heard now (now = the UI frame clock, seconds)
   virtual double bpm() const = 0;
-  // Per track id, the meters since the last call; false when nothing new arrived.
+  // Per track id, the meters since the last call; false when nothing new arrived. The master comes as id "@master".
   virtual bool meters(std::vector<std::pair<std::string, Meter>>& out) = 0;
-  virtual void poll() = 0;
+  virtual void poll() = 0;                    // UI thread, every frame: runs finished load callbacks
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
   // Clip launching (the 'clips' command, switched on the frame, no reload): a track's clips replaced by nodeJson
   // ({"clips":[...]}) from `atBeat` on. false = refused (the caller reloads the scene instead). The test clock logs them.
@@ -42,9 +45,18 @@ class Engine {
   // stage 7b: a job line (the engine's 'ajob' command, e.g. a warp render); runs on the engine's job threads, this call
   // waits for the answer (call it from a worker thread). "" = this engine runs no jobs.
   virtual std::string runJob(const std::string& jobJson) { (void)jobJson; return ""; }
+  // stage 8 (Mixer): live values while a fader, pan or send moves, without a new scene. The list is the engine's
+  // 'params' command list as JSON text: [{"n":"<track id>"|"@master","k":"vol"|"pan"|"gain"|"send","v":..,"from":..}].
+  virtual void params(const std::string& listJson) { (void)listJson; ++paramsSent; }
+  // stage 8: the stereo pictures (scopes) in the meter lines, only while the Mixer shows them
+  virtual void scopes(bool on) { scopesOn = on; }
+  uint64_t paramsSent = 0;
+  bool scopesOn = false;
 };
 
 std::unique_ptr<Engine> makeSimEngine();
+// tests: the test clock makes up meters (and scopes) for every track while it plays
+void setSimMeters(bool on);
 // The real engine when the program was built with it (FN_ENGINE), else the sim. argv0 = the program (plug-in scanner).
 using EngineFactory = std::unique_ptr<Engine> (*)();
 void setEngineFactory(EngineFactory f);
