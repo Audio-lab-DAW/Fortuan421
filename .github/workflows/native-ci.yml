@@ -129,6 +129,16 @@ jobs:
           node native/model/tests/text_test.js build/almodel | tee out/model-text.txt
           node native/model/tests/text_test.js build-asan/almodel --numbers 100000 --seed 5 | tee out/model-text-asan.txt
           grep -q '^PASS' out/model-text.txt && grep -q '^PASS' out/model-text-asan.txt
+      - name: 'Song model edits and undo (task NUI stage 2 T2): 1,000 random runs per song against doc.h, Release and sanitizers'
+        run: |
+          mkdir -p out/model
+          for n in fractals psytrance shrine; do gunzip -c tools/native-lab/ref/doc/$n.json.gz > out/model/$n.json; done
+          build/almodel selftest | tee out/model-selftest.txt
+          build/almodel fuzz out/model/fractals.json out/model/psytrance.json out/model/shrine.json --runs 1000 --steps 20 | tee out/model-fuzz.txt
+          build/almodel fuzz out/model/fractals.json out/model/psytrance.json out/model/shrine.json --runs 3 --steps 1000 --seed 99 | tee out/model-fuzz-long.txt
+          build-asan/almodel selftest | tee out/model-selftest-asan.txt
+          build-asan/almodel fuzz out/model/psytrance.json out/model/shrine.json --runs 40 --steps 25 --seed 5 | tee out/model-fuzz-asan.txt
+          for f in selftest fuzz fuzz-long selftest-asan fuzz-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
       - name: Python, Playwright and Chromium (to run the app's own engine)
         run: |
           python3 -m pip install --quiet --break-system-packages playwright numpy || python3 -m pip install --quiet playwright numpy
