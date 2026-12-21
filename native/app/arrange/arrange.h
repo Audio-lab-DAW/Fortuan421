@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkPicture.h"
 #include "song/engine.h"
@@ -149,9 +150,12 @@ class ArrHeaders : public View {
   void metersChanged(const std::vector<song::Meter>& old);
   SkRect meterRect(int track) const;
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo
+  void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
+  const std::vector<MeterView*>& meterViews() const { return fMeters; }
 
  private:
   ArrangeScreen* fS;
+  std::vector<MeterView*> fMeters;
 };
 
 class ArrRuler : public View {

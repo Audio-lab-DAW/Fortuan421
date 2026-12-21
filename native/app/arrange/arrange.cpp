@@ -200,6 +200,7 @@ void ArrangeScreen::viewChanged() {
   fRuler->invalidate();
   fHeaders->invalidate();
   fOverview->invalidate();
+  fHeaders->placeMeters();
 }
 
 void ArrangeScreen::scrollBy(double beats, float dy) {
@@ -557,30 +558,38 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       const char* l = b == 0 ? "M" : "S";
       textAt(c, x, l, br.centerX() - textW(x, l, 10.5f) / 2, br.centerY() + 4, 10.5f, on ? 0xff101114 : th.lab, false, true);
     }
-    // meter
-    SkRect m = meterRect((int)i);
-    c->drawRect(m, fillP(th.display));
-    if ((size_t)i < fS->fMeters.size()) {
-      const song::Meter& mv = fS->fMeters[i];
-      for (int ch = 0; ch < 2; ++ch) {
-        float v = ch ? mv.r : mv.l;
-        float db = v > 1e-5f ? 20 * std::log10(v) : -90;
-        float k = std::clamp((db + 54) / 54, 0.f, 1.f);
-        if (k <= 0) continue;
-        SkRect bar = SkRect::MakeLTRB(m.left() + 1 + ch * 4, m.bottom() - 1 - (m.height() - 2) * k, m.left() + 4 + ch * 4, m.bottom() - 1);
-        c->drawRect(bar, fillP(db > -0.5f ? th.rec : db > -9 ? th.warn : th.ok));
-      }
-    }
     c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(th.line));
   }
 }
 
 void ArrHeaders::metersChanged(const std::vector<song::Meter>& old) {
   const auto& now = fS->fMeters;
-  for (size_t i = 0; i < now.size(); ++i) {
+  if (fMeters.size() != now.size()) placeMeters();
+  auto k = [](float v) { float db = v > 1e-5f ? 20 * std::log10(v) : -90; return std::clamp((db + 54) / 54, 0.f, 1.f); };
+  for (size_t i = 0; i < now.size() && i < fMeters.size(); ++i) {
     song::Meter o = i < old.size() ? old[i] : song::Meter{};
-    if (std::fabs(o.l - now[i].l) > 1e-4f || std::fabs(o.r - now[i].r) > 1e-4f) invalidate(meterRect((int)i));
+    if (std::fabs(o.l - now[i].l) > 1e-4f || std::fabs(o.r - now[i].r) > 1e-4f) fMeters[i]->setLevel(k(now[i].l), k(now[i].r));
   }
+}
+
+void ArrHeaders::placeMeters() {
+  const size_t n = fS->fSong ? fS->fSong->tracks.size() : 0;
+  if (fMeters.size() != n) {
+    clearChildren();
+    fMeters.clear();
+    for (size_t i = 0; i < n; ++i) {
+      MeterView* m = add<MeterView>(MeterView::StereoBar, 9, 30);
+      YGNodeStyleSetPositionType(m->node(), YGPositionTypeAbsolute);
+      fMeters.push_back(m);
+    }
+  }
+  for (size_t i = 0; i < n; ++i) {
+    SkRect r = meterRect((int)i);
+    YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeLeft, r.left());
+    YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeTop, r.top());
+    fMeters[i]->height(r.height());
+  }
+  relayout();
 }
 
 bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {

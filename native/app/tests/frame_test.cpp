@@ -11,6 +11,7 @@
 
 #include "core/app_core.h"
 #include "frame/frame.h"
+#include "pf421.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -480,7 +481,16 @@ void testStartup(const std::string& out) {
     r.fr().prefs.set("general.startScreen", Json(false));
     r.fr().shutdown();
   }
-  std::ofstream(lastPath) << "x";
+  {  // a real (tiny) song: stage 6 opens it in the arrangement
+    fm::Value song;
+    std::string err, bytes;
+    fm::json::read(R"({"bpm":120,"tracks":[{"id":"a","name":"Kick","kind":"inst","clips":[]}]})", song, err, fm::pf::fileJson());
+    fm::pf::PieceCache cache;
+    fm::pf::SaveInfo info;
+    info.name = "t";
+    fm::pf::pack(song, fm::Value(), nullptr, info, cache, bytes, err);
+    std::ofstream(lastPath, std::ios::binary) << bytes;
+  }
   {
     Rig r(d, out, true);
     r.settle(0.3);
