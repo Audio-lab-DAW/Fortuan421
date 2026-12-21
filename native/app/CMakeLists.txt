@@ -74,6 +74,9 @@ foreach(f ${_themes})
   get_filename_component(_n "${f}" NAME)
   list(APPEND _embed "themes/${_n}" "${f}")
 endforeach()
+foreach(k C D)  # stage 15: the axolotl chat picture (the page's baked crops: C water line on open, D peek once it talks)
+  list(APPEND _embed "ai/axolotl-${k}.webp" "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/edits/lva/bg/${k}.webp")
+endforeach()
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 # task SPN: Ilja's splash and About pictures (text painted out by tools/edits/spn; the title is drawn live)
 list(APPEND _embed "art/splash.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/splash.jpg" "art/about.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/about.jpg")
@@ -101,7 +104,24 @@ add_library(fn_core STATIC
   plugins/plugins.cpp
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
+  ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/stems.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
+  ai/skills.cpp ai/screens.cpp ai/ai.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
+# stage 15 (ai/): the platform's network + key store, ONNX Runtime's C API header (the library itself is downloaded on first
+# use), the engine's listening maths (native/engine/jobs/aj_listen.h over al::js maths)
+if(APPLE AND NOT EMSCRIPTEN)
+  target_sources(fn_core PRIVATE ai/net_mac.mm)
+  set_source_files_properties(ai/net_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  target_link_libraries(fn_core PUBLIC "-framework Foundation" "-framework Security")
+elseif(WIN32)
+  target_sources(fn_core PRIVATE ai/net_win.cpp)
+  target_link_libraries(fn_core PUBLIC winhttp advapi32)
+else()
+  target_sources(fn_core PRIVATE ai/net_none.cpp)
+endif()
+target_include_directories(fn_core PRIVATE ../third_party ../third_party/llvm-libc ../third_party/llvm-libc/include)
+target_compile_definitions(fn_core PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
+target_link_libraries(fn_core PUBLIC ${CMAKE_DL_LIBS})
 # task NGP spectral: repair devices + spectral editor of audio clips (native/app/spectral/)
 target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edits.cpp spectral/view.cpp spectral/song_model.cpp)
 # task NGP (midiwin): Capture and Chord Match
@@ -193,6 +213,10 @@ if(NOT EMSCRIPTEN)
   # task NBM: the benchmark B1 run on the test clock (songs from bench/b1)
   add_executable(fortuan_native_bench_test tests/bench_test.cpp)
   target_link_libraries(fortuan_native_bench_test PRIVATE fn_core)
+  # stage 15: analysis and AI (stems, listening, mix checks, Generate, assistant with a fake AI, screens)
+  add_executable(fortuan_native_ai_test tests/ai_test.cpp)
+  target_link_libraries(fortuan_native_ai_test PRIVATE fn_core)
+  target_include_directories(fortuan_native_ai_test PRIVATE ../third_party)
   add_executable(fortuan_native_spectral_test tests/spectral_test.cpp)
   target_link_libraries(fortuan_native_spectral_test PRIVATE fn_core)
   # stage 10: the piano roll (note operations, then real pointer / key events on Fractals)
