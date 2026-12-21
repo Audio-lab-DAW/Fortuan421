@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "frame/store.h"
+#include "midiwin/midiwin.h"
 
 namespace fn::ctl {
 
@@ -153,7 +154,33 @@ static const float kMeterDb[7] = {-48, -36, -24, -15, -9, -4.5f, -1.5f};
 
 // ================================================================ life
 Push1::Push1(Hub& hub, Send send) : fHub(hub), fM(hub.model()), fSend(std::move(send)), fArp(hub.model()) { loadOpts(); }
-Push1::~Push1() = default;
+// Chord Match tells the Push when its pads change (a preset picked in the window, a pad played there)
+struct Push1::CmSink : midiwin::PadSink {
+  Push1& p;
+  explicit CmSink(Push1& push) : p(push) {}
+  void pads(const std::array<midiwin::PadLook, 64>&) override { p.paint(); }
+  void note(int, int, float, bool) override {}
+};
+
+Push1::~Push1() {
+  if (auto* cm = fM.chordMatch(); cm && fCmSink && cm->push == fCmSink.get()) cm->push = nullptr;
+}
+
+void Push1::setChordMatch(bool on) {
+  auto* cm = fM.chordMatch();
+  if (on && !cm) return;
+  for (auto& [n, tp] : fHeldPitch) fM.note(tp.first, false, tp.second, 0);
+  fHeldPitch.clear();
+  if (on) {
+    if (!fCmSink) fCmSink = std::make_unique<CmSink>(*this);
+    cm->push = fCmSink.get();
+    fMode = Mode::Chord;
+  } else {
+    if (cm && cm->push == fCmSink.get()) cm->push = nullptr;
+    if (fMode == Mode::Chord) fMode = Mode::Note;
+  }
+  paint();
+}
 
 void Push1::loadOpts() {
   frame::Prefs* p = fHub.prefs();
@@ -264,6 +291,7 @@ bool Push1::drumTrack() const {
 }
 
 Push1::Mode Push1::mode() const {
+  if (fMode == Mode::Chord) return fM.chordMatch() ? Mode::Chord : Mode::Note;
   if (fMode == Mode::Note && drumTrack()) return Mode::Drum;
   return fMode;
 }
@@ -419,6 +447,21 @@ void Push1::padMsg(int note, int vel, bool on) {
   }
   if (md == Mode::Mixer) {
     if (on && fTrackBank + x < (int)fM.tracks().size()) fM.selectTrack(fTrackBank + x);
+    return;
+  }
+  if (md == Mode::Chord) {
+    auto* cm = fM.chordMatch();
+    if (on) cm->padDown(x, y, fAccent ? 1.f : std::clamp(vel / 127.f, 0.05f, 1.f));
+    else cm->padUp(x, y);
+    return;
+  }
+  if (md == Mode::Drum && y >= 4) {  // the step lane: 32 steps of 1/16 of the selected pad, top row first
+    if (!on) return;
+    const int sel = fM.selectedTrack(), step = (7 - y) * 8 + x, pitch = 36 + fDrumSel;
+    int ps;
+    auto st = fM.steps(sel, pitch, kSteps, 0.25, &ps);
+    const bool was = step < (int)st.size() && st[step];
+    fM.setStep(sel, pitch, step, 0.25, !was, fAccent ? 1.f : std::clamp(vel / 127.f, 0.3f, 1.f));
     return;
   }
   auto releaseNote = [&] {
@@ -695,8 +738,17 @@ void Push1::button(int cc, bool down) {
       saveOpts();
       break;
     }
-    case Note: closeOverlays(); fMode = Mode::Note; break;
-    case Session: closeOverlays(); fMode = fMode == Mode::Session ? Mode::Note : Mode::Session; break;
+    case Note:
+      closeOverlays();
+      if (fShift && fM.chordMatch()) { setChordMatch(fMode != Mode::Chord); break; }
+      if (fMode == Mode::Chord) setChordMatch(false);
+      fMode = Mode::Note;
+      break;
+    case Session:
+      closeOverlays();
+      if (fMode == Mode::Chord) setChordMatch(false);
+      fMode = fMode == Mode::Session ? Mode::Note : Mode::Session;
+      break;
     case p1::Device:
       if (fBrKind == 0) { fBrKind = -1; break; }
       if (fPage == Page::Device && !fScales && !fRepeatPage && fBrKind < 0) { openBrowser(0); break; }
@@ -775,6 +827,29 @@ void Push1::releaseHold(int cc) {
 
 // ================================================================ time
 // how often the lights must be stepped now (0 = nothing moves): pad meters 25/s, flash, pulses / metronome / playing state
+// Chord Match: chords one step dimmer than full, notes two (Ilja's rule), the last played chord full, held pads white,
+// the next-chord hints breathe between medium and full (stepped here: the Push 1 gets no MIDI clock for its own pulses).
+// Every pad is raw: the Pads brightness setting must not squeeze these shades together.
+void Push1::wantChordPads(Want& w) {
+  auto* cm = fM.chordMatch();
+  const auto look = cm->cm.look();
+  const bool up = std::fmod(fHub.now(), 1.2) < 0.6;
+  for (int i = 0; i < 64; i++) {
+    const midiwin::PadLook& L = look[i];
+    w.padRaw[i] = true;
+    if (!L.color) { w.pad[i] = 0; continue; }
+    const uint8_t c = colorOf(L.color & 0xffffff);
+    if (L.held) { w.pad[i] = kWhite; continue; }
+    if (L.chord) {
+      const int x = i % 8, y = i / 8;
+      const bool last = cm->cm.chordIndex(x, y) == cm->cm.cur();
+      w.pad[i] = last ? c : L.hint >= 0 && cm->cm.hintsOn ? (up ? c : shade(c, 1)) : shade(c, 1);
+    } else {
+      w.pad[i] = shade(c, 2);
+    }
+  }
+}
+
 double Push1::period() const {
   double p = 0;
   auto take = [&](double v) { if (p == 0 || v < p) p = v; };
@@ -782,6 +857,7 @@ double Push1::period() const {
   if (fFlashT >= 0) take(0.05);
   if (fM.metronome() || fM.playing() || fArp.on) take(0.1);
   if (fMode == Mode::Session) take(0.15);
+  if (fMode == Mode::Chord) take(0.2);  // hint breathing
   return p;
 }
 
@@ -917,8 +993,19 @@ void Push1::wantPads(Want& w) {
       w.pad[i] = held ? kWhite : pads[d].mute ? 1 : d == fDrumSel ? shade(c, -1) : c;
       w.padRaw[i] = held;
     }
+    // the step lane: on steps in the selected pad's colour, the playing step white, beats marked dim
+    const uint8_t sc = fDrumSel < (int)pads.size() && !pads[fDrumSel].empty ? colorOf(pads[fDrumSel].rgb) : kPadGreen;
+    int ps = -1;
+    auto st = fM.steps(sel, 36 + fDrumSel, kSteps, 0.25, &ps);
+    for (int k = 0; k < kSteps; k++) {
+      const int i = (7 - k / 8) * 8 + k % 8;
+      const bool on = k < (int)st.size() && st[k];
+      w.pad[i] = k == ps && fM.playing() ? kWhite : on ? sc : k % 4 == 0 ? 2 : 1;
+      w.padRaw[i] = true;
+    }
     return;
   }
+  if (md == Mode::Chord) { wantChordPads(w); return; }
   // Note mode: root pads in the track colour, notes of the key white, held pads green
   const uint8_t tc = sel >= 0 && sel < (int)ts.size() ? colorOf(ts[sel].rgb) : kWhite;
   std::vector<int> sc = fM.scale();
@@ -1122,6 +1209,25 @@ void Push1::wantScreen(Want& w) {
   // device page
   std::vector<std::string> info;
   auto ids = knobParams(&info);
+  if (mode() == Mode::Chord) {
+    auto& cm = fM.chordMatch()->cm;
+    const auto& set = cm.current();
+    const midiwin::Chord* h = cm.harm();
+    L[0] = cells4({"Chord Match", shortName(set.name, 16), "Rows " + std::to_string(cm.rows()), "Shift+Note: back"});
+    L[1] = cells4({"Key " + midiwin::keyText(set.cfg), h ? "Chord " + midiwin::chordName(*h, set.cfg) : "Play a chord", "", ""});
+    L[2] = cells4({"Top: chords", "Below: notes", "that fit", cm.hintsOn ? "Hints breathe" : "Hints off"});
+    L[3] = "";
+    return;
+  }
+  if (mode() == Mode::Drum && ids.empty()) {
+    auto pads = fM.drumPads(sel);
+    const std::string pn = fDrumSel < (int)pads.size() ? pads[fDrumSel].name : "Pad " + std::to_string(fDrumSel + 1);
+    L[0] = cells4({"Fortuan", tname, "", "Drum mode"});
+    L[1] = cells4({"Pad " + shortName(pn, 12), "Steps 1/16", "Top 4 rows:", "32 steps"});
+    L[2] = cells4({"Tap a step to", "add or remove", "Bottom left:", "play the pads"});
+    L[3] = "";
+    return;
+  }
   if (ids.empty()) {
     L[0] = cells4({"Fortuan", tname, "", mode() == Mode::Drum ? "Drum mode" : "Note mode"});
     L[1] = cells4({"Key " + key, std::string(fO.inKey ? "In key" : "Chromatic") + ", " + kRows[fO.rows],

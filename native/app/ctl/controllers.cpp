@@ -111,6 +111,15 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
              fWin.notify(o.pressure ? "Pad pressure on" : "Pad pressure off");
            }
          }});
+  R.add({"ctl.chordMatchPush", "Chord Match on the Push pads (Shift + Note)", "View", "chord match push pads chords", Key::Unknown, 0, [this] {
+           if (Push1* p = fHub->push()) {
+             const bool on = p->mode() != Push1::Mode::Chord;
+             p->setChordMatch(on);
+             fWin.notify(on ? "Chord Match on the Push" : "Push back to Note mode");
+           } else {
+             fWin.notify("No Push 1 is on");
+           }
+         }});
   R.install(w);
 }
 

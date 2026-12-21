@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -64,13 +65,16 @@ class Push1 : public Surface {
   const std::array<std::string, 4>& lcd() const { return fSentLine; }
   uint8_t pad(int i) const { return fSentPad[i]; }   // i 0..63, bottom-left first
   uint8_t button(int cc) const { return fSentBtn[cc & 127]; }
-  enum class Mode : uint8_t { Note, Drum, Session, Mixer };
+  enum class Mode : uint8_t { Note, Drum, Session, Mixer, Chord };  // Chord = Chord Match on the pads (Shift + Note)
   enum class Page : uint8_t { Device, Volume, Pan, Scales, Repeat, Browser, Hold };
   Mode mode() const;
   Page page() const;
   Arp& arp() { return fArp; }
   int octave() const { return fOct; }
   int padPitch(int x, int y) const;  // the note a pad plays in Note mode (-1 none)
+  void setChordMatch(bool on);       // Chord Match on the pads (also Shift + Note on the Push)
+  int drumSelected() const { return fDrumSel; }
+  static constexpr int kSteps = 32;  // drum mode: the top 4 rows are 32 steps of 1/16 of the selected pad
   // the app's Push window: a click on a pad / button goes through the same path as the hardware
   void mirrorPad(int i, bool down, int vel = 100);
   void mirrorButton(int cc, bool down);
@@ -120,6 +124,7 @@ class Push1 : public Surface {
   void browserTurn(int knob, int dir);
   void browserSelect();
   void flash();
+  void wantChordPads(Want& w);
   void playPress();
   void nudge(const std::string& id, double dn);
   std::vector<int> playTracks() const;  // armed instrument tracks, else the selected one
@@ -160,6 +165,8 @@ class Push1 : public Surface {
   std::set<int> fHeld;                 // pad notes held (raw pad note 36..99)
   std::map<int, std::pair<int, int>> fHeldPitch;  // pad note -> (track, pitch) sounding
   int fDrumSel = 0;
+  struct CmSink;
+  std::unique_ptr<CmSink> fCmSink;  // Chord Match's window changes repaint the Push through this
   std::vector<float> fMeter = std::vector<float>(8, -120.f);  // Mixer mode pad meters, falling
   float fMasterMeter = -120;
   double fMasterClip = -1;
