@@ -3,11 +3,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_map>
 
+#include "core/text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
+#include "modules/skparagraph/include/Paragraph.h"
 #include "yoga/Yoga.h"
 
 namespace fn::dev {
@@ -25,7 +28,7 @@ SkPaint line(SkColor c, float w) {
   return p;
 }
 constexpr float kPanelH = 214;   // the page's device height
-constexpr float kPicW = 196, kPicH = 150;
+constexpr float kPicW = 196, kPicH = kPanelH - 12;  // task WLP: the picture fills the device height
 }  // namespace
 
 void drawMapIcon(SkCanvas* c, const SkRect& r, SkColor col, float w) {
@@ -53,7 +56,15 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
     SkPaint bg;
     bg.setAntiAlias(true);
     bg.setColor(withAlpha(x.th.ink, fDown ? 0.16f : 0.08f));
-    c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), bg);
+    if (!disc) c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), bg);
+  }
+  if (disc) {  // the web rail's round buttons: a dark face with a hairline, lighter on hover
+    SkPaint f;
+    f.setAntiAlias(true);
+    f.setColor(fDown ? 0xff3a3d47 : hovered() ? 0xff33363f : 0xff272930);
+    float rad = std::min(b.width(), b.height()) / 2 - 0.5f;
+    c->drawCircle(b.centerX(), b.centerY(), rad, f);
+    c->drawCircle(b.centerX(), b.centerY(), rad, line(withAlpha(SK_ColorWHITE, 0.1f), 1));
   }
   SkRect r = SkRect::MakeXYWH(b.centerX() - 5.5f, b.centerY() - 5.5f, 11, 11);
   SkPaint p = line(ink, 1.5f);
@@ -88,6 +99,38 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       c->drawLine(r.left(), r.centerY(), r.right(), r.centerY(), p);
       c->drawLine(r.centerX(), r.top(), r.centerX(), r.bottom(), p);
       break;
+    case Picture: {  // the visual part: a framed wave
+      SkPaint q = line(ink, 1.3f);
+      c->drawRoundRect(r, 2, 2, q);
+      SkPathBuilder a;
+      a.moveTo(r.left() + 2, r.centerY() + 1).lineTo(r.left() + 4.5f, r.top() + 3.5f).lineTo(r.centerX() + 1, r.bottom() - 3)
+          .lineTo(r.right() - 2, r.top() + 4);
+      c->drawPath(a.detach(), q);
+      break;
+    }
+    case Sliders: {  // the parameters: three dots on lines (the page's sliders icon)
+      SkPaint q = line(ink, 1.3f);
+      for (int i = 0; i < 3; ++i) {
+        float y = r.top() + 1.5f + i * 4, k = i == 1 ? 0.3f : i == 0 ? 0.7f : 0.5f;
+        c->drawLine(r.left(), y, r.right(), y, q);
+        SkPaint d;
+        d.setAntiAlias(true);
+        d.setColor(ink);
+        c->drawCircle(r.left() + r.width() * k, y, 1.9f, d);
+      }
+      break;
+    }
+    case Trash: {
+      SkPaint q = line(ink, 1.3f);
+      c->drawLine(r.left(), r.top() + 2, r.right(), r.top() + 2, q);
+      c->drawLine(r.centerX() - 2, r.top(), r.centerX() + 2, r.top(), q);
+      SkPathBuilder a;
+      a.moveTo(r.left() + 1.5f, r.top() + 2).lineTo(r.left() + 2.5f, r.bottom()).lineTo(r.right() - 2.5f, r.bottom())
+          .lineTo(r.right() - 1.5f, r.top() + 2);
+      c->drawPath(a.detach(), q);
+      c->drawLine(r.centerX(), r.top() + 4.5f, r.centerX(), r.bottom() - 2, q);
+      break;
+    }
   }
 }
 
@@ -213,22 +256,90 @@ DevicePanel::DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host) : 
 }
 
 void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
+  // task WLP: the web device frame: a dark body, rounded 10, a hairline edge (the rail paints its own colour tint)
   SkRect b = bounds();
-  SkRRect rr = SkRRect::MakeRectXY(b, 7, 7);
+  SkRRect rr = SkRRect::MakeRectXY(b, 10, 10);
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(mix(x.th.panel, x.th.bg, 0.85f));
+  p.setColor(0xff0c0d11);
   c->drawRRect(rr, p);
-  // the device colour: top line and a faint header tint
-  c->save();
-  c->clipRRect(rr, true);
-  p.setColor(withAlpha(fD.color, fS.on ? 0.9f : 0.3f));
-  c->drawRect(SkRect::MakeXYWH(0, 0, b.width(), 2), p);
-  p.setColor(withAlpha(fD.color, 0.07f));
-  c->drawRect(SkRect::MakeXYWH(0, 2, b.width(), 22), p);
-  c->restore();
-  c->drawRRect(rr, line(withAlpha(SK_ColorBLACK, 0.55f), 1));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(SK_ColorWHITE, fS.on ? 0.1f : 0.06f), 1));
 }
+
+namespace {
+// the side rail: the device colour faintly behind, a hairline at its right, the name sideways (read bottom to top)
+// in the room between the top and bottom buttons
+class DeviceRail : public View {
+ public:
+  DeviceRail(std::string name, SkColor col, const bool* on) : fName(std::move(name)), fCol(col), fOn(on) {}
+  void paint(SkCanvas* c, const Ctx& x) override {
+    SkRect b = bounds();
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(mix(fCol, 0xff1b1d24, 0.09f));
+    c->save();
+    c->clipRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(0, 0, b.right() + 12, b.bottom()), 10, 10), true);
+    c->drawRect(b, p);
+    c->restore();
+    p.setColor(withAlpha(SK_ColorWHITE, 0.07f));
+    c->drawRect(SkRect::MakeXYWH(b.right() - 1, 0, 1, b.height()), p);
+    // the free room: the grow spacer between the top and the bottom buttons
+    const auto& k = children();
+    if (k.size() < 4) return;
+    SkRect fr = k[3]->frame();
+    float top = fr.top(), bot = fr.bottom();
+    float room = bot - top - 12;
+    if (room < 20) return;
+    auto para = x.text.paragraph(fName, x.th.fs2, withAlpha(0xffe6e8ee, *fOn ? 1.f : 0.45f), 1000, true);
+    float w = std::min(para->getMaxIntrinsicWidth(), room), h = para->getHeight();
+    c->save();
+    float cy = (top + bot) / 2;
+    c->translate(b.centerX() - h / 2, cy + w / 2);
+    c->rotate(-90);
+    c->clipRect(SkRect::MakeWH(w, h));
+    para->paint(c, 0, 0);
+    c->restore();
+  }
+  std::string describe() const override { return "rail " + fName; }
+
+ private:
+  std::string fName;
+  SkColor fCol;
+  const bool* fOn;
+};
+
+// the parameter side's card (the page's .dvface: a lighter rounded face with a hairline)
+class ParamCard : public View {
+ public:
+  void paint(SkCanvas* c, const Ctx&) override {
+    SkRect b = bounds();
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(0xff1a1c23);
+    c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), p);
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(SK_ColorWHITE, 0.12f), 1));
+  }
+};
+
+// the preset group (‹ name ›) on its own dark pill
+class PresetPill : public View {
+ public:
+  void paint(SkCanvas* c, const Ctx&) override {
+    SkRect b = bounds();
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(0xff121318);
+    c->drawRRect(SkRRect::MakeRectXY(b, b.height() / 2, b.height() / 2), p);
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), b.height() / 2, b.height() / 2), line(withAlpha(SK_ColorWHITE, 0.08f), 1));
+  }
+};
+
+// hidden halves per device id, so a rebuilt chain (a device added) keeps what the user hid
+std::unordered_map<std::string, int>& shownMemo() {
+  static std::unordered_map<std::string, int> m;
+  return m;
+}
+}  // namespace
 
 std::string DevicePanel::presetText() const {
   for (auto& p : fD.presets)
@@ -239,10 +350,12 @@ std::string DevicePanel::presetText() const {
 void DevicePanel::build() {
   height(kPanelH).padding(0).alignItems(3);
   clips = true;
-  // ---- title strip
-  View* head = add<View>();
-  head->row().alignItems(1).height(24).padding(3, 6).gap(4);
-  fPower = head->add<IconButton>(IconButton::Power, [this] {
+  row();
+  // ---- task WLP: the side rail (the web device's left column): power, show/hide the visual part, show/hide the
+  // parameters, the name sideways, modulators, remove
+  auto* rail = add<DeviceRail>(fD.name, fD.color, &fS.on);
+  rail->width(28).alignItems(1).padding(5, 0).gap(4);
+  fPower = rail->add<IconButton>(IconButton::Power, [this] {
     fS.on = !fS.on;
     fPower->on = fS.on;
     fPower->invalidate();
@@ -251,14 +364,19 @@ void DevicePanel::build() {
   }, "On / off");
   fPower->on = fS.on;
   fPower->lit = fD.color;
-  fName = head->add<Label>(fD.name, 2, Label::Ink, 600);
-  fName->grow(1).shrink(1);
-  head->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
-  head->add<IconButton>(IconButton::Fold, [this] { setFolded(!fFolded); }, "Fold");
-  head->add<IconButton>(IconButton::Close, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove");
+  fPower->disc = true;
+  fPower->width(22).height(22);
+  fVisBtn = rail->add<IconButton>(IconButton::Picture, [this] { showVisual(!fShowVis); }, "Show / hide the visual part");
+  fParBtn = rail->add<IconButton>(IconButton::Sliders, [this] { showParams(!fShowPar); }, "Show / hide the parameters");
+  for (IconButton* ib : {fVisBtn, fParBtn}) { ib->disc = true; ib->width(22).height(22); ib->lit = 0xffdfe3ea; ib->on = true; }
+  View* room = rail->add<View>();
+  room->grow(1);
+  auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove");
+  rm->width(22).height(20);
+  fName = nullptr;
   // ---- body: picture | parameters
   fBody = add<View>();
-  fBody->row().grow(1).padding(4, 8).gap(10);
+  fBody->row().padding(6).gap(6).alignItems(3);
   fPic = fBody->add<PictureView>(fD, fS, fD.type == "eq" ? 300 : kPicW, kPicH);
   fPic->onTouch = [this](const std::string& k) { sync(); emit(k); };
   if (wantsLive()) {  // stage 9b: a level meter at the picture's right edge (drawn in the window's one meter pass)
@@ -266,11 +384,14 @@ void DevicePanel::build() {
     fPic->row().justify(2).alignItems(2).padding(6);
     fMeter = fPic->add<MeterView>(MeterView::StereoBar, 8, kPicH - 12);
   }
-  View* side = fBody->add<View>();
-  side->alignItems(0).gap(4);
+  View* side = fBody->add<ParamCard>();
+  fSide = side;
+  side->alignItems(0).gap(5).padding(6, 8);
   // the preset row (top left) with the tabs next to it
-  View* top = side->add<View>();
-  top->row().alignItems(1).gap(3);
+  View* topRow = side->add<View>();
+  topRow->row().alignItems(1).gap(6).alignSelf(3);
+  View* top = topRow->add<PresetPill>();
+  top->row().alignItems(1).gap(1).padding(1, 3);
   top->add<IconButton>(IconButton::Prev, [this] { stepPreset(-1); }, "Previous preset");
   auto* pb = top->add<PresetButton>(presetText());
   pb->onStep = [this](int d) { stepPreset(d); };
@@ -301,9 +422,12 @@ void DevicePanel::build() {
     openMenu(*window(), items, {r.left(), r.bottom() + 2});
   };
   top->add<IconButton>(IconButton::Next, [this] { stepPreset(1); }, "Next preset");
-  fTabsBar = top->add<View>();
+  fTabsBar = topRow->add<View>();
   fTabsBar->row().gap(2);
-  YGNodeStyleSetMargin(fTabsBar->node(), YGEdgeLeft, 8);
+  // the modulators (Map) at the card's top right, where the web device had its eye / pin buttons
+  View* topRight = topRow->add<View>();
+  topRight->grow(1).row().justify(2);
+  topRight->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
   for (int i = 0; i < (int)fD.tabs.size() && fD.tabs.size() > 1; ++i) {
     auto* b = fTabsBar->add<Button>(fD.tabs[i].name, [this, i] { selectTab(i); });
     b->tip = fD.tabs[i].tip;
@@ -392,6 +516,24 @@ void DevicePanel::build() {
   }
   selectTab(0);
   sync();
+  auto it = shownMemo().find(fS.id);
+  if (it != shownMemo().end()) { fShowVis = it->second & 1; fShowPar = it->second & 2; applyShown(); }
+}
+
+void DevicePanel::showVisual(bool on) { fShowVis = on; applyShown(); }
+void DevicePanel::showParams(bool on) { fShowPar = on; applyShown(); }
+void DevicePanel::applyShown() {
+  fPic->setHidden(!fShowVis);
+  fSide->setHidden(!fShowPar);
+  fFolded = !fShowVis && !fShowPar;
+  fBody->setHidden(fFolded);
+  fVisBtn->on = fShowVis;
+  fParBtn->on = fShowPar;
+  fVisBtn->invalidate();
+  fParBtn->invalidate();
+  if (!fS.id.empty()) shownMemo()[fS.id] = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0);
+  invalidate();
+  relayout();
 }
 
 // ---- Pro EQ: band chips, then the selected band's frequency / gain / width, type, on and remove
@@ -597,30 +739,11 @@ void DevicePanel::stepPreset(int d) {
   applyPreset(((i + d) % n + n) % n);
 }
 
-// fold / unfold with a short height motion (the window's one frame clock, no timer)
+// fold = both halves hidden: only the rail with the sideways title stays (the chain closes up at once, no motion)
 void DevicePanel::setFolded(bool f) {
   if (f == fFolded) return;
-  fFolded = f;
-  fFoldFrom = bounds().height() > 0 ? bounds().height() : (f ? kPanelH : 24.f);
-  fFoldT0 = now();
-  if (!f) fBody->setHidden(false);
-  if (!window()) { fFoldT0 = -1; height(f ? 24 : kPanelH); fBody->setHidden(f); relayout(); return; }
-  animate();
-}
-
-bool DevicePanel::tick(double t) {
-  if (fFoldT0 < 0) return false;
-  const float to = fFolded ? 24.f : kPanelH;
-  double k = std::clamp((t - fFoldT0) / 0.16, 0.0, 1.0);
-  k = 1 - (1 - k) * (1 - k);  // ease out
-  height(fFoldFrom + float(k) * (to - fFoldFrom));
-  relayout();
-  if (k >= 1) {
-    fFoldT0 = -1;
-    fBody->setHidden(fFolded);
-    return false;
-  }
-  return true;
+  fShowVis = fShowPar = !f;
+  applyShown();
 }
 
 Dial* DevicePanel::dial(const std::string& k) const {
@@ -645,13 +768,66 @@ class ChainRow : public View {  // scrolls sideways with the wheel / trackpad
 };
 }  // namespace
 
+// task WLP: the grey arrow between the devices (the signal goes left to right)
+void ChainArrow::paint(SkCanvas* c, const Ctx& x) {
+  SkRect b = bounds();
+  float cy = b.centerY(), l = b.left() + 2, r = b.right() - 2;
+  SkPaint p = line(withAlpha(x.th.ink, 0.38f), 1.5f);
+  c->drawLine(l, cy, r, cy, p);
+  SkPathBuilder a;
+  a.moveTo(r - 4, cy - 3.5f).lineTo(r, cy).lineTo(r - 4, cy + 3.5f);
+  c->drawPath(a.detach(), p);
+}
+
+// task WLP: the empty slot at the end of the chain: a dark frame with the golden-spiral sketch and "+ Add effect"
+AddSlot::AddSlot(std::function<void()> click) {
+  width(130).height(kPanelH).alignItems(1).justify(1);
+  fBtn = add<Button>("\xEF\xBC\x8B Add effect", std::move(click));
+  fBtn->height(30);
+  fBtn->tip = "Add an effect after the last device";
+}
+
+void AddSlot::paint(SkCanvas* c, const Ctx& x) {
+  SkRect b = bounds();
+  SkRRect rr = SkRRect::MakeRectXY(b, 10, 10);
+  SkPaint f;
+  f.setAntiAlias(true);
+  f.setColor(0xff17181d);
+  c->drawRRect(rr, f);
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(SK_ColorWHITE, 0.08f), 1));
+  // the sketch: golden rectangles with their quarter arcs, very faint
+  c->save();
+  c->clipRRect(rr, true);
+  SkPaint q = line(withAlpha(x.th.ink, 0.13f), 1);
+  SkRect r = b.makeInset(6, 30);
+  c->drawRect(r, q);
+  float s = r.width();
+  SkRect sq = SkRect::MakeXYWH(r.left(), r.bottom() - s, s, s);
+  for (int i = 0; i < 5 && s > 4; ++i) {
+    c->drawRect(sq, q);
+    SkPathBuilder a;
+    a.addArc(SkRect::MakeXYWH(sq.left() + (i % 4 == 0 || i % 4 == 3 ? 0 : -s), sq.top() + (i % 4 < 2 ? 0 : -s), 2 * s, 2 * s),
+             180 + 90 * (i % 4), 90);
+    c->drawPath(a.detach(), q);
+    float n = s * 0.618f;
+    switch (i % 4) {
+      case 0: sq = SkRect::MakeXYWH(sq.right() - n, sq.top() - n, n, n); break;
+      case 1: sq = SkRect::MakeXYWH(sq.left() - n, sq.top(), n, n); break;
+      case 2: sq = SkRect::MakeXYWH(sq.left(), sq.bottom(), n, n); break;
+      default: sq = SkRect::MakeXYWH(sq.right(), sq.bottom() - n, n, n); break;
+    }
+    s = n;
+  }
+  c->restore();
+}
+
 DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   auto* s = add<ChainRow>();
   s->clips = true;
   s->grow(1);
   fScroll = nullptr;
   fRow = s->add<View>();
-  fRow->row().alignItems(0).gap(6).padding(6);
+  fRow->row().alignItems(0).gap(4).padding(6, 4);
   YGNodeStyleSetPositionType(fRow->node(), YGPositionTypeAbsolute);
 }
 
@@ -665,6 +841,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
   fPanels.clear();
   const Catalog& cat = Catalog::get();
   for (auto& s : list) {
+    if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
     if (s.type == "vst3") {  // a plug-in: a slim card in the chain; its own panel opens from it (stage 13's PluginDevice)
       View* card = fRow->add<View>();
       card->width(150).height(214).padding(8).gap(6);
@@ -680,8 +857,8 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
     if (!d) continue;
     fPanels.push_back(fRow->add<DevicePanel>(*d, s, fHost));
   }
-  auto* add = fRow->add<Button>("\xEF\xBC\x8B Add effect", [this] { if (fHost && fHost->browse) fHost->browse(false); });
-  add->height(30);
+  if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
+  fRow->add<AddSlot>([this] { if (fHost && fHost->browse) fHost->browse(false); });
   relayout();
 }
 

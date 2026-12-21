@@ -51,9 +51,10 @@ class PictureView : public ui::View {
 // a small icon button (power, Map, fold, remove, preset arrows)
 class IconButton : public ui::View {
  public:
-  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus };
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
+  bool disc = false;  // task WLP: the side rail's round button face
   SkColor lit = 0;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -88,8 +89,13 @@ class DevicePanel : public ui::View {
   int tab() const { return fTab; }
   int band() const { return fBand; }
   int tabCount() const { return (int)fPages.size(); }
-  void setFolded(bool f);
+  void setFolded(bool f);  // both halves hidden: only the side rail with the title shows
   bool folded() const { return fFolded; }
+  // task WLP: the side rail's buttons hide the picture (visual part) or the parameters; both hidden = folded
+  void showVisual(bool on);
+  void showParams(bool on);
+  bool visualShown() const { return fShowVis; }
+  bool paramsShown() const { return fShowPar; }
   ui::Dial* dial(const std::string& k) const;
   PictureView* picture() const { return fPic; }
   // stage 9b: the track's levels for analysis pictures (a meter in the picture + the picture drawn from them);
@@ -109,7 +115,10 @@ class DevicePanel : public ui::View {
   const DeviceDef& fD;
   DeviceState fS;
   DeviceHost* fHost;
-  View *fBody = nullptr, *fTabsBar = nullptr;
+  View *fBody = nullptr, *fTabsBar = nullptr, *fSide = nullptr;
+  IconButton *fVisBtn = nullptr, *fParBtn = nullptr;
+  bool fShowVis = true, fShowPar = true;
+  void applyShown();
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
   IconButton* fPower = nullptr;
   PictureView* fPic = nullptr;
@@ -125,14 +134,26 @@ class DevicePanel : public ui::View {
   void selectBand(int i);
   void eqLater();
   void wake(double now) override;
-  bool tick(double now) override;
-  float fFoldFrom = 0;
-  double fFoldT0 = -1;
   bool fEqDirty = false;
   View* fEqBox = nullptr;
   int fBand = 0;
   int fTab = 0;
   bool fFolded = false, fSyncing = false;
+};
+
+// task WLP: the arrow between two devices, and the "+ Add effect" slot that ends the chain (web look)
+class ChainArrow : public ui::View {
+ public:
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool hitSelf(SkPoint) const override { return false; }
+};
+class AddSlot : public ui::View {
+ public:
+  explicit AddSlot(std::function<void()> click);
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  ui::Button* button() const { return fBtn; }
+ private:
+  ui::Button* fBtn;
 };
 
 // a track's device chain: instrument first, then the effects, then "+ Add effect", in one scrolling row.

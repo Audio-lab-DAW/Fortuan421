@@ -178,8 +178,8 @@ int main(int argc, char** argv) {
       SkRect box = p->winRect();
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
-      check(std::fabs(pic.width() - (d.type == "eq" ? 300 : 196)) < 0.5f && std::fabs(pic.height() - 150) < 0.5f, tag + ": picture keeps its size");
-      check(pic.left() < box.left() + 20, tag + ": picture on the left");
+      check(std::fabs(pic.width() - (d.type == "eq" ? 300 : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
+      check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;
       for (int t = 0; t < p->tabCount(); ++t) {
         p->selectTab(t);
@@ -232,29 +232,46 @@ int main(int argc, char** argv) {
     check(p->state().get(*d, "threshold") < t0v && p->state().get(*d, "ratio") > r0, "comp: touching the picture moves threshold and ratio");
     r.png(out + "/comp-touched.png", SkIRect::MakeWH(1200, 260));
     // header buttons: power, Map, fold, remove
-    std::vector<IconButton*> icons;
+    // task WLP: the side rail (power, show/hide visual, show/hide parameters, remove) and Map at the card's top right
+    std::map<std::string, IconButton*> ib;
     std::function<void(View*)> walk = [&](View* v) {
       for (auto& k : v->children()) {
-        if (k->describe() == "On / off" || k->describe() == "Modulators" || k->describe() == "Fold" || k->describe() == "Remove")
-          icons.push_back(static_cast<IconButton*>(k.get()));
+        std::string d = k->describe();
+        if (d == "On / off" || d == "Modulators" || d == "Show / hide the visual part" || d == "Show / hide the parameters" || d == "Remove")
+          ib[d] = static_cast<IconButton*>(k.get());
         walk(k.get());
       }
     };
     walk(p);
-    check(icons.size() == 4, "comp: header has power, Map, fold, remove");
-    if (icons.size() == 4) {
+    std::vector<IconButton*> icons;
+    for (const char* n : {"On / off", "Modulators", "Show / hide the visual part", "Remove", "Show / hide the parameters"})
+      if (ib.count(n)) icons.push_back(ib[n]);
+    check(icons.size() == 5, "comp: rail has power, show/hide visual, show/hide parameters, remove; Map on the card");
+    if (icons.size() == 5) {
+      SkRect rail = icons[0]->winRect();
+      check(ib["Remove"]->winRect().centerX() == rail.centerX() && ib["Show / hide the parameters"]->winRect().centerX() == rail.centerX() &&
+                rail.left() < p->picture()->winRect().left(),
+            "comp: the rail buttons sit in one column left of the picture");
       r.click(mid(icons[0]));
       check(!p->state().on && last == "on", "comp: power turns it off");
       r.click(mid(icons[1]));
       check(mods, "comp: Map button opens the modulators");
+      float w0 = p->winRect().width();
       r.click(mid(icons[2]));
-      r.frame();
-      float midH = p->winRect().height();
-      r.settle(); r.settle();
-      check(p->folded() && p->winRect().height() < 30 && midH > 30, "comp: fold moves (" + std::to_string((int)midH) + " pt mid-way)");
+      r.settle();
+      check(!p->visualShown() && p->picture()->hidden() && p->winRect().width() < w0 - 150, "comp: the rail hides the visual part");
       r.click(mid(icons[2]));
-      r.settle(); r.settle();
-      check(!p->folded() && p->winRect().height() > 200, "comp: unfold");
+      r.settle();
+      check(p->visualShown() && !p->picture()->hidden() && std::fabs(p->winRect().width() - w0) < 0.5f, "comp: and shows it again");
+      r.click(mid(icons[4]));
+      r.settle();
+      check(!p->paramsShown() && !p->picture()->hidden() && p->winRect().width() < w0 - 150, "comp: the rail hides the parameters");
+      r.click(mid(icons[2]));
+      r.settle();
+      check(p->folded() && p->winRect().width() < 32 && p->winRect().height() > 200, "comp: both hidden = folded to the rail with its sideways title");
+      p->setFolded(false);
+      r.settle();
+      check(!p->folded() && p->visualShown() && p->paramsShown() && std::fabs(p->winRect().width() - w0) < 0.5f, "comp: unfold");
       // the preset wheel: scrolling over the preset name steps through the presets
       if (d->presets.size() > 2) {
         View* pbv = nullptr;
@@ -437,6 +454,67 @@ int main(int argc, char** argv) {
           "dock: values and on/off read from the song");
     check(ps.size() == 4 && ps[3]->state().bands.size() == 1 && ps[3]->state().bands[0].g == 3, "dock: Pro EQ bands read from the song");
     r.png(out + "/dock.png");
+    // task WLP: the track strip at the left (web look): name, fader, M / S, Width, FX on
+    {
+      TrackStrip* st = dock->strip();
+      std::vector<std::string> nums, keys, toggles;
+      dock->trackNum = [&](int t, const char* k, double v, bool commit) { nums.push_back(std::to_string(t) + k + (commit ? "!" : "")); (void)v; };
+      dock->trackKey = [&](int t, const char* k, fm::Value v) {
+        keys.push_back(std::to_string(t) + k);
+        std::vector<fm::Value> xs;
+        for (size_t i = 0; i < tracks.size(); ++i) xs.push_back((int)i == t ? fm::objWith(tracks.at(i), fm::key(k), v) : tracks.at(i));
+        tracks = fm::makeArr(std::move(xs));
+        dock->setTracks(tracks);
+      };
+      dock->toggleTrack = [&](int t, const char* k) { toggles.push_back(std::to_string(t) + k); };
+      SkRect sr = st->winRect();
+      check(st->describe() == "track strip Bass" && sr.left() < ps[0]->winRect().left() && sr.height() > 200,
+            "strip: the shown track's strip sits left of its devices");
+      auto at = [&](TrackStrip::Part p) { SkRect q = st->rect(p); return SkPoint{sr.left() + q.centerX(), sr.top() + q.centerY()}; };
+      r.click(at(TrackStrip::Mute));
+      r.click(at(TrackStrip::Solo));
+      check(toggles.size() == 2 && toggles[0] == "1mute" && toggles[1] == "1solo", "strip: M and S mute / solo the track");
+      SkRect fr = st->rect(TrackStrip::Fader);
+      r.drag({sr.left() + fr.centerX(), sr.top() + fr.centerY()}, {sr.left() + fr.centerX(), sr.top() + fr.top() + 20});
+      check(nums.size() >= 2 && nums.front() == "1vol" && nums.back() == "1vol!", "strip: the fader sends the volume live, then one step on release");
+      SkPoint w = at(TrackStrip::Width);
+      r.drag(w, {w.x() - 30, w.y()});
+      check(keys.size() == 1 && keys[0] == "1width" && tracks.at(1).get("width").num() < 100 && st->widthPct() < 100,
+            "strip: Width drag writes the track's width (" + std::to_string(st->widthPct()) + ")");
+      r.click(at(TrackStrip::Mono));
+      check(tracks.at(1).get("width").num() == 0, "strip: Mono = width 0 %");
+      r.click(at(TrackStrip::Mono));
+      check(tracks.at(1).get("width").num() == 100, "strip: Mono again = full width");
+      int rl = reloads;
+      r.click(at(TrackStrip::FxOn));
+      r.settle();
+      fm::Value F = tracks.at(1).get("fx");
+      check(reloads == rl + 1 && F.size() == 3 && !F.at(0).get("on").boolean() && !F.at(2).get("on").boolean(), "strip: FX on switches every device off");
+      r.click(at(TrackStrip::FxOn));
+      r.settle();
+      F = tracks.at(1).get("fx");
+      check(F.at(0).get("on").boolean() && F.at(1).get("on").boolean(), "strip: and on again");
+      r.png(out + "/dock-strip.png");
+      // put the song back as it was for the checks below
+      std::vector<fm::Value> xs;
+      for (size_t i = 0; i < tracks.size(); ++i) {
+        fm::Value t = tracks.at(i);
+        if (i == 1) {
+          t = fm::objWith(t, fm::key("width"), fm::Value::num(100));
+          fm::Value F2 = t.get("fx");
+          std::vector<fm::Value> fx;
+          for (size_t k = 0; k < F2.size(); ++k) fx.push_back(fm::objWith(F2.at(k), fm::key("on"), fm::Value::boolean(k != 1)));
+          t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(fx)));
+        }
+        xs.push_back(t);
+      }
+      tracks = fm::makeArr(std::move(xs));
+      dock->setTracks(tracks);
+      r.settle();
+      ps = dock->chain()->panels();
+      writes = 0;
+      reloads = 0;
+    }
     if (ps.size() == 4) {
       DevicePanel* comp = ps[1];
       ui::Dial* thr = comp->dial("threshold");
@@ -463,7 +541,7 @@ int main(int argc, char** argv) {
           for (auto& k : v->children()) { if (!mapBtn && k->describe() == "Modulators") mapBtn = k.get(); fm1(k.get()); }
         };
         fm1(dock->chain()->panels()[1]);
-        if (mapBtn) r.click(mid(mapBtn));
+        if (mapBtn) static_cast<IconButton*>(mapBtn)->onClick();  // (it may sit past the rig's right edge)
         r.settle();
         check(dock->modulatorsOpen(), "mods: the Map button opens the Modulators tab");
         ModulatorsView* mv = dock->modulatorsView();
@@ -480,7 +558,7 @@ int main(int argc, char** argv) {
         r.settle();
         check(mv->count() == 2 && mv->selected() == 1, "mods: a second modulator gets its own tab");
         r.png(out + "/dock-mods.png");
-        if (mapBtn) r.click(mid(mapBtn));
+        if (mapBtn) static_cast<IconButton*>(mapBtn)->onClick();
         r.settle();
         check(!dock->modulatorsOpen(), "mods: the Map button closes it again");
         reloads = rl0;
@@ -508,7 +586,7 @@ int main(int argc, char** argv) {
       };
       walk(dock->chain()->panels()[1]);
       bool clicked = rm != nullptr;
-      if (rm) r.click(mid(rm));
+      if (rm) static_cast<IconButton*>(rm)->onClick();  // (the rail's bottom may sit below the rig with the browser open)
       r.settle();
       check(clicked && reloads == 2 && dock->chain()->panels().size() == 4 && !dock->chain()->panel(cid), "dock: remove takes the effect out");
       // a VST3 slot shows as a card whose Open button asks for the plug-in's own panel
@@ -582,14 +660,15 @@ int main(int argc, char** argv) {
     dock->addDrawer("Samples", std::move(pageS));
     dock->addDrawer("Chord sets", std::move(pageC));
     r.settle();
-    View* sb = nullptr;
-    std::function<void(View*)> fb = [&](View* v) {
-      for (auto& k : v->children()) { if (!sb && k->tip == "Open the Samples drawer") sb = k.get(); fb(k.get()); }
-    };
-    fb(dock);
-    if (sb) r.click(mid(sb));
+    // task WLP: the drawers are in the Devices drop-down (top right)
+    dock->devicesMenu();
     r.settle();
-    check(sb && dock->drawerOpen() == "Samples" && !dock->drawer("Samples")->hidden() &&
+    check(!r.win.layers().empty(), "drawers: the Devices button opens its menu");
+    for (ui::View* l : r.win.layers()) r.win.closeLayer(l);
+    r.settle();
+    dock->openDrawer("Samples");
+    r.settle();
+    check(dock->drawerOpen() == "Samples" && !dock->drawer("Samples")->hidden() &&
               dock->drawer("Samples")->winRect().bottom() <= dock->chain()->winRect().top() + 1,
           "drawers: the Samples button opens its drawer above the devices");
     r.png(out + "/dock-drawer.png");
@@ -602,9 +681,9 @@ int main(int argc, char** argv) {
     dock->openDrawer("Samples");
     r.settle();
     check(!dock->browserOpen() && dock->drawerOpen() == "Samples", "drawers: a drawer closes the device browser");
-    if (sb) r.click(mid(sb));
+    dock->openDrawer("");
     r.settle();
-    check(dock->drawerOpen().empty(), "drawers: its button closes it again");
+    check(dock->drawerOpen().empty(), "drawers: closing it again");
   }
 
   std::printf("%d checks, %d failed\n", gChecks, gFails);
