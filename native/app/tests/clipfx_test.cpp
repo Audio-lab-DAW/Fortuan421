@@ -27,6 +27,7 @@
 #include "json.h"
 #include "platform/fontmgr.h"
 #include "song/song.h"
+#include "spectral/repair.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -211,6 +212,21 @@ void testDsp() {
   for (auto& st : stages()) if (st.order == 50 && st.name == "test repair") listed = true;
   check(listed, "registerStage: listed in stages()");
   registerStage(50, "repair (empty slot)", nullptr, nullptr);
+
+  // the spectral worker's stages wired in: De-hum (repair, order 50) on a clip that is only 50 Hz hum
+  registerSpectralStages();
+  fm::Value spv;
+  std::string err;
+  fm::json::read("{\"rp\":{\"hum\":" + spectral::defaultModuleJson("hum").dump() + "}}", spv, err);
+  ClipJob hum = parseClip(clipV("c", "b", 0, 4, 2, obj({{"sp", spv}})), 120);
+  Buf hb = sine(50, 2, 48000, 0.5f, 1);
+  Buf ho = renderClip(hum, hb);
+  check(needsRender(hum) && rmsOf(ho.ch[0], 24000, 72000) < rmsOf(hb.ch[0], 24000, 72000) * 0.3,
+        "Spectral worker's De-hum (registerSpectralStages, order 50) runs in the render: 50 Hz down to " +
+            std::to_string((int)(100 * rmsOf(ho.ch[0], 24000, 72000) / rmsOf(hb.ch[0], 24000, 72000))) + " %");
+  bool both = false, rep = false;
+  for (auto& st : stages()) { if (st.order == 55 && st.name == "spectral") both = true; if (st.order == 50 && st.name == "repair") rep = true; }
+  check(both && rep, "Stages 50 repair and 55 spectral are registered");
 }
 
 // ---------------------------------------------------------------------------------------------------- song + cache

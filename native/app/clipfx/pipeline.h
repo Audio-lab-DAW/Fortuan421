@@ -2,7 +2,8 @@
 // A clip with active clip devices plays a cached render of its used audio instead of its recording. Stages run in order:
 //   10 pitch / stretch (warp, then transpose + formant)   30 Slice & Rearrange   50 repair*   55 spectral*
 //   80 Clip FX (+ tail)   85 gain line   90 post (swap, mono, polarity, reverse of the used part)
-// (* empty slots: another worker registers them with registerStage). Gain and fades stay live in the engine.
+// (* empty slots filled through registerStage: native/app/spectral's stages, registerSpectralStages()). Gain and fades stay
+// live in the engine.
 // A stage gets the audio of the clip's used part (frames from the clip's offset, length = the clip's length; Clip FX adds
 // its tail at the end) and changes it in place. Its settings come from the clip value (StageCtx::clip, e.g. c.cd.sp); the
 // render key already holds the whole c.cd, so a stage whose settings live in c.cd needs no key of its own.
@@ -31,6 +32,8 @@ using ActiveFn = std::function<bool(const fm::Value& clip)>;  // true = this cli
 void registerStage(int order, StageFn run);
 void registerStage(int order, const std::string& name, StageFn run, ActiveFn active);
 struct StageInfo { int order; std::string name; bool builtin; };
+// registers native/app/spectral's repair (50) and spectral (55) stages (install() calls it)
+void registerSpectralStages();
 std::vector<StageInfo> stages();
 
 // does this clip play a render (any built-in or registered stage active)?

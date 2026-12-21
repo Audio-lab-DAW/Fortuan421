@@ -5,6 +5,7 @@
 
 #include "arrange/arrange.h"
 #include "clipfx/panel.h"
+#include "clipfx/pipeline.h"
 #include "frame/commands.h"
 #include "yoga/Yoga.h"
 
@@ -42,6 +43,7 @@ std::shared_ptr<ClipFx> install(frame::Registry& cmds, ui::Window& w, ui::Arrang
     if (A->onClipsChanged) A->onClipsChanged();
   };
   h.notify = [A](const std::string& t, int k) { if (A->window()) A->window()->notify(t, k); };
+  registerSpectralStages();  // repair 50 + spectral 55 (native/app/spectral)
   auto fx = std::make_shared<ClipFx>(w, makeSongModel(h), dir);
   Pump* pump = w.root()->add<Pump>(fx);
   fx->wake = [pump] { pump->animate(); };

@@ -7,8 +7,8 @@ Behaviour taken from the web tasks CDV, CSL, CDX, CDS and the clip edit windows 
 - `settings.*`: the clip's settings as the render reads them (`c.cd` {st, ct, fm, rev, pol, mono, swap, gl, fx, tail, ring, sl, sp},
   `c.gain`, `c.fi/fo/fic/foc/fis/fos`, `c.warp`) and the render key (hash of buf, off, len, the whole `c.cd`, warp + tempo when used).
 - `pipeline.*`: the render-once pipeline. Stages in order: 10 pitch/stretch (warp with `native/engine/jobs/aj_warp.h`:
-  Beats / Smooth / Re-Pitch, then transpose + formant with Signalsmith Stretch), 30 Slice & Rearrange, **50 repair and 55 spectral
-  (empty slots)**, 80 Clip FX (+ tail), 85 gain line, 90 post (swap, mono, polarity, reverse of the used part).
+  Beats / Smooth / Re-Pitch, then transpose + formant with Signalsmith Stretch), 30 Slice & Rearrange, **50 repair and 55 spectral**
+  (native/app/spectral's `repairStage` / `spectralStage`, registered by `clipfx/spectral_stages.cpp`), 80 Clip FX (+ tail), 85 gain line, 90 post (swap, mono, polarity, reverse of the used part).
   Other workers add a stage with `clipfx::registerStage(order, StageFn)` or `registerStage(order, name, run, active)`:
   `StageFn(Buf& audio, const StageCtx& ctx)` changes the clip's used audio in place; `ctx.clip` is the clip value
   (read `c.cd.sp` there), `ctx.base` the audio before the stages. The key already holds `c.cd`, so settings kept in `c.cd` need
