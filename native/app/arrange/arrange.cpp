@@ -31,8 +31,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   View* left = body->add<View>();
   fLeftV = left;
   left->width(214);
-  View* corner = left->add<Box>(Box::Panel2);
-  corner->height(ArrRuler::kH);
+  left->add<ArrCorner>(this);  // task WLP2: auto zoom + collapse
   fChordSpacer = left->add<Box>(Box::Panel2);  // beside the chord lane row (stage 10b)
   fChordSpacer->height(22);
   fChordSpacer->setHidden(true);
@@ -88,8 +87,15 @@ ArrangeScreen::~ArrangeScreen() {
 float ArrangeScreen::rowHeight(int t) const {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return fV.rowH;
   if (fSong->tracks[t].hidden) return 0;
-  const float h = fSong->tracks[t].bus ? fV.groupH : fV.rowH;
-  return autoZoom && t == selTrack ? std::max(h, std::min(220.f, h * 2.6f)) : h;
+  const float h = collapsed ? 24.f : fSong->tracks[t].bus ? fV.groupH : fV.rowH;  // task WLP2: collapse = thin rows
+  if (autoZoom && t == selTrack) return collapsed ? fV.rowH : std::max(h, std::min(220.f, h * 2.6f));
+  return h;
+}
+void ArrangeScreen::setCollapsed(bool on) {
+  if (collapsed == on) return;
+  collapsed = on;
+  updateRows();
+  viewChanged();
 }
 void ArrangeScreen::setAutoZoom(bool on) {
   if (autoZoom == on) return;
@@ -342,11 +348,22 @@ bool ArrangeScreen::tick(double now) {
     bool changed = false;
     if (fEngine->meters(m)) {
       for (auto& e : fMeters) e = {};
-      for (auto& [id, v] : m) {
-        auto it = fTrackIndex.find(id);
-        if (it != fTrackIndex.end()) fMeters[it->second] = v;
-        else if (id == "@master" && fMap) fMap->master(v);  // task WLP: the Map's pictures and levels
-      }
+      for (auto& [id, v] : m) { auto it = fTrackIndex.find(id); if (it != fTrackIndex.end()) fMeters[it->second] = v; }
+      for (auto& [id, v] : m)
+        if (id == "@master") {  // task WLP2: the Master row's level and its loudness map
+          if (fMap) fMap->master(v);  // task WLP: the Map's pictures and levels
+          masterLv = std::max(v.l, v.r);
+          if (pl && fBeat >= 0 && fBeat < 1e6) {
+            size_t cell = (size_t)fBeat;
+            if (masterMap.size() <= cell) masterMap.resize(cell + 1, 0);
+            uint8_t q = (uint8_t)std::clamp(masterLv * 255.f, 0.f, 255.f);
+            if (q > masterMap[cell]) {
+              masterMap[cell] = q;
+              float my = masterTop() - fV.y0 + 30, mx = float((cell - fV.x0) * fV.ppb);
+              fTimeline->invalidate(SkRect::MakeXYWH(mx - 1, my, float(fV.ppb) + 2, fV.masterH - 30));
+            }
+          }
+        }
       if (!fMixer->hidden()) fMixer->metersIn(m);
       changed = true;
     } else if (!pl) {  // fall to zero after a stop
@@ -499,8 +516,9 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     for (size_t i = 0; i < S->tracks.size(); ++i) {
       float y = fS->fRowY[i] - v.y0, h = fS->rowHeight((int)i);
       if (S->tracks[i].hidden || y > clip.bottom() || y + h < clip.top()) continue;
-      if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.panel, 0.55f)));
-      else if (i % 2) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.panel, 0.18f)));
+      // task WLP2: the web's lanes: track rows a little lighter than the page, group rows tinted with the group colour
+      if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(mix(S->tracks[i].color, 0xff17191c, 0.07f)));
+      else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(0xff1e2023));
       if ((int)i == fS->selTrack) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
     }
   // loop range
@@ -525,6 +543,23 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     const song::Track& t = S->tracks[i];
     if (t.hidden) continue;
     float y = fS->fRowY[i] - v.y0, h = fS->rowHeight((int)i);
+    if (t.group && !(y > clip.bottom() || y + h < clip.top())) {
+      // task WLP2: a group's row shows every track inside it as thin bars in that track's colour (the web's group lane)
+      std::vector<size_t> kids;
+      for (size_t j = i + 1; j < S->tracks.size() && S->tracks[j].depth > t.depth; ++j) if (!S->tracks[j].bus) kids.push_back(j);
+      if (!kids.empty()) {
+        const float step = std::min(8.f, (h - 8) / kids.size()), bh = std::max(2.f, step - 2);
+        for (size_t q = 0; q < kids.size(); ++q) {
+          const song::Track& k = S->tracks[kids[q]];
+          const float by = y + 4 + q * step;
+          for (const song::Clip& cl : k.clips) {
+            if (cl.start + cl.len < b0 || cl.start > b1) continue;
+            SkRect br = SkRect::MakeLTRB(xOf(cl.start) + 0.5f, by, xOf(cl.start + cl.len) - 0.5f, by + bh);
+            c->drawRect(br, fillP(withAlpha(k.mute || cl.mute ? th.dis : k.color, 0.85f)));
+          }
+        }
+      }
+    }
     if (!(y > clip.bottom() || y + h < clip.top()))
       for (size_t j = 0; j < t.clips.size(); ++j) {
         const song::Clip& k = t.clips[j];
@@ -535,6 +570,24 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       float ly = fS->laneTop((int)i, (int)l) - v.y0;
       if (ly > clip.bottom() || ly + v.laneH < clip.top()) continue;
       drawLane(c, x, (int)i, (int)l, ly, v.laneH, b0, b1);
+    }
+  }
+  // task WLP2: the Master lane: the loudness map (one bar per beat from the master's peaks while the song played)
+  {
+    float my = fS->masterTop() - v.y0 + 30, mh = v.masterH - 30;  // under the add-track row
+    if (my < clip.bottom() && my + mh > clip.top()) {
+      c->drawRect(SkRect::MakeLTRB(clip.left(), my, clip.right(), my + mh), fillP(0xff141618));
+      const auto& mm = fS->masterMap;
+      bool any = false;
+      for (size_t q = (size_t)std::max(0.0, std::floor(b0)); q < mm.size() && q <= (size_t)std::max(0.0, b1); ++q) {
+        if (!mm[q]) continue;
+        any = true;
+        float lv = mm[q] / 255.f, hh = (mh - 8) * std::min(1.f, lv);
+        SkColor col = lv >= 0.99f ? 0xffff5a5a : mix(0xff3fcf8e, 0xff1f6e4b, std::min(1.f, lv * 1.2f));
+        c->drawRect(SkRect::MakeLTRB(xOf((double)q) + 0.5f, my + mh / 2 - hh / 2, xOf((double)q + 1) - 0.5f, my + mh / 2 + hh / 2), fillP(col));
+      }
+      if (!any && mm.empty()) textAt(c, x, "Play the song to draw its map", std::max(clip.left(), 0.f) + 12, my + mh / 2 + 4, 11, withAlpha(th.mut, 0.6f));
+      c->drawLine(clip.left(), std::floor(my) + 0.5f, clip.right(), std::floor(my) + 0.5f, lineP(0xff0f1012));
     }
   }
   // row lines
@@ -592,14 +645,38 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
 
 // ============================================================================================ headers
 
+// task WLP2: the web app's header grid (74 pt rows): picture box, name, M S record, meter on the right edge;
+// volume + pan boxes in the middle row; e R automation lanes in the bottom row
+float ArrHeaders::contentX(int t) const { return fS->fSong->tracks[t].depth * 14.f + 22; }
 SkRect ArrHeaders::buttonRect(int t, int which) const {
-  float y = fS->fRowY[t] - fS->fV.y0, h = fS->rowHeight(t);
-  float w = bounds().width();
-  return SkRect::MakeXYWH(w - 74 + which * 22, y + (h - 18) / 2, 19, 18);
+  float y = fS->fRowY[t] - fS->fV.y0;
+  float w = bounds().width(), cx = contentX(t);
+  if (which <= 2) return SkRect::MakeXYWH(w - 70 + which * 17, y + 5, 14, 15);
+  static const float bx[4] = {1, 17, 35, 53}, bw[4] = {13, 14, 14, 32};
+  return SkRect::MakeXYWH(cx + bx[which - 3], y + 47, bw[which - 3], 15);
+}
+SkRect ArrHeaders::volRect(int t) const {
+  float y = fS->fRowY[t] - fS->fV.y0;
+  return SkRect::MakeLTRB(contentX(t) + 38, y + 28, bounds().width() - 76, y + 43);
+}
+SkRect ArrHeaders::iconRect(int t) const {
+  float y = fS->fRowY[t] - fS->fV.y0;
+  return SkRect::MakeXYWH(contentX(t), y + 5, 34, 38);
+}
+SkRect ArrHeaders::masterRect(int which) const {
+  float y0 = fS->masterTop() - fS->fV.y0, w = bounds().width(), y = y0 + 30, h = fS->fV.masterH - 30;
+  switch (which) {
+    case 0: return SkRect::MakeXYWH(0, y, w, h);
+    case 5: return SkRect::MakeXYWH(0, y0, w, 30);
+    case 6: return SkRect::MakeXYWH(26, y0 + 7, 62, 17);
+    case 7: return SkRect::MakeXYWH(94, y0 + 7, 86, 17);
+    case 1: return SkRect::MakeLTRB(26, y + 22, w - 22, y + 36);
+    default: { static const float bx[3] = {26, 78, 132}, bw[3] = {48, 50, 56}; return SkRect::MakeXYWH(bx[which - 2], y + 41, bw[which - 2], 16); }
+  }
 }
 SkRect ArrHeaders::meterRect(int t) const {
   float y = fS->fRowY[t] - fS->fV.y0, h = fS->rowHeight(t);
-  return SkRect::MakeXYWH(bounds().width() - 26, y + 4, 9, std::max(0.f, h - 8));
+  return SkRect::MakeXYWH(bounds().width() - 17, y + 5, 12, std::max(0.f, h - 12));
 }
 
 void ArrHeaders::metersChanged(const std::vector<song::Meter>& old) {
@@ -622,7 +699,7 @@ void ArrHeaders::placeMeters() {
     clearChildren();
     fMeters.clear();
     for (size_t i = 0; i < n; ++i) {
-      MeterView* m = add<MeterView>(MeterView::StereoBar, 9, 30);
+      MeterView* m = add<MeterView>(MeterView::StereoBar, 12, 30);
       YGNodeStyleSetPositionType(m->node(), YGPositionTypeAbsolute);
       fMeters.push_back(m);
     }
