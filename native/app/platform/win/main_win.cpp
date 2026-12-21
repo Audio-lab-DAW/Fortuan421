@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "bench/b1.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
@@ -671,11 +672,16 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-  std::string selftest, selftestWindow;
-  for (int i = 1; i + 1 < __argc; ++i) {
+  std::string selftest, selftestWindow, bench;
+  bool benchTrace = false, benchQuit = false;
+  for (int i = 1; i < __argc; ++i) {
     std::wstring a = __wargv[i];
+    if (a == L"--bench-trace") benchTrace = true;  // task NBM: --bench light|normal|heavy|all [--bench-quit]
+    if (a == L"--bench-quit") benchQuit = true;
+    if (i + 1 >= __argc) continue;
     if (a == L"--selftest") selftest = toUtf8(__wargv[i + 1]);
     if (a == L"--selftest-window") selftestWindow = toUtf8(__wargv[i + 1]);
+    if (a == L"--bench") bench = toUtf8(__wargv[i + 1]);
   }
   const bool haveGpu = gGpu.make();
   if (!selftest.empty()) {
@@ -719,6 +725,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   ww.core = std::make_unique<fn::AppCore>(ww);
   if (!ww.selftestDir.empty()) ww.core->command(fn::Command::ShowShapes);  // the window check measures the shape test
   ww.settingsDir();
+  if (!bench.empty()) ww.core->bench().start(bench, benchTrace, benchQuit);
   DragAcceptFiles(ww.hwnd, TRUE);
   BOOL dark = TRUE;
   DwmSetWindowAttribute(ww.hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));

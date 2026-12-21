@@ -123,6 +123,7 @@ class ThalEngine : public Engine {
     scopesOn = on;
     thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}");
   }
+  std::string statusJson() override { return "{" + thal::status() + "}"; }
   void poll() override {
     std::function<void()> d;
     { std::lock_guard<std::mutex> g(fM); d = std::move(fDone); fDone = nullptr; }
