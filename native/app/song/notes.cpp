@@ -75,6 +75,22 @@ bool Song::setClipNotes(const std::string& id, std::vector<ENote> ns, bool live,
   double off = num(c.get("off")), len = num(c.get("len"), 4);
   if (end > off + len + 1e-9) c = with(c, "len", N(std::ceil((end - off) / 4 - 1e-9) * 4));
   t.set(cp, c);
+  // task NGP7: linked copies (c.link, Alt+Shift-drag or Duplicate as linked copy) take the same notes
+  if (c.get("link").isStr() && !c.get("link").str().empty()) {
+    const std::string L(c.get("link").str());
+    Value T = t.root().get("tracks");
+    for (size_t i = 0; i < T.size(); ++i) {
+      Value C = T.at(i).get("clips");
+      for (size_t j = 0; j < C.size(); ++j) {
+        if ((int)i == ti && (int)j == ci) continue;
+        Value o = C.at(j);
+        if (!o.get("link").isStr() || std::string(o.get("link").str()) != L || !o.get("notes").isArr()) continue;
+        o = with(o, "notes", c.get("notes"));
+        if (num(o.get("len"), 4) < num(c.get("len"), 4) && num(o.get("off")) == off) o = with(o, "len", c.get("len"));
+        t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("clips")), Seg::idx((uint32_t)j)}, o);
+      }
+    }
+  }
   return done(t, live);
 }
 
@@ -95,6 +111,40 @@ bool Song::editClip(const std::string& id, const char* label, const std::functio
   if (!f(v)) return false;
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, v);
   return done(t, false);
+}
+
+bool Song::linkClips(const std::vector<std::string>& a, const std::vector<std::string>& b) {
+  if (a.size() != b.size() || a.empty()) return false;
+  fm::Tx t = tx("Link clips", false);
+  bool any = false;
+  for (size_t k = 0; k < a.size(); ++k) {
+    int ta, ca, tb, cb;
+    if (!findClip(a[k], ta, ca) || !findClip(b[k], tb, cb)) continue;
+    Value A = t.root().get("tracks").at(ta).get("clips").at(ca);
+    std::string L = A.get("link").isStr() ? std::string(A.get("link").str()) : "";
+    if (L.empty()) L = "lk" + fm::edits::newId();
+    t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ta), Seg::key(K("clips")), Seg::idx((uint32_t)ca)}, with(A, "link", Value::str(L)));
+    Value B = t.root().get("tracks").at(tb).get("clips").at(cb);
+    t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)tb), Seg::key(K("clips")), Seg::idx((uint32_t)cb)}, with(B, "link", Value::str(L)));
+    any = true;
+  }
+  if (!any) return false;
+  return done(t, false);
+}
+
+int Song::unlinkClips(const std::vector<std::string>& ids) {
+  fm::Tx t = tx("Make unique", false);
+  int n = 0;
+  for (const std::string& id : ids) {
+    int ti, ci;
+    if (!findClip(id, ti, ci)) continue;
+    Value C = t.root().get("tracks").at(ti).get("clips").at(ci);
+    if (!C.get("link").isStr()) continue;
+    t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, without(C, "link"));
+    ++n;
+  }
+  if (!n) return 0;
+  return done(t, false) ? n : 0;
 }
 
 fm::Value Song::clipValue(const std::string& id) const {

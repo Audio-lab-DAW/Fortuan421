@@ -92,9 +92,9 @@ void Launcher::update(double beat) {
   std::vector<std::string> gone;
   for (auto& [id, s] : fSt) {
     const bool due = beat >= s.at - 1e-6;
-    if (due && !s.queued.empty()) { s.playing = s.queued; s.queued.clear(); }
-    else if (due && s.stopQ) { s.playing.clear(); s.stopQ = false; s.silent = true; }
-    else if (due && s.backQ) { gone.push_back(id); continue; }
+    if (due && !s.queued.empty()) { s.playing = s.queued; s.queued.clear(); s.since = s.at; if (onChange) onChange(id, s.playing, s.at); }
+    else if (due && s.stopQ) { s.playing.clear(); s.stopQ = false; s.silent = true; if (onChange) onChange(id, "", s.at); }
+    else if (due && s.backQ) { if (onChange) onChange(id, "", s.at); gone.push_back(id); continue; }
     // a long loop is fed in pieces: the next one starts where the last ended
     if (!s.playing.empty() && transport && beat > s.horizon - 32 && fS) {
       const Clip* c = fS->ses.slot(id, s.playing);

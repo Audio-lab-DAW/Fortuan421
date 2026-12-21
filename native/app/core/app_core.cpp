@@ -13,6 +13,7 @@
 #include "pianoroll/piano_roll.h"
 #include "clipfx/install.h"
 #include "cmds/more_commands.h"
+#include "rest/rest.h"
 #include "lessons/lessons.h"
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
@@ -192,6 +193,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
+  rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)
 }

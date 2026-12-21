@@ -40,6 +40,8 @@ class Launcher {
   const LaunchState* state(const std::string& track) const { auto i = fSt.find(track); return i == fSt.end() ? nullptr : &i->second; }
   bool anyPlaying() const { for (auto& [k, v] : fSt) if (!v.playing.empty() || !v.queued.empty()) return true; return false; }
   bool anyLaunched() const { return !fSt.empty(); }
+  // task NGP7 (record to arrangement): a track's heard slot changed at `beat` (scene "" = it stopped or went back to the song)
+  std::function<void(const std::string& track, const std::string& scene, double beat)> onChange;
   int sent = 0, refused = 0;                             // commands handed to the engine (stats for the tests)
 
  private:

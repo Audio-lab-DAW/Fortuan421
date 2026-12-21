@@ -161,6 +161,10 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
+  // task NGP7: a MIDI clip dragged onto an audio track goes back and is bounced to audio there (the page's akbounce)
+  std::function<void(const std::string& clipId, int dstTrack, double beat)> onMidiOnAudio;
+  bool autoZoom = false;                            // task NGP7: the selected track opens tall (view.autozoom)
+  void setAutoZoom(bool on);
   // task NGP clipfx (native/app/clipfx/install.cpp): after every song change (and drag steps); extra clip right-click entries;
   // drawn on a clip
   std::function<void()> onClipsChanged;
@@ -327,6 +331,10 @@ class ArrTimeline : public View {
   double fB0 = 0;
   int fRow0 = 0, fLaneTrack = -1, fLaneIdx = -1, fDotIdx = -1;
   bool fMoved = false, fCopy = false, fCopied = false;
+  bool fLink = false;                       // task NGP7: Alt+Shift-drag = linked copies
+  std::string fShiftOff;                    // Shift on a selected clip: deselected on release when it did not move
+  std::vector<std::string> fCopyIds, fCopySrc;
+  size_t fSteps0 = 0;
   std::vector<Orig> fOrig;
   std::string fClipId;
   std::vector<song::Pt> fPts0;
