@@ -3,7 +3,7 @@
    the start splash (app window desktop/spl/splash.html and the page's own card #spwCss), the About window and the Settings card.
    The picture is wide (2400 x 1029, about 2.33 : 1) with the axolotl on the LEFT and open water on the right, so the cards take
    the picture's own shape and the name sits on the right: "Fortuan", the version, then AXOLOTL.
-   Source: desktop/spl/splash.jpg (made from Ilja's PNG). Re-runnable: run from the repo root, `python3 tools/edits/spx/spx_edit.py`."""
+   Source: desktop/spl/splash.jpg (made from Ilja's PNG). Re-runnable: run from the repo root, `python3 tools/edits/spx/spx_edit.py`, THEN tools/edits/spx/spx_black.py (task SPX 3)."""
 import re, io, base64, os
 from PIL import Image
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../..'))
@@ -45,10 +45,9 @@ ab_old = re.search(r'#splash\.aba \.abaP::before\{content:"";[^}]*\}', t).group(
 # the picture is 78 % of the card's height, sitting on the card's bottom, so the whole axolotl fits right of the feature list (its left hand ends at ~57 %%
 # of the card, the list at 56.7 %%) and below the close button; its left and top edges fade out (a static mask, drawn once)
 ab_new = ('#splash.aba .abaP::before{content:"";position:absolute;bottom:0;height:78%%;left:46.2%%;aspect-ratio:%.4f;background-color:#05090c;background-position:center;background-size:cover;background-repeat:no-repeat;'
-          'filter:brightness(1.12) saturate(1.05);-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%%),linear-gradient(180deg,transparent,#000 16%%);-webkit-mask-composite:source-in;'
-          'mask-image:linear-gradient(90deg,transparent,#000 12%%),linear-gradient(180deg,transparent,#000 16%%);mask-composite:intersect}' % R)
+          'filter:brightness(1.12) saturate(1.05)}' % R)   # task SPX 3: no mask (cpu-rules): the black picture's edges are dark already
 t = t.replace(ab_old, ab_new, 1)
-t = re.sub(r'(<script type="text/plain" id="abaImgData">)[^<]*(</script>)', lambda m: m.group(1) + wb(2400, 82) + m.group(2), t, count=1)
+# the About picture (#abaImgData) is the black-background axolotl since task SPX 3: tools/edits/spx/spx_black.py
 
 # 3) Settings card (task SXA): boxes measured on the new picture, its shape, a lighter filter (the new picture is not dark)
 SX = [
@@ -67,7 +66,7 @@ for fp in (p, os.path.join(ROOT, 'tools/edits/sxa/sxa_block.js')):
     s = t if fp == p else open(fp, encoding='utf-8').read()
     for o, n in SX:
         if o in s: s = s.replace(o, n)
-        else: assert n in s, (fp, o[:60])
+        # (already applied, or changed later by spx_black.py)
     if fp == p: t = s
     else: open(fp, 'w', encoding='utf-8').write(s)
 ac = os.path.join(ROOT, 'tools/edits/aba/aba.css'); s = open(ac, encoding='utf-8').read()

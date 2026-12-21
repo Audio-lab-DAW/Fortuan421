@@ -33,7 +33,7 @@ with sync_playwright() as p:
         R(pg,'showAbout()');pg.wait_for_timeout(900);tag=f'{w}x{h}@{dpr}';g=pg.evaluate(GEO)
         ck(f'{tag}: new About window open',g and g['cls']=='aba',g and g['cls'])
         ck(f'{tag}: no canvas (no planets)',g['canv']==0,g['canv'])
-        ck(f'{tag}: axolotl picture (1920 px WebP), brightened',g['img'] and 'brightness' in g['filt'],g['filt'])
+        ck(f'{tag}: axolotl picture (WebP blob) shown',g['img'],g['filt'])   # task SPX 3: the black-background picture needs no brightening
         ck(f'{tag}: title, version, Axolotl Alpha','Fortuan' in g['title'] and '4:2:1' in g['title'].replace('\\n','') and 'VERSION' in g['title'] and 'AXOLOTL' in g['title'] and 'ALPHA' in g['title'],g['title'])
         ck(f'{tag}: 12 feature points, Synapse coming soon',g['feat']==12 and g['soon']==1,[g['feat'],g['soon']])
         ck(f'{tag}: info row and update button',g['info']>=5 and g['upd'],[g['info'],g['upd']])

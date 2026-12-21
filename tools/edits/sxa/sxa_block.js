@@ -14,11 +14,12 @@ const SXA={n:0,V:{1:'Whole',2:'Head',3:'Rising',4:'Scene'},DEF:1,
   BOX:{whole:[.104,.102,.402,.76,.305],head:[.21,.102,.29,.43,.355]},
   set(n){n=Math.round(+n);if(!SXA.V[n])return sxaV();UI.sxaAx=n;try{saveUI()}catch(e){}sxaCard();return n}};
 function sxaV(){const v=Math.round(+(UI.sxaAx==null?SXA.DEF:UI.sxaAx));return SXA.V[v]?v:SXA.DEF}
-function sxaImg(){if(document.getElementById('sxaImgCss'))return true;try{const s=document.getElementById('spwCss'),m=s&&/url\((data:image\/(?:jpeg|webp|png);base64,[^)]+)\)/.exec(s.textContent);if(!m)return false;
-  const st=document.createElement('style');st.id='sxaImgCss';st.textContent='#setNav .navAtom .sxaA{background-image:url('+m[1]+')}';document.head.appendChild(st);return true}catch(e){return false}}
+function sxaImg(){if(document.getElementById('sxaImgCss'))return true;try{/* task SPX 3: the black-background axolotl of the About window (#abaImgData, WebP), decoded once into a blob URL */
+  const d=document.getElementById('abaImgData'),b=d&&d.textContent.trim();if(!b)return false;const s=atob(b),a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);
+  const u=URL.createObjectURL(new Blob([a],{type:'image/webp'})),st=document.createElement('style');st.id='sxaImgCss';st.textContent='#setNav .navAtom .sxaA{background-image:url('+u+')}';document.head.appendChild(st);return true}catch(e){return false}}
 function sxaCard(){const el=document.querySelector('#setNav .navAtom');if(!el)return false;
   if(UI.sxaX===false){el.classList.remove('sxaOn');try{fbmKick()}catch(e){}return false}
-  if(!sxaImg())return false;
+  if(!sxaImg()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{try{sxaCard()}catch(e){}},{once:true});return false}
   let w=el.querySelector(':scope>.sxaW');if(!w){w=document.createElement('div');w.className='sxaW';w.setAttribute('aria-hidden','true');w.innerHTML='<div class="sxaA"></div>';el.insertBefore(w,el.firstChild)}
   el.classList.add('sxaOn');el.dataset.sxa=String(sxaV());
   /* the planets of this card stop: their canvas leaves the moving-marks loop (FBMK), so nothing is drawn behind the picture */
@@ -32,16 +33,16 @@ function sxaCard(){const el=document.querySelector('#setNav .navAtom');if(!el)re
  +'#setNav .navAtom.sxaOn>.sxaW{position:absolute;inset:0;container-type:size;overflow:hidden;pointer-events:none;z-index:0;border-radius:inherit}'
  /* the name block sits on a soft dark floor, so it reads on every look */
  +'#setNav .navAtom.sxaOn>.sxaW::after{content:"";position:absolute;z-index:1;left:0;right:0;bottom:0;height:min(104px,62cqh);background:linear-gradient(0deg,rgba(5,9,12,.92) 0%,rgba(5,9,12,.7) 45%,rgba(5,9,12,0) 100%)}'
- +'#setNav .navAtom.sxaOn .sxaA{position:absolute;aspect-ratio:2.3324;background-color:#04080b;background-position:center;background-size:100% 100%;background-repeat:no-repeat;filter:brightness(1.12) saturate(1.05)}'
+ +'#setNav .navAtom.sxaOn .sxaA{position:absolute;aspect-ratio:2.3324;background-color:#04080b;background-position:center;background-size:100% 100%;background-repeat:no-repeat;filter:none}'
  /* 1 and 2: fitted. --tb is the room the name takes at the bottom; the box (--bx..--bh of the picture) is as large as the card allows with --m on every side */
  +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA,#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA{--tb:95px;--mx:10px;--A:calc(100cqh - var(--tb) - var(--m));'
  +'--ih:min(calc(var(--A) / var(--bh)),calc((100cqw - 2*var(--mx)) / (2.3324*var(--bw))));height:var(--ih);'
  +'left:calc(50cqw - 2.3324*var(--cx)*var(--ih));top:min(0px,calc(var(--m) + (var(--A) - var(--bh)*var(--ih)) / 2 - var(--by)*var(--ih)));'
  +'}'
  /* the picture's own edges never show: it fades into the card's colour at its sides and bottom (#030608 under the 1.6 brightness = the card's #05090c); no mask, a plain gradient on a still picture */
- +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA::after,#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA::after{content:"";position:absolute;inset:-1px;background:linear-gradient(90deg,#04080b 0%,rgba(4,8,11,0) 22%,rgba(4,8,11,0) 78%,#04080b 100%),linear-gradient(0deg,#04080b 0%,rgba(4,8,11,0) 34%),linear-gradient(180deg,#04080b 0%,rgba(4,8,11,0) 18%)}'
+ +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA::after,#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA::after{content:"";position:absolute;inset:-1px;background:linear-gradient(90deg,#04080b 0%,rgba(4,8,11,0) 22%,rgba(4,8,11,0) 78%,#04080b 100%),linear-gradient(0deg,#04080b 0%,rgba(4,8,11,0) 34%)}'
  /* task SXA 2 (Ilja, 16 Dec 01:14): look 1 about 15 % bigger: 4 px above the gills, and --tb keeps 14 px of open water between the feet and the name (the name block sits 81 px above the card's bottom) */
- +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA{'+box(SXA.BOX.whole,40)+'}'
+ +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA{'+box(SXA.BOX.whole,4)+'}'
  /* task SPX 2 (Ilja, 21 Dec 2026): the axolotl sits down, close to the name: its box ends right at --tb (14 px of open water above "Fortuan"), same size as before */
  +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA{top:calc(100cqh - var(--tb) - (var(--by) + var(--bh))*var(--ih))}'
  +'#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA{'+box(SXA.BOX.head,10)+'--tb:100px}'
