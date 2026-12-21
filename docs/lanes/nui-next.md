@@ -60,6 +60,10 @@ Stage 14 app frame (native/app/frame/, docs/native-ui/app-frame.md): AppFrame ow
 shortcuts), Settings as data (settings_schema.cpp: add a row, read Prefs::get), start screen, About, history, Time Machine, Notices gate, Updater logic (IO injected), PerfRecorder + Benchmark,
 CrashGuard, Session. Check: build/fortuan_native_frame_test --out DIR (ctest `frame`). Gallery tests build AppCore(host, n, false).
 
+Stage 6 arrangement (native/app/song/, native/app/arrange/, docs/native-ui/arrangement.md): Song (fm value + typed copy, .421 audio -> WAV),
+Engine (SimEngine | thal_engine.cpp = libthalamus in-process, FN_ENGINE), ArrangeScreen (top bar, map, headers, ruler, timeline).
+Checks: fortuan_native_arrange_test --out D --song F; fortuan_native_play_test F (Linux null device); make_fractals_421.py.
+Linux: the engine lab is built with _GLIBCXX_USE_CXX11_ABI=0 inside the app build (Skia's ABI). Windows: RUSTFLAGS crt-static (/MT).
 Stage 9 devices (native/app/devices/, docs/native-ui/devices.md): catalog.json from the page (tools/native-ui/devices_dump.py, compiled in),
 DevicePanel = the one panel engine (picture left, presets + tabs top of the parameter side), family pictures, BrowserDrawer.
 Check: build/fortuan_native_devices_test --out DIR --ids docs/ids-devices.txt (every device, every tab fits, browser, chain).
