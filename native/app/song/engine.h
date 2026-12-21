@@ -32,7 +32,10 @@ class Engine {
   virtual bool meters(std::vector<std::pair<std::string, Meter>>& out) = 0;
   virtual void poll() = 0;
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
-  virtual void setAuto(const std::string& listJson) { (void)listJson; }                    // UI thread, every frame: runs finished load callbacks
+  virtual void setAuto(const std::string& listJson) { (void)listJson; }
+  // stage 7b: a job line (the engine's 'ajob' command, e.g. a warp render); runs on the engine's job threads, this call
+  // waits for the answer (call it from a worker thread). "" = this engine runs no jobs.
+  virtual std::string runJob(const std::string& jobJson) { (void)jobJson; return ""; }                    // UI thread, every frame: runs finished load callbacks
 };
 
 std::unique_ptr<Engine> makeSimEngine();
