@@ -17,3 +17,4 @@ v1.544 Mixer: the blue Push box of a strip is now behind the pinned Master strip
 1.769: Chord Match: next-chord hints (up to three, breathe on the Push, ring on screen, ⋯ menu to turn off), chord pads only one step brighter than notes, Chord Match tab no longer wraps.
 1.771: Chord Match: the chord played last keeps its own colour at full brightness instead of turning white.
 1.772: Light engine: with many tracks only the track headers in and near view get their lights worked out (Heavy test: light pass 82 -> 19 ms, same look).
+v1.775 Faster with 421Thalamus playing: no hidden render-ahead or web audio running for nothing, no draw loops while minimised, even steps behind other windows, parameter checks 4x lighter, fewer repeated style writes; reports name more of the frame time.
