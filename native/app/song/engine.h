@@ -42,6 +42,8 @@ class Engine {
   std::function<void(const std::string& line)> onEvent;
   virtual bool pluginWindows() const { return false; }  // plug-in windows can open here (the Mac and Windows apps)
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
+  // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
+  virtual void setAuto(const std::string& listJson) { (void)listJson; }
 };
 
 std::unique_ptr<Engine> makeSimEngine();

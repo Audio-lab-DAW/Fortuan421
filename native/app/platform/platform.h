@@ -86,7 +86,8 @@ struct TextEvent {
 enum class Command : uint16_t {
   None = 0, About, OpenFile, Copy, Paste, ToggleHud, ToggleAnimation, MoreShapes, FewerShapes, FullScreen, Minimize, Quit,
   Cut, SelectAll, ShowGallery, ShowShapes, NextTheme, ZoomIn, ZoomOut, ZoomReset,
-  Settings, Palette, StartScreen, TimeMachine, Performance, CheckUpdates, ShowArrangement
+  Settings, Palette, StartScreen, TimeMachine, Performance, CheckUpdates, ShowArrangement,
+  Undo, Redo, Save, Duplicate, Delete, SplitAtPlayhead, Glue
 };
 
 struct MenuItem {

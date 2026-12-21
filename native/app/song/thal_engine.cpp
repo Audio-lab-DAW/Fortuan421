@@ -71,6 +71,11 @@ class ThalEngine : public Engine {
     });
   }
   bool loading() const override { return fLoading; }
+  void setAuto(const std::string& list) override {
+    std::string q = "{\"cmd\":\"auto\",\"list\":\"";
+    for (char ch : list) { if (ch == '"' || ch == '\\') q += '\\'; q += ch; }
+    post([q] { thal::command(q + "\"}"); });
+  }
   void play(double beat) override { post([beat] { thal::play(std::max(0.0, beat)); }); fLastHeard = -1; }
   void stop() override { post([] { thal::stop(); }); }
   void setLoop(bool on, double a, double b) override { post([on, a, b] { thal::loop(on && b > a, a, b); }); }
