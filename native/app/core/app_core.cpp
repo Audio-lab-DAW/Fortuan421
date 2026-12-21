@@ -113,6 +113,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
+  fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   spectral::install(fFrame->cmds, fUi, fArr);  // task NGP: Spectrum view + repair of audio clips (audio.spectral*)
   midiwin::install(*fFrame, fUi, fArr);  // task NGP: Capture and Chord Match commands
@@ -271,6 +272,9 @@ std::vector<Menu> AppCore::menus() {
        {{"Start Screen…", Command::StartScreen, Key::N},
         {"Open…", Command::OpenFile, Key::O},
         {"Save", Command::Save, Key::S},
+        {"Save As…", Command::SaveAs, Key::S, true},
+        {"Export…", Command::Export, Key::E, true},
+        {"Place Audio File…", Command::ImportAudio, Key::I, true},
         {"Time Machine…", Command::TimeMachine},
         {""},
         {"Settings…", Command::Settings, Key::Comma}}},
@@ -363,6 +367,12 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   fFiles = paths;
   for (const std::string& p : paths)
     if (openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }
+  if (!fArr->hidden() && fArr->song()) {  // stage 16: audio files dropped on the arrangement go in at the playhead
+    int n = 0;
+    std::string err;
+    for (const std::string& p : paths) if (fFiles2->placeAudio(p, err)) ++n;
+    if (n) { fUi.notify("Placed " + std::to_string(n) + " audio file" + (n == 1 ? "" : "s"), 1); return; }
+  }
   if (!paths.empty()) fFrame->session.addRecent(paths[0]);
   std::string s = "Dropped " + std::to_string(paths.size()) + " file(s): ";
   for (size_t i = 0; i < paths.size() && i < 3; ++i) s += (i ? ", " : "") + paths[i];
@@ -405,6 +415,9 @@ void AppCore::command(Command c) {
     case Command::Undo: if (!editField(Key::Z, 0)) fArr->undo(); break;
     case Command::Redo: if (!editField(Key::Z, kShift)) fArr->redo(); break;
     case Command::Save: fArr->save(); break;
+    case Command::SaveAs: fFrame->cmds.run("file.saveAs"); break;
+    case Command::Export: fFrame->cmds.run("file.export"); break;
+    case Command::ImportAudio: fFrame->cmds.run("arr.placeAudio"); break;
     case Command::Duplicate: fArr->duplicateSelection(); break;
     case Command::Delete: fArr->deleteSelection(); break;
     case Command::SplitAtPlayhead: fArr->splitAtPlayhead(); break;

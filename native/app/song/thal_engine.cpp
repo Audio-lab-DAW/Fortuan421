@@ -13,6 +13,7 @@
 #include <deque>
 #include <fstream>
 #include <map>
+#include <set>
 #include <condition_variable>
 #include <mutex>
 #include <unordered_map>
@@ -42,6 +43,8 @@ class ThalEngine : public Engine {
     fThread = std::thread([this] { run(); });
   }
   ~ThalEngine() override {
+    thal::command("{\"cmd\":\"bouncecancel\"}");  // a running export ends at once (stage 16)
+    for (auto& t : fAsk) if (t.joinable()) t.join();
     post([] { thal::stop(true); });
     { std::lock_guard<std::mutex> g(fQM); fQuit = true; }
     fQC.notify_all();
@@ -167,6 +170,66 @@ class ThalEngine : public Engine {
   }
   void setPluginsOff(bool off) override { thal::pluginsOff(off); }
 
+  // ---- export and recording (stage 16). An export holds the engine for its length, so these lines run on their own
+  // worker threads (not the engine thread, which keeps answering); answers come back by "req" through poll().
+  void ask(const std::string& cmd, std::function<void(bool, std::string)> done) {
+    long long req;
+    {
+      std::lock_guard<std::mutex> g(fM);
+      req = ++fReq;
+      fWait[req] = [done = std::move(done)](const std::string& l) {
+        // {"re":"...","req":N,<body>} -> ok, body
+        size_t i = l.find("\"req\":");
+        std::string body;
+        if (i != std::string::npos) {
+          size_t c = l.find(',', i);
+          if (c != std::string::npos) body = l.substr(c + 1);
+        }
+        if (!body.empty() && body.back() == '}') body.pop_back();
+        done(body.find("\"ok\":true") != std::string::npos, body);
+      };
+    }
+    std::string line = cmd.substr(0, cmd.size() - 1) + ",\"req\":" + std::to_string(req) + "}";
+    std::set<std::thread::id> fin;
+    { std::lock_guard<std::mutex> g(fM); fin.swap(fAskDone); }
+    for (size_t i = 0; i < fAsk.size();) {  // finished workers are joined as new ones start (a handful at most)
+      if (fin.count(fAsk[i].get_id())) { fin.erase(fAsk[i].get_id()); fAsk[i].join(); fAsk.erase(fAsk.begin() + (long)i); }
+      else ++i;
+    }
+    { std::lock_guard<std::mutex> g(fM); fAskDone.insert(fin.begin(), fin.end()); }  // the ones not ours to join yet stay
+    fAsk.emplace_back([this, line] {
+      thal::command(line);
+      std::lock_guard<std::mutex> g(fM);
+      fAskDone.insert(std::this_thread::get_id());
+    });
+  }
+  static std::string esc(const std::string& in) {
+    std::string o;
+    for (char ch : in) { if (ch == '"' || ch == '\\') o += '\\'; o += ch; }
+    return o;
+  }
+  static std::string num(double v) { char b[48]; std::snprintf(b, sizeof b, "%.9g", v); return b; }
+  void bounce(const BounceJob& j, const std::string& dir, std::function<void(bool, std::string)> done) override {
+    std::string scene = dir + "/export-scene.json";
+    { std::ofstream f(scene, std::ios::binary); f << j.scene; }
+    fProgress = 0;
+    ask("{\"cmd\":\"bounce\",\"scene\":\"" + esc(scene) + "\",\"out\":\"" + esc(j.out) + "\",\"from\":" + num(j.from) + ",\"to\":" +
+            num(j.to) + ",\"tail\":" + num(j.tail) + ",\"rate\":" + num(j.rate) + "}",
+        std::move(done));
+  }
+  double bounceProgress() const override { return fProgress; }
+  void cancelBounce() override {
+    fAsk.emplace_back([this] {
+      thal::command("{\"cmd\":\"bouncecancel\"}");
+      std::lock_guard<std::mutex> g(fM);
+      fAskDone.insert(std::this_thread::get_id());
+    });
+  }
+  void recordStart(const std::string& tracks, const std::string& dir, std::function<void(bool, std::string)> done) override {
+    ask("{\"cmd\":\"record\",\"tracks\":\"" + esc(tracks) + "\",\"dir\":\"" + esc(dir) + "\"}", std::move(done));
+  }
+  void recordStop(std::function<void(bool, std::string)> done) override { ask("{\"cmd\":\"record\",\"off\":true}", std::move(done)); }
+
  private:
   std::string runJob(const std::string& job) override {
     if (job.size() < 2 || job[0] != '{') return "";
@@ -204,6 +267,11 @@ class ThalEngine : public Engine {
       std::lock_guard<std::mutex> g(fJobM);
       fJobs[l.substr(a, e - a)] = l;
       fJobCv.notify_all();
+      return;
+    }
+    if (l.rfind("{\"ev\":\"bounce\"", 0) == 0) {  // stage 16: export progress
+      size_t i = l.find("\"done\":");
+      if (i != std::string::npos) fProgress = std::atof(l.c_str() + i + 7);
       return;
     }
     if (l.rfind("{\"re\":", 0) == 0) {  // an answer: the one a send() waits for (by its req number)
@@ -296,6 +364,9 @@ class ThalEngine : public Engine {
   std::condition_variable fQC;
   std::deque<std::function<void()>> fQ;
   bool fQuit = false;
+  std::vector<std::thread> fAsk;  // stage 16: export / record lines
+  std::set<std::thread::id> fAskDone;
+  std::atomic<double> fProgress{0};
   std::atomic<bool> fLoading{false};
   bool fOpen = false;
   std::mutex fM;

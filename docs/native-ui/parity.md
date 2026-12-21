@@ -1331,7 +1331,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 ### Commands: arr
 
-- [ ] Place an audio file at the playhead… _(commands registry (xtCommands))_ `command:arr.placeAudio`
+- [x] Place an audio file at the playhead… _(commands registry (xtCommands))_ `command:arr.placeAudio`
 ### Commands: project
 
 - [ ] Export as DAWproject (for Bitwig, Studio One, Cubase and other apps)… (key tracks, clips, notes, audio, automation, markers; a report says what was left out) _(commands registry (xtCommands))_ `command:file.exportDawproject`
@@ -1345,18 +1345,18 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Open a theme file _(commands registry (xtCommands))_ `command:theme.openFile`
 - [ ] Save my customisations as one file _(commands registry (xtCommands))_ `command:customise.save`
 - [ ] Save my look as a theme file _(commands registry (xtCommands))_ `command:theme.saveFile`
-- [ ] Settings (open or close) (key Mod+,) _(commands registry (xtCommands))_ `command:view.settings`
+- [x] Settings (open or close) (key Mod+,) _(commands registry (xtCommands))_ `command:view.settings`
 - [ ] Sign the files I save (on or off) _(commands registry (xtCommands))_ `command:share.sign`
 ### Desktop shell
 
-- [ ] desktop/native-migrate.js (371 lines): AudioLab: the path from this Electron app to the native AudioLab (task MG1, 27 November 2026). // The user's wish (27 N… _(desktop/)_ `shell:desktop/native-migrate.js`
+- [x] desktop/native-migrate.js (371 lines): AudioLab: the path from this Electron app to the native AudioLab (task MG1, 27 November 2026). // The user's wish (27 N… _(desktop/)_ `shell:desktop/native-migrate.js`
 ### Feature list (About)
 
 - [ ] Same sound every time: Export a song twice and you get exactly the same file, to the last bit. _(AHF)_ `feature:same-sound-every-time`
 ### Files
 
-- [ ] Export: formats, stems, post-processing (limiter, true peak, dither), presets _(docs/release-gate.md + Settings › Export)_ `behaviour:docs-release-gate-md-settings-export-export-formats-stems-post-processing`
-- [ ] Migration from the Electron app through the MG1 window _(docs/native-migration.md)_ `behaviour:docs-native-migration-md-migration-from-the-electron-app-through`
+- [x] Export: formats, stems, post-processing (limiter, true peak, dither), presets _(docs/release-gate.md + Settings › Export)_ `behaviour:docs-release-gate-md-settings-export-export-formats-stems-post-processing`
+- [x] Migration from the Electron app through the MG1 window _(docs/native-migration.md)_ `behaviour:docs-native-migration-md-migration-from-the-electron-app-through`
 ### Menus
 
 - [ ] Menu from ftF28TabMenu(): Audio files… _(task FT)_ `menu:ftF28TabMenu`
@@ -1367,26 +1367,26 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] Mac menu bar item: Built-in (saves battery) _(desktop/main.js)_ `menubar:Built-in (saves battery)`
 - [ ] Mac menu bar item: Graphics Renderer _(desktop/main.js)_ `menubar:Graphics Renderer`
-- [ ] Mac menu bar item: Open Song… _(desktop/main.js)_ `menubar:Open Song…`
+- [x] Mac menu bar item: Open Song… _(desktop/main.js)_ `menubar:Open Song…`
 - [ ] Mac menu bar item: Open the native Fortuan _(desktop/main.js)_ `menubar:Open the native Fortuan`
-- [ ] Mac menu bar item: Save _(desktop/main.js)_ `menubar:Save`
-- [ ] Mac menu bar item: Save As… _(desktop/main.js)_ `menubar:Save As…`
+- [x] Mac menu bar item: Save _(desktop/main.js)_ `menubar:Save`
+- [x] Mac menu bar item: Save As… _(desktop/main.js)_ `menubar:Save As…`
 ### Settings
 
-- [ ] Settings › Export: Bit depth [16-bit (CD) / 24-bit (studio) / 32-bit float (no roundi…] (choice) _(Settings window (#set))_ `setting:Export/Bit depth`
-- [ ] Settings › Export: Dither [TPDF (recommended) / TPDF + noise shaping / Off] (choice) _(Settings window (#set))_ `setting:Export/Dither`
-- [ ] Settings › Export: File name (field) _(Settings window (#set))_ `setting:Export/File name`
+- [x] Settings › Export: Bit depth [16-bit (CD) / 24-bit (studio) / 32-bit float (no roundi…] (choice) _(Settings window (#set))_ `setting:Export/Bit depth`
+- [x] Settings › Export: Dither [TPDF (recommended) / TPDF + noise shaping / Off] (choice) _(Settings window (#set))_ `setting:Export/Dither`
+- [x] Settings › Export: File name (field) _(Settings window (#set))_ `setting:Export/File name`
 - [ ] Settings › Export: Fixed seed (switch) _(Settings window (#set))_ `setting:Export/Fixed seed`
-- [ ] Settings › Export: Loudness target [Off (keep levels as mix… / -16 LUFS (Apple Music,… / -14 LUFS (Spotify, YouT… / -11 LUFS (loud streamin… / -9 LUFS (club, festival) / -7 LUFS (very loud)] (choice) _(Settings window (#set))_ `setting:Export/Loudness target`
-- [ ] Settings › Export: Normalize [Off (keep levels as mix… / Peak to −1.0 dBFS / Peak to −0.1 dBFS] (choice) _(Settings window (#set))_ `setting:Export/Normalize`
+- [x] Settings › Export: Loudness target [Off (keep levels as mix… / -16 LUFS (Apple Music,… / -14 LUFS (Spotify, YouT… / -11 LUFS (loud streamin… / -9 LUFS (club, festival) / -7 LUFS (very loud)] (choice) _(Settings window (#set))_ `setting:Export/Loudness target`
+- [x] Settings › Export: Normalize [Off (keep levels as mix… / Peak to −1.0 dBFS / Peak to −0.1 dBFS] (choice) _(Settings window (#set))_ `setting:Export/Normalize`
 - [ ] Settings › Export: Pick a folder first when the browser allows it; otherwise a save window opens (switch) _(Settings window (#set))_ `setting:Export/Pick a folder first when the browser allows it; otherwise a `
-- [ ] Settings › Export: Preset [Preset: your own choices / Streaming: Spotify, You… / Apple Music and podcast… / Club and festival maste… / CD master (16-bit, 44.1… / Archive (32-bit float,…] (choice) _(Settings window (#set))_ `setting:Export/Preset`
-- [ ] Settings › Export: Range [Whole song / From the playhead to th…] (choice) _(Settings window (#set))_ `setting:Export/Range`
-- [ ] Settings › Export: Safety limiter on the export (true peak: catches peaks above −1 dBTP) (switch) _(Settings window (#set))_ `setting:Export/Safety limiter on the export (true peak: catches peaks above`
-- [ ] Settings › Export: Sample rate [Same as the engine (44.… / 44.1 kHz / 48 kHz / 88.2 kHz / 96 kHz / 176.4 kHz / 192 kHz] (choice) _(Settings window (#set))_ `setting:Export/Sample rate`
-- [ ] Settings › Export: Stems by group: a group, its tracks and their share of the returns in one file (switch) _(Settings window (#set))_ `setting:Export/Stems by group: a group, its tracks and their share of the r`
-- [ ] Settings › Export: Tail (reverb and delay ring-out) [None / 1 s / 2 s / 4 s / 8 s] (choice) _(Settings window (#set))_ `setting:Export/Tail (reverb and delay ring-out)`
-- [ ] Settings › Export: True-peak ceiling [-1.0 dBTP / -1.5 dBTP / -2.0 dBTP / -0.5 dBTP] (choice) _(Settings window (#set))_ `setting:Export/True-peak ceiling`
+- [x] Settings › Export: Preset [Preset: your own choices / Streaming: Spotify, You… / Apple Music and podcast… / Club and festival maste… / CD master (16-bit, 44.1… / Archive (32-bit float,…] (choice) _(Settings window (#set))_ `setting:Export/Preset`
+- [x] Settings › Export: Range [Whole song / From the playhead to th…] (choice) _(Settings window (#set))_ `setting:Export/Range`
+- [x] Settings › Export: Safety limiter on the export (true peak: catches peaks above −1 dBTP) (switch) _(Settings window (#set))_ `setting:Export/Safety limiter on the export (true peak: catches peaks above`
+- [x] Settings › Export: Sample rate [Same as the engine (44.… / 44.1 kHz / 48 kHz / 88.2 kHz / 96 kHz / 176.4 kHz / 192 kHz] (choice) _(Settings window (#set))_ `setting:Export/Sample rate`
+- [x] Settings › Export: Stems by group: a group, its tracks and their share of the returns in one file (switch) _(Settings window (#set))_ `setting:Export/Stems by group: a group, its tracks and their share of the r`
+- [x] Settings › Export: Tail (reverb and delay ring-out) [None / 1 s / 2 s / 4 s / 8 s] (choice) _(Settings window (#set))_ `setting:Export/Tail (reverb and delay ring-out)`
+- [x] Settings › Export: True-peak ceiling [-1.0 dBTP / -1.5 dBTP / -2.0 dBTP / -0.5 dBTP] (choice) _(Settings window (#set))_ `setting:Export/True-peak ceiling`
 - [ ] Settings › Export: 🎲 Fixed seed (field) _(Settings window (#set))_ `setting:Export/🎲 Fixed seed`
 - [ ] Settings › Export: 🎲 Fixed seedNew seedSame project + same seed = the same sound every export (any leftover difference is roundi… (switch) _(Settings window (#set))_ `setting:Export/🎲 Fixed seedNew seedSame project + same seed = the same soun`
 - [ ] Settings › Project › File: Also save the song file itself every 10 minutes (off: autosave keeps your changes in a recovery journal, and… (switch) _(Settings window (#set))_ `setting:Project/Also save the song file itself every 10 minutes (off: autosa`

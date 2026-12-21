@@ -950,3 +950,46 @@ std::string Song::autoListJson() const {
 }
 
 }  // namespace fn::song
+
+// ---------------------------------------------------------------------------------------------------- new audio (stage 16)
+namespace fn::song {
+std::string Song::addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut) {
+  auto a = audio.find(buf);
+  if (a == audio.end() || a->second.sr <= 0) return "";
+  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, secs * bpm / 60.0);
+  fm::Tx t = tx(track < 0 ? "Add an audio track" : "Add audio", false);
+  std::vector<Value> T = items(t.root().get("tracks"));
+  int ti = track;
+  const bool midi = ti >= 0 && ti < (int)T.size() && (fm::scene::truthy(T[ti].get("inst")) || text(T[ti].get("kind")) == "group" ||
+                                                       text(T[ti].get("kind")) == "return");
+  if (ti < 0 || ti >= (int)T.size() || midi) {
+    fm::ObjBuilder n;
+    n.set(K("id"), Str("t" + rid()));
+    n.set(K("name"), Str(name.empty() ? "Audio" : name));
+    n.set(K("kind"), Str("audio"));
+    n.set(K("color"), Str("#4cc9f0"));
+    n.set(K("vol"), N(0.8));
+    n.set(K("pan"), N(0));
+    n.set(K("fx"), fm::emptyArr());
+    n.set(K("clips"), fm::emptyArr());
+    T.push_back(n.build());
+    ti = (int)T.size() - 1;
+    t.set(tracksP(), fm::makeArr(std::vector<Value>(T)));
+  }
+  std::vector<Value> cl = items(T[ti].get("clips"));
+  std::string id = rid();
+  fm::ObjBuilder c;
+  c.set(K("id"), Str(id));
+  c.set(K("name"), Str(name.empty() ? "Audio" : name));
+  c.set(K("start"), N(std::max(0.0, beat)));
+  c.set(K("len"), N(lenB));
+  c.set(K("off"), N(0));
+  c.set(K("buf"), Str(buf));
+  c.set(K("dur"), N(secs));
+  cl.push_back(c.build());
+  t.set(clipsP(ti), fm::makeArr(std::move(cl)));
+  if (!done(t, false)) return "";
+  if (trackOut) *trackOut = ti;
+  return id;
+}
+}  // namespace fn::song
