@@ -1,0 +1,328 @@
+// Fortuan Native (task NUI stage 8): headless checks of the Mixer with the test clock (made-up meters, no sound).
+//   fortuan_native_mixer_test --out DIR [--song FILE]   (exit code 0 = every check passed; PNGs + summary.json in DIR)
+// Opens Fractals, opens the Mixer, plays (meters + stereo pictures through the one meter pass), drags a fader, pan, send,
+// strip width and the bottom border, mutes, adds and switches effects, Level meters view, Compact; measures the UI ms
+// per playing frame with the Mixer open and checks that partial frames equal a full redraw.
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include "core/app_core.h"
+#include "mixer/mixer.h"
+#include "include/core/SkBitmap.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "platform/fontmgr.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "arrange-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
+  for (int i = 1; i + 1 < argc; i += 2) {
+    std::string a = argv[i];
+    if (a == "--out") out = argv[i + 1];
+    else if (a == "--song") songPath = argv[i + 1];
+  }
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::create_directories(out + "/state");
+  for (auto& e : fs::directory_iterator(out + "/state")) fs::remove_all(e.path());
+  song::setSimMeters(true);
+  TestHost host;
+  host.dir = out + "/state";
+  const int W = 1440, H = 900;
+  AppCore app(host, 0, false);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  double now = 0;
+  using clk = std::chrono::steady_clock;
+  std::vector<double> playMs, playShare;
+  bool recording = false;
+  auto frame = [&](double dt = 1 / 60.0) {
+    now += dt;
+    if (!app.needsFrame(now)) return false;
+    auto t0 = clk::now();
+    app.draw(surf->getCanvas(), W, H, 1, now);
+    double ms = std::chrono::duration<double, std::milli>(clk::now() - t0).count();
+    app.frameDone({ms, -1, dt * 1000});
+    if (recording) { playMs.push_back(ms); playShare.push_back(app.ui().stats().dirtyShare); }
+    return true;
+  };
+  auto settle = [&](double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); };
+  auto shot = [&](const std::string& name) {
+    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  };
+  auto fullMs = [&](int n) {
+    double best = 1e9;
+    for (int i = 0; i < n; ++i) {
+      auto t0 = clk::now();
+      app.draw(surf->getCanvas(), W, H, 1, now, true);
+      best = std::min(best, std::chrono::duration<double, std::milli>(clk::now() - t0).count());
+    }
+    return best;
+  };
+
+
+  auto click = [&](float x, float y, int clicks = 1, int button = 0) {
+    app.pointer({PointerEvent::Move, x, y});
+    app.pointer({PointerEvent::Down, x, y, button, clicks, 0});
+    app.pointer({PointerEvent::Up, x, y, button, clicks, 0});
+    frame();
+  };
+  auto drag = [&](float x0, float y0, float x1, float y1, int steps = 10, std::vector<double>* ms = nullptr) {
+    app.pointer({PointerEvent::Move, x0, y0});
+    app.pointer({PointerEvent::Down, x0, y0, 0, 1, 0});
+    for (int i = 1; i <= steps; ++i) {
+      app.pointer({PointerEvent::Move, x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps, 0, 1, 0});
+      auto t0 = clk::now();
+      frame();
+      if (ms) ms->push_back(std::chrono::duration<double, std::milli>(clk::now() - t0).count());
+    }
+    app.pointer({PointerEvent::Up, x1, y1, 0, 1, 0});
+    frame();
+  };
+  auto at = [](ui::View* v, const SkRect& r) { SkRect w = v->winRect(); return SkPoint{w.left() + r.centerX(), w.top() + r.centerY()}; };
+  auto med = [](std::vector<double> v) { if (v.empty()) return 0.0; std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
+  auto p95 = [](std::vector<double> v) { if (v.empty()) return 0.0; std::sort(v.begin(), v.end()); return v[v.size() * 95 / 100]; };
+
+  settle(0.3);
+  check(app.openSong(songPath), "Fractals opens (" + songPath + ")");
+  ui::ArrangeScreen* A = app.arrangement();
+  settle(0.6);
+  song::Song* S = A->song();
+  check(S && S->tracks.size() >= 30, "30+ tracks");
+  ui::MixerPanel* M = A->mixer();
+  check(M && M->hidden(), "the Mixer starts closed");
+  app.key({true, false, Key::X, 0});
+  settle(0.3);
+  check(!M->hidden(), "X opens the Mixer");
+  check(M->strips().size() == S->tracks.size() && M->master(), "one strip per track (" + std::to_string(M->strips().size()) + ") and the Master");
+  check(A->engine().scopesOn, "the engine sends stereo pictures while the Mixer is open");
+  shot("mixer-open");
+  double msFull = fullMs(5);
+
+  // idle: nothing drawn
+  settle(0.3);
+  int drawn = 0;
+  for (int i = 0; i < 30; ++i) drawn += frame();
+  check(drawn == 0, "idle with the Mixer open: no frames drawn (" + std::to_string(drawn) + ")");
+
+  // play: meters and scopes move, only their boxes (and the playhead strips) are redrawn
+  ui::MixerStrip* s0 = M->strips()[0];
+  app.key({true, false, Key::Space, 0});
+  uint64_t quads0 = app.ui().materials().meters.totalQuads;
+  recording = true;
+  for (int i = 0; i < 180; ++i) frame();
+  recording = false;
+  check(A->playing(), "playing");
+  check(s0->meterView()->shownLevel() > 0.1f, "strip meters move (" + std::to_string(s0->meterView()->shownLevel()) + ")");
+  check(M->master()->meterView()->shownLevel() > 0.1f, "the Master meter moves");
+  double shareMed = 1;
+  { std::vector<double> sh = playShare; shareMed = med(sh); }
+  check(shareMed < 0.2, "a playing frame redraws a small share of the window (median " + std::to_string(shareMed) + ")");
+  double msPlayMed = med(playMs), msPlay95 = p95(playMs);
+  uint64_t meterQuads = app.ui().materials().meters.totalQuads - quads0;
+  check(meterQuads > 1000, "meters and stereo pictures go through the one meter pass (" + std::to_string(meterQuads) + " quads in 3 s)");
+  // partial frames equal a full redraw
+  {
+    SkBitmap partial;
+    partial.allocPixels(surf->imageInfo());
+    surf->readPixels(partial.pixmap(), 0, 0);
+    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    SkBitmap full;
+    full.allocPixels(surf->imageInfo());
+    surf->readPixels(full.pixmap(), 0, 0);
+    int diff = 0;
+    SkIRect box = SkIRect::MakeEmpty();
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x)
+        if (*partial.getAddr32(x, y) != *full.getAddr32(x, y)) { ++diff; box.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
+    if (diff) std::printf("     differing pixels in %d,%d - %d,%d\n", box.left(), box.top(), box.right(), box.bottom());
+    check(diff < W * H / 1000, "partial frames while playing equal a full redraw (" + std::to_string(diff) + " pixels differ)");
+  }
+  shot("mixer-playing");
+  app.key({true, false, Key::Space, 0});
+  settle(1.0);
+  check(s0->meterView()->shownLevel() < 0.05f, "after a stop the meters fall (" + std::to_string(s0->meterView()->shownLevel()) + ")");
+
+  // fader: drag the cap up; the engine gets live values; release writes the song
+  double vol0 = S->tracks[0].vol;
+  uint64_t par0 = A->engine().paramsSent;
+  int loads0 = (int)A->stats.loads;
+  float capY = s0->faderRect().bottom() - ui::faderPos(vol0) * s0->faderRect().height();
+  SkRect sw = s0->winRect();
+  float fx = sw.left() + s0->faderRect().centerX(), fy = sw.top() + capY;
+  std::vector<double> dragMs;
+  drag(fx, fy, fx, fy - 40, 10, &dragMs);
+  check(S->tracks[0].vol > vol0 + 0.05, "dragging the fader up raises the volume (" + std::to_string(vol0) + " -> " + std::to_string(S->tracks[0].vol) + ")");
+  check(A->engine().paramsSent >= par0 + 5, "the fader moves the engine live (" + std::to_string(A->engine().paramsSent - par0) + " params)");
+  check((int)A->stats.loads == loads0, "a fader move needs no new scene");
+  double msDrag = med(dragMs);
+  click(fx, sw.top() + s0->faderRect().centerY(), 2);
+  check(std::fabs(S->tracks[0].vol - 1.0) < 1e-6, "double-click on the fader = 0 dB");
+  // pan
+  SkPoint pp = at(s0, s0->panRect());
+  drag(pp.x(), pp.y(), pp.x() - 20, pp.y());
+  check(S->tracks[0].pan < -0.2, "dragging the pan screen left pans left (" + std::to_string(S->tracks[0].pan) + ")");
+  click(pp.x(), pp.y(), 2);
+  check(S->tracks[0].pan == 0, "double-click centres the pan");
+  // mute
+  SkPoint mp = at(s0, s0->muteRect());
+  click(mp.x(), mp.y());
+  settle(0.2);
+  check(S->tracks[0].mute, "M on the strip mutes the track");
+  check((int)A->stats.loads == loads0 + 1, "mute sends a new scene");
+  click(mp.x(), mp.y());
+  check(!S->tracks[0].mute, "M again unmutes");
+
+  // strip width: drag the grip, double-click resets
+  float w0 = s0->stripW();
+  SkRect g = s0->gripRect();
+  SkPoint gp = at(s0, g);
+  std::vector<double> widthMs;
+  drag(gp.x(), gp.y(), gp.x() + 40, gp.y(), 10, &widthMs);
+  check(std::fabs(S->tracks[0].mxw - (w0 + 40)) < 1.5f, "dragging the strip edge makes it wider and saves t.mxw (" + std::to_string(S->tracks[0].mxw) + ")");
+  check(std::fabs(s0->stripW() - (w0 + 40)) < 1.5f, "the strip is that wide");
+  double msWidth = med(widthMs);
+  gp = at(s0, s0->gripRect());
+  click(gp.x(), gp.y(), 2);
+  check(S->tracks[0].mxw == 0 && std::fabs(s0->stripW() - w0) < 0.5f, "double-click on the edge = the Mixer's width again");
+
+  // effects: add one from the grid, switch it off with its dot, remove it from its menu
+  size_t nfx = S->tracks[0].fx.size();
+  int addIdx = (int)std::min<size_t>(nfx, 7);
+  SkPoint ap = at(s0, s0->fxRect(addIdx));
+  click(ap.x(), ap.y());
+  settle(0.2);
+  check(M->lastLayer && app.ui().hasLayer(M->lastLayer), "+ Add opens the add-effect grid");
+  shot("mixer-add-effect");
+  // click the first tile (Compressor)
+  ui::View* tile = nullptr;
+  std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (!tile && k->tip == "Compressor") tile = k.get(); find(k.get()); } };
+  if (M->lastLayer) find(M->lastLayer);
+  check(tile != nullptr, "the grid has a Compressor tile");
+  int loads1 = (int)A->stats.loads;
+  if (tile) { SkRect tr = tile->winRect(); click(tr.centerX(), tr.centerY()); }
+  settle(0.3);
+  check(S->tracks[0].fx.size() == nfx + 1 && S->tracks[0].fx.back().type == "comp", "the Compressor is added to the track");
+  check((int)A->stats.loads > loads1, "adding an effect sends a new scene");
+  check(S->sceneJson(48000, "").find("\"type\":\"comp\"") != std::string::npos, "the scene carries the new effect");
+  int slot = (int)nfx;
+  if (slot < 7) {
+    SkRect fr = s0->fxRect(slot);
+    SkRect w = s0->winRect();
+    click(w.left() + fr.left() + 5, w.top() + fr.centerY());
+    check(!S->tracks[0].fx[slot].on, "the slot's dot switches the effect off");
+  }
+  S->removeFx(0, slot);
+  M->commit(true);
+  check(S->tracks[0].fx.size() == nfx, "remove takes it out again");
+  // output
+  S->setOut(0, "master");
+  M->commit(true);
+  check(S->tracks[0].out == "master", "the output can be set to the Master");
+  S->setOut(0, "");
+  M->commit(true);
+  // sends (a return track gets one when the song has none)
+  int ret = -1;
+  for (size_t i = 0; i < S->tracks.size(); ++i) if (S->tracks[i].kind == "return") ret = (int)i;
+  check(ret < 0 || !S->tracks[ret].name.empty(), "returns are read");
+  if (ret >= 0 && ret != 0) {
+    S->setSend(0, S->tracks[ret].id, 0.5);
+    S->setSendPre(0, S->tracks[ret].id, true);
+    M->commit(true);
+    check(S->sceneJson(48000, "").find("\"pre\":true") != std::string::npos, "a pre-fader send goes to the engine as pre");
+  }
+  settle(0.3);
+
+  // the bottom border resizes smoothly; short = the Master becomes a fader with its levels inside
+  SkRect mw = M->winRect();
+  float by = mw.bottom() - 4;
+  std::vector<double> resizeMs;
+  int res0 = M->resizes;
+  drag(mw.centerX() + 100, by, mw.centerX() + 100, mw.top() + 150, 20, &resizeMs);
+  check(M->resizes - res0 >= 20, "the height follows every move of the bottom border (" + std::to_string(M->resizes - res0) + ")");
+  check(M->panelHeight() < 170, "the Mixer is short now (" + std::to_string(M->panelHeight()) + ")");
+  check(M->master()->shortMaster(), "a short Mixer shows the Master as one fader with the levels inside");
+  check(!M->master()->meterView()->hidden() && M->master()->faderRect().contains(M->master()->meterView()->frame().centerX(), M->master()->meterView()->frame().centerY()),
+        "the Master's levels sit inside its fader");
+  double msResize = med(resizeMs);
+  app.key({true, false, Key::Space, 0});
+  for (int i = 0; i < 30; ++i) frame();
+  shot("mixer-short");
+  app.key({true, false, Key::Space, 0});
+  settle(0.5);
+  mw = M->winRect();
+  drag(mw.centerX() + 100, mw.bottom() - 4, mw.centerX() + 100, mw.top() + 520, 10);
+  check(M->panelHeight() > 480 && !M->master()->shortMaster(), "dragged tall again, the Master is a full strip");
+
+  // Level meters view and Compact
+  M->opts.meters = true;
+  M->optsChanged();
+  app.key({true, false, Key::Space, 0});
+  for (int i = 0; i < 30; ++i) frame();
+  shot("mixer-level-meters");
+  app.key({true, false, Key::Space, 0});
+  settle(0.5);
+  M->opts.meters = false;
+  M->opts.compact = true;
+  M->optsChanged();
+  settle(0.2);
+  check(std::fabs(s0->stripW() - 56) < 0.5f, "Compact makes every strip narrow");
+  shot("mixer-compact");
+  M->opts.compact = false;
+  M->optsChanged();
+  // sideways scroll of the strips
+  SkRect ar = M->stripsArea()->winRect();
+  ScrollEvent sc;
+  sc.x = ar.centerX(); sc.y = ar.centerY(); sc.dx = -400; sc.precise = true;
+  app.scroll(sc);
+  frame();
+  check(M->stripsArea()->scrollOff.x() < 0, "the strips scroll sideways");
+  // close
+  app.key({true, false, Key::X, 0});
+  settle(0.2);
+  check(M->hidden() && !A->engine().scopesOn, "X closes the Mixer, the stereo pictures stop");
+
+  char js[1024];
+  std::snprintf(js, sizeof js,
+                "{\"fails\":%d,\"window\":\"%dx%d@1x\",\"tracks\":%d,\"fullRedrawMs\":%.2f,\"playFrameMsMedian\":%.3f,\"playFrameMs95\":%.3f,"
+                "\"playDirtyShareMedian\":%.4f,\"faderDragFrameMs\":%.3f,\"widthDragFrameMs\":%.3f,\"resizeFrameMs\":%.3f,\"backend\":\"CPU raster\"}\n",
+                gFails, W, H, (int)S->tracks.size(), msFull, msPlayMed, msPlay95, shareMed, msDrag, msWidth, msResize);
+  std::ofstream(out + "/summary.json") << js;
+  std::printf("%s", js);
+  std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);
+  return gFails ? 1 : 0;
+}
