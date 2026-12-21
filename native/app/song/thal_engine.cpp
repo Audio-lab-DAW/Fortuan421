@@ -102,6 +102,7 @@ class ThalEngine : public Engine {
   void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) override { thal::previewPlay(L, R, rate, gain); }
   void stopPreviews() override { thal::previewStop(); }
   void play(double beat) override { post([beat] { thal::play(std::max(0.0, beat)); }); fLastHeard = -1; }
+  void playIn(double beat, double inMs) override { lastCountInMs = inMs; post([beat, inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); fLastHeard = -1; }
   void stop() override { post([] { thal::stop(); }); }
   void setLoop(bool on, double a, double b) override { post([on, a, b] { thal::loop(on && b > a, a, b); }); }
   bool playing() const override { return thal::position().playing; }

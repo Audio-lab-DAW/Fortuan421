@@ -5,6 +5,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -21,6 +23,7 @@
 #include "frame/json.h"
 #include "pianoroll/midi_file.h"
 #include "pianoroll/piano_roll.h"
+#include "song/shape.h"
 #include "song/song.h"
 
 namespace fn::cmds {
@@ -208,12 +211,12 @@ bool addEffect(AppCore& app, int track, const std::string& type) {
 
 const std::vector<std::string>& moreCommandIds() {
   static const std::vector<std::string> ids = {
-    "transport.home", "transport.stop", "transport.loop", "view.follow", "transport.metronome", "transport.tapTempo",
+    "transport.home", "transport.stop", "transport.loop", "view.follow", "transport.metronome", "transport.countIn", "transport.tapTempo",
     "view.overview", "view.mapHide", "snap.toggle", "snap.next", "snap.menu", "tools.menu", "loop.sel", "time.loop",
     "edit.copy", "edit.cut", "edit.paste", "edit.delete", "edit.redoAlt", "clip.duplicate", "clip.split", "clip.glue",
     "clip.mute", "clip.rename", "clip.xfade", "clip.nudge", "clip.nudgeBig", "clip.nudgeFine", "clip.moveToTrack",
     "time.insert", "time.delete", "time.duplicate", "arr.insertBars", "arr.secDelete", "arr.secDup", "track.mute",
-    "track.solo", "track.group", "track.ungroup", "track.newAudio", "track.newInstrument", "view.automation",
+    "track.solo", "track.group", "track.ungroup", "track.newAudio", "track.newInstrument", "view.automation", "auto.simplify",
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.rmat.add", "fx.prism.add", "inst.acen.preview",
@@ -271,6 +274,24 @@ void installMoreCommands(AppCore& app) {
       p.set("midi.metronome", Json(!p.flag("midi.metronome")));
       ap->ui().notify(p.flag("midi.metronome") ? "Metronome on" : "Metronome off", 0);
     }, [ap] { return ap->frame().prefs.flag("midi.metronome"); });
+  // task NGP6: count-in (Settings › Record and MIDI: midi.countIn, midi.countBars): the clicks before a play from stopped
+  C("transport.countIn", "Count-in on / off", "Transport", "count in pre-roll preroll", [ap] {
+      auto& p = ap->frame().prefs;
+      p.set("midi.countIn", Json(!p.flag("midi.countIn")));
+      ap->ui().notify(p.flag("midi.countIn") ? "Count-in on" : "Count-in off", 0);
+    }, [ap] { return ap->frame().prefs.flag("midi.countIn"); });
+  A->countIn = [ap]() -> double {
+    auto& p = ap->frame().prefs;
+    ui::ArrangeScreen* a = ap->arrangement();
+    if (!p.flag("midi.countIn") || !a || !a->song()) return 0;
+    const int bars = std::clamp(std::atoi(p.text("midi.countBars").c_str()), 1, 4);
+    const double spb = 60.0 / std::max(20.0, a->song()->bpm), total = bars * 4 * spb;
+    std::string before;
+    char b[32];
+    for (int i = 0; i < bars * 4; ++i) { std::snprintf(b, sizeof b, "%s%.6f:%d", i ? "," : "", total - i * spb, i % 4 == 0 ? 2 : 1); before += b; }
+    a->engine().send(std::string("{\"cmd\":\"cin\",\"hi\":\"") + b64(clickSound(1600)) + "\",\"lo\":\"" + b64(clickSound(1000)) + "\",\"before\":\"" + before + "\",\"gain\":0.5}", nullptr);
+    return total * 1000;
+  };
   C("transport.tapTempo", "Tap tempo", "Transport", "tap bpm tempo", S([st](ui::ArrangeScreen* a, song::Song*) {
       const double t = wall();
       if (!st->taps.empty() && t - st->taps.back() > 2.0) st->taps.clear();
@@ -499,6 +520,30 @@ void installMoreCommands(AppCore& app) {
     }));
   C("track.newInstrument", "New instrument track", "Insert", "new instrument midi track", S([ap](ui::ArrangeScreen*, song::Song*) {
       if (addInstrumentTrack(*ap, "keys") >= 0) { ap->showDevices(true); ap->devicesDock()->openBrowser(true); }
+    }));
+  // task NGP6: fewer dots on the selected track's automation lines (one undo step); the shape stays within 0.4 %
+  C("auto.simplify", "Simplify automation (fewer dots) on the selected track", "Edit", "automation dots thin reduce simplify", S([](ui::ArrangeScreen* a, song::Song* s) {
+      const int t = a->selTrack;
+      if (t < 0 || t >= (int)s->tracks.size()) return;
+      const std::string pre = "t:" + s->tracks[t].id + ":";
+      std::vector<std::pair<std::string, std::vector<song::Pt>>> todo;
+      size_t before = 0, after = 0;
+      for (auto& [id, P] : s->pauto) {
+        if (id.rfind(pre, 0) != 0 || P.size() < 3) continue;
+        std::vector<song::Pt> q = song::simplifyPts(P, 0.004);
+        if (q.size() >= P.size()) continue;
+        before += P.size();
+        after += q.size();
+        todo.push_back({id, std::move(q)});
+      }
+      if (todo.empty()) { a->window()->notify("Nothing to simplify on this track", 0); return; }
+      std::sort(todo.begin(), todo.end(), [](auto& x, auto& y) { return x.first < y.first; });
+      for (size_t i = 0; i < todo.size(); ++i) {
+        if (i) s->amendNext();
+        s->setPoints(t, "p:" + todo[i].first, "", todo[i].second, false, "Simplify automation");
+      }
+      a->autoChanged();
+      a->window()->notify("Simplified " + std::to_string(todo.size()) + " line" + (todo.size() == 1 ? "" : "s") + ": " + std::to_string(before) + " dots to " + std::to_string(after), 1);
     }));
   C("view.automation", "Show automation lanes", "View", "automation lanes volume pan", S([](ui::ArrangeScreen* a, song::Song* s) {
       int t = a->selTrack;
