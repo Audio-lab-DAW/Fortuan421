@@ -122,6 +122,37 @@ int main(int argc, char** argv) {
   check(cl.find("\"at\":\"0:2,1:1,2:1,3:1,4:2,5:1,6:1,7:1\"") != std::string::npos && cl.find("\"hi\":\"") != std::string::npos,
         "the click line: accent on each bar, base64 sounds");
   R.run("transport.metronome");
+  // count-in (task NGP6): on, two bars: a play from stopped gets the head start; off again: none
+  A->stop();
+  settle(0.1);
+  R.run("transport.countIn");
+  P.set("midi.countBars", frame::Json("2"));
+  A->engine().lastCountInMs = 0;
+  A->play(0);
+  const double spb = 60000.0 / S->bpm;
+  check(P.flag("midi.countIn") && std::fabs(A->engine().lastCountInMs - 8 * spb) < 1, "Count-in: 2 bars before the play (" + std::to_string(A->engine().lastCountInMs) + " ms)");
+  A->stop();
+  settle(0.1);
+  R.run("transport.countIn");
+  A->engine().lastCountInMs = 0;
+  A->play(0);
+  check(!P.flag("midi.countIn") && A->engine().lastCountInMs == 0, "Count-in off: the play starts at once");
+  A->stop();
+  settle(0.1);
+
+  // auto.simplify (task NGP6): a dense straight ramp on the first track becomes a few dots, one undo step
+  {
+    A->selTrack = 0;
+    std::vector<song::Pt> pts;
+    for (int i = 0; i <= 64; ++i) { song::Pt p; p.b = i * 0.25; p.v = i / 64.0; pts.push_back(p); }
+    S->setPoints(0, "p:t:" + S->tracks[0].id + ":vol", "", pts, false);
+    A->autoChanged();
+    const size_t u0 = S->history().undoSteps().size();
+    R.run("auto.simplify");
+    auto it = S->pauto.find("t:" + S->tracks[0].id + ":vol");
+    check(it != S->pauto.end() && it->second.size() < 10 && S->history().undoSteps().size() == u0 + 1,
+          "Simplify automation: 65 dots of a ramp become " + std::to_string(it == S->pauto.end() ? 0 : it->second.size()) + ", one undo step");
+  }
 
   // pick a MIDI clip and an audio clip
   std::string midi, audio;

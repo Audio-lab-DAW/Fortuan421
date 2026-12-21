@@ -27,6 +27,9 @@ class Engine {
   virtual void load(const std::string& sceneJson, const std::string& workDir, std::function<void(bool, std::string)> done) = 0;
   virtual bool loading() const = 0;
   virtual void play(double beat) = 0;
+  // task NGP6: play after a head start of inMs (the count-in clicks a 'cin' line armed play in it); the test clock counts it
+  virtual void playIn(double beat, double inMs) { lastCountInMs = inMs; play(beat); }
+  double lastCountInMs = 0;
   virtual void stop() = 0;
   virtual void setLoop(bool on, double a, double b) = 0;
   virtual bool playing() const = 0;

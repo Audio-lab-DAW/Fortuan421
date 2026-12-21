@@ -93,6 +93,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void toggleTrack(int track, const char* key);  // "mute" | "solo"
   // stage 8: the Mixer floats over the arrangement (X or the top bar's Mixer button)
   MixerPanel* mixer() const { return fMixer; }
+  std::function<double()> countIn;  // task NGP6: before a play from stopped: the head start in ms (it arms the clicks), 0 = none
   View* userBar = nullptr;  // task NGP5: My toolbar (workshop/workshop.cpp fills it; hidden when empty)
   void toggleMixer();
   void soundChanged(bool reload);

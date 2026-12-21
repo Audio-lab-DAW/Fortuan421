@@ -326,7 +326,8 @@ void ArrangeScreen::togglePlay() { playing() ? stop() : play(fCursor); }
 void ArrangeScreen::play(double beat) {
   if (!fSong) return;
   const bool was = playing();
-  fEngine->play(beat);
+  const double cin = !was && countIn ? countIn() : 0;  // task NGP6: the count-in (ms of head start; 0 = none)
+  if (cin > 0) fEngine->playIn(beat, cin); else fEngine->play(beat);
   if (!was && fMode == Mode::Clips) fLaunch.silenceOthers(beat);   // clip-only play: the song's own clips stay quiet
   fPlayBtn->setOn(true);
   fPlayBtn->setText("❚❚ Stop");

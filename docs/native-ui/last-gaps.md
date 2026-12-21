@@ -66,3 +66,10 @@ The page's other Workshop tabs (CSS snippets, scripts, make from text, controls 
 have no native counterpart.
 
 Test: `build/fortuan_native_workshop_test --out DIR` (37 checks, under 1 s).
+
+## Count-in and Simplify automation (task NGP6)
+- `transport.countIn` switches Settings › Record and MIDI › Count-in (`midi.countIn`, length `midi.countBars`). A play
+  from stopped then sends 421Thalamus a `cin` line (accent on each bar) and plays with that head start
+  (`Engine::playIn`, `thal::play(beat, inMs)`; `ArrangeScreen::countIn`).
+- `auto.simplify`: fewer dots on every automation line of the selected track (`song::simplifyPts`, 0.4 %), one undo step.
+- Checked in `fortuan_native_ngp3_test` (41 checks).
