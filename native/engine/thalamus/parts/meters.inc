@@ -1,0 +1,162 @@
+// 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
+// task NB FX run 47: the analysis devices' part of a meter line. Per device of the playing project (by the page's id): the
+// Loudness and Meter readings of every 100 ms hop that ended since the last line ("m", the page's al-meter messages), and
+// for the Spectrum, Tuner and Meter the frames that passed (16-bit, base64, at most 8192 frames a line). The readings'
+// state is kept by id, so reloading the project (a knob that rebuilds, another device added) does not restart them.
+struct TapRead {
+    struct St { std::weak_ptr<tap::Ring> ring; uint64_t rd = 0; tap::Meter met; double rate = 0; int kind = 0; std::chrono::steady_clock::time_point seen; };
+    std::map<std::string, St> st; std::vector<int16_t> pcm;
+    std::string line(double rate) {
+        std::vector<std::shared_ptr<tap::Ring>> live; std::vector<std::string> resets;
+        { auto& g = tap::registry(); std::lock_guard<std::mutex> l(g.m);
+          for (auto& w : g.list) if (auto r = w.lock()) live.push_back(r);
+          resets.swap(g.resets); }
+        if (live.empty() && st.empty()) return "";
+        const auto now = std::chrono::steady_clock::now();
+        for (auto& r : live) {   // newest last: a project being loaded takes over its ids
+            St& s = st[r->id];
+            if (s.ring.lock() != r) { s.ring = r; s.rd = r->w.load(std::memory_order_acquire); }   // task NB 1.31: weak (a device built for a reload and dropped by task SM's hand-over no longer holds the id)
+            if (s.kind != r->kind) { s.kind = r->kind; s.rate = 0; }
+            s.seen = now;
+        }
+        for (auto& id : resets) { auto it = st.find(id); if (it != st.end()) it->second.met.reset(); }
+        std::string out;
+        for (auto it = st.begin(); it != st.end();) {
+            St& s = it->second;
+            if (now - s.seen > std::chrono::seconds(10)) { it = st.erase(it); continue; }   // the device was removed
+            const std::shared_ptr<tap::Ring> rp = s.ring.lock(); if (!rp) { ++it; continue; }
+            tap::Ring& r = *rp; const uint64_t w = r.w.load(std::memory_order_acquire);
+            if (w - s.rd > tap::Ring::N / 2) s.rd = w - tap::Ring::N / 2;
+            const uint64_t n = w - s.rd;
+            const bool meas = s.kind == tap::LOUD || s.kind == tap::MEASURE, smp = s.kind != tap::LOUD;
+            if (meas && s.rate != rate) { s.met.setRate(rate); s.rate = rate; }
+            s.met.out.clear();
+            const uint64_t from = n > 8192 ? w - 8192 : s.rd;
+            pcm.clear();
+            for (uint64_t f = s.rd; f < w; f++) {
+                const size_t k = (size_t)f & (tap::Ring::N - 1); const float l = r.L[k], rr = r.R[k];
+                if (meas) s.met.push(l, rr);
+                if (smp && f >= from) { pcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, l)) * 32767.f)); pcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, rr)) * 32767.f)); }
+            }
+            s.rd = w;
+            if (n > 0 || !s.met.out.empty()) {
+                out += (out.empty() ? "" : ",") + jstr(it->first) + ":{\"k\":" + std::to_string(s.kind) + ",\"n\":" + std::to_string(n);
+                if (!s.met.out.empty()) out += ",\"m\":[" + s.met.out + "]";
+                if (!pcm.empty()) out += ",\"s\":\"" + base64((const uint8_t*)pcm.data(), pcm.size() * sizeof(int16_t)) + "\"";
+                out += "}";
+            }
+            ++it;
+        }
+        return out.empty() ? "" : ",\"tap\":{" + out + "}";
+    }
+};
+
+// task NB, meters (alengine 0.14): about 60 times a second one {"ev":"meters"} line: per node (the scene's order, ids sent
+// with each new project and every 2 s) peak and RMS per channel and correlation, after the fader and pan; on the master
+// the same plus the true peak (4x), momentary and short-term LUFS, and the samples played since the last line (16-bit,
+// base64, at most 4096 frames) for the page's spectrum, stereo field and scopes. Off the device's thread: it only hands
+// over sums. While nothing sounds, one line every 250 ms.
+static void meterLoop() {
+    Loudness lu; TruePeak tp; double luRate = 0; uint64_t rd = 0, sentGen = UINT64_MAX; int quietN = 0;
+    auto idT = std::chrono::steady_clock::now(); auto next = std::chrono::steady_clock::now();
+    std::vector<int16_t> pcm; std::string line; line.reserve(16384);
+    TapRead taps;   // task NB FX run 47
+    std::vector<std::string> diIdsL;   // task NB 0.79
+    std::vector<std::vector<std::string>> drIdsL; uint64_t drGen = UINT64_MAX; std::map<uint32_t, uint32_t> drSeen;   // task PW 3
+    PvRep pvRep; uint64_t pvTick = 0;   // task VE8: the value report, every second meter period
+    auto f4 = [](double v) { char b[24]; if (!(v > 1e-7)) return std::string("0"); snprintf(b, sizeof b, "%.4g", v); return std::string(b); };
+    while (E.mtRun.load()) {
+        next += std::chrono::microseconds(16667);
+        std::this_thread::sleep_until(next);
+        const auto now = std::chrono::steady_clock::now();
+        if (now - next > std::chrono::milliseconds(100)) next = now;
+        al::inst::vxkDrain([](const std::string& l) { say(l); });   // task NP 13b: the Mouth Kit's hits (playing or not)
+        al::npsg::drain([](const std::string& l) { say(l); }, E.rate.load());   // task NP 21: user and script devices' read-outs
+        if (E.source.load() != 4 || !E.mtWanted.load()) { rd = E.mrW.load(std::memory_order_acquire); quietN = 0; continue; }
+        const auto t0 = std::chrono::steady_clock::now();
+        // the nodes' last period (handed over at the callback after the previous tick), then ask for the next one
+        const uint64_t pg = E.mtPubGen.load(std::memory_order_acquire); const uint32_t nn = E.mtNodes.load(std::memory_order_relaxed);
+        std::string ids; uint64_t gen;
+        { std::lock_guard<std::mutex> l(E.mtIdM); gen = E.mtGen; if (gen != sentGen || now - idT > std::chrono::seconds(2)) ids = E.mtIds; }
+        bool any = false;
+        std::string t = "[";
+        if (pg == gen) for (uint32_t i = 0; i < nn; i++) {
+            Eng::MtSlot& m = E.mt[i];
+            const float a = m.pkL.load(std::memory_order_relaxed), b = m.pkR.load(std::memory_order_relaxed);
+            if (a > 1e-6f || b > 1e-6f) any = true;
+            t += (i ? "," : "") + f4(a) + "," + f4(b) + "," + f4(m.rmsL.load(std::memory_order_relaxed)) + "," + f4(m.rmsR.load(std::memory_order_relaxed)) + "," + jnum(std::round(m.corr.load(std::memory_order_relaxed) * 1000) / 1000);
+        }
+        t += "]";
+        // task NB scopes (alengine 0.63): the sounding nodes' last 256 frames, about 20 times a second, as "ts":[[node index,
+        // scale, base64 of 256 interleaved L R signed bytes (sample / scale * 127)], ...]; read before mtTick moves on
+        std::string ts;
+        { const uint32_t sp = E.scPub.load(std::memory_order_acquire);
+          if (pg == gen && sp != E.scSeen) { E.scSeen = sp; uint8_t q[2 * BusNode::SCN];
+            for (uint32_t i = 0; i < nn; i++) { const Eng::ScSlot& c = E.sc[i]; if (!c.ok) continue;
+                float m = 1e-9f; for (int f = 0; f < BusNode::SCN; f++) m = std::max(m, std::max(std::fabs(c.L[f]), std::fabs(c.R[f])));
+                const float k = 127.f / m;
+                for (int f = 0; f < BusNode::SCN; f++) { q[2 * f] = (uint8_t)(int8_t)std::lrint(std::max(-127.f, std::min(127.f, c.L[f] * k))); q[2 * f + 1] = (uint8_t)(int8_t)std::lrint(std::max(-127.f, std::min(127.f, c.R[f] * k))); }
+                ts += (ts.empty() ? "" : ",") + std::string("[") + std::to_string(i) + "," + f4(m) + ",\"" + base64(q, sizeof q) + "\"]";
+            } } }
+        E.mtTick.fetch_add(1, std::memory_order_release);
+        // the master's new samples
+        const double rate = E.rate.load() > 0 ? E.rate.load() : 48000;
+        if (rate != luRate) { lu.setRate(rate); tp.reset(); luRate = rate; }
+        const uint64_t w = E.mrW.load(std::memory_order_acquire);
+        if (w - rd > Eng::MRN / 2) rd = w - Eng::MRN / 2;   // behind (a line was late): keep up
+        const uint64_t n = w - rd;
+        float pkL = 0, pkR = 0, tpL = 0, tpR = 0; double sl = 0, sr2 = 0, slr = 0;
+        const uint64_t sendFrom = n > 4096 ? w - 4096 : rd;
+        pcm.clear(); pcm.reserve((size_t)(w - sendFrom) * 2);
+        for (uint64_t f = rd; f < w; f++) {
+            const size_t k = (size_t)f & (Eng::MRN - 1); const float l = E.mrL[k], r = E.mrR[k];
+            pkL = std::max(pkL, std::fabs(l)); pkR = std::max(pkR, std::fabs(r)); sl += (double)l * l; sr2 += (double)r * r; slr += (double)l * r;
+            tp.push(l, r, tpL, tpR); lu.push(l, r);
+            if (f >= sendFrom) { pcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, l)) * 32767.f)); pcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, r)) * 32767.f)); }
+        }
+        rd = w;
+        if (pkL > 1e-6f || pkR > 1e-6f) any = true;
+        quietN = any ? 0 : quietN + 1;
+        const std::string pvs = (pvTick++ & 1) ? std::string() : pvReport(pvRep);   // task VE8: 30 a second, what moved
+        if (!any && quietN > 2 && quietN % 15 && pvs.empty()) continue;   // silence: a line every 250 ms (task VE8: unless a value moved)
+        tpL = std::max(tpL, pkL); tpR = std::max(tpR, pkR);
+        const double k = n ? 1.0 / (double)n : 0, el = sl * k, er = sr2 * k;
+        line = "{\"ev\":\"meters\",\"g\":" + std::to_string(gen) + ",\"sr\":" + jnum(rate) + ",\"n\":" + std::to_string(n) + ",\"playing\":" + tf(E.playing.load()) + ",\"t\":" + t +
+               ",\"m\":[" + f4(pkL) + "," + f4(pkR) + "," + f4(std::sqrt(el)) + "," + f4(std::sqrt(er)) + "," + jnum(el * er > 1e-14 ? std::round(slr * k / std::sqrt(el * er) * 1000) / 1000 : 0) + "," +
+               f4(tpL) + "," + f4(tpR) + "," + jnum(std::round(lu.over(4) * 10) / 10) + "," + jnum(std::round(lu.over(30) * 10) / 10) + "]";
+        if (!ids.empty()) { line += ",\"ids\":" + ids; sentGen = gen; idT = now; }
+        if (!ts.empty()) line += ",\"ts\":[" + ts + "]";   // task NB scopes
+        line += taps.line(rate);   // task NB FX run 47: the analysis devices
+        line += al::eqs::reader().line(rate, [](const uint8_t* b, size_t n) { return base64(b, n); }, [](const std::string& s) { return jstr(s); });   // task EQS S1
+        if (pg == gen) {   // task PW 3 (alengine 0.70): the devices' display reports that are new since the last line
+            if (drGen != gen) { std::lock_guard<std::mutex> l(E.mtIdM); drIdsL = E.drIds; diIdsL = E.diIds; drGen = gen; drSeen.clear(); }
+            std::string dr, di; const uint32_t dn1 = std::min<uint32_t>(E.drN.load(std::memory_order_relaxed), (uint32_t)Eng::DRN);
+            const int tbs = E.tbState.load(std::memory_order_acquire);   // the playback thread's table counts only while it runs (two buffers)
+            const uint32_t dn = dn1 + ((tbs == 2 || tbs == 3) ? std::min<uint32_t>(E.drN2.load(std::memory_order_relaxed), (uint32_t)Eng::DRN) : 0);
+            for (uint32_t j = 0; j < dn; j++) { const Eng::DrSlot& ds = j < dn1 ? E.dr[j] : E.dr2[j - dn1];
+                struct { uint32_t seq; uint16_t node, slot; uint8_t n; } d{ds.seq.load(std::memory_order_relaxed), ds.node.load(std::memory_order_relaxed), ds.slot.load(std::memory_order_relaxed), (uint8_t)std::min<int>(ds.n.load(std::memory_order_relaxed), Processor::DR_MAX)};
+                const bool isI = d.slot == Eng::DR_INST;   // task NB 0.79: an instrument's report, under its track's id
+                if (isI ? d.node >= diIdsL.size() : (d.node >= drIdsL.size() || d.slot >= drIdsL[d.node].size())) continue;
+                const std::string& id = isI ? diIdsL[d.node] : drIdsL[d.node][d.slot];
+                if (id.empty() || !al::npsg::idOk(id)) continue;
+                const uint32_t key = (uint32_t)d.node << 16 | d.slot; auto it = drSeen.find(key);
+                const uint32_t was = it == drSeen.end() ? d.seq - 1 : it->second, dd = d.seq - was; if (!dd) continue; drSeen[key] = d.seq;
+                std::string& o = isI ? di : dr;
+                o += (o.empty() ? "" : ",") + std::string("\"") + id + "\":[" + std::to_string(std::min<uint32_t>(dd, 16));
+                for (int q = 0; q < d.n; q++) { char b[24]; const float vq = ds.v[q].load(std::memory_order_relaxed); snprintf(b, sizeof b, ",%.4g", std::isfinite(vq) ? (double)vq : 0.0); o += b; }
+                o += "]"; }
+            if (!dr.empty()) { line += ",\"dr\":{" + dr + "}"; E.drSent++; }
+            if (!di.empty()) { line += ",\"di\":{" + di + "}"; E.diSent++; }
+        }
+        // ==== task MD native: the headroom guard (H35) ====
+        { static uint64_t hgSeen = 0; const md::HgOut& ho = md::hgOut(); const uint64_t lv = ho.live.load();
+          if (lv != hgSeen) { hgSeen = lv; line += ",\"mdhg\":[" + jnum(std::round(ho.t.load() * 1000) / 1000) + "," + jnum(std::round(ho.g.load() * 1000) / 1000) + "," + std::to_string(ho.id.load()) + "]"; } }
+        // ==== end task MD native ====
+        line += pvs;   // task VE8
+        line += ",\"s\":\"" + base64((const uint8_t*)pcm.data(), pcm.size() * sizeof(int16_t)) + "\"}";
+        say(line);
+        const uint64_t us = (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count();
+        E.mtMsgs++; E.mtUsSum += us; if (us > E.mtUsMax.load()) E.mtUsMax = us;
+    }
+}
+

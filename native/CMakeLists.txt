@@ -42,15 +42,29 @@ if(APPLE)
 endif()
 
 # ---- the engine, first part (task NB-N1): owns the audio output, driven by JSON lines -------------------
-add_executable(alengine engine/engine_main.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
+# task NUI1 (C++ stage 1, 21 Dec 2026): 421Thalamus is the library 'thalamus' (engine/thalamus/, API in thalamus.h); alengine
+# is the thin program over it (engine/alengine_main.cpp: the line reader, the parent watch). The native app links 'thalamus'.
+# A program links it WHOLE (al_link_thalamus): the instruments and devices register themselves from static objects that
+# nothing names, and a plain archive link would drop them (they would then be 'left out' of every song).
+function(al_link_thalamus tgt lib)
+  target_link_libraries(${tgt} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${lib}>")
+endfunction()
+add_library(thalamus STATIC engine/thalamus/engine.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
+target_include_directories(thalamus PUBLIC engine/thalamus)
 # task NB, the bridge: the engine plays the project with the core's devices and the instruments
-target_compile_options(alengine PRIVATE -ffp-contract=off)
-target_link_libraries(alengine PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+target_compile_options(thalamus PRIVATE -ffp-contract=off)
+target_link_libraries(thalamus PUBLIC al_jsmath al_fdlibm al_rustfft al_instruments)
 if(APPLE)
-  target_link_libraries(alengine PRIVATE "-framework CoreAudio" "-framework CoreFoundation")
+  target_link_libraries(thalamus PUBLIC "-framework CoreAudio" "-framework CoreFoundation")
 else()
-  target_link_libraries(alengine PRIVATE pthread)   # the null device stands in for Core Audio (task NB-R2)
+  target_link_libraries(thalamus PUBLIC pthread)   # the null device stands in for Core Audio (task NB-R2)
 endif()
+add_executable(alengine engine/alengine_main.cpp)
+target_compile_options(alengine PRIVATE -ffp-contract=off)
+al_link_thalamus(alengine thalamus)
+# task NUI1: a small program that plays a song through the library in-process (no alengine, no lines on a pipe)
+add_executable(thaltest tests/thal_play.cpp)
+al_link_thalamus(thaltest thalamus)
 # the ring under two real threads (task NB-R1); CI builds it with -fsanitize=thread as well
 add_executable(alringstress tests/ring_stress.cpp)
 if(NOT APPLE)
@@ -60,11 +74,20 @@ endif()   # NOT WIN32 (task NB W1)
 if(WIN32)   # task NB W1b: alengine on Windows with the null device; the sound socket is a named pipe (engine/plat_win.cpp)
 # task NB N3 W2: alengine plays through WASAPI (shared mode, common/wasapi.cpp); alengine_null keeps the null device for
 # the checks on GitHub's Windows machine (no sound card there)
-add_executable(alengine engine/engine_main.cpp engine/plat_win.cpp common/coreaudio.cpp common/wasapi.cpp engine/core/devices.cpp)
-target_compile_definitions(alengine PRIVATE AL_WASAPI)
-target_link_libraries(alengine PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments ole32 avrt)
-add_executable(alengine_null engine/engine_main.cpp engine/plat_win.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
-target_link_libraries(alengine_null PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+# task NUI1: two libraries, 'thalamus' (WASAPI) and 'thalamus_null' (the null device); each program is the same thin main
+add_library(thalamus STATIC engine/thalamus/engine.cpp engine/plat_win.cpp common/coreaudio.cpp common/wasapi.cpp engine/core/devices.cpp)
+target_include_directories(thalamus PUBLIC engine/thalamus)
+target_compile_definitions(thalamus PUBLIC AL_WASAPI)
+target_link_libraries(thalamus PUBLIC al_jsmath al_fdlibm al_rustfft al_instruments ole32 avrt)
+add_library(thalamus_null STATIC engine/thalamus/engine.cpp engine/plat_win.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
+target_include_directories(thalamus_null PUBLIC engine/thalamus)
+target_link_libraries(thalamus_null PUBLIC al_jsmath al_fdlibm al_rustfft al_instruments)
+add_executable(alengine engine/alengine_main.cpp)   # plat_win.cpp comes with the library
+al_link_thalamus(alengine thalamus)
+add_executable(alengine_null engine/alengine_main.cpp)
+al_link_thalamus(alengine_null thalamus_null)
+add_executable(thaltest tests/thal_play.cpp)   # task NUI1: a song played through the library in-process
+al_link_thalamus(thaltest thalamus_null)
 endif()
 
 # ---- the engine core (task NB-N3a): ported devices, chains, offline render; no sound card needed ---------
@@ -268,24 +291,25 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
 
   # task NB, N4: VST3 in the app. alengine hosts plug-ins when the SDK is there (engine/plug/vst3_nodes.cpp); without it
   # the engine builds as before and a project's plug-ins are named as left out.
-  target_sources(alengine PRIVATE engine/plug/vst3_nodes.cpp engine/plug/ara_link.cpp)   # ara_link: task ARA stage 2
-  target_compile_definitions(alengine PRIVATE AL_WITH_VST3)
-  target_link_libraries(alengine PRIVATE alhost)
+  # (task NUI1: the plug-in host is part of the library 'thalamus', so alengine and the native app both host plug-ins)
+  target_sources(thalamus PRIVATE engine/plug/vst3_nodes.cpp engine/plug/ara_link.cpp)   # ara_link: task ARA stage 2
+  target_compile_definitions(thalamus PRIVATE AL_WITH_VST3)
+  target_link_libraries(thalamus PUBLIC alhost)
   if(WIN32)   # task NB N3 W4: the null-device engine the Windows checks run hosts plug-ins too (windows come in W4 part 2)
-    target_sources(alengine_null PRIVATE engine/plug/vst3_nodes.cpp engine/plug/ara_link.cpp engine/plug/plug_ui_other.cpp)
-    target_compile_definitions(alengine_null PRIVATE AL_WITH_VST3)
-    target_link_libraries(alengine_null PRIVATE alhost)
+    target_sources(thalamus_null PRIVATE engine/plug/vst3_nodes.cpp engine/plug/ara_link.cpp engine/plug/plug_ui_other.cpp)
+    target_compile_definitions(thalamus_null PRIVATE AL_WITH_VST3)
+    target_link_libraries(thalamus_null PUBLIC alhost)
   endif()
   # task NB, VST3 part 3: the plug-ins' own windows (the main thread runs the window loop on the Mac)
   if(APPLE)
-    target_sources(alengine PRIVATE engine/plug/plug_ui_mac.mm)
+    target_sources(thalamus PRIVATE engine/plug/plug_ui_mac.mm)
     set_source_files_properties(engine/plug/plug_ui_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
-    target_link_libraries(alengine PRIVATE "-framework Cocoa")
+    target_link_libraries(thalamus PUBLIC "-framework Cocoa")
   elseif(WIN32)   # task NB N3 W4 part 2: the plug-ins' windows on Windows (the main thread runs the window loop)
-    target_sources(alengine PRIVATE engine/plug/plug_ui_win.cpp)
-    target_link_libraries(alengine PRIVATE ole32 user32 gdi32)
+    target_sources(thalamus PRIVATE engine/plug/plug_ui_win.cpp)
+    target_link_libraries(thalamus PUBLIC ole32 user32 gdi32)
   else()
-    target_sources(alengine PRIVATE engine/plug/plug_ui_other.cpp)
+    target_sources(thalamus PRIVATE engine/plug/plug_ui_other.cpp)
   endif()
 
   if(APPLE)

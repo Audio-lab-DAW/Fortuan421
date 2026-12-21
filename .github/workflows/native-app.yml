@@ -238,7 +238,7 @@ jobs:
         run: |
           renice -n 10 -p $$ > /dev/null || true   # a build never gets in the way of the user's work on the Mac
           cmake -S native -B build -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
-          cmake --build build --target alengine albus mda-vst3 adelay al-strict-synth cortex_check synapse_check sing_check -j "$JOBS"
+          cmake --build build --target alengine thaltest albus mda-vst3 adelay al-strict-synth cortex_check synapse_check sing_check -j "$JOBS"
           file build/alengine
           build/alengine selftest | tail -1
           mkdir -p out
@@ -395,7 +395,7 @@ jobs:
           SDK=$(cygpath -m "$RUNNER_TEMP/vst3sdk")
           . tools/native-lab/win_cmake.sh   # task NB win-cmake: whichever Visual Studio the image has
           al_win_cmake native build out/cmake.txt -DVST3_SDK_ROOT="$SDK" || exit 1
-          cmake --build build --config Release --parallel 4 --target alengine cortex_check synapse_check -- -m > out/build.txt 2>&1 || { grep -E ' error |error:|LNK[0-9]+' out/build.txt | head -40; exit 1; }
+          cmake --build build --config Release --parallel 4 --target alengine thaltest cortex_check synapse_check -- -m > out/build.txt 2>&1 || { grep -E ' error |error:|LNK[0-9]+' out/build.txt | head -40; exit 1; }
           # task CX-E1: Cortex's reference checks and CPU per voice on Windows (clang-cl)
           r=0; build/instruments/Release/cortex_check.exe > out/cortex.txt 2>&1 || r=$?; cat out/cortex.txt
           [ "$r" = 0 ] || { echo "::error title=cortex_check (Windows)::$(grep -E '^FAIL' out/cortex.txt | head -1)"; exit 1; }
@@ -473,7 +473,7 @@ jobs:
           if command -v rustup >/dev/null 2>&1; then rustup target add x86_64-apple-darwin; fi
           if ! cargo build --help >/dev/null 2>&1 || ! rustc --print target-libdir --target x86_64-apple-darwin 2>/dev/null | xargs -I{} test -d {}; then echo "::error title=Intel cross-build::the Rust x86_64 target is missing on the Mac mini: run once in Terminal: brew install rustup && rustup-init -y && ~/.cargo/bin/rustup target add x86_64-apple-darwin (and keep ~/.cargo/bin before /opt/homebrew/bin)"; fi
           cmake -S native -B build -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_BUILD_TYPE=Release > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
-          cmake --build build --target alengine cortex_check synapse_check -j "$(sysctl -n hw.ncpu)"
+          cmake --build build --target alengine thaltest cortex_check synapse_check -j "$(sysctl -n hw.ncpu)"
           file build/alengine
           build/alengine selftest | tail -1
           # task CX-E1: Cortex's reference checks and CPU per voice on Intel (SSE2 / AVX2 kernel)
@@ -584,7 +584,7 @@ jobs:
       - name: Build the engine for Intel (alengine x86_64, with VST3)
         run: |
           cmake -S native -B build -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_BUILD_TYPE=Release > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
-          cmake --build build --target alengine cortex_check synapse_check -j "$(sysctl -n hw.ncpu)"
+          cmake --build build --target alengine thaltest cortex_check synapse_check -j "$(sysctl -n hw.ncpu)"
           file build/alengine
           [ "$RUNX" = 1 ] && build/alengine selftest | tail -1
           if [ "$RUNX" = 1 ]; then

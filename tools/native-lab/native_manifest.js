@@ -45,7 +45,7 @@ if (process.argv[2] === '--win') {
 const [zip, tag, run, out] = process.argv.slice(2);
 if (!zip || !tag) { console.error('usage: native_manifest.js <zip> <tag> <run> [out]'); process.exit(2); }
 const page = (/const VERSION='([\d.]+)'/.exec(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')) || [])[1];
-const src = fs.readFileSync(path.join(ROOT, 'native', 'engine', 'engine_main.cpp'), 'utf8');
+const src = fs.readFileSync(path.join(ROOT, 'native', 'engine', 'thalamus', 'parts', 'commands.inc'), 'utf8');   // task NUI1: the ready line's home since the library split
 const ready = /\\"ev\\":\\"ready\\",\\"engine\\":\\"alengine ([\d.]+)\\".*?\\"protocol\\":(\d+)/.exec(src);
 if (!page || !ready) { console.error('page VERSION or engine ready line not found'); process.exit(1); }
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop', 'package.json'), 'utf8'));
