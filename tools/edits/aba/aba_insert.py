@@ -17,11 +17,11 @@ import base64,io
 from PIL import Image
 src=Image.open(os.path.join(D,'../../../desktop/spl/splash.jpg')).convert('RGB')
 def wb(size,q):
-    b=io.BytesIO();src.resize(size,Image.LANCZOS).save(b,'WEBP',quality=q,method=6);return base64.b64encode(b.getvalue()).decode()
+    b=io.BytesIO();src.resize((size[0],round(size[0]*src.size[1]/src.size[0])),Image.LANCZOS).save(b,'WEBP',quality=q,method=6);return base64.b64encode(b.getvalue()).decode()
 t=re.sub(r'<script type="text/plain" id="abaImgData">.*?</script>\n','',t,flags=re.S)
 a2='<script type="text/plain" id="ab2dData">'
-assert t.count(a2)==1;t=t.replace(a2,'<script type="text/plain" id="abaImgData">'+wb((1920,1200),84)+'</script>\n'+a2)
+assert t.count(a2)==1;t=t.replace(a2,'<script type="text/plain" id="abaImgData">'+wb((2400,0),82)+'</script>\n'+a2)
 i=t.index('<style id="spwCss">');j=t.index('</style>',i)
-seg=re.sub(r'url\(data:image/(jpeg|webp);base64,[^)]+\)','url(data:image/webp;base64,'+wb((1344,840),84)+')',t[i:j],count=1)
+seg=re.sub(r'url\(data:image/(jpeg|webp);base64,[^)]+\)','url(data:image/webp;base64,'+wb((1600,0),84)+')',t[i:j],count=1)
 t=t[:i]+seg+t[j:]
 open(P,'w',encoding='utf-8').write(t);print('ok')
