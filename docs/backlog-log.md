@@ -16971,3 +16971,15 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskBGR.py` (`# fo
 - Standing work (3) -> (1): checked `docs/lanes/qa-queue.md` (all lines 5–19 already have `(API` notes), so rotated to the user manual and wrote `docs/manual/remote-controls.md` (plain-language guide to **Remote Controls** across instruments, effects, and VST3 plug-ins, covering the left-rail 4-knob button, 8-knob 2 × 4 layout vs wide-canvas Pro EQ/Grid, Remote Controls vs Macros vs Modulators comparison, multi-page tabs `1`/`2`/`＋` with inline `Rename page…` & `Remove page`, one-click Map mode including non-cancelling VST3 group/`Find`/page browsing, right-click `Map to another control…`/`Clear`, Undo/Automation/Modulator pass-through vs MIDI Learn slot binding, `.421` saving, 3 recipes, and troubleshooting), updated `docs/manual/index.md` (98 pages), and cross-linked from `docs/manual/vst3.md` and `docs/manual/modulators.md`.
 - Small notes for Lane F / C (`index.html`, not edited here): `[data-vrcr]` first-click handler (`82906`) calls `rcEnsure(D,dv?dv.outerHTML:'',b.dataset.vrcf,null)` with `vst=null` while `rcCids` (`82872`) skips `fx:vrc:`, so VST3 devices always initialize Page 1 with 8 empty `＋` slots instead of reaching `rcEnsure`'s `if(vst)` first-8 prefill (`82874`); `Rename page…` (`82921`) mutates `P.n` without `pushUndo()` (unlike Add/Remove/Map/Clear); `ct2pa` (`82900`) routes automation/Modulators/Macros from `fx:rc:` to the real parameter, whereas MIDI Learn (`8552`) binds `ctlBid(el.dataset.c)` (`fx:rc:<fid>:<i>`) directly.
 Summary line: task GEM: added Remote Controls user manual page (`docs/manual/remote-controls.md`), updated `docs/manual/index.md` (98 pages), and cross-linked from `vst3.md` and `modulators.md`.
+
+## 21 December 2026, task RG: release gate on GitHub, v1.786 nightly full suite failed (a warning, nothing blocked)
+- Snapshot 3549b7f630 (v1.786) against v1.765; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/50714930895 (logs in its artifacts).
+- Failed: b UI tests 1/10 (70 run, 9 skipped) [ui-1]: regressions: taskPW_2.py
+- Failed: b UI tests 10/10 (67 run, 11 skipped) [ui-10]: regressions: taskCPP.py, taskNP_25.py
+- Failed: b UI tests 4/10 (67 run, 11 skipped) [ui-4]: regressions: devices_header.py
+- Harness: UI test shards without a result: 5 of 10 came back
+- Likely: devices_header.py: the test was last changed by: 92c1375f tools and docs (task WS-F, lane Q): the Fractals test song in tools/test-songs (project, fractals.jso
+- Likely: taskCPP.py: the test was last changed by: a802e26e Pitch Editor, Audio to MIDI and clip Transpose in 421Thalamus (task CPP stage 4, v1.778, alengine 1.6
+- Likely: taskNP_25.py: the test was last changed by: 1663d79b task QA 27 (lane A, tests only): v0.781 engine checks pass; 49 recent UI tests: 41 pass, QS3_1 follow
+- Likely: taskPW_2.py: the test was last changed by: 53785d98 v0.709: task PW 2: tracks 421Brain plays sleep in the web engine (their worklets stop; the selected t
+- Installed apps keep v1.765. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
