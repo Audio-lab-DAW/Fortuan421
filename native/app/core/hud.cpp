@@ -61,7 +61,10 @@ void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInf
   char buf[5][160];
   std::snprintf(buf[0], sizeof buf[0], "%s  %dx%d @%.0fx  display %.0f Hz", info.backend.c_str(), info.widthPx,
                 info.heightPx, info.scale, info.displayHz);
-  std::snprintf(buf[1], sizeof buf[1], "%5.1f fps   frame %s ms (p95 %s)", fps, ms(iv).c_str(), ms(s.p95Interval()).c_str());
+  if (iv > 0)
+    std::snprintf(buf[1], sizeof buf[1], "%5.1f fps   frame %s ms (p95 %s)", fps, ms(iv).c_str(), ms(s.p95Interval()).c_str());
+  else
+    std::snprintf(buf[1], sizeof buf[1], "idle: a frame only when something changes");
   std::snprintf(buf[2], sizeof buf[2], "UI %s ms (p95 %s)   GPU %s ms", ms(s.avgCpu()).c_str(), ms(s.p95Cpu()).c_str(),
                 ms(s.avgGpu()).c_str());
   if (info.shapesShown)
@@ -102,6 +105,7 @@ void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInf
   SkPaint bar;
   for (int i = 0; i < n; ++i) {
     const FrameTiming& t = s.at(i);
+    if (t.intervalMs <= 0) continue;  // a lone frame after a rest
     float x = gx + gw - (i + 1) * bw;
     bar.setColor(t.intervalMs > 18 ? SkColorSetRGB(230, 90, 80) : SkColorSetRGB(70, 160, 110));
     c->drawRect(SkRect::MakeLTRB(x, Y(t.intervalMs), x + bw, gy + gh), bar);
