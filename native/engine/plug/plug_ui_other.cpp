@@ -5,6 +5,7 @@ namespace al {
 int plugUiMain(const std::function<int()>& body) { return body(); }
 void plugUiSync(const std::function<void()>& f) { f(); }
 bool plugUiWindows() { return false; }
+void plugUiAttach() {}
 bool plugUiOpen(const std::string&, const std::string&, std::shared_ptr<PluginInstance>, std::function<void()>, int&, int&, std::string& err, bool) {
     err = "plug-in windows open in the Mac app only";
     return false;

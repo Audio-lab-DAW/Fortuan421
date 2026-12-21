@@ -201,14 +201,17 @@ private:
 
 }  // namespace
 std::atomic<long long> vst3Skipped{0};   // state reads left out because nothing changed
+std::atomic<bool> vst3Off{false};        // task NUI13: the native app's safe mode (no plug-in is loaded)
 
 void vst3Install() {
     plugHooks().makeInst = [](const JValue& spec, double sr, std::string& err) -> std::unique_ptr<inst::Instrument> {
+        if (vst3Off.load()) { err = "safe mode: plug-ins are off"; return nullptr; }
         auto p = obtain(spec, sr, true, err);
         if (!p) return nullptr;
         return std::unique_ptr<inst::Instrument>(new VstInstrument(p));
     };
     plugHooks().makeFx = [](const JValue& spec, double sr, std::string& err) -> std::unique_ptr<Processor> {
+        if (vst3Off.load()) { err = "safe mode: plug-ins are off"; return nullptr; }
         std::shared_ptr<AraLink> link;
         auto p = obtain(spec, sr, false, err, &link);
         if (!p) return nullptr;

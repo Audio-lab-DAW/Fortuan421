@@ -35,6 +35,17 @@ class Engine {
   // Per track id, the meters since the last call; false when nothing new arrived. The master comes as id "@master".
   virtual bool meters(std::vector<std::pair<std::string, Meter>>& out) = 0;
   virtual void poll() = 0;                    // UI thread, every frame: runs finished load callbacks
+
+  // ---- task NUI13: plug-ins (VST3) through the engine's line protocol (plugins, plugparams, plugset, plugvals,
+  // plugpreset, plugstate, pluglist, editor). send() never waits: done gets the answer line on the UI thread (from
+  // poll()). Plug-in events ({"ev":"editor"}, {"ev":"plug"}) reach onEvent on the UI thread. Builds without a plug-in
+  // host answer {"ok":false,"error":...} at once.
+  virtual void send(const std::string& line, std::function<void(const std::string& answer)> done) {
+    if (done) done("{\"ok\":false,\"error\":\"this build has no plug-in host\"}");
+  }
+  std::function<void(const std::string& line)> onEvent;
+  virtual bool pluginWindows() const { return false; }  // plug-in windows can open here (the Mac and Windows apps)
+  virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
   // Clip launching (the 'clips' command, switched on the frame, no reload): a track's clips replaced by nodeJson
   // ({"clips":[...]}) from `atBeat` on. false = refused (the caller reloads the scene instead). The test clock logs them.
@@ -53,6 +64,14 @@ class Engine {
   virtual void scopes(bool on) { scopesOn = on; }
   uint64_t paramsSent = 0;
   bool scopesOn = false;
+  // stage 10: a note played live on a track's instrument (the piano roll's keys, note sound, keyboard piano).
+  // Counted here so the headless tests see what would sound.
+  void note(const std::string& track, bool on, int pitch, float vel) {
+    (on ? notesOn : notesOff)++;
+    liveNote(track, on, pitch, vel);
+  }
+  int notesOn = 0, notesOff = 0;
+  virtual void liveNote(const std::string& track, bool on, int pitch, float vel) { (void)track; (void)on; (void)pitch; (void)vel; }                    // UI thread, every frame: runs finished load callbacks
 };
 
 std::unique_ptr<Engine> makeSimEngine();
@@ -63,6 +82,8 @@ using EngineFactory = std::unique_ptr<Engine> (*)();
 void setEngineFactory(EngineFactory f);
 std::unique_ptr<Engine> makeEngine();
 // FN_ENGINE builds (thal_engine.cpp): makeEngine() gives 421Thalamus from now on. Call before the AppCore is made.
-void useThalamus();
+void useThalamus(const char* argv0 = nullptr);  // argv0: this program (the VST3 scanner runs it as a child)
+// First thing in main() of FN_ENGINE builds: true when this process is a VST3 scanner child; then return code.
+bool pluginScannerChild(int argc, char** argv, int& code);
 
 }  // namespace fn::song

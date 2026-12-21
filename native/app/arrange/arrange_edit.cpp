@@ -248,6 +248,17 @@ void ArrangeScreen::trackMenu(int ti, SkPoint at) {
                 laneItem("Clip envelope: Volume", "vol"), laneItem("Clip envelope: Pan", "pan"),
                 laneItem("Clip envelope: Filter cutoff", "cut"), laneItem("Clip envelope: Resonance", "res")};
   items.push_back(lanes);
+  if (!t.group && !t.bus && t.kind != "audio") {
+    MenuItem mc; mc.label = "Add MIDI clip at the playhead";
+    mc.run = [this, ti] {
+      double at = std::floor(std::max(0.0, fCursor) / 4) * 4;
+      std::string id = fSong->addMidiClip(ti, at, 4);
+      if (id.empty()) return;
+      edited();
+      openPianoRoll(id);
+    };
+    items.push_back(mc);
+  }
   if (t.group) {
     MenuItem f; f.label = t.fold ? "Unfold group" : "Fold group";
     bool fold = !t.fold;
@@ -286,6 +297,7 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at) {
   auto add = [&](const std::string& l, std::function<void()> f, const std::string& sc = "", bool danger = false) {
     MenuItem m; m.label = l; m.run = std::move(f); m.shortcut = sc; m.danger = danger; items.push_back(m);
   };
+  if (c.midi) { std::string cid = id; add("Open in piano roll", [this, cid] { openPianoRoll(cid); }, "P"); items.push_back({"-"}); }
   add("Split at playhead", [this] { splitAtPlayhead(); }, "⌘E");
   add("Duplicate", [this] { duplicateSelection(); }, "⌘D");
   if (sel.size() == 1 && c.midi) {
@@ -754,6 +766,11 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fWarp0 = c.warp;
       fDotIdx = h.marker;
       fG = G::Warp;
+      return true;
+    }
+    if (e.clicks >= 2 && c.midi) {  // double-click a MIDI clip: the piano roll (stage 10)
+      fS->openPianoRoll(c.id);
+      fG = G::None;
       return true;
     }
     if (e.clicks >= 2 && c.warpOn) {  // double-click a warped clip: a new warp marker there

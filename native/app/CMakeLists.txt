@@ -11,6 +11,7 @@ if(NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
 endif()
 if(WIN32)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")   # skia-pack's .lib files are built with /MT (libcmt)
+  set(SMTG_USE_STATIC_CRT ON CACHE BOOL "" FORCE)    # stage 13: the VST3 SDK (in the engine lab) the same (/MT)
 endif()
 project(fortuan_native VERSION 0.1.0 LANGUAGES C CXX)
 if(APPLE AND NOT EMSCRIPTEN)
@@ -92,9 +93,11 @@ add_library(fn_core STATIC
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp
   core/ui/materials.cpp core/ui/materials_demo.cpp
-  song/song.cpp song/edit.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
+  song/song.cpp song/edit.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
+  plugins/plugins.cpp
   bench/b1.cpp
+  pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
 # task NGP spectral: repair devices + spectral editor of audio clips (native/app/spectral/)
 target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edits.cpp spectral/view.cpp spectral/song_model.cpp)
@@ -155,6 +158,9 @@ if(NOT EMSCRIPTEN)
   target_compile_definitions(fortuan_native_clips_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   add_executable(fortuan_native_devices_test tests/devices_test.cpp)
   target_link_libraries(fortuan_native_devices_test PRIVATE fn_core)
+  # stage 13: plug-ins (scan list, device panel, Remote Controls, editor frame) on a fake engine
+  add_executable(fortuan_native_plugins_test tests/plugins_test.cpp)
+  target_link_libraries(fortuan_native_plugins_test PRIVATE fn_core)
   # stage 8: the Mixer with the test clock and made-up meters
   add_executable(fortuan_native_mixer_test tests/mixer_test.cpp)
   target_link_libraries(fortuan_native_mixer_test PRIVATE fn_core)
@@ -164,6 +170,10 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_bench_test PRIVATE fn_core)
   add_executable(fortuan_native_spectral_test tests/spectral_test.cpp)
   target_link_libraries(fortuan_native_spectral_test PRIVATE fn_core)
+  # stage 10: the piano roll (note operations, then real pointer / key events on Fractals)
+  add_executable(fortuan_native_pianoroll_test tests/pianoroll_test.cpp)
+  target_link_libraries(fortuan_native_pianoroll_test PRIVATE fn_core)
+  target_compile_definitions(fortuan_native_pianoroll_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 endif()
 enable_testing()
 if(NOT EMSCRIPTEN)
@@ -171,8 +181,10 @@ if(NOT EMSCRIPTEN)
   add_test(NAME arrange COMMAND fortuan_native_arrange_test --out ${CMAKE_BINARY_DIR}/arrange-out)
   add_test(NAME clips COMMAND fortuan_native_clips_test --out ${CMAKE_BINARY_DIR}/clips-out)
   add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)
+  add_test(NAME plugins COMMAND fortuan_native_plugins_test --out ${CMAKE_BINARY_DIR}/plugins-out)
   add_test(NAME mixer COMMAND fortuan_native_mixer_test --out ${CMAKE_BINARY_DIR}/mixer-out)
   add_test(NAME spectral COMMAND fortuan_native_spectral_test --out ${CMAKE_BINARY_DIR}/spectral-out)
+  add_test(NAME pianoroll COMMAND fortuan_native_pianoroll_test --out ${CMAKE_BINARY_DIR}/pianoroll-out)
 endif()
 add_test(NAME headless COMMAND fortuan_native_headless --out ${CMAKE_BINARY_DIR}/headless-out --frames 120)
 if(EMSCRIPTEN)

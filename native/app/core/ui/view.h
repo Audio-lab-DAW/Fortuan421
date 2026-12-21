@@ -108,6 +108,7 @@ class View {
   virtual bool pointer(const PointerEvent& e, SkPoint local) { return false; }  // true = handled (Down: captures)
   virtual bool scroll(const ScrollEvent& e, SkPoint local) { return false; }
   virtual bool key(const KeyEvent& e) { return false; }
+  virtual bool keyUp(const KeyEvent& e) { return false; }  // key releases go through the focus chain (keyboard piano)
   virtual bool text(const TextEvent& e) { return false; }
   virtual bool canFocus() const { return false; }
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
@@ -191,6 +192,7 @@ class Window {
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
   bool tooltipOpen() const { return fTip != nullptr; }
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
+  View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
 
   // ---- shared materials of this window (light engine, meter pass, glass), stage 5 (materials.h)

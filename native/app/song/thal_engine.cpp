@@ -1,12 +1,18 @@
 // Fortuan Native (task NUI stage 6): 421Thalamus linked in-process (libthalamus, native/engine/thalamus/thalamus.h).
 // One engine per process. Its lines (answers, meters) arrive on the engine's writer thread and are kept for the UI;
 // a song loads on a worker thread (scene file in the work folder, then thal::loadProject), so the UI never waits.
+// Task NUI13 (plug-ins): the app's main thread is the plug-ins' UI thread (thal::attachWindows), and plug-in calls inside
+// the engine wait for it. So the UI thread never calls into the engine's command lock itself: loads, transport and
+// protocol lines all run in order on one engine thread (fJobs); answers and events come back through poll().
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <condition_variable>
 #include <cstring>
+#include <deque>
 #include <fstream>
+#include <map>
 #include <condition_variable>
 #include <mutex>
 #include <unordered_map>
@@ -18,6 +24,7 @@
 
 namespace fn::song {
 namespace {
+std::string gArgv0 = "Fortuan Native";
 
 // "...\"key\":[" -> the position after '[' (npos when missing)
 size_t arrayAt(const std::string& l, const char* key) {
@@ -29,12 +36,16 @@ class ThalEngine : public Engine {
  public:
   ThalEngine() {
     thal::setSink([this](const std::string& l) { line(l); }, [] {});
-    thal::init("Fortuan Native");
+    thal::init(gArgv0.c_str());
+    thal::attachWindows();  // UI thread (made by AppCore in main): plug-in windows open in the app
     thal::start();
+    fThread = std::thread([this] { run(); });
   }
   ~ThalEngine() override {
-    if (fWorker.joinable()) fWorker.join();
-    thal::stop(true);
+    post([] { thal::stop(true); });
+    { std::lock_guard<std::mutex> g(fQM); fQuit = true; }
+    fQC.notify_all();
+    if (fThread.joinable()) fThread.join();
     thal::command("{\"cmd\":\"quit\"}");
     thal::shutdown();
   }
@@ -42,9 +53,8 @@ class ThalEngine : public Engine {
   bool hasSound() const override { return true; }
 
   void load(const std::string& scene, const std::string& dir, std::function<void(bool, std::string)> done) override {
-    if (fWorker.joinable()) fWorker.join();
     fLoading = true;
-    fWorker = std::thread([this, scene, dir, done = std::move(done)] {
+    post([this, scene, dir, done = std::move(done)] {
       std::string path = dir + "/scene.json", res;
       bool ok = false;
       { std::ofstream f(path, std::ios::binary); f << scene; }
@@ -59,7 +69,7 @@ class ThalEngine : public Engine {
         thal::command("{\"cmd\":\"meters\",\"on\":true}");
       }
       std::lock_guard<std::mutex> g(fM);
-      fDone = [done, ok, res] { done(ok, res); };
+      fUi.push_back([done, ok, res] { done(ok, res); });
       fLoading = false;
     });
   }
@@ -68,16 +78,26 @@ class ThalEngine : public Engine {
     auto esc = [](const std::string& in) { std::string o; for (char ch : in) { if (ch == '"' || ch == '\\') o += '\\'; o += ch; } return o; };
     char a[48];
     std::snprintf(a, sizeof a, "%.6f", at);
-    return thal::command("{\"cmd\":\"clips\",\"n\":\"" + esc(track) + "\",\"node\":\"" + esc(node) + "\",\"at\":" + a + "}");
+    std::string q = "{\"cmd\":\"clips\",\"n\":\"" + esc(track) + "\",\"node\":\"" + esc(node) + "\",\"at\":" + a + "}";
+    post([q] { thal::command(q); });  // engine thread (the UI thread never enters the engine lock, task NUI13)
+    return true;
   }
   void setAuto(const std::string& list) override {
     std::string q = "{\"cmd\":\"auto\",\"list\":\"";
     for (char ch : list) { if (ch == '"' || ch == '\\') q += '\\'; q += ch; }
-    thal::command(q + "\"}");
+    post([q] { thal::command(q + "\"}"); });
   }
-  void play(double beat) override { thal::play(std::max(0.0, beat)); fLastHeard = -1; }
-  void stop() override { thal::stop(); }
-  void setLoop(bool on, double a, double b) override { thal::loop(on && b > a, a, b); }
+  void liveNote(const std::string& track, bool on, int p, float v) override {
+    std::string id;
+    for (char ch : track) if (ch != '"' && ch != '\\') id += ch;
+    char b[64];
+    std::snprintf(b, sizeof b, "\",\"p\":%d,\"v\":%.3f}", p, on ? v : 0.f);
+    std::string cmd = std::string("{\"cmd\":\"live\",\"t\":\"") + (on ? "on" : "off") + "\",\"n\":\"" + id + b;
+    post([cmd] { thal::command(cmd); });
+  }
+  void play(double beat) override { post([beat] { thal::play(std::max(0.0, beat)); }); fLastHeard = -1; }
+  void stop() override { post([] { thal::stop(); }); }
+  void setLoop(bool on, double a, double b) override { post([on, a, b] { thal::loop(on && b > a, a, b); }); }
   bool playing() const override { return thal::position().playing; }
   double beat(double now) override {
     thal::Position p = thal::position();
@@ -125,10 +145,27 @@ class ThalEngine : public Engine {
   }
   std::string statusJson() override { return "{" + thal::status() + "}"; }
   void poll() override {
-    std::function<void()> d;
-    { std::lock_guard<std::mutex> g(fM); d = std::move(fDone); fDone = nullptr; }
-    if (d) d();
+    std::deque<std::function<void()>> ui;
+    { std::lock_guard<std::mutex> g(fM); ui.swap(fUi); }
+    for (auto& f : ui) f();
   }
+  // task NUI13: a protocol line with its own "req" number; the answer line comes back with it (writer thread -> fUi)
+  void send(const std::string& l, std::function<void(const std::string&)> done) override {
+    size_t b = l.find('{');
+    if (b == std::string::npos) { if (done) done("{\"ok\":false,\"error\":\"not a JSON object\"}"); return; }
+    long long req;
+    { std::lock_guard<std::mutex> g(fM); req = ++fReq; if (done) fWait[req] = std::move(done); }
+    std::string line = l.substr(0, b + 1) + "\"req\":" + std::to_string(req) + "," + l.substr(b + 1);
+    post([line] { thal::command(line); });
+  }
+  bool pluginWindows() const override {
+#if defined(__APPLE__) || defined(_WIN32)
+    return true;
+#else
+    return false;
+#endif
+  }
+  void setPluginsOff(bool off) override { thal::pluginsOff(off); }
 
  private:
   std::string runJob(const std::string& job) override {
@@ -142,13 +179,48 @@ class ThalEngine : public Engine {
     return r;
   }
 
+  void post(std::function<void()> f) {
+    { std::lock_guard<std::mutex> g(fQM); fQ.push_back(std::move(f)); }
+    fQC.notify_one();
+  }
+  void run() {
+    for (;;) {
+      std::function<void()> f;
+      {
+        std::unique_lock<std::mutex> g(fQM);
+        fQC.wait(g, [this] { return fQuit || !fQ.empty(); });
+        if (fQ.empty()) return;
+        f = std::move(fQ.front());
+        fQ.pop_front();
+      }
+      f();
+    }
+  }
   void line(const std::string& l) {
-    size_t q = l.find("\"req\":421");
-    if (q != std::string::npos && q < 64) {  // a job's answer
-      size_t a = q + 6, e = l.find_first_not_of("0123456789", a);
+    size_t jq = l.find("\"req\":421");
+    size_t ja = jq + 6, je = jq == std::string::npos ? jq : l.find_first_not_of("0123456789", ja);
+    if (jq != std::string::npos && jq < 64 && je != std::string::npos && je - ja >= 10) {  // a job's answer (send() numbers stay short)
+      size_t a = ja, e = je;
       std::lock_guard<std::mutex> g(fJobM);
       fJobs[l.substr(a, e - a)] = l;
       fJobCv.notify_all();
+      return;
+    }
+    if (l.rfind("{\"re\":", 0) == 0) {  // an answer: the one a send() waits for (by its req number)
+      size_t q = l.find("\"req\":");
+      if (q == std::string::npos) return;
+      long long req = std::atoll(l.c_str() + q + 6);
+      std::lock_guard<std::mutex> g(fM);
+      auto it = fWait.find(req);
+      if (it == fWait.end()) return;
+      auto d = std::move(it->second);
+      fWait.erase(it);
+      fUi.push_back([d, l] { d(l); });
+      return;
+    }
+    if (l.rfind("{\"ev\":\"editor\"", 0) == 0 || l.rfind("{\"ev\":\"plug", 0) == 0) {
+      std::lock_guard<std::mutex> g(fM);
+      fUi.push_back([this, l] { if (onEvent) onEvent(l); });
       return;
     }
     if (l.rfind("{\"ev\":\"meters\"", 0) != 0) return;
@@ -219,15 +291,21 @@ class ThalEngine : public Engine {
     return o;
   }
 
-  std::thread fWorker;
+  std::thread fThread;  // the engine thread: every call into the engine's command lock runs here, in order
+  std::mutex fQM;
+  std::condition_variable fQC;
+  std::deque<std::function<void()>> fQ;
+  bool fQuit = false;
   std::atomic<bool> fLoading{false};
   bool fOpen = false;
   std::mutex fM;
+  std::deque<std::function<void()>> fUi;  // to run on the UI thread at the next poll()
+  std::map<long long, std::function<void(const std::string&)>> fWait;
+  long long fReq = 0;
   std::mutex fJobM;
   std::condition_variable fJobCv;
   std::unordered_map<std::string, std::string> fJobs;
   std::atomic<int> fJobN{0};
-  std::function<void()> fDone;
   std::vector<float> fT, fM5;
   std::unordered_map<int, std::vector<int8_t>> fScope;
   uint64_t fSeq = 0;
@@ -241,6 +319,10 @@ std::unique_ptr<Engine> makeThal() { return std::make_unique<ThalEngine>(); }
 }  // namespace
 
 // called by the window apps' main (FN_ENGINE builds)
-void useThalamus() { setEngineFactory(&makeThal); }
+void useThalamus(const char* argv0) {
+  if (argv0 && *argv0) gArgv0 = argv0;
+  setEngineFactory(&makeThal);
+}
+bool pluginScannerChild(int argc, char** argv, int& code) { return thal::scannerChild(argc, argv, code); }
 
 }  // namespace fn::song

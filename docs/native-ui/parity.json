@@ -6088,7 +6088,7 @@
    "text": "Quantize the selected clip (1/16)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:inst.acen.add",
@@ -6308,7 +6308,7 @@
    "text": "Open the selected clip in the piano roll",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.controlsPicker",
@@ -6498,7 +6498,7 @@
    "text": "Scale lock and chords: Lock the keyboard piano to a scale and play whole chords from one key.",
    "ref": "AHF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:swap-while-playing",
@@ -6568,7 +6568,7 @@
    "text": "Keyboard piano scale lock and chords",
    "ref": "keyboard-piano-scale.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:ck",
@@ -6628,7 +6628,7 @@
    "text": "Menu from ed(): Quantize · Quantize settings… · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half · Double",
    "ref": "task PRV",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:envN",
@@ -6738,7 +6738,7 @@
    "text": "Menu from pqzMenu(): Piano roll · Quantize settings… · Quantize · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half",
    "ref": "task PRV",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:prSelState",
@@ -6758,7 +6758,7 @@
    "text": "Menu from prtMenu(): Slice · Grid for cuts · After cutting, select · Alt while cutting switches Precise / gr… · Draw · new note length · Velocity · Paint · step · Erase · Mute · Select · Select all · Invert selection · Hand · drag direction · Show the whole clip",
    "ref": "task PRT",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:syncSigUI",
@@ -6818,7 +6818,7 @@
    "text": "Compact Quantize window: timing screen, slots, names",
    "ref": "quantize-window.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:piano-roll-in-clip-md-edit-midi-inside-the-zoomed-clip-a-repe",
@@ -6838,7 +6838,7 @@
    "text": "Flat notes, grid picks, out-of-scale marker, selection light",
    "ref": "piano-roll-flat-notes.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:quantize-live-window-md-live-quantize-feel-window-floating-fix",
@@ -6888,7 +6888,7 @@
    "text": "Tools with their own right-click menus; precise Slice",
    "ref": "piano-roll-tool-menus.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:piano-roll-top-bar-md-top-bar-in-six-lit-groups-new-icons-no",

@@ -17,7 +17,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 | 7 | Arrangement editing | 127 | 25 |
 | 8 | Mixer | 78 | 0 |
 | 9 | Devices and browser drawer | 197 | 71 |
-| 10 | Piano roll and MIDI editing | 113 | 0 |
+| 10 | Piano roll and MIDI editing | 113 | 10 |
 | 11 | Clips/Live view and loop dock | 20 | 0 |
 | 12 | Controllers | 34 | 0 |
 | 13 | Plug-ins | 11 | 0 |
@@ -765,7 +765,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Note slide and pressure… _(commands registry (xtCommands))_ `command:note.expr`
 - [ ] Paste (also between projects) (key Mod+V) _(commands registry (xtCommands))_ `command:edit.paste`
 - [ ] Pitch tool: retune the notes of the selected audio clip right on the clip _(commands registry (xtCommands))_ `command:cpt.tool`
-- [ ] Quantize the selected clip (1/16) _(commands registry (xtCommands))_ `command:clip.quantize16`
+- [x] Quantize the selected clip (1/16) _(commands registry (xtCommands))_ `command:clip.quantize16`
 ### Commands: fx
 
 - [ ] Add a Proxima Centauri track (the alien spaceship synth) _(commands registry (xtCommands))_ `command:inst.acen.add`
@@ -795,7 +795,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Chord lane on the timeline (show / hide) _(commands registry (xtCommands))_ `command:view.chordLane`
 - [ ] Chord Match presets (browser drawer) _(commands registry (xtCommands))_ `command:browser.chords`
 - [ ] Keyboard piano on / off _(commands registry (xtCommands))_ `command:view.keyboard`
-- [ ] Open the selected clip in the piano roll _(commands registry (xtCommands))_ `command:view.pianoRoll`
+- [x] Open the selected clip in the piano roll _(commands registry (xtCommands))_ `command:view.pianoRoll`
 - [ ] Workshop: pick a control to hide, rename or move _(commands registry (xtCommands))_ `command:view.controlsPicker`
 ### Desktop shell
 
@@ -818,7 +818,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Bounces on the beat: Bounce and Bouncy Notes work out every bounce with a formula, so each ball lands exactly on the grid. _(AHF)_ `feature:bounces-on-the-beat`
 - [ ] Fractal: Pulse patterns from slow note lengths up to audio rate, without harsh aliasing. _(AHF)_ `feature:fractal`
 - [ ] Proxima Centauri: A spaceship cockpit that is also a synth, with its own panel and presets. _(AHF)_ `feature:proxima-centauri`
-- [ ] Scale lock and chords: Lock the keyboard piano to a scale and play whole chords from one key. _(AHF)_ `feature:scale-lock-and-chords`
+- [x] Scale lock and chords: Lock the keyboard piano to a scale and play whole chords from one key. _(AHF)_ `feature:scale-lock-and-chords`
 - [ ] Swap while playing: Change a preset, an instrument or an effect while the song plays, with no gap and no dropped note. _(AHF)_ `feature:swap-while-playing`
 ### MIDI
 
@@ -827,7 +827,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Chord Match: window, 80 presets, picker, Melody fit, next-chord hints _(chord-match-duo.md)_ `behaviour:chord-match-duo-md-chord-match-window-80-presets-picker`
 - [ ] Chord sets library (48 built-in, Safe scale, per-set key, copy on edit) _(chord-sets-library.md)_ `behaviour:chord-sets-library-md-chord-sets-library-48-built-in-safe-sc`
 - [ ] Chords on the Push pads: panel Chords tab, split rows, sets/pins _(chord-memory.md)_ `behaviour:chord-memory-md-chords-on-the-push-pads-panel-chords-ta`
-- [ ] Keyboard piano scale lock and chords _(keyboard-piano-scale.md)_ `behaviour:keyboard-piano-scale-md-keyboard-piano-scale-lock-and-chords`
+- [x] Keyboard piano scale lock and chords _(keyboard-piano-scale.md)_ `behaviour:keyboard-piano-scale-md-keyboard-piano-scale-lock-and-chords`
 ### Menus
 
 - [ ] Menu from ck(): Capture · Capture MIDI now · Open the capture panel · A phrase ends after a silence of · Look back at most · Quantize the capture · Place it · Where I played it (when the song was ru… · At the playhead · Sound buffer keeps · Forget the notes played so far _(task PR3)_ `menu:ck`
@@ -835,7 +835,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from clnPick(): Chords of the key ( · Root · Kind · From the chord set “ · Length · Duplicate after it · Split in half · Chord window… · Delete chord · Chord lane · Add a chord here · Fill a progression · Fill from the chord set “ · New track that follows _(task GNM)_ `menu:clnPick`
 - [ ] Menu from cptAct(): Reset pitch · Reset timing · Clear drawn pitch · Key: · Scale: · Follow the piano roll\'s key · Pitch on the clip _(task CPT)_ `menu:cptAct`
 - [ ] Menu from dvMenu(): When the rail is closed · Hover reveal · On the picture _(task LT)_ `menu:dvMenu`
-- [ ] Menu from ed(): Quantize · Quantize settings… · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half · Double _(task PRV)_ `menu:ed`
+- [x] Menu from ed(): Quantize · Quantize settings… · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half · Double _(task PRV)_ `menu:ed`
 - [ ] Menu from envN(): Automation · · Add automation lane… · Show lanes · In use · Last open · No empty · None · This track · Read · Record · Clip write · Automation editor… · Record mode (all tracks) · Glide back after Touch _(task ARX)_ `menu:envN`
 - [ ] Menu from ftF33PreMenu(): Save this rack as a preset… · Load into this rack · Delete a saved rack · No saved racks yet · Add a saved rack to _(task FT)_ `menu:ftF33PreMenu`
 - [ ] Menu from ftF8SlotMenu(): Edit notes · Place in the song at the playhead · Duplicate into the next scene · Rename… · Replace with the selected arrangement c… · Delete · Empty slot · New MIDI clip · Copy the selected arrangement clip here · Duplicate · Move left · Move right · Delete scene _(task FT)_ `menu:ftF8SlotMenu`
@@ -846,9 +846,9 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from kn(): Ducker presets _(task MX-4)_ `menu:kn`
 - [ ] Menu from modWire(): Add a modulator _(task PRV)_ `menu:modWire`
 - [ ] Menu from ovnLog(): Recent notifications · Nothing yet _(task PR3)_ `menu:ovnLog`
-- [ ] Menu from pqzMenu(): Piano roll · Quantize settings… · Quantize · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half _(task PRV)_ `menu:pqzMenu`
+- [x] Menu from pqzMenu(): Piano roll · Quantize settings… · Quantize · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half _(task PRV)_ `menu:pqzMenu`
 - [ ] Menu from prSelState(): Ghost notes · Show ghost notes · Colour · Tracks · No other instrument tracks _(task PQZ)_ `menu:prSelState`
-- [ ] Menu from prtMenu(): Slice · Grid for cuts · After cutting, select · Alt while cutting switches Precise / gr… · Draw · new note length · Velocity · Paint · step · Erase · Mute · Select · Select all · Invert selection · Hand · drag direction · Show the whole clip _(task PRT)_ `menu:prtMenu`
+- [x] Menu from prtMenu(): Slice · Grid for cuts · After cutting, select · Alt while cutting switches Precise / gr… · Draw · new note length · Velocity · Paint · step · Erase · Mute · Select · Select all · Invert selection · Hand · drag direction · Show the whole clip _(task PRT)_ `menu:prtMenu`
 - [ ] Menu from syncSigUI(): Tempo change · · Set the tempo… · Jump to the next tempo · Glide to the next tempo · Delete this tempo change · Delete this time signature change · Add a tempo change here · Hide the tempo lane _(task CLN)_ `menu:syncSigUI`
 - [ ] Menu from tlModeMenu(): Automation record mode · Write · Touch · Latch · Glide back after Touch _(task TLA)_ `menu:tlModeMenu`
 - [ ] Menu from withSplash(): New project… · Open project… · Demo: Fractals remake · Cancel · Everything, with clips · Tracks, devices and mixer _(task TGF)_ `menu:withSplash`
@@ -856,14 +856,14 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from wzBarAct(): Snap while dragging a marker · Also snap to hits on other tracks · Hold ⌘ or Alt while dragging: no snap · Quantize: pull the hits onto the grid · Halfway (keeps some feel) _(task WFX)_ `menu:wzBarAct`
 ### Piano roll
 
-- [ ] Compact Quantize window: timing screen, slots, names _(quantize-window.md)_ `behaviour:quantize-window-md-compact-quantize-window-timing-screen`
+- [x] Compact Quantize window: timing screen, slots, names _(quantize-window.md)_ `behaviour:quantize-window-md-compact-quantize-window-timing-screen`
 - [ ] Edit MIDI inside the zoomed clip; a repeat chain edits one repeat and mirrors _(piano-roll-in-clip.md)_ `behaviour:piano-roll-in-clip-md-edit-midi-inside-the-zoomed-clip-a-repe`
-- [ ] Flat notes, grid picks, out-of-scale marker, selection light _(piano-roll-flat-notes.md)_ `behaviour:piano-roll-flat-notes-md-flat-notes-grid-picks-out-of-scale-mar`
+- [x] Flat notes, grid picks, out-of-scale marker, selection light _(piano-roll-flat-notes.md)_ `behaviour:piano-roll-flat-notes-md-flat-notes-grid-picks-out-of-scale-mar`
 - [ ] Live Quantize/Feel window (floating, fixed 440x320) _(quantize-live-window.md)_ `behaviour:quantize-live-window-md-live-quantize-feel-window-floating-fix`
 - [ ] Note glide / pressure drawn and dragged _(piano-roll-glide-look.md)_ `behaviour:piano-roll-glide-look-md-note-glide-pressure-drawn-and-dragged`
 - [ ] Quantize panel, pocket view, nudge, record quantize, right-drag box select _(piano-roll-quantize.md)_ `behaviour:piano-roll-quantize-md-quantize-panel-pocket-view-nudge-reco`
 - [ ] Quantize/Feel light trim, drop-downs, Keep strum _(piano-roll-light-trim.md)_ `behaviour:piano-roll-light-trim-md-quantize-feel-light-trim-drop-downs-ke`
-- [ ] Tools with their own right-click menus; precise Slice _(piano-roll-tool-menus.md)_ `behaviour:piano-roll-tool-menus-md-tools-with-their-own-right-click-menus`
+- [x] Tools with their own right-click menus; precise Slice _(piano-roll-tool-menus.md)_ `behaviour:piano-roll-tool-menus-md-tools-with-their-own-right-click-menus`
 - [ ] Top bar in six lit groups, new icons, note sound switch _(piano-roll-top-bar.md)_ `behaviour:piano-roll-top-bar-md-top-bar-in-six-lit-groups-new-icons-no`
 - [ ] Velocity view menu, quiet quantize ghost, wave ghost _(piano-roll-velocity-views.md)_ `behaviour:piano-roll-velocity-views-md-velocity-view-menu-quiet-quantize-ghost`
 ### Shell services (ipc)
