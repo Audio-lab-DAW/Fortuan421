@@ -35,6 +35,9 @@ Stage 4 toolkit (native/app/core/ui/, docs/native-ui/ui-toolkit.md): View (Yoga 
 focus, shortcuts, one frame clock, dirty areas into a retained backing). Never add a timer: animate()/wakeAt(). Fonts and
 themes are compiled in (cmake/Embed.cmake). Yoga pinned by commit (FetchContent; offline: -DFN_YOGA_DIR). Headless checks
 drive the gallery; Linux CI compares native/app/tests/golden (refresh: --update-golden, only after looking at the PNGs).
+Stage 5 materials (core/ui/materials.*, docs/native-ui/materials.md): Window::materials() = LightEngine (lamps as numbers,
+one SkSL shader for bands/walls/pools), MeterPass (all meters of a dirty area = one drawVertices, 30/s grid), glass backdrops.
+New looks join these; LitButton, MatPanel, Glass, DialRow, MeterWell, MeterView are the building blocks.
 Stages: 0 parity (done) | 1 libthalamus | 2 C++ document + undo | 3 skeleton + Skia | 4 UI toolkit | 5 materials | 6 transport +
 arrangement plays (first milestone) | 7 arrangement editing | 8 Mixer | 9 devices + browser | 10 piano roll | 11 Clips/Live + loop dock
 | 12 controllers | 13 plug-ins | 14 app frame | 15 analysis + AI | 16 export + switch-over.

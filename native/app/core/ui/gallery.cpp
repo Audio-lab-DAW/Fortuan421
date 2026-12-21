@@ -287,6 +287,9 @@ Gallery buildGallery(Window& w, int shapes) {
     if (i == 3) sv->start();
   };
 
+  // ---- Materials (stage 5)
+  buildMaterialsTab(g.tabs->addTab("Materials"), g.mat);
+
   g.root = std::move(root);
   return g;
 }

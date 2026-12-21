@@ -81,6 +81,7 @@ add_library(fn_core STATIC
   core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp core/ui/gallery.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp
+  core/ui/materials.cpp core/ui/materials_demo.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
 if(APPLE)

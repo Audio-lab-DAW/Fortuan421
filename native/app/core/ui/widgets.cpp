@@ -274,6 +274,7 @@ void ValueView::setValue(float v, bool notify) {
   fV = v;
   invalidate();
   valueChanged();
+  if (onLook) onLook();
   if (notify && onChange) onChange(fV);
 }
 
@@ -320,7 +321,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   SkPaint tr = stroke(t.line, 3);
   tr.setStrokeCap(SkPaint::kRound_Cap);
   c->drawArc(oval, 135, 270, false, tr);
-  SkPaint va = stroke(enabled() ? t.accent : t.dis, 3);
+  SkPaint va = stroke(enabled() ? (color ? color : t.accent) : t.dis, 3);
   va.setStrokeCap(SkPaint::kRound_Cap);
   float a0 = bipolar ? 270 : 135, a1 = 135 + 270 * fV;
   if (std::fabs(a1 - a0) > 0.5f) c->drawArc(oval, std::min(a0, a1), std::fabs(a1 - a0), false, va);

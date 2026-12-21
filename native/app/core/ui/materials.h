@@ -1,0 +1,209 @@
+// Fortuan Native (task NUI stage 5): the shared materials every screen is dressed with. One owner per kind of look:
+// - Light engine: lamps are numbers (position, colour, power, reach). Raised controls get a bevel band facing the lamp,
+//   sunk-in screens a lit far wall, panels a soft pool; all of it is ONE runtime shader (SkSL, runs on the GPU; the CPU
+//   raster backend runs the same program in tests). Relight = change a lamp's power: only receivers within the lamp's
+//   reach are redrawn, and only receivers that are painted (on screen) are ever lit.
+// - Textures: the page's grain (device bodies) and paper (Mixer) as tiles made once per process, drawn as repeating
+//   image shaders (no per-frame work).
+// - Glass: a view that blurs what is under it (backdrop filter in one saveLayer). The window widens any dirty area that
+//   touches a glass view to the whole glass plus the blur's reach, so partial frames equal a full redraw.
+// - Dial screens: one sunk-in screen per row of dials (Ilja's 14 Dec pick: vignette + wall shade + glass edge + picture
+//   under the glass), the walls lit by each dial's value in its own colour.
+// - Meters: level bars, peak holds and stereoscopes never draw themselves. A painted meter hands its numbers to the
+//   window's meter pass, which draws every meter of the dirty area in ONE drawVertices call after the tree. Values are
+//   taken at most 30 times a second (one gate per window), the playhead and drags are not limited by it.
+// Nothing here owns a timer, loop or canvas (docs/perf/cpu-rules.md): it all runs on the window's frame clock.
+#pragma once
+#include <unordered_map>
+#include <vector>
+
+#include "core/ui/anim.h"
+#include "core/ui/widgets.h"
+#include "include/core/SkColor.h"
+#include "include/core/SkM44.h"
+#include "include/core/SkRRect.h"
+#include "include/core/SkRefCnt.h"
+
+class SkImage;
+class SkRuntimeEffect;
+
+namespace fn::ui {
+
+// ----------------------------------------------------------------------------------------------------- light engine
+struct Lamp {
+  SkPoint at{0, 0};       // window points (centre of the lamp)
+  SkColor color = 0xff3b78e0;
+  float power = 0;        // 0 = off; 1 = a lit button; above 1 = brighter
+  float spread = 34;      // falloff distance s in points: brightness = power / (1 + (d / s)^3)
+  float reach() const { return spread * 6; }  // the shader fades the light out from 3 to 6 spreads
+};
+
+class LightEngine {
+ public:
+  explicit LightEngine(Window& w) : fWin(w) {}
+  int addLamp(const Lamp& l);
+  void removeLamp(int id);
+  const Lamp* lamp(int id) const;
+  // relight: a number changes; receivers within reach of the old or new place are redrawn, nothing else
+  void setPower(int id, float power);
+  void move(int id, SkPoint at);
+  void setColor(int id, SkColor c);
+
+  // drawing (called from a view's paint, local points). `raised` = bevel band facing the lamp; sunk-in = far wall lit
+  void band(SkCanvas* c, View* v, const SkRRect& rr, bool raised, float width = 1.4f, int skipLamp = 0);
+  void pool(SkCanvas* c, View* v, const SkRRect& rr, float strength = 0.10f);  // soft light on a surface
+
+  // tests and the HUD
+  int lampCount() const { return (int)fLamps.size(); }
+  int receiverCount() const { return (int)fRecv.size(); }
+  int lastRelit = 0;        // receivers invalidated by the last relight
+  uint64_t bandsDrawn = 0, lampsSkipped = 0;
+  void forget(View* v) { fRecv.erase(v); }
+
+ private:
+  void relight(const Lamp& before, const Lamp& after);
+  void draw(SkCanvas* c, View* v, const SkRRect& rr, int mode, float width, float strength, int skip = 0);
+  Window& fWin;
+  std::unordered_map<int, Lamp> fLamps;  // id -> lamp
+  int fNext = 1;
+  std::unordered_map<View*, SkRect> fRecv;  // painted receivers and their window rect at the last paint
+};
+
+// ----------------------------------------------------------------------------------------------------- textures
+enum class Texture { Grain, Paper };
+// draws the tile pattern over rr, `amount` 0..1 (the page's .16 Mixer paper, device grain ~.5)
+void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount = 0.5f);
+
+// sunk-in well (track screens, meter wells): crisp dark top wall, short cast shadow, lit bottom lip
+void drawWell(SkCanvas* c, const Theme& th, const SkRRect& rr, SkColor fill);
+
+// ----------------------------------------------------------------------------------------------------- meters
+class MeterView;
+class MeterPass {
+ public:
+  void submit(MeterView* m, SkCanvas* c);  // from MeterView::paint: device matrix + clip of this paint
+  void flush(SkCanvas* c, const Theme& th);  // after the tree of one dirty area: one drawVertices for all
+  void beginRect() { fQ.clear(); }
+  // tests / HUD
+  int lastMeters = 0, lastQuads = 0, draws = 0;
+  uint64_t totalQuads = 0;
+
+ private:
+  struct Item { MeterView* m; SkM44 mat; SkIRect clip; };
+  std::vector<Item> fQ;
+  std::vector<SkPoint> fPos;
+  std::vector<SkColor> fCol;
+};
+
+class MeterView : public View {
+ public:
+  enum Kind { Bar, StereoBar, Scope };
+  explicit MeterView(Kind k = Bar, float w = 6, float h = 90);
+  Kind kind() const { return fKind; }
+  // values from the engine; shown at most 30 times a second (the gate is the window's, so meters change together)
+  void setLevel(float l, float r = -1);           // 0..1 (r < 0: mono)
+  void setScope(const std::vector<SkPoint>& lr);  // side/mid points -1..1
+  float shownLevel(int ch = 0) const { return fShown[ch]; }
+  float peak(int ch = 0) const { return fPeak[ch]; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  void wake(double now) override;
+  bool hitSelf(SkPoint) const override { return false; }
+  // what the pass draws, in local points (the pass maps it with the paint's matrix)
+  void quads(const Theme& th, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot) const;
+  static double rate;  // meter frames per second (30)
+
+ private:
+  void take(double now);
+  Kind fKind;
+  float fPend[2] = {0, 0}, fShown[2] = {0, 0}, fPeak[2] = {0, 0};
+  double fPeakT[2] = {0, 0};
+  std::vector<SkPoint> fPendScope, fScope;
+  bool fHasPend = false, fWaking = false;
+  double fLast = -1;
+};
+
+// ----------------------------------------------------------------------------------------------------- per window
+struct Materials {
+  explicit Materials(Window& w) : light(w) {}
+  LightEngine light;
+  MeterPass meters;
+  struct Backdrop { View* v; float reach; };
+  std::vector<Backdrop> backdrops;  // glass views: dirty areas touching them grow to the whole glass + reach
+  void addBackdrop(View* v, float reach);
+  void forget(View* v);
+};
+
+// ----------------------------------------------------------------------------------------------------- views
+// a button that is lit by the lamps around it and is a lamp itself while on (the page's blue latched button)
+class LitButton : public Button {
+ public:
+  LitButton(std::string text, std::function<void()> onClick = {}, SkColor lampColor = 0xff3b78e0);
+  ~LitButton() override;
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool tick(double now) override;
+  void setLit(bool on);
+  int lampId() const { return fLamp; }
+
+ private:
+  void placeLamp();
+  SkColor fLampColor;
+  int fLamp = 0;
+  Tween fGlow;
+  float fTarget = 0;
+  bool fStart = false;
+};
+
+// a textured device body / panel that takes the lamps' pool and grain
+class MatPanel : public View {
+ public:
+  explicit MatPanel(Texture t = Texture::Grain, float radius = 6) : fTex(t), fRadius(radius) {}
+  float texAmount = 0.5f;
+  bool takesLight = true;
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool hitSelf(SkPoint) const override { return true; }
+
+ private:
+  Texture fTex;
+  float fRadius;
+};
+
+// frosted glass: blurs what is under it, tint, lit top edge, faint grain
+class Glass : public View {
+ public:
+  explicit Glass(float radius = 10, float blur = 12);
+  ~Glass() override;
+  float tint = 0.3f;
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;  // drag to move (demo / floating panels)
+  bool draggable = false;
+  bool hitSelf(SkPoint) const override { return true; }
+
+ private:
+  float fRadius, fBlur;
+  bool fDrag = false;
+  SkPoint fGrab{0, 0};
+};
+
+// one sunk-in screen behind a row of dials; walls lit by each dial's value in its colour
+class DialRow : public View {
+ public:
+  DialRow();
+  Dial* addDial(const std::string& name, SkColor color = 0, float size = 34);
+  SkColor colorOf(const Dial* d) const;
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool hitSelf(SkPoint) const override { return false; }
+  bool vignette = true, wallShade = true, glassEdge = true;
+
+ private:
+  std::vector<std::pair<Dial*, SkColor>> fDials;
+};
+
+// a sunk-in screen holding meters (track header / Mixer well look)
+class MeterWell : public View {
+ public:
+  MeterWell() { padding(3); }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool hitSelf(SkPoint) const override { return false; }
+};
+
+}  // namespace fn::ui
