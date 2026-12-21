@@ -285,7 +285,7 @@ int main() {
     EM_ASM({ document.body.insertAdjacentHTML('beforeend', '<p style="color:#ccc;font:14px sans-serif;position:fixed;top:40%;width:100%;text-align:center">This browser has no WebGL 2.</p>'); });
     return 1;
   }
-  host.core = std::make_unique<fn::AppCore>(host, 2000, true, true);  // the browser build is the toolkit check (web_check.py)
+  host.core = std::make_unique<fn::AppCore>(host);  // the browser build is the toolkit check (web_check.py; fn_testscreens)
   host.resize();
   emscripten_set_mousedown_callback(kCanvas, &host, true, &WebHost::mouse);
   emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, &host, true, &WebHost::mouse);
