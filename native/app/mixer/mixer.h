@@ -30,6 +30,9 @@ struct MixerOpts {
   bool meters = false;                       // Level meters view: big meters, no faders
   bool compact = false;                      // narrow strips, per-strip widths ignored
   float stripW = 84;                         // the Mixer's strip width (Narrow 64, Normal 84, Wide 120)
+  // task NPF: the picture in each strip's pan screen: 0 stereo dots (now), 1 scrolling wave, 2 scrolling stereo field,
+  // 3 scrolling spectrogram (all three scroll at the screen's rate from one ring image per strip)
+  int pic = 1;
 };
 
 // effects the add-effect grid offers (made from the page's tables, mixer/fx_table.inc)
@@ -63,6 +66,8 @@ class MixerStrip : public View {
   void meter(const song::Meter& m);
   MeterView* meterView() const { return fMeter; }
   MeterView* scopeView() const { return fScope; }
+  HistoryView* historyView() const { return fHist; }
+  SkRect capRect() const;  // the fader cap, local (empty in the Level meters view)
   bool shortMaster() const { return fShortMaster; }
   float stripW() const { return fW; }
   float lufsM() const { return fLufsM; }
@@ -96,6 +101,7 @@ class MixerStrip : public View {
   SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fValue, fLoud;
   int fFxRows = 0, fSendRows = 0;
   MeterView *fMeter = nullptr, *fScope = nullptr;
+  HistoryView* fHist = nullptr;
   // drags
   Part fDrag = None;
   int fDragIndex = -1;

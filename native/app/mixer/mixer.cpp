@@ -122,6 +122,8 @@ MixerStrip::MixerStrip(MixerPanel* p, int track) : fP(p), fTrack(track) {
   outset = 0;
   fMeter = add<MeterView>(MeterView::StereoBar, 10, 100);
   fScope = add<MeterView>(MeterView::Scope, 60, 30);
+  fHist = add<HistoryView>(HistoryView::Wave, 60, 30);
+  paintsOverMeters = true;  // task NPF: the fader cap and the pan line stay on top of the levels
 }
 
 const song::Track* MixerStrip::trk() const {
@@ -193,8 +195,14 @@ void MixerStrip::place(float h) {
     fFader = SkRect::MakeLTRB(x0 + 10, y + 6, x0 + 16, faderBot - 6);
     placeAt(fMeter, SkRect::MakeLTRB(x0 + 32, y + 2, x0 + 44, faderBot - 2));
   }
-  fScope->setHidden(!showScope);
-  if (showScope) placeAt(fScope, fPan.makeInset(2, 2));
+  const int pic = fP->opts.pic;
+  fScope->setHidden(!(showScope && pic == 0));
+  fHist->setHidden(!showScope || pic == 0);
+  if (showScope && pic == 0) placeAt(fScope, fPan.makeInset(2, 2));
+  if (showScope && pic != 0) {
+    fHist->setKind(pic == 1 ? HistoryView::Wave : pic == 2 ? HistoryView::Field : HistoryView::Spectrum);
+    placeAt(fHist, fPan.makeInset(2, 2));
+  }
   relayout();
   invalidate();
 }
@@ -375,14 +383,19 @@ faderPart:
   }
 }
 
+SkRect MixerStrip::capRect() const {
+  if (fP->opts.meters) return SkRect::MakeEmpty();
+  float yy = fFader.bottom() - faderPos(gain()) * fFader.height();
+  float hw = fShortMaster ? 14 : 11;
+  return SkRect::MakeLTRB(fFader.centerX() - hw, yy - 5, fFader.centerX() + hw, yy + 5);
+}
+
 void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   // fader cap (over the meters' wells; in the short Master it is wider than the track so the levels show around it)
   if (!fP->opts.meters) {
-    float p = faderPos(gain());
-    float yy = fFader.bottom() - p * fFader.height();
-    float hw = fShortMaster ? 14 : 11;
-    SkRect cap = SkRect::MakeLTRB(fFader.centerX() - hw, yy - 5, fFader.centerX() + hw, yy + 5);
+    SkRect cap = capRect();
+    float yy = cap.centerY();
     c->drawRRect(SkRRect::MakeRectXY(cap, 2.5f, 2.5f), fillP(fDrag == Fader ? th.btnTopHi : th.btnTop));
     c->drawRRect(SkRRect::MakeRectXY(cap, 2.5f, 2.5f), strokeP(th.btnEdge));
     c->drawLine(cap.left() + 3, yy, cap.right() - 3, yy, strokeP(th.ink, 1.2f));
@@ -687,6 +700,10 @@ void MixerStrip::meter(const song::Meter& m) {
     }
     fScope->setScope(pts);
   }
+  if (!fHist->hidden()) {  // every meter line since the last look becomes one column: nothing skipped, no stepping
+    if (m.cols.empty()) fHist->push(m.l, m.r, m.scope);
+    else for (const song::Meter::Col& c : m.cols) fHist->push(c.l, c.r, c.scope);
+  }
   if (fP->opts.meters) invalidate(fValue);
 }
 
@@ -694,6 +711,7 @@ void MixerStrip::meter(const song::Meter& m) {
 
 MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   clips = true;
+  coversMeters = true;  // task NPF: the track header meters under the Mixer stay under it
   outset = 0;
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(node(), YGEdgeLeft, 0);
@@ -901,6 +919,19 @@ void MixerPanel::openSettings(SkPoint at) {
     w.kids.push_back(m);
   }
   items.push_back(w);
+  MenuItem pc;
+  pc.label = "Picture in the pan screen";
+  int k = 0;
+  for (const char* n : {"Stereo dots", "Wave (scrolling)", "Stereo field (scrolling)", "Spectrogram (scrolling)"}) {
+    MenuItem m;
+    m.label = n;
+    m.check = true;
+    m.checked = opts.pic == k;
+    m.run = [this, k] { opts.pic = k; optsChanged(); };
+    pc.kids.push_back(m);
+    ++k;
+  }
+  items.push_back(pc);
   MenuItem rs;
   rs.label = "Reset strip widths";
   rs.run = [this] {

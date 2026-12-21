@@ -90,6 +90,10 @@ class View {
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
   bool clips = false;        // clip children to the bounds
+  // task NPF, the order of meters: meters are drawn in one pass after the tree, so a view that must stay ON TOP of a
+  // meter says so. coversMeters: everything this view paints covers the meters painted before it (an opaque panel laid
+  // over the arrangement). paintsOverMeters: its paintOver covers the meters of its own children (fader caps, pan lines).
+  bool coversMeters = false, paintsOverMeters = false;
   SkPoint scrollOff{0, 0};   // children are drawn and hit-tested moved by this (scroll views)
   float outset = 3;          // how far the look may paint outside the bounds (focus ring, glow), points
   float alpha = 1;           // whole-view opacity (fades); < 1 paints through one layer

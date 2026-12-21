@@ -95,11 +95,18 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; }});
   // the gallery's own size slider and theme button write the setting, so they persist and stay in step with Settings
   fG.size->onChange = [this](float v) { fFrame->prefs.set("look.zoom", frame::Json(0.75 + std::round(v * 15) * 0.05)); };
-  fFrame->prefs.observe([this](const std::string& id) {
+  // task NPF: Settings > Performance "Meters and scopes" reaches the meters (it was not connected)
+  auto meterRate = [this] {
+    double r = fFrame->prefs.number("performance.meterRate");
+    ui::MeterView::rate = r > 0 ? std::clamp(r, 10.0, 60.0) : 30.0;
+  };
+  fFrame->prefs.observe([this, meterRate](const std::string& id) {
     if (id == "look.theme") fG.themeBtn->setText("Theme: " + fUi.theme().name);
     if (id == "look.zoom") fG.size->setValue((fUi.zoom() - 0.75f) / 0.75f);
     if (id == "performance.hud") fUi.invalidateAll();
+    if (id == "performance.meterRate") meterRate();
   });
+  meterRate();
   fG.themeBtn->setText("Theme: " + fUi.theme().name);
   // stage 10b: the piano roll's own settings (tools, snap, key, quantize, capture, where it opens) live in Prefs
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));

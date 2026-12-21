@@ -23,6 +23,7 @@
 #include "include/core/SkM44.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkRefCnt.h"
+#include "include/core/SkSurface.h"
 
 class SkImage;
 class SkRuntimeEffect;
@@ -84,6 +85,7 @@ class MeterPass {
   void submit(MeterView* m, SkCanvas* c);  // from MeterView::paint: device matrix + clip of this paint
   void flush(SkCanvas* c, const Theme& th);  // after the tree of one dirty area: one drawVertices for all
   void beginRect() { fQ.clear(); }
+  size_t pending() const { return fQ.size(); }  // meters submitted and not drawn yet
   // tests / HUD
   int lastMeters = 0, lastQuads = 0, draws = 0;
   uint64_t totalQuads = 0;
@@ -120,6 +122,47 @@ class MeterView : public View {
   std::vector<SkPoint> fPendScope, fScope;
   bool fHasPend = false, fWaking = false;
   double fLast = -1;
+};
+
+// task NPF: a scrolling picture of what a track played: Wave (left peaks up, right down), Field (where the sound sits
+// left/right and how wide, over time) or Spectrum (a spectrogram, 24 bands). One column per engine meter line, none
+// lost (song::Meter::cols). The columns are drawn once each into a small ring image on the graphics card; every
+// display frame draws that image as one quad, moved by a sub-pixel amount that follows the measured column rate, so it
+// scrolls smoothly at the screen's rate (capped by `fps`) whatever the data rate, and costs one image draw per view.
+// The ring is this view's own small surface: the only canvas here, made when it is first shown, dropped when hidden.
+class HistoryView : public View {
+ public:
+  enum Kind { Wave, Field, Spectrum };
+  explicit HistoryView(Kind k = Wave, float w = 60, float h = 30);
+  Kind kind() const { return fKind; }
+  void setKind(Kind k);
+  // one column: peaks 0..1 (shown on the meters' dB scale) and the line's frames (interleaved L R, scaled to their peak)
+  void push(float l, float r, const std::vector<int8_t>& scope);
+  void clear();
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool tick(double now) override;
+  bool hitSelf(SkPoint) const override { return false; }
+  // tests / HUD
+  uint64_t pushed() const { return fCount; }
+  int columnsDrawn = 0, frames = 0;
+  double position() const { return fPos; }
+  static double fps;  // scroll frames a second (60; the window's frame limit still applies)
+  static const char* kindName(Kind k);
+
+ private:
+  static constexpr int kBands = 24;
+  struct Col { float a = 0, b = 0, c = 0; float band[kBands]; };
+  void drawCol(SkCanvas* rc, const Col& col, float x0, float w, float h, const Theme& th) const;
+  Kind fKind;
+  std::vector<Col> fRing;  // the newest columns (ring, slot = index % size)
+  uint64_t fCount = 0, fDrawn = 0;  // columns pushed / drawn into the image
+  double fPos = 0, fRate = 40, fLastPush = -1, fLastTick = -1, fLastInval = -1;
+  bool fTicking = false;
+  sk_sp<SkSurface> fSurf;
+  float fScale = 0;
+  SkColor fBg = 0;
+  double fRateT0 = -1;
+  uint64_t fRateN0 = 0;
 };
 
 // ----------------------------------------------------------------------------------------------------- per window
