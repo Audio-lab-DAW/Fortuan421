@@ -4,7 +4,7 @@
 
 Modulators never overwrite your knob's position and never clutter your song with automation points: your knob stays wherever you set it (its **base value**), while a coloured modulation ring shows how far the modulator pushes the sound around it in real time.
 
-*(Looking for per-device 8-knob shortcut pages, parallel effect chains with Macro knobs, or third-party plug-ins with built-in Modulators and Remote Controls? See [Remote Controls](remote-controls.md), [Rack](rack.md), and [VST3 plug-ins](vst3.md).)*
+*(Looking for custom cross-track Macro boards with XY pads and sliders, per-device 8-knob shortcut pages, parallel effect chains with Macro knobs, or third-party plug-ins with built-in Modulators and Remote Controls? See [Macros](macros.md), [Remote Controls](remote-controls.md), [Rack](rack.md), and [VST3 plug-ins](vst3.md).)*
 
 (Source of every modulator type, range, default, slot rule, modulation ring, and 421Thalamus rule below: `MODT`, `MODSH`, `MODSY`, `modVal`, `modTick`, `modWire`, `vmInit`, and tasks `MLF`, `SLF`, `PRZ`, `LFS`, `VRC` stages 3–4, `MDB`, and `MRN` in `index.html`, plus `native/engine/core/mod_graph.h` and `native/engine/thalamus/parts/modgraph.inc`. The recipes are starting points to tune by ear.)
 
@@ -141,7 +141,7 @@ Turns **pad and key aftertouch** from your Push 1 or MIDI keyboard into a full m
   - **Vector Map** renders deterministically in web offline exports (as smooth value curves on track volume/pan, 1024-sample updates on effects, and per-note settings on instruments).
 - **Working with Automation and Macros:**
   - Modulators ride **on top of** parameter automation lanes and clip envelopes — automate a filter cutoff slowly over 16 bars while an LFO wobbles it on 1/8 notes, and both combine cleanly.
-  - You can also map any modulator to a **Macro** dial, slider, or XY pad (`🎛 Macros`) so one modulator sweeps an entire custom group of parameters across different devices or tracks at once.
+  - You can also map any modulator to a **[Macro](macros.md)** dial, slider, or XY pad (`🎛 Macros`) so one modulator sweeps an entire custom group of parameters across different devices or tracks at once.
 
 ## Quick starting recipes
 
