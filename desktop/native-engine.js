@@ -474,7 +474,7 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
   // project, and the project send later finds it). The answer's parts come back as Float32Arrays by name.
   // task CPP stage 2 (alengine 1.66): hits, listen, map. src.tmp: audio that belongs to no project buffer (a sample being listened to,
   // a loudness map piece), written to a temporary file and removed after the job
-  const JOB_KINDS = new Set(['wave', 'hits', 'listen', 'map', 'warp', 'cx']);   // task CPP stage 3 (alengine 1.67): warp; 3b (1.68): cx let jobN = 0;
+  const JOB_KINDS = new Set(['wave', 'hits', 'listen', 'map', 'warp', 'cx', 'a2m', 'cpe']);   // task CPP stage 3 (alengine 1.67): warp; 3b (1.68): cx; 4 (1.69): a2m, cpe let jobN = 0;
   ipcMain.handle('al:native-job', async (e, kind, src, o) => {
     if (!eng) return { ok: false, error: 'the engine is not running' };
     kind = String(kind || ''); if (!JOB_KINDS.has(kind)) return { ok: false, error: 'unknown job' };
@@ -492,7 +492,7 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
     // the job's own settings: short plain names, numbers and switches only
     for (const [nm, v] of Object.entries(o)) {
       if (!/^[a-z][a-z0-9]{0,5}$/.test(nm) || nm === 'in' || nm === 'out' || nm === 'cmd' || nm === 'kind' || nm === 'req') continue;
-      if (typeof v === 'boolean') msg[nm] = v; else if (typeof v === 'string' && /^[a-z]*$|^[-0-9.e,+]*$/i.test(v.slice(0, 64)) && v.length < 8e6) msg[nm] = v;
+      if (typeof v === 'boolean') msg[nm] = v; else if (typeof v === 'string' && /^[-\w.,+ ]*$/.test(v.slice(0, 64)) && v.length < 32e6) msg[nm] = v;
       else if (Number.isFinite(+v) && v !== null && v !== '') msg[nm] = +v;
     }
     const r = await eng.send(msg, 600000);

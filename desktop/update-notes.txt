@@ -23,3 +23,5 @@ v1.544 Mixer: the blue Push box of a strip is now behind the pinned Master strip
 1.772: Light engine: with many tracks only the track headers in and near view get their lights worked out (Heavy test: light pass 82 -> 19 ms, same look).
 v1.775 Faster with 421Thalamus playing: no hidden render-ahead or web audio running for nothing, no draw loops while minimised, even steps behind other windows, parameter checks 4x lighter, fewer repeated style writes; reports name more of the frame time.
 1.780: Push: Chord Match shades no longer flattened by the Pads brightness setting (chords one step brighter than notes, last chord full); the selected track's light on the lower row glows dim with the Push's own pulse instead of flickering.
+1.781: Chord Match on the Push: only the chord rows of the split are lit as chords (one step under full), the last chord full; built-in presets no longer light the rows below at full.
+v1.782 The Pitch Editor's analysis and renders, Audio to MIDI's listening and clip Transpose (Complex) are made by 421Thalamus now, with the same results as before (needs the new app build).

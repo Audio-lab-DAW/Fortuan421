@@ -22,5 +22,8 @@ Stages:
    postMessage is patched (cppWarpOk/cppWarp), answers go through warpDone. Off UI.cppWarp.
 3b. DONE (alengine 1.68, v1.775) kind cx: native/third_party/signalsmith (stretch + linear stft/fft, MIT) driven as wseCx (aj_cx.h,
    includes tools/edits/wse/wse_high.h), guard = wrpGuard. Same by ear: first 0.2 s within 90+ dB, then phase drift; spectra 45+ dB. Off UI.cppCx.
-4. Pitch Editor (a2mCore analysis, PSOLA stage), clip device renders (CDV stages).
-5. master spectrum (nbMSpec FFT) + scope values ready-made from the engine.
+4. DONE (alengine 1.69, v1.782) kinds a2m (a2mCore: Audio to MIDI + Pitch Editor analysis) and cpe (cpeWRender), aj_pitch.h;
+   clip Transpose (cdvCall 'pitch' with wse) rides on kind cx. Bit-identical. Off UI.cppA2m / UI.cppCpe / UI.cppCdv.
+5. NOT ported (decided 21 Dec): scopes/meters already use engine values; nbMSpec over the JSON pipe costs more than the page FFT,
+   and the full C++ app (NUI) replaces it. Left for the C++ app: clip repair/spectral (cdrW*), other clip FX renders, slices.
+Ilja 21 Dec: the C++ app need not match the web bit for bit; working and sounding right is enough.

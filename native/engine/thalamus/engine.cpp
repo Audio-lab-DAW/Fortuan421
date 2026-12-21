@@ -168,6 +168,8 @@
 //   (16-tap windowed sinc, 256 phases, cut-off below the lower Nyquist; about 8 input frames of delay) before the monitoring ring.
 //   'monitor' says "resampled":true and the input's rate; status "monitor" adds "rs" (frames converted). Recording still needs
 //   the same rate. Check cxr_mic_rate_check.
+// alengine 1.69 (task CPP stage 4, 21 Dec): job kinds "a2m" (a2mCore: pitch line, level, flux, salience, bands; "sr" exact rate) and
+//   "cpe" (the Pitch Editor's render: cv, notes, tm as number lists). engine/jobs/aj_pitch.h, ports to the bit.
 // alengine 1.68 (task CPP stage 3b, 21 Dec): job kind "cx", the Complex warp renders (q 0 Normal, 1 Light, 2 High; st/fm/fk pitch
 //   and formants; guard) with Signalsmith Stretch built in (third_party/signalsmith, MIT), driven as the page's wseCx. engine/jobs/aj_cx.h.
 // alengine 1.67 (task CPP stage 3a, 21 Dec): job kind "warp" (mode "" Smooth/Tones/Texture, "beats", "pitch"; "pts" = "s,t,..."

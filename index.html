@@ -9391,7 +9391,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.780',BUILD='21 December 2026';
+const VERSION='1.782',BUILD='21 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -43008,7 +43008,7 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pL4{grid-column:1/-1;display:grid;grid-template-columns:2fr 2fr 2fr 1.35fr;gap:0 6px}
 .p1pH{display:flex;align-items:center;gap:6px;font:var(--fw5) var(--fs1) var(--ffu);color:var(--mut,#8d93a3)}.p1pH b{color:#e8ebf2;font-weight:var(--fw6)}.p1pH button{margin-left:auto}
 .p1pR{display:grid;grid-template-columns:58px minmax(0,1fr);gap:6px;align-items:center;font:var(--fw5) var(--fs1) var(--ffu);color:var(--mut,#8d93a3)}
-.p1pR .seg{min-width:0;flex-wrap:nowrap}.p1pR .seg button,.p1pTabs button{flex:1 1 0;min-width:0;padding:0 3px;min-height:22px;height:22px;font:var(--fw6) var(--fs1) var(--ffu)}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}
+.p1pR .seg{min-width:0;flex-wrap:nowrap}.p1pR .seg button,.p1pTabs button{flex:1 1 0;min-width:0;padding:0 3px;min-height:22px;height:22px;font:var(--fw6) var(--fs1) var(--ffu)}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}
 .p1pR select{min-width:0;height:24px}.p1pR .p1pRg{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:6px;align-items:center}.p1pR output{font-variant-numeric:tabular-nums;color:#e8ebf2;text-align:right}
 .p1pKb{position:relative;display:flex;gap:2px;height:52px}.p1pKb>div{box-sizing:border-box;min-width:0;padding:0 0 3px;display:flex;align-items:flex-end;justify-content:center;font:var(--fw6) 10px/1 var(--ffu);border:1px solid #000;cursor:pointer;user-select:none}
 .p1pKb .wk{flex:1 1 0;height:100%;background:#c6cad3;color:#23252c;border-radius:0 0 4px 4px}.p1pKb .bk{position:absolute;top:0;width:10.5%;height:31px;background:#16171b;color:#9aa0ae;border-radius:0 0 3px 3px;z-index:1;font-size:8.5px}
@@ -44740,7 +44740,10 @@ function cmbMelAll(st){if(st&&st.cmbM&&st.cmbM.size){for(const e of st.cmbM.valu
 const CMB_FX=[['none','None'],['rainbow','Rainbow'],['br1','Breathe slow'],['br2','Breathe medium'],['br3','Breathe fast'],['fl1','Flash slow'],['fl2','Flash medium'],['fl3','Flash fast']],
   CMB_FXCH={br1:10,br2:8,br3:6,fl1:15,fl2:13,fl3:11},CMB_BRI=[[1,'Full'],[.6,'Medium'],[.3,'Low']],
   CMB_COLS=[['#ff4d4d','Red'],['#ff9a3c','Orange'],['#ffd23c','Yellow'],['#9be84a','Lime'],['#3ecf8e','Green'],['#2fd6d0','Cyan'],['#4c8dff','Blue'],['#7d5cff','Indigo'],['#b583ff','Violet'],['#ff5cc8','Pink'],['#ffffff','White']];
-const cmbPS=n=>{const s=cmbStrip(),p=s.pc&&s.pc[n];return p&&(p.c||p.fx&&p.fx!=='none'||p.b!=null&&p.b<1)?p:null};
+const cmbPS=n=>{const s=cmbStrip(),p=s.pc&&s.pc[n];if(!(p&&(p.c||p.fx&&p.fx!=='none'||p.b!=null&&p.b<1)))return null;
+  /* Ilja, 21 Dec ("2+6 ... it's showing 4 rows on maximum brightness"): the built-in presets keep each chord pad's job colour as a pad look
+     on all four chord rows; on a pad that is a note pad in the current split that look does not apply (a colour you picked yourself does) */
+  if((((n-36)>>3)<8-cmbRows())&&(!p.c||Object.values(CMB_FN).includes(p.c))&&(!p.fx||p.fx==='none')&&!(p.b!=null&&p.b<1))return null;return p};
 function cmbDim(hex,b){const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||''));if(!m)return hex;if(b==null||b>=1)return'#'+m[1];const n=parseInt(m[1],16),f=v=>Math.round(v*b).toString(16).padStart(2,'0');return'#'+f(n>>16)+f((n>>8)&255)+f(n&255)}
 function cmbHue(n){const h=((performance.now()/4000+(n-36)*.03)%1+1)%1,f=k=>{const t=(k+h*12)%12,v=.5-.5*Math.max(-1,Math.min(t-3,9-t,1));return Math.round(v*255).toString(16).padStart(2,'0')};return'#'+f(0)+f(8)+f(4)}
 /* Ilja, 21 Dec ("the chord buttons still aren't brighter ... I cannot see the last pressed chord at full brightness at all"): the Push's
@@ -44750,8 +44753,8 @@ function cmbHue(n){const h=((performance.now()/4000+(n-36)*.03)%1+1)%1,f=k=>{con
 function cmbLed(d,a){if(!d||ctlOff(d))return;try{if(typeof P1W!=='undefined'&&!P1W.own&&P1W.sh&&P1W.sh.size&&d===P1W.d&&P1W.sh.has(a[1]))return}catch(e){}p1Raw(d,a)}
 function cmbPads(d){const st=d.p1,s=cmbStrip(),h=CMB.hold.get(d),R=cmbRows(),M=st.cmbM||(st.cmbM=new Map()),tc=p1Col((cmbTr('c')[0]||{}).color),tm=p1Col((cmbTr('m')[0]||{}).color),hot=c=>c===21?3:21,dm=c=>c>=4?c+1:c/* task CPK: idle pads one palette step dimmer, so a pad being played (full) stands out */;
   const A=st.cmbAn||(st.cmbAn=new Map());let rb=false;
-  const HN=cmbHints(),put=(n,c,isHot,hint)=>{let an=hint&&c?10:0/* task CMH: a hinted chord pad breathes slowly (the Push's own pulse, half notes) */;const ps=c&&!isHot?cmbPS(n):null;
-      if(ps){const x=(n-36)%8,y=(n-36)>>3;if(ps.fx==='rainbow'){rb=true;c=p1Col(cmbDim(cmbHue(n),ps.b))}else c=p1Col(cmbDim(ps.c||cmbPC(d,x,y,1),ps.b));an=CMB_FXCH[ps.fx]||0}
+  const HN=cmbHints(),put=(n,c,isHot,hint)=>{let an=hint&&c?10:0/* task CMH: a hinted chord pad breathes slowly (the Push's own pulse, half notes) */;const ps=c&&!isHot?cmbPS(n):null,ch=((n-36)>>3)>=8-R;
+      if(ps){const x=(n-36)%8,y=(n-36)>>3;if(ps.fx==='rainbow'){rb=true;c=p1Col(cmbDim(cmbHue(n),ps.b))}else c=p1Col(cmbDim(ps.c||cmbPC(d,x,y,1),ps.b));if(ch&&!ps.fx||ch&&ps.fx==='none')c=dm(c)/* a chord pad stays one step under full, as without a look */;an=CMB_FXCH[ps.fx]||an}
       if(st.led.get(n)!==c||(A.get(n)|0)!==an){st.led.set(n,c);A.set(n,an);cmbLed(d,[0x90,n,c]);if(an&&c)cmbLed(d,[0x90|an,n,c])}};
   if(cmbBrOn(d)){A.clear();return cmbBrPads(d,(n,c)=>{if(st.led.get(n)!==c){st.led.set(n,c);p1Send(d,[0x90,n,c])}})}
   for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i,cc=c?p1Col(cmbChHex(s,i)):0;put(36+(7-r)*8+x,!c?0:ht?hot(cc):i===CMB.cur?cc:dm(cc),ht||i===CMB.cur,!ht&&HN.has(i))/* Ilja, 21 Dec: the chord played last keeps its colour at full brightness (was white); the others only the smallest step brighter than the note pads: chords one palette step down, notes two *//* task CPS: the chord played last stays white over its pad colour; task DUO: each chord its own colour */}
@@ -83815,6 +83818,39 @@ setTimeout(()=>{if(!pftOn('Rep'))return;
 },80);
 window.PFT_HOOKS={st:PFT,on:pftOn,n:()=>Object.assign({E:(PM1.E||[]).length,autoE:(PFT.aE||[]).length,capOn:PFT.capOn,capN:PFT.capN,step:PR3D.n},PFT.n),part:pftPartOf};
 /* ===== end of task PFT ===== */
+/* ===== task OPX (bench B1 1.761 leftovers, 21 Dec 2026, after PR 1031): the sound graph's sync beside 421Thalamus, minimised frames, the hex badges' page search =====
+   Switches (all on by default; false = as before): UI.opxX (everything), UI.opxRest, UI.opxBg, UI.opxHx. Counters: OPX_HOOKS.n().
+   1 REST  syncGraph (the web engine's graph sync, 0.62 ms/frame and 1144 runs in 133 s in the Heavy report while 421Thalamus played) was
+           still asked for by every automation step, modulator paint and send/gain move (sgSoon). While the web engine rests beside
+           421Thalamus (PW 2c: its AudioContext is suspended, nothing it would play is heard) such a sync changes nothing anyone hears; it is
+           now held and done ONCE when the web engine wakes (Stop, a preview, a key, 421Thalamus off, a display that reads it...).
+           Structural changes (changed(true): a new track, a device added) still sync at once, as before.
+   2 BG    sgSoon waited for "the next frame" (requestAnimationFrame). Minimised, the background pump ran that callback 4 times a second and
+           each run counted as a page frame (PFZ: the last thing that kept "minimised = 0 page frames" from holding). Hidden or minimised,
+           the sync now waits on a 16 ms timer instead: same work, no frame.
+   3 HX    hxTick searched the whole page (querySelectorAll 'canvas.hxc,canvas.ldbc' + '.navAtom .bubc') 4 times a second, about 1 ms each
+           with Heavy's 9658 elements. Now it reads the browser's live class lists (no search). ===== */
+const OPX={held:false,n:{held:0,flush:0,raf:0,tm:0,hxScan:0}};
+function opxOn(k){try{return UI.opxX!==false&&(!k||UI['opx'+k]!==false)}catch(e){return true}}
+function opxResting(){try{return!!(PWZ.on&&play.on&&pwOn())}catch(e){return false}}
+function opxHidden(){try{if(document.hidden)return true;const h=AOS.host;return!!(h&&h.minimized)}catch(e){return false}}
+{const _s=sgSoon;sgSoon=function(){if(opxOn('Rest')&&opxResting()){if(!OPX.held)OPX.n.held++;OPX.held=true;return}
+  if(SGQ)return;
+  if(opxOn('Bg')&&opxHidden()){OPX.n.tm++;SGQ=-1;setTimeout(()=>{SGQ=0;syncGraph()},16);return}
+  OPX.n.raf++;return _s.apply(this,arguments)}}
+try{Object.defineProperty(sgSoon,'name',{value:'sgSoon'})}catch(e){}
+/* a sync that ran clears the held one; every way out of the rest goes through pwWake (Stop, 421Thalamus off via pwcTick, a sound, a display), which does the held one */
+{const _g=syncGraph;syncGraph=function(){OPX.held=false;return _g.apply(this,arguments)};try{Object.defineProperty(syncGraph,'name',{value:'syncGraph'})}catch(e){}}
+function opxFlush(){if(!OPX.held||opxResting())return;OPX.held=false;OPX.n.flush++;try{sgSoon()}catch(e){}}
+{const _w=pwWake;pwWake=function(){const r=_w.apply(this,arguments);opxFlush();return r}}
+/* 3: the hex badges and the atom's bubble from live class lists */
+{const HC=document.getElementsByClassName('hxc'),LC=document.getElementsByClassName('ldbc'),BC=document.getElementsByClassName('bubc'),_o=ltHxCvs;
+ ltHxCvs=function(){if(!opxOn('Hx'))return _o.apply(this,arguments);const L=LTHX,A=L.a;A.length=0;
+  for(const x of HC)if(x.tagName==='CANVAS')A.push(x);for(const x of LC)if(x.tagName==='CANVAS'&&!x.classList.contains('hxc'))A.push(x);
+  if(L.bn!==BC.length||(L.b&&!L.b.isConnected)){OPX.n.hxScan++;L.bn=BC.length;L.b=null;for(const x of BC)if(x.closest('.navAtom')){L.b=x;break}}
+  L.t=performance.now();return A}}
+window.OPX_HOOKS={st:OPX,n:()=>Object.assign({held:OPX.held},OPX.n),on:opxOn,flush:opxFlush};
+/* ===== end of task OPX ===== */
 /* ===== task CPP (Ilja, 20 Dec 2026: "translate it to C++ and implement it seamlessly"): the page's heavy maths moves into 421Thalamus,
    stage by stage, each one a port to the bit of the page's own function (tools/native-lab/ajob_same_check.js), each with the page's
    JavaScript kept as the fallback (web preview, an older engine, any error) and its own off switch.
@@ -83897,40 +83933,24 @@ function cppWarp(d,post){const o=d.o||{},cx=d.mode==='cx',m=cx?{q:d.q==='l'?1:d.
     const x=r.res,ons=x&&Array.isArray(x.ons)?x.ons:null;warpDone({data:{id:d.id,key:d.key,cid:d.cid,buf:d.buf,ons,out,beats:d.beats,sr:d.sr,ms:+r.ms||0,mode:d.mode,q:d.q,err:''}})})
    .catch(()=>{CPP.st.fall++;post(d,d.chs.map(a=>a.buffer))})}
 {const _ww=warpWorker;warpWorker=function(){const w=_ww.apply(this,arguments);if(w&&!w._cpp){w._cpp=1;const pm=w.postMessage.bind(w);w.postMessage=function(d,tr){if(cppWarpOk(d)){cppWarp(d,pm);return}return pm(d,tr)}}return w}}
+/* ---- stage 4 (alengine 1.69): Audio to MIDI's analysis (a2dCore), the Pitch Editor's analysis and render (cpeCall 'an' / 'r'), and
+   the clip devices' Transpose (cdvCall 'pitch' with the stretcher: kind cx, the same by ear). Off: UI.cppA2m, UI.cppCpe, UI.cppCdv=false. ---- */
+async function cppA2m(x,sr,all){const r=await cppTmp('a2m',[x],sr,{sr,all:!!all}),P=r.parts,R=r.res||{};if(!P.f0||R.F!==P.f0.length)throw new Error('a2m parts');
+  const o={F:R.F,H:R.H,W:R.W,f0:P.f0,ap:P.ap,rms:P.rms,flux:P.flux};if(all)Object.assign(o,{x:null,sr,sal:P.sal,NB:R.NB,band:P.band,flat:P.flat,env:P.env,EH:R.EH,dur:x.length/sr});return o}
+{const _a=a2dCore;a2dCore=function(x,sr){if(!cppOn('A2m','a2m')||!x||!x.length)return _a.apply(this,arguments);const xc=x.slice();return cppA2m(x,sr,true).catch(()=>{CPP.st.fall++;return _a(xc,sr)})}}
+{const _c=cpeCall;cpeCall=function(op,o,tr){if(!cppOn('Cpe','cpe')||!o)return _c.apply(this,arguments);
+  if(op==='an'&&o.x){const xc=o.x.slice();return cppA2m(o.x,o.sr,false).catch(()=>{CPP.st.fall++;return _c(op,Object.assign({},o,{x:xc}),[xc.buffer])})}
+  if(op==='r'&&o.chs&&o.chs.length&&o.chs.length<=2){const nt=[];for(const n of o.n||[]){nt.push(n.a,n.b,n.p,n.d,n.dr,n.vb,n.fm,n.g,n.pl?n.pl.length:-1);if(n.pl)for(const v of n.pl)nt.push(v==null?'nan':v)}
+    const m={sr:o.sr,hop:o.hop,o0:o.o0,cv:Array.from(o.cv).join(','),notes:nt.join(',')};if(o.tm)m.tm=o.tm.map(q=>q[0]+','+q[1]).join(',');
+    const keep=o.chs.map(a=>a.slice()),cv=o.cv.slice();
+    return cppTmp('cpe',o.chs,o.sr,m).then(r=>{const out=[];for(let k=0;k<o.chs.length;k++){if(!r.parts['O'+k])throw new Error('cpe parts');out.push(r.parts['O'+k])}return out})
+      .catch(()=>{CPP.st.fall++;const o2=Object.assign({},o,{chs:keep,cv});return _c(op,o2,[...keep.map(a=>a.buffer),cv.buffer])})}
+  return _c.apply(this,arguments)}}
+{const _d=cdvCall;cdvCall=function(op,chs,o){if(op!=='pitch'||!o||!o.wse||!chs||!chs.length||chs.length>2||!cppOn('Cdv','cx'))return _d.apply(this,arguments);
+  const n=chs[0].length/o.sr,keep=chs.map(a=>a.slice());
+  return cppTmp('cx',chs,o.sr,{pts:'0,0,'+n+','+n,q:0,st:o.semis||0,fm:o.fm||0,fk:true}).then(r=>{const out=[];for(let k=0;k<chs.length;k++){if(!r.parts['O'+k])throw new Error('cx parts');out.push(r.parts['O'+k])}return out})
+    .catch(()=>{CPP.st.fall++;return _d(op,keep,o)})}}
 /* ===== end task CPP ===== */
-/* ===== task OPX (bench B1 1.761 leftovers, 21 Dec 2026, after PR 1031): the sound graph's sync beside 421Thalamus, minimised frames, the hex badges' page search =====
-   Switches (all on by default; false = as before): UI.opxX (everything), UI.opxRest, UI.opxBg, UI.opxHx. Counters: OPX_HOOKS.n().
-   1 REST  syncGraph (the web engine's graph sync, 0.62 ms/frame and 1144 runs in 133 s in the Heavy report while 421Thalamus played) was
-           still asked for by every automation step, modulator paint and send/gain move (sgSoon). While the web engine rests beside
-           421Thalamus (PW 2c: its AudioContext is suspended, nothing it would play is heard) such a sync changes nothing anyone hears; it is
-           now held and done ONCE when the web engine wakes (Stop, a preview, a key, 421Thalamus off, a display that reads it...).
-           Structural changes (changed(true): a new track, a device added) still sync at once, as before.
-   2 BG    sgSoon waited for "the next frame" (requestAnimationFrame). Minimised, the background pump ran that callback 4 times a second and
-           each run counted as a page frame (PFZ: the last thing that kept "minimised = 0 page frames" from holding). Hidden or minimised,
-           the sync now waits on a 16 ms timer instead: same work, no frame.
-   3 HX    hxTick searched the whole page (querySelectorAll 'canvas.hxc,canvas.ldbc' + '.navAtom .bubc') 4 times a second, about 1 ms each
-           with Heavy's 9658 elements. Now it reads the browser's live class lists (no search). ===== */
-const OPX={held:false,n:{held:0,flush:0,raf:0,tm:0,hxScan:0}};
-function opxOn(k){try{return UI.opxX!==false&&(!k||UI['opx'+k]!==false)}catch(e){return true}}
-function opxResting(){try{return!!(PWZ.on&&play.on&&pwOn())}catch(e){return false}}
-function opxHidden(){try{if(document.hidden)return true;const h=AOS.host;return!!(h&&h.minimized)}catch(e){return false}}
-{const _s=sgSoon;sgSoon=function(){if(opxOn('Rest')&&opxResting()){if(!OPX.held)OPX.n.held++;OPX.held=true;return}
-  if(SGQ)return;
-  if(opxOn('Bg')&&opxHidden()){OPX.n.tm++;SGQ=-1;setTimeout(()=>{SGQ=0;syncGraph()},16);return}
-  OPX.n.raf++;return _s.apply(this,arguments)}}
-try{Object.defineProperty(sgSoon,'name',{value:'sgSoon'})}catch(e){}
-/* a sync that ran clears the held one; every way out of the rest goes through pwWake (Stop, 421Thalamus off via pwcTick, a sound, a display), which does the held one */
-{const _g=syncGraph;syncGraph=function(){OPX.held=false;return _g.apply(this,arguments)};try{Object.defineProperty(syncGraph,'name',{value:'syncGraph'})}catch(e){}}
-function opxFlush(){if(!OPX.held||opxResting())return;OPX.held=false;OPX.n.flush++;try{sgSoon()}catch(e){}}
-{const _w=pwWake;pwWake=function(){const r=_w.apply(this,arguments);opxFlush();return r}}
-/* 3: the hex badges and the atom's bubble from live class lists */
-{const HC=document.getElementsByClassName('hxc'),LC=document.getElementsByClassName('ldbc'),BC=document.getElementsByClassName('bubc'),_o=ltHxCvs;
- ltHxCvs=function(){if(!opxOn('Hx'))return _o.apply(this,arguments);const L=LTHX,A=L.a;A.length=0;
-  for(const x of HC)if(x.tagName==='CANVAS')A.push(x);for(const x of LC)if(x.tagName==='CANVAS'&&!x.classList.contains('hxc'))A.push(x);
-  if(L.bn!==BC.length||(L.b&&!L.b.isConnected)){OPX.n.hxScan++;L.bn=BC.length;L.b=null;for(const x of BC)if(x.closest('.navAtom')){L.b=x;break}}
-  L.t=performance.now();return A}}
-window.OPX_HOOKS={st:OPX,n:()=>Object.assign({held:OPX.held},OPX.n),on:opxOn,flush:opxFlush};
-/* ===== end of task OPX ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}

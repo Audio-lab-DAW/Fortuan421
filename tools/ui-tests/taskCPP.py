@@ -2,7 +2,7 @@
 """Task CPP stage 1: the waveform analysis from 421Thalamus's job threads. The page's peaks() and dsBandJob() go through a test engine
    (alajob, the engine's own job code, behind a stand-in for the desktop bridge) and must give exactly the page's own numbers; the
    audio is sent once per buffer; an engine error falls back to the page's function; a save never writes an unfilled picture.
-   Stage 3a/3b: the warp worker's Smooth, Texture, Beats and Complex renders from the engine. Stage 2: hits, the sample browser's listening and the loudness map's cells from the same engine.
+   Stage 4: Audio to MIDI's analysis and the Pitch Editor from the engine. Stage 3a/3b: the warp worker's Smooth, Texture, Beats and Complex renders from the engine. Stage 2: hits, the sample browser's listening and the loudness map's cells from the same engine.
    ALAJOB=<path to alajob> python3 tools/ui-tests/taskCPP.py [index.html]   (AL_CHROME=/usr/bin/google-chrome)"""
 # for: task CPP
 import sys, os, json, struct, subprocess, tempfile
@@ -114,6 +114,18 @@ with sync_playwright() as p:
         pg.wait_for_function("()=>AudioLab.run('!!window.__W%se')" % tag, timeout=120000)
         d = J(R, "[0,1].map(k=>{const a=__W%se.out[k],b=__W%sw.out[k];if(!a||!b||a.length!==b.length)return -1;let e=0,x=0;const n=Math.round(48000*.1);for(let i=0;i<n;i++){e+=b[i]*b[i];x+=(a[i]-b[i])**2}return x?Math.round(10*Math.log10(e/x)):999})" % (tag, tag))
         ok(min(d) >= 90 and R("CPP.st.jobs>__J3&&__W%se.mode==='cx'&&__W%sw.mode==='cx'" % (tag, tag)), 'engine Complex%s = the worker\'s core by ear (same length, start within the float\'s rounding, dB)' % (' High' if q else ''), d)
+    # stage 4: Audio to MIDI's analysis and the Pitch Editor's analysis + render through their own doors, against their workers
+    R("""(async()=>{const x=__B.getChannelData(0).slice(0,48000*3);UI.cppA2m=false;const a=await a2dCore(x.slice(),48000);UI.cppA2m=true;window.__J4=CPP.st.jobs;const b=await a2dCore(x.slice(),48000);
+      const K=['rms','f0','ap','flux','sal','band','flat','env'];window.__A4=K.map(k=>(%s)(a[k],b[k])).concat([a.F===b.F&&a.NB===b.NB&&a.EH===b.EH&&a.dur===b.dur?0:1,CPP.st.jobs>__J4?0:1])})();0""" % CMP)
+    pg.wait_for_function("()=>AudioLab.run('!!window.__A4')", timeout=120000)
+    ok(J(R, "__A4") == [0] * 10, 'engine Audio to MIDI analysis = the worker\'s (8 arrays, sizes, every float)', J(R, "__A4"))
+    R("""(async()=>{const sr=48000,x=__B.getChannelData(0).slice(0,sr*2);UI.cppCpe=false;const a=await cpeCall('an',{x:x.slice(),sr},[]);UI.cppCpe=true;const b=await cpeCall('an',{x:x.slice(),sr},[]);
+      const F=a.F,cv=new Float32Array(F).fill(NaN);for(let f=0;f<F;f++)if(a.f0[f]>30&&a.ap[f]<.5)cv[f]=69+12*Math.log2(a.f0[f]/440);
+      const n=[{a:.1*sr,b:.9*sr,p:40,d:.5,dr:.5,vb:.5,fm:1,g:-2,pl:null},{a:1.1*sr,b:1.8*sr,p:43,d:0,dr:0,vb:1,fm:0,g:0,pl:[0,1,null,.5]}],mk=()=>({chs:[__B.getChannelData(0).slice(0,sr*2),__B.getChannelData(1).slice(0,sr*2)],sr,cv:cv.slice(),hop:256,o0:1024,n,tm:[[0,0],[1.1*sr,1.15*sr],[1.8*sr,1.85*sr],[sr*2,sr*2]]});
+      UI.cppCpe=false;let o=mk();const ra=await cpeCall('r',o,[...o.chs.map(q=>q.buffer),o.cv.buffer]);UI.cppCpe=true;window.__J4=CPP.st.jobs;o=mk();const rb=await cpeCall('r',o,[]);
+      window.__C4=['f0','ap','rms','flux'].map(k=>(%s)(a[k],b[k])).concat([0,1].map(k=>(%s)(ra[k],rb[k])),[CPP.st.jobs>=__J4+1?0:1])})();0""" % (CMP, CMP))
+    pg.wait_for_function("()=>AudioLab.run('!!window.__C4')", timeout=120000)
+    ok(J(R, "__C4") == [0] * 7, 'engine Pitch Editor analysis and render = the worker\'s, every float', J(R, "__C4"))
     st = J(R, "cppStat()"); print(st)
     R("NBE.on=false;0")
     ok(not [l for l in logs if 'pageerror' in l], 'no page errors', [l for l in logs if 'pageerror' in l][:3])

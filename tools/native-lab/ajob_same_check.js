@@ -48,6 +48,12 @@ function magDb(a, b, sr) {
   }
   return d ? 10 * Math.log10(e / d) : 999;
 }
+// stage 4: Audio to MIDI's analysis and the Pitch Editor's render
+const env5 = {};
+// eslint-disable-next-line no-new-func
+new Function('env', ['fftIP', 'a2mCore', 'cpeWOff', 'cpeWRender'].map(fnText).join(';') + ';Object.assign(env,{a2mCore,cpeWOff,cpeWRender})')(env5);
+// the notes and time anchors as the engine reads them
+function cpeNotes(L) { const o = []; for (const n of L) { o.push(n.a, n.b, n.p, n.d, n.dr, n.vb, n.fm, n.g, n.pl ? n.pl.length : -1); if (n.pl) for (const v of n.pl) o.push(v == null ? 'nan' : v); } return o.join(','); }
 function wav(file, sr, chs) {
   const n = chs[0].length, c = chs.length, b = Buffer.alloc(44 + n * c * 4);
   b.write('RIFF', 0); b.writeUInt32LE(36 + n * c * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(3, 20); b.writeUInt16LE(c, 22);
@@ -182,6 +188,34 @@ const same = (a, b) => { if (!a || !b || a.length !== b.length) return 'length '
       }
       bad += lines.length;
       console.log((lines.length ? 'DIFF ' : 'same ') + 'stage 3b · ' + C.name + ' · Light, Normal, High, +7 st · first 0.2 s ' + head.toFixed(0) + ' dB, spectra ' + worst.toFixed(0) + ' dB under the render (by ear the same) · engine ' + ms.toFixed(1) + ' ms' + (lines.length ? '\n   ' + lines.join('\n   ') : ''));
+    }
+  }
+  // stage 4: a2mCore on voice-like and chord audio; the Pitch Editor's render with pitch, drift, vibrato, formant, gain, a drawn line and a moved note
+  {
+    const sing = (sr, n) => { const a = new Float32Array(n); let ph = 0; for (let i = 0; i < n; i++) { const t = i / sr, f = (t < 1 ? 220 : t < 2 ? 247 : 196) * Math.pow(2, .3 * Math.sin(2 * Math.PI * 5.5 * t) / 12); ph += 2 * Math.PI * f / sr; a[i] = (.5 * Math.sin(ph) + .25 * Math.sin(2 * ph) + .12 * Math.sin(3 * ph)) * Math.min(1, t * 20) * (t % 1 < .92 ? 1 : .05); } return a; };
+    const W5 = [{ name: 'sung line 44.1k stereo', sr: 44100, n: 44100 * 3, mk: (sr, n) => [sing(sr, n), sing(sr, n).map(v => v * .8)] }, { name: 'sung line 24k mono (48k halved)', sr: 24000, n: 24000 * 3, mk: (sr, n) => [sing(sr, n)] },
+      { name: 'chord 48k (salience, bands)', sr: 48000, n: 48000 * 2 + 77, mk: (sr, n) => [signal('chord', n, sr, 5)] }, { name: 'short 22.05k (one frame)', sr: 22050, n: 1500, mk: (sr, n) => [signal('noise', n, sr, 6)] }];
+    for (const [ci, C] of W5.entries()) {
+      const chs = C.mk(C.sr, C.n), inF = path.join(tmp, 'w5in' + ci + '.wav'), outF = path.join(tmp, 'w5out' + ci + '.f32'), lines = []; let ms = 0;
+      wav(inF, C.sr, [chs[0]]);
+      const A = env5.a2mCore(chs[0], C.sr), r = job({ kind: 'a2m', in: inF, out: outF, sr: C.sr }); ms += r.ms;
+      let raw = fs.readFileSync(outF), all = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), at = 0;
+      for (const [nm, len] of r.parts) { const d = same(A[nm], all.subarray(at, at + len)); at += len; if (d) lines.push('a2m.' + nm + ': ' + d); }
+      if (r.res.F !== A.F) lines.push('a2m.F ' + r.res.F + ' vs ' + A.F);
+      if (C.n > 40000) {
+        const F = A.F, hop = 256, o0 = 1024, cv = new Float32Array(F).fill(NaN); for (let f = 0; f < F; f++) if (A.ap[f] < .3 && A.f0[f] > 30) cv[f] = 69 + 12 * Math.log2(A.f0[f] / 440);
+        const sr = C.sr, notes = [{ a: .05 * sr, b: .9 * sr, p: 58, d: .3, dr: .5, vb: .4, fm: 2, g: -3, pl: null }, { a: 1.05 * sr, b: 1.9 * sr, p: 61, d: 0, dr: 0, vb: 1, fm: 0, g: 0, pl: [0, .5, null, 1, -1] },
+          { a: 2.05 * sr, b: 2.85 * sr, p: 55, d: -.2, dr: 1, vb: 0, fm: -3, g: 2, pl: null }];
+        const tms = [null, [[0, 0], [1.05 * sr, 1.1 * sr], [1.9 * sr, 1.95 * sr], [chs[0].length, chs[0].length]]];
+        for (const tm of tms) {
+          const want = env5.cpeWRender(chs.map(a => a.slice()), sr, { cv, hop, o0, n: notes, tm }), inC = path.join(tmp, 'w5c' + ci + '.wav'); wav(inC, sr, chs);
+          const msg = { kind: 'cpe', in: inC, out: outF, sr, hop, o0, cv: Array.from(cv).join(','), notes: cpeNotes(notes) }; if (tm) msg.tm = tm.flat().join(',');
+          const q = job(msg); ms += q.ms; raw = fs.readFileSync(outF); all = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)); at = 0;
+          want.forEach((w, k) => { const len = q.parts[k] ? q.parts[k][1] : 0, d = same(w, all.subarray(at, at + len)); at += len; if (d) lines.push('cpe' + (tm ? ' moved' : '') + ' ch' + k + ': ' + d); });
+        }
+      }
+      bad += lines.length;
+      console.log((lines.length ? 'DIFF ' : 'same ') + 'stage 4 · ' + C.name + ' · ' + A.F + ' frames' + (C.n > 40000 ? ' + Pitch Editor renders' : '') + ' · engine ' + ms.toFixed(1) + ' ms' + (lines.length ? '\n   ' + lines.slice(0, 12).join('\n   ') : ''));
     }
   }
   fs.rmSync(tmp, { recursive: true, force: true });
