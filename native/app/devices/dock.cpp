@@ -30,11 +30,14 @@ DevicesDock::DevicesDock() {
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
 
   View* bar = add<View>();
+  fBar = bar;
   bar->row().alignItems(1).gap(6).padding(4, 8).height(32);
   fTrackBtn = bar->add<Button>("No track", [this] { pickTrack(); });
   fTrackBtn->tip = "The track whose devices show here";
   bar->add<Button>("Instruments", [this] { fHost.browse(true); })->tip = "Browse instruments";
   bar->add<Button>("Effects", [this] { fHost.browse(false); })->tip = "Browse effects";
+  fDrawerBtns = bar->add<View>();  // stage 9b: the own drawers' buttons (Samples, Chord sets)
+  fDrawerBtns->row().alignItems(1).gap(6);
   fInfo = bar->add<Label>("", 1, Label::Lab);
 
   fBrowser = add<BrowserDrawer>();
@@ -43,6 +46,9 @@ DevicesDock::DevicesDock() {
   fBrowser->onAdd = [this](const DeviceDef& d) { addDevice(d); };
   fBrowser->onClose = [this] { closeBrowser(); };
   fBrowser->onCards = [this](bool full) { fBrowser->height(full ? 560 : 270); relayout(); };
+
+  fDrawerBox = add<View>();  // stage 9b: the own drawers' pages, where the browser sits
+  fDrawerBox->setHidden(true);
 
   fMods = add<ModulatorsView>();
   fMods->height(150);
@@ -112,6 +118,7 @@ void DevicesDock::pickTrack() {
 }
 
 void DevicesDock::openBrowser(bool inst) {
+  if (!fDrawerOn.empty()) openDrawer("");
   fBrowser->setMode(inst);
   fBrowser->setHidden(false);
   relayout();
@@ -230,6 +237,62 @@ void DevicesDock::addDevice(const DeviceDef& d) {
     xs.push_back(newFx(d, newId("fx")));
     put("fx", fm::makeArr(std::move(xs)), true);
   }
+}
+
+// ---- stage 9b: own drawers (Samples, Chord sets) and live levels
+
+void DevicesDock::addDrawer(const std::string& name, std::unique_ptr<ui::View> page, const std::string& tip) {
+  if (drawer(name)) return;
+  View* box = fDrawerBox->add<View>();
+  box->height(270).padding(4, 8);
+  box->clips = true;
+  box->addChild(std::move(page))->grow(1);
+  box->setHidden(true);
+  Button* b = fDrawerBtns->add<Button>(name, [this, name] { openDrawer(fDrawerOn == name ? "" : name); });
+  b->tip = tip.empty() ? "Open the " + name + " drawer" : tip;
+  fDrawers.push_back({name, box, b});
+  relayout();
+}
+
+void DevicesDock::clearDrawers() {
+  fDrawers.clear();
+  fDrawerOn.clear();
+  fDrawerBox->clearChildren();
+  fDrawerBtns->clearChildren();
+}
+
+ui::View* DevicesDock::drawer(const std::string& name) const {
+  for (auto& d : fDrawers) if (d.name == name) return d.page->children().empty() ? nullptr : d.page->children()[0].get();
+  return nullptr;
+}
+
+void DevicesDock::openDrawer(const std::string& name) {
+  bool any = false;
+  for (auto& d : fDrawers) {
+    bool on = d.name == name;
+    d.page->setHidden(!on);
+    d.btn->setOn(on);
+    any |= on;
+  }
+  fDrawerOn = any ? name : "";
+  fDrawerBox->setHidden(!any);
+  if (any && !fBrowser->hidden()) fBrowser->setHidden(true);
+  relayout();
+}
+
+bool DevicesDock::wantsLive() const {
+  if (hidden()) return false;
+  for (DevicePanel* p : fChain->panels()) if (p->wantsLive()) return true;
+  return false;
+}
+
+void DevicesDock::setLive(float l, float r, float corr, const std::vector<int8_t>* scope) {
+  if (!wantsLive()) return;
+  if (l == fLastL && r == fLastR) return;  // nothing new (stopped, or the same meter frame again)
+  fLastL = l;
+  fLastR = r;
+  ++liveSets;
+  for (DevicePanel* p : fChain->panels()) if (p->wantsLive()) p->setLive(l, r, corr, scope);
 }
 
 }  // namespace fn::dev

@@ -207,10 +207,16 @@ bool ArrangeScreen::open(const std::string& path, std::string& err) {
   return openSong(std::move(s));
 }
 
+void ArrangeScreen::selectTrack(int t) {
+  if (t == selTrack) return;
+  selTrack = t;
+  if (onSelTrack) onSelTrack(t);
+}
+
 bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
   if (!fPiano->openClip(clipId)) return false;
   int ti, ci;
-  if (fSong->findClip(clipId, ti, ci)) { selTrack = ti; if (!sel.count(clipId)) select({clipId}, false); }
+  if (fSong->findClip(clipId, ti, ci)) { selectTrack(ti); if (!sel.count(clipId)) select({clipId}, false); }
   return true;
 }
 

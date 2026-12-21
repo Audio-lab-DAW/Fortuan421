@@ -157,6 +157,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string snap = "1/16";
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
+  std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
+  void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
   // task NGP clipfx (native/app/clipfx/install.cpp): after every song change (and drag steps); extra clip right-click entries;
   // drawn on a clip
   std::function<void()> onClipsChanged;
