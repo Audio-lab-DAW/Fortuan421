@@ -95,10 +95,10 @@ endif()
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
   core/app_core.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
-  core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp core/ui/gallery.cpp
+  core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp
-  core/ui/materials.cpp core/ui/materials_demo.cpp
+  core/ui/materials.cpp
   song/song.cpp song/edit.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp
   ctl/hub.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
@@ -302,6 +302,16 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(fortuan_native_files_test PRIVATE fn_core)
   endif()
 endif()
+# the toolkit test screens (widget gallery, shapes test, materials demo): only in the test programs, the headless check
+# and the browser check build, never in the app (Ilja 21 Dec 2026). An object library, so its installer always links in.
+add_library(fn_testscreens OBJECT core/ui/gallery.cpp core/ui/materials_demo.cpp core/ui/test_screens.cpp)
+target_link_libraries(fn_testscreens PRIVATE fn_core)
+get_property(_fn_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_t IN LISTS _fn_targets)
+  if(_t MATCHES "^fortuan_native_.*_test$" OR _t STREQUAL "fortuan_native_headless")
+    target_link_libraries(${_t} PRIVATE fn_testscreens)
+  endif()
+endforeach()
 enable_testing()
 if(NOT EMSCRIPTEN)
   add_test(NAME frame COMMAND fortuan_native_frame_test --out ${CMAKE_BINARY_DIR}/frame-out)
@@ -338,7 +348,7 @@ if(EMSCRIPTEN)
   set(FN_FONT_DIR "" CACHE PATH "Fonts to bundle into the browser build (tools/native-app/fetch_fonts.sh)")
   add_executable(fortuan_native platform/web/main_web.cpp)
   set_target_properties(fortuan_native PROPERTIES OUTPUT_NAME "index" SUFFIX ".html")
-  target_link_libraries(fortuan_native PRIVATE fn_core)
+  target_link_libraries(fortuan_native PRIVATE fn_core fn_testscreens)
   target_link_options(fortuan_native PRIVATE
     "--shell-file=${CMAKE_CURRENT_SOURCE_DIR}/platform/web/shell.html"
     "--preload-file=${FN_FONT_DIR}@/fonts"

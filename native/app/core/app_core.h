@@ -26,9 +26,11 @@ namespace bench { class B1Runner; }
 class AppCore {
  public:
   // startup = true: the first frame also runs the app frame's start-up (crash offer, session restore, start screen);
-  // tests pass false. testScreens: the toolkit test screens (widget gallery, shapes test) exist only for the automated
-  // checks (startup = false, or the GPU self-tests); the app itself never builds them (Ilja 21 Dec: no way to show them).
-  explicit AppCore(Host& host, int shapes = 2000, bool startup = true, bool testScreens = false);
+  // tests pass false.
+  explicit AppCore(Host& host, int shapes = 2000, bool startup = true);
+  // the toolkit test screens (widget gallery, shapes test): set only by the test programs (core/ui/test_screens.cpp,
+  // CMake fn_testscreens); the app itself is built without them (Ilja 21 Dec 2026)
+  static ui::Gallery (*testScreens)(ui::Window& w, int shapes);
   ~AppCore();
 
   static std::vector<Menu> menus();  // the native menu bar, same on every platform

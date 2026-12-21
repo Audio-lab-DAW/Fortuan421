@@ -764,8 +764,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   #ifdef FN_ENGINE
   if (ww.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
   #endif
-  ww.core = std::make_unique<fn::AppCore>(ww, 2000, true, !ww.selftestDir.empty());  // test screens only in the self-test
-  if (!ww.selftestDir.empty()) ww.core->command(fn::Command::ShowShapes);  // the window check measures the shape test
+  ww.core = std::make_unique<fn::AppCore>(ww);  // the window check (--selftest-window) measures the app as it opens
   ww.settingsDir();
   if (!bench.empty()) ww.core->bench().start(bench, benchTrace, benchQuit);
   DragAcceptFiles(ww.hwnd, TRUE);
