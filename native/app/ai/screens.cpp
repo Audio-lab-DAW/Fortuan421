@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 
 #include "ai/ai.h"
@@ -486,6 +487,7 @@ class SplitView : public Panel {
       std::string err;
       SplitResult res;
       bool ok = readWav(path, in, err);
+      if (std::getenv("FN_VERBOSE")) std::printf("split job: read %d\n", (int)ok);
       if (ok)
         ok = A->splitter.split(key, in, keep, res, [A, self, w, alive](const SplitProgress& p) {
           A->jobs.post([self, p, alive] {
@@ -496,6 +498,7 @@ class SplitView : public Panel {
             self->fBar->set(p.frac);
           });
         }, fCancel, err);
+      if (std::getenv("FN_VERBOSE")) std::printf("split job: split %d %s\n", (int)ok, err.c_str());
       std::vector<std::string> files;
       if (ok) {
         const std::string out = A->dir + "/stems/" + U8(fs::u8path(path).stem()) + "-" + key;
@@ -508,6 +511,7 @@ class SplitView : public Panel {
         }
       }
       const double secs = res.seconds;
+      if (std::getenv("FN_VERBOSE")) std::printf("split job: wrote %d\n", (int)files.size());
       return [A, self, alive, ok, err, files, secs, path] {
         A->lastSplitInfo = ok ? std::to_string(files.size()) + " stems in " + f1(secs) + " s" : err;
         if (!alive()) return;

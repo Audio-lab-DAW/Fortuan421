@@ -503,8 +503,11 @@ int main(int argc, char** argv) {
       };
       auto* quick = static_cast<ui::Button*>(byText(sp, "Quick (sketch)"));
       auto* go = static_cast<ui::Button*>(byText(sp, "Split"));
+      std::printf("split: quick %p go %p\n", (void*)quick, (void*)go);
       if (quick && quick->onClick) quick->onClick();
+      std::printf("split: quick picked\n");
       if (go && go->onClick) go->onClick();
+      std::printf("split: started\n");
       r.waitJobs(60);
       check(ai->lastSplitInfo.rfind("4 stems", 0) == 0, "Split sheet: Quick split wrote 4 stems (" + ai->lastSplitInfo + ")");
       r.shot("split-done");
