@@ -65,6 +65,7 @@ ui::View* openCaptureHistory(ui::Window& w, Hub& h);     // the takes, newest fi
 ui::View* captureMenu(ui::Window& w, Hub& h, SkPoint at);  // the web's ck() menu
 ui::View* openChordMatch(ui::Window& w, Hub& h);         // chord rows on top, notes below, top/bottom track
 ui::View* openChordPicker(ui::Window& w, Hub& h, SkPoint at = {60, 60});  // the grouped preset picker
+std::unique_ptr<ui::View> makeChordPicker(Hub& h);       // stage 9b: the same picker as a page (devices dock drawer)
 ui::View* chordMatchMenu(ui::Window& w, Hub& h, SkPoint at);  // the web's cmbMenu()
 
 // registers the commands (transport.capture, view.chordMemory, browser.chords, capture.*, chordMatch.*) and wires the

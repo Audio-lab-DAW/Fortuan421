@@ -407,6 +407,7 @@ class PickItem : public View {
 class PickBox : public Panel {
  public:
   PickBox(Hub& h) : Panel(660), fH(h) {}
+  bool docked = false;  // stage 9b: the devices dock's "Chord sets" drawer (lower lists, no closing)
   void build() {
     View* top = add<View>();
     top->row().alignItems(1).gap(8);
@@ -416,11 +417,11 @@ class PickBox : public Panel {
     View* body = add<View>();
     body->row().gap(10);
     ScrollView* gl = body->add<ScrollView>();
-    gl->width(170).height(470);
+    gl->width(170).height(docked ? 200 : 470);
     fGroups = gl->content();
     fGroups->gap(1);
     ScrollView* il = body->add<ScrollView>();
-    il->grow().height(470);
+    il->grow().height(docked ? 200 : 470);
     fItems = il->content();
     fItems->row().wrap().gap(6);
     fG = -1;
@@ -455,7 +456,7 @@ class PickBox : public Panel {
         fH.saveCmb();
         fH.cmbChanged();
         fH.repaintPush();
-        window()->closeLayer(this);
+        if (!docked) window()->closeLayer(this);  // in the dock's drawer it stays open (no rebuild inside this click)
       });
     }
     relayout();
@@ -635,6 +636,13 @@ View* openChordPicker(Window& w, Hub& h, SkPoint at) {
   auto box = std::make_unique<PickBox>(h);
   box->build();
   return w.openLayer(std::move(box), at, false, true);
+}
+
+std::unique_ptr<View> makeChordPicker(Hub& h) {
+  auto box = std::make_unique<PickBox>(h);
+  box->docked = true;
+  box->build();
+  return box;
 }
 
 View* chordMatchMenu(Window& w, Hub& h, SkPoint at) {

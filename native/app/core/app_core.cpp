@@ -59,6 +59,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
   };
+  // stage 9b: Chord sets = its own drawer in the dock (Ilja 17 Dec, task BTS), the Chord Match preset picker
+  fDevices->addDrawer("Chord sets", midiwin::makeChordPicker(midiwin::hub()), "Chord Match presets: pick the chord set the pads play");
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;
