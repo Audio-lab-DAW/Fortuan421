@@ -6,6 +6,10 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "pianoroll/midi_file.h"
+#include <filesystem>
+#include <fstream>
+#include "include/core/SkPath.h"
 #include "include/core/SkPathEffect.h"
 #include "include/effects/SkDashPathEffect.h"
 
@@ -79,6 +83,8 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   fVelBtn->tip = "Show the velocity lane under the notes";
   fSndBtn = bar->add<Button>("Sound", [this] { noteSound = !noteSound; refreshBar(); });
   fSndBtn->tip = "Hear notes while you draw and move them (the keys at the left always sound)";
+  fGhostBtn = bar->add<Button>("Ghosts", [this] { SkRect r = fGhostBtn->winRect(); ghostMenu({r.left(), r.bottom() + 2}); });
+  fGhostBtn->tip = "Show other tracks' notes faintly behind these (to compare)";
   fKeysBtn = bar->add<Button>("Keys", [this] { keysOn = !keysOn; refreshBar(); if (keysOn) focus(); });
   fKeysBtn->tip = "Keyboard piano: A W S E D F T G Y H U J K play notes, Z / X change the octave. Right-click: scale lock and chords";
   bar->add<View>()->grow();
@@ -98,6 +104,7 @@ void PianoRoll::refreshBar() {
   fVelBtn->setOn(velLane);
   fSndBtn->setOn(noteSound);
   fKeysBtn->setOn(keysOn);
+  fGhostBtn->setOn(!ghostTracks.empty());
   fKeysBtn->setText(keysOn ? "Keys C" + std::to_string(octave) + (chords ? " chords" : "") : "Keys");
 }
 
@@ -309,6 +316,59 @@ void PianoRoll::muteSel() {
   commit(any ? "Mute notes" : "Unmute notes");
 }
 
+void PianoRoll::ghostMenu(SkPoint at) {
+  song::Song* S = fS->song();
+  if (!S) return;
+  std::vector<MenuItem> items;
+  for (const song::Track& t : S->tracks) {
+    if (t.id == trackId || t.group || t.bus) continue;
+    bool midi = false;
+    for (const song::Clip& c : t.clips) midi |= c.midi;
+    if (!midi) continue;
+    MenuItem m; m.label = t.name; m.check = true; m.checked = ghostTracks.count(t.id);
+    std::string id = t.id;
+    m.run = [this, id] { if (!ghostTracks.erase(id)) ghostTracks.insert(id); refreshBar(); fCanvas->invalidate(); };
+    items.push_back(m);
+  }
+  if (items.empty()) { MenuItem m; m.label = "No other instrument tracks"; m.disabled = true; items.push_back(m); }
+  else { items.push_back({"-"}); items.push_back({"None", [this] { ghostTracks.clear(); refreshBar(); fCanvas->invalidate(); }}); }
+  openMenu(*window(), items, at);
+}
+
+void PianoRoll::setSlide(const std::vector<int>& which, double semis) {
+  for (int i : which) {
+    pr::Note& n = notes[i];
+    fm::Value raw = n.raw.isObj() ? n.raw : fm::emptyObj();
+    fm::Value nex = raw.get("nex").isObj() ? raw.get("nex") : fm::emptyObj();
+    semis = std::round(semis * 4) / 4;
+    if (std::fabs(semis) < 0.01) nex = fm::objWithout(nex, fm::key("ps"));
+    else nex = fm::objWith(nex, fm::key("ps"), fm::makeArr({fm::makeArr({fm::Value::num(0), fm::Value::num(0)}), fm::makeArr({fm::Value::num(0.35), fm::Value::num(0)}),
+                                                             fm::makeArr({fm::Value::num(1), fm::Value::num(semis)})}));
+    n.raw = nex.obj() && nex.size() ? fm::objWith(raw, fm::key("nex"), nex) : fm::objWithout(raw, fm::key("nex"));
+  }
+}
+
+void PianoRoll::clearExpr(const std::vector<int>& which) {
+  for (int i : which) if (notes[i].raw.isObj()) notes[i].raw = fm::objWithout(notes[i].raw, fm::key("nex"));
+}
+
+std::string PianoRoll::exportMidi(bool whole) {
+  song::Song* S = fS->song();
+  if (!S) return "";
+  std::string bytes = pr::midiFile(*S, whole ? std::vector<std::string>{} : std::vector<std::string>{clipId});
+  if (bytes.empty()) { if (window()) window()->notify("There are no notes to export.", 2); return ""; }
+  namespace fs = std::filesystem;
+  fs::path dir = S->path.empty() ? fs::temp_directory_path() : fs::path(S->path).parent_path();
+  std::string base = (S->name.empty() ? "Song" : S->name) + (whole ? "" : " - " + fName->text());
+  for (char& ch : base) if (ch == '/' || ch == '\\' || ch == ':') ch = '-';
+  fs::path f = dir / (base + ".mid");
+  std::ofstream o(f, std::ios::binary);
+  o << bytes;
+  bool ok = bool(o);
+  if (window()) window()->notify(ok ? "Exported MIDI: " + f.string() : "Could not write " + f.string(), ok ? 1 : 3);
+  return ok ? f.string() : "";
+}
+
 void PianoRoll::openQuantize() {
   if (fQWin && window() && window()->hasLayer(fQWin)) { window()->closeLayer(fQWin); quantizeWindowClosed(); return; }
   SkRect r = fCanvas->winRect();  // over the right end of the notes, out of the way of the clip's start
@@ -359,6 +419,13 @@ void PianoRoll::notesMenu(SkPoint at) {
     add(tr.kids, l, [this, d = d] { if (!selCount()) selectAll(); transposeSel(d); });
   tr.disabled = !any;
   items.push_back(tr);
+  MenuItem ex; ex.label = "Slide and pressure";
+  for (auto [l, d] : std::vector<std::pair<const char*, double>>{{"Slide up a semitone", 1}, {"Slide up a whole tone", 2}, {"Slide down a semitone", -1}, {"Slide down a whole tone", -2}})
+    add(ex.kids, l, [this, d = d] { setSlide(selected(), d); commit("Note slide"); });
+  add(ex.kids, "Clear slide and pressure", [this] { clearExpr(selected()); commit("Clear slide and pressure"); });
+  MenuItem tip; tip.label = "Shift-drag a note with the Velocity tool to draw its slide"; tip.disabled = true; ex.kids.push_back(tip);
+  ex.disabled = !ns;
+  items.push_back(ex);
   items.push_back({"-"});
   add(items, "Mute / unmute", [this] { muteSel(); }, "M", !ns);
   add(items, "Duplicate", [this] { duplicateSel(); }, "⌘D", !ns);
@@ -366,6 +433,9 @@ void PianoRoll::notesMenu(SkPoint at) {
   add(items, "Cut", [this] { copySel(true); }, "⌘X", !ns);
   add(items, "Paste", [this] { paste(); }, "⌘V", fClip.empty());
   add(items, "Select all", [this] { selectAll(); }, "⌘A", !any);
+  items.push_back({"-"});
+  add(items, "Export this clip as a MIDI file", [this] { exportMidi(false); }, "", !any);
+  add(items, "Export the song as a MIDI file", [this] { exportMidi(true); }, "⇧⌘E");
   MenuItem del; del.label = "Delete"; del.danger = true; del.disabled = !ns; del.shortcut = "⌫"; del.run = [this] { deleteSel(); };
   items.push_back(del);
   openMenu(*window(), items, at);
@@ -473,6 +543,7 @@ bool PianoRoll::key(const KeyEvent& e) {
       case Key::X: copySel(true); return true;
       case Key::V: paste(); return true;
       case Key::D: duplicateSel(); return true;
+      case Key::E: if (sh) { exportMidi(true); return true; } return false;
       default: return false;  // undo / save go to the arrangement
     }
   }
@@ -530,6 +601,11 @@ void PrCanvas::fit() {
   x0 = fR->clipOff - 0.25;
   int lo = 127, hi = 0;
   for (auto& n : fR->notes) { lo = std::min(lo, n.p); hi = std::max(hi, n.p); }
+  if (song::Song* S = fR->screen()->song())  // ghost tracks' notes in this clip's time count too
+    for (const song::Track& t : S->tracks)
+      if (fR->ghostTracks.count(t.id))
+        for (const song::Clip& gc : t.clips)
+          if (gc.midi && gc.start < fR->clipStart + fR->clipLen && gc.start + gc.len > fR->clipStart) { lo = std::min(lo, gc.lo); hi = std::max(hi, gc.hi); }
   if (lo > hi) { lo = 55; hi = 72; }
   float gh = std::max(60.f, gridBottom() - RUL);
   rowH = std::clamp(gh / float(hi - lo + 7), 7.f, 18.f);
@@ -582,6 +658,27 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     bool bar = std::fabs(sb / 4 - std::round(sb / 4)) < 1e-6, beat = std::fabs(sb - std::round(sb)) < 1e-6;
     c->drawLine(gx, RUL, gx, gb, bar ? pB : beat ? pb : pm);
   }
+  // ghost notes of the picked tracks (song time mapped into this clip's beats)
+  ghostsDrawn = 0;
+  if (song::Song* S = fR->screen()->song(); S && !fR->ghostTracks.empty()) {
+    const double songOff0 = fR->clipStart - fR->clipOff;
+    for (const song::Track& t : S->tracks) {
+      if (!fR->ghostTracks.count(t.id)) continue;
+      for (const song::Clip& gc : t.clips) {
+        if (!gc.midi) continue;
+        double a = gc.start - songOff0, z = gc.start + gc.len - songOff0;
+        if (z < b0 || a > b1) continue;
+        for (const song::Note& n : gc.notes) {  // typed notes: s is after the clip's offset
+          double s0 = gc.start + n.s - songOff0;
+          SkRect r = SkRect::MakeXYWH(xOf(s0), yOf(n.p) + 1, std::max(3.f, float(n.l * ppb) - 1), rowH - 2);
+          if (r.right() < KEYW || r.left() > W) continue;
+          c->drawRect(r, fillP(withAlpha(t.color, 0.22f)));
+          c->drawRect(r.makeInset(0.5f, 0.5f), lineP(withAlpha(t.color, 0.5f)));
+          ++ghostsDrawn;
+        }
+      }
+    }
+  }
   // notes
   notesDrawn = 0;
   const auto& N = fR->notes;
@@ -599,6 +696,37 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width() * float(n.v), 1.5f), fillP(withAlpha(0xffffffff, 0.55f)));
     if (s) c->drawRect(r.makeInset(0.5f, 0.5f), lineP(0xffffffff, 1.2f));  // the selection light
     else c->drawRect(r.makeInset(0.5f, 0.5f), lineP(withAlpha(0xff000000, 0.5f)));
+    if (n.raw.isObj() && n.raw.get("nex").isObj()) {  // slide (a line from the note's middle) and pressure (bars at the bottom)
+      fm::Value nx = n.raw.get("nex");
+      auto at = [](const fm::Value& pts, double t, double def) {
+        size_t k = pts.size();
+        if (!k) return def;
+        auto P = [&](size_t i, int j) { fm::Value q = pts.at(i).at(j); return q.isNum() ? q.num() : 0.0; };
+        if (t <= P(0, 0)) return P(0, 1);
+        for (size_t i = 1; i < k; ++i)
+          if (t < P(i, 0)) return P(i - 1, 1) + (P(i, 1) - P(i - 1, 1)) * ((t - P(i - 1, 0)) / std::max(1e-6, P(i, 0) - P(i - 1, 0)));
+        return P(k - 1, 1);
+      };
+      fm::Value ps = nx.get("ps"), pp = nx.get("pp");
+      if (ps.size()) {
+        SkPath path;
+        for (int k = 0; k <= 24; ++k) {
+          double t = k / 24.0;
+          float px = r.left() + float(t) * r.width(), py = r.centerY() - float(at(ps, t, 0)) * rowH;
+          k ? path.lineTo(px, py) : path.moveTo(px, py);
+        }
+        SkPaint sp = lineP(s ? 0xff101014 : 0xffffffff, 1.5f);
+        sp.setAntiAlias(true);
+        c->drawPath(path, sp);
+      }
+      if (pp.size()) {
+        int bars = std::max(1, (int)(r.width() / 3));
+        for (int k = 0; k < bars; ++k) {
+          float hh = float(at(pp, (k + 0.5) / bars, 1)) * (rowH - 3);
+          c->drawRect(SkRect::MakeXYWH(r.left() + k * 3, r.bottom() - hh, 2, hh), fillP(withAlpha(0xff000000, 0.45f)));
+        }
+      }
+    }
     if (mask != 0xFFF && !pr::inScale(n.p, fR->root, mask))  // out of the key: a mark at the start
       c->drawCircle(r.left() + 3.5f, r.centerY(), 2.2f, fillP(th.rec));
     if (r.width() > 30 && rowH >= 10)
@@ -783,7 +911,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
       if (hit < 0) return true;
       if (!S[hit]) R->selectIdx({hit}, false);
       fBase = N;
-      fG = G::Vel;
+      fG = (e.mods & kShift) ? G::Slide : G::Vel;
       return true;
     }
     if (hit >= 0) {
@@ -923,6 +1051,12 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         if (h >= 0) { pr::erase(N, {h}); S.assign(N.size(), 0); invalidate(); }
         break;
       }
+      case G::Slide: {
+        N = fBase;
+        R->setSlide(R->selected(), -dyp / rowH);
+        invalidate();
+        break;
+      }
       case G::Vel: {
         N = fBase;
         double dv = -dyp / 120.0;
@@ -981,6 +1115,9 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         break;
       case G::Erase:
         if (N.size() != fBase.size()) R->commit("Erase notes");
+        break;
+      case G::Slide:
+        if (fMoved) R->commit("Note slide");
         break;
       case G::Vel:
       case G::VelLane:

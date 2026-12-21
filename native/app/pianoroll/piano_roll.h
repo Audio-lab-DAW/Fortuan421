@@ -82,6 +82,14 @@ class PianoRoll : public View {
   void keyMenu(SkPoint at);
   void preview(int pitch, float vel, bool on);  // the note sound (keys at the left always sound)
   int quantizeStrums = 0;
+  // ghost notes: other tracks' notes drawn faintly behind (picked in the Ghosts menu, track ids)
+  std::set<std::string> ghostTracks;
+  void ghostMenu(SkPoint at);
+  // slide (glide) and pressure: the page's n.nex {ps:[[t,semitones]], pp:[[t,0..1]]}; t = 0..1 along the note
+  void setSlide(const std::vector<int>& which, double semis);
+  void clearExpr(const std::vector<int>& which);
+  // Export MIDI: the clip ("" = the whole song) as a .mid beside the song; returns the path ("" = nothing written)
+  std::string exportMidi(bool wholeSong);
   // the keyboard piano (QWERTY): which pitches each held key sounds
   bool key(const KeyEvent& e) override;
   bool keyUp(const KeyEvent& e) override;
@@ -101,7 +109,7 @@ class PianoRoll : public View {
   PrCanvas* fCanvas = nullptr;
   Label* fName = nullptr;
   Button* fToolBtn[8] = {};
-  Button *fSnapBtn = nullptr, *fQBtn = nullptr, *fKeyBtn = nullptr, *fVelBtn = nullptr, *fSndBtn = nullptr, *fKeysBtn = nullptr;
+  Button *fGhostBtn = nullptr, *fSnapBtn = nullptr, *fQBtn = nullptr, *fKeyBtn = nullptr, *fVelBtn = nullptr, *fSndBtn = nullptr, *fKeysBtn = nullptr;
   View* fQWin = nullptr;
   bool fCommitting = false;
   std::vector<pr::Note> fClip;   // clipboard
@@ -133,13 +141,13 @@ class PrCanvas : public View {
   int noteAt(SkPoint p) const;      // topmost note under p, -1 = none
   int pressedKey = -1;
   bool needFit = false;             // fit on the next paint (the size is known only after layout)
-  int notesDrawn = 0, paints = 0;
+  int notesDrawn = 0, ghostsDrawn = 0, paints = 0;
 
  private:
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);
   void drawVel(SkCanvas* c, const Ctx& x);
   PianoRoll* fR;
-  enum class G { None, Move, ResizeR, ResizeL, Box, Draw, Paint, Erase, Vel, VelLane, Pan, Key } fG = G::None;
+  enum class G { None, Slide, Move, ResizeR, ResizeL, Box, Draw, Paint, Erase, Vel, VelLane, Pan, Key } fG = G::None;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fPitch0 = 0, fIdx = -1, fLastPitch = -1;

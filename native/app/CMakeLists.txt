@@ -97,7 +97,7 @@ add_library(fn_core STATIC
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
   plugins/plugins.cpp
   bench/b1.cpp
-  pianoroll/note_ops.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
+  pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
 # task NGP spectral: repair devices + spectral editor of audio clips (native/app/spectral/)
 target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edits.cpp spectral/view.cpp spectral/song_model.cpp)

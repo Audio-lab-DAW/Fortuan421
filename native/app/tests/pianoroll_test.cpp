@@ -17,6 +17,7 @@
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "pianoroll/midi_file.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 
@@ -340,6 +341,53 @@ int main(int argc, char** argv) {
     app.key({false, false, Key::W, 0});
     R->keysOn = false; R->chords = false; R->scaleLock = false;
     R->refreshBar();
+  }
+  // ---- slide and pressure, ghost notes, Export MIDI
+  {
+    R->selectAll(false);
+    std::vector<int> ix;
+    for (size_t i = 0; i < R->notes.size(); ++i) if (R->notes[i].p == P + 5) ix.push_back((int)i);
+    R->selectIdx(ix, false);
+    R->setSlide(R->selected(), 2);
+    R->commit("Note slide");
+    auto sn = findP(P + 5);
+    check(sn.size() == 2 && sn[0].raw.get("nex").get("ps").size() == 3, "a slide is stored in the page's n.nex.ps");
+    // Shift-drag with the Velocity tool draws a slide
+    R->setTool(ui::PianoRoll::Tool::Velocity);
+    SkPoint sp0 = at(sn[1].s + 0.05, P + 5);
+    drag(sp0.x(), sp0.y(), sp0.x(), sp0.y() - C->rowH * 3, 0, kShift);
+    auto sn2 = findP(P + 5);
+    double last = sn2[1].raw.get("nex").get("ps").at(2).at(1).num();
+    check(near(last, 3, 0.26), "Shift-drag with the Velocity tool draws a slide of 3 semitones (" + std::to_string(last) + ")");
+    R->clearExpr(R->selected());
+    R->commit("Clear slide and pressure");
+    check(!findP(P + 5)[0].raw.get("nex").isObj(), "Clear slide and pressure");
+    R->setTool(ui::PianoRoll::Tool::Select);
+    // ghost notes: the Bass track behind the Pad
+    for (auto& t : S->tracks)
+      if (t.id != R->trackId && R->ghostTracks.empty())
+        for (auto& gc : t.clips) if (gc.midi && !gc.notes.empty() && gc.start < R->clipStart + R->clipLen && gc.start + gc.len > R->clipStart) { R->ghostTracks.insert(t.id); break; }
+    C->fit();
+    C->invalidate();
+    frame();
+    check(C->ghostsDrawn > 0, "ghost notes of another track are drawn (" + (R->ghostTracks.empty() ? std::string("none found") : *R->ghostTracks.begin()) + ", " + std::to_string(C->ghostsDrawn) + ")");
+    shot("pianoroll-ghosts");
+    R->ghostTracks.clear();
+    // Export MIDI: the song, read back
+    std::string mid = pr::midiFile(*S, {});
+    double bpm = 0;
+    auto rn = pr::readMidi(mid, &bpm);
+    size_t want = 0;
+    for (auto& t : S->tracks) for (auto& c : t.clips) if (c.midi && !c.mute) for (auto& n : S->clipNotes(c.id)) if (!n.m && std::min(n.s + n.l, c.off + c.len) > std::max(n.s, c.off)) ++want;
+    check(!mid.empty() && rn.size() == want && near(bpm, S->bpm, 0.01), "Export MIDI: every note comes back from the file (" + std::to_string(rn.size()) + " of " + std::to_string(want) + ")");
+    auto one = pr::readMidi(pr::midiFile(*S, {cid}));
+    auto cn = S->clipNotes(cid);
+    size_t w1 = 0;
+    double first = 1e9;
+    for (auto& n : cn) if (!n.m && n.s < R->clipOff + R->clipLen && n.s + n.l > R->clipOff) { ++w1; first = std::min(first, R->clipStart + std::max(n.s, R->clipOff) - R->clipOff); }
+    double got = 1e9;
+    for (auto& n : one) got = std::min(got, n.beat);
+    check(one.size() == w1 && near(got, first, 1e-3), "Export MIDI of one clip: its notes at song beats (" + std::to_string(one.size()) + " of " + std::to_string(w1) + ")");
   }
   // ---- undo all of it: the clip as opened
   int steps = 0;
