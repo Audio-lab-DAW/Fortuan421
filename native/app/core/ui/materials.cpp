@@ -640,7 +640,7 @@ SkColor DialRow::colorOf(const Dial* d) const {
 void DialRow::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const SkRRect rr = SkRRect::MakeRectXY(b, 6, 6);
-  drawWell(c, x.th, rr, mix(x.th.display, SK_ColorBLACK, 0.35f));
+  drawWell(c, x.th, rr, x.th.light ? mix(x.th.display, SK_ColorWHITE, 0.6f) : mix(x.th.display, SK_ColorBLACK, 0.35f));
   c->save();
   c->clipRRect(rr, true);
   drawTexture(c, rr, Texture::Grain, 0.3f);  // the picture under the glass

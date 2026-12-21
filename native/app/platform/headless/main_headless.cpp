@@ -476,6 +476,7 @@ int main(int argc, char** argv) {
         writePng(c2, out + "/" + what + "-full.png");
       }
     };
+    win.setTheme("orbit");
     g.tabs->select(4);
     settle(0.3);
     check(!app.needsFrame(now + 0.1), "Materials tab: idle draws nothing");
