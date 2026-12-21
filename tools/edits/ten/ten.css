@@ -1,4 +1,0 @@
-/* task TEN: the few places the two passes cannot reach (colours worked out with calc(), tab colours made for a dark window) */
-html.tm-light #setBody :is(.scg,.pmhero,.pmfps,.pmlist,.qcard,.ascard,.pfcard,.ifdhead,.aboutrow,.gcard,.bpcard){background:color-mix(in srgb,var(--ten-ink) 5%,var(--ten-paper))!important}
-html.tm-light #set.sfb[data-sfb-tab=general]{--sfc:#8c9bbd!important}
-html.tm-light #set.sfb .sfbN[data-sfb=general]{--sfc:#8c9bbd!important}

@@ -17,7 +17,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), os = require('os');
 const { spawn } = require('child_process');
-const D = require('../../native/bridge/doc-sync.js');
+const D = require('./doc_sync_ref.js');
 
 const args = process.argv.slice(2);
 const ALDOC = args[0];

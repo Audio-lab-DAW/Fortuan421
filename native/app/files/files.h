@@ -103,6 +103,8 @@ class FileServices {
   // first start: projects and the recent list from the Electron app's migrate folder; returns how many projects came
   int importFromElectron(const std::string& migrateDir, std::string& msg);
   std::string electronMigrateDir() const;
+  // at start: takes the old app's hand-over when it is new (READY differs from the stamp we kept); shows a notice
+  void autoImportFromElectron();
   Exporter* exporter() { return fExp.get(); }  // tests
 
  private:

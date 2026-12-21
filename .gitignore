@@ -16,3 +16,4 @@ __pycache__/
 # task NUI stage 3: tools/native-app/dev.sh build folders
 /build-native/
 /build-web/
+native/pf-thumb/bin/

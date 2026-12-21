@@ -392,6 +392,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
     fStartup = false;
     fFrame->showStartup();
+    if (fFiles2) fFiles2->autoImportFromElectron();  // task NUI16: the old app's hand-over, once
   }
   if (hudVisible()) {
     const ui::DrawStats& d = fUi.stats();

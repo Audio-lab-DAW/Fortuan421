@@ -89,26 +89,6 @@ jobs:
           rm -f out/engine/loopback.wav
           cat out/engine/engine.json
 
-      - name: "Engine: the app's side (Node drives the engine through native/bridge/engine-bridge.js)"
-        continue-on-error: true
-        run: |
-          node --version
-          node tools/native-lab/bridge_test.js build/alengine build/alnative out/bridge | tee out/bridge.txt
-          python3 tools/native-lab/stream_compare.py out/bridge/bridge_sent.raw out/bridge/bridge_loopback.wav out/bridge/bridge_compare.json | tee -a out/bridge.txt
-          rm -f out/bridge/bridge_sent.raw out/bridge/bridge_loopback.wav
-
-      - name: "Stage N2, first proof: the desktop shell (Electron) sends the sound of a page to the engine"
-        continue-on-error: true
-        run: |
-          ( cd desktop && npm ci --no-audit --no-fund > ../out/npm-ci.txt 2>&1 ) || { tail -5 out/npm-ci.txt; exit 1; }
-          for MODE in none device; do
-            echo "=== the page's audio clock: $MODE" | tee -a out/tap.txt
-            desktop/node_modules/.bin/electron tools/native-lab/electron-tap/main.js "$PWD/build/alengine" "$PWD/build/alnative" "$PWD/out/tap-$MODE" 20 $MODE 2>/dev/null | tail -1 | tee -a out/tap.txt || true
-            python3 tools/native-lab/stream_compare.py out/tap-$MODE/tap_sent.raw out/tap-$MODE/tap_loopback.wav out/tap-$MODE/tap_compare.json | tee -a out/tap.txt || true
-            rm -f out/tap-$MODE/tap_sent.raw out/tap-$MODE/tap_loopback.wav
-          done
-
-      # ---------------- test B ----------------
       - name: Build the SDK's own example plug-ins (fallback and extra subjects)
         continue-on-error: true
         run: |

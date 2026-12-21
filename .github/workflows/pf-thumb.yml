@@ -1,11 +1,11 @@
 name: Song pictures in Finder and Explorer (task PF P7)
 # task PF P7 (H37, lane O): builds the Quick Look extensions (Mac) and the Explorer thumbnail DLL (Windows) of .421 songs and asks each system
-# for a thumbnail of desktop/native/pf-thumb/test/big50.421. Reports only; the desktop build has the same steps with continue-on-error.
+# for a thumbnail of native/pf-thumb/test/big50.421. Reports only; Fortuan Native writes the pictures (task NUI16).
 # Pictures: artifact "pf-thumb-proof". The real proof is on the user's Mac and a Windows PC (docs/lanes/pf-next.md, Test list of P7).
 on:
   push:
     branches: [main]
-    paths: ['desktop/native/pf-thumb/**', 'desktop/scripts/build-mac-thumb.sh', '.github/workflows/pf-thumb.yml']
+    paths: ['native/pf-thumb/**', '.github/workflows/pf-thumb.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,8 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Build the two extensions
-        working-directory: desktop
-        run: bash scripts/build-mac-thumb.sh arm64
+        run: bash native/pf-thumb/build-mac-thumb.sh arm64
       - name: A stand-in host app that declares .421 (same UTI as the real app) and carries them
         run: |
           set -e
@@ -36,18 +35,18 @@ jobs:
           </dict></plist>
           PL
           sed -i '' 's/^          //' "$H/Contents/Info.plist"; plutil -lint "$H/Contents/Info.plist"
-          ditto desktop/bin/FortuanThumb.appex "$H/Contents/PlugIns/FortuanThumb.appex"; ditto desktop/bin/FortuanPreview.appex "$H/Contents/PlugIns/FortuanPreview.appex"
+          ditto native/pf-thumb/bin/FortuanThumb.appex "$H/Contents/PlugIns/FortuanThumb.appex"; ditto native/pf-thumb/bin/FortuanPreview.appex "$H/Contents/PlugIns/FortuanPreview.appex"
           codesign --force --deep --sign - "$H"
-          for n in FortuanThumb FortuanPreview; do codesign --force --sign - --entitlements desktop/native/pf-thumb/mac/ext.entitlements "$H/Contents/PlugIns/$n.appex"; done
+          for n in FortuanThumb FortuanPreview; do codesign --force --sign - --entitlements native/pf-thumb/mac/ext.entitlements "$H/Contents/PlugIns/$n.appex"; done
           codesign --force --sign - "$H"; codesign --verify --deep --strict "$H"
           /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$H"
           open -g "$H" || true; sleep 2
           pluginkit -a "$H/Contents/PlugIns/FortuanThumb.appex" "$H/Contents/PlugIns/FortuanPreview.appex" || true
           sleep 3; pluginkit -m -v -i com.audiolab.studio.thumbnail; pluginkit -m -v -i com.audiolab.studio.preview
-          mdls -name kMDItemContentType desktop/native/pf-thumb/test/big50.421 || true
+          mdls -name kMDItemContentType native/pf-thumb/test/big50.421 || true
       - name: Ask Quick Look for the thumbnail
         run: |
-          mkdir -p proof; cp desktop/native/pf-thumb/test/big50.421 /tmp/big50.421
+          mkdir -p proof; cp native/pf-thumb/test/big50.421 /tmp/big50.421
           qlmanage -r; qlmanage -r cache; sleep 2
           qlmanage -t -s 512 -o proof /tmp/big50.421 2>&1 | tail -5 || true
           ls -la proof
@@ -73,13 +72,13 @@ jobs:
         shell: pwsh
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
-          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cd desktop\native\pf-thumb\win && build.cmd"
-          if (!(Test-Path desktop\native\pf-thumb\win\pf-thumb.dll)) { throw "pf-thumb.dll was not built" }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cd native\pf-thumb\win && build.cmd"
+          if (!(Test-Path native\pf-thumb\win\pf-thumb.dll)) { throw "pf-thumb.dll was not built" }
       - name: Ask the DLL for a 256 px thumbnail
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force proof | Out-Null
-          & desktop\native\pf-thumb\win\test_thumb.exe desktop\native\pf-thumb\win\pf-thumb.dll desktop\native\pf-thumb\test\big50.421 proof\big50.bmp
+          & native\pf-thumb\win\test_thumb.exe native\pf-thumb\win\pf-thumb.dll native\pf-thumb\test\big50.421 proof\big50.bmp
           if ($LASTEXITCODE -ne 0) { throw "thumbnail test failed ($LASTEXITCODE)" }
       - uses: actions/upload-artifact@v4
         if: always()

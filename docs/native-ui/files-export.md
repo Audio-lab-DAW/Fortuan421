@@ -31,3 +31,12 @@ CI: Linux (with --engine), Windows and Mac (test clock).
 ## Not done
 MP3 reading, sample-rate conversion of imported audio (it plays at its own rate only when it is 48 kHz), DAWproject and
 MIDI import/export, album export, input monitoring / punch / count-in, a record button in the top bar (command + R only).
+
+## Switch-over (task NUI16, 21 Dec 2026)
+Fortuan Native is the app. Removed with the switch-over: `index.html` and the other web files at the root, the Electron
+shell `desktop/`, `native/bridge/` (the page's side of the engine), every page test and edit script under `tools/`, and the
+workflows that built or tested them (desktop, release gate, lanes, benches, native-app/native-engine/native-core/native-migrate).
+Kept and moved: the .421 Quick Look and Explorer pictures (`native/pf-thumb/`), the stretch helper `native/engine/jobs/wse_high.h`,
+the JS document model for `doc_sync_test.js` (`tools/native-lab/doc_sync_ref.js`). Installed Electron apps get no more
+updates; at start Fortuan Native imports the old app's MG1 hand-over folder once per READY stamp
+(`FileServices::autoImportFromElectron`, docs/native-migration.md section 4).

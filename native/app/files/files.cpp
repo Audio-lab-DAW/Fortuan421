@@ -527,6 +527,16 @@ void FileServices::toggleRecord() {
 }
 
 // ---- the Electron app's migrate folder (first start)
+void FileServices::autoImportFromElectron() {
+  std::string dir = electronMigrateDir(), ready, done;
+  if (!frame::readFile(dir + "/READY", &ready)) return;
+  frame::readFile(fHost.settingsDir() + "/migrated-from-electron.txt", &done);
+  if (done == ready) return;
+  std::string msg;
+  importFromElectron(dir, msg);
+  fWin.notify(msg, 0);
+}
+
 int FileServices::importFromElectron(const std::string& dir, std::string& msg) {
   std::error_code ec;
   if (!fs::exists(fs::path(dir) / "READY", ec)) { msg = "The old app has not handed over any projects"; return 0; }
