@@ -18,6 +18,8 @@ Stages:
 2. DONE (alengine 1.66, v1.773) kinds hits (wrpOns wrapper -> warpDone), listen (sbxAnalyseFile wrapper: sbxFeat, sbxChroma, ftsbChroma
    on the first 30 s, src.tmp audio), map (cppMapCells hook in mapAnalyze, cc = engine cells). Answers with small results carry
    "res" (JSON, %.17g; NaN as a string). Unknown kind = that kind stays on the page (CPP.nk). Off UI.cppHits/cppListen/cppMap.
-3. warp renders: Smooth WSOLA, Beats, Re-Pitch, Complex (Signalsmith source native), Complex High (wse_high.h).
+3a. DONE (alengine 1.67, v1.774) kind warp: warpRender (Smooth/Tones/Texture), wrpBeats, wrpPitch (aj_warp.h); the warp worker's
+   postMessage is patched (cppWarpOk/cppWarp), answers go through warpDone. Off UI.cppWarp.
+3b. Complex + Complex High: vendor Signalsmith stretch+linear (MIT), build wse.cpp natively (by-ear equal, not bit-equal to WASM).
 4. Pitch Editor (a2mCore analysis, PSOLA stage), clip device renders (CDV stages).
 5. master spectrum (nbMSpec FFT) + scope values ready-made from the engine.

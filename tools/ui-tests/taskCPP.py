@@ -2,7 +2,7 @@
 """Task CPP stage 1: the waveform analysis from 421Thalamus's job threads. The page's peaks() and dsBandJob() go through a test engine
    (alajob, the engine's own job code, behind a stand-in for the desktop bridge) and must give exactly the page's own numbers; the
    audio is sent once per buffer; an engine error falls back to the page's function; a save never writes an unfilled picture.
-   Stage 2: hits, the sample browser's listening and the loudness map's cells from the same engine.
+   Stage 3a: the warp worker's Smooth, Texture and Beats renders from the engine. Stage 2: hits, the sample browser's listening and the loudness map's cells from the same engine.
    ALAJOB=<path to alajob> python3 tools/ui-tests/taskCPP.py [index.html]   (AL_CHROME=/usr/bin/google-chrome)"""
 # for: task CPP
 import sys, os, json, struct, subprocess, tempfile
@@ -94,6 +94,17 @@ with sync_playwright() as p:
     R("window.__MC=0;(async()=>{window.__MC=String(await cppMapCells(__B,48000,100.5,1462.3,150,.1,.6))})();0"); pg.wait_for_function("()=>AudioLab.run('!!window.__MC')", timeout=30000)
     ok(R("__MC") == 'null', 'an engine error leaves the map to measure the piece itself')
     CNT['fail'] = 0
+    # stage 3a: warp renders (Smooth, Beats) through the worker's door go to the engine and come back through warpDone, same samples
+    WR3 = """((mode,o,tag)=>{const B=__B,chs=[B.getChannelData(0).slice(),B.getChannelData(1).slice()],d=B.length/B.sampleRate,pts=[{s:0,t:0},{s:d*.5,t:d*.6},{s:d,t:d*1.2}];
+      const id='cpp'+tag;window['__W'+tag]=null;const _wd=warpDone;warpDone=function(e){if(e&&e.data&&e.data.id===id){window['__W'+tag]=e.data;warpDone=_wd;return}return _wd.apply(this,arguments)};
+      const w=warpWorker(),lis=e=>{if(e.data&&e.data.id===id){window['__W'+tag]=e.data;w.removeEventListener('message',lis)}};w.addEventListener('message',lis);w.postMessage({o,id,key:'k'+tag,cid:0,buf:'cppT',mode,q:'',chs,sr:B.sampleRate,pts,part:false,beats:4},chs.map(a=>a.buffer));return 1})"""
+    for tag, mode, o in [('a', '', 'null'), ('b', 'beats', 'null'), ('c', '', '{tex:1,g:60,f:.25}')]:
+        R("UI.cppWarp=false;" + WR3 + "('%s',%s,'%sw')" % (mode, o, tag))
+        pg.wait_for_function("()=>AudioLab.run('!!window.__W%sw')" % tag, timeout=120000)
+        R("UI.cppWarp=true;window.__J3=CPP.st.jobs;" + WR3 + "('%s',%s,'%se')" % (mode, o, tag))
+        pg.wait_for_function("()=>AudioLab.run('!!window.__W%se')" % tag, timeout=120000)
+        d = J(R, "[0,1].map(k=>" + CMP + "(__W%se.out[k],__W%sw.out[k]))" % (tag, tag))
+        ok(d == [0, 0] and R("CPP.st.jobs>__J3&&JSON.stringify(__W%se.ons)===JSON.stringify(__W%sw.ons)" % (tag, tag)), 'engine warp render (%s) = the worker\'s, every sample' % (mode or o), d)
     st = J(R, "cppStat()"); print(st)
     R("NBE.on=false;0")
     ok(not [l for l in logs if 'pageerror' in l], 'no page errors', [l for l in logs if 'pageerror' in l][:3])

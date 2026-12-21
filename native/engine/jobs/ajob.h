@@ -21,6 +21,7 @@
 #include "../../common/wav.h"
 #include "../minijson.h"
 #include "aj_listen.h"
+#include "aj_warp.h"
 #include "aj_wave.h"
 #ifdef __APPLE__
 #include <pthread.h>
@@ -132,6 +133,19 @@ inline std::string run(const Msg& m) {
         double A[5], B[5]; for (int i = 0; i < 5; i++) { A[i] = m.num(("a" + std::to_string(i)).c_str(), 0); B[i] = m.num(("b" + std::to_string(i)).c_str(), 0); }
         MapCells M = mapCells(chs[0], nc > 1 ? chs[1] : chs[0], nc > 1, len, m.num("off", 0), m.num("spq", 1), n, m.num("k1", 0), m.num("k2", 0), A, B);
         o.add("mn", M.mn); o.add("mx", M.mx); o.add("lo", M.lo); o.add("md", M.md); o.add("hi", M.hi); o.add("ms", M.ms); o.add("pk", M.pk); o.add("cn", M.cn);
+    } else if (kind == "warp") {   // stage 3: Smooth / Tones / Texture, Beats, Re-Pitch renders (mode "", "beats", "pitch"; pts "s,t,s,t,...")
+        const std::vector<double> pv = numList(m.str("pts"));
+        if (pv.size() < 4 || pv.size() % 2) return "\"ok\":false,\"error\":\"pts\"";
+        std::vector<Pt> pts; for (size_t i = 0; i + 1 < pv.size(); i += 2) pts.push_back({pv[i], pv[i + 1]});
+        if (!(pts.back().t * sr < 2147483647.0) || pts.back().t < 0) return "\"ok\":false,\"error\":\"pts\"";
+        WarpOpt wo; wo.g = m.num("g", 0); wo.gs = m.num("gs", 0); wo.f = m.num("f", 0); wo.be = m.num("be", 100); wo.ton = m.flag("ton"); wo.tex = m.flag("tex"); wo.bl = m.str("bl");
+        const std::string mode = m.str("mode"); Chs W;
+        if (mode == "beats") {
+            if (m.has("ons")) { const std::vector<double> on = numList(m.str("ons")); W = beats(chs, len, sr, pts, &on, wo); }
+            else { const std::vector<double> on = onsets(chs[0], nc > 1 ? chs[1] : chs[0], len, sr); W = beats(chs, len, sr, pts, &on, wo); res = "{\"ons\":" + jarr(on) + "}"; }
+        } else if (mode == "pitch") W = repitch(chs, len, sr, pts);
+        else W = smooth(chs, len, sr, pts, wo);
+        for (size_t c = 0; c < W.size(); c++) o.add("O" + std::to_string(c), W[c]);
     } else return "\"ok\":false,\"error\":" + q("unknown kind " + kind);
     if (!writeParts(out, o, err)) return "\"ok\":false,\"error\":" + q(err);
     std::string parts = "[";

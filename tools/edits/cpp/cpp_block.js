@@ -68,4 +68,14 @@ async function cppMapCells(buf,sr,off,spq,n,k1,k2){if(!cppOn('Map','map')||!buf|
   try{const[A,B]=kBiquads(sr),o={off,spq,n,k1,k2};A.forEach((v,i)=>{o['a'+i]=v});B.forEach((v,i)=>{o['b'+i]=v});
     const ch=[buf.getChannelData(0)];if(buf.numberOfChannels>1)ch.push(buf.getChannelData(1));const P=(await cppTmp('map',ch,sr,o)).parts;
     for(const k of['mn','mx','lo','md','hi','ms','pk','cn'])if(!P[k]||P[k].length!==n)throw new Error('map size');return P}catch(_){CPP.st.fall++;return null}}
+/* ---- stage 3a (alengine 1.67): the warp worker's Smooth, Tones, Texture, Beats and Re-Pitch renders. Off: UI.cppWarp=false.
+   A render message for the worker goes to the engine instead; its answer comes back through warpDone as the worker's would. Complex
+   ('cx'), more than two channels or any engine error: the worker, as before. ---- */
+function cppWarpOk(d){return !!(d&&!d.t&&d.chs&&d.chs.length>0&&d.chs.length<=2&&d.mode!=='cx'&&d.pts&&d.pts.length>=2&&cppOn('Warp','warp'))}
+function cppWarp(d,post){const o=d.o||{},m={mode:d.mode==='beats'||d.mode==='pitch'?d.mode:'',pts:d.pts.map(p=>p.s+','+p.t).join(',')};
+  if(Array.isArray(o.ons))m.ons=o.ons.join(',');for(const k of['g','gs','f','be'])if(o[k]!=null)m[k]=+o[k];if(o.ton)m.ton=true;if(o.tex)m.tex=true;if(o.bl)m.bl=String(o.bl);
+  cppTmp('warp',d.chs,d.sr,m).then(r=>{const out=[];for(let k=0;k<d.chs.length;k++){const a=r.parts['O'+k];if(!a)throw new Error('warp parts');out.push(a)}
+    const x=r.res,ons=x&&Array.isArray(x.ons)?x.ons:null;warpDone({data:{id:d.id,key:d.key,cid:d.cid,buf:d.buf,ons,out,beats:d.beats,sr:d.sr,ms:+r.ms||0,mode:d.mode,q:d.q,err:''}})})
+   .catch(()=>{CPP.st.fall++;post(d,d.chs.map(a=>a.buffer))})}
+{const _ww=warpWorker;warpWorker=function(){const w=_ww.apply(this,arguments);if(w&&!w._cpp){w._cpp=1;const pm=w.postMessage.bind(w);w.postMessage=function(d,tr){if(cppWarpOk(d)){cppWarp(d,pm);return}return pm(d,tr)}}return w}}
 /* ===== end task CPP ===== */
