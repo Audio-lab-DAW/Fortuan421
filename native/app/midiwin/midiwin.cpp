@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 
 #include "arrange/arrange.h"
 #include "frame/frame.h"
@@ -89,6 +90,25 @@ std::string Hub::place(const std::vector<uint64_t>& ids, bool atPlayhead, const 
   int n = (int)C.notes.size();
   return "Captured " + std::to_string(n) + " note" + (n > 1 ? "s" : "") + " into " + sink->trackName(t) + " at bar " +
          std::to_string((int)std::floor(start / 4) + 1) + (C.timed ? ", exactly where you played them." : ".");
+}
+
+std::string Hub::placeAt(const std::vector<uint64_t>& ids, int track, double beat, const std::string& playedOn) {
+  bool keep = ring.set.atPlayhead;
+  ring.set.atPlayhead = true;  // the notes keep their timing from the first one; the drop says where
+  CapturedClip C = ring.build(ids, sink ? sink->bpm() : 120);
+  ring.set.atPlayhead = keep;
+  if (C.notes.empty()) return "Choose some notes first.";
+  if (!sink || !sink->trackCount()) return "Open a song first: the captured notes go onto one of its tracks.";
+  int t = track >= 0 && track < sink->trackCount() && sink->canHoldNotes(track) ? track : sink->targetFor(C.track.empty() ? playedOn : C.track);
+  if (t < 0) return "Add an instrument track first.";
+  double start = std::max(0.0, beat);
+  if (sink->place(t, start, C).empty()) return "The captured notes could not be placed.";
+  ring.markUsed(C.from);
+  ++version;
+  int n = (int)C.notes.size();
+  char b[48];
+  std::snprintf(b, sizeof b, "%d.%d", (int)std::floor(start / 4) + 1, (int)std::floor(std::fmod(start, 4.0)) + 1);
+  return "Dropped " + std::to_string(n) + " note" + (n > 1 ? "s" : "") + " onto " + sink->trackName(t) + " at " + b + ".";
 }
 
 void Hub::padDown(int x, int y, float vel) {
@@ -230,6 +250,26 @@ void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) 
     sink.selected = [arr] { return arr->selTrack; };
     sink.edited = [arr] { arr->edited(true); };
     h.sink = &sink;
+    // task CPH: a drop over the arrangement's timeline lands on the track row and the snapped beat under the pointer
+    h.dropAt = [arr](SkPoint p) {
+      Hub::DropSpot d;
+      ui::ArrTimeline* tl = arr->timeline();
+      if (!tl || !arr->song() || !tl->window() || tl->hidden()) return d;
+      SkRect r = tl->winRect();
+      if (!r.contains(p.x(), p.y())) return d;
+      auto& V = arr->view();
+      int t = arr->trackAtY(p.y() - r.top() + V.y0);
+      if (t < 0) return d;
+      double b = V.x0 + (p.x() - r.left()) / V.ppb, q = arr->snapStep();
+      if (q > 0) b = std::round(b / q) * q;
+      d.ok = true;
+      d.track = t;
+      d.beat = std::max(0.0, b);
+      d.ppb = (float)V.ppb;
+      float top = r.top() + arr->rowTop(t) - V.y0;
+      d.row = SkRect::MakeLTRB(r.left() + (float)((d.beat - V.x0) * V.ppb), top, r.right(), top + arr->rowHeight(t));
+      return d;
+    };
   }
   h.bind(f.prefs);
   registerCommands(f.cmds, w, h);

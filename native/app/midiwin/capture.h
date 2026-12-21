@@ -5,6 +5,7 @@
 // Pure logic: no window, no song. Times are seconds of any steady clock; beats are song beats (NaN = the song was stopped).
 #pragma once
 #include <cmath>
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -20,12 +21,27 @@ struct PlayedNote {
   double t0 = 0, t1 = 0;                       // seconds (press, release)
   double b0 = NAN, b1 = NAN;                   // song beats when the song was running
   bool used = false;                           // already placed in a clip
+  double c0 = 0, c1 = 0;                       // the track's play clock (PlayClock) at press and release
 };
 
 struct CtlMove {
   std::string track, label;  // "Cutoff", "CC 74"
   int cc = -1;
   double t = 0, value = 0;
+  double c = 0;              // the track's play clock
+};
+
+// task CPH (Ilja, 21 Dec 2026; the web's cpxClk): a track's play clock. Seconds that run only while a note is held on the
+// track or within holdSec of its last note or knob move, so the Capture lane holds still during a pause.
+struct PlayClock {
+  double vt = 0;     // clock seconds so far
+  double lr = NAN;   // steady time of the last read
+  double le = -1e9;  // steady time of the last note or knob move
+  double at(double now, bool held, double hold) const {
+    if (std::isnan(lr)) return vt;
+    double end = held ? now : std::min(now, le + hold);
+    return end > lr ? vt + (end - lr) : vt;
+  }
 };
 
 // one take of the history list: events until a silence gap
@@ -53,7 +69,7 @@ struct CapturedClip {
 };
 
 struct CaptureSettings {
-  double lengthSec = 60;   // the Capture window's timeline and the ring's minimum keep: 30 s .. 5 min (the web's RBUF.sec)
+  double lengthSec = 60;   // the Capture window's timeline width (play-clock seconds) and how long knob moves are kept: 30 s .. 5 min
   double gapSec = 10;      // a phrase ends after a silence of (4 / 10 / 30 s)
   double lookBackMin = 5;  // look back at most (1 / 5 / 30 min)
   double quant = 0;        // 0 off, 0.25 1/16, 0.5 1/8, 1 1/4 (beats)
@@ -64,14 +80,24 @@ double clampLength(double sec);  // 30 .. 300
 class CaptureRing {
  public:
   CaptureSettings set;
-  size_t maxNotes = 6000;
+  size_t perTrack = 1000;   // task CPH: the last 1,000 notes of each track are kept, however old
+  size_t maxNotes = 64000;  // safety bound over all tracks
+  double holdSec = 1.5;     // the play clock keeps running this long after the last note or knob move
 
   // input (the MIDI input / keyboard piano / Push note path calls these)
   void noteOn(const std::string& track, int p, float v, double t, double beat = NAN);
   void noteOff(const std::string& track, int p, double t, double beat = NAN);
   void control(const std::string& track, const std::string& label, int cc, double value, double t);
-  void prune(double now);           // drops what is older than the ring keeps (max of the length and the look-back)
-  void forget() { fNotes.clear(); fMoves.clear(); fOpen.clear(); }
+  void prune(double now);           // drops knob moves older than the ring keeps (max of the length and the look-back); notes stay
+  void forget() { fNotes.clear(); fMoves.clear(); fOpen.clear(); fClk.clear(); }
+
+  // the track's play clock now (advances it); clockPeek reads without advancing
+  double clock(const std::string& track, double now);
+  double clockPeek(const std::string& track, double now) const;
+  // how far back (play-clock seconds) the lane of a track can scroll: to its oldest kept note, with 90 % of a window shown
+  double backLimit(const std::string& track, double now, double win) const;
+  // notes of a track whose start (play clock) is inside [a, b]
+  std::vector<uint64_t> betweenClock(const std::string& track, double a, double b) const;
 
   const std::vector<PlayedNote>& notes() const { return fNotes; }
   const std::vector<CtlMove>& moves() const { return fMoves; }
@@ -95,7 +121,8 @@ class CaptureRing {
  private:
   std::vector<PlayedNote> fNotes;
   std::vector<CtlMove> fMoves;
-  struct Open { double t0, b0; float v; };
+  struct Open { double t0, b0; float v; double c0; };
+  std::map<std::string, PlayClock> fClk;
   std::map<std::pair<std::string, int>, Open> fOpen;
   uint64_t fNext = 1;
 };

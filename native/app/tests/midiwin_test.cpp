@@ -17,6 +17,8 @@
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
 #include "midiwin/midiwin.h"
+#include "midiwin/silence_gate.h"
+#include "../../engine/mix/np_retro.h"
 #include "pf421.h"
 #include "platform/fontmgr.h"
 #include "song/song.h"
@@ -142,11 +144,64 @@ void captureChecks() {
   // the ring keeps only so long
   r.set.lengthSec = 30;
   r.set.lookBackMin = 0.5;
+  size_t before = r.notes().size();
   r.prune(45);
-  check(r.notes().size() == 4 && r.notes()[0].p == 70, "the ring forgets notes older than 30 s");
+  check(r.notes().size() == before && r.moves().empty(), "task CPH: notes stay however old (8), knob moves older than 30 s go");
   check(clampLength(10) == 30 && clampLength(600) == 300, "length 30 s .. 5 min");
   r.noteOn("keys", 80, 1, 46);
   check(r.held("keys") == 1 && r.openNotes(47).size() == 1, "a held note shows until now");
+}
+
+// ---------------------------------------------------------------- task CPH: play clock, 1,000 notes, sound gate
+void holdChecks() {
+  CaptureRing r;
+  r.noteOn("keys", 60, 1, 0);
+  check(std::fabs(r.clockPeek("keys", 0.8) - 0.8) < 1e-9, "play clock: runs while a note is held (0.8 s)");
+  r.noteOff("keys", 60, 1);
+  check(std::fabs(r.clockPeek("keys", 2) - 2) < 1e-9 && std::fabs(r.clockPeek("keys", 2.5) - 2.5) < 1e-9,
+        "play clock: runs on for 1.5 s after the last note");
+  check(std::fabs(r.clockPeek("keys", 100) - 2.5) < 1e-9 && std::fabs(r.clock("keys", 600) - 2.5) < 1e-9,
+        "play clock: holds still during a pause (2.5 s at 100 s and at 600 s)");
+  r.noteOn("keys", 62, 1, 700);
+  r.noteOff("keys", 62, 704);
+  const PlayedNote& n2 = r.notes().back();
+  check(std::fabs(n2.c0 - 2.5) < 1e-9 && std::fabs(n2.c1 - 6.5) < 1e-9, "a note after the pause starts where the clock stood (2.5 .. 6.5)");
+  check(std::fabs(r.clockPeek("keys", 800) - 8) < 1e-9, "after it: +1.5 s, then still (8 s)");
+  r.control("keys", "Cutoff", 74, 0.5, 900);
+  check(std::fabs(r.clockPeek("keys", 901) - 9) < 1e-9 && std::fabs(r.clockPeek("keys", 950) - 9.5) < 1e-9, "a knob move runs the clock 1.5 s too");
+  check(r.clockPeek("bass", 950) == 0, "each track has its own clock (bass never played: 0)");
+  // the last 1,000 notes per track, no time limit
+  CaptureRing k;
+  for (int i = 0; i < 1200; ++i) { k.noteOn("keys", 40 + i % 40, 1, i * 60.0); k.noteOff("keys", 40 + i % 40, i * 60.0 + 0.5); }
+  for (int i = 0; i < 5; ++i) { k.noteOn("bass", 30, 1, 10 + i); k.noteOff("bass", 30, 10.5 + i); }
+  k.prune(1200 * 60.0);
+  size_t nk = 0;
+  for (auto& q : k.notes()) nk += q.track == "keys";
+  check(nk == 1000 && k.notes().size() == 1005, "1,200 notes over 20 hours: the last 1,000 of Keys stay, Bass keeps its 5");
+  const PlayedNote* first = nullptr;
+  for (auto& q : k.notes()) if (q.track == "keys") { first = &q; break; }
+  check(first && std::fabs(first->t0 - 200 * 60.0) < 1e-6, "the oldest kept Keys note is note 200");
+  // scroll back: to the oldest note with 90 % of a 60 s window shown; the notes there are found by play clock
+  double now = 1200 * 60.0, vt = k.clockPeek("keys", now), back = k.backLimit("keys", now, 60);
+  check(std::fabs(vt - 1200 * 2.0) < 1e-6 && std::fabs(back - (vt - first->c0 - 54)) < 1e-6, "Keys clock 2400 s (2 s per note); scroll back to the oldest note");
+  check(k.betweenClock("keys", first->c0 - 0.1, first->c0 + 6.1).size() == 4, "notes chosen by play clock far back (4 notes in 6 s)");
+  // sound lane: silence gate in front of the engine's capture ring (np_retro.h)
+  al::np::Retro R;
+  R.set(10, 48000);
+  SilenceGate g;
+  g.rate = 48000;
+  std::vector<float> tone(480), quiet(480, 1e-5f);
+  for (int i = 0; i < 480; ++i) tone[i] = 0.3f * std::sin(i * 0.05f);
+  int blocks = 0;
+  for (int i = 0; i < 100; ++i) gatedPush(R, g, tone.data(), tone.data(), 480), ++blocks;   // 1 s of sound
+  bool stillAt1 = false;
+  for (int i = 0; i < 300; ++i) { gatedPush(R, g, quiet.data(), quiet.data(), 480); if (i == 140) stillAt1 = g.active(); }  // 3 s below -74 dBFS
+  uint64_t afterQuiet = g.written;
+  for (int i = 0; i < 100; ++i) gatedPush(R, g, tone.data(), tone.data(), 480);  // sound again
+  check(stillAt1 && afterQuiet == 48000 + 150 * 480, "sound gate: writes 1.5 s of silence, then stops (written " + std::to_string(afterQuiet) + ")");
+  check(g.written == 2 * 48000 + 150 * 480 && R.cur.load()->w.load() == g.written && g.active(),
+        "sound gate: positions count written samples; the ring got exactly those (" + std::to_string(g.written) + ")");
+  (void)blocks;
 }
 
 void songChecks() {
@@ -351,6 +406,7 @@ void windowChecks(const std::string& out) {
   h.ring.forget();
   rig.app->arrangement()->openSong(testSong());
   rig.app->arrangement()->selTrack = 0;
+  rig.app->showArrangement(true);
   rig.settle();
   auto& R = rig.app->frame().cmds;
   check(R.find("transport.capture") && R.find("view.chordMemory") && R.find("browser.chords") && R.find("capture.window") && R.find("capture.history") &&
@@ -364,27 +420,83 @@ void windowChecks(const std::string& out) {
   for (int i = 0; i < 16; ++i) { h.noteOn("keys", 64 + (i % 4) * 3, 0.8f); h.noteOn("bass", 36 + (i % 4) * 5, 1); clk += 0.4; h.noteOff("keys", 64 + (i % 4) * 3); h.noteOff("bass", 36 + (i % 4) * 5); clk += 0.1; }
   clk = 990;
   check(h.waiting() == 16, "16 notes of the last Keys phrase wait");
+  check(std::fabs(h.ring.clockPeek("keys", 990) - 16.9) < 1e-6 && std::fabs(h.ring.clockPeek("keys", 2000) - 16.9) < 1e-6,
+        "the Keys lane's clock stands at 16.9 s during the pause (it ran only while playing): " + std::to_string(h.ring.clockPeek("keys", 990)));
   ui::View* cw = openCapture(rig.win(), h);
   double msCap = rig.shot("capture-window");
-  // drag across the Keys lane from ~45 s ago to ~5 s ago, then Keep this
+  // drag across the Keys lane, play clock 1.25 .. 11.75 s (the lane's right edge is 16.9), then Keep this
   SkRect r = cw->winRect();
   float lx0 = r.left() + 14 + 96, lw = r.width() - 28 - 96;
   float y = r.top() + 14 + 40 + 20;
   auto xAgo = [&](double s) { return lx0 + lw - (float)(s / 60.0) * lw; };
-  rig.app->pointer({PointerEvent::Move, xAgo(46.2), y, 0, 1, 0});
-  rig.app->pointer({PointerEvent::Down, xAgo(46.2), y, 0, 1, 0});
-  rig.app->pointer({PointerEvent::Move, xAgo(20), y, 0, 1, 0});
-  rig.app->pointer({PointerEvent::Move, xAgo(5), y, 0, 1, 0});
-  rig.app->pointer({PointerEvent::Up, xAgo(5), y, 0, 1, 0});
+  auto xClk = [&](double c) { return xAgo(16.9 - c); };
+  auto drag = [&](float xa, float xb) {
+    rig.app->pointer({PointerEvent::Move, xa, y, 0, 1, 0});
+    rig.app->pointer({PointerEvent::Down, xa, y, 0, 1, 0});
+    rig.app->pointer({PointerEvent::Move, (xa + xb) / 2, y, 0, 1, 0});
+    rig.app->pointer({PointerEvent::Move, xb, y, 0, 1, 0});
+    rig.app->pointer({PointerEvent::Up, xb, y, 0, 1, 0});
+  };
+  drag(xClk(1.25), xClk(11.75));
   double msSel = rig.shot("capture-window-selection");
   ui::View* keep = findText(cw, "Keep this");
   check(keep && keep->enabled(), "a drag across the Keys lane chooses notes (Keep this lights)");
   song::Song* S = rig.app->arrangement()->song();
   if (keep) rig.click({keep->winRect().centerX(), keep->winRect().centerY()});
-  check(S->tracks[0].clips.size() == 1 && S->tracks[0].clips[0].notes.size() == 20,
-        "Keep this places the 20 Keys notes played 46 to 5 s ago as a clip (got " + std::to_string(S->tracks[0].clips.empty() ? 0 : S->tracks[0].clips[0].notes.size()) + ")");
-  rig.win().closeLayer(cw);
+  check(S->tracks[0].clips.size() == 1 && S->tracks[0].clips[0].notes.size() == 18,
+        "Keep this places the 18 Keys notes chosen on the play clock as a clip (got " + std::to_string(S->tracks[0].clips.empty() ? 0 : S->tracks[0].clips[0].notes.size()) + ")");
+  // a long pause: nothing scrolls away (the same drag still finds the same notes)
+  clk = 1500;
+  drag(xClk(1.25), xClk(11.75));
+  check(keep && keep->enabled() && findText(cw, "18 notes chosen on Keys."), "after a long pause the same drag finds the same 18 notes");
+  // wheel scrolls back, a double-click goes back to live
+  for (int i = 0; i < 40; ++i) { h.noteOn("keys", 50, 1); clk += 3; h.noteOff("keys", 50); clk += 30; }  // 40 notes, 4.5 s of clock each
+  ui::View* lanesV = nullptr;
+  { std::function<void(ui::View*)> w = [&](ui::View* v) { if (v->describe().rfind("capture lanes", 0) == 0) lanesV = v; for (auto& k : v->children()) w(k.get()); }; w(cw); }
+  auto back = [&] { double m = -1; if (lanesV) std::sscanf(lanesV->describe().c_str(), "capture lanes back %lf", &m); return m; };
   rig.settle();
+  ScrollEvent se;
+  se.x = xAgo(30); se.y = y; se.dy = -100;  // wheel down: look further back
+  rig.app->scroll(se);
+  double b1 = back();
+  for (int i = 0; i < 40; ++i) rig.app->scroll(se);
+  double b2 = back(), lim = h.ring.backLimit("keys", clk, 60);
+  check(b1 > 5 && b2 > b1 && std::fabs(b2 - lim) < 1e-6, "the wheel scrolls back through the kept notes, up to the oldest (" + std::to_string(b2) + " s)");
+  double msScroll = rig.shot("capture-window-scrolled");
+  rig.app->pointer({PointerEvent::Move, xAgo(30), y, 0, 1, 0});
+  rig.app->pointer({PointerEvent::Down, xAgo(30), y, 0, 2, 0});
+  rig.app->pointer({PointerEvent::Up, xAgo(30), y, 0, 2, 0});
+  check(back() == 0 && !keep->enabled(), "a double-click goes back to live and lets go of the choice");
+  // drag out: choose the 40 new notes, drag inside the choice onto Bass at beat 8 of the arrangement
+  double RR = h.ring.clockPeek("keys", clk);  // the lane's right edge (live)
+  auto xR = [&](double c) { return xAgo(RR - c); };
+  drag(xR(RR - 55), xR(RR - 0.5));
+  check(keep->enabled(), "a part with notes is chosen for the drag-out");
+  int chosen = (int)h.ring.betweenClock("keys", RR - 55, RR - 0.5).size();
+  ui::ArrangeScreen* A = rig.app->arrangement();
+  SkRect tr = A->timeline()->winRect();
+  auto& V = A->view();
+  SkPoint drop{tr.left() + (float)((8.05 - V.x0) * V.ppb), tr.top() + A->rowTop(1) - V.y0 + A->rowHeight(1) / 2};
+  size_t layersBefore = rig.win().layers().size();
+  rig.app->pointer({PointerEvent::Move, xR(RR - 20), y, 0, 1, 0});
+  rig.app->pointer({PointerEvent::Down, xR(RR - 20), y, 0, 1, 0});
+  rig.app->pointer({PointerEvent::Move, xR(RR - 20) + 20, y + 20, 0, 1, 0});
+  rig.app->pointer({PointerEvent::Move, drop.x(), drop.y(), 0, 1, 0});
+  bool ghost = rig.win().layers().size() == layersBefore + 1 && cw->alpha < 0.5f;
+  double msGhost = rig.shot("capture-drag-ghost");
+  check(ghost, "dragging the choice shows a ghost and fades the window");
+  int undoBefore = (int)S->store().undoSteps().size();
+  size_t bassBefore = S->tracks[1].clips.size();
+  rig.app->pointer({PointerEvent::Up, drop.x(), drop.y(), 0, 1, 0});
+  rig.settle();
+  bool placed = S->tracks[1].clips.size() == bassBefore + 1;
+  check(placed && std::fabs(S->tracks[1].clips.back().start - 8) < 1e-9 && (int)S->tracks[1].clips.back().notes.size() == chosen && chosen == 12,
+        "the drop places the 12 chosen notes on Bass at beat 8 (the track and snapped beat under the pointer)");
+  check((int)S->store().undoSteps().size() == undoBefore + 1 && S->undoLabel() == "Capture MIDI", "the drop is one undo step");
+  check(!rig.win().hasLayer(cw), "the window closes after the drop");
+  S->undo();
+  check(S->tracks[1].clips.size() == bassBefore, "one undo takes the dropped clip away");
+
   ui::View* hw = openCaptureHistory(rig.win(), h);
   double msHist = rig.shot("capture-history");
   rig.win().closeLayer(hw);
@@ -436,6 +548,7 @@ void windowChecks(const std::string& out) {
   rig.win().closeLayer(cmw);
   rig.settle();
   check(!h.onCmbChange, "closing the window lets go of the hub");
+  std::printf("ui ms per full frame: capture scrolled %.2f, drag ghost %.2f\n", msScroll, msGhost);
   std::printf("ui ms per full frame: capture %.2f, capture+selection %.2f, history %.2f, menu %.2f, chord match %.2f / %.2f, picker %.2f\n",
               msCap, msSel, msHist, msMenu, msCmb, msCmb2, msPick);
   h.noteOut = nullptr;
@@ -449,6 +562,7 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   auto t0 = std::chrono::steady_clock::now();
   captureChecks();
+  holdChecks();
   songChecks();
   chordChecks();
   windowChecks(out);

@@ -8,15 +8,44 @@ namespace fn::midiwin {
 
 double clampLength(double sec) { return std::clamp(sec, 30.0, 300.0); }
 
+double CaptureRing::clockPeek(const std::string& track, double now) const {
+  auto it = fClk.find(track);
+  return it == fClk.end() ? 0 : it->second.at(now, held(track) > 0, holdSec);
+}
+
+double CaptureRing::clock(const std::string& track, double now) {
+  PlayClock& c = fClk[track];
+  c.vt = c.at(now, held(track) > 0, holdSec);
+  c.lr = std::isnan(c.lr) ? now : std::max(c.lr, now);
+  return c.vt;
+}
+
+double CaptureRing::backLimit(const std::string& track, double now, double win) const {
+  for (auto& n : fNotes)
+    if (n.track == track) return std::max(0.0, clockPeek(track, now) - n.c0 - win * 0.9);
+  return 0;
+}
+
+std::vector<uint64_t> CaptureRing::betweenClock(const std::string& track, double a, double b) const {
+  if (a > b) std::swap(a, b);
+  std::vector<uint64_t> r;
+  for (auto& n : fNotes) if (n.track == track && n.c0 >= a && n.c0 <= b) r.push_back(n.id);
+  return r;
+}
+
 void CaptureRing::noteOn(const std::string& track, int p, float v, double t, double beat) {
   auto k = std::make_pair(track, p);
   if (fOpen.count(k)) noteOff(track, p, t, beat);  // a repeated press closes the one before
-  fOpen[k] = {t, beat, v};
+  double c = clock(track, t);  // advance with what was held before this press
+  fClk[track].le = t;
+  fOpen[k] = {t, beat, v, c};
 }
 
 void CaptureRing::noteOff(const std::string& track, int p, double t, double beat) {
   auto it = fOpen.find({track, p});
   if (it == fOpen.end()) return;
+  double c = clock(track, t);
+  fClk[track].le = t;
   PlayedNote n;
   n.id = fNext++;
   n.track = track;
@@ -26,23 +55,33 @@ void CaptureRing::noteOff(const std::string& track, int p, double t, double beat
   n.t1 = std::max(t, n.t0);
   n.b0 = it->second.b0;
   n.b1 = std::isnan(n.b0) ? NAN : beat;
+  n.c0 = it->second.c0;
+  n.c1 = std::max(c, n.c0);
   fOpen.erase(it);
   fNotes.push_back(n);
+  // the last perTrack notes of this track stay (no time limit); the oldest of the track goes
+  size_t mine = 0;
+  for (auto& q : fNotes) if (q.track == track) ++mine;
+  if (mine > perTrack) {
+    size_t drop = mine - perTrack;
+    fNotes.erase(std::remove_if(fNotes.begin(), fNotes.end(), [&](const PlayedNote& q) { return q.track == track && drop && drop--; }), fNotes.end());
+  }
   if (fNotes.size() > maxNotes) fNotes.erase(fNotes.begin(), fNotes.begin() + (fNotes.size() - maxNotes));
 }
 
 void CaptureRing::control(const std::string& track, const std::string& label, int cc, double value, double t) {
   // one entry per controller per 40 ms is enough for the picture and the takes (the web's 40 ms flush)
+  double c = clock(track, t);
+  fClk[track].le = t;
   for (auto it = fMoves.rbegin(); it != fMoves.rend() && t - it->t < 0.04; ++it)
     if (it->track == track && it->cc == cc && it->label == label) { it->value = value; return; }
-  fMoves.push_back({track, label, cc, t, value});
+  fMoves.push_back({track, label, cc, t, value, c});
   if (fMoves.size() > 4000) fMoves.erase(fMoves.begin(), fMoves.begin() + 1000);
 }
 
 void CaptureRing::prune(double now) {
   double keep = std::max(clampLength(set.lengthSec), set.lookBackMin * 60);
   double edge = now - keep;
-  fNotes.erase(std::remove_if(fNotes.begin(), fNotes.end(), [&](const PlayedNote& n) { return n.t1 < edge; }), fNotes.end());
   fMoves.erase(std::remove_if(fMoves.begin(), fMoves.end(), [&](const CtlMove& m) { return m.t < edge; }), fMoves.end());
 }
 
@@ -66,6 +105,8 @@ std::vector<PlayedNote> CaptureRing::openNotes(double now) const {
     n.v = o.second.v;
     n.t0 = o.second.t0;
     n.t1 = std::max(now, n.t0);
+    n.c0 = o.second.c0;
+    n.c1 = std::max(n.c0, clockPeek(n.track, now));
     r.push_back(n);
   }
   return r;
