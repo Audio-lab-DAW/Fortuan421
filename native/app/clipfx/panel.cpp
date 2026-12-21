@@ -437,11 +437,11 @@ class ClipPanel : public Win {
     });
     fWarpInfo = r->add<Label>("", 1, Label::Mut);
     p->add<Label>("Mode", 1, Label::Lab);
-    fWarpMode = choiceRow(p, {{"beats", "Beats"}, {"smooth", "Smooth"}, {"repitch", "Re-Pitch"}}, [this](const std::string& k) {
+    fWarpMode = choiceRow(p, {{"smooth", "Smooth"}, {"beats", "Beats"}, {"pitch", "Re-Pitch"}, {"cx", "Complex"}}, [this](const std::string& k) {
       Value w = clip().get("warp");
-      M().setClip(fId, {{"warp", fm::objWith(w.isObj() ? w : fm::emptyObj(), fm::key("mode"), Value::str(k))}}, "Warp mode");
+      M().setClip(fId, {{"warp", fm::objWith(w.isObj() ? w : fm::emptyObj(), fm::key("mode"), Value::str(k == "smooth" ? "" : k))}}, "Warp mode");
     });
-    p->add<Label>("Warp markers are moved on the clip in the arrangement. The render plays the clip on the song's beats.", 1, Label::Mut)->lines(2);
+    p->add<Label>("Warp markers are moved on the clip in the arrangement. Warp alone is rendered by the arrangement; with clip devices on, their render warps too.", 1, Label::Mut)->lines(2);
   }
 
   SliceSet slices() const { return parseClip(clip(), fFx.model().bpm()).sl; }
@@ -603,7 +603,7 @@ class ClipPanel : public Win {
     fInShape.set(shape(j.fic, j.fis));
     fOutShape.set(shape(j.foc, j.fos));
     fWarpBtn->setOn(j.warp.on);
-    fWarpMode.set(j.warp.mode == "pitch" ? "repitch" : j.warp.mode);
+    fWarpMode.set(j.warp.mode.empty() || j.warp.mode == "smooth" ? "smooth" : j.warp.mode == "repitch" ? "pitch" : j.warp.mode);
     fWarpInfo->setText(j.warp.on ? std::to_string(j.warp.pts.size()) + " warp markers" : "Off: the clip plays at its recorded speed");
     fSliceOn->setOn(j.sl.on);
     fBy.set(j.sl.by);

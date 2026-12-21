@@ -75,7 +75,7 @@ ClipJob parseClip(const Value& c, double bpm) {
   Value W = c.get("warp");
   if (W.isObj()) {
     j.warp.on = on(W.get("on"));
-    if (W.get("mode").isStr()) j.warp.mode = text(W.get("mode"));
+    j.warp.mode = W.get("mode").isStr() ? text(W.get("mode")) : "beats";
     Value P = W.get("pts");
     for (size_t i = 0; i < P.size(); ++i) j.warp.pts.push_back({num(P.at(i).get("s")), num(P.at(i).get("b"))});
     std::sort(j.warp.pts.begin(), j.warp.pts.end());

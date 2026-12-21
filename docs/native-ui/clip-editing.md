@@ -34,7 +34,8 @@ Behaviour taken from the web tasks CDV, CSL, CDX, CDS and the clip edit windows 
 ## What reaches playback
 421Thalamus plays audio clips from WAV files (scene `aclips`). A clip with active devices plays its render instead:
 `Song::playAs[clipId]` = the render file, and `Song::sceneJson` writes that file with `off` 0 (the render starts at the clip's
-offset). When a render lands, the arrangement reloads the engine's scene once. Gain and fades stay live in the engine; fade
+offset; it wins over the arrangement's own warp render `Song::warpWav` of stage 7b, which still plays a clip that has only
+warp on). When a render lands, the arrangement reloads the engine's scene once. Gain and fades stay live in the engine; fade
 curves and S-shapes now go to it too (`ki`/`ko`/`si`/`so`). Commit, Bounce and Consolidate write new WAV files and register them
 as new buffers (`Song::setWav`, plus a waveform); they play at once, but **are not saved into the .421 yet** (the song layer has no
 call to add audio to the file): saving keeps the clip pointing at the new buffer id, so reopening the file loses that audio.
@@ -47,7 +48,8 @@ redrawn): panel 6-8 ms, Slices tab 7-10 ms, Strip silence / Bounce windows 11-15
 - Gain line editing on the clip itself (it is drawn there; edited in the panel's picture). Even out phrases, Spread tab.
 - Clip FX through 421Thalamus' own devices (built-in offline set instead); effect panels have no live displays.
 - The waveform in the arrangement still shows the recording, not the render.
-- Warp markers are edited in the arrangement (stage 7); the panel switches warp and its mode. Slices: no x2/x4 MIDI notes in
+- Warp markers are edited in the arrangement (stage 7); the panel switches warp and its mode. Complex warp inside a device render
+  falls back to Smooth (the arrangement's own warp render does Complex). Slices: no x2/x4 MIDI notes in
   To drum pads; the Sampler target is not built.
 - Bounced / committed audio is not written into the .421 (see above).
 

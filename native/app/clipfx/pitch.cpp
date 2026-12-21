@@ -43,8 +43,8 @@ Buf warpRender(const Buf& src, const WarpSet& w, double spb) {
   for (auto& c : src.ch) chs.push_back(c.data());
   al::aj::Chs o;
   if (w.mode == "repitch" || w.mode == "pitch" || w.mode == "re-pitch") o = al::aj::repitch(chs, src.frames(), src.sr, pts);
-  else if (w.mode == "smooth" || w.mode == "tones" || w.mode == "texture") o = al::aj::smooth(chs, src.frames(), src.sr, pts, al::aj::WarpOpt{});
-  else o = al::aj::beats(chs, src.frames(), src.sr, pts, nullptr, al::aj::WarpOpt{});
+  else if (w.mode == "beats") o = al::aj::beats(chs, src.frames(), src.sr, pts, nullptr, al::aj::WarpOpt{});
+  else o = al::aj::smooth(chs, src.frames(), src.sr, pts, al::aj::WarpOpt{});  // "" / smooth; Complex (cx) falls back to Smooth here
   Buf b;
   b.sr = src.sr;
   b.ch = std::move(o);
