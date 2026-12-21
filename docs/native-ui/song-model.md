@@ -224,3 +224,11 @@ the journal (autosave) which reuses pieces and the history, and collaboration be
     exact and the 15-digit grid is over four ulps wide, so it is the shortest), else 16 digits (and its neighbours at a power of two), else 17;
     denormals search 1 to 17 digits. One to three `snprintf` + `strtod` per number.
   - Key and shape tables are never freed (process lifetime); an object with more than 32 keys indexes its keys while it is built.
+- T2 (`ops.h`, `store.h`, `hash.h`, `almodel fuzz|selftest`, test `native/model/tests/fuzz.h`):
+  - Operations, wire form and inverses as doc.h; `apply` copies the path, so every older root stays valid. `applyAll` is all or nothing by keeping the old root.
+  - A step is one `Tx`. Steps carry no step id (doc.h groups edits by id): `amend()` merges into the newest step instead, until `closeStep()`, an undo or a redo.
+  - Listeners (`Store::listen`) get cause, root before, root after and the operations after each commit, amend, undo, redo and load; T3 builds the change sets on them.
+  - Limits: 64 MB of operation values (doc.h's count) and an optional step count; the newest step always stays.
+  - Fuzz: random edits (generic paths plus track/clip/note/device-biased ones, moves as rm+ins, shared subtrees, new index-like keys), amends, aborts,
+    undo, redo; every operation mirrored into `al::doc::Document` through the wire text; hashes equal after every step, inverse operations
+    reach the root before, undo of everything gives back the loaded root node. A broken mirror (1 % of operations dropped) is caught at once.

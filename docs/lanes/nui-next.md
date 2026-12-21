@@ -41,4 +41,5 @@ Open after stage 0: Ilja to skim the switch list (toggle rows: keep or drop) and
 - Design + as-built notes: docs/native-ui/song-model.md (section 14). Code only in native/model/, lines at the end of native/CMakeLists.txt, steps in native-ci.yml (job linux, after aldoc).
 - Header-only `fortuan_model` (namespace `fm`), tool `almodel` (text, bench, fuzz, ...). doc.h and alengine untouched.
 - Text check: `node native/model/tests/text_test.js build/almodel` (1M numbers, key order, escapes, ref songs, big50.421 pieces, .audiolab JSON).
-- Status: T1 values+text; next T2 ops/store/history, T3 signals+views, T4 .421 file, T5 params+snapshot, T6 scene.
+- Edits check: `build/almodel selftest`, `build/almodel fuzz song.json... --runs 1000 --steps 20` (refs: gunzip tools/native-lab/ref/doc/*.json.gz).
+- Status: T1 values+text, T2 ops/store/history; next T3 signals+views, T4 .421 file, T5 params+snapshot, T6 scene.
