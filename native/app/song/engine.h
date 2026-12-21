@@ -39,6 +39,9 @@ class Engine {
   // task NBM: the engine's status as one JSON object (render time, callbacks, overloads, device); "" when it has none.
   // Takes the engine's locks: the benchmark asks at step edges only, never per frame.
   virtual std::string statusJson() { return ""; }
+  // stage 7b: a job line (the engine's 'ajob' command, e.g. a warp render); runs on the engine's job threads, this call
+  // waits for the answer (call it from a worker thread). "" = this engine runs no jobs.
+  virtual std::string runJob(const std::string& jobJson) { (void)jobJson; return ""; }
 };
 
 std::unique_ptr<Engine> makeSimEngine();
