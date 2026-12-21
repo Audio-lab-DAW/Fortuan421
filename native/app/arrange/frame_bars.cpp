@@ -91,6 +91,7 @@ std::string barsText(double beat) {
 
 SkColor kInkLcd = 0xffcfe6ff;
 
+}  // namespace
 // a chip of the Map's toggle rows (the page's .lfwb button: a small box with a tick and a caps label)
 class MapToggle : public View {
  public:
@@ -130,6 +131,7 @@ class MapToggle : public View {
   bool* fV;
   std::function<void()> fChanged;
 };
+namespace {
 
 // the song tab (the page's .ptab.on): the song's name, ✕ = a new song (the start screen)
 class SongTab : public View {
