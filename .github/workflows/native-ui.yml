@@ -1,0 +1,214 @@
+# Fortuan Native: the native C++ app with Skia (task NUI, stage 3 onwards). Builds native/app/ for Linux (headless checks,
+# PNGs), Windows x64 (Direct3D 12) and Mac (one universal app: Apple Silicon + Intel, Metal), runs each platform's checks,
+# and on main publishes the preview as the rolling pre-release 'fortuan-native-preview' (never a 'native-app-<run>' tag,
+# so the Electron app's updater never sees it).
+# A separate workflow from native-app.yml on purpose: a red preview build must never stop or mark the Electron app's
+# builds, and native/app/ is excluded from native-app.yml's and native-ci.yml's triggers and from shell_changed.js.
+# Mac machine: GitHub's hosted macos-15 (pull requests and by default). Started by hand with machine: own, it builds on
+# the Mac mini (same safety lock as native-app.yml: this repository and its owner only, never a pull request).
+name: Fortuan Native (C++ app preview)
+
+on:
+  pull_request:
+    paths:
+      - 'native/app/**'
+      - 'tools/native-app/**'
+      - '.github/workflows/native-ui.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'native/app/**'
+      - 'tools/native-app/**'
+      - '.github/workflows/native-ui.yml'
+  workflow_dispatch:
+    inputs:
+      machine:
+        description: 'Mac build machine: github (hosted macos-15) or own (the Mac mini)'
+        type: choice
+        options: [github, own]
+        default: github
+      publish:
+        description: 'Publish the preview pre-release (main only)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libfontconfig1-dev fonts-dejavu-core > /dev/null
+      - uses: actions/cache@v4
+        with:
+          path: ~/skia
+          key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
+      - name: Build
+        run: |
+          SK=$(tools/native-app/fetch_skia.sh linux-Release-x64 ~/skia)
+          cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK"
+          cmake --build build
+      - name: Headless checks (CPU raster, one surface, input script, idle = no frames)
+        run: |
+          build/fortuan_native_headless --out nui-out --frames 180 | tee out.txt
+          { echo "### Linux headless"; echo; echo '```'; cat nui-out/checks.txt; cat nui-out/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fortuan-native-linux-headless
+          path: nui-out/
+          retention-days: 14
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/skia
+          key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
+      - name: Build (clang-cl, like Skia)
+        run: |
+          set -o pipefail
+          SK=$(tools/native-app/fetch_skia.sh windows-Release-x64 ~/skia)
+          . tools/native-lab/win_cmake.sh
+          al_win_cmake native/app build cmake.txt -DSKIA_DIR="$(cygpath -m "$SK")" || exit 1
+          cmake --build build --config Release --parallel 4 > build.txt 2>&1 || { grep -E ' error |error:|LNK[0-9]+' build.txt | head -60; tail -30 build.txt; exit 1; }
+          ls -la build/Release
+      - name: Headless checks (CPU raster)
+        run: |
+          build/Release/fortuan_native_headless.exe --out nui-out/headless --frames 120
+          { echo "### Windows headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: GPU check (Direct3D 12 offscreen; WARP on this machine)
+        run: |
+          timeout 300 "build/Release/Fortuan Native.exe" --selftest nui-out/gpu || { echo "::error title=Windows GPU selftest::$(cat nui-out/gpu/summary.json 2>/dev/null)"; exit 1; }
+          { echo "### Windows GPU"; echo; echo '```'; cat nui-out/gpu/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Window check (opens the window for 4 s; informational)
+        continue-on-error: true
+        run: |
+          mkdir -p nui-out/window
+          timeout 60 "build/Release/Fortuan Native.exe" --selftest-window nui-out/window || true
+          W=$(cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"); echo "window: $W"
+          { echo "### Windows window"; echo; echo '```'; echo "$W"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Package
+        run: |
+          mkdir -p pkg/"Fortuan Native"
+          cp "build/Release/Fortuan Native.exe" build/Release/icudtl.dat pkg/"Fortuan Native"/
+          (cd pkg && 7z a -bd -tzip ../Fortuan-Native-windows-x64.zip "Fortuan Native" > /dev/null)
+          ls -la Fortuan-Native-windows-x64.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: fortuan-native-windows
+          path: Fortuan-Native-windows-x64.zip
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fortuan-native-windows-checks
+          path: |
+            nui-out/
+            build.txt
+          retention-days: 14
+
+  mac:
+    # SAFETY: the Mac mini only for this repository, its owner, never a pull request (as in native-app.yml)
+    if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own' || (github.repository_owner_id == '360039460' && github.repository_id == '1468147080')
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'own') && fromJSON('["self-hosted","macOS","ARM64"]') || 'macos-15' }}
+    timeout-minutes: 60
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Tools
+        run: |
+          for d in /opt/homebrew/bin /usr/local/bin; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
+          { echo "arch: $(uname -m)"; sw_vers; xcodebuild -version | head -1; cmake --version | head -1; } | tee machine.txt
+      - uses: actions/cache@v4
+        if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
+        with:
+          path: ~/skia
+          key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
+      - name: Build Apple Silicon and Intel, join them into one app
+        run: bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+      - name: Headless checks (CPU raster)
+        run: |
+          build-arm64/fortuan_native_headless --out nui-out/headless --frames 120
+          { echo "### Mac headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: GPU check (Metal offscreen, Apple Silicon slice)
+        run: |
+          B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
+          if ! "$B" --selftest nui-out/gpu; then
+            if grep -q 'no GPU context' nui-out/gpu/summary.json 2>/dev/null; then echo "::warning title=Mac GPU::this machine has no Metal device"; else echo "::error title=Mac GPU selftest::$(cat nui-out/gpu/summary.json 2>/dev/null)"; exit 1; fi
+          fi
+          { echo "### Mac GPU (arm64)"; echo; echo '```'; cat nui-out/gpu/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Intel slice under Rosetta (informational)
+        continue-on-error: true
+        run: |
+          B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
+          arch -x86_64 "$B" --selftest nui-out/gpu-x64 && { echo "### Mac GPU (x86_64 under Rosetta)"; echo; echo '```'; cat nui-out/gpu-x64/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || echo "no Rosetta here"
+      - name: Window check (opens the window for 4 s; informational)
+        continue-on-error: true
+        run: |
+          mkdir -p nui-out/window
+          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest-window "$PWD/nui-out/window" & P=$!; sleep 30; kill $P 2>/dev/null || true )
+          W=$(cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"); echo "window: $W"
+          { echo "### Mac window"; echo; echo '```'; echo "$W"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Package
+        run: |
+          ditto -c -k --keepParent "nui-out/Fortuan Native.app" Fortuan-Native-mac-universal.zip
+          ls -la Fortuan-Native-mac-universal.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: fortuan-native-mac
+          path: Fortuan-Native-mac-universal.zip
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fortuan-native-mac-checks
+          path: |
+            nui-out/headless
+            nui-out/gpu
+            nui-out/gpu-x64
+            nui-out/window
+            machine.txt
+          retention-days: 14
+
+  publish:
+    needs: [linux, windows, mac]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.publish)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          pattern: fortuan-native-{mac,windows}
+          merge-multiple: true
+          path: dist
+      - name: Update the rolling pre-release 'fortuan-native-preview'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -la dist
+          N="Fortuan Native preview (C++ app, build ${{ github.run_number }})"
+          B="Preview of the native C++ app (task NUI). Not the daily app: Fortuan 4-2-1 Alpha stays the one to use.
+          Mac: unzip, then right-click Fortuan Native.app > Open (it is not notarized). Windows: unzip, run Fortuan Native.exe (SmartScreen: More info > Run anyway).
+          Commit ${GITHUB_SHA::10}, run ${{ github.run_id }}."
+          gh release view fortuan-native-preview > /dev/null 2>&1 && gh release delete fortuan-native-preview --yes --cleanup-tag
+          gh release create fortuan-native-preview dist/*.zip --prerelease --title "$N" --notes "$B" --target "$GITHUB_SHA"
+          echo "Published: https://github.com/$GH_REPO/releases/tag/fortuan-native-preview" >> "$GITHUB_STEP_SUMMARY"

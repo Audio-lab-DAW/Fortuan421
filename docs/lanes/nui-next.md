@@ -19,6 +19,13 @@ Parity list (stage 0, PR see below):
 - Gotchas: top-level consts are not on window: read them with `AudioLab.run('expr')`. The Settings walk clicks every visible
   checkbox twice (on, off) to learn which UI key it flips. app.test proxy warnings in the headless run are harmless (routed).
 
+Stage 3 skeleton (native/app/, docs/native-ui/app-skeleton.md): Skia m144 prebuilt pinned in native/app/skia.lock
+(tools/native-app/fetch_skia.sh). Core = platform-free (core/), platform/{mac,win,headless}; contract in platform/platform.h.
+Build: `cmake -S native/app -B b -DSKIA_DIR=$(tools/native-app/fetch_skia.sh linux-Release-x64 ~/skia)`; `b/fortuan_native_headless --out o`.
+CI: .github/workflows/native-ui.yml (own workflow; native/app/ is excluded from native-app.yml/native-ci.yml/shell_changed.js);
+main publishes the rolling pre-release fortuan-native-preview. Linux skia: old std::string ABI + -fno-rtti (set in Skia.cmake).
+D3D: GrD3DTextureResourceInfo's constructor ADOPTS the resource: fill fields and .retain() instead.
+
 Stages: 0 parity (done) | 1 libthalamus | 2 C++ document + undo | 3 skeleton + Skia | 4 UI toolkit | 5 materials | 6 transport +
 arrangement plays (first milestone) | 7 arrangement editing | 8 Mixer | 9 devices + browser | 10 piano roll | 11 Clips/Live + loop dock
 | 12 controllers | 13 plug-ins | 14 app frame | 15 analysis + AI | 16 export + switch-over.
