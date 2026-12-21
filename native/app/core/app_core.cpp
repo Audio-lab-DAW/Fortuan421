@@ -286,6 +286,7 @@ AppCore::~AppCore() {
   fDevices->clearDrawers();
   // the plug-in windows and panels go before the engine they talk to
   for (ui::View* l : fUi.layers()) fUi.closeLayer(l);
+  fUi.freeClosedLayers();  // task NGP7: closed layers wait for the next frame; a plug-in panel among them must go before fPlug
   fPlug.reset();
 }
 

@@ -341,8 +341,11 @@ void installMoreCommands(AppCore& app) {
       p.run = [A] { A->setTool(ui::ArrangeScreen::Tool::Pointer); };
       ui::MenuItem s; s.label = "Scissors (cut clips)"; s.check = true; s.checked = A->tool == ui::ArrangeScreen::Tool::Scissors;
       s.run = [A] { A->setTool(ui::ArrangeScreen::Tool::Scissors); };
+      ui::MenuItem w; w.label = "Warp (drag an audio clip's hits)"; w.check = true; w.checked = A->tool == ui::ArrangeScreen::Tool::Warp;
+      w.run = [A] { A->setTool(ui::ArrangeScreen::Tool::Warp); };  // task NGP7
       items.push_back(p);
       items.push_back(s);
+      items.push_back(w);
       ui::openMenu(ap->ui(), items, {200, 60});
     });
   auto loopSel = S([](ui::ArrangeScreen* a, song::Song* s) {

@@ -41,4 +41,22 @@ int setNoteExpr(AppCore& app, const std::string& slide, double semis, const std:
 bool autoRange(AppCore& app, const std::string& shape);  // fadeIn fadeOut swell dip hold ramp over the loop / selected clips
 bool autoPiece(AppCore& app, const std::string& op);     // repeat stretch cut copy paste
 
+// ---- part B (listen.cpp, song_views.cpp, analysis.h)
+struct RollNote { double s, l, v; int p; };
+std::vector<RollNote> rollPlan(double len, int pitch);  // the build's snare roll: quarters to 32nds, louder toward the drop
+bool buildIt(AppCore& app);                              // the build designer's Build it (loop or the 8 bars before the playhead)
+// kick and bass in tune? (the same note, a fourth or a fifth); fixSemis = how far to tune the kick
+std::string kickBassVerdict(double kickHz, double bassHz, double* fixSemis);
+
+// ---- part C (files_c.cpp, dawproject.h)
+bool importDawprojectFile(AppCore& app, const std::string& path, std::string& err);  // opens it as a new song
+std::vector<std::pair<std::string, double>> oscDecode(const std::string& packet);      // address, first number (1 when none)
+bool oscApply(AppCore& app, const std::string& addr, double v);
+std::string hmacHex(const std::string& key, const std::string& msg);                   // HMAC-SHA256, lower-case hex
+std::string signingKey(const std::string& settingsDir);                                // this computer's key (made once)
+std::string signatureJson(const song::Song& s, const std::string& key);
+bool signatureOk(const song::Song& s, const std::string& sigJson, const std::string& key);
+int ensureZoneFiles(const song::Song& s);  // the zones' samples where 421Thalamus reads them
+bool addZone(AppCore& app, int track, const std::string& file, int lo, int hi, int root, std::string& err);
+
 }  // namespace fn::rest

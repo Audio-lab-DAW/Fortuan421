@@ -767,6 +767,21 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     fClipId = c.id;
     fB0 = beatAt(p.x());
+    // task NGP7: the warp tool: a press on an audio clip turns its warp on (markers on its hits) and drags the nearest marker
+    if (fS->tool == ArrangeScreen::Tool::Warp && !c.midi && !c.buf.empty()) {
+      const std::string cid = c.id;
+      if (!c.warpOn && S->setWarp(cid, true, nullptr, false)) fS->edited();
+      int ti, ci;
+      if (!S->findClip(cid, ti, ci) || S->tracks[ti].clips[ci].warp.empty()) { fG = G::None; return true; }
+      const song::Clip& w = S->tracks[ti].clips[ci];
+      const double cb = beatAt(p.x()) - w.start + w.off;
+      int best = 0;
+      for (int i = 1; i < (int)w.warp.size(); ++i) if (std::fabs(w.warp[i].b - cb) < std::fabs(w.warp[best].b - cb)) best = i;
+      fWarp0 = w.warp;
+      fDotIdx = best;
+      fG = G::Warp;
+      return true;
+    }
     if (h.zone == ArrHit::WarpMarker) {
       fWarp0 = c.warp;
       fDotIdx = h.marker;

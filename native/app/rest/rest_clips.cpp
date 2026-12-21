@@ -47,6 +47,9 @@ Sheet::Sheet(const std::string& title, float w) : ui::Box(ui::Box::Panel2, 8, tr
   note = add<ui::Label>("", 1, ui::Label::Mut);
   note->lines(3);
 }
+Sheet::~Sheet() {
+  for (auto it = sheets().begin(); it != sheets().end(); ++it) if (it->second == this) { sheets().erase(it); break; }
+}
 bool Sheet::key(const KeyEvent& e) {
   if (e.key == Key::Escape) { close(); return true; }
   return false;
@@ -148,9 +151,12 @@ bool bounceClipToAudio(AppCore& app, const std::string& clipId, int dstTrack, do
 
 // ---------------------------------------------------------------- engine polling while a bounce runs
 namespace {
+class Poller;
+Poller* gPoller = nullptr;
 class Poller : public ui::View {
  public:
   explicit Poller(AppCore& app) : fApp(app) { setHidden(true); }
+  ~Poller() override { if (gPoller == this) gPoller = nullptr; }
   int pending = 0;
   bool tick(double) override {
     if (pending <= 0 || !fApp.arrangement()) return false;
@@ -160,7 +166,6 @@ class Poller : public ui::View {
  private:
   AppCore& fApp;
 };
-Poller* gPoller = nullptr;
 }  // namespace
 void bouncePending(AppCore& app, int delta) {
   if (!gPoller || gPoller->window() != &app.ui()) gPoller = app.ui().root()->add<Poller>(app);
@@ -677,6 +682,11 @@ const std::vector<std::string>& ids() {
     "inst.rmat.render", "inst.latt.render", "inst.mlth.render", "inst.topo.render", "inst.acen.render", "inst.cortex.render",
     "export.groupStems", "clip.linkedDup", "clip.unique", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "note.chance", "note.expr",
     "auto.range", "auto.piece", "fx.fair", "fx.fairOff", "ses.record",
+    // part B
+    "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
+    "ni.energyArc", "ni.drawArc", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.harmonicRuler", "help.tour",
+    // part C
+    "file.exportDawproject", "file.importDawproject", "file.bundle", "share.sign", "osc.panel", "device.import", "smp.zones", "wz.tool",
   };
   return v;
 }
@@ -697,6 +707,8 @@ void install(AppCore& app) {
     R.add(std::move(d));
   };
   installA(app, C);
+  installB(app, C);
+  installC(app, C);
 }
 
 }  // namespace fn::rest
