@@ -17,6 +17,7 @@ add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp ac
   latt.cpp   # task LTC: Lattice (latt), the mass-spring grid
   mlth.cpp   # task MLT: Monolith (mlth), exciter into modal bands and a waveguide object
   topo.cpp   # task TPG: Topograph (topo), wave terrain + scanned synthesis
+  piano.cpp   # task PNO: Piano (pno), the modelled acoustic piano
   cortex.cpp   # task CX-E1: Cortex (cortex), the neural instrument
   synapse.cpp)   # task RV-E1: Synapse (snps), the RAVE-style neural device
 # ==== task CX-E1: Cortex's built-in models, compiled in from tools/cortex-lab/models/*.cortex (the files in the repository are
@@ -131,3 +132,8 @@ if(NOT MSVC)
   target_compile_options(sing_check PRIVATE -ffp-contract=off -fno-fast-math)
 endif()
 # ==== end task SNG3 ====
+# ==== task PNO: the Piano's renderer for listening and for tools/native-lab/pno_analyse.py (partials, decays, levels) ====
+add_executable(pno_render ${AL_NATIVE}/../tools/native-lab/pno_render.cpp $<TARGET_OBJECTS:al_instruments>)
+target_include_directories(pno_render PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_definitions(pno_render PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
+# ==== end task PNO ====
