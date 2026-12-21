@@ -232,3 +232,15 @@ the journal (autosave) which reuses pieces and the history, and collaboration be
   - Fuzz: random edits (generic paths plus track/clip/note/device-biased ones, moves as rm+ins, shared subtrees, new index-like keys), amends, aborts,
     undo, redo; every operation mirrored into `al::doc::Document` through the wire text; hashes equal after every step, inverse operations
     reach the root before, undo of everything gives back the loaded root node. A broken mirror (1 % of operations dropped) is caught at once.
+- T3 (`signals.h`, `schema.def`, `song.h`, `edits.h`, `almodel signals|edits|fields`, test `native/model/tests/signals_test.h`):
+  - `Signals` hangs on `Store::listen`: diff of the two roots where pointers differ, one `ChangeSet` per commit, subscribers `on(id)`, `onKind`, `onAny`, once each.
+  - Exact rule, as tested after every random edit, undo and redo: an object with an id is reported when its own text changed (nested objects with ids
+    replaced by their id), it was added or removed (objects inside it too), or it now sits under another owner or key (`Moved`; its two versions are compared).
+    A replaced value with the same text is not a change. Plain arrays (notes) give the first and last changed index.
+  - Index: id -> owner id + relative path (+ in a list), path found by walking up and scanning the owner's list for the id; updated from the
+    change set's added and removed objects only. Objects added inside an open `Tx` are found by a search (`edits::find`).
+  - Typed views: field descriptors `f::Track::vol` etc. and `View<Kind>::operator[]` instead of member functions (an X-macro list cannot
+    open one class per kind; a field of another kind does not compile). `ListView` iterates and finds by id.
+  - Named edits: tracks (add, remove, move, rename, vol, pan, group in/out via `t.grp`), clips (add, remove, move incl. to another track, resize),
+    notes (add, remove, set), devices (add, remove, move, on, setting), sections (add, remove, move/resize). Ids as the page's `rid()`.
+  - `almodel fields` over the three reference songs: every key named (after adding `envShow`). Page-saved songs come with T4.
