@@ -28,5 +28,15 @@ Heavy meter scene < 1 ms GPU on Apple Silicon) need the Mac preview (HUD, Cmd/Ct
 ## Not yet
 - Side-by-side pictures against the Electron page (Ilja 21 Dec: must work, need not match).
 - Thrown shadows are offset shapes; row holders/pinch of the page come with the arrangement (stage 6), where rows exist.
-- Meters drawn under an opaque sibling that is not a `Glass` would show through it (the pass draws after the tree); screens
-  that overlap meters use layers or glass.
+- Meter order (task NPF, 21 Dec): a view with `coversMeters` (an opaque panel over meters, e.g. the Mixer over the track
+  header meters) flushes the pass before it paints, a view with `paintsOverMeters` (fader caps, pan lines in its
+  `paintOver`) flushes its own children's meters before `paintOver`, and each layer flushes after itself. Cost: one
+  small extra draw per such view. A new view that draws over a meter must set one of the two flags.
+
+## Scrolling pictures (`HistoryView`, task NPF)
+Wave, stereo field and spectrogram history views. One column per engine meter line (`song::Meter::cols`: the engine keeps
+every line since the UI last looked, so none is lost when the UI polls at 30/s). Columns are drawn once each into a small
+ring surface (the view's own, made on first paint); every frame draws that image as one quad moved by a sub-pixel
+amount that follows the measured column rate, 1.5 columns behind the newest (jitter never shows a hole). Scroll redraws
+are capped by `HistoryView::fps` (60) and stop 0.6 s after the last column (idle = no frames). The spectrogram is a
+256-point FFT of the line's frames in 24 log bands. Used in the Mixer pan screen (Settings > Picture in the pan screen).

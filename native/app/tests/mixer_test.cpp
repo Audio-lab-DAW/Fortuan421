@@ -144,8 +144,23 @@ int main(int argc, char** argv) {
   app.key({true, false, Key::Space, 0});
   uint64_t quads0 = app.ui().materials().meters.totalQuads;
   recording = true;
-  for (int i = 0; i < 180; ++i) frame();
+  std::vector<double> histPos;  // task NPF: where the strip's scrolling wave is, every frame
+  for (int i = 0; i < 180; ++i) { frame(); histPos.push_back(s0->historyView()->position()); }
   recording = false;
+  {
+    ui::HistoryView* hv = s0->historyView();
+    check(!hv->hidden() && hv->kind() == ui::HistoryView::Wave, "the strips show the scrolling wave in the pan screen");
+    check(hv->pushed() >= 60, "every meter line becomes a column (" + std::to_string(hv->pushed()) + " in 3 s)");
+    check(hv->columnsDrawn > 0 && hv->columnsDrawn <= (int)hv->pushed() + 2, "each column is drawn into the ring once (" + std::to_string(hv->columnsDrawn) + ")");
+    int moved = 0, jumps = 0;
+    for (size_t i = 61; i < histPos.size(); ++i) {  // after the first second
+      double d = histPos[i] - histPos[i - 1];
+      if (d > 0.05) ++moved;
+      if (d > 2.5 || d < -0.01) ++jumps;
+    }
+    check(moved >= (int)(histPos.size() - 61) * 9 / 10, "the wave scrolls on every frame, not in steps (" + std::to_string(moved) + " of " + std::to_string(histPos.size() - 61) + ")");
+    check(jumps == 0, "no jumps or steps back in the scroll (" + std::to_string(jumps) + ")");
+  }
   check(A->playing(), "playing");
   check(s0->meterView()->shownLevel() > 0.1f, "strip meters move (" + std::to_string(s0->meterView()->shownLevel()) + ")");
   check(M->master()->meterView()->shownLevel() > 0.1f, "the Master meter moves");
@@ -282,11 +297,46 @@ int main(int argc, char** argv) {
   app.key({true, false, Key::Space, 0});
   for (int i = 0; i < 30; ++i) frame();
   shot("mixer-short");
+  {  // task NPF: the Master's fader cap sits on top of the levels inside its fader (the meter pass used to draw over it)
+    ui::MixerStrip* ms = M->master();
+    SkRect cap = ms->capRect();
+    SkRect w = ms->winRect();
+    SkBitmap bm;
+    bm.allocPixels(surf->imageInfo());
+    surf->readPixels(bm.pixmap(), 0, 0);
+    int green = 0, n = 0;
+    for (float yy = cap.top() + 1.5f; yy < cap.bottom() - 1; yy += 1)
+      for (float xx = cap.left() + 2; xx < cap.right() - 2; xx += 1) {
+        SkColor c = bm.getColor((int)(w.left() + xx), (int)(w.top() + yy));
+        ++n;
+        if ((int)SkColorGetG(c) > (int)SkColorGetR(c) + 50 && (int)SkColorGetG(c) > (int)SkColorGetB(c) + 30) ++green;
+      }
+    check(ms->meterView()->shownLevel() > 0.1f && n > 0 && green == 0, "the levels stay behind the Master's fader cap (" + std::to_string(green) + " green pixels of " + std::to_string(n) + ")");
+  }
   app.key({true, false, Key::Space, 0});
   settle(0.5);
   mw = M->winRect();
   drag(mw.centerX() + 100, mw.bottom() - 4, mw.centerX() + 100, mw.top() + 520, 10);
   check(M->panelHeight() > 480 && !M->master()->shortMaster(), "dragged tall again, the Master is a full strip");
+
+  // task NPF: the other scrolling pictures (stereo field, spectrogram) fill and scroll too
+  for (int k : {2, 3}) {
+    M->opts.pic = k;
+    M->optsChanged();
+    ui::HistoryView* hv = s0->historyView();
+    app.key({true, false, Key::Space, 0});
+    for (int i = 0; i < 60; ++i) frame();
+    check(!hv->hidden() && hv->kind() == (k == 2 ? ui::HistoryView::Field : ui::HistoryView::Spectrum) && hv->pushed() >= 20,
+          std::string("the ") + ui::HistoryView::kindName(hv->kind()) + " fills (" + std::to_string(hv->pushed()) + " columns)");
+    shot(k == 2 ? "mixer-field" : "mixer-spectrogram");
+    app.key({true, false, Key::Space, 0});
+    settle(1.0);
+  }
+  M->opts.pic = 0;
+  M->optsChanged();
+  check(!s0->scopeView()->hidden() && s0->historyView()->hidden(), "Stereo dots brings back the stereo picture");
+  M->opts.pic = 1;
+  M->optsChanged();
 
   // Level meters view and Compact
   M->opts.meters = true;

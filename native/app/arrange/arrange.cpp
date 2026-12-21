@@ -641,7 +641,9 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   }
   if (fS->timelineOver) fS->timelineOver(c, bounds(), fS->fV.x0, fS->fV.ppb);
   float px = xOf(fS->fBeat);
-  fPlayX = px;
+  // task NPF: a paint that covers only part of the view (a meter or scrolling picture above it) draws the playhead where
+  // the window last placed it; taking the new place here would make playheadTo skip the redraw of the rest of the line
+  if (c->getLocalClipBounds().contains(bounds()) || fPlayX < -2) fPlayX = px; else px = fPlayX;
   if (px < -2 || px > bounds().width() + 2) return;
   c->drawRect(SkRect::MakeXYWH(std::round(px) - 0.75f, 0, 1.5f, bounds().height()), fillP(x.th.ink));
   // the live value line: each parameter lane's value where the playhead is
@@ -691,7 +693,11 @@ void ArrHeaders::metersChanged(const std::vector<song::Meter>& old) {
   const auto& now = fS->fMeters;
   if (fMeters.size() != now.size()) placeMeters();
   auto k = [](float v) { float db = v > 1e-5f ? 20 * std::log10(v) : -90; return std::clamp((db + 54) / 54, 0.f, 1.f); };
+  // task NPF: meters the open Mixer covers are not touched (they would only redraw the Mixer over them)
+  const bool mixerUp = fS->fMixer && !fS->fMixer->hidden();
+  const SkRect mr = mixerUp ? fS->fMixer->winRect() : SkRect::MakeEmpty();
   for (size_t i = 0; i < now.size() && i < fMeters.size(); ++i) {
+    if (mixerUp && mr.contains(fMeters[i]->winRect())) continue;
     song::Meter o = i < old.size() ? old[i] : song::Meter{};
     if (std::fabs(o.l - now[i].l) > 1e-4f || std::fabs(o.r - now[i].r) > 1e-4f) fMeters[i]->setLevel(k(now[i].l), k(now[i].r));
   }
@@ -768,7 +774,9 @@ void ArrRuler::paintOver(SkCanvas* c, const Ctx& x) {
   c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   if (!fS->fSong) return;
   float px = float((fS->fBeat - fS->fV.x0) * fS->fV.ppb);
-  fPlayX = px;
+  // task NPF (as the timeline): a paint that covers only part of the view (a meter or scrolling picture above it) draws the playhead where
+  // the window last placed it; taking the new place here would make playheadTo skip the redraw of the rest of the line
+  if (c->getLocalClipBounds().contains(bounds()) || fPlayX < -2) fPlayX = px; else px = fPlayX;
   SkPath tri;
   tri.moveTo(px - 5, 24);
   tri.lineTo(px + 5, 24);
@@ -838,7 +846,9 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
   SkPaint st = lineP(withAlpha(th.ink, 0.55f));
   c->drawRect(vr.makeInset(0.5f, 0.5f), st);
   float px = xOf(fS->fBeat);
-  fPlayX = px;
+  // task NPF (as the timeline): a paint that covers only part of the view (a meter or scrolling picture above it) draws the playhead where
+  // the window last placed it; taking the new place here would make playheadTo skip the redraw of the rest of the line
+  if (c->getLocalClipBounds().contains(bounds()) || fPlayX < -2) fPlayX = px; else px = fPlayX;
   c->drawRect(SkRect::MakeXYWH(px - 0.5f, 0, 1, b.height()), fillP(th.ink));
 }
 

@@ -340,6 +340,8 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fHidden) return;
   SkRect r = v->fFrame;
   if (!SkRect::Intersects(r.makeOutset(v->outset, v->outset), clip)) return;
+  // task NPF: meters under an opaque view are drawn now, so the view covers them instead of the pass drawing them on top
+  if (fMat && v->coversMeters && fMat->meters.pending()) fMat->meters.flush(c, fTheme);
   c->save();
   c->translate(r.x(), r.y());
   if (v->alpha < 1) {
@@ -347,6 +349,7 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
     SkRect lb = v->bounds().makeOutset(v->outset, v->outset);
     c->saveLayerAlphaf(&lb, v->alpha);
   }
+  const size_t metersBefore = fMat ? fMat->meters.pending() : 0;
   v->paint(c, x);
   ++fStats.viewsPainted;
   if (!v->fKids.empty()) {
@@ -362,6 +365,8 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
       for (auto& k : v->fKids) paintTree(k.get(), c, x, cl);
     c->restore();
   }
+  // a fader cap or pan line over its own meters: draw those meters first (one small draw for this view)
+  if (fMat && v->paintsOverMeters && fMat->meters.pending() > metersBefore) fMat->meters.flush(c, fTheme);
   v->paintOver(c, x);
   if (v->alpha < 1) c->restore();
   c->restore();
@@ -451,6 +456,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
           c->restore();
         }
         paintTree(l.v.get(), c, x, r);
+        if (fMat) fMat->meters.flush(c, fTheme);  // meters of a floating window or dialog: inside it, under the next layer
       }
       c->restore();
     }

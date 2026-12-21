@@ -134,22 +134,36 @@ class ThalEngine : public Engine {
   }
   double bpm() const override { return fBpm; }
   bool meters(std::vector<std::pair<std::string, Meter>>& out) override {
-    std::lock_guard<std::mutex> g(fM);
-    if (!fNew) return false;
-    fNew = false;
-    out.clear();
-    for (size_t i = 0; i < fIds.size() && 5 * i + 4 < fT.size(); ++i) {
-      Meter m;
-      m.l = fT[5 * i];
-      m.r = fT[5 * i + 1];
-      m.corr = fT[5 * i + 4];
-      auto sc = fScope.find((int)i);
-      if (sc != fScope.end()) m.scope = sc->second;
-      out.push_back({fIds[i], std::move(m)});
+    std::deque<Line> q;
+    std::vector<std::string> ids;
+    {
+      std::lock_guard<std::mutex> g(fM);
+      if (fLines.empty()) return false;
+      q.swap(fLines);
+      ids = fIds;
     }
-    if (fM5.size() >= 5) {
-      Meter m; m.l = fM5[0]; m.r = fM5[1]; m.corr = fM5[4];
-      if (fM5.size() >= 9) { m.tp = std::max(fM5[5], fM5[6]); m.lufsM = fM5[7]; m.lufsS = fM5[8]; }
+    out.clear();
+    const Line& z = q.back();
+    for (size_t i = 0; i < ids.size() && 5 * i + 4 < z.t.size(); ++i) {
+      Meter m;
+      m.corr = z.t[5 * i + 4];
+      for (Line& ln : q) {
+        if (5 * i + 1 >= ln.t.size()) continue;
+        Meter::Col c{ln.t[5 * i], ln.t[5 * i + 1], {}};
+        auto sc = ln.scope.find((int)i);
+        if (sc != ln.scope.end()) c.scope = std::move(sc->second);
+        m.l = std::max(m.l, c.l);
+        m.r = std::max(m.r, c.r);
+        m.cols.push_back(std::move(c));
+      }
+      if (!m.cols.empty()) m.scope = m.cols.back().scope;
+      out.push_back({ids[i], std::move(m)});
+    }
+    if (z.m5.size() >= 5) {
+      Meter m; m.corr = z.m5[4];
+      for (const Line& ln : q)
+        if (ln.m5.size() >= 2) { m.l = std::max(m.l, ln.m5[0]); m.r = std::max(m.r, ln.m5[1]); m.cols.push_back({ln.m5[0], ln.m5[1], {}}); }
+      if (z.m5.size() >= 9) { m.tp = std::max(z.m5[5], z.m5[6]); m.lufsM = z.m5[7]; m.lufsS = z.m5[8]; }
       out.push_back({"@master", m});
     }
     return true;
@@ -347,11 +361,9 @@ class ThalEngine : public Engine {
       if (s < l.size() && l[s] == ',') ++s;
     }
     std::lock_guard<std::mutex> g(fM);
-    fT.swap(t);
-    fM5.swap(mv);
-    fScope.swap(sc);
-    if (k != std::string::npos) fIds.swap(ids);
-    fNew = true;
+    if (k != std::string::npos && ids != fIds) { fIds.swap(ids); fLines.clear(); }  // new track list: older lines index the old one
+    fLines.push_back({std::move(t), std::move(mv), std::move(sc)});
+    while (fLines.size() > 32) fLines.pop_front();  // the UI has not looked for half a second: keep the newest
   }
   static std::vector<float> numbers(const std::string& l, const char* key) {
     std::vector<float> o;
@@ -397,11 +409,10 @@ class ThalEngine : public Engine {
   std::condition_variable fJobCv;
   std::unordered_map<std::string, std::string> fJobs;
   std::atomic<int> fJobN{0};
-  std::vector<float> fT, fM5;
-  std::unordered_map<int, std::vector<int8_t>> fScope;
+  struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; };
+  std::deque<Line> fLines;  // meter lines since the UI last looked (task NPF: every one becomes a scrolling column)
   uint64_t fSeq = 0;
   std::vector<std::string> fIds;
-  bool fNew = false;
   long long fLastHeard = -1;
   double fAt = 0, fBpm = 120, fStopBeat = 0;
 };

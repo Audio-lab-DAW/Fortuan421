@@ -12,6 +12,7 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkPixmap.h"
 #include "include/core/SkShader.h"
+#include "include/core/SkSurface.h"
 #include "include/core/SkVertices.h"
 #include "include/effects/SkGradientShader.h"
 #include "include/effects/SkImageFilters.h"
@@ -458,6 +459,227 @@ void MeterPass::flush(SkCanvas* c, const Theme& th) {
   c->restore();
   ++draws;
   totalQuads += quads;
+}
+
+// ================================================================================================== history (task NPF)
+
+double HistoryView::fps = 60;
+
+const char* HistoryView::kindName(Kind k) { return k == Wave ? "Wave" : k == Field ? "Stereo field" : "Spectrogram"; }
+
+HistoryView::HistoryView(Kind k, float w, float h) : fKind(k) {
+  width(w).height(h);
+  outset = 0;
+}
+
+void HistoryView::setKind(Kind k) {
+  if (k == fKind) return;
+  fKind = k;
+  clear();
+}
+
+void HistoryView::clear() {
+  fRing.clear();
+  fCount = fDrawn = 0;
+  fPos = 0;
+  fSurf.reset();
+  invalidate();
+}
+
+namespace {
+// meters' dB scale: -54 dB .. 0 dB -> 0..1
+float histLevel(float v) {
+  float db = v > 1e-5f ? 20 * std::log10(v) : -90;
+  return std::clamp((db + 54) / 54, 0.f, 1.f);
+}
+// in-place radix-2 FFT of n (power of two) complex values
+void histFft(std::vector<float>& re, std::vector<float>& im) {
+  const size_t n = re.size();
+  for (size_t i = 1, j = 0; i < n; ++i) {
+    size_t bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
+  }
+  for (size_t len = 2; len <= n; len <<= 1) {
+    const double a = -2 * M_PI / (double)len;
+    const float wr = (float)std::cos(a), wi = (float)std::sin(a);
+    for (size_t i = 0; i < n; i += len) {
+      float cr = 1, ci = 0;
+      for (size_t k = 0; k < len / 2; ++k) {
+        size_t u = i + k, v = i + k + len / 2;
+        float tr = re[v] * cr - im[v] * ci, ti = re[v] * ci + im[v] * cr;
+        re[v] = re[u] - tr; im[v] = im[u] - ti;
+        re[u] += tr; im[u] += ti;
+        float nr = cr * wr - ci * wi;
+        ci = cr * wi + ci * wr;
+        cr = nr;
+      }
+    }
+  }
+}
+}  // namespace
+
+void HistoryView::push(float l, float r, const std::vector<int8_t>& sc) {
+  Col col{};
+  const float pk = std::max(l, r);
+  const size_t frames = sc.size() / 2;
+  if (fKind == Wave) {
+    col.a = histLevel(l);
+    col.b = histLevel(r);
+  } else if (fKind == Field) {
+    // where the sound sits (balance -1 left .. +1 right) and how wide it is (0 mono .. 1 opposite phase)
+    double sl = 0, sr = 0, sm = 0, ss = 0;
+    for (size_t f = 0; f < frames; ++f) {
+      double L = sc[2 * f] / 127.0, R = sc[2 * f + 1] / 127.0;
+      sl += L * L; sr += R * R; sm += (L + R) * (L + R); ss += (L - R) * (L - R);
+    }
+    if (frames) {
+      col.a = float((sr - sl) / (sl + sr + 1e-9));
+      col.b = float(std::sqrt(ss / (sm + ss + 1e-9)));
+    } else {
+      col.a = (r - l) / (r + l + 1e-6f);
+      col.b = 0.3f;
+    }
+    col.c = histLevel(pk);
+  } else {
+    // spectrogram: one Hann window of the line's last frames (mono), 24 bands spaced like the ear hears them
+    const size_t n = frames >= 256 ? 256 : frames >= 128 ? 128 : 0;
+    for (float& b : col.band) b = 0;
+    if (n) {
+      std::vector<float> re(n), im(n, 0.f);
+      const size_t f0 = frames - n;
+      for (size_t i = 0; i < n; ++i) {
+        float w = 0.5f - 0.5f * (float)std::cos(2 * M_PI * (double)i / (double)(n - 1));
+        re[i] = w * (sc[2 * (f0 + i)] + sc[2 * (f0 + i) + 1]) / 254.f;
+      }
+      histFft(re, im);
+      const float norm = 4.f / (float)n * pk;  // the frames are scaled to their own peak: back to the real level
+      for (int b = 0; b < kBands; ++b) {
+        size_t lo = (size_t)std::lround(std::pow(n / 2.0, (double)b / kBands)), hi = (size_t)std::lround(std::pow(n / 2.0, (double)(b + 1) / kBands));
+        lo = std::max<size_t>(1, lo);
+        hi = std::max(lo + 1, std::min(hi, n / 2));
+        float m = 0;
+        for (size_t k = lo; k < hi; ++k) m = std::max(m, std::sqrt(re[k] * re[k] + im[k] * im[k]));
+        float db = m * norm > 1e-6f ? 20 * std::log10(m * norm) : -120;
+        col.band[b] = std::clamp((db + 72) / 72, 0.f, 1.f);
+      }
+    }
+  }
+  const size_t N = std::max<size_t>(8, (size_t)std::ceil(bounds().width()) + 4);
+  if (fRing.size() != N) { fRing.assign(N, Col{}); fCount = fDrawn = 0; fPos = 0; fSurf.reset(); }
+  fRing[fCount % N] = col;
+  ++fCount;
+  const double t = window() ? now() : 0;
+  if (fRateT0 < 0) { fRateT0 = t; fRateN0 = fCount; }
+  else if (t - fRateT0 >= 0.5) {  // the column rate the scroll follows (the engine's meter lines a second)
+    double inst = double(fCount - fRateN0) / (t - fRateT0);
+    if (t - fRateT0 < 2) fRate = std::clamp(0.7 * fRate + 0.3 * inst, 5.0, 240.0);
+    fRateT0 = t;
+    fRateN0 = fCount;
+  }
+  fLastPush = t;
+  if (fCount == 1) fPos = 1;
+  if (!fTicking && window()) { fTicking = true; fLastTick = t; animate(); }
+}
+
+bool HistoryView::tick(double t) {
+  // the scroll moves only on the frames that redraw it (at most `fps` a second), so a partial frame equals a full one
+  if (t - fLastPush <= 0.6 && t - fLastInval < 1.0 / fps - 0.002) return true;
+  const double dt = fLastTick < 0 ? 0 : std::clamp(t - fLastTick, 0.0, 0.1);
+  fLastTick = t;
+  const double newest = (double)fCount, target = newest - 1.5;  // 1.5 columns behind: jitter never shows a hole
+  if (t - fLastPush > 0.6) {  // nothing new (stopped): settle on the newest column and stop asking for frames
+    fPos = newest;
+    fTicking = false;
+    invalidate();
+    return false;
+  }
+  fPos += fRate * dt;
+  fPos += (target - fPos) * std::min(1.0, dt * 3);
+  if (target - fPos > 6) fPos = target;
+  fPos = std::min(fPos, newest);
+  fLastInval = t;
+  invalidate();
+  return true;
+}
+
+void HistoryView::drawCol(SkCanvas* rc, const Col& col, float x0, float w, float h, const Theme& th) const {
+  SkPaint p;
+  p.setAntiAlias(false);
+  if (fKind == Wave) {
+    const float mid = std::round(h / 2);
+    p.setColor(0xff2fd06a);
+    if (col.a > 0) rc->drawRect(SkRect::MakeLTRB(x0, mid - col.a * (mid - 1), x0 + w, mid), p);
+    p.setColor(0xff1fa35a);
+    if (col.b > 0) rc->drawRect(SkRect::MakeLTRB(x0, mid, x0 + w, mid + col.b * (h - mid - 1)), p);
+  } else if (fKind == Field) {
+    if (col.c <= 0) return;
+    const float cy = h / 2 + col.a * h * 0.45f, half = (0.05f + col.b * 0.9f) * h / 2;
+    p.setColor(withAlpha(th.accent, 0.25f + 0.75f * col.c));
+    rc->drawRect(SkRect::MakeLTRB(x0, std::max(0.f, cy - half), x0 + w, std::min(h, cy + half)), p);
+    p.setColor(withAlpha(th.ink, 0.35f + 0.65f * col.c));
+    rc->drawRect(SkRect::MakeLTRB(x0, cy - 0.5f, x0 + w, cy + 0.5f), p);
+  } else {
+    const float bh = h / kBands;
+    for (int b = 0; b < kBands; ++b) {
+      float v = col.band[b];
+      if (v <= 0.02f) continue;
+      // dark blue -> accent -> yellow -> white
+      SkColor c = v < 0.5f ? mix(th.accent, 0xff102a5a, v * 2) : v < 0.85f ? mix(0xfff2c94c, th.accent, (v - 0.5f) / 0.35f)
+                                                                         : mix(0xffffffff, 0xfff2c94c, (v - 0.85f) / 0.15f);
+      p.setColor(c);
+      float y1 = h - b * bh, y0 = h - (b + 1) * bh;
+      rc->drawRect(SkRect::MakeLTRB(x0, std::floor(y0), x0 + w, std::ceil(y1)), p);
+    }
+  }
+}
+
+void HistoryView::paint(SkCanvas* c, const Ctx& x) {
+  const SkRect b = bounds();
+  const Theme& th = x.th;
+  const SkColor bg = mix(th.display, SK_ColorBLACK, 0.6f);
+  c->drawRect(b, solid(bg));
+  ++frames;
+  if (fRing.empty()) {
+    SkPaint ax = solid(withAlpha(th.line, 0.5f));
+    c->drawLine(b.left() + 2, b.centerY(), b.right() - 2, b.centerY(), ax);
+    return;
+  }
+  const size_t N = fRing.size();
+  const float k = std::max(0.25f, c->getLocalToDeviceAs3x3().getScaleX());
+  const int pxW = (int)std::ceil(N * k), pxH = std::max(1, (int)std::ceil(b.height() * k));
+  if (!fSurf || fScale != k || fBg != bg || fSurf->height() != pxH || fSurf->width() != pxW) {
+    SkImageInfo ii = SkImageInfo::MakeN32Premul(pxW, pxH);
+    fSurf = c->makeSurface(ii);
+    if (!fSurf) fSurf = SkSurfaces::Raster(ii);
+    if (!fSurf) return;
+    fSurf->getCanvas()->clear(bg);
+    fScale = k;
+    fBg = bg;
+    fDrawn = fCount > N ? fCount - N : 0;
+  }
+  if (fDrawn + N < fCount) fDrawn = fCount - N;
+  SkCanvas* rc = fSurf->getCanvas();
+  SkPaint clr = solid(bg);
+  clr.setBlendMode(SkBlendMode::kSrc);
+  for (; fDrawn < fCount; ++fDrawn) {  // only the new columns are drawn
+    size_t s = fDrawn % N;
+    float x0 = std::round(s * k), x1 = std::round((s + 1) * k);
+    rc->drawRect(SkRect::MakeLTRB(x0, 0, x1, (float)pxH), clr);
+    drawCol(rc, fRing[s], x0, x1 - x0, (float)pxH, th);
+    ++columnsDrawn;
+  }
+  sk_sp<SkImage> img = fSurf->makeImageSnapshot();
+  const double blk = std::floor(fPos / (double)N) * (double)N;
+  const float x0 = b.right() - float(fPos - blk);
+  c->save();
+  c->clipRect(b);
+  const SkSamplingOptions smp(SkFilterMode::kLinear);
+  const SkRect src = SkRect::MakeWH((float)pxW, (float)pxH);
+  c->drawImageRect(img, src, SkRect::MakeXYWH(x0, b.top(), (float)N, b.height()), smp, nullptr, SkCanvas::kStrict_SrcRectConstraint);
+  if (x0 > b.left()) c->drawImageRect(img, src, SkRect::MakeXYWH(x0 - (float)N, b.top(), (float)N, b.height()), smp, nullptr, SkCanvas::kStrict_SrcRectConstraint);
+  c->restore();
 }
 
 // ================================================================================================== per window
