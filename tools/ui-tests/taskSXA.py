@@ -50,7 +50,7 @@ CARD = r"""()=>{const el=document.querySelector('#setNav .navAtom'),a=el&&el.que
 const c=el.getBoundingClientRect(),p=a.getBoundingClientRect(),b=el.querySelector('b.fbWm'),bt=b?b.getBoundingClientRect().top:c.bottom,v=String(el.dataset.sxa);
 const bx=v==='2'?H.BOX.head:H.BOX.whole,box=[p.left+bx[0]*p.width,p.top+bx[1]*p.height,p.left+(bx[0]+bx[2])*p.width,p.top+(bx[1]+bx[3])*p.height];
 const cv=el.querySelector('canvas.fbmC'),bg=getComputedStyle(a).backgroundImage||'';const r=x=>Math.round(x*10)/10;
-return{v,card:[c.left,c.top,c.right,c.bottom].map(r),box:box.map(r),nameTop:r(bt),on:el.classList.contains('sxaOn'),img:bg.startsWith('url("data:image/'),
+return{v,card:[c.left,c.top,c.right,c.bottom].map(r),box:box.map(r),nameTop:r(bt),on:el.classList.contains('sxaOn'),img:/^url\("(data:image\/|blob:)/.test(bg),
  planets:cv?getComputedStyle(cv).display:'none',pic:[p.left,p.top,p.right,p.bottom].map(r)}}"""
 
 
