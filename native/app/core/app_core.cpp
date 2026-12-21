@@ -488,6 +488,12 @@ void AppCore::key(const KeyEvent& e) {
         command(it.cmd);
         return;
       }
+  // the toolkit test screens: not in the menus (Ilja 21 Dec), keys kept for the gallery/web checks
+  const bool sh = e.mods & kShift;
+  if (e.key == Key::Num1 && !sh) { command(Command::ShowGallery); return; }
+  if (e.key == Key::Num2 && !sh) { command(Command::ShowShapes); return; }
+  if (e.key == Key::Plus && sh) { command(Command::MoreShapes); return; }
+  if (e.key == Key::Minus && sh) { command(Command::FewerShapes); return; }
   if (e.key == Key::Q) command(Command::Quit);
 }
 
