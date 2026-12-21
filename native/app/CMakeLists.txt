@@ -77,7 +77,7 @@ endforeach()
 foreach(k C D)  # stage 15: the axolotl chat picture (the page's baked crops: C water line on open, D peek once it talks)
   list(APPEND _embed "ai/axolotl-${k}.webp" "${CMAKE_CURRENT_SOURCE_DIR}/ai/axolotl/${k}.webp")
 endforeach()
-list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/update-notes.txt")  # task NGP: What is new
+list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 # task SPN: Ilja's splash and About pictures (text painted out by tools/edits/spn; the title is drawn live)
 list(APPEND _embed "art/splash.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/splash.jpg" "art/about.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/about.jpg")
@@ -156,18 +156,10 @@ else()
   target_sources(fn_core PRIVATE ctl/midi_none.cpp)
 endif()
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
-# task SPN: the version Fortuan shows (splash, About, Settings card): -DFN_DAW_VERSION=..., else desktop/app-version-dev.json's
-# "version" while the page still exists, else native/app/VERSION
-set(FN_DAW_VERSION "" CACHE STRING "the version the app shows (empty = from desktop/app-version-dev.json or native/app/VERSION)")
+# task SPN: the version Fortuan shows (splash, About, Settings card): -DFN_DAW_VERSION=..., else native/app/VERSION
+# (task NUI16: the web app's desktop/app-version-dev.json is gone; VERSION carries its last number on)
+set(FN_DAW_VERSION "" CACHE STRING "the version the app shows (empty = native/app/VERSION)")
 set(_dawv "${FN_DAW_VERSION}")
-if(NOT _dawv AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/app-version-dev.json")
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/app-version-dev.json")
-  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/app-version-dev.json" _dj)
-  string(JSON _dawv ERROR_VARIABLE _de GET "${_dj}" version)
-  if(_de)
-    set(_dawv "")
-  endif()
-endif()
 if(NOT _dawv AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
   file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" _dawv LIMIT_COUNT 1)
