@@ -39,9 +39,11 @@ function sxaCard(){const el=document.querySelector('#setNav .navAtom');if(!el)re
  +'left:calc(50cqw - 2.3324*var(--cx)*var(--ih));top:min(0px,calc(var(--m) + (var(--A) - var(--bh)*var(--ih)) / 2 - var(--by)*var(--ih)));'
  +'}'
  /* the picture's own edges never show: it fades into the card's colour at its sides and bottom (#030608 under the 1.6 brightness = the card's #05090c); no mask, a plain gradient on a still picture */
- +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA::after,#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA::after{content:"";position:absolute;inset:-1px;background:linear-gradient(90deg,#04080b 0%,rgba(4,8,11,0) 22%,rgba(4,8,11,0) 78%,#04080b 100%),linear-gradient(0deg,#04080b 0%,rgba(4,8,11,0) 34%)}'
+ +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA::after,#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA::after{content:"";position:absolute;inset:-1px;background:linear-gradient(90deg,#04080b 0%,rgba(4,8,11,0) 22%,rgba(4,8,11,0) 78%,#04080b 100%),linear-gradient(0deg,#04080b 0%,rgba(4,8,11,0) 34%),linear-gradient(180deg,#04080b 0%,rgba(4,8,11,0) 18%)}'
  /* task SXA 2 (Ilja, 16 Dec 01:14): look 1 about 15 % bigger: 4 px above the gills, and --tb keeps 14 px of open water between the feet and the name (the name block sits 81 px above the card's bottom) */
  +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA{'+box(SXA.BOX.whole,40)+'}'
+ /* task SPX 2 (Ilja, 21 Dec 2026): the axolotl sits down, close to the name: its box ends right at --tb (14 px of open water above "Fortuan"), same size as before */
+ +'#setNav .navAtom.sxaOn[data-sxa="1"] .sxaA{top:calc(100cqh - var(--tb) - (var(--by) + var(--bh))*var(--ih))}'
  +'#setNav .navAtom.sxaOn[data-sxa="2"] .sxaA{'+box(SXA.BOX.head,10)+'--tb:100px}'
  /* 3: big, the head near the top, the body runs off the bottom edge (intended) */
  +'#setNav .navAtom.sxaOn[data-sxa="3"] .sxaA{--ih:max(calc(100cqh * 1.75),calc(100cqw * .9));height:var(--ih);left:calc(50cqw - 2.3324*.305*var(--ih));top:calc(8px - .102*var(--ih))}'

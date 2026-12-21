@@ -59,7 +59,7 @@ SX = [
     ('calc((100cqw - 2*var(--mx)) / (1.6*var(--bw)))', 'calc((100cqw - 2*var(--mx)) / (%.4f*var(--bw)))' % R),
     ('left:calc(50cqw - 1.6*var(--cx)*var(--ih))', 'left:calc(50cqw - %.4f*var(--cx)*var(--ih))' % R),
     ('background:linear-gradient(90deg,#030608 0%,rgba(3,6,8,0) 22%,rgba(3,6,8,0) 78%,#030608 100%),linear-gradient(0deg,#030608 0%,rgba(3,6,8,0) 34%)}',
-     'background:linear-gradient(90deg,#04080b 0%,rgba(4,8,11,0) 22%,rgba(4,8,11,0) 78%,#04080b 100%),linear-gradient(0deg,#04080b 0%,rgba(4,8,11,0) 34%)}'),
+     'background:linear-gradient(90deg,#04080b 0%,rgba(4,8,11,0) 22%,rgba(4,8,11,0) 78%,#04080b 100%),linear-gradient(0deg,#04080b 0%,rgba(4,8,11,0) 34%),linear-gradient(180deg,#04080b 0%,rgba(4,8,11,0) 18%)}'),
     ('left:calc(50cqw - 1.6*.672*var(--ih));top:calc(8px - .275*var(--ih))', 'left:calc(50cqw - %.4f*.305*var(--ih));top:calc(8px - .102*var(--ih))' % R),
     ('background-size:cover;background-position:78% 30%}', 'background-size:cover;background-position:16% 30%}'),
 ]
