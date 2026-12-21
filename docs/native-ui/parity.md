@@ -895,18 +895,18 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 ### Clips view
 
-- [ ] Clips grid and the view switch (session/launcher) _(clip-view-clv.md)_ `behaviour:clip-view-clv-md-clips-grid-and-the-view-switch-session`
-- [ ] Dock loop playback and legato rules _(clip-only-play-cvp.md)_ `behaviour:clip-only-play-cvp-md-dock-loop-playback-and-legato-rules`
-- [ ] Latency mode (was Live mode): Off / Auto / Latency, stages _(latency-rename.md)_ `behaviour:latency-rename-md-latency-mode-was-live-mode-off-auto`
-- [ ] Live view: one playhead loops N bars, step-pad look per track, pages, length change at pass end _(live-bars.md)_ `behaviour:live-bars-md-live-view-one-playhead-loops-n-bars-st`
-- [ ] Loop dock left of the song start and the shelf above the tracks _(loop-dock-shelf.md)_ `behaviour:loop-dock-shelf-md-loop-dock-left-of-the-song-start-and-the`
+- [x] Clips grid and the view switch (session/launcher) _(clip-view-clv.md)_ `behaviour:clip-view-clv-md-clips-grid-and-the-view-switch-session`
+- [x] Dock loop playback and legato rules _(clip-only-play-cvp.md)_ `behaviour:clip-only-play-cvp-md-dock-loop-playback-and-legato-rules`
+- [x] Latency mode (was Live mode): Off / Auto / Latency, stages _(latency-rename.md)_ `behaviour:latency-rename-md-latency-mode-was-live-mode-off-auto`
+- [x] Live view: one playhead loops N bars, step-pad look per track, pages, length change at pass end _(live-bars.md)_ `behaviour:live-bars-md-live-view-one-playhead-loops-n-bars-st`
+- [x] Loop dock left of the song start and the shelf above the tracks _(loop-dock-shelf.md)_ `behaviour:loop-dock-shelf-md-loop-dock-left-of-the-song-start-and-the`
 ### Commands: edit
 
-- [ ] Clip launcher (clip slots and scenes)… _(commands registry (xtCommands))_ `command:ses.panel`
-- [ ] Clip launcher: back to arrangement (key the launched tracks play their arrangement clips again) _(commands registry (xtCommands))_ `command:ses.back`
+- [x] Clip launcher (clip slots and scenes)… _(commands registry (xtCommands))_ `command:ses.panel`
+- [x] Clip launcher: back to arrangement (key the launched tracks play their arrangement clips again) _(commands registry (xtCommands))_ `command:ses.back`
 - [ ] Clip launcher: record to arrangement (on or off) (key what the launcher plays is written into the arrangement when you stop) _(commands registry (xtCommands))_ `command:ses.record`
-- [ ] Clip launcher: scenes from the sections _(commands registry (xtCommands))_ `command:ses.fromSections`
-- [ ] Clip launcher: stop all clips _(commands registry (xtCommands))_ `command:ses.stopAll`
+- [x] Clip launcher: scenes from the sections _(commands registry (xtCommands))_ `command:ses.fromSections`
+- [x] Clip launcher: stop all clips _(commands registry (xtCommands))_ `command:ses.stopAll`
 - [ ] Dual Path Latency on or off (key the track you play sounds at once, slow devices join in time; exports stay exact) _(commands registry (xtCommands))_ `command:mx.dualPath`
 ### Feature list (About)
 

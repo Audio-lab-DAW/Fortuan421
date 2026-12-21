@@ -1,0 +1,141 @@
+// Fortuan Native (task NUI stage 11): the Clips view (launcher grid), the loop dock beside the arrangement and the Live view.
+// All three read the song's launcher data (Song::ses) and the Launcher's state; nothing here owns a timer or loop: the arrange
+// screen's frame tick hands them the heard beat, and each invalidates only the small strips that moved (a progress line).
+#pragma once
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "core/ui/widgets.h"
+#include "song/launcher.h"
+#include "song/song.h"
+
+namespace fn::ui {
+
+// what the three views need from the screen that owns them
+struct ClipsHost {
+  virtual ~ClipsHost() = default;
+  virtual song::Song* hSong() = 0;
+  virtual song::Launcher& hLauncher() = 0;
+  virtual double hBeat() = 0;                        // the heard beat
+  virtual bool hPlaying() = 0;
+  virtual void hEdited(bool reload) = 0;             // a slot edit was made (undo step exists)
+  virtual void hNotify(const std::string& t, int kind) = 0;
+  virtual float hRowTop(int track) = 0;              // arrangement rows (the dock lines up with them)
+  virtual float hRowH(int track) = 0;
+  virtual float hY0() = 0;
+  virtual void hScrollY(float dy) = 0;
+  virtual void hEngineLoop(bool on, double a, double b) = 0;  // Live: loop this page without touching the song's loop
+  virtual void hRestoreLoop() = 0;
+  virtual void hPlayFrom(double beat) = 0;
+  virtual Window* hWindow() = 0;
+};
+
+// a small modal box with one text field (Enter or OK = done, Esc = cancel); used for renames
+void askText(Window& w, const std::string& title, const std::string& initial, std::function<void(const std::string&)> done);
+
+// the launcher grid: scenes down, tracks across
+class ClipsCanvas : public View {
+ public:
+  explicit ClipsCanvas(ClipsHost* h) : fH(h) { grow(); clips = true; outset = 0; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void beatTo(double beat);          // the playing cells' progress lines
+  void dataChanged() { invalidate(); }
+  // geometry (tests drive the real pointer through these)
+  static constexpr float kSceneW = 150, kHeadH = 44, kCellW = 108, kCellH = 44, kGap = 4;
+  std::vector<int> cols() const;                       // track indexes of the columns
+  std::vector<int> rows() const;                       // scene indexes (the dock's scenes are not in the grid)
+  SkRect cellRect(int col, int row) const;
+  SkRect sceneRect(int row) const;
+  SkRect stopRect(int col) const;
+  SkRect newSceneRect() const;
+  float ox = 0, oy = 0;
+
+ private:
+  enum class K { None, Cell, Scene, Stop, NewScene };
+  struct Hit { K k = K::None; int col = -1, row = -1; };
+  Hit hit(SkPoint p) const;
+  void cellMenu(int col, int row, SkPoint at);
+  void sceneMenu(int row, SkPoint at);
+  SkPoint winPt(SkPoint p) const { SkRect r = winRect(); return {r.left() + p.x(), r.top() + p.y()}; }
+  ClipsHost* fH;
+  int fDragCol = -1, fDragRow = -1;  // a slot being dragged to another scene row (same track)
+  SkPoint fDown{0, 0};
+  bool fDragging = false;
+};
+
+// the Clips view: a toolbar over the grid
+class ClipsView : public View {
+ public:
+  explicit ClipsView(ClipsHost* h);
+  ClipsCanvas* canvas() const { return fCanvas; }
+  void refresh();                    // the quantise label, after a data change
+ private:
+  ClipsHost* fH;
+  ClipsCanvas* fCanvas;
+  Button* fQ;
+};
+
+// the loop dock: a strip left of the song start, one row per track (lined up with the arrangement), one column per dock loop
+class LoopDock : public View {
+ public:
+  explicit LoopDock(ClipsHost* h) : fH(h) { clips = true; outset = 0; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void beatTo(double beat);
+  void dataChanged() { relayout(); invalidate(); }
+  float wantedWidth() const;
+  std::vector<int> dockScenes() const;                 // scene indexes of the "Dock N" scenes
+  SkRect cellRect(int track, int col) const;           // in local points
+  static constexpr float kHead = 38, kColW = 54;
+ private:
+  void cellMenu(int track, int col, SkPoint at);
+  void headMenu(SkPoint at);
+  SkPoint winPt(SkPoint p) const { SkRect r = winRect(); return {r.left() + p.x(), r.top() + p.y()}; }
+  ClipsHost* fH;
+  std::vector<float> fPx;
+};
+
+// the Live view: one playhead loops a page of N bars; every track is a row of 8 step pads (display only, they never catch the mouse)
+class LivePads : public View {
+ public:
+  explicit LivePads(ClipsHost* h) : fH(h) { grow(); clips = true; outset = 0; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool hitSelf(SkPoint) const override { return false; }
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void beatTo(double beat);
+  int bars = 4, page = 0, pending = 0;
+  double pageStart() const { return page * bars * 4.0; }
+  double pageEnd() const { return pageStart() + bars * 4.0; }
+  int column(double beat) const;                       // the pad column the playhead is on, -1 outside the page
+  bool hasContent(int track, int pad) const;
+  float oy = 0;
+ private:
+  ClipsHost* fH;
+  int fLastCol = -2;
+};
+
+class LiveView : public View {
+ public:
+  explicit LiveView(ClipsHost* h);
+  LivePads* pads() const { return fPads; }
+  void setBars(int b, double beatNow, bool playing);   // while playing the change waits for the pass end
+  void movePage(int d);
+  void activate();                                     // Live opened: the engine loops the page
+  void deactivate();
+  void beatTo(double beat, bool playing);
+  bool active() const { return fOn; }
+ private:
+  void applyLoop();
+  ClipsHost* fH;
+  LivePads* fPads;
+  std::vector<Button*> fLen;
+  Label* fPageLbl;
+  bool fOn = false;
+  double fLast = 0;
+};
+
+}  // namespace fn::ui
