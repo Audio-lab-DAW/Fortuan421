@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+namespace fn::midiwin { class Hub; }
+
 namespace fn::ctl {
 
 struct CTrack {
@@ -109,6 +111,13 @@ class Model {
 
   // ---- drum kits
   virtual std::vector<CDrumPad> drumPads(int track) { return {}; }
+  // the step lane (Push drum mode): `count` steps of `stepBeats` of one pitch in the track's MIDI clip under the playhead
+  // (else its first). playStep = the step the playhead is in (-1 outside the clip). setStep makes a clip when none.
+  virtual std::vector<bool> steps(int track, int pitch, int count, double stepBeats, int* playStep) { if (playStep) *playStep = -1; return {}; }
+  virtual void setStep(int track, int pitch, int step, double stepBeats, bool on, float vel) {}
+
+  // ---- Chord Match (midiwin): chords on the top pad rows, matching notes below. null = not in this app (tests, start screen)
+  virtual midiwin::Hub* chordMatch() { return nullptr; }
 
   // ---- clip launcher (Session mode): track column x scene row
   virtual int scenes() { return 0; }

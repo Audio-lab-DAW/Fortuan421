@@ -41,11 +41,16 @@ class SongModel : public Model {
   void setBpm(double b) override;
   float levelDb(int track) override;
   float masterDb() override;
+  std::vector<CDrumPad> drumPads(int track) override;
+  std::vector<bool> steps(int track, int pitch, int count, double stepBeats, int* playStep) override;
+  void setStep(int track, int pitch, int step, double stepBeats, bool on, float vel) override;
+  midiwin::Hub* chordMatch() override;
   bool mixerOpen() override { return fMixer; }
   void openMixer(bool o) override { fMixer = o; }
 
  private:
   std::string idOf(int i);
+  std::string stepClip(int track, bool make);  // the MIDI clip the step lane edits ("" none)
   ui::ArrangeScreen& fArr;
   int fSel = 0, fRoot = 0;
   std::string fScale = "major";

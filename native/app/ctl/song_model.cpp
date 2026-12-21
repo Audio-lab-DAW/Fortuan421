@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "arrange/arrange.h"
+#include "midiwin/midiwin.h"
 
 namespace fn::ctl {
 
@@ -42,7 +43,8 @@ std::vector<CTrack> SongModel::tracks() {
     c.mute = t.mute;
     c.solo = t.solo;
     c.arm = fArmed.count(t.id) > 0;
-    c.drum = c.inst && (t.name.find("rum") != std::string::npos || t.name.find("Kit") != std::string::npos);
+    c.drum = c.inst && (std::string(s->trackValue((int)r.size()).get("inst").get("type").str()) == "drums" ||
+                        t.name.find("rum") != std::string::npos || t.name.find("Kit") != std::string::npos);
     r.push_back(c);
   }
   return r;
@@ -150,5 +152,107 @@ float SongModel::masterDb() {
   for (auto& m : fArr.meters()) mx = std::max({mx, m.l, m.r});
   return toDb(mx);
 }
+
+// ---- drum kits: the kit's 16 pads (inst.pads) in their type colours (the page's DTYPE); a kit without pads gets the usual 16
+namespace {
+uint32_t padRgb(const std::string& type, const std::string& name) {
+  std::string k = type + " " + name;
+  for (auto& c : k) c = (char)std::tolower((unsigned char)c);
+  auto has = [&](const char* w) { return k.find(w) != std::string::npos; };
+  if (has("off") || has("empty")) return 0x555555;
+  if (has("kick") || has("bd")) return 0xff3b3b;
+  if (has("snare") || has("sd")) return 0xff8c1a;
+  if (has("clap") || has("rim")) return 0xffd21a;
+  if (has("hat") || has("hh") || has("shak")) return 0x3ddc5a;
+  if (has("tom")) return 0x9b5cff;
+  if (has("crash") || has("ride") || has("cym")) return 0x22d3ee;
+  if (has("conga") || has("cow") || has("bell") || has("perc")) return 0xff4fa3;
+  if (has("smp") || has("slice")) return 0x3b82f6;
+  return 0x8a8aa0;
+}
+}  // namespace
+
+std::vector<CDrumPad> SongModel::drumPads(int track) {
+  auto* s = fArr.song();
+  if (!s || track < 0 || track >= (int)s->tracks.size()) return {};
+  std::vector<CDrumPad> r;
+  fm::Value pads = s->trackValue(track).get("inst").get("pads");
+  if (pads.isArr() && pads.size() > 0) {
+    for (size_t i = 0; i < pads.size() && i < 16; i++) {
+      fm::Value p = pads.at(i);
+      CDrumPad d;
+      d.name = std::string(p.get("name").str());
+      const std::string type(p.get("type").str());
+      d.empty = type == "off";
+      d.mute = p.get("mute").isBool() && p.get("mute").boolean();
+      d.rgb = padRgb(type, d.name);
+      r.push_back(d);
+    }
+    return r;
+  }
+  static const char* names[16] = {"Kick", "Snare", "Clap", "Closed hat", "Open hat", "Low tom", "Mid tom", "High tom",
+                                  "Crash", "Ride", "Rim", "Shaker", "Conga", "Cowbell", "Perc 1", "Perc 2"};
+  for (auto* n : names) r.push_back(CDrumPad{n, padRgb("", n), false, false});
+  return r;
+}
+
+std::string SongModel::stepClip(int track, bool make) {
+  auto* s = fArr.song();
+  if (!s || track < 0 || track >= (int)s->tracks.size()) return "";
+  const double b = beat();
+  const song::Clip* first = nullptr;
+  for (auto& c : s->tracks[track].clips) {
+    if (!c.midi) continue;
+    if (b >= c.start && b < c.start + c.len) return c.id;
+    if (!first || c.start < first->start) first = &c;
+  }
+  if (first) return first->id;
+  if (!make) return "";
+  const std::string id = s->addMidiClip(track, std::floor(b / 4) * 4, 8);
+  if (!id.empty()) fArr.edited(true);
+  return id;
+}
+
+std::vector<bool> SongModel::steps(int track, int pitch, int count, double stepBeats, int* playStep) {
+  std::vector<bool> on((size_t)std::max(0, count), false);
+  if (playStep) *playStep = -1;
+  auto* s = fArr.song();
+  const std::string id = stepClip(track, false);
+  int t, ci;
+  if (!s || id.empty() || !s->findClip(id, t, ci)) return on;
+  const song::Clip& c = s->tracks[t].clips[ci];
+  for (auto& n : s->clipNotes(id)) {
+    if (n.p != pitch) continue;
+    const int k = (int)std::lround((n.s - c.off) / stepBeats);
+    if (k >= 0 && k < count && std::fabs((n.s - c.off) - k * stepBeats) < stepBeats * 0.25) on[k] = true;
+  }
+  const double b = beat();
+  if (playStep && b >= c.start && b < c.start + c.len) *playStep = (int)std::floor((b - c.start) / stepBeats) % std::max(1, count);
+  return on;
+}
+
+void SongModel::setStep(int track, int pitch, int step, double stepBeats, bool on, float vel) {
+  auto* s = fArr.song();
+  const std::string id = stepClip(track, on);
+  int t, ci;
+  if (!s || id.empty() || !s->findClip(id, t, ci)) return;
+  const double off = s->tracks[t].clips[ci].off, at = off + step * stepBeats;
+  auto ns = s->clipNotes(id);
+  const size_t before = ns.size();
+  ns.erase(std::remove_if(ns.begin(), ns.end(), [&](auto& n) { return n.p == pitch && std::fabs(n.s - at) < stepBeats * 0.25; }), ns.end());
+  if (on) {
+    song::Song::ENote n;
+    n.s = at;
+    n.l = stepBeats;
+    n.v = std::clamp(vel, 0.05f, 1.f);
+    n.p = pitch;
+    ns.push_back(n);
+  } else if (ns.size() == before) {
+    return;
+  }
+  if (s->setClipNotes(id, std::move(ns), false, on ? "Add a step" : "Remove a step")) fArr.edited(true);
+}
+
+midiwin::Hub* SongModel::chordMatch() { return &midiwin::hub(); }
 
 }  // namespace fn::ctl

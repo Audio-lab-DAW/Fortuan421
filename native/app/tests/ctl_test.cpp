@@ -8,12 +8,14 @@
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 
 #include "core/text.h"
 #include "core/ui/view.h"
 #include "ctl/hub.h"
 #include "ctl/push1.h"
 #include "ctl/push_view.h"
+#include "midiwin/midiwin.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -112,6 +114,27 @@ struct Fake : Model {
     r[1] = {"Snare", 0xff9a30, false, false};
     r[2] = {"Hat", 0x40e060, false, false};
     return r;
+  }
+  std::set<std::tuple<int, int, int>> stepOn;  // track, pitch, step
+  std::vector<bool> steps(int t, int pitch, int count, double, int* ps) override {
+    if (ps) *ps = -1;
+    std::vector<bool> r(count);
+    for (int k = 0; k < count; k++) r[k] = stepOn.count({t, pitch, k}) > 0;
+    return r;
+  }
+  void setStep(int t, int pitch, int step, double, bool on, float) override {
+    if (on) stepOn.insert({t, pitch, step}); else stepOn.erase({t, pitch, step});
+  }
+  midiwin::Hub cmHub;
+  struct CN { int half; std::string track; int p; bool on; };
+  std::vector<CN> cmNotes;
+  midiwin::Hub* chordMatch() override {
+    if (!cmHub.noteOut) {
+      cmHub.cm.topTrack = "t0";
+      cmHub.cm.bottomTrack = "t0";
+      cmHub.noteOut = [this](int half, const std::string& tr, int p, float, bool on) { cmNotes.push_back({half, tr, p, on}); };
+    }
+    return &cmHub;
   }
   int scenes() override { return 4; }
   Slot slot(int t, int s) override { return t == 0 && s == 0 ? Slot::Playing : t < 3 && s < 2 ? Slot::Stopped : Slot::Empty; }
@@ -333,7 +356,59 @@ int main(int argc, char** argv) {
   check(!model.notes.empty() && model.notes.back().p == 37 && model.notes.back().t == 1, "drum pad 2 plays note 37 on the kit");
   check(p->pad(1) == p1::kWhite, "a hit drum pad lights white");
   m.inject("in:p1", {0x80, 37, 0});
+  // ---- drum step lane: the top 4 rows are 32 steps of the selected pad (snare, the last one hit)
+  m.inject("in:p1", {0x90, 36 + 56, 100});  // top-left pad = step 1
+  m.inject("in:p1", {0x80, 36 + 56, 0});
+  m.inject("in:p1", {0x90, 36 + 63, 100});  // top-right = step 8
+  m.inject("in:p1", {0x80, 36 + 63, 0});
+  check(model.stepOn.count({1, 37, 0}) && model.stepOn.count({1, 37, 7}) && model.stepOn.size() == 2, "step lane: tapping steps 1 and 8 adds snare notes");
+  check(p->pad(56) == p1::colorOf(0xff9a30) && p->pad(57) == 1 && p->pad(60) == 2, "step lane: on steps in the pad colour, beats marked, others dim");
+  m.inject("in:p1", {0x90, 36 + 56, 100});
+  m.inject("in:p1", {0x80, 36 + 56, 0});
+  check(!model.stepOn.count({1, 37, 0}) && p->pad(56) == 2, "step lane: a second tap removes the step");
+  m.inject("in:p1", {0x90, 36, 100});
+  m.inject("in:p1", {0x80, 36, 0});
+  check(p->pad(56) == 2 && p->pad(63) == 1, "step lane follows the selected pad (kick has no steps)");
   m.inject("in:p1", {0xB0, p1::Row1, 127});
+
+  // ---- Chord Match on the pads: Shift + Note
+  m.inject("in:p1", {0xB0, p1::Shift, 127});
+  m.inject("in:p1", {0xB0, p1::Note, 127});
+  m.inject("in:p1", {0xB0, p1::Note, 0});
+  m.inject("in:p1", {0xB0, p1::Shift, 0});
+  check(p->mode() == Push1::Mode::Chord && p->lcd()[0].find("Chord Match") != std::string::npos, "Shift + Note: Chord Match on the pads, named on the screen");
+  {
+    auto look = model.cmHub.cm.look();
+    check(look[56].chord && p->pad(56) == p1::shade(p1::colorOf(look[56].color & 0xffffff), 1), "Chord Match: chord pads one step dimmer than full");
+    int noteI = -1;
+    for (int i = 0; i < 64 && noteI < 0; i++) if (!look[i].chord && look[i].color) noteI = i;
+    check(noteI >= 0 && p->pad(noteI) == p1::shade(p1::colorOf(look[noteI].color & 0xffffff), 2), "Chord Match: note pads two steps dimmer");
+    model.cmNotes.clear();
+    m.inject("in:p1", {0x90, 36 + 56, 100});
+    check(model.cmNotes.size() >= 3 && model.cmNotes[0].on && model.cmNotes[0].half == 0, "Chord Match: a chord pad plays its chord (3+ notes)");
+    check(p->pad(56) == p1::kWhite, "Chord Match: a held chord pad is white");
+    m.inject("in:p1", {0x80, 36 + 56, 0});
+    bool allOff = true;
+    for (auto& n : model.cmNotes) if (n.on) { bool off = false; for (auto& o : model.cmNotes) off |= !o.on && o.p == n.p; allOff &= off; }
+    check(allOff && p->pad(56) == p1::colorOf(look[56].color & 0xffffff), "Chord Match: release stops it; the last chord lights full");
+    {
+      auto o = p->opts(), o0 = o;
+      const uint8_t before = p->pad(56), nb = p->pad(0);
+      o.bright = 0;
+      p->setOpts(o);
+      check(p->pad(56) == before && p->pad(0) == nb, "Chord Match pads keep their shades at Pads brightness Low");
+      p->setOpts(o0);
+    }
+    model.cmHub.cm.load(5);
+    model.cmHub.repaintPush();
+    check(p->pad(56) == p1::shade(p1::colorOf(model.cmHub.cm.look()[56].color & 0xffffff), 1) || model.cmHub.cm.cur() >= 0,
+          "Chord Match: a set picked in the window reaches the Push");
+  }
+  m.inject("in:p1", {0xB0, p1::Shift, 127});
+  m.inject("in:p1", {0xB0, p1::Note, 127});
+  m.inject("in:p1", {0xB0, p1::Note, 0});
+  m.inject("in:p1", {0xB0, p1::Shift, 0});
+  check(p->mode() != Push1::Mode::Chord && model.cmHub.push == nullptr, "Shift + Note again: back to the notes");
 
   // ---- Session: clips, pulses stepped here
   m.inject("in:p1", {0xB0, p1::Session, 127});

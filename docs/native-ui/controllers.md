@@ -30,6 +30,10 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
   MIDI and WinMM now keep them instead of dropping real-time bytes, and F1 / F2 keep their data bytes. `send()` may be
   called from the clock sender thread: both backends lock their output table.
 
+## Chord Match and the drum step lane (task NUI12b)
+- **Chord Match on the pads**: Shift + Note (or the command "Chord Match on the Push pads"). The Push plays `midiwin::Hub` (the same object as the Chord Match window): pads go to `padDown`/`padUp`, its notes reach the top/bottom tracks through the hub's `noteOut`. Lights: chord pads one step dimmer than full, note pads two, the last played chord full, held pads white, next-chord hints breathe (stepped by the app every 0.2 s, the Push 1 has no MIDI clock). All raw: Pads brightness never squeezes these shades. A set picked in the window repaints the Push through `Hub::push`.
+- **Drum step lane**: in Drum mode the top 4 rows are 32 steps of 1/16 of the selected pad, top row first. Tap = add/remove a note of that pad's pitch (36 + pad) in the track's MIDI clip under the playhead (else its first; a new 2-bar clip when there is none). One undo step per tap. On steps in the pad's colour, beats marked, the playing step white.
+- `SongModel::drumPads` reads the kit's `inst.pads` (type colours as the page's DTYPE); drum tracks are `inst.type == "drums"` (or named like a kit).
+
 ## Not done yet
-- Song wiring (`ctl::Model` over stage 6's song + engine live notes) lands with the arrangement screen.
-- Chord Match on the Push, drum step lane, browser pad picture, MCU / HUI / Launchpad / APC profiles, Linux ALSA MIDI.
+- Browser pad picture, MCU / HUI / Launchpad / APC profiles, Linux ALSA MIDI, step lane pages past 32 steps and loop length pads.
