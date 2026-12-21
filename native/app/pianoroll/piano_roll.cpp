@@ -115,7 +115,7 @@ void PianoRoll::refreshBar() {
   fGhostBtn->setOn(!ghostTracks.empty());
   fLinkBtn->setOn(link);
   fCapBtn->setText(played.empty() ? "Capture" : "Capture (" + std::to_string(played.size()) + ")");
-  fKeysBtn->setText(keysOn ? "Keys C" + std::to_string(octave) + (chords ? " chords" : "") : "Keys");
+  fKeysBtn->setText(keysOn ? "Keys C" + std::to_string(octave) + (chordMatch ? " Chord Match" : chords ? " chords" : "") : "Keys");
 }
 
 void PianoRoll::setTool(Tool t) {
@@ -166,6 +166,7 @@ void PianoRoll::loadNotes() {
   clipStart = c.start; clipLen = c.len; clipOff = c.off;
   const size_t n0 = notes.size();
   notes = S->clipNotes(clipId);
+  lane = S->chords();
   if (sel.size() != notes.size() || n0 != notes.size()) sel.assign(notes.size(), 0);
   fName->setText(c.name.empty() ? S->tracks[ti].name : c.name);
   ++stats.loads;
@@ -534,6 +535,7 @@ void PianoRoll::notesMenu(SkPoint at) {
   ex.disabled = !ns;
   items.push_back(ex);
   items.push_back({"-"});
+  add(items, "Fit to the chord lane", [this] { fitToLane(); }, "", lane.empty() || !any);
   add(items, "Mute / unmute", [this] { muteSel(); }, "M", !ns);
   add(items, "Duplicate", [this] { duplicateSel(); }, "⌘D", !ns);
   add(items, "Copy", [this] { copySel(false); }, "⌘C", !ns);
@@ -612,8 +614,98 @@ void PianoRoll::keyMenu(SkPoint at) {
   }});
   MenuItem kp; kp.label = "Keyboard piano";
   { MenuItem m; m.label = "Scale lock (keys play only notes of the key)"; m.check = true; m.checked = scaleLock; m.run = [this] { scaleLock = !scaleLock; refreshBar(); }; kp.kids.push_back(m); }
-  { MenuItem m; m.label = "Chords (one key plays a chord of the key)"; m.check = true; m.checked = chords; m.run = [this] { chords = !chords; refreshBar(); }; kp.kids.push_back(m); }
+  { MenuItem m; m.label = "Chords (one key plays a chord of the key)"; m.check = true; m.checked = chords; m.run = [this] { chords = !chords; if (chords) chordMatch = false; refreshBar(); }; kp.kids.push_back(m); }
   items.push_back(kp);
+  MenuItem cm; cm.label = "Chord Match";
+  { MenuItem m; m.label = "On (A S D F G H J K chords, W E T Y U O P notes that fit)"; m.check = true; m.checked = chordMatch;
+    m.run = [this] { chordMatch = !chordMatch; if (chordMatch) { chords = false; keysOn = true; if (scale <= 0) scale = 1; } refreshBar(); fCanvas->invalidate(); }; cm.kids.push_back(m); }
+  cm.kids.push_back({"-"});
+  const auto& CS = pr::chordSets();
+  for (size_t i = 0; i < CS.size(); ++i) {
+    MenuItem m; m.label = CS[i].name; m.check = true; m.checked = chordSet == (int)i;
+    m.run = [this, i] { chordSet = (int)i; cmLast = 0; chordMatch = true; chords = false; keysOn = true; if (scale <= 0) scale = 1; refreshBar(); };
+    cm.kids.push_back(m);
+  }
+  items.push_back(cm);
+  openMenu(*window(), items, at);
+}
+
+int PianoRoll::chordsFromClip() {
+  song::Song* S = fS->song();
+  if (!S || clipId.empty()) return 0;
+  const double off = songOff(), a = clipOff + off, z = clipOff + clipLen + off;
+  std::vector<pr::Note> ns;
+  for (const auto& n : notes) if (n.s + n.l > clipOff && n.s < clipOff + clipLen) ns.push_back(n);
+  auto found = pr::detectChords(ns, off, clipOff, clipOff + clipLen, 4);
+  if (found.empty()) return 0;
+  std::vector<song::Song::LaneChord> keep;
+  for (const auto& k : lane) {  // chords outside this clip stay; the ones under it are replaced
+    if (k.b + k.l <= a + 1e-9 || k.b >= z - 1e-9) { keep.push_back(k); continue; }
+    if (k.b < a) { auto l = k; l.l = a - k.b; keep.push_back(l); }
+    if (k.b + k.l > z) { auto r = k; r.l = k.b + k.l - z; r.b = z; keep.push_back(r); }
+  }
+  keep.insert(keep.end(), found.begin(), found.end());
+  fCommitting = true;
+  S->setChords(keep, "Chords from this clip");
+  fCommitting = false;
+  lane = S->chords();
+  fS->edited(true);
+  fCanvas->invalidate();
+  return (int)found.size();
+}
+
+int PianoRoll::fitToLane() {
+  if (lane.empty()) return 0;
+  int n = pr::fitToChords(notes, selected(), lane, songOff());
+  if (n) commit("Fit notes to the chord lane");
+  return n;
+}
+
+void PianoRoll::chordMenu(SkPoint at, double sb) {
+  song::Song* S = fS->song();
+  if (!S) return;
+  std::vector<MenuItem> items;
+  const auto* here = pr::chordAt(lane, sb);
+  const double bar = std::floor(sb / 4) * 4;
+  auto write = [this, S](std::vector<song::Song::LaneChord> cs, const char* label) {
+    fCommitting = true;
+    S->setChords(std::move(cs), label);
+    fCommitting = false;
+    lane = S->chords();
+    fS->edited(true);
+    fCanvas->invalidate();
+  };
+  items.push_back({"Chords from this clip", [this] { chordsFromClip(); }});
+  MenuItem add; add.label = here ? "Change this chord" : "Add a chord in this bar";
+  static const char* NN[] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+  for (int r = 0; r < 12; ++r) {
+    MenuItem rm; rm.label = NN[r];
+    for (const auto& q : pr::chordQualities()) {
+      MenuItem m; m.label = pr::chordName(r, q.id);
+      std::string qid = q.id;
+      m.run = [this, write, here, bar, r, qid] {
+        auto cs = lane;
+        if (here) { for (auto& k : cs) if (std::fabs(k.b - here->b) < 1e-9) { k.r = r; k.q = qid; } }
+        else {
+          song::Song::LaneChord k; k.b = bar; k.l = 4; k.r = r; k.q = qid;
+          for (const auto& o : cs) if (o.b > bar && o.b < bar + k.l) k.l = o.b - bar;  // never over the next chord
+          cs.push_back(k);
+        }
+        write(cs, here ? "Change chord" : "Add chord");
+      };
+      rm.kids.push_back(m);
+    }
+    add.kids.push_back(rm);
+  }
+  items.push_back(add);
+  MenuItem del; del.label = "Remove this chord"; del.disabled = !here;
+  if (here) { double b0 = here->b; del.run = [this, write, b0] { auto cs = lane; cs.erase(std::remove_if(cs.begin(), cs.end(), [&](auto& k) { return std::fabs(k.b - b0) < 1e-9; }), cs.end()); write(cs, "Remove chord"); }; }
+  items.push_back(del);
+  items.push_back({"-"});
+  MenuItem fit; fit.label = "Fit the notes to the chord lane"; fit.disabled = lane.empty(); fit.run = [this] { fitToLane(); };
+  items.push_back(fit);
+  MenuItem clr; clr.label = "Clear the chord lane"; clr.danger = true; clr.disabled = lane.empty(); clr.run = [write] { write({}, "Clear the chord lane"); };
+  items.push_back(clr);
   openMenu(*window(), items, at);
 }
 
@@ -628,6 +720,38 @@ bool PianoRoll::key(const KeyEvent& e) {
   const bool prim = e.mods & kPrimary, sh = e.mods & kShift, alt = e.mods & kAlt;
   if (keysOn && !prim && !alt) {  // the keyboard piano first
     if (e.key == Key::Z || e.key == Key::X) { if (!e.repeat) { octave = std::clamp(octave + (e.key == Key::X ? 1 : -1), 0, 9); refreshBar(); } return true; }
+    if (chordMatch) {
+      static const Key CK[] = {Key::A, Key::S, Key::D, Key::F, Key::G, Key::H, Key::J, Key::K};
+      static const Key MK[] = {Key::W, Key::E, Key::T, Key::Y, Key::U, Key::O, Key::P};
+      const auto& set = pr::chordSets()[std::clamp(chordSet, 0, (int)pr::chordSets().size() - 1)].ch;
+      std::vector<int> ps;
+      bool hit = false;
+      for (int i = 0; i < 8; ++i)
+        if (e.key == CK[i]) {
+          hit = true;
+          if (i < (int)set.size()) { cmLast = i; ps = pr::chordPitches((root + set[i].first) % 12, set[i].second, (octave - 1) * 12); }
+        }
+      for (int i = 0; i < 7; ++i)
+        if (e.key == MK[i]) {
+          hit = true;
+          const auto& c = set[std::clamp(cmLast, 0, (int)set.size() - 1)];
+          unsigned mask = scale > 0 ? pr::scales()[scale].mask : 0xFFF;
+          std::vector<int> pcs = pr::easyNotes((root + c.first) % 12, c.second, root, mask);
+          if (!pcs.empty()) {
+            int pc = pcs[i % pcs.size()], oct = i / (int)pcs.size();
+            int base = octave * 12 + (root + c.first) % 12;  // from the chord's root up
+            ps = {std::clamp(base + ((pc - base) % 12 + 12) % 12 + 12 * oct, 0, 127)};
+          }
+        }
+      if (hit) {
+        if (e.repeat) return true;
+        for (auto& h : fHeld) if (h.first == e.key) return true;
+        for (int x : ps) { preview(x, 0.8f, true); notePlayed(x, 0.8f, true); }
+        fHeld.push_back({e.key, ps});
+        fCanvas->invalidate();
+        return true;
+      }
+    }
     int off = qwertyOffset(e.key);
     if (off >= 0) {
       if (e.repeat) return true;
@@ -853,19 +977,20 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   }
   c->restore();
   // ruler
-  c->drawRect(SkRect::MakeLTRB(KEYW, 0, W, RUL), fillP(th.panel));
+  c->drawRect(SkRect::MakeLTRB(KEYW, 0, W, RUL0), fillP(th.panel));
   {
     double step = 4;
     while (step * ppb < 44) step *= 2;
     for (double g = std::floor((b0 + songOff) / step) * step; g <= b1 + songOff; g += step) {
       float gx = xOf(g - songOff);
       if (gx < KEYW) continue;
-      c->drawLine(gx + 0.5f, RUL - 6, gx + 0.5f, RUL, lineP(th.mut));
-      textAt(c, x, std::to_string((int)std::floor(g / 4) + 1), gx + 3, RUL - 5, 10, th.lab);
+      c->drawLine(gx + 0.5f, RUL0 - 6, gx + 0.5f, RUL0, lineP(th.mut));
+      textAt(c, x, std::to_string((int)std::floor(g / 4) + 1), gx + 3, RUL0 - 5, 10, th.lab);
     }
     // the clip's ends
-    c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx0), RUL - 3, std::min(W, cx1), RUL), fillP(withAlpha(fR->color, 0.8f)));
+    c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx0), RUL0 - 3, std::min(W, cx1), RUL0), fillP(withAlpha(fR->color, 0.8f)));
   }
+  drawChords(c, x);
   c->drawLine(KEYW, RUL - 0.5f, W, RUL - 0.5f, lineP(th.line));
   drawKeys(c, x, gb);
   if (fR->velLane) drawVel(c, x);
@@ -888,7 +1013,31 @@ void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
   }
   c->restore();
   c->drawRect(SkRect::MakeLTRB(0, 0, KEYW, RUL), fillP(th.panel));
+  textAt(c, x, "Chords", 6, RUL - 5, 10, th.mut);
   c->drawLine(KEYW - 0.5f, 0, KEYW - 0.5f, bounds().height(), lineP(th.line));
+}
+
+void PrCanvas::drawChords(SkCanvas* c, const Ctx& x) {
+  const Theme& th = x.th;
+  const float W = bounds().width();
+  c->drawRect(SkRect::MakeLTRB(KEYW, RUL0, W, RUL), fillP(mix(th.panel, 0xff000000, 0.25f)));
+  c->drawLine(KEYW, RUL0 + 0.5f, W, RUL0 + 0.5f, lineP(withAlpha(th.line, 0.6f)));
+  const double off = fR->songOff();
+  chordsDrawn = 0;
+  for (const auto& k : fR->lane) {
+    float a = std::max(KEYW, xOf(k.b - off)), z = std::min(W, xOf(k.b + k.l - off));
+    if (z <= a + 1) continue;
+    ++chordsDrawn;
+    SkRect r = SkRect::MakeLTRB(a + 1, RUL0 + 2, z - 1, RUL - 2);
+    c->drawRoundRect(r, 3, 3, fillP(withAlpha(th.accent, 0.28f)));
+    c->drawRoundRect(r.makeInset(0.5f, 0.5f), 3, 3, lineP(withAlpha(th.accent, 0.7f)));
+    if (r.width() > 18) {
+      c->save(); c->clipRect(r);
+      textAt(c, x, pr::chordName(k.r, k.q), r.left() + 4, RUL - 5, 10, th.ink);
+      c->restore();
+    }
+  }
+  if (fR->lane.empty()) textAt(c, x, "Chord lane: right-click to add chords or read them from this clip", KEYW + 6, RUL - 5, 10, th.mut);
 }
 
 void PrCanvas::drawVel(SkCanvas* c, const Ctx& x) {
@@ -974,8 +1123,17 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
       invalidate();
       return true;
     }
-    if (p.y() < RUL) {  // the ruler: move the play position there
+    if (p.y() < RUL0) {  // the ruler: move the play position there
       R->screen()->locate(std::max(0.0, fB0 - R->clipOff + R->clipStart));
+      return true;
+    }
+    if (p.y() < RUL) {  // the chord lane: hear a chord; right-click = the chord lane menu
+      const double sb = fB0 + R->songOff();
+      if (fRight) { R->chordMenu({winRect().left() + p.x(), winRect().top() + p.y()}, sb); fRight = false; fMoved = true; return true; }
+      if (const auto* k = pr::chordAt(R->lane, sb)) {
+        fChordHeld = pr::chordPitches(k->r, k->q, 48);
+        for (int q : fChordHeld) R->preview(q, 0.75f, true);
+      }
       return true;
     }
     // the velocity lane
@@ -1200,6 +1358,8 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (e.kind == PointerEvent::Up) {
+    for (int q : fChordHeld) R->preview(q, 0, false);
+    fChordHeld.clear();
     G g = fG;
     fG = G::None;
     if (fLastPitch >= 0 && (g == G::Key || g == G::Move || g == G::Draw)) R->preview(fLastPitch, 0, false);

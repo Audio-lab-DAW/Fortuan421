@@ -38,13 +38,18 @@ Test: `fortuan_native_pianoroll_test --out DIR [--song FILE]` (ctest `pianoroll`
 - Capture (capture-button.md): every keyboard-piano note is remembered (`PianoRoll::notePlayed`, also the feed for
   stage 12's MIDI controllers); Capture turns the last phrase (silence gap 4/10/30 s) into a new MIDI clip on the
   track, where it was played (song running) or at the playhead, optionally quantized; right-click = settings.
+- Chord lane (S.chords {b,l,r,q}, `Song::chords/setChords`): a strip under the piano roll's ruler. Right-click: Chords
+  from this clip (`pr::detectChords`, one per bar, merged), add/change a chord (12 roots x the page's 9 qualities), remove,
+  fit the notes to the lane (`pr::fitToChords`, also in the notes menu), clear. A click plays the chord.
+- Chord Match on the keyboard piano (key menu > Chord Match): 8 chord sets; A S D F G H J K play the set's chords in the
+  key, W E T Y U O P play the easy notes over the last chord (`pr::easyNotes`, the page's cmbEasy 'Melody' fit).
 - Tool buttons, Capture, Quantize and Keys open their menus on right-click (`Button::onRightClick`, new).
 - Export MIDI (pianoroll/midi_file.*): type 1, 480 ticks a beat, tempo, one track per instrument track; notes menu
   "Export this clip / the song as a MIDI file" or Shift+Cmd+E, written beside the song. readMidi reads it back (test).
 
 ## Not done yet (next stage 10 tasks)
 Editing inside the zoomed clip (PIC design A; Link covers the comparing part), drawing pressure curves, the
-Capture window's mini clip / history, Chord Match + chord lane, Paint step/velocity options, a save dialog for Export MIDI, step sequencer clips, loop-record takes,
+Capture window's mini clip / history, the arrangement's own chord lane row and follow tracks (t.chf), Chord Match pads on the Push, Paint step/velocity options, a save dialog for Export MIDI, step sequencer clips, loop-record takes,
 Quantize groove/track sources, Prefs persistence of the piano roll settings.
 
 ## Numbers (Linux CPU raster, 1440x900@1x, headless)

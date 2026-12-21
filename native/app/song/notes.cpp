@@ -93,4 +93,36 @@ std::string Song::addMidiClip(int ti, double start, double len) {
   return t.commit() ? id : "";
 }
 
+std::vector<Song::LaneChord> Song::chords() const {
+  std::vector<LaneChord> r;
+  Value A = value().get("chords");
+  for (size_t i = 0; i < A.size(); ++i) {
+    Value c = A.at(i);
+    LaneChord k;
+    k.b = num(c.get("b"));
+    k.l = std::max(1 / 16.0, num(c.get("l"), 4));
+    k.r = (((int)num(c.get("r")) % 12) + 12) % 12;
+    if (c.get("q").isStr()) k.q = std::string(c.get("q").str());
+    r.push_back(k);
+  }
+  std::sort(r.begin(), r.end(), [](const LaneChord& a, const LaneChord& b) { return a.b < b.b; });
+  return r;
+}
+
+bool Song::setChords(std::vector<LaneChord> cs, const char* label) {
+  std::sort(cs.begin(), cs.end(), [](const LaneChord& a, const LaneChord& b) { return a.b < b.b; });
+  fm::Tx t = tx(label, false);
+  std::vector<Value> out;
+  for (const LaneChord& k : cs) {
+    Value c = fm::emptyObj();
+    c = with(c, "b", N(r6(std::max(0.0, k.b))));
+    c = with(c, "l", N(r6(std::max(1 / 16.0, k.l))));
+    c = with(c, "r", N(k.r));
+    c = with(c, "q", Value::str(k.q));
+    out.push_back(c);
+  }
+  t.set(fm::Path{Seg::key(K("chords"))}, fm::makeArr(std::move(out)));
+  return done(t, false);
+}
+
 }  // namespace fn::song

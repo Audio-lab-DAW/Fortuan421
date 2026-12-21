@@ -223,7 +223,12 @@ class Song {
   std::vector<ENote> clipNotes(const std::string& clipId) const;
   // writes the whole list (sorted by start); the clip grows to whole bars when notes end past it (the page's fitClip)
   bool setClipNotes(const std::string& clipId, std::vector<ENote> ns, bool live, const char* label = "Edit notes");
-  std::string addMidiClip(int track, double start, double len);  // an empty MIDI clip; "" when the track is not an instrument
+  std::string addMidiClip(int track, double start, double len);
+  // ---- the chord lane (stage 10): S.chords [{b,l,r,q}] in song beats, r = root pitch class, q = maj min dim aug sus2
+  // sus4 maj7 min7 dom7 (the page's FTC.Q ids). One transaction per write.
+  struct LaneChord { double b = 0, l = 4; int r = 0; std::string q = "maj"; };
+  std::vector<LaneChord> chords() const;
+  bool setChords(std::vector<LaneChord> cs, const char* label = "Edit the chord lane");  // an empty MIDI clip; "" when the track is not an instrument
 
   // finds a clip by id: track and clip index, false when gone
   bool findClip(const std::string& id, int& track, int& clip) const;

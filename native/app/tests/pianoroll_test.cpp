@@ -116,6 +116,21 @@ void opsChecks() {
   ch = pr::chordOf(62, 0, major, 3);
   check(ch.size() == 3 && ch[1] == 65 && ch[2] == 69, "from D: D F A (minor, in the key)");
   check(pr::noteName(60) == "C5", "note names as the page (60 = C5)");
+  {  // the chord lane: chords heard, notes fitted, Chord Match's easy notes
+    auto mk = [](double s, double l, int p) { pr::Note n; n.s = s; n.l = l; n.p = p; n.v = 0.8; return n; };
+    std::vector<pr::Note> v = {mk(0, 4, 48), mk(0, 4, 64), mk(0, 4, 67), mk(4, 4, 57), mk(4, 4, 60), mk(4, 4, 64),
+                               mk(8, 4, 55), mk(8, 4, 59), mk(8, 4, 62), mk(8, 4, 65)};
+    auto cs = pr::detectChords(v, 0, 0, 12, 4);
+    check(cs.size() == 3 && pr::chordName(cs[0].r, cs[0].q) == "C" && pr::chordName(cs[1].r, cs[1].q) == "Am" &&
+              pr::chordName(cs[2].r, cs[2].q) == "G7",
+          "chords heard per bar: C, Am, G7 (" + (cs.empty() ? std::string("none") : pr::chordName(cs[0].r, cs[0].q)) + ")");
+    std::vector<pr::Note> f = {mk(1, 1, 61), mk(5, 1, 62), mk(13, 1, 61)};
+    int moved = pr::fitToChords(f, {}, cs, 0);
+    check(moved == 2 && f[0].p == 60 && f[1].p == 60 && f[2].p == 61, "fit to the chord lane: C# -> C over C, D -> C over Am, none past the lane");
+    auto e = pr::easyNotes(0, "maj", 0, major);
+    check(e == std::vector<int>({0, 2, 4, 7, 9}), "Chord Match easy notes over C in C major: C D E G A");
+    check(pr::chordPitches(7, "maj", 48) == std::vector<int>({55, 59, 62}), "chord pitches: G from C4 up");
+  }
 }
 }  // namespace
 
@@ -340,6 +355,51 @@ int main(int argc, char** argv) {
     shot("pianoroll-keys-scale");
     app.key({false, false, Key::W, 0});
     R->keysOn = false; R->chords = false; R->scaleLock = false;
+    R->refreshBar();
+  }
+  // ---- the chord lane: chords from this clip, drawn, right-click menu, fit; Chord Match on the keyboard piano
+  {
+    int found = R->chordsFromClip();
+    frame();
+    check(found > 0 && !S->chords().empty() && R->lane.size() == S->chords().size(), "Chords from this clip fills the chord lane (" + std::to_string(found) + ")");
+    check(C->chordsDrawn > 0, "the chord lane draws its chords (" + std::to_string(C->chordsDrawn) + ")");
+    shot("pianoroll-chord-lane");
+    size_t layers = app.ui().layers().size();
+    SkRect cr = C->winRect();
+    float cy = cr.top() + (ui::PrCanvas::RUL0 + ui::PrCanvas::RUL) / 2;
+    click(cr.left() + ui::PrCanvas::KEYW + 30, cy, 1);
+    check(app.ui().layers().size() == layers + 1, "right-click on the chord lane opens its menu");
+    key(Key::Escape);
+    int on0 = A->engine().notesOn;
+    click(cr.left() + C->xOf(R->lane[0].b - R->songOff()) + 4, cy);
+    check(A->engine().notesOn >= on0 + 3, "clicking a chord in the lane plays it");
+    R->selectAll(false);
+    R->fitToLane();
+    bool allFit = true;
+    for (const auto& n : R->notes) {
+      const auto* k = pr::chordAt(R->lane, n.s + R->songOff());
+      if (!k) continue;
+      int pc = ((n.p - k->r) % 12 + 12) % 12;
+      const auto& iv = pr::chordQ(k->q).iv;
+      if (std::find(iv.begin(), iv.end(), pc) == iv.end()) allFit = false;
+    }
+    check(allFit, "Fit to the chord lane: every note under a chord is a chord tone");
+    A->undo();  // the notes as they were for the checks below
+    frame();
+    R->keysOn = true; R->chordMatch = true; R->chordSet = 0; R->root = 0; R->scale = 1; R->octave = 5;
+    R->refreshBar();
+    C->focus();
+    app.key({true, false, Key::A, 0});
+    check(R->heldPitches() == std::vector<int>({48, 52, 55}), "Chord Match: A plays the set's first chord (C)");
+    app.key({false, false, Key::A, 0});
+    app.key({true, false, Key::S, 0});
+    check(R->heldPitches() == std::vector<int>({55, 59, 62}), "Chord Match: S plays the second (G)");
+    app.key({false, false, Key::S, 0});
+    app.key({true, false, Key::E, 0});
+    check(R->heldPitches() == std::vector<int>({69}), "Chord Match: E plays the second easy note over G (A)");
+    app.key({false, false, Key::E, 0});
+    check(R->heldPitches().empty(), "Chord Match: releasing stops the notes");
+    R->keysOn = false; R->chordMatch = false; R->scale = 0;
     R->refreshBar();
   }
   // ---- slide and pressure, ghost notes, Export MIDI

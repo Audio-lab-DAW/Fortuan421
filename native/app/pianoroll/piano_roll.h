@@ -109,6 +109,14 @@ class PianoRoll : public View {
   bool keyUp(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   std::vector<int> heldPitches() const;
+  // the chord lane (S.chords, song beats) shown above the notes, and Chord Match on the keyboard piano
+  std::vector<song::Song::LaneChord> lane;
+  void chordMenu(SkPoint at, double songBeat);
+  int chordsFromClip();                 // fills the lane under this clip from its notes; returns how many chords
+  int fitToLane();                      // selected notes (all when none) onto the lane's chord tones
+  bool chordMatch = false;              // A S D F G H J K play the set's chords, W E T Y U O P easy notes over the last one
+  int chordSet = 0, cmLast = 0;
+  double songOff() const { return clipStart - clipOff; }
 
   PrCanvas* canvas() const { return fCanvas; }
   Button* toolButton(Tool t) const { return fToolBtn[(int)t]; }
@@ -142,7 +150,7 @@ class PrCanvas : public View {
   void playheadTo(double clipBeat);
 
   // geometry (local points)
-  static constexpr float KEYW = 54, RUL = 18;
+  static constexpr float KEYW = 54, RUL0 = 18, RUL = 34;  // ruler 0..RUL0, chord lane RUL0..RUL
   float rowH = 12, velH = 64;
   double x0 = 0, ppb = 40;          // clip beat at the grid's left edge, points per beat
   float y0 = 0;                     // vertical scroll (points from pitch 127's top)
@@ -155,11 +163,13 @@ class PrCanvas : public View {
   int noteAt(SkPoint p) const;      // topmost note under p, -1 = none
   int pressedKey = -1;
   bool needFit = false;             // fit on the next paint (the size is known only after layout)
-  int notesDrawn = 0, ghostsDrawn = 0, paints = 0;
+  int notesDrawn = 0, ghostsDrawn = 0, chordsDrawn = 0, paints = 0;
 
  private:
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);
   void drawVel(SkCanvas* c, const Ctx& x);
+  void drawChords(SkCanvas* c, const Ctx& x);
+  std::vector<int> fChordHeld;
   PianoRoll* fR;
   enum class G { None, Slide, Move, ResizeR, ResizeL, Box, Draw, Paint, Erase, Vel, VelLane, Pan, Key } fG = G::None;
   SkPoint fP0{0, 0};

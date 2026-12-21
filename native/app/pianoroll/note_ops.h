@@ -52,6 +52,25 @@ const std::vector<Scale>& scales();
 bool inScale(int pitch, int root, unsigned mask);
 int snapToScale(int pitch, int root, unsigned mask);  // nearest pitch in the scale (down on a tie)
 std::vector<int> chordOf(int pitch, int root, unsigned mask, int size);  // stacked thirds of the scale (size 3 or 4)
-std::string noteName(int pitch);  // "C4" (middle C = 60 = C3 in the page's naming: C-2..G8)
+std::string noteName(int pitch);
+
+// ---- the chord lane and Chord Match
+using LaneChord = song::Song::LaneChord;
+struct ChordQ { const char* id; const char* suffix; std::vector<int> iv; };
+const std::vector<ChordQ>& chordQualities();       // the page's FTC.Q: maj min dim aug sus2 sus4 maj7 min7 dom7
+const ChordQ& chordQ(const std::string& id);        // maj when unknown
+std::string chordName(int root, const std::string& q);  // "Am7"
+std::vector<int> chordPitches(int root, const std::string& q, int low);  // voiced upwards from the first root >= low
+// Chords heard in a clip: one per `every` song beats (merged when the same follows), songOff = song beat of clip beat 0.
+std::vector<LaneChord> detectChords(const std::vector<Note>& ns, double songOff, double from, double to, double every = 4);
+const LaneChord* chordAt(const std::vector<LaneChord>& lane, double songBeat);
+// moves each chosen note to the nearest tone of the lane chord under its start; returns how many moved
+int fitToChords(std::vector<Note>& ns, const std::vector<int>& which, const std::vector<LaneChord>& lane, double songOff);
+// Chord Match (the page's cmb): named chord sets, chords given as semitones above the set's key + quality
+struct ChordSet { const char* name; std::vector<std::pair<int, const char*>> ch; };
+const std::vector<ChordSet>& chordSets();
+// the easy melody notes over a chord (the page's cmbEasy 'Melody' fit): chord tones plus key notes a whole step above
+// one, never a tritone from the root; returned as pitch classes, ascending from the chord's root
+std::vector<int> easyNotes(int root, const std::string& q, int keyRoot, unsigned keyMask);  // "C4" (middle C = 60 = C3 in the page's naming: C-2..G8)
 
 }  // namespace fn::pr

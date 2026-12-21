@@ -2,6 +2,7 @@
 #include "pianoroll/note_ops.h"
 
 #include <algorithm>
+#include <set>
 #include <cmath>
 #include <functional>
 #include <numeric>
@@ -255,6 +256,133 @@ std::vector<int> chordOf(int p, int root, unsigned mask, int size) {
 std::string noteName(int p) {
   static const char* NN[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
   return std::string(NN[((p % 12) + 12) % 12]) + std::to_string(p / 12);
+}
+
+// ---- chords
+
+const std::vector<ChordQ>& chordQualities() {
+  static const std::vector<ChordQ> Q = {
+      {"maj", "", {0, 4, 7}},       {"min", "m", {0, 3, 7}},       {"dim", "dim", {0, 3, 6}},
+      {"aug", "aug", {0, 4, 8}},    {"sus2", "sus2", {0, 2, 7}},   {"sus4", "sus4", {0, 5, 7}},
+      {"maj7", "maj7", {0, 4, 7, 11}}, {"min7", "m7", {0, 3, 7, 10}}, {"dom7", "7", {0, 4, 7, 10}}};
+  return Q;
+}
+
+const ChordQ& chordQ(const std::string& id) {
+  for (const ChordQ& q : chordQualities()) if (id == q.id) return q;
+  if (id == "7") return chordQualities()[8];
+  if (id == "m7") return chordQualities()[7];
+  if (id == "m") return chordQualities()[1];
+  return chordQualities()[0];
+}
+
+std::string chordName(int root, const std::string& q) {
+  static const char* NN[] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+  return std::string(NN[((root % 12) + 12) % 12]) + chordQ(q).suffix;
+}
+
+std::vector<int> chordPitches(int root, const std::string& q, int low) {
+  int r = low + ((((root - low) % 12) + 12) % 12);
+  std::vector<int> ps;
+  for (int iv : chordQ(q).iv) ps.push_back(std::clamp(r + iv, 0, 127));
+  return ps;
+}
+
+std::vector<LaneChord> detectChords(const std::vector<Note>& ns, double songOff, double from, double to, double every) {
+  std::vector<LaneChord> out;
+  if (every <= 0 || to <= from) return out;
+  const auto& Q = chordQualities();
+  for (double w = std::floor((from + songOff) / every) * every; w < to + songOff - 1e-9; w += every) {
+    double a = std::max(w, from + songOff), z = std::min(w + every, to + songOff);
+    if (z - a < 1e-6) continue;
+    double wt[12] = {0}, tot = 0;
+    int low = 999;
+    for (const Note& n : ns) {
+      if (n.m) continue;
+      double s = n.s + songOff, e = s + n.l, ov = std::min(e, z) - std::max(s, a);
+      if (ov <= 1e-9) continue;
+      double x = ov * (0.4 + 0.6 * n.v);
+      wt[((n.p % 12) + 12) % 12] += x;
+      tot += x;
+      low = std::min(low, n.p);
+    }
+    if (tot <= 0) continue;
+    double best = -1e9;
+    LaneChord k;
+    for (int r = 0; r < 12; ++r)
+      for (size_t qi = 0; qi < Q.size(); ++qi) {
+        const auto& iv = Q[qi].iv;
+        double in = 0;
+        bool seventh = iv.size() > 3;
+        for (int d : iv) in += wt[(r + d) % 12];
+        if (seventh && wt[(r + iv[3]) % 12] < 0.15 * tot) continue;  // a seventh chord only when the seventh is heard
+        if (wt[r] <= 0) continue;                                    // the root must sound
+        double sc = in - (tot - in) * 1.2 + (low < 999 && low % 12 == r ? 0.25 * tot : 0) - (seventh ? 0.05 * tot : 0);
+        if (qi == 3 || qi == 4 || qi == 5) sc -= 0.08 * tot;         // aug / sus only when clearly better
+        if (qi == 2) sc -= 0.04 * tot;
+        if (sc > best + 1e-9) { best = sc; k.r = r; k.q = Q[qi].id; }
+      }
+    k.b = a;
+    k.l = z - a;
+    if (!out.empty() && out.back().r == k.r && out.back().q == k.q && std::fabs(out.back().b + out.back().l - k.b) < 1e-6) out.back().l += k.l;
+    else out.push_back(k);
+  }
+  return out;
+}
+
+const LaneChord* chordAt(const std::vector<LaneChord>& lane, double b) {
+  for (const LaneChord& k : lane) if (b >= k.b - 1e-9 && b < k.b + k.l - 1e-9) return &k;
+  return nullptr;
+}
+
+int fitToChords(std::vector<Note>& ns, const std::vector<int>& which, const std::vector<LaneChord>& lane, double songOff) {
+  int moved = 0;
+  auto one = [&](Note& n) {
+    const LaneChord* k = chordAt(lane, n.s + songOff);
+    if (!k) return;
+    const auto& iv = chordQ(k->q).iv;
+    int best = n.p, bd = 99;
+    for (int d = 0; d <= 6 && bd == 99; ++d)
+      for (int p : {n.p - d, n.p + d}) {  // down first on a tie
+        int pc = (((p - k->r) % 12) + 12) % 12;
+        if (std::find(iv.begin(), iv.end(), pc) != iv.end()) { best = p; bd = d; break; }
+      }
+    if (best != n.p) { n.p = std::clamp(best, 0, 127); ++moved; }
+  };
+  if (which.empty()) for (Note& n : ns) one(n);
+  else for (int i : which) if (i >= 0 && i < (int)ns.size()) one(ns[i]);
+  return moved;
+}
+
+const std::vector<ChordSet>& chordSets() {
+  static const std::vector<ChordSet> S = {
+      {"Pop: I V vi IV", {{0, "maj"}, {7, "maj"}, {9, "min"}, {5, "maj"}}},
+      {"Sad: vi IV I V", {{9, "min"}, {5, "maj"}, {0, "maj"}, {7, "maj"}}},
+      {"Fifties: I vi IV V", {{0, "maj"}, {9, "min"}, {5, "maj"}, {7, "maj"}}},
+      {"Jazz: ii V I vi", {{2, "min7"}, {7, "dom7"}, {0, "maj7"}, {9, "min7"}}},
+      {"Blues: I IV V", {{0, "dom7"}, {5, "dom7"}, {7, "dom7"}}},
+      {"Dark: i VI III VII", {{9, "min"}, {5, "maj"}, {0, "maj"}, {7, "maj"}}},
+      {"Dreamy: Imaj7 IVmaj7", {{0, "maj7"}, {5, "maj7"}, {9, "min7"}, {4, "min7"}}},
+      {"Every chord of the key", {{0, "maj"}, {2, "min"}, {4, "min"}, {5, "maj"}, {7, "maj"}, {9, "min"}, {11, "dim"}, {0, "maj7"}}}};
+  return S;
+}
+
+std::vector<int> easyNotes(int root, const std::string& q, int keyRoot, unsigned keyMask) {
+  const auto& iv = chordQ(q).iv;
+  std::set<int> pcs;
+  for (int d : iv) pcs.insert((root + d) % 12);
+  for (int d : iv) {
+    int x = (root + d + 2) % 12;
+    int rel = ((x - root) % 12 + 12) % 12;
+    if (rel == 6) continue;                                            // no tritone from the root
+    int third = iv.size() > 1 ? iv[1] : 4;
+    if ((((x - root - third) % 12) + 12) % 12 == 6) continue;          // nor from the third
+    if (!inScale(x, keyRoot, keyMask)) continue;
+    pcs.insert(x);
+  }
+  std::vector<int> out(pcs.begin(), pcs.end());
+  std::sort(out.begin(), out.end(), [&](int a, int b) { return ((a - root + 12) % 12) < ((b - root + 12) % 12); });
+  return out;
 }
 
 }  // namespace fn::pr
