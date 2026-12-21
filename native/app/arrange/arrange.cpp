@@ -545,7 +545,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       SkPaint arc = lineP(th.line, 2);
       arc.setAntiAlias(true);
       c->drawArc(SkRect::MakeLTRB(cx - r, cy - r, cx + r, cy + r), 180, 180, false, arc);
-      float a = float(M_PI * (1 - (t.pan + 1) / 2));
+      float a = float(3.14159265358979 * (1 - (t.pan + 1) / 2));
       c->drawCircle(cx + r * std::cos(a), cy - r * std::sin(a), 2.2f, fillP(std::fabs(t.pan) > 0.01 ? th.accent : th.lab));
     }
     // mute / solo
