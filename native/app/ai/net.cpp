@@ -49,6 +49,9 @@ bool MemoryKeyStore::remove(const std::string& a) {
 
 // ---- jobs
 Jobs::Jobs(int threads) {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+  threads = 0;  // the browser build has no threads: work runs inline in run()
+#endif
   for (int i = 0; i < threads; ++i) fT.emplace_back([this] { worker(); });
 }
 Jobs::~Jobs() {
@@ -61,6 +64,13 @@ Jobs::~Jobs() {
   for (auto& t : fT) t.join();
 }
 void Jobs::run(std::function<std::function<void()>(Cancel)> work) {
+  if (fT.empty()) {  // no worker threads (browser build): run now, report at the next pump
+    fCancel = false;
+    std::function<void()> ui = work(fCancel);
+    std::lock_guard<std::mutex> l(fM);
+    if (ui) fDone.push_back(std::move(ui));
+    return;
+  }
   {
     std::lock_guard<std::mutex> l(fM);
     fCancel = false;
@@ -104,11 +114,15 @@ void Jobs::worker() {
       ++fBusy;
     }
     std::function<void()> ui;
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
     try {
       ui = w(fCancel);
     } catch (...) {
       ui = nullptr;
     }
+#else
+    ui = w(fCancel);
+#endif
     {
       std::lock_guard<std::mutex> l(fM);
       if (ui) fDone.push_back(std::move(ui));
