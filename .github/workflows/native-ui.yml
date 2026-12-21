@@ -93,6 +93,10 @@ jobs:
         run: |
           build/fortuan_native_devices_test --out nui-out/devices --ids docs/ids-devices.txt | tee devices.txt
           { echo "### Linux devices"; echo; echo '```'; tail -3 devices.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Spectrum view and repair devices of audio clips (task NGP spectral)
+        run: |
+          build/fortuan_native_spectral_test --out nui-out/spectral | tee spectral.txt
+          { echo "### Linux spectral"; echo; echo '```'; tail -3 spectral.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -132,6 +136,7 @@ jobs:
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins
+          build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral
       - name: Arrangement checks (stage 6)
         run: |
           build/Release/fortuan_native_arrange_test.exe --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab
