@@ -590,6 +590,9 @@ int main(int argc, const char* argv[]) {
     mw.view.host = &mw;
     mw.window.contentView = mw.view;
     mw.layer = (CAMetalLayer*)mw.view.layer;
+    #ifdef FN_ENGINE
+    if (mw.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
+    #endif
     mw.core = std::make_unique<fn::AppCore>(mw);
     if (!mw.selftestDir.empty()) mw.core->command(fn::Command::ShowShapes);  // the window check measures the shape test
     mw.settingsDir();  // make the folder

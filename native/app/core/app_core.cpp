@@ -2,7 +2,9 @@
 #include "core/app_core.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstring>
 
 #include "include/core/SkCanvas.h"
 
@@ -10,7 +12,13 @@ namespace fn {
 
 AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host.fontMgr()), fUi(host, fText), fStartup(startup) {
   fG = ui::buildGallery(fUi, shapes);
-  fUi.setRoot(std::move(fG.root));
+  // the window's root holds the screens: the widget gallery and (stage 6) the arrangement, one shown at a time
+  auto root = std::make_unique<ui::View>();
+  fGalleryRoot = root->addChild(std::move(fG.root));
+  fGalleryRoot->grow();
+  fArr = root->add<ui::ArrangeScreen>(song::makeEngine());
+  fArr->setHidden(true);
+  fUi.setRoot(std::move(root));
   fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
   frame::FrameInfo fi;
   fi.version = FN_APP_VERSION;
@@ -27,12 +35,41 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fG.themeBtn->setText("Theme: " + fUi.theme().name);
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
-    fFrame->session.project = p;
-    fFrame->session.addRecent(p);
     fG.files->setText("Opened 1 file: " + p);
+    if (openSong(p)) {
+      fFrame->session.project = p;
+      fFrame->session.addRecent(p);
+    }
   };
+  fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
+  fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
+  // transport keys while the arrangement is shown (a focused text field takes its keys first)
+  auto when = [this](std::function<void()> f) { return [this, f] { if (!fArr->hidden()) f(); }; };
+  fUi.addShortcut({Key::Space, 0, when([this] { fArr->togglePlay(); }), "Play / stop"});
+  fUi.addShortcut({Key::Home, 0, when([this] { fArr->locate(0); }), "Go to the start"});
+  fUi.addShortcut({Key::L, 0, when([this] { fArr->toggleLoop(); }), "Loop on / off"});
 }
 AppCore::~AppCore() = default;
+
+void AppCore::showArrangement(bool on) {
+  fArr->setHidden(!on);
+  fGalleryRoot->setHidden(on);
+  fUi.invalidateAll();
+}
+
+bool AppCore::openSong(const std::string& p) {
+  std::string low = p;
+  for (char& ch : low) ch = (char)std::tolower((unsigned char)ch);
+  auto ends = [&](const char* e) { size_t n = std::strlen(e); return low.size() >= n && low.compare(low.size() - n, n, e) == 0; };
+  if (!ends(".421") && !ends(".audiolab")) return false;
+  showArrangement(true);
+  std::string err;
+  if (!fArr->open(p, err)) {
+    fUi.notify("This song " + err, 3);
+    return false;
+  }
+  return true;
+}
 
 std::vector<Menu> AppCore::menus() {
   return {
@@ -49,6 +86,7 @@ std::vector<Menu> AppCore::menus() {
        {{"Show Performance HUD", Command::ToggleHud, Key::H, true},
         {"Pause Animation", Command::ToggleAnimation, Key::P},
         {""},
+        {"Arrangement", Command::ShowArrangement, Key::Num3},
         {"Widget Gallery", Command::ShowGallery, Key::Num1},
         {"Shapes Test", Command::ShowShapes, Key::Num2},
         {"Next Theme", Command::NextTheme, Key::T, true},
@@ -121,6 +159,8 @@ void AppCore::text(const TextEvent& e) { fUi.text(e); }
 
 void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float y) {
   fFiles = paths;
+  for (const std::string& p : paths)
+    if (openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }
   if (!paths.empty()) fFrame->session.addRecent(paths[0]);
   std::string s = "Dropped " + std::to_string(paths.size()) + " file(s): ";
   for (size_t i = 0; i < paths.size() && i < 3; ++i) s += (i ? ", " : "") + paths[i];
@@ -148,8 +188,9 @@ void AppCore::command(Command c) {
       fG.shapes->playing = !fG.shapes->playing;
       fG.shapes->start();
       break;
-    case Command::ShowGallery: fG.tabs->select(0); break;
-    case Command::ShowShapes: fG.tabs->select(3); fG.shapes->start(); break;
+    case Command::ShowGallery: showArrangement(false); fG.tabs->select(0); break;
+    case Command::ShowShapes: showArrangement(false); fG.tabs->select(3); fG.shapes->start(); break;
+    case Command::ShowArrangement: showArrangement(true); break;
     case Command::NextTheme: fFrame->cmds.run("view.themeNext"); break;
     case Command::ZoomIn: fFrame->cmds.run("view.zoomIn"); break;
     case Command::ZoomOut: fFrame->cmds.run("view.zoomOut"); break;

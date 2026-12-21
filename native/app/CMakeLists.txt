@@ -75,6 +75,15 @@ foreach(f ${_themes})
 endforeach()
 fn_embed("${CMAKE_BINARY_DIR}/fn_resources.cpp" ${_embed})
 
+# ---- the song model (stage 2, native/model/: header-only + miniz) and dr_flac (public domain / MIT-0) for .421 audio --
+add_library(fn_model STATIC ../model/deflate.cpp ../third_party/miniz/miniz.c)
+target_include_directories(fn_model PUBLIC ../model ../third_party)
+target_link_libraries(fn_model PRIVATE fn_skia)   # the same C++ flags (Linux: old std::string ABI, no RTTI)
+target_compile_definitions(fn_model PUBLIC MINIZ_NO_ARCHIVE_APIS MINIZ_NO_ZLIB_COMPATIBLE_NAMES MINIZ_NO_STDIO MINIZ_NO_TIME)
+if(NOT MSVC AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  target_compile_options(fn_model PRIVATE -w)
+endif()
+
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
   core/app_core.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
@@ -82,6 +91,7 @@ add_library(fn_core STATIC
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp
   core/ui/materials.cpp core/ui/materials_demo.cpp
+  song/song.cpp song/engine.cpp arrange/arrange.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
 if(APPLE)
@@ -96,7 +106,31 @@ else()
 endif()
 target_compile_definitions(fn_core PUBLIC FN_APP_PLATFORM="${_plat}")
 target_include_directories(fn_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(fn_core PUBLIC fn_skia fn_yoga)
+target_link_libraries(fn_core PUBLIC fn_skia fn_yoga fn_model)
+
+# ---- 421Thalamus in-process (stage 6): the engine lab's library 'thalamus' (native/CMakeLists.txt, needs cargo for
+# Chromium's RustFFT wrapper). The window apps link it; the headless checks keep the test clock (SimEngine).
+# -DFN_ENGINE=OFF builds a silent app (no cargo needed). The browser build never has it.
+if(EMSCRIPTEN)
+  set(FN_ENGINE OFF)
+else()
+  option(FN_ENGINE "Link 421Thalamus into the window app" ON)
+endif()
+if(FN_ENGINE)
+  if(NOT APPLE AND NOT WIN32)
+    add_compile_definitions(_GLIBCXX_USE_CXX11_ABI=0)   # thalamus.h passes std::string: the same ABI as Skia's Linux build
+  endif()
+  add_subdirectory(.. engine-lab EXCLUDE_FROM_ALL)
+  add_library(fn_engine STATIC song/thal_engine.cpp)
+  target_link_libraries(fn_engine PUBLIC fn_core)
+  target_include_directories(fn_engine PRIVATE ../engine/thalamus)
+  target_compile_definitions(fn_engine PUBLIC FN_ENGINE=1)
+  # whole archive: the instruments register themselves from static objects (al_link_thalamus in the lab)
+  target_link_libraries(fn_engine PUBLIC "$<LINK_LIBRARY:WHOLE_ARCHIVE,thalamus>")
+  # a song played through the linked engine (null device on Linux CI): load, play, playhead, meters
+  add_executable(fortuan_native_play_test tests/play_test.cpp)
+  target_link_libraries(fortuan_native_play_test PRIVATE fn_engine)
+endif()
 
 # ---- headless: CPU raster, PNGs, checks ----------------------------------------------------------------------
 add_executable(fortuan_native_headless platform/headless/main_headless.cpp)
@@ -105,10 +139,15 @@ target_link_libraries(fortuan_native_headless PRIVATE fn_core)
 if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
   target_link_libraries(fortuan_native_frame_test PRIVATE fn_core)
+  # stage 6: the arrangement with the test clock (open, draw, play, follow, zoom, scroll, mute, dirty areas)
+  add_executable(fortuan_native_arrange_test tests/arrange_test.cpp)
+  target_link_libraries(fortuan_native_arrange_test PRIVATE fn_core)
+  target_compile_definitions(fortuan_native_arrange_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 endif()
 enable_testing()
 if(NOT EMSCRIPTEN)
   add_test(NAME frame COMMAND fortuan_native_frame_test --out ${CMAKE_BINARY_DIR}/frame-out)
+  add_test(NAME arrange COMMAND fortuan_native_arrange_test --out ${CMAKE_BINARY_DIR}/arrange-out)
 endif()
 add_test(NAME headless COMMAND fortuan_native_headless --out ${CMAKE_BINARY_DIR}/headless-out --frames 120)
 if(EMSCRIPTEN)
@@ -160,4 +199,8 @@ elseif(WIN32)
       COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_fontdir}/Inter-OFL.txt" "${_fontdir}/JetBrainsMono-OFL.txt"
               "$<TARGET_FILE_DIR:fortuan_native>/")
   endif()
+endif()
+
+if(FN_ENGINE AND TARGET fortuan_native)
+  target_link_libraries(fortuan_native PRIVATE fn_engine)
 endif()
