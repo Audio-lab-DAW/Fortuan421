@@ -1,0 +1,41 @@
+# Fortuan Native: piano roll (stage 10, task NUI10)
+
+Code: `native/app/pianoroll/` (one owner for MIDI editing), note writes in `native/app/song/notes.cpp`.
+Test: `fortuan_native_pianoroll_test --out DIR [--song FILE]` (ctest `pianoroll`, CI Linux/Windows/Mac).
+
+## How it fits
+- `PianoRoll` is docked under the tracks of `ArrangeScreen` (the page's window host). It opens from a double-click on a
+  MIDI clip, the clip menu's "Open in piano roll", or P with a MIDI clip selected; the track menu's "Add MIDI clip at the
+  playhead" makes an empty clip and opens it. Esc clears the selection, then closes; × closes.
+- Notes keep the page's shape: `c.notes[{s,l,p,v, m, qo, ql, nex, ch, rt, cd}]`, `s` in clip beats before the offset.
+  `Song::clipNotes` / `Song::setClipNotes` (one store transaction = one undo step; unknown keys travel along in `raw`;
+  the clip grows to whole bars when notes end past it, the page's fitClip). `Song::addMidiClip`.
+- A drag edits a working copy (`PianoRoll::notes` + `sel`) and writes once on release; the arrangement then drops the
+  clip's picture and sends the scene to the engine. Undo from anywhere reloads the notes (`songChanged`).
+- `note_ops.{h,cpp}`: pure functions (quantize, Back to played, velocity, length, transpose, nudge, slice, erase, scales,
+  chords, note names), checked on their own at the start of the test.
+- Sound: `Engine::note(track, on, pitch, vel)` -> 421Thalamus `{"cmd":"live"}` (keys at the left, note sound while
+  drawing/moving, keyboard piano). The test clock counts them (`notesOn/notesOff`).
+- Key releases: `View::keyUp` (new) goes through the focus chain; the keyboard piano needs it.
+
+## What works
+- Tools Select, Draw, Paint, Velocity, Erase, Slice, Mute, Hand (keys 1-8); each tool button's right-click = its menu
+  (new note length, Slice select-after, Select all / invert, Show the whole clip...). Alt-drag copies, edges resize,
+  Shift = no snap, right-drag or empty drag = box, Shift-click a key = every note of that pitch.
+- Flat notes in the track colour (velocity = brightness + a top bar), selection light (white edge), muted notes grey,
+  key + scale picker: rows outside the key darker, notes outside it get a red mark; "Fit the selected notes into the key".
+- Velocity lane (click/drag stems), notes menu on right-click (Quantize, settings, Back to played, Velocity: louder,
+  softer, set, even, fade in/out, random; Length: grid, half, double, legato; Transpose; Mute; Duplicate; Copy/Cut/Paste;
+  Delete). Keys: Delete, arrows (transpose / nudge, Shift octave, Alt fine), Cmd+A/C/X/V/D, Q, Shift+Q, M.
+- Quantize window (Shift+Q or "…"): Snap or 1/4..1/64, straight/triplet/dotted/5/7, Strength, Swing, Starts/Ends/
+  Lengths, Non-quantize, Looser off-beats, Keep feel, strums together, live read-out, dashed preview boxes (orange =
+  earlier, blue = later), Back to played / Undo preview / Quantize. qo/ql remember the played timing.
+- Keyboard piano ("Keys"): A W S E D F T G Y H U J K O L P, Z/X octave, scale lock and chords (key menu).
+
+## Not done yet (next stage 10 tasks)
+Editing inside the zoomed clip (PIC design A), glide/pressure lines (n.nex), ghost notes of other tracks, Capture
+window, Chord Match + chord lane, Paint step/velocity options, Export MIDI, step sequencer clips, loop-record takes,
+Quantize groove/track sources, Prefs persistence of the piano roll settings.
+
+## Numbers (Linux CPU raster, 1440x900@1x, headless)
+Full redraw with the piano roll open ~12-16 ms; playing frame median ~1.5 ms, 0.7 % of the window redrawn.

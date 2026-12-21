@@ -108,6 +108,7 @@ class View {
   virtual bool pointer(const PointerEvent& e, SkPoint local) { return false; }  // true = handled (Down: captures)
   virtual bool scroll(const ScrollEvent& e, SkPoint local) { return false; }
   virtual bool key(const KeyEvent& e) { return false; }
+  virtual bool keyUp(const KeyEvent& e) { return false; }  // key releases go through the focus chain (keyboard piano)
   virtual bool text(const TextEvent& e) { return false; }
   virtual bool canFocus() const { return false; }
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)

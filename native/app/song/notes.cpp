@@ -1,0 +1,96 @@
+// Fortuan Native (task NUI stage 10): note edits for the piano roll. Notes stay in the page's shape (c.notes:
+// [{s,l,p,v, m, qo, ql, nex, ch, rt, cd ...}]); each write is one transaction on the stage 2 store (live = one undo step
+// per drag, closed by endGesture), so undo, the engine's scene and saving all see the same notes.
+#include <algorithm>
+#include <cmath>
+
+#include "edits.h"
+#include "scene.h"
+#include "song/song.h"
+
+namespace fn::song {
+using fm::Seg;
+using fm::Value;
+
+namespace {
+fm::KeyId K(const char* k) { return fm::key(k); }
+Value N(double d) { return Value::num(d); }
+double num(const Value& v, double d = 0) { return v.isNum() && std::isfinite(v.num()) ? v.num() : d; }
+Value with(const Value& o, const char* k, Value v) { return fm::objWith(o, K(k), std::move(v)); }
+Value without(const Value& o, const char* k) { return fm::objWithout(o, K(k)); }
+double r6(double d) { return std::round(d * 1e6) / 1e6; }
+}  // namespace
+
+std::vector<Song::ENote> Song::clipNotes(const std::string& id) const {
+  std::vector<ENote> r;
+  int ti, ci;
+  if (!findClip(id, ti, ci)) return r;
+  Value A = value().get("tracks").at(ti).get("clips").at(ci).get("notes");
+  for (size_t i = 0; i < A.size(); ++i) {
+    Value n = A.at(i);
+    ENote e;
+    e.s = num(n.get("s"));
+    e.l = std::max(1 / 64.0, num(n.get("l"), 0.25));
+    e.v = std::clamp(num(n.get("v"), 1), 0.0, 1.0);
+    e.p = std::clamp((int)num(n.get("p"), 60), 0, 127);
+    e.m = fm::scene::truthy(n.get("m"));
+    e.qo = num(n.get("qo"));
+    e.ql = num(n.get("ql"));
+    e.raw = n;
+    r.push_back(std::move(e));
+  }
+  return r;
+}
+
+bool Song::setClipNotes(const std::string& id, std::vector<ENote> ns, bool live, const char* label) {
+  int ti, ci;
+  if (!findClip(id, ti, ci)) return false;
+  std::stable_sort(ns.begin(), ns.end(), [](const ENote& a, const ENote& b) { return a.s < b.s || (a.s == b.s && a.p < b.p); });
+  fm::Tx t = tx(label, live);
+  fm::Path cp{Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)};
+  Value c = t.root().get("tracks").at(ti).get("clips").at(ci);
+  std::vector<Value> out;
+  double end = 0;
+  for (const ENote& e : ns) {
+    Value n = e.raw.isObj() ? e.raw : fm::emptyObj();
+    n = without(n, "sel");
+    n = with(n, "s", N(r6(std::max(0.0, e.s))));
+    n = with(n, "l", N(r6(std::max(1 / 64.0, e.l))));
+    n = with(n, "p", N(std::clamp(e.p, 0, 127)));
+    n = with(n, "v", N(std::round(std::clamp(e.v, 0.0, 1.0) * 1e4) / 1e4));
+    n = e.m ? with(n, "m", Value::boolean(true)) : without(n, "m");
+    n = std::fabs(e.qo) > 1e-9 ? with(n, "qo", N(r6(e.qo))) : without(n, "qo");
+    n = std::fabs(e.ql) > 1e-9 ? with(n, "ql", N(r6(e.ql))) : without(n, "ql");
+    end = std::max(end, e.s + e.l);
+    out.push_back(n);
+  }
+  c = with(c, "notes", fm::makeArr(std::move(out)));
+  double off = num(c.get("off")), len = num(c.get("len"), 4);
+  if (end > off + len + 1e-9) c = with(c, "len", N(std::ceil((end - off) / 4 - 1e-9) * 4));
+  t.set(cp, c);
+  return done(t, live);
+}
+
+std::string Song::addMidiClip(int ti, double start, double len) {
+  if (ti < 0 || ti >= (int)tracks.size()) return "";
+  const Track& tr = tracks[ti];
+  if (tr.group || tr.bus || tr.kind == "audio") return "";
+  fm::Tx t = fStore.begin("Add MIDI clip");
+  fm::Path p{Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))};
+  Value cl = t.root().get("tracks").at(ti).get("clips");
+  std::vector<Value> v;
+  for (size_t i = 0; i < cl.size(); ++i) v.push_back(cl.at(i));
+  std::string id = fm::edits::newId();
+  fm::ObjBuilder b;
+  b.set(K("id"), Value::str(id));
+  b.set(K("name"), Value::str(tr.name));
+  b.set(K("start"), N(std::max(0.0, start)));
+  b.set(K("len"), N(std::max(0.25, len)));
+  b.set(K("off"), N(0));
+  b.set(K("notes"), fm::makeArr({}));
+  v.push_back(b.build());
+  t.set(p, fm::makeArr(std::move(v)));
+  return t.commit() ? id : "";
+}
+
+}  // namespace fn::song

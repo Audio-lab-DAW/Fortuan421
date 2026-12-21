@@ -83,6 +83,10 @@ jobs:
         run: |
           build/fortuan_native_mixer_test --out nui-out/mixer --song nui-out/Fractals.421 | tee mixer.txt
           { echo "### Linux Mixer"; echo; echo '```'; tail -2 mixer.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Piano roll (stage 10) - note operations, then drawing, editing, quantize and keys on Fractals
+        run: |
+          build/fortuan_native_pianoroll_test --out nui-out/pianoroll --song nui-out/Fractals.421 | tee pianoroll.txt
+          { echo "### Linux piano roll"; echo; echo '```'; tail -2 pianoroll.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Fractals through the linked 421Thalamus (null device)
         run: |
           build/fortuan_native_play_test nui-out/Fractals.421 2 | tee play.txt
@@ -151,6 +155,7 @@ jobs:
       - name: Mixer checks (stage 8)
         run: |
           build/Release/fortuan_native_mixer_test.exe --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab
+          build/Release/fortuan_native_pianoroll_test.exe --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab
       - name: GPU check (Direct3D 12 offscreen; WARP on this machine)
         run: |
           timeout 300 "build/Release/Fortuan Native.exe" --selftest nui-out/gpu || { echo "::error title=Windows GPU selftest::$(cat nui-out/gpu/summary.json 2>/dev/null)"; exit 1; }
@@ -218,6 +223,7 @@ jobs:
           build-arm64/fortuan_native_arrange_test --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab | tail -2
           build-arm64/fortuan_native_plugins_test --out nui-out/plugins | tail -1
           build-arm64/fortuan_native_mixer_test --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab | tail -2
+          build-arm64/fortuan_native_pianoroll_test --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab | tail -2
           build-arm64/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)
         run: |
@@ -255,6 +261,7 @@ jobs:
             nui-out/headless
             nui-out/arrange
             nui-out/mixer
+            nui-out/pianoroll
             nui-out/gpu
             nui-out/gpu-x64
             nui-out/window
