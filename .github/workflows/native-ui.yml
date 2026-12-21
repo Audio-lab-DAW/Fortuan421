@@ -1,6 +1,6 @@
 # Fortuan Native: the native C++ app with Skia (task NUI, stage 3 onwards). Builds native/app/ for Linux (headless checks,
 # PNGs), Windows x64 (Direct3D 12) and Mac (one universal app: Apple Silicon + Intel, Metal), runs each platform's checks,
-# and on main publishes the app as the rolling Latest release 'fortuan-native-preview' (never a 'native-app-<run>' tag,
+# and on main publishes the app as the Latest release on its own tag 'fortuan-<version>-build<run>' (never a 'native-app-<run>' tag,
 # so the Electron app's updater never sees it).
 # A separate workflow from native-app.yml on purpose: a red preview build must never stop or mark the Electron app's
 # builds, and native/app/ is excluded from native-app.yml's and native-ci.yml's triggers and from shell_changed.js.
@@ -404,7 +404,7 @@ jobs:
           retention-days: 14
 
   publish:
-    needs: [linux, windows, mac, web]
+    needs: [linux, windows, mac]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.publish)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -413,7 +413,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
-          pattern: fortuan-native-{mac,windows,web}
+          pattern: fortuan-native-{mac,windows}
           merge-multiple: true
           path: dist
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
@@ -421,19 +421,26 @@ jobs:
           sparse-checkout: native/app/res/daw-version.txt
           sparse-checkout-cone-mode: false
           path: src
-      - name: Publish 'fortuan-native-preview' as the Latest release (the app since the 21 Dec switch-over)
+      - name: Publish the app as the Latest release on its own tag (fortuan-<version>-build<run>)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           ls -la dist
           V=$(head -n1 src/native/app/res/daw-version.txt | tr -d '[:space:]')
+          T="fortuan-$V-build${{ github.run_number }}"
           N="Fortuan $V (native app, build ${{ github.run_number }})"
-          B="Fortuan $V, the native C++ app with 421Thalamus inside (the web app and the Electron shell are gone since 21 Dec; the old 'Fortuan 1.790 (build 7xx)' releases are that old app).
-          Mac (Apple Silicon and Intel): download Fortuan-Native-mac-universal.zip, unzip, move Fortuan Native.app to Applications, then right-click it > Open the first time (it is not notarized).
+          B="Fortuan $V, the native C++ app with 421Thalamus inside. The web app and the Electron shell are gone since 21 Dec, and so are their releases.
+          Mac (Apple Silicon and Intel): download Fortuan-Native-mac-universal.zip, unzip, move Fortuan Native.app to Applications (replace any older Fortuan Native.app), then right-click it > Open the first time (it is not notarized).
           Windows: unzip Fortuan-Native-windows-x64.zip, run Fortuan Native.exe (SmartScreen: More info > Run anyway).
-          Browser test build: unzip Fortuan-Native-web.zip, run python3 serve_web.py . in it, open http://localhost:8766/.
           Commit ${GITHUB_SHA::10}, run ${{ github.run_id }}."
-          gh release view fortuan-native-preview > /dev/null 2>&1 && gh release delete fortuan-native-preview --yes --cleanup-tag
-          gh release create fortuan-native-preview dist/*.zip --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
-          echo "Published: https://github.com/$GH_REPO/releases/tag/fortuan-native-preview" >> "$GITHUB_STEP_SUMMARY"
+          # a new tag per build: GitHub keeps sorting a re-made tag (the old rolling 'fortuan-native-preview') at its first date
+          gh release create "$T" dist/Fortuan-Native-mac-universal.zip dist/Fortuan-Native-windows-x64.zip --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
+          # Ilja 21 Dec: delete every old release (Electron/web app native-app-*, v*, lab tests, older native builds);
+          # only the cortex-* model releases stay (the app downloads models from them)
+          for round in 1 2 3 4 5 6 7 8 9 10; do
+            tags=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -v -x -e "$T" -e 'cortex-.*' || true)
+            [ -z "$tags" ] && break
+            for t in $tags; do gh release delete "$t" --yes --cleanup-tag || true; done
+          done
+          echo "Published: https://github.com/$GH_REPO/releases/tag/$T" >> "$GITHUB_STEP_SUMMARY"

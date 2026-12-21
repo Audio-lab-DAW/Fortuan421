@@ -26,8 +26,9 @@ namespace bench { class B1Runner; }
 class AppCore {
  public:
   // startup = true: the first frame also runs the app frame's start-up (crash offer, session restore, start screen);
-  // tests that drive the gallery pass false.
-  explicit AppCore(Host& host, int shapes = 2000, bool startup = true);
+  // tests pass false. testScreens: the toolkit test screens (widget gallery, shapes test) exist only for the automated
+  // checks (startup = false, or the GPU self-tests); the app itself never builds them (Ilja 21 Dec: no way to show them).
+  explicit AppCore(Host& host, int shapes = 2000, bool startup = true, bool testScreens = false);
   ~AppCore();
 
   static std::vector<Menu> menus();  // the native menu bar, same on every platform
@@ -53,12 +54,12 @@ class AppCore {
   void appShown(bool shown);
 
   // Test and HUD state.
-  bool animating() const { return fG.shapes->playing; }
+  bool animating() const { return fG.shapes && fG.shapes->playing; }
   bool hudVisible() const { return fFrame->prefs.flag("performance.hud"); }
   frame::AppFrame& frame() { return *fFrame; }
-  const std::string& typed() const { return fG.name->value(); }  // the gallery's Name field
+  const std::string& typed() const { static const std::string none; return fG.name ? fG.name->value() : none; }  // the gallery's Name field
   const std::vector<std::string>& files() const { return fFiles; }
-  int shapeCount() const { return fG.shapes->scene().count(); }
+  int shapeCount() const { return fG.shapes ? fG.shapes->scene().count() : 0; }
   ui::Window& ui() { return fUi; }
   ui::Gallery& gallery() { return fG; }
   // stage 6: the arrangement (shown once a song is open, or View > Arrangement)
