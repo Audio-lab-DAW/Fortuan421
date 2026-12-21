@@ -87,6 +87,14 @@ class ThalEngine : public Engine {
     for (char ch : list) { if (ch == '"' || ch == '\\') q += '\\'; q += ch; }
     post([q] { thal::command(q + "\"}"); });
   }
+  void liveNote(const std::string& track, bool on, int p, float v) override {
+    std::string id;
+    for (char ch : track) if (ch != '"' && ch != '\\') id += ch;
+    char b[64];
+    std::snprintf(b, sizeof b, "\",\"p\":%d,\"v\":%.3f}", p, on ? v : 0.f);
+    std::string cmd = std::string("{\"cmd\":\"live\",\"t\":\"") + (on ? "on" : "off") + "\",\"n\":\"" + id + b;
+    post([cmd] { thal::command(cmd); });
+  }
   void play(double beat) override { post([beat] { thal::play(std::max(0.0, beat)); }); fLastHeard = -1; }
   void stop() override { post([] { thal::stop(); }); }
   void setLoop(bool on, double a, double b) override { post([on, a, b] { thal::loop(on && b > a, a, b); }); }

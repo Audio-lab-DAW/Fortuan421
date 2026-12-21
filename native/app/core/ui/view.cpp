@@ -609,7 +609,11 @@ void Window::cycleFocus(bool back) {
 }
 
 bool Window::key(const KeyEvent& e) {
-  if (!e.down) return false;
+  if (!e.down) {
+    for (View* v = fFocus; v; v = v->fParent)
+      if (v->fEnabled && v->keyUp(e)) return true;
+    return false;
+  }
   // the top layer (an open menu or dialog) gets keys first
   if (View* t = topLayer()) {
     if (t->key(e)) return true;
