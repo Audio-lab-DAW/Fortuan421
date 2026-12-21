@@ -92,7 +92,7 @@ add_library(fn_core STATIC
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp
   core/ui/materials.cpp core/ui/materials_demo.cpp
-  song/song.cpp song/edit.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp
+  song/song.cpp song/edit.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
   ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/stems.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
   ai/skills.cpp ai/screens.cpp ai/ai.cpp
@@ -112,6 +112,8 @@ endif()
 target_include_directories(fn_core PRIVATE ../third_party ../third_party/llvm-libc ../third_party/llvm-libc/include)
 target_compile_definitions(fn_core PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
 target_link_libraries(fn_core PUBLIC ${CMAKE_DL_LIBS})
+# task NGP spectral: repair devices + spectral editor of audio clips (native/app/spectral/)
+target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edits.cpp spectral/view.cpp spectral/song_model.cpp)
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
 if(APPLE)
   set(_plat "mac-arm64")
@@ -171,6 +173,8 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_ai_test tests/ai_test.cpp)
   target_link_libraries(fortuan_native_ai_test PRIVATE fn_core)
   target_include_directories(fortuan_native_ai_test PRIVATE ../third_party)
+  add_executable(fortuan_native_spectral_test tests/spectral_test.cpp)
+  target_link_libraries(fortuan_native_spectral_test PRIVATE fn_core)
 endif()
 enable_testing()
 if(NOT EMSCRIPTEN)
@@ -178,6 +182,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME arrange COMMAND fortuan_native_arrange_test --out ${CMAKE_BINARY_DIR}/arrange-out)
   add_test(NAME clips COMMAND fortuan_native_clips_test --out ${CMAKE_BINARY_DIR}/clips-out)
   add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)
+  add_test(NAME spectral COMMAND fortuan_native_spectral_test --out ${CMAKE_BINARY_DIR}/spectral-out)
 endif()
 add_test(NAME headless COMMAND fortuan_native_headless --out ${CMAKE_BINARY_DIR}/headless-out --frames 120)
 if(EMSCRIPTEN)

@@ -23,7 +23,8 @@ struct Note {
 // an automation / envelope point: beat (song beats for lanes, clip beats for clip envelopes), value 0..1, bend
 struct Pt {
   double b = 0, v = 0, c = 0;
-  fm::Value raw;  // the point as read (its shape and other keys travel through edits)
+  fm::Value raw;  // the point as read (its other keys travel through edits)
+  std::string s;  // segment shape (song/shape.h): "" = bent by c; h sc st sn pu
 };
 
 // a warp marker: s = seconds into the audio, b = beats from the clip's audio start
@@ -193,6 +194,8 @@ class Song {
   std::string trackClipsJson(const std::string& track) const;
   std::string slotClipsJson(const std::string& track, const std::string& scene, double at, double span) const;
   void endGesture() { fStore.closeStep(); fLive = false; }
+  // a track's knob (stage 7b: "pan" -1..1, "vol" 0..1 fader position) as one undo step, or part of a drag (live)
+  bool setTrackValue(int track, const char* key, double v, bool live);
   const std::vector<Pt>* lanePoints(int track, const std::string& key, const std::string& clipId) const;
 
   // finds a clip by id: track and clip index, false when gone
@@ -210,6 +213,15 @@ class Song {
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   int writeAudio(const std::string& dir, std::string& err);
   const fm::Value& value() const { return fStore.root(); }
+  // ---- warp (stage 7b): a warped audio clip plays from a render 421Thalamus makes (its 'ajob' warp / cx kinds).
+  // warpJob: the job line for a clip (kind, mode, pts as seconds in the recording -> seconds of song time from the clip's
+  // audio start), with key = what the render depends on; "" when the clip has nothing to render.
+  std::string warpJob(const Clip& c, const std::string& audioDir, const std::string& outRaw, std::string& key) const;
+  // the render's raw parts (O0 [O1], float) as a WAV; false when the file is not a whole render
+  static bool warpRawToWav(const std::string& raw, const std::string& wav, double seconds, int sr);
+  std::unordered_map<std::string, std::string> warpWav;  // clip id -> its rendered WAV (absolute path), used by sceneJson
+  bool setWarpMode(const std::string& clipId, const std::string& mode);
+  bool setClipGain(const std::string& clipId, double dB);
 
  private:
   void rebuild();
