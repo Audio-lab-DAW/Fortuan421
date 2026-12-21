@@ -26,6 +26,12 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
+# task NUI1: libthalamus. A program links it WHOLE (al_link_thalamus): the instruments and devices register themselves from static objects that
+# nothing names, and a plain archive link would drop them (they would then be 'left out' of every song).
+function(al_link_thalamus tgt lib)
+  target_link_libraries(${tgt} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${lib}>")
+endfunction()
+
 # ---- test A: no SDK needed -------------------------------------------------------------------------
 if(NOT WIN32)   # task NB W1: Core Audio and the engine's socket; Windows gets them in W1b (pipe, CreateProcess) and W2 (WASAPI)
 add_executable(alnative alnative/main.cpp common/coreaudio.cpp)
@@ -44,11 +50,6 @@ endif()
 # ---- the engine, first part (task NB-N1): owns the audio output, driven by JSON lines -------------------
 # task NUI1 (C++ stage 1, 21 Dec 2026): 421Thalamus is the library 'thalamus' (engine/thalamus/, API in thalamus.h); alengine
 # is the thin program over it (engine/alengine_main.cpp: the line reader, the parent watch). The native app links 'thalamus'.
-# A program links it WHOLE (al_link_thalamus): the instruments and devices register themselves from static objects that
-# nothing names, and a plain archive link would drop them (they would then be 'left out' of every song).
-function(al_link_thalamus tgt lib)
-  target_link_libraries(${tgt} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${lib}>")
-endfunction()
 add_library(thalamus STATIC engine/thalamus/engine.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
 target_include_directories(thalamus PUBLIC engine/thalamus)
 # task NB, the bridge: the engine plays the project with the core's devices and the instruments
