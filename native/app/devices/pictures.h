@@ -17,7 +17,7 @@ struct PicArgs {
   const DeviceState& s;
   SkColor col;             // the device's colour (its group's)
   const ui::Theme& th;
-  bool small = false;      // a browser card thumbnail: fewer details
+  bool thumb = false;      // a browser card thumbnail: fewer details
 };
 
 // draws the picture of a device into r (screen, grid and the family's drawing)

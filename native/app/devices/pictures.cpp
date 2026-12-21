@@ -176,7 +176,7 @@ void eq(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
       return 0.5f + (float)d / 36;
     }, true, 1.8f);
     c->drawLine(b.left(), b.centerY(), b.right(), b.centerY(), stroke(withAlpha(a.th.ink, 0.15f), 1));
-    if (!a.small)
+    if (!a.thumb)
       for (int i = 0; i < (int)B.size(); ++i) {
         auto& q = B[i];
         bool cut = q.t == "highpass" || q.t == "lowpass" || q.t == "notch" || q.t == "bandpass";
@@ -601,7 +601,7 @@ void drums(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
   const auto& t = a.d.type;
   if (t == "quasar") {  // the black hole drum machine: the Black Hole's disc
     P q{a.d, a.s};
-    space(c, b, PicArgs{*Catalog::get().fx("bhole"), DeviceState::fresh(*Catalog::get().fx("bhole"), "q"), a.col, a.th, a.small}, q);
+    space(c, b, PicArgs{*Catalog::get().fx("bhole"), DeviceState::fresh(*Catalog::get().fx("bhole"), "q"), a.col, a.th, a.thumb}, q);
     return;
   }
   if (t != "drums") {  // one drum: its hit, a falling pitch that dies away
@@ -670,7 +670,7 @@ void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& a) {
     g.setShader(SkGradientShader::MakeRadial({r.centerX(), r.bottom()}, r.width() * 0.75f, cs, nullptr, 2, SkTileMode::kClamp));
     c->drawRect(r, g);
   }
-  SkRect in = r.makeInset(a.small ? 6 : 10, a.small ? 6 : 10);
+  SkRect in = r.makeInset(a.thumb ? 6 : 10, a.thumb ? 6 : 10);
   P p{a.d, a.s};
   switch (a.d.family) {
     case Family::Dynamics: dynamics(c, in, a, p); break;
