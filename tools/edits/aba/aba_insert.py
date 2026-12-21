@@ -15,7 +15,7 @@ assert t.count(a)==1;t=t.replace(a,a+js)
 # the splash card's 960 px JPEG becomes a 1344 x 840 WebP (2x its 672 px width) at about the same size
 import base64,io
 from PIL import Image
-src=Image.open(os.path.join(D,'../../../desktop/spl/splash.jpg')).convert('RGB')
+src=Image.open(os.path.join(D,'../spx/axolotl-water-wide.jpg')).convert('RGB')
 def wb(size,q):
     b=io.BytesIO();src.resize((size[0],round(size[0]*src.size[1]/src.size[0])),Image.LANCZOS).save(b,'WEBP',quality=q,method=6);return base64.b64encode(b.getvalue()).decode()
 t=re.sub(r'<script type="text/plain" id="abaImgData">.*?</script>\n','',t,flags=re.S)
