@@ -529,10 +529,34 @@ int Song::writeAudio(const std::string& dir, std::string& err) {
   return n;
 }
 
+namespace {
+std::function<bool(const std::string&, const std::string&)> gAra;
+}
+void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok) { gAra = std::move(ok); }
+
 std::string Song::sceneJson(double sr, const std::string& audioDir) const {
   fm::scene::Options o;
   o.sampleRate = sr;
   Value sc = fm::scene::build(value(), o);
+  if (gAra) {  // task NUI13: ARA plug-in first on an audio track plays its clips
+    Value nodes = sc.get("nodes");
+    std::vector<Value> out;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+      Value n = nodes.at(i);
+      Value fx = n.get("fx");
+      if (text(n.get("kind")) == "audio" && fx.size() > 0 && text(fx.at(0).get("type")) == "vst3") {
+        Value f0 = fx.at(0), p = f0.get("p");
+        if (gAra(text(p.get("path")), text(p.get("uid")))) {
+          std::vector<Value> L;
+          for (size_t k = 0; k < fx.size(); ++k) L.push_back(fx.at(k));
+          L[0] = fm::objWith(f0, fm::key("p"), fm::objWith(p, fm::key("ara"), Value::boolean(true)));
+          n = fm::objWith(n, fm::key("fx"), fm::makeArr(std::move(L)));
+        }
+      }
+      out.push_back(n);
+    }
+    sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
+  }
   if (!audioDir.empty() && !fWav.empty()) {  // audio clips (the page's aclips, without warp and tempo maps)
     Value nodes = sc.get("nodes");
     std::vector<Value> out;

@@ -60,8 +60,11 @@ jobs:
       - name: Build
         run: |
           SK=$(tools/native-app/fetch_skia.sh linux-Release-x64 ~/skia)
-          cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK"
+          # stage 13: the linked 421Thalamus hosts VST3 plug-ins (Steinberg's SDK, MIT); the SDK's test synth for the check
+          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
+          cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
+          cmake --build build --target al-strict-synth > /dev/null
       - name: Headless checks (widget gallery script, dirty areas, idle = no frames, screenshots vs golden)
         run: |
           build/fortuan_native_headless --out nui-out --golden native/app/tests/golden | tee out.txt
@@ -85,6 +88,11 @@ jobs:
           build/fortuan_native_play_test nui-out/Fractals.421 2 | tee play.txt
           grep -q '"audioClips":10' play.txt || { echo "::error title=play test::the vocals did not reach the engine"; exit 1; }
           { echo "### Linux 421Thalamus in-process"; echo; echo '```'; cut -c1-600 play.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Plug-ins (stage 13) - scan list, device panel, Remote Controls, editor frame; a real VST3 through the linked engine
+        run: |
+          build/fortuan_native_plugins_test --out nui-out/plugins | tee plugins.txt
+          build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
+          { echo "### Linux plug-ins"; echo; echo '```'; tail -1 plugins.txt; cat plugins-e2e.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Device panels and browser drawer (every device of the catalog, stage 9)
         run: |
           build/fortuan_native_devices_test --out nui-out/devices --ids docs/ids-devices.txt | tee devices.txt
@@ -122,8 +130,9 @@ jobs:
         run: |
           set -o pipefail
           SK=$(tools/native-app/fetch_skia.sh windows-Release-x64 ~/skia)
+          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           . tools/native-lab/win_cmake.sh
-          al_win_cmake native/app build cmake.txt -DSKIA_DIR="$(cygpath -m "$SK")" || exit 1
+          al_win_cmake native/app build cmake.txt -DSKIA_DIR="$(cygpath -m "$SK")" -DVST3_SDK_ROOT="$(cygpath -m "$RUNNER_TEMP/vst3sdk")" -DAL_SDK_EXAMPLES=OFF || exit 1
           cmake --build build --config Release --parallel 4 > build.txt 2>&1 || { grep -E ' error |error:|LNK[0-9]+' build.txt | head -60; tail -30 build.txt; exit 1; }
           ls -la build/Release
       - name: Headless checks (CPU raster)
@@ -134,6 +143,7 @@ jobs:
         run: |
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt
+          build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral
       - name: Arrangement checks (stage 6)
         run: |
@@ -195,7 +205,10 @@ jobs:
           path: ~/skia
           key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
       - name: Build Apple Silicon and Intel, join them into one app
-        run: bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+        run: |
+          rm -rf "$RUNNER_TEMP/vst3sdk"
+          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
+          VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
       - name: Headless checks (CPU raster)
         run: |
           build-arm64/fortuan_native_headless --out nui-out/headless --frames 120
@@ -203,6 +216,7 @@ jobs:
       - name: Arrangement and 421Thalamus checks (stage 6)
         run: |
           build-arm64/fortuan_native_arrange_test --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab | tail -2
+          build-arm64/fortuan_native_plugins_test --out nui-out/plugins | tail -1
           build-arm64/fortuan_native_mixer_test --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab | tail -2
           build-arm64/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)

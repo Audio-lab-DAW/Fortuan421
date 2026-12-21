@@ -298,6 +298,8 @@ Dial::Dial(std::string name, float size) : fSize(size) {
   refresh();
 }
 
+void Dial::setName(const std::string& n) { fName->setText(n); }
+
 void Dial::refresh() {
   std::string s;
   if (format) {
