@@ -28,9 +28,8 @@ Code: `native/app/samples/` (library.*, cliplog.*, views.*, install.*). Test: `f
   per track and bar with hit count and peak, at most 200 places (oldest go); master level 1 byte per beat. Window: track
   rows with their clips (red outline on a clip that clipped), master waveform (red where over), red dots sized by hits,
   list newest first; a click on a dot / row / the map locates there and selects the track; Clear.
-  Fed by `ArrangeScreen::onMeters` with the engine's track meters; the master's overs and waveform come as id `@master`,
-  which today's `song::Engine` does not send yet (the Mixer stage PR 1056 adds it in the same `meters()` call, then it
-  works with no change here).
+  Fed by `ArrangeScreen::onMeters` with the engine's track meters; the master's overs and waveform come as id `@master`
+  in the same `meters()` call (stage 8 Mixer).
 
 ## Not done (honest list)
 - **Preview playback**: 421Thalamus has no preview voice (no command plays a file outside the song). The browser computes
