@@ -369,6 +369,10 @@ void Song::rebuild() {
       x.gain = num(c.get("gain"));
       x.fi = std::max(0.0, num(c.get("fi")));
       x.fo = std::max(0.0, num(c.get("fo")));
+      x.fic = std::clamp(num(c.get("fic")), -1.0, 1.0);
+      x.foc = std::clamp(num(c.get("foc")), -1.0, 1.0);
+      x.fis = truthy(c.get("fis"));
+      x.fos = truthy(c.get("fos"));
       x.rg = text(c.get("rg"));
       x.rgL = num(c.get("rgL"), x.len);
       for (const char* k : {"vol", "pan", "cut", "res"}) {
@@ -610,6 +614,7 @@ int Song::writeAudio(const std::string& dir, std::string& err) {
   if (audio.empty() || fFile.bytes.empty()) return 0;
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
+  fAudioDir = dir;
   fm::zip::Reader z;
   if (!z.open(fFile.bytes, err)) return 0;
   int n = 0;
@@ -633,8 +638,15 @@ int Song::writeAudio(const std::string& dir, std::string& err) {
 
 namespace {
 std::function<bool(const std::string&, const std::string&)> gAra;
-}
+bool absPath(const std::string& f) { return !f.empty() && (f[0] == '/' || f[0] == '\\' || (f.size() > 2 && f[1] == ':')); }
+}  // namespace
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok) { gAra = std::move(ok); }
+
+std::string Song::wavPath(const std::string& buf) const {
+  auto w = fWav.find(buf);
+  if (w == fWav.end()) return "";
+  return absPath(w->second) ? w->second : fAudioDir + "/" + w->second;
+}
 
 std::string Song::sceneJson(double sr, const std::string& audioDir) const {
   fm::scene::Options o;
@@ -672,17 +684,24 @@ std::string Song::sceneJson(double sr, const std::string& audioDir) const {
           if (t.id != id) continue;
           for (const Clip& c : t.clips) {
             auto w = fWav.find(c.buf);
-            if (c.midi || c.mute || w == fWav.end()) continue;
+            auto pa = playAs.find(c.id);  // task NGP clipfx: the clip devices' render of the used audio
+            if (c.midi || c.mute || (w == fWav.end() && pa == playAs.end())) continue;
             fm::ObjBuilder A;
             auto ww = c.warpOn ? warpWav.find(c.id) : warpWav.end();
-            A.set(fm::key("file"), Value::str(ww != warpWav.end() ? ww->second : audioDir + "/" + w->second));
+            if (pa != playAs.end()) A.set(fm::key("file"), Value::str(pa->second));  // the clip devices' render (warp included)
+            else if (ww != warpWav.end()) A.set(fm::key("file"), Value::str(ww->second));
+            else A.set(fm::key("file"), Value::str(absPath(w->second) ? w->second : audioDir + "/" + w->second));
             A.set(fm::key("at"), Value::num(c.start));
-            A.set(fm::key("off"), Value::num(c.off * spb));
+            A.set(fm::key("off"), Value::num(pa != playAs.end() ? 0.0 : c.off * spb));
             A.set(fm::key("dur"), Value::num(c.len * spb));
             A.set(fm::key("gain"), Value::num(std::pow(10, c.gain / 20)));
             // fades (seconds) and the clip's envelopes (beats, the visible dots), as the page's aclips carry them
             if (c.fi > 0) A.set(fm::key("fi"), Value::num(c.fi * spb));
             if (c.fo > 0) A.set(fm::key("fo"), Value::num(c.fo * spb));
+            if (c.fic != 0) A.set(fm::key("ki"), Value::num(std::pow(4.0, -c.fic)));  // the page's fadeK
+            if (c.foc != 0) A.set(fm::key("ko"), Value::num(std::pow(4.0, -c.foc)));
+            if (c.fis) A.set(fm::key("si"), Value::num(1));
+            if (c.fos) A.set(fm::key("so"), Value::num(1));
             fm::ObjBuilder E;
             bool anyEnv = false;
             for (const auto& [k, pts] : c.env) {

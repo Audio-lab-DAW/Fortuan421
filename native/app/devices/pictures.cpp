@@ -490,6 +490,28 @@ void physical(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
     }
     return;
   }
+  if (t == "pno") {  // task PNO: a grand seen from above, strings fanning out over the keys
+    float st = p.n({"strike"}, 0.4f), hd = p.n({"hard"}, 0.5f), sz = p.n({"size"}, 1.f);
+    float kt = b.bottom() - b.height() * 0.22f, top = b.top() + 6 + (1 - sz) * b.height() * 0.25f;
+    for (int i = 0; i < 22; ++i) {
+      float u = (i + 0.5f) / 22, x0 = b.left() + 8 + u * (b.width() - 16);
+      float x1 = b.left() + 8 + (0.15f + 0.8f * u) * (b.width() - 16);
+      float yTop = top + u * (kt - top) * 0.55f;  // treble strings are shorter
+      c->drawLine(x0, kt - 4, x1, yTop, stroke(withAlpha(a.col, 0.35f + 0.4f * (1 - u)), i < 6 ? 1.8f : 1.f));
+    }
+    float hy = kt - 4 - (kt - top) * 0.08f * (0.5f + st);  // hammer line at the strike point
+    c->drawLine(b.left() + 8, hy, b.right() - 8, hy, stroke(withAlpha(a.th.ink, 0.35f + 0.5f * hd), 2));
+    int nw = 26;
+    float kw = (b.width() - 16) / nw;
+    for (int k = 0; k < nw; ++k)
+      c->drawRect(SkRect::MakeXYWH(b.left() + 8 + k * kw, kt, kw - 1, b.bottom() - 4 - kt), fill(withAlpha(a.th.ink, 0.75f)));
+    for (int k = 0; k < nw - 1; ++k) {
+      int m = k % 7;
+      if (m == 2 || m == 6) continue;
+      c->drawRect(SkRect::MakeXYWH(b.left() + 8 + (k + 0.68f) * kw, kt, kw * 0.62f, (b.bottom() - 4 - kt) * 0.6f), fill(withAlpha(a.col, 0.9f)));
+    }
+    return;
+  }
   if (t == "fila") {  // a string between two bridges, plucked at `strike`
     float st = p.n({"strike"}, 0.3f), br = p.n({"bright", "hard"}, 0.5f);
     float y = b.centerY();
