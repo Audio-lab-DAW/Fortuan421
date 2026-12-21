@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): see song.h.
 #include "song/song.h"
+#include "song/shape.h"
 
 #include <algorithm>
 #include <chrono>
@@ -55,6 +56,7 @@ std::vector<Pt> readPts(const Value& a) {
     p.b = num(q.get("b"));
     p.v = std::clamp(num(q.get("v")), 0.0, 1.0);
     p.c = num(q.get("c"));
+    p.s = std::string(q.get("s").str());
     p.raw = q;
     r.push_back(p);
   }
@@ -546,7 +548,8 @@ std::string Song::sceneJson(double sr, const std::string& audioDir) const {
             auto w = fWav.find(c.buf);
             if (c.midi || c.mute || w == fWav.end()) continue;
             fm::ObjBuilder A;
-            A.set(fm::key("file"), Value::str(audioDir + "/" + w->second));
+            auto ww = c.warpOn ? warpWav.find(c.id) : warpWav.end();
+            A.set(fm::key("file"), Value::str(ww != warpWav.end() ? ww->second : audioDir + "/" + w->second));
             A.set(fm::key("at"), Value::num(c.start));
             A.set(fm::key("off"), Value::num(c.off * spb));
             A.set(fm::key("dur"), Value::num(c.len * spb));
@@ -559,7 +562,7 @@ std::string Song::sceneJson(double sr, const std::string& audioDir) const {
             for (const auto& [k, pts] : c.env) {
               if (pts.empty() || c.envOff.count(k)) continue;
               std::vector<Value> ps;
-              for (const Pt& p : pts) { fm::ObjBuilder q; q.set(fm::key("b"), Value::num(p.b)); q.set(fm::key("v"), Value::num(p.v)); if (p.c) q.set(fm::key("c"), Value::num(p.c)); ps.push_back(q.build()); }
+              for (const Pt& p : bake(pts)) { fm::ObjBuilder q; q.set(fm::key("b"), Value::num(p.b)); q.set(fm::key("v"), Value::num(p.v)); if (p.c) q.set(fm::key("c"), Value::num(p.c)); ps.push_back(q.build()); }
               E.set(fm::key(k), fm::makeArr(std::move(ps)));
               anyEnv = true;
             }
@@ -574,6 +577,55 @@ std::string Song::sceneJson(double sr, const std::string& audioDir) const {
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
   }
   return fm::json::toText(sc);
+}
+
+std::string Song::warpJob(const Clip& c, const std::string& audioDir, const std::string& outRaw, std::string& key) const {
+  auto w = fWav.find(c.buf);
+  if (c.midi || !c.warpOn || w == fWav.end() || c.warp.size() < 2) return "";
+  auto au = audio.find(c.buf);
+  const double len = au != audio.end() && au->second.sr > 0 ? (double)au->second.len / au->second.sr : 0;
+  const double spb = 60.0 / bpm;
+  std::vector<std::pair<double, double>> p;  // (s, t)
+  for (const WarpPt& q : c.warp) p.push_back({q.s, q.b * spb});
+  std::sort(p.begin(), p.end());
+  // the edges: the first and last segments' rate carried to the recording's start and end
+  if (p.front().first > 1e-6) {
+    double r = (p[1].second - p[0].second) / std::max(1e-9, p[1].first - p[0].first), t = p[0].second - p[0].first * r;
+    if (t >= 0) p.insert(p.begin(), {0, t});
+  }
+  if (len > p.back().first + 1e-6) {
+    size_t n = p.size();
+    double r = (p[n - 1].second - p[n - 2].second) / std::max(1e-9, p[n - 1].first - p[n - 2].first);
+    p.push_back({len, p.back().second + (len - p.back().first) * r});
+  }
+  std::string pts;
+  for (auto& [s, t] : p) {
+    if (!pts.empty()) pts += ',';
+    std::string a, b;
+    fm::json::writeNumber(a, std::round(s * 1e6) / 1e6);
+    fm::json::writeNumber(b, std::round(std::max(0.0, t) * 1e6) / 1e6);
+    pts += a + "," + b;
+  }
+  const std::string mode = c.warpMode == "cx" ? "" : c.warpMode == "smooth" ? "" : c.warpMode;
+  key = c.buf + "|" + c.warpMode + "|" + pts;
+  std::string j = "{\"cmd\":\"ajob\",\"kind\":\"";
+  j += c.warpMode == "cx" ? "cx\",\"q\":0,\"guard\":true" : "warp\",\"mode\":" + fm::json::toText(Value::str(mode));
+  j += ",\"in\":" + fm::json::toText(Value::str(audioDir + "/" + w->second)) + ",\"out\":" + fm::json::toText(Value::str(outRaw)) +
+       ",\"pts\":\"" + pts + "\"}";
+  return j;
+}
+
+bool Song::warpRawToWav(const std::string& raw, const std::string& wav, double seconds, int sr) {
+  std::ifstream f(raw, std::ios::binary | std::ios::ate);
+  if (!f) return false;
+  const size_t bytes = (size_t)f.tellg(), n = (size_t)std::llround(seconds * sr);
+  if (!n || bytes % (n * 4) || bytes / (n * 4) < 1 || bytes / (n * 4) > 2) return false;
+  f.seekg(0);
+  std::vector<float> L(n), R;
+  f.read((char*)L.data(), (std::streamsize)(n * 4));
+  if (bytes / (n * 4) == 2) { R.resize(n); f.read((char*)R.data(), (std::streamsize)(n * 4)); }
+  if (!f) return false;
+  return writeWav(wav, L, R.empty() ? L : R, sr);
 }
 
 }  // namespace fn::song

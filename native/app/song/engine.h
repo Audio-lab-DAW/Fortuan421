@@ -38,7 +38,10 @@ class Engine {
   // Clip launching (the 'clips' command, switched on the frame, no reload): a track's clips replaced by nodeJson
   // ({"clips":[...]}) from `atBeat` on. false = refused (the caller reloads the scene instead). The test clock logs them.
   virtual bool launch(const std::string& track, const std::string& nodeJson, double atBeat) { (void)track; (void)nodeJson; (void)atBeat; return false; }
-  virtual void setAuto(const std::string& listJson) { (void)listJson; }
+  virtual void setAuto(const std::string& listJson) { (void)listJson; }                    // UI thread, every frame: runs finished load callbacks
+  // stage 7b: a job line (the engine's 'ajob' command, e.g. a warp render); runs on the engine's job threads, this call
+  // waits for the answer (call it from a worker thread). "" = this engine runs no jobs.
+  virtual std::string runJob(const std::string& jobJson) { (void)jobJson; return ""; }
   // stage 8 (Mixer): live values while a fader, pan or send moves, without a new scene. The list is the engine's
   // 'params' command list as JSON text: [{"n":"<track id>"|"@master","k":"vol"|"pan"|"gain"|"send","v":..,"from":..}].
   virtual void params(const std::string& listJson) { (void)listJson; ++paramsSent; }
