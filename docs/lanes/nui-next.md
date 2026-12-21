@@ -41,4 +41,10 @@ Open after stage 0: Ilja to skim the switch list (toggle rows: keep or drop) and
 - Design + as-built notes: docs/native-ui/song-model.md (section 14). Code only in native/model/, lines at the end of native/CMakeLists.txt, steps in native-ci.yml (job linux, after aldoc).
 - Header-only `fortuan_model` (namespace `fm`), tool `almodel` (text, bench, fuzz, ...). doc.h and alengine untouched.
 - Text check: `node native/model/tests/text_test.js build/almodel` (1M numbers, key order, escapes, ref songs, big50.421 pieces, .audiolab JSON).
-- Status: T1 values+text; next T2 ops/store/history, T3 signals+views, T4 .421 file, T5 params+snapshot, T6 scene.
+- Edits check: `build/almodel selftest`, `build/almodel fuzz song.json... --runs 1000 --steps 20` (refs: gunzip tools/native-lab/ref/doc/*.json.gz).
+- Signals check: `build/almodel signals songs... --runs 100 --steps 60`, `almodel edits song.json`, `almodel fields songs...`.
+- File check: `almodel roundtrip FILES`, `almodel pfcheck`, `almodel save IN OUT.421`, `node native/model/tests/pf_read_check.js build/almodel songs`.
+- Ilja 21 Dec: native must work, need not be bit-for-bit with the web app (no bounce compares).
+- Params check: `almodel params song.json native/model/params.json`; `almodel stress 3 song.json` (TSan build in the tsan job). Regenerate params.json with tools/native-lab/model_params_dump.js when FXDEF changes.
+- Scene check: `almodel scene SONG out.json`, `python3 tools/native-lab/model_scene_check.py build/almodel build/albus build/alengine OUT songs...`.
+- Status: T1 values+text, T2 ops/store/history, T3 signals/index/views/edits, T4 .421 file, T5 params+snapshot, T6 scene (plays in alengine). Stage 2 built; next: audio clips in the scene when decoding lands, mfxNotes.

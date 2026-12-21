@@ -224,3 +224,42 @@ the journal (autosave) which reuses pieces and the history, and collaboration be
     exact and the 15-digit grid is over four ulps wide, so it is the shortest), else 16 digits (and its neighbours at a power of two), else 17;
     denormals search 1 to 17 digits. One to three `snprintf` + `strtod` per number.
   - Key and shape tables are never freed (process lifetime); an object with more than 32 keys indexes its keys while it is built.
+- T2 (`ops.h`, `store.h`, `hash.h`, `almodel fuzz|selftest`, test `native/model/tests/fuzz.h`):
+  - Operations, wire form and inverses as doc.h; `apply` copies the path, so every older root stays valid. `applyAll` is all or nothing by keeping the old root.
+  - A step is one `Tx`. Steps carry no step id (doc.h groups edits by id): `amend()` merges into the newest step instead, until `closeStep()`, an undo or a redo.
+  - Listeners (`Store::listen`) get cause, root before, root after and the operations after each commit, amend, undo, redo and load; T3 builds the change sets on them.
+  - Limits: 64 MB of operation values (doc.h's count) and an optional step count; the newest step always stays.
+  - Fuzz: random edits (generic paths plus track/clip/note/device-biased ones, moves as rm+ins, shared subtrees, new index-like keys), amends, aborts,
+    undo, redo; every operation mirrored into `al::doc::Document` through the wire text; hashes equal after every step, inverse operations
+    reach the root before, undo of everything gives back the loaded root node. A broken mirror (1 % of operations dropped) is caught at once.
+- T3 (`signals.h`, `schema.def`, `song.h`, `edits.h`, `almodel signals|edits|fields`, test `native/model/tests/signals_test.h`):
+  - `Signals` hangs on `Store::listen`: diff of the two roots where pointers differ, one `ChangeSet` per commit, subscribers `on(id)`, `onKind`, `onAny`, once each.
+  - Exact rule, as tested after every random edit, undo and redo: an object with an id is reported when its own text changed (nested objects with ids
+    replaced by their id), it was added or removed (objects inside it too), or it now sits under another owner or key (`Moved`; its two versions are compared).
+    A replaced value with the same text is not a change. Plain arrays (notes) give the first and last changed index.
+  - Index: id -> owner id + relative path (+ in a list), path found by walking up and scanning the owner's list for the id; updated from the
+    change set's added and removed objects only. Objects added inside an open `Tx` are found by a search (`edits::find`).
+  - Typed views: field descriptors `f::Track::vol` etc. and `View<Kind>::operator[]` instead of member functions (an X-macro list cannot
+    open one class per kind; a field of another kind does not compile). `ListView` iterates and finds by id.
+  - Named edits: tracks (add, remove, move, rename, vol, pan, group in/out via `t.grp`), clips (add, remove, move incl. to another track, resize),
+    notes (add, remove, set), devices (add, remove, move, on, setting), sections (add, remove, move/resize). Ids as the page's `rid()`.
+  - `almodel fields` over the three reference songs: every key named (after adding `envShow`). Page-saved songs come with T4.
+- T4 (`zip.h`, `sha256.h`, `deflate.cpp` + miniz 3.0.2, `pf421.h`, `almodel roundtrip|save|pfcheck`, `native/model/tests/pf_read_check.js`):
+  - `fortuan_model` is now a static library (deflate.cpp, miniz.c with `MINIZ_NO_ARCHIVE_APIS` etc.). NOTICE.md has the miniz line.
+  - The file is read whole into memory (stream reading is for later, with audio). Raw copies of every entry the model does not write itself:
+    previews, cover, audio, peaks, history and all old `obj/*` pieces (history nodes use them). `info.json` is the old one with name, bpm, tracks, saved and app updated.
+  - The manifest is the old one updated in place (unknown keys and `rest` kept); a new file gets the page's fields, a new `fileId` and `saveSeq` 1.
+  - Save goes through `.~<name>.<8 hex>.nosync` beside the target, the previous file is copied to `<song> backups/<song> 1..3.421`, then rename (MoveFileEx with retries on Windows).
+  - Pieces are cached by node (`PieceCache`): a second save of an unchanged song hashes nothing new.
+  - Ilja (21 Dec 00:32Z): the native app has to work, not be bit-for-bit like the web app. So no headless page-saving rig: the round trip runs on
+    the repo's songs (big50.421, Fractals_remake.audiolab, the three ref songs) and a node reader written like `pfUnpack` checks what native saves.
+- T5 (`params.h`, `params.json`, `snapshot.h`, `almodel params|stress`, `tools/native-lab/model_params_dump.js`):
+  - Ids as PAREG: `m:master`, `t:<id>:vol|pan`, `t:<id>:sd-<ret>`, `f:<track>:<fx>:<key>` (master effects under `@master`), `i:<t>:<k>`. `pmapList()` writes the pmap message (65-point map when the range is known).
+  - Ranges come from `params.json`, made by `node tools/native-lab/model_params_dump.js index.html > native/model/params.json` (FXDEF read statically, 12 effect types).
+  - The registry rebuilds (new generation) only when the set of knobs changes: tracks/devices added, removed, moved, a device's type or its numeric key set. A knob's value moving does not rebuild.
+  - Gestures: `Gesture::move` sends values to the sink only; `end()` commits one Tx.
+  - Hand-over is a one-slot `Mailbox` (latest wins) instead of the design's 64-slot ring: the engine only ever wants the newest song. TSan stress in the tsan job.
+- T6 (`scene.h`, `almodel scene`, `tools/native-lab/model_scene_check.py`):
+  - `scene::build(song)` is nbScene with trkAudible, mxDestT (outputs, groups, loop guard), nbSdRids (sends and send lanes), nbFx and niSmpInst (Grid patch, own wavetables). Under 0.4 ms for Fractals.
+  - Ilja (21 Dec): plays, not bit-equal. So no page-scene compare and no bounce compare. Left out: audio clips and the Sampler's own file (audio decoding is a later stage), mfxNotes (arpeggiator, MIDI tools), the timing nudge, sqOf.
+  - Check: the three ref songs and Fractals_remake.audiolab: albus renders sound with nothing non-finite, alengine on the null device loads each with `project` (every instrument, nothing skipped) and plays it.

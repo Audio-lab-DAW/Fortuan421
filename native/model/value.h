@@ -194,7 +194,7 @@ struct StrRep {
     uint32_t len;
     char chars[1];
     static const StrRep* make(std::string_view s) {
-        void* m = ::operator new(offsetof(StrRep, chars) + s.size() + 1);
+        void* m = ::operator new(sizeof(StrRep) + s.size());   // chars[1] already holds the terminating zero
         StrRep* r = new (m) StrRep;
         r->rc.store(1, std::memory_order_relaxed);
         r->len = (uint32_t)s.size();

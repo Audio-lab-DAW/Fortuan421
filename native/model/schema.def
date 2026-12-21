@@ -1,0 +1,159 @@
+// Fortuan song model (task NUI stage 2, T3): the fields the typed views know. Read by X-macros in signals.h and song.h.
+// Fields not named here stay in the tree and travel through every edit and save (`almodel fields SONG` lists them).
+// A missing field reads as its default, as the page's `+t.vol||0` habits do; defaults are never written.
+//
+//   KIND(Kind)                       an object kind
+//   LIST(Kind, "key")                objects in an array under "key" (anywhere in the song) are of Kind
+//   NUM(Kind, name, "key", def)      a number          STR(Kind, name, "key")   a string ("" when missing)
+//   BOOL(Kind, name, "key", def)     a boolean         ANY(Kind, name, "key")   any value (object, map, mixed)
+//   ARR(Kind, name, "key", Child)    an array of Child objects (Child Other: any values)
+// Sources: the page's mkTrack and save code (index.html), the songs in tools/native-lab/ref/doc and the memory notes on
+// envelope layers (c.envL), modulators (t.mods), chord lane (S.chords, t.chf), groups (t.grp), archive (S.arch),
+// launcher (S.ses), sample sources (S.pfSrc) and automation lanes (S.pauto, pautoL, pautoOff, pautoTrim).
+#ifndef KIND
+#define KIND(K)
+#endif
+#ifndef LIST
+#define LIST(K, key)
+#endif
+#ifndef NUM
+#define NUM(K, name, key, def)
+#endif
+#ifndef STR
+#define STR(K, name, key)
+#endif
+#ifndef BOOL
+#define BOOL(K, name, key, def)
+#endif
+#ifndef ANY
+#define ANY(K, name, key)
+#endif
+#ifndef ARR
+#define ARR(K, name, key, Child)
+#endif
+
+KIND(Song)
+KIND(Track)
+KIND(Clip)
+KIND(Note)
+KIND(Device)
+KIND(Section)
+KIND(Modulator)
+KIND(EnvLayer)
+KIND(Archive)
+KIND(Chord)
+KIND(Other)
+
+LIST(Track, "tracks")
+LIST(Clip, "clips")
+LIST(Note, "notes")
+LIST(Device, "fx")
+LIST(Device, "mfx")
+LIST(Section, "sections")
+LIST(Modulator, "mods")
+LIST(Archive, "arch")
+LIST(Chord, "chords")
+
+NUM(Song, bpm, "bpm", 120)
+ANY(Song, loop, "loop")
+ANY(Song, loopRange, "loopRange")
+ANY(Song, master, "master")
+ARR(Song, mfx, "mfx", Device)
+ARR(Song, sections, "sections", Section)
+ARR(Song, tracks, "tracks", Track)
+ANY(Song, pauto, "pauto")
+ANY(Song, pautoL, "pautoL")
+ANY(Song, pautoOff, "pautoOff")
+ANY(Song, pautoTrim, "pautoTrim")
+ARR(Song, chords, "chords", Chord)
+ANY(Song, ses, "ses")
+ARR(Song, arch, "arch", Archive)
+ANY(Song, pfSrc, "pfSrc")
+ANY(Song, info, "info")
+NUM(Song, seed, "seed", 0)
+ANY(Song, click, "click")
+ANY(Song, pins, "pins")
+ANY(Song, work, "work")
+
+STR(Track, id, "id")
+STR(Track, kind, "kind")
+STR(Track, name, "name")
+STR(Track, color, "color")
+NUM(Track, vol, "vol", 0)
+NUM(Track, pan, "pan", 0)
+BOOL(Track, mute, "mute", false)
+BOOL(Track, solo, "solo", false)
+ARR(Track, clips, "clips", Clip)
+ARR(Track, fx, "fx", Device)
+ANY(Track, inst, "inst")
+ANY(Track, sends, "sends")
+ANY(Track, sendPre, "sendPre")
+STR(Track, grp, "grp")
+ANY(Track, icon, "icon")
+ANY(Track, lanes, "lanes")
+ARR(Track, mods, "mods", Modulator)
+ANY(Track, frz, "frz")
+ANY(Track, chf, "chf")
+
+STR(Clip, id, "id")
+STR(Clip, name, "name")
+NUM(Clip, start, "start", 0)
+NUM(Clip, len, "len", 0)
+NUM(Clip, off, "off", 0)
+NUM(Clip, dur, "dur", 0)
+STR(Clip, buf, "buf")
+ARR(Clip, notes, "notes", Note)
+NUM(Clip, gain, "gain", 1)
+NUM(Clip, fi, "fi", 0)
+NUM(Clip, fo, "fo", 0)
+BOOL(Clip, mute, "mute", false)
+ANY(Clip, link, "link")
+ANY(Clip, env, "env")
+ANY(Clip, envL, "envL")
+ANY(Clip, envLoop, "envLoop")
+ANY(Clip, envShow, "envShow")
+ANY(Clip, warp, "warp")
+ANY(Clip, cd, "cd")
+ANY(Clip, cc, "cc")
+
+NUM(Note, s, "s", 0)
+NUM(Note, l, "l", 0)
+NUM(Note, p, "p", 60)
+NUM(Note, v, "v", 0.8)
+
+STR(Device, id, "id")
+STR(Device, type, "type")
+BOOL(Device, on, "on", true)
+ANY(Device, p, "p")
+
+STR(Section, id, "id")
+STR(Section, name, "name")
+NUM(Section, start, "start", 0)
+NUM(Section, len, "len", 0)
+STR(Section, color, "color")
+
+STR(Modulator, id, "id")
+STR(Modulator, type, "type")
+ANY(Modulator, p, "p")
+
+STR(EnvLayer, id, "id")
+NUM(EnvLayer, z, "z", 0)
+ANY(EnvLayer, pts, "pts")
+
+STR(Archive, id, "id")
+NUM(Archive, at, "at", 0)
+NUM(Archive, idx, "idx", 0)
+ARR(Archive, tracks, "tracks", Track)
+
+NUM(Chord, b, "b", 0)
+NUM(Chord, l, "l", 0)
+ANY(Chord, r, "r")
+ANY(Chord, q, "q")
+
+#undef KIND
+#undef LIST
+#undef NUM
+#undef STR
+#undef BOOL
+#undef ANY
+#undef ARR

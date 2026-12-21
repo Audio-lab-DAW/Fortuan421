@@ -130,6 +130,49 @@ jobs:
           node native/model/tests/text_test.js build/almodel | tee out/model-text.txt
           node native/model/tests/text_test.js build-asan/almodel --numbers 100000 --seed 5 | tee out/model-text-asan.txt
           grep -q '^PASS' out/model-text.txt && grep -q '^PASS' out/model-text-asan.txt
+      - name: 'Song model edits and undo (task NUI stage 2 T2): 1,000 random runs per song against doc.h, Release and sanitizers'
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p out/model
+          for n in fractals psytrance shrine; do gunzip -c tools/native-lab/ref/doc/$n.json.gz > out/model/$n.json; done
+          build/almodel selftest | tee out/model-selftest.txt
+          build/almodel fuzz out/model/fractals.json out/model/psytrance.json out/model/shrine.json --runs 1000 --steps 20 | tee out/model-fuzz.txt
+          build/almodel fuzz out/model/fractals.json out/model/psytrance.json out/model/shrine.json --runs 3 --steps 1000 --seed 99 | tee out/model-fuzz-long.txt
+          build-asan/almodel selftest | tee out/model-selftest-asan.txt
+          build-asan/almodel fuzz out/model/psytrance.json out/model/shrine.json --runs 40 --steps 25 --seed 5 | tee out/model-fuzz-asan.txt
+          for f in selftest fuzz fuzz-long selftest-asan fuzz-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
+      - name: 'Song model change signals, id index, typed views and named edits (task NUI stage 2 T3)'
+        if: ${{ !cancelled() }}
+        run: |
+          build/almodel signals out/model/fractals.json out/model/psytrance.json out/model/shrine.json --runs 100 --steps 60 | tee out/model-signals.txt
+          build/almodel edits out/model/fractals.json | tee out/model-edits.txt
+          build-asan/almodel signals out/model/psytrance.json out/model/shrine.json --runs 20 --steps 40 --seed 9 | tee out/model-signals-asan.txt
+          build-asan/almodel edits out/model/psytrance.json | tee out/model-edits-asan.txt
+          build/almodel fields out/model/fractals.json out/model/psytrance.json out/model/shrine.json
+          for f in signals edits signals-asan edits-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
+      - name: 'Song model .421 file (task NUI stage 2 T4): open, save, open again; hostile files; page-style reader'
+        if: ${{ !cancelled() }}
+        run: |
+          S="desktop/native/pf-thumb/test/big50.421 tools/test-songs/Fractals_remake.audiolab out/model/fractals.json out/model/psytrance.json out/model/shrine.json"
+          build/almodel roundtrip $S | tee out/model-roundtrip.txt
+          build/almodel pfcheck | tee out/model-pfcheck.txt
+          node native/model/tests/pf_read_check.js build/almodel out/model/fractals.json out/model/shrine.json tools/test-songs/Fractals_remake.audiolab | tee out/model-pfread.txt
+          build-asan/almodel roundtrip $S | tee out/model-roundtrip-asan.txt
+          build-asan/almodel pfcheck | tee out/model-pfcheck-asan.txt
+          for f in roundtrip pfcheck pfread roundtrip-asan pfcheck-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
+      - name: 'Song model parameter registry and engine hand-over (task NUI stage 2 T5)'
+        if: ${{ !cancelled() }}
+        run: |
+          for n in fractals psytrance shrine; do build/almodel params out/model/$n.json native/model/params.json; done | tee out/model-params.txt
+          ! grep -q '^FAIL' out/model-params.txt
+          build-asan/almodel params out/model/psytrance.json native/model/params.json | tee out/model-params-asan.txt
+          build-asan/almodel stress 2 out/model/psytrance.json | tee out/model-stress-asan.txt
+          for f in params params-asan stress-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
+      - name: 'Song model scene (task NUI stage 2 T6): built from the model, albus renders it, alengine loads and plays it'
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          python3 tools/native-lab/model_scene_check.py build/almodel build/albus build/alengine out/model/scene out/model/fractals.json out/model/psytrance.json out/model/shrine.json tools/test-songs/Fractals_remake.audiolab | tee out/model-scene.txt
       - name: Python, Playwright and Chromium (to run the app's own engine)
         run: |
           python3 -m pip install --quiet --break-system-packages playwright numpy || python3 -m pip install --quiet playwright numpy
@@ -205,6 +248,14 @@ jobs:
           TSAN_OPTIONS=halt_on_error=1 python3 tools/native-lab/engine_project_test.py build-tsan/alengine build-tsan/albus out-tsan/project | tee -a engine-null-tsan.txt
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 python3 tools/native-lab/nb_twobuf_check.py build-tsan/alengine build-tsan/albus out-tsan/twobuf | tee -a engine-null-tsan.txt   # task NB H26: the two paths, race-free
           { echo '```'; cat engine-null-tsan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Song model snapshot hand-over under two threads with ThreadSanitizer (task NUI stage 2 T5)
+        run: |
+          gunzip -c tools/native-lab/ref/doc/psytrance.json.gz > psytrance.json
+          D="-DMINIZ_NO_ARCHIVE_APIS -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES -DMINIZ_NO_STDIO -DMINIZ_NO_TIME"
+          gcc -O1 -g -fsanitize=thread $D -c native/third_party/miniz/miniz.c -o miniz-tsan.o
+          g++ -std=c++20 -O1 -g -fsanitize=thread $D -Inative/model -Inative/third_party/miniz native/model/tools/almodel.cpp native/model/deflate.cpp miniz-tsan.o -o almodel-tsan -lpthread
+          TSAN_OPTIONS=halt_on_error=1 ./almodel-tsan stress 3 psytrance.json | tee model-stress-tsan.txt
+          grep -q '^PASS' model-stress-tsan.txt
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

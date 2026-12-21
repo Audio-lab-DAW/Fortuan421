@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The engine's scene built from the song model (task NUI stage 2, T6): the C++ form of the page's nbScene
+// (native/bridge/page-nb.js) with trkAudible, mxDestT, nbSdRids, nbFx and niSmpInst. 421Thalamus loads the result
+// with its "project" command, the offline renderer albus renders it.
+//
+// Left out on purpose (Ilja, 21 Dec: the native app has to play, not be bit-for-bit with the web app):
+//  - audio clips and the Sampler's own file: audio decoding comes with a later stage; an audio track is sent with no clips;
+//  - mfxNotes (arpeggiator and MIDI tools): notes go to the engine as written;
+//  - the timing nudge (ltNgPlan) and sqOf (the Quality switch's own lookup; a saved p._sq is passed on).
+#pragma once
+#include "value.h"
+#include "json.h"
+#include <cmath>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace fm { namespace scene {
+
+struct Options {
+    double sampleRate = 48000;
+    double headroomDb = -6;      // UI.headroom's default
+    bool bitPerfect = false;     // UI.bitPerfect
+};
+
+inline bool truthy(const Value& v) {
+    if (v.isBool()) return v.boolean();
+    if (v.isNum()) return v.num() != 0 && !std::isnan(v.num());
+    if (v.isStr()) return !v.str().empty();
+    return v.isArr() || v.isObj();
+}
+// JS +x for a field that should be a number (strings with numbers count, the rest is NaN -> 0 by "||0")
+inline double numOr0(const Value& v) {
+    if (v.isNum()) return std::isnan(v.num()) ? 0 : v.num();
+    if (v.isBool()) return v.boolean() ? 1 : 0;
+    if (v.isStr()) { std::string s(v.str()); char* e = nullptr; double d = std::strtod(s.c_str(), &e); return (e && *e == 0 && !s.empty()) ? d : 0; }
+    return 0;
+}
+inline std::string idText(const Value& v) {
+    if (v.isStr()) return std::string(v.str());
+    if (v.isNum()) { std::string o; json::writeNumber(o, v.num()); return o; }
+    return "";
+}
+
+class Builder {
+public:
+    Builder(const Value& song, Options o = {}) : S_(song), opt_(o) {
+        Value tr = S_.get("tracks");
+        for (size_t i = 0; i < tr.size(); i++) { Value t = tr.at(i); std::string id = idText(t.get("id")); if (!id.empty() && !byId_.count(id)) byId_[id] = t; }
+    }
+
+    Value build() {
+        Value tracks = S_.get("tracks");
+        bool solo = false;
+        for (size_t i = 0; i < tracks.size(); i++) if (truthy(tracks.at(i).get("solo"))) solo = true;
+        std::vector<Value> nodes;
+        std::vector<std::pair<std::string, std::vector<Value>>> inputs{{"@master", {}}};
+        auto add = [&](const std::string& to, Value c) {
+            for (auto& e : inputs) if (e.first == to) { e.second.push_back(std::move(c)); return; }
+            inputs.push_back({to, {std::move(c)}});
+        };
+        for (size_t i = 0; i < tracks.size(); i++) {
+            Value t = tracks.at(i);
+            std::string id = idText(t.get("id"));
+            std::string kind(t.get("kind").str());
+            bool bus = kind == "group" || kind == "return";
+            bool aud = audible(t, solo);
+            Value inst = t.get("inst");
+            ObjBuilder n;
+            n.set(key("id"), Value::str(id));
+            n.set(key("kind"), Value::str(bus ? kind : (truthy(inst) ? "midi" : "audio")));
+            n.set(key("vol"), Value::num(aud ? numOr0(t.get("vol")) : 0));
+            n.set(key("pan"), Value::num(numOr0(t.get("pan"))));
+            n.set(key("fx"), fxList(t.get("fx")));
+            if (!bus && truthy(inst)) {
+                n.set(key("inst"), instOf(inst));
+                std::vector<Value> clips;
+                Value cl = t.get("clips");
+                for (size_t c = 0; c < cl.size(); c++) {
+                    Value C = cl.at(c);
+                    if (!truthy(C.get("notes")) || truthy(C.get("mute"))) continue;
+                    ObjBuilder o;
+                    if (!C.get("start").isNull()) o.set(key("s"), C.get("start"));
+                    if (!C.get("len").isNull()) o.set(key("l"), C.get("len"));
+                    o.set(key("off"), truthy(C.get("off")) ? C.get("off") : Value::num(0));
+                    o.set(key("notes"), C.get("notes"));
+                    Value cc = C.get("cc");
+                    if (cc.isObj()) {
+                        ObjBuilder cb; bool any = false;
+                        for (uint32_t k = 0; k < cc.obj()->size(); k++) {
+                            const std::string& kn = keyText(cc.obj()->keyAt(k));
+                            Value lane = cc.obj()->valAt(k);
+                            bool digits = !kn.empty() && kn.find_first_not_of("0123456789") == std::string::npos;
+                            if ((kn == "pb" || digits) && truthy(lane) && lane.size()) { cb.set(cc.obj()->keyAt(k), lane); any = true; }
+                        }
+                        if (any) o.set(key("cc"), cb.build());
+                    }
+                    clips.push_back(o.build());
+                }
+                n.set(key("clips"), makeArr(std::move(clips)));
+            } else if (!bus) {
+                n.set(key("aclips"), emptyArr());
+            }
+            nodes.push_back(n.build());
+            const Value* d = dest(t);
+            std::string did = d ? idText(d->get("id")) : "";
+            std::string to = d && byId_.count(did) && did != id ? did : "@master";
+            { ObjBuilder c; c.set(key("from"), Value::str(id)); add(to, c.build()); }
+            if (kind != "return") {
+                Value sends = t.get("sends");
+                for (const std::string& rid : sendRids(t, id)) {
+                    double lv = numOr0(sends.get(rid));
+                    if ((!(lv > 0) && !sendLane(id, rid)) || !byId_.count(rid) || rid == id) continue;
+                    ObjBuilder c; c.set(key("from"), Value::str(id)); c.set(key("send"), Value::num(std::max(0.0, lv))); add(rid, c.build());
+                }
+            }
+        }
+        ObjBuilder sc;
+        sc.set(key("sr"), Value::num(opt_.sampleRate));
+        sc.set(key("quantum"), Value::num(128));
+        sc.set(key("bpm"), S_.get("bpm"));
+        sc.set(key("master"), Value::num(masterGain()));
+        sc.set(key("masterFx"), fxList(S_.get("mfx")));
+        sc.set(key("nodes"), makeArr(std::move(nodes)));
+        ObjBuilder in;
+        for (auto& e : inputs) in.set(key(e.first), makeArr(std::move(e.second)));
+        sc.set(key("inputs"), in.build());
+        return sc.build();
+    }
+
+private:
+    const Value* track(const std::string& id) const { auto it = byId_.find(id); return it == byId_.end() ? nullptr : &it->second; }
+    const Value* grpOf(const Value& t) const {
+        Value g = t.get("grp"); if (!truthy(g)) return nullptr;
+        const Value* G = track(idText(g));
+        if (!G || G->get("kind").str() != "group" || idText(G->get("id")) == idText(t.get("id"))) return nullptr;
+        return G;
+    }
+    std::vector<const Value*> grpAnc(const Value& t) const {
+        std::vector<const Value*> out; const Value* g = grpOf(t); int n = 0;
+        while (g && n++ < 12) { out.push_back(g); g = grpOf(*g); }
+        return out;
+    }
+    bool audible(const Value& t, bool solo) const {
+        auto anc = grpAnc(t);
+        if (truthy(t.get("mute"))) return false;
+        for (auto* g : anc) if (truthy(g->get("mute"))) return false;
+        if (!solo) return true;
+        if (t.get("kind").str() == "return") return true;
+        if (truthy(t.get("solo"))) return true;
+        for (auto* g : anc) if (truthy(g->get("solo"))) return true;
+        if (t.get("kind").str() == "group") {
+            std::string gid = idText(t.get("id"));
+            Value tracks = S_.get("tracks");
+            for (size_t i = 0; i < tracks.size(); i++) {
+                Value m = tracks.at(i);
+                if (!truthy(m.get("solo")) || truthy(m.get("mute"))) continue;
+                for (auto* g : grpAnc(m)) if (idText(g->get("id")) == gid) return true;
+            }
+        }
+        return false;
+    }
+    const Value* rawOut(const Value& x) const {
+        Value o = x.get("out"); if (!truthy(o) || o.str() == "master") return nullptr;
+        return track(idText(o));
+    }
+    const Value* rawDest(const Value& x) const {   // mxRawDest with MXRV off
+        Value o = x.get("out");
+        if (truthy(o)) { if (o.str() == "master") return nullptr; if (const Value* t = track(idText(o))) return t; }
+        return grpOf(x);
+    }
+    bool reach(const Value* b, const Value& a) const {   // abxReach: does b's path lead back to a?
+        std::unordered_set<std::string> seen; std::vector<const Value*> st{b};
+        std::string aid = idText(a.get("id"));
+        while (!st.empty()) {
+            const Value* x = st.back(); st.pop_back();
+            if (!x) continue;
+            std::string xid = idText(x->get("id"));
+            if (!seen.insert(xid).second) continue;
+            if (xid == aid) return true;
+            if (const Value* g = rawDest(*x)) st.push_back(g);
+        }
+        return false;
+    }
+    const Value* dest(const Value& t) const {   // mxDestT
+        const Value* o = rawOut(t);
+        if (o && idText(o->get("id")) != idText(t.get("id")) && !reach(o, t)) return o;
+        if (t.get("out").str() == "master") return nullptr;
+        return grpOf(t);
+    }
+    bool sendLane(const std::string& tid, const std::string& rid) const {
+        Value L = S_.get("pauto").get("t:" + tid + ":sd-" + rid);
+        return truthy(L) && L.size();
+    }
+    std::vector<std::string> sendRids(const Value& t, const std::string& tid) const {
+        std::vector<std::string> o; std::unordered_set<std::string> seen;
+        Value s = t.get("sends");
+        if (s.isObj()) for (uint32_t k = 0; k < s.obj()->size(); k++) { const std::string& r = keyText(s.obj()->keyAt(k)); if (seen.insert(r).second) o.push_back(r); }
+        Value A = S_.get("pauto"); std::string p = "t:" + tid + ":sd-";
+        if (A.isObj()) for (uint32_t k = 0; k < A.obj()->size(); k++) {
+            const std::string& kn = keyText(A.obj()->keyAt(k));
+            Value L = A.obj()->valAt(k);
+            if (kn.compare(0, p.size(), p) == 0 && truthy(L) && L.size()) { std::string r = kn.substr(p.size()); if (seen.insert(r).second) o.push_back(r); }
+        }
+        return o;
+    }
+    Value fxList(const Value& list) const {   // nbFx
+        std::vector<Value> out;
+        for (size_t i = 0; i < list.size(); i++) {
+            Value f = list.at(i);
+            if (!truthy(f) || !truthy(f.get("type"))) continue;
+            Value on = f.get("on"); if (on.isBool() && !on.boolean()) continue;
+            ObjBuilder o;
+            o.set(key("type"), f.get("type"));
+            Value id = f.get("id"); if (!id.isNull()) o.set(key("id"), id);
+            Value p = f.get("p"); o.set(key("p"), p.isObj() ? p : emptyObj());
+            out.push_back(o.build());
+        }
+        return makeArr(std::move(out));
+    }
+    Value instOf(const Value& I) const {   // niSmpInst without the user's own sample file
+        std::string preset(I.get("preset").str());
+        if (preset == "grid") return gridInst(I);
+        if (preset == "wtab" || preset == "venom") return wtuInst(I, preset);
+        return I;
+    }
+    Value wtuInst(const Value& I, const std::string& preset) const {
+        Value W = S_.get("wtu"); if (!W.isArr() || !W.size()) return I;
+        auto find = [&](double k) -> Value { for (size_t i = 0; i < W.size(); i++) if (W.at(i).get("k").isNum() && W.at(i).get("k").num() == k) return W.at(i); return Value(); };
+        Value o = I;
+        if (preset == "wtab") {
+            std::string w = I.get("wt").isNum() ? idText(I.get("wt")) : std::string(I.get("wt").str());
+            if (!w.empty() && w[0] == 'u') { Value R = find(numOr0(Value::str(w.substr(1)))); if (!R.isNull()) o = objWith(o, key("_wtu"), R); }
+        } else {
+            int a = (int)numOr0(I.get("aw")), b = (int)numOr0(I.get("bw"));
+            if (a >= 16) { Value R = find(a - 16); if (!R.isNull()) o = objWith(o, key("_wtua"), R); }
+            if (b >= 16) { Value R = find(b - 16); if (!R.isNull()) o = objWith(o, key("_wtub"), R); }
+        }
+        return o;
+    }
+    Value gridInst(const Value& I) const {
+        Value G = I.get("g"); Value M = G.get("mods");
+        if (!M.isArr()) return I;
+        Value o = I; std::vector<Value> mods;
+        for (size_t i = 0; i < M.size(); i++) {
+            Value m = M.at(i); ObjBuilder p; Value mp = m.get("p");
+            if (mp.isObj()) for (uint32_t k = 0; k < mp.obj()->size(); k++) {
+                Value v = mp.obj()->valAt(k); const std::string& kn = keyText(mp.obj()->keyAt(k));
+                if (v.isNum()) o = objWith(o, key("g" + std::to_string(i) + "_" + kn), v); else p.set(mp.obj()->keyAt(k), v);
+            }
+            ObjBuilder mb; mb.set(key("id"), m.get("id")); mb.set(key("type"), m.get("type")); mb.set(key("p"), p.build());
+            mods.push_back(mb.build());
+        }
+        std::vector<Value> cables; Value C = G.get("cables");
+        for (size_t i = 0; i < C.size(); i++) {
+            Value c = C.at(i); ObjBuilder cb;
+            for (const char* k : {"a", "ao", "b", "bi"}) cb.set(key(k), c.get(k));
+            cables.push_back(cb.build());
+        }
+        ObjBuilder g; g.set(key("mods"), makeArr(std::move(mods))); g.set(key("cables"), makeArr(std::move(cables)));
+        return objWith(o, key("g"), g.build());
+    }
+    double masterGain() const {
+        double m = numOr0(S_.get("master"));
+        if (m <= -60) return 0;
+        return (opt_.bitPerfect ? 1 : std::pow(10, opt_.headroomDb / 20)) * std::pow(10, m / 20);
+    }
+
+    Value S_;
+    Options opt_;
+    std::unordered_map<std::string, Value> byId_;
+};
+
+inline Value build(const Value& song, Options o = {}) { return Builder(song, o).build(); }
+
+}} // namespace fm::scene
