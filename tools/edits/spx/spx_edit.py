@@ -7,7 +7,7 @@
 import re, io, base64, os
 from PIL import Image
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../..'))
-src = Image.open(os.path.join(ROOT, 'desktop/spl/splash.jpg')).convert('RGB')
+src = Image.open(os.path.join(ROOT, 'tools/edits/spx/axolotl-water-wide.jpg')).convert('RGB')
 R = src.size[0] / src.size[1]
 
 

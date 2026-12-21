@@ -1,3 +1,4 @@
+v1.785 New splash: the axolotl centred in the water with Fortuan, 4:2:1 and the version under it, like the Settings card.
 v1.783 Settings card and About window: the wireframe axolotl on black, larger on the Settings card.
 v1.779 Settings card: the axolotl sits lower, close to the Fortuan name.
 v1.778 New splash screen: the wireframe axolotl, with Fortuan, the version and Axolotl on the right. The About window and the Settings card show the same axolotl.

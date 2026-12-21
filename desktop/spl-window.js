@@ -7,7 +7,7 @@ let spl = null, fading = false, afterCb = null, held = null, doneEarly = false, 
 const HOLD_AFTER = 1000;   // Ilja, 15 Dec 2026: after the real loading is done the splash stays 1 s more, then dives
 let holdTimer = null;
 const MIN_SHOW = 2000;   // Ilja, 15 Dec 2026: the splash stays visible at least 2 s, so it can be seen and screenshotted
-const W = 1230, H = 528;   // task SPX (Ilja, 21 Dec 2026): the wireframe axolotl splash is wide (card 1008 x 432, the picture's own shape) with room for the 1.22x dive; never more than 80% of the screen (task SPC below)
+const W = 736, H = 784;   // task SPX 4 (Ilja, 21 Dec 2026): the tall axolotl card (600 x 640) with room for the 1.22x dive; never more than 80% of the screen (task SPC below)
 function on() { return !!spl && !spl.isDestroyed(); }
 // task SFS 2 (Ilja, 15 Dec 2026): on the Mac with a full-screen window the splash must open AFTER the main window is full screen and as its child,
 // so it appears in that full-screen Space and the user is never moved between desktops. hold() reserves the splash; open() is called later.
