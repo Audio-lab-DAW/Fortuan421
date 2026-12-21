@@ -1,0 +1,184 @@
+// Fortuan Native (task NUI stage 12): Ableton Push 1 (Live Port) as the app's controller, rebuilt once from the page's
+// Push code (tasks FT-C2a/b, PSB, P1V, PBR, P1DC, PRP, PHM, PMX, PSS, PRZ, PFB). One state machine; every change ends
+// in paint(): the wanted screen, pad and button lights are computed from the state and only what differs from what the
+// Push already shows is sent. The Push 1 has no MIDI clock from us, so its own pulse/blink channels are never used:
+// pulses and blinks are stepped here on the frame clock (wakes only while something moves). Pads brightness (Settings)
+// dims ordinary pad colours one or two shades; "raw" lights (held pads, flashes, Chord Match shades) keep their shade.
+#pragma once
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "ctl/arp.h"
+#include "ctl/hub.h"
+
+namespace fn::ctl {
+
+namespace p1 {
+// SysEx head of every Push 1 message, and the display / mode commands after it
+constexpr uint8_t SX[4] = {0xF0, 0x47, 0x7F, 0x15};
+constexpr uint8_t kLine = 0x18, kClear = 0x1C, kLiveMode = 0x62, kPressure = 0x5C, kStrip = 0x63;
+// buttons (CC numbers on the Live Port)
+enum Btn : uint8_t {
+  Tap = 3, Metro = 9, Tempo = 14, Swing = 15, Row1 = 20, Master = 28, Stop = 29, RateLo = 36, RateHi = 43,
+  Left = 44, Right = 45, Up = 46, Down = 47, Select = 48, Shift = 49, Note = 50, Session = 51, AddFx = 52, AddTrack = 53,
+  OctDn = 54, OctUp = 55, Repeat = 56, Accent = 57, Scales = 58, User = 59, Mute = 60, Solo = 61, PgL = 62, PgR = 63,
+  Enc0 = 71, MasterEnc = 79, Play = 85, Rec = 86, New = 87, Dup = 88, Automation = 89, FixedLen = 90, Row2 = 102,
+  Device = 110, Browse = 111, Track = 112, Clip = 113, Volume = 114, Pan = 115, Double = 117, Quantize = 116, Delete = 118,
+  Undo = 119
+};
+// single-colour button values; bi-colour (upper row, rate column) amber / green / red / yellow shades
+constexpr uint8_t kOff = 0, kDim = 1, kLit = 4, kFull = 127;
+constexpr uint8_t kAmberDim = 7, kAmber = 10, kYellow = 16, kGreenDim = 19, kGreen = 22, kRedDim = 1, kRed = 4;
+// pad palette (Live's 128 colours): 0 off, 1 dark grey, 2 grey, 3 white; hue groups g..g+3 = pale, full, medium, dim
+constexpr uint8_t kWhite = 3, kPadGreen = 21, kPadRed = 5, kPadYellow = 13, kPadOrange = 9, kPadCyan = 33, kPadBlue = 45;
+uint8_t colorOf(uint32_t rgb);       // nearest full colour of the palette for a track colour
+uint32_t rgbOf(uint8_t index);       // what a palette index looks like (the app's Push window)
+uint8_t shade(uint8_t full, int s);  // s 0 full, 1 medium, 2 dim, -1 pale (greys and specials unchanged)
+std::string bar(double norm, bool bipolar);  // 8 glyph cells: 5 full, 3 half, 6 empty
+std::string shortName(const std::string& s, size_t w);
+std::string cells8(const std::vector<std::string>& c);   // 8 cells of 8 chars at columns 0, 9, 17, 26, ...
+std::string cells4(const std::vector<std::string>& c);   // 4 boxes of 17 chars
+constexpr char kSelGlyph = 127, kFullGlyph = 5, kHalfGlyph = 3, kEmptyGlyph = 6;
+}  // namespace p1
+
+class Push1 : public Surface {
+ public:
+  using Send = std::function<void(const uint8_t*, size_t)>;
+  Push1(Hub& hub, Send send);
+  ~Push1() override;
+
+  const char* profile() const override { return "push1"; }
+  void attach() override;
+  void detach() override;
+  bool message(const uint8_t* b, size_t n) override;
+  void tick(double now) override;
+  double nextDue() const override;
+  void refresh() override { paint(); }
+
+  // ---- what the Push shows now (the app's Push window mirrors it cell for cell)
+  const std::array<std::string, 4>& lcd() const { return fSentLine; }
+  uint8_t pad(int i) const { return fSentPad[i]; }   // i 0..63, bottom-left first
+  uint8_t button(int cc) const { return fSentBtn[cc & 127]; }
+  enum class Mode : uint8_t { Note, Drum, Session, Mixer };
+  enum class Page : uint8_t { Device, Volume, Pan, Scales, Repeat, Browser, Hold };
+  Mode mode() const;
+  Page page() const;
+  Arp& arp() { return fArp; }
+  int octave() const { return fOct; }
+  int padPitch(int x, int y) const;  // the note a pad plays in Note mode (-1 none)
+  // the app's Push window: a click on a pad / button goes through the same path as the hardware
+  void mirrorPad(int i, bool down, int vel = 100);
+  void mirrorButton(int cc, bool down);
+
+  // settings (Prefs ids midi.push.*): layout in key / chromatic, rows, velocity curve, pressure, strip, brightness
+  struct Opts {
+    bool inKey = true;
+    int rows = 0;      // 0 fourths, 1 thirds, 2 in a row
+    int vel = 0;       // 0 linear, 1 soft, 2 hard, 3 fixed
+    int pressure = 1;  // 0 off, 1 per pad, 2 whole grid
+    int strip = 0;     // 0 pitch bend, 1 modulation
+    int bright = 2;    // pads brightness: 0 low, 1 medium, 2 high
+    int holdMs = 180;  // tap vs hold of Repeat / Scales / Quantize
+  };
+  const Opts& opts() const { return fO; }
+  void setOpts(const Opts& o);
+  void reloadOpts() { loadOpts(); paint(); }  // Settings changed (brightness, hold time)
+  std::function<void()> onPaint;  // something the Push shows changed (the app's Push window repaints)
+
+ private:
+  struct Want {
+    std::array<std::string, 4> line;
+    std::array<uint8_t, 64> pad{};
+    std::array<bool, 64> padRaw{};
+    std::array<uint8_t, 128> btn{};
+    std::array<uint8_t, 128> btnAnim{};  // 0 steady, 1 pulse, 2 blink
+    std::array<uint8_t, 64> padAnim{};   // 0 steady, 1 pulse, 2 blink
+  };
+  void paint();
+  double period() const;
+  void want(Want& w);
+  void wantPads(Want& w);
+  void wantButtons(Want& w);
+  void wantScreen(Want& w);
+  void send(std::initializer_list<uint8_t> b);
+  void sendLine(int i, const std::string& s);
+  void hello();
+  void loadOpts();
+  void saveOpts();
+
+  void padMsg(int note, int vel, bool on);
+  void encoder(int cc, int raw);
+  void touch(int note, bool on);
+  void button(int cc, bool down);
+  void releaseHold(int cc);
+  void openBrowser(int kind);
+  void browserTurn(int knob, int dir);
+  void browserSelect();
+  void flash();
+  void playPress();
+  void nudge(const std::string& id, double dn);
+  std::vector<int> playTracks() const;  // armed instrument tracks, else the selected one
+  std::vector<int> bankTracks() const;
+  std::vector<std::string> knobParams(std::vector<std::string>* names = nullptr);
+  std::string knobParam(int i);
+  void setFocus();
+  int drumIndex(int padNote) const;
+  bool drumTrack() const;
+
+  Hub& fHub;
+  Model& fM;
+  Send fSend;
+  Opts fO;
+  Arp fArp;
+
+  // shown on the hardware
+  std::array<std::string, 4> fSentLine;
+  std::array<uint8_t, 64> fSentPad{};
+  std::array<uint8_t, 128> fSentBtn{};
+  bool fAttached = false, fFirst = true;
+
+  // state
+  Mode fMode = Mode::Note;  // Note also covers drum kits (Drum is derived)
+  Page fPage = Page::Device;
+  bool fScales = false;     // Scales page shown
+  bool fRepeatPage = false; // arp settings shown
+  bool fShift = false, fSelectHeld = false, fAccent = false;
+  int fOct = 2;
+  int fLower = 0;           // lower row: 0 arm, 1 mute, 2 solo
+  int fTrackBank = 0;       // first of the 8 tracks the knobs / upper row / Mixer pads show
+  int fScene = 0;           // first scene row in Session mode
+  int fDevice = -1;         // device index on the selected track (-1 = first that is not the track's own)
+  std::map<std::string, int> fBank;   // track id + device -> bank of 8 params
+  int fTouched = -1;        // knob touched (0..7, 8 master, 9 swing, 10 tempo)
+  std::map<std::string, double> fAcc;  // smooth value per param during a turn
+  std::map<int, int> fEncAcc;          // encoder clicks that did not make a step yet (menus)
+  std::set<int> fHeld;                 // pad notes held (raw pad note 36..99)
+  std::map<int, std::pair<int, int>> fHeldPitch;  // pad note -> (track, pitch) sounding
+  int fDrumSel = 0;
+  std::vector<float> fMeter = std::vector<float>(8, -120.f);  // Mixer mode pad meters, falling
+  float fMasterMeter = -120;
+  double fMasterClip = -1;
+  // hold menus: the button, when it went down, whether it turned into a hold
+  int fHoldBtn = -1;
+  double fHoldT = 0;
+  bool fHoldOpen = false;
+  bool fSnapScales = false, fSnapRepeat = false, fSnapArp = false;  // state before the press (a hold restores it)
+  int fQuantGrid = 4, fQuantAmt = 100;  // Quantize hold page (1/16, 100 %)
+  // browser
+  int fBrKind = -1;                    // -1 closed; 0 instruments, 1 effects, 2 presets, 3 new track
+  std::array<int, 3> fBrSel{};         // cursor per level
+  int fBrLevel = 1;                    // list the arrows move
+  double fFlashT = -1;                 // all-pad confirm flash start
+  double fPeriodAt = -1;               // next stepped light update
+  // Play: double press = back to where it started, triple = song start
+  int fPlayN = 0;
+  double fPlayT = 0, fPlayFrom = 0;
+  std::vector<double> fTaps;
+};
+
+}  // namespace fn::ctl

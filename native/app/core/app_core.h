@@ -10,6 +10,7 @@
 #include "core/text.h"
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
+#include "ctl/controllers.h"
 #include "frame/frame.h"
 #include "platform/platform.h"
 
@@ -50,6 +51,7 @@ class AppCore {
   int shapeCount() const { return fG.shapes->scene().count(); }
   ui::Window& ui() { return fUi; }
   ui::Gallery& gallery() { return fG; }
+  ctl::Controllers* controllers() { return fCtl.get(); }
 
  private:
   Host& fHost;
@@ -57,6 +59,8 @@ class AppCore {
   ui::Window fUi;
   ui::Gallery fG;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
+  ctl::EmptyModel fNoSong;
+  std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;

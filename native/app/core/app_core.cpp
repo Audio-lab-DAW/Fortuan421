@@ -25,6 +25,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (id == "performance.hud") fUi.invalidateAll();
   });
   fG.themeBtn->setText("Theme: " + fUi.theme().name);
+  // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
+  fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, fNoSong, startup ? ctl::makePlatformMidi() : nullptr);
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     fFrame->session.project = p;
