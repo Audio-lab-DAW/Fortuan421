@@ -480,7 +480,7 @@ class SplitView : public Panel {
     std::vector<bool> keep = fKeep;
     AiServices* A = &fAi;
     SplitView* self = this;
-    Window* w = window();
+    Window* w = &fAi.win;  // not window(): a panel can start a job before it is attached (the constructor)
     auto alive = [w, self] { return w->hasLayer(self); };
     fAi.work([A, key, path, keep, self, w, alive, this](Jobs::Cancel) -> std::function<void()> {
       Audio in;
@@ -578,7 +578,7 @@ class SamplesView : public Panel {
     fInfo->setText("Listening… " + std::to_string(fAi.samples.todo()) + " to go");
     // the library is only touched by this job until it reports back
     AiServices* A = &fAi;
-    Window* w = window();
+    Window* w = &fAi.win;  // not window(): a panel can start a job before it is attached (the constructor)
     SamplesView* self = this;
     fAi.work([A, w, self](Jobs::Cancel c) -> std::function<void()> {
       A->samples.runIdle(1 << 30, c);
