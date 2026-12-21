@@ -541,6 +541,72 @@ int main(int argc, char** argv) {
     }
   }
 
+  // ---- stage 9b: live levels in analysis pictures, own drawers (Samples, Chord sets)
+  {
+    Rig r(1500, 700);
+    fm::Value tracks;
+    std::string err;
+    fm::json::read(R"([{"id":"t1","name":"Mix","fx":[{"id":"a1","type":"measure","on":true,"p":{}},
+      {"id":"a2","type":"spec","on":true,"p":{}},{"id":"a3","type":"loud","on":true,"p":{}},{"id":"a4","type":"comp","on":true,"p":{}}]}])",
+                   tracks, err);
+    auto* dock = r.root->add<DevicesDock>();
+    dock->width(1460);
+    dock->setTracks(tracks);
+    r.settle();
+    auto ps = dock->chain()->panels();
+    check(ps.size() == 4 && dock->wantsLive() && ps[0]->wantsLive() && !ps[3]->wantsLive() && ps[0]->meter(),
+          "live: analysis devices take live levels and carry a meter");
+    std::vector<int8_t> scope(512);
+    for (size_t i = 0; i < 256; ++i) scope[2 * i] = scope[2 * i + 1] = (int8_t)(100 * std::sin(i * 0.3));
+    for (int i = 0; i < 40; ++i) {
+      float lv = 0.2f + 0.6f * (float)(i % 10) / 10.f;
+      dock->setLive(lv, lv * 0.8f, 0.6f, &scope);
+      r.frame();
+      r.frame();
+    }
+    r.settle();
+    ps = dock->chain()->panels();
+    check(ps.size() == 4 && ps[0]->live().hist.size() >= 10 && ps[0]->live().on && ps[1]->live().scope.size() == 512,
+          "live: the pictures keep a level history and the scope (" + std::to_string(ps.empty() ? 0 : ps[0]->live().hist.size()) + ")");
+    check(ps.size() == 4 && ps[0]->meter()->shownLevel(0) > 0.05f, "live: the picture's meter shows the level");
+    dock->setLive(0.5f, 0.4f, 0.6f);
+    uint64_t n0 = dock->liveSets;
+    dock->setLive(0.5f, 0.4f, 0.6f);
+    check(dock->liveSets == n0, "live: the same values again cost nothing");
+    r.png(out + "/dock-live.png");
+    // own drawers
+    auto pageS = std::make_unique<View>();
+    pageS->add<ui::Label>("Samples page", 2, ui::Label::Ink);
+    auto pageC = std::make_unique<View>();
+    pageC->add<ui::Label>("Chord sets page", 2, ui::Label::Ink);
+    dock->addDrawer("Samples", std::move(pageS));
+    dock->addDrawer("Chord sets", std::move(pageC));
+    r.settle();
+    View* sb = nullptr;
+    std::function<void(View*)> fb = [&](View* v) {
+      for (auto& k : v->children()) { if (!sb && k->tip == "Open the Samples drawer") sb = k.get(); fb(k.get()); }
+    };
+    fb(dock);
+    if (sb) r.click(mid(sb));
+    r.settle();
+    check(sb && dock->drawerOpen() == "Samples" && !dock->drawer("Samples")->hidden() &&
+              dock->drawer("Samples")->winRect().bottom() <= dock->chain()->winRect().top() + 1,
+          "drawers: the Samples button opens its drawer above the devices");
+    r.png(out + "/dock-drawer.png");
+    dock->openDrawer("Chord sets");
+    r.settle();
+    check(dock->drawerOpen() == "Chord sets" && dock->drawer("Samples")->winRect().isEmpty() == false, "drawers: one drawer at a time");
+    dock->openBrowser(true);
+    r.settle();
+    check(dock->drawerOpen().empty() && dock->browserOpen(), "drawers: the device browser closes an open drawer");
+    dock->openDrawer("Samples");
+    r.settle();
+    check(!dock->browserOpen() && dock->drawerOpen() == "Samples", "drawers: a drawer closes the device browser");
+    if (sb) r.click(mid(sb));
+    r.settle();
+    check(dock->drawerOpen().empty(), "drawers: its button closes it again");
+  }
+
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }

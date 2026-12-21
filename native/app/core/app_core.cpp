@@ -63,6 +63,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevices->setTracks(s->value().get("tracks"));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
   };
+  // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
+  fArr->onSelTrack = [this](int t) {
+    if (t == fDevTrack || !fArr->song()) return;
+    fDevTrack = t;
+    fDevices->setTrack(t);
+  };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
   fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
@@ -163,6 +169,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
 
 void AppCore::frameDone(const FrameTiming& t) {
   fStats.add(t);
+  // stage 9b: the shown track's levels into the dock's analysis pictures (the dock skips unchanged values)
+  if (!fDevices->hidden() && fDevTrack >= 0 && (size_t)fDevTrack < fArr->meters().size()) {
+    const song::Meter& m = fArr->meters()[(size_t)fDevTrack];
+    fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
+  }
   fFrame->frameDone(t, fUi.stats().dirtyShare);
   fB1->frame(t, fUi.stats().dirtyShare);
 }

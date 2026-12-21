@@ -157,6 +157,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string snap = "1/16";
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
+  std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
+  void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }
