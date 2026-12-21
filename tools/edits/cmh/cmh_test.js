@@ -33,6 +33,12 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
     const bad = []; for (const n of [92, 93, 94, 95]) { await play(n); cmbPads(d); const hc = p1Col(cmbHarmHex()); for (let y = 0; y < 6; y++) for (let x = 0; x < 8; x++) { const led = d.p1.led.get(36 + y * 8 + x), scr = cmbPC(d, x, y), m = /#[0-9a-f]{6}/i.exec(scr), p = cmbMel(x, y), lv = p.root ? 0 : p.ct ? 1 : 2; if (!m || p1Col(m[0]) !== hc || led !== hc + 2 || !scr.includes([' 26%', ' 14%', ' 7%'][lv])) bad.push([n, x, y, led, scr]) } o['hue' + n] = hc }
     { const s = T.strip(); for (let i = 0; i < 16; i++) { const L = d.p1.led.get(36 + (7 - (i >> 3)) * 8 + (i & 7)), cc = p1Col(cmbChHex(s, i)); if (i !== T.CMB().cur && L !== cc + 1) bad.push(['chord', i, L, cc]) } }
     o.coloursBad = bad.slice(0, 4); o.colours = !bad.length && new Set([o.hue92, o.hue93, o.hue94, o.hue95]).size >= 3;
+    // 3b. Pads brightness Low / Medium (task P1G) must not squeeze Chord Match's shades: what goes out on the wire
+    { const wire = new Map(), send0 = d.out.send; d.out.send = m => { if (m[0] === 0x90) wire.set(m[1], m[2]) };
+      const keep = UI.p1; o.levels = true;
+      for (const lv of [0, 1]) { UI.p1 = Object.assign({}, keep || {}, { lv: { pad: lv } }); await play(92); d.p1.led.clear(); wire.clear(); cmbPads(d);
+        const hc = p1Col(cmbChHex(T.strip(), 0)); if (!(wire.get(92) === hc && wire.get(93) % 4 === 2 && wire.get(36) % 4 === 3)) o.levels = false }
+      UI.p1 = keep; d.out.send = send0 }
     // 4. the off switch
     await play(92); UI.cmbHint = false; d.p1.led.clear(); sent.length = 0; cmbPads(d); cmbRefresh(); await w(150); o.off = H() === '' && !sent.some(m => m[0] === 0x9a) && !W.querySelector('.p1pPads>i[data-hn]'); UI.cmbHint = true;
     cmbOpen(true); await w(300); const B = document.getElementById('cmbWin'); o.bigWin = [...B.querySelectorAll('.cmbPads>i[data-hn]')].map(e => e.textContent + e.dataset.hn).join() === 'G2,Am2,F1';

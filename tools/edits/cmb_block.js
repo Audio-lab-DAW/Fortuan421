@@ -294,11 +294,16 @@ const CMB_FX=[['none','None'],['rainbow','Rainbow'],['br1','Breathe slow'],['br2
 const cmbPS=n=>{const s=cmbStrip(),p=s.pc&&s.pc[n];return p&&(p.c||p.fx&&p.fx!=='none'||p.b!=null&&p.b<1)?p:null};
 function cmbDim(hex,b){const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||''));if(!m)return hex;if(b==null||b>=1)return'#'+m[1];const n=parseInt(m[1],16),f=v=>Math.round(v*b).toString(16).padStart(2,'0');return'#'+f(n>>16)+f((n>>8)&255)+f(n&255)}
 function cmbHue(n){const h=((performance.now()/4000+(n-36)*.03)%1+1)%1,f=k=>{const t=(k+h*12)%12,v=.5-.5*Math.max(-1,Math.min(t-3,9-t,1));return Math.round(v*255).toString(16).padStart(2,'0')};return'#'+f(0)+f(8)+f(4)}
+/* Ilja, 21 Dec ("the chord buttons still aren't brighter ... I cannot see the last pressed chord at full brightness at all"): the Push's
+   Pads brightness setting (Low / Medium, task P1G's p1gPadC) squeezed every shade of a colour onto one, so chord pads, note pads and the
+   chord played last all lit alike. Chord Match sets its three shades itself (note pads already on the dimmest, the chord pads one step
+   up, the chord played last full), so its pad LEDs skip that squeeze; screen-shown pads of the Push window still win (task P1W). */
+function cmbLed(d,a){if(!d||ctlOff(d))return;try{if(typeof P1W!=='undefined'&&!P1W.own&&P1W.sh&&P1W.sh.size&&d===P1W.d&&P1W.sh.has(a[1]))return}catch(e){}p1Raw(d,a)}
 function cmbPads(d){const st=d.p1,s=cmbStrip(),h=CMB.hold.get(d),R=cmbRows(),M=st.cmbM||(st.cmbM=new Map()),tc=p1Col((cmbTr('c')[0]||{}).color),tm=p1Col((cmbTr('m')[0]||{}).color),hot=c=>c===21?3:21,dm=c=>c>=4?c+1:c/* task CPK: idle pads one palette step dimmer, so a pad being played (full) stands out */;
   const A=st.cmbAn||(st.cmbAn=new Map());let rb=false;
   const HN=cmbHints(),put=(n,c,isHot,hint)=>{let an=hint&&c?10:0/* task CMH: a hinted chord pad breathes slowly (the Push's own pulse, half notes) */;const ps=c&&!isHot?cmbPS(n):null;
       if(ps){const x=(n-36)%8,y=(n-36)>>3;if(ps.fx==='rainbow'){rb=true;c=p1Col(cmbDim(cmbHue(n),ps.b))}else c=p1Col(cmbDim(ps.c||cmbPC(d,x,y,1),ps.b));an=CMB_FXCH[ps.fx]||0}
-      if(st.led.get(n)!==c||(A.get(n)|0)!==an){st.led.set(n,c);A.set(n,an);p1Send(d,[0x90,n,c]);if(an&&c)p1Send(d,[0x90|an,n,c])}};
+      if(st.led.get(n)!==c||(A.get(n)|0)!==an){st.led.set(n,c);A.set(n,an);cmbLed(d,[0x90,n,c]);if(an&&c)cmbLed(d,[0x90|an,n,c])}};
   if(cmbBrOn(d)){A.clear();return cmbBrPads(d,(n,c)=>{if(st.led.get(n)!==c){st.led.set(n,c);p1Send(d,[0x90,n,c])}})}
   for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i,cc=c?p1Col(cmbChHex(s,i)):0;put(36+(7-r)*8+x,!c?0:ht?hot(cc):i===CMB.cur?cc:dm(cc),ht||i===CMB.cur,!ht&&HN.has(i))/* Ilja, 21 Dec: the chord played last keeps its colour at full brightness (was white); the others only the smallest step brighter than the note pads: chords one palette step down, notes two *//* task CPS: the chord played last stays white over its pad colour; task DUO: each chord its own colour */}
   const held=new Set([...M.values()].map(e=>e.m)),hc=p1Col(cmbHarmHex());
@@ -879,4 +884,19 @@ setTimeout(()=>{try{if(!cmbEn())return;{const st=document.createElement('style')
   addEventListener('resize',()=>{if(CMB.dOpen)cmbdPlace()});
   try{XT_CMD_DYN.set('browser.chords',{id:'browser.chords',g:'view',l:CMB_NAME+' presets (browser drawer)',run:()=>{cmbdOpen();return true}});XT_CMD.map=null;XT_CMD.n=-1}catch(e){}
  }catch(e){console.error('Fortuan chord sets',e)}},0);
+/* ---- task CMR (Ilja, 21 Dec 2026: "the [row] that has the track selected ... it's flickering a lot. It should be glowing dim, and it
+   should be glowing in a wave"): the lower button row's selected-track glow (the Push mapping's 'Smooth pulse', task P1M) was sent as
+   exact-RGB messages about 33 times a second, from 10 % to full; on the Push 1 that flickers and is far too bright. Now the Push makes the
+   wave itself: the track's colour one shade under full, on the Push's own pulse channel (the speed follows the mapping's wave speed),
+   sent once; no timer, no stream of messages. The old exact-RGB wave stays behind UI.p1m.rgbwave=true. ---- */
+const CMR={sent:new Map()};
+{const _l=p1mLights;p1mLights=function(d){const U=UI.p1m=UI.p1m&&typeof UI.p1m==='object'?UI.p1m:{};if(U.rgbwave||U.nosmooth||!d||!d.p1)return _l.apply(this,arguments);
+  const sm=new Map();try{for(const c of Object.values(P1M.by.id)){if(c.k!=='b'||c.led!=='rgb'||c.grp!=='lo')continue;const e=P1M.get(c.id),o=e&&e.on;if(o&&o.an==='smooth')sm.set(c.num,o.ws)}}catch(e){}
+  U.nosmooth=true;let r;try{r=_l.apply(this,arguments)}finally{delete U.nosmooth}
+  try{if(!sm.size)return r;const keep=[];for(const w of P1M.wv||[]){if(!sm.has(w.num)||!w.lv||!w.lv.length){keep.push(w);continue}
+      const v=w.lv[0],ws=sm.get(w.num),ch=[10,10,9,8,7,10][ws==null?1:ws]||10,key=v+':'+ch;P1M.sent[w.num]=key;
+      if(CMR.sent.get(w.num)!==key){CMR.sent.set(w.num,key);p1Raw(d,[0xB0,w.num,v]);p1Raw(d,[0xB0|ch,w.num,v])}}
+    for(const n of sm.keys())if(!keep.some(w=>w.num===n)&&!(P1M.wv||[]).some(w=>w.num===n))CMR.sent.delete(n);
+    P1M.wv=keep;if(!keep.length&&P1M.iv){clearInterval(P1M.iv);P1M.iv=0}}catch(e){console.error('Fortuan Push row glow',e)}return r}}
+{const pf=CTL.profs.find(p=>p.id==='push1');if(pf){const _a=pf.attach;pf.attach=function(){CMR.sent.clear();return _a.apply(this,arguments)}}}
 /* ===== end of task CMB ===== */
