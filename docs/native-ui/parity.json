@@ -2048,7 +2048,7 @@
    "text": "Lane ✕ removes or archives the automation (pop-up)",
    "ref": "automation-lane-remove.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:live-value-line-md-live-value-line-at-the-playhead-on-every",
@@ -2058,7 +2058,7 @@
    "text": "Live value line at the playhead on every automation lane, follows scrubbing",
    "ref": "live-value-line.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:automation-override-md-moving-an-automated-knob-turns-its-autom",
@@ -2128,7 +2128,7 @@
    "text": "Archive tracks instead of deleting; Archive button in the clip dock",
    "ref": "track-archive.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:clip-edit-commands-md-audio-clip-right-click-edit-commands-st",
@@ -2148,7 +2148,7 @@
    "text": "Corner-notch repeats are one clip: click selects the chain, block move stops at song start, Delete deletes all, duplicate copies the chain",
    "ref": "clip-repeats.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:multi-delete-msd-md-delete-several-selected-tracks-clips-at",
@@ -2158,7 +2158,7 @@
    "text": "Delete several selected tracks/clips at once",
    "ref": "multi-delete-msd.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:audio-clip-edit-aed-md-double-click-an-audio-clip-in-clip-zoo",
@@ -2178,7 +2178,7 @@
    "text": "Fade dot on hover; fades on both clip ends",
    "ref": "clip-handles-selection.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:track-groups-md-live-drag-of-tracks-into-and-out-of-grou",
@@ -2188,7 +2188,7 @@
    "text": "Live drag of tracks into and out of groups",
    "ref": "track-groups.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:clip-handles-selection-md-logic-style-clip-edges-top-half-of-a-si",
@@ -2258,7 +2258,7 @@
    "text": "Selection = light name strip, dark text, body slightly brighter, no frame",
    "ref": "clip-handles-selection.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:track-menu-md-track-right-click-menu-mute-solo-toggle",
@@ -2298,7 +2298,7 @@
    "text": "Copy (key Mod+C)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:clip.xfade",
@@ -2318,7 +2318,7 @@
    "text": "Cut (key Mod+X)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:edit.delete",
@@ -2328,7 +2328,7 @@
    "text": "Delete selection (key Delete)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:arr.secDelete",
@@ -2388,7 +2388,7 @@
    "text": "Duplicate clip (key Mod+D)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:clip.dragCopy",
@@ -2438,7 +2438,7 @@
    "text": "Glue selected clips into one",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:track.group",
@@ -2528,7 +2528,7 @@
    "text": "Move clips by a bigger step (4 times) (key Shift+ArrowLeft+ArrowRight)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:clip.nudge",
@@ -2538,7 +2538,7 @@
    "text": "Move selected clips in time (the step follows the zoom) (key ArrowLeft+ArrowRight)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:clip.moveToTrack",
@@ -2548,7 +2548,7 @@
    "text": "Move selected clips to the track above or below (key ArrowUp+ArrowDown)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:midi.mpe",
@@ -2568,7 +2568,7 @@
    "text": "Mute / unmute the selected clip",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:track.mute",
@@ -2598,7 +2598,7 @@
    "text": "Redo (key Mod+Shift+Z)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:edit.redoAlt",
@@ -2608,7 +2608,7 @@
    "text": "Redo (second key) (key Mod+Y)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:clip.rename",
@@ -2648,7 +2648,7 @@
    "text": "Select clips with a rectangle (every clip it touches, also partly; Shift adds) (key Right-click+Drag)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:auto.simplify",
@@ -2658,7 +2658,7 @@
    "text": "Simplify automation (fewer dots, bent lines) on the selected lane",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:smp.slice",
@@ -2728,7 +2728,7 @@
    "text": "Split clip at the playhead (key Shift+S)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:lt.nudgeReset",
@@ -2768,7 +2768,7 @@
    "text": "Undo (key Mod+Z)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:track.ungroup",
@@ -2828,7 +2828,7 @@
    "text": "Show automation lanes",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:automation-you-can-record",
@@ -2888,7 +2888,7 @@
    "text": "Menu from arvMenu(): Archived tracks · Nothing archived yet · Bring back · Delete for good · Bring all back",
    "ref": "task ARV",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:arxForget",
