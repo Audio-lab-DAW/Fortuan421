@@ -281,6 +281,7 @@ void AppCore::frameDone(const FrameTiming& t) {
   fB1->frame(t, fUi.stats().dirtyShare);
 }
 AppCore::~AppCore() {
+  rest::syncShutdown();  // task NGP8: the MIDI clock thread sends through the controllers' MIDI and reads the engine
   // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
   // destroyed in an order the C++ library picks (libc++: last first), so the pages go now
   fDevices->clearDrawers();

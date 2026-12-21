@@ -323,6 +323,18 @@ static void render(void*, float** out, int, int frames) {
         PWK.mix(out[0], out[1], frames);   // task PW 5: the click, past the meters and the listening stage (as the web click)
         NPC.mix(out[0], out[1], frames);   // task NP 29: the count-in's clicks, at the same point
     }
+    if (NPS.on.load(std::memory_order_relaxed)) {   // task NGP8: MIDI clock and time code, at their samples in this block
+        SyncOutRing& Q = NPS; const int gen = Q.gen.load(std::memory_order_relaxed);
+        if (Q.seen != gen) { Q.seen = gen; Q.g.clock = Q.clock.load(); Q.g.mtc = Q.mtc.load(); Q.g.fps = Q.fps.load(); Q.g.was = false; }   // new settings: position again
+        const double rate = E.rate.load(std::memory_order_relaxed); const int64_t t0 = E.cbInNs.load(std::memory_order_relaxed);
+        const bool on = src == 4 && E.playing.load(std::memory_order_relaxed);
+        const long long f0 = E.outPub.load(std::memory_order_relaxed);
+        if (!(on && f0 < 0)) Q.g.block(on, on ? f0 : -1, E.outFpb.load(std::memory_order_relaxed), rate, frames, [&](const al::sync::Msg& m) {
+            const uint64_t w = Q.w.load(std::memory_order_relaxed);
+            if (w - Q.r.load(std::memory_order_acquire) >= 256) { Q.dropped++; return; }
+            Q.ev[w % 256].ns = t0 + (int64_t)(m.off / rate * 1e9); Q.ev[w % 256].m = m; Q.w.store(w + 1, std::memory_order_release); Q.sent++;
+        });
+    }
     if (PVW.playing()) {   // task NGP2: previews, past every meter, whether the song plays or not; held at full scale
         PVW.mix(out[0], out[1], frames, E.rate.load());
         for (int c = 0; c < 2; c++) for (int i = 0; i < frames; i++) out[c][i] = std::max(-1.f, std::min(1.f, out[c][i]));

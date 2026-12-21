@@ -25,3 +25,16 @@ on purpose"). Each one got its engine part first, then its app part in `native/a
   Editor's format, so the web's edits load); notes show as blobs on the clip; dragging one moves it by semitones (Alt:
   free), a double-click resets it, letting go is one undo step "Retune a note". The clip render stage `pitchEdit`
   (order 25) retunes only the edited notes; untouched audio stays the same sample for sample.
+
+## MIDI clock and time code (`midi.sync`)
+- **Engine** (`native/engine/mix/np_sync.h`, `thal::syncOut` / `thal::syncDrain`): while the transport plays, the
+  render callback makes MIDI clock (24 per beat, at the exact sample), Start / Continue with Song Position, Stop, and
+  MIDI time code (full frame on start and jumps, quarter frames; 24, 25, 29.97 drop frame, 30 fps). Each message carries
+  the time its sample leaves the speakers; the app sends it then (a 1 ms sender thread, plus the user's offset in ms).
+  `SyncFollow` reads clock, Start / Stop / Continue, Song Position and time code back (tempo from 24 clocks).
+- **App** (`rest/midi_sync.cpp`): window with Send clock, Send time code, fps, offset, output port, Follow incoming
+  clock (tempo, start, stop, position). Prefs `midi.sync.*`. Outputs and inputs are the controllers' MIDI ports (ctl/midi.h);
+  "All" sends to every output but the Push. Messages wait in the send thread until their time, then go out. Incoming
+  clock and time code arrive through `MidiSystem::onSync` (never seen by controllers or MIDI learn); "Follow from"
+  picks one input or any. `rest::syncPorts()` adds outputs of its own (the test's virtual port).
+

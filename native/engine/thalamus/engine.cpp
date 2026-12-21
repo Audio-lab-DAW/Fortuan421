@@ -542,6 +542,15 @@ static al::np::CountIn NPC;   // task NP 29
 #include "../mix/pv_preview.h"   // task NGP2: one-shot previews (Sample browser, spectral Hear) over what the device plays
 static al::pv::Preview PVW;
 static std::mutex gPreviewLock;   // the previews' one writer at a time (command thread, typed calls); never the command lock
+#include "../mix/np_sync.h"   // task NGP8: MIDI clock and time code out (np_sync.h), sample-timed on the device's thread
+// the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)
+struct SyncOutRing {
+    struct Ev { int64_t ns; al::sync::Msg m; };
+    std::atomic<bool> on{false}, clock{true}, mtc{false}; std::atomic<double> fps{25}; std::atomic<int> gen{0};
+    Ev ev[256]; std::atomic<uint64_t> w{0}, r{0}; std::atomic<uint64_t> sent{0}, dropped{0};
+    al::sync::SyncGen g; int seen = -1;   // device's thread only
+};
+static SyncOutRing NPS;
 #include "../plug/plug_keys.h"   // task NB N1: keys from a plug-in window
 #include "../plug/plug_frame.h"  // task NB N1 part 2: the in-app panel's place
 #include "../../host/ctl_params.h"   // task NB P1F: pitch bend and mod wheel by title
@@ -708,6 +717,18 @@ uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, fl
 }
 void previewStop() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.stop(); }
 bool previewPlaying() { return PVW.playing(); }
+void syncOut(bool on, bool clock, bool mtc, double fps) {
+    NPS.clock = clock; NPS.mtc = mtc; NPS.fps = fps == 24 || fps == 25 || fps == 30 || std::fabs(fps - 29.97) < 0.01 ? fps : 25;
+    NPS.gen++; NPS.on = on;
+}
+size_t syncDrain(std::vector<SyncEvent>& out) {
+    size_t n = 0;
+    uint64_t r = NPS.r.load(std::memory_order_relaxed);
+    const uint64_t w = NPS.w.load(std::memory_order_acquire);
+    for (; r < w; r++, n++) { const auto& e = NPS.ev[r % 256]; SyncEvent x; x.ns = e.ns; x.bytes.assign(e.m.b, e.m.b + e.m.len); out.push_back(std::move(x)); }
+    NPS.r.store(r, std::memory_order_release);
+    return n;
+}
 Position position() {
     Position p;
     p.playing = E.playing.load(std::memory_order_relaxed);

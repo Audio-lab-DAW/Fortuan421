@@ -5,6 +5,8 @@
 //  auto track zoom, MIDI In/Out), stems by group.
 // One call from AppCore (install) registers every command in the frame's one Registry (menus, palette, keys).
 #pragma once
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -76,4 +78,11 @@ bool peActive(const fm::Value& clip);
 fm::Value peWithFound(const fm::Value& clip, const std::vector<PeNote>& found);
 fm::Value peSetShift(const fm::Value& clip, int note, double semitones);
 std::vector<PeNote> peFind(const std::vector<float>& mono, double sr);
+// task NGP8: MIDI clock and time code (midi_sync.cpp). The platform's MIDI layer lists its outputs here (send: bytes due at a
+// steady-clock time in ns) and passes what its inputs receive to syncInput (seconds of a steady clock)
+struct SyncPort { std::string name; std::function<void(const unsigned char* b, int n, int64_t atNs)> send; };
+std::vector<SyncPort>& syncPorts();
+void syncInput(const std::string& port, const unsigned char* b, int n, double tSec);
+void syncShutdown();  // the clock sender thread stops (AppCore teardown: before the MIDI system and the engine go)
+int syncFollowApply(AppCore& app);   // what the followed device did since the last call, applied (bits of SyncFollow)
 }  // namespace fn::rest

@@ -19,6 +19,7 @@
 #include "clipfx/settings.h"
 #include "json.h"
 #include "../../engine/jobs/aj_pitch.h"
+#include "../../engine/mix/np_sync.h"
 #include "platform/fontmgr.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
@@ -184,6 +185,54 @@ int main(int argc, char** argv) {
     check(rest::peNotes(c4)[1].d == 2, "finding the notes again keeps the edit on its note");
   }
 
+  // ---- MIDI clock and time code (421Thalamus: np_sync.h)
+  {
+    using al::sync::Msg;
+    std::vector<Msg> ev;
+    auto emit = [&](const Msg& m) { ev.push_back(m); };
+    al::sync::SyncGen g;
+    const double fpb = 24000, rate = 48000;   // 120 bpm
+    for (int b = 0; b < 375; ++b) g.block(true, (long long)b * 128, fpb, rate, 128, emit);   // a second
+    int clocks = 0;
+    for (auto& m : ev) if (m.b[0] == 0xF8) ++clocks;
+    check(!ev.empty() && ev[0].b[0] == 0xFA && clocks == 48, "Play from the start: Start, then 24 clocks a beat (" + std::to_string(clocks) + " in 2 beats)");
+    long long at = -1; bool spaced = true;
+    { // the clocks sit every 1000 frames
+      al::sync::SyncGen h; std::vector<long long> fr;
+      for (int b = 0; b < 20; ++b) h.block(true, (long long)b * 300, fpb, rate, 300, [&](const Msg& m) { if (m.b[0] == 0xF8) fr.push_back((long long)b * 300 + m.off); });
+      for (size_t i = 0; i < fr.size(); ++i) spaced = spaced && fr[i] == (long long)i * 1000;
+      at = (long long)fr.size();
+    }
+    check(spaced && at == 6, "each clock at its own sample (every 1000 frames at 120 bpm, 48 kHz)");
+    ev.clear();
+    g.block(false, -1, fpb, rate, 512, emit);
+    check(ev.size() == 1 && ev[0].b[0] == 0xFC, "Stop");
+    ev.clear();
+    al::sync::SyncGen g2;
+    g2.block(true, (long long)(4.5 * fpb), fpb, rate, 512, emit);
+    check(ev.size() >= 2 && ev[0].b[0] == 0xF2 && (ev[0].b[1] | (ev[0].b[2] << 7)) == 18 && ev[1].b[0] == 0xFB, "Play from beat 4.5: Song Position 18 sixteenths, then Continue");
+    ev.clear();
+    g2.block(true, (long long)(16 * fpb), fpb, rate, 512, emit);
+    check(ev.size() >= 3 && ev[0].b[0] == 0xFC && ev[1].b[0] == 0xF2 && ev[2].b[0] == 0xFB, "a jump while playing: Stop, Song Position, Continue");
+    // time code: 25 fps from 10 s; a follower reads the time back, and the clock's tempo
+    al::sync::SyncGen m; m.clock = true; m.mtc = true; m.fps = 25;
+    al::sync::SyncFollow f;
+    std::vector<Msg> mt;
+    for (int b = 0; b < 200; ++b) {
+      mt.clear();
+      const long long f0 = (long long)(10 * rate) + (long long)b * 480;
+      m.block(true, f0, fpb, rate, 480, [&](const Msg& x) { mt.push_back(x); });
+      for (auto& x : mt) f.bytes(x.b, x.len, (f0 + x.off) / rate);
+    }
+    int hh, mm, ss, ff; al::sync::timecode(3723.5, 25, hh, mm, ss, ff);
+    check(hh == 1 && mm == 2 && ss == 3 && ff == 12, "time code of 1:02:03.5 at 25 fps is 01:02:03:12");
+    al::sync::timecode(600.0, 29.97, hh, mm, ss, ff);
+    check(hh == 0 && mm == 10 && ss == 0 && (ff == 0 || ff == 1 || ff == 2), "29.97 drop-frame stays on the clock after ten minutes (" + std::to_string(mm) + ":" + std::to_string(ss) + ":" + std::to_string(ff) + ")");
+    const int ch = f.take();
+    check((ch & al::sync::SyncFollow::kTime) && f.timeSec >= 11.5 && f.timeSec <= 12.0, "following: the time code reads back the song's time (" + std::to_string(f.timeSec) + " s)");
+    check((ch & al::sync::SyncFollow::kTempo) && std::fabs(f.bpm - 120) < 0.05, "following: the tempo from the clock (" + std::to_string(f.bpm) + " bpm)");
+  }
+
   TestHost host;
   host.dir = out + "/state";
   const int W = 1280, H = 800;
@@ -259,6 +308,35 @@ int main(int argc, char** argv) {
     check(A->tool == ui::ArrangeScreen::Tool::Pitch && A->toolGesture != nullptr, "cpt.tool: the Pitch tool is on");
     R.run("cpt.tool");
     check(A->tool == ui::ArrangeScreen::Tool::Pointer, "and off again");
+  }
+
+  // ---- MIDI clock window, ports and follow
+  {
+    std::vector<std::vector<unsigned char>> got;
+    rest::syncPorts().push_back({"Virtual out", [&got](const unsigned char* b, int n, int64_t) { got.emplace_back(b, b + n); }});
+    check(R.find("midi.sync") != nullptr, "command midi.sync");
+    R.run("midi.sync");
+    settle(0.1);
+    check(rest::findSheet("midisync") != nullptr, "the MIDI clock window opens");
+    P.set("midi.sync.follow", frame::Json(true));
+    R.run("midi.sync");   // the window again: settings applied through it
+    if (A->playing()) A->stop();
+    const double bpm0 = S->bpm;
+    // a device that plays at 100 bpm: clock, then Start
+    double t = 0;
+    for (int i = 0; i < 48; ++i, t += 60.0 / 100 / 24) { unsigned char c = 0xF8; rest::syncInput("Virtual in", &c, 1, t); }
+    { unsigned char c = 0xFA; rest::syncInput("Virtual in", &c, 1, t); }
+    const int c = rest::syncFollowApply(*app);
+    check(c != 0 && std::fabs(S->bpm - 100) < 0.05, "following: the song takes the other device's tempo (" + std::to_string(S->bpm) + ", was " + std::to_string(bpm0) + ")");
+    check(A->playing(), "following: Start plays the song");
+    { unsigned char c2 = 0xFC; rest::syncInput("Virtual in", &c2, 1, t + 0.1); }
+    rest::syncFollowApply(*app);
+    check(!A->playing(), "following: Stop stops it");
+    { unsigned char sp[3] = {0xF2, 32, 0}; rest::syncInput("Virtual in", sp, 3, t + 0.2); }
+    rest::syncFollowApply(*app);
+    settle(0.05);
+    P.set("midi.sync.follow", frame::Json(false));
+    rest::syncPorts().clear();
   }
 
   const double ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
