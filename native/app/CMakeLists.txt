@@ -73,6 +73,7 @@ foreach(f ${_themes})
   get_filename_component(_n "${f}" NAME)
   list(APPEND _embed "themes/${_n}" "${f}")
 endforeach()
+list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 fn_embed("${CMAKE_BINARY_DIR}/fn_resources.cpp" ${_embed})
 
 # ---- the platform-free core --------------------------------------------------------------------------------
@@ -82,6 +83,7 @@ add_library(fn_core STATIC
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp
   core/ui/materials.cpp core/ui/materials_demo.cpp
+  devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
 if(APPLE)
@@ -105,10 +107,13 @@ target_link_libraries(fortuan_native_headless PRIVATE fn_core)
 if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
   target_link_libraries(fortuan_native_frame_test PRIVATE fn_core)
+  add_executable(fortuan_native_devices_test tests/devices_test.cpp)
+  target_link_libraries(fortuan_native_devices_test PRIVATE fn_core)
 endif()
 enable_testing()
 if(NOT EMSCRIPTEN)
   add_test(NAME frame COMMAND fortuan_native_frame_test --out ${CMAKE_BINARY_DIR}/frame-out)
+  add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)
 endif()
 add_test(NAME headless COMMAND fortuan_native_headless --out ${CMAKE_BINARY_DIR}/headless-out --frames 120)
 if(EMSCRIPTEN)
