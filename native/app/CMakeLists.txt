@@ -92,7 +92,7 @@ add_library(fn_core STATIC
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp
   core/ui/materials.cpp core/ui/materials_demo.cpp
-  song/song.cpp song/engine.cpp arrange/arrange.cpp
+  song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp
   ctl/hub.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")

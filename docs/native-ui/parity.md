@@ -14,7 +14,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 | 4 | UI core toolkit | 10 | 0 |
 | 5 | Shared materials (light, glass, textures, dials, meters) | 21 | 0 |
 | 6 | Transport + arrangement that plays | 58 | 0 |
-| 7 | Arrangement editing | 127 | 0 |
+| 7 | Arrangement editing | 127 | 25 |
 | 8 | Mixer | 78 | 0 |
 | 9 | Devices and browser drawer | 197 | 71 |
 | 10 | Piano roll and MIDI editing | 113 | 0 |
@@ -294,8 +294,8 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Clip envelopes on any knob or send, with loop _(modulators-tab.md)_ `behaviour:modulators-tab-md-clip-envelopes-on-any-knob-or-send-with`
 - [ ] Envelope multi-select (box from outside / Shift-click) and Merge into one envelope _(envelope-multi-select-merge.md)_ `behaviour:envelope-multi-select-merge-md-envelope-multi-select-box-from-outside`
 - [ ] Envelope selection, multi-select, right-drag box, Delete, window tabs at the top corners for edge resize _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-envelope-selection-multi-select-right`
-- [ ] Lane ✕ removes or archives the automation (pop-up) _(automation-lane-remove.md)_ `behaviour:automation-lane-remove-md-lane-removes-or-archives-the-automatio`
-- [ ] Live value line at the playhead on every automation lane, follows scrubbing _(live-value-line.md)_ `behaviour:live-value-line-md-live-value-line-at-the-playhead-on-every`
+- [x] Lane ✕ removes or archives the automation (pop-up) _(automation-lane-remove.md)_ `behaviour:automation-lane-remove-md-lane-removes-or-archives-the-automatio`
+- [x] Live value line at the playhead on every automation lane, follows scrubbing _(live-value-line.md)_ `behaviour:live-value-line-md-live-value-line-at-the-playhead-on-every`
 - [ ] Moving an automated knob turns its automation off; lane on/off button _(automation-override.md)_ `behaviour:automation-override-md-moving-an-automated-knob-turns-its-autom`
 - [ ] Pencil and Automation editor on every parameter lane; dot simplifier with bends _(automation-simplify.md)_ `behaviour:automation-simplify-md-pencil-and-automation-editor-on-every-pa`
 - [ ] Record modes Write / Touch / Latch with glide; T/L badge; right-click the automation button _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-record-modes-write-touch-latch-with`
@@ -304,40 +304,40 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] ＋ add-lane list on a track's lanes (ranked, search); automation button right-click settings _(automation-plus.md)_ `behaviour:automation-plus-md-add-lane-list-on-a-track-s-lanes-rank`
 ### Clips
 
-- [ ] Archive tracks instead of deleting; Archive button in the clip dock _(track-archive.md)_ `behaviour:track-archive-md-archive-tracks-instead-of-deleting-arch`
+- [x] Archive tracks instead of deleting; Archive button in the clip dock _(track-archive.md)_ `behaviour:track-archive-md-archive-tracks-instead-of-deleting-arch`
 - [ ] Audio clip right-click edit commands: strip silence, split at hits, crop, consolidate, bounce in place _(clip-edit-commands.md)_ `behaviour:clip-edit-commands-md-audio-clip-right-click-edit-commands-st`
-- [ ] Corner-notch repeats are one clip: click selects the chain, block move stops at song start, Delete deletes all, duplicate copies the chain _(clip-repeats.md)_ `behaviour:clip-repeats-md-corner-notch-repeats-are-one-clip-click`
-- [ ] Delete several selected tracks/clips at once _(multi-delete-msd.md)_ `behaviour:multi-delete-msd-md-delete-several-selected-tracks-clips-at`
+- [x] Corner-notch repeats are one clip: click selects the chain, block move stops at song start, Delete deletes all, duplicate copies the chain _(clip-repeats.md)_ `behaviour:clip-repeats-md-corner-notch-repeats-are-one-clip-click`
+- [x] Delete several selected tracks/clips at once _(multi-delete-msd.md)_ `behaviour:multi-delete-msd-md-delete-several-selected-tracks-clips-at`
 - [ ] Double-click an audio clip = in-clip zoom with an edit bar _(audio-clip-edit-aed.md)_ `behaviour:audio-clip-edit-aed-md-double-click-an-audio-clip-in-clip-zoo`
-- [ ] Fade dot on hover; fades on both clip ends _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-fade-dot-on-hover-fades-on-both-clip-en`
-- [ ] Live drag of tracks into and out of groups _(track-groups.md)_ `behaviour:track-groups-md-live-drag-of-tracks-into-and-out-of-grou`
+- [x] Fade dot on hover; fades on both clip ends _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-fade-dot-on-hover-fades-on-both-clip-en`
+- [x] Live drag of tracks into and out of groups _(track-groups.md)_ `behaviour:track-groups-md-live-drag-of-tracks-into-and-out-of-grou`
 - [ ] Logic-style clip edges: top half of a side edge = repeat (small rounded tab with loop arrow, mostly outside), bottom half = resize (hairline); ×n counter while pulling _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-logic-style-clip-edges-top-half-of-a-si`
 - [ ] Repeat menu: Make this repeat a single clip; Make all repeats separate clips _(clip-repeats.md)_ `behaviour:clip-repeats-md-repeat-menu-make-this-repeat-a-single-c`
 - [ ] Repeat tab look and fade _(repeat-tab-look.md)_ `behaviour:repeat-tab-look-md-repeat-tab-look-and-fade`
 - [ ] Right-drag marquee vs Ctrl range mode can switch mid-drag _(arrangement-right-drag-ctrl.md)_ `behaviour:arrangement-right-drag-ctrl-md-right-drag-marquee-vs-ctrl-range-mode-ca`
 - [ ] Ruler loop drawing: drag threshold, minimum length = snap, right-click cycles off/remove _(loop-draw-lpd.md)_ `behaviour:loop-draw-lpd-md-ruler-loop-drawing-drag-threshold-mini`
 - [ ] Scissors: FL-style hold-and-drag cut line; slide to glue _(scissors-cut-line-glue-tcl.md)_ `behaviour:scissors-cut-line-glue-tcl-md-scissors-fl-style-hold-and-drag-cut-lin`
-- [ ] Selection = light name strip, dark text, body slightly brighter, no frame _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-selection-light-name-strip-dark-text`
+- [x] Selection = light name strip, dark text, body slightly brighter, no frame _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-selection-light-name-strip-dark-text`
 - [ ] Track right-click menu: Mute/Solo toggles, inline rename, Customise only on tracks _(track-menu.md)_ `behaviour:track-menu-md-track-right-click-menu-mute-solo-toggle`
 - [ ] Very long clips fold in the clip dock (8 bars) / loop dock (16 bars) _(dock-long-clips.md)_ `behaviour:dock-long-clips-md-very-long-clips-fold-in-the-clip-dock-8`
 ### Commands: edit
 
 - [ ] Build designer… _(commands registry (xtCommands))_ `command:arr.build`
-- [ ] Copy (key Mod+C) _(commands registry (xtCommands))_ `command:edit.copy`
+- [x] Copy (key Mod+C) _(commands registry (xtCommands))_ `command:edit.copy`
 - [ ] Crossfade selected clips _(commands registry (xtCommands))_ `command:clip.xfade`
-- [ ] Cut (key Mod+X) _(commands registry (xtCommands))_ `command:edit.cut`
-- [ ] Delete selection (key Delete) _(commands registry (xtCommands))_ `command:edit.delete`
+- [x] Cut (key Mod+X) _(commands registry (xtCommands))_ `command:edit.cut`
+- [x] Delete selection (key Delete) _(commands registry (xtCommands))_ `command:edit.delete`
 - [ ] Delete the section at the playhead and close the gap _(commands registry (xtCommands))_ `command:arr.secDelete`
 - [ ] Delete time (the range, closing the gap) _(commands registry (xtCommands))_ `command:time.delete`
 - [ ] Draw automation over the range (fade, swell, dip, hold) _(commands registry (xtCommands))_ `command:auto.range`
 - [ ] Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio (key Drag) _(commands registry (xtCommands))_ `command:clip.dropToAudio`
 - [ ] Duplicate as linked copy _(commands registry (xtCommands))_ `command:clip.linkedDup`
-- [ ] Duplicate clip (key Mod+D) _(commands registry (xtCommands))_ `command:clip.duplicate`
+- [x] Duplicate clip (key Mod+D) _(commands registry (xtCommands))_ `command:clip.duplicate`
 - [ ] Duplicate clips: start dragging with Shift held (key Shift+Drag) _(commands registry (xtCommands))_ `command:clip.dragCopy`
 - [ ] Duplicate the section at the playhead _(commands registry (xtCommands))_ `command:arr.secDup`
 - [ ] Duplicate time (the range, on every track) (key Mod+Shift+D) _(commands registry (xtCommands))_ `command:time.duplicate`
 - [ ] Edit steps of the selected clip _(commands registry (xtCommands))_ `command:clip.editSteps`
-- [ ] Glue selected clips into one _(commands registry (xtCommands))_ `command:clip.glue`
+- [x] Glue selected clips into one _(commands registry (xtCommands))_ `command:clip.glue`
 - [ ] Group the selected tracks (key Mod+G) _(commands registry (xtCommands))_ `command:track.group`
 - [ ] High quality everywhere in this song (key higher quality sound on every device of this song, one undo step) _(commands registry (xtCommands))_ `command:sq.cleanAll`
 - [ ] High quality off everywhere in this song (key lighter and faster on every device of this song, one undo step) _(commands registry (xtCommands))_ `command:sq.classicAll`
@@ -346,31 +346,31 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Make normal MIDI clip _(commands registry (xtCommands))_ `command:clip.toNotes`
 - [ ] Make unique (break the link) _(commands registry (xtCommands))_ `command:clip.unique`
 - [ ] Mastering page (album sequence)… (key songs in order with pauses, crossfades, fades and matched loudness) _(commands registry (xtCommands))_ `command:album.page`
-- [ ] Move clips by a bigger step (4 times) (key Shift+ArrowLeft+ArrowRight) _(commands registry (xtCommands))_ `command:clip.nudgeBig`
-- [ ] Move selected clips in time (the step follows the zoom) (key ArrowLeft+ArrowRight) _(commands registry (xtCommands))_ `command:clip.nudge`
-- [ ] Move selected clips to the track above or below (key ArrowUp+ArrowDown) _(commands registry (xtCommands))_ `command:clip.moveToTrack`
+- [x] Move clips by a bigger step (4 times) (key Shift+ArrowLeft+ArrowRight) _(commands registry (xtCommands))_ `command:clip.nudgeBig`
+- [x] Move selected clips in time (the step follows the zoom) (key ArrowLeft+ArrowRight) _(commands registry (xtCommands))_ `command:clip.nudge`
+- [x] Move selected clips to the track above or below (key ArrowUp+ArrowDown) _(commands registry (xtCommands))_ `command:clip.moveToTrack`
 - [ ] MPE input on or off _(commands registry (xtCommands))_ `command:midi.mpe`
-- [ ] Mute / unmute the selected clip _(commands registry (xtCommands))_ `command:clip.mute`
+- [x] Mute / unmute the selected clip _(commands registry (xtCommands))_ `command:clip.mute`
 - [ ] Mute the selected track _(commands registry (xtCommands))_ `command:track.mute`
 - [ ] New audio track (key Mod+Shift+A) _(commands registry (xtCommands))_ `command:track.newAudio`
-- [ ] Redo (key Mod+Shift+Z) _(commands registry (xtCommands))_ `command:edit.redo`
-- [ ] Redo (second key) (key Mod+Y) _(commands registry (xtCommands))_ `command:edit.redoAlt`
+- [x] Redo (key Mod+Shift+Z) _(commands registry (xtCommands))_ `command:edit.redo`
+- [x] Redo (second key) (key Mod+Y) _(commands registry (xtCommands))_ `command:edit.redoAlt`
 - [ ] Rename the selected clip _(commands registry (xtCommands))_ `command:clip.rename`
 - [ ] Repeat, stretch, cut or copy the automation piece of the range _(commands registry (xtCommands))_ `command:auto.piece`
 - [ ] Sampler zones and round robin… _(commands registry (xtCommands))_ `command:smp.zones`
-- [ ] Select clips with a rectangle (every clip it touches, also partly; Shift adds) (key Right-click+Drag) _(commands registry (xtCommands))_ `command:clip.marquee`
-- [ ] Simplify automation (fewer dots, bent lines) on the selected lane _(commands registry (xtCommands))_ `command:auto.simplify`
+- [x] Select clips with a rectangle (every clip it touches, also partly; Shift adds) (key Right-click+Drag) _(commands registry (xtCommands))_ `command:clip.marquee`
+- [x] Simplify automation (fewer dots, bent lines) on the selected lane _(commands registry (xtCommands))_ `command:auto.simplify`
 - [ ] Slice the selected audio clip… _(commands registry (xtCommands))_ `command:smp.slice`
 - [ ] Solo the selected track _(commands registry (xtCommands))_ `command:track.solo`
 - [ ] Spectral editor: delete the selection (key take the selected sound out of the recording of the clip (Undo takes it back)) _(commands registry (xtCommands))_ `command:audio.spectralDelete`
 - [ ] Spectral editor: extract the selection (key copy the selected sound to a new audio track below) _(commands registry (xtCommands))_ `command:audio.spectralExtract`
 - [ ] Spectral editor: heal the selection (key fill the selection with the level just before and after it, for clicks and coughs) _(commands registry (xtCommands))_ `command:audio.spectralHeal`
 - [ ] Spectral editor… (key the selected audio clip as a spectrogram: select by time, frequency, harmonics or brush, and hear the selection) _(commands registry (xtCommands))_ `command:audio.spectral`
-- [ ] Split clip at the playhead (key Shift+S) _(commands registry (xtCommands))_ `command:clip.split`
+- [x] Split clip at the playhead (key Shift+S) _(commands registry (xtCommands))_ `command:clip.split`
 - [ ] Timing nudge: reset the selected channel (key back in time (0 ms)) _(commands registry (xtCommands))_ `command:lt.nudgeReset`
 - [ ] Timing nudge: selected channel 1 ms earlier (key the other channels wait; Shift in the mixer: 10 ms) _(commands registry (xtCommands))_ `command:lt.nudgeEarly`
 - [ ] Timing nudge: selected channel 1 ms later (key an extra delay on this channel only) _(commands registry (xtCommands))_ `command:lt.nudgeLate`
-- [ ] Undo (key Mod+Z) _(commands registry (xtCommands))_ `command:edit.undo`
+- [x] Undo (key Mod+Z) _(commands registry (xtCommands))_ `command:edit.undo`
 - [ ] Ungroup (key Mod+Shift+G) _(commands registry (xtCommands))_ `command:track.ungroup`
 - [ ] Warp tool: widen an audio clip in place and drag its hits (key W) _(commands registry (xtCommands))_ `command:wz.tool`
 ### Commands: fx
@@ -380,7 +380,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 ### Commands: view
 
 - [ ] Auto track zoom (selected track opens tall) _(commands registry (xtCommands))_ `command:view.autozoom`
-- [ ] Show automation lanes _(commands registry (xtCommands))_ `command:view.automation`
+- [x] Show automation lanes _(commands registry (xtCommands))_ `command:view.automation`
 ### Feature list (About)
 
 - [ ] Automation you can record: Record knob moves in Touch or Latch mode, then thin them out with one control. _(AHF)_ `feature:automation-you-can-record`
@@ -390,7 +390,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] Menu from aapOpen(): Add automation _(task AAP)_ `menu:aapOpen`
 - [ ] Menu from aedAct(): Normalize: loudest peak to _(task AED)_ `menu:aedAct`
-- [ ] Menu from arvMenu(): Archived tracks · Nothing archived yet · Bring back · Delete for good · Bring all back _(task ARV)_ `menu:arvMenu`
+- [x] Menu from arvMenu(): Archived tracks · Nothing archived yet · Bring back · Delete for good · Bring all back _(task ARV)_ `menu:arvMenu`
 - [ ] Menu from arxForget(): Archive · Nothing archived yet · Tracks · Bring back · Delete for good · Automation · Bring all back _(task ARX)_ `menu:arxForget`
 - [ ] Menu from bhPickHto(): Which track takes the Hawking radiation? · A new return track · None _(task BH4)_ `menu:bhPickHto`
 - [ ] Menu from bhPickSrc(): Which track starts the falls on · No other track yet · None: its own onsets · Which track takes the Hawking radiation? · A new return track · None _(task BH4)_ `menu:bhPickSrc`

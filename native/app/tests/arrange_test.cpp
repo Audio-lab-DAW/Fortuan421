@@ -11,6 +11,7 @@
 #include <string>
 
 #include "core/app_core.h"
+#include "json.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -216,6 +217,250 @@ int main(int argc, char** argv) {
   shot("arrange-bottom");
   double msWhole = fullMs(5);
 
+
+  // ================================================================ stage 7: arrangement editing (real pointer events)
+  auto press = [&](float x, float y, int button = 0, uint32_t mods = 0, int clicks = 1) {
+    app.pointer({PointerEvent::Move, x, y, 0, 1, mods});
+    app.pointer({PointerEvent::Down, x, y, button, clicks, mods});
+  };
+  auto release = [&](float x, float y, int button = 0, uint32_t mods = 0) { app.pointer({PointerEvent::Up, x, y, button, 1, mods}); frame(); };
+  auto drag = [&](float x0, float y0, float x1, float y1, int button = 0, uint32_t mods = 0) {
+    press(x0, y0, button, mods);
+    for (int i = 1; i <= 8; ++i) { app.pointer({PointerEvent::Move, x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8, button, 1, mods}); frame(); }
+    release(x1, y1, button, mods);
+  };
+  auto clipOf = [&](const std::string& id) -> const song::Clip* { int a, b; return S->findClip(id, a, b) ? &S->tracks[a].clips[b] : nullptr; };
+  auto clipWin = [&](int t, int c) { SkRect r = A->timeline()->clipRect(t, c); SkRect w = A->timeline()->winRect(); return r.makeOffset(w.left(), w.top()); };
+  A->view().ppb = 8; A->view().x0 = 0; A->view().y0 = 0;
+  A->viewChanged();
+  A->snap = "1/16";
+  settle(0.2);
+  const int pad = S->trackIndex("ubtuq6r6");  // Pad: a MIDI clip at beat 0, 32 beats long
+  check(pad >= 0 && !S->tracks[pad].clips.empty() && S->tracks[pad].clips[0].start == 0, "the Pad has its first clip at the start");
+  std::string pid = S->tracks[pad].clips[0].id;
+  const size_t padN = S->tracks[pad].clips.size();
+  A->view().y0 = A->rowTop(pad) - 120;
+  A->viewChanged();
+  frame();
+  SkRect cr = clipWin(pad, 0);
+  // click selects
+  press(cr.centerX(), cr.centerY());
+  release(cr.centerX(), cr.centerY());
+  check(A->sel.size() == 1 && A->sel.count(pid), "a click selects the clip");
+  // move 4 beats to the right (one undo step), undo, redo
+  drag(cr.centerX(), cr.centerY(), cr.centerX() + 4 * 8 + 1, cr.centerY());
+  check(std::fabs(clipOf(pid)->start - 4) < 1e-9, "dragging the clip moves it 4 beats (" + std::to_string(clipOf(pid)->start) + ")");
+  check(A->engine().loading() || A->stats.loads >= 2, "the engine gets the edited song");
+  app.key({true, false, Key::Z, kPrimary});
+  check(std::fabs(clipOf(pid)->start) < 1e-9, "Cmd/Ctrl+Z puts it back in one step");
+  app.key({true, false, Key::Z, kPrimary | kShift});
+  check(std::fabs(clipOf(pid)->start - 4) < 1e-9, "Shift+Cmd/Ctrl+Z moves it again");
+  app.key({true, false, Key::Z, kPrimary});
+  // resize: lower half of the right edge
+  cr = clipWin(pad, S->tracks[pad].clips.size() - 1);
+  { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
+  drag(cr.right() - 2, cr.bottom() - 4, cr.right() - 2 - 8 * 8, cr.bottom() - 4);
+  check(std::fabs(clipOf(pid)->len - 24) < 0.01, "the lower half of the right edge resizes (len " + std::to_string(clipOf(pid)->len) + ")");
+  // repeat: upper half of the right edge, pulled to 3 lengths
+  { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
+  drag(cr.right() - 2, cr.top() + 4, cr.right() - 2 + 48 * 8, cr.top() + 4);
+  std::string rg = clipOf(pid)->rg;
+  int chain = 0;
+  for (const song::Clip& c : S->tracks[pad].clips) if (!rg.empty() && c.rg == rg) ++chain;
+  check(!rg.empty() && chain == 3, "the upper half of the right edge repeats the clip: one chain of 3 (" + std::to_string(chain) + ")");
+  shot("edit-repeats");
+  // a click on a repeat selects the whole chain; Delete deletes it; undo brings it back
+  A->select({pid}, false);
+  check((int)A->sel.size() == 3, "selecting a repeat selects its chain");
+  app.key({true, false, Key::Delete, 0});
+  check(S->tracks[pad].clips.size() == padN - 1, "Delete removes the chain (" + std::to_string(S->tracks[pad].clips.size()) + ")");
+  app.key({true, false, Key::Z, kPrimary});
+  app.key({true, false, Key::Z, kPrimary});
+  app.key({true, false, Key::Z, kPrimary});
+  check(S->tracks[pad].clips.size() == padN && std::fabs(clipOf(pid)->len - 32) < 1e-9, "three undos: back to the original clip");
+  // split at the playhead, then glue
+  A->select({pid}, false);
+  A->locate(16);
+  app.key({true, false, Key::E, kPrimary});
+  check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->len - 16) < 1e-9, "Cmd/Ctrl+E splits at the playhead");
+  std::vector<std::string> two;
+  for (const song::Clip& c : S->tracks[pad].clips) if (c.start < 32) two.push_back(c.id);
+  A->select(two, false);
+  app.key({true, false, Key::J, kPrimary});
+  check(S->tracks[pad].clips.size() == padN && clipOf(pid) && std::fabs(clipOf(pid)->len - 32) < 1e-9, "Cmd/Ctrl+J glues the two halves");
+  // the scissors tool
+  A->setTool(ui::ArrangeScreen::Tool::Scissors);
+  { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
+  press(cr.left() + 8 * 8, cr.centerY());
+  release(cr.left() + 8 * 8, cr.centerY());
+  check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->len - 8) < 1e-9, "the scissors cut where clicked");
+  A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  app.key({true, false, Key::Z, kPrimary});
+  // Alt-drag copies
+  { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
+  A->select({}, false);
+  drag(cr.centerX(), cr.centerY(), cr.centerX() + 64 * 8, cr.centerY(), 0, kAlt);
+  check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->start - 64) < 1e-9, "Alt-drag leaves a copy and moves the clip");
+  app.key({true, false, Key::Z, kPrimary});
+  check(S->tracks[pad].clips.size() == padN && std::fabs(clipOf(pid)->start) < 1e-9, "one undo takes the copy away too");
+  // move to another track (down one row)
+  { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
+  drag(cr.centerX(), cr.centerY(), cr.centerX(), cr.centerY() - A->rowHeight(pad));
+  { int a, b; S->findClip(pid, a, b); check(a == pad - 1, "dragging up moves the clip to the track above"); }
+  app.key({true, false, Key::Z, kPrimary});
+  // right-drag box selects every clip it touches
+  SkRect tw = A->timeline()->winRect();
+  A->view().y0 = 0;
+  A->viewChanged();
+  frame();
+  drag(tw.left() + 60 * 8, tw.top() + A->rowTop(1) + 10, tw.left() + 140 * 8, tw.top() + A->rowTop(3) + 10, 1);
+  check(A->sel.size() >= 4, "a right-drag box selects the clips it touches (" + std::to_string(A->sel.size()) + ")");
+  // copy / paste at the play position
+  size_t kick = S->tracks[1].clips.size();
+  A->select({S->tracks[1].clips[0].id}, false);
+  A->selTrack = 1;
+  A->locate(2000);
+  app.key({true, false, Key::C, kPrimary});
+  app.key({true, false, Key::V, kPrimary});
+  check(S->tracks[1].clips.size() == kick + 1 && std::fabs(S->tracks[1].clips.back().start - 2000) < 1e-9, "copy and paste put a copy at the play position");
+  app.key({true, false, Key::Z, kPrimary});
+  A->locate(0);
+  // arrow keys nudge the selection (a grid step that follows the zoom)
+  A->select({pid}, false);
+  app.key({true, false, Key::Right, 0});
+  check(clipOf(pid)->start > 0.2, "Right nudges the selected clip later (" + std::to_string(clipOf(pid)->start) + ")");
+  app.key({true, false, Key::Z, kPrimary});
+  // fades on an audio clip: drag the fade-in dot (this .audiolab has no recordings: an audio track is added for the test)
+  {
+    fm::Tx t = S->store().begin("Add audio track");
+    fm::Value tr, cl;
+    std::string err;
+    fm::json::read(R"({"id":"awoh6ich","kind":"audio","name":"Vocals","color":"#e07a5f","clips":[{"id":"aud1","name":"Vocal","start":0,"len":16,"off":0,"dur":20,"buf":"b1"}]})", tr, err);
+    t.insert({fm::Seg::key(fm::key("tracks"))}, (uint32_t)S->tracks.size(), tr);
+    t.commit();
+    A->edited();
+  }
+  int voc = S->trackIndex("awoh6ich");
+  check(voc >= 0 && !S->tracks[voc].clips[0].midi, "the test's audio track is there");
+  A->view().y0 = std::max(0.f, A->rowTop(voc) - 100);
+  A->viewChanged();
+  frame();
+  std::string vid = S->tracks[voc].clips[0].id;
+  cr = clipWin(voc, 0);
+  drag(cr.left() + 10, cr.top() + 5, cr.left() + 10 + 4 * 8, cr.top() + 5);
+  check(clipOf(vid)->fi > 3, "dragging the fade-in dot makes a fade (" + std::to_string(clipOf(vid)->fi) + " beats)");
+  // warp on, then drag its end marker
+  check(S->setWarp(vid, true, nullptr, false) && clipOf(vid)->warpOn && clipOf(vid)->warp.size() == 2, "Warp turns on with two markers");
+  A->edited();
+  frame();
+  shot("edit-audio-fade-warp");
+  A->view().y0 = 0;
+  A->viewChanged();
+  // groups: fold from the header arrow, the members take no room
+  SkRect hw2 = A->headers()->winRect();
+  SkRect fr = A->headers()->foldRect(0);
+  float h0 = A->contentHeight();
+  press(hw2.left() + fr.centerX(), hw2.top() + fr.centerY());
+  release(hw2.left() + fr.centerX(), hw2.top() + fr.centerY());
+  check(S->tracks[0].fold && S->tracks[1].hidden && A->contentHeight() < h0, "the group's arrow folds it");
+  press(hw2.left() + fr.centerX(), hw2.top() + fr.centerY());
+  release(hw2.left() + fr.centerX(), hw2.top() + fr.centerY());
+  check(!S->tracks[0].fold && !S->tracks[1].hidden, "and unfolds it");
+  // drag a track into a group: the Impact (no group) between the FX group's Riser and Reverse crash
+  A->view().y0 = A->rowTop(20);
+  A->viewChanged();
+  frame();
+  int imp = S->trackIndex("bh1h8qgo");
+  float iy = hw2.top() + A->rowTop(imp) - A->view().y0 + 10, ty = hw2.top() + A->rowTop(24) - A->view().y0 + 4;
+  drag(hw2.left() + 60, iy, hw2.left() + 60, ty);
+  imp = S->trackIndex("bh1h8qgo");
+  check(imp == 24 && S->tracks[imp].grp == "9711k58u", "dragging a track between a group's tracks puts it in the group (" + std::to_string(imp) + ")");
+  app.key({true, false, Key::Z, kPrimary});
+  check(S->trackIndex("bh1h8qgo") == 25 && S->tracks[25].grp.empty(), "undo puts it back");
+  // archive a track and bring it back
+  size_t nt = S->tracks.size();
+  check(S->archiveTrack(S->trackIndex("bh1h8qgo")) && S->tracks.size() == nt - 1 && S->arch.size() == 1, "Archive takes the track out into S.arch");
+  A->edited();
+  check(S->restoreArchive(S->arch[0].id) && S->tracks.size() == nt && S->trackIndex("bh1h8qgo") == 25 && S->arch.empty(), "Bring back puts it where it was");
+  A->edited();
+  // automation: a volume lane on the Pad, drawn with the pencil
+  A->view().y0 = A->rowTop(pad) - 120;
+  A->viewChanged();
+  frame();
+  std::string lane = "p:t:" + S->tracks[pad].id + ":vol";
+  check(S->showLane(pad, lane, true), "the Pad gets a Volume lane");
+  A->edited(false);
+  float lt = tw.top() + A->laneTop(pad, 0) - A->view().y0;
+  drag(tw.left() + 8, lt + 6, tw.left() + 32 * 8, lt + A->view().laneH - 6);
+  auto pa = S->pauto.find("t:" + S->tracks[pad].id + ":vol");
+  check(pa != S->pauto.end() && pa->second.size() >= 2 && pa->second.front().v > pa->second.back().v, "the pencil draws a falling line");
+  check(S->autoListJson().find("\"k\":\"vol\"") != std::string::npos, "the lane goes to the engine's automation list");
+  A->locate(16);
+  frame();
+  A->play(16);
+  for (int i = 0; i < 5; ++i) frame();
+  A->stop();
+  frame();
+  check(A->liveValues.count(S->tracks[pad].id + "|" + lane) > 0, "the live value line reads the lane at the playhead");
+  // a dot: double-click deletes it
+  size_t nd = pa->second.size();
+  float dx = tw.left() + float(pa->second.back().b * 8), dy = lt + 4 + float(1 - pa->second.back().v) * (A->view().laneH - 8);
+  press(dx, dy, 0, 0, 2);
+  release(dx, dy);
+  pa = S->pauto.find("t:" + S->tracks[pad].id + ":vol");
+  check(pa->second.size() == nd - 1, "double-clicking a dot deletes it");
+  // a clip envelope lane: the pencil draws inside the clip
+  check(S->showLane(pad, "vol", true), "the Pad gets the clip Volume envelope lane");
+  A->edited(false);
+  float et = tw.top() + A->laneTop(pad, 1) - A->view().y0;
+  drag(tw.left() + 2 * 8, et + 6, tw.left() + 20 * 8, et + A->view().laneH - 8);
+  check(clipOf(pid)->env.count("vol") && clipOf(pid)->env.at("vol").size() >= 2, "the clip got a Volume envelope");
+  shot("edit-lanes");
+  // lane ✕ with archive, then back
+  check(S->removeLane(pad, lane, true) && S->arch.size() == 1 && S->arch[0].kind == "auto" && !S->pauto.count("t:" + S->tracks[pad].id + ":vol"), "the lane's ✕ can archive the automation");
+  A->edited(false);
+  check(S->restoreArchive(S->arch[0].id) && S->pauto.count("t:" + S->tracks[pad].id + ":vol"), "the archived automation comes back to its lane");
+  A->edited(false);
+  // loop drawing in the ruler's loop strip
+  SkRect rw = A->ruler()->winRect();
+  drag(rw.left() + 16 * 8, rw.top() + 21, rw.left() + 48 * 8 + 2, rw.top() + 21);
+  check(S->loopOn && std::fabs(S->loopA - 16) < 1e-9 && std::fabs(S->loopB - 48) < 0.3, "dragging in the loop strip draws the loop (" + std::to_string(S->loopA) + ".." + std::to_string(S->loopB) + ")");
+  // save as .421, read it back: the edits are in the file
+  A->view().y0 = A->rowTop(pad) - 120;
+  {
+    std::string err, to = out + "/edited.421";
+    S->path = to;
+    check(S->save(to, err), "the song saves as .421 " + err);
+    song::Song back;
+    check(back.open(to, err), "the saved file opens " + err);
+    int a, b;
+    check(back.findClip(vid, a, b) && back.tracks[a].clips[b].fi > 3 && back.tracks[a].clips[b].warpOn, "the fade and warp are in the file");
+    check(back.pauto.count("t:" + S->tracks[pad].id + ":vol") && back.findClip(pid, a, b) && back.tracks[a].clips[b].env.count("vol"), "the automation and the envelope are in the file");
+    check(!S->dirty(), "after the save the song is not dirty");
+  }
+  // undo is exact all the way down
+  int steps = 0;
+  while (S->canUndo() && steps < 500) { A->undo(); ++steps; }
+  check(S->tracks.size() == nt - 1 && !S->pauto.count("t:" + S->tracks[pad].id + ":vol") && !clipOf(vid) && !S->tracks[2].mute,
+        "undoing every step (" + std::to_string(steps) + ") gives the song as opened");
+  A->view().y0 = A->rowTop(pad) - 120;
+  A->viewChanged();
+  frame();
+  // edit frame cost: one move step of a drag (the drag's live update), measured
+  { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
+  press(cr.centerX(), cr.centerY());
+  std::vector<double> dms;
+  for (int i = 1; i <= 30; ++i) {
+    app.pointer({PointerEvent::Move, cr.centerX() + i * 4.f, cr.centerY(), 0, 1, 0});
+    auto t1 = clk::now();
+    frame();
+    dms.push_back(std::chrono::duration<double, std::milli>(clk::now() - t1).count());
+  }
+  release(cr.centerX() + 120, cr.centerY());
+  std::sort(dms.begin(), dms.end());
+  double msDrag = dms[dms.size() / 2];
+  std::printf("drag frame median %.2f ms\n", msDrag);
+
   // the gallery is still there
   app.command(Command::ShowGallery);
   settle(0.2);
@@ -227,8 +472,8 @@ int main(int argc, char** argv) {
   char js[1024];
   std::snprintf(js, sizeof js,
                 "{\"fails\":%d,\"window\":\"%dx%d@1x\",\"fullRedrawMs\":%.2f,\"wholeSongRedrawMs\":%.2f,\"playFrameMsMedian\":%.3f,"
-                "\"playFrameMs95\":%.3f,\"playDirtyShareMedian\":%.4f,\"zoomFrameMs\":%.2f,\"clipPictures\":%d,\"backend\":\"CPU raster\"}\n",
-                gFails, W, H, msFull, msWhole, msPlayMed, msPlay95, shareMed, msZoom, pics);
+                "\"playFrameMs95\":%.3f,\"playDirtyShareMedian\":%.4f,\"zoomFrameMs\":%.2f,\"clipPictures\":%d,\"dragFrameMs\":%.2f,\"backend\":\"CPU raster\"}\n",
+                gFails, W, H, msFull, msWhole, msPlayMed, msPlay95, shareMed, msZoom, pics, msDrag);
   std::ofstream(out + "/summary.json") << js;
   std::printf("%s", js);
   std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);

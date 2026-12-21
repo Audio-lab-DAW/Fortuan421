@@ -30,5 +30,59 @@ Task NUI stage 6 (21 Dec 2026). First usable milestone: open a song, see it, pla
   per track. `tools/native-app/make_fractals_421.py ALMODEL OUT.421` makes Fractals with its 10 vocal FLACs.
 
 ## Not done (later stages)
-Editing (stage 7), group fold, clip repeats/fades/envelopes drawn, automation lanes, warp and tempo maps in audio
-clips, the stereoscope in headers (stage 5 scope view exists), the light engine on the top bar buttons.
+Warp and tempo maps in audio clips (the engine plays audio unwarped), the stereoscope in headers (stage 5 scope view
+exists), the light engine on the top bar buttons.
+
+# Stage 7: arrangement editing
+
+Every change is one transaction on the stage 2 store (`fm::Store`, owned by `song::Song`): undo / redo are a root swap,
+so they are exact. A drag is one undo step from press to release (`live` edits amend the step; `Song::endGesture()` closes
+it). The typed copy the screen draws is rebuilt by the store's listener after each commit, undo and redo.
+
+## Where
+- `native/app/song/edit.cpp`: the edits. Clips (move / copy across tracks, edges, repeats, fades, split, glue, delete,
+  duplicate, mute, unchain, copy / paste, crop, split at hits), tracks (fold, move into / out of groups, archive, bring
+  back, delete), lanes (show / hide, points, bypass, remove or archive), warp markers, `autoListJson()` (track volume and
+  pan lanes for the engine's `auto` command, the page's nbAutoList law). `Song::save()` writes a `.421` (pf::save, raw
+  copies of audio from the file it came from; an `.audiolab` is saved as a `.421` beside it).
+- `native/app/arrange/arrange_edit.cpp`: the gestures, menus and drawing of stage 7. `arrange.cpp` keeps the stage 6
+  screen (transport, ruler, overview, headers' meters). `draw_util.h`: the shared paint helpers.
+
+## Gestures (pointer tool)
+- Click selects (Shift / Cmd adds or takes away); a repeat selects its chain. Drag = move (block keeps its shape across
+  tracks, stops at the song start); Alt-drag copies. Arrow keys nudge the selection (Shift = 4 steps; Up / Down = track).
+- Side edges, Logic style: upper half of the right edge = repeat (a chain of clips sharing `rg` / `rgL`, × count on the
+  last), lower half = resize; left edge = resize (moves the offset). Hover shows a dotted (repeat) or plain (resize) hint.
+- Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
+  seconds with the clip's envelopes). Warp on (clip menu) draws markers; drag a marker, double-click the clip adds one.
+- Empty space: click locates, drag draws a box; right-drag box anywhere; right click = clip / track menu.
+- Scissors (✂ or C; Esc back): click cuts the clip (or the selection) there. Cmd+E / Shift+S split at the playhead,
+  Cmd+J glue (MIDI, or audio pieces of one recording end to end), Cmd+D duplicate, Cmd+C / X / V, Delete, Cmd+A,
+  Cmd+Z / Shift+Cmd+Z / Cmd+Y, Cmd+S save. The Edit menu has the same.
+- Headers: group arrow folds (`t.fold`; members take no room); drag a header to move a track (into a group = between
+  its tracks, or over the group row's middle); right click = lanes, fold, take out of group, archive, delete.
+- Lanes (`t.lanes`: `p:t:<id>:vol|pan` parameter lanes in `S.pauto`, `vol pan cut res` clip envelopes per clip):
+  drag = pencil (replaces what lies under the stroke), drag a dot, double-click a dot deletes, click adds, Alt-drag =
+  trim (offset). Lane header: live value at the playhead, ● bypass, × remove or archive (empty lanes just close).
+  Right click: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
+- Ruler loop strip (y 18-26): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
+- Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
+
+## Rules kept
+- Clip envelope layers (`c.envL`): the native editor writes the visible dots as the one top layer of that key (the
+  page's top-layer-wins rule reads it the same); split keeps the first piece's layers.
+- No timer; a drag step redraws the timeline only (`liveEdited`), the engine reloads on release.
+- Picture cache keyed by clip id + length + offset + mute + tempo (moves reuse pictures).
+
+## Partly done / not yet (parity notes)
+Envelope menu Duplicate and the Automation editor window; shapes between dots and bends; Touch / Latch recording (no
+native knobs yet); trim handle (Alt-drag does it); clip envelopes moved like clips; envelope multi-select and Merge;
+strip silence / consolidate / bounce in place; double-click audio clip edit bar; Pitch editing on the clip and the Pitch
+Editor; linked warp, warp modes, Find hits; the rounded repeat tab look; "Make this repeat a single clip"; effects' and
+instruments' knob lanes in the engine (only track volume / pan lanes go to 421Thalamus now).
+
+## Checks
+`fortuan_native_arrange_test` (ctest `arrange`) runs ~50 stage 7 checks with real pointer events on Fractals: select,
+move, undo / redo, resize, repeat chain, chain delete, split / glue, scissors, Alt-copy, track change, right-drag box,
+copy / paste, arrow nudge, fades, warp, fold, group drag, archive, lanes (pencil, live value, dot delete), clip
+envelope, lane archive, loop drawing, save + reopen, undo to the start. `dragFrameMs` in summary.json.

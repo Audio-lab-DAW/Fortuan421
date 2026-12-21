@@ -9,6 +9,7 @@
 // recorded once into an SkPicture in beat units and replayed with a matrix, so zooming never rebuilds them.
 #pragma once
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -28,7 +29,14 @@ struct ArrView {
   double x0 = 0;      // beat at the timeline's left edge
   double ppb = 12;    // points per beat
   float y0 = 0;       // vertical scroll (points)
-  float rowH = 46, groupH = 30;
+  float rowH = 46, groupH = 30, laneH = 40;
+};
+
+// what the pointer is over in the timeline (stage 7)
+struct ArrHit {
+  enum Zone { None, Body, Repeat, ResizeR, ResizeL, FadeIn, FadeOut, WarpMarker, Lane } zone = None;
+  int track = -1, clip = -1, lane = -1, marker = -1;
+  std::string clipId;
 };
 
 class ArrTimeline;
@@ -60,6 +68,40 @@ class ArrangeScreen : public View {
   void setBpm(double b);
   void toggleTrack(int track, const char* key);  // "mute" | "solo"
 
+  // ---- editing (stage 7)
+  enum class Tool { Pointer, Scissors };
+  Tool tool = Tool::Pointer;
+  void setTool(Tool t);
+  std::set<std::string> sel;          // selected clip ids
+  int selTrack = 0;                   // the track paste and new things go to
+  void select(const std::vector<std::string>& ids, bool add);
+  std::vector<std::string> selected() const { return {sel.begin(), sel.end()}; }
+  void edited(bool reload = true);    // the song changed: rows, drawing, engine
+  void liveEdited();                  // a drag step changed the song: the timeline only
+  void autoChanged();                 // only automation changed: drawing + the engine's lanes
+  bool undo();
+  bool redo();
+  bool save(std::string* err = nullptr);
+  void deleteSelection();
+  void duplicateSelection();
+  void splitAtPlayhead();
+  void glueSelection();
+  void copySelection(bool cut);
+  void paste();
+  void selectAll();
+  void archiveMenu(SkPoint at);
+  void trackMenu(int track, SkPoint at);
+  void clipMenu(const std::string& id, SkPoint at);
+  void laneMenu(int track, int lane, SkPoint at);
+  void laneRemoveAsk(int track, int lane, SkPoint at);
+  double snapBeat(double b, bool free) const;   // to the Snap grid (free = Shift: no snap)
+  double snapStep() const;
+  // rows: a track's main row, then its lanes; hidden tracks (in a folded group) take no room
+  float laneTop(int track, int lane) const;
+  int trackAtY(float yContent, int* lane = nullptr) const;  // -1 = below the last
+  // the parameter lanes' values at the playhead (the live value line), by "track|key"
+  std::unordered_map<std::string, double> liveValues;
+
   // view
   ArrView& view() { return fV; }
   void scrollBy(double beats, float dy);
@@ -89,6 +131,7 @@ class ArrangeScreen : public View {
   Button* playButton() const { return fPlayBtn; }
   Button* loopButton() const { return fLoopBtn; }
   NumberField* tempoField() const { return fTempo; }
+  Button* archiveButton() const { return fArchBtn; }
 
  private:
   void songChanged(bool reloadEngine);
@@ -110,6 +153,11 @@ class ArrangeScreen : public View {
   ArrOverview* fOverview = nullptr;
   ArrClock* fClock = nullptr;
   Button *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
+  Button *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
+  std::vector<fm::Value> fClipboard;
+  std::vector<int> fClipboardRows;
+  void updateLiveValues(double beat);
+  void refreshButtons();
   NumberField* fTempo = nullptr;
   Label *fName = nullptr, *fStatus = nullptr;
   friend class ArrTimeline;
@@ -128,17 +176,37 @@ class ArrTimeline : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void playheadTo(double beat);   // invalidates the old and new strip only
   void dropPictures() { fPics.clear(); }
+  ArrHit hitAt(SkPoint p) const;
+  SkRect clipRect(int track, int clip) const;
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
   double beatAt(float x) const { return fS->fV.x0 + x / fS->fV.ppb; }
   int picturesBuilt = 0, clipsDrawn = 0;
 
  private:
   sk_sp<SkPicture> picture(int track, int clip, const Theme& th);
+  void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
+  void drawLane(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h, double b0, double b1);
+  bool lanePointer(const PointerEvent& e, SkPoint p, const ArrHit& h);
+  float laneY(double v, float top, float h) const { return top + 4 + float(1 - v) * (h - 8); }
+  double laneV(float y, float top, float h) const { return std::clamp(1.0 - (y - top - 4) / std::max(1.f, h - 8), 0.0, 1.0); }
   ArrangeScreen* fS;
-  std::unordered_map<uint64_t, sk_sp<SkPicture>> fPics;
+  std::unordered_map<std::string, sk_sp<SkPicture>> fPics;
   float fPlayX = -1;
   bool fDrag = false;
   SkPoint fLast{0, 0};
+  // the gesture in progress
+  struct Orig { std::string id; double start, len, fi, fo; int track; };
+  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim } fG = G::None;
+  SkPoint fP0{0, 0};
+  double fB0 = 0;
+  int fRow0 = 0, fLaneTrack = -1, fLaneIdx = -1, fDotIdx = -1;
+  bool fMoved = false, fCopy = false, fCopied = false;
+  std::vector<Orig> fOrig;
+  std::string fClipId;
+  std::vector<song::Pt> fPts0;
+  std::vector<song::WarpPt> fWarp0;
+  SkRect fBox = SkRect::MakeEmpty();
+  ArrHit fHover;
 };
 
 class ArrHeaders : public View {
@@ -152,15 +220,25 @@ class ArrHeaders : public View {
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
   const std::vector<MeterView*>& meterViews() const { return fMeters; }
+  SkRect foldRect(int track) const;
+  SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕
+  void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane), bounds().width(), laneTopV(track, lane) + 20)); }
+  int dropIndex = -1;  // where a dragged track would land (drawn as a line), -1 = none
+  std::string dropGroup;
 
  private:
+  float laneTopV(int track, int lane) const;
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
+  int fDragTrack = -1;
+  SkPoint fP0{0, 0};
+  bool fMoved = false;
 };
 
 class ArrRuler : public View {
  public:
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(38); clips = true; outset = 0; }
+  bool drawingLoop() const { return fLoopDraw; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -170,6 +248,9 @@ class ArrRuler : public View {
  private:
   ArrangeScreen* fS;
   float fPlayX = -1;
+  bool fLoopDraw = false;
+  double fLoopB0 = 0;
+  float fX0 = 0;
 };
 
 class ArrOverview : public View {

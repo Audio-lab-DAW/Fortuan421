@@ -31,6 +31,8 @@ class Engine {
   // Per track id, the meters since the last call; false when nothing new arrived.
   virtual bool meters(std::vector<std::pair<std::string, Meter>>& out) = 0;
   virtual void poll() = 0;                    // UI thread, every frame: runs finished load callbacks
+  // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
+  virtual void setAuto(const std::string& listJson) { (void)listJson; }
   // A note played live (controllers, stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
   virtual void live(const std::string& trackId, const char* kind, int p, double v) {}
 };
