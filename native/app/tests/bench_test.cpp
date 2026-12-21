@@ -87,8 +87,15 @@ int main(int argc, char** argv) {
       if (s.skipped.empty() && s.key != "idle") check(s.frames > 10 && s.fps > 20, r.size + " " + s.key + ": frames drawn " + std::to_string(s.frames));
     for (auto& s : r.steps)
       if (s.key == "idle") check(s.frames - s.copyOnly <= 6, r.size + ": idle redraws (almost) nothing: " + std::to_string(s.frames - s.copyOnly) +
-                                 " frames with changes, " + std::to_string(s.copyOnly) + " copy-only");
+                                 " frames with changes (" + std::to_string(s.copyOnly) + " copy-only: the run's own wake for the step end keeps the clock)");
   }
+  // after the run: the song is open and stopped, nothing changes -> after a second no frame at all (no pending wakes)
+  int late = 0;
+  for (double end = now + 8; now < end;) {  // the "Benchmark done" notification shows 4 s
+    now += 1 / 60.0;
+    if (app->needsFrame(now)) { app->draw(surf->getCanvas(), W, H, 1, now); app->frameDone({1.5, 0.8, 1000 / 60.0}); if (now > end - 2) ++late; }
+  }
+  check(late == 0, "stopped and unchanged: zero frames once the done notification has gone (" + std::to_string(late) + ")");
   check(mixerStarts == (int)want && mixerFrames > 5, "a port's start and each run in its step");
   std::string rep = b.lastReport();
   std::printf("\n%s\n", rep.c_str());

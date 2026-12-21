@@ -24,5 +24,6 @@ One press runs the web app's Benchmark B1 in the native C++ app, so the numbers 
   Instruments Trace" also starts `xcrun xctrace record --template 'Time Profiler'` (needs Xcode) and saves the `.trace`
   beside the report.
 - **Check:** `build/fortuan_native_bench_test --out DIR --size all --scale 0.05` (test clock, CI step on Linux).
-- **First finding:** with a song open and stopped, the arrangement's 0.25 s wake keeps the frame clock running, so the
-  idle step presents a copy-only frame every display refresh.
+- **Idle:** stopped and unchanged, the app presents no frames (bench test checks it after the run). During the idle
+  step itself the run's own wake for the step end keeps the frame clock going (the platform has no timers), so those
+  frames are counted as copy-only; read the idle row as "frames with changes" = frames - copy.
