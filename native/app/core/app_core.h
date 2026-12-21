@@ -15,6 +15,7 @@
 #include "platform/platform.h"
 
 namespace fn {
+namespace bench { class B1Runner; }
 
 class AppCore {
  public:
@@ -29,7 +30,7 @@ class AppCore {
   bool needsFrame(double now) const;
   // full = redraw everything (tests compare it with the dirty-area result)
   void draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full = false);
-  void frameDone(const FrameTiming& t) { fStats.add(t); fFrame->frameDone(t, fUi.stats().dirtyShare); }
+  void frameDone(const FrameTiming& t);
   const FrameStats& stats() const { return fStats; }
 
   // Input (all in points, UI thread).
@@ -55,6 +56,10 @@ class AppCore {
   ui::ArrangeScreen* arrangement() const { return fArr; }
   void showArrangement(bool on);
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
+  // task NBM: the one-press benchmark B1 (sizes "light" | "normal" | "heavy" | "all")
+  bench::B1Runner& bench() { return *fB1; }
+  Host& host() { return fHost; }
+  float lastScale() const { return fScale; }
 
  private:
   Host& fHost;
@@ -63,6 +68,8 @@ class AppCore {
   ui::Gallery fG;
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;
+  bench::B1Runner* fB1 = nullptr;
+  float fScale = 1;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
   bool fStartup = false;
   FrameStats fStats;

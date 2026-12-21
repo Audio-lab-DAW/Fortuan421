@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "bench/b1.h"
 #include "include/core/SkCanvas.h"
 
 namespace fn {
@@ -18,6 +19,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fGalleryRoot->grow();
   fArr = root->add<ui::ArrangeScreen>(song::makeEngine());
   fArr->setHidden(true);
+  fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
   fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
   frame::FrameInfo fi;
@@ -48,6 +50,25 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fUi.addShortcut({Key::Space, 0, when([this] { fArr->togglePlay(); }), "Play / stop"});
   fUi.addShortcut({Key::Home, 0, when([this] { fArr->locate(0); }), "Go to the start"});
   fUi.addShortcut({Key::L, 0, when([this] { fArr->toggleLoop(); }), "Loop on / off"});
+  // task NBM: the benchmark B1 (replaces the app frame's placeholder; the Performance window's button runs it too)
+  auto B = [this](const char* id, const char* title, std::function<void()> run, const char* kw) {
+    frame::CommandDef d;
+    d.id = id; d.title = title; d.group = "Help"; d.run = std::move(run); d.keywords = kw;
+    fFrame->cmds.add(std::move(d));
+  };
+  std::function<void()> frameBench;  // the app frame's own scripted steps (tests set benchmarkSteps) stay as they were
+  if (const frame::CommandDef* d = fFrame->cmds.find("help.benchmark")) frameBench = d->run;
+  B("help.benchmark", "Run the benchmark (B1: Light, Normal, Heavy)…", [this, frameBench] {
+      if (fFrame->benchmarkSteps && frameBench) frameBench(); else fB1->start("all", false); }, "performance test fps cpu gpu bench");
+  B("help.benchmarkTrace", "Run the benchmark with an Instruments trace…", [this] { fB1->start("all", true); }, "performance test trace instruments signpost");
+  B("help.benchmarkLight", "Run the benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
+  B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
+}
+
+void AppCore::frameDone(const FrameTiming& t) {
+  fStats.add(t);
+  fFrame->frameDone(t, fUi.stats().dirtyShare);
+  fB1->frame(t, fUi.stats().dirtyShare);
 }
 AppCore::~AppCore() = default;
 
@@ -96,6 +117,8 @@ std::vector<Menu> AppCore::menus() {
         {"Next Theme", Command::NextTheme, Key::T, true},
         {"Command Palette…", Command::Palette, Key::K},
         {"Performance…", Command::Performance},
+        {"Run Benchmark (B1)", Command::Benchmark},
+        {"Run Benchmark with Instruments Trace", Command::BenchmarkTrace},
         {""},
         {"Bigger Interface", Command::ZoomIn, Key::Plus},
         {"Smaller Interface", Command::ZoomOut, Key::Minus},
@@ -111,6 +134,7 @@ std::vector<Menu> AppCore::menus() {
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
 
 void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full) {
+  fScale = scale;
   fUi.draw(c, widthPx, heightPx, scale, now, full);
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
     fStartup = false;
@@ -187,6 +211,8 @@ void AppCore::command(Command c) {
     case Command::StartScreen: fFrame->cmds.run("file.start"); break;
     case Command::TimeMachine: fFrame->cmds.run("project.timeMachine"); break;
     case Command::Performance: fFrame->cmds.run("view.performance"); break;
+    case Command::Benchmark: fFrame->cmds.run("help.benchmark"); break;
+    case Command::BenchmarkTrace: fFrame->cmds.run("help.benchmarkTrace"); break;
     case Command::CheckUpdates: fFrame->cmds.run("help.checkUpdates"); break;
     case Command::About: fFrame->cmds.run("app.about"); break;
     case Command::Cut: edit(Key::X); break;
