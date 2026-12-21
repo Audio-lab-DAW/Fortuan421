@@ -64,3 +64,23 @@ automation.
 ## Not done (follow-ups)
 Clipping map, the Mixer button screen, device pictures in the strips, the Master picture, Settings-tab rows for the
 Mixer (the pop-up holds them for now), per-strip pan/fader looks (studio themes), track icons, sidechain cables.
+
+## The web look (task WLP stream 4, 21 Dec 2026, v1.792)
+
+Ilja (21 Dec): the native Mixer takes the web Mixer's look, simplified. Strips are dark rounded cards with the paper grain
+and the track's colour along the top; the header is fold chip (groups), number in the track colour, name. The inserts are
+a black well: the instrument as a chip in the track's colour (`inst.preset`, short name from `kInstShort`), effects as
+dark rows with a power dot, a dashed "+ Add effect" row; every strip shows the same number of rows (`MixerPanel::wellRows`,
+at most 6) so outputs, pictures and faders line up. Output = a drop-down with the target's colour dot. The picture
+(stereo dots or the scrolling pictures of PR 1092) has its own black well; the pan is a small box with a white line under
+the fader. The fader is a black well with the levels inside it (behind the cap, PR 1092) and a dB scale on the left; the
+cap is the web's white bar with a pointer. Top-level groups get a rounded frame in their colour with the name on its top
+edge, drawn by the strips area behind the strips (strips carry Yoga margins for it).
+
+The Master is a panel: LUFS (short term) and true peak, its effects, a wider fader, then Guard (+ turn-down, reset),
+Fit to headroom (registry command `mix.mfit` through `MixerPanel::runCmd`), VCA, Snapshots, Routing. The header keeps
+only Level meters, settings (⚙, which also lists VCA, Snapshots, Routing, Guard, Fit) and close.
+
+Left out as clutter: the dB number under every fader (shown beside the cap while dragging), the pan number (shown while
+dragging), sends by default (Settings > Sends), the web's record dot (the song has no record arm yet), Master Mono / Dim /
+L<->R / Loss and A/B (no native function behind them). Mixer/strip opts are not saved between starts.
