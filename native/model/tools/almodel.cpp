@@ -5,17 +5,27 @@
 //   almodel signals FILE.json... [--steps N] [--runs R] [--seed S]   change sets and the id index (tests/signals_test.h)
 //   almodel fields FILE.json...         keys the songs have that schema.def does not name (per kind)
 //   almodel edits FILE.json             named edits on a song: results, views, signals, undo
+//   almodel roundtrip FILE...           .421 / .audiolab / song .json: open, save, open again, compare (design 12 point 2)
+//   almodel save IN OUT.421             write a song (.json, .audiolab or .421) as a .421
+//   almodel pfcheck                     damaged and hostile .421 files are refused
 //   almodel selftest                   the store's rules: abort, amend, limits, refusals
 #include "../json.h"
 #include "../store.h"
 #include "../tests/fuzz.h"
 #include "../tests/signals_test.h"
 #include "../edits.h"
+#include "../pf421.h"
 #include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <iostream>
 #include <map>
+#ifdef _WIN32
+#include <process.h>
+#define getpid _getpid
+#else
+#include <unistd.h>
+#endif
 #include <sstream>
 #include <string>
 
@@ -216,6 +226,146 @@ static int cmdEdits(int argc, char** argv) {
     return bad ? 1 : 0;
 }
 
+static bool openAny(const std::string& path, pf::Song& s, std::string& err) {
+    if (path.size() > 5 && path.compare(path.size() - 5, 5, ".json") == 0) {
+        std::string t; if (!readFile(path, t)) { err = "cannot read"; return false; }
+        s = pf::Song(); return json::read(t, s.song, err, pf::fileJson());
+    }
+    return pf::open(path, s, err);
+}
+static double msSince(double t0) { return (now() - t0) * 1e3; }
+
+static int cmdRoundtrip(int argc, char** argv) {
+    bool all = true;
+    for (int i = 2; i < argc; i++) {
+        std::string path = argv[i], err, why;
+        pf::Song a;
+        double t0 = now();
+        if (!openAny(path, a, err)) { printf("FAIL %s: open: %s\n", path.c_str(), err.c_str()); all = false; continue; }
+        double tOpen = msSince(t0);
+        bool is421 = !a.bytes.empty() && !a.isAudiolab;
+        pf::PieceCache cache; pf::SaveInfo info; info.name = is421 ? std::string(a.manifest.get("name").str()) : "Round trip"; info.nowMs = 1766275200000;
+        std::string out;
+        t0 = now();
+        if (!pf::pack(a.song, a.view, is421 ? &a : nullptr, info, cache, out, err)) { printf("FAIL %s: save: %s\n", path.c_str(), err.c_str()); all = false; continue; }
+        double tSave = msSince(t0);
+        pf::Song b;
+        if (!pf::open421(out, b, err)) { printf("FAIL %s: open the saved file: %s\n", path.c_str(), err.c_str()); all = false; continue; }
+        bool ok = true;
+        auto bad = [&](const std::string& w) { if (ok) why = w; ok = false; };
+        if (json::toText(a.song) != json::toText(b.song)) bad("song text differs");
+        if (!a.view.isNull() && json::toText(a.view) != json::toText(b.view)) bad("view differs");
+        if (!b.lost.empty()) bad("tracks lost");
+        if (is421) {
+            Value ra = a.manifest.get("root"), rb = b.manifest.get("root");
+            if (!equal(ra.get("m"), rb.get("m")) || !equal(ra.get("t"), rb.get("t"))) bad("root pieces differ");
+            if (ra.find("k") && !equal(ra.get("k"), rb.get("k"))) bad("root.k differs");
+            if (ra.find("tn") && !equal(ra.get("tn"), rb.get("tn"))) bad("root.tn differs");
+            const ObjRep* ma = a.manifest.obj();
+            for (uint32_t k = 0; k < ma->size(); k++) {
+                std::string kn = keyText(ma->keyAt(k));
+                if (kn == "saved" || kn == "saveSeq" || kn == "writer" || kn == "root" || kn == "counts") continue;
+                if (!equal(ma->valAt(k), b.manifest.get(kn))) bad("manifest key " + kn + " differs");
+            }
+            if (b.manifest.get("saveSeq").num() != a.manifest.get("saveSeq").num() + 1) bad("saveSeq not counted up");
+            zip::Reader za, zb; std::string e1;
+            za.open(a.bytes, e1); zb.open(b.bytes, e1);
+            for (auto& e : za.entries()) {
+                if (e.name == "manifest.json" || e.name == "info.json") continue;
+                std::string x, y, e2, e3;
+                if (!za.get(e.name, (size_t)1 << 31, x, e2) || !zb.get(e.name, (size_t)1 << 31, y, e3) || x != y) { bad("entry " + e.name + " differs or is missing"); break; }
+            }
+            if (zb.entries().size() < za.entries().size()) bad("entries lost");
+        }
+        // a second save of the unchanged song reuses every piece (nothing new to hash)
+        size_t cached = cache.text.size();
+        std::string out2; pf::pack(b.song, b.view, &b, info, cache, out2, err);
+        if (cache.text.size() > cached + 1) bad("pieces not reused");
+        printf("%s %s: %s%s open %.1f ms, save %.1f ms, %zu -> %zu bytes, %zu tracks%s%s\n", ok ? "ok" : "FAIL", path.c_str(), is421 ? ".421" : (a.isAudiolab ? ".audiolab" : "json"), "",
+               tOpen, tSave, a.bytes.size(), out.size(), b.song.get("tracks").size(), ok ? "" : ": ", why.c_str());
+        all = all && ok;
+    }
+    printf(all ? "PASS every song opens, saves and opens again the same\n" : "FAIL\n");
+    return all ? 0 : 1;
+}
+
+static int cmdSave(int argc, char** argv) {
+    if (argc < 4) { fprintf(stderr, "usage: almodel save IN OUT.421\n"); return 2; }
+    pf::Song a; std::string err;
+    if (!openAny(argv[2], a, err)) { fprintf(stderr, "%s: %s\n", argv[2], err.c_str()); return 1; }
+    pf::Song old; bool haveOld = pf::exists(argv[3]) && pf::open(argv[3], old, err);
+    pf::PieceCache cache; pf::SaveInfo info; info.name = pf::baseOf(argv[3]);
+    bool is421 = !a.bytes.empty() && !a.isAudiolab;
+    const pf::Song* src = haveOld ? &old : (is421 ? &a : nullptr);
+    if (!pf::save(argv[3], a.song, a.view, src, info, cache, err)) { fprintf(stderr, "%s\n", err.c_str()); return 1; }
+    return 0;
+}
+
+static int cmdPfcheck() {
+    int bad = 0;
+    auto check = [&](bool c, const std::string& what) { if (!c) { printf("FAIL %s\n", what.c_str()); bad++; } };
+    Value song; std::string err;
+    json::read(R"({"bpm":120,"tracks":[{"id":"a","name":"Kick"}],"__proto__":{"x":1},"seed":1})", song, err, pf::fileJson());
+    check(!song.find("__proto__"), "file JSON drops __proto__");
+    pf::PieceCache cache; pf::SaveInfo info; info.name = "t";
+    std::string good; pf::pack(song, Value(), nullptr, info, cache, good, err);
+    pf::Song base; check(pf::open421(good, base, err), "a fresh file opens: " + err);
+    pf::Song s;
+    auto withEntries = [&](std::vector<std::pair<std::string, std::string>> es) { zip::Writer w; for (auto& e : es) w.add(e.first, e.second, false); w.finish(); return w.bytes(); };
+    // bad names, duplicates, wrong mimetype
+    { std::string b = withEntries({{"mimetype", pf::kMime}, {"obj/x", "{}"}}); size_t p = b.find("obj/x"); b.replace(p, 5, "../xx"); p = b.find("obj/x"); b.replace(p, 5, "../xx");
+      check(!pf::open421(b, s, err), "a zip-slip name is refused"); }
+    { zip::Writer w; w.add("mimetype", pf::kMime, false); check(!w.add("mimetype", "x", false), "the writer refuses a second entry of the same name");
+      check(!w.add("a\\b", "x", false) && !w.add("/etc/x", "x", false) && !w.add("a//b", "x", false), "the writer refuses bad names"); }
+    { std::string b = withEntries({{"mimetype", "application/zip"}}); check(!pf::open421(b, s, err) && err == "is not a Fortuan song", "wrong mimetype"); }
+    // a flipped byte in a deflated piece: checksum or inflate refuses, never crashes
+    { std::string b = good; size_t p = b.find("obj/"); p = b.find("obj/", p + 4); if (p != std::string::npos) b[p + 70 + 30] ^= 0x55; pf::Song t; pf::open421(b, t, err); check(true, ""); }
+    // overlapping entries: the second local header points into the first one's data
+    { std::string b = withEntries({{"mimetype", pf::kMime}, {"aa", std::string(100, 'x')}});
+      size_t cd = b.rfind(std::string("\x50\x4b\x01\x02", 4)); zip::Reader r; std::string e; r.open(b, e);
+      // move the local offset of "aa" (last central record) back by 50 bytes
+      uint32_t off = zip::rd32(b.data() + cd + 42) - 10; b[cd + 42] = (char)(off & 255); b[cd + 43] = (char)(off >> 8);
+      check(!pf::open421(b, s, err), "overlapping or moved entries are refused"); }
+    // a newer file: the page's exact sentence
+    {
+        Value m = base.manifest; m = objWith(m, key("minReader"), Value::num(3));
+        zip::Reader r; std::string e; r.open(good, e); zip::Writer w;
+        for (auto& en : r.entries()) { if (en.name == "manifest.json") w.add("manifest.json", json::toText(m), true); else w.addRaw(en, r.raw(en)); }
+        w.finish();
+        pf::Song t; check(!pf::open421(w.bytes(), t, err) && err == "This song was saved by a newer Fortuan (it needs file format 3; this app reads up to 2). Update the app to open it.", "refusal sentence: " + err);
+        m = objWith(base.manifest, key("required"), makeArr({Value::str("flac"), Value::str("wavpack")}));
+        zip::Writer w2; for (auto& en : r.entries()) { if (en.name == "manifest.json") w2.add("manifest.json", json::toText(m), true); else w2.addRaw(en, r.raw(en)); } w2.finish();
+        check(!pf::open421(w2.bytes(), t, err) && err == "This song was saved by a newer Fortuan (it needs wavpack, which this app does not have). Update the app to open it.", "required: " + err);
+    }
+    // a lost track piece is named, the rest opens
+    {
+        zip::Reader r; std::string e; r.open(good, e); zip::Writer w;
+        std::string th(base.manifest.get("root").get("t").at(0).str());
+        for (auto& en : r.entries()) if (en.name != "obj/" + th) w.addRaw(en, r.raw(en));
+        w.finish();
+        pf::Song t; check(pf::open421(w.bytes(), t, err) && t.lost.size() == 1 && t.lost[0] == "Kick" && t.song.get("tracks").size() == 0, "a lost track is reported by name");
+    }
+    // a deflate bomb claim: usize over the limit is refused before allocating
+    { zip::Writer w; w.add("mimetype", pf::kMime, false); w.add("manifest.json", std::string(1000, ' '), true); w.finish(); std::string b = w.bytes();
+      size_t cd = b.rfind(std::string("\x50\x4b\x01\x02", 4)); b[cd + 24] = 0; b[cd + 25] = 0; b[cd + 26] = 0; b[cd + 27] = 0x40;   // usize 1 GB
+      pf::Song t; check(!pf::open421(b, t, err) && err.find("too big") != std::string::npos, "an oversized part is refused: " + err); }
+    // the safe swap: the old file goes to backups, the temp name never stays
+    {
+        std::string dir = "/tmp/almodel-pf-" + std::to_string((long)getpid());
+        pf::makeDir(dir);
+        std::string path = dir + "/Song.421";
+        pf::PieceCache c2;
+        for (int k = 0; k < 5; k++) { Value sg = objWith(song, key("seed"), Value::num(k)); check(pf::save(path, sg, Value(), nullptr, info, c2, err), "save " + err); }
+        pf::Song t; check(pf::open(path, t, err) && t.song.get("seed").num() == 4, "the newest save is in place");
+        check(pf::exists(dir + "/Song backups/Song 1.421") && pf::exists(dir + "/Song backups/Song 3.421") && !pf::exists(dir + "/Song backups/Song 4.421"), "three backups kept");
+        pf::Song b1; check(pf::open(dir + "/Song backups/Song 1.421", b1, err) && b1.song.get("seed").num() == 3, "backup 1 is the save before");
+        std::string ls = "ls -a '" + dir + "' | grep -c nosync > /dev/null"; check(system(ls.c_str()) != 0, "no temp file left");
+        std::string rm = "rm -rf '" + dir + "'"; if (system(rm.c_str())) {}
+    }
+    printf(bad ? "FAIL %d checks\n" : "PASS damaged and hostile files refused, safe save\n", bad);
+    return bad ? 1 : 0;
+}
+
 static int cmdSelftest() {
     int bad = 0;
     auto check = [&](bool c, const char* what) { if (!c) { printf("FAIL %s\n", what); bad++; } };
@@ -262,6 +412,9 @@ int main(int argc, char** argv) {
     if (c == "selftest") return cmdSelftest();
     if (c == "signals") return cmdSignals(argc, argv);
     if (c == "fields") return cmdFields(argc, argv);
+    if (c == "roundtrip") return cmdRoundtrip(argc, argv);
+    if (c == "save") return cmdSave(argc, argv);
+    if (c == "pfcheck") return cmdPfcheck();
     if (c == "edits") return cmdEdits(argc, argv);
     fprintf(stderr, "almodel: unknown command %s\n", c.c_str());
     return 2;

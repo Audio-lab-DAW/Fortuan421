@@ -244,3 +244,12 @@ the journal (autosave) which reuses pieces and the history, and collaboration be
   - Named edits: tracks (add, remove, move, rename, vol, pan, group in/out via `t.grp`), clips (add, remove, move incl. to another track, resize),
     notes (add, remove, set), devices (add, remove, move, on, setting), sections (add, remove, move/resize). Ids as the page's `rid()`.
   - `almodel fields` over the three reference songs: every key named (after adding `envShow`). Page-saved songs come with T4.
+- T4 (`zip.h`, `sha256.h`, `deflate.cpp` + miniz 3.0.2, `pf421.h`, `almodel roundtrip|save|pfcheck`, `native/model/tests/pf_read_check.js`):
+  - `fortuan_model` is now a static library (deflate.cpp, miniz.c with `MINIZ_NO_ARCHIVE_APIS` etc.). NOTICE.md has the miniz line.
+  - The file is read whole into memory (stream reading is for later, with audio). Raw copies of every entry the model does not write itself:
+    previews, cover, audio, peaks, history and all old `obj/*` pieces (history nodes use them). `info.json` is the old one with name, bpm, tracks, saved and app updated.
+  - The manifest is the old one updated in place (unknown keys and `rest` kept); a new file gets the page's fields, a new `fileId` and `saveSeq` 1.
+  - Save goes through `.~<name>.<8 hex>.nosync` beside the target, the previous file is copied to `<song> backups/<song> 1..3.421`, then rename (MoveFileEx with retries on Windows).
+  - Pieces are cached by node (`PieceCache`): a second save of an unchanged song hashes nothing new.
+  - Ilja (21 Dec 00:32Z): the native app has to work, not be bit-for-bit like the web app. So no headless page-saving rig: the round trip runs on
+    the repo's songs (big50.421, Fractals_remake.audiolab, the three ref songs) and a node reader written like `pfUnpack` checks what native saves.

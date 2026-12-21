@@ -1,0 +1,397 @@
+// Fortuan song model (task NUI stage 2, T4): the .421 song file (docs/project-file-v2-spec.md) and old .audiolab files.
+//
+// Open: mimetype, manifest (with the page's refusal sentences for newer files), the song from its pieces in root.k
+// order (each piece's SHA-256 checked, JSON read with the file rules of spec section 15), the view piece, the audio
+// table as it is. A track piece that cannot be read is left out and named in `lost` (by root.tn), as the page does.
+// Save: new pieces from the song (cached by node, so an untouched track is not written out again), every other entry of
+// the old file copied raw (audio, peaks, cover, previews, history and its pieces, unknown parts), the manifest updated
+// in place (unknown keys and `rest` kept; saveSeq + 1, saved, writer, root, view), written beside the target under the
+// spec's temp name and swapped in after the previous file was copied to "<song> backups/" (last 3).
+// Not here: audio encoding or decoding, preview pictures, history pruning (later stages).
+#pragma once
+#include "json.h"
+#include "sha256.h"
+#include "zip.h"
+#include <cerrno>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
+#include <fstream>
+#include <random>
+#include <sstream>
+#include <unordered_map>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+namespace fm {
+namespace pf {
+
+constexpr int kFormat = 2, kSongSchema = 1;
+constexpr const char* kMime = "application/x-fortuan-song";
+inline const std::vector<std::string>& known() { static const std::vector<std::string> k = {"flac", "links"}; return k; }
+constexpr size_t kMaxJson = 64u << 20, kMaxManifest = 16u << 20;
+
+struct Song {
+    Value song;                       // S
+    Value view;                       // the view piece, null when the file has none
+    Value manifest;                   // as read (unknown keys included)
+    std::vector<std::string> lost;    // tracks whose piece could not be read (their names)
+    std::string newer;                // non-empty: the refusal sentence for a file from a newer Fortuan
+    std::string bytes;                // the file (raw copies on save come from here)
+    bool isAudiolab = false;
+};
+
+inline std::string jsonNum(double d) { std::string o; json::writeNumber(o, d); return o; }
+
+// spec section 1: the exact sentences of the page's pfCheckVer
+inline std::string checkVersion(const Value& m) {
+    const Value* need = m.find("minReader");
+    if (!need || need->isNull()) need = m.find("formatVersion");
+    double n = need && need->isNum() ? need->num() : std::nan("");
+    if (!(n <= kFormat)) return "This song was saved by a newer Fortuan (it needs file format " + (need && need->isNum() ? jsonNum(n) : std::string("NaN")) + "; this app reads up to " + std::to_string(kFormat) + "). Update the app to open it.";
+    const Value* sch = m.find("songSchema");
+    if (sch && sch->isNum() && sch->num() > kSongSchema) return "This song was saved by a newer Fortuan (it needs song version " + jsonNum(sch->num()) + "; this app reads up to " + std::to_string(kSongSchema) + "). Update the app to open it.";
+    std::vector<std::string> unk;
+    if (const Value* r = m.find("required")) if (r->isArr()) for (uint32_t i = 0; i < r->arr()->n; i++) {
+        const Value& x = r->arr()->vals()[i];
+        std::string s = x.isStr() ? std::string(x.str()) : json::toText(x);
+        if (std::find(known().begin(), known().end(), s) == known().end()) unk.push_back(s);
+    }
+    if (!unk.empty()) { std::string j; for (size_t i = 0; i < unk.size(); i++) j += (i ? ", " : "") + unk[i]; return "This song was saved by a newer Fortuan (it needs " + j + ", which this app does not have). Update the app to open it."; }
+    return "";
+}
+
+inline json::ReadOptions fileJson() { json::ReadOptions o = json::ReadOptions::file(); o.maxDepth = 64; return o; }
+
+// a piece: the text, its SHA-256 checked against its name, read with the file rules
+inline bool readPiece(const zip::Reader& z, const std::string& h, Value& out, std::string& err) {
+    std::string name = "obj/" + h, text;
+    if (!zip::nameOk(name)) { err = "bad piece name"; return false; }
+    if (!z.get(name, kMaxJson, text, err)) return false;
+    if (Sha256::hex(text) != h) { err = "checksum does not match: " + name; return false; }
+    return json::read(text, out, err, fileJson());
+}
+
+inline bool open421(std::string bytes, Song& s, std::string& err) {
+    s = Song(); s.bytes = std::move(bytes);
+    zip::Reader z;
+    if (!z.open(s.bytes, err)) return false;
+    std::string mt, e2;
+    if (!z.get("mimetype", 256, mt, e2) || mt != kMime) { err = "is not a Fortuan song"; return false; }
+    std::string mtext;
+    if (!z.get("manifest.json", kMaxManifest, mtext, err)) return false;
+    if (!json::read(mtext, s.manifest, err, fileJson()) || !s.manifest.isObj()) { err = "has a damaged manifest.json"; return false; }
+    const Value* fmt = s.manifest.find("format");
+    if (!fmt || fmt->str() != "fortuan-song") { err = "is not a Fortuan song"; return false; }
+    s.newer = checkVersion(s.manifest);
+    if (!s.newer.empty()) { err = s.newer; return false; }
+    Value root = s.manifest.get("root");
+    const Value* m = root.find("m"); const Value* t = root.find("t");
+    if (!m || !m->isStr() || !t || !t->isArr() || t->size() > 2000) { err = "song table damaged"; return false; }
+    Value meta;
+    if (!readPiece(z, std::string(m->str()), meta, err)) return false;
+    if (!meta.isObj()) { err = "song settings damaged"; return false; }
+    std::vector<Value> tracks;
+    Value tn = root.get("tn");
+    for (uint32_t i = 0; i < t->arr()->n; i++) {
+        Value tr; std::string e;
+        const Value& h = t->arr()->vals()[i];
+        if (h.isStr() && readPiece(z, std::string(h.str()), tr, e)) tracks.push_back(tr);
+        else { Value nm = tn.at(i); s.lost.push_back(nm.isStr() ? std::string(nm.str()) : "Track " + std::to_string(i + 1)); }
+    }
+    // {...meta, tracks} in root.k order (the page's assembly), then any meta key root.k does not name
+    static const KeyId kTracks = key("tracks");
+    ObjBuilder b(meta.size() + 1);
+    Value ks = root.get("k");
+    bool kOk = false;
+    if (ks.isArr()) for (uint32_t i = 0; i < ks.arr()->n; i++) if (ks.arr()->vals()[i].str() == "tracks") kOk = true;
+    if (kOk) {
+        for (uint32_t i = 0; i < ks.arr()->n; i++) {
+            const Value& k = ks.arr()->vals()[i];
+            if (!k.isStr()) continue;
+            KeyId id = key(k.str());
+            if (id == kTracks) b.set(id, makeArr(std::move(tracks)));
+            else if (const Value* v = meta.find(id)) b.set(id, *v);
+        }
+        for (uint32_t i = 0; i < meta.obj()->size(); i++) if (!b.has(meta.obj()->keyAt(i))) b.set(meta.obj()->keyAt(i), meta.obj()->valAt(i));
+    } else {
+        for (uint32_t i = 0; i < meta.obj()->size(); i++) b.set(meta.obj()->keyAt(i), meta.obj()->valAt(i));
+        b.set(kTracks, makeArr(std::move(tracks)));
+    }
+    s.song = b.build();
+    const Value* vw = s.manifest.find("view");
+    if (vw && vw->isStr()) { std::string e; Value v; if (readPiece(z, std::string(vw->str()), v, e)) s.view = v; }
+    return true;
+}
+
+// old .audiolab: gzip of "AUDIOLAB", u32 1, u32 jsonLen, JSON {format, formatVersion, app, saved, name, project, view, audio}, raw audio.
+// The song is `project`; the audio table is kept in the manifest slot as it is (no decoding in this stage).
+inline bool openAudiolab(const std::string& gz, Song& s, std::string& err) {
+    s = Song(); s.isAudiolab = true;
+    if (gz.size() < 18 || (uint8_t)gz[0] != 0x1f || (uint8_t)gz[1] != 0x8b || gz[2] != 8) { err = "is not an AudioLab project"; return false; }
+    uint8_t flg = (uint8_t)gz[3]; size_t p = 10;
+    if (flg & 4) { if (p + 2 > gz.size()) { err = "is damaged"; return false; } p += 2 + zip::rd16(gz.data() + p); }
+    if (flg & 8) { while (p < gz.size() && gz[p]) p++; p++; }
+    if (flg & 16) { while (p < gz.size() && gz[p]) p++; p++; }
+    if (flg & 2) p += 2;
+    if (p >= gz.size()) { err = "is damaged"; return false; }
+    if (!zip::inflateRawAny(std::string_view(gz).substr(p), (size_t)16 << 30, s.bytes)) { err = "is damaged (gzip)"; return false; }
+    if (s.bytes.size() < 16 || s.bytes.compare(0, 8, "AUDIOLAB") != 0 || zip::rd32(s.bytes.data() + 8) != 1) { err = "is not an AudioLab project"; return false; }
+    uint32_t len = zip::rd32(s.bytes.data() + 12);
+    if (16 + (size_t)len > s.bytes.size()) { err = "is cut off"; return false; }
+    Value top;
+    if (!json::read(std::string_view(s.bytes).substr(16, len), top, err, fileJson()) || !top.isObj()) { if (err.empty()) err = "is damaged"; return false; }
+    s.song = top.get("project");
+    if (!s.song.isObj()) { err = "has no song"; return false; }
+    s.view = top.get("view");
+    s.manifest = top;                  // the old header (name, audio table) for the caller
+    return true;
+}
+
+inline bool readFile(const std::string& path, std::string& out) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    std::ostringstream ss; ss << f.rdbuf(); out = ss.str();
+    return true;
+}
+inline bool open(const std::string& path, Song& s, std::string& err) {
+    std::string b;
+    if (!readFile(path, b)) { err = "cannot be read"; return false; }
+    if (b.size() >= 2 && (uint8_t)b[0] == 0x1f && (uint8_t)b[1] == 0x8b) return openAudiolab(b, s, err);
+    return open421(std::move(b), s, err);
+}
+
+// ---------------------------------------------------------------- saving
+// The pieces of a song: meta (S without tracks) and one per track, with their SHA-256 names. Cached by node: a track
+// whose node did not change since the last save keeps its text and name.
+struct PieceCache {
+    std::unordered_map<const void*, std::pair<Value, std::string>> byNode;   // node -> (kept alive, hash)
+    std::unordered_map<std::string, std::string> text;                       // hash -> text
+    std::string scratch;
+    const std::string& put(const Value& v, std::string& h) {
+        if (!v.node()) { scratch = json::toText(v); h = Sha256::hex(scratch); return text.emplace(h, scratch).first->second; }
+        auto it = byNode.find(v.node());
+        if (it != byNode.end()) { h = it->second.second; return text[h]; }
+        std::string t = json::toText(v);
+        h = Sha256::hex(t);
+        byNode[v.node()] = {v, h};
+        return text.emplace(h, std::move(t)).first->second;
+    }
+    void keepOnly(const std::vector<std::string>& hs) {
+        std::unordered_map<std::string, bool> keep; for (auto& h : hs) keep[h] = true;
+        for (auto it = byNode.begin(); it != byNode.end();) { if (!keep.count(it->second.second)) it = byNode.erase(it); else ++it; }
+        for (auto it = text.begin(); it != text.end();) { if (!keep.count(it->first)) it = text.erase(it); else ++it; }
+    }
+};
+
+struct SaveInfo { std::string name, platform, version = "native"; int64_t nowMs = 0; };
+
+inline std::string isoTime(int64_t ms) {
+    time_t t = (time_t)(ms / 1000); struct tm g;
+#ifdef _WIN32
+    gmtime_s(&g, &t);
+#else
+    gmtime_r(&t, &g);
+#endif
+    char b[64]; snprintf(b, sizeof b, "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", g.tm_year + 1900, g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min, g.tm_sec, (int)(ms % 1000));
+    return b;
+}
+inline std::string uuid() {
+    std::random_device rd; std::mt19937_64 g(((uint64_t)rd() << 32) ^ rd() ^ (uint64_t)std::chrono::steady_clock::now().time_since_epoch().count());
+    uint8_t b[16]; for (auto& x : b) x = (uint8_t)g();
+    b[6] = (uint8_t)((b[6] & 0x0F) | 0x40); b[8] = (uint8_t)((b[8] & 0x3F) | 0x80);
+    static const char* hx = "0123456789abcdef"; std::string o;
+    for (int i = 0; i < 16; i++) { if (i == 4 || i == 6 || i == 8 || i == 10) o += '-'; o += hx[b[i] >> 4]; o += hx[b[i] & 15]; }
+    return o;
+}
+
+// Builds the bytes of a .421. old: the file it replaces (raw copies), or nullptr for a new file.
+inline bool pack(const Value& song, const Value& view, const Song* old, const SaveInfo& info, PieceCache& cache, std::string& out, std::string& err) {
+    static const KeyId kTracks = key("tracks"), kName = key("name");
+    if (!song.isObj()) { err = "the song is not an object"; return false; }
+    int64_t now = info.nowMs ? info.nowMs : (int64_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    time_t tt = (time_t)(now / 1000); struct tm lt;
+#ifdef _WIN32
+    localtime_s(&lt, &tt);
+#else
+    localtime_r(&tt, &lt);
+#endif
+    zip::Writer w(zip::Writer::dos(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min, lt.tm_sec));
+    zip::Reader oz; std::string e2;
+    bool haveOld = old && !old->isAudiolab && oz.open(old->bytes, e2);
+    // pieces
+    ObjBuilder mb(song.size());
+    std::vector<Value> keys;
+    for (uint32_t i = 0; i < song.obj()->size(); i++) {
+        keys.push_back(Value::str(keyText(song.obj()->keyAt(i))));
+        if (song.obj()->keyAt(i) != kTracks) mb.setFast(song.obj()->keyAt(i), song.obj()->valAt(i));
+    }
+    Value meta = mb.build();
+    std::vector<std::string> hs;
+    std::string mh; const std::string& mtext = cache.put(meta, mh); hs.push_back(mh);
+    std::vector<std::pair<std::string, const std::string*>> pieces{{mh, &mtext}};
+    std::vector<Value> th, tn;
+    Value tracks = song.get("tracks");
+    for (uint32_t i = 0; i < tracks.size(); i++) {
+        Value t = tracks.at(i); std::string h; const std::string& tx = cache.put(t, h);
+        hs.push_back(h); pieces.push_back({h, &tx}); th.push_back(Value::str(h));
+        Value nm = t.get("name"); tn.push_back(nm.isStr() ? nm : Value::str(""));
+    }
+    std::string vh; const std::string* vtext = nullptr;
+    if (!view.isNull()) { vtext = &cache.put(view, vh); hs.push_back(vh); pieces.push_back({vh, vtext}); }
+    // front group (stored): mimetype, previews, info.json, cover
+    w.add("mimetype", kMime, false);
+    if (haveOld) for (auto& e : oz.entries()) if (e.name.rfind("preview/", 0) == 0) w.addRaw(e, oz.raw(e));
+    Value infoV;
+    if (haveOld) { std::string it, e3; if (oz.get("info.json", 16384, it, e3)) json::read(it, infoV, e3, fileJson()); }
+    if (!infoV.isObj()) infoV = emptyObj();
+    infoV = objWith(infoV, kName, Value::str(info.name));
+    infoV = objWith(infoV, key("bpm"), Value::num(std::round(song.get("bpm").num() * 100) / 100));
+    infoV = objWith(infoV, kTracks, Value::num((double)tracks.size()));
+    infoV = objWith(infoV, key("saved"), Value::str(isoTime(now)));
+    infoV = objWith(infoV, key("app"), Value::str("Fortuan " + info.version));
+    w.add("info.json", json::toText(infoV), false);
+    if (haveOld) for (auto& e : oz.entries()) if (e.name.rfind("cover/", 0) == 0) w.addRaw(e, oz.raw(e));
+    // the song's pieces, then every other old entry as it is
+    for (auto& p : pieces) { std::string n = "obj/" + p.first; if (!w.has(n) && !w.add(n, *p.second, true)) { err = "cannot write " + n; return false; } }
+    if (haveOld) for (auto& e : oz.entries()) {
+        if (e.name == "mimetype" || e.name == "info.json" || e.name == "manifest.json" || w.has(e.name)) continue;
+        if (!w.addRaw(e, oz.raw(e))) { err = "cannot copy " + e.name; return false; }
+    }
+    // manifest: the old one updated in place, or a new one
+    ObjBuilder rb;
+    rb.set(key("m"), Value::str(mh)); rb.set(key("t"), makeArr(std::move(th))); rb.set(key("k"), makeArr(std::move(keys))); rb.set(key("tn"), makeArr(std::move(tn)));
+    Value rootV = rb.build();
+    ObjBuilder wb; wb.set(key("app"), Value::str("Fortuan 4:2:1")); wb.set(key("version"), Value::str(info.version));
+    wb.set(key("platform"), Value::str(info.platform.empty() ?
+#ifdef __APPLE__
+        "mac"
+#elif defined(_WIN32)
+        "win"
+#else
+        "linux"
+#endif
+        : info.platform));
+    Value M = haveOld && old->manifest.isObj() ? old->manifest : Value();
+    if (!M.isObj()) {
+        ObjBuilder b;
+        b.set(key("format"), Value::str("fortuan-song")); b.set(key("formatVersion"), Value::num(kFormat)); b.set(key("minReader"), Value::num(kFormat));
+        b.set(key("songSchema"), Value::num(kSongSchema)); b.set(key("required"), emptyArr()); b.set(key("writer"), Value());
+        b.set(key("fileId"), Value::str(uuid())); b.set(key("saveSeq"), Value::num(0)); b.set(key("created"), Value::str(isoTime(now)));
+        b.set(key("saved"), Value()); b.set(key("name"), Value::str(info.name)); b.set(key("root"), Value()); b.set(key("view"), Value());
+        b.set(key("head"), Value()); b.set(key("audio"), emptyArr()); b.set(key("counts"), emptyObj()); b.set(key("rest"), emptyObj());
+        M = b.build();
+    }
+    M = objWith(M, key("writer"), wb.build());
+    M = objWith(M, key("saveSeq"), Value::num(M.get("saveSeq").num() + 1));
+    M = objWith(M, key("saved"), Value::str(isoTime(now)));
+    M = objWith(M, key("name"), Value::str(info.name));
+    M = objWith(M, key("root"), rootV);
+    M = objWith(M, key("view"), vtext ? Value::str(vh) : Value());
+    Value counts = M.get("counts"); if (!counts.isObj()) counts = emptyObj();
+    counts = objWith(counts, kTracks, Value::num((double)tracks.size()));
+    M = objWith(M, key("counts"), counts);
+    w.add("manifest.json", json::toText(M), true);
+    w.finish();
+    cache.keepOnly(hs);
+    out = std::move(w.bytes());
+    return true;
+}
+
+// ---- writing the file without ever losing the last good copy (spec 7.1 with the Opus review items 2 to 4)
+inline std::string dirOf(const std::string& p) { size_t i = p.find_last_of("/\\"); return i == std::string::npos ? std::string(".") : p.substr(0, i); }
+inline std::string baseOf(const std::string& p) { size_t i = p.find_last_of("/\\"); return i == std::string::npos ? p : p.substr(i + 1); }
+#ifdef _WIN32
+inline std::wstring wpath(const std::string& u) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, u.data(), (int)u.size(), nullptr, 0);
+    std::wstring w((size_t)(n > 0 ? n : 0), L'\0');
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, u.data(), (int)u.size(), &w[0], n);
+    return w;
+}
+inline bool exists(const std::string& p) { return GetFileAttributesW(wpath(p).c_str()) != INVALID_FILE_ATTRIBUTES; }
+inline bool makeDir(const std::string& p) { return CreateDirectoryW(wpath(p).c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS; }
+inline bool copyFile(const std::string& a, const std::string& b) { return CopyFileW(wpath(a).c_str(), wpath(b).c_str(), FALSE) != 0; }
+inline bool removeFile(const std::string& p) { return DeleteFileW(wpath(p).c_str()) != 0; }
+inline bool writeSync(const std::string& path, const std::string& data) {
+    HANDLE h = CreateFileW(wpath(path).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    bool ok = true; size_t off = 0;
+    while (ok && off < data.size()) { DWORD wr = 0, want = (DWORD)std::min<size_t>(data.size() - off, 1u << 30); ok = WriteFile(h, data.data() + off, want, &wr, nullptr) && wr > 0; off += wr; }
+    if (ok) ok = FlushFileBuffers(h) != 0;
+    CloseHandle(h);
+    return ok;
+}
+inline bool replace(const std::string& tmp, const std::string& path) {
+    for (int i = 0; i < 30; i++) {           // antivirus, sync clients and the indexer hold files for a moment: retry for 3 s
+        if (MoveFileExW(wpath(tmp).c_str(), wpath(path).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+        Sleep(100);
+    }
+    return false;
+}
+#else
+inline bool exists(const std::string& p) { struct stat st; return ::stat(p.c_str(), &st) == 0; }
+inline bool makeDir(const std::string& p) { return ::mkdir(p.c_str(), 0755) == 0 || errno == EEXIST; }
+inline bool writeSync(const std::string& path, const std::string& data) {
+    int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return false;
+    size_t off = 0; bool ok = true;
+    while (off < data.size()) { ssize_t n = ::write(fd, data.data() + off, data.size() - off); if (n < 0) { if (errno == EINTR) continue; ok = false; break; } off += (size_t)n; }
+#ifdef __APPLE__
+    if (ok) ok = fcntl(fd, F_FULLFSYNC) == 0 || fsync(fd) == 0;
+#else
+    if (ok) ok = fsync(fd) == 0;
+#endif
+    ::close(fd);
+    return ok;
+}
+inline bool copyFile(const std::string& a, const std::string& b) { std::string d; return readFile(a, d) && writeSync(b, d); }
+inline bool removeFile(const std::string& p) { return ::unlink(p.c_str()) == 0; }
+inline bool replace(const std::string& tmp, const std::string& path) {
+    if (::rename(tmp.c_str(), path.c_str()) != 0) return false;
+    int dfd = ::open(dirOf(path).c_str(), O_RDONLY);
+    if (dfd >= 0) { fsync(dfd); ::close(dfd); }
+    return true;
+}
+#endif
+
+// writes bytes to path: temp ".~<name>.<8 hex>.nosync" beside it, the previous file copied into "<song> backups/"
+// (keeping `keep`), then the swap. A crash at any moment leaves the old file or the new one whole.
+inline bool writeFile(const std::string& path, const std::string& bytes, int keep, std::string& err) {
+    std::string dir = dirOf(path), name = baseOf(path);
+    char hx[9]; std::random_device rd; snprintf(hx, sizeof hx, "%08x", (unsigned)rd());
+    std::string tmp = dir + "/.~" + name + "." + hx + ".nosync";
+    if (!writeSync(tmp, bytes)) { err = "cannot write " + tmp; removeFile(tmp); return false; }
+    if (keep > 0 && exists(path)) {
+        std::string stem = name.size() > 4 && name.compare(name.size() - 4, 4, ".421") == 0 ? name.substr(0, name.size() - 4) : name;
+        std::string bdir = dir + "/" + stem + " backups";
+        if (makeDir(bdir)) {
+            for (int k = keep; k >= 2; k--) {
+                std::string a = bdir + "/" + stem + " " + std::to_string(k - 1) + ".421", b = bdir + "/" + stem + " " + std::to_string(k) + ".421";
+                if (exists(a)) { removeFile(b); copyFile(a, b); }
+            }
+            copyFile(path, bdir + "/" + stem + " 1.421");
+        }
+    }
+    if (!replace(tmp, path)) { err = "cannot replace " + path; removeFile(tmp); return false; }
+    return true;
+}
+
+inline bool save(const std::string& path, const Value& song, const Value& view, const Song* old, const SaveInfo& info, PieceCache& cache, std::string& err, int keepBackups = 3) {
+    std::string bytes;
+    if (!pack(song, view, old, info, cache, bytes, err)) return false;
+    return writeFile(path, bytes, keepBackups, err);
+}
+
+}  // namespace pf
+}  // namespace fm

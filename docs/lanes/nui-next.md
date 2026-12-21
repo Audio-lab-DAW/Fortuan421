@@ -43,4 +43,6 @@ Open after stage 0: Ilja to skim the switch list (toggle rows: keep or drop) and
 - Text check: `node native/model/tests/text_test.js build/almodel` (1M numbers, key order, escapes, ref songs, big50.421 pieces, .audiolab JSON).
 - Edits check: `build/almodel selftest`, `build/almodel fuzz song.json... --runs 1000 --steps 20` (refs: gunzip tools/native-lab/ref/doc/*.json.gz).
 - Signals check: `build/almodel signals songs... --runs 100 --steps 60`, `almodel edits song.json`, `almodel fields songs...`.
-- Status: T1 values+text, T2 ops/store/history, T3 signals/index/views/edits; next T4 .421 file, T5 params+snapshot, T6 scene.
+- File check: `almodel roundtrip FILES`, `almodel pfcheck`, `almodel save IN OUT.421`, `node native/model/tests/pf_read_check.js build/almodel songs`.
+- Ilja 21 Dec: native must work, need not be bit-for-bit with the web app (no bounce compares).
+- Status: T1 values+text, T2 ops/store/history, T3 signals/index/views/edits, T4 .421 file; next T5 params+snapshot, T6 scene.

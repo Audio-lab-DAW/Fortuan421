@@ -328,7 +328,9 @@ target_include_directories(api_fx_idle_cost PRIVATE engine/core)
 target_compile_options(api_fx_idle_cost PRIVATE -ffp-contract=off)
 target_link_libraries(api_fx_idle_cost PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
 # task NUI stage 2: the song model for the native app (native/model/, docs/native-ui/song-model.md); doc.h stays as it is
-add_library(fortuan_model INTERFACE)
-target_include_directories(fortuan_model INTERFACE model)
+# miniz (MIT, native/third_party/miniz): raw deflate for the .421 file; only its deflate, inflate and CRC parts are used
+add_library(fortuan_model STATIC model/deflate.cpp third_party/miniz/miniz.c)
+target_include_directories(fortuan_model PUBLIC model)
+target_compile_definitions(fortuan_model PUBLIC MINIZ_NO_ARCHIVE_APIS MINIZ_NO_ZLIB_COMPATIBLE_NAMES MINIZ_NO_STDIO MINIZ_NO_TIME)
 add_executable(almodel model/tools/almodel.cpp)
 target_link_libraries(almodel PRIVATE fortuan_model)
