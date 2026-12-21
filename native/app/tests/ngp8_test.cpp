@@ -15,7 +15,10 @@
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkSurface.h"
+#include "clipfx/pipeline.h"
+#include "clipfx/settings.h"
 #include "json.h"
+#include "../../engine/jobs/aj_pitch.h"
 #include "platform/fontmgr.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
@@ -78,6 +81,33 @@ Run runChain(const std::string& type, const std::string& pJson, const std::funct
   o.ok = true;
   return o;
 }
+// a sung-like melody: notes (MIDI, seconds) with a little vibrato and gaps between them
+std::vector<float> melody(const std::vector<std::pair<double, double>>& notes, double sr, double gap = 0.08) {
+  std::vector<float> x;
+  double ph = 0;
+  for (auto& [p, len] : notes) {
+    const size_t n = (size_t)(len * sr);
+    for (size_t i = 0; i < n; ++i) {
+      const double t = i / sr, f = 440 * std::pow(2, (p - 69) / 12) * (1 + 0.003 * std::sin(2 * 3.14159265358979 * 5 * t));
+      ph += 2 * 3.14159265358979 * f / sr;
+      const double env = std::min(1.0, std::min(t, len - t) / 0.02);
+      x.push_back((float)(0.4 * env * (std::sin(ph) + 0.4 * std::sin(2 * ph) + 0.2 * std::sin(3 * ph))));
+    }
+    x.insert(x.end(), (size_t)(gap * sr), 0.f);
+  }
+  return x;
+}
+// the median sung pitch (MIDI) of x between two times
+double pitchOf(const std::vector<float>& x, double sr, double a, double b) {
+  const size_t s0 = (size_t)(a * sr), s1 = std::min(x.size(), (size_t)(b * sr));
+  if (s1 <= s0 + 4096) return NAN;
+  const al::aj::A2m A = al::aj::a2m(x.data() + s0, s1 - s0, sr);
+  std::vector<double> v;
+  for (int f = 0; f < A.F; ++f) if (A.f0[f] > 50 && A.ap[f] < .3) v.push_back(69 + 12 * std::log2(A.f0[f] / 440));
+  if (v.empty()) return NAN;
+  std::sort(v.begin(), v.end());
+  return v[v.size() / 2];
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -135,6 +165,25 @@ int main(int argc, char** argv) {
     check(m.get("s").size() == 3 && m.get("s").at(1).num() == 20, "a macro mapping carries the knob's range for 421Thalamus");
   }
 
+  // ---- the Pitch tool's notes (421Thalamus: a2m, cpeCurve, cpeSeg)
+  const double sr = 48000;
+  const std::vector<float> mel = melody({{69, 0.5}, {72, 0.5}, {67, 0.6}}, sr);
+  std::vector<rest::PeNote> found = rest::peFind(mel, sr);
+  {
+    std::string got;
+    for (auto& n : found) got += std::to_string((int)std::lround(n.p)) + "@" + std::to_string(n.s).substr(0, 4) + " ";
+    check(found.size() == 3 && std::lround(found[0].p) == 69 && std::lround(found[1].p) == 72 && std::lround(found[2].p) == 67,
+          "the notes of a sung line: A4, C5, G4 (" + got + ")");
+    check(found.size() == 3 && std::fabs(found[1].s - 0.58) < 0.06 && std::fabs(found[1].e - 1.08) < 0.06, "the second note's start and end");
+    Value clip = parse("{\"id\":\"c1\",\"buf\":\"b\",\"off\":0,\"len\":4,\"dur\":1.9}");
+    Value c2 = rest::peWithFound(clip, found);
+    check(rest::peNotes(c2).size() == 3 && !rest::peActive(c2), "notes found: stored in the clip, nothing to render yet");
+    Value c3 = rest::peSetShift(c2, 1, 2);
+    check(rest::peActive(c3) && rest::peNotes(c3)[1].d == 2, "a note moved up two semitones: the clip renders");
+    Value c4 = rest::peWithFound(c3, found);
+    check(rest::peNotes(c4)[1].d == 2, "finding the notes again keeps the edit on its note");
+  }
+
   TestHost host;
   host.dir = out + "/state";
   const int W = 1280, H = 800;
@@ -188,6 +237,28 @@ int main(int argc, char** argv) {
       check(rest::rackAddPreset(*app, t, parse(P.text("rack.presets")).at(0)) && S->trackValue(t).get("fx").size() == n0 + 1,
             "Add a saved rack: a rack with its two chains at the end of the track");
     }
+  }
+
+  // ---- the Pitch tool's render stage and command
+  {
+    check(R.find("cpt.tool") != nullptr, "command cpt.tool");
+    Value clip = parse("{\"id\":\"c1\",\"buf\":\"b\",\"off\":0,\"len\":3.8,\"dur\":1.9}");
+    clip = rest::peSetShift(rest::peWithFound(clip, found), 1, 2);
+    clipfx::Buf rec; rec.sr = sr; rec.ch = {mel, mel};
+    const clipfx::ClipJob j = clipfx::parseClip(clip, 120);
+    check(clipfx::needsRender(j), "a clip with a retuned note renders");
+    const clipfx::Buf out = clipfx::renderClip(j, rec);
+    const std::vector<float>& o = out.ch[0];
+    const double p0 = pitchOf(o, sr, 0.1, 0.45), p1 = pitchOf(o, sr, 0.65, 1.0), p2 = pitchOf(o, sr, 1.2, 1.6);
+    check(std::fabs(p1 - 74) < 0.35, "the retuned note sings D5 (" + std::to_string(p1) + ")");
+    check(std::fabs(p0 - 69) < 0.2 && std::fabs(p2 - 67) < 0.2, "the notes around it keep their pitch (" + std::to_string(p0) + ", " + std::to_string(p2) + ")");
+    double same = 0;
+    for (size_t i = 0; i < (size_t)(0.4 * sr); ++i) same = std::max(same, (double)std::fabs(o[i] - mel[i]));
+    check(same < 1e-6, "untouched audio stays as it was");
+    R.run("cpt.tool");
+    check(A->tool == ui::ArrangeScreen::Tool::Pitch && A->toolGesture != nullptr, "cpt.tool: the Pitch tool is on");
+    R.run("cpt.tool");
+    check(A->tool == ui::ArrangeScreen::Tool::Pointer, "and off again");
   }
 
   const double ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();

@@ -767,6 +767,11 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     fClipId = c.id;
     fB0 = beatAt(p.x());
+    // task NGP8: a tool from outside (the Pitch tool) takes the press on a clip
+    if (fS->tool == ArrangeScreen::Tool::Pitch && fS->toolGesture && fS->toolGesture(0, c.id, p, clipRect(h.track, h.clip), e.mods, e.clicks)) {
+      fG = G::Hook;
+      return true;
+    }
     // task NGP7: the warp tool: a press on an audio clip turns its warp on (markers on its hits) and drags the nearest marker
     if (fS->tool == ArrangeScreen::Tool::Warp && !c.midi && !c.buf.empty()) {
       const std::string cid = c.id;
@@ -840,6 +845,11 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     fMoved = true;
     const double b = beatAt(p.x());
     switch (fG) {
+      case G::Hook: {
+        int a, bb;
+        if (fS->toolGesture && S->findClip(fClipId, a, bb)) fS->toolGesture(1, fClipId, p, clipRect(a, bb), e.mods, 0);
+        return true;
+      }
       case G::RightPress:
       case G::Marquee: {
         fG = G::Marquee;
@@ -973,6 +983,11 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     G g = fG;
     fG = G::None;
     if (g == G::Pan) return true;
+    if (g == G::Hook) {
+      int a, bb;
+      if (fS->toolGesture && S->findClip(fClipId, a, bb)) fS->toolGesture(2, fClipId, p, clipRect(a, bb), e.mods, 0);
+      return true;
+    }
     if (g == G::RightPress && !fMoved) {  // a right click: the clip's menu (or the track's on empty space)
       SkRect wr = winRect();
       SkPoint at{wr.left() + p.x(), wr.top() + p.y()};

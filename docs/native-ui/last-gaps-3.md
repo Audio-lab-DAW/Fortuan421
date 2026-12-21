@@ -15,3 +15,13 @@ on purpose"). Each one got its engine part first, then its app part in `native/a
   effects); the Rack window: add chain, per chain gain / pan / Mute / Solo / + Device / Remove, per device on/off,
   Map to macro…, Move out, Remove; four macros, the mapping rows (from / to %, Unmap), Output dB. "Save as preset…"
   keeps the rack in prefs `rack.presets` (60 at most, new ids when added again); "Add a saved rack" adds one.
+
+## Pitch tool (`cpt.tool`)
+- **Engine** (`native/engine/jobs/aj_pitch.h`): `cpeCurve` (YIN pitch per 10 ms with level and clarity) and `cpeSeg`
+  (stable runs become notes `{s, e, p}`, median pitch, short gaps joined); job kind `cpeFind`. Retuning is the existing
+  PSOLA `cpeRender`.
+- **App** (`rest/pitch_tool.cpp`): a fourth arrangement tool (`Tool::Pitch`, `toolGesture` hook in
+  arrange_edit.cpp). A press on an audio clip without notes finds them in the background (`c.cd.pe.n`, the Pitch
+  Editor's format, so the web's edits load); notes show as blobs on the clip; dragging one moves it by semitones (Alt:
+  free), a double-click resets it, letting go is one undo step "Retune a note". The clip render stage `pitchEdit`
+  (order 25) retunes only the edited notes; untouched audio stays the same sample for sample.
