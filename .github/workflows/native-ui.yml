@@ -161,7 +161,7 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p nui-out/window
-          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest-window "$PWD/out/window" & P=$!; sleep 30; kill $P 2>/dev/null || true )
+          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest-window "$PWD/nui-out/window" & P=$!; sleep 30; kill $P 2>/dev/null || true )
           { echo "### Mac window"; echo; echo '```'; cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Package
         run: |

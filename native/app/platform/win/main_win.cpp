@@ -707,6 +707,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   ww.hwnd = CreateWindowExW(0, wc.lpszClassName, L"Fortuan Native", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                             r.right - r.left, r.bottom - r.top, nullptr, ww.menuBar, inst, nullptr);
   if (!ww.hwnd || !ww.makeSwapChain()) {
+    if (!selftestWindow.empty()) {  // CI: never block on a dialog
+      std::ofstream(selftestWindow + "/window.json") << "{\"error\":\"" << (ww.hwnd ? "swap chain" : "window") << "\"}\n";
+      return 1;
+    }
     MessageBoxW(nullptr, L"Fortuan Native could not create its Direct3D window surface.", L"Fortuan Native", MB_ICONERROR);
     return 1;
   }
