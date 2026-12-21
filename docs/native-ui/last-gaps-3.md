@@ -33,6 +33,8 @@ on purpose"). Each one got its engine part first, then its app part in `native/a
   the time its sample leaves the speakers; the app sends it then (a 1 ms sender thread, plus the user's offset in ms).
   `SyncFollow` reads clock, Start / Stop / Continue, Song Position and time code back (tempo from 24 clocks).
 - **App** (`rest/midi_sync.cpp`): window with Send clock, Send time code, fps, offset, output port, Follow incoming
-  clock (tempo, start, stop, position). Prefs `midi.sync.*`. Ports come from `rest::syncPorts()` and incoming bytes go
-  to `rest::syncInput`; the hardware MIDI ports arrive with the controllers PR 1053, until then the list holds only the
-  app's own virtual port.
+  clock (tempo, start, stop, position). Prefs `midi.sync.*`. Outputs and inputs are the controllers' MIDI ports (ctl/midi.h);
+  "All" sends to every output but the Push. Messages wait in the send thread until their time, then go out. Incoming
+  clock and time code arrive through `MidiSystem::onSync` (never seen by controllers or MIDI learn); "Follow from"
+  picks one input or any. `rest::syncPorts()` adds outputs of its own (the test's virtual port).
+

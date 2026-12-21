@@ -83,5 +83,6 @@ std::vector<PeNote> peFind(const std::vector<float>& mono, double sr);
 struct SyncPort { std::string name; std::function<void(const unsigned char* b, int n, int64_t atNs)> send; };
 std::vector<SyncPort>& syncPorts();
 void syncInput(const std::string& port, const unsigned char* b, int n, double tSec);
+void syncShutdown();  // the clock sender thread stops (AppCore teardown: before the MIDI system and the engine go)
 int syncFollowApply(AppCore& app);   // what the followed device did since the last call, applied (bits of SyncFollow)
 }  // namespace fn::rest
