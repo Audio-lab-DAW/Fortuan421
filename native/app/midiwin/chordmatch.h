@@ -1,0 +1,199 @@
+// Fortuan Native (task NGP, worker midiwin): Chord Match, the web's cmb* block (tools/edits/cmb_block.js, docs/chord-sets.md)
+// as plain C++. Chords on the top pad rows, the notes that match the chord under them, each half on its own track.
+// Everything here is data and rules: no window, no engine. The window (midiwin/windows.cpp) and the Push (controllers stage,
+// through PadSink) both read the same ChordMatch object.
+#pragma once
+#include <array>
+#include <cstdint>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "include/core/SkColor.h"
+
+namespace fn::midiwin {
+
+// ---- chord types (the page's CMB_Q): id, shown suffix, name, semitones above the root
+struct ChordType {
+  const char* id;
+  const char* shown;
+  const char* name;
+  std::vector<int> iv;
+};
+const std::vector<ChordType>& chordTypes();
+const ChordType& chordType(const std::string& id);  // unknown = major
+
+// ---- scales a set can be in (CMB_SC): steps, and semitones up to the major key with the same notes (flat or sharp names)
+struct ScaleDef {
+  std::vector<int> steps;
+  int toMajor = 0;
+};
+const ScaleDef* scaleDef(const std::string& name);  // nullptr = unknown
+std::vector<std::string> scaleNames();
+
+struct ScaleKey {
+  int r = 0;              // key note 0..11
+  std::string sn = "major";
+};
+bool keyIsMinor(const ScaleKey& k);
+
+struct Chord {
+  int r = 0;              // root 0..11
+  std::string q = "maj";  // chord type id
+  int o = 4;              // octave of the root (C4 = MIDI 60)
+  int inv = -1;           // -1 = automatic (voice leading), else a fixed inversion
+  bool operator==(const Chord& b) const { return r == b.r && q == b.q && o == b.o && inv == b.inv; }
+};
+Chord makeChord(int r, const std::string& q, int o = 4);
+
+// ---- a chord set (a preset): 32 chord pads (4 rows of 8), each with a job letter (h f s d c x) for its colour
+struct SetCfg {
+  int rows = 2;                  // chord rows on top (1..4); the rest are note pads
+  std::string vo = "close";      // voicing: close, drop2, open, bass
+  int cs = 0;                    // chord strum, ms
+  std::string fit = "chord";     // note pads: chord (Melody), tones (Chord notes), scale, safe, strum
+  int mo = 0;                    // note pads' octave shift
+  int ms = 40;                   // note strum ms
+  std::string sd = "up";         // strum direction
+  int kr = 0;                    // the set's own key note
+  std::string ks;                // and scale ("" = from the first chord)
+};
+constexpr int kChordPads = 32;
+struct ChordSet {
+  std::string name;
+  bool builtin = false;
+  int group = -1;                         // library group (0..9), -1 = your own
+  std::array<bool, kChordPads> has{};     // pad i holds a chord
+  std::array<Chord, kChordPads> ch{};
+  std::array<char, kChordPads> job{};     // 'h' 'f' 's' 'd' 'c' 'x' or 0
+  SetCfg cfg;
+  bool pin = false;
+};
+
+// ---- the library: 80 built-in sets in 10 groups (the first 48 are the chord sets of docs/chord-sets.md, 6 families of 8)
+struct LibGroup {
+  const char* name;
+  const char* color;
+  const char* kind;  // the picker's heading: Styles, Moods, Progressions, Keys & modes, Easy start
+};
+int libCount();
+int libGroupCount();
+const LibGroup& libGroup(int g);
+const ChordSet& libSet(int k);           // parsed once, on first use
+ChordSet defaultSet();                   // "Pop in C" (the page's cmbDef): the first set of a fresh install
+bool parseChordToken(const std::string& tok, Chord* c, char* job);  // "Ebmaj9@3^1.h"
+
+// ---- rules
+ScaleKey keyOf(const ChordSet& s);                         // the set's own key, else its first chord, else C major
+void fillRows(ChordSet& s, int rows);                 // empty pads of the rows in use get chords of the key
+SkColor jobColor(char job);                           // h blue, f cyan, s green, d orange, c violet, x pink
+SkColor chordColor(const ChordSet& s, int i);         // the pad's job colour (or its job in the key)
+bool flatNames(const SetCfg& cfg);
+std::string noteName(int pc, bool flats);
+std::string chordName(const Chord& c, const SetCfg& cfg);
+std::string keyText(const SetCfg& cfg);
+
+// Next-chord hints (task CMH): the root pitch classes that most often follow chord c in key K, likeliest first (at most 3);
+// same = a sus chord: the plain chord on its own root comes first.
+struct NextSteps {
+  bool same = false;
+  std::vector<int> pcs;
+};
+NextSteps nextSteps(const Chord& c, const ScaleKey& K);
+// pad index -> rank (0 = likeliest) of the chord pads to play next, among the rows in use
+std::map<int, int> hints(const ChordSet& s, int cur, int rows);
+
+// Melody fit (task CMX, cmbEasy): the notes a melody can use over chord c, as semitones above its root, sorted, 0 first
+std::vector<int> easyNotes(const Chord& c, const ScaleKey& K);
+
+// a note pad (x 0..7, y counted from the bottom row): its note, or m = -1 (dark, silent)
+struct PadNote {
+  int m = -1;
+  bool root = false, ct = false;
+  int deg = -1;               // which chord note it is (-1 = a note in between)
+  std::vector<int> ns;        // Strum: the notes it plays
+};
+PadNote melodyPad(const ChordSet& s, const Chord& harm, int x, int y, int pushOct = 2);
+
+// the notes a chord pad plays (voicing + voice leading from the chord before)
+std::vector<int> chordNotes(const Chord& c, const std::string& voicing, const std::vector<int>& last);
+
+// ---- chord lane of the song (the page's S.chords: {b start beat, l beats, r root, q type})
+struct LaneChord {
+  double b = 0, l = 4;
+  int r = 0;
+  std::string q = "maj";
+};
+const LaneChord* chordAt(const std::vector<LaneChord>& lane, double beat);
+
+// ---- what the pads show and play. The Push (controllers stage) implements this; so does the window's test sink.
+struct PadLook {
+  SkColor color = 0;   // the base colour (0 = dark)
+  int shade = 0;       // 0 full, 1 one step down (chords), 2 two steps down (notes)
+  bool chord = false;  // a chord pad (else a note pad)
+  bool held = false;
+  int hint = -1;       // next-chord hint rank (0 likeliest), -1 none
+  int level = 0;       // note pads: 0 the chord's root, 1 its other notes, 2 the notes in between
+  std::string text;    // chord name or note name
+};
+class PadSink {
+ public:
+  virtual ~PadSink() = default;
+  virtual void pads(const std::array<PadLook, 64>& p) = 0;   // index = y * 8 + x, y from the bottom (Push note 36 + index)
+  // half 0 = chords (top track), 1 = notes (bottom track)
+  virtual void note(int half, int pitch, float vel, bool on) = 0;
+};
+SkColor shadeColor(SkColor c, int shade);  // full, 60 %, 32 %
+
+// ---- the live state: the set in use, the chord played last, held pads
+class ChordMatch {
+ public:
+  ChordMatch();
+  // sets: your own first, then the 80 built-ins
+  std::vector<ChordSet> own;
+  int count() const { return (int)own.size() + libCount(); }
+  const ChordSet& set(int i) const;
+  const ChordSet& current() const { return set(fSel); }
+  int selected() const { return fSel; }
+  void load(int i);
+  ChordSet& editable();                    // copy-on-edit: the first edit of a built-in makes "My <name>"
+  int rows() const;
+  void setRows(int r);                     // fills the rows in use (task DUO)
+  bool hintsOn = true;
+  std::string topTrack, bottomTrack;       // "" = the selected track
+  std::vector<int> recent;                 // set indices, newest first (at most 8)
+  bool pinned(int i) const;
+  void setPin(int i, bool on);
+
+  // pads (x 0..7, y from the bottom)
+  bool isChordPad(int x, int y) const { return y >= 8 - rows(); }
+  int chordIndex(int x, int y) const { return (7 - y) * 8 + x; }
+  void press(int x, int y, float vel, PadSink* out);
+  void release(int x, int y, PadSink* out);
+  int cur() const { return fCur; }         // the chord played last (-1 none)
+  const Chord* harm() const;               // the chord the note pads follow (held, last played, else the first)
+  std::array<PadLook, 64> look() const;
+  void paint(PadSink& out) const { out.pads(look()); }
+  std::map<int, int> hintMap() const;
+  // the chord lane: a chord from the song's lane can drive the note pads (follow), without a pad
+  void follow(const Chord* c) { fLane = c ? *c : Chord{}; fLaneOn = c != nullptr; }
+
+ private:
+  int fSel = 0, fCur = -1, fHeld = -1;
+  std::vector<int> fLastV;
+  std::map<int, std::vector<int>> fDown;   // pad index -> notes it sounds (to release them)
+  Chord fLane;
+  bool fLaneOn = false;
+  std::set<std::string> fLibPins;  // built-in sets pinned (by name: the built-ins are never saved)
+};
+
+// the picker's groups: Yours (Favourites, Recent, My presets), then the library groups under their headings
+struct PickGroup {
+  std::string heading, name;
+  SkColor color = 0;
+  std::vector<int> items;  // set indices into ChordMatch::set()
+};
+std::vector<PickGroup> pickGroups(const ChordMatch& m, const std::string& search = "");
+
+}  // namespace fn::midiwin
