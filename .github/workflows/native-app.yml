@@ -38,6 +38,8 @@ on:
       - '!desktop/app-version-dev.json'
       - '!desktop/update-notes.txt'
       - '!**/*.md'
+      # task NUI stage 3: the native C++ app preview builds in native-ui.yml, never here
+      - '!native/app/**'
   workflow_dispatch:
     inputs:
       publish:

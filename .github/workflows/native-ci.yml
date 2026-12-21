@@ -29,6 +29,7 @@ on:
       - 'tools/engine-tests/updater/native_install_test.js'
       - 'tools/native-lab/**'
       - '.github/workflows/native-ci.yml'
+      - '!native/app/**'   # task NUI stage 3: the C++ app preview has its own workflow (native-ui.yml)
   workflow_dispatch:
     inputs:
       mac:

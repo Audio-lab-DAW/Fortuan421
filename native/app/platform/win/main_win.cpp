@@ -1,0 +1,677 @@
+// Fortuan Native (task NUI stage 3): the Windows platform layer. Win32 window, ONE DXGI flip-model swap chain per window
+// that Skia (Ganesh, Direct3D 12) draws into, frame clock = the swap chain's frame-latency waitable object (one frame in
+// flight, display rate, no frames while the app core has nothing to draw). Input: mouse, wheel and precision touchpad
+// (Ctrl + wheel = pinch), touch-screen pinch (WM_GESTURE), keyboard + text (WM_CHAR, input method composition), native
+// menu bar, full screen (borderless, F11), per-monitor DPI v2, clipboard, open dialog, file drag and drop.
+// Settings in %APPDATA%\Fortuan Native (never the Electron app's folder).
+//   "Fortuan Native.exe" --selftest <dir>          offscreen Direct3D check (CI; falls back to WARP without a GPU)
+//   "Fortuan Native.exe" --selftest-window <dir>   opens the window, runs 4 s, writes window.json
+#include <windows.h>
+#include <windowsx.h>
+#include <commdlg.h>
+#include <dwmapi.h>
+#include <imm.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <d3d12.h>
+#include <dxgi1_6.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "core/app_core.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkColorSpace.h"
+#include "include/core/SkSurface.h"
+#include "include/gpu/GpuTypes.h"
+#include "include/gpu/ganesh/GrBackendSurface.h"
+#include "include/gpu/ganesh/GrDirectContext.h"
+#include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#include "include/gpu/ganesh/d3d/GrD3DBackendContext.h"
+#include "include/gpu/ganesh/d3d/GrD3DTypes.h"
+#include "platform/fontmgr.h"
+#include "platform/gpu_selftest.h"
+
+#pragma comment(lib, "imm32.lib")
+
+namespace {
+
+constexpr int kBuffers = 3;
+constexpr UINT kSwapFlags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+constexpr UINT kCmdBase = 1000;
+
+double nowSec() {
+  using namespace std::chrono;
+  return duration<double>(steady_clock::now().time_since_epoch()).count();
+}
+
+std::string toUtf8(const std::wstring& w) {
+  if (w.empty()) return {};
+  int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+  std::string s(n, '\0');
+  WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), s.data(), n, nullptr, nullptr);
+  return s;
+}
+std::wstring toWide(const std::string& s) {
+  if (s.empty()) return {};
+  int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
+  std::wstring w(n, L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), w.data(), n);
+  return w;
+}
+
+uint32_t mods() {
+  uint32_t m = 0;
+  if (GetKeyState(VK_SHIFT) & 0x8000) m |= fn::kShift;
+  if (GetKeyState(VK_CONTROL) & 0x8000) m |= fn::kCtrl;
+  if (GetKeyState(VK_MENU) & 0x8000) m |= fn::kAlt;
+  if ((GetKeyState(VK_LWIN) | GetKeyState(VK_RWIN)) & 0x8000) m |= fn::kCmd;
+  return m;
+}
+
+fn::Key keyOf(WPARAM vk) {
+  switch (vk) {
+    case VK_ESCAPE: return fn::Key::Escape;
+    case VK_RETURN: return fn::Key::Enter;
+    case VK_TAB: return fn::Key::Tab;
+    case VK_BACK: return fn::Key::Backspace;
+    case VK_DELETE: return fn::Key::Delete;
+    case VK_SPACE: return fn::Key::Space;
+    case VK_LEFT: return fn::Key::Left;
+    case VK_RIGHT: return fn::Key::Right;
+    case VK_UP: return fn::Key::Up;
+    case VK_DOWN: return fn::Key::Down;
+    case VK_HOME: return fn::Key::Home;
+    case VK_END: return fn::Key::End;
+    case VK_PRIOR: return fn::Key::PageUp;
+    case VK_NEXT: return fn::Key::PageDown;
+    case VK_F11: return fn::Key::F11;
+    case VK_OEM_PLUS: case VK_ADD: return fn::Key::Plus;
+    case VK_OEM_MINUS: case VK_SUBTRACT: return fn::Key::Minus;
+    case 'A': return fn::Key::A;
+    case 'C': return fn::Key::C;
+    case 'F': return fn::Key::F;
+    case 'H': return fn::Key::H;
+    case 'O': return fn::Key::O;
+    case 'P': return fn::Key::P;
+    case 'Q': return fn::Key::Q;
+    case 'V': return fn::Key::V;
+    case 'X': return fn::Key::X;
+    case 'Z': return fn::Key::Z;
+    default: return fn::Key::Unknown;
+  }
+}
+
+std::wstring shortcutText(const fn::MenuItem& it) {
+  std::wstring k;
+  switch (it.key) {
+    case fn::Key::Plus: k = L"+"; break;
+    case fn::Key::Minus: k = L"-"; break;
+    case fn::Key::Unknown: return L"";
+    default: {
+      const wchar_t c = it.key == fn::Key::A ? L'A' : it.key == fn::Key::C ? L'C' : it.key == fn::Key::F ? L'F'
+                      : it.key == fn::Key::H ? L'H' : it.key == fn::Key::O ? L'O' : it.key == fn::Key::P ? L'P'
+                      : it.key == fn::Key::Q ? L'Q' : it.key == fn::Key::V ? L'V' : it.key == fn::Key::X ? L'X'
+                      : it.key == fn::Key::Z ? L'Z' : L'?';
+      k = std::wstring(1, c);
+    }
+  }
+  return std::wstring(L"\tCtrl+") + (it.shiftShortcut ? L"Shift+" : L"") + k;
+}
+
+// ONE Direct3D 12 device, queue and Skia context for the app.
+struct Gpu {
+  gr_cp<IDXGIFactory4> factory;
+  gr_cp<IDXGIAdapter1> adapter;
+  gr_cp<ID3D12Device> device;
+  gr_cp<ID3D12CommandQueue> queue;
+  sk_sp<GrDirectContext> ctx;
+  std::string name = "Direct3D 12";
+  bool make() {
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return false;
+    for (UINT i = 0;; ++i) {  // first hardware adapter that does Direct3D 12
+      gr_cp<IDXGIAdapter1> a;
+      if (factory->EnumAdapters1(i, &a) == DXGI_ERROR_NOT_FOUND) break;
+      DXGI_ADAPTER_DESC1 d;
+      a->GetDesc1(&d);
+      if (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
+      gr_cp<ID3D12Device> dev;
+      if (SUCCEEDED(D3D12CreateDevice(a.get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&dev)))) {
+        adapter = a;
+        device = dev;
+        break;
+      }
+    }
+    if (!device) {  // no GPU (CI machines): Microsoft's software rasterizer
+      gr_cp<IDXGIAdapter1> warp;
+      if (FAILED(factory->EnumWarpAdapter(IID_PPV_ARGS(&warp)))) return false;
+      if (FAILED(D3D12CreateDevice(warp.get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device)))) return false;
+      adapter = warp;
+      name = "Direct3D 12 (WARP)";
+    }
+    D3D12_COMMAND_QUEUE_DESC qd = {};
+    qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+    if (FAILED(device->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue)))) return false;
+    GrD3DBackendContext bc;
+    bc.fAdapter = adapter;
+    bc.fDevice = device;
+    bc.fQueue = queue;
+    ctx = GrDirectContext::MakeDirect3D(bc);
+    return ctx != nullptr;
+  }
+};
+Gpu gGpu;
+
+class WinWindow;
+WinWindow* gMain = nullptr;
+
+struct GpuDone {
+  double* slot;
+};
+void onGpuDone(void* c, const skgpu::GpuStats& s) {
+  auto* d = static_cast<GpuDone*>(c);
+  if (s.elapsedTime) *d->slot = s.elapsedTime / 1e6;
+  delete d;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------------------------------------------
+class WinWindow : public fn::Host {
+ public:
+  HWND hwnd = nullptr;
+  std::unique_ptr<fn::AppCore> core;
+  sk_sp<SkFontMgr> fm = fn::makeSystemFontMgr();
+  gr_cp<IDXGISwapChain3> swap;
+  HANDLE waitable = nullptr;
+  gr_cp<ID3D12Resource> buffers[kBuffers];
+  sk_sp<SkSurface> surfaces[kBuffers];
+  gr_cp<ID3D12Fence> fence;
+  HANDLE fenceEvent = nullptr;
+  uint64_t fenceVal = 0, bufferFence[kBuffers] = {};
+  int width = 0, height = 0;
+  double lastFrame = -1, gpuMs = -1;
+  bool wantFrame = true, inSizeMove = false, fullScreen = false;
+  WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
+  LONG_PTR savedStyle = 0;
+  float pinchDist = 0;
+  std::string selftestDir;
+  double selftestStart = -1;
+
+  // ---- fn::Host ----
+  void requestFrame() override {
+    wantFrame = true;
+    PostMessageW(hwnd, WM_NULL, 0, 0);  // wake the loop if it waits for messages only
+  }
+  void setClipboardText(const std::string& s) override {
+    if (!OpenClipboard(hwnd)) return;
+    EmptyClipboard();
+    std::wstring w = toWide(s);
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (w.size() + 1) * sizeof(wchar_t));
+    if (g) {
+      memcpy(GlobalLock(g), w.c_str(), (w.size() + 1) * sizeof(wchar_t));
+      GlobalUnlock(g);
+      if (!SetClipboardData(CF_UNICODETEXT, g)) GlobalFree(g);
+    }
+    CloseClipboard();
+  }
+  std::string clipboardText() override {
+    std::string out;
+    if (!OpenClipboard(hwnd)) return out;
+    if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
+      if (auto* p = static_cast<const wchar_t*>(GlobalLock(h))) {
+        out = toUtf8(p);
+        GlobalUnlock(h);
+      }
+    }
+    CloseClipboard();
+    return out;
+  }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override {
+    std::vector<wchar_t> buf(32768, 0);
+    OPENFILENAMEW ofn = {sizeof(ofn)};
+    ofn.hwndOwner = hwnd;
+    ofn.lpstrFile = buf.data();
+    ofn.nMaxFile = (DWORD)buf.size();
+    ofn.lpstrFilter = L"All files\0*.*\0Fortuan songs\0*.421\0\0";
+    ofn.Flags = OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+    std::vector<std::string> out;
+    if (GetOpenFileNameW(&ofn)) {
+      std::wstring dir = buf.data();
+      const wchar_t* p = buf.data() + dir.size() + 1;
+      if (!*p) out.push_back(toUtf8(dir));  // one file: the whole path
+      for (; *p; p += wcslen(p) + 1) out.push_back(toUtf8(dir + L"\\" + p));
+    }
+    done(out);
+  }
+  void toggleFullScreen() override {
+    if (!fullScreen) {
+      GetWindowPlacement(hwnd, &placement);
+      savedStyle = GetWindowLongPtrW(hwnd, GWL_STYLE);
+      MONITORINFO mi = {sizeof(mi)};
+      GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+      SetWindowLongPtrW(hwnd, GWL_STYLE, savedStyle & ~WS_OVERLAPPEDWINDOW);
+      SetMenu(hwnd, nullptr);
+      SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
+                   mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    } else {
+      SetWindowLongPtrW(hwnd, GWL_STYLE, savedStyle);
+      SetMenu(hwnd, menuBar);
+      SetWindowPlacement(hwnd, &placement);
+      SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    }
+    fullScreen = !fullScreen;
+  }
+  void minimize() override { ShowWindow(hwnd, SW_MINIMIZE); }
+  void quit() override { PostMessageW(hwnd, WM_CLOSE, 0, 0); }
+  std::string settingsDir() override {
+    PWSTR p = nullptr;
+    std::wstring d;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &p))) d = std::wstring(p) + L"\\Fortuan Native";
+    CoTaskMemFree(p);
+    if (!d.empty()) CreateDirectoryW(d.c_str(), nullptr);
+    return toUtf8(d);
+  }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return gGpu.name; }
+  double displayHz() override {
+    if (!hwnd) return 60;
+    MONITORINFOEXW mi = {};
+    mi.cbSize = sizeof(mi);
+    GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+    DEVMODEW dm = {};
+    dm.dmSize = sizeof(dm);
+    if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1)
+      return dm.dmDisplayFrequency;
+    return 60;
+  }
+
+  HMENU menuBar = nullptr;
+  float scale() const { return hwnd ? GetDpiForWindow(hwnd) / 96.f : 1.f; }
+
+  // ---- swap chain ----
+  void releaseBuffers() {
+    if (gGpu.ctx) gGpu.ctx->flushAndSubmit(GrSyncCpu::kYes);
+    waitAll();
+    for (int i = 0; i < kBuffers; ++i) {
+      surfaces[i].reset();
+      buffers[i].reset();
+    }
+  }
+  void waitAll() {
+    if (!fence) return;
+    if (fence->GetCompletedValue() < fenceVal) {
+      fence->SetEventOnCompletion(fenceVal, fenceEvent);
+      WaitForSingleObject(fenceEvent, INFINITE);
+    }
+  }
+  bool makeBuffers() {
+    SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
+    for (int i = 0; i < kBuffers; ++i) {
+      if (FAILED(swap->GetBuffer(i, IID_PPV_ARGS(&buffers[i])))) return false;
+      GrD3DTextureResourceInfo info;
+      info.fResource.retain(buffers[i].get());  // shares, never adopts (the info's constructor would adopt)
+      info.fResourceState = D3D12_RESOURCE_STATE_PRESENT;
+      info.fFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+      info.fSampleCount = 1;
+      info.fLevelCount = 1;
+      info.fSampleQualityPattern = 0;
+      GrBackendRenderTarget rt(width, height, info);
+      surfaces[i] = SkSurfaces::WrapBackendRenderTarget(gGpu.ctx.get(), rt, kTopLeft_GrSurfaceOrigin,
+                                                        kRGBA_8888_SkColorType, SkColorSpace::MakeSRGB(), &props);
+      if (!surfaces[i]) return false;
+    }
+    return true;
+  }
+  bool makeSwapChain() {
+    RECT r;
+    GetClientRect(hwnd, &r);
+    width = std::max(1L, r.right - r.left);
+    height = std::max(1L, r.bottom - r.top);
+    DXGI_SWAP_CHAIN_DESC1 sd = {};
+    sd.Width = width;
+    sd.Height = height;
+    sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sd.SampleDesc.Count = 1;
+    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    sd.BufferCount = kBuffers;
+    sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    sd.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+    sd.Flags = kSwapFlags;
+    gr_cp<IDXGISwapChain1> sc1;
+    if (FAILED(gGpu.factory->CreateSwapChainForHwnd(gGpu.queue.get(), hwnd, &sd, nullptr, nullptr, &sc1))) return false;
+    if (FAILED(sc1->QueryInterface(IID_PPV_ARGS(&swap)))) return false;
+    gGpu.factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);
+    swap->SetMaximumFrameLatency(1);
+    waitable = swap->GetFrameLatencyWaitableObject();
+    if (FAILED(gGpu.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)))) return false;
+    fenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    return makeBuffers();
+  }
+  void resize() {
+    if (!swap) return;
+    RECT r;
+    GetClientRect(hwnd, &r);
+    int w = std::max(1L, r.right - r.left), h = std::max(1L, r.bottom - r.top);
+    if (w == width && h == height) return;
+    releaseBuffers();
+    width = w;
+    height = h;
+    swap->ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, kSwapFlags);
+    makeBuffers();
+    if (core) core->resized();
+  }
+
+  void render() {
+    if (!core || !swap) return;
+    const double now = nowSec();
+    auto t0 = std::chrono::steady_clock::now();
+    const UINT idx = swap->GetCurrentBackBufferIndex();
+    if (fence->GetCompletedValue() < bufferFence[idx]) {  // this buffer's last frame is still on the GPU
+      fence->SetEventOnCompletion(bufferFence[idx], fenceEvent);
+      WaitForSingleObject(fenceEvent, INFINITE);
+    }
+    SkSurface* s = surfaces[idx].get();
+    if (!s) return;
+    core->draw(s->getCanvas(), width, height, scale(), now);
+    GrFlushInfo fi;
+    fi.fGpuStatsFlags = skgpu::GpuStatsFlags::kElapsedTime;
+    fi.fFinishedWithStatsProc = onGpuDone;
+    fi.fFinishedContext = new GpuDone{&gpuMs};
+    gGpu.ctx->flush(s, SkSurfaces::BackendSurfaceAccess::kPresent, fi);
+    gGpu.ctx->submit();
+    swap->Present(1, 0);
+    gGpu.queue->Signal(fence.get(), ++fenceVal);
+    bufferFence[idx] = fenceVal;
+    gGpu.ctx->checkAsyncWorkCompletion();
+    double cpu = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    double interval = lastFrame > 0 ? (now - lastFrame) * 1000 : 0;
+    lastFrame = now;
+    if (interval > 0 && interval < 250) core->frameDone({cpu, gpuMs, interval});
+
+    if (!selftestDir.empty()) {
+      if (selftestStart < 0) selftestStart = now;
+      if (now - selftestStart > 4) {
+        const auto& st = core->stats();
+        std::ofstream(selftestDir + "/window.json")
+            << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
+            << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
+            << "}\n";
+        quit();
+      }
+    }
+  }
+
+  // ---- input ----
+  fn::PointerEvent ptr(fn::PointerEvent::Kind k, LPARAM lp, int button, int clicks = 1) {
+    const float s = scale();
+    fn::PointerEvent e;
+    e.kind = k;
+    e.x = GET_X_LPARAM(lp) / s;
+    e.y = GET_Y_LPARAM(lp) / s;
+    e.button = button;
+    e.clicks = clicks;
+    e.mods = mods();
+    return e;
+  }
+  void wheel(WPARAM wp, LPARAM lp, bool horizontal) {
+    POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+    ScreenToClient(hwnd, &p);
+    const float s = scale();
+    const int delta = GET_WHEEL_DELTA_WPARAM(wp);
+    fn::ScrollEvent e;
+    e.x = p.x / s;
+    e.y = p.y / s;
+    e.precise = (delta % WHEEL_DELTA) != 0;  // precision touchpads send small steps
+    const float pts = delta * (48.f / WHEEL_DELTA);  // one notch = three 16-point lines
+    if (horizontal) e.dx = -pts; else e.dy = pts;
+    e.mods = mods();
+    core->scroll(e);
+  }
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+static HMENU buildMenuBar() {
+  HMENU bar = CreateMenu();
+  for (const fn::Menu& m : fn::AppCore::menus()) {
+    HMENU sub = CreatePopupMenu();
+    for (const fn::MenuItem& it : m.items) {
+      if (it.title.empty()) {
+        AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
+        continue;
+      }
+      std::wstring t = toWide(it.title) + shortcutText(it);
+      AppendMenuW(sub, MF_STRING, kCmdBase + (UINT)it.cmd, t.c_str());
+    }
+    if (m.title == "File") {
+      AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
+      AppendMenuW(sub, MF_STRING, kCmdBase + (UINT)fn::Command::Quit, L"Exit\tAlt+F4");
+    }
+    if (m.title == "View") AppendMenuW(sub, MF_STRING, kCmdBase + (UINT)fn::Command::Minimize, L"Minimize");
+    AppendMenuW(bar, MF_POPUP, (UINT_PTR)sub, toWide(m.title).c_str());
+  }
+  HMENU help = CreatePopupMenu();
+  AppendMenuW(help, MF_STRING, kCmdBase + (UINT)fn::Command::About, L"About Fortuan Native");
+  AppendMenuW(bar, MF_POPUP, (UINT_PTR)help, L"Help");
+  return bar;
+}
+
+static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+  WinWindow* w = gMain;
+  if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
+  switch (msg) {
+    case WM_CLOSE: DestroyWindow(h); return 0;
+    case WM_DESTROY: PostQuitMessage(0); return 0;
+    case WM_SIZE:
+      if (wp != SIZE_MINIMIZED) {
+        w->resize();
+        w->render();  // draw at once while the edge is dragged
+      }
+      return 0;
+    case WM_PAINT: {
+      PAINTSTRUCT ps;
+      BeginPaint(h, &ps);
+      EndPaint(h, &ps);
+      w->requestFrame();
+      return 0;
+    }
+    case WM_ERASEBKGND: return 1;
+    case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
+    case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); return 0;
+    case WM_TIMER:
+      if (w->inSizeMove && w->core->needsFrame(nowSec())) w->render();
+      return 0;
+    case WM_DPICHANGED: {
+      const RECT* r = reinterpret_cast<const RECT*>(lp);
+      SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+      w->core->resized();
+      return 0;
+    }
+    case WM_GETMINMAXINFO: {
+      auto* mm = reinterpret_cast<MINMAXINFO*>(lp);
+      mm->ptMinTrackSize = {(LONG)(640 * w->scale()), (LONG)(400 * w->scale())};
+      return 0;
+    }
+    case WM_MOUSEMOVE: {
+      TRACKMOUSEEVENT t = {sizeof(t), TME_LEAVE, h, 0};
+      TrackMouseEvent(&t);
+      w->core->pointer(w->ptr(fn::PointerEvent::Move, lp, (wp & MK_RBUTTON) ? 1 : (wp & MK_MBUTTON) ? 2 : 0, 0));
+      return 0;
+    }
+    case WM_MOUSELEAVE: w->core->pointer({fn::PointerEvent::Leave}); return 0;
+    case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN:
+    case WM_LBUTTONDBLCLK: case WM_RBUTTONDBLCLK: case WM_MBUTTONDBLCLK: {
+      SetCapture(h);
+      int b = (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK) ? 0 : (msg == WM_RBUTTONDOWN || msg == WM_RBUTTONDBLCLK) ? 1 : 2;
+      bool dbl = msg == WM_LBUTTONDBLCLK || msg == WM_RBUTTONDBLCLK || msg == WM_MBUTTONDBLCLK;
+      w->core->pointer(w->ptr(fn::PointerEvent::Down, lp, b, dbl ? 2 : 1));
+      return 0;
+    }
+    case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP: {
+      ReleaseCapture();
+      int b = msg == WM_LBUTTONUP ? 0 : msg == WM_RBUTTONUP ? 1 : 2;
+      w->core->pointer(w->ptr(fn::PointerEvent::Up, lp, b));
+      return 0;
+    }
+    case WM_MOUSEWHEEL: w->wheel(wp, lp, false); return 0;
+    case WM_MOUSEHWHEEL: w->wheel(wp, lp, true); return 0;
+    case WM_GESTURE: {  // touch-screen pinch
+      GESTUREINFO gi = {sizeof(gi)};
+      if (GetGestureInfo((HGESTUREINFO)lp, &gi) && gi.dwID == GID_ZOOM) {
+        float dist = (float)(gi.ullArguments & 0xFFFFFFFF);
+        POINT p = {gi.ptsLocation.x, gi.ptsLocation.y};
+        ScreenToClient(h, &p);
+        const float s = w->scale();
+        if (gi.dwFlags & GF_BEGIN) {
+          w->pinchDist = dist;
+          w->core->pinch({p.x / s, p.y / s, 1.f, fn::Phase::Begin});
+        } else if (w->pinchDist > 0 && dist > 0) {
+          w->core->pinch({p.x / s, p.y / s, dist / w->pinchDist, (gi.dwFlags & GF_END) ? fn::Phase::End : fn::Phase::Change});
+          w->pinchDist = dist;
+        }
+        CloseGestureInfoHandle((HGESTUREINFO)lp);
+        return 0;
+      }
+      break;
+    }
+    case WM_KEYDOWN: case WM_SYSKEYDOWN: {
+      fn::Key k = keyOf(wp);
+      w->core->key({true, (lp & (1 << 30)) != 0, k, mods()});
+      if (msg == WM_SYSKEYDOWN && wp != VK_F4) break;  // Alt opens the menu bar
+      return 0;
+    }
+    case WM_KEYUP: case WM_SYSKEYUP:
+      w->core->key({false, false, keyOf(wp), mods()});
+      break;
+    case WM_CHAR: {
+      static wchar_t high = 0;
+      wchar_t c = (wchar_t)wp;
+      if (c >= 0xD800 && c < 0xDC00) { high = c; return 0; }
+      std::wstring s;
+      if (c >= 0xDC00 && c < 0xE000 && high) { s = {high, c}; high = 0; } else s = std::wstring(1, c);
+      if (c >= 0x20 && !(mods() & fn::kCtrl)) w->core->text({toUtf8(s), false});
+      return 0;
+    }
+    case WM_IME_COMPOSITION: {
+      if (lp & GCS_COMPSTR) {
+        if (HIMC imc = ImmGetContext(h)) {
+          LONG n = ImmGetCompositionStringW(imc, GCS_COMPSTR, nullptr, 0);
+          std::wstring s(n / sizeof(wchar_t), L'\0');
+          if (n > 0) ImmGetCompositionStringW(imc, GCS_COMPSTR, s.data(), n);
+          ImmReleaseContext(h, imc);
+          w->core->text({toUtf8(s), true});
+        }
+      }
+      break;  // the committed text still arrives as WM_CHAR
+    }
+    case WM_IME_ENDCOMPOSITION: w->core->text({"", true}); break;
+    case WM_DROPFILES: {
+      HDROP d = (HDROP)wp;
+      UINT n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0);
+      std::vector<std::string> paths;
+      for (UINT i = 0; i < n; ++i) {
+        UINT len = DragQueryFileW(d, i, nullptr, 0);
+        std::wstring p(len, L'\0');
+        DragQueryFileW(d, i, p.data(), len + 1);
+        paths.push_back(toUtf8(p));
+      }
+      POINT pt;
+      DragQueryPoint(d, &pt);
+      DragFinish(d);
+      const float s = w->scale();
+      w->core->filesDropped(paths, pt.x / s, pt.y / s);
+      return 0;
+    }
+    case WM_COMMAND:
+      if (LOWORD(wp) >= kCmdBase) {
+        auto c = (fn::Command)(LOWORD(wp) - kCmdBase);
+        if (c == fn::Command::About)
+          MessageBoxW(h, L"Fortuan Native: preview of the native C++ app (Skia, Direct3D 12).", L"About Fortuan Native", MB_OK);
+        else
+          w->core->command(c);
+        return 0;
+      }
+      break;
+    default: break;
+  }
+  return DefWindowProcW(h, msg, wp, lp);
+}
+
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
+  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  std::string selftest, selftestWindow;
+  for (int i = 1; i + 1 < __argc; ++i) {
+    std::wstring a = __wargv[i];
+    if (a == L"--selftest") selftest = toUtf8(__wargv[i + 1]);
+    if (a == L"--selftest-window") selftestWindow = toUtf8(__wargv[i + 1]);
+  }
+  const bool haveGpu = gGpu.make();
+  if (!selftest.empty()) {
+    WinWindow host;
+    return fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
+  }
+  if (!haveGpu) {
+    MessageBoxW(nullptr, L"Fortuan Native needs Direct3D 12.", L"Fortuan Native", MB_ICONERROR);
+    return 1;
+  }
+
+  WNDCLASSEXW wc = {sizeof(wc)};
+  wc.style = CS_DBLCLKS;
+  wc.lpfnWndProc = wndProc;
+  wc.hInstance = inst;
+  wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+  wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
+  wc.lpszClassName = L"FortuanNative";
+  RegisterClassExW(&wc);
+
+  static WinWindow ww;
+  ww.selftestDir = selftestWindow;
+  ww.menuBar = buildMenuBar();
+  const float s = GetDpiForSystem() / 96.f;
+  RECT r = {0, 0, (LONG)(1280 * s), (LONG)(800 * s)};
+  AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, TRUE, 0, GetDpiForSystem());
+  ww.hwnd = CreateWindowExW(0, wc.lpszClassName, L"Fortuan Native", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+                            r.right - r.left, r.bottom - r.top, nullptr, ww.menuBar, inst, nullptr);
+  if (!ww.hwnd || !ww.makeSwapChain()) {
+    MessageBoxW(nullptr, L"Fortuan Native could not create its Direct3D window surface.", L"Fortuan Native", MB_ICONERROR);
+    return 1;
+  }
+  gMain = &ww;
+  ww.core = std::make_unique<fn::AppCore>(ww);
+  ww.settingsDir();
+  DragAcceptFiles(ww.hwnd, TRUE);
+  BOOL dark = TRUE;
+  DwmSetWindowAttribute(ww.hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));
+  ShowWindow(ww.hwnd, show);
+  UpdateWindow(ww.hwnd);
+
+  // The frame clock: wait for the swap chain to accept a frame (display rate) only while the core has something to
+  // draw; otherwise sleep until a message arrives. No timers, no busy loop.
+  MSG msg;
+  for (;;) {
+    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+      if (msg.message == WM_QUIT) {
+        ww.releaseBuffers();
+        return (int)msg.wParam;
+      }
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    }
+    const bool need = ww.core->needsFrame(nowSec());
+    ww.wantFrame = false;
+    if (!need) {
+      ww.lastFrame = -1;
+      WaitMessage();
+      continue;
+    }
+    DWORD res = MsgWaitForMultipleObjectsEx(1, &ww.waitable, 1000, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+    if (res == WAIT_OBJECT_0) ww.render();
+  }
+}
