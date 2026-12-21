@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
@@ -160,6 +161,11 @@ Window::~Window() {
   fRoot.reset();
 }
 
+Materials& Window::materials() {
+  if (!fMat) fMat = std::make_unique<Materials>(*this);
+  return *fMat;
+}
+
 void Window::setRoot(std::unique_ptr<View> r) {
   fRoot = std::move(r);
   fRoot->attach(this);
@@ -194,20 +200,39 @@ void Window::setZoom(float z) {
 void Window::invalidateWin(const SkRect& r) {
   if (fAllDirty || r.isEmpty()) return;
   SkRect u = r;
-  // merge with any rectangle it touches; past 24 rectangles, one bounding box
+  // glass blurs what is under it: an area touching a glass view is redrawn with the whole glass and the blur's reach
+  auto glass = [this](SkRect& u) {
+    if (fMat)
+      for (auto& b : fMat->backdrops) {
+        if (b.v->hidden()) continue;
+        SkRect g = b.v->winRect().makeOutset(b.reach, b.reach);
+        if (SkRect::Intersects(g, u) && !u.contains(g)) u.join(g);
+      }
+  };
+  glass(u);
+  // merge with any rectangle it touches, or a close neighbour of the same height in the same row (a row of meters
+  // becomes one band instead of collapsing the whole window into one box); past 24 rectangles, one bounding box
+  auto area = [](const SkRect& a) { return a.width() * a.height(); };
   for (size_t i = 0; i < fDirty.size();) {
-    if (SkRect::Intersects(fDirty[i], u.makeOutset(2, 2))) {
-      u.join(fDirty[i]);
+    SkRect j = u;
+    j.join(fDirty[i]);
+    const SkRect& d = fDirty[i];
+    bool sameRow = std::fabs(d.top() - u.top()) < 1 && std::fabs(d.bottom() - u.bottom()) < 1 &&
+                   SkRect::Intersects(d, u.makeOutset(16, 0));
+    if (SkRect::Intersects(d, u.makeOutset(2, 2)) || (sameRow && area(j) <= 1.8f * (area(u) + area(d)))) {
+      u = j;
       fDirty.erase(fDirty.begin() + i);
       i = 0;
     } else {
       ++i;
     }
   }
+  glass(u);
   fDirty.push_back(u);
   if (fDirty.size() > 24) {
     SkRect b = fDirty[0];
     for (auto& d : fDirty) b.join(d);
+    glass(b);  // the bounding box may now cut through a glass
     fDirty = {b};
   }
   fHost.requestFrame();
@@ -240,6 +265,7 @@ void Window::forget(View* v) {
   fAnim.erase(std::remove(fAnim.begin(), fAnim.end(), v), fAnim.end());
   fWakes.erase(std::remove_if(fWakes.begin(), fWakes.end(), [v](const Wake& w) { return w.v == v; }), fWakes.end());
   fToasts.erase(std::remove(fToasts.begin(), fToasts.end(), v), fToasts.end());
+  if (fMat) fMat->forget(v);
 }
 
 bool Window::needsFrame(double now) const {
@@ -415,7 +441,9 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
       c->scale(k, k);
       c->clipRect(r);
       c->drawColor(fTheme.bg, SkBlendMode::kSrc);
+      if (fMat) fMat->meters.beginRect();
       if (fRoot) paintTree(fRoot.get(), c, x, r);
+      if (fMat) fMat->meters.flush(c, fTheme);  // every meter of this area in one draw, over the tree, under the layers
       for (auto& l : fLayers) {
         if (l.modal) {  // dim what is under a dialog
           c->save();

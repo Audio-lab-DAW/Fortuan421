@@ -107,6 +107,7 @@ class ValueView : public View {
   float fine = 0.1f;                                   // Shift = fine drag
   std::function<void(float)> onChange;
   std::function<std::string(float)> format;            // "−6.0 dB"; unit after the last space is drawn amber
+  std::function<void()> onLook;                        // the value's look changed (a dial screen relights its walls)
   bool canFocus() const override { return true; }
   bool key(const KeyEvent& e) override;
   virtual void valueChanged() {}
@@ -122,6 +123,8 @@ class Dial : public ValueView {
  public:
   explicit Dial(std::string name, float size = 34);
   bool bipolar = false;
+  SkColor color = 0;  // value arc colour (0 = the theme's accent); a dial screen lights its walls with it
+  float size() const { return fSize; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;

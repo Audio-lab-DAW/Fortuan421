@@ -25,6 +25,7 @@ typedef struct YGNode* YGNodeRef;
 namespace fn::ui {
 
 class Window;
+struct Materials;
 
 struct Ctx {
   const Theme& th;
@@ -192,6 +193,9 @@ class Window {
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
 
+  // ---- shared materials of this window (light engine, meter pass, glass), stage 5 (materials.h)
+  Materials& materials();
+
   // ---- used by View
   void invalidateWin(const SkRect& r);
   void invalidateAll();
@@ -240,6 +244,7 @@ class Window {
   bool fNeedBlit = true;
   std::vector<Shortcut> fShortcuts;
   DrawStats fStats;
+  std::unique_ptr<Materials> fMat;
 };
 
 }  // namespace fn::ui
