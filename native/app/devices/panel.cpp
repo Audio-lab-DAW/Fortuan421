@@ -531,6 +531,12 @@ void DevicePanel::sync() {
       std::string shown = ch->label;
       for (auto& [ov, ol] : ch->opts)
         if (ov == v) shown = ch->label + ": " + ol;
+      if (shown.size() > 30) {  // keep the button short; the whole text is in its tooltip
+        b->tip = shown;
+        size_t cut = 28;
+        while (cut > 0 && (shown[cut] & 0xC0) == 0x80) --cut;  // not inside a UTF-8 character
+        shown = shown.substr(0, cut) + "\xE2\x80\xA6";
+      }
       b->setText(shown);
     }
   }

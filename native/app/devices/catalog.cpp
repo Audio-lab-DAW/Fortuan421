@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cctype>
 #include <set>
 
 #include "core/ui/resources.h"
@@ -220,6 +221,10 @@ static DeviceDef readDef(const Json& j, bool inst) {
       c.k = x.get("k");
       c.label = x.get("l", c.k);
       c.check = x.find("chk") && x.find("chk")->boolean();
+      if (c.label.size() > 22 || c.label.empty()) {  // a long description as the name: show the key instead
+        c.label = c.k;
+        if (!c.label.empty()) c.label[0] = (char)std::toupper((unsigned char)c.label[0]);
+      }
       if (auto* o = x.find("o"))
         for (auto& v : o->a)
           if (v.a.size() >= 2) c.opts.push_back({v.a[0].str(), v.a[1].str()});
