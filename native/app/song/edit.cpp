@@ -113,6 +113,7 @@ std::string rid() { return fm::edits::newId(); }
 }  // namespace
 
 fm::Tx Song::tx(const char* label, bool live) {
+  if (fAmend) { fAmend = false; return fStore.amend(); }  // amendNext(): one undo step over several edits (stems as tracks)
   if (live && fLive) return fStore.amend();
   return fStore.begin(label);
 }
