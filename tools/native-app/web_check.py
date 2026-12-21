@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+# task NUI stage 3: checks the browser (WASM) build of Fortuan Native in headless Chrome with WebGL 2 (SwiftShader).
+#   python3 tools/native-app/web_check.py <web build dir> <out dir> [--chrome /usr/bin/google-chrome]
+# Serves the folder, opens it, lets it animate, types text, pauses (Ctrl+P) and checks that no more frames are drawn,
+# writes web-frame.png and web-summary.json. Needs: pip install playwright (Chrome itself is used, no download).
+import argparse
+import functools
+import http.server
+import json
+import os
+import sys
+import threading
+import time
+
+from playwright.sync_api import sync_playwright
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('web')
+    ap.add_argument('out')
+    ap.add_argument('--chrome', default=os.environ.get('AL_CHROME', '/usr/bin/google-chrome'))
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=a.web))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = 'http://127.0.0.1:%d/index.html' % srv.server_address[1]
+
+    fails = []
+
+    def check(ok, what):
+        print(('ok   ' if ok else 'FAIL ') + what)
+        if not ok:
+            fails.append(what)
+
+    logs = []
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path=a.chrome, headless=True,
+                              args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+        pg = b.new_page(viewport={'width': 1280, 'height': 800}, device_scale_factor=2)
+        pg.on('console', lambda m: logs.append(m.text))
+        pg.goto(url)
+        pg.wait_for_function('typeof Module !== "undefined" && Module.calledRun === true', timeout=60000)
+        stats = lambda: json.loads(pg.evaluate('UTF8ToString(Module._fn_web_stats())'))
+        time.sleep(3)
+        s1 = stats()
+        check(s1.get('frames', 0) > 20, 'the page draws frames with WebGL 2 (%s)' % s1)
+        pg.mouse.move(400, 300)
+        pg.mouse.down()
+        pg.mouse.up()
+        pg.keyboard.type('Fortuan 4:2:1')
+        time.sleep(0.3)
+        s2 = stats()
+        check(s2.get('typed', 0) == len('Fortuan 4:2:1'), 'typed text reaches the core')
+        pg.mouse.wheel(0, 120)
+        pg.screenshot(path=os.path.join(a.out, 'web-frame.png'))
+        pg.keyboard.press('Control+KeyP')
+        time.sleep(1.0)
+        s3 = stats()
+        time.sleep(1.0)
+        s4 = stats()
+        check(not s4.get('animating', True) and not s4.get('looping', True) and s4['frames'] == s3['frames'],
+              'paused: the frame loop stops, no frames drawn (%d -> %d)' % (s3['frames'], s4['frames']))
+        pg.mouse.move(500, 350)
+        time.sleep(0.3)
+        s5 = stats()
+        check(s5['frames'] > s4['frames'], 'input wakes the frame loop')
+        b.close()
+    srv.shutdown()
+    summary = {'fails': len(fails), 'running': s1, 'paused': s4, 'console': logs[-10:]}
+    with open(os.path.join(a.out, 'web-summary.json'), 'w') as f:
+        json.dump(summary, f, indent=1)
+    print(json.dumps({'fails': len(fails), 'fps': s1.get('fps'), 'ui_ms': s1.get('ui_ms')}))
+    return 1 if fails else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

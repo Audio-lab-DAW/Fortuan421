@@ -13,7 +13,7 @@ if(WIN32)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")   # skia-pack's .lib files are built with /MT (libcmt)
 endif()
 project(fortuan_native VERSION 0.1.0 LANGUAGES C CXX)
-if(APPLE)
+if(APPLE AND NOT EMSCRIPTEN)
   enable_language(OBJCXX)
 endif()
 set(CMAKE_CXX_STANDARD 20)
@@ -40,9 +40,25 @@ add_executable(fortuan_native_headless platform/headless/main_headless.cpp)
 target_link_libraries(fortuan_native_headless PRIVATE fn_core)
 enable_testing()
 add_test(NAME headless COMMAND fortuan_native_headless --out ${CMAKE_BINARY_DIR}/headless-out --frames 120)
+if(EMSCRIPTEN)
+  set_tests_properties(headless PROPERTIES DISABLED TRUE)  # run it with node (web_preview.sh check)
+endif()
 
 # ---- the window app ------------------------------------------------------------------------------------------
-if(APPLE)
+if(EMSCRIPTEN)
+  # the browser preview: index.html + .js + .wasm + .data (bundled fonts), served by tools/native-app/dev.sh web
+  set(FN_FONT_DIR "" CACHE PATH "Fonts to bundle into the browser build (tools/native-app/fetch_fonts.sh)")
+  add_executable(fortuan_native platform/web/main_web.cpp)
+  set_target_properties(fortuan_native PROPERTIES OUTPUT_NAME "index" SUFFIX ".html")
+  target_link_libraries(fortuan_native PRIVATE fn_core)
+  target_link_options(fortuan_native PRIVATE
+    "--shell-file=${CMAKE_CURRENT_SOURCE_DIR}/platform/web/shell.html"
+    "--preload-file=${FN_FONT_DIR}@/fonts"
+    "-sEXPORTED_RUNTIME_METHODS=ccall,UTF8ToString"
+    "-sEXPORTED_FUNCTIONS=_main,_fn_web_paste,_fn_web_drop,_fn_web_opened,_fn_web_resized,_fn_web_stats")
+  # headless in Node: the same checks as on Linux, run on the WASM build (real files through NODERAWFS)
+  target_link_options(fortuan_native_headless PRIVATE "-sNODERAWFS=1" "-sENVIRONMENT=node")
+elseif(APPLE)
   add_executable(fortuan_native MACOSX_BUNDLE platform/mac/main_mac.mm platform/gpu_selftest.cpp)
   set_source_files_properties(platform/mac/main_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
   set_target_properties(fortuan_native PROPERTIES

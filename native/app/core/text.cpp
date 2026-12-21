@@ -13,7 +13,7 @@ using namespace skia::textlayout;
 
 static const char* kSans[] = {"Inter", "SF Pro Text", ".AppleSystemUIFont", "Helvetica Neue", "Segoe UI", "Noto Sans",
                               "DejaVu Sans", "Arial", "sans-serif"};
-static const char* kMono[] = {"SF Mono", "Menlo", "Consolas", "DejaVu Sans Mono", "Noto Sans Mono", "monospace"};
+static const char* kMono[] = {"JetBrains Mono", "SF Mono", "Menlo", "Consolas", "DejaVu Sans Mono", "Noto Sans Mono", "monospace"};
 
 static sk_sp<SkTypeface> firstOf(SkFontMgr* mgr, const char* const* names, size_t n, SkFontStyle style) {
   for (size_t i = 0; i < n; ++i) {

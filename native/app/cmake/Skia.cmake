@@ -20,7 +20,14 @@ add_library(fn_skia INTERFACE)
 target_include_directories(fn_skia SYSTEM INTERFACE "${SKIA_DIR}")
 target_compile_definitions(fn_skia INTERFACE SK_GANESH SK_SHAPER_HARFBUZZ_AVAILABLE
   SK_SHAPER_UNICODE_AVAILABLE SK_SHAPER_PRIMITIVE_AVAILABLE SK_UNICODE_AVAILABLE)
-if(APPLE)
+if(EMSCRIPTEN)
+  # skia-pack's WASM build: WebGL 2, wasm longjmp, no exceptions; fonts come bundled (no system font manager)
+  target_compile_definitions(fn_skia INTERFACE SK_GL SK_SUPPORT_GPU=1)
+  target_compile_options(fn_skia INTERFACE -sSUPPORT_LONGJMP=wasm $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>)
+  target_link_libraries(fn_skia INTERFACE ${_skia_libs})
+  target_link_options(fn_skia INTERFACE -sSUPPORT_LONGJMP=wasm -sUSE_WEBGL2=1 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
+    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB -sSTACK_SIZE=1MB)
+elseif(APPLE)
   target_compile_definitions(fn_skia INTERFACE SK_METAL SK_GL)
   target_link_libraries(fn_skia INTERFACE ${_skia_libs} "-framework CoreFoundation" "-framework CoreGraphics"
     "-framework CoreText" "-framework CoreServices" "-framework Metal" "-framework OpenGL" "-framework AppKit")

@@ -33,12 +33,29 @@ What exists after stage 3 (task NUI3) and how the later stages plug into it. Pla
 In the app: Cmd/Ctrl+Shift+H HUD, Cmd/Ctrl+P pause (idle = no frames), Cmd/Ctrl+= / - shapes +/- 1,000, Cmd/Ctrl+Shift+F
 full screen (F11 on Windows), type for text, drop files, scroll to pan, pinch to zoom.
 
+## Working without a full native build
+
+Three ways to see a change quickly, all in `tools/native-app/dev.sh` (downloads go to `~/.cache/fortuan-native`):
+
+- `tools/native-app/dev.sh`: the native app. Builds incrementally (Ninja), starts it, and on every save under
+  `native/app/` rebuilds and restarts it (a failed build keeps the running app). On the Mac mini this is the main loop;
+  a Remote Control session can run it too. Needs Xcode command line tools and `brew install cmake ninja` (fswatch optional).
+- `tools/native-app/dev.sh web`: the same C++ code built with Emscripten 4.0.10 to WebAssembly, Skia on WebGL 2, served on
+  http://localhost:8766/. After each save it rebuilds and the open page reloads by itself. Fonts (Inter, JetBrains Mono)
+  are bundled, since a page has no system fonts. Audio is not in the browser build yet.
+- `tools/native-app/dev.sh preview`: no compiler at all. Downloads CI's browser build (`Fortuan-Native-web.zip` from
+  `fortuan-native-preview`) and serves it on the same port.
+
+Add `--once` to build once without watching. The browser build runs the same core code as the app, so what it shows is
+what the app shows (frame rate differs: the browser draws through WebGL, the app through Metal / Direct3D).
+CI job `web` builds it, runs the headless checks in Node and `tools/native-app/web_check.py` in Chrome.
+
 ## CI and the preview download
 
 `.github/workflows/native-ui.yml`, separate from the Electron app's builds (native/app/ is excluded from native-app.yml,
 native-ci.yml and tools/native-lab/shell_changed.js). Linux: headless checks. Windows: headless + Direct3D (WARP) + window.
 Mac (hosted macos-15, or the Mac mini when started by hand with machine: own): both slices, headless, Metal, window.
-On main it replaces the pre-release `fortuan-native-preview` (Mac universal zip, Windows zip); its tag never matches
+On main it replaces the pre-release `fortuan-native-preview` (Mac universal zip, Windows zip, browser zip); its tag never matches
 `native-app-<run>`, so the Electron app's updater ignores it.
 
 ## Not in stage 3
