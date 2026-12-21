@@ -25,6 +25,11 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
 - `controllers.*`: AppCore's owner of the hub; commands `ctl.learn` (Cmd/Ctrl+L), `ctl.stopAll`, `ctl.mappings`,
   `view.push`, `midi.pressure`; the Controllers window.
 
+- **MIDI clock and time code** (task NGP8): F8 / FA / FB / FC, F2 song position, F1 quarter frames and the time code
+  full frame SysEx go to `MidiSystem::onSync`, never to `onMessage` (controllers and MIDI learn do not see them); Core
+  MIDI and WinMM now keep them instead of dropping real-time bytes, and F1 / F2 keep their data bytes. `send()` may be
+  called from the clock sender thread: both backends lock their output table.
+
 ## Not done yet
 - Song wiring (`ctl::Model` over stage 6's song + engine live notes) lands with the arrangement screen.
 - Chord Match on the Push, drum step lane, browser pad picture, MCU / HUI / Launchpad / APC profiles, Linux ALSA MIDI.

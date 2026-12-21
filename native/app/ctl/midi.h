@@ -32,7 +32,20 @@ class MidiSystem {
   // UI thread: one complete message from an open input (SysEx whole, running status already expanded)
   std::function<void(const std::string& inId, const uint8_t* bytes, size_t n)> onMessage;
   std::function<void()> onPortsChanged;  // UI thread: a device was plugged in or out
+  // UI thread (task NGP8): MIDI clock and time code from an open input, kept away from onMessage (controllers and MIDI
+  // learn never see them): F8 clock, FA start, FB continue, FC stop (one byte each), F2 song position (3), F1 time code
+  // quarter frame (2) and the time code full frame SysEx (F0 7F xx 01 01 hh mm ss ff F7).
+  std::function<void(const std::string& inId, const uint8_t* bytes, size_t n)> onSync;
 };
+
+// The messages that go to onSync instead of onMessage.
+inline bool isSyncMessage(const uint8_t* b, size_t n) {
+  if (!n) return false;
+  if (b[0] == 0xF8 || b[0] == 0xFA || b[0] == 0xFB || b[0] == 0xFC || b[0] == 0xF1 || b[0] == 0xF2) return true;
+  return n == 10 && b[0] == 0xF0 && b[1] == 0x7F && b[3] == 0x01 && b[4] == 0x01;
+}
+// send() may be called from another thread than the UI thread (the clock sender): the platform backends lock their
+// port tables for that.
 
 // Core MIDI / WinMM when the program was built for that platform; nullptr elsewhere (Linux: no MIDI yet).
 std::unique_ptr<MidiSystem> makePlatformMidi();
@@ -48,7 +61,7 @@ class VirtualMidi : public MidiSystem {
 
   void plug(MidiPort in, MidiPort out);   // a device with one input and one output (out.id may be empty)
   void unplug(const std::string& name);
-  void inject(const std::string& inId, std::vector<uint8_t> msg);  // as if it came from the device
+  void inject(const std::string& inId, std::vector<uint8_t> msg);  // as if it came from the device (sync goes to onSync)
   bool isOpen(const std::string& id) const;
   struct Sent { std::string port; std::vector<uint8_t> b; };
   std::vector<Sent> sent;  // everything sent, in order (tests clear it)

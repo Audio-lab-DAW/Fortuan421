@@ -98,6 +98,7 @@ class WinMidi : public MidiSystem {
     const int idx = indexOf(id);
     if (idx < 0) return false;
     if (!input) {
+      std::lock_guard<std::mutex> g(fOutM);  // the clock sender thread sends too
       if (fOut.count(id)) return true;
       HMIDIOUT h = nullptr;
       if (midiOutOpen(&h, (UINT)idx, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) return false;
@@ -121,10 +122,12 @@ class WinMidi : public MidiSystem {
   void close(const std::string& id) override {
     auto i = fIn.find(id);
     if (i != fIn.end()) { stopIn(*i->second); fIn.erase(i); }
+    std::lock_guard<std::mutex> g(fOutM);
     auto o = fOut.find(id);
     if (o != fOut.end()) { midiOutClose(o->second); fOut.erase(o); }
   }
   bool send(const std::string& outId, const uint8_t* b, size_t n) override {
+    std::lock_guard<std::mutex> g(fOutM);
     auto it = fOut.find(outId);
     if (it == fOut.end() || !n) return false;
     if (b[0] != 0xF0) {
@@ -173,18 +176,25 @@ class WinMidi : public MidiSystem {
       std::lock_guard<std::mutex> g(fQm);
       q.swap(fQ);
     }
-    for (auto& [id, b] : q)
-      if (onMessage && fIn.count(id)) onMessage(id, b.data(), b.size());
+    for (auto& [id, b] : q) {
+      if (!fIn.count(id)) continue;
+      if (isSyncMessage(b.data(), b.size())) {
+        if (onSync) onSync(id, b.data(), b.size());
+      } else if (onMessage) {
+        onMessage(id, b.data(), b.size());
+      }
+    }
   }
   static void CALLBACK inProc(HMIDIIN h, UINT msg, DWORD_PTR inst, DWORD_PTR p1, DWORD_PTR) {
     auto* c = (InCtx*)inst;
     if (msg == MIM_DATA) {
       const uint8_t s = p1 & 0xFF;
-      if (s >= 0xF8) return;
-      const uint8_t hi = s & 0xF0;
-      const size_t n = (hi == 0xC0 || hi == 0xD0) ? 2 : 3;
-      c->sys->queue(c->id, {s, uint8_t((p1 >> 8) & 0x7F), uint8_t((p1 >> 16) & 0x7F)});
-      if (n == 2) {}  // the hub reads only the bytes a message has
+      if (s >= 0xF8) {  // real time: only clock / start / continue / stop are used (onSync)
+        if (s == 0xF8 || s == 0xFA || s == 0xFB || s == 0xFC) c->sys->queue(c->id, {s});
+        return;
+      }
+      if (s == 0xF1 || s == 0xF3) { c->sys->queue(c->id, {s, uint8_t((p1 >> 8) & 0x7F)}); return; }
+      c->sys->queue(c->id, {s, uint8_t((p1 >> 8) & 0x7F), uint8_t((p1 >> 16) & 0x7F)});  // the hub reads only the bytes a message has
     } else if (msg == MIM_LONGDATA) {
       auto* hd = (MIDIHDR*)p1;
       if (hd->dwBytesRecorded) c->sys->queue(c->id, std::vector<uint8_t>(hd->lpData, hd->lpData + hd->dwBytesRecorded));
@@ -210,6 +220,7 @@ class WinMidi : public MidiSystem {
   HDEVNOTIFY fNotify = nullptr;
   std::map<std::string, std::unique_ptr<InCtx>> fIn;
   std::map<std::string, HMIDIOUT> fOut;
+  std::mutex fOutM;
   std::mutex fQm;
   std::vector<std::pair<std::string, std::vector<uint8_t>>> fQ;
 };
