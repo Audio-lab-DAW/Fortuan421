@@ -110,6 +110,7 @@ class ThalEngine : public Engine {
     for (size_t i = 0; i < fIds.size() && 5 * i + 1 < fT.size(); ++i) out.push_back({fIds[i], {fT[5 * i], fT[5 * i + 1]}});
     return true;
   }
+  std::string statusJson() override { return "{" + thal::status() + "}"; }
   void poll() override {
     std::deque<std::function<void()>> ui;
     { std::lock_guard<std::mutex> g(fM); ui.swap(fUi); }

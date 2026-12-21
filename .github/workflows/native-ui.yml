@@ -93,6 +93,10 @@ jobs:
         run: |
           build/fortuan_native_devices_test --out nui-out/devices --ids docs/ids-devices.txt | tee devices.txt
           { echo "### Linux devices"; echo; echo '```'; tail -3 devices.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Benchmark B1 on the test clock (Light, Normal, Heavy; steps shortened)
+        run: |
+          build/fortuan_native_bench_test --out nui-out/bench --size all --scale 0.05 | tee bench.txt
+          { echo "### Linux benchmark B1 (test clock)"; echo; echo '```'; grep -E '^(ok|FAIL|PASS)' bench.txt | tail -12; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Spectrum view and repair devices of audio clips (task NGP spectral)
         run: |
           build/fortuan_native_spectral_test --out nui-out/spectral | tee spectral.txt
@@ -155,6 +159,7 @@ jobs:
         run: |
           mkdir -p pkg/"Fortuan Native"
           cp "build/Release/Fortuan Native.exe" build/Release/icudtl.dat build/Release/*-OFL.txt pkg/"Fortuan Native"/
+          cp -r build/Release/bench pkg/"Fortuan Native"/   # task NBM: the benchmark B1 songs
           (cd pkg && 7z a -bd -tzip ../Fortuan-Native-windows-x64.zip "Fortuan Native" > /dev/null)
           ls -la Fortuan-Native-windows-x64.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

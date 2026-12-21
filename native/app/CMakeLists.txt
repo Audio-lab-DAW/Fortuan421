@@ -96,10 +96,13 @@ add_library(fn_core STATIC
   song/song.cpp song/edit.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
   plugins/plugins.cpp
+  bench/b1.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
 # task NGP spectral: repair devices + spectral editor of audio clips (native/app/spectral/)
 target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edits.cpp spectral/view.cpp spectral/song_model.cpp)
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
+# task NBM: the benchmark B1 songs (bench/b1) are found here when running from the build tree
+target_compile_definitions(fn_core PRIVATE FN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 if(APPLE)
   set(_plat "mac-arm64")
   if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
@@ -157,6 +160,9 @@ if(NOT EMSCRIPTEN)
   # stage 13: plug-ins (scan list, device panel, Remote Controls, editor frame) on a fake engine
   add_executable(fortuan_native_plugins_test tests/plugins_test.cpp)
   target_link_libraries(fortuan_native_plugins_test PRIVATE fn_core)
+  # task NBM: the benchmark B1 run on the test clock (songs from bench/b1)
+  add_executable(fortuan_native_bench_test tests/bench_test.cpp)
+  target_link_libraries(fortuan_native_bench_test PRIVATE fn_core)
   add_executable(fortuan_native_spectral_test tests/spectral_test.cpp)
   target_link_libraries(fortuan_native_spectral_test PRIVATE fn_core)
 endif()
@@ -223,4 +229,17 @@ endif()
 
 if(FN_ENGINE AND TARGET fortuan_native)
   target_link_libraries(fortuan_native PRIVATE fn_engine)
+endif()
+
+# task NBM: the benchmark B1 songs ship with the window app (Mac: Contents/Resources/bench, Windows: bench\ next to the exe)
+if(TARGET fortuan_native AND NOT EMSCRIPTEN)
+  file(GLOB _b1 "${CMAKE_CURRENT_SOURCE_DIR}/bench/b1/*.421")
+  if(APPLE)
+    set(_b1dir "$<TARGET_BUNDLE_CONTENT_DIR:fortuan_native>/Resources/bench")
+  else()
+    set(_b1dir "$<TARGET_FILE_DIR:fortuan_native>/bench")
+  endif()
+  add_custom_command(TARGET fortuan_native POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${_b1dir}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_b1} "${_b1dir}/")
 endif()
