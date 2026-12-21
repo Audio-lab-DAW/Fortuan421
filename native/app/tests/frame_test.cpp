@@ -11,6 +11,7 @@
 
 #include "core/app_core.h"
 #include "frame/frame.h"
+#include "frame/splash.h"
 #include "pf421.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -475,7 +476,23 @@ void testStartup(const std::string& out) {
   {
     Rig r(d, out, true);
     r.settle(0.3);
-    check(r.findAny("New project") != nullptr, "Start-up: the start screen opens on the first frame");
+    // task SPN: the splash shows first (the start-up work runs under it), the start screen follows it
+    check(r.findAny("Splash") != nullptr && r.findAny("New project") == nullptr, "Start-up: the splash shows first");
+    r.shot("splash");
+    check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) == nullptr, "Start-up: the splash is one view (no labels)");
+    r.settle(2.6);
+    check(r.findAny("Splash") == nullptr && r.findAny("New project") != nullptr, "Start-up: the start screen opens after the splash");
+    r.closeAll();
+    r.fr().cmds.run("app.about");
+    r.settle(0.2);
+    check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "About: Ilja's picture with the live title (" + fn::frame::artVersionLine() + ")");
+    r.shot("about-art");
+    r.closeAll();
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the splash picture and title");
+    r.shot("settings-card");
+    r.closeAll();
     r.fr().session.project = lastPath;
     r.fr().session.addRecent(lastPath);
     r.fr().prefs.set("general.startScreen", Json(false));
@@ -493,7 +510,7 @@ void testStartup(const std::string& out) {
   }
   {
     Rig r(d, out, true);
-    r.settle(0.3);
+    r.settle(2.6);  // the splash dives out after 1.4 s + 0.8 s; the project opened under it
     check(r.app->files().size() == 1 && r.app->files()[0] == lastPath && r.layers() == 0, "Start-up: the last project is reopened (session restore)");
     // an unclean end: do not call shutdown
     r.fr().guard.note("simulated");
