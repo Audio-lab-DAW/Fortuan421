@@ -28,6 +28,10 @@ const env2 = {};
     ';function mapCells(L,R,KL,KR,off,spq,n,k1,k2){const cc=null;' + loop + ';return{mn,mx,lo,md,hi,ms,pk,cn}}' +
     ';Object.assign(env,{wrpOnsets,wrpDrum,sbxFeat,sbxChroma,ftsbChroma,kBiquads,kFilter,mapCells})')(env2);
 }
+// stage 3: the warp worker's renders
+const env3 = {};
+// eslint-disable-next-line no-new-func
+new Function('env', ['warpRender', 'wrpBeats', 'wrpPitch', 'wrpOnsets'].map(fnText).join(';') + ';Object.assign(env,{warpRender,wrpBeats,wrpPitch,wrpOnsets})')(env3);
 function wav(file, sr, chs) {
   const n = chs[0].length, c = chs.length, b = Buffer.alloc(44 + n * c * 4);
   b.write('RIFF', 0); b.writeUInt32LE(36 + n * c * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(3, 20); b.writeUInt16LE(c, 22);
@@ -108,6 +112,34 @@ const same = (a, b) => { if (!a || !b || a.length !== b.length) return 'length '
     for (const [nm, len] of mr.parts) { const d = same(want[nm], all.subarray(at, at + len)); at += len; parts++; if (d) lines.push('map.' + nm + ': ' + d); }
     bad += lines.length;
     console.log((lines.length ? 'DIFF ' : 'same ') + 'stage 2 · ' + C.name + ' · ' + parts + ' results · ' + ons.length + ' hits, key ' + JSON.stringify(k) + ', words ' + (F && F.br != null ? [F.br, F.pu, F.tn].join('/') : 'none') + ' · engine ' + h.ms + ' + ' + l.ms + ' + ' + mr.ms + ' ms' + (lines.length ? '\n   ' + lines.slice(0, 12).join('\n   ') : ''));
+  }
+  // stage 3: warp renders in every mode and setting, on drums (hits), a chord (tones) and noise+sweep
+  const W3 = [
+    { name: 'stereo drums+sweep 44.1k', sr: 44100, n: 44100 * 6 + 5, ch: ['drums', 'sweep'] },
+    { name: 'mono chord 48k', sr: 48000, n: 48000 * 5, ch: ['chord'] },
+    { name: 'stereo noise+chord 96k', sr: 96000, n: 96000 * 3 + 1, ch: ['noise', 'chord'] },
+  ];
+  const MODES = [
+    ['smooth', '', null], ['smooth 46 ms', '', { g: 46 }], ['texture', '', { tex: 1, g: 60, f: .25 }], ['tones', '', { ton: 1 }], ['tones 2x', '', { ton: 1, gs: 2 }],
+    ['beats, own hits', 'beats', null], ['beats 1/8 grid', 'beats', { grid: 1 }], ['beats loop off', 'beats', { bl: 'o' }], ['beats back+forth, env 50', 'beats', { bl: 'b', be: 50 }],
+    ['re-pitch', 'pitch', null],
+  ];
+  for (const [ci, C] of W3.entries()) {
+    const chs = C.ch.map((k, j) => signal(k, C.n, C.sr, 1201 + ci * 3 + j)), inF = path.join(tmp, 'w3in' + ci + '.wav'), outF = path.join(tmp, 'w3out' + ci + '.f32'), dur = C.n / C.sr;
+    wav(inF, C.sr, chs);
+    for (const pts of [[{ s: 0, t: 0 }, { s: dur * .4, t: dur * .5 }, { s: dur * .7, t: dur * .72 }, { s: dur, t: dur * 1.25 }], [{ s: 0, t: 0 }, { s: dur, t: dur * .8 }]]) {
+      const lines = []; let ms = 0;
+      for (const [nm, mode, o0] of MODES) {
+        let o = o0 ? Object.assign({}, o0) : null; if (o && o.grid) { delete o.grid; o.ons = []; for (let x = .25; x < dur; x += .25) o.ons.push(x); }
+        const want = mode === 'beats' ? env3.wrpBeats(chs, C.sr, pts, o && o.ons || env3.wrpOnsets(chs[0], chs[1] || chs[0], C.sr), o) : mode === 'pitch' ? env3.wrpPitch(chs, C.sr, pts) : env3.warpRender(chs, C.sr, pts, o);
+        const msg = { kind: 'warp', in: inF, out: outF, mode, pts: pts.map(p => p.s + ',' + p.t).join(',') };
+        if (o) for (const k of Object.keys(o)) msg[k] = k === 'ons' ? o.ons.join(',') : o[k] === 1 && (k === 'ton' || k === 'tex') ? true : o[k];
+        const r = job(msg); ms += r.ms; const raw = fs.readFileSync(outF), all = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)); let at = 0;
+        want.forEach((wc, k) => { const nm2 = r.parts[k] && r.parts[k][0], len = r.parts[k] ? r.parts[k][1] : 0, d = same(wc, all.subarray(at, at + len)); at += len; if (d || nm2 !== 'O' + k) lines.push(nm + ' ch' + k + ': ' + (d || 'part ' + nm2)); });
+      }
+      bad += lines.length;
+      console.log((lines.length ? 'DIFF ' : 'same ') + 'stage 3 · ' + C.name + ' · ' + (pts.length - 1) + ' segments · ' + MODES.length + ' modes · engine ' + ms.toFixed(1) + ' ms' + (lines.length ? '\n   ' + lines.slice(0, 12).join('\n   ') : ''));
+    }
   }
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(bad ? 'ajob same check: ' + bad + ' parts differ' : 'ajob same check: every part identical');
