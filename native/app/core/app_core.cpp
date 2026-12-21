@@ -47,8 +47,10 @@ class SongHistory : public frame::HistoryModel {
 };
 }  // namespace
 
-AppCore::AppCore(Host& host, int shapes, bool startup, bool testScreens) : fHost(host), fText(host.fontMgr()), fUi(host, fText), fStartup(startup) {
-  if (!startup || testScreens) fG = ui::buildGallery(fUi, shapes);  // test builds only, never in the app
+ui::Gallery (*AppCore::testScreens)(ui::Window&, int) = nullptr;
+
+AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host.fontMgr()), fUi(host, fText), fStartup(startup) {
+  if (testScreens) fG = testScreens(fUi, shapes);  // test programs only: the app is built without the gallery
   // the window's root holds the screens: the widget gallery and (stage 6) the arrangement, one shown at a time
   auto root = std::make_unique<ui::View>();
   if (fG.root) {
@@ -87,7 +89,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup, bool testScreens) : fHost
   };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
-  if (fG.themeBtn) fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
+  if (fG.themeBtn) fG.themeBtn->onClick = [this] { fFrame->cmds.run("view.themePick"); };
   frame::FrameInfo fi;
   fi.version = FN_APP_VERSION;
   fi.product = FN_DAW_VERSION;  // task SPN: the version the splash, About and Settings card show
