@@ -9391,7 +9391,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.783',BUILD='21 December 2026';
+const VERSION='1.784',BUILD='21 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -43008,7 +43008,7 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pL4{grid-column:1/-1;display:grid;grid-template-columns:2fr 2fr 2fr 1.35fr;gap:0 6px}
 .p1pH{display:flex;align-items:center;gap:6px;font:var(--fw5) var(--fs1) var(--ffu);color:var(--mut,#8d93a3)}.p1pH b{color:#e8ebf2;font-weight:var(--fw6)}.p1pH button{margin-left:auto}
 .p1pR{display:grid;grid-template-columns:58px minmax(0,1fr);gap:6px;align-items:center;font:var(--fw5) var(--fs1) var(--ffu);color:var(--mut,#8d93a3)}
-.p1pR .seg{min-width:0;flex-wrap:nowrap}.p1pR .seg button,.p1pTabs button{flex:1 1 0;min-width:0;padding:0 3px;min-height:22px;height:22px;font:var(--fw6) var(--fs1) var(--ffu)}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}
+.p1pR .seg{min-width:0;flex-wrap:nowrap}.p1pR .seg button,.p1pTabs button{flex:1 1 0;min-width:0;padding:0 3px;min-height:22px;height:22px;font:var(--fw6) var(--fs1) var(--ffu)}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}.p1pTabs button{white-space:nowrap;overflow:hidden;text-overflow:clip;flex:1 1 auto!important;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p1pTabs button[data-v="cm"]{flex-grow:1.6!important;letter-spacing:-.01em}.p1pTabs button>.p1pPw{flex:none}
 .p1pR select{min-width:0;height:24px}.p1pR .p1pRg{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:6px;align-items:center}.p1pR output{font-variant-numeric:tabular-nums;color:#e8ebf2;text-align:right}
 .p1pKb{position:relative;display:flex;gap:2px;height:52px}.p1pKb>div{box-sizing:border-box;min-width:0;padding:0 0 3px;display:flex;align-items:flex-end;justify-content:center;font:var(--fw6) 10px/1 var(--ffu);border:1px solid #000;cursor:pointer;user-select:none}
 .p1pKb .wk{flex:1 1 0;height:100%;background:#c6cad3;color:#23252c;border-radius:0 0 4px 4px}.p1pKb .bk{position:absolute;top:0;width:10.5%;height:31px;background:#16171b;color:#9aa0ae;border-radius:0 0 3px 3px;z-index:1;font-size:8.5px}
@@ -45338,18 +45338,19 @@ setTimeout(()=>{try{if(!cmbEn())return;{const st=document.createElement('style')
  }catch(e){console.error('Fortuan chord sets',e)}},0);
 /* ---- task CMR (Ilja, 21 Dec 2026: "the [row] that has the track selected ... it's flickering a lot. It should be glowing dim, and it
    should be glowing in a wave"): the lower button row's selected-track glow (the Push mapping's 'Smooth pulse', task P1M) was sent as
-   exact-RGB messages about 33 times a second, from 10 % to full; on the Push 1 that flickers and is far too bright. Now the Push makes the
-   wave itself: the track's colour one shade under full, on the Push's own pulse channel (the speed follows the mapping's wave speed),
-   sent once; no timer, no stream of messages. The old exact-RGB wave stays behind UI.p1m.rgbwave=true. ---- */
+   exact-RGB messages about 33 times a second, from 10 % to full; on the Push 1 that flickers and is far too bright. Now it steps through
+   the Push's own palette shades of the track's colour (off, dim, medium), changing only when the step changes. The old exact-RGB wave
+   stays behind UI.p1m.rgbwave=true. ---- */
 const CMR={sent:new Map()};
 {const _l=p1mLights;p1mLights=function(d){const U=UI.p1m=UI.p1m&&typeof UI.p1m==='object'?UI.p1m:{};if(U.rgbwave||U.nosmooth||!d||!d.p1)return _l.apply(this,arguments);
   const sm=new Map();try{for(const c of Object.values(P1M.by.id)){if(c.k!=='b'||c.led!=='rgb'||c.grp!=='lo')continue;const e=P1M.get(c.id),o=e&&e.on;if(o&&o.an==='smooth')sm.set(c.num,o.ws)}}catch(e){}
   U.nosmooth=true;let r;try{r=_l.apply(this,arguments)}finally{delete U.nosmooth}
   try{if(!sm.size)return r;const keep=[];for(const w of P1M.wv||[]){if(!sm.has(w.num)||!w.lv||!w.lv.length){keep.push(w);continue}
-      const v=w.lv[0],ws=sm.get(w.num),ch=[10,10,9,8,7,10][ws==null?1:ws]||10,key=v+':'+ch;P1M.sent[w.num]=key;
-      if(CMR.sent.get(w.num)!==key){CMR.sent.set(w.num,key);p1Raw(d,[0xB0,w.num,v]);p1Raw(d,[0xB0|ch,w.num,v])}}
-    for(const n of sm.keys())if(!keep.some(w=>w.num===n)&&!(P1M.wv||[]).some(w=>w.num===n))CMR.sent.delete(n);
-    P1M.wv=keep;if(!keep.length&&P1M.iv){clearInterval(P1M.iv);P1M.iv=0}}catch(e){console.error('Fortuan Push row glow',e)}return r}}
+      /* Ilja, 21 Dec 01:59: "the selected track should be glowing on and off": the Push 1 animates its own pulse only with MIDI clock,
+         which Fortuan does not send, so the glow is stepped here: off, dim, medium and back, through the mapping's one wave timer
+         (P1M.tick: a palette value only when the step changes, a few messages a second, no exact-RGB stream) */
+      const v=w.lv[0],lv=v>=4?[0,v+1,v]:[0,1,2];keep.push({num:w.num,lv,ws:sm.get(w.num)})}
+    P1M.wv=keep}catch(e){console.error('Fortuan Push row glow',e)}return r}}
 {const pf=CTL.profs.find(p=>p.id==='push1');if(pf){const _a=pf.attach;pf.attach=function(){CMR.sent.clear();return _a.apply(this,arguments)}}}
 /* ===== end of task CMB ===== */
 /* ===== end of task PMX ===== */
