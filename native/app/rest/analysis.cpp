@@ -151,9 +151,9 @@ std::vector<Moment> loudestMoments(const ai::Audio& a, int n, double minGap) {
   std::sort(all.begin(), all.end(), [](const Moment& x, const Moment& y) { return x.peakDb > y.peakDb; });
   std::vector<Moment> out;
   for (auto& m : all) {
-    bool near = false;
-    for (auto& o : out) near = near || std::fabs(o.t - m.t) < minGap;
-    if (!near) out.push_back(m);
+    bool tooClose = false;
+    for (auto& o : out) tooClose = tooClose || std::fabs(o.t - m.t) < minGap;
+    if (!tooClose) out.push_back(m);
     if ((int)out.size() >= n) break;
   }
   return out;
