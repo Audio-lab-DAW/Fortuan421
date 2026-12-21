@@ -31,6 +31,7 @@ JS = r"""(()=>{
   const pre=[];const P=(typeof FXPRE!=='undefined'&&FXPRE[k])||{};
   for(const [pk,pv] of Object.entries(P)){if(Array.isArray(pv))pre.push({id:pk,name:String(pv[0]),v:plain(pv[1])||{}})}
   const g=grp(typeof FBG!=='undefined'?FBG:[],k);const R=PR[k];
+  if(k==='eq'&&typeof EQPRE!=='undefined')for(const [pk,pv] of Object.entries(EQPRE)){try{pre.push({id:pk,name:String(pv[0]),v:{},bands:pv[1]().map(b=>[String(b[0]),+b[1],+b[2],+b[3]])})}catch(e){}}
   if(R&&Array.isArray(R.pre))for(const q of R.pre)if(q&&q.name)pre.push({id:String(q.id||q.name),name:String(q.name),v:plain(q.values)||{}});
   fx.push({type:k,kind:'fx',name:String(d.name||k),group:g[0],color:g[1],desc:String((typeof FXDESC!=='undefined'&&FXDESC[k])||d.desc||''),
    p:ps,tabs:tabsOf(R)||tabsOf(d),sec:secOf(R),sel:selOf((R&&R.sel)||(typeof FXSEL!=='undefined'&&FXSEL[k])),presets:pre,viz:!!d.viz,midi:g[0]==='MIDI'||!!d.midi})}

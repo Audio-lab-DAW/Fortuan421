@@ -28,8 +28,12 @@ class PictureView : public ui::View {
  public:
   PictureView(const DeviceDef& d, DeviceState& s, float w, float h);
   std::function<void(const std::string& key)> onTouch;
+  // Pro EQ: drag a band's dot (frequency, gain), wheel = its width, double-click empty space adds a bell, Alt-click removes
+  int selBand = -1;
+  std::function<void(int band, bool rebuild)> onBand;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override { invalidate(); }
   std::string describe() const override { return "picture " + fD.type; }
   TouchPair pair() const { return fPair; }
@@ -69,6 +73,7 @@ class DevicePanel : public ui::View {
   void applyPreset(int i);
   void selectTab(int i);
   int tab() const { return fTab; }
+  int band() const { return fBand; }
   int tabCount() const { return (int)fPages.size(); }
   void setFolded(bool f);
   bool folded() const { return fFolded; }
@@ -93,6 +98,14 @@ class DevicePanel : public ui::View {
   std::vector<ui::Button*> fTabBtns;
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
+  void buildEq(View* side);
+  void eqBands();  // the band chips + the selected band's controls again
+  void selectBand(int i);
+  void eqLater();
+  void wake(double now) override;
+  bool fEqDirty = false;
+  View* fEqBox = nullptr;
+  int fBand = 0;
   int fTab = 0;
   bool fFolded = false, fSyncing = false;
 };

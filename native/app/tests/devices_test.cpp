@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
       SkRect box = p->winRect();
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
-      check(std::fabs(pic.width() - 196) < 0.5f && std::fabs(pic.height() - 150) < 0.5f, tag + ": picture keeps its size");
+      check(std::fabs(pic.width() - (d.type == "eq" ? 300 : 196)) < 0.5f && std::fabs(pic.height() - 150) < 0.5f, tag + ": picture keeps its size");
       check(pic.left() < box.left() + 20, tag + ": picture on the left");
       bool ok = true;
       for (int t = 0; t < p->tabCount(); ++t) {
@@ -253,6 +253,49 @@ int main(int argc, char** argv) {
     }
     p->setValue("ratio", 8);
     check(std::fabs(p->state().get(*d, "ratio") - 8) < 1e-9, "comp: setValue from outside");
+  }
+
+  // ---- Pro EQ band editor
+  {
+    Rig r(1200, 260);
+    DeviceHost host;
+    int bandsChanged = 0;
+    host.changed = [&](const DeviceState&, const std::string& k) { if (k == "bands" || k == "preset") ++bandsChanged; };
+    const DeviceDef* d = cat.fx("eq");
+    auto* p = r.root->add<DevicePanel>(*d, DeviceState::fresh(*d, "e1"), &host);
+    r.settle();
+    check(p->state().bands.size() == 7, "eq: the page's seven starting bands");
+    int vocal = -1;
+    for (int i = 0; i < (int)d->presets.size(); ++i) if (d->presets[i].id == "vocal") vocal = i;
+    check(vocal >= 0, "eq: presets with bands (" + std::to_string(d->presets.size()) + ")");
+    if (vocal >= 0) {
+      p->applyPreset(vocal);
+      r.settle();
+      double at = 0;
+      for (auto& b : p->state().bands) at += b.db(3200);
+      check(p->state().bands.size() == 4 && std::fabs(at - 2.5) < 1.0, "eq: Vocal clarity bands, +" + std::to_string(at).substr(0, 4) + " dB at 3.2 kHz");
+    }
+    Band one{"peaking", 1000, 1, 6, true};
+    check(std::fabs(one.db(1000) - 6) < 0.05 && std::fabs(one.db(100)) < 0.3, "eq: bell maths (6 dB at its frequency, flat far away)");
+    Band hp{"highpass", 100, 0.707, 0, true};
+    check(hp.db(25) < -30 && std::fabs(hp.db(2000)) < 0.2, "eq: low cut maths");
+    SkRect pic = p->picture()->winRect();
+    SkRect in = eqmap::inner(SkRect::MakeWH(pic.width(), pic.height()));
+    const Band b1 = p->state().bands[1];
+    SkPoint dot{pic.left() + eqmap::x(in, b1.f), pic.top() + eqmap::y(in, b1.g)};
+    r.drag(dot, {dot.x() + 40, dot.y() - 20});
+    check(p->state().bands[1].f > b1.f * 1.5 && p->state().bands[1].g > b1.g + 2 && p->band() == 1, "eq: dragging a band's dot moves it");
+    size_t n = p->state().bands.size();
+    r.click({pic.left() + pic.width() * 0.5f, pic.top() + pic.height() * 0.8f}, 2);
+    r.settle();
+    check(p->state().bands.size() == n + 1 && p->band() == (int)n, "eq: double-click adds a band");
+    ScrollEvent se;
+    se.x = pic.centerX(); se.y = pic.centerY(); se.dy = -50;
+    double q0 = p->state().bands[n].q;
+    r.win.scroll(se);
+    check(p->state().bands[n].q > q0, "eq: wheel changes the selected band's width");
+    r.png(out + "/eq.png", SkIRect::MakeWH(1200, 260));
+    check(bandsChanged >= 3, "eq: changes reach the host");
   }
 
   // ---- tabs on a complex device (Monolith has page tabs)

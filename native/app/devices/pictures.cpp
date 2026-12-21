@@ -168,9 +168,23 @@ void eq(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
     });
     return;
   }
-  if (t == "eq") {  // Pro EQ: a gentle tilt shaped by the output trim (bands come with the EQ editor)
-    float o = p.n({"out"}, 0.5f);
-    curve(c, b, a.col, 120, [&](float x) { return 0.5f + (o - 0.5f) * 0.6f + 0.08f * std::sin(x * 6.3f); });
+  if (t == "eq") {  // Pro EQ: the sum of its bands, a dot per band in its colour
+    const auto& B = a.s.bands;
+    curve(c, b, a.col, 200, [&](float x) {
+      double hz = eqmap::hz(b, b.left() + x * b.width()), d = 0;
+      for (auto& q : B) d += q.db(hz);
+      return 0.5f + (float)d / 36;
+    }, true, 1.8f);
+    c->drawLine(b.left(), b.centerY(), b.right(), b.centerY(), stroke(withAlpha(a.th.ink, 0.15f), 1));
+    if (!a.small)
+      for (int i = 0; i < (int)B.size(); ++i) {
+        auto& q = B[i];
+        bool cut = q.t == "highpass" || q.t == "lowpass" || q.t == "notch" || q.t == "bandpass";
+        float X = eqmap::x(b, q.f), Y = cut ? b.centerY() : eqmap::y(b, q.g);
+        SkColor bc = eqmap::bandColor(i);
+        c->drawCircle(X, Y, 5.5f, fill(q.on ? bc : withAlpha(bc, 0.25f)));
+        c->drawCircle(X, Y, 5.5f, stroke(withAlpha(SK_ColorBLACK, 0.6f), 1));
+      }
     return;
   }
   curve(c, b, a.col, 160, [&](float x) {
@@ -549,7 +563,21 @@ void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& a) {
   c->drawRRect(rr, stroke(SkColorSetARGB(a.th.light ? 60 : 140, 0, 0, 0), 1));
 }
 
+namespace eqmap {
+SkRect inner(const SkRect& r) { return r.makeInset(10, 10); }
+float x(const SkRect& in, double hz) { return in.left() + in.width() * (float)(std::log(std::clamp(hz, 20.0, 20000.0) / 20) / std::log(1000.0)); }
+double hz(const SkRect& in, float x) { return 20 * std::pow(1000.0, std::clamp((x - in.left()) / in.width(), 0.f, 1.f)); }
+float y(const SkRect& in, double db) { return in.centerY() - in.height() * (float)(std::clamp(db, -18.0, 18.0) / 36); }
+double db(const SkRect& in, float y) { return std::clamp((in.centerY() - y) / in.height() * 36.0, -18.0, 18.0); }
+SkColor bandColor(int i) {
+  static const SkColor c[12] = {0xffff6b6b, 0xffff9a3c, 0xfff5c84c, 0xffc6e05a, 0xff3ecf8e, 0xff2ad4c0,
+                                0xff4cc9f0, 0xff4c8dff, 0xff7b7bff, 0xffb583ff, 0xffe57bff, 0xffff7bb8};
+  return c[((i % 12) + 12) % 12];
+}
+}  // namespace eqmap
+
 TouchPair touchPair(const DeviceDef& d) {
+  if (d.type == "eq") return {};  // the EQ's picture moves bands instead
   auto pick = [&](std::initializer_list<const char*> ks) -> const ParamDef* {
     for (auto* k : ks)
       if (auto* p = d.param(k)) return p;
