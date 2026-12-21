@@ -64,6 +64,11 @@ int setParam(uint64_t gen, int handle, double base, double raw = 0, bool hasRaw 
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain = 0.8f);
 void previewStop();          // every preview fades out
 bool previewPlaying();
+// task NGP8: MIDI clock and time code out, timed to the sample the device plays (np_sync.h). syncDrain hands over the messages
+// made since the last call (UI thread or a MIDI thread): ns = steady-clock time the message's sample leaves for the device.
+struct SyncEvent { int64_t ns = 0; std::vector<unsigned char> bytes; };
+void syncOut(bool on, bool clock, bool mtc, double fps);
+size_t syncDrain(std::vector<SyncEvent>& out);
 
 struct Position {
     bool playing = false;

@@ -88,6 +88,11 @@ class Engine {
   double previewRate = 0;
   virtual void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) { (void)L; (void)R; (void)rate; (void)gain; }
   virtual void stopPreviews() {}
+  // task NGP8: MIDI clock and time code out (421Thalamus times them to the sample, np_sync.h); syncDrain: the messages made
+  // since the last call, each with the steady-clock time (ns) its sample left for the device. Any thread.
+  struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
+  virtual void syncOut(bool on, bool clock, bool mtc, double fps) { (void)on; (void)clock; (void)mtc; (void)fps; }
+  virtual size_t syncDrain(std::vector<SyncMsg>& out) { (void)out; return 0; }
   virtual void liveNote(const std::string& track, bool on, int pitch, float vel) { (void)track; (void)on; (void)pitch; (void)vel; }                    // UI thread, every frame: runs finished load callbacks
   // ---- export (stage 16): renders a scene offline into a stereo 32-bit float WAV (out) at `rate`, from beat `from` to beat
   // `to` plus `tail` seconds. Playback stops first. done(ok, the engine's answer as JSON text) comes from poll().

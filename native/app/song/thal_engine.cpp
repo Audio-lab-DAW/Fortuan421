@@ -101,6 +101,13 @@ class ThalEngine : public Engine {
   // task NGP2: the preview voice (lock-free hand-over in the engine, never the command lock: straight from the UI thread)
   void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) override { thal::previewPlay(L, R, rate, gain); }
   void stopPreviews() override { thal::previewStop(); }
+  void syncOut(bool on, bool clock, bool mtc, double fps) override { thal::syncOut(on, clock, mtc, fps); }
+  size_t syncDrain(std::vector<SyncMsg>& out) override {
+    std::vector<thal::SyncEvent> ev;
+    const size_t n = thal::syncDrain(ev);
+    for (auto& e : ev) out.push_back({e.ns, std::move(e.bytes)});
+    return n;
+  }
   void play(double beat) override { post([beat] { thal::play(std::max(0.0, beat)); }); fLastHeard = -1; }
   void playIn(double beat, double inMs) override { lastCountInMs = inMs; post([beat, inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); fLastHeard = -1; }
   void stop() override { post([] { thal::stop(); }); }
