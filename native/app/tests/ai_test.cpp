@@ -21,6 +21,7 @@
 #include "include/encode/SkPngEncoder.h"
 #include "miniz/miniz.h"
 #include "platform/fontmgr.h"
+#include "song/song.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -570,6 +571,7 @@ int main(int argc, char** argv) {
     Audio t = tone(330, mixA.seconds(), .2);
     for (int c = 0; c < 2; ++c) for (size_t i = 0; i < mixA.frames(); ++i) mixA.ch[c][i] += t.ch[c][i];
     writeWav((root / "song.wav").string(), mixA, err);
+    const size_t tracksAtSplit = !songPath.empty() && ai->bridge.song() ? ai->bridge.song()->tracks.size() : 0;
     ui::View* sp = ai->openSplit((root / "song.wav").string());
     r.settle();
     r.shot("split");
@@ -590,6 +592,24 @@ int main(int argc, char** argv) {
       std::printf("split: started\n");
       r.waitJobs(60);
       check(ai->lastSplitInfo.rfind("4 stems", 0) == 0, "Split sheet: Quick split wrote 4 stems (" + ai->lastSplitInfo + ")");
+      if (!songPath.empty() && ai->bridge.song()) {
+        song::Song& s = *ai->bridge.song();
+        bool named = s.tracks.size() == tracksAtSplit + 4;
+        for (size_t i = tracksAtSplit; named && i < s.tracks.size(); ++i)
+          named = s.tracks[i].kind == "audio" && s.tracks[i].clips.size() == 1 && s.tracks[i].clips[0].start == 0 && !s.tracks[i].clips[0].buf.empty() &&
+                  s.audio.count(s.tracks[i].clips[0].buf);
+        check(named && s.tracks[tracksAtSplit].name == "Drums", "split stems became 4 new audio tracks from the start (" +
+                                                                    (s.tracks.empty() ? "" : s.tracks.back().name) + ")");
+        // save + reopen keeps them (the stems go into the .421 as FLAC parts)
+        std::string err2;
+        const std::string sp421 = (root / "with-stems.421").string();
+        check(s.save(sp421, err2), "song with stems saved " + err2);
+        song::Song back;
+        check(back.open(sp421, err2) && back.tracks.size() == tracksAtSplit + 4 && back.tracks.back().kind == "audio" &&
+                  back.audio.count(back.tracks.back().clips[0].buf),
+              "reopened: the stem tracks and their audio are in the file " + err2);
+        check(ai->bridge.undo() && s.tracks.size() == tracksAtSplit, "one undo takes all 4 stem tracks back");
+      }
       r.shot("split-done");
     }
     r.closeAll();
