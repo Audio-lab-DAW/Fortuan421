@@ -119,7 +119,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       fFrame->session.addRecent(p);
     }
   };
-  smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
+  smp::SamplesFeature* smpf = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
+  // stage 9b: Samples = its own drawer in the devices dock (Ilja 17 Dec, task BTS), the compact Sample browser
+  fDevices->addDrawer("Samples", std::make_unique<smp::SampleBrowser>(smpf->lib, smpf->sampleHost, true),
+                      "Samples: your folders, Find similar, Fits this song");
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   spectral::install(fFrame->cmds, fUi, fArr);  // task NGP: Spectrum view + repair of audio clips (audio.spectral*)

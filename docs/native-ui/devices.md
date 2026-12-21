@@ -53,7 +53,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Own drawers (Ilja 17 Dec, task BTS: Samples and Chord sets are not browser modes): `DevicesDock::addDrawer(name, page)`
   puts a button in the dock's bar and the page where the browser opens; one drawer at a time, the device browser and a
   drawer close each other. Pages are plugged in from AppCore: `devicesDock()->addDrawer("Samples", <smp::SampleBrowser,
-  compact>)` (PR 1068, not wired yet); Chord sets = `midiwin::makeChordPicker(hub())` (PR 1067 picker, docked: stays open).
+  compact>)` (PR 1068); Chord sets = `midiwin::makeChordPicker(hub())` (PR 1067 picker, docked: stays open).
 - Test: `fortuan_native_devices_test` writes dock-live.png and dock-drawer.png.
 
 ## Not done yet
