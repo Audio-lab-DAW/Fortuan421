@@ -48,6 +48,7 @@ std::string pct(double v) { char t[16]; std::snprintf(t, sizeof t, "%d%%", (int)
 void ArrangeScreen::setTool(Tool t) {
   tool = t;
   if (fToolBtn) fToolBtn->setOn(t == Tool::Scissors);
+  frameStateChanged();
 }
 
 void ArrangeScreen::select(const std::vector<std::string>& ids, bool add) {
@@ -88,6 +89,7 @@ void ArrangeScreen::refreshButtons() {
   fRedoBtn->tip = fSong->canRedo() ? "Redo " + fSong->redoLabel() + " (Shift+Cmd/Ctrl+Z)" : "Nothing to redo";
   fArchBtn->setText(fSong->arch.empty() ? "Archive" : "Archive (" + std::to_string(fSong->arch.size()) + ")");
   fName->setText((fSong->dirty() ? "• " : "") + fSong->name);
+  frameStateChanged();
 }
 
 void ArrangeScreen::edited(bool reload) {
@@ -1266,7 +1268,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   const double b = fS->fV.x0 + p.x() / fS->fV.ppb;
   const bool free = e.mods & kShift;
   if (e.kind == PointerEvent::Down) {
-    if (S && p.y() >= 18 && p.y() < 26) {  // the loop strip
+    if (S && p.y() >= kRowA && p.y() < kRowB) {  // the loop strip (task WLP: the page's time row)
       if (e.button == 1) { fS->toggleLoop(); return true; }  // right click: loop on / off
       fLoopDraw = true;
       fLoopB0 = fS->snapBeat(b, free);

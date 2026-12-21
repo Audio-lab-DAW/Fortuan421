@@ -90,7 +90,7 @@ class LoopDock : public View {
   float wantedWidth() const;
   std::vector<int> dockScenes() const;                 // scene indexes of the "Dock N" scenes
   SkRect cellRect(int track, int col) const;           // in local points
-  static constexpr float kHead = 38, kColW = 54;
+  static constexpr float kHead = 30, kColW = 54;  // kHead = the arrangement ruler's height (ArrRuler::kH, task WLP)
  private:
   void cellMenu(int track, int col, SkPoint at);
   void headMenu(SkPoint at);
