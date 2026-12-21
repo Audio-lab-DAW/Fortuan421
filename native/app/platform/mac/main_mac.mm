@@ -32,6 +32,7 @@
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlTypes.h"
 #include "platform/fontmgr.h"
+#include "bench/b1.h"
 #include "platform/gpu_selftest.h"
 
 @class FNView;
@@ -547,10 +548,16 @@ static NSMenu* buildMenuBar(FNAppDelegate* del) {
 
 int main(int argc, const char* argv[]) {
   @autoreleasepool {
-    std::string selftest, selftestWindow;
-    for (int i = 1; i + 1 < argc; ++i) {
-      if (std::string(argv[i]) == "--selftest") selftest = argv[i + 1];
-      if (std::string(argv[i]) == "--selftest-window") selftestWindow = argv[i + 1];
+    std::string selftest, selftestWindow, bench;
+    bool benchTrace = false, benchQuit = false;
+    for (int i = 1; i < argc; ++i) {
+      std::string a = argv[i];
+      if (a == "--bench-trace") benchTrace = true;  // task NBM: --bench light|normal|heavy|all [--bench-trace] [--bench-quit]
+      if (a == "--bench-quit") benchQuit = true;
+      if (i + 1 >= argc) continue;
+      if (a == "--selftest") selftest = argv[i + 1];
+      if (a == "--selftest-window") selftestWindow = argv[i + 1];
+      if (a == "--bench") bench = argv[i + 1];
     }
     const bool haveGpu = gGpu.make();
     if (!selftest.empty()) {  // CI: offscreen Metal, no window
@@ -596,6 +603,7 @@ int main(int argc, const char* argv[]) {
     mw.core = std::make_unique<fn::AppCore>(mw);
     if (!mw.selftestDir.empty()) mw.core->command(fn::Command::ShowShapes);  // the window check measures the shape test
     mw.settingsDir();  // make the folder
+    if (!bench.empty()) mw.core->bench().start(bench, benchTrace, benchQuit);
     del.main = &mw;
     [mw.window makeFirstResponder:mw.view];
     [mw.window makeKeyAndOrderFront:nil];
