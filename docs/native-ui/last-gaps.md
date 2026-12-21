@@ -22,3 +22,22 @@
   and new audio never lose their WAVs. The stem/mix analysis reads `Song::wavPath`.
 
 Test: `build/fortuan_native_ngp2_test --out DIR [--engine]` (19 checks, < 1 s).
+
+## Missing commands (task NGP3)
+`native/app/cmds/more_commands.cpp` adds 89 of the 172 ids still missing from `/mnt/project-files/cpp-ui/parity-command-gaps.md`
+(each only when no other part registered it first): transport (Home, Stop, Loop, Metronome with the engine click line,
+Tap tempo), view toggles (follow, overview, map hide, devices, browsers, piano roll, keyboard, chord lane, automation),
+snap (toggle, next, menu), tools menu, loop from selection, clip edits (copy, cut, paste, delete, duplicate, split, glue,
+mute, rename, crossfade, nudges, move to track, quantize 1/16, steps), time edits (`Song::editTime`: insert, delete,
+duplicate a range, sections and chords move with it), sections, tracks (mute, solo, group, ungroup, new audio/instrument),
+add-device commands for the instruments and effects (`b.addDevice` in AppCore makes the Cortex/Synapse ones work too),
+session panel commands, project file commands, MIDI import/export, customise/theme files, and aliases (settings, palette,
+key sheet, light mode, clip explain).
+
+Not done (no native feature behind them yet): reference tracks, count-in, translation, arrangement builder, automation
+range/piece/simplify, linked duplicates, sound-quality bulk switches, albums, MPE, sample zones, warp/capture tools,
+device renders, racks, A/B compare, device import/new, CPU per device, MIDI takes, note chance/expression, file bundle,
+controllers (open PR 1053), OSC, tour, MIDI I/O view, script/workshop tabs, group stems, the NI drawing views,
+DAWproject import/export, MIDI sync, signing, Lessons, Workshop.
+
+Test: `build/fortuan_native_ngp3_test --out DIR` (38 checks, about 2 s).

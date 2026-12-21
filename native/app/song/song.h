@@ -170,6 +170,8 @@ class Song {
   bool setFades(const std::string& id, double fi, double fo, bool live);
   int splitClips(const std::vector<std::string>& ids, double at);
   bool glueClips(const std::vector<std::string>& ids);
+  // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
+  bool editTime(int op, double a, double b);
   bool deleteClips(const std::vector<std::string>& ids);
   std::vector<std::string> duplicateClips(const std::vector<std::string>& ids);
   bool muteClips(const std::vector<std::string>& ids);

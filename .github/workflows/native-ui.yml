@@ -139,6 +139,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_ngp2_test --out nui-out/ngp2 --engine | tee ngp2.txt
           { echo "### Linux NGP2"; echo; echo '```'; grep -v '^ok' ngp2.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Missing commands from the parity list (task NGP3)
+        run: |
+          set -o pipefail
+          build/fortuan_native_ngp3_test --out nui-out/ngp3 | tee ngp3.txt
+          { echo "### Linux NGP3"; echo; echo '```'; grep -v '^ok' ngp3.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -185,6 +190,7 @@ jobs:
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx
           build/Release/fortuan_native_samples_test.exe --out nui-out/samples
           build/Release/fortuan_native_ngp2_test.exe --out nui-out/ngp2 --engine
+          build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3
       - name: Arrangement checks (stage 6)
         run: |
           build/Release/fortuan_native_arrange_test.exe --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab

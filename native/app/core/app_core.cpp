@@ -12,6 +12,7 @@
 #include "bench/b1.h"
 #include "pianoroll/piano_roll.h"
 #include "clipfx/install.h"
+#include "cmds/more_commands.h"
 #include "include/core/SkCanvas.h"
 #include "frame/windows_more.h"  // task NGP settings
 #include "midiwin/midiwin.h"
@@ -188,6 +189,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   B("help.benchmarkLight", "Run the benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
   B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
+  cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
 }
 
 // stage 15: what analysis and AI may do to the song. Song changes other stages own are used when they exist
@@ -199,6 +201,13 @@ ai::SongBridge AppCore::songBridge() {
   b.setBpm = [this](double v) { fArr->setBpm(v); };
   b.playing = [this] { return fArr->playing(); };
   b.selectedTrack = [this] { return fArr->song() ? fArr->selTrack : -1; };
+  // task NGP3: Add a Cortex track / Add Cortex or Synapse to the selected track (track -2 = a new instrument track)
+  b.addDevice = [this](int t, const std::string& type) {
+    if (t == -2) { bool ok = cmds::addInstrumentTrack(*this, type) >= 0; if (ok) showDevices(true); return ok; }
+    bool ok = cmds::addEffect(*this, t, type);
+    if (ok) showDevices(true);
+    return ok;
+  };
   b.setNum = [this](int t, const char* k, double v) {
     auto set = [&](auto& s) -> bool {
       if constexpr (requires { s.setTrackNum(t, k, v); }) { s.setTrackNum(t, k, v); return true; }
