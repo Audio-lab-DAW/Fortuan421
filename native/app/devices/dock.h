@@ -7,6 +7,7 @@
 #include <string>
 
 #include "devices/browser.h"
+#include "devices/mods.h"
 #include "devices/panel.h"
 #include "value.h"
 
@@ -22,6 +23,11 @@ class DevicesDock : public ui::View {
   std::string trackId() const;
   void openBrowser(bool inst);
   void closeBrowser();
+  // the Modulators tab (a device's Map button): the track's modulators, mapping offered for that device's knobs
+  void openModulators(const std::string& deviceId);
+  void closeModulators();
+  bool modulatorsOpen() const { return !fMods->hidden(); }
+  ModulatorsView* modulatorsView() const { return fMods; }
   bool browserOpen() const { return !fBrowser->hidden(); }
   DeviceChain* chain() const { return fChain; }
   BrowserDrawer* browser() const { return fBrowser; }
@@ -53,6 +59,8 @@ class DevicesDock : public ui::View {
   ui::Label* fInfo = nullptr;
   BrowserDrawer* fBrowser = nullptr;
   DeviceChain* fChain = nullptr;
+  ModulatorsView* fMods = nullptr;
+  std::string fModsFor;
 };
 
 }  // namespace fn::dev

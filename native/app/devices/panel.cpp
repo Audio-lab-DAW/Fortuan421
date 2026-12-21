@@ -266,13 +266,10 @@ void DevicePanel::build() {
   // the preset row (top left) with the tabs next to it
   View* top = side->add<View>();
   top->row().alignItems(1).gap(3);
-  top->add<IconButton>(IconButton::Prev, [this] {
-    if (fD.presets.empty()) return;
-    int i = 0;
-    for (int k = 0; k < (int)fD.presets.size(); ++k) if (fD.presets[k].id == fS.preset) i = k;
-    applyPreset((i + (int)fD.presets.size() - 1) % (int)fD.presets.size());
-  }, "Previous preset");
-  auto* pb = top->add<Button>(presetText());
+  top->add<IconButton>(IconButton::Prev, [this] { stepPreset(-1); }, "Previous preset");
+  auto* pb = top->add<PresetButton>(presetText());
+  pb->onStep = [this](int d) { stepPreset(d); };
+  pb->tip = "Presets (scroll to step through them)";
   pb->minWidth(96);
   fPresetLabel = pb->label();
   pb->onClick = [this, pb] {
@@ -298,12 +295,7 @@ void DevicePanel::build() {
     SkRect r = pb->winRect();
     openMenu(*window(), items, {r.left(), r.bottom() + 2});
   };
-  top->add<IconButton>(IconButton::Next, [this] {
-    if (fD.presets.empty()) return;
-    int i = -1;
-    for (int k = 0; k < (int)fD.presets.size(); ++k) if (fD.presets[k].id == fS.preset) i = k;
-    applyPreset((i + 1) % (int)fD.presets.size());
-  }, "Next preset");
+  top->add<IconButton>(IconButton::Next, [this] { stepPreset(1); }, "Next preset");
   fTabsBar = top->add<View>();
   fTabsBar->row().gap(2);
   YGNodeStyleSetMargin(fTabsBar->node(), YGEdgeLeft, 8);
@@ -579,11 +571,51 @@ void DevicePanel::selectTab(int i) {
   for (int k = 0; k < (int)fTabBtns.size(); ++k) fTabBtns[k]->setOn(k == fTab);
 }
 
+// the preset wheel: one step per wheel notch (or ~30 points of trackpad travel)
+bool PresetButton::scroll(const ScrollEvent& e, SkPoint) {
+  fAcc += std::fabs(e.dy) >= std::fabs(e.dx) ? e.dy : e.dx;
+  float step = e.precise ? 30.f : 1.f;
+  while (std::fabs(fAcc) >= step) {
+    int d = fAcc > 0 ? -1 : 1;  // wheel up = previous
+    fAcc += d * step;
+    if (onStep) onStep(d);
+  }
+  return true;
+}
+
+void DevicePanel::stepPreset(int d) {
+  int n = (int)fD.presets.size();
+  if (!n) return;
+  int i = -1;
+  for (int k = 0; k < n; ++k) if (fD.presets[k].id == fS.preset) i = k;
+  if (i < 0) i = d > 0 ? -1 : 0;
+  applyPreset(((i + d) % n + n) % n);
+}
+
+// fold / unfold with a short height motion (the window's one frame clock, no timer)
 void DevicePanel::setFolded(bool f) {
+  if (f == fFolded) return;
   fFolded = f;
-  fBody->setHidden(f);
-  height(f ? 24 : kPanelH);
+  fFoldFrom = bounds().height() > 0 ? bounds().height() : (f ? kPanelH : 24.f);
+  fFoldT0 = now();
+  if (!f) fBody->setHidden(false);
+  if (!window()) { fFoldT0 = -1; height(f ? 24 : kPanelH); fBody->setHidden(f); relayout(); return; }
+  animate();
+}
+
+bool DevicePanel::tick(double t) {
+  if (fFoldT0 < 0) return false;
+  const float to = fFolded ? 24.f : kPanelH;
+  double k = std::clamp((t - fFoldT0) / 0.16, 0.0, 1.0);
+  k = 1 - (1 - k) * (1 - k);  // ease out
+  height(fFoldFrom + float(k) * (to - fFoldFrom));
   relayout();
+  if (k >= 1) {
+    fFoldT0 = -1;
+    fBody->setHidden(fFolded);
+    return false;
+  }
+  return true;
 }
 
 Dial* DevicePanel::dial(const std::string& k) const {

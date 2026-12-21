@@ -63,6 +63,16 @@ class IconButton : public ui::View {
   bool fDown = false;
 };
 
+// the preset name: click = the preset menu, scroll = step through the presets
+class PresetButton : public ui::Button {
+ public:
+  using ui::Button::Button;
+  std::function<void(int)> onStep;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+ private:
+  float fAcc = 0;
+};
+
 class DevicePanel : public ui::View {
  public:
   DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host);
@@ -71,6 +81,7 @@ class DevicePanel : public ui::View {
   void setState(const DeviceState& s);  // from outside (undo, automation): refreshes every control
   void setValue(const std::string& k, double v);
   void applyPreset(int i);
+  void stepPreset(int d);  // the preset wheel / arrows: next (+1) or previous (-1), wrapping
   void selectTab(int i);
   int tab() const { return fTab; }
   int band() const { return fBand; }
@@ -103,6 +114,9 @@ class DevicePanel : public ui::View {
   void selectBand(int i);
   void eqLater();
   void wake(double now) override;
+  bool tick(double now) override;
+  float fFoldFrom = 0;
+  double fFoldT0 = -1;
   bool fEqDirty = false;
   View* fEqBox = nullptr;
   int fBand = 0;

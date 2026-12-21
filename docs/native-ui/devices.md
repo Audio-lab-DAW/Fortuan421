@@ -29,7 +29,20 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Instruments | Effects (Samples and Chord sets are their own drawers, task BTS). Search, groups in colour, cards = the device's
   own picture as thumbnail; click selects, double-click / Add / Enter in search = live add (`onAdd`); Cards = full window (`onCards`).
 
+## Devices dock (`dock.h`, `song_link.h`)
+- One track's chain read from the song value: `t.inst` (`preset` = type, flat params) and `t.fx` (`{id,type,on,p}`, Pro EQ
+  `p.bands`). Track picker, Instruments / Effects buttons; the browser drawer opens above the devices.
+- A dial: live `params` entry to the engine (`{"n":track,"k":"fx","i":scene index,"p":{..}}`, the scene index skips switched-off
+  slots; instruments `"k":"inst"`) and a song write without a new scene. Power, presets, choices, add, remove: song write + new scene.
+- Structural changes rebuild the chain on the next frame (`later()`), never inside the click that asked.
+
+## Modulators tab (`mods.h`)
+- The Map button opens the track's `t.mods` (LFO, Random, Steps, Envelope, Sidechain; the page's modNew defaults): one tab
+  each, picture (Steps: click/drag bars), dials, routes with a depth dial (`{pid:'f:<track>:<fx>:<key>' | 'i:<track>:<key>', d}`),
+  "Map to a knob of <device>". Writes the whole `t.mods`.
+- Preset wheel: scroll over the preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
+
 ## Not done yet
-- Hooking the chain and drawer into the arrangement screen (needs stage 6's song layer to write device values and the engine).
-- Bespoke instrument pictures (Proxima Centauri, Orbit, Element 115...), Pro EQ band editor, modulators tab, preset wheel,
-  hide/show motion, live meters inside analysis pictures (meter pass), saved user presets.
+- Mounting the dock in the window under the arrangement (waits on stage 7's undo store and stage 8's `Engine::params`).
+- The engine plays `t.mods` only through stage 7's automation list ('auto' lanes with mods).
+- Live meters inside analysis pictures (meter pass), saved user presets, Samples and Chord sets drawers.

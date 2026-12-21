@@ -248,9 +248,27 @@ int main(int argc, char** argv) {
       r.click(mid(icons[1]));
       check(mods, "comp: Map button opens the modulators");
       r.click(mid(icons[2]));
-      r.settle();
-      check(p->folded() && p->winRect().height() < 30, "comp: fold");
+      r.frame();
+      float midH = p->winRect().height();
+      r.settle(); r.settle();
+      check(p->folded() && p->winRect().height() < 30 && midH > 30, "comp: fold moves (" + std::to_string((int)midH) + " pt mid-way)");
       r.click(mid(icons[2]));
+      r.settle(); r.settle();
+      check(!p->folded() && p->winRect().height() > 200, "comp: unfold");
+      // the preset wheel: scrolling over the preset name steps through the presets
+      if (d->presets.size() > 2) {
+        View* pbv = nullptr;
+        std::function<void(View*)> find = [&](View* v) {
+          for (auto& k : v->children()) { if (!pbv && k->tip.find("scroll to step") != std::string::npos) pbv = k.get(); find(k.get()); }
+        };
+        find(p);
+        ScrollEvent se;
+        se.x = mid(pbv).x(); se.y = mid(pbv).y(); se.dy = -1;
+        r.win.scroll(se);
+        r.win.scroll(se);
+        r.frame();
+        check(pbv && p->state().preset == d->presets[1].id, "comp: the preset wheel steps through presets (" + p->state().preset + ")");
+      }
       r.click(mid(icons[3]));
       check(removed, "comp: remove");
     }
@@ -436,6 +454,35 @@ int main(int argc, char** argv) {
       check(e.find("\"i\":1") != std::string::npos, "dock: scene fx index skips switched-off effects (" + e + ")");
       std::string ie = paramsEntry("t2", -1, dock->chain()->panels()[0]->state(), "cut");
       check(ie.find("\"k\":\"inst\"") != std::string::npos, "dock: instrument values go as inst (" + ie + ")");
+      // the Modulators tab: the compressor's Map button
+      {
+        View* mapBtn = nullptr;
+        std::function<void(View*)> fm1 = [&](View* v) {
+          for (auto& k : v->children()) { if (!mapBtn && k->describe() == "Modulators") mapBtn = k.get(); fm1(k.get()); }
+        };
+        fm1(dock->chain()->panels()[1]);
+        if (mapBtn) r.click(mid(mapBtn));
+        r.settle();
+        check(dock->modulatorsOpen(), "mods: the Map button opens the Modulators tab");
+        ModulatorsView* mv = dock->modulatorsView();
+        int rl0 = reloads;
+        mv->addMod("lfo");
+        r.settle();
+        mv->addRoute("threshold");
+        r.settle();
+        fm::Value M = tracks.at(1).get("mods");
+        check(M.size() == 1 && M.at(0).get("type").str() == "lfo" && M.at(0).get("routes").at(0).get("pid").str() == "f:t2:f1:threshold",
+              "mods: add an LFO and map it to the compressor's threshold (t.mods)");
+        check(reloads > rl0 && dock->chain()->panels().size() == 4, "mods: changes go into the song, the chain stays");
+        mv->addMod("steps");
+        r.settle();
+        check(mv->count() == 2 && mv->selected() == 1, "mods: a second modulator gets its own tab");
+        r.png(out + "/dock-mods.png");
+        if (mapBtn) r.click(mid(mapBtn));
+        r.settle();
+        check(!dock->modulatorsOpen(), "mods: the Map button closes it again");
+        reloads = rl0;
+      }
       // live add from the browser
       dock->openBrowser(false);
       r.settle();

@@ -3,6 +3,7 @@
 
 #include <chrono>
 
+#include "devices/mods.h"
 #include "devices/song_link.h"
 
 namespace fn::dev {
@@ -20,7 +21,11 @@ DevicesDock::DevicesDock() {
   clips = true;
   fHost.changed = [this](const DeviceState& s, const std::string& k) { changed(s, k); };
   fHost.remove = [this](const std::string& id) { remove(id); };
-  fHost.modulators = [this](const std::string& id) { if (modulators) modulators(id); };
+  fHost.modulators = [this](const std::string& id) {
+    if (modulators) modulators(id);
+    if (!fMods->hidden() && fModsFor == id) closeModulators();
+    else openModulators(id);
+  };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
 
   View* bar = add<View>();
@@ -37,6 +42,12 @@ DevicesDock::DevicesDock() {
   fBrowser->onAdd = [this](const DeviceDef& d) { addDevice(d); };
   fBrowser->onClose = [this] { closeBrowser(); };
   fBrowser->onCards = [this](bool full) { fBrowser->height(full ? 560 : 270); relayout(); };
+
+  fMods = add<ModulatorsView>();
+  fMods->height(150);
+  fMods->setHidden(true);
+  fMods->write = [this](const fm::Value& m) { put("mods", m, true); };
+  fMods->onClose = [this] { closeModulators(); };
 
   fChain = add<DeviceChain>(&fHost);
   fChain->height(232);
@@ -66,6 +77,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
 
 void DevicesDock::setTrack(int i) {
   if (i < 0 || (size_t)i >= fTracks.size()) return;
+  if (i != fTrack && !fMods->hidden()) closeModulators();
   fTrack = i;
   rebuild();
 }
@@ -102,6 +114,21 @@ void DevicesDock::openBrowser(bool inst) {
   fBrowser->setHidden(false);
   relayout();
 }
+void DevicesDock::openModulators(const std::string& deviceId) {
+  if (fTrack < 0) return;
+  fModsFor = deviceId;
+  const DeviceDef* def = nullptr;
+  if (DevicePanel* p = fChain->panel(deviceId)) def = &p->def();
+  fMods->set(trackValue().get("mods"), trackId(), def, deviceId);
+  fMods->setHidden(false);
+  relayout();
+}
+void DevicesDock::closeModulators() {
+  fMods->setHidden(true);
+  fModsFor.clear();
+  relayout();
+}
+
 void DevicesDock::closeBrowser() {
   fBrowser->setHidden(true);
   relayout();
