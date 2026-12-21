@@ -32,6 +32,22 @@ const env2 = {};
 const env3 = {};
 // eslint-disable-next-line no-new-func
 new Function('env', ['warpRender', 'wrpBeats', 'wrpPitch', 'wrpOnsets'].map(fnText).join(';') + ';Object.assign(env,{warpRender,wrpBeats,wrpPitch,wrpOnsets})')(env3);
+// stage 3b: the WebAssembly stretch core the worker runs (tools/edits/wse/wse.js) with the page's wseCx, wrpPk, wrpGuard
+const env4 = {};
+// eslint-disable-next-line no-new-func
+new Function('env', 'WSEMod', ['wseCx', 'wrpPk', 'wrpGuard'].map(fnText).join(';') + ';Object.assign(env,{wseCx,wrpPk,wrpGuard})')(env4, null);
+// level difference of two renders' magnitude spectra (2048-point frames, 50 % overlap), in dB under the render: what the ear compares
+function magDb(a, b, sr) {
+  const N = 2048, H = 1024, re = new Float64Array(N), im = new Float64Array(N), re2 = new Float64Array(N), im2 = new Float64Array(N); let e = 0, d = 0;
+  const fft = (r, i) => { const n = r.length; for (let k = 1, j = 0; k < n; k++) { let bb = n >> 1; for (; j & bb; bb >>= 1) j ^= bb; j ^= bb; if (k < j) { [r[k], r[j]] = [r[j], r[k]]; [i[k], i[j]] = [i[j], i[k]]; } }
+    for (let len = 2; len <= n; len <<= 1) { const an = -2 * Math.PI / len; for (let s = 0; s < n; s += len) for (let k = 0; k < len / 2; k++) { const c = Math.cos(an * k), si = Math.sin(an * k), u = s + k, v = u + len / 2, tr = r[v] * c - i[v] * si, ti = r[v] * si + i[v] * c; r[v] = r[u] - tr; i[v] = i[u] - ti; r[u] += tr; i[u] += ti; } } };
+  for (let o = 0; o + N <= a.length; o += H) {
+    for (let k = 0; k < N; k++) { const w = .5 - .5 * Math.cos(2 * Math.PI * k / N); re[k] = a[o + k] * w; im[k] = 0; re2[k] = b[o + k] * w; im2[k] = 0; }
+    fft(re, im); fft(re2, im2);
+    for (let k = 0; k < N / 2; k++) { const m1 = Math.hypot(re[k], im[k]), m2 = Math.hypot(re2[k], im2[k]); e += m1 * m1; d += (m1 - m2) ** 2; }
+  }
+  return d ? 10 * Math.log10(e / d) : 999;
+}
 function wav(file, sr, chs) {
   const n = chs[0].length, c = chs.length, b = Buffer.alloc(44 + n * c * 4);
   b.write('RIFF', 0); b.writeUInt32LE(36 + n * c * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(3, 20); b.writeUInt16LE(c, 22);
@@ -141,7 +157,34 @@ const same = (a, b) => { if (!a || !b || a.length !== b.length) return 'length '
       console.log((lines.length ? 'DIFF ' : 'same ') + 'stage 3 · ' + C.name + ' · ' + (pts.length - 1) + ' segments · ' + MODES.length + ' modes · engine ' + ms.toFixed(1) + ' ms' + (lines.length ? '\n   ' + lines.slice(0, 12).join('\n   ') : ''));
     }
   }
+  // stage 3b: Complex Light / Normal / High and a pitch shift, engine (native Signalsmith) against the worker's WebAssembly core.
+  // Not to the bit (another maths library): the start must agree to 90 dB, the magnitude spectra to 40 dB under the render.
+  {
+    // eslint-disable-next-line no-new-func
+    const WSEMod = new Function('module', 'exports', 'require', '__filename', '__dirname', fs.readFileSync(path.join(ROOT, 'tools', 'edits', 'wse', 'wse.js'), 'utf8') + ';return WSEMod')(undefined, undefined, require, path.join(ROOT, 'tools', 'edits', 'wse', 'wse.js'), path.join(ROOT, 'tools', 'edits', 'wse'));
+    const M = await WSEMod();
+    const W4 = [{ name: 'stereo drums+chord 44.1k', sr: 44100, n: 44100 * 6, ch: ['drums', 'chord'] }, { name: 'mono chord 48k', sr: 48000, n: 48000 * 4 + 3, ch: ['chord'] }];
+    for (const [ci, C] of W4.entries()) {
+      const chs = C.ch.map((k, j) => signal(k, C.n, C.sr, 1301 + ci * 3 + j)), inF = path.join(tmp, 'w4in' + ci + '.wav'), outF = path.join(tmp, 'w4out' + ci + '.f32'), dur = C.n / C.sr;
+      wav(inF, C.sr, chs); const lines = []; let worst = 1e9, head = 1e9, ms = 0;
+      const pts = [{ s: 0, t: 0 }, { s: dur * .4, t: dur * .55 }, { s: dur, t: dur * 1.3 }];
+      for (const [nm, q, st, fm] of [['Light', 1, 0, 0], ['Normal', 0, 0, 0], ['High', 2, 0, 0], ['pitch +7 formants kept', 0, 7, 0]]) {
+        const P = st ? [{ s: 0, t: 0 }, { s: dur, t: dur }] : pts, want = env4.wseCx(M, chs, C.sr, P, st, fm, true, q); if (!st) env4.wrpGuard(want, env4.wrpPk(chs));
+        const r = job({ kind: 'cx', in: inF, out: outF, pts: P.map(p => p.s + ',' + p.t).join(','), q, st, fm, fk: true, guard: !st }); ms += r.ms;
+        const raw = fs.readFileSync(outF), all = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)); let at = 0;
+        want.forEach((wc, k) => { const len = r.parts[k] ? r.parts[k][1] : 0, g = all.subarray(at, at + len); at += len;
+          if (len !== wc.length) { lines.push(nm + ' ch' + k + ': length ' + len + ' vs ' + wc.length); return; }
+          // the phase vocoder's running phases drift apart by rounding (another maths library), so the waveforms part slowly while the sound
+          // stays the same: the first 0.2 s must agree to the float's rounding (same algorithm, same settings), the magnitude spectra all along
+          const T = Math.min(len, Math.round(C.sr * .2)); let e0 = 0, d0 = 0; for (let i = 0; i < T; i++) { e0 += wc[i] * wc[i]; d0 += (wc[i] - g[i]) ** 2; }
+          const st0 = d0 ? 10 * Math.log10(e0 / d0) : 999, mg = magDb(wc, g, C.sr); worst = Math.min(worst, mg); head = Math.min(head, st0);
+          if (st0 < 90 || mg < 40) lines.push(nm + ' ch' + k + ': start ' + st0.toFixed(1) + ' dB, spectra ' + mg.toFixed(1) + ' dB under the render'); });
+      }
+      bad += lines.length;
+      console.log((lines.length ? 'DIFF ' : 'same ') + 'stage 3b · ' + C.name + ' · Light, Normal, High, +7 st · first 0.2 s ' + head.toFixed(0) + ' dB, spectra ' + worst.toFixed(0) + ' dB under the render (by ear the same) · engine ' + ms.toFixed(1) + ' ms' + (lines.length ? '\n   ' + lines.join('\n   ') : ''));
+    }
+  }
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log(bad ? 'ajob same check: ' + bad + ' parts differ' : 'ajob same check: every part identical');
+  console.log(bad ? 'ajob same check: ' + bad + ' parts differ' : 'ajob same check: every part identical (Complex: the same by ear, see stage 3b)');
   process.exit(bad ? 1 : 0);
 })();

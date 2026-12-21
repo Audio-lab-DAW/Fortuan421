@@ -70,7 +70,7 @@ endif()
 # ---- the engine core (task NB-N3a): ported devices, chains, offline render; no sound card needed ---------
 # The browser's maths functions (LLVM libc, header only), so ported devices give the browser's bits everywhere.
 add_library(al_jsmath INTERFACE)
-target_include_directories(al_jsmath INTERFACE third_party/llvm-libc third_party/llvm-libc/include)
+target_include_directories(al_jsmath INTERFACE third_party/llvm-libc third_party/llvm-libc/include third_party/signalsmith)   # signalsmith: task CPP stage 3b (Complex warp jobs)
 target_compile_definitions(al_jsmath INTERFACE LIBC_NAMESPACE=__llvm_libc_al)
 # Chromium's copy of fdlibm (task NB-N3e): the sin, cos and exp its BiquadFilterNode computes coefficients with.
 # Always -ffp-contract=off, also in the 'fused' control (it stands for the browser, not for the device code).

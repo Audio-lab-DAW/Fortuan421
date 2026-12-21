@@ -2,7 +2,7 @@
 """Task CPP stage 1: the waveform analysis from 421Thalamus's job threads. The page's peaks() and dsBandJob() go through a test engine
    (alajob, the engine's own job code, behind a stand-in for the desktop bridge) and must give exactly the page's own numbers; the
    audio is sent once per buffer; an engine error falls back to the page's function; a save never writes an unfilled picture.
-   Stage 3a: the warp worker's Smooth, Texture and Beats renders from the engine. Stage 2: hits, the sample browser's listening and the loudness map's cells from the same engine.
+   Stage 3a/3b: the warp worker's Smooth, Texture, Beats and Complex renders from the engine. Stage 2: hits, the sample browser's listening and the loudness map's cells from the same engine.
    ALAJOB=<path to alajob> python3 tools/ui-tests/taskCPP.py [index.html]   (AL_CHROME=/usr/bin/google-chrome)"""
 # for: task CPP
 import sys, os, json, struct, subprocess, tempfile
@@ -105,6 +105,15 @@ with sync_playwright() as p:
         pg.wait_for_function("()=>AudioLab.run('!!window.__W%se')" % tag, timeout=120000)
         d = J(R, "[0,1].map(k=>" + CMP + "(__W%se.out[k],__W%sw.out[k]))" % (tag, tag))
         ok(d == [0, 0] and R("CPP.st.jobs>__J3&&JSON.stringify(__W%se.ons)===JSON.stringify(__W%sw.ons)" % (tag, tag)), 'engine warp render (%s) = the worker\'s, every sample' % (mode or o), d)
+    # stage 3b: Complex through the same door: the engine's native Signalsmith against the worker's WebAssembly core (same by ear:
+    # equal length, the first 0.1 s to the float's rounding)
+    for tag, q in [('x', ''), ('y', 'h')]:
+        R("UI.cppCx=false;" + WR3.replace("mode,q:''", "mode,q:'%s'" % q) + "('cx',null,'%sw')" % tag)
+        pg.wait_for_function("()=>AudioLab.run('!!window.__W%sw')" % tag, timeout=120000)
+        R("UI.cppCx=true;window.__J3=CPP.st.jobs;" + WR3.replace("mode,q:''", "mode,q:'%s'" % q) + "('cx',null,'%se')" % tag)
+        pg.wait_for_function("()=>AudioLab.run('!!window.__W%se')" % tag, timeout=120000)
+        d = J(R, "[0,1].map(k=>{const a=__W%se.out[k],b=__W%sw.out[k];if(!a||!b||a.length!==b.length)return -1;let e=0,x=0;const n=Math.round(48000*.1);for(let i=0;i<n;i++){e+=b[i]*b[i];x+=(a[i]-b[i])**2}return x?Math.round(10*Math.log10(e/x)):999})" % (tag, tag))
+        ok(min(d) >= 90 and R("CPP.st.jobs>__J3&&__W%se.mode==='cx'&&__W%sw.mode==='cx'" % (tag, tag)), 'engine Complex%s = the worker\'s core by ear (same length, start within the float\'s rounding, dB)' % (' High' if q else ''), d)
     st = J(R, "cppStat()"); print(st)
     R("NBE.on=false;0")
     ok(not [l for l in logs if 'pageerror' in l], 'no page errors', [l for l in logs if 'pageerror' in l][:3])

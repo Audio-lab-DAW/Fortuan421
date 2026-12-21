@@ -20,6 +20,7 @@
 #include <vector>
 #include "../../common/wav.h"
 #include "../minijson.h"
+#include "aj_cx.h"
 #include "aj_listen.h"
 #include "aj_warp.h"
 #include "aj_wave.h"
@@ -145,6 +146,13 @@ inline std::string run(const Msg& m) {
             else { const std::vector<double> on = onsets(chs[0], nc > 1 ? chs[1] : chs[0], len, sr); W = beats(chs, len, sr, pts, &on, wo); res = "{\"ons\":" + jarr(on) + "}"; }
         } else if (mode == "pitch") W = repitch(chs, len, sr, pts);
         else W = smooth(chs, len, sr, pts, wo);
+        for (size_t c = 0; c < W.size(); c++) o.add("O" + std::to_string(c), W[c]);
+    } else if (kind == "cx") {   // stage 3b: Complex (q 0 Normal, 1 Light, 2 High) as wseCx; st/fm/fk pitch and formants; guard = wrpGuard to the source's peak
+        const std::vector<double> pv = numList(m.str("pts"));
+        if (pv.size() < 4 || pv.size() % 2 || !(pv[pv.size() - 1] * sr < 2147483647.0)) return "\"ok\":false,\"error\":\"pts\"";
+        std::vector<std::pair<double, double>> pts; for (size_t i = 0; i + 1 < pv.size(); i += 2) pts.emplace_back(pv[i], pv[i + 1]);
+        std::vector<std::vector<float>> W = cx(chs, len, sr, pts, m.num("st", 0), m.num("fm", 0), m.flag("fk", true), (int)m.num("q", 0));
+        if (m.flag("guard", false)) guard(W, peakAbs(chs, len));
         for (size_t c = 0; c < W.size(); c++) o.add("O" + std::to_string(c), W[c]);
     } else return "\"ok\":false,\"error\":" + q("unknown kind " + kind);
     if (!writeParts(out, o, err)) return "\"ok\":false,\"error\":" + q(err);

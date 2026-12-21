@@ -20,6 +20,7 @@ Stages:
    "res" (JSON, %.17g; NaN as a string). Unknown kind = that kind stays on the page (CPP.nk). Off UI.cppHits/cppListen/cppMap.
 3a. DONE (alengine 1.67, v1.774) kind warp: warpRender (Smooth/Tones/Texture), wrpBeats, wrpPitch (aj_warp.h); the warp worker's
    postMessage is patched (cppWarpOk/cppWarp), answers go through warpDone. Off UI.cppWarp.
-3b. Complex + Complex High: vendor Signalsmith stretch+linear (MIT), build wse.cpp natively (by-ear equal, not bit-equal to WASM).
+3b. DONE (alengine 1.68, v1.775) kind cx: native/third_party/signalsmith (stretch + linear stft/fft, MIT) driven as wseCx (aj_cx.h,
+   includes tools/edits/wse/wse_high.h), guard = wrpGuard. Same by ear: first 0.2 s within 90+ dB, then phase drift; spectra 45+ dB. Off UI.cppCx.
 4. Pitch Editor (a2mCore analysis, PSOLA stage), clip device renders (CDV stages).
 5. master spectrum (nbMSpec FFT) + scope values ready-made from the engine.

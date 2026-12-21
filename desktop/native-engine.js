@@ -474,7 +474,7 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
   // project, and the project send later finds it). The answer's parts come back as Float32Arrays by name.
   // task CPP stage 2 (alengine 1.66): hits, listen, map. src.tmp: audio that belongs to no project buffer (a sample being listened to,
   // a loudness map piece), written to a temporary file and removed after the job
-  const JOB_KINDS = new Set(['wave', 'hits', 'listen', 'map', 'warp']);   // task CPP stage 3 (alengine 1.67): warp let jobN = 0;
+  const JOB_KINDS = new Set(['wave', 'hits', 'listen', 'map', 'warp', 'cx']);   // task CPP stage 3 (alengine 1.67): warp; 3b (1.68): cx let jobN = 0;
   ipcMain.handle('al:native-job', async (e, kind, src, o) => {
     if (!eng) return { ok: false, error: 'the engine is not running' };
     kind = String(kind || ''); if (!JOB_KINDS.has(kind)) return { ok: false, error: 'unknown job' };
