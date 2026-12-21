@@ -78,14 +78,37 @@ fn_embed("${CMAKE_BINARY_DIR}/fn_resources.cpp" ${_embed})
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
   core/app_core.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
-  core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp core/ui/gallery.cpp "${CMAKE_BINARY_DIR}/fn_resources.cpp")
+  core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp core/ui/gallery.cpp
+  frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
+  frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp
+  "${CMAKE_BINARY_DIR}/fn_resources.cpp")
+target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
+if(APPLE)
+  set(_plat "mac-arm64")
+  if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
+    set(_plat "mac-x64")
+  endif()
+elseif(WIN32)
+  set(_plat "win-x64")
+else()
+  set(_plat "linux-x64")
+endif()
+target_compile_definitions(fn_core PUBLIC FN_APP_PLATFORM="${_plat}")
 target_include_directories(fn_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fn_core PUBLIC fn_skia fn_yoga)
 
 # ---- headless: CPU raster, PNGs, checks ----------------------------------------------------------------------
 add_executable(fortuan_native_headless platform/headless/main_headless.cpp)
 target_link_libraries(fortuan_native_headless PRIVATE fn_core)
+# app frame checks (settings, palette, start screen, updater, crash guard...); not in the browser build
+if(NOT EMSCRIPTEN)
+  add_executable(fortuan_native_frame_test tests/frame_test.cpp)
+  target_link_libraries(fortuan_native_frame_test PRIVATE fn_core)
+endif()
 enable_testing()
+if(NOT EMSCRIPTEN)
+  add_test(NAME frame COMMAND fortuan_native_frame_test --out ${CMAKE_BINARY_DIR}/frame-out)
+endif()
 add_test(NAME headless COMMAND fortuan_native_headless --out ${CMAKE_BINARY_DIR}/headless-out --frames 120)
 if(EMSCRIPTEN)
   set_tests_properties(headless PROPERTIES DISABLED TRUE)  # run it with node (web_preview.sh check)

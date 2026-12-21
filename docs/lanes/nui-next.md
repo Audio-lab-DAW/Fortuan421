@@ -52,3 +52,7 @@ Open after stage 0: Ilja to skim the switch list (toggle rows: keep or drop) and
 - Params check: `almodel params song.json native/model/params.json`; `almodel stress 3 song.json` (TSan build in the tsan job). Regenerate params.json with tools/native-lab/model_params_dump.js when FXDEF changes.
 - Scene check: `almodel scene SONG out.json`, `python3 tools/native-lab/model_scene_check.py build/almodel build/albus build/alengine OUT songs...`.
 - Status: T1 values+text, T2 ops/store/history, T3 signals/index/views/edits, T4 .421 file, T5 params+snapshot, T6 scene (plays in alengine). Stage 2 built; next: audio clips in the scene when decoding lands, mfxNotes.
+
+Stage 14 app frame (native/app/frame/, docs/native-ui/app-frame.md): AppFrame owned by AppCore = Prefs, Registry (ONE command list: menus, palette Cmd/Ctrl+K,
+shortcuts), Settings as data (settings_schema.cpp: add a row, read Prefs::get), start screen, About, history, Time Machine, Notices gate, Updater logic (IO injected), PerfRecorder + Benchmark,
+CrashGuard, Session. Check: build/fortuan_native_frame_test --out DIR (ctest `frame`). Gallery tests build AppCore(host, n, false).

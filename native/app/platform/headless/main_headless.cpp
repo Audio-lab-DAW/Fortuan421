@@ -121,12 +121,14 @@ int main(int argc, char** argv) {
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::filesystem::create_directories(out);
+  for (const char* f : {"settings.json", "settings.json.bad", "session.json", "running.lock", "crash-count.txt", "crash-notes.txt"})
+    std::filesystem::remove(out + "/" + f);  // the app frame keeps its files here: every run starts clean
   const int W = (int)(w * scale), H = (int)(h * scale);
 
   HeadlessHost host;
   host.dir = out;
   check(host.fm && host.fm->countFamilies() >= 0, "font manager");
-  AppCore app(host, shapes);
+  AppCore app(host, shapes, false);
   ui::Window& win = app.ui();
   ui::Gallery& g = app.gallery();
   check(win.text().bundled(), "the page's fonts are compiled in (Inter, JetBrains Mono)");

@@ -7788,7 +7788,7 @@
    "text": "Interface size row in Settings › Look › Theme",
    "ref": "interface-size-slider.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:live-button-assistant-md-live-button-next-to-mixer-with-red-lamp",
@@ -7888,7 +7888,7 @@
    "text": "Updates window: New update available, Update now, quiet save, New since X",
    "ref": "update-window.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:snap.next",
@@ -7928,7 +7928,7 @@
    "text": "Key sheet (every shortcut at a glance) (key ?)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:help.shortcuts",
@@ -7938,7 +7938,7 @@
    "text": "Keyboard shortcuts (key Mod+/)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:help.safeMode",
@@ -7948,7 +7948,7 @@
    "text": "Restart in safe mode (or leave it)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.themePick",
@@ -7958,7 +7958,7 @@
    "text": "Choose a theme…",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.closeWindows",
@@ -7968,7 +7968,7 @@
    "text": "Close all floating windows",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:bma.half",
@@ -7998,7 +7998,7 @@
    "text": "Next theme",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.performance",
@@ -8008,7 +8008,7 @@
    "text": "Performance… (key live CPU of both engines, the heaviest tracks, dropouts, Copy report)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.scriptPanels",
@@ -8028,7 +8028,7 @@
    "text": "What is changed: every customisation, with reset",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.workshop",

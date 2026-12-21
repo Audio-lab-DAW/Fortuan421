@@ -190,6 +190,7 @@ class TextField : public View {
   size_t anchor() const { return fAnchor; }
   const std::string& composing() const { return fComp; }
   std::string selected() const;
+  std::string describe() const override { return fPlaceholder; }  // the field's name for tests and screen readers
 
  private:
   void layoutText(const Ctx& x);

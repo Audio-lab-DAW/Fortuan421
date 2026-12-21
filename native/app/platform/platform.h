@@ -53,7 +53,7 @@ struct PinchEvent {
 enum class Key : uint16_t {
   Unknown = 0, Escape, Enter, Tab, Backspace, Delete, Space, Left, Right, Up, Down, Home, End, PageUp, PageDown,
   A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
-  Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9, Plus, Minus, F11
+  Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9, Plus, Minus, F11, Comma
 };
 inline Key letterKey(char c) {  // 'a'..'z' / 'A'..'Z' / '0'..'9', else Unknown
   if (c >= 'a' && c <= 'z') return Key(int(Key::A) + (c - 'a'));
@@ -85,7 +85,8 @@ struct TextEvent {
 // Commands of the native menu bar (and the same shortcuts on every platform).
 enum class Command : uint16_t {
   None = 0, About, OpenFile, Copy, Paste, ToggleHud, ToggleAnimation, MoreShapes, FewerShapes, FullScreen, Minimize, Quit,
-  Cut, SelectAll, ShowGallery, ShowShapes, NextTheme, ZoomIn, ZoomOut, ZoomReset
+  Cut, SelectAll, ShowGallery, ShowShapes, NextTheme, ZoomIn, ZoomOut, ZoomReset,
+  Settings, Palette, StartScreen, TimeMachine, Performance, CheckUpdates
 };
 
 struct MenuItem {

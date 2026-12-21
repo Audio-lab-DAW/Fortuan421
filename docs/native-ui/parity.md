@@ -21,7 +21,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 | 11 | Clips/Live view and loop dock | 20 | 0 |
 | 12 | Controllers | 34 | 0 |
 | 13 | Plug-ins | 11 | 0 |
-| 14 | App frame (Settings, start screen, menus, updates...) | 199 | 0 |
+| 14 | App frame (Settings, start screen, menus, updates...) | 199 | 10 |
 | 15 | Analysis and AI | 71 | 0 |
 | 16 | Files, export, switch-over | 68 | 0 |
 | | Switch audit (below) | 368 switches, 300 to drop | |
@@ -1013,7 +1013,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] About window: new layout, feature list _(about-axolotl-aba.md)_ `behaviour:about-axolotl-aba-md-about-window-new-layout-feature-list`
 - [ ] App finds and installs new full builds itself; full-first rule, post-restart check _(auto-builds-shell-update.md)_ `behaviour:auto-builds-shell-update-md-app-finds-and-installs-new-full-builds-i`
-- [ ] Interface size row in Settings › Look › Theme _(interface-size-slider.md)_ `behaviour:interface-size-slider-md-interface-size-row-in-settings-look`
+- [x] Interface size row in Settings › Look › Theme _(interface-size-slider.md)_ `behaviour:interface-size-slider-md-interface-size-row-in-settings-look`
 - [ ] Live button next to Mixer with red lamp _(live-button-assistant.md)_ `behaviour:live-button-assistant-md-live-button-next-to-mixer-with-red-lamp`
 - [ ] Performance report and benchmark run (Developer page, per-step report) _(benchmark-run.md)_ `behaviour:benchmark-run-md-performance-report-and-benchmark-run-de`
 - [ ] Release names (Axolotl) and axolotl art placements _(axolotl-release.md)_ `behaviour:axolotl-release-md-release-names-axolotl-and-axolotl-art`
@@ -1023,7 +1023,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Stall recorder: freezes are logged with the culprit _(stall-recorder-frz.md)_ `behaviour:stall-recorder-frz-md-stall-recorder-freezes-are-logged-with`
 - [ ] Start screen and built-in empty templates; tab right-click Save project to templates _(empty-templates.md)_ `behaviour:empty-templates-md-start-screen-and-built-in-empty-template`
 - [ ] Undo/redo history pop-up, Time Machine, notification filtering _(undo-history-notifications-tm.md)_ `behaviour:undo-history-notifications-tm-md-undo-redo-history-pop-up-time-machine`
-- [ ] Updates window: New update available, Update now, quiet save, New since X _(update-window.md)_ `behaviour:update-window-md-updates-window-new-update-available-up`
+- [x] Updates window: New update available, Update now, quiet save, New since X _(update-window.md)_ `behaviour:update-window-md-updates-window-new-update-available-up`
 ### Commands: edit
 
 - [ ] Snap: next step _(commands registry (xtCommands))_ `command:snap.next`
@@ -1033,19 +1033,19 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 ### Commands: help
 
 - [ ] Guided tour (key F1) _(commands registry (xtCommands))_ `command:help.tour`
-- [ ] Key sheet (every shortcut at a glance) (key ?) _(commands registry (xtCommands))_ `command:help.keySheet`
-- [ ] Keyboard shortcuts (key Mod+/) _(commands registry (xtCommands))_ `command:help.shortcuts`
-- [ ] Restart in safe mode (or leave it) _(commands registry (xtCommands))_ `command:help.safeMode`
+- [x] Key sheet (every shortcut at a glance) (key ?) _(commands registry (xtCommands))_ `command:help.keySheet`
+- [x] Keyboard shortcuts (key Mod+/) _(commands registry (xtCommands))_ `command:help.shortcuts`
+- [x] Restart in safe mode (or leave it) _(commands registry (xtCommands))_ `command:help.safeMode`
 ### Commands: view
 
-- [ ] Choose a theme… _(commands registry (xtCommands))_ `command:view.themePick`
-- [ ] Close all floating windows _(commands registry (xtCommands))_ `command:view.closeWindows`
+- [x] Choose a theme… _(commands registry (xtCommands))_ `command:view.themePick`
+- [x] Close all floating windows _(commands registry (xtCommands))_ `command:view.closeWindows`
 - [ ] Lightest: half resolution on or off (key 4 times fewer pixels on a Retina Mac in Lightest (used from the next start)) _(commands registry (xtCommands))_ `command:bma.half`
 - [ ] MIDI In / Out display on or off _(commands registry (xtCommands))_ `command:view.midiio`
-- [ ] Next theme _(commands registry (xtCommands))_ `command:view.themeNext`
-- [ ] Performance… (key live CPU of both engines, the heaviest tracks, dropouts, Copy report) _(commands registry (xtCommands))_ `command:view.performance`
+- [x] Next theme _(commands registry (xtCommands))_ `command:view.themeNext`
+- [x] Performance… (key live CPU of both engines, the heaviest tracks, dropouts, Copy report) _(commands registry (xtCommands))_ `command:view.performance`
 - [ ] Show or hide the panels of scripts that stay _(commands registry (xtCommands))_ `command:view.scriptPanels`
-- [ ] What is changed: every customisation, with reset _(commands registry (xtCommands))_ `command:view.whatIsChanged`
+- [x] What is changed: every customisation, with reset _(commands registry (xtCommands))_ `command:view.whatIsChanged`
 - [ ] Workshop: advanced settings by id _(commands registry (xtCommands))_ `command:view.workshop`
 - [ ] Workshop: commands, macros and my toolbar _(commands registry (xtCommands))_ `command:view.commandsTab`
 - [ ] Workshop: my CSS snippets _(commands registry (xtCommands))_ `command:view.snippetsTab`
