@@ -25,6 +25,9 @@
 #include <string>
 #include <vector>
 
+#ifdef small  // rpcndr.h: #define small char (a field name in the device pictures)
+#undef small
+#endif
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
