@@ -24,7 +24,7 @@
 namespace fn::song {
 using fm::Value;
 
-std::string (*Song::previewPng)(const Song&) = nullptr;
+std::function<std::vector<std::pair<std::string, std::string>>(const Song&)> Song::previews;
 
 // the song file's FLAC parts: the encoder lives with the export (files/audio.cpp)
 std::string flacBytes(const std::vector<float>& L, const std::vector<float>& R, double sr);
@@ -227,10 +227,8 @@ bool Song::save(const std::string& to, std::string& err) {
   info.version = "native";
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
   info.parts = fNewParts;
-  if (previewPng) {  // the arrangement picture (stage 16), renewed at every save
-    std::string png = previewPng(*this);
-    if (!png.empty()) info.parts.push_back({"preview/arrangement.png", std::move(png), Value()});
-  }
+  if (previews)  // the song's pictures (stage 16), renewed at every save
+    for (auto& [n, png] : previews(*this)) if (!png.empty()) info.parts.push_back({n, png, Value()});
   if (!fm::pf::save(p, value(), fFile.view, old, info, cache, err)) return false;
   fSavedSeq = fStore.seq();
   if (p != path || !fNewParts.empty()) {

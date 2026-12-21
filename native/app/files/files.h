@@ -14,6 +14,8 @@
 #include <vector>
 
 #include "files/audio.h"
+#include "include/core/SkFontMgr.h"
+#include "include/core/SkRefCnt.h"
 
 namespace fn {
 class Host;
@@ -107,7 +109,8 @@ class FileServices {
   std::vector<std::pair<std::string, int>> fRecTracks;  // take id -> track index (-1 = a new track)
 };
 
-// the small arrangement picture a .421 carries (preview/arrangement.png, 480 x 120)
-std::string arrangementPreviewPng(const song::Song& s);
+// the pictures a .421 carries at its front: {"preview/icon.png" 512x512, "preview/wide.png" 1280x720}: the song's name,
+// tempo, length, track count and a map of its clips (what Finder / Explorer show)
+std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& s, sk_sp<SkFontMgr> fonts);
 
 }  // namespace fn::files

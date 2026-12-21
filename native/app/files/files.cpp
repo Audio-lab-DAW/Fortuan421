@@ -347,7 +347,8 @@ bool loadForSong(const std::string& path, Pcm& p, std::string& err) {
 
 FileServices::FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, ui::ArrangeScreen* arr)
     : fHost(host), fWin(win), fFrame(frame), fArr(arr) {
-  song::Song::previewPng = &arrangementPreviewPng;
+  sk_sp<SkFontMgr> fonts = host.fontMgr();
+  song::Song::previews = [fonts](const song::Song& s) { return songPreviews(s, fonts); };
   registerCommands();
 }
 FileServices::~FileServices() = default;
@@ -530,34 +531,69 @@ int FileServices::importFromElectron(const std::string& dir, std::string& msg) {
 
 // ------------------------------------------------------------------------------------------------ arrangement picture
 
-std::string arrangementPreviewPng(const song::Song& s) {
-  const int W = 480, H = 120;
-  sk_sp<SkSurface> surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H));
-  if (!surf) return "";
-  SkCanvas* c = surf->getCanvas();
-  c->clear(0xff15171c);
+namespace {
+void drawMap(SkCanvas* c, const song::Song& s, SkRect r) {
   std::vector<const song::Track*> rows;
   for (auto& t : s.tracks) if (!t.bus && !t.hidden) rows.push_back(&t);
-  if (rows.empty()) return "";
+  if (rows.empty()) return;
   const double end = std::max(4.0, s.endBeat);
-  const float rh = std::min(16.f, (H - 8.f) / (float)rows.size());
+  const float rh = std::min(r.height() / 6.f, r.height() / (float)rows.size());
   SkPaint p;
   p.setAntiAlias(true);
   for (size_t i = 0; i < rows.size(); ++i) {
-    const float y = 4 + rh * (float)i;
+    const float y = r.top() + rh * (float)i;
     for (auto& cl : rows[i]->clips) {
-      const float x0 = 4 + (float)(cl.start / end) * (W - 8), x1 = 4 + (float)((cl.start + cl.len) / end) * (W - 8);
+      const float x0 = r.left() + (float)(cl.start / end) * r.width(), x1 = r.left() + (float)((cl.start + cl.len) / end) * r.width();
       p.setColor(cl.mute ? 0xff3a3d44 : rows[i]->color);
-      p.setAlphaf(cl.mute ? 1.f : 0.85f);
-      c->drawRoundRect(SkRect::MakeLTRB(x0, y + 1, std::max(x0 + 1.5f, x1 - 0.5f), y + rh - 1), 2, 2, p);
+      p.setAlphaf(cl.mute ? 1.f : 0.9f);
+      c->drawRoundRect(SkRect::MakeLTRB(x0, y + rh * 0.08f, std::max(x0 + 1.5f, x1 - rh * 0.05f), y + rh * 0.92f), rh * 0.15f, rh * 0.15f, p);
     }
   }
+}
+std::string png(sk_sp<SkSurface> surf) {
   SkPixmap pm;
   if (!surf->peekPixels(&pm)) return "";
   SkDynamicMemoryWStream out;
   if (!SkPngEncoder::Encode(&out, pm, {})) return "";
   sk_sp<SkData> d = out.detachAsData();
   return std::string((const char*)d->data(), d->size());
+}
+}  // namespace
+
+std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& s, sk_sp<SkFontMgr> fonts) {
+  std::vector<std::pair<std::string, std::string>> out;
+  sk_sp<SkTypeface> tf = fonts ? fonts->legacyMakeTypeface(nullptr, SkFontStyle::Bold()) : nullptr;
+  int tracks = 0;
+  for (auto& t : s.tracks) tracks += !t.bus;
+  const double secs = s.endBeat * 60.0 / std::max(20.0, s.bpm);
+  char info[128];
+  std::snprintf(info, sizeof info, "%.0f BPM  ·  %d:%02d  ·  %d tracks", s.bpm, (int)secs / 60, (int)secs % 60, tracks);
+  const std::string title = s.name.empty() ? "Fortuan song" : s.name;
+  auto text = [&](SkCanvas* c, const std::string& t, float x, float y, float size, SkColor col) {
+    if (!tf) return;
+    SkFont f(tf, size);
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(col);
+    c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, x, y, f, p);
+  };
+  for (int k = 0; k < 2; ++k) {
+    const int W = k ? 1280 : 512, H = k ? 720 : 512;
+    sk_sp<SkSurface> surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H));
+    if (!surf) continue;
+    SkCanvas* c = surf->getCanvas();
+    SkPaint bg;
+    bg.setAntiAlias(true);
+    bg.setColor(0xff15171c);
+    c->clear(SK_ColorTRANSPARENT);
+    c->drawRoundRect(SkRect::MakeWH((float)W, (float)H), k ? 0.f : 56.f, k ? 0.f : 56.f, bg);
+    const float pad = k ? 56.f : 40.f;
+    text(c, title, pad, pad + (k ? 52.f : 40.f), k ? 56.f : 40.f, 0xffeef0f5);
+    text(c, info, pad, pad + (k ? 100.f : 80.f), k ? 28.f : 22.f, 0xff9aa3b5);
+    drawMap(c, s, SkRect::MakeLTRB(pad, pad + (k ? 140.f : 110.f), W - pad, H - pad));
+    out.push_back({k ? "preview/wide.png" : "preview/icon.png", png(surf)});
+  }
+  return out;
 }
 
 }  // namespace fn::files

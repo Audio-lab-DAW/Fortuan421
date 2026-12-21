@@ -222,9 +222,14 @@ int main(int argc, char** argv) {
     std::string bytes((std::istreambuf_iterator<char>(f)), {}), e;
     fm::zip::Reader z;
     std::string png;
-    bool ok = z.open(bytes, e) && z.get("preview/arrangement.png", 1 << 22, png, e);
-    check(ok && png.size() > 200 && png.compare(1, 3, "PNG") == 0, "the .421 carries preview/arrangement.png (" + std::to_string(png.size()) + " bytes)");
-    if (ok) { std::ofstream p(out + "/preview-arrangement.png", std::ios::binary); p << png; }
+    for (const char* n : {"preview/icon.png", "preview/wide.png"}) {
+      bool ok = z.open(bytes, e) && z.get(n, 1 << 22, png, e);
+      check(ok && png.size() > 1000 && png.compare(1, 3, "PNG") == 0, std::string("the .421 carries ") + n + " (" + std::to_string(png.size()) + " bytes)");
+      if (ok) { std::ofstream p(out + "/" + fs::path(n).filename().string(), std::ios::binary); p << png; }
+    }
+    // the Finder / Explorer extensions read only the front of the file: mimetype, then the pictures
+    size_t at = bytes.find("preview/icon.png");
+    check(at != std::string::npos && at < 200, "the pictures come right after mimetype (" + std::to_string(at) + ")");
   }
 
   // Export window: rows, then the Export button (the save dialog gives a path), the test clock's bounce, the post-processing

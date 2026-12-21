@@ -281,8 +281,9 @@ class Song {
   // audio track named `name` at the end. Returns the clip id ("" = failed); *trackOut = the track it went on.
   std::string addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut = nullptr);
   const std::string& audioDir() const { return fAudioDir; }
-  // the picture saved as preview/arrangement.png in every .421 (set by the app's file services; null = none)
-  static std::string (*previewPng)(const Song&);
+  // the pictures saved at the front of every .421 (preview/icon.png 512x512, preview/wide.png 1280x720, read by the
+  // Finder / Explorer thumbnail extensions), as {name, png}; set by the app's file services (empty = none)
+  static std::function<std::vector<std::pair<std::string, std::string>>(const Song&)> previews;
   bool hasNewAudio() const { return !fNewParts.empty(); }
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   int writeAudio(const std::string& dir, std::string& err);

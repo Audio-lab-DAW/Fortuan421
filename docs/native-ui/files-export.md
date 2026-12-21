@@ -12,7 +12,7 @@ platform (save dialog). Owned by `files::FileServices` (AppCore), commands in th
   written as WAV 16/24/32f, FLAC 16/24 (own encoder: fixed predictors, Rice) or MP3 (shine, 44.1/48 kHz). A text
   loudness report goes beside the file. Stems: every other track muted (group/return buses stay), one file per playing
   track or per top-level group, into `<name> stems/`. Loudness/limiter act on the song file only, stems keep their level.
-- **Save As…** (Cmd/Ctrl+Shift+S). Every save writes `preview/arrangement.png` (480x120 picture of the clips) into the .421.
+- **Save As…** (Cmd/Ctrl+Shift+S). Every save writes `preview/icon.png` (512x512) and `preview/wide.png` (1280x720) at the front of the .421 (name, tempo, length, tracks, a map of the clips): what the Finder / Explorer thumbnail extensions (pf-thumb) show.
 - **Place an audio file at the playhead…** (Cmd/Ctrl+Shift+I) and dropping WAV/FLAC on the arrangement: the audio goes
   into the song (FLAC part `audio/<id>.flac`, listed in the manifest's `audio`, written at the next save; WAV in the
   work folder so the engine plays it now), on the selected audio track or a new one. One undo step.
