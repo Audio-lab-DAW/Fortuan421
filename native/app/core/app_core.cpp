@@ -424,7 +424,24 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   if (!fArr->hidden() && fArr->song()) {  // stage 16: audio files dropped on the arrangement go in at the playhead
     int n = 0;
     std::string err;
-    for (const std::string& p : paths) if (fFiles2->placeAudio(p, err)) ++n;
+    // task NGP2: on the track row and the snapped beat under the pointer (the Capture drop's spot), else at the playhead
+    midiwin::Hub::DropSpot d;
+    if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()));  // window points, as pointer events
+    double at = d.ok ? d.beat : fArr->cursor();
+    for (const std::string& p : paths) {
+      bool ok = d.ok ? fFiles2->placeAudioAt(p, d.track, at, err) : fFiles2->placeAudio(p, err);
+      if (!ok) continue;
+      ++n;
+      if (d.ok && fArr->song()) {  // the next file of the same drop goes after this one, on the same track
+        song::Song* S = fArr->song();
+        if (fArr->selTrack >= 0 && fArr->selTrack < (int)S->tracks.size()) {
+          d.track = fArr->selTrack;
+          double next = at;
+          for (auto& c : S->tracks[d.track].clips) if (std::fabs(c.start - at) < 1e-9) next = std::max(next, c.start + c.len);
+          at = next;
+        }
+      }
+    }
     if (n) { fUi.notify("Placed " + std::to_string(n) + " audio file" + (n == 1 ? "" : "s"), 1); return; }
   }
   if (!paths.empty()) fFrame->session.addRecent(paths[0]);

@@ -91,6 +91,7 @@ class FileServices {
   void saveAs();
   void importAudio();
   bool placeAudio(const std::string& path, std::string& err);  // at the play position, on the selected track
+  bool placeAudioAt(const std::string& path, int track, double beat, std::string& err);  // task NGP2: a drop on a track row
   void toggleRecord();
   bool recording() const { return fRec != RecOff; }
   // first start: projects and the recent list from the Electron app's migrate folder; returns how many projects came

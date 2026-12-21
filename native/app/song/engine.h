@@ -71,6 +71,20 @@ class Engine {
     liveNote(track, on, pitch, vel);
   }
   int notesOn = 0, notesOff = 0;
+  // task NGP2: a one-shot sound outside the song (Sample browser preview, the spectral editor's Hear): R empty = mono,
+  // rate = the sound's own rate (the engine resamples). Never waits. Counted here so the headless tests see what would sound.
+  void preview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain = 0.8f) {
+    ++previewsPlayed;
+    previewFrames += (int64_t)L.size();
+    previewRate = rate;
+    playPreview(L, R, rate, gain);
+  }
+  void previewStop() { ++previewStops; stopPreviews(); }
+  int previewsPlayed = 0, previewStops = 0;
+  int64_t previewFrames = 0;
+  double previewRate = 0;
+  virtual void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) { (void)L; (void)R; (void)rate; (void)gain; }
+  virtual void stopPreviews() {}
   virtual void liveNote(const std::string& track, bool on, int pitch, float vel) { (void)track; (void)on; (void)pitch; (void)vel; }                    // UI thread, every frame: runs finished load callbacks
   // ---- export (stage 16): renders a scene offline into a stereo 32-bit float WAV (out) at `rate`, from beat `from` to beat
   // `to` plus `tail` seconds. Playback stops first. done(ok, the engine's answer as JSON text) comes from poll().

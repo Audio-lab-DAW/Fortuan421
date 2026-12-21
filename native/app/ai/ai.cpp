@@ -256,10 +256,9 @@ std::vector<TrackStats> measureSong(song::Song& s, const std::string& audioDir, 
     bool any = false;
     for (auto& c : t.clips) {
       if (c.midi || c.mute || c.buf.empty()) continue;
-      std::string fname;
-      for (char ch : c.buf) fname += std::isalnum((unsigned char)ch) || ch == '_' || ch == '-' ? ch : '_';
       Audio src;
-      if (!readWav(audioDir + "/a_" + fname + ".wav", src, err)) continue;
+      const std::string wp = s.wavPath(c.buf);  // the song's own WAV (its audio folder, or audioDir when it had none)
+      if (wp.empty() || !readWav(wp, src, err)) continue;
       src = resample(stereo(src), sr);
       const double g = std::pow(10, c.gain / 20);
       const size_t at = (size_t)(c.start * spb * sr), from = (size_t)(c.off * spb * sr), len = (size_t)(c.len * spb * sr);

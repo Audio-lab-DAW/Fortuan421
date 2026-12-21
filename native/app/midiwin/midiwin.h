@@ -24,7 +24,7 @@ class Hub {
   NoteSink* sink = nullptr;               // where captures go (SongSink in the app, a test sink in tests)
   std::function<double()> clock;          // seconds (steady clock by default)
   // Chord Match's notes: half 0 = chords (top track), 1 = notes (bottom track); track = its id ("" = the selected track).
-  // The engine's live-note path (devices / controllers stages) sets this; until then the pads only light.
+  // install() points this at the engine's live notes (task NGP2); tests set their own.
   std::function<void(int half, const std::string& track, int pitch, float vel, bool on)> noteOut;
   PadSink* push = nullptr;                // the Push profile (controllers stage) when one is connected
 

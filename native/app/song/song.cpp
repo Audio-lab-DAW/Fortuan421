@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 
@@ -620,11 +621,13 @@ void Song::moveFx(int t, int from, int to) {
 }
 
 int Song::writeAudio(const std::string& dir, std::string& err) {
-  fAudioDir = dir;
+  // task NGP2: the first folder is the song's audio folder for good (the engine's scene and new audio use it); a later
+  // call with another folder (an analysis) decodes what is missing there and keeps whole paths
+  const bool own = fAudioDir.empty() || fAudioDir == dir;
+  if (own) fAudioDir = dir;
   if (audio.empty() || fFile.bytes.empty()) return 0;
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
-  fAudioDir = dir;
   fm::zip::Reader z;
   if (!z.open(fFile.bytes, err)) return 0;
   int n = 0;
@@ -640,7 +643,8 @@ int Song::writeAudio(const std::string& dir, std::string& err) {
     fname = "a_" + fname + ".wav";
     if (!writeWav(dir + "/" + fname, L, R, (int)rate)) { err = "cannot write " + fname; continue; }
     if (!peaks.count(id)) peaksFrom(L, R, rate, peaks[id]);
-    fWav[id] = fname;
+    if (own) fWav[id] = fname;
+    else { auto u = std::filesystem::absolute(std::filesystem::u8path(dir + "/" + fname), ec).u8string(); fWav[id] = std::string(u.begin(), u.end()); }
     ++n;
   }
   return n;
@@ -678,11 +682,16 @@ std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const st
 }
 
 std::string Song::addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err) {
+  return addAudioAs("a" + fm::pf::uuid().substr(0, 8) + fm::pf::uuid().substr(9, 4), L, R, sr, err);
+}
+
+std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err) {
   if (L.empty()) { err = "the audio is empty"; return ""; }
   if (fAudioDir.empty()) { err = "no audio folder yet"; return ""; }
+  if (id.empty() || audio.count(id)) { err = "the buffer id is taken"; return ""; }
+  for (char ch : id) if (!std::isalnum((unsigned char)ch) && ch != '_' && ch != '-') { err = "a buffer id is letters, digits, _ and -"; return ""; }
   std::error_code ec;
   std::filesystem::create_directories(fAudioDir, ec);
-  std::string id = "a" + fm::pf::uuid().substr(0, 8) + fm::pf::uuid().substr(9, 4);
   std::string fname = "a_" + id + ".wav";
   if (!writeWav(fAudioDir + "/" + fname, L, R, (int)std::lround(sr))) { err = "cannot write " + fname; return ""; }
   fWav[id] = fname;

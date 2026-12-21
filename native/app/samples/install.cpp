@@ -25,16 +25,38 @@ SongInfo ArrangeSampleHost::song() {
   return songKeyFromNotes(notes, S->bpm);
 }
 
-bool ArrangeSampleHost::preview(const Sample&, double, std::string* why) {
-  // 421Thalamus has no preview voice (no command plays a file outside the song); stage 8+ will add one.
-  if (why) *why = "Preview needs a preview voice in 421Thalamus (not there yet)";
-  return false;
+bool ArrangeSampleHost::preview(const Sample& s, double rate, std::string* why) {
+  // task NGP2: 421Thalamus's preview voice (past the meters, also while the song stands); at most 60 s are read
+  if (!fArr) { if (why) *why = "No arrangement"; return false; }
+  Pcm p;
+  std::string err;
+  if (!decodeFile(s.path, p, 60, &err) || p.L.empty()) { if (why) *why = "Could not read " + s.name + (err.empty() ? "" : ": " + err); return false; }
+  song::Engine& e = fArr->engine();
+  e.previewStop();  // one preview at a time from the browser: a new pick cuts the last one
+  e.preview(p.L, p.ch > 1 ? p.R : std::vector<float>(), p.sr * (rate > 0 ? rate : 1.0));
+  if (why) *why = "Preview: " + s.name;
+  return true;
 }
 
-bool ArrangeSampleHost::insert(const Sample&, std::string* why) {
-  // song::Song reads audio only from the .421's own parts; it cannot take in a new audio file yet.
-  if (why) *why = "Adding a sample to a track needs audio import in the song (not there yet)";
-  return false;
+void ArrangeSampleHost::stopPreview() {
+  if (fArr) fArr->engine().previewStop();
+}
+
+bool ArrangeSampleHost::insert(const Sample& s, std::string* why) {
+  // task NGP2: the sample goes into the song (saved in the .421 at the next save) on the selected track at the playhead
+  song::Song* S = fArr ? fArr->song() : nullptr;
+  if (!S) { if (why) *why = "Open a song first"; return false; }
+  Pcm p;
+  std::string err;
+  if (!decodeFile(s.path, p, 3600, &err) || p.L.empty()) { if (why) *why = "Could not read " + s.name + (err.empty() ? "" : ": " + err); return false; }
+  std::string buf = S->addAudio(p.L, p.ch > 1 ? p.R : std::vector<float>(), p.sr, err);
+  if (buf.empty()) { if (why) *why = "Could not add " + s.name + ": " + err; return false; }
+  int t = -1;
+  if (S->addAudioClip(fArr->selTrack, buf, fArr->cursor(), s.name, &t).empty()) { if (why) *why = "The clip could not be added"; return false; }
+  fArr->selTrack = t;
+  fArr->edited(true);
+  if (why) *why = s.name + " added to " + (t >= 0 && t < (int)S->tracks.size() ? S->tracks[t].name : std::string("a new track"));
+  return true;
 }
 
 void ArrangeSampleHost::pickFolder(std::function<void(const std::string&)> done) {

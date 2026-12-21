@@ -250,6 +250,11 @@ void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) 
     sink.selected = [arr] { return arr->selTrack; };
     sink.edited = [arr] { arr->edited(true); };
     h.sink = &sink;
+    // task NGP2: Chord Match's pads (window and Push) sound on the track's instrument through 421Thalamus's live notes
+    if (!h.noteOut)
+      h.noteOut = [arr](int, const std::string& track, int pitch, float vel, bool on) {
+        if (!track.empty()) arr->engine().note(track, on, pitch, vel);
+      };
     // task CPH: a drop over the arrangement's timeline lands on the track row and the snapped beat under the pointer
     h.dropAt = [arr](SkPoint p) {
       Hub::DropSpot d;

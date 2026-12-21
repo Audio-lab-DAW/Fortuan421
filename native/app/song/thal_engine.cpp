@@ -98,6 +98,9 @@ class ThalEngine : public Engine {
     std::string cmd = std::string("{\"cmd\":\"live\",\"t\":\"") + (on ? "on" : "off") + "\",\"n\":\"" + id + b;
     post([cmd] { thal::command(cmd); });
   }
+  // task NGP2: the preview voice (lock-free hand-over in the engine, never the command lock: straight from the UI thread)
+  void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) override { thal::previewPlay(L, R, rate, gain); }
+  void stopPreviews() override { thal::previewStop(); }
   void play(double beat) override { post([beat] { thal::play(std::max(0.0, beat)); }); fLastHeard = -1; }
   void stop() override { post([] { thal::stop(); }); }
   void setLoop(bool on, double a, double b) override { post([on, a, b] { thal::loop(on && b > a, a, b); }); }

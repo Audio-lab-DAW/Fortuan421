@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace thal {
 
@@ -56,6 +57,13 @@ std::string status();                                      // as {"cmd":"status"
 // gen = the table's generation from the pmap answer. Takes the command lock as the 'pv' command; the audio thread reads lock-free.
 // Returns 1 when posted, 0 for an unknown handle, -1 for a stale or missing table, -2 for a bad value.
 int setParam(uint64_t gen, int handle, double base, double raw = 0, bool hasRaw = false);
+
+// task NGP2: a one-shot sound outside the song (the Sample browser's preview, the spectral editor's Hear): mono when R is
+// empty, at its own rate (the engine resamples), mixed past every meter whether the song plays or not; up to 8 at once.
+// Returns the sound's id (0 = refused). Any thread; never waits on the command lock (the hand-over is lock-free).
+uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain = 0.8f);
+void previewStop();          // every preview fades out
+bool previewPlaying();
 
 struct Position {
     bool playing = false;
