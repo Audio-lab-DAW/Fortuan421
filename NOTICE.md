@@ -15,6 +15,7 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | miniz 3.0.2 (deflate for `.421` files in the native app) | `native/third_party/miniz/` | MIT ([LICENSE](native/third_party/miniz/LICENSE)) |
 | ONNX Runtime 1.22.0 C API header (Microsoft); the runtime library itself is downloaded on first use with a pinned SHA-256 | `native/third_party/onnxruntime/` (stem split, Cortex in the native app) | MIT ([LICENSE](native/third_party/onnxruntime/LICENSE)) |
 | dr_flac (David Reid, dr_libs) 0.13.x, FLAC decoding of `.421` audio in the native app | `native/third_party/dr_libs/dr_flac.h` | Public domain or MIT-0 (licence text at the end of the file) |
+| shine 3.1.1 (MP3 encoder of the native app's export) | `native/third_party/shine/` | LGPL-2.0-or-later ([COPYING](native/third_party/shine/COPYING)) |
 | RustFFT bridge | `native/third_party/rustfft_ffi/` | BSD-3-Clause (RustFFT itself MIT or Apache-2.0) |
 | DAWproject schema (Bitwig) | `tools/feature-lab/ft2/dawproject/` | MIT ([LICENSE](tools/feature-lab/ft2/dawproject/LICENSE)) |
 | VST3 SDK (Steinberg) | fetched at build time | MIT |

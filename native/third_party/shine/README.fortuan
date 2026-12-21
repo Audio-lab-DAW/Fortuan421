@@ -1,0 +1,2 @@
+shine 3.1.1 (https://github.com/toots/shine, commit 97f188e), src/lib only, LGPL-2.0-or-later (COPYING).
+Changes: the MIPS/ARM32 assembly headers left out, three __attribute__((unused)) removed (MSVC).

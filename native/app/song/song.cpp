@@ -24,6 +24,11 @@
 namespace fn::song {
 using fm::Value;
 
+std::string (*Song::previewPng)(const Song&) = nullptr;
+
+// the song file's FLAC parts: the encoder lives with the export (files/audio.cpp)
+std::string flacBytes(const std::vector<float>& L, const std::vector<float>& R, double sr);
+
 SkColor parseColor(std::string_view s, SkColor fb) {
   if (s.size() == 7 && s[0] == '#') {
     unsigned v = 0;
@@ -221,9 +226,15 @@ bool Song::save(const std::string& to, std::string& err) {
   info.name = fm::pf::baseOf(p);
   info.version = "native";
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
+  info.parts = fNewParts;
+  if (previewPng) {  // the arrangement picture (stage 16), renewed at every save
+    std::string png = previewPng(*this);
+    if (!png.empty()) info.parts.push_back({"preview/arrangement.png", std::move(png), Value()});
+  }
   if (!fm::pf::save(p, value(), fFile.view, old, info, cache, err)) return false;
   fSavedSeq = fStore.seq();
-  if (p != path) {  // now the .421 is the song's file (raw copies on the next save come from it)
+  if (p != path || !fNewParts.empty()) {
+    fNewParts.clear();  // now the .421 is the song's file (raw copies on the next save come from it)
     fm::pf::Song s;
     std::string e2;
     if (fm::pf::open(p, s, e2)) { s.song = Value(); fFile = std::move(s); }
@@ -611,6 +622,7 @@ void Song::moveFx(int t, int from, int to) {
 }
 
 int Song::writeAudio(const std::string& dir, std::string& err) {
+  fAudioDir = dir;
   if (audio.empty() || fFile.bytes.empty()) return 0;
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
@@ -648,10 +660,62 @@ std::string Song::wavPath(const std::string& buf) const {
   return absPath(w->second) ? w->second : fAudioDir + "/" + w->second;
 }
 
-std::string Song::sceneJson(double sr, const std::string& audioDir) const {
+std::string Song::sceneJson(double sr, const std::string& audioDir) const { return sceneFrom(value(), sr, audioDir); }
+
+std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const std::vector<std::string>& ids) const {
+  // every other track (not group / return buses: they carry the kept tracks and the returns' share) is muted, solo off
+  Value S = value(), T = S.get("tracks");
+  std::vector<Value> out;
+  for (size_t i = 0; i < T.size(); ++i) {
+    Value t = T.at(i);
+    const std::string kind = text(t.get("kind"));
+    t = fm::objWith(t, fm::key("solo"), Value::boolean(false));
+    if (kind != "group" && kind != "return") {
+      const bool keep = std::find(ids.begin(), ids.end(), text(t.get("id"))) != ids.end();
+      if (!keep) t = fm::objWith(t, fm::key("mute"), Value::boolean(true));
+    }
+    out.push_back(t);
+  }
+  return sceneFrom(fm::objWith(S, fm::key("tracks"), fm::makeArr(std::move(out))), sr, audioDir);
+}
+
+std::string Song::addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err) {
+  if (L.empty()) { err = "the audio is empty"; return ""; }
+  if (fAudioDir.empty()) { err = "no audio folder yet"; return ""; }
+  std::error_code ec;
+  std::filesystem::create_directories(fAudioDir, ec);
+  std::string id = "a" + fm::pf::uuid().substr(0, 8) + fm::pf::uuid().substr(9, 4);
+  std::string fname = "a_" + id + ".wav";
+  if (!writeWav(fAudioDir + "/" + fname, L, R, (int)std::lround(sr))) { err = "cannot write " + fname; return ""; }
+  fWav[id] = fname;
+  peaksFrom(L, R, sr, peaks[id]);
+  Audio a;
+  a.id = id;
+  a.part = "audio/" + id + ".flac";
+  a.enc = "flac";
+  a.sr = sr;
+  a.ch = R.empty() ? 1 : 2;
+  a.len = (int64_t)L.size();
+  audio[id] = a;
+  fm::pf::SaveInfo::Part p;
+  p.name = a.part;
+  p.bytes = flacBytes(L, R, sr);
+  fm::ObjBuilder o;
+  o.set(fm::key("id"), Value::str(id));
+  o.set(fm::key("part"), Value::str(a.part));
+  o.set(fm::key("enc"), Value::str("flac"));
+  o.set(fm::key("sr"), Value::num(sr));
+  o.set(fm::key("ch"), Value::num(a.ch));
+  o.set(fm::key("len"), Value::num((double)a.len));
+  p.audio = o.build();
+  fNewParts.push_back(std::move(p));
+  return id;
+}
+
+std::string Song::sceneFrom(const Value& song, double sr, const std::string& audioDir) const {
   fm::scene::Options o;
   o.sampleRate = sr;
-  Value sc = fm::scene::build(value(), o);
+  Value sc = fm::scene::build(song, o);
   if (gAra) {  // task NUI13: ARA plug-in first on an audio track plays its clips
     Value nodes = sc.get("nodes");
     std::vector<Value> out;

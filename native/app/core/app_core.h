@@ -14,6 +14,7 @@
 #include "devices/dock.h"
 #include "frame/frame.h"
 #include "ai/ai.h"
+#include "files/files.h"
 #include "platform/platform.h"
 #include "plugins/plugins.h"
 
@@ -71,6 +72,8 @@ class AppCore {
   float lastScale() const { return fScale; }
   // stage 15: analysis and AI (assistant, Generate, stems, sample listening, Cortex models, mix checks)
   ai::AiServices* ai() const { return fAi.get(); }
+  // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
+  files::FileServices& fileServices() { return *fFiles2; }
 
  private:
   ai::SongBridge songBridge();
@@ -90,6 +93,7 @@ class AppCore {
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
   std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
+  std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;
