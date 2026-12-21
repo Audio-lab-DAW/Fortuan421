@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "core/ui/materials.h"
+#include "clips/clips.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkPicture.h"
 #include "song/engine.h"
@@ -46,7 +47,7 @@ class ArrOverview;
 class ArrClock;
 class MixerPanel;
 
-class ArrangeScreen : public View {
+class ArrangeScreen : public View, public ClipsHost {
  public:
   explicit ArrangeScreen(std::unique_ptr<song::Engine> engine);
   ~ArrangeScreen() override;
@@ -138,6 +139,37 @@ class ArrangeScreen : public View {
   NumberField* tempoField() const { return fTempo; }
   Button* archiveButton() const { return fArchBtn; }
 
+  // ---- stage 11: Clips view, loop dock, Live view, Latency
+  enum class Mode { Arrangement, Clips, Live };
+  void setMode(Mode m);
+  Mode mode() const { return fMode; }
+  void setDock(bool on);
+  bool dockShown() const { return fDockOn; }
+  void toSlot(const std::string& clipId);   // copy a song clip into the Clips view (first free scene of its track)
+  void toDock(const std::string& clipId);   // park a copy in the loop dock
+  song::Launcher& launcher() { return fLaunch; }
+  ClipsView* clipsView() const { return fClipsV; }
+  LoopDock* dock() const { return fDock; }
+  LiveView* live() const { return fLive; }
+  int latency = 0;                          // 0 off, 1 auto, 2 on
+  bool latencyActive() const { return latency == 2 || (latency == 1 && (fMode != Mode::Arrangement || fLaunch.anyPlaying())); }
+  void setLatency(int m);
+  // ClipsHost
+  song::Song* hSong() override { return fSong.get(); }
+  song::Launcher& hLauncher() override { return fLaunch; }
+  double hBeat() override { return fBeat; }
+  bool hPlaying() override { return playing(); }
+  void hEdited(bool reload) override { edited(reload); }
+  void hNotify(const std::string& t, int kind) override { if (window()) window()->notify(t, kind); }
+  float hRowTop(int track) override { return track >= 0 && track < (int)fRowY.size() ? fRowY[track] : 0; }
+  float hRowH(int track) override { return rowHeight(track); }
+  float hY0() override { return fV.y0; }
+  void hScrollY(float dy) override { scrollBy(0, -dy); }
+  void hEngineLoop(bool on, double a, double b) override { fEngine->setLoop(on, a, b); if (playing()) fEngine->play(std::clamp(fBeat, a, b - 0.001)); }
+  void hRestoreLoop() override { if (fSong) fEngine->setLoop(fSong->loopOn, fSong->loopA, fSong->loopB); }
+  void hPlayFrom(double beat) override { play(beat); }
+  Window* hWindow() override { return window(); }
+
  private:
   void songChanged(bool reloadEngine);
   void reloadEngine();
@@ -159,6 +191,15 @@ class ArrangeScreen : public View {
   ArrClock* fClock = nullptr;
   Button *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
   Button *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
+  song::Launcher fLaunch;
+  Mode fMode = Mode::Arrangement;
+  bool fDockOn = false;
+  View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr;
+  LoopDock* fDock = nullptr;
+  ClipsView* fClipsV = nullptr;
+  LiveView* fLive = nullptr;
+  Button *fModeBtn[3] = {nullptr, nullptr, nullptr}, *fDockBtn = nullptr, *fLatBtn = nullptr;
+  void layoutMode();
   std::vector<fm::Value> fClipboard;
   std::vector<int> fClipboardRows;
   void updateLiveValues(double beat);

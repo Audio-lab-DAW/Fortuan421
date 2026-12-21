@@ -103,6 +103,23 @@ struct Audio {
   int64_t len = 0;
 };
 
+// The clip launcher (S.ses, task FT-F8): scenes down, tracks across, slots hold normal clips (start 0, len = loop length).
+// Scenes named "Dock N" are the loop dock's loops (one per track and scene).
+struct SesScene { std::string id, name; };
+struct Session {
+  std::vector<SesScene> scenes;
+  std::unordered_map<std::string, std::unordered_map<std::string, Clip>> slots;  // track id -> scene id -> clip
+  double q = 1;  // launch quantise: 0 now, -1 one beat, 1 / 2 / 4 bars
+  const Clip* slot(const std::string& track, const std::string& scene) const {
+    auto a = slots.find(track);
+    if (a == slots.end()) return nullptr;
+    auto b = a->second.find(scene);
+    return b == a->second.end() ? nullptr : &b->second;
+  }
+  static bool isDock(const SesScene& s) { return s.name.rfind("Dock ", 0) == 0; }
+  bool anyDock() const { for (auto& s : scenes) if (isDock(s)) return true; return false; }
+};
+
 class Song {
  public:
   Song();
@@ -123,6 +140,7 @@ class Song {
   std::unordered_map<std::string, std::vector<Pt>> pauto;  // parameter lanes by id ("t:<track>:vol", ...)
   std::unordered_map<std::string, std::string> pautoL;     // their labels
   std::vector<ArchEntry> arch;
+  Session ses;
   uint64_t version = 0;                          // grows with every change (screens compare it)
   const std::string& fileBytes() const { return fFile.bytes; }
 
@@ -168,6 +186,25 @@ class Song {
   bool setLaneOff(int track, const std::string& key, bool off);
   bool removeLane(int track, const std::string& key, bool archive);
   bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);
+  // ---- the clip launcher (stage 11), each one undo step
+  std::string addScene(const std::string& name);
+  bool renameScene(const std::string& id, const std::string& name);
+  bool deleteScene(const std::string& id);
+  bool moveScene(const std::string& id, int dir);
+  std::string duplicateScene(const std::string& id);
+  int scenesFromSections();                                   // one scene per section; returns how many were added
+  bool newSlotClip(const std::string& track, const std::string& scene, double len);  // an empty MIDI loop
+  bool slotFromClip(const std::string& clipId, const std::string& scene, bool move);  // arrangement clip -> its track's slot
+  bool clearSlot(const std::string& track, const std::string& scene);
+  bool setSlotLen(const std::string& track, const std::string& scene, double len);
+  bool setQuant(double q);
+  bool moveSlot(const std::string& track, const std::string& from, const std::string& to, bool copy);  // drag a slot to another scene row
+  bool setSlotName(const std::string& track, const std::string& scene, const std::string& name);
+  std::string dockClip(const std::string& clipId);            // a copy of the clip becomes a loop in the dock; returns the scene id
+  bool placeScene(const std::string& scene, double at);       // the scene's clips become song clips at `at`
+  // the engine's node text {"clips":[...]} for a track playing the song's own clips, or one slot clip looped from `at` for `span` beats
+  std::string trackClipsJson(const std::string& track) const;
+  std::string slotClipsJson(const std::string& track, const std::string& scene, double at, double span) const;
   void endGesture() { fStore.closeStep(); fLive = false; }
   const std::vector<Pt>* lanePoints(int track, const std::string& key, const std::string& clipId) const;
 
@@ -200,6 +237,7 @@ class Song {
 
  private:
   void rebuild();
+  void readSes();
   void setTrackKey(int track, const char* key, fm::Value v);
   void mixSet(const char* label, int track, const char* key, fm::Value v);  // track -1: a top-level key; null v erases
   void editFx(const char* label, int track, const std::function<void(std::vector<fm::Value>&)>& f);
