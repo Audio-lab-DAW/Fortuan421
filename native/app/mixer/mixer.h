@@ -1,0 +1,162 @@
+// Fortuan Native (task NUI stage 8): the Mixer. A panel that floats over the arrangement (top under the overview), its
+// bottom border drags its height smoothly; strips left to right, the Master pinned on the right.
+//
+// A strip is ONE view that paints itself (name, effect slots with short names, sends with pre/post, output, the pan
+// screen, fader, M/S) and hit-tests its own parts; only its meter and its stereo picture are child views, and those are
+// drawn by the window's one meter pass (stage 5), 30 times a second. So a playing frame with the Mixer open redraws the
+// meter boxes only; a fader drag redraws one strip. Nothing here owns a timer, loop or canvas (docs/perf/cpu-rules.md).
+//
+// Ilja's rules kept: the Master shrinks to a fader with the levels inside it when the Mixer is short; the bottom border
+// resizes smoothly (the layout follows every pointer move); each strip has its own width (grip on its right edge,
+// double-click = back to the Mixer's width, saved as t.mxw); Level meters view; settings pop-up; add-effect grid.
+// Values move live through the engine's 'params' command while dragging and go into the song on release.
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "core/ui/materials.h"
+#include "core/ui/widgets.h"
+#include "song/engine.h"
+#include "song/song.h"
+
+namespace fn::ui {
+
+class ArrangeScreen;
+class MixerPanel;
+
+struct MixerOpts {
+  bool fx = true, sends = true, out = true;  // sections shown in the strips
+  bool meters = false;                       // Level meters view: big meters, no faders
+  bool compact = false;                      // narrow strips, per-strip widths ignored
+  float stripW = 84;                         // the Mixer's strip width (Narrow 64, Normal 84, Wide 120)
+};
+
+// effects the add-effect grid offers (made from the page's tables, mixer/fx_table.inc)
+struct FxInfo {
+  const char* type;
+  const char* name;
+  const char* shortName;
+  std::vector<std::pair<std::string, double>> defaults;
+};
+const std::vector<FxInfo>& fxCatalogue();
+const FxInfo* fxInfo(const std::string& type);
+std::string fxShortName(const std::string& type);  // the mixer's short name (SDL_FX), max 7 characters
+std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories();
+
+// fader law: position 0..1 <-> linear gain 0..2 (+6 dB at the top, 0 dB at 0.707)
+float faderPos(double gain);
+double faderGain(float pos);
+std::string dbText(double gain);
+
+class MixerStrip : public View {
+ public:
+  MixerStrip(MixerPanel* p, int track);  // track -1 = the Master
+  int track() const { return fTrack; }
+  bool master() const { return fTrack < 0; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  void paintOver(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void hoverChanged() override {}
+  void place(float h);  // lays out its parts for the strip height h (meters and scope are child views)
+  void meter(const song::Meter& m);
+  MeterView* meterView() const { return fMeter; }
+  MeterView* scopeView() const { return fScope; }
+  bool shortMaster() const { return fShortMaster; }
+  float stripW() const { return fW; }
+
+  // part rectangles (local points) for tests
+  enum Part { None, Name, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip };
+  struct Hit { Part part = None; int index = -1; };
+  Hit hit(SkPoint p) const;
+  SkRect faderRect() const { return fFader; }
+  SkRect panRect() const { return fPan; }
+  SkRect fxRect(int i) const;
+  SkRect sendRect(int i) const;
+  SkRect outRect() const { return fOut; }
+  SkRect muteRect() const { return fMute; }
+  SkRect soloRect() const { return fSolo; }
+  SkRect gripRect() const;
+
+ private:
+  friend class MixerPanel;
+  const song::Track* trk() const;
+  double gain() const;
+  void setGain(double g, bool commit);
+  void setPan(double p, bool commit);
+  void fxMenu(int slot, SkPoint at);
+  void outMenu();
+  MixerPanel* fP;
+  int fTrack;
+  float fW = 84, fH = 300;
+  bool fShortMaster = false;
+  // parts
+  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fValue;
+  int fFxRows = 0, fSendRows = 0;
+  MeterView *fMeter = nullptr, *fScope = nullptr;
+  // drags
+  Part fDrag = None;
+  int fDragIndex = -1;
+  float fGrab = 0, fStartV = 0;
+  double fLiveGain = -1, fLivePan = -9, fLiveSend = -1;
+  float fLiveW = 0;
+  float fL = 0, fR = 0;  // the last levels (linear), for the fall after a stop
+};
+
+class MixerPanel : public View {
+ public:
+  explicit MixerPanel(ArrangeScreen* s);
+  ArrangeScreen* screen() const { return fS; }
+  song::Song* song() const;
+  song::Engine& engine();
+
+  void songChanged();         // the track list may have changed: strips again
+  void valuesChanged();       // a value changed (mute, solo, vol...) outside the Mixer: redraw the strips
+  void open(bool on);
+  void setPanelHeight(float h);
+  float panelHeight() const { return fHeight; }
+  void optsChanged();         // after MixerOpts changed: widths and parts again
+  MixerOpts opts;
+  std::function<void(const MixerOpts&)> onOpts;  // AppCore keeps them in the settings
+
+  // meters from the engine (30 a second, the arrangement's gate); idle = not playing, levels fall
+  void metersIn(const std::vector<std::pair<std::string, song::Meter>>& m);
+  bool metersIdle();          // true while something is still falling
+
+  // live values to the engine while a control moves (no new scene)
+  void live(const std::string& node, const char* k, double v, const std::string& from = {});
+  void commit(bool reload);   // a change went into the song: headers redraw, the engine reloads when needed
+  float stripWidth(int track) const;
+
+  // the add-effect grid for a track (-1 = the Master); at = where it opens
+  void openAddEffect(int track, SkPoint at);
+  void openSettings(SkPoint at);
+  bool audible(int track) const;
+
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool hitSelf(SkPoint) const override { return true; }
+
+  // tests
+  const std::vector<MixerStrip*>& strips() const { return fStrips; }
+  MixerStrip* master() const { return fMaster; }
+  View* stripsArea() const { return fArea; }
+  SkRect resizeGrip() const;
+  int resizes = 0, rebuilds = 0;
+  View* lastLayer = nullptr;
+
+ private:
+  void rebuild();
+  void placeAll();
+  ArrangeScreen* fS;
+  View *fHeader = nullptr, *fBody = nullptr, *fArea = nullptr;
+  Button *fMetersBtn = nullptr, *fSetBtn = nullptr;
+  std::vector<MixerStrip*> fStrips;
+  MixerStrip* fMaster = nullptr;
+  float fHeight = 420, fDragH0 = 0, fDragY0 = 0;
+  bool fResizing = false;
+  std::vector<float> fFall;  // per strip (and master last) shown level while falling after a stop
+};
+
+}  // namespace fn::ui

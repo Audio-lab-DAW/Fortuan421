@@ -17,6 +17,7 @@
 #include <mutex>
 #include <unordered_map>
 #include <thread>
+#include <unordered_map>
 
 #include "song/engine.h"
 #include "thalamus.h"
@@ -107,8 +108,28 @@ class ThalEngine : public Engine {
     if (!fNew) return false;
     fNew = false;
     out.clear();
-    for (size_t i = 0; i < fIds.size() && 5 * i + 1 < fT.size(); ++i) out.push_back({fIds[i], {fT[5 * i], fT[5 * i + 1]}});
+    for (size_t i = 0; i < fIds.size() && 5 * i + 4 < fT.size(); ++i) {
+      Meter m;
+      m.l = fT[5 * i];
+      m.r = fT[5 * i + 1];
+      m.corr = fT[5 * i + 4];
+      auto sc = fScope.find((int)i);
+      if (sc != fScope.end()) m.scope = sc->second;
+      out.push_back({fIds[i], std::move(m)});
+    }
+    if (fM5.size() >= 5) { Meter m; m.l = fM5[0]; m.r = fM5[1]; m.corr = fM5[4]; out.push_back({"@master", m}); }
     return true;
+  }
+  void params(const std::string& list) override {
+    ++paramsSent;
+    std::string q;  // the list goes as a JSON string (commands are flat objects)
+    for (char ch : list) { if (ch == '"' || ch == '\\') q += '\\'; q += ch; }
+    thal::command("{\"cmd\":\"params\",\"seq\":" + std::to_string(++fSeq) + ",\"list\":\"" + q + "\"}");
+  }
+  void scopes(bool on) override {
+    if (on == scopesOn) return;
+    scopesOn = on;
+    thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}");
   }
   std::string statusJson() override { return "{" + thal::status() + "}"; }
   void poll() override {
@@ -209,10 +230,53 @@ class ThalEngine : public Engine {
         else ++k;
       }
     }
+    std::vector<float> mv = numbers(l, "\"m\":[");
+    // "ts":[[node index, scale, "base64 of 256 interleaved L R signed bytes"], ...] (only while scopes are on)
+    std::unordered_map<int, std::vector<int8_t>> sc;
+    size_t s = arrayAt(l, "\"ts\":[");
+    while (s != std::string::npos && s < l.size() && l[s] == '[') {
+      char* e = nullptr;
+      int idx = (int)std::strtol(l.c_str() + s + 1, &e, 10);
+      size_t q0 = l.find('"', size_t(e - l.c_str()));
+      size_t q1 = q0 == std::string::npos ? q0 : l.find('"', q0 + 1);
+      if (q1 == std::string::npos) break;
+      sc[idx] = unbase64(l.substr(q0 + 1, q1 - q0 - 1));
+      s = l.find(']', q1);
+      if (s == std::string::npos) break;
+      ++s;
+      if (s < l.size() && l[s] == ',') ++s;
+    }
     std::lock_guard<std::mutex> g(fM);
     fT.swap(t);
+    fM5.swap(mv);
+    fScope.swap(sc);
     if (k != std::string::npos) fIds.swap(ids);
     fNew = true;
+  }
+  static std::vector<float> numbers(const std::string& l, const char* key) {
+    std::vector<float> o;
+    size_t i = arrayAt(l, key);
+    while (i != std::string::npos && i < l.size() && l[i] != ']') {
+      char* e = nullptr;
+      o.push_back(std::strtof(l.c_str() + i, &e));
+      if (e == l.c_str() + i) break;
+      i = size_t(e - l.c_str());
+      if (i < l.size() && l[i] == ',') ++i;
+    }
+    return o;
+  }
+  static std::vector<int8_t> unbase64(const std::string& b) {
+    std::vector<int8_t> o;
+    unsigned v = 0;
+    int n = 0;
+    for (char ch : b) {
+      int d = ch >= 'A' && ch <= 'Z' ? ch - 'A' : ch >= 'a' && ch <= 'z' ? ch - 'a' + 26 : ch >= '0' && ch <= '9' ? ch - '0' + 52 : ch == '+' ? 62 : ch == '/' ? 63 : -1;
+      if (d < 0) continue;
+      v = (v << 6) | (unsigned)d;
+      n += 6;
+      if (n >= 8) { n -= 8; o.push_back((int8_t)(uint8_t)((v >> n) & 0xff)); }
+    }
+    return o;
   }
 
   std::thread fThread;  // the engine thread: every call into the engine's command lock runs here, in order
@@ -230,7 +294,9 @@ class ThalEngine : public Engine {
   std::condition_variable fJobCv;
   std::unordered_map<std::string, std::string> fJobs;
   std::atomic<int> fJobN{0};
-  std::vector<float> fT;
+  std::vector<float> fT, fM5;
+  std::unordered_map<int, std::vector<int8_t>> fScope;
+  uint64_t fSeq = 0;
   std::vector<std::string> fIds;
   bool fNew = false;
   long long fLastHeard = -1;

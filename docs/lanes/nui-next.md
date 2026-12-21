@@ -38,6 +38,9 @@ drive the gallery; Linux CI compares native/app/tests/golden (refresh: --update-
 Stage 5 materials (core/ui/materials.*, docs/native-ui/materials.md): Window::materials() = LightEngine (lamps as numbers,
 one SkSL shader for bands/walls/pools), MeterPass (all meters of a dirty area = one drawVertices, 30/s grid), glass backdrops.
 New looks join these; LitButton, MatPanel, Glass, DialRow, MeterWell, MeterView are the building blocks.
+Stage 8 Mixer (native/app/mixer/, docs/native-ui/mixer.md): MixerPanel floats over ArrangeScreen (X / Mixer button); one
+self-painting MixerStrip per track, meters+scopes = MeterViews in the one pass; live values via Engine::params(), song on release.
+Check: build/fortuan_native_mixer_test --out DIR [--song F]. Effect table: python3 tools/native-app/mixer_fx_table.py.
 Stages: 0 parity (done) | 1 libthalamus | 2 C++ document + undo | 3 skeleton + Skia | 4 UI toolkit | 5 materials | 6 transport +
 arrangement plays (first milestone) | 7 arrangement editing | 8 Mixer | 9 devices + browser | 10 piano roll | 11 Clips/Live + loop dock
 | 12 controllers | 13 plug-ins | 14 app frame | 15 analysis + AI | 16 export + switch-over.
