@@ -33,6 +33,7 @@ class Launcher {
   int launchScene(const std::string& scene, double now); // every track that has a slot there; returns how many
   bool stop(const std::string& track, double now);
   void stopAll(double now);
+  void silenceOthers(double now);                        // clip-only play: every MIDI track that is not launched goes quiet
   bool back(const std::string& track, double now);
   void backAll(double now);
   void update(double beat);                              // promotes due changes, feeds long loops

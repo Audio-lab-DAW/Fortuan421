@@ -59,6 +59,17 @@ void Launcher::stopAll(double now) {
   for (const std::string& id : ids) stop(id, now);
 }
 
+void Launcher::silenceOthers(double now) {
+  if (!fS) return;
+  for (const Track& t : fS->tracks) {
+    if (t.bus || t.kind == "audio" || fSt.count(t.id)) continue;
+    bool tr = transport;
+    transport = false;  // at once
+    stop(t.id, now);
+    transport = tr;
+  }
+}
+
 bool Launcher::back(const std::string& track, double now) {
   if (!fSt.count(track) || !fS) return false;
   double at = quantise(now);

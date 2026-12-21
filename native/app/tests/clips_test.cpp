@@ -172,8 +172,8 @@ int main(int argc, char** argv) {
   gLog.clear();
   int sent0 = L.sent;
   click(winOf(G, G->cellRect(c0, 0)));
-  check(L.sent == sent0 + 1 && gLog.size() == 1 && gLog[0].track == tid[0], "a click sends one launch to the engine");
-  check(gLog.size() == 1 && gLog[0].node.rfind("{\"clips\":[{\"s\":", 0) == 0 && gLog[0].node.find("\"notes\":[{") != std::string::npos && lenSlot > 0, "the node is the slot's notes looped from the launch beat");
+  check(!gLog.empty() && gLog.back().track == tid[0] && L.sent > sent0, "a click sends its launch to the engine (after the clip-only silence of the other tracks)");
+  check(!gLog.empty() && gLog.back().node.rfind("{\"clips\":[{\"s\":", 0) == 0 && gLog.back().node.find("\"notes\":[{") != std::string::npos && lenSlot > 0, "the node is the slot's notes looped from the launch beat");
   check(L.state(tid[0]) && L.state(tid[0])->playing == sceneId, "stopped: the launch plays at once");
   check(A->playing(), "launching from a stopped transport starts it");
   settle(0.7);
@@ -212,13 +212,57 @@ int main(int argc, char** argv) {
   check(S->ses.scenes.size() == sc0, "that is one undo step");
   A->setMode(ui::ArrangeScreen::Mode::Clips);
 
+  // dragging a slot to another scene row moves it; Alt copies
+  {
+    std::string s2 = S->addScene("Chorus");
+    A->setMode(ui::ArrangeScreen::Mode::Clips);
+    settle(0.2);
+    G->ox = 0;
+    G->invalidate();
+    settle(0.1);
+    G->ox = std::max(0.f, G->cellRect(std::max(c0, c1), 0).right() - G->bounds().width() + 20);
+    settle(0.1);
+    const int r0 = 0;
+    SkPoint a = winOf(G, G->cellRect(c0, r0)), b = winOf(G, G->cellRect(c0, 1));
+    const size_t sent1 = L.sent;
+    app.pointer({PointerEvent::Move, a.x(), a.y(), 0, 1, 0});
+    app.pointer({PointerEvent::Down, a.x(), a.y(), 0, 1, 0});
+    app.pointer({PointerEvent::Move, a.x(), a.y() + 20, 0, 1, 0});
+    app.pointer({PointerEvent::Move, b.x(), b.y(), 0, 1, 0});
+    app.pointer({PointerEvent::Up, b.x(), b.y(), 0, 1, 0});
+    frame();
+    check(L.sent == sent1 && !S->ses.slot(tid[0], sceneId) && S->ses.slot(tid[0], s2), "dragging a slot to another row moves it without launching");
+    S->undo();
+    check(S->ses.slot(tid[0], sceneId) && !S->ses.slot(tid[0], s2), "the move is one undo step");
+    check(S->setSlotName(tid[0], sceneId, "Riff") && S->ses.slot(tid[0], sceneId)->name == "Riff", "a slot can be renamed");
+    check(S->renameScene(s2, "Hook") && S->ses.scenes.back().name == "Hook", "a scene can be renamed");
+    ui::askText(*A->window(), "Rename scene", "Hook", [&](const std::string& v) { S->renameScene(s2, v); });
+    check(A->window()->topLayer() != nullptr, "the rename box opens as a modal layer");
+    A->window()->closeLayersAbove(nullptr);
+    A->window()->closeLayer(A->window()->topLayer());
+    settle(0.1);
+  }
+  // clip-only play: Play in the Clips view silences the tracks that are not launched
+  {
+    A->stop();
+    L.reset();
+    gLog.clear();
+    A->setMode(ui::ArrangeScreen::Mode::Clips);
+    A->play(0);
+    size_t midi = 0;
+    for (const song::Track& t : S->tracks) if (!t.bus && t.kind != "audio") ++midi;
+    check(gLog.size() == midi && gLog[0].node.find("\"notes\":[]") != std::string::npos, "Play in the Clips view sends silence to every MIDI track (" + std::to_string(gLog.size()) + ")");
+    A->stop();
+    L.reset();
+  }
+
   // ---- loop dock
   A->setMode(ui::ArrangeScreen::Mode::Arrangement);
   check(!A->dockShown(), "the dock is hidden while there are no dock loops");
   A->toDock(cid[0]);
   settle(0.3);
   check(A->dockShown() && !A->dock()->hidden() && S->ses.anyDock() && A->dock()->dockScenes().size() == 1, "Park in the loop dock opens the dock with one loop");
-  check(rows.size() == G->rows().size(), "dock scenes stay out of the Clips grid");
+  check(G->rows().size() == S->ses.scenes.size() - 1, "dock scenes stay out of the Clips grid");
   int ti0 = S->trackIndex(tid[0]);
   A->view().y0 = 0;
   A->viewChanged();

@@ -268,6 +268,27 @@ bool Song::setQuant(double q) {
   return t.commit();
 }
 
+bool Song::moveSlot(const std::string& track, const std::string& from, const std::string& to, bool copy) {
+  if (from == to || !ses.slot(track, from)) return false;
+  fm::Tx t = tx(copy ? "Copy slot" : "Move slot", false);
+  Value s = sesOf(t.root());
+  Value c = s.get("sl").get(track.c_str()).get(from.c_str());
+  if (sceneIdx(items(s.get("sc")), to) < 0 || !c.isObj()) return false;
+  s = setSlotIn(s, track, to, slotClip(c), false);
+  if (!copy) s = setSlotIn(s, track, from, Value(), true);
+  t.set(sesP(), s);
+  return t.commit();
+}
+
+bool Song::setSlotName(const std::string& track, const std::string& scene, const std::string& name) {
+  if (!ses.slot(track, scene)) return false;
+  fm::Tx t = tx("Rename clip", false);
+  Value s = sesOf(t.root());
+  Value c = s.get("sl").get(track.c_str()).get(scene.c_str());
+  t.set(sesP(), setSlotIn(s, track, scene, with(c, "name", Str(name)), false));
+  return t.commit();
+}
+
 std::string Song::dockClip(const std::string& clipId) {
   int ti, ci;
   if (!findClip(clipId, ti, ci)) return "";

@@ -264,7 +264,9 @@ void ArrangeScreen::zoomAt(double f, float x) {
 void ArrangeScreen::togglePlay() { playing() ? stop() : play(fCursor); }
 void ArrangeScreen::play(double beat) {
   if (!fSong) return;
+  const bool was = playing();
   fEngine->play(beat);
+  if (!was && fMode == Mode::Clips) fLaunch.silenceOthers(beat);   // clip-only play: the song's own clips stay quiet
   fPlayBtn->setOn(true);
   fPlayBtn->setText("❚❚ Stop");
   wake();

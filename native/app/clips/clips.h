@@ -31,6 +31,9 @@ struct ClipsHost {
   virtual Window* hWindow() = 0;
 };
 
+// a small modal box with one text field (Enter or OK = done, Esc = cancel); used for renames
+void askText(Window& w, const std::string& title, const std::string& initial, std::function<void(const std::string&)> done);
+
 // the launcher grid: scenes down, tracks across
 class ClipsCanvas : public View {
  public:
@@ -58,7 +61,9 @@ class ClipsCanvas : public View {
   void sceneMenu(int row, SkPoint at);
   SkPoint winPt(SkPoint p) const { SkRect r = winRect(); return {r.left() + p.x(), r.top() + p.y()}; }
   ClipsHost* fH;
-  std::vector<float> fPx;  // last progress x per playing cell (to invalidate the strip only when it moved)
+  int fDragCol = -1, fDragRow = -1;  // a slot being dragged to another scene row (same track)
+  SkPoint fDown{0, 0};
+  bool fDragging = false;
 };
 
 // the Clips view: a toolbar over the grid

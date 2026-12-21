@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 #include "arrange/draw_util.h"
 #include "include/core/SkCanvas.h"
@@ -34,6 +35,35 @@ void miniNotes(SkCanvas* c, SkRect r, const song::Clip& k, SkColor col) {
 }
 std::string sceneAt(song::Song* S, int idx) { return idx >= 0 && idx < (int)S->ses.scenes.size() ? S->ses.scenes[idx].id : ""; }
 }  // namespace
+
+void askText(Window& w, const std::string& title, const std::string& initial, std::function<void(const std::string&)> done) {
+  auto box = std::make_unique<Box>(Box::Panel, 6, true);
+  Box* b = box.get();
+  b->padding(14).gap(8);
+  b->width(300);
+  b->add<Label>(title, 4, Label::Ink, 600);
+  TextField* tf = b->add<TextField>(initial, "Name", 270);
+  View* row = b->add<View>();
+  row->row().justify(2).gap(8);
+  Window* W = &w;
+  View** self = new View*(nullptr);
+  auto finish = [W, self, tf, done](bool ok) {
+    std::string v = tf->value();
+    View* me = *self;
+    delete self;
+    if (me) W->closeLayer(me);
+    if (ok && done) done(v);
+  };
+  auto fin = std::make_shared<decltype(finish)>(finish);
+  auto once = std::make_shared<bool>(false);
+  auto go = [fin, once](bool ok) { if (*once) return; *once = true; (*fin)(ok); };
+  row->add<Button>("Cancel", [go] { go(false); });
+  Button* ok = row->add<Button>("OK", [go] { go(true); });
+  ok->setOn(true);
+  tf->onEnter = [go](const std::string&) { go(true); };
+  *self = w.openLayer(std::move(box), {0, 0}, true);
+  tf->focus();
+}
 
 // ================================================================================================== Clips grid
 
@@ -172,15 +202,41 @@ bool ClipsCanvas::scroll(const ScrollEvent& e, SkPoint) {
 }
 
 bool ClipsCanvas::pointer(const PointerEvent& e, SkPoint p) {
-  if (e.kind != PointerEvent::Down) return e.kind == PointerEvent::Up;
   song::Song* S = fH->hSong();
   if (!S) return false;
-  Hit h = hit(p);
   auto C = cols();
   auto R = rows();
   const double now = fH->hBeat();
   song::Launcher& L = fH->hLauncher();
   L.transport = fH->hPlaying();
+  // a slot dragged to another scene row of its track (Alt copies)
+  if (fDragCol >= 0) {
+    if (e.kind == PointerEvent::Move) {
+      if (std::fabs(p.y() - fDown.y()) > 6) fDragging = true;
+      return true;
+    }
+    if (e.kind == PointerEvent::Up) {
+      int c = fDragCol, r = fDragRow;
+      bool dragging = fDragging;
+      fDragCol = fDragRow = -1;
+      fDragging = false;
+      Hit h = hit(p);
+      const std::string tid = S->tracks[C[c]].id, from = S->ses.scenes[R[r]].id;
+      if (dragging) {
+        if (h.k == K::Cell && h.col == c && h.row != r) {
+          if (S->moveSlot(tid, from, S->ses.scenes[R[h.row]].id, e.mods & kAlt)) fH->hEdited(false);
+        } else if (h.k == K::Cell && h.col != c) fH->hNotify("A clip stays on its own track", 1);
+        return true;
+      }
+      const song::Clip* clip = S->ses.slot(tid, from);
+      if (clip && !L.launch(tid, from, now)) fH->hNotify(clip->midi ? "Could not launch this clip" : "Audio slots play in a later stage", 1);
+      invalidate();
+      return true;
+    }
+    return true;
+  }
+  if (e.kind != PointerEvent::Down) return e.kind == PointerEvent::Up;
+  Hit h = hit(p);
   if (e.button == 1) {
     if (h.k == K::Cell) cellMenu(h.col, h.row, winPt(p));
     else if (h.k == K::Scene) sceneMenu(h.row, winPt(p));
@@ -191,10 +247,8 @@ bool ClipsCanvas::pointer(const PointerEvent& e, SkPoint p) {
     case K::Cell: {
       const song::Track& t = S->tracks[C[h.col]];
       const std::string sid = S->ses.scenes[R[h.row]].id;
-      const song::Clip* clip = S->ses.slot(t.id, sid);
-      if (!clip) { if (S->newSlotClip(t.id, sid, 4)) { fH->hEdited(false); } return true; }
-      if (!L.launch(t.id, sid, now)) fH->hNotify(clip->midi ? "Could not launch this clip" : "Audio slots play in a later stage", 1);
-      invalidate();
+      if (!S->ses.slot(t.id, sid)) { if (S->newSlotClip(t.id, sid, 4)) fH->hEdited(false); return true; }
+      fDragCol = h.col; fDragRow = h.row; fDown = p; fDragging = false;  // launches on release unless it was dragged
       return true;
     }
     case K::Scene: {
@@ -225,6 +279,9 @@ void ClipsCanvas::cellMenu(int col, int row, SkPoint at) {
     add("Launch", [=] { H->hLauncher().transport = H->hPlaying(); H->hLauncher().launch(tid, sid, H->hBeat()); });
     add("Stop this track", [=] { H->hLauncher().stop(tid, H->hBeat()); });
     add("Back to the song on this track", [=] { H->hLauncher().back(tid, H->hBeat()); });
+    add("Rename…", [=] {
+      askText(*H->hWindow(), "Rename clip", clip ? clipLabel(*clip) : "", [=](const std::string& v) { if (!v.empty() && H->hSong()->setSlotName(tid, sid, v)) H->hEdited(false); });
+    });
     items.push_back({"-"});
     MenuItem len; len.label = "Loop length";
     for (double b : {1.0, 2.0, 4.0, 8.0, 16.0, 32.0}) {
@@ -246,6 +303,11 @@ void ClipsCanvas::sceneMenu(int row, SkPoint at) {
   auto add = [&](const std::string& l, std::function<void()> f, bool danger = false) { MenuItem m; m.label = l; m.run = std::move(f); m.danger = danger; items.push_back(m); };
   add("Launch this scene", [=] { H->hLauncher().transport = H->hPlaying(); H->hLauncher().launchScene(sid, H->hBeat()); });
   add("Place in the song at the playhead", [=] { if (H->hSong()->placeScene(sid, H->hBeat())) H->hEdited(true); });
+  add("Rename…", [=] {
+    std::string cur;
+    for (auto& sc : H->hSong()->ses.scenes) if (sc.id == sid) cur = sc.name;
+    askText(*H->hWindow(), "Rename scene", cur, [=](const std::string& v) { if (!v.empty() && H->hSong()->renameScene(sid, v)) H->hEdited(false); });
+  });
   add("Duplicate", [=] { if (!H->hSong()->duplicateScene(sid).empty()) H->hEdited(false); });
   add("Move up", [=] { if (H->hSong()->moveScene(sid, -1)) H->hEdited(false); });
   add("Move down", [=] { if (H->hSong()->moveScene(sid, 1)) H->hEdited(false); });

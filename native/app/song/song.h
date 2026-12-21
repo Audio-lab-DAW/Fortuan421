@@ -185,6 +185,8 @@ class Song {
   bool clearSlot(const std::string& track, const std::string& scene);
   bool setSlotLen(const std::string& track, const std::string& scene, double len);
   bool setQuant(double q);
+  bool moveSlot(const std::string& track, const std::string& from, const std::string& to, bool copy);  // drag a slot to another scene row
+  bool setSlotName(const std::string& track, const std::string& scene, const std::string& name);
   std::string dockClip(const std::string& clipId);            // a copy of the clip becomes a loop in the dock; returns the scene id
   bool placeScene(const std::string& scene, double at);       // the scene's clips become song clips at `at`
   // the engine's node text {"clips":[...]} for a track playing the song's own clips, or one slot clip looped from `at` for `span` beats
