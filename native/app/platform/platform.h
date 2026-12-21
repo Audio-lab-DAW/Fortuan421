@@ -126,6 +126,9 @@ class Host {
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}
+  // task NUI13: a window point (points, top-left) as the plug-in panels place themselves: on the Mac points with a top-left
+  // origin on the main screen, on Windows physical screen pixels. False where there is no screen (headless, browser).
+  virtual bool screenPoint(float x, float y, double& sx, double& sy) { return false; }
 };
 
 }  // namespace fn

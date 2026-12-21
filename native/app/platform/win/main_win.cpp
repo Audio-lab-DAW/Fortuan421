@@ -18,12 +18,16 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
 
+#ifdef small  // rpcndr.h: #define small char (a field name in the device pictures)
+#undef small
+#endif
 #include "bench/b1.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
@@ -345,6 +349,16 @@ class WinWindow : public fn::Host {
     return 60;
   }
 
+  bool screenPoint(float x, float y, double& sx, double& sy) override {  // task NUI13: where a plug-in panel goes
+    if (!hwnd) return false;
+    const float k = scale();
+    POINT p = {(LONG)std::lround(x * k), (LONG)std::lround(y * k)};
+    if (!ClientToScreen(hwnd, &p)) return false;
+    sx = p.x;
+    sy = p.y;
+    return true;
+  }
+
   HMENU menuBar = nullptr;
   float scale() const { return hwnd ? GetDpiForWindow(hwnd) / 96.f : 1.f; }
   // the input method's candidate window opens at the focused text field's caret (points -> pixels)
@@ -538,7 +552,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CLOSE: DestroyWindow(h); return 0;
     case WM_DESTROY: w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
+      w->core->appShown(wp != SIZE_MINIMIZED);
       if (wp != SIZE_MINIMIZED) {
+        w->core->windowMoved();
         w->resize();
         w->render();  // draw at once while the edge is dragged
       }
@@ -551,6 +567,8 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     case WM_ERASEBKGND: return 1;
+    case WM_MOVE: w->core->windowMoved(); return 0;  // task NUI13: plug-in panels follow the window
+    case WM_ACTIVATEAPP: w->core->appShown(wp != 0); return 0;
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
     case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); return 0;
     case WM_TIMER:
@@ -670,6 +688,17 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
+  #ifdef FN_ENGINE
+  {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
+    std::vector<std::string> a8;
+    for (int i = 0; i < __argc; ++i) a8.push_back(toUtf8(__wargv[i]));
+    std::vector<char*> av;
+    for (auto& s : a8) av.push_back(s.data());
+    av.push_back(nullptr);
+    int code = 0;
+    if (fn::song::pluginScannerChild(__argc, av.data(), code)) return code;
+  }
+  #endif
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   std::string selftest, selftestWindow, bench;

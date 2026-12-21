@@ -191,6 +191,7 @@ class Window {
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
   bool tooltipOpen() const { return fTip != nullptr; }
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
+  View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
 
   // ---- shared materials of this window (light engine, meter pass, glass), stage 5 (materials.h)

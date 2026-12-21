@@ -266,4 +266,8 @@ class Song {
 
 SkColor parseColor(std::string_view css, SkColor fallback);
 
+// task NUI13 (ARA, as the page's nbAraFx): when set, the first plug-in on an audio track that the filter says offers ARA
+// (by its bundle path and uid) gets "ara":true in the scene and plays the track's clips. Null = off (the default).
+void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok);
+
 }  // namespace fn::song

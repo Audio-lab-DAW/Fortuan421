@@ -129,6 +129,7 @@ class Dial : public ValueView {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void refresh();  // the read-out again (after `format` changed)
+  void setName(const std::string& n);  // task NUI13: Remote Controls slots change what they control
 
  private:
   void valueChanged() override { refresh(); }
