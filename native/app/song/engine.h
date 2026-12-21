@@ -30,7 +30,9 @@ class Engine {
   virtual double bpm() const = 0;
   // Per track id, the meters since the last call; false when nothing new arrived.
   virtual bool meters(std::vector<std::pair<std::string, Meter>>& out) = 0;
-  virtual void poll() = 0;                    // UI thread, every frame: runs finished load callbacks
+  virtual void poll() = 0;
+  // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
+  virtual void setAuto(const std::string& listJson) { (void)listJson; }                    // UI thread, every frame: runs finished load callbacks
 };
 
 std::unique_ptr<Engine> makeSimEngine();
