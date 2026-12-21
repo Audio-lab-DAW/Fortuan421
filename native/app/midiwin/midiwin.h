@@ -38,6 +38,11 @@ class Hub {
   // ---- Capture actions; each returns the message the app shows
   std::string captureNow();                                        // the last phrase of the played track
   std::string place(const std::vector<uint64_t>& ids, bool atPlayhead, const std::string& playedOn);
+  // task CPH: chosen notes dragged out of the Capture window, dropped on track index `track` at song beat `beat` (one undo step)
+  std::string placeAt(const std::vector<uint64_t>& ids, int track, double beat, const std::string& playedOn);
+  // where a drop at a window point lands on the arrangement (set by install(); null = drop at the playhead on the selected track)
+  struct DropSpot { bool ok = false; int track = -1; double beat = 0; SkRect row = SkRect::MakeEmpty(); float ppb = 12; };
+  std::function<DropSpot(SkPoint win)> dropAt;
   std::string currentTrack() const;       // the track the capture follows (the selected one's id)
   int waiting() const;                    // notes of the last phrase not placed yet
 
