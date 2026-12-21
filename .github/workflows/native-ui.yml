@@ -87,6 +87,10 @@ jobs:
         run: |
           build/fortuan_native_pianoroll_test --out nui-out/pianoroll --song nui-out/Fractals.421 | tee pianoroll.txt
           { echo "### Linux piano roll"; echo; echo '```'; tail -2 pianoroll.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Analysis and AI (stage 15) - stems with stand-in models, listening, mix check, generate, sing, assistant
+        run: |
+          build/fortuan_native_ai_test --out nui-out/ai --song nui-out/Fractals.421 | tee ai.txt
+          { echo "### Linux analysis and AI"; echo; echo '```'; tail -2 ai.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Fractals through the linked 421Thalamus (null device)
         run: |
           build/fortuan_native_play_test nui-out/Fractals.421 2 | tee play.txt
@@ -152,6 +156,7 @@ jobs:
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins
+          FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin
       - name: Arrangement checks (stage 6)

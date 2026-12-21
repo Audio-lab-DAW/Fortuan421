@@ -1,0 +1,741 @@
+// Fortuan Native (task NUI stage 15): the screens of analysis and AI: Assistant (axolotl chat), Generate, Split into
+// stems, Sample listening, Cortex models, Check my mix. Floating panels in the window's layers, built from the stage 4
+// widgets; long work runs as jobs and reports back through the pump (no timer, loop or canvas of their own).
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+
+#include "ai/ai.h"
+#include "core/ui/widgets.h"
+#include "frame/frame.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkRRect.h"
+#include "include/codec/SkCodec.h"
+#include "include/codec/SkWebpDecoder.h"
+#include "include/core/SkData.h"
+#include "include/core/SkImage.h"
+#include "core/ui/resources.h"
+#include "song/song.h"
+
+namespace fs = std::filesystem;
+
+namespace fn::ai {
+
+using ui::Box;
+using ui::Button;
+using ui::Label;
+using ui::ScrollView;
+using ui::View;
+using ui::Window;
+
+namespace {
+
+std::string f1(double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return b; }
+std::string U8(const fs::path& p) { auto u = p.u8string(); return std::string(u.begin(), u.end()); }
+
+// a floating panel: title row with ✕, Escape closes
+class Panel : public Box {
+ public:
+  Panel(float w, const std::string& title, SkColor bg = 0) : Box(Box::Panel2, 8, true), fBg(bg) {
+    width(w).padding(12).gap(8);
+    outset = 14;
+    View* head = add<View>();
+    head->row().alignItems(1).gap(8);
+    fTitle = head->add<Label>(title, 3, bg ? Label::Custom : Label::Ink, 600);
+    if (bg) fTitle->setColor(0xffe8eaf0);
+    fTitle->grow().shrink(0).minWidth(9.f * float(title.size()));
+    fHead = head;
+    head->add<Button>("✕", [this] { if (window()) window()->closeLayer(this); })->tip = "Close";
+  }
+  View* head() const { return fHead; }
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    if (!fBg) { Box::paint(c, x); return; }
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(fBg);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), p);
+  }
+  bool key(const KeyEvent& e) override {
+    if (e.key == fn::Key::Escape) { window()->closeLayer(this); return true; }
+    return false;
+  }
+
+ private:
+  SkColor fBg;
+  Label* fTitle;
+  View* fHead;
+};
+
+// a chat bubble / card: rounded fill with wrapped text
+class Bubble : public View {
+ public:
+  Bubble(const std::string& text, SkColor bg, SkColor ink, const std::string& tag = "") : fBg(bg) {
+    padding(7, 10).gap(3);
+    if (!tag.empty()) add<Label>(tag, 1, Label::Custom, 600)->setColor(0xff8fd3ff);
+    auto* l = add<Label>(text, 2, Label::Custom);
+    l->setColor(ink);
+    fText = text;
+  }
+  void paint(SkCanvas* c, const ui::Ctx&) override {
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(fBg);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), p);
+  }
+  std::string describe() const override { return fText; }
+
+ private:
+  SkColor fBg;
+  std::string fText;
+};
+
+// a thin progress bar
+class Bar : public View {
+ public:
+  Bar() { height(6); }
+  void set(double f) { if (std::fabs(f - fF) > .002) { fF = std::clamp(f, 0.0, 1.0); invalidate(); } }
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(x.th.display);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 3, 3), p);
+    p.setColor(x.th.accent);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeWH(bounds().width() * (float)fF, bounds().height()), 3, 3), p);
+  }
+
+ private:
+  double fF = 0;
+};
+
+// a mini piano roll of generated notes
+class NotesView : public View {
+ public:
+  NotesView() { height(140); }
+  void set(const std::vector<GNote>& n) { fN = n; invalidate(); }
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(x.th.display);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), p);
+    if (fN.empty()) return;
+    double end = 4;
+    int lo = 127, hi = 0;
+    for (auto& n : fN) { end = std::max(end, n.s + n.l); lo = std::min(lo, n.p); hi = std::max(hi, n.p); }
+    end = std::ceil(end / 4) * 4;
+    lo -= 1; hi += 1;
+    const float W = bounds().width(), H = bounds().height(), rh = H / std::max(1, hi - lo + 1);
+    p.setColor(x.th.line);
+    for (int b = 0; b <= (int)end; b += 4) c->drawRect(SkRect::MakeXYWH((float)(b / end * W), 0, 1, H), p);
+    for (auto& n : fN) {
+      p.setColor(withAlphaC(x.th.accent, (float)(.45 + .55 * n.v)));
+      const float x0 = (float)(n.s / end * W), w = std::max(2.f, (float)(n.l / end * W) - 1), y = H - (n.p - lo + 1) * rh;
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x0, y, w, std::max(2.f, rh - 1)), 2, 2), p);
+    }
+  }
+  static SkColor withAlphaC(SkColor c, float a) { return SkColorSetA(c, (U8CPU)std::lround(255 * a)); }
+
+ private:
+  std::vector<GNote> fN;
+};
+
+}  // namespace
+
+// ======================================================================= Check my mix
+
+std::string mixAnswer(AiServices& ai, const std::string& focus) {
+  song::Song* s = ai.bridge.song ? ai.bridge.song() : nullptr;
+  if (!s || s->empty()) return "No song is open: open one and ask again.";
+  TrackStats master;
+  auto tr = measureSong(*s, ai.dir + "/analysis-audio", &master, 60);
+  if (tr.empty()) return "No audio tracks to measure yet (MIDI tracks are measured once the engine can bounce them).";
+  auto fs0 = findings(tr, &master);
+  std::string out = "Measured " + std::to_string(tr.size()) + " audio tracks over the first 60 s. Mix: peak " + f1(master.peakDb) +
+                    " dBFS, " + f1(master.lufs) + " LUFS.\n";
+  int n = 0;
+  for (auto& f : fs0)
+    if (focus.empty() || f.kind == focus) { out += "• " + f.text + "\n"; ++n; }
+  if (!n) out += focus.empty() ? "Nothing to fix: levels, low end and mono look fine.\n" : "Nothing found for this check.\n";
+  ai.lastMixReport = report(tr, &master);
+  return out;
+}
+
+View* AiServices::openMixCheck(const std::string& focus) {
+  auto box = std::make_unique<Panel>(560, focus == "hot" ? "Gain staging" : focus == "clash" ? "Clashes" : focus == "mono" ? "Mono loss"
+                                          : focus == "highpass" ? "High-pass hints" : "Check my mix");
+  Panel* b = box.get();
+  auto* msg = b->add<Label>("Measuring…", 2, Label::Lab);
+  auto* table = b->add<Label>("", 1, Label::Mut);
+  table->mono();
+  View* v = win.openLayer(std::move(box), {60, 70}, false, true);
+  song::Song* s = bridge.song ? bridge.song() : nullptr;
+  if (!s || s->empty()) { msg->setText("No song is open."); return v; }
+  // measuring reads the song on a worker; the song value is not changed meanwhile (one reader)
+  const std::string d = dir + "/analysis-audio";
+  work([this, s, d, focus, msg, table, b](Jobs::Cancel) -> std::function<void()> {
+    TrackStats master;
+    auto tr = measureSong(*s, d, &master, 120);
+    return [this, tr, master, focus, msg, table, b] {
+      if (!win.hasLayer(b)) return;
+      std::string out;
+      int n = 0;
+      for (auto& f : findings(tr, &master))
+        if (focus.empty() || f.kind == focus) { out += "• " + f.text + "\n"; ++n; }
+      if (tr.empty()) out = "No audio tracks to measure yet.";
+      else if (!n) out = "Nothing found: this part of the mix looks fine.";
+      msg->setText(out);
+      lastMixReport = report(tr, &master);
+      table->setText(lastMixReport);
+    };
+  });
+  return v;
+}
+
+// ======================================================================= Assistant
+
+namespace {
+// the axolotl picture behind the chat (decoded once; null when the build has no WebP decoder)
+sk_sp<SkImage> axolotlPicture(char k) {
+  static sk_sp<SkImage> img[2];
+  static bool tried[2] = {false, false};
+  const int i = k == 'D';
+  if (!tried[i]) {
+    tried[i] = true;
+    const std::string name = std::string("ai/axolotl-") + k + ".webp";
+    if (const res::Blob* b = res::find(name.c_str())) {
+      SkCodec::Result r;
+      if (auto codec = SkWebpDecoder::Decode(SkData::MakeWithoutCopy(b->data, b->size), &r)) img[i] = std::get<0>(codec->getImage());
+    }
+  }
+  return img[i];
+}
+
+class AssistantView : public Panel {
+ public:
+  // the page's look: C (the water line) while the chat is empty, then D (the peek) at the bottom once it talks
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    Panel::paint(c, x);
+    sk_sp<SkImage> im = axolotlPicture(fAi.assistant.messages().empty() ? 'C' : 'D');
+    if (!im) return;
+    const SkRect r = bounds();
+    const float s = r.width() / im->width();
+    const float h = im->height() * s;
+    c->save();
+    c->clipRRect(SkRRect::MakeRectXY(r, 8, 8), true);
+    c->drawImageRect(im, SkRect::MakeXYWH(r.left(), r.bottom() - h, r.width(), h), SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
+    c->restore();
+  }
+  explicit AssistantView(AiServices& ai) : Panel(400, "axolotl", 0xff101116), fAi(ai) {
+    fProv = head()->add<Label>("", 1, Label::Custom);
+    fProv->setColor(0xff9aa0b0);
+    auto* gear = head()->add<Button>("⚙", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); });
+    gear->tip = "Assistant settings";
+    head()->add<Button>("↶", [this] { fAi.assistant.undoLast(); })->tip = "Undo the last answer's changes";
+    head()->add<Button>("Clear", [this] { fAi.assistant.clear(); });
+    // settings (hidden until ⚙)
+    fSettings = add<View>();
+    fSettings->gap(6);
+    buildSettings();
+    fSettings->setHidden(true);
+    fScroll = add<ScrollView>();
+    fScroll->height(360);
+    fList = fScroll->content();
+    fList->gap(6).padding(2);
+    fChips = add<View>();
+    fChips->row().wrap().gap(4);
+    for (auto& c : fAi.skills.chips()) fChips->add<Button>(c, [this, c] { fAi.assistant.send(c); });
+    View* in = add<View>();
+    in->row().gap(6).alignItems(1);
+    fField = in->add<ui::TextField>("", "Ask axolotl… (mix, chords, beats, any command)", 300);
+    fField->grow();
+    fField->onEnter = [this](const std::string& t) { sendText(t); };
+    in->add<Button>("Send", [this] { sendText(fField->value()); });
+    fAi.assistant.changed = [this] { rebuild(); };
+    rebuild();
+  }
+  ~AssistantView() override {
+    fAi.assistant.changed = nullptr;
+    if (fAi.assistantView == this) fAi.assistantView = nullptr;
+  }
+  void sendText(const std::string& t) {
+    if (t.empty()) return;
+    fField->setValue("");
+    fAi.assistant.send(t);
+    fAi.kick();
+  }
+  void rebuild() {
+    const Provider* p = provider(fAi.assistant.settings.provider);
+    fProv->setText((p ? p->name : "") + (fAi.assistant.hasKey() ? "" : " · no key"));
+    fList->clearChildren();
+    const auto& m = fAi.assistant.messages();
+    if (m.empty()) {
+      fList->add<Bubble>("Hi, I'm axolotl.", 0xff1c1f28, 0xffe8eaf0);
+      fList->add<Bubble>("I measure and change your song: levels, clashes, mono, chords, beats, melodies, and every command in the app. "
+                         "Mix analysis only runs when you ask.", 0xff1c1f28, 0xffb8bcc8);
+    }
+    for (auto& x : m) {
+      if (x.role == "user") fList->add<Bubble>(x.text, 0xff2c4a7a, 0xffffffff)->alignSelf(2);
+      else if (x.role == "assistant") fList->add<Bubble>(x.text + (x.usd > 0 ? "\n$" + f1(x.usd * 100) + "¢" : ""), 0xff1c1f28, 0xffe8eaf0);
+      else if (x.role == "tool") fList->add<Bubble>(x.text.substr(0, 700), 0xff16241f, 0xffbfe8d4, x.tool);
+      else fList->add<Bubble>(x.text, 0xff3a1c1f, 0xffffc4c4);
+    }
+    if (fAi.assistant.busy()) fList->add<Label>("thinking…", 1, Label::Mut);
+    relayout();
+    fScroll->scrollTo(1e6f);
+  }
+  std::string describe() const override { return "assistant"; }
+
+ private:
+  void buildSettings() {
+    auto& st = fAi.assistant.settings;
+    View* r1 = fSettings->add<View>();
+    r1->row().gap(6).alignItems(1);
+    r1->add<Label>("AI", 2, Label::Custom)->setColor(0xffb8bcc8);
+    fProvBtn = r1->add<Button>("", [this] {
+      std::vector<ui::MenuItem> items;
+      for (auto& p : providers())
+        items.push_back({p.name, [this, id = p.id] {
+                           fAi.assistant.settings.provider = id;
+                           fAi.assistant.settings.model = "";
+                           fAi.frame.prefs.set("assistant.provider", Json(id));
+                           fAi.frame.prefs.set("assistant.model", Json(""));
+                           refreshSettings();
+                         }});
+      ui::openMenu(*window(), items, {fProvBtn->winRect().left(), fProvBtn->winRect().bottom()});
+    });
+    fModelBtn = r1->add<Button>("", [this] {
+      std::vector<ui::MenuItem> items;
+      const Provider* p = provider(fAi.assistant.settings.provider);
+      if (p)
+        for (auto& m : p->models)
+          items.push_back({m, [this, m] { fAi.assistant.settings.model = m; fAi.frame.prefs.set("assistant.model", Json(m)); refreshSettings(); }});
+      if (!items.empty()) ui::openMenu(*window(), items, {fModelBtn->winRect().left(), fModelBtn->winRect().bottom()});
+    });
+    View* r2 = fSettings->add<View>();
+    r2->row().gap(6).alignItems(1);
+    fKey = r2->add<ui::TextField>("", "API key (kept in " + fAi.assistant.keyWhere() + ")", 240);
+    fKey->grow();
+    r2->add<Button>("Save key", [this] {
+      const bool ok = fAi.assistant.setKey(fKey->value());
+      fKey->setValue("");
+      window()->notify(ok ? "Key saved in " + fAi.assistant.keyWhere() + "." : "That does not look like a key for this AI.", ok ? 1 : 2);
+      refreshSettings();
+    });
+    View* r3 = fSettings->add<View>();
+    r3->row().gap(6).alignItems(1);
+    r3->add<Label>("Monthly stop", 2, Label::Custom)->setColor(0xffb8bcc8);
+    auto* stop = r3->add<ui::NumberField>(st.stopUsd, 0, 5000, "$", 0);
+    stop->onChange = [this](double v) { fAi.assistant.settings.stopUsd = v; fAi.frame.prefs.set("assistant.stopUsd", Json(v)); };
+    fSpend = r3->add<Label>("", 1, Label::Custom);
+    fSpend->setColor(0xff9aa0b0);
+    refreshSettings();
+  }
+  void refreshSettings() {
+    const Provider* p = provider(fAi.assistant.settings.provider);
+    fProvBtn->setText(p ? p->name : "?");
+    fModelBtn->setText(fAi.assistant.settings.model.empty() ? (p ? p->model : "") : fAi.assistant.settings.model);
+    fSpend->setText("this month " + f1(fAi.assistant.monthUsd()) + " $");
+    if (fList) rebuild();
+  }
+  AiServices& fAi;
+  Label *fProv = nullptr, *fSpend = nullptr;
+  View *fSettings = nullptr, *fList = nullptr, *fChips = nullptr;
+  ScrollView* fScroll = nullptr;
+  ui::TextField *fField = nullptr, *fKey = nullptr;
+  Button *fProvBtn = nullptr, *fModelBtn = nullptr;
+};
+}  // namespace
+
+View* AiServices::openAssistant() {
+  if (assistantView && win.hasLayer(assistantView)) { win.focus(assistantView); return assistantView; }
+  auto v = std::make_unique<AssistantView>(*this);
+  const SkSize ws = win.size();
+  assistantView = win.openLayer(std::move(v), {std::max(10.f, ws.width() - 420), 50}, false, false);
+  return assistantView;
+}
+
+// ======================================================================= Generate
+
+namespace {
+class GenerateView : public Panel {
+ public:
+  explicit GenerateView(AiServices& ai) : Panel(620, "Generate"), fAi(ai) {
+    View* modes = add<View>();
+    modes->row().gap(4);
+    for (const char* m : {"Kit", "Bass", "Chords", "Melody"}) fModes.push_back(modes->add<Button>(m, [this, m] { fMode = m; regen(); }));
+    View* r = add<View>();
+    r->row().gap(6).alignItems(1).wrap();
+    fGenre = r->add<Button>("", [this] {
+      std::vector<ui::MenuItem> items;
+      for (auto& g : genres()) items.push_back({g.name, [this, n = g.name] { fG = n; regen(); }});
+      ui::openMenu(*window(), items, {fGenre->winRect().left(), fGenre->winRect().bottom()});
+    });
+    fKeyBtn = r->add<Button>("", [this] {
+      std::vector<ui::MenuItem> items;
+      static const char* N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+      for (int m = 1; m >= 0; --m)
+        for (int i = 0; i < 12; ++i) items.push_back({std::string(N[i]) + (m ? " minor" : " major"), [this, i, m] { fKey.root = i; fKey.minor = m; regen(); }});
+      ui::openMenu(*window(), items, {fKeyBtn->winRect().left(), fKeyBtn->winRect().bottom()});
+    });
+    r->add<Label>("Bars", 2, Label::Lab);
+    fBars = r->add<ui::NumberField>(4, 1, 32, "", 0);
+    fBars->onChange = [this](double) { regen(); };
+    r->add<Button>("Variation", [this] { ++fSeed; regen(); })->tip = "A new take with the same settings";
+    fNotes = add<NotesView>();
+    View* tr = add<View>();
+    tr->row().gap(4).wrap();
+    for (int i = 0; kTransforms[i]; ++i) {
+      std::string t = kTransforms[i];
+      tr->add<Button>(t, [this, t] {
+        fAi.generated = transform(fAi.generated, t, t == "transpose" ? 2 : t == "swing" ? 60 : 1, fKey, ++fSeed);
+        fNotes->set(fAi.generated);
+        fInfo->setText(std::to_string(fAi.generated.size()) + " notes (" + t + ")");
+      });
+    }
+    View* bot = add<View>();
+    bot->row().gap(6).alignItems(1);
+    fInfo = bot->add<Label>("", 1, Label::Mut);
+    fInfo->grow();
+    bot->add<Button>("Save MIDI file", [this] {
+      std::error_code ec;
+      fs::create_directories(fs::u8path(fAi.dir + "/generated"), ec);
+      const std::string p = fAi.dir + "/generated/" + fMode + "-" + std::to_string(fSeed) + ".mid";
+      std::string err;
+      const double bpm = fAi.bridge.song && fAi.bridge.song() ? fAi.bridge.song()->bpm : 120;
+      window()->notify(writeMidiFile(p, fAi.generated, bpm, err) ? "Saved " + p : err, err.empty() ? 1 : 3);
+    });
+    bot->add<Button>("Generate", [this] {
+      const std::string w = fAi.bridge.writeNotes ? fAi.bridge.writeNotes(fAi.generated, fG + " " + fMode) : "";
+      window()->notify(std::to_string(fAi.generated.size()) + " notes. " + (w.empty() ? "Writing into clips comes with the piano roll (stage 10); use Save MIDI file." : w), 1);
+    });
+    // the song's key when its notes tell one
+    if (fAi.bridge.song && fAi.bridge.song()) {
+      std::vector<GNote> all;
+      for (auto& t : fAi.bridge.song()->tracks) for (auto& c : t.clips) for (auto& n : c.notes) all.push_back({n.s, n.l, n.p, n.v});
+      if (all.size() >= 8) fKey = matchKey(all);
+    }
+    regen();
+  }
+  void regen() {
+    const Genre* g = genre(fG);
+    if (!g) g = &genres()[0];
+    const int bars = (int)fBars->value();
+    auto prog = progression(*g, fKey, bars);
+    if (fMode == "Kit") fAi.generated = genKit(*g, bars, fSeed);
+    else if (fMode == "Bass") fAi.generated = genBass(prog, g->bass, bars, fSeed);
+    else if (fMode == "Chords") fAi.generated = genChords(prog);
+    else {
+      MelOpts o;
+      o.key = fKey; o.bars = bars; o.chords = prog; o.seed = fSeed;
+      fAi.generated = genMelody(o);
+    }
+    for (auto* b : fModes) b->setOn(b->label()->text() == fMode);
+    fGenre->setText("Genre: " + fG);
+    fKeyBtn->setText(fKey.name());
+    std::string names;
+    if (fMode != "Kit") for (auto& c : prog) names += chordName(c) + " ";
+    fInfo->setText(std::to_string(fAi.generated.size()) + " notes " + names);
+    fNotes->set(fAi.generated);
+  }
+  std::string describe() const override { return "generate"; }
+
+ private:
+  AiServices& fAi;
+  std::vector<Button*> fModes;
+  Button *fGenre, *fKeyBtn;
+  ui::NumberField* fBars;
+  NotesView* fNotes;
+  Label* fInfo;
+  std::string fMode = "Kit", fG = "House";
+  MusicKey fKey;
+  uint32_t fSeed = 1;
+};
+}  // namespace
+
+View* AiServices::openGenerate() { return win.openLayer(std::make_unique<GenerateView>(*this), {80, 60}, false, true); }
+
+// ======================================================================= Split into stems
+
+namespace {
+class SplitView : public Panel {
+ public:
+  SplitView(AiServices& ai, const std::string& path) : Panel(560, "Split into stems"), fAi(ai), fPath(path) {
+    View* f = add<View>();
+    f->row().gap(6).alignItems(1);
+    fFile = f->add<Label>("", 2, Label::Lab);
+    fFile->grow();
+    f->add<Button>("Choose audio…", [this] {
+      window()->host().openFileDialog([this](std::vector<std::string> p) { if (!p.empty()) { fPath = p[0]; refresh(); } });
+    });
+    for (auto& m : stemModels()) {
+      View* row = add<View>();
+      row->row().gap(8).alignItems(1);
+      auto* b = row->add<Button>(m.label, [this, k = m.key] { fKey = k; fKeep.clear(); refresh(); });
+      b->width(210);
+      fModelBtns.push_back({m.key, b});
+      row->add<Label>(m.model + " · " + m.best, 1, Label::Mut)->grow().shrink(1);
+    }
+    fStems = add<View>();
+    fStems->row().gap(10).wrap();
+    fPhase = add<Label>("", 1, Label::Mut);
+    fBar = add<Bar>();
+    View* bot = add<View>();
+    bot->row().gap(6).justify(2);
+    fGo = bot->add<Button>("Split", [this] { go(); });
+    refresh();
+  }
+  void refresh() {
+    fFile->setText(fPath.empty() ? "No audio chosen" : U8(fs::u8path(fPath).filename()));
+    const StemModel* m = stemModel(fKey);
+    for (auto& [k, b] : fModelBtns) b->setOn(k == fKey);
+    fStems->clearChildren();
+    if (fKeep.size() != m->stems.size()) fKeep.assign(m->stems.size(), true);
+    for (size_t i = 0; i < m->stems.size(); ++i) {
+      View* s = fStems->add<View>();
+      s->row().gap(4).alignItems(1);
+      s->add<ui::Toggle>(fKeep[i], [this, i](bool on) { fKeep[i] = on; });
+      s->add<Label>(m->stems[i], 2, Label::Lab);
+    }
+    const bool rt = fAi.store.installed(ModelStore::onnxRuntime(fAi.platform)) || m->family == 0;
+    const bool have = m->family == 0 || fAi.store.installed(m->file);
+    fPhase->setText(m->family == 0 ? "Built in: nothing to download." :
+                    std::string(have ? "Model ready." : "Downloads " + f1(m->file.mb) + " MB once") + (rt ? "" : " + ONNX Runtime (" + f1(ModelStore::onnxRuntime(fAi.platform).mb) + " MB)") +
+                    ", then works offline.");
+    relayout();
+  }
+  void go() {
+    if (fBusy) { fCancel = true; fGo->setText("Stopping…"); return; }
+    if (fPath.empty()) { window()->notify("Choose an audio file (WAV) first.", 2); return; }
+    fBusy = true;
+    fCancel = false;
+    fGo->setText("Stop");
+    const std::string key = fKey, path = fPath;
+    std::vector<bool> keep = fKeep;
+    AiServices* A = &fAi;
+    SplitView* self = this;
+    Window* w = &fAi.win;  // not window(): a panel can start a job before it is attached (the constructor)
+    auto alive = [w, self] { return w->hasLayer(self); };
+    fAi.work([A, key, path, keep, self, w, alive, this](Jobs::Cancel) -> std::function<void()> {
+      Audio in;
+      std::string err;
+      SplitResult res;
+      bool ok = readWav(path, in, err);
+      if (std::getenv("FN_VERBOSE")) std::printf("split job: read %d\n", (int)ok);
+      if (ok)
+        ok = A->splitter.split(key, in, keep, res, [A, self, w, alive](const SplitProgress& p) {
+          A->jobs.post([self, p, alive] {
+            if (!alive()) return;
+            self->fPhase->setText(p.phase == "runtime" ? "Getting ONNX Runtime… " + f1(p.mb) + " MB"
+                                  : p.phase == "download" ? "Downloading the model… " + f1(p.mb) + " MB"
+                                  : p.phase == "load" ? "Loading the model…" : p.phase == "run" ? "Splitting…" : "Done");
+            self->fBar->set(p.frac);
+          });
+        }, fCancel, err);
+      if (std::getenv("FN_VERBOSE")) std::printf("split job: split %d %s\n", (int)ok, err.c_str());
+      std::vector<std::string> files;
+      if (ok) {
+        const std::string out = A->dir + "/stems/" + U8(fs::u8path(path).stem()) + "-" + key;
+        std::error_code ec;
+        fs::create_directories(fs::u8path(out), ec);
+        for (size_t i = 0; i < res.stems.size(); ++i) {
+          if (res.stems[i].ch.empty()) continue;
+          const std::string f = out + "/" + (i < res.names.size() ? res.names[i] : "stem" + std::to_string(i)) + ".wav";
+          if (writeWav(f, res.stems[i], err)) files.push_back(f);
+        }
+      }
+      const double secs = res.seconds;
+      if (std::getenv("FN_VERBOSE")) std::printf("split job: wrote %d\n", (int)files.size());
+      return [A, self, alive, ok, err, files, secs, path] {
+        A->lastSplitInfo = ok ? std::to_string(files.size()) + " stems in " + f1(secs) + " s" : err;
+        if (!alive()) return;
+        self->fBusy = false;
+        self->fGo->setText("Split");
+        if (!ok) { self->fPhase->setText(err == "stopped" ? "Stopped." : "Could not split: " + err); return; }
+        const std::string added = A->bridge.addAudio ? A->bridge.addAudio(files, U8(fs::u8path(path).stem())) : "";
+        self->fPhase->setText(A->lastSplitInfo + ". " + (added.empty() ? "Saved in " + U8(fs::u8path(files.empty() ? A->dir : files[0]).parent_path()) : added));
+        self->fBar->set(1);
+      };
+    });
+  }
+  std::string describe() const override { return "split"; }
+  Label* fPhase;
+  Bar* fBar;
+  Button* fGo;
+  bool fBusy = false;
+  std::atomic<bool> fCancel{false};
+
+ private:
+  AiServices& fAi;
+  std::string fPath, fKey = "n4";
+  Label* fFile;
+  View* fStems;
+  std::vector<bool> fKeep;
+  std::vector<std::pair<std::string, Button*>> fModelBtns;
+};
+}  // namespace
+
+View* AiServices::openSplit(const std::string& wav) { return win.openLayer(std::make_unique<SplitView>(*this, wav), {70, 60}, false, false); }
+
+// ======================================================================= Samples (listening)
+
+namespace {
+class SamplesView : public Panel {
+ public:
+  explicit SamplesView(AiServices& ai) : Panel(620, "Samples: listen, find similar, fits this song"), fAi(ai) {
+    View* r = add<View>();
+    r->row().gap(6).alignItems(1);
+    r->add<Button>("Add folder…", [this] {
+      window()->host().openFileDialog([this](std::vector<std::string> p) {
+        if (p.empty()) return;
+        std::error_code ec;
+        fAi.samples.addFolder(fs::is_directory(fs::u8path(p[0]), ec) ? p[0] : U8(fs::u8path(p[0]).parent_path()));
+        listen();
+      });
+    })->tip = "Pick a sample: its whole folder (and the folders inside) joins the library";
+    r->add<Button>("Listen now", [this] { listen(); });
+    fFit = r->add<ui::Toggle>(false, [this](bool) { fill(); });
+    r->add<Label>("Fits this song", 2, Label::Lab);
+    fInfo = r->add<Label>("", 1, Label::Mut);
+    fInfo->grow();
+    auto* sv = add<ScrollView>();
+    sv->height(380);
+    fList = sv->content();
+    fList->gap(2);
+    fill();
+    if (fAi.samples.todo()) listen();  // what is new gets listened to while the song is stopped
+  }
+  void listen() {
+    if (fAi.bridge.playing && fAi.bridge.playing()) { fInfo->setText("Listening waits until the song stops."); return; }
+    if (fBusy || !fAi.samples.todo()) { fill(); return; }
+    fBusy = true;
+    fInfo->setText("Listening… " + std::to_string(fAi.samples.todo()) + " to go");
+    // the library is only touched by this job until it reports back
+    AiServices* A = &fAi;
+    Window* w = &fAi.win;  // not window(): a panel can start a job before it is attached (the constructor)
+    SamplesView* self = this;
+    fAi.work([A, w, self](Jobs::Cancel c) -> std::function<void()> {
+      A->samples.runIdle(1 << 30, c);
+      return [A, w, self] {
+        A->saveSamples();
+        if (!w->hasLayer(self)) return;
+        self->fBusy = false;
+        self->fill();
+      };
+    });
+  }
+  void fill() {
+    if (fBusy) return;
+    fList->clearChildren();
+    SongKey sk;
+    if (song::Song* s = fAi.bridge.song ? fAi.bridge.song() : nullptr) {
+      std::vector<std::pair<int, double>> notes;
+      for (auto& t : s->tracks) for (auto& c : t.clips) for (auto& n : c.notes) notes.push_back({n.p, n.l});
+      sk = songKeyFromNotes(notes, s->bpm);
+    }
+    std::vector<std::pair<const Sample*, double>> rows;
+    if (fSeed.fp.size()) rows = fAi.samples.similar(fSeed, 200, fSeedPath);
+    else for (auto& s : fAi.samples.samples()) rows.push_back({&s, -1});
+    int shown = 0;
+    for (auto& [s, score] : rows) {
+      Fit f = SampleLibrary::fits(s->a, sk);
+      if (fFit->on() && (f.key == 0 || f.tempo == 0 || s->a.v < 2)) continue;
+      if (++shown > 300) break;
+      View* row = fList->add<View>();
+      row->row().gap(8).alignItems(1);
+      std::string words;
+      for (auto& x : s->a.words) words += x + " ";
+      auto* b = row->add<Button>(s->name, [this, s = s] { fSeed = s->a; fSeedPath = s->path; fInfo->setText("Like " + s->name); fill(); });
+      b->width(220);
+      b->tip = "Find similar";
+      row->add<Label>(words, 1, Label::Accent)->width(130);
+      row->add<Label>(keyName(s->a.keyRoot, s->a.keyMode) + (s->a.bpm > 0 ? " · " + std::to_string((int)std::lround(s->a.bpm)) + " BPM" : ""), 1, Label::Mut)->width(110);
+      row->add<Label>(score >= 0 ? f1(score * 100) + " %" : (sk.root >= 0 ? f.why : s->a.kind), 1, Label::Mut)->grow().shrink(1);
+    }
+    if (!shown) fList->add<Label>(fAi.samples.samples().empty() ? "Add a folder of samples to start." : "Nothing fits.", 2, Label::Mut);
+    if (fSeed.fp.empty())
+      fInfo->setText(std::to_string(fAi.samples.samples().size()) + " samples" + (fAi.samples.todo() ? ", " + std::to_string(fAi.samples.todo()) + " not listened to yet" : ""));
+    relayout();
+  }
+  std::string describe() const override { return "samples"; }
+  bool fBusy = false;
+
+ private:
+  AiServices& fAi;
+  ui::Toggle* fFit;
+  Label* fInfo;
+  View* fList;
+  SampleInfo fSeed;
+  std::string fSeedPath;
+};
+}  // namespace
+
+View* AiServices::openSamples() { return win.openLayer(std::make_unique<SamplesView>(*this), {60, 60}, false, true); }
+
+// ======================================================================= Cortex models
+
+namespace {
+class CortexView : public Panel {
+ public:
+  explicit CortexView(AiServices& ai) : Panel(520, "Cortex models"), fAi(ai) {
+    fInfo = add<Label>("Asking the model store…", 1, Label::Mut);
+    fList = add<View>();
+    fList->gap(4);
+    AiServices* A = &fAi;
+    Window* w = &ai.win;
+    CortexView* self = this;
+    fAi.work([A, w, self](Jobs::Cancel) -> std::function<void()> {
+      std::string err;
+      bool online = false;
+      const bool ok = A->cortex.refresh(err, &online);
+      return [A, w, self, ok, err, online] {
+        if (!w->hasLayer(self)) return;
+        self->fInfo->setText(ok ? (online ? "Real-instrument models for Cortex: download once, then they play offline." : "Offline: the last known list.")
+                                : "Could not read the model list: " + err);
+        self->fill();
+      };
+    });
+  }
+  void fill() {
+    fList->clearChildren();
+    for (auto& m : fAi.cortex.models()) {
+      View* row = fList->add<View>();
+      row->row().gap(8).alignItems(1);
+      row->add<Label>(m.name, 2, Label::Ink, 600)->width(170);
+      row->add<Label>(f1(m.bytes / 1048576) + " MB · " + m.licence, 1, Label::Mut)->grow();
+      auto* b = row->add<Button>(m.have ? "Installed" : "Download", nullptr);
+      b->setEnabled(!m.have);
+      b->onClick = [this, id = m.id, b] { download(id, b); };
+    }
+    relayout();
+  }
+  void download(const std::string& id, Button* b) {
+    b->setText("0 %");
+    b->setEnabled(false);
+    AiServices* A = &fAi;
+    Window* w = &fAi.win;
+    CortexView* self = this;
+    fAi.work([A, w, self, id, b](Jobs::Cancel c) -> std::function<void()> {
+      std::string err;
+      const bool ok = A->cortex.download(id, [A, w, self, b](double f, double) {
+        A->jobs.post([w, self, b, f] { if (w->hasLayer(self)) b->setText(std::to_string((int)(f * 100)) + " %"); });
+      }, c, err);
+      return [w, self, ok, err] {
+        if (!w->hasLayer(self)) return;
+        if (!ok) self->fInfo->setText("Download failed: " + err);
+        self->fill();
+      };
+    });
+  }
+  std::string describe() const override { return "cortex models"; }
+
+ private:
+  AiServices& fAi;
+  Label* fInfo;
+  View* fList;
+};
+}  // namespace
+
+View* AiServices::openCortex() { return win.openLayer(std::make_unique<CortexView>(*this), {90, 70}, false, true); }
+
+}  // namespace fn::ai

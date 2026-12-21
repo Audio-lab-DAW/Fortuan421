@@ -13,6 +13,7 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | LLVM libc maths | `native/third_party/llvm-libc/` | Apache-2.0 with LLVM exception ([LICENSE.TXT](native/third_party/llvm-libc/LICENSE.TXT)) |
 | fdlibm (Sun) | `native/third_party/fdlibm/` | Sun permissive notice ([LICENSE](native/third_party/fdlibm/LICENSE)) |
 | miniz 3.0.2 (deflate for `.421` files in the native app) | `native/third_party/miniz/` | MIT ([LICENSE](native/third_party/miniz/LICENSE)) |
+| ONNX Runtime 1.22.0 C API header (Microsoft); the runtime library itself is downloaded on first use with a pinned SHA-256 | `native/third_party/onnxruntime/` (stem split, Cortex in the native app) | MIT ([LICENSE](native/third_party/onnxruntime/LICENSE)) |
 | dr_flac (David Reid, dr_libs) 0.13.x, FLAC decoding of `.421` audio in the native app | `native/third_party/dr_libs/dr_flac.h` | Public domain or MIT-0 (licence text at the end of the file) |
 | RustFFT bridge | `native/third_party/rustfft_ffi/` | BSD-3-Clause (RustFFT itself MIT or Apache-2.0) |
 | DAWproject schema (Bitwig) | `tools/feature-lab/ft2/dawproject/` | MIT ([LICENSE](tools/feature-lab/ft2/dawproject/LICENSE)) |

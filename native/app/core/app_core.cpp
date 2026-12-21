@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 
 #include "bench/b1.h"
 #include "include/core/SkCanvas.h"
@@ -159,6 +160,45 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   B("help.benchmarkTrace", "Run the benchmark with an Instruments trace…", [this] { fB1->start("all", true); }, "performance test trace instruments signpost");
   B("help.benchmarkLight", "Run the benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
   B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
+  fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
+}
+
+// stage 15: what analysis and AI may do to the song. Song changes other stages own are used when they exist
+// (checked at compile time), so this keeps working as stages 7, 8 and 10 land.
+ai::SongBridge AppCore::songBridge() {
+  ai::SongBridge b;
+  b.song = [this]() -> song::Song* { return fArr->song() && !fArr->song()->empty() ? fArr->song() : nullptr; };
+  b.toggle = [this](int t, const char* k) { fArr->toggleTrack(t, k); };
+  b.setBpm = [this](double v) { fArr->setBpm(v); };
+  b.playing = [this] { return fArr->playing(); };
+  b.selectedTrack = [this] { return fArr->song() ? fArr->selTrack : -1; };
+  b.setNum = [this](int t, const char* k, double v) {
+    auto set = [&](auto& s) -> bool {
+      if constexpr (requires { s.setTrackNum(t, k, v); }) { s.setTrackNum(t, k, v); return true; }
+      else return false;
+    };
+    return fArr->song() && set(*fArr->song());
+  };
+  b.undo = [this] {
+    return fArr->song() && fArr->undo();
+  };
+  b.writeNotes = [this](const std::vector<ai::GNote>& n, const std::string& name) -> std::string {
+    std::error_code ec;
+    const std::string dir = fHost.settingsDir() + "/generated";
+    std::filesystem::create_directories(dir, ec);
+    std::string safe;
+    for (char c : name) safe += std::isalnum((unsigned char)c) ? c : '-';
+    const std::string p = dir + "/" + safe + ".mid";
+    std::string err;
+    const double bpm = fArr->song() ? fArr->song()->bpm : 120;
+    if (!ai::writeMidiFile(p, n, bpm, err)) return err;
+    double at = 0;
+    const int t = fArr->song() && !fArr->song()->empty() ? ai::writeNotesClip(*fArr->song(), fArr->selTrack, n, name, at) : -1;
+    if (t < 0) return "Saved as " + p + " (open a song with an instrument track to write it into a clip).";
+    fArr->edited(true);
+    return "Written into " + fArr->song()->tracks[t].name + " at bar " + std::to_string((int)(at / 4) + 1) + " (undo takes it back). Also saved as " + p + ".";
+  };
+  return b;
 }
 
 void AppCore::frameDone(const FrameTiming& t) {

@@ -1,0 +1,99 @@
+// Fortuan Native (task NUI stage 15): analysis and AI, tied together for the app. AppCore makes one AiServices; it owns
+// the job threads, the network and key store, the model store (stems, ONNX Runtime, Cortex), the sample library, the
+// skills registry and the assistant, registers their commands in the ONE command registry and opens their screens:
+//   Assistant (axolotl chat), Generate window, Split into stems, Sample listening, Cortex models, Check my mix.
+// The song is reached only through SongBridge (filled by AppCore), so this module never wraps another one: where a song
+// change is not built yet (stage 7/8/10 own them) the bridge function is empty and the feature says what it did instead.
+#pragma once
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "ai/assistant.h"
+#include "ai/generate.h"
+#include "ai/listen.h"
+#include "ai/mix.h"
+#include "ai/models.h"
+#include "ai/net.h"
+#include "ai/stems.h"
+#include "core/ui/view.h"
+
+namespace fn::song { class Song; }
+namespace fn::frame { class AppFrame; class Registry; }
+
+namespace fn::ai {
+
+struct SongBridge {
+  std::function<song::Song*()> song;                                   // the open song (null = none)
+  std::function<void(int track, const char* key)> toggle;              // "mute" | "solo"
+  std::function<bool(int track, const char* key, double v)> setNum;    // "vol" (0..1.25) | "pan" (-1..1); false = not built yet
+  std::function<void(double bpm)> setBpm;
+  std::function<bool(int track, const std::string& type)> addDevice;   // false = not built yet
+  std::function<bool()> undo;
+  std::function<bool()> playing;
+  std::function<int()> selectedTrack;                                  // -1 = none
+  // MIDI notes into the song (a new clip on the selected / a new track); returns what happened in words
+  std::function<std::string(const std::vector<GNote>&, const std::string& name)> writeNotes;
+  // new audio tracks from files (stems); returns what happened in words
+  std::function<std::string(const std::vector<std::string>& wavs, const std::string& name)> addAudio;
+
+};
+
+// The notes as a Standard MIDI File (type 0, 480 ticks per beat).
+bool writeMidiFile(const std::string& path, const std::vector<GNote>& notes, double bpm, std::string& err);
+// writes notes as a new MIDI clip on `track` (or the first instrument track when that one can't hold notes), after the
+// track's last clip, as one undo step; returns the track index used, -1 when the song has no instrument track
+int writeNotesClip(song::Song& s, int track, const std::vector<GNote>& notes, const std::string& name, double& atBeat);
+// Sing to notes: pitch track (the engine's a2m) -> notes in beats at `bpm`.
+std::vector<GNote> singToNotes(const Audio& a, double bpm);
+// Every audio track of the song measured (its clips' decoded audio placed on the timeline, up to `maxSeconds`).
+std::vector<TrackStats> measureSong(song::Song& s, const std::string& audioDir, TrackStats* master, double maxSeconds = 120);
+
+void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, struct AiServices& ai);
+
+class JobPump;
+
+struct AiServices {
+  AiServices(ui::Window& w, frame::AppFrame& f, SongBridge bridge, std::unique_ptr<Http> http = makePlatformHttp(),
+             std::unique_ptr<KeyStore> keys = makePlatformKeyStore());
+  ~AiServices();
+
+  ui::Window& win;
+  frame::AppFrame& frame;
+  SongBridge bridge;
+  std::unique_ptr<Http> http;
+  std::unique_ptr<KeyStore> keys;
+  Jobs jobs;
+  ModelStore store;
+  StemSplitter splitter;
+  CortexStore cortex;
+  SampleLibrary samples;
+  Skills skills;
+  Assistant assistant;
+  std::string platform, dir;  // settings folder of the app
+
+  // background work with the result on the UI thread (the pump drains it on frames, no timer)
+  void work(std::function<std::function<void()>(Jobs::Cancel)> w);
+  void kick();
+
+  ui::View* openAssistant();
+  ui::View* openGenerate();
+  ui::View* openSplit(const std::string& wavPath = "");
+  ui::View* openSamples();
+  ui::View* openCortex();
+  ui::View* openMixCheck(const std::string& focus = "");  // focus: "", "hot", "clash", "mono", "highpass"
+  void singToNotesFrom(const std::string& wavPath);
+  void saveSamples();
+
+  // what the screens show (tests read these)
+  std::string lastSplitInfo, lastMixReport;
+  std::vector<GNote> generated;
+  ui::View* assistantView = nullptr;
+
+ private:
+  void registerCommands();
+  JobPump* fPump = nullptr;
+};
+
+}  // namespace fn::ai
