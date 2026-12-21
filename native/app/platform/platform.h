@@ -1,0 +1,111 @@
+// Fortuan Native (task NUI stage 3): what the platform layer gives the app core, and what it calls on it.
+// One thin layer per platform (mac/ Cocoa + CAMetalLayer + display link, win/ Win32 + DXGI + Direct3D 12, headless/ CPU
+// raster for tests). The core never sees a platform type; the platform never draws. Each window owns ONE GPU surface and
+// ONE frame clock tied to the display refresh; a frame is drawn only when the core says something changed.
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "include/core/SkRefCnt.h"
+
+class SkFontMgr;
+
+namespace fn {
+
+enum Mod : uint32_t { kShift = 1, kCtrl = 2, kAlt = 4, kCmd = 8 };  // kCmd = Command on Mac, Windows key on Windows
+
+// The shortcut modifier the user means by "Cmd/Ctrl": Command on Mac, Ctrl elsewhere.
+#if defined(__APPLE__)
+constexpr uint32_t kPrimary = kCmd;
+#else
+constexpr uint32_t kPrimary = kCtrl;
+#endif
+
+enum class Phase : uint8_t { None, Begin, Change, End };  // trackpad gestures and momentum scrolling
+
+struct PointerEvent {
+  enum Kind : uint8_t { Down, Up, Move, Leave } kind = Move;
+  float x = 0, y = 0;  // logical points from the window's top-left (not pixels)
+  int button = 0;      // 0 left, 1 right, 2 middle
+  int clicks = 1;
+  uint32_t mods = 0;
+};
+
+struct ScrollEvent {
+  float x = 0, y = 0;    // pointer position, points
+  float dx = 0, dy = 0;  // points; positive dy = content moves down (natural scrolling already applied by the OS)
+  bool precise = false;  // trackpad / precision touchpad (pixel deltas) vs. wheel notches
+  Phase phase = Phase::None;
+  bool momentum = false;
+  uint32_t mods = 0;
+};
+
+struct PinchEvent {
+  float x = 0, y = 0;
+  float scale = 1;  // relative to the previous event (1.02 = 2 % bigger)
+  Phase phase = Phase::None;
+};
+
+// Keys the core cares about by name; everything else arrives as text (TextEvent) or code 0.
+enum class Key : uint16_t {
+  Unknown = 0, Escape, Enter, Tab, Backspace, Delete, Space, Left, Right, Up, Down, Home, End, PageUp, PageDown,
+  A, C, F, H, O, P, Q, V, X, Z, Plus, Minus, F11
+};
+
+struct KeyEvent {
+  bool down = true;
+  bool repeat = false;
+  Key key = Key::Unknown;
+  uint32_t mods = 0;
+};
+
+// Committed text from the keyboard or an input method; composing (marked) text comes as TextEvent with composing=true.
+struct TextEvent {
+  std::string utf8;
+  bool composing = false;
+};
+
+// Commands of the native menu bar (and the same shortcuts on every platform).
+enum class Command : uint16_t {
+  None = 0, About, OpenFile, Copy, Paste, ToggleHud, ToggleAnimation, MoreShapes, FewerShapes, FullScreen, Minimize, Quit
+};
+
+struct MenuItem {
+  std::string title;  // empty = separator
+  Command cmd = Command::None;
+  Key key = Key::Unknown;  // shortcut key, with kPrimary (+ shift when shiftShortcut)
+  bool shiftShortcut = false;
+};
+struct Menu {
+  std::string title;
+  std::vector<MenuItem> items;
+};
+
+// GPU timing of one presented frame, filled by the platform's GPU backend.
+struct FrameTiming {
+  double cpuMs = 0;     // UI thread: core draw + Skia flush/submit
+  double gpuMs = -1;    // GPU execution time when the backend reports it, else -1
+  double intervalMs = 0;  // display-link time since the previous drawn frame
+};
+
+// Services the platform gives the core. Everything is called on the UI thread.
+class Host {
+ public:
+  virtual ~Host() = default;
+  virtual void requestFrame() = 0;  // something changed: draw at the next display refresh
+  virtual void setClipboardText(const std::string& utf8) = 0;
+  virtual std::string clipboardText() = 0;
+  // Opens the platform's file dialog; the callback gets the chosen paths (empty when cancelled).
+  virtual void openFileDialog(std::function<void(std::vector<std::string>)> done) = 0;
+  virtual void toggleFullScreen() = 0;
+  virtual void minimize() = 0;
+  virtual void quit() = 0;
+  virtual std::string settingsDir() = 0;  // own folder, never the Electron app's ("Fortuan Native")
+  virtual sk_sp<SkFontMgr> fontMgr() = 0;
+  virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"
+  virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
+};
+
+}  // namespace fn

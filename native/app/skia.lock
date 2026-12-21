@@ -1,0 +1,8 @@
+# Prebuilt Skia for the native app (task NUI stage 3). Pinned: change the tag and every sha256 together.
+# Source: JetBrains skia-pack releases (Skia m144, BSD-3-Clause; built with Ganesh: Metal on Mac, Direct3D 12 on Windows,
+# CPU raster + GL on Linux). tools/native-app/fetch_skia.sh downloads, checks and unpacks one platform.
+tag m144-e2e6623374-4
+linux-Release-x64    895628ecaf8f60dee5b4c3b04574a290335408049110a008d79ad4668382a79b
+macos-Release-arm64  5ec2f81f28bf79ce4b9fd744dd183b3f718cb72a742a8465ae44f395a7bfb411
+macos-Release-x64    077513011356f9d96c596def3c5b292e43c705dc6902812daa82bc147303a9f4
+windows-Release-x64  50869b098a4f72f5843687093a1a8fdd94e5d61d98397024bb4e521227fedcba

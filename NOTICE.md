@@ -16,6 +16,7 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | DAWproject schema (Bitwig) | `tools/feature-lab/ft2/dawproject/` | MIT ([LICENSE](tools/feature-lab/ft2/dawproject/LICENSE)) |
 | VST3 SDK (Steinberg) | fetched at build time | MIT |
 | Electron | desktop shell dependency | MIT |
+| Skia (Google), prebuilt by JetBrains skia-pack, with HarfBuzz, ICU, FreeType, libpng, zlib, expat, libwebp, libjpeg-turbo, wuffs | native app (`native/app/`), fetched at build time (`native/app/skia.lock`) | BSD-3-Clause (Skia, libjpeg-turbo, libwebp); MIT (HarfBuzz, expat); Unicode licence (ICU); FreeType licence (FTL); libpng and zlib licences; Apache-2.0 (wuffs, skia-pack scripts) |
 
 Downloaded AI models (stem splitting, Cortex, Synapse, voices) carry the licences named where they are downloaded.
 

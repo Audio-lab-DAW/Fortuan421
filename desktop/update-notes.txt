@@ -1,3 +1,6 @@
+v1.779 Settings card: the axolotl sits lower, close to the Fortuan name.
+v1.778 New splash screen: the wireframe axolotl, with Fortuan, the version and Axolotl on the right. The About window and the Settings card show the same axolotl.
+v1.777 Lighter with 421Thalamus playing: the web engine's sound graph is no longer re-synced for nothing while it rests (once when it wakes), a minimised window draws no frame for it, and the hex badges no longer search the whole page 4 times a second.
 v1.776 Complex warp renders (Light, Normal, High) are made by 421Thalamus now, with the same Signalsmith stretcher built in; they sound the same as before (needs the new app build).
 v1.774 Warp renders in Smooth, Tones, Texture, Beats and Re-Pitch are made by 421Thalamus now, sample for sample the same as before (needs the new app build).
 v1.773 Hit detection, the loudness map and the sample browser's listening (key, pitch colour, sound words) run in 421Thalamus now, with the same results as before (needs the new app build).
@@ -19,3 +22,4 @@ v1.544 Mixer: the blue Push box of a strip is now behind the pinned Master strip
 1.771: Chord Match: the chord played last keeps its own colour at full brightness instead of turning white.
 1.772: Light engine: with many tracks only the track headers in and near view get their lights worked out (Heavy test: light pass 82 -> 19 ms, same look).
 v1.775 Faster with 421Thalamus playing: no hidden render-ahead or web audio running for nothing, no draw loops while minimised, even steps behind other windows, parameter checks 4x lighter, fewer repeated style writes; reports name more of the frame time.
+1.780: Push: Chord Match shades no longer flattened by the Pads brightness setting (chords one step brighter than notes, last chord full); the selected track's light on the lower row glows dim with the Push's own pulse instead of flickering.

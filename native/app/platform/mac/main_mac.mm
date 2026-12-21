@@ -1,0 +1,619 @@
+// Fortuan Native (task NUI stage 3): the Mac platform layer. Cocoa window, ONE CAMetalLayer per window that Skia (Ganesh,
+// Metal) draws into, a display link per window (CADisplayLink on macOS 14+, follows ProMotion up to 120 Hz; CVDisplayLink
+// before that), paused whenever the app core has nothing to draw. Input: mouse, trackpad scroll with phases and momentum,
+// pinch, keyboard + text input (NSTextInputClient, so input methods work), native menu bar, full screen, high-DPI,
+// clipboard, open dialog, file drag and drop. Settings in ~/Library/Application Support/Fortuan Native (never the
+// Electron app's folder); bundle id com.fortuan.421.native, so both apps install side by side.
+//   "Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest <dir>   offscreen Metal check (CI), no window
+//   ... --selftest-window <dir>                                            opens the window, runs 4 s, writes fps
+#import <Cocoa/Cocoa.h>
+#import <CoreVideo/CoreVideo.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/QuartzCore.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <fstream>
+#include <memory>
+#include <string>
+
+#include "core/app_core.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkColorSpace.h"
+#include "include/core/SkSurface.h"
+#include "include/gpu/GpuTypes.h"
+#include "include/gpu/ganesh/GrBackendSurface.h"
+#include "include/gpu/ganesh/GrDirectContext.h"
+#include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
+#include "include/gpu/ganesh/mtl/GrMtlBackendSurface.h"
+#include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
+#include "include/gpu/ganesh/mtl/GrMtlTypes.h"
+#include "platform/fontmgr.h"
+#include "platform/gpu_selftest.h"
+
+@class FNView;
+
+namespace {
+
+double nowSec() {
+  using namespace std::chrono;
+  return duration<double>(steady_clock::now().time_since_epoch()).count();
+}
+
+uint32_t modsOf(NSEventModifierFlags f) {
+  uint32_t m = 0;
+  if (f & NSEventModifierFlagShift) m |= fn::kShift;
+  if (f & NSEventModifierFlagControl) m |= fn::kCtrl;
+  if (f & NSEventModifierFlagOption) m |= fn::kAlt;
+  if (f & NSEventModifierFlagCommand) m |= fn::kCmd;
+  return m;
+}
+
+fn::Key keyOf(NSEvent* e) {
+  switch (e.keyCode) {  // Carbon virtual key codes (kVK_*)
+    case 53: return fn::Key::Escape;
+    case 36: case 76: return fn::Key::Enter;
+    case 48: return fn::Key::Tab;
+    case 51: return fn::Key::Backspace;
+    case 117: return fn::Key::Delete;
+    case 49: return fn::Key::Space;
+    case 123: return fn::Key::Left;
+    case 124: return fn::Key::Right;
+    case 125: return fn::Key::Down;
+    case 126: return fn::Key::Up;
+    case 115: return fn::Key::Home;
+    case 119: return fn::Key::End;
+    case 116: return fn::Key::PageUp;
+    case 121: return fn::Key::PageDown;
+    case 103: return fn::Key::F11;
+    default: break;
+  }
+  NSString* s = e.charactersIgnoringModifiers.lowercaseString;
+  if (s.length != 1) return fn::Key::Unknown;
+  switch ([s characterAtIndex:0]) {
+    case 'a': return fn::Key::A;
+    case 'c': return fn::Key::C;
+    case 'f': return fn::Key::F;
+    case 'h': return fn::Key::H;
+    case 'o': return fn::Key::O;
+    case 'p': return fn::Key::P;
+    case 'q': return fn::Key::Q;
+    case 'v': return fn::Key::V;
+    case 'x': return fn::Key::X;
+    case 'z': return fn::Key::Z;
+    case '+': case '=': return fn::Key::Plus;
+    case '-': return fn::Key::Minus;
+    default: return fn::Key::Unknown;
+  }
+}
+
+NSString* keyEquivalent(fn::Key k) {
+  switch (k) {
+    case fn::Key::A: return @"a";
+    case fn::Key::C: return @"c";
+    case fn::Key::F: return @"f";
+    case fn::Key::H: return @"h";
+    case fn::Key::O: return @"o";
+    case fn::Key::P: return @"p";
+    case fn::Key::Q: return @"q";
+    case fn::Key::V: return @"v";
+    case fn::Key::X: return @"x";
+    case fn::Key::Z: return @"z";
+    case fn::Key::Plus: return @"=";
+    case fn::Key::Minus: return @"-";
+    default: return @"";
+  }
+}
+
+fn::Phase phaseOf(NSEventPhase p) {
+  if (p & NSEventPhaseBegan) return fn::Phase::Begin;
+  if (p & (NSEventPhaseEnded | NSEventPhaseCancelled)) return fn::Phase::End;
+  if (p & NSEventPhaseChanged) return fn::Phase::Change;
+  return fn::Phase::None;
+}
+
+// The Metal device and queue shared by every window of the app; ONE Skia context.
+struct Gpu {
+  id<MTLDevice> device = nil;
+  id<MTLCommandQueue> queue = nil;
+  sk_sp<GrDirectContext> ctx;
+  bool make() {
+    device = MTLCreateSystemDefaultDevice();
+    if (!device) return false;
+    queue = [device newCommandQueue];
+    GrMtlBackendContext bc;
+    bc.fDevice.retain((__bridge GrMTLHandle)device);
+    bc.fQueue.retain((__bridge GrMTLHandle)queue);
+    GrContextOptions opts;
+    ctx = GrDirectContexts::MakeMetal(bc, opts);
+    return ctx != nullptr;
+  }
+};
+Gpu gGpu;
+
+}  // namespace
+
+// ---------------------------------------------------------------------------------------------------------------
+// One window: its host services, its core, its surface and its frame clock.
+class MacWindow : public fn::Host {
+ public:
+  NSWindow* window = nil;
+  FNView* view = nil;
+  CAMetalLayer* layer = nil;
+  std::unique_ptr<fn::AppCore> core;
+  sk_sp<SkFontMgr> fm = fn::makeSystemFontMgr();
+  double lastFrame = -1;
+  double gpuMs = -1;  // newest GPU time Skia reported (arrives a frame or two later)
+  // selftest-window
+  std::string selftestDir;
+  double selftestStart = -1;
+
+  void requestFrame() override;
+  void setClipboardText(const std::string& s) override {
+    NSPasteboard* pb = NSPasteboard.generalPasteboard;
+    [pb clearContents];
+    [pb setString:[NSString stringWithUTF8String:s.c_str()] forType:NSPasteboardTypeString];
+  }
+  std::string clipboardText() override {
+    NSString* s = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
+    return s ? std::string(s.UTF8String) : std::string();
+  }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override {
+    NSOpenPanel* p = [NSOpenPanel openPanel];
+    p.allowsMultipleSelection = YES;
+    p.canChooseDirectories = NO;
+    auto cb = std::make_shared<std::function<void(std::vector<std::string>)>>(std::move(done));
+    [p beginSheetModalForWindow:window
+              completionHandler:^(NSModalResponse r) {
+                std::vector<std::string> out;
+                if (r == NSModalResponseOK)
+                  for (NSURL* u in p.URLs) out.push_back(u.path.UTF8String);
+                (*cb)(out);
+              }];
+  }
+  void toggleFullScreen() override { [window toggleFullScreen:nil]; }
+  void minimize() override { [window miniaturize:nil]; }
+  void quit() override { [NSApp terminate:nil]; }
+  std::string settingsDir() override {
+    NSURL* base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
+                                                       inDomains:NSUserDomainMask]
+                      .firstObject;
+    NSURL* d = [base URLByAppendingPathComponent:@"Fortuan Native" isDirectory:YES];
+    [NSFileManager.defaultManager createDirectoryAtURL:d withIntermediateDirectories:YES attributes:nil error:nil];
+    return d.path.UTF8String;
+  }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "Metal"; }
+  double displayHz() override {
+    NSScreen* s = window.screen ?: NSScreen.mainScreen;
+    if (@available(macOS 12.0, *)) return (double)s.maximumFramesPerSecond;
+    return 60;
+  }
+
+  void render(double displayTime);
+  void updateDrawableSize();
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+@interface FNView : NSView <NSTextInputClient>
+@property(nonatomic) MacWindow* host;
+@end
+
+static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*, CVOptionFlags, CVOptionFlags*, void*);
+
+@implementation FNView {
+  NSTrackingArea* _track;
+  NSMutableAttributedString* _marked;
+  CVDisplayLinkRef _cvLink;      // macOS 12-13
+  id _caLink;                    // CADisplayLink, macOS 14+
+  BOOL _cvTickQueued;
+}
+
+- (instancetype)initWithFrame:(NSRect)r {
+  if ((self = [super initWithFrame:r])) {
+    self.wantsLayer = YES;
+    self.layerContentsRedrawPolicy = NSViewLayerContentsRedrawDuringViewResize;
+    _marked = [[NSMutableAttributedString alloc] init];
+    [self registerForDraggedTypes:@[ NSPasteboardTypeFileURL ]];
+  }
+  return self;
+}
+- (CALayer*)makeBackingLayer {
+  CAMetalLayer* l = [CAMetalLayer layer];
+  l.device = gGpu.device;
+  l.pixelFormat = MTLPixelFormatBGRA8Unorm;
+  l.framebufferOnly = YES;
+  l.opaque = YES;
+  l.displaySyncEnabled = YES;
+  l.maximumDrawableCount = 3;
+  CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  l.colorspace = cs;
+  CGColorSpaceRelease(cs);
+  return l;
+}
+- (BOOL)wantsUpdateLayer { return YES; }
+- (void)updateLayer { if (_host) _host->render(-1); }  // resize and first show draw at once
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent*)e { return YES; }
+
+// ---- frame clock ----
+- (void)startClock {
+  if (@available(macOS 14.0, *)) {
+    if (!_caLink) {
+      CADisplayLink* l = [self displayLinkWithTarget:self selector:@selector(caTick:)];
+      float hz = _host ? (float)_host->displayHz() : 120.f;
+      l.preferredFrameRateRange = CAFrameRateRangeMake(std::min(60.f, hz), hz, hz);
+      [l addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+      _caLink = l;
+    }
+    ((CADisplayLink*)_caLink).paused = NO;
+    return;
+  }
+  if (!_cvLink) {
+    CVDisplayLinkCreateWithActiveCGDisplays(&_cvLink);
+    CVDisplayLinkSetOutputCallback(_cvLink, &cvTick, (__bridge void*)self);
+  }
+  if (!CVDisplayLinkIsRunning(_cvLink)) CVDisplayLinkStart(_cvLink);
+}
+- (void)stopClock {
+  if (@available(macOS 14.0, *)) {
+    if (_caLink) ((CADisplayLink*)_caLink).paused = YES;
+    return;
+  }
+  if (_cvLink && CVDisplayLinkIsRunning(_cvLink)) CVDisplayLinkStop(_cvLink);
+}
+- (void)caTick:(id)link API_AVAILABLE(macos(14.0)) { [self tick]; }
+static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*, CVOptionFlags, CVOptionFlags*, void* me) {
+  FNView* v = (__bridge FNView*)me;
+  @synchronized(v) {
+    if (v->_cvTickQueued) return kCVReturnSuccess;  // coalesce: never queue more than one tick
+    v->_cvTickQueued = YES;
+  }
+  dispatch_async(dispatch_get_main_queue(), ^{
+    @synchronized(v) { v->_cvTickQueued = NO; }
+    [v tick];
+  });
+  return kCVReturnSuccess;
+}
+- (void)tick {
+  if (!_host || !_host->core) return;
+  double now = nowSec();
+  if (!_host->core->needsFrame(now)) {  // nothing changed: stop the clock, draw nothing
+    [self stopClock];
+    _host->lastFrame = -1;
+    return;
+  }
+  _host->render(now);
+}
+- (void)viewDidMoveToWindow {
+  [super viewDidMoveToWindow];
+  if (_caLink) {  // the display link follows the screen the window is on
+    [(CADisplayLink*)_caLink invalidate];
+    _caLink = nil;
+  }
+  if (self.window && _host) {
+    _host->updateDrawableSize();
+    [self startClock];
+  }
+}
+- (void)viewDidChangeBackingProperties {
+  [super viewDidChangeBackingProperties];
+  if (_host) _host->updateDrawableSize();
+}
+- (void)setFrameSize:(NSSize)s {
+  [super setFrameSize:s];
+  if (_host) {
+    _host->updateDrawableSize();
+    if (_host->core) _host->core->resized();
+  }
+}
+- (void)viewWillStartLiveResize { _host->layer.presentsWithTransaction = YES; }  // no wobble while dragging the edge
+- (void)viewDidEndLiveResize { _host->layer.presentsWithTransaction = NO; }
+
+// ---- mouse ----
+- (void)updateTrackingAreas {
+  if (_track) [self removeTrackingArea:_track];
+  _track = [[NSTrackingArea alloc]
+      initWithRect:NSZeroRect
+           options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
+             owner:self
+          userInfo:nil];
+  [self addTrackingArea:_track];
+  [super updateTrackingAreas];
+}
+- (void)ptr:(NSEvent*)e kind:(fn::PointerEvent::Kind)k button:(int)b {
+  NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+  fn::PointerEvent pe;
+  pe.kind = k;
+  pe.x = p.x;
+  pe.y = p.y;
+  pe.button = b;
+  pe.clicks = (k == fn::PointerEvent::Down || k == fn::PointerEvent::Up) ? (int)e.clickCount : 0;
+  pe.mods = modsOf(e.modifierFlags);
+  _host->core->pointer(pe);
+}
+- (void)mouseDown:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Down button:0]; }
+- (void)mouseUp:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Up button:0]; }
+- (void)mouseDragged:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Move button:0]; }
+- (void)mouseMoved:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Move button:0]; }
+- (void)mouseExited:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Leave button:0]; }
+- (void)rightMouseDown:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Down button:1]; }
+- (void)rightMouseUp:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Up button:1]; }
+- (void)rightMouseDragged:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Move button:1]; }
+- (void)otherMouseDown:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Down button:2]; }
+- (void)otherMouseUp:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Up button:2]; }
+- (void)otherMouseDragged:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Move button:2]; }
+- (void)scrollWheel:(NSEvent*)e {
+  NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+  fn::ScrollEvent se;
+  se.x = p.x;
+  se.y = p.y;
+  se.precise = e.hasPreciseScrollingDeltas;
+  const float k = se.precise ? 1.f : 16.f;  // wheel notches arrive in lines
+  se.dx = e.scrollingDeltaX * k;
+  se.dy = e.scrollingDeltaY * k;
+  se.momentum = e.momentumPhase != NSEventPhaseNone;
+  se.phase = phaseOf(se.momentum ? e.momentumPhase : e.phase);
+  se.mods = modsOf(e.modifierFlags);
+  _host->core->scroll(se);
+}
+- (void)magnifyWithEvent:(NSEvent*)e {
+  NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+  _host->core->pinch({(float)p.x, (float)p.y, (float)(1.0 + e.magnification), phaseOf(e.phase)});
+}
+
+// ---- keyboard and text input ----
+- (void)keyDown:(NSEvent*)e {
+  if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags)});
+  if (!(e.modifierFlags & NSEventModifierFlagCommand)) [self interpretKeyEvents:@[ e ]];
+}
+- (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags)}); }
+- (void)doCommandBySelector:(SEL)s { /* arrows, delete etc. already went to the core as keys */ }
+- (void)insertText:(id)s replacementRange:(NSRange)r {
+  NSString* str = [s isKindOfClass:NSAttributedString.class] ? [s string] : s;
+  [_marked setAttributedString:[[NSAttributedString alloc] init]];
+  _host->core->text({str.UTF8String, false});
+}
+- (void)setMarkedText:(id)s selectedRange:(NSRange)sel replacementRange:(NSRange)r {
+  NSAttributedString* a = [s isKindOfClass:NSAttributedString.class] ? s : [[NSAttributedString alloc] initWithString:s];
+  [_marked setAttributedString:a];
+  _host->core->text({a.string.UTF8String, true});
+}
+- (void)unmarkText {
+  [_marked setAttributedString:[[NSAttributedString alloc] init]];
+  _host->core->text({"", true});
+}
+- (NSRange)selectedRange { return NSMakeRange(NSNotFound, 0); }
+- (NSRange)markedRange { return _marked.length ? NSMakeRange(0, _marked.length) : NSMakeRange(NSNotFound, 0); }
+- (BOOL)hasMarkedText { return _marked.length > 0; }
+- (NSAttributedString*)attributedSubstringForProposedRange:(NSRange)r actualRange:(NSRangePointer)a { return nil; }
+- (NSArray<NSAttributedStringKey>*)validAttributesForMarkedText { return @[]; }
+- (NSRect)firstRectForCharacterRange:(NSRange)r actualRange:(NSRangePointer)a {
+  // the candidate window sits under the info panel's text line (stage 4 gives real caret rectangles)
+  NSRect local = NSMakeRect(40, 200, 10, 20);
+  return [self.window convertRectToScreen:[self convertRect:local toView:nil]];
+}
+- (NSUInteger)characterIndexForPoint:(NSPoint)p { return NSNotFound; }
+
+// ---- file drag and drop ----
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)s { return NSDragOperationCopy; }
+- (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)s { return NSDragOperationCopy; }
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)s {
+  NSArray<NSURL*>* urls = [s.draggingPasteboard readObjectsForClasses:@[ NSURL.class ]
+                                                              options:@{NSPasteboardURLReadingFileURLsOnlyKey : @YES}];
+  std::vector<std::string> paths;
+  for (NSURL* u in urls) paths.push_back(u.path.UTF8String);
+  NSPoint p = [self convertPoint:s.draggingLocation fromView:nil];
+  _host->core->filesDropped(paths, p.x, p.y);
+  return paths.size() > 0;
+}
+@end
+
+// ---------------------------------------------------------------------------------------------------------------
+void MacWindow::requestFrame() { [view startClock]; }
+
+void MacWindow::updateDrawableSize() {
+  if (!layer || !window) return;
+  CGFloat s = window.backingScaleFactor;
+  NSSize sz = view.bounds.size;
+  layer.contentsScale = s;
+  layer.drawableSize = CGSizeMake(std::max(1.0, sz.width * s), std::max(1.0, sz.height * s));
+  requestFrame();
+}
+
+namespace {
+struct GpuDone {
+  MacWindow* w;
+};
+void onGpuDone(void* c, const skgpu::GpuStats& s) {
+  auto* d = static_cast<GpuDone*>(c);
+  if (s.elapsedTime) d->w->gpuMs = s.elapsedTime / 1e6;
+  delete d;
+}
+}  // namespace
+
+void MacWindow::render(double now) {
+  if (!core || !gGpu.ctx) return;
+  if (now < 0) now = nowSec();
+  auto t0 = std::chrono::steady_clock::now();
+  @autoreleasepool {
+    id<CAMetalDrawable> d = [layer nextDrawable];
+    if (!d) return;
+    const int w = (int)layer.drawableSize.width, h = (int)layer.drawableSize.height;
+    GrMtlTextureInfo ti;
+    ti.fTexture.retain((__bridge GrMTLHandle)d.texture);
+    GrBackendRenderTarget rt = GrBackendRenderTargets::MakeMtl(w, h, ti);
+    SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
+    auto surf = SkSurfaces::WrapBackendRenderTarget(gGpu.ctx.get(), rt, kTopLeft_GrSurfaceOrigin,
+                                                    kBGRA_8888_SkColorType, SkColorSpace::MakeSRGB(), &props);
+    if (!surf) return;
+    core->draw(surf->getCanvas(), w, h, (float)window.backingScaleFactor, now);
+    GrFlushInfo fi;
+    fi.fGpuStatsFlags = skgpu::GpuStatsFlags::kElapsedTime;
+    fi.fFinishedWithStatsProc = onGpuDone;
+    fi.fFinishedContext = new GpuDone{this};
+    gGpu.ctx->flush(surf.get(), SkSurfaces::BackendSurfaceAccess::kPresent, fi);
+    // GPU time without Skia's stats (Ganesh Metal does not report them): an empty marker command buffer goes in right
+    // before Skia's (flush encodes, submit commits), so marker end -> present end = this frame's GPU work.
+    id<MTLCommandBuffer> mark = [gGpu.queue commandBuffer];
+    [mark commit];
+    gGpu.ctx->submit();
+    id<MTLCommandBuffer> cb = [gGpu.queue commandBuffer];
+    MacWindow* me = this;
+    [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
+      double ms = (done.GPUEndTime - mark.GPUEndTime) * 1000.0;
+      if (ms >= 0 && ms < 1000) dispatch_async(dispatch_get_main_queue(), ^{ me->gpuMs = ms; });
+    }];
+    if (layer.presentsWithTransaction) {
+      [cb commit];
+      [cb waitUntilScheduled];
+      [d present];
+    } else {
+      [cb presentDrawable:d];
+      [cb commit];
+    }
+  }
+  double cpu = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  double interval = lastFrame > 0 ? (now - lastFrame) * 1000 : 0;
+  lastFrame = now;
+  if (interval > 0 && interval < 250) core->frameDone({cpu, gpuMs, interval});
+
+  if (!selftestDir.empty()) {
+    if (selftestStart < 0) selftestStart = now;
+    if (now - selftestStart > 4) {
+      const auto& st = core->stats();
+      std::ofstream(selftestDir + "/window.json")
+          << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
+          << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
+          << "}\n";
+      [NSApp terminate:nil];
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+@interface FNAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
+@property(nonatomic) MacWindow* main;
+@end
+
+@implementation FNAppDelegate
+- (void)menuCommand:(NSMenuItem*)item {
+  if (_main && _main->core) _main->core->command((fn::Command)item.tag);
+}
+- (BOOL)validateMenuItem:(NSMenuItem*)item {
+  if (_main && _main->core && item.action == @selector(menuCommand:)) {
+    if (item.tag == (NSInteger)fn::Command::ToggleHud) item.state = _main->core->hudVisible() ? NSControlStateValueOn : NSControlStateValueOff;
+    if (item.tag == (NSInteger)fn::Command::ToggleAnimation) item.state = _main->core->animating() ? NSControlStateValueOff : NSControlStateValueOn;
+  }
+  return YES;
+}
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)a { return YES; }
+- (void)windowDidChangeScreen:(NSNotification*)n { if (_main) _main->updateDrawableSize(); }
+@end
+
+static NSMenu* buildMenuBar(FNAppDelegate* del) {
+  NSMenu* bar = [[NSMenu alloc] init];
+  // the app menu
+  NSMenuItem* appItem = [[NSMenuItem alloc] init];
+  NSMenu* app = [[NSMenu alloc] initWithTitle:@"Fortuan Native"];
+  [app addItemWithTitle:@"About Fortuan Native" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+  [app addItem:NSMenuItem.separatorItem];
+  [app addItemWithTitle:@"Hide Fortuan Native" action:@selector(hide:) keyEquivalent:@"h"];
+  NSMenuItem* others = [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
+  others.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
+  [app addItemWithTitle:@"Show All" action:@selector(unhideAllApplications:) keyEquivalent:@""];
+  [app addItem:NSMenuItem.separatorItem];
+  [app addItemWithTitle:@"Quit Fortuan Native" action:@selector(terminate:) keyEquivalent:@"q"];
+  appItem.submenu = app;
+  [bar addItem:appItem];
+  // the core's menus, the same on every platform
+  for (const fn::Menu& m : fn::AppCore::menus()) {
+    NSMenuItem* top = [[NSMenuItem alloc] init];
+    NSMenu* sub = [[NSMenu alloc] initWithTitle:[NSString stringWithUTF8String:m.title.c_str()]];
+    for (const fn::MenuItem& it : m.items) {
+      if (it.title.empty()) {
+        [sub addItem:NSMenuItem.separatorItem];
+        continue;
+      }
+      NSMenuItem* mi = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:it.title.c_str()]
+                                                  action:@selector(menuCommand:)
+                                           keyEquivalent:keyEquivalent(it.key)];
+      mi.keyEquivalentModifierMask = NSEventModifierFlagCommand | (it.shiftShortcut ? NSEventModifierFlagShift : 0);
+      mi.tag = (NSInteger)it.cmd;
+      mi.target = del;
+      [sub addItem:mi];
+    }
+    top.submenu = sub;
+    [bar addItem:top];
+  }
+  // Window menu
+  NSMenuItem* winItem = [[NSMenuItem alloc] init];
+  NSMenu* win = [[NSMenu alloc] initWithTitle:@"Window"];
+  [win addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+  [win addItemWithTitle:@"Zoom" action:@selector(performZoom:) keyEquivalent:@""];
+  winItem.submenu = win;
+  [bar addItem:winItem];
+  NSApp.windowsMenu = win;
+  return bar;
+}
+
+int main(int argc, const char* argv[]) {
+  @autoreleasepool {
+    std::string selftest, selftestWindow;
+    for (int i = 1; i + 1 < argc; ++i) {
+      if (std::string(argv[i]) == "--selftest") selftest = argv[i + 1];
+      if (std::string(argv[i]) == "--selftest-window") selftestWindow = argv[i + 1];
+    }
+    const bool haveGpu = gGpu.make();
+    if (!selftest.empty()) {  // CI: offscreen Metal, no window
+      MacWindow host;
+      return fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
+    }
+    if (!haveGpu) {
+      NSAlert* a = [[NSAlert alloc] init];
+      a.messageText = @"Fortuan Native needs Metal, which this Mac does not offer.";
+      [a runModal];
+      return 1;
+    }
+
+    [NSApplication sharedApplication];
+    NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
+    FNAppDelegate* del = [[FNAppDelegate alloc] init];
+    NSApp.delegate = del;
+    NSApp.mainMenu = buildMenuBar(del);
+
+    static MacWindow mw;  // lives as long as the app
+    mw.selftestDir = selftestWindow;
+    NSRect frame = NSMakeRect(0, 0, 1280, 800);
+    mw.window = [[NSWindow alloc]
+        initWithContentRect:frame
+                  styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable |
+                            NSWindowStyleMaskResizable
+                    backing:NSBackingStoreBuffered
+                      defer:NO];
+    mw.window.title = @"Fortuan Native";
+    mw.window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
+    mw.window.minSize = NSMakeSize(640, 400);
+    mw.window.delegate = del;
+    mw.window.releasedWhenClosed = NO;
+    [mw.window center];
+    [mw.window setFrameAutosaveName:@"FortuanNativeMain"];  // own defaults domain (com.fortuan.421.native)
+    mw.view = [[FNView alloc] initWithFrame:frame];
+    mw.view.host = &mw;
+    mw.window.contentView = mw.view;
+    mw.layer = (CAMetalLayer*)mw.view.layer;
+    mw.core = std::make_unique<fn::AppCore>(mw);
+    mw.settingsDir();  // make the folder
+    del.main = &mw;
+    [mw.window makeFirstResponder:mw.view];
+    [mw.window makeKeyAndOrderFront:nil];
+    mw.updateDrawableSize();
+    [NSApp activateIgnoringOtherApps:YES];
+    [NSApp run];
+  }
+  return 0;
+}

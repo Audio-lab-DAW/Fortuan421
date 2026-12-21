@@ -10,6 +10,7 @@ const SKIP = new Set(['desktop/app-version.json', 'desktop/app-version-dev.json'
 function needs(f) {
   const n = String(f.filename || '');
   if (/\.md$/i.test(n) || SKIP.has(n)) return false;
+  if (n.startsWith('native/app/')) return false;  // task NUI stage 3: the C++ app preview (native-ui.yml), not in the Electron app
   if (n === 'desktop/package.json') {
     // only the version line changed (every page release bumps it): no build. No patch (too big, binary): count it.
     if (typeof f.patch !== 'string') return true;
