@@ -113,6 +113,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
   };
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
+  fArr->onEditTrack = [this](int) { showDevices(true); };  // task WLP2: the header's e button
   fArr->onSelTrack = [this](int t) {
     if (t == fDevTrack || !fArr->song()) return;
     fDevTrack = t;
@@ -127,6 +128,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fi.platform = FN_APP_PLATFORM;
   fFrame = std::make_unique<frame::AppFrame>(host, fUi, fi);
   fFrame->begin();
+  fArr->onCommand = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP2: + Audio / + Instrument
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; }});
   // the gallery's own size slider and theme button write the setting, so they persist and stay in step with Settings
