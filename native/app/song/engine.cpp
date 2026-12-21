@@ -73,6 +73,7 @@ class SimEngine : public Engine {
           m.scope[2 * f + 1] = (int8_t)std::lround(b * 120);
         }
       }
+      if (i == fIds.size()) { m.tp = std::max(m.l, m.r) * 1.05f; m.lufsM = float(-14 + 3 * std::sin(ph)); m.lufsS = -14.5f; }
       out.push_back({i < fIds.size() ? fIds[i] : std::string("@master"), m});
     }
     return true;

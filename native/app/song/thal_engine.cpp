@@ -97,7 +97,11 @@ class ThalEngine : public Engine {
       if (sc != fScope.end()) m.scope = sc->second;
       out.push_back({fIds[i], std::move(m)});
     }
-    if (fM5.size() >= 5) { Meter m; m.l = fM5[0]; m.r = fM5[1]; m.corr = fM5[4]; out.push_back({"@master", m}); }
+    if (fM5.size() >= 5) {
+      Meter m; m.l = fM5[0]; m.r = fM5[1]; m.corr = fM5[4];
+      if (fM5.size() >= 9) { m.tp = std::max(fM5[5], fM5[6]); m.lufsM = fM5[7]; m.lufsS = fM5[8]; }
+      out.push_back({"@master", m});
+    }
     return true;
   }
   void params(const std::string& list) override {

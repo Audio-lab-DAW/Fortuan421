@@ -438,20 +438,20 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 ### Commands: edit
 
-- [ ] Headroom guard on the master: on or off (key turns the master down slowly when the mix gets close to the red) _(commands registry (xtCommands))_ `command:mix.guardToggle`
-- [ ] Headroom guard: reset to 0 dB (key sets the master back to where it was (one undo step)) _(commands registry (xtCommands))_ `command:mix.guardReset`
+- [x] Headroom guard on the master: on or off (key turns the master down slowly when the mix gets close to the red) _(commands registry (xtCommands))_ `command:mix.guardToggle`
+- [x] Headroom guard: reset to 0 dB (key sets the master back to where it was (one undo step)) _(commands registry (xtCommands))_ `command:mix.guardReset`
 ### Commands: view
 
 - [ ] Fit to headroom (the song's loudest moments and the tracks that make them) _(commands registry (xtCommands))_ `command:mix.mfit`
-- [ ] Mix snapshots (keep the mixer under a name and flip back) _(commands registry (xtCommands))_ `command:mix.snaps`
+- [x] Mix snapshots (keep the mixer under a name and flip back) _(commands registry (xtCommands))_ `command:mix.snaps`
 - [x] Mixer window (key Shift+M) _(commands registry (xtCommands))_ `command:view.mixer`
 - [ ] Phrases and DJ check (phrase lines of 8, 16 or 32 bars, is the intro and outro mixable) _(commands registry (xtCommands))_ `command:arr.phrases`
-- [ ] Routing map (key every output, send and sidechain of the project at once, with latency; drag a track to re-route it) _(commands registry (xtCommands))_ `command:mix.routing`
-- [ ] VCA faders (move several tracks together without moving their faders) _(commands registry (xtCommands))_ `command:mix.vca`
+- [x] Routing map (key every output, send and sidechain of the project at once, with latency; drag a track to re-route it) _(commands registry (xtCommands))_ `command:mix.routing`
+- [x] VCA faders (move several tracks together without moving their faders) _(commands registry (xtCommands))_ `command:mix.vca`
 ### Feature list (About)
 
 - [ ] Envelopes on any knob: Draw an envelope on a clip for a knob or a send, layer more on top, and let it loop with the clip. _(AHF)_ `feature:envelopes-on-any-knob`
-- [ ] Mixer cables: Sends, groups and sidechains are cables you drag between channels. _(AHF)_ `feature:mixer-cables`
+- [x] Mixer cables: Sends, groups and sidechains are cables you drag between channels. _(AHF)_ `feature:mixer-cables`
 - [ ] Studio themes: Looks inspired by other studios, with matching faders and meters. _(AHF)_ `feature:studio-themes`
 ### Menus
 
@@ -502,7 +502,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Settings › Mixer › Mixer: Group colour band (switch) _(Settings window (#set))_ `setting:Mixer/Group colour band`
 - [ ] Settings › Mixer › Mixer: Highest peak (switch) _(Settings window (#set))_ `setting:Mixer/Highest peak`
 - [x] Settings › Mixer › Mixer: Keep the master in view (switch) _(Settings window (#set))_ `setting:Mixer/Keep the master in view`
-- [ ] Settings › Mixer › Mixer: Loudness and peak (switch) _(Settings window (#set))_ `setting:Mixer/Loudness and peak`
+- [x] Settings › Mixer › Mixer: Loudness and peak (switch) _(Settings window (#set))_ `setting:Mixer/Loudness and peak`
 - [ ] Settings › Mixer › Mixer: Loudness target (switch) _(Settings window (#set))_ `setting:Mixer/Loudness target`
 - [ ] Settings › Mixer › Mixer: Master strip width (slider) _(Settings window (#set))_ `setting:Mixer/Master strip width`
 - [x] Settings › Mixer › Mixer: Mute, solo, record (switch) _(Settings window (#set))_ `setting:Mixer/Mute, solo, record`
@@ -510,9 +510,9 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Settings › Mixer › Mixer: Pan control [Automatic / Slider / Half dial / Full dial] (choice) _(Settings window (#set))_ `setting:Mixer/Pan control`
 - [ ] Settings › Mixer › Mixer: Picture (switch) _(Settings window (#set))_ `setting:Mixer/Picture`
 - [x] Settings › Mixer › Mixer: Sends (switch) _(Settings window (#set))_ `setting:Mixer/Sends`
-- [ ] Settings › Mixer › Mixer: Stereo correlation (switch) _(Settings window (#set))_ `setting:Mixer/Stereo correlation`
+- [x] Settings › Mixer › Mixer: Stereo correlation (switch) _(Settings window (#set))_ `setting:Mixer/Stereo correlation`
 - [x] Settings › Mixer › Mixer: Strip width (slider) _(Settings window (#set))_ `setting:Mixer/Strip width`
-- [ ] Settings › Mixer › Mixer: True peak (switch) _(Settings window (#set))_ `setting:Mixer/True peak`
+- [x] Settings › Mixer › Mixer: True peak (switch) _(Settings window (#set))_ `setting:Mixer/True peak`
 - [ ] Settings › Mixer › Mixer: Volume number (switch) _(Settings window (#set))_ `setting:Mixer/Volume number`
 ### Windows and pop-ups
 

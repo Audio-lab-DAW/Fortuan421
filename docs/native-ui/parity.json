@@ -3238,7 +3238,7 @@
    "text": "Headroom guard on the master: on or off (key turns the master down slowly when the mix gets close to the red)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:mix.guardReset",
@@ -3248,7 +3248,7 @@
    "text": "Headroom guard: reset to 0 dB (key sets the master back to where it was (one undo step))",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:mix.mfit",
@@ -3268,7 +3268,7 @@
    "text": "Mix snapshots (keep the mixer under a name and flip back)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.mixer",
@@ -3298,7 +3298,7 @@
    "text": "Routing map (key every output, send and sidechain of the project at once, with latency; drag a track to re-route it)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:mix.vca",
@@ -3308,7 +3308,7 @@
    "text": "VCA faders (move several tracks together without moving their faders)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:envelopes-on-any-knob",
@@ -3328,7 +3328,7 @@
    "text": "Mixer cables: Sends, groups and sidechains are cables you drag between channels.",
    "ref": "AHF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:studio-themes",
@@ -3778,7 +3778,7 @@
    "text": "Settings › Mixer › Mixer: Loudness and peak (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Loudness target",
@@ -3858,7 +3858,7 @@
    "text": "Settings › Mixer › Mixer: Stereo correlation (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Strip width",
@@ -3878,7 +3878,7 @@
    "text": "Settings › Mixer › Mixer: True peak (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Volume number",

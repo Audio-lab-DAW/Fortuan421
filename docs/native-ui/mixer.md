@@ -35,8 +35,24 @@ Full redraw 16-23 ms (CPU raster; GPU is far less). Playing frame median 1.1-1.3
 (meters + stereo pictures + playhead strips). Fader drag frame 1.4-2 ms. Width drag / bottom-border drag 12-16 ms
 (they move every strip: a full Mixer redraw on CPU raster). Idle with the Mixer open: 0 frames.
 
+## Part 2: cables, VCA, snapshots, routing, guard, loudness, undo
+- **Undo**: every Mixer setter in Song is one step in stage 7's `fm::Store` history (`mixSet`, or `commitRoot` for
+  changes over many keys such as a snapshot recall), named by `label()`; `amendNext()` merges a VCA drag or the guard's
+  slow moves into the newest step. Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z, Edit menu and
+  palette. The guard's own slow moves amend the last step quietly.
+- **Cables**: drag from a strip's Out part onto another strip: onto a group or bus it re-routes the output, with Alt
+  onto a return it makes a send. The cable is drawn over the strips while dragging.
+- **VCA faders** (header VCA, palette "VCA faders"): `S.vca [{id,n,db,mute}]`, members carry `t.vca`. The scene
+  multiplies member volume by the VCA gain; moving the VCA slider sends live params.
+- **Snapshots** (header Snapshots): save/recall/update/delete, with ticks for levels, pan, mute and solo, sends,
+  inserts. Same `S.snaps` format as the page.
+- **Routing map** (header Routing): tracks left, groups and returns in the middle, Master right; lines for outputs,
+  dashed for sends. Drag a track name onto a target to re-route.
+- **Headroom guard** (header Guard, `mix.guardToggle`, `mix.guardReset`): when the master peak goes over -1 dB it
+  turns the master down slowly (`S.hg.g`, down to -24 dB); reset puts it back in one undo step.
+- **Loudness**: the Master strip shows momentary and short-term LUFS, true peak and the guard amount, from the
+  engine's master meter line; correlation bar in each pan screen.
+
 ## Not done (follow-ups)
-Mixer cables (sends/groups/sidechains dragged between channels), VCA faders, mix snapshots, routing map, headroom guard,
-loudness/true peak/correlation read-outs, clipping map, the Mixer button screen, device pictures in the strips, the
-Master picture, Settings-tab rows for the Mixer (the pop-up holds them for now), undo for Mixer changes (no undo stack
-in the native song yet), per-strip pan/fader looks (studio themes), track icons.
+Clipping map, the Mixer button screen, device pictures in the strips, the Master picture, Settings-tab rows for the
+Mixer (the pop-up holds them for now), per-strip pan/fader looks (studio themes), track icons, sidechain cables.

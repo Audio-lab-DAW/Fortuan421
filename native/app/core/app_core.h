@@ -63,6 +63,7 @@ class AppCore {
   ui::Gallery fG;
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;
+  std::unique_ptr<frame::HistoryModel> fHist;  // stage 8: the song's undo history for the history window
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
   bool fStartup = false;
   FrameStats fStats;

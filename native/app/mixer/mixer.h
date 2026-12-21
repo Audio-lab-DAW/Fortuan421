@@ -65,6 +65,7 @@ class MixerStrip : public View {
   MeterView* scopeView() const { return fScope; }
   bool shortMaster() const { return fShortMaster; }
   float stripW() const { return fW; }
+  float lufsM() const { return fLufsM; }
 
   // part rectangles (local points) for tests
   enum Part { None, Name, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip };
@@ -92,7 +93,7 @@ class MixerStrip : public View {
   float fW = 84, fH = 300;
   bool fShortMaster = false;
   // parts
-  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fValue;
+  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fValue, fLoud;
   int fFxRows = 0, fSendRows = 0;
   MeterView *fMeter = nullptr, *fScope = nullptr;
   // drags
@@ -102,6 +103,9 @@ class MixerStrip : public View {
   double fLiveGain = -1, fLivePan = -9, fLiveSend = -1;
   float fLiveW = 0;
   float fL = 0, fR = 0;  // the last levels (linear), for the fall after a stop
+  float fCorr = 0, fTp = 0, fLufsM = -70, fLufsS = -70;
+  SkPoint fDownAt{0, 0};
+  bool fCabling = false;
 };
 
 class MixerPanel : public View {
@@ -143,6 +147,24 @@ class MixerPanel : public View {
   MixerStrip* master() const { return fMaster; }
   View* stripsArea() const { return fArea; }
   SkRect resizeGrip() const;
+
+  // ---- part 2: cables, VCA faders, snapshots, routing map, headroom guard (mixer_tools.cpp)
+  // a cable dragged from a strip's output: onto a group or return = its output goes there; with Alt = a send to a return
+  void cableMove(int fromTrack, SkPoint win);
+  void cableEnd(int fromTrack, SkPoint win, bool send);
+  MixerStrip* stripAt(SkPoint win) const;
+  View* openVca();
+  View* openSnapshots();
+  View* openRouting();
+  void setGuard(bool on);
+  void resetGuard();
+  bool guardOn() const;
+  float guardDb() const { return fGuardG; }
+  void guardStep(const song::Meter& master);  // from the meters: turns the master down slowly near the red
+  void guardStopped();                         // playing stopped: the turn-down goes into the song
+  void masterLive();                           // the master's level (fader + guard) to the engine
+  void paintOver(SkCanvas* c, const Ctx& x) override;
+  int cablesMade = 0;
   int resizes = 0, rebuilds = 0;
   View* lastLayer = nullptr;
 
@@ -157,6 +179,11 @@ class MixerPanel : public View {
   float fHeight = 420, fDragH0 = 0, fDragY0 = 0;
   bool fResizing = false;
   std::vector<float> fFall;  // per strip (and master last) shown level while falling after a stop
+  Button *fGuardBtn = nullptr;
+  bool fCableOn = false;
+  SkPoint fCableA{0, 0}, fCableB{0, 0};
+  float fGuardG = 0, fGuardSaved = 0;
+  void cableDirty();
 };
 
 }  // namespace fn::ui

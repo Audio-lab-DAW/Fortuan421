@@ -69,6 +69,7 @@ struct Fx {  // one effect slot (the page's t.fx[i]: {id, type, on, p})
 struct Track {
   std::string id, name, kind, grp;
   std::string out;                                      // "" = its group or the master, "master", or a track id
+  std::string vca;                                      // the VCA it belongs to (t.vca), "" = none
   std::vector<std::pair<std::string, double>> sends;    // return id -> level 0..1 (t.sends)
   std::vector<std::string> sendPre;                     // returns whose send is taken before the fader (t.sendPre)
   std::vector<Fx> fx;
@@ -190,6 +191,19 @@ class Song {
   void addFx(int track, const std::string& type, const std::vector<std::pair<std::string, double>>& defaults, int at = -1);
   void removeFx(int track, int slot);
   void moveFx(int track, int from, int to);
+  void setVcas(fm::Value list);                                 // S.vca = [{id,n,db,mute}]
+  void setTrackVca(int track, const std::string& vca);          // "" = none
+  void setSongKey(const char* key, fm::Value v);                // any top-level key (S.snaps, S.hg...)
+  void setTrackValue(int track, const char* key, fm::Value v);  // any track key (snapshot recall)
+  void recallMix(const fm::Value& tracksById, const fm::Value& master, bool lv, bool pn, bool ms, bool sd, bool fx);
+
+  // ---- undo names: label() names the next Mixer step, amendNext() merges it into the newest
+  void label(const std::string& l) { fLabel = l; }
+  void amendNext() { fAmend = true; }  // the next change merges into the newest undo step (a slider drag)
+  const fm::Store& history() const { return fStore; }
+  double vcaGain(const Track& t) const;  // the track's VCA level (1 = none)
+  struct Vca { std::string id, name; double db = 0; bool mute = false; };
+  std::vector<Vca> vcas;
 
   // The engine's scene (fm::scene, the C++ nbScene) as JSON text. audioDir: where the WAV files of the audio clips are
   // (written by writeAudio); "" = audio tracks go without clips.
@@ -200,6 +214,9 @@ class Song {
 
  private:
   void rebuild();
+  void commitRoot(const fm::Value& R, const char* label);
+  bool fAmend = false;
+  std::string fLabel;
   void setTrackKey(int track, const char* key, fm::Value v);
   void mixSet(const char* label, int track, const char* key, fm::Value v);  // track -1: a top-level key; null v erases
   void editFx(const char* label, int track, const std::function<void(std::vector<fm::Value>&)>& f);

@@ -105,6 +105,8 @@ void ArrangeScreen::toggleMixer() {
   fMixerBtn->setOn(!fMixer->hidden());
 }
 
+bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
+
 void ArrangeScreen::soundChanged(bool reload) {
   fHeaders->invalidate();
   if (reload) reloadEngine();

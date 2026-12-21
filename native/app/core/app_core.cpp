@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "core/app_core.h"
+#include "mixer/mixer.h"
 
 #include <algorithm>
 #include <cctype>
@@ -9,6 +10,28 @@
 #include "include/core/SkCanvas.h"
 
 namespace fn {
+
+namespace {
+// the undo history window (stage 14) over the open song's store (stage 2)
+class SongHistory : public frame::HistoryModel {
+ public:
+  explicit SongHistory(ui::ArrangeScreen* a) : fA(a) {}
+  std::vector<frame::HistoryEntry> undoList() const override {
+    std::vector<frame::HistoryEntry> o;
+    if (song::Song* s = fA->song()) { auto& u = s->history().undoSteps(); for (size_t i = u.size(); i-- > 0;) o.push_back({u[i].label, "", ""}); }
+    return o;
+  }
+  std::vector<frame::HistoryEntry> redoList() const override {
+    std::vector<frame::HistoryEntry> o;
+    if (song::Song* s = fA->song()) { auto& r = s->history().redoSteps(); for (size_t i = r.size(); i-- > 0;) o.push_back({r[i].label, "", ""}); }
+    return o;
+  }
+  void jump(int steps) override { for (int i = 0; i < std::abs(steps); ++i) fA->undoRedo(steps > 0); }
+
+ private:
+  ui::ArrangeScreen* fA;
+};
+}  // namespace
 
 AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host.fontMgr()), fUi(host, fText), fStartup(startup) {
   fG = ui::buildGallery(fUi, shapes);
@@ -49,6 +72,33 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fUi.addShortcut({Key::Home, 0, when([this] { fArr->locate(0); }), "Go to the start"});
   fUi.addShortcut({Key::L, 0, when([this] { fArr->toggleLoop(); }), "Loop on / off"});
   fUi.addShortcut({Key::X, 0, when([this] { fArr->toggleMixer(); }), "Mixer"});
+  // stage 8: undo (the song model's store) and the Mixer's commands, in the one registry (menus, palette, shortcuts)
+  fHist = std::make_unique<SongHistory>(fArr);
+  fFrame->history = fHist.get();
+  auto C = [this](const char* id, const char* title, const char* group, std::function<void()> run, Key k = Key::Unknown, uint32_t m = 0) {
+    frame::CommandDef d;
+    d.id = id; d.title = title; d.group = group; d.run = std::move(run); d.key = k; d.mods = m;
+    fFrame->cmds.add(std::move(d));
+    std::string cid = id;
+    if (k != Key::Unknown) fUi.addShortcut({k, m, [this, cid] { fFrame->cmds.run(cid); }, title});
+  };
+  auto mx = [this](std::function<void(ui::MixerPanel*)> f) {
+    return [this, f] {
+      if (!fArr->song()) { fUi.notify("Open a song first", 0); return; }
+      showArrangement(true);
+      if (fArr->mixer()->hidden()) fArr->toggleMixer();
+      f(fArr->mixer());
+    };
+  };
+  C("edit.undo", "Undo", "Edit", [this] { if (!fArr->undoRedo(false)) fUi.notify("Nothing to undo", 0); }, Key::Z, kPrimary);
+  C("edit.redo", "Redo", "Edit", [this] { if (!fArr->undoRedo(true)) fUi.notify("Nothing to redo", 0); }, Key::Z, kPrimary | kShift);
+  C("view.mixer", "Mixer window", "View", [this] { if (fArr->song()) { showArrangement(true); fArr->toggleMixer(); } }, Key::M, kShift);
+  C("mix.vca", "VCA faders", "View", mx([](ui::MixerPanel* m) { m->openVca(); }));
+  C("mix.snaps", "Mix snapshots", "View", mx([](ui::MixerPanel* m) { m->openSnapshots(); }));
+  C("mix.routing", "Routing map", "View", mx([](ui::MixerPanel* m) { m->openRouting(); }));
+  C("mix.guardToggle", "Headroom guard: on or off", "Edit", mx([](ui::MixerPanel* m) { m->setGuard(!m->guardOn()); }));
+  C("mix.guardReset", "Headroom guard: reset to 0 dB", "Edit", mx([](ui::MixerPanel* m) { m->resetGuard(); }));
+
 }
 AppCore::~AppCore() = default;
 
