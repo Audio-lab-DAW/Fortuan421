@@ -76,6 +76,7 @@ class AppCore {
   ui::Gallery fG;
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;
+  std::unique_ptr<frame::HistoryModel> fHist;  // stage 8: the song's undo history for the history window
   dev::DevicesDock* fDevices = nullptr;
   bool fDevicesOn = true;
   int fDevTrack = -1;

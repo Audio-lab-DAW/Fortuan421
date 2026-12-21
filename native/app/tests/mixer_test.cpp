@@ -311,6 +311,193 @@ int main(int argc, char** argv) {
   app.scroll(sc);
   frame();
   check(M->stripsArea()->scrollOff.x() < 0, "the strips scroll sideways");
+
+  // ---------------------------------------------------------------- part 2: undo, cables, VCA, snapshots, routing, guard
+  std::function<ui::View*(ui::View*, const std::string&)> findBtn = [&](ui::View* v, const std::string& t) -> ui::View* {
+    if (!v) return nullptr;
+    for (auto& k : v->children()) {
+      if (k->describe() == t && !k->hidden()) return k.get();
+      if (ui::View* r = findBtn(k.get(), t)) return r;
+    }
+    return nullptr;
+  };
+  auto press = [&](ui::View* v) { if (!v) return; SkRect r = v->winRect(); click(r.centerX(), r.centerY()); };
+  auto nodeVol = [&](const std::string& id) {
+    std::string sc = S->sceneJson(48000, "");
+    size_t i = sc.find("{\"id\":\"" + id + "\",\"kind\":");
+    if (i == std::string::npos) return -1.0;
+    size_t v = sc.find("\"vol\":", i);
+    return std::atof(sc.c_str() + v + 6);
+  };
+  auto closeTop = [&] { if (app.ui().topLayer()) app.ui().closeLayer(app.ui().topLayer()); settle(0.1); };
+  M->stripsArea()->scrollOff = {0, 0};
+  M->stripsArea()->invalidate();
+  settle(0.2);
+  // undo / redo through the song model's store
+  {
+    double v0 = S->tracks[1].vol;
+    ui::MixerStrip* s1 = M->strips()[1];
+    SkRect w1 = s1->winRect();
+    float cx = w1.left() + s1->faderRect().centerX(), cy = w1.top() + s1->faderRect().bottom() - ui::faderPos(v0) * s1->faderRect().height();
+    drag(cx, cy, cx, cy + 30);
+    double v1 = S->tracks[1].vol;
+    check(v1 < v0 - 0.05, "a fader move for the undo check");
+    app.key({true, false, Key::Z, kPrimary});
+    frame();
+    check(std::fabs(S->tracks[1].vol - v0) < 1e-9, "Cmd/Ctrl+Z undoes the fader move (" + std::to_string(S->tracks[1].vol) + ")");
+    app.key({true, false, Key::Z, kPrimary | kShift});
+    frame();
+    check(std::fabs(S->tracks[1].vol - v1) < 1e-9, "Shift+Cmd/Ctrl+Z redoes it");
+    check(!S->history().undoSteps().empty() && S->history().undoSteps().back().label.rfind("Volume", 0) == 0,
+          "the undo step is named (" + (S->history().undoSteps().empty() ? std::string() : S->history().undoSteps().back().label) + ")");
+    app.key({true, false, Key::Z, kPrimary});
+    frame();
+  }
+  // a cable from a strip's output onto a group strip routes it there
+  {
+    int from = -1, grp = -1;
+    for (size_t i = 0; i < S->tracks.size(); ++i) {
+      if (S->tracks[i].kind == "group" && grp < 0) grp = (int)i;
+    }
+    for (size_t i = 0; i < S->tracks.size(); ++i) if (!S->tracks[i].bus && S->tracks[i].grp.empty() == false && S->tracks[i].grp != (grp >= 0 ? S->tracks[grp].id : "")) { from = (int)i; break; }
+    if (from < 0) for (size_t i = 0; i < S->tracks.size(); ++i) if (!S->tracks[i].bus) { from = (int)i; break; }
+    check(grp >= 0 && from >= 0, "Fractals has a group and a track for the cable");
+    if (grp >= 0 && from >= 0) {
+      M->stripsArea()->scrollOff.fX = 0;
+      settle(0.1);
+      ui::MixerStrip* a = M->strips()[from];
+      ui::MixerStrip* b = M->strips()[grp];
+      SkPoint o = at(a, a->outRect());
+      SkRect br = b->winRect();
+      int cab0 = M->cablesMade;
+      drag(o.x(), o.y(), br.centerX(), br.centerY(), 12);
+      check(M->cablesMade == cab0 + 1 && S->tracks[from].out == S->tracks[grp].id, "a cable dragged from " + S->tracks[from].name + "'s output onto " + S->tracks[grp].name + " routes it there");
+      app.key({true, false, Key::Z, kPrimary});
+      frame();
+      check(S->tracks[from].out.empty(), "undo takes the cable back");
+      // a click (no drag) on the output still opens its menu
+      click(o.x(), o.y());
+      check(app.ui().topLayer() != nullptr, "a click on the output opens the output menu");
+      closeTop();
+    }
+  }
+  // VCA faders
+  {
+    ui::View* win = M->openVca();
+    settle(0.2);
+    check(win && app.ui().hasLayer(win), "the VCA window opens");
+    press(findBtn(win, "New VCA"));
+    settle(0.2);
+    check(S->vcas.size() == 1, "New VCA makes one");
+    std::string vid = S->vcas.empty() ? "" : S->vcas[0].id;
+    S->setTrackVca(0, vid);
+    double base = nodeVol(S->tracks[0].id);
+    fm::ObjBuilder b;
+    b.set(fm::key("id"), fm::Value::str(vid)); b.set(fm::key("n"), fm::Value::str("Drums VCA"));
+    b.set(fm::key("db"), fm::Value::num(-6)); b.set(fm::key("mute"), fm::Value::boolean(false));
+    std::vector<fm::Value> L{b.build()};
+    S->setVcas(fm::makeArr(std::move(L)));
+    double after = nodeVol(S->tracks[0].id);
+    check(base > 0 && std::fabs(after / base - std::pow(10, -6 / 20.0)) < 0.01, "a VCA at -6 dB halves its member's level in the scene (" + std::to_string(base) + " -> " + std::to_string(after) + ")");
+    closeTop();
+    win = M->openVca();
+    settle(0.2);
+    shot("mixer-vca");
+    closeTop();
+  }
+  // mix snapshots: save, change, recall
+  {
+    ui::View* win = M->openSnapshots();
+    settle(0.2);
+    double v0 = S->tracks[2].vol;
+    press(findBtn(win, "Save"));
+    settle(0.2);
+    check(S->value().get("snaps").size() == 1, "Save keeps a snapshot in S.snaps");
+    S->setTrackNum(2, "vol", 0.1);
+    M->commit(false);
+    press(findBtn(app.ui().topLayer(), "Recall"));
+    settle(0.2);
+    check(std::fabs(S->tracks[2].vol - v0) < 1e-9, "Recall brings the level back (" + std::to_string(S->tracks[2].vol) + ")");
+    shot("mixer-snapshots");
+    closeTop();
+  }
+  // routing map: drag a track's box onto the Master
+  {
+    ui::View* win = M->openRouting();
+    settle(0.3);
+    check(win != nullptr, "the routing map opens");
+    shot("mixer-routing");
+    ui::View* map = nullptr;
+    std::function<void(ui::View*)> fm2 = [&](ui::View* v) { for (auto& k : v->children()) { if (k->frame().width() == 720 && k->frame().height() == 470) map = k.get(); fm2(k.get()); } };
+    if (win) fm2(win);
+    check(map != nullptr, "the map view is there");
+    int t = -1;
+    for (size_t i = 0; i < S->tracks.size(); ++i) if (!S->tracks[i].bus && !S->tracks[i].grp.empty()) { t = (int)i; break; }
+    if (map && t >= 0) {
+      SkRect mr = map->winRect();
+      // left column: non-bus tracks in order; the Master box at x 600..710, middle height
+      int k = 0;
+      for (int i = 0; i < t; ++i) if (!S->tracks[i].bus) ++k;
+      int nLeft = 0;
+      for (auto& tr : S->tracks) if (!tr.bus) ++nLeft;
+      float h = std::min(22.f, (470 - 10) / (float)std::max(1, nLeft));
+      SkPoint a{mr.left() + 60, mr.top() + 5 + k * h + (h - 3) / 2}, z{mr.left() + 650, mr.top() + 235};
+      drag(a.x(), a.y(), z.x(), z.y(), 8);
+      check(S->tracks[t].out == "master", "dragging " + S->tracks[t].name + " onto the Master in the map routes it to the Master");
+      app.key({true, false, Key::Z, kPrimary});
+      frame();
+    }
+    closeTop();
+  }
+  // headroom guard: turns the master down while the mix is over its threshold; saved on stop, in the scene's master gain
+  {
+    M->setGuard(true);
+    check(M->guardOn(), "the guard switches on");
+    S->setSongKey("hg", fm::objWith(S->value().get("hg"), fm::key("thr"), fm::Value::num(-12)));
+    app.key({true, false, Key::Space, 0});
+    for (int i = 0; i < 60; ++i) frame();
+    check(M->guardDb() < -0.5f, "playing over -12 dB turns the master down (" + std::to_string(M->guardDb()) + " dB)");
+    check(M->master()->lufsM() > -40, "the Master shows the loudness (" + std::to_string(M->master()->lufsM()) + " LUFS)");
+    shot("mixer-guard-loudness");
+    app.key({true, false, Key::Space, 0});
+    settle(0.5);
+    fm::Value g = S->value().get("hg").get("g");
+    check(g.isNum() && g.num() < -0.5, "after the stop the turn-down is in the song (S.hg.g)");
+    M->resetGuard();
+    check(std::fabs(M->guardDb()) < 1e-6, "Reset puts it back to 0 dB");
+    M->setGuard(false);
+  }
+  // Touch (stage 7b): while playing, a held fader writes its automation lane through ArrangeScreen::touchParam
+  {
+    if (!A->playing()) { app.key({true, false, Key::Space, 0}); settle(0.2); }
+    A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
+    M->stripsArea()->scrollOff = {0, 0};
+    M->stripsArea()->invalidate();
+    settle(0.1);
+    ui::MixerStrip* s3 = M->strips()[3];
+    const std::string id = "t:" + S->tracks[3].id + ":vol";
+    const size_t n0 = M->strips().size();
+    SkRect w3 = s3->winRect();
+    float cx = w3.left() + s3->faderRect().centerX(), cy = w3.top() + s3->faderRect().bottom() - ui::faderPos(S->tracks[3].vol) * s3->faderRect().height();
+    app.pointer({PointerEvent::Move, cx, cy});
+    app.pointer({PointerEvent::Down, cx, cy, 0, 1, 0});
+    for (int i = 1; i <= 12; ++i) { app.pointer({PointerEvent::Move, cx, cy + i * 3.f, 0, 1, 0}); frame(); frame(); }
+    app.pointer({PointerEvent::Up, cx, cy + 36, 0, 1, 0});
+    settle(0.2);
+    auto it = S->pauto.find(id);
+    check(A->playing(), "Touch: still playing");
+    check(it != S->pauto.end() && it->second.size() >= 2, "Touch: the Mixer fader writes the volume lane (" + std::to_string(it == S->pauto.end() ? 0 : it->second.size()) + " points)");
+    check(M->strips().size() == n0, "Touch: the strips stay while writing");
+    A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
+  }
+  // Shift+M (the page's key) opens and closes the Mixer too
+  app.key({true, false, Key::M, kShift});
+  frame();
+  check(M->hidden(), "Shift+M closes the Mixer");
+  app.key({true, false, Key::M, kShift});
+  settle(0.2);
+  check(!M->hidden(), "Shift+M opens it again");
+
   // close
   app.key({true, false, Key::X, 0});
   settle(0.2);
