@@ -2,6 +2,7 @@
 // stems, Sample listening, Cortex models, Check my mix. Floating panels in the window's layers, built from the stage 4
 // widgets; long work runs as jobs and reports back through the pump (no timer, loop or canvas of their own).
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -576,6 +577,158 @@ class SplitView : public Panel {
 }  // namespace
 
 View* AiServices::openSplit(const std::string& wav) { return win.openLayer(std::make_unique<SplitView>(*this, wav), {70, 60}, false, false); }
+
+// ======================================================================= AI voices (stage 15b)
+
+namespace {
+class VoiceView : public Panel {
+ public:
+  VoiceView(AiServices& ai, const std::string& path) : Panel(560, "AI voices"), fAi(ai), fPath(path) {
+    fModel = add<Label>("", 1, Label::Mut);
+    View* f = add<View>();
+    f->row().gap(6).alignItems(1);
+    fFile = f->add<Label>("", 2, Label::Lab);
+    fFile->grow();
+    f->add<Button>("Choose recording…", [this] {
+      window()->host().openFileDialog([this](std::vector<std::string> p) { if (!p.empty()) { fPath = p[0]; refresh(); } });
+    })->tip = "A WAV of singing or talking: it is sung again with the voice you pick";
+    add<Label>("Voice", 2, Label::Lab);
+    fList = add<View>();
+    fList->gap(3);
+    View* mk = add<View>();
+    mk->row().gap(6).alignItems(1);
+    mk->add<Button>("Make a voice from an example…", [this] {
+      window()->host().openFileDialog([this](std::vector<std::string> p) { if (!p.empty()) make(p[0]); });
+    })->tip = "10 to 30 seconds of one person singing or talking (a WAV); the voice is kept for every song";
+    fPhase = add<Label>("", 1, Label::Mut);
+    fBar = add<Bar>();
+    View* bot = add<View>();
+    bot->row().gap(6).justify(2);
+    fGo = bot->add<Button>("Sing with this voice", [this] { go(); });
+    refresh();
+  }
+  void refresh() {
+    fFile->setText(fPath.empty() ? "No recording chosen" : U8(fs::u8path(fPath).filename()));
+    const double mb = fAi.voice.downloadMb();
+    fModel->setText("OpenVoice V2 (MyShell, MIT) on this computer's processor. " +
+                    (mb > 0.05 ? "Downloads " + f1(mb) + " MB once, then works offline." : std::string("Model ready.")));
+    fVoices = fAi.voice.voices();
+    if (fSel.empty() && !fVoices.empty()) fSel = fVoices[0].id;
+    fList->clearChildren();
+    fBtns.clear();
+    for (auto& v : fVoices) {
+      View* row = fList->add<View>();
+      row->row().gap(8).alignItems(1);
+      auto* b = row->add<Button>(v.name, [this, id = v.id] { fSel = id; for (auto& [k, x] : fBtns) x->setOn(k == fSel); });
+      b->width(180);
+      b->setOn(v.id == fSel);
+      fBtns.push_back({v.id, b});
+      row->add<Label>(v.builtin ? v.from + " (built in)" : v.from, 1, Label::Mut)->grow().shrink(1);
+      if (!v.builtin)
+        row->add<Button>("✕", [this, id = v.id] {
+          fAi.voice.removeVoice(id);
+          if (fSel == id) fSel.clear();
+          refresh();
+        })->tip = "Forget this voice";
+    }
+    relayout();
+  }
+  void make(const std::string& wav) {
+    if (fBusy) { window()->notify("Wait for the current AI job to finish.", 2); return; }
+    fBusy = true;
+    fCancel = false;
+    fPhase->setText("Listening to the voice…");
+    AiServices* A = &fAi;
+    VoiceView* self = this;
+    Window* w = &fAi.win;
+    auto alive = [w, self] { return w->hasLayer(self); };
+    fAi.work([A, wav, self, alive](Jobs::Cancel c) -> std::function<void()> {
+      Audio ex;
+      std::string err;
+      Voice v;
+      bool ok = readWav(wav, ex, err);
+      if (ok && !A->voice.encRun) ok = A->voice.ready([A, self, alive](double f, double mb) {
+        A->jobs.post([self, f, mb, alive] { if (alive()) { self->fPhase->setText("Downloading the voice model… " + f1(mb) + " MB"); self->fBar->set(f); } });
+      }, c, err);
+      const std::string name = U8(fs::u8path(wav).stem());
+      if (ok) ok = A->voice.makeVoice(name, "made from " + U8(fs::u8path(wav).filename()), ex, v, err);
+      return [A, self, alive, ok, err, v] {
+        A->lastVoiceInfo = ok ? "voice " + v.name + " made" : err;
+        if (!alive()) return;
+        self->fBusy = false;
+        if (!ok) { self->fPhase->setText("Could not make the voice: " + err); return; }
+        self->fSel = v.id;
+        self->refresh();
+        self->fPhase->setText("Saved the voice " + v.name + ". Pick a recording and press Sing.");
+      };
+    });
+  }
+  void go() {
+    if (fBusy) { fCancel = true; fGo->setText("Stopping…"); return; }
+    if (fPath.empty()) { window()->notify("Choose a recording (WAV) first.", 2); return; }
+    const Voice* pick = nullptr;
+    for (auto& v : fVoices) if (v.id == fSel) pick = &v;
+    if (!pick) { window()->notify("Choose a voice first (or make one from an example).", 2); return; }
+    fBusy = true;
+    fCancel = false;
+    fGo->setText("Stop");
+    const std::string path = fPath;
+    const Voice v = *pick;
+    AiServices* A = &fAi;
+    VoiceView* self = this;
+    Window* w = &fAi.win;
+    auto alive = [w, self] { return w->hasLayer(self); };
+    fAi.work([A, path, v, self, alive, this](Jobs::Cancel) -> std::function<void()> {
+      const auto t0 = std::chrono::steady_clock::now();
+      Audio in, out;
+      std::string err, file;
+      auto say = [A, self, alive](const std::string& s, double f) {
+        A->jobs.post([self, s, f, alive] { if (alive()) { self->fPhase->setText(s); self->fBar->set(f); } });
+      };
+      bool ok = readWav(path, in, err);
+      if (ok && !A->voice.encRun) ok = A->voice.ready([&](double f, double mb) { say("Downloading the voice model… " + f1(mb) + " MB", f); }, fCancel, err);
+      if (ok) ok = A->voice.sing(in, v, out, [&](double f) { say("Singing with " + v.name + "…", f); }, fCancel, err);
+      if (ok) {
+        const std::string dir = A->dir + "/voice-ai/out";
+        std::error_code ec;
+        fs::create_directories(fs::u8path(dir), ec);
+        std::string safe;
+        for (char c : v.name) safe += std::isalnum((unsigned char)c) ? c : '-';
+        file = dir + "/" + U8(fs::u8path(path).stem()) + "-" + safe + ".wav";
+        ok = writeWav(file, out, err);
+      }
+      const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      return [A, self, alive, ok, err, file, secs, v] {
+        A->lastVoiceInfo = ok ? "sung with " + v.name + " in " + f1(secs) + " s" : err;
+        if (!alive()) return;
+        self->fBusy = false;
+        self->fGo->setText("Sing with this voice");
+        if (!ok) { self->fPhase->setText(err == "stopped" ? "Stopped." : "Could not sing: " + err); return; }
+        const std::string added = A->bridge.addAudio ? A->bridge.addAudio({file}, v.name + " voice") : "";
+        self->fPhase->setText("Done in " + f1(secs) + " s. " + (added.empty() ? "Saved as " + file : added));
+        self->fBar->set(1);
+      };
+    });
+  }
+  std::string describe() const override { return "voices"; }
+  Label* fPhase;
+  Bar* fBar;
+  Button* fGo;
+  bool fBusy = false;
+  std::atomic<bool> fCancel{false};
+  std::string fSel;
+
+ private:
+  AiServices& fAi;
+  std::string fPath;
+  Label *fFile, *fModel;
+  View* fList;
+  std::vector<Voice> fVoices;
+  std::vector<std::pair<std::string, Button*>> fBtns;
+};
+}  // namespace
+
+View* AiServices::openVoices(const std::string& wav) { return win.openLayer(std::make_unique<VoiceView>(*this, wav), {80, 60}, false, false); }
 
 // ======================================================================= Samples (listening)
 

@@ -17,6 +17,7 @@
 #include "ai/models.h"
 #include "ai/net.h"
 #include "ai/stems.h"
+#include "ai/voice.h"
 #include "core/ui/view.h"
 
 namespace fn::song { class Song; }
@@ -67,6 +68,7 @@ struct AiServices {
   Jobs jobs;
   ModelStore store;
   StemSplitter splitter;
+  VoiceAi voice;  // stage 15b: AI voices
   CortexStore cortex;
   SampleLibrary samples;
   Skills skills;
@@ -80,6 +82,7 @@ struct AiServices {
   ui::View* openAssistant();
   ui::View* openGenerate();
   ui::View* openSplit(const std::string& wavPath = "");
+  ui::View* openVoices(const std::string& wavPath = "");
   ui::View* openSamples();
   ui::View* openCortex();
   ui::View* openMixCheck(const std::string& focus = "");  // focus: "", "hot", "clash", "mono", "highpass"
@@ -87,7 +90,7 @@ struct AiServices {
   void saveSamples();
 
   // what the screens show (tests read these)
-  std::string lastSplitInfo, lastMixReport;
+  std::string lastSplitInfo, lastMixReport, lastVoiceInfo;
   std::vector<GNote> generated;
   ui::View* assistantView = nullptr;
 

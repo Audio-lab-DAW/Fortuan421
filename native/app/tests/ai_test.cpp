@@ -33,6 +33,7 @@ void check(bool ok, const std::string& what) {
   if (!ok || std::getenv("FN_VERBOSE")) std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
   if (!ok) ++gFails;
 }
+std::string f1s(double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return b; }
 double ms(std::chrono::steady_clock::time_point t0) {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 }
@@ -296,6 +297,70 @@ int main(int argc, char** argv) {
     check(peakOf(st[0]) > peakOf(st[3]) * 0.5, "Quick split: the drums land in Drums");
   }
 
+  // ---- AI voices (stage 15b) with stand-in graphs
+  {
+    // encoder: the mean of the first 256 spectrogram bins over the frames; converter: frame t's first noise value for
+    // its 256 samples (the noise is fixed per song frame, so this shows the chunks join in the right place)
+    ModelRun enc = [](const std::vector<std::pair<std::string, const Tensor*>>& in, std::vector<Tensor>& o, std::string&) {
+      const Tensor& s = *in[0].second;
+      Tensor t;
+      t.shape = {1, 256};
+      t.data.assign(256, 0.f);
+      const int64_t n = s.shape[1];
+      for (int64_t j = 0; j < n; ++j) for (int k = 0; k < 256; ++k) t.data[k] += s.data[j * VoiceAi::NB + k] / n;
+      o = {t};
+      return true;
+    };
+    int convCalls = 0;
+    ModelRun conv = [&convCalls](const std::vector<std::pair<std::string, const Tensor*>>& in, std::vector<Tensor>& o, std::string& e) {
+      ++convCalls;
+      const Tensor* nz = nullptr;
+      for (auto& [k, v] : in) if (k == "noise") nz = v;
+      if (!nz || in.size() != 4) { e = "inputs"; return false; }
+      const int64_t T = nz->shape[2];
+      Tensor t;
+      t.shape = {1, 1, T * 256};
+      t.data.resize((size_t)T * 256);
+      for (int64_t f = 0; f < T; ++f) for (int k = 0; k < 256; ++k) t.data[f * 256 + k] = nz->data[f];
+      o = {t};
+      return true;
+    };
+    int T = 0;
+    std::vector<float> x(kVoiceSr, 0.f);
+    (void)VoiceAi::spectrogram(x, T);
+    check(T == 86, "voice spectrogram frames for 1 s (" + std::to_string(T) + ")");
+    check(VoiceAi::noise(40, 3)[1] == VoiceAi::noise(39, 4)[2], "voice noise is fixed per song frame");
+    VoiceAi va(*new ModelStore((root / "vstore").string(), nullptr), "linux-x64", (root / "vstate").string());
+    auto vs = va.voices();
+    check(vs.size() == 3 && vs[0].builtin && vs[0].se.size() == 256 && std::fabs(vs[0].se[0]) < 1, "three built-in voices with 256-number colours");
+    check(!va.installed() && va.downloadMb() > 60, "voice model not here yet (" + f1s(va.downloadMb()) + " MB to download)");
+    va.encRun = enc;
+    va.convRun = conv;
+    std::string err;
+    Voice v;
+    Audio ex = tone(180, 4, .4, 48000, 360);
+    check(va.makeVoice("Ex", "test", ex, v, err) && !v.id.empty() && v.se.size() == 256, "voice made from a 4 s example " + err);
+    Voice v2;
+    check(!va.makeVoice("Short", "", tone(180, 1, .4), v2, err), "a 1 s example is refused: " + err);
+    vs = va.voices();
+    check(vs.size() == 4 && vs[3].id == v.id && std::fabs(vs[3].se[5] - v.se[5]) < 1e-5, "the made voice is saved and read back");
+    Audio rec = tone(220, 9.3, .4, 44100), outA;
+    convCalls = 0;
+    check(va.sing(rec, vs[0], outA, nullptr, no, err) && outA.sr == 44100 && outA.frames() == rec.frames(), "sing: same rate and length as the recording " + err);
+    check(convCalls == 3, "sing: 9.3 s converted in three 4 s chunks (" + std::to_string(convCalls) + ")");
+    {
+      std::vector<float> x22 = mono(resample(rec, kVoiceSr)), y;
+      check(VoiceAi::convert(conv, x22, v.se, v.se, y, nullptr, no, err), "convert runs");
+      int Tn = 0;
+      (void)VoiceAi::spectrogram(x22, Tn);
+      std::vector<float> nz = VoiceAi::noise(0, Tn);
+      double worst = 0;
+      for (size_t j = 0; j < std::min(y.size(), (size_t)Tn * 256); ++j) worst = std::max(worst, (double)std::fabs(y[j] - nz[j / 256]));
+      check(worst < 1e-6, "convert: the chunks join without a seam");
+    }
+    check(va.removeVoice(v.id) && va.voices().size() == 3, "a made voice can be forgotten");
+  }
+
   // ---- sample listening
   {
     fs::path sd = root / "samples";
@@ -458,7 +523,7 @@ int main(int argc, char** argv) {
     AiServices* ai = r.app->ai();
     check(ai != nullptr, "AppCore made the AI services");
     for (const char* id : {"help.assistant", "note.generate", "note.sing", "audio.splitStems", "smp.panel", "inst.cortex.models", "ni.mixCheck",
-                           "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "fx.snps.add", "inst.cortex.add"})
+                           "audio.voiceAi", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "fx.snps.add", "inst.cortex.add"})
       check(r.app->frame().cmds.find(id) != nullptr, std::string("command ") + id);
     if (!songPath.empty()) {
       check(r.app->openSong(songPath), "song opened for the screens");
@@ -526,6 +591,49 @@ int main(int argc, char** argv) {
       r.waitJobs(60);
       check(ai->lastSplitInfo.rfind("4 stems", 0) == 0, "Split sheet: Quick split wrote 4 stems (" + ai->lastSplitInfo + ")");
       r.shot("split-done");
+    }
+    r.closeAll();
+    // AI voices: sing the song.wav with a built-in voice through the screen (stand-in graphs, no download)
+    {
+      ai->voice.encRun = [](const std::vector<std::pair<std::string, const Tensor*>>&, std::vector<Tensor>& o, std::string&) {
+        Tensor t;
+        t.shape = {1, 256};
+        t.data.assign(256, .1f);
+        o = {t};
+        return true;
+      };
+      ai->voice.convRun = [](const std::vector<std::pair<std::string, const Tensor*>>& in, std::vector<Tensor>& o, std::string&) {
+        Tensor t;
+        t.shape = {1, 1, in[0].second->shape[2] * 256};
+        t.data.assign((size_t)t.shape[2], 0.f);
+        for (size_t i = 0; i < t.data.size(); ++i) t.data[i] = (float)(.3 * std::sin(i * .05));
+        o = {t};
+        return true;
+      };
+      const size_t tracksBefore = !songPath.empty() && ai->bridge.song() ? ai->bridge.song()->tracks.size() : 0;
+      ui::View* vv = ai->openVoices((root / "song.wav").string());
+      r.settle();
+      r.shot("voices");
+      std::function<ui::View*(ui::View*, const std::string&)> byText = [&](ui::View* v, const std::string& s) -> ui::View* {
+        if (v->describe() == s) return v;
+        for (auto& k : v->children()) if (auto* f = byText(k.get(), s)) return f;
+        return nullptr;
+      };
+      auto* go = static_cast<ui::Button*>(byText(vv, "Sing with this voice"));
+      check(go && byText(vv, "Low blend"), "AI voices screen lists the built-in voices");
+      if (go && go->onClick) go->onClick();
+      r.waitJobs(60);
+      check(ai->lastVoiceInfo.rfind("sung with Low blend", 0) == 0, "AI voices: the recording is sung with Low blend (" + ai->lastVoiceInfo + ")");
+      if (!songPath.empty() && ai->bridge.song()) {
+        song::Song& s = *ai->bridge.song();
+        check(s.tracks.size() == tracksBefore + 1 && s.tracks.back().name == "Low blend voice" && s.tracks.back().kind == "audio" &&
+                  s.tracks.back().clips.size() == 1,
+              "AI voices: the sung take is a new audio track");
+        check(ai->bridge.undo() && s.tracks.size() == tracksBefore, "undo takes the sung track back");
+      }
+      r.shot("voices-done");
+      ai->voice.encRun = nullptr;
+      ai->voice.convRun = nullptr;
     }
     r.closeAll();
     // samples
