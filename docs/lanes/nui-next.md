@@ -25,6 +25,8 @@ Build: `cmake -S native/app -B b -DSKIA_DIR=$(tools/native-app/fetch_skia.sh lin
 CI: .github/workflows/native-ui.yml (own workflow; native/app/ is excluded from native-app.yml/native-ci.yml/shell_changed.js);
 main publishes the rolling pre-release fortuan-native-preview. Linux skia: old std::string ABI + -fno-rtti (set in Skia.cmake).
 D3D: GrD3DTextureResourceInfo's constructor ADOPTS the resource: fill fields and .retain() instead.
+Dev loops: tools/native-app/dev.sh (native: rebuild + restart on save) | dev.sh web (WASM, WebGL 2, localhost:8766, page reloads)
+| dev.sh preview (CI's web zip, no compiler). WASM: emsdk 4.0.10, -fno-exceptions, fonts bundled (fetch_fonts.sh), CI job 'web'.
 
 Stages: 0 parity (done) | 1 libthalamus | 2 C++ document + undo | 3 skeleton + Skia | 4 UI toolkit | 5 materials | 6 transport +
 arrangement plays (first milestone) | 7 arrangement editing | 8 Mixer | 9 devices + browser | 10 piano roll | 11 Clips/Live + loop dock

@@ -186,8 +186,61 @@ jobs:
             machine.txt
           retention-days: 14
 
+  web:
+    # the same C++ app built to WebAssembly (Skia on WebGL 2): the browser preview, 'tools/native-app/dev.sh preview'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ninja-build > /dev/null
+          pip install -q playwright
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/skia
+            ~/fonts
+            ~/emsdk
+          key: web-${{ runner.os }}-${{ hashFiles('native/app/skia.lock', 'tools/native-app/fetch_fonts.sh', 'tools/native-app/dev.sh') }}
+      - name: Build (Emscripten, same version as dev.sh)
+        run: |
+          V=$(sed -n 's/^EMSDK_VERSION=\([0-9.]*\).*/\1/p' tools/native-app/dev.sh)
+          [ -d ~/emsdk/.git ] || git clone -q --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          (cd ~/emsdk && ./emsdk install "$V" > /dev/null && ./emsdk activate "$V" > /dev/null)
+          source ~/emsdk/emsdk_env.sh > /dev/null 2>&1
+          SK=$(tools/native-app/fetch_skia.sh wasm-Release-wasm ~/skia)
+          FONTS=$(tools/native-app/fetch_fonts.sh ~/fonts)
+          emcmake cmake -S native/app -B build-web -G Ninja -DSKIA_DIR="$SK" -DFN_FONT_DIR="$FONTS" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-web
+      - name: Headless checks in Node (same input script as the other platforms)
+        run: |
+          source ~/emsdk/emsdk_env.sh > /dev/null 2>&1
+          (cd build-web && node fortuan_native_headless.js --out ../nui-out --fonts ~/fonts --frames 120 | tail -20)
+          grep -q FAIL nui-out/checks.txt && exit 1 || true
+      - name: Browser check (Chrome, WebGL 2 in software)
+        run: |
+          python3 tools/native-app/web_check.py build-web nui-out
+          { echo "### Browser preview"; echo; echo '```'; cat nui-out/web-summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Package
+        run: |
+          mkdir -p pkg && cp build-web/index.html build-web/index.js build-web/index.wasm build-web/index.data pkg/
+          cp ~/fonts/*-OFL.txt pkg/ && cp tools/native-app/serve_web.py pkg/
+          (cd pkg && zip -q -r ../Fortuan-Native-web.zip .)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: fortuan-native-web
+          path: Fortuan-Native-web.zip
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fortuan-native-web-checks
+          path: nui-out/
+          retention-days: 14
+
   publish:
-    needs: [linux, windows, mac]
+    needs: [linux, windows, mac, web]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.publish)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -196,7 +249,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
-          pattern: fortuan-native-{mac,windows}
+          pattern: fortuan-native-{mac,windows,web}
           merge-multiple: true
           path: dist
       - name: Update the rolling pre-release 'fortuan-native-preview'
@@ -208,6 +261,7 @@ jobs:
           N="Fortuan Native preview (C++ app, build ${{ github.run_number }})"
           B="Preview of the native C++ app (task NUI). Not the daily app: Fortuan 4-2-1 Alpha stays the one to use.
           Mac: unzip, then right-click Fortuan Native.app > Open (it is not notarized). Windows: unzip, run Fortuan Native.exe (SmartScreen: More info > Run anyway).
+          Browser: unzip Fortuan-Native-web.zip, run python3 serve_web.py . in it, open http://localhost:8766/ (or tools/native-app/dev.sh preview).
           Commit ${GITHUB_SHA::10}, run ${{ github.run_id }}."
           gh release view fortuan-native-preview > /dev/null 2>&1 && gh release delete fortuan-native-preview --yes --cleanup-tag
           gh release create fortuan-native-preview dist/*.zip --prerelease --title "$N" --notes "$B" --target "$GITHUB_SHA"

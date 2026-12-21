@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- Fortuan Native (task NUI stage 3): the browser preview page. The C++ app (WebAssembly) draws the whole window into #canvas. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fortuan Native (browser preview)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #181a20; }
+  #canvas { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #8c94a0; font: 14px system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1"></canvas>
+<div id="loading">Loading Fortuan Native…</div>
+<script>
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    onRuntimeInitialized: function () { document.getElementById('loading').remove(); },
+    print: function (t) { console.log(t); },
+    printErr: function (t) { console.warn(t); }
+  };
+</script>
+{{{ SCRIPT }}}
+<script>
+  // dev loop (tools/native-app/dev.sh web): reload when a rebuild bumps dev-version.txt; release builds have no such file
+  (function () {
+    var last = null;
+    function poll() {
+      fetch('dev-version.txt', { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) return;
+        return r.text().then(function (t) {
+          if (last !== null && t !== last) location.reload();
+          last = t;
+          setTimeout(poll, 1000);
+        });
+      }).catch(function () {});
+    }
+    poll();
+  })();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 // Fortuan Native (task NUI stage 3): the headless platform. Draws the app core with Skia's CPU raster backend into one
 // surface, feeds it a fixed script of input events, writes PNGs and a JSON summary, and fails on any broken contract.
-//   fortuan_native_headless --out DIR [--frames 180] [--size 1280x800] [--scale 2] [--shapes 2000]
+//   fortuan_native_headless --out DIR [--frames 180] [--size 1280x800] [--scale 2] [--shapes 2000] [--fonts DIR (WASM)]
 // Used by CI on Linux (and runnable on Mac/Windows). Exit code 0 = every check passed.
 #include <chrono>
 #include <cstdio>
@@ -88,6 +88,7 @@ int main(int argc, char** argv) {
     else if (a == "--size") std::sscanf(v.c_str(), "%dx%d", &w, &h);
     else if (a == "--scale") scale = (float)std::atof(v.c_str());
     else if (a == "--shapes") shapes = std::atoi(v.c_str());
+    else if (a == "--fonts") fn::setFontDir(v);  // WASM build in Node: the bundled fonts' folder
   }
   std::filesystem::create_directories(out);
   const int W = (int)(w * scale), H = (int)(h * scale);
