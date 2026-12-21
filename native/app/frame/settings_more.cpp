@@ -198,19 +198,15 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   }
   if (R* r = row(t, "export.truePeak")) r->label = "Safety limiter on the export (true peak: catches peaks above −1 dBTP)";
   insertAfter(t, "export.format", {
-    C("export.preset", "Preset", "", {"|Preset: your own choices", "stream|Streaming: Spotify, YouTube (-14 LUFS)", "apple|Apple Music and podcasts (-16 LUFS)",
-                                      "club|Club and festival master (-9 LUFS)", "cd|CD master (16-bit, 44.1 kHz)", "archive|Archive (32-bit float, nothing changed)"}),
+    // export.preset, range, tail, stemsByGroup: defined once in settings_schema.cpp (stage 16 export reads those)
     X("export.name", "File name", "Fortuan Pro mix"),
   });
   append(t, "export", {
     C("export.lufs", "Loudness target", "off", {"off|Off (keep levels as mixed)", "-16|-16 LUFS (Apple Music, podcasts)", "-14|-14 LUFS (Spotify, YouTube)",
                                                 "-11|-11 LUFS (loud streaming master)", "-9|-9 LUFS (club, festival)", "-7|-7 LUFS (very loud)"}),
     C("export.tpCeiling", "True-peak ceiling", "-1", {"-1|-1.0 dBTP", "-1.5|-1.5 dBTP", "-2|-2.0 dBTP", "-0.5|-0.5 dBTP"}),
-    C("export.range", "Range", "song", {"song|Whole song", "play|From the playhead to the end"}),
-    C("export.tail", "Tail (reverb and delay ring-out)", "2", {"0|None", "1|1 s", "2|2 s", "4|4 s", "8|8 s"}),
     T("export.seedOn", "Fixed seed", true, "Same project + same seed = the same sound every export", "random dice"),
     N("export.seed", "🎲 Fixed seed", 421, 0, 999999, 1, "", "The seed number"),
-    T("export.stemsByGroup", "Stems by group", false, "A group, its tracks and their share of the returns in one file"),
   });
   // ---- Performance (the page's Light mode switches; the Extra light parts default on, like UI.xlt<Piece>)
   if (R* r = row(t, "performance.frameLimit")) {
