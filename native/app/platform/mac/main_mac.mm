@@ -457,8 +457,17 @@ void MacWindow::render(double now) {
     fi.fFinishedWithStatsProc = onGpuDone;
     fi.fFinishedContext = new GpuDone{this};
     gGpu.ctx->flush(surf.get(), SkSurfaces::BackendSurfaceAccess::kPresent, fi);
+    // GPU time without Skia's stats (Ganesh Metal does not report them): an empty marker command buffer goes in right
+    // before Skia's (flush encodes, submit commits), so marker end -> present end = this frame's GPU work.
+    id<MTLCommandBuffer> mark = [gGpu.queue commandBuffer];
+    [mark commit];
     gGpu.ctx->submit();
     id<MTLCommandBuffer> cb = [gGpu.queue commandBuffer];
+    MacWindow* me = this;
+    [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
+      double ms = (done.GPUEndTime - mark.GPUEndTime) * 1000.0;
+      if (ms >= 0 && ms < 1000) dispatch_async(dispatch_get_main_queue(), ^{ me->gpuMs = ms; });
+    }];
     if (layer.presentsWithTransaction) {
       [cb commit];
       [cb waitUntilScheduled];

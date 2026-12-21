@@ -20,5 +20,7 @@ for i in 1 2 3; do
 done
 GOT=$( (sha256sum "$Z" 2>/dev/null || shasum -a 256 "$Z") | awk '{print $1}')
 [ "$GOT" = "$SUM" ] || { echo "fetch_skia: sha256 mismatch for $P: got $GOT, want $SUM" >&2; exit 3; }
-mkdir -p "$OUT"; unzip -q "$Z" -d "$OUT"; rm -f "$Z"
+mkdir -p "$OUT"
+if command -v unzip > /dev/null; then unzip -q "$Z" -d "$OUT"; else 7z x -bd -y -o"$OUT" "$Z" > /dev/null; fi   # Windows runners: no unzip
+rm -f "$Z"
 touch "$OUT/.ok"; echo "$OUT"

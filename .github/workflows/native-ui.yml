@@ -58,13 +58,13 @@ jobs:
           cmake --build build
       - name: Headless checks (CPU raster, one surface, input script, idle = no frames)
         run: |
-          build/fortuan_native_headless --out out --frames 180 | tee out.txt
-          { echo "### Linux headless"; echo; echo '```'; cat out/checks.txt; cat out/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          build/fortuan_native_headless --out nui-out --frames 180 | tee out.txt
+          { echo "### Linux headless"; echo; echo '```'; cat nui-out/checks.txt; cat nui-out/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
           name: fortuan-native-linux-headless
-          path: out/
+          path: nui-out/
           retention-days: 14
 
   windows:
@@ -89,18 +89,18 @@ jobs:
           ls -la build/Release
       - name: Headless checks (CPU raster)
         run: |
-          build/Release/fortuan_native_headless.exe --out out/headless --frames 120
-          { echo "### Windows headless"; echo; echo '```'; cat out/headless/checks.txt; cat out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          build/Release/fortuan_native_headless.exe --out nui-out/headless --frames 120
+          { echo "### Windows headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: GPU check (Direct3D 12 offscreen; WARP on this machine)
         run: |
-          timeout 300 "build/Release/Fortuan Native.exe" --selftest out/gpu || { echo "::error title=Windows GPU selftest::$(cat out/gpu/summary.json 2>/dev/null)"; exit 1; }
-          { echo "### Windows GPU"; echo; echo '```'; cat out/gpu/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          timeout 300 "build/Release/Fortuan Native.exe" --selftest nui-out/gpu || { echo "::error title=Windows GPU selftest::$(cat nui-out/gpu/summary.json 2>/dev/null)"; exit 1; }
+          { echo "### Windows GPU"; echo; echo '```'; cat nui-out/gpu/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Window check (opens the window for 4 s; informational)
         continue-on-error: true
         run: |
-          mkdir -p out/window
-          timeout 60 "build/Release/Fortuan Native.exe" --selftest-window out/window || true
-          { echo "### Windows window"; echo; echo '```'; cat out/window/window.json 2>/dev/null || echo "no window on this machine"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p nui-out/window
+          timeout 60 "build/Release/Fortuan Native.exe" --selftest-window nui-out/window || true
+          { echo "### Windows window"; echo; echo '```'; cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Package
         run: |
           mkdir -p pkg/"Fortuan Native"
@@ -117,7 +117,7 @@ jobs:
         with:
           name: fortuan-native-windows-checks
           path: |
-            out/
+            nui-out/
             build.txt
           retention-days: 14
 
@@ -140,32 +140,32 @@ jobs:
           path: ~/skia
           key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
       - name: Build Apple Silicon and Intel, join them into one app
-        run: bash tools/native-app/build_mac.sh "$HOME/skia" out
+        run: bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
       - name: Headless checks (CPU raster)
         run: |
-          build-arm64/fortuan_native_headless --out out/headless --frames 120
-          { echo "### Mac headless"; echo; echo '```'; cat out/headless/checks.txt; cat out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          build-arm64/fortuan_native_headless --out nui-out/headless --frames 120
+          { echo "### Mac headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: GPU check (Metal offscreen, Apple Silicon slice)
         run: |
-          B="out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
-          if ! "$B" --selftest out/gpu; then
-            if grep -q 'no GPU context' out/gpu/summary.json 2>/dev/null; then echo "::warning title=Mac GPU::this machine has no Metal device"; else echo "::error title=Mac GPU selftest::$(cat out/gpu/summary.json 2>/dev/null)"; exit 1; fi
+          B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
+          if ! "$B" --selftest nui-out/gpu; then
+            if grep -q 'no GPU context' nui-out/gpu/summary.json 2>/dev/null; then echo "::warning title=Mac GPU::this machine has no Metal device"; else echo "::error title=Mac GPU selftest::$(cat nui-out/gpu/summary.json 2>/dev/null)"; exit 1; fi
           fi
-          { echo "### Mac GPU (arm64)"; echo; echo '```'; cat out/gpu/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Mac GPU (arm64)"; echo; echo '```'; cat nui-out/gpu/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Intel slice under Rosetta (informational)
         continue-on-error: true
         run: |
-          B="out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
-          arch -x86_64 "$B" --selftest out/gpu-x64 && { echo "### Mac GPU (x86_64 under Rosetta)"; echo; echo '```'; cat out/gpu-x64/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || echo "no Rosetta here"
+          B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
+          arch -x86_64 "$B" --selftest nui-out/gpu-x64 && { echo "### Mac GPU (x86_64 under Rosetta)"; echo; echo '```'; cat nui-out/gpu-x64/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || echo "no Rosetta here"
       - name: Window check (opens the window for 4 s; informational)
         continue-on-error: true
         run: |
-          mkdir -p out/window
-          ( "out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest-window "$PWD/out/window" & P=$!; sleep 30; kill $P 2>/dev/null || true )
-          { echo "### Mac window"; echo; echo '```'; cat out/window/window.json 2>/dev/null || echo "no window on this machine"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p nui-out/window
+          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest-window "$PWD/out/window" & P=$!; sleep 30; kill $P 2>/dev/null || true )
+          { echo "### Mac window"; echo; echo '```'; cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Package
         run: |
-          ditto -c -k --keepParent "out/Fortuan Native.app" Fortuan-Native-mac-universal.zip
+          ditto -c -k --keepParent "nui-out/Fortuan Native.app" Fortuan-Native-mac-universal.zip
           ls -la Fortuan-Native-mac-universal.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
@@ -177,10 +177,10 @@ jobs:
         with:
           name: fortuan-native-mac-checks
           path: |
-            out/headless
-            out/gpu
-            out/gpu-x64
-            out/window
+            nui-out/headless
+            nui-out/gpu
+            nui-out/gpu-x64
+            nui-out/window
             machine.txt
           retention-days: 14
 

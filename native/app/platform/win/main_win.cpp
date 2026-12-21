@@ -202,6 +202,69 @@ class WinWindow : public fn::Host {
   float pinchDist = 0;
   std::string selftestDir;
   double selftestStart = -1;
+  // GPU time: two timestamp queries around Skia's command lists per back buffer (Ganesh D3D has no GPU stats)
+  gr_cp<ID3D12QueryHeap> qheap;
+  gr_cp<ID3D12Resource> readback;
+  gr_cp<ID3D12CommandAllocator> qalloc[kBuffers];
+  gr_cp<ID3D12GraphicsCommandList> qbegin[kBuffers], qend[kBuffers];
+  bool qused[kBuffers] = {};
+  double tsFreq = 0;
+
+  void makeTimers() {
+    D3D12_QUERY_HEAP_DESC hd = {};
+    hd.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+    hd.Count = 2 * kBuffers;
+    if (FAILED(gGpu.device->CreateQueryHeap(&hd, IID_PPV_ARGS(&qheap)))) return;
+    D3D12_HEAP_PROPERTIES hp = {};
+    hp.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC rd = {};
+    rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    rd.Width = 2 * kBuffers * sizeof(uint64_t);
+    rd.Height = 1;
+    rd.DepthOrArraySize = 1;
+    rd.MipLevels = 1;
+    rd.SampleDesc.Count = 1;
+    rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    if (FAILED(gGpu.device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                    IID_PPV_ARGS(&readback)))) { qheap.reset(); return; }
+    UINT64 f = 0;
+    gGpu.queue->GetTimestampFrequency(&f);
+    tsFreq = (double)f;
+    for (int i = 0; i < kBuffers; ++i) {
+      if (FAILED(gGpu.device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&qalloc[i]))) ||
+          FAILED(gGpu.device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, qalloc[i].get(), nullptr, IID_PPV_ARGS(&qbegin[i]))) ||
+          FAILED(gGpu.device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, qalloc[i].get(), nullptr, IID_PPV_ARGS(&qend[i])))) {
+        qheap.reset();
+        return;
+      }
+      qbegin[i]->Close();
+      qend[i]->Close();
+    }
+  }
+  // called after this buffer's fence passed: read its last frame's two timestamps
+  void readTimer(UINT idx) {
+    if (!qheap || !qused[idx] || tsFreq <= 0) return;
+    D3D12_RANGE r = {idx * 2 * sizeof(uint64_t), (idx * 2 + 2) * sizeof(uint64_t)};
+    void* p = nullptr;
+    if (SUCCEEDED(readback->Map(0, &r, &p))) {
+      const uint64_t* t = reinterpret_cast<const uint64_t*>(static_cast<const char*>(p) + r.Begin);
+      if (t[1] > t[0]) gpuMs = (t[1] - t[0]) * 1000.0 / tsFreq;
+      D3D12_RANGE none = {0, 0};
+      readback->Unmap(0, &none);
+    }
+  }
+  void stamp(UINT idx, bool begin) {
+    if (!qheap) return;
+    ID3D12GraphicsCommandList* l = begin ? qbegin[idx].get() : qend[idx].get();
+    if (begin) qalloc[idx]->Reset();
+    l->Reset(qalloc[idx].get(), nullptr);
+    l->EndQuery(qheap.get(), D3D12_QUERY_TYPE_TIMESTAMP, idx * 2 + (begin ? 0 : 1));
+    if (!begin) l->ResolveQueryData(qheap.get(), D3D12_QUERY_TYPE_TIMESTAMP, idx * 2, 2, readback.get(), idx * 2 * sizeof(uint64_t));
+    l->Close();
+    ID3D12CommandList* lists[] = {l};
+    gGpu.queue->ExecuteCommandLists(1, lists);
+    if (!begin) qused[idx] = true;
+  }
 
   // ---- fn::Host ----
   void requestFrame() override {
@@ -352,6 +415,7 @@ class WinWindow : public fn::Host {
     waitable = swap->GetFrameLatencyWaitableObject();
     if (FAILED(gGpu.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)))) return false;
     fenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    makeTimers();
     return makeBuffers();
   }
   void resize() {
@@ -377,6 +441,7 @@ class WinWindow : public fn::Host {
       fence->SetEventOnCompletion(bufferFence[idx], fenceEvent);
       WaitForSingleObject(fenceEvent, INFINITE);
     }
+    readTimer(idx);
     SkSurface* s = surfaces[idx].get();
     if (!s) return;
     core->draw(s->getCanvas(), width, height, scale(), now);
@@ -384,8 +449,10 @@ class WinWindow : public fn::Host {
     fi.fGpuStatsFlags = skgpu::GpuStatsFlags::kElapsedTime;
     fi.fFinishedWithStatsProc = onGpuDone;
     fi.fFinishedContext = new GpuDone{&gpuMs};
-    gGpu.ctx->flush(s, SkSurfaces::BackendSurfaceAccess::kPresent, fi);
+    gGpu.ctx->flush(s, SkSurfaces::BackendSurfaceAccess::kPresent, fi);  // records Skia's lists; submit executes them
+    stamp(idx, true);
     gGpu.ctx->submit();
+    stamp(idx, false);
     swap->Present(1, 0);
     gGpu.queue->Signal(fence.get(), ++fenceVal);
     bufferFence[idx] = fenceVal;

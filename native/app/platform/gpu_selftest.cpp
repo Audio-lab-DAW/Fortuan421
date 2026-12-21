@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <vector>
 
 #include "core/app_core.h"
 #include "include/core/SkBitmap.h"
@@ -48,6 +49,7 @@ int runGpuSelftest(GrDirectContext* ctx, Host& host, const std::string& out, int
   static double gpu[N];
   for (double& g : gpu) g = -1;
   double cpuSum = 0, cpuMax = 0, gpuSum = 0;
+  std::vector<double> gpuWait, cpuSteady;  // last 60 frames (after shader warm-up)
   int gpuN = 0;
   auto start = clk::now();
   for (int i = 0; i < N; ++i) {
@@ -63,7 +65,14 @@ int runGpuSelftest(GrDirectContext* ctx, Host& host, const std::string& out, int
     cpuSum += cpu;
     cpuMax = std::max(cpuMax, cpu);
     app.frameDone({cpu, i > 2 ? gpu[i - 3] : -1, 1000.0 / 60});
-    if (i % 3 == 2) ctx->submit(GrSyncCpu::kYes);  // keep at most a few frames in flight, like a swap chain
+    if (i >= N - 60) {  // the last 60 frames wait for the GPU: that wait is the GPU time when the backend has no stats
+      auto w0 = clk::now();
+      ctx->submit(GrSyncCpu::kYes);
+      gpuWait.push_back(std::chrono::duration<double, std::milli>(clk::now() - w0).count());
+      cpuSteady.push_back(cpu);
+    } else if (i % 3 == 2) {
+      ctx->submit(GrSyncCpu::kYes);  // keep at most a few frames in flight, like a swap chain
+    }
   }
   ctx->submit(GrSyncCpu::kYes);
   ctx->checkAsyncWorkCompletion();
@@ -78,12 +87,18 @@ int runGpuSelftest(GrDirectContext* ctx, Host& host, const std::string& out, int
     SkFILEWStream f((out + "/gpu-frame.png").c_str());
     SkPngEncoder::Encode(&f, bm.pixmap(), {});
   }
-  char json[600];
+  auto avgOf = [](const std::vector<double>& v) {
+    double t = 0;
+    for (double x : v) t += x;
+    return v.empty() ? -1.0 : t / v.size();
+  };
+  char json[800];
   std::snprintf(json, sizeof json,
                 "{\"ok\":%s,\"backend\":\"%s\",\"size\":\"%dx%d\",\"shapes\":%d,\"frames\":%d,\"ui_ms_avg\":%.3f,"
-                "\"ui_ms_max\":%.3f,\"gpu_ms_avg\":%.3f,\"gpu_ms_frames\":%d,\"wall_ms_per_frame\":%.3f}\n",
+                "\"ui_ms_max\":%.3f,\"ui_ms_steady\":%.3f,\"gpu_ms_avg\":%.3f,\"gpu_ms_frames\":%d,\"gpu_wait_ms_steady\":%.3f,"
+                "\"wall_ms_per_frame\":%.3f}\n",
                 read ? "true" : "false", host.backendName().c_str(), W, H, shapes, N, cpuSum / N, cpuMax,
-                gpuN ? gpuSum / gpuN : -1.0, gpuN, wall / N);
+                avgOf(cpuSteady), gpuN ? gpuSum / gpuN : -1.0, gpuN, avgOf(gpuWait), wall / N);
   std::ofstream(out + "/summary.json") << json;
   std::printf("%s", json);
   return read ? 0 : 1;
