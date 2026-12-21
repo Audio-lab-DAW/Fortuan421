@@ -50,9 +50,10 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
     hi.dirtyShare = d.dirtyShare;
     hi.dirtyRects = d.dirtyRects;
     hi.views = d.viewsPainted;
+    hi.shapesShown = fG.shapes->shown();
     c->save();
     c->scale(scale, scale);
-    drawHud(c, fText, fStats, hi, widthPx / scale);
+    drawHud(c, fText, fStats, hi, widthPx / scale, heightPx / scale);
     c->restore();
   }
 }

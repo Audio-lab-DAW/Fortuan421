@@ -18,6 +18,7 @@ class ShapesView : public View {
   bool playing = true;
   float panX = 0, panY = 0, zoom = 1;
   void start() { if (playing && !hidden()) animate(); invalidate(); }
+  bool shown() const;  // in the window and not on a hidden tab
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;

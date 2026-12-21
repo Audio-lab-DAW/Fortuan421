@@ -43,9 +43,10 @@ struct HudInfo {
   int widthPx = 0, heightPx = 0;
   double dirtyShare = 0;  // stage 4: share of the window redrawn in the last frame
   int dirtyRects = 0, views = 0;
+  bool shapesShown = true;  // the shape test is on screen (otherwise its count means nothing)
 };
 
-// Top-right panel: numbers plus a 240-frame graph of frame interval (bars) and UI ms / GPU ms (lines).
-void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInfo& info, float viewW);
+// Bottom-right panel (solid, sized to its text): numbers plus a 240-frame graph of frame interval (bars) and UI ms / GPU ms (lines).
+void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInfo& info, float viewW, float viewH);
 
 }  // namespace fn
