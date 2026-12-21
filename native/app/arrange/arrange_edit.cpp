@@ -339,6 +339,7 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at) {
   }
   items.push_back(env);
   if (fPiano) fPiano->clipMenuMore(id, items);  // stage 10b: step clips, takes
+  if (clipMenuExtra) clipMenuExtra(id, items);
   items.push_back({"-"});
   add(sel.size() > 1 ? "Delete clips" : "Delete", [this] { deleteSelection(); }, "⌫", true);
   openMenu(*window(), items, at);
@@ -531,6 +532,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       SkPath tab = tri({wx - 4, top.top()}, {wx + 4, top.top()}, {wx, top.bottom()});
       c->drawPath(tab, fillP(hot ? 0xffffe08a : 0xffffd166));
     }
+  if (!k.midi && fS->clipDecor) fS->clipDecor(c, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
   c->restore();
   // later repeats: a small notch on the seam
   if (later) c->drawRect(SkRect::MakeXYWH(r.left() - 0.5f, r.top(), 1, 5), fillP(withAlpha(0xff000000, 0.6f)));
