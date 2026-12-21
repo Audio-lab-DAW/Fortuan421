@@ -20,6 +20,25 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fGalleryRoot->grow();
   fArr = root->add<ui::ArrangeScreen>(song::makeEngine());
   fArr->setHidden(true);
+  // stage 9: the devices dock under the arrangement: the selected track's instrument and effects, the browser drawer
+  fDevices = root->add<dev::DevicesDock>();
+  fDevices->setHidden(true);
+  fDevices->write = [this](int t, const char* k, fm::Value v, bool reload) {
+    song::Song* s = fArr->song();
+    if (!s || !s->setTrackDevices(t, k, std::move(v), false)) return;
+    fArr->edited(reload);
+  };
+  fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
+  fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
+    auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
+    plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
+  };
+  fArr->onSongChanged = [this] {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    fDevices->setTracks(s->value().get("tracks"));
+    if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
+  };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
   fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
@@ -73,6 +92,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fUi.addShortcut({Key::Space, 0, when([this] { fArr->togglePlay(); }), "Play / stop"});
   fUi.addShortcut({Key::Home, 0, when([this] { fArr->locate(0); }), "Go to the start"});
   fUi.addShortcut({Key::L, 0, when([this] { fArr->toggleLoop(); }), "Loop on / off"});
+  fUi.addShortcut({Key::D, kShift, when([this] { showDevices(!fDevicesOn); }), "Show / hide the devices"});
   fUi.addShortcut({Key::X, 0, when([this] { fArr->toggleMixer(); }), "Mixer"});
   // task NBM: the benchmark B1 (replaces the app frame's placeholder; the Performance window's button runs it too)
   auto B = [this](const char* id, const char* title, std::function<void()> run, const char* kw) {
@@ -122,8 +142,15 @@ void AppCore::plugCovered() {
   fPlug->setCovered(covered);
 }
 
+void AppCore::showDevices(bool on) {
+  fDevicesOn = on;
+  fDevices->setHidden(!on || fArr->hidden());
+  fUi.invalidateAll();
+}
+
 void AppCore::showArrangement(bool on) {
   fArr->setHidden(!on);
+  fDevices->setHidden(!on || !fDevicesOn);
   fGalleryRoot->setHidden(on);
   fUi.invalidateAll();
 }
