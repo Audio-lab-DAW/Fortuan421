@@ -76,11 +76,13 @@ fn::Key keyOf(NSEvent* e) {
   const unichar ch = [s characterAtIndex:0];
   if (ch == '+' || ch == '=') return fn::Key::Plus;
   if (ch == '-') return fn::Key::Minus;
+  if (ch == ',') return fn::Key::Comma;
   return ch < 128 ? fn::letterKey((char)ch) : fn::Key::Unknown;
 }
 
 NSString* keyEquivalent(fn::Key k) {
   if (k == fn::Key::Plus) return @"=";
+  if (k == fn::Key::Comma) return @",";
   const char c = fn::keyChar(k);
   if (!c) return @"";
   const char lower[2] = {(char)((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c), 0};
@@ -493,6 +495,7 @@ void MacWindow::render(double now) {
   return YES;
 }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)a { return YES; }
+- (void)applicationWillTerminate:(NSNotification*)n { if (_main && _main->core) _main->core->frame().shutdown(); }  // settings, session, crash guard
 - (void)windowDidChangeScreen:(NSNotification*)n { if (_main) _main->updateDrawableSize(); }
 @end
 

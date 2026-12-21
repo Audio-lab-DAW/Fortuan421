@@ -8,16 +8,40 @@
 
 namespace fn {
 
-AppCore::AppCore(Host& host, int shapes) : fHost(host), fText(host.fontMgr()), fUi(host, fText) {
+AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host.fontMgr()), fUi(host, fText), fStartup(startup) {
   fG = ui::buildGallery(fUi, shapes);
   fUi.setRoot(std::move(fG.root));
   fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
+  frame::FrameInfo fi;
+  fi.version = FN_APP_VERSION;
+  fi.platform = FN_APP_PLATFORM;
+  fFrame = std::make_unique<frame::AppFrame>(host, fUi, fi);
+  fFrame->begin();
+  // the gallery's own size slider and theme button write the setting, so they persist and stay in step with Settings
+  fG.size->onChange = [this](float v) { fFrame->prefs.set("look.zoom", frame::Json(0.75 + std::round(v * 15) * 0.05)); };
+  fFrame->prefs.observe([this](const std::string& id) {
+    if (id == "look.theme") fG.themeBtn->setText("Theme: " + fUi.theme().name);
+    if (id == "look.zoom") fG.size->setValue((fUi.zoom() - 0.75f) / 0.75f);
+    if (id == "performance.hud") fUi.invalidateAll();
+  });
+  fG.themeBtn->setText("Theme: " + fUi.theme().name);
+  fFrame->openProject = [this](const std::string& p) {
+    fFiles = {p};
+    fFrame->session.project = p;
+    fFrame->session.addRecent(p);
+    fG.files->setText("Opened 1 file: " + p);
+  };
 }
 AppCore::~AppCore() = default;
 
 std::vector<Menu> AppCore::menus() {
   return {
-      {"File", {{"Open…", Command::OpenFile, Key::O}}},
+      {"File",
+       {{"Start Screen…", Command::StartScreen, Key::N},
+        {"Open…", Command::OpenFile, Key::O},
+        {"Time Machine…", Command::TimeMachine},
+        {""},
+        {"Settings…", Command::Settings, Key::Comma}}},
       {"Edit",
        {{"Cut", Command::Cut, Key::X}, {"Copy", Command::Copy, Key::C}, {"Paste", Command::Paste, Key::V},
         {"Select All", Command::SelectAll, Key::A}}},
@@ -28,6 +52,8 @@ std::vector<Menu> AppCore::menus() {
         {"Widget Gallery", Command::ShowGallery, Key::Num1},
         {"Shapes Test", Command::ShowShapes, Key::Num2},
         {"Next Theme", Command::NextTheme, Key::T, true},
+        {"Command Palette…", Command::Palette, Key::K},
+        {"Performance…", Command::Performance},
         {""},
         {"Bigger Interface", Command::ZoomIn, Key::Plus},
         {"Smaller Interface", Command::ZoomOut, Key::Minus},
@@ -44,7 +70,11 @@ bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
 
 void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full) {
   fUi.draw(c, widthPx, heightPx, scale, now, full);
-  if (fHud) {
+  if (fStartup) {  // the first frame exists: now the app frame may open its windows
+    fStartup = false;
+    fFrame->showStartup();
+  }
+  if (hudVisible()) {
     const ui::DrawStats& d = fUi.stats();
     HudInfo hi{fHost.backendName(), fHost.displayHz(), shapeCount(), animating(), scale, widthPx, heightPx};
     hi.dirtyShare = d.dirtyShare;
@@ -91,6 +121,7 @@ void AppCore::text(const TextEvent& e) { fUi.text(e); }
 
 void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float y) {
   fFiles = paths;
+  if (!paths.empty()) fFrame->session.addRecent(paths[0]);
   std::string s = "Dropped " + std::to_string(paths.size()) + " file(s): ";
   for (size_t i = 0; i < paths.size() && i < 3; ++i) s += (i ? ", " : "") + paths[i];
   fG.files->setText(s);
@@ -100,42 +131,34 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
 void AppCore::command(Command c) {
   auto edit = [this](Key k) { fUi.key({true, false, k, kPrimary}); };  // the focused field does the edit
   switch (c) {
-    case Command::OpenFile:
-      fHost.openFileDialog([this](std::vector<std::string> p) {
-        if (p.empty()) return;
-        fFiles = std::move(p);
-        fG.files->setText("Opened " + std::to_string(fFiles.size()) + " file(s): " + fFiles[0]);
-      });
-      break;
+    case Command::OpenFile: fFrame->cmds.run("file.open"); break;
+    case Command::Settings: fFrame->cmds.run("app.settings"); break;
+    case Command::Palette: fFrame->cmds.run("app.palette"); break;
+    case Command::StartScreen: fFrame->cmds.run("file.start"); break;
+    case Command::TimeMachine: fFrame->cmds.run("project.timeMachine"); break;
+    case Command::Performance: fFrame->cmds.run("view.performance"); break;
+    case Command::CheckUpdates: fFrame->cmds.run("help.checkUpdates"); break;
+    case Command::About: fFrame->cmds.run("app.about"); break;
     case Command::Cut: edit(Key::X); break;
     case Command::Copy: edit(Key::C); break;
     case Command::Paste: edit(Key::V); break;
     case Command::SelectAll: edit(Key::A); break;
-    case Command::ToggleHud: fHud = !fHud; fUi.invalidateAll(); break;
+    case Command::ToggleHud: fFrame->cmds.run("view.hud"); break;
     case Command::ToggleAnimation:
       fG.shapes->playing = !fG.shapes->playing;
       fG.shapes->start();
       break;
     case Command::ShowGallery: fG.tabs->select(0); break;
     case Command::ShowShapes: fG.tabs->select(3); fG.shapes->start(); break;
-    case Command::NextTheme: {
-      auto ids = ui::Theme::ids();
-      auto it = std::find(ids.begin(), ids.end(), fUi.theme().id);
-      fUi.setTheme(ids[it == ids.end() ? 0 : (it - ids.begin() + 1) % ids.size()]);
-      fG.themeBtn->setText("Theme: " + fUi.theme().name);
-      break;
-    }
-    case Command::ZoomIn: case Command::ZoomOut: case Command::ZoomReset: {
-      float z = c == Command::ZoomReset ? 1 : fUi.zoom() + (c == Command::ZoomIn ? 0.1f : -0.1f);
-      fUi.setZoom(std::round(z * 20) / 20);
-      fG.size->setValue((fUi.zoom() - 0.75f) / 0.75f);
-      break;
-    }
+    case Command::NextTheme: fFrame->cmds.run("view.themeNext"); break;
+    case Command::ZoomIn: fFrame->cmds.run("view.zoomIn"); break;
+    case Command::ZoomOut: fFrame->cmds.run("view.zoomOut"); break;
+    case Command::ZoomReset: fFrame->cmds.run("view.zoomReset"); break;
     case Command::MoreShapes: fG.shapes->scene().setCount(std::min(shapeCount() + 1000, 50000)); fG.shapes->invalidate(); break;
     case Command::FewerShapes: fG.shapes->scene().setCount(std::max(shapeCount() - 1000, 0)); fG.shapes->invalidate(); break;
     case Command::FullScreen: fHost.toggleFullScreen(); break;
     case Command::Minimize: fHost.minimize(); break;
-    case Command::Quit: fHost.quit(); break;
+    case Command::Quit: fFrame->shutdown(); fHost.quit(); break;
     default: break;
   }
 }

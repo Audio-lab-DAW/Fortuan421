@@ -60,6 +60,10 @@ jobs:
         run: |
           build/fortuan_native_headless --out nui-out --golden native/app/tests/golden | tee out.txt
           { echo "### Linux headless"; echo; echo '```'; cat nui-out/checks.txt; cat nui-out/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: App frame checks (Settings, palette, start screen, updater, Time Machine, crash guard, session restore)
+        run: |
+          build/fortuan_native_frame_test --out nui-out/frame | tee frame.txt
+          { echo "### Linux app frame"; echo; echo '```'; tail -3 frame.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -91,6 +95,9 @@ jobs:
         run: |
           build/Release/fortuan_native_headless.exe --out nui-out/headless --frames 120
           { echo "### Windows headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: App frame checks
+        run: |
+          build/Release/fortuan_native_frame_test.exe --out nui-out/frame
       - name: GPU check (Direct3D 12 offscreen; WARP on this machine)
         run: |
           timeout 300 "build/Release/Fortuan Native.exe" --selftest nui-out/gpu || { echo "::error title=Windows GPU selftest::$(cat nui-out/gpu/summary.json 2>/dev/null)"; exit 1; }

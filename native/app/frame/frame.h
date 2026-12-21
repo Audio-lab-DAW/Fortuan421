@@ -1,0 +1,82 @@
+// Fortuan Native (task NUI stage 14): the app frame. One object ties the app's own services together and registers the
+// commands every menu, the palette and the keyboard use: Settings, start screen, About, command palette, notifications,
+// undo history and Time Machine, updater, performance report, crash guard, session restore.
+// It owns no loop or timer: its clock view takes wakes from the window's frame clock (a save 0.5 s after the last change,
+// the benchmark steps) and nothing else.
+#pragma once
+#include <functional>
+#include <memory>
+#include <string>
+
+#include "core/ui/view.h"
+#include "frame/commands.h"
+#include "frame/notices.h"
+#include "frame/panels.h"
+#include "frame/perf.h"
+#include "frame/settings.h"
+#include "frame/store.h"
+#include "frame/updater.h"
+
+namespace fn::frame {
+
+struct FrameInfo {
+  std::string version = "0.1.0";
+  std::string release = "";
+  std::string platform = "";   // "mac-arm64" | "mac-x64" | "win-x64" | "linux-x64"
+  std::string engine = "421Thalamus";
+  std::string build = "";
+};
+
+class AppFrame {
+ public:
+  AppFrame(Host& host, ui::Window& win, FrameInfo info);
+  ~AppFrame();
+
+  // First thing at start-up: crash check, load settings and session, apply the look. No windows open here.
+  void begin();
+  // After the first frame is possible: crash offer, session restore or the start screen.
+  void showStartup();
+  // Clean quit: saves settings and session, tells the crash guard. Safe to call twice.
+  void shutdown();
+
+  void frameDone(const FrameTiming& t, double dirtyShare);
+
+  Prefs prefs;
+  Registry cmds;
+  Session session;
+  CrashGuard guard;
+  PerfRecorder perf;
+  Notices notices;
+  Updater updater;
+  TimeMachine timeMachine;
+  FrameInfo info;
+
+  bool crashed() const { return fCrashed; }
+  bool safeMode() const { return fSafe; }
+  // hooks the song layer (stage 2/6) and the platform fill in
+  std::function<void(const std::string& path)> openProject;     // load a project file
+  std::function<void(const Template&)> newProject;
+  std::function<std::string()> snapshotProject;                 // the project as bytes for the Time Machine ("" = none open)
+  std::function<void(const std::string& data, const std::string& label)> restoreProject;
+  HistoryModel* history = nullptr;
+  std::function<std::vector<std::string>()> engineLines;        // report lines from the engine (CPU, heaviest tracks)
+  std::function<std::vector<BenchStep>()> benchmarkSteps;       // set by the screens that exist
+  ui::Window& window() { return fWin; }
+  Host& host() { return fHost; }
+  ReportHeader reportHeader();
+  Benchmark& benchmark() { return fBench; }
+  void applyLook();
+  void saveSession();
+
+ private:
+  void registerCommands();
+  void checkUpdatesQuietly();
+  Host& fHost;
+  ui::Window& fWin;
+  Benchmark fBench;
+  ui::View* fClock = nullptr;
+  bool fCrashed = false, fSafe = false, fDown = false;
+  friend class ClockView;
+};
+
+}  // namespace fn::frame

@@ -93,6 +93,7 @@ fn::Key keyOf(WPARAM vk) {
     case VK_F11: return fn::Key::F11;
     case VK_OEM_PLUS: case VK_ADD: return fn::Key::Plus;
     case VK_OEM_MINUS: case VK_SUBTRACT: return fn::Key::Minus;
+    case VK_OEM_COMMA: return fn::Key::Comma;
     default: return ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) ? fn::letterKey((char)vk) : fn::Key::Unknown;
   }
 }
@@ -102,6 +103,7 @@ std::wstring shortcutText(const fn::MenuItem& it) {
   switch (it.key) {
     case fn::Key::Plus: k = L"+"; break;
     case fn::Key::Minus: k = L"-"; break;
+    case fn::Key::Comma: k = L","; break;
     case fn::Key::Unknown: return L"";
     default: {
       const char c = fn::keyChar(it.key);
@@ -533,7 +535,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
   switch (msg) {
     case WM_CLOSE: DestroyWindow(h); return 0;
-    case WM_DESTROY: PostQuitMessage(0); return 0;
+    case WM_DESTROY: w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
       if (wp != SIZE_MINIMIZED) {
         w->resize();
@@ -657,10 +659,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_COMMAND:
       if (LOWORD(wp) >= kCmdBase) {
         auto c = (fn::Command)(LOWORD(wp) - kCmdBase);
-        if (c == fn::Command::About)
-          MessageBoxW(h, L"Fortuan Native: preview of the native C++ app (Skia, Direct3D 12).", L"About Fortuan Native", MB_OK);
-        else
-          w->core->command(c);
+        w->core->command(c);
         return 0;
       }
       break;

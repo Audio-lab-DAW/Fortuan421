@@ -10,13 +10,16 @@
 #include "core/text.h"
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
+#include "frame/frame.h"
 #include "platform/platform.h"
 
 namespace fn {
 
 class AppCore {
  public:
-  explicit AppCore(Host& host, int shapes = 2000);
+  // startup = true: the first frame also runs the app frame's start-up (crash offer, session restore, start screen);
+  // tests that drive the gallery pass false.
+  explicit AppCore(Host& host, int shapes = 2000, bool startup = true);
   ~AppCore();
 
   static std::vector<Menu> menus();  // the native menu bar, same on every platform
@@ -25,7 +28,7 @@ class AppCore {
   bool needsFrame(double now) const;
   // full = redraw everything (tests compare it with the dirty-area result)
   void draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full = false);
-  void frameDone(const FrameTiming& t) { fStats.add(t); }
+  void frameDone(const FrameTiming& t) { fStats.add(t); fFrame->frameDone(t, fUi.stats().dirtyShare); }
   const FrameStats& stats() const { return fStats; }
 
   // Input (all in points, UI thread).
@@ -40,7 +43,8 @@ class AppCore {
 
   // Test and HUD state.
   bool animating() const { return fG.shapes->playing; }
-  bool hudVisible() const { return fHud; }
+  bool hudVisible() const { return fFrame->prefs.flag("performance.hud"); }
+  frame::AppFrame& frame() { return *fFrame; }
   const std::string& typed() const { return fG.name->value(); }  // the gallery's Name field
   const std::vector<std::string>& files() const { return fFiles; }
   int shapeCount() const { return fG.shapes->scene().count(); }
@@ -52,8 +56,9 @@ class AppCore {
   TextKit fText;
   ui::Window fUi;
   ui::Gallery fG;
+  std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
+  bool fStartup = false;
   FrameStats fStats;
-  bool fHud = false;
   std::vector<std::string> fFiles;
 };
 

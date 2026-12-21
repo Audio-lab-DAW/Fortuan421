@@ -1,0 +1,244 @@
+#include "frame/frame.h"
+
+#include <algorithm>
+#include <cmath>
+#include <ctime>
+#include <filesystem>
+
+#include "yoga/Yoga.h"
+
+namespace fn::frame {
+using namespace ui;
+
+namespace {
+double unixNow() { return (double)std::time(nullptr); }
+}  // namespace
+
+// a zero-size child of the window root: receives the frame clock's wakes and ticks for the frame services
+class ClockView : public View {
+ public:
+  explicit ClockView(AppFrame& f) : fF(f) {
+    YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
+    width(0).height(0);
+  }
+  bool hitSelf(SkPoint) const override { return false; }
+  void wake(double now) override { fF.prefs.save(); }
+  bool tick(double now) override {
+    bool more = fF.fBench.tick(now);
+    return more;
+  }
+  void saveSoon() { wakeAt(now() + 0.5); }
+
+ private:
+  AppFrame& fF;
+};
+
+AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
+    : prefs(host.settingsDir()),
+      guard(host.settingsDir()),
+      notices(win, prefs),
+      updater(i.version, i.platform, host.settingsDir(), {}),
+      timeMachine(host.settingsDir() + "/timemachine", 50),
+      info(std::move(i)),
+      fHost(host),
+      fWin(win),
+      fBench(win, perf) {
+  defineSettings(prefs);
+  prefs.define("window.w", Json(0));
+  prefs.define("window.h", Json(0));
+  registerCommands();
+}
+
+AppFrame::~AppFrame() { shutdown(); }
+
+void AppFrame::begin() {
+  fCrashed = guard.start();
+  fSafe = guard.safeModeAdvised();
+  prefs.load();
+  bool found = false;
+  session = loadSession(host().settingsDir(), &found);
+  perf.setDisplayHz(fHost.displayHz());
+  if (!fSafe) applyLook();
+  prefs.observe([this](const std::string& id) {
+    if (id == "look.theme" || id == "look.zoom") applyLook();
+    if (fClock) static_cast<ClockView*>(fClock)->saveSoon();
+  });
+  if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
+  cmds.install(fWin);
+  updater.setFeeds({"https://github.com/Audio-lab-DAW/Fortuan421/releases/download/fortuan-native-preview/fortuan-native-manifest.json"});
+}
+
+void AppFrame::applyLook() {
+  std::string id = prefs.text("look.theme");
+  if (id != fWin.theme().id) fWin.setTheme(id);
+  float z = (float)prefs.number("look.zoom");
+  if (z >= 0.75f && z <= 1.5f && std::fabs(z - fWin.zoom()) > 1e-4f) fWin.setZoom(z);
+}
+
+void AppFrame::showStartup() {
+  if (fCrashed) {
+    std::string body = "Fortuan did not close properly last time.";
+    if (fSafe) body += " It has happened " + std::to_string(guard.consecutiveCrashes()) + " times in a row, so it started in safe mode: the default look and no plug-ins.";
+    else body += " You can start normally, or in safe mode with the default look and no plug-ins.";
+    openDialog(fWin, "Start in safe mode?", body, {"Safe mode", "Start normally"}, [this](int i) {
+      if (i == 0) { fSafe = true; notices.post("Safe mode: default look, plug-ins off", 2, Notices::Loud); }
+      else { fSafe = false; applyLook(); }
+      if (!fSafe) showStartup();  // the normal start continues
+    });
+    fCrashed = false;  // asked once
+    return;
+  }
+  if (!fSafe && prefs.flag("general.restoreSession") && !session.project.empty() && openProject &&
+      std::filesystem::exists(session.project)) {
+    openProject(session.project);
+    return;
+  }
+  if (prefs.flag("general.startScreen") && !fSafe) cmds.run("file.start");
+  checkUpdatesQuietly();
+}
+
+void AppFrame::checkUpdatesQuietly() {
+  if (!prefs.flag("general.checkUpdates") || !updater.hasIO()) return;
+  updater.check();
+}
+
+void AppFrame::saveSession() {
+  fn::frame::saveSession(fHost.settingsDir(), session);
+}
+
+void AppFrame::shutdown() {
+  if (fDown) return;
+  fDown = true;
+  if (!fSafe) prefs.save();
+  fn::frame::saveSession(fHost.settingsDir(), session);
+  guard.finish();
+}
+
+void AppFrame::frameDone(const FrameTiming& t, double dirtyShare) { perf.frame(t, dirtyShare); }
+
+ReportHeader AppFrame::reportHeader() {
+  ReportHeader h;
+  h.version = info.version;
+  h.platform = info.platform;
+  h.backend = fHost.backendName();
+  SkSize s = fWin.size();
+  h.window = std::to_string((int)s.width()) + "x" + std::to_string((int)s.height()) + " pt";
+  h.displayHz = fHost.displayHz();
+  if (engineLines) h.extra = engineLines();
+  return h;
+}
+
+void AppFrame::registerCommands() {
+  auto C = [this](const char* id, const char* title, const char* group, std::function<void()> run, Key key = Key::Unknown,
+                  uint32_t mods = 0, const char* kw = "") -> CommandDef& {
+    CommandDef d;
+    d.id = id; d.title = title; d.group = group; d.run = std::move(run); d.key = key; d.mods = mods; d.keywords = kw;
+    return cmds.add(std::move(d));
+  };
+  C("file.start", "Start screen…", "File", [this] { openStart(fWin, session.recent, {
+      [this](const Template& t) { if (newProject) newProject(t); else notices.post("New project: " + t.name, 0, Notices::Quiet); },
+      [this](const std::string& p) { if (openProject) openProject(p); },
+      [this] { cmds.run("file.open"); },
+      [this](bool on) { prefs.set("general.startScreen", Json(on)); }}, prefs.flag("general.startScreen")); }, Key::N, kPrimary, "new project templates recent");
+  C("file.open", "Open…", "File", [this] {
+      fHost.openFileDialog([this](std::vector<std::string> p) {
+        if (p.empty()) return;
+        session.addRecent(p[0]);
+        if (openProject) openProject(p[0]);
+      });
+    }, Key::O, kPrimary);
+  C("app.settings", "Settings…", "File", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }); }, Key::Comma, kPrimary, "preferences options");
+  C("app.palette", "Command palette…", "View", [this] { openPalette(fWin, cmds); }, Key::K, kPrimary, "search find run");
+  C("app.about", "About Fortuan", "Help", [this] {
+      openAbout(fWin, {info.version, info.release, info.engine, info.build, info.platform}); });
+  C("app.quit", "Quit", "File", [this] { shutdown(); fHost.quit(); }, Key::Q, kPrimary);
+  C("edit.undoHistory", "Undo history…", "Edit", [this] { if (history) openHistory(fWin, *history); else notices.post("Nothing to undo yet", 0, Notices::Quiet); },
+    Key::Unknown, 0, "undo redo list");
+  C("project.timeMachine", "Time Machine…", "File", [this] {
+      openTimeMachine(fWin, timeMachine, [this](const Snapshot& s, const std::string& d) { if (restoreProject) restoreProject(d, s.label); });
+    }, Key::Unknown, 0, "versions snapshots go back");
+  C("project.snapshot", "Keep this version now", "File", [this] {
+      std::string d = snapshotProject ? snapshotProject() : "";
+      if (d.empty()) { notices.post("No project is open", 0, Notices::Quiet); return; }
+      timeMachine.add("Saved by hand", d, unixNow());
+      notices.post("Version kept", 1, Notices::Quiet);
+    }, Key::Unknown, 0, "save version");
+  C("view.themeNext", "Next theme", "View", [this] {
+      auto ids = Theme::ids();
+      auto it = std::find(ids.begin(), ids.end(), fWin.theme().id);
+      prefs.set("look.theme", Json(ids[it == ids.end() ? 0 : (it - ids.begin() + 1) % ids.size()]));
+    }, Key::T, kPrimary | kShift, "colour skin look");
+  C("view.themePick", "Choose a theme…", "View", [this] {
+      std::vector<ui::MenuItem> items;
+      for (auto& id : Theme::ids()) {
+        ui::MenuItem m;
+        m.label = Theme::load(id).name;
+        m.check = true;
+        m.checked = id == fWin.theme().id;
+        m.run = [this, id] { prefs.set("look.theme", Json(id)); };
+        items.push_back(std::move(m));
+      }
+      openMenu(fWin, std::move(items), {fWin.size().width() / 2 - 100, 80});
+    }, Key::Unknown, 0, "colour skin look");
+  auto zoomBy = [this](float d) { float z = std::round((float)(d == 0 ? 1.0 : prefs.number("look.zoom") + d) * 20) / 20; prefs.set("look.zoom", Json(std::clamp(z, 0.75f, 1.5f))); };
+  C("view.zoomIn", "Bigger interface", "View", [zoomBy] { zoomBy(0.1f); }, Key::Plus, kPrimary);
+  C("view.zoomOut", "Smaller interface", "View", [zoomBy] { zoomBy(-0.1f); }, Key::Minus, kPrimary);
+  C("view.zoomReset", "Actual size", "View", [zoomBy] { zoomBy(0); }, Key::Num0, kPrimary);
+  C("view.closeWindows", "Close all floating windows", "View", [this] {
+      for (View* l : fWin.layers()) fWin.closeLayer(l);
+    });
+  C("view.performance", "Performance…", "View", [this] {
+      openPerformance(fWin, perf, [this] { return reportHeader(); }, [this] { cmds.run("help.benchmark"); }); }, Key::Unknown, 0, "cpu gpu fps report");
+  C("view.hud", "Frame-rate read-out", "View", [this] { prefs.set("performance.hud", Json(!prefs.flag("performance.hud"))); }, Key::H, kPrimary | kShift)
+      .checked = [this] { return prefs.flag("performance.hud"); };
+  C("view.whatIsChanged", "What is changed", "View", [this] {
+      auto ch = describeChanges(prefs);
+      std::string body;
+      for (size_t i = 0; i < ch.size() && i < 14; ++i) body += ch[i] + "\n";
+      if (ch.size() > 14) body += "… and " + std::to_string(ch.size() - 14) + " more";
+      if (ch.empty()) body = "Every setting is at its default.";
+      openDialog(fWin, "What is changed", body, {"Close", "Reset all"}, [this](int i) { if (i == 1) cmds.run("help.resetAll"); });
+    }, Key::Unknown, 0, "customisation reset");
+  C("view.fullScreen", "Full screen", "View", [this] { fHost.toggleFullScreen(); }, Key::F, kPrimary | kShift);
+  C("help.checkUpdates", "Check for updates…", "Help", [this] {
+      if (!updater.hasIO()) { notices.post("Updates are not available in this build", 0, Notices::Quiet); return; }
+      openUpdates(fWin, updater);
+      updater.check();
+    });
+  C("help.benchmark", "Run the benchmark…", "Help", [this] {
+      if (!benchmarkSteps) { notices.post("No benchmark steps in this build yet", 2, Notices::Loud); return; }
+      fBench.run(benchmarkSteps(), [this] {
+        auto rep = makeReport(reportHeader(), perf);
+        writeFileAtomic(fHost.settingsDir() + "/benchmark-report.txt", rep);
+        writeFileAtomic(fHost.settingsDir() + "/benchmark-report.json", makeReportJson(reportHeader(), perf).dump(true));
+        notices.post("Benchmark done; report saved", 1, Notices::Loud);
+        cmds.run("view.performance");
+      });
+      if (fClock) fClock->animate();
+    }, Key::Unknown, 0, "speed test");
+  C("help.safeMode", "Restart in safe mode", "Help", [this] {
+      guard.note("safe mode asked by the user");
+      fSafe = true;
+      notices.post("Safe mode until you quit: default look, plug-ins off", 2, Notices::Loud);
+    });
+  C("help.showFolder", "Show the settings folder", "Help", [this] { fHost.setClipboardText(fHost.settingsDir()); notices.post("Folder path copied: " + fHost.settingsDir(), 0, Notices::Loud); });
+  C("help.resetAll", "Reset every setting…", "Help", [this] {
+      openDialog(fWin, "Reset every setting?", "All settings go back to their defaults. Your projects are not touched.", {"Cancel", "Reset"}, [this](int i) {
+        if (i != 1) return;
+        for (auto& id : prefs.changedIds()) prefs.reset(id);
+        notices.post("Settings reset", 1, Notices::Loud);
+      });
+    });
+  C("help.shortcuts", "Keyboard shortcuts", "Help", [this] {
+      std::string body;
+      for (auto& c : cmds.all()) {
+        std::string k = Registry::shortcutText(c.key, c.mods);
+        if (!k.empty() && !c.title.empty()) body += k + "   " + c.title + "\n";
+      }
+      openDialog(fWin, "Keyboard shortcuts", body, {"Close"}, nullptr);
+    }, Key::Unknown, 0, "keys key sheet");
+  C("view.notifications", "Notifications…", "View", [this] { notices.openList(); });
+  C("edit.settingsSearch", "Search settings…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }, "", " "); });
+}
+
+}  // namespace fn::frame

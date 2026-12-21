@@ -1,0 +1,286 @@
+#include "frame/settings.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "include/core/SkCanvas.h"
+#include "include/core/SkRRect.h"
+#include "yoga/Yoga.h"
+
+namespace fn::frame {
+using namespace ui;
+
+std::vector<std::pair<const SettingTab*, const SettingRow*>> searchSettings(const std::string& q) {
+  std::vector<std::pair<const SettingTab*, const SettingRow*>> r;
+  auto low = [](std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; };
+  std::string needle = low(q);
+  for (auto& t : settingsSchema())
+    for (auto& row : t.rows) {
+      if (row.kind == SettingRow::Header) continue;
+      std::string hay = low(row.label + " " + row.hint + " " + row.keywords + " " + t.title);
+      if (hay.find(needle) != std::string::npos) r.push_back({&t, &row});
+    }
+  return r;
+}
+
+static std::string valueText(const SettingRow& r, const Json& v) {
+  char b[48];
+  switch (r.kind) {
+    case SettingRow::Toggle: return v.boolean() ? "on" : "off";
+    case SettingRow::Choice:
+      if (r.id == "look.theme") return Theme::load(v.str()).name;
+      for (auto& o : r.options) {
+        size_t bar = o.find('|');
+        if (o.substr(0, bar) == v.str()) return bar == std::string::npos ? o : o.substr(bar + 1);
+      }
+      return v.str();
+    case SettingRow::Slider: case SettingRow::Number:
+      std::snprintf(b, sizeof b, std::fabs(r.step - std::round(r.step)) < 1e-9 ? "%.0f" : "%.2f", v.num());
+      return std::string(b) + r.unit;
+    default: return v.str();
+  }
+}
+
+std::vector<std::string> describeChanges(const Prefs& p) {
+  std::vector<std::string> out;
+  for (auto& id : p.changedIds()) {
+    const SettingRow* r = findSetting(id);
+    std::string tab;
+    for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) tab = t.title;
+    out.push_back(r ? tab + " › " + r->label + ": " + valueText(*r, p.get(id)) : id + ": " + p.get(id).dump());
+  }
+  return out;
+}
+
+namespace {
+
+std::vector<std::pair<std::string, std::string>> choices(const SettingRow& r) {
+  std::vector<std::pair<std::string, std::string>> o;
+  if (r.id == "look.theme") {
+    for (auto& id : Theme::ids()) o.push_back({id, Theme::load(id).name});
+    return o;
+  }
+  for (auto& s : r.options) {
+    size_t bar = s.find('|');
+    o.push_back({s.substr(0, bar), bar == std::string::npos ? s : s.substr(bar + 1)});
+  }
+  return o;
+}
+
+// one row: label + hint on the left, the control on the right, ↺ when the value is not the default
+class RowView : public View {
+ public:
+  RowView(const SettingRow& r, Prefs& p, std::function<void(const std::string&)> run, const std::string& tabTitle)
+      : fRow(r), fPrefs(p) {
+    row().alignItems(1).gap(12).padding(7, 4);
+    View* left = add<View>();
+    left->grow().shrink(1).gap(1);
+    auto* l = left->add<Label>(r.label, 3, Label::Ink);
+    l->lines(2);
+    std::string h = r.hint;
+    if (!tabTitle.empty()) h = tabTitle + (h.empty() ? "" : " · " + h);
+    if (r.restart) h += (h.empty() ? "" : " · ") + std::string("from the next start");
+    if (!h.empty()) left->add<Label>(h, 1, Label::Mut)->lines(2);
+    fReset = add<Button>("↺", [this] { fPrefs.reset(fRow.id); });
+    fReset->tip = "Put back to the default";
+    View* ctl = add<View>();
+    ctl->row().alignItems(1).gap(8);
+    switch (r.kind) {
+      case SettingRow::Toggle:
+        fToggle = ctl->add<Toggle>(false, [this](bool on) { fPrefs.set(fRow.id, Json(on)); });
+        break;
+      case SettingRow::Choice:
+        fChoice = ctl->add<Button>("", [this] { openChoices(); });
+        fChoice->minWidth(150);
+        break;
+      case SettingRow::Slider:
+        fSlider = ctl->add<Slider>(150.f);
+        fSlider->onChange = [this](float v) {
+          double x = fRow.lo + v * (fRow.hi - fRow.lo);
+          x = std::round(x / fRow.step) * fRow.step;
+          x = std::clamp(x, fRow.lo, fRow.hi);
+          fPrefs.set(fRow.id, Json(x));
+        };
+        fSlider->defaultValue = (float)((r.def.num() - r.lo) / (r.hi - r.lo));
+        fValue = ctl->add<Label>("", 2, Label::Unit);
+        fValue->mono();
+        fValue->width(64);
+        break;
+      case SettingRow::Number:
+        fNumber = ctl->add<NumberField>(r.def.num(), r.lo, r.hi, r.unit, fabs(r.step - std::round(r.step)) < 1e-9 ? 0 : 2);
+        fNumber->step = r.step;
+        fNumber->onChange = [this](double v) { fPrefs.set(fRow.id, Json(v)); };
+        break;
+      case SettingRow::Text:
+        fText = ctl->add<TextField>("", "default", 190.f);
+        fText->onChange = [this](const std::string& s) { fPrefs.set(fRow.id, Json(s)); };
+        break;
+      case SettingRow::Action:
+        fAction = ctl->add<Button>("Open…", [run, id = r.id] { if (run) run(id); });
+        break;
+      default: break;
+    }
+    sync();
+  }
+  // the control shows the stored value (called after any change, also from outside)
+  void sync() {
+    Json v = fPrefs.get(fRow.id);
+    if (fToggle && fToggle->on() != v.boolean()) fToggle->setOn(v.boolean(), false);
+    if (fChoice) fChoice->setText(valueText(fRow, v) + "  ▾");
+    if (fSlider) {
+      float f = (float)((v.num() - fRow.lo) / (fRow.hi - fRow.lo));
+      if (std::fabs(fSlider->value() - f) > 1e-4f) fSlider->setValue(f);
+      std::string t = valueText(fRow, v);
+      if (fValue->text() != t) fValue->setText(t);
+    }
+    if (fNumber && !fNumber->editing() && fNumber->value() != v.num()) fNumber->setValue(v.num());
+    if (fText && fText->value() != v.str() && window() && window()->focused() != fText) fText->setValue(v.str());
+    if (fRow.kind != SettingRow::Action) fReset->setHidden(fPrefs.isDefault(fRow.id));
+  }
+  const SettingRow& setting() const { return fRow; }
+  std::string describe() const override { return fRow.label; }
+
+ private:
+  void openChoices() {
+    std::vector<ui::MenuItem> items;
+    std::string cur = fPrefs.get(fRow.id).str();
+    for (auto& c : choices(fRow)) {
+      ui::MenuItem m;
+      m.label = c.second;
+      m.check = true;
+      m.checked = c.first == cur;
+      m.run = [this, v = c.first] { fPrefs.set(fRow.id, Json(v)); };
+      items.push_back(std::move(m));
+    }
+    SkRect r = fChoice->winRect();
+    openMenu(*window(), std::move(items), {r.x(), r.bottom() + 2});
+  }
+  const SettingRow& fRow;
+  Prefs& fPrefs;
+  Button *fReset, *fChoice = nullptr, *fAction = nullptr;
+  Toggle* fToggle = nullptr;
+  Slider* fSlider = nullptr;
+  NumberField* fNumber = nullptr;
+  TextField* fText = nullptr;
+  Label* fValue = nullptr;
+};
+
+class TabItem : public View {
+ public:
+  TabItem(std::string title, std::function<void()> click) : fClick(std::move(click)) {
+    padding(7, 12);
+    fL = add<Label>(std::move(title), 3, Label::Lab);
+    clips = false;
+  }
+  void setOn(bool on) { if (on != fOn) { fOn = on; fL->setRole(on ? Label::OnAccent : Label::Lab); invalidate(); } }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    if (!fOn && !hovered()) return;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(fOn ? x.th.accentFill : withAlpha(x.th.accentFill, 0.35f));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), x.th.radius, x.th.radius), p);
+  }
+  bool pointer(const PointerEvent& e, SkPoint) override {
+    if (e.kind == PointerEvent::Up && e.button == 0) { fClick(); return true; }
+    return e.kind == PointerEvent::Down;
+  }
+  std::string describe() const override { return fL->text(); }
+
+ private:
+  std::function<void()> fClick;
+  Label* fL;
+  bool fOn = false;
+};
+
+class SettingsView : public Box {
+ public:
+  SettingsView(Prefs& p, std::function<void(const std::string&)> run) : Box(Box::Panel2, 8, true), fPrefs(p), fRun(std::move(run)) {
+    width(780).height(540).padding(14).gap(10);
+    outset = 14;
+    View* top = add<View>();
+    top->row().alignItems(1).gap(10);
+    top->add<Label>("Settings", 4, Label::Ink, 600);
+    top->add<View>()->grow();
+    fSearch = top->add<TextField>("", "Search settings", 240.f);
+    fSearch->onChange = [this](const std::string&) { fill(); };
+    top->add<Button>("Done", [this] { window()->closeLayer(this); })->setOn(true);
+    View* body = add<View>();
+    body->row().gap(14).grow();
+    View* tabs = body->add<View>();
+    tabs->width(170).gap(2);
+    int idx = 0;
+    for (auto& t : settingsSchema()) {
+      int i = idx++;
+      fTabs.push_back(tabs->add<TabItem>(t.title, [this, i] { select(i); }));
+    }
+    fScroll = body->add<ScrollView>();
+    fScroll->grow();
+    fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
+    fill();
+  }
+  ~SettingsView() override { fPrefs.unobserve(fObs); }
+  void select(int i) {
+    fTab = i;
+    fSearch->setValue("");
+    fill();
+  }
+  void setSearch(const std::string& q) { fSearch->setValue(q); fill(); }
+  bool key(const KeyEvent& e) override {
+    if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
+    return false;
+  }
+  int tab() const { return fTab; }
+  const std::vector<RowView*>& rows() const { return fRows; }
+  TextField* search() const { return fSearch; }
+
+ private:
+  void fill() {
+    View* c = fScroll->content();
+    c->clearChildren();
+    fRows.clear();
+    std::string q = fSearch->value();
+    if (q.empty()) {
+      const SettingTab& t = settingsSchema()[fTab];
+      for (size_t i = 0; i < fTabs.size(); ++i) fTabs[i]->setOn((int)i == fTab);
+      for (auto& r : t.rows) addRow(c, r, "");
+    } else {
+      for (auto* tb : fTabs) tb->setOn(false);
+      auto hits = searchSettings(q);
+      if (hits.empty()) c->add<Label>("No setting matches “" + q + "”", 2, Label::Mut);
+      for (auto& h : hits) addRow(c, *h.second, h.first->title);
+    }
+    fScroll->scrollTo(0);
+    c->relayout();
+  }
+  void addRow(View* c, const SettingRow& r, const std::string& tabTitle) {
+    if (r.kind == SettingRow::Header) {
+      c->add<Label>(r.label, 1, Label::Mut, 600);
+      return;
+    }
+    RowView* rv = c->add<RowView>(r, fPrefs, fRun, tabTitle);
+    fRows.push_back(rv);
+  }
+  Prefs& fPrefs;
+  std::function<void(const std::string&)> fRun;
+  TextField* fSearch;
+  ScrollView* fScroll;
+  std::vector<TabItem*> fTabs;
+  std::vector<RowView*> fRows;
+  int fTab = 0, fObs = 0;
+};
+
+}  // namespace
+
+View* openSettings(Window& w, Prefs& p, std::function<void(const std::string&)> run, const std::string& tab,
+                   const std::string& search) {
+  auto v = std::make_unique<SettingsView>(p, std::move(run));
+  SettingsView* sv = v.get();
+  const auto& sch = settingsSchema();
+  for (size_t i = 0; i < sch.size(); ++i) if (sch[i].id == tab) sv->select((int)i);
+  if (!search.empty()) sv->setSearch(search);
+  View* l = w.openLayer(std::move(v), {0, 0}, true);
+  return l;
+}
+
+}  // namespace fn::frame

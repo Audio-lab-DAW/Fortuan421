@@ -62,6 +62,7 @@ fn::Key keyOf(const EmscriptenKeyboardEvent* e) {
   if (c == "F11") return fn::Key::F11;
   if (c == "Equal" || c == "NumpadAdd") return fn::Key::Plus;
   if (c == "Minus" || c == "NumpadSubtract") return fn::Key::Minus;
+  if (c == "Comma") return fn::Key::Comma;
   if (c.size() == 4 && c.rfind("Key", 0) == 0) return fn::letterKey(c[3]);
   if (c.size() == 6 && c.rfind("Digit", 0) == 0) return fn::letterKey(c[5]);
   return fn::Key::Unknown;
