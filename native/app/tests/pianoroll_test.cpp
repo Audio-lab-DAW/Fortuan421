@@ -733,12 +733,35 @@ int main(int argc, char** argv) {
     {
       int ati = -1, aci = -1;
       for (size_t t = 0; t < S->tracks.size() && ati < 0; ++t)
-        for (size_t c = 0; c < S->tracks[t].clips.size(); ++c) if (!S->tracks[t].clips[c].midi && !S->tracks[t].clips[c].buf.empty() && S->tracks[t].clips[c].dur > 0) { ati = (int)t; aci = (int)c; break; }
+        for (size_t c = 0; c < S->tracks[t].clips.size(); ++c) if (!S->tracks[t].clips[c].midi && !S->tracks[t].clips[c].buf.empty()) { ati = (int)t; aci = (int)c; break; }
+      if (ati < 0) {  // the old .audiolab test song has no audio: a stand-in recording on the last track
+        const int lt = (int)S->tracks.size() - 1;
+        S->editTrack(lt, "test recording", [&](fm::Value& t) {
+          std::vector<fm::Value> cs;
+          for (size_t i = 0; i < t.get("clips").size(); ++i) cs.push_back(t.get("clips").at(i));
+          fm::Value c = fm::emptyObj();
+          c = fm::objWith(c, fm::key("id"), fm::Value::str("tkrec1"));
+          c = fm::objWith(c, fm::key("name"), fm::Value::str("Take test"));
+          c = fm::objWith(c, fm::key("start"), fm::Value::num(96));
+          c = fm::objWith(c, fm::key("len"), fm::Value::num(16));
+          c = fm::objWith(c, fm::key("off"), fm::Value::num(0));
+          c = fm::objWith(c, fm::key("buf"), fm::Value::str("tkbuf1"));
+          c = fm::objWith(c, fm::key("dur"), fm::Value::num(16 * 60 / S->bpm));
+          cs.push_back(c);
+          t = fm::objWith(t, fm::key("clips"), fm::makeArr(std::move(cs)));
+          return true;
+        });
+        int a, b;
+        if (S->findClip("tkrec1", a, b)) { ati = a; aci = b; }
+      }
       check(ati >= 0, "an audio clip to record takes on");
       if (ati >= 0) {
         const song::Clip ac = S->tracks[ati].clips[aci];
-        const double tot = ac.dur * S->bpm / 60, L = tot / 3.2;
+        // the old .audiolab test song carries no audio length: take the clip's own length then
+        const double dur = ac.dur > 0 ? ac.dur : std::max(4.0, ac.len) * 60 / S->bpm;
+        const double tot = dur * S->bpm / 60, L = tot / 3.2;
         S->editClip(ac.id, "loop", [&](fm::Value& c) {
+          c = fm::objWith(c, fm::key("dur"), fm::Value::num(dur));
           fm::Value lp = fm::emptyObj();
           lp = fm::objWith(lp, fm::key("a"), fm::Value::num(ac.start));
           lp = fm::objWith(lp, fm::key("L"), fm::Value::num(L));
