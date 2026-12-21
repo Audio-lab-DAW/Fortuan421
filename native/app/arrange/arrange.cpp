@@ -461,6 +461,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Backspace: deleteSelection(); return true;
     case Key::Escape: setTool(Tool::Pointer); select({}, false); return true;
     case Key::C: setTool(tool == Tool::Scissors ? Tool::Pointer : Tool::Scissors); return true;
+    case Key::W: setTool(tool == Tool::Warp ? Tool::Pointer : Tool::Warp); return true;  // task NGP7: the warp tool
     case Key::P:  // the selected MIDI clip in the piano roll (again: close it)
       if (fPiano->isOpen() && (sel.empty() || sel.count(fPiano->clipId))) { fPiano->close(); return true; }
       for (const std::string& id : sel) if (openPianoRoll(id)) return true;
@@ -638,6 +639,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));
   }
+  if (fS->timelineOver) fS->timelineOver(c, bounds(), fS->fV.x0, fS->fV.ppb);
   float px = xOf(fS->fBeat);
   fPlayX = px;
   if (px < -2 || px > bounds().width() + 2) return;
