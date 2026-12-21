@@ -1,0 +1,294 @@
+// Fortuan Native (task NUI stage 4): see gallery.h.
+#include "core/ui/gallery.h"
+
+#include <cmath>
+#include <cstdio>
+
+#include "include/core/SkCanvas.h"
+#include "yoga/Yoga.h"
+
+namespace fn::ui {
+
+// ---- shapes
+
+void ShapesView::paint(SkCanvas* c, const Ctx& x) {
+  c->save();
+  c->clipRect(bounds());
+  fScene.draw(c, x.text, bounds().width(), bounds().height(), fT, panX, panY, zoom);
+  c->restore();
+}
+
+bool ShapesView::tick(double now) {
+  if (fLast >= 0) fT += std::min(now - fLast, 0.1);
+  fLast = now;
+  invalidate();
+  bool go = playing && !hidden() && window() && !window()->root()->hidden();
+  for (View* p = parent(); p && go; p = p->parent()) go = !p->hidden();
+  if (!go) fLast = -1;
+  return go;
+}
+
+bool ShapesView::scroll(const ScrollEvent& e, SkPoint p) {
+  if (e.mods & kCtrl) {
+    float nz = std::clamp(zoom * std::exp(-e.dy * 0.01f), 0.25f, 8.f), k = nz / zoom;
+    panX = p.x() - (p.x() - panX) * k;
+    panY = p.y() - (p.y() - panY) * k;
+    zoom = nz;
+  } else {
+    panX += e.dx;
+    panY += e.dy;
+  }
+  invalidate();
+  return true;
+}
+
+// ---- gallery
+
+namespace {
+// the window's background: a right-click that no widget used opens the context menu
+struct ContextBox : Box {
+  ContextBox() : Box(Box::None) {}
+  std::function<void(SkPoint)> onContext;
+  bool hitSelf(SkPoint) const override { return true; }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind != PointerEvent::Down || e.button != 1 || !onContext) return false;
+    onContext({winRect().x() + p.x(), winRect().y() + p.y()});
+    return true;
+  }
+};
+}  // namespace
+
+static View* section(View* parent, const std::string& title, float w = 0) {
+  Box* b = parent->add<Box>(Box::Panel, 6, true);
+  b->padding(12).gap(10);
+  if (w > 0) b->width(w);
+  if (!title.empty()) b->add<Label>(title, 1, Label::Mut, 600);
+  return b;
+}
+
+static View* line(View* parent, float gap = 8) {
+  View* r = parent->add<View>();
+  r->row().alignItems(1).gap(gap);
+  return r;
+}
+
+void openThemeMenu(Window& w, Gallery& g) {
+  std::vector<MenuItem> items;
+  for (const std::string& id : Theme::ids()) {
+    Theme t = Theme::load(id);
+    MenuItem it;
+    it.label = t.name;
+    it.check = true;
+    it.checked = id == w.theme().id;
+    it.run = [&w, &g, id] {
+      w.setTheme(id);
+      g.themeBtn->setText("Theme: " + w.theme().name);
+    };
+    items.push_back(std::move(it));
+  }
+  SkRect r = g.themeBtn->winRect();
+  openMenu(w, std::move(items), {r.x(), r.bottom() + 4});
+}
+
+Gallery buildGallery(Window& w, int shapes) {
+  Gallery g;
+  auto root = std::make_unique<ContextBox>();
+  ContextBox* rootV = root.get();
+  root->padding(16).gap(12);
+
+  // header
+  View* hdr = line(root.get(), 10);
+  hdr->add<Label>("Fortuan Native", 4, Label::Ink, 600);
+  hdr->add<Label>("UI toolkit · stage 4", 2, Label::Mut);
+  hdr->add<View>()->grow();
+  g.themeBtn = hdr->add<Button>("Theme: " + w.theme().name);
+  g.themeBtn->tip = "Colours from the page's theme files (themes/*.tokens.json)";
+  hdr->add<Label>("Interface size", 1, Label::Lab);
+  g.size = hdr->add<Slider>(110.f);
+  g.size->setValue((1 - 0.75f) / 0.75f);
+  g.size->defaultValue = (1 - 0.75f) / 0.75f;
+  g.size->tip = "Interface size 75 % to 150 % (Cmd/Ctrl + = / - / 0)";
+  g.size->onChange = [&w](float v) { w.setZoom(0.75f + std::round(v * 15) * 0.05f); };
+
+  g.tabs = root->add<Tabs>();
+  g.tabs->grow();
+
+  // ---- Widgets tab
+  View* pw = g.tabs->addTab("Widgets");
+  pw->row().wrap().gap(12);
+  YGNodeStyleSetAlignContent(pw->node(), YGAlignFlexStart);
+
+  View* s = section(pw, "BUTTONS", 300);
+  View* r = line(s);
+  g.playBtn = r->add<Button>("Play");
+  r->add<Button>("Loop")->toggles();
+  Button* dis = r->add<Button>("Disabled");
+  dis->setEnabled(false);
+  r = line(s);
+  Button* tipB = r->add<Button>("Hover for a tooltip");
+  tipB->tip = "Tooltips open after 0.6 s of hover, on the one frame clock";
+  Button* ctr = r->add<Button>("Count 0");
+  auto count = std::make_shared<int>(0);
+  ctr->onClick = [ctr, count] { ctr->setText("Count " + std::to_string(++*count)); };
+
+  s = section(pw, "TOGGLES", 220);
+  const char* tnames[] = {"Follow playhead", "Metronome", "Snap to grid"};
+  for (int i = 0; i < 3; ++i) {
+    r = line(s);
+    Toggle* t = r->add<Toggle>(i != 1);
+    if (i == 0) g.toggle = t;
+    r->add<Label>(tnames[i], 2, Label::Lab);
+  }
+
+  s = section(pw, "DIALS (SHAPE ONLY; MATERIALS IN STAGE 5)");
+  r = line(s, 6);
+  g.dial = r->add<Dial>("Volume");
+  g.dial->defaultValue = 0.75f;
+  g.dial->format = [](float v) {
+    double db = v <= 0 ? -INFINITY : 40 * std::log10(v / 0.75);
+    char b[32];
+    if (std::isinf(db)) return std::string("−∞ dB");
+    std::snprintf(b, sizeof b, "%+.1f dB", db);
+    std::string t = b;
+    if (t[0] == '-') t = "\xE2\x88\x92" + t.substr(1);
+    return t;
+  };
+  g.dial->setValue(0.75f);
+  Dial* pan = r->add<Dial>("Pan");
+  pan->bipolar = true;
+  pan->format = [](float v) {
+    int p = (int)std::lround((v - 0.5f) * 200);
+    return p == 0 ? std::string("C") : std::to_string(std::abs(p)) + (p < 0 ? " L" : " R");
+  };
+  pan->setValue(0.49f);
+  pan->setValue(0.5f);
+  Dial* cut = r->add<Dial>("Cutoff");
+  cut->format = [](float v) {
+    double hz = 20 * std::pow(1000.0, v);
+    char b[32];
+    if (hz >= 1000) std::snprintf(b, sizeof b, "%.2f kHz", hz / 1000);
+    else std::snprintf(b, sizeof b, "%.0f Hz", hz);
+    return std::string(b);
+  };
+  cut->setValue(0.62f);
+  r->add<Dial>("Res", 28.f)->setValue(0.3f);
+
+  s = section(pw, "SLIDERS AND NUMBERS", 330);
+  r = line(s);
+  r->add<Label>("Send A", 2, Label::Lab)->width(64);
+  Slider* sl = r->add<Slider>(140.f);
+  sl->setValue(0.4f);
+  Label* slv = r->add<Label>("40 %", 2, Label::Ink);
+  slv->mono();
+  sl->onChange = [slv](float v) { slv->setText(std::to_string((int)std::lround(v * 100)) + " %"); };
+  r = line(s);
+  r->add<Label>("Tempo", 2, Label::Lab)->width(64);
+  g.tempo = r->add<NumberField>(120.0, 20, 999, "BPM", 2);
+  g.tempo->step = 0.01;
+  r = line(s);
+  r->add<Label>("Gain", 2, Label::Lab)->width(64);
+  r->add<NumberField>(-6.0, -70, 24, "dB", 1);
+  r = line(s);
+  r->add<Label>("Delay", 2, Label::Lab)->width(64);
+  NumberField* dl = r->add<NumberField>(250, 0, 2000, "ms", 0);
+  dl->step = 1;
+
+  s = section(pw, "MENUS, NOTIFICATIONS, DIALOGS", 330);
+  r = line(s);
+  g.menuBtn = r->add<Button>("Clip menu \xE2\x96\xBE");
+  Button* nb = r->add<Button>("Notify");
+  Button* db = r->add<Button>("Dialog…");
+  g.status = s->add<Label>("Right-click anywhere for the same menu.", 1, Label::Mut);
+  Label* status = g.status;
+  auto clipMenu = [&w, status](SkPoint at) {
+    auto say = [status](std::string t) { return [status, t] { status->setText("Chose: " + t); }; };
+    std::vector<MenuItem> colours;
+    for (const char* c : {"Red", "Orange", "Yellow", "Green", "Blue", "Violet"}) colours.push_back({c, say(c)});
+    std::vector<MenuItem> fades = {{"Fade in", say("Fade in")}, {"Fade out", say("Fade out")}, {"Crossfade", say("Crossfade")}};
+    MenuItem warp{"Warp", say("Warp")};
+    warp.check = warp.checked = true;
+    MenuItem del{"Delete", say("Delete"), "\xE2\x8C\xAB"};
+    del.danger = true;
+    MenuItem off{"Consolidate", {}};
+    off.disabled = true;
+    MenuItem col{"Colour", {}};
+    col.kids = colours;
+    MenuItem fd{"Fades", {}};
+    fd.kids = fades;
+    openMenu(w, {{"Cut", say("Cut"), "⌘X"}, {"Copy", say("Copy"), "⌘C"}, {"Paste", say("Paste"), "⌘V"}, {"-"},
+                 warp, col, fd, off, {"-"}, del},
+             at);
+  };
+  rootV->onContext = clipMenu;
+  g.menuBtn->onClick = [clipMenu, mb = g.menuBtn] {
+    SkRect rr = mb->winRect();
+    clipMenu({rr.x(), rr.bottom() + 4});
+  };
+  int* nk = new int(0);  // lives as long as the app
+  nb->onClick = [&w, nk] {
+    const char* t[] = {"Saved “Fractals.421”", "Bounce finished: 2 stems", "Disk is almost full", "Audio device lost"};
+    int k = (*nk)++ % 4;
+    w.notify(t[k], k == 0 ? 0 : k);
+  };
+  db->onClick = [&w, status] {
+    openDialog(w, "Close this project?", "You have changes that are not saved. They are lost if you close without saving.",
+               {"Don't save", "Cancel", "Save"}, [status](int i) {
+                 const char* n[] = {"Don't save", "Cancel", "Save"};
+                 status->setText(std::string("Dialog: ") + (i < 0 ? "closed" : n[i]));
+               });
+  };
+
+  // ---- Text tab
+  View* pt = g.tabs->addTab("Text");
+  pt->gap(12);
+  s = section(pt, "");
+  r = line(s);
+  r->add<Label>("Name", 2, Label::Lab)->width(70);
+  g.name = r->add<TextField>("Fortuan 4:2:1", "Track name", 260.f);
+  r = line(s);
+  r->add<Label>("Search", 2, Label::Lab)->width(70);
+  TextField* search = r->add<TextField>("", "Find devices, presets, samples…", 260.f);
+  Label* echo = s->add<Label>("Type, select (Shift + arrows, drag, double-click), copy and paste; input methods show "
+                              "their composing text underlined.", 1, Label::Mut);
+  echo->lines(2);
+  search->onChange = [echo](const std::string& t) { echo->setText(t.empty() ? std::string("(empty)") : "Searching: " + t); };
+  s = section(pt, "");
+  s->add<Label>("Scripts and fallback", 1, Label::Mut, 600);
+  s->add<Label>("Fortuan 4:2:1 · 日本語 · العربية · Ελληνικά · ✓ ♪ → −6.0 dB", 3, Label::Ink);
+  Label* para = s->add<Label>(
+      "Every view lays out with Yoga and draws with Skia into one GPU surface per window. A label keeps its laid-out "
+      "paragraph until its text, width or theme changes, so a frame that changes a dial value repaints that dial's small "
+      "area and nothing else. When nothing changes, no frame is drawn.",
+      2, Label::Lab);
+  para->lines(4);
+  g.files = s->add<Label>("Drop files on the window or use File > Open.", 1, Label::Mut);
+
+  // ---- List tab
+  View* pl = g.tabs->addTab("List");
+  g.list = pl->add<ScrollView>();
+  g.list->height(360).width(420);
+  Box* lb = g.list->content()->add<Box>(Box::Panel, 6, true);
+  lb->padding(4, 0);
+  const char* kinds[] = {"Drums", "Bass", "Pad", "Lead", "Vocals", "FX"};
+  for (int i = 0; i < 60; ++i) {
+    View* row = lb->add<View>();
+    row->row().alignItems(1).height(26).padding(0, 10).gap(10);
+    char b[48];
+    std::snprintf(b, sizeof b, "%02d", i + 1);
+    row->add<Label>(b, 1, Label::Mut)->mono();
+    row->add<Label>(std::string(kinds[i % 6]) + " " + std::to_string(i / 6 + 1), 2, Label::Ink)->grow();
+    row->add<Toggle>(i % 3 != 0);
+  }
+
+  // ---- Shapes test
+  View* ps = g.tabs->addTab("Shapes test");
+  g.shapes = ps->add<ShapesView>(shapes);
+  g.tabs->onSelect = [sv = g.shapes](int i) {
+    if (i == 3) sv->start();
+  };
+
+  g.root = std::move(root);
+  return g;
+}
+
+}  // namespace fn::ui

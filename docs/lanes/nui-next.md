@@ -31,6 +31,10 @@ D3D: GrD3DTextureResourceInfo's constructor ADOPTS the resource: fill fields and
 Dev loops: tools/native-app/dev.sh (native: rebuild + restart on save) | dev.sh web (WASM, WebGL 2, localhost:8766, page reloads)
 | dev.sh preview (CI's web zip, no compiler). WASM: emsdk 4.0.10, -fno-exceptions, fonts bundled (fetch_fonts.sh), CI job 'web'.
 
+Stage 4 toolkit (native/app/core/ui/, docs/native-ui/ui-toolkit.md): View (Yoga layout, paint, events) + Window (layers,
+focus, shortcuts, one frame clock, dirty areas into a retained backing). Never add a timer: animate()/wakeAt(). Fonts and
+themes are compiled in (cmake/Embed.cmake). Yoga pinned by commit (FetchContent; offline: -DFN_YOGA_DIR). Headless checks
+drive the gallery; Linux CI compares native/app/tests/golden (refresh: --update-golden, only after looking at the PNGs).
 Stages: 0 parity (done) | 1 libthalamus | 2 C++ document + undo | 3 skeleton + Skia | 4 UI toolkit | 5 materials | 6 transport +
 arrangement plays (first milestone) | 7 arrangement editing | 8 Mixer | 9 devices + browser | 10 piano roll | 11 Clips/Live + loop dock
 | 12 controllers | 13 plug-ins | 14 app frame | 15 analysis + AI | 16 export + switch-over.

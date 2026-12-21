@@ -1,0 +1,25 @@
+// Fortuan Native (task NUI stage 4): animation helpers. No timers: a view that animates calls animate() and reads its
+// tweens in tick(now) / paint() with the window's frame time, so every animation runs on the one frame clock.
+#pragma once
+#include <algorithm>
+#include <cmath>
+
+namespace fn::ui {
+
+inline float easeOut(float t) { return 1 - (1 - t) * (1 - t) * (1 - t); }
+inline float easeInOut(float t) { return t < 0.5f ? 4 * t * t * t : 1 - std::pow(-2 * t + 2, 3.f) / 2; }
+
+struct Tween {
+  float from = 0, to = 0;
+  double t0 = 0, dur = 0;
+  void start(float a, float b, double now, double d) { from = a; to = b; t0 = now; dur = d; }
+  void jump(float v) { from = to = v; dur = 0; }
+  float at(double now) const {
+    if (dur <= 0 || now >= t0 + dur) return to;
+    float k = (float)std::clamp((now - t0) / dur, 0.0, 1.0);
+    return from + (to - from) * easeOut(k);
+  }
+  bool running(double now) const { return dur > 0 && now < t0 + dur; }
+};
+
+}  // namespace fn::ui

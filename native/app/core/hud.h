@@ -41,6 +41,8 @@ struct HudInfo {
   bool animating = true;
   float scale = 1;
   int widthPx = 0, heightPx = 0;
+  double dirtyShare = 0;  // stage 4: share of the window redrawn in the last frame
+  int dirtyRects = 0, views = 0;
 };
 
 // Top-right panel: numbers plus a 240-frame graph of frame interval (bars) and UI ms / GPU ms (lines).

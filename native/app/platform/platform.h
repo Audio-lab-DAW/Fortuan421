@@ -49,10 +49,25 @@ struct PinchEvent {
 };
 
 // Keys the core cares about by name; everything else arrives as text (TextEvent) or code 0.
+// Letters A..Z and digits Num0..Num9 are contiguous (platform maps use Key(int(Key::A) + n)).
 enum class Key : uint16_t {
   Unknown = 0, Escape, Enter, Tab, Backspace, Delete, Space, Left, Right, Up, Down, Home, End, PageUp, PageDown,
-  A, C, F, H, O, P, Q, V, X, Z, Plus, Minus, F11
+  A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+  Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9, Plus, Minus, F11
 };
+inline Key letterKey(char c) {  // 'a'..'z' / 'A'..'Z' / '0'..'9', else Unknown
+  if (c >= 'a' && c <= 'z') return Key(int(Key::A) + (c - 'a'));
+  if (c >= 'A' && c <= 'Z') return Key(int(Key::A) + (c - 'A'));
+  if (c >= '0' && c <= '9') return Key(int(Key::Num0) + (c - '0'));
+  return Key::Unknown;
+}
+inline char keyChar(Key k) {  // the shortcut's character ('A'..'Z', '0'..'9', '+', '-'), 0 for other keys
+  if (k >= Key::A && k <= Key::Z) return char('A' + (int(k) - int(Key::A)));
+  if (k >= Key::Num0 && k <= Key::Num9) return char('0' + (int(k) - int(Key::Num0)));
+  if (k == Key::Plus) return '+';
+  if (k == Key::Minus) return '-';
+  return 0;
+}
 
 struct KeyEvent {
   bool down = true;
@@ -69,7 +84,8 @@ struct TextEvent {
 
 // Commands of the native menu bar (and the same shortcuts on every platform).
 enum class Command : uint16_t {
-  None = 0, About, OpenFile, Copy, Paste, ToggleHud, ToggleAnimation, MoreShapes, FewerShapes, FullScreen, Minimize, Quit
+  None = 0, About, OpenFile, Copy, Paste, ToggleHud, ToggleAnimation, MoreShapes, FewerShapes, FullScreen, Minimize, Quit,
+  Cut, SelectAll, ShowGallery, ShowShapes, NextTheme, ZoomIn, ZoomOut, ZoomReset
 };
 
 struct MenuItem {
@@ -106,6 +122,8 @@ class Host {
   virtual sk_sp<SkFontMgr> fontMgr() = 0;
   virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
+  // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
+  virtual void setTextInputRect(float x, float y, float w, float h) {}
 };
 
 }  // namespace fn

@@ -73,39 +73,18 @@ fn::Key keyOf(NSEvent* e) {
   }
   NSString* s = e.charactersIgnoringModifiers.lowercaseString;
   if (s.length != 1) return fn::Key::Unknown;
-  switch ([s characterAtIndex:0]) {
-    case 'a': return fn::Key::A;
-    case 'c': return fn::Key::C;
-    case 'f': return fn::Key::F;
-    case 'h': return fn::Key::H;
-    case 'o': return fn::Key::O;
-    case 'p': return fn::Key::P;
-    case 'q': return fn::Key::Q;
-    case 'v': return fn::Key::V;
-    case 'x': return fn::Key::X;
-    case 'z': return fn::Key::Z;
-    case '+': case '=': return fn::Key::Plus;
-    case '-': return fn::Key::Minus;
-    default: return fn::Key::Unknown;
-  }
+  const unichar ch = [s characterAtIndex:0];
+  if (ch == '+' || ch == '=') return fn::Key::Plus;
+  if (ch == '-') return fn::Key::Minus;
+  return ch < 128 ? fn::letterKey((char)ch) : fn::Key::Unknown;
 }
 
 NSString* keyEquivalent(fn::Key k) {
-  switch (k) {
-    case fn::Key::A: return @"a";
-    case fn::Key::C: return @"c";
-    case fn::Key::F: return @"f";
-    case fn::Key::H: return @"h";
-    case fn::Key::O: return @"o";
-    case fn::Key::P: return @"p";
-    case fn::Key::Q: return @"q";
-    case fn::Key::V: return @"v";
-    case fn::Key::X: return @"x";
-    case fn::Key::Z: return @"z";
-    case fn::Key::Plus: return @"=";
-    case fn::Key::Minus: return @"-";
-    default: return @"";
-  }
+  if (k == fn::Key::Plus) return @"=";
+  const char c = fn::keyChar(k);
+  if (!c) return @"";
+  const char lower[2] = {(char)((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c), 0};
+  return [NSString stringWithUTF8String:lower];
 }
 
 fn::Phase phaseOf(NSEventPhase p) {
@@ -177,6 +156,8 @@ class MacWindow : public fn::Host {
   void toggleFullScreen() override { [window toggleFullScreen:nil]; }
   void minimize() override { [window miniaturize:nil]; }
   void quit() override { [NSApp terminate:nil]; }
+  NSRect imeRect = NSMakeRect(40, 200, 10, 20);  // view points (flipped), from the focused text field's caret
+  void setTextInputRect(float x, float y, float w, float h) override { imeRect = NSMakeRect(x, y, w, h); }
   std::string settingsDir() override {
     NSURL* base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
                                                        inDomains:NSUserDomainMask]
@@ -393,8 +374,8 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 - (NSAttributedString*)attributedSubstringForProposedRange:(NSRange)r actualRange:(NSRangePointer)a { return nil; }
 - (NSArray<NSAttributedStringKey>*)validAttributesForMarkedText { return @[]; }
 - (NSRect)firstRectForCharacterRange:(NSRange)r actualRange:(NSRangePointer)a {
-  // the candidate window sits under the info panel's text line (stage 4 gives real caret rectangles)
-  NSRect local = NSMakeRect(40, 200, 10, 20);
+  // the candidate window opens at the focused text field's caret (Host::setTextInputRect)
+  NSRect local = _host ? _host->imeRect : NSMakeRect(40, 200, 10, 20);
   return [self.window convertRectToScreen:[self convertRect:local toView:nil]];
 }
 - (NSUInteger)characterIndexForPoint:(NSPoint)p { return NSNotFound; }
@@ -607,6 +588,7 @@ int main(int argc, const char* argv[]) {
     mw.window.contentView = mw.view;
     mw.layer = (CAMetalLayer*)mw.view.layer;
     mw.core = std::make_unique<fn::AppCore>(mw);
+    if (!mw.selftestDir.empty()) mw.core->command(fn::Command::ShowShapes);  // the window check measures the shape test
     mw.settingsDir();  // make the folder
     del.main = &mw;
     [mw.window makeFirstResponder:mw.view];

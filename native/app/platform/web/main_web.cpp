@@ -62,21 +62,8 @@ fn::Key keyOf(const EmscriptenKeyboardEvent* e) {
   if (c == "F11") return fn::Key::F11;
   if (c == "Equal" || c == "NumpadAdd") return fn::Key::Plus;
   if (c == "Minus" || c == "NumpadSubtract") return fn::Key::Minus;
-  if (c.size() == 4 && c.rfind("Key", 0) == 0) {
-    switch (c[3]) {
-      case 'A': return fn::Key::A;
-      case 'C': return fn::Key::C;
-      case 'F': return fn::Key::F;
-      case 'H': return fn::Key::H;
-      case 'O': return fn::Key::O;
-      case 'P': return fn::Key::P;
-      case 'Q': return fn::Key::Q;
-      case 'V': return fn::Key::V;
-      case 'X': return fn::Key::X;
-      case 'Z': return fn::Key::Z;
-      default: break;
-    }
-  }
+  if (c.size() == 4 && c.rfind("Key", 0) == 0) return fn::letterKey(c[3]);
+  if (c.size() == 6 && c.rfind("Digit", 0) == 0) return fn::letterKey(c[5]);
   return fn::Key::Unknown;
 }
 

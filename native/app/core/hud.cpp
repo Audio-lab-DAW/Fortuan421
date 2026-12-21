@@ -54,7 +54,7 @@ static std::string ms(double v) {
 }
 
 void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInfo& info, float viewW) {
-  const float W = 300, H = 178, pad = 10;
+  const float W = 300, H = 194, pad = 10;
   const float x0 = viewW - W - 12, y0 = 12;
   SkPaint bg;
   bg.setColor(SkColorSetARGB(215, 14, 16, 22));
@@ -84,6 +84,10 @@ void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInf
   y += 16;
   std::snprintf(line, sizeof line, "%d shapes  %s  frames drawn %llu", info.shapes,
                 info.animating ? "animating" : "paused (idle = no frames)", (unsigned long long)s.drawn());
+  c->drawString(line, x0 + pad, y, f, dim);
+  y += 16;
+  std::snprintf(line, sizeof line, "redrawn %4.1f %% of window  %d rect(s)  %d views", info.dirtyShare * 100,
+                info.dirtyRects, info.views);
   c->drawString(line, x0 + pad, y, f, dim);
 
   // graph: bars = frame interval, cyan line = UI ms, orange line = GPU ms; guides at 8.3 / 16.7 / 33.3 ms

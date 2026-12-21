@@ -1,11 +1,14 @@
-// Fortuan Native (task NUI stage 3): see text.h.
+// Fortuan Native (task NUI stage 3/4): see text.h.
 #include "core/text.h"
 
+#include "core/ui/resources.h"
+#include "include/core/SkData.h"
 #include "include/core/SkFontStyle.h"
 #include "include/core/SkTypeface.h"
 #include "modules/skparagraph/include/ParagraphBuilder.h"
 #include "modules/skparagraph/include/ParagraphStyle.h"
 #include "modules/skparagraph/include/TextStyle.h"
+#include "modules/skparagraph/include/TypefaceFontProvider.h"
 #include "modules/skunicode/include/SkUnicode_icu.h"
 
 namespace fn {
@@ -25,10 +28,27 @@ static sk_sp<SkTypeface> firstOf(SkFontMgr* mgr, const char* const* names, size_
 
 TextKit::TextKit(sk_sp<SkFontMgr> mgr) : fMgr(std::move(mgr)) {
   fFonts = sk_make_sp<FontCollection>();
+  fUnicode = SkUnicodes::ICU::Make();
+  // the embedded fonts first (same text everywhere), the system's after them for anything they lack
+  auto prov = sk_make_sp<TypefaceFontProvider>();
+  sk_sp<SkTypeface> inter, jbm;
+  for (const char* f : {"fonts/Inter-Regular.ttf", "fonts/Inter-SemiBold.ttf", "fonts/Inter-Bold.ttf", "fonts/JetBrainsMono-Regular.ttf"}) {
+    const res::Blob* b = res::find(f);
+    if (!b || !fMgr) continue;
+    if (auto tf = fMgr->makeFromData(SkData::MakeWithoutCopy(b->data, b->size))) {
+      SkString fam;
+      tf->getFamilyName(&fam);
+      prov->registerTypeface(tf, fam);
+      if (!inter && fam.equals("Inter")) inter = tf;
+      if (!jbm && fam.equals("JetBrains Mono")) jbm = tf;
+      fBundled = true;
+    }
+  }
+  if (fBundled) fFonts->setAssetFontManager(prov);
   fFonts->setDefaultFontManager(fMgr);
   fFonts->enableFontFallback();
-  fUi = SkFont(firstOf(fMgr.get(), kSans, std::size(kSans), SkFontStyle::Normal()), 12);
-  fMono = SkFont(firstOf(fMgr.get(), kMono, std::size(kMono), SkFontStyle::Normal()), 11);
+  fUi = SkFont(inter ? inter : firstOf(fMgr.get(), kSans, std::size(kSans), SkFontStyle::Normal()), 12);
+  fMono = SkFont(jbm ? jbm : firstOf(fMgr.get(), kMono, std::size(kMono), SkFontStyle::Normal()), 11);
   for (SkFont* f : {&fUi, &fMono}) {
     f->setSubpixel(true);
     f->setEdging(SkFont::Edging::kAntiAlias);
@@ -38,16 +58,33 @@ TextKit::TextKit(sk_sp<SkFontMgr> mgr) : fMgr(std::move(mgr)) {
 
 std::unique_ptr<Paragraph> TextKit::paragraph(const std::string& utf8, float size, SkColor color, float width,
                                               bool bold) const {
-  TextStyle ts;
-  ts.setColor(color);
-  ts.setFontSize(size);
+  fn::TextStyle st;
+  st.size = size;
+  st.color = color;
+  st.weight = bold ? 700 : 400;
+  return layout(utf8, st, width);
+}
+
+std::unique_ptr<Paragraph> TextKit::layout(const std::string& utf8, const fn::TextStyle& st, float width) const {
+  skia::textlayout::TextStyle ts;
+  ts.setColor(st.color);
+  ts.setFontSize(st.size);
   std::vector<SkString> fams;
-  for (const char* n : kSans) fams.emplace_back(n);
+  if (st.mono)
+    for (const char* n : kMono) fams.emplace_back(n);
+  else
+    for (const char* n : kSans) fams.emplace_back(n);
   ts.setFontFamilies(fams);
-  if (bold) ts.setFontStyle(SkFontStyle::Bold());
+  ts.setFontStyle(SkFontStyle((SkFontStyle::Weight)st.weight, SkFontStyle::kNormal_Width, SkFontStyle::kUpright_Slant));
+  if (st.tabular && !st.mono) ts.addFontFeature(SkString("tnum"), 1);
   ParagraphStyle ps;
   ps.setTextStyle(ts);
-  auto b = ParagraphBuilder::make(ps, fFonts, SkUnicodes::ICU::Make());
+  ps.setTextAlign(st.align == 1 ? TextAlign::kCenter : st.align == 2 ? TextAlign::kRight : TextAlign::kLeft);
+  if (st.maxLines > 0) {
+    ps.setMaxLines(st.maxLines);
+    ps.setEllipsis(SkString("…"));
+  }
+  auto b = ParagraphBuilder::make(ps, fFonts, fUnicode);
   b->addText(utf8.c_str(), utf8.size());
   auto p = b->Build();
   p->layout(width);
