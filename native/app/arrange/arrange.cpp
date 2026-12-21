@@ -278,6 +278,7 @@ void ArrangeScreen::viewChanged() {
   fOverview->invalidate();
   fHeaders->placeMeters();
   if (fDockOn) fDock->invalidate();
+  if (fPiano) fPiano->syncFromArrange();
 }
 
 void ArrangeScreen::scrollBy(double beats, float dy) {

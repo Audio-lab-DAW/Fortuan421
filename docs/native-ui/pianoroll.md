@@ -33,12 +33,18 @@ Test: `fortuan_native_pianoroll_test --out DIR [--song FILE]` (ctest `pianoroll`
 - Keyboard piano ("Keys"): A W S E D F T G Y H U J K O L P, Z/X octave, scale lock and chords (key menu).
 - Slide and pressure (n.nex ps/pp) drawn on the notes; Shift-drag with the Velocity tool draws a slide, notes menu
   "Slide and pressure" sets / clears it. Ghosts button: other tracks' notes faintly behind (fit includes them).
+- Link button: the piano roll's time follows the arrangement (same ppb, a song beat at the same x), and zooming or
+  scrolling the piano roll moves the arrangement too: notes line up with the clips above for comparing.
+- Capture (capture-button.md): every keyboard-piano note is remembered (`PianoRoll::notePlayed`, also the feed for
+  stage 12's MIDI controllers); Capture turns the last phrase (silence gap 4/10/30 s) into a new MIDI clip on the
+  track, where it was played (song running) or at the playhead, optionally quantized; right-click = settings.
+- Tool buttons, Capture, Quantize and Keys open their menus on right-click (`Button::onRightClick`, new).
 - Export MIDI (pianoroll/midi_file.*): type 1, 480 ticks a beat, tempo, one track per instrument track; notes menu
   "Export this clip / the song as a MIDI file" or Shift+Cmd+E, written beside the song. readMidi reads it back (test).
 
 ## Not done yet (next stage 10 tasks)
-Editing inside the zoomed clip (PIC design A), drawing pressure curves, Capture
-window, Chord Match + chord lane, Paint step/velocity options, a save dialog for Export MIDI, step sequencer clips, loop-record takes,
+Editing inside the zoomed clip (PIC design A; Link covers the comparing part), drawing pressure curves, the
+Capture window's mini clip / history, Chord Match + chord lane, Paint step/velocity options, a save dialog for Export MIDI, step sequencer clips, loop-record takes,
 Quantize groove/track sources, Prefs persistence of the piano roll settings.
 
 ## Numbers (Linux CPU raster, 1440x900@1x, headless)

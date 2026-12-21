@@ -389,6 +389,57 @@ int main(int argc, char** argv) {
     for (auto& n : one) got = std::min(got, n.beat);
     check(one.size() == w1 && approx(got, first, 1e-3), "Export MIDI of one clip: its notes at song beats (" + std::to_string(one.size()) + " of " + std::to_string(w1) + ")");
   }
+  // ---- a tool button's right-click opens its menu
+  {
+    size_t layers = app.ui().layers().size();
+    SkRect tb = R->toolButton(ui::PianoRoll::Tool::Slice)->winRect();
+    click(tb.centerX(), tb.centerY(), 1);
+    check(app.ui().layers().size() == layers + 1, "right-click on the Slice button opens its menu");
+    key(Key::Escape);
+  }
+  // ---- Link: the piano roll's time follows the arrangement (a song beat sits at the same x in both)
+  {
+    R->link = true;
+    R->syncFromArrange();
+    frame();
+    double sb = R->clipStart + 2;  // a song beat inside the clip
+    float xa = A->timeline()->winRect().left() + A->timeline()->xOf(sb);
+    float xp = C->winRect().left() + C->xOf(sb - R->clipStart + R->clipOff);
+    check(std::fabs(xa - xp) < 0.5f, "Link: a beat is at the same x in the arrangement and the piano roll");
+    ScrollEvent z;
+    SkRect w = cw();
+    z.x = w.centerX(); z.y = w.centerY(); z.dy = -40; z.mods = kPrimary;
+    double ppbA = A->view().ppb;
+    app.scroll(z);
+    frame();
+    check(A->view().ppb > ppbA * 1.2 && std::fabs(A->view().ppb - C->ppb) < 1e-9, "Link: zooming the piano roll zooms the arrangement too");
+    R->link = false;
+    R->refreshBar();
+  }
+  // ---- Capture: play on the keyboard piano, then Capture makes a new clip with those notes
+  {
+    R->keysOn = true;
+    R->played.clear();
+    C->focus();
+    for (Key k : {Key::A, Key::D, Key::G}) {
+      app.key({true, false, k, 0});
+      for (int i = 0; i < 12; ++i) frame();
+      app.key({false, false, k, 0});
+      for (int i = 0; i < 6; ++i) frame();
+    }
+    R->keysOn = false;
+    check(R->played.size() == 3, "the keyboard piano's notes are remembered for Capture (" + std::to_string(R->played.size()) + ")");
+    size_t clips0 = S->tracks[pad].clips.size();
+    std::string capId = R->capture();
+    frame();
+    auto cn = capId.empty() ? std::vector<pr::Note>() : S->clipNotes(capId);
+    check(!capId.empty() && S->tracks[pad].clips.size() == clips0 + 1 && cn.size() == 3 && cn[0].p == 60 && cn[1].p == 64 && cn[2].p == 67,
+          "Capture: a new clip with the three played notes (C E G)");
+    check(cn.size() == 3 && approx(cn[1].s - cn[0].s, 0.3 * S->bpm / 60, 0.05), "Capture keeps the played timing (0.3 s apart)");
+    check(R->isOpen() && R->clipId == capId, "the captured clip opens in the piano roll");
+    A->openPianoRoll(cid);
+    frame();
+  }
   // ---- undo all of it: the clip as opened
   int steps = 0;
   while (S->store().seq() > seq0 && S->canUndo() && steps < 200) { A->undo(); ++steps; }

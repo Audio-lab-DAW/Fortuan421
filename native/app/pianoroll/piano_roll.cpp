@@ -56,6 +56,7 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
     Tool t = (Tool)i;
     Button* b = bar->add<Button>(toolName(t), [this, t] { setTool(t); });
     b->tip = std::string(kToolTip[i]) + " · right-click: its settings";
+    b->onRightClick = [this, t, b] { SkRect r = b->winRect(); toolMenu(t, {r.left(), r.bottom() + 2}); };
     fToolBtn[i] = b;
   }
   bar->add<View>()->width(8);
@@ -74,6 +75,7 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
     openMenu(*window(), items, {r.left(), r.bottom() + 2});
   };
   fQBtn = bar->add<Button>("Quantize", [this] { quantize(); });
+  fQBtn->onRightClick = [this] { openQuantize(); };
   fQBtn->tip = "Quantize the selected notes, or all (Q) · Shift+Q or right-click: Quantize settings";
   bar->add<Button>("…", [this] { openQuantize(); })->tip = "Quantize settings: grid, strength, swing, keep the feel (Shift+Q)";
   bar->add<View>()->width(8);
@@ -83,9 +85,15 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   fVelBtn->tip = "Show the velocity lane under the notes";
   fSndBtn = bar->add<Button>("Sound", [this] { noteSound = !noteSound; refreshBar(); });
   fSndBtn->tip = "Hear notes while you draw and move them (the keys at the left always sound)";
+  fLinkBtn = bar->add<Button>("Link", [this] { link = !link; refreshBar(); if (link) syncFromArrange(); });
+  fLinkBtn->tip = "Line the notes up with the arrangement above: zoom and scroll move both";
+  fCapBtn = bar->add<Button>("Capture", [this] { capture(); });
+  fCapBtn->onRightClick = [this] { SkRect r = fCapBtn->winRect(); captureMenu({r.left(), r.bottom() + 2}); };
+  fCapBtn->tip = "Capture what you just played (keyboard piano) as a new clip · right-click: settings";
   fGhostBtn = bar->add<Button>("Ghosts", [this] { SkRect r = fGhostBtn->winRect(); ghostMenu({r.left(), r.bottom() + 2}); });
   fGhostBtn->tip = "Show other tracks' notes faintly behind these (to compare)";
   fKeysBtn = bar->add<Button>("Keys", [this] { keysOn = !keysOn; refreshBar(); if (keysOn) focus(); });
+  fKeysBtn->onRightClick = [this] { SkRect r = fKeysBtn->winRect(); keyMenu({r.left(), r.bottom() + 2}); };
   fKeysBtn->tip = "Keyboard piano: A W S E D F T G Y H U J K play notes, Z / X change the octave. Right-click: scale lock and chords";
   bar->add<View>()->grow();
   bar->add<Button>("×", [this] { close(); })->tip = "Close the piano roll (Esc)";
@@ -105,6 +113,8 @@ void PianoRoll::refreshBar() {
   fSndBtn->setOn(noteSound);
   fKeysBtn->setOn(keysOn);
   fGhostBtn->setOn(!ghostTracks.empty());
+  fLinkBtn->setOn(link);
+  fCapBtn->setText(played.empty() ? "Capture" : "Capture (" + std::to_string(played.size()) + ")");
   fKeysBtn->setText(keysOn ? "Keys C" + std::to_string(octave) + (chords ? " chords" : "") : "Keys");
 }
 
@@ -314,6 +324,103 @@ void PianoRoll::muteSel() {
   for (int i : s) any |= !notes[i].m;
   for (int i : s) notes[i].m = any;
   commit(any ? "Mute notes" : "Unmute notes");
+}
+
+void PianoRoll::syncFromArrange() {
+  if (!link || !isOpen()) return;
+  const ArrView& v = fS->view();
+  const double songOff = clipStart - clipOff;
+  float shift = fS->timeline()->winRect().left() - fCanvas->winRect().left() - PrCanvas::KEYW;
+  fCanvas->ppb = v.ppb;
+  fCanvas->x0 = v.x0 - songOff - shift / v.ppb;
+  fCanvas->invalidate();
+}
+
+void PianoRoll::pushToArrange() {
+  if (!link || !isOpen()) return;
+  ArrView& v = fS->view();
+  const double songOff = clipStart - clipOff;
+  float shift = fS->timeline()->winRect().left() - fCanvas->winRect().left() - PrCanvas::KEYW;
+  v.ppb = fCanvas->ppb;
+  v.x0 = fCanvas->x0 + songOff + shift / v.ppb;
+  fS->viewChanged();
+}
+
+void PianoRoll::notePlayed(int p, float v, bool on) {
+  const double t = now();
+  if (on) {
+    Played x;
+    x.t = t; x.p = p; x.v = v;
+    x.beat = fS->playing() ? fS->beatNow() : -1;
+    played.push_back(x);
+    if (played.size() > 4000) played.erase(played.begin(), played.begin() + 1000);
+  } else {
+    for (auto it = played.rbegin(); it != played.rend(); ++it)
+      if (it->open && it->p == p) { it->open = false; it->len = std::max(0.01, t - it->t); break; }
+  }
+  refreshBar();
+}
+
+std::string PianoRoll::capture() {
+  song::Song* S = fS->song();
+  if (!S || played.empty() || track < 0) { if (window()) window()->notify("Nothing played yet: turn on Keys and play.", 0); return ""; }
+  // the last phrase: back from the newest note until a silence longer than capGap
+  size_t a = played.size() - 1;
+  double phraseEnd = played[a].t + played[a].len;
+  while (a > 0) {
+    double prevEnd = played[a - 1].t + std::max(played[a - 1].len, 0.0);
+    if (played[a].t - std::max(prevEnd, played[a - 1].t) > capGap) break;
+    --a;
+  }
+  (void)phraseEnd;
+  const double spb = 60.0 / std::max(1.0, S->bpm);
+  const bool where = capWherePlayed && played[a].beat >= 0;
+  double startBeat = where ? played[a].beat : std::max(0.0, fS->cursor());
+  std::vector<pr::Note> ns;
+  for (size_t i = a; i < played.size(); ++i) {
+    const Played& x = played[i];
+    double b = where && x.beat >= 0 ? x.beat : startBeat + (x.t - played[a].t) / spb;
+    double l = (x.open ? std::max(0.1, now() - x.t) : x.len) / spb;
+    pr::Note n;
+    n.s = b; n.l = std::max(1 / 64.0, l); n.p = x.p; n.v = x.v;
+    ns.push_back(n);
+  }
+  double lo = 1e9, hi = 0;
+  for (auto& n : ns) { lo = std::min(lo, n.s); hi = std::max(hi, n.s + n.l); }
+  double cs = std::floor(lo / 4) * 4, cl = std::max(4.0, std::ceil((hi - cs) / 4 - 1e-9) * 4);
+  for (auto& n : ns) n.s -= cs;
+  if (capQuant > 0) { pr::QOpts q; q.g = capQuant; ns = pr::quantize(ns, {}, q, 0.25); }
+  std::string id = S->addMidiClip(track, cs, cl);
+  if (id.empty()) return "";
+  S->setClipNotes(id, ns, false, "Capture");
+  played.clear();
+  fS->timeline()->dropPictures();
+  fS->edited(true);
+  fS->openPianoRoll(id);
+  if (window()) window()->notify("Captured " + std::to_string(ns.size()) + " note" + (ns.size() == 1 ? "" : "s") + " into a new clip.", 1);
+  refreshBar();
+  return id;
+}
+
+void PianoRoll::captureMenu(SkPoint at) {
+  std::vector<MenuItem> items;
+  items.push_back({"Capture MIDI now", [this] { capture(); }});
+  items.push_back({"-"});
+  MenuItem g; g.label = "A phrase ends after a silence of";
+  for (double s : {4.0, 10.0, 30.0}) { MenuItem m; m.label = std::to_string((int)s) + " seconds"; m.check = true; m.checked = capGap == s; m.run = [this, s] { capGap = s; }; g.kids.push_back(m); }
+  items.push_back(g);
+  MenuItem q; q.label = "Quantize the capture";
+  for (auto [l, v] : std::vector<std::pair<const char*, int>>{{"Off: keep my timing", 0}, {"1/16 notes", 16}, {"1/8 notes", 8}, {"1/4 notes", 4}}) {
+    MenuItem m; m.label = l; m.check = true; m.checked = capQuant == v; m.run = [this, v = v] { capQuant = v; }; q.kids.push_back(m);
+  }
+  items.push_back(q);
+  MenuItem pl; pl.label = "Place it";
+  { MenuItem m; m.label = "Where I played it (when the song was running)"; m.check = true; m.checked = capWherePlayed; m.run = [this] { capWherePlayed = true; }; pl.kids.push_back(m); }
+  { MenuItem m; m.label = "At the playhead"; m.check = true; m.checked = !capWherePlayed; m.run = [this] { capWherePlayed = false; }; pl.kids.push_back(m); }
+  items.push_back(pl);
+  items.push_back({"-"});
+  items.push_back({"Forget the notes played so far", [this] { played.clear(); refreshBar(); }});
+  openMenu(*window(), items, at);
 }
 
 void PianoRoll::ghostMenu(SkPoint at) {
@@ -529,7 +636,7 @@ bool PianoRoll::key(const KeyEvent& e) {
       unsigned mask = scale > 0 ? pr::scales()[scale].mask : 0xFFF;
       if (scaleLock && scale > 0) p = pr::snapToScale(p, root, mask);
       std::vector<int> ps = chords ? pr::chordOf(p, root, mask, 3) : std::vector<int>{p};
-      for (int x : ps) preview(x, 0.8f, true);
+      for (int x : ps) { preview(x, 0.8f, true); notePlayed(x, 0.8f, true); }
       fHeld.push_back({e.key, ps});
       fCanvas->pressedKey = p;
       fCanvas->invalidate();
@@ -571,7 +678,7 @@ bool PianoRoll::key(const KeyEvent& e) {
 bool PianoRoll::keyUp(const KeyEvent& e) {
   for (size_t i = 0; i < fHeld.size(); ++i)
     if (fHeld[i].first == e.key) {
-      for (int p : fHeld[i].second) preview(p, 0, false);
+      for (int p : fHeld[i].second) { preview(p, 0, false); notePlayed(p, 0, false); }
       fHeld.erase(fHeld.begin() + i);
       fCanvas->pressedKey = -1;
       fCanvas->invalidate();
@@ -835,6 +942,7 @@ bool PrCanvas::scroll(const ScrollEvent& e, SkPoint p) {
     y0 = std::clamp(y0 - dy, 0.f, std::max(0.f, 128 * rowH - (gridBottom() - RUL)));
   }
   invalidate();
+  fR->pushToArrange();
   return true;
 }
 
@@ -971,6 +1079,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         y0 = std::clamp(y0 - (p.y() - fP0.y()), 0.f, std::max(0.f, 128 * rowH - (gridBottom() - RUL)));
         fP0 = p;
         invalidate();
+        fR->pushToArrange();
         break;
       case G::Key: {
         int k = pitchAt(p.y());

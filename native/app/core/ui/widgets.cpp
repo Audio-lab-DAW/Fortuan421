@@ -176,6 +176,10 @@ void Button::paint(SkCanvas* c, const Ctx& x) {
 }
 
 bool Button::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.button == 1 && onRightClick) {
+    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) onRightClick();
+    return e.kind == PointerEvent::Down || e.kind == PointerEvent::Up;
+  }
   if (e.button != 0) return false;
   if (e.kind == PointerEvent::Down) {
     fPressed = true;

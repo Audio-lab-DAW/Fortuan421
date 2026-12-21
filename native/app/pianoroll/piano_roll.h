@@ -88,6 +88,20 @@ class PianoRoll : public View {
   // slide (glide) and pressure: the page's n.nex {ps:[[t,semitones]], pp:[[t,0..1]]}; t = 0..1 along the note
   void setSlide(const std::vector<int>& which, double semis);
   void clearExpr(const std::vector<int>& which);
+  // Link: the piano roll's time follows the arrangement's zoom and scroll (notes line up with the clips above)
+  bool link = false;
+  void syncFromArrange();   // the arrangement moved
+  void pushToArrange();     // the piano roll zoomed / scrolled in time
+  // Capture (the page's Capture button, capture-button.md): every note played on the keyboard piano (and, from stage
+  // 12, a MIDI controller) is remembered; Capture turns the last phrase into a new MIDI clip on this track.
+  void notePlayed(int pitch, float vel, bool on);  // feed for any live note source
+  struct Played { double t = 0, beat = -1, len = 0; int p = 60; float v = 0.8f; bool open = true; };
+  std::vector<Played> played;
+  double capGap = 4;            // a phrase ends after this many seconds of silence
+  int capQuant = 0;             // 0 = keep my timing, else 1/capQuant notes
+  bool capWherePlayed = true;   // where I played it (when the song was running) or at the playhead
+  std::string capture();        // the new clip's id ("" = nothing played)
+  void captureMenu(SkPoint at);
   // Export MIDI: the clip ("" = the whole song) as a .mid beside the song; returns the path ("" = nothing written)
   std::string exportMidi(bool wholeSong);
   // the keyboard piano (QWERTY): which pitches each held key sounds
@@ -109,7 +123,7 @@ class PianoRoll : public View {
   PrCanvas* fCanvas = nullptr;
   Label* fName = nullptr;
   Button* fToolBtn[8] = {};
-  Button *fGhostBtn = nullptr, *fSnapBtn = nullptr, *fQBtn = nullptr, *fKeyBtn = nullptr, *fVelBtn = nullptr, *fSndBtn = nullptr, *fKeysBtn = nullptr;
+  Button *fLinkBtn = nullptr, *fCapBtn = nullptr, *fGhostBtn = nullptr, *fSnapBtn = nullptr, *fQBtn = nullptr, *fKeyBtn = nullptr, *fVelBtn = nullptr, *fSndBtn = nullptr, *fKeysBtn = nullptr;
   View* fQWin = nullptr;
   bool fCommitting = false;
   std::vector<pr::Note> fClip;   // clipboard
