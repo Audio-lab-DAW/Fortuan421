@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP8): the features that needed 421Thalamus first: racks, the Pitch tool, MIDI clock and time code,
 // recording the computer's own sound.
-//   fortuan_native_ngp8_test --out DIR [--song FILE]      (exit 0 = every check passed)
+//   fortuan_native_ngp8_test --out DIR [--song FILE] [--engine]      (exit 0 = every check passed)
+// --engine: also 421Thalamus itself on this machine's sound device (Linux: the null device; the Windows and Mac CI
+// machines have no sound output, so their CI runs without it)
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -114,11 +116,13 @@ double pitchOf(const std::vector<float>& x, double sr, double a, double b) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  bool engine = false;
   std::string out = "ngp8-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
     if (a == "--out" && i + 1 < argc) out = argv[++i];
     else if (a == "--song" && i + 1 < argc) songPath = argv[++i];
+    else if (a == "--engine") engine = true;
   }
   {
     int code = 0;
@@ -382,7 +386,7 @@ int main(int argc, char** argv) {
   const double ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
   app.reset();
   // ---- 421Thalamus itself (the null device on Linux): the computer's sound as an input, MIDI clock while a song plays
-  {
+  if (engine) {
     song::Song s;
     std::string err;
     if (s.open(songPath, err)) {

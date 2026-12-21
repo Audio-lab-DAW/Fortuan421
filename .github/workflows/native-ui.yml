@@ -166,7 +166,7 @@ jobs:
       - name: Racks, Pitch tool, MIDI clock, computer sound (engine and app; task NGP8)
         run: |
           set -o pipefail
-          build/fortuan_native_ngp8_test --out nui-out/ngp8 | tee ngp8.txt
+          build/fortuan_native_ngp8_test --out nui-out/ngp8 --engine | tee ngp8.txt
           { echo "### Linux racks, pitch, sync, computer sound"; echo; echo '```'; grep -v '^ok' ngp8.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
