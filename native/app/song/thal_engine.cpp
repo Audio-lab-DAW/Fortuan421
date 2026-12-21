@@ -13,7 +13,9 @@
 #include <deque>
 #include <fstream>
 #include <map>
+#include <condition_variable>
 #include <mutex>
+#include <unordered_map>
 #include <thread>
 
 #include "song/engine.h"
@@ -132,6 +134,17 @@ class ThalEngine : public Engine {
   void setPluginsOff(bool off) override { thal::pluginsOff(off); }
 
  private:
+  std::string runJob(const std::string& job) override {
+    if (job.size() < 2 || job[0] != '{') return "";
+    std::string req = std::to_string(4210000000LL + ++fJobN);  // numbers the app's own lines never use
+    thal::command("{\"req\":" + req + "," + job.substr(1));
+    std::unique_lock<std::mutex> lk(fJobM);
+    fJobCv.wait_for(lk, std::chrono::minutes(10), [&] { return fJobs.count(req) > 0; });
+    std::string r = fJobs[req];
+    fJobs.erase(req);
+    return r;
+  }
+
   void post(std::function<void()> f) {
     { std::lock_guard<std::mutex> g(fQM); fQ.push_back(std::move(f)); }
     fQC.notify_one();
@@ -150,6 +163,15 @@ class ThalEngine : public Engine {
     }
   }
   void line(const std::string& l) {
+    size_t jq = l.find("\"req\":421");
+    size_t ja = jq + 6, je = jq == std::string::npos ? jq : l.find_first_not_of("0123456789", ja);
+    if (jq != std::string::npos && jq < 64 && je != std::string::npos && je - ja >= 10) {  // a job's answer (send() numbers stay short)
+      size_t a = ja, e = je;
+      std::lock_guard<std::mutex> g(fJobM);
+      fJobs[l.substr(a, e - a)] = l;
+      fJobCv.notify_all();
+      return;
+    }
     if (l.rfind("{\"re\":", 0) == 0) {  // an answer: the one a send() waits for (by its req number)
       size_t q = l.find("\"req\":");
       if (q == std::string::npos) return;
@@ -203,6 +225,10 @@ class ThalEngine : public Engine {
   std::deque<std::function<void()>> fUi;  // to run on the UI thread at the next poll()
   std::map<long long, std::function<void(const std::string&)>> fWait;
   long long fReq = 0;
+  std::mutex fJobM;
+  std::condition_variable fJobCv;
+  std::unordered_map<std::string, std::string> fJobs;
+  std::atomic<int> fJobN{0};
   std::vector<float> fT;
   std::vector<std::string> fIds;
   bool fNew = false;
