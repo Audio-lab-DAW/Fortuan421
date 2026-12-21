@@ -100,7 +100,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
-  enum class Tool { Pointer, Scissors };
+  enum class Tool { Pointer, Scissors, Warp };  // Warp (task NGP7, W): drag an audio clip's hits
   Tool tool = Tool::Pointer;
   void setTool(Tool t);
   std::set<std::string> sel;          // selected clip ids
@@ -170,6 +170,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onClipsChanged;
   std::function<void(const std::string& clipId, std::vector<MenuItem>& items)> clipMenuExtra;
   std::function<void(SkCanvas*, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;
+  // task NGP7: drawn over the clips, under the playhead (phrase lines, the energy arc); x = (beat - x0) * ppb
+  std::function<void(SkCanvas*, const SkRect& area, double x0, double ppb)> timelineOver;
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }

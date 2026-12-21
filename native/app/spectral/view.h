@@ -35,6 +35,8 @@ class SpectralEditor;  // the open window (one at a time)
 
 SpectralEditor* openSpectral(ui::Window& w, SpectralModel& m, const std::string& clipId);
 SpectralEditor* currentEditor();
+// task NGP7 (ni.harmonicRuler): note names (every C, and A) along the frequency axis, on the right
+bool& noteRuler();
 
 // editor actions (also what the commands and tests call)
 bool editorHasSelection(SpectralEditor* e);

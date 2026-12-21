@@ -232,6 +232,20 @@ int main(int argc, char** argv) {
   check(p->padPitch(0, 0) == 36 && p->padPitch(1, 0) == 38 && p->padPitch(0, 1) == 41, "in key, fourths: C2 bottom left, D next, F above");
   check(p->pad(0) == p1::colorOf(0x3d8bff) && p->pad(1) == p1::kWhite, "root pads in the track colour, key notes white");
   m.sent.clear();
+  {  // task NGP8: clock and time code go to onSync, never to the controllers
+    std::vector<std::vector<uint8_t>> got;
+    m.onSync = [&](const std::string&, const uint8_t* b, size_t n) { got.emplace_back(b, b + n); };
+    const size_t notes0 = model.notes.size();
+    m.inject("in:p1", {0xF8});
+    m.inject("in:p1", {0xF2, 0x10, 0x00});
+    m.inject("in:p1", {0xF1, 0x23});
+    m.inject("in:p1", {0xF0, 0x7F, 0x7F, 0x01, 0x01, 0x20, 0x00, 0x00, 0x00, 0xF7});
+    check(got.size() == 4 && got[1].size() == 3 && model.notes.size() == notes0,
+          "MIDI clock, song position and time code reach onSync only");
+    check(isSyncMessage(got[3].data(), got[3].size()) && !isSyncMessage((const uint8_t*)"\x90\x24\x64", 3),
+          "isSyncMessage knows the time code full frame and leaves notes alone");
+    m.onSync = nullptr;
+  }
   m.inject("in:p1", {0x90, 36, 100});
   check(!model.notes.empty() && model.notes.back().on && model.notes.back().p == 36 && model.notes.back().t == 0,
         "pad press plays C2 on the selected instrument track");

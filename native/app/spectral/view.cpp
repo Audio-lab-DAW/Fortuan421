@@ -168,6 +168,21 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
     c->drawLine(0, y, b.width(), y, l);
     c->drawString(hz(fr).c_str(), 4, y - 2, f, t);
   }
+  if (noteRuler()) {  // task NGP7: the harmonic ruler
+    static const char* nm[] = {"C", "A"};
+    for (int oct = 0; oct <= 9; ++oct)
+      for (int k = 0; k < 2; ++k) {
+        const int midi = 12 * (oct + 1) + (k ? 9 : 0);
+        const double fr = 440 * std::pow(2.0, (midi - 69) / 12.0);
+        if (fr < kF0 || fr >= fNy) continue;
+        const float y = hy(fr);
+        SkPaint l;
+        l.setColor(withAlpha(x.th.accent, k ? 0.18f : 0.35f));
+        c->drawLine(b.width() - 34, y, b.width(), y, l);
+        const std::string s = std::string(nm[k]) + std::to_string(oct);
+        c->drawString(s.c_str(), b.width() - 30, y - 2, f, t);
+      }
+  }
   // the edits (op colours; off = faint) and the selection (white dashed)
   auto shape = [&](const Edit& e, SkColor col, bool dashed) {
     SkPaint s;
@@ -527,5 +542,7 @@ void registerCommands(frame::Registry& r, Window& w, std::function<SpectralModel
   h.enabled = sel;
   r.add(h);
 }
+
+bool& noteRuler() { static bool on = false; return on; }
 
 }  // namespace fn::spectral

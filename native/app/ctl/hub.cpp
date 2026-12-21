@@ -375,7 +375,12 @@ void VirtualMidi::unplug(const std::string& name) {
   if (onPortsChanged) onPortsChanged();
 }
 void VirtualMidi::inject(const std::string& inId, std::vector<uint8_t> msg) {
-  if (isOpen(inId) && onMessage) onMessage(inId, msg.data(), msg.size());
+  if (!isOpen(inId)) return;
+  if (isSyncMessage(msg.data(), msg.size())) {
+    if (onSync) onSync(inId, msg.data(), msg.size());
+  } else if (onMessage) {
+    onMessage(inId, msg.data(), msg.size());
+  }
 }
 
 }  // namespace fn::ctl

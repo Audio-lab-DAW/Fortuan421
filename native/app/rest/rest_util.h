@@ -33,6 +33,7 @@ inline void needSong(AppCore& app) { app.ui().notify("Open a song first", 0); }
 class Sheet : public ui::Box {
  public:
   Sheet(const std::string& title, float w);
+  ~Sheet() override;  // leaves the list of open sheets (a window that closes takes its sheets along)
   bool key(const KeyEvent& e) override;
   ui::View* body = nullptr;  // add rows here
   ui::Label* note = nullptr; // one line under the body
@@ -60,6 +61,11 @@ void bouncePending(AppCore& app, int delta);
 
 void installA(AppCore& app, Reg& C);
 void installClips(AppCore& app, Reg& C);
+void installB(AppCore& app, Reg& C);      // listen.cpp: references, album, Fit to headroom
+void installViews(AppCore& app, Reg& C);  // song_views.cpp: phrases, build, energy arc, maps, tour
+void installC(AppCore& app, Reg& C);      // files_c.cpp: DAWproject, bundle, signing, OSC, device import, zones, warp tool
+bool saveBundle(AppCore& app, const std::string& out, std::string& err);
+bool exportAlbum(AppCore& app, const std::string& outWav, std::function<void(bool, std::string)> done);
 void openCpuPer(AppCore& app);
 bool renderTestNote(AppCore& app, int track, const std::string& name);
 // a MIDI clip rendered by its own instrument (only that clip sounds) onto an audio track (-1 = a new one) at its start

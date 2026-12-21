@@ -5,6 +5,11 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <thread>
+#include <cstring>
 #include <string>
 
 #include "arrange/arrange.h"
@@ -17,7 +22,14 @@
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 #include "rest/rest.h"
+#include "rest/analysis.h"
+#include "rest/dawproject.h"
+#include "devices/catalog.h"
+#include "devices/song_link.h"
+#include "zip.h"
 #include "rest/rest_util.h"
+#include "files/audio.h"
+#include "spectral/view.h"
 #include "scene.h"
 #include "song/launcher.h"
 #include "song/song.h"
@@ -99,6 +111,43 @@ int main(int argc, char** argv) {
     check(n1 == n2 && n1 > 0 && n1 < 8, "chance 50 %: the same roll each time, some notes play (" + std::to_string(n1) + " of 8)");
     auto sw = rest::rangeShape("swell", 0, 8, 0.5, 0.5);
     check(sw.size() == 3 && sw[1].b == 4 && sw[1].v > 0.8, "range shapes: a swell peaks in the middle");
+  }
+
+  // ---- part B: pure measurements
+  {
+    auto roll = rest::rollPlan(32, 38);
+    bool rising = true;
+    for (size_t i = 1; i < roll.size(); ++i) rising = rising && roll[i].s > roll[i - 1].s && roll[i].v >= roll[i - 1].v;
+    check(roll.size() == 80 && roll[0].s == 0 && rising && roll.back().p == 38, "the build's roll: 80 notes, faster and louder toward the drop");
+    double fix = 0;
+    check(rest::kickBassVerdict(55, 110, &fix).rfind("In tune", 0) == 0 && fix == 0, "kick A1 with bass A2: in tune");
+    std::string v = rest::kickBassVerdict(55, 58.2705, &fix);
+    check(v.rfind("Out of tune", 0) == 0 && std::fabs(fix - 1) < 0.01, "kick A1 with bass A#1: tune the kick +1 semitone (" + v + ")");
+    double cents = 0;
+    check(rest::noteName(440, &cents) == "A4" && std::fabs(cents) < 0.01 && rest::noteName(32.703) == "C1", "note names");
+    auto sine = [](double hz, double secs, double amp, double sr = 24000) {
+      ai::Audio a;
+      a.sr = sr;
+      a.ch.assign(2, std::vector<float>((size_t)(secs * sr)));
+      for (size_t i = 0; i < a.ch[0].size(); ++i) a.ch[0][i] = a.ch[1][i] = (float)(amp * std::sin(2 * ai::kPi * hz * i / sr));
+      return a;
+    };
+    ai::Audio k = sine(55, 1, 0.5, 48000);
+    check(std::fabs(rest::fundamentalHz(k, 30, 120) - 55) < 0.5, "the kick lab hears 55 Hz (" + std::to_string(rest::fundamentalHz(k, 30, 120)) + ")");
+    ai::Audio up = sine(200, 4, 0.05);
+    for (size_t i = up.ch[0].size() / 2; i < up.ch[0].size(); ++i) { up.ch[0][i] *= 10; up.ch[1][i] *= 10; }
+    rest::Energy e = rest::energyCurve(up, {up}, 1);
+    check(e.db.size() == 4 && e.db[3] > e.db[0] + 15 && e.count[0] == 1, "energy rises with the louder half");
+    check(std::fabs(rest::loudestStart(up, 1) - 2) < 0.15, "the loudest second starts at 2 s");
+    auto fm = rest::freqMap({sine(60, 2, 0.5), sine(4000, 2, 0.5)}, 0.5, 20);
+    int lowOwn = -2, highOwn = -2;
+    for (int b = 0; b < fm.nb; ++b) {
+      if (fm.edges[b] <= 60 && fm.edges[b + 1] > 60) lowOwn = fm.own[(size_t)1 * fm.nb + b];
+      if (fm.edges[b] <= 4000 && fm.edges[b + 1] > 4000) highOwn = fm.own[(size_t)1 * fm.nb + b];
+    }
+    check(fm.nt == 4 && lowOwn == 0 && highOwn == 1, "frequency map: the low band is the first stem's, the high band the second's");
+    auto mo = rest::loudestMoments(up, 3, 0.5);
+    check(mo.size() == 3 && mo[0].t >= 2, "loudest moments come from the loud half");
   }
 
   TestHost host;
@@ -326,7 +375,270 @@ int main(int argc, char** argv) {
   R.run("export.groupStems");
   settle(0.1);
   check(P.flag("export.stemsByGroup") && P.flag("export.stems"), "Export stems by group: the Export window with stems by group");
+  // ---- part B
+  // renders answer on frames, the maths on the job threads: frames with a short sleep (slow CI machines)
+  auto waitFor = [&](std::function<bool()> f, int frames = 1500) {
+    for (int i = 0; i < frames && !f(); ++i) { frame(); std::this_thread::sleep_for(std::chrono::milliseconds(4)); }
+    return f();
+  };
+  // buttons are the focusable views that describe themselves by their text (no RTTI in this build)
+  std::function<ui::Button*(ui::View*, const std::string&)> findBtn = [&](ui::View* v, const std::string& t) -> ui::Button* {
+    if (!v) return nullptr;
+    if (v->canFocus() && v->describe() == t) return static_cast<ui::Button*>(v);
+    for (auto& c : v->children()) if (auto* r = findBtn(c.get(), t)) return r;
+    return nullptr;
+  };
+  {
+    files::Pcm ref;
+    ref.sr = 48000;
+    for (int i = 0; i < 48000 * 6; ++i) { float x = (float)(0.3 * std::sin(2 * ai::kPi * 110 * i / 48000.0) * (i > 48000 * 3 ? 1 : 0.2)); ref.L.push_back(x); }
+    ref.R = ref.L;
+    std::string err;
+    files::WriteOpts wo;
+    check(files::writeAudio(out + "/ref.wav", ref, wo, err), "a reference file");
+    R.run("ref.panel");
+    settle(0.1);
+    rest::Sheet* rs = rest::findSheet("refs");
+    check(rs != nullptr, "Reference tracks opens");
+    host.nextOpen = {out + "/ref.wav"};
+    if (ui::Button* b = findBtn(rs, "Add…")) b->onClick();
+    settle(0.1);
+    check(S->value().get("refs").size() == 1 && S->value().get("refs").at(0).get("lufs").num() < -5, "a reference is added with its loudness");
+    const int pv0 = A->engine().previewsPlayed, ps0 = A->engine().previewStops;
+    R.run("ref.flip");
+    check(A->engine().previewsPlayed == pv0 + 1, "Flip plays the reference");
+    settle(0.1);
+    shot("references");
+    R.run("ref.flip");
+    check(A->engine().previewStops == ps0 + 1, "Flip again: back to the mix");
+    R.run("ref.mode");
+    R.run("ref.mode");
+    if (ui::Button* b = findBtn(rest::findSheet("refs"), "Match loudness")) b->onClick();
+    check(waitFor([&] { return std::fabs(S->value().get("refs").at(0).get("gain").num()) > 0.05; }), "Match loudness gives the reference a gain");
+    S->setLoop(false, 0, 16);
+    R.run("ref.loopLoud");
+    check(waitFor([&] { return S->loopOn; }) && std::fabs(S->loopB - S->loopA - 32) < 1e-6, "Loop the loudest 8 bars");
+    check(std::fabs(S->value().get("refs").at(0).get("cue").num() - 3) < 0.3, "the reference is cued at its loudest part (3 s)");
+    rest::findSheet("refs")->close();
+  }
+  {
+    R.run("mix.mfit");
+    rest::Sheet* fs_ = rest::findSheet("mfit");
+    check(fs_ && waitFor([&] { return fs_->body->children().size() >= 3; }), "Fit to headroom lists the loudest moments");
+    shot("fit");
+    if (ui::Button* b = [&]() -> ui::Button* { for (auto& c : fs_->body->children()) if (c->canFocus()) return static_cast<ui::Button*>(c.get()); return nullptr; }()) {
+      const size_t u0 = S->history().undoSteps().size();
+      b->onClick();
+      check(S->history().undoSteps().size() == u0 + 1, "Fit: the loudest tracks turned down in one undo step");
+    }
+    fs_->close();
+  }
+  {
+    R.run("arr.phrases");
+    rest::Sheet* ph = rest::findSheet("phrases");
+    check(ph && ph->body->children().size() >= 5, "Phrases and DJ check: four checks");
+    settle(0.1);
+    shot("phrases");
+    ph->close();
+  }
+  {
+    const double E = std::ceil(rest::songEndBeat(*S) / 4) * 4 + 8;
+    S->setLoop(true, E, E + 32);
+    A->selectTrack(midiT);
+    const size_t c0 = S->tracks[midiT].clips.size(), u0 = S->history().undoSteps().size();
+    R.run("arr.build");
+    check(rest::findSheet("build") != nullptr, "Build designer opens");
+    check(rest::buildIt(*app) && S->tracks[midiT].clips.size() == c0 + 1 && S->history().undoSteps().size() == u0 + 1,
+          "Build it: a snare roll clip and a swell, one undo step");
+    bool rollOk = false;
+    for (auto& c : S->tracks[midiT].clips) if (std::fabs(c.start - E) < 1e-6) rollOk = S->clipNotes(c.id).size() == 80;
+    check(rollOk, "the roll clip has the 80 notes");
+    rest::findSheet("build")->close();
+    S->setLoop(false, 0, 16);
+  }
+  {
+    R.run("ni.energyArc");
+    check(R.find("ni.energyArc")->checked && R.find("ni.energyArc")->checked(), "Energy arc is on");
+    R.run("ni.drawArc");
+    check(rest::findSheet("drawArc") != nullptr, "Draw your energy line opens");
+    std::vector<Value> tv;
+    for (int i = 0; i < 64; ++i) tv.push_back(num(i / 63.0));
+    S->setSongKey("eArc", fm::makeArr(std::move(tv)));
+    waitFor([&] { return false; }, 240);
+    shot("energy-arc");
+    rest::findSheet("drawArc")->close();
+    R.run("ni.energyArc");
+    check(!R.find("ni.energyArc")->checked(), "Energy arc is off");
+  }
+  {
+    S->setLoop(true, 0, 32);
+    R.run("ni.freqMap");
+    rest::Sheet* fmS = rest::findSheet("freqMap");
+    check(fmS && waitFor([&] { return fmS->body->children().size() >= 2; }), "Frequency map draws");
+    settle(0.1);
+    shot("freq-map");
+    fmS->close();
+    R.run("ni.kickBass");
+    if (rest::Sheet* kb = rest::findSheet("kickBass")) {
+      check(waitFor([&] { return kb->body->children().size() >= 3; }), "Kick and bass lab measures");
+      shot("kick-bass");
+      kb->close();
+    } else check(true, "Kick and bass lab: no kick or bass track named in this song (a notice)");
+    int ljT = -1;
+    for (int t = 0; t < (int)S->tracks.size() && ljT < 0; ++t) if (!S->tracks[t].fx.empty() && !S->tracks[t].clips.empty()) ljT = t;
+    A->selectTrack(ljT);
+    R.run("ni.levelJourney");
+    rest::Sheet* lj = rest::findSheet("journey");
+    check(lj && waitFor([&] { return lj->body->children().size() >= 1; }), "Level journey draws a bar per device");
+    settle(0.1);
+    shot("level-journey");
+    if (lj) lj->close();
+    S->setLoop(false, 0, 16);
+  }
+  R.run("ni.harmonicRuler");
+  check(P.flag("view.harmonicRuler") && spectral::noteRuler(), "Harmonic ruler on");
+  R.run("ni.harmonicRuler");
+  check(!spectral::noteRuler(), "Harmonic ruler off");
+  R.run("help.tour");
+  check(rest::findSheet("tour") != nullptr && findBtn(rest::findSheet("tour"), "Next"), "the tour opens");
+  findBtn(rest::findSheet("tour"), "Next")->onClick();
+  check(findBtn(rest::findSheet("tour"), "Back") != nullptr, "the tour goes to step 2");
+  rest::findSheet("tour")->close();
+  {
+    std::string list = "[{\"path\":\"" + songPath + "\",\"gap\":-1},{\"path\":\"" + songPath + "\",\"gap\":2}]";
+    P.set("album.list", frame::Json(list));
+    R.run("album.page");
+    check(rest::findSheet("album") != nullptr, "the mastering page opens");
+    settle(0.1);
+    shot("album");
+    bool done = false, ok = false;
+    std::string why;
+    rest::exportAlbum(*app, out + "/Album.wav", [&](bool o, std::string w) { done = true; ok = o; why = w; });
+    for (int i = 0; i < 200 && !done; ++i) { waitFor([&] { return done; }, 60); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+    check(ok && fs::exists(out + "/Album.wav") && fs::exists(out + "/Album.cue"), "the album: one WAV and a cue sheet (" + why + ")");
+    std::string cue;
+    { std::ifstream f(out + "/Album.cue"); cue.assign(std::istreambuf_iterator<char>(f), {}); }
+    check(cue.find("TRACK 02") != std::string::npos, "the cue sheet has both songs");
+    rest::findSheet("album")->close();
+  }
+  // ---- part C
+  check(rest::hmacHex("Jefe", "what do ya want for nothing?") == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+        "HMAC-SHA256 (RFC 4231 case 2)");
+  {
+    rest::XmlNode x;
+    std::string err;
+    check(rest::parseXml("<?xml version=\"1.0\"?><!-- c --><A a=\"1 &amp; 2\"><B k='v'/>t&lt;x<![CDATA[<y>]]></A>", x, err) && x.name == "A" &&
+              x.attr("a") == "1 & 2" && x.kids.size() == 1 && x.kids[0].attr("k") == "v" && x.text == "t<x<y>",
+          "the XML reader: attributes, entities, CDATA, comments");
+  }
+  {
+    const std::string key = rest::signingKey(out + "/state");
+    const std::string sig = rest::signatureJson(*S, key);
+    check(key.size() == 64 && rest::signingKey(out + "/state") == key, "this computer's signing key is made once");
+    check(rest::signatureOk(*S, sig, key) && !rest::signatureOk(*S, sig, std::string(64, 'a')), "a signature checks with its key only");
+    std::vector<Value> bn;
+    fm::ObjBuilder b;
+    b.set(fm::key("bar"), num(9));
+    b.set(fm::key("text"), Value::str("louder snare here"));
+    bn.push_back(b.build());
+    S->setSongKey("barNotes", fm::makeArr(std::move(bn)));
+    check(!rest::signatureOk(*S, sig, key), "a changed song no longer matches its signature");
+    R.run("share.sign");
+    std::string err;
+    check(S->save(out + "/signed.421", err), "the song saves (" + err + ")");
+    std::ifstream f(out + "/signed.421", std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(f)), {});
+    fm::zip::Reader z;
+    std::string sj;
+    check(z.open(bytes, err) && z.get("sign/signature.json", 1 << 20, sj, err) && rest::signatureOk(*S, sj, rest::signingKey(out + "/state")),
+          "Sign the files I save: the saved file holds a signature that matches");
+    R.run("share.sign");
+    R.run("file.bundle");
+    check(rest::findSheet("bundle") && rest::findSheet("bundle")->body->children().size() >= 3, "Bundle and notes per bar lists the note");
+    shot("bundle");
+    check(rest::saveBundle(*app, out + "/bundle.zip", err), "the bundle saves (" + err + ")");
+    std::ifstream bf(out + "/bundle.zip", std::ios::binary);
+    std::string bb((std::istreambuf_iterator<char>(bf)), {});
+    fm::zip::Reader bz;
+    std::string notes;
+    check(bz.open(bb, err) && bz.find("signed.421") && bz.get("notes.txt", 1 << 20, notes, err) && notes.find("Bar 9: louder snare here") != std::string::npos,
+          "the bundle: the song and the notes per bar");
+    rest::findSheet("bundle")->close();
+  }
+  {
+    std::string pkt = "/track/1/volume";
+    pkt.resize(16, '\0');
+    pkt += std::string(",f\0\0", 4);
+    float h = 0.5f;
+    uint32_t u;
+    std::memcpy(&u, &h, 4);
+    for (int i = 3; i >= 0; --i) pkt += (char)(u >> (8 * i));
+    auto ms = rest::oscDecode(pkt);
+    check(ms.size() == 1 && ms[0].first == "/track/1/volume" && std::fabs(ms[0].second - 0.5) < 1e-6, "OSC: a float message decodes");
+    check(rest::oscApply(*app, "/track/1/volume", 0.5) && std::fabs(S->tracks[0].vol - 0.5) < 1e-6, "OSC: /track/1/volume sets the fader");
+    check(rest::oscApply(*app, "/tempo", 131) && std::fabs(S->bpm - 131) < 1e-6, "OSC: /tempo");
+    check(!rest::oscApply(*app, "/nothing", 1), "OSC: unknown addresses are ignored");
+    R.run("osc.panel");
+    check(rest::findSheet("osc") != nullptr, "the OSC window opens");
+    shot("osc");
+    rest::findSheet("osc")->close();
+  }
+  {
+    std::ofstream(out + "/comp.json") << "{\"device\":{\"type\":\"comp\",\"p\":{\"ratio\":8}}}";
+    A->selectTrack(midiT);
+    const size_t f0 = S->trackValue(midiT).get("fx").size();
+    host.nextOpen = {out + "/comp.json"};
+    R.run("device.import");
+    Value F = S->trackValue(midiT).get("fx");
+    check(F.size() == f0 + 1 && F.at(F.size() - 1).get("p").get("ratio").num() == 8, "Add a device from a file: the compressor with its ratio");
+    const dev::DeviceDef* sd = dev::Catalog::get().inst("sampler");
+    check(sd != nullptr, "the Sampler is in the catalog");
+    if (sd) {
+      Value inst = dev::newInst(*sd);
+      S->editTrack(midiT, "test", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), inst); return true; });
+      std::string err;
+      check(rest::addZone(*app, midiT, out + "/ref.wav", 48, 59, 48, err) && S->trackValue(midiT).get("inst").get("npz").size() == 1 &&
+                S->audio.count(std::string(S->trackValue(midiT).get("inst").get("npz").at(0).get("f").str())),
+            "a Sampler zone with its sample in the song (" + err + ")");
+      {
+        std::string f = std::string(S->trackValue(midiT).get("inst").get("npz").at(0).get("f").str());
+        check(fs::exists(fs::path(S->audioDir()).parent_path() / (f + ".wav")), "the zone's sample sits next to the scene, where 421Thalamus reads it");
+      }
+      R.run("smp.zones");
+      check(rest::findSheet("zones") && rest::findSheet("zones")->body->children().size() >= 2, "Sampler zones lists the zone");
+      settle(0.1);
+      shot("zones");
+      rest::findSheet("zones")->close();
+    }
+    R.run("wz.tool");
+    check(A->tool == ui::ArrangeScreen::Tool::Warp, "the warp tool is on");
+    R.run("wz.tool");
+    check(A->tool == ui::ArrangeScreen::Tool::Pointer, "the warp tool is off");
+  }
   check(A->song() == S, "still the same song");
+  {
+    int expect = 0, notes0 = -1;
+    for (auto& t : S->tracks) if (!t.bus && !t.group) ++expect;
+    for (auto& t : S->tracks) for (auto& c : t.clips) if (c.midi && notes0 < 0 && !c.notes.empty()) notes0 = (int)c.notes.size();
+    std::string err;
+    check(rest::exportDawproject(*S, out + "/song.dawproject", err) && fs::exists(out + "/song.dawproject"), "Export as DAWproject (" + err + ")");
+    Value v;
+    std::vector<rest::DawAudioClip> au;
+    fs::create_directories(out + "/daw");
+    check(rest::readDawproject(out + "/song.dawproject", out + "/daw", v, au, err) && (int)v.get("tracks").size() == expect,
+          "the DAWproject reads back with " + std::to_string(expect) + " tracks (" + std::to_string(v.get("tracks").size()) + ", " + err + ")");
+    int notes1 = -1;
+    for (size_t i = 0; i < v.get("tracks").size() && notes1 < 0; ++i)
+      for (size_t k = 0; k < v.get("tracks").at(i).get("clips").size() && notes1 < 0; ++k)
+        if (v.get("tracks").at(i).get("clips").at(k).get("notes").size()) notes1 = (int)v.get("tracks").at(i).get("clips").at(k).get("notes").size();
+    check(notes1 == notes0 && notes0 > 0, "the first MIDI clip keeps its " + std::to_string(notes0) + " notes");
+    host.nextOpen = {out + "/song.dawproject"};
+    R.run("file.importDawproject");
+    settle(0.3);
+    check(A->song() && A->song() != S && (int)A->song()->tracks.size() == expect && std::fabs(A->song()->bpm - 131) < 1e-6,
+          "Open a DAWproject: a new song with the tracks and the tempo");
+  }
+
 
   const double ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
   app.reset();
