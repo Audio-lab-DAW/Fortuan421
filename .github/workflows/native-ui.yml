@@ -81,6 +81,10 @@ jobs:
           build/fortuan_native_play_test nui-out/Fractals.421 2 | tee play.txt
           grep -q '"audioClips":10' play.txt || { echo "::error title=play test::the vocals did not reach the engine"; exit 1; }
           { echo "### Linux 421Thalamus in-process"; echo; echo '```'; cut -c1-600 play.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Device panels and browser drawer (every device of the catalog, stage 9)
+        run: |
+          build/fortuan_native_devices_test --out nui-out/devices --ids docs/ids-devices.txt | tee devices.txt
+          { echo "### Linux devices"; echo; echo '```'; tail -3 devices.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -117,6 +121,7 @@ jobs:
       - name: App frame checks
         run: |
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame
+          build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt
       - name: Arrangement checks (stage 6)
         run: |
           build/Release/fortuan_native_arrange_test.exe --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab

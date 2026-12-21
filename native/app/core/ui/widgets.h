@@ -128,12 +128,12 @@ class Dial : public ValueView {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void refresh();  // the read-out again (after `format` changed)
 
  private:
   void valueChanged() override { refresh(); }
   float fSize;
   Label *fName, *fValue;
-  void refresh();
 };
 
 // ---- horizontal slider (the page's input[type=range], accent fill)
