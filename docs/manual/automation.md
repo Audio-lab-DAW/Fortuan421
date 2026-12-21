@@ -52,7 +52,7 @@ Turn on automation recording whenever you want to perform knob or fader moves st
 ### Choosing a recording mode (right-click `Write`)
 Right-click the global **`Write`** button to switch how Fortuan behaves while playback is running:
 - **Write** *(default, no badge)* — writes points while you actively move a control; as soon as you stop moving it, the existing curve takes over again.
-- **Touch** *(red **`T`** badge)* — punches in cleanly the moment you touch or move a control (mouse button held, **Push 1** touch-sensitive knob touched, or MIDI knob turning within the last `0.4 s`), writes as long as you hold it, and **glides smoothly back** to the previous curve when you let go.
+- **Touch** *(red **`T`** badge)* — punches in cleanly the moment you touch or move a control (mouse button held, **Push 1** touch-sensitive knob touched, or **[MIDI-learned](midi-learn.md)** knob turning within the last `0.4 s`), writes as long as you hold it, and **glides smoothly back** to the previous curve when you let go.
   - Choose the **Glide back after Touch** time in the same right-click menu: **`Off (jump back)`**, **`100 ms`**, **`250 ms`** *(default)*, **`500 ms`**, or **`1 second`**.
 - **Latch** *(red **`L`** badge)* — punches in on your first move and keeps writing your last value continuously until you stop playback.
 
