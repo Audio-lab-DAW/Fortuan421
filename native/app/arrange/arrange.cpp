@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "arrange/arrange.h"
+#include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
 
 #include <algorithm>
@@ -126,6 +127,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fClipsV->setHidden(true);
   fLive = body->add<LiveView>(this);
   fLive->setHidden(true);
+  fPiano = add<PianoRoll>(this);
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   char d[64];
   std::snprintf(d, sizeof d, "fortuan-native-%d", (int)std::chrono::steady_clock::now().time_since_epoch().count() % 100000);
@@ -198,9 +200,17 @@ bool ArrangeScreen::open(const std::string& path, std::string& err) {
   return openSong(std::move(s));
 }
 
+bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
+  if (!fPiano->openClip(clipId)) return false;
+  int ti, ci;
+  if (fSong->findClip(clipId, ti, ci)) { selTrack = ti; if (!sel.count(clipId)) select({clipId}, false); }
+  return true;
+}
+
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (!s) return false;
   if (playing()) fEngine->stop();
+  if (fPiano && !fPiano->clipId.empty()) fPiano->close();
   fSong = std::move(s);
   fLaunch.bind(fSong.get(), fEngine.get());
   fLaunch.needTransport = [this] { if (!playing()) play(fCursor); };
@@ -229,6 +239,7 @@ void ArrangeScreen::songChanged(bool reload) {
   fDock->dataChanged();
   if (fSong && fSong->ses.anyDock() && !fDockOn && fMode == Mode::Arrangement) setDock(true);
   fLive->pads()->invalidate();
+  if (fPiano) fPiano->songChanged();
   refreshButtons();
   if (reload) reloadEngine();
   viewChanged();
@@ -267,6 +278,7 @@ void ArrangeScreen::viewChanged() {
   fOverview->invalidate();
   fHeaders->placeMeters();
   if (fDockOn) fDock->invalidate();
+  if (fPiano) fPiano->syncFromArrange();
 }
 
 void ArrangeScreen::scrollBy(double beats, float dy) {
@@ -343,6 +355,7 @@ bool ArrangeScreen::tick(double now) {
     fTimeline->playheadTo(b);
     fRuler->playheadTo(b);
     fOverview->playheadTo(b);
+    fPiano->playheadTo(b);
     fClock->set(b, fSong->bpm);
     fLaunch.transport = pl;
     fLaunch.update(b);
@@ -411,6 +424,10 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Backspace: deleteSelection(); return true;
     case Key::Escape: setTool(Tool::Pointer); select({}, false); return true;
     case Key::C: setTool(tool == Tool::Scissors ? Tool::Pointer : Tool::Scissors); return true;
+    case Key::P:  // the selected MIDI clip in the piano roll (again: close it)
+      if (fPiano->isOpen() && (sel.empty() || sel.count(fPiano->clipId))) { fPiano->close(); return true; }
+      for (const std::string& id : sel) if (openPianoRoll(id)) return true;
+      return false;
     case Key::Space: togglePlay(); return true;
     case Key::Home: locate(0); return true;
     case Key::L: toggleLoop(); return true;

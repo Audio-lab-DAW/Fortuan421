@@ -77,3 +77,5 @@ thread), scan list in plugins.json, pluginDef -> the one panel engine, PluginDev
 a hole, Host::screenPoint). UI thread never enters the engine lock (ThalEngine's one engine thread). Check: fortuan_native_plugins_test
 --out D; fortuan_native_play_test --plugins build/VST3/Release (Linux, -DVST3_SDK_ROOT, -DAL_SDK_EXAMPLES=ON, target al-strict-synth).
 Stage 11 (native/app/clips/, song/ses.cpp + launcher.cpp, docs/native-ui/arrangement.md 'Stage 11'): Song::ses = S.ses; Launcher sends the 'clips' command with the quantised beat; ClipsView / LoopDock / LiveView; Latency Off/Auto/On. Test: fortuan_native_clips_test.
+Stage 10 piano roll (native/app/pianoroll/, docs/native-ui/pianoroll.md): PianoRoll docked in ArrangeScreen, notes via
+Song::clipNotes/setClipNotes (song/notes.cpp), pure note_ops (quantize...), Engine::note -> thal 'live'. Test: ctest `pianoroll`.

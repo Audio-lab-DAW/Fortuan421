@@ -63,6 +63,14 @@ class Engine {
   virtual void scopes(bool on) { scopesOn = on; }
   uint64_t paramsSent = 0;
   bool scopesOn = false;
+  // stage 10: a note played live on a track's instrument (the piano roll's keys, note sound, keyboard piano).
+  // Counted here so the headless tests see what would sound.
+  void note(const std::string& track, bool on, int pitch, float vel) {
+    (on ? notesOn : notesOff)++;
+    liveNote(track, on, pitch, vel);
+  }
+  int notesOn = 0, notesOff = 0;
+  virtual void liveNote(const std::string& track, bool on, int pitch, float vel) { (void)track; (void)on; (void)pitch; (void)vel; }                    // UI thread, every frame: runs finished load callbacks
 };
 
 std::unique_ptr<Engine> makeSimEngine();

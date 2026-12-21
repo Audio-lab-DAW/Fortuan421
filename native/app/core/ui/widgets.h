@@ -68,6 +68,7 @@ class Button : public View {
   bool on() const { return fOn; }
   Button& toggles() { fToggles = true; return *this; }
   std::function<void()> onClick;
+  std::function<void()> onRightClick;  // a right-click on the button (its settings menu)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
