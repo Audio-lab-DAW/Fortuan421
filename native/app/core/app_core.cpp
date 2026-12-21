@@ -119,6 +119,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevTrack = t;
     fDevices->setTrack(t);
   };
+  // task WLP: the web app's transport bar and Map go under the devices dock (the screen made them)
+  if (auto bottom = fArr->takeBottom()) { fArrBottom = root->addChild(std::move(bottom)); fArrBottom->setHidden(true); }
+  fArr->onSamples = [this] {
+    if (fDevices->hidden() && fArr->song()) { fDevicesOn = true; showArrangement(true); }
+    fDevices->openDrawer(fDevices->drawerOpen() == "Samples" ? "" : "Samples");
+  };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
   if (fG.themeBtn) fG.themeBtn->onClick = [this] { fFrame->cmds.run("view.themePick"); };
@@ -194,6 +200,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
+  // task WLP: the frame bars' buttons run the app's commands and show their checked states
+  fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };
+  fArr->cmdOn = [this](const std::string& id) {
+    const frame::CommandDef* d = fFrame->cmds.find(id);
+    return d && d->checked && d->checked();
+  };
   spectral::install(fFrame->cmds, fUi, fArr);  // task NGP: Spectrum view + repair of audio clips (audio.spectral*)
   midiwin::install(*fFrame, fUi, fArr);  // task NGP: Capture and Chord Match commands
   clipfx::install(fFrame->cmds, fUi, *fArr);  // task NGP clipfx: clip devices, renders, Strip silence, Bounce
@@ -329,6 +341,12 @@ void AppCore::frameDone(const FrameTiming& t) {
     fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   }
   fFrame->frameDone(t, fUi.stats().dirtyShare);
+  // task WLP: the bottom bar's CPU number (the CPU box's load: drawing time per frame budget), at most once a second
+  if (fUi.now() - fCpuT >= 1.0 || fCpuT < 0) {
+    fCpuT = fUi.now();
+    const double hz = fHost.displayHz() > 0 ? fHost.displayHz() : 60;
+    fArr->setCpu(frame::cpuNumbers(fFrame->perf, hz, 2).load);
+  }
   fB1->frame(t, fUi.stats().dirtyShare);
 }
 AppCore::~AppCore() {
@@ -372,6 +390,7 @@ void AppCore::showDevices(bool on) {
 
 void AppCore::showArrangement(bool on) {
   fArr->setHidden(!on);
+  if (fArrBottom) fArrBottom->setHidden(!on);
   fDevices->setHidden(!on || !fDevicesOn);
   if (fGalleryRoot) fGalleryRoot->setHidden(on);
   fUi.invalidateAll();

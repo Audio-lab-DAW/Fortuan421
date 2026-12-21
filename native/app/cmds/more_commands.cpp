@@ -306,10 +306,11 @@ void installMoreCommands(AppCore& app) {
       a->window()->notify(b, 0);
     }));
   auto overviewToggle = [A] {
-    if (ui::View* o = A->overview()) { o->setHidden(!o->hidden()); A->relayout(); }
+    if (ui::View* o = A->overview()) { o->setHidden(!o->hidden()); if (o->parent()) o->parent()->relayout(); }
   };
   C("view.overview", "Song overview on / off", "View", "overview map song", overviewToggle, [A] { return A->overview() && !A->overview()->hidden(); });
-  C("view.mapHide", "Map: hide or show (it comes up at its edge)", "View", "overview hide", overviewToggle, [A] { return A->overview() && A->overview()->hidden(); });
+  // task WLP: the Map is the web app's bottom panel again (stereo, spectrum, wave, levels, overview)
+  C("view.mapHide", "Map: hide or show", "View", "overview hide map bottom", [A] { A->toggleMap(); }, [A] { return A->mapPanel() && A->mapPanel()->hidden(); });
   C("snap.toggle", "Snap on or off", "Edit", "snap grid magnet", [ap, st, setSnap] {
       std::string cur = ap->frame().prefs.text("arrange.snap");
       if (cur != "off") { st->lastSnap = cur.empty() ? "1/16" : cur; setSnap("off"); } else setSnap(st->lastSnap);

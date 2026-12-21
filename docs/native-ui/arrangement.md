@@ -176,3 +176,21 @@ linked engine and checks the scene plays the render.
 - Test: `fortuan_native_clips_test` (ctest clips), ~60 checks with real pointer events and a recording engine.
 - Follow-up in the same PR: drag a slot to another scene row (Alt copies), rename scene / clip (small modal text box, `askText`), clip-only play (Play or the first launch in the Clips view silences the MIDI tracks that are not launched; Back to arrangement restores them).
 - Not done (later): drag from the arrangement into the grid / dock (menus do it now); audio slots (need the engine's aclips launch + warp); record into slots; scene tempo; Live pages with their own clip sets and tap-to-fill pads (Push, stage 12); Latency kept in Settings; engine dual path.
+
+## The web app's frame (task WLP stream 1, 21 Dec 2026)
+
+Ilja asked for the old web app's look back around the arrangement. `arrange/frame_bars.{h,cpp}` builds it:
+
+- **Top tab bar** (27 pt): the song tab (✕ = New project), ＋ (new / open), Samples (the dock's Samples drawer), My toolbar,
+  the status line, then Grid (snap), Overlap (only Overlap works natively; the other drag modes are listed, greyed),
+  the left/right tool picks, Auto (Read / Touch / Latch), Archive, Follow, undo/redo, Time Machine, help, notices.
+- **Ruler** (`ArrRuler::kH` = 30): bar numbers, then the time (m:ss) row that is also the loop strip, then each section as a
+  line in its colour. The playhead is the page's grey pin. `LoopDock::kHead` must equal `ArrRuler::kH`.
+- **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
+  `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips / Live switch, the
+  Mixer button and the simple CPU meter (the CPU box's load, set by `AppCore::frameDone` at most once a second).
+- **Map** (`ArrMapPanel`, 110 pt, drag its top edge): stereo picture (MeterView Scope), spectrum and song wave
+  (HistoryView), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
+  The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the
+  song plays with the Map shown (`view.mapHide` hides it and the scopes stop).
+- Buttons run app commands through `ArrangeScreen::runCmd` / `cmdOn` (set by AppCore).

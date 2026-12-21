@@ -317,7 +317,8 @@ int main(int argc, char** argv) {
   settle(0.5);
   mw = M->winRect();
   drag(mw.centerX() + 100, mw.bottom() - 4, mw.centerX() + 100, mw.top() + 520, 10);
-  check(M->panelHeight() > 480 && !M->master()->shortMaster(), "dragged tall again, the Master is a full strip");
+  // task WLP: the transport bar and the Map sit under the devices dock now, so the arrangement (the Mixer's room) is shorter
+  check(M->panelHeight() > 300 && !M->master()->shortMaster(), "dragged tall again, the Master is a full strip (" + std::to_string(M->panelHeight()) + ")");
 
   // task NPF: the other scrolling pictures (stereo field, spectrogram) fill and scroll too
   for (int k : {2, 3}) {
@@ -551,7 +552,15 @@ int main(int argc, char** argv) {
   // close
   app.key({true, false, Key::X, 0});
   settle(0.2);
-  check(M->hidden() && !A->engine().scopesOn, "X closes the Mixer, the stereo pictures stop");
+  // task WLP: the Map's stereo picture and spectrum keep the frames coming while the song plays and the Map shows
+  const bool mapPics = A->playing() && A->mapPanel() && !A->mapPanel()->hidden();
+  check(M->hidden() && A->engine().scopesOn == mapPics, "X closes the Mixer, the stereo pictures stop (unless the Map shows them)");
+  if (mapPics) {
+    A->toggleMap();
+    settle(0.2);
+    check(!A->engine().scopesOn, "with the Map hidden the stereo pictures stop");
+    A->toggleMap();
+  }
 
   char js[1024];
   std::snprintf(js, sizeof js,
