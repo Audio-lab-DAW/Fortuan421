@@ -131,6 +131,7 @@ jobs:
           node native/model/tests/text_test.js build-asan/almodel --numbers 100000 --seed 5 | tee out/model-text-asan.txt
           grep -q '^PASS' out/model-text.txt && grep -q '^PASS' out/model-text-asan.txt
       - name: 'Song model edits and undo (task NUI stage 2 T2): 1,000 random runs per song against doc.h, Release and sanitizers'
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p out/model
           for n in fractals psytrance shrine; do gunzip -c tools/native-lab/ref/doc/$n.json.gz > out/model/$n.json; done
@@ -141,6 +142,7 @@ jobs:
           build-asan/almodel fuzz out/model/psytrance.json out/model/shrine.json --runs 40 --steps 25 --seed 5 | tee out/model-fuzz-asan.txt
           for f in selftest fuzz fuzz-long selftest-asan fuzz-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
       - name: 'Song model change signals, id index, typed views and named edits (task NUI stage 2 T3)'
+        if: ${{ !cancelled() }}
         run: |
           build/almodel signals out/model/fractals.json out/model/psytrance.json out/model/shrine.json --runs 100 --steps 60 | tee out/model-signals.txt
           build/almodel edits out/model/fractals.json | tee out/model-edits.txt
@@ -149,6 +151,7 @@ jobs:
           build/almodel fields out/model/fractals.json out/model/psytrance.json out/model/shrine.json
           for f in signals edits signals-asan edits-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
       - name: 'Song model .421 file (task NUI stage 2 T4): open, save, open again; hostile files; page-style reader'
+        if: ${{ !cancelled() }}
         run: |
           S="desktop/native/pf-thumb/test/big50.421 tools/test-songs/Fractals_remake.audiolab out/model/fractals.json out/model/psytrance.json out/model/shrine.json"
           build/almodel roundtrip $S | tee out/model-roundtrip.txt
@@ -158,6 +161,7 @@ jobs:
           build-asan/almodel pfcheck | tee out/model-pfcheck-asan.txt
           for f in roundtrip pfcheck pfread roundtrip-asan pfcheck-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
       - name: 'Song model parameter registry and engine hand-over (task NUI stage 2 T5)'
+        if: ${{ !cancelled() }}
         run: |
           for n in fractals psytrance shrine; do build/almodel params out/model/$n.json native/model/params.json; done | tee out/model-params.txt
           ! grep -q '^FAIL' out/model-params.txt
