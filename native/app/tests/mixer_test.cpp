@@ -467,6 +467,29 @@ int main(int argc, char** argv) {
     check(std::fabs(M->guardDb()) < 1e-6, "Reset puts it back to 0 dB");
     M->setGuard(false);
   }
+  // Touch (stage 7b): while playing, a held fader writes its automation lane through ArrangeScreen::touchParam
+  {
+    if (!A->playing()) { app.key({true, false, Key::Space, 0}); settle(0.2); }
+    A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
+    M->stripsArea()->scrollOff = {0, 0};
+    M->stripsArea()->invalidate();
+    settle(0.1);
+    ui::MixerStrip* s3 = M->strips()[3];
+    const std::string id = "t:" + S->tracks[3].id + ":vol";
+    const size_t n0 = M->strips().size();
+    SkRect w3 = s3->winRect();
+    float cx = w3.left() + s3->faderRect().centerX(), cy = w3.top() + s3->faderRect().bottom() - ui::faderPos(S->tracks[3].vol) * s3->faderRect().height();
+    app.pointer({PointerEvent::Move, cx, cy});
+    app.pointer({PointerEvent::Down, cx, cy, 0, 1, 0});
+    for (int i = 1; i <= 12; ++i) { app.pointer({PointerEvent::Move, cx, cy + i * 3.f, 0, 1, 0}); frame(); frame(); }
+    app.pointer({PointerEvent::Up, cx, cy + 36, 0, 1, 0});
+    settle(0.2);
+    auto it = S->pauto.find(id);
+    check(A->playing(), "Touch: still playing");
+    check(it != S->pauto.end() && it->second.size() >= 2, "Touch: the Mixer fader writes the volume lane (" + std::to_string(it == S->pauto.end() ? 0 : it->second.size()) + " points)");
+    check(M->strips().size() == n0, "Touch: the strips stay while writing");
+    A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
+  }
   // Shift+M (the page's key) opens and closes the Mixer too
   app.key({true, false, Key::M, kShift});
   frame();

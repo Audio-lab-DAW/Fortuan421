@@ -101,6 +101,10 @@ class MixerStrip : public View {
   int fDragIndex = -1;
   float fGrab = 0, fStartV = 0;
   double fLiveGain = -1, fLivePan = -9, fLiveSend = -1;
+  bool fTouching = false;
+  // Touch / Latch (stage 7b): while the transport records automation, or the lane has automation, a fader or pan
+  // move goes through ArrangeScreen::touchParam (it writes the lane, or turns it off, and the value); true = it did
+  bool touch(const char* key, double laneV, bool commit);
   float fLiveW = 0;
   float fL = 0, fR = 0;  // the last levels (linear), for the fall after a stop
   float fCorr = 0, fTp = 0, fLufsM = -70, fLufsS = -70;
@@ -115,7 +119,8 @@ class MixerPanel : public View {
   song::Song* song() const;
   song::Engine& engine();
 
-  void songChanged();         // the track list may have changed: strips again
+  void songChanged();         // the track list may have changed: strips again (only values while a strip is held)
+  bool holdStrips = false;
   void valuesChanged();       // a value changed (mute, solo, vol...) outside the Mixer: redraw the strips
   void open(bool on);
   void setPanelHeight(float h);

@@ -54,5 +54,9 @@ Full redraw 16-23 ms (CPU raster; GPU is far less). Playing frame median 1.1-1.3
   engine's master meter line; correlation bar in each pan screen.
 
 ## Not done (follow-ups)
+Touch / Latch: Mixer faders and pan go through ArrangeScreen::touchParam (stage 7b) while recording or when the lane has
+automation.
+
+## Not done (follow-ups, 2)
 Clipping map, the Mixer button screen, device pictures in the strips, the Master picture, Settings-tab rows for the
 Mixer (the pop-up holds them for now), per-strip pan/fader looks (studio themes), track icons, sidechain cables.

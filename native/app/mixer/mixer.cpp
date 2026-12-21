@@ -403,6 +403,23 @@ void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
   if (hovered() && !master()) c->drawRect(gripRect().makeInset(1, 0), fillP(withAlpha(th.accent, fDrag == Grip ? 0.7f : 0.25f)));
 }
 
+bool MixerStrip::touch(const char* k, double v, bool commit) {
+  ArrangeScreen* A = fP->screen();
+  song::Song* S = fP->song();
+  if (!A || !S || master()) return false;
+  const bool on = (A->playing() && A->autoRec != ArrangeScreen::AutoRec::Off) || S->pauto.count("t:" + trk()->id + ":" + k);
+  if (!on && !fTouching) return false;
+  const int t = fTrack;
+  MixerPanel* P = fP;
+  P->holdStrips = true;  // touchParam may report the song changed: keep this strip alive
+  if (!fTouching) { A->touchParam(t, k, v, 0); fTouching = true; }
+  if (commit) { fTouching = false; A->touchParam(t, k, v, 2); }
+  else A->touchParam(t, k, v, 1);
+  P->holdStrips = false;
+  if (commit) P->valuesChanged();
+  return true;
+}
+
 void MixerStrip::setGain(double g, bool commit) {
   song::Song* S = fP->song();
   if (!S) return;
@@ -415,6 +432,7 @@ void MixerStrip::setGain(double g, bool commit) {
     else fLiveGain = g;
   } else {
     if (fP->audible(fTrack)) fP->live(trk()->id, "vol", g * S->vcaGain(*trk()));
+    if (touch("vol", std::min(g, 1.0), commit)) { fLiveGain = commit ? -1 : g; invalidate(); return; }
     if (commit) { fLiveGain = -1; S->label("Volume " + trk()->name); S->setTrackNum(fTrack, "vol", g); fP->commit(false); }
     else fLiveGain = g;
   }
@@ -427,6 +445,7 @@ void MixerStrip::setPan(double p, bool commit) {
   p = std::clamp(p, -1.0, 1.0);
   if (std::fabs(p) < 0.01) p = 0;
   fP->live(trk()->id, "pan", p);
+  if (touch("pan", (p + 1) / 2, commit)) { fLivePan = commit ? -9 : p; invalidate(); return; }
   if (commit) { fLivePan = -9; S->label("Pan " + trk()->name); S->setTrackNum(fTrack, "pan", p); fP->commit(false); }
   else fLivePan = p;
   invalidate();
@@ -728,7 +747,11 @@ void MixerPanel::rebuild() {
   placeAll();
 }
 
-void MixerPanel::songChanged() { if (!hidden()) rebuild(); }
+void MixerPanel::songChanged() {
+  if (hidden()) return;
+  if (holdStrips) { valuesChanged(); return; }
+  rebuild();
+}
 
 void MixerPanel::valuesChanged() {
   for (MixerStrip* s : fStrips) s->invalidate();
