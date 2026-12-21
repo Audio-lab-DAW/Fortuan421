@@ -17,7 +17,7 @@ struct PicArgs {
   const DeviceState& s;
   SkColor col;             // the device's colour (its group's)
   const ui::Theme& th;
-  bool small = false;      // a browser card thumbnail: fewer details
+  bool thumb = false;      // a browser card thumbnail: fewer details
 };
 
 // draws the picture of a device into r (screen, grid and the family's drawing)
@@ -29,5 +29,15 @@ struct TouchPair {
   const ParamDef* y = nullptr;
 };
 TouchPair touchPair(const DeviceDef& d);
+
+// Pro EQ display mapping (20 Hz .. 20 kHz log, -18 .. +18 dB) inside the picture's inner area
+namespace eqmap {
+SkRect inner(const SkRect& picture);
+float x(const SkRect& in, double hz);
+double hz(const SkRect& in, float x);
+float y(const SkRect& in, double db);
+double db(const SkRect& in, float y);
+SkColor bandColor(int i);  // the page's EQC12
+}  // namespace eqmap
 
 }  // namespace fn::dev

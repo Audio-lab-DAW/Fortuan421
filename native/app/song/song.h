@@ -176,6 +176,8 @@ class Song {
   bool cropClips(const std::vector<std::string>& ids, double a, double b);
   bool splitAtHits(const std::string& id, double minGap);  // audio: cuts at the loud starts the peaks show
   bool setFold(int track, bool fold);
+  // stage 9: a track's "inst", "fx" or "mods" value from the devices dock (live = one undo step while a dial drags)
+  bool setTrackDevices(int track, const char* key, fm::Value v, bool live);
   bool moveTrack(int from, int to, const std::string& grp);  // `to` = the index it goes before (in the list without it)
   bool archiveTrack(int track);
   bool restoreArchive(const std::string& id);
@@ -210,6 +212,25 @@ class Song {
   // a track's knob (stage 7b: "pan" -1..1, "vol" 0..1 fader position) as one undo step, or part of a drag (live)
   bool setTrackValue(int track, const char* key, double v, bool live);
   const std::vector<Pt>* lanePoints(int track, const std::string& key, const std::string& clipId) const;
+
+  // ---- notes (stage 10): a MIDI clip's notes as the piano roll edits them. s = clip beats as stored (before the clip's
+  // offset), m = muted, qo/ql = how far quantize moved the start / length (Back to played timing adds them back)
+  struct ENote {
+    double s = 0, l = 0.25, v = 0.8;
+    int p = 60;
+    bool m = false;
+    double qo = 0, ql = 0;
+    fm::Value raw;  // the note as read: its other keys (glide nex, chance ch, ratchet rt, condition cd) travel along
+  };
+  std::vector<ENote> clipNotes(const std::string& clipId) const;
+  // writes the whole list (sorted by start); the clip grows to whole bars when notes end past it (the page's fitClip)
+  bool setClipNotes(const std::string& clipId, std::vector<ENote> ns, bool live, const char* label = "Edit notes");
+  std::string addMidiClip(int track, double start, double len);
+  // ---- the chord lane (stage 10): S.chords [{b,l,r,q}] in song beats, r = root pitch class, q = maj min dim aug sus2
+  // sus4 maj7 min7 dom7 (the page's FTC.Q ids). One transaction per write.
+  struct LaneChord { double b = 0, l = 4; int r = 0; std::string q = "maj"; };
+  std::vector<LaneChord> chords() const;
+  bool setChords(std::vector<LaneChord> cs, const char* label = "Edit the chord lane");  // an empty MIDI clip; "" when the track is not an instrument
 
   // finds a clip by id: track and clip index, false when gone
   bool findClip(const std::string& id, int& track, int& clip) const;
@@ -263,5 +284,9 @@ class Song {
 };
 
 SkColor parseColor(std::string_view css, SkColor fallback);
+
+// task NUI13 (ARA, as the page's nbAraFx): when set, the first plug-in on an audio track that the filter says offers ARA
+// (by its bundle path and uid) gets "ara":true in the scene and plays the track's clips. Null = off (the default).
+void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok);
 
 }  // namespace fn::song

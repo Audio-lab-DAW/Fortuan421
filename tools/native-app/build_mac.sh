@@ -9,7 +9,9 @@ J=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
 for A in arm64 x64; do
   SK=$("$HERE/tools/native-app/fetch_skia.sh" "macos-Release-$A" "$CACHE")
   ARCH=$([ "$A" = x64 ] && echo x86_64 || echo arm64)
-  cmake -S "$HERE/native/app" -B "build-$A" -DSKIA_DIR="$SK" -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DCMAKE_BUILD_TYPE=Release > "cmake-$A.txt" 2>&1 \
+  # stage 13: VST3_SDK_ROOT set = the linked 421Thalamus hosts VST3 plug-ins
+  VST=(); [ -n "${VST3_SDK_ROOT:-}" ] && VST=(-DVST3_SDK_ROOT="$VST3_SDK_ROOT" -DAL_SDK_EXAMPLES=OFF)
+  cmake -S "$HERE/native/app" -B "build-$A" -DSKIA_DIR="$SK" -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DCMAKE_BUILD_TYPE=Release ${VST[@]+"${VST[@]}"} > "cmake-$A.txt" 2>&1 \
     || { tail -40 "cmake-$A.txt"; exit 1; }
   cmake --build "build-$A" -j "$J" > "build-$A.txt" 2>&1 || { grep -E 'error|Undefined|ld:' "build-$A.txt" | head -60; tail -20 "build-$A.txt"; exit 1; }
 done

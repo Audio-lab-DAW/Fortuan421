@@ -609,7 +609,11 @@ void Window::cycleFocus(bool back) {
 }
 
 bool Window::key(const KeyEvent& e) {
-  if (!e.down) return false;
+  if (!e.down) {
+    for (View* v = fFocus; v; v = v->fParent)
+      if (v->fEnabled && v->keyUp(e)) return true;
+    return false;
+  }
   // the top layer (an open menu or dialog) gets keys first
   if (View* t = topLayer()) {
     if (t->key(e)) return true;
@@ -667,7 +671,8 @@ void Window::closeLayer(View* v) {
 void Window::closeLayersAbove(View* keep) {
   for (size_t i = fLayers.size(); i-- > 0;) {
     if (fLayers[i].v.get() == keep) return;
-    if (!fLayers[i].modal && fLayers[i].v.get() != fTip &&
+    // task NUI13: floating windows (opened with closeOutside = false: plug-in windows, device layers) stay
+    if (!fLayers[i].modal && fLayers[i].closeOutside && fLayers[i].v.get() != fTip &&
         std::find(fToasts.begin(), fToasts.end(), fLayers[i].v.get()) == fToasts.end())
       closeLayer(fLayers[i].v.get());
   }

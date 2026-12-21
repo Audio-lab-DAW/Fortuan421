@@ -67,6 +67,7 @@ class ArrOverview;
 class ArrClock;
 class MixerPanel;
 class AutoEditor;
+class PianoRoll;
 
 class ArrangeScreen : public View, public ClipsHost {
  public:
@@ -154,6 +155,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool follow = true;          // the view follows the playhead (page by page)
   std::string snap = "1/16";
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
+  std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }
@@ -164,6 +166,9 @@ class ArrangeScreen : public View, public ClipsHost {
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
 
+  // ---- the piano roll (stage 10), docked under the tracks
+  bool openPianoRoll(const std::string& clipId);
+  PianoRoll* pianoRoll() const { return fPiano; }
   ArrTimeline* timeline() const { return fTimeline; }
   ArrHeaders* headers() const { return fHeaders; }
   ArrRuler* ruler() const { return fRuler; }
@@ -226,6 +231,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrOverview* fOverview = nullptr;
   ArrClock* fClock = nullptr;
   ClipBar* fClipBar = nullptr;
+  PianoRoll* fPiano = nullptr;
   Button *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
   Button *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
   song::Launcher fLaunch;

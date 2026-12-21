@@ -11,8 +11,10 @@
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
 #include "arrange/arrange.h"
+#include "devices/dock.h"
 #include "frame/frame.h"
 #include "platform/platform.h"
+#include "plugins/plugins.h"
 
 namespace fn {
 namespace bench { class B1Runner; }
@@ -42,6 +44,9 @@ class AppCore {
   void filesDropped(const std::vector<std::string>& paths, float x, float y);
   void command(Command c);
   void resized() { fUi.invalidateAll(); }
+  // task NUI13: the window moved / the app went to the back: the plug-in panels follow / hide
+  void windowMoved();
+  void appShown(bool shown);
 
   // Test and HUD state.
   bool animating() const { return fG.shapes->playing; }
@@ -54,8 +59,11 @@ class AppCore {
   ui::Gallery& gallery() { return fG; }
   // stage 6: the arrangement (shown once a song is open, or View > Arrangement)
   ui::ArrangeScreen* arrangement() const { return fArr; }
+  dev::DevicesDock* devicesDock() const { return fDevices; }
+  void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
+  plug::PluginHost& plugins() { return *fPlug; }  // stage 13: VST3 plug-ins
   // task NBM: the one-press benchmark B1 (sizes "light" | "normal" | "heavy" | "all")
   bench::B1Runner& bench() { return *fB1; }
   Host& host() { return fHost; }
@@ -68,9 +76,14 @@ class AppCore {
   ui::Gallery fG;
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;
+  dev::DevicesDock* fDevices = nullptr;
+  bool fDevicesOn = true;
+  int fDevTrack = -1;
   bench::B1Runner* fB1 = nullptr;
   float fScale = 1;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
+  std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
+  void plugCovered();
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;
