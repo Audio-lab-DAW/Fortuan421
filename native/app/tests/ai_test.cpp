@@ -194,6 +194,7 @@ std::string makeTgz(const std::string& name, const std::string& body) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash on CI still shows how far it got
   std::string out = "ai-out", songPath;
   for (int i = 1; i + 1 < argc; ++i) {
     if (!std::strcmp(argv[i], "--out")) out = argv[++i];
