@@ -16,6 +16,7 @@ using namespace fn::ui;
 using fm::Value;
 
 namespace {
+constexpr double kPi = 3.14159265358979323846;
 
 struct ModType { const char* id; const char* name; SkColor color; };
 const ModType kTypes[] = {{"lfo", "LFO", 0xff4cc9f0},   {"rnd", "Random", 0xff6ee7b7}, {"steps", "Steps", 0xffb583ff},
@@ -42,7 +43,7 @@ double shapeAt(const Value& m, double t) {
   double f = t - std::floor(t);
   if (ty == "lfo") {
     int sh = (int)num(p, "sh", 0);
-    double v = sh == 1 ? 1 - std::fabs(2 * f - 1) : sh == 2 ? f : sh == 3 ? (f < .5 ? 1 : 0) : 0.5 + 0.5 * std::sin(f * 2 * M_PI);
+    double v = sh == 1 ? 1 - std::fabs(2 * f - 1) : sh == 2 ? f : sh == 3 ? (f < .5 ? 1 : 0) : 0.5 + 0.5 * std::sin(f * 2 * kPi);
     return v;
   }
   if (ty == "rnd") {
@@ -51,7 +52,7 @@ double shapeAt(const Value& m, double t) {
     int mode = (int)num(p, "mode", 0);
     if (mode == 0) return a;
     double u = t * 4 - k;
-    return a + (b - a) * (0.5 - 0.5 * std::cos(u * M_PI));
+    return a + (b - a) * (0.5 - 0.5 * std::cos(u * kPi));
   }
   if (ty == "steps") {
     Value st = p.get("st");
