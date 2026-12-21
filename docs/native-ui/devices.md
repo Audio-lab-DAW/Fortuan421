@@ -42,7 +42,20 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   "Map to a knob of <device>". Writes the whole `t.mods`.
 - Preset wheel: scroll over the preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
 
+## Stage 9b: selection, live levels, own drawers
+- The dock follows the selected track: `ArrangeScreen::selectTrack(t)` (header and clip clicks, opening a piano roll) calls
+  `onSelTrack`; AppCore moves the dock there. Song changes still re-read the tracks through `onSongChanged`.
+- Live levels: AppCore's `frameDone` hands the shown track's meter (`ArrangeScreen::meters()`) to `DevicesDock::setLive`
+  (skips unchanged values and chains without an analysis device). Analysis panels (Spectrum, Loudness, Meter, Tuner) get a
+  stereo `MeterView` at the picture's right edge (the window's one meter pass) and their picture draws `LiveLevels`
+  (level history for Loudness / Meter, correlation dot for Meter, a 32-band DFT of the scope frames for Spectrum when the
+  engine sends scopes, else level-scaled bars, the Tuner needle leans with the balance). Pictures redraw at most 30/s.
+- Own drawers (Ilja 17 Dec, task BTS: Samples and Chord sets are not browser modes): `DevicesDock::addDrawer(name, page)`
+  puts a button in the dock's bar and the page where the browser opens; one drawer at a time, the device browser and a
+  drawer close each other. Pages are plugged in from AppCore: `devicesDock()->addDrawer("Samples", <smp::SampleBrowser,
+  compact>)` (PR 1068); Chord sets = `midiwin::makeChordPicker(hub())` (PR 1067 picker, docked: stays open).
+- Test: `fortuan_native_devices_test` writes dock-live.png and dock-drawer.png.
+
 ## Not done yet
-- Mounting the dock in the window under the arrangement (waits on stage 7's undo store and stage 8's `Engine::params`).
 - The engine plays `t.mods` only through stage 7's automation list ('auto' lanes with mods).
-- Live meters inside analysis pictures (meter pass), saved user presets, Samples and Chord sets drawers.
+- Saved user presets. The Tuner has no pitch from the engine yet (needle = balance).

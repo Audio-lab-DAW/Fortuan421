@@ -110,7 +110,7 @@ PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) :
 }
 
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
-  drawPicture(c, bounds(), PicArgs{fD, fS, fD.color, x.th, false});
+  drawPicture(c, bounds(), PicArgs{fD, fS, fD.color, x.th, false, live});
   if ((fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
     std::string t;
     if (fPair.x) t += fPair.x->label + " " + fPair.x->format(fS.get(fD, fPair.x->k));
@@ -261,6 +261,11 @@ void DevicePanel::build() {
   fBody->row().grow(1).padding(4, 8).gap(10);
   fPic = fBody->add<PictureView>(fD, fS, fD.type == "eq" ? 300 : kPicW, kPicH);
   fPic->onTouch = [this](const std::string& k) { sync(); emit(k); };
+  if (wantsLive()) {  // stage 9b: a level meter at the picture's right edge (drawn in the window's one meter pass)
+    fPic->live = &fLive;
+    fPic->row().justify(2).alignItems(2).padding(6);
+    fMeter = fPic->add<MeterView>(MeterView::StereoBar, 8, kPicH - 12);
+  }
   View* side = fBody->add<View>();
   side->alignItems(0).gap(4);
   // the preset row (top left) with the tabs next to it
@@ -678,6 +683,24 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
   auto* add = fRow->add<Button>("\xEF\xBC\x8B Add effect", [this] { if (fHost && fHost->browse) fHost->browse(false); });
   add->height(30);
   relayout();
+}
+
+void DevicePanel::setLive(float l, float r, float corr, const std::vector<int8_t>* scope) {
+  if (!wantsLive()) return;
+  if (fMeter) fMeter->setLevel(l, r);
+  bool was = fLive.on;
+  fLive.on = l > 0.0005f || r > 0.0005f;
+  if (!fLive.on && !was) return;
+  double t = now();
+  if (t - fLiveT < 1.0 / 30 && fLive.on) return;  // the picture follows at most 30 times a second
+  fLiveT = t;
+  fLive.l = l;
+  fLive.r = r;
+  fLive.corr = corr;
+  if (scope) fLive.scope = *scope; else fLive.scope.clear();
+  fLive.hist.push_back(std::max(l, r));
+  if (fLive.hist.size() > 120) fLive.hist.erase(fLive.hist.begin());
+  if (fPic && !fFolded) fPic->invalidate();
 }
 
 }  // namespace fn::dev

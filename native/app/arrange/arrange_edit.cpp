@@ -740,7 +740,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     if (e.button == 2) { fG = G::Pan; fLast = p; return true; }  // middle drag pans
     ArrHit h = hitAt(p);
     fHover = h;
-    if (h.track >= 0 && h.zone != ArrHit::Lane) { fS->selTrack = h.track; fS->fHeaders->invalidate(); }
+    if (h.track >= 0 && h.zone != ArrHit::Lane) { fS->selectTrack(h.track); fS->fHeaders->invalidate(); }
     if (h.zone == ArrHit::Lane) return lanePointer(e, p, h);
     if (e.button == 1) {  // right: a press, then a marquee if it moves, else the menu
       fG = G::RightPress;
@@ -1131,7 +1131,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       fS->touchParam(ti, "pan", fPanV0, 0);
       return true;
     }
-    fS->selTrack = ti;
+    fS->selectTrack(ti);
     invalidate();
     fS->fTimeline->invalidate();
     fDragTrack = ti;

@@ -4,6 +4,8 @@
 // engine through params() as 'params' entries, so turning a dial never loads a new scene.
 #pragma once
 #include <functional>
+#include <memory>
+#include <vector>
 #include <string>
 
 #include "devices/browser.h"
@@ -29,6 +31,19 @@ class DevicesDock : public ui::View {
   bool modulatorsOpen() const { return !fMods->hidden(); }
   ModulatorsView* modulatorsView() const { return fMods; }
   bool browserOpen() const { return !fBrowser->hidden(); }
+  // stage 9b: drawers of their own beside the device browser (Ilja 17 Dec, task BTS: Samples and Chord sets are not
+  // browser modes). The app gives each page; a button in the dock's bar opens it. One drawer shows at a time.
+  void addDrawer(const std::string& name, std::unique_ptr<ui::View> page, const std::string& tip = "");
+  void openDrawer(const std::string& name);  // "" or an unknown name closes them
+  void closeDrawers() { openDrawer(""); }
+  std::string drawerOpen() const { return fDrawerOn; }
+  ui::View* drawer(const std::string& name) const;
+  void clearDrawers();  // the app's shutdown: pages go before the features they point into (Sample library)
+  // stage 9b: the shown track's levels from the engine's meters (every frame is fine: unchanged values cost nothing);
+  // analysis devices draw them
+  void setLive(float l, float r, float corr, const std::vector<int8_t>* scope = nullptr);
+  bool wantsLive() const;
+  uint64_t liveSets = 0;
   DeviceChain* chain() const { return fChain; }
   BrowserDrawer* browser() const { return fBrowser; }
 
@@ -67,6 +82,11 @@ class DevicesDock : public ui::View {
   DeviceChain* fChain = nullptr;
   ModulatorsView* fMods = nullptr;
   std::string fModsFor;
+  struct Drawer { std::string name; ui::View* page; ui::Button* btn; };
+  std::vector<Drawer> fDrawers;
+  std::string fDrawerOn;
+  View *fBar = nullptr, *fDrawerBtns = nullptr, *fDrawerBox = nullptr;
+  float fLastL = -1, fLastR = -1;
 };
 
 }  // namespace fn::dev

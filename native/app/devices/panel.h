@@ -38,6 +38,7 @@ class PictureView : public ui::View {
   void hoverChanged() override { invalidate(); }
   std::string describe() const override { return "picture " + fD.type; }
   TouchPair pair() const { return fPair; }
+  const LiveLevels* live = nullptr;  // analysis devices: the track's live levels (owned by the panel)
 
  private:
   const DeviceDef& fD;
@@ -91,6 +92,12 @@ class DevicePanel : public ui::View {
   bool folded() const { return fFolded; }
   ui::Dial* dial(const std::string& k) const;
   PictureView* picture() const { return fPic; }
+  // stage 9b: the track's levels for analysis pictures (a meter in the picture + the picture drawn from them);
+  // other families ignore it. Redraws the picture at most 30 times a second.
+  bool wantsLive() const { return fD.family == Family::Analysis; }
+  void setLive(float l, float r, float corr, const std::vector<int8_t>* scope);
+  const LiveLevels& live() const { return fLive; }
+  ui::MeterView* meter() const { return fMeter; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   std::string describe() const override { return "device " + fD.type; }
 
@@ -106,6 +113,9 @@ class DevicePanel : public ui::View {
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
   IconButton* fPower = nullptr;
   PictureView* fPic = nullptr;
+  ui::MeterView* fMeter = nullptr;
+  LiveLevels fLive;
+  double fLiveT = -1;
   std::vector<View*> fPages;
   std::vector<ui::Button*> fTabBtns;
   std::vector<std::pair<std::string, ui::Dial*>> fDials;

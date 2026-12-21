@@ -61,11 +61,19 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
   };
+  // stage 9b: Chord sets = its own drawer in the dock (Ilja 17 Dec, task BTS), the Chord Match preset picker
+  fDevices->addDrawer("Chord sets", midiwin::makeChordPicker(midiwin::hub()), "Chord Match presets: pick the chord set the pads play");
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;
     fDevices->setTracks(s->value().get("tracks"));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
+  };
+  // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
+  fArr->onSelTrack = [this](int t) {
+    if (t == fDevTrack || !fArr->song()) return;
+    fDevTrack = t;
+    fDevices->setTrack(t);
   };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
@@ -115,7 +123,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       fFrame->session.addRecent(p);
     }
   };
-  smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
+  smp::SamplesFeature* smpf = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
+  // stage 9b: Samples = its own drawer in the devices dock (Ilja 17 Dec, task BTS), the compact Sample browser
+  fDevices->addDrawer("Samples", std::make_unique<smp::SampleBrowser>(smpf->lib, smpf->sampleHost, true),
+                      "Samples: your folders, Find similar, Fits this song");
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
@@ -236,10 +247,18 @@ ai::SongBridge AppCore::songBridge() {
 
 void AppCore::frameDone(const FrameTiming& t) {
   fStats.add(t);
+  // stage 9b: the shown track's levels into the dock's analysis pictures (the dock skips unchanged values)
+  if (!fDevices->hidden() && fDevTrack >= 0 && (size_t)fDevTrack < fArr->meters().size()) {
+    const song::Meter& m = fArr->meters()[(size_t)fDevTrack];
+    fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
+  }
   fFrame->frameDone(t, fUi.stats().dirtyShare);
   fB1->frame(t, fUi.stats().dirtyShare);
 }
 AppCore::~AppCore() {
+  // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
+  // destroyed in an order the C++ library picks (libc++: last first), so the pages go now
+  fDevices->clearDrawers();
   // the plug-in windows and panels go before the engine they talk to
   for (ui::View* l : fUi.layers()) fUi.closeLayer(l);
   fPlug.reset();
