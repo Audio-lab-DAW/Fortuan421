@@ -19,7 +19,7 @@ Parity list (stage 0, PR see below):
 - Gotchas: top-level consts are not on window: read them with `AudioLab.run('expr')`. The Settings walk clicks every visible
   checkbox twice (on, off) to learn which UI key it flips. app.test proxy warnings in the headless run are harmless (routed).
 
-Stage 1 libthalamus (docs/native-ui/thalamus.md, PR 1027, alengine 1.69): engine = native/engine/thalamus/ (engine.cpp over
+Stage 1 libthalamus (docs/native-ui/thalamus.md, PR 1027, alengine 1.70): engine = native/engine/thalamus/ (engine.cpp over
 parts/*.inc, API thalamus.h); alengine = native/engine/alengine_main.cpp. Dispatch, 'caps', ready line: thalamus/parts/commands.inc.
 Link with al_link_thalamus() (whole archive, or every instrument is dropped). Check: tools/native-lab/thal_lib_check.py (ci_local).
 Stage 3 skeleton (native/app/, docs/native-ui/app-skeleton.md): Skia m144 prebuilt pinned in native/app/skia.lock

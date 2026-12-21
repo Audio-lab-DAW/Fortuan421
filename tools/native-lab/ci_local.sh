@@ -111,7 +111,7 @@ CHECKS=(
   "tpg_check:out-tpg"  # task TPG (19 Dec, alengine 1.61): Topograph in the web engine (tpgCore in node) = 421Thalamus's topo.cpp sample for sample, every preset, terrain, orbit, the ripples, Hi-Fi and the voice modes
   "lat_check:out-lat"  # task LTC (19 Dec, alengine 1.63): Lattice in the web engine (latCore in node) = 421Thalamus's latt_core.h sample for sample: every preset, shape x grid x edge, rattle type, exciter, voices, 44.1 kHz and the effect
   "ajob_check:out-ajob"  # task CPP (20 Dec, alengine 1.65, Ilja: move the page's maths into 421Thalamus): the job threads; waveform analysis = the page's functions to the bit, answered off the command thread
-  "thal_lib_check:out-thal"  # task NUI1 (21 Dec, alengine 1.69, C++ stage 1): 421Thalamus as a library: thaltest plays the song in-process (typed calls), its export = alengine's, byte for byte
+  "thal_lib_check:out-thal"  # task NUI1 (21 Dec, alengine 1.70, C++ stage 1): 421Thalamus as a library: thaltest plays the song in-process (typed calls), its export = alengine's, byte for byte
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_stop_hush_check nb_standing_check nb_slf_check nb_pvreport_check nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check nb_record_check"   # (nb_record: a second play's take 6 ms off once under load, 3 of 3 alone, 6 Dec 14:00) (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)
