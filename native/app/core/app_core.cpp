@@ -79,6 +79,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup, bool testScreens) : fHost
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
   };
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
+  fArr->onEditTrack = [this](int) { showDevices(true); };  // task WLP2: the header's e button
   fArr->onSelTrack = [this](int t) {
     if (t == fDevTrack || !fArr->song()) return;
     fDevTrack = t;
