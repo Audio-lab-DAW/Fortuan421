@@ -80,4 +80,21 @@ function cppWarp(d,post){const o=d.o||{},cx=d.mode==='cx',m=cx?{q:d.q==='l'?1:d.
     const x=r.res,ons=x&&Array.isArray(x.ons)?x.ons:null;warpDone({data:{id:d.id,key:d.key,cid:d.cid,buf:d.buf,ons,out,beats:d.beats,sr:d.sr,ms:+r.ms||0,mode:d.mode,q:d.q,err:''}})})
    .catch(()=>{CPP.st.fall++;post(d,d.chs.map(a=>a.buffer))})}
 {const _ww=warpWorker;warpWorker=function(){const w=_ww.apply(this,arguments);if(w&&!w._cpp){w._cpp=1;const pm=w.postMessage.bind(w);w.postMessage=function(d,tr){if(cppWarpOk(d)){cppWarp(d,pm);return}return pm(d,tr)}}return w}}
+/* ---- stage 4 (alengine 1.69): Audio to MIDI's analysis (a2dCore), the Pitch Editor's analysis and render (cpeCall 'an' / 'r'), and
+   the clip devices' Transpose (cdvCall 'pitch' with the stretcher: kind cx, the same by ear). Off: UI.cppA2m, UI.cppCpe, UI.cppCdv=false. ---- */
+async function cppA2m(x,sr,all){const r=await cppTmp('a2m',[x],sr,{sr,all:!!all}),P=r.parts,R=r.res||{};if(!P.f0||R.F!==P.f0.length)throw new Error('a2m parts');
+  const o={F:R.F,H:R.H,W:R.W,f0:P.f0,ap:P.ap,rms:P.rms,flux:P.flux};if(all)Object.assign(o,{x:null,sr,sal:P.sal,NB:R.NB,band:P.band,flat:P.flat,env:P.env,EH:R.EH,dur:x.length/sr});return o}
+{const _a=a2dCore;a2dCore=function(x,sr){if(!cppOn('A2m','a2m')||!x||!x.length)return _a.apply(this,arguments);const xc=x.slice();return cppA2m(x,sr,true).catch(()=>{CPP.st.fall++;return _a(xc,sr)})}}
+{const _c=cpeCall;cpeCall=function(op,o,tr){if(!cppOn('Cpe','cpe')||!o)return _c.apply(this,arguments);
+  if(op==='an'&&o.x){const xc=o.x.slice();return cppA2m(o.x,o.sr,false).catch(()=>{CPP.st.fall++;return _c(op,Object.assign({},o,{x:xc}),[xc.buffer])})}
+  if(op==='r'&&o.chs&&o.chs.length&&o.chs.length<=2){const nt=[];for(const n of o.n||[]){nt.push(n.a,n.b,n.p,n.d,n.dr,n.vb,n.fm,n.g,n.pl?n.pl.length:-1);if(n.pl)for(const v of n.pl)nt.push(v==null?'nan':v)}
+    const m={sr:o.sr,hop:o.hop,o0:o.o0,cv:Array.from(o.cv).join(','),notes:nt.join(',')};if(o.tm)m.tm=o.tm.map(q=>q[0]+','+q[1]).join(',');
+    const keep=o.chs.map(a=>a.slice()),cv=o.cv.slice();
+    return cppTmp('cpe',o.chs,o.sr,m).then(r=>{const out=[];for(let k=0;k<o.chs.length;k++){if(!r.parts['O'+k])throw new Error('cpe parts');out.push(r.parts['O'+k])}return out})
+      .catch(()=>{CPP.st.fall++;const o2=Object.assign({},o,{chs:keep,cv});return _c(op,o2,[...keep.map(a=>a.buffer),cv.buffer])})}
+  return _c.apply(this,arguments)}}
+{const _d=cdvCall;cdvCall=function(op,chs,o){if(op!=='pitch'||!o||!o.wse||!chs||!chs.length||chs.length>2||!cppOn('Cdv','cx'))return _d.apply(this,arguments);
+  const n=chs[0].length/o.sr,keep=chs.map(a=>a.slice());
+  return cppTmp('cx',chs,o.sr,{pts:'0,0,'+n+','+n,q:0,st:o.semis||0,fm:o.fm||0,fk:true}).then(r=>{const out=[];for(let k=0;k<chs.length;k++){if(!r.parts['O'+k])throw new Error('cx parts');out.push(r.parts['O'+k])}return out})
+    .catch(()=>{CPP.st.fall++;return _d(op,keep,o)})}}
 /* ===== end task CPP ===== */
