@@ -147,6 +147,15 @@ jobs:
           build-asan/almodel edits out/model/psytrance.json | tee out/model-edits-asan.txt
           build/almodel fields out/model/fractals.json out/model/psytrance.json out/model/shrine.json
           for f in signals edits signals-asan edits-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
+      - name: 'Song model .421 file (task NUI stage 2 T4): open, save, open again; hostile files; page-style reader'
+        run: |
+          S="desktop/native/pf-thumb/test/big50.421 tools/test-songs/Fractals_remake.audiolab out/model/fractals.json out/model/psytrance.json out/model/shrine.json"
+          build/almodel roundtrip $S | tee out/model-roundtrip.txt
+          build/almodel pfcheck | tee out/model-pfcheck.txt
+          node native/model/tests/pf_read_check.js build/almodel out/model/fractals.json out/model/shrine.json tools/test-songs/Fractals_remake.audiolab | tee out/model-pfread.txt
+          build-asan/almodel roundtrip $S | tee out/model-roundtrip-asan.txt
+          build-asan/almodel pfcheck | tee out/model-pfcheck-asan.txt
+          for f in roundtrip pfcheck pfread roundtrip-asan pfcheck-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
       - name: Python, Playwright and Chromium (to run the app's own engine)
         run: |
           python3 -m pip install --quiet --break-system-packages playwright numpy || python3 -m pip install --quiet playwright numpy

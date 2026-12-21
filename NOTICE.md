@@ -12,6 +12,7 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | ARA API (Celemony) | `native/third_party/ara_api/` | Apache-2.0 ([LICENSE.txt](native/third_party/ara_api/LICENSE.txt)) |
 | LLVM libc maths | `native/third_party/llvm-libc/` | Apache-2.0 with LLVM exception ([LICENSE.TXT](native/third_party/llvm-libc/LICENSE.TXT)) |
 | fdlibm (Sun) | `native/third_party/fdlibm/` | Sun permissive notice ([LICENSE](native/third_party/fdlibm/LICENSE)) |
+| miniz 3.0.2 (deflate for `.421` files in the native app) | `native/third_party/miniz/` | MIT ([LICENSE](native/third_party/miniz/LICENSE)) |
 | RustFFT bridge | `native/third_party/rustfft_ffi/` | BSD-3-Clause (RustFFT itself MIT or Apache-2.0) |
 | DAWproject schema (Bitwig) | `tools/feature-lab/ft2/dawproject/` | MIT ([LICENSE](tools/feature-lab/ft2/dawproject/LICENSE)) |
 | VST3 SDK (Steinberg) | fetched at build time | MIT |
