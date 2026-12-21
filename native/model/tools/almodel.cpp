@@ -2,14 +2,20 @@
 //   almodel text IN OUT [IN OUT ...]   read each JSON text and write it back as the page's JSON.stringify would
 //   almodel bench FILE [ROUNDS]        time reading and writing a JSON text, count memory
 //   almodel fuzz FILE.json... [--steps N] [--runs R] [--seed S]   random edits/undo/redo against doc.h (tests/fuzz.h)
+//   almodel signals FILE.json... [--steps N] [--runs R] [--seed S]   change sets and the id index (tests/signals_test.h)
+//   almodel fields FILE.json...         keys the songs have that schema.def does not name (per kind)
+//   almodel edits FILE.json             named edits on a song: results, views, signals, undo
 //   almodel selftest                   the store's rules: abort, amend, limits, refusals
 #include "../json.h"
 #include "../store.h"
 #include "../tests/fuzz.h"
+#include "../tests/signals_test.h"
+#include "../edits.h"
 #include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <sstream>
 #include <string>
 
@@ -88,6 +94,128 @@ static int cmdFuzz(int argc, char** argv) {
     return all ? 0 : 1;
 }
 
+static int cmdSignals(int argc, char** argv) {
+    int steps = 200, runs = 1; uint64_t seed = 1; std::vector<std::string> files;
+    for (int i = 2; i < argc; i++) {
+        std::string a = argv[i];
+        if (a == "--steps" && i + 1 < argc) steps = atoi(argv[++i]);
+        else if (a == "--runs" && i + 1 < argc) runs = atoi(argv[++i]);
+        else if (a == "--seed" && i + 1 < argc) seed = strtoull(argv[++i], nullptr, 10);
+        else files.push_back(a);
+    }
+    bool all = true;
+    for (auto& f : files) {
+        std::string text, err; Value loaded;
+        if (!readFile(f, text) || !json::read(text, loaded, err)) { fprintf(stderr, "cannot read %s %s\n", f.c_str(), err.c_str()); return 1; }
+        int st = 0, ch = 0, ck = 0; double us = 0; bool ok = true; std::string why;
+        for (int r = 0; r < runs && ok; r++) {
+            auto res = sigtest::run(loaded, seed + (uint64_t)r * 104729, steps);
+            st += res.steps; ch += res.changes; ck += res.checked; us += res.diffUs;
+            if (!res.ok) { ok = false; why = "run " + std::to_string(r) + ": " + res.why; }
+        }
+        printf("%s %s: %d runs, %d steps, %d objects reported, %d index look-ups, commit with signals %.1f us%s%s\n", ok ? "ok" : "FAIL", f.c_str(), runs, st, ch, ck, runs ? us / runs : 0, ok ? "" : ": ", why.c_str());
+        all = all && ok;
+    }
+    printf(all ? "PASS change sets name exactly the changed objects, index exact\n" : "FAIL\n");
+    return all ? 0 : 1;
+}
+
+static void fieldsWalk(const Value& v, Kind kind, std::map<std::string, std::map<std::string, int>>& out) {
+    if (const ObjRep* o = v.obj()) {
+        if (kind != Kind::Other) {
+            auto known = schemaKeys(kind);
+            for (uint32_t i = 0; i < o->size(); i++)
+                if (std::find(known.begin(), known.end(), o->keyAt(i)) == known.end()) out[kindName(kind)][keyText(o->keyAt(i))]++;
+        }
+        for (uint32_t i = 0; i < o->size(); i++) {
+            const Value& c = o->valAt(i);
+            if (c.isArr()) { Kind lk = listKind(o->keyAt(i)); for (uint32_t j = 0; j < c.arr()->n; j++) fieldsWalk(c.arr()->vals()[j], lk, out); }
+            else if (c.isObj()) fieldsWalk(c, Kind::Other, out);
+        }
+    }
+}
+static int cmdFields(int argc, char** argv) {
+    std::map<std::string, std::map<std::string, int>> out;
+    for (int i = 2; i < argc; i++) {
+        std::string text, err; Value v;
+        if (!readFile(argv[i], text) || !json::read(text, v, err)) { fprintf(stderr, "cannot read %s %s\n", argv[i], err.c_str()); return 1; }
+        fieldsWalk(v, Kind::Song, out);
+    }
+    for (auto& k : out) { printf("%s:", k.first.c_str()); for (auto& f : k.second) printf(" %s(%d)", f.first.c_str(), f.second); printf("\n"); }
+    if (out.empty()) printf("every key is named by schema.def\n");
+    return 0;
+}
+
+static int cmdEdits(int argc, char** argv) {
+    if (argc < 3) { fprintf(stderr, "usage: almodel edits SONG.json\n"); return 2; }
+    std::string text, err; Value song;
+    if (!readFile(argv[2], text) || !json::read(text, song, err)) { fprintf(stderr, "cannot read %s\n", argv[2]); return 1; }
+    int bad = 0;
+    auto check = [&](bool c, const std::string& what) { if (!c) { printf("FAIL %s\n", what.c_str()); bad++; } };
+    Store st; st.load(song);
+    Signals sig(st);
+    std::vector<std::string> trackSignals; int anyCount = 0;
+    sig.onKind(Kind::Track, [&](const Change& c) { trackSignals.push_back(c.id); });
+    sig.onAny([&](const ChangeSet&) { anyCount++; });
+    SongView sv(&st.root());
+    auto tracks = sv[f::Song::tracks];
+    check(tracks.size() >= 2, "song has tracks");
+    std::string t0(tracks[0].id()), t1(tracks[1].id());
+    size_t nTracks = tracks.size();
+    // rename + volume in one step
+    { Tx tx = st.begin("Rename"); check(edits::renameTrack(tx, sig, t0, "Lead") && edits::setTrackVol(tx, sig, t0, 0.5), "rename and vol"); tx.commit(); }
+    { SongView s(&st.root()); TrackView t = s[f::Song::tracks].byId(t0);
+      check(t[f::Track::name] == "Lead" && t[f::Track::vol] == 0.5, "views read the new values");
+      check(trackSignals.size() == 1 && trackSignals[0] == t0 && sig.last().changes.size() == 1 && sig.last().changes[0].has(f::Track::name.k), "one signal for the track, name key"); }
+    // move track 0 to the end
+    trackSignals.clear();
+    { Tx tx = st.begin("Move track"); check(edits::moveTrack(tx, sig, t0, 1000), "move track"); tx.commit(); }
+    { SongView s(&st.root()); check(s[f::Song::tracks][nTracks - 1].id() == t0, "track moved to the end");
+      const Change* c = sig.last().find(""); check(c && (c->flags & Change::Children) && c->has(f::Song::tracks.k), "song reports its track list"); }
+    // add a track, a clip with notes, a device; set a device setting
+    std::string nt = edits::newId(), nc = edits::newId();
+    {
+        Tx tx = st.begin("Add");
+        ObjBuilder tb; tb.set(kIdKey(), Value::str(nt)); tb.set(f::Track::kind.k, Value::str("inst")); tb.set(f::Track::name.k, Value::str("Pad"));
+        tb.set(f::Track::fx.k, emptyArr()); tb.set(f::Track::clips.k, emptyArr());
+        check(edits::addTrack(tx, sig, tb.build(), 0), "add track");
+        ObjBuilder cb; cb.set(kIdKey(), Value::str(nc)); cb.set(f::Clip::start.k, Value::num(4)); cb.set(f::Clip::len.k, Value::num(8)); cb.set(f::Clip::notes.k, emptyArr());
+        check(edits::addClip(tx, sig, nt, cb.build()), "add clip to a track added in the same step");
+        check(edits::addNote(tx, sig, nc, edits::note(0, 1, 60, 0.8)) && edits::addNote(tx, sig, nc, edits::note(1, 1, 64, 0.7)), "add notes");
+        Value dev = edits::device("eq", emptyObj());
+        std::string did(View<Kind::Device>(&dev).id());
+        check(edits::addDevice(tx, sig, nt, dev, 0) && edits::setDeviceParam(tx, sig, did, "gain", Value::num(3)), "add device + setting");
+        tx.commit();
+        Path p; check(sig.pathOf(did, p), "index knows the new device");
+        Tx t2 = st.begin("Device"); check(edits::setDeviceOn(t2, sig, did, false), "device off"); t2.commit();
+        const Change* c = sig.last().find(did); check(c && c->kind == Kind::Device && c->has(f::Device::on.k), "device signal");
+    }
+    { SongView s(&st.root()); TrackView t = s[f::Song::tracks][0]; ClipView c = t[f::Track::clips][0];
+      check(t.id() == nt && c[f::Clip::notes].size() == 2 && c[f::Clip::notes][1][f::Note::p] == 64, "typed views over the new objects");
+      check(t[f::Track::fx][0][f::Device::on] == false, "device on false"); }
+    // note change: reported on the clip with the changed index range
+    { Tx tx = st.begin("Note"); check(edits::setNote(tx, sig, nc, 1, edits::note(1, 2, 65, 0.7)), "set note"); tx.commit();
+      const Change* c = sig.last().find(nc); check(c && c->has(f::Clip::notes.k) && c->first == 1 && c->last == 1, "note change reported on the clip, index 1"); }
+    // move the clip to another track and resize it
+    { Tx tx = st.begin("Move clip"); check(edits::moveClip(tx, sig, nc, 16, t1) && edits::resizeClip(tx, sig, nc, 16, 4, 1), "move clip to another track"); tx.commit();
+      const Change* c = sig.last().find(nc); check(c && (c->flags & Change::Moved), "clip reported as moved");
+      Path p; check(sig.pathOf(nc, p) && lookup(st.root(), p) && View<Kind::Clip>(lookup(st.root(), p))[f::Clip::len] == 4, "index follows the moved clip"); }
+    // group in and out, sections, remove
+    { Tx tx = st.begin("Group"); check(edits::groupInto(tx, sig, t1, nt), "group"); tx.commit(); }
+    { Tx tx = st.begin("Ungroup"); check(edits::ungroup(tx, sig, t1), "ungroup"); tx.commit(); }
+    std::string sec;
+    { Tx tx = st.begin("Section"); Value s = edits::section("Drop", 32, 16, "#f80"); sec = std::string(View<Kind::Section>(&s).id()); check(edits::addSection(tx, sig, s), "add section"); tx.commit(); }
+    { Tx tx = st.begin("Section"); check(edits::setSection(tx, sig, sec, 48, 8), "move section"); tx.commit(); }
+    { Tx tx = st.begin("Remove"); check(edits::removeClip(tx, sig, nc) && edits::removeTrack(tx, sig, nt) && edits::removeSection(tx, sig, sec), "remove clip, track, section"); tx.commit();
+      Path p; check(!sig.pathOf(nc, p) && !sig.pathOf(nt, p), "index forgets removed objects"); }
+    { Tx tx = st.begin("x"); check(!edits::renameTrack(tx, sig, "nope", "x"), "unknown id refused"); }
+    while (st.undo()) {}
+    check(st.root().sameNode(song), "undo of every named edit gives the loaded song");
+    Path p; check(!sig.pathOf(nt, p) && sig.pathOf(t0, p), "index after undo");
+    printf(bad ? "FAIL %d checks (%d signals)\n" : "PASS named edits (%d signals)\n", bad ? bad : anyCount, anyCount);
+    return bad ? 1 : 0;
+}
+
 static int cmdSelftest() {
     int bad = 0;
     auto check = [&](bool c, const char* what) { if (!c) { printf("FAIL %s\n", what); bad++; } };
@@ -132,6 +260,9 @@ int main(int argc, char** argv) {
     if (c == "bench") return cmdBench(argc, argv);
     if (c == "fuzz") return cmdFuzz(argc, argv);
     if (c == "selftest") return cmdSelftest();
+    if (c == "signals") return cmdSignals(argc, argv);
+    if (c == "fields") return cmdFields(argc, argv);
+    if (c == "edits") return cmdEdits(argc, argv);
     fprintf(stderr, "almodel: unknown command %s\n", c.c_str());
     return 2;
 }

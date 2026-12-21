@@ -139,6 +139,14 @@ jobs:
           build-asan/almodel selftest | tee out/model-selftest-asan.txt
           build-asan/almodel fuzz out/model/psytrance.json out/model/shrine.json --runs 40 --steps 25 --seed 5 | tee out/model-fuzz-asan.txt
           for f in selftest fuzz fuzz-long selftest-asan fuzz-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
+      - name: 'Song model change signals, id index, typed views and named edits (task NUI stage 2 T3)'
+        run: |
+          build/almodel signals out/model/fractals.json out/model/psytrance.json out/model/shrine.json --runs 100 --steps 60 | tee out/model-signals.txt
+          build/almodel edits out/model/fractals.json | tee out/model-edits.txt
+          build-asan/almodel signals out/model/psytrance.json out/model/shrine.json --runs 20 --steps 40 --seed 9 | tee out/model-signals-asan.txt
+          build-asan/almodel edits out/model/psytrance.json | tee out/model-edits-asan.txt
+          build/almodel fields out/model/fractals.json out/model/psytrance.json out/model/shrine.json
+          for f in signals edits signals-asan edits-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
       - name: Python, Playwright and Chromium (to run the app's own engine)
         run: |
           python3 -m pip install --quiet --break-system-packages playwright numpy || python3 -m pip install --quiet playwright numpy
