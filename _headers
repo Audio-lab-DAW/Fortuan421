@@ -1,4 +1,0 @@
-/*
-  Cross-Origin-Opener-Policy: same-origin
-  Cross-Origin-Embedder-Policy: credentialless
-  Permissions-Policy: speaker-selection=(self), microphone=(self), midi=(self)

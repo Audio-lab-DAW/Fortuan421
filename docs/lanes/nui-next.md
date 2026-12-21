@@ -87,3 +87,4 @@ note.sing, audio.splitStems, smp.panel, ni.*); Jobs = 2 worker threads, results 
 Check: build/fortuan_native_ai_test --out DIR [--song F] (stand-in models; FN_ORT_LIB/FN_STEM_MODEL/FN_STEM_WAV run a real model).
 Stage 15b: stems -> new audio tracks (bridge addAudio, one undo via Song::amendNext), AI voices ai/voice.cpp (OpenVoice V2, command audio.voiceAi).
 Stage 16 (native/app/files/, docs/native-ui/files-export.md): FileServices = Export window (Settings › Export rows) + Exporter (engine bounce -> loudness/limiter/dither -> WAV/FLAC/MP3, stems), Save As, place audio, Record (R), Electron hand-over. Test: fortuan_native_files_test [--engine].
+- NUI16 switch-over (21 Dec): web app, Electron shell and page tools removed; only native/ remains. Old app's MG1 folder imported at start.

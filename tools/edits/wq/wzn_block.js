@@ -1,2 +1,0 @@
-/* task WZN (Ilja 15 Dec 2026): the warp bar has "Clear all" (all markers back to the two ends, undoable). Marker merge / Quantize / mode-switch fixes are other threads' work. */
-{const _a=wzBarAct;wzBarAct=function(id){const c=WZ.c;if(id==='clr'&&c&&c.warp){pushUndo();c.warp.pts=warpDefault(c);WZ.sel.clear();WZ.hsel.clear();changed(false);dirty=true;toast('All warp markers cleared. Undo with ⌘Z.');return}return _a.apply(this,arguments)}}

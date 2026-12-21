@@ -1,8 +1,0 @@
-/* v0.276 display-first devices, step 2 (task DV-2): the picture fills its box on the rail-open picks; the Kick designer's Click row on the rail; LOOK tokens (W1, L2) on the frame */
-#fxin:not(.pinb) .dev.dvf.dvfill>.devb>.dfv>canvas,#fxin:not(.pinb) .dev.dvf.dvfill>.devb>.dfv>.pzc{flex:1 1 auto!important;width:auto!important;min-width:0}
-#fxin:not(.pinb) .dev.dvf.dvfill>.devb>.dfv>.pzc>canvas{width:100%!important}
-#fxin:not(.pinb) .dev.dvf>.devb>.dfs>.dvkrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;flex:none}
-#fxin:not(.pinb) .dev.dvf>.devb>.dfs>.dvkrow>label{display:inline-flex;align-items:center;gap:5px;margin:0;white-space:nowrap}
-#fxin:not(.pinb) .dev.dvf>.devb>.dvrail{box-shadow:inset 0 0 0 var(--lk-hair,1px) rgba(255,255,255,.12),0 6px 18px rgba(0,0,0,.35)}
-#fxin:not(.pinb) .dev.dvf>.devb>.dvtr{box-shadow:inset 0 0 0 var(--lk-hair,1px) rgba(255,255,255,.1)}
-#fxin:not(.pinb) .dev.dvf>.devb>.dvval b i{font-style:normal;font-weight:600;color:var(--unit,#ffb547);font-variant-caps:all-small-caps;margin-left:2px}

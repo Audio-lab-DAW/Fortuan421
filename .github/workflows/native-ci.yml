@@ -10,23 +10,13 @@ name: Native CI (task NB)
 #   tsan:   the ring under two threads, and the whole engine on the null device, with ThreadSanitizer
 #   (linux also runs the engine on the null device end to end: the rate contract, the hand-over bit for bit, a
 #   device that changes rate while sound plays, 300 source switches under load; task NB-R2)
-#   node:   syntax of every bridge file, and the shell's side of the bridge against a stand-in engine
-#           (crash recovery, gave-up, a hung engine, the worklet port, what the page may send; since NB-R3 the
-#           feeder process, its bounded queue, and the watchdog for a frozen feeder and a hung engine)
-#   electron: the real Electron shell, the real feeder and the real engine on the null device (task NB-R3, review
-#           A8): the main process blocked 50 and 250 ms every second, and spinning 50 ms, with every frame bit for
-#           bit and no gap; the old path for comparison; a frozen feeder replaced by the watchdog
+#   (task NUI16, 21 Dec 2026: the web app and the Electron shell are gone, so the checks against the page and the
+#   Electron jobs went with them; the stored references in tools/native-lab/ref stay)
 on:
   push:
     branches: [main]
     paths:
       - 'native/**'
-      - 'desktop/native-engine.js'
-      - 'desktop/native-feeder.js'
-      - 'desktop/preload.js'
-      - 'desktop/native-update.js'
-      - 'tools/engine-tests/updater/native_feed_test.js'
-      - 'tools/engine-tests/updater/native_install_test.js'
       - 'tools/native-lab/**'
       - '.github/workflows/native-ci.yml'
       - '!native/app/**'   # task NUI stage 3: the C++ app preview has its own workflow (native-ui.yml)
@@ -153,7 +143,7 @@ jobs:
       - name: 'Song model .421 file (task NUI stage 2 T4): open, save, open again; hostile files; page-style reader'
         if: ${{ !cancelled() }}
         run: |
-          S="desktop/native/pf-thumb/test/big50.421 tools/test-songs/Fractals_remake.audiolab out/model/fractals.json out/model/psytrance.json out/model/shrine.json"
+          S="native/pf-thumb/test/big50.421 tools/test-songs/Fractals_remake.audiolab out/model/fractals.json out/model/psytrance.json out/model/shrine.json"
           build/almodel roundtrip $S | tee out/model-roundtrip.txt
           build/almodel pfcheck | tee out/model-pfcheck.txt
           node native/model/tests/pf_read_check.js build/almodel out/model/fractals.json out/model/shrine.json tools/test-songs/Fractals_remake.audiolab | tee out/model-pfread.txt
@@ -173,47 +163,6 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/native-lab/model_scene_check.py build/almodel build/albus build/alengine out/model/scene out/model/fractals.json out/model/psytrance.json out/model/shrine.json tools/test-songs/Fractals_remake.audiolab | tee out/model-scene.txt
-      - name: Python, Playwright and Chromium (to run the app's own engine)
-        run: |
-          python3 -m pip install --quiet --break-system-packages playwright numpy || python3 -m pip install --quiet playwright numpy
-          python3 -m playwright install --with-deps chromium > out/playwright.txt 2>&1 || { tail -20 out/playwright.txt; exit 1; }
-      - name: Web engine references (every ported device, every preset)
-        run: |
-          T=$(build/alrender list | python3 -c "import json,sys;print(','.join(json.load(sys.stdin)))")
-          python3 tools/native-lab/make_ref_core.py out/core "$T" | tail -2
-          python3 -c "import json;cs=json.load(open('out/core/cases.json'))['cases'];print('side made with (beat0, beat0 after, bpm):', sorted(set((d.get('beat0'),d.get('beat0After'),d.get('bpm')) for c in cs for d in c['chain'] if d['type']=='side')))"
-      - name: "Chromium's source nodes and wave shaper on their own (task NB-N3g: RustFFT tables, oscillators, constant source, wave shaper)"
-        run: |
-          python3 tools/native-lab/make_ref_nodes.py out/nodes | tail -1
-          build/alnodes out/nodes/cases.json out/nodes/native > /dev/null
-          python3 tools/native-lab/compare_nodes.py out/nodes > out/nodes-compare-all.txt || true
-          { grep -v ' bit for bit$' out/nodes-compare-all.txt | head -20; tail -1 out/nodes-compare-all.txt; } | tee out/nodes-compare.txt
-          mkdir -p out/nodes-asan/native && cp -r out/nodes/web out/nodes/cases.json out/nodes-asan/
-          build-asan/alnodes out/nodes-asan/cases.json out/nodes-asan/native > /dev/null
-          python3 tools/native-lab/compare_nodes.py out/nodes-asan | tail -1 | tee -a out/nodes-compare.txt
-          # task NB-N3j: the Kick designer's hit (kickRender, from the app itself) and the maths functions it calls
-          python3 tools/native-lab/math_probe.py out/math && build/almathprobe out/math/math_vals.bin | tee out/math-probe.json
-          python3 tools/native-lab/make_ref_kick.py out/kick | tail -1
-          build/alnodes out/kick/cases.json out/kick/native > /dev/null
-          python3 tools/native-lab/compare_nodes.py out/kick | tail -1 | tee -a out/nodes-compare.txt
-          test "$(grep -c '^\([0-9]*\) of \1 node cases bit for bit' out/nodes-compare.txt)" = 3
-      - name: 'Every ported device against the web engine, bit for bit (Release; sanitizers at 128 and 7 frames per call)'
-        continue-on-error: true   # information only since 28 Nov: native devices need not match the web ones (streamline doc, the user 21:43)
-        run: |
-          run() { # build blocksize dir
-            mkdir -p "$3/native"; [ "$3" = out/core ] || cp -r out/core/web out/core/cases.json "$3/"
-            "$1"/alrender cases out/core/cases.json out/core/in.wav "$3/native" $2 > "$3/native.jsonl"
-            python3 tools/native-lab/compare_core.py "$3" > "$3/compare.txt" || true
-            grep -v ' bit for bit$' "$3/compare.txt" | head -12   # the cases that differ, in the log
-            echo "$1 at $2 frames: $(tail -1 "$3/compare.txt")" | tee -a out/core-compare.txt
-          }
-          run build 128 out/core
-          run build-asan 128 out/core-asan
-          run build-asan 7 out/core-asan-7
-          run build 33 out/core-33   # task NB-N3g: calls off the browser's grid (the shapers hold one sub-block, compensated)
-          build/alrender list | grep -q '"clip"'   # the shapers were built (cargo was found)
-          grep -q '^build at 128 frames: \([0-9]*\) of \1 cases' out/core-compare.txt
-          grep -q '^build-asan at 128 frames: \([0-9]*\) of \1 cases' out/core-compare.txt
       - name: Summary
         if: always()
         run: |
@@ -292,27 +241,6 @@ jobs:
         run: |
           { echo '```'; cat vst3.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-  node:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Syntax of every bridge file
-        run: for f in desktop/native-engine.js desktop/native-update.js desktop/native-feeder.js desktop/preload.js native/bridge/*.js tools/native-lab/*.js tools/native-lab/bridge-unit/*.js; do node --check "$f" || exit 1; echo "ok $f"; done
-      - name: The shell's side of the bridge against a stand-in engine
-        run: node tools/native-lab/bridge-unit/bridge_unit.js | tee bridge-unit.txt
-      - name: "The Native Test app's update feed (task NB H25: newest build, still being published, raw fallback, 15 s limit, PAGE / FULL)"
-        run: node tools/engine-tests/updater/native_feed_test.js | tee -a bridge-unit.txt; exit ${PIPESTATUS[0]}
-      - name: "The Native Test app installs a full update (task NB H25 step 3: checks, swap after quit, previous kept, go back)"
-        run: node tools/engine-tests/updater/native_install_test.js | tee -a bridge-unit.txt; exit ${PIPESTATUS[0]}
-      - name: Summary
-        if: always()
-        run: |
-          { echo '```'; cat bridge-unit.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
   mac:
     if: github.event_name == 'workflow_dispatch' && inputs.mac
     runs-on: ${{ inputs.runner || 'macos-latest' }}
@@ -353,47 +281,10 @@ jobs:
       - name: "The mixer's buses against the references made on Linux (task NB-N3d; the Mac's own references below decide)"
         continue-on-error: true
         run: python3 tools/native-lab/run_bus.py build/albus out/bus-linuxref | tee out/bus-linuxref.txt
-      - name: "Playwright and Chromium on the Mac (for the Mac's own web references, review D3)"
-        id: macchrome
-        continue-on-error: true
-        run: |
-          python3 -m pip install --quiet --break-system-packages playwright numpy > out/pip.txt 2>&1 || python3 -m pip install --quiet --user playwright numpy >> out/pip.txt 2>&1
-          python3 -m playwright install chromium > out/playwright.txt 2>&1 || { tail -20 out/playwright.txt; exit 1; }
-      - name: "Every ported device and the mixer's buses against the web engine on the Mac, bit for bit (tasks NB-N3a, N3c, N3d, N3e)"
-        continue-on-error: true   # information only since 28 Nov (streamline doc)
-        if: steps.macchrome.outcome == 'success'
-        run: |
-          T=$(build/alrender list | python3 -c "import json,sys;print(','.join(json.load(sys.stdin)))")
-          python3 tools/native-lab/make_ref_core.py out/core "$T" | tail -2
-          python3 -c "import json;cs=json.load(open('out/core/cases.json'))['cases'];print('side made with (beat0, beat0 after, bpm):', sorted(set((d.get('beat0'),d.get('beat0After'),d.get('bpm')) for c in cs for d in c['chain'] if d['type']=='side')))"
-          mkdir -p out/core/native
-          build/alrender cases out/core/cases.json out/core/in.wav out/core/native 128 > out/core/native.jsonl
-          python3 tools/native-lab/compare_core.py out/core > out/core-compare-all.txt || true
-          { grep -v ' bit for bit$' out/core-compare-all.txt | head -20; tail -1 out/core-compare-all.txt; } | tee out/core-compare.txt   # the cases that differ, then the count
-          python3 tools/native-lab/make_bus_ref.py out/busref | tail -3
-          python3 tools/native-lab/run_bus.py build/albus out/bus out/busref | tee out/bus.txt
-          python3 tools/native-lab/make_mix_ref.py > out/mixref-mac.txt 2>&1   # N3b's scenes, the Mac's own references (overwrites ref/mix in this checkout only)
-          python3 tools/native-lab/run_mix.py "$PWD/build/almix" out/mix-macref | tail -1 | tee out/mix-macref.txt
-          python3 tools/native-lab/make_ref_nodes.py out/nodes | tail -1   # task NB-N3g: Chromium's source nodes on the Mac
-          build/alnodes out/nodes/cases.json out/nodes/native > /dev/null
-          python3 tools/native-lab/compare_nodes.py out/nodes > out/nodes-compare-all.txt || true
-          { grep -v ' bit for bit$' out/nodes-compare-all.txt | head -20; tail -1 out/nodes-compare-all.txt; } | tee out/nodes-compare.txt
-          python3 tools/native-lab/math_probe.py out/math && build/almathprobe out/math/math_vals.bin | tee out/math-probe.json   # task NB-N3j: Math.log and Math.tanh too
-          python3 tools/native-lab/make_ref_kick.py out/kick | tail -1   # task NB-N3j: the Kick's hit on the Mac (Apple's pow and tanh)
-          build/alnodes out/kick/cases.json out/kick/native > /dev/null
-          python3 tools/native-lab/compare_nodes.py out/kick | tail -1 | tee out/kick-compare.txt
-          grep -q '^\([0-9]*\) of \1 cases bit for bit' out/core-compare.txt   # every case (task NB-N3e added the Pro EQ: 289; N3g the Soft Clipper and the Drive)
-          grep -q '^\([0-9]*\) of \1 node cases bit for bit' out/nodes-compare.txt
-          grep -q '^\([0-9]*\) of \1 node cases bit for bit' out/kick-compare.txt
-          build/alrender list | grep -q '"clip"'   # the shapers were built (cargo was found)
-          grep -q '^ALL PASS' out/bus.txt
-          grep -qx 'ALL IDENTICAL' out/mix-macref.txt
       - name: ThreadSanitizer (clang) on the ring
         run: |
           clang++ -std=c++17 -O1 -g -fsanitize=thread -ffp-contract=off -fno-fast-math native/tests/ring_stress.cpp -o build/ringstress-tsan
           TSAN_OPTIONS=halt_on_error=1 build/ringstress-tsan 5 | tee out/ringstress-tsan.json
-      - name: The shell's side of the bridge against a stand-in engine
-        run: node tools/native-lab/bridge-unit/bridge_unit.js | tee out/bridge-unit.txt
       - name: Summary
         if: always()
         run: |
@@ -405,49 +296,6 @@ jobs:
           path: out
           retention-days: 14
 
-  electron:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Build the engine (null device off the Mac)
-        run: |
-          cmake -S native -B build -DCMAKE_BUILD_TYPE=Release > cmake.txt 2>&1 || { tail -30 cmake.txt; exit 1; }
-          cmake --build build --target alengine -j 4 2>&1 | grep -E ' error|Built target' || true
-          test -x build/alengine
-      - name: Electron, the version the desktop app uses (desktop/package-lock.json)
-        run: |
-          V=$(node -e "console.log(require('./desktop/package-lock.json').packages['node_modules/electron'].version)")
-          echo "electron $V"
-          mkdir -p "$RUNNER_TEMP/el" && cd "$RUNNER_TEMP/el" && npm init -y > /dev/null && npm install --no-audit --no-fund "electron@$V" > npm.txt 2>&1 || { tail -20 npm.txt; exit 1; }
-          # this Electron fetches its binary on first use; fetch it now
-          test -x node_modules/electron/dist/electron || node node_modules/electron/install.js
-          test -x node_modules/electron/dist/electron
-          sudo apt-get install -y -qq xvfb > /dev/null 2>&1 || true
-          python3 -m pip install --quiet --break-system-packages numpy || python3 -m pip install --quiet numpy
-      - name: 'The sound path out of the main process (task NB-R3): main blocked or busy, frozen feeder, the old path for comparison'
-        shell: bash   # -eo pipefail: the test's exit code survives the tee
-        run: |
-          xvfb-run -a python3 tools/native-lab/feeder_test.py "$RUNNER_TEMP/el/node_modules/electron/dist/electron" build/alengine out-feeder | tee feeder-test.txt
-          { echo '```'; cat feeder-test.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: native-ci-electron
-          path: |
-            feeder-test.txt
-            out-feeder/*/feeder.json
-            out-feeder/*/electron-stderr.txt
-            out-feeder/summary.json
-          retention-days: 14
-
-  # task NB W1 (421Brain on Windows, docs/native-windows-build.md): GitHub's hosted Windows machine, never the Mac mini.
-  # Part W1a: the engine core, every device, the instruments, the mixer and their checks built with clang-cl (Visual
-  # Studio's ClangCL toolset) and run there. W1b: alengine (null device, the sound socket as a named pipe) and aldoc
-  # (saving with FlushFileBuffers and MoveFileEx). The sound card comes in W2. Changes nothing for the Mac or Linux jobs.
   windows:
     runs-on: windows-2025
     timeout-minutes: 45
@@ -538,48 +386,6 @@ jobs:
           ls build-vst3/VST3/Release | tee out/vst3-bundles.txt
           python tools/native-lab/vst3_engine_check.py build-vst3/Release/alengine_null.exe build-vst3/VST3/Release out/vst3 2>&1 | tee out/vst3-check.txt
           echo "windows W4: $(grep -c '^ok' out/vst3-check.txt) ok, $(grep -c '^FAIL' out/vst3-check.txt) FAIL" | tee -a "$GITHUB_STEP_SUMMARY"
-      # task NB N3 W6 part 1: the Windows Native Test installer (NSIS) with 421Brain inside, built here for information and
-      # kept as this run's artifact for 7 days; nothing is published and the Mac build is untouched (the release comes in W6 part 2).
-      - name: "W6: npm ci for the desktop app (3 tries, node_modules cleared between tries)"
-        continue-on-error: true
-        id: w6npm
-        working-directory: desktop
-        env:
-          ONNXRUNTIME_NODE_INSTALL: skip
-        run: |
-          . ../tools/native-lab/ci_retry.sh
-          al_retry_dl "npm ci" "rm -rf node_modules" npm ci
-      - name: "W6: package the Windows Native Test installer (for information)"
-        continue-on-error: true
-        if: steps.w6npm.outcome == 'success'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: |
-          set -o pipefail
-          E=build-vst3/Release/alengine.exe; test -f "$E" || E=build/Release/alengine.exe
-          mkdir -p desktop/bin && cp "$E" desktop/bin/alengine.exe
-          node tools/native-lab/make_native_test_pkg.js | tee out/w6-pkg.txt
-          (cd desktop && node scripts/sync-app.js && npx electron-builder --win nsis --x64 --publish never) > out/w6-builder.txt 2>&1 || { tail -40 out/w6-builder.txt; exit 1; }
-          ls -la desktop/dist/*.exe | tee -a out/w6-pkg.txt
-          test -f desktop/dist/win-unpacked/resources/bin/alengine.exe && echo "the engine is inside the app" | tee -a out/w6-pkg.txt
-          echo "windows W6: installer $(ls desktop/dist/*Setup*.exe | xargs -n1 basename)" | tee -a "$GITHUB_STEP_SUMMARY"
-      # task NB N3 W6 part 2: the installer as the user's friend will use it: silent install, the installed app's headless
-      # self-check, 421Brain's selftest from the installed copy, silent uninstall (all inside this run's temporary folder)
-      - name: "W6: install, self-check and uninstall the Windows Native Test app (for information)"
-        continue-on-error: true
-        if: steps.w6npm.outcome == 'success'
-        run: |
-          set -o pipefail
-          bash tools/native-lab/win_app_check.sh "$(ls desktop/dist/*Setup*.exe | head -1)" out/winapp | tee out/winapp.txt
-          echo "windows W6 part 2: $(tail -1 out/winapp.txt)" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        continue-on-error: true
-        with:
-          name: native-windows-installer
-          path: desktop/dist/*Setup*.exe
-          if-no-files-found: ignore
-          retention-days: 7
       - name: "The mixer against the references made on Linux (for information: rounding of Windows' maths library)"
         continue-on-error: true
         run: python tools/native-lab/run_mix.py "$PWD/build/Release/almix.exe" out/mix | tail -3

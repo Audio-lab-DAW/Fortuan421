@@ -1,36 +1,26 @@
-# AudioLab Pro
+# Fortuan 4:2:1
 
-A digital audio workstation that runs in Chrome.
+A digital audio workstation for Mac and Windows, written in C++: the UI is drawn with Skia, the sound engine is 421Thalamus.
 
-**Open it:** https://audio-lab-daw.github.io/Audio-Lab-Beta/
-
-The page is AudioLab Pro running as its own page, not inside a frame, so:
-- **Settings → Audio → Choose output device…** can pick your DAC (iFi Gryphon, AMS-24, …) by name.
-- The shared-memory engine is available. `coi-serviceworker.js` adds the cross-origin isolation headers that GitHub Pages can't send itself.
-
-The first visit reloads the page once while the service worker starts. That's normal.
-
-## Files
-| File | What it is |
+## Where things are
+| Folder | What it is |
 |---|---|
-| `index.html` | AudioLab Pro (the whole app in one file) |
-| `coi-serviceworker.js` | Adds COOP/COEP + speaker-selection headers on GitHub Pages |
-| `_headers` | The same headers for Netlify / Cloudflare Pages |
-| `serve_audiolab.py` | Run it on your Mac without the internet: `python3 serve_audiolab.py`, then open http://localhost:8765 |
-| `engine-test.html` | The earlier shared-memory engine test |
+| `native/app/` | Fortuan Native, the app (UI, files, export, recording, plug-ins, AI tools) |
+| `native/engine/` | 421Thalamus, the sound engine (linked into the app as libthalamus) |
+| `native/model/` | the song model, undo, and the `.421` song file |
+| `native/instruments/` | the built-in instruments |
+| `native/pf-thumb/` | song pictures in Finder (Quick Look) and Explorer |
+| `docs/native-ui/` | how the app is built, and what is done |
+| `tools/` | engine labs, reference data and test songs |
 
-## First-time setup (once)
-In the repository on GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, folder `/ (root)` → Save.** The site is live at the link above about a minute later.
+## Build
+See `docs/native-ui/app-skeleton.md`. In short: `tools/native-app/fetch_skia.sh <platform> <dir>`, then
+`cmake -S native/app -B build -DSKIA_DIR=<dir> && cmake --build build`. CI (`.github/workflows/native-ui.yml`)
+builds the Mac (universal) and Windows apps on every change and publishes a preview on the `fortuan-native-preview` tag.
 
-Projects are kept per website. Save a project as a `.audiolab` file in one place and open it in the other.
-
-
-## Desktop app
-Mac and Windows apps live in [`desktop/`](desktop/README.md). Build them from the Actions tab (*Build desktop apps*).
-
-## Install as an app (no download, no Mac security prompts)
-Open the site in Chrome, then use the install icon at the right of the address bar (or ⋮ ▸ Cast, save and share ▸ Install page as app). AudioLab Pro then opens in its own window and Dock icon, with direct output-device selection.
+## From the old app
+The web and Electron versions are retired (21 Dec 2026). Fortuan Native brings over the projects the old app handed over
+(docs/native-migration.md) on its first start, and opens `.audiolab` and `.421` files directly.
 
 ## Licence
-
 Fortuan is free software under the GNU General Public License v3 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for third-party parts.
