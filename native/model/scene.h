@@ -135,6 +135,11 @@ public:
             n.set(key("vol"), Value::num(aud ? numOr0(t.get("vol")) * vcaGain(t) : 0));   // NUI8: times its VCA (ftF27G)
             n.set(key("pan"), Value::num(numOr0(t.get("pan"))));
             n.set(key("fx"), fxList(t.get("fx")));
+            // task WLP: the track's own Gain (trim dB), Width (%) and phase from the devices dock's track strip; the engine
+            // puts them after the devices (scene_load.h, the track utility)
+            if (t.get("trim").isNum() && t.get("trim").num() != 0) n.set(key("trim"), t.get("trim"));
+            if (t.get("width").isNum() && t.get("width").num() != 100) n.set(key("width"), t.get("width"));
+            if (truthy(t.get("phase"))) n.set(key("phase"), Value::boolean(true));
             { auto it = nudge.find(id); if (it != nudge.end() && it->second > 0) n.set(key("nudgeUs"), Value::num(it->second)); }
             if (!bus && truthy(inst)) {
                 n.set(key("inst"), instOf(inst));
