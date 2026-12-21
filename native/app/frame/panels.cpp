@@ -8,6 +8,7 @@
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
+#include "frame/splash.h"
 #include "yoga/Yoga.h"
 
 namespace fn::frame {
@@ -267,8 +268,9 @@ const std::vector<std::pair<std::string, std::string>>& featureList() {
 View* openAbout(Window& w, const AboutInfo& i) {
   auto box = std::make_unique<PanelBox>(520);
   PanelBox* b = box.get();
-  b->add<Label>("Fortuan 4:2:1", 4, Label::Ink, 600);
-  b->add<Label>("Version " + i.version + (i.release.empty() ? "" : " · " + i.release), 2, Label::Lab);
+  // task SPN (Ilja 21 Dec 2026): his wide axolotl picture on top, with Fortuan / 4 : 2 : 1 / v<version> · Axolotl drawn on it
+  b->add<ArtView>(Art::About, 1.f, 0.5f, 8.f)->height(246);
+  b->add<Label>("Version " + (i.product.empty() ? i.version : i.product + " (app " + i.version + ")") + (i.release.empty() ? "" : " · " + i.release), 2, Label::Lab);
   b->add<Label>(i.engine + " · " + i.platform + (i.build.empty() ? "" : " · build " + i.build), 1, Label::Mut);
   for (auto& f : featureList()) {
     View* r = b->add<View>();

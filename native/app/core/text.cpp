@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 3/4): see text.h.
 #include "core/text.h"
 
+#include <cstring>
+
 #include "core/ui/resources.h"
 #include "include/core/SkData.h"
 #include "include/core/SkFontStyle.h"
@@ -40,6 +42,7 @@ TextKit::TextKit(sk_sp<SkFontMgr> mgr) : fMgr(std::move(mgr)) {
       tf->getFamilyName(&fam);
       prov->registerTypeface(tf, fam);
       if (!inter && fam.equals("Inter")) inter = tf;
+      if (fam.equals("Inter")) fInter[std::strstr(f, "SemiBold") ? 1 : std::strstr(f, "Bold") ? 2 : 0] = tf;
       if (!jbm && fam.equals("JetBrains Mono")) jbm = tf;
       fBundled = true;
     }
@@ -54,6 +57,17 @@ TextKit::TextKit(sk_sp<SkFontMgr> mgr) : fMgr(std::move(mgr)) {
     f->setEdging(SkFont::Edging::kAntiAlias);
     f->setHinting(SkFontHinting::kSlight);
   }
+}
+
+SkFont TextKit::inter(int weight, float size) const {
+  int i = weight >= 650 ? 2 : weight >= 550 ? 1 : 0;
+  sk_sp<SkTypeface> tf = fInter[i] ? fInter[i] : fInter[0];
+  if (!tf && fMgr) tf = firstOf(fMgr.get(), kSans, std::size(kSans), SkFontStyle((SkFontStyle::Weight)weight, SkFontStyle::kNormal_Width, SkFontStyle::kUpright_Slant));
+  SkFont f = tf ? SkFont(tf, size) : SkFont(fUi.refTypeface(), size);
+  f.setSubpixel(true);
+  f.setEdging(SkFont::Edging::kAntiAlias);
+  f.setHinting(SkFontHinting::kNone);
+  return f;
 }
 
 std::unique_ptr<Paragraph> TextKit::paragraph(const std::string& utf8, float size, SkColor color, float width,

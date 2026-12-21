@@ -79,6 +79,8 @@ foreach(k C D)  # stage 15: the axolotl chat picture (the page's baked crops: C 
 endforeach()
 list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
+# task SPN: Ilja's splash and About pictures (text painted out by tools/edits/spn; the title is drawn live)
+list(APPEND _embed "art/splash.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/splash.jpg" "art/about.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/about.jpg")
 fn_embed("${CMAKE_BINARY_DIR}/fn_resources.cpp" ${_embed})
 
 # ---- the song model (stage 2, native/model/: header-only + miniz) and dr_flac (public domain / MIT-0) for .421 audio --
@@ -95,7 +97,7 @@ add_library(fn_core STATIC
   core/app_core.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp core/ui/gallery.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
-  frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp
+  frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp
   core/ui/materials.cpp core/ui/materials_demo.cpp
   song/song.cpp song/edit.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
@@ -142,6 +144,26 @@ if(NOT MSVC AND NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
 endif()
 target_link_libraries(fn_core PUBLIC fn_shine)
 target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
+# task SPN: the version Fortuan shows (splash, About, Settings card): -DFN_DAW_VERSION=..., else desktop/app-version-dev.json's
+# "version" while the page still exists, else native/app/VERSION
+set(FN_DAW_VERSION "" CACHE STRING "the version the app shows (empty = from desktop/app-version-dev.json or native/app/VERSION)")
+set(_dawv "${FN_DAW_VERSION}")
+if(NOT _dawv AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/app-version-dev.json")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/app-version-dev.json")
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/app-version-dev.json" _dj)
+  string(JSON _dawv ERROR_VARIABLE _de GET "${_dj}" version)
+  if(_de)
+    set(_dawv "")
+  endif()
+endif()
+if(NOT _dawv AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+  file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" _dawv LIMIT_COUNT 1)
+endif()
+if(NOT _dawv)
+  set(_dawv "${PROJECT_VERSION}")
+endif()
+target_compile_definitions(fn_core PUBLIC FN_DAW_VERSION="${_dawv}")
 # task NBM: the benchmark B1 songs (bench/b1) are found here when running from the build tree
 target_compile_definitions(fn_core PRIVATE FN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 if(APPLE)

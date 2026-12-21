@@ -5,6 +5,7 @@
 #include <ctime>
 #include <filesystem>
 
+#include "frame/splash.h"
 #include "yoga/Yoga.h"
 
 namespace fn::frame {
@@ -44,6 +45,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
       fWin(win),
       fBench(win, perf) {
   defineSettings(prefs);
+  setArtVersion(info.product.empty() ? info.version : info.product, info.release);  // task SPN
   prefs.define("window.w", Json(0));
   prefs.define("window.h", Json(0));
   registerCommands();
@@ -88,13 +90,23 @@ void AppFrame::showStartup() {
     fCrashed = false;  // asked once
     return;
   }
-  if (!fSafe && prefs.flag("general.restoreSession") && !session.project.empty() && openProject &&
-      std::filesystem::exists(session.project)) {
-    openProject(session.project);
+  const bool restore = !fSafe && prefs.flag("general.restoreSession") && !session.project.empty() && openProject &&
+                       std::filesystem::exists(session.project);
+  auto work = [this, restore] {
+    if (restore) openProject(session.project);
+    else checkUpdatesQuietly();
+  };
+  auto after = [this, restore] {
+    if (!restore && prefs.flag("general.startScreen") && !fSafe) cmds.run("file.start");
+  };
+  // task SPN: the splash is the loading screen: it shows first, the project opens under it, the start screen follows it
+  if (!fSplashShown && prefs.flag("general.splash")) {
+    fSplashShown = true;
+    openSplash(fWin, work, after);
     return;
   }
-  if (prefs.flag("general.startScreen") && !fSafe) cmds.run("file.start");
-  checkUpdatesQuietly();
+  work();
+  after();
 }
 
 void AppFrame::checkUpdatesQuietly() {
@@ -150,7 +162,7 @@ void AppFrame::registerCommands() {
   C("app.settings", "Settings…", "File", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }); }, Key::Comma, kPrimary, "preferences options");
   C("app.palette", "Command palette…", "View", [this] { openPalette(fWin, cmds); }, Key::K, kPrimary, "search find run");
   C("app.about", "About Fortuan", "Help", [this] {
-      openAbout(fWin, {info.version, info.release, info.engine, info.build, info.platform}); });
+      openAbout(fWin, {info.version, info.release, info.engine, info.build, info.platform, info.product}); });
   C("app.quit", "Quit", "File", [this] { shutdown(); fHost.quit(); }, Key::Q, kPrimary);
   C("edit.undoHistory", "Undo history…", "Edit", [this] { if (history) openHistory(fWin, *history); else notices.post("Nothing to undo yet", 0, Notices::Quiet); },
     Key::Unknown, 0, "undo redo list");
