@@ -78,6 +78,11 @@ std::vector<SettingTab> build() {
     T("midi.metronomeRec", "Metronome while recording", true),
     T("midi.keyboardPiano", "Computer keys play notes", true, "The keyboard piano"),
     T("midi.thru", "Play through the armed track", true),
+    C("midi.capQuantize", "Quantize the capture", "off", {"off|Off: keep my timing", "1/16|1/16 notes", "1/8|1/8 notes", "1/4|1/4 notes"}, "Capture: moves the captured notes onto the grid"),
+    C("midi.capPlace", "Place a capture", "played", {"played|Where I played it", "playhead|At the playhead"}),
+    N("midi.capGap", "Capture: a phrase ends after a silence of", 10, 2, 60, 1, " s"),
+    N("midi.capLookBack", "Capture: look back at most", 5, 1, 30, 1, " min"),
+    N("midi.capLength", "Capture window keeps", 60, 30, 300, 30, " s"),
   }});
   t.push_back({"mixer", "Mixer", {
     T("mixer.pinMaster", "Pin the Master strip", true),

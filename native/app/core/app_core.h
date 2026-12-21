@@ -13,6 +13,7 @@
 #include "arrange/arrange.h"
 #include "devices/dock.h"
 #include "frame/frame.h"
+#include "ai/ai.h"
 #include "platform/platform.h"
 #include "plugins/plugins.h"
 
@@ -68,8 +69,11 @@ class AppCore {
   bench::B1Runner& bench() { return *fB1; }
   Host& host() { return fHost; }
   float lastScale() const { return fScale; }
+  // stage 15: analysis and AI (assistant, Generate, stems, sample listening, Cortex models, mix checks)
+  ai::AiServices* ai() const { return fAi.get(); }
 
  private:
+  ai::SongBridge songBridge();
   Host& fHost;
   TextKit fText;
   ui::Window fUi;
@@ -85,6 +89,7 @@ class AppCore {
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
+  std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;

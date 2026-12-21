@@ -68,7 +68,7 @@ static SkColor css(const std::string& s, SkColor d) {
 Family familyOf(const std::string& t, const std::string& g, bool inst) {
   auto in = [&](std::initializer_list<const char*> l) { for (auto* x : l) if (t == x) return true; return false; };
   if (t == "vst3") return Family::Plugin;
-  if (in({"rmat", "fila", "latt", "mlth", "topo", "prism"})) return Family::Physical;
+  if (in({"rmat", "fila", "latt", "mlth", "topo", "prism", "pno"})) return Family::Physical;
   if (inst) {
     if (in({"cortex", "vxsyn", "vxkit"})) return Family::Pitch;
     if (g.rfind("Drums", 0) == 0) return Family::Drums;
