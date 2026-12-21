@@ -444,6 +444,7 @@ void Song::rebuild() {
     endBeat = std::max(endBeat, x.start + x.len);
     sections.push_back(x);
   }
+  readSes();
   ++version;
 }
 

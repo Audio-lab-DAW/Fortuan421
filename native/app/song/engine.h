@@ -36,6 +36,9 @@ class Engine {
   virtual bool meters(std::vector<std::pair<std::string, Meter>>& out) = 0;
   virtual void poll() = 0;                    // UI thread, every frame: runs finished load callbacks
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
+  // Clip launching (the 'clips' command, switched on the frame, no reload): a track's clips replaced by nodeJson
+  // ({"clips":[...]}) from `atBeat` on. false = refused (the caller reloads the scene instead). The test clock logs them.
+  virtual bool launch(const std::string& track, const std::string& nodeJson, double atBeat) { (void)track; (void)nodeJson; (void)atBeat; return false; }
   virtual void setAuto(const std::string& listJson) { (void)listJson; }
   // stage 8 (Mixer): live values while a fader, pan or send moves, without a new scene. The list is the engine's
   // 'params' command list as JSON text: [{"n":"<track id>"|"@master","k":"vol"|"pan"|"gain"|"send","v":..,"from":..}].

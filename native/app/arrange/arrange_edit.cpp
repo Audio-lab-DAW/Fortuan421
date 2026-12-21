@@ -308,6 +308,11 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at) {
   };
   add("Split at playhead", [this] { splitAtPlayhead(); }, "⌘E");
   add("Duplicate", [this] { duplicateSelection(); }, "⌘D");
+  if (sel.size() == 1 && c.midi) {
+    std::string cid0 = id;
+    add("Copy to the Clips view", [this, cid0] { toSlot(cid0); });
+    add("Park in the loop dock", [this, cid0] { toDock(cid0); });
+  }
   if (sel.size() > 1) add("Glue", [this] { glueSelection(); }, "⌘J");
   add(c.mute ? "Unmute" : "Mute", [this] { if (fSong->muteClips(selected())) edited(); });
   if (!c.rg.empty()) add("Make all repeats separate clips", [this] { if (fSong->unchainClips(selected())) edited(); });
@@ -438,7 +443,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     textAt(c, x, n, r.right() - textW(x, n, 9.5f) - 4, r.top() + 10, 9.5f, 0xff0b0c10, false, true);
   }
   SkRect body = SkRect::MakeLTRB(r.left(), r.top() + 14, r.right(), r.bottom() - 2);
-  if (body.height() > 3 && r.width() > 2) {
+  if (body.height() > 3 && r.width() > 2 && !fS->latencyActive()) {   // Latency: no waveform / note pictures
     sk_sp<SkPicture> pic = picture(ti, ci, th);
     SkMatrix m = SkMatrix::Translate(xOf(k.start), body.top());
     m.preScale((float)fS->fV.ppb, body.height());
