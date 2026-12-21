@@ -1,11 +1,13 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "core/app_core.h"
+#include "spectral/view.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstring>
 
+#include "bench/b1.h"
 #include "include/core/SkCanvas.h"
 
 namespace fn {
@@ -33,6 +35,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevices->setTracks(s->value().get("tracks"));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
   };
+  fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
   fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
   frame::FrameInfo fi;
@@ -58,12 +61,32 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
+  spectral::install(fFrame->cmds, fUi, fArr);  // task NGP: Spectrum view + repair of audio clips (audio.spectral*)
   // transport keys while the arrangement is shown (a focused text field takes its keys first)
   auto when = [this](std::function<void()> f) { return [this, f] { if (!fArr->hidden()) f(); }; };
   fUi.addShortcut({Key::Space, 0, when([this] { fArr->togglePlay(); }), "Play / stop"});
   fUi.addShortcut({Key::Home, 0, when([this] { fArr->locate(0); }), "Go to the start"});
   fUi.addShortcut({Key::L, 0, when([this] { fArr->toggleLoop(); }), "Loop on / off"});
   fUi.addShortcut({Key::D, kShift, when([this] { showDevices(!fDevicesOn); }), "Show / hide the devices"});
+  // task NBM: the benchmark B1 (replaces the app frame's placeholder; the Performance window's button runs it too)
+  auto B = [this](const char* id, const char* title, std::function<void()> run, const char* kw) {
+    frame::CommandDef d;
+    d.id = id; d.title = title; d.group = "Help"; d.run = std::move(run); d.keywords = kw;
+    fFrame->cmds.add(std::move(d));
+  };
+  std::function<void()> frameBench;  // the app frame's own scripted steps (tests set benchmarkSteps) stay as they were
+  if (const frame::CommandDef* d = fFrame->cmds.find("help.benchmark")) frameBench = d->run;
+  B("help.benchmark", "Run the benchmark (B1: Light, Normal, Heavy)…", [this, frameBench] {
+      if (fFrame->benchmarkSteps && frameBench) frameBench(); else fB1->start("all", false); }, "performance test fps cpu gpu bench");
+  B("help.benchmarkTrace", "Run the benchmark with an Instruments trace…", [this] { fB1->start("all", true); }, "performance test trace instruments signpost");
+  B("help.benchmarkLight", "Run the benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
+  B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
+}
+
+void AppCore::frameDone(const FrameTiming& t) {
+  fStats.add(t);
+  fFrame->frameDone(t, fUi.stats().dirtyShare);
+  fB1->frame(t, fUi.stats().dirtyShare);
 }
 AppCore::~AppCore() = default;
 
@@ -119,6 +142,8 @@ std::vector<Menu> AppCore::menus() {
         {"Next Theme", Command::NextTheme, Key::T, true},
         {"Command Palette…", Command::Palette, Key::K},
         {"Performance…", Command::Performance},
+        {"Run Benchmark (B1)", Command::Benchmark},
+        {"Run Benchmark with Instruments Trace", Command::BenchmarkTrace},
         {""},
         {"Bigger Interface", Command::ZoomIn, Key::Plus},
         {"Smaller Interface", Command::ZoomOut, Key::Minus},
@@ -134,6 +159,7 @@ std::vector<Menu> AppCore::menus() {
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
 
 void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full) {
+  fScale = scale;
   fUi.draw(c, widthPx, heightPx, scale, now, full);
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
     fStartup = false;
@@ -210,6 +236,8 @@ void AppCore::command(Command c) {
     case Command::StartScreen: fFrame->cmds.run("file.start"); break;
     case Command::TimeMachine: fFrame->cmds.run("project.timeMachine"); break;
     case Command::Performance: fFrame->cmds.run("view.performance"); break;
+    case Command::Benchmark: fFrame->cmds.run("help.benchmark"); break;
+    case Command::BenchmarkTrace: fFrame->cmds.run("help.benchmarkTrace"); break;
     case Command::CheckUpdates: fFrame->cmds.run("help.checkUpdates"); break;
     case Command::About: fFrame->cmds.run("app.about"); break;
     case Command::Cut: edit(Key::X); break;
