@@ -177,6 +177,8 @@ class Song {
   bool cropClips(const std::vector<std::string>& ids, double a, double b);
   bool splitAtHits(const std::string& id, double minGap);  // audio: cuts at the loud starts the peaks show
   bool setFold(int track, bool fold);
+  // stage 9: a track's "inst", "fx" or "mods" value from the devices dock (live = one undo step while a dial drags)
+  bool setTrackDevices(int track, const char* key, fm::Value v, bool live);
   bool moveTrack(int from, int to, const std::string& grp);  // `to` = the index it goes before (in the list without it)
   bool archiveTrack(int track);
   bool restoreArchive(const std::string& id);

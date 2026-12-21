@@ -11,6 +11,7 @@
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
 #include "arrange/arrange.h"
+#include "devices/dock.h"
 #include "frame/frame.h"
 #include "platform/platform.h"
 #include "plugins/plugins.h"
@@ -58,6 +59,8 @@ class AppCore {
   ui::Gallery& gallery() { return fG; }
   // stage 6: the arrangement (shown once a song is open, or View > Arrangement)
   ui::ArrangeScreen* arrangement() const { return fArr; }
+  dev::DevicesDock* devicesDock() const { return fDevices; }
+  void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
   plug::PluginHost& plugins() { return *fPlug; }  // stage 13: VST3 plug-ins
@@ -74,6 +77,9 @@ class AppCore {
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;
   std::unique_ptr<frame::HistoryModel> fHist;  // stage 8: the song's undo history for the history window
+  dev::DevicesDock* fDevices = nullptr;
+  bool fDevicesOn = true;
+  int fDevTrack = -1;
   bench::B1Runner* fB1 = nullptr;
   float fScale = 1;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first

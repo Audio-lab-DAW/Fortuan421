@@ -246,6 +246,7 @@ void ArrangeScreen::songChanged(bool reload) {
   if (reload) reloadEngine();
   viewChanged();
   fHeaders->invalidate();
+  if (onSongChanged) onSongChanged();
 }
 
 void ArrangeScreen::reloadEngine() {
