@@ -30,7 +30,7 @@ const file = FN + '-Apple-' + (process.env.AL_MAC_ARCH === 'x64' ? 'Intel' : 'Si
 const eng = { from: 'bin/alengine', to: 'bin/alengine' };
 b.mac.extraResources = (b.mac.extraResources || []).filter(x => fs.existsSync(path.join(D, typeof x === 'string' ? x : x.from)));
 // task NB H25: the engine's version and protocol beside it, so the update window and About can say which engine this app carries
-const src = fs.readFileSync(path.join(ROOT, 'native', 'engine', 'thalamus', 'parts', 'commands.inc')   // task NUI1: the ready line's home since the library split, 'utf8');
+const src = fs.readFileSync(path.join(ROOT, 'native', 'engine', 'thalamus', 'parts', 'commands.inc'), 'utf8');   // task NUI1: the ready line's home since the library split
 const rd = /\\"ev\\":\\"ready\\",\\"engine\\":\\"alengine ([\d.]+)\\".*?\\"protocol\\":(\d+)/.exec(src);
 if (!rd) throw new Error('engine ready line not found in native/engine/thalamus/parts/commands.inc');
 fs.mkdirSync(path.join(D, 'bin'), { recursive: true });
