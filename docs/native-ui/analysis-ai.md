@@ -22,5 +22,13 @@ mix, generate, sing, assistant against a fake AI, screenshots of every panel, id
 
 Written notes (Generate, the assistant's beats/chords/melodies) become a new MIDI clip on the selected instrument track after its last clip, one undo step. The axolotl picture is the page's baked crops (C on open, D once the chat talks), embedded as WebP.
 
-Not done yet: stems as new audio tracks (needs adding audio buffers to the song), voice AI (Sing with voices),
-Synapse/Cortex rendering inside the engine (they are engine devices), Mac/Windows HTTP only tested by CI compile.
+Stage 15b: split stems become new audio tracks (SongBridge::addAudio in AppCore: Song::addAudio + addAudioClip per stem
+on a new track at beat 0, Song::amendNext() merges them into one undo step; saved as FLAC parts at the next save).
+AI voices (ai/voice.{h,cpp}, window "AI voices", command audio.voiceAi): OpenVoice V2 (MIT) ref_encoder + converter ONNX,
+downloaded once (pinned SHA-256, <settings>/models/openvoice-v2-fp16); spectrogram/noise/4 s chunks as desktop/voice-ai-worker.js;
+three built-in blends (VocalSet colours), "Make a voice from an example" (saved in <settings>/voice-ai/voices/<id>.json),
+"Sing with this voice" converts a WAV and adds the take as a new audio track. Not ported: the page's pitch fitting
+(colours per semitone, probe runs), choir layers, the Voice device's note-following render.
+
+Not done yet: Synapse/Cortex rendering inside the engine (they are engine devices), Mac/Windows HTTP only tested by CI compile,
+a real OpenVoice run (only stand-in graphs in CI).
