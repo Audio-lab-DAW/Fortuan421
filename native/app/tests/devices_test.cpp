@@ -441,10 +441,12 @@ int main(int argc, char** argv) {
       DevicePanel* comp = ps[1];
       ui::Dial* thr = comp->dial("threshold");
       r.drag(mid(thr), {mid(thr).x(), mid(thr).y() - 40});
+      check(writes == 0, "dock: no song step while the dial moves");
+      for (int i = 0; i < 4; ++i) r.settle();
       check(!sent.empty() && sent.back().find("\"n\":\"t2\",\"k\":\"fx\",\"i\":0,\"p\":{\"threshold\":") != std::string::npos,
             "dock: a dial sends a live value to the engine (" + (sent.empty() ? std::string("none") : sent.back()) + ")");
-      check(writes > 0 && reloads == 0 && lastKey == "fx" && lastVal.at(0).get("p").get("threshold").num() > -18,
-            "dock: the dial's value goes into the song without a new scene");
+      check(writes == 1 && reloads == 0 && lastKey == "fx" && lastVal.at(0).get("p").get("threshold").num() > -18,
+            "dock: the dial value goes into the song as one step, without a new scene (" + std::to_string(writes) + " writes, " + std::to_string(reloads) + " reloads, " + lastKey + ")");
       check(dock->chain()->panels().size() == 4 && dock->chain()->panels()[1] == comp, "dock: a value change keeps the panels");
       // the third effect (Pro EQ) is the second in the scene (the delay is off)
       sent.clear();

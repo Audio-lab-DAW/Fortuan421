@@ -11,6 +11,7 @@
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
 #include "arrange/arrange.h"
+#include "devices/dock.h"
 #include "frame/frame.h"
 #include "platform/platform.h"
 
@@ -53,6 +54,8 @@ class AppCore {
   ui::Gallery& gallery() { return fG; }
   // stage 6: the arrangement (shown once a song is open, or View > Arrangement)
   ui::ArrangeScreen* arrangement() const { return fArr; }
+  dev::DevicesDock* devicesDock() const { return fDevices; }
+  void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
 
@@ -63,6 +66,9 @@ class AppCore {
   ui::Gallery fG;
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;
+  dev::DevicesDock* fDevices = nullptr;
+  bool fDevicesOn = true;
+  int fDevTrack = -1;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
   bool fStartup = false;
   FrameStats fStats;

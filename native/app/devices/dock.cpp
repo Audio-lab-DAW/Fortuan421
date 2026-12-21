@@ -77,6 +77,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
 
 void DevicesDock::setTrack(int i) {
   if (i < 0 || (size_t)i >= fTracks.size()) return;
+  flush();
   if (i != fTrack && !fMods->hidden()) closeModulators();
   fTrack = i;
   rebuild();
@@ -165,8 +166,25 @@ void DevicesDock::put(const char* key, const fm::Value& v, bool reload) {
   for (size_t i = 0; i < fTracks.size(); ++i) xs.push_back((int)i == fTrack ? fm::objWith(fTracks.at(i), fm::key(key), v) : fTracks.at(i));
   fTracks = fm::makeArr(std::move(xs));
   if (reload && shape() != fShape) later();
+  if (!reload) {
+    // a dial move: the engine already has it; the song gets one step once the hand rests (0.3 s), not one per pixel
+    if (fPending.on && (fPending.track != fTrack || fPending.key != key)) flush();
+    fPending = {true, fTrack, key, v};
+    fFlushAt = now() + 0.3;
+    wakeAt(fFlushAt);
+    return;
+  }
+  flush();
   ++writes;
   if (write) write(fTrack, key, v, reload);
+}
+
+void DevicesDock::flush() {
+  if (!fPending.on) return;
+  Pending p = fPending;
+  fPending.on = false;
+  ++writes;
+  if (write) write(p.track, p.key.c_str(), p.v, false);
 }
 
 std::string DevicesDock::shape() const {
@@ -180,7 +198,11 @@ void DevicesDock::later() {  // rebuild after the click that asked returns (the 
   fDirty = true;
   wakeAt(now());
 }
-void DevicesDock::wake(double) {
+void DevicesDock::wake(double t) {
+  if (fPending.on) {
+    if (t >= fFlushAt - 1e-6) flush();
+    else wakeAt(fFlushAt);
+  }
   if (fDirty) { fDirty = false; rebuild(); }
 }
 

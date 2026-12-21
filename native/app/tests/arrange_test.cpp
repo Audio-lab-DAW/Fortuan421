@@ -17,6 +17,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "devices/dock.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -110,6 +111,34 @@ int main(int argc, char** argv) {
   const int pics = A->timeline()->picturesBuilt;
   check(pics > 20, "each clip's notes are recorded once (" + std::to_string(pics) + " pictures)");
   double msFull = fullMs(5);
+
+  // stage 9: the devices dock under the arrangement shows a track's devices; a dial goes into the song after the hand rests
+  {
+    dev::DevicesDock* D = app.devicesDock();
+    check(D && !D->hidden() && D->chain()->panels().size() > 0, "devices: the dock shows the devices of a track (" +
+          std::to_string(D ? D->chain()->panels().size() : 0) + " on " + (D ? D->trackId() : std::string("?")) + ")");
+    if (D && !D->chain()->panels().empty()) {
+      dev::DevicePanel* P = D->chain()->panels()[0];
+      std::string k;
+      for (auto& q : P->def().params) if (P->dial(q.k)) { k = q.k; break; }
+      uint64_t loads0 = A->stats.loads;
+      uint64_t v0 = S->version;
+      if (!k.empty()) {
+        ui::Dial* d = P->dial(k);
+        d->setValue(d->value() > 0.5f ? 0.2f : 0.8f, true);
+      }
+      settle(0.6);
+      check(!k.empty() && S->version != v0 && S->canUndo(), "devices: a dial change becomes one song step (" + k + ")");
+      check(A->stats.loads > loads0, "devices: the engine gets the new value");
+      shot("arrange-devices");
+      app.key({true, false, Key::D, kShift});
+      settle(0.2);
+      check(D->hidden(), "devices: Shift+D hides the dock");
+      app.key({true, false, Key::D, kShift});
+      settle(0.2);
+      check(!D->hidden(), "devices: Shift+D shows it again");
+    }
+  }
 
   // idle: nothing changes, nothing is drawn
   settle(0.5);

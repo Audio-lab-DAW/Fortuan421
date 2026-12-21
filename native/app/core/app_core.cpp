@@ -18,6 +18,21 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fGalleryRoot->grow();
   fArr = root->add<ui::ArrangeScreen>(song::makeEngine());
   fArr->setHidden(true);
+  // stage 9: the devices dock under the arrangement: the selected track's instrument and effects, the browser drawer
+  fDevices = root->add<dev::DevicesDock>();
+  fDevices->setHidden(true);
+  fDevices->write = [this](int t, const char* k, fm::Value v, bool reload) {
+    song::Song* s = fArr->song();
+    if (!s || !s->setTrackDevices(t, k, std::move(v), false)) return;
+    // without the engine's live values (stage 8's Engine::params) a value change needs a new scene too
+    fArr->edited(reload || !fDevices->params);
+  };
+  fArr->onSongChanged = [this] {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    fDevices->setTracks(s->value().get("tracks"));
+    if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
+  };
   fUi.setRoot(std::move(root));
   fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
   frame::FrameInfo fi;
@@ -48,11 +63,19 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fUi.addShortcut({Key::Space, 0, when([this] { fArr->togglePlay(); }), "Play / stop"});
   fUi.addShortcut({Key::Home, 0, when([this] { fArr->locate(0); }), "Go to the start"});
   fUi.addShortcut({Key::L, 0, when([this] { fArr->toggleLoop(); }), "Loop on / off"});
+  fUi.addShortcut({Key::D, kShift, when([this] { showDevices(!fDevicesOn); }), "Show / hide the devices"});
 }
 AppCore::~AppCore() = default;
 
+void AppCore::showDevices(bool on) {
+  fDevicesOn = on;
+  fDevices->setHidden(!on || fArr->hidden());
+  fUi.invalidateAll();
+}
+
 void AppCore::showArrangement(bool on) {
   fArr->setHidden(!on);
+  fDevices->setHidden(!on || !fDevicesOn);
   fGalleryRoot->setHidden(on);
   fUi.invalidateAll();
 }

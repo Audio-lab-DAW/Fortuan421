@@ -48,6 +48,11 @@ class DevicesDock : public ui::View {
   void put(const char* key, const fm::Value& v, bool reload);
   std::string shape() const;  // ids and types of the shown devices
   void later();
+ public:
+  void flush();  // a waiting dial value goes into the song now
+ private:
+  struct Pending { bool on = false; int track = -1; std::string key; fm::Value v; } fPending;
+  double fFlushAt = 0;
   void wake(double now) override;
   std::string fShape;
   bool fDirty = false;

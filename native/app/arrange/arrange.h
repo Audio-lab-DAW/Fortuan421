@@ -115,6 +115,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool follow = true;          // the view follows the playhead (page by page)
   std::string snap = "1/16";
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
+  std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }
