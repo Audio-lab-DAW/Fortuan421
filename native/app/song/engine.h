@@ -43,7 +43,10 @@ class Engine {
   virtual bool pluginWindows() const { return false; }  // plug-in windows can open here (the Mac and Windows apps)
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
-  virtual void setAuto(const std::string& listJson) { (void)listJson; }
+  // Clip launching (the 'clips' command, switched on the frame, no reload): a track's clips replaced by nodeJson
+  // ({"clips":[...]}) from `atBeat` on. false = refused (the caller reloads the scene instead). The test clock logs them.
+  virtual bool launch(const std::string& track, const std::string& nodeJson, double atBeat) { (void)track; (void)nodeJson; (void)atBeat; return false; }
+  virtual void setAuto(const std::string& listJson) { (void)listJson; }                    // UI thread, every frame: runs finished load callbacks
 };
 
 std::unique_ptr<Engine> makeSimEngine();

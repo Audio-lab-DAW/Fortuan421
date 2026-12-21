@@ -71,6 +71,14 @@ class ThalEngine : public Engine {
     });
   }
   bool loading() const override { return fLoading; }
+  bool launch(const std::string& track, const std::string& node, double at) override {
+    auto esc = [](const std::string& in) { std::string o; for (char ch : in) { if (ch == '"' || ch == '\\') o += '\\'; o += ch; } return o; };
+    char a[48];
+    std::snprintf(a, sizeof a, "%.6f", at);
+    std::string q = "{\"cmd\":\"clips\",\"n\":\"" + esc(track) + "\",\"node\":\"" + esc(node) + "\",\"at\":" + a + "}";
+    post([q] { thal::command(q); });  // engine thread (the UI thread never enters the engine lock, task NUI13)
+    return true;
+  }
   void setAuto(const std::string& list) override {
     std::string q = "{\"cmd\":\"auto\",\"list\":\"";
     for (char ch : list) { if (ch == '"' || ch == '\\') q += '\\'; q += ch; }

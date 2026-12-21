@@ -7118,7 +7118,7 @@
    "text": "Clips grid and the view switch (session/launcher)",
    "ref": "clip-view-clv.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:clip-only-play-cvp-md-dock-loop-playback-and-legato-rules",
@@ -7128,7 +7128,7 @@
    "text": "Dock loop playback and legato rules",
    "ref": "clip-only-play-cvp.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:latency-rename-md-latency-mode-was-live-mode-off-auto",
@@ -7138,7 +7138,7 @@
    "text": "Latency mode (was Live mode): Off / Auto / Latency, stages",
    "ref": "latency-rename.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:live-bars-md-live-view-one-playhead-loops-n-bars-st",
@@ -7148,7 +7148,7 @@
    "text": "Live view: one playhead loops N bars, step-pad look per track, pages, length change at pass end",
    "ref": "live-bars.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:loop-dock-shelf-md-loop-dock-left-of-the-song-start-and-the",
@@ -7158,7 +7158,7 @@
    "text": "Loop dock left of the song start and the shelf above the tracks",
    "ref": "loop-dock-shelf.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ses.panel",
@@ -7168,7 +7168,7 @@
    "text": "Clip launcher (clip slots and scenes)…",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ses.back",
@@ -7178,7 +7178,7 @@
    "text": "Clip launcher: back to arrangement (key the launched tracks play their arrangement clips again)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ses.record",
@@ -7198,7 +7198,7 @@
    "text": "Clip launcher: scenes from the sections",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ses.stopAll",
@@ -7208,7 +7208,7 @@
    "text": "Clip launcher: stop all clips",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:mx.dualPath",
