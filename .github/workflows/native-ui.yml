@@ -121,6 +121,10 @@ jobs:
         run: |
           build/fortuan_native_clipfx_test --out nui-out/clipfx | tee clipfx.txt
           { echo "### Linux clip devices"; echo; echo '```'; tail -4 clipfx.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Samples + Where it clipped (sample library, listening, Find similar, Fits this song, clip log; task NGP)
+        run: |
+          build/fortuan_native_samples_test --out nui-out/samples | tee samples.txt
+          { echo "### Linux samples"; echo; echo '```'; grep -E 'ms per|checks' samples.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -164,6 +168,7 @@ jobs:
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx
+          build/Release/fortuan_native_samples_test.exe --out nui-out/samples
       - name: Arrangement checks (stage 6)
         run: |
           build/Release/fortuan_native_arrange_test.exe --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab
