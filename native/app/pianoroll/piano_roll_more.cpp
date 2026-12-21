@@ -1,0 +1,694 @@
+// Fortuan Native (task NUI stage 10b): the rest of the piano roll. Quantize to a groove or another track's hits,
+// pressure curves, editing inside the zoomed clip, step sequencer clips, follow tracks and the arrangement's chord lane
+// row, loop-record takes, and the piano roll's settings kept in Prefs. See piano_roll.h and docs/native-ui/pianoroll.md.
+#include <algorithm>
+#include <cmath>
+#include <optional>
+
+#include "arrange/arrange.h"
+#include "arrange/draw_util.h"
+#include "edits.h"
+#include "frame/json.h"
+#include "pianoroll/piano_roll.h"
+#include "yoga/Yoga.h"
+
+namespace fn::ui {
+using fm::Value;
+
+namespace {
+fm::KeyId K(const char* k) { return fm::key(k); }
+Value with(const Value& o, const char* k, Value v) { return fm::objWith(o, K(k), std::move(v)); }
+Value without(const Value& o, const char* k) { return fm::objWithout(o, K(k)); }
+double num(const Value& v, double d = 0) { return v.isNum() && std::isfinite(v.num()) ? v.num() : d; }
+std::vector<Value> items(const Value& a) { std::vector<Value> r; for (size_t i = 0; i < a.size(); ++i) r.push_back(a.at(i)); return r; }
+double ptAt(const Value& pts, double t, double def) {
+  size_t k = pts.size();
+  if (!k) return def;
+  auto P = [&](size_t i, int j) { Value q = pts.at(i).at(j); return q.isNum() ? q.num() : 0.0; };
+  if (t <= P(0, 0)) return P(0, 1);
+  for (size_t i = 1; i < k; ++i)
+    if (t < P(i, 0)) return P(i - 1, 1) + (P(i, 1) - P(i - 1, 1)) * ((t - P(i - 1, 0)) / std::max(1e-6, P(i, 0) - P(i - 1, 0)));
+  return P(k - 1, 1);
+}
+}  // namespace
+
+// =====================================================================================================================
+// Quantize to a track
+std::vector<std::pair<std::string, std::string>> PianoRoll::hitTracks() const {
+  std::vector<std::pair<std::string, std::string>> r;
+  song::Song* S = fS->song();
+  if (!S) return r;
+  for (const auto& t : S->tracks) {
+    if (t.id == trackId) continue;
+    for (const auto& c : t.clips) if (c.midi && !c.notes.empty()) { r.push_back({t.id, t.name}); break; }
+  }
+  return r;
+}
+
+void PianoRoll::prepareQuantize() {
+  q.base = songOff();
+  q.hits.clear();
+  song::Song* S = fS->song();
+  if (q.src != 2 || !S) return;
+  int ti = S->trackIndex(q.tk);
+  if (ti < 0) { auto h = hitTracks(); if (h.empty()) return; q.tk = h[0].first; ti = S->trackIndex(q.tk); }
+  for (const auto& c : S->tracks[ti].clips) {
+    if (!c.midi) continue;
+    const double og = c.start - c.off;
+    for (const auto& n : S->clipNotes(c.id))
+      if (!n.m && n.s >= c.off - 1e-6 && n.s < c.off + c.len) q.hits.push_back(og + n.s - q.base);
+  }
+  std::sort(q.hits.begin(), q.hits.end());
+}
+
+// =====================================================================================================================
+// pressure curves
+std::vector<double> PianoRoll::pressureOf(int idx) const {
+  std::vector<double> v(33, 1.0);
+  if (idx < 0 || idx >= (int)notes.size() || !notes[idx].raw.isObj()) return v;
+  Value pp = notes[idx].raw.get("nex").get("pp");
+  if (!pp.size()) return v;
+  for (int i = 0; i <= 32; ++i) v[i] = ptAt(pp, i / 32.0, 1);
+  return v;
+}
+
+void PianoRoll::setPressure(int idx, const std::vector<double>& v) {
+  if (idx < 0 || idx >= (int)notes.size() || v.size() < 2) return;
+  pr::Note& n = notes[idx];
+  Value raw = n.raw.isObj() ? n.raw : fm::emptyObj();
+  Value nex = raw.get("nex").isObj() ? raw.get("nex") : fm::emptyObj();
+  // keep only the corners of the line (points where the slope changes), the page's pp [[t, 0..1]]
+  std::vector<Value> pts;
+  const size_t L = v.size() - 1;
+  for (size_t i = 0; i <= L; ++i) {
+    if (i > 0 && i < L && std::fabs((v[i] - v[i - 1]) - (v[i + 1] - v[i])) < 1e-3) continue;
+    pts.push_back(fm::makeArr({Value::num(std::round(i * 1e4 / L) / 1e4), Value::num(std::round(std::clamp(v[i], 0.0, 1.0) * 1e3) / 1e3)}));
+  }
+  bool flat = true;
+  for (double x : v) if (std::fabs(x - 1) > 1e-3) flat = false;
+  nex = flat ? without(nex, "pp") : with(nex, "pp", fm::makeArr(std::move(pts)));
+  n.raw = nex.size() ? with(raw, "nex", nex) : without(raw, "nex");
+}
+
+// =====================================================================================================================
+// in clip (PIC design A)
+SkRect PianoRoll::clipBox() const {
+  song::Song* S = fS->song();
+  int ti, ci;
+  if (!S || clipId.empty() || !S->findClip(clipId, ti, ci) || S->tracks[ti].hidden) return SkRect::MakeEmpty();
+  const SkRect ar = fS->winRect(), tl = fS->timeline()->winRect();
+  const ArrView& v = fS->view();
+  const auto& c = S->tracks[ti].clips[ci];
+  float x0 = tl.left() + float((c.start - v.x0) * v.ppb), x1 = tl.left() + float((c.start + c.len - v.x0) * v.ppb);
+  float y0 = tl.top() + fS->rowTop(ti) - v.y0;
+  return SkRect::MakeLTRB(x0 - ar.left(), y0 - ar.top(), x1 - ar.left(), y0 + fS->rowHeight(ti) - ar.top());
+}
+
+void PianoRoll::setHost(bool clip) {
+  inClip = clip;
+  if (fHostBtn) fHostBtn->setText(inClip ? "Window" : "In clip");
+  if (inClip) { link = true; velLane = false; }
+  YGNodeStyleSetPositionType(node(), inClip ? YGPositionTypeAbsolute : YGPositionTypeRelative);
+  if (!inClip) {
+    YGNodeStyleSetPosition(node(), YGEdgeLeft, YGUndefined);
+    YGNodeStyleSetPosition(node(), YGEdgeTop, YGUndefined);
+    YGNodeStyleSetWidthAuto(node());
+    height(340);
+  }
+  if (fBar) {
+    if (inClip) { fBar->wrap(); YGNodeStyleSetHeightAuto(fBar->node()); }
+    else { YGNodeStyleSetFlexWrap(fBar->node(), YGWrapNoWrap); fBar->height(36); }
+  }
+  refreshBar();
+  place();
+  if (isOpen()) { fCanvas->needFit = true; fCanvas->invalidate(); }
+  relayout();
+  settingsChanged();
+}
+
+void PianoRoll::place() {
+  if (!inClip || clipId.empty() || hidden()) return;
+  SkRect b = clipBox();
+  const SkRect ar = fS->winRect(), tl = fS->timeline()->winRect();
+  const float tlL = tl.left() - ar.left(), tlR = tl.right() - ar.left();
+  if (b.isEmpty()) b = SkRect::MakeXYWH(tlL + 40, tl.top() - ar.top() + 40, 400, 46);
+  // keys just left of the clip start (never left of the timeline), at least room for the bar's buttons
+  float L = std::max(tlL - PrCanvas::KEYW, b.left() - PrCanvas::KEYW);
+  float W = std::max(b.right() - L, 560.f);
+  if (L + W > tlR) L = std::max(tlL - PrCanvas::KEYW, tlR - W);
+  float H = 300, T = b.top();
+  const float bottom = ar.height() - 8;
+  if (T + H > bottom) T = std::max(tl.top() - ar.top(), bottom - H);
+  YGNodeStyleSetPosition(node(), YGEdgeLeft, L);
+  YGNodeStyleSetPosition(node(), YGEdgeTop, T);
+  width(W);
+  height(H);
+  relayout();
+  // the notes line up with the arrangement: same points per beat, a song beat at the same x
+  const ArrView& v = fS->view();
+  fCanvas->ppb = v.ppb;
+  fCanvas->x0 = v.x0 - songOff() - ((tl.left() - ar.left()) - L - PrCanvas::KEYW) / v.ppb;
+  fCanvas->invalidate();
+  invalidate();
+}
+
+// =====================================================================================================================
+// step clips
+void PianoRoll::stepsChanged(const char* label) {
+  song::Song* S = fS->song();
+  if (!S || clipId.empty()) return;
+  int ti, ci;
+  if (!S->findClip(clipId, ti, ci)) return;
+  const auto& c = S->tracks[ti].clips[ci];
+  std::vector<pr::Note> ns = pr::stepsNotes(steps, c.off + c.len);
+  Value sv = pr::stepsValue(steps);
+  fCommitting = true;
+  S->editClip(clipId, label, [&](Value& cv) {
+    cv = with(cv, "steps", sv);
+    cv = with(cv, "notes", song::Song::notesValue(ns));
+    return true;
+  });
+  fCommitting = false;
+  notes = S->clipNotes(clipId);
+  sel.assign(notes.size(), 0);
+  fS->timeline()->dropPictures();
+  fS->edited(true);
+  if (fSteps) fSteps->sync();
+}
+
+void PianoRoll::stepsToNormal() {
+  song::Song* S = fS->song();
+  if (!S || clipId.empty()) return;
+  S->editClip(clipId, "Make a normal clip", [](Value& cv) { cv = without(cv, "steps"); return true; });
+  stepClip = false;
+  loadNotes();
+  fS->edited(true);
+}
+
+StepGrid::StepGrid(PianoRoll* r) : fR(r) {
+  grow();
+  clips = true;
+  outset = 0;
+  View* bar = add<View>();
+  bar->row().alignItems(1).gap(4).padding(4, 8);
+  bar->height(TOP);
+  bar->add<Label>("Steps", 2, Label::Ink, 600)->width(LW - 16);
+  for (int n : {16, 32, 64}) {
+    Button* b = bar->add<Button>(std::to_string(n), [this, n] { fR->steps.n = n; fR->steps.fit(); fR->stepsChanged("Step count"); });
+    b->tip = "How many steps the pattern has";
+    fN.push_back(b);
+  }
+  bar->add<View>()->width(8);
+  for (auto [l, v] : std::vector<std::pair<const char*, double>>{{"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}}) {
+    Button* b = bar->add<Button>(l, [this, v = v] { fR->steps.res = v; fR->stepsChanged("Step length"); });
+    b->tip = "How long a step is";
+    fRes.push_back(b);
+  }
+  bar->add<View>()->width(8);
+  bar->add<Button>("Clear", [this] { for (auto& a : fR->steps.on) std::fill(a.begin(), a.end(), 0); fR->steps.cells.clear(); fR->stepsChanged("Clear steps"); })->tip = "Clear every step";
+  bar->add<Button>("Edit as notes", [this] { fR->stepsToNormal(); })->tip = "Make it a normal MIDI clip: the notes stay, the step pattern goes";
+}
+
+void StepGrid::sync() {
+  const int ns[] = {16, 32, 64};
+  for (size_t i = 0; i < fN.size(); ++i) fN[i]->setOn(fR->steps.n == ns[i]);
+  const double rs[] = {0.5, 0.25, 0.125};
+  for (size_t i = 0; i < fRes.size(); ++i) fRes[i]->setOn(std::fabs(fR->steps.res - rs[i]) < 1e-9);
+  invalidate();
+}
+
+SkRect StepGrid::cellRect(int r, int i) const {
+  const float W = bounds().width() - LW - 8;
+  const float cw = std::max(4.f, W / std::max(1, fR->steps.n));
+  return SkRect::MakeXYWH(LW + i * cw, TOP + 4 + r * RH, cw - 2, RH - 3);
+}
+
+bool StepGrid::cellAt(SkPoint p, int& r, int& i) const {
+  const float W = bounds().width() - LW - 8;
+  const float cw = std::max(4.f, W / std::max(1, fR->steps.n));
+  if (p.x() < LW || p.y() < TOP + 4) return false;
+  r = (int)((p.y() - TOP - 4) / RH);
+  i = (int)((p.x() - LW) / cw);
+  return r >= 0 && r < (int)fR->steps.rows.size() && i >= 0 && i < fR->steps.n;
+}
+
+void StepGrid::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& th = x.th;
+  c->drawRect(bounds(), fillP(th.panel));
+  const auto& st = fR->steps;
+  for (size_t r = 0; r < st.rows.size(); ++r) {
+    SkRect lr = SkRect::MakeXYWH(6, TOP + 4 + r * RH, LW - 12, RH - 3);
+    textAt(c, x, st.rows[r].nm, lr.left() + 2, lr.bottom() - 5, 10, th.ink);
+    for (int i = 0; i < st.n; ++i) {
+      SkRect cr = cellRect((int)r, i);
+      const pr::Step* q = st.at((int)r, i);
+      SkColor base = withAlpha(th.ink, (i / 4) % 2 ? 0.07f : 0.13f);
+      c->drawRoundRect(cr, 2, 2, fillP(base));
+      if (q) {
+        SkRect lv = cr;
+        lv.fTop = cr.bottom() - cr.height() * float(std::clamp(q->lv, 0.1, 1.0));
+        c->drawRoundRect(lv, 2, 2, fillP(withAlpha(fR->color, q->ch < 1 ? 0.55f : 1.f)));
+        if (q->ac) c->drawRect(SkRect::MakeXYWH(cr.left(), cr.top(), cr.width(), 2), fillP(0xffffffff));
+        if (q->sl) c->drawRect(SkRect::MakeXYWH(cr.right() - 3, cr.centerY() - 1, 5, 2), fillP(0xffffffff));
+        for (int k = 1; k < q->rt; ++k) c->drawRect(SkRect::MakeXYWH(cr.left() + cr.width() * k / q->rt, cr.top() + 3, 1, cr.height() - 6), fillP(withAlpha(0xff000000, 0.6f)));
+      }
+      if (i == playStep) c->drawRoundRect(cr.makeOutset(0.5f, 0.5f), 2, 2, lineP(th.ink));
+    }
+  }
+}
+
+bool StepGrid::pointer(const PointerEvent& e, SkPoint p) {
+  auto& st = fR->steps;
+  if (e.kind == PointerEvent::Down) {
+    int r, i;
+    fRow = fStep = -1;
+    if (!cellAt(p, r, i)) return false;
+    const pr::Step* q = st.at(r, i);
+    if (e.button == 1) {  // right-click: the step's options
+      if (!q) return true;
+      std::vector<MenuItem> items;
+      pr::Step cur = *q;
+      auto set = [this, r, i](pr::Step s) { fR->steps.set(r, i, &s); fR->stepsChanged("Edit step"); };
+      MenuItem ac; ac.label = "Accent"; ac.check = true; ac.checked = cur.ac; ac.run = [set, cur] { auto s = cur; s.ac = !s.ac; set(s); };
+      MenuItem sl; sl.label = "Slide (holds into the next step)"; sl.check = true; sl.checked = cur.sl; sl.run = [set, cur] { auto s = cur; s.sl = !s.sl; set(s); };
+      items.push_back(ac);
+      items.push_back(sl);
+      MenuItem ch; ch.label = "Chance";
+      for (int pc : {100, 75, 50, 25}) { MenuItem m; m.label = std::to_string(pc) + " %"; m.check = true; m.checked = std::fabs(cur.ch * 100 - pc) < 0.5; m.run = [set, cur, pc] { auto s = cur; s.ch = pc / 100.0; set(s); }; ch.kids.push_back(m); }
+      items.push_back(ch);
+      MenuItem rt; rt.label = "Ratchet";
+      for (int k = 1; k <= 4; ++k) { MenuItem m; m.label = k == 1 ? "1 hit" : std::to_string(k) + " hits"; m.check = true; m.checked = cur.rt == k; m.run = [set, cur, k] { auto s = cur; s.rt = k; set(s); }; rt.kids.push_back(m); }
+      items.push_back(rt);
+      items.push_back({"-"});
+      MenuItem del; del.label = "Clear this step"; del.run = [this, r, i] { fR->steps.set(r, i, nullptr); fR->stepsChanged("Clear step"); };
+      items.push_back(del);
+      openMenu(*window(), items, {winRect().left() + p.x(), winRect().top() + p.y()});
+      return true;
+    }
+    fRow = r; fStep = i; fY0 = p.y(); fMoved = false; fAdded = false;
+    if (!q) { pr::Step s; st.set(r, i, &s); fAdded = true; fR->preview(st.rows[r].p, 0.75f, true); fR->preview(st.rows[r].p, 0, false); }
+    fLv0 = st.at(r, i)->lv;
+    invalidate();
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fRow >= 0) {
+    if (std::fabs(p.y() - fY0) > 3) fMoved = true;
+    if (fMoved) {
+      pr::Step s = *st.at(fRow, fStep);
+      s.lv = std::clamp(fLv0 - (p.y() - fY0) / 80.0, 0.05, 1.0);
+      st.set(fRow, fStep, &s);
+      invalidate();
+    }
+    return true;
+  }
+  if (e.kind == PointerEvent::Up && fRow >= 0) {
+    if (!fMoved && !fAdded) st.set(fRow, fStep, nullptr);
+    fR->stepsChanged(fAdded ? "Add step" : fMoved ? "Step level" : "Clear step");
+    fRow = -1;
+    return true;
+  }
+  return false;
+}
+
+// =====================================================================================================================
+// follow tracks
+int PianoRoll::followAll(bool force) {
+  song::Song* S = fS->song();
+  if (!S) return 0;
+  const auto lane = S->chords();
+  int written = 0;
+  std::vector<std::string> paused;
+  for (size_t ti = 0; ti < S->tracks.size(); ++ti) {
+    Value tv = S->trackValue((int)ti);
+    if (!tv.get("chf").isObj()) continue;
+    pr::Follow f = pr::followFrom(tv.get("chf"));
+    if (f.p && !force) continue;
+    if (lane.empty()) continue;
+    const double from = std::floor(lane.front().b / 4) * 4;
+    double to = from;
+    for (const auto& k : lane) to = std::max(to, k.b + k.l);
+    std::vector<pr::Note> ns = pr::followNotes(lane, f, from);
+    const std::string h = pr::notesHash(ns);
+    // the clip it wrote last time: a hand edit pauses following until Rebuild
+    Value clips = tv.get("clips");
+    int ci = -1;
+    for (size_t i = 0; i < clips.size(); ++i) if (!f.cid.empty() && clips.at(i).get("id").str() == f.cid) ci = (int)i;
+    if (ci >= 0 && !force) {
+      Value c = clips.at(ci);
+      std::string had = std::string(c.get("clnH").str());
+      if (!had.empty() && pr::notesHash(S->clipNotes(f.cid)) != had) {
+        f.p = true;
+        Value fv = pr::followValue(f);
+        S->editTrack((int)ti, "Follow paused", [&](Value& t) { t = with(t, "chf", fv); return true; });
+        paused.push_back(S->tracks[ti].name);
+        continue;
+      }
+      if (had == h && std::fabs(num(c.get("start")) - from) < 1e-9) continue;  // nothing new
+    }
+    f.p = false;
+    if (f.cid.empty() || ci < 0) f.cid = fm::edits::newId();
+    const std::string cid = f.cid;
+    Value fv = pr::followValue(f), nv = song::Song::notesValue(ns);
+    const double len = std::max(4.0, std::ceil((to - from) / 4 - 1e-9) * 4);
+    S->editTrack((int)ti, "Follow the chord lane", [&](Value& t) {
+      std::vector<Value> cs = items(t.get("clips"));
+      Value c = fm::emptyObj();
+      for (auto& x : cs) if (x.get("id").str() == cid) c = x;
+      cs.erase(std::remove_if(cs.begin(), cs.end(), [&](const Value& x) { return x.get("id").str() == cid; }), cs.end());
+      c = with(c, "id", Value::str(cid));
+      if (!c.get("name").isStr()) c = with(c, "name", Value::str("Chords · " + f.m));
+      c = with(c, "start", Value::num(from));
+      c = with(c, "len", Value::num(len));
+      c = with(c, "off", Value::num(0));
+      c = with(c, "notes", nv);
+      c = with(c, "clnG", Value::boolean(true));
+      c = with(c, "clnH", Value::str(h));
+      cs.push_back(c);
+      t = with(t, "clips", fm::makeArr(std::move(cs)));
+      t = with(t, "chf", fv);
+      return true;
+    });
+    ++written;
+  }
+  if (!paused.empty() && window()) window()->notify("Following paused on " + paused[0] + (paused.size() > 1 ? " and others" : "") + ": its clip was edited by hand. Track menu > Follow the chord lane > Rebuild.", 1);
+  if (written) { fS->timeline()->dropPictures(); fS->edited(true); }
+  return written;
+}
+
+void PianoRoll::chordLaneChanged() {
+  song::Song* S = fS->song();
+  if (S) lane = S->chords();
+  followAll();
+  if (fS->chordRow) { fS->chordRow->invalidate(); fS->updateChordRow(); }
+  if (fCanvas) fCanvas->invalidate();
+}
+
+void ArrChordRow::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& th = x.th;
+  const float W = bounds().width(), H = bounds().height();
+  c->drawRect(bounds(), fillP(mix(th.panel, 0xff000000, 0.25f)));
+  c->drawLine(0, H - 0.5f, W, H - 0.5f, lineP(withAlpha(th.line, 0.6f)));
+  chordsDrawn = 0;
+  song::Song* S = fS->song();
+  if (!S) return;
+  const ArrView& v = fS->view();
+  auto lane = S->chords();
+  for (const auto& k : lane) {
+    float a = std::max(0.f, float((k.b - v.x0) * v.ppb)), z = std::min(W, float((k.b + k.l - v.x0) * v.ppb));
+    if (z <= a + 1) continue;
+    ++chordsDrawn;
+    SkRect r = SkRect::MakeLTRB(a + 1, 2, z - 1, H - 3);
+    c->drawRoundRect(r, 3, 3, fillP(withAlpha(th.accent, 0.28f)));
+    c->drawRoundRect(r.makeInset(0.5f, 0.5f), 3, 3, lineP(withAlpha(th.accent, 0.7f)));
+    if (r.width() > 18) { c->save(); c->clipRect(r); textAt(c, x, pr::chordName(k.r, k.q), r.left() + 4, H - 7, 10, th.ink); c->restore(); }
+  }
+  if (lane.empty()) textAt(c, x, "Chord lane: right-click to add chords; tracks can follow it (track menu)", 6, H - 7, 10, th.mut);
+}
+
+bool ArrChordRow::pointer(const PointerEvent& e, SkPoint p) {
+  song::Song* S = fS->song();
+  if (!S) return false;
+  const ArrView& v = fS->view();
+  const double sb = v.x0 + p.x() / v.ppb;
+  if (e.kind == PointerEvent::Down) {
+    if (e.button == 1) { fS->pianoRoll()->chordMenu({winRect().left() + p.x(), winRect().top() + p.y()}, sb); return true; }
+    auto lane = S->chords();
+    if (const auto* k = pr::chordAt(lane, sb); k && fS->selTrack >= 0 && fS->selTrack < (int)S->tracks.size()) {
+      fHeld = pr::chordPitches(k->r, k->q, 48);
+      for (int q : fHeld) fS->engine().note(S->tracks[fS->selTrack].id, true, q, 0.75f);
+    }
+    return true;
+  }
+  if (e.kind == PointerEvent::Up) {
+    if (fS->selTrack >= 0 && fS->selTrack < (int)S->tracks.size()) for (int q : fHeld) fS->engine().note(S->tracks[fS->selTrack].id, false, q, 0);
+    fHeld.clear();
+    return true;
+  }
+  return e.kind == PointerEvent::Move;
+}
+
+// =====================================================================================================================
+// the arrangement's menus
+namespace {
+// loop-record takes: the comp's clips rebuilt from t.tk (the page's ltTkApply)
+bool applyTakes(song::Song* S, int ti, const pr::Takes& T, const char* label) {
+  const double F = 0.015;
+  return S->editTrack(ti, label, [&](Value& t) {
+    std::vector<Value> cs = items(t.get("clips")), keep;
+    Value tp;
+    for (auto& c : cs) { if (c.get("ltTk").str() == T.id) { if (tp.isNull()) tp = c; } else keep.push_back(c); }
+    std::string base = T.name;
+    if (base.size() > 5 && base.compare(base.size() - 5, 5, " take") == 0) base.resize(base.size() - 5);
+    for (size_t i = 0; i < T.comp.size(); ++i) {
+      const auto& s = T.comp[i];
+      const double L = s.x1 - s.x0;
+      const bool lf = i > 0 && std::fabs(T.comp[i - 1].x1 - s.x0) < 1e-9, rt = i + 1 < T.comp.size() && std::fabs(T.comp[i + 1].x0 - s.x1) < 1e-9;
+      int num1 = 1;
+      for (size_t j = 0; j < T.P.size(); ++j) if (T.P[j].k == s.k) num1 = (int)j + 1;
+      Value c = fm::emptyObj();
+      c = with(c, "id", Value::str(fm::edits::newId()));
+      c = with(c, "name", Value::str(base + " · take " + std::to_string(num1)));
+      c = with(c, "start", Value::num(T.a + s.x0));
+      c = with(c, "len", Value::num(L));
+      c = with(c, "off", Value::num(T.o + (s.k - 1) * T.L + s.x0));
+      c = with(c, "buf", Value::str(T.buf));
+      c = with(c, "dur", Value::num(T.dur));
+      c = with(c, "gain", Value::num(tp.isObj() ? num(tp.get("gain")) : 0));
+      c = with(c, "fi", Value::num(lf ? std::min(F, L / 4) : 0));
+      c = with(c, "fo", Value::num(rt ? std::min(F, L / 4) : 0));
+      c = with(c, "ltTk", Value::str(T.id));
+      c = with(c, "ltPass", Value::num(s.k));
+      keep.push_back(c);
+    }
+    t = with(t, "clips", fm::makeArr(std::move(keep)));
+    t = with(t, "tk", pr::takesValue(T));
+    return true;
+  });
+}
+}  // namespace
+
+void PianoRoll::trackMenuMore(int ti, std::vector<MenuItem>& out) {
+  song::Song* S = fS->song();
+  if (!S || ti < 0 || ti >= (int)S->tracks.size()) return;
+  const song::Track& t = S->tracks[ti];
+  Value tv = S->trackValue(ti);
+  const bool inst = !t.group && !t.bus && t.kind != "audio";
+  if (inst) {
+    MenuItem st; st.label = "Add step sequencer clip at the playhead";
+    st.run = [this, ti] {
+      song::Song* S = fS->song();
+      double at = std::floor(std::max(0.0, fS->cursor()) / 4) * 4;
+      std::string id = S->addMidiClip(ti, at, 4);
+      if (id.empty()) return;
+      unsigned mask = scale > 0 ? pr::scales()[scale].mask : 0;
+      std::string nm = S->tracks[ti].name;
+      bool drums = nm.find("rum") != std::string::npos || nm.find("Kit") != std::string::npos || nm.find("kick") != std::string::npos;
+      pr::Steps s = pr::newSteps(drums, root, mask);
+      Value sv = pr::stepsValue(s);
+      S->editClip(id, "Add step sequencer clip", [&](Value& c) { c = with(with(c, "steps", sv), "name", Value::str("Steps")); return true; });
+      fS->edited();
+      fS->openPianoRoll(id);
+    };
+    out.push_back(st);
+    // follow the chord lane (t.chf)
+    pr::Follow f = pr::followFrom(tv.get("chf"));
+    const bool on = tv.get("chf").isObj();
+    MenuItem fo; fo.label = "Follow the chord lane";
+    auto setF = [this, ti](std::optional<pr::Follow> nf, const char* label) {
+      song::Song* S = fS->song();
+      S->editTrack(ti, label, [&](Value& t) { t = nf ? with(t, "chf", pr::followValue(*nf)) : without(t, "chf"); return true; });
+      if (nf) followAll(true); else fS->edited(false);
+    };
+    MenuItem off; off.label = "Off"; off.check = true; off.checked = !on; off.run = [setF] { setF(std::nullopt, "Stop following"); };
+    fo.kids.push_back(off);
+    for (auto [m, l] : std::vector<std::pair<const char*, const char*>>{{"chords", "Chords"}, {"bass", "Bass (the roots)"}, {"arp", "Arpeggio"}}) {
+      MenuItem x; x.label = l; x.check = true; x.checked = on && f.m == m;
+      x.run = [setF, f, m = std::string(m)] { pr::Follow g = f; g.m = m; g.p = false; setF(g, "Follow the chord lane"); };
+      fo.kids.push_back(x);
+    }
+    fo.kids.push_back({"-"});
+    MenuItem rh; rh.label = "Rhythm"; rh.disabled = !on;
+    for (auto [l, r] : std::vector<std::pair<const char*, double>>{{"Held (one per chord)", 0}, {"1/4", 1}, {"1/8", 0.5}, {"1/16", 0.25}}) {
+      MenuItem x; x.label = l; x.check = true; x.checked = on && std::fabs(f.r - r) < 1e-9;
+      x.run = [setF, f, r = r] { pr::Follow g = f; g.r = r; setF(g, "Follow rhythm"); };
+      rh.kids.push_back(x);
+    }
+    fo.kids.push_back(rh);
+    MenuItem oc; oc.label = "Octave"; oc.disabled = !on;
+    for (int o = 1; o <= 5; ++o) { MenuItem x; x.label = "C" + std::to_string(o); x.check = true; x.checked = on && f.o == o; x.run = [setF, f, o] { pr::Follow g = f; g.o = o; setF(g, "Follow octave"); }; oc.kids.push_back(x); }
+    fo.kids.push_back(oc);
+    MenuItem rb; rb.label = f.p ? "Rebuild (paused: edited by hand)" : "Rebuild"; rb.disabled = !on;
+    rb.run = [setF, f] { pr::Follow g = f; g.p = false; setF(g, "Rebuild follow clip"); };
+    fo.kids.push_back(rb);
+    out.push_back(fo);
+  }
+  // loop-record takes
+  pr::Takes T = pr::takesFrom(tv.get("tk"));
+  if (T.ok()) {
+    MenuItem tk; tk.label = "Takes (" + std::to_string(T.P.size()) + ")";
+    for (size_t j = 0; j < T.P.size(); ++j) {
+      bool whole = T.comp.size() == 1 && T.comp[0].k == T.P[j].k;
+      MenuItem x; x.label = "Use take " + std::to_string(j + 1) + " (all of it)"; x.check = true; x.checked = whole;
+      x.run = [this, ti, T, k = T.P[j].k] { pr::Takes u = T; if (pr::takesUse(u, k, -1e9, 1e9) && applyTakes(fS->song(), ti, u, "Use take")) fS->edited(); };
+      tk.kids.push_back(x);
+    }
+    tk.kids.push_back({"-"});
+    MenuItem fl; fl.label = "Keep the comp, drop the takes";
+    fl.run = [this, ti, id = T.id] {
+      fS->song()->editTrack(ti, "Flatten takes", [&](Value& t) {
+        std::vector<Value> cs = items(t.get("clips"));
+        for (auto& c : cs) if (c.get("ltTk").str() == id) c = without(without(c, "ltTk"), "ltPass");
+        t = without(with(t, "clips", fm::makeArr(std::move(cs))), "tk");
+        return true;
+      });
+      fS->edited();
+    };
+    tk.kids.push_back(fl);
+    out.push_back(tk);
+  }
+  MenuItem cr; cr.label = "Show the chord lane"; cr.check = true; cr.checked = fS->chordRowOn;
+  cr.run = [this] { fS->chordRowOn = !fS->chordRowOn; fS->updateChordRow(); settingsChanged(); };
+  out.push_back(cr);
+}
+
+void PianoRoll::clipMenuMore(const std::string& id, std::vector<MenuItem>& out) {
+  song::Song* S = fS->song();
+  int ti, ci;
+  if (!S || !S->findClip(id, ti, ci)) return;
+  Value cv = S->clipValue(id);
+  const song::Clip& c = S->tracks[ti].clips[ci];
+  if (c.midi && !cv.get("steps").isObj()) {
+    MenuItem m; m.label = "Make step sequencer clip";
+    m.run = [this, id] {
+      song::Song* S = fS->song();
+      pr::Steps s = pr::stepsFromNotes(S->clipNotes(id), 16, 0.25);
+      if (s.rows.empty()) { unsigned mask = scale > 0 ? pr::scales()[scale].mask : 0; s = pr::newSteps(false, root, mask); }
+      Value sv = pr::stepsValue(s);
+      S->editClip(id, "Make step sequencer clip", [&](Value& c) { c = with(c, "steps", sv); return true; });
+      fS->edited();
+      fS->openPianoRoll(id);
+    };
+    out.push_back(m);
+  }
+  if (cv.get("steps").isObj()) {
+    MenuItem m; m.label = "Make a normal clip (keep the notes)";
+    m.run = [this, id] { fS->song()->editClip(id, "Make a normal clip", [](Value& c) { c = without(c, "steps"); return true; }); if (clipId == id) { stepClip = false; loadNotes(); } fS->edited(); };
+    out.push_back(m);
+  }
+  // a loop recording (clip.ltLoop {a, L, o, n}, written by the recorder) becomes take lanes
+  Value lp = cv.get("ltLoop");
+  if (!c.midi && lp.isObj()) {
+    MenuItem m; m.label = "Cut the loop recording into takes";
+    m.run = [this, id, ti] {
+      song::Song* S = fS->song();
+      Value cv = S->clipValue(id), lp = cv.get("ltLoop");
+      pr::Takes T;
+      T.id = fm::edits::newId();
+      T.buf = std::string(cv.get("buf").str());
+      T.dur = num(cv.get("dur"));
+      T.name = std::string(cv.get("name").isStr() ? cv.get("name").str() : std::string_view(S->tracks[ti].name)) + " take";
+      if (!pr::takesFromLoop(T, T.dur * S->bpm / 60, num(lp.get("a")), num(lp.get("L")), num(lp.get("o")), (int)num(lp.get("n"), -1))) {
+        if (window()) window()->notify("This recording has fewer than two passes of the loop.", 1);
+        return;
+      }
+      S->editTrack(ti, "Cut into takes", [&](Value& t) {
+        std::vector<Value> cs = items(t.get("clips"));
+        cs.erase(std::remove_if(cs.begin(), cs.end(), [&](const Value& x) { return x.get("id").str() == id; }), cs.end());
+        Value pc = cv;
+        pc = with(without(pc, "ltLoop"), "ltTk", Value::str(T.id));
+        cs.push_back(pc);  // stands in until the comp is built
+        t = with(t, "clips", fm::makeArr(std::move(cs)));
+        return true;
+      });
+      applyTakes(S, ti, T, "Takes");
+      fS->edited();
+    };
+    out.push_back(m);
+  }
+}
+
+// =====================================================================================================================
+// settings
+std::string PianoRoll::settingsJson() const {
+  frame::Json j = frame::Json::object();
+  j.set("snap", snap);
+  j.set("drawLen", drawLen);
+  j.set("root", root);
+  j.set("scale", scale);
+  j.set("velLane", velLane);
+  j.set("noteSound", noteSound);
+  j.set("link", link);
+  j.set("inClip", inClip);
+  j.set("sliceSelect", sliceSelect);
+  j.set("octave", octave);
+  j.set("chordSet", chordSet);
+  j.set("capGap", capGap);
+  j.set("capQuant", capQuant);
+  j.set("capWherePlayed", capWherePlayed);
+  j.set("chordRow", fS->chordRowOn);
+  j.set("height", fCanvas ? (double)fCanvas->rowH : 12.0);
+  frame::Json qj = frame::Json::object();
+  qj.set("g", q.g);
+  qj.set("mod", std::string(1, q.mod));
+  qj.set("str", q.str);
+  qj.set("sw", q.sw);
+  qj.set("st", q.st);
+  qj.set("en", q.en);
+  qj.set("ln", q.ln);
+  qj.set("rg", q.rg);
+  qj.set("ob", q.ob);
+  qj.set("kf", q.kf);
+  qj.set("ch", q.ch);
+  qj.set("src", q.src);
+  qj.set("gv", q.gv);
+  qj.set("tk", q.tk);
+  j.set("q", qj);
+  return j.dump();
+}
+
+void PianoRoll::applySettings(const std::string& text) {
+  if (text.empty()) return;
+  bool ok = false;
+  frame::Json j = frame::Json::parse(text, &ok);
+  if (!ok || j.type != frame::Json::Obj) return;
+  auto b = [&](const char* k, bool d) { const frame::Json* v = j.find(k); return v && v->type == frame::Json::Bool ? v->b : d; };
+  snap = j.getNum("snap", snap);
+  drawLen = j.getNum("drawLen", drawLen);
+  root = std::clamp((int)j.getNum("root", root), 0, 11);
+  scale = std::clamp((int)j.getNum("scale", scale), 0, (int)pr::scales().size() - 1);
+  velLane = b("velLane", velLane);
+  noteSound = b("noteSound", noteSound);
+  link = b("link", link);
+  sliceSelect = b("sliceSelect", sliceSelect);
+  octave = std::clamp((int)j.getNum("octave", octave), 0, 9);
+  chordSet = std::clamp((int)j.getNum("chordSet", chordSet), 0, (int)pr::chordSets().size() - 1);
+  capGap = j.getNum("capGap", capGap);
+  capQuant = (int)j.getNum("capQuant", capQuant);
+  capWherePlayed = b("capWherePlayed", capWherePlayed);
+  fS->chordRowOn = b("chordRow", fS->chordRowOn);
+  if (fCanvas) fCanvas->rowH = std::clamp((float)j.getNum("height", fCanvas->rowH), 4.f, 40.f);
+  if (const frame::Json* qj = j.find("q"); qj && qj->type == frame::Json::Obj) {
+    auto qb = [&](const char* k, bool d) { const frame::Json* v = qj->find(k); return v && v->type == frame::Json::Bool ? v->b : d; };
+    q.g = (int)qj->getNum("g", q.g);
+    std::string m = qj->get("mod", std::string(1, q.mod));
+    if (!m.empty()) q.mod = m[0];
+    q.str = (int)qj->getNum("str", q.str);
+    q.sw = (int)qj->getNum("sw", q.sw);
+    q.st = qb("st", q.st);
+    q.en = qb("en", q.en);
+    q.ln = qb("ln", q.ln);
+    q.rg = (int)qj->getNum("rg", q.rg);
+    q.ob = (int)qj->getNum("ob", q.ob);
+    q.kf = (int)qj->getNum("kf", q.kf);
+    q.ch = qb("ch", q.ch);
+    q.src = std::clamp((int)qj->getNum("src", q.src), 0, 2);
+    q.gv = std::clamp((int)qj->getNum("gv", q.gv), 0, (int)pr::grooves().size() - 1);
+    q.tk = qj->get("tk", q.tk);
+  }
+  const bool clip = b("inClip", inClip);
+  if (clip != inClip) setHost(clip);
+  fS->updateChordRow();
+  refreshBar();
+}
+
+}  // namespace fn::ui

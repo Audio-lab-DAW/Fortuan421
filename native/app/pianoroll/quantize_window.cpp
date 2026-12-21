@@ -22,6 +22,35 @@ class QuantizeWindow : public Box {
     top->add<Label>("Quantize", 3, Label::Ink, 700);
     top->add<View>()->grow();
     top->add<Button>("×", [this] { closeMe(); })->tip = "Close (the preview is undone)";
+    // stage 10b: what the starts go to (the page's "Quantize to": Grid, Groove, Track)
+    View* to = add<View>();
+    to->row().gap(3).alignItems(1);
+    to->add<Label>("To", 1, Label::Lab)->width(64);
+    fSrc[0] = to->add<Button>("Grid", [this] { fR->q.src = 0; changed(); });
+    fSrc[1] = to->add<Button>("Groove", [this] {
+      std::vector<MenuItem> items;
+      for (size_t i = 0; i < pr::grooves().size(); ++i) {
+        MenuItem m; m.label = std::string(pr::grooves()[i].name) + "  · " + pr::grooves()[i].kind; m.check = true;
+        m.checked = fR->q.src == 1 && fR->q.gv == (int)i;
+        m.run = [this, i] { fR->q.src = 1; fR->q.gv = (int)i; changed(); };
+        items.push_back(m);
+      }
+      SkRect r = fSrc[1]->winRect();
+      openMenu(*window(), items, {r.left(), r.bottom() + 2});
+    });
+    fSrc[1]->tip = "Starts go to a groove of the pool (swing, MPC, feel), lined up with the song's bars";
+    fSrc[2] = to->add<Button>("Track", [this] {
+      std::vector<MenuItem> items;
+      for (auto& [id, name] : fR->hitTracks()) {
+        MenuItem m; m.label = name; m.check = true; m.checked = fR->q.src == 2 && fR->q.tk == id;
+        m.run = [this, id = id] { fR->q.src = 2; fR->q.tk = id; changed(); };
+        items.push_back(m);
+      }
+      if (items.empty()) { MenuItem m; m.label = "No other track with notes"; m.disabled = true; items.push_back(m); }
+      SkRect r = fSrc[2]->winRect();
+      openMenu(*window(), items, {r.left(), r.bottom() + 2});
+    });
+    fSrc[2]->tip = "Starts go to the hits of another track's notes (a start with no hit within half a grid step uses the grid)";
     // grid
     View* g = add<View>();
     g->row().gap(3).alignItems(1);
@@ -97,6 +126,9 @@ class QuantizeWindow : public Box {
     fR->quantize(true);
   }
   void refresh() {
+    for (int i = 0; i < 3; ++i) fSrc[i]->setOn(fR->q.src == i);
+    if (fR->q.src == 1 && fR->q.gv >= 0 && fR->q.gv < (int)pr::grooves().size()) fSrc[1]->setText(std::string("Groove: ") + pr::grooves()[fR->q.gv].name);
+    else fSrc[1]->setText("Groove");
     for (auto& [v, b] : fGrid) b->setOn(fR->q.g == v);
     for (auto& [k, b] : fMod) { b->setOn(fR->q.g && fR->q.mod == k); }
     for (auto& r : fSliders) {
@@ -110,7 +142,7 @@ class QuantizeWindow : public Box {
     size_t n = which.empty() ? fR->notes.size() : which.size();
     char t[300];
     std::snprintf(t, sizeof t, "Applies to %s%zu note%s · %d off the %s grid, furthest %.0f ms · played %.0f ms %s on average, scatter %.0f ms%s",
-                  which.empty() ? "all " : "", n, n == 1 ? "" : "s", st.off, pr::gridName(fR->q, fR->snapStep()).c_str(), st.furthestMs,
+                  which.empty() ? "all " : "", n, n == 1 ? "" : "s", st.off, (fR->q.src == 1 ? std::string("groove's") : fR->q.src == 2 ? std::string("track's") : pr::gridName(fR->q, fR->snapStep())).c_str(), st.furthestMs,
                   std::fabs(st.avgMs), st.avgMs > 0 ? "late" : "early", st.scatterMs, fR->quantizeStrums && fR->q.ch ? " · strums kept together" : "");
     fInfo->setText(n ? t : "No notes in this clip yet.");
     fPlayed->setEnabled(st.remembered > 0);
@@ -129,6 +161,7 @@ class QuantizeWindow : public Box {
   SliderRow *fStr = nullptr, *fSw = nullptr;
   Label* fInfo = nullptr;
   Button* fPlayed = nullptr;
+  Button* fSrc[3] = {};
 };
 }  // namespace
 

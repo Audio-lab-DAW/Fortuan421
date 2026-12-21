@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "bench/b1.h"
+#include "pianoroll/piano_roll.h"
 #include "include/core/SkCanvas.h"
 
 namespace fn {
@@ -36,6 +37,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (id == "performance.hud") fUi.invalidateAll();
   });
   fG.themeBtn->setText("Theme: " + fUi.theme().name);
+  // stage 10b: the piano roll's own settings (tools, snap, key, quantize, capture, where it opens) live in Prefs
+  fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
+  fArr->pianoRoll()->applySettings(fFrame->prefs.text("pianoroll.state"));
+  fArr->pianoRoll()->onSettings = [this](const std::string& s) {
+    if (fFrame->prefs.text("pianoroll.state") != s) fFrame->prefs.set("pianoroll.state", frame::Json(s));
+  };
   // stage 13: VST3 plug-ins through the engine; safe mode (after a crash) keeps every plug-in out
   fPlug = std::make_unique<plug::PluginHost>(fArr->engine(), startup ? host.settingsDir() : std::string());
   fPlug->setSafeMode(fFrame->safeMode());

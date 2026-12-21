@@ -1,7 +1,7 @@
 # Fortuan Native: piano roll (stage 10, task NUI10)
 
 Code: `native/app/pianoroll/` (one owner for MIDI editing), note writes in `native/app/song/notes.cpp`.
-Test: `fortuan_native_pianoroll_test --out DIR [--song FILE]` (ctest `pianoroll`, CI Linux/Windows/Mac).
+Test: `fortuan_native_pianoroll_test --out DIR [--song FILE]` (ctest `pianoroll`, CI Linux/Windows/Mac; stage 10b checks at the end).
 
 ## How it fits
 - `PianoRoll` is docked under the tracks of `ArrangeScreen` (the page's window host). It opens from a double-click on a
@@ -47,10 +47,34 @@ Test: `fortuan_native_pianoroll_test --out DIR [--song FILE]` (ctest `pianoroll`
 - Export MIDI (pianoroll/midi_file.*): type 1, 480 ticks a beat, tempo, one track per instrument track; notes menu
   "Export this clip / the song as a MIDI file" or Shift+Cmd+E, written beside the song. readMidi reads it back (test).
 
-## Not done yet (next stage 10 tasks)
-Editing inside the zoomed clip (PIC design A; Link covers the comparing part), drawing pressure curves, the
-Capture window's mini clip / history, the arrangement's own chord lane row and follow tracks (t.chf), Chord Match pads on the Push, Paint step/velocity options, a save dialog for Export MIDI, step sequencer clips, loop-record takes,
-Quantize groove/track sources, Prefs persistence of the piano roll settings.
+## Stage 10b (task NUI10b): the rest
+Code: `pianoroll/extras.{h,cpp}` (pure: step patterns, groove pool, follow notes, takes comping) and
+`pianoroll/piano_roll_more.cpp` (the piano roll and arrangement side). Song: `Song::editTrack / editClip / clipValue /
+trackValue / notesValue` (one undo step; keys the typed copy does not know travel in the value).
+- Quantize to (window row "To"): Grid, Groove (the page's 12 GROOVES, per 1/16 shift, lined up with the song's bars via
+  `q.base`) or Track (another track's note starts, `q.hits`; beyond half a grid step the grid wins). Velocity of grooves
+  is not applied (the page does that in Feel).
+- Pressure curves: Velocity tool, Alt-drag across a note draws `nex.pp` (33 samples, kept as the line's corners).
+- In clip (PIC design A): "In clip" / "Window" in the bar. The same PianoRoll becomes an absolute overlay on the clip
+  (keys just left of it, at least 560 wide, 300 high, bar wraps), time locked to the arrangement (`place()` on every
+  view change and after `fit()`), velocity lane off. The host is remembered.
+- Step sequencer clips (`c.steps`, the page's FT-F9 shape): track menu "Add step sequencer clip at the playhead", clip
+  menu "Make step sequencer clip" / "Make a normal clip". The open step clip shows `StepGrid` (16/32/64, 1/8-1/32,
+  click set/clear, drag = level, right-click accent / slide / chance / ratchet); pattern + notes are one undo step.
+- Chord lane row: `ArrChordRow` under the ruler (left spacer keeps headers level), shown when the song has chords or
+  track menu "Show the chord lane"; right-click = the chord menu (works with no clip open); a click plays the chord.
+- Follow tracks (`t.chf {m chords|bass|arp, r, o, cid, p}`): track menu "Follow the chord lane". Render-once: the clip
+  `cid` (clnG, clnH hash) is rewritten when the lane changes (`chordLaneChanged` -> `followAll`); a hand edit (hash
+  differs) pauses it (`p`) until Rebuild. Fit mode, strum and voice leading of the page are not ported.
+- Takes (`t.tk`, the page's LT H22): an audio clip with `ltLoop {a,L,o,n}` (the recorder writes it) -> clip menu "Cut the
+  loop recording into takes"; track menu "Takes > Use take N", "Keep the comp, drop the takes". Comp clips carry
+  ltTk/ltPass. Take lanes (`tk:` rows) are not drawn yet, so comping by dragging across a lane is not there.
+- Settings: `PianoRoll::settingsJson/applySettings` in Prefs `pianoroll.state` (snap, key, tools, quantize incl. source,
+  capture, host, chord row, row height); written on every bar refresh / quantize.
+
+## Not done yet
+Capture window mini clip / history (gaps thread), take lane rows with drag comping, Paint step/velocity options, a save
+dialog for Export MIDI, Chord Match pads on the Push, follow "fit" mode, groove velocity, MIDI loop-record takes.
 
 ## Numbers (Linux CPU raster, 1440x900@1x, headless)
 Full redraw with the piano roll open ~12-16 ms; playing frame median ~1.5 ms, 0.7 % of the window redrawn.

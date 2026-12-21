@@ -47,6 +47,7 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   height(340);
   setHidden(true);
   View* bar = add<Box>(Box::Chrome);
+  fBar = bar;
   bar->row().alignItems(1).padding(4, 8).gap(4);
   bar->height(36);
   fName = bar->add<Label>("Piano roll", 2, Label::Ink, 600);
@@ -96,8 +97,12 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   fKeysBtn->onRightClick = [this] { SkRect r = fKeysBtn->winRect(); keyMenu({r.left(), r.bottom() + 2}); };
   fKeysBtn->tip = "Keyboard piano: A W S E D F T G Y H U J K play notes, Z / X change the octave. Right-click: scale lock and chords";
   bar->add<View>()->grow();
+  fHostBtn = bar->add<Button>("In clip", [this] { setHost(!inClip); });
+  fHostBtn->tip = "Edit the notes inside the clip in the arrangement (lined up with the other clips), or in the window under the tracks";
   bar->add<Button>("×", [this] { close(); })->tip = "Close the piano roll (Esc)";
   fCanvas = add<PrCanvas>(this);
+  fSteps = add<StepGrid>(this);
+  fSteps->setHidden(true);
   refreshBar();
 }
 
@@ -116,6 +121,8 @@ void PianoRoll::refreshBar() {
   fLinkBtn->setOn(link);
   fCapBtn->setText(played.empty() ? "Capture" : "Capture (" + std::to_string(played.size()) + ")");
   fKeysBtn->setText(keysOn ? "Keys C" + std::to_string(octave) + (chordMatch ? " Chord Match" : chords ? " chords" : "") : "Keys");
+  if (fHostBtn) fHostBtn->setText(inClip ? "Window" : "In clip");
+  settingsChanged();
 }
 
 void PianoRoll::setTool(Tool t) {
@@ -139,6 +146,7 @@ bool PianoRoll::openClip(const std::string& id) {
   setHidden(false);
   relayout();
   if (!same) { fCanvas->fit(); fCanvas->needFit = true; }
+  if (inClip) place();
   fCanvas->invalidate();
   fCanvas->focus();
   return true;
@@ -169,6 +177,12 @@ void PianoRoll::loadNotes() {
   lane = S->chords();
   if (sel.size() != notes.size() || n0 != notes.size()) sel.assign(notes.size(), 0);
   fName->setText(c.name.empty() ? S->tracks[ti].name : c.name);
+  // stage 10b: a step sequencer clip shows its step grid instead of the notes
+  fm::Value sv = S->clipValue(clipId).get("steps");
+  stepClip = sv.isObj();
+  if (stepClip) steps = pr::stepsFrom(sv);
+  if (fSteps && fSteps->hidden() == stepClip) { fSteps->setHidden(!stepClip); fCanvas->setHidden(stepClip); relayout(); }
+  if (fSteps && stepClip) fSteps->sync();
   ++stats.loads;
   if (fCanvas) fCanvas->invalidate();
 }
@@ -220,6 +234,12 @@ void PianoRoll::commit(const char* label) {
 
 void PianoRoll::playheadTo(double b) {
   if (!isOpen()) return;
+  if (stepClip && fSteps) {
+    const double P = steps.n * steps.res, cb = b - clipStart + clipOff;
+    int st = cb < 0 || b > clipStart + clipLen ? -1 : (int)std::floor(std::fmod(cb, P) / steps.res);
+    if (st != fSteps->playStep) { fSteps->playStep = st; fSteps->invalidate(); }
+    return;
+  }
   fCanvas->playheadTo(b - clipStart + clipOff);
 }
 
@@ -227,6 +247,8 @@ void PianoRoll::playheadTo(double b) {
 void PianoRoll::quantize(bool previewOnly) {
   if (notes.empty()) { if (!previewOnly && window()) window()->notify("There are no notes to quantize.", 0); return; }
   std::vector<int> which = selected();
+  prepareQuantize();
+  settingsChanged();
   std::vector<pr::Note> r = pr::quantize(notes, which, q, snapStep(), &quantizeStrums);
   if (previewOnly) { ghost = r; fCanvas->invalidate(); return; }
   ghost.clear();
@@ -234,7 +256,7 @@ void PianoRoll::quantize(bool previewOnly) {
   commit("Quantize");
   if (window()) {
     std::string what = which.empty() ? "all " + std::to_string(notes.size()) + " notes" : std::to_string(which.size()) + " selected note" + (which.size() == 1 ? "" : "s");
-    window()->notify("Quantized " + what + " to " + pr::gridName(q, snapStep()) + (q.str < 100 ? " at " + std::to_string(q.str) + "%" : "") + ".", 1);
+    window()->notify("Quantized " + what + " to " + (q.src == 1 ? std::string("the ") + pr::grooves()[q.gv].name + " groove" : q.src == 2 ? std::string("another track's hits") : pr::gridName(q, snapStep())) + (q.str < 100 ? " at " + std::to_string(q.str) + "%" : "") + ".", 1);
   }
 }
 
@@ -328,6 +350,7 @@ void PianoRoll::muteSel() {
 }
 
 void PianoRoll::syncFromArrange() {
+  if (inClip && isOpen()) { place(); return; }
   if (!link || !isOpen()) return;
   const ArrView& v = fS->view();
   const double songOff = clipStart - clipOff;
@@ -650,7 +673,7 @@ int PianoRoll::chordsFromClip() {
   fCommitting = false;
   lane = S->chords();
   fS->edited(true);
-  fCanvas->invalidate();
+  chordLaneChanged();
   return (int)found.size();
 }
 
@@ -665,6 +688,7 @@ void PianoRoll::chordMenu(SkPoint at, double sb) {
   song::Song* S = fS->song();
   if (!S) return;
   std::vector<MenuItem> items;
+  lane = S->chords();
   const auto* here = pr::chordAt(lane, sb);
   const double bar = std::floor(sb / 4) * 4;
   auto write = [this, S](std::vector<song::Song::LaneChord> cs, const char* label) {
@@ -673,9 +697,10 @@ void PianoRoll::chordMenu(SkPoint at, double sb) {
     fCommitting = false;
     lane = S->chords();
     fS->edited(true);
-    fCanvas->invalidate();
+    chordLaneChanged();
   };
-  items.push_back({"Chords from this clip", [this] { chordsFromClip(); }});
+  MenuItem from; from.label = "Chords from this clip"; from.disabled = clipId.empty(); from.run = [this] { chordsFromClip(); };
+  items.push_back(from);
   MenuItem add; add.label = here ? "Change this chord" : "Add a chord in this bar";
   static const char* NN[] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
   for (int r = 0; r < 12; ++r) {
@@ -702,7 +727,7 @@ void PianoRoll::chordMenu(SkPoint at, double sb) {
   if (here) { double b0 = here->b; del.run = [this, write, b0] { auto cs = lane; cs.erase(std::remove_if(cs.begin(), cs.end(), [&](auto& k) { return std::fabs(k.b - b0) < 1e-9; }), cs.end()); write(cs, "Remove chord"); }; }
   items.push_back(del);
   items.push_back({"-"});
-  MenuItem fit; fit.label = "Fit the notes to the chord lane"; fit.disabled = lane.empty(); fit.run = [this] { fitToLane(); };
+  MenuItem fit; fit.label = "Fit the notes to the chord lane"; fit.disabled = lane.empty() || clipId.empty(); fit.run = [this] { fitToLane(); };
   items.push_back(fit);
   MenuItem clr; clr.label = "Clear the chord lane"; clr.danger = true; clr.disabled = lane.empty(); clr.run = [write] { write({}, "Clear the chord lane"); };
   items.push_back(clr);
@@ -842,6 +867,7 @@ void PrCanvas::fit() {
   rowH = std::clamp(gh / float(hi - lo + 7), 7.f, 18.f);
   float mid = (127 - (lo + hi) / 2.f) * rowH;
   y0 = std::clamp(mid - gh / 2, 0.f, std::max(0.f, 128 * rowH - gh));
+  if (fR->inClip) fR->place();  // in clip the time stays locked to the arrangement
 }
 
 void PrCanvas::playheadTo(double cb) {
@@ -1177,7 +1203,8 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
       if (hit < 0) return true;
       if (!S[hit]) R->selectIdx({hit}, false);
       fBase = N;
-      fG = (e.mods & kShift) ? G::Slide : G::Vel;
+      fG = (e.mods & kAlt) ? G::Press : (e.mods & kShift) ? G::Slide : G::Vel;
+      if (fG == G::Press) { fIdx = hit; fPress = R->pressureOf(hit); fPressT = -1; pointer({PointerEvent::Move, e.x, e.y, e.button, e.clicks, e.mods}, p); }
       return true;
     }
     if (hit >= 0) {
@@ -1228,7 +1255,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move) {
     if (fG == G::None) return false;
     const float dxp = p.x() - fP0.x(), dyp = p.y() - fP0.y();
-    if (!fMoved && std::fabs(dxp) < 3 && std::fabs(dyp) < 3 && fG != G::VelLane && fG != G::Paint && fG != G::Erase) return true;
+    if (!fMoved && std::fabs(dxp) < 3 && std::fabs(dyp) < 3 && fG != G::VelLane && fG != G::Paint && fG != G::Erase && fG != G::Press) return true;
     fMoved = true;
     const double db = (p.x() - fP0.x()) / ppb;
     switch (fG) {
@@ -1318,6 +1345,24 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         if (h >= 0) { pr::erase(N, {h}); S.assign(N.size(), 0); invalidate(); }
         break;
       }
+      case G::Press: {  // draw the note's pressure: left to right along the note, height = pressure
+        if (fIdx < 0 || fIdx >= (int)N.size()) break;
+        const pr::Note& n = N[fIdx];
+        SkRect r = noteRect(n);
+        float t = std::clamp(float((beatAt(p.x()) - n.s) / std::max(1e-6, n.l)), 0.f, 1.f);
+        float v = std::clamp(0.5f - (p.y() - r.centerY()) / 60.f, 0.f, 1.f);
+        if (fPressT < 0) { fPressT = t; fPressV = v; }
+        int a = (int)std::round(std::min(fPressT, t) * 32), z = (int)std::round(std::max(fPressT, t) * 32);
+        for (int i = a; i <= z; ++i) {
+          float f = z == a ? 1.f : float(i - a) / float(z - a);
+          fPress[i] = fPressT <= t ? fPressV + (v - fPressV) * f : v + (fPressV - v) * f;
+        }
+        fPressT = t; fPressV = v;
+        R->setPressure(fIdx, fPress);
+        fMoved = true;
+        invalidate();
+        break;
+      }
       case G::Slide: {
         N = fBase;
         R->setSlide(R->selected(), -dyp / rowH);
@@ -1387,6 +1432,9 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         break;
       case G::Slide:
         if (fMoved) R->commit("Note slide");
+        break;
+      case G::Press:
+        R->commit("Note pressure");
         break;
       case G::Vel:
       case G::VelLane:
