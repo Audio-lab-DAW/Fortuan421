@@ -4,7 +4,7 @@
 
 Modulators never overwrite your knob's position and never clutter your song with automation points: your knob stays wherever you set it (its **base value**), while a coloured modulation ring shows how far the modulator pushes the sound around it in real time.
 
-*(Looking for parallel effect chains with Macro knobs, or third-party plug-ins with built-in Modulators and Remote Controls? See [Rack](rack.md) and [VST3 plug-ins](vst3.md).)*
+*(Looking for per-device 8-knob shortcut pages, parallel effect chains with Macro knobs, or third-party plug-ins with built-in Modulators and Remote Controls? See [Remote Controls](remote-controls.md), [Rack](rack.md), and [VST3 plug-ins](vst3.md).)*
 
 (Source of every modulator type, range, default, slot rule, modulation ring, and 421Thalamus rule below: `MODT`, `MODSH`, `MODSY`, `modVal`, `modTick`, `modWire`, `vmInit`, and tasks `MLF`, `SLF`, `PRZ`, `LFS`, `VRC` stages 3–4, `MDB`, and `MRN` in `index.html`, plus `native/engine/core/mod_graph.h` and `native/engine/thalamus/parts/modgraph.inc`. The recipes are starting points to tune by ear.)
 

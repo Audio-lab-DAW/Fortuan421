@@ -4,7 +4,7 @@ Fortuan hosts your third-party **VST3 instruments and effects** right alongside 
 
 Because VST3 plug-ins are native code, they run **only in 421Thalamus** (the desktop app). If you open a project in the web browser preview — or when **421Thalamus** is turned off — VST3 instruments stay silent and VST3 effects pass your track's audio through unchanged while keeping all of your saved settings intact.
 
-*(Looking for built-in racks, modulators, MIDI tools, or voice control to pair with your VST3 synths? See [Rack](rack.md), [Modulators](modulators.md), [Arpeggiator](arpeggiator.md), [Chord](chord.md), [MIDI Toolkit](midi-toolkit.md), and [Sing](sing.md).)*
+*(Looking for built-in racks, modulators, Remote Controls, MIDI tools, or voice control to pair with your VST3 synths? See [Rack](rack.md), [Modulators](modulators.md), [Remote Controls](remote-controls.md), [Arpeggiator](arpeggiator.md), [Chord](chord.md), [MIDI Toolkit](midi-toolkit.md), and [Sing](sing.md).)*
 
 (Source of every scan folder, preset path, command, control rule, window feature, and current limit below: tasks `NB`, `VRC`, `VRC2`, `VPW`, `VSP`, `VSB`, and `ARA` in `index.html`, `desktop/main.js`, `native/host/vst3_format.cpp`, `native/engine/plug/vst3_nodes.cpp`, `native/engine/plug/plug_ui_mac.mm`, and `native/engine/plug/plug_ui_win.cpp`.)
 
