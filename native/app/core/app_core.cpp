@@ -47,12 +47,14 @@ class SongHistory : public frame::HistoryModel {
 };
 }  // namespace
 
-AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host.fontMgr()), fUi(host, fText), fStartup(startup) {
-  fG = ui::buildGallery(fUi, shapes);
+AppCore::AppCore(Host& host, int shapes, bool startup, bool testScreens) : fHost(host), fText(host.fontMgr()), fUi(host, fText), fStartup(startup) {
+  if (!startup || testScreens) fG = ui::buildGallery(fUi, shapes);  // test builds only, never in the app
   // the window's root holds the screens: the widget gallery and (stage 6) the arrangement, one shown at a time
   auto root = std::make_unique<ui::View>();
-  fGalleryRoot = root->addChild(std::move(fG.root));
-  fGalleryRoot->grow();
+  if (fG.root) {
+    fGalleryRoot = root->addChild(std::move(fG.root));
+    fGalleryRoot->grow();
+  }
   fArr = root->add<ui::ArrangeScreen>(song::makeEngine());
   fArr->setHidden(true);
   // stage 9: the devices dock under the arrangement: the selected track's instrument and effects, the browser drawer
@@ -84,7 +86,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
-  fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
+  if (fG.themeBtn) fG.themeBtn->onClick = [this] { ui::openThemeMenu(fUi, fG); };
   frame::FrameInfo fi;
   fi.version = FN_APP_VERSION;
   fi.product = FN_DAW_VERSION;  // task SPN: the version the splash, About and Settings card show
@@ -94,20 +96,20 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; }});
   // the gallery's own size slider and theme button write the setting, so they persist and stay in step with Settings
-  fG.size->onChange = [this](float v) { fFrame->prefs.set("look.zoom", frame::Json(0.75 + std::round(v * 15) * 0.05)); };
+  if (fG.size) fG.size->onChange = [this](float v) { fFrame->prefs.set("look.zoom", frame::Json(0.75 + std::round(v * 15) * 0.05)); };
   // task NPF: Settings > Performance "Meters and scopes" reaches the meters (it was not connected)
   auto meterRate = [this] {
     double r = fFrame->prefs.number("performance.meterRate");
     ui::MeterView::rate = r > 0 ? std::clamp(r, 10.0, 60.0) : 30.0;
   };
   fFrame->prefs.observe([this, meterRate](const std::string& id) {
-    if (id == "look.theme") fG.themeBtn->setText("Theme: " + fUi.theme().name);
-    if (id == "look.zoom") fG.size->setValue((fUi.zoom() - 0.75f) / 0.75f);
+    if (id == "look.theme" && fG.themeBtn) fG.themeBtn->setText("Theme: " + fUi.theme().name);
+    if (id == "look.zoom" && fG.size) fG.size->setValue((fUi.zoom() - 0.75f) / 0.75f);
     if (id == "performance.hud") fUi.invalidateAll();
     if (id == "performance.meterRate") meterRate();
   });
   meterRate();
-  fG.themeBtn->setText("Theme: " + fUi.theme().name);
+  if (fG.themeBtn) fG.themeBtn->setText("Theme: " + fUi.theme().name);
   // stage 10b: the piano roll's own settings (tools, snap, key, quantize, capture, where it opens) live in Prefs
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
   fArr->pianoRoll()->applySettings(fFrame->prefs.text("pianoroll.state"));
@@ -140,7 +142,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
-    fG.files->setText("Opened 1 file: " + p);
+    if (fG.files) fG.files->setText("Opened 1 file: " + p);
     if (openSong(p)) {
       fFrame->session.project = p;
       fFrame->session.addRecent(p);
@@ -334,7 +336,7 @@ void AppCore::showDevices(bool on) {
 void AppCore::showArrangement(bool on) {
   fArr->setHidden(!on);
   fDevices->setHidden(!on || !fDevicesOn);
-  fGalleryRoot->setHidden(on);
+  if (fGalleryRoot) fGalleryRoot->setHidden(on);
   fUi.invalidateAll();
 }
 
@@ -424,7 +426,6 @@ std::vector<Menu> AppCore::menus() {
         {"Select All", Command::SelectAll, Key::A}}},
       {"View",
        {{"Show Performance HUD", Command::ToggleHud, Key::H, true},
-        {"Pause Animation", Command::ToggleAnimation, Key::P},
         {""},
         {"Arrangement", Command::ShowArrangement, Key::Num3},
         {"Next Theme", Command::NextTheme, Key::T, true},
@@ -495,10 +496,11 @@ void AppCore::key(const KeyEvent& e) {
         command(it.cmd);
         return;
       }
-  // the toolkit test screens: not in the menus (Ilja 21 Dec), keys kept for the gallery/web checks
+  // the toolkit test screens: only in test builds (Ilja 21 Dec), keys kept for the gallery/web checks
   const bool sh = e.mods & kShift;
   if (e.key == Key::Num1 && !sh) { command(Command::ShowGallery); return; }
   if (e.key == Key::Num2 && !sh) { command(Command::ShowShapes); return; }
+  if (e.key == Key::P && !sh && fGalleryRoot) { command(Command::ToggleAnimation); return; }
   if (e.key == Key::Plus && sh) { command(Command::MoreShapes); return; }
   if (e.key == Key::Minus && sh) { command(Command::FewerShapes); return; }
   if (e.key == Key::Q) command(Command::Quit);
@@ -536,7 +538,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   if (!paths.empty()) fFrame->session.addRecent(paths[0]);
   std::string s = "Dropped " + std::to_string(paths.size()) + " file(s): ";
   for (size_t i = 0; i < paths.size() && i < 3; ++i) s += (i ? ", " : "") + paths[i];
-  fG.files->setText(s);
+  if (fG.files) fG.files->setText(s);
   fUi.notify(s, 1);
 }
 
@@ -565,11 +567,12 @@ void AppCore::command(Command c) {
     case Command::SelectAll: edit(Key::A); break;
     case Command::ToggleHud: fFrame->cmds.run("view.hud"); break;
     case Command::ToggleAnimation:
+      if (!fG.shapes) break;
       fG.shapes->playing = !fG.shapes->playing;
       fG.shapes->start();
       break;
-    case Command::ShowGallery: showArrangement(false); fG.tabs->select(0); break;
-    case Command::ShowShapes: showArrangement(false); fG.tabs->select(3); fG.shapes->start(); break;
+    case Command::ShowGallery: if (!fGalleryRoot) break; showArrangement(false); fG.tabs->select(0); break;
+    case Command::ShowShapes: if (!fGalleryRoot) break; showArrangement(false); fG.tabs->select(3); fG.shapes->start(); break;
     case Command::ShowArrangement: showArrangement(true); break;
     // arrangement edits (stage 7); a focused text field keeps its own undo / clipboard keys
     case Command::Undo: if (!editField(Key::Z, 0)) fArr->undo(); break;
@@ -589,8 +592,8 @@ void AppCore::command(Command c) {
     case Command::ZoomIn: fFrame->cmds.run("view.zoomIn"); break;
     case Command::ZoomOut: fFrame->cmds.run("view.zoomOut"); break;
     case Command::ZoomReset: fFrame->cmds.run("view.zoomReset"); break;
-    case Command::MoreShapes: fG.shapes->scene().setCount(std::min(shapeCount() + 1000, 50000)); fG.shapes->invalidate(); break;
-    case Command::FewerShapes: fG.shapes->scene().setCount(std::max(shapeCount() - 1000, 0)); fG.shapes->invalidate(); break;
+    case Command::MoreShapes: if (!fG.shapes) break; fG.shapes->scene().setCount(std::min(shapeCount() + 1000, 50000)); fG.shapes->invalidate(); break;
+    case Command::FewerShapes: if (!fG.shapes) break; fG.shapes->scene().setCount(std::max(shapeCount() - 1000, 0)); fG.shapes->invalidate(); break;
     case Command::FullScreen: fHost.toggleFullScreen(); break;
     case Command::Minimize: fHost.minimize(); break;
     case Command::Quit: fFrame->shutdown(); fHost.quit(); break;

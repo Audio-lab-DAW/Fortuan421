@@ -67,7 +67,7 @@ void AppFrame::begin() {
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
   cmds.install(fWin);
-  updater.setFeeds({"https://github.com/Audio-lab-DAW/Fortuan421/releases/download/fortuan-native-preview/fortuan-native-manifest.json"});
+  updater.setFeeds({"https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/fortuan-native-manifest.json"});
 }
 
 void AppFrame::applyLook() {

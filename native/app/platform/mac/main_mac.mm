@@ -641,7 +641,7 @@ int main(int argc, const char* argv[]) {
     #ifdef FN_ENGINE
     if (mw.selftestDir.empty()) fn::song::useThalamus(argv[0]);  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
     #endif
-    mw.core = std::make_unique<fn::AppCore>(mw);
+    mw.core = std::make_unique<fn::AppCore>(mw, 2000, true, !mw.selftestDir.empty());  // test screens only in the self-test
     if (!mw.selftestDir.empty()) mw.core->command(fn::Command::ShowShapes);  // the window check measures the shape test
     mw.settingsDir();  // make the folder
     if (!bench.empty()) mw.core->bench().start(bench, benchTrace, benchQuit);

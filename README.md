@@ -16,7 +16,7 @@ A digital audio workstation for Mac and Windows, written in C++: the UI is drawn
 ## Build
 See `docs/native-ui/app-skeleton.md`. In short: `tools/native-app/fetch_skia.sh <platform> <dir>`, then
 `cmake -S native/app -B build -DSKIA_DIR=<dir> && cmake --build build`. CI (`.github/workflows/native-ui.yml`)
-builds the Mac (universal) and Windows apps on every change and publishes a preview on the `fortuan-native-preview` tag.
+builds the Mac (universal) and Windows apps on every change and publishes it as the Latest release (tag `fortuan-<version>-build<run>`).
 
 ## From the old app
 The web and Electron versions are retired (21 Dec 2026). Fortuan Native brings over the projects the old app handed over
