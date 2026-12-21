@@ -538,7 +538,7 @@ void Song::setSongKey(const char* key, Value v) {
   Value R = fStore.root();
   commitRoot(v.isNull() ? fm::objWithout(R, fm::key(key)) : fm::objWith(R, fm::key(key), v), "Mixer");
 }
-void Song::setTrackValue(int t, const char* key, Value v) { if (t >= 0) mixSet("Mixer", t, key, v); }
+void Song::setMixValue(int t, const char* key, Value v) { if (t >= 0) mixSet("Mixer", t, key, v); }
 void Song::recallMix(const Value& byId, const Value& master, bool lv, bool pn, bool ms, bool sd, bool fx) {
   Value fRoot = fStore.root();
   Value tl = fRoot.get("tracks");

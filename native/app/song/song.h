@@ -231,7 +231,7 @@ class Song {
   void setVcas(fm::Value list);                                 // S.vca = [{id,n,db,mute}]
   void setTrackVca(int track, const std::string& vca);          // "" = none
   void setSongKey(const char* key, fm::Value v);                // any top-level key (S.snaps, S.hg...)
-  void setTrackValue(int track, const char* key, fm::Value v);  // any track key (snapshot recall)
+  void setMixValue(int track, const char* key, fm::Value v);  // any track key (snapshot recall)
   void recallMix(const fm::Value& tracksById, const fm::Value& master, bool lv, bool pn, bool ms, bool sd, bool fx);
 
   // ---- undo names: label() names the next Mixer step, amendNext() merges it into the newest
