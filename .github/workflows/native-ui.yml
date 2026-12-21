@@ -278,7 +278,12 @@ jobs:
           for d in /opt/homebrew/bin /usr/local/bin "$HOME/.cargo/bin"; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
           export PATH="$HOME/.cargo/bin:$PATH"
           # 421Thalamus is linked into the app (stage 6): its RustFFT wrapper is built for both slices
-          if command -v rustup > /dev/null 2>&1; then rustup target add x86_64-apple-darwin aarch64-apple-darwin; fi
+          if command -v rustup > /dev/null 2>&1; then
+            rustup target add x86_64-apple-darwin aarch64-apple-darwin
+            # Homebrew's own 'rust' formula (cargo without the Intel std) can sit before rustup's on the Mac mini: use the
+            # rustup toolchain's cargo and rustc, which have the targets added above
+            tc="$(dirname "$(rustup which cargo)")"; echo "$tc" >> "$GITHUB_PATH"; export PATH="$tc:$PATH"
+          fi
           { echo "arch: $(uname -m)"; sw_vers; xcodebuild -version | head -1; cmake --version | head -1; cargo --version || true; } | tee machine.txt
       - uses: actions/cache@v4
         if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
