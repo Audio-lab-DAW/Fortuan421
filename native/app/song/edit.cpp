@@ -1065,4 +1065,15 @@ std::string Song::addAudioClip(int track, const std::string& buf, double beat, c
   if (trackOut) *trackOut = ti;
   return id;
 }
+
+bool Song::squashSince(size_t steps, const std::string& label) {
+  const size_t n = fStore.undoSteps().size();
+  if (n <= steps + 1) return false;  // none or one step: nothing to join
+  Value after = fStore.root();
+  for (size_t i = steps; i < n; ++i) fStore.undo();
+  fAmend = false;
+  fLabel.clear();
+  commitRoot(after, label.c_str());
+  return true;
+}
 }  // namespace fn::song

@@ -33,6 +33,7 @@ class Registry {
  public:
   CommandDef& add(CommandDef c);  // an existing id is replaced (a stage re-registers its own)
   const CommandDef* find(const std::string& id) const;
+  bool remove(const std::string& id);  // task NGP5: a deleted macro
   bool run(const std::string& id);  // false = unknown or disabled
   const std::vector<CommandDef>& all() const { return fCmds; }
   // Ranked by fuzzy match on title, group and keywords; empty query = recently run first, then the rest by group.

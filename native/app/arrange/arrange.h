@@ -93,6 +93,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void toggleTrack(int track, const char* key);  // "mute" | "solo"
   // stage 8: the Mixer floats over the arrangement (X or the top bar's Mixer button)
   MixerPanel* mixer() const { return fMixer; }
+  View* userBar = nullptr;  // task NGP5: My toolbar (workshop/workshop.cpp fills it; hidden when empty)
   void toggleMixer();
   void soundChanged(bool reload);
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload

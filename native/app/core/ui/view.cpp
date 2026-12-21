@@ -608,6 +608,17 @@ void Window::cycleFocus(bool back) {
   focus(all[i]);
 }
 
+void Window::replaceShortcuts(const std::string& owner, std::vector<Shortcut> list) {
+  std::vector<Shortcut> out;
+  bool placed = false;
+  for (auto& s : fShortcuts) {
+    if (s.owner != owner) { out.push_back(std::move(s)); continue; }
+    if (!placed) { for (auto& n : list) out.push_back(n); placed = true; }
+  }
+  if (!placed) for (auto& n : list) out.push_back(n);
+  fShortcuts = std::move(out);
+}
+
 bool Window::key(const KeyEvent& e) {
   if (!e.down) {
     for (View* v = fFocus; v; v = v->fParent)

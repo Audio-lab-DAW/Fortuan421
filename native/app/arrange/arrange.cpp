@@ -32,6 +32,9 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fName->width(190);
   fName->lines(1);
   bar->add<View>()->width(6);
+  userBar = bar->add<View>();  // task NGP5: My toolbar (the Workshop's command buttons)
+  userBar->row().alignItems(1).gap(4);
+  userBar->setHidden(true);
   fPlayBtn = bar->add<Button>("▶ Play", [this] { togglePlay(); });
   fPlayBtn->tip = "Play / stop (Space)";
   bar->add<Button>("■", [this] { stop(); locate(0); })->tip = "Stop and go to the start (Home)";

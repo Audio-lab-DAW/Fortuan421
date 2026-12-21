@@ -271,7 +271,9 @@ class Song {
 
   // ---- undo names: label() names the next Mixer step, amendNext() merges it into the newest
   void label(const std::string& l) { fLabel = l; }
-  void amendNext() { fAmend = true; }  // the next change merges into the newest undo step (a slider drag)
+  void amendNext() { fAmend = true; }
+  // task NGP5 (macros): the undo steps made since there were `steps` become one step named `label`
+  bool squashSince(size_t steps, const std::string& label);  // the next change merges into the newest undo step (a slider drag)
   const fm::Store& history() const { return fStore; }
   double vcaGain(const Track& t) const;  // the track's VCA level (1 = none)
   struct Vca { std::string id, name; double db = 0; bool mute = false; };
