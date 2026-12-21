@@ -45,6 +45,7 @@ struct ArrHit {
 };
 
 class ArrangeScreen;
+class WarpBar;
 // the audio clip edit bar (stage 7b): shown while one audio clip is selected
 class ClipBar : public Box {
  public:
@@ -117,6 +118,7 @@ class ArrangeScreen : public View, public ClipsHost {
   enum class Tool { Pointer, Scissors, Warp, Pitch };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
   Tool tool = Tool::Pointer;
   void setTool(Tool t);
+  std::string warpClip;               // task WLP: the audio clip the warp tool last worked on (its warp view and round bar)
   std::set<std::string> sel;          // selected clip ids
   int selTrack = 0;                   // the track paste and new things go to
   void select(const std::vector<std::string>& ids, bool add);
@@ -227,6 +229,7 @@ class ArrangeScreen : public View, public ClipsHost {
   NumberField* tempoField() const { return fTempo; }
   Button* archiveButton() const { return fArchBtn; }
   ClipBar* clipBar() const { return fClipBar; }
+  WarpBar* warpBar() const { return fWarpBar; }
   Button* recButton() const { return fRecBtn; }
 
   // ---- stage 11: Clips view, loop dock, Live view, Latency
@@ -280,6 +283,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrOverview* fOverview = nullptr;
   ArrClock* fClock = nullptr;
   ClipBar* fClipBar = nullptr;
+  WarpBar* fWarpBar = nullptr;
   PianoRoll* fPiano = nullptr;
   Button *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
   Button *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
@@ -333,6 +337,7 @@ class ArrangeScreen : public View, public ClipsHost {
   friend class ArrHeaders;
   friend class ArrRuler;
   friend class ArrOverview;
+  friend class WarpBar;
 };
 
 // the clips area
@@ -354,6 +359,7 @@ class ArrTimeline : public View {
  private:
   sk_sp<SkPicture> picture(int track, int clip, const Theme& th);
   void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
+  void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
   void drawLane(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h, double b0, double b1);
   bool lanePointer(const PointerEvent& e, SkPoint p, const ArrHit& h);
   float laneY(double v, float top, float h) const { return top + 4 + float(1 - v) * (h - 8); }

@@ -8,6 +8,7 @@
 // Drawing follows docs/perf/cpu-rules.md: no timer; the canvas redraws on edits, only a thin playhead strip while playing.
 // A drag edits the working copy; the song gets one undo step on release (Song::setClipNotes).
 #pragma once
+#include <array>
 #include <set>
 #include <string>
 #include <vector>
@@ -20,6 +21,7 @@ namespace fn::ui {
 
 class ArrangeScreen;
 class PrCanvas;
+class PicPill;
 class StepGrid;
 
 class PianoRoll : public View {
@@ -130,7 +132,13 @@ class PianoRoll : public View {
   // editing inside the zoomed clip (the page's PIC design A): the same piano roll floats over the clip, keys just left of
   // it, its time locked to the arrangement so the notes line up with the other clips; Window / In clip switch hosts
   bool inClip = false;
+  bool fold = false;        // in clip: show only the rows that hold notes (the page's Fold button over the keys)
+  void setFold(bool on);
   void setHost(bool clip);
+  // in clip the overlay is transparent where it paints nothing (the round bar's sides, the Window pill's row)
+  bool hitSelf(SkPoint) const override { return !inClip; }
+  View* picBar() const { return fPicBar; }
+  Button* windowPill() const { return fWinPill; }
   void place();             // in clip: follow the clip's box (the arrangement scrolled, zoomed or the clip moved)
   SkRect clipBox() const;   // the open clip's box in the arrangement screen's space (empty when not visible)
   // step sequencer clips (c.steps): the open clip shows the step grid instead of the notes
@@ -168,6 +176,18 @@ class PianoRoll : public View {
   View* fQWin = nullptr;
   Button* fHostBtn = nullptr;
   View* fBar = nullptr;
+  // in clip (the page's PIC look): the round tool bar under the clip and the Window pill over its top right corner
+  void buildPicBar();
+  void refreshPicBar();
+  float picBarWidth() const;
+  View* fPicBar = nullptr;
+  Button* fWinPill = nullptr;
+  Button* fPicTool[8] = {};
+  Button *fPicSnap = nullptr, *fPicRoot = nullptr, *fPicScale = nullptr, *fPicLock = nullptr, *fPicChord = nullptr, *fPicVel = nullptr,
+         *fPicSnd = nullptr, *fPicLink = nullptr, *fPicGhost = nullptr, *fPicCap = nullptr, *fPicKeys = nullptr;
+  mutable float fPicBarW = 0;
+  std::vector<PicPill*> fPicPills;
+  int fPicSeps = 0;
   StepGrid* fSteps = nullptr;
   bool fCommitting = false;
   std::vector<pr::Note> fClip;   // clipboard
@@ -192,8 +212,15 @@ class PrCanvas : public View {
   float y0 = 0;                     // vertical scroll (points from pitch 127's top)
   float xOf(double b) const { return KEYW + float((b - x0) * ppb); }
   double beatAt(float x) const { return x0 + (x - KEYW) / ppb; }
-  float yOf(int p) const { return RUL + (127 - p) * rowH - y0; }
-  int pitchAt(float y) const { return std::clamp(127 - (int)std::floor((y - RUL + y0) / rowH), 0, 127); }
+  // Fold (in clip): only the pitches that hold notes get a row, highest first
+  bool folded() const { return fR->fold && fR->inClip && !fFoldP.empty(); }
+  int rows() const { return folded() ? (int)fFoldP.size() : 128; }
+  float yOf(int p) const { return RUL + (folded() ? (float)fFoldRow[std::clamp(p, 0, 127)] : float(127 - p)) * rowH - y0; }
+  int pitchAt(float y) const {
+    int i = (int)std::floor((y - RUL + y0) / rowH);
+    return folded() ? fFoldP[std::clamp(i, 0, (int)fFoldP.size() - 1)] : std::clamp(127 - i, 0, 127);
+  }
+  void foldCalc();                  // the folded rows from the notes (kept while a drag is on)
   float gridBottom() const { return bounds().height() - (fR->velLane ? velH : 0); }
   SkRect noteRect(const pr::Note& n) const;
   int noteAt(SkPoint p) const;      // topmost note under p, -1 = none
@@ -205,7 +232,11 @@ class PrCanvas : public View {
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);
   void drawVel(SkCanvas* c, const Ctx& x);
   void drawChords(SkCanvas* c, const Ctx& x);
+  void drawClipTop(SkCanvas* c, const Ctx& x);   // in clip: the clip's name strip and the bar ruler with chord names
+  void drawClipKeys(SkCanvas* c, const Ctx& x, float gb);
   std::vector<int> fChordHeld;
+  std::vector<int> fFoldP;
+  std::array<int, 128> fFoldRow{};
   PianoRoll* fR;
   enum class G { None, Press, Slide, Move, ResizeR, ResizeL, Box, Draw, Paint, Erase, Vel, VelLane, Pan, Key } fG = G::None;
   SkPoint fP0{0, 0};

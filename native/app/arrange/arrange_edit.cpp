@@ -10,6 +10,7 @@
 #include <functional>
 
 #include "arrange/arrange.h"
+#include "arrange/warp_bar.h"
 #include "arrange/draw_util.h"
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
@@ -50,6 +51,10 @@ std::string pct(double v) { char t[16]; std::snprintf(t, sizeof t, "%d%%", (int)
 void ArrangeScreen::setTool(Tool t) {
   tool = t;
   if (fToolBtn) fToolBtn->setOn(t == Tool::Scissors);
+  if (t != Tool::Warp) warpClip.clear();
+  if (fWarpBar) fWarpBar->sync();
+  if (fClipBar) fClipBar->sync();
+  if (fTimeline) fTimeline->invalidate();
   frameStateChanged();
 }
 
@@ -64,6 +69,7 @@ void ArrangeScreen::select(const std::vector<std::string>& ids, bool add) {
   }
   fTimeline->invalidate();
   if (fClipBar) fClipBar->sync();
+  if (fWarpBar) fWarpBar->sync();
 }
 
 double ArrangeScreen::snapStep() const {
@@ -105,6 +111,7 @@ void ArrangeScreen::edited(bool reload) {
   fLoopBtn->setOn(fSong->loopOn);
   fMixer->songChanged();
   if (fClipBar) fClipBar->sync();
+  if (fWarpBar) fWarpBar->sync();
 }
 
 void ArrangeScreen::liveEdited() {
@@ -527,16 +534,8 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       c->drawLine(fx, body.top(), r.right(), r.bottom(), fl);
     }
   }
-  // warp markers (audio clips with warp on): a small tab in the name strip and a thin line down
-  if (k.warpOn)
-    for (size_t i = 0; i < k.warp.size(); ++i) {
-      float wx = xOf(k.start + k.warp[i].b - k.off);
-      if (wx < r.left() - 1 || wx > r.right() + 1) continue;
-      bool hot = fHover.zone == ArrHit::WarpMarker && fHover.clipId == k.id && fHover.marker == (int)i;
-      c->drawRect(SkRect::MakeXYWH(wx - 0.5f, top.bottom(), 1, r.bottom() - top.bottom()), fillP(withAlpha(0xffffd166, hot ? 0.95f : 0.55f)));
-      SkPath tab = tri({wx - 4, top.top()}, {wx + 4, top.top()}, {wx, top.bottom()});
-      c->drawPath(tab, fillP(hot ? 0xffffe08a : 0xffffd166));
-    }
+  // warp markers (audio clips with warp on); the clip under the warp tool shows the web's warp view (warp_bar_draw.cpp)
+  if (!k.midi) drawWarp(c, x, k, r, top);
   if (!k.midi && fS->clipDecor) fS->clipDecor(c, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
   c->restore();
   // later repeats: a small notch on the seam
@@ -780,6 +779,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     // task NGP7: the warp tool: a press on an audio clip turns its warp on (markers on its hits) and drags the nearest marker
     if (fS->tool == ArrangeScreen::Tool::Warp && !c.midi && !c.buf.empty()) {
       const std::string cid = c.id;
+      if (fS->warpClip != cid) { fS->warpClip = cid; if (fS->warpBar()) fS->warpBar()->sync(); }  // task WLP: its warp view
       if (!c.warpOn && S->setWarp(cid, true, nullptr, false)) fS->edited();
       int ti, ci;
       if (!S->findClip(cid, ti, ci) || S->tracks[ti].clips[ci].warp.empty()) { fG = G::None; return true; }

@@ -103,6 +103,7 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   fCanvas = add<PrCanvas>(this);
   fSteps = add<StepGrid>(this);
   fSteps->setHidden(true);
+  buildPicBar();
   refreshBar();
 }
 
@@ -122,6 +123,7 @@ void PianoRoll::refreshBar() {
   fCapBtn->setText(played.empty() ? "Capture" : "Capture (" + std::to_string(played.size()) + ")");
   fKeysBtn->setText(keysOn ? "Keys C" + std::to_string(octave) + (chordMatch ? " Chord Match" : chords ? " chords" : "") : "Keys");
   if (fHostBtn) fHostBtn->setText(inClip ? "Window" : "In clip");
+  refreshPicBar();
   settingsChanged();
 }
 
@@ -864,9 +866,16 @@ void PrCanvas::fit() {
           if (gc.midi && gc.start < fR->clipStart + fR->clipLen && gc.start + gc.len > fR->clipStart) { lo = std::min(lo, gc.lo); hi = std::max(hi, gc.hi); }
   if (lo > hi) { lo = 55; hi = 72; }
   float gh = std::max(60.f, gridBottom() - RUL);
+  foldCalc();
+  if (folded()) {  // Fold: every row that holds notes, as tall as fits
+    rowH = std::clamp(gh / float(rows()), 7.f, 18.f);
+    y0 = 0;
+    if (fR->inClip) fR->place();
+    return;
+  }
   rowH = std::clamp(gh / float(hi - lo + 7), 7.f, 18.f);
   float mid = (127 - (lo + hi) / 2.f) * rowH;
-  y0 = std::clamp(mid - gh / 2, 0.f, std::max(0.f, 128 * rowH - gh));
+  y0 = std::clamp(mid - gh / 2, 0.f, std::max(0.f, rows() * rowH - gh));
   if (fR->inClip) fR->place();  // in clip the time stays locked to the arrangement
 }
 
@@ -882,11 +891,13 @@ void PrCanvas::playheadTo(double cb) {
 void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   ++paints;
   if (needFit && bounds().width() > 100 && bounds().height() > 80) { needFit = false; fit(); }
+  if (fG == G::None) foldCalc();
   c->clipRect(bounds());
   const Theme& th = x.th;
   const SkRect b = bounds();
   const float gb = gridBottom(), W = b.width();
-  c->drawRect(b, fillP(mix(th.bg, 0xff000000, 0.85f)));
+  const bool pic = fR->inClip;  // in clip: the web app's PIC look (in_clip.cpp)
+  c->drawRect(b, fillP(pic ? 0xff12141a : mix(th.bg, 0xff000000, 0.85f)));
   const unsigned mask = fR->scale > 0 ? pr::scales()[fR->scale].mask : 0xFFF;
   // rows
   c->save();
@@ -894,7 +905,8 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   int pTop = pitchAt(RUL), pBot = pitchAt(gb - 1);
   for (int p = pBot; p <= pTop; ++p) {
     float y = yOf(p);
-    SkColor rc = isBlack(p) ? mix(th.bg, 0xff000000, 0.6f) : th.bg;
+    if (y + rowH < RUL || y > gb) continue;
+    SkColor rc = pic ? (isBlack(p) ? 0xff13151c : 0xff181b23) : isBlack(p) ? mix(th.bg, 0xff000000, 0.6f) : th.bg;
     if (mask != 0xFFF && !pr::inScale(p, fR->root, mask)) rc = mix(rc, 0xff000000, 0.55f);
     c->drawRect(SkRect::MakeLTRB(KEYW, y, W, y + rowH), fillP(rc));
     if (p % 12 == 0) c->drawLine(KEYW, y + rowH - 0.5f, W, y + rowH - 0.5f, lineP(withAlpha(th.line, 0.9f)));
@@ -909,6 +921,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   while (minor * ppb < 6) minor *= 2;
   const double songOff = fR->clipStart - fR->clipOff;  // song beat = clip beat + songOff
   SkPaint pm = lineP(withAlpha(th.line, 0.35f)), pb = lineP(withAlpha(th.line, 0.8f)), pB = lineP(mix(th.line, th.ink, 0.75f));
+  if (pic) { pm = lineP(0x0dffffff); pb = lineP(0x17ffffff); pB = lineP(0x33ffffff); }
   for (double g = std::floor(b0 / minor) * minor; g <= b1; g += minor) {
     float gx = std::floor(xOf(g)) + 0.5f;
     double sb = g + songOff;
@@ -948,6 +961,14 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     SkColor base = n.m ? 0xff6b6e78 : fR->color;
     SkColor fill = mix(base, 0xff101014, float(0.45 + 0.55 * n.v));
     if (s) fill = mix(fill, 0xffffffff, 0.72f);
+    if (pic) {  // the page's notes in the clip: bright, slightly rounded, no velocity bar
+      // mix(a, b, t): t = share of a
+      SkColor pf = n.m ? withAlpha(mix(base, 0xff101014, 0.5f), 0.4f) : s ? mix(0xffffffff, base, 0.6f) : mix(base, 0xff101014, float(0.7 + 0.3 * n.v));
+      c->drawRoundRect(r, 1.5f, 1.5f, fillP(pf));
+      if (s) c->drawRoundRect(r.makeInset(0.5f, 0.5f), 1.5f, 1.5f, [] { SkPaint q = lineP(0xffffffff, 1.2f); q.setAntiAlias(true); return q; }());
+      if (mask != 0xFFF && !pr::inScale(n.p, fR->root, mask)) c->drawCircle(r.left() + 3.5f, r.centerY(), 2.2f, fillP(th.rec));
+      continue;
+    }
     c->drawRect(r, fillP(n.m ? withAlpha(fill, 0.35f) : fill));
     // velocity as a bar along the top
     c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width() * float(n.v), 1.5f), fillP(withAlpha(0xffffffff, 0.55f)));
@@ -1002,6 +1023,12 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     }
   }
   c->restore();
+  if (pic) {
+    drawClipTop(c, x);
+    if (fR->velLane) drawVel(c, x);
+    drawClipKeys(c, x, gb);  // after the lane: the Velocity toggle sits over its label
+    return;
+  }
   // ruler
   c->drawRect(SkRect::MakeLTRB(KEYW, 0, W, RUL0), fillP(th.panel));
   {
@@ -1095,6 +1122,11 @@ void PrCanvas::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.85f)));
   }
   if (fPlayX >= KEYW) c->drawRect(SkRect::MakeXYWH(std::round(fPlayX) - 0.75f, 0, 1.5f, bounds().height()), fillP(x.th.ink));
+  if (fR->inClip) {  // the frame in the clip's colour (the page's #pr.pic::before), from the clip's start
+    SkPaint fp = lineP(fR->color, 1.5f);
+    fp.setAntiAlias(true);
+    c->drawRoundRect(SkRect::MakeLTRB(KEYW + 0.75f, 0.75f, bounds().width() - 0.75f, bounds().height() - 0.75f), 6, 6, fp);
+  }
 }
 
 bool PrCanvas::scroll(const ScrollEvent& e, SkPoint p) {
@@ -1114,7 +1146,7 @@ bool PrCanvas::scroll(const ScrollEvent& e, SkPoint p) {
     float dx = e.dx, dy = e.dy;
     if (e.mods & kShift && dx == 0) { dx = dy; dy = 0; }
     x0 -= dx / ppb;
-    y0 = std::clamp(y0 - dy, 0.f, std::max(0.f, 128 * rowH - (gridBottom() - RUL)));
+    y0 = std::clamp(y0 - dy, 0.f, std::max(0.f, rows() * rowH - (gridBottom() - RUL)));
   }
   invalidate();
   fR->pushToArrange();
@@ -1138,6 +1170,12 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
     fSel0 = S;
     fIdx = -1;
     fG = G::None;
+    // in clip: Fold over the keys, Velocity under them
+    if (R->inClip && p.x() < KEYW && e.button == 0) {
+      const float gb = gridBottom(), vy = R->velLane ? gb : gb - 16;
+      if (p.y() < RUL) { R->setFold(!R->fold); return true; }
+      if (p.y() >= vy && p.y() < vy + 16) { R->velLane = !R->velLane; R->refreshBar(); needFit = R->fold; invalidate(); return true; }
+    }
     // keys: play the note (Shift = select every note of that pitch)
     if (p.x() < KEYW && p.y() > RUL && p.y() < gridBottom()) {
       int k = pitchAt(p.y());
@@ -1261,7 +1299,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
     switch (fG) {
       case G::Pan:
         x0 -= (p.x() - fP0.x()) / ppb;
-        y0 = std::clamp(y0 - (p.y() - fP0.y()), 0.f, std::max(0.f, 128 * rowH - (gridBottom() - RUL)));
+        y0 = std::clamp(y0 - (p.y() - fP0.y()), 0.f, std::max(0.f, rows() * rowH - (gridBottom() - RUL)));
         fP0 = p;
         invalidate();
         fR->pushToArrange();
