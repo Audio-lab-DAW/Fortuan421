@@ -1,0 +1,211 @@
+# stage	area	behaviour	source (project memory note, /channel_private/ in the project)
+# Hand-written from the project memory notes for task NUI stage 0. parity_build.py turns each line into a parity line.
+1	Engine	Songs play in 421Thalamus, never in the UI thread; a busy screen cannot make the music stutter	seamless-reload.md
+1	Engine	Adding a track or reloading while playing never skips: tracks are handed over on reload	seamless-reload.md
+1	Engine	Stop rings out the tail; pressing Stop again hushes it at once	volume-skip-stop-hush.md
+1	Engine	A Mac volume change does not skip the audio	volume-skip-stop-hush.md
+1	Engine	After Stop the engine does not overload while standing (Intel Mac)	standing-render-ovs.md
+1	Engine	LFO / Random / Steps modulators run inside the engine, smooth	engine-lfos.md
+1	Engine	Automation shapes (hold, S-curve, stairs, sine, pulse) are baked to plain points for the engine (tlBake)	automation-touch-latch-trim.md
+1	Engine	Value engine: one parameter registry, gestures, value vs edit split, pv/ph/pgraph/px messages, ParamTable and ModGraph	value-engine-ve1.md
+1	Engine	Engine jobs (ajob): peaks, bands, later map maths, warp renders, Pitch Editor, spectrum run on 2 low-priority threads	cpp-move-candidates.md
+1	Engine	Proxima notes end with the key (Pulse + One-shot rule)	proxima-key-release-pxh.md
+1	Engine	Heavy songs do not overload after a reload while playing; map renders pause while playing	heavy-overloads-hvo.md
+1	Engine	Record what the computer plays into a track (Mac and Windows)	computer-audio-sar.md
+2	Song model	Clip repeats: c.rg group id, c.rgL repeat length, c.rgO content offset; a chain on one track is one clip for select/move/delete	clip-repeats.md
+2	Song model	Clip envelopes are layers c.envL[k] = [{id,z,pts,s,e}]; the top layer wins; nothing is deleted by covering, shrink, split or trim	envelope-layers.md
+2	Song model	Automation segment shapes on a dot (h, sc, st, sn, pu) with steepness/count	automation-touch-latch-trim.md
+2	Song model	Non-destructive lane trim records (S.pautoTrim, clip.envTrim)	automation-touch-latch-trim.md
+2	Song model	Archived tracks and archived automation live in S.arch	track-archive.md
+2	Song model	Chord lane S.chords; tracks can follow it (t.chf)	chord-lane-cln.md
+2	Song model	Live pages S.live (song list kept apart, each page its own length)	live-bars.md
+2	Song model	Linked copies share content until Make unique; linked warp groups share markers until Unlink	linked-warp.md
+2	Song model	Warp per clip: markers, mode (Beats, Complex, Re-Pitch, Smooth, Tones), quantize as a clip setting with Amount, hit-marker sensitivity	warp-audit.md
+2	Song model	Clip devices on audio clips (c.cd), Pitch Editor data c.cd.pe	clip-devices.md
+2	Song model	Undo history saved in the file (number of steps from Settings) and Time Machine versions	undo-history-notifications-tm.md
+2	Song model	Quit never asks to save: open tabs are kept and restored at start	restore-session-rsv.md
+2	Song model	One undo for multi-delete of tracks/clips	multi-delete-msd.md
+3	Platform	Mac full screen in its own Space (native behaviour)	mac-fullscreen-same-desktop-sfs3.md
+3	Platform	Windows main window has no title bar: window buttons over the top row, Alt opens the menu	windows-windowless.md
+3	Platform	The window clamps to the screen so nothing (Settings button) is cut off on a MacBook	window-fit-wfs.md
+3	Platform	No rest/CPU-saving mode while the window is in front; only behind or minimised (and the controller keeps working behind)	front-awake.md
+3	Platform	Behind/minimised rules: no stutter, keep-awake for the engine, Push stays live in the background	background-rules-bgr.md
+3	Platform	App icon and document icon (icns) sharp at every size	icon-noise-icg.md
+3	Platform	Interface size (zoom) changes live; old Mac keeps 60 fps	interface-size-live-resize.md
+3	Platform	A crash of the drawing process is caught and the window recovers (crash guard)	crash-guard-crg.md
+4	UI core	Menus: submenus open on hover beside the row, in every menu	menu-hover-submenus.md
+4	UI core	Right-click tools: only Menu or Marquee select; editors step aside	right-click-tools-rct.md
+4	UI core	Notifications pick Mini / Row / Stack layout by content; filtering (Off / Important only / All)	notification-layouts.md
+4	UI core	Floating window chrome: grab tab, close X, pin, per-window fit	window-chrome-wce.md
+4	UI core	Text is "Fortuan" in the UI (not "Fortuan 4:2:1"); engine name 421Thalamus	short-name-fortuan.md
+4	UI core	Keyboard keys keep working with the browser drawer open (QWERTY piano)	keyboard-browser-keys-kqp.md
+5	Materials	Light engine: lamps, bevel bands, row holders, pinch; matte and glass surfaces; relight = a number change	light-engine-2.md
+5	Materials	Rounded button groups touching each other show no square texture or seams (weld)	button-texture-weld.md
+5	Materials	Only rows near the view are lit (track headers)	light-rows-lrv.md
+5	Materials	Glass/frost copies what is under it (Glass / Light / Solid levels)	glass-engine.md
+5	Materials	Mixer and device texture: Ilja's final grain (bigger/darker), lit textured channels, effects screen, level wells	mixer-texture-txr.md
+5	Materials	Dials: sunk-in screens, value glow, per-dial screen width, number/tick position, lit dial screens only where chosen	dial-designs.md
+5	Materials	Dial drag tooltip and size/label rules on device dials	dial-turn-feedback.md
+5	Materials	Device frame: corner radii, top colour line, header tint; hide/show motion; title strips	device-frame-corners.md
+5	Materials	Stereoscopes (track headers, Mixer pans, Master copies the bottom-left scope) from one engine	pan-stereoscope.md
+5	Materials	Level meters (Mixer bars, header bars) in one GPU pass	gpu-meter-canvas-gmc.md
+5	Materials	Performance box: small sunk-in CPU screen with a light-engine lamp	performance-box.md
+5	Materials	Clipping shows as a red Mixer flash (light-engine lamp) and a Where it clipped entry	clip-flash.md
+5	Materials	Light themes recolour every screen including canvas drawings (Chart paper, Blueprint, Patent)	settings-rebuild.md
+5	Materials	Lightest look / Extra light / Normal look cuts: what each performance level turns off	extra-light-xlt.md
+6	Arrangement view	Clip waves = 30 ms RMS body + faint true peaks; quiet stems stay readable	loudness-waveforms.md
+6	Arrangement view	Playhead clock: smooth, no jitter, at every display frame	playhead-clock-pjs.md
+6	Arrangement view	Map / Map wave: drag the playhead, double-click, Settings look; no flicker	map-playhead.md
+6	Arrangement view	Map automation strip drawn from lane data, hides when thin; green glow when Hide map is on	automation-strip-map.md
+6	Arrangement view	Song overview opens/closes at fixed zoom thresholds (no flicker)	overview-threshold-ovz.md
+6	Arrangement view	Global Snap drop-down next to Time Machine: one snap for all arrangement editing	global-snap.md
+6	Arrangement view	Sections strip with its toggle button	sections-button.md
+6	Arrangement view	Track/lane height drag keeps the row centred; tall rows get bigger header sizes	track-resize-centre.md
+6	Arrangement view	Headers of rows made taller by Warp keep their height	warp-header-align.md
+6	Arrangement view	Track header pan stereoscope with number on hold	pan-stereoscope.md
+6	Arrangement view	Transport bar fits small screens in steps (trFit)	transport-fit.md
+6	Arrangement view	Ruler rows share one font; loop drag read-out is text only	ruler-fonts-loop-readout.md
+6	Arrangement view	Loop start/end lines vs black bars as Ilja wants them	loop-lines-bars-llb.md
+6	Arrangement view	Track groups ("maps") fold, group frame look	track-groups.md
+6	Arrangement view	Off-screen rows and things under the Mixer are not drawn (culling)	perf-culling.md
+6	Arrangement view	Logic look and Ilja's picked Logic features	logic-arrangement.md
+7	Clips	Logic-style clip edges: top half of a side edge = repeat (small rounded tab with loop arrow, mostly outside), bottom half = resize (hairline); ×n counter while pulling	clip-handles-selection.md
+7	Clips	Selection = light name strip, dark text, body slightly brighter, no frame	clip-handles-selection.md
+7	Clips	Fade dot on hover; fades on both clip ends	clip-handles-selection.md
+7	Clips	Corner-notch repeats are one clip: click selects the chain, block move stops at song start, Delete deletes all, duplicate copies the chain	clip-repeats.md
+7	Clips	Repeat menu: Make this repeat a single clip; Make all repeats separate clips	clip-repeats.md
+7	Clips	Repeat tab look and fade	repeat-tab-look.md
+7	Clips	Scissors: FL-style hold-and-drag cut line; slide to glue	scissors-cut-line-glue-tcl.md
+7	Clips	Right-drag marquee vs Ctrl range mode can switch mid-drag	arrangement-right-drag-ctrl.md
+7	Clips	Delete several selected tracks/clips at once	multi-delete-msd.md
+7	Clips	Archive tracks instead of deleting; Archive button in the clip dock	track-archive.md
+7	Clips	Track right-click menu: Mute/Solo toggles, inline rename, Customise only on tracks	track-menu.md
+7	Clips	Live drag of tracks into and out of groups	track-groups.md
+7	Clips	Ruler loop drawing: drag threshold, minimum length = snap, right-click cycles off/remove	loop-draw-lpd.md
+7	Clips	Audio clip right-click edit commands: strip silence, split at hits, crop, consolidate, bounce in place	clip-edit-commands.md
+7	Clips	Double-click an audio clip = in-clip zoom with an edit bar	audio-clip-edit-aed.md
+7	Clips	Very long clips fold in the clip dock (8 bars) / loop dock (16 bars)	dock-long-clips.md
+7	Automation	Pencil and Automation editor on every parameter lane; dot simplifier with bends	automation-simplify.md
+7	Automation	Record modes Write / Touch / Latch with glide; T/L badge; right-click the automation button	automation-touch-latch-trim.md
+7	Automation	Right-click between two dots = shape menu (hold, S-curve, stairs, sine, pulse; More/Fewer) with hover preview	automation-touch-latch-trim.md
+7	Automation	Trim handle left of each automation's first dot: drag = offset, Shift = stretch; shows on hover	automation-touch-latch-trim.md
+7	Automation	Clip envelopes move like clips (grab the bar on top), Alt copies, drop on any clip/track, keep their own kind	automation-touch-latch-trim.md
+7	Automation	Envelope selection, multi-select, right-drag box, Delete, window tabs at the top corners for edge resize	automation-touch-latch-trim.md
+7	Automation	Moving an automated knob turns its automation off; lane on/off button	automation-override.md
+7	Automation	＋ add-lane list on a track's lanes (ranked, search); automation button right-click settings	automation-plus.md
+7	Automation	Lane ✕ removes or archives the automation (pop-up)	automation-lane-remove.md
+7	Automation	Live value line at the playhead on every automation lane, follows scrubbing	live-value-line.md
+7	Automation	Automation editor range switch reverts outside the range; per-clip stash + back button	automation-editor-range-stash.md
+7	Automation	Automation editor window keeps its height on redraw	automation-editor-height-growth.md
+7	Automation	Clip envelope right-click menu: Bypass, Duplicate, Delete, editor, Simplify, Reverse, Flip, Reset	envelope-menu.md
+7	Automation	Envelope multi-select (box from outside / Shift-click) and Merge into one envelope	envelope-multi-select-merge.md
+7	Automation	Add envelope on parameter lanes = clip envelope e:<id>	envelopes-on-param-lanes.md
+7	Automation	Clip envelopes on any knob or send, with loop	modulators-tab.md
+7	Warp	Warp view: fits the clip to the width, makes the track taller once, keeps zoom (picture zoom), bar always visible, Clear all	warp-no-zoom-wzn.md
+7	Warp	One merge rule for markers (minimum distance), Quantize = one hit per grid line, right-click clears a line	warp-audit.md
+7	Warp	Find Hit Markers button + Sensitivity slider; markers appear while hits are still found	warp-audit.md
+7	Warp	Mode drop-down (Smooth, Beats, Complex with Quality, Re-Pitch, Tones), A/B original vs warped	warp-audit.md
+7	Warp	Newest-wins and partial re-renders; "warping…" only while rendering	warp-label-renders-wla.md
+7	Warp	Repeats and linked copies are one warp unit	warp-repeats-audit.md
+7	Warp	Stacked multi-clip warp view	warp-stack-wgm.md
+7	Warp	Quiet warp look until you reach it	warp-view-simplify.md
+7	Warp	Clips warped together share markers until Unlink	linked-warp.md
+7	Pitch	Pitch editing right on the clip in the arrangement (dark piano roll look)	pitch-tool-on-clip.md
+7	Pitch	Pitch Editor clip device (PSOLA render)	pitch-editor.md
+8	Mixer	Strip widths and the strip edge grip; window auto-width	mixer-channel-width-mcw.md
+8	Mixer	Master stays pinned in view	mixer-pin-drag-mpf.md
+8	Mixer	Strip icons, group folder tab and bridge	mixer-top-designs.md
+8	Mixer	Add-effect tile grid (pins, VST3, built-in) with a solid menu floor	mixer-add-effect-grid.md
+8	Mixer	Mixer slot short names from one table; Sample Delay device replaced the nudge row	mixer-short-names-sample-delay.md
+8	Mixer	Mixer settings pop-up (#mxsPop)	mixer-settings-popup.md
+8	Mixer	Output menu size, no value box, sends off on open, cable tab	mixer-layout-mxz.md
+8	Mixer	Mixer button screen with level bars and level-driven light	mixer-button-screen.md
+8	Mixer	Master picture grows by packing rows under the fader; picture sizes and stereo rows fit	master-picture-big-mbg.md
+8	Mixer	Level meters view: wells scroll with the strips	mixer-wells-scroll-mlw.md
+8	Mixer	Mixer window stacks above the browser drawer / Cards	mixer-over-browser.md
+8	Mixer	Mixer tab: DAC volume stub hidden, tab narrower than Master	mixer-tab-volume-hidden.md
+8	Mixer	Fewer visible strips update while playing (sleep rules)	mixer-sleep-mxf.md
+8	Mixer	Mixer opens fast (Ilja's 7 speed-ups)	mixer-open-mxo.md
+8	Mixer	Clipping map window (Where it clipped)	clipping-map.md
+9	Devices	Device panel standard: picture left, parameters right, tabs on top for complex devices, presets always visible top-left of the parameter side	MEMORY.md (Ilja 9 Dec)
+9	Devices	Split devices with tabs (Proxima Centauri), physical devices layout + Preview	split-devices.md
+9	Devices	Instrument pictures are touchable (hover, drag, numbers)	instrument-touch.md
+9	Devices	Device pictures never grow (size stable at DPR 1.25 / 1.5); aspect ratio pinned	device-size-stability.md
+9	Devices	Dials get boxes / lit screens per Ilja's rules	dial-boxes-dbx.md
+9	Devices	Modulators tab with tabs, Random, Amount/Restart; modulation range drawn and dragged on controls	modulation-range-mrn.md
+9	Devices	Preset wheel (#dsmenu)	preset-wheel-pwb.md
+9	Devices	Pro EQ compact menu panel (band tiles + analyser switches)	pro-eq-menu.md
+9	Devices	Glue and drum bus devices	glue-drum-bus.md
+9	Devices	Track controls window (presets, Normal/Compact, Per track, tray)	track-controls-editor.md
+9	Instruments	Proxima Centauri: 3D cockpit picture, sunk-in dials	proxima-picture-dials.md
+9	Instruments	Orbit: orbit physics, Texture tab, orbit chart, 15 crackle/texture presets	orbit-redo.md
+9	Instruments	Fractal: drawn pattern pen, title strip designs	fractal-notes.md
+9	Instruments	Cortex: tabs, Microphone box, picture touch, models downloaded on first use	cortex-panel.md
+9	Instruments	Lattice (instrument + effect), Monolith, Topograph, Keystone (key mask, chord timeline, Freeze), Element 115	lattice-ltc.md
+9	Instruments	Synapse and Sing (voice plays an instrument)	synapse.md
+9	Browser	Instrument/effects browser drawer from behind the devices, live add, Cards full window	browser-drawer.md
+9	Browser	Browser drawer modes: instruments, effects, samples, chords	browser-tabs-bts.md
+9	Browser	Samples tab: listening engine Find similar / Fits this song	samples-tab.md
+9	Browser	VSTs tried in the browser play and keep their state	vst-browser-sound-vsb.md
+10	Piano roll	Top bar in six lit groups, new icons, note sound switch	piano-roll-top-bar.md
+10	Piano roll	Tools with their own right-click menus; precise Slice	piano-roll-tool-menus.md
+10	Piano roll	Flat notes, grid picks, out-of-scale marker, selection light	piano-roll-flat-notes.md
+10	Piano roll	Velocity view menu, quiet quantize ghost, wave ghost	piano-roll-velocity-views.md
+10	Piano roll	Note glide / pressure drawn and dragged	piano-roll-glide-look.md
+10	Piano roll	Quantize panel, pocket view, nudge, record quantize, right-drag box select	piano-roll-quantize.md
+10	Piano roll	Quantize/Feel light trim, drop-downs, Keep strum	piano-roll-light-trim.md
+10	Piano roll	Compact Quantize window: timing screen, slots, names	quantize-window.md
+10	Piano roll	Live Quantize/Feel window (floating, fixed 440x320)	quantize-live-window.md
+10	Piano roll	Edit MIDI inside the zoomed clip; a repeat chain edits one repeat and mirrors	piano-roll-in-clip.md
+10	MIDI	Capture button: per-track scrolling mini clip, flash, right-click history; compact Capture window	capture-button.md
+10	MIDI	Keyboard piano scale lock and chords	keyboard-piano-scale.md
+10	MIDI	Chord Match: window, 80 presets, picker, Melody fit, next-chord hints	chord-match-duo.md
+10	MIDI	Chord sets library (48 built-in, Safe scale, per-set key, copy on edit)	chord-sets-library.md
+10	MIDI	Chords on the Push pads: panel Chords tab, split rows, sets/pins	chord-memory.md
+10	MIDI	Chord lane and tracks that follow it	chord-lane-cln.md
+11	Clips view	Clips grid and the view switch (session/launcher)	clip-view-clv.md
+11	Clips view	Live view: one playhead loops N bars, step-pad look per track, pages, length change at pass end	live-bars.md
+11	Clips view	Loop dock left of the song start and the shelf above the tracks	loop-dock-shelf.md
+11	Clips view	Dock loop playback and legato rules	clip-only-play-cvp.md
+11	Clips view	Latency mode (was Live mode): Off / Auto / Latency, stages	latency-rename.md
+12	Push 1	Push 1 turns on by itself; MIDI start failures reported	midi-controllers.md
+12	Push 1	LCD: 8 cells per line, real bar glyphs, line contract per mode (name, value, bar, where you are), touch read-out	push1-screen.md
+12	Push 1	Knob map: tempo knob = song position (Shift tempo), selected track volume, 9th parameter	push1-screen.md
+12	Push 1	Selected item as a lit block bar on the LCD	push1-select-bar.md
+12	Push 1	Device browser on the display, Select adds, all-pad confirm flash	push1-browser.md
+12	Push 1	Repeat = arpeggiator; Push panel; keyboard-piano Push mode	push1-arp-panel.md
+12	Push 1	Repeat / Scales / Quantize: tap vs hold, hold menus	push-hold-menus.md
+12	Push 1	Blue Push focus box; Push adds go into the current group	push-focus-box.md
+12	Push 1	Mixer mode while the Mixer is open: pad meters, master meter, clip Stop	push1-mixer-mode.md
+12	Push 1	Drum mode pads in the kit's pad colours	push1-drum-pads.md
+12	Push 1	Aftertouch as a Pressure modulator, defaults per instrument	pad-pressure.md
+12	Push 1	Push window in the app mirrors the LCD cell for cell	push1-screen.md
+12	Push 1	Visual Push 1 editor	push1-editor.md
+13	Plug-ins	VST3 panels and editor windows in the app: browse, clicks, resize, no black windows	vst-plugin-windows.md
+13	Plug-ins	VST3 device panels, parameters, presets, Remote Controls	vst-devices-vrc.md
+13	Plug-ins	VST3 scan list, panel top row, Mixer cable group	vsp-vst-scan-panel-group.md
+13	Plug-ins	ARA plug-ins play clips (switch off by default)	ara.md
+14	App frame	Settings: tabs + sub-pages, Removed drawer per tab, no scrolling, fixed size, search	settings-rebuild.md
+14	App frame	Settings card picture and transport Settings mark	settings-axolotl-sxa.md
+14	App frame	Interface size row in Settings › Look › Theme	interface-size-slider.md
+14	App frame	Start screen and built-in empty templates; tab right-click Save project to templates	empty-templates.md
+14	App frame	Splash: one splash, DAW drawn behind it, no old orbit splash	splash-single-spd.md
+14	App frame	About window: new layout, feature list	about-axolotl-aba.md
+14	App frame	Release names (Axolotl) and axolotl art placements	axolotl-release.md
+14	App frame	Updates window: New update available, Update now, quiet save, New since X	update-window.md
+14	App frame	App finds and installs new full builds itself; full-first rule, post-restart check	auto-builds-shell-update.md
+14	App frame	Undo/redo history pop-up, Time Machine, notification filtering	undo-history-notifications-tm.md
+14	App frame	Performance report and benchmark run (Developer page, per-step report)	benchmark-run.md
+14	App frame	Stall recorder: freezes are logged with the culprit	stall-recorder-frz.md
+14	App frame	Live button next to Mixer with red lamp	live-button-assistant.md
+15	Assistant	Axolotl assistant chat: look, welcome, console, cards, settings	assistant-chat-look.md
+15	Assistant	Shared skills registry, mix analyser, production skills with reversible A/B variants	assistant-production-apx.md
+15	Assistant	Assistant menu tabs Mix / Dynamics / Write / Arrange / Sound	assistant-menu-axm.md
+15	Assistant	Measured checks: kick/bass phase, mono, vocal chain, width, rides, export check	assistant-measured-checks.md
+15	Assistant	Assistant writes chords from chord sets and melodies through the Generate engine	assistant-music-acm.md
+15	Assistant	Tick-off cards, reference match, energy map	assistant-arf.md
+15	AI	Stem splitter with a model drop-down (six models)	stem-split-models.md
+15	AI	Generate window	generate-window.md
+15	AI	Sample browser listening engine (Find similar, Fits this song)	sample-browser.md
+16	Files	Export: formats, stems, post-processing (limiter, true peak, dither), presets	docs/release-gate.md + Settings › Export
+16	Files	Migration from the Electron app through the MG1 window	docs/native-migration.md
