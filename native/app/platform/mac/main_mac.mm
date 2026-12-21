@@ -178,7 +178,8 @@ class MacWindow : public fn::Host {
 
   bool screenPoint(float x, float y, double& sx, double& sy) override {  // task NUI13: where a plug-in panel goes
     if (!window || !view) return false;
-    NSPoint w = [view convertPoint:NSMakePoint(x, y) toView:nil];  // the view is flipped: (x, y) is top-left based
+    NSView* v = (NSView*)view;  // FNView is only forward-declared here
+    NSPoint w = [v convertPoint:NSMakePoint(x, y) toView:nil];  // the view is flipped: (x, y) is top-left based
     NSPoint p = [window convertPointToScreen:w];
     NSScreen* primary = NSScreen.screens.firstObject;
     if (!primary) return false;
