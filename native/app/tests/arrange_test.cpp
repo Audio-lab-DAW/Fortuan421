@@ -646,6 +646,25 @@ int main(int argc, char** argv) {
   settle(0.2);
   check(!A->hidden(), "View > Arrangement comes back");
 
+  // the start screen's templates make new songs (they did nothing before 21 Dec, so the app stayed on the gallery)
+  for (auto& t : frame::builtinTemplates()) {
+    check(app.newSong(t.key, t.bpm), "New project from template '" + t.key + "'");
+    song::Song* N = A->song();
+    check(N && N != S && !N->tracks.empty() && N->path.empty() && std::fabs(N->bpm - t.bpm) < 1e-9,
+          "  a new unsaved song with tracks at " + std::to_string((int)t.bpm) + " BPM (" + std::to_string(N ? N->tracks.size() : 0) + " tracks)");
+    S = N;
+    settle(0.1);
+  }
+  check(app.newSong("") && A->song()->tracks.size() == 2 && !A->hidden(), "the plain start song: 2 tracks, arrangement shown");
+  {  // the real app's first frame opens the DAW (an empty song), never the widget gallery
+    TestHost h2;
+    h2.dir = out + "/state2";
+    fs::create_directories(h2.dir);
+    AppCore app2(h2, 0, true);
+    app2.draw(surf->getCanvas(), W, H, 1, 0.1);
+    check(!app2.arrangement()->hidden() && app2.arrangement()->song(), "the app starts on the arrangement with an empty song");
+  }
+
   char js[1024];
   std::snprintf(js, sizeof js,
                 "{\"fails\":%d,\"window\":\"%dx%d@1x\",\"fullRedrawMs\":%.2f,\"wholeSongRedrawMs\":%.2f,\"playFrameMsMedian\":%.3f,"
