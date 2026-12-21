@@ -156,6 +156,13 @@ jobs:
           build-asan/almodel roundtrip $S | tee out/model-roundtrip-asan.txt
           build-asan/almodel pfcheck | tee out/model-pfcheck-asan.txt
           for f in roundtrip pfcheck pfread roundtrip-asan pfcheck-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
+      - name: 'Song model parameter registry and engine hand-over (task NUI stage 2 T5)'
+        run: |
+          for n in fractals psytrance shrine; do build/almodel params out/model/$n.json native/model/params.json; done | tee out/model-params.txt
+          ! grep -q '^FAIL' out/model-params.txt
+          build-asan/almodel params out/model/psytrance.json native/model/params.json | tee out/model-params-asan.txt
+          build-asan/almodel stress 2 out/model/psytrance.json | tee out/model-stress-asan.txt
+          for f in params params-asan stress-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
       - name: Python, Playwright and Chromium (to run the app's own engine)
         run: |
           python3 -m pip install --quiet --break-system-packages playwright numpy || python3 -m pip install --quiet playwright numpy
@@ -231,6 +238,14 @@ jobs:
           TSAN_OPTIONS=halt_on_error=1 python3 tools/native-lab/engine_project_test.py build-tsan/alengine build-tsan/albus out-tsan/project | tee -a engine-null-tsan.txt
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 python3 tools/native-lab/nb_twobuf_check.py build-tsan/alengine build-tsan/albus out-tsan/twobuf | tee -a engine-null-tsan.txt   # task NB H26: the two paths, race-free
           { echo '```'; cat engine-null-tsan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Song model snapshot hand-over under two threads with ThreadSanitizer (task NUI stage 2 T5)
+        run: |
+          gunzip -c tools/native-lab/ref/doc/psytrance.json.gz > psytrance.json
+          D="-DMINIZ_NO_ARCHIVE_APIS -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES -DMINIZ_NO_STDIO -DMINIZ_NO_TIME"
+          gcc -O1 -g -fsanitize=thread $D -c native/third_party/miniz/miniz.c -o miniz-tsan.o
+          g++ -std=c++20 -O1 -g -fsanitize=thread $D -Inative/model -Inative/third_party/miniz native/model/tools/almodel.cpp native/model/deflate.cpp miniz-tsan.o -o almodel-tsan -lpthread
+          TSAN_OPTIONS=halt_on_error=1 ./almodel-tsan stress 3 psytrance.json | tee model-stress-tsan.txt
+          grep -q '^PASS' model-stress-tsan.txt
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

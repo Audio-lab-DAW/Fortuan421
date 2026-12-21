@@ -253,3 +253,9 @@ the journal (autosave) which reuses pieces and the history, and collaboration be
   - Pieces are cached by node (`PieceCache`): a second save of an unchanged song hashes nothing new.
   - Ilja (21 Dec 00:32Z): the native app has to work, not be bit-for-bit like the web app. So no headless page-saving rig: the round trip runs on
     the repo's songs (big50.421, Fractals_remake.audiolab, the three ref songs) and a node reader written like `pfUnpack` checks what native saves.
+- T5 (`params.h`, `params.json`, `snapshot.h`, `almodel params|stress`, `tools/native-lab/model_params_dump.js`):
+  - Ids as PAREG: `m:master`, `t:<id>:vol|pan`, `t:<id>:sd-<ret>`, `f:<track>:<fx>:<key>` (master effects under `@master`), `i:<t>:<k>`. `pmapList()` writes the pmap message (65-point map when the range is known).
+  - Ranges come from `params.json`, made by `node tools/native-lab/model_params_dump.js index.html > native/model/params.json` (FXDEF read statically, 12 effect types).
+  - The registry rebuilds (new generation) only when the set of knobs changes: tracks/devices added, removed, moved, a device's type or its numeric key set. A knob's value moving does not rebuild.
+  - Gestures: `Gesture::move` sends values to the sink only; `end()` commits one Tx.
+  - Hand-over is a one-slot `Mailbox` (latest wins) instead of the design's 64-slot ring: the engine only ever wants the newest song. TSan stress in the tsan job.

@@ -8,6 +8,8 @@
 //   almodel roundtrip FILE...           .421 / .audiolab / song .json: open, save, open again, compare (design 12 point 2)
 //   almodel save IN OUT.421             write a song (.json, .audiolab or .421) as a .421
 //   almodel pfcheck                     damaged and hostile .421 files are refused
+//   almodel params SONG.json PARAMS.json  the parameter registry: entries, pmap, gestures, rebuilds
+//   almodel stress SECONDS SONG.json     a writer edits at full speed, a reader takes and walks snapshots (run under TSan)
 //   almodel selftest                   the store's rules: abort, amend, limits, refusals
 #include "../json.h"
 #include "../store.h"
@@ -15,6 +17,10 @@
 #include "../tests/signals_test.h"
 #include "../edits.h"
 #include "../pf421.h"
+#include "../params.h"
+#include "../snapshot.h"
+#include <deque>
+#include <thread>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -366,6 +372,88 @@ static int cmdPfcheck() {
     return bad ? 1 : 0;
 }
 
+static int cmdParams(int argc, char** argv) {
+    if (argc < 4) { fprintf(stderr, "usage: almodel params SONG.json PARAMS.json\n"); return 2; }
+    std::string text, ptext, err; Value song;
+    if (!readFile(argv[2], text) || !json::read(text, song, err) || !readFile(argv[3], ptext)) { fprintf(stderr, "cannot read\n"); return 1; }
+    FxTable table; if (!table.load(ptext, err)) { fprintf(stderr, "%s\n", err.c_str()); return 1; }
+    int bad = 0;
+    auto check = [&](bool c, const std::string& what) { if (!c) { printf("FAIL %s\n", what.c_str()); bad++; } };
+    Store st; st.load(song); Signals sig(st);
+    double t0 = now();
+    Params P(st, sig, table);
+    double tBuild = msSince(t0);
+    // every number of every effect, volume and pan of every track
+    size_t want = 1, known = 0;
+    SongView sv(&st.root());
+    for (DeviceView d : sv[f::Song::mfx]) { Value p = d[f::Device::p]; for (uint32_t k = 0; k < p.size(); k++) if (p.obj()->valAt(k).isNum()) want++; }
+    for (TrackView t : sv[f::Song::tracks]) {
+        want += 2;
+        Value sd = t[f::Track::sends]; for (uint32_t k = 0; k < sd.size(); k++) if (sd.isObj() && sd.obj()->valAt(k).isNum()) want++;
+        for (DeviceView d : t[f::Track::fx]) { Value p = d[f::Device::p]; for (uint32_t k = 0; k < p.size(); k++) if (p.isObj() && p.obj()->valAt(k).isNum()) want++; }
+        Value in = t[f::Track::inst]; for (uint32_t k = 0; k < in.size(); k++) if (in.isObj() && in.obj()->valAt(k).isNum()) want++;
+    }
+    check(P.entries().size() == want, "entries " + std::to_string(P.entries().size()) + " of " + std::to_string(want));
+    for (auto& e : P.entries()) { if (e.spec.known) known++; if (std::isnan(P.value(e))) { check(false, "no value for " + e.id); break; } }
+    Value pm; check(json::read(P.pmapList(), pm, err) && pm.size() == P.entries().size(), "pmap list is JSON with one entry per parameter");
+    for (uint32_t i = 0; i < pm.size(); i++) if (pm.at(i).get("h").num() != i + 1) { check(false, "handles 1..N"); break; }
+    // a gesture: 60 moves, no song change, one step on release
+    const ParamEntry* fx = nullptr; for (auto& e : P.entries()) if (e.k == "fx" && e.spec.known) { fx = &e; break; }
+    check(fx != nullptr, "an effect knob with a known range");
+    if (fx) {
+        std::string id = fx->id; Value before = st.root(); size_t steps = st.undoSteps().size(); int sent = 0;
+        P.setSink([&](const ParamEntry&, double, double) { sent++; });
+        uint32_t g0 = P.gen();
+        { auto g = P.gesture(id); for (int i = 0; i < 60; i++) g.move(specValue(P.find(id)->spec, i / 59.0)); check(st.root().sameNode(before) && sent == 60, "values travel without editing the song"); }
+        check(st.undoSteps().size() == steps + 1 && P.value(*P.find(id)) == P.find(id)->spec.max, "release writes one step with the last value");
+        check(P.gen() == g0, "a value change keeps the registry");
+        // a new device: a new generation with its knobs
+        std::string tid(sv[f::Song::tracks][0].id());
+        Tx tx = st.begin("Add device"); ObjBuilder pb; pb.set(key("mix"), Value::num(50)); pb.set(key("time"), Value::num(0.25));
+        Value dev = edits::device("delay", pb.build()); std::string did(View<Kind::Device>(&dev).id());
+        edits::addDevice(tx, sig, tid, dev, 0); tx.commit();
+        check(P.gen() == g0 + 1 && P.find("f:" + tid + ":" + did + ":time") && P.find("f:" + tid + ":" + did + ":time")->i == 0, "adding a device makes a new generation with its knobs");
+    }
+    printf("%s params: %zu entries (%zu with a range from params.json, %zu effect types known), built in %.2f ms, pmap %zu bytes\n", bad ? "FAIL" : "PASS", P.entries().size(), known, table.types(), tBuild, P.pmapList().size());
+    return bad ? 1 : 0;
+}
+
+static int cmdStress(int argc, char** argv) {
+    if (argc < 4) { fprintf(stderr, "usage: almodel stress SECONDS SONG.json\n"); return 2; }
+    double secs = atof(argv[2]);
+    std::string text, err; Value song;
+    if (!readFile(argv[3], text) || !json::read(text, song, err)) { fprintf(stderr, "cannot read\n"); return 1; }
+    Mailbox box; std::atomic<bool> stop{false}; std::atomic<uint64_t> walked{0}, nodes{0}; std::atomic<int> bad{0};
+    std::thread reader([&] {
+        std::deque<Value> held; uint64_t lastSeq = 0;
+        while (!stop.load(std::memory_order_acquire)) {
+            Value r; uint64_t seq;
+            if (!box.take(r, seq)) { std::this_thread::yield(); continue; }
+            if (seq <= lastSeq) bad++;
+            lastSeq = seq;
+            // walk the whole root (shared parts with the writer's newer roots)
+            Hasher h; h.val(r); nodes += r.get("tracks").size();
+            if (h.hex().empty()) bad++;
+            walked++;
+            held.push_back(r); if (held.size() > 8) held.pop_front();   // keep a few old roots alive, release them here
+        }
+    });
+    Store st; st.load(song);
+    fuzz::Rng rng(42); uint64_t edits = 0, undos = 0;
+    double t0 = now();
+    while (now() - t0 < secs) {
+        double x = rng.u();
+        if (x < 0.1) { if (st.undo()) undos++; }
+        else { Tx tx = st.begin("e"); for (int i = 0; i < 3; i++) fuzz::randomChange(rng, tx); tx.commit(); edits++; }
+        box.publish(st.root(), st.seq());
+    }
+    stop.store(true, std::memory_order_release);
+    reader.join();
+    printf("%s stress: %.1f s, %llu edits, %llu undos, %llu published, %llu walked, %llu replaced unread, order %s\n", bad ? "FAIL" : "PASS", secs,
+           (unsigned long long)edits, (unsigned long long)undos, (unsigned long long)box.published(), (unsigned long long)walked.load(), (unsigned long long)box.dropped(), bad ? "broken" : "kept");
+    return bad ? 1 : 0;
+}
+
 static int cmdSelftest() {
     int bad = 0;
     auto check = [&](bool c, const char* what) { if (!c) { printf("FAIL %s\n", what); bad++; } };
@@ -415,6 +503,8 @@ int main(int argc, char** argv) {
     if (c == "roundtrip") return cmdRoundtrip(argc, argv);
     if (c == "save") return cmdSave(argc, argv);
     if (c == "pfcheck") return cmdPfcheck();
+    if (c == "params") return cmdParams(argc, argv);
+    if (c == "stress") return cmdStress(argc, argv);
     if (c == "edits") return cmdEdits(argc, argv);
     fprintf(stderr, "almodel: unknown command %s\n", c.c_str());
     return 2;
