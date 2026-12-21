@@ -139,7 +139,7 @@ Turns **pad and key aftertouch** from your Push 1 or MIDI keyboard into a full m
 - **Offline export:**
   - **LFO**, **Random**, and **Steps** render directly inside **421Thalamus** offline exports.
   - **Vector Map** renders deterministically in web offline exports (as smooth value curves on track volume/pan, 1024-sample updates on effects, and per-note settings on instruments).
-- **Working with Automation and Macros:**
+- **Working with [Automation](automation.md) and [Macros](macros.md):**
   - Modulators ride **on top of** parameter automation lanes and clip envelopes — automate a filter cutoff slowly over 16 bars while an LFO wobbles it on 1/8 notes, and both combine cleanly.
   - You can also map any modulator to a **[Macro](macros.md)** dial, slider, or XY pad (`🎛 Macros`) so one modulator sweeps an entire custom group of parameters across different devices or tracks at once.
 
