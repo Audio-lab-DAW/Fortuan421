@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # task NUI stage 3: checks the browser (WASM) build of Fortuan Native in headless Chrome with WebGL 2 (SwiftShader).
 #   python3 tools/native-app/web_check.py <web build dir> <out dir> [--chrome /usr/bin/google-chrome]
-# Serves the folder, opens it, lets it animate, types text, pauses (Ctrl+P) and checks that no more frames are drawn,
+# Serves the folder, opens it (the widget gallery, idle), types text, opens the shapes test and lets it animate, pauses (Ctrl+P) and checks that no more frames are drawn,
 # writes web-frame.png and web-summary.json. Needs: pip install playwright (Chrome itself is used, no download).
 import argparse
 import functools
@@ -47,9 +47,10 @@ def main():
         pg.goto(url)
         pg.wait_for_function('typeof Module !== "undefined" && Module.calledRun === true', timeout=60000)
         stats = lambda: json.loads(pg.evaluate('UTF8ToString(Module._fn_web_stats())'))
-        time.sleep(3)
-        s1 = stats()
-        check(s1.get('frames', 0) > 20, 'the page draws frames with WebGL 2 (%s)' % s1)
+        time.sleep(1.5)
+        s0 = stats()
+        check(s0.get('frames', 0) >= 1 and not s0.get('looping', True),
+              'the widget gallery draws, then the frame loop rests (%s)' % s0)
         pg.mouse.move(400, 300)
         pg.mouse.down()
         pg.mouse.up()
@@ -57,6 +58,11 @@ def main():
         time.sleep(0.3)
         s2 = stats()
         check(s2.get('typed', 0) == len('Fortuan 4:2:1'), 'typed text reaches the core')
+        pg.keyboard.press('Escape')
+        pg.keyboard.press('Control+Digit2')  # View > Shapes Test: animates every frame
+        time.sleep(3)
+        s1 = stats()
+        check(s1['frames'] - s2['frames'] > 20, 'the shapes test draws frames with WebGL 2 (%s)' % s1)
         pg.mouse.wheel(0, 120)
         pg.screenshot(path=os.path.join(a.out, 'web-frame.png'))
         pg.keyboard.press('Control+KeyP')
@@ -66,10 +72,11 @@ def main():
         s4 = stats()
         check(not s4.get('animating', True) and not s4.get('looping', True) and s4['frames'] == s3['frames'],
               'paused: the frame loop stops, no frames drawn (%d -> %d)' % (s3['frames'], s4['frames']))
-        pg.mouse.move(500, 350)
+        pg.keyboard.press('Control+Digit1')  # back to the gallery: one redraw
         time.sleep(0.3)
         s5 = stats()
         check(s5['frames'] > s4['frames'], 'input wakes the frame loop')
+        pg.screenshot(path=os.path.join(a.out, 'web-gallery.png'))
         b.close()
     srv.shutdown()
     summary = {'fails': len(fails), 'running': s1, 'paused': s4, 'console': logs[-10:]}
