@@ -139,6 +139,7 @@ class PianoRoll : public View {
   bool hitSelf(SkPoint) const override { return !inClip; }
   View* picBar() const { return fPicBar; }
   Button* windowPill() const { return fWinPill; }
+  void rowFollow();         // in clip: the open clip's track row grows tall (ArrangeScreen::pianoRow)
   void place();             // in clip: follow the clip's box (the arrangement scrolled, zoomed or the clip moved)
   SkRect clipBox() const;   // the open clip's box in the arrangement screen's space (empty when not visible)
   // step sequencer clips (c.steps): the open clip shows the step grid instead of the notes
@@ -191,6 +192,7 @@ class PianoRoll : public View {
   Button *fPicSnap = nullptr, *fPicRoot = nullptr, *fPicScale = nullptr, *fPicLock = nullptr, *fPicChord = nullptr, *fPicVel = nullptr,
          *fPicSnd = nullptr, *fPicLink = nullptr, *fPicGhost = nullptr, *fPicCap = nullptr, *fPicKeys = nullptr;
   mutable float fPicBarW = 0;
+  float fPlacedH = 0;  // the in-clip box height place() last set (task WLP5c)
   std::vector<PicPill*> fPicPills;
   int fPicSeps = 0;
   StepGrid* fSteps = nullptr;

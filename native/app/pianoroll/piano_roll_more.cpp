@@ -120,11 +120,12 @@ void setFlow(View* v) {
   YGNodeStyleSetHeightAuto(v->node());
 }
 // in clip: the Window pill's row over the clip, the gap and the round bar under it (the page's pic.css)
-constexpr float kPicTop = 26, kPicGap = 5, kPicBarH = 30, kPicH = 300;
+constexpr float kPicTop = 26, kPicGap = 5, kPicBarH = 30, kPicH = 120;  // kPicH: the least box height (the track grows to fit)
 }  // namespace
 
 void PianoRoll::setHost(bool clip) {
   inClip = clip;
+  fPlacedH = 0;
   if (fHostBtn) fHostBtn->setText(inClip ? "Window" : "In clip");
   if (inClip) { link = true; velLane = false; }
   YGNodeStyleSetPositionType(node(), inClip ? YGPositionTypeAbsolute : YGPositionTypeRelative);
@@ -141,10 +142,16 @@ void PianoRoll::setHost(bool clip) {
   }
   fCanvas->foldCalc();
   refreshBar();
+  rowFollow();
   place();
   if (isOpen()) { fCanvas->needFit = true; fCanvas->invalidate(); }
   relayout();
   settingsChanged();
+}
+
+void PianoRoll::rowFollow() {
+  const bool on = inClip && !clipId.empty() && !hidden();
+  fS->picFollow(on ? track : -1, on ? clipId : std::string());
 }
 
 void PianoRoll::place() {
@@ -174,6 +181,10 @@ void PianoRoll::place() {
   YGNodeStyleSetPosition(node(), YGEdgeTop, T);
   width(R - L);
   height(kPicTop + H + kPicGap + kPicBarH);
+  // task WLP5c: when the box changes height (the track grew, a linked zoom), the same pitch stays in the middle, so the
+  // fitted notes never slide out of view (they did in build 288: fitted in the docked size, then the box shrank)
+  if (fPlacedH > 0 && std::fabs(H - fPlacedH) > 0.5f) fCanvas->y0 = std::max(0.f, fCanvas->y0 + (fPlacedH - H) / 2);
+  fPlacedH = H;
   setAbs(fCanvas, cL - L, kPicTop, cW, H);
   setAbs(fSteps, cL - L, kPicTop, cW, H);
   setAbs(fWinPill, cR - L - 82, 0, 80, 22);
@@ -653,7 +664,7 @@ std::string PianoRoll::settingsJson() const {
   j.set("velLane", velLane);
   j.set("noteSound", noteSound);
   j.set("link", link);
-  j.set("inClip", inClip);
+  j.set("host", inClip ? "clip" : "window");  // task WLP5b: new key; the old "inClip" (false in every settings folder) is ignored
   j.set("fold", fold);
   j.set("sliceSelect", sliceSelect);
   j.set("octave", octave);
@@ -722,7 +733,8 @@ void PianoRoll::applySettings(const std::string& text) {
     q.tk = qj->get("tk", q.tk);
   }
   fold = b("fold", fold);
-  const bool clip = b("inClip", inClip);
+  const frame::Json* hj = j.find("host");
+  const bool clip = hj && hj->type == frame::Json::Str ? hj->s != "window" : inClip;
   if (clip != inClip) setHost(clip);
   fS->updateChordRow();
   refreshBar();

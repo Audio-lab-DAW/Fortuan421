@@ -104,6 +104,7 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   fSteps = add<StepGrid>(this);
   fSteps->setHidden(true);
   buildPicBar();
+  setHost(true);  // task WLP5b: the note editor opens inside the clip (the web app's default); Window docks it under the tracks
   refreshBar();
 }
 
@@ -165,8 +166,9 @@ bool PianoRoll::openClip(const std::string& id) {
   loadNotes();
   setHidden(false);
   relayout();
-  if (!same) { fCanvas->fit(); fCanvas->needFit = true; }
+  rowFollow();  // task WLP5c: in the clip, zoom to the clip and grow its track first, so the notes are fitted into that box
   if (inClip) place();
+  if (!same) { fCanvas->fit(); fCanvas->needFit = true; }
   fCanvas->invalidate();
   fCanvas->focus();
   return true;
@@ -180,6 +182,7 @@ void PianoRoll::close() {
   ghost.clear();
   setHidden(true);
   relayout();
+  rowFollow();
   fS->focus();
 }
 
