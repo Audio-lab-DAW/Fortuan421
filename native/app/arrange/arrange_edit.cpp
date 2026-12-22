@@ -784,6 +784,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       sk_sp<SkPicture> pic = clipPicture(k, t.color, th, t.mute);
       SkMatrix m = SkMatrix::Translate(xOf(k.start), body.top());
       m.preScale((float)fS->fV.ppb, body.height());
+      if (const float z = waveZoom(k.id); z != 1) m.preConcat(SkMatrix::ScaleTranslate(1, z, 0, 0.5f - 0.5f * z));
       c->save();
       c->clipRect(body);
       c->drawPicture(pic, &m, nullptr);
@@ -897,11 +898,13 @@ void ArrTimeline::hoverChanged() {
   int a, b;  // the clip the pointer was on: its edge marks go, its automation lines come back
   if (!fHover.clipId.empty() && fS->fSong && fS->fSong->findClip(fHover.clipId, a, b)) invalidate(clipRect(a, b).makeOutset(16, 4));
   fHover = ArrHit();
+  waveTargets();
 }
 
 bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->fSong.get();
   if (!S) return e.kind == PointerEvent::Down;
+  if (e.kind == PointerEvent::Down || e.kind == PointerEvent::Up) { fHeld = e.kind == PointerEvent::Down; waveTargets(); }
   const bool free = e.mods & kAlt;  // no snap while it is held
   if (e.kind != PointerEvent::Down && fHand->active()) return fHand->pointer(e, p, ArrHit(), nullptr);
   if (fG == G::None && dock.pointer(e, p)) return true;  // left of the song start
@@ -914,6 +917,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       inval(fHover);
       fHover = h;
       inval(fHover);
+      waveTargets();
     }
     return false;
   }
@@ -1889,7 +1893,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     } else {
       S->masterDb = db;  // drawn now, written to the history on release
     }
-    if (fS->fMixer) fS->fMixer->live("@master", "gain", db <= -60 ? 0 : std::pow(10, -6.0 / 20) * std::pow(10, db / 20));
+    if (fS->fMixer) fS->fMixer->live("@master", "gain", song::masterGainAt(db));
     invalidate();
     return true;
   }

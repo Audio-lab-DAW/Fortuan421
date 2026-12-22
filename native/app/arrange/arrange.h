@@ -188,6 +188,11 @@ class ArrangeScreen : public View, public ClipsHost {
   void buildExtras();                                     // the bar follows the setting ui.extras
   void acted(double now) { fActedAt = now; }              // a click, a key, a wheel turn: the work timer counts a minute from it
   void stepExtras(double now);                            // once a frame: what they show, and the song's work timer
+  PlayheadTime* playheadTime() const { return fPhTime; }
+  void showPlayheadTime(bool on);
+  float playheadWinX() const;                             // the playhead in the window, and the top bar's free place
+  SkRect topFree() const;
+  void shrinkBar(bool on);                                // Settings > Look > Shrink the transport bar
   void midiSeen(int note);                                // a note came in from a keyboard or controller
   std::function<void()> wakeApp;                          // any thread: AppCore looks again soon (Host::wakeFromThread)
   const std::vector<BarExtra*>& extras() const { return fExtras; }
@@ -672,6 +677,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<std::string> orderNow(const std::string& key, const View** row, bool hiddenToo) const;
   void orderControls();
   std::vector<BarExtra*> fExtras;
+  PlayheadTime* fPhTime = nullptr;
+  mutable std::string fStatusSeen;
+  mutable float fStatusW = 0;
   std::shared_ptr<MinuteWaker> fMinute;
   const song::Song* fWorkSong = nullptr;
   double fWorkAt = 0, fActedAt = -1e9;
@@ -701,12 +709,16 @@ struct ToolInfo { ArrangeScreen::Tool tool; const char *id, *name, *what; };
 const std::vector<ToolInfo>& arrangeTools();
 const ToolInfo& toolInfo(ArrangeScreen::Tool t);
 
+inline bool waveHover = true;  // Settings > Look > Quiet waves grow under the mouse
+
 // the clips area
 class ArrTimeline : public View {
  public:
   explicit ArrTimeline(ArrangeScreen* s);
   ~ArrTimeline() override;
   void hoverChanged() override;
+  float waveScaleOf(const std::string& id) const { return waveZoom(id); }  // tests
+  SkRect clipWinRect(int track, int clip) const { return clipRect(track, clip).makeOffset(winRect().left(), winRect().top()); }
   LaneHand& hand() const { return *fHand; }  // the automation lanes: drawing, gestures, their selection
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -783,6 +795,14 @@ class ArrTimeline : public View {
   std::vector<std::string> fSlide;    // Glue: the clips the pointer has passed
   std::vector<song::WarpPt> fWarp0;
   SkRect fBox = SkRect::MakeEmpty();
+  // a quiet audio clip's wave is drawn taller while the pointer is on it (task LGF F of the old app): 120 ms, then nothing moves
+  struct WaveZoom { std::string id; float z = 1, from = 1, to = 1; double t0 = 0; };
+  std::vector<WaveZoom> fWaves;
+  bool fHeld = false;  // a button is down: every wave at its real size
+  float quietZoom(const song::Clip& k) const;
+  float waveZoom(const std::string& id) const { for (auto& w : fWaves) if (w.id == id) return w.z; return 1; }
+  void waveTargets();              // after the pointer moved to another clip, or a drag began
+  bool waveStep(double now);       // true = still moving
   ArrHit fHover;
   // ---- hands.cpp
   void handDown(SkPoint p);

@@ -18,6 +18,7 @@
 #include "core/ui/anim.h"
 #include "files/files.h"
 #include "json.h"
+#include "devices/panel.h"
 #include "mixer/mixer.h"
 #include "sha256.h"
 
@@ -79,11 +80,12 @@ std::string AppCore::backupFolder(const std::string& path) const {
 void AppCore::sendListen() {
   auto& p = fFrame->prefs;
   auto b = [](bool v) { return v ? "true" : "false"; };
+  const bool bp = p.flag("audio.bitPerfect");  // nothing between the master and the converter
   char ex[64];
-  std::snprintf(ex, sizeof ex, ",\"bal\":%d,\"dc\":%s", (int)std::lround(p.number("audio.balance")), b(p.flag("audio.dcBlock")));
-  std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(p.flag("audio.monoCheck")) + ",\"swap\":" + b(p.flag("audio.swapLR"));
+  std::snprintf(ex, sizeof ex, ",\"bal\":%d,\"dc\":%s", bp ? 0 : (int)std::lround(p.number("audio.balance")), b(!bp && p.flag("audio.dcBlock")));
+  std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(!bp && p.flag("audio.monoCheck")) + ",\"swap\":" + b(!bp && p.flag("audio.swapLR"));
   l += ex;
-  if (p.flag("audio.limiter")) l += ",\"ceil\":" + p.text("audio.ceiling");
+  if (!bp && p.flag("audio.limiter")) l += ",\"ceil\":" + p.text("audio.ceiling");
   fArr->engine().send(l + "}", nullptr);
 }
 
@@ -203,11 +205,15 @@ void AppCore::wireSettings() {
     ui::songGridLook = {(float)p.number("look.gridBright"), p.flag("look.gridTicks"), p.flag("look.grid4")};
     ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale")};
     ui::clipTint = (float)p.number("look.clipAlpha") / 60;
+    ui::waveHover = p.flag("look.waveHover");
+    dev::sketches = p.flag("look.sketches");
+    fArr->shrinkBar(p.flag("look.barShrink"));
+    fArr->showPlayheadTime(p.flag("arrange.phTime"));
     fArr->setDensity(p.text("look.density"));
   };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id.rfind("look.grid", 0) != 0) return;
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveHover" && id != "look.sketches" && id != "look.barShrink" && id != "arrange.phTime" && id.rfind("look.grid", 0) != 0) return;
     look();
     fUi.invalidateAll();
   });
@@ -237,12 +243,25 @@ void AppCore::wireSettings() {
   inputs();
   fSound->inputInUse = [this] { return fFiles2->recording() || fFiles2->monitorLine().size() > 0; };
   fArr->onArmed = [arming, then = fArr->onArmed] { arming(); if (then) then(); };  // first the device, then its input opens
-  p.observe([this, wheel, inputs, arming](const std::string& id) {
+  auto headroom = [this] {
+    auto& p = fFrame->prefs;
+    song::setHeadroomDb(p.flag("audio.bitPerfect") ? 0 : std::atof(p.text("audio.headroom").c_str()));
+  };
+  headroom();
+  p.observe([this, wheel, inputs, arming, headroom](const std::string& id) {
     auto& p = fFrame->prefs;
     fSound->changed(id);
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(!fSound->switching());
     else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter" ||
              id == "audio.ceiling" || id == "audio.balance" || id == "audio.dcBlock") sendListen();
+    else if (id == "audio.headroom" || id == "audio.bitPerfect") {
+      headroom();
+      if (id == "audio.bitPerfect") sendListen();
+      if (auto* S = fArr->song()) {
+        auto* m = fArr->mixer();
+        m->live("@master", "gain", song::masterGainAt(S->masterDb <= -60 ? -60 : S->masterDb + (m->guardOn() ? m->guardDb() : 0)));
+      }
+    }
     else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion") { applyRates(); fUi.invalidateAll(); }
     else if (id == "audio.input") fFiles2->syncMonitor(true);
     else if (id == "audio.inputChannels" || id == "audio.hearInput") {
@@ -287,6 +306,10 @@ void AppCore::wireSettings() {
   fArr->loadTools();
   p.observe([this](const std::string& id) {
     if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0 || id == "ui.extras") fArr->applyControls();
+    // the Tutorial button's switch on the General page and "Hide" in the button's own menu are one setting
+    auto& p = fFrame->prefs;
+    if (id == "general.tourButton" && p.flag(id) == (p.text("ui.hide.top.help") == "1")) fArr->hideControl("top.help", !p.flag(id));
+    else if (id == "ui.hide.top.help" && p.flag("general.tourButton") == (p.text(id) == "1")) p.set("general.tourButton", frame::Json(p.text(id) != "1"));
   });
 
   // ---- Project: backups at each save, snapshots, autosave

@@ -171,7 +171,7 @@ void MixerPanel::masterLive() {
   song::Song* S = song();
   if (!S) return;
   double db = S->masterDb + (guardOn() ? fGuardG : 0);
-  live("@master", "gain", S->masterDb <= -60 ? 0 : std::pow(10, -6.0 / 20) * std::pow(10, db / 20));
+  live("@master", "gain", S->masterDb <= -60 ? 0 : song::masterGainAt(db));
 }
 
 void MixerPanel::guardStep(const song::Meter& m) {

@@ -231,6 +231,7 @@ class ChainArrow : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool hitSelf(SkPoint) const override { return false; }
 };
+inline bool sketches = true;  // Settings > Look > Sketch drawings
 class AddSlot : public ui::View {
  public:
   explicit AddSlot(std::function<void()> click);

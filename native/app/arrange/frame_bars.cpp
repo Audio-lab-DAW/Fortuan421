@@ -719,7 +719,9 @@ class BottomBar : public View {  // the transport bar's outer strip: the page's 
   struct Fold { float saves; std::function<void(bool)> set; bool on = false; };
   std::vector<Fold> folds;
   View* spacer = nullptr;
+  bool shrink = true;  // Settings > Look > Shrink the transport bar
   int wanted() const {  // how many folds the bar needs at its width
+    if (!shrink) return 0;
     float need = 12 - 4;
     for (auto& k : children()) if (!k->hidden() && k.get() != spacer) need += k->frame().width() + 4;
     need += 4;  // the spacer's gap
@@ -757,6 +759,13 @@ class BottomHolder : public View {  // transport bar + Map, under the devices do
   void paint(SkCanvas* c, const Ctx& x) override { c->drawRect(bounds(), fillP(0xff121417)); }
 };
 }  // namespace
+
+void ArrangeScreen::shrinkBar(bool on) {
+  auto* b = static_cast<BottomBar*>(fTransport);
+  if (!b || b->shrink == on) return;
+  b->shrink = on;
+  b->animate();
+}
 
 void ArrangeScreen::setTabs(const std::vector<TabInfo>& tabs, int shown) {
   fName = static_cast<TabStrip*>(fTabStrip)->set(tabs, shown);
@@ -819,6 +828,7 @@ void ArrangeScreen::buildTopBar() {
   fStatus->shrink(1);
   fStatus->grow();
   marginTop(fStatus, 7);
+  fPhTime = bar->add<PlayheadTime>(this);
   // Grid (the one snap setting)
   WebGroup* gg = group(81);
   fSnapBtn = gg->add<WebButton>("Grid", &kMagnet);

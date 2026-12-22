@@ -168,7 +168,7 @@ void ArrangeScreen::setMaster(double db, bool commit) {
   db = std::clamp(db, -60.0, 6.0);
   if (!fMasterMoving) { fMasterFrom = fSong->masterDb; fMasterMoving = true; }
   const double heard = db + (fMixer && fMixer->guardOn() ? fMixer->guardDb() : 0);
-  if (fMixer) fMixer->live("@master", "gain", db <= -60 ? 0 : std::pow(10, -6.0 / 20) * std::pow(10, heard / 20));
+  if (fMixer) fMixer->live("@master", "gain", db <= -60 ? 0 : song::masterGainAt(heard));
   fSong->masterDb = db;
   if (commit) {
     fMasterMoving = false;

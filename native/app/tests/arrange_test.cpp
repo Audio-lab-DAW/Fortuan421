@@ -830,6 +830,65 @@ int main(int argc, char** argv) {
     check(!A->findControl("transport.record")->view->hidden(), "Record is always shown");
     while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
 
+    // the old app's last Settings rows (task RST-B)
+    {
+      auto& P = app.frame().prefs;
+      P.set("audio.headroom", frame::Json(std::string("-12")));
+      const std::string sj = S->sceneJson(48000, "");
+      const size_t mp = sj.find("\"master\":");
+      check(std::fabs(song::masterGainAt(0) - 0.2512) < 1e-3 && mp != std::string::npos && std::fabs(std::atof(sj.c_str() + mp + 9) - song::masterGainAt(S->masterDb)) < 1e-6, "internal headroom reaches the engine's scene");
+      P.set("audio.bitPerfect", frame::Json(true));
+      check(song::masterGainAt(0) == 1, "bit-perfect: no headroom");
+      P.reset("audio.bitPerfect");
+      P.reset("audio.headroom");
+      check(std::fabs(song::masterGainAt(0) - 0.5012) < 1e-3, "headroom as it comes");
+      ui::View* hp = A->findControl("top.help")->view;
+      P.set("general.tourButton", frame::Json(false));
+      settle(0.1);
+      const bool off = hp->hidden();
+      A->hideControl("top.help", false);
+      settle(0.1);
+      check(off && !hp->hidden() && P.flag("general.tourButton"), "the Tutorial button's switch, and it follows the button's own menu");
+      A->locate(S->endBeat / 6);
+      settle(0.1);
+      check(A->playheadTime()->shown() && A->playheadTime()->text().find(':') != std::string::npos, "the time stands above the playhead (" + A->playheadTime()->text() + ")");
+      shot("playhead-time");
+      P.set("arrange.phTime", frame::Json(false));
+      settle(0.1);
+      check(!A->playheadTime()->shown(), "and goes with its switch");
+      P.reset("arrange.phTime");
+      A->locate(0);
+      // a quiet wave grows under the mouse and goes back
+      for (size_t ti = 0, done = 0; ti < S->tracks.size() && !done; ++ti)
+        for (size_t ci = 0; ci < S->tracks[ti].clips.size(); ++ci) {
+          const song::Clip k = S->tracks[ti].clips[ci];
+          auto pk = S->peaks.find(k.buf);
+          if (k.midi || S->tracks[ti].hidden || k.len < 4 || pk == S->peaks.end()) continue;
+          done = 1;
+          const auto keep = pk->second;
+          for (auto& m : pk->second.mm) m = decltype(+m)(m / 8);
+          auto* T = A->timeline();
+          A->scrollBy(k.start - 2 - A->viewState().x0, 0);
+          settle(0.1);
+          SkRect r = T->clipWinRect((int)ti, (int)ci);
+          A->scrollBy(0, r.top() - T->winRect().top() - 60);
+          settle(0.3);
+          r = T->clipWinRect((int)ti, (int)ci);
+          const float px = std::max(r.left(), T->winRect().left()) + 40, py = r.centerY() + 6;
+          app.pointer({PointerEvent::Move, px, py, 0, 0, 0});
+          settle(0.3);
+          const float z = T->waveScaleOf(k.id);
+          shot("wave-hover");
+          app.pointer({PointerEvent::Move, 5, 5, 0, 0, 0});
+          settle(7);  // the notice about the hidden button goes too
+          check(z > 2 && T->waveScaleOf(k.id) == 1, "a quiet wave grows under the mouse (" + std::to_string(z) + ") and goes back");
+          int quiet = 0;
+          for (int q = 0; q < 60; ++q) quiet += frame();
+          check(quiet < 5, "then nothing moves");
+          pk->second = keep;
+          break;
+        }
+    }
     // the extra parts of the transport bar
     {
       auto& P = app.frame().prefs;

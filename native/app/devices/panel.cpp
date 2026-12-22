@@ -1157,6 +1157,7 @@ void AddSlot::paint(SkCanvas* c, const Ctx& x) {
   f.setColor(0xff17181d);
   c->drawRRect(rr, f);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(SK_ColorWHITE, 0.08f), 1));
+  if (!sketches) return;
   // the sketch: golden rectangles with their quarter arcs, very faint
   c->save();
   c->clipRRect(rr, true);

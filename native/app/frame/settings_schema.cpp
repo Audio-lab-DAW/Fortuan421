@@ -45,6 +45,7 @@ std::vector<SettingTab> build() {
     T("general.splash", "Show the Fortuan splash screen at start", true),
     T("general.startScreen", "Show the start screen at start-up", false, "Recent projects, templates, open a file"),
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
+    T("general.tourButton", "Tutorial button in the top bar", true, "The question mark. F1 works without it too", "guided tour help"),
     T("general.restoreSession", "Reopen the last song at start", true, "As you left it, unsaved work too", "session reopen last"),
     C("general.notifications", "Notifications", "all", {"all|All", "important|Only warnings and errors", "off|Off"}, "What the corner cards show"),
     H("Settings backup and restore"),
@@ -74,6 +75,9 @@ std::vector<SettingTab> build() {
     H("Measuring"),
     T("look.caliper", "Measuring line while dragging", true, "While you drag a clip's edge, a thin line shows its length in bars and seconds and where it starts", "caliper length dimension"),
     T("look.gridCross", "Grid coordinates on a key", true, "Hold the ` key: every crossing shows its bar and track number. The ruler also shows how long a bar is, in seconds", "cross ruler scale bar"),
+    T("look.waveHover", "Quiet waves grow under the mouse", true, "A quiet recording is drawn taller while the pointer is on its clip. The sound stays as it is", "waveform zoom hover taller"),
+    T("look.sketches", "Sketch drawings", true, "The faint drawing in the empty place after the last device", "science drawings spiral"),
+    T("look.barShrink", "Shrink the transport bar on small screens", true, "Its parts take a smaller form when the window is narrow. Off: they keep their size and the bar can be cut off", "transport bar compact"),
     T("look.waveScale", "Scale bars on waveforms", false, "On the selected or hovered audio clip: how long a short bar is, and how big 6 dB is", "microscope ms time"),
   }});
   t.push_back({"audio", "Audio", {
@@ -112,6 +116,8 @@ std::vector<SettingTab> build() {
     C("audio.ceiling", "The limiter holds peaks at", "-0.3", {"-0.3|−0.3 dBFS", "-1|−1 dBFS", "-3|−3 dBFS", "-6|−6 dBFS", "-10|−10 dBFS"}, "Lower protects ears and speakers more; exports are not changed", "safety ceiling volume loud"),
     S("audio.balance", "Balance", 0, -100, 100, 1, "", "Below 0 is left, above 0 is right; exports are not changed"),
     T("audio.dcBlock", "Remove DC offset", false, "Filters what is below hearing (4 Hz) before the sound card", "dc blocker rumble"),
+    C("audio.headroom", "Internal headroom", "-6", {"0|0 dB (none)", "-3|−3 dB", "-6|−6 dB (as it comes)", "-12|−12 dB"}, "Room for loud peaks before the master. It changes how loud the song plays and how loud an export is", "gain level master"),
+    T("audio.bitPerfect", "Bit-perfect", false, "For a converter that sets the volume itself: no headroom, no limiter, no balance, mono, swap or DC filter. It plays louder: turn the converter down first", "dac lossless hifi headphones"),
     H("Test tone"),
     A("audio.tone", "Test tone", "Checks the speakers, their sides and the level. It ends when this window closes", "", "speaker check sine noise"),
     C("audio.toneKind", "Kind", "sine", {"sine|Sine", "sweep|Sweep 20 Hz to 20 kHz", "pink|Pink noise", "white|White noise", "lr|Left, right, left…"}, "", "test tone"),
@@ -157,6 +163,7 @@ std::vector<SettingTab> build() {
     C("arrange.phStyle", "Playhead look", "logic", {"logic|Logic (marker in the ruler)", "hair|Hairline", "glow|Glow"}),
     C("arrange.phColor", "Playhead colour", "white", {"white|White", "green|Green", "blue|Blue", "yellow|Yellow", "red|Red"}),
     C("arrange.phWidth", "Playhead thickness", "1", {"1|Hairline", "2|2 points", "3|3 points", "4|4 points"}),
+    T("arrange.phTime", "Time above the playhead", true, "Minutes and seconds in the top bar, right above the playhead. A click opens the Time Machine", "flag position"),
     C("arrange.clock", "Time clock shows", "hms", {"hms|Hours, minutes, seconds.milliseconds", "ms|Minutes and seconds.milliseconds", "tc|Timecode, 30 frames a second"}, "Right-click the clock changes it too", "timecode smpte"),
   }});
   t.push_back({"project", "Project", {

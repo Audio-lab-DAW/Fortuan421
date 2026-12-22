@@ -755,6 +755,10 @@ namespace {
 std::function<bool(const std::string&, const std::string&)> gAra;
 bool absPath(const std::string& f) { return !f.empty() && (f[0] == '/' || f[0] == '\\' || (f.size() > 2 && f[1] == ':')); }
 }  // namespace
+namespace { double gHeadroom = -6; }
+void setHeadroomDb(double db) { gHeadroom = std::clamp(db, -24.0, 0.0); }
+double headroomDb() { return gHeadroom; }
+double masterGainAt(double db) { return db <= -60 ? 0 : std::pow(10, gHeadroom / 20) * std::pow(10, db / 20); }
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok) { gAra = std::move(ok); }
 
 std::string Song::wavPath(const std::string& buf) const {
@@ -862,6 +866,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
   }
   fm::scene::Options o;
   o.sampleRate = sr;
+  o.headroomDb = gHeadroom;
   Value sc = fm::scene::build(song, o);
   if (gAra) {  // task NUI13: ARA plug-in first on an audio track plays its clips
     Value nodes = sc.get("nodes");

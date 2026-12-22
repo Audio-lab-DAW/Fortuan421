@@ -46,4 +46,24 @@ class BarExtra : public View {
   SkColor fInk = 0;
 };
 
+// the time right above the playhead, in the top bar's free place (the old app's playhead flag). A click: the Time Machine
+class PlayheadTime : public View {
+ public:
+  explicit PlayheadTime(ArrangeScreen* s);
+  void step();  // once a frame: moves only by whole points, or when another second begins
+  void paintOverlay(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool hitSelf(SkPoint p) const override { return fShown && fAt.contains(p.x(), p.y()); }
+  std::string describe() const override { return "Playhead time"; }
+  const std::string& text() const { return fText; }
+  bool shown() const { return fShown; }
+  bool on = true;
+
+ private:
+  ArrangeScreen* fS;
+  std::string fText;
+  SkRect fAt = SkRect::MakeEmpty();
+  bool fShown = false;
+};
+
 }  // namespace fn::ui

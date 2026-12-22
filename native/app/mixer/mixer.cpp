@@ -669,7 +669,7 @@ void MixerStrip::setGain(double g, bool commit) {
   if (master()) {
     double db = g < 0.001 ? -60 : std::clamp(20 * std::log10(g), -60.0, 6.0);
     double gdb = db + (fP->guardOn() ? fP->guardDb() : 0);
-    fP->live("@master", "gain", db <= -60 ? 0 : std::pow(10, -6.0 / 20) * std::pow(10, gdb / 20));
+    fP->live("@master", "gain", db <= -60 ? 0 : song::masterGainAt(gdb));
     if (commit) { fLiveGain = -1; S->label("Master level"); S->setMasterDb(db); fP->commit(false); }
     else fLiveGain = g;
   } else {
