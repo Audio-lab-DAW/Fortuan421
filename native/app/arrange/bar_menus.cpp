@@ -108,6 +108,8 @@ const BarControl* ArrangeScreen::findControl(const std::string& id) const {
 
 void ArrangeScreen::applyControls() {
   if (!pref) return;
+  orderControls();  // knows the bars as built before a part is added
+  buildExtras();
   std::vector<std::pair<View*, float>> groups;  // a button group is as wide as the buttons it still shows
   for (auto& k : fBarControls) {
     const bool hide = !k.keep && pref("ui.hide." + k.id) == "1";

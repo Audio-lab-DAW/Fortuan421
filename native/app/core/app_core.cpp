@@ -84,6 +84,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr = root->add<ui::ArrangeScreen>(song::makeEngine());
   fArr->setHidden(true);
   fArr->engine().whenReady([this] { fHost.wakeFromThread(); });
+  fArr->wakeApp = [this] { fHost.wakeFromThread(); };
   // stage 9: the devices dock under the arrangement: the selected track's instrument and effects, the browser drawer
   fDevices = root->add<dev::DevicesDock>();
   fDevices->setHidden(true);
@@ -676,7 +677,7 @@ std::vector<Menu> AppCore::menus() {
 }
 
 void AppCore::engineReady() {
-  if (auto* a = arrangement()) a->engine().poll();
+  if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); }
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
@@ -685,6 +686,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   fScale = scale;
   fDrawnAt = now;
   if (fStartup || hudVisible()) fUi.presentNext();  // the HUD shows every frame's numbers
+  if (fArr) fArr->stepExtras(now);
   if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
   plugCovered();
   feedDock();
@@ -696,6 +698,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   fDrawnAt = now;
   fViewW = widthPx / scale;
   fViewH = heightPx / scale;
+  if (fArr) fArr->stepExtras(now);
   fUi.draw(c, widthPx, heightPx, scale, now, full);
   plugCovered();
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
@@ -769,9 +772,13 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 }
 
 void AppCore::pointer(const PointerEvent& e) {
+  if (fArr) fArr->acted(fUi.now());
   if (!hudPointer(e)) fUi.pointer(e);
 }
-void AppCore::scroll(const ScrollEvent& e) { fUi.scroll(e); }
+void AppCore::scroll(const ScrollEvent& e) {
+  if (fArr) fArr->acted(fUi.now());
+  fUi.scroll(e);
+}
 
 void AppCore::pinch(const PinchEvent& e) {
   // trackpad pinch: the same path as Ctrl + wheel, to whatever is under the pointer (the shape test zooms)
@@ -786,6 +793,7 @@ void AppCore::pinch(const PinchEvent& e) {
 }
 
 void AppCore::key(const KeyEvent& e) {
+  if (fArr) fArr->acted(fUi.now());
   if (fUi.key(e)) return;
   // nothing has the keyboard and no window is open: the arrangement takes the key
   if (e.down && !fUi.focused() && !fUi.topLayer() && !fArr->hidden() && fArr->key(e)) return;

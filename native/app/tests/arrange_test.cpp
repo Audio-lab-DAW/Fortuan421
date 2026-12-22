@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
   for (auto& e : fs::directory_iterator(out + "/state")) fs::remove_all(e.path());
   TestHost host;
   host.dir = out + "/state";
-  const int W = 1440, H = 900;
+  int W = 1440, H = 900;
   AppCore app(host, 0, false);
   auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(int(W * gScale), int(H * gScale), SkColorSpace::MakeSRGB()));
   double now = 0;
@@ -83,6 +83,11 @@ int main(int argc, char** argv) {
     app.frameDone({ms, -1, dt * 1000});
     if (recording) { playMs.push_back(ms); playShare.push_back(app.ui().stats().dirtyShare); }
     return true;
+  };
+  auto resize = [&](int w, int h) {
+    W = w; H = h;
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(int(W * gScale), int(H * gScale), SkColorSpace::MakeSRGB()));
+    app.resized();
   };
   auto settle = [&](double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); };
   auto shot = [&](const std::string& name) {
@@ -825,6 +830,50 @@ int main(int argc, char** argv) {
     check(!A->findControl("transport.record")->view->hidden(), "Record is always shown");
     while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
 
+    // the extra parts of the transport bar
+    {
+      auto& P = app.frame().prefs;
+      const size_t n0 = A->barControls().size();
+      for (auto& k : ui::extraKinds()) A->addExtra(k.id);
+      A->addExtra("gap");
+      resize(2600, 900);
+      settle(0.3);
+      check(A->extras().size() == ui::extraKinds().size() + 1 && A->findControl("transport.extra.gap.2"), "every extra part goes on the transport bar, a gap twice");
+      auto part = [&](const std::string& k) { for (auto* e : A->extras()) if (k == e->kind().id) return e; return (ui::BarExtra*)nullptr; };
+      S->loopA = 0; S->loopB = 8;
+      A->locate(S->endBeat / 2);
+      settle(0.2);
+      check(part("prog")->text() == "50 %" && part("sel")->text() == "Loop 2 bars" && part("tod")->text().size() == 5, "song progress, loop length and the time of day (" + part("prog")->text() + ", " + part("sel")->text() + ", " + part("tod")->text() + ")");
+      check(!S->sections.empty() && part("sect")->text() != "–", "the section at the playhead (" + part("sect")->text() + ")");
+      const double at0 = A->beatNow();
+      const SkRect nr = part("nav")->winRect();
+      app.pointer({PointerEvent::Down, nr.left() + 38, nr.centerY(), 0, 1, 0});
+      app.pointer({PointerEvent::Up, nr.left() + 38, nr.centerY(), 0, 0, 0});
+      settle(0.2);
+      const double at1 = A->beatNow();
+      bool starts = false;
+      for (auto& q : S->sections) starts |= std::fabs(q.start - at1) < 1e-6;
+      check(at1 > at0 && starts, "the arrow jumps to the next section");
+      A->midiSeen(60);
+      check(part("midi")->text() == "C4", "the MIDI light names the note");
+      A->extraState.worked = 3725;
+      A->stepExtras(app.ui().now());
+      check(part("work")->text() == "1:02h", "the work timer (" + part("work")->text() + ")");
+      const double w0 = A->extraState.worked, o0 = A->extraState.open;
+      A->stepExtras(now + 600);
+      check(A->extraState.worked - w0 <= 60.5 && A->extraState.open - o0 > 590, "ten minutes away: at most one counts as work, all as open");
+      A->stepExtras(now);
+      shot("bar-extras");
+      A->locate(0);
+      A->removeExtra("transport.extra.gap.1");
+      settle(0.1);
+      check(!A->findControl("transport.extra.gap.1") && A->findControl("transport.extra.gap.2"), "one part taken away");
+      P.reset("ui.extras");
+      settle(0.1);
+      check(A->extras().empty() && A->barControls().size() == n0, "without the setting the bar is as it came");
+      resize(1440, 900);
+      settle(0.3);
+    }
     // moving, and the Workshop's Controls page
     {
       auto x = [&](const char* id) { return A->findControl(id)->view->winRect().left(); };

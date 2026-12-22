@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "core/ui/materials.h"
+#include "arrange/bar_extras.h"
 #include "arrange/frame_bars.h"
 #include "arrange/loop_dock.h"
 #include "arrange/loudness.h"
@@ -79,6 +80,7 @@ class ArrOverview;
 class ArrClock;
 class MixerPanel;
 class AutoEditor;
+class MinuteWaker;
 class PianoRoll;
 class MasterPop;
 
@@ -179,6 +181,16 @@ class ArrangeScreen : public View, public ClipsHost {
   void moveControl(const std::string& key, int dir);      // one place earlier (-1) or later (1)
   void resetControl(const std::string& key);
   void pickControl(std::function<void(const std::string&)> done);
+  // the extra parts of the transport bar (bar_extras.cpp)
+  ExtraState extraState;
+  void addExtra(const std::string& kind);
+  void removeExtra(const std::string& id);
+  void buildExtras();                                     // the bar follows the setting ui.extras
+  void acted(double now) { fActedAt = now; }              // a click, a key, a wheel turn: the work timer counts a minute from it
+  void stepExtras(double now);                            // once a frame: what they show, and the song's work timer
+  void midiSeen(int note);                                // a note came in from a keyboard or controller
+  std::function<void()> wakeApp;                          // any thread: AppCore looks again soon (Host::wakeFromThread)
+  const std::vector<BarExtra*>& extras() const { return fExtras; }
   void controlsPage();                                    // the page's list and buttons
   void applyControls();                                  // the bars follow the settings (hidden and renamed controls)
   void setFlash(const std::string& how);                 // the Play button's flash: "beat", "kick" or "" (off)
@@ -659,6 +671,10 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string orderPref(const View* row) const;
   std::vector<std::string> orderNow(const std::string& key, const View** row, bool hiddenToo) const;
   void orderControls();
+  std::vector<BarExtra*> fExtras;
+  std::shared_ptr<MinuteWaker> fMinute;
+  const song::Song* fWorkSong = nullptr;
+  double fWorkAt = 0, fActedAt = -1e9;
   std::function<void()> fMixerPair;  // the width of the Mixer + loudness group: both change size and can be hidden
   int fFlash = 0, fKickTrack = -1;
   long long fKickLook = -1;

@@ -182,6 +182,13 @@ class ToolsView : public Box {
     fAbout->setText("Every button of the two bars. A hidden one keeps its key and its command. " + (n ? count(n, "button") + " changed." : std::string("All as they came.")));
     bar("Pick one on the screen", "Point at a button of the bars and click it", [this] { pick(fF, fHost); });
     if (n) bar("Bring all back", "Every button as it came: shown, with its own name, in its old place", [] { controlsApi().resetAll(); });
+    if (!api.kinds.empty()) {
+      c->add<Label>("Add to the transport bar", 2, Label::Mut, 600);
+      View* a = c->add<View>();
+      a->row().wrap().gap(6);
+      for (auto& k : api.kinds)
+        a->add<Button>("+ " + k.name, [this, id = k.id] { later([id] { controlsApi().add(id); }); })->tip = k.hint;
+    }
     std::string group;
     const std::string want = low(fSearch->value());
     for (auto& r : rows) {
@@ -194,7 +201,9 @@ class ToolsView : public Box {
       std::string name = r.name;
       name[0] = (char)std::toupper((unsigned char)name[0]);
       t->add<Label>(r.shown.empty() ? name : name + ": “" + r.shown + "”", 2, r.hidden ? Label::Mut : Label::Ink, r.group ? 600 : 400)->lines(1);
-      if (!r.group) {
+      if (r.extra) {
+        b->add<Button>("Remove", [this, id = r.id] { later([id] { controlsApi().remove(id); }); })->tip = "Takes this part off the bar";
+      } else if (!r.group) {
         Button* h = b->add<Button>(r.hidden ? "Show" : "Hide", [this, r] { later([r] { controlsApi().hide(r.id, !r.hidden); }); });
         h->setEnabled(!r.keep);
         h->tip = r.keep ? "Fortuan always shows this one" : r.hidden ? "Back on the bar" : "Off the bar. Its key and command still work";

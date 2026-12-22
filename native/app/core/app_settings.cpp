@@ -286,7 +286,7 @@ void AppCore::wireSettings() {
   fArr->applyControls();
   fArr->loadTools();
   p.observe([this](const std::string& id) {
-    if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0) fArr->applyControls();
+    if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0 || id == "ui.extras") fArr->applyControls();
   });
 
   // ---- Project: backups at each save, snapshots, autosave

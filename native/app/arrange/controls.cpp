@@ -224,6 +224,7 @@ void ArrangeScreen::controlsPage() {
         r.hidden = !k.keep && pref("ui.hide." + k.id) == "1";
         r.keep = k.keep;
         r.rename = k.rename;
+        r.extra = k.id.rfind("transport.extra.", 0) == 0;
         out.push_back(r);
       };
       for (auto& c : bar->children()) {
@@ -261,7 +262,12 @@ void ArrangeScreen::controlsPage() {
   api.resetAll = [this] {
     for (auto& k : fBarControls) { setPref("ui.hide." + k.id, ""); setPref("ui.name." + k.id, ""); }
     for (auto& r : fRows) setPref(orderPref(r.row), "");
+    setPref("ui.extras", "");
   };
+  api.kinds.clear();
+  for (auto& k : extraKinds()) api.kinds.push_back({k.id, k.name, k.hint});
+  api.add = [this](const std::string& kind) { addExtra(kind); };
+  api.remove = [this](const std::string& id) { removeExtra(id); };
   api.pick = [this](std::function<void(const std::string&)> done) { pickControl(std::move(done)); };
 }
 

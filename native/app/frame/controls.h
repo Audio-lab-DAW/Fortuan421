@@ -14,6 +14,7 @@ struct ControlRow {
   bool hidden = false, moved = false;
   bool keep = false;          // Fortuan always shows it
   bool rename = true;
+  bool extra = false;         // added by the user: it can be taken away again
   bool group = false;         // several buttons that move together
   bool first = false, last = false;  // nothing before / after it to change places with
   bool changed() const { return hidden || moved || !shown.empty(); }
@@ -25,6 +26,10 @@ struct ControlsApi {
   std::function<void(const std::string& id, int dir)> move;  // -1 earlier, 1 later
   std::function<void(const std::string& id)> reset;
   std::function<void()> resetAll;
+  struct Kind { std::string id, name, hint; };
+  std::vector<Kind> kinds;    // the extra parts the transport bar can get
+  std::function<void(const std::string& kind)> add;
+  std::function<void(const std::string& id)> remove;
   std::function<void(std::function<void(const std::string& id)>)> pick;  // click one on the screen; Escape gives ""
 };
 ControlsApi& controlsApi();

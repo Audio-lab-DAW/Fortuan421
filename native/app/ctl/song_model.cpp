@@ -187,6 +187,7 @@ void SongModel::note(int track, bool on, int pitch, float vel) {
   const std::string id = idOf(track);
   if (id.empty()) return;
   fArr.engine().live(id, on ? "on" : "off", pitch, vel);
+  if (on) fArr.midiSeen(pitch);  // the transport bar's MIDI light
   fArr.played(id, pitch, vel, on, midiEventAge());  // Capture and Record hear it too
 }
 void SongModel::pressure(int track, int pitch, float v) {

@@ -156,6 +156,9 @@ void ArrangeScreen::toggleMasterPop() {
 
 void ArrangeScreen::masterMeter(float l, float r) {
   masterPeak = std::max({masterPeak, l, r});
+  const bool over = std::max(l, r) > 0.9943f;  // -0.05 dB
+  if (over && !extraState.over) ++extraState.clips;
+  extraState.over = over;
   if (*fMasterPop) (*fMasterPop)->level(l, r);
 }
 
