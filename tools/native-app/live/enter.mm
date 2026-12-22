@@ -6,6 +6,7 @@ static void press(NSWindow* w, NSEventType t) {
                                 windowNumber:w.windowNumber context:nil characters:@"\r" charactersIgnoringModifiers:@"\r" isARepeat:NO keyCode:36]];
 }
 __attribute__((constructor)) static void start() {
+  unsetenv("DYLD_INSERT_LIBRARIES");  // what the app starts (ditto, codesign, the new version) runs without this
   if (NSProcessInfo.processInfo.arguments.count > 1) return;  // the swap and the trial start
   if (![NSProcessInfo.processInfo.arguments[0] hasSuffix:@"/Fortuan Native"]) return;
   NSString* support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;

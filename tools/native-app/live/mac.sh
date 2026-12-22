@@ -12,8 +12,8 @@ curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/fortu
 NEW=$(python3 -c "import json,sys;m=json.load(open(sys.argv[1]));print(m['version'],m['build'])" "$D/m.json")
 echo "installed: $OLD   published: $NEW"
 [ "$OLD" != "$NEW" ] || { echo "nothing newer is published"; exit 1; }
-export HOME="$D/home" CFFIXED_USER_HOME="$D/home" DYLD_INSERT_LIBRARIES="$D/enter.dylib"
-FN_LIVE_PRESS=1 FN_UPDATE_NO_START=1 "$BIN" > "$D/app.log" 2>&1 & P=$!
+export HOME="$D/home" CFFIXED_USER_HOME="$D/home"   # the key helper goes to the app alone, not to system tools
+FN_LIVE_PRESS=1 FN_UPDATE_NO_START=1 DYLD_INSERT_LIBRARIES="$D/enter.dylib" "$BIN" > "$D/app.log" 2>&1 & P=$!
 rc=running
 for i in $(seq 150); do kill -0 $P 2>/dev/null || { rc=0; wait $P || rc=$?; break; }; sleep 2; [ $((i % 5)) = 0 ] && ls "$SET/updates" 2>/dev/null | tr '\n' ' ' || true; done
 echo; tail -5 "$D/app.log"; echo "the old app closed: exit $rc"
@@ -21,10 +21,10 @@ echo; tail -5 "$D/app.log"; echo "the old app closed: exit $rc"
 for i in $(seq 60); do [ -f "$SET/updates/result.json" ] && break; sleep 1; done
 cat "$SET/updates/result.json"; echo
 unset FN_LIVE_PRESS
-NOW=$(env -u DYLD_INSERT_LIBRARIES "$BIN" --update-probe "$D/v2.txt" >/dev/null 2>&1; cat "$D/v2.txt")
+NOW=$("$BIN" --update-probe "$D/v2.txt" >/dev/null 2>&1; cat "$D/v2.txt")
 echo "installed now: $NOW"
-env -u DYLD_INSERT_LIBRARIES codesign --verify --deep --strict "$APP" && echo "signature valid"
-"$BIN" > "$D/app2.log" 2>&1 & P=$!
+codesign --verify --deep --strict "$APP" && echo "signature valid"
+DYLD_INSERT_LIBRARIES="$D/enter.dylib" "$BIN" > "$D/app2.log" 2>&1 & P=$!
 sleep 15
 if kill -0 $P 2>/dev/null; then echo "the new version opens and stays open"; UP=1; kill $P; wait $P 2>/dev/null || true; else echo "the new version closed by itself"; UP=0; fi
 if [ ! -f "$SET/updates/result.json" ]; then echo "the new version read the result"; fi
