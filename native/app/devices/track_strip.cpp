@@ -234,7 +234,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
 bool TrackStrip::scroll(const ScrollEvent& e, SkPoint p) {
   Part pt = partAt(p);
   if (fIndex < 0 || (pt != Fader && pt != Readout && pt != Pan)) return false;
-  float d = -(std::fabs(e.dy) >= std::fabs(e.dx) ? e.dy : -e.dx) * (e.precise ? 0.004f : 0.04f);
+  float d = (std::fabs(e.dy) >= std::fabs(e.dx) ? e.dy : e.dx) * (e.precise ? 0.004f : 0.04f);
   if (pt == Pan) {
     double v = std::clamp(fPan + d, -1.0, 1.0);
     fPan = v;

@@ -168,7 +168,7 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
 bool PictureView::scroll(const ScrollEvent& e, SkPoint) {
   if (fD.type != "eq" || selBand < 0 || selBand >= (int)fS.bands.size()) return false;
   auto& b = fS.bands[selBand];
-  b.q = std::clamp(b.q * std::pow(1.01, -e.dy), 0.1, 18.0);
+  b.q = std::clamp(b.q * std::exp(e.dy * 0.003), 0.1, 18.0);  // up = narrower, as in the old app
   invalidate();
   if (onBand) onBand(selBand, false);
   return true;
