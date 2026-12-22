@@ -590,27 +590,30 @@ bool ArrangeScreen::key(const KeyEvent& e) {
 
 // ============================================================================================ timeline
 
-sk_sp<SkPicture> ArrTimeline::picture(int ti, int ci, const Theme& th) {
+sk_sp<SkPicture> ArrTimeline::picture(int ti, int ci, const Theme& th, float bodyHin) {
   const song::Track& t = fS->fSong->tracks[ti];
   const song::Clip& c = t.clips[ci];
   char kb[96];
-  std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%d|%u|%zu|%.3f", c.len, c.off, int(t.mute || c.mute), (unsigned)t.color, c.notes.size(), fS->fSong->bpm);
+  // task WLP5d: MIDI pictures are recorded in points down (the page's miniNotes keeps notes at most 5 pt tall), so the body height is part of the key
+  const float bodyH = c.midi ? std::max(2.f, std::round(bodyHin)) : 1.f;
+  std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%d|%u|%zu|%.3f|%.0f", c.len, c.off, int(t.mute || c.mute), (unsigned)t.color, c.notes.size(), fS->fSong->bpm, bodyH);
   std::string k = c.id + kb;
   auto it = fPics.find(k);
   if (it != fPics.end()) return it->second;
   if (fPics.size() > 4000) fPics.clear();
   SkPictureRecorder rec;
-  SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, 1));
-  SkColor ink = t.mute || c.mute ? withAlpha(th.lab, 0.55f) : mix(t.color, 0xffffffff, 0.35f);
+  SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, c.midi ? bodyH : 1));
+  // task WLP5d: the page's ink, shade(col, .42)
+  SkColor ink = t.mute || c.mute ? withAlpha(th.lab, 0.55f) : mix(t.color, 0xffffffff, 0.58f);
   if (c.midi && !c.notes.empty()) {
-    int lo = c.lo, hi = c.hi;
-    if (hi - lo < 11) { int m = (lo + hi) / 2; lo = m - 6; hi = m + 6; }
-    float rows = float(hi - lo + 1), h = 1 / rows;
+    // the page's miniNotes: the notes spread over the whole body, each at most 5 pt tall; one pitch sits in the middle
+    const int lo = c.lo, hi = c.hi, span = hi - lo + 1;
+    const float nh = std::max(1.f, std::min(5.f, bodyH / span));
     SkPaint p = fillP(ink);
     p.setAntiAlias(false);
     for (const song::Note& n : c.notes) {
-      float y = (hi - n.p) * h;
-      pc->drawRect(SkRect::MakeXYWH(std::max(0.f, n.s), y + h * 0.1f, std::max(0.02f, std::min(n.l, (float)c.len - n.s)), h * 0.8f), p);
+      const float y = span == 1 ? (bodyH - nh) / 2 : float(hi - n.p) / float(span - 1) * (bodyH - nh);
+      pc->drawRect(SkRect::MakeXYWH(std::max(0.f, n.s), y, std::max(0.02f, std::min(n.l, (float)c.len - n.s)), nh), p);
     }
   } else if (!c.midi) {
     auto pk = fS->fSong->peaks.find(c.buf);
