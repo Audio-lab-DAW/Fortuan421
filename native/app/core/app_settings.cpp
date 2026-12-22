@@ -109,6 +109,7 @@ void AppCore::applyRates() {
   const double r = p.number("performance.meterRate");
   const double cap = back ? 8 : light ? 15 : 60;
   ui::MeterView::rate = std::min(cap, r > 0 ? std::clamp(r, 10.0, 60.0) : 30.0);
+  ui::MeterView::maxGhosts = light ? 2 : 6;
   ui::HistoryView::fps = back ? 8 : light ? 20 : 60;
   fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;

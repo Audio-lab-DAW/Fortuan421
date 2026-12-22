@@ -620,6 +620,7 @@ void drawWell(SkCanvas* c, const Theme& th, const SkRRect& rr, SkColor fillC) {
 
 double MeterView::rate = 30;
 float MeterView::fall = 0;
+int MeterView::maxGhosts = 6;
 bool MeterView::holdPeaks = true;
 
 MeterView::MeterView(Kind k, float w, float h) : fKind(k) {
@@ -635,6 +636,8 @@ void MeterView::setLevel(float l, float r) {
 }
 
 void MeterView::setScope(const std::vector<SkPoint>& lr) {
+  if (!fClouds.empty() && !lr.empty() && lr == fClouds.front()) return;  // the same picture again: nothing to draw
+  if (lr.empty() && fClouds.empty() && !fHasPend) return;
   fPendScope = lr;
   fHasPend = true;
   if (window()) take(now());
@@ -665,7 +668,18 @@ void MeterView::take(double t) {
     fShown[ch] = s;
     fPeak[ch] = pk;
   }
-  if (fKind == Scope) { fScope.swap(fPendScope); changed = true; }
+  if (fKind == Scope) {
+    const bool sound = !fPendScope.empty();
+    fClouds.push_front(std::move(fPendScope));
+    fPendScope.clear();
+    const size_t keep = 1 + (size_t)std::clamp(ghosts, 0, maxGhosts);
+    if (fClouds.size() > keep) fClouds.resize(keep);
+    changed = true;
+    if (!sound) {  // silence: the ghosts move on until the last one is gone
+      if (std::all_of(fClouds.begin(), fClouds.end(), [](auto& q) { return q.empty(); })) fClouds.clear();
+      else falling = true;
+    }
+  }
   if (falling) { fHasPend = true; if (!fWaking) { fWaking = true; wakeAt((slot + 1) / rate + 1e-6); } }
   if (changed) invalidate();
 }
@@ -677,7 +691,8 @@ void MeterView::wake(double t) {
 
 void MeterView::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  if (fKind == Scope) {
+  if (fKind == Scope && folded) {  // the pan box is drawn by the strip
+  } else if (fKind == Scope) {
     c->drawRect(b, solid(mix(x.th.display, SK_ColorBLACK, 0.6f)));
     SkPaint ax = solid(withAlpha(x.th.line, 0.5f));
     ax.setStrokeWidth(1);
@@ -704,13 +719,27 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
   if (fKind == Scope) {
     const float s = std::min(b.width(), b.height()) / 2 - 2, cx = b.centerX(), cy = b.centerY(), d = 1.3f;
     const SkColor one = dots == Dots::Accent ? withAlpha(th.accent, 0.6f) : 0xffe8ecf4;
-    for (const SkPoint& p : fScope) {
+    // older pictures are fainter and thinner: the whole trail costs about three pictures
+    for (size_t age = fClouds.size(); age-- > 0;) {
+     const float fade = std::pow(0.68f, (float)age);
+     const size_t step = age < 2 ? 1 : age < 4 ? 2 : 4;
+     auto faded = [&](SkColor k) { return age ? SkColorSetA(k, (U8CPU)std::lround(SkColorGetA(k) * fade)) : k; };
+     for (size_t i = age % step; i < fClouds[age].size(); i += step) {
+      const SkPoint& p = fClouds[age][i];
+      if (folded) {
+        const float hw = b.width() / 2 - 2, px = cx + std::clamp(p.x(), -1.f, 1.f) * hw, py = b.bottom() - 2 - std::min(1.f, std::fabs(p.y())) * (b.height() - 4);
+        rs.push_back(SkRect::MakeLTRB(px - d / 2, py - d / 2, px + d / 2, py + d / 2));
+        top.push_back(faded(std::signbit(p.y()) ? 0xccff4d6d : withAlpha(th.accent, 0.8f)));
+        bot.push_back(top.back());
+        continue;
+      }
       const float a = std::max(std::fabs(p.x()), std::fabs(p.y())) / 1.25f;
       const SkColor col = dots == Dots::Heat ? HistoryView::heatColor(std::pow(std::min(1.f, a), 0.7f)) : one;
       float px = cx + std::clamp(p.x(), -1.f, 1.f) * s, py = cy - std::clamp(p.y(), -1.f, 1.f) * s;
       rs.push_back(SkRect::MakeLTRB(px - d / 2, py - d / 2, px + d / 2, py + d / 2));
-      top.push_back(col);
-      bot.push_back(col);
+      top.push_back(faded(col));
+      bot.push_back(top.back());
+     }
     }
     return;
   }

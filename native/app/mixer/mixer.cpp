@@ -201,6 +201,10 @@ MixerStrip::MixerStrip(MixerPanel* p, int track) : fP(p), fTrack(track) {
   outset = 0;
   fMeter = add<MeterView>(MeterView::StereoBar, 10, 100);
   fScope = add<MeterView>(MeterView::Scope, 60, 30);
+  fScope->ghosts = 6;
+  fPanScope = add<MeterView>(MeterView::Scope, 60, 20);
+  fPanScope->ghosts = 6;
+  fPanScope->folded = true;
   fRed = add<MeterView>(MeterView::Reduction, 3, 100);
   fRed->setHidden(true);
   fHist = add<HistoryView>(HistoryView::Wave, 60, 30);
@@ -382,6 +386,10 @@ void MixerStrip::place(float h) {
   // the stereo dots with colours or one of their extras are drawn by the PicView, the plain ones by the shared meter pass
   const bool dotsPlus = pic == 0 && (po.stGrid || po.stTrail || po.stPhase || po.stPolar || po.picCol[0] != PicScheme::Default);
   fScope->setHidden(pic != 0 || dotsPlus);
+  fPanScope->setHidden(fPan.isEmpty() || panKind() != 1);  // the pan box is a small stereo screen; the dials have no room for one
+  if (fScope->hidden()) fScope->clearScope();
+  if (fPanScope->hidden()) fPanScope->clearScope();
+  else placeAt(fPanScope, fPan.makeInset(2, 1));
   fHist->setHidden(pic < 1 || pic > 3);
   fEqOn = pic == kEq;  // painted by the strip itself: it stands still
   fPicView->setHidden((pic < 4 && !dotsPlus) || fEqOn);
@@ -899,7 +907,8 @@ int MixerStrip::panKind() const {
   return k == 0 ? (fW < 80 ? 2 : 1) : k;  // automatic: a slider, a half dial on a thin channel
 }
 
-// the pan control, and a small marker where the sound really sits (green = in the centre)
+// the pan control: a line over the box's stereoscope (a child view), or a dial with a small marker where the sound
+// really sits (green = in the centre)
 void MixerStrip::paintPan(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const song::Track* t = trk();
@@ -911,12 +920,6 @@ void MixerStrip::paintPan(SkCanvas* c, const Ctx& x) {
   if (kind == 1) {  // a white line in the pan box
     const float half = fPan.width() / 2 - 4, cx = fPan.centerX() + (float)pan * half;
     c->drawLine(cx, fPan.top() + 3, cx, fPan.bottom() - 3, strokeP(ink, 2));
-    if (fBal > -2) {
-      const float mx = fPan.centerX() + fBal * half;
-      SkPath p;
-      p.moveTo(mx - 3, fPan.top()); p.lineTo(mx + 3, fPan.top()); p.lineTo(mx, fPan.top() + 4); p.close();
-      c->drawPath(p, fillP(mark));
-    }
     if (cx < fPan.centerX()) textX = -1;
   } else {
     const bool full = kind == 3;
@@ -1589,7 +1592,7 @@ void MixerStrip::meter(const song::Meter& m) {
   fL = m.l;
   fR = m.r;
   if (fP->notePeak(master() ? "@master" : trk() ? trk()->id : "", std::max(m.l, m.r))) invalidate(master() ? clipRect() : fPeak);
-  if (!fPan.isEmpty()) {  // the marker moves half a point at a time at most, so a steady sound redraws nothing
+  if (!fPan.isEmpty() && panKind() != 1) {  // the dials' marker moves half a point at a time at most, so a steady sound redraws nothing
     const float e = m.l * m.l + m.r * m.r;
     float b = -9;
     if (e > 1e-6f) {
@@ -1616,6 +1619,26 @@ void MixerStrip::meter(const song::Meter& m) {
       }
     }
     fScope->setScope(pts);
+  }
+  if (!fPanScope->hidden()) {  // the old app's pan screen: up = middle, across = side, both against the recent peak
+    std::vector<SkPoint> pts;
+    const float lv = std::max(m.l, m.r) / 127.f * 0.7071f;
+    if (m.scope.size() >= 2 && lv > 0) {
+      float pk = 0;
+      for (size_t f = 0; f + 1 < m.scope.size(); f += 2) pk = std::max(pk, float(std::abs(m.scope[f]) + std::abs(m.scope[f + 1])));
+      fPanPk = std::max(pk * lv, fPanPk * 0.92f);
+      const float gain = lv / std::max(0.02f, fPanPk);
+      for (size_t f = 0; f + 1 < m.scope.size(); f += 8) {  // 64 of the 256 frames
+        float mid = (m.scope[f] + m.scope[f + 1]) * gain, side = (m.scope[f + 1] - m.scope[f]) * gain;
+        if (mid < 0) { mid = -mid; side = -side; }
+        const float as = std::fabs(side);
+        if (mid + as < 1e-4f) continue;
+        // a log curve across: a narrow sound shows some width, a very wide one stays on the screen
+        const float across = std::copysign(std::log(1 + 6 * std::min(1.f, as)) / std::log(7.f), side), up = std::min(1.f, mid);
+        pts.push_back({across, as > mid * 1.8f ? -up : up});
+      }
+    }
+    fPanScope->setScope(pts);
   }
   if (!fHist->hidden()) {  // every meter line since the last look becomes one column: nothing skipped, no stepping
     auto mark = [this](float l, float r) -> uint8_t {  // an onset, and the sides that reached 0 dB
