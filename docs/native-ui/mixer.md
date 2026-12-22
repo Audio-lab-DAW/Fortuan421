@@ -142,3 +142,6 @@ tiles for the level speed, the pictures and the fader designs. They read and wri
   device's own volume (`SoundPage::setVolume`, the same as Settings > Audio). A device with a fixed level gets Fortuan's own level instead
   (the engine's `outlevel`), and the panel says so. The song and exports never change. Fortuan's level goes back to normal with "Normal
   level" in Settings, when another device is chosen, and at the next start.
+- **Track pictures:** every channel's head has its track's picture before the number, the same one as in the track list
+  (`drawTrackIcon`, arrange/arrange_edit.cpp). A group has its folder on the tab and the bridge instead. A channel whose name
+  has less than 56 points (`kIconMinName`) leaves the picture out.

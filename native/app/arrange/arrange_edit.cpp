@@ -1477,12 +1477,12 @@ SkRect ArrHeaders::laneButton(int t, int lane, int which) const {
 }
 
 // task WLP2: the track picture in a header's box, chosen from the name (and kind) like the web app's icons
-static void drawTrackIcon(SkCanvas* c, const song::Track& t, SkRect box, SkColor col) {
+void drawTrackIcon(SkCanvas* c, const song::Track& t, SkRect box, SkColor col, float line) {
   std::string n = t.name;
   for (char& ch : n) ch = (char)std::tolower((unsigned char)ch);
   auto has = [&](const char* k) { return n.find(k) != std::string::npos; };
   const float cx = box.centerX(), cy = box.centerY();
-  SkPaint p = lineP(col, 1.4f);
+  SkPaint p = lineP(col, line);
   p.setAntiAlias(true);
   p.setStrokeCap(SkPaint::kRound_Cap);
   p.setStrokeJoin(SkPaint::kRound_Join);

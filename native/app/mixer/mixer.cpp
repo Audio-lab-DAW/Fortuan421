@@ -65,6 +65,7 @@ void placeAt(View* v, const SkRect& r) {
 }
 
 constexpr float kRedRange = 24;  // dB of gain reduction that fill the bar
+constexpr float kIconMinName = 56;  // a narrower channel keeps the room for its name
 constexpr float kStripTop = 22;  // room above the strips for the groups' bridges and folder tabs
 constexpr float kTabH = 24, kRadius = 8, kEdge = 5;  // the floating Mixer's tab height, corner radius, edge padding
 constexpr float kMasterGap = 6, kRowEnd = 8;  // room on both sides of the Master, and after the last strip of the scrolling row
@@ -746,6 +747,14 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
     c->drawCircle(chip.centerX(), chip.centerY(), 6.5f, fillP(withAlpha(col, 0.28f)));
     tri(c, chip.centerX(), chip.centerY(), 3.2f, !t->fold, col);
     nx += 16;
+  } else if (t && fName.width() >= kIconMinName) {  // the track's picture, the same as in the track list
+    constexpr float k = 0.66f;  // the list draws it 18 wide
+    c->save();
+    c->translate(nx + 6, fName.top() + 7.5f);
+    c->scale(k, k);
+    drawTrackIcon(c, *t, SkRect::MakeLTRB(-9, -9, 9, 9), col, 1.2f / k);
+    c->restore();
+    nx += 15;
   }
   if (t && fP->opts.number) {
     std::string num = std::to_string(fTrack + 1);
