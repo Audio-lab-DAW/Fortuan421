@@ -34,6 +34,8 @@
 #include "rest/rest_util.h"
 #include "spectral/view.h"
 #include "song/engine.h"
+#include "ai/ai.h"
+#include "pianoroll/piano_roll.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -1122,6 +1124,47 @@ void testPitch(Rig& R) {
 #include "clip_dock_checks.h"
 }  // namespace
 
+// the Generate window in the note editor, with the app's own wiring (with --engine: the clip is heard and played for real)
+void testGenerate(Rig& R) {
+  R.fresh();
+  song::Song* S = R.S;
+  const std::string id = S->addMidiClip(2, 12, 8);
+  R.A->edited(true);
+  R.A->openPianoRoll(id);
+  R.settle();
+  ui::View* g = R.app->ai()->openGenerate();
+  R.settle();
+  std::function<ui::View*(ui::View*, const std::string&)> button = [&](ui::View* v, const std::string& w) -> ui::View* {  // the title says Generate too
+    if (v->hidden()) return nullptr;
+    if (v->canFocus() && v->describe() == w) return v;
+    for (auto& k : v->children()) if (ui::View* f = button(k.get(), w)) return f;
+    return nullptr;
+  };
+  auto press = [&](const char* w) { auto* b = static_cast<ui::Button*>(button(g, w)); check(b != nullptr, std::string("Generate has ") + w); if (b) b->onClick(); R.settle(.3); };
+  const size_t steps = S->history().undoSteps().size();
+  press("Match");
+  check(R.find(g, "Tune: Pads") != nullptr, "Match picks the clip that plays at the same time");
+  if (gEngine) {
+    R.until([&] { return !R.app->ai()->generated.empty(); }, 20);
+    check(R.find(g, "Bars 4–5: A minor") || R.find(g, "Bars 4–5: F major") || R.find(g, "Bars 4–5: C major"), "Match says the key of the recording");
+    check(!R.app->ai()->generated.empty(), "and makes notes for it");
+    check(R.find(g, std::to_string(R.app->ai()->generated.size()) + " notes   Am  F") != nullptr, "for its chords, Am and F");
+  } else press("Melody");
+  R.shot("generate-match");
+  press("▶ Play");
+  R.until([&] { return R.A->playing(); }, 3);
+  check(R.A->playing() && !S->clipNotes(id).empty() && S->loopA == 12, "Play plays the clip in a loop");
+  check(R.A->pianoRoll()->notes.size() == S->clipNotes(id).size(), "the note editor shows the notes");
+  R.until([] { return false; }, 1);
+  check(R.find(g, "■ Stop") != nullptr, "and goes on playing");
+  press("■ Stop");
+  R.until([&] { return !R.A->playing(); }, 3);
+  check(!R.A->playing() && S->clipNotes(id).empty() && S->history().undoSteps().size() == steps, "Stop puts the clip back");
+  press("Generate");
+  check(!S->clipNotes(id).empty() && S->history().undoSteps().size() == steps + 1, "Generate writes them, one undo step");
+  R.closeAll();
+}
+
 int main(int argc, char** argv) {
   gOut = "clip-menu-out";
   std::string only;  // dock: just the clip devices in the dock
@@ -1155,7 +1198,8 @@ int main(int argc, char** argv) {
       testWarpTools(R);
       testModes(R);
     }
-    testDock(R);
+    if (only != "generate") testDock(R);
+    if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

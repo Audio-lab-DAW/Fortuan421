@@ -752,6 +752,29 @@ ai::SongBridge AppCore::songBridge() {
   b.selectTrack = [this](int t) { if (fArr->song() && t >= 0 && t < (int)fArr->song()->tracks.size()) fArr->selectTrack(t); };
   b.selectedClips = [this] { return fArr->selected(); };
   b.openClip = [this] { return fArr->pianoRoll() && fArr->pianoRoll()->isOpen() ? fArr->pianoRoll()->clipId : std::string(); };
+  b.noteKey = [this]() -> std::pair<int, int> { auto* r = fArr->pianoRoll(); return r ? std::pair{r->root, r->scale} : std::pair{0, 0}; };
+  b.selectedNotes = [this] { auto* r = fArr->pianoRoll(); return r && r->isOpen() ? r->selected() : std::vector<int>(); };
+  b.play = [this](double beat) { fArr->play(beat); };
+  b.stop = [this] { fArr->stop(); };
+  b.chordSet = [this] { std::string n; auto* r = fArr->pianoRoll(); return r && r->chordSetNow ? r->chordSetNow(n) : std::vector<song::Song::LaneChord>(); };
+  b.chordsChanged = [this] { if (auto* r = fArr->pianoRoll()) r->chordLaneChanged(); };
+  b.hearClip = [this](const std::string& id, std::function<void(ai::Audio)> done) {
+    song::Song* s = fArr->song();
+    int t = -1;
+    const song::Clip* c = s ? s->anyClip(id, &t) : nullptr;
+    if (!c || t < 0) return done({});
+    song::Song::BouncePart p;
+    p.tracks = {s->tracks[(size_t)t].id};
+    p.clips = {id};
+    p.fx = p.level = false;
+    rest::renderPart(*this, p, c->start, c->start + c->len, 0, [done](files::Pcm a) {
+      ai::Audio o;
+      o.sr = a.sr;
+      o.ch.push_back(std::move(a.L));
+      if (!a.R.empty()) o.ch.push_back(std::move(a.R));
+      done(std::move(o));
+    }, [done] { done({}); });
+  };
 #ifndef __EMSCRIPTEN__  // the browser preview has no sound engine to listen with
   struct Heard { fm::Value of; song::Song song; };
   b.listen = [this, heard = std::make_shared<std::unique_ptr<Heard>>()](const fm::Value& v, const std::vector<std::string>& ids, double from, double to, double tail, std::function<void(const std::string&)> done) {
