@@ -1047,6 +1047,29 @@ int main(int argc, char** argv) {
     push("Auto gain");
     check(a.param(0, 0, "auto").boolean(), "Auto gain");
 
+    // its own large window: the same device with a big graph, and back
+    {
+      push("Window");
+      a.settle(0.6);
+      dev::FloatWindow* W = D->floatWindow("ta", "q1");
+      check(W && !D->chain()->panel("q1") && W->panel()->picture()->winRect().width() >= 880 && W->panel()->picture()->winRect().height() >= 360, "Window opens the EQ in its own window with a large graph");
+      if (W) {
+        check(W->winRect().right() <= a.app->ui().size().width() + 1 && W->winRect().bottom() <= a.app->ui().size().height() + 1 && W->winRect().top() >= 0, "the whole window is on the screen");
+        auto* pic = W->panel()->picture();
+        const SkRect g = dev::eqmap::inner(pic->winRect());
+        const SkPoint d2 = pic->eq()->dot(g, W->panel()->state(), 2);
+        drag(d2, {d2.x() + 60, d2.y() - 40});
+        check(band(2).get("g").num() > -3.5 && band(2).get("f").num() > 2000, "a dot dragged in the large graph changes the song");
+        a.png("eq-window.png");
+        ui::View* un = nullptr;
+        std::function<void(ui::View*)> go = [&](ui::View* x) { if (un || x->hidden()) return; if (x->describe().rfind("Unpin", 0) == 0) { un = x; return; } for (auto& k : x->children()) go(k.get()); };
+        go(W);
+        check(un != nullptr, "the window has its unpin button");
+        if (un) { a.click(un->winRect().center()); a.settle(0.6); }
+        check(!D->floatWindow("ta", "q1") && D->chain()->panel("q1") && std::fabs(P()->picture()->winRect().width() - 440) < 1, "unpinned it is back in the devices panel, small again");
+      }
+    }
+
     a.click(at(40, 18), 1);
     a.png("eq-graph-menu.png");
     check(a.find("Add band") && a.find("Tilt, dB an octave"), "right-click on the empty graph: Add band and the analyser's settings");

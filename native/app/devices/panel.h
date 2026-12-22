@@ -248,6 +248,8 @@ class PresetButton : public ui::Button {
 
 class DevicePanel : public ui::View {
  public:
+  static inline SkSize bigEq{900, 380};  // the Pro EQ's graph in its own window; the dock fits it to the app window before it opens one
+  static SkSize bigEqWindow();          // that window's size, about
   DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host);
   const DeviceDef& def() const { return fD; }
   const DeviceState& state() const { return fS; }
@@ -380,6 +382,8 @@ class DevicePanel : public ui::View {
   bool fComeVis = false, fComePar = false, fGoVis = false, fGoPar = false;
   float fW0 = 0, fW1 = 0, fTwin0 = 0, fPad0 = 0;
   float picWidth() const;
+  float picHeight() const;
+  bool fBig = false;  // the Pro EQ in its own window: a large graph, the controls under it
   GridView* fGrid = nullptr;
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
   IconButton* fPower = nullptr;
