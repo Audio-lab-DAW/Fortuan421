@@ -100,8 +100,8 @@ void ArrangeScreen::refreshButtons() {
   if (!fSong) return;
   fUndoBtn->setEnabled(fSong->canUndo());
   fRedoBtn->setEnabled(fSong->canRedo());
-  fUndoBtn->tip = fSong->canUndo() ? "Undo " + fSong->undoLabel() + " (Cmd/Ctrl+Z)" : "Nothing to undo";
-  fRedoBtn->tip = fSong->canRedo() ? "Redo " + fSong->redoLabel() + " (Shift+Cmd/Ctrl+Z)" : "Nothing to redo";
+  fUndoBtn->tip = fSong->canUndo() ? "Undo " + fSong->undoLabel() : "Nothing to undo";
+  fRedoBtn->tip = fSong->canRedo() ? "Redo " + fSong->redoLabel() : "Nothing to redo";
   fArchBtn->setText(fSong->arch.empty() ? "Archive" : "Archive (" + std::to_string(fSong->arch.size()) + ")");
   fName->setText((fSong->dirty() ? "• " : "") + fSong->name);
   frameStateChanged();
@@ -2020,7 +2020,8 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (e.button == 1) {
       const song::Track& T = S->tracks[ti];
-      auto on = [&](int b) { return partsOn(ti) && buttonRect(ti, b).makeOutset(1, 1).contains(p.x(), p.y()); };
+      const int hb = buttonAt(ti, p);
+      auto on = [&](int b) { return partsOn(ti) && hb == b; };
       if (on(5) || on(6)) fS->lanesMenu(ti, at);
       else if (fS->onArmMenu && !T.group && !T.bus && on(2)) fS->onArmMenu(ti, at);
       else if (fS->onMonitorMenu && on(7)) fS->onMonitorMenu(ti, at);
@@ -2028,10 +2029,11 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       else { if (!fS->trackSel.count(T.id)) fS->selectTrack(ti); invalidate(); fS->trackMenu(ti, at); }
       return true;
     }
+    const int hb = buttonAt(ti, p);
     const std::vector<int> several = fS->severalTracks(ti);
     if (!several.empty() && !(e.mods & (kPrimary | kShift)))  // Mute, Solo and record on one of several selected tracks: all of them
       for (int b : {0, 1, 2}) {
-        if (!buttonRect(ti, b).makeOutset(1, 1).contains(p.x(), p.y()) || (b == 2 && !partsOn(ti))) continue;
+        if (hb != b || (b == 2 && !partsOn(ti))) continue;
         if (b == 2) {
           const bool on = !fS->armed(S->tracks[ti].id);
           std::vector<std::string> ids;
@@ -2053,23 +2055,22 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         invalidate();
         return true;
       }
-    for (int b = 0; b < 2; ++b)
-      if (buttonRect(ti, b).makeOutset(1, 1).contains(p.x(), p.y())) { fS->toggleTrack(ti, b == 0 ? "mute" : "solo"); return true; }
+    if (hb == 0 || hb == 1) { fS->toggleTrack(ti, hb == 0 ? "mute" : "solo"); return true; }
     if (partsOn(ti)) {  // task WLP2: record arm, e (devices), R (read automation), automation (volume lane), lanes
       const song::Track& T = S->tracks[ti];
       const bool grp = T.group || T.bus;
-      if (buttonRect(ti, 2).makeOutset(1, 1).contains(p.x(), p.y())) {
+      if (hb == 2) {
         if (!grp) fS->toggleArm(ti);
         return true;
       }
-      if (fS->onMonitor && buttonRect(ti, 7).makeOutset(1, 1).contains(p.x(), p.y())) { fS->onMonitor(ti); invalidate(); return true; }
-      if (buttonRect(ti, 3).makeOutset(1, 1).contains(p.x(), p.y())) {
+      if (fS->onMonitor && hb == 7) { fS->onMonitor(ti); invalidate(); return true; }
+      if (hb == 3) {
         fS->selectTrack(ti);
         if (fS->onEditTrack) fS->onEditTrack(ti);
         invalidate();
         return true;
       }
-      if (buttonRect(ti, 4).makeOutset(1, 1).contains(p.x(), p.y())) {
+      if (hb == 4) {
         const bool on = !T.read;  // the track's lanes and envelopes play, or are kept and not played
         S->setTrackFlag(ti, "read", on);
         fS->edited(true);
@@ -2078,12 +2079,12 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         invalidate();
         return true;
       }
-      if (buttonRect(ti, 5).makeOutset(1, 1).contains(p.x(), p.y())) {  // the pencil: write this track's moves
+      if (hb == 5) {  // the pencil: write this track's moves
         S->setTrackFlag(ti, "autoArm", !T.autoArm);
         fS->edited(false);
         return true;
       }
-      if (buttonRect(ti, 6).makeOutset(1, 1).contains(p.x(), p.y())) {  // the lanes button: open / close the lanes
+      if (hb == 6) {  // the lanes button: open / close the lanes
         if (S->toggleLanes(ti)) fS->edited(false);
         return true;
       }

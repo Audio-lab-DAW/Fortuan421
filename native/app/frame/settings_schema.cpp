@@ -45,6 +45,7 @@ std::vector<SettingTab> build() {
     T("general.splash", "Show the Fortuan splash screen at start", true),
     T("general.startScreen", "Show the start screen at start-up", false, "Recent projects, templates, open a file"),
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
+    T("general.hints", "Show in the top bar what the thing under the mouse does", true),
     T("general.tourButton", "Tutorial button in the top bar", true, "The question mark. F1 works without it too", "guided tour help"),
     T("general.restoreSession", "Reopen the last song at start", true, "As you left it, unsaved work too", "session reopen last"),
     T("general.checkUpdates", "Look for new versions by itself", true, "Shows them; nothing is installed until you click", "update upgrade version"),

@@ -1,3 +1,5 @@
+v1.817 The free part of the top bar tells you what the thing under your mouse does and which keys change it: hold Shift, Cmd or Ctrl, or Alt and its part lights up. Off in Settings, General.
+v1.817 Tooltips always show the key a button has now, also your own keys. F6 jumps between the tracks, the note editor, the Mixer, the devices and the transport, and small buttons on a track are easier to hit. A small corner mark shows which buttons have a right-click menu.
 v1.816 The app has its own icon again in the Dock, in Finder and in Windows Explorer, also before it has started.
 v1.815 Look closer: the Visualizer is back (spectrogram, spectrum, waveform and levels of the master; right-click the Map), the change shows while you drag a slider or fader, quiet waves grow under the mouse, and the time stands above the playhead.
 v1.815 Devices show their own modulators inside the device again, the Vector Map modulator is back, and with a device's parameters hidden its controls appear on the picture. An own preset of a Sampler keeps its sample.

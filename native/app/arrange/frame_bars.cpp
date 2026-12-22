@@ -114,6 +114,7 @@ class MapToggle : public View {
   MapToggle(std::string label, bool* v, std::function<void()> changed, std::string t) : fLabel(std::move(label)), fV(v), fChanged(std::move(changed)) {
     tip = std::move(t);
     cursor = Cursor::Point;
+    hitPad = 4;
     height(14);
     width(16 + 5.2f * (float)fLabel.size() + 6);
   }
@@ -138,7 +139,7 @@ class MapToggle : public View {
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down) return true;
-    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) { *fV = !*fV; invalidate(); if (fChanged) fChanged(); }
+    if (e.kind == PointerEvent::Up && bounds().makeOutset(hitPad, hitPad).contains(p.x(), p.y())) { *fV = !*fV; invalidate(); if (fChanged) fChanged(); }
     return true;
   }
   std::string describe() const override { return fLabel; }
@@ -830,13 +831,8 @@ void ArrangeScreen::buildTopBar() {
   userBar->setHidden(true);
   View* sp = bar->add<View>();
   sp->width(10);
-  fStatus = bar->add<Label>("", 1, Label::Custom, 400);
-  fStatus->colorFn = [](const Theme&) { return pageC(0xff7d8292); };
-  fStatus->lines(1);
-  fStatus->shrink(1);
+  fStatus = bar->add<HintLine>();
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
-  fStatus->grow();
-  marginTop(fStatus, 7);
   fPhTime = bar->add<PlayheadTime>(this);
   // Grid (the one snap setting)
   WebGroup* gg = group(81);
@@ -928,11 +924,13 @@ void ArrangeScreen::buildTopBar() {
   WebGroup* gu = group(64);
   auto* un = gu->add<WebButton>("", &kUndo, [this] { undo(); });
   fUndoBtn = un;
+  un->cmd = "edit.undo";
   un->first = true;
   un->grow();
   un->ink = 0xffcfd3db;
   auto* re = gu->add<WebButton>("", &kRedo, [this] { redo(); });
   fRedoBtn = re;
+  re->cmd = "edit.redo";
   un->onRightClick = re->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
   re->grow();
   re->ink = 0xffcfd3db;
@@ -1047,11 +1045,13 @@ void ArrangeScreen::buildBottom() {
   auto* home = tbtn(&kHome, 0xffc9ccd4, [this] { this->home(); });
   fHomeBtn = home;
   home->first = true;
-  home->tip = "Go to start (Home)";
+  home->tip = "Go to start";
+  home->cmd = "transport.home";
   auto* loop = tbtn(&kCycle, 0xffc9ccd4, [this] { toggleLoop(); });
   fLoopBtn = loop;
   loop->onInk = 0xff6aa8ff;
-  loop->tip = "Cycle: loop the loop range (Shift+L)";
+  loop->tip = "Cycle: loop the loop range";
+  loop->cmd = "transport.loop";
   auto* stopB = tbtn(&kStop, 0xffc9ccd4, [this] { stopPress(); });
   fStopBtn = stopB;
   stopB->onFn = [this] { return !playing(); };
@@ -1062,7 +1062,8 @@ void ArrangeScreen::buildBottom() {
   auto* playB = tbtn(&kPlay, 0xff3ecf8e, [this] { pressPlay(); });
   fPlayBtn = playB;
   playB->litTop = SkColorSetARGB(70, 62, 207, 142);
-  playB->tip = "Play / stop (Space). Right-click: the button's flash";
+  playB->tip = "Play / stop. Right-click: the button's flash";
+  playB->cmd = "transport.play";
   playB->onRightClick = [this, playB] { playMenu(playB); };
   playB->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
     if (fPlayFlash > 0) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB((int)(150 * fPlayFlash), 62, 207, 142)));
@@ -1070,7 +1071,8 @@ void ArrangeScreen::buildBottom() {
   auto* recB = tbtn(&kRec, 0xffff5a5a, [this] { if (runCmd) runCmd("transport.record"); });
   recB->onFn = [this] { return cmdOn && cmdOn("transport.record"); };
   recB->litTop = SkColorSetARGB(120, 216, 64, 74);
-  recB->tip = "Record (R): onto the armed tracks, or the selected one. With the loop on, every pass becomes a take. Right-click: punch, quantize, takes, record what this computer plays";
+  recB->cmd = "transport.record";
+  recB->tip = "Record: onto the armed tracks, or the selected one. With the loop on, every pass becomes a take. Right-click: punch, quantize, takes, record what this computer plays";
   recB->onRightClick = [this, recB] { recordMenu(recB); };
   fRecordB = recB;
   // capture and the keyboard piano
@@ -1095,6 +1097,7 @@ void ArrangeScreen::buildBottom() {
   kb->ink = 0xff4cc9f0;
   kb->onFn = [this] { return cmdOn && cmdOn("view.keyboard"); };
   kb->tip = "Computer keyboard piano";
+  kb->cmd = "view.keyboard";
   // tempo, metronome, position, time
   fTempo = bar->add<TempoLcd>();
   fTempo->step = 0.5;
@@ -1118,6 +1121,7 @@ void ArrangeScreen::buildBottom() {
   click->onFn = [this] { return cmdOn && cmdOn("transport.metronome"); };
   click->litTop = SkColorSetARGB(55, 245, 200, 76);
   click->tip = "Metronome. Right-click: count-in and tap tempo";
+  click->cmd = "transport.metronome";
   click->onRightClick = [this, click] {
     std::vector<MenuItem> items;
     MenuItem ci;
@@ -1171,7 +1175,8 @@ void ArrangeScreen::buildBottom() {
     b->setOn(i == 0);
   }
   fModeBtn[0]->tip = "The arrangement";
-  fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across (Tab)";
+  fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across";
+  fModeBtn[1]->cmd = "view.clips";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars";
   auto* dk = gv->add<WebButton>("", &kDock, [this] { setDock(!fDockOn); });
   fDockBtn = dk;
@@ -1185,6 +1190,7 @@ void ArrangeScreen::buildBottom() {
   mapB->ink = 0xffdcdee6;
   mapB->onFn = [this] { return fMap && !fMap->hidden(); };
   mapB->tip = "The Map: stereo picture, spectrum, the song's wave, levels and the song overview";
+  mapB->cmd = "view.map";
   auto* lat = plain("Latency", nullptr, 66, nullptr);
   fLatBtn = lat;
   lat->caps = true;
@@ -1228,7 +1234,8 @@ void ArrangeScreen::buildBottom() {
   mx->ink = 0xffdcdee6;
   mx->textInk = 0xffdcdee6;
   mx->onInk = SK_ColorWHITE;
-  mx->tip = "Show / hide the Mixer (Shift+M). Right-click: the master volume. Scroll: turn it up or down";
+  mx->cmd = "view.mixer";
+  mx->tip = "Show / hide the Mixer. Right-click: the master volume. Scroll: turn it up or down";
   // the master's loudness, in the Mixer button's group as in the web app
   auto* lb = gx->add<LoudButton>(loud, [this] { toggleLoudness(); });
   fLoudBtn = lb;

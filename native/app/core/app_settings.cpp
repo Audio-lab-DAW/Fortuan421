@@ -330,6 +330,7 @@ void AppCore::wireSettings() {
   sendListen();
   applyRates();
   fUi.tipsOn = p.flag("general.tooltips");
+  fArr->hintLine()->on = p.flag("general.hints");
   ui::dragnote::on = p.flag("look.dragChange");
   fFrame->timeMachine.setKeep((int)p.number("project.timeMachineKeep"));
   auto undoFile = [&p] {
@@ -388,6 +389,7 @@ void AppCore::wireSettings() {
     } else if (id == "audio.armSetup") arming();
     else if (id.rfind("arrange.", 0) == 0) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
+    else if (id == "general.hints") { fArr->hintLine()->on = p.flag(id); fArr->hintLine()->setHint("", 0); }
     else if (id == "look.dragChange") ui::dragnote::on = p.flag(id);
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));
     else if (id == "project.undoInFile" || id == "project.undoKeep") undoFile();

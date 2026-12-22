@@ -97,6 +97,7 @@ class AppCore {
   ui::ArrangeScreen* arrangement() const { return fArr; }
   ui::KeyPiano* keyPiano() const { return fKeys; }
   dev::DevicesDock* devicesDock() const { return fDevices; }
+  ui::View* bottomBar() const { return fArrBottom; }  // the transport bar and the Map
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)

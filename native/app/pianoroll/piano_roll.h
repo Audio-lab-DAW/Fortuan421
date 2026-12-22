@@ -371,6 +371,7 @@ class PrCanvas : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
+  std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool canFocus() const override { return true; }

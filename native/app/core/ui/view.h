@@ -104,9 +104,14 @@ class View {
   bool enabled() const { return fEnabled; }
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
+  std::string cmd;           // the command this control runs: its tooltip and hint show that command's current key
+  float hitPad = 0;          // a small control also takes presses this far outside its frame, where no other control is (points)
   Cursor cursor = Cursor::None;  // the pointer's shape over it
   // Tutorial mode: what is under a point of this view, and the part it is about (the whole view unless changed)
-  virtual std::string helpAt(SkPoint local, SkRect* area) const { return tip; }
+  virtual std::string helpAt(SkPoint local, SkRect* area) const;
+  // the hint line: one line for the thing at this point, in parts divided by " · "; a part that begins with "Shift: ",
+  // "Mod: " (Cmd / Ctrl) or "Alt: " lights up while that key is held. "" = what helpAt says
+  virtual std::string hintAt(SkPoint local) const { return {}; }
   bool dimsUnder = true;     // a modal layer darkens the window under it
   bool clips = false;        // clip children to the bounds
   // task CTX: this view moves its content by scrolling or zooming, so text may be cut at its edges: 1 = sideways, 2 = up and
@@ -278,6 +283,13 @@ class Window {
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
   bool tipsOn = true;  // Settings > General > tooltips
   bool tooltipOpen() const { return fTip != nullptr; }
+  // ---- task EASE: the hint line, the current keys, areas
+  std::function<void(const std::string& hint, uint32_t mods)> onHint;  // the hint or the held keys changed
+  std::function<std::string(const std::string& cmd)> keyOf;            // a command's current key as text ("" = none)
+  std::string tipText(const View* v) const;                            // its tip with that key
+  std::function<std::vector<View*>()> areas;                           // the window's areas in the order the keyboard jumps
+  View* activeArea() const { return View::alive(fArea) ? fArea : nullptr; }  // has a thin outline
+  void nextArea(bool back);
   // MIDI learn: while set, a press goes here first; true = used up (with its release)
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
@@ -340,6 +352,10 @@ class Window {
   void showTip();
   void cycleFocus(bool back);
   void updateCursor();
+  void updateHint();
+  void setArea(View* a);
+  void followArea();
+  void paintArea(SkCanvas* c, const SkRect& clip);
   void route(const PointerEvent& e);
 
   Host& fHost;
@@ -356,6 +372,10 @@ class Window {
   View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
   double fTipDue = -1;
   Cursor fCursor = Cursor::Arrow;
+  std::string fHint;
+  uint32_t fHintMods = 0;
+  View* fArea = nullptr;
+  SkRect fAreaRect = SkRect::MakeEmpty();  // where its outline was drawn last
   View* fMove = nullptr;    // the layer being moved (or pressed on empty space: it moves after 3 points)
   SkPoint fMoveFrom{0, 0}, fMoveAt{0, 0};
   bool fMoving = false;
