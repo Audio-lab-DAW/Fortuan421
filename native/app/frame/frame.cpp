@@ -81,12 +81,9 @@ void AppFrame::begin() {
   updater.setOrigin("https://github.com/Audio-lab-DAW/");
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
-    if (prefs.text("updates.later") == v && unixNow() - prefs.number("updates.laterAt") < 24 * 3600) return;
-    if ((updateBusy && updateBusy()) || !fWin.layers().empty()) {
-      notices.post("Fortuan " + v + " is out. Help > Check for Updates installs it.", 0, Notices::Once);
-      return;
-    }
-    openUpdates(fWin, updater);
+    if (saidLater(v)) return;
+    fOffer = !offerUpdate();  // something is open or playing: a line now, the window when the user comes back to the app
+    if (fOffer) notices.post("Fortuan " + v + " is out. Help > Check for Updates installs it.", 0, Notices::Once);
   };
   updater.onLater = [this] {
     prefs.set("updates.later", Json(updater.manifest().label()));
@@ -117,6 +114,7 @@ void AppFrame::showStartup() {
     fCrashed = false;  // asked once
     return;
   }
+  fStarting = true;  // the system says "in front" while the splash still covers the window
   auto reopened = std::make_shared<bool>(false);
   auto work = [this, reopened] {
     if (!fSafe && prefs.flag("general.restoreSession")) {
@@ -130,6 +128,7 @@ void AppFrame::showStartup() {
   };
   auto after = [this, reopened] {
     if (!*reopened && prefs.flag("general.startScreen") && !fSafe) cmds.run("file.start");
+    fStarting = false;
     checkUpdatesQuietly();
   };
   // task SPN: the splash is the loading screen: it shows first, the project opens under it, the start screen follows it
@@ -142,9 +141,23 @@ void AppFrame::showStartup() {
   after();
 }
 
+bool AppFrame::saidLater(const std::string& v) const {
+  return prefs.text("updates.later") == v && unixNow() - prefs.number("updates.laterAt") < 24 * 3600;
+}
+
+bool AppFrame::offerUpdate() {
+  if ((updateBusy && updateBusy()) || !fWin.layers().empty()) return false;
+  openUpdates(fWin, updater);
+  return true;
+}
+
 void AppFrame::checkUpdatesQuietly() {
-  if (!prefs.flag("general.checkUpdates") || !updater.hasIO() || !updater.fromCI()) return;
+  if (fStarting || !prefs.flag("general.checkUpdates") || !updater.hasIO() || !updater.fromCI()) return;
   if (updateBusy && updateBusy()) return;
+  if (fOffer && updater.state() == Updater::Available) {
+    if (saidLater(updater.manifest().label()) || offerUpdate()) fOffer = false;
+    return;
+  }
   const double t = unixNow();
   if (fUpdateLook > 0 && t - fUpdateLook < 4 * 3600) return;
   fUpdateLook = t;

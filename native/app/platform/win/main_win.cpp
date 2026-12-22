@@ -625,12 +625,10 @@ static HMENU buildMenuBar(const std::vector<fn::Menu>& menus) {
       AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
       AppendMenuW(sub, MF_STRING, kCmdBase + (UINT)fn::Command::Quit, L"Exit\tAlt+F4");
     }
+    if (m.title == "Help") AppendMenuW(sub, MF_STRING, kCmdBase + (UINT)fn::Command::About, L"About Fortuan Native");
     if (m.title == "View") AppendMenuW(sub, MF_STRING, kCmdBase + (UINT)fn::Command::Minimize, L"Minimize");
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)sub, toWide(m.title).c_str());
   }
-  HMENU help = CreatePopupMenu();
-  AppendMenuW(help, MF_STRING, kCmdBase + (UINT)fn::Command::About, L"About Fortuan Native");
-  AppendMenuW(bar, MF_POPUP, (UINT_PTR)help, L"Help");
   return bar;
 }
 

@@ -532,7 +532,7 @@ void AppCore::appShown(bool shown) {
   fInBack = !shown;
   applyRates();
   if (!shown) songTick(true);
-  else fFrame->checkUpdatesQuietly();
+  else if (!fStartup) fFrame->checkUpdatesQuietly();  // (before the first frame the start itself looks, once the splash is gone)
 }
 
 // a layer over an open plug-in window (a menu, Settings, the palette) hides the plug-in panels: they are system windows
