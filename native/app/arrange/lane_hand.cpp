@@ -1359,7 +1359,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
   const SkRect clipR = c->getLocalClipBounds();
   const bool P = L.param;
   c->drawRect(SkRect::MakeLTRB(clipR.left(), y, clipR.right(), y + h), fillP(withAlpha(th.chrome, 0.55f)));
-  const SkColor on = mix(t.color, 0xffffffff, 0.75f), col = L.off ? th.dis : on;
+  const SkColor on = mix(t.color, pageC(0xffffffff), 0.75f), col = L.off ? th.dis : on;
   const float r = dotR(), a = h > 18 ? dotA() : 0;
   auto Y = [&](double v) { return yOf(v, y, h, P); };
   // the line, a light fill under it, the dots and the bend diamonds of one list of dots
@@ -1548,7 +1548,7 @@ void LaneHand::drawOver(SkCanvas* c, const Ctx& x) {
   const SkRect r = fLand.r;
   const int ti = fLand.track;
   if (ti < 0 || ti >= (int)fS->song()->tracks.size()) return;
-  const SkColor col = mix(fS->song()->tracks[ti].color, 0xffffffff, 0.75f);
+  const SkColor col = mix(fS->song()->tracks[ti].color, pageC(0xffffffff), 0.75f);
   c->save();
   c->clipRect(r.makeOutset(2, 2));
   c->drawRect(r, fillP(withAlpha(th.chrome, 0.8f)));

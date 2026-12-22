@@ -113,8 +113,8 @@ int ArrTempoRow::tagUnder(SkPoint p) const {
 
 void ArrTempoRow::paint(SkCanvas* c, const Ctx& x) {
   const float W = bounds().width();
-  c->drawRect(bounds(), fillP(0xff0f1116));
-  c->drawLine(0, kH - 0.5f, W, kH - 0.5f, lineP(0xff24272c));
+  c->drawRect(bounds(), fillP(pageC(0xff0f1116)));
+  c->drawLine(0, kH - 0.5f, W, kH - 0.5f, lineP(pageC(0xff24272c)));
   if (!fS->song()) return;
   const ArrView& v = fS->view();
   const auto& P = pointsOf(fS);
@@ -128,7 +128,7 @@ void ArrTempoRow::paint(SkCanvas* c, const Ctx& x) {
       const double b = G.barStart(bar);
       if (b > end) break;
       const float gx = std::floor(xOf(b)) + 0.5f;
-      c->drawLine(gx, 0, gx, kH, lineP(0xff1d2026));
+      c->drawLine(gx, 0, gx, kH, lineP(pageC(0xff1d2026)));
       bar += std::max(1, (int)std::ceil(24 / std::max(0.01, G.at(b).barLen() * v.ppb)));
     }
   }
@@ -300,7 +300,7 @@ void ArrTempoHead::beatTo(double beat) {
 
 void ArrTempoHead::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(bounds(), fillP(x.th.panel2));
-  c->drawLine(0, bounds().height() - 0.5f, bounds().width(), bounds().height() - 0.5f, lineP(0xff24272c));
+  c->drawLine(0, bounds().height() - 0.5f, bounds().width(), bounds().height() - 0.5f, lineP(pageC(0xff24272c)));
   textAt(c, x, "TEMPO", 10, 26, 10, x.th.lab, false, true);
   textAt(c, x, fBpm, 62, 27, 13, kTempo, true, true);
   textAt(c, x, fSig, bounds().width() - 12 - textW(x, fSig, 12, true), 27, 12, kSig, true, true);

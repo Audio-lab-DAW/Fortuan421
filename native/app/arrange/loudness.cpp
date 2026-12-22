@@ -36,9 +36,9 @@ std::string targetText(const LoudTarget& t) {
 }
 // the web's rule: green within 1 LU of the target, yellow louder, red more than 3 LU louder
 SkColor numberColor(float s, float target) {
-  if (s <= kNone) return 0xffe8ebf2;
+  if (s <= kNone) return pageC(0xffe8ebf2);
   const float d = s - target;
-  return std::fabs(d) <= 1 ? 0xff6fe6ae : d > 3 ? 0xffff8a8a : d > 1 ? kYellow : 0xffe8ebf2;
+  return std::fabs(d) <= 1 ? pageC(0xff6fe6ae) : d > 3 ? pageC(0xffff8a8a) : d > 1 ? kYellow : pageC(0xffe8ebf2);
 }
 
 // a small button of the window's title row (an icon or a word)
@@ -51,7 +51,7 @@ class HeadButton : public Button {
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     Button::paint(c, x);
-    if (fIc) drawIcon(c, *fIc, SkRect::MakeXYWH(bounds().centerX() - 6.5f, bounds().centerY() - 6.5f, 13, 13), fOn ? SK_ColorWHITE : 0xffcfd3db);
+    if (fIc) drawIcon(c, *fIc, SkRect::MakeXYWH(bounds().centerX() - 6.5f, bounds().centerY() - 6.5f, 13, 13), fOn ? SK_ColorWHITE : pageC(0xffcfd3db));
   }
   std::string describe() const override { return fIc ? tip : fLabel->text(); }
 
@@ -157,24 +157,24 @@ void LoudModel::step(double now, const song::Meter* m, bool playing) {
 void drawLoudHistory(SkCanvas* c, const Ctx& x, const LoudModel& m, const SkRect& r, float secs, float lo, float hi, bool full) {
   const float T = m.target().lufs;
   auto Y = [&](float v) { return r.bottom() - r.height() * (std::clamp(v, lo, hi) - lo) / (hi - lo); };
-  c->drawRect(SkRect::MakeLTRB(r.left(), Y(T + 1), r.right(), Y(T - 1)), fillP(SkColorSetARGB(31, 62, 207, 142)));
+  c->drawRect(SkRect::MakeLTRB(r.left(), Y(T + 1), r.right(), Y(T - 1)), fillP(pageC(SkColorSetARGB(31, 62, 207, 142))));
   SkFont f = x.text.mono();
   f.setSize(7.5f);
   auto width = [&](const std::string& s) { return f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8); };
   auto text = [&](const std::string& s, float px, float py, SkColor col) { c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, px, py, f, fillP(col)); };
-  const SkColor mut = 0xff7d8292;
+  const SkColor mut = pageC(0xff7d8292);
   const int span = (int)std::lround(secs * 10), n = std::min(m.count(), span);
   const float dx = r.width() / float(span - 1);
   if (full) {
     for (float v = T + std::ceil((lo - T) / 3) * 3; v <= hi; v += 3) {
       const bool major = (int)std::lround(v - T) % 6 == 0;
       const float y = std::round(Y(v)) + 0.5f;
-      c->drawLine(r.left(), y, r.right(), y, lineP(SkColorSetARGB(major ? 30 : 13, 255, 255, 255)));
+      c->drawLine(r.left(), y, r.right(), y, lineP(pageC(SkColorSetARGB(major ? 30 : 13, 255, 255, 255))));
       if (major && y > r.top() + 3 && y < r.bottom() - 3) { std::string s = trimmed(v); text(s, r.left() - 3 - width(s), y + 2.5f, v == T ? kAmber : mut); }
     }
     for (int s = 0; s <= (int)secs; s += 5) {
       const float px = r.right() - s * 10 * dx;
-      c->drawLine(px, r.bottom() - 3, px, r.bottom(), lineP(SkColorSetARGB(90, 255, 255, 255)));
+      c->drawLine(px, r.bottom() - 3, px, r.bottom(), lineP(pageC(SkColorSetARGB(90, 255, 255, 255))));
       std::string t = s ? "\u2212" + std::to_string(s) + " s" : "now";
       const float w = width(t), px0 = s ? px - w / 2 : px - w;
       if (px0 >= r.left()) text(t, px0, r.bottom() + 9, mut);
@@ -204,7 +204,7 @@ void drawLoudHistory(SkCanvas* c, const Ctx& x, const LoudModel& m, const SkRect
       p.setStrokeCap(SkPaint::kRound_Cap);
       c->drawPath(b.detach(), p);
     };
-    if (full) stroke(mom, SkColorSetARGB(64, 255, 255, 255), 1);
+    if (full) stroke(mom, pageC(SkColorSetARGB(64, 255, 255, 255)), 1);
     const SkColor cols[3] = {kCyan, kYellow, kRed};
     for (int k = 0; k < 3; ++k) stroke(line[k], cols[k], full ? 1.4f : 1.3f);
   }
@@ -217,7 +217,7 @@ void drawLoudHistory(SkCanvas* c, const Ctx& x, const LoudModel& m, const SkRect
     c->drawLine(r.left(), y, r.right(), y, p);
   }
   float lx = r.left() + 4;
-  const std::pair<const char*, SkColor> legend[] = {{"S", kCyan}, {"M", SkColorSetARGB(128, 255, 255, 255)}, {"I", kAmber}, {"TARGET \u00b11 LU", withAlpha(kGreen, 0.9f)}};
+  const std::pair<const char*, SkColor> legend[] = {{"S", kCyan}, {"M", pageC(SkColorSetARGB(128, 255, 255, 255))}, {"I", kAmber}, {"TARGET \u00b11 LU", withAlpha(kGreen, 0.9f)}};
   for (auto& [t, col] : legend) { text(t, lx, r.top() + 9, col); lx += width(t) + 7; }
 }
 
@@ -240,15 +240,15 @@ void LoudButton::paint(SkCanvas* c, const Ctx& x) {
   const float top = std::round(b.centerY() - 10);
   for (int i = 0; i < 2; ++i) {
     const SkRect w = SkRect::MakeXYWH(8 + i * 5.f, top, 4, 20);
-    c->drawRect(w, fillP(0xff1b1e26));
+    c->drawRect(w, fillP(pageC(0xff1b1e26)));
     const float d = dB(fM.pk[i]), h = std::clamp((d + 48) / 48, 0.f, 1.f) * 20, hh = std::clamp((fM.hold[i] + 48) / 48, 0.f, 1.f) * 20;
     c->drawRect(SkRect::MakeLTRB(w.left(), w.bottom() - h, w.right(), w.bottom()), fillP(d > -3 ? kRed : d > -12 ? kYellow : kGreen));
-    if (fM.hold[i] > -47) c->drawRect(SkRect::MakeXYWH(w.left(), w.bottom() - hh, 4, 1), fillP(fM.hold[i] >= -0.1f ? 0xffff1d6e : SkColorSetARGB(217, 240, 244, 250)));
+    if (fM.hold[i] > -47) c->drawRect(SkRect::MakeXYWH(w.left(), w.bottom() - hh, 4, 1), fillP(fM.hold[i] >= -0.1f ? pageC(0xffff1d6e) : pageC(SkColorSetARGB(217, 240, 244, 250))));
   }
   const float T = fM.target().lufs;
   if (!compact) {
     const SkRect g = SkRect::MakeXYWH(22, top, 34, 20);
-    c->drawRRect(SkRRect::MakeRectXY(g, 3, 3), fillP(SkColorSetARGB(8, 255, 255, 255)));
+    c->drawRRect(SkRRect::MakeRectXY(g, 3, 3), fillP(pageC(SkColorSetARGB(8, 255, 255, 255))));
     drawLoudHistory(c, x, fM, g.makeInset(0, 1), 30, T - 18, T + 6, false);
   }
   const std::string t = loudNumber(fM.S) + (compact ? "" : " LUFS");
@@ -343,14 +343,14 @@ void LoudWindow::numbers() {
 void LoudWindow::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const float rad = fPinned ? 10 : 12;
-  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(fPinned ? SkColorSetARGB(165, 20, 22, 29) : SkColorSetARGB(250, 19, 20, 27)));
-  SkPaint edge = lineP(SkColorSetARGB(fPinned ? 51 : 36, 255, 255, 255));
+  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(fPinned ? pageC(SkColorSetARGB(165, 20, 22, 29)) : pageC(SkColorSetARGB(250, 19, 20, 27))));
+  SkPaint edge = lineP(pageC(SkColorSetARGB(fPinned ? 51 : 36, 255, 255, 255)));
   edge.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), edge);
   if (!fPinned) {
     drawIcon(c, kLoud, SkRect::MakeXYWH(10, 12.5f, 15, 15), kCyan);
     SkFont f = x.text.inter(600, 12);
-    c->drawSimpleText("Master loudness", 15, SkTextEncoding::kUTF8, 31, 24.5f, f, fillP(0xffe8ebf3));
+    c->drawSimpleText("Master loudness", 15, SkTextEncoding::kUTF8, 31, 24.5f, f, fillP(pageC(0xffe8ebf3)));
   }
   // the three read-outs
   const LoudTarget& T = fM.target();
@@ -361,14 +361,14 @@ void LoudWindow::paint(SkCanvas* c, const Ctx& x) {
   SkFont lf = x.text.inter(400, 9.5f), vf = x.text.inter(600, 12);
   for (int i = 0; i < 3; ++i) {
     const SkRect r = SkRect::MakeXYWH(x0 + i * (w + 4), fPinned ? 4 : 37, w, fPinned ? 31 : 24);
-    c->drawRRect(SkRRect::MakeRectXY(r, 7, 7), fillP(SkColorSetARGB(fPinned ? 120 : 153, 6, 7, 10)));
-    c->drawSimpleText(n[i], std::strlen(n[i]), SkTextEncoding::kUTF8, r.left() + 7, fPinned ? r.top() + 12 : r.centerY() + 3.5f, lf, fillP(0xff8d92a3));
+    c->drawRRect(SkRRect::MakeRectXY(r, 7, 7), fillP(pageC(SkColorSetARGB(fPinned ? 120 : 153, 6, 7, 10))));
+    c->drawSimpleText(n[i], std::strlen(n[i]), SkTextEncoding::kUTF8, r.left() + 7, fPinned ? r.top() + 12 : r.centerY() + 3.5f, lf, fillP(pageC(0xff8d92a3)));
     const float tw = vf.measureText(v[i].data(), v[i].size(), SkTextEncoding::kUTF8);
     c->drawSimpleText(v[i].data(), v[i].size(), SkTextEncoding::kUTF8, fPinned ? r.left() + 7 : r.right() - 7 - tw, fPinned ? r.top() + 25 : r.centerY() + 4.3f, vf,
-                      fillP(i == 2 && tp > T.dbtp ? 0xffff8a8a : 0xffe8ebf3));
+                      fillP(i == 2 && tp > T.dbtp ? pageC(0xffff8a8a) : pageC(0xffe8ebf3)));
   }
   const SkRect g = graphRect();
-  c->drawRRect(SkRRect::MakeRectXY(g, 7, 7), fillP(fPinned ? SkColorSetARGB(130, 5, 6, 9) : 0xff0b0c11));
+  c->drawRRect(SkRRect::MakeRectXY(g, 7, 7), fillP(fPinned ? pageC(SkColorSetARGB(130, 5, 6, 9)) : pageC(0xff0b0c11)));
   drawLoudHistory(c, x, fM, SkRect::MakeLTRB(g.left() + 28, g.top() + 6, g.right() - 6, g.bottom() - 14), 30, T.lufs - 24, T.lufs + 9, true);
 }
 

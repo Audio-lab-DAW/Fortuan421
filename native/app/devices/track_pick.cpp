@@ -97,4 +97,24 @@ std::vector<std::string> sidechainsOf(const Value& t) {
   return out;
 }
 
+bool feeds(const Value& tracks, const std::string& from, const std::string& to) { return fedBy(tracks, from).count(to) > 0; }
+
+Value withSidechain(const Value& f, const std::string& src) {
+  const std::string type = text(f.get("type"));
+  Value p = f.get("p");
+  if (!p.isObj()) p = fm::emptyObj();
+  p = fm::objWithout(fm::objWithout(p, fm::key("sc")), fm::key("src"));
+  if (!src.empty()) {
+    if (type == "side" || type == "duck" || type == "ftvs") p = fm::objWith(p, fm::key("src"), Value::str(src));
+    if (type == "ftvs") p = fm::objWith(p, fm::key("trig"), Value::str("audio"));
+    if (type != "side") {
+      fm::ObjBuilder sc;
+      sc.set(fm::key("src"), Value::str(src));
+      sc.set(fm::key("tap"), Value::str("fx"));
+      p = fm::objWith(p, fm::key("sc"), sc.build());
+    }
+  }
+  return fm::objWith(f, fm::key("p"), p);
+}
+
 }  // namespace fn::dev

@@ -122,6 +122,7 @@ class WebHost : public fn::Host {
   std::string settingsDir() override { return "/settings"; }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "WebGL 2"; }
+  int systemDark() override { return EM_ASM_INT({ return matchMedia("(prefers-color-scheme: dark)").matches ? 1 : 0; }); }
   double displayHz() override { return 0; }
 
   // ---- surface ----

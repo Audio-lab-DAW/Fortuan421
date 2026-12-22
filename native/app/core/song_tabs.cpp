@@ -73,7 +73,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
     ui::openDialog(fUi, "Seven songs are open", "That is the most at once. Close a song tab first, then try again.", {"OK"}, [](int) {});
     return false;
   }
-  if (!reuse) { keepSong(*cur); noteTab(); }
+  if (!reuse) { keepSong(*cur); versionLeave(); noteTab(); }
   std::unique_ptr<song::Song> old;
   fArr->onPark = [&old](std::unique_ptr<song::Song> s) { old = std::move(s); };
   fTabBusy = true;
@@ -91,6 +91,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   fTabs[fTab].blank = blank;
   fArr->locate(0);  // the time readouts too
   if (fCtl) fCtl->hub().appChanged();
+  songOpened();
   noteTab();
   showTabs();
   noteSession();
@@ -123,6 +124,7 @@ bool AppCore::switchTab(int i) {
   if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
   if (fArr->playing()) fArr->stop();
   if (fArr->song()) keepSong(*fArr->song());
+  versionLeave();
   noteTab();
   showArrangement(true);
   const int from = fTab;
@@ -138,6 +140,7 @@ bool AppCore::switchTab(int i) {
   fTab = i;
   lookBack(fTabs[i]);
   if (fCtl) fCtl->hub().appChanged();
+  songOpened(true);
   showTabs();
   noteSession();
   return true;
@@ -162,6 +165,7 @@ bool AppCore::closeTab(int i) {
       fTabs[0] = SongTab();
       fTabs[0].blank = true;
       if (fCtl) fCtl->hub().appChanged();
+      songOpened(true);
     }
     noteTab();
     showTabs();
@@ -198,6 +202,7 @@ void AppCore::renameTab(int i) {
     song::Song* s = fArr->song();
     if (!s || n.empty() || n == s->name) return;
     s->name = n;
+    if (s->path.empty() && !fVersionsOf.empty()) { fFrame->timeMachine.moveSong(fVersionsOf, versionsKey()); fVersionsOf = versionsKey(); }  // its versions come along
     s->setUnsaved();
     fTabs[fTab].blank = false;
     fArr->edited(false);

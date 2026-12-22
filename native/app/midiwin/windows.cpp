@@ -165,7 +165,7 @@ class CapLanes : public View {
         each([&](const PlayedNote& q, bool held) {
           float yy = y0 + 6 + (1 - float(q.p - lo) / float(hi - lo)) * (kLane - 12 - nh);
           float xa = xAt(q.c0, R), xb = std::max(xa + 2, xAt(std::min(q.c1, R), R));
-          p.setColor(held ? 0xffffd76b : q.used ? withAlpha(x.th.accent, 0.4f) : x.th.accent);
+          p.setColor(held ? pageC(0xffffd76b) : q.used ? withAlpha(x.th.accent, 0.4f) : x.th.accent);
           c->drawRoundRect(SkRect::MakeLTRB(xa, yy, xb, yy + nh), 1.5f, 1.5f, p);
         });
       } else if (all) {
@@ -342,26 +342,26 @@ class CmbPads : public View {
         SkRRect rr = SkRRect::MakeRectXY(r, 5, 5);
         p.setStyle(SkPaint::kFill_Style);
         if (k.chord) {
-          p.setColor(k.color ? shadeColor(k.color, k.shade) : 0xff16171c);
+          p.setColor(k.color ? shadeColor(k.color, k.shade) : pageC(0xff16171c));
           c->drawRRect(rr, p);
-          if (k.held) { p.setColor(0x55ffffff); c->drawRRect(rr, p); }
-          if (!k.text.empty()) drawText(c, x, k.text, r.centerX(), r.centerY() + 4, 11, k.shade == 0 ? 0xff0d0e12 : 0xfff2f4f8, true);
+          if (k.held) { p.setColor(pageC(0x55ffffff)); c->drawRRect(rr, p); }
+          if (!k.text.empty()) drawText(c, x, k.text, r.centerX(), r.centerY() + 4, 11, k.shade == 0 ? pageC(0xff0d0e12) : pageC(0xfff2f4f8), true);
         } else {
           // a note pad: a dark tile with a lit strip (tall = the chord's root), the note's letter
-          p.setColor(0xff111216);
+          p.setColor(pageC(0xff111216));
           c->drawRRect(rr, p);
           if (k.color) {
             float sh = k.level == 0 ? 14 : k.level == 1 ? 8 : 4;
             p.setColor(k.held ? k.color : shadeColor(k.color, k.level == 0 ? 0 : k.level == 1 ? 1 : 2));
             c->drawRoundRect(SkRect::MakeLTRB(r.left() + 4, r.bottom() - 4 - sh, r.right() - 4, r.bottom() - 4), 2, 2, p);
             if (k.held) { p.setColor(withAlpha(k.color, 0.35f)); c->drawRRect(rr, p); }
-            drawText(c, x, k.text, r.centerX(), r.top() + 20, 11, k.level == 2 ? 0xff8b909c : 0xffe8ebf2, true);
+            drawText(c, x, k.text, r.centerX(), r.top() + 20, 11, k.level == 2 ? pageC(0xff8b909c) : pageC(0xffe8ebf2), true);
           }
         }
         if (k.hint >= 0) {  // next-chord hint: a white ring, thick = likeliest
           p.setStyle(SkPaint::kStroke_Style);
           p.setStrokeWidth(k.hint == 0 ? 3 : 1.5f);
-          p.setColor(0xffffffff);
+          p.setColor(pageC(0xffffffff));
           c->drawRRect(rr.makeOffset(0, 0), p);
           p.setStyle(SkPaint::kFill_Style);
         }

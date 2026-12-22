@@ -112,22 +112,22 @@ class MapToggle : public View {
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), fillP(SkColorSetARGB(hovered() ? 160 : 115, 0, 0, 0)));
+    c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), fillP(withAlpha(pageC(0xff0c0e10), hovered() ? 0.63f : 0.45f)));
     SkRect box = SkRect::MakeXYWH(3, 3, 8, 8);
-    c->drawRRect(SkRRect::MakeRectXY(box, 2, 2), fillP(SkColorSetARGB(*fV ? 90 : 40, 255, 255, 255)));
+    c->drawRRect(SkRRect::MakeRectXY(box, 2, 2), fillP(pageC(SkColorSetARGB(*fV ? 90 : 40, 255, 255, 255))));
     if (*fV) {
       SkPath p;
       p.moveTo(4.6f, 7.2f);
       p.lineTo(6.4f, 9);
       p.lineTo(9.6f, 4.8f);
-      SkPaint s = lineP(SkColorSetARGB(220, 12, 14, 16), 1.3f);
+      SkPaint s = lineP(pageC(SkColorSetARGB(220, 12, 14, 16)), 1.3f);
       s.setAntiAlias(true);
       c->drawPath(p, s);
     }
     SkFont f = x.text.inter(600, 7);
     std::string up = fLabel;
     for (char& ch : up) ch = (char)std::toupper((unsigned char)ch);
-    c->drawSimpleText(up.data(), up.size(), SkTextEncoding::kUTF8, 14, 10, f, fillP(SkColorSetARGB(*fV ? 140 : 90, 255, 255, 255)));
+    c->drawSimpleText(up.data(), up.size(), SkTextEncoding::kUTF8, 14, 10, f, fillP(pageC(SkColorSetARGB(*fV ? 140 : 90, 255, 255, 255))));
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down) return true;
@@ -157,7 +157,7 @@ class SongTab : public View {
     YGNodeStyleSetPadding(node(), YGEdgeLeft, 10);
     YGNodeStyleSetPadding(node(), YGEdgeRight, 24);
     name = add<Label>("", 1, Label::Custom, 400);
-    name->colorFn = [this](const Theme&) { return on ? SK_ColorWHITE : 0xffaeb1ba; };
+    name->colorFn = [this](const Theme&) { return on ? pageC(SK_ColorWHITE) : pageC(0xffaeb1ba); };
     name->lines(1);
     name->shrink(1);
   }
@@ -168,16 +168,16 @@ class SongTab : public View {
     SkRRect rr;
     SkVector rad[4] = {{7, 7}, {7, 7}, {0, 0}, {0, 0}};
     rr.setRectRadii(b, rad);
-    c->drawRRect(rr, fillP(on ? 0xff1f2226 : lit ? 0xff1d1f24 : 0xff191b1f));
+    c->drawRRect(rr, fillP(on ? pageC(0xff1f2226) : lit ? pageC(0xff1d1f24) : pageC(0xff191b1f)));
     if (on) {
       c->save();
       c->clipRRect(rr, true);
-      c->drawRect(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + 1.25f), fillP(0xff4c8dff));
+      c->drawRect(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + 1.25f), fillP(pageC(0xff4c8dff)));
       c->restore();
     }
     SkRect xr = closeRect();
-    if (xHover) c->drawRRect(SkRRect::MakeRectXY(xr, 4, 4), fillP(SkColorSetARGB(30, 255, 255, 255)));
-    SkPaint xp = lineP(xHover ? 0xffdcdee6 : 0xff8b8e97, 1.2f);
+    if (xHover) c->drawRRect(SkRRect::MakeRectXY(xr, 4, 4), fillP(pageC(SkColorSetARGB(30, 255, 255, 255))));
+    SkPaint xp = lineP(xHover ? pageC(0xffdcdee6) : pageC(0xff8b8e97), 1.2f);
     xp.setAntiAlias(true);
     xp.setStrokeCap(SkPaint::kRound_Cap);
     const float cx = xr.centerX(), cy = xr.centerY();
@@ -273,14 +273,14 @@ class TabStrip : public View {
 // the orbit logo of the page's transport (#bLogo): rings, a gold planet, a blue moon
 void drawLogo(SkCanvas* c, const SkRect& r) {
   const float cx = r.centerX(), cy = r.centerY();
-  SkPaint ring = lineP(0xff6f86b8, 1.2f);
+  SkPaint ring = lineP(pageC(0xff6f86b8), 1.2f);
   ring.setAntiAlias(true);
   c->drawCircle(cx, cy, 11, ring);
-  ring.setColor(0xff4d5f86);
+  ring.setColor(pageC(0xff4d5f86));
   c->drawCircle(cx, cy, 7, ring);
-  c->drawCircle(cx, cy, 3.2f, fillP(0xffc8a24a));
-  c->drawCircle(cx + 5.5f, cy + 9.4f, 2.3f, fillP(0xfff5c84c));
-  c->drawCircle(cx - 10.8f, cy - 1.8f, 1.6f, fillP(0xff8fb4ff));
+  c->drawCircle(cx, cy, 3.2f, fillP(pageC(0xffc8a24a)));
+  c->drawCircle(cx + 5.5f, cy + 9.4f, 2.3f, fillP(pageC(0xfff5c84c)));
+  c->drawCircle(cx - 10.8f, cy - 1.8f, 1.6f, fillP(pageC(0xff8fb4ff)));
 }
 
 std::vector<MenuItem> menuOf(std::initializer_list<std::pair<const char*, std::function<void()>>> l) {
@@ -318,7 +318,7 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius) {
   SkRRect rr = SkRRect::MakeRectXY(r, radius, radius);
   SkPaint p;
   p.setAntiAlias(true);
-  vgrad(p, r, 0xff0c0d12, 0xff08090c);
+  vgrad(p, r, pageC(0xff0c0d12), pageC(0xff08090c));
   c->drawRRect(rr, p);
   // the page's inset shadow at the top and the 1 px light under the bottom edge
   c->save();
@@ -327,7 +327,7 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius) {
   vgrad(sh, SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + 5), SkColorSetARGB(110, 0, 0, 0), SK_ColorTRANSPARENT);
   c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + 5), sh);
   c->restore();
-  SkPaint edge = lineP(SkColorSetARGB(9, 255, 255, 255), 1);
+  SkPaint edge = lineP(pageC(SkColorSetARGB(9, 255, 255, 255)), 1);
   edge.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(r.makeOffset(0, 0.5f), radius, radius), edge);
 }
@@ -364,7 +364,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   } else if (style == Plain) {
     flatFace(c, x.th, b, {false, hot, down, false, 0, rad});
   } else if (!first) {
-    c->drawRect(SkRect::MakeXYWH(0, 1, 1, b.height() - 2), fillP(SkColorSetARGB(13, 255, 255, 255)));  // the page's inset hairline
+    c->drawRect(SkRect::MakeXYWH(0, 1, 1, b.height() - 2), fillP(pageC(SkColorSetARGB(13, 255, 255, 255))));  // the page's inset hairline
   }
   if (on && litTop) {
     SkPaint p;
@@ -374,12 +374,13 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   } else if (on && style != Lcd) {
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(SkColorSetARGB(56, 76, 141, 255));
+    p.setColor(pageC(SkColorSetARGB(56, 76, 141, 255)));
     c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), std::max(rad, 4.f), std::max(rad, 4.f)), p);
   }
-  if ((hot || down) && style == Seg) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB(down ? 28 : 16, 255, 255, 255)));
+  if ((hot || down) && style == Seg) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(pageC(SkColorSetARGB(down ? 28 : 16, 255, 255, 255))));
   light(c, x, on, rad);
-  SkColor ic = on && onInk ? onInk : ink;
+  const SkColor onCol = onInk && SkColorGetA(litTop) == 255 ? onInk : pageC(onInk);  // an ink on its own lamp stays
+  SkColor ic = on && onInk ? onCol : pageC(ink);
   if (!enabled()) ic = withAlpha(ic, 0.4f);
   std::string t = showText ? fLabel->text() : std::string();
   if (caps) for (char& ch : t) ch = (char)std::toupper((unsigned char)ch);
@@ -392,11 +393,11 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   if (extra) extra(c, x, b);
   if (fIcon) { drawIcon(c, *fIcon, SkRect::MakeXYWH(x0, b.centerY() - 7.5f, 15, 15), ic); x0 += is + gap; }
   if (!t.empty()) {
-    SkColor tc = fIcon ? textInk : ic;
+    SkColor tc = fIcon ? pageC(textInk) : ic;
     if (!enabled()) tc = withAlpha(tc, 0.4f);
     if (caps) {
       float xx = x0;
-      for (char ch : t) { c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, xx, b.centerY() + textSize * 0.36f, f, fillP(on && onInk ? onInk : tc)); xx += f.measureText(&ch, 1, SkTextEncoding::kUTF8) + 1.2f; }
+      for (char ch : t) { c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, xx, b.centerY() + textSize * 0.36f, f, fillP(on && onInk ? onCol : tc)); xx += f.measureText(&ch, 1, SkTextEncoding::kUTF8) + 1.2f; }
     } else {
       c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, x0, b.centerY() + textSize * 0.36f, f, fillP(tc));
     }
@@ -410,9 +411,9 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   const float r = fTop ? 6 : 4;
-  p.setColor(fTop ? 0xff212229 : 0xff30313a);
+  p.setColor(fTop ? pageC(0xff212229) : pageC(0xff30313a));
   c->drawRRect(SkRRect::MakeRectXY(b, r, r), p);
-  SkPaint hi = lineP(SkColorSetARGB(fTop ? 10 : 18, 255, 255, 255), 1);
+  SkPaint hi = lineP(pageC(SkColorSetARGB(fTop ? 10 : 18, 255, 255, 255)), 1);
   hi.setAntiAlias(true);
   c->drawLine(b.left() + r, b.top() + 0.5f, b.right() - r, b.top() + 0.5f, hi);
   SkPaint e = lineP(SkColorSetARGB(120, 0, 0, 0), 1);
@@ -425,7 +426,7 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
 void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   drawLcd(c, b);
-  drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(7, b.centerY() - 7, 14, 14), kInkLcd);
+  drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(7, b.centerY() - 7, 14, 14), pageC(kInkLcd));
   song::Song* S = fS->song();
   double beat = 0;
   if (S) {
@@ -439,7 +440,7 @@ void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   f.setSize(11.5f);
   f.setEmbolden(true);
   float w = f.measureText(t.data(), t.size(), SkTextEncoding::kUTF8);
-  c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, b.right() - 8 - w, b.centerY() + 4.3f, f, fillP(withAlpha(kInkLcd, S && S->loopOn ? 1.f : 0.8f)));
+  c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, b.right() - 8 - w, b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), S && S->loopOn ? 1.f : 0.8f)));
 }
 
 bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
@@ -483,8 +484,8 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   // − and +
   for (int k = -1; k <= 1; k += 2) {
     const float cx = k < 0 ? b.left() + kStepW / 2 + 1 : b.right() - kStepW / 2 - 1, cy = b.centerY();
-    if (hot == k) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 6.5f, cy - 7, cx + 6.5f, cy + 7), 3, 3), fillP(SkColorSetARGB(30, 255, 255, 255)));
-    SkPaint pn = lineP(hot == k ? 0xffe6f1ff : 0xff8fa3bd, 1.4f);
+    if (hot == k) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 6.5f, cy - 7, cx + 6.5f, cy + 7), 3, 3), fillP(pageC(SkColorSetARGB(30, 255, 255, 255))));
+    SkPaint pn = lineP(hot == k ? pageC(0xffe6f1ff) : pageC(0xff8fa3bd), 1.4f);
     pn.setAntiAlias(true);
     pn.setStrokeCap(SkPaint::kRound_Cap);
     c->drawLine(cx - 3.5f, cy, cx + 3.5f, cy, pn);
@@ -585,7 +586,7 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   const bool time = b.width() > 200;  // a narrow window keeps the bar position only
   if (time) drawLcd(c, tm);
   SkFont lab = x.text.inter(700, 8.5f);
-  c->drawSimpleText("BAR", 3, SkTextEncoding::kUTF8, 9, 15, lab, fillP(0xfff5a742));
+  c->drawSimpleText("BAR", 3, SkTextEncoding::kUTF8, 9, 15, lab, fillP(pageC(0xfff5a742)));
   SkFont f = x.text.mono();
   f.setSize(12);
   f.setEmbolden(true);
@@ -611,8 +612,8 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
     for (int k = 0; k < 200; ++k) {
       const float tx = std::round(r.left() - float(fPos) + k * step) + 0.5f;
       if (tx > r.right() + 1) break;
-      if (k % beats == 0) c->drawLine(tx, r.bottom() - 4, tx, r.bottom(), lineP(SkColorSetARGB(168, 255, 255, 255)));
-      else c->drawLine(tx, r.bottom() - 2.5f, tx, r.bottom(), lineP(SkColorSetARGB(110, 255, 255, 255)));
+      if (k % beats == 0) c->drawLine(tx, r.bottom() - 4, tx, r.bottom(), lineP(pageC(SkColorSetARGB(168, 255, 255, 255))));
+      else c->drawLine(tx, r.bottom() - 2.5f, tx, r.bottom(), lineP(pageC(SkColorSetARGB(110, 255, 255, 255))));
     }
     c->restore();
   }
@@ -621,11 +622,11 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
 void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   drawLcd(c, b, 6);
-  if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillP(SkColorSetARGB(12, 255, 255, 255)));
+  if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillP(pageC(SkColorSetARGB(12, 255, 255, 255))));
   SkFont lab = x.text.inter(600, 9);
   float lx = 11;
-  if (!small) for (char ch : std::string("CPU")) { c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, lx, b.centerY() + 3.5f, lab, fillP(0xff8a8f9c)); lx += lab.measureText(&ch, 1, SkTextEncoding::kUTF8) + 1.4f; }
-  const SkColor col = fV < 0 ? 0xff8a8f9c : fV >= 85 ? 0xffff6b6b : fV >= 60 ? 0xfff5c84c : 0xff3ecf8e;
+  if (!small) for (char ch : std::string("CPU")) { c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, lx, b.centerY() + 3.5f, lab, fillP(pageC(0xff8a8f9c))); lx += lab.measureText(&ch, 1, SkTextEncoding::kUTF8) + 1.4f; }
+  const SkColor col = fV < 0 ? pageC(0xff8a8f9c) : fV >= 85 ? pageC(0xffff6b6b) : fV >= 60 ? pageC(0xfff5c84c) : pageC(0xff3ecf8e);
   std::string v = fV < 0 ? "-" : std::to_string(fV);  // - = no sound engine to measure
   SkFont f = x.text.mono();
   f.setSize(12);
@@ -653,7 +654,7 @@ class TopBar : public View {
   TopBar() { row(); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
-    p.setColor(0xff14161a);
+    p.setColor(pageC(0xff14161a));
     c->drawRect(bounds(), p);
   }
 };
@@ -689,19 +690,19 @@ class BottomBar : public View {  // the transport bar's outer strip: the page's 
     SkRRect rr = SkRRect::MakeRectXY(b, 12, 12);
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(0xff212328);
+    p.setColor(pageC(0xff212328));
     c->drawRRect(rr, p);
-    SkPaint hi = lineP(SkColorSetARGB(22, 255, 255, 255), 1);
+    SkPaint hi = lineP(pageC(SkColorSetARGB(22, 255, 255, 255)), 1);
     hi.setAntiAlias(true);
     c->drawRRect(rr.makeOffset(0, 0), hi);
-    c->drawLine(b.left() + 12, b.top() + 1.5f, b.right() - 12, b.top() + 1.5f, lineP(SkColorSetARGB(14, 255, 255, 255)));
+    c->drawLine(b.left() + 12, b.top() + 1.5f, b.right() - 12, b.top() + 1.5f, lineP(pageC(SkColorSetARGB(14, 255, 255, 255))));
   }
   bool hitSelf(SkPoint) const override { return true; }
 };
 
 class BottomHolder : public View {  // transport bar + Map, under the devices dock
  public:
-  void paint(SkCanvas* c, const Ctx& x) override { c->drawRect(bounds(), fillP(0xff121417)); }
+  void paint(SkCanvas* c, const Ctx& x) override { c->drawRect(bounds(), fillP(pageC(0xff121417))); }
 };
 }  // namespace
 
@@ -727,7 +728,7 @@ void ArrangeScreen::buildTopBar() {
   marginTop(plus, 4);
   plus->tip = "New project or open a song";
   plus->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) {
-    SkPaint p = lineP(0xffdcdee6, 1.4f);
+    SkPaint p = lineP(pageC(0xffdcdee6), 1.4f);
     p.setAntiAlias(true);
     p.setStrokeCap(SkPaint::kRound_Cap);
     c->drawLine(b.centerX() - 4.5f, b.centerY(), b.centerX() + 4.5f, b.centerY(), p);
@@ -761,7 +762,7 @@ void ArrangeScreen::buildTopBar() {
   View* sp = bar->add<View>();
   sp->width(10);
   fStatus = bar->add<Label>("", 1, Label::Custom, 400);
-  fStatus->colorFn = [](const Theme&) { return 0xff7d8292; };
+  fStatus->colorFn = [](const Theme&) { return pageC(0xff7d8292); };
   fStatus->lines(1);
   fStatus->shrink(1);
   fStatus->grow();
@@ -775,7 +776,7 @@ void ArrangeScreen::buildTopBar() {
   snapB->grow();
   snapB->tip = "Snap: what clips, loop edges, the playhead and automation lock to when you drag. Shift while dragging places freely";
   snapB->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
-    if (snap != "Off" && snap != "off") c->drawCircle(b.right() - 6, b.top() + 5, 2, fillP(0xff4cc9f0));
+    if (snap != "Off" && snap != "off") c->drawCircle(b.right() - 6, b.top() + 5, 2, fillP(pageC(0xff4cc9f0)));
   };
   fSnapBtn->onClick = [this] {
     if (runCmd && cmdOn) { runCmd("snap.menu"); return; }
@@ -824,9 +825,9 @@ void ArrangeScreen::buildTopBar() {
   tl->grow();
   tl->tip = "Left-click tool: Pointer, Scissors, Warp, Pitch";
   tl->extra = [toolIcon](SkCanvas* c, const Ctx&, const SkRect& b) {
-    drawIcon(c, kMouseL, SkRect::MakeXYWH(b.left() + 1, b.centerY() - 7, 10, 14), 0xff8a8e99);
-    drawIcon(c, *toolIcon(), SkRect::MakeXYWH(b.left() + 18, b.centerY() - 7.5f, 15, 15), 0xff8a8e99);
-    drawIcon(c, kChevron, SkRect::MakeXYWH(b.left() + 36, b.centerY() - 6, 12, 12), 0xff8a8e99);
+    drawIcon(c, kMouseL, SkRect::MakeXYWH(b.left() + 1, b.centerY() - 7, 10, 14), pageC(0xff8a8e99));
+    drawIcon(c, *toolIcon(), SkRect::MakeXYWH(b.left() + 18, b.centerY() - 7.5f, 15, 15), pageC(0xff8a8e99));
+    drawIcon(c, kChevron, SkRect::MakeXYWH(b.left() + 36, b.centerY() - 6, 12, 12), pageC(0xff8a8e99));
   };
   tl->onClick = [this, tl] {
     std::vector<MenuItem> items;
@@ -845,9 +846,9 @@ void ArrangeScreen::buildTopBar() {
   tr->grow();
   tr->tip = "Right-click tool: the menu";
   tr->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) {
-    drawIcon(c, kMouseR, SkRect::MakeXYWH(b.left() + 2, b.centerY() - 7, 10, 14), 0xff8a8e99);
-    drawIcon(c, kMenuTool, SkRect::MakeXYWH(b.left() + 19, b.centerY() - 7.5f, 15, 15), 0xff8a8e99);
-    drawIcon(c, kChevron, SkRect::MakeXYWH(b.left() + 37, b.centerY() - 6, 12, 12), 0xff8a8e99);
+    drawIcon(c, kMouseR, SkRect::MakeXYWH(b.left() + 2, b.centerY() - 7, 10, 14), pageC(0xff8a8e99));
+    drawIcon(c, kMenuTool, SkRect::MakeXYWH(b.left() + 19, b.centerY() - 7.5f, 15, 15), pageC(0xff8a8e99));
+    drawIcon(c, kChevron, SkRect::MakeXYWH(b.left() + 37, b.centerY() - 6, 12, 12), pageC(0xff8a8e99));
   };
   tr->onClick = [this, tr] {
     MenuItem m;
@@ -880,9 +881,9 @@ void ArrangeScreen::buildTopBar() {
     if (!fSong || fSong->arch.empty()) return;
     std::string n = std::to_string(fSong->arch.size());
     SkFont f = x.text.inter(700, 8);
-    c->drawCircle(b.right() - 7, b.top() + 5, 5, fillP(0xff4c8dff));
+    c->drawCircle(b.right() - 7, b.top() + 5, 5, fillP(pageC(0xff4c8dff)));
     float w = f.measureText(n.data(), n.size(), SkTextEncoding::kUTF8);
-    c->drawSimpleText(n.data(), n.size(), SkTextEncoding::kUTF8, b.right() - 7 - w / 2, b.top() + 8, f, fillP(SK_ColorWHITE));
+    c->drawSimpleText(n.data(), n.size(), SkTextEncoding::kUTF8, b.right() - 7 - w / 2, b.top() + 8, f, fillP(pageC(SK_ColorWHITE)));
   };
   WebGroup* gf = group(32);
   auto* fol = gf->add<WebButton>("", &kFollow, [this] { setFollow(!follow); });
@@ -906,9 +907,16 @@ void ArrangeScreen::buildTopBar() {
   un->onRightClick = re->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
   re->grow();
   re->ink = 0xffcfd3db;
+  // right-click: the list of steps (the web app's Undo, Redo and Time Machine buttons)
+  auto steps = [this](WebButton* b, int dir) {
+    return [this, b, dir] { SkRect r = b->winRect(); if (onHistory) onHistory({r.left(), r.bottom() + 4}, dir); };
+  };
+  un->onRightClick = steps(un, -1);
+  re->onRightClick = steps(re, 1);
   // Time Machine (lit, the page's .tmic)
   WebGroup* gm = group(32);
   auto* tm = gm->add<WebButton>("", &kTime, [this] { if (onTimeMachine) onTimeMachine(); });
+  tm->onRightClick = steps(tm, -1);
   tm->first = true;
   tm->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
   tm->grow();
@@ -1023,11 +1031,11 @@ void ArrangeScreen::buildBottom() {
   cap->tip = "Capture what you just played. Right-click: history";
   cap->onRightClick = [this] { if (runCmd) runCmd("capture.history"); };
   cap->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) {
-    drawIcon(c, kCapture, SkRect::MakeXYWH(b.left() + 7, b.centerY() - 8, 16, 16), 0xff4cc9f0);
+    drawIcon(c, kCapture, SkRect::MakeXYWH(b.left() + 7, b.centerY() - 8, 16, 16), pageC(0xff4cc9f0));
     SkRect box = SkRect::MakeLTRB(b.left() + 30, b.top() + 3, b.right() - 4, b.bottom() - 3);
     drawLcd(c, box, 5);
-    for (int i = 1; i < 4; ++i) c->drawLine(box.left() + box.width() * i / 4, box.top() + 3, box.left() + box.width() * i / 4, box.bottom() - 3, lineP(SkColorSetARGB(25, 255, 255, 255)));
-    c->drawCircle(box.right() - 4, box.top() + 4, 1.8f, fillP(0xffff5a5a));
+    for (int i = 1; i < 4; ++i) c->drawLine(box.left() + box.width() * i / 4, box.top() + 3, box.left() + box.width() * i / 4, box.bottom() - 3, lineP(pageC(SkColorSetARGB(25, 255, 255, 255))));
+    c->drawCircle(box.right() - 4, box.top() + 4, 1.8f, fillP(pageC(0xffff5a5a)));
   };
   WebGroup* gk = group(34);
   auto* kb = gk->add<WebButton>("", &kKeys, [this] { if (runCmd) runCmd("view.keyboard"); frameStateChanged(); });
@@ -1217,8 +1225,8 @@ class MapPane : public View {  // one pane of the Map: its own dark face; a hair
  public:
   explicit MapPane(bool line = true) : fLine(line) { clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override {
-    c->drawRect(bounds(), fillP(0xff0c0e10));
-    if (fLine) c->drawRect(SkRect::MakeLTRB(bounds().right() - 1, 0, bounds().right(), bounds().height()), fillP(0xff1d2024));
+    c->drawRect(bounds(), fillP(pageC(0xff0c0e10)));
+    if (fLine) c->drawRect(SkRect::MakeLTRB(bounds().right() - 1, 0, bounds().right(), bounds().height()), fillP(pageC(0xff1d2024)));
     if (onPaint) onPaint(c, x, bounds());
   }
   void paintOver(SkCanvas* c, const Ctx& x) override { if (onOver) onOver(c, x, bounds()); }
@@ -1260,13 +1268,14 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   cs->add<MapToggle>("N", &numsStereo, inv, "The correlation number");
   fScope = st->add<MeterView>(MeterView::Scope, 90, 86);
   YGNodeStyleSetMargin(fScope->node(), YGEdgeLeft, 10);
+  // the scope, spectrum and wave are dark screens in every theme (the theme's display colour): plain white lines on them
   st->onPaint = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
     if (!gridStereo) return;
     const float cx = b.centerX(), cy = 14 + (b.height() - 14) / 2, r = std::min(b.width(), b.height() - 14) / 2 - 6;
-    SkPaint g = lineP(SkColorSetARGB(28, 255, 255, 255));
+    SkPaint g = lineP(pageC(SkColorSetARGB(28, 255, 255, 255)));
     c->drawLine(cx - r, cy, cx + r, cy, g);
     c->drawLine(cx, cy - r, cx, cy + r, g);
-    SkPaint d = lineP(SkColorSetARGB(18, 255, 255, 255));
+    SkPaint d = lineP(pageC(SkColorSetARGB(18, 255, 255, 255)));
     c->drawLine(cx - r * 0.7f, cy - r * 0.7f, cx + r * 0.7f, cy + r * 0.7f, d);
     c->drawLine(cx - r * 0.7f, cy + r * 0.7f, cx + r * 0.7f, cy - r * 0.7f, d);
   };
@@ -1276,13 +1285,13 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     f.setSize(8);
     const float cx = b.centerX(), cy = 14 + (b.height() - 14) / 2, r = std::min(b.width(), b.height() - 14) / 2 - 6;
     if (gridStereo) {
-      c->drawSimpleText("L", 1, SkTextEncoding::kUTF8, cx - r * 0.7f - 8, cy - r * 0.7f + 2, f, fillP(SkColorSetARGB(90, 255, 255, 255)));
-      c->drawSimpleText("R", 1, SkTextEncoding::kUTF8, cx + r * 0.7f + 3, cy - r * 0.7f + 2, f, fillP(SkColorSetARGB(90, 255, 255, 255)));
+      c->drawSimpleText("L", 1, SkTextEncoding::kUTF8, cx - r * 0.7f - 8, cy - r * 0.7f + 2, f, fillP(pageC(SkColorSetARGB(90, 255, 255, 255))));
+      c->drawSimpleText("R", 1, SkTextEncoding::kUTF8, cx + r * 0.7f + 3, cy - r * 0.7f + 2, f, fillP(pageC(SkColorSetARGB(90, 255, 255, 255))));
     }
     if (numsStereo && fS->playing()) {
       char t[16];
       std::snprintf(t, sizeof t, "%+.2f", fCorr);
-      c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.right() - 30, b.bottom() - 4, f, fillP(fCorr < 0 ? 0xffff6b6b : SkColorSetARGB(130, 255, 255, 255)));
+      c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.right() - 30, b.bottom() - 4, f, fillP(fCorr < 0 ? pageC(0xffff6b6b) : pageC(SkColorSetARGB(130, 255, 255, 255))));
     }
   };
   // spectrum (scrolling)
@@ -1304,8 +1313,8 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     const char* hz[4] = {"10k", "1k", "100", ""};
     for (int i = 1; i < 4; ++i) {
       float y = top + (bot - top) * i / 4;
-      c->drawLine(0, y + 0.5f, b.width() - 1, y + 0.5f, lineP(SkColorSetARGB(20, 255, 255, 255)));
-      c->drawSimpleText(hz[i - 1], std::strlen(hz[i - 1]), SkTextEncoding::kUTF8, b.width() - 24, y - 2, f, fillP(SkColorSetARGB(70, 255, 255, 255)));
+      c->drawLine(0, y + 0.5f, b.width() - 1, y + 0.5f, lineP(pageC(SkColorSetARGB(20, 255, 255, 255))));
+      c->drawSimpleText(hz[i - 1], std::strlen(hz[i - 1]), SkTextEncoding::kUTF8, b.width() - 24, y - 2, f, fillP(pageC(SkColorSetARGB(70, 255, 255, 255))));
     }
   };
   // the song's wave (scrolling)
@@ -1336,7 +1345,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     f.setSize(11);
     const char* t = "Play the song to draw its wave";
     const float w = f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
-    c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.centerX() - w / 2, b.height() * 0.45f + 4, f, fillP(SkColorSetARGB(90, 255, 255, 255)));
+    c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.centerX() - w / 2, b.height() * 0.45f + 4, f, fillP(pageC(SkColorSetARGB(90, 255, 255, 255))));
   };
   // levels: dBFS L R, LUFS M S I
   auto* lv = add<MapPane>();
@@ -1352,7 +1361,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   lv->onPaint = [this](SkCanvas* c, const Ctx& x, const SkRect& b) {
     SkFont h = x.text.mono();
     h.setSize(8.5f);
-    const SkColor lab = SkColorSetARGB(150, 255, 255, 255);
+    const SkColor lab = pageC(SkColorSetARGB(150, 255, 255, 255));
     c->drawSimpleText("dBFS", 4, SkTextEncoding::kUTF8, 3, 11, h, fillP(lab));
     c->drawSimpleText("LUFS", 4, SkTextEncoding::kUTF8, 59, 11, h, fillP(lab));
     const float top = 22, bot = 92;
@@ -1360,20 +1369,20 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     sf.setSize(7.5f);
     for (int db : {0, -12, -24, -48}) {
       std::string t = std::to_string(db);
-      c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, 1, levelY((float)db, top, bot) + 3, sf, fillP(SkColorSetARGB(120, 255, 255, 255)));
+      c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, 1, levelY((float)db, top, bot) + 3, sf, fillP(pageC(SkColorSetARGB(120, 255, 255, 255))));
     }
     // the peak number over L R
     char pk[16];
     if (fPeakDb < -100) std::snprintf(pk, sizeof pk, "-∞"); else std::snprintf(pk, sizeof pk, "%.1f", fPeakDb);
     float pw = sf.measureText(pk, std::strlen(pk), SkTextEncoding::kUTF8);
-    c->drawSimpleText(pk, std::strlen(pk), SkTextEncoding::kUTF8, 52 - pw, 20, sf, fillP(fPeakDb > 0 ? 0xffff6b6b : SkColorSetARGB(210, 255, 255, 255)));
+    c->drawSimpleText(pk, std::strlen(pk), SkTextEncoding::kUTF8, 52 - pw, 20, sf, fillP(fPeakDb > 0 ? pageC(0xffff6b6b) : pageC(SkColorSetARGB(210, 255, 255, 255))));
     // the wells behind L R
-    for (float wx : {21.f, 38.f}) c->drawRect(SkRect::MakeXYWH(wx, top, 14, bot - top), fillP(0xff1a1d21));
+    for (float wx : {21.f, 38.f}) c->drawRect(SkRect::MakeXYWH(wx, top, 14, bot - top), fillP(x.th.light ? x.th.display : pageC(0xff1a1d21)));
     // LUFS M S I: dark wells with a green line at the loudness
     const float lv3[3] = {fLufsM, fLufsS, fLufsI};
     for (int i = 0; i < 3; ++i) {
       SkRect w = SkRect::MakeXYWH(59 + i * 18.f, top, 14, bot - top);
-      c->drawRect(w, fillP(0xff1a1d21));
+      c->drawRect(w, fillP(x.th.light ? x.th.display : pageC(0xff1a1d21)));
       if (lv3[i] > -69) {
         float y = levelY(lv3[i] + 14, top, bot);  // the page shows LUFS on the dBFS scale moved by 14 (-14 LUFS at 0 dB's place)
         c->drawRect(SkRect::MakeLTRB(w.left(), y - 1, w.right(), y + 1), fillP(0xff3ecf8e));
@@ -1383,7 +1392,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     lf.setSize(8.5f);
     const char* ls[5] = {"L", "R", "M", "S", "I"};
     const float lx[5] = {25, 42, 63, 81, 99};
-    for (int i = 0; i < 5; ++i) c->drawSimpleText(ls[i], 1, SkTextEncoding::kUTF8, lx[i], b.height() - 4, lf, fillP(SkColorSetARGB(150, 255, 255, 255)));
+    for (int i = 0; i < 5; ++i) c->drawSimpleText(ls[i], 1, SkTextEncoding::kUTF8, lx[i], b.height() - 4, lf, fillP(pageC(SkColorSetARGB(150, 255, 255, 255))));
   };
   // the song overview + automation strip
   auto* ovp = add<MapPane>(false);
@@ -1450,10 +1459,10 @@ void ArrMapPanel::songChanged() {
 }
 
 void ArrMapPanel::paint(SkCanvas* c, const Ctx& x) {
-  c->drawRect(bounds(), fillP(0xff0c0e10));
-  c->drawRect(SkRect::MakeWH(bounds().width(), 3), fillP(0xff15171a));
+  c->drawRect(bounds(), fillP(pageC(0xff0c0e10)));
+  c->drawRect(SkRect::MakeWH(bounds().width(), 3), fillP(pageC(0xff15171a)));
   const float cx = bounds().centerX();
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 20, 1, 40, 2), 1, 1), fillP(SkColorSetARGB(hovered() ? 90 : 40, 255, 255, 255)));
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 20, 1, 40, 2), 1, 1), fillP(pageC(SkColorSetARGB(hovered() ? 90 : 40, 255, 255, 255))));
 }
 
 void ArrMapPanel::paintOver(SkCanvas* c, const Ctx& x) {}

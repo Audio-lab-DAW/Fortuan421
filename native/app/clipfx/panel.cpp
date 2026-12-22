@@ -140,7 +140,7 @@ class ClipPicture : public View {
 
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillP(0xff0d0f15));
+    c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillP(pageC(0xff0d0f15)));
     SkRect r = area();
     prepare((int)r.width());
     if (mode == Slices) { paintSlices(c, x, r); return; }
@@ -149,7 +149,7 @@ class ClipPicture : public View {
     // 0 dB copy (faint white), then the wave scaled by gain and fades in the clip colour
     for (size_t i = 0; i < fCols.size(); ++i) {
       float px = r.left() + i, lo = fCols[i].first, hi = fCols[i].second;
-      c->drawLine(px, mid - hi * h, px, mid - lo * h, lineP(0x22ffffff));
+      c->drawLine(px, mid - hi * h, px, mid - lo * h, lineP(pageC(0x22ffffff)));
       double beat = fJob.len * i / std::max<size_t>(1, fCols.size()), fw = 1;
       if (fJob.fi > 0 && beat < fJob.fi) fw = fadeShape(beat / fJob.fi, fJob.fic, fJob.fis);
       if (fJob.fo > 0 && beat > fJob.len - fJob.fo) fw = std::min(fw, fadeShape((fJob.len - beat) / fJob.fo, fJob.foc, fJob.fos));
@@ -159,7 +159,7 @@ class ClipPicture : public View {
     }
     if (fUsed.frames() == 0) textAt(c, x, "No audio for this clip yet", r.left() + 8, r.centerY(), 11, x.th.mut);
     // fade curves
-    SkPaint fl = lineP(0xe0ffffff, 1.2f);
+    SkPaint fl = lineP(pageC(0xe0ffffff), 1.2f);
     fl.setAntiAlias(true);
     auto fadePath = [&](bool in) {
       SkPath p;
@@ -175,7 +175,7 @@ class ClipPicture : public View {
     if (fJob.fi > 0) fadePath(true);
     if (fJob.fo > 0) fadePath(false);
     // the gain line (yellow) with its dots; 0 dB as a dotted guide
-    c->drawLine(r.left(), yDb(0, r), r.right(), yDb(0, r), lineP(0x30ffffff));
+    c->drawLine(r.left(), yDb(0, r), r.right(), yDb(0, r), lineP(pageC(0x30ffffff)));
     if (!fJob.gl.empty()) {
       SkPath p;
       for (int s = 0; s <= (int)r.width(); s += 2) {
@@ -183,11 +183,11 @@ class ClipPicture : public View {
         float py = yDb(gainLineAt(fJob.gl, beat), r);
         if (s == 0) p.moveTo(r.left() + s, py); else p.lineTo(r.left() + s, py);
       }
-      SkPaint gp = lineP(0xffffd166, 1.6f);
+      SkPaint gp = lineP(pageC(0xffffd166), 1.6f);
       gp.setAntiAlias(true);
       c->drawPath(p, gp);
       for (size_t i = 0; i < fJob.gl.size(); ++i)
-        c->drawCircle(xBeat(fJob.gl[i].x, r), yDb(fJob.gl[i].v, r), (int)i == fDot ? 4.5f : 3.5f, fillP(0xffffd166));
+        c->drawCircle(xBeat(fJob.gl[i].x, r), yDb(fJob.gl[i].v, r), (int)i == fDot ? 4.5f : 3.5f, fillP(pageC(0xffffd166)));
     }
     // badges
     std::string bd;
@@ -200,12 +200,12 @@ class ClipPicture : public View {
     if (fJob.warp.on) bd += "WARP ";
     if (fJob.fxOn()) bd += "FX ";
     if (fJob.sl.on) bd += "SLICED ";
-    if (!bd.empty()) textAt(c, x, bd, r.left() + 4, r.top() + 11, 10, 0xffffffff, false, true);
-    textAt(c, x, fmt("%+.1f dB", fJob.gain), r.right() - 52, r.top() + 11, 10, 0xffc8cbd6, true);
+    if (!bd.empty()) textAt(c, x, bd, r.left() + 4, r.top() + 11, 10, pageC(0xffffffff), false, true);
+    textAt(c, x, fmt("%+.1f dB", fJob.gain), r.right() - 52, r.top() + 11, 10, pageC(0xffc8cbd6), true);
   }
   static SkColor parseCol(const std::string& s) {
     if (s.size() == 7 && s[0] == '#') return 0xff000000 | (SkColor)std::strtoul(s.c_str() + 1, nullptr, 16);
-    return 0xff7a8bff;
+    return pageC(0xff7a8bff);
   }
 
   // ORIGINAL strip (the recording cut into slices, numbered) over the PLAYS AS tiles (play order)
@@ -214,8 +214,8 @@ class ClipPicture : public View {
     const size_t N = fUsed.frames();
     SkRect top = SkRect::MakeLTRB(r.left(), r.top() + 12, r.right(), r.centerY() - 4);
     SkRect bot = SkRect::MakeLTRB(r.left(), r.centerY() + 10, r.right(), r.bottom());
-    textAt(c, x, "ORIGINAL", r.left(), r.top() + 9, 9, 0xff9fa3b0, false, true);
-    textAt(c, x, "PLAYS AS", r.left(), r.centerY() + 7, 9, 0xff9fa3b0, false, true);
+    textAt(c, x, "ORIGINAL", r.left(), r.top() + 9, 9, pageC(0xff9fa3b0), false, true);
+    textAt(c, x, "PLAYS AS", r.left(), r.centerY() + 7, 9, pageC(0xff9fa3b0), false, true);
     if (!N) { textAt(c, x, "No audio", r.left() + 8, r.centerY(), 11, x.th.mut); return; }
     auto drawWave = [&](const SkRect& box, size_t from, size_t n, SkColor col, bool rev) {
       auto cols = columns(fUsed, from, n, std::max(1, (int)box.width()));
@@ -230,8 +230,8 @@ class ClipPicture : public View {
       SkRect s = SkRect::MakeLTRB(top.left() + top.width() * fCuts[i] / N, top.top(), top.left() + top.width() * (fCuts[i] + L) / N, top.bottom());
       c->drawRect(s, fillP(withAlpha(kSlice[i % 8], 0.18f)));
       drawWave(s, fCuts[i], L, withAlpha(kSlice[i % 8], 0.9f), false);
-      c->drawLine(s.left(), s.top(), s.left(), s.bottom(), lineP(0x80ffffff));
-      if (s.width() > 10) textAt(c, x, std::to_string(i + 1), s.left() + 2, s.top() + 9, 9, 0xffffffff, false, true);
+      c->drawLine(s.left(), s.top(), s.left(), s.bottom(), lineP(pageC(0x80ffffff)));
+      if (s.width() > 10) textAt(c, x, std::to_string(i + 1), s.left() + 2, s.top() + 9, 9, pageC(0xffffffff), false, true);
     }
     std::vector<SlicePad> p = playOrder(fJob.sl, (int)fCuts.size());
     tiles.clear();
@@ -244,16 +244,16 @@ class ClipPicture : public View {
       SkColor col = kSlice[p[k].i % 8];
       c->drawRRect(SkRRect::MakeRectXY(t.makeInset(0.5f, 0), 2, 2), fillP(withAlpha(col, p[k].m ? 0.06f : 0.22f)));
       if (!p[k].m) drawWave(t.makeInset(1, 6), fCuts[p[k].i], L, withAlpha(col, 0.9f), p[k].r);
-      if ((int)k == selSlot) { SkPaint e = lineP(0xffffffff, 1.5f); c->drawRRect(SkRRect::MakeRectXY(t.makeInset(1, 1), 2, 2), e); }
+      if ((int)k == selSlot) { SkPaint e = lineP(pageC(0xffffffff), 1.5f); c->drawRRect(SkRRect::MakeRectXY(t.makeInset(1, 1), 2, 2), e); }
       std::string tag = std::to_string(p[k].i + 1) + (p[k].r ? "◂" : "") + (p[k].m ? "×" : "") + (p[k].x > 1 ? "x" + std::to_string(p[k].x) : "") +
                         (p[k].st != 0 ? fmt("%+.0f", p[k].st) : "");
-      if (t.width() > 12) textAt(c, x, tag, t.left() + 2, t.top() + 9, 9, 0xffffffff, false, true);
+      if (t.width() > 12) textAt(c, x, tag, t.left() + 2, t.top() + 9, 9, pageC(0xffffffff), false, true);
     }
     if (fJob.sl.on) {
       std::string s = std::to_string(fCuts.size()) + " slices";
-      textAt(c, x, s, r.right() - textW(x, s, 9), r.top() + 9, 9, 0xff9fa3b0);
+      textAt(c, x, s, r.right() - textW(x, s, 9), r.top() + 9, 9, pageC(0xff9fa3b0));
     } else {
-      textAt(c, x, "Off: press Slice it", r.right() - 100, r.top() + 9, 9, 0xff9fa3b0);
+      textAt(c, x, "Off: press Slice it", r.right() - 100, r.top() + 9, 9, pageC(0xff9fa3b0));
     }
   }
 
@@ -819,12 +819,12 @@ void ClipFx::drawOnClip(SkCanvas* c, const std::string& id, const SkRect& body, 
     if (first) p.moveTo(px, y(gainLineAt(pts, beat))); else p.lineTo(px, y(gainLineAt(pts, beat)));
     first = false;
   }
-  SkPaint lp = lineP(0xe0ffd166, 1.4f);
+  SkPaint lp = lineP(pageC(0xe0ffd166), 1.4f);
   lp.setAntiAlias(true);
   c->drawPath(p, lp);
   for (const GainPt& q : pts) {
     float px = x0 + (float)((q.x - off) * ppb);
-    if (px >= body.left() - 3 && px <= body.right() + 3) c->drawCircle(px, y(q.v), 2.5f, fillP(0xffffd166));
+    if (px >= body.left() - 3 && px <= body.right() + 3) c->drawCircle(px, y(q.v), 2.5f, fillP(pageC(0xffffd166)));
   }
 }
 

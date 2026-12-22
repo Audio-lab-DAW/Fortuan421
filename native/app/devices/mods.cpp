@@ -123,6 +123,8 @@ Value without(const Value& arr, size_t i) {
 
 }  // namespace
 
+Value newModulator(const std::string& type) { return modNew(type); }
+
 // ---------------------------------------------------------------- picture
 void ModPicture::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();

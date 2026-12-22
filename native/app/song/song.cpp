@@ -259,7 +259,8 @@ void Song::addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const {
   if (!b.empty()) parts.push_back({b.compare(0, 4, "\x89PNG") == 0 ? "cover/cover.png" : "cover/cover.jpg", b, Value()});
 }
 
-bool Song::saveCopy(const std::string& p, std::string& err) const {
+bool Song::saveCopy(const std::string& p, std::string& err) const { return saveCopyOf(value(), p, err); }
+bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err) const {
   fm::pf::PieceCache cache;
   fm::pf::SaveInfo info;
   info.name = name;
@@ -267,7 +268,7 @@ bool Song::saveCopy(const std::string& p, std::string& err) const {
   info.parts = fNewParts;
   addCover(info.parts);
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
-  return fm::pf::save(p, value(), fFile.view, old, info, cache, err);
+  return fm::pf::save(p, v, fFile.view, old, info, cache, err);
 }
 
 bool Song::save(const std::string& to, std::string& err) {
@@ -596,6 +597,12 @@ void Song::setSendPre(int t, const std::string& ret, bool pre) {
   if (!s.isObj()) s = fm::emptyObj();
   mixSet("Send before fader", t, "sendPre", pre ? fm::objWith(s, fm::key(ret), Value::boolean(true)) : fm::objWithout(s, fm::key(ret)));
 }
+void Song::removeSend(int t, const std::string& ret) {
+  if (t < 0 || t >= (int)tracks.size()) return;
+  Value T = trackAt(fStore.root(), t), s = T.get("sends"), p = T.get("sendPre");
+  if (s.isObj()) mixSet("Remove send", t, "sends", fm::objWithout(s, fm::key(ret)));
+  if (p.isObj() && !p.get(ret).isNull()) { amendNext(); mixSet("Remove send", t, "sendPre", fm::objWithout(p, fm::key(ret))); }
+}
 void Song::setOut(int t, const std::string& out) {
   if (t < 0) return;
   mixSet("Output", t, "out", out.empty() ? Value() : Value::str(out));
@@ -691,6 +698,130 @@ void Song::moveFx(int t, int from, int to) {
     xs.erase(xs.begin() + from);
     xs.insert(xs.begin() + std::clamp(to, 0, (int)xs.size()), v);
   });
+}
+
+namespace {
+// a copy of an effect with ids of its own, also for the effects inside a rack
+Value freshFx(const Value& v, bool device = true) {
+  if (v.isArr()) {
+    std::vector<Value> xs;
+    for (size_t i = 0; i < v.size(); ++i) xs.push_back(freshFx(v.at(i), true));
+    return fm::makeArr(std::move(xs));
+  }
+  if (!v.isObj()) return v;
+  Value o = v;
+  for (uint32_t i = 0; i < v.obj()->size(); ++i) {
+    Value k = v.obj()->valAt(i);
+    if (k.isArr() || k.isObj()) o = fm::objWith(o, v.obj()->keyAt(i), freshFx(k, k.isArr()));
+  }
+  if (device && v.get("id").isStr() && v.get("type").isStr()) o = fm::objWith(o, fm::key("id"), Value::str(newId()));
+  return o;
+}
+}  // namespace
+
+Value Song::fxValue(int t, int slot) const {
+  Value L = t < 0 ? fStore.root().get("mfx") : trackAt(fStore.root(), t).get("fx");
+  return slot >= 0 && slot < (int)L.size() ? L.at(slot) : Value();
+}
+void Song::insertFx(int t, const Value& fx, int at) {
+  if (!fx.isObj()) return;
+  Value n = freshFx(fx);
+  editFx("Paste effect", t, [&](std::vector<Value>& xs) { xs.insert(at < 0 || at > (int)xs.size() ? xs.end() : xs.begin() + at, n); });
+}
+void Song::moveFxTo(int t, int slot, int to, int at, bool copy) {
+  Value v = fxValue(t, slot);
+  if (!v.isObj()) return;
+  const std::string l = copy ? "Copy effect" : "Move effect";
+  if (copy) { label(l); insertFx(to, v, at); return; }
+  if (t == to) { moveFx(t, slot, at > slot ? at - 1 : at); return; }
+  label(l);
+  editFx("Move effect", t, [&](std::vector<Value>& xs) { xs.erase(xs.begin() + slot); });
+  amendNext();
+  label(l);
+  editFx("Move effect", to, [&](std::vector<Value>& xs) { xs.insert(at < 0 || at > (int)xs.size() ? xs.end() : xs.begin() + at, v); });
+}
+
+int Song::addReturn(const std::string& type, const std::vector<std::pair<std::string, double>>& defs, int from) {
+  static const char* kCol[4] = {"#7fd0ff", "#c39bff", "#ffb36b", "#9be38a"};
+  int n = 0;
+  for (const Track& t : tracks) n += t.kind == "return";
+  fm::ObjBuilder p, f, T, s;
+  for (auto& [k, v] : defs) p.set(fm::key(k), Value::num(v));
+  f.set(fm::key("id"), Value::str(newId()));
+  f.set(fm::key("type"), Value::str(type));
+  f.set(fm::key("on"), Value::boolean(true));
+  f.set(fm::key("p"), p.build());
+  const std::string id = "t" + newId();
+  T.set(fm::key("id"), Value::str(id));
+  T.set(fm::key("kind"), Value::str("return"));
+  T.set(fm::key("name"), Value::str(std::string("Return ") + char('A' + n % 26)));
+  T.set(fm::key("color"), Value::str(kCol[n % 4]));
+  T.set(fm::key("vol"), Value::num(0.8));
+  T.set(fm::key("pan"), Value::num(0));
+  T.set(fm::key("mute"), Value::boolean(false));
+  T.set(fm::key("solo"), Value::boolean(false));
+  T.set(fm::key("fx"), fm::makeArr({f.build()}));
+  T.set(fm::key("clips"), fm::makeArr({}));
+  fm::Tx tx = fStore.begin("New return");
+  Value L = tx.root().get("tracks");
+  std::vector<Value> out;
+  for (size_t i = 0; i < L.size(); ++i) {
+    Value x = L.at(i);
+    if ((int)i == from) {
+      Value sd = x.get("sends");
+      x = fm::objWith(x, fm::key("sends"), fm::objWith(sd.isObj() ? sd : fm::emptyObj(), fm::key(id), Value::num(0.5)));
+    }
+    out.push_back(x);
+  }
+  out.push_back(T.build());
+  tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
+  if (!tx.commit()) return -1;
+  return trackIndex(id);
+}
+
+bool Song::groupTrack(int t) {
+  if (t < 0 || t >= (int)tracks.size() || tracks[t].kind == "return") return false;
+  int n = 1;
+  for (const Track& k : tracks) n += k.kind == "group";
+  Value L = fStore.root().get("tracks"), x = L.at(t);
+  const std::string id = "t" + newId();
+  fm::ObjBuilder G;
+  G.set(fm::key("id"), Value::str(id));
+  G.set(fm::key("kind"), Value::str("group"));
+  G.set(fm::key("name"), Value::str("Group " + std::to_string(n)));
+  G.set(fm::key("color"), x.get("color"));
+  G.set(fm::key("vol"), Value::num(1));
+  G.set(fm::key("rel"), Value::num(1));
+  G.set(fm::key("pan"), Value::num(0));
+  G.set(fm::key("mute"), Value::boolean(false));
+  G.set(fm::key("solo"), Value::boolean(false));
+  G.set(fm::key("fx"), fm::makeArr({}));
+  G.set(fm::key("clips"), fm::makeArr({}));
+  G.set(fm::key("fold"), Value::boolean(false));
+  if (x.get("grp").isStr()) G.set(fm::key("grp"), x.get("grp"));
+  fm::Tx tx = fStore.begin("New group");
+  std::vector<Value> out;
+  for (size_t i = 0; i < L.size(); ++i) {
+    if ((int)i == t) { out.push_back(G.build()); out.push_back(fm::objWith(x, fm::key("grp"), Value::str(id))); }
+    else out.push_back(L.at(i));
+  }
+  tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
+  return tx.commit();
+}
+
+// would `out` as the output of track t make a loop (it already plays into t)?
+bool Song::outLoops(int t, const std::string& out) const {
+  if (t < 0 || t >= (int)tracks.size()) return false;
+  std::string id = out;
+  for (size_t n = 0; n <= tracks.size(); ++n) {
+    if (id == tracks[t].id) return true;
+    const int i = trackIndex(id);
+    if (i < 0) return false;
+    const std::string& o = tracks[i].out;
+    id = o.empty() || (o != "master" && trackIndex(o) < 0) ? tracks[i].grp : o;
+    if (id.empty() || id == "master") return false;
+  }
+  return true;
 }
 
 int Song::writeAudio(const std::string& dir, std::string& err) {

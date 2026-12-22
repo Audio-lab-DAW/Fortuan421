@@ -64,6 +64,7 @@ class AppCore {
   // task NUI13: the window moved / the app went to the back: the plug-in panels follow / hide
   void windowMoved();
   void appShown(bool shown);
+  void systemLookChanged();  // the computer went light or dark: the themes with two halves follow
 
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
   bool closeAsked() { return mayQuit(); }
@@ -172,8 +173,22 @@ class AppCore {
   bool fInBack = false, fKeepFailed = false, fQuitWaits = false;
   bool fSessionLive = false;  // the last session was looked at, or a song was opened: from now on this run writes it
   double fFileSaveT = -1, fAutosaveT = -1, fSnapT = -1;
-  uint64_t fSnapSeq = 0;
+  uint64_t fSnapSeq = ~0ull;
+  // the Time Machine (core/app_settings.cpp): fSnapT = when the changes since the last version began, fSeenT = the last one
+  bool keepVersion(const std::string& kind, const std::string& label);
+  void versionTick();
+  void versionLeave();  // the changes so far, before another song or another app comes to the front
+  void songOpened(bool back = false);
+  std::string versionsKey() const;
+  void goBack(const frame::Snapshot& v, const std::string& data);
+  void openVersion(const frame::Snapshot& v, const std::string& data);
+  double fVersionDue = -1;  // when versionTick wants to look again: at a frame or a mouse move after that, no timer (an idle app draws nothing)
+  double fSeenT = 0;
+  uint64_t fSeenSeq = ~0ull;
+  std::string fVersionsOf;  // the key the open song's last version was kept under
+  bool fHadFile = false;    // the song had a file then
   std::string fListenMode = "stereo";
+  bool fDim = false;  // the Mixer's Dim: speakers 15 dB down, until the app closes
   Host& fHost;
   TextKit fText;
   ui::Window fUi;

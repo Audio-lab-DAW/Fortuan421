@@ -703,20 +703,30 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   // task WLP5d: the old page's clip (drawClip + dsClipEdge, 8264f85b): a see-through tint of the track colour over a 30% dark
   // wash (the grid shows through), a 1.5 pt line of the full colour on top, the name in a light tint of the colour (500 weight),
   // "N notes · B bars" and a small piano mark on the right when there is room, a chain mark on linked copies, a thin darker edge
-  SkColor base = dim ? 0xff5b5f66 : t.color;
-  const float CR = 3;
+  SkColor base = dim ? (th.lk ? mix(th.lkLane, 0xff808080, 0.75f) : pageC(0xff5b5f66)) : th.clipCol(t.color);
+  const float CR = th.lk ? th.lkRadius : 3;
   const float tintA = (dim ? 0.45f * 0.38f : std::min(1.f, 0.38f + (seld ? 0.12f : 0.f))) * (later ? 0.9f : 1.f);
   const SkColor tint = mix(base, 0xff646464, 0.68f);  // measured on the page's pictures: the body tint is a little greyer than the colour
+  const SkColor lkBody = mix(base, th.lkLane, dim ? 0.8f : std::min(1.f, th.lkClipA + (seld ? 0.15f : 0)) * (later ? 0.92f : 1.f));
   c->save();
   c->clipRRect(rr(r, CR), true);
-  c->drawRect(r, fillP(SkColorSetARGB(77, 8, 9, 12)));
-  c->drawRect(r, fillP(withAlpha(tint, tintA)));
+  const SkRect top = SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + 15);
+  SkColor nameInk;
+  if (th.lk) {  // a look of another DAW: a filled body, its title bar (none for some), white on the selected clip, the name in what reads on it
+    c->drawRect(r, fillP(lkBody));
+    const SkColor headCol = seld ? mix(base, SK_ColorWHITE, 0.35f) : th.lkHead > 8 ? lkBody : shade(base, th.lkHead);
+    if (seld || (th.lkHead < 8 && !dim)) c->drawRect(top, fillP(headCol));
+    const bool bright = 0.299f * SkColorGetR(headCol) + 0.587f * SkColorGetG(headCol) + 0.114f * SkColorGetB(headCol) > 118;
+    nameInk = withAlpha(bright ? 0xff08090b : 0xfff6f6f8, dim ? 0.75f : 1.f);
+  } else {
+    c->drawRect(r, fillP(pageC(SkColorSetARGB(77, 8, 9, 12))));
+    c->drawRect(r, fillP(withAlpha(tint, tintA)));
+    c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width(), 1.5f), fillP(withAlpha(base, dim ? 0.5f : 1.f)));
+    nameInk = dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);  // shade(col, .42)
+  }
   const float bpx = float(4 * fS->fV.ppb);
   if (bpx >= 14)  // the clip's own bar lines, faint
     for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b)), r.top() + 16, 1, r.height() - 16), fillP(SkColorSetARGB(26, 0, 0, 0)));
-  c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width(), 1.5f), fillP(withAlpha(base, dim ? 0.5f : 1.f)));
-  SkRect top = SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + 15);
-  const SkColor nameInk = dim ? 0xffa9adb5 : mix(base, 0xffffffff, 0.58f);  // shade(col, .42)
   if (r.width() > 24 && !later) {
     const float lx = std::max(r.left(), 0.f) + 5, ty = r.top() + 12;
     std::string nm = (k.mute ? "muted · " : "") + k.name;
@@ -786,7 +796,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   // the page's gain read-out at the bottom left of audio clips: a small ramp and "0 dB"
   if (!k.midi && body.height() >= 26 && r.width() > 60) {
     const float lx = std::max(r.left(), 0.f) + 5, by = r.bottom() - 3 - (k.warpOn ? 14 : 0);
-    const SkColor ink = dim ? 0xffa9adb5 : mix(base, 0xffffffff, 0.58f);
+    const SkColor ink = dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);
     c->drawPath(tri({lx, by}, {lx + 8, by}, {lx + 8, by - 7}), fillP(ink));
     char gl[32];
     if (k.gain == 0) std::snprintf(gl, sizeof gl, "0 dB");
@@ -801,12 +811,16 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   c->restore();
   // later repeats: a small notch on the seam
   if (later) c->drawRect(SkRect::MakeXYWH(r.left() - 0.5f, r.top(), 1, 5), fillP(withAlpha(0xff000000, 0.6f)));
-  if (seld) {  // the page's selection: a soft glow, a dark line and a light line in the clip's colour
+  if (th.lk) {
+    SkPaint p = lineP(seld ? SK_ColorWHITE : shade(base, th.lkClipA < 0.5f ? 0.15f : -0.45f));
+    p.setAntiAlias(true);
+    c->drawRRect(rr(r, CR), p);
+  } else if (seld) {  // the page's selection: a soft glow, a dark line and a light line in the clip's colour
     const SkRect sr = r.makeInset(0.75f, 0.75f);
     auto ring = [&](SkColor col, float w) { SkPaint p = lineP(col, w); p.setAntiAlias(true); c->drawRRect(rr(sr, CR), p); };
-    ring(withAlpha(mix(base, 0xffffffff, 0.5f), 0.22f), 4);
+    ring(withAlpha(mix(base, pageC(0xffffffff), 0.5f), 0.22f), 4);
     ring(SkColorSetARGB(140, 0, 0, 0), 2.6f);
-    ring(mix(base, 0xffffffff, 0.55f), 1.4f);
+    ring(mix(base, pageC(0xffffffff), 0.55f), 1.4f);
   } else if (fS->fV.ppb >= 8) {  // a thin darker edge (shade(col, -.45) at 60%)
     SkPaint p = lineP(withAlpha(mix(base, 0xff000000, 0.55f), 0.6f), 1);
     p.setAntiAlias(true);
@@ -814,7 +828,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   }
   // the hovered edge says what it does: dotted upper half = repeat, plain lower half = resize; fade dots on audio
   if (fHover.clipId == k.id && fS->tool == ArrangeScreen::Tool::Pointer) {
-    SkPaint hint = lineP(withAlpha(0xffffffff, 0.85f), 1.5f);
+    SkPaint hint = lineP(withAlpha(pageC(0xffffffff), 0.85f), 1.5f);
     float ex = fHover.zone == ArrHit::ResizeL ? r.left() + 1 : r.right() - 1;
     if (fHover.zone == ArrHit::Repeat) {
       SkPaint d = hint;
@@ -1322,7 +1336,7 @@ constexpr SkColor kMuteLit = 0xffe0a03b, kSoloLit = 0xff3b78e0, kArmLit = 0xffd8
 static void hdrButton(Lit& lit, SkCanvas* c, const Ctx& x, SkRect r, const char* label, bool on, SkColor onFace, SkColor onInk, bool off = false) {
   lit.button(r, {.on = on, .onColor = onFace, .radius = 3});
   if (label && *label) {
-    SkColor ink = on ? onInk : (off ? 0xff6c7079 : 0xffd9dce2);
+    SkColor ink = on ? onInk : (off ? pageC(0xff6c7079) : pageC(0xffd9dce2));
     textAt(c, x, label, r.centerX() - textW(x, label, 10.5f) / 2, r.centerY() + 3.8f, 10.5f, ink, false, true);
   }
 }
@@ -1330,7 +1344,7 @@ static void hdrButton(Lit& lit, SkCanvas* c, const Ctx& x, SkRect r, const char*
 void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   c->clipRect(bounds());
   const Theme& th = x.th;
-  c->drawRect(bounds(), fillP(0xff16181b));
+  c->drawRect(bounds(), fillP(pageC(0xff16181b)));
   song::Song* S = fS->fSong.get();
   if (!S) return;
   SkRect clip = c->getLocalClipBounds();
@@ -1380,7 +1394,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     const float ind = t.depth * 14.f;
     const bool grp = t.group || t.bus;
     // the row: groups tinted with their colour, tracks dark
-    c->drawRect(row, fillP(grp ? mix(t.color, 0xff17191c, 0.20f) : 0xff1b1d20));
+    c->drawRect(row, fillP(grp ? mix(t.color, pageC(0xff17191c), 0.20f) : pageC(0xff1b1d20)));
     if (grp) {  // the tint fades to the right like the web's group card
       SkPoint pts[2] = {{0, y}, {w, y}};
       SkColor cols[2] = {withAlpha(t.color, 0.12f), withAlpha(t.color, 0.0f)};
@@ -1388,14 +1402,14 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       g.setShader(SkGradientShader::MakeLinear(pts, cols, nullptr, 2, SkTileMode::kClamp));
       c->drawRect(row, g);
     }
-    if ((int)i == fS->selTrack) c->drawRect(row, fillP(withAlpha(0xffffffff, 0.05f)));
+    if ((int)i == fS->selTrack) c->drawRect(row, fillP(withAlpha(pageC(0xffffffff), 0.05f)));
     lit.halo(SkRect::MakeLTRB(ind + 18, y, w, y + h));
     // the group indent strip (dark, a hint of the group's colour)
-    if (ind > 0) c->drawRect(SkRect::MakeXYWH(0, y, ind, h), fillP(mix(grpCol[i] ? grpCol[i] : th.line, 0xff111214, 0.12f)));
+    if (ind > 0) c->drawRect(SkRect::MakeXYWH(0, y, ind, h), fillP(mix(grpCol[i] ? grpCol[i] : th.line, pageC(0xff111214), 0.12f)));
     // the colour column: number + kind for tracks; folder, fold arrow and count for groups
     SkRect col = SkRect::MakeXYWH(ind, y, 18, h);
     c->drawRect(col, fillP(t.mute ? th.dis : t.color));
-    const SkColor colInk = 0xff15161a;
+    const SkColor colInk = pageC(0xff15161a);
     if (grp) {
       SkRect ic = SkRect::MakeXYWH(col.left() + 1, y + 3, 16, 14);
       drawTrackIcon(c, t, ic, colInk);
@@ -1427,27 +1441,27 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       SkRect mb0 = buttonRect((int)i, 0);
       c->save();
       c->clipRect(SkRect::MakeLTRB(ind + 22, y, mb0.left() - 3, y + h));
-      textAt(c, x, t.name, ind + 24, y + h / 2 + 4.5f, 12, t.mute ? th.dis : 0xfff1f2f5, false, true);
+      textAt(c, x, t.name, ind + 24, y + h / 2 + 4.5f, 12, t.mute ? th.dis : pageC(0xfff1f2f5), false, true);
       c->restore();
       hdrButton(lit, c, x, buttonRect((int)i, 0), "M", t.mute, kMuteLit, 0xff101114);
       hdrButton(lit, c, x, buttonRect((int)i, 1), "S", t.solo, kSoloLit, 0xffffffff);
-      c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(0xff0f1012));
+      c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(pageC(0xff0f1012)));
       continue;
     }
     // the picture box
     SkRect ib = iconRect((int)i);
     {
       SkPoint pts[2] = {{0, ib.top()}, {0, ib.bottom()}};
-      SkColor cols[2] = {0xff2b2e33, 0xff1d1f23};
+      SkColor cols[2] = {pageC(0xff2b2e33), pageC(0xff1d1f23)};
       SkPaint g;
       g.setShader(SkGradientShader::MakeLinear(pts, cols, nullptr, 2, SkTileMode::kClamp));
       g.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(ib, 5, 5), g);
-      SkPaint rim = lineP(0xff41454c);
+      SkPaint rim = lineP(pageC(0xff41454c));
       rim.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(ib.makeInset(0.5f, 0.5f), 5, 5), rim);
       lit.edge(ib, 5);
-      drawTrackIcon(c, t, ib, grp ? t.color : 0xff9a9ea7);
+      drawTrackIcon(c, t, ib, grp ? t.color : pageC(0xff9a9ea7));
     }
     // the name
     SkRect mb = buttonRect((int)i, 0);
@@ -1459,7 +1473,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       while (nm.size() > 1 && textW(x, nm + "...", 13) > mb.left() - 5 - nx) nm.pop_back();
       nm += "...";
     }
-    textAt(c, x, nm, nx, y + 19, 13, t.mute ? th.dis : 0xfff1f2f5, false, true);
+    textAt(c, x, nm, nx, y + 19, 13, t.mute ? th.dis : pageC(0xfff1f2f5), false, true);
     c->restore();
     // M S record
     hdrButton(lit, c, x, buttonRect((int)i, 0), "M", t.mute, kMuteLit, 0xff101114);
@@ -1468,13 +1482,13 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       SkRect rb = buttonRect((int)i, 2);
       bool armed = !grp && fS->armTrack == t.id;
       hdrButton(lit, c, x, rb, "", armed, kArmLit, 0xffffffff);
-      c->drawCircle(rb.centerX(), rb.centerY(), 3.6f, fillP(grp ? 0xff55585f : armed ? 0xffffffff : 0xffd9dce2));
+      c->drawCircle(rb.centerX(), rb.centerY(), 3.6f, fillP(grp ? pageC(0xff55585f) : armed ? pageC(0xffffffff) : pageC(0xffd9dce2)));
     }
     // volume box: number on the left, the handle where the fader sits
     {
       SkRect vr = volRect((int)i);
-      c->drawRRect(SkRRect::MakeRectXY(vr, 3, 3), fillP(0xff0d0e10));
-      SkPaint rim = lineP(0xff2b2e34);
+      c->drawRRect(SkRRect::MakeRectXY(vr, 3, 3), fillP(pageC(0xff0d0e10)));
+      SkPaint rim = lineP(pageC(0xff2b2e34));
       rim.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(vr.makeInset(0.5f, 0.5f), 3, 3), rim);
       lit.screen(vr, 3);
@@ -1484,20 +1498,20 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       double db = vol > 1e-6 ? 20 * std::log10(vol) : -99;
       char dv[16];
       std::snprintf(dv, sizeof dv, db <= -60 ? "-inf" : "%.1f", db);
-      textAt(c, x, dv, vr.left() + 7, vr.centerY() + 4.2f, 12, 0xffeef0f3, true);
+      textAt(c, x, dv, vr.left() + 7, vr.centerY() + 4.2f, 12, pageC(0xffeef0f3), true);
       float hx = vr.left() + 4 + float(std::clamp(vol, 0.0, 1.0)) * (vr.width() - 8);
       SkPath hnd;  // the web's Y-shaped fader handle
       hnd.moveTo(hx - 4.5f, vr.top() + 2); hnd.lineTo(hx + 4.5f, vr.top() + 2); hnd.lineTo(hx + 1, vr.top() + 7);
       hnd.lineTo(hx + 1, vr.bottom() - 2); hnd.lineTo(hx - 1, vr.bottom() - 2); hnd.lineTo(hx - 1, vr.top() + 7); hnd.close();
-      c->drawPath(hnd, fillP(0xfff4f5f7));
+      c->drawPath(hnd, fillP(pageC(0xfff4f5f7)));
       float zx = vr.left() + 4 + 0.82f * (vr.width() - 8);  // 0 dB mark
-      if (std::fabs(zx - hx) > 4) c->drawLine(zx, vr.top() + 4, zx, vr.bottom() - 4, lineP(0xff4a4e56));
+      if (std::fabs(zx - hx) > 4) c->drawLine(zx, vr.top() + 4, zx, vr.bottom() - 4, lineP(pageC(0xff4a4e56)));
     }
     // pan box: a line where the sound sits, centred = middle
     {
       SkRect pr = panRect((int)i);
-      c->drawRRect(SkRRect::MakeRectXY(pr, 3, 3), fillP(0xff0d0e10));
-      SkPaint rim = lineP(0xff2b2e34);
+      c->drawRRect(SkRRect::MakeRectXY(pr, 3, 3), fillP(pageC(0xff0d0e10)));
+      SkPaint rim = lineP(pageC(0xff2b2e34));
       rim.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(pr.makeInset(0.5f, 0.5f), 3, 3), rim);
       lit.screen(pr, 3);
@@ -1506,7 +1520,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       if (lv != fS->liveValues.end() && !S->value().get("pautoOff").get("t:" + t.id + ":pan").isBool()) pan = lv->second * 2 - 1;
       float mid = pr.centerX(), px = mid + float(std::clamp(pan, -1.0, 1.0)) * (pr.width() / 2 - 4);
       if (std::fabs(pan) > 0.01) c->drawRect(SkRect::MakeLTRB(std::min(mid, px), pr.top() + 5, std::max(mid, px), pr.bottom() - 5), fillP(withAlpha(th.accent, 0.55f)));
-      c->drawRect(SkRect::MakeXYWH(px - 0.75f, pr.top() + 3, 1.5f, pr.height() - 6), fillP(0xfff4f5f7));
+      c->drawRect(SkRect::MakeXYWH(px - 0.75f, pr.top() + 3, 1.5f, pr.height() - 6), fillP(pageC(0xfff4f5f7)));
     }
     // e R automation lanes
     hdrButton(lit, c, x, buttonRect((int)i, 3), "e", false, 0, 0);
@@ -1514,7 +1528,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     {
       SkRect ar = buttonRect((int)i, 5);
       hdrButton(lit, c, x, ar, "", t.autoArm, kArmLit, 0xffffffff);
-      SkPaint lp = lineP(0xffd9dce2, 1.3f);
+      SkPaint lp = lineP(pageC(0xffd9dce2), 1.3f);
       lp.setAntiAlias(true);
       SkPath z;
       z.moveTo(ar.left() + 3, ar.bottom() - 4); z.lineTo(ar.left() + 6.5f, ar.top() + 8); z.lineTo(ar.left() + 8.5f, ar.top() + 9.5f);
@@ -1524,27 +1538,27 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     {
       SkRect lr = buttonRect((int)i, 6);
       hdrButton(lit, c, x, lr, "", !t.lanes.empty(), kLaneLit, 0xffffffff);
-      SkPaint lp = lineP(0xffd9dce2, 1.3f);
+      SkPaint lp = lineP(pageC(0xffd9dce2), 1.3f);
       lp.setAntiAlias(true);
       SkPath z;  // the web's node-curve picture, the lane count, a chevron
       z.moveTo(lr.left() + 4, lr.bottom() - 4); z.lineTo(lr.left() + 8, lr.top() + 5); z.lineTo(lr.left() + 11, lr.top() + 9); z.lineTo(lr.left() + 15, lr.top() + 4);
       c->drawPath(z, lp);
-      for (SkPoint q : {SkPoint{lr.left() + 4, lr.bottom() - 4}, SkPoint{lr.left() + 8, lr.top() + 5}, SkPoint{lr.left() + 15, lr.top() + 4}}) c->drawCircle(q, 1.4f, fillP(0xffd9dce2));
-      if (!t.lanes.empty()) { std::string n = std::to_string(t.lanes.size()); textAt(c, x, n, lr.left() + 18, lr.centerY() + 4, 10.5f, 0xffd9dce2, false, true); }
+      for (SkPoint q : {SkPoint{lr.left() + 4, lr.bottom() - 4}, SkPoint{lr.left() + 8, lr.top() + 5}, SkPoint{lr.left() + 15, lr.top() + 4}}) c->drawCircle(q, 1.4f, fillP(pageC(0xffd9dce2)));
+      if (!t.lanes.empty()) { std::string n = std::to_string(t.lanes.size()); textAt(c, x, n, lr.left() + 18, lr.centerY() + 4, 10.5f, pageC(0xffd9dce2), false, true); }
       SkPath ch;
       ch.moveTo(lr.right() - 7, lr.top() + 4.5f); ch.lineTo(lr.right() - 4.5f, lr.centerY()); ch.lineTo(lr.right() - 7, lr.bottom() - 4.5f);
       c->drawPath(ch, lp);
     }
     // the meter's well (the MeterView child draws the levels)
-    c->drawRRect(SkRRect::MakeRectXY(meterRect((int)i).makeOutset(1.5f, 1.5f), 2, 2), fillP(0xff0b0c0e));
+    c->drawRRect(SkRRect::MakeRectXY(meterRect((int)i).makeOutset(1.5f, 1.5f), 2, 2), fillP(pageC(0xff0b0c0e)));
     lit.screen(meterRect((int)i).makeOutset(1.5f, 1.5f), 2);
-    c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(0xff0f1012));
+    c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(pageC(0xff0f1012)));
     // lanes: name, live value, on/off, ✕
     for (size_t l = 0; l < t.lanes.size(); ++l) {
       const song::Lane& L = t.lanes[l];
       float ly = laneTopV((int)i, (int)l), lh = fS->fV.laneH;
-      c->drawRect(SkRect::MakeXYWH(0, ly, w, lh), fillP(0xff15171a));
-      if (ind > 0) c->drawRect(SkRect::MakeXYWH(0, ly, ind, lh), fillP(mix(grpCol[i] ? grpCol[i] : th.line, 0xff111214, 0.12f)));
+      c->drawRect(SkRect::MakeXYWH(0, ly, w, lh), fillP(pageC(0xff15171a)));
+      if (ind > 0) c->drawRect(SkRect::MakeXYWH(0, ly, ind, lh), fillP(mix(grpCol[i] ? grpCol[i] : th.line, pageC(0xff111214), 0.12f)));
       c->drawRect(SkRect::MakeXYWH(ind, ly, 18, lh), fillP(withAlpha(t.color, 0.55f)));
       lit.halo(SkRect::MakeLTRB(ind + 18, ly, w, ly + lh));
       c->save();
@@ -1562,27 +1576,27 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
         SkRect br = laneButton((int)i, (int)l, b);
         bool laneOn = b == 0 && !L.off;
         hdrButton(lit, c, x, br, b == 0 ? "" : "×", laneOn, kReadLit, 0xffffffff);
-        if (b == 0) c->drawCircle(br.centerX(), br.centerY(), 3, fillP(laneOn ? 0xffffffff : 0xffd9dce2));
+        if (b == 0) c->drawCircle(br.centerX(), br.centerY(), 3, fillP(laneOn ? pageC(0xffffffff) : pageC(0xffd9dce2)));
       }
-      c->drawLine(0, std::floor(ly + lh) - 0.5f, w, std::floor(ly + lh) - 0.5f, lineP(0xff0f1012));
+      c->drawLine(0, std::floor(ly + lh) - 0.5f, w, std::floor(ly + lh) - 0.5f, lineP(pageC(0xff0f1012)));
     }
   }
   // task WLP2: the add-track row over the Master (the web's + Audio / + Instrument)
   {
     SkRect ar = masterRect(5);
     if (ar.top() < clip.bottom() && ar.bottom() > clip.top()) {
-      c->drawRect(ar, fillP(0xff16181b));
+      c->drawRect(ar, fillP(pageC(0xff16181b)));
       for (int b = 6; b <= 7; ++b) {
         SkRect r = masterRect(b);
         hdrButton(lit, c, x, r, "", false, 0, 0);
         const char* l = b == 6 ? "+  Audio" : "+  Instrument";
-        textAt(c, x, l, r.centerX() - textW(x, l, 10.5f) / 2, r.centerY() + 3.8f, 10.5f, 0xffc9ccd3, false, true);
+        textAt(c, x, l, r.centerX() - textW(x, l, 10.5f) / 2, r.centerY() + 3.8f, 10.5f, pageC(0xffc9ccd3), false, true);
       }
       // the page's Write and Lanes buttons, for every track at once
       for (int b = 8; b <= 9; ++b) {
         const SkRect r = masterRect(b);
         hdrButton(lit, c, x, r, "", b == 8 ? fS->autoRec != ArrangeScreen::AutoRec::Off : fS->allLanesOn(), b == 8 ? kArmLit : kLaneLit, 0xffffffff);
-        SkPaint lp = lineP(0xffd9dce2, 1.4f);
+        SkPaint lp = lineP(pageC(0xffd9dce2), 1.4f);
         lp.setAntiAlias(true);
         SkPath z;
         const float l = r.left() + 8, t = r.top() + 4;
@@ -1590,7 +1604,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
           z.moveTo(l, t + 10); z.lineTo(l + 4, t + 6); z.lineTo(l + 7, t + 8); z.lineTo(l + 14, t + 1);
         } else {
           z.moveTo(l, t + 10); z.lineTo(l + 4, t + 4); z.lineTo(l + 8, t + 8); z.lineTo(l + 14, t + 1);
-          for (SkPoint q : {SkPoint{l + 4, t + 4}, SkPoint{l + 8, t + 8}}) c->drawCircle(q, 1.5f, fillP(0xffd9dce2));
+          for (SkPoint q : {SkPoint{l + 4, t + 4}, SkPoint{l + 8, t + 8}}) c->drawCircle(q, 1.5f, fillP(pageC(0xffd9dce2)));
         }
         c->drawPath(z, lp);
       }
@@ -1600,14 +1614,14 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   {
     SkRect mr = masterRect(0);
     if (mr.top() < clip.bottom() && mr.bottom() > clip.top()) {
-      c->drawRect(mr, fillP(0xff1a1c1f));
+      c->drawRect(mr, fillP(pageC(0xff1a1c1f)));
       lit.halo(SkRect::MakeLTRB(18, mr.top(), w, mr.bottom()));
-      c->drawRect(SkRect::MakeXYWH(0, mr.top(), 18, mr.height()), fillP(0xff2a2d32));
+      c->drawRect(SkRect::MakeXYWH(0, mr.top(), 18, mr.height()), fillP(pageC(0xff2a2d32)));
       {  // the speaker / output picture
-        SkPaint sp = lineP(0xffc9ccd3, 1.3f);
+        SkPaint sp = lineP(pageC(0xffc9ccd3), 1.3f);
         sp.setAntiAlias(true);
         float cx = 9, cy = mr.top() + 14;
-        c->drawCircle(cx, cy, 1.8f, fillP(0xffc9ccd3));
+        c->drawCircle(cx, cy, 1.8f, fillP(pageC(0xffc9ccd3)));
         c->drawArc(SkRect::MakeLTRB(cx - 4.5f, cy - 4.5f, cx + 4.5f, cy + 4.5f), 135, 90, false, sp);
         c->drawArc(SkRect::MakeLTRB(cx - 4.5f, cy - 4.5f, cx + 4.5f, cy + 4.5f), -45, 90, false, sp);
         c->drawArc(SkRect::MakeLTRB(cx - 7.5f, cy - 7.5f, cx + 7.5f, cy + 7.5f), 135, 90, false, sp);
@@ -1615,41 +1629,41 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       }
       {  // MASTER, letter-spaced like the web
         float tx = 26;
-        for (char ch : std::string("MASTER")) { std::string q(1, ch); textAt(c, x, q, tx, mr.top() + 16, 11, 0xffc9ccd3, false, true); tx += textW(x, q, 11) + 2.2f; }
+        for (char ch : std::string("MASTER")) { std::string q(1, ch); textAt(c, x, q, tx, mr.top() + 16, 11, pageC(0xffc9ccd3), false, true); tx += textW(x, q, 11) + 2.2f; }
         float lv = fS->masterLv;
         char d[16];
         std::snprintf(d, sizeof d, lv > 1e-5f ? "%.1f" : "-inf", lv > 1e-5f ? 20 * std::log10(lv) : 0.f);
-        textAt(c, x, d, w - 22 - textW(x, d, 10.5f, true), mr.top() + 16, 10.5f, 0xff9a9ea7, true);
+        textAt(c, x, d, w - 22 - textW(x, d, 10.5f, true), mr.top() + 16, 10.5f, pageC(0xff9a9ea7), true);
       }
       {  // the master gain box (drag sideways; -60 dB = off .. +6 dB)
         SkRect gr = masterRect(1);
-        c->drawRRect(SkRRect::MakeRectXY(gr, 3, 3), fillP(0xff0d0e10));
-        SkPaint rim = lineP(0xff2b2e34);
+        c->drawRRect(SkRRect::MakeRectXY(gr, 3, 3), fillP(pageC(0xff0d0e10)));
+        SkPaint rim = lineP(pageC(0xff2b2e34));
         rim.setAntiAlias(true);
         c->drawRRect(SkRRect::MakeRectXY(gr.makeInset(0.5f, 0.5f), 3, 3), rim);
         lit.screen(gr, 3);
         const double db = fS->fSong->masterDb;
         const float pos = float(std::clamp((db + 60) / 66, 0.0, 1.0));
-        c->drawRect(SkRect::MakeLTRB(gr.left() + 2, gr.top() + 2, gr.left() + 2 + pos * (gr.width() - 4), gr.bottom() - 2), fillP(withAlpha(0xff4c7fe0, 0.75f)));
+        c->drawRect(SkRect::MakeLTRB(gr.left() + 2, gr.top() + 2, gr.left() + 2 + pos * (gr.width() - 4), gr.bottom() - 2), fillP(withAlpha(pageC(0xff4c7fe0), 0.75f)));
         char d[16];
         std::snprintf(d, sizeof d, db <= -60 ? "-inf" : "%.1f", db);
-        textAt(c, x, std::string(d) + " dB", gr.left() + 6, gr.centerY() + 4, 11, 0xffeef0f3, true);
+        textAt(c, x, std::string(d) + " dB", gr.left() + 6, gr.centerY() + 4, 11, pageC(0xffeef0f3), true);
         float hx = gr.left() + 2 + pos * (gr.width() - 4);
-        c->drawRect(SkRect::MakeXYWH(hx - 1, gr.top() + 1, 2, gr.height() - 2), fillP(0xfff4f5f7));
+        c->drawRect(SkRect::MakeXYWH(hx - 1, gr.top() + 1, 2, gr.height() - 2), fillP(pageC(0xfff4f5f7)));
       }
       hdrButton(lit, c, x, masterRect(2), "FX", false, 0, 0);
       hdrButton(lit, c, x, masterRect(3), "Mixer", fS->fMixer && !fS->fMixer->hidden(), kLaneLit, 0xffffffff);
       {
         SkRect mb = masterRect(4);
         hdrButton(lit, c, x, mb, "", false, 0, 0);
-        textAt(c, x, "Map", mb.left() + 12, mb.centerY() + 3.8f, 10.5f, 0xffd9dce2, false, true);
-        SkPaint cp = lineP(0xffd9dce2, 1.2f);
+        textAt(c, x, "Map", mb.left() + 12, mb.centerY() + 3.8f, 10.5f, pageC(0xffd9dce2), false, true);
+        SkPaint cp = lineP(pageC(0xffd9dce2), 1.2f);
         cp.setAntiAlias(true);
         SkPath ch;
         ch.moveTo(mb.right() - 15, mb.centerY() - 1.5f); ch.lineTo(mb.right() - 12, mb.centerY() + 1.5f); ch.lineTo(mb.right() - 9, mb.centerY() - 1.5f);
         c->drawPath(ch, cp);
       }
-      c->drawLine(0, std::floor(mr.bottom()) - 0.5f, w, std::floor(mr.bottom()) - 0.5f, lineP(0xff0f1012));
+      c->drawLine(0, std::floor(mr.bottom()) - 0.5f, w, std::floor(mr.bottom()) - 0.5f, lineP(pageC(0xff0f1012)));
     }
   }
   // the group frames: a rounded line in the group's colour around the group's row and every row inside it
@@ -1769,7 +1783,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       const song::Track& T = S->tracks[ti];
       const bool grp = T.group || T.bus;
       if (buttonRect(ti, 2).makeOutset(1, 1).contains(p.x(), p.y())) {
-        if (!grp) { fS->armTrack = fS->armTrack == T.id ? "" : T.id; fS->selectTrack(ti); fS->syncLiveTracks(); invalidate(); if (fS->onState) fS->onState(); }
+        if (!grp) fS->toggleArm(ti);
         return true;
       }
       if (buttonRect(ti, 3).makeOutset(1, 1).contains(p.x(), p.y())) {
@@ -2180,8 +2194,8 @@ void ArrangeScreen::prepareWarps() {
 namespace fn::ui {
 
 void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
-  c->drawRect(bounds(), fillP(0xff16181b));
-  c->drawLine(0, bounds().height() - 0.5f, bounds().width(), bounds().height() - 0.5f, lineP(0xff0f1012));
+  c->drawRect(bounds(), fillP(pageC(0xff16181b)));
+  c->drawLine(0, bounds().height() - 0.5f, bounds().width(), bounds().height() - 0.5f, lineP(pageC(0xff0f1012)));
   Lit lit(this, c, x);
   if (fS->autoZoom) lit.lamp(button(0), 0xff3b6fd8);
   if (fS->collapsed) lit.lamp(button(1), 0xff3b6fd8);
@@ -2191,7 +2205,7 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
     SkRect r = button(b);
     bool on = b == 0 ? fS->autoZoom : fS->collapsed;
     hdrButton(lit, c, x, r, "", on, 0xff3b6fd8, 0xffffffff);
-    SkPaint ip = lineP(0xffe6e8ec, 1.3f);
+    SkPaint ip = lineP(pageC(0xffe6e8ec), 1.3f);
     ip.setAntiAlias(true);
     const float l = r.left() + 7, rr2 = r.right() - 7;
     if (b == 0) {  // one tall row among thin ones

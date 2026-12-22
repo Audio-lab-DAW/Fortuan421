@@ -185,7 +185,7 @@ double View::now() const { return fWin ? fWin->now() : 0; }
 
 // ======================================================================= Window
 
-Window::Window(Host& host, const TextKit& text) : fHost(host), fText(text), fTheme(Theme::load("orbit")) {}
+Window::Window(Host& host, const TextKit& text) : fHost(host), fText(text), fTheme(Theme::load("orbit")) { setPageTheme(fTheme); }
 
 Window::~Window() {
   fLayers.clear();
@@ -213,6 +213,7 @@ static void themeWalk(View* v) {
 void Window::setTheme(const std::string& id) {
   float z = fTheme.zoom;
   fTheme = Theme::load(id);
+  setPageTheme(fTheme);
   fTheme.zoom = z;
   if (fRoot) themeWalk(fRoot.get());
   for (auto& l : fLayers) themeWalk(l.v.get());

@@ -405,6 +405,12 @@ class WinWindow : public fn::Host {
   }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return gGpu.name; }
+  int systemDark() override {
+    DWORD v = 1, n = sizeof(v);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",
+                     RRF_RT_REG_DWORD, nullptr, &v, &n) != ERROR_SUCCESS) return -1;
+    return v ? 0 : 1;
+  }
   double displayHz() override {
     if (!hwnd) return 60;
     MONITORINFOEXW mi = {};
@@ -652,6 +658,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_ERASEBKGND: return 1;
     case WM_MOVE: w->core->windowMoved(); return 0;  // task NUI13: plug-in panels follow the window
+    case WM_SETTINGCHANGE:  // Windows went light or dark
+      if (lp && w->core && !lstrcmpiW(reinterpret_cast<const wchar_t*>(lp), L"ImmersiveColorSet")) w->core->systemLookChanged();
+      break;
     case WM_ACTIVATEAPP: w->core->appShown(wp != 0); return 0;
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
     case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); return 0;

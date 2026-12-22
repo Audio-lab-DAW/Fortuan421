@@ -132,7 +132,7 @@ void ArrTimeline::drawGhost(SkCanvas* c, const Ctx& x) {
   dash.setPathEffect(SkDashPathEffect::Make(on, 0));
   c->drawRect(SkRect::MakeXYWH(1.5f, y + 1.5f, w - 3, h - 3), dash);
   c->drawRect(SkRect::MakeXYWH(0, y, 3, h), fillP(t.color));
-  textAt(c, x, k.midi ? "New MIDI track: let go to create it" : "New audio track: let go to create it", 12, y + 16, 12, 0xffe8f6ff, false, true);
+  textAt(c, x, k.midi ? "New MIDI track: let go to create it" : "New audio track: let go to create it", 12, y + 16, 12, pageC(0xffe8f6ff), false, true);
   for (const Orig& o : fOrig) {
     int a, b;
     if (!fS->fSong->findClip(o.id, a, b)) continue;
@@ -241,7 +241,7 @@ void ArrTimeline::drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, co
     shade.lineTo(in ? r.left() : r.right(), base - h);
     shade.close();
     c->drawPath(shade, fillP(withAlpha(0xff000000, 0.35f)));
-    SkPaint p = lineP(withAlpha(0xffffffff, 0.7f), 1);
+    SkPaint p = lineP(withAlpha(pageC(0xffffffff), 0.7f), 1);
     p.setAntiAlias(true);
     c->drawPath(line, p);
     if (hover && w > 14 && h >= 12) c->drawCircle(in ? r.left() + w / 2 : r.right() - w / 2, base - float(clipfx::fadeShape(0.5, curve, s)) * h, fHover.zone == z ? 4 : 3, fillP(fHover.zone == z ? x.th.ink : withAlpha(x.th.ink, 0.6f)));
@@ -253,7 +253,7 @@ void ArrTimeline::drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, co
   const float gy = gainY(r, k.gain), mx = r.centerX();
   const bool on = hover && fHover.zone == ArrHit::Gain;
   if (k.gain != 0) c->drawLine(r.left(), gy, r.right(), gy, lineP(withAlpha(0xffffd166, 0.8f), 1));
-  if (hover) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(mx - 8, gy - 2, mx + 8, gy + 2), 2, 2), fillP(on ? 0xffffd166 : withAlpha(0xffffffff, 0.7f)));
+  if (hover) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(mx - 8, gy - 2, mx + 8, gy + 2), 2, 2), fillP(on ? pageC(0xffffd166) : withAlpha(pageC(0xffffffff), 0.7f)));
   if (k.gain != 0 || on) {
     char t[24];
     std::snprintf(t, sizeof t, "%+.1f dB", k.gain);

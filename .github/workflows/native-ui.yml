@@ -100,6 +100,10 @@ jobs:
         run: |
           build/fortuan_native_light_test --out nui-out/light --song nui-out/Fractals.421 | tee light.txt
           { echo "### Linux light"; echo; echo '```'; tail -4 light.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Themes (every theme over the main window, the Mixer and the note editor)
+        run: |
+          set -o pipefail
+          build/fortuan_native_theme_test --out nui-out/themes --song tools/test-songs/Fractals_remake.audiolab | tail -14
       - name: Piano roll (stage 10) - note operations, then drawing, editing, quantize and keys on Fractals
         run: |
           build/fortuan_native_pianoroll_test --out nui-out/pianoroll --song nui-out/Fractals.421 | tee pianoroll.txt

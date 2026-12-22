@@ -143,7 +143,7 @@ void ArrOverview::drawBox(SkCanvas* c, const Ctx& x) const {
   c->drawRect(SkRect::MakeLTRB(b.left(), 0, b.right(), b.top()), dark);
   c->drawRect(SkRect::MakeLTRB(b.left(), b.bottom(), b.right(), h), dark);
   const float r = std::min({8.f, b.width() / 3, b.height() / 2.5f}), side = std::clamp(b.width() / 5, 2.f, 5.f);
-  c->drawRRect(SkRRect::MakeRectXY(b, r, r), fillP(SkColorSetARGB(23, 255, 255, 255)));
+  c->drawRRect(SkRRect::MakeRectXY(b, r, r), fillP(pageC(SkColorSetARGB(23, 255, 255, 255))));
   SkPaint rim = lineP(SkColorSetARGB(140, 0, 0, 0));
   rim.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(b.makeOutset(0.5f, 0.5f), r + 0.5f, r + 0.5f), rim);
@@ -151,7 +151,7 @@ void ArrOverview::drawBox(SkCanvas* c, const Ctx& x) const {
   const SkRRect outer = SkRRect::MakeRectXY(b, r, r);
   const float ir = std::max(0.f, r - side / 2);
   const SkRRect inner = SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left() + side, b.top() + 1, b.right() - side, b.bottom() - 1), ir, ir);
-  const SkColor white = SkColorSetARGB(128, 236, 238, 244);
+  const SkColor white = pageC(SkColorSetARGB(128, 236, 238, 244));
   c->drawDRRect(outer, inner, fillP(white));
   const Grab g = fGrab != Grab::None ? fGrab : fHoverG;
   if (g == Grab::Left || g == Grab::Right) {

@@ -237,6 +237,10 @@ class MacWindow : public fn::Host {
   }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "Metal"; }
+  int systemDark() override {
+    NSAppearanceName n = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
+    return [n isEqualToString:NSAppearanceNameDarkAqua] ? 1 : 0;
+  }
   double displayHz() override {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;
     if (@available(macOS 12.0, *)) return (double)s.maximumFramesPerSecond;
@@ -369,6 +373,10 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 - (void)viewDidChangeBackingProperties {
   [super viewDidChangeBackingProperties];
   if (_host) _host->updateDrawableSize();
+}
+- (void)viewDidChangeEffectiveAppearance {  // the Mac went light or dark
+  [super viewDidChangeEffectiveAppearance];
+  if (_host && _host->core) _host->core->systemLookChanged();
 }
 - (void)setFrameSize:(NSSize)s {
   [super setFrameSize:s];

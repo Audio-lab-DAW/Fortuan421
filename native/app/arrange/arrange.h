@@ -326,6 +326,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onPlayheadLook;
   void playheadLookChanged();  // the overlays draw the playhead again  // "Playhead look…": AppCore opens Settings there  // AppCore keeps the choice in the settings
   std::string snap = "1/16";
+  std::function<void(SkPoint at, int dir)> onHistory;  // right-click Undo (-1) or Redo (1): the list of steps
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
@@ -341,6 +342,7 @@ class ArrangeScreen : public View, public ClipsHost {
   enum Hdr { HdrPicture, HdrVolume, HdrPan, HdrButtons, HdrCount };
   bool hdrShow[HdrCount] = {true, true, true, true};
   void setHdr(int part, bool on);
+  void toggleArm(int t);                           // record arm of a track on or off (one track at a time); selects it
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
   // task SPB: tells the engine which tracks must answer at once: the selected one, the armed one, the open piano roll's
   // (the controllers play these same tracks). Runs with the meters and when playback starts.
@@ -593,6 +595,7 @@ class ArrTimeline : public View {
   bool cancelHand();
   static double (*handClock)();                        // seconds; the tests put their own clock here
   static float gainY(const SkRect& clip, double db);   // where an audio clip's gain line sits
+  void themeChanged() override { dropPictures(); }
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
@@ -734,7 +737,7 @@ class ArrRuler : public View {
   float fX0 = 0, fY0 = 0;
   bool fMovedD = false;
 };
-void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, float px, float top, float bottom);
+void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const Theme& th, float px, float top, float bottom);
 
 class ArrOverview : public View {
  public:
@@ -746,6 +749,7 @@ class ArrOverview : public View {
   bool tick(double now) override;
   void hoverChanged() override;
   void drop() { fPic.reset(); }
+  void themeChanged() override { drop(); }
   void playheadTo(double beat);
   SkRect viewBox() const;  // what the arrangement shows
   bool holding() const { return fGrab != Grab::None; }

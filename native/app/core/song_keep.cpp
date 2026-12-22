@@ -213,6 +213,7 @@ bool AppCore::reopenLast() {
       lookBack(fTabs[fTab]);
       if (!fTabs[fTab].path.empty()) { fFiles = {fTabs[fTab].path}; S.addRecent(fTabs[fTab].path); }
       if (fCtl) fCtl->hub().appChanged();
+      songOpened(fArr->song()->dirty());
       showTabs();
       noteSession();
       return true;
@@ -262,11 +263,12 @@ void AppCore::wireKeep() {
 void AppCore::songTick(bool leaving) {
   song::Song* s = fArr->song();
   if (!s || s->empty()) return;
+  if (leaving) versionLeave();
+  else versionTick();
   auto& p = fFrame->prefs;
   const double t = wall();
   const uint64_t seq = s->store().seq();
   if (fAutosaveT < 0) fAutosaveT = t;
-  if (fSnapT < 0) fSnapT = t;
   if (!s->dirty() || fArr->playing() || fFiles2->recording()) return;  // never while it plays: writing a big song takes a moment
   if (p.flag("project.autosave") && seq != s->keepSeq && (leaving || t - fAutosaveT >= 60 * p.number("project.autosaveMin"))) {
     keepSong(*s);
@@ -278,11 +280,6 @@ void AppCore::songTick(bool leaving) {
     if (!s->save("", err)) fUi.notify("The song file could not be saved: " + err, 3);
     fFileSaveT = t;
     showTabs();
-  }
-  if (p.flag("project.timeMachine") && seq != fSnapSeq && t - fSnapT >= 600) {
-    fFrame->timeMachine.add(s->name + ": while working", fFrame->snapshotProject(), t);
-    fSnapT = t;
-    fSnapSeq = seq;
   }
 }
 

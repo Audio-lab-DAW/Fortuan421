@@ -434,9 +434,9 @@ bool Dial::pointer(const PointerEvent& e, SkPoint p) {
   return false;
 }
 
-bool Dial::scroll(const ScrollEvent& e, SkPoint) {
+bool Dial::scroll(const ScrollEvent& e, SkPoint) {  // rolling up turns it up, as in the web app
   takeShown();
-  setValue(fV + (e.precise ? -e.dy / 300.f : (e.dy > 0 ? -0.02f : 0.02f)), true);
+  setValue(fV + (e.precise ? e.dy / 300.f : (e.dy > 0 ? 0.02f : -0.02f)), true);
   return true;
 }
 

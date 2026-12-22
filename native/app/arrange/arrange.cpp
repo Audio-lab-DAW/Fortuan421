@@ -170,6 +170,8 @@ void ArrangeScreen::selectTrack(int t) {
   selTrack = t;
   if (autoZoom) updateRows();
   syncLiveTracks();
+  fHeaders->invalidate();
+  if (!fMixer->hidden()) fMixer->valuesChanged();  // the selected channel's frame
   if (onSelTrack) onSelTrack(t);
 }
 
@@ -181,6 +183,17 @@ void ArrangeScreen::syncLiveTracks() {
   int ti, ci;
   if (fPiano && fPiano->isOpen() && fSong->findClip(fPiano->clipId, ti, ci)) ids.push_back(fSong->tracks[ti].id);
   fEngine->liveTracks(std::move(ids));
+}
+
+void ArrangeScreen::toggleArm(int t) {
+  if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return;
+  const std::string& id = fSong->tracks[t].id;
+  armTrack = armTrack == id ? "" : id;
+  selectTrack(t);
+  syncLiveTracks();
+  fHeaders->invalidate();
+  if (!fMixer->hidden()) fMixer->valuesChanged();
+  if (onState) onState();
 }
 
 bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
@@ -724,7 +737,8 @@ sk_sp<SkPicture> ArrTimeline::picture(int ti, int ci, const Theme& th, float bod
   SkPictureRecorder rec;
   SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, c.midi ? bodyH : 1));
   // task WLP5d: the page's ink, shade(col, .42)
-  SkColor ink = t.mute || c.mute ? withAlpha(th.lab, 0.55f) : mix(t.color, 0xffffffff, 0.58f);
+  SkColor ink = t.mute || c.mute ? withAlpha(th.lab, 0.55f) : mix(t.color, pageC(0xffffffff), 0.58f);
+  if (th.lk && !(t.mute || c.mute)) ink = shade(th.clipCol(t.color), th.lkDarkInk ? -0.74f : 0.42f);
   if (c.midi && !c.notes.empty()) {
     // the page's miniNotes: the notes spread over the whole body, each at most 5 pt tall; one pitch sits in the middle
     const int lo = c.lo, hi = c.hi, span = hi - lo + 1;
@@ -770,7 +784,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const ArrView& v = fS->fV;
   SkRect b = bounds();
-  c->drawRect(b, fillP(th.bg));
+  c->drawRect(b, fillP(th.lk ? th.lkPage : th.bg));
   song::Song* S = fS->fSong.get();
   SkRect clip = c->getLocalClipBounds();
   const double b0 = beatAt(std::max(0.f, clip.left())), b1 = beatAt(clip.right());
@@ -780,23 +794,34 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       float y = fS->fRowY[i] - v.y0, h = fS->rowHeight((int)i);
       if (S->tracks[i].hidden || y > clip.bottom() || y + h < clip.top()) continue;
       // task WLP2: the web's lanes: track rows a little lighter than the page, group rows tinted with the group colour
-      if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(mix(S->tracks[i].color, 0xff17191c, 0.07f)));
-      else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(0xff1e2023));
-      if ((int)i == fS->selTrack) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
+      if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(mix(S->tracks[i].color, th.lk ? shade(th.lkLane, -0.08f) : pageC(0xff17191c), 0.07f)));
+      else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(!th.lk ? pageC(0xff1e2023) : (int)i == fS->selTrack ? th.lkSel : th.lkLane));
+      if (!th.lk && (int)i == fS->selTrack) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
     }
   // loop range
+  // the loop: its bars keep their light with a breath of the accent, the rest of the song is a little darker
   bool lOn = false; double lA = 0, lB = 0;
-  if (S && fS->loopNow(lOn, lA, lB) && lOn) c->drawRect(SkRect::MakeLTRB(xOf(lA), clip.top(), xOf(lB), clip.bottom()), fillP(withAlpha(th.accent, 0.07f)));
+  if (S && fS->loopNow(lOn, lA, lB) && lOn && lB > lA) {
+    const float la = xOf(lA), lb = xOf(lB);
+    const SkPaint away = fillP(withAlpha(SK_ColorBLACK, th.light ? 0.08f : 0.24f));
+    if (la > clip.left()) c->drawRect(SkRect::MakeLTRB(clip.left(), clip.top(), std::min(la, clip.right()), clip.bottom()), away);
+    if (lb < clip.right()) c->drawRect(SkRect::MakeLTRB(std::max(lb, clip.left()), clip.top(), clip.right(), clip.bottom()), away);
+    c->drawRect(SkRect::MakeLTRB(la, clip.top(), lb, clip.bottom()), fillP(withAlpha(th.accent, 0.07f)));
+  }
   // the part playback jumps over (task RST-A)
   if (S && S->skipB > S->skipA) {
     const float sa = xOf(S->skipA), sb = xOf(S->skipB);
-    c->drawRect(SkRect::MakeLTRB(sa, clip.top(), sb, clip.bottom()), fillP(SkColorSetARGB(28, 217, 83, 79)));
-    for (float e : {sa, sb - 1}) c->drawRect(SkRect::MakeXYWH(e, clip.top(), 1, clip.height()), fillP(SkColorSetARGB(115, 217, 83, 79)));
+    c->drawRect(SkRect::MakeLTRB(sa, clip.top(), sb, clip.bottom()), fillP(pageC(SkColorSetARGB(28, 217, 83, 79))));
+    for (float e : {sa, sb - 1}) c->drawRect(SkRect::MakeXYWH(e, clip.top(), 1, clip.height()), fillP(pageC(SkColorSetARGB(115, 217, 83, 79))));
   }
   // grid: bar lines strong, beat/16th lines faint
   {
     double minor = gridStep(v.ppb, 10), major = std::max(4.0, gridStep(v.ppb, 48));
     SkPaint pm = lineP(withAlpha(th.line, 0.45f)), pM = lineP(withAlpha(th.line, 1.f));
+    if (th.lk) {
+      pm = lineP(withAlpha(th.lkGrid, std::min(0.5f, 0.045f * th.lkGridK)));
+      pM = lineP(withAlpha(th.lkGrid, std::min(0.75f, 0.12f * th.lkGridK)));
+    }
     if (S && !S->sigs.flat()) {  // task RST-A: other time signatures: from bar to bar
       const song::SigMap& G = S->sigs;
       const int every = std::max(1, (int)std::lround(major / 4));
@@ -815,8 +840,10 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       c->drawLine(gx, clip.top(), gx, clip.bottom(), bar ? pM : pm);
     }
   }
+  if (S && S->loopOn && S->loopB > S->loopA)  // its start and end, behind the clips
+    for (double lb : {S->loopA, S->loopB}) c->drawRect(SkRect::MakeXYWH(std::floor(xOf(lb)), clip.top(), 1, clip.height()), fillP(withAlpha(th.accent, 0.7f)));
   if (!S) {
-    textAt(c, x, "Open a song: File > Open, drop a .421 here, or Cmd/Ctrl+O", 24, 40, 14, th.mut);
+    textAt(c, x, "Open a song: File > Open, drop a .421 here, or Cmd/Ctrl+O", 24, 40, 14, th.lk ? th.lkRulerTxt : th.mut);
     return;
   }
   // clips, then each track's lanes
@@ -837,7 +864,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
           for (const song::Clip& cl : k.clips) {
             if (cl.start + cl.len < b0 || cl.start > b1) continue;
             SkRect br = SkRect::MakeLTRB(xOf(cl.start) + 0.5f, by, xOf(cl.start + cl.len) - 0.5f, by + bh);
-            c->drawRect(br, fillP(withAlpha(k.mute || cl.mute ? th.dis : k.color, 0.85f)));
+            c->drawRect(br, fillP(withAlpha(k.mute || cl.mute ? th.dis : th.clipCol(k.color), 0.85f)));
           }
         }
       }
@@ -860,22 +887,22 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   {
     float my = fS->masterTop() - v.y0 + ArrangeScreen::kAddH, mh = v.masterH - ArrangeScreen::kAddH;  // under the add-track row
     if (my < clip.bottom() && my + mh > clip.top()) {
-      c->drawRect(SkRect::MakeLTRB(clip.left(), my, clip.right(), my + mh), fillP(0xff141618));
+      c->drawRect(SkRect::MakeLTRB(clip.left(), my, clip.right(), my + mh), fillP(th.lk ? shade(th.lkLane, -0.12f) : pageC(0xff141618)));
       const auto& mm = fS->masterMap;
       bool any = false;
       for (size_t q = (size_t)std::max(0.0, std::floor(b0)); q < mm.size() && q <= (size_t)std::max(0.0, b1); ++q) {
         if (!mm[q]) continue;
         any = true;
         float lv = mm[q] / 255.f, hh = (mh - 8) * std::min(1.f, lv);
-        SkColor col = lv >= 0.99f ? 0xffff1d6e : HistoryView::heatColor((20 * std::log10(lv) + 48) / 48);  // the old app's heat map
+        SkColor col = lv >= 0.99f ? pageC(0xffff1d6e) : HistoryView::heatColor((20 * std::log10(lv) + 48) / 48);  // the old app's heat map
         c->drawRect(SkRect::MakeLTRB(xOf((double)q) + 0.5f, my + mh / 2 - hh / 2, xOf((double)q + 1) - 0.5f, my + mh / 2 + hh / 2), fillP(col));
       }
-      if (!any && mm.empty()) textAt(c, x, "Play the song to draw its map", std::max(clip.left(), 0.f) + 12, my + mh / 2 + 4, 11, withAlpha(th.mut, 0.6f));
-      c->drawLine(clip.left(), std::floor(my) + 0.5f, clip.right(), std::floor(my) + 0.5f, lineP(0xff0f1012));
+      if (!any && mm.empty()) textAt(c, x, "Play the song to draw its map", std::max(clip.left(), 0.f) + 12, my + mh / 2 + 4, 11, th.lk ? th.lkRulerTxt : withAlpha(th.mut, 0.6f));
+      c->drawLine(clip.left(), std::floor(my) + 0.5f, clip.right(), std::floor(my) + 0.5f, lineP(pageC(0xff0f1012)));
     }
   }
   // row lines
-  SkPaint rl = lineP(withAlpha(th.line, 0.7f));
+  SkPaint rl = lineP(th.lk ? th.lkSep : withAlpha(th.line, 0.7f));
   for (size_t i = 1; i <= S->tracks.size(); ++i) {
     float y = std::floor(fS->fRowY[i] - v.y0) + 0.5f;
     if (y >= clip.top() - 1 && y <= clip.bottom() + 1) c->drawLine(clip.left(), y, clip.right(), y, rl);
@@ -899,7 +926,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
   const float px = LinePos::snap(this, xOf(fS->fBeat));
   if (px < -4 || px > bounds().width() + 4) return;
-  drawPlayheadLine(c, this, fS, px, 0, bounds().height());  // task PHL: the chosen look (default a hairline)
+  drawPlayheadLine(c, this, fS, x.th, px, 0, bounds().height());  // task PHL: the chosen look (default a hairline)
   // the live value line: each parameter lane's value where the playhead is
   song::Song* S = fS->fSong.get();
   for (size_t i = 0; i < S->tracks.size(); ++i) {
@@ -1042,11 +1069,14 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   const ArrView& v = fS->fV;
   SkRect b = bounds();
-  c->drawRect(SkRect::MakeLTRB(0, 0, b.width(), kRowA), fillP(0xff1e2024));
-  c->drawRect(SkRect::MakeLTRB(0, kRowA, b.width(), b.height()), fillP(0xff17191c));
+  const Theme& th = x.th;  // a look of another DAW brings its own ruler
+  auto ln = [&](SkColor page, float a) { return th.lk ? withAlpha(th.lkRulerLine, a) : pageC(page); };
+  auto tx = [&](SkColor page, float a) { return th.lk ? withAlpha(th.lkRulerTxt, a) : pageC(page); };
+  c->drawRect(SkRect::MakeLTRB(0, 0, b.width(), kRowA), fillP(th.lk ? th.lkRuler : pageC(0xff1c1e22)));
+  c->drawRect(SkRect::MakeLTRB(0, kRowA, b.width(), b.height()), fillP(th.lk ? shade(th.lkRuler, -0.06f) : pageC(0xff17191c)));
   // a subtle dark line between the loop bar and the time bar, as in Logic
   c->drawLine(0, kRowA - 0.5f, b.width(), kRowA - 0.5f, lineP(SkColorSetARGB(97, 0, 0, 0)));
-  c->drawLine(0, kRowA + 0.5f, b.width(), kRowA + 0.5f, lineP(SkColorSetARGB(9, 255, 255, 255)));
+  c->drawLine(0, kRowA + 0.5f, b.width(), kRowA + 0.5f, lineP(pageC(SkColorSetARGB(9, 255, 255, 255))));
   song::Song* S = fS->fSong.get();
   auto xOf = [&](double beat) { return float((beat - v.x0) * v.ppb); };
   SkRect clip = c->getLocalClipBounds();
@@ -1079,7 +1109,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       path.lineTo(gx - hw - bh, bh);
       path.close();
     }
-    SkPaint hp = fillP(SkColorSetARGB(13, 255, 255, 255));
+    SkPaint hp = fillP(pageC(SkColorSetARGB(13, 255, 255, 255)));
     hp.setAntiAlias(true);
     c->drawPath(path, hp);
     c->restore();
@@ -1088,18 +1118,18 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   if (hasLoop && lx2 > 0 && lx1 < b.width()) {
     SkRect band = SkRect::MakeLTRB(lx1, 0, lx2, kRowA - 1);
     if (on) {
-      c->drawRect(band, fillP(SkColorSetARGB(235, 31, 64, 112)));
-      SkPaint e = lineP(SkColorSetARGB(210, 130, 190, 255));
+      c->drawRect(band, fillP(pageC(SkColorSetARGB(235, 31, 64, 112))));
+      SkPaint e = lineP(pageC(SkColorSetARGB(210, 130, 190, 255)));
       c->drawRect(band.makeInset(0.5f, 0.5f), e);
     } else {
-      c->drawRect(band, fillP(SkColorSetARGB(87, 150, 153, 162)));
+      c->drawRect(band, fillP(pageC(SkColorSetARGB(87, 150, 153, 162))));
     }
     // handles: a slightly darker strip inside each end, stronger under the mouse
     for (int k = 0; k < 2; ++k) {
       const bool big = fHover == (k == 0 ? 1 : 2);
       const float hw = big ? 5 : 3, ex = k == 0 ? lx1 : lx2;
       c->drawRect(k == 0 ? SkRect::MakeXYWH(ex, 0, hw, kRowA - 1) : SkRect::MakeXYWH(ex - hw, 0, hw, kRowA - 1), fillP(SkColorSetARGB(big ? 82 : 41, 0, 0, 0)));
-      c->drawRect(SkRect::MakeXYWH(k == 0 ? ex + hw : ex - hw - 1, 3, 1, kRowA - 7), fillP(SkColorSetARGB(big ? 140 : 56, 255, 255, 255)));
+      c->drawRect(SkRect::MakeXYWH(k == 0 ? ex + hw : ex - hw - 1, 3, 1, kRowA - 7), fillP(pageC(SkColorSetARGB(big ? 140 : 56, 255, 255, 255))));
     }
   }
   // bar numbers: a 9-point tick and the number beside it; the in-between numbers fade in as there is room
@@ -1109,8 +1139,8 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   const int hs = lb > 1 ? int(lb / 2) : 1;
   if (S && S->skipB > S->skipA) {  // task RST-A: the skipped part, a red band with SKIP at its end
     const SkRect r = SkRect::MakeLTRB(xOf(S->skipA), kRowA + 1.5f, xOf(S->skipB), kRowB - 1.5f);
-    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(withAlpha(0xffc9473f, 0.6f)));
-    if (r.width() > 40) textAt(c, x, "SKIP", r.right() - 4 - textW(x, "SKIP", 9), r.centerY() + 3.2f, 9, 0xffffe3e0, false, true);
+    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(withAlpha(pageC(0xffc9473f), 0.6f)));
+    if (r.width() > 40) textAt(c, x, "SKIP", r.right() - 4 - textW(x, "SKIP", 9), r.centerY() + 3.2f, 9, pageC(0xffffe3e0), false, true);
   }
   const bool flat = !S || S->sigs.flat();  // else other time signatures: a number on each bar's own start
   auto barStart = [&](int bar) { return flat ? bar * 4.0 : S->sigs.barStart(bar); };
@@ -1121,9 +1151,9 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
     const float a = full ? 1.f : std::clamp(float((hs * 4 * v.ppb - 28) / 16), 0.f, 1.f);
     if (a < 0.02f) continue;
     const U8CPU al = U8CPU(255 * a);
-    c->drawLine(gx, 0, gx, 9, lineP(SkColorSetA(0xff6a6e78, al)));
+    c->drawLine(gx, 0, gx, 9, lineP(SkColorSetA(ln(0xff6a6e78, 1), al)));
     std::string t = std::to_string(bar + 1);
-    c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, gx + 4, 10, nf, fillP(SkColorSetA(0xffd5d8df, al)));
+    c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, gx + 4, 10, nf, fillP(SkColorSetA(tx(0xffd5d8df, 1), al)));
   }
   if (v.ppb >= 46) {  // zoomed in: the beats as bar.beat
     SkFont bf = x.text.inter(400, 10.5f);
@@ -1132,7 +1162,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       for (int k = 1; k * one < len - 1e-6; ++k) {
         const float gx = xOf(s0 + k * one);
         std::string t = std::to_string(bar + 1) + "." + std::to_string(k + 1);
-        if (one * v.ppb >= 34) c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, gx + 3, 10, bf, fillP(SkColorSetARGB(140, 213, 216, 223)));
+        if (one * v.ppb >= 34) c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, gx + 3, 10, bf, fillP(withAlpha(tx(0xffd5d8df, 1), 0.55f)));
       }
     }
   }
@@ -1151,14 +1181,14 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
     if (t > s1) break;
     const float gx = std::floor(xOf(map ? S->tempo.beatOf(t) : t * bps)) + 0.5f;
     const bool major = m % ratio == 0;
-    c->drawLine(gx, by - (major ? 5.f : 3.f), gx, by, lineP(major ? 0xff6a6e78 : 0xff3f434a));
+    c->drawLine(gx, by - (major ? 5.f : 3.f), gx, by, lineP(major ? ln(0xff6a6e78, 1) : ln(0xff3f434a, 0.6f)));
     if (major) {
-      char tx[24];
+      char lt[24];
       const double sec = std::round(t * 10) / 10;
       const int mi = int(sec / 60), sc = int(std::fmod(sec, 60));
-      if (T < 1) std::snprintf(tx, sizeof tx, "%d:%04.1f", mi, std::fmod(sec, 60));
-      else std::snprintf(tx, sizeof tx, "%d:%02d", mi, sc);
-      c->drawSimpleText(tx, std::strlen(tx), SkTextEncoding::kUTF8, gx + 3, by - 3, tf, fillP(SkColorSetARGB(107, 213, 216, 223)));
+      if (T < 1) std::snprintf(lt, sizeof lt, "%d:%04.1f", mi, std::fmod(sec, 60));
+      else std::snprintf(lt, sizeof lt, "%d:%02d", mi, sc);
+      c->drawSimpleText(lt, std::strlen(lt), SkTextEncoding::kUTF8, gx + 3, by - 3, tf, fillP(withAlpha(tx(0xffd5d8df, 1), th.lk ? 0.8f : 0.42f)));
     }
   }
   // sections
@@ -1170,29 +1200,30 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(SkRect::MakeXYWH(sx, b.height() - 6.5f, 3.5f, 5), fillP(sec.color));
       c->drawRect(SkRect::MakeXYWH(sx + 1.2f, b.height() - 5.5f, 1.1f, 1.6f), fillP(SkColorSetARGB(150, 0, 0, 0)));
     }
-  c->drawLine(0, b.height() - 0.5f, b.width(), b.height() - 0.5f, lineP(0xff0f1113));
+  c->drawLine(0, b.height() - 0.5f, b.width(), b.height() - 0.5f, lineP(th.lk ? th.lkSep : pageC(0xff0f1113)));
 }
 
 // the playhead in every view (task PHL, the web app's phDraw): its line in the chosen look; "logic" also draws the
 // marker in the ruler's time row (a small shield with the follow mode's mark inside)
-void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, float px, float top, float bottom) {
+void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const Theme& th, float px, float top, float bottom) {
+  const SkColor col = th.lk ? th.lkPlay : pageC(A->phColor);  // a look of another DAW brings its own
   const float k = v->pixelScale(), lw = 1 / k + (A->phWidth - 1);
   if (A->phStyle == "glow") {
-    c->drawRect(SkRect::MakeLTRB(px - 6 - lw / 2, top, px + 6 + lw / 2, bottom), fillP(SkColorSetA(A->phColor, 26)));
-    c->drawRect(SkRect::MakeLTRB(px - 2.5f - lw / 2, top, px + 2.5f + lw / 2, bottom), fillP(SkColorSetA(A->phColor, 51)));
+    c->drawRect(SkRect::MakeLTRB(px - 6 - lw / 2, top, px + 6 + lw / 2, bottom), fillP(SkColorSetA(col, 26)));
+    c->drawRect(SkRect::MakeLTRB(px - 2.5f - lw / 2, top, px + 2.5f + lw / 2, bottom), fillP(SkColorSetA(col, 51)));
   }
   const float w = A->phStyle == "hair" && A->phWidth <= 1 ? (k >= 1.5f ? 3 : 2) / k : lw;  // the web app's crisp 2-3 device pixels
-  c->drawRect(LinePos::line(v, px, w, top, bottom), fillP(A->phColor));
+  c->drawRect(LinePos::line(v, px, w, top, bottom), fillP(col));
 }
 
 void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
   const float px = LinePos::snap(this, float((fS->fBeat - fS->fV.x0) * fS->fV.ppb));
   if (px < -8 || px > bounds().width() + 8) return;
-  if (fS->phStyle != "logic") { drawPlayheadLine(c, this, fS, px, kRowA, bounds().height()); return; }
+  if (fS->phStyle != "logic") { drawPlayheadLine(c, this, fS, x.th, px, kRowA, bounds().height()); return; }
   // Logic's marker fills the time bar under the loop bar; the hairline starts in the middle of it
   const float y = kRowA, mh = kRowB - kRowA, hw = 5.5f, sh = std::round(mh * 0.55f), pt = mh - sh;
-  drawPlayheadLine(c, this, fS, px, y + std::round(mh / 2), bounds().height());
+  drawPlayheadLine(c, this, fS, x.th, px, y + std::round(mh / 2), bounds().height());
   SkPath m;
   m.moveTo(px - hw + 1.5f, y);
   m.lineTo(px + hw - 1.5f, y);
@@ -1203,21 +1234,21 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   m.lineTo(px - hw, y + 1.5f);
   m.quadTo(px - hw, y, px - hw + 1.5f, y);
   m.close();
-  SkPaint f = fillP(SkColorSetARGB(97, 225, 228, 236));
+  SkPaint f = fillP(x.th.lk ? withAlpha(x.th.lkPlay, 0.6f) : pageC(SkColorSetARGB(97, 225, 228, 236)));
   f.setAntiAlias(true);
   c->drawPath(m, f);
-  SkPaint st = lineP(SkColorSetARGB(128, 255, 255, 255), 1);
+  SkPaint st = lineP(pageC(SkColorSetARGB(128, 255, 255, 255)), 1);
   st.setAntiAlias(true);
   c->drawPath(m, st);
   // the follow mode's mark (nothing when the view does not follow)
   if (fS->follow) {
-    SkPaint g = fillP(SkColorSetARGB(217, 10, 12, 16));
+    SkPaint g = fillP(pageC(SkColorSetARGB(217, 10, 12, 16)));
     g.setAntiAlias(true);
     const std::string& md = fS->followMode;
     if (md == "center") c->drawCircle(px, y + 4.2f, 1.7f, g);
     else if (md == "stay") c->drawRect(SkRect::MakeXYWH(px - 0.6f, y + 2, 1.2f, 4.6f), g);
     else if (md == "page") {
-      SkPaint s2 = lineP(SkColorSetARGB(217, 10, 12, 16), 1.2f);
+      SkPaint s2 = lineP(pageC(SkColorSetARGB(217, 10, 12, 16)), 1.2f);
       s2.setAntiAlias(true);
       s2.setStrokeCap(SkPaint::kRound_Cap);
       SkPath a;
@@ -1274,7 +1305,7 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
   c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   const Theme& th = x.th;
   SkRect b = bounds();
-  c->drawRect(b, fillP(0xff0c0e10));
+  c->drawRect(b, fillP(pageC(0xff0c0e10)));
   song::Song* S = fS->fSong.get();
   const float autoH = kAutoH, clipsB = clipsBottom();
   if (S) {
@@ -1293,13 +1324,13 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
       }
       // the automation strip: every parameter lane as a thin line in its track's colour
       pc->drawRect(SkRect::MakeLTRB(0, clipsB, b.width(), b.height()), fillP(SkColorSetARGB(72, 0, 0, 0)));
-      pc->drawLine(0, clipsB + 0.5f, b.width(), clipsB + 0.5f, lineP(0xff1d2024));
+      pc->drawLine(0, clipsB + 0.5f, b.width(), clipsB + 0.5f, lineP(pageC(0xff1d2024)));
       SkFont f = x.text.mono();
       f.setSize(7.5f);
-      pc->drawSimpleText("AUTOMATION", 10, SkTextEncoding::kUTF8, 4, clipsB + 10, f, fillP(SkColorSetARGB(110, 255, 255, 255)));
+      pc->drawSimpleText("AUTOMATION", 10, SkTextEncoding::kUTF8, 4, clipsB + 10, f, fillP(pageC(SkColorSetARGB(110, 255, 255, 255))));
       for (const auto& [id, pts] : S->pauto) {
         if (pts.size() < 2) continue;
-        SkColor col = 0xffb583ff;
+        SkColor col = pageC(0xffb583ff);
         if (id.rfind("t:", 0) == 0) {
           std::string tid = id.substr(2, id.find(':', 2) - 2);
           int ti = S->trackIndex(tid);
@@ -1323,16 +1354,16 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
   }
   // Hide (the page's #cfMapHide)
   SkRect hr = hideRect();
-  c->drawRRect(SkRRect::MakeRectXY(hr, 8, 8), fillP(SkColorSetARGB(235, 19, 21, 24)));
+  c->drawRRect(SkRRect::MakeRectXY(hr, 8, 8), fillP(pageC(SkColorSetARGB(235, 19, 21, 24))));
   SkFont hf = x.text.inter(600, 10);
   float hw = hf.measureText("Hide", 4, SkTextEncoding::kUTF8);
-  c->drawSimpleText("Hide", 4, SkTextEncoding::kUTF8, hr.centerX() - hw / 2, hr.centerY() + 3.5f, hf, fillP(0xff9f9fab));
+  c->drawSimpleText("Hide", 4, SkTextEncoding::kUTF8, hr.centerX() - hw / 2, hr.centerY() + 3.5f, hf, fillP(pageC(0xff9f9fab)));
 }
 
 void ArrOverview::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
   c->clipRect(hideRect(), SkClipOp::kDifference);  // the Hide button stays on top
-  c->drawRect(LinePos::line(this, xOf(fS->fBeat), 1.2f, 0, bounds().height()), fillP(0xff3ecf8e));
+  c->drawRect(LinePos::line(this, xOf(fS->fBeat), 1.2f, 0, bounds().height()), fillP(pageC(0xff3ecf8e)));
 }
 
 void ArrOverview::playheadTo(double beat) {

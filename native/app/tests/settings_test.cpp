@@ -285,8 +285,10 @@ void testApplied(const std::string& out) {
   auto& tm = r.fr().timeMachine;
   check(tm.list().size() >= 3, "Time Machine: a version at each save");
   std::string data;
-  tm.read(tm.list().at(1).id, &data);
-  r.fr().restoreProject(data, tm.list().at(1).label);
+  int v131 = 0;
+  for (auto& s : tm.list()) if (s.song == song && s.bpm == 131) v131 = s.id;
+  tm.read(v131, &data);
+  r.fr().restoreProject(data, "the version at 131 BPM");
   check(A->song()->bpm == 131, "Time Machine: back to an earlier version");
   A->song()->undo(); check(A->song()->bpm == 132, "Time Machine: Undo returns");
   A->song()->setBpm(140);
@@ -446,6 +448,21 @@ void testTabs(const std::string& out) {
     r.shot("song-tabs");
     r.click(r.find(r.win().root(), "tab • One"));
     check(a.tab() == 0 && A->song()->bpm == 102 && A->song()->dirty() && A->view().ppb == 22 && A->cursor() == 6, "A click: the first song as it was left, with its place and zoom");
+    {  // the Time Machine keeps each tab's versions with its own song
+      a.switchTab(1);
+      A->song()->setBpm(131);
+      const std::string mine = A->song()->name;
+      a.switchTab(0);
+      int of1 = 0, wrong = 0;
+      for (const frame::Snapshot& v : r.fr().timeMachine.list()) {
+        of1 += v.bpm == 131 && v.song.find(mine) != std::string::npos;
+        wrong += (v.bpm == 131 || v.bpm == 129) && v.song == one;
+      }
+      check(of1 == 1 && wrong == 0, "Leaving a tab with changes keeps a version of that song, not of the other one");
+      a.switchTab(1);
+      A->song()->setBpm(129);
+      a.switchTab(0);
+    }
     A->undo();
     check(A->song()->bpm == 101, "Its undo steps are still there");
     A->redo();

@@ -225,12 +225,16 @@ class DeviceChain : public ui::View {
   void setDevices(const std::vector<DeviceState>& list);
   std::vector<DevicePanel*> panels() const { return fPanels; }
   DevicePanel* panel(const std::string& id) const;
+  void reveal(const std::string& id);  // scrolls until the device is in the middle; "" = the start of the chain
   bool showTrackTabs = false;
 
  private:
   DeviceHost* fHost;
   ui::ScrollView* fScroll;
   View* fRow;
+  std::string fReveal;  // waits for the layout
+  bool fRevealOn = false;
+  void wake(double now) override;
   std::vector<DevicePanel*> fPanels;
 };
 
