@@ -254,6 +254,14 @@ class Tabs : public View {
   int fSel = -1;
 };
 
+// ---- the one button face (flat): used by Button, the frame bars, the track headers, the Mixer and the devices' channel strip
+struct Face {
+  bool on = false, hot = false, down = false, dim = false;
+  SkColor onColor = 0;   // 0 = the theme's
+  float radius = -1;     // -1 = the theme's
+};
+void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f);
+
 // ---- dialog: modal panel with title, text and buttons (Enter = the last button, Escape = close)
 View* openDialog(Window& w, const std::string& title, const std::string& body, std::vector<std::string> buttons,
                  std::function<void(int)> done);

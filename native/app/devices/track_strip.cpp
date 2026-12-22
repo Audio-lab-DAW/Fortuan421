@@ -21,7 +21,7 @@ double stripFaderGain(float p) { p = std::clamp(p, 0.f, 1.f); return 2.0 * p * p
 namespace {
 constexpr float kW = 198, kH = 214;
 constexpr float kFaderTop = 40, kFaderBot = kH - 12;  // the fader's travel (y of 0..1)
-constexpr SkColor kWell = 0xff0e0f13, kFace = 0xff2a2c34, kFaceHi = 0xff33363f, kAmber = 0xffe8a640;
+constexpr SkColor kWell = 0xff0e0f13, kAmber = 0xffe8a640;
 
 SkPaint fill(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint stroke(SkColor c, float w) { SkPaint p = fill(c); p.setStyle(SkPaint::kStroke_Style); p.setStrokeWidth(w); return p; }
@@ -59,11 +59,7 @@ void well(SkCanvas* c, const SkRect& r, float rad = 5) {
   c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(0x14ffffff, 1));
 }
 void pill(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& label, bool on, bool hot, bool dim, SkColor onCol = 0) {
-  SkRRect rr = SkRRect::MakeRectXY(r, r.height() / 2, r.height() / 2);
-  SkColor top = on ? (onCol ? onCol : x.th.onTop) : hot ? kFaceHi : kFace;
-  c->drawRRect(rr, fill(top));
-  if (on) c->drawRRect(rr, stroke(withAlpha(SK_ColorWHITE, 0.25f), 1));
-  else c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), r.height() / 2, r.height() / 2), stroke(0x12ffffff, 1));
+  flatFace(c, x.th, r, {on, hot, false, false, onCol, 3});
   SkColor ink = dim ? withAlpha(x.th.ink, 0.35f) : on ? SK_ColorWHITE : 0xffdcdee6;
   txt(c, x, label, r.left(), r.centerY(), 12, ink, true, 1, r.width());
 }

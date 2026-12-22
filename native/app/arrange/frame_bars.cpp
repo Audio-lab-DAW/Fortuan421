@@ -287,29 +287,23 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   const bool on = onFn ? onFn() : fOn;
   const bool hot = hovered() && enabled(), down = fPressed && hovered();
-  const float rad = style == Lcd ? 9 : style == Plain ? 7 : 0;
+  const float rad = style == Lcd ? 9 : style == Plain ? 4 : 0;
   if (style == Lcd) {
     drawLcd(c, b, 6);
   } else if (style == Plain) {
-    SkPaint p;
-    p.setAntiAlias(true);
-    vgrad(p, b, SkColorSetARGB(hot ? 16 : 9, 255, 255, 255), SkColorSetARGB(hot ? 8 : 3, 255, 255, 255));
-    c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), p);
-    SkPaint e = lineP(SkColorSetARGB(18, 255, 255, 255), 1);
-    e.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), e);
+    flatFace(c, x.th, b, {false, hot, down, false, 0, rad});
   } else if (!first) {
     c->drawRect(SkRect::MakeXYWH(0, 1, 1, b.height() - 2), fillP(SkColorSetARGB(13, 255, 255, 255)));  // the page's inset hairline
   }
   if (on && litTop) {
     SkPaint p;
     p.setAntiAlias(true);
-    vgrad(p, b, litTop, litBot ? litBot : litTop);
+    p.setColor(litBot ? mix(litTop, litBot, 0.5f) : litTop);
     c->drawRRect(SkRRect::MakeRectXY(b.makeInset(style == Seg ? 0.5f : 0, style == Seg ? 0.5f : 0), std::max(rad, 4.f), std::max(rad, 4.f)), p);
   } else if (on && style != Lcd) {
     SkPaint p;
     p.setAntiAlias(true);
-    vgrad(p, b, SkColorSetARGB(70, 76, 141, 255), SkColorSetARGB(40, 76, 141, 255));
+    p.setColor(SkColorSetARGB(56, 76, 141, 255));
     c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), std::max(rad, 4.f), std::max(rad, 4.f)), p);
   }
   if ((hot || down) && style == Seg) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB(down ? 28 : 16, 255, 255, 255)));
@@ -345,7 +339,7 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   const float r = fTop ? 6 : 4;
-  if (fTop) vgrad(p, b, 0xff25262d, 0xff1d1e24); else vgrad(p, b, 0xff363741, 0xff2a2b33);
+  p.setColor(fTop ? 0xff212229 : 0xff30313a);
   c->drawRRect(SkRRect::MakeRectXY(b, r, r), p);
   SkPaint hi = lineP(SkColorSetARGB(fTop ? 10 : 18, 255, 255, 255), 1);
   hi.setAntiAlias(true);
@@ -481,7 +475,7 @@ class TopBar : public View {
   TopBar() { row(); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
-    vgrad(p, bounds(), 0xff131518, 0xff15171a);
+    p.setColor(0xff14161a);
     c->drawRect(bounds(), p);
   }
 };
@@ -494,7 +488,7 @@ class BottomBar : public View {  // the transport bar's outer strip: the page's 
     SkRRect rr = SkRRect::MakeRectXY(b, 12, 12);
     SkPaint p;
     p.setAntiAlias(true);
-    vgrad(p, b, 0xff26282e, 0xff1c1e22);
+    p.setColor(0xff212328);
     c->drawRRect(rr, p);
     SkPaint hi = lineP(SkColorSetARGB(22, 255, 255, 255), 1);
     hi.setAntiAlias(true);

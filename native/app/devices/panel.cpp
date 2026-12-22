@@ -329,8 +329,8 @@ class PresetPill : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(0xff121318);
-    c->drawRRect(SkRRect::MakeRectXY(b, b.height() / 2, b.height() / 2), p);
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), b.height() / 2, b.height() / 2), line(withAlpha(SK_ColorWHITE, 0.08f), 1));
+    c->drawRRect(SkRRect::MakeRectXY(b, 5, 5), p);
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 5, 5), line(withAlpha(SK_ColorWHITE, 0.08f), 1));
   }
 };
 

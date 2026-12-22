@@ -35,21 +35,18 @@ static SkPaint stroke(SkColor c, float w) {
 static float fsOf(const Theme& t, int s) { return s <= 1 ? t.fs1 : s == 2 ? t.fs2 : s == 3 ? t.fs3 : t.fs4; }
 
 // the page's `button` face: vertical gradient, 1px dark border, a light line inside the top edge
-static void buttonFace(SkCanvas* c, const Theme& t, SkRect r, bool hover, bool pressed, bool on, bool enabled) {
-  SkRRect rr = SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radius, t.radius);
-  SkColor top = on ? t.onTop : hover ? t.btnTopHi : t.btnTop, bot = on ? t.onBot : hover ? t.btnBotHi : t.btnBot;
-  if (pressed) std::swap(top, bot);
-  SkPoint pts[2] = {{0, r.top()}, {0, r.bottom()}};
-  SkColor cols[2] = {top, bot};
-  SkPaint g = fill(SK_ColorBLACK);
-  g.setShader(SkGradientShader::MakeLinear(pts, cols, nullptr, 2, SkTileMode::kClamp));
-  if (!enabled) g.setAlphaf(0.5f);
-  c->drawRRect(rr, g);
-  c->drawRRect(rr, stroke(on ? t.onEdge : t.btnEdge, 1));
-  if (!pressed) {  // inset 0 1px 0 rgba(255,255,255,.07)
-    SkPaint hl = stroke(SkColorSetARGB(on ? 40 : 18, 255, 255, 255), 1);
-    c->drawLine(r.left() + t.radius, r.top() + 1.5f, r.right() - t.radius, r.top() + 1.5f, hl);
-  }
+// task WLP (Ilja, 22 Dec 2026: "everything looks more alike, flat, the same type of design"): the one face of every button
+// in the app. One flat colour, a hairline, the same corners; no gradient and no bevel. On = the colour itself, quieter.
+void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f) {
+  const float rad = f.radius < 0 ? t.radius + 1 : f.radius;
+  const SkColor idle = mix(t.btnTop, t.btnBot, 0.5f);
+  SkColor col = f.on ? mix(f.onColor ? f.onColor : t.onTop, t.btnBot, t.light ? 0.95f : 0.6f) : idle;
+  if (f.down) col = mix(col, SK_ColorBLACK, 0.85f);
+  else if (f.hot) col = mix(col, SK_ColorWHITE, 0.93f);
+  SkPaint p = fill(col);
+  if (f.dim) p.setAlphaf(0.5f);
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), p);
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(withAlpha(t.light ? SK_ColorBLACK : SK_ColorWHITE, f.on ? 0.2f : 0.09f), 1));
 }
 
 static void focusRing(SkCanvas* c, const Theme& t, SkRect r, float radius) {
@@ -171,7 +168,7 @@ Button::Button(std::string text, std::function<void()> click) : onClick(std::mov
 }
 
 void Button::paint(SkCanvas* c, const Ctx& x) {
-  buttonFace(c, x.th, bounds(), hovered() && enabled(), fPressed && hovered(), fOn, enabled());
+  flatFace(c, x.th, bounds(), {fOn, hovered() && enabled(), fPressed && hovered(), !enabled()});
   if (showRing(this)) focusRing(c, x.th, bounds(), x.th.radius);
 }
 
