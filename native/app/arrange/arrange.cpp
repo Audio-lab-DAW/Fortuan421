@@ -77,6 +77,7 @@ bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
 void ArrangeScreen::soundChanged(bool reload) {
   fHeaders->invalidate();
   if (reload) reloadEngine();
+  else pushAuto();
 }
 
 ArrangeScreen::~ArrangeScreen() {
@@ -205,6 +206,7 @@ void ArrangeScreen::songChanged(bool reload) {
   updateChordRow();
   refreshButtons();
   if (reload) reloadEngine();
+  else pushAuto();
   viewChanged();
   fHeaders->invalidate();
   if (onSongChanged) onSongChanged();
@@ -218,12 +220,13 @@ void ArrangeScreen::reloadEngine() {
   std::filesystem::create_directories(fWorkDir, ec);
   prepareWarps();
   std::string scene = fSong->sceneJson(48000, fWorkDir + "/audio");
+  { auto l = fSong->sendLinks(); fLinks = {l.begin(), l.end()}; }
   fStatus->setText(fEngine->name() + ": loading…");
   ++stats.loads;
   fEngine->load(scene, fWorkDir, [this](bool ok, std::string res) {
     stats.loadOk = ok;
     stats.lastLoad = res;
-    if (fSong) { fEngine->setLoop(fSong->loopOn, fSong->loopA, fSong->loopB); fEngine->setAuto(fSong->autoListJson()); if (fMode == Mode::Live) fLive->activate(); }
+    if (fSong) { fEngine->setLoop(fSong->loopOn, fSong->loopA, fSong->loopB); pushAuto(true); if (fMode == Mode::Live) fLive->activate(); }
     fStatus->setText(ok ? fEngine->name() + (fEngine->hasSound() ? ": ready" : "") : "Sound: " + res.substr(0, 120));
     if (!ok && window()) window()->notify("421Thalamus could not load the song: " + res.substr(0, 200), 3);
     if (fReloadAgain) { fReloadAgain = false; reloadEngine(); }
@@ -351,6 +354,11 @@ bool ArrangeScreen::tick(double now) {
     if (fDockOn) fDock->beatTo(b);
     if (fMode == Mode::Live) fLive->beatTo(b, pl);
     updateLiveValues(b);
+    if (fRec.active && fRec.letGo > 0 && now >= fRec.letGo) {  // a wheel step over a knob: let go
+      fRec.letGo = 0;
+      fRec.held = false;
+      if (autoRec == AutoRec::Touch) recFinish(b);
+    }
     if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
     // follow, page by page: one full redraw per page instead of a scroll every frame
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();

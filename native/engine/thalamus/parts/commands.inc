@@ -196,6 +196,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
     else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
     else if (c == "auto") say(re + setAuto(m.str("list")) + "}");
+    else if (c == "autobase") { const std::string r = autoBase(m); if (!rq.empty()) say(re + r + "}"); }   // a modulated knob in the hand (fire and forget)
     else if (c == "pgraph") say(re + pgraphCmd(m) + "}");   // task VE7: the modulation graph
     else if (c == "pvsub") say(re + pvsubCmd(m) + "}");     // task VE8: the value report
     else if (c == "px") { const std::string r = pxCmd(m); if (!rq.empty()) say(re + r + "}"); }   // task VE7: external sources (fire and forget)

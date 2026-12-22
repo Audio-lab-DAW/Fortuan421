@@ -93,6 +93,7 @@ jobs:
           python3 tools/native-lab/engine_project_test.py build-asan/alengine build-asan/albus out/project-asan | tee out/engine-project-asan.txt
           # task NB, export (alengine 0.11 'bounce'): its own thread beside the device's (also under AddressSanitizer)
           python3 tools/native-lab/nb_export_check.py build/alengine build/albus out/export | tee out/engine-export.txt
+          python3 tools/native-lab/nb_mod_check.py build/alengine build/albus out/mod | tee out/engine-mod.txt   # Envelope, Sidechain, modulators without a lane (22 Dec)
           python3 tools/native-lab/nb_export_check.py build-asan/alengine build-asan/albus out/export-asan | tee out/engine-export-asan.txt
           # task NB-N1c: the deepest integer format on the wire ("bits":"deepest"), kept after a rate change
           python3 tools/native-lab/engine_deepest_test.py build/alengine | tee out/engine-deepest.txt

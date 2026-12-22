@@ -68,6 +68,19 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->edited(reload);
   };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
+  // a device's dials: Touch / Latch / override, lanes, modulators (song/knobs.h ids)
+  fDevices->touch = [this](const std::string& pid, double n, int phase) { return (int)fArr->touchKnob(pid, n, phase); };
+  fDevices->showLane = [this](const std::string& pid) { fArr->showKnobLane(pid); };
+  fDevices->laneOff = [this](const std::string& pid, bool off) { fArr->knobLaneOff(pid, off); };
+  fDevices->mods = [this](int t, fm::Value v, bool done) { fArr->modsEdited(t, std::move(v), done); };
+  fDevices->look = [this](const std::string& pid) {
+    const auto k = fArr->knobLook(pid);
+    ui::DialLook l;
+    l.lane = k.lane; l.on = k.on; l.v = (float)k.v;
+    l.mod = k.mod.any; l.lo = (float)k.mod.lo; l.hi = (float)k.mod.hi; l.live = k.mod.live; l.now = (float)k.mod.now;
+    l.color = 0xff4cc9f0;
+    return l;
+  };
   // task WLP: the dock's track strip (vol / pan live like the Mixer's fader, then one undo step; trim / width / phase
   // need a new scene; mute / solo and record as in the headers and the transport)
   fDevices->trackNum = [this](int t, const char* k, double v, bool commit) {
@@ -334,6 +347,7 @@ void AppCore::frameDone(const FrameTiming& t) {
     const song::Meter& m = fArr->meters()[(size_t)fDevTrack];
     fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   }
+  if (!fDevices->hidden() && fArr->song()) fDevices->updateLooks(fArr->beatNow());
   fFrame->frameDone(t, fUi.stats().dirtyShare);
   // task WLP: the bottom bar's CPU number (the CPU box's load: drawing time per frame budget), at most once a second
   if (fUi.now() - fCpuT >= 1.0 || fCpuT < 0) {

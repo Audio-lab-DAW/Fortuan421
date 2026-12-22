@@ -53,6 +53,14 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const char* key, fm::Value v, bool reload)> write;
   std::function<void(const std::string& listJson)> params;
   std::function<void(const std::string& deviceId)> modulators;
+  // a knob by its id (song/knobs.h), n = 0..1: 0 press, 1 move, 2 release, 3 one step without a press. 0 = the dock sets the
+  // engine and the song, 1 = the engine has it already (a modulated knob), 2 = its lane is being written, the song's value stays
+  std::function<int(const std::string& pid, double n, int phase)> touch;
+  std::function<ui::DialLook(const std::string& pid)> look;
+  std::function<void(const std::string& pid)> showLane;
+  std::function<void(const std::string& pid, bool off)> laneOff;
+  std::function<void(int track, fm::Value mods, bool done)> mods;  // a modulator changed: heard at once, done = one undo step ends
+  void updateLooks(double beat);  // every frame is fine: asks at most 30 times a second, only for dials that move
   std::function<void(const DeviceState& plugin)> openPlugin;  // a VST3 slot's Open button
   // task WLP: the track strip at the left: vol / pan live while dragging (commit = one undo step), other track keys
   // (trim, width, phase) as one step with a new scene, mute / solo, the record button
@@ -68,6 +76,11 @@ class DevicesDock : public ui::View {
  private:
   void rebuild();
   void changed(const DeviceState& s, const std::string& key);
+  std::string pidOf(const std::string& id, const std::string& key) const;
+  void looks();
+  void knobMenu(const DeviceState& s, const std::string& key, SkPoint at);
+  std::string fHeldKnob;
+  double fLookBeat = -1, fLookT = -1;
   void remove(const std::string& id);
   void addDevice(const DeviceDef& d);
   void pickTrack();

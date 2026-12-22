@@ -181,6 +181,7 @@ bool renderTestNote(AppCore& app, int track, const std::string& name) {
   fs::create_directories(work);
   song::Engine::BounceJob j;
   j.scene = fm::json::toText(sc);
+  { song::Song::AutoArgs a; a.only = {tid}; j.autoList = S->autoListJson(a); }
   j.out = work + "/" + tid + "-c4.wav";
   j.from = 0;
   j.to = 4;

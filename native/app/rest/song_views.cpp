@@ -120,7 +120,7 @@ void measureArc(AppCore& app, std::function<void()> then) {
   const double end = songEndBeat(*S);
   auto ids = playingTracks(*S);
   std::vector<RenderReq> reqs{{mixScene(*S), renderDir() + "/arc-mix.wav", 0, end, 0, 24000}};
-  for (size_t i = 0; i < ids.size(); ++i) reqs.push_back({trackScene(*S, ids[i]), renderDir() + "/arc-" + std::to_string(i) + ".wav", 0, end, 0, 24000});
+  for (size_t i = 0; i < ids.size(); ++i) reqs.push_back({trackScene(*S, ids[i]), renderDir() + "/arc-" + std::to_string(i) + ".wav", 0, end, 0, 24000, ids[i]});
   AppCore* ap = &app;
   app.ui().notify("Measuring the energy over the song…", 0);
   const double spb = 60.0 / std::max(1.0, S->bpm);
@@ -388,7 +388,7 @@ void openFreqMap(AppCore& app) {
   analysisRange(*S, a, b, &what);
   sh->note->setText("Rendering each track over " + what + "…");
   std::vector<RenderReq> reqs;
-  for (size_t i = 0; i < ids.size(); ++i) reqs.push_back({trackScene(*S, ids[i]), renderDir() + "/fm-" + std::to_string(i) + ".wav", a, b, 0, 24000});
+  for (size_t i = 0; i < ids.size(); ++i) reqs.push_back({trackScene(*S, ids[i]), renderDir() + "/fm-" + std::to_string(i) + ".wav", a, b, 0, 24000, ids[i]});
   renderAll(app, std::move(reqs), [ap, sh, ids, what](std::vector<std::string> got) {
     background(*ap, [ap, sh, ids, what, got]() -> std::function<void()> {
     std::vector<ai::Audio> st(got.size());
@@ -476,8 +476,8 @@ void openKickBass(AppCore& app) {
   analysisRange(*S, a, b, &what);
   sh->note->setText("Listening to " + S->tracks[k].name + " and " + S->tracks[bs].name + " over " + what + "…");
   const std::string kn = S->tracks[k].name, bn = S->tracks[bs].name;
-  renderAll(app, {{trackScene(*S, S->tracks[k].id), renderDir() + "/kb-kick.wav", a, b, 0, 48000},
-                  {trackScene(*S, S->tracks[bs].id), renderDir() + "/kb-bass.wav", a, b, 0, 48000}},
+  renderAll(app, {{trackScene(*S, S->tracks[k].id), renderDir() + "/kb-kick.wav", a, b, 0, 48000, S->tracks[k].id},
+                  {trackScene(*S, S->tracks[bs].id), renderDir() + "/kb-bass.wav", a, b, 0, 48000, S->tracks[bs].id}},
             [ap, sh, kn, bn](std::vector<std::string> got) {
               background(*ap, [sh, kn, bn, got]() -> std::function<void()> {
               ai::Audio ka, ba;
@@ -517,7 +517,7 @@ void openJourney(AppCore& app) {
   std::vector<RenderReq> reqs;
   std::vector<std::string> names{"Into the devices"};
   for (size_t k = 0; k <= T.fx.size(); ++k) {
-    reqs.push_back({trackScene(*S, T.id, (int)k), renderDir() + "/lj-" + std::to_string(k) + ".wav", a, b, 0, 24000});
+    reqs.push_back({trackScene(*S, T.id, (int)k), renderDir() + "/lj-" + std::to_string(k) + ".wav", a, b, 0, 24000, T.id});
     if (k) names.push_back("after " + T.fx[k - 1].type + (T.fx[k - 1].on ? "" : " (off)"));
   }
   sh->note->setText("Rendering the track after each device (" + std::to_string(reqs.size()) + " renders over " + what + ")…");

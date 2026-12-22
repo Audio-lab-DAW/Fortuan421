@@ -216,7 +216,7 @@ const std::vector<std::string>& moreCommandIds() {
     "edit.copy", "edit.cut", "edit.paste", "edit.delete", "edit.redoAlt", "clip.duplicate", "clip.split", "clip.glue",
     "clip.mute", "clip.rename", "clip.xfade", "clip.nudge", "clip.nudgeBig", "clip.nudgeFine", "clip.moveToTrack",
     "time.insert", "time.delete", "time.duplicate", "arr.insertBars", "arr.secDelete", "arr.secDup", "track.mute",
-    "track.solo", "track.group", "track.ungroup", "track.newAudio", "track.newInstrument", "view.automation", "auto.simplify",
+    "track.solo", "track.group", "track.ungroup", "track.newAudio", "track.newInstrument", "view.automation", "auto.lastKnob", "auto.simplify",
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.rmat.add", "fx.prism.add", "inst.acen.preview",
@@ -550,6 +550,20 @@ void installMoreCommands(AppCore& app) {
       a->autoChanged();
       a->window()->notify("Simplified " + std::to_string(todo.size()) + " line" + (todo.size() == 1 ? "" : "s") + ": " + std::to_string(before) + " dots to " + std::to_string(after), 1);
     }));
+  // the lane of the knob touched last, whatever it sits on (a dial, a fader, a send)
+  if (!R.find("auto.lastKnob")) {
+    frame::CommandDef d;
+    d.id = "auto.lastKnob";
+    d.title = "Show the automation of the last knob touched";
+    d.group = "View";
+    d.keywords = "automation lane last touched knob dial parameter";
+    d.key = Key::A;
+    d.mods = kShift;
+    d.run = S([](ui::ArrangeScreen* a, song::Song*) {
+      if (!a->showLastKnob()) a->window()->notify("Move a knob first, then this opens its automation lane", 0);
+    });
+    R.add(std::move(d));
+  }
   C("view.automation", "Show automation lanes", "View", "automation lanes volume pan", S([](ui::ArrangeScreen* a, song::Song* s) {
       int t = a->selTrack;
       if (t < 0 || t >= (int)s->tracks.size()) return;

@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "devices/panel.h"
+#include "song/knobs.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPathBuilder.h"
@@ -25,11 +26,15 @@ const ModType& typeOf(std::string_view t) {
   for (auto& m : kTypes) if (t == m.id) return m;
   return kTypes[0];
 }
-// the page's MODSY: rate names and their length in beats
-const std::pair<const char*, double> kSync[] = {{"1/16", .25}, {"1/8", .5}, {"1/4", 1}, {"1/2", 2},
-                                                {"1 bar", 4},   {"2 bars", 8}, {"4 bars", 16}, {"8 bars", 32}};
-constexpr int kSyncN = 8;
-const char* kShapes[] = {"Sine", "Triangle", "Saw", "Square"};
+// the rates: names and their length in beats (p.sync is in beats)
+const std::pair<const char*, double> kSync[] = {{"1/32", .125}, {"1/16T", 1 / 6.0}, {"1/16", .25}, {"1/8T", 1 / 3.0}, {"1/8", .5},
+                                                {"1/4T", 2 / 3.0}, {"1/4", 1}, {"1/2", 2}, {"1 bar", 4}, {"2 bars", 8},
+                                                {"4 bars", 16}, {"8 bars", 32}, {"16 bars", 64}};
+constexpr int kSyncN = 13, kSyncBar = 8;
+// in the engine's order (core/mod_graph.h)
+const char* kShapes[] = {"Sine", "Triangle", "Saw up", "Saw down", "Square", "Random", "Smooth random"};
+constexpr int kShapeN = 7;
+const char* kRestart[] = {"With the song", "On every note", "Free"};
 
 double num(const Value& o, const char* k, double d) { Value v = o.get(k); return v.isNum() ? v.num() : v.isBool() ? v.boolean() : d; }
 bool flag(const Value& o, const char* k, bool d) { Value v = o.get(k); return v.isBool() ? v.boolean() : v.isNum() ? v.num() != 0 : d; }
@@ -43,8 +48,11 @@ double shapeAt(const Value& m, double t) {
   double f = t - std::floor(t);
   if (ty == "lfo") {
     int sh = (int)num(p, "sh", 0);
-    double v = sh == 1 ? 1 - std::fabs(2 * f - 1) : sh == 2 ? f : sh == 3 ? (f < .5 ? 1 : 0) : 0.5 + 0.5 * std::sin(f * 2 * kPi);
-    return v;
+    if (sh >= 5) {
+      double k = std::floor(t * 4), a = (hash((uint32_t)(k + 1000)) % 1000) / 999.0, b = (hash((uint32_t)(k + 1001)) % 1000) / 999.0;
+      return sh == 5 ? a : a + (b - a) * (0.5 - 0.5 * std::cos((t * 4 - k) * kPi));
+    }
+    return sh == 1 ? 1 - std::fabs(2 * f - 1) : sh == 2 ? f : sh == 3 ? 1 - f : sh == 4 ? (f < .5 ? 1 : 0) : 0.5 + 0.5 * std::sin(f * 2 * kPi);
   }
   if (ty == "rnd") {
     double k = std::floor(t * 4);
@@ -86,7 +94,7 @@ Value modNew(const std::string& type) {  // the page's modNew
   if (type == "lfo") { set("sh", Value::num(0)); set("sync", Value::num(4)); set("hz", Value::num(1)); set("syn", Value::boolean(true)); set("ph", Value::num(0)); set("uni", Value::boolean(false)); set("amt", Value::num(1)); }
   else if (type == "rnd") { set("mode", Value::num(1)); set("sync", Value::num(1)); set("amt", Value::num(1)); set("uni", Value::boolean(false)); }
   else if (type == "env") { set("a", Value::num(10)); set("d", Value::num(200)); set("s", Value::num(.6)); set("r", Value::num(300)); }
-  else if (type == "side") { set("src", Value::str("master")); set("at", Value::num(5)); set("rl", Value::num(120)); set("inv", Value::boolean(true)); set("th", Value::num(-40)); }
+  else if (type == "side") { set("src", Value::str("")); set("at", Value::num(5)); set("rl", Value::num(120)); set("inv", Value::boolean(true)); set("th", Value::num(-40)); }
   else {
     set("n", Value::num(16)); set("sync", Value::num(1)); set("gl", Value::num(.2)); set("v2", Value::num(1));
     std::vector<Value> st;
@@ -211,13 +219,68 @@ std::string ModulatorsView::pidFor(const std::string& k) const {
 }
 
 std::string ModulatorsView::knobName(const std::string& pid) const {
-  // f:<track>:<fx>:<key> / i:<track>:<key>
+  if (tracks)
+    if (const song::Knob k = song::findKnob(tracks(), pid)) return fFocus && pid == pidFor(k.key) ? k.label : k.name();
   size_t a = pid.rfind(':');
   std::string k = a == std::string::npos ? pid : pid.substr(a + 1);
-  if (fFocus && pid.rfind(fFocusId == "inst" ? "i:" + fTrack + ":" : "f:" + fTrack + ":" + fFocusId + ":", 0) == 0)
+  if (fFocus && pid == pidFor(k))
     for (auto& p : fFocus->params) if (p.k == k) return p.label;
-  std::string dev = pid.rfind("i:", 0) == 0 ? "Instrument" : "Effect";
-  return dev + " " + k;
+  return k + " (removed)";
+}
+
+std::string ModulatorsView::modName(const Value& mods, int i) {
+  return std::string(typeOf(mods.at((size_t)i).get("type").str()).name) + " " + std::to_string(i + 1);
+}
+
+std::vector<std::pair<std::string, std::string>> ModulatorsView::types() {
+  std::vector<std::pair<std::string, std::string>> o;
+  for (auto& t : kTypes) o.push_back({t.id, t.name});
+  return o;
+}
+
+std::vector<ui::MenuItem> ModulatorsView::targets() {
+  std::vector<ui::MenuItem> items, more;
+  if (fFocus) for (auto& p : fFocus->params) items.push_back({p.label, [this, k = p.k] { addRoute(k); }});
+  if (tracks) {
+    const Value T = tracks();
+    int ti = -1;
+    for (size_t i = 0; i < T.size(); ++i) if (T.at(i).get("id").str() == fTrack) ti = (int)i;
+    const std::string own = fFocus ? pidFor("") : "-";
+    std::string dev;
+    for (const song::Knob& k : song::knobsOf(T, ti)) {
+      if (k.pid.rfind(own, 0) == 0) continue;  // the focused device's stand above
+      ui::MenuItem m{k.label, [this, pid = k.pid] { addPid(pid); }};
+      if (k.device.empty()) { more.push_back(m); continue; }
+      const std::string id = k.pid.substr(0, k.pid.rfind(':'));
+      if (id != dev) { dev = id; more.push_back(ui::MenuItem{k.device}); }
+      more.back().kids.push_back(m);
+    }
+  }
+  if (!items.empty() && !more.empty()) items.push_back({"-"});
+  for (auto& m : more) items.push_back(std::move(m));
+  if (items.empty()) items.push_back(ui::MenuItem{"No knobs", nullptr, "", false, false, false, true});
+  return items;
+}
+
+std::vector<ui::MenuItem> ModulatorsView::sources() {
+  std::vector<ui::MenuItem> items;
+  const std::string cur(fMods.at((size_t)fSel).get("p").get("src").str());
+  bool found = false;
+  const Value T = tracks ? tracks() : Value();
+  for (size_t i = 0; i < T.size(); ++i) {
+    const std::string id(T.at(i).get("id").str());
+    if (id == fTrack || id.empty()) continue;
+    ui::MenuItem m{std::string(T.at(i).get("name").str()), [this, id] { setP("src", Value::str(id)); later(); }};
+    m.check = true;
+    m.checked = id == cur;
+    found = found || m.checked;
+    items.push_back(m);
+  }
+  ui::MenuItem self{"This track", [this] { setP("src", Value::str("")); later(); }};
+  self.check = true;
+  self.checked = !found;
+  items.insert(items.begin(), self);
+  return items;
 }
 
 void ModulatorsView::addMod(const std::string& type) {
@@ -226,11 +289,19 @@ void ModulatorsView::addMod(const std::string& type) {
   later();
 }
 
-void ModulatorsView::addRoute(const std::string& key) {
+void ModulatorsView::addRoute(const std::string& key) { addPid(pidFor(key)); }
+
+void ModulatorsView::removePid(const std::string& pid) {
+  if (fSel >= count()) return;
+  Value m = fMods.at((size_t)fSel), R = m.get("routes");
+  for (size_t i = 0; i < R.size(); ++i)
+    if (R.at(i).get("pid").str() == pid) { put(fm::objWith(m, fm::key("routes"), without(R, i))); later(); return; }
+}
+
+void ModulatorsView::addPid(const std::string& pid) {
   if (fSel >= count()) addMod("lfo");
   Value m = fMods.at((size_t)fSel);
   Value R = m.get("routes");
-  std::string pid = pidFor(key);
   for (size_t i = 0; i < R.size(); ++i) if (R.at(i).get("pid").str() == pid) return;
   fm::ObjBuilder r;
   r.set(fm::key("pid"), Value::str(pid));
@@ -280,7 +351,7 @@ void ModulatorsView::rebuild() {
   if (fSel >= count()) {
     View* row = fBody->add<View>();
     row->row().gap(8).alignItems(1);
-    row->add<Label>("No modulators on this track yet. Add one on the left, then map it to a knob.", 2, Label::Lab);
+    row->add<Label>("No modulators on this track yet. Add one on the left, or right-click a dial.", 2, Label::Lab);
     row->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the modulators";
     relayout();
     return;
@@ -313,7 +384,7 @@ void ModulatorsView::rebuild() {
     int idx = 0;
     for (int i = 0; i < kSyncN; ++i) if (std::fabs(kSync[i].second - beats) < 1e-6) idx = i;
     d->setValue(idx / float(kSyncN - 1));
-    d->defaultValue = 4 / float(kSyncN - 1);
+    d->defaultValue = (ty == "lfo" ? kSyncBar : kSyncBar - 2) / float(kSyncN - 1);
     d->format = [](float t) { return std::string(kSync[std::clamp((int)std::lround(t * (kSyncN - 1)), 0, kSyncN - 1)].first); };
     d->refresh();
     d->onChange = [this](float t) { setP("sync", Value::num(kSync[std::clamp((int)std::lround(t * (kSyncN - 1)), 0, kSyncN - 1)].second)); };
@@ -324,40 +395,66 @@ void ModulatorsView::rebuild() {
     b->setOn(v);
     b->onClick = [this, k, v] { setP(k, Value::boolean(!v)); later(); };
   };
+  // a button that opens its choices
+  auto pick = [&](const char* k, const char* const* names, int n, int def, const char* tip) {
+    const int cur = std::clamp((int)num(P, k, def), 0, n - 1);
+    auto* b = top->add<Button>(std::string(names[cur]) + "  \xE2\x96\xBE");
+    b->tip = tip;
+    b->onClick = [this, b, k, names, n, cur] {
+      std::vector<ui::MenuItem> items;
+      for (int i = 0; i < n; ++i) {
+        ui::MenuItem m{names[i], [this, k, i] { setP(k, Value::num(i)); later(); }};
+        m.check = true;
+        m.checked = i == cur;
+        items.push_back(m);
+      }
+      SkRect r = b->winRect();
+      if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 2});
+    };
+  };
   if (ty == "lfo") {
     bool syn = flag(P, "syn", true);
     if (syn) syncDial();
     else dial("hz", "Rate", 0.02, 20, 1, true, [](double v) { char b[24]; std::snprintf(b, sizeof b, "%.2f Hz", v); return std::string(b); });
     dial("ph", "Phase", 0, 1, 0, false, [](double v) { return std::to_string((int)std::lround(v * 360)) + "\xC2\xB0"; });
     dial("amt", "Amount", 0, 1, 1, false, pct);
-    int sh = std::clamp((int)num(P, "sh", 0), 0, 3);
-    auto* b = top->add<Button>(kShapes[sh]);
-    b->tip = "Wave shape";
-    b->onClick = [this, sh] { setP("sh", Value::num((sh + 1) % 4)); later(); };
+    pick("sh", kShapes, kShapeN, 0, "Wave shape");
+    pick("rt", kRestart, 3, 0, "Where it starts over");
     toggle("syn", "Sync", "Free (Hz)", true);
     toggle("uni", "Uni", "Bi", false);
   } else if (ty == "rnd") {
     syncDial();
     dial("amt", "Amount", 0, 1, 1, false, pct);
-    int mode = std::clamp((int)num(P, "mode", 1), 0, 2);
-    const char* modes[] = {"Steps", "Smooth", "Drift"};
-    auto* b = top->add<Button>(modes[mode]);
-    b->onClick = [this, mode] { setP("mode", Value::num((mode + 1) % 3)); later(); };
+    static const char* modes[] = {"Steps", "Smooth", "Drift"};
+    pick("mode", modes, 3, 1, "How it moves");
+    pick("rt", kRestart, 3, 0, "Where it starts over");
     toggle("uni", "Uni", "Bi", false);
   } else if (ty == "steps") {
     syncDial();
     dial("n", "Steps", 4, 16, 16, false, [](double v) { return std::to_string((int)std::lround(v)); });
     dial("gl", "Glide", 0, 1, .2, false, pct);
     dial("amt", "Amount", 0, 1, 1, false, pct);
+    pick("rt", kRestart, 3, 0, "Where it starts over");
+    toggle("bi", "Bi", "Uni", false);
   } else if (ty == "env") {
     dial("a", "Attack", 1, 4000, 10, true, ms);
     dial("d", "Decay", 1, 4000, 200, true, ms);
     dial("s", "Sustain", 0, 1, .6, false, pct);
     dial("r", "Release", 1, 8000, 300, true, ms);
+    dial("amt", "Amount", 0, 1, 1, false, pct);
   } else {
     dial("th", "Threshold", -60, 0, -40, false, [](double v) { return std::to_string((int)std::lround(v)) + " dB"; });
     dial("at", "Attack", 0.1, 200, 5, true, ms);
     dial("rl", "Release", 5, 2000, 120, true, ms);
+    dial("amt", "Amount", 0, 1, 1, false, pct);
+    std::string src = "This track";
+    if (tracks) { const Value T2 = tracks(); for (size_t i = 0; i < T2.size(); ++i) if (!P.get("src").str().empty() && T2.at(i).get("id").str() == P.get("src").str()) src = std::string(T2.at(i).get("name").str()); }
+    auto* sb = top->add<Button>("Listens to: " + src + "  \xE2\x96\xBE");
+    sb->tip = "The track whose level moves the knobs";
+    sb->onClick = [this, sb] {
+      SkRect r = sb->winRect();
+      if (window()) openMenu(*window(), sources(), {r.left(), r.bottom() + 2});
+    };
     toggle("inv", "Duck", "Follow", true);
   }
   auto* rm = top->add<Button>("Remove", [this] {
@@ -400,16 +497,12 @@ void ModulatorsView::rebuild() {
       later();
     })->tip = "Stop moving this knob";
   }
-  if (fFocus) {
-    auto* map = routes->add<Button>("Map to a knob of " + fFocus->name);
-    map->onClick = [this, map] {
-      std::vector<ui::MenuItem> items;
-      for (auto& p : fFocus->params) items.push_back({p.label, [this, k = p.k] { addRoute(k); }});
-      if (items.empty()) items.push_back(ui::MenuItem{"No knobs", nullptr, "", false, false, false, true});
-      SkRect r = map->winRect();
-      if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 2});
-    };
-  }
+  auto* map = routes->add<Button>("Move a knob  \xE2\x96\xBE");
+  map->tip = "Choose a knob this modulator moves (or right-click a dial)";
+  map->onClick = [this, map] {
+    SkRect r = map->winRect();
+    if (window()) openMenu(*window(), targets(), {r.left(), r.bottom() + 2});
+  };
   relayout();
 }
 

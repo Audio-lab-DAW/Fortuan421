@@ -20,6 +20,10 @@ struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key)> changed;  // key: param, choice, "on" or "preset"
   std::function<void(const std::string& id)> remove;
   std::function<void(const std::string& id)> modulators;  // the Map button: open the device's modulators
+  // a knob's lane and modulators: the hand takes a dial (0) or lets go (2); right click; what its dial draws
+  std::function<void(const DeviceState&, const std::string& key, int phase)> touch;
+  std::function<void(const DeviceState&, const std::string& key, SkPoint at)> knobMenu;
+  std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
   std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
 };
@@ -100,6 +104,9 @@ class DevicePanel : public ui::View {
   bool visualShown() const { return fShowVis; }
   bool paramsShown() const { return fShowPar; }
   ui::Dial* dial(const std::string& k) const;
+  // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
+  void updateLooks(bool moving);
+  uint64_t looksAsked = 0;
   PictureView* picture() const { return fPic; }
   // stage 9b: the track's levels for analysis pictures (a meter in the picture + the picture drawn from them);
   // other families ignore it. Redraws the picture at most 30 times a second.

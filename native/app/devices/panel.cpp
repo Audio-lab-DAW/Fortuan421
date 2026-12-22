@@ -474,6 +474,9 @@ void DevicePanel::build() {
             fPic->invalidate();
             emit(q->k);
           };
+          d->onPress = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 0); };
+          d->onRelease = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 2); };
+          d->onMenu = [this, q](SkPoint at) { if (fHost && fHost->knobMenu) fHost->knobMenu(fS, q->k, at); };
           fDials.push_back({q->k, d});
         }
       }
@@ -719,6 +722,7 @@ void DevicePanel::selectTab(int i) {
   fTab = std::clamp(i, 0, (int)fPages.size() - 1);
   for (int k = 0; k < (int)fPages.size(); ++k) fPages[k]->setHidden(k != fTab);
   for (int k = 0; k < (int)fTabBtns.size(); ++k) fTabBtns[k]->setOn(k == fTab);
+  updateLooks(false);
 }
 
 // the preset wheel: one step per wheel notch (or ~30 points of trackpad travel)
@@ -770,6 +774,21 @@ void DevicePanel::setFolded(bool f) {
   if (f == fFolded) return;
   fShowVis = fShowPar = !f;
   applyShown();
+}
+
+void DevicePanel::updateLooks(bool moving) {
+  if (!fHost || !fHost->look || (moving && fFolded)) return;
+  for (auto& [k, d] : fDials) {
+    if (k.rfind("band.", 0) == 0) continue;  // the Pro EQ's bands have no lanes yet
+    if (moving) {
+      if (!d->look().lane && !d->look().mod) continue;
+      bool shown = true;
+      for (const View* v = d; v && v != this; v = v->parent()) shown = shown && !v->hidden();
+      if (!shown) continue;
+    }
+    ++looksAsked;
+    d->setLook(fHost->look(fS.id, k));
+  }
 }
 
 Dial* DevicePanel::dial(const std::string& k) const {
