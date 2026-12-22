@@ -384,6 +384,7 @@ bool ArrangeScreen::tick(double now) {
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
   if (pl || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
+  if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
 }
