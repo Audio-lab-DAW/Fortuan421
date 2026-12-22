@@ -4,12 +4,13 @@
 // `skipped`, so a real song plays with what there is; the checks use strict mode, where it is an error.
 // Audio clips (the bridge): "aclips":[{"file":"k.wav","at":beat,"off":seconds,"dur":seconds,"gain":1,"fi":s,"fo":s,"ki":1,"ko":1,"si":0,"so":0}] on a node; the
 // file is a 32-bit float WAV (mono or stereo), read once per load (and kept in `cache` across loads), resampled
-// linearly when its rate is not the graph's.
+// (dsp/al_resample.h) when its rate is not the graph's.
 #pragma once
 #include "../../common/json.h"
 #include "../../common/wav.h"
 #include "../core/json_value.h"
 #include "bus_graph.h"
+#include "../../dsp/al_resample.h"
 #include "scene_doc.h"
 #include "../plug/plug_hooks.h"   // task NB, N4: VST3 plug-ins (filled in by alengine when built with the SDK)
 #include <cctype>
@@ -52,14 +53,12 @@ inline bool loadAudioFile(const std::string& path, double sr, SceneOpts& o, Scen
     if ((double)w.sr == sr) {
         L->resize(m); R->resize(m);
         for (size_t i = 0; i < m; i++) { (*L)[i] = w.data[i * w.ch]; (*R)[i] = w.ch > 1 ? w.data[i * w.ch + 1] : (*L)[i]; }
-    } else {                                     // linear: close, not exact (streamline N5); the app's own rates usually match
-        const double step = (double)w.sr / sr; const size_t n = m ? (size_t)std::floor((m - 1) / step) + 1 : 0;
-        L->resize(n); R->resize(n);
-        for (size_t i = 0; i < n; i++) {
-            const double x = i * step; const size_t k = (size_t)x; const double f = x - k; const size_t k1 = std::min(k + 1, m - 1);
-            auto at = [&](size_t fr, int c) { return w.data[fr * w.ch + (c < w.ch ? c : 0)]; };
-            (*L)[i] = (float)(at(k, 0) + (at(k1, 0) - at(k, 0)) * f); (*R)[i] = (float)(at(k, 1) + (at(k1, 1) - at(k, 1)) * f);
-        }
+    } else {                                     // another rate (44.1 kHz audio in a 48 kHz song): the shared band-limited converter
+        const size_t n = m ? (size_t)std::floor((m - 1) * sr / (double)w.sr) + 1 : 0;
+        L->resize(n);
+        const dsp::Resampler rs((double)w.sr, sr);
+        rs.run(w.data.data(), m, (size_t)w.ch, L->data(), n);
+        if (w.ch > 1) { R->resize(n); rs.run(w.data.data() + 1, m, (size_t)w.ch, R->data(), n); } else *R = *L;
     }
     out.L = L; out.R = R;
     if (o.cache) (*o.cache)[key] = out;

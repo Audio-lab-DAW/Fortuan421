@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
+#include "files/audio.h"
 #include "arrange/arrange.h"
 #include "arrange/tempo_row.h"
 #include "arrange/lane_hand.h"
@@ -118,6 +119,7 @@ void ArrangeScreen::soundChanged(bool reload) {
 }
 
 ArrangeScreen::~ArrangeScreen() {
+  fTone.reset();
   for (std::thread& t : fWarpThreads) if (t.joinable()) t.join();  // renders use the engine
   fEngine.reset();
   std::error_code ec;
@@ -170,6 +172,19 @@ int ArrangeScreen::trackAtY(float y, int* lane) const {
     }
   }
   return y < 0 ? 0 : -1;
+}
+int ArrangeScreen::trackUnder(SkPoint win, SkRect& shown) const {
+  shown = SkRect::MakeEmpty();
+  const SkRect h = fHeaders->winRect(), t = fTimeline->winRect();
+  if (!fSong || hidden() || !fMixer->hidden() || !(h.contains(win.x(), win.y()) || t.contains(win.x(), win.y()))) return -2;
+  const SkRect m = fHeaders->masterRect(0).makeOffset(h.left(), h.top());
+  if (win.y() >= m.top() && win.y() < m.bottom()) { shown = m; return -1; }
+  if (win.y() >= m.top()) return -2;
+  const int i = trackAtY(win.y() - h.top() + fV.y0);
+  if (i < 0 || win.y() < h.top()) return -2;
+  shown = SkRect::MakeXYWH(h.left(), h.top() + rowTop(i) - fV.y0, h.width(), rowHeight(i));
+  if (!shown.intersect(h)) return -2;
+  return i;
 }
 float ArrangeScreen::timelineWidth() const { return std::max(1.f, fTimeline->frame().width()); }
 
@@ -390,11 +405,15 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fTurns.clear();
   fHands.clear();
   fMasterLive = false;
+  fTone.reset();
+  fToneTried.clear();
   fSong = std::move(s);
   fOtherSong = true;
+  ++fSongsOpened;
+  fOvers.clear();
   fLaunch.bind(fSong.get(), fEngine.get());
   fLaunch.needTransport = [this] { if (!playing()) play(fCursor); };
-  fLaunch.allStopped = [this] { stop(); };
+  fLaunch.allStopped = [this] { if (!fSlotRec.sound()) stop(); };  // a sound take has cleared its track and goes on
   fLaunch.onState = [this] {
     fTimeline->invalidate();  // a launched track's song clips are drawn faded
     fClipsV->canvas()->invalidate();
@@ -432,7 +451,53 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   return true;
 }
 
+void ArrangeScreen::measureTones() {
+  if (!fSong || fTone || !measureLook.tone) return;
+  auto j = std::make_unique<ToneJob>();
+  for (auto& [id, P] : fSong->peaks) {
+    if (P.n() == 0 || (int)P.tone.size() == P.n() || fToneTried.count(id)) continue;
+    const std::string wav = fSong->wavPath(id);
+    if (wav.empty()) continue;
+    fToneTried.insert(id);
+    j->items.push_back({id, wav, P.n(), {}});
+  }
+  if (j->items.empty()) return;
+  j->song = fSong.get();
+  j->th = std::thread([j = j.get()] {
+    for (auto& it : j->items) {
+      files::Pcm p;
+      std::string err;
+      if (j->stop) break;
+      if (files::readAudio(it.wav, p, err)) it.tone = song::toneOf(p.L, p.R, p.sr, it.n, &j->stop);
+    }
+    j->done = true;
+  });
+  fTone = std::move(j);
+  wake();
+}
+
+void ArrangeScreen::tonesChanged() {
+  if (fTonesOn == measureLook.tone) return;
+  fTonesOn = measureLook.tone;
+  fTimeline->dropPictures();
+  fTimeline->invalidate();
+  measureTones();
+}
+
+void ArrangeScreen::takeTones() {
+  std::unique_ptr<ToneJob> j = std::move(fTone);
+  bool any = false;
+  if (fSong && j->song == fSong.get())
+    for (auto& it : j->items) {
+      auto p = fSong->peaks.find(it.buf);
+      if (p != fSong->peaks.end() && !it.tone.empty() && p->second.n() == (int)it.tone.size()) { p->second.tone = std::move(it.tone); any = true; }
+    }
+  if (any) { fTimeline->dropPictures(); fTimeline->invalidate(); }
+  measureTones();  // audio that came in meanwhile
+}
+
 void ArrangeScreen::songChanged(bool reload) {
+  measureTones();
   fOverview->drop();
   fLaunch.refresh(!reload);               // launched tracks go on with their clips, edited or not
   fClipsV->refresh();
@@ -527,6 +592,7 @@ void ArrangeScreen::viewChanged() {
   if (fTempoRow && !fTempoRow->hidden()) fTempoRow->invalidate();
   if (sectionRow && !sectionRow->hidden()) sectionRow->invalidate();
   if (arcRow && !arcRow->hidden()) arcRow->invalidate();
+  if (onInClip) onInClip();
 }
 
 void ArrangeScreen::showArcRow(bool on) {
@@ -609,7 +675,9 @@ void ArrangeScreen::play(double beat) {
   if (!was && fMode == Mode::Clips) clipOnly();   // the song's own clips stay quiet
   const double cin = !was && countIn ? countIn() : 0;  // task NGP6: the count-in (ms of head start; 0 = none)
   if (cin > 0) fEngine->playIn(beat, cin); else fEngine->play(beat);
-  fStarting = !was;
+  fStarting = fFresh = !was;
+  fFreshAt = -1;
+  fFreshBeat = beat;
   fStartingAt = -1;
   fLaunch.transport = true;
   fPlayBtn->setOn(true);
@@ -791,6 +859,33 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
   reloadEngine();
 }
 
+void ArrangeScreen::clearSolos() {
+  if (!fSong || !fSong->clearSolos()) return;
+  fTimeline->invalidate();
+  fHeaders->invalidate();
+  refreshButtons();
+  if (!fMixer->hidden()) fMixer->valuesChanged();
+  reloadEngine();
+}
+
+void ArrangeScreen::setOvers(std::map<std::string, std::vector<double>> o) {
+  if (o == fOvers) return;
+  // only the new ticks redraw, so a clipping song does not redraw the tracks while it plays
+  bool all = !fSong;
+  for (auto& [id, was] : fOvers) { auto it = o.find(id); all = all || it == o.end() || it->second.size() < was.size(); }
+  if (!all)
+    for (auto& [id, now] : o) {
+      const int ti = fSong->trackIndex(id);
+      auto it = fOvers.find(id);
+      if (ti < 0) continue;
+      for (double b : now)
+        if (it == fOvers.end() || !std::binary_search(it->second.begin(), it->second.end(), b))
+          fTimeline->invalidate(SkRect::MakeXYWH(fTimeline->xOf(b) - 3, fRowY[(size_t)ti] - fV.y0, 7, 9));
+    }
+  fOvers = std::move(o);
+  if (all) fTimeline->invalidate();
+}
+
 bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
@@ -807,6 +902,10 @@ bool ArrangeScreen::tick(double now) {
   if (fSong && (pl || fWasPlaying)) {
     double b = fEngine->beat(now);
     if (!pl) b = fBeat;  // stopped: the playhead stays where it was heard last
+    else if (fFresh) {   // the engine's first answers after Play can still be the place where it stopped before
+      if (fFreshAt < 0) fFreshAt = now;
+      if (std::fabs(b - fFreshBeat) < 2 || now - fFreshAt > 0.5) fFresh = false; else b = fFreshBeat;
+    }
     fBeat = b;
     const bool only = pl && fLaunch.only();  // only launched clips play: the song's playhead stays where it was
     if (!only) {
@@ -824,7 +923,7 @@ bool ArrangeScreen::tick(double now) {
       if (fSong->tempo.on() && !fTempo->editing()) fTempo->setValue(tempoShown(b));
     }
     if (pl && !only && !fSong->liveOn) skipStep(b); else fSkipArm = false;
-    if (fFlash) flashStep(b, fSong->bpm, pl);
+    if (fFlash) flashStep(b, fSong->tempo.bpmAt(b), pl);
     if (pl) { fLaunch.update(b); fSlotRec.update(b); } else fSlotRec.stopped();
     if (!pl && fLaunch.transport) fLaunch.stopped(b);
     fOrbit->beat(b, fSong.get());
@@ -860,6 +959,7 @@ bool ArrangeScreen::tick(double now) {
     if (!pl && fWasPlaying) { fPlayBtn->setOn(false); fPlayBtn->setText("▶ Play"); frameStateChanged(); }
   }
   if (fEngine->takeReload()) { fLaunch.refresh(false); reloadEngine(); }  // a launch the engine cannot swap in while it plays
+  if (fTone && fTone->done) takeTones();
   if (fWarpDone->exchange(0) > 0) reloadEngine();  // a warp render finished: the clip plays from it
   // meters: what the engine measured (30 a second is enough for the eye)
   if (fSong && now - fLastMeterT >= 1 / 30.0) {
@@ -895,6 +995,7 @@ bool ArrangeScreen::tick(double now) {
       fMasterNow.r = fMasterNow.r < 0.003f ? 0 : fMasterNow.r * 0.6f;
       for (auto& e : fMeters) { if (e.l > 0 || e.r > 0) changed = true; e.l *= 0.6f; e.r *= 0.6f; if (e.l < 0.002f) e.l = 0; if (e.r < 0.002f) e.r = 0; }
     }
+    const bool redTail = takeReductions(now, pl);
     // task WLP: the meter lines carry frames (scopes) while the Mixer or the Map's pictures show them
     // (task MWV: also while keys, a device or a preview sound in a standing song: the Map draws that too; never when silent)
     bool sounds = pl || fSoundAsked || now < fListenUntil;
@@ -909,6 +1010,7 @@ bool ArrangeScreen::tick(double now) {
       fSpecTail = analysers.step(now, fBeat, pl);
       viz.step(now);
     }
+    if (redTail && !pl) fMixerTail = true;
     if (changed) { ++stats.meterUpdates; fHeaders->metersChanged(old); }
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
@@ -918,7 +1020,7 @@ bool ArrangeScreen::tick(double now) {
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
   if (fSoundAsked) { fSoundAsked = false; fListenUntil = now + 0.6; }  // task MWV: a key was played: wait for its first level
-  if (pl || now < fListenUntil || fStarting || wasLoading || turning || hearing || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail) return true;
+  if (pl || now < fListenUntil || fStarting || wasLoading || turning || hearing || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail || fTone) return true;
   if (fMapJob && fMapJob->done) {
     if (!fMapJob->cells.empty() && fSong) { master.update(*fSong); master.measured(std::move(fMapJob->cells)); }
     else if (window()) window()->notify("The song could not be measured: " + (fMapJob->error.empty() ? std::string("the recording could not be read") : fMapJob->error), 2);
@@ -936,6 +1038,31 @@ bool ArrangeScreen::keyUp(const KeyEvent& e) {
   crosses = false;
   fTimeline->invalidate();
   return true;
+}
+
+// Gain reduction of the song's effects, on the meters' clock. True while a bar still falls after a stop.
+bool ArrangeScreen::takeReductions(double now, bool pl) {
+  const fm::Value root = fSong->store().root();
+  if (!root.sameNode(fRedOf)) {  // the song changed: which effects to read
+    fRedOf = root;
+    std::unordered_map<std::string, std::string> w;
+    auto take = [&](const std::vector<song::Fx>& l) { for (auto& f : l) if (f.on && song::reducesGain(f.type)) w[f.id] = f.type; };
+    for (auto& t : fSong->tracks) take(t.fx);
+    take(fSong->masterFx);
+    for (auto it = fRed.begin(); it != fRed.end();) it = w.count(it->first) ? std::next(it) : fRed.erase(it);
+    fEngine->watchReductions(std::move(w));
+  }
+  std::unordered_map<std::string, float> in;
+  fEngine->reductions(in);
+  for (auto& [id, d] : in) { fRed[id] = d; fRedAt[id] = now; }
+  bool tail = false;
+  for (auto& [id, d] : fRed) {
+    if (d <= 0 || (pl && now - fRedAt[id] < 0.25)) continue;  // no report for a while (stopped, asleep): it falls back
+    d = d * 0.6f < 0.1f ? 0 : d * 0.6f;
+    tail = true;
+  }
+  if (!fMixer->hidden()) fMixer->reductionsIn();
+  return tail;
 }
 
 bool ArrangeScreen::key(const KeyEvent& e) {
@@ -1001,6 +1128,12 @@ bool ArrangeScreen::key(const KeyEvent& e) {
 
 // ============================================================================================ timeline
 
+// notes and waves in a clip (task WLP5d: the page's ink, shade(col, .42))
+static SkColor clipInk(SkColor color, const Theme& th, bool mute) {
+  if (mute) return withAlpha(th.lab, 0.55f);
+  return th.lk ? shade(th.clipCol(color), th.lkDarkInk ? -0.74f : 0.42f) : mix(color, pageC(0xffffffff), 0.58f);
+}
+
 sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute, float bodyHin) {
   char kb[96];
   // task WLP5d: MIDI pictures are recorded in points down (the page's miniNotes keeps notes at most 5 pt tall), so the body height is part of the key
@@ -1019,9 +1152,7 @@ sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, co
   if (fPics.size() > 4000) fPics.clear();
   SkPictureRecorder rec;
   SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, c.midi ? bodyH : 1));
-  // task WLP5d: the page's ink, shade(col, .42)
-  SkColor ink = mute || c.mute ? withAlpha(th.lab, 0.55f) : mix(color, pageC(0xffffffff), 0.58f);
-  if (th.lk && !(mute || c.mute)) ink = shade(th.clipCol(color), th.lkDarkInk ? -0.74f : 0.42f);
+  const SkColor ink = clipInk(color, th, mute || c.mute);
   if (c.midi && !c.notes.empty()) {
     // the page's miniNotes: the notes spread over the whole body, each at most 5 pt tall; one pitch sits in the middle
     const int lo = c.lo, hi = c.hi, span = hi - lo + 1;
@@ -1041,6 +1172,35 @@ sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, co
       SkPath path;
       int n0 = std::max(0, (int)std::floor(startBin)), n1 = std::min(P.n(), (int)std::ceil((map ? c.off * 60 / tm.first() + tm.span(c.start, c.start + c.len) : (c.off + c.len) * 60 / tm.first()) / (secs / P.n())));
       const double s0 = map ? tm.secOf(c.start) - c.off * 60 / tm.first() : 0;  // where the recording's own start is, in the song's seconds
+      if (measureLook.tone && !th.lk && (int)P.tone.size() == P.n()) {  // the wave in five tones of the track colour: deep = low, light = high
+        constexpr int kTones = 5;
+        auto toneAt = [&](int i) { return std::min(kTones - 1, P.tone[(size_t)i] * kTones / 256); };
+        SkPath part[kTones];
+        auto X = [&](int i) { return map ? float(tm.beatOf(s0 + i * secs / P.n()) - c.start) : float(i * bpb - c.off); };
+        auto Y = [&](int i, int s) { return 0.5f - 0.48f * P.mm[(size_t)(2 * i + s)] / 32767.f; };
+        for (int i = n0; i < n1;) {
+          int e = i + 1;
+          while (e < n1 && toneAt(e) == toneAt(i)) ++e;
+          const int last = std::min(e, n1 - 1);  // up to the next part's first bin: no gap between two tones
+          SkPath& q = part[toneAt(i)];
+          q.moveTo(X(i), Y(i, 1));
+          for (int j = i + 1; j <= last; ++j) q.lineTo(X(j), Y(j, 1));
+          for (int j = last; j >= i; --j) q.lineTo(X(j), Y(j, 0));
+          q.close();
+          i = e;
+        }
+        const bool dimmed = mute || c.mute;
+        const SkColor deepC = mix(color, pageC(0xff1e2023), 0.72f), lightC = mix(color, pageC(0xffffffff), 0.12f);
+        for (int s = 0; s < kTones; ++s) {
+          const float f = s / float(kTones - 1);
+          const SkColor col = dimmed ? ink : f < 0.5f ? mix(ink, deepC, f * 2) : mix(lightC, ink, f * 2 - 1);
+          if (!part[s].isEmpty()) pc->drawPath(part[s], fillP(col));
+        }
+        auto pic = rec.finishRecordingAsPicture();
+        ++picturesBuilt;
+        fPics[k] = pic;
+        return pic;
+      }
       std::vector<SkPoint> lo;
       for (int i = n0; i < n1; ++i) {
         float x = map ? float(tm.beatOf(s0 + i * secs / P.n()) - c.start) : float(i * bpb - c.off), hi = 0.5f - 0.48f * P.mm[2 * i + 1] / 32767.f;
@@ -1059,6 +1219,71 @@ sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, co
   ++picturesBuilt;
   fPics[k] = pic;
   return pic;
+}
+
+// An audio clip's waveform, from the level with about one pair per screen pixel. The picture covers the stretch on screen
+// rounded out to 1024 pairs, so scrolling and small zooms reuse it.
+sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float pxPerPoint) {
+  const song::Track& t = fS->fSong->tracks[ti];
+  const song::Clip& c = t.clips[ci];
+  // task RST-A: the wave follows the tempo changes under it. Pairs lie evenly on the tempo map's straight line (beats at the
+  // first tempo; without changes the song's own beats); lineAt and x go from a beat in the clip to it and back.
+  const song::TempoMap& tm = fS->fSong->tempo;
+  const double bps = fS->fSong->bpm / 60.0, l0 = tm.line(c.start) - c.off;
+  auto lineAt = [&](double beat) { return tm.on() ? tm.line(c.start + beat) - l0 : c.off + beat; };
+  const int16_t* mm = nullptr;
+  int n = 0, i0 = 0, i1 = 0;
+  double bpb = 1;  // beats per pair
+  auto pk = fS->fSong->peaks.find(c.buf);
+  if (pk != fS->fSong->peaks.end() && pk->second.n() > 0) {
+    const song::Peaks& P = pk->second;
+    const double beatsPerFrame = bps / P.sr;
+    double fastest = fS->fSong->bpm;
+    for (const song::TempoPt& q : tm.pts) if (tm.on()) fastest = std::max(fastest, q.bpm);
+    const al::dsp::PeakLevels::Level* l = P.levels ? P.levels->pick(1 / (fastest / 60 / P.sr * fS->fV.ppb * std::max(0.1f, pxPerPoint))) : nullptr;
+    mm = l ? l->mm.data() : P.mm.data();  // audio that could not be read: the file's overview
+    n = l ? l->n() : P.n();
+    bpb = (l ? l->frames : P.frames / P.n()) * beatsPerFrame;
+    const double v0 = std::max(0.0, fS->fV.x0 - c.start), v1 = std::min(c.len, fS->fV.x0 + bounds().width() / fS->fV.ppb - c.start);
+    constexpr double kBlock = 1024;
+    const double q0 = std::floor(lineAt(v0) / bpb / kBlock) * kBlock, q1 = std::ceil(lineAt(v1) / bpb / kBlock) * kBlock;
+    i0 = (int)std::clamp(std::max(q0, std::floor(c.off / bpb)), 0.0, (double)n);
+    i1 = (int)std::clamp(std::min(q1, std::ceil(lineAt(c.len) / bpb)), (double)i0, (double)n);
+  }
+  const SkColor ink = clipInk(t.color, th, t.mute || c.mute);
+  char kb[160];
+  std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1);
+  WavePic& w = fWavePics[c.id];
+  std::string key = c.buf + kb;
+  if (tm.on()) {
+    std::snprintf(kb, sizeof kb, "|%.6f", c.start);
+    key += kb;
+    for (const song::TempoPt& q : tm.pts) { std::snprintf(kb, sizeof kb, "|%.4f,%.3f%s", q.b, q.bpm, q.ramp ? "r" : ""); key += kb; }
+  }
+  if (w.pic && w.key == key) return w.pic;
+  SkPictureRecorder rec;
+  SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, 1));
+  if (!mm) {  // no audio data in the file: a quiet line so the clip still reads as audio
+    pc->drawLine(0, 0.5f, (float)c.len, 0.5f, lineP(withAlpha(ink, 0.25f), 0.02f));
+  } else if (i1 > i0) {
+    auto y = [&](int k) { return 0.5f - 0.48f * mm[k] / 32767.f; };
+    auto x = [&](int i) { return float(tm.on() ? tm.unline(l0 + i * bpb) - c.start : i * bpb - c.off); };
+    std::vector<SkPoint> p;
+    p.reserve(2 * (size_t)(i1 - i0) + 2);
+    for (int i = i0; i < i1; ++i) p.push_back({x(i), y(2 * i + 1)});
+    p.push_back({x(i1), y(2 * i1 - 1)});
+    p.push_back({x(i1), y(2 * i1 - 2)});
+    for (int i = i1; i-- > i0;) p.push_back({x(i), y(2 * i)});
+    SkPath path;
+    path.moveTo(p[0]);
+    for (size_t i = 1; i < p.size(); ++i) path.lineTo(p[i]);
+    path.close();
+    pc->drawPath(path, fillP(ink));
+  }
+  w.key = std::move(key);
+  w.pic = rec.finishRecordingAsPicture();
+  ++picturesBuilt;
+  return w.pic;
 }
 
 void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
@@ -1099,8 +1324,6 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     for (float e : {sa, sb - 1}) c->drawRect(SkRect::MakeXYWH(e, clip.top(), 1, clip.height()), fillP(pageC(SkColorSetARGB(115, 217, 83, 79))));
   }
   dock.paintGrid(c, x);  // the song's grid and what lies outside the song
-  if (S && S->loopOn && S->loopB > S->loopA)  // its start and end, behind the clips
-    for (double lb : {S->loopA, S->loopB}) c->drawRect(SkRect::MakeXYWH(std::floor(xOf(lb)), clip.top(), 1, clip.height()), fillP(withAlpha(th.accent, 0.7f)));
   if (!S) {
     textAt(c, x, "Open a song: File > Open, drop a .421 here, or Cmd/Ctrl+O", 24, 40, 14, th.lk ? th.lkRulerTxt : th.mut);
     return;

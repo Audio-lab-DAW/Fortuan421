@@ -57,6 +57,9 @@ int step(const SkRect& in, float x);  // 0..15
 // draws the picture of a device into r (screen, grid and the family's drawing)
 void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& a);
 
+// the summed curve of Pro EQ bands alone, small (the Mixer's EQ picture); no bands = the flat line
+void drawEqCurve(SkCanvas* c, const SkRect& r, const std::vector<Band>& bands, SkColor col, const ui::Theme& th);
+
 // The touch engine's pair: dragging on the picture moves x (left/right) and y (up/down). Either may be null.
 struct TouchPair {
   const ParamDef* x = nullptr;

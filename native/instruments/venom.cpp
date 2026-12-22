@@ -27,6 +27,7 @@
 #include <mutex>
 #include <vector>
 #include "../dsp/al_dsp.h"
+#include "../dsp/al_fft.h"
 #include "instrument.h"
 
 namespace al {
@@ -37,29 +38,6 @@ constexpr double PI = 3.14159265358979323846, TWO = 2 * PI;
 constexpr int TS = 2048, NF = 16, NM = 8, TW = TS + 1, NTAB = 16;
 
 // ---------------- the built-in tables (the app's VT.build) ----------------
-void fft(std::vector<double>& re, std::vector<double>& im, bool inv) {
-    const int n = (int)re.size();
-    for (int i = 1, j = 0; i < n; i++) {
-        int bit = n >> 1;
-        for (; j & bit; bit >>= 1) j ^= bit;
-        j ^= bit;
-        if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
-    }
-    for (int len = 2; len <= n; len <<= 1) {
-        const double ang = TWO / len * (inv ? 1 : -1), wr = std::cos(ang), wi = std::sin(ang);
-        const int h = len >> 1;
-        for (int i = 0; i < n; i += len) {
-            double cr = 1, ci = 0;
-            for (int j = 0; j < h; j++) {
-                const int a = i + j, b = a + h;
-                const double xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
-                re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
-                const double t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
-            }
-        }
-    }
-    if (inv) for (int i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
-}
 inline double fr1(double x) { return x - std::floor(x); }
 inline double saw(double x) { return 2 * fr1(x) - 1; }
 inline double sqr(double x, double w = .5) { return fr1(x) < w ? 1 : -1; }
@@ -111,10 +89,11 @@ std::vector<float> buildTable(int ti, const HarmFn& uh = nullptr) {
     std::vector<float> out((size_t)NF * NM * TW, 0.f);
     const int N = TS;
     std::vector<double> re(N), im(N), r2(N), i2(N);
+    al::dsp::ComplexFft<double> fft(N);
     for (int f = 0; f < NF; f++) {
         const double fr = f / (double)(NF - 1);
         std::fill(re.begin(), re.end(), 0.0); std::fill(im.begin(), im.end(), 0.0);
-        if (ti >= 0 && isTime(ti)) { for (int k = 0; k < N; k++) re[k] = tWave(ti, fr, k / (double)N); fft(re, im, false); }
+        if (ti >= 0 && isTime(ti)) { for (int k = 0; k < N; k++) re[k] = tWave(ti, fr, k / (double)N); fft.run(re.data(), im.data(), false); }
         else for (int n = 1; n < N / 2; n++) {
             double A, ph; if (ti < 0) uh(f, n, A, ph); else hWave(ti, fr, n, f, A, ph);
             const double m = N * A / 2;
@@ -126,7 +105,7 @@ std::vector<float> buildTable(int ti, const HarmFn& uh = nullptr) {
             const int lim = std::min(1023, 1024 >> m);
             std::fill(r2.begin(), r2.end(), 0.0); std::fill(i2.begin(), i2.end(), 0.0);
             for (int k = 1; k <= lim; k++) { r2[k] = re[k]; i2[k] = im[k]; r2[N - k] = re[N - k]; i2[N - k] = im[N - k]; }
-            fft(r2, i2, true);
+            fft.run(r2.data(), i2.data(), true);
             if (m == 0) { double pk = 1e-9; for (int k = 0; k < N; k++) pk = std::max(pk, std::fabs(r2[k])); gain = .92 / pk; }
             const size_t base = (size_t)(f * NM + m) * TW;
             for (int k = 0; k < N; k++) out[base + k] = (float)(r2[k] * gain);

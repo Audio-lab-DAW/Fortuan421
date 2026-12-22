@@ -1,5 +1,9 @@
 #include "spectral/repair.h"
 
+#include "../../dsp/al_fft.h"
+
+#include "../../dsp/al_biquad.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -220,18 +224,11 @@ double dehum(Chans& ch, double sr, const Module& m) {
   for (int k = 1; k <= H; ++k) {
     double f = f0 * k;
     if (f > sr * 0.45) break;
-    double A = std::pow(10.0, db / 40), w0 = 2 * kPi * f / sr, al = std::sin(w0) / (2 * Q), c = std::cos(w0);
-    double a0 = 1 + al / A, b0 = (1 + al * A) / a0, b1 = -2 * c / a0, b2 = (1 - al * A) / a0, a1 = -2 * c / a0, a2 = (1 - al / A) / a0;
+    al::dsp::Biquad b = al::dsp::Biquad::bell(f, Q, db, sr);
     for (auto& x : ch)
-      for (int dir : {1, -1}) {
-        double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-        const int64_t n = (int64_t)x.size();
-        for (int64_t j = 0; j < n; ++j) {
-          int64_t i = dir > 0 ? j : n - 1 - j;
-          double v = x[i], y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-          x2 = x1; x1 = v; y2 = y1; y1 = y;
-          x[i] = (float)y;
-        }
+      for (bool rev : {false, true}) {
+        b.reset();
+        b.run(x.data(), x.size(), rev);
       }
   }
   if (m.amt < 1)
@@ -257,14 +254,15 @@ std::vector<std::vector<float>> powerFrames(const Chans& ch) {
   if (ch.empty()) return out;
   const int64_t L = (int64_t)ch[0].size();
   const int h = kN / 2, hop = kN / 2;
-  Fft fft(kN);
-  std::vector<double> w = hann(kN), re(kN), im(kN);
+  al::dsp::RealFft<double> fft(kN);
+  std::vector<double> w = hann(kN), re(kN);
+  std::vector<std::complex<double>> X(h + 1);
   for (int64_t pos = 0; pos + kN <= std::max<int64_t>(L, kN); pos += hop) {
     std::vector<float> P(h + 1, 0.f);
     for (auto& c : ch) {
-      for (int i = 0; i < kN; ++i) { int64_t q = pos + i; re[i] = q < L ? c[q] * w[i] : 0; im[i] = 0; }
-      fft.run(re.data(), im.data(), false);
-      for (int k = 0; k <= h; ++k) P[k] += float((re[k] * re[k] + im[k] * im[k]) / ch.size());
+      for (int i = 0; i < kN; ++i) { int64_t q = pos + i; re[i] = q < L ? c[q] * w[i] : 0; }
+      fft.forward(re.data(), X.data());
+      for (int k = 0; k <= h; ++k) P[k] += float(al::dsp::power(X[k]) / ch.size());
     }
     out.push_back(std::move(P));
   }

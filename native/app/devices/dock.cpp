@@ -151,6 +151,8 @@ DevicesDock::DevicesDock() {
     if (fChg.on) endChange(true);
     if (!same) beginChange(id);
   };
+  fHost.drag = [this](const std::string& id, int phase, SkPoint win, bool copy) { dragDevice(id, phase, win, copy); };
+  fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
 
@@ -387,6 +389,11 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
   items.push_back({isOn ? "Turn off" : "Turn on", [this, at, isOn] {
     editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) xs[(size_t)i] = fm::objWith(xs[(size_t)i], fm::key("on"), fm::Value::boolean(!isOn)); });
   }});
+  if (auto modes = modeItems(id); !modes.empty()) {
+    ui::MenuItem m{"Mode"};
+    m.kids = std::move(modes);
+    items.push_back(std::move(m));
+  }
   if (f.get("type").str() == "duck") items.push_back({"Open the sidechain window", [this, id] { openDuck(trackId(), id); }});
   ui::MenuItem copy{"Copy device", [this, id] {
     flush();
@@ -416,6 +423,49 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
   del.danger = true;
   items.push_back(std::move(del));
   return items;
+}
+
+std::vector<ui::MenuItem> DevicesDock::modeItems(const std::string& id) {
+  std::vector<ui::MenuItem> items;
+  const DeviceState s = stateOf(deviceValue(id), id == "inst");
+  const DeviceFamily* f = familyOfType(s.type, id == "inst");
+  if (!f) return items;
+  const int now = modeOf(*f, s);
+  for (int i = 0; i < (int)f->modes.size(); ++i) {
+    ui::MenuItem m{f->modes[(size_t)i].label, [this, id, i] { switchMode(id, i); }};
+    m.sub = f->modes[(size_t)i].tip;
+    m.check = true;
+    m.checked = i == now;
+    items.push_back(std::move(m));
+  }
+  return items;
+}
+
+std::vector<ui::MenuItem> DevicesDock::modeItemsOn(int track, const std::string& id) {
+  if (track < 0) track = (int)fTracks.size() - 1;
+  if (track < 0 || track >= (int)fTracks.size()) return {};
+  Scope at(this, track);
+  return scoped(modeItems(id));
+}
+
+void DevicesDock::switchMode(const std::string& id, int mode) {
+  if (cur() < 0) return;
+  if (fChg.on) endChange(true);
+  flush();
+  const bool inst = id == "inst";
+  const fm::Value old = deviceValue(id);
+  const std::string type(old.get(inst ? "preset" : "type").str());
+  const DeviceFamily* f = familyOfType(type, inst);
+  if (!f || mode < 0 || mode >= (int)f->modes.size() || modeOf(*f, stateOf(old, inst)) == mode) return;
+  const std::string at = trackId() + "/" + id + "/", to = f->modes[(size_t)mode].type;
+  const DeviceDef* d = Catalog::get().find(to, inst);
+  if (!d) return;
+  fModeWas[at + type] = old;
+  auto was = fModeWas.find(at + to);
+  const fm::Value v = inMode(old, *f, mode, to != type && was != fModeWas.end() ? was->second : fm::Value());
+  if (swapMode) swapMode(cur(), id, v, knobMoves(type, to, inst), d->name, f->name + ": " + f->modes[(size_t)mode].label);
+  else if (inst) put("inst", v, true);
+  else editFx([&](std::vector<fm::Value>& xs) { for (auto& x : xs) if (x.get("id").str() == id) x = v; });
 }
 
 std::vector<ui::MenuItem> DevicesDock::areaMenu() {
@@ -776,7 +826,59 @@ void DevicesDock::setTrack(int i) {
   rebuild();
 }
 
+void DevicesDock::dragDevice(const std::string& id, int phase, SkPoint win, bool copy) {
+  auto stop = [this] { if (fDrag && window()) window()->closeLayer(fDrag); fDrag = nullptr; };
+  if (phase == 3 || cur() < 0 || !window()) { stop(); return; }
+  const fm::Value F = trackValue().get("fx");
+  int slot = -1;
+  for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == id) slot = (int)i;
+  if (slot < 0) { stop(); return; }
+  const int from = cur(), master = (int)fTracks.size() - 1;
+  int to = -2, at = -1;
+  SkRect mark = SkRect::MakeEmpty();
+  bool line = false;
+  const SkRect ch = fChain->winRect();
+  if (!fChain->hidden() && !hidden() && ch.contains(win.x(), win.y())) {  // along the chain of the track on show
+    to = fTrack;
+    line = true;
+    const fm::Value L = fTracks.at((size_t)fTrack).get("fx");
+    auto slotOf = [&](const std::string& f) { for (size_t i = 0; i < L.size(); ++i) if (L.at(i).get("id").str() == f) return (int)i; return -1; };
+    float x = ch.left() + 2;
+    at = 0;
+    for (auto& s : fChain->spots()) {
+      const SkRect r = s.v->winRect();
+      if (!s.inst && win.x() < r.centerX()) { x = r.left() - 7; at = slotOf(s.id); break; }
+      x = r.right() + 7;
+      if (!s.inst) at = slotOf(s.id) + 1;
+    }
+    x = std::clamp(x, ch.left() + 1, ch.right() - 2);
+    mark = SkRect::MakeXYWH(x - 1.5f, ch.top() + 2, 3, ch.height() - 6);
+    if (to == from && !copy && (at == slot || at == slot + 1)) { to = -2; mark = SkRect::MakeEmpty(); }  // where it is
+  } else if (trackAt) {
+    to = trackAt(win, mark);
+    if (to == -1) to = master;
+    if (to == from && !copy) { to = -2; mark = SkRect::MakeEmpty(); }
+  }
+  if (phase == 2) {
+    stop();
+    if (to < 0 || !moveDevice) return;
+    flush();
+    moveDevice(from == master ? -1 : from, slot, to == master ? -1 : to, at, copy);
+    return;
+  }
+  if (!fDrag) {
+    auto m = std::make_unique<DragMark>();
+    m->width(window()->size().width() - 2 * DragMark::kEdge).height(window()->size().height() - 2 * DragMark::kEdge);
+    fDrag = static_cast<DragMark*>(window()->openLayer(std::move(m), {0, 0}, false, false));
+  }
+  const std::string name = fxTitle(F.at((size_t)slot));
+  const DeviceDef* d = Catalog::get().fx(std::string(F.at((size_t)slot).get("type").str()));
+  fDrag->show(win, mark, line, d ? d->color : 0xff4cc9f0,
+              to < 0 ? name : (copy ? "Copy " : "Move ") + name + (to == from ? "" : " to " + std::string(fTracks.at((size_t)to).get("name").str())));
+}
+
 void DevicesDock::rebuild() {
+  if (fDrag) dragDevice("", 3, {0, 0}, false);  // the device in the hand is about to go
   Scope here(this, -1);
   if (fGridWin) fGridWin->refresh();
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) {
@@ -1167,6 +1269,11 @@ bool DevicesDock::wantsLive() const {
   return false;
 }
 
+void DevicesDock::setReductions(const std::function<float(const std::string&)>& dB) {
+  if (hidden()) return;
+  for (DevicePanel* p : fChain->panels()) if (p->wantsReduction()) p->setReduction(dB(p->state().id));
+}
+
 void DevicesDock::showDevice(const std::string& id) {
   flush();
   fChain->reveal(id);
@@ -1244,6 +1351,8 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->ownApply = within(tid, fHost.ownApply);
   h->ownSave = within(tid, fHost.ownSave);
   h->deviceMenu = within(tid, fHost.deviceMenu);
+  h->drag = within(tid, fHost.drag);
+  h->modeItems = within(tid, fHost.modeItems);
   h->panelOf = within(tid, fHost.panelOf);
   h->remotesView = within(tid, fHost.remotesView);
   h->setRemotesView = within(tid, fHost.setRemotesView);

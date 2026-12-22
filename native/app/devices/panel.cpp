@@ -3,6 +3,7 @@
 #include "devices/panel.h"
 #include "devices/dev_mods.h"
 #include "devices/duck.h"
+#include "devices/family.h"
 #include "clips/clips.h"
 #include "devices/drum_pads.h"
 #include "devices/mouth_kit.h"
@@ -24,6 +25,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "modules/skparagraph/include/Paragraph.h"
+#include "song/engine.h"
 #include "yoga/Yoga.h"
 
 namespace fn::dev {
@@ -646,6 +648,7 @@ class DeviceRail : public View {
   const bool* fOn;
 };
 
+constexpr float kRailW = 28;  // the side rail with the name
 constexpr float kPad = 6;  // around and between the picture and the parameter card
 
 // the parameter side's card (the page's .dvface: a lighter rounded face with a hairline)
@@ -819,7 +822,8 @@ void DevicePanel::build() {
   row();
   // ---- task WLP: the side rail (the web device's left column): power, the name sideways, remove
   auto* rail = add<DeviceRail>(fS.pad >= 0 ? "Kick in " + pads::noteName(fS.pad) : fD.name, fD.color, &fS.on);
-  rail->width(28).alignItems(1).padding(5, 0).gap(2);
+  rail->width(kRailW).alignItems(1).padding(5, 0).gap(2);
+  if (!fS.inst && fHost && fHost->drag) rail->tip = "Drag to move this device along the chain, or onto another track's header or Mixer strip. Alt or Shift: a copy";
   fPower = rail->add<IconButton>(IconButton::Power, [this] {
     fS.on = !fS.on;
     fPower->on = fS.on;
@@ -846,6 +850,7 @@ void DevicePanel::build() {
     else if (fHost && fHost->modulators) fHost->modulators(fS.id);
   }, "Modulators");
   fModsBtn->width(22).height(20);
+  if (fHost && !inside && !fHost->modulators) fModsBtn->setHidden(true);  // Clip FX: rendered once, nothing moves them
   auto vis = [this] { showVisual(!fShowVis); };
   auto par = [this] { showParams(!fShowPar); };
   fRailTwin = rail->add<TwinButton>(true, vis, par);  // only while folded: both halves are hidden then
@@ -860,6 +865,16 @@ void DevicePanel::build() {
   }
   auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove this device");
   rm->width(22).height(20);
+  if (!fD.inst && song::reducesGain(fD.type)) {  // on the rail's right edge, beside the name
+    room->width(28);
+    fRed = room->add<MeterView>(MeterView::Reduction, 3, 10);
+    YGNodeStyleSetPositionType(fRed->node(), YGPositionTypeAbsolute);
+    YGNodeStyleSetPosition(fRed->node(), YGEdgeRight, 2);
+    YGNodeStyleSetPosition(fRed->node(), YGEdgeTop, 4);
+    YGNodeStyleSetPosition(fRed->node(), YGEdgeBottom, 4);
+    YGNodeStyleSetHeightAuto(fRed->node());
+    fRed->setHidden(true);
+  }
   fName = nullptr;
   if (inside) {
     fMods = add<DeviceMods>(this, fHost);
@@ -1045,6 +1060,19 @@ void DevicePanel::build() {
     }
     fPages.push_back(page);
   }
+  if (fHost && fHost->modeItems && fS.pad < 0)
+    if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // one of a merged device's modes: switch to another. In the card's free corner, so no other button moves
+      fModeBtn = side->add<Button>("", [this] {
+        const SkRect r = fModeBtn->winRect();
+        auto items = fHost->modeItems(fS.id);
+        if (window() && !items.empty()) openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
+      });
+      YGNodeStyleSetPositionType(fModeBtn->node(), YGPositionTypeAbsolute);
+      YGNodeStyleSetPosition(fModeBtn->node(), YGEdgeRight, 8);
+      YGNodeStyleSetPosition(fModeBtn->node(), YGEdgeBottom, 3);
+      fModeBtn->height(20);
+      fModeBtn->tip = fam->name + (fam->inst ? ": pick another one, the notes and the effects stay" : ": the same device in another mode. The knobs both modes have keep their settings");
+    }
   if (!fD.midi) {
     fGain = fBody->add<GainFader>();
     fGain->onChange = [this](float) {
@@ -1148,7 +1176,7 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
       }
       if (fD.type == "sampler" && ch->k == "mode" && v == "classic") fS.s["loop"] = "1";  // Classic loops by itself
       if (fD.type == "sfx" && ch->k == "kind") fS.nest["pc"] = fS.nest["ac"] = fm::Value();  // a new effect has its own curves
-      if (pads::own(ch->k)) { fS.preset.clear(); pads::typed(fS); }
+      if (pads::own(ch->k)) { fS.preset.clear(); if (ch->k == "pad:chk") pads::store(fS); else pads::typed(fS); }
       sync();
       emit("c:" + ch->k);
     }};
@@ -1545,6 +1573,7 @@ void DevicePanel::applyShown() {
   if (fGain) fGain->setHidden(!fShowPar);
   fFolded = !fShowVis && !fShowPar;
   fBody->setHidden(fFolded);
+  if (fRed) fRed->setHidden(!fFolded);
   fTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setHidden(!fFolded);
@@ -1615,6 +1644,8 @@ void DevicePanel::sync() {
     fPadStack->setHidden(pads::kickPad(fS) >= 0);
     for (auto& [k, b] : fChoices) if (k == "pad:kp") b->setHidden(fS.s["pad:type"] != "kick");
   }
+  if (fModeBtn)
+    if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) fModeBtn->setText(fam->name + ": " + fam->modes[(size_t)modeOf(*fam, fS)].label + "  \xE2\x96\xBE");
   if (fKeyBtn) {
     fKeyBtn->setText(fS.keySrc.empty() ? "Sidechain" : "Sidechain: " + fHost->sidechainName(fS));
     fKeyBtn->setOn(!fS.keySrc.empty());
@@ -1757,7 +1788,20 @@ void DevicePanel::updateLooks(bool moving) {
   if (asked) fCtl->changed();
 }
 
-bool DevicePanel::pointer(const PointerEvent& e, SkPoint) {
+bool DevicePanel::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 0 && !fS.inst && fS.pad < 0 && fHost && fHost->drag && p.x() < kRailW) {
+    fGrabbed = true;
+    fDragging = false;
+    fGrab = {e.x, e.y};
+    return true;
+  }
+  if (fGrabbed && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {
+    const bool copy = (e.mods & (kAlt | kShift)) != 0, up = e.kind == PointerEvent::Up;
+    if (!fDragging && !up) fDragging = std::hypot(e.x - fGrab.x(), e.y - fGrab.y()) > 5;
+    if (up) fGrabbed = false;
+    if (fDragging) fHost->drag(fS.id, up ? 2 : 1, {e.x, e.y}, copy);
+    return true;
+  }
   if (e.kind != PointerEvent::Down || e.button != 1 || fS.inst || !fHost || !fHost->deviceMenu) return false;
   fHost->deviceMenu(fS.id, {e.x, e.y});
   return true;
@@ -2018,12 +2062,14 @@ void DeviceChain::reveal(const std::string& id) {
 void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
   fRow->clearChildren();
   fPanels.clear();
+  fSpots.clear();
   const Catalog& cat = Catalog::get();
   for (auto& s : list) {
     if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
     if (s.type == "vst3") {  // a plug-in: a slim card in the chain; its own panel opens from it (stage 13's PluginDevice)
       View* card = fRow->add<PluginCard>(fHost, s.id);
       card->width(150).height(214).padding(8).gap(6);
+      fSpots.push_back({s.id, false, card});
       auto nm = s.s.count("name") ? s.s.at("name") : std::string("Plug-in");
       card->add<Label>(nm, 2, Label::Ink, 600);
       card->add<Label>("VST3", 1, Label::Lab);
@@ -2034,8 +2080,9 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
     }
     const DeviceDef* d = cat.find(s.type, s.inst);
     if (!d) continue;
-    if (fHost && fHost->floating && fHost->floating(s.id)) { fRow->add<PinnedCard>(*d, s, fHost); continue; }
+    if (fHost && fHost->floating && fHost->floating(s.id)) { fSpots.push_back({s.id, s.inst, fRow->add<PinnedCard>(*d, s, fHost)}); continue; }
     fPanels.push_back(fRow->add<DevicePanel>(*d, s, fHost));
+    fSpots.push_back({s.id, s.inst, fPanels.back()});
   }
   if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
   fRow->add<AddSlot>([this] { if (fHost && fHost->browse) fHost->browse(false); });

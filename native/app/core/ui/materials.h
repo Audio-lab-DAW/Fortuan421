@@ -142,7 +142,7 @@ class MeterPass {
 
 class MeterView : public View {
  public:
-  enum Kind { Bar, StereoBar, Scope };
+  enum Kind { Bar, StereoBar, Scope, Reduction };  // Reduction: how far the sound is turned down, from the top
   explicit MeterView(Kind k = Bar, float w = 6, float h = 90);
   Kind kind() const { return fKind; }
   // values from the engine; shown at most 30 times a second (the gate is the window's, so meters change together)
@@ -176,7 +176,6 @@ class MeterView : public View {
   double fLast = -1;
 };
 
-void spectrumFft(std::vector<float>& re, std::vector<float>& im);  // in place, a power of two long
 
 // task NPF: a scrolling picture of what a track played: Wave (left peaks up, right down), Field (where the sound sits
 // left/right and how wide, over time) or Spectrum (a spectrogram, 24 bands). One column per engine meter line, none

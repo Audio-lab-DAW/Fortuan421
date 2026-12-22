@@ -1,8 +1,10 @@
 // Fortuan Native (task NGP samples): app wiring (see install.h).
 #include "samples/install.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <map>
 
 namespace fn::smp {
 
@@ -42,15 +44,28 @@ void ArrangeSampleHost::stopPreview() {
   if (fArr) fArr->engine().previewStop();
 }
 
-bool ArrangeSampleHost::insert(const Sample& s, std::string* why) {
-  // task NGP2: the sample goes into the song (saved in the .421 at the next save) on the selected track at the playhead
+// the sample's sound in the song (saved in the .421 at the next save); "" + why when it cannot
+std::string ArrangeSampleHost::intoSong(const Sample& s, std::string* why) {
   song::Song* S = fArr ? fArr->song() : nullptr;
-  if (!S) { if (why) *why = "Open a song first"; return false; }
+  if (!S) { if (why) *why = "Open a song first"; return ""; }
   Pcm p;
   std::string err;
-  if (!decodeFile(s.path, p, 3600, &err) || p.L.empty()) { if (why) *why = "Could not read " + s.name + (err.empty() ? "" : ": " + err); return false; }
+  if (!decodeFile(s.path, p, 3600, &err) || p.L.empty()) { if (why) *why = "Could not read " + s.name + (err.empty() ? "" : ": " + err); return ""; }
   std::string buf = S->addAudio(p.L, p.ch > 1 ? p.R : std::vector<float>(), p.sr, err);
-  if (buf.empty()) { if (why) *why = "Could not add " + s.name + ": " + err; return false; }
+  if (buf.empty() && why) *why = "Could not add " + s.name + ": " + err;
+  return buf;
+}
+
+bool ArrangeSampleHost::toSampler(const Sample& s, std::string* why) {
+  const std::string buf = intoSong(s, why);
+  return !buf.empty() && fArr->sampleToSampler && fArr->sampleToSampler(s.name, buf);
+}
+
+bool ArrangeSampleHost::insert(const Sample& s, std::string* why) {
+  // task NGP2: on the selected track at the playhead
+  const std::string buf = intoSong(s, why);
+  if (buf.empty()) return false;
+  song::Song* S = fArr->song();
   int t = -1;
   if (S->addAudioClip(fArr->selTrack, buf, fArr->cursor(), s.name, &t).empty()) { if (why) *why = "The clip could not be added"; return false; }
   fArr->selTrack = t;
@@ -111,6 +126,7 @@ SamplesFeature::SamplesFeature(frame::AppFrame& f, ui::Window& w, ui::ArrangeScr
     // playing as the meter hook last saw it; a hook that went quiet for 1.5 s means the transport stopped
     return playing.load() && wallNow() - lastTick.load() < 1.5;
   });
+  clipLog.onClear = [this] { marks(); };
   if (arr) arr->onMeters = [this](double beat, bool pl, const std::vector<std::pair<std::string, song::Meter>>* m) { meters(beat, pl, m); };
 }
 
@@ -120,7 +136,23 @@ void SamplesFeature::meters(double beat, bool pl, const std::vector<std::pair<st
   playing = pl;
   lastTick = wallNow();
   if (!m || !pl) return;
+  if (fArr && fArr->songsOpened() != fLogOf) {  // another song: its own log
+    if (fLogOf) clipLog.clear();
+    fLogOf = fArr->songsOpened();
+  }
+  if (const song::Song* S = fArr ? fArr->song() : nullptr; S && (S != fBarsOf || S->version != fBarsAt)) { fBarsOf = S; fBarsAt = S->version; clipLog.bars = S->sigs; }
   for (auto& [id, v] : *m) clipLog.feed(id, std::max(v.l, v.r), beat);
+  marks();
+}
+
+// the clip log's places as red ticks on the arrangement's clips; only looked at again when the log changed
+void SamplesFeature::marks() {
+  if (!fArr || clipLog.version() == fMarksAt) return;
+  fMarksAt = clipLog.version();
+  std::map<std::string, std::vector<double>> o;
+  for (const ClipPlace& p : clipLog.places()) if (p.track != "@master") o[p.track].push_back(p.firstBeat);
+  for (auto& [id, b] : o) std::sort(b.begin(), b.end());
+  fArr->setOvers(std::move(o));
 }
 
 ui::View* SamplesFeature::openBrowser(SampleBrowser** out) { return openSampleBrowser(fWin, lib, sampleHost, out); }

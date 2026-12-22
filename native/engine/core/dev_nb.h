@@ -9,6 +9,8 @@
 // Every gain and time moves through a smoother, so turning a knob never clicks. All written for AudioLab, no
 // third-party code.
 #pragma once
+#include "../../dsp/al_biquad.h"
+#include "../../dsp/al_fft.h"
 #include "device.h"
 #include "../../dsp/al_dsp.h"
 
@@ -124,32 +126,24 @@ struct Echo : Processor {
 // nothing ducks, one frame of latency (1024 samples, 2048 above 64 kHz). Both as in the web app's worklet.
 struct DuckSpec {
     int N, H, p = 0, cnt = 0;
-    std::vector<double> w, cs, sn, iL, iR, iK, oL, oR, re, im, kr, ki; std::vector<uint32_t> br; std::vector<uint8_t> band;
+    dsp::ComplexFft<double> fft; std::vector<double> w, iL, iR, iK, oL, oR, re, im, kr, ki; std::vector<uint8_t> band;
     double E[32] = {}, e[32] = {}, hc[32] = {}, g[32];
     explicit DuckSpec(double sr) : N(frame(sr)), H(N / 4) {
-        const double PI2 = 6.283185307179586; int lg = 0; while ((1 << lg) < N) lg++;
+        const double PI2 = 6.283185307179586; fft.init((size_t)N);
         for (auto* v : {&w, &iL, &iR, &iK, &oL, &oR, &re, &im, &kr, &ki}) v->assign((size_t)N, 0.0);
-        cs.resize((size_t)N / 2); sn.resize((size_t)N / 2); br.resize((size_t)N); band.resize((size_t)N / 2 + 1);
-        for (int j = 0; j < N; j++) { w[j] = .5 - .5 * std::cos(PI2 * j / N); uint32_t r = 0; for (int b = 0; b < lg; b++) r |= (uint32_t)((j >> b) & 1) << (lg - 1 - b); br[j] = r; }
-        for (int j = 0; j < N / 2; j++) { cs[j] = std::cos(PI2 * j / N); sn[j] = -std::sin(PI2 * j / N); }
+        band.resize((size_t)N / 2 + 1);
+        for (int j = 0; j < N; j++) w[j] = .5 - .5 * std::cos(PI2 * j / N);
         for (int j = 0; j <= N / 2; j++) { const double f = std::max(1, j) * sr / N; band[j] = (uint8_t)std::max(0, std::min(31, (int)std::floor(32 * std::log(f / 20) / std::log(1000.0)))); }
         for (double& x : g) x = 1;
     }
     static int frame(double sr) { return sr > 64000 ? 2048 : 1024; }
-    void fft(std::vector<double>& a, std::vector<double>& b, bool inv) const {
-        for (int i = 0; i < N; i++) { const int j = (int)br[i]; if (j > i) { std::swap(a[i], a[j]); std::swap(b[i], b[j]); } }
-        for (int s = 2; s <= N; s <<= 1) { const int h = s >> 1, st = N / s;
-            for (int i = 0; i < N; i += s) for (int j = 0; j < h; j++) {
-                const double c = cs[j * st], q = inv ? -sn[j * st] : sn[j * st]; const int x = i + j, y = x + h;
-                const double xr = a[y] * c - b[y] * q, xi = a[y] * q + b[y] * c; a[y] = a[x] - xr; b[y] = b[x] - xi; a[x] += xr; b[x] += xi; } }
-    }
     // one frame; returns the lowest gain
     double run(bool listen, double thL, double amt, double pw, double atS, double hdS, double rlS) {
         const int M = N - 1, h = N / 2; double gm = 1;
         for (int j = 0; j < N; j++) { const int q = (p + j) & M; re[j] = iL[q] * w[j]; im[j] = iR[q] * w[j]; kr[j] = iK[q] * w[j]; ki[j] = 0; }
-        fft(re, im, false);
+        fft.run(re.data(), im.data(), false);
         if (!listen) {
-            fft(kr, ki, false); std::fill(E, E + 32, 0.0);
+            fft.run(kr.data(), ki.data(), false); std::fill(E, E + 32, 0.0);
             for (int j = 1; j < h; j++) E[band[j]] += kr[j] * kr[j] + ki[j] * ki[j];
             const double sc = 32 / (3.0 * N * N);
             for (int b = 0; b < 32; b++) {
@@ -159,7 +153,7 @@ struct DuckSpec {
             }
             for (int j = 0; j <= h; j++) { const double gb = g[band[j]]; if (gb == 1) continue; re[j] *= gb; im[j] *= gb; if (j > 0 && j < h) { re[N - j] *= gb; im[N - j] *= gb; } }
         }
-        fft(re, im, true); const double s = 1 / (1.5 * N);
+        fft.run(re.data(), im.data(), true); const double s = 1 / 1.5;
         for (int j = 0; j < N; j++) { const int q = (p + j) & M; oL[q] += re[j] * w[j] * s; oR[q] += im[j] * w[j] * s; }
         return gm;
     }
@@ -269,19 +263,13 @@ struct Util : Processor {
     RenderContext& c; Smoother gl, gr, wd; bool first = true;
     // Bass mono (the app's t.bmono, task MX-4): under bmf Hz the side goes away. Side = Linkwitz-Riley high-pass, 48 dB per
     // octave (Butterworth 4, twice); mid = the matching all-pass, so the sum stays flat.
-    struct Bq { double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-        double tick(double x) { const double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }
-        void tiny() { if (std::fabs(y1) < 1e-30) y1 = 0; if (std::fabs(y2) < 1e-30) y2 = 0; } };
-    Bq hp[4], ap[2]; double bmF = 0;
+    dsp::Biquad hp[4], ap[2]; double bmF = 0;
     void setBassMono(double f) {
         if (f == bmF) return;
         bmF = f; if (f <= 0) return;
-        const double w = 2 * 3.14159265358979323846 * f / c.sampleRate, cs = std::cos(w), sn = std::sin(w);
         const double Q[2] = {1.3065629648763766, 0.5411961001461970};
-        for (int k = 0; k < 4; k++) { const double al = sn / (2 * Q[k & 1]), a0 = 1 + al; Bq& q = hp[k];
-            q.b0 = q.b2 = (1 + cs) / 2 / a0; q.b1 = -(1 + cs) / a0; q.a1 = -2 * cs / a0; q.a2 = (1 - al) / a0; }
-        for (int k = 0; k < 2; k++) { const double al = sn / (2 * Q[k]), a0 = 1 + al; Bq& q = ap[k];
-            q.b0 = (1 - al) / a0; q.b1 = -2 * cs / a0; q.b2 = 1; q.a1 = q.b1; q.a2 = q.b0; }
+        for (int k = 0; k < 4; k++) hp[k].shape(dsp::Biquad::highpass(f, Q[k & 1], c.sampleRate));
+        for (int k = 0; k < 2; k++) ap[k].shape(dsp::Biquad::allpass(f, Q[k], c.sampleRate));
     }
     explicit Util(RenderContext& cx) : c(cx) { gl.setTime(10, cx.sampleRate); gr.setTime(10, cx.sampleRate); wd.setTime(10, cx.sampleRate); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
@@ -297,12 +285,12 @@ struct Util : Processor {
         const double bf = p.nnNum("bmf", 0); setBassMono(bf > 0 ? clampd(bf, 50, 500) : 0);
         for (int i = 0; i < n; i++) {
             const double W = wd.tick(); double m = 0.5 * (L[i] + R[i]), s = 0.5 * (L[i] - R[i]) * W;
-            if (bmF > 0) { for (Bq& q : ap) m = q.tick(m); for (Bq& q : hp) s = q.tick(s); }
+            if (bmF > 0) { for (auto& q : ap) m = q.run(m); for (auto& q : hp) s = q.run(s); }
             oL[i] = (float)((m + s) * gl.tick());
             oR[i] = (float)((m - s) * gr.tick());
         }
     }
-    void flushTiny() override { for (Bq& q : hp) q.tiny(); for (Bq& q : ap) q.tiny(); }
+    void flushTiny() override { for (auto& q : hp) q.flushState(); for (auto& q : ap) q.flushState(); }
 };
 
 }  // namespace nb

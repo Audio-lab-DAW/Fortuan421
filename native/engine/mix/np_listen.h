@@ -17,6 +17,7 @@
 // so also plays 6 dB louder), unity below the knee: the engine's level is not changed. A new ceiling, on or off, glides there
 // (5 ms time constant; off = a ceiling of +12 dB that nothing reaches, then the stage stops), so a change never clicks.
 #pragma once
+#include "../../dsp/al_biquad.h"
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -25,24 +26,6 @@
 
 namespace al {
 namespace np {
-
-struct LBq {   // one RBJ biquad, direct form I in double
-    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-    void reset() { x1 = x2 = y1 = y2 = 0; }
-    void set(int type, double f, double q, double gainDb, double sr) {   // 0 lowpass, 1 highpass, 2 peaking
-        const double w = 2 * 3.141592653589793 * f / sr, c = std::cos(w), s = std::sin(w), al = s / (2 * q), A = std::pow(10.0, gainDb / 40);
-        double B0, B1, B2, A0, A1, A2;
-        if (type == 0) { B0 = (1 - c) / 2; B1 = 1 - c; B2 = (1 - c) / 2; A0 = 1 + al; A1 = -2 * c; A2 = 1 - al; }
-        else if (type == 1) { B0 = (1 + c) / 2; B1 = -(1 + c); B2 = (1 + c) / 2; A0 = 1 + al; A1 = -2 * c; A2 = 1 - al; }
-        else { B0 = 1 + al * A; B1 = -2 * c; B2 = 1 - al * A; A0 = 1 + al / A; A1 = -2 * c; A2 = 1 - al / A; }
-        b0 = B0 / A0; b1 = B1 / A0; b2 = B2 / A0; a1 = A1 / A0; a2 = A2 / A0;
-    }
-    inline double run(double x) {
-        double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-        if (std::fabs(y) < 1e-25) y = 0;   // no denormal stalls
-        x2 = x1; x1 = x; y2 = y1; y1 = y; return y;
-    }
-};
 
 // the settings packed in one word: bits 0-2 mode, 3 mono, 4 swap, 5 dim, 6 dc, 8-15 balance + 100
 enum { LM_STEREO = 0, LM_MONO, LM_SIDE, LM_SUB, LM_SMALL };
@@ -81,16 +64,18 @@ struct Listen {
     uint32_t cur = kListenPlain, next = kListenPlain;   // the device's thread only
     double env = 1; int phase = 0;                      // 0 steady, 1 dipping out, 2 coming back
     double sr = 0;
-    LBq dcL, dcR, sub1, sub2, sm1, sm2, sm3, sm4, sm5;
+    dsp::Biquad dcL, dcR, sub1, sub2, sm1, sm2, sm3, sm4, sm5;
     void setup(double rate) {
         sr = rate;
-        dcL.set(1, 4, .6, 0, rate); dcR.set(1, 4, .6, 0, rate);
-        sub1.set(0, 100, .7071, 0, rate); sub2.set(0, 100, .7071, 0, rate);
-        sm1.set(1, 300, .7071, 0, rate); sm2.set(1, 300, .7071, 0, rate);
-        sm3.set(0, 4500, .7071, 0, rate); sm4.set(0, 4500, .7071, 0, rate);
-        sm5.set(2, 1800, .9, 4, rate);
+        using B = dsp::Biquad;
+        dcL = dcR = B::highpass(4, .6, rate);
+        sub1 = sub2 = B::lowpass(100, .7071, rate);
+        sm1 = sm2 = B::highpass(300, .7071, rate);
+        sm3 = sm4 = B::lowpass(4500, .7071, rate);
+        sm5 = B::bell(1800, .9, 4, rate);
         resetAll();
     }
+    void flushAll() { for (dsp::Biquad* b : {&dcL, &dcR, &sub1, &sub2, &sm1, &sm2, &sm3, &sm4, &sm5}) b->flushState(); }   // no denormal stalls
     void resetAll() { dcL.reset(); dcR.reset(); sub1.reset(); sub2.reset(); sm1.reset(); sm2.reset(); sm3.reset(); sm4.reset(); sm5.reset(); }
     // the device's thread, right after the project's block: L and R in place
     void process(float* L, float* R, int n, double rate) {
@@ -131,6 +116,7 @@ struct Listen {
             if (phase) { l *= env; r *= env; }
             L[i] = (float)(l > 1 ? 1 : l < -1 ? -1 : l); R[i] = (float)(r > 1 ? 1 : r < -1 ? -1 : r);   // the small speaker's +4 dB may pass full scale
         }
+        flushAll();
         if (lim && ceilCur == kCeilOff && cc == ccT) lim = false;
     }
 };

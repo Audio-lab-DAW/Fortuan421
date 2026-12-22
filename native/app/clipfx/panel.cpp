@@ -13,6 +13,7 @@
 #include "clipfx/pipeline.h"
 #include "clipfx/slices.h"
 #include "clipfx/tools.h"
+#include "devices/panel.h"
 #include "edits.h"
 #include "json.h"
 #include "scene.h"
@@ -119,18 +120,19 @@ class ClipPicture : public View {
   // the clip's used audio (recording) and its cuts, cached by what they depend on
   void prepare(int w) {
     Value c = fFx.model().clip(fId);
-    fJob = parseClip(c, fFx.model().bpm());
+    fJob = fFx.model().job(c);
     std::string k = fJob.buf + "|" + fm::json::toText(N(fJob.off)) + "|" + fm::json::toText(N(fJob.len)) + "|" + std::to_string(w) + "|" +
                     fm::json::toText(c.get("cd").get("sl").get("by")) + fm::json::toText(c.get("cd").get("sl").get("gr")) + fm::json::toText(c.get("cd").get("sl").get("n"));
+    k += tempoKey(fJob) + "|" + fm::json::toText(N(fJob.bar));
     if (k == fKey && !fCols.empty()) return;
     fKey = k;
     fUsed = Buf();
     if (auto src = fFx.model().source(fJob.buf)) {
       Buf whole = fJob.warp.on ? *src : *src;
-      fUsed = whole.slice((size_t)std::llround(fJob.off * fJob.spb() * whole.sr), (size_t)std::llround(fJob.len * fJob.spb() * whole.sr));
+      fUsed = whole.slice((size_t)std::llround(fJob.offSec() * whole.sr), (size_t)std::llround(fJob.lenSec() * whole.sr));
     }
     fCols = columns(fUsed, 0, fUsed.frames(), w);
-    fCuts = sliceCuts(fUsed, fJob.sl, fJob.spb());
+    fCuts = sliceCuts(fUsed, fJob);
   }
   SkRect area() const { return bounds().makeInset(6, 6); }
   float yDb(double db, const SkRect& r) const { return r.top() + (float)((12 - std::clamp(db, -60.0, 12.0)) / 72.0) * r.height(); }
@@ -320,6 +322,19 @@ class ClipPicture : public View {
 
 // ======================================================================= the Audio Clip device panel
 
+std::vector<ui::MenuItem> clipFxMenu(std::function<void(const std::string& type)> add) {
+  std::vector<ui::MenuItem> items;
+  for (auto& [t, n] : fxTypes()) items.push_back({n, [add, t = t] { add(t); }});
+  items.push_back({"-"});
+  for (auto& g : dev::Catalog::get().groups(false)) {
+    ui::MenuItem sub{g.name, nullptr};
+    for (const dev::DeviceDef* d : g.items)
+      if (clipFxDevice(*d)) sub.kids.push_back({d->name, [add, t = d->type] { add(t); }});
+    if (!sub.kids.empty()) items.push_back(std::move(sub));
+  }
+  return items;
+}
+
 class ClipPanel : public Win {
  public:
   ClipPanel(ClipFx& fx, std::string id) : Win(820), fKeep(fx.shared_from_this()), fFx(fx), fId(std::move(id)) {
@@ -336,10 +351,15 @@ class ClipPanel : public Win {
     buildSlices(fTabs->addTab("Slices"));
     fFxPage = fTabs->addTab("Clip FX");
     buildFx();
-    fTabs->onSelect = [this](int i) { fPic->mode = i == 3 ? ClipPicture::Slices : ClipPicture::Wave; fPic->invalidate(); };
+    fTabs->onSelect = [this](int i) {
+      fPic->mode = i == 3 ? ClipPicture::Slices : ClipPicture::Wave;
+      width(i == 4 ? 1160 : 820);  // the devices need the room
+      relayout();
+      fPic->invalidate();
+    };
     sync();
   }
-  ~ClipPanel() override { fFx.panelClosed(this); }
+  ~ClipPanel() override { if (fGestureEnd >= 0) M().endGesture(); fFx.panelClosed(this); }
   const std::string& clipId() const { return fId; }
   Tabs* tabs() const { return fTabs; }
   ClipPicture* picture() const { return fPic; }
@@ -349,13 +369,19 @@ class ClipPanel : public Win {
   void changed() {
     if (!fFx.model().clip(fId).isObj()) { if (window()) window()->closeLayer(this); return; }
     sync();
-    std::string sig = fxSig();
-    if (sig != fFxSig) { fRebuild = true; animate(); }
+    if (fxSig() != fFxSig) { fRebuild = true; animate(); }
   }
   bool tick(double) override {
-    if (fRebuild) { fRebuild = false; buildFx(); sync(); }
+    if (fRebuild) { fRebuild = false; syncChain(); }
     return false;
   }
+  void wake(double t) override {  // a dial of a Clip FX device rests: the moves were one undo step
+    if (fGestureEnd < 0) return;
+    if (t < fGestureEnd - 1e-6) { wakeAt(fGestureEnd); return; }
+    fGestureEnd = -1;
+    M().endGesture();
+  }
+  dev::DeviceChain* fxChain() const { return fChain; }
 
  private:
   Value clip() const { return fFx.model().clip(fId); }
@@ -427,11 +453,14 @@ class ClipPanel : public Win {
       W = fm::objWith(W, fm::key("on"), B(on));
       if (!W.get("mode").isStr()) W = fm::objWith(W, fm::key("mode"), Value::str("beats"));
       if (!W.get("pts").isArr() || W.get("pts").size() < 2) {  // the whole recording at the song tempo
-        double dur = clip().get("dur").num(), bpm = M().bpm();
+        const double dur = clip().get("dur").num(), bpm = M().bpm();
+        if (std::vector<fm::Value> P = M().plainWarp(fId); !P.empty()) W = fm::objWith(W, fm::key("pts"), fm::makeArr(std::move(P)));
+        else {
         fm::ObjBuilder a, b;
         a.set(fm::key("s"), N(0)); a.set(fm::key("b"), N(0));
         b.set(fm::key("s"), N(dur)); b.set(fm::key("b"), N(dur * bpm / 60));
         W = fm::objWith(W, fm::key("pts"), fm::makeArr({a.build(), b.build()}));
+        }
       }
       M().setClip(fId, {{"warp", W}}, on ? "Warp" : "Warp off");
     });
@@ -444,7 +473,7 @@ class ClipPanel : public Win {
     p->add<Label>("Warp markers are moved on the clip in the arrangement. Warp alone is rendered by the arrangement; with clip devices on, their render warps too.", 1, Label::Mut)->lines(2);
   }
 
-  SliceSet slices() const { return parseClip(clip(), fFx.model().bpm()).sl; }
+  SliceSet slices() const { return fFx.model().job(clip()).sl; }
   void setSlices(const SliceSet& s, const char* label) { cdSet("sl", sliceValue(s), label); }
   void buildSlices(View* p) {
     p->gap(8);
@@ -493,9 +522,9 @@ class ClipPanel : public Win {
   int sliceCount() {
     auto src = M().source(txt(clip().get("buf")));
     if (!src) return 0;
-    ClipJob j = parseClip(clip(), M().bpm());
-    Buf u = src->slice((size_t)std::llround(j.off * j.spb() * src->sr), (size_t)std::llround(j.len * j.spb() * src->sr));
-    return (int)sliceCuts(u, j.sl, j.spb()).size();
+    ClipJob j = M().job(clip());
+    Buf u = src->slice((size_t)std::llround(j.offSec() * src->sr), (size_t)std::llround(j.lenSec() * src->sr));
+    return (int)sliceCuts(u, j).size();
   }
   void shuffle() {
     SliceSet s = slices();
@@ -521,54 +550,51 @@ class ClipPanel : public Win {
 
   std::string fxSig() const {
     std::string s;
-    Value fx = cd().get("fx");
-    for (size_t i = 0; i < fx.size(); ++i) s += txt(fx.at(i).get("id")) + txt(fx.at(i).get("type")) + ";";
+    for (auto& f : chain()) s += f.id + "/" + f.type + ";";
     return s;
   }
-  std::vector<FxSpec> chain() const { return parseClip(clip(), fFx.model().bpm()).fx; }
+  std::vector<FxSpec> chain() const { return fFx.model().job(clip()).fx; }
+  void setChain(const std::vector<FxSpec>& c, const char* label, bool live = false) { cdSet("fx", c.empty() ? Value() : fxValue(c), label, live); }
+  // the panels hold what the song says: new ones when the devices changed, otherwise their values in place
+  void syncChain() {
+    std::vector<dev::DeviceState> st = fxStates(chain());
+    std::string sig = fxSig();
+    if (sig != fFxSig) { fFxSig = sig; fChain->setDevices(st); return; }
+    for (auto& s : st) if (dev::DevicePanel* p = fChain->panel(s.id); p && !fOwnEdit) p->setState(s);
+  }
+  void addFxMenu() {
+    SkRect r = fChain->winRect();
+    openMenu(*window(), clipFxMenu([this](const std::string& t) { auto c = chain(); c.push_back(makeFx(t)); setChain(c, "Add Clip FX"); }), {std::min(r.right() - 160, r.left() + 40), r.top() + 40});
+  }
   void buildFx() {
-    fFxPage->clearChildren();
-    fFxDials.clear();
-    fFxOn.clear();
-    fFxSig = fxSig();
     View* p = fFxPage;
     p->gap(8);
     View* add = p->add<View>();
     add->row().gap(4).alignItems(1);
     add->add<Label>("Add", 1, Label::Lab);
-    for (auto& [type, name] : fxTypes()) {
-      std::string t = type;
-      add->add<Button>(name, [this, t] { auto c = chain(); c.push_back(makeFx(t)); cdSet("fx", fxValue(c), "Add Clip FX"); });
-    }
-    add->add<Button>("Clear", [this] { cdSet("fx", Value(), "Clear Clip FX"); });
-    ScrollView* sv = p->add<ScrollView>();
-    sv->height(150);
-    View* list = sv->content();
-    list->gap(6);
-    std::vector<FxSpec> fx = chain();
-    if (fx.empty()) list->add<Label>("No effects on this clip. The chain is rendered into the clip (no cost while playing).", 1, Label::Mut)->lines(2);
-    for (size_t i = 0; i < fx.size(); ++i) {
-      View* row = list->add<View>();
-      row->row().gap(6).alignItems(1);
-      std::string nm = fx[i].type;
-      for (auto& [t, n] : fxTypes()) if (t == fx[i].type) nm = n;
-      row->add<Label>(nm, 2, Label::Ink, 600)->width(84);
-      size_t idx = i;
-      Button* on = row->add<Button>("On", [this, idx] { auto c = chain(); if (idx < c.size()) { c[idx].on = !c[idx].on; cdSet("fx", fxValue(c), "Clip FX on/off"); } });
-      fFxOn.push_back(on);
-      for (const FxParam& q : fxParams(fx[i].type)) {
-        std::string key = q.key, unit = q.unit;
-        auto* d = dial(row, q.name, q.lo, q.hi, 0, fx[i].get(key, q.lo), [unit](double v) { return fmt(std::fabs(v) >= 100 ? "%.0f" : "%.2f", v) + (unit.empty() ? "" : " " + unit); },
-                       [this, idx, key](double v) {
-                         auto c = chain();
-                         if (idx >= c.size()) return;
-                         for (auto& pp : c[idx].p) if (pp.first == key) pp.second = v;
-                         cdSet("fx", fxValue(c), "Clip FX", true);
-                       });
-        fFxDials.push_back({idx, key, d});
-      }
-      row->add<Button>("✕", [this, idx] { auto c = chain(); if (idx < c.size()) { c.erase(c.begin() + (long)idx); cdSet("fx", c.empty() ? Value() : fxValue(c), "Remove Clip FX"); } });
-    }
+    for (auto [t, name] : {std::pair{"eq", "EQ"}, {"comp", "Compressor"}, {"reverb", "Reverb"}, {"delay", "Delay"}})
+      add->add<Button>(name, [this, t = std::string(t)] { auto c = chain(); c.push_back(makeFx(t)); setChain(c, "Add Clip FX"); });
+    add->add<Button>("Clear", [this] { setChain({}, "Clear Clip FX"); });
+    add->add<Button>("More…", [this] { addFxMenu(); })->tip = "Every other effect";
+    fHost.browse = [this](bool) { addFxMenu(); };
+    fHost.remove = [this](const std::string& id) {
+      auto c = chain();
+      c.erase(std::remove_if(c.begin(), c.end(), [&](const FxSpec& f) { return f.id == id; }), c.end());
+      setChain(c, "Remove Clip FX");
+    };
+    fHost.changed = [this](const dev::DeviceState& s, const std::string& key) {
+      auto c = chain();
+      if (!putFxState(c, s)) return;
+      const bool live = key != "on" && key != "preset" && key.rfind("c:", 0) != 0;
+      if (!live && fGestureEnd >= 0) { fGestureEnd = -1; M().endGesture(); }
+      fOwnEdit = true;  // the panel that asked already shows it
+      setChain(c, key == "on" ? "Clip FX on/off" : "Clip FX", live);
+      fOwnEdit = false;
+      if (live) { fGestureEnd = now() + 0.4; wakeAt(fGestureEnd); }
+    };
+    fChain = p->add<dev::DeviceChain>(&fHost);
+    fChain->height(228);
+    syncChain();
     // the Clip out tile: Tail, Ring out, Commit, Copy chain, Paste
     View* out = p->add<View>();
     out->row().gap(6).alignItems(1);
@@ -595,7 +621,7 @@ class ClipPanel : public Win {
   void sync() {
     Value c = clip();
     if (!c.isObj()) return;
-    ClipJob j = parseClip(c, M().bpm());
+    ClipJob j = M().job(c);
     fSt->set(j.st); fCt->set(j.ct); fFm->set(j.fm); fGain->set(j.gain);
     fFi->set(j.fi); fFo->set(j.fo);
     for (auto& [k, b] : fToggles) b->setOn(fm::scene::truthy(c.get("cd").get(k)));
@@ -611,8 +637,7 @@ class ClipPanel : public Win {
     fBars.set(std::to_string(j.sl.n));
     fAmt->set(j.sl.amt);
     if (fTail) fTail->set(j.tail);
-    for (auto& [i, k, d] : fFxDials) if (i < j.fx.size()) d->set(j.fx[i].get(k, d->lo()));
-    for (size_t i = 0; i < fFxOn.size() && i < j.fx.size(); ++i) fFxOn[i]->setOn(j.fx[i].on);
+    if (fChain && fxSig() == fFxSig) syncChain();
     if (fCommit) fCommit->setText(c.get("cdu").isObj() ? "Uncommit" : "Commit");
     syncSlot();
     // render state
@@ -634,9 +659,11 @@ class ClipPanel : public Win {
   Choice fInShape, fOutShape, fWarpMode, fBy, fGrid, fBars;
   Button *fWarpBtn = nullptr, *fSliceOn = nullptr, *fCommit = nullptr;
   Label *fWarpInfo = nullptr, *fSlotLabel = nullptr;
-  std::vector<std::tuple<size_t, std::string, RangeDial*>> fFxDials;
-  std::vector<Button*> fFxOn;
-  std::string fFxSig;
+  dev::DeviceHost fHost;
+  dev::DeviceChain* fChain = nullptr;
+  double fGestureEnd = -1;
+  bool fOwnEdit = false;
+  std::string fFxSig = "?";
   int fSlot = -1;
   bool fRebuild = false;
 };
@@ -834,11 +861,11 @@ std::string ClipFx::firstAudioSelected() const {
 
 bool ClipFx::toDrumPads(const std::string& id) {
   Value c = fM->clip(id);
-  ClipJob j = parseClip(c, fM->bpm());
+  ClipJob j = fM->job(c);
   auto src = fM->source(j.buf);
   if (!src) { fM->notify("This clip's audio is not ready yet", 2); return false; }
-  Buf u = src->slice((size_t)std::llround(j.off * j.spb() * src->sr), (size_t)std::llround(j.len * j.spb() * src->sr));
-  std::vector<size_t> cuts = sliceCuts(u, j.sl, j.spb());
+  Buf u = src->slice((size_t)std::llround(j.offSec() * src->sr), (size_t)std::llround(j.lenSec() * src->sr));
+  std::vector<size_t> cuts = sliceCuts(u, j);
   Value t = drumPadsTrack(j, cuts, u.frames(), u.sr, fM->trackColor(id));
   bool ok = fM->addTrack(t, "To drum pads");
   if (ok) fM->notify("Drum kit made with " + std::to_string(std::min<size_t>(16, cuts.size())) + " slices and a clip that plays them. Undo takes it back.", 1);

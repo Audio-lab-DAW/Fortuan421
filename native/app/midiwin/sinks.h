@@ -27,7 +27,8 @@ class NoteSink {
   virtual bool canHoldNotes(int i) const = 0;  // an instrument track
   virtual int selectedTrack() const = 0;       // -1 none
   virtual double playhead() const = 0;         // beats
-  virtual double bpm() const = 0;
+  virtual double bpm() const = 0;              // at the playhead
+  virtual const song::SigMap* sigs() const { return nullptr; }  // the song's bars (null = 4/4)
   virtual bool songRunning() const { return false; }
   // the song beat heard `age` seconds ago, NaN = the song stands; pass = the loop's pass by then
   virtual double heard(double age, int* pass) const { (void)age; if (pass) *pass = 0; return songRunning() ? playhead() : NAN; }
@@ -57,6 +58,7 @@ class SongSink : public NoteSink {
   int selectedTrack() const override { return selected ? selected() : -1; }
   double playhead() const override { return beat ? beat() : 0; }
   double bpm() const override;
+  const song::SigMap* sigs() const override;
   bool songRunning() const override { return running && running(); }
   double heard(double age, int* pass) const override { return heardAt ? heardAt(age, pass) : NoteSink::heard(age, pass); }
   std::string place(int track, double beat, const CapturedClip& c) override;

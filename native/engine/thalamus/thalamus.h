@@ -104,6 +104,10 @@ bool previewPlaying();
 // that was heard when each block's first sample came in (NAN while the song stands still). One reader; never waits.
 struct HearBlock { int frames = 0; double beat = 0; };
 double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks);   // appends; returns the input's rate
+// Clip FX: an effects chain ([{"type":..,"on":..,"p":{..}}, ..], as in a scene) rendered over a finished piece of audio, in
+// place: same length, each device's own lateness taken out, beat 0 at the first frame. Any thread, any time (no project
+// needed, no lock, the playing graph is untouched). Returns the devices it could not render, "" when all ran.
+std::string renderFx(const std::string& chainJson, std::vector<float>& L, std::vector<float>& R, double rate, double bpm);
 // task NGP8: MIDI clock and time code out, timed to the sample the device plays (np_sync.h). syncDrain hands over the messages
 // made since the last call (UI thread or a MIDI thread): ns = steady-clock time the message's sample leaves for the device.
 struct SyncEvent { int64_t ns = 0; std::vector<unsigned char> bytes; };

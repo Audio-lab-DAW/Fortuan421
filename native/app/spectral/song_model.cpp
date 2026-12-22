@@ -96,28 +96,29 @@ class SongModel : public SpectralModel {
     if (p.empty() || !readWavF32(p, out, sr)) return false;
     spb = sr * 60.0 / std::max(1.0, song()->bpm);
     // a warped clip as it plays: its edits are laid on the warped sound
-    const clipfx::ClipJob j = clipfx::parseClip(song()->value().get("tracks").at(ti).get("clips").at(ci), std::max(1.0, song()->bpm));
+    const clipfx::ClipJob j = clipfx::parseClip(song()->value().get("tracks").at(ti).get("clips").at(ci), std::max(1.0, song()->bpm), &song()->tempo);
     if (j.warp.on) {
       clipfx::Buf raw;
       raw.sr = sr;
       raw.ch = std::move(out);
-      clipfx::Buf w = clipfx::warpRender(raw, j.warp, j.spb());
+      clipfx::Buf w = clipfx::warpRender(raw, j);
       sr = w.sr;
       out = std::move(w.ch);
       spb = sr * j.spb();
     }
     return true;
   }
+  // the song beat at a time of the clip's audio
+  double inSong(const song::Clip& c, double sec) const { return c.start + song()->beatsFor(c.start, sec - song()->offSec(c)); }
   void clipRange(const std::string& id, double& b0, double& b1) const override {
     int ti, ci;
-    if (const song::Clip* c = clip(id, ti, ci); c && c->len > 0) { b0 = c->off; b1 = c->off + c->len; }
+    if (const song::Clip* c = clip(id, ti, ci); c && c->len > 0) { const double bps = song()->bpm / 60; b0 = song()->offSec(*c) * bps; b1 = b0 + song()->tempo.span(c->start, c->start + c->len) * bps; }  // beats of the audio, at the first tempo
   }
   std::string barText(const std::string& id, double beat) const override {
     int ti, ci;
     const song::Clip* c = clip(id, ti, ci);
     if (!c) return "";
-    const song::SigMap::Pos p = song()->sigs.pos(std::max(0.0, c->start + beat - c->off) + 1e-6);
-    return std::to_string(p.bar + 1) + "." + std::to_string((int)(p.in * (p.sig ? p.sig->d / 4.0 : 1)) + 1);
+    return song()->sigs.barBeat(inSong(*c, beat * 60 / song()->bpm));
   }
   SkColor color(const std::string& id) const override {
     int ti, ci;
@@ -163,7 +164,7 @@ class SongModel : public SpectralModel {
     const song::Clip* c = clip(id, ti, ci);
     song::Song* s = song();
     if (!c || !s || buf.empty() || buf[0].empty()) return;
-    const double beat = std::max(0.0, c->start + (start / sr - c->off) * s->bpm / 60.0);
+    const double beat = std::max(0.0, inSong(*c, start / sr));
     const std::string name = clipName(id) + " (extract)";
     std::string err;
     std::string b = s->addAudio(buf[0], buf.size() > 1 ? buf[1] : std::vector<float>(), sr, err);
@@ -186,10 +187,14 @@ class SongModel : public SpectralModel {
   std::string fDir;
 };
 
+std::weak_ptr<SongModel> gModel;
 }  // namespace
+
+SpectralModel* installedModel() { return gModel.lock().get(); }
 
 void install(frame::Registry& r, ui::Window& w, ui::ArrangeScreen* arr) {
   auto m = std::make_shared<SongModel>(arr, w);
+  gModel = m;
   registerCommands(r, w, [m]() -> SpectralModel* { return m.get(); });
   auto before = arr->onSongChanged;
   arr->onSongChanged = [before, m] { if (before) before(); editorSongChanged(m.get()); };

@@ -605,6 +605,10 @@ View* CableLane::openCable(const Cable& c, SkPoint win) {
   Window* W = window();
   if (!S || !W) return nullptr;
   const song::Track A = S->tracks[c.from], B = S->tracks[c.to];
+  if (c.kind == Cable::Side && c.mod < 0 && c.fx >= 0 && c.fx < (int)B.fx.size() && B.fx[c.fx].type == "duck" && fP->openDuck) {
+    fP->openDuck(B.id, B.fx[c.fx].id);  // a Ducker has a window of its own for this, with its source and a way to remove it
+    return nullptr;
+  }
   if (win.x() < 0) win = {winRect().left() + dot(c.from).x(), winRect().top() + kDotY};
   auto box = std::make_unique<Box>(Box::Panel, 8, true);
   View* P = box.get();

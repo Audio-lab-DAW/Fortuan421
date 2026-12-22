@@ -24,6 +24,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "../../dsp/al_biquad.h"
 #include "../../dsp/al_dsp.h"
 #include "device.h"
 
@@ -70,11 +71,7 @@ inline double rd(const float* x, int64_t M, double p) {
 // the 4th order low-pass and decimation of the pitch copy
 struct Dec {
     int q = 1; double sd = 0, a[5], b[5], s[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-    static void lpc(double sr, double fc, double Q, double* o) {
-        const double w = kTau * fc / sr, c = std::cos(w), sn = std::sin(w), al = sn / (2 * Q), a0 = 1 + al;
-        o[0] = (1 - c) / 2 / a0; o[1] = (1 - c) / a0; o[2] = (1 - c) / 2 / a0; o[3] = -2 * c / a0; o[4] = (1 - al) / a0;
-    }
-    void init(double sr) { q = std::max(1, (int)std::lround(sr / 12000)); sd = sr / q; const double fc = std::min(4000.0, .4 * sr / q); lpc(sr, fc, .5412, a); lpc(sr, fc, 1.3066, b); }
+    void init(double sr) { q = std::max(1, (int)std::lround(sr / 12000)); sd = sr / q; const double fc = std::min(4000.0, .4 * sr / q); dsp::Biquad::lowpass(fc, .5412, sr).coefs(a); dsp::Biquad::lowpass(fc, 1.3066, sr).coefs(b); }
     double step(double x) {
         const double y = a[0] * x + a[1] * s[0] + a[2] * s[1] - a[3] * s[2] - a[4] * s[3]; s[1] = s[0]; s[0] = x; s[3] = s[2]; s[2] = y;
         const double z = b[0] * y + b[1] * s[4] + b[2] * s[5] - b[3] * s[6] - b[4] * s[7]; s[5] = s[4]; s[4] = y; s[7] = s[6]; s[6] = z;

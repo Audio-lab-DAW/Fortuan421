@@ -44,13 +44,6 @@ bool audioTrack(const song::Song& s, int ti) {
   const song::Track& t = s.tracks[(size_t)ti];
   return !t.bus && !t.group && !holdsNotes(s, ti);
 }
-std::string channels(const std::string& in) {
-  if (in == "1+2") return "[0,1]";
-  const size_t plus = in.find('+');
-  const int a = std::max(1, std::atoi(in.c_str()));
-  const int b = plus == std::string::npos ? a : std::max(1, std::atoi(in.c_str() + plus + 1));
-  return "[" + std::to_string(a - 1) + "," + std::to_string(b - 1) + "]";
-}
 std::string plain(const std::string& id) {  // a track id inside a JSON string
   std::string o;
   for (char c : id) if (c != '"' && c != '\\') o += c;
@@ -58,6 +51,14 @@ std::string plain(const std::string& id) {  // a track id inside a JSON string
 }
 std::string count(int n, const char* what) { return std::to_string(n) + " " + what + (n == 1 ? "" : "s"); }
 }  // namespace
+
+std::string inputChannels(const std::string& in) {
+  if (in == "1+2") return "[0,1]";
+  const size_t plus = in.find('+');
+  const int a = std::max(1, std::atoi(in.c_str()));
+  const int b = plus == std::string::npos ? a : std::max(1, std::atoi(in.c_str() + plus + 1));
+  return "[" + std::to_string(a - 1) + "," + std::to_string(b - 1) + "]";
+}
 
 // ------------------------------------------------------------------------------------------------ the tracks' inputs
 
@@ -106,7 +107,7 @@ void FileServices::syncMonitor(bool force) {
       const bool armed = fArr->armed(id), voice = fVoice && fVoice->listens(id);  // an instrument that plays what it hears
       const std::string m = voice ? "in" : audioTrack(*s, i) ? monitoring(i) : "";
       if (m.empty()) continue;
-      list += std::string(list.empty() ? "" : ",") + "{\"id\":\"" + plain(id) + "\",\"ch\":" + channels(trackInput(i)) + ",\"mode\":\"" +
+      list += std::string(list.empty() ? "" : ",") + "{\"id\":\"" + plain(id) + "\",\"ch\":" + inputChannels(trackInput(i)) + ",\"mode\":\"" +
               m + "\",\"armed\":" + (armed ? "true" : "false") + "}";
     }
   if (!force && list == fMonSent) return;
@@ -233,6 +234,8 @@ void FileServices::installRecord() {
   fArr->onMonitor = [this](int t) { const int m = monitorButton(t); if (m >= 0) pickMonitor(t, m == 0 ? "auto" : m == 1 ? "in" : ""); };
   fArr->onMonitorMenu = [this](int t, SkPoint at) { monitorMenu(t, at); };
   fArr->onArmMenu = [this](int t, SkPoint at) { armMenu(t, at); };
+  fArr->soundStart = [this](const std::string& t, std::function<void(bool)> f) { slotSoundStart(t, std::move(f)); };
+  fArr->soundStop = [this](std::function<void(ui::SlotSound&&)> f) { slotSoundStop(std::move(f)); };
   fArr->recordOver = [this](SkCanvas* c, const SkRect& r) { drawTake(c, r); };
   fArr->takeMenuExtra = [this](std::vector<MenuItem>& out) {
     MenuItem m;
@@ -309,6 +312,8 @@ void FileServices::uninstallRecord() {
   fArr->onArmed = nullptr;
   fArr->onArmMenu = nullptr;
   fArr->recordOver = nullptr;
+  fArr->soundStart = nullptr;
+  fArr->soundStop = nullptr;
   fArr->takeMenuExtra = nullptr;
   fArr->onSongChanged = nullptr;
   fVoice.reset();
@@ -396,6 +401,7 @@ void FileServices::toggleRecord() {
     return;
   }
   if (fRec != RecOff) return;
+  if (fSlotSound) { fArr->hSlotRec().end(); return; }  // Record ends the take in the slot
 
   // where it goes: the armed tracks, else the selected one, else a new audio track (made when the take comes in)
   fRecAudio.clear();
@@ -411,7 +417,7 @@ void FileServices::toggleRecord() {
     }
     if (!audioTrack(s, ti)) return;
     fRecAudio.push_back(id);
-    tracks += std::string(tracks.empty() ? "" : ",") + "{\"id\":\"" + plain(id) + "\",\"ch\":" + channels(recInput.empty() ? trackInput(ti) : "1+2") + "}";
+    tracks += std::string(tracks.empty() ? "" : ",") + "{\"id\":\"" + plain(id) + "\",\"ch\":" + inputChannels(recInput.empty() ? trackInput(ti) : "1+2") + "}";
   };
   const bool special = !recInput.empty() || recNewTrack;  // the computer's sound: the selected audio track or a new one
   if (!special)
@@ -578,7 +584,7 @@ void FileServices::recTick() {
   }
   if (fFixLen > 0) {  // the fixed length is over (and the input's delay): the song plays on
     const double over = fixedAt(b, pass) - fFixLen;
-    if (over >= 0 && (fRecAudio.empty() || over * 60 / std::max(1.0, s->bpm) > 0.35)) {
+    if (over >= 0 && (fRecAudio.empty() || s->tempo.span(b - over, b) > 0.35)) {
       fWasPlaying = fFixDone = true;
       toggleRecord();
       return;

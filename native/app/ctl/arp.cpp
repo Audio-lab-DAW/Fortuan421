@@ -74,7 +74,7 @@ void Arp::allOff() {
 
 double Arp::beatAt(double now) const {
   if (fM.playing()) return fM.beat();
-  return fB0 + (now - fT0) * std::max(20.0, fM.bpm()) / 60.0;
+  return fB0 + (now - fT0) * std::max(20.0, fM.tempoNow()) / 60.0;
 }
 double Arp::stepStart(long n) const { return (n + ((n & 1) ? set.swing : 0.f)) * rateBeats(set.rate); }
 
@@ -94,7 +94,7 @@ std::vector<int> Arp::order() const {
 
 void Arp::step(double now) {
   if (!on) return;
-  const double bpm = std::max(20.0, fM.bpm()), b = beatAt(now), r = rateBeats(set.rate);
+  const double bpm = std::max(20.0, fM.tempoNow()), b = beatAt(now), r = rateBeats(set.rate);
   if (fHeld.empty()) {
     allOff();
     return;

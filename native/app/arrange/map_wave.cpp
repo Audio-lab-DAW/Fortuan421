@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "../../dsp/al_fft.h"
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "core/ui/materials.h"
@@ -38,7 +39,7 @@ void MapWave::Tape::put(int64_t c, const Cell& v) {
 }
 
 double MapWave::beatsPerPt(double z) const {
-  const double perSec = fLive || !fS->song() ? 1 : std::max(1.0, fS->song()->bpm) / 60;
+  const double perSec = fLive || !fS->song() ? 1 : std::max(1.0, fS->song()->tempo.bpmAt(head())) / 60;
   return perSec / (90 * z);
 }
 double MapWave::head() const { return fLive ? std::max(0.0, fLiveT.pos) / kSec : fS->beatNow(); }
@@ -105,7 +106,7 @@ void MapWave::record(const std::vector<int16_t>& lr, double rate, bool playing, 
     if (!fLive) { fLiveT = {}; fLiveT.pos = 0; setLive(true); }
   }
   Tape& t = tape();
-  const double per = (playing ? fS->song()->bpm / 60 * kBeat : (double)kSec) / rate;
+  const double per = (playing ? fS->song()->tempo.bpmAt(fS->beatNow()) / 60 * kBeat : (double)kSec) / rate;
   if (playing) {  // go on where the last samples ended; a jump (loop, a click in the ruler) starts at the new place
     const double from = fS->beatNow() * kBeat - n * per;
     if (t.pos < 0 || std::fabs(from - t.pos) > 0.25 * kBeat) { t.pos = std::max(0.0, from); t.cur = INT64_MIN; }
@@ -307,7 +308,26 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
     const double w = b.width(), b0 = std::max(0.0, (left)*bpp), b1 = (left + W) * bpp, nb = b1 - b0;
     const int per = nb < w / 5 ? 1 : nb < w / 1.2 ? 4 : nb < w / 0.3 ? 16 : 0;
     float last = -1e9f;
-    if (per)
+    if (const song::Song* S = fS->song(); per && S && !S->sigs.flat()) {  // the song's own bars and beats
+      const song::SigMap& G = S->sigs;
+      for (int k = G.pos(b0).bar / std::max(1, per / 4) * std::max(1, per / 4);; k += std::max(1, per / 4)) {
+        const double a = G.barStart(k);
+        if (a > b1) break;
+        const float lx = float((std::llround(a / bpp) - left) * px);
+        if (barLines) {
+          c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(withAlpha(x.th.accent, 0.45f)));
+          if (lx - last > 26) {
+            const std::string t = std::to_string(k + 1);
+            c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));
+            last = lx;
+          }
+        }
+        if (per > 1 || !beatLines) continue;
+        const song::SigPt& g = G.at(a);
+        for (int i = barLines ? 1 : 0; i < g.n; ++i)
+          c->drawRect(SkRect::MakeXYWH(float((std::llround((a + i * 4.0 / g.d) / bpp) - left) * px), 0, 1, b.height()), fillP(SkColorSetARGB(26, 255, 255, 255)));
+      }
+    } else if (per)
       for (int64_t q = (int64_t)std::ceil(b0 / per) * per; q <= b1; q += per) {
         const float lx = float((std::llround(q / bpp) - left) * px);
         const bool bar = q % 4 == 0;
@@ -452,7 +472,9 @@ void MapSpectrum::feed(const std::string& id, const std::vector<int16_t>& s, int
 void MapSpectrum::analyse(Trace& t, bool master, double dt) {
   const int gw = std::max(8, (int)bounds().width());
   if ((int)t.avg.size() != gw) { t.avg.assign(gw, kFloor); t.held.assign(gw, kFloor); }
-  static thread_local std::vector<float> re(kN), im(kN), db(kN / 2), win;
+  static thread_local std::vector<float> re(kN), db(kN / 2), win;
+  static thread_local al::dsp::RealFft<float> fft(kN);
+  static thread_local std::vector<std::complex<float>> X(fft.bins());
   const bool on = t.fresh;
   if (on) {
     t.fresh = false;
@@ -461,10 +483,10 @@ void MapSpectrum::analyse(Trace& t, bool master, double dt) {
       win.resize(kN);
       for (int i = 0; i < kN; ++i) { const double a = 6.283185307179586 * i / kN; win[i] = float(0.42 - 0.5 * std::cos(a) + 0.08 * std::cos(2 * a)); }
     }
-    for (int i = 0; i < kN; ++i) { re[i] = t.ring[(t.w + i) % kN] * win[i]; im[i] = 0; }
-    spectrumFft(re, im);
+    for (int i = 0; i < kN; ++i) re[i] = t.ring[(t.w + i) % kN] * win[i];
+    fft.forward(re.data(), X.data());
     const float g = 2.f / (0.42f * kN);  // a full-scale sine reads 0 dBFS
-    for (int i = 0; i < kN / 2; ++i) db[i] = 10 * std::log10((re[i] * re[i] + im[i] * im[i]) * g * g + 1e-24f);
+    for (int i = 0; i < kN / 2; ++i) db[i] = 10 * std::log10(al::dsp::power(X[i]) * g * g + 1e-24f);
   }
   const double bh = fRate / kN, K = std::log(kHi / kLo);
   const float a = dt > 0 ? (float)std::exp(-dt / 0.08) : 0;

@@ -181,17 +181,17 @@ const std::vector<RepDev>& repairDevs() {
 }
 
 // Clip FX chains made of the effects the clip renderer has
-struct FxPre { const char* name; std::vector<std::pair<const char*, std::vector<std::pair<const char*, double>>>> fx; double tail; };
+struct FxPre { const char* name; std::vector<std::pair<const char*, std::vector<std::pair<const char*, Value>>>> fx; double tail; };
 const std::vector<FxPre>& fxPresets() {
   static const std::vector<FxPre> P = {
       {"Clean", {}, 0},
-      {"Throw delay", {{"delay", {{"time", .75}, {"fb", .45}, {"mix", .35}}}}, 4},
-      {"Reverb wash", {{"reverb", {{"size", .85}, {"mix", .45}}}}, 8},
-      {"Warm drive", {{"drive", {{"drive", 28}, {"mix", 80}}}}, 0},
-      {"Telephone", {{"filter", {{"freq", 2600}, {"q", 2}}}, {"drive", {{"drive", 40}, {"mix", 60}}}}, 0},
-      {"Vocal polish", {{"comp", {{"thr", -24}, {"ratio", 3}, {"att", 8}, {"rel", 150}, {"mk", 4}}}, {"reverb", {{"size", .45}, {"mix", .15}}}}, 2},
-      {"Tape echo", {{"tdelay", {{"fb", 55}, {"mix", 30}}}}, 6},
-      {"Dream blur", {{"blur", {{"mix", 55}}}}, 4}};
+      {"Throw delay", {{"delay", {{"sync", T("1/8 dotted")}, {"feedback", N(45)}, {"mix", N(35)}}}}, 4},
+      {"Reverb wash", {{"reverb", {{"decay", N(4.5)}, {"mix", N(45)}, {"predelay", N(20)}}}}, 8},
+      {"Warm drive", {{"drive", {{"drive", N(28)}, {"mix", N(80)}}}}, 0},
+      {"Telephone", {{"filter", {{"freq", N(2600)}, {"q", N(2)}}}, {"drive", {{"drive", N(40)}, {"mix", N(60)}}}}, 0},
+      {"Vocal polish", {{"comp", {{"threshold", N(-24)}, {"ratio", N(3)}, {"attack", N(8)}, {"release", N(150)}, {"makeup", N(4)}}}, {"reverb", {{"decay", N(1.6)}, {"mix", N(15)}}}}, 2},
+      {"Tape echo", {{"tdelay", {{"feedback", N(55)}, {"mix", N(30)}}}}, 6},
+      {"Dream blur", {{"blur", {{"mix", N(55)}}}}, 4}};
   return P;
 }
 
@@ -615,7 +615,7 @@ class Builder {
     if (!d->hooks().work || !d->sound() || !d->sound()->used) { d->M().notify("Still reading the clip, try again in a moment.", 1); return; }
     auto b = d->sound()->used;
     const std::string id = d->clipId();
-    const double t0 = d->job().off * d->job().spb();
+    const double t0 = d->job().offSec();
     d->M().notify("Finding the notes\u2026", 0);
     d->hooks().work([d, b, id, t0, alive = d->fAlive]() -> std::function<void()> {
       std::vector<float> m(b->frames(), 0.f);
@@ -878,7 +878,11 @@ class Builder {
   }
 
   // ------------------------------------------------------------------------------------------- Clip FX
-  static std::string fxName(const std::string& type) { for (auto& [t, n] : fxTypes()) if (t == type) return n; return type; }
+  static std::string fxName(const std::string& type) {
+    for (auto& [t, n] : fxTypes()) if (t == type) return n;
+    const dev::DeviceDef* D = dev::Catalog::get().fx(type);
+    return D ? D->name : type;
+  }
   static void setFx(ClipDock* d, const std::vector<FxSpec>& fx, const char* label, bool live = false) { d->cd({{"fx", fx.empty() ? Value() : fxValue(fx)}}, label, live); }
   // the clip without the beats Ring out added
   static KeyEdits unring(ClipDock* d, Value cd) {
@@ -893,9 +897,7 @@ class Builder {
     d->set(unring(d, cd), label);
   }
   static std::vector<ui::MenuItem> addMenu(ClipDock* d) {
-    std::vector<ui::MenuItem> M;
-    for (auto& [t, n] : fxTypes()) M.push_back({n, [d, t = t] { auto c = d->job().fx; c.push_back(makeFx(t)); setFx(d, c, "Add Clip FX"); }});
-    return M;
+    return clipFxMenu([d](const std::string& t) { auto c = d->job().fx; c.push_back(makeFx(t)); setFx(d, c, "Add Clip FX"); });
   }
   void addButton(View* p) {
     ClipDock* d = &D;
@@ -931,7 +933,7 @@ class Builder {
     auto types = [](const std::vector<FxSpec>& f) { std::string t; for (auto& x : f) t += x.type + ","; return t; };
     auto preset = [](const FxPre& p) {
       std::vector<FxSpec> f;
-      for (auto& [t, q] : p.fx) { FxSpec x = makeFx(t); for (auto& [k, v] : q) for (auto& o : x.p) if (o.first == k) o.second = v; f.push_back(x); }
+      for (auto& [t, q] : p.fx) { FxSpec x = makeFx(t); for (auto& [k, v] : q) x.p = with(x.p, k, v); f.push_back(x); }
       return f;
     };
     auto own = [](const frame::Json& o) {
@@ -973,31 +975,17 @@ class Builder {
     button(r, "Clear", "Take every effect off this clip", [d] { d->set(unring(d, with(d->val().get("cd"), "fx", Value())), "Clear Clip FX"); })->setEnabled(!J.fx.empty());
     note(s, "Effects here belong to this clip only. They are rendered once into the clip, so they cost nothing while the song plays. Tail, Commit and Copy chain are on the Clip out tile.");
   }
+  // the device itself, as on a track
   void effect(size_t i) {
     ClipDock* d = &D;
-    const FxSpec f = J.fx[i];
-    Card* c = D.fRow->add<Card>(fxName(f.type));
-    View* h = c->add<View>();
-    h->row().alignItems(1).gap(6).height(20);
-    auto* pw = h->add<dev::IconButton>(dev::IconButton::Power, [d, i] { auto x = d->job().fx; if (i < x.size()) { x[i].on = !x[i].on; setFx(d, x, "Clip FX on / off"); } }, "On / off");
-    sync([d, pw, c, i] { if (i >= d->job().fx.size()) return; pw->on = d->job().fx[i].on; pw->lit = 0xff63ccff; c->dim = !pw->on; pw->invalidate(); c->invalidate(); });
-    h->add<Label>("CLIP", 1, Label::Mut);
-    h->add<Label>(fxName(f.type), 2, Label::Ink, 600)->grow(1);
-    h->add<dev::IconButton>(dev::IconButton::Close, [d, i] { auto x = d->job().fx; if (i < x.size()) { x.erase(x.begin() + (long)i); setFx(d, x, "Remove Clip FX"); } }, "Remove from the clip");
-    View* r = c->add<View>();
-    const auto& P = fxParams(f.type);
-    r->row().gap(12).wrap().width(P.size() > 6 ? 74.f * (float)((P.size() + 1) / 2) : P.size() > 3 ? 220.f : 70.f * (float)P.size());
-    FxSpec def = makeFx(f.type);
-    for (const FxParam& q : P) {
-      const std::string key = q.key;
-      const double lo = q.lo;
-      dial(r, q.name, q.lo, q.hi, 0, def.get(key, q.lo), unit(q.hi >= 100 ? "%.0f" : "%.2f", q.unit), [d, i, key, lo] { return i < d->job().fx.size() ? d->job().fx[i].get(key, lo) : lo; }, [d, i, key](double v) {
-        auto x = d->job().fx;
-        if (i >= x.size()) return;
-        bool had = false;
-        for (auto& p : x[i].p) if (p.first == key) { p.second = v; had = true; }
-        if (!had) x[i].p.push_back({key, v});
-        setFx(d, x, "Clip FX", true);
+    const std::string id = J.fx[i].id;
+    for (const dev::DeviceState& s : fxStates({J.fx[i]})) {
+      const dev::DeviceDef* def = dev::Catalog::get().fx(s.type);
+      if (!def) continue;
+      dev::DevicePanel* p = D.fRow->add<dev::DevicePanel>(*def, s, &D.fFxHost);
+      D.fSyncs.push_back([d, p, id] {
+        if (d->fFxOwn == id) return;  // the panel that asked shows it already
+        for (auto& f : d->job().fx) if (f.id == id) for (auto& s : fxStates({f})) p->setState(s);
       });
     }
   }
@@ -1081,7 +1069,8 @@ class Builder {
     const Buf& b = *d->sound()->used;
     const ClipJob& j = d->job();
     const size_t step = std::max<size_t>(1, (size_t)(b.sr * .005));
-    const double perBeat = j.spb() * b.sr / (double)step;
+    const double perBeat = j.spbHere() * b.sr / (double)step;
+    auto beat = [&](double i) { return j.beatsAt(i * (double)step / b.sr); };
     std::vector<double> amp;
     double top = 0;
     for (size_t i = 0; i < b.frames(); i += step) {
@@ -1115,8 +1104,8 @@ class Builder {
     std::vector<GainPt> g;
     for (const Ph& p : P) {
       const double v = std::round(std::clamp((to - p.db) * amt, -24.0, 12.0) * 10) / 10;
-      g.push_back({std::max(j.off, j.off + p.a / perBeat - r), v, 0});
-      g.push_back({std::min(j.off + j.len, j.off + (p.b + 1) / perBeat), v, 0});
+      g.push_back({std::max(j.off, j.off + beat((double)p.a) - r), v, 0});
+      g.push_back({std::min(j.off + j.len, j.off + beat((double)p.b + 1)), v, 0});
     }
     setLine(d, g, "Even out phrases");
     return (int)P.size();
@@ -1308,8 +1297,30 @@ ClipDock::ClipDock(std::shared_ptr<ClipFx> fx, ClipDockHooks h) : fFx(std::move(
   fRow = add<View>();
   fRow->row().alignItems(0).padding(6, 0).shrink(0).alignSelf(0);
   fFx->onChanged = [this] { changed(); };
+  fFxHost.remove = [this](const std::string& id) {
+    auto c = fJob.fx;
+    c.erase(std::remove_if(c.begin(), c.end(), [&](const FxSpec& f) { return f.id == id; }), c.end());
+    cd({{"fx", c.empty() ? Value() : fxValue(c)}}, "Remove Clip FX");
+  };
+  fFxHost.changed = [this](const dev::DeviceState& s, const std::string& key) {
+    auto c = fJob.fx;
+    if (!putFxState(c, s)) return;
+    const bool live = key != "on" && key != "preset" && key.rfind("c:", 0) != 0;
+    if (!live) endFx();
+    fFxOwn = s.id;
+    cd({{"fx", fxValue(c)}}, key == "on" ? "Clip FX on / off" : "Clip FX", live);
+    fFxOwn.clear();
+    if (live) { fFxEnd = now() + 0.4; wakeAt(fFxEnd); }
+  };
+}
+void ClipDock::endFx() { if (fFxEnd >= 0) { fFxEnd = -1; end(); } }
+void ClipDock::wake(double t) {  // a dial of a Clip FX device rests: its moves were one undo step
+  if (fFxEnd < 0) return;
+  if (t < fFxEnd - 1e-6) wakeAt(fFxEnd);
+  else endFx();
 }
 ClipDock::~ClipDock() {
+  endFx();
   *fAlive = false;
   pitchWindow(false);
   fFx->onChanged = nullptr;
@@ -1363,7 +1374,7 @@ const WaveCols* ClipDock::wave() const { return fAfter ? &fAfterCols : fSound ? 
 std::vector<size_t> ClipDock::cuts() const {
   if (!fSound || !fSound->used) return {0};
   if (fJob.sl.by == "hits") return fSound->hitCuts;
-  return sliceCuts(*fSound->used, fJob.sl, fJob.spb());
+  return sliceCuts(*fSound->used, fJob);
 }
 
 std::string ClipDock::shape() const {
@@ -1378,6 +1389,7 @@ std::string ClipDock::shape() const {
 
 void ClipDock::show(const std::string& id) {
   if (id == fId) { changed(); return; }
+  endFx();
   if (id.empty()) pitchWindow(false);
   fId = id;
   slot = 0;
@@ -1392,7 +1404,7 @@ void ClipDock::changed() {
   if (fId.empty()) return;
   const Value v = M().clip(fId);
   if (!v.isObj()) return;  // gone: the app takes the row away
-  fJob = parseClip(v, M().bpm());
+  fJob = M().job(v);
   const std::string c = M().trackColor(fId);
   if (c.size() == 7 && c[0] == '#') fCol = 0xff000000 | (SkColor)std::strtoul(c.c_str() + 1, nullptr, 16);
   if (shape() != fShape) { fRebuild = true; animate(); }
@@ -1473,10 +1485,11 @@ void ClipDock::listen() {
   const std::string id = fId, path = M().sourcePath(j.buf);
   char at[160];
   std::snprintf(at, sizeof at, "|%.5f|%.5f|%.4f", j.off, j.len, j.bpm);
-  std::string sk = path + at;
+  const std::string tk = tempoKey(j);
+  std::string sk = path + at + tk;
   if (j.warp.on) sk += fm::json::toText(j.clip.get("warp"));
   const RenderCache::State* st = fFx->cache().state(id);
-  const std::string ak = st && !st->key.empty() ? st->file : "", akey = ak.empty() ? "" : ak + at;
+  const std::string ak = st && !st->key.empty() ? st->file : "", akey = ak.empty() ? "" : ak + at + tk;
   if (akey.empty() && !fAfterKey.empty()) { fAfterKey.clear(); fAfter.reset(); }
   const Value sp = j.clip.get("cd").get("sp"), rp = sp.get("rp");
   bool rep = sp.get("edits").size() > 0;
@@ -1504,11 +1517,11 @@ void ClipDock::listen() {
         const Buf* whole = rec.get();
         Buf w;
         if (j.warp.on) {
-          w = warpRender(*rec, j.warp, j.spb());
+          w = warpRender(*rec, j);
           whole = &w;
           S->hits = al::aj::onsets(rec->ch[0].data(), rec->ch.back().data(), rec->frames(), rec->sr);
         }
-        *u = whole->slice((size_t)std::llround(j.off * j.spb() * whole->sr), (size_t)std::llround(j.len * j.spb() * whole->sr));
+        *u = whole->slice((size_t)std::llround(j.offSec() * whole->sr), (size_t)std::llround(j.lenSec() * whole->sr));
         S->cols = waveCols(*u, u->frames());
         SliceSet h;
         S->hitCuts = sliceCuts(*u, h, j.spb());
@@ -1518,7 +1531,7 @@ void ClipDock::listen() {
     }
     std::shared_ptr<const Buf> A;
     WaveCols ac;
-    if (doA && (A = loadSource(ak))) ac = waveCols(*A, (size_t)std::llround(j.len * j.spb() * A->sr));
+    if (doA && (A = loadSource(ak))) ac = waveCols(*A, (size_t)std::llround(j.lenSec() * A->sr));
     std::shared_ptr<ClipMeasure> Q;
     if (doM && S->used) Q = measureClip(*S->used);
     std::vector<std::pair<int64_t, int64_t>> C;
@@ -1527,7 +1540,7 @@ void ClipDock::listen() {
     if (doP && S->used && S->used->frames() >= 4096) {
       std::vector<float> m(S->used->frames(), 0.f);
       for (auto& c : S->used->ch) for (size_t i = 0; i < m.size(); ++i) m[i] += c[i] / (float)S->used->ch.size();
-      P = std::make_shared<al::aj::CpeCurve>(al::aj::cpeCurve(al::aj::a2m(m.data(), m.size(), S->used->sr), std::round(j.off * j.spb() * S->used->sr), 1, S->used->sr));
+      P = std::make_shared<al::aj::CpeCurve>(al::aj::cpeCurve(al::aj::a2m(m.data(), m.size(), S->used->sr), std::round(j.offSec() * S->used->sr), 1, S->used->sr));
       if (P->F <= 0) P.reset();
     }
     return [=, this] {

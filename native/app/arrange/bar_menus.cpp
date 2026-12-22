@@ -379,7 +379,7 @@ void ArrangeScreen::flashStep(double beat, double bpm, bool playing) {
   float f = 0;
   if (playing && fFlash == 1) {
     const double part = beat - std::floor(beat);
-    f = (float)std::exp(-part * 60 / bpm / 0.045 * 0.5) * (((long long)std::floor(beat) & 3) == 0 ? 1.f : 0.7f);
+    f = (float)std::exp(-part * 60 / bpm / 0.045 * 0.5) * (!fSong || fSong->sigs.pos(std::max(0.0, beat)).in < 1 ? 1.f : 0.7f);
   } else if (playing && fFlash == 2) {
     if (const long long now = (long long)std::floor(beat); now != fKickLook) {  // which track is the kick: looked up once a beat
       fKickLook = now;

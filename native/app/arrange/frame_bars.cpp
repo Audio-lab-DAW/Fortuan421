@@ -482,13 +482,14 @@ bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down) {
     fY0 = p.y();
     const bool range = S->loopB > S->loopA;
-    fB0 = fEnd ? (range ? S->loopB : std::ceil(S->endBeat / 4) * 4) : (range ? S->loopA : 0);
+    fB0 = fEnd ? (range ? S->loopB : S->sigs.barEnd(S->endBeat)) : (range ? S->loopA : 0);
     return true;
   }
   if (e.kind == PointerEvent::Move && window() && window()->captured() == this) {
     const double bars = std::round((fY0 - p.y()) / 6);
-    double a = S->loopB > S->loopA ? S->loopA : 0, z = S->loopB > S->loopA ? S->loopB : std::ceil(S->endBeat / 4) * 4;
-    if (fEnd) z = std::max(a + 4, fB0 + bars * 4); else a = std::clamp(fB0 + bars * 4, 0.0, z - 4);
+    double a = S->loopB > S->loopA ? S->loopA : 0, z = S->loopB > S->loopA ? S->loopB : S->sigs.barEnd(S->endBeat);
+    const double L = S->sigs.at(fB0).barLen();  // a bar a step, at least one bar long
+    if (fEnd) z = std::max(a + S->sigs.at(a).barLen(), fB0 + bars * L); else a = std::clamp(fB0 + bars * L, 0.0, std::max(0.0, z - L));
     if (a != S->loopA || z != S->loopB) {
       S->setLoop(S->loopOn, a, z, true);
       fS->hRestoreLoop();
@@ -811,7 +812,8 @@ void ArrangeScreen::buildTopBar() {
     openMenu(*window(), menuOf({{"New project…", [this] { if (runCmd) runCmd("project.new"); }}, {"Open…", [this] { if (onOpenFile) onOpenFile(); }},
                                    {"Bring back an unsaved song…", [this] { if (runCmd) runCmd("project.openAutosave"); }},
                                    {"New song", [this] { if (runCmd) runCmd("project.newDefault"); }},
-                                   {"Save as template…", [this] { if (runCmd) runCmd("project.saveTemplate"); }}}),
+                                   {"Save as template…", [this] { if (runCmd) runCmd("project.saveTemplate"); }},
+                                   {"Start me a loop", [this] { if (runCmd) runCmd("project.startLoop"); }}}),
              {r.left(), r.bottom() + 2});
   };
   auto group = [&](float w) {
@@ -1170,6 +1172,17 @@ void ArrangeScreen::buildBottom() {
     openMenu(*window(), std::move(m), at);
   };
   fClock->onBar = [this] { askBar(); };
+  // one solo lamp for the whole song: lit while any track is soloed, a click clears every solo (in the free room
+  // after the clock, so no other button moves)
+  auto* so = group(26)->add<WebButton>("S", nullptr, [this] { clearSolos(); });
+  fSoloBtn = so;
+  so->first = true;
+  so->grow();
+  so->ink = 0xff8a8e99;
+  so->onInk = 0xffffffff;
+  so->litTop = 0xff3b78e0;
+  so->onFn = [this] { return fSong && fSong->anySolo(); };
+  so->tip = "Solo lamp: lit while a track is soloed. Click to clear every solo";
   bar->spacer = bar->add<View>();
   bar->spacer->grow();
   // the Arrangement / Clips / Live switch and the loop dock (native, Ilja kept them)
@@ -1286,6 +1299,7 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.mixer", "Mixer button", mx, 68, false, mx, true);
   barControl("transport.performance", "performance meter", fCpu, 74, true, fCpu);
   barControl("transport.clock", "position and clock", fClock, 236);
+  barControl("transport.soloLamp", "Solo lamp", so, 26, false, so, true);
   barControl("view.arrange", "Arrange button", fModeBtn[0], 60, false, fModeBtn[0], true);
   barControl("view.clips", "Clips button", fModeBtn[1], 42, false, fModeBtn[1], true);
   barControl("view.live", "Live button", fModeBtn[2], 36, false, fModeBtn[2], true);

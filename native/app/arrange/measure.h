@@ -11,6 +11,7 @@ struct MeasureLook {
   bool caliper = true;  // look.caliper: the line over a clip while its edge is dragged
   bool grid = true;     // look.gridCross: crosses while ` is held, and the ruler's scale
   bool waves = false;   // look.waveScale: time and 6 dB on the selected or hovered audio clip
+  bool tone = true;     // look.waveTone: a clip's wave is deeper where it is low, lighter where it is high
 };
 extern MeasureLook measureLook;
 

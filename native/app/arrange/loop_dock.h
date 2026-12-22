@@ -1,6 +1,6 @@
 // Fortuan Native: the space outside the song in the arrangement, as in the old app (its tasks ODK and DKF).
 //
-//   Loop dock   left of the song start: loops that play on their own (scenes named "Dock N", song/ses.cpp), drawn from the
+//   Loop dock   left of the song start: the launcher's clips (Song::ses, the slots the Clips view shows), drawn from the
 //               dock's start line at their real length, stacked when a track has several. A click starts and stops one.
 //   Clip dock   above the first track, left of the song start: parked copies of clips (Song::shelf). A click listens.
 //   Grids       right of the song end and in the loop dock (Settings > Arrange).
@@ -41,7 +41,10 @@ class LoopDock {
   double minBeat() const;                                  // how far left the view scrolls
   float topRoom() const;                                   // how far above the first track it scrolls
   struct Loop { SkRect r; int track; std::string scene; float eh = 0; };  // eh: height of one envelope strip under it, 0 = none shown
-  std::vector<Loop> loops() const;                         // on screen or not
+  // tracks with more clips than fit into their row show the playing one, the docked ones and the first others; `more` gets
+  // how many are left out (track -> count)
+  std::vector<Loop> loops(std::vector<std::pair<int, int>>* more = nullptr) const;  // on screen or not
+  SkRect moreRect(int track) const;                        // the "+5" left of the start line; a click opens the Clips view
   // the looping envelopes of a docked loop: a strip each under it, as long as the envelope's own length
   struct Strip { SkRect r; int track; std::string scene, key; double len; };
   std::vector<Strip> strips() const;
@@ -90,6 +93,7 @@ class LoopDock {
   enum class G { None, Env, Page, Loop, Card, Hold, Pan, Eat };
   float xOf(double beat) const;
   double beatAt(float x) const;
+  double bar() const;                                      // the length of a bar at the song start
   float cardHeight() const;
   float firstTop() const;                                  // the first track's top edge
   void grid(SkCanvas* c, const std::string& style, float xa, float xb, float ya, float yb, double origin);

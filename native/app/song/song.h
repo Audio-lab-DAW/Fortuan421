@@ -3,14 +3,17 @@
 // copy of what the arrangement draws (tracks, clips, notes, sections, peaks), rebuilt from that value after each change.
 // Changes stage 6 makes (mute, solo, tempo, loop) go into the value, so the engine's scene and a later save see them.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <set>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "../../dsp/al_peaks.h"
 #include "include/core/SkColor.h"
 #include "pf421.h"
 #include "song/tempo.h"
@@ -141,8 +144,15 @@ struct RangeData;
 struct Peaks {
   std::vector<int16_t> mm;  // 2N: min, max (value = sample * 32767)
   double frames = 0, sr = 48000;
+  std::vector<uint8_t> tone;  // one per bin: 0 = all low .. 255 = all high (measured after opening, not saved; empty = not yet)
   int n() const { return (int)mm.size() / 2; }
+  // the same waveform at every zoom, made from the decoded audio (not in the file); empty when the audio could not be read
+  std::shared_ptr<const al::dsp::PeakLevels> levels;
 };
+// levels, and the overview of n pairs unless p already has one from the file
+void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double sr, Peaks& p, int n = 2000);
+// where the sound of each of n bins sits between low (under 250 Hz), mid and high (over 2.5 kHz)
+std::vector<uint8_t> toneOf(const std::vector<float>& L, const std::vector<float>& R, double sr, int n, const std::atomic<bool>* stop = nullptr);
 
 // Audio a song file carries (a .421's audio/ parts), decoded to float on demand.
 struct Audio {
@@ -153,10 +163,12 @@ struct Audio {
 };
 
 // The clip launcher (S.ses, task FT-F8): scenes down, tracks across, slots hold normal clips (start 0, len = loop length).
-// Scenes named "Dock N" are the loop dock's loops (one per track and scene).
+// One set of slots for the Clips view, the loop dock, the Push and the launch pads: each of them shows every scene. A scene made
+// by docking a clip is a "dock" scene (sc.dock, or named "Dock N" in older songs): its clips start and stop with a click.
 struct SesScene {
   std::string id, name;
   bool keep = false;  // sc.keep: launching the scene lets tracks without a clip in it play on
+  bool dock = false;
 };
 // a slot clip with its launch options (the page's CLV keys c.pm, c.lg, c.q, c.fa)
 struct SlotClip : Clip {
@@ -178,7 +190,14 @@ struct Session {
     auto b = a->second.find(scene);
     return b == a->second.end() ? nullptr : &b->second;
   }
-  static bool isDock(const SesScene& s) { return s.name.rfind("Dock ", 0) == 0; }
+  static bool isDock(const SesScene& s) { return s.dock; }
+  std::vector<int> order() const {  // the rows everyone shows: the scenes, then the docked loops
+    std::vector<int> r;
+    for (int d = 0; d < 2; ++d) for (size_t i = 0; i < scenes.size(); ++i) if (scenes[i].dock == (d == 1)) r.push_back((int)i);
+    return r;
+  }
+  int row(const std::string& scene) const { const auto o = order(); for (size_t i = 0; i < o.size(); ++i) if (scenes[o[i]].id == scene) return (int)i; return -1; }
+  bool any() const { return !slots.empty(); }
   bool dockScene(const std::string& id) const { for (auto& s : scenes) if (s.id == id) return isDock(s); return false; }
   std::string pressOf(const std::string& track, const std::string& scene) const {  // what a click on the slot does
     const SlotClip* c = slot(track, scene);
@@ -221,6 +240,7 @@ class Song {
   // task RST-A: tempo changes, time signatures, the part playback jumps over (none: skipB <= skipA)
   TempoMap tempo;
   SigMap sigs;
+  double barBeats(double beat = 0) const { return sigs.at(beat).barLen(); }  // how long a bar is there
   double skipA = 0, skipB = 0;
   bool setTempoMap(const std::vector<TempoPt>& L, bool live, const char* label = "Tempo change");  // [0] = the first tempo
   bool setSigMap(const std::vector<SigPt>& L, bool live, const char* label = "Time signature");
@@ -367,6 +387,10 @@ class Song {
   // stage 9: a track's "inst", "fx" or "mods" value from the devices dock (live = one undo step while a dial drags)
   bool setTrackDevices(int track, const char* key, fm::Value v, bool live);  // track -1 = the master (key "fx" only)
   bool setEffects(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label);  // the "fx" of several tracks, one undo step
+  // device `id` ("inst" or an effect's) becomes `v`, which may be of another type. Its lanes, clip envelopes, modulator and
+  // macro links of a knob in `moves` go to the new one; those of a knob the new device lacks wait for it. One undo step
+  struct KnobGoes { std::string from, to, device, label; std::function<double(double)> norm; };  // keys, the new names, 0..1 -> 0..1
+  bool swapDevice(int track, const std::string& id, fm::Value v, const std::vector<KnobGoes>& moves, const char* label);
   // any knob of song/knobs.h by its id, v = the real value; live = part of one turn (endGesture() ends the undo step)
   bool setKnob(const std::string& pid, double v, bool live);
   bool moveTrack(int from, int to, const std::string& grp, bool live = false);  // `to` = the index it goes before (in the list without it)
@@ -404,6 +428,8 @@ class Song {
   // a take played into a slot (clips/slot_rec.h): the empty clip, then its notes; all one undo step
   bool recordSlot(const std::string& track, const std::string& scene, const std::string& name, double len);
   bool setSlotTake(const std::string& track, const std::string& scene, const std::vector<Note>& notes, double len, bool done);
+  // sound recorded into a slot: a clip of `len` beats that plays the file `buf` from its start
+  bool setSlotSound(const std::string& track, const std::string& scene, const std::string& buf, const std::string& name, double len);
   bool addSlotNote(const std::string& track, const std::string& scene, const Note& n);  // overdub; notes in a row are one step
   bool newSlotClip(const std::string& track, const std::string& scene, double len);  // an empty MIDI loop
   // arrangement clip -> its track's slot, or another track's it fits on (toTrack)
@@ -413,6 +439,7 @@ class Song {
   bool setQuant(double q);
   // drags a slot to another scene row, or to another track it fits on (toTrack "" = the same)
   bool moveSlot(const std::string& track, const std::string& from, const std::string& to, bool copy, const std::string& toTrack = "");
+  bool setSlotPress(const std::string& track, const std::string& scene, const std::string& mode);  // "re" "tog" "hold"
   bool setSlotName(const std::string& track, const std::string& scene, const std::string& name);
   // a clip becomes a loop in the dock (a copy, or move = it leaves the song); toTrack "" = its own track; returns the scene id
   std::string dockClip(const std::string& clipId, const std::string& toTrack = "", bool move = false);
@@ -420,7 +447,7 @@ class Song {
   bool emptyDock();                                           // every loop out of the dock
   bool loopToSong(const std::string& track, const std::string& scene, const std::string& toTrack, double at);  // a copy, on top
   // the Live pages (song/live.cpp). Showing, leaving and switching pages are no undo steps, the rest are
-  double liveBeats() const { return livePages[liveCur].bars * 4.0; }
+  double liveBeats() const { return livePages[liveCur].bars * barBeats(); }
   void showLive(bool on);
   void setLivePage(int i);
   bool addLivePage();                       // and goes to it
@@ -430,6 +457,9 @@ class Song {
   bool doubleLivePage();                    // twice as long, the clips copied into the new half
   // the page's clips while the song is shown (the page beside the song, arrange/loop_dock.h)
   bool moveOnLivePage(const std::string& clipId, const std::string& toTrack, double start);
+  // clips of the launcher onto the Live page, each repeated from where its track's clips end up to the page end
+  // (track "" = the whole scene); returns how many tracks got one. One undo step
+  int slotsToLive(const std::string& track, const std::string& scene);
   bool copyOntoLivePage(const fm::Value& clip, const std::string& toTrack, double start);  // a clip from anywhere
   bool songClipToLivePage(const std::string& clipId, double start);  // taken off the song, onto the page (a dropped file)
   bool removeFromLivePage(const std::string& clipId);
@@ -531,6 +561,12 @@ class Song {
   bool freezeTrack(int track, Render mode, const std::string& buf, double gainDb, int upto = -1);
   bool unfreezeTrack(int track);
   bool placeBounce(int track, const std::string& buf, double gainDb, std::string* id = nullptr);  // the original is muted
+  // where an audio clip's recording lies in the song (a recording that is not warped plays at its own speed)
+  double recStart(const Clip& c) const;                             // the song beat its first sample would play at
+  std::vector<WarpPt> plainWarp(const Clip& c) const;               // warp markers that change nothing: the recording on the song's beats
+  double offSec(const Clip& c) const;                               // seconds of it (warped: of its warped sound) before the clip
+  // warp was switched on or off by an edit: the offset counts in the other beats from there (see edit.cpp)
+  static fm::Value warpSwitched(const fm::Value& before, fm::Value after, const TempoMap& tempo);
   double beatsFor(double beat, double seconds) const;                // how many beats `seconds` from `beat` on take
   // task NGP7: linked copies: each pair (a[i], b[i]) shares one link id (a's, or a new one); edits reach every copy (links.cpp).
   // unlinkClips: the clips are unique again. One undo step each; false = nothing changed.
@@ -546,6 +582,8 @@ class Song {
 
   // ---- changes (into the song value, then the typed copy is rebuilt)
   void setTrackFlag(int track, const char* key, bool on);  // "mute" | "solo"
+  bool anySolo() const;
+  bool clearSolos();  // every solo off, one undo step; false = nothing was soloed
   void setBpm(double bpm);
   void setLoop(bool on, double a, double b, bool live = false);
   // ---- the Mixer (stage 8). track = -1 means the master where it makes sense (fx). Each change rebuilds the typed copy.

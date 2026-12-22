@@ -17,6 +17,8 @@
 #include "core/ui/widgets.h"
 #include "devices/dev_mods.h"
 #include "devices/dock.h"
+#include "mixer/cables.h"
+#include "mixer/mixer.h"
 #include "devices/duck.h"
 #include "devices/pic_controls.h"
 #include "song/knobs.h"
@@ -1121,7 +1123,29 @@ int main(int argc, char** argv) {
     check(!W() && fxOf(1).size() == 1 && A->engine().reportIds.empty() == false, "closed: the sidechain stays (its picture in the device goes on)");
     D->openDuck("tb", "d1");
     a.settle();
-    check(W() && std::fabs(W()->winRect().left() - r0.left() + 100) < 2, "it opens where it was left (" + std::to_string(r0.left()) + " to " + std::to_string(W() ? W()->winRect().left() : -1) + ")");
+    const bool again = W() != nullptr;
+    D->closeDuck("d1");
+    a.settle();
+    // a click on its cable in the Mixer opens it too
+    if (A->mixer()->hidden()) A->toggleMixer();
+    A->mixer()->opts.cables = true;
+    A->mixer()->optsChanged();
+    a.settle();
+    ui::CableLane* L = A->mixer()->cableLane();
+    int duck = -1;
+    for (size_t i = 0; i < L->drawn(); ++i) if (L->drawnCable(i).kind == ui::Cable::Side) duck = (int)i;
+    check(duck >= 0 && !W(), "the Ducker's cable shows in the Mixer");
+    if (duck >= 0) {
+      const SkRect lr = L->winRect();
+      const SkPoint cp = L->onCable((size_t)duck);
+      for (auto k : {PointerEvent::Down, PointerEvent::Up}) a.app->pointer({k, lr.left() + cp.x(), lr.top() + cp.y(), 0, 1, 0});
+      a.settle();
+      check(W() != nullptr, "a click on the cable opens the sidechain window");
+      a.png("duck-cable.png");
+    }
+    A->toggleMixer();
+    a.settle();
+    check(again && W() && std::fabs(W()->winRect().left() - r0.left() + 100) < 2, "it opens where it was left (" + std::to_string(r0.left()) + " to " + std::to_string(W() ? W()->winRect().left() : -1) + ")");
   }
   // ---- the modulators inside a device
   if (gEngine <= 0) {

@@ -1,5 +1,7 @@
 #include "spectral/edits.h"
 
+#include "../../dsp/al_fft.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -216,14 +218,15 @@ static bool frameMask(const Edit& e, double spb, double sc, int n, int hop, doub
 static std::vector<double> refPower(const Chans& ch, int64_t p0, int n, int hop) {
   const int h = n / 2;
   const int64_t L = (int64_t)ch[0].size();
-  Fft fft(n);
-  std::vector<double> w = hann(n), re(n), im(n), o(h + 1, 0.0);
+  al::dsp::RealFft<double> fft(n);
+  std::vector<double> w = hann(n), re(n), o(h + 1, 0.0);
+  std::vector<std::complex<double>> X(h + 1);
   for (int j = 0; j < 2; ++j) {
     int64_t p = p0 + (int64_t)j * hop;
     for (auto& c : ch) {
-      for (int i = 0; i < n; ++i) { int64_t q = p + i; re[i] = q >= 0 && q < L ? c[q] * w[i] : 0; im[i] = 0; }
-      fft.run(re.data(), im.data(), false);
-      for (int k = 0; k <= h; ++k) o[k] += (re[k] * re[k] + im[k] * im[k]) / (2.0 * ch.size());
+      for (int i = 0; i < n; ++i) { int64_t q = p + i; re[i] = q >= 0 && q < L ? c[q] * w[i] : 0; }
+      fft.forward(re.data(), X.data());
+      for (int k = 0; k <= h; ++k) o[k] += al::dsp::power(X[k]) / (2.0 * ch.size());
     }
   }
   return o;

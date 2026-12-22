@@ -72,7 +72,8 @@ static std::string nthId(const std::string& list, int n) {
 static std::function<void(thal::MeterFrame&)> gMeterSink;   // set before the thread starts
 static void meterLoop() {
     const bool typed = (bool)gMeterSink; thal::MeterFrame F;
-    Loudness lu; TruePeak tp; float tpMax = 0; double luRate = 0; uint64_t rd = 0, sentGen = UINT64_MAX; int quietN = 0;
+    dsp::LoudnessMeter lu; dsp::TruePeak tpl, tpr; float tpMax = 0; double luI = -70, luRange = 0; int luN = 0;
+    double luRate = 0; uint64_t rd = 0, sentGen = UINT64_MAX; int quietN = 0;
     auto idT = std::chrono::steady_clock::now(); auto next = std::chrono::steady_clock::now();
     std::vector<int16_t> pcm; std::string line; line.reserve(16384);
     uint64_t dropSeen = E.dropN.load(); std::chrono::steady_clock::time_point dropT{};
@@ -128,8 +129,8 @@ static void meterLoop() {
         E.mtTick.fetch_add(1, std::memory_order_release);
         // the master's new samples
         const double rate = E.rate.load() > 0 ? E.rate.load() : 48000;
-        if (rate != luRate) { lu.setRate(rate); tp.reset(); luRate = rate; }
-        if (E.luReset.exchange(false)) { lu.prog.reset(); tpMax = 0; }   // the loudness window's Reset, or another song
+        if (rate != luRate) { lu.setRate(rate); tpl.reset(); tpr.reset(); luRate = rate; luI = -70; luRange = 0; }
+        if (E.luReset.exchange(false)) { lu.resetProgramme(); luI = -70; luRange = 0; tpMax = 0; }   // the loudness window's Reset, or another song
         const uint64_t w = E.mrW.load(std::memory_order_acquire);
         if (w - rd > Eng::MRN / 2) rd = w - Eng::MRN / 2;   // behind (a line was late): keep up
         const uint64_t n = w - rd;
@@ -139,7 +140,8 @@ static void meterLoop() {
         for (uint64_t f = rd; f < w; f++) {
             const size_t k = (size_t)f & (Eng::MRN - 1); const float l = E.mrL[k], r = E.mrR[k];
             pkL = std::max(pkL, std::fabs(l)); pkR = std::max(pkR, std::fabs(r)); sl += (double)l * l; sr2 += (double)r * r; slr += (double)l * r;
-            tp.push(l, r, tpL, tpR); lu.push(l, r);
+            tpL = std::max(tpL, (float)tpl.push(l)); tpR = std::max(tpR, (float)tpr.push(r));
+            if (lu.push(l, r) && ++luN >= 5) { luN = 0; luI = std::max(-70.0, lu.integrated()); luRange = lu.range(); }   // twice a second
             if (f >= sendFrom) { pcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, l)) * 32767.f)); pcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, r)) * 32767.f)); }
         }
         al::sptap::master(E.mrL, E.mrR, Eng::MRN - 1, rd, w);
@@ -152,14 +154,14 @@ static void meterLoop() {
         const double k = n ? 1.0 / (double)n : 0, el = sl * k, er = sr2 * k;
         const double corr = el * er > 1e-14 ? slr * k / std::sqrt(el * er) : 0;
         if (typed) {
-            const float mm[9] = {pkL, pkR, (float)std::sqrt(el), (float)std::sqrt(er), (float)corr, tpL, tpR, (float)lu.over(4), (float)lu.over(30)};
-            std::copy(mm, mm + 9, F.m); F.li[0] = (float)lu.prog.I; F.li[1] = (float)lu.prog.range; F.li[2] = tpMax; F.rate = rate; F.playing = E.playing.load(); F.pcm = pcm;
+            const float mm[9] = {pkL, pkR, (float)std::sqrt(el), (float)std::sqrt(er), (float)corr, tpL, tpR, (float)lu.momentary(), (float)lu.shortTerm()};
+            std::copy(mm, mm + 9, F.m); F.li[0] = (float)luI; F.li[1] = (float)luRange; F.li[2] = tpMax; F.rate = rate; F.playing = E.playing.load(); F.pcm = pcm;
             if (F.newIds) { sentGen = gen; idT = now; }
         }
         else line = "{\"ev\":\"meters\",\"g\":" + std::to_string(gen) + ",\"sr\":" + jnum(rate) + ",\"n\":" + std::to_string(n) + ",\"playing\":" + tf(E.playing.load()) + ",\"t\":" + t +
                ",\"m\":[" + f4(pkL) + "," + f4(pkR) + "," + f4(std::sqrt(el)) + "," + f4(std::sqrt(er)) + "," + jnum(std::round(corr * 1000) / 1000) + "," +
-               f4(tpL) + "," + f4(tpR) + "," + jnum(std::round(lu.over(4) * 10) / 10) + "," + jnum(std::round(lu.over(30) * 10) / 10) + "]" +
-               ",\"li\":[" + jnum(std::round(lu.prog.I * 10) / 10) + "," + jnum(std::round(lu.prog.range * 10) / 10) + "," + f4(tpMax) + "]";   // since the last reset: integrated loudness, range, highest true peak
+               f4(tpL) + "," + f4(tpR) + "," + jnum(std::round(lu.momentary() * 10) / 10) + "," + jnum(std::round(lu.shortTerm() * 10) / 10) + "]" +
+               ",\"li\":[" + jnum(std::round(luI * 10) / 10) + "," + jnum(std::round(luRange * 10) / 10) + "," + f4(tpMax) + "]";   // since the last reset: integrated loudness, range, highest true peak
         if (!typed && !ids.empty()) { line += ",\"ids\":" + ids; sentGen = gen; idT = now; }
         if (!ts.empty()) line += ",\"ts\":[" + ts + "]";   // task NB scopes
         // task MWV: the watched tracks' samples since the last line, mono 16-bit: "wa":[["id","base64"], ...]

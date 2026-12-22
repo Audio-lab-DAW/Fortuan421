@@ -72,7 +72,8 @@ std::string NoteRec::clipFor(song::Song& s, int ti, double beat) {
       for (auto& o : t.clips) if (o.id != c.id && o.start > c.start && o.start <= beat) clear = false;
       if (clear) return c.id;
     }
-  double a = std::floor(beat / 4 + 1e-9) * 4, b = a + 4;
+  const song::SigMap::Pos bar = s.sigs.pos(std::max(0.0, beat));
+  double a = bar.start, b = a + bar.len;
   if (fLoop && beat >= fA && beat < fB) { a = fA; b = fB; }
   for (auto& c : t.clips) {
     if (c.start + c.len <= beat + 1e-6) a = std::max(a, c.start + c.len);

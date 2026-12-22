@@ -21,7 +21,7 @@ struct MixEar : BusGraph::Measure {
     };
     std::vector<std::unique_ptr<Node>> nodes; std::unique_ptr<al::mm::Meter> master; bool on = false;
     MixEar(BusGraph& g, double secs) {
-        auto fft = std::make_shared<const al::mm::Fft>(g.sr);
+        auto fft = std::make_shared<const al::mm::Plan>(g.sr);
         for (auto& nd : g.nodes) {
             std::unique_ptr<Node> n(new Node()); n->m.reset(new al::mm::Meter(nd.id, g.sr, fft, secs));
             auto& sl = n->m->t.slots; sl.push_back({"", "in"});

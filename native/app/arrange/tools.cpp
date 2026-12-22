@@ -122,7 +122,10 @@ bool ArrangeScreen::glueNext(int track, const std::string& id) {
 }
 bool ArrangeScreen::glueIds(const std::vector<std::string>& ids) {
   if (fSong->glueClips(ids)) { edited(); return true; }
-  if (window()) window()->notify("Only MIDI clips, or audio pieces of one recording laid end to end, can be glued", 1);
+  bool audio = true;
+  for (auto& id : ids) { int t, i; audio = audio && fSong->findClip(id, t, i) && !fSong->tracks[t].clips[i].midi; }
+  if (audio && glueAudio && glueAudio(ids)) return true;  // other recordings, or gaps between them: rendered into one clip
+  if (window()) window()->notify("Pick two or more clips of the same kind on one track to glue them", 1);
   return false;
 }
 
@@ -155,8 +158,8 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
       if (window()) window()->notify("The Pencil draws MIDI clips on instrument tracks", 0);
       return true;
     }
-    const double at = std::max(0.0, std::floor(fS->snapBeat(beatAt(p.x()), free) / 4) * 4);
-    const std::string id = S->addMidiClip(h.track, at, 4);
+    const song::SigMap::Pos bar = S->sigs.pos(std::max(0.0, fS->snapBeat(beatAt(p.x()), free)));
+    const std::string id = S->addMidiClip(h.track, bar.start, bar.len);
     if (!id.empty()) { fS->select({id}, false); fS->edited(true); }
     return true;
   }

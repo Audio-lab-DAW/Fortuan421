@@ -252,6 +252,12 @@ void SongModel::stop() { if (fArr.playing()) fArr.togglePlay(); }
 double SongModel::beat() { return fArr.playing() ? fArr.beatNow() : fArr.cursor(); }
 void SongModel::setBeat(double b) { fArr.locate(std::max(0.0, b)); }
 double SongModel::bpm() { return fArr.song() ? fArr.song()->bpm : 120; }
+double SongModel::tempoNow() { return fArr.song() ? fArr.song()->tempo.bpmAt(beat()) : 120; }
+Model::BarPos SongModel::barAt(double b) {
+  if (!fArr.song()) return Model::barAt(b);
+  const song::SigMap::Pos p = fArr.song()->sigs.pos(std::max(0.0, b));
+  return {p.bar, p.start, p.len, 4.0 / p.sig->d};
+}
 void SongModel::setBpm(double b) { fArr.setBpm(b); }
 
 bool SongModel::loop() { return fArr.song() && fArr.song()->loopOn; }
@@ -289,20 +295,16 @@ float SongModel::levelDb(int track) {
 }
 float SongModel::masterDb() { return toDb(fArr.masterLv); }
 
-// ---- the clip launcher: the Clips view's scenes (the loop dock has its own)
+// ---- the clip launcher: the rows of the Clips view, the docked loops last
 std::string SongModel::sceneId(int row) {
   auto* s = fArr.song();
   if (!s || row < 0) return "";
-  for (auto& c : s->ses.scenes)
-    if (!song::Session::isDock(c) && row-- == 0) return c.id;
-  return "";
+  const auto o = s->ses.order();
+  return row < (int)o.size() ? s->ses.scenes[o[row]].id : "";
 }
 int SongModel::scenes() {
   auto* s = fArr.song();
-  int n = 0;
-  if (s)
-    for (auto& c : s->ses.scenes) n += !song::Session::isDock(c);
-  return n;
+  return s ? (int)s->ses.scenes.size() : 0;
 }
 Slot SongModel::slot(int track, int scene) {
   const std::string t = idOf(track), sc = sceneId(scene);
@@ -320,7 +322,9 @@ void SongModel::launch(int track, int scene) {
   if (t.empty() || sc.empty()) return;
   auto& L = fArr.launcher();
   L.transport = fArr.playing();
-  if (!L.launch(t, sc, fArr.beatNow()) && app.notify) app.notify("Could not launch this clip");
+  // by the same rules as a click on the slot; a pad does not say when it is let go, so a "held" clip starts and plays on
+  const bool held = fArr.song()->ses.pressOf(t, sc) == "hold";
+  if (!(held ? L.launch(t, sc, fArr.beatNow()) : fArr.hPress(t, sc)) && app.notify) app.notify("Could not launch this clip");
   fArr.clipsView()->refresh();
 }
 void SongModel::launchScene(int scene) {
@@ -328,7 +332,7 @@ void SongModel::launchScene(int scene) {
   if (sc.empty()) return;
   auto& L = fArr.launcher();
   L.transport = fArr.playing();
-  L.launchScene(sc, fArr.beatNow());
+  fArr.hScene(sc);
   fArr.clipsView()->refresh();
 }
 void SongModel::stopTrack(int track) {
@@ -563,7 +567,7 @@ std::string SongModel::stepClip(int track, bool make) {
   }
   if (first) return first->id;
   if (!make) return "";
-  const std::string id = s->addMidiClip(track, std::floor(b / 4) * 4, 8);
+  const std::string id = s->addMidiClip(track, s->sigs.barAt(b), 2 * s->sigs.at(b).barLen());
   if (!id.empty()) fArr.edited(true);
   return id;
 }

@@ -170,7 +170,7 @@ std::vector<uint64_t> CaptureRing::between(const std::string& track, double a, d
   return r;
 }
 
-CapturedClip CaptureRing::build(const std::vector<uint64_t>& ids, double bpm) const {
+CapturedClip CaptureRing::build(const std::vector<uint64_t>& ids, double bpm, const song::SigMap* sigs) const {
   CapturedClip C;
   std::vector<const PlayedNote*> G;
   for (uint64_t id : ids) if (const PlayedNote* n = note(id)) G.push_back(n);
@@ -199,8 +199,8 @@ CapturedClip CaptureRing::build(const std::vector<uint64_t>& ids, double bpm) co
   }
   double lo = 1e300, hi = -1e300;
   for (auto& n : ns) { lo = std::min(lo, n.s); hi = std::max(hi, n.s + n.l); }
-  double a = timed ? std::floor(lo / 4) * 4 : std::floor(lo);
-  double b = std::max(a + 4, std::ceil(hi / 4) * 4);
+  const song::SigMap flat, &bars = timed && sigs ? *sigs : flat;
+  const double a = timed ? bars.barAt(lo) : std::floor(lo), b = std::max(a + bars.at(a).barLen(), bars.barEnd(hi));
   for (auto& n : ns) { n.s = std::max(0.0, n.s - a); C.notes.push_back(n); }
   for (auto* n : G) C.from.push_back(n->id);
   C.len = b - a;

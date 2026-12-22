@@ -17,7 +17,7 @@ void ClipLog::feed(const std::string& track, float peak, double beat) {
     }
   }
   if (peak <= kOver) return;
-  const int bar = (int)std::floor(beat / beatsPerBar) + 1;
+  const int bar = bars.pos(beat).bar + 1;
   auto it = std::find_if(fP.begin(), fP.end(), [&](const ClipPlace& p) { return p.track == track && p.bar == bar; });
   if (it == fP.end()) {
     if (fP.size() >= kMax) {  // the oldest place goes
@@ -59,6 +59,7 @@ void ClipLog::clear() {
   fP.clear();
   fWave.clear();
   ++fVer;
+  if (onClear) onClear();
 }
 
 }  // namespace fn::smp

@@ -83,8 +83,10 @@ bool Song::setClipNotes(const std::string& id, std::vector<ENote> ns, bool live,
   double end = 0;
   c = with(c, "notes", notesValue(ns, &end));
   double off = num(c.get("off")), len = num(c.get("len"), 4);
-  if (end > off + len + 1e-9 && chainOf(id).size() < 2)  // a repeat never grows past its seam
-    c = with(c, "len", N(std::ceil((end - off) / 4 - 1e-9) * 4));
+  if (end > off + len + 1e-9 && chainOf(id).size() < 2) {  // a repeat never grows past its seam
+    const double bar = sigs.at(num(c.get("start"))).barLen();
+    c = with(c, "len", N(std::ceil((end - off) / bar - 1e-9) * bar));
+  }
   t.set(cp, c);
   return done(t, live);
 }
@@ -120,7 +122,9 @@ bool Song::editClip(const std::string& id, const char* label, const std::functio
   if (!findClip(id, ti, ci)) return false;
   fm::Tx t = tx(label, live);
   Value v = t.root().get("tracks").at(ti).get("clips").at(ci);
+  const Value v0 = v;
   if (!f(v)) return false;
+  v = warpSwitched(v0, v, tempo);
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, v);
   return done(t, live);
 }

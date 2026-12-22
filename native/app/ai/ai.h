@@ -36,6 +36,8 @@ struct SongBridge {
   std::function<int()> selectedTrack;                                  // -1 = none
   // MIDI notes into the song (a new clip on the selected / a new track); returns what happened in words
   std::function<std::string(const std::vector<GNote>&, const std::string& name)> writeNotes;
+  // task W1-A: drums, bass and chords as new looped tracks, one undo step; returns what happened in words
+  std::function<std::string(const std::string& genre, const MusicKey& key, int bars, uint32_t seed)> startLoop;
   // new audio tracks from files (stems); returns what happened in words
   std::function<std::string(const std::vector<std::string>& wavs, const std::string& name)> addAudio;
   // the production skills (studio.h)

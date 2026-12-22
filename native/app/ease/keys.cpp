@@ -102,6 +102,8 @@ const KeyLine kSecond[] = {
     {"view.mixer", Key::X, 0, ""},
     {"transport.record", Key::R, 0, ""},
     {"transport.loop", Key::L, 0, ""},
+    {"edit.bounce", Key::B, kPrimary, "arrange"},
+    {"edit.pasteAudio", Key::V, kPrimary | kShift, "arrange"},
     {"note.tool1", Key::Num1, 0, "notes"}, {"note.tool2", Key::Num2, 0, "notes"}, {"note.tool3", Key::Num3, 0, "notes"},
     {"note.tool5", Key::Num5, 0, "notes"}, {"note.tool6", Key::Num6, 0, "notes"}, {"note.tool7", Key::Num7, 0, "notes"},
     {"note.tool8", Key::Num8, 0, "notes"},

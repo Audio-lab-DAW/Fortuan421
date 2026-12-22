@@ -8,6 +8,8 @@
 #include <memory>
 
 #include "arrange/arrange.h"
+
+#include "../../dsp/al_level.h"
 #include "files/audio.h"
 #include "frame/frame.h"
 #include "frame/json.h"
