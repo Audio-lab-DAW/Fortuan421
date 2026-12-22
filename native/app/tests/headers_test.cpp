@@ -463,6 +463,19 @@ int main(int argc, char** argv) {
       click(in(hd, mid(hd->buttonRect(midi, 2))));
       const double vol = S->tracks[midi].vol, pan = S->tracks[midi].pan;
       const SkRect v = hd->volRect(midi), q = hd->panRect(midi);
+      {  // its number shows while it is dragged, in the row or in the name's place
+        const SkPoint a = in(hd, mid(v));
+        app->pointer({PointerEvent::Move, a.x(), a.y()});
+        app->pointer({PointerEvent::Down, a.x(), a.y(), 0, 1, 0});
+        app->pointer({PointerEvent::Move, a.x() - 5, a.y(), 0, 1, 0});
+        settle(0.1);
+        const std::string n = hd->dragNumber(midi, false);
+        check(!n.empty() && std::fabs(std::atof(n.c_str()) - 20 * std::log10(S->tracks[midi].vol)) < 0.06, at + "the volume's number while it is dragged (" + n + ")");
+        shot("thin-drag-" + std::to_string((int)h), SkRect::MakeWH(420, 640));
+        app->pointer({PointerEvent::Move, a.x(), a.y(), 0, 1, 0});
+        app->pointer({PointerEvent::Up, a.x(), a.y(), 0, 1, 0});
+        check(hd->dragNumber(midi, false).empty(), at + "and the name is back");
+      }
       drag(in(hd, mid(v)), in(hd, {v.centerX() - 15, v.centerY()}));
       check(S->tracks[midi].vol < vol - 0.05, at + "the volume drags");
       if (h < 32) continue;
