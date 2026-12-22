@@ -99,6 +99,7 @@ jobs:
           python3 tools/native-lab/nb_export_check.py build/alengine build/albus out/export | tee out/engine-export.txt
           python3 -c "import numpy" 2>/dev/null || pip3 install --user --break-system-packages numpy
           python3 tools/native-lab/nb_pdc_check.py build/alengine build/albus out/pdc | tee out/engine-pdc.txt   # delay compensation for look-ahead devices (22 Dec)
+          python3 tools/native-lab/nb_sleep_check.py build/albus out/sleep | tee out/engine-sleep.txt   # silent instruments and devices are not rendered (22 Dec)
           python3 tools/native-lab/nb_cores_check.py build/alengine build/albus out/cores | tee out/engine-cores.txt   # several processor cores: same sound, the setting, a gap names its track (22 Dec)
           python3 tools/native-lab/nb_mod_check.py build/alengine build/albus out/mod | tee out/engine-mod.txt   # Envelope, Sidechain, modulators without a lane (22 Dec)
           python3 tools/native-lab/nb_export_check.py build-asan/alengine build-asan/albus out/export-asan | tee out/engine-export-asan.txt

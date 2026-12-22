@@ -10,6 +10,8 @@
 #pragma once
 #include <cstdint>
 #include <algorithm>
+#include <atomic>
+#include <cstdlib>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -39,9 +41,9 @@ public:
     // a number in the app's units; clamped to the knob's range
     void set(const std::string& key, double v) {
         for (const ParamInfo& p : params())
-            if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); vals_[key] = v; changed(key); return; }
+            if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); vals_[key] = v; quiet_ = 0; changed(key); return; }
         if (key == "og") { outDb_ = std::max(-24.0, std::min(24.0, v)); return; }   // the device's Gain fader, for an instrument with no "og" of its own
-        setExtra(key, v);
+        quiet_ = 0; setExtra(key, v);
     }
     double outDb() const { return outDb_; }
     void setOutDb(double db) { outDb_ = db; }
@@ -52,7 +54,7 @@ public:
         for (const ParamInfo& p : params()) if (p.key == key) { auto it = vals_.find(key); if (it == vals_.end()) return nullptr; lo = p.min; hi = p.max; return &it->second; }
         return nullptr;
     }
-    void setRef(double* ref, double lo, double hi, const std::string& key, double v) { *ref = std::max(lo, std::min(hi, v)); changed(key); }
+    void setRef(double* ref, double lo, double hi, const std::string& key, double v) { v = std::max(lo, std::min(hi, v)); if (*ref != v) quiet_ = 0; *ref = v; changed(key); }
     double get(const std::string& key) const {
         auto it = vals_.find(key);
         if (it != vals_.end()) return it->second;
@@ -94,6 +96,11 @@ public:
     void allNotesOff(int offset = 0) { queue(offset, 2, 0, 0); }
     // writes n frames (does not add)
     void process(float* L, float* R, int n) {
+        if (ev_.empty() && nHeld_ == 0 && outDb_ == outAt_ && quiet_ >= (long)(kRestSec * sr_) && restOn().load(std::memory_order_relaxed)) {
+            for (int i = 0; i < n; i++) L[i] = R[i] = 0.f;   // asleep (see restsExact)
+            return;
+        }
+        if (!ev_.empty()) quiet_ = 0;
         int done = 0;
         size_t k = 0;
         while (done < n) {
@@ -115,7 +122,19 @@ public:
             }
             outAt_ = outDb_;
         }
+        if (nHeld_ || !restsExact() || wantsInput()) { quiet_ = 0; return; }
+        float pk = 0.f; for (int i = 0; i < n; i++) pk = std::max(pk, std::max(std::fabs(L[i]), std::fabs(R[i])));
+        quiet_ = pk < 1e-12f ? quiet_ + n : 0;
     }
+    // ---- sleep: with no key down, no event and nothing sounding for kRestSec the instrument is not rendered at all until the
+    // next note, controller or knob. true (the default) says that this changes no bit of what comes after: every instrument
+    // is checked by tests/rest_check.cpp, and one whose noise or clocks run on while it is silent answers false.
+    static constexpr double kRestSec = 3;
+    virtual bool restsExact() const { return true; }
+    bool asleep() const { return nHeld_ == 0 && quiet_ >= (long)(kRestSec * sr_); }
+    void stir() { quiet_ = 0; }
+    bool ctl(int kind, int num, double v) { quiet_ = 0; return control(kind, num, v); }   // how the engine sends a controller
+    static std::atomic<bool>& restOn() { static std::atomic<bool> on{!std::getenv("AL_REST_OFF")}; return on; }
     // task NB, live notes: a controller for the next process() call (audio thread). kind 1 a MIDI controller (num 1 the
     // mod wheel, 64 sustain; v 0..1), 2 pitch bend (v -1..1), 3 channel pressure (v 0..1). True when the instrument takes
     // it itself (a VST3 plug-in that maps it); false: the engine holds notes for sustain, the rest is not used yet.
@@ -149,6 +168,7 @@ private:
     double outDb_ = 0, outAt_ = 0;
     float outG_ = 1.f;
     bool outOn_ = false;
+    long quiet_ = 0; int nHeld_ = 0; bool held_[128] = {};   // sleep: frames of silence, the keys that are down
 
 protected:
     virtual void reset() {}
@@ -193,6 +213,9 @@ private:
         ev_[i] = e;
     }
     void fire(const Ev& e) {
+        const bool dn = e.kind == 1 && e.vel > 0;
+        if (e.kind == 2) { nHeld_ = 0; std::fill(held_, held_ + 128, false); }
+        else if (e.pitch >= 0 && e.pitch < 128 && held_[e.pitch] != dn) { held_[e.pitch] = dn; nHeld_ += dn ? 1 : -1; }
         if (e.kind == 1) { if (e.vel > 0) onNoteOnLen(e.pitch, e.vel, e.len); else onNoteOff(e.pitch); }
         else if (e.kind == 0) onNoteOff(e.pitch);
         else onAllOff();

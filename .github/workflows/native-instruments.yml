@@ -35,6 +35,7 @@ jobs:
         run: |
           cmake -S native/instruments -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j4
+          build/rest_check | tail -60   # a silent instrument is not rendered: not one bit changes (22 Dec)
           build/inst_check
       - name: AddressSanitizer + UndefinedBehaviorSanitizer
         run: |

@@ -173,6 +173,10 @@
 //   (16-tap windowed sinc, 256 phases, cut-off below the lower Nyquist; about 8 input frames of delay) before the monitoring ring.
 //   'monitor' says "resampled":true and the input's rate; status "monitor" adds "rs" (frames converted). Recording still needs
 //   the same rate. Check cxr_mic_rate_check.
+// 22 Dec 2026, sleep: an instrument with no key down that was silent for 3 s is not rendered until its next note, controller or
+//   knob (Instrument::process); not one bit of the sound changes (instruments/tests/rest_check.cpp; five instruments whose clocks
+//   run on stay awake, and every plug-in). The Delay sleeps when its repeats are over, the Ducker when its trigger is silent too.
+//   AL_REST_OFF=1: nothing sleeps (tools/native-lab/nb_sleep_check.py compares the two).
 // 22 Dec 2026, several processor cores: the playback path and exports render the tracks on a pool of threads (mix/node_pool.h), a
 //   track as soon as what it hears is done, with the same bits for any number of threads. "twobuf" takes "threads" (0 = automatic);
 //   status "twoBuf" says threads, threadsUsed, threadsAuto, work. A gap is told as {"ev":"dropout","n","track","share","all","live"}:

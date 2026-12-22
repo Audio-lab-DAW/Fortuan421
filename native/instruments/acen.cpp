@@ -561,6 +561,7 @@ struct Echo {
 
 class ProximaCentauri : public Instrument {
 public:
+    bool restsExact() const override { return false; }   // its clocks run on while it is silent
     ProximaCentauri() {
         for (const ParamInfo& pi : params()) vals_[pi.key] = pi.def;   // every key exists: a live set() never allocates
         tab_ = as3::tableOf("Core");   // R4: the contract's default isotope (AS1 run 4)

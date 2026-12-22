@@ -72,6 +72,8 @@ struct Echo : Processor {
         ap[0].init(ML, cx.sampleRate); ap[1].init(MR, cx.sampleRate);
     }
     bool runsOnSilence() const override { return true; }   // the repeats go on after the input stops
+    // asleep once quiet for 3 s past the time between two repeats. At Mix 0 it cannot be heard whether the repeats are over: awake
+    double tailSleepSec() const override { return wet.v < 0.01 || first ? 0 : 3 + std::min(4.2, std::max(0.0, tm.v / c.sampleRate)); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const double sr = c.sampleRate;
         const std::string sync = p.at("sync").t == JValue::String ? p.at("sync").s : std::string("free");
@@ -170,7 +172,17 @@ struct Duck : Processor {
         for (auto& x : dl) x.allocate((size_t)(cx.sampleRate * 0.012) + 8);
         det.set(0.05, 8, cx.sampleRate); depth.setTime(20, cx.sampleRate);
     }
-    bool runsOnSilence() const override { return true; }   // the key reads on while this track is silent
+    // the key reads on while this track is silent, until the trigger has been silent for a second and nothing is ducked any more
+    bool runsOnSilence() const override {
+        if (env > 0 || gr > 0 || keyQuiet < c.sampleRate) return true;
+        for (const float* k : {keyL, keyR}) if (k) for (int i = 0; i < c.quantum; i++) if (std::fabs(k[i]) > 1e-9f) return true;
+        return false;
+    }
+    double keyQuiet = 0;   // frames since the trigger's last sound
+    void hearKey(const float* kL, const float* kR, int n) {
+        bool q = true; for (int i = 0; i < n && q; i++) q = !(kL && std::fabs(kL[i]) > 1e-9f) && !(kR && std::fabs(kR[i]) > 1e-9f);
+        keyQuiet = q ? keyQuiet + n : 0;
+    }
     int laFrames() const { return (int)std::lround(clampd(p.nnNum("la", 0), 0, 10) * c.sampleRate / 1000); }
     bool spectral() const { return p.at("fo").t == JValue::String && p.at("fo").s == "spec"; }
     int addedLatency() const override { return laFrames() + (spectral() ? spec.N : 0); }
@@ -182,6 +194,7 @@ struct Duck : Processor {
         const double pw = std::exp2(clampd(p.nnNum("cv", 0), -100, 100) / 100 * 1.5), amt = clampd(p.nnNum("amt", 70), 0, 100) / 100;
         const bool listen = p.truthy("ls"); const int la = laFrames(), M = spec.N - 1;
         const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : nullptr;
+        hearKey(kL, kR, n);
         for (int i = 0; i < n; i++) {
             const int q = spec.p; double xl = L[i], xr = R[i];
             const double kv = kL ? (kL[i] + (kR ? kR[i] : kL[i])) * .5 * kg : 0;
@@ -218,6 +231,7 @@ struct Duck : Processor {
         const double up = atS <= 0 ? 1.0 : 1.0 / (atS * sr), down = 1.0 / (rlS * sr);
         const int la = laFrames();
         const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : nullptr;
+        hearKey(kL, kR, n);
         double maxGr = 0;
         for (int i = 0; i < n; i++) {
             double xl = kL ? kL[i] : 0.0, xr = kR ? kR[i] : 0.0;

@@ -26,6 +26,7 @@ dsp::Osc::Wave plWave(const std::string& v) {
 
 class Plant : public Instrument {
 public:
+    bool restsExact() const override { return false; }   // its clocks run on while it is silent
     const std::vector<ParamInfo>& params() const override {
         static const std::vector<ParamInfo> P = {
             {"cut", "Tone", "Hz", 60, 18000, 2400}, {"res", "Reso", "", .1, 15, 1.2}, {"fenv", "Bloom", "%", 0, 100, 40},

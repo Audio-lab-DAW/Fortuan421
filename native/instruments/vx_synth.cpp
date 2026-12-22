@@ -70,6 +70,7 @@ void vxsDrain(const std::function<void(const std::string&)>& out) {
 
 class VxSynth : public Instrument {
 public:
+    bool restsExact() const override { return false; }   // its clocks run on while it is silent
     VxSynth() { held_.reserve(64); }
     const std::vector<ParamInfo>& params() const override {
         // main: knobs that change notes played from clips (the check plays notes); the voice-only ones are fine knobs here
