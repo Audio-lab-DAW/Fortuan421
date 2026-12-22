@@ -145,6 +145,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->savePins = [this](const fm::Value& pins) { if (song::Song* s = fArr->song()) s->setViewValue("pins", pins); };
   fDevices->selectTrack = [this](int t) { showDevices(true); fArr->selectTrack(t); };
   fDevices->record = [this] { fFrame->cmds.run("transport.record"); };
+  fDevices->changeStep = [this, from = std::make_shared<size_t>(0)](int phase) {  // Change: one undo step for the whole visit
+    song::Song* s = fArr->song();
+    if (!s) return;
+    if (phase == 0) *from = s->history().undoSteps().size();
+    else if (phase == 1) { s->squashSince(*from, "Change device"); fArr->edited(true); }
+    else while (s->history().undoSteps().size() > *from && fArr->undoRedo(false)) {}
+  };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});

@@ -47,6 +47,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Save as template… |  | `project.saveTemplate` |
 | New song |  | `project.newDefault` |
 | Export settings… |  | `settings.export` |
+| Performance settings… |  | `settings.performance` |
 | Interface and DAC… |  | `settings.audio` |
 | Save a copy… |  | `project.saveCopy` |
 | Open a backup… |  | `project.openBackup` |
@@ -159,12 +160,13 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Assistant |  | `help.assistant` |
 | Command palette (every command, and the Assistant) |  | `help.palette` |
 | Key sheet (every shortcut at a glance) | Shift+/ | `help.keySheet` |
-| Guided tour | F1 | `help.tour` |
+| Guided tour |  | `help.tour` |
 | Lessons… |  | `help.lessons` |
 | Lesson: A rolling bass |  | `lm.rollingBass` |
 | Lesson: Sidechain kick and bass |  | `lm.sidechain` |
 | Lesson: A build with a filter sweep |  | `lm.filterBuild` |
 | Lesson: Mixing a drop |  | `lm.mixDrop` |
+| Tutorial mode | F1 | `help.tutorial` |
 
 ## Edit
 
@@ -186,7 +188,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Snap on or off |  | `snap.toggle` |
 | Snap: next step |  | `snap.next` |
 | Snap and grid menu |  | `snap.menu` |
-| Pick a tool (pointer or scissors) | T (arrangement) | `tools.menu` |
+| Mouse tools: left and right button | T (arrangement) | `tools.menu` |
 | Copy | Cmd/Ctrl+C (arrangement) | `edit.copy` |
 | Cut | Cmd/Ctrl+X (arrangement) | `edit.cut` |
 | Paste | Cmd/Ctrl+V (arrangement) | `edit.paste` |
@@ -270,6 +272,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Record computer audio |  | `rec.computer` |
 | Stop all sound (panic) |  | `transport.panic` |
 | Restart audio engine |  | `audio.restart` |
+| Go to bar… |  | `transport.goToBar` |
 | Song plays while recording computer audio |  | `rec.computerSong` |
 | Play / stop | Space | `transport.play` |
 
@@ -384,4 +387,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom tool | Z (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
 
-310 commands.
+313 commands.

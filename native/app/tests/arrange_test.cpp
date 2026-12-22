@@ -789,6 +789,11 @@ int main(int argc, char** argv) {
       app.key({true, false, Key::Escape});
       settle(0.2);
       check(!A->tutorial(), "Escape ends it");
+      app.key({true, false, Key::F1});
+      const bool f1 = A->tutorial() != nullptr;
+      app.key({true, false, Key::F1});
+      settle(0.2);
+      check(f1 && !A->tutorial(), "F1 starts and ends it");
     }
     menuOf("transport.tempo");
     check(row("Customise the tempo box…") && choose("Hide the tempo box"), "the tempo box has its menu");
