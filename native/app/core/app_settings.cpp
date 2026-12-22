@@ -116,6 +116,7 @@ void AppCore::applyRates() {
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
   ui::LightEngine::power = light ? 0.f : 0.8f;
   ui::texturesOn = !light;
+  dev::EqGraph::lean = light;
   dev::Heard::motion = !light && !back;  // the instruments' pictures move while they play
   const bool follow = p.flag("look.systemMotion");  // the computer's own accessibility settings
   ui::Tween::instant = light || p.flag("look.reduceMotion") || (follow && fHost.reduceMotion() == 1);

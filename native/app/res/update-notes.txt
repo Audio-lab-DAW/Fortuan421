@@ -1,3 +1,7 @@
+v1.833 Pro EQ has a much larger graph. Every band is a filled shape in its own colour, the yellow line shows the sum, and the grid shows every frequency line.
+v1.833 Pro EQ: drag the yellow line up or down to make a band in one move. With the mouse over the graph, the loudest peaks of the sound get a mark, and a drag from a mark makes a narrow band right there.
+v1.833 Pro EQ: the band's shape is picked from eight small pictures instead of a menu. On, Solo, Dynamic, Stereo / Mid / Side and remove stand in one row, and a band only shows the dials its shape uses.
+v1.833 Pro EQ: Ctrl (Cmd) + drag a dot changes its width, cuts can be 72 and 96 dB steep, and Display has a gain range for the graph (6, 12, 24 or 30 dB).
 v1.831 When a new version is out, the update window opens by itself after the start, also when a message is showing in the corner of the window at that moment.
 v1.830 The Mixer menu (the gear on the Mixer) and Settings, Mixer are pictures now. Click a part of the channel to show or hide it, and pick the level speed, strip width, picture and fader design from small drawings. The speed of the levels is at the top of both. The menu stays open, so you see each change in the Mixer.
 v1.829 The devices panel and the transport bar float over the arrangement again, and the tracks show through behind them.

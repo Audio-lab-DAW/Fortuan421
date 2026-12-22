@@ -994,7 +994,7 @@ int main(int argc, char** argv) {
     auto button = [&](const char* l) { ui::View* v = nullptr; std::function<void(ui::View*)> go = [&](ui::View* x) { if (x->hidden() || v) return; if (x->describe() == l) { v = x; return; } for (auto& k : x->children()) go(k.get()); }; go(P()); return v; };
     auto push = [&](const char* l) { ui::View* v = button(l); if (!v) { std::printf("     no button \"%s\"\n", l); return; } SkRect r = v->winRect(); a.click({r.centerX(), r.centerY()}); a.settle(0.4); };
 
-    check(P()->dial("band.f") && button("48 dB/oct"), "the first band shows its slope");
+    check(P()->dial("band.f") && button("48"), "the first band shows its slope");
     a.click(dot(1));
     check(P()->dial("band.dr") && P()->dial("band.th") && std::fabs(P()->state().bands[1].dr + 10) < .01, "a click on a dot selects it; a reacting band has Range and Thresh");
     check(!a.song()->canUndo(), "selecting a band changes nothing in the song");

@@ -861,9 +861,9 @@ namespace eqmap {
 SkRect inner(const SkRect& r) { return r.makeInset(10, 10); }
 float x(const SkRect& in, double hz) { return in.left() + in.width() * (float)(std::log(std::clamp(hz, 20.0, 20000.0) / 20) / std::log(1000.0)); }
 double hz(const SkRect& in, float x) { return 20 * std::pow(1000.0, std::clamp((x - in.left()) / in.width(), 0.f, 1.f)); }
-float yFree(const SkRect& in, double db) { return in.centerY() - in.height() * (float)(std::clamp(db, -60.0, 60.0) / 48); }
-float y(const SkRect& in, double db) { return yFree(in, std::clamp(db, -24.0, 24.0)); }
-double db(const SkRect& in, float y) { return std::clamp((in.centerY() - y) / in.height() * 48.0, -24.0, 24.0); }
+float yFree(const SkRect& in, double db, double half) { return in.centerY() - in.height() * (float)(std::clamp(db, -2.5 * half, 2.5 * half) / (2 * half)); }
+float y(const SkRect& in, double db, double half) { return yFree(in, std::clamp(db, -half, half), half); }
+double db(const SkRect& in, float y, double half) { return std::clamp((in.centerY() - y) / in.height() * 2 * half, -half, half); }
 SkColor bandColor(int i) {
   static const SkColor c[12] = {0xffff6b6b, 0xffff9a3c, 0xfff5c84c, 0xffc6e05a, 0xff3ecf8e, 0xff2ad4c0,
                                 0xff4cc9f0, 0xff4c8dff, 0xff7b7bff, 0xffb583ff, 0xffe57bff, 0xffff7bb8};

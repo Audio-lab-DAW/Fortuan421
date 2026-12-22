@@ -104,7 +104,8 @@ class PictureView : public ui::View {
   std::function<void(const std::string& key)> onTouch;
   // Pro EQ (eq_panel.cpp): drag a dot (frequency, gain; every selected one moves along), Shift = add to the selection, a box
   // over empty space selects, wheel = width or slope, double-click = a new band or this one on / off, Alt-click removes
-  // (Alt on empty space adds), right-click = the band's menu or the analyser's
+  // (Alt on empty space adds), right-click = the band's menu or the analyser's. A press on the curve or on a marked hump of the
+  // spectrum makes a band and the same drag sets it; Ctrl / Cmd + drag = the width
   std::function<void(bool rebuild)> onBands;       // a band changed; rebuild: the controls beside it too
   std::function<void()> onSelect;                  // only the selection changed
   std::function<void(SkPoint at, int band, double hz, double db)> onEqMenu;
@@ -114,7 +115,7 @@ class PictureView : public ui::View {
   // a report of the live spectrum (the EQ's picture then moves until it has fallen away)
   void setSpectrum(const std::vector<float>& post, const std::vector<float>& pre, const std::vector<float>& moves);
   bool tick(double now) override;
-  int addBand(double hz, double db, std::string type = "");  // its number, -1 = there are 12 already
+  int addBand(double hz, double db, std::string type = "", double q = 0);  // its number, -1 = there are 12 already
   SkPoint pressAt{0, 0};  // the last press, where a menu opens
   std::function<void(const std::string& key, int phase)> onHold;  // the hand takes a value (0) or lets go (2)
   std::function<void(int pitch, bool on)> onHear;
@@ -152,6 +153,9 @@ class PictureView : public ui::View {
   std::unique_ptr<EqGraph> fEq;
   std::unique_ptr<DuckGraph> fDuck;
   std::vector<std::pair<double, double>> fEqFrom;  // the bands' frequency and gain when the drag began
+  std::vector<double> fEqQ;                        // and their width
+  bool fEqNew = false;                             // a press on the curve or a hump: the band is made when the pointer moves
+  double fEqNewHz = 0, fEqNewQ = 0;
   std::set<int> fEqBase;
   double fEqDrawn = -1, fSlope = 0;
   bool fBoxing = false, fMoved = false;
@@ -402,7 +406,8 @@ class DevicePanel : public ui::View {
   void eqGraphMenu(SkPoint at, double hz, double db);
   void eqDisplayMenu();
   std::vector<ui::MenuItem> eqDisplayItems();
-  ui::Button *fEqDisplay = nullptr, *fEqOn = nullptr;
+  ui::Button* fEqDisplay = nullptr;
+  IconButton* fEqOn = nullptr;
   void wake(double now) override;
   bool fEqDirty = false;
   // Remote Controls
