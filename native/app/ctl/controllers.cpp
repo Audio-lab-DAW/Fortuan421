@@ -59,6 +59,11 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
            Maps& m = fHub->maps();
            m.learnMode(!m.learnOn());
          }});
+  R.add({"clip.double", "Double the clip", "Edit", "loop twice as long repeat push", Key::Unknown, 0, [this] {
+           Model& m = fHub->model();
+           const int t = m.selectedTrack();
+           fWin.notify(t < 0 ? "Select a track or a clip first" : m.doubleClip(t), 0);
+         }});
   R.add({"ctl.stopAll", "Stop all controllers (MIDI control off)", "Edit", "midi off", Key::Unknown, 0, [this] {
            const bool stop = !fHub->stopped();
            fHub->stopAll(stop);

@@ -198,6 +198,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 |---|---|---|
 | Undo history… |  | `edit.undoHistory` |
 | MIDI learn | Cmd/Ctrl+L | `ctl.learn` |
+| Double the clip |  | `clip.double` |
 | Stop all controllers (MIDI control off) |  | `ctl.stopAll` |
 | Pad and key pressure on or off |  | `midi.pressure` |
 | Clear the clip log |  | `mix.clearClips` |
@@ -291,6 +292,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Arm the selected track for recording |  | `rec.arm` |
 | Disarm all tracks |  | `rec.disarmAll` |
 | Punch in and out: record only between the locators |  | `rec.punch` |
+| Fixed length recording on or off |  | `rec.fixed` |
 | Record settings |  | `rec.menu` |
 | Quantize notes while recording on or off |  | `rec.quantize` |
 | Capture what you just played | Cmd/Ctrl+Shift+C | `transport.capture` |
@@ -453,4 +455,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom tool | Z (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
 
-374 commands.
+376 commands.
