@@ -66,12 +66,15 @@ class Push1 : public Surface {
   uint8_t pad(int i) const { return fSentPad[i]; }   // i 0..63, bottom-left first
   uint8_t button(int cc) const { return fSentBtn[cc & 127]; }
   enum class Mode : uint8_t { Note, Drum, Session, Mixer, Chord };  // Chord = Chord Match on the pads (Shift + Note)
-  enum class Page : uint8_t { Device, Volume, Pan, Scales, Repeat, Browser, Hold };
+  enum class Page : uint8_t { Device, Volume, Pan, Scales, Repeat, Browser, Hold, Sets };  // Sets = Chord Match presets on the pads
   Mode mode() const;
   Page page() const;
   Arp& arp() { return fArp; }
+  std::array<std::string, 64> padTexts() const;  // chord, note and preset names on the pads (the Push window)
   int octave() const { return fOct; }
   int padPitch(int x, int y) const;  // the note a pad plays in Note mode (-1 none)
+  void showSets(bool on);            // Chord Match's presets on the pads without holding Note
+  bool setsOpen() const;
   void setChordMatch(bool on);       // Chord Match on the pads (also Shift + Note on the Push)
   int drumSelected() const { return fDrumSel; }
   static constexpr int kSteps = 32;  // drum mode: the top 4 rows are 32 steps of 1/16 of the selected pad
@@ -126,6 +129,20 @@ class Push1 : public Surface {
   void browserSelect();
   void flash();
   void wantChordPads(Want& w);
+  // the presets page (push1_sets.cpp)
+  struct SetCell { enum Kind { None, Group, Set, Try } kind = None; int i = 0; };
+  SetCell setsCell(int j) const;
+  bool setsGrid() const;
+  int setsRows() const;
+  void setsBegin();
+  void setsEnd();
+  void setsLoad(int set);
+  void setsScroll(int d);
+  void setsPad(int i, bool on, int vel);
+  void setsKnob(int k, int dir);
+  void wantSetPads(Want& w);
+  void wantSetScreen(Want& w) const;
+  double holdSec() const;  // how long the pressed hold button must be down
   void playPress();
   void nudge(const std::string& id, double dn);
   std::vector<int> playTracks() const;  // armed instrument tracks, else the selected one
@@ -177,6 +194,10 @@ class Push1 : public Surface {
   double fHoldT = 0;
   bool fHoldOpen = false;
   bool fSnapScales = false, fSnapRepeat = false, fSnapArp = false;  // state before the press (a hold restores it)
+  Mode fSnapMode = Mode::Note;
+  bool fSetsStay = false;               // the presets page stays without holding Note
+  int fSetGroup = 0, fSetOff = 0, fSetTry = -1;
+  std::map<int, int> fSetLast;          // group -> the preset used there last
   int fQuantGrid = 4, fQuantAmt = 100;  // Quantize hold page (1/16, 100 %)
   // browser
   int fBrKind = -1;                    // -1 closed; 0 instruments, 1 effects, 2 presets, 3 new track

@@ -1,9 +1,12 @@
 // Fortuan Native: a Push 1 on the whole app (AppCore, the real song, the test clock), not on a made-up model: every knob,
 // button and pad must reach the song on the screen. Run by fortuan_native_ctl_test.
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <set>
 #include <string>
+#include <thread>
 
 #include "arrange/arrange.h"
 #include "cmds/more_commands.h"
@@ -13,7 +16,9 @@
 #include "devices/catalog.h"
 #include "json.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
 #include "midiwin/midiwin.h"
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
@@ -212,6 +217,114 @@ int pushAppChecks(const std::string& out) {
   frames(3);
   press(p1::Select);
   check(fm::json::toText(S->trackValue(1).get("fx")) != before && undoSteps() == u0 + 1, "Select keeps the preset, one undo step");
+
+  // ---- Chord Match's presets on the pads: hold Note (the hub runs on the real clock: a hold is really held)
+  auto wait = [&](int ms) {
+    for (int i = 0; i < ms; i += 10) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); frames(1); }
+  };
+  auto shot = [&](const std::string& file) {
+    frames(4);
+    SkPixmap px;
+    SkFILEWStream f((out + "/" + file).c_str());
+    if (surf->peekPixels(&px)) SkPngEncoder::Encode(&f, px, {});
+  };
+  midiwin::Hub& ch = midiwin::hub();
+  const int own0 = (int)ch.cm.own.size();
+  press(p1::Device);
+  press(Note);
+  check(p->mode() != Push1::Mode::Chord && !p->setsOpen(), "a tap on Note stays a tap");
+  cc(Note, 127); wait(320);
+  check(p->setsOpen() && has(p->lcd()[0], "My sets") && has(p->lcd()[0], "Soul/Jz"), "holding Note names the groups on the display");
+  check(p->pad(56 + 2) != 0 && p->pad(48 + 3) != 0 && p->pad(48 + 4) == 0, "twelve groups light the top two pad rows");
+  pad(56 + 2, true); pad(56 + 2, false); frames(2);
+  check(p->pad(56 + 2) == colorOf(midiwin::padGroupColor(2) & 0xffffff) && p->pad(40) != 0 && p->pad(40 + 7) != 0, "a group pad opens it: its eight presets below");
+  pad(40 + 3, true); pad(40 + 3, false); frames(2);
+  check(ch.cm.selected() == own0 + 3 && p->pad(40 + 3) == kPadGreen && p->mode() == Push1::Mode::Chord, "a preset pad loads it, in green, and turns Chord Match on");
+  std::printf("     %s\n     %s\n     %s\n     %s\n", p->lcd()[0].c_str(), p->lcd()[1].c_str(), p->lcd()[2].c_str(), p->lcd()[3].c_str());
+  const size_t h0 = ch.ring.notes().size();
+  pad(0, true); frames(1);
+  check(ch.cm.cur() == 0 && p->pad(0) == kPadGreen, "the bottom row plays its chords");
+  pad(0, false); frames(1);
+  (void)h0;
+  cc(Shift, 127); pad(40 + 5, true); pad(40 + 5, false); cc(Shift, 0); frames(1);
+  check(ch.cm.pinned(own0 + 5) && ch.cm.selected() == own0 + 3, "Shift + a preset makes it a favourite");
+  for (int i = 0; i < 2; ++i) cc(Enc0 + 1, 1);
+  check(ch.cm.selected() == own0 + 4, "knob 2: the next preset");
+  for (int i = 0; i < 2; ++i) cc(Enc0, 1);
+  check(ch.cm.selected() == own0 + 8 && has(p->lcd()[0], std::string(1, kSelGlyph) + "Soul"), "knob 1: the next group");
+  app->controllers()->openPush();
+  shot("push-presets.png");
+  cc(Note, 0); frames(2);
+  check(!p->setsOpen() && p->mode() == Push1::Mode::Chord && ch.cm.selected() == own0 + 8, "let go: the pads play the preset");
+  cc(Note, 127); wait(320); cc(Note, 0); frames(2);
+  check(p->mode() == Push1::Mode::Chord, "a hold alone switches nothing");
+  ch.prefs->set("cmb.padPage", frame::Json("grid"));
+  ch.showPresetsOnPads(true); frames(2);
+  check(p->setsOpen() && p->pad(0) != 0 && has(p->lcd()[3], "Knob 2 Preset"), "from the menu, everything at once: every pad a preset");
+  press(OctDn);
+  check(p->pad(63) != 0 && p->pad(7) != 0, "Octave scrolls the page");
+  pad(56, true); pad(56, false); frames(1);
+  press(Note);
+  check(!p->setsOpen() && p->mode() == Push1::Mode::Chord, "Note closes it");
+  ch.prefs->set("cmb.padPage", frame::Json("groups"));
+
+  // ---- a pad's own colour, effect and brightness, kept in the preset
+  ch.cm.load((int)ch.cm.own.size() + 1);
+  frames(2);
+  const std::string base = ch.cm.current().name;
+  midiwin::PadStyle ps;
+  ps.color = midiwin::padColours()[0].first;
+  ch.cm.setPadStyle(63, ps);
+  ch.repaintPush();
+  check(ch.cm.current().name == "My " + base && p->pad(63) == shade(colorOf(0xff4d4d), 1), "a chord pad's own colour shows on the Push; a built-in preset becomes yours first");
+  ch.cm.setPadStyle(0, ps);
+  ch.repaintPush();
+  check(p->pad(0) == colorOf(0xff4d4d), "a note pad with its own colour stands out at full brightness");
+  ps.bright = 2;
+  ch.cm.setPadStyle(0, ps);
+  ch.repaintPush();
+  check(p->pad(0) == shade(colorOf(0xff4d4d), 2), "Low brightness dims it");
+  auto seen = [&](int fx, int i) {
+    midiwin::PadStyle q;
+    q.fx = fx;
+    ch.cm.setPadStyle(i, q);
+    ch.repaintPush();
+    std::set<int> v;
+    for (int k = 0; k < 60; ++k) { std::this_thread::sleep_for(std::chrono::milliseconds(18)); frames(2); v.insert(p->pad(i)); }
+    return v;
+  };
+  const auto rain = seen(1, 1), breath = seen(3, 2), flash = seen(6, 3);
+  check(rain.size() >= 3, "Rainbow walks through the hues (" + std::to_string(rain.size()) + ")");
+  check(breath.size() == 3, "Breathe steps through three shades (" + std::to_string(breath.size()) + ")");
+  check(flash.size() == 2 && flash.count(0), "Flash goes on and off");
+  ch.saveCmb();
+  {
+    midiwin::Hub again;
+    again.bind(*ch.prefs);
+    check(again.cm.current().pads.size() == 5 && again.cm.padStyle(63).color == midiwin::padColours()[0].first && again.cm.padStyle(2).fx == 3, "the looks come back from the settings");
+  }
+
+  // ---- the right-click on a pad, in the Push window and in the Chord Match window
+  ui::Window& win = app->controllers()->window();
+  auto layerNamed = [&](const std::string& n) -> ui::View* {
+    for (ui::View* l : win.layers()) if (l->describe() == n) return l;
+    return nullptr;
+  };
+  ui::View* pw = layerNamed("Push 1");
+  frames(3);
+  const size_t before2 = win.layers().size();
+  if (pw) {
+    const SkRect r = pw->winRect();
+    app->pointer({PointerEvent::Down, r.left() + 132 + 26, r.top() + 150 + 19, 1, 1, 0});
+    app->pointer({PointerEvent::Up, r.left() + 132 + 26, r.top() + 150 + 19, 1, 1, 0});
+  }
+  shot("push-pad-menu.png");
+  check(pw && win.layers().size() == before2 + 1, "a right-click on a pad of the Push window opens its menu");
+  while (win.layers().size() > before2) win.closeLayer(win.layers().back());
+  if (pw) win.closeLayer(pw);
+  midiwin::openChordMatch(win, ch);
+  shot("chord-pads.png");
   app->controllers()->hub().setMidi(nullptr);
+  check(!ch.showPresetsOnPads, "the Push goes: its presets page goes with it");
   return gFails;
 }

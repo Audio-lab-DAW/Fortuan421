@@ -424,6 +424,7 @@ int main(int argc, char** argv) {
   m.inject("in:p1", {0x90, 36 + 6 * 8 + 2, 100});
   check(!model.launched.empty() && model.launched.back() == std::make_pair(2, 1), "a pad launches its clip");
   m.inject("in:p1", {0xB0, p1::Note, 127});
+  m.inject("in:p1", {0xB0, p1::Note, 0});
 
   // ---- browser on the display: Add Track lists, knobs move, Select adds + flash
   m.inject("in:p1", {0xB0, p1::AddTrack, 127});

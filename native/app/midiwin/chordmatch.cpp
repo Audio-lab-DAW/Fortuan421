@@ -567,6 +567,23 @@ ChordSet& ChordMatch::editable() {
   return own.back();
 }
 
+PadStyle ChordMatch::padStyle(int pad) const {
+  const auto& P = current().pads;
+  auto it = P.find(pad);
+  return it == P.end() ? PadStyle{} : it->second;
+}
+
+void ChordMatch::setPadStyle(int pad, const PadStyle& st) {
+  if (pad < 0 || pad > 63) return;
+  ChordSet& s = editable();
+  if (st.plain()) s.pads.erase(pad);
+  else s.pads[pad] = st;
+}
+
+void ChordMatch::clearPadStyles() {
+  if (!current().pads.empty()) editable().pads.clear();
+}
+
 int ChordMatch::rows() const { return std::clamp(current().cfg.rows, 1, 4); }
 
 void ChordMatch::setRows(int r) {
@@ -662,6 +679,13 @@ std::array<PadLook, 64> ChordMatch::look() const {
       p.shade = p.held || i == fCur ? 0 : 1;  // the chord played last at full brightness, the others one step down
       auto h = H.find(i);
       if (h != H.end() && !p.held) p.hint = h->second;
+      if (auto st = s.pads.find(y * 8 + x); st != s.pads.end()) {
+        if (st->second.color) p.color = st->second.color;
+        if (p.shade) {
+          p.fx = st->second.fx;
+          p.shade = p.fx ? st->second.bright : std::min(2, 1 + st->second.bright);
+        }
+      }
       p.text = chordName(s.ch[i], s.cfg);
     }
   const Chord* c = harm();
@@ -686,8 +710,69 @@ std::array<PadLook, 64> ChordMatch::look() const {
       p.shade = p.held ? 0 : 2;  // note pads two steps under full
       p.level = n.root ? 0 : n.ct ? 1 : 2;
       p.text = noteName(n.m, fl);
+      if (auto st = s.pads.find(y * 8 + x); st != s.pads.end() && !p.held) {
+        if (st->second.color) p.color = st->second.color;
+        p.fx = st->second.fx;
+        p.shade = st->second.bright;  // a note pad with its own look stands out: from full brightness down
+      }
     }
   return L;
+}
+
+// ---- pad looks and the presets page
+
+const std::vector<std::string>& padEffects() {
+  static const std::vector<std::string> v = {"None", "Rainbow", "Breathe slow", "Breathe medium", "Breathe fast", "Flash slow", "Flash medium", "Flash fast"};
+  return v;
+}
+
+const std::vector<std::pair<SkColor, std::string>>& padColours() {
+  static const std::vector<std::pair<SkColor, std::string>> v = {
+      {hexColor("#ff4d4d"), "Red"},  {hexColor("#ff9a3c"), "Orange"}, {hexColor("#ffd23c"), "Yellow"}, {hexColor("#9be84a"), "Lime"},
+      {hexColor("#3ecf8e"), "Green"}, {hexColor("#2fd6d0"), "Cyan"},   {hexColor("#4c8dff"), "Blue"},   {hexColor("#7d5cff"), "Indigo"},
+      {hexColor("#b583ff"), "Violet"}, {hexColor("#ff5cc8"), "Pink"},  {hexColor("#ffffff"), "White"}};
+  return v;
+}
+
+int padGroupCount() { return 2 + libGroupCount(); }
+
+const char* padGroupName(int g) {
+  static const char* kShort[] = {"Favs", "My sets", "Pop", "Soul/Jz", "Hip-hop", "House", "Techno", "Score", "Moods", "Progs", "Keys", "Easy"};
+  return g >= 0 && g < (int)std::size(kShort) ? kShort[g] : g >= 2 && g < padGroupCount() ? libGroup(g - 2).name : "";
+}
+
+SkColor padGroupColor(int g) {
+  return g == 0 ? hexColor("#ffd23c") : g == 1 ? hexColor("#e8ebf2") : g < padGroupCount() ? hexColor(libGroup(g - 2).color) : 0;
+}
+
+int padGroupOf(const ChordMatch& m, int set) {
+  const int n = (int)m.own.size();
+  return set < n ? 1 : 2 + (set - n) / 8;
+}
+
+std::vector<int> padGroupItems(const ChordMatch& m, int g) {
+  const int n = (int)m.own.size();
+  std::vector<int> a;
+  if (g == 0) {
+    for (int i = 0; i < m.count(); ++i) if (m.pinned(i)) a.push_back(i);
+    std::vector<int> r;
+    for (int i : m.recent) if (!m.pinned(i)) r.push_back(i);
+    if (r.empty()) return a;
+    while (a.size() % 8) a.push_back(-1);
+    a.insert(a.end(), r.begin(), r.end());
+  } else if (g == 1) {
+    for (int i = 0; i < n; ++i) a.push_back(i);
+  } else {
+    for (int i = n + (g - 2) * 8; i < n + (g - 1) * 8 && i < m.count(); ++i) a.push_back(i);
+  }
+  return a;
+}
+
+std::vector<int> padOrder(const ChordMatch& m) {
+  std::vector<int> a, b;
+  for (int i = 0; i < m.count(); ++i) (m.pinned(i) ? a : b).push_back(i);
+  a.insert(a.end(), b.begin(), b.end());
+  return a;
 }
 
 std::vector<PickGroup> pickGroups(const ChordMatch& m, const std::string& search) {

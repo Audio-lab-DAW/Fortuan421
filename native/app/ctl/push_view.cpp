@@ -8,6 +8,7 @@
 #include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
+#include "midiwin/midiwin.h"
 
 namespace fn::ctl {
 
@@ -122,6 +123,7 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
     key(SkRect::MakeXYWH(bx, kRowY2, kPad, kRowH), p1::Row2 + i, nullptr);
   }
   // pads: bottom-left = pad 0
+  const auto texts = ps ? ps->padTexts() : std::array<std::string, 64>{};
   for (int y = 0; y < 8; y++)
     for (int xx = 0; xx < 8; xx++) {
       const SkRect r = SkRect::MakeXYWH(kPadX + xx * (kPad + kGap), kPadY + (7 - y) * (kPadH + kGap), kPad, kPadH);
@@ -131,6 +133,13 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
       if (v && v != 255) {
         p.setColor(rgbColor(p1::rgbOf(v)));
         c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 2), 3, 3), p);
+      }
+      if (const std::string& t = texts[y * 8 + xx]; !t.empty()) {
+        const uint32_t rgb = v && v != 255 ? p1::rgbOf(v) : 0;
+        const float lum = ((rgb >> 16) & 255) * .3f + ((rgb >> 8) & 255) * .59f + (rgb & 255) * .11f;
+        const float tw = small.measureText(t.c_str(), t.size(), SkTextEncoding::kUTF8);
+        p.setColor(lum > 130 ? SkColorSetRGB(12, 12, 14) : SkColorSetRGB(236, 238, 244));
+        c->drawString(t.c_str(), r.centerX() - tw / 2, r.centerY() + 3, small, p);
       }
     }
   for (int r = 0; r < 8; r++)
@@ -164,7 +173,14 @@ bool PushView::pointer(const PointerEvent& e, SkPoint local) {
   Push1* ps = push();
   if (!ps) return false;
   if (e.kind == PointerEvent::Down) {
-    fDown = hitAt(local);
+    const Hit h = hitAt(local);
+    if (e.button == 1) {  // right-click on a Chord Match pad: its colour, effect and brightness
+      midiwin::Hub* cm = fHub.model().chordMatch();
+      if (h.kind != 0 || !cm || ps->mode() != Push1::Mode::Chord || ps->setsOpen()) return false;
+      midiwin::chordPadMenu(*window(), *cm, h.i, {winRect().left() + local.x(), winRect().top() + local.y()});
+      return true;
+    }
+    fDown = h;
     if (fDown.kind == 0) ps->mirrorPad(fDown.i, true, 100);
     else if (fDown.kind == 1) ps->mirrorButton(fDown.i, true);
     return fDown.kind >= 0;

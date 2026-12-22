@@ -153,6 +153,15 @@ void Hub::saveCmb() {
     const SetCfg& c = s.cfg;
     o.set("name", s.name).set("pin", s.pin).set("ks", c.ks).set("kr", c.kr).set("rows", c.rows).set("vo", c.vo).set("cs", c.cs)
         .set("fit", c.fit).set("mo", c.mo).set("ms", c.ms).set("sd", c.sd).set("ch", ch);
+    if (!s.pads.empty()) {
+      frame::Json pads = frame::Json::array();
+      for (auto& [n, st] : s.pads) {
+        frame::Json q = frame::Json::object();
+        q.set("n", n).set("c", (double)(st.color & 0xffffff)).set("own", st.color != 0).set("fx", st.fx).set("b", st.bright);
+        pads.push(std::move(q));
+      }
+      o.set("pads", pads);
+    }
     own.push(std::move(o));
   }
   prefs->set("cmb.pins", pins);
@@ -163,6 +172,7 @@ void Hub::bind(frame::Prefs& p) {
   prefs = &p;
   p.define("cmb.hint", frame::Json(true));
   p.define("cmb.set", frame::Json(""));
+  p.define("cmb.padPage", frame::Json("groups"));  // hold Note on the Push: "groups" or "grid" (everything at once)
   auto apply = [this] {
     ring.set.quant = quantOf(prefs->text("midi.capQuantize"));
     if (!prefs->get("midi.capGap").isNull()) ring.set.gapSec = prefs->number("midi.capGap");
@@ -190,6 +200,15 @@ void Hub::bind(frame::Prefs& p) {
       s.cfg.mo = (int)o.getNum("mo");
       s.cfg.ms = (int)o.getNum("ms", 40);
       s.cfg.sd = o.get("sd", "up");
+      if (const frame::Json* ps = o.find("pads"))
+        for (const frame::Json& q : ps->a) {
+          PadStyle st;
+          if (q.find("own") && q.find("own")->boolean()) st.color = 0xff000000u | (SkColor)q.getNum("c");
+          st.fx = std::clamp((int)q.getNum("fx"), 0, (int)padEffects().size() - 1);
+          st.bright = std::clamp((int)q.getNum("b"), 0, 2);
+          const int n = (int)q.getNum("n", -1);
+          if (n >= 0 && n < 64 && !st.plain()) s.pads[n] = st;
+        }
       std::string ch = o.get("ch"), tok;
       int i = 0;
       for (size_t k = 0; k <= ch.size() && i < kChordPads; ++k) {

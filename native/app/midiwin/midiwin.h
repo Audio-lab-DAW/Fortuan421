@@ -27,6 +27,9 @@ class Hub {
   // install() points this at the engine's live notes (task NGP2); tests set their own.
   std::function<void(int half, const std::string& track, int pitch, float vel, bool on)> noteOut;
   PadSink* push = nullptr;                // the Push profile (controllers stage) when one is connected
+  // the presets on the Push's pads (as holding Note), without holding: set while a Push 1 is on, else empty
+  std::function<bool()> presetsOnPads;
+  std::function<void(bool)> showPresetsOnPads;
 
   // ---- note source: call these for every note played and controller moved on a track
   void noteOn(const std::string& track, int p, float v);
@@ -72,6 +75,7 @@ ui::View* openChordMatch(ui::Window& w, Hub& h);         // chord rows on top, n
 ui::View* openChordPicker(ui::Window& w, Hub& h, SkPoint at = {60, 60});  // the grouped preset picker
 std::unique_ptr<ui::View> makeChordPicker(Hub& h);       // stage 9b: the same picker as a page (devices dock drawer)
 ui::View* chordMatchMenu(ui::Window& w, Hub& h, SkPoint at);  // the web's cmbMenu()
+ui::View* chordPadMenu(ui::Window& w, Hub& h, int pad, SkPoint at);  // the web's cmbPadMenu(): a pad's colour, effect, brightness
 
 // registers the commands (transport.capture, view.chordMemory, browser.chords, capture.*, chordMatch.*) and wires the
 // song adapter to the arrangement screen

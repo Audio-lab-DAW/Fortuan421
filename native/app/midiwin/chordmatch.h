@@ -60,6 +60,15 @@ struct SetCfg {
   std::string ks;                // and scale ("" = from the first chord)
 };
 constexpr int kChordPads = 32;
+// a pad's own look, kept in the set (the page's s.pc): colour (0 = automatic), effect (index into padEffects), brightness
+struct PadStyle {
+  SkColor color = 0;
+  int fx = 0;            // 0 none, 1 rainbow, 2..4 breathe slow / medium / fast, 5..7 flash slow / medium / fast
+  int bright = 0;        // 0 full, 1 medium, 2 low
+  bool plain() const { return !color && !fx && !bright; }
+};
+const std::vector<std::string>& padEffects();                      // the names, in the order of PadStyle::fx
+const std::vector<std::pair<SkColor, std::string>>& padColours();  // the eleven named colours
 struct ChordSet {
   std::string name;
   bool builtin = false;
@@ -69,6 +78,7 @@ struct ChordSet {
   std::array<char, kChordPads> job{};     // 'h' 'f' 's' 'd' 'c' 'x' or 0
   SetCfg cfg;
   bool pin = false;
+  std::map<int, PadStyle> pads;           // pad 0..63 (y * 8 + x, y from the bottom) -> its own look
 };
 
 // ---- the library: 80 built-in sets in 10 groups (the first 48 are the chord sets of docs/chord-sets.md, 6 families of 8)
@@ -136,6 +146,7 @@ struct PadLook {
   int hint = -1;       // next-chord hint rank (0 likeliest), -1 none
   int level = 0;       // note pads: 0 the chord's root, 1 its other notes, 2 the notes in between
   std::string text;    // chord name or note name
+  int fx = 0;          // the pad's own effect (PadStyle::fx); none while it is played or was played last
 };
 class PadSink {
  public:
@@ -160,6 +171,9 @@ class ChordMatch {
   ChordSet& editable();                    // copy-on-edit: the first edit of a built-in makes "My <name>"
   int rows() const;
   void setRows(int r);                     // fills the rows in use (task DUO)
+  PadStyle padStyle(int pad) const;        // pad 0..63
+  void setPadStyle(int pad, const PadStyle& s);  // makes the set your own first; a plain look is removed
+  void clearPadStyles();
   bool hintsOn = true;
   std::string topTrack, bottomTrack;       // "" = the selected track
   std::vector<int> recent;                 // set indices, newest first (at most 8)
@@ -195,5 +209,14 @@ struct PickGroup {
   std::vector<int> items;  // set indices into ChordMatch::set()
 };
 std::vector<PickGroup> pickGroups(const ChordMatch& m, const std::string& search = "");
+
+// the presets page on the Push's pads (hold Note; the page's cmbBr*): 0 Favourites (then the recent ones from the next pad
+// row), 1 My sets, 2.. the library groups
+int padGroupCount();
+const char* padGroupName(int g);           // short, for a cell of the display
+SkColor padGroupColor(int g);
+int padGroupOf(const ChordMatch& m, int set);
+std::vector<int> padGroupItems(const ChordMatch& m, int g);  // set indices, -1 = an empty pad
+std::vector<int> padOrder(const ChordMatch& m);              // everything at once: pinned, your own, the library
 
 }  // namespace fn::midiwin

@@ -49,6 +49,11 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
 - Tests on the whole app: `tests/push_app_test.cpp` (the Push), `tests/learn_app_test.cpp` (links, pictures `app/controllers.png`), `tests/surfaces_app_test.cpp` (templates, Mackie, HUI, Launchpad X, APC40).
 
 ## Chord Match and the drum step lane (task NUI12b)
+- **Presets on the pads** (`push1_sets.cpp`): hold Note (250 ms or the hold time) or Chord Match menu > Presets on the Push pads. Top two rows =
+  groups, then the open group's presets, bottom row = the loaded preset's first eight chords. Shift + pad = favourite, Octave scrolls, knob 1 = group,
+  knob 2 = preset. Prefs `cmb.padPage` "groups" / "grid" (everything at once).
+- **Pad looks**: `ChordSet::pads` (pad 0..63 -> colour, effect, brightness), saved in `cmb.own`; a built-in preset becomes "My ..." first. Right-click a pad
+  in the Chord Match or the Push window. Effects are stepped on the Push only; the screen shows a still mark.
 - **Chord Match on the pads**: Shift + Note (or the command "Chord Match on the Push pads"). The Push plays `midiwin::Hub` (the same object as the Chord Match window): pads go to `padDown`/`padUp`, its notes reach the top/bottom tracks through the hub's `noteOut`. Lights: chord pads one step dimmer than full, note pads two, the last played chord full, held pads white, next-chord hints breathe (stepped by the app every 0.2 s, the Push 1 has no MIDI clock). All raw: Pads brightness never squeezes these shades. A set picked in the window repaints the Push through `Hub::push`.
 - **Drum step lane**: in Drum mode the top 4 rows are 32 steps of 1/16 of the selected pad, top row first. Tap = add/remove a note of that pad's pitch (36 + pad) in the track's MIDI clip under the playhead (else its first; a new 2-bar clip when there is none). One undo step per tap. On steps in the pad's colour, beats marked, the playing step white.
 - `SongModel::drumPads` reads the kit's `inst.pads` (type colours as the page's DTYPE); drum tracks are `inst.type == "drums"` (or named like a kit).

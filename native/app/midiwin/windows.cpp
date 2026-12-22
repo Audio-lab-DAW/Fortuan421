@@ -344,6 +344,7 @@ class CmbPads : public View {
         if (k.chord) {
           p.setColor(k.color ? shadeColor(k.color, k.shade) : 0xff16171c);
           c->drawRRect(rr, p);
+          if (k.color && k.fx) fxMark(c, r, k);
           if (k.held) { p.setColor(0x55ffffff); c->drawRRect(rr, p); }
           if (!k.text.empty()) drawText(c, x, k.text, r.centerX(), r.centerY() + 4, 11, k.shade == 0 ? 0xff0d0e12 : 0xfff2f4f8, true);
         } else {
@@ -354,6 +355,7 @@ class CmbPads : public View {
             float sh = k.level == 0 ? 14 : k.level == 1 ? 8 : 4;
             p.setColor(k.held ? k.color : shadeColor(k.color, k.level == 0 ? 0 : k.level == 1 ? 1 : 2));
             c->drawRoundRect(SkRect::MakeLTRB(r.left() + 4, r.bottom() - 4 - sh, r.right() - 4, r.bottom() - 4), 2, 2, p);
+            if (k.fx) fxMark(c, r, k);
             if (k.held) { p.setColor(withAlpha(k.color, 0.35f)); c->drawRRect(rr, p); }
             drawText(c, x, k.text, r.centerX(), r.top() + 20, 11, k.level == 2 ? 0xff8b909c : 0xffe8ebf2, true);
           }
@@ -367,10 +369,35 @@ class CmbPads : public View {
         }
       }
   }
+  // a pad's own effect is a still mark on the screen (the Push itself moves): stripes = rainbow, one to three dots =
+  // breathe slow to fast, bars = flash
+  void fxMark(SkCanvas* c, const SkRect& r, const PadLook& k) {
+    SkPaint p;
+    p.setAntiAlias(true);
+    if (k.fx == 1) {
+      const auto& col = padColours();
+      const int pick[6] = {0, 2, 4, 6, 8, 9};
+      const float w = (r.width() - 12) / 6;
+      for (int i = 0; i < 6; ++i) {
+        p.setColor(col[pick[i]].first);
+        c->drawRect(SkRect::MakeXYWH(r.left() + 6 + i * w, r.top() + 5, w, 4), p);
+      }
+      return;
+    }
+    p.setColor(0xe6ffffff);
+    const bool flash = k.fx >= 5;
+    const int n = flash ? k.fx - 4 : k.fx - 1;
+    for (int i = 0; i < n; ++i) {
+      if (flash) c->drawRect(SkRect::MakeXYWH(r.left() + 6 + i * 6, r.top() + 5, 3, 8), p);
+      else c->drawCircle(r.left() + 8 + i * 7, r.top() + 8, 2.2f, p);
+    }
+  }
   bool pointer(const PointerEvent& e, SkPoint p) override {
-    if (e.kind == PointerEvent::Down && e.button == 0) {
+    if (e.kind == PointerEvent::Down) {
       int x = (int)(p.x() / (kPad + kGap)), y = 7 - (int)(p.y() / (kPad + kGap));
       if (x < 0 || x > 7 || y < 0 || y > 7) return false;
+      if (e.button == 1) { chordPadMenu(*window(), fH, y * 8 + x, {winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
+      if (e.button != 0) return false;
       fX = x; fY = y;
       fH.padDown(x, y, 0.8f);
       return true;
@@ -787,6 +814,59 @@ std::unique_ptr<View> makeChordPicker(Hub& h) {
   return box;
 }
 
+View* chordPadMenu(Window& w, Hub& h, int pad, SkPoint at) {
+  Hub* hp = &h;
+  const ChordSet& s = h.cm.current();
+  const int x = pad % 8, y = pad / 8, i = h.cm.chordIndex(x, y);
+  const PadStyle now = h.cm.padStyle(pad);
+  auto set = [hp, pad](PadStyle st) {
+    hp->cm.setPadStyle(pad, st);
+    hp->saveCmb();
+    hp->cmbChanged();
+    hp->repaintPush();
+  };
+  auto item = [&](const std::string& label, bool on, PadStyle st) {
+    ui::MenuItem m;
+    m.label = label;
+    m.check = true;
+    m.checked = on;
+    m.run = [set, st] { set(st); };
+    return m;
+  };
+  std::vector<ui::MenuItem> m;
+  ui::MenuItem head;
+  head.disabled = true;
+  if (!h.cm.isChordPad(x, y)) head.label = "Note pad, row " + std::to_string(y + 1) + ", column " + std::to_string(x + 1);
+  else head.label = "Chord " + std::to_string(i + 1) + (s.has[i] ? ": " + chordName(s.ch[i], s.cfg) : " (empty)");
+  m.push_back(head);
+  ui::MenuItem col, fx, br, one, all;
+  col.label = "Colour";
+  PadStyle st = now;
+  st.color = 0;
+  col.kids.push_back(item("Automatic", !now.color, st));
+  for (auto& [c, name] : padColours()) { st.color = c; col.kids.push_back(item(name, now.color == c, st)); }
+  fx.label = "Effect";
+  st = now;
+  for (int k = 0; k < (int)padEffects().size(); ++k) { st.fx = k; fx.kids.push_back(item(padEffects()[k], now.fx == k, st)); }
+  br.label = "Brightness";
+  st = now;
+  const char* bn[3] = {"Full", "Medium", "Low"};
+  for (int k = 0; k < 3; ++k) { st.bright = k; br.kids.push_back(item(bn[k], now.bright == k, st)); }
+  one.label = "Reset this pad";
+  one.disabled = now.plain();
+  one.run = [set] { set({}); };
+  all.label = "Reset every pad of this preset";
+  all.disabled = s.pads.empty();
+  all.run = [hp] { hp->cm.clearPadStyles(); hp->saveCmb(); hp->cmbChanged(); hp->repaintPush(); };
+  m.push_back(col);
+  m.push_back(fx);
+  m.push_back(br);
+  m.push_back({"-"});
+  m.push_back(one);
+  m.push_back(all);
+  return openMenu(w, std::move(m), at);
+}
+
 View* chordMatchMenu(Window& w, Hub& h, SkPoint at) {
   Hub* hp = &h;
   auto done = [hp] { hp->saveCmb(); hp->cmbChanged(); hp->repaintPush(); };
@@ -864,6 +944,28 @@ View* chordMatchMenu(Window& w, Hub& h, SkPoint at) {
   pin.checked = h.cm.pinned(h.cm.selected());
   pin.run = [hp, done] { hp->cm.setPin(hp->cm.selected(), !hp->cm.pinned(hp->cm.selected())); done(); };
   m.push_back(pin);
+  m.push_back({"-"});
+  ui::MenuItem on;
+  on.label = "Presets on the Push pads (as holding Note)";
+  on.check = true;
+  on.checked = h.presetsOnPads && h.presetsOnPads();
+  on.disabled = !h.showPresetsOnPads;
+  on.run = [hp] { if (hp->showPresetsOnPads) hp->showPresetsOnPads(!hp->presetsOnPads()); };
+  m.push_back(on);
+  if (h.prefs) {
+    ui::MenuItem pg;
+    pg.label = "Holding Note on the Push shows";
+    const std::string cur = h.prefs->text("cmb.padPage");
+    for (auto& [id, name] : std::vector<std::pair<std::string, std::string>>{{"groups", "Groups on the top pads, then their presets"}, {"grid", "Everything at once"}}) {
+      ui::MenuItem it;
+      it.label = name;
+      it.check = true;
+      it.checked = cur == id;
+      it.run = [hp, id = id] { hp->prefs->set("cmb.padPage", frame::Json(id)); hp->repaintPush(); };
+      pg.kids.push_back(it);
+    }
+    m.push_back(pg);
+  }
   return openMenu(w, std::move(m), at);
 }
 
