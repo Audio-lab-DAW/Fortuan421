@@ -26,6 +26,8 @@ class ListRow : public View {
     fB->grow();
     fC = add<Label>(std::move(c), 1, Label::Mut);
   }
+  std::function<void(SkPoint)> onMenu;  // right-click
+  void setNote(const std::string& t) { fC->setText(t); }
   void setCurrent(bool c) { if (c != fCur) { fCur = c; invalidate(); } }
   void dim(bool d) { fA->setRole(d ? Label::Dis : Label::Ink); fB->setRole(d ? Label::Dis : Label::Lab); }
   void paint(SkCanvas* c, const Ctx& x) override {
@@ -36,6 +38,7 @@ class ListRow : public View {
     c->drawRRect(SkRRect::MakeRectXY(bounds(), x.th.radius, x.th.radius), p);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
+    if (e.kind == PointerEvent::Down && e.button == 1 && onMenu) { onMenu({e.x, e.y}); return true; }
     if (e.kind == PointerEvent::Up && e.button == 0 && fClick) { fClick(e.clicks); return true; }
     return e.kind == PointerEvent::Down;
   }
@@ -207,11 +210,11 @@ View* openTimeMachine(Window& w, TimeMachine& tm, std::function<void(const Snaps
 
 const std::vector<Template>& builtinTemplates() {
   static const std::vector<Template> t = {
-      {"beat", "Beatmaking", "Drum rack, bass and a sampler on a 128 BPM grid", 128},
-      {"band", "Band recording", "Audio tracks with a click at 120 BPM", 120},
-      {"song", "Songwriter", "Chords, melody and song-form markers at 100 BPM", 100},
-      {"voice", "Podcast and voice", "A voice chain and a master limiter", 120},
-      {"mix", "Mix session", "Four buses, three returns and a master chain", 120},
+      {"beat", "Beatmaking", "Drums, bass and music groups, vocal chops, FX, reverb and delay returns.", 128},
+      {"band", "Band recording", "Drum mics, bass, guitars, keys and vocals in groups, metronome on.", 120},
+      {"song", "Songwriter", "Vocal, guitar, piano, drums and bass with the song form marked out.", 100},
+      {"voice", "Podcast and voice", "Host and two guests with a voice chain, music and sound effects, a safe master.", 120},
+      {"mix", "Mix session", "Drum, bass, music and vocal buses for stems, three returns, a master chain.", 120},
   };
   return t;
 }
@@ -230,10 +233,37 @@ View* openStart(Window& w, const std::vector<std::string>& recent, StartActions 
   View* left = body->add<View>();
   left->width(360).gap(6);
   left->add<Label>("New project", 1, Label::Mut, 600);
-  for (auto& t : builtinTemplates()) {
-    Template tc = t;
-    View* r = left->add<ListRow>(t.name, t.hint, std::to_string((int)t.bpm), [a, win, b, tc](int) { win->closeLayer(b); if (a.newFrom) a.newFrom(tc); });
+  auto rows = std::make_shared<std::vector<std::pair<ListRow*, Template>>>();
+  auto cur = std::make_shared<std::string>(a.forNew);
+  auto notes = [rows, cur] {
+    for (auto& [r, t] : *rows) r->setNote(!t.key.empty() && t.key == *cur ? "for new songs" : t.bpm > 0 ? std::to_string((int)t.bpm) : "");
+  };
+  auto row = [&](View* to, const Template& tc) {
+    ListRow* r = to->add<ListRow>(tc.name, tc.hint, "", [a, win, b, tc](int) { win->closeLayer(b); if (a.newFrom) a.newFrom(tc); });
+    r->tip = "A new song from it";
+    if (tc.key.rfind("my:", 0) == 0 && a.remove) r->onMenu = [a, win, b, tc, cur, notes](SkPoint p) {
+      std::vector<ui::MenuItem> m;
+      if (tc.key.rfind("my:", 0) == 0 && a.remove) {
+        ui::MenuItem del{"Delete template…", [a, win, b, tc] { win->closeLayer(b); a.remove(tc.key); }};
+        del.danger = true;
+        m.push_back(std::move(del));
+      }
+      openMenu(*win, std::move(m), p);
+    };
+    rows->push_back({r, tc});
+  };
+  row(left, {"", "Empty song", "One instrument and one audio track", 120});
+  for (auto& t : builtinTemplates()) row(left, t);
+  left->add<Label>("Your templates", 1, Label::Mut, 600);
+  if (a.mine.empty()) left->add<Label>("File > Save as template… puts the open song here.", 2, Label::Mut);
+  View* own = left;
+  if (a.mine.size() > 6) {
+    auto* sv = left->add<ScrollView>();
+    sv->height(170);
+    own = sv->content();
   }
+  for (auto& t : a.mine) row(own, t);
+  notes();
   View* right = body->add<View>();
   right->grow().gap(6);
   right->add<Label>("Recent", 1, Label::Mut, 600);

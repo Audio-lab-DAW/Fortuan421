@@ -1,0 +1,322 @@
+// Fortuan Native: unsaved work is never lost, and the app never asks about it (Ilja, 14 Dec 2026).
+//  - closing the app, ✕ on the song tab, a new song, another song: the open song's unsaved changes go into a file in the
+//    settings folder ("autosave"), with its name, its own file and the view beside it;
+//  - the next start brings the last song back as it was, a never-saved one too (also after a crash: the last autosave);
+//  - File > Bring back an unsaved song: the other ones, newest first.
+// Each open song has its own file there (Song::keepId), so two songs called "Untitled" never write over each other.
+// Nothing here owns a timer: it runs on edits, when the app goes to the back and on the way out (docs/perf/cpu-rules.md).
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
+#include <filesystem>
+
+#include "core/app_core.h"
+#include "json.h"
+
+namespace fn {
+namespace fs = std::filesystem;
+using frame::Json;
+namespace {
+constexpr size_t kKeepFiles = 20;  // kept songs: the oldest beyond this go
+
+double wall() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
+fs::path u8(const std::string& s) { return fs::u8path(s); }
+std::string str(const fs::path& p) { auto s = p.u8string(); return std::string(s.begin(), s.end()); }
+
+std::string safeName(std::string s) {
+  for (char& c : s) if (std::string("/\\:*?\"<>|").find(c) != std::string::npos || (unsigned char)c < 32) c = '-';
+  return s.empty() ? "Song" : s;
+}
+
+struct Kept { fs::path file; std::string name, path, info; std::time_t when = 0; fs::file_time_type t{}; };
+
+Kept readKept(const fs::path& f) {
+  Kept k;
+  k.file = f;
+  std::error_code ec;
+  k.t = fs::last_write_time(f, ec);
+  k.when = std::time(nullptr) - (std::time_t)std::chrono::duration_cast<std::chrono::seconds>(fs::file_time_type::clock::now() - k.t).count();
+  std::string t;
+  bool ok = false;
+  fs::path side = f;
+  side.replace_extension(".json");
+  if (frame::readFile(str(side), &t)) {
+    Json j = Json::parse(t, &ok);
+    if (ok) { k.name = j.get("name"); k.path = j.get("path"); k.info = j.get("info"); }
+  }
+  if (k.name.empty()) k.name = str(f.stem());
+  return k;
+}
+
+void removeKept(fs::path f) {
+  std::error_code ec;
+  fs::remove(f, ec);
+  f.replace_extension(".json");
+  fs::remove(f, ec);
+}
+
+std::vector<Kept> listKept(const fs::path& dir) {  // newest first
+  std::vector<Kept> v;
+  std::error_code ec;
+  for (auto& e : fs::directory_iterator(dir, ec))
+    if (e.path().extension() == ".421") v.push_back(readKept(e.path()));
+  std::sort(v.begin(), v.end(), [](const Kept& a, const Kept& b) { return a.t > b.t; });
+  return v;
+}
+
+std::string whenText(std::time_t t) {
+  char b[40];
+  std::strftime(b, sizeof b, "%d %b, %H:%M", std::localtime(&t));
+  return b;
+}
+}  // namespace
+
+bool AppCore::keepSong(song::Song& song) {
+  song::Song* s = &song;
+  if (s->empty() || !s->dirty()) return true;
+  std::error_code ec;
+  const fs::path dir = u8(fHost.settingsDir()) / "autosave";
+  fs::create_directories(dir, ec);
+  const uint64_t seq = s->store().seq();
+  if (s->keepId.empty()) {
+    const long long ms = (long long)(wall() * 1000);
+    char id[24];
+    for (int n = 0;; ++n) {
+      std::snprintf(id, sizeof id, " ~%llx", ms + n);
+      if (!fs::exists(dir / u8(safeName(s->name) + id + ".421"), ec)) break;
+    }
+    s->keepId = safeName(s->name) + id;
+  } else if (s->keepSeq == seq && fs::exists(dir / u8(s->keepId + ".421"), ec)) {
+    noteSession();
+    return true;
+  }
+  std::string err;
+  const fs::path file = dir / u8(s->keepId + ".421");
+  if (!s->saveCopy(str(file), err)) {
+    fUi.notify("Your unsaved work could not be kept: " + err + ". Save the song yourself first (Ctrl or Cmd + S).", 3);
+    return false;
+  }
+  Json j = Json::object();
+  j.set("name", s->name);
+  j.set("path", s->path);
+  int clips = 0;
+  for (auto& t : s->tracks) clips += (int)t.clips.size();
+  char info[80];
+  std::snprintf(info, sizeof info, "%.0f BPM, %d track%s, %d clip%s", s->bpm, (int)s->tracks.size(), s->tracks.size() == 1 ? "" : "s", clips, clips == 1 ? "" : "s");
+  j.set("info", std::string(info));
+  fs::path side = file;
+  side.replace_extension(".json");
+  frame::writeFileAtomic(str(side), j.dump(true));
+  s->keepSeq = seq;
+  fSessionLive = true;
+  auto open = [this, s](const std::string& id) {  // songs in a tab keep their copy, however old
+    if (id == s->keepId || (fArr->song() && id == fArr->song()->keepId)) return true;
+    for (auto& t : fTabs) if (id == (t.song ? t.song->keepId : t.kept)) return true;
+    return false;
+  };
+  auto all = listKept(dir);
+  for (size_t i = kKeepFiles; i < all.size(); ++i) if (!open(str(all[i].file.stem()))) removeKept(all[i].file);
+  noteSession();
+  return true;
+}
+
+void AppCore::noteSession() {
+  song::Song* s = fArr->song();
+  if (!s || !fSessionLive || fTabBusy) return;
+  noteTab();
+  frame::Session& S = fFrame->session;
+  S.project = s->path;
+  S.playhead = fArr->cursor();
+  S.zoom = fArr->view().ppb;
+  S.scroll = fArr->view().x0;
+  S.extra.set("scrollY", Json((double)fArr->view().y0));
+  S.extra.set("track", Json((double)fArr->selTrack));
+  S.extra.set("kept", Json(s->dirty() ? s->keepId : std::string()));
+  Json tabs = Json::array();
+  for (auto& t : fTabs) {
+    Json j = Json::object();
+    j.set("name", t.name).set("path", t.path).set("kept", t.kept).set("look", t.look);
+    j.set("x0", t.view.x0).set("ppb", t.view.ppb).set("y0", (double)t.view.y0).set("at", t.cursor).set("track", t.track);
+    tabs.push(std::move(j));
+  }
+  S.extra.set("tabs", std::move(tabs));
+  S.extra.set("tab", Json(fTab));
+  fFrame->saveSession();
+}
+
+void AppCore::dropKept(const song::Song& s) {
+  if (!fArr->song() || &s != fArr->song()) return;
+  if (!s.keepId.empty()) removeKept(u8(fHost.settingsDir()) / "autosave" / u8(s.keepId + ".421"));
+  fArr->song()->keepId.clear();
+  noteSession();
+}
+
+bool AppCore::openKept(const std::string& file) {
+  const Kept k = readKept(u8(file));
+  SongTab t;
+  t.name = k.name;
+  t.path = k.path;
+  t.kept = str(k.file.stem());
+  showArrangement(true);
+  fSessionLive = true;
+  std::string err;
+  if (inNewTab([&] { return loadTab(t, err); })) return true;
+  if (!err.empty()) fUi.notify("The kept song " + err, 3);
+  return false;
+}
+
+bool AppCore::reopenLast() {
+  frame::Session& S = fFrame->session;
+  std::vector<SongTab> tabs;
+  std::error_code ec;
+  int cur = 0;
+  auto add = [&](SongTab t, bool shown) {
+    if (!t.kept.empty() && !fs::exists(u8(fHost.settingsDir()) / "autosave" / u8(t.kept + ".421"), ec)) t.kept.clear();
+    if (t.kept.empty() && (t.path.empty() || !fs::exists(u8(t.path), ec))) return;
+    t.dirty = !t.kept.empty();
+    if (shown) cur = (int)tabs.size();
+    tabs.push_back(std::move(t));
+  };
+  if (const Json* list = S.extra.find("tabs"); list && !list->a.empty()) {
+    const int shown = (int)S.extra.getNum("tab");
+    for (size_t i = 0; i < list->a.size(); ++i) {
+      const Json& j = list->a[i];
+      SongTab t;
+      t.name = j.get("name"); t.path = j.get("path"); t.kept = j.get("kept");
+      const Json* look = j.find("look");
+      t.look = look && look->boolean();
+      t.view.x0 = j.getNum("x0"); t.view.ppb = j.getNum("ppb"); t.view.y0 = (float)j.getNum("y0");
+      t.cursor = j.getNum("at"); t.track = (int)j.getNum("track");
+      add(std::move(t), (int)i == shown);
+    }
+  } else {  // a session from before the tabs
+    SongTab t;
+    t.path = S.project;
+    t.kept = S.extra.get("kept");
+    t.look = S.zoom > 0;
+    t.view.x0 = S.scroll; t.view.ppb = S.zoom; t.view.y0 = (float)S.extra.getNum("scrollY");
+    t.cursor = S.playhead; t.track = (int)S.extra.getNum("track");
+    if (!t.kept.empty()) t.name = readKept(u8(fHost.settingsDir()) / "autosave" / u8(t.kept + ".421")).name;
+    add(std::move(t), true);
+  }
+  fSessionLive = true;
+  while (!tabs.empty()) {
+    std::string err;
+    showArrangement(true);
+    fTabBusy = true;
+    const bool ok = loadTab(tabs[cur], err);
+    fTabBusy = false;
+    if (ok) {
+      fTabs = std::move(tabs);
+      fTab = cur;
+      lookBack(fTabs[fTab]);
+      if (!fTabs[fTab].path.empty()) { fFiles = {fTabs[fTab].path}; S.addRecent(fTabs[fTab].path); }
+      if (fCtl) fCtl->hub().appChanged();
+      showTabs();
+      noteSession();
+      return true;
+    }
+    fUi.notify("“" + tabs[cur].name + "” " + err, 3);
+    tabs.erase(tabs.begin() + cur);
+    cur = 0;
+  }
+  return false;
+}
+
+void AppCore::openKeptMenu() {
+  auto all = listKept(u8(fHost.settingsDir()) / "autosave");
+  noteTab();
+  all.erase(std::remove_if(all.begin(), all.end(), [&](const Kept& k) {
+    for (auto& t : fTabs) if (str(k.file.stem()) == (t.song ? t.song->keepId : t.kept)) return true;
+    return false;
+  }), all.end());
+  if (all.empty()) { fUi.notify("There is no other unsaved song", 0); return; }
+  if (all.size() == 1) { openKept(str(all[0].file)); return; }
+  std::vector<ui::MenuItem> items;
+  for (size_t i = 0; i < all.size() && i < kKeepFiles; ++i) {
+    ui::MenuItem m;
+    m.label = all[i].name + "  ·  " + whenText(all[i].when) + (all[i].info.empty() ? "" : "  ·  " + all[i].info);
+    m.run = [this, f = str(all[i].file)] { openKept(f); };
+    items.push_back(std::move(m));
+  }
+  ui::openMenu(fUi, std::move(items), {fUi.size().width() / 2 - 130, 80});
+}
+
+void AppCore::wireKeep() {
+  auto before = fArr->onSongChanged;
+  fArr->onSongChanged = [this, before] { if (before) before(); songTick(false); };
+  fFrame->mayQuit = [this] { return mayQuit(); };
+  wireTabs();
+  fFrame->reopenLast = [this] { return reopenLast(); };
+  fFrame->freshSong = [this] {  // nothing to bring back: the template you picked for new songs
+    song::Song* s = fArr->song();
+    if (!fFrame->prefs.text("project.newTemplate").empty() && s && s->path.empty() && !s->dirty()) newDefault();
+  };
+  frame::CommandDef d;
+  d.id = "project.openAutosave"; d.title = "Bring back an unsaved song…"; d.group = "File"; d.keywords = "recover crash autosave backup lost kept";
+  d.run = [this] { openKeptMenu(); };
+  fFrame->cmds.add(std::move(d));
+}
+
+void AppCore::songTick(bool leaving) {
+  song::Song* s = fArr->song();
+  if (!s || s->empty()) return;
+  auto& p = fFrame->prefs;
+  const double t = wall();
+  const uint64_t seq = s->store().seq();
+  if (fAutosaveT < 0) fAutosaveT = t;
+  if (fSnapT < 0) fSnapT = t;
+  if (!s->dirty() || fArr->playing() || fFiles2->recording()) return;  // never while it plays: writing a big song takes a moment
+  if (p.flag("project.autosave") && seq != s->keepSeq && (leaving || t - fAutosaveT >= 60 * p.number("project.autosaveMin"))) {
+    keepSong(*s);
+    fAutosaveT = t;
+  }
+  if (fFileSaveT < 0) fFileSaveT = t;
+  if (p.flag("project.saveFile") && !s->path.empty() && t - fFileSaveT >= 600) {
+    std::string err;
+    if (!s->save("", err)) fUi.notify("The song file could not be saved: " + err, 3);
+    fFileSaveT = t;
+    showTabs();
+  }
+  if (p.flag("project.timeMachine") && seq != fSnapSeq && t - fSnapT >= 600) {
+    fFrame->timeMachine.add(s->name + ": while working", fFrame->snapshotProject(), t);
+    fSnapT = t;
+    fSnapSeq = seq;
+  }
+}
+
+bool AppCore::keepAll() {
+  bool ok = !fArr->song() || keepSong(*fArr->song());
+  for (auto& t : fTabs) if (t.song) ok = keepSong(*t.song) && ok;
+  return ok;
+}
+
+// ended from outside (a signal, log-off): no waiting, no windows
+void AppCore::endNow() {
+  if (fFrame->down()) return;
+  if (fArr->playing()) fArr->stop();
+  keepAll();
+  noteSession();
+  fFrame->shutdown();
+}
+
+bool AppCore::mayQuit() {
+  if (fFrame->down()) return true;
+  if (fFiles2 && fFiles2->recording() && !fQuitWaits) {  // the take becomes a clip first; a second Quit does not wait
+    fQuitWaits = true;
+    fUi.notify("Keeping the recording, then closing…", 0);
+    fFiles2->onRecorded = [this, prev = std::move(fFiles2->onRecorded)](int t) {
+      if (prev) prev(t);
+      if (mayQuit()) { fFrame->shutdown(); fHost.quit(); }
+    };
+    fFiles2->toggleRecord();
+    return false;
+  }
+  if (fArr->playing()) fArr->stop();
+  if (!keepAll() && !fKeepFailed) { fKeepFailed = true; return false; }  // said why; the next Quit closes
+  noteSession();
+  return true;
+}
+
+}  // namespace fn

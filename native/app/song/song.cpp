@@ -16,6 +16,7 @@
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
+#include "sha256.h"
 #include "zip.h"
 
 #define DR_FLAC_IMPLEMENTATION
@@ -222,12 +223,36 @@ bool Song::openValue(const Value& v, const std::string& nm) {
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
 
+std::string Song::keepCover(std::string bytes) {
+  const std::string id = fm::Sha256::hex(bytes);
+  fCovers[id] = std::move(bytes);
+  return id;
+}
+
+std::string Song::cover(const std::string& id) const {
+  if (id.empty()) return "";
+  auto it = fCovers.find(id);
+  if (it != fCovers.end()) return it->second;
+  fm::zip::Reader z;
+  std::string err, out;
+  if (fFile.bytes.empty() || fFile.isAudiolab || !z.open(fFile.bytes, err)) return "";
+  for (const char* n : {"cover/cover.jpg", "cover/cover.png"})
+    if (z.find(n) && z.get(n, 8u << 20, out, err) && fm::Sha256::hex(out) == id) return fCovers[id] = out;
+  return "";
+}
+
+void Song::addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const {
+  const std::string b = cover(text(value().get("info").get("coverId")));
+  if (!b.empty()) parts.push_back({b.compare(0, 4, "\x89PNG") == 0 ? "cover/cover.png" : "cover/cover.jpg", b, Value()});
+}
+
 bool Song::saveCopy(const std::string& p, std::string& err) const {
   fm::pf::PieceCache cache;
   fm::pf::SaveInfo info;
   info.name = name;
   info.version = "native";
   info.parts = fNewParts;
+  addCover(info.parts);
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
   return fm::pf::save(p, value(), fFile.view, old, info, cache, err);
 }
@@ -242,8 +267,12 @@ bool Song::save(const std::string& to, std::string& err) {
   info.version = "native";
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
   info.parts = fNewParts;
+  addCover(info.parts);
   if (previews)  // the song's pictures (stage 16), renewed at every save
-    for (auto& [n, png] : previews(*this)) if (!png.empty()) info.parts.push_back({n, png, Value()});
+    for (auto& [n, png] : previews(*this)) {
+      if (!png.empty()) info.parts.push_back({n, png, Value()});
+      else if (n.rfind("preview/", 0) == 0) info.noPictures = true;  // switched off: the old ones go too
+    }
   if (beforeSave) beforeSave(p);
   if (!fm::pf::save(p, value(), fFile.view, old, info, cache, err)) return false;
   fSavedSeq = fStore.seq();

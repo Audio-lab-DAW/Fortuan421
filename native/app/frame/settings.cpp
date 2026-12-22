@@ -17,6 +17,10 @@ std::map<std::string, std::vector<std::string>>& settingChoices() {
   static std::map<std::string, std::vector<std::string>> m;
   return m;
 }
+std::map<std::string, std::function<std::string()>>& settingNotes() {
+  static std::map<std::string, std::function<std::string()>> n;
+  return n;
+}
 static const std::vector<std::string>& optionsOf(const SettingRow& r) {
   auto it = settingChoices().find(r.id);
   return it == settingChoices().end() ? r.options : it->second;
@@ -93,7 +97,9 @@ class RowView : public View {
     std::string h = r.hint;
     if (!tabTitle.empty()) h = tabTitle + (h.empty() ? "" : " · " + h);
     if (r.restart) h += (h.empty() ? "" : " · ") + std::string("from the next start");
-    if (!h.empty()) left->add<Label>(h, 1, Label::Mut)->lines(2);
+    auto note = settingNotes().find(r.id);
+    if (note != settingNotes().end()) { fNote = note->second; h = fNote(); }
+    if (!h.empty()) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(2); }
     fReset = add<Button>("↺", [this] { fPrefs.reset(fRow.id); });
     fReset->tip = "Put back to the default";
     View* ctl = add<View>();
@@ -141,7 +147,7 @@ class RowView : public View {
         fText->onChange = [this](const std::string& s) { fPrefs.set(fRow.id, Json(s)); };
         break;
       case SettingRow::Action:
-        fAction = ctl->add<Button>("Open…", [run, id = r.id] { if (run) run(id); });
+        fAction = ctl->add<Button>(r.options.empty() ? "Open…" : r.options[0], [run, id = r.id] { if (run) run(id); });
         break;
       default: break;
     }
@@ -150,6 +156,7 @@ class RowView : public View {
   // the control shows the stored value (called after any change, also from outside)
   void sync() {
     Json v = fPrefs.get(fRow.id);
+    if (fNote && fHint) { const std::string n = fNote(); if (fHint->text() != n) fHint->setText(n); }
     if (fToggle && fToggle->on() != v.boolean()) fToggle->setOn(v.boolean(), false);
     for (auto& s : fSegs) s.second->setOn(s.first == v.str());
     if (fChoice) fChoice->setText(valueText(fRow, v) + "  ▾");
@@ -207,7 +214,8 @@ class RowView : public View {
   Slider* fSlider = nullptr;
   NumberField* fNumber = nullptr;
   TextField* fText = nullptr;
-  Label* fValue = nullptr;
+  Label *fValue = nullptr, *fHint = nullptr;
+  std::function<std::string()> fNote;
 };
 
 class TabItem : public View {
@@ -243,7 +251,12 @@ class TabItem : public View {
 
 class SettingsView : public Box {
  public:
-  SettingsView(Prefs& p, std::function<void(const std::string&)> run) : Box(Box::Panel2, 8, true), fPrefs(p), fRun(std::move(run)) {
+  SettingsView(Prefs& p, std::function<void(const std::string&)> run) : Box(Box::Panel2, 8, true), fPrefs(p) {
+    // after a command (Save) the rows show what is true now
+    fRun = [this, run = std::move(run), alive = std::weak_ptr<int>(fAlive)](const std::string& id) {
+      if (run) run(id);
+      if (!alive.expired()) for (RowView* r : fRows) r->sync();
+    };
     width(fW).height(fH).padding(14).gap(10);
     outset = 14;
     View* top = add<View>();
@@ -355,6 +368,7 @@ class SettingsView : public Box {
   std::vector<TabItem*> fTabs;
   std::vector<RowView*> fRows;
   int fTab = 0, fObs = 0;
+  std::shared_ptr<int> fAlive = std::make_shared<int>(0);
 };
 
 // stage 16: a few rows of the schema in another window (the Export window), kept in step with the stored values

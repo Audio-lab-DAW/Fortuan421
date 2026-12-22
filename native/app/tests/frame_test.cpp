@@ -422,8 +422,8 @@ void testPanels(const std::string& out) {
   r.fr().session.recent = {"/Users/x/Music/Fractals.421", "/Users/x/Music/Demo.421"};
   r.fr().cmds.run("file.start");
   r.shot("start");
-  check(r.findAny("Beatmaking Drum rack, bass and a sampler on a 128 BPM grid") != nullptr, "Start screen: the five empty templates are listed");
-  r.click(r.findAny("Songwriter Chords, melody and song-form markers at 100 BPM"));
+  check(r.findAny("Beatmaking Drums, bass and music groups, vocal chops, FX, reverb and delay returns.") != nullptr, "Start screen: the five built-in templates are listed");
+  r.click(r.findAny("Songwriter Vocal, guitar, piano, drums and bass with the song form marked out."));
   check(newKey == "song" && r.layers() == 0, "Start screen: a template starts a new project");
   r.fr().cmds.run("file.start");
   r.settle(0.1);

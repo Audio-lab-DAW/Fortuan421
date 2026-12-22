@@ -21,6 +21,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "samples/library.h"
 #include "song/engine.h"
 #include "song/song.h"
 #include "zip.h"
@@ -128,6 +129,24 @@ int main(int argc, char** argv) {
     bool ok = files::encodeAudio(a, mo, mp3, err);
     check(ok && mp3.size() > 30000 && mp3.size() < 50000 && (uint8_t)mp3[0] == 0xFF && ((uint8_t)mp3[1] & 0xE0) == 0xE0,
           "MP3 320 kbit/s: frames with a sync word, about 40 KB a second (" + std::to_string(mp3.size()) + ")");
+    {  // and back: length, level and pitch of the tone, also behind an ID3 tag; the Sample browser reads the same file
+      files::Pcm b;
+      const bool rd = files::readAudioBytes(mp3, b, err);
+      files::Pcm mid = b, want = a;
+      if (rd && b.frames() > 40000) { mid.L.assign(b.L.begin() + 8000, b.L.begin() + 40000); want.L.assign(a.L.begin() + 8000, a.L.begin() + 40000); }
+      int cross = 0;
+      for (size_t i = 1; i < mid.L.size(); ++i) cross += mid.L[i - 1] < 0 && mid.L[i] >= 0;
+      check(rd && b.sr == 48000 && b.channels() == 2 && std::fabs((double)b.frames() - a.frames()) < 3000 && std::fabs(rms(mid) - rms(want)) < 0.003 && std::abs(cross - 294) <= 1,
+            "MP3 reads back: " + std::to_string(b.frames()) + " frames, level " + fmt(rms(mid)) + ", " + std::to_string(cross) + " cycles " + err);
+      std::string tag("ID3\x03\x00\x00\x00\x00\x00\x0a", 10);
+      files::Pcm c;
+      check(files::readAudioBytes(tag + std::string(10, '\0') + mp3, c, err) && c.frames() == b.frames(), "MP3 behind an ID3 tag");
+      check(!files::readAudioBytes(std::string("ID3") + std::string(40, 'x'), c, err) && !err.empty(), "a broken MP3 is refused with a sentence (" + err + ")");
+      std::ofstream(out + "/tone.mp3", std::ios::binary) << mp3;
+      smp::Pcm q;
+      check(smp::isAudioFile("x/Loop.MP3") && smp::decodeFile(out + "/tone.mp3", q, 0.5, &err) && q.L.size() == 24000 && std::fabs((double)q.frames - b.frames()) < 2,
+            "the Sample browser reads MP3, the first half second only " + err);
+    }
     files::Pcm odd = sine(441, 0.5, 0.2, 96000);
     bool refused = !files::encodeAudio(odd, mo, mp3, err);
     check(refused && !err.empty(), "MP3 refuses 96 kHz with a sentence (" + err + ")");
@@ -377,10 +396,23 @@ int main(int argc, char** argv) {
     s.setLoop(false, 0, 8);
     es.format = files::Format::Wav;
     es.bits = 24;
+    bool sawWave = false;
+    fs::remove_all(out + "/Only stems stems");
+    fs::remove(out + "/Only stems.wav");
     bool ok = x.start(es, out + "/Fractals 421Thalamus.wav", 0, err);
-    for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+    for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); sawWave = x.wave().read() || sawWave; std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
     files::Pcm p;
     bool rd = ok && x.ok() && files::readAudio(out + "/Fractals 421Thalamus.wav", p, err);
+    const auto& wave = x.wave().peaks;
+    const long filled = std::count_if(wave.begin(), wave.end(), [](float v) { return v > 0; });
+    check(sawWave && filled > 100, "The wave of the render is read while it is written (" + std::to_string(filled) + " of " + std::to_string(wave.size()) + " columns)");
+    es.stems = true;
+    es.mix = false;
+    es.tail = 0;
+    s.setLoop(false, 0, 1);
+    ok = x.start(es, out + "/Only stems.wav", 0, err);
+    for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+    check(ok && x.ok() && !fs::exists(out + "/Only stems.wav") && x.written().size() > 1, "Stems alone: one file per track, no mix (" + std::to_string(x.written().size()) + " files)");
     check(rd && rms(p) > 0.001, "421Thalamus renders Fractals' first 8 beats into a WAV with sound (rms " + fmt(rms(p) * 1000) + "e-3; " + x.summary() + ")");
     e.reset();
   }

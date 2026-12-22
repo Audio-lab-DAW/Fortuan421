@@ -132,6 +132,9 @@ class Song {
   bool empty() const { return tracks.empty(); }
 
   std::string path, name;
+  std::string keepId;  // this open song's file in the autosave folder (core/song_keep.cpp), "" = none yet
+  uint64_t keepSeq = 0;  // the state that file holds
+  void setUnsaved() { fSavedSeq = ~(uint64_t)0; }  // it holds work no file has yet (a kept or imported song), until it is saved
   double bpm = 120, endBeat = 64;
   bool loopOn = false;
   double loopA = 0, loopB = 16;
@@ -315,6 +318,9 @@ class Song {
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   int writeAudio(const std::string& dir, std::string& err);
   // task NGP clipfx: a buffer's WAV file ("" = none); setWav adds one made in the app (absolute path; not saved in the .421)
+  // the cover picture: kept under its SHA-256, which the song's info.coverId names; saved as cover/cover.jpg or .png
+  std::string keepCover(std::string bytes);
+  std::string cover(const std::string& id) const;  // "" = not here
   std::string wavPath(const std::string& buf) const;
   void setWav(const std::string& buf, const std::string& absPath) { fWav[buf] = absPath; }
   // task NGP clipfx: clip id -> a WAV file (absolute) the engine plays instead of the clip's buffer, from the clip's start
@@ -348,6 +354,8 @@ class Song {
   bool done(fm::Tx& t, bool live);
   std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir (or an absolute path)
   std::string fAudioDir;
+  mutable std::unordered_map<std::string, std::string> fCovers;  // cover pictures seen in this session (SHA-256 -> JPEG or PNG bytes)
+  void addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const;
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
   std::string sceneFrom(const fm::Value& song, double sr, const std::string& audioDir) const;
 };

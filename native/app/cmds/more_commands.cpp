@@ -708,7 +708,7 @@ void installMoreCommands(AppCore& app) {
   C("project.open", "Open project…", "File", "open", run("file.open"));
   C("project.saveAs", "Save as…", "File", "save as", run("file.saveAs"));
   C("project.export", "Export…", "File", "export bounce mixdown", run("file.export"));
-  C("project.new", "New project…", "File", "new start", run("file.start"));
+  C("project.new", "New project…", "File", "new start tempo template", [ap] { ap->openNewSong(); });
   C("project.exportMidi", "Export MIDI (selected clip, or the whole song)", "File", "midi export mid", S([ap](ui::ArrangeScreen* a, song::Song* s) {
       std::vector<std::string> ids;
       for (auto& id : a->selected()) { int t, c; if (s->findClip(id, t, c) && s->tracks[t].clips[c].midi) ids.push_back(id); }

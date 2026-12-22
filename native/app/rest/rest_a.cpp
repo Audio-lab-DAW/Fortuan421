@@ -374,7 +374,7 @@ void installA(AppCore& app, Reg& C) {
       files::Pcm pcm;
       std::string err;
       int t = S->trackIndex(tid);
-      if (t < 0 || !files::readAudio(paths[0], pcm, err)) { ap->ui().notify("Could not read that file. Try a WAV or FLAC.", 3); return; }
+      if (t < 0 || !files::readAudio(paths[0], pcm, err)) { ap->ui().notify("Could not read that file. Try a WAV, FLAC or MP3.", 3); return; }
       std::string buf = S->addAudio(pcm.L, pcm.R, pcm.sr, err);
       if (buf.empty()) { ap->ui().notify(err, 3); return; }
       std::string nm = fs::u8path(paths[0]).filename().string().substr(0, 80);

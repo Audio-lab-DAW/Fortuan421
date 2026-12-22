@@ -786,6 +786,13 @@ class MenuRow : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override;
   bool sep() const { return fIt.label == "-"; }
+  bool cells() const { return fIt.chips || !fIt.swatches.empty(); }
+  bool passive() const { return sep() || fIt.head; }  // nothing to choose
+  int cellCount() const { return fIt.chips ? (int)fIt.kids.size() : (int)fIt.swatches.size(); }
+  SkRect cellRect(int i) const;
+  void runCell(int i);
+  void turnCheck() { if (fIt.check) fIt.checked = !fIt.checked; invalidate(); }
+  int cell = -1;  // the one under the pointer or picked with the arrows
   const MenuItem& item() const { return fIt; }
   std::string describe() const override { return fIt.label; }
   int index;
@@ -820,7 +827,7 @@ class MenuView : public View {
     active = i;
     // a submenu opens beside its row on hover; any other row closes the one that is open
     if (sub && (i < 0 || rows[i] != subRow)) closeSub();
-    if (openSub && i >= 0 && !rows[i]->item().kids.empty() && !sub) openSubmenu(rows[i]);
+    if (openSub && i >= 0 && !rows[i]->item().kids.empty() && !rows[i]->cells() && !sub) openSubmenu(rows[i]);
   }
   void openSubmenu(MenuRow* r);
   void closeSub() {
@@ -829,9 +836,13 @@ class MenuView : public View {
     subRow = nullptr;
   }
   void choose(MenuRow* r) {
-    if (r->item().disabled || r->sep()) return;
+    if (r->item().disabled || r->passive()) return;
+    if (r->cells()) { if (r->cell >= 0) r->runCell(r->cell); return; }
+    if (r->item().keep) { r->turnCheck(); if (r->item().run) r->item().run(); return; }
     if (!r->item().kids.empty()) { setActive(r->index, true); return; }
-    auto run = r->item().run;
+    close(r->item().run);
+  }
+  void close(std::function<void()> run) {  // the whole menu goes, then it runs
     Window* w = window();
     for (MenuView* m = this; m; m = m->parentMenu)
       if (!m->parentMenu) { w->closeLayer(m); w->closeLayersAbove(nullptr); break; }
@@ -842,11 +853,18 @@ class MenuView : public View {
     auto step = [&](int d) {
       for (int k = 1; k <= n; ++k) {
         int i = ((active < 0 ? (d > 0 ? -1 : 0) : active) + d * k + n * 4) % n;
-        if (!rows[i]->sep() && !rows[i]->item().disabled) { setActive(i, false); return; }
+        if (!rows[i]->passive() && !rows[i]->item().disabled) { setActive(i, false); return; }
       }
     };
     if (e.key == Key::Down) { step(1); previewActive(); return true; }
     if (e.key == Key::Up) { step(-1); previewActive(); return true; }
+    if ((e.key == Key::Left || e.key == Key::Right) && active >= 0 && rows[active]->cells()) {
+      MenuRow* r = rows[active];
+      const int k = r->cellCount();
+      r->cell = r->cell < 0 ? 0 : (r->cell + (e.key == Key::Right ? 1 : k - 1)) % k;
+      r->invalidate();
+      return true;
+    }
     if (e.key == Key::Right && active >= 0 && !rows[active]->item().kids.empty()) {
       setActive(active, true);
       if (sub) { sub->setActive(0, false); sub->previewActive(); }
@@ -878,7 +896,7 @@ class MenuView : public View {
     int n = (int)rows.size();
     for (int k = 1; k <= n; ++k) {
       int i = ((active < 0 ? 0 : active) + d * k + n * 4) % n;
-      if (!rows[i]->item().kids.empty()) {
+      if (!rows[i]->item().kids.empty() && !rows[i]->cells()) {
         closeSub();
         setActive(i, true);
         if (sub) { sub->setActive(0, false); sub->previewActive(); }
@@ -910,6 +928,30 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     height(9);
     return;
   }
+  if (fIt.head) {
+    row().alignItems(1).height(22).padding(0, 10);
+    add<Label>(fIt.label, 1, Label::Mut)->grow();
+    return;
+  }
+  if (cells()) {  // drawn in paint(); the row is as wide as its cells
+    const int n = cellCount();
+    if (fIt.chips) { const SkRect last = cellRect(n - 1); minWidth(last.right() + 12); height(28); }
+    else { minWidth(24 + std::min(n, 12) * 18.f); height(6 + 18.f * ((n + 11) / 12)); }
+    return;
+  }
+  if (!fIt.sub.empty()) {
+    row().alignItems(1).height(36).padding(0, 10).gap(18);
+    View* two = add<View>();
+    two->grow();
+    YGNodeStyleSetMargin(two->node(), YGEdgeLeft, 14);
+    auto* l = two->add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink);
+    if (fIt.danger) l->setColor(0xffff6b6b);
+    if (fIt.disabled) l->setEnabled(false);
+    two->add<Label>(fIt.sub, 0, Label::Mut);
+    if (!fIt.shortcut.empty()) add<Label>(fIt.shortcut, 1, Label::Mut);
+    if (!fIt.kids.empty()) add<Label>("\xE2\x80\xBA", 3, Label::Mut);
+    return;
+  }
   row().alignItems(1).height(24).padding(0, 10).gap(18);
   auto* l = add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink);
   if (fIt.danger) l->setColor(0xffff6b6b);
@@ -920,8 +962,52 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
   if (!fIt.kids.empty()) add<Label>("\xE2\x80\xBA", 3, Label::Mut);  // ›
 }
 
+SkRect MenuRow::cellRect(int i) const {
+  if (!fIt.chips) return SkRect::MakeXYWH(14 + (i % 12) * 18.f, 4 + (i / 12) * 18.f, 14, 14);
+  float x = 12;
+  for (int k = 0;; ++k) {
+    size_t n = 0;  // letters: close enough before a font is at hand
+    for (unsigned char ch : fIt.kids[k].label) n += (ch & 0xC0) != 0x80;
+    const float w = 16 + n * 6.6f;
+    if (k == i) return SkRect::MakeXYWH(x, 3, w, 22);
+    x += w + 4;
+  }
+}
+
+void MenuRow::runCell(int i) {
+  if (fIt.disabled || i < 0 || i >= cellCount()) return;
+  if (!fIt.chips) { fMenu->close([f = fIt.pick, c = fIt.swatches[i]] { if (f) f(c); }); return; }
+  const MenuItem k = fIt.kids[i];
+  if (k.disabled) return;
+  if (!k.keep) { fMenu->close(k.run); return; }
+  if (k.check) for (int j = 0; j < cellCount(); ++j) fIt.kids[j].checked = j == i;
+  invalidate();
+  if (k.run) k.run();
+}
+
 void MenuRow::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
+  if (cells()) {
+    for (int i = 0; i < cellCount(); ++i) {
+      const SkRect r = cellRect(i);
+      const bool hot = active && cell == i;
+      if (!fIt.chips) {
+        c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fill(fIt.swatches[i]));
+        const bool cur = (fIt.swatches[i] & 0xffffff) == (fIt.swatch & 0xffffff);
+        if (hot || cur) c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1.5f, 1.5f), 4, 4), stroke(cur ? t.ink : t.mut, 1.4f));
+        continue;
+      }
+      const MenuItem& k = fIt.kids[i];
+      const bool lit = k.check && k.checked;
+      c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), fill(lit ? t.accentFill : withAlpha(t.light ? t.ink : 0xffffffff, hot && !k.disabled ? 0.16f : 0.07f)));
+      const SkFont f = x.text.inter(500, 11);
+      const float w = f.measureText(k.label.data(), k.label.size(), SkTextEncoding::kUTF8);
+      c->drawSimpleText(k.label.data(), k.label.size(), SkTextEncoding::kUTF8, r.centerX() - w / 2, r.centerY() + 4, f,
+                        fill(k.disabled ? withAlpha(t.mut, 0.5f) : lit ? t.onAccent : k.danger ? 0xffff6b6b : t.ink));
+    }
+    return;
+  }
+  if (fIt.head) return;
   if (sep()) {
     c->drawRect(SkRect::MakeXYWH(8, 4, bounds().width() - 16, 1), fill(withAlpha(t.light ? t.ink : 0xffffffff, 0.08f)));
     return;
@@ -941,10 +1027,15 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
 }
 
 void MenuRow::hoverChanged() {
-  if (!sep() && hovered()) fMenu->setActive(index, true);
+  if (!passive() && hovered()) fMenu->setActive(index, true);
 }
 
-bool MenuRow::pointer(const PointerEvent& e, SkPoint) {
+bool MenuRow::pointer(const PointerEvent& e, SkPoint p) {
+  if (cells()) {
+    int at = -1;
+    for (int i = 0; i < cellCount(); ++i) if (cellRect(i).makeOutset(2, 2).contains(p.x(), p.y())) { at = i; break; }
+    if (at != cell) { cell = at; invalidate(); }
+  }
   if (e.kind == PointerEvent::Down) return true;
   if (e.kind == PointerEvent::Up) { fMenu->choose(this); return true; }
   return false;
@@ -1131,6 +1222,9 @@ View* openDialog(Window& w, const std::string& title, const std::string& body, s
                  std::function<void(int)> done) {
   auto d = std::make_unique<DialogView>(std::move(done));
   DialogView* dv = d.get();
+  size_t letters = 0;
+  for (auto& b : buttons) letters += b.size() + 4;
+  if (letters > 52) d->width(480);  // room for three long answers side by side
   d->add<Label>(title, 4, Label::Ink, 600);
   d->add<Label>(body, 2, Label::Lab);
   View* row = d->add<View>();

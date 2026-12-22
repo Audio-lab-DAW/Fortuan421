@@ -55,7 +55,7 @@ struct Session {
   std::vector<std::string> recent;      // newest first, at most 12
   std::string view = "";                // last view / tab id
   double scroll = 0, zoom = 0;          // arrangement view (stage 6 fills these in)
-  double playhead = 0;                  // seconds
+  double playhead = 0;                  // beats
   Json extra = Json::object();          // other stages' view state, by key
 
   void addRecent(const std::string& path);

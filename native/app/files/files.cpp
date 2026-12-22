@@ -9,17 +9,24 @@
 #include <set>
 
 #include "arrange/arrange.h"
+#include "clips/clips.h"
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
 #include "frame/settings.h"
+#include "include/codec/SkCodec.h"
+#include "include/codec/SkJpegDecoder.h"
+#include "include/codec/SkPngDecoder.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkData.h"
 #include "include/core/SkImage.h"
+#include "include/core/SkRRect.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
+#include "include/encode/SkJpegEncoder.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/platform.h"
+#include "samples/library.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -65,13 +72,76 @@ ExportSettings ExportSettings::fromPrefs(const frame::Prefs& p) {
   return e;
 }
 
+namespace {
+using Values = std::vector<std::pair<std::string, Json>>;
+const char* const kKept[] = {"export.format", "export.bitDepth", "export.mp3", "export.rate", "export.range", "export.tail", "export.loudness",
+                             "export.normalize", "export.truePeak", "export.ceiling", "export.dither"};
+constexpr const char* kOwn = "own:";  // a preset of your own: "own:<name>", its rows in the pref "export.own"
+
+Values presetValues(const frame::Prefs& p, const std::string& preset) {
+  if (preset == "streaming") return {{"export.format", "wav"}, {"export.bitDepth", "24"}, {"export.rate", "44100"}, {"export.loudness", "-14"}, {"export.truePeak", true}, {"export.ceiling", "-1"}};
+  if (preset == "apple") return {{"export.format", "wav"}, {"export.bitDepth", "24"}, {"export.rate", "48000"}, {"export.loudness", "-16"}, {"export.truePeak", true}, {"export.ceiling", "-1"}};
+  if (preset == "club") return {{"export.format", "wav"}, {"export.bitDepth", "24"}, {"export.rate", "48000"}, {"export.loudness", "-9"}, {"export.truePeak", true}, {"export.ceiling", "-0.5"}};
+  if (preset == "cd") return {{"export.format", "wav"}, {"export.bitDepth", "16"}, {"export.rate", "44100"}, {"export.dither", "shaped"}, {"export.truePeak", true}, {"export.ceiling", "-1"}};
+  if (preset == "archive") return {{"export.format", "wav"}, {"export.bitDepth", "32"}, {"export.rate", "project"}, {"export.loudness", "off"}, {"export.normalize", "off"}, {"export.truePeak", false}};
+  if (preset.rfind(kOwn, 0) == 0) {
+    const Json all = p.get("export.own");
+    if (const Json* one = all.find(preset.substr(4))) return one->o;
+  }
+  return {};
+}
+}  // namespace
+
 void applyExportPreset(frame::Prefs& p, const std::string& preset) {
-  auto set = [&](const char* id, Json v) { p.set(id, std::move(v)); };
-  if (preset == "streaming") { set("export.format", "wav"); set("export.bitDepth", "24"); set("export.rate", "44100"); set("export.loudness", "-14"); set("export.truePeak", true); set("export.ceiling", "-1"); }
-  else if (preset == "apple") { set("export.format", "wav"); set("export.bitDepth", "24"); set("export.rate", "48000"); set("export.loudness", "-16"); set("export.truePeak", true); set("export.ceiling", "-1"); }
-  else if (preset == "club") { set("export.format", "wav"); set("export.bitDepth", "24"); set("export.rate", "48000"); set("export.loudness", "-9"); set("export.truePeak", true); set("export.ceiling", "-0.5"); }
-  else if (preset == "cd") { set("export.format", "wav"); set("export.bitDepth", "16"); set("export.rate", "44100"); set("export.dither", "shaped"); set("export.truePeak", true); set("export.ceiling", "-1"); }
-  else if (preset == "archive") { set("export.format", "wav"); set("export.bitDepth", "32"); set("export.rate", "project"); set("export.loudness", "off"); set("export.normalize", "off"); set("export.truePeak", false); }
+  for (auto& [id, v] : presetValues(p, preset)) p.set(id, v);
+}
+
+void listExportPresets(const frame::Prefs& p) {
+  std::vector<std::string> o;
+  for (auto& t : frame::settingsSchema()) for (auto& r : t.rows) if (r.id == "export.preset") o = r.options;
+  for (auto& kv : p.get("export.own").o) o.push_back(kOwn + kv.first + "|" + kv.first);
+  frame::settingChoices()["export.preset"] = std::move(o);
+}
+
+void saveExportPreset(frame::Prefs& p, const std::string& typed) {
+  std::string name;
+  for (char c : typed.substr(0, 60)) if (c != '|') name += c;  // '|' parts a choice's value from its name
+  if (name.empty()) return;
+  Json all = p.get("export.own"), one = Json::object();
+  for (const char* id : kKept) one.set(id, p.get(id));
+  all.set(name, one);
+  p.set("export.own", all);
+  listExportPresets(p);
+  p.set("export.preset", kOwn + name);
+}
+
+bool deleteExportPreset(frame::Prefs& p) {
+  const std::string cur = p.text("export.preset");
+  if (cur.rfind(kOwn, 0) != 0) return false;
+  Json all = p.get("export.own"), left = Json::object();
+  for (auto& kv : all.o) if (kv.first != cur.substr(4)) left.set(kv.first, kv.second);
+  p.set("export.own", left);
+  p.set("export.preset", "custom");
+  listExportPresets(p);
+  return true;
+}
+
+// picking a preset fills the rows; changing one of its rows by hand makes it "Your own choices" again
+void watchExportPresets(frame::Prefs& p) {
+  listExportPresets(p);
+  auto busy = std::make_shared<bool>(false);
+  p.observe([&p, busy](const std::string& id) {
+    if (*busy || id.rfind("export.", 0) != 0) return;
+    const std::string cur = p.text("export.preset");
+    if (id == "export.preset") {
+      *busy = true;
+      applyExportPreset(p, cur);
+      *busy = false;
+      return;
+    }
+    for (auto& [k, v] : presetValues(p, cur))
+      if (k == id && p.get(id).dump() != v.dump()) { p.set("export.preset", "custom"); return; }
+  });
 }
 
 std::string exportFileName(const std::string& pattern, const std::string& songName) {
@@ -115,7 +185,8 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
   fOk = false;
   fCancel = false;
   const std::string main = withExt(outPath, es.format);
-  fJobs.push_back({"the song", main, {}});
+  if (es.mix || !es.stems) fJobs.push_back({"the song", main, {}});
+  const size_t first = fJobs.size();
   if (es.stems) {
     fs::path base(main);
     const std::string dir = (base.parent_path() / (base.stem().string() + " stems")).string();
@@ -149,7 +220,7 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
     // file names (unique) and the kept tracks
     std::set<std::string> used;
     for (size_t i = 0; i < stems.size(); ++i) {
-      Job& j = fJobs[i + 1];
+      Job& j = fJobs[first + i];
       std::string n = exportFileName(j.name, ""), u = n;
       for (int k = 2; used.count(u); ++k) u = n + " " + std::to_string(k);
       used.insert(u);
@@ -157,6 +228,7 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
       j.only = stems[i].second;
     }
   }
+  if (fJobs.empty()) { err = "no track has clips to export"; return false; }
   std::error_code ec;
   fs::create_directories(fWork, ec);
   fAt = 0;
@@ -182,10 +254,12 @@ void Exporter::next() {
   b.tail = fES.tail;
   b.rate = fES.rate;
   fState = Bouncing;
+  fWave.start(b.out, (fTo - fFrom) * 60 / std::max(20.0, fSong.bpm) * fES.rate + fES.tail * fES.rate);
   fEngine.bounce(b, fWork, [this](bool ok, std::string res) { bounced(ok, res); });
 }
 
 void Exporter::bounced(bool ok, const std::string& res) {
+  fWave.done();
   if (!ok) { finish(false, "421Thalamus could not render " + fJobs[fAt].name + ": " + res.substr(0, 200)); return; }
   if (fCancel) { finish(false, "Export cancelled"); return; }
   fState = Processing;
@@ -194,7 +268,7 @@ void Exporter::bounced(bool ok, const std::string& res) {
   const Job j = fJobs[fAt];
   const ExportSettings es = fES;
   const std::string src = fWork + "/bounce.wav";
-  const bool mainFile = fAt == 0;
+  const bool mainFile = j.only.empty();
   fWorker = std::thread([this, j, es, src, mainFile] {
     Pcm pcm;
     std::string err;
@@ -233,6 +307,43 @@ void Exporter::bounced(bool ok, const std::string& res) {
   });
 }
 
+// the wave of the file being rendered, read from the part that is on disk already (a float WAV, two channels)
+void BounceWave::start(const std::string& path, double frames) {
+  if (fFile) std::fclose(fFile);
+  fFile = nullptr;
+  fPath = path;
+  fFrames = std::max(1.0, frames);
+  fAt = 0;
+  peaks.assign(kBins, 0);
+  std::error_code ec;
+  fs::remove(path, ec);  // never the wave of the file before
+}
+void BounceWave::done() {
+  if (fFile) std::fclose(fFile);
+  fFile = nullptr;
+}
+bool BounceWave::read() {
+  if (!fFile) {
+    fFile = fPath.empty() ? nullptr : std::fopen(fPath.c_str(), "rb");
+    if (!fFile) return false;
+  }
+  float buf[2 * 8192];
+  bool any = false;
+  for (int k = 0; k < 24; ++k) {  // at most 1.5 MB a call: it catches up over the next frames
+    std::fseek(fFile, (long)(kHead + fAt * 8), SEEK_SET);
+    const size_t n = std::fread(buf, 8, 8192, fFile);
+    if (!n) break;
+    for (size_t i = 0; i < n; ++i) {
+      const size_t bin = std::min((size_t)kBins - 1, (size_t)((double)(fAt + i) / fFrames * kBins));
+      const float a = std::max(std::fabs(buf[2 * i]), std::fabs(buf[2 * i + 1]));
+      if (a > peaks[bin]) peaks[bin] = a;
+    }
+    fAt += n;
+    any = true;
+  }
+  return any;
+}
+
 void Exporter::poll() {
   fEngine.poll();  // the engine's answers (the bounce) come through its poll
   if (fState == Processing && fWorkDone.load()) {
@@ -240,7 +351,7 @@ void Exporter::poll() {
     fState = Idle;
     if (!fWorkOk) { finish(false, "Could not write " + fJobs[fAt].out + ": " + fWorkErr); return; }
     fWritten.push_back(fJobs[fAt].out);
-    if (fAt == 0) fSummary = fWorkErr;
+    if (fJobs[fAt].only.empty()) fSummary = fWorkErr;
     ++fAt;
     next();
   }
@@ -277,22 +388,53 @@ void Exporter::cancel() {
 namespace {
 using namespace ui;
 
+// the picture of the render: what is done so far, from left to right
+class WaveView : public ui::View {
+ public:
+  explicit WaveView(Exporter& ex) : fEx(ex) { height(64); }
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    const SkRect b = bounds();
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(x.th.display);
+    c->drawRoundRect(b, 6, 6, p);
+    const auto& w = fEx.wave().peaks;
+    if (w.empty()) return;
+    p.setColor(x.th.accent);
+    const float step = b.width() / (float)w.size(), mid = b.centerY(), half = b.height() / 2 - 4;
+    for (size_t i = 0; i < w.size(); ++i) {
+      const float h = std::min(1.f, w[i]) * half;
+      if (w[i] > 0) c->drawRect(SkRect::MakeLTRB(b.left() + step * i, mid - h - 0.5f, b.left() + step * (i + 1) - 0.4f, mid + h + 0.5f), p);
+    }
+  }
+  std::string describe() const override { return "export wave"; }
+
+ private:
+  Exporter& fEx;
+};
+
 class ExportPanel : public Box {
  public:
-  ExportPanel(FileServices& fsv, frame::AppFrame& fr, Exporter& ex, std::function<void(ExportPanel*)> go)
+  ExportPanel(FileServices& fsv, frame::AppFrame& fr, Exporter& ex, bool stemsOnly, std::function<void(ExportPanel*)> go)
       : Box(Box::Panel2, 8, true), fFr(fr), fEx(ex), fGo(std::move(go)) {
     width(560).padding(14).gap(8);
     outset = 14;
     (void)fsv;
     View* top = add<View>();
     top->row().alignItems(1).gap(10);
-    top->add<Label>("Export", 4, Label::Ink, 600);
+    top->add<Label>(stemsOnly ? "Export stems (one file per track)" : "Export", 4, Label::Ink, 600);
     top->add<View>()->grow();
     auto* sv = add<ScrollView>();
     sv->height(380);
     sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"export.preset", "export.format", "export.bitDepth", "export.mp3", "export.rate", "export.range",
                                                              "export.tail", "export.loudness", "export.normalize", "export.truePeak", "export.ceiling",
                                                              "export.dither", "export.stems", "export.stemsByGroup", "export.report", "export.fileName"}));
+    View* pre = add<View>();
+    pre->row().gap(8);
+    pre->add<Button>("Save as preset…", [this] { fFr.cmds.run("export.savePreset"); });
+    pre->add<Button>("Delete preset", [this] { fFr.cmds.run("export.deletePreset"); });
+    fWave = add<WaveView>(fEx);
+    fWave->setHidden(true);
     fStatus = add<Label>("", 2, Label::Lab);
     View* row = add<View>();
     row->row().alignItems(1).gap(8);
@@ -303,20 +445,20 @@ class ExportPanel : public Box {
     });
     fStart = row->add<Button>("Export…", [this] { if (!fEx.busy() && fGo) fGo(this); });
     fStart->setOn(true);
-    fObs = fFr.prefs.observe([this](const std::string& id) {
-      if (id == "export.preset") applyExportPreset(fFr.prefs, fFr.prefs.text("export.preset"));
-    });
   }
-  ~ExportPanel() override { fFr.prefs.unobserve(fObs); }
   void running() {
     fClose->setText("Cancel");
+    fWave->setHidden(false);
     fStatus->setText(fEx.status());
     animate();
   }
-  bool tick(double) override {
+  bool tick(double now) override {
     fEx.poll();
-    fStatus->setText(fEx.status());
-    if (fEx.busy()) return true;
+    if (fStatus->text() != fEx.status()) fStatus->setText(fEx.status());
+    if (fEx.busy()) {
+      if (now - fWaveT > 0.1 && fEx.wave().read()) { fWaveT = now; fWave->invalidate(); }
+      return true;
+    }
     fClose->setText("Close");
     return false;
   }
@@ -332,14 +474,23 @@ class ExportPanel : public Box {
   std::function<void(ExportPanel*)> fGo;
   Label* fStatus;
   Button *fClose, *fStart;
-  int fObs = 0;
+  WaveView* fWave;
+  double fWaveT = 0;
 };
 
-// a WAV / FLAC file's audio as the song's own (at the song's 48 kHz the engine plays it as it is)
+// an audio file as the song's own: WAV, FLAC and MP3 by their bytes, AIFF through the Sample browser's reader. It keeps its
+// own sample rate; the engine converts it when the song is loaded.
 bool loadForSong(const std::string& path, Pcm& p, std::string& err) {
   std::string low = path;
   for (char& c : low) c = (char)std::tolower((unsigned char)c);
-  if (low.size() > 4 && low.compare(low.size() - 4, 4, ".mp3") == 0) { err = "MP3 files cannot be read yet (use WAV or FLAC)"; return false; }
+  if (fs::path(low).extension().string().rfind(".aif", 0) == 0) {
+    smp::Pcm a;
+    if (!smp::decodeFile(path, a, 1e9, &err)) return false;
+    p.sr = a.sr;
+    p.L = std::move(a.L);
+    if (a.ch > 1) p.R = std::move(a.R); else p.R.clear();
+    return true;
+  }
   return readAudio(path, p, err);
 }
 }  // namespace
@@ -349,7 +500,11 @@ bool loadForSong(const std::string& path, Pcm& p, std::string& err) {
 FileServices::FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, ui::ArrangeScreen* arr)
     : fHost(host), fWin(win), fFrame(frame), fArr(arr) {
   sk_sp<SkFontMgr> fonts = host.fontMgr();
-  song::Song::previews = [fonts](const song::Song& s) { return songPreviews(s, fonts); };
+  song::Song::previews = [fonts, this](const song::Song& s) -> std::vector<std::pair<std::string, std::string>> {
+    if (!fFrame.prefs.flag("project.pictures")) return {{"preview/icon.png", ""}, {"preview/wide.png", ""}};
+    return songPreviews(s, fonts);
+  };
+  watchExportPresets(fFrame.prefs);
   registerCommands();
 }
 FileServices::~FileServices() = default;
@@ -365,7 +520,19 @@ void FileServices::registerCommands() {
   C("file.saveAs", "Save As…", "File", [this] { saveAs(); }, Key::S, kPrimary | kShift, "save copy new name");
   C("file.export", "Export…", "File", [this] { openExport(false); }, Key::E, kPrimary | kShift, "bounce render mixdown wav flac mp3");
   C("file.exportStems", "Export stems…", "File", [this] { openExport(true); }, Key::Unknown, 0, "bounce render tracks separately");
-  C("arr.placeAudio", "Place an audio file at the playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac");
+  C("file.exportStemsOnly", "Export stems (one file per track)…", "File", [this] { openExport(true, true); }, Key::Unknown, 0, "bounce render tracks only");
+  C("export.savePreset", "Save the export choices as a preset…", "File", [this] {
+    ui::askText(fWin, "Name this export preset", "My export", [this](const std::string& n) {
+      if (n.empty()) return;
+      saveExportPreset(fFrame.prefs, n);
+      fWin.notify("Export preset “" + n + "” saved on this computer", 1);
+    });
+  }, Key::Unknown, 0, "mixdown settings");
+  C("export.deletePreset", "Delete the picked export preset", "File", [this] {
+    if (deleteExportPreset(fFrame.prefs)) fWin.notify("Preset deleted", 1);
+    else fWin.notify("Pick one of your own presets to delete it. The built-in ones stay", 0);
+  }, Key::Unknown, 0, "mixdown settings");
+  C("arr.placeAudio", "Place an audio file at the playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac mp3 aiff");
   C("transport.record", "Record", "Transport", [this] { toggleRecord(); }, Key::R, 0, "record take input microphone");
   C("file.importElectron", "Bring over projects from the old Fortuan app", "File", [this] {
       std::string msg;
@@ -380,15 +547,16 @@ std::string FileServices::electronMigrateDir() const {
   return (fs::path(fHost.settingsDir()).parent_path() / "AudioLab" / "migrate").string();
 }
 
-void FileServices::openExport(bool stems) {
+void FileServices::openExport(bool stems, bool only) {
   if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
-  if (stems) fFrame.prefs.set("export.stems", Json(true));
+  if (stems && !only) fFrame.prefs.set("export.stems", Json(true));
   song::Song& s = *fArr->song();
   const std::string work = s.audioDir().empty() ? (fs::temp_directory_path() / "fortuan-export").string() : fs::path(s.audioDir()).parent_path().string();
   if (!fExp || fExp->busy() == false) fExp = std::make_unique<Exporter>(s, fArr->engine(), work);
   Exporter* ex = fExp.get();
-  auto panel = std::make_unique<ExportPanel>(*this, fFrame, *ex, [this, ex](ExportPanel* p) {
+  auto panel = std::make_unique<ExportPanel>(*this, fFrame, *ex, only, [this, ex, only](ExportPanel* p) {
     ExportSettings es = ExportSettings::fromPrefs(fFrame.prefs);
+    if (only) { es.stems = true; es.mix = false; }
     song::Song& s = *fArr->song();
     std::string name = exportFileName(es.fileName, s.name) + formatExt(es.format);
     std::string dir = s.path.empty() ? "" : fs::path(s.path).parent_path().string();
@@ -463,7 +631,11 @@ void FileServices::toggleRecord() {
       fRec = RecOff;
       if (onRecording) onRecording();
       if (fArr->playing()) fArr->stop();
-      if (!ok) { fWin.notify("Recording stopped with a problem: " + res.substr(0, 160), 3); return; }
+      if (!ok) {
+        fWin.notify("Recording stopped with a problem: " + res.substr(0, 160), 3);
+        if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }
+        return;
+      }
       bool parsed = false;
       Json j = Json::parse("{" + res + "}", &parsed);
       song::Song* s = fArr->song();
@@ -602,7 +774,44 @@ std::string png(sk_sp<SkSurface> surf) {
 }
 }  // namespace
 
+sk_sp<SkImage> decodePicture(const std::string& bytes) {
+  auto data = SkData::MakeWithCopy(bytes.data(), bytes.size());
+  SkCodec::Result r;
+  std::unique_ptr<SkCodec> c = SkPngDecoder::IsPng(bytes.data(), bytes.size()) ? SkPngDecoder::Decode(data, &r)
+                             : SkJpegDecoder::IsJpeg(bytes.data(), bytes.size()) ? SkJpegDecoder::Decode(data, &r) : nullptr;
+  if (!c || c->dimensions().width() > 8192 || c->dimensions().height() > 8192) return nullptr;
+  return SkCodecs::DeferredImage(std::move(c));
+}
+
+bool prepCover(std::string& bytes, std::string& err) {
+  constexpr size_t kMax = 8u << 20;
+  if (bytes.size() > kMax) { err = "The picture is bigger than 8 MB"; return false; }
+  sk_sp<SkImage> im = decodePicture(bytes);
+  if (!im) { err = "Pick a JPEG or PNG picture, 8192 pixels at most"; return false; }
+  const int big = std::max(im->width(), im->height());
+  if (big > 2048) {
+    const float k = 2048.f / (float)big;
+    sk_sp<SkSurface> surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(std::max(1, (int)std::lround(im->width() * k)), std::max(1, (int)std::lround(im->height() * k))));
+    if (!surf) { err = "Not enough memory for the picture"; return false; }
+    surf->getCanvas()->drawImageRect(im, SkRect::MakeWH((float)surf->width(), (float)surf->height()), SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
+    SkPixmap pm;
+    SkDynamicMemoryWStream out;
+    const bool isPng = bytes[0] != '\xff';
+    SkJpegEncoder::Options jo;
+    jo.fQuality = 90;
+    if (!surf->peekPixels(&pm) || !(isPng ? SkPngEncoder::Encode(&out, pm, {}) : SkJpegEncoder::Encode(&out, pm, jo))) { err = "That picture could not be used"; return false; }
+    sk_sp<SkData> d = out.detachAsData();
+    bytes.assign((const char*)d->data(), d->size());
+    if (bytes.size() > kMax) { err = "The picture is bigger than 8 MB"; return false; }
+  }
+  return true;
+}
+
 std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& s, sk_sp<SkFontMgr> fonts) {
+  const fm::Value I = s.value().get("info");
+  auto infoText = [&](const char* k) { fm::Value v = I.get(k); return v.isStr() ? std::string(v.str()) : std::string(); };
+  const std::string coverBytes = s.cover(infoText("coverId"));
+  const sk_sp<SkImage> cover = coverBytes.empty() ? nullptr : decodePicture(coverBytes);
   std::vector<std::pair<std::string, std::string>> out;
   sk_sp<SkTypeface> tf = fonts ? fonts->legacyMakeTypeface(nullptr, SkFontStyle::Bold()) : nullptr;
   int tracks = 0;
@@ -610,7 +819,10 @@ std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& 
   const double secs = s.endBeat * 60.0 / std::max(20.0, s.bpm);
   char info[128];
   std::snprintf(info, sizeof info, "%.0f BPM  ·  %d:%02d  ·  %d tracks", s.bpm, (int)secs / 60, (int)secs % 60, tracks);
-  const std::string title = s.name.empty() ? "Fortuan song" : s.name;
+  std::string line = info;  // artist and key as in the web app's picture
+  if (!infoText("key").empty()) line += "  ·  " + infoText("key");
+  if (!infoText("artist").empty()) line = infoText("artist") + "  ·  " + line;
+  const std::string title = !infoText("title").empty() ? infoText("title") : s.name.empty() ? "Fortuan song" : s.name;
   auto text = [&](SkCanvas* c, const std::string& t, float x, float y, float size, SkColor col) {
     if (!tf) return;
     SkFont f(tf, size);
@@ -630,8 +842,24 @@ std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& 
     c->clear(SK_ColorTRANSPARENT);
     c->drawRoundRect(SkRect::MakeWH((float)W, (float)H), k ? 0.f : 56.f, k ? 0.f : 56.f, bg);
     const float pad = k ? 56.f : 40.f;
+    if (cover) {  // top right, over the end of a long title
+      const float w = k ? 120.f : 76.f;
+      const SkRect to = SkRect::MakeXYWH(W - pad - w, pad - 6, w, w);
+      const float side = (float)std::min(cover->width(), cover->height());
+      const SkRect from = SkRect::MakeXYWH((cover->width() - side) / 2, (cover->height() - side) / 2, side, side);
+      c->save();
+      c->clipRect(SkRect::MakeWH(to.left() - 16, (float)H));
+      text(c, title, pad, pad + (k ? 52.f : 40.f), k ? 56.f : 40.f, 0xffeef0f5);
+      text(c, line, pad, pad + (k ? 100.f : 80.f), k ? 28.f : 22.f, 0xff9aa3b5);
+      c->restore();
+      c->save();
+      c->clipRRect(SkRRect::MakeRectXY(to, 12, 12), true);
+      c->drawImageRect(cover, from, to, SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear), nullptr, SkCanvas::kStrict_SrcRectConstraint);
+      c->restore();
+    } else {
     text(c, title, pad, pad + (k ? 52.f : 40.f), k ? 56.f : 40.f, 0xffeef0f5);
-    text(c, info, pad, pad + (k ? 100.f : 80.f), k ? 28.f : 22.f, 0xff9aa3b5);
+    text(c, line, pad, pad + (k ? 100.f : 80.f), k ? 28.f : 22.f, 0xff9aa3b5);
+    }
     drawMap(c, s, SkRect::MakeLTRB(pad, pad + (k ? 140.f : 110.f), W - pad, H - pad));
     out.push_back({k ? "preview/wide.png" : "preview/icon.png", png(surf)});
   }
