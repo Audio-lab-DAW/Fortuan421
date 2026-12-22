@@ -1247,6 +1247,17 @@ void ArrangeScreen::buildBottom() {
   analysers.window = [this] { return window(); };
   analysers.engine = [this] { return fEngine.get(); };
   analysers.wakeUp = [this] { animate(); };
+  viz.window = analysers.window;
+  viz.wakeUp = analysers.wakeUp;
+  viz.mapItem = [this] {
+    MenuItem m;
+    m.label = "Map";
+    m.sub = "the small picture of the whole song";
+    m.check = true;
+    m.checked = fMap && !fMap->hidden();
+    m.run = [this] { toggleMap(); };
+    return m;
+  };
   auto track = [this](const std::string& id) -> const song::Track* {
     if (fSong) for (auto& t : fSong->tracks) if (t.id == id) return &t;
     return nullptr;

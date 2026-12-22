@@ -441,6 +441,35 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("analyser.open", frame::Json(std::string("[]")));
   fArr->analysers.restore(fFrame->prefs.text("analyser.open"));
   fArr->analysers.onSave = [this](const std::string& s) { fFrame->prefs.set("analyser.open", frame::Json(s)); };
+  // the Visualizer: shown or not and where it sits are settings, its pictures and sizes are kept beside them
+  {
+    frame::Prefs& P = fFrame->prefs;
+    P.define("layout.viz", frame::Json(false));
+    P.define("layout.vizDock", frame::Json(std::string("bottom")));
+    P.define("visualizer", frame::Json(std::string("{}")));
+    fArr->viz.restore(P.text("visualizer"));
+    auto apply = [this] {
+      if (fVizSet) return;  // our own change
+      frame::Prefs& P = fFrame->prefs;
+      if (P.flag("layout.viz")) fArr->viz.setDock(P.text("layout.vizDock"));
+      else fArr->viz.show(false);
+    };
+    apply();
+    P.observe([apply](const std::string& id) { if (id == "layout.viz" || id == "layout.vizDock") apply(); });
+    fArr->viz.onChange = [this] {
+      fVizSet = true;
+      frame::Prefs& P = fFrame->prefs;
+      P.set("layout.vizDock", frame::Json(fArr->viz.state().dock));
+      P.set("layout.viz", frame::Json(fArr->viz.state().on));
+      P.set("visualizer", frame::Json(fArr->viz.save()));
+      fVizSet = false;
+    };
+    frame::CommandDef d;
+    d.id = "view.visualizer"; d.title = "Visualizer"; d.group = "View"; d.keywords = "spectrogram spectrum waveform levels clipping panel";
+    d.run = [this] { fArr->viz.show(!fArr->viz.state().on); };
+    d.checked = [this] { return fArr->viz.state().on; };
+    fFrame->cmds.add(std::move(d));
+  }
   // the tempo orbit: a switch in Settings > Look, its corner is kept
   fFrame->prefs.define("look.tempoOrbitCorner", frame::Json(std::string("tr")));
   auto orbit = [this] { fArr->orbit()->setCorner(fFrame->prefs.text("look.tempoOrbitCorner")); fArr->orbit()->show(fFrame->prefs.flag("look.tempoOrbit")); };

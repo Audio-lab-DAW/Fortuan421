@@ -434,6 +434,7 @@ void Analysers::place() {
   for (auto it = fSrc.begin(); it != fSrc.end();) {  // sources nobody shows
     bool used = false;
     for (auto& s : fList) used |= std::find(s->src.begin(), s->src.end(), it->first) != s->src.end();
+    used |= onMaster && it->first == "@master";
     it = used ? std::next(it) : fSrc.erase(it);
   }
 }
@@ -441,6 +442,7 @@ void Analysers::place() {
 void Analysers::ask(double now) {
   std::string ids;
   std::vector<std::string> had;
+  if (onMaster) { had.push_back("@master"); ids = "@master"; }
   for (auto& s : fList)
     for (auto& k : s->src)
       if (std::find(had.begin(), had.end(), k) == had.end() && had.size() < 8) { had.push_back(k); ids += (ids.empty() ? "" : ",") + k; }
@@ -448,15 +450,28 @@ void Analysers::ask(double now) {
   if (song::Engine* e = engine ? engine() : nullptr) { e->spectrum(ids); fAsked = ids; fAskAt = now; }
 }
 
+bool Analysers::sounding(const std::string& src, double now) const {
+  auto it = fSrc.find(src);
+  return it != fSrc.end() && now - it->second.act < kHoldOn;
+}
+
 bool Analysers::step(double now, double beat, bool playing) {
   if (fPlace) place();
-  if (fList.empty() && fAsked.empty()) return false;
+  if (fList.empty() && !onMaster && fAsked.empty()) return false;
   ask(now);
   std::vector<song::Spectrum> in;
   song::Engine* e = engine ? engine() : nullptr;
-  const bool got = e && e->spectra(in) && !fList.empty();
+  const bool got = e && e->spectra(in) && (!fList.empty() || onMaster);
   if (got)
-    for (auto& s : in) { bool used = false; for (auto& l : fList) used |= std::find(l->src.begin(), l->src.end(), s.id) != l->src.end(); if (used) source(s.id).take(std::move(s), now, beat, playing); }
+    for (auto& s : in) {
+      const bool also = onMaster && s.id == "@master";
+      bool used = also;
+      for (auto& l : fList) used |= std::find(l->src.begin(), l->src.end(), s.id) != l->src.end();
+      if (!used) continue;
+      AnaSource& to = source(s.id);
+      to.take(std::move(s), now, beat, playing);
+      if (also && now - to.act < kHoldOn) onMaster(to.last, now);
+    }
   bool active = false;
   for (auto& [k, s] : fSrc) active |= now - s.act < kHoldOn;
   if ((got && active) || active != fWasActive) for (auto* v : fViews) v->report(std::clamp(now - fNow, 0.0, 0.1));

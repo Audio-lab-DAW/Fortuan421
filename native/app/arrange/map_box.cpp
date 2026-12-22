@@ -200,6 +200,11 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down) {
     fZoomLeft = 0;  // a press stops what still glides
     fS->fTimeline->stopGlide();
+    if (e.button == 1 && window()) {  // the panels: the Map, the Visualizer and where it sits
+      const SkRect wr = winRect();
+      openMenu(*window(), fS->viz.menu(), {wr.left() + p.x(), wr.top() + p.y()});
+      return true;
+    }
     if (e.button != 0) return true;
     if (e.clicks >= 2) { fS->fitSongToggle(&fBefore); fGrab = Grab::None; return true; }
     fBefore = fS->viewState();

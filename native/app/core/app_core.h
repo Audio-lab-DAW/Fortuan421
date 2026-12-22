@@ -126,6 +126,7 @@ class AppCore {
  private:
   bool hudPointer(const PointerEvent& e);  // task MWA: drag it, double-click = simple / full, right-click = its menu
   bool fHudDrag = false, fHudPlaced = false;
+  bool fVizSet = false;  // the Visualizer writes its own settings
   SkPoint fHudGrab{0, 0}, fHudAt{0, 0};
   float fViewW = 0, fViewH = 0;
   double fHudFps = 0, fHudFpsT = -1;

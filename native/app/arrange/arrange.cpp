@@ -304,6 +304,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   loud.reset();
   fOrbit->beat(0, fSong.get());
   analysers.songChanged();
+  viz.songChanged();
   return true;
 }
 
@@ -568,6 +569,7 @@ bool ArrangeScreen::tick(double now) {
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
   analysers.settle();
+  viz.settle();
   const bool pl = fEngine->playing();
   if (fStarting) {  // the engine starts on its own thread, often after this frame (at most 5 s, then it did not start)
     if (fStartingAt < 0) fStartingAt = now;
@@ -667,6 +669,7 @@ bool ArrangeScreen::tick(double now) {
       if (changed) for (auto& [id, v] : m) if (id == "@master") mm = &v;
       loud.step(now, mm, pl);
       fSpecTail = analysers.step(now, fBeat, pl);
+      viz.step(now);
     }
     if (changed) { ++stats.meterUpdates; fHeaders->metersChanged(old); }
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening

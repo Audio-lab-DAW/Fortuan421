@@ -22,6 +22,7 @@
 #include "arrange/frame_bars.h"
 #include "arrange/analyser.h"
 #include "arrange/loudness.h"
+#include "arrange/visualizer.h"
 #include "arrange/tempo_orbit.h"
 #include "clips/clips.h"
 #include "core/ui/widgets.h"
@@ -153,6 +154,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void toggleLoudness();
   // the see-through analyser (arrange/analyser.h): its button left of the Mixer button, floating or docked around the arrangement
   Analysers analysers{loud};
+  Visualizer viz{analysers};  // the master's pictures (Settings > Layout, right-click the Map)
   WebButton* spectrumButton() const { return fSpecBtn; }
   void toggleSpectrum();
   TempoOrbit* orbit() const { return fOrbit; }  // Settings > Look > Tempo orbit
