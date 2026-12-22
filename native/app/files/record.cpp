@@ -247,6 +247,10 @@ void FileServices::installRecord() {
   midiwin::hub().onNote = [this](const std::string& track, int p, float v, bool on, double beat, int pass) {
     if (fArr->noteTap && fArr->noteTap(track, p, v, on, beat, pass)) return;
     if (fRec != RecOn || std::find(fRecNotes.begin(), fRecNotes.end(), track) == fRecNotes.end()) return;
+    if (fFixLen > 0 && std::isfinite(beat) && fixedAt(beat, pass) >= fFixLen) {  // past the fixed length: only what is held ends, there
+      if (!on) beat = fixedEnd(&pass);
+      else return;
+    }
     if (on) fNotes.noteOn(track, p, v, beat, pass); else fNotes.noteOff(track, p, beat, pass);
   };
   auto C = [this](const char* id, const char* title, const char* kw, std::function<void()> run, std::function<bool()> on = nullptr) {
@@ -268,6 +272,13 @@ void FileServices::installRecord() {
       fArr->timeline()->invalidate();
       fWin.notify(on ? "Punch is on: Record keeps only what lies between the left and right locator" : "Punch is off", 0);
     }, [this] { return fFrame.prefs.flag("rec.punch"); });
+  C("rec.fixed", "Fixed length recording on or off", "record length bars stop by itself push", [this] {
+      const bool on = !fFrame.prefs.flag("rec.fixed");
+      fFrame.prefs.set("rec.fixed", Json(on));
+      const int n = std::max(1, std::atoi(fFrame.prefs.text("rec.fixedBars").c_str()) ? std::atoi(fFrame.prefs.text("rec.fixedBars").c_str()) : 4);
+      fWin.notify(on ? "Recordings end by themselves after " + std::to_string(n) + (n == 1 ? " bar" : " bars") + ", the song plays on" : "Recordings end when you stop them", 0);
+      fArr->frameStateChanged();
+    }, [this] { return fFrame.prefs.flag("rec.fixed"); });
   C("rec.menu", "Record settings", "record punch quantize takes options", [this] {
       std::vector<MenuItem> items;
       auto tick = [&](const char* label, bool on, const char* cmd) {
@@ -276,6 +287,7 @@ void FileServices::installRecord() {
         items.push_back(m);
       };
       tick("Punch in and out: only between the locators", fFrame.prefs.flag("rec.punch"), "rec.punch");
+      tick("Fixed length: stop recording by itself", fFrame.prefs.flag("rec.fixed"), "rec.fixed");
       tick("Quantize notes while recording", fFrame.prefs.flag("midi.recQuantize"), "rec.quantize");
       tick("Loop recording of notes: one take lane per pass", !fFrame.prefs.flag("midi.takesOverdub"), "rec.midiTakes");
       items.push_back({"-"});
@@ -319,6 +331,26 @@ void FileServices::resetOptions() {
   if (fArr) fArr->engine().recordInput.clear();
 }
 
+double FileServices::fixedAt(double beat, int pass) const {
+  const int k = pass - fFixPass;
+  return beat - fFixFrom + (fLoopOn && k > 0 ? k * (fLoopB - fLoopA) : 0);
+}
+
+double FileServices::fixedEnd(int* pass) const {
+  const double end = fFixFrom + fFixLen, L = fLoopB - fLoopA;
+  int k = 0;
+  if (fLoopOn && L > 1e-6 && fFixFrom < fLoopB) k = std::max(0, (int)std::ceil((end - fLoopB) / L - 1e-6));
+  if (pass) *pass = fFixPass + k;
+  return end - k * L;
+}
+
+double FileServices::fixedSeconds(double from) const {
+  const song::TempoMap& m = fArr->song()->tempo;
+  int pass = 0;
+  const double end = fixedEnd(&pass);
+  return m.secOf(end) - m.secOf(from) + (pass - fFixPass) * (m.secOf(fLoopB) - m.secOf(fLoopA));
+}
+
 void FileServices::startNotes() {
   song::Song& s = *fArr->song();
   const double from = fArr->playing() ? fArr->beatNow() : fArr->cursor();
@@ -328,6 +360,12 @@ void FileServices::startNotes() {
   fPass = 0;
   if (fArr->playing()) fArr->engine().heardBeat(0, &fPass);
   fDrawnTo = from;
+  // a fixed length counts from the bar line closest to where Record was pressed. Punch has its own end
+  fFixFrom = from; fFixPass = fPass; fFixLen = 0; fFixDone = false;
+  if (fFrame.prefs.flag("rec.fixed") && !fPunch) {
+    const int n = std::atoi(fFrame.prefs.text("rec.fixedBars").c_str()), bar = s.sigs.pos(s.sigs.nearestBar(from) + 1e-6).bar;
+    fFixLen = s.sigs.barStart(bar + (n > 0 ? n : 4)) - from;
+  }
   fHeardPlay = false;
 }
 
@@ -337,9 +375,11 @@ void FileServices::toggleRecord() {
   song::Song& s = *fArr->song();
   if (fRec == RecOn) {
     int pass = 0;
-    const double now = e.heardBeat(0, &pass);
+    double now = e.heardBeat(0, &pass);
     if (fVoice) fVoice->recordEnds();
+    if (fFixDone) now = fixedEnd(&pass);
     fNotes.write(s, true, now, pass);
+    if (fFixDone && !fLoopOn) fNotes.fitClips(s, s.sigs.pos(s.sigs.nearestBar(fFixFrom) + 1e-6).start, now);
     if (!fRecAudio.empty()) {
       fRec = RecStopping;
       e.recordStop([this](bool ok, std::string res) {
@@ -443,6 +483,11 @@ void FileServices::placeTakes(const Json& takes, int& n, int& first, std::string
     double beat = t.getNum("beat");
     const double end = s->tempo.beatOf(s->tempo.secOf(beat) + p.frames() / p.sr);
     if (fPunch && (beat >= fLoopB || end <= fLoopA)) continue;  // stopped before the punch
+    if (fFixDone && p.sr > 0) {  // it ran on for the input's delay: exactly the fixed length stays
+      const size_t n = (size_t)std::max(0.0, std::round(fixedSeconds(beat) * p.sr));
+      if (n && n < p.L.size()) p.L.resize(n);
+      if (n && n < p.R.size()) p.R.resize(n);
+    }
     if (recTrim && !p.L.empty()) {  // task NGP8: silence off both ends
       size_t a = 0, b = p.L.size();
       auto loud = [&](size_t i) { return std::fabs(p.L[i]) > 1e-4f || (!p.R.empty() && std::fabs(p.R[i]) > 1e-4f); };
@@ -530,6 +575,14 @@ void FileServices::recTick() {
     fWasPlaying = true;
     toggleRecord();
     return;
+  }
+  if (fFixLen > 0) {  // the fixed length is over (and the input's delay): the song plays on
+    const double over = fixedAt(b, pass) - fFixLen;
+    if (over >= 0 && (fRecAudio.empty() || s->tempo.span(b - over, b) > 0.35)) {
+      fWasPlaying = fFixDone = true;
+      toggleRecord();
+      return;
+    }
   }
   ui::ArrTimeline* tl = fArr->timeline();
   if (pass != fPass) {

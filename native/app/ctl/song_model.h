@@ -25,6 +25,8 @@ class SongModel : public Model {
     std::function<bool()> recording;
     std::function<void(const std::string& type, const fm::Value& inst)> addInstrument;  // a new track after the selected one, in its group
     std::function<void(const std::string& text)> notify;
+    std::function<int(bool* on)> fixedBars;               // files/record.cpp: recordings that end by themselves
+    std::function<void(int bars, bool on)> setFixedBars;
     std::function<void(const std::string& kind, int first, int count, int device)> focus;
   } app;
 
@@ -81,7 +83,18 @@ class SongModel : public Model {
   float levelDb(int track) override;
   float masterDb() override;
   std::vector<CDrumPad> drumPads(int track) override;
-  std::vector<bool> steps(int track, int pitch, int count, double stepBeats, int* playStep) override;
+  std::vector<bool> steps(int track, int pitch, int count, double stepBeats, int* playStep, int first) override;
+  double stepBeats(int track) override;
+  CClip clip(int track) override;
+  std::string doubleClip(int track) override;
+  void turnClip(int track, ClipPart part, int steps, double stepBeats) override;
+  void clipDone() override;
+  std::vector<std::string> masterParams() override;
+  void showMaster(bool on) override;
+  std::string nextAutoMode() override;
+  bool autoRecording() override;
+  int fixedBars(bool* on) override { return app.fixedBars ? app.fixedBars(on) : Model::fixedBars(on); }
+  void setFixedBars(int bars, bool on) override { if (app.setFixedBars) app.setFixedBars(bars, on); }
   void setStep(int track, int pitch, int step, double stepBeats, bool on, float vel) override;
   midiwin::Hub* chordMatch() override;
   bool mixerOpen() override;
@@ -106,6 +119,8 @@ class SongModel : public Model {
   void syncKey();                              // the piano roll's key, when it has one
   std::string sceneId(int row);
   std::string idOf(int i);
+  std::string workClip(int track);             // the clip Double and the clip page work on ("" none)
+  std::string fTurned;                         // the clip whose start, length or repeats a knob is turning
   std::string stepClip(int track, bool make);  // the MIDI clip the step lane edits ("" none)
   bool applyPreset(const std::vector<int>& path, bool live);
   ui::ArrangeScreen& fArr;

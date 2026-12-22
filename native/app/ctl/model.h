@@ -44,6 +44,16 @@ struct CList {
   bool newTrack = false;  // Select makes a new track of it (an instrument), not a device on the selected one
 };
 
+// the clip Double and the Push's clip page work on: the launched loop of the track, else a selected clip of it, else the one
+// at the playhead (else its first)
+struct CClip {
+  std::string id, name;        // id "" = no clip on this track
+  bool slot = false;           // a loop of the clip launcher: it has no place in the song and no repeats
+  double start = 0, len = 0;   // beats; len = all repeats together
+  int repeats = 1;
+  std::string startText, lenText;  // "5.1", "2 bars"
+};
+
 enum class Slot : uint8_t { Empty, Stopped, Playing, Queued, Recording };
 
 struct CDrumPad {
@@ -130,11 +140,25 @@ class Model {
   virtual bool mixerOpen() { return false; }
   virtual void openMixer(bool open) {}
 
+  // ---- the clip of a track (Double, the clip page), the Master, recording and automation modes
+  virtual CClip clip(int track) { return {}; }
+  virtual std::string doubleClip(int track) { return {}; }   // a line that says what happened
+  enum class ClipPart { Start, Length, Repeats };
+  virtual void turnClip(int track, ClipPart part, int steps, double stepBeats) {}  // a knob; one undo step up to clipDone()
+  virtual void clipDone() {}
+  virtual std::vector<std::string> masterParams() { return {"ms"}; }  // the Master's volume, then its effects' knobs in chain order
+  virtual void showMaster(bool on) {}                        // the Master is the one selected in the app
+  virtual std::string nextAutoMode() { return {}; }          // Read, Write, Touch, Latch: the next one, by name
+  virtual bool autoRecording() { return false; }             // one of the three that write is on
+  virtual int fixedBars(bool* on = nullptr) { if (on) *on = false; return 4; }  // recordings end by themselves after so many bars
+  virtual void setFixedBars(int bars, bool on) {}
+
   // ---- drum kits
   virtual std::vector<CDrumPad> drumPads(int track) { return {}; }
-  // the step lane (Push drum mode): `count` steps of `stepBeats` of one pitch in the track's MIDI clip under the playhead
-  // (else its first). playStep = the step the playhead is in (-1 outside the clip). setStep makes a clip when none.
-  virtual std::vector<bool> steps(int track, int pitch, int count, double stepBeats, int* playStep) { if (playStep) *playStep = -1; return {}; }
+  // the step lane (Push drum mode): `count` steps from step `first` on, each `stepBeats` long, of one pitch in the track's MIDI clip under the playhead
+  // (else its first). playStep = which of them the playhead is in (-1 none). setStep makes a clip when none.
+  virtual std::vector<bool> steps(int track, int pitch, int count, double stepBeats, int* playStep, int first = 0) { if (playStep) *playStep = -1; return {}; }
+  virtual double stepBeats(int track) { return 0; }  // how long the clip of the step lane is (0 = none yet)
   virtual void setStep(int track, int pitch, int step, double stepBeats, bool on, float vel) {}
 
   // ---- Chord Match (midiwin): chords on the top pad rows, matching notes below. null = not in this app (tests, start screen)

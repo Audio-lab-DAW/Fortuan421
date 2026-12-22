@@ -75,7 +75,7 @@ class Push1 : public Surface {
   bool glows(int cc) const { return fGlow.count(cc) > 0; }  // the light moves by itself: what it stands for is on
   uint8_t button(int cc) const { return fSentBtn[cc & 127]; }
   enum class Mode : uint8_t { Note, Drum, Session, Mixer, Chord };  // Chord = Chord Match on the pads (Shift + Note)
-  enum class Page : uint8_t { Device, Volume, Pan, Scales, Repeat, Browser, Hold, Sets };  // Sets = Chord Match presets on the pads
+  enum class Page : uint8_t { Device, Volume, Pan, Scales, Repeat, Browser, Hold, Sets, Clip, Master };  // Sets = Chord Match presets on the pads
   Mode mode() const;
   Page page() const;
   Arp& arp() { return fArp; }
@@ -87,6 +87,7 @@ class Push1 : public Surface {
   void setChordMatch(bool on);       // Chord Match on the pads (also Shift + Note on the Push)
   int drumSelected() const { return fDrumSel; }
   static constexpr int kSteps = 32;  // drum mode: the top 4 rows are 32 steps of 1/16 of the selected pad
+  int stepPage() const { return fStepPage; }  // which 32 of the clip (Octave Up / Down in drum mode)
   // the app's Push window: a click on a pad / button goes through the same path as the hardware
   void mirrorPad(int i, bool down, int vel = 100);
   void mirrorButton(int cc, bool down);
@@ -161,6 +162,10 @@ class Push1 : public Surface {
   void wantSetPads(Want& w);
   void wantSetScreen(Want& w) const;
   double holdSec() const;  // how long the pressed hold button must be down
+  void setPage(Page p);          // leaves the clip and Master pages tidily
+  int stepPages();               // how many pages of 32 steps the clip has
+  void turnPage(int d);
+  void sayLine(const std::string& t);  // the last line of the screen for a moment
   void playPress();
   void nudge(const std::string& id, double dn);
   std::vector<int> playTracks() const;  // armed instrument tracks, else the selected one
@@ -206,6 +211,13 @@ class Push1 : public Surface {
   std::map<int, int> fEncAcc;          // encoder clicks that did not make a step yet (menus)
   std::set<int> fHeld;                 // pad notes held (raw pad note 36..99)
   std::map<int, std::pair<int, int>> fHeldPitch;  // pad note -> (track, pitch) sounding
+  bool fTrackKnobs = false;             // Track: the knobs stay on the track's own controls from track to track
+  bool fSnapFixed = false;              // Fixed Length before the press
+  int fMasterBank = 0;
+  bool fClipTurned = false;             // a knob of the clip page moved it: one undo step
+  int fStepPage = 0, fStepTrack = -1;
+  std::string fSay;
+  double fSayT = -1;
   int fDrumSel = 0;
   struct CmSink;
   std::unique_ptr<CmSink> fCmSink;  // Chord Match's window changes repaint the Push through this
