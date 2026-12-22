@@ -12,6 +12,7 @@ struct AraClip {   // one clip, in frames at the graph's rate (the buffers are a
     long at = 0, off = 0, len = 0;
     std::shared_ptr<const std::vector<float>> L, R;
     std::string src;   // the sound file's name (the audio source's persistent id)
+    std::string id;    // the clip's own id in the song ("id" in the scene; may be empty): selection and notes name clips by it
     // the clip's own level, laid over what the plug-in plays (the plug-in reads the raw file): gain and the two fades,
     // the same numbers and curve as AClip::level (mix/bus_graph.h), so a song sounds the same with and without ARA
     float gain = 1; long fi = 0, fo = 0; float ki = 1, ko = 1; bool si = false, so = false;

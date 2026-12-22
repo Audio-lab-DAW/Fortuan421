@@ -65,7 +65,7 @@ struct AraLink::Impl {
     const ARAPlugInExtensionInstance* ext = nullptr;
     ARARegionSequenceRef rs = nullptr;
     std::string name;
-    struct Reg { ARAPlaybackRegionRef ref = nullptr; Src* s = nullptr; long at = 0, off = 0, len = 0; bool keep = false; };
+    struct Reg { ARAPlaybackRegionRef ref = nullptr; Src* s = nullptr; long at = 0, off = 0, len = 0; bool keep = false; std::string id; };
     std::vector<std::unique_ptr<Reg>> regs;   // in the clips' order
     std::string sig;
 };
@@ -321,7 +321,7 @@ std::string AraLink::setClips(const std::vector<AraClip>& clips, double sr, doub
     std::string sig = std::to_string(sr) + "|" + std::to_string(bpm) + "|" + std::to_string(gCtx.stamp) + "|" + std::to_string(gArchEpoch);
     for (const AraClip& c : clips)
         sig += "|" + std::to_string((uintptr_t)c.L.get()) + ":" + std::to_string(c.at) + ":" + std::to_string(c.off) + ":" + std::to_string(c.len) + ":" + num(c.gain) + ":" +
-               std::to_string(c.fi) + ":" + std::to_string(c.fo) + ":" + num(c.ki) + ":" + num(c.ko) + (c.si ? "s" : "") + (c.so ? "S" : "");
+               std::to_string(c.fi) + ":" + std::to_string(c.fo) + ":" + num(c.ki) + ":" + num(c.ko) + (c.si ? "s" : "") + (c.so ? "S" : "") + ":" + c.id;
     if (sig == d.sig) return "";
     typedef Impl::Reg Reg;
     // what is wanted: one region per clip; a region that exists on the same sound file is kept (and moved when the clip moved)
@@ -404,11 +404,12 @@ std::string AraLink::setClips(const std::vector<AraClip>& clips, double sr, doub
         if (w.reuse) {
             Reg* r = w.reuse;
             if (r->at != c.at || r->off != c.off || r->len != c.len) { D.dci->updatePlaybackRegionProperties(D.dc, r->ref, &pp); r->at = c.at; r->off = c.off; r->len = c.len; moved++; }
+            r->id = c.id;
             for (auto& o : d.regs) if (o.get() == r) { next.push_back(std::move(o)); break; }
             continue;
         }
         std::unique_ptr<Reg> r(new Reg());
-        r->s = w.s; r->at = c.at; r->off = c.off; r->len = c.len;
+        r->s = w.s; r->at = c.at; r->off = c.off; r->len = c.len; r->id = c.id;
         r->ref = D.dci->createPlaybackRegion(D.dc, w.s->mod, (ARAPlaybackRegionHostRef)r.get(), &pp);
         if (!r->ref) continue;
         w.s->users++; made++;
@@ -466,21 +467,23 @@ void AraLink::levels(float* L, float* R, int n, long long frame) {
     }
 }
 
-bool AraLink::select(const std::vector<int>& clips) {
+bool AraLink::select(const std::vector<std::string>& clips) {
     Impl& d = *d_;
     if (!d.ext || !d.ext->editorViewInterface || !d.ext->editorViewInterface->notifySelection) return false;
     std::vector<ARAPlaybackRegionRef> refs;
-    for (int i : clips) if (i >= 0 && (size_t)i < d.regs.size()) refs.push_back(d.regs[(size_t)i]->ref);
+    for (const std::string& id : clips) for (auto& r : d.regs) if (!id.empty() && r->id == id) refs.push_back(r->ref);
     ARARegionSequenceRef rs[1] = {d.rs};
     ARAViewSelection sel = {ARA_IMPLEMENTED_STRUCT_SIZE(ARAViewSelection, timeRange), refs.size(), refs.empty() ? nullptr : refs.data(), 1, rs, nullptr};
     d.ext->editorViewInterface->notifySelection(d.ext->editorViewRef, &sel);
     return true;
 }
 
-std::string AraLink::notesJson(int clip) {
+std::string AraLink::notesJson(const std::string& clip) {
     Impl& d = *d_; AraDoc& D = *d.doc;
-    if (clip < 0 || (size_t)clip >= d.regs.size()) return "\"ok\":false,\"error\":\"no such clip on the ARA track\"";
-    Impl::Reg& r = *d.regs[(size_t)clip];
+    Impl::Reg* rp = nullptr;
+    for (auto& x : d.regs) if (!clip.empty() && x->id == clip) { rp = x.get(); break; }
+    if (!rp) return "\"ok\":false,\"error\":\"no such clip on the ARA track\"";
+    Impl::Reg& r = *rp;
     if (!D.dci->isPlaybackRegionContentAvailable(D.dc, r.ref, kARAContentTypeNotes)) {
         bool can = false;
         for (ARASize i = 0; D.f->analyzeableContentTypes && i < D.f->analyzeableContentTypesCount; i++) if (D.f->analyzeableContentTypes[i] == kARAContentTypeNotes) can = true;

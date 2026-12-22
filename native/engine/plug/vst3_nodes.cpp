@@ -246,9 +246,9 @@ std::shared_ptr<AraLink> araLinkOf(const std::string& key) {
 }  // namespace
 
 // {"cmd":"ara","action":...}: save (every document's edits, base64), load (a song's saved edits: "docs" as save gave them),
-// select (key, "clips":"[i,..]": the clips the user selected, shown in the plug-in's editor), notes (key, clip: the notes
+// select (key, "clips":"[\"id\",..]": the clips the user selected, by their id in the scene, shown in the plug-in's editor), notes (key, clip id: the notes
 // the plug-in found in that clip). Answers the JSON fields.
-std::string vst3AraJson(const std::string& action, const std::string& key, const std::string& arg, int clip) {
+std::string vst3AraJson(const std::string& action, const std::string& key, const std::string& arg, const std::string& clip) {
     if (action == "save") {
         std::vector<AraArchive> a;
         { BusyMark bm; plugUiSync([&] { a = araStoreArchives(); }); }
@@ -275,8 +275,8 @@ std::string vst3AraJson(const std::string& action, const std::string& key, const
     std::shared_ptr<AraLink> l = araLinkOf(key);
     if (!l) return "\"ok\":false,\"error\":\"no ARA plug-in with that key\"";
     if (action == "select") {
-        std::vector<int> idx; JValue v; std::string err;
-        if (!arg.empty() && parseJson(arg, v, err) && v.t == JValue::Array) for (const JValue& x : v.a) idx.push_back((int)x.num(-1));
+        std::vector<std::string> idx; JValue v; std::string err;
+        if (!arg.empty() && parseJson(arg, v, err) && v.t == JValue::Array) for (const JValue& x : v.a) idx.push_back(x.str());
         bool ok = false;
         { BusyMark bm; plugUiSync([&] { ok = l->select(idx); l.reset(); }); }
         return ok ? "\"ok\":true" : "\"ok\":false,\"error\":\"the plug-in has no ARA editor view\"";

@@ -43,11 +43,11 @@ public:
     float progress() const { return progress_.load(); }
     void progressIs(float v) { progress_.store(v); }   // araPump
     int holds() const { return holds_.load(); }   // how often the audio thread was kept out (the set of regions changed)
-    // main thread. select: the clips (by their place in the last setClips) the user selected: the plug-in's editor shows
-    // them. notesJson: the notes the plug-in found in clip i, as {"ok":true,"notes":[[start s, length s, pitch, volume, Hz],..]}
+    // main thread. select: the clips (by their id in the song, AraClip::id) the user selected: the plug-in's editor shows
+    // them. notesJson: the notes the plug-in found in that clip, as {"ok":true,"notes":[[start s, length s, pitch, volume, Hz],..]}
     // in seconds of the song; "pending":true while the plug-in still analyses (an "ara" event follows when it is done)
-    bool select(const std::vector<int>& clips);
-    std::string notesJson(int clip);
+    bool select(const std::vector<std::string>& clips);
+    std::string notesJson(const std::string& clip);
     std::string factoryName, factoryId;
     struct Impl;
 private:

@@ -92,8 +92,8 @@ def scene(fx, clips):
     return {"sr": SR, "quantum": 128, "bpm": 120, "master": 1, "frames": int(BEATS * SR / 2) + SR, "masterFx": [],
             "nodes": [{"id": "aud", "kind": "audio", "vol": 1, "pan": 0, "aclips": clips, "fx": fx}],
             "inputs": {"@master": [{"from": "aud"}]}}
-clipsA = [{"file": snd, "at": 1, "off": 0, "dur": 1.5}, {"file": snd, "at": 6, "off": 0.25, "dur": 1.0}]
-clipsB = [{"file": snd, "at": 2, "off": 0.5, "dur": 1.2}, {"file": snd, "at": 6, "off": 0.25, "dur": 1.0}]
+clipsA = [{"id": "c1", "file": snd, "at": 1, "off": 0, "dur": 1.5}, {"id": "c2", "file": snd, "at": 6, "off": 0.25, "dur": 1.0}]
+clipsB = [{"id": "c1", "file": snd, "at": 2, "off": 0.5, "dur": 1.2}, {"id": "c2", "file": snd, "at": 6, "off": 0.25, "dur": 1.0}]
 def araFx(on): return [{"type": "vst3", "p": {"path": tp["path"], "uid": tp["uid"], "name": tp["name"], "key": "aud:ara", "ara": on}}]
 
 def render(sc_, name):
@@ -139,7 +139,7 @@ check(diff(plainA, againA) == 0.0, "switched back to ARA it binds again and play
 def scene2(tmap=None, sig=None):
     sc_ = {"sr": SR, "quantum": 128, "bpm": 120, "master": 1, "frames": int(BEATS * SR / 2) + SR, "masterFx": [],
            "nodes": [{"id": "aud", "kind": "audio", "vol": 1, "pan": 0, "aclips": clipsA, "fx": araFx(True)},
-                     {"id": "aud2", "kind": "audio", "vol": 1, "pan": 0, "aclips": [{"file": snd2, "at": 3, "off": 0, "dur": 1.0}, {"file": snd, "at": 8, "off": 0.1, "dur": 0.8}],
+                     {"id": "aud2", "kind": "audio", "vol": 1, "pan": 0, "aclips": [{"id": "d1", "file": snd2, "at": 3, "off": 0, "dur": 1.0}, {"id": "d2", "file": snd, "at": 8, "off": 0.1, "dur": 0.8}],
                       "fx": [{"type": "vst3", "p": {"path": tp["path"], "uid": tp["uid"], "name": tp["name"], "key": "aud2:ara", "ara": True}}]}],
            "inputs": {"@master": [{"from": "aud"}, {"from": "aud2"}]}}
     if tmap: sc_["tmap"] = tmap
@@ -160,12 +160,12 @@ check(docs and docs[0].get("tempo") == 4 and docs[0].get("sig") == [3, 4], "the 
 check("ARAContentBarSignature[0] 3/4" in E.logged() and "ARAContentTempoEntry[3]" in E.logged(), "and the plug-in read them")
 notes = {}
 for _ in range(100):
-    notes = E.cmd(cmd="ara", action="notes", key="aud:ara", clip=0)
+    notes = E.cmd(cmd="ara", action="notes", key="aud:ara", clip="c1")
     if not notes.get("pending"): break
     time.sleep(0.1)
 check(notes.get("ok") and not notes.get("pending") and len(notes.get("notes", [])) > 0 and len(notes["notes"][0]) == 5, "the notes the plug-in finds in a clip are read back", notes)
 check(any(e.get("k") in ("progress", "changed") for e in E.events), "the plug-in's reports (analysis, changed edits) arrive as events", E.events[:5])
-check(E.cmd(cmd="ara", action="select", key="aud2:ara", clips="[1]").get("ok"), "a clip selection is handed to the plug-in's editor view")
+check(E.cmd(cmd="ara", action="select", key="aud2:ara", clips=json.dumps(["d2"])).get("ok"), "a clip selection is handed to the plug-in's editor view")
 sv = E.cmd(cmd="ara", action="save"); saved = sv.get("docs", [])
 check(len(saved) == 1 and saved[0].get("factory") and saved[0].get("id") and len(saved[0].get("data", "")) > 16, "the document's edits are saved as bytes for the song file", {k: (v if k != "docs" else len(v)) for k, v in sv.items()})
 # the plug-in leaves the song (as after Delete): the document closes, its edits are kept for an undo
@@ -182,7 +182,7 @@ E.cmd(cmd="plugins", folders=folder, timeout=120); E.cmd(cmd="open", rate=48000,
 ld = E.cmd(cmd="ara", action="load", docs=json.dumps(saved))
 p4, _, again = render(scene2(), "reopened")
 check(ld.get("docs") == 1 and any("saved edits read" in l for l in p4.get("plugins", []) if isinstance(l, str)), "a new engine reads the saved edits when the song loads", {"load": ld, "log": p4.get("plugins")})
-n2 = E.cmd(cmd="ara", action="notes", key="aud:ara", clip=0)
+n2 = E.cmd(cmd="ara", action="notes", key="aud:ara", clip="c1")
 check(n2.get("ok") and not n2.get("pending") and n2.get("notes") == notes.get("notes"), "and the notes are back at once, the same as before", n2)
 check(diff(plain2w, again) == 0.0, "and the song plays the same (max diff %g)" % diff(plain2w, again))
 E.cmd(cmd="ara", action="load", docs="[]")
