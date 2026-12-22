@@ -94,7 +94,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   });
   // ---- Arrange › Zoom and scroll (the page's ZSD); Snap gets the arrangement's own grid values
   if (R* r = row(t, "arrange.snap"))
-    r->options = {"off|Off", "bar|1 bar", "1/2|1/2", "1/4|1/4", "1/8|1/8", "1/16|1/16", "1/32|1/32"};
+    r->options = {"auto|Adaptive grid: follows the zoom", "8bar|8 bars", "4bar|4 bars", "2bar|2 bars", "bar|1 bar", "1/2|1/2 bar", "1/4|Beat (1/4)", "1/8|1/8", "1/16|1/16", "1/32|1/32",
+                  "1/4T|1/4 triplet", "1/8T|1/8 triplet", "1/16T|1/16 triplet", "tick|Ticks (1/960 beat)", "smp|Samples (finest)", "off|Off: place freely"};
   append(t, "arrange", {
     H("Zoom and scroll"),
     C("arrange.zoomKey", "Zoom", "ctrl", kModKeys, "Hold the key and scroll (Ctrl is also Cmd on a Mac)", "wheel modifier"),

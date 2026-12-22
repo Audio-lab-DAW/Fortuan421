@@ -25,6 +25,7 @@ struct ClipsHost {
   virtual float hRowH(int track) = 0;
   virtual float hY0() = 0;
   virtual float hRowsAbove() { return 0; }           // rows between the ruler and the tracks (sections, chords)
+  virtual void hLayOutScenes(double) {}              // every scene as a song, so many bars each
   virtual void hScrollY(float dy) = 0;
   virtual void hEngineLoop(bool on, double a, double b) = 0;  // Live: loop this page without touching the song's loop
   virtual void hRestoreLoop() = 0;
@@ -103,8 +104,8 @@ class LoopDock : public View {
   float wantedWidth() const;
   std::vector<int> dockScenes() const;                 // scene indexes of the "Dock N" scenes
   SkRect cellRect(int track, int col) const;           // in local points
-  static constexpr float kHead = 30, kColW = 54;  // kHead = the arrangement ruler's height (ArrRuler::kH, task WLP)
   float headH() const { return kHead + fH->hRowsAbove(); }
+  static constexpr float kHead = 30, kColW = 54;  // kHead = the arrangement ruler's height (ArrRuler::kH, task WLP)
  private:
   void cellMenu(int track, int col, SkPoint at);
   void headMenu(SkPoint at);

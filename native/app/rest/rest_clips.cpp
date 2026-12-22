@@ -80,6 +80,7 @@ bool workRange(AppCore& app, double& a, double& b, std::string* from) {
   ui::ArrangeScreen* A = app.arrangement();
   song::Song* S = songOf(app);
   if (!S) return false;
+  if (A->timeRange(a, b)) { if (from) *from = "the range"; return true; }
   if (S->loopOn && S->loopB > S->loopA) { a = S->loopA; b = S->loopB; if (from) *from = "the loop"; return true; }
   double lo = 1e300, hi = -1e300;
   for (auto& id : A->selected()) {
@@ -547,7 +548,7 @@ void installClips(AppCore& app, Reg& C) {
     S->squashSince(before, "Duplicate as linked copy");
     a->edited(true);
     a->select(nids, false);
-    ap->ui().notify(nids.size() == 1 ? "Linked copy: an edit of the notes in one changes both" : std::to_string(nids.size()) + " linked copies", 0);
+    ap->ui().notify(nids.size() == 1 ? "Linked copy: editing the notes, gain, warp or envelopes of one changes all " + std::to_string(linkedClips(*S, nids[0]).size()) + "." : std::to_string(nids.size()) + " linked copies", 0);
   });
   C("clip.unique", "Make unique (break the link)", "Edit", "unlink unique linked", [ap] {
     song::Song* S = songOf(*ap);

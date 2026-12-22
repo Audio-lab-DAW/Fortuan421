@@ -16,6 +16,7 @@
 #include "clipfx/install.h"
 #include "devices/catalog.h"
 #include "clips/clips.h"
+#include "cmds/arrange_commands.h"
 #include "cmds/more_commands.h"
 #include "rest/rest.h"
 #include "lessons/lessons.h"
@@ -188,7 +189,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->saveOwn = [this](const std::string& json) { fFrame->prefs.set("devices.ownPresets", frame::Json(json)); };
   fArr->onCommand = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP2: + Audio / + Instrument
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
-  frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; fArr->frameStateChanged(); },
+  frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; fArr->snapChanged(); }, [this](bool on) { fArr->follow = on; fArr->frameStateChanged(); },
                                [this](const std::string& m, bool resume) { if (!m.empty()) fArr->followMode = m; fArr->followResume = resume; },
                                [this](const std::string& st, const std::string& col, double w) {
                                  static const std::map<std::string, SkColor> kC = {{"white", 0xffe8eaef}, {"green", 0xff3ecf8e}, {"blue", 0xff4c8dff}, {"yellow", 0xfff5c84c}, {"red", 0xffff5a5a}};
@@ -401,6 +402,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
+  cmds::installArrangeCommands(*this);  // task W1-C: sections, markers, scenes as a song
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   tpl::install(*this);               // templates, New song (core/templates.cpp)

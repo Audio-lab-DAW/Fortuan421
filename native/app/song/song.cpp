@@ -373,9 +373,11 @@ void Song::rebuild() {
   readTempo();
   tracks.clear();
   sections.clear();
+  markers.clear();
   endBeat = 16;
   Value T = S.get("tracks");
   std::unordered_map<std::string, std::string> grpOf;
+  std::unordered_map<std::string, std::vector<std::pair<int, int>>> links;  // linked clips by c.link
   for (size_t i = 0; i < T.size(); ++i) {
     Value t = T.at(i);
     Track k;
@@ -461,6 +463,7 @@ void Song::rebuild() {
         Value wp = W.get("pts");
         for (size_t q = 0; q < wp.size(); ++q) x.warp.push_back({num(wp.at(q).get("s")), num(wp.at(q).get("b"))});
       }
+      if (std::string l = text(c.get("link")); !l.empty()) links[l].push_back({(int)tracks.size(), (int)j});
       x.pitchEdit = c.get("cd").get("pe").isObj();
       Value N = c.get("notes");
       x.midi = N.isArr();
@@ -482,6 +485,7 @@ void Song::rebuild() {
     deriveEnv(k);
     tracks.push_back(std::move(k));
   }
+  for (const auto& [l, cs] : links) if (cs.size() > 1) for (auto [ti, ci] : cs) tracks[ti].clips[ci].linked = true;
   std::unordered_map<std::string, bool> folded;
   for (const Track& k : tracks) if (k.group && k.fold) folded[k.id] = true;
   for (Track& k : tracks) {  // depth: how many groups up (the page's grpAnc, at most 12); hidden inside a folded group
@@ -524,6 +528,11 @@ void Song::rebuild() {
     x.color = parseColor(s.get("color").str(), 0xff4cc9f0);
     endBeat = std::max(endBeat, x.start + x.len);
     sections.push_back(x);
+  }
+  Value Mk = S.get("markers");
+  for (size_t i = 0; i < Mk.size(); ++i) {
+    Value s = Mk.at(i);
+    markers.push_back({text(s.get("id")), text(s.get("name")), std::max(0.0, num(s.get("b"))), parseColor(s.get("color").str(), 0xfffacc15)});
   }
   readSes();
   ++version;

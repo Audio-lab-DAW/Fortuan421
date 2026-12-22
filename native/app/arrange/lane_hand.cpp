@@ -602,7 +602,7 @@ void LaneHand::drag(const PointerEvent& e, SkPoint p) {
       double db = 0, dv = v - vOf(fP0.y(), P.top, P.h, P.param);
       if (std::fabs(p.x() - fP0.x()) >= 3) {  // straight up or down keeps the dot's beat
         const double at = fPts0[fIdx].b + (p.x() - fP0.x()) / fS->view().ppb;
-        db = fS->snapBeat(at + fOrg, e.mods & (kPrimary | kAlt)) - fOrg - fPts0[fIdx].b;
+        db = fS->snapBeat(at + fOrg, (e.mods & (kPrimary | kAlt)) || !fS->snapOpt.dots) - fOrg - fPts0[fIdx].b;
       }
       db = std::clamp(db, lo - fPts0[fTrIdx.empty() ? d.front() : fTrIdx.front()].b, hi - fPts0[fTrIdx.empty() ? d.back() : fTrIdx.back()].b);
       if (d.size() == 1 && fTrIdx.size() <= 1) dv = v - fPts0[fIdx].v;  // one dot sits under the pointer
@@ -932,7 +932,7 @@ void LaneHand::release(const PointerEvent& e, SkPoint p) {
         double lo, hi;
         range(fLine, lo, hi);
         Pt d;
-        d.b = std::clamp(fS->snapBeat(beatAt(p.x()), e.mods & (kPrimary | kAlt | kShift)) - fOrg, lo, hi);
+        d.b = std::clamp(fS->snapBeat(beatAt(p.x()), (e.mods & (kPrimary | kAlt | kShift)) || !fS->snapOpt.dots) - fOrg, lo, hi);
         d.v = vOf(p.y(), P.top, P.h, P.param);
         std::vector<Pt> q = fPts0;
         auto at = std::upper_bound(q.begin(), q.end(), d.b, [](double x, const Pt& y) { return x < y.b; });

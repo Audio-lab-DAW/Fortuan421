@@ -367,6 +367,19 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
     if (n) fH->hEdited(false); else fH->hNotify("Every section already has a scene", 0);
   });
   bar->add<Button>("Stop all", [this] { fH->hLauncher().stopAll(fH->hBeat()); fCanvas->invalidate(); })->tip = "Stop every launched clip";
+  Button* lay = bar->add<Button>("Lay out as a song");  // task W1-C
+  lay->tip = "Every scene one after another in the arrangement, with a section for each";
+  lay->onClick = [this, lay] {
+    std::vector<MenuItem> items;
+    for (int n : {4, 8, 16, 32}) {
+      MenuItem m;
+      m.label = "Each scene " + std::to_string(n) + " bars";
+      m.run = [this, n] { fH->hLayOutScenes(n); };
+      items.push_back(std::move(m));
+    }
+    const SkRect r = lay->winRect();
+    openMenu(*fH->hWindow(), std::move(items), {r.left(), r.bottom() + 2});
+  };
   bar->add<Button>("Back to arrangement", [this] { fH->hLauncher().backAll(fH->hBeat()); fCanvas->invalidate(); })->tip = "Every track plays its song clips again";
   fCanvas = add<ClipsCanvas>(h);
 }

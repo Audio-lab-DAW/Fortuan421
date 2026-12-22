@@ -87,7 +87,7 @@ std::vector<SettingTab> build() {
     C("mixer.sendMode", "New sends are", "post", {"pre|Pre-fader", "post|Post-fader"}),
   }});
   t.push_back({"arrange", "Arrange", {
-    C("arrange.snap", "Snap", "1/16", {"off|Off", "bar|Bar", "1/4|1/4", "1/8|1/8", "1/16|1/16", "auto|Follow zoom"}, "Same as the top bar's Snap"),
+    C("arrange.snap", "Snap", "auto", {"auto|Adaptive grid: follows the zoom"}, "Same as the top bar's Snap"),
     T("arrange.follow", "Follow the playhead", true),
     C("arrange.followMode", "How it follows", "page", {"center|Keep centred", "stay|Stay in place", "lead|Look ahead", "page|Page by page", "edge|Push at the edge"}, "Also on a right-click on the playhead"),
     T("arrange.followResume", "Follow again 3 s after you scroll", true),

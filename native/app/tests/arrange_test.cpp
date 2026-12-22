@@ -711,7 +711,7 @@ int main(int argc, char** argv) {
   auto clipWin = [&](int t, int c) { SkRect r = A->timeline()->clipRect(t, c); SkRect w = A->timeline()->winRect(); return r.makeOffset(w.left(), w.top()); };
   A->view().ppb = 8; A->view().x0 = 0; A->view().y0 = 0;
   A->viewChanged();
-  A->snap = "1/16";
+  A->snap = "1/4";
   settle(0.2);
   const int pad = S->trackIndex("ubtuq6r6");  // Pad: a MIDI clip at beat 0, 32 beats long
   check(pad >= 0 && !S->tracks[pad].clips.empty() && S->tracks[pad].clips[0].start == 0, "the Pad has its first clip at the start");

@@ -13,6 +13,7 @@
 #include "edits.h"
 #include "json.h"
 #include "scene.h"
+#include "song/arrange_time.h"
 #include "song/knobs.h"
 #include "song/song.h"
 #include "song/env_layers.h"
@@ -169,12 +170,30 @@ bool isMidi(const Value& c) { return c.get("notes").isArr(); }
 std::string rid() { return fm::edits::newId(); }
 }  // namespace
 
+Value pointsValue(const std::vector<Pt>& pts) { return ptsValue(pts); }
+void cutClipValue(const Value& c, double loc, Value& a, Value& b) {
+  const double len = num(c.get("len"), 4);
+  a = without(without(c, "rg"), "rgL");
+  b = a;
+  b = with(b, "id", Str(rid()));
+  b = with(b, "start", N(num(c.get("start")) + loc));
+  b = with(b, "len", N(len - loc));
+  b = with(b, "off", N(num(c.get("off")) + loc));
+  a = with(a, "len", N(loc));
+  if (!isMidi(c)) {
+    a = with(with(a, "fo", N(0)), "fi", N(std::min(num(c.get("fi")), loc)));
+    b = with(with(b, "fi", N(0)), "fo", N(std::min(num(c.get("fo")), len - loc)));
+  }
+  splitEnv(a, b, loc);
+}
+
 fm::Tx Song::tx(const char* label, bool live) {
   if (fAmend) { fAmend = false; return fStore.amend(); }  // amendNext(): one undo step over several edits (stems as tracks)
   if (live && fLive) return fStore.amend();
   return fStore.begin(label);
 }
 bool Song::done(fm::Tx& t, bool live) {
+  shareLinked(t);  // linked clips follow (song/links.cpp)
   bool ok = t.commit();
   if (live) fLive = true;
   return ok;
@@ -378,17 +397,8 @@ int Song::splitClips(const std::vector<std::string>& ids, double at) {
       double s = num(c.get("start")), len = num(c.get("len"), 4), loc = at - s;
       bool pick = std::find(ids.begin(), ids.end(), text(c.get("id"))) != ids.end();
       if (!pick || loc <= 0.01 || loc >= len - 0.01) { out.push_back(c); continue; }
-      Value a = without(without(c, "rg"), "rgL"), b = a;
-      b = with(b, "id", Str(rid()));
-      b = with(b, "start", N(at));
-      b = with(b, "len", N(len - loc));
-      b = with(b, "off", N(num(c.get("off")) + loc));
-      a = with(a, "len", N(loc));
-      if (!isMidi(c)) {
-        a = with(with(a, "fo", N(0)), "fi", N(std::min(num(c.get("fi")), loc)));
-        b = with(with(b, "fi", N(0)), "fo", N(std::min(num(c.get("fo")), len - loc)));
-      }
-      splitEnv(a, b, loc);
+      Value a, b;
+      cutClipValue(c, loc, a, b);
       out.push_back(a);
       out.push_back(b);
       any = true;
@@ -399,78 +409,6 @@ int Song::splitClips(const std::vector<std::string>& ids, double at) {
   if (!n) return 0;
   t.commit();
   return n;
-}
-
-// task NGP3: time edits over the whole song in one undo step: op 0 inserts an empty gap of (b - a) beats at a, 1 deletes
-// [a, b) and closes the gap, 2 duplicates [a, b) right after itself. Clips crossing a or b are split there first (as
-// Split); sections and the chord lane move with the time.
-bool Song::editTime(int op, double a, double b) {
-  if (!(b > a) || a < 0 || op < 0 || op > 2) return false;
-  const double d = b - a;
-  fm::Tx t = fStore.begin(op == 0 ? "Insert time" : op == 1 ? "Delete time" : "Duplicate time");
-  Value T = t.root().get("tracks");
-  auto cut = [](std::vector<Value>& cl, double at) {
-    std::vector<Value> out;
-    for (Value c : cl) {
-      double s = num(c.get("start")), len = num(c.get("len"), 4), loc = at - s;
-      if (loc <= 0.01 || loc >= len - 0.01) { out.push_back(c); continue; }
-      Value x = without(without(c, "rg"), "rgL"), y = x;
-      y = with(y, "id", Str(rid()));
-      y = with(y, "start", N(at));
-      y = with(y, "len", N(len - loc));
-      y = with(y, "off", N(num(c.get("off")) + loc));
-      x = with(x, "len", N(loc));
-      if (!isMidi(c)) {
-        x = with(with(x, "fo", N(0)), "fi", N(std::min(num(c.get("fi")), loc)));
-        y = with(with(y, "fi", N(0)), "fo", N(std::min(num(c.get("fo")), len - loc)));
-      }
-      splitEnv(x, y, loc);
-      out.push_back(x);
-      out.push_back(y);
-    }
-    cl.swap(out);
-  };
-  bool any = false;
-  for (size_t i = 0; i < T.size(); ++i) {
-    std::vector<Value> cl = items(T.at(i).get("clips")), out;
-    if (cl.empty()) continue;
-    cut(cl, a);
-    if (op != 0) cut(cl, b);
-    for (Value c : cl) {
-      const double s = num(c.get("start"));
-      if (op == 0) { out.push_back(s >= a - 1e-9 ? with(c, "start", N(s + d)) : c); continue; }
-      if (op == 1) {
-        if (s >= a - 1e-9 && s < b - 1e-9) continue;          // inside the range: gone
-        out.push_back(s >= b - 1e-9 ? with(c, "start", N(s - d)) : c);
-        continue;
-      }
-      if (s >= b - 1e-9) { out.push_back(with(c, "start", N(s + d))); continue; }
-      out.push_back(c);
-      if (s >= a - 1e-9) out.push_back(without(without(with(with(c, "id", Str(rid())), "start", N(s + d)), "rg"), "rgL"));
-    }
-    t.set(clipsP((int)i), fm::makeArr(std::move(out)));
-    any = true;
-  }
-  // a beat on the song's time line after the edit (deleted beats inside the range go to a)
-  auto moveB = [&](double x) { return op == 1 ? (x >= b ? x - d : x > a ? a : x) : (x >= (op == 0 ? a : b) - 1e-9 ? x + d : x); };
-  Value R = t.root();
-  for (const char* key : {"sections", "chords"}) {
-    Value L = R.get(key);
-    if (!L.isArr() || !L.size()) continue;
-    std::vector<Value> out;
-    const char* sk = std::string(key) == "chords" ? "b" : "start";
-    for (size_t i = 0; i < L.size(); ++i) {
-      Value x = L.at(i);
-      const double s = num(x.get(sk));
-      if (op == 1 && s >= a && s < b) continue;
-      out.push_back(with(x, sk, N(moveB(s))));
-      if (op == 2 && s >= a && s < b) out.push_back(with(x, sk, N(s + d)));
-    }
-    t.set({Seg::key(K(key))}, fm::makeArr(std::move(out)));
-    any = true;
-  }
-  if (!any) return false;
-  return t.commit();
 }
 
 bool Song::glueClips(const std::vector<std::string>& ids) {
@@ -485,7 +423,7 @@ bool Song::glueClips(const std::vector<std::string>& ids) {
     bool midi = isMidi(pick[0]);
     double s = num(pick[0].get("start")), e = s;
     for (const Value& c : pick) e = std::max(e, num(c.get("start")) + num(c.get("len"), 4));
-    Value g = without(without(pick[0], "rg"), "rgL");
+    Value g = without(without(without(pick[0], "rg"), "rgL"), "link");  // a glued clip is its own
     if (midi) {
       std::vector<Value> notes;
       for (const Value& c : pick) {

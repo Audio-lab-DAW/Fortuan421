@@ -34,9 +34,6 @@ using frame::Json;
 
 namespace {
 
-const char* kSnaps[] = {"off", "bar", "1/2", "1/4", "1/8", "1/16", "1/32"};
-const char* kSnapNames[] = {"Off", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32"};
-
 double wall() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 std::string b64(const std::vector<float>& x) {
@@ -100,7 +97,7 @@ class Later : public ui::View {
 
 struct State {
   std::vector<double> taps;
-  std::string lastSnap = "1/16";
+  std::string lastSnap = "auto";
   double clickEnd = -1;
   size_t clickKey = 0;
   Later* later = nullptr;
@@ -333,44 +330,37 @@ void installMoreCommands(AppCore& app) {
   C("view.mapHide", "Map: hide or show", "View", "overview hide map bottom", [A] { A->toggleMap(); }, [A] { return A->mapPanel() && A->mapPanel()->hidden(); });
   C("snap.toggle", "Snap on or off", "Edit", "snap grid magnet", [ap, st, setSnap] {
       std::string cur = ap->frame().prefs.text("arrange.snap");
-      if (cur != "off") { st->lastSnap = cur.empty() ? "1/16" : cur; setSnap("off"); } else setSnap(st->lastSnap);
+      if (cur != "off") { st->lastSnap = cur.empty() ? "auto" : cur; setSnap("off"); } else setSnap(st->lastSnap);
     }, [ap] { return ap->frame().prefs.text("arrange.snap") != "off"; });
   C("snap.next", "Snap: next step", "Edit", "snap grid finer coarser", [ap, setSnap] {
       std::string cur = ap->frame().prefs.text("arrange.snap");
-      int i = 0;
-      for (int k = 0; k < 7; ++k) if (cur == kSnaps[k]) i = k;
-      setSnap(kSnaps[(i + 1) % 7]);
-      ap->ui().notify(std::string("Snap: ") + kSnapNames[(i + 1) % 7], 0);
+      const auto& L = ui::snapChoices();
+      size_t i = 0;
+      for (size_t k = 0; k < L.size(); ++k) if (cur == L[k].id) i = k;
+      const ui::SnapChoice& n = L[(i + 1) % L.size()];
+      setSnap(n.id);
+      ap->ui().notify(std::string("Snap: ") + n.menu, 0);
     });
-  C("snap.menu", "Snap and grid menu", "Edit", "snap grid menu", [ap, setSnap] {
-      std::vector<ui::MenuItem> items;
-      std::string cur = ap->frame().prefs.text("arrange.snap");
-      for (int k = 0; k < 7; ++k) {
-        ui::MenuItem m;
-        m.label = kSnapNames[k];
-        m.check = true;
-        m.checked = cur == kSnaps[k];
-        std::string v = kSnaps[k];
-        m.run = [setSnap, v] { setSnap(v); };
-        items.push_back(m);
-      }
-      ui::openMenu(ap->ui(), items, {200, 60});
-    });
+  C("snap.menu", "Snap and grid menu", "Edit", "snap grid menu", [ap, A] { ap->showArrangement(true); A->snapMenu({200, 60}); });
   C("tools.menu", "Pick a tool (pointer or scissors)", "Edit", "tool pointer scissors", [ap, A] {
       std::vector<ui::MenuItem> items;
       ui::MenuItem p; p.label = "Pointer"; p.check = true; p.checked = A->tool == ui::ArrangeScreen::Tool::Pointer;
       p.run = [A] { A->setTool(ui::ArrangeScreen::Tool::Pointer); };
+      ui::MenuItem g; g.label = "Marquee"; g.check = true; g.checked = A->tool == ui::ArrangeScreen::Tool::Marquee;
+      g.run = [A] { A->setTool(ui::ArrangeScreen::Tool::Marquee); };  // task W1-C
       ui::MenuItem s; s.label = "Scissors (cut clips)"; s.check = true; s.checked = A->tool == ui::ArrangeScreen::Tool::Scissors;
       s.run = [A] { A->setTool(ui::ArrangeScreen::Tool::Scissors); };
       ui::MenuItem w; w.label = "Warp (drag an audio clip's hits)"; w.check = true; w.checked = A->tool == ui::ArrangeScreen::Tool::Warp;
       w.run = [A] { A->setTool(ui::ArrangeScreen::Tool::Warp); };  // task NGP7
       items.push_back(p);
+      items.push_back(g);
       items.push_back(s);
       items.push_back(w);
       ui::openMenu(ap->ui(), items, {200, 60});
     });
   auto loopSel = S([](ui::ArrangeScreen* a, song::Song* s) {
     double lo = 1e300, hi = -1e300;
+    if (!a->timeRange(lo, hi))
     for (auto& id : a->selected()) {
       int t, c;
       if (!s->findClip(id, t, c)) continue;
@@ -471,8 +461,13 @@ void installMoreCommands(AppCore& app) {
   C("clip.moveToTrack", "Move selected clips to the track below", "Edit", "move track down", nudge(1, 0, 1));
   auto timeEdit = [S](int op) {
     return S([op](ui::ArrangeScreen* a, song::Song* s) {
-      if (!s->loopOn || s->loopB <= s->loopA) { a->window()->notify("Set the range with the loop first", 0); return; }
-      if (s->editTime(op, s->loopA, s->loopB)) a->edited(true);
+      double lo, hi;
+      if (!a->timeRange(lo, hi)) {
+        if (!s->loopOn || s->loopB <= s->loopA) { a->window()->notify("Draw a range (right-drag with Ctrl) or set the loop first", 0); return; }
+        lo = s->loopA;
+        hi = s->loopB;
+      }
+      if (s->editTime(op, lo, hi)) a->edited(true);
     });
   };
   C("time.insert", "Insert time (empty gap the size of the range)", "Edit", "insert time gap range", timeEdit(0));

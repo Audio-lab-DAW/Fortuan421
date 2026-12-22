@@ -208,7 +208,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   the status line, then Grid (snap), Overlap (only Overlap works natively; the other drag modes are listed, greyed),
   the left/right tool picks, Auto (Read / Touch / Latch), Archive, Follow, undo/redo, Time Machine, help, notices.
 - **Ruler** (`ArrRuler::kH` = 30): bar numbers, then the time (m:ss) row that is also the loop strip, then each section as a
-  line in its colour. The playhead is the page's grey pin. `LoopDock::kHead` must equal `ArrRuler::kH`.
+  line in its colour. The playhead is the page's grey pin. `LoopDock::kHead` must equal `ArrRuler::kH`; rows between the ruler and the tracks (sections, chords) come on top (`ClipsHost::hRowsAbove`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
   `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips / Live switch, the
   Mixer button and the simple CPU meter (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).
@@ -239,3 +239,41 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - Clock: setting `arrange.clock` (hms, ms, tc), or right-click the clock.
 - Known gap: a clip with clip devices is rendered at the song's first tempo; MIDI clock out runs at the first tempo.
 - Test: `fortuan_native_tempo_test`; with the engine it renders and plays two clicks across a tempo change.
+
+## Song time, sections, markers (task W1-C, 22 Dec 2026)
+
+- **One way to move time** (`song/arrange_time.{h,cpp}`): `Song::relayTime(segs, label)` takes a list of `TimeSeg` (old beats
+  [a, b) go to `to`, `copy` = a second copy) and sends everything through it in one undo step: clips (cut only where their
+  two sides part; the first piece keeps the id; repeat chains stay chains inside a piece), sections, chords, markers, bar
+  notes, every automation lane in `S.pauto`, the drawn energy line and loop takes. Insert / delete / duplicate time
+  (`editTime`) and section moves (`moveBlock`) are such lists; a new time edit should be one too. `relayPoints` cuts bent and
+  shaped lines without changing their form and adds no dots where the line runs on.
+- **Sections row** (`arrange/sections.{h,cpp}`, `ArrSectionRow`): under the ruler, off by default as in the web app; the flag
+  button over the track headers, `view.sections`, or the first section or marker added shows it (pref `arrange.sections`).
+  Drag a section = its block of time moves on every track, Alt = a copy, Cmd / Ctrl = the label alone. It lands before or
+  after the section under the pointer, on whole bars in empty places. A click loops a section, the next one ends that. Edges resize (a longer one pushes its neighbour). A drag in the empty strip draws one. Double
+  click renames, or adds on an empty place. Right-click (also on the ruler) has the rest. While dragging only a line and a
+  tint are drawn; the song changes and the engine loads once, on release.
+- **Markers**: `S.markers` = [{id, name, b, color}], flags above the sections; the row grows only when there are some.
+- **Lay out as a song** (`Song::layOutScenes`): Clips view button, `ses.layOut`. Every scene with loops, behind the song's
+  end, each 4 / 8 / 16 / 32 bars (longer when a loop is), loops as repeat chains, a section per scene. Dock scenes stay out.
+- Insert several bars: `arr.insertSeveral`, or right-click the ruler.
+- Colours: `openSwatches` (`arrange/swatches.h`).
+- Test: `fortuan_native_arrtime_test` (ctest `arrtime`).
+- **Track name and colour** (`arrange/track_name.cpp`): Alt + double click the name in the header, the track menu, or `track.rename` /
+  `track.colour`. A text field sits on the name (Enter or a click elsewhere keeps it, Escape does not); the lanes' labels
+  follow (`Song::renameTrack`). A group can hand its colour to everything in it (`Song::setTrackColor(..., members)`).
+- **Time range** (`arrange/range.cpp`, `song/arrange_range.{h,cpp}`), as the web app had it: right-drag with Ctrl / Cmd, Alt or
+  Shift (live: let the key go and it is the box again), or the Marquee tool. Tracks with all their automation (a folded
+  group with everything in it), or one automation lane alone. Drag inside = move (Alt = no snap, Shift = the rows close up,
+  Alt + Shift = a copy; other tracks only when every row fits), the four edges resize only the frame. Drawn straight down it
+  is a cutting line. Cut, copy, paste, duplicate, delete, arrows, loop, insert / delete time and the export range use it while
+  there is one. `ArrangeScreen::timeRange(a, b)` and `rangeSel()` give it to other code. The range is never saved.
+- **Linked clips** (`song/links.cpp`), as in the web app: clips with the same `link` share notes, controllers and bend range, or gain and
+  warp, and their envelopes in content time. `Song::done` calls `shareLinked` for every edit, so a new clip edit that ends with `done` is
+  shared by itself; a move, a resize or a split is not. A plain drag copy is unique, `Clip::linked` draws the chain.
+- **Snap and grid** (`arrange/snap.{h,cpp}`), the web app's Grid menu: the Grid button (right-click = on / off) and a right-click on the
+  ruler open it. `snapChoices()` is the one list (button, menu, Settings, `snap.next`); the setting is `arrange.snap`, `auto` by
+  default (you snap to the finest lines you see). Use `snapBeat(beat, free)` for any place and `snapMove(start, delta, len, free)` for
+  something that is moved: it knows clip edges (`arrange.snapEdges`, 8 points, listed once per drag by `snapHold`) and relative moves
+  (`arrange.snapRelative`). `ArrTimeline::paintGrid` draws the lines and the style behind the song's end (`arrange.gridOutside`).

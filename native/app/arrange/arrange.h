@@ -24,6 +24,8 @@
 #include "clips/clips.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkPicture.h"
+#include "arrange/snap.h"
+#include "song/arrange_range.h"
 #include "song/engine.h"
 #include "song/knobs.h"
 #include "song/song.h"
@@ -52,6 +54,8 @@ class ArrangeScreen;
 class ArrTempoRow;
 class ArrTempoHead;
 class WarpBar;
+class ArrSectionRow;
+class ArrCorner;
 // the audio clip edit bar (stage 7b): shown while one audio clip is selected
 class ClipBar : public Box {
  public:
@@ -164,7 +168,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
-  enum class Tool { Pointer, Scissors, Warp, Pitch };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
+  enum class Tool { Pointer, Scissors, Warp, Pitch, Marquee };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
   Tool tool = Tool::Pointer;
   void setTool(Tool t);
   void openWarpView(const std::string& clipId);
@@ -205,6 +209,10 @@ class ArrangeScreen : public View, public ClipsHost {
   void archiveMenu(SkPoint at);
   void trackMenu(int track, SkPoint at);
   void clipMenu(const std::string& id, SkPoint at);
+  void renameTrack(int track);                       // a text field on its name (task W1-C, track_name.cpp)
+  void endNameEdit();                                // keeps what was typed
+  void trackColor(int track, SkPoint at, bool members = false);  // the colour pop-up; members = a group and all in it
+  View* nameField() const { return fNameField; }
   void laneMenu(int track, int lane, SkPoint at);
   std::vector<MenuItem> laneMenuItems(int track, int lane);   // the lane menu (a submenu of the shape and envelope menus)
   // automation by hand (arrange/lane_hand.h)
@@ -258,8 +266,17 @@ class ArrangeScreen : public View, public ClipsHost {
   double laneRest(const song::Lane& L) const;                 // where a lane without dots stands: the knob's own value
   void modsEdited(int track, fm::Value v, bool done);         // the Modulators tab: heard at once, one undo step when done
   bool recording() const { return fRec.active; }  // the open Automation editor (null when closed)
-  double snapBeat(double b, bool free) const;   // to the Snap grid (free = Shift: no snap)
+  double snapBeat(double b, bool free) const;   // to the Snap grid, or a clip edge near it (free: no snap)
   double snapStep() const;
+  double gridBeat(double b) const;               // the grid alone: bars follow the time signatures
+  double barNear(double b) const { return fSong ? fSong->sigs.nearestBar(b) : std::round(std::max(0.0, b) / 4) * 4; }
+  double snapMove(double start, double d, double len, bool free) const;  // where a moved clip starts (task W1-C, snap.cpp)
+  void snapHold(bool on, bool loop = true);     // a drag begins / ends: the clip edges are listed once; loop = the loop's too
+  SnapOptions snapOpt;
+  void setSnapOptions(const SnapOptions& o);
+  void snapChanged();                           // the Grid button shows the choice
+  void snapMenu(SkPoint at);
+  std::function<void(const std::string& id, const std::string& v)> savePref;  // a setting changed in a menu
   // rows: a track's main row, then its lanes; hidden tracks (in a folded group) take no room
   float laneTop(int track, int lane) const;
   int trackAtY(float yContent, int* lane = nullptr) const;  // -1 = below the last
@@ -325,7 +342,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float phWidth = 1;
   std::function<void()> onPlayheadLook;
   void playheadLookChanged();  // the overlays draw the playhead again  // "Playhead look…": AppCore opens Settings there  // AppCore keeps the choice in the settings
-  std::string snap = "1/16";
+  std::string snap = "auto";
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
@@ -393,7 +410,43 @@ class ArrangeScreen : public View, public ClipsHost {
   View* chordRow = nullptr;
   bool chordRowOn = false;
   void updateChordRow();
-  float rowsAbove() const;     // the height of the rows between the ruler and the tracks
+  // task W1-C: the time range over tracks and lanes (arrange/range.cpp). top / bottom = "track id|lane key" ("" = the clips)
+  struct Range { double a = 0, b = 0; std::string top, bottom; bool on() const { return b > a && !top.empty(); } };
+  Range range;
+  void setRange(const Range& r);                  // {} = none
+  bool timeRange(double& a, double& b) const;    // its beats; false = there is none
+  struct RowRef { int track, lane; };            // lane -1 = the track's clips
+  std::vector<RowRef> rangeRows() const;
+  song::RangeSel rangeSel() const;
+  SkRect rangeRect() const;                      // in the timeline
+  bool rangeNarrow() const;                      // a line, not a box: it cuts the clips it crosses
+  bool rangeCut();
+  bool rangeRipple(double at);
+  bool rangeMove(double at, int dTracks, bool copy);
+  bool rangeCopy(bool cut);
+  bool rangePaste();
+  bool rangeDelete();
+  bool rangeDuplicate();
+  void rangeMenu(SkPoint at);
+  // task W1-C: the sections and markers row (arrange/sections.h), under the ruler; off = only the ruler's coloured lines
+  ArrSectionRow* sectionRow = nullptr;
+  bool sectionRowOn = false;
+  void setSectionRow(bool on);
+  float rowsAbove() const;                       // the height of the rows between the ruler and the tracks
+  void addSectionAt(double beat);                // asks its name; whole bars; inside a section it cuts that one in two
+  void renameSection(int i, bool isNew = false);
+  void sectionMenu(int i, double beat, SkPoint at);  // i < 0 = an empty place
+  void addMarkerAt(double beat);
+  void renameMarker(const std::string& id);
+  void markerMenu(const std::string& id, SkPoint at);
+  void askInsertBars(double beat);
+  void loopRange(double a, double b);
+  void loopSection(int i);  // loops it, or ends that loop
+  bool sectionLooped(int i) const;
+  void layOutScenes(double bars);                // every scene of the Clips view as a song, then shows it
+  double dropBeat = -1, dropA = -1, dropB = -1;  // a section block in the hand: where it would go, the beats it takes along
+  bool dropCopy = false;
+  ArrCorner* corner() const { return fCorner; }
   PianoRoll* pianoRoll() const { return fPiano; }
   ArrTimeline* timeline() const { return fTimeline; }
   ArrHeaders* headers() const { return fHeaders; }
@@ -433,6 +486,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float hRowH(int track) override { return rowHeight(track); }
   float hY0() override { return fV.y0; }
   float hRowsAbove() override { return rowsAbove(); }
+  void hLayOutScenes(double bars) override { layOutScenes(bars); }
   void hScrollY(float dy) override { scrollBy(0, -dy); }
   void hEngineLoop(bool on, double a, double b) override { fEngine->setLoop(on, a, b); if (playing()) fEngine->play(std::clamp(fBeat, a, b - 0.001)); }
   void hRestoreLoop() override { bool on; double a, b; if (loopNow(on, a, b)) fEngine->setLoop(on, a, b); }
@@ -486,8 +540,19 @@ class ArrangeScreen : public View, public ClipsHost {
   song::Launcher fLaunch;
   Mode fMode = Mode::Arrangement;
   bool fDockOn = false;
-  View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr;
+  View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr, *fSectionSpacer = nullptr;
+  ArrCorner* fCorner = nullptr;
+  void syncSectionRow();
+  std::unique_ptr<song::RangeData> fRangeClip;  // the copied range; null = clips were copied last
+  int fRangeClipTop = 0;
+  void rangeShift(int dTracks);
+  bool snapMagnet(double b, double* to) const;
+  std::vector<double> snapEdges() const;
+  std::vector<double> fSnapEdges;
+  bool fSnapHeld = false, fSnapLoop = true;
+  void needSectionRow();
   LoopDock* fDock = nullptr;
+  View* fNameField = nullptr;
   ClipsView* fClipsV = nullptr;
   LiveView* fLive = nullptr;
   Button *fModeBtn[3] = {nullptr, nullptr, nullptr}, *fDockBtn = nullptr, *fLatBtn = nullptr;
@@ -603,6 +668,19 @@ class ArrTimeline : public View {
   sk_sp<SkPicture> picture(int track, int clip, const Theme& th, float bodyH = 1);  // bodyH: MIDI pictures are in points down
   void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
   void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
+  void paintGrid(SkCanvas* c, const Ctx& x);  // task W1-C (snap.cpp)
+  void drawRange(SkPoint p, uint32_t mods);  // task W1-C (range.cpp)
+  int rangeZone(SkPoint p) const;            // 0 outside, 1 inside, bits 2 left, 4 right, 8 top, 16 bottom edge
+  bool rangeDown(const PointerEvent& e, SkPoint p);
+  bool rangeDrag(const PointerEvent& e, SkPoint p);
+  SkRect ghostRect() const;
+  void paintRange(SkCanvas* c, const Ctx& x);
+  int fRangeG = 0, fRangeDt = 0;
+  double fRangeAt = 0;
+  bool fRangeCopy = false, fRangeRip = false;
+  std::string rowKey(float y, bool top) const;
+  void rangeLine(double b);  // redraws one upright line
+  std::unique_ptr<song::RangeData> fRangeData;
   ArrangeScreen* fS;
   std::unique_ptr<LaneHand> fHand;
   std::unordered_map<std::string, sk_sp<SkPicture>> fPics;
@@ -611,10 +689,11 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Hook, Hand, Cut, FadeCurve, Gain } fG = G::None;
+  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Hand, Cut, FadeCurve, Gain } fG = G::None;
   int fSegIdx = -1;
   SkPoint fP0{0, 0};
   double fB0 = 0;
+  bool fRight = false;                      // the drag began with the right button
   int fRow0 = 0, fDotIdx = -1;
   bool fMoved = false, fCopy = false, fCopied = false;
   bool fLink = false;                       // task NGP7: Alt+Shift-drag = linked copies
@@ -664,6 +743,7 @@ class ArrHeaders : public View {
   SkRect meterRect(int track) const;
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
+  SkRect nameRect(int track) const;
   SkRect iconRect(int track) const;                // the instrument picture box
   SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
                                                    // 5 the add-track rows, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes
@@ -702,7 +782,7 @@ class ArrCorner : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  SkRect button(int which) const { return SkRect::MakeXYWH(8 + which * 30.f, 5.5f, 26, 19); }  // 0 auto zoom, 1 collapse
+  SkRect button(int which) const { return SkRect::MakeXYWH(8 + which * 30.f, 5.5f, 26, 19); }  // 0 auto zoom, 1 collapse, 2 sections
   SkRect controls() const { return SkRect::MakeXYWH(bounds().width() - 82, 5.5f, 74, 19); }  // which parts the headers show
 
  private:
