@@ -132,6 +132,9 @@ class Song {
   bool empty() const { return tracks.empty(); }
 
   std::string path, name;
+  std::string keepId;  // this open song's file in the autosave folder (core/song_keep.cpp), "" = none yet
+  uint64_t keepSeq = 0;  // the state that file holds
+  void setUnsaved() { fSavedSeq = ~(uint64_t)0; }  // it holds work no file has yet (a kept or imported song), until it is saved
   double bpm = 120, endBeat = 64;
   bool loopOn = false;
   double loopA = 0, loopB = 16;
@@ -159,8 +162,10 @@ class Song {
   bool dirty() const { return fStore.seq() != fSavedSeq; }
   // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from
   bool save(const std::string& path, std::string& err);
-  bool saveCopy(const std::string& path, std::string& err) const;  // the same file, but the song stays where and as it is (autosave)
-  bool saveCopyOf(const fm::Value& song, const std::string& path, std::string& err) const;  // another state of this song, with its sounds
+  static bool undoInFile;  // Settings > Project: the undo history goes into the song file, this many steps of it
+  static int undoKeep;
+  bool saveCopy(const std::string& path, std::string& err, bool history = true) const;  // the same file, but the song stays where and as it is (autosave)
+  bool saveCopyOf(const fm::Value& song, const std::string& path, std::string& err, bool history = false) const;  // another state of this song, with its sounds
   void restore(const fm::Value& song, const std::string& label) { commitRoot(song, label.c_str()); }  // one undo step
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
@@ -324,6 +329,9 @@ class Song {
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   int writeAudio(const std::string& dir, std::string& err);
   // task NGP clipfx: a buffer's WAV file ("" = none); setWav adds one made in the app (absolute path; not saved in the .421)
+  // the cover picture: kept under its SHA-256, which the song's info.coverId names; saved as cover/cover.jpg or .png
+  std::string keepCover(std::string bytes);
+  std::string cover(const std::string& id) const;  // "" = not here
   std::string wavPath(const std::string& buf) const;
   void setWav(const std::string& buf, const std::string& absPath) { fWav[buf] = absPath; }
   // task NGP clipfx: clip id -> a WAV file (absolute) the engine plays instead of the clip's buffer, from the clip's start
@@ -350,6 +358,9 @@ class Song {
   void mixSet(const char* label, int track, const char* key, fm::Value v);  // track -1: a top-level key; null v erases
   void editFx(const char* label, int track, const std::function<void(std::vector<fm::Value>&)>& f);
   fm::Store fStore;
+  void putHistory(const fm::pf::History& h);
+  fm::pf::History history4File() const;
+  mutable fm::pf::PieceCache fPieces;  // the pieces of the last save: what did not change since is not written out again
   fm::pf::Song fFile;  // the file as read (raw copies of audio and unchanged pieces on save)
   uint64_t fSavedSeq = 0;
   bool fLive = false;
@@ -357,6 +368,8 @@ class Song {
   bool done(fm::Tx& t, bool live);
   std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir (or an absolute path)
   std::string fAudioDir;
+  mutable std::unordered_map<std::string, std::string> fCovers;  // cover pictures seen in this session (SHA-256 -> JPEG or PNG bytes)
+  void addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const;
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
   std::string sceneFrom(const fm::Value& song, double sr, const std::string& audioDir) const;
 };

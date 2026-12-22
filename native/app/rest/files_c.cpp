@@ -97,8 +97,9 @@ bool importDawprojectFile(AppCore& app, const std::string& path, std::string& er
     });
     ++added;
   }
+  s->setUnsaved();  // no .421 holds it yet
   ui::ArrangeScreen* A = app.arrangement();
-  if (!A || !A->openSong(std::move(s))) { err = "cannot open the song"; return false; }
+  if (!A || !app.openInNewTab(std::move(s))) { err = "cannot open the song"; return false; }
   return true;
 }
 

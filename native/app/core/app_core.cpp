@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "core/app_core.h"
+#include "core/templates.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
 
@@ -240,7 +241,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     }
   };
   fFrame->newProject = [this](const frame::Template& t) {
-    if (newSong(t.key, t.bpm)) fFrame->session.project.clear();
+    if (newSong(t.key, t.bpm)) { fSessionLive = true; noteSession(); }
   };
   smp::SamplesFeature* smpf = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
   // stage 9b: Samples = its own drawer in the devices dock (Ilja 17 Dec, task BTS), the compact Sample browser
@@ -342,6 +343,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
+  tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireSettings();
   workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)
 }
@@ -434,6 +436,7 @@ void AppCore::feedDock() {
 }
 
 AppCore::~AppCore() {
+  frame::settingNotes().erase("project.save");
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
   rest::syncShutdown();  // task NGP8: the MIDI clock thread sends through the controllers' MIDI and reads the engine
@@ -488,72 +491,54 @@ void AppCore::showArrangement(bool on) {
 }
 
 bool AppCore::openSong(const std::string& p) {
-  std::string low = p;
-  for (char& ch : low) ch = (char)std::tolower((unsigned char)ch);
-  auto ends = [&](const char* e) { size_t n = std::strlen(e); return low.size() >= n && low.compare(low.size() - n, n, e) == 0; };
-  if (!ends(".421") && !ends(".audiolab")) return false;
+  noteTab();
+  for (int i = 0; i < (int)fTabs.size(); ++i) {  // open already: its tab (an unchanged one on screen is read again)
+    if (fTabs[i].path != p || p.empty()) continue;
+    if (i != fTab) { fSessionLive = true; return switchTab(i); }
+    if (fTabs[i].dirty) { fUi.notify("“" + fTabs[i].name + "” is open already, with unsaved changes", 0); return true; }
+    fTabs[i].blank = true;  // read into the same tab
+    fArr->song()->path.clear();
+  }
   showArrangement(true);
   std::string err;
-  keepUnsaved();
-  if (!fArr->open(p, err)) {
-    fUi.notify("This song " + err, 3);
+  fSessionLive = true;
+  if (!inNewTab([&] { return fArr->open(p, err); })) {
+    if (!err.empty()) fUi.notify("This song " + err, 3);
+    if (fArr->song() && fArr->song()->path.empty() && !fTabs.empty()) fArr->song()->path = fTabs[fTab].path;  // still the old one
     return false;
   }
-  fCtl->hub().appChanged();  // the Push shows the new song's tracks
-  songOpened();
   return true;
 }
 
-namespace {
-// the tracks of a new song per start-screen template (frame/panels.cpp builtinTemplates); "" = the plain start song
-std::string templateTracks(const std::string& key) {
-  auto inst = [](const char* id, const char* name, const char* color, const char* preset) {
-    return std::string("{\"id\":\"") + id + "\",\"name\":\"" + name + "\",\"color\":\"" + color +
-           "\",\"kind\":\"inst\",\"vol\":0.8,\"inst\":{\"preset\":\"" + preset + "\"},\"fx\":[],\"clips\":[]}";
-  };
-  auto audio = [](const char* id, const char* name, const char* color, const char* fx = "") {
-    std::string f = fx;
-    return std::string("{\"id\":\"") + id + "\",\"name\":\"" + name + "\",\"color\":\"" + color +
-           "\",\"kind\":\"audio\",\"vol\":0.8,\"fx\":[" + f + "],\"clips\":[]}";
-  };
-  auto fx = [](const char* id, const char* type) { return std::string("{\"id\":\"") + id + "\",\"type\":\"" + type + "\",\"on\":true,\"p\":{}}"; };
-  std::vector<std::string> t;
-  if (key == "beat") {
-    t = {inst("t1", "Drums", "#f72585", "drums"), inst("t2", "Bass", "#7209b7", "bass"), inst("t3", "Sampler", "#4cc9f0", "sampler")};
-  } else if (key == "band") {
-    t = {audio("t1", "Vocals", "#f72585"), audio("t2", "Guitar", "#ff9f1c"), audio("t3", "Bass", "#7209b7"),
-         audio("t4", "Drums", "#4cc9f0"), audio("t5", "Click", "#8d99ae")};
-  } else if (key == "song") {
-    t = {inst("t1", "Chords", "#4cc9f0", "keys"), inst("t2", "Melody", "#f72585", "pluck"), audio("t3", "Vocals", "#ff9f1c")};
-  } else if (key == "voice") {
-    t = {audio("t1", "Voice", "#ff9f1c", (fx("f1", "eq") + "," + fx("f2", "comp") + "," + fx("f3", "deess") + "," + fx("f4", "limit")).c_str())};
-  } else if (key == "mix") {
-    t = {audio("t1", "Drums bus", "#4cc9f0", fx("f1", "comp").c_str()), audio("t2", "Music bus", "#7209b7"),
-         audio("t3", "Vocal bus", "#f72585"), audio("t4", "Master bus", "#8d99ae", (fx("f2", "eq") + "," + fx("f3", "limit")).c_str())};
-  } else {
-    t = {inst("t1", "Instrument", "#4cc9f0", "keys"), audio("t2", "Audio", "#f72585")};
-  }
-  std::string o;
-  for (auto& x : t) o += (o.empty() ? "" : ",") + x;
-  return o;
-}
-}  // namespace
-
 bool AppCore::newSong(const std::string& key, double bpm) {
-  const std::string sections = key == "song"
-      ? R"(,"sections":[{"name":"Intro","start":0,"len":16},{"name":"Verse","start":16,"len":32},{"name":"Chorus","start":48,"len":32}])"
-      : "";
-  const std::string j = "{\"bpm\":" + std::to_string((int)std::lround(bpm)) + ",\"tracks\":[" + templateTracks(key) + "]" + sections + "}";
-  fm::Value v;
-  std::string err;
-  if (!fm::json::read(j, v, err, fm::pf::fileJson())) { fUi.notify("Could not make a new song: " + err, 3); return false; }
-  auto s = std::make_unique<song::Song>();
-  if (!s->openValue(v, "Untitled")) return false;
   showArrangement(true);
-  keepUnsaved();
-  if (!fArr->openSong(std::move(s))) return false;
-  if (fCtl) fCtl->hub().appChanged();
-  songOpened();
+  std::string err;
+  const bool ok = inNewTab([&] {
+    if (key.rfind(tpl::kMine, 0) == 0)  // one of your own: it opens as a new song, the template's file stays as it is
+      return fArr->open(fHost.settingsDir() + "/templates/" + key.substr(3), err, [](song::Song& s) { s.name = "Untitled"; s.path.clear(); });
+    auto s = std::make_unique<song::Song>();
+    return s->openValue(tpl::builtin(key, bpm), "Untitled") && fArr->openSong(std::move(s));
+  }, key.empty());
+  if (!err.empty()) fUi.notify("The template " + err, 3);
+  return ok;
+}
+
+bool AppCore::newDefault() {
+  const std::string key = fFrame->prefs.text("project.newTemplate");
+  double bpm = 120;
+  for (auto& t : frame::builtinTemplates()) if (t.key == key) bpm = t.bpm;
+  std::error_code ec;
+  if (key.rfind(tpl::kMine, 0) == 0 && !std::filesystem::exists(std::filesystem::u8path(fHost.settingsDir() + "/templates/" + key.substr(3)), ec))
+    fFrame->prefs.set("project.newTemplate", frame::Json(std::string()));  // its file is gone
+  else if (newSong(key, bpm)) {
+    fFrame->session.project.clear();
+    fSessionLive = true;
+    noteSession();
+    return true;
+  }
+  if (!newSong("")) return false;
+  fSessionLive = true;
+  noteSession();
   return true;
 }
 
@@ -567,6 +552,8 @@ std::vector<Menu> AppCore::menus() {
         {"Export…", Command::Export, Key::E, true},
         {"Place Audio File…", Command::ImportAudio, Key::I, true},
         {"Time Machine…", Command::TimeMachine},
+        {"Bring Back an Unsaved Song…", Command::BringBack},
+        {"Save as Template…", Command::SaveTemplate},
         {""},
         {"Settings…", Command::Settings, Key::Comma}}},
       {"Edit",
@@ -617,9 +604,6 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
     // start screen's pick replaces it (the gallery stays in View > Widget Gallery for the toolkit tests)
     if (!fArr->song()) newSong("");
     fFrame->showStartup();
-    std::error_code ec;
-    if (fFrame->crashedLast() && !std::filesystem::is_empty(std::filesystem::u8path(fHost.settingsDir()) / "autosave", ec) && !ec)
-      fUi.notify("There is an autosave from before the crash: File > Open the last autosave", 2);
     if (fFiles2) fFiles2->autoImportFromElectron();  // task NUI16: the old app's hand-over, once
   }
   if (hudVisible()) {
@@ -726,6 +710,8 @@ void AppCore::command(Command c) {
     case Command::Palette: fFrame->cmds.run("app.palette"); break;
     case Command::StartScreen: fFrame->cmds.run("file.start"); break;
     case Command::TimeMachine: fFrame->cmds.run("project.timeMachine"); break;
+    case Command::BringBack: fFrame->cmds.run("project.openAutosave"); break;
+    case Command::SaveTemplate: fFrame->cmds.run("project.saveTemplate"); break;
     case Command::Performance: fFrame->cmds.run("view.performance"); break;
     case Command::Benchmark: fFrame->cmds.run("help.benchmark"); break;
     case Command::BenchmarkTrace: fFrame->cmds.run("help.benchmarkTrace"); break;

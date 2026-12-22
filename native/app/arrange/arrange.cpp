@@ -145,13 +145,14 @@ void ArrangeScreen::updateRows() {
   fMeters.assign(fSong ? fSong->tracks.size() : 0, {});
 }
 
-bool ArrangeScreen::open(const std::string& path, std::string& err) {
+bool ArrangeScreen::open(const std::string& path, std::string& err, const std::function<void(song::Song&)>& before) {
   auto s = std::make_unique<song::Song>();
   if (!s->open(path, err)) return false;
   std::string e2;
   int n = s->writeAudio(fWorkDir + "/audio", e2);  // the song's recordings as WAV files the engine reads
   if (!e2.empty() && window()) window()->notify("Some audio could not be read: " + e2, 2);
   (void)n;
+  if (before) before(*s);
   return openSong(std::move(s));
 }
 
@@ -197,6 +198,8 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (!s) return false;
   if (playing()) fEngine->stop();
   if (fPiano && !fPiano->clipId.empty()) fPiano->close();
+  if (s->audioDir().empty()) { std::string e; s->writeAudio(fWorkDir + "/audio", e); }  // a new song: where its recordings go
+  if (fSong && onPark) onPark(std::move(fSong));
   fSong = std::move(s);
   fLaunch.bind(fSong.get(), fEngine.get());
   fLaunch.needTransport = [this] { if (!playing()) play(fCursor); };

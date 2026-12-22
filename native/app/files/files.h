@@ -7,6 +7,7 @@
 // FileServices is owned by AppCore and registers its commands in the app frame's one command registry.
 #pragma once
 #include <atomic>
+#include <cstdio>
 #include <functional>
 #include <memory>
 #include <string>
@@ -15,6 +16,7 @@
 
 #include "files/audio.h"
 #include "include/core/SkFontMgr.h"
+#include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
 namespace fn {
@@ -37,14 +39,35 @@ struct ExportSettings {
   bool limiter = true;
   double ceiling = -1;
   std::string dither = "tpdf"; // tpdf | shaped | off
+  bool mix = true;             // false = the stems alone
   bool report = true, stems = false, stemsByGroup = false;
   std::string fileName = "{song}";
   static ExportSettings fromPrefs(const frame::Prefs& p);
 };
+// presets of your own, kept in this computer's settings: under a name, deleted (false = none of yours is picked)
+void saveExportPreset(frame::Prefs& p, const std::string& name);
+bool deleteExportPreset(frame::Prefs& p);
 // a preset's values into the Export rows (custom = nothing changes)
 void applyExportPreset(frame::Prefs& p, const std::string& preset);
 // "{song}" / "{date}" filled in, characters a file name cannot hold replaced
 std::string exportFileName(const std::string& pattern, const std::string& song);
+
+// reads the bounce file while the engine still writes it
+struct BounceWave {
+  static constexpr int kBins = 300;
+  static constexpr size_t kHead = 44;  // the engine's WAV header
+  std::vector<float> peaks;
+  void start(const std::string& path, double frames);
+  bool read();  // true = more of the wave is there
+  void done();
+  ~BounceWave() { done(); }
+
+ private:
+  std::FILE* fFile = nullptr;
+  std::string fPath;
+  double fFrames = 1;
+  size_t fAt = 0;
+};
 
 class Exporter {
  public:
@@ -57,6 +80,7 @@ class Exporter {
   double progress() const;
   std::string status() const;
   void cancel();
+  BounceWave& wave() { return fWave; }
   bool ok() const { return fOk; }
   const std::vector<std::string>& written() const { return fWritten; }
   const std::string& summary() const { return fSummary; }
@@ -71,6 +95,7 @@ class Exporter {
   song::Song& fSong;
   song::Engine& fEngine;
   std::string fWork;
+  BounceWave fWave;
   ExportSettings fES;
   std::vector<Job> fJobs;
   size_t fAt = 0;
@@ -87,7 +112,7 @@ class FileServices {
  public:
   FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, ui::ArrangeScreen* arr);
   ~FileServices();
-  void openExport(bool stems = false);
+  void openExport(bool stems, bool only = false);  // only = the stems without the mix
   void saveAs(std::function<void(bool saved)> done = nullptr);
   void importAudio();
   bool placeAudio(const std::string& path, std::string& err);  // at the play position, on the selected track
@@ -122,5 +147,9 @@ class FileServices {
 // the pictures a .421 carries at its front: {"preview/icon.png" 512x512, "preview/wide.png" 1280x720}: the song's name,
 // tempo, length, track count and a map of its clips (what Finder / Explorer show)
 std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& s, sk_sp<SkFontMgr> fonts);
+
+// a JPEG or PNG for the song's cover (null = not one); prepCover also makes it at most 2048 pixels wide or high
+sk_sp<SkImage> decodePicture(const std::string& bytes);
+bool prepCover(std::string& bytes, std::string& err);
 
 }  // namespace fn::files

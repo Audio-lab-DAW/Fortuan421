@@ -21,6 +21,7 @@
 #include "plugins/plugins.h"
 
 namespace fn {
+namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 
 class AppCore {
@@ -60,8 +61,9 @@ class AppCore {
   void windowMoved();
   void appShown(bool shown);
 
-  // the platform's quit button or menu: true = close now
+  // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
   bool closeAsked() { return mayQuit(); }
+  bool reopenLast();  // the song as it was at the last quit, never-saved work included; false = there is none
   // what the listening stage does: the reference window's mode with the Settings' mono, swap and safety limiter
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
@@ -83,6 +85,25 @@ class AppCore {
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
   // a new, unsaved song from a start-screen template ("" = the plain one the app opens with); shows the arrangement
   bool newSong(const std::string& templateKey, double bpm = 120);
+  // song tabs: the shown one is tab(); closing never asks (unsaved work is kept)
+  int tab() const { return fTab; }
+  int tabCount() const { return (int)fTabs.size(); }
+  bool openInNewTab(std::unique_ptr<song::Song> s);
+  bool switchTab(int i);
+  bool closeTab(int i);
+  void moveTab(int from, int to);
+  bool duplicateTab(int i);
+  void openNewSong();   // the New project window (core/song_windows.cpp)
+  bool newSongFrom(const tpl::NewSong& n);
+  void openSongInfo();
+  std::string backupFolder(const std::string& path) const;
+  std::string takeCover(const std::string& path);  // the id of the picture for info.coverId ("" = said why not)
+  struct Missing { std::string buf, clip, file; };  // a sound the song uses and does not have
+  std::vector<Missing> missingSounds() const;
+  void collectSamples();
+  void findMissing();
+  void foundSounds(const std::vector<std::string>& paths);
+  bool newDefault();  // the template picked for new songs (Start screen, right-click), else the plain one
   plug::PluginHost& plugins() { return *fPlug; }  // stage 13: VST3 plug-ins
   // task NBM: the one-press benchmark B1 (sizes "light" | "normal" | "heavy" | "all")
   bench::B1Runner& bench() { return *fB1; }
@@ -101,13 +122,45 @@ class AppCore {
   void wireSettings();
   void applyRates();
   void openAudioDevice(bool say);
+  // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
+  void wireKeep();
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
-  void keepUnsaved();           // another song opens: the unsaved changes go into the autosave
-  bool mayQuit();               // false: it asks about unsaved changes first and quits after the answer
+  bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written
+  bool keepAll();               // the shown one and the ones in the other tabs
+  // core/song_tabs.cpp: several songs open, one tab each
+  struct SongTab {
+    std::unique_ptr<song::Song> song;  // waiting; empty = the one on screen, or not read from its file yet
+    std::string name, path, kept;      // kept: its copy in the autosave folder (unsaved work)
+    bool dirty = false, blank = false, look = false;  // blank: a new song nobody touched
+    ui::ArrView view;
+    double cursor = 0;
+    int track = 0;
+  };
+  std::vector<SongTab> fTabs;
+  int fTab = 0;
+  bool fTabBusy = false;
+  void wireTabs();
+  void noteTab();
+  void showTabs();
+  void lookBack(const SongTab& t);
+  bool inNewTab(const std::function<bool()>& open, bool blank = false);
+  bool loadTab(const SongTab& t, std::string& err);
+  void renameTab(int i);
+  bool openCopy(const std::string& file, const std::string& name);
+  void saveACopy();
+  void openBackupMenu();
+  void checkFile();
+  void tabMenu(int i, float x, float y);
+  void dropKept(const song::Song& s);           // the song was saved: its kept copy goes
+  bool openKept(const std::string& file);       // a kept copy opens as the song it was (name, file, play position)
+  void openKeptMenu();
+  bool mayQuit();               // keeps the song and the view; false only when that is not possible yet
+  void noteSession();           // the open song, its kept copy and the view, for the next start
   double fFrameLimit = 0, fDrawnAt = -1;
-  bool fInBack = false, fQuitOk = false;
-  double fAutosaveT = -1, fSnapT = -1;
-  uint64_t fAutosaveSeq = 0, fSnapSeq = ~0ull;
+  bool fInBack = false, fKeepFailed = false, fQuitWaits = false;
+  bool fSessionLive = false;  // the last session was looked at, or a song was opened: from now on this run writes it
+  double fFileSaveT = -1, fAutosaveT = -1, fSnapT = -1;
+  uint64_t fSnapSeq = ~0ull;
   // the Time Machine (core/app_settings.cpp): fSnapT = when the changes since the last version began, fSeenT = the last one
   bool keepVersion(const std::string& kind, const std::string& label);
   void versionTick();
@@ -122,7 +175,6 @@ class AppCore {
   bool fHadFile = false;    // the song had a file then
   std::string fListenMode = "stereo";
   bool fDim = false;  // the Mixer's Dim: speakers 15 dB down, until the app closes
-  ui::View* fQuitAsk = nullptr;
   Host& fHost;
   TextKit fText;
   ui::Window fUi;

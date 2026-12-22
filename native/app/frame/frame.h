@@ -58,8 +58,11 @@ class AppFrame {
   // hooks the song layer (stage 2/6) and the platform fill in
   std::function<void(const std::string& path)> openProject;     // load a project file
   std::function<void(const Template&)> newProject;
-  std::function<bool()> mayQuit;  // false = not yet (it asks about unsaved changes)
-  bool crashedLast() const { return fCrashedLast; }
+  std::function<void()> freshSong;                              // the app opens with nothing to bring back
+  std::function<std::vector<Template>()> myTemplates;           // your own templates, for the start screen
+  std::function<void(const std::string& key)> removeTemplate;
+  std::function<bool()> mayQuit;  // false = not yet (the song could not be kept, or a recording is being put away)
+  std::function<bool()> reopenLast;  // a song with unsaved work comes back as it was; false = there is none, the project file opens
   std::function<std::string()> snapshotProject;                 // the project as bytes for the Time Machine ("" = none open)
   std::function<void(const std::string& data, const std::string& label)> restoreProject;
   std::function<TimeMachineHooks()> timeMachineFor;  // the open song's versions and what the window can do with them
@@ -83,7 +86,7 @@ class AppFrame {
   Benchmark fBench;
   ui::View* fClock = nullptr;
   int fLookFader = 0;  // the fader design the look in use brought
-  bool fCrashed = false, fCrashedLast = false, fSafe = false, fDown = false, fSplashShown = false;
+  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false;
   friend class ClockView;
 };
 

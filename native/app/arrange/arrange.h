@@ -79,8 +79,15 @@ class ArrangeScreen : public View, public ClipsHost {
   ~ArrangeScreen() override;
 
   // opens a song file; false + err when it cannot be read (the screen keeps what it had)
-  bool open(const std::string& path, std::string& err);
+  // before: runs on the read song before it is shown (a kept song gets its own name and file back)
+  bool open(const std::string& path, std::string& err, const std::function<void(song::Song&)>& before = nullptr);
   bool openSong(std::unique_ptr<song::Song> s);  // a song already read (tests)
+  std::function<void(std::unique_ptr<song::Song>)> onPark;  // openSong hands over the song that was shown (else it is gone)
+  // the song tabs of the top bar (core/song_tabs.cpp owns the songs)
+  struct TabInfo { std::string name; bool dirty = false; };
+  enum class TabAct { Pick, Close, Rename, Menu, Move };
+  void setTabs(const std::vector<TabInfo>& tabs, int shown);
+  std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
   song::Engine& engine() { return *fEngine; }
 
@@ -362,6 +369,7 @@ class ArrangeScreen : public View, public ClipsHost {
   NumberField* fTempo = nullptr;
   MixerPanel* fMixer = nullptr;
   Button* fMixerBtn = nullptr;
+  View* fTabStrip = nullptr;
   Label *fName = nullptr, *fStatus = nullptr;
   // task WLP: the frame bars (frame_bars.cpp)
   void buildTopBar();

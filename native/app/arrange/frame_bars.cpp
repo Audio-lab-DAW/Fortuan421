@@ -134,50 +134,130 @@ class MapToggle : public View {
 };
 namespace {
 
-// the song tab (the page's .ptab.on): the song's name, ✕ = a new song (the start screen)
+// one song tab (the page's .ptab): the song's name, a dot for unsaved changes, ✕. The strip below does the pointer work.
 class SongTab : public View {
  public:
-  explicit SongTab(ArrangeScreen* s) : fS(s) {
+  SongTab() {
     row();
     alignItems(1);
     height(24);
+    shrink(1);
+    minWidth(44);
+    YGNodeStyleSetMaxWidth(node(), 220);
     YGNodeStyleSetPadding(node(), YGEdgeLeft, 10);
     YGNodeStyleSetPadding(node(), YGEdgeRight, 24);
-    tip = "The song that is open. ✕ starts a new one";
+    name = add<Label>("", 1, Label::Custom, 400);
+    name->colorFn = [this](const Theme&) { return pageC(on ? SK_ColorWHITE : 0xffaeb1ba); };
+    name->lines(1);
+    name->shrink(1);
   }
   Label* name = nullptr;
-  void paint(SkCanvas* c, const Ctx& x) override {
+  bool on = false, xHover = false;
+  void paint(SkCanvas* c, const Ctx&) override {
     SkRect b = bounds();
     SkRRect rr;
     SkVector rad[4] = {{7, 7}, {7, 7}, {0, 0}, {0, 0}};
     rr.setRectRadii(b, rad);
-    c->drawRRect(rr, fillP(pageC(0xff1f2226)));
-    c->save();
-    c->clipRRect(rr, true);
-    c->drawRect(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + 1.25f), fillP(pageC(0xff4c8dff)));
-    c->restore();
+    c->drawRRect(rr, fillP(on ? pageC(0xff1f2226) : lit ? pageC(0xff1d1f24) : pageC(0xff191b1f)));
+    if (on) {
+      c->save();
+      c->clipRRect(rr, true);
+      c->drawRect(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + 1.25f), fillP(pageC(0xff4c8dff)));
+      c->restore();
+    }
     SkRect xr = closeRect();
-    if (fXHover) c->drawRRect(SkRRect::MakeRectXY(xr, 4, 4), fillP(pageC(SkColorSetARGB(30, 255, 255, 255))));
-    SkPaint xp = lineP(fXHover ? pageC(0xffdcdee6) : pageC(0xff8b8e97), 1.2f);
+    if (xHover) c->drawRRect(SkRRect::MakeRectXY(xr, 4, 4), fillP(pageC(SkColorSetARGB(30, 255, 255, 255))));
+    SkPaint xp = lineP(xHover ? pageC(0xffdcdee6) : pageC(0xff8b8e97), 1.2f);
     xp.setAntiAlias(true);
     xp.setStrokeCap(SkPaint::kRound_Cap);
     const float cx = xr.centerX(), cy = xr.centerY();
     c->drawLine(cx - 3, cy - 3, cx + 3, cy + 3, xp);
     c->drawLine(cx + 3, cy - 3, cx - 3, cy + 3, xp);
   }
-  bool pointer(const PointerEvent& e, SkPoint p) override {
-    bool in = closeRect().contains(p.x(), p.y());
-    if (in != fXHover) { fXHover = in; invalidate(); }
-    if (e.kind == PointerEvent::Down) return true;
-    if (e.kind == PointerEvent::Up && in && fS->runCmd) fS->runCmd("project.new");
-    return true;
+  bool lit = false;  // the pointer is over it
+  bool hitSelf(SkPoint) const override { return false; }
+  SkRect closeRect() const { SkRect b = bounds(); return SkRect::MakeXYWH(b.right() - 21, b.centerY() - 8, 16, 16); }
+  std::string describe() const override { return "tab " + name->text(); }
+};
+
+// the row of song tabs: click = that song, ✕ = close, double-click = rename, right-click = menu, drag = another place. The
+// tab views stay the same ones while songs come and go, so a click can close or move its own tab.
+class TabStrip : public View {
+ public:
+  explicit TabStrip(ArrangeScreen* s) : fS(s) {
+    row().gap(2);
+    shrink(1);
+    height(24);
+    tip = "Click: this song. Double-click: rename. Drag: move the tab. Right-click: save, copy, backups. ✕ closes it; unsaved work is kept";
+    set({{"No song open", false}}, 0);
   }
-  void hoverChanged() override { if (!hovered()) fXHover = false; invalidate(); }
+  Label* set(const std::vector<ArrangeScreen::TabInfo>& t, int shown) {
+    while (fTabs.size() < t.size()) fTabs.push_back(add<SongTab>());
+    fN = (int)t.size();
+    for (size_t i = 0; i < fTabs.size(); ++i) {
+      SongTab* v = fTabs[i];
+      v->setHidden((int)i >= fN);
+      if ((int)i >= fN) continue;
+      v->on = (int)i == shown;
+      v->name->setText((t[i].dirty ? "• " : "") + t[i].name);
+      v->name->invalidate();
+      v->invalidate();
+    }
+    relayout();
+    return fTabs[std::clamp(shown, 0, (int)fTabs.size() - 1)]->name;
+  }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    const int i = at(p);
+    const bool x = i >= 0 && fTabs[i]->closeRect().contains(p.x() - fTabs[i]->frame().left(), p.y());
+    hover(i, x);
+    auto tell = [&](int tab, ArrangeScreen::TabAct a, int to = -1) {
+      const SkRect r = winRect();
+      if (fS->onTab) fS->onTab(tab, a, {r.left() + p.x(), r.top() + p.y()}, to);
+    };
+    if (e.kind == PointerEvent::Down) {
+      if (i < 0) return false;
+      if (e.button == 1) { tell(i, ArrangeScreen::TabAct::Menu); return true; }
+      fDown = i;
+      fX = x;
+      fX0 = p.x();
+      fMoved = false;
+      if (!x && e.button == 0) tell(i, e.clicks == 2 ? ArrangeScreen::TabAct::Rename : ArrangeScreen::TabAct::Pick);
+      return true;
+    }
+    if (e.kind == PointerEvent::Move && fDown >= 0 && !fX) {
+      if (std::fabs(p.x() - fX0) > 6) fMoved = true;
+      if (fMoved && i >= 0 && i != fDown) {  // over another tab's far half: they change places
+        const SkRect f = fTabs[i]->frame();
+        if (i > fDown ? p.x() > f.centerX() : p.x() < f.centerX()) { const int from = fDown; fDown = i; tell(from, ArrangeScreen::TabAct::Move, i); }
+      }
+      return true;
+    }
+    if (e.kind == PointerEvent::Up) {
+      const int d = fDown;
+      fDown = -1;
+      if (d >= 0 && fX && x && i == d) tell(i, ArrangeScreen::TabAct::Close);
+      return true;
+    }
+    return e.kind == PointerEvent::Move;
+  }
+  void hoverChanged() override { if (!hovered()) hover(-1, false); }
 
  private:
-  SkRect closeRect() const { SkRect b = bounds(); return SkRect::MakeXYWH(b.right() - 21, b.centerY() - 8, 16, 16); }
+  int at(SkPoint p) const {
+    for (int i = 0; i < fN; ++i) if (fTabs[i]->frame().contains(p.x(), std::clamp(p.y(), 1.f, 23.f))) return i;
+    return -1;
+  }
+  void hover(int i, bool x) {
+    for (int k = 0; k < fN; ++k) {
+      const bool l = k == i, xh = l && x;
+      if (fTabs[k]->lit != l || fTabs[k]->xHover != xh) { fTabs[k]->lit = l; fTabs[k]->xHover = xh; fTabs[k]->invalidate(); }
+    }
+  }
   ArrangeScreen* fS;
-  bool fXHover = false;
+  std::vector<SongTab*> fTabs;
+  int fN = 0, fDown = -1;
+  bool fX = false, fMoved = false;
+  float fX0 = 0;
 };
 
 // the orbit logo of the page's transport (#bLogo): rings, a gold planet, a blue moon
@@ -513,15 +593,17 @@ class BottomHolder : public View {  // transport bar + Map, under the devices do
 };
 }  // namespace
 
+void ArrangeScreen::setTabs(const std::vector<TabInfo>& tabs, int shown) {
+  fName = static_cast<TabStrip*>(fTabStrip)->set(tabs, shown);
+}
+
 void ArrangeScreen::buildTopBar() {
   View* bar = add<TopBar>();
   fTopBar = bar;
-  auto* tab = bar->add<SongTab>(this);
-  marginTop(tab, 3);
-  fName = tab->add<Label>("No song open", 1, Label::Custom, 400);
-  fName->colorFn = [](const Theme&) { return pageC(SK_ColorWHITE); };
-  fName->lines(1);
-  tab->name = fName;
+  auto* tabs = bar->add<TabStrip>(this);
+  marginTop(tabs, 3);
+  fTabStrip = tabs;
+  fName = tabs->set({{"No song open", false}}, 0);
   // ＋: a new song or open one (the page's #pAdd)
   auto* plus = bar->add<WebButton>("", nullptr);
   plus->style = WebButton::Plain;
@@ -541,7 +623,10 @@ void ArrangeScreen::buildTopBar() {
   };
   plus->onClick = [this, plus] {
     SkRect r = plus->winRect();
-    openMenu(*window(), menuOf({{"New project…", [this] { if (runCmd) runCmd("project.new"); }}, {"Open…", [this] { if (onOpenFile) onOpenFile(); }}}),
+    openMenu(*window(), menuOf({{"New project…", [this] { if (runCmd) runCmd("project.new"); }}, {"Open…", [this] { if (onOpenFile) onOpenFile(); }},
+                                   {"Bring back an unsaved song…", [this] { if (runCmd) runCmd("project.openAutosave"); }},
+                                   {"New song", [this] { if (runCmd) runCmd("project.newDefault"); }},
+                                   {"Save as template…", [this] { if (runCmd) runCmd("project.saveTemplate"); }}}),
              {r.left(), r.bottom() + 2});
   };
   auto group = [&](float w) {
