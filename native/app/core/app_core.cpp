@@ -488,6 +488,16 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     ctl::markFocus(*fArr, *fDevices, kind, first, count, device);
   };
   fCtlModel->app.recording = [this] { return fFiles2 && fFiles2->recording(); };
+  fCtlModel->app.fixedBars = [this](bool* on) {
+    if (on) *on = fFrame->prefs.flag("rec.fixed");
+    const int n = std::atoi(fFrame->prefs.text("rec.fixedBars").c_str());
+    return n > 0 ? n : 4;
+  };
+  fCtlModel->app.setFixedBars = [this](int n, bool on) {
+    fFrame->prefs.set("rec.fixedBars", frame::Json(std::to_string(n)));
+    fFrame->prefs.set("rec.fixed", frame::Json(on));
+    if (fArr) fArr->frameStateChanged();
+  };
   fCtlModel->app.notify = [this](const std::string& t) { fUi.notify(t, 0); };
   fCtlModel->app.addInstrument = [this](const std::string& type, const fm::Value& inst) { cmds::addInstrumentTrack(*this, type, inst); };
   fDevices->knobItems = [this](const std::string& pid, std::vector<ui::MenuItem>& items) {

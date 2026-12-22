@@ -37,15 +37,18 @@ bool Song::setEffects(const std::vector<std::pair<int, fm::Value>>& perTrack, co
 bool Song::setKnob(const std::string& pid, double v, bool live) {
   using fm::Seg;
   using fm::Value;
-  const Knob k = findKnob(value().get("tracks"), pid);
+  const Value T = knobTracks(value(), pid);
+  const Knob k = findKnob(T, pid);
   if (!k || !std::isfinite(v)) return false;
+  const bool master = k.ti >= (int)tracks.size();
+  if (master && k.kind != Knob::Fx) return false;
   if (k.kind == Knob::Vol || k.kind == Knob::Pan) return setTrackValue(k.ti, k.key.c_str(), v, live);
   auto with = [](Value o, const std::string& key, double x) {
     if (!o.isObj()) o = fm::emptyObj();
     const Value* old = o.find(key);
     return fm::objWith(o, fm::key(key), old && old->isBool() ? Value::boolean(x >= .5) : Value::num(x));
   };
-  const Value t = value().get("tracks").at((size_t)k.ti);
+  const Value t = T.at((size_t)k.ti);
   if (k.kind == Knob::Inst) return setTrackDevices(k.ti, "inst", with(t.get("inst"), k.key, v), live);
   if (k.kind == Knob::Send) {
     fm::Tx x = tx("Send", live);
@@ -61,7 +64,7 @@ bool Song::setKnob(const std::string& pid, double v, bool live) {
     const std::string id = f.get("id").isStr() ? std::string(f.get("id").str()) : "fx" + std::to_string(i);
     xs.push_back(id == fid ? fm::objWith(f, fm::key("p"), with(f.get("p"), k.key, v)) : f);
   }
-  return setTrackDevices(k.ti, "fx", fm::makeArr(std::move(xs)), live);
+  return setTrackDevices(master ? -1 : k.ti, "fx", fm::makeArr(std::move(xs)), live);
 }
 
 namespace {
@@ -143,7 +146,7 @@ bool Song::swapDevice(int track, const std::string& id, fm::Value v, const std::
   };
   auto num = [](const Value& o, const char* k, double d) { return o.get(k).isNum() ? o.get(k).num() : d; };
   auto depth = [&](Value r, const KnobGoes& m, const std::string& pid) {  // as far from where the knob stands
-    const Knob k = findKnob(value().get("tracks"), pid);
+    const Knob k = findKnob(knobTracks(value(), pid), pid);
     const double d = num(r, "d", 0), n = k ? k.base() : .5;
     const double moved = m.norm(std::clamp(n + d, 0.0, 1.0)) - m.norm(n);
     return std::fabs(m.norm(n) - n) < 1e-6 && std::fabs(m.norm(0)) < 1e-6 && std::fabs(m.norm(1) - 1) < 1e-6 ? r : fm::objWith(r, fm::key("d"), Value::num(moved));
