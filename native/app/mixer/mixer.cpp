@@ -198,12 +198,12 @@ void MixerStrip::place(float h) {
   fShortMaster = master() && !o.meters && h < 200;
   // the bottom: M / S (tracks); the Master's tool buttons when it is tall enough (they are in Settings too)
   float bottom = h - 4;
-  if (!master()) {
+  if (!master() && o.buttons) {
     const float bw = std::min(20.f, (W - 2 * pad - 4) / 2);
     fMute = SkRect::MakeLTRB(W / 2 - 2 - bw, h - 21, W / 2 - 2, h - 5);
     fSolo = SkRect::MakeLTRB(W / 2 + 2, h - 21, W / 2 + 2 + bw, h - 5);
     bottom = fMute.top() - 4;
-  } else if (!fShortMaster && !o.meters && h >= 330 && W >= 96) {
+  } else if (master() && !fShortMaster && !o.meters && h >= 330 && W >= 96) {
     const float rh = 17, g = 3;
     float yy = h - 4 - (fP->runCmd ? 4 : 3) * (rh + g) - rh;
     fGuardR = SkRect::MakeLTRB(pad, yy, pad + std::min(48.f, W * 0.42f), yy + rh);
@@ -220,11 +220,11 @@ void MixerStrip::place(float h) {
   if (o.meters) {  // Level meters view: the number under the meter
     fValue = SkRect::MakeLTRB(pad, bottom - 14, W - pad, bottom);
     bottom = fValue.top() - 2;
-  } else if (!master()) {  // the pan box under the fader (the web Mixer's)
+  } else if (!master() && o.pan) {  // the pan box under the fader (the web Mixer's)
     fPan = SkRect::MakeLTRB(pad + 2, bottom - 15, W - pad - 2, bottom);
     bottom = fPan.top() - 6;
   }
-  if (master() && !fShortMaster) {  // loudness: LUFS (short term) and the true peak
+  if (master() && !fShortMaster && o.loudness) {  // loudness: LUFS (short term) and the true peak
     fLoud = SkRect::MakeLTRB(pad, y, W - pad, y + 15);
     y = fLoud.bottom() + 4;
   }
@@ -246,7 +246,7 @@ void MixerStrip::place(float h) {
     const int inst = fInst.empty() ? 0 : 1;
     int fxRows = o.fx ? std::min(inst + nfx + 1, 8) : 0, sendRows = o.sends ? nret : 0;
     int wellRows = master() ? fxRows : std::max(fxRows, o.fx ? fP->wellRows() : 0);
-    bool out = o.out && !master(), pic = !master();
+    bool out = o.out && !master(), pic = !master() && o.picture;
     const float RH = 17;
     auto need = [&] {
       return (wellRows ? wellRows * RH + 8 : 0) + (sendRows ? sendRows * 14 + 8 : 0) + (out ? 22 : 0) + (pic ? 52 : 0);
@@ -395,7 +395,7 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
     tri(c, chip.centerX(), chip.centerY(), 3.2f, !t->fold, col);
     nx += 16;
   }
-  if (t) {
+  if (t && fP->opts.number) {
     std::string num = std::to_string(fTrack + 1);
     drawTxt(c, x, num, nx, base, 11, col, 99, false, false, true);
     nx += txtW(x, num, 11, true) + 4;
@@ -525,7 +525,7 @@ faderPart:
         float p = k.db < -100 ? 0 : faderPos(std::pow(10, k.db / 20));
         float yy = rail.bottom() - p * rail.height();
         c->drawLine(rail.left() - 5, yy, rail.left() - 2, yy, strokeP(th.mut, 1));
-        if (fShortMaster || tiny || (rail.left() - 7 < 18)) continue;
+        if (!fP->opts.scale || fShortMaster || tiny || (rail.left() - 7 < 18)) continue;
         float w = txtW(x, k.t, 8, false, true);
         drawTxt(c, x, k.t, rail.left() - 7 - w, yy + 3, 8, k.db == 0 ? th.lab : th.mut, 99, false, true);
       }
@@ -535,7 +535,7 @@ faderPart:
     // pan box
     if (!fPan.isEmpty()) c->drawRRect(SkRRect::MakeRectXY(fPan, 3, 3), fillP(kWellBlack));
     // M / S
-    if (t) {
+    if (t && !fMute.isEmpty()) {
       flatBtn(c, x, fMute, "M", t->mute, th.warn, SK_ColorBLACK);
       flatBtn(c, x, fSolo, "S", t->solo, th.onTop, SK_ColorWHITE);
     }
@@ -832,6 +832,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       std::string rid = S->tracks[rets[fDragIndex]].id;
       bool had = sendLevel(*trk(), rid) > 0;
       S->setSend(fTrack, rid, fLiveSend);
+      if (!had && fP->opts.sendPre) { S->amendNext(); S->setSendPre(fTrack, rid, true); }
       fLiveSend = -1;
       fP->commit(!had);  // a send that did not exist yet needs the scene again
     } else if (d == Grip && fLiveW > 0) {
@@ -995,7 +996,7 @@ void MixerPanel::setPanelHeight(float h) {
 SkRect MixerPanel::resizeGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(0, b.bottom() - 8, b.right(), b.bottom()); }
 
 float MixerPanel::stripWidth(int track) const {
-  if (track < 0) return opts.compact ? 64 : std::max(108.f, opts.stripW + 24);  // the Master panel (its tools fit)
+  if (track < 0) return opts.compact ? 64 : opts.masterW;  // the Master panel (its tools fit)
   if (opts.compact) return 56;
   song::Song* S = song();
   if (S && track < (int)S->tracks.size() && S->tracks[track].mxw > 0) return std::clamp(S->tracks[track].mxw, 56.f, 260.f);

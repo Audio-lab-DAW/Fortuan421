@@ -207,6 +207,8 @@ class MacWindow : public fn::Host {
 
   void render(double displayTime);
   void updateDrawableSize();
+  bool halfRes = false;      // Settings > Performance > Half resolution, read once at start
+  CGFloat renderScale = 1;   // pixels per point of the drawable
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -299,6 +301,7 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
     _host->lastFrame = -1;
     return;
   }
+  if (!_host->core->frameDue(now)) return;  // Settings > Performance > Frame limit
   _host->render(now);
 }
 - (void)viewDidMoveToWindow {
@@ -431,6 +434,8 @@ void MacWindow::requestFrame() { [view startClock]; }
 void MacWindow::updateDrawableSize() {
   if (!layer || !window) return;
   CGFloat s = window.backingScaleFactor;
+  if (halfRes && s >= 2) s /= 2;
+  renderScale = s;
   NSSize sz = view.bounds.size;
   layer.contentsScale = s;
   layer.drawableSize = CGSizeMake(std::max(1.0, sz.width * s), std::max(1.0, sz.height * s));
@@ -463,7 +468,7 @@ void MacWindow::render(double now) {
     auto surf = SkSurfaces::WrapBackendRenderTarget(gGpu.ctx.get(), rt, kTopLeft_GrSurfaceOrigin,
                                                     kBGRA_8888_SkColorType, SkColorSpace::MakeSRGB(), &props);
     if (!surf) return;
-    core->draw(surf->getCanvas(), w, h, (float)window.backingScaleFactor, now);
+    core->draw(surf->getCanvas(), w, h, (float)renderScale, now);
     GrFlushInfo fi;
     fi.fGpuStatsFlags = skgpu::GpuStatsFlags::kElapsedTime;
     fi.fFinishedWithStatsProc = onGpuDone;
@@ -524,6 +529,10 @@ void MacWindow::render(double now) {
   return YES;
 }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)a { return YES; }
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)a {
+  return !_main || !_main->core || _main->core->closeAsked() ? NSTerminateNow : NSTerminateCancel;
+}
+- (BOOL)windowShouldClose:(NSWindow*)w { return !_main || !_main->core || _main->core->closeAsked(); }
 - (void)applicationWillTerminate:(NSNotification*)n { if (_main && _main->core) _main->core->frame().shutdown(); }  // settings, session, crash guard
 - (void)windowDidChangeScreen:(NSNotification*)n { if (_main) _main->updateDrawableSize(); }
 // task NUI13: plug-in panels follow the window and hide while the app is in the background
@@ -648,6 +657,7 @@ int main(int argc, const char* argv[]) {
     del.main = &mw;
     [mw.window makeFirstResponder:mw.view];
     [mw.window makeKeyAndOrderFront:nil];
+    mw.halfRes = mw.core->frame().prefs.flag("performance.halfRes");
     mw.updateDrawableSize();
     [NSApp activateIgnoringOtherApps:YES];
     [NSApp run];

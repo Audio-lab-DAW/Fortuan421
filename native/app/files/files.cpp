@@ -403,21 +403,22 @@ void FileServices::openExport(bool stems) {
   fWin.openLayer(std::move(panel), {0, 0}, true);
 }
 
-void FileServices::saveAs() {
+void FileServices::saveAs(std::function<void(bool)> done) {
   if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
   song::Song& s = *fArr->song();
   std::string name = (s.name.empty() ? std::string("Song") : s.name) + ".421";
-  std::string dir = s.path.empty() ? "" : fs::path(s.path).parent_path().string();
-  fHost.saveFileDialog(dir.empty() ? name : (fs::path(dir) / name).string(), [this](std::string p) {
-    if (p.empty() || !fArr->song()) return;
+  std::string dir = s.path.empty() ? fFrame.prefs.text("project.folder") : fs::path(s.path).parent_path().string();
+  fHost.saveFileDialog(dir.empty() ? name : (fs::path(dir) / name).string(), [this, done](std::string p) {
+    if (p.empty() || !fArr->song()) { if (done) done(false); return; }
     if (fs::path(p).extension() != ".421") p += ".421";
     std::string err;
     song::Song& s = *fArr->song();
-    if (!s.save(p, err)) { fWin.notify("Could not save: " + err, 3); return; }
+    if (!s.save(p, err)) { fWin.notify("Could not save: " + err, 3); if (done) done(false); return; }
     s.name = fs::path(p).stem().string();
     fFrame.session.project = p;
     fFrame.session.addRecent(p);
     fWin.notify("Saved " + p, 1);
+    if (done) done(true);
   });
 }
 
@@ -459,6 +460,7 @@ void FileServices::toggleRecord() {
     fRec = RecStopping;
     e.recordStop([this](bool ok, std::string res) {
       fRec = RecOff;
+      if (onRecording) onRecording();
       if (fArr->playing()) fArr->stop();
       if (!ok) { fWin.notify("Recording stopped with a problem: " + res.substr(0, 160), 3); return; }
       bool parsed = false;
@@ -512,10 +514,13 @@ void FileServices::toggleRecord() {
   std::error_code ec;
   fs::create_directories(dir, ec);
   fRec = RecStarting;
-  e.recordInput = recInput;
+  e.recordInput = recInput.empty() ? fFrame.prefs.text("audio.input") : recInput;
+  if (onRecording) onRecording();
   e.recordStart(tracks, dir, [this](bool ok, std::string res) {
     if (!ok) {
-      fRec = RecOff; fArr->engine().recordInput.clear(); recInput.clear(); recTakeName.clear(); recTrim = false; recNewTrack = false;
+      fRec = RecOff;
+      if (onRecording) onRecording();
+      fArr->engine().recordInput.clear(); recInput.clear(); recTakeName.clear(); recTrim = false; recNewTrack = false;
       fWin.notify("Recording did not start: " + res.substr(0, 160), 3);
       if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }
       return;

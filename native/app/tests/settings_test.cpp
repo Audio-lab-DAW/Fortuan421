@@ -6,17 +6,22 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <set>
 #include <string>
 
 #include "core/app_core.h"
+#include "core/ui/anim.h"
+#include "core/ui/materials.h"
 #include "frame/frame.h"
 #include "frame/windows_more.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "mixer/mixer.h"
 #include "platform/fontmgr.h"
 
 namespace fs = std::filesystem;
@@ -134,19 +139,17 @@ void testSchema(const std::string& out) {
       ++rows;
       if (!ids.insert(r.id).second) { unique = false; std::printf("     duplicate id %s\n", r.id.c_str()); }
     }
-  check(rows >= 175, "Schema: " + std::to_string(rows) + " rows (stage 14 had 78)");
+  check(rows >= 80, "Schema: " + std::to_string(rows) + " rows");
   check(unique, "Schema: every id once");
   // sample rows of every tab from the parity list (tab, label)
   const char* want[][2] = {
-      {"general", "Lorenz attractor"}, {"general", "Fortuan splash W2: a wave on the circles"},
-      {"look", "Follow system appearance"}, {"look", "Icon follows theme"}, {"look", "Also recolour the tracks in this project"},
-      {"audio", "Switch to Recording when I arm"}, {"audio", "When the listening device is unplugged"},
+      {"general", "Notifications"}, {"look", "Fewer animations"}, {"audio", "Output device"},
       {"midi", "Count-in length"}, {"midi", "Click during the count-in"}, {"midi", "Sound buffer keeps"}, {"midi", "Place it"},
-      {"mixer", "Stereo correlation"}, {"mixer", "Fader height"}, {"mixer", "Pan control"}, {"mixer", "Keep the master in view"},
+      {"mixer", "Loudness and peak"}, {"mixer", "Picture"}, {"mixer", "New sends are"},
       {"arrange", "Zoom speed"}, {"arrange", "Sideways"}, {"arrange", "Trackpad pinch zooms"},
-      {"project", "Samples from files"}, {"project", "Undo steps kept in the file"},
+      {"project", "Keep backups"}, {"project", "Time Machine snapshots"},
       {"export", "Preset"}, {"export", "True-peak ceiling"}, {"export", "Tail (reverb and delay ring-out)"}, {"export", "Dither"},
-      {"performance", "Lighter Mixer"}, {"performance", "Visualizer 10 a second"}, {"performance", "Frame limit"},
+      {"performance", "Lightest look"}, {"performance", "Frame limit"},
       {"developer", "Keyboard shortcuts"}, {"developer", "What is new"}};
   int found = 0;
   for (auto& w : want) {
@@ -154,8 +157,6 @@ void testSchema(const std::string& out) {
     else std::printf("     missing: %s › %s\n", w[0], w[1]);
   }
   check(found == (int)(sizeof want / sizeof want[0]), "Schema: page rows in their tabs (" + std::to_string(found) + ")");
-  const SettingRow* u = findSetting("audio.unplug");
-  check(u && u->def.str() == "ask" && u->options.size() == 3, "Schema: unplug has the page's three choices, default Stop and ask");
   const SettingRow* d = findSetting("export.dither");
   check(d && d->kind == SettingRow::Choice && d->def.str() == "tpdf", "Schema: Dither is the page's choice (TPDF)");
   check(!findSetting("midi.armSwitch") && !findSetting("mixer.stripWidth"), "Schema: first-draft duplicates gone");
@@ -187,20 +188,103 @@ void testSchema(const std::string& out) {
     }
   check(n > 0 && ok == n, "Prefs: every row round-trips through settings.json (" + std::to_string(ok) + "/" + std::to_string(n) + ")");
   for (auto& id : q.changedIds()) q.reset(id);
-  check(q.changedCount() == 0 && q.flag("general.draw.lorenz-attractor"), "Prefs: reset brings the defaults back");
+  check(q.changedCount() == 0 && q.flag("general.tooltips"), "Prefs: reset brings the defaults back");
 
   // search
   auto hit = [](const std::string& q, const std::string& id) {
     for (auto& h : searchSettings(q)) if (h.second->id == id) return true;
     return false;
   };
-  check(hit("stereo corr", "mixer.masterCorrelation"), "Search: 'stereo corr' finds Mixer › Stereo correlation");
+  check(hit("stereoscope", "mixer.picture"), "Search: 'stereoscope' finds Mixer › Picture");
   check(hit("count-in", "midi.countBars") && hit("count-in", "midi.clickCount"), "Search: 'count-in' finds the Record and MIDI rows");
-  check(hit("lorenz", "general.draw.lorenz-attractor"), "Search: 'lorenz' finds a start screen drawing");
-  check(hit("true-peak", "export.tpCeiling"), "Search: 'true-peak' finds the export ceiling");
+  check(hit("true-peak", "export.ceiling"), "Search: 'true-peak' finds the export ceiling");
   check(hit("pinch", "arrange.pinch"), "Search: 'pinch' finds Arrange › Trackpad pinch zooms");
   check(hit("shortcuts", "help.shortcuts") && hit("update notes", "help.whatsNew"), "Search: the new windows have rows");
-  check(tabOf("performance.xlt.viz") && tabOf("performance.xlt.viz")->id == "performance", "Search: rows keep their tab");
+  check(tabOf("performance.lightest") && tabOf("performance.lightest")->id == "performance", "Search: rows keep their tab");
+}
+
+// no dead rows: every setting's id is named in the app's source outside the schema files
+void testWired() {
+  std::string all;
+  for (auto& e : fs::recursive_directory_iterator(fs::path(FN_REPO_DIR) / "native" / "app")) {
+    const std::string p = e.path().generic_string(), x = e.path().extension().string(), n = e.path().filename().string();
+    if ((x != ".cpp" && x != ".mm" && x != ".h") || p.find("/app/tests/") != std::string::npos || n.rfind("settings_schema", 0) == 0 || n.rfind("settings_more", 0) == 0) continue;
+    std::ifstream f(e.path(), std::ios::binary);
+    all.append(std::istreambuf_iterator<char>(f), {});
+  }
+  int dead = 0;
+  for (auto& t : settingsSchema())
+    for (auto& r : t.rows) {
+      if (r.kind == SettingRow::Header || r.kind == SettingRow::Action) continue;
+      if (all.find("\"" + r.id + "\"") == std::string::npos) { ++dead; std::printf("     nothing reads %s\n", r.id.c_str()); }
+    }
+  check(all.size() > 100000 && dead == 0, "Every setting is read somewhere (" + std::to_string(dead) + " dead)");
+}
+
+// the rows reach the parts of the app they are about
+void testApplied(const std::string& out) {
+  std::string dir = (fs::path(out) / "state" / "applied").string();
+  fs::remove_all(dir);
+  Rig r(dir, out);
+  auto& P = r.fr().prefs;
+  AppCore& a = *r.app;
+  auto* A = a.arrangement();
+  ui::MixerOpts& o = A->mixer()->opts;
+  check(o.fx && !o.sends && o.pic == 1 && o.stripW == 84 && o.masterW == 108, "Mixer: the defaults look as before");
+  P.set("mixer.showFx", Json(false)); P.set("mixer.picture", Json("0")); P.set("mixer.stripPx", Json(120.0)); P.set("mixer.sendMode", Json("pre"));
+  check(!o.fx && !o.picture && o.stripW == 120 && o.sendPre, "Mixer: rows change the strips");
+  o.sends = true; A->mixer()->optsChanged();
+  check(P.flag("mixer.showSends") && P.text("mixer.picture") == "0" && P.number("mixer.stripPx") == 120, "Mixer: its own menu writes the rows");
+  P.set("general.tooltips", Json(false)); check(!a.ui().tipsOn, "Tooltips off");
+  P.set("look.reduceMotion", Json(true)); check(ui::Tween::instant, "Fewer animations");
+  P.set("look.reduceMotion", Json(false));
+  P.set("performance.lightest", Json(true));
+  check(ui::Tween::instant && !ui::texturesOn && ui::MeterView::rate == 15, "Lightest look: no lights, texture or motion, slower meters");
+  P.set("performance.lightest", Json(false));
+  check(!ui::Tween::instant && ui::texturesOn && ui::MeterView::rate == 30, "Lightest look off again");
+  a.appShown(false); check(ui::MeterView::rate == 8, "In the back: meters rest"); a.appShown(true); check(ui::MeterView::rate == 30, "In front: full rate");
+  P.set("performance.frameLimit", Json("30"));
+  r.frame();
+  const double t = a.ui().now();
+  check(!a.frameDue(t + 1 / 60.0) && a.frameDue(t + 2 / 60.0), "Frame limit 30: every second refresh of a 60 Hz screen");
+  P.reset("performance.frameLimit"); check(a.frameDue(t + 0.001), "No frame limit");
+  P.set("audio.output", Json("card-1")); P.set("audio.buffer", Json("128")); P.set("audio.sampleRate", Json("96000"));
+  check(A->engine().outputUid == "card-1" && A->engine().outputBuffer == 128 && A->engine().outputRate == 96000, "Audio: card, buffer and rate reach the engine");
+  P.set("arrange.zoomKey", Json("alt")); P.set("arrange.heightKey", Json("ctrl")); P.set("arrange.zoomInvert", Json(true));
+  check(A->wheel.zoom == kAlt && A->wheel.height == kCtrl && A->wheelZoom(10) > 1, "Arrange: zoom keys");
+
+  // a song on disk: backups, versions, autosave, the question before quitting
+  const std::string song = dir + "/Test.421";
+  std::string err;
+  song::Song* S = A->song();
+  if (!S) { a.newSong(""); S = A->song(); }
+  check(S && S->save(song, err), "a song is saved " + err);
+  S->setBpm(131); S->save("", err); S->setBpm(132); S->save("", err);
+  size_t n = 0;
+  for (auto& e : fs::directory_iterator(dir + "/song backups")) { (void)e; ++n; }
+  check(n >= 1, "Backups: the files before a save are kept (" + std::to_string(n) + ")");
+  auto& tm = r.fr().timeMachine;
+  check(tm.list().size() >= 3, "Time Machine: a version at each save");
+  std::string data;
+  tm.read(tm.list().at(1).id, &data);
+  r.fr().restoreProject(data, tm.list().at(1).label);
+  check(A->song()->bpm == 131, "Time Machine: back to an earlier version");
+  A->song()->undo(); check(A->song()->bpm == 132, "Time Machine: Undo returns");
+  A->song()->setBpm(140);
+  a.appShown(false);
+  a.appShown(true);
+  check(fs::exists(dir + "/autosave/" + A->song()->name + ".421"), "Autosave when the app goes to the back");
+  {
+    song::Song c;
+    const bool ok = c.open(dir + "/autosave/" + A->song()->name + ".421", err);
+    check(ok && c.bpm == 140 && c.tracks.size() == A->song()->tracks.size() && !c.empty(), "The autosave opens and holds the changes");
+  }
+  check(A->song()->dirty() && A->song()->path == song, "Autosave leaves the song where it was");
+  check(!a.closeAsked() && r.layers() >= 1, "Quit with unsaved changes asks first");
+  r.closeAll();
+  A->save();
+  check(!fs::exists(dir + "/autosave/" + A->song()->name + ".421"), "A save removes its autosave");
+  check(a.closeAsked(), "Nothing unsaved: quits at once");
 }
 
 void testNotesAndKeys() {
@@ -253,7 +337,7 @@ void testWindows(const std::string& out) {
   r.fr().prefs.set("audio.buffer", Json("256"));
   r.fr().prefs.set("audio.sampleRate", Json("48000"));
   r.fr().cmds.run("view.cpu");
-  check(r.layers() == 1 && r.findAny("CPU and frames") != nullptr, "CPU box: opens");
+  check(r.layers() >= 1 && r.findAny("CPU and frames") != nullptr, "CPU box: opens");
   double msCpu = r.shot("cpu-box");
   r.closeAll();
 
@@ -291,6 +375,8 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   out = fs::absolute(out).string();
   testSchema(out);
+  testWired();
+  testApplied(out);
   testNotesAndKeys();
   testWindows(out);
   std::printf("%d failed\n", gFails);

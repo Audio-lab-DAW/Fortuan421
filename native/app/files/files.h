@@ -88,12 +88,13 @@ class FileServices {
   FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, ui::ArrangeScreen* arr);
   ~FileServices();
   void openExport(bool stems = false);
-  void saveAs();
+  void saveAs(std::function<void(bool saved)> done = nullptr);
   void importAudio();
   bool placeAudio(const std::string& path, std::string& err);  // at the play position, on the selected track
   bool placeAudioAt(const std::string& path, int track, double beat, std::string& err);  // task NGP2: a drop on a track row
   void toggleRecord();
   bool recording() const { return fRec != RecOff; }
+  std::function<void()> onRecording;  // a recording begins or ended (the metronome follows)
   // task NGP8 (rec.computer): how the next recording goes; reset after it ends
   std::string recInput;        // "" = the default input, "computer" = what the computer plays
   std::string recTakeName;     // "" = "Take N"

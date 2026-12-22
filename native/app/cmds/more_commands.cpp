@@ -288,6 +288,7 @@ void installMoreCommands(AppCore& app) {
     const double spb = 60.0 / std::max(20.0, a->song()->bpm), total = bars * 4 * spb;
     std::string before;
     char b[32];
+    if (!p.flag("midi.clickCount")) return total * 1000;  // a silent count-in
     for (int i = 0; i < bars * 4; ++i) { std::snprintf(b, sizeof b, "%s%.6f:%d", i ? "," : "", total - i * spb, i % 4 == 0 ? 2 : 1); before += b; }
     a->engine().send(std::string("{\"cmd\":\"cin\",\"hi\":\"") + b64(clickSound(1600)) + "\",\"lo\":\"" + b64(clickSound(1000)) + "\",\"before\":\"" + before + "\",\"gain\":0.5}", nullptr);
     return total * 1000;
@@ -799,14 +800,16 @@ void installMoreCommands(AppCore& app) {
   auto sendClick = [ap, st](bool force) {
     ui::ArrangeScreen* a = ap->arrangement();
     song::Song* s = a->song();
-    const bool on = ap->frame().prefs.flag("midi.metronome");
+    const bool rec = ap->fileServices().recording();
+    const bool on = ap->frame().prefs.flag("midi.metronome") && ap->frame().prefs.flag(rec ? "midi.clickRec" : "midi.clickPlay");
     if (!on) { if (force) a->engine().send("{\"cmd\":\"click\",\"on\":false}", nullptr); st->clickEnd = -1; return; }
     const double end = s ? std::ceil((std::max(s->endBeat, s->loopB) + 64) / 64) * 64 : 256;
     if (!force && end == st->clickEnd) return;
     st->clickEnd = end;
     a->engine().send(clickLine(end, 0.5), nullptr);
   };
-  F.prefs.observe([sendClick](const std::string& id) { if (id == "midi.metronome") sendClick(true); });
+  F.prefs.observe([sendClick](const std::string& id) { if (id == "midi.metronome" || id == "midi.clickPlay" || id == "midi.clickRec") sendClick(true); });
+  ap->fileServices().onRecording = [sendClick] { sendClick(true); };
   auto prevSong = A->onSongChanged;
   A->onSongChanged = [prevSong, sendClick] { if (prevSong) prevSong(); sendClick(false); };
   if (F.prefs.flag("midi.metronome")) sendClick(true);

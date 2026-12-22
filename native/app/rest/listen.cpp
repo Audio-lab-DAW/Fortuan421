@@ -515,7 +515,7 @@ void installB(AppCore& app, Reg& C) {
     ui::ArrangeScreen* A = ap->arrangement();
     RefRun& r = refRun();
     r.mode = (r.mode + 1) % 5;
-    A->engine().send(std::string("{\"cmd\":\"listen\",\"mode\":\"") + kModes[r.mode] + "\"}", nullptr);
+    ap->setListenMode(kModes[r.mode]);
     ap->ui().notify(std::string("Listening: ") + kModeNames[r.mode] + (r.mode ? " (only what you hear; exports are untouched)" : ""), 0);
     refreshRefs(*ap);
   });

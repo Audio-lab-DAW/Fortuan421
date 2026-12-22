@@ -40,6 +40,7 @@ struct ScrollEvent {
   Phase phase = Phase::None;
   bool momentum = false;
   uint32_t mods = 0;
+  bool pinch = false;    // made from a trackpad pinch (zooms whatever the zoom key is)
 };
 
 struct PinchEvent {

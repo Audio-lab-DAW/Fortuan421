@@ -112,6 +112,7 @@ void MixerPanel::cableEnd(int from, SkPoint win, bool send) {
     for (auto& [k, v] : S->tracks[from].sends) if (k == T.id) lv = v;
     S->label("Send to " + T.name);
     S->setSend(from, T.id, lv > 0 ? lv : 0.5);
+    if (lv <= 0 && opts.sendPre) { S->amendNext(); S->setSendPre(from, T.id, true); }
   } else {
     S->label("Output to " + T.name);
     S->setOut(from, T.id);

@@ -33,6 +33,12 @@ struct MixerOpts {
   // task NPF: the picture in each strip's pan screen: 0 stereo dots (now), 1 scrolling wave, 2 scrolling stereo field,
   // 3 scrolling spectrogram (all three scroll at the screen's rate from one ring image per strip)
   int pic = 1;
+  // Settings > Mixer (core/app_settings.cpp keeps these and the ones above in step with the settings)
+  float masterW = 108;                       // the Master strip's width
+  bool number = true;                        // the channel number in front of the name
+  bool picture = true, pan = true, buttons = true, scale = true;  // the picture, the pan box, M / S, the dB numbers
+  bool loudness = true;                      // LUFS and peak on the Master
+  bool sendPre = false;                      // new sends start before the fader
 };
 
 // effects the add-effect grid offers (made from the page's tables, mixer/fx_table.inc)

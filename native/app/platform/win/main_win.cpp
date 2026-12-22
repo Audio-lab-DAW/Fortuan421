@@ -562,7 +562,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   WinWindow* w = gMain;
   if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
   switch (msg) {
-    case WM_CLOSE: DestroyWindow(h); return 0;
+    case WM_CLOSE: if (w->core->closeAsked()) DestroyWindow(h); return 0;
     case WM_DESTROY: w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
       w->core->appShown(wp != SIZE_MINIMIZED);
@@ -792,6 +792,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     if (!need) {
       ww.lastFrame = -1;
       WaitMessage();
+      continue;
+    }
+    if (!ww.core->frameDue(nowSec())) {  // Settings > Performance > Frame limit
+      MsgWaitForMultipleObjectsEx(0, nullptr, 3, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
       continue;
     }
     DWORD res = MsgWaitForMultipleObjectsEx(1, &ww.waitable, 1000, QS_ALLINPUT, MWMO_INPUTAVAILABLE);

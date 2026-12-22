@@ -267,7 +267,10 @@ void LightEngine::draw(SkCanvas* c, View* v, const SkRRect& rr, int mode, float 
 
 // ================================================================================================== textures, wells
 
+bool texturesOn = true;
+
 void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount) {
+  if (!texturesOn) return;
   static sk_sp<SkImage> tiles[2] = {makeTile(Texture::Grain), makeTile(Texture::Paper)};
   const sk_sp<SkImage>& img = tiles[t == Texture::Paper ? 1 : 0];
   SkMatrix lm = SkMatrix::Scale(t == Texture::Paper ? 0.62f : 0.66f, t == Texture::Paper ? 0.62f : 0.66f);
@@ -312,6 +315,8 @@ void drawWell(SkCanvas* c, const Theme& th, const SkRRect& rr, SkColor fillC) {
 // ================================================================================================== meters
 
 double MeterView::rate = 30;
+float MeterView::fall = 0;
+bool MeterView::holdPeaks = true;
 
 MeterView::MeterView(Kind k, float w, float h) : fKind(k) {
   width(w).height(h);
@@ -341,9 +346,13 @@ void MeterView::take(double t) {
   }
   fLast = slot;
   fHasPend = false;
-  bool changed = false;
+  bool changed = false, falling = false;
   for (int ch = 0; ch < 2; ++ch) {
     float s = fPend[ch];
+    if (fall > 0 && s < fShown[ch] && fKind != Scope) {  // falls back slowly, also after the last level came
+      s = std::max(s, fShown[ch] - float(fall / rate));
+      if (s > fPend[ch]) falling = true;
+    }
     float pk = fPeak[ch];
     if (s >= pk) { pk = s; fPeakT[ch] = t; }
     else if (t - fPeakT[ch] > 1.2) pk = std::max(s, pk - float(1.5 / rate));
@@ -352,6 +361,7 @@ void MeterView::take(double t) {
     fPeak[ch] = pk;
   }
   if (fKind == Scope) { fScope.swap(fPendScope); changed = true; }
+  if (falling) { fHasPend = true; if (!fWaking) { fWaking = true; wakeAt((slot + 1) / rate + 1e-6); } }
   if (changed) invalidate();
 }
 
@@ -404,7 +414,7 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
       top.push_back(cz);
       bot.push_back(s.ca);
     }
-    if (fPeak[ch] > 0.01f) {
+    if (holdPeaks && fPeak[ch] > 0.01f) {
       float y = yAt(fPeak[ch]);
       SkColor pc = fPeak[ch] > 0.98f ? r1 : withAlpha(th.ink, 0.85f);
       rs.push_back(SkRect::MakeLTRB(x0, y, x1, std::min(b.bottom(), y + 1.25f)));

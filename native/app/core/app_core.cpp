@@ -139,18 +139,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; }});
   // the gallery's own size slider and theme button write the setting, so they persist and stay in step with Settings
   if (fG.size) fG.size->onChange = [this](float v) { fFrame->prefs.set("look.zoom", frame::Json(0.75 + std::round(v * 15) * 0.05)); };
-  // task NPF: Settings > Performance "Meters and scopes" reaches the meters (it was not connected)
-  auto meterRate = [this] {
-    double r = fFrame->prefs.number("performance.meterRate");
-    ui::MeterView::rate = r > 0 ? std::clamp(r, 10.0, 60.0) : 30.0;
-  };
-  fFrame->prefs.observe([this, meterRate](const std::string& id) {
+  fFrame->prefs.observe([this](const std::string& id) {
     if (id == "look.theme" && fG.themeBtn) fG.themeBtn->setText("Theme: " + fUi.theme().name);
     if (id == "look.zoom" && fG.size) fG.size->setValue((fUi.zoom() - 0.75f) / 0.75f);
     if (id == "performance.hud") fUi.invalidateAll();
-    if (id == "performance.meterRate") meterRate();
   });
-  meterRate();
   if (fG.themeBtn) fG.themeBtn->setText("Theme: " + fUi.theme().name);
   // stage 10b: the piano roll's own settings (tools, snap, key, quantize, capture, where it opens) live in Prefs
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
@@ -261,6 +254,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
+  wireSettings();
   workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)
 }
 
@@ -350,6 +344,8 @@ void AppCore::frameDone(const FrameTiming& t) {
   fB1->frame(t, fUi.stats().dirtyShare);
 }
 AppCore::~AppCore() {
+  song::Song::beforeSave = nullptr;
+  song::Song::afterSave = nullptr;
   rest::syncShutdown();  // task NGP8: the MIDI clock thread sends through the controllers' MIDI and reads the engine
   // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
   // destroyed in an order the C++ library picks (libc++: last first), so the pages go now
@@ -365,7 +361,12 @@ void AppCore::windowMoved() {
     if (l->describe().rfind("editor ", 0) == 0) static_cast<plug::EditorFrame*>(l)->place();
 }
 
-void AppCore::appShown(bool shown) { if (fPlug) fPlug->setAppShown(shown); }
+void AppCore::appShown(bool shown) {
+  if (fPlug) fPlug->setAppShown(shown);
+  fInBack = !shown;
+  applyRates();
+  if (!shown) songTick(true);
+}
 
 // a layer over an open plug-in window (a menu, Settings, the palette) hides the plug-in panels: they are system windows
 // above the app and would cover it
@@ -403,6 +404,7 @@ bool AppCore::openSong(const std::string& p) {
   if (!ends(".421") && !ends(".audiolab")) return false;
   showArrangement(true);
   std::string err;
+  keepUnsaved();
   if (!fArr->open(p, err)) {
     fUi.notify("This song " + err, 3);
     return false;
@@ -457,6 +459,7 @@ bool AppCore::newSong(const std::string& key, double bpm) {
   auto s = std::make_unique<song::Song>();
   if (!s->openValue(v, "Untitled")) return false;
   showArrangement(true);
+  keepUnsaved();
   if (!fArr->openSong(std::move(s))) return false;
   if (fCtl) fCtl->hub().appChanged();
   return true;
@@ -502,6 +505,7 @@ bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
 
 void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full) {
   fScale = scale;
+  fDrawnAt = now;
   fUi.draw(c, widthPx, heightPx, scale, now, full);
   plugCovered();
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
@@ -510,6 +514,9 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
     // start screen's pick replaces it (the gallery stays in View > Widget Gallery for the toolkit tests)
     if (!fArr->song()) newSong("");
     fFrame->showStartup();
+    std::error_code ec;
+    if (fFrame->crashedLast() && !std::filesystem::is_empty(std::filesystem::u8path(fHost.settingsDir()) / "autosave", ec) && !ec)
+      fUi.notify("There is an autosave from before the crash: File > Open the last autosave", 2);
     if (fFiles2) fFiles2->autoImportFromElectron();  // task NUI16: the old app's hand-over, once
   }
   if (hudVisible()) {
@@ -535,6 +542,7 @@ void AppCore::pinch(const PinchEvent& e) {
   s.y = e.y;
   s.dy = -std::log(std::max(0.01f, e.scale)) / 0.01f;
   s.mods = kCtrl;
+  s.pinch = true;
   s.precise = true;
   fUi.scroll(s);
 }
@@ -652,7 +660,7 @@ void AppCore::command(Command c) {
     case Command::FewerShapes: if (!fG.shapes) break; fG.shapes->scene().setCount(std::max(shapeCount() - 1000, 0)); fG.shapes->invalidate(); break;
     case Command::FullScreen: fHost.toggleFullScreen(); break;
     case Command::Minimize: fHost.minimize(); break;
-    case Command::Quit: fFrame->shutdown(); fHost.quit(); break;
+    case Command::Quit: fFrame->cmds.run("app.quit"); break;
     default: break;
   }
 }
