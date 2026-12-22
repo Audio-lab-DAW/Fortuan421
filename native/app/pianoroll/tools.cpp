@@ -8,6 +8,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "pianoroll/piano_roll.h"
+#include "rest/clip_menu.h"
 
 namespace fn::ui {
 
@@ -185,11 +186,23 @@ void PianoRoll::notesMenu(SkPoint at) {  // the old app's entries in its order (
       act("All notes", [this] { selectAll(); }, "⌘A"), act("Same pitch", all([this] { selectSamePitch(); })),
       act("Invert", [this] { sel.resize(notes.size(), 0); for (auto& s : sel) s = !s; fCanvas->invalidate(); }), act("None", [this] { selectAll(false); }, "Esc")}));
   items.push_back({"-"});
-  items.push_back(act("Duplicate", all([this] { duplicateSel(); }), "⌘B"));
-  items.push_back(act(muted ? "Unmute" : "Mute", all([this] { muteSel(); }), "M"));
-  MenuItem del = act("Delete", all([this] { deleteSel(); }), "⌫");
-  del.danger = true;
-  items.push_back(del);
+  {  // the old menu's icon row, with the clip menu's pictures
+    auto cell = [&](rest::MenuIcon k, const char* l, const char* tip, std::function<void()> f) {
+      MenuItem m = act(l, all(std::move(f)));
+      m.icon = rest::menuIcon(k);
+      m.tip = tip;
+      return m;
+    };
+    MenuItem row;
+    row.label = "Duplicate | Mute | Delete";  // the row's name, not drawn
+    row.icons = true;
+    row.kids = {cell(rest::MenuIcon::Duplicate, "Duplicate", "Duplicate (⌘B)", [this] { duplicateSel(); }),
+                cell(rest::MenuIcon::Mute, muted ? "Unmute" : "Mute", "Mute or unmute (M)", [this] { muteSel(); }),
+                cell(rest::MenuIcon::Delete, "Delete", "Delete (⌫)", [this] { deleteSel(); })};
+    row.kids[1].checked = muted;
+    row.kids[2].danger = true;
+    items.push_back(std::move(row));
+  }
   items.push_back({"-"});
   items.push_back(group("Timing", {
       act("Quantize 50% (halfway to the grid)", [this] { noteFx(pr::Fx::Half50); }), act("Humanize", [this] { noteFx(pr::Fx::Humanize); }),
@@ -212,7 +225,7 @@ void PianoRoll::notesMenu(SkPoint at) {  // the old app's entries in its order (
   items.push_back(act("Export this clip as a MIDI file", [this] { exportMidi(false); }));
   items.push_back(act("Export the song as a MIDI file", [this] { exportMidi(true); }, "⇧⌘E"));
   for (MenuItem& m : items)  // these lists start with their name, as before
-    if (!m.chips && !m.kids.empty()) m.kids.insert(m.kids.begin(), head(m.label));
+    if (!m.chips && !m.icons && !m.kids.empty()) m.kids.insert(m.kids.begin(), head(m.label));
   openMenu(*window(), items, at);
 }
 

@@ -45,5 +45,8 @@ void openSlicer(AppCore& app, const std::string& clipId);
 
 void openWarp(AppCore& app, const std::string& id);  // warp on when it was off, and the warp view inside the clip
 void installClipMenu(AppCore& app);
+// the pictures of a menu's icon row, for other menus with the same entries
+enum class MenuIcon { Duplicate, Mute, Delete };
+std::function<void(SkCanvas*, SkPoint, SkColor)> menuIcon(MenuIcon k);
 
 }  // namespace fn::rest

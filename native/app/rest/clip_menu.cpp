@@ -960,4 +960,8 @@ void installClipMenu(AppCore& app) {
   app.arrangement()->clipMenuBuild = [ap](const std::string& id, std::vector<MenuItem> own) { return build(ap, id, std::move(own)); };
 }
 
+std::function<void(SkCanvas*, SkPoint, SkColor)> menuIcon(MenuIcon k) {
+  return icon(k == MenuIcon::Duplicate ? I::Duplicate : k == MenuIcon::Mute ? I::Mute : I::Delete);
+}
+
 }  // namespace fn::rest

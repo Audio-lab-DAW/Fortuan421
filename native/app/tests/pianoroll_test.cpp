@@ -1804,7 +1804,27 @@ int main(int argc, char** argv) {
       R->notesMenu({600, 200});
       frame();
       shot("notes-menu-chips");
-      key(Key::Escape);
+      {
+        std::function<ui::View*(ui::View*, const std::string&)> tipped = [&](ui::View* v, const std::string& t) -> ui::View* {
+          if (v->tip == t) return v;
+          for (auto& k : v->children()) if (ui::View* r = tipped(k.get(), t)) return r;
+          return nullptr;
+        };
+        const size_t n = R->notes.size();
+        ui::View* du = tipped(app.ui().topLayer(), "Duplicate (⌘B)");
+        ui::View* de = tipped(app.ui().topLayer(), "Delete (⌫)");
+        check(du && de && approx(du->winRect().top(), de->winRect().top(), 1), "notes menu: Duplicate, Mute and Delete stand side by side");
+        if (du) { click(du->winRect().centerX(), du->winRect().centerY()); settle(0.1); }
+        check(R->notes.size() == n + 1, "the Duplicate icon copies the note");
+        A->undo(); settle(0.1);
+        R->selectIdx({0}, false);
+        R->notesMenu({600, 200}); frame();
+        de = tipped(app.ui().topLayer(), "Delete (⌫)");
+        if (de) { click(de->winRect().centerX(), de->winRect().centerY()); settle(0.1); }
+        check(R->notes.size() == n - 1, "the Delete icon deletes it");
+        A->undo(); settle(0.1);
+        check(R->notes.size() == n, "undo brings it back");
+      }
       const bool host = R->inClip;
       R->setHost(true);
       settle(0.5);
