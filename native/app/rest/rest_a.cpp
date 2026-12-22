@@ -350,7 +350,18 @@ void installA(AppCore& app, Reg& C) {
       follow();
     };
   }
-  C("hdr.window", "Track controls: arrange the parts of every track", "View", "customise header layout compact per track buttons drag", [A] { A->toggleHdrWindow(); });
+  C("hdr.window", "Track controls: arrange the parts of every track", "View", "customise header layout compact per track buttons drag", [A, ap] {
+    // from its row in Settings: Settings closes, the window opens (never a second click that shuts it)
+    if (ui::View* top = ap->ui().topLayer(); top && top->winId == "settings") {
+      ap->ui().closeLayer(top);
+      if (A->hdrWindow()) return;
+    }
+    A->toggleHdrWindow();
+  });
+  C("hdr.reset", "Track controls: back to the default layout", "View", "header layout reset standard", [A, ap] {
+    A->hdrReset();
+    ap->ui().notify("Track controls are back to the default layout", 1);
+  });
 
   // ---- CPU per track and device (the engine's status costs, measured when the window opens and on Measure)
   C("view.cpuPer", "CPU per track and device", "View", "cpu cost track device performance", [ap] { openCpuPer(*ap); });

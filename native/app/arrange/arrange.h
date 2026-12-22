@@ -511,6 +511,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void hdrChange(const HdrLayout& L, bool compact); // ... and changes: every track, or the selected one's own moves
   void hdrCopyToCompact();
   void hdrOwnClear();                               // the selected track is like all others again
+  void hdrReset();
   void loadHdr(const frame::Json& j);               // the saved setting
   std::function<void()> onHdrLayout;                // the shared layouts changed: save them
   HdrState hdrState(int track, int part) const;

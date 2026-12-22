@@ -83,6 +83,9 @@ std::vector<SettingTab> build() {
     T("layout.headersRight", "Track headers on the right", false, "", "side left"),
     T("layout.map", "Map (overview of the whole song)", true),
     T("look.tempoOrbit", "Tempo orbit", false, "A small floating orbit: the inner body goes round once per 4 bars, the outer once per 16, locked to the song position, with the bar and the tempo. Moves only while the song plays.", "bar beat bpm position"),
+    H("Track controls"),
+    A("hdr.window", "Track controls", "The buttons and sliders on every track: drag them where you want them", "Customise…", "header layout mute solo pan volume picture compact"),
+    A("hdr.reset", "Put the track controls back", "The layout they came with. A track's own layout stays in its song", "Reset", "header layout default"),
   }});
   t.push_back({"audio", "Audio", {
     H("Sound card"),
