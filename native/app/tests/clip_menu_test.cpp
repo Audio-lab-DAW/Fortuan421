@@ -11,6 +11,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/audio_bar.h"
+#include "spectral/view.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
