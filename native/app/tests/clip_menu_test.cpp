@@ -978,6 +978,12 @@ void testModes(Rig& R) {
   B->close();
   R.settle();
   check(back(), "and out: the first view");
+  R.A->openWarpView("c1");
+  R.settle();
+  check(!M->hidden() && M->mode() == MB::Warp, "the warp view opened from the menu has the modes too");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  R.settle();
+  check(M->hidden(), "and they go with it");
 }
 
 // the Pitch tool on the clip: c2 is four plain tones C4 E4 G4 C5, a second each

@@ -129,6 +129,7 @@ void WarpBar::sync() {
   if (hidden()) setHidden(false);
   fS->timeline()->invalidate();
   place();
+  if (fS->onInClip) fS->onInClip();
 }
 
 void WarpBar::setTools(double amount, double sensitivity) {
