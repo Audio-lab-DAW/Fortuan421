@@ -119,6 +119,8 @@ class FileServices {
   void quickExport(bool stems);  // straight to the save dialog, with the settings the Export window has now
   void saveAs(std::function<void(bool saved)> done = nullptr);
   void importAudio();
+  // "Load a file" of the Sampler: the file becomes the song's own audio, done gets its id (not called when nothing was loaded)
+  void importSample(std::function<void(const std::string& id)> done);
   bool placeAudio(const std::string& path, std::string& err);  // at the play position, on the selected track
   bool placeAudioAt(const std::string& path, int track, double beat, std::string& err);  // task NGP2: a drop on a track row
   void toggleRecord();

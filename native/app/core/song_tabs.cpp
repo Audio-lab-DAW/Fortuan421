@@ -11,6 +11,7 @@
 #include "clips/clips.h"
 #include "core/app_core.h"
 #include "core/templates.h"
+#include "devices/dock.h"
 #include "files/audio.h"
 #include "json.h"
 #include "pf421.h"
@@ -65,6 +66,7 @@ void AppCore::lookBack(const SongTab& t) {
 
 // `open` puts another song into the arrangement: in a tab of its own, or in place of a new song nobody touched
 bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
+  if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   song::Song* cur = fArr->song();
   if (fTabs.empty()) { fTabs.emplace_back(); fTab = 0; }
   if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
@@ -121,6 +123,7 @@ bool AppCore::switchTab(int i) {
   if (i == fTab) return true;
   if (i < 0 || i >= (int)fTabs.size()) return false;
   if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
+  if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   if (fArr->playing()) fArr->stop();
   if (fArr->song()) keepSong(*fArr->song());
   noteTab();
@@ -145,6 +148,7 @@ bool AppCore::switchTab(int i) {
 
 bool AppCore::closeTab(int i) {
   if (i < 0 || i >= (int)fTabs.size()) return false;
+  if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   song::Song* s = i == fTab ? fArr->song() : fTabs[i].song.get();
   const std::string name = s ? s->name : fTabs[i].name;
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;

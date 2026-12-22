@@ -16,6 +16,7 @@
 // mod wheel as the other built-in instruments (instrument.h).
 #include <cmath>
 #include <cstring>
+#include <vector>
 #include "../dsp/al_dsp.h"
 #include "instrument.h"
 
@@ -61,6 +62,25 @@ public:
     void setText(const std::string& key, const std::string& v) override {
         if (key == "wv") { const int w = v == "q" ? 1 : v == "s" ? 2 : 0; if (w != wv_) { wv_ = w; dirty_ = true; } }
         else if (key == "gm") gm_ = v == "a" ? 2 : v == "o" ? 0 : 1;
+    }
+
+    // the picture's view of the wave (native/app/devices/inst_sound.cpp): overtone h as a[h] sin + b[h] cos after Tone and Low cut,
+    // for the key `pitch`; f = its frequency. For a separate instance that plays nothing. Returns the number of overtones.
+    int spectrum(int pitch, std::vector<double>& a, std::vector<double>& b, double& f) {
+        computeStatic();
+        std::memcpy(sa_, ta_, sizeof sa_); std::memcpy(sb_, tb_, sizeof sb_); sn_ = tn_;
+        ssV_ = p("ss") / 100; tpV_ = p("tp") / 100;
+        f = dsp::mtof(pitch + 12 * std::lround(p("oc")));
+        const int n = dyn(f, f);
+        a.assign(n + 1, 0); b.assign(n + 1, 0);
+        const double cut = p("cut"), lc = p("lc");
+        for (int h = 1; h <= n; h++) {
+            double re = 1, im = 0;
+            if (cut < 19500) { const double s = h * f / cut, dr = 1 - s * s, di = s * kSq2, m = dr * dr + di * di; re = dr / m; im = -di / m; }
+            if (lc > 10.5) { const double s = h * f / lc, dr = 1 - s * s, di = s * kSq2, m = dr * dr + di * di, r2 = -s * s * dr / m, i2 = s * s * di / m, x = re * r2 - im * i2; im = re * i2 + im * r2; re = x; }
+            a[h] = xa_[h] * re - xb_[h] * im; b[h] = xa_[h] * im + xb_[h] * re;
+        }
+        return n;
     }
 
 protected:

@@ -26,6 +26,7 @@ std::string fxTitle(const fm::Value& fx);       // its name: "Pro EQ", a plug-in
 // the scene's index of effect slot `slot` (the scene skips switched-off and empty slots), -1 = not in the scene
 int sceneFxIndex(const fm::Value& fxList, int slot, bool byp = false);  // byp: the track's FX are off (t.fxByp)
 // one 'params' list entry (JSON) for a value change; "" when the key is not a number (choices need a new scene)
+bool liveText(const DeviceState& s, const std::string& key);  // a text the engine takes while it plays (Fractal's drawing)
 std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceState& s, const std::string& key);
 
 }  // namespace fn::dev

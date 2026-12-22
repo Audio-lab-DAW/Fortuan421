@@ -207,6 +207,13 @@ jobs:
           set -o pipefail
           build/fortuan_native_lanes_test --out nui-out/lanes | tee lanes.txt
           { echo "### Linux automation by hand"; echo; echo '```'; grep -v '^ok' lanes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Instrument pictures and presets (every grab point in the whole app, every preset heard)
+        run: |
+          set -o pipefail
+          for k in 0 1 2 3; do build/fortuan_native_inst_pics_test --out nui-out/inst-pics-$k --part $k/4 > inst-pics-$k.txt & p[$k]=$!; done
+          r=0; for k in 0 1 2 3; do wait ${p[$k]} || r=1; cat inst-pics-$k.txt; done
+          { echo "### Linux instrument pictures and presets"; echo; echo '```'; cat inst-pics-?.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $r
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

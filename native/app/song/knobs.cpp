@@ -195,7 +195,9 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
   const dev::Catalog& cat = dev::Catalog::get();
   if (t.get("inst").isObj())
     if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))))
-      for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, "", -1, t.get("inst")));
+      for (const dev::ParamDef& q : d->params)
+        if (q.k.find(':') == std::string::npos)  // "pad:tune": the dials of the drum pad selected now, no knob of their own
+          o.push_back(deviceKnob(ti, id, *d, q, "", -1, t.get("inst")));
   Value F = t.get("fx");
   for (size_t i = 0; i < F.size(); ++i)
     if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))))

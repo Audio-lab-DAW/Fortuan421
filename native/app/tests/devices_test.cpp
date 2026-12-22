@@ -2,7 +2,9 @@
 //   fortuan_native_devices_test --out DIR [--ids docs/ids-devices.txt]
 // Exit code 0 = every check passed. DIR gets one PNG per device panel (devices/fx-<type>.png, inst-<type>.png), two
 // contact sheets, the browser in both modes and a chain.
+#include <algorithm>
 #include <chrono>
+#include <functional>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -131,6 +133,185 @@ bool inside(View* v, const SkRect& box, std::string& bad) {
 }
 }  // namespace
 
+// the instruments' own pictures: every grab point is found by the mouse, lights up, and a drag moves its values
+static SkPoint center(const SkRect& r) { return {r.centerX(), r.centerY()}; }
+// every preset of an instrument reaches the song exactly as the old app wrote it, over whatever was there before
+void instPresets() {
+  const Catalog& cat = Catalog::get();
+  int n = 0, with = 0, bad = 0;
+  std::string first;
+  auto holds = [&](const fm::Value& song, const fm::Value& want, const std::string& who) {
+    const fm::ObjRep* r = want.obj();
+    for (uint32_t i = 0; r && i < r->size(); ++i) {
+      const std::string& k = fm::keyText(r->keyAt(i));
+      if (k == "preset") continue;
+      if (fm::json::toText(song.get(k)) != fm::json::toText(r->valAt(i))) {
+        ++bad;
+        if (first.empty()) first = who + "." + k + ": " + fm::json::toText(song.get(k)) + " for " + fm::json::toText(r->valAt(i));
+      }
+    }
+  };
+  for (auto& d : cat.instruments()) {
+    if (!d.start.isObj()) continue;
+    ++with;
+    check(!d.presets.empty(), d.type + ": has presets");
+    fm::Value song = newInst(d);
+    holds(song, d.start, d.type + " new");
+    for (auto& p : d.presets) {
+      ++n;
+      auto list = devicesOfTrack(fm::objWith(fm::ObjBuilder().build(), fm::key("inst"), song));
+      if (list.size() != 1) { ++bad; continue; }
+      list[0].apply(d, p);
+      song = instValue(song, list[0]);
+      holds(song, p.full, d.type + "/" + p.id);
+      auto back = devicesOfTrack(fm::objWith(fm::ObjBuilder().build(), fm::key("inst"), song));
+      if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
+    }
+  }
+  check(with == 37 && n == 943, "instrument presets: 943 in 37 instruments");
+  check(bad == 0, "instrument presets reach the song unchanged: " + first);
+  std::printf("     %d presets in %d instruments, %d differences\n", n, with, bad);
+}
+
+static void touchPictures(const std::string& out) {
+  const Catalog& cat = Catalog::get();
+  int points = 0, pictures = 0;
+  double slowest = 0;
+  std::string slowName;
+  for (auto& d : cat.instruments()) {
+    const InstPic* ip = instPic(d.type);
+    if (!ip || ip->pads) continue;  // the Drum kit's pads: inst_pics_test
+    ++pictures;
+    Rig r(1600, 240);
+    DeviceHost host;
+    std::vector<std::string> sent, held;
+    int heard = 0;
+    host.changed = [&](const DeviceState&, const std::string& k) { sent.push_back(k); };
+    host.touch = [&](const DeviceState&, const std::string& k, int phase) { held.push_back(k + (phase == 0 ? "+" : "-")); };
+    host.hear = [&](int, bool on) { heard += on; };
+    auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "touch-" + d.type), &host);
+    r.settle();
+    PictureView* pv = p->picture();
+    const SkRect b = pv->winRect();
+    const std::string tag = "touch " + d.type;
+    r.png(out + "/touch/" + d.type + ".png", SkIRect::MakeXYWH(0, 0, std::min(1600, (int)p->winRect().right() + 10), 240));
+    for (int mode = 0; mode < (ip->modes ? 2 : 1); ++mode) {
+      pv->ui().amp = mode == 1;
+      const auto hs = pv->handles();
+      check(!hs.empty(), tag + (mode ? " (amp)" : "") + ": has grab points (" + std::to_string(hs.size()) + ")");
+      for (auto& h0 : hs) {
+        p->setState(DeviceState::fresh(d, "touch-" + d.type));
+        const auto now = pv->handles();
+        const PicHandle* h = nullptr;
+        for (auto& q : now) if (q.id == h0.id) h = &q;
+        if (!h) { check(false, tag + ": " + h0.id + " comes back"); continue; }
+        ++points;
+        const float y = h->look == PicHandle::Line ? (h->y + h->y1) / 2 : h->y;
+        check(h->x >= 0 && h->x <= b.width() && y >= 0 && y <= b.height(), tag + ": " + h->id + " is inside the picture");
+        const int at = handleAt(now, {h->x, y});
+        // two points can lie on each other (a pulse with no edge); the mouse then takes one of them
+        if (at < 0 || now[at].id != h->id) { check(at >= 0, tag + ": " + h->id + " can be reached"); continue; }
+        bool moved = false, told = true;
+        auto t0 = std::chrono::steady_clock::now();
+        int frames = 0;
+        for (SkPoint to : {SkPoint{-24, 20}, SkPoint{24, -20}}) {
+          p->setState(DeviceState::fresh(d, "touch-" + d.type));
+          sent.clear();
+          held.clear();
+          const auto v0 = p->state().v;
+          const SkPoint a{b.left() + h->x, b.top() + y};
+          r.drag(a, {a.x() + to.x(), a.y() + to.y()});
+          r.frame();
+          ++frames;
+          if (!h->part.empty() && p->state().nest.count(h->part)) { moved = true; told = told && sent == std::vector<std::string>{h->part}; continue; }  // an FX curve
+          if (p->state().v == v0) continue;
+          moved = true;
+          for (auto& k : h->keys)
+            told = told && (p->state().v.count(k) == 0 || (v0.count(k) && v0.at(k) == p->state().v.at(k)) || std::count(sent.begin(), sent.end(), k)) &&
+                   std::count(held.begin(), held.end(), k + "+") == 1 && std::count(held.begin(), held.end(), k + "-") == 1;
+          for (auto& k : h->keys)
+            if (auto* q = d.param(k)) told = told && p->state().v.at(k) >= q->lo - 1e-6 && p->state().v.at(k) <= q->hi + 1e-6;
+        }
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / frames;
+        if (ms > slowest) { slowest = ms; slowName = d.type; }
+        check(moved && told && !h->tag.empty(), tag + ": dragging " + h->id + " (" + h->tag + ") moves its values and tells the song and the lanes");
+      }
+    }
+    // the light and the number under the mouse
+    pv->ui().amp = false;
+    p->setState(DeviceState::fresh(d, "touch-" + d.type));
+    r.settle();
+    const auto hs = pv->handles();
+    PointerEvent e;
+    e.kind = PointerEvent::Move;
+    e.x = b.left() + hs.back().x;
+    e.y = b.top() + (hs.back().look == PicHandle::Line ? (hs.back().y + hs.back().y1) / 2 : hs.back().y);
+    r.win.pointer(e);
+    r.png(out + "/touch/" + d.type + "-hover.png", SkIRect::MakeXYWH(0, 0, 40 + (int)b.right(), 240));
+    if (ip->hear) {
+      heard = 0;
+      SkPoint free{b.width() / 2, 40};
+      for (float x = 30; x < b.width() - 30 && handleAt(hs, free) >= 0; x += 7) free.fX = x;
+      r.click({b.left() + free.x(), b.top() + free.y()});
+      check(heard == 1, tag + ": a click beside the grab points plays it");
+    }
+  }
+  std::printf("     %d pictures, %d grab points, slowest drag %.1f ms for 10 frames (%s)\n", pictures, points, slowest, slowName.c_str());
+
+  auto button = [](View* v, const std::string& name) {
+    View* o = nullptr;
+    std::function<void(View*)> walk = [&](View* q) { if (q->describe() == name && !o) o = q; for (auto& k : q->children()) walk(k.get()); };
+    walk(v);
+    return o;
+  };
+  // the pen: Kick designer (pitch and level) and Fractal, into the song and back
+  for (const char* type : {"kick", "crk"}) {
+    const DeviceDef& d = *cat.inst(type);
+    Rig r(1600, 240);
+    DeviceHost host;
+    std::vector<std::string> sent;
+    host.changed = [&](const DeviceState&, const std::string& k) { sent.push_back(k); };
+    auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "pen"), &host);
+    r.settle();
+    View* draw = button(p, "Draw");
+    View* reset = button(p, "Reset");
+    check(draw && reset, std::string(type) + ": Draw and Reset are there");
+    if (!draw || !reset) continue;
+    r.click(center(draw->winRect()));
+    const SkRect b = p->picture()->winRect();
+    r.drag({b.left() + 40, b.top() + 40}, {b.left() + 220, b.top() + 100});
+    r.settle();
+    r.png(out + "/touch/" + type + "-drawn.png", SkIRect::MakeXYWH(0, 0, 40 + (int)b.right(), 240));
+    const DeviceState& s = p->state();
+    const bool kick = std::string(type) == "kick";
+    check(kick ? s.curves.count("pc") && s.curves.at("pc").size() > 10 : s.s.count("fd") && s.s.at("fd").size() == 256, std::string(type) + ": the stroke is kept");
+    check(!sent.empty() && sent.back() == (kick ? "drawn" : "fd"), std::string(type) + ": the sound gets the drawing");
+    if (!kick) check(paramsEntry("t1", -1, s, "fd").find("\"fd\":\"") != std::string::npos, "crk: the drawing goes to the engine while it is drawn");
+    fm::ObjBuilder track;
+    track.set(fm::key("inst"), instValue(fm::Value(), s));
+    auto back = devicesOfTrack(track.build());
+    check(back.size() == 1 && back[0].s == s.s && (!kick || (back[0].curves.count("pc") && back[0].curves.at("pc").size() == s.curves.at("pc").size())),
+          std::string(type) + ": the drawing is saved with the song and comes back");
+    if (kick) {
+      View* amp = button(p, "Amp");
+      r.click(center(amp->winRect()));
+      r.drag({b.left() + 20, b.top() + 40}, {b.left() + 200, b.top() + 150});
+      check(p->state().curves.count("ac") == 1, "kick: the level can be drawn too");
+      r.png(out + "/touch/kick-drawn-amp.png", SkIRect::MakeXYWH(0, 0, 40 + (int)b.right(), 240));
+      r.click(center(reset->winRect()));
+      check(p->state().curves.count("ac") == 0 && p->state().curves.count("pc") == 1, "kick: Reset forgets the curve that shows");
+    } else {
+      r.click(center(reset->winRect()));
+      check(p->state().s.at("fd").empty(), "crk: Reset forgets the drawing");
+    }
+    r.click(center(draw->winRect()));
+    DeviceState fresh = p->state();
+    fresh.apply(d, Preset{});
+    p->setState(fresh);
+    check(p->state().curves.empty() && !p->picture()->handles().empty(), std::string(type) + ": a preset brings the dots back");
+  }
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -138,6 +319,12 @@ int main(int argc, char** argv) {
     if (std::string(argv[i]) == "--ids") ids = argv[i + 1];
   }
   fs::create_directories(out);
+  if (argc > 1 && std::string(argv[argc - 1]) == "--touch") {  // only the instrument pictures' grab points
+    instPresets();
+  touchPictures(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
   const Catalog& cat = Catalog::get();
   check(cat.effects().size() >= 60, "catalog has the page's effects (" + std::to_string(cat.effects().size()) + ")");
   check(cat.instruments().size() >= 40, "catalog has the page's instruments (" + std::to_string(cat.instruments().size()) + ")");
@@ -180,7 +367,8 @@ int main(int argc, char** argv) {
       SkRect box = p->winRect();
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
-      check(std::fabs(pic.width() - (d.type == "eq" ? 300 : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
+      const InstPic* ip = inst ? instPic(d.type) : nullptr;
+      check(std::fabs(pic.width() - (d.type == "eq" ? 300 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
       check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;
       for (int t = 0; t < p->tabCount(); ++t) {
@@ -206,6 +394,9 @@ int main(int argc, char** argv) {
     }
   }
   std::printf("     widest panel %d pt, slowest build %.1f ms (%s), overflowing tabs %d\n", maxW, worstMs, worstName.c_str(), worstOverflow);
+
+  instPresets();
+  touchPictures(out);
 
   // ---- interaction on the Compressor
   {

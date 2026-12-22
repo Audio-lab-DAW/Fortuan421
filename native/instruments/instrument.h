@@ -57,6 +57,8 @@ public:
         return 0;
     }
     virtual void setText(const std::string& key, const std::string& v) { (void)key; (void)v; }
+    // a text that may arrive while the song plays, on the audio thread: setText must take it without allocating
+    virtual bool liveText(const std::string& key, const std::string& v) const { (void)key; (void)v; return false; }
     // task NI: a sample file the project names (the Sampler's own sample: scene_load reads the file the shell wrote
     // for "sfile", at the engine's rate, and hands both channels here; off the audio thread, before the song plays)
     // task NI run 6: the song's clock, called by the engine before every process(): the song frame of the block's first

@@ -59,7 +59,7 @@ class GroupHead : public View {  // a group's heading: colour dot, name, how man
 DeviceCard::DeviceCard(const DeviceDef& d, float w, float h, bool row) : fD(d), fS(DeviceState::fresh(d, "card")), fRow(row) {
   height(h);
   if (!row) width(w);  // a row fills its column
-  if (!d.presets.empty()) fS.apply(d, d.presets[0]);
+  if (!d.inst && !d.presets.empty()) fS.apply(d, d.presets[0]);
   tip = d.desc;
   cursor = Cursor::Point;
 }
