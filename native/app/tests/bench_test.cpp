@@ -1,11 +1,16 @@
 // Fortuan Native (task NBM): headless check of the benchmark B1 run on the test clock (no sound, CPU raster).
-//   fortuan_native_bench_test --out DIR [--size light|normal|heavy|all] [--scale 0.1]
+//   fortuan_native_bench_test --out DIR [--size light|normal|heavy|all] [--scale 0.1] [--engine 1]
+// --engine 1: the real 421Thalamus and the wall clock at 60 frames a second, so the report's numbers are measured ones
+// (task SPB; the null sound device on Linux, FN_LOOKAHEAD_MS=0 = without look-ahead).
 // Opens the web-made B1 songs, runs every native step (shortened by --scale), writes the report and checks its parts.
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <thread>
 
 #include "bench/b1.h"
 #include "core/app_core.h"
@@ -43,15 +48,20 @@ struct TestHost : Host {
 int main(int argc, char** argv) {
   std::string out = "bench-out", size = "light";
   double scale = 0.1;
+  bool real = false;
   for (int i = 1; i + 1 < argc; ++i) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     if (a == "--size") size = argv[i + 1];
+    if (a == "--engine") real = std::string(argv[i + 1]) == "1";
     if (a == "--scale") scale = std::atof(argv[i + 1]);
   }
   fs::create_directories(out + "/settings");
   TestHost host;
   host.dir = out + "/settings";
+#ifdef FN_ENGINE
+  if (real) song::useThalamus();
+#endif
   auto app = std::make_unique<AppCore>(host, 200, false);
   const int W = 1280, H = 800;
   auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
@@ -64,13 +74,26 @@ int main(int argc, char** argv) {
   b.start(size, false, true);
   double now = 0;
   int frames = 0;
+  using clk = std::chrono::steady_clock;
+  const auto start = clk::now();
+  auto secs = [&] { return std::chrono::duration<double>(clk::now() - start).count(); };
+  double lastFrame = 0;
   while ((b.running() || frames < 5) && now < 900) {
-    now += 1 / 60.0;
-    if (app->needsFrame(now)) {
-      app->draw(surf->getCanvas(), W, H, 1, now);
-      app->frameDone({1.5, 0.8, 1000 / 60.0});
-      ++frames;
+    if (real) {  // the next 60th of a second on the wall clock (a late frame waits for the one after it, as a display does)
+      const double next = std::floor(secs() * 60 + 1) / 60;
+      std::this_thread::sleep_until(start + std::chrono::duration_cast<clk::duration>(std::chrono::duration<double>(next)));
+      now = next;
+    } else {
+      now += 1 / 60.0;
     }
+    if (!app->needsFrame(now)) continue;
+    const double t0 = secs();
+    if (app->prepare(W, H, 1, now)) {
+      app->draw(surf->getCanvas(), W, H, 1, now);
+      app->frameDone({real ? (secs() - t0) * 1000 : 1.5, 0.8, real ? (now - lastFrame) * 1000 : 1000 / 60.0});
+    }
+    lastFrame = now;
+    ++frames;
   }
   check(!b.running(), "the run ends by itself");
   check(host.quitAsked, "--bench-quit quits after the run");
@@ -84,7 +107,7 @@ int main(int argc, char** argv) {
     for (auto& s : r.steps) (s.skipped.empty() ? ran : skipped)++;
     check(ran == 5 && skipped == 7, r.size + ": 5 steps ran (play, mixer via its port, scroll, idle, mute/solo), 7 not ported yet: " + std::to_string(ran) + "/" + std::to_string(skipped));
     for (auto& s : r.steps)
-      if (s.skipped.empty() && s.key != "idle") check(s.frames > 10 && s.fps > 20, r.size + " " + s.key + ": frames drawn " + std::to_string(s.frames));
+      if (s.skipped.empty() && s.key != "idle") check(s.frames + s.same > 10 && s.fps > (real ? 5 : 20), r.size + " " + s.key + ": frames drawn " + std::to_string(s.frames));
     for (auto& s : r.steps)
       if (s.key == "idle") check(s.frames - s.copyOnly <= 6, r.size + ": idle redraws (almost) nothing: " + std::to_string(s.frames - s.copyOnly) +
                                  " frames with changes (" + std::to_string(s.copyOnly) + " copy-only: the run's own wake for the step end keeps the clock)");

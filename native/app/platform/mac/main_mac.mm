@@ -455,9 +455,18 @@ void onGpuDone(void* c, const skgpu::GpuStats& s) {
 
 void MacWindow::render(double now) {
   if (!core || !gGpu.ctx) return;
-  if (now < 0) now = nowSec();
+  if (now < 0) {  // the system asks for the picture (first show, resize): always present
+    now = nowSec();
+    core->ui().presentNext();
+  }
   auto t0 = std::chrono::steady_clock::now();
   @autoreleasepool {
+    // task SPB: nothing on the screen changed: no drawable, no copy, no present; the layer keeps showing the last frame
+    const CGSize ds = layer.drawableSize;
+    if (!core->prepare((int)ds.width, (int)ds.height, (float)renderScale, now)) {
+      lastFrame = now;
+      return;
+    }
     id<CAMetalDrawable> d = [layer nextDrawable];
     if (!d) return;
     const int w = (int)layer.drawableSize.width, h = (int)layer.drawableSize.height;

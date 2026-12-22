@@ -42,7 +42,10 @@ static void monFetch(BusGraph* g) {
 }
 // task NB H26 (factored out by task HVO): the device's thread hands the playback nodes to the playback path from frame sk on.
 // Every node must stand at sk (after a seek, or at playFrame between quanta). Returns false when the path cannot run.
-static bool hvoArm(BusGraph* g, long long sk) {
+// task SPB (22 Dec 2026): 'frames' is the size of the device's buffer. The queue must hold more than one callback takes at once, or
+// a big buffer (2048 frames = 43 ms at 48 kHz, over the usual 40 ms ahead) would run it dry in every callback.
+static int hvoNeed(const BusGraph* g, int frames) { return (frames + g->quantum - 1) / g->quantum + 1; }   // quanta one callback may take, and one in hand
+static bool hvoArm(BusGraph* g, long long sk, int frames) {
         if (!(E.tbState.load(std::memory_order_acquire) == 1 && E.tbOn.load() && E.tbNodes == (int)g->nodes.size() && E.tbK > 0)) return false;
         {
             const int64_t nowNs = steadyNs();
@@ -51,6 +54,8 @@ static bool hvoArm(BusGraph* g, long long sk) {
                 if (i < (int)g->nodes.size()) { const BusNode& nd = g->nodes[i]; keep = (E.tbLastNote[i] && nowNs - E.tbLastNote[i] < 4000000000LL) || nd.monOn || nd.monG > 0.f; if (nd.inst) for (int k = 0; k < 128 && !keep; k++) keep = nd.liveHeld[k]; }
                 E.tbDyn[i].store(keep ? 1 : 0, std::memory_order_relaxed);
             }
+            E.tbNeed = hvoNeed(g, frames);
+            E.tbD.store(std::min(E.tbK - 1, std::max(E.tbDSet, 2 * E.tbNeed)), std::memory_order_relaxed);
             std::fill(E.cbLive.begin(), E.cbLive.end(), (uint8_t)0);   // until the first slot says which are live, the device's thread touches none
             E.tbStart.store(sk); E.tbW.store(0); E.tbR.store(0); E.tbPrime = true; E.tbPrimes++; E.tbRuns++;
             E.cuK = -1; E.cuTick = 0; E.tbRetAt.store(-1); E.tbRetOk.store(-1); E.tbRetK.store(-1); std::fill(E.cuMask.begin(), E.cuMask.end(), (uint8_t)0);
@@ -202,11 +207,11 @@ static void renderProject(float* L, float* R, int frames) {
         // task NB H26: from here the playback thread renders the playback nodes ahead (the device's thread has just set every
         // node to the jump, so both start from the same place). Live: the page's tracks, armed or listening ones, and keys
         // played in the last 4 s; the rest goes (back) to the playback path.
-        E.tbRearm = false; E.tbPrimeSpin = false; hvoArm(g, sk);   // task HVO: the arming is shared with the re-arm after a reload
+        E.tbRearm = false; E.tbPrimeSpin = false; hvoArm(g, sk, frames);   // task HVO: the arming is shared with the re-arm after a reload
     }
     else if (on && E.tbRearm.load(std::memory_order_acquire) && E.fade == 0 && E.waitFrames.load(std::memory_order_relaxed) == 0 && !E.tbDrain.load(std::memory_order_acquire)) {
         E.tbRearm = false;   // task HVO: after a reload while playing, the playback path takes its nodes back from the frame the sound stands on
-        if (hvoArm(g, E.playFrame.load(std::memory_order_relaxed))) { E.tbPrimeSpin = true; E.tbRearms++; }
+        if (hvoArm(g, E.playFrame.load(std::memory_order_relaxed), frames)) { E.tbPrimeSpin = true; E.tbRearms++; }
     }
     // task NB, recording: the graph frame of the next sample handed to the device, and now
     if (on && !E.tbPrime) { E.outPub.store(E.playFrame.load(std::memory_order_relaxed) - (E.qFill - E.qRead) - E.waitFrames.load(std::memory_order_relaxed)); E.outFpb.store(g->sr * 60.0 / g->ctx.lineBpm());
@@ -227,13 +232,14 @@ static void renderProject(float* L, float* R, int frames) {
         if (E.qRead >= E.qFill && two) {   // task NB H26: the next quantum from the playback path's queue, the live nodes rendered now
             const uint64_t r = E.tbR.load(std::memory_order_relaxed); uint64_t w = E.tbW.load(std::memory_order_acquire);
             if (E.tbPrime && E.tbPrimeSpin) {   // task HVO: a re-arm mid-song waits here for the first two slots instead of a gap
-                E.tbPrimeSpin = false; const uint64_t need = (uint64_t)std::max(1, std::min(E.tbD.load(std::memory_order_relaxed), 2));
+                E.tbPrimeSpin = false; const uint64_t need = (uint64_t)std::max(1, std::min(E.tbD.load(std::memory_order_relaxed), E.tbNeed));   // task SPB: all this callback takes (was 2: a buffer over 256 frames could run dry here)
                 const auto t0 = std::chrono::steady_clock::now();
-                while (w - r < need && std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(3)) w = E.tbW.load(std::memory_order_acquire);
+                const double lim = std::max(0.003, 0.7 * (frames - i) / std::max(1.0, E.rate.load(std::memory_order_relaxed)));   // task SPB: the wait is the render this thread would else do itself
+                while (w - r < need && std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < lim) w = E.tbW.load(std::memory_order_acquire);
                 if (w > r) E.tbPrime = false; else E.tbRearmGaps++;
             }
             if (E.tbPrime) {   // the first quanta are in hand before the sound starts (a few ms after Play)
-                if (w - r < (uint64_t)std::max(1, std::min(E.tbD.load(std::memory_order_relaxed), 4))) { E.tbPrimeFrames++; L[i] = R[i] = 0.f; continue; }
+                if (w - r < (uint64_t)std::max(1, std::min(E.tbD.load(std::memory_order_relaxed), std::max(4, E.tbNeed)))) { E.tbPrimeFrames++; L[i] = R[i] = 0.f; continue; }
                 E.tbPrime = false;
             }
             if (r >= w) { E.tbLate++; for (; i < frames; i++) L[i] = R[i] = 0.f; break; }   // the playback path ran out: a gap, counted (R7)

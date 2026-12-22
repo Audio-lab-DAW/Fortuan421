@@ -52,13 +52,14 @@ struct FrameRec {
 struct StepResult {
   std::string key, name, skipped;  // skipped = why it did not run ("" = it ran)
   double wall = 0;
-  int frames = 0, long33 = 0, copyOnly = 0;  // copyOnly: nothing was redrawn in that frame
+  int frames = 0, long33 = 0, copyOnly = 0;  // copyOnly: nothing was redrawn in that frame, only moving lines
+  int same = 0;                      // display frames where nothing changed, so nothing was presented (task SPB)
   double fps = 0, ivP50 = 0, ivP95 = 0, ivP99 = 0, ivMax = 0;
   double uiP50 = 0, uiP95 = 0, uiP99 = 0, uiAvg = 0;
   double gpuAvg = -1, gpuP95 = -1, dirty = 0;
   double cpuCores = -1;              // the whole process (UI + engine + everything)
   double engLoad = -1, engWorst = -1;  // 421Thalamus render time / buffer time, average and the worst buffer (%)
-  long long overloads = -1;
+  long long overloads = -1, late = -1;  // late: look-ahead blocks that were not ready in time (-1 = look-ahead off)
   double memStart = -1, memEnd = -1;  // MB
 };
 
@@ -113,7 +114,8 @@ class B1Runner : public ui::View {
   int fStep = -1, fSlot = -1;
   double fWait = -1, fT0 = 0, fLoadT0 = 0, fCpu0 = 0, fNow = 0;
   double fEngSum0 = 0, fEngCb0 = 0;
-  long long fOv0 = 0;
+  long long fOv0 = 0, fLate0 = 0;
+  uint64_t fSame0 = 0;
   bool fRunning = false, fTrace = false, fQuit = false;
   uint64_t fLoads0 = 0, fBlit = 0;
   std::string fStamp, fTracePath, fLastReport, fLastPath;

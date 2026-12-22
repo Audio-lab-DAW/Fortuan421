@@ -2,8 +2,8 @@
 
     python3 tools/native-lab/nb_launch_check.py build/alengine build/albus [outdir]
 
-The 'clips' command gives one track new clips while the song plays; the thread that renders the track swaps them in before its
-next quantum. Checks (the engine on its null device, its output recorded): a launch sent before its point plays exactly like a
+The 'clips' command gives one track new clips while the song plays; the thread that renders the track swaps them in before the
+quantum that holds the launch point (task SPB; the old clips play until there, also when the new list has nothing before it). Checks (the engine on its null device, its output recorded): a launch sent before its point plays exactly like a
 song that had the new clips from the start (sample for sample), with no reload; without it the song differs after the point;
 a note the new clips no longer hold ends at once (nothing hangs); a launch sent after its point is counted late; an audio track
 swaps its clips by the page's key; a track with slides or pressure, an unknown track or a missing sound is refused with
@@ -69,14 +69,16 @@ ref, _, _ = session("ref", scene("ref", NEW), None, 7)
 def launch(E, t0):
     at_time(t0, 1.0); l0 = E.cmd(cmd="status").get("projectLoads", 0)
     a = E.cmd(cmd="clips", n="lead", node=json.dumps({"clips": NEW}), at=8)
-    time.sleep(0.3); st = E.cmd(cmd="status")
-    return {"answer": a, "reloads": st.get("projectLoads", 0) - l0, "launch": st.get("launch")}
+    time.sleep(0.3); w = E.cmd(cmd="status").get("launch") or {}
+    at_time(t0, 4.6); st = E.cmd(cmd="status")
+    return {"answer": a, "reloads": st.get("projectLoads", 0) - l0, "launch": st.get("launch"), "waits": w}
 sw, res, st = session("swap", scene("old", OLD), launch, 7)
 old, _, _ = session("old", scene("old2", OLD), None, 7)
 check(res["answer"].get("ok") and res["answer"].get("notes", 0) > 0, "the clips command is taken", res["answer"])
 check(res["reloads"] == 0, "no reload", res)
 L = res["launch"] or {}
-check(L.get("applied") == 1 and L.get("late") == 0 and L.get("waiting") == 0, "it is swapped in once, before its point", L)
+check(L.get("applied") == 1 and L.get("late") == 0 and L.get("waiting") == 0, "it is swapped in once, at its point", L)
+check(res["waits"].get("waiting") == 1 and res["waits"].get("applied") == 0, "until then it waits and the old clips play", res["waits"])
 A, B = aligned(ref, sw, SR * 6)
 same = A is not None and len(A) == len(B) == 2 * SR * 6 and A == B
 check(same, "a launch before its point plays sample for sample like the new clips from the start (6 s, past the point)",

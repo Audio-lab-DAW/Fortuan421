@@ -4,7 +4,7 @@
 //
 // Layout: top bar (open, transport, tempo, clock, Snap, Time Machine) / overview map / [track headers | ruler + timeline].
 // One view per area. Drawing rules (docs/perf/cpu-rules.md carried over): nothing owns a timer or loop; the screen ticks on
-// the window's frame clock only while playing or loading; the playhead invalidates two thin strips per frame, meters only
+// the window's frame clock only while playing or loading; the playhead is an overlay that repaints nothing, meters only
 // their own small boxes (30 a second), a scroll or zoom redraws the timeline once. Each clip's notes or waveform are
 // recorded once into an SkPicture in beat units and replayed with a matrix, so zooming never rebuilds them.
 #pragma once
@@ -200,6 +200,10 @@ class ArrangeScreen : public View, public ClipsHost {
   bool hdrShow[HdrCount] = {true, true, true, true};
   void setHdr(int part, bool on);
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
+  // task SPB: tells the engine which tracks must answer at once: the selected one, the armed one, the open piano roll's
+  // and the controllers' (moreLive adds those). Runs with the meters and when playback starts.
+  void syncLiveTracks();
+  std::function<void(std::vector<std::string>& ids)> moreLive;
   // task NGP7: a MIDI clip dragged onto an audio track goes back and is bounced to audio there (the page's akbounce)
   std::function<void(const std::string& clipId, int dstTrack, double beat)> onMidiOnAudio;
   bool autoZoom = false;                            // task NGP7: the selected track opens tall (view.autozoom)
@@ -311,7 +315,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void layoutMode();
   std::vector<fm::Value> fClipboard;
   std::vector<int> fClipboardRows;
-  void updateLiveValues(double beat);
+  void updateLiveValues(double beat, bool numbers = true);  // numbers: the headers show the new values now
+  std::set<std::pair<int, int>> fLiveDirty;                  // lanes (track, lane) whose shown number is old
   struct Rec {
     bool active = false, held = false;
     int track = -1;
@@ -361,7 +366,8 @@ class ArrTimeline : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  void playheadTo(double beat);   // invalidates the old and new strip only
+  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
+  void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void dropPictures() { fPics.clear(); }
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
@@ -379,7 +385,7 @@ class ArrTimeline : public View {
   double laneV(float y, float top, float h) const { return std::clamp(1.0 - (y - top - 4) / std::max(1.f, h - 8), 0.0, 1.0); }
   ArrangeScreen* fS;
   std::unordered_map<std::string, sk_sp<SkPicture>> fPics;
-  float fPlayX = -1;
+  LinePos fPlay;
   bool fDrag = false;
   SkPoint fLast{0, 0};
   // the gesture in progress
@@ -457,14 +463,14 @@ class ArrRuler : public View {
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; outset = 0; }
   bool drawingLoop() const { return fLoopDraw; }
   void paint(SkCanvas* c, const Ctx& x) override;
-  void paintOver(SkCanvas* c, const Ctx& x) override;
+  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void playheadTo(double beat);
 
  private:
   ArrangeScreen* fS;
-  float fPlayX = -1;
+  LinePos fPlay;
   bool fLoopDraw = false;
   double fLoopB0 = 0;
   float fX0 = 0;
@@ -474,6 +480,7 @@ class ArrOverview : public View {
  public:
   explicit ArrOverview(ArrangeScreen* s) : fS(s) { grow(); clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
+  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void drop() { fPic.reset(); }
   void playheadTo(double beat);
@@ -483,7 +490,8 @@ class ArrOverview : public View {
   float xOf(double b) const;
   ArrangeScreen* fS;
   sk_sp<SkPicture> fPic;
-  float fPicW = 0, fPicH = 0, fPlayX = -1;
+  float fPicW = 0, fPicH = 0;
+  LinePos fPlay;
   bool fDrag = false, fHide = false;
   SkRect hideRect() const { return SkRect::MakeXYWH(bounds().width() - 48, 3, 44, 16); }
 };

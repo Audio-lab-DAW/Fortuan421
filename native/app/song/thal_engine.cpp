@@ -57,13 +57,21 @@ class ThalEngine : public Engine {
 
   void load(const std::string& scene, const std::string& dir, std::function<void(bool, std::string)> done) override {
     fLoading = true;
-    post([this, scene, dir, done = std::move(done)] {
+    post([this, scene, dir, live = liveList(), done = std::move(done)] {
       std::string path = dir + "/scene.json", res;
       bool ok = false;
       { std::ofstream f(path, std::ios::binary); f << scene; }
       if (!fOpen) {
         std::string o = openChosen();
         if (!fOpen) res = "the sound output did not open: " + o;
+        else if (!fAhead) {
+          // task SPB: look-ahead on, once, before the first song (switching it later would stop the sound for a moment).
+          // FN_LOOKAHEAD_MS sets the depth for measurements, 0 = off.
+          fAhead = true;
+          const char* e = std::getenv("FN_LOOKAHEAD_MS");
+          const int ms = e ? std::atoi(e) : 40;
+          if (ms > 0) thal::command("{\"cmd\":\"twobuf\",\"on\":true,\"aheadMs\":" + std::to_string(ms) + ",\"live\":\"" + live + "\"}");
+        }
       }
       if (fOpen) {
         res = thal::loadProject(path);
@@ -286,6 +294,16 @@ class ThalEngine : public Engine {
     }
     return o;
   }
+  void sendLiveTracks() override {
+    post([live = liveList()] { thal::command("{\"cmd\":\"twobuf\",\"live\":\"" + live + "\"}"); });
+  }
+  // the live tracks as the engine wants them: a JSON list inside a JSON string
+  std::string liveList() const {
+    std::string l = "[";
+    for (const std::string& id : liveIds) l += (l.size() > 1 ? ",\"" : "\"") + esc(id) + "\"";
+    return esc(l + "]");
+  }
+  bool fAhead = false;  // engine thread: look-ahead was set
   std::string fUid, fCardError;
   double fRate = 0;
   int fBuffer = 0;

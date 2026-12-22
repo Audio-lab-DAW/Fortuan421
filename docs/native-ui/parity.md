@@ -100,7 +100,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] 421Thalamus command 'status' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:status`
 - [ ] 421Thalamus command 'stop' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:stop`
 - [ ] 421Thalamus command 'tap' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:tap`
-- [ ] 421Thalamus command 'twobuf' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:twobuf`
+- [x] 421Thalamus command 'twobuf' (native/engine/engine_main.cpp) reachable through the libthalamus API: `song::Engine::liveTracks`, on by default (task SPB) _(native/engine/engine_main.cpp)_ `engine:twobuf`
 - [ ] 421Thalamus command 'volume' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:volume`
 - [ ] 421Thalamus command 'vxin' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:vxin`
 - [ ] 421Thalamus command 'vxk' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:vxk`
