@@ -189,12 +189,17 @@ int main(int argc, char** argv) {
     for (int y = 0; y < H; ++y) std::memcpy(&v[(size_t)y * W], pm.addr32(0, y), W * 4);
     return v;
   };
+  // up to 2 of 255 is rounding: a light drawn fresh and the same light from its kept picture (task LGT)
+  auto apart = [](uint32_t p, uint32_t q) {
+    for (int k = 0; k < 32; k += 8) if (std::abs(int((p >> k) & 255) - int((q >> k) & 255)) > 2) return true;
+    return false;
+  };
   auto diff = [&](const std::vector<uint32_t>& a, const std::vector<uint32_t>& b) {  // where the ruler and the tracks differ ("" = the same)
     SkRect area = A->timeline()->winRect();
     area.join(A->ruler()->winRect());
     int x0 = W, y0 = H, x1 = -1, y1 = -1, n = 0;
     for (int i = 0; i < W * H; ++i)
-      if (a[(size_t)i] != b[(size_t)i] && area.contains(float(i % W), float(i / W))) { ++n; x0 = std::min(x0, i % W); x1 = std::max(x1, i % W); y0 = std::min(y0, i / W); y1 = std::max(y1, i / W); }
+      if (apart(a[(size_t)i], b[(size_t)i]) && area.contains(float(i % W), float(i / W))) { ++n; x0 = std::min(x0, i % W); x1 = std::max(x1, i % W); y0 = std::min(y0, i / W); y1 = std::max(y1, i / W); }
     return n ? std::to_string(n) + " pixels in " + std::to_string(x0) + "," + std::to_string(y0) + " to " + std::to_string(x1) + "," + std::to_string(y1) : std::string();
   };
   {

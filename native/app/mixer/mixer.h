@@ -38,6 +38,7 @@ struct MixerOpts {
   bool number = true;                        // the channel number in front of the name
   bool picture = true, pan = true, buttons = true, scale = true;  // the picture, the pan box, M / S, the dB numbers
   bool loudness = true;                      // LUFS and peak on the Master
+  int fader = 7;                             // the fader and meter design (mixer/fader_looks.h; 7 = Flat bars)
   bool sendPre = false;                      // new sends start before the fader
 };
 
@@ -79,9 +80,9 @@ class MixerStrip : public View {
   float lufsM() const { return fLufsM; }
 
   // part rectangles (local points) for tests
-  enum Part { None, Name, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip,
+  enum Part { None, Name, Fold, Arm, Pic, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip,
               // the Master's tool buttons (task WLP4: the web Mixer's Master panel)
-              Guard, GuardReset, Fit, Vca, Snaps, Routing };
+              Guard, GuardReset, Fit, Vca, Snaps, Routing, Mono, Dim, Swap, MixA, MixB, MixCopy, Loss };
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
   SkRect faderRect() const { return fFader; }
@@ -91,6 +92,9 @@ class MixerStrip : public View {
   SkRect outRect() const { return fOut; }
   SkRect muteRect() const { return fMute; }
   SkRect soloRect() const { return fSolo; }
+  SkRect armRect() const { return fArm; }
+  SkRect foldRect() const;
+  SkRect nameRect() const { return fName; }
   SkRect gripRect() const;
   SkRect picRect() const { return fPic; }
   SkRect toolRect(Part p) const;  // the Master's tool buttons (empty when the strip is too short for them)
@@ -103,14 +107,17 @@ class MixerStrip : public View {
   void setPan(double p, bool commit);
   void fxMenu(int slot, SkPoint at);
   void outMenu();
+  void faderMenu(SkPoint at);  // the fader and meter designs
+  const struct FaderLook* look() const;  // null = Flat bars, drawn by the strip itself
   MixerPanel* fP;
   int fTrack;
   float fW = 84, fH = 300;
   bool fShortMaster = false;
   // parts
-  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fValue, fLoud, fPic;
-  SkRect fGuardR, fGuardRst, fFitR, fVcaR, fSnapR, fRouteR;  // the Master's tool buttons
+  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fValue, fLoud, fPic;
+  SkRect fGuardR, fGuardRst, fFitR, fVcaR, fSnapR, fRouteR, fMonoR, fDimR, fSwapR, fAR, fBR, fCopyR, fLossR;  // the Master's tool buttons
   int fFxRows = 0, fSendRows = 0, fInstRow = 0;  // fInstRow 1 = the instrument chip is the first row of the inserts
+  SkRect fLevels{0, 0, 0, 0};                     // where a design draws the two levels
   std::string fInst;                              // the instrument's type (chip), "" = none
   MeterView *fMeter = nullptr, *fScope = nullptr;
   HistoryView* fHist = nullptr;
@@ -127,7 +134,8 @@ class MixerStrip : public View {
   float fL = 0, fR = 0;  // the last levels (linear), for the fall after a stop
   float fCorr = 0, fTp = 0, fLufsM = -70, fLufsS = -70;
   SkPoint fDownAt{0, 0};
-  bool fCabling = false;
+  bool fScrolling = false;
+  bool fCabling = false;  // the press became a drag (a cable, an effect, or the strips themselves)
 };
 
 class MixerPanel : public View {
@@ -147,6 +155,10 @@ class MixerPanel : public View {
   MixerOpts opts;
   std::function<void(const MixerOpts&)> onOpts;  // AppCore keeps them in the settings
   std::function<void(const std::string&)> runCmd;  // AppCore: runs a registry command (the Master's Fit to headroom)
+  std::function<void(int track, const std::string& fxId)> goDevice;  // AppCore: shows a track's devices, at one of them
+  // the Master's checks (AppCore: they change what is heard, never the song or the export)
+  std::function<bool(MixerStrip::Part)> checkOn;
+  std::function<void(MixerStrip::Part)> toggleCheck;
   int wellRows() const { return fWellRows; }       // inserts rows every strip shows, so the outputs line up
 
   // meters from the engine (30 a second, the arrangement's gate); idle = not playing, levels fall
@@ -160,7 +172,12 @@ class MixerPanel : public View {
 
   // the add-effect grid for a track (-1 = the Master); at = where it opens
   void openAddEffect(int track, SkPoint at);
+  // A/B on the Master: two mixes (volume, pan, mute, solo) to flip between; the one you leave keeps its settings
+  int mixAB() const { return fMixCur; }
+  void switchMix(int to);  // 0 = A, 1 = B
+  void copyMix();          // the mix that is on, into the other slot
   void openSettings(SkPoint at);
+  std::vector<MenuItem> faderItems();  // the fader and meter designs, a tick on the one in use
   bool audible(int track) const;
 
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -178,6 +195,13 @@ class MixerPanel : public View {
   void cableMove(int fromTrack, SkPoint win);
   void cableEnd(int fromTrack, SkPoint win, bool send);
   MixerStrip* stripAt(SkPoint win) const;
+  // an effect dragged by its row: a line shows where it lands; Alt or Shift = a copy
+  void fxDragMove(int fromTrack, int slot, SkPoint win, bool copy);
+  void fxDragEnd(int fromTrack, int slot, SkPoint win, bool copy);
+  bool fxDragging() const { return fDropOn; }
+  void foldLater(int track);
+  void wake(double now) override;
+  void scrollStrips(float dx);  // the row of strips follows a drag on empty space
   View* openVca();
   View* openSnapshots();
   View* openRouting();
@@ -194,6 +218,8 @@ class MixerPanel : public View {
   View* lastLayer = nullptr;
 
  private:
+  int fMixCur = 0;
+  fm::Value fMix[2];
   void rebuild();
   void placeAll();
   ArrangeScreen* fS;
@@ -206,6 +232,12 @@ class MixerPanel : public View {
   int fWellRows = 3;
   std::vector<float> fFall;  // per strip (and master last) shown level while falling after a stop
   Button *fGuardBtn = nullptr;
+  bool dropAt(SkPoint win, int fromTrack, int slot, bool copy, int& track, int& at, SkRect& line) const;
+  void fxDropDirty();
+  int fFoldTrack = -1;
+  bool fDropOn = false, fDropOk = false;
+  SkRect fDropLine = SkRect::MakeEmpty();
+  std::string fDropText;
   bool fCableOn = false;
   SkPoint fCableA{0, 0}, fCableB{0, 0};
   float fGuardG = 0, fGuardSaved = 0;

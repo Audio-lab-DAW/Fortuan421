@@ -107,8 +107,21 @@ class AppCore {
   double fFrameLimit = 0, fDrawnAt = -1;
   bool fInBack = false, fQuitOk = false;
   double fAutosaveT = -1, fSnapT = -1;
-  uint64_t fAutosaveSeq = 0, fSnapSeq = 0;
+  uint64_t fAutosaveSeq = 0, fSnapSeq = ~0ull;
+  // the Time Machine (core/app_settings.cpp): fSnapT = when the changes since the last version began, fSeenT = the last one
+  bool keepVersion(const std::string& kind, const std::string& label);
+  void versionTick();
+  void songOpened();
+  std::string versionsKey() const;
+  void goBack(const frame::Snapshot& v, const std::string& data);
+  void openVersion(const frame::Snapshot& v, const std::string& data);
+  double fVersionDue = -1;  // when versionTick wants to look again: at a frame or a mouse move after that, no timer (an idle app draws nothing)
+  double fSeenT = 0;
+  uint64_t fSeenSeq = ~0ull;
+  std::string fVersionsOf;  // the key the open song's last version was kept under
+  bool fHadFile = false;    // the song had a file then
   std::string fListenMode = "stereo";
+  bool fDim = false;  // the Mixer's Dim: speakers 15 dB down, until the app closes
   ui::View* fQuitAsk = nullptr;
   Host& fHost;
   TextKit fText;

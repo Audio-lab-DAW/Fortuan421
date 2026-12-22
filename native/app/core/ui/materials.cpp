@@ -589,14 +589,15 @@ void drawWell(SkCanvas* c, const Theme& th, const SkRRect& rr, SkColor fillC) {
   c->clipRRect(rr, true);
   // crisp dark top wall + short soft cast shadow
   SkPoint pts[2] = {{0, r.top()}, {0, r.top() + 7}};
-  SkColor cs[3] = {SkColorSetARGB(150, 0, 0, 0), SkColorSetARGB(40, 0, 0, 0), SK_ColorTRANSPARENT};
+  const bool paper = th.light && SkColorGetG(fillC) > 128;  // a light well: softer walls
+  SkColor cs[3] = {SkColorSetARGB(paper ? 45 : 150, 0, 0, 0), SkColorSetARGB(paper ? 14 : 40, 0, 0, 0), SK_ColorTRANSPARENT};
   float pos[3] = {0, 0.25f, 1};
   SkPaint sh;
   sh.setShader(SkGradientShader::MakeLinear(pts, cs, pos, 3, SkTileMode::kClamp));
   c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + 7), sh);
   // side walls, faint
   SkPoint ps[2] = {{r.left(), 0}, {r.left() + 4, 0}};
-  SkColor ss[2] = {SkColorSetARGB(60, 0, 0, 0), SK_ColorTRANSPARENT};
+  SkColor ss[2] = {SkColorSetARGB(paper ? 18 : 60, 0, 0, 0), SK_ColorTRANSPARENT};
   sh.setShader(SkGradientShader::MakeLinear(ps, ss, nullptr, 2, SkTileMode::kClamp));
   c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.left() + 4, r.bottom()), sh);
   SkPoint pr[2] = {{r.right(), 0}, {r.right() - 4, 0}};
@@ -679,10 +680,19 @@ void MeterView::paint(SkCanvas* c, const Ctx& x) {
     ax.setStrokeWidth(1);
     c->drawLine(b.centerX(), b.top() + 3, b.centerX(), b.bottom() - 3, ax);
     c->drawLine(b.left() + 3, b.centerY(), b.right() - 3, b.centerY(), ax);
-  } else {
+  } else if (fBar <= 0) {  // a fader design draws its own wells around its groove
     c->drawRect(b, solid(mix(x.th.display, SK_ColorBLACK, 0.55f)));
   }
   if (Window* w = window()) w->materials().meters.submit(this, c);
+}
+
+void MeterView::setLook(float bar, float segOn, float segGap, int tint) {
+  if (bar == fBar && segOn == fSegOn && segGap == fSegGap && tint == fTint) return;
+  fBar = bar;
+  fSegOn = segOn;
+  fSegGap = segGap;
+  fTint = tint;
+  invalidate();
 }
 
 void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkColor>& top,
@@ -699,15 +709,38 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
     }
     return;
   }
-  const SkColor g0 = 0xff1d7a45, g1 = 0xff2fd06a, y1 = 0xfff2c94c, r1 = 0xffef4b4b;
+  const SkColor g0 = th.meter[0], g1 = th.meter[1], y1 = th.meter[2], r1 = th.meter[3];
   const int chs = fKind == StereoBar ? 2 : 1;
-  const float gap = chs == 2 ? 1 : 0, bw = (b.width() - gap) / chs;
+  const float bw = fBar > 0 && chs == 2 ? std::min(fBar, b.width() / 2) : (b.width() - (chs == 2 ? 1 : 0)) / chs;
+  const float gap = chs == 2 ? b.width() - 2 * bw : 0;
   for (int ch = 0; ch < chs; ++ch) {
     float x0 = b.left() + ch * (bw + gap), x1 = x0 + bw;
     float lv = fShown[ch], H = b.height();
     auto yAt = [&](float v) { return b.bottom() - v * H; };
     struct Seg { float a, z; SkColor ca, cz; } segs[3] = {{0, .7f, g0, g1}, {.7f, .9f, g1, y1}, {.9f, 1, y1, r1}};
-    for (auto& s : segs) {
+    if (fSegOn > 0 || fTint != Gradient) {  // a fader design of its own: segments or stepped / whole-bar colours
+      auto colAt = [&](float v) {
+        if (fTint == Steps) return v > .9f ? r1 : v > .7f ? y1 : g1;
+        for (auto& s : segs) if (v <= s.z) return mix(s.cz, s.ca, (v - s.a) / (s.z - s.a));
+        return r1;
+      };
+      auto put = [&](float a, float z, SkColor k) {
+        rs.push_back(SkRect::MakeLTRB(x0, yAt(z), x1, yAt(a)));
+        top.push_back(k);
+        bot.push_back(k);
+      };
+      if (fSegOn > 0) {
+        const float step = fSegOn + fSegGap;
+        for (float y = 0; y < lv * H; y += step) {
+          const float a = y / H, z = std::min((y + fSegOn) / H, lv);
+          put(a, z, colAt(fTint == Whole ? lv : (a + z) / 2));
+        }
+      } else if (fTint == Whole) {
+        if (lv > 0) put(0, lv, colAt(lv));
+      } else {
+        for (auto& s : segs) if (lv > s.a) put(s.a, std::min(lv, s.z), colAt((s.a + s.z) / 2));
+      }
+    } else for (auto& s : segs) {
       if (lv <= s.a) break;
       float z = std::min(lv, s.z);
       SkColor cz = mix(s.cz, s.ca, (z - s.a) / (s.z - s.a));
@@ -1188,7 +1221,7 @@ SkColor DialRow::colorOf(const Dial* d) const {
 void DialRow::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const SkRRect rr = SkRRect::MakeRectXY(b, 6, 6);
-  drawWell(c, x.th, rr, x.th.light ? mix(x.th.display, SK_ColorWHITE, 0.6f) : mix(x.th.display, SK_ColorBLACK, 0.35f));
+  drawWell(c, x.th, rr, x.th.light ? pageC(0xff0b0c10) : mix(x.th.display, SK_ColorBLACK, 0.35f));
   c->save();
   c->clipRRect(rr, true);
   drawTexture(c, rr, Texture::Grain, 0.3f);  // the picture under the glass

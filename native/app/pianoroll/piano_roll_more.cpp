@@ -283,8 +283,8 @@ void StepGrid::paint(SkCanvas* c, const Ctx& x) {
         SkRect lv = cr;
         lv.fTop = cr.bottom() - cr.height() * float(std::clamp(q->lv, 0.1, 1.0));
         c->drawRoundRect(lv, 2, 2, fillP(withAlpha(fR->color, q->ch < 1 ? 0.55f : 1.f)));
-        if (q->ac) c->drawRect(SkRect::MakeXYWH(cr.left(), cr.top(), cr.width(), 2), fillP(0xffffffff));
-        if (q->sl) c->drawRect(SkRect::MakeXYWH(cr.right() - 3, cr.centerY() - 1, 5, 2), fillP(0xffffffff));
+        if (q->ac) c->drawRect(SkRect::MakeXYWH(cr.left(), cr.top(), cr.width(), 2), fillP(pageC(0xffffffff)));
+        if (q->sl) c->drawRect(SkRect::MakeXYWH(cr.right() - 3, cr.centerY() - 1, 5, 2), fillP(pageC(0xffffffff)));
         for (int k = 1; k < q->rt; ++k) c->drawRect(SkRect::MakeXYWH(cr.left() + cr.width() * k / q->rt, cr.top() + 3, 1, cr.height() - 6), fillP(withAlpha(0xff000000, 0.6f)));
       }
       if (i == playStep) c->drawRoundRect(cr.makeOutset(0.5f, 0.5f), 2, 2, lineP(th.ink));
@@ -421,7 +421,7 @@ void PianoRoll::chordLaneChanged() {
 void ArrChordRow::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const float W = bounds().width(), H = bounds().height();
-  c->drawRect(bounds(), fillP(mix(th.panel, 0xff000000, 0.25f)));
+  c->drawRect(bounds(), fillP(mix(th.panel, deep(th), 0.25f)));
   c->drawLine(0, H - 0.5f, W, H - 0.5f, lineP(withAlpha(th.line, 0.6f)));
   chordsDrawn = 0;
   song::Song* S = fS->song();

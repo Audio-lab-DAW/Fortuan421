@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "frame/settings.h"
+#include "mixer/fader_looks.h"
 
 namespace fn::frame {
 namespace {
@@ -35,6 +36,11 @@ R N(std::string id, std::string label, double def, double lo, double hi, double 
 R X(std::string id, std::string label, std::string def, std::string hint = "") {
   R r; r.kind = R::Text; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def;
   return r;
+}
+std::vector<std::string> faderDesigns() {
+  std::vector<std::string> o;
+  for (int n = 1; n <= ui::kFaderLooks; ++n) o.push_back(std::to_string(n) + "|" + ui::faderLook(n).name);
+  return o;
 }
 R H(std::string label) { R r; r.kind = R::Header; r.label = std::move(label); return r; }
 
@@ -86,6 +92,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     T("mixer.showSends", "Sends", false, "The send amounts to return channels"),
     T("mixer.showOut", "Output", true, "Where the channel goes: Master or a group"),
     C("mixer.picture", "Picture", "2", {"0|None", "1|Stereo dots", "2|Wave", "3|Stereo field", "4|Spectrogram"}, "Above the fader", "stereoscope spectrum waveform"),
+    C("mixer.fader", "Fader and meter design", "7", faderDesigns(), "Also: right-click a fader in the Mixer", "look cap groove led zones vintage neon"),
     T("mixer.showPan", "Pan", true, "The pan control under the fader"),
     T("mixer.showButtons", "Mute and solo", true, "The buttons at the bottom of each channel"),
     T("mixer.showScale", "dB scale", true, "The numbers beside the fader"),

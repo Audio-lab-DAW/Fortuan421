@@ -783,7 +783,7 @@ void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
   SkRRect rr = SkRRect::MakeRectXY(r, 6, 6);
   c->save();
   c->clipRRect(rr, true);
-  SkColor base = a.th.light ? mix(a.th.display, SK_ColorWHITE, 0.55f) : mix(a.th.display, SK_ColorBLACK, 0.45f);
+  SkColor base = a.th.light ? ui::pageC(0xff0b0c10) : mix(a.th.display, SK_ColorBLACK, 0.45f);
   c->drawColor(base);
   {
     SkColor cs[2] = {withAlpha(a.col, 0.14f), withAlpha(a.col, 0)};

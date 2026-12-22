@@ -34,6 +34,12 @@ uint32_t modsOf(const std::string& s) {
 fs::path u8(const std::string& s) { return fs::u8path(s); }
 std::string str(const fs::path& p) { auto s = p.u8string(); return std::string(s.begin(), s.end()); }
 
+std::string clockNow() {
+  const std::time_t t = std::time(nullptr);
+  char b[16];
+  std::strftime(b, sizeof b, "%H:%M", std::localtime(&t));
+  return b;
+}
 std::string safeName(std::string s) {
   for (char& c : s) if (std::string("/\\:*?\"<>|").find(c) != std::string::npos || (unsigned char)c < 32) c = '-';
   return s.empty() ? "Song" : s;
@@ -69,7 +75,7 @@ void backup(const std::string& path, int keep) {
 void AppCore::sendListen() {
   auto& p = fFrame->prefs;
   auto b = [](bool v) { return v ? "true" : "false"; };
-  std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(p.flag("audio.monoCheck")) + ",\"swap\":" + b(p.flag("audio.swapLR"));
+  std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(p.flag("audio.monoCheck")) + ",\"swap\":" + b(p.flag("audio.swapLR")) + ",\"dim\":" + b(fDim);
   if (p.flag("audio.limiter")) l += ",\"ceil\":-0.3";
   fArr->engine().send(l + "}", nullptr);
 }
@@ -121,6 +127,7 @@ void AppCore::wireSettings() {
     o.compact = p.flag("mixer.compact");
     o.stripW = (float)p.number("mixer.stripPx");
     o.masterW = (float)p.number("mixer.masterPx");
+    o.fader = std::atoi(p.text("mixer.fader").c_str());
     o.sendPre = p.text("mixer.sendMode") == "pre";
     const std::string f = p.text("mixer.meterBallistics");
     ui::MeterView::fall = f == "slow" ? 0.7f : f == "normal" ? 2.f : 0.f;
@@ -136,6 +143,7 @@ void AppCore::wireSettings() {
     p.set("mixer.showSends", frame::Json(o.sends));
     p.set("mixer.showOut", frame::Json(o.out));
     p.set("mixer.picture", frame::Json(std::to_string(o.picture ? o.pic + 1 : 0)));
+    p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
     p.set("mixer.levelWells", frame::Json(o.meters));
     p.set("mixer.compact", frame::Json(o.compact));
     p.set("mixer.stripPx", frame::Json((double)o.stripW));
@@ -242,9 +250,8 @@ void AppCore::wireSettings() {
     std::error_code ec;
     fs::remove(u8(fHost.settingsDir()) / "autosave" / u8(safeName(s.name) + ".421"), ec);  // the song's own file is newer now
     if (!fArr->song() || &s != fArr->song() || !fFrame->prefs.flag("project.timeMachine")) return;
-    fFrame->timeMachine.add(s.name + ": saved", fFrame->snapshotProject(), wall());
-    fSnapT = wall();
-    fSnapSeq = fArr->song()->store().seq();
+    if (!fVersionsOf.empty() && fVersionsOf != s.path && !fHadFile) fFrame->timeMachine.moveSong(fVersionsOf, s.path);  // its first file
+    keepVersion("save", "");
   };
   // a kept version = the song's file on the first line, then the song as text (its recordings stay in the file)
   fFrame->snapshotProject = [this]() -> std::string {
@@ -269,6 +276,21 @@ void AppCore::wireSettings() {
     fArr->edited(true);
     fUi.notify("Back to “" + label + "” (Undo returns)", 1);
   };
+  fFrame->keepVersion = [this] {
+    return keepVersion("manual", "Snapshot " + clockNow());
+  };
+  fFrame->timeMachineFor = [this] {
+    frame::TimeMachineHooks h;
+    song::Song* s = fArr->song();
+    if (!s) return h;
+    h.song = versionsKey();
+    h.name = s->name;
+    h.pending = [this] { song::Song* s = fArr->song(); return s && s->dirty() && fSnapSeq != s->store().seq(); };
+    h.snapNow = [this] { if (fFrame->keepVersion()) fUi.notify("Snapshot saved", 1); };
+    h.restore = [this](const frame::Snapshot& v, const std::string& d) { goBack(v, d); };
+    h.copy = [this](const frame::Snapshot& v, const std::string& d) { openVersion(v, d); };
+    return h;
+  };
   auto before = fArr->onSongChanged;
   fArr->onSongChanged = [this, before] { if (before) before(); songTick(false); };
   fFrame->mayQuit = [this] { return mayQuit(); };
@@ -289,14 +311,106 @@ void AppCore::wireSettings() {
   fFrame->cmds.add(std::move(d));
 }
 
+void AppCore::songOpened() {
+  fVersionsOf.clear();
+  fSnapT = -1;
+  fSnapSeq = fSeenSeq = ~0ull;
+  if (fFrame->prefs.flag("project.timeMachine")) keepVersion("open", "");
+}
+
+std::string AppCore::versionsKey() const {
+  const song::Song* s = fArr->song();
+  return !s ? "" : s->path.empty() ? "unsaved: " + s->name : s->path;
+}
+
+// one more version of the open song (nothing new when it did not change since the last one)
+bool AppCore::keepVersion(const std::string& kind, const std::string& label) {
+  song::Song* s = fArr->song();
+  if (!s || s->empty()) return false;
+  frame::Snapshot v;
+  v.kind = kind;
+  v.label = label;
+  v.song = fVersionsOf = versionsKey();
+  fHadFile = !s->path.empty();
+  v.name = s->name;
+  v.tracks = (int)s->tracks.size();
+  v.bpm = s->bpm;
+  for (auto& t : s->tracks)
+    for (auto& c : t.clips) { ++v.clips; v.notes += (int)c.notes.size(); }
+  fFrame->timeMachine.add(v, fFrame->snapshotProject(), wall());
+  fSnapT = -1;
+  fSnapSeq = s->store().seq();
+  return true;
+}
+
+// a version some seconds after the last change, or 45 s into a long run of changes (the web app's rule); never while it
+// plays or records: writing a big song takes a moment
+void AppCore::versionTick() {
+  fVersionDue = -1;
+  song::Song* s = fArr->song();
+  if (!s || s->empty() || !s->dirty() || !fFrame->prefs.flag("project.timeMachine")) return;
+  const double t = fUi.now();
+  const uint64_t seq = s->store().seq();
+  if (seq == fSnapSeq) { fSnapT = -1; return; }
+  if (seq != fSeenSeq) {
+    fSeenSeq = seq;
+    fSeenT = t;
+    if (fSnapT < 0) fSnapT = t;
+  }
+  if (!fArr->playing() && !fFiles2->recording() && (t - fSeenT >= 5 || t - fSnapT >= 45)) keepVersion("auto", "");
+  else fVersionDue = t + 5;
+}
+
+// back to a version: the present is kept first, the version becomes the one the song is at, and the next change forks
+void AppCore::goBack(const frame::Snapshot& v, const std::string& data) {
+  song::Song* s = fArr->song();
+  const size_t nl = data.find('\n');
+  fm::Value w;
+  std::string err;
+  if (!s || nl == std::string::npos || !fm::json::read(std::string_view(data).substr(nl + 1), w, err)) { fUi.notify("This version could not be read", 3); return; }
+  keepVersion("before", "Before going back");
+  s->restore(w, "Back to: " + (v.label.empty() ? std::string("an earlier version") : v.label));
+  fArr->edited(true);
+  fFrame->timeMachine.setHead(v.id);
+  fSnapSeq = fSeenSeq = s->store().seq();
+  const std::time_t t = (std::time_t)v.time;
+  char b[32];
+  std::strftime(b, sizeof b, "%a %H:%M", std::localtime(&t));
+  fUi.notify("Went back to " + std::string(b) + ". Your newer work is still in the Time Machine", 1);
+}
+
+// a version as a song file of its own, beside the song (in the settings folder while the song has no file), then opened
+void AppCore::openVersion(const frame::Snapshot& v, const std::string& data) {
+  song::Song* s = fArr->song();
+  const size_t nl = data.find('\n');
+  fm::Value w;
+  std::string err;
+  if (!s || nl == std::string::npos || !fm::json::read(std::string_view(data).substr(nl + 1), w, err)) { fUi.notify("This version could not be read", 3); return; }
+  const std::time_t t = (std::time_t)v.time;
+  char b[32];
+  std::strftime(b, sizeof b, " %d %b %H.%M", std::localtime(&t));
+  std::error_code ec;
+  fs::path dir = s->path.empty() ? u8(fHost.settingsDir()) / "versions" : u8(s->path).parent_path();
+  fs::create_directories(dir, ec);
+  const std::string stem = safeName(v.name.empty() ? s->name : v.name) + b;
+  fs::path to = dir / u8(stem + ".421");
+  for (int n = 2; fs::exists(to, ec); ++n) to = dir / u8(stem + " " + std::to_string(n) + ".421");
+  if (!s->saveCopyOf(w, str(to), err)) { fUi.notify("The version could not be written: " + err, 3); return; }
+  if (openSong(str(to))) {
+    fFrame->session.project = str(to);
+    fUi.notify("Opened that version as a song of its own: " + str(to.filename()), 1);
+  }
+}
+
 void AppCore::songTick(bool leaving) {
   song::Song* s = fArr->song();
   if (!s || s->empty()) return;
+  if (leaving && !fArr->playing() && !fFiles2->recording() && s->dirty() && fFrame->prefs.flag("project.timeMachine")) keepVersion("auto", "");
+  else versionTick();
   auto& p = fFrame->prefs;
   const double t = wall();
   const uint64_t seq = s->store().seq();
   if (fAutosaveT < 0) fAutosaveT = t;
-  if (fSnapT < 0) fSnapT = t;
   if (!s->dirty() || fArr->playing() || fFiles2->recording()) return;  // never while it plays: writing a big song takes a moment
   if (p.flag("project.autosave") && seq != fAutosaveSeq && (leaving || t - fAutosaveT >= 60 * p.number("project.autosaveMin"))) {
     std::error_code ec;
@@ -306,11 +420,6 @@ void AppCore::songTick(bool leaving) {
     if (!s->saveCopy(str(dir / u8(safeName(s->name) + ".421")), err)) fUi.notify("Autosave did not work: " + err, 2);
     fAutosaveT = t;
     fAutosaveSeq = seq;
-  }
-  if (p.flag("project.timeMachine") && seq != fSnapSeq && t - fSnapT >= 600) {
-    fFrame->timeMachine.add(s->name + ": while working", fFrame->snapshotProject(), t);
-    fSnapT = t;
-    fSnapSeq = seq;
   }
 }
 

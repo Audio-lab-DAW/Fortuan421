@@ -233,6 +233,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float timelineWidth() const;
   bool follow = true;          // the view follows the playhead (page by page)
   std::string snap = "1/16";
+  std::function<void(SkPoint at, int dir)> onHistory;  // right-click Undo (-1) or Redo (1): the list of steps
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
@@ -247,6 +248,7 @@ class ArrangeScreen : public View, public ClipsHost {
   enum Hdr { HdrPicture, HdrVolume, HdrPan, HdrButtons, HdrCount };
   bool hdrShow[HdrCount] = {true, true, true, true};
   void setHdr(int part, bool on);
+  void toggleArm(int t);                           // record arm of a track on or off (one track at a time); selects it
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
   // task SPB: tells the engine which tracks must answer at once: the selected one, the armed one, the open piano roll's
   // and the controllers' (moreLive adds those). Runs with the meters and when playback starts.
@@ -433,6 +435,7 @@ class ArrTimeline : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void dropPictures() { fPics.clear(); }
+  void themeChanged() override { dropPictures(); }
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
@@ -547,6 +550,7 @@ class ArrOverview : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void drop() { fPic.reset(); }
+  void themeChanged() override { drop(); }
   void playheadTo(double beat);
 
  private:

@@ -44,6 +44,7 @@ class DevicesDock : public ui::View {
   // analysis devices draw them
   void setLive(float l, float r, float corr, const std::vector<int8_t>* scope = nullptr);
   bool wantsLive() const;
+  void showDevice(const std::string& id);  // scrolls the chain until this device is in the middle ("" = its start)
   uint64_t liveSets = 0;
   DeviceChain* chain() const { return fChain; }
   BrowserDrawer* browser() const { return fBrowser; }

@@ -917,7 +917,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const float gb = gridBottom(), W = b.width();
   const bool pic = fR->inClip;  // in clip: the web app's PIC look (in_clip.cpp)
-  c->drawRect(b, fillP(pic ? 0xff12141a : mix(th.bg, 0xff000000, 0.85f)));
+  c->drawRect(b, fillP(pic ? pageC(0xff12141a) : mix(th.bg, deep(th), 0.85f)));
   const unsigned mask = fR->scale > 0 ? pr::scales()[fR->scale].mask : 0xFFF;
   // rows
   c->save();
@@ -926,8 +926,8 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   for (int p = pBot; p <= pTop; ++p) {
     float y = yOf(p);
     if (y + rowH < RUL || y > gb) continue;
-    SkColor rc = pic ? (isBlack(p) ? 0xff13151c : 0xff181b23) : isBlack(p) ? mix(th.bg, 0xff000000, 0.6f) : th.bg;
-    if (mask != 0xFFF && !pr::inScale(p, fR->root, mask)) rc = mix(rc, 0xff000000, 0.55f);
+    SkColor rc = pic ? (isBlack(p) ? pageC(0xff13151c) : pageC(0xff181b23)) : isBlack(p) ? mix(th.bg, deep(th), 0.6f) : th.bg;
+    if (mask != 0xFFF && !pr::inScale(p, fR->root, mask)) rc = mix(rc, deep(th), 0.55f);
     c->drawRect(SkRect::MakeLTRB(KEYW, y, W, y + rowH), fillP(rc));
     if (p % 12 == 0) c->drawLine(KEYW, y + rowH - 0.5f, W, y + rowH - 0.5f, lineP(withAlpha(th.line, 0.9f)));
   }
@@ -941,7 +941,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   while (minor * ppb < 6) minor *= 2;
   const double songOff = fR->clipStart - fR->clipOff;  // song beat = clip beat + songOff
   SkPaint pm = lineP(withAlpha(th.line, 0.35f)), pb = lineP(withAlpha(th.line, 0.8f)), pB = lineP(mix(th.line, th.ink, 0.75f));
-  if (pic) { pm = lineP(0x0dffffff); pb = lineP(0x17ffffff); pB = lineP(0x33ffffff); }
+  if (pic) { pm = lineP(pageC(0x0dffffff)); pb = lineP(pageC(0x17ffffff)); pB = lineP(pageC(0x33ffffff)); }
   for (double g = std::floor(b0 / minor) * minor; g <= b1; g += minor) {
     float gx = std::floor(xOf(g)) + 0.5f;
     double sb = g + songOff;
@@ -978,21 +978,21 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     if (r.right() < KEYW || r.left() > W || r.bottom() < RUL || r.top() > gb) continue;
     ++notesDrawn;
     const bool s = i < fR->sel.size() && fR->sel[i];
-    SkColor base = n.m ? 0xff6b6e78 : fR->color;
-    SkColor fill = mix(base, 0xff101014, float(0.45 + 0.55 * n.v));
-    if (s) fill = mix(fill, 0xffffffff, 0.72f);
+    SkColor base = n.m ? pageC(0xff6b6e78) : fR->color;
+    SkColor fill = mix(base, pageC(0xff101014), float(0.45 + 0.55 * n.v));
+    if (s) fill = mix(fill, pageC(0xffffffff), 0.72f);
     if (pic) {  // the page's notes in the clip: bright, slightly rounded, no velocity bar
       // mix(a, b, t): t = share of a
-      SkColor pf = n.m ? withAlpha(mix(base, 0xff101014, 0.5f), 0.4f) : s ? mix(0xffffffff, base, 0.6f) : mix(base, 0xff101014, float(0.7 + 0.3 * n.v));
+      SkColor pf = n.m ? withAlpha(mix(base, pageC(0xff101014), 0.5f), 0.4f) : s ? mix(pageC(0xffffffff), base, 0.6f) : mix(base, pageC(0xff101014), float(0.7 + 0.3 * n.v));
       c->drawRoundRect(r, 1.5f, 1.5f, fillP(pf));
-      if (s) c->drawRoundRect(r.makeInset(0.5f, 0.5f), 1.5f, 1.5f, [] { SkPaint q = lineP(0xffffffff, 1.2f); q.setAntiAlias(true); return q; }());
+      if (s) c->drawRoundRect(r.makeInset(0.5f, 0.5f), 1.5f, 1.5f, [] { SkPaint q = lineP(pageC(0xffffffff), 1.2f); q.setAntiAlias(true); return q; }());
       if (mask != 0xFFF && !pr::inScale(n.p, fR->root, mask)) c->drawCircle(r.left() + 3.5f, r.centerY(), 2.2f, fillP(th.rec));
       continue;
     }
     c->drawRect(r, fillP(n.m ? withAlpha(fill, 0.35f) : fill));
     // velocity as a bar along the top
-    c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width() * float(n.v), 1.5f), fillP(withAlpha(0xffffffff, 0.55f)));
-    if (s) c->drawRect(r.makeInset(0.5f, 0.5f), lineP(0xffffffff, 1.2f));  // the selection light
+    c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width() * float(n.v), 1.5f), fillP(withAlpha(pageC(0xffffffff), 0.55f)));
+    if (s) c->drawRect(r.makeInset(0.5f, 0.5f), lineP(pageC(0xffffffff), 1.2f));  // the selection light
     else c->drawRect(r.makeInset(0.5f, 0.5f), lineP(withAlpha(0xff000000, 0.5f)));
     if (n.raw.isObj() && n.raw.get("nex").isObj()) {  // slide (a line from the note's middle) and pressure (bars at the bottom)
       fm::Value nx = n.raw.get("nex");
@@ -1013,7 +1013,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
           float px = r.left() + float(t) * r.width(), py = r.centerY() - float(at(ps, t, 0)) * rowH;
           k ? path.lineTo(px, py) : path.moveTo(px, py);
         }
-        SkPaint sp = lineP(s ? 0xff101014 : 0xffffffff, 1.5f);
+        SkPaint sp = lineP(s ? pageC(0xff101014) : pageC(0xffffffff), 1.5f);
         sp.setAntiAlias(true);
         c->drawPath(path, sp);
       }
@@ -1029,7 +1029,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
       c->drawCircle(r.left() + 3.5f, r.centerY(), 2.2f, fillP(th.rec));
     if (r.width() > 30 && rowH >= 10)
       textAt(c, x, pr::noteName(n.p), r.left() + (mask != 0xFFF && !pr::inScale(n.p, fR->root, mask) ? 8 : 3), r.bottom() - 2, std::min(10.f, rowH - 2),
-             withAlpha(s ? 0xff101014 : 0xffffffff, 0.85f));
+             withAlpha(s ? pageC(0xff101014) : pageC(0xffffffff), 0.85f));
   }
   // the quantize preview: where each note lands (dashed; orange = moves earlier, blue = later)
   if (!fR->ghost.empty() && fR->ghost.size() == N.size()) {
@@ -1037,7 +1037,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     for (size_t i = 0; i < N.size(); ++i) {
       const pr::Note& g = fR->ghost[i];
       if (std::fabs(g.s - N[i].s) < 1e-6 && std::fabs(g.l - N[i].l) < 1e-6) continue;
-      SkPaint p = lineP(g.s < N[i].s ? 0xffff9f43 : 0xff4cc9f0, 1.2f);
+      SkPaint p = lineP(g.s < N[i].s ? pageC(0xffff9f43) : pageC(0xff4cc9f0), 1.2f);
       p.setPathEffect(SkDashPathEffect::Make(iv, 0));
       c->drawRect(noteRect(g).makeInset(0.5f, 0.5f), p);
     }
@@ -1093,7 +1093,7 @@ void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
 void PrCanvas::drawChords(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const float W = bounds().width();
-  c->drawRect(SkRect::MakeLTRB(KEYW, RUL0, W, RUL), fillP(mix(th.panel, 0xff000000, 0.25f)));
+  c->drawRect(SkRect::MakeLTRB(KEYW, RUL0, W, RUL), fillP(mix(th.panel, deep(th), 0.25f)));
   c->drawLine(KEYW, RUL0 + 0.5f, W, RUL0 + 0.5f, lineP(withAlpha(th.line, 0.6f)));
   const double off = fR->songOff();
   chordsDrawn = 0;
@@ -1128,7 +1128,7 @@ void PrCanvas::drawVel(SkCanvas* c, const Ctx& x) {
     if (nx < KEYW - 4 || nx > W) continue;
     bool s = i < fR->sel.size() && fR->sel[i];
     float vy = top + 5 + h * float(1 - N[i].v);
-    SkColor col = s ? 0xffffffff : N[i].m ? 0xff6b6e78 : fR->color;
+    SkColor col = s ? pageC(0xffffffff) : N[i].m ? pageC(0xff6b6e78) : fR->color;
     c->drawLine(nx + 0.5f, top + velH - 4, nx + 0.5f, vy, lineP(col, 1.5f));
     c->drawCircle(nx + 0.5f, vy, 2.8f, fillP(col));
   }

@@ -1,10 +1,12 @@
 // Fortuan Native (task NUI stage 8): the Mixer (see mixer.h).
 #include "mixer/mixer.h"
 #include "devices/catalog.h"
+#include "mixer/fader_looks.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 #include "arrange/arrange.h"
 #include "core/ui/materials.h"
@@ -70,14 +72,15 @@ class StripsArea : public View {
   bool hitSelf(SkPoint) const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint) override {
     float d = std::fabs(e.dx) > std::fabs(e.dy) ? e.dx : e.dy;
-    float content = children().empty() ? 0 : children().back()->frame().right() + 8;
+    float content = 8;
+    for (auto& k : children()) if (!k->hidden()) content = std::max(content, k->frame().right() + 8);
     float minX = std::min(0.f, frame().width() - content);
     float nx = std::clamp(scrollOff.x() + d, minX, 0.f);
     if (nx != scrollOff.x()) { scrollOff.fX = nx; invalidate(); }
     return true;
   }
   void paint(SkCanvas* c, const Ctx& x) override {
-    c->drawRect(bounds(), fillP(mix(x.th.panel, SK_ColorBLACK, 0.85f)));
+    c->drawRect(bounds(), fillP(mix(x.th.panel, deep(x.th), 0.85f)));
     song::Song* S = fP->song();
     const auto& st = fP->strips();
     if (!S || st.empty()) return;
@@ -90,8 +93,9 @@ class StripsArea : public View {
       const song::Track& g = S->tracks[ti];
       if (g.kind != "group" || g.depth != 0) continue;
       size_t j = i;
-      while (j + 1 < st.size() && st[j + 1]->track() < (int)S->tracks.size() && S->tracks[st[j + 1]->track()].depth > 0) ++j;
-      SkRect r = SkRect::MakeLTRB(st[i]->frame().left() - 4, st[i]->frame().top() - 17, st[j]->frame().right() + 4, st[j]->frame().bottom() + 4);
+      size_t v = i;  // the last member that shows (a folded group's are hidden)
+      while (j + 1 < st.size() && st[j + 1]->track() < (int)S->tracks.size() && S->tracks[st[j + 1]->track()].depth > 0) { ++j; if (!st[j]->hidden()) v = j; }
+      SkRect r = SkRect::MakeLTRB(st[i]->frame().left() - 4, st[i]->frame().top() - 17, st[v]->frame().right() + 4, st[v]->frame().bottom() + 4);
       if (!SkRect::Intersects(r, vis)) { i = j; continue; }
       SkRRect rr = SkRRect::MakeRectXY(r, 8, 8);
       c->drawRRect(rr, fillP(withAlpha(g.color, 0.07f)));
@@ -196,8 +200,8 @@ void MixerStrip::place(float h) {
   fName = SkRect::MakeLTRB(pad, 5, W - pad, 21);
   float y = 25;
   fFxRows = fSendRows = fInstRow = 0;
-  fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fLoud = fPic = fValue = SkRect::MakeEmpty();
-  fGuardR = fGuardRst = fFitR = fVcaR = fSnapR = fRouteR = SkRect::MakeEmpty();
+  fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fArm = fLoud = fPic = fValue = SkRect::MakeEmpty();
+  fGuardR = fGuardRst = fFitR = fVcaR = fSnapR = fRouteR = fMonoR = fDimR = fSwapR = fAR = fBR = fCopyR = fLossR = SkRect::MakeEmpty();
   fShortMaster = master() && !o.meters && h < 200;
   // the bottom: M / S (tracks); the Master's tool buttons when it is tall enough (they are in Settings too)
   float bottom = h - 4;
@@ -205,6 +209,8 @@ void MixerStrip::place(float h) {
     const float bw = std::min(20.f, (W - 2 * pad - 4) / 2);
     fMute = SkRect::MakeLTRB(W / 2 - 2 - bw, h - 21, W / 2 - 2, h - 5);
     fSolo = SkRect::MakeLTRB(W / 2 + 2, h - 21, W / 2 + 2 + bw, h - 5);
+    if (t && t->kind != "group" && t->kind != "return" && W - pad - fSolo.right() >= 14)  // record arm, right of S
+      fArm = SkRect::MakeLTRB(fSolo.right() + 2, h - 20, std::min(W - pad + 1, fSolo.right() + 2 + bw), h - 6);
     bottom = fMute.top() - 4;
   } else if (master() && !fShortMaster && !o.meters && h >= 330 && W >= 96) {
     const float rh = 17, g = 3;
@@ -219,6 +225,21 @@ void MixerStrip::place(float h) {
     yy += rh + g;
     fRouteR = SkRect::MakeLTRB(pad, yy, W - pad, yy + rh);
     bottom = fGuardR.top() - 6;
+    if (fP->toggleCheck) {  // Mono, Dim and L/R over the Guard
+      const float w3 = (W - 2 * pad - 6) / 3, y3 = fGuardR.top() - rh - g;
+      fMonoR = SkRect::MakeXYWH(pad, y3, w3, rh);
+      fDimR = SkRect::MakeXYWH(pad + w3 + 3, y3, w3, rh);
+      fSwapR = SkRect::MakeXYWH(pad + 2 * (w3 + 3), y3, w3, rh);
+      bottom = y3 - 6;
+      if (h >= 336) {  // A, B, copy and the mono loss map over them (a shorter Mixer has them in its settings menu)
+        const float y4 = y3 - rh - g, ab = 18;
+        fAR = SkRect::MakeXYWH(pad, y4, ab, rh);
+        fBR = SkRect::MakeXYWH(pad + ab + 2, y4, ab, rh);
+        fCopyR = SkRect::MakeXYWH(fBR.right() + 3, y4, 28, rh);
+        fLossR = SkRect::MakeLTRB(fCopyR.right() + 3, y4, W - pad, y4 + rh);
+        bottom = y4 - 6;
+      }
+    }
   }
   if (o.meters) {  // Level meters view: the number under the meter
     fValue = SkRect::MakeLTRB(pad, bottom - 14, W - pad, bottom);
@@ -275,8 +296,19 @@ void MixerStrip::place(float h) {
     const float well = master() ? 20 : 14, scale = 20, gw = scale + 4 + well;
     const float x0 = std::max(pad, (W - gw) / 2 - 3);
     fFader = SkRect::MakeLTRB(x0 + scale + 4, y + 4, x0 + scale + 4 + well, faderBot);
-    placeAt(fMeter, fFader.makeInset(2, 2));
+    const FaderLook* l = look();
+    if (!l) placeAt(fMeter, fFader.makeInset(2, 2));
+    else {
+      const float lane = l->side ? l->capW : std::max(l->bars, l->capW), all = lane + (l->side ? 4 + l->bars : 0);
+      const float left = std::max(pad + std::min(scale + 4, std::max(6.f, W - 2 * pad - all)), (W - all - scale - 4) / 2 + scale + 1);
+      fFader = SkRect::MakeLTRB(left, y + 4, left + lane, faderBot);
+      const float mx = l->side ? fFader.right() + 4 : fFader.centerX() - l->bars / 2;
+      fLevels = SkRect::MakeLTRB(mx, fFader.top(), mx + l->bars, fFader.bottom());
+      placeAt(fMeter, fLevels);
+    }
   }
+  if (const FaderLook* l = look()) fMeter->setLook(l->bar, l->segOn, l->segGap, l->tint);
+  else fMeter->setLook(0, 0, 0, MeterView::Gradient);
   const int pic = fP->opts.pic;
   fScope->setHidden(!(showScope && pic == 0));
   fHist->setHidden(!showScope || pic == 0);
@@ -287,6 +319,12 @@ void MixerStrip::place(float h) {
   }
   relayout();
   invalidate();
+}
+
+const FaderLook* MixerStrip::look() const {
+  const int n = fP->opts.fader;
+  if (fP->opts.meters || fShortMaster || n == kFlatBars || n < 1 || n > kFaderLooks) return nullptr;
+  return &faderLook(n);
 }
 
 // row i of the inserts well (row 0 is the instrument chip when the track has one)
@@ -302,8 +340,20 @@ SkRect MixerStrip::toolRect(Part p) const {
     case Vca: return fVcaR;
     case Snaps: return fSnapR;
     case Routing: return fRouteR;
+    case Mono: return fMonoR;
+    case Dim: return fDimR;
+    case Swap: return fSwapR;
+    case MixA: return fAR;
+    case MixB: return fBR;
+    case MixCopy: return fCopyR;
+    case Loss: return fLossR;
     default: return SkRect::MakeEmpty();
   }
+}
+
+SkRect MixerStrip::foldRect() const {
+  const song::Track* t = trk();
+  return t && t->kind == "group" ? SkRect::MakeXYWH(fName.left() - 1, fName.top(), 16, 16) : SkRect::MakeEmpty();
 }
 
 MixerStrip::Hit MixerStrip::hit(SkPoint p) const {
@@ -311,7 +361,8 @@ MixerStrip::Hit MixerStrip::hit(SkPoint p) const {
   if (in(gripRect())) return {Grip, -1};
   if (in(fMute)) return {Mute, -1};
   if (in(fSolo)) return {Solo, -1};
-  for (Part q : {Guard, GuardReset, Fit, Vca, Snaps, Routing})
+  if (in(fArm)) return {Arm, -1};
+  for (Part q : {Guard, GuardReset, Fit, Vca, Snaps, Routing, Mono, Dim, Swap, MixA, MixB, MixCopy, Loss})
     if (in(toolRect(q))) return {q, -1};
   if (fFxRows && in(fFxArea)) {
     int row = int((p.y() - fFxArea.top() - 2) / 17);
@@ -331,7 +382,9 @@ MixerStrip::Hit MixerStrip::hit(SkPoint p) const {
   SkRect fz = fFader.makeOutset(14, 8);
   if (fP->opts.meters) fz = SkRect::MakeEmpty();
   if (in(fz)) return {Fader, -1};
+  if (in(foldRect())) return {Fold, -1};
   if (in(fName)) return {Name, -1};
+  if (in(fPic)) return {Pic, -1};
   return {None, -1};
 }
 
@@ -382,7 +435,7 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   // body: a dark rounded card with the page's paper grain, the track's colour as a line along its top (the web Mixer)
   const SkRRect card = SkRRect::MakeRectXY(b, 6, 6);
   SkColor col = t ? t->color : th.accent;
-  c->drawRRect(card, fillP(mix(master() ? mix(th.strip, th.panel2, 0.6f) : th.strip, SK_ColorBLACK, 0.55f)));
+  c->drawRRect(card, fillP(mix(master() ? mix(th.strip, th.panel2, 0.6f) : th.strip, deep(th), 0.55f)));
   drawTexture(c, card, Texture::Paper, 0.16f);
   Lit lit(this, c, x);
   if (t && !fMute.isEmpty()) {
@@ -391,10 +444,22 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   }
   const bool guard = !fGuardR.isEmpty() && fP->guardOn();
   if (guard) lit.lamp(fGuardR, th.onTop);
+  if (t && !fArm.isEmpty() && fP->screen()->armTrack == t->id) lit.lamp(fArm, 0xffef4b4b);
+  if (!fMonoR.isEmpty() && fP->checkOn) {
+    if (fP->checkOn(Mono)) lit.lamp(fMonoR, th.warn);
+    if (fP->checkOn(Dim)) lit.lamp(fDimR, th.warn);
+    if (fP->checkOn(Swap)) lit.lamp(fSwapR, th.warn);
+    if (!fAR.isEmpty()) {
+      const int ab = fP->mixAB();
+      if (ab == 0 || ab == 1) lit.lamp(ab ? fBR : fAR, th.onTop);
+    }
+  }
   lit.ready();
   lit.halo(b);
-  c->drawRRect(card, strokeP(0xff0c0d10));
+  c->drawRRect(card, strokeP(pageC(0xff0c0d10)));
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(3, 0, b.right() - 3, 2.2f), 1, 1), fillP(master() ? withAlpha(th.ink, 0.5f) : col));
+  if (t && fP->screen()->selTrack == fTrack)  // the selected track
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.75f, 0.75f), 5.5f, 5.5f), strokeP(withAlpha(col, 0.9f), 1.5f));
   // header: group fold chip, number in the track's colour, name
   float nx = fName.left();
   const float base = fName.top() + 11.5f;
@@ -420,8 +485,8 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   // inserts: a black well; the instrument as a chip in the track's colour, effects as small dark rows with a power dot,
   // "+ Add effect" in a dashed row
   if (!fFxArea.isEmpty()) {
-    c->drawRRect(SkRRect::MakeRectXY(fFxArea, 4, 4), fillP(kWellBlack));
-    c->drawRRect(SkRRect::MakeRectXY(fFxArea, 4, 4), strokeP(0xff1d1f25));
+    c->drawRRect(SkRRect::MakeRectXY(fFxArea, 4, 4), fillP(pageC(kWellBlack)));
+    c->drawRRect(SkRRect::MakeRectXY(fFxArea, 4, 4), strokeP(pageC(0xff1d1f25)));
     lit.screen(fFxArea, 4);
     if (fInstRow) {
       SkRect r = wellRow(fFxArea, 0);
@@ -435,7 +500,7 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
     for (int i = 0; i < shown; ++i) {
       SkRect r = fxRect(i);
       bool on = fx[i].on;
-      c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(0xff23252c));
+      c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(pageC(0xff23252c)));
       c->drawCircle(r.left() + 6, r.centerY(), 2.6f, fillP(on ? th.ok : th.dis));
       drawTxt(c, x, fxShortName(fx[i].type), r.left() + 12, r.centerY() + 3.6f, 10, on ? th.ink : th.mut, r.width() - 13);
     }
@@ -454,7 +519,7 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   }
   // sends: return name, level bar, pre/post switch
   if (fSendRows) {
-    c->drawRRect(SkRRect::MakeRectXY(fSendArea, 4, 4), fillP(kWellBlack));
+    c->drawRRect(SkRRect::MakeRectXY(fSendArea, 4, 4), fillP(pageC(kWellBlack)));
     std::vector<int> rets = returnsFor(S, fTrack);
     for (int i = 0; i < fSendRows && i < (int)rets.size(); ++i) {
       const song::Track& R = S->tracks[rets[i]];
@@ -464,22 +529,22 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
       float lw = std::min(26.f, r.width() * 0.32f);
       drawTxt(c, x, R.name, r.left() + 2, r.centerY() + 3.5f, 9, th.lab, lw);
       SkRect bar = SkRect::MakeLTRB(r.left() + lw + 4, r.centerY() - 2.5f, r.right() - 16, r.centerY() + 2.5f);
-      c->drawRRect(SkRRect::MakeRectXY(bar, 2, 2), fillP(mix(th.line, SK_ColorBLACK, 0.5f)));
+      c->drawRRect(SkRRect::MakeRectXY(bar, 2, 2), fillP(mix(th.line, deep(th), 0.5f)));
       SkRect fill = bar;
       fill.fRight = bar.left() + bar.width() * (float)std::clamp(lv, 0.0, 1.0);
       if (fill.width() > 0.5f) c->drawRRect(SkRRect::MakeRectXY(fill, 2, 2), fillP(R.color));
       SkRect pr = SkRect::MakeLTRB(r.right() - 13, r.top() + 2, r.right() - 1, r.bottom() - 2);
-      c->drawRRect(SkRRect::MakeRectXY(pr, 2, 2), fillP(pre ? th.onTop : mix(th.line, SK_ColorBLACK, 0.3f)));
+      c->drawRRect(SkRRect::MakeRectXY(pr, 2, 2), fillP(pre ? th.onTop : mix(th.line, deep(th), 0.3f)));
       drawTxt(c, x, "P", pr.centerX(), pr.centerY() + 3, 8, pre ? th.onAccent : th.mut, 99, true, false, true);
     }
   }
   // output: a drop-down with the target's colour dot
   if (!fOut.isEmpty()) {
     SkRRect rr = SkRRect::MakeRectXY(fOut, 4, 4);
-    c->drawRRect(rr, fillP(0xff1e2026));
-    c->drawRRect(rr, strokeP(0xff0d0e12));
+    c->drawRRect(rr, fillP(pageC(0xff1e2026)));
+    c->drawRRect(rr, strokeP(pageC(0xff0d0e12)));
     std::string to = "Master";
-    SkColor dot = 0xffd8dae0;
+    SkColor dot = pageC(0xffd8dae0);
     int ti = -1;
     if (t && !t->out.empty() && t->out != "master") ti = S->trackIndex(t->out);
     else if (t && t->out.empty() && !t->grp.empty()) ti = S->trackIndex(t->grp);
@@ -490,7 +555,7 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   }
   // the picture (stereo dots or a scrolling wave / field / spectrogram, child views)
   if (!fPic.isEmpty()) {
-    c->drawRRect(SkRRect::MakeRectXY(fPic, 3, 3), fillP(kWellBlack));
+    c->drawRRect(SkRRect::MakeRectXY(fPic, 3, 3), fillP(pageC(kWellBlack)));
     lit.screen(fPic, 3);
   }
   if (!fLoud.isEmpty()) {  // the Master: LUFS (short term) left, true peak right; red near 0 dBTP
@@ -519,17 +584,36 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
     flatBtn(lit, c, x, fVcaR, "VCA", false, 0, 0);
     flatBtn(lit, c, x, fSnapR, "Snapshots", false, 0, 0);
     flatBtn(lit, c, x, fRouteR, "Routing", false, 0, 0);
+    if (!fMonoR.isEmpty() && fP->checkOn) {
+      flatBtn(lit, c, x, fMonoR, "Mono", fP->checkOn(Mono), th.warn, SK_ColorBLACK);
+      flatBtn(lit, c, x, fDimR, "Dim", fP->checkOn(Dim), th.warn, SK_ColorBLACK);
+      flatBtn(lit, c, x, fSwapR, "L/R", fP->checkOn(Swap), th.warn, SK_ColorBLACK);
+      if (!fAR.isEmpty()) {
+        const int ab = fP->mixAB();
+        flatBtn(lit, c, x, fAR, "A", ab == 0, th.onTop, SK_ColorWHITE);
+        flatBtn(lit, c, x, fBR, "B", ab == 1, th.onTop, SK_ColorWHITE);
+        flatBtn(lit, c, x, fCopyR, ab == 0 ? "A→B" : "B→A", false, 0, 0);
+        flatBtn(lit, c, x, fLossR, "Loss", false, 0, 0);
+      }
+    }
   }
 faderPart:
   {
     if (fP->opts.meters) {
-      c->drawRRect(SkRRect::MakeRectXY(fFader, 3, 3), fillP(kWellBlack));
+      c->drawRRect(SkRRect::MakeRectXY(fFader, 3, 3), fillP(th.light ? th.display : pageC(kWellBlack)));
     } else {
       // the fader's well (levels inside, behind the cap) and its dB scale
       const SkRect rail = fFader;
-      c->drawRRect(SkRRect::MakeRectXY(rail, 2, 2), fillP(kWellBlack));
-      c->drawRRect(SkRRect::MakeRectXY(rail, 2, 2), strokeP(0xff1d1f25));
-      lit.screen(rail, 2);
+      if (const FaderLook* l = look()) {
+        const float bw = l->bar;
+        for (float x0 : {fLevels.left(), fLevels.right() - bw})
+          c->drawRect(SkRect::MakeLTRB(x0, fLevels.top(), x0 + bw, fLevels.bottom()), fillP(0xff101217));
+        paintFaderGroove(c, *l, rail, capRect().centerY(), t ? t->color : 0xffd8dae0);
+      } else {
+        c->drawRRect(SkRRect::MakeRectXY(rail, 2, 2), fillP(th.light ? th.display : pageC(kWellBlack)));
+        c->drawRRect(SkRRect::MakeRectXY(rail, 2, 2), strokeP(pageC(0xff1d1f25)));
+        lit.screen(rail, 2);
+      }
       float y0 = rail.bottom() - faderPos(1.0) * rail.height();
       c->drawLine(rail.left() + 1, y0, rail.right() - 1, y0, strokeP(withAlpha(th.ink, 0.35f), 1));
       struct Tick { double db; const char* t; };
@@ -548,13 +632,18 @@ faderPart:
       drawTxt(c, x, dbText(std::max(fL, fR)), fValue.centerX(), fValue.top() + 11, 10, th.lab, fValue.width(), true, true);
     // pan box
     if (!fPan.isEmpty()) {
-      c->drawRRect(SkRRect::MakeRectXY(fPan, 3, 3), fillP(kWellBlack));
+      c->drawRRect(SkRRect::MakeRectXY(fPan, 3, 3), fillP(pageC(kWellBlack)));
       lit.screen(fPan, 3);
     }
     // M / S
     if (t && !fMute.isEmpty()) {
       flatBtn(lit, c, x, fMute, "M", t->mute, th.warn, SK_ColorBLACK);
       flatBtn(lit, c, x, fSolo, "S", t->solo, th.onTop, SK_ColorWHITE);
+      if (!fArm.isEmpty()) {
+        const bool on = fP->screen()->armTrack == t->id;
+        flatBtn(lit, c, x, fArm, "", on, 0xffef4b4b, SK_ColorWHITE);
+        c->drawCircle(fArm.centerX(), fArm.centerY(), 3.2f, fillP(on ? SK_ColorWHITE : 0xffc2484c));
+      }
     }
   }
 }
@@ -562,6 +651,8 @@ faderPart:
 SkRect MixerStrip::capRect() const {
   if (fP->opts.meters) return SkRect::MakeEmpty();
   float yy = fFader.bottom() - faderPos(gain()) * fFader.height();
+  if (const FaderLook* l = look())
+    return SkRect::MakeXYWH(fFader.centerX() - l->capW / 2, yy - l->capH / 2, l->capW, l->capH);
   return SkRect::MakeLTRB(fFader.left() - 4, yy - 2.5f, fFader.right() + 3, yy + 2.5f);
 }
 
@@ -571,7 +662,11 @@ void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
   if (!fP->opts.meters) {
     SkRect cap = capRect();
     float yy = cap.centerY();
-    SkColor ink = fDrag == Fader ? th.accent : 0xfff1f2f5;
+    SkColor ink = fDrag == Fader || th.light ? th.accent : pageC(0xfff1f2f5);
+    if (const FaderLook* l = look()) {
+      const song::Track* t = trk();
+      paintFaderCap(c, *l, cap, t ? t->color : 0xffd8dae0, fDrag == Fader);
+    } else {
     c->drawRRect(SkRRect::MakeRectXY(cap, 1, 1), fillP(ink));
     SkPath tri;
     tri.moveTo(cap.right() - 1, yy);
@@ -579,6 +674,7 @@ void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
     tri.lineTo(cap.right() + 7, yy + 5);
     tri.close();
     c->drawPath(tri, fillP(ink));
+    }
     if (fDrag == Fader) {  // the value while dragging, beside the cap
       std::string v = dbText(gain());
       drawTxt(c, x, v, std::min(cap.right() + 9, fW - 4 - txtW(x, v, 9, false, true)), yy - 7, 9, th.accent, 99, false, true);
@@ -589,7 +685,7 @@ void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
     const song::Track* t = trk();
     double pan = fLivePan > -2 ? fLivePan : t ? t->pan : 0;
     float cx = fPan.centerX() + (float)pan * (fPan.width() / 2 - 4);
-    c->drawLine(cx, fPan.top() + 3, cx, fPan.bottom() - 3, strokeP(fDrag == Pan ? th.accent : 0xffeef0f4, 2));
+    c->drawLine(cx, fPan.top() + 3, cx, fPan.bottom() - 3, strokeP(fDrag == Pan ? th.accent : pageC(0xffeef0f4), 2));
     if (fDrag == Pan) {
       char b[16];
       int pv = (int)std::lround(pan * 50);
@@ -652,6 +748,12 @@ void MixerStrip::setPan(double p, bool commit) {
   invalidate();
 }
 
+// the effect "Copy device" took, for every strip of every song (it carries its settings)
+static fm::Value& fxClipboard() {
+  static fm::Value v;
+  return v;
+}
+
 void MixerStrip::fxMenu(int slot, SkPoint at) {
   song::Song* S = fP->song();
   const std::vector<song::Fx>& fx = master() ? S->masterFx : trk()->fx;
@@ -661,28 +763,56 @@ void MixerStrip::fxMenu(int slot, SkPoint at) {
   bool on = fx[slot].on;
   MixerPanel* P = fP;
   std::vector<MenuItem> items;
-  MenuItem head;
-  head.label = fi ? fi->name : fx[slot].type;
-  head.disabled = true;
-  items.push_back(head);
+  // the web app's menu, in its order; the native extras follow below it
+  auto add = [&](const char* label, std::function<void()> run) -> MenuItem& {
+    MenuItem m;
+    m.label = label;
+    m.run = std::move(run);
+    items.push_back(m);
+    return items.back();
+  };
+  const std::string id = fx[slot].id;
+  add(((fi ? fi->name : fx[slot].type) + std::string(" · ") + (master() ? "Master" : trk()->name)).c_str(), nullptr).disabled = true;
+  add(on ? "Turn off" : "Turn on", [P, tr, slot, on] { P->song()->setFxOn(tr, slot, !on); P->commit(true); });
+  add("Copy device", [P, tr, slot] { fxClipboard() = P->song()->fxValue(tr, slot); });
+  add("Paste after this", [P, tr, slot] { P->song()->insertFx(tr, fxClipboard(), slot + 1); P->commit(true); }).disabled = !fxClipboard().isObj();
+  add("Duplicate", [P, tr, slot] { P->song()->label("Duplicate effect"); P->song()->insertFx(tr, P->song()->fxValue(tr, slot), slot + 1); P->commit(true); });
+  add("Delete", [P, tr, slot] { P->song()->removeFx(tr, slot); P->commit(true); }).danger = true;
+  add("Hide the channel device slot", [P] {
+    P->opts.fx = false;
+    P->optsChanged();
+    P->window()->notify("The effect slots are hidden. Mixer settings (⚙) > Effects shows them again", 0);
+  });
+  add("Customise the channel device slot…", [P] { if (P->runCmd) P->runCmd("mixer.customise"); });
   items.push_back({"-"});
-  MenuItem pw;
-  pw.label = on ? "Turn off" : "Turn on";
-  pw.run = [P, tr, slot, on] { P->song()->setFxOn(tr, slot, !on); P->commit(true); };
-  items.push_back(pw);
-  if (slot > 0) { MenuItem m; m.label = "Move up"; m.run = [P, tr, slot] { P->song()->moveFx(tr, slot, slot - 1); P->commit(true); }; items.push_back(m); }
-  if (slot < n - 1) { MenuItem m; m.label = "Move down"; m.run = [P, tr, slot] { P->song()->moveFx(tr, slot, slot + 1); P->commit(true); }; items.push_back(m); }
-  MenuItem add;
-  add.label = "Add effect after…";
-  add.run = [P, tr, at] { P->openAddEffect(tr, at); };
-  items.push_back(add);
-  items.push_back({"-"});
-  MenuItem rm;
-  rm.label = "Remove";
-  rm.danger = true;
-  rm.run = [P, tr, slot] { P->song()->removeFx(tr, slot); P->commit(true); };
-  items.push_back(rm);
+  if (tr >= 0 && fP->goDevice) add("Show the device", [P, tr, id] { P->goDevice(tr, id); });
+  if (slot > 0) add("Move up", [P, tr, slot] { P->song()->moveFx(tr, slot, slot - 1); P->commit(true); });
+  if (slot < n - 1) add("Move down", [P, tr, slot] { P->song()->moveFx(tr, slot, slot + 1); P->commit(true); });
+  add("Add effect after…", [P, tr, at] { P->openAddEffect(tr, at); });
   fP->lastLayer = openMenu(*window(), items, at);
+}
+
+void MixerStrip::faderMenu(SkPoint at) {
+  MixerPanel* P = fP;
+  MenuItem head;
+  head.label = "Fader and meter design (every channel)";
+  head.disabled = true;
+  std::vector<MenuItem> items{head};
+  for (MenuItem& m : P->faderItems()) items.push_back(std::move(m));
+  P->lastLayer = openMenu(*window(), items, at);
+}
+
+std::vector<MenuItem> MixerPanel::faderItems() {
+  std::vector<MenuItem> items;
+  for (int n = 1; n <= kFaderLooks; ++n) {
+    MenuItem m;
+    m.label = faderLook(n).name;
+    m.check = true;
+    m.checked = opts.fader == n;
+    m.run = [this, n] { opts.fader = n; optsChanged(); };
+    items.push_back(m);
+  }
+  return items;
 }
 
 void MixerStrip::outMenu() {
@@ -702,11 +832,41 @@ void MixerStrip::outMenu() {
   };
   item(t->grp.empty() ? "Default (Master)" : "Default (its group)", "");
   item("Master", "master");
-  bool sep = false;
-  for (const song::Track& o : S->tracks) {
-    if (o.id == t->id || (o.kind != "group" && o.kind != "return")) continue;
-    if (!sep) { items.push_back({"-"}); sep = true; }
-    item(o.name, o.id);
+  // groups and returns, then the tracks in a list of their own (a track plays through its devices: for resampling)
+  MenuItem tracks;
+  tracks.label = "Tracks";
+  for (int kind = 0; kind < 3; ++kind) {
+    bool sep = false;
+    for (const song::Track& o : S->tracks) {
+      const int k = o.kind == "group" ? 0 : o.kind == "return" ? 1 : 2;
+      if (k != kind || o.id == t->id) continue;
+      if (kind < 2 && !sep) { items.push_back({"-"}); sep = true; }
+      item(o.name, o.id);
+      if (S->outLoops(tr, o.id)) { items.back().disabled = true; items.back().run = nullptr; }
+      if (kind == 2) { tracks.checked |= items.back().checked; tracks.kids.push_back(items.back()); items.pop_back(); }
+    }
+  }
+  if (!tracks.kids.empty()) { items.push_back({"-"}); items.push_back(tracks); }
+  if (t->kind != "return") {
+    items.push_back({"-"});
+    MenuItem ng; ng.label = "Put in a new group";
+    ng.run = [P, tr] { if (P->song()->groupTrack(tr)) P->screen()->edited(true); };
+    items.push_back(ng);
+    for (const char* ty : {"reverb", "delay"}) {
+      MenuItem nr; nr.label = std::string("New ") + ty + " return, send this track";
+      nr.run = [P, tr, ty] {
+        const FxInfo* f = fxInfo(ty);
+        if (!f) return;
+        const int n = P->song()->addReturn(f->type, f->defaults, tr);
+        if (n < 0) return;
+        P->opts.sends = true;  // the strips show the sends from now on
+        if (P->onOpts) P->onOpts(P->opts);
+        const std::string say = P->song()->tracks[n].name + " added with " + f->name + ". " + P->song()->tracks[tr].name + " sends to it at 50%.";
+        P->screen()->edited(true);
+        if (P->window()) P->window()->notify(say, 1);
+      };
+      items.push_back(nr);
+    }
   }
   SkRect r = winRect();
   fP->lastLayer = openMenu(*window(), items, {r.left() + fOut.left(), r.top() + fOut.bottom() + 2});
@@ -723,7 +883,15 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     SkPoint at{wr.left() + p.x(), wr.top() + p.y()};
     if (e.button == 1) {  // right-click
       if (h.part == FxSlot) fxMenu(h.index, at);
-      else if (h.part == FxAdd) fP->openAddEffect(fTrack, at);
+      else if (h.part == FxAdd) {
+        if (fxClipboard().isObj()) {
+          MixerPanel* P = fP;
+          const int tr = fTrack;
+          MenuItem ps; ps.label = "Paste device"; ps.run = [P, tr] { P->song()->insertFx(tr, fxClipboard()); P->commit(true); };
+          MenuItem ad; ad.label = "Add effect…"; ad.run = [P, tr, at] { P->openAddEffect(tr, at); };
+          fP->lastLayer = openMenu(*window(), {ps, ad}, at);
+        } else fP->openAddEffect(fTrack, at);
+      }
       else if (h.part == Send || h.part == SendPre) {
         std::vector<int> rets = returnsFor(S, fTrack);
         if (h.index < (int)rets.size()) {
@@ -735,8 +903,14 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
           a.run = [P, tr, rid] { P->song()->setSendPre(tr, rid, true); P->commit(true); };
           MenuItem b; b.label = "After the fader (post)"; b.check = true; b.checked = !pre;
           b.run = [P, tr, rid] { P->song()->setSendPre(tr, rid, false); P->commit(true); };
-          fP->lastLayer = openMenu(*window(), {a, b}, at);
+          MenuItem x; x.label = "Remove send"; x.danger = true; x.disabled = sendLevel(*trk(), rid) <= 0;
+          x.run = [P, tr, rid] { P->song()->removeSend(tr, rid); P->commit(true); };
+          fP->lastLayer = openMenu(*window(), {a, b, {"-"}, x}, at);
         }
+      } else if (h.part == Fader) faderMenu(at);
+      else if (!master() && h.part != Pic) {  // a channel: the same menu as its track in the arrangement
+        fP->screen()->selectTrack(fTrack);
+        fP->screen()->trackMenu(fTrack, at);
       } else fP->openSettings(at);
       return true;
     }
@@ -747,6 +921,15 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       case Vca: fP->openVca(); return true;
       case Snaps: fP->openSnapshots(); return true;
       case Routing: fP->openRouting(); return true;
+      case MixA: case MixB: fP->switchMix(h.part == MixB); return true;
+      case MixCopy: fP->copyMix(); return true;
+      case Loss: if (fP->runCmd) fP->runCmd("ni.monoLoss"); return true;
+      case Mono: case Dim: case Swap:
+        if (fP->toggleCheck) fP->toggleCheck(h.part);
+        invalidate();
+        return true;
+      case Fold: fP->foldLater(fTrack); return true;
+      case Arm: fP->screen()->toggleArm(fTrack); return true;
       case Mute: case Solo:
         fP->screen()->toggleTrack(fTrack, h.part == Mute ? "mute" : "solo");
         fP->valuesChanged();
@@ -757,7 +940,15 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
           bool on = master() ? S->masterFx[h.index].on : trk()->fx[h.index].on;
           S->setFxOn(fTrack, h.index, !on);
           fP->commit(true);
-        } else fxMenu(h.index, at);
+          return true;
+        }
+        // a click selects the track, a double-click goes to the device, a drag moves it (right-click: its menu)
+        if (!master()) fP->screen()->selectTrack(fTrack);
+        if (e.clicks >= 2 && !master() && fP->goDevice) { fP->goDevice(fTrack, trk()->fx[h.index].id); return true; }
+        fDrag = FxSlot;
+        fDragIndex = h.index;
+        fDownAt = p;
+        fCabling = false;
         return true;
       }
       case FxAdd: fP->openAddEffect(fTrack, at); return true;
@@ -776,6 +967,18 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
         fDragIndex = h.index;
         fStartV = (float)sendLevel(*trk(), S->tracks[returnsFor(S, fTrack)[h.index]].id);
         [[fallthrough]];
+      }
+      case Name: case Pic: case None: {  // the channel itself: select it, double-click = its devices, drag = scroll the row
+        if (!master()) {
+          fP->screen()->selectTrack(fTrack);
+          if (e.clicks >= 2 && h.part != Pic) { if (fP->goDevice) fP->goDevice(fTrack, ""); return true; }
+        }
+        fDrag = None;
+        fScrolling = !master();
+        fCabling = false;
+        SkRect w = winRect();
+        fDownAt = {w.left() + p.x(), w.top() + p.y()};
+        return true;
       }
       default: break;
     }
@@ -802,8 +1005,21 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     if (fDrag == Send) { pointer({PointerEvent::Move, e.x, e.y, 0, 1, e.mods}, p); return true; }
     return true;
   }
+  if (fScrolling && e.kind != PointerEvent::Down) {
+    SkRect w = winRect();
+    const float x = w.left() + p.x();
+    if (!fCabling && std::fabs(x - fDownAt.x()) > 4) fCabling = true;
+    if (fCabling) { fP->scrollStrips(x - fDownAt.x()); fDownAt.fX = x; }
+    if (e.kind == PointerEvent::Up) fScrolling = false;
+    return true;
+  }
   if (e.kind == PointerEvent::Move && fDrag != None) {
     switch (fDrag) {
+      case FxSlot: {
+        if (!fCabling && std::hypot(p.x() - fDownAt.x(), p.y() - fDownAt.y()) > 5) fCabling = true;
+        if (fCabling) { SkRect w = winRect(); fP->fxDragMove(fTrack, fDragIndex, {w.left() + p.x(), w.top() + p.y()}, (e.mods & (kAlt | kShift)) != 0); }
+        break;
+      }
       case Fader: {
         float pos = fStartV - (p.y() - fGrab) / std::max(1.f, fFader.height()) * (fine ? 0.1f : 1.f);
         setGain(faderGain(pos), false);
@@ -844,6 +1060,10 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Up && fDrag != None) {
     Part d = fDrag;
     fDrag = None;
+    if (d == FxSlot) {
+      if (fCabling) { SkRect w = winRect(); fCabling = false; fP->fxDragEnd(fTrack, fDragIndex, {w.left() + p.x(), w.top() + p.y()}, (e.mods & (kAlt | kShift)) != 0); }
+      return true;
+    }
     if (d == Out) {
       if (fCabling) { SkRect w = winRect(); fCabling = false; fP->cableEnd(fTrack, {w.left() + p.x(), w.top() + p.y()}, (e.mods & kAlt) != 0); }
       else outMenu();
@@ -967,6 +1187,7 @@ void MixerPanel::rebuild() {
       YGNodeStyleSetMargin(m->node(), YGEdgeLeft, first ? 9 : 2);
       YGNodeStyleSetMargin(m->node(), YGEdgeRight, last ? 9 : 2);
       YGNodeStyleSetMargin(m->node(), YGEdgeTop, kStripTop);
+      if (t.hidden) m->setHidden(true);  // inside a folded group
       fStrips.push_back(m);
     }
   fMaster = fBody->add<MixerStrip>(this, -1);
@@ -978,6 +1199,23 @@ void MixerPanel::rebuild() {
     fGuardG = fGuardSaved = g.isNum() ? (float)std::min(0.0, g.num()) : 0.f;
   }
   placeAll();
+}
+
+void MixerPanel::scrollStrips(float dx) {
+  ScrollEvent e{};
+  e.dx = dx;
+  fArea->scroll(e, {0, 0});
+}
+
+// a fold rebuilds the strips, so it waits until the click that asked for it is over
+void MixerPanel::foldLater(int track) {
+  fFoldTrack = track;
+  wakeAt(now());
+}
+void MixerPanel::wake(double) {
+  const int t = std::exchange(fFoldTrack, -1);
+  song::Song* S = song();
+  if (S && t >= 0 && t < (int)S->tracks.size() && S->setFold(t, !S->tracks[t].fold)) fS->edited(false);
 }
 
 void MixerPanel::songChanged() {
@@ -1090,7 +1328,7 @@ void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(SkRect::MakeLTRB(0, 0, b.right(), 1), fillP(th.line));
   // the bottom border: a lit edge with a handle in the middle
   SkRect g = resizeGrip();
-  c->drawRect(g, fillP(mix(th.panel2, SK_ColorBLACK, 0.8f)));
+  c->drawRect(g, fillP(mix(th.panel2, deep(th), 0.8f)));
   c->drawRect(SkRect::MakeLTRB(0, g.bottom() - 1, b.right(), g.bottom()), fillP(fResizing ? th.accent : th.line));
   SkRect h = SkRect::MakeXYWH(b.centerX() - 22, g.centerY() - 1.5f, 44, 3);
   c->drawRRect(SkRRect::MakeRectXY(h, 1.5f, 1.5f), fillP(fResizing ? th.accent : th.mut));
@@ -1155,6 +1393,10 @@ void MixerPanel::openSettings(SkPoint at) {
     ++k;
   }
   items.push_back(pc);
+  MenuItem fd;
+  fd.label = "Fader and meter design";
+  fd.kids = faderItems();
+  items.push_back(fd);
   items.push_back({"-"});
   MenuItem vca; vca.label = "VCA faders…"; vca.run = [this] { openVca(); }; items.push_back(vca);
   MenuItem sn; sn.label = "Snapshots…"; sn.run = [this] { openSnapshots(); }; items.push_back(sn);
@@ -1162,6 +1404,18 @@ void MixerPanel::openSettings(SkPoint at) {
   MenuItem gd; gd.label = "Headroom guard"; gd.check = true; gd.checked = guardOn(); gd.run = [this] { setGuard(!guardOn()); };
   items.push_back(gd);
   if (runCmd) { MenuItem ft; ft.label = "Fit to headroom…"; ft.run = [this] { runCmd("mix.mfit"); }; items.push_back(ft); }
+  if (toggleCheck && checkOn)
+    for (auto [n, part] : std::vector<std::pair<const char*, MixerStrip::Part>>{{"Hear in mono", MixerStrip::Mono}, {"Dim the speakers", MixerStrip::Dim}, {"Swap left and right", MixerStrip::Swap}}) {
+      MenuItem m; m.label = n; m.check = true; m.checked = checkOn(part);
+      m.run = [this, q = part] { toggleCheck(q); valuesChanged(); };
+      items.push_back(m);
+    }
+  for (int k : {0, 1}) {
+    MenuItem ab; ab.label = k ? "Mix B" : "Mix A"; ab.check = true; ab.checked = fMixCur == k; ab.run = [this, k] { switchMix(k); };
+    items.push_back(ab);
+  }
+  MenuItem cp; cp.label = fMixCur ? "Copy mix B to A" : "Copy mix A to B"; cp.run = [this] { copyMix(); }; items.push_back(cp);
+  if (runCmd) { MenuItem ls; ls.label = "Mono loss map…"; ls.run = [this] { runCmd("ni.monoLoss"); }; items.push_back(ls); }
   items.push_back({"-"});
   MenuItem rs;
   rs.label = "Reset strip widths";

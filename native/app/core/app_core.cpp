@@ -33,14 +33,30 @@ class SongHistory : public frame::HistoryModel {
   explicit SongHistory(ui::ArrangeScreen* a) : fA(a) {}
   std::vector<frame::HistoryEntry> undoList() const override {
     std::vector<frame::HistoryEntry> o;
-    if (song::Song* s = fA->song()) { auto& u = s->history().undoSteps(); for (size_t i = u.size(); i-- > 0;) o.push_back({u[i].label, "", ""}); }
+    if (song::Song* s = fA->song()) { auto& u = s->history().undoSteps(); for (size_t i = u.size(); i-- > 0;) o.push_back(entry(u[i])); }
     return o;
   }
   std::vector<frame::HistoryEntry> redoList() const override {
     std::vector<frame::HistoryEntry> o;
-    if (song::Song* s = fA->song()) { auto& r = s->history().redoSteps(); for (size_t i = r.size(); i-- > 0;) o.push_back({r[i].label, "", ""}); }
+    if (song::Song* s = fA->song()) { auto& r = s->history().redoSteps(); for (size_t i = r.size(); i-- > 0;) o.push_back(entry(r[i])); }
     return o;
   }
+  // what the step touched: the track it changed (whole tracks that stayed are the same value, so this compares pointers)
+  static frame::HistoryEntry entry(const fm::Step& s) {
+    frame::HistoryEntry e{s.label, "", "", s.time};
+    fm::Value a = s.before.get("tracks"), b = s.after.get("tracks");
+    int n = 0;
+    std::string name;
+    for (size_t i = 0; i < b.size(); ++i) {
+      if (i < a.size() && same(a.at(i), b.at(i))) continue;
+      name = std::string(b.at(i).get("name").str());
+      ++n;
+    }
+    if (a.size() != b.size() || n > 1) name = n > 1 && a.size() == b.size() ? std::to_string(n) + " tracks" : "";
+    if (!name.empty() && s.label.find(name) == std::string::npos) e.name = name;
+    return e;
+  }
+  static bool same(const fm::Value& a, const fm::Value& b) { return a.isObj() && b.isObj() && a.obj() == b.obj(); }
   void jump(int steps) override { for (int i = 0; i < std::abs(steps); ++i) fA->undoRedo(steps > 0); }
 
  private:
@@ -253,6 +269,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
                       "Samples: your folders, Find similar, Fits this song");
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
+  fArr->onHistory = [this](SkPoint at, int dir) {
+    if (fHist) frame::openHistory(fUi, *fHist, at, dir, [this] { fFrame->cmds.run("project.timeMachine"); });
+  };
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   // task WLP: the frame bars' buttons run the app's commands and show their checked states
   fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };
@@ -305,6 +324,24 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   C("mix.guardToggle", "Headroom guard: on or off", "Edit", mx([](ui::MixerPanel* m) { m->setGuard(!m->guardOn()); }));
   C("mix.guardReset", "Headroom guard: reset to 0 dB", "Edit", mx([](ui::MixerPanel* m) { m->resetGuard(); }));
   fArr->mixer()->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP4: the Master's Fit to headroom
+
+  // the Mixer as in the web app: a double-click on a channel or an effect goes to the devices; Mono, Dim and L/R
+  fArr->mixer()->goDevice = [this](int track, const std::string& fx) {
+    fArr->selectTrack(track);
+    showDevices(true);
+    fDevices->showDevice(fx);
+  };
+  fArr->mixer()->checkOn = [this](ui::MixerStrip::Part p) {
+    return p == ui::MixerStrip::Dim ? fDim : fFrame->prefs.flag(p == ui::MixerStrip::Mono ? "audio.monoCheck" : "audio.swapLR");
+  };
+  fArr->mixer()->toggleCheck = [this](ui::MixerStrip::Part p) {
+    if (p == ui::MixerStrip::Dim) { fDim = !fDim; sendListen(); return; }
+    const char* k = p == ui::MixerStrip::Mono ? "audio.monoCheck" : "audio.swapLR";
+    const char* other = p == ui::MixerStrip::Mono ? "audio.swapLR" : "audio.monoCheck";
+    const bool on = !fFrame->prefs.flag(k);
+    if (on) fFrame->prefs.set(other, frame::Json(false));  // one of the two at a time, as in the web app
+    fFrame->prefs.set(k, frame::Json(on));
+  };
 
   // task NBM: the benchmark B1 (replaces the app frame's placeholder; the Performance window's button runs it too)
   auto B = [this](const char* id, const char* title, std::function<void()> run, const char* kw) {
@@ -412,6 +449,7 @@ void AppCore::frameDone(const FrameTiming& t) {
   feedDock();
   fFrame->frameDone(t, fUi.stats().dirtyShare);
   fB1->frame(t, fUi.stats().dirtyShare);
+  if (fVersionDue >= 0 && fUi.now() >= fVersionDue) versionTick();
 }
 
 void AppCore::feedDock() {
@@ -491,6 +529,7 @@ bool AppCore::openSong(const std::string& p) {
     return false;
   }
   fCtl->hub().appChanged();  // the Push shows the new song's tracks
+  songOpened();
   return true;
 }
 
@@ -543,6 +582,7 @@ bool AppCore::newSong(const std::string& key, double bpm) {
   keepUnsaved();
   if (!fArr->openSong(std::move(s))) return false;
   if (fCtl) fCtl->hub().appChanged();
+  songOpened();
   return true;
 }
 
@@ -591,6 +631,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
   plugCovered();
   feedDock();
+  if (fVersionDue >= 0 && now >= fVersionDue) versionTick();
   return false;
 }
 
@@ -623,7 +664,10 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   }
 }
 
-void AppCore::pointer(const PointerEvent& e) { fUi.pointer(e); }
+void AppCore::pointer(const PointerEvent& e) {
+  fUi.pointer(e);
+  if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame
+}
 void AppCore::scroll(const ScrollEvent& e) { fUi.scroll(e); }
 
 void AppCore::pinch(const PinchEvent& e) {

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <utility>
 
 #include "core/text.h"
 #include "devices/track_pick.h"
@@ -52,7 +53,7 @@ IconButton::IconButton(Icon i, std::function<void()> click, std::string t) : onC
 
 void IconButton::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
-  SkColor ink = on && lit ? lit : (hovered() ? x.th.ink : x.th.lab);
+  SkColor ink = on && lit ? pageC(lit) : (hovered() ? x.th.ink : x.th.lab);
   if (hovered() || fDown) {
     SkPaint bg;
     bg.setAntiAlias(true);
@@ -62,10 +63,10 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
   if (disc) {  // the web rail's round buttons: a dark face with a hairline, lighter on hover
     SkPaint f;
     f.setAntiAlias(true);
-    f.setColor(fDown ? 0xff3a3d47 : hovered() ? 0xff33363f : 0xff272930);
+    f.setColor(fDown ? pageC(0xff3a3d47) : hovered() ? pageC(0xff33363f) : pageC(0xff272930));
     float rad = std::min(b.width(), b.height()) / 2 - 0.5f;
     c->drawCircle(b.centerX(), b.centerY(), rad, f);
-    c->drawCircle(b.centerX(), b.centerY(), rad, line(withAlpha(SK_ColorWHITE, 0.1f), 1));
+    c->drawCircle(b.centerX(), b.centerY(), rad, line(withAlpha(pageC(SK_ColorWHITE), 0.1f), 1));
   }
   SkRect r = SkRect::MakeXYWH(b.centerX() - 5.5f, b.centerY() - 5.5f, 11, 11);
   SkPaint p = line(ink, 1.5f);
@@ -304,9 +305,9 @@ void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
   SkRRect rr = SkRRect::MakeRectXY(b, 10, 10);
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(0xff0c0d11);
+  p.setColor(pageC(0xff0c0d11));
   c->drawRRect(rr, p);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(SK_ColorWHITE, fS.on ? 0.1f : 0.06f), 1));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f), 1));
 }
 
 namespace {
@@ -319,12 +320,12 @@ class DeviceRail : public View {
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(mix(fCol, 0xff1b1d24, 0.09f));
+    p.setColor(mix(fCol, pageC(0xff1b1d24), 0.09f));
     c->save();
     c->clipRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(0, 0, b.right() + 12, b.bottom()), 10, 10), true);
     c->drawRect(b, p);
     c->restore();
-    p.setColor(withAlpha(SK_ColorWHITE, 0.07f));
+    p.setColor(withAlpha(pageC(SK_ColorWHITE), 0.07f));
     c->drawRect(SkRect::MakeXYWH(b.right() - 1, 0, 1, b.height()), p);
     // the free room: the grow spacer between the top and the bottom buttons
     const auto& k = children();
@@ -333,7 +334,7 @@ class DeviceRail : public View {
     float top = fr.top(), bot = fr.bottom();
     float room = bot - top - 12;
     if (room < 20) return;
-    auto para = x.text.paragraph(fName, x.th.fs2, withAlpha(0xffe6e8ee, *fOn ? 1.f : 0.45f), 1000, true);
+    auto para = x.text.paragraph(fName, x.th.fs2, withAlpha(pageC(0xffe6e8ee), *fOn ? 1.f : 0.45f), 1000, true);
     float w = std::min(para->getMaxIntrinsicWidth(), room), h = para->getHeight();
     c->save();
     float cy = (top + bot) / 2;
@@ -358,9 +359,9 @@ class ParamCard : public View {
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(0xff1a1c23);
+    p.setColor(pageC(0xff1a1c23));
     c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), p);
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(SK_ColorWHITE, 0.12f), 1));
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), 0.12f), 1));
   }
 };
 
@@ -371,9 +372,9 @@ class PresetPill : public View {
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(0xff121318);
+    p.setColor(pageC(0xff121318));
     c->drawRRect(SkRRect::MakeRectXY(b, 5, 5), p);
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 5, 5), line(withAlpha(SK_ColorWHITE, 0.08f), 1));
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 5, 5), line(withAlpha(pageC(SK_ColorWHITE), 0.08f), 1));
   }
 };
 
@@ -910,9 +911,9 @@ void AddSlot::paint(SkCanvas* c, const Ctx& x) {
   SkRRect rr = SkRRect::MakeRectXY(b, 10, 10);
   SkPaint f;
   f.setAntiAlias(true);
-  f.setColor(0xff17181d);
+  f.setColor(pageC(0xff17181d));
   c->drawRRect(rr, f);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(SK_ColorWHITE, 0.08f), 1));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), 0.08f), 1));
   // the sketch: golden rectangles with their quarter arcs, very faint
   c->save();
   c->clipRRect(rr, true);
@@ -952,6 +953,22 @@ DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
 DevicePanel* DeviceChain::panel(const std::string& id) const {
   for (auto* p : fPanels) if (p->state().id == id) return p;
   return nullptr;
+}
+
+void DeviceChain::reveal(const std::string& id) {
+  fReveal = id;
+  fRevealOn = true;
+  wakeAt(now() + 0.03);  // after the dock has opened and laid out
+}
+
+void DeviceChain::wake(double) {
+  if (!std::exchange(fRevealOn, false)) return;
+  View* view = fRow->parent();
+  const float w = view->bounds().width(), over = std::max(0.f, fRow->frame().width() - w);
+  float x = 0;
+  if (DevicePanel* p = panel(fReveal)) x = p->frame().centerX() - w / 2;
+  view->scrollOff.fX = -std::clamp(x, 0.f, over);
+  view->invalidate();
 }
 
 void DeviceChain::setDevices(const std::vector<DeviceState>& list) {

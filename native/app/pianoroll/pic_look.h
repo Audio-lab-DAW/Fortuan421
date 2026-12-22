@@ -38,20 +38,20 @@ class PicPill : public Button {
     YGNodeStyleSetPadding(node(), YGEdgeLeft, padL);
     YGNodeStyleSetPadding(node(), YGEdgeRight, padR);
     if (!hasText) { width(24); fLabel->setHidden(true); }
-    fLabel->colorFn = [this](const Theme& t) { return !enabled() ? t.dis : fOn ? kOnInk : danger ? 0xffffd9d9 : kPillInk; };
+    fLabel->colorFn = [this](const Theme& t) { return !enabled() ? t.dis : fOn ? pageC(kOnInk) : danger ? pageC(0xffffd9d9) : pageC(kPillInk); };
   }
   bool danger = false;
   float padL = 0, padR = 0;
   float wantW() { return fLabel->hidden() ? 24.f : padL + fLabel->measure(1e4f, false, 1e4f, false).width() + padR; }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect b = bounds().makeInset(0.5f, 0.5f);
-    SkColor bg = fOn ? kOnBg : kPillBg, edge = fOn ? kOnEdge : kPillEdge;
-    if (hovered() && enabled()) bg = danger ? 0x40ff5a5a : fOn ? 0x47ffd35a : 0x1cffffff;
-    if (hovered() && danger) edge = 0x99ff7878;
-    if (fPressed && hovered()) bg = 0x2effffff;
+    SkColor bg = fOn ? pageC(kOnBg) : pageC(kPillBg), edge = fOn ? pageC(kOnEdge) : pageC(kPillEdge);
+    if (hovered() && enabled()) bg = danger ? pageC(0x40ff5a5a) : fOn ? pageC(0x47ffd35a) : pageC(0x1cffffff);
+    if (hovered() && danger) edge = pageC(0x99ff7878);
+    if (fPressed && hovered()) bg = pageC(0x2effffff);
     c->drawRoundRect(b, 11, 11, fillP(bg));
     c->drawRoundRect(b, 11, 11, picStroke(edge, 1));
-    const SkColor ink = !enabled() ? x.th.dis : fOn ? kOnInk : danger ? 0xffffd9d9 : kPillInk;
+    const SkColor ink = !enabled() ? x.th.dis : fOn ? pageC(kOnInk) : danger ? pageC(0xffffd9d9) : pageC(kPillInk);
     if (fIc != Ic::None) picIcon(c, fIc, fLabel->hidden() ? b.centerX() : b.left() + 12, b.centerY(), ink);
     if (fDrop) {
       SkPath v;
@@ -69,7 +69,7 @@ class PicPill : public Button {
 class PicSep : public View {
  public:
   PicSep() { width(1); height(16); margin(0); YGNodeStyleSetMargin(node(), YGEdgeHorizontal, 3); }
-  void paint(SkCanvas* c, const Ctx&) override { c->drawRect(bounds(), fillP(0x1fffffff)); }
+  void paint(SkCanvas* c, const Ctx&) override { c->drawRect(bounds(), fillP(pageC(0x1fffffff))); }
   bool hitSelf(SkPoint) const override { return false; }
 };
 
@@ -81,8 +81,8 @@ class PicBar : public View {
     const SkRect b = bounds().makeInset(0.5f, 0.5f);
     SkPaint sh = fillP(0x59000000);
     c->drawRoundRect(b.makeOffset(0, 3).makeOutset(1, 1), 17, 17, sh);
-    c->drawRoundRect(b, 16, 16, fillP(kBarBg));
-    c->drawRoundRect(b, 16, 16, picStroke(kBarEdge, 1));
+    c->drawRoundRect(b, 16, 16, fillP(pageC(kBarBg)));
+    c->drawRoundRect(b, 16, 16, picStroke(pageC(kBarEdge), 1));
   }
 };
 

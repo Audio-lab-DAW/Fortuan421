@@ -60,147 +60,47 @@ class PanelBox : public Box {
 
 // ---- history
 
-View* openHistory(Window& w, HistoryModel& m, SkPoint at) {
+std::string agoText(double s) {
+  if (s < 5) return "now";
+  if (s < 60) return std::to_string((int)s) + " s ago";
+  if (s < 3600) return std::to_string((int)(s / 60)) + " min ago";
+  if (s < 86400) return std::to_string((int)(s / 3600)) + " h ago";
+  return std::to_string((int)(s / 86400)) + " d ago";
+}
+
+View* openHistory(Window& w, HistoryModel& m, SkPoint at, int dir, std::function<void()> older) {
   auto box = std::make_unique<PanelBox>(380);
   PanelBox* b = box.get();
-  b->add<Label>("History", 3, Label::Ink, 600);
+  std::vector<HistoryEntry> redo, undo;
+  if (dir >= 0) redo = m.redoList();
+  if (dir <= 0) undo = m.undoList();
+  const size_t n = redo.size() + undo.size();
+  View* top = b->add<View>();
+  top->row().alignItems(1);
+  top->add<Label>(dir < 0 ? "Undo history" : dir > 0 ? "Redo history" : "History", 3, Label::Ink, 600);
+  top->add<View>()->grow();
+  top->add<Label>(std::to_string(n) + (n == 1 ? " step" : " steps"), 1, Label::Mut);
   ScrollView* sv = b->add<ScrollView>();
   sv->height(300);
   View* c = sv->content();
   c->gap(1);
-  auto redo = m.redoList(), undo = m.undoList();
   Window* win = &w;
-  for (int i = (int)redo.size() - 1; i >= 0; --i) {  // furthest redo on top, so time runs downwards… up to now
-    int steps = i + 1;
-    auto* r = c->add<ListRow>(redo[i].verb, redo[i].name, redo[i].detail, [&m, win, b, steps](int) { win->closeLayer(b); m.jump(steps); });
-    r->dim(true);
-  }
-  c->add<Label>(redo.empty() && undo.empty() ? "Nothing to undo yet" : "— now —", 1, Label::Accent, 600)->center();
-  for (size_t i = 0; i < undo.size(); ++i) {
-    int steps = -(int)(i + 1);
-    auto* r = c->add<ListRow>(undo[i].verb, undo[i].name, undo[i].detail, [&m, win, b, steps](int) { win->closeLayer(b); m.jump(steps); });
-    if (i == 0) r->setCurrent(true);
-  }
+  const double t = (double)std::time(nullptr);
+  auto entry = [&](const HistoryEntry& e, int steps) {
+    const std::string when = e.time > 0 ? agoText(t - e.time) : "";
+    auto* r = c->add<ListRow>(e.verb, e.name + (e.detail.empty() ? "" : (e.name.empty() ? "" : " · ") + e.detail), when,
+                              [&m, win, b, steps](int) { win->closeLayer(b); m.jump(steps); });
+    r->tip = std::string(steps < 0 ? "Undo " : "Redo ") + std::to_string(std::abs(steps)) + (std::abs(steps) == 1 ? " step" : " steps");
+    return r;
+  };
+  if (dir == 0)
+    for (int i = (int)redo.size() - 1; i >= 0; --i) entry(redo[i], i + 1)->dim(true);  // furthest redo on top: time runs down
+  c->add<Label>(n ? "— now —" : dir > 0 ? "Nothing to redo" : "Nothing to undo yet", 1, Label::Accent, 600)->center();
+  if (dir > 0)
+    for (size_t i = 0; i < redo.size(); ++i) entry(redo[i], (int)i + 1);
+  for (size_t i = 0; i < undo.size(); ++i) entry(undo[i], -(int)(i + 1))->setCurrent(dir == 0 && i == 0);
+  if (older && dir <= 0) b->add<Button>("Older steps are in the Time Machine", [win, b, older] { win->closeLayer(b); older(); });
   return w.openLayer(std::move(box), at, false, true);
-}
-
-// ---- Time Machine store
-
-TimeMachine::TimeMachine(std::string dir, int keep) : fDir(std::move(dir)), fKeep(keep) {
-  std::string t;
-  if (readFile(fDir + "/index.json", &t)) {
-    bool ok = false;
-    Json j = Json::parse(t, &ok);
-    if (ok)
-      for (auto& s : j.a) {
-        Snapshot sn;
-        sn.id = (int)s.getNum("id");
-        sn.time = s.getNum("time");
-        sn.label = s.get("label");
-        sn.bytes = s.getNum("bytes");
-        if (std::filesystem::exists(fDir + "/" + std::to_string(sn.id) + ".snap")) { fSnaps.push_back(sn); fNext = std::max(fNext, sn.id + 1); }
-      }
-  }
-}
-
-void TimeMachine::saveIndex() const {
-  Json a = Json::array();
-  for (auto& s : fSnaps) {
-    Json o = Json::object();
-    o.set("id", s.id).set("time", s.time).set("label", s.label).set("bytes", s.bytes);
-    a.push(std::move(o));
-  }
-  writeFileAtomic(fDir + "/index.json", a.dump());
-}
-
-Snapshot TimeMachine::add(const std::string& label, const std::string& data, double now) {
-  Snapshot s;
-  s.id = fNext++;
-  s.time = now;
-  s.label = label;
-  s.bytes = (double)data.size();
-  writeFileAtomic(fDir + "/" + std::to_string(s.id) + ".snap", data);
-  fSnaps.push_back(s);
-  prune();
-  saveIndex();
-  return s;
-}
-
-bool TimeMachine::read(int id, std::string* data) const { return readFile(fDir + "/" + std::to_string(id) + ".snap", data); }
-
-void TimeMachine::prune() {
-  while ((int)fSnaps.size() > fKeep) {
-    auto it = std::find_if(fSnaps.begin(), fSnaps.end(), [](const Snapshot& s) { return s.label.rfind("Before", 0) != 0; });
-    if (it == fSnaps.end()) it = fSnaps.begin();
-    std::error_code ec;
-    std::filesystem::remove(fDir + "/" + std::to_string(it->id) + ".snap", ec);
-    fSnaps.erase(it);
-  }
-  saveIndex();
-}
-
-static std::string clockText(double t) {
-  std::time_t tt = (std::time_t)t;
-  std::tm tmv{};
-#if defined(_WIN32)
-  localtime_s(&tmv, &tt);
-#else
-  localtime_r(&tt, &tmv);
-#endif
-  char b[32];
-  std::strftime(b, sizeof b, "%d %b %H:%M", &tmv);
-  return b;
-}
-
-View* openTimeMachine(Window& w, TimeMachine& tm, std::function<void(const Snapshot&, const std::string&)> restore) {
-  auto box = std::make_unique<PanelBox>(460);
-  PanelBox* b = box.get();
-  b->add<Label>("Time Machine", 4, Label::Ink, 600);
-  const auto& snaps = tm.list();
-  if (snaps.empty()) {
-    b->add<Label>("No versions yet. One is kept at each save.", 2, Label::Mut);
-    View* row = b->add<View>();
-    row->row().justify(2);
-    row->add<Button>("Close", [b, &w] { w.closeLayer(b); })->setOn(true);
-    return w.openLayer(std::move(box), {0, 0}, true);
-  }
-  Label* cap = b->add<Label>("", 2, Label::Lab);
-  Slider* sl = b->add<Slider>(430.f);
-  ScrollView* sv = b->add<ScrollView>();
-  sv->height(220);
-  View* c = sv->content();
-  c->gap(1);
-  auto rowsP = std::make_shared<std::vector<ListRow*>>();
-  auto& rows = *rowsP;
-  auto sel = std::make_shared<int>((int)snaps.size() - 1);
-  auto show = [cap, sl, rowsP, &snaps, sel](int i) {
-    *sel = i;
-    const Snapshot& s = snaps[i];
-    cap->setText(s.label + " · " + clockText(s.time));
-    for (size_t k = 0; k < rowsP->size(); ++k) (*rowsP)[k]->setCurrent((int)k == i);
-    float f = snaps.size() > 1 ? float(i) / float(snaps.size() - 1) : 1.f;
-    if (std::fabs(sl->value() - f) > 1e-4f) sl->setValue(f);
-  };
-  auto go = [&w, &tm, restore, b, sel](int i) {
-    std::string data;
-    Snapshot s = tm.list()[i];
-    if (!tm.read(s.id, &data)) { w.notify("That version could not be read", 3); return; }
-    w.closeLayer(b);
-    if (restore) restore(s, data);
-  };
-  for (int i = (int)snaps.size() - 1; i >= 0; --i) {  // newest on top
-    std::string kb = std::to_string((int)(snaps[i].bytes / 1024)) + " KB";
-    rows.push_back(nullptr);
-    rows.back() = c->add<ListRow>(clockText(snaps[i].time), snaps[i].label, kb, [i, show, go](int clicks) { show(i); if (clicks >= 2) go(i); });
-  }
-  std::reverse(rows.begin(), rows.end());  // index = snapshot index (oldest first)
-  sl->onChange = [show, &snaps](float v) { show(std::clamp((int)std::lround(v * (snaps.size() - 1)), 0, (int)snaps.size() - 1)); };
-  View* row = b->add<View>();
-  row->row().gap(8).justify(2);
-  row->add<Button>("Cancel", [b, &w] { w.closeLayer(b); });
-  row->add<Button>("Restore this version", [go, sel] { go(*sel); })->setOn(true);
-  show((int)snaps.size() - 1);
-  return w.openLayer(std::move(box), {0, 0}, true);
 }
 
 // ---- start screen
