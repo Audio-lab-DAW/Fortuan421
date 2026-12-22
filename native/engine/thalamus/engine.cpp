@@ -685,6 +685,11 @@ std::string loadProject(const std::string& scenePath) {
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
     return ::loadProject(scenePath);
 }
+std::string applyScene(const al::SceneDoc& doc, bool fresh) {
+    std::lock_guard<std::mutex> l(E.cmdM);
+    if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
+    return ::applyScene(doc, fresh);
+}
 std::string openOutput(const std::string& uid, double rate, int buffer) {
     std::lock_guard<std::mutex> l(E.cmdM);
     Msg m;
@@ -721,7 +726,7 @@ int setParam(uint64_t gen, int handle, double base, double raw, bool hasRaw) {
     if (!std::isfinite(base) || (hasRaw && !std::isfinite(raw)) || handle < 0 || handle > 65535) { E.pvBad++; return -2; }
     if (!hasRaw && T->ok(handle) && T->e[handle].map.size() < 2 && T->e[handle].kind != PK_CTL) { E.pvBad++; return -2; }   // as pvPost
     if (!T->post(handle, (float)std::max(0.0, std::min(1.0, base)), raw, hasRaw)) { E.pvUnknown++; return 0; }
-    E.pvVals++; return 1;
+    dirtyMark(T->e[handle].node, T->e[handle].kind); E.pvVals++; return 1;
 }
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain) {
     std::lock_guard<std::mutex> l(gPreviewLock);

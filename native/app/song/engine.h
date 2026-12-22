@@ -60,6 +60,9 @@ class Engine {
   virtual bool hasSound() const = 0;
   // Loads a scene (JSON text, fm::scene) on a worker; done(ok, error or summary) is called later from poll().
   virtual void load(const std::string& sceneJson, const std::string& workDir, std::function<void(bool, std::string)> done) = 0;
+  // task W2-C: the scene as the song holds it (Song::sceneLive), without text or a file. The engine takes over what differs from
+  // the scene before and keeps the rest playing; fresh = another song (nothing of the one before goes on).
+  virtual void loadScene(const fm::Value& scene, const std::string& workDir, bool fresh, std::function<void(bool, std::string)> done);
   virtual bool loading() const = 0;
   // task RST-A: the song's tempo changes. Set just before load(); from then on every beat given to this class is a song beat
   // and every beat it gives back too: the engine link puts them on 421Thalamus' straight line (song/tempo.h).

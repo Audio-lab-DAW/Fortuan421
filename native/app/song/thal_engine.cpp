@@ -23,7 +23,9 @@
 #include <unordered_map>
 
 #include "song/engine.h"
+#include "json.h"
 #include "thalamus.h"
+#include "../mix/scene_doc.h"
 #include "../../common/coreaudio.h"  // micAccess
 
 namespace fn::song {
@@ -59,11 +61,17 @@ class ThalEngine : public Engine {
   bool hasSound() const override { return true; }
 
   void load(const std::string& scene, const std::string& dir, std::function<void(bool, std::string)> done) override {
+    fm::Value v;
+    std::string err;
+    fm::json::read(scene, v, err);
+    loadScene(v, dir, true, std::move(done));
+  }
+  void loadScene(const fm::Value& scene, const std::string& dir, bool fresh, std::function<void(bool, std::string)> done) override {
     fLoading = true;
-    post([this, scene, dir, map = fMap, live = liveList(), done = std::move(done)] {
-      std::string path = dir + "/scene.json", res;
+    post([this, scene, dir, fresh, map = fMap, live = liveList(), done = std::move(done)] {
+      std::string res;
       bool ok = false;
-      { std::ofstream f(path, std::ios::binary); f << lineScene(scene, map); }
+      const al::SceneDoc doc = docOf(scene, dir, map, fresh);
       if (!fOpen) {
         std::string o = openChosen();
         if (!fOpen) res = "the sound output did not open: " + o;
@@ -77,7 +85,7 @@ class ThalEngine : public Engine {
         }
       }
       if (fOpen) {
-        res = thal::loadProject(path);
+        res = thal::applyScene(doc, fresh);
         ok = res.rfind("\"ok\":true", 0) == 0;
         thal::command("{\"cmd\":\"meters\",\"on\":true}");
       }
@@ -494,6 +502,40 @@ class ThalEngine : public Engine {
     return r;
   }
 
+  // task W2-C: the scene as the engine reads it. A track that is the same as in the scene before keeps its object, so nothing is
+  // converted, compared or made for it. Engine thread only.
+  static al::JValue jOf(const fm::Value& v) {
+    al::JValue o;
+    if (v.isBool()) { o.t = al::JValue::Bool; o.b = v.boolean(); }
+    else if (v.isNum() && std::isfinite(v.num())) { o.t = al::JValue::Number; o.n = v.num(); }
+    else if (v.isStr()) { o.t = al::JValue::String; o.s = std::string(v.str()); }
+    else if (v.isArr()) { o.t = al::JValue::Array; o.a.reserve(v.size()); for (size_t i = 0; i < v.size(); ++i) o.a.push_back(jOf(v.at(i))); }
+    else if (v.isObj()) { o.t = al::JValue::Object; o.o.reserve(v.obj()->size()); for (uint32_t i = 0; i < v.obj()->size(); ++i) o.o.emplace_back(fm::keyText(v.obj()->keyAt(i)), jOf(v.obj()->valAt(i))); }
+    else o.t = al::JValue::Null;
+    return o;
+  }
+  al::SceneDoc docOf(const fm::Value& scene, const std::string& dir, const TempoMap& map, bool fresh) {
+    if (fresh || map != fDocMap) fDocNodes.clear();
+    fDocMap = map;
+    al::SceneDoc d;
+    d.dir = dir;
+    const fm::Value N = scene.get("nodes");
+    std::unordered_map<std::string, DocNode> now;
+    for (size_t i = 0; i < N.size(); ++i) {
+      const fm::Value n = N.at(i);
+      const std::string id(n.get("id").str());
+      auto was = fDocNodes.find(id);
+      DocNode k = was != fDocNodes.end() && fm::equal(was->second.v, n) ? was->second
+                                                                       : DocNode{n, std::make_shared<const al::JValue>(jOf(map.on() ? lineNodeValue(n, map) : n))};
+      d.nodes.push_back(k.j);
+      now[id] = std::move(k);
+    }
+    fDocNodes = std::move(now);
+    fm::Value h = fm::objWithout(scene, fm::key("nodes"));
+    if (map.on()) h = fm::objWith(h, fm::key("tmap"), tmapOf(map));
+    d.head = std::make_shared<const al::JValue>(jOf(h));
+    return d;
+  }
   void post(std::function<void()> f) {
     { std::lock_guard<std::mutex> g(fQM); fQ.push_back(std::move(f)); }
     fQC.notify_one();
@@ -814,6 +856,9 @@ class ThalEngine : public Engine {
   double fLoopA = 0, fLoopB = 0;
   long long fLastHeard = -1;
   double fAt = 0, fBpm = 120, fStopBeat = 0;
+  struct DocNode { fm::Value v; std::shared_ptr<const al::JValue> j; };
+  std::unordered_map<std::string, DocNode> fDocNodes;  // by track id: the scene the engine has (engine thread)
+  TempoMap fDocMap;
   TempoMap fHeard;       // the tempo changes of the song that sounds now (fMap: of the newest one)
   double fSongBeat = 0;  // the last beat given out
   double fJump = -1, fJumpT = -1;

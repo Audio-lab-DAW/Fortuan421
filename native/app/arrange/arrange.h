@@ -767,6 +767,7 @@ class ArrangeScreen : public View, public ClipsHost {
   struct { int edge = 0; float y0 = 0, h0 = 0, v0 = 0; } fMasterSize;
   struct MapJob { std::atomic<bool> done{false}; std::vector<MasterMap::Cell> cells; std::string error; };
   std::shared_ptr<MapJob> fMapJob;          // the lane's measurement, worked out on a thread of its own
+  bool fOtherSong = true;                              // the next scene is another song's: nothing of the one before plays on
   bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false, fSpecTail = false;
   double fReloadAt = 0;  // the engine was busy rendering a file: load the song again then (0 = nothing waits, -1 = in a second)
   bool fSoundAsked = false;  // task MWV: keys or a preview sound while the song stands

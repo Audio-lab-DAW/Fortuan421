@@ -1055,10 +1055,11 @@ std::string Song::playNodeJson(const std::string& track, const std::vector<Value
   return k ? std::string("{\"") + k + "\":" + fm::json::toText(n.get(k)) + "}" : "";
 }
 
-std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const {
-  std::string text = sceneJson(sr, audioDir, true), err;
-  Value sc;
-  if (fair.empty() || !fm::json::read(text, sc, err)) return text;
+std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const { return fm::json::toText(sceneLive(sr, audioDir)); }
+
+Value Song::sceneLive(double sr, const std::string& audioDir) const {
+  Value sc = sceneFrom(value(), sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
+  if (fair.empty()) return sc;
   Value N = sc.get("nodes");
   std::vector<Value> out;
   for (size_t i = 0; i < N.size(); ++i) {
@@ -1067,7 +1068,7 @@ std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const {
     if (g != 1 && n.get("vol").isNum()) n = fm::objWith(n, fm::key("vol"), Value::num(n.get("vol").num() * g));
     out.push_back(n);
   }
-  return fm::json::toText(fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out))));
+  return fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
 }
 
 std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const std::vector<std::string>& ids) const {

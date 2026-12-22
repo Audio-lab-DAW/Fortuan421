@@ -391,6 +391,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fHands.clear();
   fMasterLive = false;
   fSong = std::move(s);
+  fOtherSong = true;
   fLaunch.bind(fSong.get(), fEngine.get());
   fLaunch.needTransport = [this] { if (!playing()) play(fCursor); };
   fLaunch.allStopped = [this] { stop(); };
@@ -460,14 +461,18 @@ void ArrangeScreen::reloadEngine() {
   std::filesystem::create_directories(fWorkDir, ec);
   prepareWarps();
   syncLiveTracks();  // before the scene, so the first load already knows them
-  std::string scene = fSong->sceneJsonLive(48000, fWorkDir + "/audio");
+  const fm::Value scene = fSong->sceneLive(48000, fWorkDir + "/audio");
   { auto l = fSong->sendLinks(); fLinks = {l.begin(), l.end()}; }
   fEngine->setTempo(fSong->tempo);
   fSentAtLoad = fLaunch.sent;
   fStatus->setText(fEngine->name() + ": loading…");
   ++stats.loads;
-  fEngine->load(scene, fWorkDir, [this](bool ok, std::string res) {
+  // task W2-C: 421Thalamus takes what differs from the scene it plays, everything else goes on (parts/edit.inc)
+  const bool other = fOtherSong;
+  fOtherSong = false;
+  fEngine->loadScene(scene, fWorkDir, other, [this, other](bool ok, std::string res) {
     stats.loadOk = ok;
+    if (!ok && other) fOtherSong = true;
     stats.lastLoad = res;
     if (!ok && res.find("\"exporting\":true") != std::string::npos) {  // an export or the assistant's listening runs: load after it
       fStatus->setText(fEngine->name() + ": rendering…");

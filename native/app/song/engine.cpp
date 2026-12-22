@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): SimEngine and the engine factory (see engine.h).
 #include "song/engine.h"
+#include "json.h"
 
 #include <algorithm>
 #include <cmath>
@@ -65,6 +66,10 @@ double sceneBpm(const std::string& s) {
   return b > 0 ? b : 120;
 }
 
+}  // namespace
+void Engine::loadScene(const fm::Value& scene, const std::string& workDir, bool, std::function<void(bool, std::string)> done) { load(fm::json::toText(scene), workDir, std::move(done)); }
+namespace {
+
 // The test clock: plays in time with the UI frame clock, no sound, no meters.
 class SimEngine : public Engine {
  public:
@@ -73,6 +78,14 @@ class SimEngine : public Engine {
   void load(const std::string& scene, const std::string&, std::function<void(bool, std::string)> done) override {
     fBpm = sceneBpm(scene);
     fIds = sceneIds(scene);
+    fDone = std::move(done);
+  }
+  void loadScene(const fm::Value& scene, const std::string&, bool, std::function<void(bool, std::string)> done) override {
+    const double b = scene.get("bpm").num();
+    fBpm = b > 0 ? b : 120;
+    fIds.clear();
+    const fm::Value N = scene.get("nodes");
+    for (size_t i = 0; i < N.size(); ++i) fIds.push_back(std::string(N.at(i).get("id").str()));
     fDone = std::move(done);
   }
   bool loading() const override { return bool(fDone); }

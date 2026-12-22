@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+namespace al { struct SceneDoc; }
 namespace thal {
 
 // ---- lines out ---------------------------------------------------------------------------------------------------
@@ -47,6 +48,10 @@ std::string devicesLine();  // {"backend":..,"defaultOutput":..,"devices":[..]}
 // ---- typed calls (the native app) ------------------------------------------------------------------------------------
 // Each returns the body of the matching command's answer ("\"ok\":true,..." without the braces) where there is one.
 std::string loadProject(const std::string& scenePath);   // as {"cmd":"project","path":..}
+// task W2-C: the song after an edit, in memory (mix/scene_load.h: SceneDoc; the nodes an edit left alone are the same pointers as in
+// the call before). The engine takes over only what differs and keeps everything else playing: "way" in the answer says how
+// (none, values, clips, part, whole; parts/edit.inc). fresh: another song.
+std::string applyScene(const al::SceneDoc& doc, bool fresh = false);
 std::string openOutput(const std::string& uid, double rate = 0, int buffer = 0);   // as {"cmd":"open"}; 0 = the device's own
 void closeOutput();                                       // as {"cmd":"close"}
 std::string play(double beat = 0, double inMs = 0);       // as {"cmd":"play"}

@@ -55,7 +55,10 @@ struct Eng {
     // thread at the start of its next callback (one quantum: 128 frames, 2.7 ms at 48 kHz), never by reloading it.
     // gen: the project they were resolved against (a reload makes older ones stale). parDone: the last seq applied.
     struct ParMsg { int node = -1; int kind = 0; int slot = -1; double v = 0; JValue p; uint64_t gen = 0; uint64_t seq = 0; };
-    std::mutex parM; std::vector<ParMsg> parQ; uint64_t gen = 0;
+    std::mutex parM; std::vector<ParMsg> parQ, parBin; uint64_t gen = 0;   // parBin (task W2-C): messages an audio thread is done with, let go by the command thread
+    // task W2-C: the scene that plays (parts/edit.inc), the tracks that got values it does not have (by node, the master last),
+    // the edits by the way they took (values, clips, part, whole) and what the last load left out
+    SceneDoc doc; std::vector<uint8_t> dirty; std::atomic<uint64_t> edits[4] = {}; std::string skippedText = "[]";
     // task VE3 (alengine 1.42): the parameter table of the playing graph (core/param_table.h). The command thread builds one per
     // 'pmap' and publishes it here; the audio threads read the pointer at each quantum. A table that was replaced waits in pvOld and
     // is freed, with the current one, only when a project load has both audio threads off the graph (loadProject), so a thread never
@@ -270,6 +273,7 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
             if (!mine) { if (keep != qi) E.parQ[keep] = std::move(m); keep++; continue; }
         }
         last = std::max(last, m.seq);
+        struct Bin { Eng::ParMsg& m; ~Bin() { if (E.parBin.size() < E.parBin.capacity()) E.parBin.push_back(std::move(m)); } } bin{m};   // room was made when it was queued: no allocation, and nothing is freed here
         if (!g || m.gen != E.gen) continue;
         if (m.kind == PK_MASTER) { g->master = (float)m.v; n++; continue; }
         if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); n++; } continue; }
@@ -288,6 +292,22 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
     E.parQ.resize(keep);   // never grows: no allocation
     E.parApplied += n; if (last > E.parDone.load(std::memory_order_relaxed)) E.parDone = last;
     if (n) E.autoDirty = true;   // task NB, automation: an automated value the page set gets the lane's value back at the next quantum
+}
+// task W2-C: which tracks got values the scene does not have (parts/edit.inc reads it), and the way to the audio threads
+enum { DT_MIX = 1, DT_DEV = 2 };
+static void dirtyMark(int node, int kind) {   // command thread
+    BusGraph* g = E.graph; if (!g) return;
+    const size_t i = node == -2 ? g->nodes.size() : (size_t)std::max(0, node);
+    if (i < E.dirty.size()) E.dirty[i] |= kind == PK_FX || kind == PK_INST ? DT_DEV : DT_MIX;
+}
+// messages for the audio threads; what they are done with is let go here, never there
+static void parSend(std::vector<Eng::ParMsg>& q, uint64_t seq) {
+    std::vector<Eng::ParMsg> done;
+    std::lock_guard<std::mutex> l(E.parM);
+    done.swap(E.parBin);
+    if (q.empty() && seq > E.parDone) E.parDone = seq;
+    for (auto& x : q) { x.gen = E.gen; x.seq = seq; E.parQ.push_back(std::move(x)); }
+    E.parBin.reserve(E.parQ.size());
 }
 // An export that holds the engine. One made in the background ("bg", a picture for the app: its own graph, no plug-ins)
 // never does; exportInWay also tells it to give up, and does not wait for it: play starts at once.

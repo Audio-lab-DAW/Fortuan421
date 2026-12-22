@@ -166,6 +166,8 @@ Value lineAudio(const Value& a, const TempoMap& m) {
   return o;
 }
 
+}  // namespace
+
 // 'tmap': [[line beat, song beat, bpm], ...] at every change, just before it, and every 1/8 beat of a glide
 Value tmapOf(const TempoMap& m) {
   std::vector<Value> T;
@@ -187,7 +189,18 @@ Value tmapOf(const TempoMap& m) {
   }
   return fm::makeArr(std::move(T));
 }
-}  // namespace
+
+Value lineNodeValue(const Value& node, const TempoMap& m) {
+  Value n = node;
+  if (n.get("clips").isArr()) n = fm::objWith(n, fm::key("clips"), lineClips(n.get("clips"), m));
+  Value A = n.get("aclips");
+  if (A.isArr()) {
+    std::vector<Value> ac;
+    for (size_t k = 0; k < A.size(); ++k) ac.push_back(lineAudio(A.at(k), m));
+    n = fm::objWith(n, fm::key("aclips"), fm::makeArr(std::move(ac)));
+  }
+  return n;
+}
 
 std::string lineScene(const std::string& scene, const TempoMap& m) {
   Value sc;
@@ -195,17 +208,7 @@ std::string lineScene(const std::string& scene, const TempoMap& m) {
   if (!m.on() || !fm::json::read(scene, sc, err) || !sc.get("nodes").isArr()) return scene;
   Value nodes = sc.get("nodes");
   std::vector<Value> out;
-  for (size_t i = 0; i < nodes.size(); ++i) {
-    Value n = nodes.at(i);
-    if (n.get("clips").isArr()) n = fm::objWith(n, fm::key("clips"), lineClips(n.get("clips"), m));
-    Value A = n.get("aclips");
-    if (A.isArr()) {
-      std::vector<Value> ac;
-      for (size_t k = 0; k < A.size(); ++k) ac.push_back(lineAudio(A.at(k), m));
-      n = fm::objWith(n, fm::key("aclips"), fm::makeArr(std::move(ac)));
-    }
-    out.push_back(n);
-  }
+  for (size_t i = 0; i < nodes.size(); ++i) out.push_back(lineNodeValue(nodes.at(i), m));
   sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
   return fm::json::toText(fm::objWith(sc, fm::key("tmap"), tmapOf(m)));
 }

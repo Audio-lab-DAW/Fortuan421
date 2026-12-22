@@ -84,8 +84,8 @@ static void tbAlloc() {
     const size_t N = g->nodes.size(); const int Q = g->quantum;
     const int dmax = std::max(2, (int)std::ceil(0.25 * g->sr / Q));   // up to 250 ms ahead
     E.tbD = E.tbDSet = std::max(2, std::min(dmax, (int)std::ceil(E.tbAheadMs.load() * g->sr / 1000.0 / Q)));
-    E.tbQ.assign((size_t)dmax + 1, Eng::TbSlot());
-    for (auto& sl : E.tbQ) { sl.live.assign(N, 0); sl.data.assign(N * 2 * (size_t)Q, 0.f); }
+    if (E.tbQ.size() != (size_t)dmax + 1) E.tbQ.assign((size_t)dmax + 1, Eng::TbSlot());
+    for (auto& sl : E.tbQ) { sl.live.assign(N, 0); sl.data.resize(N * 2 * (size_t)Q); }   // task W2-C: not cleared: a slot is written before it is read
     E.cbLive.assign(N, 1); E.cbSrcL.assign(N, nullptr); E.cbSrcR.assign(N, nullptr);
     E.cuRing.assign((size_t)(dmax + 1) * 2 * (size_t)Q, 0.f); E.cuMask.assign(N, 0); E.cuSrcL.assign(N, nullptr); E.cuSrcR.assign(N, nullptr);
     E.cuK = -1; E.tbRetAt.store(-1); E.tbRetOk.store(-1);
@@ -160,10 +160,8 @@ static std::string queueParams(const std::string& list, uint64_t seq) {
         q.push_back(std::move(pm));
     }
     const size_t n = q.size();
-    {   std::lock_guard<std::mutex> l(E.parM);
-        if (q.empty() && seq > E.parDone) E.parDone = seq;
-        for (auto& x : q) E.parQ.push_back(std::move(x));
-    }
+    for (auto& x : q) dirtyMark(x.node, x.kind);
+    parSend(q, seq);
     return "\"ok\":true,\"seq\":" + std::to_string(seq) + ",\"queued\":" + std::to_string(n) + ",\"missing\":[" + miss + "]";
 }
 
