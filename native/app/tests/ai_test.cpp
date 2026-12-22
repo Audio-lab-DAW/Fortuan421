@@ -1,0 +1,734 @@
+// Fortuan Native (task NUI stage 15): headless checks of analysis and AI.
+//   fortuan_native_ai_test --out DIR [--song F.421]
+// Stems (STFT, HTDemucs and RoFormer chunking with stand-in models, Quick), archives, SHA-256, sample listening
+// (similar, fits), mix analyser, Generate, Sing to notes, MIDI files, the assistant's conversation with a fake AI (Claude
+// and OpenAI formats, tool calls, local answers), and screenshots of every screen. Optional, real model (not in CI):
+//   FN_ORT_LIB=/path/libonnxruntime.so FN_STEM_MODEL=/path/htdemucs_fp16weights.onnx FN_STEM_WAV=song.wav
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <random>
+#include <thread>
+
+#include "ai/ai.h"
+#include "core/app_core.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "miniz/miniz.h"
+#include "platform/fontmgr.h"
+#include "song/song.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using namespace fn::ai;
+
+namespace {
+int gFails = 0, gChecks = 0;
+void check(bool ok, const std::string& what) {
+  ++gChecks;
+  if (!ok || std::getenv("FN_VERBOSE")) std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+std::string f1s(double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return b; }
+double ms(std::chrono::steady_clock::time_point t0) {
+  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+}
+
+Audio tone(double hz, double secs, double amp = .5, double sr = 44100, double hz2 = 0) {
+  Audio a;
+  a.sr = sr;
+  const size_t n = (size_t)(secs * sr);
+  a.ch.assign(2, std::vector<float>(n));
+  for (size_t i = 0; i < n; ++i) {
+    double v = amp * std::sin(2 * kPi * hz * i / sr);
+    if (hz2 > 0) v += amp * .5 * std::sin(2 * kPi * hz2 * i / sr);
+    a.ch[0][i] = a.ch[1][i] = (float)v;
+  }
+  return a;
+}
+Audio noise(double secs, double amp, uint32_t seed, double sr = 44100) {
+  Audio a;
+  a.sr = sr;
+  std::mt19937 r(seed);
+  std::uniform_real_distribution<float> d(-1, 1);
+  a.ch.assign(2, std::vector<float>((size_t)(secs * sr)));
+  for (size_t i = 0; i < a.frames(); ++i) { a.ch[0][i] = (float)(amp * d(r)); a.ch[1][i] = (float)(amp * d(r)); }
+  return a;
+}
+Audio drums(double bpm, int beats, double sr = 44100) {  // kick on every beat, noise hat on the off beats
+  Audio a;
+  a.sr = sr;
+  const size_t spb = (size_t)(60 / bpm * sr);
+  a.ch.assign(2, std::vector<float>(spb * beats, 0.f));
+  std::mt19937 r(3);
+  std::uniform_real_distribution<float> d(-1, 1);
+  for (int b = 0; b < beats; ++b) {
+    for (size_t i = 0; i < spb / 3; ++i) {
+      const double t = (double)i / sr, v = .8 * std::exp(-t * 18) * std::sin(2 * kPi * (50 + 120 * std::exp(-t * 40)) * t);
+      a.ch[0][b * spb + i] += (float)v;
+      a.ch[1][b * spb + i] += (float)v;
+    }
+    for (size_t i = 0; i < spb / 8; ++i) {
+      const double v = .3 * std::exp(-(double)i / sr * 60) * d(r);
+      a.ch[0][b * spb + spb / 2 + i] += (float)v;
+      a.ch[1][b * spb + spb / 2 + i] += (float)v;
+    }
+  }
+  return a;
+}
+double maxDiff(const Audio& a, const Audio& b, size_t skip = 0) {
+  double m = 0;
+  for (size_t c = 0; c < a.ch.size(); ++c)
+    for (size_t i = skip; i + skip < a.frames(); ++i) m = std::max(m, (double)std::fabs(a.ch[c][i] - b.ch[c][i]));
+  return m;
+}
+Audio sumOf(const std::vector<Audio>& v, size_t n) {
+  Audio s;
+  s.sr = 44100;
+  s.ch.assign(2, std::vector<float>(n, 0.f));
+  for (auto& a : v) for (int c = 0; c < 2 && !a.ch.empty(); ++c) for (size_t i = 0; i < n; ++i) s.ch[c][i] += a.ch[c][i];
+  return s;
+}
+
+struct FakeHttp : Http {
+  std::vector<std::string> answers;  // bodies, in order
+  std::vector<HttpRequest> seen;
+  HttpResponse send(const HttpRequest& r) override {
+    seen.push_back(r);
+    HttpResponse res;
+    if (answers.empty()) { res.status = 500; res.body = "{}"; return res; }
+    res.status = 200;
+    res.body = answers.front();
+    answers.erase(answers.begin());
+    return res;
+  }
+};
+
+struct TestHost : Host {
+  std::string dir, pick;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done(pick.empty() ? std::vector<std::string>{} : std::vector<std::string>{pick}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf;
+  std::string out;
+  double now = 0;
+  int W = 1280, H = 820;
+  Rig(const std::string& dir, const std::string& o) : out(o) {
+    fs::create_directories(dir);
+    host.dir = dir;
+    app = std::make_unique<AppCore>(host, 50, false);
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  }
+  ui::Window& win() { return app->ui(); }
+  void frame(double dt = 1 / 60.0) {
+    now += dt;
+    if (!app->needsFrame(now)) return;
+    app->draw(surf->getCanvas(), W, H, 1, now);
+  }
+  void settle(double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
+  void waitJobs(double maxS = 60) {
+    for (double t = 0; t < maxS && app->ai()->jobs.busy(); t += 0.02) {
+      frame(0.02);
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    settle(0.3);
+  }
+  void shot(const std::string& name) {
+    settle(0.3);
+    auto t0 = std::chrono::steady_clock::now();
+    app->draw(surf->getCanvas(), W, H, 1, now, true);
+    std::printf("%s: full redraw %.2f ms (CPU raster)\n", name.c_str(), ms(t0));
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  }
+  ui::View* find(ui::View* v, const std::string& t) {
+    if (v->hidden()) return nullptr;
+    if (v->describe() == t) return v;
+    for (auto& k : v->children()) if (ui::View* f = find(k.get(), t)) return f;
+    return nullptr;
+  }
+  void closeAll() { for (ui::View* l : win().layers()) win().closeLayer(l); settle(0.2); }
+};
+
+// a gzip'd tar with one member, made here (so the archive reader is tested without the network)
+std::string makeTgz(const std::string& name, const std::string& body) {
+  std::string tar(512, '\0');
+  std::memcpy(&tar[0], name.data(), name.size());
+  char sz[12];
+  std::snprintf(sz, sizeof sz, "%011o", (unsigned)body.size());
+  std::memcpy(&tar[124], sz, 11);
+  tar[156] = '0';
+  std::memcpy(&tar[257], "ustar", 5);
+  std::memset(&tar[148], ' ', 8);
+  unsigned sum = 0;
+  for (int i = 0; i < 512; ++i) sum += (unsigned char)tar[i];
+  std::snprintf(&tar[148], 8, "%06o", sum);
+  tar += body;
+  tar.append((512 - body.size() % 512) % 512, '\0');
+  tar.append(1024, '\0');
+  size_t clen = 0;
+  void* c = tdefl_compress_mem_to_heap(tar.data(), tar.size(), &clen, TDEFL_DEFAULT_MAX_PROBES);
+  std::string gz = std::string("\x1f\x8b\x08\0\0\0\0\0\0\x03", 10) + std::string((const char*)c, clen) + std::string(8, '\0');
+  mz_free(c);
+  return gz;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash on CI still shows how far it got
+  std::string out = "ai-out", songPath;
+  for (int i = 1; i + 1 < argc; ++i) {
+    if (!std::strcmp(argv[i], "--out")) out = argv[++i];
+    else if (!std::strcmp(argv[i], "--song")) songPath = argv[++i];
+  }
+  fs::create_directories(out);
+  const fs::path root = fs::absolute(out);
+  std::atomic<bool> no{false};
+
+  // ---- SHA-256 and archives
+  check(sha256("abc", 3) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 of 'abc'");
+  {
+    std::string got, err;
+    const std::string body(70000, 'x');
+    check(extractMember(makeTgz("pkg/lib/libonnxruntime.so", body), "pkg/lib/libonnxruntime.so", got, err) && got == body, "tar.gz member extracted");
+    check(!extractMember(makeTgz("a/b", "1"), "a/c", got, err), "missing member reported: " + err);
+    for (auto& p : {"linux-x64", "mac-arm64", "mac-x64", "win-x64"}) {
+      ModelFile f = ModelStore::onnxRuntime(p);
+      check(f.sha256.size() == 64 && !f.member.empty() && f.url.find("v1.22.0") != std::string::npos, std::string("ONNX Runtime pinned for ") + p);
+    }
+  }
+
+  // ---- STFT round trip, stem pipelines with stand-in models
+  {
+    Stft S(2048, 441, 352800);
+    Audio x = noise(352800 / 44100.0, .3, 5);
+    std::vector<float> re((size_t)S.F * S.T), im(re.size()), y(352800);
+    S.forward(x.ch[0].data(), re.data(), im.data());
+    S.inverse(re.data(), im.data(), y.data());
+    double e = 0;
+    for (size_t i = 0; i < y.size(); ++i) e = std::max(e, (double)std::fabs(y[i] - x.ch[0][i]));
+    check(e < 1e-4, "STFT -> iSTFT gives the input back (max error " + std::to_string(e) + ")");
+  }
+  check(stemModels().size() == 6 && stemModel("n4") && stemModel("kar") && stemModel("quick"), "six stem choices in the drop-down");
+  {
+    const StemModel& m = *stemModel("n4");
+    Audio in = noise(20, .3, 7);
+    // stand-in HTDemucs: each stem = mix / 4 (so the stems add up to the input)
+    ModelRun run = [](const std::vector<std::pair<std::string, const Tensor*>>& x, std::vector<Tensor>& o, std::string&) {
+      const Tensor& t = *x[0].second;
+      const int64_t N = t.shape[2];
+      Tensor s;
+      s.shape = {1, 4, 2, N};
+      s.data.resize((size_t)8 * N);
+      for (int k = 0; k < 4; ++k) for (size_t i = 0; i < (size_t)(2 * N); ++i) s.data[(size_t)k * 2 * N + i] = t.data[i] * .25f;
+      o = {s};
+      return true;
+    };
+    std::vector<Audio> st;
+    std::string err;
+    const auto t0 = std::chrono::steady_clock::now();
+    bool ok = StemSplitter::demucs(m, run, in, {}, st, nullptr, no, err, 44100 * 4);
+    check(ok && st.size() == 4, "HTDemucs chunking runs (" + std::to_string((int)ms(t0)) + " ms)");
+    check(ok && maxDiff(sumOf(st, in.frames()), in, 1) < 1e-4, "HTDemucs overlap-add: the stems add up to the input");
+  }
+  {
+    // stand-in RoFormer with comp (vocals = half the spectrum): vocals + instrumental = input
+    StemModel m = *stemModel("vox");
+    m.L = 44100 * 2;
+    Audio in = noise(9, .3, 9);
+    ModelRun run = [](const std::vector<std::pair<std::string, const Tensor*>>& x, std::vector<Tensor>& o, std::string&) {
+      Tensor r = *x[0].second, i = *x[1].second;
+      for (auto& v : r.data) v *= .5f;
+      for (auto& v : i.data) v *= .5f;
+      o = {r, i};
+      return true;
+    };
+    std::vector<Audio> st;
+    std::string err;
+    bool ok = StemSplitter::roformer(m, run, in, {}, st, nullptr, no, err);
+    check(ok && st.size() == 2, "RoFormer chunking runs");
+    check(ok && maxDiff(sumOf(st, in.frames()), in) < 2e-3, "RoFormer: vocals + instrumental = input");
+    check(ok && maxDiff(st[0], [&] { Audio h = in; for (auto& c : h.ch) for (auto& v : c) v *= .5f; return h; }(), 4096) < 2e-3,
+          "RoFormer: a half mask gives half the signal");
+    // karaoke packing: a mask of 1 + 0i keeps everything in the lead
+    StemModel k = *stemModel("kar");
+    k.L = 44100 * 2;
+    ModelRun kr = [](const std::vector<std::pair<std::string, const Tensor*>>& x, std::vector<Tensor>& o, std::string&) {
+      const Tensor& t = *x[0].second;
+      Tensor mk;
+      mk.shape = {1, 1, t.shape[2] / 2, t.shape[1], 2};
+      mk.data.assign(t.data.size(), 0.f);
+      for (size_t q = 0; q < mk.data.size(); q += 2) mk.data[q] = 1;
+      o = {mk};
+      return true;
+    };
+    ok = StemSplitter::roformer(k, kr, in, {}, st, nullptr, no, err);
+    check(ok && maxDiff(st[0], in, 4096) < 2e-3, "karaoke mask packing (lead = input with a unit mask)");
+  }
+  {
+    Audio in = drums(120, 16);
+    Audio t = tone(220, in.seconds(), .2);
+    for (int c = 0; c < 2; ++c) for (size_t i = 0; i < in.frames(); ++i) in.ch[c][i] += t.ch[c][i];
+    std::vector<Audio> st;
+    const auto t0 = std::chrono::steady_clock::now();
+    StemSplitter::quick(in, {}, st, no);
+    const double q = ms(t0);
+    check(st.size() == 4 && maxDiff(sumOf(st, in.frames()), in, 2048) < 0.02, "Quick split: the four parts add up to the input (" + std::to_string((int)q) + " ms for 8 s)");
+    check(peakOf(st[0]) > peakOf(st[3]) * 0.5, "Quick split: the drums land in Drums");
+  }
+
+  // ---- AI voices (stage 15b) with stand-in graphs
+  {
+    // encoder: the mean of the first 256 spectrogram bins over the frames; converter: frame t's first noise value for
+    // its 256 samples (the noise is fixed per song frame, so this shows the chunks join in the right place)
+    ModelRun enc = [](const std::vector<std::pair<std::string, const Tensor*>>& in, std::vector<Tensor>& o, std::string&) {
+      const Tensor& s = *in[0].second;
+      Tensor t;
+      t.shape = {1, 256};
+      t.data.assign(256, 0.f);
+      const int64_t n = s.shape[1];
+      for (int64_t j = 0; j < n; ++j) for (int k = 0; k < 256; ++k) t.data[k] += s.data[j * VoiceAi::NB + k] / n;
+      o = {t};
+      return true;
+    };
+    int convCalls = 0;
+    ModelRun conv = [&convCalls](const std::vector<std::pair<std::string, const Tensor*>>& in, std::vector<Tensor>& o, std::string& e) {
+      ++convCalls;
+      const Tensor* nz = nullptr;
+      for (auto& [k, v] : in) if (k == "noise") nz = v;
+      if (!nz || in.size() != 4) { e = "inputs"; return false; }
+      const int64_t T = nz->shape[2];
+      Tensor t;
+      t.shape = {1, 1, T * 256};
+      t.data.resize((size_t)T * 256);
+      for (int64_t f = 0; f < T; ++f) for (int k = 0; k < 256; ++k) t.data[f * 256 + k] = nz->data[f];
+      o = {t};
+      return true;
+    };
+    int T = 0;
+    std::vector<float> x(kVoiceSr, 0.f);
+    (void)VoiceAi::spectrogram(x, T);
+    check(T == 86, "voice spectrogram frames for 1 s (" + std::to_string(T) + ")");
+    check(VoiceAi::noise(40, 3)[1] == VoiceAi::noise(39, 4)[2], "voice noise is fixed per song frame");
+    VoiceAi va(*new ModelStore((root / "vstore").string(), nullptr), "linux-x64", (root / "vstate").string());
+    auto vs = va.voices();
+    check(vs.size() == 3 && vs[0].builtin && vs[0].se.size() == 256 && std::fabs(vs[0].se[0]) < 1, "three built-in voices with 256-number colours");
+    check(!va.installed() && va.downloadMb() > 60, "voice model not here yet (" + f1s(va.downloadMb()) + " MB to download)");
+    va.encRun = enc;
+    va.convRun = conv;
+    std::string err;
+    Voice v;
+    Audio ex = tone(180, 4, .4, 48000, 360);
+    check(va.makeVoice("Ex", "test", ex, v, err) && !v.id.empty() && v.se.size() == 256, "voice made from a 4 s example " + err);
+    Voice v2;
+    check(!va.makeVoice("Short", "", tone(180, 1, .4), v2, err), "a 1 s example is refused: " + err);
+    vs = va.voices();
+    check(vs.size() == 4 && vs[3].id == v.id && std::fabs(vs[3].se[5] - v.se[5]) < 1e-5, "the made voice is saved and read back");
+    Audio rec = tone(220, 9.3, .4, 44100), outA;
+    convCalls = 0;
+    check(va.sing(rec, vs[0], outA, nullptr, no, err) && outA.sr == 44100 && outA.frames() == rec.frames(), "sing: same rate and length as the recording " + err);
+    check(convCalls == 3, "sing: 9.3 s converted in three 4 s chunks (" + std::to_string(convCalls) + ")");
+    {
+      std::vector<float> x22 = mono(resample(rec, kVoiceSr)), y;
+      check(VoiceAi::convert(conv, x22, v.se, v.se, y, nullptr, no, err), "convert runs");
+      int Tn = 0;
+      (void)VoiceAi::spectrogram(x22, Tn);
+      std::vector<float> nz = VoiceAi::noise(0, Tn);
+      double worst = 0;
+      for (size_t j = 0; j < std::min(y.size(), (size_t)Tn * 256); ++j) worst = std::max(worst, (double)std::fabs(y[j] - nz[j / 256]));
+      check(worst < 1e-6, "convert: the chunks join without a seam");
+    }
+    check(va.removeVoice(v.id) && va.voices().size() == 3, "a made voice can be forgotten");
+  }
+
+  // ---- sample listening
+  {
+    fs::path sd = root / "samples";
+    fs::create_directories(sd);
+    std::string err;
+    writeWav((sd / "pad A 1.wav").string(), tone(440, 2, .4, 44100, 660), err);
+    writeWav((sd / "pad A 2.wav").string(), tone(440, 2.2, .35, 44100, 660), err);
+    writeWav((sd / "noise hit.wav").string(), noise(.6, .5, 1), err);
+    writeWav((sd / "drum loop 120bpm.wav").string(), drums(120, 8), err);
+    writeWav((sd / "bass C.wav").string(), tone(65.4, 1.2, .6), err);
+    SampleLibrary lib;
+    lib.addFolder(sd.string());
+    check(lib.samples().size() == 5 && lib.todo() == 5, "library finds the 5 WAV files");
+    const auto t0 = std::chrono::steady_clock::now();
+    lib.runIdle(100, no);
+    check(lib.todo() == 0, "every sample listened to (" + std::to_string((int)ms(t0)) + " ms)");
+    const Sample* pad1 = nullptr;
+    const Sample* loop = nullptr;
+    for (auto& s : lib.samples()) { if (s.name == "pad A 1") pad1 = &s; if (s.name == "drum loop 120bpm") loop = &s; }
+    check(pad1 && pad1->a.fp.size() == 34 && !pad1->a.peaks.empty(), "fingerprint (34 numbers) and mini waveform");
+    check(loop && loop->a.kind == "loop" && std::fabs(loop->a.bpm - 120) < .5, "the loop's tempo from its name");
+    if (pad1) {
+      auto sim = lib.similar(pad1->a, 10, pad1->path);
+      check(!sim.empty() && sim[0].first->name == "pad A 2", "Find similar: the other pad comes first (" + (sim.empty() ? "" : sim[0].first->name) + ")");
+    }
+    SongKey sk = songKeyFromNotes({{57, 1}, {60, 1}, {64, 1}, {57, 1}, {59, 1}, {60, 2}, {62, 1}, {64, 2}, {65, 1}, {67, 1}, {69, 2}}, 120);
+    check(sk.root >= 0, "song key from its notes: " + keyName(sk.root, sk.mode));
+    if (loop) { Fit f = SampleLibrary::fits(loop->a, sk); check(f.tempo == 1, "Fits this song: the 120 BPM loop matches (" + f.why + ")"); }
+    SampleLibrary back;
+    back.load(lib.save());
+    check(back.samples().size() == 5 && back.todo() == 0, "listening results saved and read back");
+  }
+
+  // ---- mix analyser
+  {
+    Audio hot = tone(1000, 4, .95), bass1 = tone(70, 4, .3), bass2 = tone(75, 4, .3);
+    TrackStats a = measure(hot, "a", "Lead"), b = measure(bass1, "b", "Bass"), c = measure(bass2, "c", "Sub");
+    check(std::fabs(a.peakDb - 20 * std::log10(.95)) < .05, "peak dBFS (" + std::to_string(a.peakDb) + ")");
+    Audio ref = tone(997, 10, std::pow(10, -20 / 20.0) * std::sqrt(2.0) / std::sqrt(2.0));
+    ref.ch.resize(1);
+    const double l = integratedLufs(ref);
+    check(std::fabs(l - (-20 - 3.01 + 0.69 - 0.69)) < 1.0 || std::fabs(l + 23) < 1.0, "LUFS of a -20 dBFS 997 Hz tone, one channel (" + std::to_string(l) + ")");
+    auto fs0 = findings({a, b, c}, nullptr);
+    bool hotF = false, clash = false;
+    for (auto& f : fs0) { hotF |= f.kind == "hot"; clash |= f.kind == "clash"; }
+    check(hotF, "finding: the lead is too hot");
+    check(clash, "finding: bass and sub clash");
+    Audio wide = noise(3, .3, 4);
+    check(measure(wide).monoLossDb > 2.5, "mono loss of uncorrelated noise ~3 dB");
+  }
+
+  // ---- Generate
+  {
+    auto e = euclid(16, 4);
+    check(e[0] && e[4] && e[8] && e[12] && std::count(e.begin(), e.end(), true) == 4, "Euclid 4 in 16 = four on the floor");
+    check(genres().size() == 11 && genre("Psytrance"), "11 genres");
+    auto kit = genKit(*genre("Techno"), 4);
+    check(kit.size() > 60, "full kit, 4 bars of Techno (" + std::to_string(kit.size()) + " notes)");
+    MusicKey k{9, true};
+    auto prog = progression(*genre("House"), k, 4);
+    check(chordName(prog[0]) == "Am7", "House in A minor starts on Am7 (" + chordName(prog[0]) + ")");
+    auto ch = genChords(prog);
+    int jump = 0;
+    for (size_t i = 3; i < ch.size(); ++i) jump = std::max(jump, std::abs(ch[i].p - ch[i - 3].p));
+    check(jump <= 12, "chords voice-led (largest move " + std::to_string(jump) + " semitones)");
+    MelOpts mo;
+    mo.key = k;
+    mo.chords = prog;
+    auto mel = genMelody(mo);
+    const auto pcs = k.pcs();
+    bool inScale = !mel.empty();
+    for (auto& n : mel) inScale &= std::find(pcs.begin(), pcs.end(), n.p % 12) != pcs.end();
+    check(inScale, "melody stays in A minor (" + std::to_string(mel.size()) + " notes)");
+    std::vector<GNote> cmaj;
+    for (int p : {60, 62, 64, 65, 67, 69, 71, 72, 64, 67, 60, 60}) cmaj.push_back({(double)cmaj.size(), 1, p, .8});
+    MusicKey mk = matchKey(cmaj);
+    check(mk.root == 0 && !mk.minor, "Match: C major scale -> " + mk.name());
+    auto rev = transform(mel, "reverse", 0, k);
+    check(rev.size() == mel.size(), "transform reverse keeps the notes");
+    std::string err;
+    check(writeMidiFile((root / "kit.mid").string(), kit, 128, err) && fs::file_size(root / "kit.mid") > 100, "MIDI file written");
+    std::ifstream mf(root / "kit.mid", std::ios::binary);
+    char hd[4];
+    mf.read(hd, 4);
+    check(!std::memcmp(hd, "MThd", 4), "MIDI file header");
+  }
+
+  // ---- Sing to notes
+  {
+    Audio a;
+    a.sr = 44100;
+    a.ch.assign(1, {});
+    for (int p : {60, 64, 67}) {
+      const double hz = 440 * std::pow(2, (p - 69) / 12.0);
+      for (size_t i = 0; i < 44100 / 2; ++i) a.ch[0].push_back((float)(.4 * std::sin(2 * kPi * hz * i / 44100) + .1 * std::sin(4 * kPi * hz * i / 44100)));
+      for (size_t i = 0; i < 4410; ++i) a.ch[0].push_back(0);
+    }
+    auto n = singToNotes(a, 120);
+    std::string ps;
+    for (auto& x : n) ps += std::to_string(x.p) + " ";
+    check(n.size() >= 3 && n[0].p == 60 && n[n.size() - 1].p == 67, "Sing to notes: C E G heard (" + ps + ")");
+  }
+
+  // ---- assistant with a fake AI
+  {  // a job being picked up counts as busy: otherwise the pump stops and its result never arrives (a stuck Split, 22 Dec)
+    Jobs jobs(2);
+    int missed = 0;
+    for (int i = 0; i < 40000; ++i) {
+      bool done = false;
+      jobs.run([&done](Jobs::Cancel) -> std::function<void()> { return [&done] { done = true; }; });
+      while (!done) {
+        const bool idle = !jobs.busy();
+        jobs.pump();
+        if (idle && !done) { ++missed; jobs.wait(); }
+      }
+    }
+    check(missed == 0, "jobs: never idle while a result is still to come (" + std::to_string(missed) + " of 40000)");
+  }
+  {
+    Jobs jobs(1);
+    Skills sk;
+    FakeHttp http;
+    MemoryKeyStore keys;
+    Assistant as(&http, &keys, jobs, sk);
+    int ran = 0;
+    Skill s;
+    s.id = "t";
+    s.tools.push_back({"get_song", "song", Json::object(), [&](const Json&) { ++ran; return std::string("{\"bpm\":128}"); }});
+    s.chips = {"Check my mix"};
+    s.local = [](const std::string& t) { return t == "Check my mix" ? std::string("local answer") : std::string(); };
+    sk.add(s);
+    check(!as.hasKey(), "no key at first");
+    as.send("Check my mix");
+    check(as.messages().size() == 2 && as.messages()[1].text == "local answer", "a skill answers locally without the AI");
+    check(!as.setKey("nonsense"), "a wrong key shape is refused");
+    check(as.setKey("sk-ant-api03-" + std::string(40, 'a')) && as.hasKey(), "key saved in the key store");
+    http.answers = {
+        R"({"content":[{"type":"tool_use","id":"tu1","name":"get_song","input":{}}],"stop_reason":"tool_use","usage":{"input_tokens":1000,"output_tokens":50}})",
+        R"({"content":[{"type":"text","text":"It runs at 128 BPM."}],"stop_reason":"end_turn","usage":{"input_tokens":1200,"output_tokens":20}})"};
+    as.send("How fast is it?");
+    for (int i = 0; i < 500 && as.busy(); ++i) { jobs.pump(); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+    jobs.wait();
+    check(ran == 1, "the AI's tool call ran on our side");
+    check(!as.messages().empty() && as.messages().back().text == "It runs at 128 BPM.", "the AI's answer after the tool");
+    check(http.seen.size() == 2 && http.seen[0].url == "https://api.anthropic.com/v1/messages", "two Claude API requests");
+    bool keyHdr = false;
+    for (auto& h : http.seen[0].headers) keyHdr |= h.first == "x-api-key" && h.second.rfind("sk-ant-", 0) == 0;
+    check(keyHdr, "the key goes only in the header");
+    Json body2 = Json::parse(http.seen[1].body);
+    check(body2.find("messages") && body2.find("messages")->a.size() == 3 && body2.find("tools"), "second request carries the tool result");
+    check(as.monthUsd() > 0, "spend counted (" + std::to_string(as.monthUsd()) + " $)");
+    // OpenAI-compatible (Ollama: no key)
+    as.clear();
+    as.settings.provider = "ollama";
+    http.seen.clear();
+    http.answers = {
+        R"({"choices":[{"message":{"content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"get_song","arguments":"{}"}}]}}],"usage":{"prompt_tokens":10,"completion_tokens":5}})",
+        R"({"choices":[{"message":{"content":"128 BPM."}}]})"};
+    as.send("Tempo?");
+    jobs.wait();
+    for (int i = 0; i < 500 && as.busy(); ++i) { jobs.pump(); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+    check(ran == 2 && !as.messages().empty() && as.messages().back().text == "128 BPM.", "OpenAI-compatible provider with function calls");
+    check(!http.seen.empty() && http.seen[0].url == "http://127.0.0.1:11434/v1/chat/completions", "Ollama address");
+    Json b2 = http.seen.size() > 1 ? Json::parse(http.seen[1].body) : Json();
+    bool toolMsg = false;
+    if (auto* m = b2.find("messages")) for (auto& x : m->a) toolMsg |= x.get("role") == "tool" && x.get("tool_call_id") == "c1";
+    check(toolMsg, "tool result sent back as a 'tool' message");
+    check(redact("key sk-ant-api03-abcdefghijklmnop here").find("abcdefgh") == std::string::npos, "keys are redacted from errors");
+  }
+
+  // ---- the app's screens
+  {
+    Rig r((root / "state").string(), out);
+    AiServices* ai = r.app->ai();
+    check(ai != nullptr, "AppCore made the AI services");
+    for (const char* id : {"help.assistant", "note.generate", "note.sing", "audio.splitStems", "smp.panel", "inst.cortex.models", "ni.mixCheck",
+                           "audio.voiceAi", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "fx.snps.add", "inst.cortex.add"})
+      check(r.app->frame().cmds.find(id) != nullptr, std::string("command ") + id);
+    if (!songPath.empty()) {
+      check(r.app->openSong(songPath), "song opened for the screens");
+      r.settle(1);
+    }
+    // assistant: greeting, a local answer, a key-less answer
+    r.app->frame().cmds.run("help.assistant");
+    r.settle();
+    check(ai->assistantView && r.find(ai->assistantView, "Hi, I'm axolotl."), "assistant opens with the greeting");
+    r.shot("assistant-welcome");
+    auto clipCount = [&] {
+      size_t n = 0;
+      if (song::Song* s = ai->bridge.song ? ai->bridge.song() : nullptr) for (auto& t : s->tracks) n += t.clips.size();
+      return n;
+    };
+    const size_t clipsBefore = clipCount();
+    ai->assistant.send("Write a techno beat");
+    r.settle();
+    if (!songPath.empty()) {
+      check(clipCount() == clipsBefore + 1, "the beat is written into a new clip of the song (" + ai->assistant.messages()[1].text + ")");
+      check(ai->bridge.undo && ai->bridge.undo() && clipCount() == clipsBefore, "undo takes the written clip back");
+      ai->assistant.send("Write a techno beat");
+      r.settle();
+      ai->assistant.clear();
+      ai->assistant.send("Write a techno beat");
+      r.settle();
+    }
+    check(!ai->generated.empty() && ai->assistant.messages().size() == 2, "assistant writes a beat locally (" + std::to_string(ai->generated.size()) + " notes)");
+    ai->assistant.send("Check my mix");
+    r.waitJobs(120);
+    check(ai->assistant.messages().size() == 4, "assistant: Check my mix answers");
+    r.shot("assistant-chat");
+    std::printf("mix answer: %s\n", ai->assistant.messages()[3].text.c_str());
+    r.closeAll();
+    // Generate
+    r.app->frame().cmds.run("note.generate");
+    r.settle();
+    check(!ai->generated.empty(), "Generate shows a full kit");
+    r.shot("generate");
+    r.closeAll();
+    // Split (Quick, on a made-up song) — no download needed
+    std::string err;
+    Audio mixA = drums(124, 16);
+    Audio t = tone(330, mixA.seconds(), .2);
+    for (int c = 0; c < 2; ++c) for (size_t i = 0; i < mixA.frames(); ++i) mixA.ch[c][i] += t.ch[c][i];
+    writeWav((root / "song.wav").string(), mixA, err);
+    const size_t tracksAtSplit = !songPath.empty() && ai->bridge.song() ? ai->bridge.song()->tracks.size() : 0;
+    ui::View* sp = ai->openSplit((root / "song.wav").string());
+    r.settle();
+    r.shot("split");
+    for (auto& k : sp->children()) (void)k;
+    // pick Quick and run it through the screen's own button path
+    {
+      std::function<ui::View*(ui::View*, const std::string&)> byText = [&](ui::View* v, const std::string& s) -> ui::View* {
+        if (v->describe() == s) return v;
+        for (auto& k : v->children()) if (auto* f = byText(k.get(), s)) return f;
+        return nullptr;
+      };
+      auto* quick = static_cast<ui::Button*>(byText(sp, "Quick (sketch)"));
+      auto* go = static_cast<ui::Button*>(byText(sp, "Split"));
+      std::printf("split: quick %p go %p\n", (void*)quick, (void*)go);
+      if (quick && quick->onClick) quick->onClick();
+      std::printf("split: quick picked\n");
+      if (go && go->onClick) go->onClick();
+      std::printf("split: started\n");
+      r.waitJobs(60);
+      // the split runs as chained jobs (read, split, write): the pool can be idle for a moment between them
+      for (int i = 0; i < 300 && ai->lastSplitInfo.empty(); ++i) r.waitJobs(0.2);
+      check(ai->lastSplitInfo.rfind("4 stems", 0) == 0, "Split sheet: Quick split wrote 4 stems (" + ai->lastSplitInfo + ")");
+      if (!songPath.empty() && ai->bridge.song()) {
+        song::Song& s = *ai->bridge.song();
+        bool named = s.tracks.size() == tracksAtSplit + 4;
+        for (size_t i = tracksAtSplit; named && i < s.tracks.size(); ++i)
+          named = s.tracks[i].kind == "audio" && s.tracks[i].clips.size() == 1 && s.tracks[i].clips[0].start == 0 && !s.tracks[i].clips[0].buf.empty() &&
+                  s.audio.count(s.tracks[i].clips[0].buf);
+        check(named && s.tracks[tracksAtSplit].name == "Drums", "split stems became 4 new audio tracks from the start (" +
+                                                                    (s.tracks.empty() ? "" : s.tracks.back().name) + ")");
+        // save + reopen keeps them (the stems go into the .421 as FLAC parts)
+        std::string err2;
+        const std::string sp421 = (root / "with-stems.421").string();
+        check(s.save(sp421, err2), "song with stems saved " + err2);
+        song::Song back;
+        check(back.open(sp421, err2) && back.tracks.size() == tracksAtSplit + 4 && back.tracks.back().kind == "audio" &&
+                  back.audio.count(back.tracks.back().clips[0].buf),
+              "reopened: the stem tracks and their audio are in the file " + err2);
+        check(ai->bridge.undo() && s.tracks.size() == tracksAtSplit, "one undo takes all 4 stem tracks back");
+      }
+      r.shot("split-done");
+    }
+    r.closeAll();
+    // AI voices: sing the song.wav with a built-in voice through the screen (stand-in graphs, no download)
+    {
+      ai->voice.encRun = [](const std::vector<std::pair<std::string, const Tensor*>>&, std::vector<Tensor>& o, std::string&) {
+        Tensor t;
+        t.shape = {1, 256};
+        t.data.assign(256, .1f);
+        o = {t};
+        return true;
+      };
+      ai->voice.convRun = [](const std::vector<std::pair<std::string, const Tensor*>>& in, std::vector<Tensor>& o, std::string&) {
+        Tensor t;
+        t.shape = {1, 1, in[0].second->shape[2] * 256};
+        t.data.assign((size_t)t.shape[2], 0.f);
+        for (size_t i = 0; i < t.data.size(); ++i) t.data[i] = (float)(.3 * std::sin(i * .05));
+        o = {t};
+        return true;
+      };
+      const size_t tracksBefore = !songPath.empty() && ai->bridge.song() ? ai->bridge.song()->tracks.size() : 0;
+      ui::View* vv = ai->openVoices((root / "song.wav").string());
+      r.settle();
+      r.shot("voices");
+      std::function<ui::View*(ui::View*, const std::string&)> byText = [&](ui::View* v, const std::string& s) -> ui::View* {
+        if (v->describe() == s) return v;
+        for (auto& k : v->children()) if (auto* f = byText(k.get(), s)) return f;
+        return nullptr;
+      };
+      auto* go = static_cast<ui::Button*>(byText(vv, "Sing with this voice"));
+      check(go && byText(vv, "Low blend"), "AI voices screen lists the built-in voices");
+      if (go && go->onClick) go->onClick();
+      r.waitJobs(60);
+      check(ai->lastVoiceInfo.rfind("sung with Low blend", 0) == 0, "AI voices: the recording is sung with Low blend (" + ai->lastVoiceInfo + ")");
+      if (!songPath.empty() && ai->bridge.song()) {
+        song::Song& s = *ai->bridge.song();
+        check(s.tracks.size() == tracksBefore + 1 && s.tracks.back().name == "Low blend voice" && s.tracks.back().kind == "audio" &&
+                  s.tracks.back().clips.size() == 1,
+              "AI voices: the sung take is a new audio track");
+        check(ai->bridge.undo() && s.tracks.size() == tracksBefore, "undo takes the sung track back");
+      }
+      r.shot("voices-done");
+      ai->voice.encRun = nullptr;
+      ai->voice.convRun = nullptr;
+    }
+    r.closeAll();
+    // samples
+    ai->samples.addFolder((root / "samples").string());
+    r.app->frame().cmds.run("smp.panel");
+    r.settle();
+    r.waitJobs(60);
+    check(ai->samples.todo() == 0 && fs::exists(root / "state" / "samples.json"), "Samples: listened in the background and saved");
+    r.shot("samples");
+    r.closeAll();
+    // Cortex (no network in this build: says so)
+    r.app->frame().cmds.run("inst.cortex.models");
+    r.waitJobs(10);
+    r.shot("cortex");
+    r.closeAll();
+    // mix check window
+    r.app->frame().cmds.run("ni.mixCheck");
+    r.waitJobs(120);
+    r.shot("mix-check");
+    if (!ai->lastMixReport.empty()) std::printf("%s", ai->lastMixReport.c_str());
+    r.closeAll();
+    // idle: no frames once everything closed and no job runs
+    r.settle(1);
+    int drawn = 0;
+    for (int i = 0; i < 60; ++i) { r.now += 1 / 60.0; drawn += r.app->needsFrame(r.now); }
+    check(drawn == 0, "idle afterwards: no frames (" + std::to_string(drawn) + ")");
+  }
+
+  // ---- optional: a real model through ONNX Runtime
+  if (const char* lib = std::getenv("FN_ORT_LIB")) {
+    std::string err;
+    OnnxRuntime* rt = OnnxRuntime::load(lib, err);
+    check(rt != nullptr, "ONNX Runtime loads (" + (rt ? rt->version() : err) + ")");
+    const char* model = std::getenv("FN_STEM_MODEL");
+    const char* wav = std::getenv("FN_STEM_WAV");
+    if (rt && model && wav) {
+      auto sess = rt->open(model, 4, err);
+      check(sess != nullptr, "HTDemucs opens: " + err);
+      Audio in;
+      readWav(wav, in, err);
+      in = resample(stereo(in), 44100);
+      for (auto& c : in.ch) c.resize(std::min(c.size(), (size_t)44100 * 12));
+      ModelRun run = [&](const std::vector<std::pair<std::string, const Tensor*>>& x, std::vector<Tensor>& o, std::string& e) {
+        auto named = x;
+        named[0].first = sess->inputs().at(0);
+        return sess->run(named, {sess->outputs().at(0)}, o, e);
+      };
+      std::vector<Audio> st;
+      const auto t0 = std::chrono::steady_clock::now();
+      bool ok = sess && StemSplitter::demucs(*stemModel("n4"), run, in, {}, st, nullptr, no, err);
+      const double t = ms(t0);
+      check(ok, "HTDemucs splits 12 s (" + std::to_string((int)t) + " ms) " + err);
+      if (ok) {
+        for (size_t k = 0; k < st.size(); ++k) writeWav((root / ("real-" + stemModel("n4")->stems[k] + ".wav")).string(), st[k], err);
+        check(maxDiff(sumOf(st, in.frames()), in) < .25, "HTDemucs stems add up to about the mix");
+      }
+    }
+  }
+
+  std::printf("%d checks, %d failed\n", gChecks, gFails);
+  return gFails ? 1 : 0;
+}

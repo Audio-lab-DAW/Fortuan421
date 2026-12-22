@@ -2048,7 +2048,7 @@
    "text": "Lane ✕ removes or archives the automation (pop-up)",
    "ref": "automation-lane-remove.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:live-value-line-md-live-value-line-at-the-playhead-on-every",
@@ -2058,7 +2058,7 @@
    "text": "Live value line at the playhead on every automation lane, follows scrubbing",
    "ref": "live-value-line.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:automation-override-md-moving-an-automated-knob-turns-its-autom",
@@ -2128,7 +2128,7 @@
    "text": "Archive tracks instead of deleting; Archive button in the clip dock",
    "ref": "track-archive.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:clip-edit-commands-md-audio-clip-right-click-edit-commands-st",
@@ -2148,7 +2148,7 @@
    "text": "Corner-notch repeats are one clip: click selects the chain, block move stops at song start, Delete deletes all, duplicate copies the chain",
    "ref": "clip-repeats.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:multi-delete-msd-md-delete-several-selected-tracks-clips-at",
@@ -2158,7 +2158,7 @@
    "text": "Delete several selected tracks/clips at once",
    "ref": "multi-delete-msd.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:audio-clip-edit-aed-md-double-click-an-audio-clip-in-clip-zoo",
@@ -2178,7 +2178,7 @@
    "text": "Fade dot on hover; fades on both clip ends",
    "ref": "clip-handles-selection.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:track-groups-md-live-drag-of-tracks-into-and-out-of-grou",
@@ -2188,7 +2188,7 @@
    "text": "Live drag of tracks into and out of groups",
    "ref": "track-groups.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:clip-handles-selection-md-logic-style-clip-edges-top-half-of-a-si",
@@ -2258,7 +2258,7 @@
    "text": "Selection = light name strip, dark text, body slightly brighter, no frame",
    "ref": "clip-handles-selection.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:track-menu-md-track-right-click-menu-mute-solo-toggle",
@@ -2298,7 +2298,7 @@
    "text": "Copy (key Mod+C)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:clip.xfade",
@@ -2318,7 +2318,7 @@
    "text": "Cut (key Mod+X)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:edit.delete",
@@ -2328,7 +2328,7 @@
    "text": "Delete selection (key Delete)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:arr.secDelete",
@@ -2388,7 +2388,7 @@
    "text": "Duplicate clip (key Mod+D)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:clip.dragCopy",
@@ -2438,7 +2438,7 @@
    "text": "Glue selected clips into one",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:track.group",
@@ -2528,7 +2528,7 @@
    "text": "Move clips by a bigger step (4 times) (key Shift+ArrowLeft+ArrowRight)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:clip.nudge",
@@ -2538,7 +2538,7 @@
    "text": "Move selected clips in time (the step follows the zoom) (key ArrowLeft+ArrowRight)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:clip.moveToTrack",
@@ -2548,7 +2548,7 @@
    "text": "Move selected clips to the track above or below (key ArrowUp+ArrowDown)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:midi.mpe",
@@ -2568,7 +2568,7 @@
    "text": "Mute / unmute the selected clip",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:track.mute",
@@ -2598,7 +2598,7 @@
    "text": "Redo (key Mod+Shift+Z)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:edit.redoAlt",
@@ -2608,7 +2608,7 @@
    "text": "Redo (second key) (key Mod+Y)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:clip.rename",
@@ -2648,7 +2648,7 @@
    "text": "Select clips with a rectangle (every clip it touches, also partly; Shift adds) (key Right-click+Drag)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:auto.simplify",
@@ -2658,7 +2658,7 @@
    "text": "Simplify automation (fewer dots, bent lines) on the selected lane",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:smp.slice",
@@ -2728,7 +2728,7 @@
    "text": "Split clip at the playhead (key Shift+S)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:lt.nudgeReset",
@@ -2768,7 +2768,7 @@
    "text": "Undo (key Mod+Z)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:track.ungroup",
@@ -2828,7 +2828,7 @@
    "text": "Show automation lanes",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:automation-you-can-record",
@@ -2888,7 +2888,7 @@
    "text": "Menu from arvMenu(): Archived tracks · Nothing archived yet · Bring back · Delete for good · Bring all back",
    "ref": "task ARV",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:arxForget",
@@ -3238,7 +3238,7 @@
    "text": "Headroom guard on the master: on or off (key turns the master down slowly when the mix gets close to the red)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:mix.guardReset",
@@ -3248,7 +3248,7 @@
    "text": "Headroom guard: reset to 0 dB (key sets the master back to where it was (one undo step))",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:mix.mfit",
@@ -3268,7 +3268,7 @@
    "text": "Mix snapshots (keep the mixer under a name and flip back)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.mixer",
@@ -3278,7 +3278,7 @@
    "text": "Mixer window (key Shift+M)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:arr.phrases",
@@ -3298,7 +3298,7 @@
    "text": "Routing map (key every output, send and sidechain of the project at once, with latency; drag a track to re-route it)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:mix.vca",
@@ -3308,7 +3308,7 @@
    "text": "VCA faders (move several tracks together without moving their faders)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:envelopes-on-any-knob",
@@ -3328,7 +3328,7 @@
    "text": "Mixer cables: Sends, groups and sidechains are cables you drag between channels.",
    "ref": "AHF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:studio-themes",
@@ -3418,7 +3418,7 @@
    "text": "Menu from ftX11Ctx(): Send from · After the fader · Before the fader",
    "ref": "task FT-X11",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:fxMenu",
@@ -3508,7 +3508,7 @@
    "text": "Menu from openMixer(): Each strip shows · Colours and options",
    "ref": "task MDG",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:re",
@@ -3548,7 +3548,7 @@
    "text": "Add-effect tile grid (pins, VST3, built-in) with a solid menu floor",
    "ref": "mixer-add-effect-grid.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:clipping-map-md-clipping-map-window-where-it-clipped",
@@ -3568,7 +3568,7 @@
    "text": "Fewer visible strips update while playing (sleep rules)",
    "ref": "mixer-sleep-mxf.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:mixer-wells-scroll-mlw-md-level-meters-view-wells-scroll-with-the",
@@ -3578,7 +3578,7 @@
    "text": "Level meters view: wells scroll with the strips",
    "ref": "mixer-wells-scroll-mlw.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:master-picture-big-mbg-md-master-picture-grows-by-packing-rows-und",
@@ -3598,7 +3598,7 @@
    "text": "Master stays pinned in view",
    "ref": "mixer-pin-drag-mpf.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:mixer-button-screen-md-mixer-button-screen-with-level-bars-and",
@@ -3618,7 +3618,7 @@
    "text": "Mixer opens fast (Ilja's 7 speed-ups)",
    "ref": "mixer-open-mxo.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:mixer-settings-popup-md-mixer-settings-pop-up-mxspop",
@@ -3628,7 +3628,7 @@
    "text": "Mixer settings pop-up (#mxsPop)",
    "ref": "mixer-settings-popup.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:mixer-short-names-sample-delay-md-mixer-slot-short-names-from-one-table-s",
@@ -3638,7 +3638,7 @@
    "text": "Mixer slot short names from one table; Sample Delay device replaced the nudge row",
    "ref": "mixer-short-names-sample-delay.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:mixer-tab-volume-hidden-md-mixer-tab-dac-volume-stub-hidden-tab-n",
@@ -3678,7 +3678,7 @@
    "text": "Strip icons, group folder tab and bridge",
    "ref": "mixer-top-designs.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:mixer-channel-width-mcw-md-strip-widths-and-the-strip-edge-grip-wi",
@@ -3688,7 +3688,7 @@
    "text": "Strip widths and the strip edge grip; window auto-width",
    "ref": "mixer-channel-width-mcw.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Cables",
@@ -3728,7 +3728,7 @@
    "text": "Settings › Mixer › Mixer: Effect slots (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Fader height",
@@ -3768,7 +3768,7 @@
    "text": "Settings › Mixer › Mixer: Keep the master in view (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Loudness and peak",
@@ -3778,7 +3778,7 @@
    "text": "Settings › Mixer › Mixer: Loudness and peak (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Loudness target",
@@ -3808,7 +3808,7 @@
    "text": "Settings › Mixer › Mixer: Mute, solo, record (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Pan",
@@ -3818,7 +3818,7 @@
    "text": "Settings › Mixer › Mixer: Pan (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Pan control",
@@ -3848,7 +3848,7 @@
    "text": "Settings › Mixer › Mixer: Sends (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Stereo correlation",
@@ -3858,7 +3858,7 @@
    "text": "Settings › Mixer › Mixer: Stereo correlation (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Strip width",
@@ -3868,7 +3868,7 @@
    "text": "Settings › Mixer › Mixer: Strip width (slider)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/True peak",
@@ -3878,7 +3878,7 @@
    "text": "Settings › Mixer › Mixer: True peak (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Mixer/Volume number",
@@ -4018,7 +4018,7 @@
    "text": "Browser drawer modes: instruments, effects, samples, chords",
    "ref": "browser-tabs-bts.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:browser-drawer-md-instrument-effects-browser-drawer-from-b",
@@ -4278,7 +4278,7 @@
    "text": "Effects browser (selected track)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.instrumentBrowser",
@@ -4288,7 +4288,7 @@
    "text": "Instrument browser",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:device.new",
@@ -4338,7 +4338,7 @@
    "text": "Device panel standard: picture left, parameters right, tabs on top for complex devices, presets always visible top-left of the parameter side",
    "ref": "MEMORY.md (Ilja 9 Dec)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:device-size-stability-md-device-pictures-never-grow-size-stable",
@@ -4348,7 +4348,7 @@
    "text": "Device pictures never grow (size stable at DPR 1.25 / 1.5); aspect ratio pinned",
    "ref": "device-size-stability.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:dial-boxes-dbx-md-dials-get-boxes-lit-screens-per-ilja-s",
@@ -4438,7 +4438,7 @@
    "text": "Device Arpeggiator ('arp', MIDI): panel, picture, 4 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:afilt",
@@ -4448,7 +4448,7 @@
    "text": "Device Auto Filter ('afilt', Tone & colour): panel, picture, 9 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:crush",
@@ -4458,7 +4458,7 @@
    "text": "Device Bitcrusher ('crush', Tone & colour): panel, picture, 9 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:bhole",
@@ -4468,7 +4468,7 @@
    "text": "Device Black Hole ('bhole', Delay & space): panel, picture, 51 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:blur",
@@ -4478,7 +4478,7 @@
    "text": "Device Blur ('blur', Delay & space): panel, picture, 5 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:bdelay",
@@ -4488,7 +4488,7 @@
    "text": "Device Bounce Delay ('bdelay', Delay & space): panel, picture, 8 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:bnotes",
@@ -4498,7 +4498,7 @@
    "text": "Device Bouncy Notes ('bnotes', MIDI): panel, picture, 13 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:chord",
@@ -4508,7 +4508,7 @@
    "text": "Device Chord ('chord', MIDI): panel, picture, 2 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:chorus",
@@ -4518,7 +4518,7 @@
    "text": "Device Chorus / Flanger ('chorus', Modulation): panel, picture, 8 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:clip",
@@ -4528,7 +4528,7 @@
    "text": "Device Clipper ('clip', Dynamics): panel, picture, 5 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:clouds",
@@ -4538,7 +4538,7 @@
    "text": "Device Clouds ('clouds', Delay & space): panel, picture, 13 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:comb",
@@ -4548,7 +4548,7 @@
    "text": "Device Comb and Resonator ('comb', EQ & filter): panel, picture, 9 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:comp",
@@ -4558,7 +4558,7 @@
    "text": "Device Compressor ('comp', Dynamics): panel, picture, 9 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:conv",
@@ -4568,7 +4568,7 @@
    "text": "Device Convolution Reverb ('conv', Delay & space): panel, picture, 8 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:cortex",
@@ -4578,7 +4578,7 @@
    "text": "Device Cortex ('cortex', Pitch & voice): panel, picture, 32 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:deess",
@@ -4588,7 +4588,7 @@
    "text": "Device De-Esser ('deess', Dynamics): panel, picture, 8 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:drive",
@@ -4598,7 +4598,7 @@
    "text": "Device Drive ('drive', Tone & colour): panel, picture, 4 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:dbus",
@@ -4608,7 +4608,7 @@
    "text": "Device Drum Bus ('dbus', Colour & distortion): panel, picture, 9 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:duck",
@@ -4618,7 +4618,7 @@
    "text": "Device Ducker ('duck', Dynamics): panel, picture, 9 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:delay",
@@ -4628,7 +4628,7 @@
    "text": "Device Echo delay ('delay', Delay & space): panel, picture, 7 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:etape",
@@ -4638,7 +4638,7 @@
    "text": "Device Echo Tape ('etape', Delay & space): panel, picture, 30 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:fila",
@@ -4648,7 +4648,7 @@
    "text": "Device Filament ('fila', Physical): panel, picture, 17 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:filter2",
@@ -4658,7 +4658,7 @@
    "text": "Device Filter ('filter2', Tone & colour): panel, picture, 6 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:crk",
@@ -4668,7 +4668,7 @@
    "text": "Device Fractal ('crk', Modulation): panel, picture, 23 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:fshift",
@@ -4678,7 +4678,7 @@
    "text": "Device Frequency Shifter ('fshift', Modulation): panel, picture, 6 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:gate",
@@ -4688,7 +4688,7 @@
    "text": "Device Gate ('gate', Dynamics): panel, picture, 10 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:glue",
@@ -4698,7 +4698,7 @@
    "text": "Device Glue Compressor ('glue', Dynamics): panel, picture, 5 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:hall",
@@ -4708,7 +4708,7 @@
    "text": "Device Hall ('hall', Delay & space): panel, picture, 13 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:kstone",
@@ -4718,7 +4718,7 @@
    "text": "Device Keystone ('kstone', Delay & space): panel, picture, 11 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:latt",
@@ -4728,7 +4728,7 @@
    "text": "Device Lattice ('latt', Physical): panel, picture, 11 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:shaper",
@@ -4738,7 +4738,7 @@
    "text": "Device LFO Shaper ('shaper', Modulation): panel, picture, 4 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:limit",
@@ -4748,7 +4748,7 @@
    "text": "Device Limiter ('limit', Dynamics): panel, picture, 5 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:loud",
@@ -4758,7 +4758,7 @@
    "text": "Device Loudness ('loud', Analysis): panel, picture, 2 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:filter",
@@ -4768,7 +4768,7 @@
    "text": "Device Low-pass filter ('filter', Tone & colour): panel, picture, 2 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:measure",
@@ -4778,7 +4778,7 @@
    "text": "Device Meter ('measure', Analysis): panel, picture, 7 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:mutil",
@@ -4788,7 +4788,7 @@
    "text": "Device MIDI Toolkit ('mutil', MIDI): panel, picture, 17 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:ftms",
@@ -4798,7 +4798,7 @@
    "text": "Device Multi Shaper ('ftms', Modulation): panel, picture, 4 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:mband",
@@ -4808,7 +4808,7 @@
    "text": "Device Multiband Dynamics ('mband', Dynamics): panel, picture, 18 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:ott",
@@ -4818,7 +4818,7 @@
    "text": "Device OTT ('ott', Dynamics): panel, picture, 8 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:ftrot",
@@ -4828,7 +4828,7 @@
    "text": "Device Phase Rotate ('ftrot', Stereo & utility): panel, picture, 2 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:phaser",
@@ -4838,7 +4838,7 @@
    "text": "Device Phaser ('phaser', Modulation): panel, picture, 4 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:pshift",
@@ -4848,7 +4848,7 @@
    "text": "Device Pitch & Formant ('pshift', Tone & colour): panel, picture, 3 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:pcorr",
@@ -4858,7 +4858,7 @@
    "text": "Device Pitch Correction ('pcorr', Tone & colour): panel, picture, 3 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:prism",
@@ -4868,7 +4868,7 @@
    "text": "Device Prism ('prism', Tone): panel, picture, 10 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:eq",
@@ -4878,7 +4878,7 @@
    "text": "Device Pro EQ ('eq', Tone & colour): panel, picture, 1 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:ftrack",
@@ -4888,7 +4888,7 @@
    "text": "Device Rack ('ftrack', Stereo & utility): panel, picture, 5 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:reson",
@@ -4898,7 +4898,7 @@
    "text": "Device Resonance Suppressor ('reson', Dynamics): panel, picture, 8 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:rmat",
@@ -4908,7 +4908,7 @@
    "text": "Device Resonant Matter ('rmat', Physical): panel, picture, 28 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:sdly",
@@ -4918,7 +4918,7 @@
    "text": "Device Sample Delay ('sdly', Stereo & utility): panel, picture, 1 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:sat",
@@ -4928,7 +4928,7 @@
    "text": "Device Saturate ('sat', Colour & distortion): panel, picture, 12 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:side",
@@ -4938,7 +4938,7 @@
    "text": "Device Sidechain ('side', Dynamics): panel, picture, 4 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:sing",
@@ -4948,7 +4948,7 @@
    "text": "Device Sing ('sing', MIDI): panel, picture, 6 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:reverb",
@@ -4958,7 +4958,7 @@
    "text": "Device Space reverb ('reverb', Delay & space): panel, picture, 6 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:spec",
@@ -4968,7 +4968,7 @@
    "text": "Device Spectrum ('spec', Analysis): panel, picture, 7 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:ftsf",
@@ -4978,7 +4978,7 @@
    "text": "Device Step FX ('ftsf', Modulation): panel, picture, 1 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:imager",
@@ -4988,7 +4988,7 @@
    "text": "Device Stereo Imager ('imager', Stereo & utility): panel, picture, 10 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:snps",
@@ -4998,7 +4998,7 @@
    "text": "Device Synapse ('snps', Pitch & voice): panel, picture, 10 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:tstop",
@@ -5008,7 +5008,7 @@
    "text": "Device Tape Stop / Stutter ('tstop', Delay & space): panel, picture, 1 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:tdelay",
@@ -5018,7 +5018,7 @@
    "text": "Device Timeless delay ('tdelay', Delay & space): panel, picture, 12 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:trans",
@@ -5028,7 +5028,7 @@
    "text": "Device Transient Shaper ('trans', Dynamics): panel, picture, 11 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:tuner",
@@ -5038,7 +5038,7 @@
    "text": "Device Tuner ('tuner', Analysis): panel, picture, 2 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:vdelay",
@@ -5048,7 +5048,7 @@
    "text": "Device Vector Delay ('vdelay', Delay & space): panel, picture, 37 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:vocoder",
@@ -5058,7 +5058,7 @@
    "text": "Device Vocoder ('vocoder', Modulation): panel, picture, 12 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:voice",
@@ -5068,7 +5068,7 @@
    "text": "Device Voice ('voice', Tone & colour): panel, picture, 12 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:ftvs",
@@ -5078,7 +5078,7 @@
    "text": "Device Volume Shaper ('ftvs', Modulation): panel, picture, 3 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "device:vst3",
@@ -5088,7 +5088,7 @@
    "text": "Device VST3 plug-in ('vst3', no group): panel, picture, 0 parameters, presets",
    "ref": "FXDEF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:interface-and-dac-mode",
@@ -6088,7 +6088,7 @@
    "text": "Quantize the selected clip (1/16)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:inst.acen.add",
@@ -6308,7 +6308,7 @@
    "text": "Open the selected clip in the piano roll",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.controlsPicker",
@@ -6498,7 +6498,7 @@
    "text": "Scale lock and chords: Lock the keyboard piano to a scale and play whole chords from one key.",
    "ref": "AHF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:swap-while-playing",
@@ -6568,7 +6568,7 @@
    "text": "Keyboard piano scale lock and chords",
    "ref": "keyboard-piano-scale.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:ck",
@@ -6628,7 +6628,7 @@
    "text": "Menu from ed(): Quantize · Quantize settings… · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half · Double",
    "ref": "task PRV",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:envN",
@@ -6738,7 +6738,7 @@
    "text": "Menu from pqzMenu(): Piano roll · Quantize settings… · Quantize · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half",
    "ref": "task PRV",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:prSelState",
@@ -6758,7 +6758,7 @@
    "text": "Menu from prtMenu(): Slice · Grid for cuts · After cutting, select · Alt while cutting switches Precise / gr… · Draw · new note length · Velocity · Paint · step · Erase · Mute · Select · Select all · Invert selection · Hand · drag direction · Show the whole clip",
    "ref": "task PRT",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:syncSigUI",
@@ -6818,7 +6818,7 @@
    "text": "Compact Quantize window: timing screen, slots, names",
    "ref": "quantize-window.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:piano-roll-in-clip-md-edit-midi-inside-the-zoomed-clip-a-repe",
@@ -6838,7 +6838,7 @@
    "text": "Flat notes, grid picks, out-of-scale marker, selection light",
    "ref": "piano-roll-flat-notes.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:quantize-live-window-md-live-quantize-feel-window-floating-fix",
@@ -6888,7 +6888,7 @@
    "text": "Tools with their own right-click menus; precise Slice",
    "ref": "piano-roll-tool-menus.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:piano-roll-top-bar-md-top-bar-in-six-lit-groups-new-icons-no",
@@ -7118,7 +7118,7 @@
    "text": "Clips grid and the view switch (session/launcher)",
    "ref": "clip-view-clv.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:clip-only-play-cvp-md-dock-loop-playback-and-legato-rules",
@@ -7128,7 +7128,7 @@
    "text": "Dock loop playback and legato rules",
    "ref": "clip-only-play-cvp.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:latency-rename-md-latency-mode-was-live-mode-off-auto",
@@ -7138,7 +7138,7 @@
    "text": "Latency mode (was Live mode): Off / Auto / Latency, stages",
    "ref": "latency-rename.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:live-bars-md-live-view-one-playhead-loops-n-bars-st",
@@ -7148,7 +7148,7 @@
    "text": "Live view: one playhead loops N bars, step-pad look per track, pages, length change at pass end",
    "ref": "live-bars.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:loop-dock-shelf-md-loop-dock-left-of-the-song-start-and-the",
@@ -7158,7 +7158,7 @@
    "text": "Loop dock left of the song start and the shelf above the tracks",
    "ref": "loop-dock-shelf.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ses.panel",
@@ -7168,7 +7168,7 @@
    "text": "Clip launcher (clip slots and scenes)…",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ses.back",
@@ -7178,7 +7178,7 @@
    "text": "Clip launcher: back to arrangement (key the launched tracks play their arrangement clips again)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ses.record",
@@ -7198,7 +7198,7 @@
    "text": "Clip launcher: scenes from the sections",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ses.stopAll",
@@ -7208,7 +7208,7 @@
    "text": "Clip launcher: stop all clips",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:mx.dualPath",
@@ -7788,7 +7788,7 @@
    "text": "Interface size row in Settings › Look › Theme",
    "ref": "interface-size-slider.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:live-button-assistant-md-live-button-next-to-mixer-with-red-lamp",
@@ -7888,7 +7888,7 @@
    "text": "Updates window: New update available, Update now, quiet save, New since X",
    "ref": "update-window.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:snap.next",
@@ -7928,7 +7928,7 @@
    "text": "Key sheet (every shortcut at a glance) (key ?)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:help.shortcuts",
@@ -7938,7 +7938,7 @@
    "text": "Keyboard shortcuts (key Mod+/)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:help.safeMode",
@@ -7948,7 +7948,7 @@
    "text": "Restart in safe mode (or leave it)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.themePick",
@@ -7958,7 +7958,7 @@
    "text": "Choose a theme…",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.closeWindows",
@@ -7968,7 +7968,7 @@
    "text": "Close all floating windows",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:bma.half",
@@ -7998,7 +7998,7 @@
    "text": "Next theme",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.performance",
@@ -8008,7 +8008,7 @@
    "text": "Performance… (key live CPU of both engines, the heaviest tracks, dropouts, Copy report)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.scriptPanels",
@@ -8028,7 +8028,7 @@
    "text": "What is changed: every customisation, with reset",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:view.workshop",
@@ -9758,7 +9758,7 @@
    "text": "Generate window",
    "ref": "generate-window.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:sample-browser-md-sample-browser-listening-engine-find-si",
@@ -9768,7 +9768,7 @@
    "text": "Sample browser listening engine (Find similar, Fits this song)",
    "ref": "sample-browser.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:stem-split-models-md-stem-splitter-with-a-model-drop-down-si",
@@ -9778,7 +9778,7 @@
    "text": "Stem splitter with a model drop-down (six models)",
    "ref": "stem-split-models.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:assistant-menu-axm-md-assistant-menu-tabs-mix-dynamics-wri",
@@ -9828,7 +9828,7 @@
    "text": "Shared skills registry, mix analyser, production skills with reversible A/B variants",
    "ref": "assistant-production-apx.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:assistant-arf-md-tick-off-cards-reference-match-energy",
@@ -9848,7 +9848,7 @@
    "text": "Generate notes (Euclid, melody, transforms)…",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:note.sing",
@@ -9858,7 +9858,7 @@
    "text": "Sing to notes…",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:inst.cortex.add",
@@ -9868,7 +9868,7 @@
    "text": "Add a Cortex track (the physical instrument)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:fx.cortex.add",
@@ -9878,7 +9878,7 @@
    "text": "Add Cortex to the selected track",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:fx.snps.add",
@@ -9888,7 +9888,7 @@
    "text": "Add Synapse to the selected track",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:inst.cortex.render",
@@ -9908,7 +9908,7 @@
    "text": "Assistant",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:help.palette",
@@ -9968,7 +9968,7 @@
    "text": "Gain staging check (tracks too hot into their devices or too quiet, the master's headroom)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ni.harmonicRuler",
@@ -9988,7 +9988,7 @@
    "text": "High-pass hints (tracks with low end they do not need, one-click gentle cut)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ni.kickBass",
@@ -10018,7 +10018,7 @@
    "text": "Mono loss map (what each track loses in mono, band by band)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ni.clashes",
@@ -10028,7 +10028,7 @@
    "text": "Show clashes between tracks in the mixer",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:ni.clipExplain",
@@ -10048,7 +10048,7 @@
    "text": "desktop/as-assistant.js (328 lines): The built-in Assistant on the Claude API, only on the owner's own Mac (task AS, 4 Dec 2026). // // The key lives in the…",
    "ref": "desktop/",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "shell:desktop/as-key-preload.js",
@@ -10068,7 +10068,7 @@
    "text": "desktop/cortex-models.js (189 lines): Fortuan: the Cortex model download store (task CXS, docs/cortex-plan.md section 3, docs/cortex-models-store.md). // - T…",
    "ref": "desktop/",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "shell:desktop/cortex-train.js",
@@ -10178,7 +10178,7 @@
    "text": "Stem splitter: Splits a finished song into vocals, drums, bass and other parts on your own computer, offline after one download.",
    "ref": "AHF",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:voice-note-editing",
@@ -10468,7 +10468,7 @@
    "text": "Place an audio file at the playhead…",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:file.exportDawproject",
@@ -10568,7 +10568,7 @@
    "text": "Settings (open or close) (key Mod+,)",
    "ref": "commands registry (xtCommands)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "command:share.sign",
@@ -10588,7 +10588,7 @@
    "text": "desktop/native-migrate.js (371 lines): AudioLab: the path from this Electron app to the native AudioLab (task MG1, 27 November 2026). // The user's wish (27 N…",
    "ref": "desktop/",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "feature:same-sound-every-time",
@@ -10608,7 +10608,7 @@
    "text": "Export: formats, stems, post-processing (limiter, true peak, dither), presets",
    "ref": "docs/release-gate.md + Settings › Export",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "behaviour:docs-native-migration-md-migration-from-the-electron-app-through",
@@ -10618,7 +10618,7 @@
    "text": "Migration from the Electron app through the MG1 window",
    "ref": "docs/native-migration.md",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menu:ftF28TabMenu",
@@ -10688,7 +10688,7 @@
    "text": "Mac menu bar item: Open Song…",
    "ref": "desktop/main.js",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menubar:Open the native Fortuan",
@@ -10708,7 +10708,7 @@
    "text": "Mac menu bar item: Save",
    "ref": "desktop/main.js",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "menubar:Save As…",
@@ -10718,7 +10718,7 @@
    "text": "Mac menu bar item: Save As…",
    "ref": "desktop/main.js",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Bit depth",
@@ -10728,7 +10728,7 @@
    "text": "Settings › Export: Bit depth [16-bit (CD) / 24-bit (studio) / 32-bit float (no roundi…] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Dither",
@@ -10738,7 +10738,7 @@
    "text": "Settings › Export: Dither [TPDF (recommended) / TPDF + noise shaping / Off] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/File name",
@@ -10748,7 +10748,7 @@
    "text": "Settings › Export: File name (field)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Fixed seed",
@@ -10768,7 +10768,7 @@
    "text": "Settings › Export: Loudness target [Off (keep levels as mix… / -16 LUFS (Apple Music,… / -14 LUFS (Spotify, YouT… / -11 LUFS (loud streamin… / -9 LUFS (club, festival) / -7 LUFS (very loud)] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Normalize",
@@ -10778,7 +10778,7 @@
    "text": "Settings › Export: Normalize [Off (keep levels as mix… / Peak to −1.0 dBFS / Peak to −0.1 dBFS] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Pick a folder first when the browser allows it; otherwise a ",
@@ -10798,7 +10798,7 @@
    "text": "Settings › Export: Preset [Preset: your own choices / Streaming: Spotify, You… / Apple Music and podcast… / Club and festival maste… / CD master (16-bit, 44.1… / Archive (32-bit float,…] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Range",
@@ -10808,7 +10808,7 @@
    "text": "Settings › Export: Range [Whole song / From the playhead to th…] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Safety limiter on the export (true peak: catches peaks above",
@@ -10818,7 +10818,7 @@
    "text": "Settings › Export: Safety limiter on the export (true peak: catches peaks above −1 dBTP) (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Sample rate",
@@ -10828,7 +10828,7 @@
    "text": "Settings › Export: Sample rate [Same as the engine (44.… / 44.1 kHz / 48 kHz / 88.2 kHz / 96 kHz / 176.4 kHz / 192 kHz] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Stems by group: a group, its tracks and their share of the r",
@@ -10838,7 +10838,7 @@
    "text": "Settings › Export: Stems by group: a group, its tracks and their share of the returns in one file (switch)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/Tail (reverb and delay ring-out)",
@@ -10848,7 +10848,7 @@
    "text": "Settings › Export: Tail (reverb and delay ring-out) [None / 1 s / 2 s / 4 s / 8 s] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/True-peak ceiling",
@@ -10858,7 +10858,7 @@
    "text": "Settings › Export: True-peak ceiling [-1.0 dBTP / -1.5 dBTP / -2.0 dBTP / -0.5 dBTP] (choice)",
    "ref": "Settings window (#set)",
    "note": "",
-   "done": false
+   "done": true
   },
   {
    "id": "setting:Export/🎲 Fixed seed",

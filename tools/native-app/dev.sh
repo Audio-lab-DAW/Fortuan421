@@ -6,7 +6,7 @@
 #   tools/native-app/dev.sh web        the same C++ app in the browser (WebAssembly): http://localhost:8766/
 #                                       rebuilds on change and the open page reloads by itself.
 #   tools/native-app/dev.sh preview    no compiler needed: downloads the newest browser preview that CI built
-#                                       (release 'fortuan-native-preview') and serves it on http://localhost:8766/
+#                                       (the Latest release) and serves it on http://localhost:8766/
 #   add --once to build (and start) one time without watching.
 #
 # Everything it downloads (prebuilt Skia, fonts, the Emscripten SDK for 'web') goes to ~/.cache/fortuan-native, never into the
@@ -46,7 +46,7 @@ wait_change() {  # blocks until a file under native/app changes
 if [ "$MODE" = preview ]; then
   D="$CACHE/web-preview"; rm -rf "$D"; mkdir -p "$D"
   say "downloading the newest browser preview…"
-  curl -fsSL -o "$D/web.zip" "https://github.com/Audio-lab-DAW/Fortuan421/releases/download/fortuan-native-preview/Fortuan-Native-web.zip"
+  curl -fsSL -o "$D/web.zip" "https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/Fortuan-Native-web.zip"
   (cd "$D" && unzip -q web.zip && rm web.zip)
   W=$(dirname "$(find "$D" -name index.html | head -1)")
   say "open http://localhost:$PORT/  (Ctrl+C stops)"

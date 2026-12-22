@@ -1,0 +1,56 @@
+// Fortuan Native (task NUI stage 14): Settings as data. The schema below is the whole list of settings of the app (10 tabs,
+// from the page's Settings rows that survived the switch audit, docs/native-ui/parity.md). The window is built from it:
+// no tab is hand-drawn. Stages that need a setting add a row here and read it with Prefs::get(id).
+#pragma once
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "core/ui/widgets.h"
+#include "frame/store.h"
+
+namespace fn::frame {
+
+struct SettingRow {
+  enum Kind { Toggle, Choice, Slider, Number, Text, Action, Header };
+  Kind kind = Toggle;
+  std::string id;      // "look.zoom" (tab.key); an Action's id is the command it runs
+  std::string label;
+  std::string hint;    // one short line under the label
+  Json def;            // default (bool, number or string)
+  std::vector<std::string> options;  // Choice: "value|Shown name"
+  double lo = 0, hi = 1, step = 0.01;  // Slider / Number
+  std::string unit;    // " %", " ms", " dB"
+  std::string keywords;
+  bool restart = false;  // used from the next start
+};
+
+struct SettingTab {
+  std::string id, title;
+  std::vector<SettingRow> rows;
+};
+
+const std::vector<SettingTab>& settingsSchema();
+void addMoreSettings(std::vector<SettingTab>& tabs);  // settings_more.cpp (task NGP): the page's remaining rows
+void defineSettings(Prefs& p);  // registers every default
+const SettingRow* findSetting(const std::string& id);
+// rows matching a search text (label, hint, keywords, tab title), in schema order
+std::vector<std::pair<const SettingTab*, const SettingRow*>> searchSettings(const std::string& q);
+
+// The Settings window: fixed size, tab list on the left, search on top, a row's ↺ puts it back to its default.
+// `run` executes an Action row's command id.
+ui::View* openSettings(ui::Window& w, Prefs& p, std::function<void(const std::string&)> run = {},
+                       const std::string& tab = "", const std::string& search = "");
+// choices only the running app knows (the sound card names): "value|Shown name" by row id
+std::map<std::string, std::vector<std::string>>& settingChoices();
+// Some rows of the schema by id, as a list view of their own (the Export window shows the Export rows this way)
+std::unique_ptr<ui::View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids,
+                                           std::function<void(const std::string&)> run = {});
+// a line under a row that is worked out when it is shown ("project.save": the song's name and file), by row id
+std::map<std::string, std::function<std::string()>>& settingNotes();
+// "What is changed": every setting that differs from its default (text lines, "Tab › Label: value")
+std::vector<std::string> describeChanges(const Prefs& p);
+
+}  // namespace fn::frame

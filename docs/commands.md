@@ -1,258 +1,387 @@
-# Commands (task XT-DL2, from v0.273)
+# Commands
 
-Every action of AudioLab has one namespaced command id. `runCommand(id)` in index.html is the one door that runs it, for keys,
-macros (DL8), toolbars, scripts (DL13) and the Assistant (DL15); docs/extensions-plan.md section 9.6 (c).
+Made from the app's command registry, do not edit by hand: `fortuan_native_ease_test --out DIR --commands docs/commands.md` writes it. The same commands run from the menus, the palette (Cmd/Ctrl+K), keys, macros, My toolbar, OSC and the assistant.
 
-- The registry is built over the shortcut list `SCA` (`xtCommands()`: id, name, group, default key, current key, old id).
-  `SCA` keeps its old ids as the keys of `UI.keys`, the key presets and `SCM`, so nobody's shortcuts change.
-- `XT_CMD_NS` gives each old id its namespaced id; ids that already had one (`ctl.*`, `ni.*`, `clip.*`) are kept.
-  `COMMAND_ALIAS` maps every old or retired id to the namespaced one; `xtCommandId(any id)` resolves it.
-- **A released command id is never renamed or reused.** Retiring one: keep its row, mark it retired, add `old: new` to `COMMAND_ALIAS`.
-- Adding a command: a row in `SCA` (with a namespaced id, or a row in `XT_CMD_NS`), and a row here, or `tools/ui-tests/taskXT_DL2.py` fails.
-  Commands with a button but no shortcut row go in `XT_CMD_EXTRA` (they stay out of the Settings shortcut list).
-- Gestures (Copy, Shift-drag and the like) are listed so the shortcut page can show them, but `runCommand` refuses them.
-- The section is the id's first word. Ids by section; "Old id" is the id in `SCA`, `UI.keys` and the key presets.
-- Only in the desktop app: `mg.native` (Install the native AudioLab, task MG1), added there at start; not in this list until it exists in every build.
+Keys are those of a fresh install; own keys are set in the Workshop. A key works everywhere, or only in the area named behind it.
+
+## File
+
+| Command | Key | Id |
+|---|---|---|
+| Start screen… | Cmd/Ctrl+N | `file.start` |
+| Open… | Cmd/Ctrl+O | `file.open` |
+| Settings… | Cmd/Ctrl+, | `app.settings` |
+| Quit | Cmd/Ctrl+Q | `app.quit` |
+| Time Machine… | Cmd/Ctrl+Shift+H | `project.timeMachine` |
+| Keep this version now |  | `project.snapshot` |
+| Add a sample folder… |  | `smp.addFolder` |
+| Look for new samples |  | `smp.rescan` |
+| Save As… | Cmd/Ctrl+Shift+S | `file.saveAs` |
+| Export… | Cmd/Ctrl+E | `file.export` |
+| Quick export: mixdown |  | `file.quickMix` |
+| Quick export: stems |  | `file.quickStems` |
+| Export stems… |  | `file.exportStems` |
+| Export stems (one file per track)… |  | `file.exportStemsOnly` |
+| Save the export choices as a preset… |  | `export.savePreset` |
+| Delete the picked export preset |  | `export.deletePreset` |
+| Place an audio file at the playhead… |  | `arr.placeAudio` |
+| Bring over projects from the old Fortuan app |  | `file.importElectron` |
+| Save project | Cmd/Ctrl+S | `project.save` |
+| Open project… |  | `project.open` |
+| Save as… |  | `project.saveAs` |
+| Export… |  | `project.export` |
+| New project… | Cmd/Ctrl+Alt+N | `project.new` |
+| Export MIDI (selected clip, or the whole song) | Cmd/Ctrl+Shift+E | `project.exportMidi` |
+| Import MIDI file… |  | `file.importMidi` |
+| Save my customisations as one file |  | `customise.save` |
+| Open a customisations file |  | `customise.open` |
+| Save my look as a theme file |  | `theme.saveFile` |
+| Open a theme file |  | `theme.openFile` |
+| Export stems by group… |  | `export.groupStems` |
+| Mastering page (album sequence)… |  | `album.page` |
+| Export the album… |  | `album.export` |
+| Export as DAWproject (for Bitwig, Studio One, Cubase and other apps)… |  | `file.exportDawproject` |
+| Open a DAWproject (from Bitwig, Studio One, Cubase and other apps)… |  | `file.importDawproject` |
+| Send bundle and notes per bar |  | `file.bundle` |
+| Sign the files I save (on or off) |  | `share.sign` |
+| Save as template… |  | `project.saveTemplate` |
+| New song |  | `project.newDefault` |
+| Export settings… |  | `settings.export` |
+| Interface and DAC… |  | `settings.audio` |
+| Save a copy… |  | `project.saveCopy` |
+| Open a backup… |  | `project.openBackup` |
+| Check file… |  | `project.checkFile` |
+| Song info… |  | `project.songInfo` |
+| Collect all samples |  | `project.collectSamples` |
+| Find missing samples… |  | `project.missingSamples` |
+| Duplicate the song in a new tab |  | `project.duplicate` |
+| Rename the song… |  | `project.rename` |
+| Close the song tab |  | `project.close` |
+| Next song tab |  | `project.nextTab` |
+| Bring back an unsaved song… |  | `project.openAutosave` |
+
+## View
+
+| Command | Key | Id |
+|---|---|---|
+| Command palette… | Cmd/Ctrl+K | `app.palette` |
+| Next theme | Cmd/Ctrl+Shift+T | `view.themeNext` |
+| Choose a theme… |  | `view.themePick` |
+| Bigger interface | Cmd/Ctrl++ | `view.zoomIn` |
+| Smaller interface | Cmd/Ctrl+- | `view.zoomOut` |
+| Actual size | Cmd/Ctrl+0 | `view.zoomReset` |
+| Close all floating windows |  | `view.closeWindows` |
+| Performance… |  | `view.performance` |
+| Frame-rate read-out |  | `view.hud` |
+| What is changed |  | `view.whatIsChanged` |
+| Full screen | Cmd/Ctrl+Shift+F | `view.fullScreen` |
+| Notifications… |  | `view.notifications` |
+| Search settings… |  | `edit.settingsSearch` |
+| CPU and frame box |  | `view.cpu` |
+| VST3 plug-ins… |  | `plugins.list` |
+| Scan for VST3 plug-ins |  | `plugins.scan` |
+| Push window |  | `view.push` |
+| Chord Match on the Push pads (Shift + Note) |  | `ctl.chordMatchPush` |
+| Sample browser: listen, find similar, fits this song… |  | `smp.panel` |
+| Where it clipped… |  | `mix.whereClipped` |
+| Chord Match (chords on top, matching notes below, on the Push pads) |  | `view.chordMemory` |
+| Chord Match presets |  | `browser.chords` |
+| Hint the next chords |  | `chordMatch.hints` |
+| Mixer window | Shift+M / X | `view.mixer` |
+| VCA faders |  | `mix.vca` |
+| Mix snapshots |  | `mix.snaps` |
+| Routing map |  | `mix.routing` |
+| Cortex models (download real instruments)… |  | `inst.cortex.models` |
+| Check my mix (levels, clashes, mono, high-pass) |  | `ni.mixCheck` |
+| Gain staging check (tracks too hot or too quiet, the master's headroom) |  | `ni.gainStaging` |
+| Show clashes between tracks |  | `ni.clashes` |
+| Mono loss map (what each track loses in mono) |  | `ni.monoLoss` |
+| High-pass hints (tracks with low end they do not need) |  | `ni.hpHints` |
+| Follow the playhead |  | `view.follow` |
+| Song overview on / off | Shift+O | `view.overview` |
+| Map: hide or show |  | `view.mapHide` |
+| Show the automation of the last knob touched | Shift+A | `auto.lastKnob` |
+| Show automation lanes |  | `view.automation` |
+| Show / hide devices | Shift+D | `view.devices` |
+| Effects browser (selected track) |  | `view.effectsBrowser` |
+| Instrument browser |  | `view.instrumentBrowser` |
+| Open the selected clip in the piano roll |  | `view.pianoRoll` |
+| Keyboard piano on / off |  | `view.keyboard` |
+| Chord lane on the timeline (show / hide) |  | `view.chordLane` |
+| Chord track and progressions… |  | `chord.track` |
+| Clip launcher (clip slots and scenes)… |  | `ses.panel` |
+| Settings (open or close) |  | `view.settings` |
+| Why is this clipping? (where it clipped) |  | `ni.clipExplain` |
+| Light mode on / off | Cmd/Ctrl+Shift+L | `view.lightMode` |
+| Extra light on or off |  | `xlt.toggle` |
+| Lightest: half resolution on or off |  | `bma.half` |
+| MIDI In / Out display on or off |  | `view.midiio` |
+| Auto track zoom (selected track opens tall) |  | `view.autozoom` |
+| Tempo and time signature lane |  | `view.tempoLane` |
+| Show header picture |  | `hdr.picture` |
+| Show header volume |  | `hdr.volume` |
+| Show header pan |  | `hdr.pan` |
+| Show header button row |  | `hdr.buttons` |
+| CPU per track and device |  | `view.cpuPer` |
+| Reference tracks… |  | `ref.panel` |
+| Energy arc on / off (loudness, tracks playing and brightness over the song) |  | `ni.energyArc` |
+| Draw your energy line |  | `ni.drawArc` |
+| Frequency map of the whole song |  | `ni.freqMap` |
+| Kick and bass lab (is the kick in tune with the bass?) |  | `ni.kickBass` |
+| Level journey of the selected track (level after each device) |  | `ni.levelJourney` |
+| Harmonic ruler on / off (note names along every spectrum view) |  | `ni.harmonicRuler` |
+| OSC remote control… |  | `osc.panel` |
+| Master loudness |  | `view.loudness` |
+| Arrangement | Cmd/Ctrl+3 | `view.arrangement` |
+| Clips view on / off | Tab (arrangement) | `view.clips` |
+| Map on / off |  | `view.map` |
+| Samples on / off |  | `view.samples` |
+| Note editor on / off (selected clip) | P (arrangement) | `view.noteEditor` |
+| Workshop: commands, macros and my toolbar |  | `view.commandsTab` |
+
+## Help
+
+| Command | Key | Id |
+|---|---|---|
+| About Fortuan |  | `app.about` |
+| Check for updates… |  | `help.checkUpdates` |
+| Run the benchmark (B1: Light, Normal, Heavy)… |  | `help.benchmark` |
+| Restart Fortuan |  | `app.restart` |
+| Restart in safe mode… |  | `help.safeMode` |
+| Show the settings folder |  | `help.showFolder` |
+| Reset every setting… |  | `help.resetAll` |
+| Keyboard shortcuts | Cmd/Ctrl+/ | `help.shortcuts` |
+| What is new |  | `help.whatsNew` |
+| Controllers and MIDI mappings |  | `ctl.mappings` |
+| Run the benchmark with an Instruments trace… |  | `help.benchmarkTrace` |
+| Run the benchmark, Light only… |  | `help.benchmarkLight` |
+| Stop the benchmark |  | `help.benchmarkStop` |
+| Assistant |  | `help.assistant` |
+| Command palette (every command, and the Assistant) |  | `help.palette` |
+| Key sheet (every shortcut at a glance) | Shift+/ | `help.keySheet` |
+| Guided tour | F1 | `help.tour` |
+| Lessons… |  | `help.lessons` |
+| Lesson: A rolling bass |  | `lm.rollingBass` |
+| Lesson: Sidechain kick and bass |  | `lm.sidechain` |
+| Lesson: A build with a filter sweep |  | `lm.filterBuild` |
+| Lesson: Mixing a drop |  | `lm.mixDrop` |
+
+## Edit
+
+| Command | Key | Id |
+|---|---|---|
+| Undo history… |  | `edit.undoHistory` |
+| MIDI learn | Cmd/Ctrl+L | `ctl.learn` |
+| Stop all controllers (MIDI control off) |  | `ctl.stopAll` |
+| Pad and key pressure on or off |  | `midi.pressure` |
+| Clear the clip log |  | `mix.clearClips` |
+| Undo | Cmd/Ctrl+Z | `edit.undo` |
+| Redo | Cmd/Ctrl+Shift+Z | `edit.redo` |
+| Headroom guard: on or off |  | `mix.guardToggle` |
+| Headroom guard: reset to 0 dB |  | `mix.guardReset` |
+| Generate notes (Euclid, melody, transforms)… |  | `note.generate` |
+| Sing to notes… |  | `note.sing` |
+| Split into stems… |  | `audio.splitStems` |
+| AI voices: sing with another voice… |  | `audio.voiceAi` |
+| Snap on or off |  | `snap.toggle` |
+| Snap: next step |  | `snap.next` |
+| Snap and grid menu |  | `snap.menu` |
+| Pick a tool (pointer or scissors) | T (arrangement) | `tools.menu` |
+| Copy | Cmd/Ctrl+C (arrangement) | `edit.copy` |
+| Cut | Cmd/Ctrl+X (arrangement) | `edit.cut` |
+| Paste | Cmd/Ctrl+V (arrangement) | `edit.paste` |
+| Delete selection | Delete (arrangement) | `edit.delete` |
+| Redo (second key) | Cmd/Ctrl+Y | `edit.redoAlt` |
+| Duplicate clip | Cmd/Ctrl+D (arrangement) | `clip.duplicate` |
+| Split clip at the playhead | Shift+S | `clip.split` |
+| Glue selected clips into one | Cmd/Ctrl+J (arrangement) | `clip.glue` |
+| Mute / unmute the selected clip |  | `clip.mute` |
+| Rename the selected clip |  | `clip.rename` |
+| Crossfade selected clips |  | `clip.xfade` |
+| Move selected clips later by a step (the step follows the zoom) |  | `clip.nudge` |
+| Move clips later by a bigger step (4 times) |  | `clip.nudgeBig` |
+| Move clips later by the finest step (1/64 note) |  | `clip.nudgeFine` |
+| Move selected clips to the track below |  | `clip.moveToTrack` |
+| Insert time (empty gap the size of the range) |  | `time.insert` |
+| Delete time (the range, closing the gap) |  | `time.delete` |
+| Duplicate time (the range, on every track) |  | `time.duplicate` |
+| Insert an empty bar at the playhead |  | `arr.insertBars` |
+| Delete the section at the playhead and close the gap |  | `arr.secDelete` |
+| Duplicate the section at the playhead |  | `arr.secDup` |
+| Mute the selected track |  | `track.mute` |
+| Solo the selected track |  | `track.solo` |
+| Group the selected tracks | Cmd/Ctrl+G | `track.group` |
+| Ungroup | Cmd/Ctrl+Shift+G | `track.ungroup` |
+| Simplify automation (fewer dots) on the selected track |  | `auto.simplify` |
+| Quantize the selected clip (1/16) |  | `clip.quantize16` |
+| Make step sequencer clip |  | `clip.toSteps` |
+| Make normal MIDI clip |  | `clip.toNotes` |
+| Edit steps of the selected clip |  | `clip.editSteps` |
+| Slice the selected audio clip… |  | `smp.slice` |
+| Clip launcher: scenes from the sections |  | `ses.fromSections` |
+| Clip launcher: capture the selection as a scene |  | `ses.capture` |
+| MPE input on or off |  | `midi.mpe` |
+| Loop recording of notes: take lanes or one take |  | `rec.midiTakes` |
+| Dual Path Latency on or off |  | `mx.dualPath` |
+| Add a tempo change at the playhead |  | `arrange.addTempo` |
+| High quality everywhere in this song |  | `sq.cleanAll` |
+| High quality off everywhere in this song |  | `sq.classicAll` |
+| Duplicate as linked copy |  | `clip.linkedDup` |
+| Make unique (break the link) |  | `clip.unique` |
+| Duplicate clips: start dragging with Shift held |  | `clip.dragCopy` |
+| Select clips with a rectangle |  | `clip.marquee` |
+| Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio |  | `clip.dropToAudio` |
+| Note chance, ratchet and condition… |  | `note.chance` |
+| Note slide and pressure… |  | `note.expr` |
+| Draw automation over the range (fade, swell, dip, hold) |  | `auto.range` |
+| Repeat, stretch, cut or copy the automation piece of the range |  | `auto.piece` |
+| Fair compare: the selected track's last effect off and on |  | `fx.fair` |
+| End fair compare: switch the compared device back on |  | `fx.fairOff` |
+| Warp tool: widen an audio clip in place and drag its hits | W (arrangement) | `wz.tool` |
+| Pitch tool: retune the notes of an audio clip right on the clip |  | `cpt.tool` |
+| Select all clips | Cmd/Ctrl+A (arrangement) | `edit.selectAll` |
+| Scissors tool on / off |  | `tool.scissors` |
 
 ## Transport
 
-| Id | Command | Default key | Old id | Since |
-|---|---|---|---|---|
-| `transport.play` | Play / pause | `Space` | `play` | 0.273 |
-| `transport.stop` | Stop | `Shift+Space` | `stop` | 0.273 |
-| `transport.home` | Go to start | `Home` | `home` | 0.273 |
-| `transport.record` | Record | `Shift+R` | `rec` | 0.273 |
-| `transport.loop` | Cycle (loop) on / off | `Shift+L` | `loop` | 0.273 |
-| `transport.metronome` | Metronome | `C` | `click` | 0.273 |
-| `transport.countIn` | Count-in on / off |  |  | 0.273 |
-| `transport.tapTempo` | Tap tempo |  |  | 0.273 |
-| `transport.capture` | Capture what you just played |  |  | 0.273 |
+| Command | Key | Id |
+|---|---|---|
+| Record | Shift+R / R | `transport.record` |
+| Capture what you just played | Cmd/Ctrl+Shift+C | `transport.capture` |
+| Open the capture panel |  | `capture.window` |
+| Capture history |  | `capture.history` |
+| Capture settings |  | `capture.menu` |
+| Forget the notes played so far |  | `capture.forget` |
+| Go to start | Home | `transport.home` |
+| Stop | Shift+Space | `transport.stop` |
+| Cycle (loop) on / off | Shift+L / L | `transport.loop` |
+| Metronome | C | `transport.metronome` |
+| Count-in on / off |  | `transport.countIn` |
+| Tap tempo |  | `transport.tapTempo` |
+| Loop the selected clips | Cmd/Ctrl+U | `loop.sel` |
+| Loop the selected range or clips |  | `time.loop` |
+| Clip launcher: back to arrangement |  | `ses.back` |
+| Clip launcher: stop all clips |  | `ses.stopAll` |
+| Skip the loop range when playing (on or off) |  | `arrange.skip` |
+| Flip between mix and reference | Shift+X | `ref.flip` |
+| Next listening mode (stereo, mono, side, sub, small speaker) |  | `ref.mode` |
+| Loop the loudest 8 bars (and cue each reference at its loudest part) |  | `ref.loopLoud` |
+| MIDI clock and time code… |  | `midi.sync` |
+| Record computer audio |  | `rec.computer` |
+| Stop all sound (panic) |  | `transport.panic` |
+| Restart audio engine |  | `audio.restart` |
+| Song plays while recording computer audio |  | `rec.computerSong` |
+| Play / stop | Space | `transport.play` |
 
-## Project and files
+## Audio
 
-| Id | Command | Default key | Old id | Since |
-|---|---|---|---|---|
-| `project.save` | Save project | `Mod+S` | `save` | 0.273 |
-| `project.saveAs` | Save as… | `Mod+Shift+S` | `saveas` | 0.273 |
-| `project.open` | Open project… | `Mod+O` | `open` | 0.273 |
-| `project.new` | New project… | `Mod+Alt+N` | `new` | 0.273 |
-| `project.export` | Export… | `Mod+E` | `export` | 0.273 |
-| `project.timeMachine` | Time Machine (earlier versions) | `Mod+Shift+H` | `tm` | 0.273 |
-| `project.exportMidi` | Export MIDI (selected clip, or the whole song) | `Mod+Shift+E` | `midiexp` | 0.273 |
+| Command | Key | Id |
+|---|---|---|
+| Spectrum view of the clip |  | `audio.spectral` |
+| Spectral: delete the selection |  | `audio.spectralDelete` |
+| Spectral: extract the selection to a new track |  | `audio.spectralExtract` |
+| Spectral: heal the selection |  | `audio.spectralHeal` |
 
-## Editing
+## Clip
 
-| Id | Command | Default key | Old id | Since |
-|---|---|---|---|---|
-| `edit.undo` | Undo | `Mod+Z` | `undo` | 0.273 |
-| `edit.redo` | Redo | `Mod+Shift+Z` | `redo` | 0.273 |
-| `edit.redoAlt` | Redo (second key) | `Mod+Y` | `redo2` | 0.273 |
-| `edit.delete` | Delete selection (gesture) | `Delete` | `del` | 0.273 |
-| `edit.copy` | Copy (gesture) | `Mod+C` | `copy` | 0.273 |
-| `edit.cut` | Cut (gesture) | `Mod+X` | `cut` | 0.273 |
-| `edit.paste` | Paste (also between projects) (gesture) | `Mod+V` | `paste` | 0.273 |
+| Command | Key | Id |
+|---|---|---|
+| Audio Clip device |  | `clip.device` |
+| Strip silence… |  | `clip.stripSilence` |
+| Bounce in place… |  | `clip.bounce` |
+| Consolidate… |  | `clip.consolidate` |
+| Slice to drum pads |  | `clip.toDrumPads` |
+
+## Insert
+
+| Command | Key | Id |
+|---|---|---|
+| Add a Cortex track (the physical instrument) |  | `inst.cortex.add` |
+| Add Synapse to the selected track |  | `fx.snps.add` |
+| New audio track | Cmd/Ctrl+Shift+A | `track.newAudio` |
+| New instrument track | Cmd/Ctrl+Shift+I | `track.newInstrument` |
+| New step sequencer clip |  | `clip.newSteps` |
+| Add a Filament track (the physical instrument) |  | `inst.fila.add` |
+| Add a Lattice track (the physical instrument) |  | `inst.latt.add` |
+| Add a Monolith track (the physical instrument) |  | `inst.mlth.add` |
+| Add a Quasar track (the black hole instrument) |  | `inst.quasar.add` |
+| Add a Resonant Matter track (the physical instrument) |  | `inst.rmat.add` |
+| Add a Topograph track (the physical instrument) |  | `inst.topo.add` |
+| Add a Proxima Centauri track (the alien spaceship synth) |  | `inst.acen.add` |
+| Add Black Hole to the selected track |  | `fx.blackHole.add` |
+| Add Lattice to the selected track |  | `fx.latt.add` |
+| Add Prism to the selected track |  | `fx.prism.add` |
+| Proxima Centauri: play the test note for a second |  | `inst.acen.preview` |
+| Add a device from a file |  | `device.import` |
+
+## Mixer
+
+| Command | Key | Id |
+|---|---|---|
+| Nudge selected channel earlier (1 ms) |  | `lt.nudgeEarly` |
+| Nudge selected channel later (1 ms) |  | `lt.nudgeLate` |
+| Nudge reset for the selected channel |  | `lt.nudgeReset` |
+
+## Devices
+
+| Command | Key | Id |
+|---|---|---|
+| Proxima Centauri: store the knobs as state B |  | `inst.acen.setB` |
+| Proxima Centauri: jump between A and B |  | `inst.acen.ab` |
+| Quasar: store the knobs as state B |  | `inst.quasar.setB` |
+| Quasar: jump between A and B |  | `inst.quasar.ab` |
+| Black Hole: store the knobs as state B |  | `fx.blackHole.setB` |
+| Black Hole: jump between A and B |  | `fx.blackHole.ab` |
+| Proxima Centauri: start or stop the Abduction pull |  | `inst.acen.abduct` |
+| Proxima Centauri: load a sample as the isotope |  | `inst.acen.loadSample` |
+| Filament: render a C4 note to a new audio track |  | `inst.fila.render` |
+| Resonant Matter: render a C4 note to a new audio track |  | `inst.rmat.render` |
+| Lattice: render a C4 note to a new audio track |  | `inst.latt.render` |
+| Monolith: render a C4 note to a new audio track |  | `inst.mlth.render` |
+| Topograph: render a C4 note to a new audio track |  | `inst.topo.render` |
+| Proxima Centauri: render the test note to a new audio track |  | `inst.acen.render` |
+| Cortex: render a C4 note to a new audio track |  | `inst.cortex.render` |
+| Sampler zones and round robin… |  | `smp.zones` |
+| Put the selected track’s effects in a rack |  | `fx.rack` |
+| Add a saved rack |  | `fx.rackPreset` |
+| Rack: chains, devices and macros… |  | `fx.rackPanel` |
 
 ## Clips
 
-| Id | Command | Default key | Old id | Since |
-|---|---|---|---|---|
-| `clip.linkedDup` | Duplicate as linked copy |  |  | 0.273 |
-| `clip.unique` | Make unique (break the link) |  |  | 0.273 |
-| `clip.duplicate` | Duplicate clip | `Mod+D` | `dup` | 0.273 |
-| `clip.split` | Split clip at the playhead | `Shift+S` | `split` | 0.273 |
-| `clip.dragCopy` | Duplicate clips: start dragging with Shift held (gesture) | `Shift+Drag` | `ajdup` | 0.273 |
-| `clip.nudge` | Move selected clips in time (the step follows the zoom) (gesture) | `ArrowLeft+ArrowRight` | `ajnudge` | 0.273 |
-| `clip.moveToTrack` | Move selected clips to the track above or below (gesture) | `ArrowUp+ArrowDown` | `ajtrack` | 0.273 |
-| `clip.marquee` | Select clips with a rectangle (every clip it touches, also partly; Shift adds) (gesture) | `Right-click+Drag` | `akmarq` | 0.273 |
-| `clip.dropToAudio` | Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio (gesture) | `Drag` | `akbounce` | 0.273 |
-| `clip.nudgeBig` | Move clips by a bigger step (4 times) (gesture) | `Shift+ArrowLeft+ArrowRight` | `ajbig` | 0.273 |
-| `clip.nudgeFine` | Move clips by the finest step (1/64 note) (gesture) | `Alt+ArrowLeft+ArrowRight` | `ajfine` | 0.273 |
-| `clip.quantize16` | Quantize the selected clip (1/16) |  | `quant` | 0.273 |
-| `clip.mute` | Mute / unmute the selected clip |  | `clipmute` | 0.273 |
-| `clip.rename` | Rename the selected clip |  | `rename` | 0.273 |
-| `clip.newSteps` | New step sequencer clip (lane C, task FT-F9a; listed by XT-DL12) |  |  | 0.277 |
-| `clip.editSteps` | Edit steps of the selected clip (lane C, task FT-F9a; listed by XT-DL12) |  |  | 0.277 |
-| `clip.toSteps` | Make step sequencer clip (lane C, task FT-F9b; listed by XT-DL12) |  |  | 0.288 |
-| `clip.toNotes` | Make normal MIDI clip (lane C, task FT-F9b; listed by XT-DL12) |  |  | 0.288 |
+| Command | Key | Id |
+|---|---|---|
+| Clip launcher: record to arrangement (on or off) |  | `ses.record` |
 
-## Arrangement
+## Mix
 
-| Id | Command | Default key | Old id | Since |
-|---|---|---|---|---|
-| `arr.secDup` | Duplicate the section at the playhead |  |  | 0.273 |
-| `arr.insertBars` | Insert empty bars at the playhead… |  |  | 0.273 |
-| `arr.build` | Build designer… |  |  | 0.503 |
-| `note.chance` | Note chance, ratchet and condition… |  |  | 0.572 |
-| `note.expr` | Note slide and pressure… |  |  | 0.582 |
-| `note.generate` | Generate notes (Euclid, melody, transforms)… |  |  | 0.576 |
-| `file.importMidi` | Import MIDI file… |  |  | 0.575 |
-| `ref.flip` | Flip between the mix and the reference | Shift+X |  | 0.510 |
-| `ref.panel` | Reference tracks… |  |  | 0.510 |
-| `time.loop` | Loop the selected range or clips | L |  | 0.526 |
-| `time.duplicate` | Duplicate time (the range, on every track) | Mod+Shift+D |  | 0.526 |
-| `time.insert` | Insert time (empty gap the size of the range) |  |  | 0.526 |
-| `time.delete` | Delete time (the range, closing the gap) |  |  | 0.526 |
-| `ref.mode` | Next listening mode (stereo, mono, side, sub, small speaker) |  |  | 0.514 |
-| `smp.panel` | Sample browser… |  |  | 0.518 |
-| `arr.secDelete` | Delete the section at the playhead and close the gap |  |  | 0.273 |
-| `arr.placeAudio` | Place an audio file at the playhead… |  |  | 0.488 |
+| Command | Key | Id |
+|---|---|---|
+| Fit to headroom (the song's loudest moments and the tracks that make them) |  | `mix.mfit` |
 
-## Windows and view
+## Arrange
 
-| Id | Command | Default key | Old id | Since |
-|---|---|---|---|---|
-| `view.mixer` | Mixer window | `Shift+M` | `mixer` | 0.273 |
-| `view.devices` | Show / hide devices | `Shift+D` | `devs` | 0.273 |
-| `view.lightMode` | Light mode on / off | `Mod+Shift+L` | `lite` | 0.273 |
-| `view.settings` | Settings | `Mod+,` | `settings` | 0.273 |
-| `view.instrumentBrowser` | Instrument browser |  | `browser` | 0.273 |
-| `view.effectsBrowser` | Effects browser (selected track) |  | `fxbrowser` | 0.273 |
-| `view.pianoRoll` | Open the selected clip in the piano roll |  | `pianoroll` | 0.273 |
-| `view.keyboard` | Keyboard piano on / off |  | `kbd` | 0.273 |
-| `view.follow` | Follow the playhead |  | `follow` | 0.273 |
-| `view.zoomIn` | Zoom in |  | `zoomin` | 0.273 |
-| `view.zoomOut` | Zoom out |  | `zoomout` | 0.273 |
-| `view.overview` | Song overview on / off | `Shift+O` | `overview` | 0.273 |
-| `view.automation` | Show automation lanes |  | `aut` | 0.273 |
-| `view.closeWindows` | Close all floating windows |  | `closewins` | 0.273 |
-| `view.mapHide` | Hide the map (it comes up at its edge) or put it back (lane P, task CF-1) |  |  | 0.301 |
-| `view.workshop` | Workshop: advanced settings by id |  |  | 0.295 |
-| `view.whatIsChanged` | What is changed: every customisation, with reset |  |  | 0.328 |
-| `view.controlsPicker` | Workshop: pick a control to hide, rename or move |  |  | 0.643 |
-| `view.commandsTab` | Workshop: commands, macros and my toolbar |  |  | 0.660 |
-| `view.makeTab` | Workshop: make a theme, device or script from text |  |  | 0.693 |
-| `view.snippetsTab` | Workshop: my CSS snippets |  |  | 0.729 |
-| `view.scriptsTab` | Workshop: my scripts (run once) |  |  | 0.732 |
-| `view.scriptPanels` | Show or hide the panels of scripts that stay |  |  | 0.736 |
-| `theme.saveFile` | Save my look as a theme file |  |  | 0.666 |
-| `theme.openFile` | Open a theme file |  |  | 0.666 |
-| `device.import` | Add a device from a file |  |  | 0.687 |
-| `device.new` | New device in My devices |  |  | 0.687 |
-| `device.newInstrument` | New script instrument in My devices |  |  | 0.712 |
-| `share.sign` | Sign the files I save (on or off) |  |  | 0.703 |
-| `customise.save` | Save my customisations as one file |  |  | 0.717 |
-| `customise.open` | Open a customisations file |  |  | 0.717 |
-| `ref.loopLoud` | Loop the loudest 8 bars (and cue each reference at its loudest part) |  |  | 0.673 |
-| `view.themeNext` | Next theme (lane S, task TM1) |  |  | 0.342 |
-| `view.themePick` | Choose a theme… (opens Settings, Appearance, at the Theme block) (lane S, task TM1) |  |  | 0.342 |
-| `help.safeMode` | Restart in safe mode (or leave it) |  |  | 0.328 |
+| Command | Key | Id |
+|---|---|---|
+| Phrases and DJ check |  | `arr.phrases` |
+| Build designer… |  | `arr.build` |
 
-## Help and tools
+## Notes
 
-| Id | Command | Default key | Old id | Since |
-|---|---|---|---|---|
-| `help.shortcuts` | Keyboard shortcuts | `Mod+/` | `keys` | 0.273 |
-| `help.assistant` | Assistant (no default key from 0.300: `Mod+K` opens the palette, `Mod+K` again the Assistant; a key the user gave it is kept) |  | `ai` | 0.273 |
-| `help.palette` | Command palette (every command, and the Assistant) | `Mod+K` | `help.palette` | 0.300 |
-| `help.keySheet` | Key sheet (every shortcut at a glance) | `?` | `help.keySheet` | 0.300 |
-| `help.tour` | Guided tour | `F1` | `tour` | 0.273 |
+| Command | Key | Id |
+|---|---|---|
+| Quantize the notes | Q (note editor) | `note.quantize` |
+| Quantize window… | Shift+Q (note editor) | `note.quantizeWindow` |
+| Duplicate the notes | Cmd/Ctrl+B (note editor) | `note.duplicate` |
+| Mute the selected notes | M (note editor) | `note.mute` |
+| Select tool | E / 1 (note editor) | `note.tool1` |
+| Draw tool | P / 2 (note editor) | `note.tool2` |
+| Paint tool | B / 3 (note editor) | `note.tool3` |
+| Velocity tool | 4 (note editor) | `note.tool4` |
+| Erase tool | D / 5 (note editor) | `note.tool5` |
+| Slice tool | C / 6 (note editor) | `note.tool6` |
+| Mute tool | T / 7 (note editor) | `note.tool7` |
+| Hand tool | H / 8 (note editor) | `note.tool8` |
+| Zoom tool | Z (note editor) | `note.tool9` |
+| Listen tool | Y (note editor) | `note.tool10` |
 
-## Controllers
-
-| Id | Command | Default key | Old id | Since |
-|---|---|---|---|---|
-| `ctl.learn` | MIDI learn | `Mod+L` |  | 0.273 |
-| `ctl.mappings` | Controllers and MIDI mappings |  |  | 0.273 |
-| `ctl.stopAll` | Stop all controllers (MIDI control off) |  |  | 0.273 |
-
-## Tracks
-
-| Id | Command | Default key | Old id | Since |
-|---|---|---|---|---|
-| `track.newAudio` | New audio track | `Mod+Shift+A` | `newaudio` | 0.273 |
-| `track.newInstrument` | New instrument track | `Mod+Shift+I` | `newmidi` | 0.273 |
-| `track.mute` | Mute the selected track |  | `mute` | 0.273 |
-| `track.solo` | Solo the selected track |  | `solo` | 0.273 |
-| `track.group` | Group the selected tracks | `Mod+G` | `group` | 0.273 |
-| `track.ungroup` | Ungroup | `Mod+Shift+G` | `ungroup` | 0.273 |
-
-## Ideas
-
-| Id | Command | Default key | Old id | Since |
-|---|---|---|---|---|
-| `ni.clipExplain` | Why is this clipping? (explain the last clip) |  |  | 0.273 |
-| `ni.freqMap` | Frequency map of the whole song |  |  | 0.273 |
-| `ni.clashes` | Show clashes between tracks in the mixer |  |  | 0.273 |
-| `ni.kickBass` | Kick and bass lab (is the kick in tune with the bass?) |  |  | 0.273 |
-| `ni.energyArc` | Energy arc on / off (loudness, tracks playing and brightness over the song) |  |  | 0.273 |
-| `ni.levelJourney` | Level journey of the selected track (level after each device) (lane D, task NI-7; listed by XT-DL12) |  |  | 0.279 |
-| `ni.monoLoss` | Mono loss map (what each track loses in mono, band by band) (lane D, task NI-8; listed by the scheduling chat after RG's report) |  |  | 0.292 |
-| `ni.harmonicRuler` | Harmonic ruler on / off (note names of the strongest peaks under every spectrum view) (lane D, task NI-9) |  |  | 0.299 |
-| `ni.hpHints` | High-pass hints (tracks with low end they do not need, one-click gentle cut) (lane D, task NI-31) |  |  | 0.317 |
-| `ni.gainStaging` | Gain staging check (tracks too hot into their devices or too quiet, the master's headroom) (lane D, task NI-7b) |  |  | 0.322 |
-| `ni.drawArc` | Draw your energy line (the energy you want over the song; the parts under it are marked) (lane D, task NI-10a) |  |  | 0.322 |
-
-## Sound quality
-
-| Id | Command | Default key | Old id | Since |
-|---|---|---|---|---|
-| `sq.cleanAll` | Hi-Fi everywhere in this song (every device, one undo step) (lane N, task SQ1) |  |  | 0.296 |
-| `mx.dualPath` | Dual Path Latency on or off (lane K, task MX-5) |  |  | 0.352 |
-| `sq.classicAll` | Hi-Fi off everywhere in this song (every device, one undo step) (lane N, task SQ1) |  |  | 0.296 |
-| `lt.nudgeEarly` | Timing nudge: selected channel 1 ms earlier (lane J, task LT H29) |  |  | 0.471 |
-| `lt.nudgeLate` | Timing nudge: selected channel 1 ms later (lane J, task LT H29) |  |  | 0.471 |
-| `lt.nudgeReset` | Timing nudge: reset the selected channel (lane J, task LT H29) |  |  | 0.471 |
-| `mix.guardToggle` | Headroom guard on the master: on or off (task MD H35) |  |  | 0.522 |
-| `mix.guardReset` | Headroom guard: reset to 0 dB (task MD H35) |  |  | 0.522 |
-| `auto.range` | Draw automation over the range (fade, swell, dip, hold) (lane C, task FT-S4) |  |  | 0.540 |
-| `auto.piece` | Repeat, stretch, cut or copy the automation piece of the range (lane C, task FT-F4) |  |  | 0.544 |
-| `mix.mfit` | Fit to headroom (the song's loudest moments and the tracks that make them) (task FH H36) |  |  | 0.529 |
-| `chord.track` | Chord track and progressions… (lane C, task FT-F12) |  |  | 0.577 |
-| `smp.slice` | Slice the selected audio clip… (to drum pads or the Sampler) (task FT-F23) |  |  | 0.606 |
-| `smp.zones` | Sampler zones and round robin… (task FT-F24) |  |  | 0.611 |
-| `mix.routing` | Routing map (every output, send and sidechain at once) (lane I2, task FT-X11) |  |  | 0.653 |
-| `mix.snaps` | Mix snapshots (keep the mixer under a name and flip back) (lane C, task FT-F29) |  |  | 0.630 |
-
-## Added by feature cards, listed at v0.643 (task XT-DL6 repaired taskXT_DL2)
-
-| Id | Command | Default key | Old id | Since |
-|---|---|---|---|---|
-| `midi.mpe` | MPE input on or off |  |  | 0.643 |
-| `note.sing` | Sing to notes… |  |  | 0.643 |
-| `ses.panel` | Clip launcher (clip slots and scenes)… |  |  | 0.643 |
-| `ses.fromSections` | Clip launcher: scenes from the sections |  |  | 0.643 |
-| `ses.capture` | Clip launcher: capture the selection as a scene |  |  | 0.643 |
-| `ses.stopAll` | Clip launcher: stop all clips |  |  | 0.643 |
-| `ses.back` | Clip launcher: back to arrangement |  |  | 0.643 |
-| `ses.record` | Clip launcher: record to arrangement (on or off) |  |  | 0.643 |
-| `rec.midiTakes` | Loop recording of notes: take lanes or one take |  |  | 0.643 |
-| `fx.rack` | Put the track’s effects in a rack |  |  | 0.643 |
-| `fx.rackPreset` | Add a saved rack |  |  | 0.643 |
-| `album.page` | Mastering page (album sequence)… |  |  | 0.643 |
-| `album.export` | Export the album… |  |  | 0.643 |
-| `audio.spectral` | Spectral editor… |  |  | 0.643 |
-| `audio.spectralDelete` | Spectral editor: delete the selection |  |  | 0.643 |
-| `audio.spectralHeal` | Spectral editor: heal the selection |  |  | 0.643 |
-| `audio.spectralExtract` | Spectral editor: extract the selection |  |  | 0.643 |
-| `midi.sync` | MIDI clock and time code… |  |  | 0.643 |
-| `osc.panel` | OSC remote control… |  |  | 0.643 |
-| `file.genreStarter` | New project from a genre starter… |  |  | 0.643 |
-| `file.exportDawproject` | Export as DAWproject (for Bitwig, Studio One, Cubase and other apps)… |  |  | 0.643 |
-| `file.importDawproject` | Open a DAWproject (from Bitwig, Studio One, Cubase and other apps)… |  |  | 0.648 |
-| `view.cpuPer` | CPU per track and device |  |  | 0.643 |
-| `snap.menu` | Snap and grid menu |  |  | 0.643 |
-| `snap.next` | Snap: next step |  |  | 0.643 |
-| `clip.xfade` | Crossfade selected clips |  |  | 0.643 |
-| `clip.glue` | Glue selected clips into one |  |  | 0.643 |
-| `fx.fairOff` | End fair compare: switch the compared device back on |  |  | 0.643 |
-| `fx.blackHole.add` | Add Black Hole to the selected track |  |  | 0.754 |
-| `fx.blackHole.setB` | Black Hole: store the knobs as state B |  |  | 0.754 |
-| `fx.blackHole.ab` | Black Hole: jump between A and B |  |  | 0.754 |
-| `export.preset` | Export presets… |  |  | 0.643 |
-| `file.bundle` | Send bundle and notes per bar (the song with all its audio in one file, plus notes pinned to bars) |  |  | 0.643 |
-| `arr.phrases` | Phrases and DJ check (phrase lines of 8, 16 or 32 bars, is the intro and outro mixable) |  |  | 0.643 |
-| `mix.vca` | VCA faders (move several tracks together without moving their faders) |  |  | 0.643 |
-| `export.groupStems` | Export stems by group… |  |  | 0.643 |
-| `view.performance` | Performance… |  |  | 0.643 |
-
-## Macros (task XT-DL8, v0.660)
-
-A macro is a command with the id `macro.<name>`, made in the Workshop (Commands tab) and kept in `UI.xtCmd` (the format of `commands.json`: `keys`, `when`, `toolbar`, `macros`). It is listed in the registry beside the others and runs as one undo step. `when` is one of `global`, `arrange`, `pianoroll`, `mixer`. Macro ids are made from the name by the user, so they are not listed here.
-
-## Theme files (task XT-EX2, v0.666)
-
-`.audiolabtheme` is plain JSON read as data (`xtThCheck`): numbers clamped, colours moved until they read on the panels, unknown keys listed and ignored, nothing run. Applies background, tint, clip look, glass and track colours; mode, accent, second colour and layout are checked and kept in the file only. My themes: `UI.xtThemes` (12 at most). Hook `XT_HOOKS.themes`.
-
-## Device files (task XT-EX3, v0.670)
-
-`.audiolabdevice` is plain JSON read as data (`xtDvCheck`, `XT_HOOKS.devices.check/read`): at most 16 knobs, 24 blocks, 64 wires, ids unique, a feedback loop needs a delay, gain inside a loop capped at 95%, formulas parsed by `xtDvExpr` (no eval), unknown keys listed and ignored, a newer format refused. `XT_HOOKS.devices.build(ctx, d, vals)` returns `{in, out, set, bypass, dispose}` for a live or offline context. Not connected to any track yet (EX4 frame, EX5 safety stage first).
+310 commands.

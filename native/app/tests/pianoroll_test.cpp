@@ -1,0 +1,1184 @@
+// Fortuan Native (task NUI stage 10): headless checks of the piano roll with the test clock (no sound).
+//   fortuan_native_pianoroll_test --out DIR [--song FILE]   (exit code 0 = every check passed; PNGs + summary.json in DIR)
+// First the note operations on their own (quantize, Back to played, velocity, length, slice, scales), then the piano roll
+// on Fractals with real pointer and key events: open from a double-click, draw, move, copy, resize, box select, erase,
+// slice, mute, velocity lane, notes menu, Quantize window with preview, keyboard piano, undo, save and reopen.
+#include <set>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include "arrange/arrange.h"
+#include "arrange/warp_bar.h"
+#include "core/app_core.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "pianoroll/midi_file.h"
+#include "pianoroll/piano_roll.h"
+#include "platform/fontmgr.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+bool approx(double a, double b, double e = 1e-6) { return std::fabs(a - b) < e; }
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+pr::Note mk(double s, double l, int p, double v = 0.8) { pr::Note n; n.s = s; n.l = l; n.p = p; n.v = v; return n; }
+
+void opsChecks() {
+  pr::QOpts o;
+  o.g = 16;
+  // straight 1/16, full strength
+  std::vector<pr::Note> ns = {mk(0.27, 0.2, 60), mk(1.12, 0.5, 62)};
+  auto q = pr::quantize(ns, {}, o, 0.25);
+  check(approx(q[0].s, 0.25) && approx(q[1].s, 1.0), "quantize 1/16 pulls starts onto the grid");
+  check(approx(q[0].l, 0.2) && approx(q[0].qo, 0.02), "lengths stay, the played offset is remembered (qo)");
+  auto back = pr::played(q, {});
+  check(approx(back[0].s, 0.27) && approx(back[1].s, 1.12) && back[0].qo == 0, "Back to played timing restores the starts");
+  // strength 50 %
+  o.str = 50;
+  q = pr::quantize(ns, {}, o, 0.25);
+  check(approx(q[0].s, 0.26), "strength 50 % goes half way");
+  o.str = 100;
+  // only the chosen notes
+  q = pr::quantize(ns, {1}, o, 0.25);
+  check(approx(q[0].s, 0.27) && approx(q[1].s, 1.0), "only the selected notes move");
+  // swing 75 % on 1/8: the off step sits half a step late
+  pr::QOpts s8; s8.g = 8; s8.sw = 75;
+  q = pr::quantize({mk(0.7, 0.2, 60), mk(1.05, 0.2, 60)}, {}, s8, 0.25);
+  check(approx(q[0].s, 0.75) && approx(q[1].s, 1.0), "swing 75 % puts the off-beat eighth at 0.75");
+  // triplets
+  pr::QOpts t8; t8.g = 8; t8.mod = 't';
+  q = pr::quantize({mk(0.3, 0.2, 60)}, {}, t8, 0.25);
+  check(approx(q[0].s, 1 / 3.0), "1/8 triplets: 0.3 goes to 1/3");
+  check(pr::gridName(t8, 0.25) == "1/8T" && pr::gridName(pr::QOpts{}, 0.25) == "1/16", "grid names");
+  // strums stay together
+  int strums = 0;
+  q = pr::quantize({mk(1.06, 1, 60), mk(1.08, 1, 64), mk(1.1, 1, 67)}, {}, o, 0.25, &strums);
+  check(strums == 1 && approx(q[0].s, 1.0) && approx(q[1].s, 1.02) && approx(q[2].s, 1.04), "a strum moves as one and keeps its spread");
+  // non-quantize range
+  pr::QOpts r = o; r.rg = 50;
+  q = pr::quantize({mk(0.29, 0.2, 60), mk(0.6, 0.2, 60)}, {}, r, 0.25);
+  check(approx(q[0].s, 0.29) && approx(q[1].s, 0.5), "non-quantize 50 %: close notes stay, far ones are fixed");
+  // ends and lengths
+  pr::QOpts e = o; e.en = true;
+  q = pr::quantize({mk(0.27, 0.3, 60)}, {}, e, 0.25);
+  check(approx(q[0].s, 0.25) && approx(q[0].s + q[0].l, 0.5), "Ends: the end goes to the grid too");
+  pr::QOpts L = o; L.ln = true;
+  q = pr::quantize({mk(0, 0.6, 60)}, {}, L, 0.25);
+  check(approx(q[0].l, 0.5), "Lengths: rounded to whole grid steps");
+  // stats
+  pr::QStat st = pr::quantizeStat({mk(0.27, 0.2, 60), mk(1, 0.2, 60)}, {}, o, 0.25, 120);
+  check(st.off == 1 && approx(st.furthestMs, 10, 0.01), "the read-out: 1 note off, 10 ms at 120 BPM");
+  // velocity, length, transpose, slice
+  std::vector<pr::Note> v = {mk(0, 1, 60, 0.5), mk(1, 1, 62, 0.9), mk(2, 1, 64, 0.2)};
+  pr::velocity(v, {}, pr::Vel::Set, 0.6);
+  check(approx(v[0].v, 0.6) && approx(v[2].v, 0.6), "velocity: set to");
+  pr::velocity(v, {}, pr::Vel::FadeIn);
+  check(v[0].v < v[1].v && v[1].v < v[2].v && approx(v[2].v, 1), "velocity: fade in");
+  pr::length(v, {0, 1}, pr::Len::Half, 0.25);
+  check(approx(v[0].l, 0.5) && approx(v[2].l, 1), "length: half (selected only)");
+  pr::length(v, {}, pr::Len::Legato, 0.25);
+  check(approx(v[0].l, 1) && approx(v[1].l, 1), "length: legato reaches the next note");
+  pr::transpose(v, {0}, 100);
+  check(v[0].p == 127, "transpose stays inside 0..127");
+  int cut = pr::slice(v, {1, 2}, 2.5);
+  check(cut == 1 && v.size() == 4 && approx(v[2].l, 0.5) && approx(v[3].s, 2.5), "slice cuts the notes that cross the line");
+  // scales
+  const unsigned major = pr::scales()[1].mask;
+  check(pr::inScale(64, 0, major) && !pr::inScale(61, 0, major) && pr::inScale(61, 1, major), "C major has E, not C#; C# major has C#");
+  check(pr::snapToScale(61, 0, major) == 60, "a note outside the key snaps to the nearest one");
+  auto ch = pr::chordOf(60, 0, major, 3);
+  check(ch.size() == 3 && ch[0] == 60 && ch[1] == 64 && ch[2] == 67, "a chord of C major from C: C E G");
+  ch = pr::chordOf(62, 0, major, 3);
+  check(ch.size() == 3 && ch[1] == 65 && ch[2] == 69, "from D: D F A (minor, in the key)");
+  check(pr::noteName(60) == "C5", "note names as the page (60 = C5)");
+  {  // the chord lane: chords heard, notes fitted, Chord Match's easy notes
+    auto mk = [](double s, double l, int p) { pr::Note n; n.s = s; n.l = l; n.p = p; n.v = 0.8; return n; };
+    std::vector<pr::Note> v = {mk(0, 4, 48), mk(0, 4, 64), mk(0, 4, 67), mk(4, 4, 57), mk(4, 4, 60), mk(4, 4, 64),
+                               mk(8, 4, 55), mk(8, 4, 59), mk(8, 4, 62), mk(8, 4, 65)};
+    auto cs = pr::detectChords(v, 0, 0, 12, 4);
+    check(cs.size() == 3 && pr::chordName(cs[0].r, cs[0].q) == "C" && pr::chordName(cs[1].r, cs[1].q) == "Am" &&
+              pr::chordName(cs[2].r, cs[2].q) == "G7",
+          "chords heard per bar: C, Am, G7 (" + (cs.empty() ? std::string("none") : pr::chordName(cs[0].r, cs[0].q)) + ")");
+    std::vector<pr::Note> f = {mk(1, 1, 61), mk(5, 1, 62), mk(13, 1, 61)};
+    int moved = pr::fitToChords(f, {}, cs, 0);
+    check(moved == 2 && f[0].p == 60 && f[1].p == 60 && f[2].p == 61, "fit to the chord lane: C# -> C over C, D -> C over Am, none past the lane");
+    auto e = pr::easyNotes(0, "maj", 0, major);
+    check(e == std::vector<int>({0, 2, 4, 7, 9}), "Chord Match easy notes over C in C major: C D E G A");
+    check(pr::chordPitches(7, "maj", 48) == std::vector<int>({55, 59, 62}), "chord pitches: G from C4 up");
+  }
+}
+// stage 10b: grooves, track hits, step clips, follow tracks, takes (pure)
+void opsChecks10b() {
+  pr::QOpts g; g.g = 16; g.src = 1; g.gv = 1;  // Swing 8 · 58 %
+  auto q = pr::quantize({mk(0.52, 0.2, 60), mk(1.03, 0.2, 60)}, {}, g, 0.25);
+  check(approx(q[0].s, 0.58) && approx(q[1].s, 1.0), "Quantize to a groove: the off-beat eighth goes late by the swing (" + std::to_string(q[0].s) + ")");
+  pr::QOpts t; t.g = 16; t.src = 2; t.hits = {0.3, 1.1};
+  q = pr::quantize({mk(0.27, 0.2, 60), mk(0.7, 0.2, 60)}, {}, t, 0.25);
+  check(approx(q[0].s, 0.3) && approx(q[1].s, 0.75), "Quantize to a track: near a hit goes to the hit, else to the grid");
+  pr::Steps st = pr::newSteps(false, 9, pr::scales()[2].mask);
+  check(st.rows.size() == 8 && st.n == 16, "a new step pattern: 8 key rows x 16 steps");
+  pr::Step a; st.set(7, 0, &a); st.set(7, 4, &a);
+  pr::Step r; r.rt = 2; r.ac = true; st.set(0, 8, &r);
+  check(pr::stepsNotes(st, 4).size() == 4 && pr::stepsNotes(st, 8).size() == 8, "a step pattern writes its notes (ratchet = 2 hits), repeated over the clip");
+  pr::Steps back = pr::stepsFrom(pr::stepsValue(st));
+  check(back.at(7, 4) && back.at(0, 8) && back.at(0, 8)->rt == 2 && back.at(0, 8)->ac && !back.at(1, 1), "the step pattern survives writing and reading (c.steps)");
+  std::vector<pr::LaneChord> lane = {{0, 4, 0, "maj"}, {4, 4, 9, "min"}};
+  pr::Follow f;
+  check(pr::followNotes(lane, f, 0).size() == 6, "follow: chords mode holds each chord's three notes");
+  f.m = "bass"; f.r = 1;
+  auto bass = pr::followNotes(lane, f, 0);
+  check(bass.size() == 8 && bass[0].p % 12 == 0 && bass[4].p % 12 == 9, "follow: bass plays the roots on the beats");
+  f.m = "arp"; f.r = 0;
+  check(pr::followNotes(lane, f, 0).size() == 16, "follow: arpeggio in eighths");
+  pr::Takes T;
+  check(pr::takesFromLoop(T, 17, 0, 4, 1, 3) && T.P.size() == 5 && T.comp.size() == 1 && T.comp[0].k == 3, "a loop recording cut into 5 passes, the comp = the last full one asked for");
+  check(pr::takesUse(T, 1, 0, 2) && T.comp.size() == 2 && T.comp[0].k == 1 && approx(T.comp[1].x0, 2), "comping: the first half from take 1, the rest stays");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "pianoroll-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
+  for (int i = 1; i + 1 < argc; i += 2) {
+    std::string a = argv[i];
+    if (a == "--out") out = argv[i + 1];
+    else if (a == "--song") songPath = argv[i + 1];
+  }
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::create_directories(out + "/state");
+  for (auto& e : fs::directory_iterator(out + "/state")) fs::remove_all(e.path());
+  opsChecks();
+  opsChecks10b();
+
+  TestHost host;
+  host.dir = out + "/state";
+  const int W = 1440, H = 900;
+  AppCore app(host, 0, false);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  double now = 0;
+  using clk = std::chrono::steady_clock;
+  auto frame = [&](double dt = 1 / 60.0) {
+    now += dt;
+    if (!app.needsFrame(now)) return false;
+    app.draw(surf->getCanvas(), W, H, 1, now);
+    return true;
+  };
+  auto settle = [&](double s = 0.4) { for (double t = 0; t < s; t += 1 / 60.0) frame(); };
+  auto shot = [&](const std::string& name) {
+    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  };
+  // task WLP5c: retina pictures of each step for the side-by-side with the old page
+  auto shot2 = [&](const std::string& name) {
+    auto s2 = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    app.draw(s2->getCanvas(), W * 2, H * 2, 2, now, true);
+    SkPixmap pm;
+    s2->peekPixels(&pm);
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+    app.draw(surf->getCanvas(), W, H, 1, now, true);
+  };
+  auto press = [&](float x, float y, int button = 0, uint32_t mods = 0, int clicks = 1) {
+    app.pointer({PointerEvent::Move, x, y, 0, 1, mods});
+    app.pointer({PointerEvent::Down, x, y, button, clicks, mods});
+  };
+  auto release = [&](float x, float y, int button = 0, uint32_t mods = 0) { app.pointer({PointerEvent::Up, x, y, button, 1, mods}); frame(); };
+  auto click = [&](float x, float y, int button = 0, uint32_t mods = 0, int clicks = 1) { press(x, y, button, mods, clicks); release(x, y, button, mods); };
+  auto drag = [&](float x0, float y0, float x1, float y1, int button = 0, uint32_t mods = 0) {
+    press(x0, y0, button, mods);
+    for (int i = 1; i <= 8; ++i) { app.pointer({PointerEvent::Move, x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8, button, 1, mods}); frame(); }
+    release(x1, y1, button, mods);
+  };
+  auto key = [&](Key k, uint32_t mods = 0) { app.key({true, false, k, mods}); frame(); };
+
+  settle(0.3);
+  check(app.openSong(songPath), "Fractals opens");
+  ui::ArrangeScreen* A = app.arrangement();
+  song::Song* S = A->song();
+  settle(0.5);
+  ui::PianoRoll* R = A->pianoRoll();
+  check(R && !R->isOpen(), "the piano roll starts closed");
+  // ---- task WLP5d: the clips at a middle zoom, for the side-by-side with the old page (V.ppb 6, V.x 96, V.y 0)
+  {
+    ui::ArrView& v = A->view();
+    const ui::ArrView keep = v;
+    v.ppb = 6; v.x0 = 96; v.y0 = 0;
+    A->viewChanged();
+    settle(0.3);
+    shot2("clips-mid-zoom");
+    v.ppb = 24; v.x0 = 128; v.y0 = 0;
+    A->viewChanged();
+    settle(0.3);
+    shot2("clips-close-zoom");
+    v = keep;
+    A->viewChanged();
+    settle(0.2);
+  }
+  // ---- task WLP5c: the old page's way of opening the note editor inside a clip (picEnter/picFit/picLeave), on a short
+  // clip in the middle of the whole song (zoomed out as the song opens)
+  {
+    int mt = -1, mc = -1;
+    double best = 1e9;
+    for (int t = 0; t < (int)S->tracks.size(); ++t)
+      for (int c = 0; c < (int)S->tracks[t].clips.size(); ++c) {
+        const song::Clip& k = S->tracks[t].clips[c];
+        if (!k.midi || k.notes.empty() || k.len > 32) continue;
+        double d = std::fabs(k.start + k.len / 2 - (A->view().x0 + A->timelineWidth() / 2 / A->view().ppb));
+        if (d < best) { best = d; mt = t; mc = c; }
+      }
+    check(mt >= 0, "the song has a short MIDI clip in the middle of the view");
+    if (mt >= 0) {
+      A->view().y0 = std::max(0.f, A->rowTop(mt) - 80);
+      A->viewChanged();
+      settle(0.2);
+      const ui::ArrView v0 = A->view();
+      const float rowH0 = A->rowHeight(mt);
+      const std::string id = S->tracks[mt].clips[mc].id;
+      SkRect r = A->timeline()->clipRect(mt, mc), w = A->timeline()->winRect();
+      shot2("pic-0-before");
+      float x = w.left() + r.centerX(), y = w.top() + r.centerY();
+      std::printf("  short clip %s on track %d at %.1f..%.1f, x %.0f y %.0f\n", S->tracks[mt].clips[mc].name.c_str(), mt,
+                  S->tracks[mt].clips[mc].start, S->tracks[mt].clips[mc].len, x, y);
+      click(x, y);
+      click(x, y, 0, 0, 2);
+      settle(0.3);
+      check(R->isOpen() && R->clipId == id && R->inClip, "double-click opens the short clip's notes inside it");
+      const song::Clip& k = S->tracks[mt].clips[mc];
+      const float cw = float(k.len * A->view().ppb), tw = A->timelineWidth();
+      check(cw > tw * 0.7f && cw < tw * 0.85f, "the arrangement zooms so the clip fills about 80% of the width (picFit)");
+      check(A->rowHeight(mt) > rowH0 * 2, "the clip's track grows tall");
+      {
+        bool lo = false; double la = 0, lb = 0;
+        A->loopNow(lo, la, lb);
+        check(lo && la == k.start && lb == k.start + k.len, "the loop follows the clip while it is open (picLoop)");
+      }
+      const SkRect cb = R->clipBox(), cv = R->canvas()->winRect(), aw = A->winRect();
+      check(cv.bottom() - aw.top() <= cb.bottom() + 1, "the editor stays inside the clip's track (no overlap of the next track)");
+      bool vis = true;
+      for (const auto& n : R->notes) {
+        float ny = R->canvas()->yOf(n.p);
+        if (ny < ui::PrCanvas::RUL - 1 || ny + R->canvas()->rowH > R->canvas()->gridBottom() + 1) vis = false;
+      }
+      check(vis, "every note of the clip is in view");
+      shot2("pic-1-opened");
+      // a click on another MIDI clip edits that one (another short MIDI clip in view)
+      std::string other;
+      for (int t = 0; t < (int)S->tracks.size() && other.empty(); ++t) {
+        for (int c = 0; c < (int)S->tracks[t].clips.size(); ++c) {
+          const song::Clip& o = S->tracks[t].clips[c];
+          if (o.id == id) continue;
+          SkRect orr = A->timeline()->clipRect(t, c);
+          if (!o.midi || o.notes.empty() || orr.width() < 30 || orr.left() < 10 || orr.right() > tw - 10 || orr.top() < 10 ||
+              orr.bottom() > A->timeline()->frame().height() - 10)
+            continue;
+          float ox = w.left() + orr.centerX(), oy = w.top() + orr.bottom() - 6;
+          if (cv.contains(ox, oy) || R->picBar()->winRect().contains(ox, oy)) continue;
+          click(ox, oy);
+          other = o.id;
+          break;
+        }
+      }
+      settle(0.3);
+      if (!other.empty()) {
+        check(R->isOpen() && R->clipId == other, "a click on another MIDI clip switches the editor to it");
+        shot2("pic-2-switched");
+      }
+      R->close();
+      settle(0.3);
+      const ui::ArrView& v1 = A->view();
+      check(std::fabs(v1.ppb - v0.ppb) < 1e-6 && std::fabs(v1.x0 - v0.x0) < 1e-6 && std::fabs(v1.y0 - v0.y0) < 0.5f,
+            "closing puts the arrangement view back as it was (picLeave)");
+      check(std::fabs(A->rowHeight(mt) - rowH0) < 0.5f, "closing gives the track its height back");
+      {
+        bool lo = false; double la = 0, lb = 0;
+        A->loopNow(lo, la, lb);
+        check(lo == S->loopOn && la == S->loopA, "closing gives the song its own loop back");
+      }
+      shot2("pic-3-closed");
+    }
+  }
+  // the Pad's first MIDI clip, double-clicked in the arrangement
+  const int pad = S->trackIndex("ubtuq6r6");
+  check(pad >= 0 && !S->tracks[pad].clips.empty() && S->tracks[pad].clips[0].midi, "the Pad has a MIDI clip");
+  std::string cid = S->tracks[pad].clips[0].id;
+  A->view().ppb = 8; A->view().x0 = 0; A->view().y0 = A->rowTop(pad) - 60;
+  A->viewChanged();
+  settle(0.2);
+  {
+    SkRect r = A->timeline()->clipRect(pad, 0), w = A->timeline()->winRect();
+    float x = w.left() + r.left() + 20, y = w.top() + r.centerY();
+    click(x, y);
+    click(x, y, 0, 0, 2);
+  }
+  settle(0.3);
+  check(R->isOpen() && R->clipId == cid, "double-clicking a MIDI clip opens it in the piano roll");
+  // task WLP5b: it opens INSIDE the clip by default (the web app's way), also with an older settings folder that saved
+  // "inClip": false; Window docks it under the tracks and is remembered
+  {
+    const SkRect cb = R->clipBox(), cwin = R->canvas()->winRect(), aw = A->winRect();
+    check(R->inClip && !R->picBar()->hidden() && std::fabs(cwin.top() - aw.top() - cb.top()) < 1, "the note editor opens inside the clip by default");
+    shot("pianoroll-opened-in-clip");
+    R->applySettings("{\"inClip\":false}");
+    check(R->inClip, "an older settings folder (inClip: false) still opens it inside the clip");
+    R->setHost(false);
+    check(R->settingsJson().find("\"host\":\"window\"") != std::string::npos, "Window is remembered as host window");
+    R->applySettings(R->settingsJson());
+    check(!R->inClip, "the remembered Window host comes back");
+    R->link = false; R->velLane = true; R->refreshBar();  // the window host's own defaults for the checks below (In clip turned Link on)
+    R->canvas()->fit();
+  }
+  settle(0.2);
+  const size_t n0 = S->clipNotes(cid).size();
+  check(n0 > 0 && R->notes.size() == n0, "the piano roll shows the clip's notes (" + std::to_string(n0) + ")");
+  ui::PrCanvas* C = R->canvas();
+  check(C->notesDrawn > 0, "notes are drawn (" + std::to_string(C->notesDrawn) + ")");
+  shot("pianoroll-open");
+  auto cw = [&]() { return C->winRect(); };
+  auto at = [&](double beat, int pitch) { SkRect w = cw(); return SkPoint{w.left() + C->xOf(beat) + 3, w.top() + C->yOf(pitch) + C->rowH / 2}; };
+  // a clean place to edit: two octaves above the clip's notes, in view
+  int top = 0;
+  for (auto& n : R->notes) top = std::max(top, n.p);
+  const int P = std::min(120, top + 12);
+  C->y0 = std::max(0.f, (127 - P) * C->rowH - 60);
+  C->x0 = R->clipOff - 0.25;
+  C->ppb = 40;
+  C->invalidate();
+  frame();
+  const uint64_t seq0 = S->store().seq();
+
+  // ---- Draw tool: click adds a note of the last length on the grid
+  R->setTool(ui::PianoRoll::Tool::Draw);
+  SkPoint p1 = at(R->clipOff + 1.1, P);
+  click(p1.x(), p1.y());
+  auto ns = S->clipNotes(cid);
+  auto findP = [&](int pitch) { std::vector<pr::Note> r; for (auto& n : S->clipNotes(cid)) if (n.p == pitch) r.push_back(n); return r; };
+  auto added = findP(P);
+  check(ns.size() == n0 + 1 && added.size() == 1 && approx(added[0].s, R->clipOff + 1.0) && approx(added[0].l, 0.25), "Draw: a click adds a 1/16 note on the grid");
+  check(A->engine().notesOn > 0 && A->engine().notesOff > 0, "drawing plays the note (note sound)");
+  // the new note follows the pointer until it is released (the old app's Draw)
+  SkPoint p2 = at(R->clipOff + 1, P - 2);
+  drag(p2.x(), p2.y(), p2.x() + 40, p2.y() - C->rowH);
+  auto d2 = findP(P - 1);
+  check(d2.size() == 1 && approx(d2[0].s, R->clipOff + 2) && findP(P - 2).empty(), "Draw: dragging moves the note just placed");
+  // ---- Select tool: move one beat right and a semitone up
+  R->setTool(ui::PianoRoll::Tool::Select);
+  SkPoint m0 = at(R->clipOff + 1.0, P);
+  drag(m0.x() + 2, m0.y(), m0.x() + 2 + 40, m0.y() - C->rowH);
+  auto mv = findP(P + 1);
+  check(mv.size() == 1 && approx(mv[0].s, R->clipOff + 2.0) && findP(P).empty(), "Select: dragging moves the note a beat later and a semitone up");
+  // Alt-drag copies
+  SkPoint m1 = at(R->clipOff + 2.0, P + 1);
+  drag(m1.x() + 2, m1.y(), m1.x() + 2 + 80, m1.y(), 0, kAlt);
+  check(findP(P + 1).size() == 2, "Alt-drag copies");
+  // resize the right edge (a note needs more than 14 points for its edges)
+  C->ppb = 80;
+  auto lst = findP(P + 1);
+  SkRect wr = cw();
+  float ex = wr.left() + C->xOf(lst[1].s + lst[1].l) - 2, ey = wr.top() + C->yOf(P + 1) + C->rowH / 2;
+  drag(ex, ey, ex + 80, ey);
+  C->ppb = 40;
+  lst = findP(P + 1);
+  check(lst.size() == 2 && approx(lst[1].l, 1.25), "dragging a note's right edge makes it longer (" + std::to_string(lst.size() == 2 ? lst[1].l : 0) + ")");
+  // box select (drag on empty space) then Delete
+  SkPoint b0 = at(R->clipOff + 0.5, P + 3), b1 = at(R->clipOff + 6, P - 3);
+  drag(b0.x(), b0.y(), b1.x(), b1.y());
+  check(R->selCount() == 3, "a box selects the three new notes (" + std::to_string(R->selCount()) + ")");
+  shot("pianoroll-edited");
+  // Cmd+C, Delete, Cmd+V
+  key(Key::C, kPrimary);
+  key(Key::Delete);
+  check(S->clipNotes(cid).size() == n0, "Delete removes the selected notes");
+  A->locate(R->clipStart + 4);
+  key(Key::V, kPrimary);
+  check(S->clipNotes(cid).size() == n0 + 3 && R->selCount() == 3, "Cmd+V pastes them at the playhead, selected");
+  key(Key::Up);
+  check(findP(P + 2).size() == 2, "Up transposes the selection a semitone");
+  key(Key::D, kPrimary);
+  check(S->clipNotes(cid).size() == n0 + 6, "Cmd+D duplicates the selection after itself");
+  key(Key::Escape);
+  check(R->selCount() == 0 && R->isOpen(), "Esc clears the selection first");
+  // ---- Erase tool
+  R->setTool(ui::PianoRoll::Tool::Erase);
+  auto e0 = findP(P + 2);
+  SkPoint ep = at(e0[0].s + 0.05, P + 2);
+  click(ep.x(), ep.y());
+  check(findP(P + 2).size() == e0.size() - 1, "Erase: a click removes the note");
+  // ---- Slice tool
+  R->setTool(ui::PianoRoll::Tool::Slice);
+  {
+    auto all = S->clipNotes(cid);
+    for (auto& n : all) if (n.p == P) n.l = 1.75;
+    S->setClipNotes(cid, all, false, "test notes");
+    R->songChanged();
+  }
+  auto sl = findP(P);
+  size_t sl0 = sl.size();
+  SkPoint sp = at(sl[0].s + 1.0, P);
+  R->opts.sliceGrid = true;
+  click(sp.x() - 3, sp.y());
+  sl = findP(P);
+  check(sl.size() == sl0 + 1 && approx(sl[0].l, 1.0), "Slice to the grid: a click cuts the note at the grid");
+  R->opts.sliceGrid = false;
+  // ---- Mute tool
+  R->setTool(ui::PianoRoll::Tool::Mute);
+  SkPoint mp = at(sl[0].s + 0.1, P);
+  click(mp.x(), mp.y());
+  check(findP(P)[0].m, "Mute: a click mutes the note");
+  // ---- velocity lane
+  R->setTool(ui::PianoRoll::Tool::Select);
+  R->selectAll(false);
+  {
+    auto vn = findP(P)[1];
+    SkRect w = cw();
+    float vx = w.left() + C->xOf(vn.s) + 0.5f, vy = w.top() + C->gridBottom() + 5 + (C->velH - 10) * 0.75f;
+    click(vx, vy);
+    check(approx(findP(P)[1].v, 0.25, 0.03), "the velocity lane sets a note's velocity (" + std::to_string(findP(P)[1].v) + ")");
+  }
+  // ---- right-click: the notes menu
+  {
+    size_t layers = app.ui().layers().size();
+    SkPoint rp = at(R->clipOff + 7, P);
+    click(rp.x(), rp.y(), 1);
+    check(app.ui().layers().size() == layers + 1, "right-click opens the notes menu");
+    key(Key::Escape);
+  }
+  // ---- the restored tools (task NTE), on a clean set of notes that is put back afterwards
+  {
+    using T = ui::PianoRoll::Tool;
+    const auto keep = S->clipNotes(cid);
+    const auto o0 = R->opts;
+    const double z = R->clipOff, ppb0 = C->ppb, x00 = C->x0, snap0 = R->snap;
+    const float y00 = C->y0, row0 = C->rowH;
+    auto put = [&](std::vector<pr::Note> v) { S->setClipNotes(cid, v, false, "test notes"); R->songChanged(); C->ppb = 80; C->x0 = z - 0.25; C->y0 = y00; C->rowH = row0; R->selectAll(false); frame(); };
+    auto now2 = [&] { auto v = S->clipNotes(cid); std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.s != b.s ? a.s < b.s : a.p < b.p; }); return v; };
+    auto popups = [&] { return app.ui().layers().size(); };
+    R->setSnap(0.25);
+    // right-click a note: gone; right-click in a selection of several: the menu
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    R->setTool(T::Select);
+    SkPoint a = at(z + 1.2, P);
+    size_t l0 = popups();
+    click(a.x(), a.y(), 1);
+    check(now2().size() == 1 && popups() == l0, "right-click on a note deletes it, no menu");
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    R->selectAll();
+    click(a.x(), a.y(), 1);
+    check(now2().size() == 2 && popups() == l0 + 1, "right-click in a selection of several opens the notes menu");
+    shot("notes-menu");
+    key(Key::Escape);
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    SkPoint r0 = at(z + 0.5, P + 2), r1 = at(z + 2.5, P - 2);
+    drag(r0.x(), r0.y(), r1.x(), r1.y(), 1);
+    check(R->selCount() == 1 && now2().size() == 2, "a right-drag selects with a box");
+    // Slice: a slanted line cuts each note where it crosses
+    put({mk(z + 1, 2, P + 1), mk(z + 1, 2, P - 1), mk(z + 4, 1, P)});
+    R->setTool(T::Slice);
+    SkPoint s0 = at(z + 1.5, P + 1), s1 = at(z + 2.5, P - 1);
+    press(s0.x(), s0.y() - C->rowH);
+    for (int i = 1; i <= 4; ++i) app.pointer({PointerEvent::Move, s0.x() + (s1.x() - s0.x()) * i / 4, s0.y() - C->rowH + (s1.y() + 2 * C->rowH - s0.y()) * i / 4, 0, 1, 0});
+    shot("slice-line");
+    release(s1.x(), s1.y() + C->rowH);
+    {
+      auto v = findP(P + 1), w = findP(P - 1);
+      check(v.size() == 2 && w.size() == 2 && now2().size() == 5 && v[0].l < w[0].l - 0.2, "Slice: a slanted line cuts each note where it crosses");
+    }
+    // Shift-drag copies too; Shift-click adds to the selection
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    R->setTool(T::Select);
+    a = at(z + 1.2, P);
+    drag(a.x(), a.y(), a.x() + 40, a.y(), 0, kShift);
+    check(now2().size() == 3, "Shift-drag copies");
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    click(a.x(), a.y());
+    SkPoint b = at(z + 3.2, P);
+    click(b.x(), b.y(), 0, kShift);
+    const int two = R->selCount();
+    click(b.x(), b.y(), 0, kShift);
+    check(two == 2 && R->selCount() == 1, "Shift-click adds a note to the selection and takes it out again");
+    // a note off the grid keeps its offset; Alt moves freely
+    put({mk(z + 1.1, 1, P)});
+    a = at(z + 1.4, P);
+    drag(a.x(), a.y(), a.x() + 40, a.y());
+    check(approx(now2()[0].s, z + 1.6), "moving goes in grid steps from where the note was");
+    // Erase only selected / Mute only
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    R->setTool(T::Erase);
+    R->opts.erase = 2;
+    a = at(z + 1.2, P);
+    click(a.x(), a.y());
+    check(now2().size() == 2, "Erase, only selected notes: an unselected note stays");
+    R->selectIdx({0}, false);
+    click(a.x(), a.y());
+    check(now2().size() == 1, "Erase, only selected notes: a selected note goes");
+    put({mk(z + 1, 1, P), mk(z + 1, 1, P + 4), mk(z + 3, 1, P)});
+    R->setTool(T::Mute);
+    R->opts.muteChord = true;
+    click(a.x(), a.y());
+    { auto v = now2(); check(v[0].m && v[1].m && !v[2].m, "Mute, whole chord: both notes of the chord"); }
+    // Paint with its own step, Draw with a stamp and a fixed velocity
+    put({});
+    R->setTool(T::Paint);
+    R->opts.paintStep = 0.5;
+    a = at(z + 1, P); b = at(z + 2.9, P);
+    drag(a.x(), a.y(), b.x() - 6, b.y());
+    { auto v = now2(); check(v.size() == 4 && approx(v[1].s - v[0].s, 0.5), "Paint: one note per 1/8 (" + std::to_string(v.size()) + ")"); }
+    put({});
+    R->setTool(T::Draw);
+    R->opts.stamp = 1;
+    R->opts.velFixed = true;
+    R->opts.vel = 0.5;
+    click(a.x(), a.y());
+    { auto v = now2(); check(v.size() == 3 && v[1].p - v[0].p == 4 && v[2].p - v[0].p == 7 && approx(v[0].v, 0.5), "Draw with the major chord stamp and a fixed velocity"); }
+    R->opts = o0;
+    // Zoom: a click zooms around the pointer, Alt out again; a box fills the view
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    R->setTool(T::Zoom);
+    const double bx = C->beatAt(a.x() - cw().left());
+    click(a.x(), a.y());
+    check(approx(C->ppb, 80 * R->opts.zoom, 0.5) && approx(C->beatAt(a.x() - cw().left()), bx, 0.02), "Zoom: a click zooms in around the pointer");
+    click(a.x(), a.y(), 0, kAlt);
+    check(approx(C->ppb, 80, 0.5), "Zoom: Alt-click zooms out");
+    a = at(z + 1, P + 3); b = at(z + 3, P - 3);
+    drag(a.x(), a.y(), b.x(), b.y());
+    check(C->ppb > 200 && approx(C->beatAt(ui::PrCanvas::KEYW), z + 1, 0.1), "Zoom: a box fills the view (" + std::to_string(C->ppb) + ")");
+    // Listen: sounds the notes under the pointer, changes nothing
+    put({mk(z + 1, 1, P), mk(z + 1, 1, P + 4)});
+    R->setTool(T::Listen);
+    const auto on0 = A->engine().notesOn, off0 = A->engine().notesOff;
+    a = at(z + 1.3, P);
+    press(a.x(), a.y());
+    const auto on1 = A->engine().notesOn;
+    shot("listen");
+    release(a.x(), a.y());
+    check(on1 == on0 + 2 && A->engine().notesOff >= off0 + 2 && now2().size() == 2, "Listen: hears both notes under the pointer, then stops them");
+    // nudge
+    put({mk(z + 1.1, 1, P), mk(z + 2.1, 1, P)});
+    R->selectAll();
+    R->nudgeToGrid(1);
+    check(approx(now2()[0].s, z + 1.25) && approx(now2()[1].s, z + 2.25), "to the next grid line: the first note lands on it, the rest keep their distance");
+    R->opts.nudgeFine = 3;
+    R->nudgeFine(-1);
+    check(approx(now2()[0].s, z + 1.25 - 1 / 16.0), "fine nudge: a 1/64 note");
+    R->selectIdx({0}, false);
+    R->selectSamePitch();
+    check(R->selCount() == 2, "Same pitch selects every note of that pitch");
+    // the settings come back
+    R->opts.erase = 3; R->opts.sliceSel = 2; R->opts.zoom = 2; R->opts.listenVel = !o0.listenVel;
+    const std::string js = R->settingsJson();
+    R->opts = {};
+    R->applySettings(js);
+    check(R->opts.erase == 3 && R->opts.sliceSel == 2 && approx(R->opts.zoom, 2) && R->opts.listenVel == !o0.listenVel, "tool settings are remembered");
+    // every tool has its own menu
+    int menus = 0;
+    for (int i = 0; i < ui::PianoRoll::kTools; ++i) { size_t n = popups(); R->toolMenu((T)i, {600, 300}); frame(); menus += popups() == n + 1; if (i == 8) shot("zoom-menu"); key(Key::Escape); }
+    check(menus == ui::PianoRoll::kTools, "every tool's settings menu opens");
+    R->opts = o0;
+    S->setClipNotes(cid, keep, false, "test notes");
+    R->songChanged();
+    R->setSnap(snap0);
+    C->ppb = ppb0; C->x0 = x00; C->y0 = y00; C->rowH = row0;
+    R->setTool(T::Select);
+    R->selectAll(false);
+    frame();
+  }
+  // ---- quantize: notes off the grid, Q, then Back to played
+  {
+    auto all = S->clipNotes(cid);
+    all.push_back(mk(R->clipOff + 0.27, 0.2, P + 5));
+    all.push_back(mk(R->clipOff + 1.53, 0.2, P + 5));
+    S->setClipNotes(cid, all, false, "test notes");
+    A->edited();
+    frame();
+    R->selectAll(false);
+    std::vector<int> ix;
+    for (size_t i = 0; i < R->notes.size(); ++i) if (R->notes[i].p == P + 5) ix.push_back((int)i);
+    R->selectIdx(ix, false);
+    C->focus();
+    key(Key::Q);
+    auto qn = findP(P + 5);
+    check(qn.size() == 2 && approx(qn[0].s, R->clipOff + 0.25) && approx(qn[1].s, R->clipOff + 1.5), "Q quantizes the selected notes to 1/16");
+    // Shift+Q: the Quantize window with its preview
+    size_t layers = app.ui().layers().size();
+    key(Key::Q, kShift);
+    check(R->quantizeWindow() && app.ui().layers().size() == layers + 1, "Shift+Q opens the Quantize window");
+    shot("pianoroll-quantize-window");
+    R->q.g = 4;
+    R->quantize(true);
+    check(R->ghost.size() == R->notes.size(), "the window previews where the notes land");
+    R->q.g = 0;
+    R->backToPlayed();
+    qn = findP(P + 5);
+    check(approx(qn[0].s, R->clipOff + 0.27) && approx(qn[1].s, R->clipOff + 1.53), "Back to played timing puts them back");
+    app.ui().closeLayer(R->quantizeWindow());
+    R->quantizeWindowClosed();
+    frame();
+  }
+  // ---- keyboard piano: A plays C, scale lock + chords play a chord of the key
+  {
+    R->keysOn = true;
+    R->refreshBar();
+    C->focus();
+    int on0 = A->engine().notesOn, off0 = A->engine().notesOff;
+    app.key({true, false, Key::A, 0});
+    check(A->engine().notesOn == on0 + 1 && R->heldPitches().size() == 1 && R->heldPitches()[0] == 60, "Keys: A plays C5 on the track");
+    app.key({false, false, Key::A, 0});
+    check(A->engine().notesOff == off0 + 1 && R->heldPitches().empty(), "releasing the key stops it");
+    R->root = 0; R->scale = 1; R->scaleLock = true; R->chords = true;
+    app.key({true, false, Key::W, 0});  // C#: locked to the key -> C, as a chord C E G
+    std::vector<int> h = R->heldPitches();
+    check(h.size() == 3 && h[0] == 60 && h[1] == 64 && h[2] == 67, "scale lock + chords: W plays the C major chord");
+    shot("pianoroll-keys-scale");
+    app.key({false, false, Key::W, 0});
+    R->keysOn = false; R->chords = false; R->scaleLock = false;
+    R->refreshBar();
+  }
+  // ---- the chord lane: chords from this clip, drawn, right-click menu, fit; Chord Match on the keyboard piano
+  {
+    int found = R->chordsFromClip();
+    frame();
+    check(found > 0 && !S->chords().empty() && R->lane.size() == S->chords().size(), "Chords from this clip fills the chord lane (" + std::to_string(found) + ")");
+    check(C->chordsDrawn > 0, "the chord lane draws its chords (" + std::to_string(C->chordsDrawn) + ")");
+    shot("pianoroll-chord-lane");
+    size_t layers = app.ui().layers().size();
+    SkRect cr = C->winRect();
+    float cy = cr.top() + (ui::PrCanvas::RUL0 + ui::PrCanvas::RUL) / 2;
+    click(cr.left() + ui::PrCanvas::KEYW + 30, cy, 1);
+    check(app.ui().layers().size() == layers + 1, "right-click on the chord lane opens its menu");
+    key(Key::Escape);
+    int on0 = A->engine().notesOn;
+    click(cr.left() + C->xOf(R->lane[0].b - R->songOff()) + 4, cy);
+    check(A->engine().notesOn >= on0 + 3, "clicking a chord in the lane plays it");
+    R->selectAll(false);
+    R->fitToLane();
+    bool allFit = true;
+    for (const auto& n : R->notes) {
+      const auto* k = pr::chordAt(R->lane, n.s + R->songOff());
+      if (!k) continue;
+      int pc = ((n.p - k->r) % 12 + 12) % 12;
+      const auto& iv = pr::chordQ(k->q).iv;
+      if (std::find(iv.begin(), iv.end(), pc) == iv.end()) allFit = false;
+    }
+    check(allFit, "Fit to the chord lane: every note under a chord is a chord tone");
+    A->undo();  // the notes as they were for the checks below
+    frame();
+    R->keysOn = true; R->chordMatch = true; R->chordSet = 0; R->root = 0; R->scale = 1; R->octave = 5;
+    R->refreshBar();
+    C->focus();
+    app.key({true, false, Key::A, 0});
+    check(R->heldPitches() == std::vector<int>({48, 52, 55}), "Chord Match: A plays the set's first chord (C)");
+    app.key({false, false, Key::A, 0});
+    app.key({true, false, Key::S, 0});
+    check(R->heldPitches() == std::vector<int>({55, 59, 62}), "Chord Match: S plays the second (G)");
+    app.key({false, false, Key::S, 0});
+    app.key({true, false, Key::E, 0});
+    check(R->heldPitches() == std::vector<int>({69}), "Chord Match: E plays the second easy note over G (A)");
+    app.key({false, false, Key::E, 0});
+    check(R->heldPitches().empty(), "Chord Match: releasing stops the notes");
+    R->keysOn = false; R->chordMatch = false; R->scale = 0;
+    R->refreshBar();
+  }
+  // ---- slide and pressure, ghost notes, Export MIDI
+  {
+    R->selectAll(false);
+    std::vector<int> ix;
+    for (size_t i = 0; i < R->notes.size(); ++i) if (R->notes[i].p == P + 5) ix.push_back((int)i);
+    R->selectIdx(ix, false);
+    R->setSlide(R->selected(), 2);
+    R->commit("Note slide");
+    auto sn = findP(P + 5);
+    check(sn.size() == 2 && sn[0].raw.get("nex").get("ps").size() == 3, "a slide is stored in the page's n.nex.ps");
+    // Shift-drag with the Velocity tool draws a slide
+    R->setTool(ui::PianoRoll::Tool::Velocity);
+    SkPoint sp0 = at(sn[1].s + 0.05, P + 5);
+    drag(sp0.x(), sp0.y(), sp0.x(), sp0.y() - C->rowH * 3, 0, kShift);
+    auto sn2 = findP(P + 5);
+    double last = sn2[1].raw.get("nex").get("ps").at(2).at(1).num();
+    check(approx(last, 3, 0.26), "Shift-drag with the Velocity tool draws a slide of 3 semitones (" + std::to_string(last) + ")");
+    R->clearExpr(R->selected());
+    R->commit("Clear slide and pressure");
+    check(!findP(P + 5)[0].raw.get("nex").isObj(), "Clear slide and pressure");
+    R->setTool(ui::PianoRoll::Tool::Select);
+    // ghost notes: the Bass track behind the Pad
+    for (auto& t : S->tracks)
+      if (t.id != R->trackId && R->ghostTracks.empty())
+        for (auto& gc : t.clips) if (gc.midi && !gc.notes.empty() && gc.start < R->clipStart + R->clipLen && gc.start + gc.len > R->clipStart) { R->ghostTracks.insert(t.id); break; }
+    C->fit();
+    C->invalidate();
+    frame();
+    check(C->ghostsDrawn > 0, "ghost notes of another track are drawn (" + (R->ghostTracks.empty() ? std::string("none found") : *R->ghostTracks.begin()) + ", " + std::to_string(C->ghostsDrawn) + ")");
+    shot("pianoroll-ghosts");
+    R->ghostTracks.clear();
+    // Export MIDI: the song, read back
+    std::string mid = pr::midiFile(*S, {});
+    double bpm = 0;
+    auto rn = pr::readMidi(mid, &bpm);
+    size_t want = 0;
+    for (auto& t : S->tracks) for (auto& c : t.clips) if (c.midi && !c.mute) for (auto& n : S->clipNotes(c.id)) if (!n.m && std::min(n.s + n.l, c.off + c.len) > std::max(n.s, c.off)) ++want;
+    check(!mid.empty() && rn.size() == want && approx(bpm, S->bpm, 0.01), "Export MIDI: every note comes back from the file (" + std::to_string(rn.size()) + " of " + std::to_string(want) + ")");
+    auto one = pr::readMidi(pr::midiFile(*S, {cid}));
+    auto cn = S->clipNotes(cid);
+    size_t w1 = 0;
+    double first = 1e9;
+    for (auto& n : cn) if (!n.m && n.s < R->clipOff + R->clipLen && n.s + n.l > R->clipOff) { ++w1; first = std::min(first, R->clipStart + std::max(n.s, R->clipOff) - R->clipOff); }
+    double got = 1e9;
+    for (auto& n : one) got = std::min(got, n.beat);
+    check(one.size() == w1 && approx(got, first, 1e-3), "Export MIDI of one clip: its notes at song beats (" + std::to_string(one.size()) + " of " + std::to_string(w1) + ")");
+  }
+  // ---- a tool button's right-click opens its menu
+  {
+    size_t layers = app.ui().layers().size();
+    SkRect tb = R->toolButton(ui::PianoRoll::Tool::Slice)->winRect();
+    click(tb.centerX(), tb.centerY(), 1);
+    check(app.ui().layers().size() == layers + 1, "right-click on the Slice button opens its menu");
+    key(Key::Escape);
+  }
+  // ---- Link: the piano roll's time follows the arrangement (a song beat sits at the same x in both)
+  {
+    R->link = true;
+    R->syncFromArrange();
+    frame();
+    double sb = R->clipStart + 2;  // a song beat inside the clip
+    float xa = A->timeline()->winRect().left() + A->timeline()->xOf(sb);
+    float xp = C->winRect().left() + C->xOf(sb - R->clipStart + R->clipOff);
+    check(std::fabs(xa - xp) < 0.5f, "Link: a beat is at the same x in the arrangement and the piano roll");
+    ScrollEvent z;
+    SkRect w = cw();
+    z.x = w.centerX(); z.y = w.centerY(); z.dy = 40; z.mods = kPrimary;
+    double ppbA = A->view().ppb;
+    app.scroll(z);
+    frame();
+    check(A->view().ppb > ppbA * 1.2 && std::fabs(A->view().ppb - C->ppb) < 1e-9, "Link: zooming the piano roll zooms the arrangement too");
+    R->link = false;
+    R->refreshBar();
+  }
+  // ---- Capture: play on the keyboard piano, then Capture makes a new clip with those notes
+  {
+    R->keysOn = true;
+    R->played.clear();
+    C->focus();
+    for (Key k : {Key::A, Key::D, Key::G}) {
+      app.key({true, false, k, 0});
+      for (int i = 0; i < 12; ++i) frame();
+      app.key({false, false, k, 0});
+      for (int i = 0; i < 6; ++i) frame();
+    }
+    R->keysOn = false;
+    check(R->played.size() == 3, "the keyboard piano's notes are remembered for Capture (" + std::to_string(R->played.size()) + ")");
+    size_t clips0 = S->tracks[pad].clips.size();
+    std::string capId = R->capture();
+    frame();
+    auto cn = capId.empty() ? std::vector<pr::Note>() : S->clipNotes(capId);
+    check(!capId.empty() && S->tracks[pad].clips.size() == clips0 + 1 && cn.size() == 3 && cn[0].p == 60 && cn[1].p == 64 && cn[2].p == 67,
+          "Capture: a new clip with the three played notes (C E G)");
+    check(cn.size() == 3 && approx(cn[1].s - cn[0].s, 0.3 * S->bpm / 60, 0.05), "Capture keeps the played timing (0.3 s apart)");
+    check(R->isOpen() && R->clipId == capId, "the captured clip opens in the piano roll");
+    A->openPianoRoll(cid);
+    frame();
+  }
+  // ---- undo all of it: the clip as opened
+  int steps = 0;
+  while (S->store().seq() > seq0 && S->canUndo() && steps < 200) { A->undo(); ++steps; }
+  frame();
+  check(S->clipNotes(cid).size() == n0 && R->notes.size() == n0, "undoing every step (" + std::to_string(steps) + ") gives the clip as opened");
+  // ---- a new MIDI clip from the track menu's command, drawn into, saved and reopened
+  std::string nid = S->addMidiClip(pad, 200, 4);
+  A->edited();
+  check(!nid.empty() && A->openPianoRoll(nid) && R->notes.empty(), "a new empty MIDI clip opens in the piano roll");
+  frame();
+  R->setTool(ui::PianoRoll::Tool::Draw);
+  C->fit();
+  C->invalidate();
+  frame();
+  SkPoint np = at(0.5, 60);
+  if (C->yOf(60) < ui::PrCanvas::RUL || C->yOf(60) > C->gridBottom()) { C->y0 = (127 - 60) * C->rowH - 80; frame(); np = at(0.5, 60); }
+  click(np.x(), np.y());
+  check(S->clipNotes(nid).size() == 1, "drawing into the new clip");
+  std::string saved = out + "/state/pr-test.421", err;
+  check(S->save(saved, err), "the song saves (" + err + ")");
+  {
+    song::Song s2;
+    std::string e2;
+    check(s2.open(saved, e2), "the saved song reopens");
+    auto a = S->clipNotes(cid), b = s2.clipNotes(cid);
+    bool same = a.size() == b.size();
+    for (size_t i = 0; same && i < a.size(); ++i) same = approx(a[i].s, b[i].s) && approx(a[i].l, b[i].l) && a[i].p == b[i].p && approx(a[i].v, b[i].v, 1e-3);
+    check(same && s2.clipNotes(nid).size() == 1, "the notes come back the same after save and open");
+  }
+  // ---- cost: a full redraw with the piano roll open, and a playing frame
+  A->openPianoRoll(cid);
+  C->fit();
+  settle(0.2);
+  double best = 1e9;
+  for (int i = 0; i < 5; ++i) {
+    auto t0 = clk::now();
+    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    best = std::min(best, std::chrono::duration<double, std::milli>(clk::now() - t0).count());
+  }
+  app.key({true, false, Key::Space, 0});
+  int paints0 = C->paints, px0 = C->playPx(), moves = 0;
+  std::vector<double> share, ms;
+  for (int i = 0; i < 120; ++i) {
+    auto t0 = clk::now();
+    bool drawn = frame();
+    if (C->playPx() != px0) { px0 = C->playPx(); ++moves; }
+    if (drawn) { ms.push_back(std::chrono::duration<double, std::milli>(clk::now() - t0).count()); share.push_back(app.ui().stats().dirtyShare); }
+  }
+  app.key({true, false, Key::Space, 0});
+  std::sort(share.begin(), share.end());
+  std::sort(ms.begin(), ms.end());
+  double shareMed = share.empty() ? 1 : share[share.size() / 2], msMed = ms.empty() ? 0 : ms[ms.size() / 2];
+  check(shareMed < 0.06, "playing with the piano roll open redraws a small share of the window (median " + std::to_string(shareMed) + ")");
+  // task SPB: the playhead is an overlay: it moves, and the notes under it are not painted again
+  check(moves > 10 && C->paints - paints0 <= 2, "the piano roll's playhead moves (" + std::to_string(moves) + " times) and repaints no notes (" +
+        std::to_string(C->paints - paints0) + " paints)");
+  shot("pianoroll-playing");
+  key(Key::Escape);
+  key(Key::Escape);
+  check(!R->isOpen(), "Esc closes the piano roll");
+
+  // ================================================================ stage 10b
+  {
+    auto runItem = [&](std::vector<ui::MenuItem>& items, const std::string& label, const std::string& kid = "") {
+      for (auto& m : items)
+        if (m.label.rfind(label, 0) == 0) {
+          if (kid.empty()) { if (m.run) { m.run(); return true; } return false; }
+          for (auto& k : m.kids) if (k.label.rfind(kid, 0) == 0 && k.run) { k.run(); return true; }
+        }
+      return false;
+    };
+    // ---- pressure: Velocity tool, Alt-drag across a note
+    A->view().ppb = 8; A->view().x0 = 0; A->view().y0 = A->rowTop(pad) - 60; A->viewChanged();
+    check(A->openPianoRoll(cid), "the Pad clip opens again");
+    settle(0.2);
+    int li = 0;
+    for (size_t i = 0; i < R->notes.size(); ++i) if (R->notes[i].l > R->notes[li].l) li = (int)i;
+    const pr::Note ln = R->notes[li];
+    C->ppb = 40; C->x0 = ln.s - 0.5; C->y0 = std::max(0.f, (127 - ln.p) * C->rowH - 80); C->invalidate(); frame();
+    R->setTool(ui::PianoRoll::Tool::Velocity);
+    {
+      SkRect nr = C->noteRect(ln), w = C->winRect();
+      float y = w.top() + nr.centerY();
+      press(w.left() + nr.left() + 2, y, 0, kAlt);
+      for (int i = 1; i <= 10; ++i) { app.pointer({PointerEvent::Move, w.left() + nr.left() + 2 + (nr.width() - 4) * i / 10, y + 25 - 5.f * i, 0, 1, kAlt}); frame(); }
+      release(w.left() + nr.right() - 2, y - 25, 0, kAlt);
+    }
+    bool hasPP = false;
+    for (auto& n : S->clipNotes(cid)) if (n.p == ln.p && approx(n.s, ln.s) && n.raw.get("nex").get("pp").size() >= 2) hasPP = true;
+    check(hasPP, "Alt-drag with the Velocity tool draws the note's pressure curve (nex.pp)");
+    shot("pianoroll-pressure");
+    R->setTool(ui::PianoRoll::Tool::Select);
+    // ---- Quantize to a track: the other track's hits are read
+    auto ht = R->hitTracks();
+    if (!ht.empty()) { R->q.src = 2; R->q.tk = ht[0].first; R->prepareQuantize(); check(!R->q.hits.empty(), "Quantize to a track reads " + ht[0].second + "'s hits (" + std::to_string(R->q.hits.size()) + ")"); }
+    R->q.src = 0;
+    // ---- in clip: the piano roll floats over the clip, notes lined up with the arrangement
+    R->setHost(true);
+    settle(0.2);
+    auto aligned = [&]() {
+      float px = C->winRect().left() + C->xOf(R->clipOff + 1);
+      float ax = A->timeline()->winRect().left() + A->timeline()->xOf(R->clipStart + 1);
+      return std::fabs(px - ax) < 1.0f;
+    };
+    SkRect cb = R->clipBox();
+    const SkRect cw = C->winRect(), aw = A->winRect();
+    check(R->isOpen() && R->inClip && !cb.isEmpty() && std::fabs(cw.top() - aw.top() - cb.top()) < 1 && aligned(), "In clip: the piano roll sits on the clip, a beat at the same x as in the arrangement");
+    // the web look (task WLP): the round bar floats under the clip, the Window pill over its top right corner
+    {
+      const SkRect pb = R->picBar()->winRect(), wp = R->windowPill()->winRect();
+      check(!R->picBar()->hidden() && pb.top() >= cw.bottom() && pb.top() < cw.bottom() + 12 && pb.width() > 400, "In clip: the round tool bar floats right under the clip");
+      check(!R->windowPill()->hidden() && wp.bottom() <= cw.top() + 1 && wp.right() <= cw.right() + 1, "In clip: the Window pill sits over the clip's top right corner");
+      const int before = C->rows();
+      R->setFold(true);
+      settle(0.1);
+      std::set<int> ps;
+      for (auto& n : R->notes) ps.insert(n.p);
+      check(C->rows() == (int)ps.size() && C->rows() < before, "In clip: Fold shows only the rows that hold notes (" + std::to_string(C->rows()) + ")");
+      shot("pianoroll-in-clip-fold");
+      R->setFold(false);
+      settle(0.1);
+    }
+    A->scrollBy(1.5, 0);
+    settle(0.1);
+    check(aligned(), "In clip: scrolling the arrangement keeps the notes lined up");
+    A->zoomAt(1.5, 100);
+    settle(0.1);
+    check(aligned() && approx(C->ppb, A->view().ppb), "In clip: zooming the arrangement zooms the notes with it");
+    shot("pianoroll-in-clip");
+    {
+      R->setTool(ui::PianoRoll::Tool::Draw);
+      const size_t before = S->clipNotes(cid).size();
+      SkRect w = C->winRect();
+      C->y0 = std::max(0.f, (127 - 100) * C->rowH - 60); C->invalidate(); frame();
+      click(w.left() + ui::PrCanvas::KEYW + 40, w.top() + C->yOf(100) + C->rowH / 2);
+      check(S->clipNotes(cid).size() == before + 1, "In clip: drawing a note works inside the clip");
+      R->setTool(ui::PianoRoll::Tool::Select);
+    }
+    R->setHost(false);
+    settle(0.2);
+    check(!R->inClip && R->frame().width() > 1000, "Window: back under the tracks");
+    // ---- warping inside an audio clip with the web look (task WLP): the warp view's band, markers and round bar
+    {
+      std::string vid;
+      int vt = -1;
+      for (size_t t = 0; t < S->tracks.size() && vid.empty(); ++t)
+        for (auto& c : S->tracks[t].clips) if (!c.midi && !c.buf.empty() && S->peaks.count(c.buf)) { vid = c.id; vt = (int)t; break; }
+      if (vid.empty()) std::printf("note the song has no audio clip with peaks: the warp view checks are skipped\n");
+      if (!vid.empty()) {
+        R->close();
+        A->view().ppb = 9; A->view().x0 = 0; A->view().y0 = std::max(0.f, A->rowTop(vt) - 200); A->viewChanged();
+        settle(0.1);
+        A->select({vid}, false);
+        const ui::ArrView wv0 = A->view();
+        shot2("wz-0-before");
+        A->openWarpView(vid);  // what the clip menu's "Open the warp view" and the audio clip view's Warp button do
+        settle(0.15);
+        {  // task WLP5c: the page's wzEnter: no zoom, the clip scrolled into view, its row and bar in view, the loop on it
+          int a0, b0;
+          S->findClip(vid, a0, b0);
+          const song::Clip& wc = S->tracks[a0].clips[b0];
+          const ui::ArrView& v = A->view();
+          const double vw = A->timelineWidth() / v.ppb;
+          check(std::fabs(wc.len * v.ppb - A->timelineWidth() * 0.92) < 1, "the warp view zooms so the clip fills 92% of the width (Ilja 15 Dec 20:53)");
+          check(wc.start >= v.x0 - 1e-6 && wc.start + wc.len <= v.x0 + vw + 1e-6, "the warp view scrolls the whole clip into view");
+          const float top = A->rowTop(a0) - v.y0;
+          check(top >= 0 && top + A->rowHeight(a0) + 44 <= A->timeline()->frame().height(), "the grown track and its bar are in view");
+          bool lo = false; double la = 0, lb = 0;
+          A->loopNow(lo, la, lb);
+          check(lo && la == wc.start && lb == wc.start + wc.len, "the loop follows the warp view's clip (wzLoop)");
+          check(wc.warpOn, "opening the warp view warps the clip");
+          shot2("wz-1-opened");
+        }
+        check(A->tool == ui::ArrangeScreen::Tool::Warp && A->warpClip == vid, "Open the warp view puts the clip's warp view inside it");
+        ui::WarpBar* wb = A->warpBar();
+        const SkRect wr = wb->winRect(), tw = A->timeline()->winRect();
+        const float clipBottom = tw.top() + A->rowTop(vt) - A->view().y0 + A->rowHeight(vt);
+        check(wb->clipId() == vid && !wb->hidden() && (std::fabs(wr.top() - clipBottom - 5) < 8 || wr.bottom() <= clipBottom - A->rowHeight(vt)), "Warp tool on an audio clip: the round warp bar floats under it (or over it at the bottom)");
+        check(A->clipBar()->hidden(), "the warp view's bar replaces the audio clip edit bar");
+        check(wb->findHits(), "Find hits puts warp markers on the clip's loud starts");
+        int ti, ci;
+        S->findClip(vid, ti, ci);
+        const size_t nm = S->tracks[ti].clips[ci].warp.size();
+        check(S->tracks[ti].clips[ci].warpOn && nm > 2, "the clip is warped with " + std::to_string(nm) + " markers");
+        wb->quantize(0.25);
+        S->findClip(vid, ti, ci);
+        bool onGrid = true;
+        {
+          const auto& c = S->tracks[ti].clips[ci];
+          std::vector<song::WarpPt> w = c.warp;
+          std::sort(w.begin(), w.end(), [](auto& a, auto& b) { return a.s < b.s; });
+          for (size_t i = 1; i + 1 < w.size(); ++i) {
+            double sb = c.start - c.off + w[i].b, q = std::round(sb / 0.25) * 0.25;
+            if (std::fabs(sb - q) > 1e-3 && std::fabs(w[i].b - w[i - 1].b) > 0.01 && std::fabs(w[i + 1].b - w[i].b) > 0.01) onGrid = false;
+          }
+        }
+        check(onGrid, "Quantize pulls the warp markers onto 1/16");
+        settle(0.1);
+        shot("warp-in-clip");
+        check(wb->clearAll(), "Clear all keeps only the first and last marker");
+        S->findClip(vid, ti, ci);
+        check(S->tracks[ti].clips[ci].warp.size() == 2, "two markers left");
+        A->setTool(ui::ArrangeScreen::Tool::Pointer);
+        settle(0.05);
+        check(wb->hidden() && wb->clipId().empty(), "back to the pointer: the warp bar goes");
+        {
+          const ui::ArrView& v = A->view();
+          bool lo = false; double la = 0, lb = 0;
+          A->loopNow(lo, la, lb);
+          const float maxY = std::max(0.f, A->contentHeight() - A->timeline()->frame().height() + 40);
+          check(std::fabs(v.x0 - wv0.x0) < 1e-6 && std::fabs(v.ppb - wv0.ppb) < 1e-9 && std::fabs(v.y0 - std::min(wv0.y0, maxY)) < 0.5f && lo == S->loopOn,
+                "leaving the warp view puts the view and the loop back (wzLeave)");
+          shot2("wz-2-closed");
+        }
+        A->select({}, false);
+      }
+    }
+    // ---- step sequencer clip from the track menu
+    {
+      std::vector<ui::MenuItem> items;
+      R->trackMenuMore(pad, items);
+      check(runItem(items, "Add step sequencer clip"), "the track menu has Add step sequencer clip");
+      settle(0.2);
+      check(R->isOpen() && R->stepClip && !R->stepGrid()->hidden() && R->canvas()->hidden(), "a step clip opens with its step grid");
+      ui::StepGrid* G = R->stepGrid();
+      std::string sid = R->clipId;
+      auto cellAt = [&](int r, int i) { SkRect c = G->cellRect(r, i), w = G->winRect(); return SkPoint{w.left() + c.centerX(), w.top() + c.centerY()}; };
+      SkPoint c0 = cellAt(7, 0), c4 = cellAt(7, 4);
+      click(c0.x(), c0.y());
+      check(S->clipNotes(sid).size() == 1, "clicking a step adds it: the clip has its note");
+      click(c4.x(), c4.y());
+      check(S->clipNotes(sid).size() == 2, "a second step: two notes");
+      drag(c4.x(), c4.y(), c4.x(), c4.y() + 30);
+      double lv = R->steps.at(7, 4) ? R->steps.at(7, 4)->lv : 1;
+      check(lv < 0.6, "dragging a step down lowers its level (" + std::to_string(lv) + ")");
+      size_t layers = app.ui().layers().size();
+      click(c4.x(), c4.y(), 1);
+      check(app.ui().layers().size() == layers + 1, "right-click on a step opens its options");
+      key(Key::Escape);
+      pr::Step r; r.rt = 3; R->steps.set(0, 2, &r); R->stepsChanged("Edit step");
+      check(S->clipNotes(sid).size() == 5, "a ratchet of 3 adds three hits");
+      shot("pianoroll-steps");
+      A->undo(); frame();
+      check(S->clipNotes(sid).size() == 2 && R->steps.at(0, 2) == nullptr, "undo takes the ratchet step back (pattern and notes together)");
+      click(c0.x(), c0.y());
+      check(S->clipNotes(sid).size() == 1, "clicking a set step clears it");
+      std::vector<ui::MenuItem> cm;
+      R->clipMenuMore(sid, cm);
+      check(runItem(cm, "Make a normal clip") && !R->stepClip && !S->clipValue(sid).get("steps").isObj() && S->clipNotes(sid).size() == 1, "Make a normal clip keeps the notes and drops the pattern");
+      R->close();
+    }
+    // ---- the chord lane row in the arrangement + a follow track
+    {
+      S->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}, {8, 4, 5, "maj"}, {12, 4, 7, "maj"}});
+      A->edited(false);
+      R->chordLaneChanged();
+      A->view().x0 = 0; A->viewChanged();
+      settle(0.2);
+      auto* row = static_cast<ui::ArrChordRow*>(A->chordRow);
+      check(!row->hidden() && row->chordsDrawn == 4, "the arrangement shows the chord lane row (" + std::to_string(row->chordsDrawn) + " chords)");
+      check(std::fabs(A->headers()->winRect().top() - A->timeline()->winRect().top()) < 0.5f, "track headers stay level with the tracks under the chord row");
+      shot("arrangement-chord-row");
+      std::vector<ui::MenuItem> items;
+      R->trackMenuMore(pad, items);
+      check(runItem(items, "Follow the chord lane", "Chords"), "track menu: Follow the chord lane > Chords");
+      settle(0.1);
+      std::string fid = std::string(S->trackValue(pad).get("chf").get("cid").str());
+      check(!fid.empty() && S->clipNotes(fid).size() == 12 && S->clipValue(fid).get("clnG").boolean(), "the follow track gets a clip with the lane's chords (12 notes)");
+      auto lane = S->chords();
+      lane[1].q = "maj";
+      S->setChords(lane);
+      R->chordLaneChanged();
+      bool major = false;
+      for (auto& n : S->clipNotes(fid)) if (approx(n.s, 4) && n.p % 12 == 1) major = true;
+      check(major, "changing a lane chord rewrites the follow clip (A minor to A major)");
+      auto ns2 = S->clipNotes(fid);
+      ns2.pop_back();
+      S->setClipNotes(fid, ns2, false);
+      lane[2].r = 2;
+      S->setChords(lane);
+      R->chordLaneChanged();
+      check(S->trackValue(pad).get("chf").get("p").boolean() && S->clipNotes(fid).size() == 11, "a hand-edited follow clip pauses following");
+      items.clear();
+      R->trackMenuMore(pad, items);
+      check(runItem(items, "Follow the chord lane", "Rebuild") && S->clipNotes(fid).size() == 12, "Rebuild writes it again");
+      items.clear();
+      R->trackMenuMore(pad, items);
+      check(runItem(items, "Follow the chord lane", "Off") && !S->trackValue(pad).get("chf").isObj(), "Follow off");
+      // right-click on the chord row opens the chord menu
+      size_t layers = app.ui().layers().size();
+      SkRect rw = row->winRect();
+      click(rw.left() + 30, rw.centerY(), 1);
+      check(app.ui().layers().size() == layers + 1, "right-click on the arrangement's chord row opens the chord menu");
+      key(Key::Escape);
+    }
+    // ---- loop-record takes on an audio clip
+    {
+      int ati = -1, aci = -1;
+      for (size_t t = 0; t < S->tracks.size() && ati < 0; ++t)
+        for (size_t c = 0; c < S->tracks[t].clips.size(); ++c) if (!S->tracks[t].clips[c].midi && !S->tracks[t].clips[c].buf.empty()) { ati = (int)t; aci = (int)c; break; }
+      if (ati < 0) {  // the old .audiolab test song has no audio: a stand-in recording on the last track
+        const int lt = (int)S->tracks.size() - 1;
+        S->editTrack(lt, "test recording", [&](fm::Value& t) {
+          std::vector<fm::Value> cs;
+          for (size_t i = 0; i < t.get("clips").size(); ++i) cs.push_back(t.get("clips").at(i));
+          fm::Value c = fm::emptyObj();
+          c = fm::objWith(c, fm::key("id"), fm::Value::str("tkrec1"));
+          c = fm::objWith(c, fm::key("name"), fm::Value::str("Take test"));
+          c = fm::objWith(c, fm::key("start"), fm::Value::num(96));
+          c = fm::objWith(c, fm::key("len"), fm::Value::num(16));
+          c = fm::objWith(c, fm::key("off"), fm::Value::num(0));
+          c = fm::objWith(c, fm::key("buf"), fm::Value::str("tkbuf1"));
+          c = fm::objWith(c, fm::key("dur"), fm::Value::num(16 * 60 / S->bpm));
+          cs.push_back(c);
+          t = fm::objWith(t, fm::key("clips"), fm::makeArr(std::move(cs)));
+          return true;
+        });
+        int a, b;
+        if (S->findClip("tkrec1", a, b)) { ati = a; aci = b; }
+      }
+      check(ati >= 0, "an audio clip to record takes on");
+      if (ati >= 0) {
+        const song::Clip ac = S->tracks[ati].clips[aci];
+        // the old .audiolab test song carries no audio length: take the clip's own length then
+        const double dur = ac.dur > 0 ? ac.dur : std::max(4.0, ac.len) * 60 / S->bpm;
+        const double tot = dur * S->bpm / 60, L = tot / 3.2;
+        S->editClip(ac.id, "loop", [&](fm::Value& c) {
+          c = fm::objWith(c, fm::key("dur"), fm::Value::num(dur));
+          fm::Value lp = fm::emptyObj();
+          lp = fm::objWith(lp, fm::key("a"), fm::Value::num(ac.start));
+          lp = fm::objWith(lp, fm::key("L"), fm::Value::num(L));
+          lp = fm::objWith(lp, fm::key("o"), fm::Value::num(0));
+          lp = fm::objWith(lp, fm::key("n"), fm::Value::num(2));
+          c = fm::objWith(c, fm::key("ltLoop"), lp);
+          return true;
+        });
+        std::vector<ui::MenuItem> cm;
+        R->clipMenuMore(ac.id, cm);
+        check(runItem(cm, "Cut the loop recording into takes"), "clip menu: Cut the loop recording into takes");
+        pr::Takes T = pr::takesFrom(S->trackValue(ati).get("tk"));
+        int comp = 0;
+        for (auto& c : S->tracks[ati].clips) if (S->clipValue(c.id).get("ltTk").str() == T.id) ++comp;
+        check(T.P.size() >= 3 && comp == 1, "the track has its takes (" + std::to_string(T.P.size()) + ") and plays one comp clip");
+        std::vector<ui::MenuItem> tm;
+        R->trackMenuMore(ati, tm);
+        check(runItem(tm, "Takes", "Use take 2"), "track menu: Takes > Use take 2");
+        T = pr::takesFrom(S->trackValue(ati).get("tk"));
+        bool off = false;
+        for (auto& c : S->tracks[ati].clips) if (S->clipValue(c.id).get("ltTk").str() == T.id) off = approx(c.off, T.o + (T.P[1].k - 1) * T.L + T.comp[0].x0, 1e-6);
+        check(T.comp.size() == 1 && T.comp[0].k == T.P[1].k && off, "the comp clip now plays take 2's audio");
+        tm.clear();
+        R->trackMenuMore(ati, tm);
+        check(runItem(tm, "Takes", "Keep the comp") && !S->trackValue(ati).get("tk").isObj(), "Keep the comp, drop the takes");
+        settle(0.2);
+      }
+    }
+    // ---- the piano roll's settings are kept (Prefs pianoroll.state)
+    {
+      R->snap = 0.5; R->q.sw = 62; R->root = 2;
+      R->refreshBar();
+      std::string kept = app.frame().prefs.text("pianoroll.state");
+      check(kept.find("\"snap\":0.5") != std::string::npos, "the piano roll's settings go to Prefs");
+      R->snap = 0.25; R->q.sw = 50; R->root = 0;
+      R->applySettings(kept);
+      check(approx(R->snap, 0.5) && R->q.sw == 62 && R->root == 2, "and come back from them (snap, swing, key)");
+      R->snap = 0.25; R->q.sw = 50; R->root = 0; R->refreshBar();
+    }
+  }
+
+  char js[512];
+  std::snprintf(js, sizeof js, "{\"fails\":%d,\"window\":\"%dx%d@1x\",\"fullRedrawMs\":%.2f,\"playFrameMsMedian\":%.3f,\"playDirtyShareMedian\":%.4f,\"backend\":\"CPU raster\"}\n",
+                gFails, W, H, best, msMed, shareMed);
+  std::ofstream(out + "/summary.json") << js;
+  std::printf("%s", js);
+  std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);
+  return gFails ? 1 : 0;
+}

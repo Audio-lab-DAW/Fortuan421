@@ -45,17 +45,26 @@ namespace al {
 
 struct ModGraph {
     // ---- a source ----
-    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3 };
+    // Envelope (ENV) and Sidechain (SIDE) run here too (22 Dec 2026, Fortuan Native): their value is a state that goes on quantum by
+    // quantum (SrcSt::lv), followed by the thread that owns the source.
+    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5 };
     struct Src {
         int type = LFO, sh = 0, mode = 0, rt = 0, n = 16, sd = 0;   // rt: 0 Song (the beat), 1 Note (restarts at the track's newest note), 2 Free
         double per = 0, hz = 1, ph = 0, amt = 1, gl = 0; bool uni = false, bi = false;
         double st[16] = {};
         int node = -1;        // the track whose notes restart it (rt 1); the audio thread that owns that node keeps its state
         int x = -1;           // EXT: its number in 'px'
+        double a = 10, dc = 200, su = .6, rl = 300;   // ENV: attack, decay (ms), sustain 0..1, release (ms)
+        double at = 5, th = -40; bool inv = true;      // SIDE: attack (ms; release = rl), threshold dB, inv: loud = down (ducking)
+        int key = -1;         // SIDE: the track it listens to
+        int own = -3;         // the node whose thread keeps its state (an 'auto' lane's source belongs to the lane's target); -3: node
+        int owner() const { return own != -3 ? own : node; }
         std::string id;       // the editor's name for it: its state goes on into the next graph under the same id
     };
     // a source's state. trig, fLast and ons: written by the audio thread that owns the source's node. x: the command thread ('px').
-    struct SrcSt { std::atomic<double> trig{-1}, fLast{-1}; std::atomic<uint32_t> ons{0xFFFFFFFFu}; std::atomic<float> x{0}; };
+    struct SrcSt { std::atomic<double> trig{-1}, fLast{-1}; std::atomic<uint32_t> ons{0xFFFFFFFFu}; std::atomic<float> x{0};
+        // ENV, SIDE: the value now; ENV: stage (0 off, 1 attack, 2 decay, 3 sustain, 4 release), the frame its last note ends, the frame after the last quantum; SIDE: the smoothed power
+        std::atomic<double> lv{0}, pw{0}; std::atomic<int> stg{0}; std::atomic<long long> gate{-1}, next{-1}; };
     struct Route { int src = -1; double d = 0; };
     // ---- a target (called a lane since task NB; a control is one too) ----
     struct Lane {
@@ -64,6 +73,7 @@ struct ModGraph {
         JValue obj;                          // an effect's {key: number} for a target without a handle (the 'auto' way in)
         int h = -1; ParamTable::Ent* ent = nullptr;   // its handle in the parameter table (the hand's base, hold, out), or none
         bool viaTab = false;                 // put into the sound the table's way (by place, ramped where the handle asks): 'pgraph' targets
+        bool hasB = false;                   // 'auto' "b": the list brought the knob's own value (its base while no lane rules)
         bool ctl = false;                    // a control: its value is published, nothing goes into the sound
         int drv = -1; double da = 0, db = 1; bool dinv = false;   // driven by control `drv` (an index in lanes, always before this one)
         std::vector<Route> routes; int r0 = 0;                    // its modulation; r0: its first place in the graph's route state
@@ -73,13 +83,16 @@ struct ModGraph {
     // a target's state other threads may read. base: the base it last used. laneN: the table's count of values taken when the lane
     // last ruled (a value from the hand counts as the base only when it came after that). mid, end: a control's value at the
     // quantum's middle and end (effects and instruments take the middle, volume, pan, sends and the master glide to the end).
-    struct LaneSt { std::atomic<double> base{NAN}, mid{0}, end{0}; std::atomic<uint32_t> laneN{0}; };
+    struct LaneSt { std::atomic<double> base{NAN}, mid{0}, end{0}, hand{NAN}; std::atomic<uint32_t> laneN{0}; };
 
     const void* g = nullptr;        // the graph of tracks it was resolved against
     ParamTable* tab = nullptr;      // the table its handles are in (never freed before this graph: both go at a project load)
     uint64_t gen = 0;
     bool idle = false;              // 'pgraph' "idle":1: sources and routes also run while the song stands (live playing with the transport stopped)
     bool standWork = false;         // something to do while the song stands: a handle (the hand's base), a control's drive, or idle
+    // two buffers: when node `a` is on the live path, node `b` must be too (a Sidechain source's track and its target; a target
+    // on another track and the track whose notes play its Envelope), so nobody reads a node the other thread is rendering
+    std::vector<std::pair<int, int>> ties;
     std::vector<Lane> lanes;        // a control stands before the targets it drives (the one who builds the graph sees to it)
     std::vector<Src> src;
     std::unique_ptr<SrcSt[]> ss;    // per source
@@ -110,11 +123,13 @@ struct ModGraph {
         for (size_t i = 0; i < src.size(); i++) {
             const int k = O.findSrc(src[i].id); if (k < 0 || O.src[(size_t)k].type != src[i].type) continue;
             ss[i].trig.store(O.ss[k].trig.load()); ss[i].fLast.store(O.ss[k].fLast.load()); ss[i].ons.store(O.ss[k].ons.load()); ss[i].x.store(O.ss[k].x.load());
+            ss[i].lv.store(O.ss[k].lv.load()); ss[i].pw.store(O.ss[k].pw.load()); ss[i].stg.store(O.ss[k].stg.load()); ss[i].gate.store(O.ss[k].gate.load()); ss[i].next.store(O.ss[k].next.load());
         }
         if (targets) for (size_t i = 0; i < lanes.size(); i++) {
             Lane& L = lanes[i]; const int k = O.findLane(L); if (k < 0) continue;
             const Lane& K = O.lanes[(size_t)k];
-            ls[i].base.store(O.ls[k].base.load()); ls[i].mid.store(O.ls[k].mid.load()); ls[i].end.store(O.ls[k].end.load());
+            if (!L.hasB) ls[i].base.store(O.ls[k].base.load());   // (else: the base that came with the list is the newest)
+            ls[i].mid.store(O.ls[k].mid.load()); ls[i].end.store(O.ls[k].end.load());
             if (K.ent == L.ent) ls[i].laneN.store(O.ls[k].laneN.load());
             for (size_t r = 0; r < L.routes.size(); r++) { const std::string& id = src[(size_t)L.routes[r].src].id; if (id.empty()) continue;
                 for (size_t q = 0; q < K.routes.size(); q++) if (O.src[(size_t)K.routes[q].src].id == id) { rs[L.r0 + (int)r].store(O.rs[K.r0 + (int)q].load()); break; } }
@@ -141,6 +156,25 @@ struct ModGraph {
         const double x = v * (double)(m - 1); const size_t i = std::min(m - 2, (size_t)x);
         return L.map[i] + (L.map[i + 1] - L.map[i]) * (x - (double)i);
     }
+    // one quantum of an Envelope: restart = a new note began in it, held = a note sounds at its end. dt in ms
+    static void envStep(const Src& M, SrcSt& s, bool restart, bool held, double dt) {
+        double v = s.lv.load(std::memory_order_relaxed); int g = s.stg.load(std::memory_order_relaxed);
+        if (restart) g = 1; else if (!held && g >= 1 && g <= 3) g = 4;
+        if (g == 1) { v += dt / std::max(0.1, M.a); if (v >= 1) { v = 1; g = 2; } }
+        else if (g == 2) { v -= (1 - M.su) * dt / std::max(0.1, M.dc); if (v <= M.su) { v = M.su; g = 3; } }
+        else if (g == 3) v = M.su;
+        else if (g == 4) { v *= std::exp(-3 * dt / std::max(0.1, M.rl)); if (v <= .001) { v = 0; g = 0; } }
+        else v = 0;
+        s.lv.store(v, std::memory_order_relaxed); s.stg.store(g, std::memory_order_relaxed);
+    }
+    // one quantum of a Sidechain: e = the source track's mean power in it. The level over the threshold (0..1), attack and release
+    static void sideStep(const Src& M, SrcSt& s, double e, double dt) {
+        double p = s.pw.load(std::memory_order_relaxed); p += (e - p) * (1 - std::exp(-dt / 8.0)); s.pw.store(p, std::memory_order_relaxed);
+        const double th = std::min(-0.1, M.th), t = std::max(0.0, std::min(1.0, (10 * std::log10(p + 1e-12) - th) / -th));
+        double v = s.lv.load(std::memory_order_relaxed); v += (t - v) * (1 - std::exp(-dt / std::max(0.1, t > v ? M.at : M.rl)));
+        s.lv.store(v < 1e-6 ? 0 : v, std::memory_order_relaxed);
+    }
+    static double stateVal(const Src& M, const SrcSt& s) { const double v = s.lv.load(std::memory_order_relaxed); return (M.type == SIDE && M.inv ? -v : v) * M.amt; }
     // ---- the page's modulators, sample for sample the same formulas as its modVal (task MLF, task SLF) ----
     static double hsh(double k, double sd) { const double x = al::js::sin(k * 12.9898 + sd * 78.233) * 43758.5453; return (x - std::floor(x)) * 2 - 1; }
     static double smo(double c, double sd) { const double k = std::floor(c), ph = c - k, a = hsh(k - 1, sd), z = hsh(k, sd); return a + (z - a) * (.5 - .5 * al::js::cos(ph * M_PI)); }
@@ -178,7 +212,7 @@ struct ModGraph {
     // and in a flat 'pgraph' source). false: not a usable source
     static bool readSrc(const JValue& q, const JValue& p, Src& M) {
         const JValue& T = q["t"];
-        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : -1;
+        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : -1;
         else M.type = (int)T.num(0);
         M.x = (int)q["x"].num(-1);
         return readNums(p, M);
@@ -188,7 +222,9 @@ struct ModGraph {
         M.n = (int)q["n"].num(16); M.sd = (int)q["sd"].num(0); M.per = q["per"].num(0); M.hz = q["hz"].num(1); M.ph = q["ph"].num(0);
         M.amt = q["amt"].num(1); M.gl = q["gl"].num(0); M.uni = q["uni"].num(0) != 0; M.bi = q["bi"].num(0) != 0;
         const JValue& st = q["st"]; if (st.t == JValue::Array) for (size_t i = 0; i < st.a.size() && i < 16; i++) M.st[i] = st.a[i].num(0);
-        bool ok = M.type >= LFO && M.type <= EXT && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
+        M.a = q["a"].num(10); M.dc = q["dc"].num(200); M.su = std::max(0.0, std::min(1.0, q["su"].num(.6))); M.rl = q["rl"].num(M.type == SIDE ? 120 : 300);
+        M.at = q["at"].num(5); M.th = q["th"].num(-40); M.inv = q["inv"].num(1) != 0;
+        bool ok = M.type >= LFO && M.type <= SIDE && std::isfinite(M.a) && std::isfinite(M.dc) && std::isfinite(M.su) && std::isfinite(M.rl) && std::isfinite(M.at) && std::isfinite(M.th) && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
         for (double x : M.st) ok = ok && std::isfinite(x);
         if (M.type == EXT && (M.x < 0 || M.x >= 4096)) ok = false;
         return ok;

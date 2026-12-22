@@ -1,0 +1,436 @@
+// Fortuan Native: automation lanes and modulators for every knob (feature audit step 1, 22 Dec 2026).
+//   fortuan_native_knobs_test --out DIR [--engine]      (exit 0 = every check passed)
+// Real pointer events on the devices dock's dials; --engine: exports through 421Thalamus (builds with FN_ENGINE), where a lane or
+// a modulator on a device knob, an instrument knob and a send must be heard, and a stem's must not open a muted track.
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "ai/audio.h"
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "devices/dock.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "json.h"
+#include "mixer/mixer.h"
+#include "platform/fontmgr.h"
+#include "song/engine.h"
+#include "song/knobs.h"
+#include "song/song.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using fm::Value;
+
+namespace {
+int gFails = 0, gChecks = 0;
+void check(bool ok, const std::string& what) {
+  ++gChecks;
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void saveFileDialog(const std::string& s, std::function<void(std::string)> done) override { done(dir + "/" + fs::path(s).filename().string()); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+Value parse(const std::string& t) { Value v; std::string e; if (!fm::json::read(t, v, e)) std::printf("json: %s\n", e.c_str()); return v; }
+bool has(const std::string& s, const std::string& x) { return s.find(x) != std::string::npos; }
+
+// a saw held for 8 beats through a low-pass filter, a kick on every beat, a reverb return nobody sends to
+const char* kSong = R"({"bpm":120,"master":0,"tracks":[
+ {"id":"tk","name":"Kick","kind":"inst","color":"#ff7a7a","vol":0.8,"pan":0,"inst":{"preset":"kick"},"fx":[],"sends":{},"lanes":[],
+  "clips":[{"id":"ck","name":"K","start":0,"len":8,"off":0,"notes":[{"s":0,"l":0.5,"p":36,"v":1},{"s":1,"l":0.5,"p":36,"v":1},{"s":2,"l":0.5,"p":36,"v":1},{"s":3,"l":0.5,"p":36,"v":1},{"s":4,"l":0.5,"p":36,"v":1},{"s":5,"l":0.5,"p":36,"v":1},{"s":6,"l":0.5,"p":36,"v":1},{"s":7,"l":0.5,"p":36,"v":1}]}]},
+ {"id":"ts","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],
+  "fx":[{"id":"f1","type":"filter","on":true,"p":{"freq":800,"q":1}},{"id":"f0","type":"chorus","on":false,"p":{}},{"id":"f2","type":"delay","on":true,"p":{"mix":0}}],
+  "clips":[{"id":"cs","name":"S","start":0,"len":8,"off":0,"notes":[{"s":0,"l":7.9,"p":48,"v":0.8}]}]},
+ {"id":"rv","name":"Verb","kind":"return","color":"#4cc9f0","vol":0.8,"pan":0,"fx":[{"id":"r1","type":"reverb","on":true,"p":{"mix":100}}],"lanes":[],"clips":[]}
+]})";
+
+std::string mod(const std::string& type, const std::string& p, const std::string& pid, double d) {
+  return "{\"id\":\"m1\",\"type\":\"" + type + "\",\"p\":{" + p + "},\"routes\":[{\"pid\":\"" + pid + "\",\"d\":" + std::to_string(d) + "}]}";
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  bool engine = false;
+  std::string out = "knobs-out";
+  for (int i = 1; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--out" && i + 1 < argc) out = argv[++i];
+    else if (a == "--engine") engine = true;
+  }
+#ifdef FN_KNOBS_ENGINE
+  { int code = 0; if (song::pluginScannerChild(argc, argv, code)) return code; }
+#endif
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::remove_all(out);
+  fs::create_directories(out + "/state");
+  out = fs::absolute(out).string();
+  const std::string FQ = "f:ts:f1:freq", CUT = "i:ts:cutoff", SD = "t:ts:sd-rv", VOL = "t:ts:vol";
+  std::string err;
+
+  // ---- the list for the engine
+  {
+    song::Song s;
+    check(s.openValue(parse(kSong), "Knobs"), "the test song opens");
+    const Value T = s.value().get("tracks");
+    song::Knob k = song::findKnob(T, FQ);
+    check(k && k.name() == "Low-pass filter \xC2\xB7 Cutoff" && std::fabs(k.value - 800) < 1e-9 && std::fabs(k.real(k.base()) - 800) < 0.01, "a device knob by its id: " + k.name() + ", " + k.text(k.base()));
+    check(song::findKnob(T, "f:ts:f2:mix").fx == 1, "the engine's effect number skips switched-off devices");
+    check(!song::findKnob(T, "f:ts:gone:freq") && !song::findKnob(T, "f:nobody:f1:freq") && !song::findKnob(T, "x"), "a removed device's knob is no knob");
+    for (double g : {0.0, 0.1, 0.5, 0.8, 1.0, 1.9}) check(std::fabs(std::pow(10, song::taperDb(song::gainPos(g)) / 20) - g) < 0.002, "volume " + std::to_string(g).substr(0, 3) + " to the fader's travel and back");
+    check(s.autoListJson() == "[]", "no lanes, no modulators: an empty list");
+    std::vector<song::Pt> up(2);
+    up[0].b = 0; up[0].v = 0; up[1].b = 8; up[1].v = 1;
+    s.setPoints(1, "p:" + FQ, "", up, false);
+    s.setPoints(1, "p:" + CUT, "", up, false);
+    s.setPoints(1, "p:" + SD, "", up, false);
+    const std::string l = s.autoListJson();
+    check(has(l, "\"k\":\"fx\",\"i\":0,\"key\":\"freq\"") && has(l, "\"k\":\"inst\",\"key\":\"cutoff\"") && has(l, "\"n\":\"rv\",\"k\":\"send\",\"from\":\"ts\""), "device, instrument and send lanes go to the engine");
+    check(!parse(l).isNull() && parse(l).size() == 3, "the list is valid JSON");
+    check(has(l, "\"map\":[40,") && has(l, ",18000]"), "the cutoff's own scale goes along (40 Hz to 18 kHz)");
+    check(s.value().get("pautoL").get(FQ).str() == "Saw \xC2\xB7 Low-pass filter \xC2\xB7 Cutoff", "the lane is named after its knob");
+    check(s.sendLinks().size() == 1 && has(s.sceneJson(48000, ""), "\"send\":0"), "a send at 0 with a lane has its connection in the scene");
+    s.setLaneOff(1, "p:" + FQ, true);
+    check(!has(s.autoListJson(), "\"freq\""), "a lane that is off does not go");
+    s.setTrackDevices(1, "mods", parse("[" + mod("side", "\"src\":\"tk\",\"inv\":true", FQ, -0.5) + "," + mod("lfo", "\"sh\":4,\"sync\":2,\"syn\":true", FQ, 0.25) + "]"), false);
+    const std::string m = s.autoListJson();
+    check(has(m, "\"pts\":[],\"b\":") && has(m, "\"t\":\"side\"") && has(m, "\"src\":\"tk\"") && has(m, "\"sh\":4") && has(m, "\"per\":2") && has(m, "\"on\":\"ts\""), "a modulated knob goes with its own value, its modulators and the track they listen to");
+    song::ModReach r = song::modReach(s.value().get("tracks").at(1), FQ, 0.5);
+    check(r.any && std::fabs(r.lo + 0.25) < 1e-6 && std::fabs(r.hi - 0.75) < 1e-6 && !r.live, "the range on the dial: every modulator's reach together");
+    s.setTrackFlag(1, "mute", true);
+    std::vector<song::Pt> one(1); one[0].v = 0.8;
+    s.setPoints(1, "p:" + VOL, "", one, false);
+    check(!has(s.autoListJson(), "\"k\":\"vol\""), "a volume lane does not open a muted track");
+    s.setTrackFlag(1, "mute", false);
+    song::Song::AutoArgs st;
+    st.only = {"tk"};
+    check(has(s.autoListJson(), "\"k\":\"vol\"") && !has(s.autoListJson(st), "\"k\":\"vol\""), "nor in another track's stem");
+    s.deleteTrack(1);
+    check(s.pauto.empty(), "deleting the track takes its device, instrument and send lanes along");
+  }
+
+  // ---- the app: dials, lanes, Touch and Latch
+  song::Song seed;
+  seed.openValue(parse(kSong), "Knobs");
+  const std::string file = out + "/knobs.421";
+  check(seed.save(file, err), "the song saves " + err);
+  TestHost host;
+  host.dir = out + "/state";
+  const int W = 1500, H = 900;
+  auto app = std::make_unique<AppCore>(host, 0, false);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  double now = 0;
+  auto frame = [&](double dt = 1 / 60.0) {
+    now += dt;
+    if (!app->needsFrame(now)) return;
+    app->draw(surf->getCanvas(), W, H, 1, now);
+    app->frameDone({2.0, -1, dt * 1000});
+  };
+  auto settle = [&](double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); };
+  auto png = [&](const std::string& n) {
+    SkPixmap pm;
+    SkFILEWStream f((out + "/" + n).c_str());
+    if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+  };
+  settle(0.2);
+  check(app->openSong(file), "the app opens it");
+  app->showArrangement(true);
+  app->showDevices(true);
+  settle(0.4);
+  ui::ArrangeScreen* A = app->arrangement();
+  song::Song* S = A->song();
+  dev::DevicesDock* D = app->devicesDock();
+  if (!S || !D) return 1;
+  A->selectTrack(1);
+  settle(0.3);
+  auto dial = [&](const char* dev, const char* key) { auto* p = D->chain()->panel(dev); return p ? p->dial(key) : nullptr; };
+  auto at = [&](ui::Dial* d) { SkRect r = d->winRect(); return SkPoint{r.centerX(), r.top() + 2 + d->size() / 2}; };
+  auto down = [&](SkPoint p, int button = 0, int clicks = 1) { app->pointer({PointerEvent::Move, p.x(), p.y()}); app->pointer({PointerEvent::Down, p.x(), p.y(), button, clicks, 0}); };
+  auto move = [&](SkPoint p) { app->pointer({PointerEvent::Move, p.x(), p.y(), 0, 1, 0}); };
+  auto up = [&](SkPoint p, int button = 0) { app->pointer({PointerEvent::Up, p.x(), p.y(), button, 1, 0}); };
+  ui::Dial* fq = dial("f1", "freq");
+  check(fq != nullptr, "the filter's Cutoff dial shows");
+  if (!fq) return 1;
+  auto& E = A->engine();
+  auto freq = [&] { return S->value().get("tracks").at(1).get("fx").at(0).get("p").get("freq").num(); };
+
+  // turning it, then the key for the last knob
+  SkPoint c = at(fq);
+  down(c); move({c.x(), c.y() - 15}); frame();
+  check(has(E.lastParams, "\"freq\""), "turning a dial is heard at once");
+  up({c.x(), c.y() - 15});
+  settle(0.6);
+  check(freq() > 900 && A->lastKnob() == FQ, "and is in the song (" + std::to_string((int)freq()) + " Hz)");
+  const int loads0 = A->stats.loads;
+  app->key({true, false, Key::A, kShift});
+  settle();
+  auto lanes = [&] { std::string o; for (auto& l : S->tracks[1].lanes) o += l.key + ";"; return o; };
+  check(has(lanes(), "p:" + FQ), "Shift+A opens the lane of the last knob touched (" + S->tracks[1].lanes.back().label + ")");
+
+  // a line: the dial follows it, with a dot
+  std::vector<song::Pt> line(2);
+  line[0].b = 0; line[0].v = 0.2; line[1].b = 8; line[1].v = 0.8;
+  S->setPoints(1, "p:" + FQ, "", line, false);
+  A->edited(false);
+  A->autoChanged();
+  A->locate(4);
+  settle();
+  check(fq->look().lane && fq->look().on && std::fabs(fq->shown() - 0.5) < 0.01, "an automated dial has its dot and stands where the lane is (" + std::to_string(fq->shown()) + ")");
+  check(has(E.lastAuto, "\"key\":\"freq\"") && A->stats.loads == loads0, "the lane goes to the engine without a new scene");
+  A->play(0);
+  for (int i = 0; i < 60; ++i) frame();
+  check(std::fabs(fq->shown() - (0.2 + 0.6 * A->beatNow() / 8)) < 0.03, "it moves with the song");
+  png("dock-lane.png");
+  A->stop();
+  settle(0.1);
+
+  // Touch from the dial
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
+  A->locate(2);
+  A->play(2);
+  frame();
+  const double f0 = freq();
+  c = at(fq);
+  down(c);
+  for (int i = 1; i <= 20; ++i) { move({c.x(), c.y() - i * 3.f}); frame(); }
+  check(A->recording() && has(E.lastParams, "\"freq\"") && !has(E.lastAuto, "\"key\":\"freq\""), "Touch: the held dial writes its lane, and the sound follows the hand");
+  up({c.x(), c.y() - 60});
+  settle(0.5);
+  check(!A->recording() && S->pauto[FQ].size() > 3 && std::fabs(freq() - f0) < 1e-6 && has(E.lastAuto, "\"key\":\"freq\""), "let go: the lane keeps it, the knob's own value stays (" + std::to_string(S->pauto[FQ].size()) + " dots)");
+  // Latch goes on until Stop
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Latch);
+  c = at(fq);
+  down(c); move({c.x(), c.y() + 20}); frame(); up({c.x(), c.y() + 20});
+  settle(0.2);
+  check(A->recording(), "Latch goes on after the dial is let go");
+  A->stop();
+  settle(0.2);
+  check(!A->recording(), "until Stop");
+  // Read: the hand takes it over
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
+  const float was = fq->shown();
+  c = at(fq);
+  down(c); frame(); move({c.x(), c.y() - 6}); frame(); up({c.x(), c.y() - 6});
+  settle(0.6);
+  check(S->value().get("pautoOff").get(FQ).isBool() && fq->look().lane && !fq->look().on && std::fabs(fq->value() - (was + 0.04f)) < 0.02, "in Read, turning it switches its lane off and goes on from where the lane had it");
+  check(!has(E.lastAuto, "\"key\":\"freq\"") && has(E.lastAutoParams, "\"freq\""), "the engine drops the lane and gets the knob's own value");
+  // a wheel step keeps the new value
+  { const float v0 = fq->value(); SkPoint q = at(fq); app->pointer({PointerEvent::Move, q.x(), q.y()}); ScrollEvent w; w.x = q.x(); w.y = q.y(); w.dy = -1; app->scroll(w); settle(0.6);
+    check(std::fabs(fq->value() - v0) > 0.005 && std::fabs(song::findKnob(S->value().get("tracks"), FQ).base() - fq->value()) < 0.01, "a wheel step over the dial is kept"); }
+
+  // modulators: from the dial's menu, the range on the dial, the hand moves the middle
+  const int loads1 = A->stats.loads;
+  c = at(fq);
+  down(c, 1); up(c, 1);
+  settle(0.1);
+  check(!app->ui().layers().empty(), "a right click on the dial opens its menu");
+  app->key({true, false, Key::Escape, 0});
+  settle(0.1);
+  D->openModulators("f1");
+  D->modulatorsView()->addMod("lfo");
+  D->modulatorsView()->addPid(FQ);
+  settle(0.6);
+  check(has(E.lastAuto, "\"b\":") && has(E.lastAuto, "\"mods\":[{\"t\":0"), "a new LFO on it goes to the engine");
+  check(fq->look().mod && std::fabs(fq->look().hi - 0.35f) < 0.01 && std::fabs(fq->look().lo + 0.35f) < 0.01, "the dial shows how far it moves");
+  A->play(0.5);
+  for (int i = 0; i < 20; ++i) frame();
+  check(fq->look().live, "and where it stands while the song plays");
+  settle(0.1);
+  png("dock-mods.png");
+  A->stop();
+  settle(0.2);
+  c = at(fq);
+  const uint64_t sent = E.autosSent;
+  E.lastBase.clear();
+  down(c); for (int i = 1; i < 10; ++i) { move({c.x(), c.y() + i * 2.f}); frame(); }
+  check(has(E.lastBase, "\"key\":\"freq\"") && has(E.lastBase, "\"b\":") && E.autosSent == sent, "turning a modulated dial only moves its middle (no new list per move)");
+  up({c.x(), c.y() + 18});
+  settle(0.6);
+  check(A->stats.loads == loads1, "none of it loads a new scene");
+  size_t u0 = S->history().undoSteps().size();
+  if (auto* m = D->modulatorsView()) {
+    std::vector<ui::Dial*> ds;
+    std::function<void(ui::View*)> walk = [&](ui::View* v) { for (auto& k : v->children()) { if (k->describe().rfind("dial", 0) == 0) ds.push_back(static_cast<ui::Dial*>(k.get())); walk(k.get()); } };
+    walk(m);
+    check(ds.size() >= 4, "the LFO's dials: rate, phase, amount, depth");
+    if (!ds.empty()) for (int i = 0; i < 8; ++i) { ds[1]->setValue(0.1f + i * 0.05f, true); frame(); }
+    settle(0.6);
+    std::printf("  undo %zu -> %zu, loads %d -> %d\n", u0, S->history().undoSteps().size(), loads1, A->stats.loads);
+    check(S->history().undoSteps().size() == u0 + 1 && A->stats.loads == loads1, "a turn of a modulator's dial is one undo step, heard without a new scene");
+  }
+  A->undo();
+  settle(0.3);
+  check(std::fabs(D->modulatorsView()->mods().at(0).get("p").get("ph").num()) < 1e-9, "undo shows in the Modulators tab");
+  // a send that was closed: its connection comes with a new scene, once
+  const int loads2 = A->stats.loads;
+  D->modulatorsView()->addPid(SD);
+  settle(0.6);
+  check(A->stats.loads == loads2 + 1 && has(E.lastAuto, "\"k\":\"send\""), "a modulator on a send at 0 opens the send");
+  settle(0.6);
+  check(A->stats.loads == loads2 + 1, "(once)");
+
+  // the list of lanes to add
+  {
+    auto items = A->laneItems(1);
+    std::string names;
+    for (auto& m : items) names += m.label + (m.kids.empty() ? "" : "(" + std::to_string(m.kids.size()) + ")") + " ";
+    check(items.size() == 7 && items[0].label == "Volume" && items[2].label == "Sends" && items[3].kids.size() > 3 && items[4].label == "Low-pass filter" && items[4].kids[0].checked, "the lane list: " + names);
+    A->trackMenu(1, {60, 200});
+    settle(0.1);
+    png("track-menu.png");
+    app->key({true, false, Key::Escape, 0});
+    items[2].kids[0].run();
+    settle(0.2);
+    check(has(lanes(), "p:" + SD), "choosing one adds its lane");
+  }
+  png("lanes.png");
+  // the Mixer's send bar records its lane as well
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
+  A->play(0);
+  frame();
+  A->touchKnob(SD, 0.3, 0);
+  for (int i = 0; i < 20; ++i) { A->touchKnob(SD, 0.3 + i * 0.02, 1); frame(); }
+  A->touchKnob(SD, 0.7, 2);
+  settle(0.2);
+  check(S->pauto[SD].size() >= 2, "a send records with Touch");
+  // volume: the lane draws the fader's travel
+  A->touchParam(1, "vol", 1.0, 0);
+  for (int i = 0; i < 20; ++i) frame();
+  A->touchParam(1, "vol", 1.0, 2);
+  A->stop();
+  settle(0.2);
+  check(!S->pauto[VOL].empty() && std::fabs(S->pauto[VOL].back().v - 0.82) < 0.01, "a volume of 0 dB is written at the fader's 0 dB");
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
+  // nothing moves, nothing is asked
+  settle(1);
+  uint64_t q0 = 0, q1 = 0;
+  for (auto* p : D->chain()->panels()) q0 += p->looksAsked;
+  settle(1);
+  for (auto* p : D->chain()->panels()) q1 += p->looksAsked;
+  check(q0 == q1, "at rest the dials cost nothing");
+  app.reset();
+
+#ifdef FN_KNOBS_ENGINE
+  // ---- heard: exports through 421Thalamus
+  if (engine) {
+    song::useThalamus(argv[0]);
+    auto e = song::makeEngine();
+    const std::string dir = out + "/thal";
+    fs::create_directories(dir);
+    int n = 0;
+    std::string answer;
+    auto wait = [&](bool& done) { for (int i = 0; i < 1500 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); } };
+    auto render = [&](song::Song& s, std::vector<std::string> only = {}) {
+      song::Engine::BounceJob j;
+      j.scene = only.empty() ? s.sceneJson(48000, s.audioDir()) : s.sceneJsonOnly(48000, s.audioDir(), only);
+      song::Song::AutoArgs a;
+      a.only = only;
+      j.autoList = s.autoListJson(a);
+      j.out = dir + "/r" + std::to_string(++n) + ".wav";
+      j.to = 8;
+      bool done = false, ok = false;
+      e->bounce(j, dir, [&](bool o, std::string r) { done = true; ok = o; answer = r; });
+      wait(done);
+      ai::Audio au;
+      std::string er;
+      if (!ok || !ai::readWav(j.out, au, er)) std::printf("  (%s %s)\n", answer.c_str(), er.c_str());
+      return au.ch.empty() ? std::vector<float>() : au.ch[0];
+    };
+    auto rms = [](const std::vector<float>& x, double b0, double b1) {  // beats at 120 bpm
+      double q = 0; size_t i0 = (size_t)(b0 * 24000), i1 = std::min(x.size(), (size_t)(b1 * 24000));
+      for (size_t i = i0; i < i1; ++i) q += x[i] * x[i];
+      return i1 > i0 ? std::sqrt(q / (double)(i1 - i0)) : 0;
+    };
+    auto highs = [&](std::vector<float> x, double b0, double b1) {  // the energy of the overtones: the step from sample to sample
+      for (size_t i = x.size(); i-- > 1;) x[i] -= x[i - 1];
+      return rms(x, b0, b1);
+    };
+    auto fresh = [&](song::Song& s) { s.openValue(parse(kSong), "Knobs"); s.setTrackFlag(0, "mute", true); };
+    {  // the engine needs a project playing for its device; load one
+      song::Song s; fresh(s);
+      bool done = false, ok = false;
+      e->load(s.sceneJson(48000, ""), dir, [&](bool o, std::string) { done = true; ok = o; });
+      wait(done);
+      check(ok, "421Thalamus loads the song");
+    }
+    song::Song plain; fresh(plain);
+    const auto P = render(plain);
+    const double p1 = rms(P, 1, 2), p7 = rms(P, 6, 7);
+    check(p1 > 0.005, "the saw sounds (" + std::to_string(p1) + ")");
+    std::vector<song::Pt> ramp(2);
+    ramp[0].b = 0; ramp[0].v = 0; ramp[1].b = 8; ramp[1].v = 1;
+    { song::Song s; fresh(s); s.setPoints(1, "p:" + FQ, "", ramp, false); auto x = render(s);
+      check(rms(x, 0.5, 1) < 0.6 * p1 && highs(x, 6, 7) > 1.3 * highs(P, 6, 7) && has(answer, "\"autoMissing\":[]"), "a lane on the filter's Cutoff is in the export (" + std::to_string(rms(x, 0.5, 1) / p1) + ", " + std::to_string(highs(x, 6, 7) / highs(P, 6, 7)) + ")"); }
+    { song::Song s; fresh(s); auto X = ramp; std::swap(X[0].v, X[1].v); X[1].v = 0; s.setPoints(1, "p:" + CUT, "", X, false); auto x = render(s);
+      check(rms(x, 7, 7.8) < 0.6 * p7 && has(answer, "\"autoMissing\":[]"), "a lane on the instrument's Cutoff (" + std::to_string(rms(x, 7, 7.8) / p7) + ")"); }
+    { song::Song s; fresh(s); s.setPoints(1, "p:" + SD, "", ramp, false); auto x = render(s);
+      std::vector<float> d(std::min(x.size(), P.size())); for (size_t i = 0; i < d.size(); ++i) d[i] = x[i] - P[i];
+      check(rms(d, 6, 7.5) > 0.05 * p7 && rms(d, 6, 7.5) > 2 * rms(d, 0.5, 1.5), "a lane on a send opens the reverb"); }
+    { song::Song s; fresh(s); s.setTrackDevices(1, "mods", parse("[" + mod("lfo", "\"sh\":4,\"sync\":4,\"syn\":true", VOL, 0.8) + "]"), false); auto x = render(s);
+      check(rms(x, 2.5, 3.5) < 0.05 * rms(x, 0.5, 1.5) && rms(x, 4.5, 5.5) > 0.5 * p1, "a square LFO on the volume: on for half a bar, off for half a bar"); }
+    { song::Song s; fresh(s); s.setTrackFlag(0, "mute", false);
+      auto K = render(s, {"tk"});
+      s.setTrackDevices(1, "mods", parse("[" + mod("side", "\"src\":\"tk\",\"th\":-40,\"at\":2,\"rl\":60,\"inv\":true", VOL, 1) + "]"), false);
+      auto x = render(s);
+      std::vector<float> d(std::min(x.size(), K.size())); for (size_t i = 0; i < d.size(); ++i) d[i] = x[i] - K[i];
+      const double hit = rms(d, 4.05, 4.2), rest = rms(d, 4.85, 4.98);
+      check(hit < 0.6 * rest && rest > 0.3 * p1, "the Sidechain modulator ducks the saw under the kick (" + std::to_string(hit) + " against " + std::to_string(rest) + ")"); }
+    {  // clip envelopes: on an instrument clip and on an audio clip, a volume that falls to nothing, then a filter that closes
+      std::vector<song::Pt> fall(2);
+      fall[0].b = 0; fall[0].v = 0.75; fall[1].b = 8; fall[1].v = 0;
+      song::Song s; fresh(s);
+      s.setPoints(1, "vol", "cs", fall, false);
+      const auto x = render(s);
+      check(rms(x, 0.2, 0.6) > 0.7 * rms(P, 0.2, 0.6) && rms(x, 7, 7.8) < 0.1 * p7, "a Volume envelope on an instrument clip is heard (" + std::to_string(rms(x, 7, 7.8) / p7) + ")");
+      s.setEnvOff({{"cs", "vol"}}, true);
+      check(std::fabs(rms(render(s), 7, 7.8) / rms(P, 7, 7.8) - 1) < 0.02, "Bypass gives the clip's own sound back");
+      song::Song f; fresh(f);
+      f.setPoints(1, "cut", "cs", fall, false);
+      check(highs(render(f), 6, 7) < 0.3 * highs(P, 6, 7), "a Filter cutoff envelope closes the sound");
+      song::Song w; w.openValue(parse(R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Tone","kind":"audio","color":"#7a8bff","vol":0.8,"pan":0,"fx":[],"sends":{},"lanes":[],
+        "clips":[{"id":"ca","name":"T","start":0,"len":8,"off":0,"buf":"tone"}]}]})"), "Tone");
+      std::string ae;
+      w.writeAudio(dir, ae);
+      std::vector<float> tone(192000);
+      for (size_t i = 0; i < tone.size(); ++i) tone[i] = 0.3f * (float)std::sin(i * 2 * 3.14159265358979 * 220 / 48000);
+      std::string er;
+      check(w.addAudioAs("tone", tone, tone, 48000, er) == "tone", "a tone as an audio clip " + er);
+      const auto T0 = render(w);
+      w.setPoints(0, "vol", "ca", fall, false);
+      const auto T1 = render(w);
+      check(rms(T0, 7, 7.8) > 0.02 && rms(T1, 7, 7.8) < 0.1 * rms(T0, 7, 7.8) && rms(T1, 0.2, 0.6) > 0.7 * rms(T0, 0.2, 0.6), "a Volume envelope on an audio clip is heard (" + std::to_string(rms(T1, 7, 7.8) / std::max(1e-9, rms(T0, 7, 7.8))) + ")");
+    }
+    { song::Song s; fresh(s); s.setTrackFlag(0, "mute", false); std::vector<song::Pt> one(1); one[0].v = 0.9; s.setPoints(1, "p:" + VOL, "", one, false);
+      song::Song k; k.openValue(parse(kSong), "Knobs");
+      auto a = render(s, {"tk"}), b = render(k, {"tk"});
+      double worst = 0; for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) worst = std::max(worst, (double)std::fabs(a[i] - b[i]));
+      check(!a.empty() && worst < 1e-6, "the kick's stem has only the kick, although the saw has a volume lane"); }
+  }
+#endif
+  (void)engine;
+  std::printf("%d checks, %d failed\n", gChecks, gFails);
+  return gFails ? 1 : 0;
+}

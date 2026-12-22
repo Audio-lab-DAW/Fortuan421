@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "core/app_core.h"
+#include "core/ui/materials.h"
 #include "include/codec/SkCodec.h"
 #include "include/codec/SkPngDecoder.h"
 #include "include/core/SkBitmap.h"
@@ -121,12 +122,14 @@ int main(int argc, char** argv) {
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::filesystem::create_directories(out);
+  for (const char* f : {"settings.json", "settings.json.bad", "session.json", "running.lock", "crash-count.txt", "crash-notes.txt"})
+    std::filesystem::remove(out + "/" + f);  // the app frame keeps its files here: every run starts clean
   const int W = (int)(w * scale), H = (int)(h * scale);
 
   HeadlessHost host;
   host.dir = out;
   check(host.fm && host.fm->countFamilies() >= 0, "font manager");
-  AppCore app(host, shapes);
+  AppCore app(host, shapes, false);
   ui::Window& win = app.ui();
   ui::Gallery& g = app.gallery();
   check(win.text().bundled(), "the page's fonts are compiled in (Inter, JetBrains Mono)");
@@ -222,7 +225,7 @@ int main(int argc, char** argv) {
   }
   check(distinctColours(surf.get()) > 20, "first frame is drawn");
   check(win.stats().framesFull == 1 && win.stats().dirtyShare > 0.99, "first frame redraws the whole window");
-  settle(0.2);
+  settle(0.6);
   check(!app.needsFrame(now + 0.1), "nothing changes: no frame is drawn (idle)");
   shot("gallery-widgets@2x");
   goldenCheck("widgets");
@@ -233,7 +236,7 @@ int main(int argc, char** argv) {
   check(app.needsFrame(now), "hover asks for a frame");
   msSmall = frame();
   const auto& st = win.stats();
-  char b[200];
+  char b[400];
   std::snprintf(b, sizeof b, "hover redraws only the button (%.2f %% of the window, %d rect, %d views)", st.dirtyShare * 100,
                 st.dirtyRects, st.viewsPainted);
   check(st.dirtyShare < 0.01 && st.dirtyShare > 0 && st.viewsPainted < 12, b);
@@ -448,10 +451,129 @@ int main(int argc, char** argv) {
   app.command(Command::ShowGallery);
   settle(0.1);
 
+  // ---------------------------------------------------------------- stage 5: materials
+  double meterMs = 0, relightMs = 0;
+  int meterFrames = 0, meterQuads = 0;
+  {
+    ui::MaterialsDemo& m = g.mat;
+    ui::Materials& mat = win.materials();
+    auto samePicture = [&](const std::string& what) {
+      SkPixmap a;
+      surf->peekPixels(&a);
+      SkBitmap keep;
+      keep.allocPixels(a.info());
+      keep.writePixels(a);
+      auto s2 = SkSurfaces::Raster(surf->imageInfo());
+      app.draw(s2->getCanvas(), W, H, scale, now, true);
+      SkPixmap c2;
+      s2->peekPixels(&c2);
+      auto [share, mx] = diff(keep.pixmap(), c2, 2);
+      std::snprintf(b, sizeof b, "%s: partial frames equal a full redraw (%.4f %% differ, max %d)", what.c_str(),
+                    share * 100, mx);
+      check(share < 0.0005, b);
+      if (share >= 0.0005) {
+        writePng(keep.pixmap(), out + "/" + what + "-partial.png");
+        writePng(c2, out + "/" + what + "-full.png");
+      }
+    };
+    win.setTheme("orbit");
+    g.tabs->select(4);
+    settle(0.3);
+    check(!app.needsFrame(now + 0.1), "Materials tab: idle draws nothing");
+    check(mat.light.lampCount() == 5, "five lit buttons own one lamp each");
+    shot("materials@2x");
+    goldenCheck("materials");
+
+    // relight: Rec turns on; only receivers within the lamp's reach redraw, and only the part it reaches
+    ui::LitButton* rec = m.lamps[1];
+    click(centre(rec));
+    double maxShare = 0;
+    int relit = 0, n = 0;
+    for (int i = 0; i < 20; ++i) {
+      double ms = frame();
+      if (ms < 0) continue;
+      relightMs += ms;
+      ++n;
+      maxShare = std::max(maxShare, win.stats().dirtyShare);
+      relit = std::max(relit, mat.light.lastRelit);
+    }
+    relightMs = n ? relightMs / n : 0;
+    check(rec->on() && mat.light.lamp(rec->lampId())->power == 1.f, "Rec is lit: its lamp is at full power");
+    std::snprintf(b, sizeof b, "relight redraws only what the lamp reaches (%d receivers, max %.1f %% of the window)", relit,
+                  maxShare * 100);
+    check(relit >= 2 && maxShare < 0.12, b);
+    check(!app.needsFrame(now + 0.1), "after the fade: idle");
+    shot("materials-rec-lit@2x");
+    for (int i : {0, 2}) click(centre(m.lamps[i]));
+    settle(0.4);
+    samePicture("lamps");
+
+    // a dial lights its screen: the row redraws, nothing else
+    m.dials[0]->setValue(0.95f, true);
+    frame();
+    std::snprintf(b, sizeof b, "a dial redraws its screen only (%.2f %% of the window, %d views)",
+                  win.stats().dirtyShare * 100, win.stats().viewsPainted);
+    check(win.stats().dirtyShare < 0.03 && win.stats().viewsPainted < 30, b);
+
+    // meters: 30 values a second, one draw per redrawn area
+    int d0 = mat.meters.draws;
+    m.feed->start();
+    bool oneDraw = true;
+    for (int i = 0; i < 60; ++i) {
+      int before = mat.meters.draws;
+      uint64_t q0 = mat.meters.totalQuads;
+      double ms = frame();
+      if (mat.meters.draws > before) {
+        ++meterFrames;
+        meterMs += ms;
+        meterQuads = std::max(meterQuads, int(mat.meters.totalQuads - q0));
+        // one draw per redrawn area, plus one where a glass flushes the meters under it before blurring them
+        if (mat.meters.draws - before > win.stats().dirtyRects * 2) oneDraw = false;
+      }
+    }
+    meterMs = meterFrames ? meterMs / meterFrames : 0;
+    std::snprintf(b, sizeof b, "meters change 30 times a second (%d of 60 frames)", meterFrames);
+    check(meterFrames >= 29 && meterFrames <= 31, b);
+    check(oneDraw && mat.meters.draws - d0 >= meterFrames, "every meter of a redrawn area is one drawVertices call (+1 under glass)");
+    std::snprintf(b, sizeof b, "heavy scene: %zu meters + %zu scopes in the pass (%d quads)", m.meters.size(),
+                  m.scopes.size(), meterQuads);
+    check(meterQuads > (int)m.meters.size() * 2 && mat.meters.lastMeters > 0, b);
+    shot("materials-meters@2x");
+    samePicture("meters");
+    m.feed->stop();
+    settle(0.3);
+    check(!app.needsFrame(now + 0.1), "meters stopped: idle");
+
+    // glass: drag it over the meters and dials; partial frames still equal a full redraw
+    SkPoint gp = centre(m.glass);
+    app.pointer({PointerEvent::Move, gp.x(), gp.y()});
+    app.pointer({PointerEvent::Down, gp.x(), gp.y(), 0, 1});
+    for (int i = 1; i <= 10; ++i) {
+      app.pointer({PointerEvent::Move, gp.x() - i * 22.f, gp.y() + i * 1.f, 0, 1});
+      frame();
+    }
+    app.pointer({PointerEvent::Up, gp.x() - 220, gp.y() + 10, 0, 1});
+    frame();
+    check(m.glass->frame().x() < 300, "the glass moves with the pointer");
+    m.feed->start();
+    settle(0.5);
+    shot("materials-glass@2x");
+    samePicture("glass");
+    m.feed->stop();
+    settle(0.3);
+    win.setTheme("chart");
+    settle(0.1);
+    shot("materials-chart@2x");
+    win.setTheme("orbit");
+    settle(0.1);
+    g.tabs->select(0);
+    settle(0.1);
+  }
+
   // ---------------------------------------------------------------- HUD and menu shortcuts
-  app.key({true, false, Key::H, kPrimary | kShift});
+  app.command(Command::ToggleHud);  // its old key is Time Machine's again
   frame();
-  check(app.hudVisible(), "Cmd/Ctrl+Shift+H shows the HUD (with the redrawn share)");
+  check(app.hudVisible(), "The View menu shows the HUD (with the redrawn share)");
   shot("hud@2x");
   app.command(Command::OpenFile);
   check(app.files().size() == 1 && app.files()[0] == "/tmp/picked.421", "File > Open uses the platform dialog");
@@ -460,8 +582,9 @@ int main(int argc, char** argv) {
 
   std::snprintf(b, sizeof b,
                 "{\"backend\":\"CPU raster\",\"size\":\"%dx%d\",\"scale\":%.2f,\"frames\":%d,\"full_redraw_ms\":%.3f,"
-                "\"hover_frame_ms\":%.3f,\"shapes_frame_ms\":%.3f,\"fails\":%d}\n",
-                W, H, scale, drawn, msFull, msSmall, shapeN ? shapeMs / shapeN : -1, gFails);
+                "\"hover_frame_ms\":%.3f,\"shapes_frame_ms\":%.3f,\"relight_frame_ms\":%.3f,\"meter_frame_ms\":%.3f,"
+                "\"meter_quads\":%d,\"fails\":%d}\n",
+                W, H, scale, drawn, msFull, msSmall, shapeN ? shapeMs / shapeN : -1, relightMs, meterMs, meterQuads, gFails);
   std::ofstream(out + "/summary.json") << b;
   std::ofstream(out + "/checks.txt") << gLog;
   std::printf("%s", b);

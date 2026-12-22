@@ -1,10 +1,9 @@
 // Fortuan Native (task NUI stage 3): see hud.h.
-#include <cmath>
-#include <cstring>
 #include "core/hud.h"
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 #include "core/text.h"
@@ -55,43 +54,72 @@ static std::string ms(double v) {
   return b;
 }
 
-void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInfo& info, float viewW, float viewH) {
+SkRect hudRect(bool simple, const SkPoint* at, float viewW, float viewH) {
+  const float w = simple ? 74 : 330, h = simple ? 26 : 194;
+  SkPoint p = at ? *at : SkPoint{viewW - w - 12, 12};
+  return SkRect::MakeXYWH(std::clamp(p.x(), 0.f, std::max(0.f, viewW - w)), std::clamp(p.y(), 0.f, std::max(0.f, viewH - h)), w, h);
+}
+
+void drawHudSimple(SkCanvas* c, const TextKit& text, double fps, const SkRect& at) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(SkColorSetARGB(215, 14, 16, 22));
+  c->drawRRect(SkRRect::MakeRectXY(at, 7, 7), p);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setColor(SkColorSetARGB(70, 255, 255, 255));
+  c->drawRRect(SkRRect::MakeRectXY(at.makeInset(0.5f, 0.5f), 6.5f, 6.5f), p);
+  p.setStyle(SkPaint::kFill_Style);
+  char t[24];
+  if (fps > 0) std::snprintf(t, sizeof t, "%.0f fps", fps);
+  else std::snprintf(t, sizeof t, "- fps");
   const SkFont& f = text.mono();
-  double iv = s.avgInterval(), fps = iv > 0 ? 1000.0 / iv : 0;
-  char buf[5][160];
-  std::snprintf(buf[0], sizeof buf[0], "%s  %dx%d @%.0fx  display %.0f Hz", info.backend.c_str(), info.widthPx,
-                info.heightPx, info.scale, info.displayHz);
-  if (iv > 0)
-    std::snprintf(buf[1], sizeof buf[1], "%5.1f fps   frame %s ms (p95 %s)", fps, ms(iv).c_str(), ms(s.p95Interval()).c_str());
-  else
-    std::snprintf(buf[1], sizeof buf[1], "idle: a frame only when something changes");
-  std::snprintf(buf[2], sizeof buf[2], "UI %s ms (p95 %s)   GPU %s ms", ms(s.avgCpu()).c_str(), ms(s.p95Cpu()).c_str(),
-                ms(s.avgGpu()).c_str());
-  if (info.shapesShown)
-    std::snprintf(buf[3], sizeof buf[3], "%d shapes %s   frames drawn %llu", info.shapes,
-                  info.animating ? "animating" : "paused", (unsigned long long)s.drawn());
-  else
-    std::snprintf(buf[3], sizeof buf[3], "frames drawn %llu   idle = no frames", (unsigned long long)s.drawn());
-  std::snprintf(buf[4], sizeof buf[4], "last frame redrew %.1f %% (%d rect(s), %d views)", info.dirtyShare * 100,
-                info.dirtyRects, info.views);
-  const float pad = 10;
-  float tw = 0;
-  for (auto& l : buf) tw = std::max(tw, f.measureText(l, std::strlen(l), SkTextEncoding::kUTF8));
-  // bottom right, where the window is usually empty; solid so nothing under it shows through
-  const float W = std::max(300.f, std::ceil(tw) + 2 * pad), H = 194;
-  const float x0 = std::max(0.f, viewW - W - 12), y0 = std::max(0.f, viewH - H - 12);
+  const float w = f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
+  p.setColor(SkColorSetRGB(225, 230, 238));
+  c->drawString(t, at.centerX() - w / 2, at.centerY() + 4, f, p);
+}
+
+void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInfo& info, const SkRect& at) {
+  const float W = at.width(), H = at.height(), pad = 10;
+  const float x0 = at.x(), y0 = at.y();
   SkPaint bg;
   bg.setColor(SkColorSetRGB(14, 16, 22));
   bg.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x0, y0, W, H), 8, 8), bg);
+
+  const SkFont& f = text.mono();
   SkPaint fg;
   fg.setAntiAlias(true);
   fg.setColor(SkColorSetRGB(225, 230, 238));
   SkPaint dim = fg;
   dim.setColor(SkColorSetRGB(140, 148, 160));
+
+  double iv = s.avgInterval(), fps = iv > 0 ? 1000.0 / iv : 0;
+  char line[160];
   float y = y0 + pad + 11;
-  for (int i = 0; i < 5; ++i, y += 16) c->drawString(buf[i], x0 + pad, y, f, (i == 1 || i == 2) ? fg : dim);
-  y -= 16;
+  std::snprintf(line, sizeof line, "%s  %dx%d @%.0fx  display %.0f Hz", info.backend.c_str(), info.widthPx,
+                info.heightPx, info.scale, info.displayHz);
+  c->drawString(line, x0 + pad, y, f, dim);
+  y += 16;
+  if (iv > 0)
+    std::snprintf(line, sizeof line, "%5.1f fps   frame %s ms (p95 %s)", fps, ms(iv).c_str(), ms(s.p95Interval()).c_str());
+  else
+    std::snprintf(line, sizeof line, "idle: a frame only when something changes");
+  c->drawString(line, x0 + pad, y, f, fg);
+  y += 16;
+  std::snprintf(line, sizeof line, "UI %s ms (p95 %s)   GPU %s ms", ms(s.avgCpu()).c_str(), ms(s.p95Cpu()).c_str(),
+                ms(s.avgGpu()).c_str());
+  c->drawString(line, x0 + pad, y, f, fg);
+  y += 16;
+  if (info.shapesShown)
+    std::snprintf(line, sizeof line, "%d shapes  %s  frames drawn %llu", info.shapes,
+                  info.animating ? "animating" : "paused (idle = no frames)", (unsigned long long)s.drawn());
+  else
+    std::snprintf(line, sizeof line, "frames drawn %llu   idle = no frames", (unsigned long long)s.drawn());
+  c->drawString(line, x0 + pad, y, f, dim);
+  y += 16;
+  std::snprintf(line, sizeof line, "redrawn %4.1f %% of window  %d rect(s)  %d views", info.dirtyShare * 100,
+                info.dirtyRects, info.views);
+  c->drawString(line, x0 + pad, y, f, dim);
 
   // graph: bars = frame interval, cyan line = UI ms, orange line = GPU ms; guides at 8.3 / 16.7 / 33.3 ms
   const float gx = x0 + pad, gy = y + 10, gw = W - 2 * pad, gh = H - (gy - y0) - pad;

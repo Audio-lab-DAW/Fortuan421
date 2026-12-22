@@ -539,6 +539,18 @@ static al::pw::Click PWK;
 #include "../core/mod_graph.h"     // task VE7: the modulation graph (lanes, sources, routes, controls, the value law)
 static al::np::Retro NPR;
 static al::np::CountIn NPC;   // task NP 29
+#include "../mix/pv_preview.h"   // task NGP2: one-shot previews (Sample browser, spectral Hear) over what the device plays
+static al::pv::Preview PVW;
+static std::mutex gPreviewLock;   // the previews' one writer at a time (command thread, typed calls); never the command lock
+#include "../mix/np_sync.h"   // task NGP8: MIDI clock and time code out (np_sync.h), sample-timed on the device's thread
+// the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)
+struct SyncOutRing {
+    struct Ev { int64_t ns; al::sync::Msg m; };
+    std::atomic<bool> on{false}, clock{true}, mtc{false}; std::atomic<double> fps{25}; std::atomic<int> gen{0};
+    Ev ev[256]; std::atomic<uint64_t> w{0}, r{0}; std::atomic<uint64_t> sent{0}, dropped{0};
+    al::sync::SyncGen g; int seen = -1;   // device's thread only
+};
+static SyncOutRing NPS;
 #include "../plug/plug_keys.h"   // task NB N1: keys from a plug-in window
 #include "../plug/plug_frame.h"  // task NB N1 part 2: the in-app panel's place
 #include "../../host/ctl_params.h"   // task NB P1F: pitch bend and mod wheel by title
@@ -619,6 +631,18 @@ int hostMain(const std::function<int()>& body) {
     return body();
 #endif
 }
+void attachWindows() {
+#ifdef AL_WITH_VST3
+    plugUiAttach();
+#endif
+}
+void pluginsOff(bool off) {
+#ifdef AL_WITH_VST3
+    vst3Off = off;
+#else
+    (void)off;
+#endif
+}
 void start() { startEngine(); }
 bool command(const std::string& line) { return commandLine(line); }
 bool pingLine(const std::string& line) {
@@ -685,6 +709,26 @@ int setParam(uint64_t gen, int handle, double base, double raw, bool hasRaw) {
     if (!T->post(handle, (float)std::max(0.0, std::min(1.0, base)), raw, hasRaw)) { E.pvUnknown++; return 0; }
     E.pvVals++; return 1;
 }
+uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain) {
+    std::lock_guard<std::mutex> l(gPreviewLock);
+    auto* S = new al::pv::Sound(); S->L = std::move(L); S->R = std::move(R); S->rate = rate; S->gain = std::max(0.f, std::min(4.f, gain));
+    if (!S->R.empty() && S->R.size() != S->L.size()) S->R.resize(S->L.size(), 0.f);
+    return PVW.play(S);
+}
+void previewStop() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.stop(); }
+bool previewPlaying() { return PVW.playing(); }
+void syncOut(bool on, bool clock, bool mtc, double fps) {
+    NPS.clock = clock; NPS.mtc = mtc; NPS.fps = fps == 24 || fps == 25 || fps == 30 || std::fabs(fps - 29.97) < 0.01 ? fps : 25;
+    NPS.gen++; NPS.on = on;
+}
+size_t syncDrain(std::vector<SyncEvent>& out) {
+    size_t n = 0;
+    uint64_t r = NPS.r.load(std::memory_order_relaxed);
+    const uint64_t w = NPS.w.load(std::memory_order_acquire);
+    for (; r < w; r++, n++) { const auto& e = NPS.ev[r % 256]; SyncEvent x; x.ns = e.ns; x.bytes.assign(e.m.b, e.m.b + e.m.len); out.push_back(std::move(x)); }
+    NPS.r.store(r, std::memory_order_release);
+    return n;
+}
 Position position() {
     Position p;
     p.playing = E.playing.load(std::memory_order_relaxed);
@@ -693,5 +737,12 @@ Position position() {
     p.rate = E.rate.load(std::memory_order_relaxed);
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     return p;
+}
+Load load() {
+    Load l;
+    l.renderNs = E.stream.sumNs.load(std::memory_order_relaxed); l.frames = E.stream.framesTotal.load(std::memory_order_relaxed);
+    l.aheadNs = E.tbBusyNs.load(std::memory_order_relaxed); l.aheadFrames = E.tbBusyFrames.load(std::memory_order_relaxed);
+    l.overloads = E.stream.overloads.load(std::memory_order_relaxed) + E.tbLate.load(std::memory_order_relaxed); l.rate = E.rate.load(std::memory_order_relaxed);
+    return l;
 }
 }  // namespace thal

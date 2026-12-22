@@ -1,0 +1,284 @@
+// Fortuan Native (task NGP, worker midiwin): the hub, settings and commands of Capture and Chord Match (see midiwin.h).
+#include "midiwin/midiwin.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+
+#include "arrange/arrange.h"
+#include "frame/frame.h"
+#include "song/song.h"
+
+namespace fn::midiwin {
+
+struct Hub::Out : PadSink {
+  Hub& h;
+  explicit Out(Hub& hub) : h(hub) {}
+  void pads(const std::array<PadLook, 64>&) override {}
+  void note(int half, int pitch, float vel, bool on) override {
+    std::string t = half == 0 ? h.cm.topTrack : h.cm.bottomTrack;
+    if (t.empty()) t = h.currentTrack();
+    if (h.noteOut) h.noteOut(half, t, pitch, vel, on);
+    // what Chord Match plays is played: it goes into the capture ring like any other note
+    if (on) h.noteOn(t, pitch, vel); else h.noteOff(t, pitch);
+  }
+};
+
+Hub::Hub() : fOut(std::make_unique<Out>(*this)) {
+  clock = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+}
+
+Hub::~Hub() = default;
+
+Hub& hub() {
+  static Hub h;
+  return h;
+}
+
+void Hub::noteOn(const std::string& track, int p, float v) {
+  double b = sink && sink->songRunning() ? sink->playhead() : NAN;
+  ring.noteOn(track, p, v, now(), b);
+  ++version;
+}
+void Hub::noteOff(const std::string& track, int p) {
+  double b = sink && sink->songRunning() ? sink->playhead() : NAN;
+  double t = now();
+  ring.noteOff(track, p, t, b);
+  ring.prune(t);
+  ++version;
+}
+void Hub::control(const std::string& track, const std::string& label, int cc, double value) {
+  ring.control(track, label, cc, value, now());
+  ++version;
+}
+
+std::string Hub::currentTrack() const {
+  if (sink) {
+    int i = sink->selectedTrack();
+    if (i >= 0 && i < sink->trackCount()) return sink->trackId(i);
+  }
+  auto t = ring.tracks();
+  return t.empty() ? "" : t[0];
+}
+
+int Hub::waiting() const {
+  int n = (int)ring.phrase(currentTrack(), now()).size();
+  return n ? n : (int)ring.phrase("", now()).size();
+}
+
+std::string Hub::captureNow() {
+  std::string tr = currentTrack();
+  auto ids = ring.phrase(tr, now());
+  if (ids.empty()) ids = ring.phrase("", now());
+  if (ids.empty()) return "Nothing played yet. Play something on the keyboard or a MIDI controller, then capture it.";
+  return place(ids, ring.set.atPlayhead, tr);
+}
+
+std::string Hub::place(const std::vector<uint64_t>& ids, bool atPlayhead, const std::string& playedOn) {
+  bool keep = ring.set.atPlayhead;
+  ring.set.atPlayhead = atPlayhead;
+  CapturedClip C = ring.build(ids, sink ? sink->bpm() : 120);
+  ring.set.atPlayhead = keep;
+  if (C.notes.empty()) return "Select a take with notes first.";
+  if (!sink || !sink->trackCount()) return "Open a song first: the captured notes go onto one of its tracks.";
+  int t = sink->targetFor(C.track.empty() ? playedOn : C.track);
+  if (t < 0) return "Add an instrument track first.";
+  double start = C.timed ? C.at : std::floor(sink->playhead() / 4) * 4;
+  if (sink->place(t, start, C).empty()) return "The captured notes could not be placed.";
+  ring.markUsed(C.from);
+  ++version;
+  int n = (int)C.notes.size();
+  return "Captured " + std::to_string(n) + " note" + (n > 1 ? "s" : "") + " into " + sink->trackName(t) + " at bar " +
+         std::to_string((int)std::floor(start / 4) + 1) + (C.timed ? ", exactly where you played them." : ".");
+}
+
+std::string Hub::placeAt(const std::vector<uint64_t>& ids, int track, double beat, const std::string& playedOn) {
+  bool keep = ring.set.atPlayhead;
+  ring.set.atPlayhead = true;  // the notes keep their timing from the first one; the drop says where
+  CapturedClip C = ring.build(ids, sink ? sink->bpm() : 120);
+  ring.set.atPlayhead = keep;
+  if (C.notes.empty()) return "Choose some notes first.";
+  if (!sink || !sink->trackCount()) return "Open a song first: the captured notes go onto one of its tracks.";
+  int t = track >= 0 && track < sink->trackCount() && sink->canHoldNotes(track) ? track : sink->targetFor(C.track.empty() ? playedOn : C.track);
+  if (t < 0) return "Add an instrument track first.";
+  double start = std::max(0.0, beat);
+  if (sink->place(t, start, C).empty()) return "The captured notes could not be placed.";
+  ring.markUsed(C.from);
+  ++version;
+  int n = (int)C.notes.size();
+  char b[48];
+  std::snprintf(b, sizeof b, "%d.%d", (int)std::floor(start / 4) + 1, (int)std::floor(std::fmod(start, 4.0)) + 1);
+  return "Dropped " + std::to_string(n) + " note" + (n > 1 ? "s" : "") + " onto " + sink->trackName(t) + " at " + b + ".";
+}
+
+void Hub::padDown(int x, int y, float vel) {
+  cm.press(x, y, vel, fOut.get());
+  repaintPush();
+  cmbChanged();
+}
+void Hub::padUp(int x, int y) {
+  cm.release(x, y, fOut.get());
+  repaintPush();
+  cmbChanged();
+}
+void Hub::repaintPush() { if (push) cm.paint(*push); }
+void Hub::cmbChanged() {
+  ++version;
+  if (onCmbChange) onCmbChange();
+}
+
+// ---- settings
+
+namespace {
+double quantOf(const std::string& s) { return s == "1/16" ? 0.25 : s == "1/8" ? 0.5 : s == "1/4" ? 1 : 0; }
+
+std::string token(const Chord& c, char job) {
+  std::string t = noteName(c.r, false) + chordType(c.q).shown + "@" + std::to_string(std::clamp(c.o, 0, 9));
+  if (c.inv >= 0) t += "^" + std::to_string(std::min(c.inv, 9));
+  if (job) t += std::string(".") + job;
+  return t;
+}
+}  // namespace
+
+void Hub::saveCmb() {
+  if (!prefs) return;
+  prefs->set("cmb.hint", frame::Json(cm.hintsOn));
+  prefs->set("cmb.set", frame::Json(cm.current().name));
+  frame::Json pins = frame::Json::array(), own = frame::Json::array();
+  for (int i = (int)cm.own.size(); i < cm.count(); ++i) if (cm.pinned(i)) pins.push(frame::Json(cm.set(i).name));
+  for (const ChordSet& s : cm.own) {
+    frame::Json o = frame::Json::object();
+    std::string ch;
+    for (int i = 0; i < kChordPads; ++i) ch += (i ? " " : "") + (s.has[i] ? token(s.ch[i], s.job[i]) : std::string("-"));
+    const SetCfg& c = s.cfg;
+    o.set("name", s.name).set("pin", s.pin).set("ks", c.ks).set("kr", c.kr).set("rows", c.rows).set("vo", c.vo).set("cs", c.cs)
+        .set("fit", c.fit).set("mo", c.mo).set("ms", c.ms).set("sd", c.sd).set("ch", ch);
+    own.push(std::move(o));
+  }
+  prefs->set("cmb.pins", pins);
+  prefs->set("cmb.own", own);
+}
+
+void Hub::bind(frame::Prefs& p) {
+  prefs = &p;
+  p.define("cmb.hint", frame::Json(true));
+  p.define("cmb.set", frame::Json(""));
+  auto apply = [this] {
+    ring.set.quant = quantOf(prefs->text("midi.capQuantize"));
+    if (!prefs->get("midi.capGap").isNull()) ring.set.gapSec = prefs->number("midi.capGap");
+    if (!prefs->get("midi.capLookBack").isNull()) ring.set.lookBackMin = prefs->number("midi.capLookBack");
+    if (!prefs->get("midi.capLength").isNull()) ring.set.lengthSec = clampLength(prefs->number("midi.capLength"));
+    ring.set.atPlayhead = prefs->text("midi.capPlace") == "playhead";
+  };
+  apply();
+  p.observe([apply](const std::string& id) { if (id.rfind("midi.cap", 0) == 0) apply(); });
+  cm.hintsOn = p.flag("cmb.hint");
+  // your own sets (copy-on-edit), then pins of built-ins, then the set in use
+  frame::Json own = p.get("cmb.own");
+  if (own.type == frame::Json::Arr && !own.a.empty()) {
+    std::vector<ChordSet> sets;
+    for (const frame::Json& o : own.a) {
+      ChordSet s;
+      s.name = o.get("name");
+      s.pin = o.find("pin") && o.find("pin")->boolean();
+      s.cfg.ks = o.get("ks");
+      s.cfg.kr = (int)o.getNum("kr");
+      s.cfg.rows = (int)o.getNum("rows", 2);
+      s.cfg.vo = o.get("vo", "close");
+      s.cfg.cs = (int)o.getNum("cs");
+      s.cfg.fit = o.get("fit", "chord");
+      s.cfg.mo = (int)o.getNum("mo");
+      s.cfg.ms = (int)o.getNum("ms", 40);
+      s.cfg.sd = o.get("sd", "up");
+      std::string ch = o.get("ch"), tok;
+      int i = 0;
+      for (size_t k = 0; k <= ch.size() && i < kChordPads; ++k) {
+        if (k == ch.size() || ch[k] == ' ') {
+          if (!tok.empty()) {
+            Chord c;
+            char jb = 0;
+            if (tok != "-" && parseChordToken(tok, &c, &jb)) { s.has[i] = true; s.ch[i] = c; s.job[i] = jb; }
+            ++i;
+          }
+          tok.clear();
+        } else tok += ch[k];
+      }
+      sets.push_back(s);
+    }
+    cm.own = sets;
+  }
+  frame::Json pins = p.get("cmb.pins");
+  for (const frame::Json& n : pins.a)
+    for (int i = (int)cm.own.size(); i < cm.count(); ++i) if (cm.set(i).name == n.str()) cm.setPin(i, true);
+  std::string cur = p.text("cmb.set");
+  for (int i = 0; i < cm.count(); ++i) if (cm.set(i).name == cur) { cm.load(i); break; }
+  cm.recent.clear();
+}
+
+// ---- commands
+
+void registerCommands(frame::Registry& r, ui::Window& w, Hub& h) {
+  ui::Window* win = &w;
+  Hub* hp = &h;
+  auto mid = [win] { return SkPoint{std::max(20.f, win->size().width() / 2 - 300), 70}; };
+  r.add({"transport.capture", "Capture what you just played", "Transport", "capture midi retro phrase take record",
+         Key::C, kPrimary | kShift, [win, hp] { win->notify(hp->captureNow(), 1); }, nullptr, nullptr});
+  r.add({"capture.window", "Open the capture panel", "Transport", "capture window lanes timeline keep", Key::Unknown, 0,
+         [win, hp] { openCapture(*win, *hp); }, nullptr, nullptr});
+  r.add({"capture.history", "Capture history", "Transport", "capture takes history", Key::Unknown, 0,
+         [win, hp] { openCaptureHistory(*win, *hp); }, nullptr, nullptr});
+  r.add({"capture.menu", "Capture settings", "Transport", "capture quantize phrase silence look back place", Key::Unknown, 0,
+         [win, hp, mid] { captureMenu(*win, *hp, mid()); }, nullptr, nullptr});
+  r.add({"capture.forget", "Forget the notes played so far", "Transport", "capture clear", Key::Unknown, 0,
+         [win, hp] { hp->ring.forget(); ++hp->version; win->notify("Captured notes cleared.", 0); },
+         [hp] { return !hp->ring.notes().empty(); }, nullptr});
+  r.add({"view.chordMemory", "Chord Match (chords on top, matching notes below, on the Push pads)", "View",
+         "chord memory match pads push progression", Key::Unknown, 0, [win, hp] { openChordMatch(*win, *hp); }, nullptr, nullptr});
+  r.add({"browser.chords", "Chord Match presets", "View", "chord sets presets library styles moods progressions", Key::Unknown, 0,
+         [win, hp, mid] { openChordPicker(*win, *hp, mid()); }, nullptr, nullptr});
+  r.add({"chordMatch.hints", "Hint the next chords", "View", "chord match next hints", Key::Unknown, 0,
+         [hp] { hp->cm.hintsOn = !hp->cm.hintsOn; hp->saveCmb(); hp->cmbChanged(); hp->repaintPush(); }, nullptr,
+         [hp] { return hp->cm.hintsOn; }});
+}
+
+void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) {
+  static SongSink sink;
+  if (arr) {
+    sink.song = [arr] { return arr->song(); };
+    sink.beat = [arr] { return arr->beatNow(); };
+    sink.running = [arr] { return arr->playing(); };
+    sink.selected = [arr] { return arr->selTrack; };
+    sink.edited = [arr] { arr->edited(true); };
+    h.sink = &sink;
+    // task NGP2: Chord Match's pads (window and Push) sound on the track's instrument through 421Thalamus's live notes
+    if (!h.noteOut)
+      h.noteOut = [arr](int, const std::string& track, int pitch, float vel, bool on) {
+        if (!track.empty()) arr->engine().note(track, on, pitch, vel);
+      };
+    // task CPH: a drop over the arrangement's timeline lands on the track row and the snapped beat under the pointer
+    h.dropAt = [arr](SkPoint p) {
+      Hub::DropSpot d;
+      ui::ArrTimeline* tl = arr->timeline();
+      if (!tl || !arr->song() || !tl->window() || tl->hidden()) return d;
+      SkRect r = tl->winRect();
+      if (!r.contains(p.x(), p.y())) return d;
+      auto& V = arr->view();
+      int t = arr->trackAtY(p.y() - r.top() + V.y0);
+      if (t < 0) return d;
+      double b = V.x0 + (p.x() - r.left()) / V.ppb, q = arr->snapStep();
+      if (q > 0) b = std::round(b / q) * q;
+      d.ok = true;
+      d.track = t;
+      d.beat = std::max(0.0, b);
+      d.ppb = (float)V.ppb;
+      float top = r.top() + arr->rowTop(t) - V.y0;
+      d.row = SkRect::MakeLTRB(r.left() + (float)((d.beat - V.x0) * V.ppb), top, r.right(), top + arr->rowHeight(t));
+      return d;
+    };
+  }
+  h.bind(f.prefs);
+  registerCommands(f.cmds, w, h);
+  f.cmds.install(w);
+}
+
+}  // namespace fn::midiwin

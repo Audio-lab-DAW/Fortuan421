@@ -26,36 +26,37 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
+# task NUI1: libthalamus. A program links it WHOLE (al_link_thalamus): the instruments and devices register themselves from static objects that
+# nothing names, and a plain archive link would drop them (they would then be 'left out' of every song).
+function(al_link_thalamus tgt lib)
+  target_link_libraries(${tgt} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${lib}>")
+endfunction()
+
 # ---- test A: no SDK needed -------------------------------------------------------------------------
 if(NOT WIN32)   # task NB W1: Core Audio and the engine's socket; Windows gets them in W1b (pipe, CreateProcess) and W2 (WASAPI)
 add_executable(alnative alnative/main.cpp common/coreaudio.cpp)
 # The DSP must round exactly like JavaScript: no fused multiply-add, no fast-math.
 target_compile_options(alnative PRIVATE -ffp-contract=off)
 if(APPLE)
-  target_link_libraries(alnative PRIVATE "-framework CoreAudio" "-framework CoreFoundation")
+  target_link_libraries(alnative PRIVATE "-framework CoreAudio" "-framework CoreFoundation" objc)
 endif()
 # The control: the same program with fusing allowed, to show whether the flag matters on this machine.
 add_executable(alnative_fused alnative/main.cpp common/coreaudio.cpp)
 target_compile_options(alnative_fused PRIVATE -ffp-contract=fast)
 if(APPLE)
-  target_link_libraries(alnative_fused PRIVATE "-framework CoreAudio" "-framework CoreFoundation")
+  target_link_libraries(alnative_fused PRIVATE "-framework CoreAudio" "-framework CoreFoundation" objc)
 endif()
 
 # ---- the engine, first part (task NB-N1): owns the audio output, driven by JSON lines -------------------
 # task NUI1 (C++ stage 1, 21 Dec 2026): 421Thalamus is the library 'thalamus' (engine/thalamus/, API in thalamus.h); alengine
 # is the thin program over it (engine/alengine_main.cpp: the line reader, the parent watch). The native app links 'thalamus'.
-# A program links it WHOLE (al_link_thalamus): the instruments and devices register themselves from static objects that
-# nothing names, and a plain archive link would drop them (they would then be 'left out' of every song).
-function(al_link_thalamus tgt lib)
-  target_link_libraries(${tgt} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${lib}>")
-endfunction()
 add_library(thalamus STATIC engine/thalamus/engine.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
 target_include_directories(thalamus PUBLIC engine/thalamus)
 # task NB, the bridge: the engine plays the project with the core's devices and the instruments
 target_compile_options(thalamus PRIVATE -ffp-contract=off)
 target_link_libraries(thalamus PUBLIC al_jsmath al_fdlibm al_rustfft al_instruments)
 if(APPLE)
-  target_link_libraries(thalamus PUBLIC "-framework CoreAudio" "-framework CoreFoundation")
+  target_link_libraries(thalamus PUBLIC "-framework CoreAudio" "-framework CoreFoundation" objc)   # objc: the computer-audio tap (task NGP8)
 else()
   target_link_libraries(thalamus PUBLIC pthread)   # the null device stands in for Core Audio (task NB-R2)
 endif()
@@ -220,6 +221,10 @@ add_executable(aleqspeccheck tests/eqspec_check.cpp)
 # task NB 0.84: a device's second output routed to another track (BH2 E3's Hawking 'hout'); nb_aux_check.py in ci_local.sh
 add_executable(alauxcheck tests/aux_check.cpp engine/core/devices.cpp)
 add_executable(alpathdircheck tests/pathdir_check.cpp)
+# the note effects (Arpeggiator, MIDI Toolkit, Bouncy Notes): core/dev_midifx.h through the bus graph
+add_executable(alnotefxcheck tests/notefx_check.cpp engine/core/devices.cpp)
+target_compile_options(alnotefxcheck PRIVATE -ffp-contract=off)
+target_link_libraries(alnotefxcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
 add_executable(alajob tests/ajob_check.cpp)   # task CPP: one job from the command line (ajob_same_check.js)
 target_link_libraries(alajob PRIVATE al_jsmath)
 target_compile_options(alauxcheck PRIVATE -ffp-contract=off)

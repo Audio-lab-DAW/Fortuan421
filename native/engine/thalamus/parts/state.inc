@@ -149,7 +149,7 @@ struct Eng {
     static constexpr size_t MRN = 1u << 15;
     float mrL[MRN] = {}, mrR[MRN] = {}; std::atomic<uint64_t> mrW{0};
     std::mutex mtIdM; std::string mtIds = "[]"; uint64_t mtGen = 0;
-    std::atomic<bool> mtRun{false}, mtWanted{true}; std::thread mtThread;
+    std::atomic<bool> mtRun{false}, mtWanted{true}, luReset{false}; std::thread mtThread;
     // task NB scopes (alengine 0.63): every third hand-over the device's thread also copies each sounding node's last
     // BusNode::SCN frames here (oldest first; ok 0 = silent) and raises scPub; the meter thread sends them as "ts"
     struct ScSlot { float L[BusNode::SCN], R[BusNode::SCN]; float pk; uint8_t ok; };
@@ -180,6 +180,8 @@ struct Eng {
     // every node then stands at the same frame, so the playing instruments and devices can be handed to the new graph
     std::atomic<bool> tbDrain{false}, tbDrainIdle{false}; std::atomic<uint64_t> tbDrains{0};
     std::atomic<double> tbAheadMs{40}; std::atomic<int> tbD{8}; int tbK = 0; int tbNodes = 0;
+    int tbDSet = 8, tbNeed = 2;   // task SPB: the depth aheadMs asks for; the quanta one device callback takes (device's thread, hvoArm)
+    int startOff = -1; long long startFrame = 0;   // task SPB, device's thread: the queue filled inside this block: the graph frame at that sample (MIDI clock)
     struct TbSlot { long long frame = 0; int n = 0; std::vector<uint8_t> live; std::vector<float> data; };
     std::vector<TbSlot> tbQ; std::atomic<uint64_t> tbW{0}, tbR{0}; std::atomic<long long> tbStart{0};
     std::atomic<uint8_t> tbDecl[TBN] = {}, tbDyn[TBN] = {};          // the page's live tracks; the device's thread's (keys, monitoring)
@@ -191,6 +193,7 @@ struct Eng {
     // track); their delay drops to their own late nudge (BusGraph::played reads these flags by node index)
     std::atomic<uint8_t> plFlag[TBN] = {}; std::mutex plM; std::string plIds = "[]"; std::atomic<int> plN{0};
     std::atomic<uint64_t> tbLate{0}, tbPrimes{0}, tbPrimeFrames{0}, tbHandovers{0}, tbQuanta{0}, tbDeferred{0}, tbRuns{0};
+    std::atomic<uint64_t> tbBusyNs{0}, tbBusyFrames{0};   // the playback thread's render time and the frames it made (thal::load)
     std::atomic<int> tbLiveN{0}, tbPlayN{0};
     std::atomic<AutoSet*> autoW{nullptr}, autoWUse{nullptr}; AutoSet* autoDefer = nullptr;   // the playback thread's lanes (hazard pointer)
     // task NB H26 step 3 (alengine 0.23): a live node quiet for 4 s goes back to the playback path while the song plays. The

@@ -18,7 +18,7 @@ MIDI Toolkit is Fortuan's **all-in-one MIDI transformer** for instrument tracks.
    - Add `6–15 ms` of **Humanize** and `6–12` of **Vel random** to take the mechanical edge off programmed clips, or turn **Echo repeats** to `3` with **Echo time** `1/8 dotted` for rhythmic note-based synth delays that retrigger the instrument's envelopes on every repeat.
 
 Tips:
-- **Acts on MIDI clips:** like [Arpeggiator](arpeggiator.md) and [Bouncy Notes](bouncy-notes.md), MIDI Toolkit transforms notes inside **MIDI clips** (in both 421Thalamus and the web engine). Keys played live on your computer keyboard or MIDI controller go straight to the instrument.
+- **Clips and live keys:** MIDI Toolkit changes the notes of **MIDI clips** and the keys you play live on your computer keyboard, a MIDI keyboard or Push.
 - **Repeatable randomness:** **Probability**, **Humanize**, **Length random**, and **Vel random** use a fixed seed per clip, so a groove that sounds great in playback renders the exact same notes every time you play or export.
 - **Signal order inside MIDI Toolkit:** each clip note passes through the stages in this order: **Probability** → **Transpose** → **Scale lock** → **Harmony 1 & 2** *(also snapped to the scale)* → **Range limit** (`Low`/`High` + `Out of range`) → **Velocity shaper** → **Strum & Humanize** → **MIDI Echo**.
 - **Chaining with other MIDI effects:** MIDI Toolkit, [Arpeggiator](arpeggiator.md), and [Bouncy Notes](bouncy-notes.md) run **left to right** in the order their cards appear on the track. Put MIDI Toolkit *after* [Arpeggiator](arpeggiator.md) to lock transposed arp steps to a scale or add probability and humanisation; put it *before* Arpeggiator to feed scale-locked harmony chords into the arpeggio. If [Chord](chord.md) is also on the track, Chord expands each resulting note right before the instrument.
@@ -33,7 +33,7 @@ Tips:
 - **Remove (`✕`):** removes MIDI Toolkit from the track.
 - **Scale** *(default **Minor** on a new device)*: chooses which notes are allowed (**17 options**):
   - **No scale (off)** — passes all chromatic pitches untouched.
-  - **Project key (follows the song)** — tracks the song's key (`S.prKey`, set in Piano Roll, Settings, or Push 1: *none*, *major*, *minor*, *harmonic minor*, *dorian*, *minor pentatonic*, or *major pentatonic*).
+  - **Project key (follows the song)** — tracks the song's key (picked in the note editor's key menu: *none*, *major*, *minor*, *harmonic minor*, *dorian*, *minor pentatonic*, or *major pentatonic*).
   - **15 built-in scales:** *Major*, *Minor* (natural minor), *Dorian*, *Phrygian*, *Lydian*, *Mixolydian*, *Harmonic minor*, *Melodic minor*, *Pentatonic major*, *Pentatonic minor*, *Blues*, *Whole tone*, *Diminished* (8-note whole-half), *Phrygian dominant*, and *Hungarian minor*.
   - Out-of-scale notes snap to the nearest in-scale pitch (if two scale notes are equally close, MIDI Toolkit snaps **downward**).
 - **Out of range** *(default **Fold octaves**)*: decides what happens to notes below **Low limit** or above **High limit**:
@@ -69,7 +69,7 @@ Tips:
 - **Vel random** *(slider, `0` to `64`, default `0`)*: adds repeatable random `±` velocity jitter to each note (and each harmony voice) so repetitive 16ths breathe naturally.
 
 ### Humanize & probability controls
-- **Humanize** *(knob, `0` to `60 ms`, default `0 ms`)*: nudges each note's start time slightly early or late by up to `±Humanize` ms (never earlier than beat `0`). Around `5–12 ms` adds gentle live feel; `18–35 ms` gives a loose, unquantised pocket.
+- **Humanize** *(knob, `0` to `60 ms`, default `0 ms`)*: starts each note up to `Humanize` ms late (never early, so live keys and clips feel the same). Around `5–12 ms` adds gentle live feel; `18–35 ms` gives a loose, unquantised pocket.
 - **Length random** *(slider, `0` to `50 %`, default `0 %`)*: randomly shortens or extends each note's duration by up to `±Length random %` (minimum `0.02` beats).
 - **Probability** *(knob, `0` to `100 %`, default `100 %`)*: chance that each clip note plays (along with its harmonies and echoes). Drop to `60–80 %` on busy 16th-note percussion, hi-hats, or acid lines for evolving grooves that still repeat identically on playback.
 

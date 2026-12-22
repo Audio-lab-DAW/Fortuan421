@@ -1,0 +1,303 @@
+// Fortuan Native: the Settings rows and the parts of the app they are about (task WLP, 22 Dec 2026). Every row of
+// frame/settings_schema.cpp must be read somewhere: tests/settings_test.cpp looks for its id in the source.
+// Nothing here owns a timer: rows are applied when they change (docs/perf/cpu-rules.md). Autosave, the Time Machine's own
+// snapshots and what comes back at the next start: core/song_keep.cpp.
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <ctime>
+#include <filesystem>
+
+#include "arrange/frame_bars.h"
+#include "core/app_core.h"
+#include "core/ui/materials.h"
+#include "core/ui/anim.h"
+#include "files/files.h"
+#include "json.h"
+#include "mixer/mixer.h"
+#include "sha256.h"
+
+namespace fn {
+namespace fs = std::filesystem;
+namespace {
+
+double wall() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
+
+uint32_t modsOf(const std::string& s) {
+  if (s == "ctrl") return kCtrl;
+  if (s == "alt") return kAlt;
+  if (s == "shift") return kShift;
+  if (s == "ctrl+shift") return kCtrl | kShift;
+  if (s == "alt+shift") return kAlt | kShift;
+  return 0;
+}
+
+fs::path u8(const std::string& s) { return fs::u8path(s); }
+std::string str(const fs::path& p) { auto s = p.u8string(); return std::string(s.begin(), s.end()); }
+
+std::string safeName(std::string s) {
+  for (char& c : s) if (std::string("/\\:*?\"<>|").find(c) != std::string::npos || (unsigned char)c < 32) c = '-';
+  return s.empty() ? "Song" : s;
+}
+
+// keeps the newest `keep` files of `dir` whose name starts with `stem`
+void pruneFiles(const fs::path& dir, const std::string& stem, int keep) {
+  std::error_code ec;
+  std::vector<fs::path> all;
+  for (auto& e : fs::directory_iterator(dir, ec))
+    if (str(e.path().filename()).rfind(stem, 0) == 0) all.push_back(e.path());
+  std::sort(all.begin(), all.end());  // the date is in the name: oldest first
+  for (size_t i = 0; i + (size_t)keep < all.size(); ++i) fs::remove(all[i], ec);
+}
+
+// the song file goes into "song backups" beside it before a save writes over it
+void backup(const std::string& path, int keep, const std::string& appDir) {
+  std::error_code ec;
+  const fs::path p = u8(path);
+  if (keep <= 0 || !fs::exists(p, ec)) return;
+  const fs::path dir = appDir.empty() ? p.parent_path() / "song backups" : u8(appDir);
+  fs::create_directories(dir, ec);
+  const std::time_t t = std::time(nullptr);
+  char d[32];
+  std::strftime(d, sizeof d, "%Y-%m-%d %H.%M.%S", std::localtime(&t));
+  const std::string stem = str(p.stem()) + " backup ";
+  fs::copy_file(p, dir / u8(stem + d + str(p.extension())), fs::copy_options::overwrite_existing, ec);
+  pruneFiles(dir, stem, keep);
+}
+
+}  // namespace
+
+// the app's own place for a song's backups: one folder per song file
+std::string AppCore::backupFolder(const std::string& path) const {
+  return str(u8(fHost.settingsDir()) / "song backups" / u8(str(u8(path).stem()) + " " + fm::Sha256::hex(path).substr(0, 8)));
+}
+
+void AppCore::sendListen() {
+  auto& p = fFrame->prefs;
+  auto b = [](bool v) { return v ? "true" : "false"; };
+  std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(p.flag("audio.monoCheck")) + ",\"swap\":" + b(p.flag("audio.swapLR"));
+  if (p.flag("audio.limiter")) l += ",\"ceil\":-0.3";
+  fArr->engine().send(l + "}", nullptr);
+}
+
+void AppCore::openAudioDevice(bool say) {
+  auto& p = fFrame->prefs;
+  fArr->engine().setOutput(p.text("audio.output"), std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
+                           [this, say](bool ok, std::string) {
+    if (!ok) fUi.notify("The chosen output is not connected or did not open: Fortuan plays on the system's default output", 2);
+    else if (say) fUi.notify("Audio output changed", 1);
+  });
+}
+
+// how often meters, pictures and frames are drawn: the rows of Settings > Performance together
+void AppCore::applyRates() {
+  auto& p = fFrame->prefs;
+  const bool light = p.flag("performance.lightest"), back = fInBack && p.flag("performance.backgroundRest");
+  const double r = p.number("performance.meterRate");
+  const double cap = back ? 8 : light ? 15 : 60;
+  ui::MeterView::rate = std::min(cap, r > 0 ? std::clamp(r, 10.0, 60.0) : 30.0);
+  ui::HistoryView::fps = back ? 8 : light ? 20 : 60;
+  fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
+  if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
+  ui::LightEngine::power = light ? 0.f : 0.8f;
+  ui::texturesOn = !light;
+  ui::Tween::instant = light || p.flag("look.reduceMotion");
+}
+
+void AppCore::wireSettings() {
+  auto& p = fFrame->prefs;
+  ui::MixerPanel* mx = fArr->mixer();
+
+  // ---- Mixer: the rows and the Mixer's own ⚙ menu are two views of the same options
+  auto toMixer = [this, mx] {
+    auto& p = fFrame->prefs;
+    ui::MixerOpts& o = mx->opts;
+    o.fx = p.flag("mixer.showFx");
+    o.sends = p.flag("mixer.showSends");
+    o.out = p.flag("mixer.showOut");
+    const int k = std::atoi(p.text("mixer.picture").c_str());
+    o.picture = k > 0;
+    if (k > 0) o.pic = k - 1;
+    o.pan = p.flag("mixer.showPan");
+    o.buttons = p.flag("mixer.showButtons");
+    o.scale = p.flag("mixer.showScale");
+    o.number = p.flag("mixer.channelNumber");
+    o.loudness = p.flag("mixer.masterLoudness");
+    o.meters = p.flag("mixer.levelWells");
+    o.compact = p.flag("mixer.compact");
+    o.stripW = (float)p.number("mixer.stripPx");
+    o.masterW = (float)p.number("mixer.masterPx");
+    o.sendPre = p.text("mixer.sendMode") == "pre";
+    const std::string f = p.text("mixer.meterBallistics");
+    ui::MeterView::fall = f == "slow" ? 0.7f : f == "normal" ? 2.f : 0.f;
+    ui::MeterView::holdPeaks = p.flag("mixer.peakHold");
+  };
+  toMixer();
+  // task MFL: the floating Mixer opens where it was left (outside "mixer." so the rows' observer ignores it)
+  {
+    frame::Json pl = p.get("window.mixer");
+    if (pl.type == frame::Json::Obj)
+      mx->setPlace((float)pl.getNum("x", 10), (float)pl.getNum("y", 86), (float)pl.getNum("w", 0), (float)pl.getNum("h", 420));
+  }
+  mx->onPlace = [this](float x, float y, float w, float h) {
+    frame::Json o = frame::Json::object();
+    o.set("x", frame::Json((double)std::round(x))).set("y", frame::Json((double)std::round(y)));
+    o.set("w", frame::Json((double)std::round(w))).set("h", frame::Json((double)std::round(h)));
+    fFrame->prefs.set("window.mixer", o);
+  };
+  auto busy = std::make_shared<bool>(false);
+  mx->onOpts = [this, busy](const ui::MixerOpts& o) {
+    if (*busy) return;
+    *busy = true;
+    auto& p = fFrame->prefs;
+    p.set("mixer.showFx", frame::Json(o.fx));
+    p.set("mixer.showSends", frame::Json(o.sends));
+    p.set("mixer.showOut", frame::Json(o.out));
+    p.set("mixer.picture", frame::Json(std::to_string(o.picture ? o.pic + 1 : 0)));
+    p.set("mixer.levelWells", frame::Json(o.meters));
+    p.set("mixer.compact", frame::Json(o.compact));
+    p.set("mixer.stripPx", frame::Json((double)o.stripW));
+    *busy = false;
+  };
+  p.observe([this, mx, toMixer, busy](const std::string& id) {
+    if (*busy || id.rfind("mixer.", 0) != 0) return;
+    toMixer();
+    *busy = true;
+    mx->optsChanged();
+    *busy = false;
+    fUi.invalidateAll();
+  });
+
+  // ---- Arrange > Zoom and scroll
+  auto wheel = [this] {
+    auto& p = fFrame->prefs;
+    ui::ArrangeScreen::WheelKeys w;
+    w.zoom = modsOf(p.text("arrange.zoomKey"));
+    w.height = modsOf(p.text("arrange.heightKey"));
+    w.side = modsOf(p.text("arrange.sideKey"));
+    w.speed = p.number("arrange.zoomSpeed") / 100;
+    w.invert = p.flag("arrange.zoomInvert");
+    w.pinch = p.flag("arrange.pinch");
+    fArr->wheel = w;
+  };
+  wheel();
+
+  // ---- the outputs and inputs of this computer, as drop-downs
+  frame::settingChoices()["audio.output"] = {"|System default"};
+  frame::settingChoices()["audio.input"] = {"|System default"};
+  fArr->engine().send("{\"cmd\":\"devices\"}", [](const std::string& a) {
+    bool ok = false;
+    frame::Json j = frame::Json::parse(a, &ok);
+    const frame::Json* d = ok ? j.find("devices") : nullptr;
+    if (!d) return;
+    std::vector<std::string> out = {"|System default"}, in = out;
+    for (auto& x : d->a) {
+      const std::string uid = x.get("uid"), name = x.get("name", uid);
+      if (uid.empty() || uid.find('|') != std::string::npos) continue;
+      if (x.getNum("outChannels") > 0) out.push_back(uid + "|" + name);
+      if (x.getNum("inChannels") > 0) in.push_back(uid + "|" + name);
+    }
+    frame::settingChoices()["audio.output"] = out;
+    frame::settingChoices()["audio.input"] = in;
+  });
+  openAudioDevice(false);
+  sendListen();
+  applyRates();
+  fUi.tipsOn = p.flag("general.tooltips");
+  fFrame->timeMachine.setKeep((int)p.number("project.timeMachineKeep"));
+  p.observe([this, wheel](const std::string& id) {
+    auto& p = fFrame->prefs;
+    if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(true);
+    else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter") sendListen();
+    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion") { applyRates(); fUi.invalidateAll(); }
+    else if (id.rfind("arrange.", 0) == 0) wheel();
+    else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
+    else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));
+  });
+
+  // ---- commands of the logo's, Record's and the bars' menus (arrange/bar_menus.cpp)
+  auto C = [this](const char* id, const char* title, const char* group, const char* kw, std::function<void()> run) {
+    frame::CommandDef d;
+    d.id = id; d.title = title; d.group = group; d.keywords = kw; d.run = std::move(run);
+    fFrame->cmds.add(std::move(d));
+  };
+  C("transport.panic", "Stop all sound (panic)", "Transport", "silence hush notes hang", [this] {
+    if (fArr->playing()) fArr->stop();
+    fArr->engine().previewStop();
+    fArr->engine().hush();
+  });
+  C("audio.restart", "Restart audio engine", "Transport", "sound card reopen", [this] {
+    const bool was = fArr->playing();
+    const double at = was ? fArr->engine().beat(fUi.now()) : fArr->cursor();
+    if (was) fArr->stop();
+    fArr->engine().hush();
+    fArr->locate(at);
+    openAudioDevice(false);
+    fArr->soundChanged(true);
+    if (was) fArr->togglePlay();
+    fUi.notify("Audio engine restarted", 1);
+  });
+  auto page = [this](const char* tab) {
+    frame::openSettings(fUi, fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, tab);
+  };
+  C("settings.export", "Export settings…", "File", "format stems loudness", [page] { page("export"); });
+  C("settings.audio", "Interface and DAC…", "File", "audio settings sound card output buffer", [page] { page("audio"); });
+  C("rec.computerSong", "Song plays while recording computer audio", "Transport", "record computer audio song", [this] {
+    auto& p = fFrame->prefs;
+    p.set("rec.computer.song", frame::Json(!p.flag("rec.computer.song")));
+  });
+  if (auto* d = const_cast<frame::CommandDef*>(fFrame->cmds.find("rec.computerSong"))) d->checked = [this] { return fFrame->prefs.flag("rec.computer.song"); };
+  fArr->setFlash(p.text("transport.flash"));
+  fArr->applyControls();
+  p.observe([this](const std::string& id) {
+    if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0) fArr->applyControls();
+  });
+
+  // ---- Project: backups at each save, snapshots, autosave
+  // (the hooks belong to every Song: they are cleared with the app)
+  frame::settingNotes()["project.save"] = [this]() -> std::string {
+    const song::Song* s = fArr->song();
+    if (!s) return "No song is open";
+    return "“" + s->name + "”  ·  " + (s->path.empty() ? "not saved to a file yet" : s->path) + (s->dirty() ? "  ·  unsaved changes" : "  ·  saved");
+  };
+  song::Song::beforeSave = [this](const std::string& path) {
+    backup(path, (int)fFrame->prefs.number("project.backups"), fFrame->prefs.flag("project.backupsInApp") ? backupFolder(path) : "");
+  };
+  song::Song::afterSave = [this](const song::Song& s) {
+    dropKept(s);  // the song's own file is newer now
+    if (fFrame->prefs.flag("project.pngNext"))
+      for (auto& [n, png] : files::songPreviews(s, fHost.fontMgr()))
+        if (n == "preview/wide.png") frame::writeFileAtomic(str(u8(s.path).replace_extension(".png")), png);
+    if (!fArr->song() || &s != fArr->song() || !fFrame->prefs.flag("project.timeMachine")) return;
+    fFrame->timeMachine.add(s.name + ": saved", fFrame->snapshotProject(), wall());
+    fSnapT = wall();
+    fSnapSeq = fArr->song()->store().seq();
+  };
+  // a kept version = the song's file on the first line, then the song as text (its recordings stay in the file)
+  fFrame->snapshotProject = [this]() -> std::string {
+    const song::Song* s = fArr->song();
+    return s ? s->path + "\n" + fm::json::toText(s->value()) : std::string();
+  };
+  fFrame->restoreProject = [this](const std::string& data, const std::string& label) {
+    const size_t nl = data.find('\n');
+    fm::Value v;
+    std::string err;
+    if (nl == std::string::npos || !fm::json::read(std::string_view(data).substr(nl + 1), v, err)) { fUi.notify("This version could not be read", 3); return; }
+    const std::string path = data.substr(0, nl);
+    if (!fArr->song()) return;
+    if (path != fArr->song()->path) {  // a version of another song: that song first
+      if (fArr->song()->dirty()) { fUi.notify("Save this song first: the version belongs to another song", 2); return; }
+      std::error_code ec;
+      if (path.empty() || !fs::exists(u8(path), ec)) { fUi.notify("The song this version belongs to is not there any more", 2); return; }
+      if (!openSong(path)) return;
+      fFrame->session.project = path;
+    }
+    fArr->song()->restore(v, "Back to: " + label);
+    fArr->edited(true);
+    fUi.notify("Back to “" + label + "” (Undo returns)", 1);
+  };
+  wireKeep();
+}
+
+}  // namespace fn

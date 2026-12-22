@@ -14,15 +14,15 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 | 4 | UI core toolkit | 10 | 0 |
 | 5 | Shared materials (light, glass, textures, dials, meters) | 21 | 0 |
 | 6 | Transport + arrangement that plays | 58 | 0 |
-| 7 | Arrangement editing | 127 | 0 |
+| 7 | Arrangement editing | 127 | 25 |
 | 8 | Mixer | 78 | 0 |
-| 9 | Devices and browser drawer | 197 | 0 |
-| 10 | Piano roll and MIDI editing | 113 | 0 |
+| 9 | Devices and browser drawer | 197 | 71 |
+| 10 | Piano roll and MIDI editing | 113 | 10 |
 | 11 | Clips/Live view and loop dock | 20 | 0 |
 | 12 | Controllers | 34 | 0 |
 | 13 | Plug-ins | 11 | 0 |
-| 14 | App frame (Settings, start screen, menus, updates...) | 199 | 0 |
-| 15 | Analysis and AI | 71 | 0 |
+| 14 | App frame (Settings, start screen, menus, updates...) | 199 | 10 |
+| 15 | Analysis and AI | 71 | 17 |
 | 16 | Files, export, switch-over | 68 | 0 |
 | | Switch audit (below) | 368 switches, 300 to drop | |
 
@@ -100,7 +100,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] 421Thalamus command 'status' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:status`
 - [ ] 421Thalamus command 'stop' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:stop`
 - [ ] 421Thalamus command 'tap' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:tap`
-- [ ] 421Thalamus command 'twobuf' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:twobuf`
+- [x] 421Thalamus command 'twobuf' (native/engine/engine_main.cpp) reachable through the libthalamus API: `song::Engine::liveTracks`, on by default (task SPB) _(native/engine/engine_main.cpp)_ `engine:twobuf`
 - [ ] 421Thalamus command 'volume' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:volume`
 - [ ] 421Thalamus command 'vxin' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:vxin`
 - [ ] 421Thalamus command 'vxk' (native/engine/engine_main.cpp) reachable through the libthalamus API _(native/engine/engine_main.cpp)_ `engine:vxk`
@@ -118,7 +118,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Automation segment shapes on a dot (h, sc, st, sn, pu) with steepness/count _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-automation-segment-shapes-on-a-dot-h-s`
 - [ ] Chord lane S.chords; tracks can follow it (t.chf) _(chord-lane-cln.md)_ `behaviour:chord-lane-cln-md-chord-lane-s-chords-tracks-can-follow-i`
 - [ ] Clip devices on audio clips (c.cd), Pitch Editor data c.cd.pe _(clip-devices.md)_ `behaviour:clip-devices-md-clip-devices-on-audio-clips-c-cd-pitc`
-- [ ] Clip envelopes are layers c.envL[k] = [{id,z,pts,s,e}]; the top layer wins; nothing is deleted by covering, shrink, split or trim _(envelope-layers.md)_ `behaviour:envelope-layers-md-clip-envelopes-are-layers-c-envl-k`
+- [x] Clip envelopes are layers c.envL[k] = [{id,z,pts,s,e}]; the top layer wins; nothing is deleted by covering, shrink, split or trim _(envelope-layers.md)_ `behaviour:envelope-layers-md-clip-envelopes-are-layers-c-envl-k`
 - [ ] Clip repeats: c.rg group id, c.rgL repeat length, c.rgO content offset; a chain on one track is one clip for select/move/delete _(clip-repeats.md)_ `behaviour:clip-repeats-md-clip-repeats-c-rg-group-id-c-rgl-repea`
 - [ ] Linked copies share content until Make unique; linked warp groups share markers until Unlink _(linked-warp.md)_ `behaviour:linked-warp-md-linked-copies-share-content-until-make-u`
 - [ ] Live pages S.live (song list kept apart, each page its own length) _(live-bars.md)_ `behaviour:live-bars-md-live-pages-s-live-song-list-kept-apart`
@@ -289,55 +289,55 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Add envelope on parameter lanes = clip envelope e:<id> _(envelopes-on-param-lanes.md)_ `behaviour:envelopes-on-param-lanes-md-add-envelope-on-parameter-lanes-clip-e`
 - [ ] Automation editor range switch reverts outside the range; per-clip stash + back button _(automation-editor-range-stash.md)_ `behaviour:automation-editor-range-stash-md-automation-editor-range-switch-reverts-o`
 - [ ] Automation editor window keeps its height on redraw _(automation-editor-height-growth.md)_ `behaviour:automation-editor-height-growth-md-automation-editor-window-keeps-its-heigh`
-- [ ] Clip envelope right-click menu: Bypass, Duplicate, Delete, editor, Simplify, Reverse, Flip, Reset _(envelope-menu.md)_ `behaviour:envelope-menu-md-clip-envelope-right-click-menu-bypass`
-- [ ] Clip envelopes move like clips (grab the bar on top), Alt copies, drop on any clip/track, keep their own kind _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-clip-envelopes-move-like-clips-grab-the`
+- [x] Clip envelope right-click menu: Bypass, Duplicate, Delete, editor, Simplify, Reverse, Flip, Reset _(envelope-menu.md)_ `behaviour:envelope-menu-md-clip-envelope-right-click-menu-bypass`
+- [x] Clip envelopes move like clips (grab the bar on top), Alt copies, drop on any clip/track, keep their own kind _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-clip-envelopes-move-like-clips-grab-the`
 - [ ] Clip envelopes on any knob or send, with loop _(modulators-tab.md)_ `behaviour:modulators-tab-md-clip-envelopes-on-any-knob-or-send-with`
-- [ ] Envelope multi-select (box from outside / Shift-click) and Merge into one envelope _(envelope-multi-select-merge.md)_ `behaviour:envelope-multi-select-merge-md-envelope-multi-select-box-from-outside`
-- [ ] Envelope selection, multi-select, right-drag box, Delete, window tabs at the top corners for edge resize _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-envelope-selection-multi-select-right`
-- [ ] Lane ✕ removes or archives the automation (pop-up) _(automation-lane-remove.md)_ `behaviour:automation-lane-remove-md-lane-removes-or-archives-the-automatio`
-- [ ] Live value line at the playhead on every automation lane, follows scrubbing _(live-value-line.md)_ `behaviour:live-value-line-md-live-value-line-at-the-playhead-on-every`
+- [x] Envelope multi-select (box from outside / Shift-click) and Merge into one envelope _(envelope-multi-select-merge.md)_ `behaviour:envelope-multi-select-merge-md-envelope-multi-select-box-from-outside`
+- [x] Envelope selection, multi-select, right-drag box, Delete, window tabs at the top corners for edge resize _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-envelope-selection-multi-select-right`
+- [x] Lane ✕ removes or archives the automation (pop-up) _(automation-lane-remove.md)_ `behaviour:automation-lane-remove-md-lane-removes-or-archives-the-automatio`
+- [x] Live value line at the playhead on every automation lane, follows scrubbing _(live-value-line.md)_ `behaviour:live-value-line-md-live-value-line-at-the-playhead-on-every`
 - [ ] Moving an automated knob turns its automation off; lane on/off button _(automation-override.md)_ `behaviour:automation-override-md-moving-an-automated-knob-turns-its-autom`
-- [ ] Pencil and Automation editor on every parameter lane; dot simplifier with bends _(automation-simplify.md)_ `behaviour:automation-simplify-md-pencil-and-automation-editor-on-every-pa`
+- [x] Pencil and Automation editor on every parameter lane; dot simplifier with bends _(automation-simplify.md)_ `behaviour:automation-simplify-md-pencil-and-automation-editor-on-every-pa`
 - [ ] Record modes Write / Touch / Latch with glide; T/L badge; right-click the automation button _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-record-modes-write-touch-latch-with`
-- [ ] Right-click between two dots = shape menu (hold, S-curve, stairs, sine, pulse; More/Fewer) with hover preview _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-right-click-between-two-dots-shape-men`
-- [ ] Trim handle left of each automation's first dot: drag = offset, Shift = stretch; shows on hover _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-trim-handle-left-of-each-automation-s-fi`
+- [x] Right-click between two dots = shape menu (hold, S-curve, stairs, sine, pulse; More/Fewer) with hover preview _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-right-click-between-two-dots-shape-men`
+- [x] Trim handle left of each automation's first dot: drag = offset, Shift = stretch; shows on hover _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-trim-handle-left-of-each-automation-s-fi`
 - [ ] ＋ add-lane list on a track's lanes (ranked, search); automation button right-click settings _(automation-plus.md)_ `behaviour:automation-plus-md-add-lane-list-on-a-track-s-lanes-rank`
 ### Clips
 
-- [ ] Archive tracks instead of deleting; Archive button in the clip dock _(track-archive.md)_ `behaviour:track-archive-md-archive-tracks-instead-of-deleting-arch`
+- [x] Archive tracks instead of deleting; Archive button in the clip dock _(track-archive.md)_ `behaviour:track-archive-md-archive-tracks-instead-of-deleting-arch`
 - [ ] Audio clip right-click edit commands: strip silence, split at hits, crop, consolidate, bounce in place _(clip-edit-commands.md)_ `behaviour:clip-edit-commands-md-audio-clip-right-click-edit-commands-st`
-- [ ] Corner-notch repeats are one clip: click selects the chain, block move stops at song start, Delete deletes all, duplicate copies the chain _(clip-repeats.md)_ `behaviour:clip-repeats-md-corner-notch-repeats-are-one-clip-click`
-- [ ] Delete several selected tracks/clips at once _(multi-delete-msd.md)_ `behaviour:multi-delete-msd-md-delete-several-selected-tracks-clips-at`
+- [x] Corner-notch repeats are one clip: click selects the chain, block move stops at song start, Delete deletes all, duplicate copies the chain _(clip-repeats.md)_ `behaviour:clip-repeats-md-corner-notch-repeats-are-one-clip-click`
+- [x] Delete several selected tracks/clips at once _(multi-delete-msd.md)_ `behaviour:multi-delete-msd-md-delete-several-selected-tracks-clips-at`
 - [ ] Double-click an audio clip = in-clip zoom with an edit bar _(audio-clip-edit-aed.md)_ `behaviour:audio-clip-edit-aed-md-double-click-an-audio-clip-in-clip-zoo`
-- [ ] Fade dot on hover; fades on both clip ends _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-fade-dot-on-hover-fades-on-both-clip-en`
-- [ ] Live drag of tracks into and out of groups _(track-groups.md)_ `behaviour:track-groups-md-live-drag-of-tracks-into-and-out-of-grou`
+- [x] Fade dot on hover; fades on both clip ends _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-fade-dot-on-hover-fades-on-both-clip-en`
+- [x] Live drag of tracks into and out of groups _(track-groups.md)_ `behaviour:track-groups-md-live-drag-of-tracks-into-and-out-of-grou`
 - [ ] Logic-style clip edges: top half of a side edge = repeat (small rounded tab with loop arrow, mostly outside), bottom half = resize (hairline); ×n counter while pulling _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-logic-style-clip-edges-top-half-of-a-si`
 - [ ] Repeat menu: Make this repeat a single clip; Make all repeats separate clips _(clip-repeats.md)_ `behaviour:clip-repeats-md-repeat-menu-make-this-repeat-a-single-c`
 - [ ] Repeat tab look and fade _(repeat-tab-look.md)_ `behaviour:repeat-tab-look-md-repeat-tab-look-and-fade`
 - [ ] Right-drag marquee vs Ctrl range mode can switch mid-drag _(arrangement-right-drag-ctrl.md)_ `behaviour:arrangement-right-drag-ctrl-md-right-drag-marquee-vs-ctrl-range-mode-ca`
 - [ ] Ruler loop drawing: drag threshold, minimum length = snap, right-click cycles off/remove _(loop-draw-lpd.md)_ `behaviour:loop-draw-lpd-md-ruler-loop-drawing-drag-threshold-mini`
 - [ ] Scissors: FL-style hold-and-drag cut line; slide to glue _(scissors-cut-line-glue-tcl.md)_ `behaviour:scissors-cut-line-glue-tcl-md-scissors-fl-style-hold-and-drag-cut-lin`
-- [ ] Selection = light name strip, dark text, body slightly brighter, no frame _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-selection-light-name-strip-dark-text`
+- [x] Selection = light name strip, dark text, body slightly brighter, no frame _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-selection-light-name-strip-dark-text`
 - [ ] Track right-click menu: Mute/Solo toggles, inline rename, Customise only on tracks _(track-menu.md)_ `behaviour:track-menu-md-track-right-click-menu-mute-solo-toggle`
 - [ ] Very long clips fold in the clip dock (8 bars) / loop dock (16 bars) _(dock-long-clips.md)_ `behaviour:dock-long-clips-md-very-long-clips-fold-in-the-clip-dock-8`
 ### Commands: edit
 
 - [ ] Build designer… _(commands registry (xtCommands))_ `command:arr.build`
-- [ ] Copy (key Mod+C) _(commands registry (xtCommands))_ `command:edit.copy`
+- [x] Copy (key Mod+C) _(commands registry (xtCommands))_ `command:edit.copy`
 - [ ] Crossfade selected clips _(commands registry (xtCommands))_ `command:clip.xfade`
-- [ ] Cut (key Mod+X) _(commands registry (xtCommands))_ `command:edit.cut`
-- [ ] Delete selection (key Delete) _(commands registry (xtCommands))_ `command:edit.delete`
+- [x] Cut (key Mod+X) _(commands registry (xtCommands))_ `command:edit.cut`
+- [x] Delete selection (key Delete) _(commands registry (xtCommands))_ `command:edit.delete`
 - [ ] Delete the section at the playhead and close the gap _(commands registry (xtCommands))_ `command:arr.secDelete`
 - [ ] Delete time (the range, closing the gap) _(commands registry (xtCommands))_ `command:time.delete`
 - [ ] Draw automation over the range (fade, swell, dip, hold) _(commands registry (xtCommands))_ `command:auto.range`
 - [ ] Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio (key Drag) _(commands registry (xtCommands))_ `command:clip.dropToAudio`
 - [ ] Duplicate as linked copy _(commands registry (xtCommands))_ `command:clip.linkedDup`
-- [ ] Duplicate clip (key Mod+D) _(commands registry (xtCommands))_ `command:clip.duplicate`
+- [x] Duplicate clip (key Mod+D) _(commands registry (xtCommands))_ `command:clip.duplicate`
 - [ ] Duplicate clips: start dragging with Shift held (key Shift+Drag) _(commands registry (xtCommands))_ `command:clip.dragCopy`
 - [ ] Duplicate the section at the playhead _(commands registry (xtCommands))_ `command:arr.secDup`
 - [ ] Duplicate time (the range, on every track) (key Mod+Shift+D) _(commands registry (xtCommands))_ `command:time.duplicate`
 - [ ] Edit steps of the selected clip _(commands registry (xtCommands))_ `command:clip.editSteps`
-- [ ] Glue selected clips into one _(commands registry (xtCommands))_ `command:clip.glue`
+- [x] Glue selected clips into one _(commands registry (xtCommands))_ `command:clip.glue`
 - [ ] Group the selected tracks (key Mod+G) _(commands registry (xtCommands))_ `command:track.group`
 - [ ] High quality everywhere in this song (key higher quality sound on every device of this song, one undo step) _(commands registry (xtCommands))_ `command:sq.cleanAll`
 - [ ] High quality off everywhere in this song (key lighter and faster on every device of this song, one undo step) _(commands registry (xtCommands))_ `command:sq.classicAll`
@@ -346,31 +346,31 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Make normal MIDI clip _(commands registry (xtCommands))_ `command:clip.toNotes`
 - [ ] Make unique (break the link) _(commands registry (xtCommands))_ `command:clip.unique`
 - [ ] Mastering page (album sequence)… (key songs in order with pauses, crossfades, fades and matched loudness) _(commands registry (xtCommands))_ `command:album.page`
-- [ ] Move clips by a bigger step (4 times) (key Shift+ArrowLeft+ArrowRight) _(commands registry (xtCommands))_ `command:clip.nudgeBig`
-- [ ] Move selected clips in time (the step follows the zoom) (key ArrowLeft+ArrowRight) _(commands registry (xtCommands))_ `command:clip.nudge`
-- [ ] Move selected clips to the track above or below (key ArrowUp+ArrowDown) _(commands registry (xtCommands))_ `command:clip.moveToTrack`
+- [x] Move clips by a bigger step (4 times) (key Shift+ArrowLeft+ArrowRight) _(commands registry (xtCommands))_ `command:clip.nudgeBig`
+- [x] Move selected clips in time (the step follows the zoom) (key ArrowLeft+ArrowRight) _(commands registry (xtCommands))_ `command:clip.nudge`
+- [x] Move selected clips to the track above or below (key ArrowUp+ArrowDown) _(commands registry (xtCommands))_ `command:clip.moveToTrack`
 - [ ] MPE input on or off _(commands registry (xtCommands))_ `command:midi.mpe`
-- [ ] Mute / unmute the selected clip _(commands registry (xtCommands))_ `command:clip.mute`
+- [x] Mute / unmute the selected clip _(commands registry (xtCommands))_ `command:clip.mute`
 - [ ] Mute the selected track _(commands registry (xtCommands))_ `command:track.mute`
 - [ ] New audio track (key Mod+Shift+A) _(commands registry (xtCommands))_ `command:track.newAudio`
-- [ ] Redo (key Mod+Shift+Z) _(commands registry (xtCommands))_ `command:edit.redo`
-- [ ] Redo (second key) (key Mod+Y) _(commands registry (xtCommands))_ `command:edit.redoAlt`
+- [x] Redo (key Mod+Shift+Z) _(commands registry (xtCommands))_ `command:edit.redo`
+- [x] Redo (second key) (key Mod+Y) _(commands registry (xtCommands))_ `command:edit.redoAlt`
 - [ ] Rename the selected clip _(commands registry (xtCommands))_ `command:clip.rename`
 - [ ] Repeat, stretch, cut or copy the automation piece of the range _(commands registry (xtCommands))_ `command:auto.piece`
 - [ ] Sampler zones and round robin… _(commands registry (xtCommands))_ `command:smp.zones`
-- [ ] Select clips with a rectangle (every clip it touches, also partly; Shift adds) (key Right-click+Drag) _(commands registry (xtCommands))_ `command:clip.marquee`
-- [ ] Simplify automation (fewer dots, bent lines) on the selected lane _(commands registry (xtCommands))_ `command:auto.simplify`
+- [x] Select clips with a rectangle (every clip it touches, also partly; Shift adds) (key Right-click+Drag) _(commands registry (xtCommands))_ `command:clip.marquee`
+- [x] Simplify automation (fewer dots, bent lines) on the selected lane _(commands registry (xtCommands))_ `command:auto.simplify`
 - [ ] Slice the selected audio clip… _(commands registry (xtCommands))_ `command:smp.slice`
 - [ ] Solo the selected track _(commands registry (xtCommands))_ `command:track.solo`
 - [ ] Spectral editor: delete the selection (key take the selected sound out of the recording of the clip (Undo takes it back)) _(commands registry (xtCommands))_ `command:audio.spectralDelete`
 - [ ] Spectral editor: extract the selection (key copy the selected sound to a new audio track below) _(commands registry (xtCommands))_ `command:audio.spectralExtract`
 - [ ] Spectral editor: heal the selection (key fill the selection with the level just before and after it, for clicks and coughs) _(commands registry (xtCommands))_ `command:audio.spectralHeal`
 - [ ] Spectral editor… (key the selected audio clip as a spectrogram: select by time, frequency, harmonics or brush, and hear the selection) _(commands registry (xtCommands))_ `command:audio.spectral`
-- [ ] Split clip at the playhead (key Shift+S) _(commands registry (xtCommands))_ `command:clip.split`
+- [x] Split clip at the playhead (key Shift+S) _(commands registry (xtCommands))_ `command:clip.split`
 - [ ] Timing nudge: reset the selected channel (key back in time (0 ms)) _(commands registry (xtCommands))_ `command:lt.nudgeReset`
 - [ ] Timing nudge: selected channel 1 ms earlier (key the other channels wait; Shift in the mixer: 10 ms) _(commands registry (xtCommands))_ `command:lt.nudgeEarly`
 - [ ] Timing nudge: selected channel 1 ms later (key an extra delay on this channel only) _(commands registry (xtCommands))_ `command:lt.nudgeLate`
-- [ ] Undo (key Mod+Z) _(commands registry (xtCommands))_ `command:edit.undo`
+- [x] Undo (key Mod+Z) _(commands registry (xtCommands))_ `command:edit.undo`
 - [ ] Ungroup (key Mod+Shift+G) _(commands registry (xtCommands))_ `command:track.ungroup`
 - [ ] Warp tool: widen an audio clip in place and drag its hits (key W) _(commands registry (xtCommands))_ `command:wz.tool`
 ### Commands: fx
@@ -380,7 +380,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 ### Commands: view
 
 - [ ] Auto track zoom (selected track opens tall) _(commands registry (xtCommands))_ `command:view.autozoom`
-- [ ] Show automation lanes _(commands registry (xtCommands))_ `command:view.automation`
+- [x] Show automation lanes _(commands registry (xtCommands))_ `command:view.automation`
 ### Feature list (About)
 
 - [ ] Automation you can record: Record knob moves in Touch or Latch mode, then thin them out with one control. _(AHF)_ `feature:automation-you-can-record`
@@ -390,7 +390,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] Menu from aapOpen(): Add automation _(task AAP)_ `menu:aapOpen`
 - [ ] Menu from aedAct(): Normalize: loudest peak to _(task AED)_ `menu:aedAct`
-- [ ] Menu from arvMenu(): Archived tracks · Nothing archived yet · Bring back · Delete for good · Bring all back _(task ARV)_ `menu:arvMenu`
+- [x] Menu from arvMenu(): Archived tracks · Nothing archived yet · Bring back · Delete for good · Bring all back _(task ARV)_ `menu:arvMenu`
 - [ ] Menu from arxForget(): Archive · Nothing archived yet · Tracks · Bring back · Delete for good · Automation · Bring all back _(task ARX)_ `menu:arxForget`
 - [ ] Menu from bhPickHto(): Which track takes the Hawking radiation? · A new return track · None _(task BH4)_ `menu:bhPickHto`
 - [ ] Menu from bhPickSrc(): Which track starts the falls on · No other track yet · None: its own onsets · Which track takes the Hawking radiation? · A new return track · None _(task BH4)_ `menu:bhPickSrc`
@@ -438,20 +438,20 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 ### Commands: edit
 
-- [ ] Headroom guard on the master: on or off (key turns the master down slowly when the mix gets close to the red) _(commands registry (xtCommands))_ `command:mix.guardToggle`
-- [ ] Headroom guard: reset to 0 dB (key sets the master back to where it was (one undo step)) _(commands registry (xtCommands))_ `command:mix.guardReset`
+- [x] Headroom guard on the master: on or off (key turns the master down slowly when the mix gets close to the red) _(commands registry (xtCommands))_ `command:mix.guardToggle`
+- [x] Headroom guard: reset to 0 dB (key sets the master back to where it was (one undo step)) _(commands registry (xtCommands))_ `command:mix.guardReset`
 ### Commands: view
 
 - [ ] Fit to headroom (the song's loudest moments and the tracks that make them) _(commands registry (xtCommands))_ `command:mix.mfit`
-- [ ] Mix snapshots (keep the mixer under a name and flip back) _(commands registry (xtCommands))_ `command:mix.snaps`
-- [ ] Mixer window (key Shift+M) _(commands registry (xtCommands))_ `command:view.mixer`
+- [x] Mix snapshots (keep the mixer under a name and flip back) _(commands registry (xtCommands))_ `command:mix.snaps`
+- [x] Mixer window (key Shift+M) _(commands registry (xtCommands))_ `command:view.mixer`
 - [ ] Phrases and DJ check (phrase lines of 8, 16 or 32 bars, is the intro and outro mixable) _(commands registry (xtCommands))_ `command:arr.phrases`
-- [ ] Routing map (key every output, send and sidechain of the project at once, with latency; drag a track to re-route it) _(commands registry (xtCommands))_ `command:mix.routing`
-- [ ] VCA faders (move several tracks together without moving their faders) _(commands registry (xtCommands))_ `command:mix.vca`
+- [x] Routing map (key every output, send and sidechain of the project at once, with latency; drag a track to re-route it) _(commands registry (xtCommands))_ `command:mix.routing`
+- [x] VCA faders (move several tracks together without moving their faders) _(commands registry (xtCommands))_ `command:mix.vca`
 ### Feature list (About)
 
 - [ ] Envelopes on any knob: Draw an envelope on a clip for a knob or a send, layer more on top, and let it loop with the clip. _(AHF)_ `feature:envelopes-on-any-knob`
-- [ ] Mixer cables: Sends, groups and sidechains are cables you drag between channels. _(AHF)_ `feature:mixer-cables`
+- [x] Mixer cables: Sends, groups and sidechains are cables you drag between channels. _(AHF)_ `feature:mixer-cables`
 - [ ] Studio themes: Looks inspired by other studios, with matching faders and meters. _(AHF)_ `feature:studio-themes`
 ### Menus
 
@@ -462,7 +462,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from devAreaMenu(): Devices · · Add effect… · Paste device _(task MMF)_ `menu:devAreaMenu`
 - [ ] Menu from ftSnMenu(): Snap in the arrangement · Grid lines · Show sixteenth lines _(task FT-F5)_ `menu:ftSnMenu`
 - [ ] Menu from ftX11bRemove(): Send from · After the fader · Before the fader · Remove send _(task FT)_ `menu:ftX11bRemove`
-- [ ] Menu from ftX11Ctx(): Send from · After the fader · Before the fader _(task FT-X11)_ `menu:ftX11Ctx`
+- [x] Menu from ftX11Ctx(): Send from · After the fader · Before the fader _(task FT-X11)_ `menu:ftX11Ctx`
 - [ ] Menu from fxMenu(): Copy device · Paste after this · Duplicate · Delete · Devices · · Paste device · Add effect · Add effect… _(task MMF)_ `menu:fxMenu`
 - [ ] Menu from hczOutMenu(): Output of · Master · Put in a new group · Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczOutMenu`
 - [ ] Menu from hczSendMenu(): Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczSendMenu`
@@ -471,48 +471,48 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from mxsPop(): Loudness target _(task QA)_ `menu:mxsPop`
 - [ ] Menu from mxTailBtn(): Duck under _(task SND)_ `menu:mxTailBtn`
 - [ ] Menu from mxTailToggle(): No track called Kick: which track is th… · Duck under _(task SND)_ `menu:mxTailToggle`
-- [ ] Menu from openMixer(): Each strip shows · Colours and options _(task MDG)_ `menu:openMixer`
+- [x] Menu from openMixer(): Each strip shows · Colours and options _(task MDG)_ `menu:openMixer`
 - [ ] Menu from re(): Microphone · Default input · Channel · Input 1 (left) · Input 2 (right) · Both, mixed · Names appear after the first time Live… _(task PW)_ `menu:re`
 - [ ] Menu from sub(): Centre this channel · Stereo field behind pan · Fader and meter design (every channel) _(task S2)_ `menu:sub`
 - [ ] Menu from w9VwLabel(): Centre this channel · Stereo field behind pan · Fader and meter design (every channel) _(task S2)_ `menu:w9VwLabel`
 ### Mixer
 
-- [ ] Add-effect tile grid (pins, VST3, built-in) with a solid menu floor _(mixer-add-effect-grid.md)_ `behaviour:mixer-add-effect-grid-md-add-effect-tile-grid-pins-vst3-built`
+- [x] Add-effect tile grid (pins, VST3, built-in) with a solid menu floor _(mixer-add-effect-grid.md)_ `behaviour:mixer-add-effect-grid-md-add-effect-tile-grid-pins-vst3-built`
 - [ ] Clipping map window (Where it clipped) _(clipping-map.md)_ `behaviour:clipping-map-md-clipping-map-window-where-it-clipped`
-- [ ] Fewer visible strips update while playing (sleep rules) _(mixer-sleep-mxf.md)_ `behaviour:mixer-sleep-mxf-md-fewer-visible-strips-update-while-playin`
-- [ ] Level meters view: wells scroll with the strips _(mixer-wells-scroll-mlw.md)_ `behaviour:mixer-wells-scroll-mlw-md-level-meters-view-wells-scroll-with-the`
+- [x] Fewer visible strips update while playing (sleep rules) _(mixer-sleep-mxf.md)_ `behaviour:mixer-sleep-mxf-md-fewer-visible-strips-update-while-playin`
+- [x] Level meters view: wells scroll with the strips _(mixer-wells-scroll-mlw.md)_ `behaviour:mixer-wells-scroll-mlw-md-level-meters-view-wells-scroll-with-the`
 - [ ] Master picture grows by packing rows under the fader; picture sizes and stereo rows fit _(master-picture-big-mbg.md)_ `behaviour:master-picture-big-mbg-md-master-picture-grows-by-packing-rows-und`
-- [ ] Master stays pinned in view _(mixer-pin-drag-mpf.md)_ `behaviour:mixer-pin-drag-mpf-md-master-stays-pinned-in-view`
+- [x] Master stays pinned in view _(mixer-pin-drag-mpf.md)_ `behaviour:mixer-pin-drag-mpf-md-master-stays-pinned-in-view`
 - [ ] Mixer button screen with level bars and level-driven light _(mixer-button-screen.md)_ `behaviour:mixer-button-screen-md-mixer-button-screen-with-level-bars-and`
-- [ ] Mixer opens fast (Ilja's 7 speed-ups) _(mixer-open-mxo.md)_ `behaviour:mixer-open-mxo-md-mixer-opens-fast-ilja-s-7-speed-ups`
-- [ ] Mixer settings pop-up (#mxsPop) _(mixer-settings-popup.md)_ `behaviour:mixer-settings-popup-md-mixer-settings-pop-up-mxspop`
-- [ ] Mixer slot short names from one table; Sample Delay device replaced the nudge row _(mixer-short-names-sample-delay.md)_ `behaviour:mixer-short-names-sample-delay-md-mixer-slot-short-names-from-one-table-s`
+- [x] Mixer opens fast (Ilja's 7 speed-ups) _(mixer-open-mxo.md)_ `behaviour:mixer-open-mxo-md-mixer-opens-fast-ilja-s-7-speed-ups`
+- [x] Mixer settings pop-up (#mxsPop) _(mixer-settings-popup.md)_ `behaviour:mixer-settings-popup-md-mixer-settings-pop-up-mxspop`
+- [x] Mixer slot short names from one table; Sample Delay device replaced the nudge row _(mixer-short-names-sample-delay.md)_ `behaviour:mixer-short-names-sample-delay-md-mixer-slot-short-names-from-one-table-s`
 - [ ] Mixer tab: DAC volume stub hidden, tab narrower than Master _(mixer-tab-volume-hidden.md)_ `behaviour:mixer-tab-volume-hidden-md-mixer-tab-dac-volume-stub-hidden-tab-n`
 - [ ] Mixer window stacks above the browser drawer / Cards _(mixer-over-browser.md)_ `behaviour:mixer-over-browser-md-mixer-window-stacks-above-the-browser-dr`
 - [ ] Output menu size, no value box, sends off on open, cable tab _(mixer-layout-mxz.md)_ `behaviour:mixer-layout-mxz-md-output-menu-size-no-value-box-sends-of`
-- [ ] Strip icons, group folder tab and bridge _(mixer-top-designs.md)_ `behaviour:mixer-top-designs-md-strip-icons-group-folder-tab-and-bridge`
-- [ ] Strip widths and the strip edge grip; window auto-width _(mixer-channel-width-mcw.md)_ `behaviour:mixer-channel-width-mcw-md-strip-widths-and-the-strip-edge-grip-wi`
+- [x] Strip icons, group folder tab and bridge _(mixer-top-designs.md)_ `behaviour:mixer-top-designs-md-strip-icons-group-folder-tab-and-bridge`
+- [x] Strip widths and the strip edge grip; window auto-width _(mixer-channel-width-mcw.md)_ `behaviour:mixer-channel-width-mcw-md-strip-widths-and-the-strip-edge-grip-wi`
 ### Settings
 
 - [ ] Settings › Mixer › Mixer: Cables (switch) _(Settings window (#set))_ `setting:Mixer/Cables`
 - [ ] Settings › Mixer › Mixer: Channel number (switch) _(Settings window (#set))_ `setting:Mixer/Channel number`
 - [ ] Settings › Mixer › Mixer: dB scale (switch) _(Settings window (#set))_ `setting:Mixer/dB scale`
-- [ ] Settings › Mixer › Mixer: Effect slots (switch) _(Settings window (#set))_ `setting:Mixer/Effect slots`
+- [x] Settings › Mixer › Mixer: Effect slots (switch) _(Settings window (#set))_ `setting:Mixer/Effect slots`
 - [ ] Settings › Mixer › Mixer: Fader height (slider) _(Settings window (#set))_ `setting:Mixer/Fader height`
 - [ ] Settings › Mixer › Mixer: Group colour band (switch) _(Settings window (#set))_ `setting:Mixer/Group colour band`
 - [ ] Settings › Mixer › Mixer: Highest peak (switch) _(Settings window (#set))_ `setting:Mixer/Highest peak`
-- [ ] Settings › Mixer › Mixer: Keep the master in view (switch) _(Settings window (#set))_ `setting:Mixer/Keep the master in view`
-- [ ] Settings › Mixer › Mixer: Loudness and peak (switch) _(Settings window (#set))_ `setting:Mixer/Loudness and peak`
+- [x] Settings › Mixer › Mixer: Keep the master in view (switch) _(Settings window (#set))_ `setting:Mixer/Keep the master in view`
+- [x] Settings › Mixer › Mixer: Loudness and peak (switch) _(Settings window (#set))_ `setting:Mixer/Loudness and peak`
 - [ ] Settings › Mixer › Mixer: Loudness target (switch) _(Settings window (#set))_ `setting:Mixer/Loudness target`
 - [ ] Settings › Mixer › Mixer: Master strip width (slider) _(Settings window (#set))_ `setting:Mixer/Master strip width`
-- [ ] Settings › Mixer › Mixer: Mute, solo, record (switch) _(Settings window (#set))_ `setting:Mixer/Mute, solo, record`
-- [ ] Settings › Mixer › Mixer: Pan (switch) _(Settings window (#set))_ `setting:Mixer/Pan`
+- [x] Settings › Mixer › Mixer: Mute, solo, record (switch) _(Settings window (#set))_ `setting:Mixer/Mute, solo, record`
+- [x] Settings › Mixer › Mixer: Pan (switch) _(Settings window (#set))_ `setting:Mixer/Pan`
 - [ ] Settings › Mixer › Mixer: Pan control [Automatic / Slider / Half dial / Full dial] (choice) _(Settings window (#set))_ `setting:Mixer/Pan control`
 - [ ] Settings › Mixer › Mixer: Picture (switch) _(Settings window (#set))_ `setting:Mixer/Picture`
-- [ ] Settings › Mixer › Mixer: Sends (switch) _(Settings window (#set))_ `setting:Mixer/Sends`
-- [ ] Settings › Mixer › Mixer: Stereo correlation (switch) _(Settings window (#set))_ `setting:Mixer/Stereo correlation`
-- [ ] Settings › Mixer › Mixer: Strip width (slider) _(Settings window (#set))_ `setting:Mixer/Strip width`
-- [ ] Settings › Mixer › Mixer: True peak (switch) _(Settings window (#set))_ `setting:Mixer/True peak`
+- [x] Settings › Mixer › Mixer: Sends (switch) _(Settings window (#set))_ `setting:Mixer/Sends`
+- [x] Settings › Mixer › Mixer: Stereo correlation (switch) _(Settings window (#set))_ `setting:Mixer/Stereo correlation`
+- [x] Settings › Mixer › Mixer: Strip width (slider) _(Settings window (#set))_ `setting:Mixer/Strip width`
+- [x] Settings › Mixer › Mixer: True peak (switch) _(Settings window (#set))_ `setting:Mixer/True peak`
 - [ ] Settings › Mixer › Mixer: Volume number (switch) _(Settings window (#set))_ `setting:Mixer/Volume number`
 ### Windows and pop-ups
 
@@ -533,7 +533,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 ### Browser
 
-- [ ] Browser drawer modes: instruments, effects, samples, chords _(browser-tabs-bts.md)_ `behaviour:browser-tabs-bts-md-browser-drawer-modes-instruments-effec`
+- [x] Browser drawer modes: instruments, effects, samples, chords _(browser-tabs-bts.md)_ `behaviour:browser-tabs-bts-md-browser-drawer-modes-instruments-effec`
 - [ ] Instrument/effects browser drawer from behind the devices, live add, Cards full window _(browser-drawer.md)_ `behaviour:browser-drawer-md-instrument-effects-browser-drawer-from-b`
 - [ ] Samples tab: listening engine Find similar / Fits this song _(samples-tab.md)_ `behaviour:samples-tab-md-samples-tab-listening-engine-find-simil`
 - [ ] VSTs tried in the browser play and keep their state _(vst-browser-sound-vsb.md)_ `behaviour:vst-browser-sound-vsb-md-vsts-tried-in-the-browser-play-and-keep`
@@ -565,16 +565,16 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] Add a device from a file _(commands registry (xtCommands))_ `command:device.import`
 - [ ] CPU per track and device (key a small CPU read-out on every track header, mixer strip and device (on or off)) _(commands registry (xtCommands))_ `command:view.cpuPer`
-- [ ] Effects browser (selected track) _(commands registry (xtCommands))_ `command:view.effectsBrowser`
-- [ ] Instrument browser _(commands registry (xtCommands))_ `command:view.instrumentBrowser`
+- [x] Effects browser (selected track) _(commands registry (xtCommands))_ `command:view.effectsBrowser`
+- [x] Instrument browser _(commands registry (xtCommands))_ `command:view.instrumentBrowser`
 - [ ] New device in My devices _(commands registry (xtCommands))_ `command:device.new`
 - [ ] New script instrument in My devices _(commands registry (xtCommands))_ `command:device.newInstrument`
 - [ ] Show / hide devices (key Shift+D) _(commands registry (xtCommands))_ `command:view.devices`
 - [ ] Workshop: make a theme, device or script from text _(commands registry (xtCommands))_ `command:view.makeTab`
 ### Devices
 
-- [ ] Device panel standard: picture left, parameters right, tabs on top for complex devices, presets always visible top-left of the parameter side _(MEMORY.md (Ilja 9 Dec))_ `behaviour:memory-md-ilja-9-dec-device-panel-standard-picture-left-par`
-- [ ] Device pictures never grow (size stable at DPR 1.25 / 1.5); aspect ratio pinned _(device-size-stability.md)_ `behaviour:device-size-stability-md-device-pictures-never-grow-size-stable`
+- [x] Device panel standard: picture left, parameters right, tabs on top for complex devices, presets always visible top-left of the parameter side _(MEMORY.md (Ilja 9 Dec))_ `behaviour:memory-md-ilja-9-dec-device-panel-standard-picture-left-par`
+- [x] Device pictures never grow (size stable at DPR 1.25 / 1.5); aspect ratio pinned _(device-size-stability.md)_ `behaviour:device-size-stability-md-device-pictures-never-grow-size-stable`
 - [ ] Dials get boxes / lit screens per Ilja's rules _(dial-boxes-dbx.md)_ `behaviour:dial-boxes-dbx-md-dials-get-boxes-lit-screens-per-ilja-s`
 - [ ] Glue and drum bus devices _(glue-drum-bus.md)_ `behaviour:glue-drum-bus-md-glue-and-drum-bus-devices`
 - [ ] Instrument pictures are touchable (hover, drag, numbers) _(instrument-touch.md)_ `behaviour:instrument-touch-md-instrument-pictures-are-touchable-hover`
@@ -583,72 +583,72 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Pro EQ compact menu panel (band tiles + analyser switches) _(pro-eq-menu.md)_ `behaviour:pro-eq-menu-md-pro-eq-compact-menu-panel-band-tiles`
 - [ ] Split devices with tabs (Proxima Centauri), physical devices layout + Preview _(split-devices.md)_ `behaviour:split-devices-md-split-devices-with-tabs-proxima-centaur`
 - [ ] Track controls window (presets, Normal/Compact, Per track, tray) _(track-controls-editor.md)_ `behaviour:track-controls-editor-md-track-controls-window-presets-normal-c`
-- [ ] Device Arpeggiator ('arp', MIDI): panel, picture, 4 parameters, presets _(FXDEF)_ `device:arp`
-- [ ] Device Auto Filter ('afilt', Tone & colour): panel, picture, 9 parameters, presets _(FXDEF)_ `device:afilt`
-- [ ] Device Bitcrusher ('crush', Tone & colour): panel, picture, 9 parameters, presets _(FXDEF)_ `device:crush`
-- [ ] Device Black Hole ('bhole', Delay & space): panel, picture, 51 parameters, presets _(FXDEF)_ `device:bhole`
-- [ ] Device Blur ('blur', Delay & space): panel, picture, 5 parameters, presets _(FXDEF)_ `device:blur`
-- [ ] Device Bounce Delay ('bdelay', Delay & space): panel, picture, 8 parameters, presets _(FXDEF)_ `device:bdelay`
-- [ ] Device Bouncy Notes ('bnotes', MIDI): panel, picture, 13 parameters, presets _(FXDEF)_ `device:bnotes`
-- [ ] Device Chord ('chord', MIDI): panel, picture, 2 parameters, presets _(FXDEF)_ `device:chord`
-- [ ] Device Chorus / Flanger ('chorus', Modulation): panel, picture, 8 parameters, presets _(FXDEF)_ `device:chorus`
-- [ ] Device Clipper ('clip', Dynamics): panel, picture, 5 parameters, presets _(FXDEF)_ `device:clip`
-- [ ] Device Clouds ('clouds', Delay & space): panel, picture, 13 parameters, presets _(FXDEF)_ `device:clouds`
-- [ ] Device Comb and Resonator ('comb', EQ & filter): panel, picture, 9 parameters, presets _(FXDEF)_ `device:comb`
-- [ ] Device Compressor ('comp', Dynamics): panel, picture, 9 parameters, presets _(FXDEF)_ `device:comp`
-- [ ] Device Convolution Reverb ('conv', Delay & space): panel, picture, 8 parameters, presets _(FXDEF)_ `device:conv`
-- [ ] Device Cortex ('cortex', Pitch & voice): panel, picture, 32 parameters, presets _(FXDEF)_ `device:cortex`
-- [ ] Device De-Esser ('deess', Dynamics): panel, picture, 8 parameters, presets _(FXDEF)_ `device:deess`
-- [ ] Device Drive ('drive', Tone & colour): panel, picture, 4 parameters, presets _(FXDEF)_ `device:drive`
-- [ ] Device Drum Bus ('dbus', Colour & distortion): panel, picture, 9 parameters, presets _(FXDEF)_ `device:dbus`
-- [ ] Device Ducker ('duck', Dynamics): panel, picture, 9 parameters, presets _(FXDEF)_ `device:duck`
-- [ ] Device Echo delay ('delay', Delay & space): panel, picture, 7 parameters, presets _(FXDEF)_ `device:delay`
-- [ ] Device Echo Tape ('etape', Delay & space): panel, picture, 30 parameters, presets _(FXDEF)_ `device:etape`
-- [ ] Device Filament ('fila', Physical): panel, picture, 17 parameters, presets _(FXDEF)_ `device:fila`
-- [ ] Device Filter ('filter2', Tone & colour): panel, picture, 6 parameters, presets _(FXDEF)_ `device:filter2`
-- [ ] Device Fractal ('crk', Modulation): panel, picture, 23 parameters, presets _(FXDEF)_ `device:crk`
-- [ ] Device Frequency Shifter ('fshift', Modulation): panel, picture, 6 parameters, presets _(FXDEF)_ `device:fshift`
-- [ ] Device Gate ('gate', Dynamics): panel, picture, 10 parameters, presets _(FXDEF)_ `device:gate`
-- [ ] Device Glue Compressor ('glue', Dynamics): panel, picture, 5 parameters, presets _(FXDEF)_ `device:glue`
-- [ ] Device Hall ('hall', Delay & space): panel, picture, 13 parameters, presets _(FXDEF)_ `device:hall`
-- [ ] Device Keystone ('kstone', Delay & space): panel, picture, 11 parameters, presets _(FXDEF)_ `device:kstone`
-- [ ] Device Lattice ('latt', Physical): panel, picture, 11 parameters, presets _(FXDEF)_ `device:latt`
-- [ ] Device LFO Shaper ('shaper', Modulation): panel, picture, 4 parameters, presets _(FXDEF)_ `device:shaper`
-- [ ] Device Limiter ('limit', Dynamics): panel, picture, 5 parameters, presets _(FXDEF)_ `device:limit`
-- [ ] Device Loudness ('loud', Analysis): panel, picture, 2 parameters, presets _(FXDEF)_ `device:loud`
-- [ ] Device Low-pass filter ('filter', Tone & colour): panel, picture, 2 parameters, presets _(FXDEF)_ `device:filter`
-- [ ] Device Meter ('measure', Analysis): panel, picture, 7 parameters, presets _(FXDEF)_ `device:measure`
-- [ ] Device MIDI Toolkit ('mutil', MIDI): panel, picture, 17 parameters, presets _(FXDEF)_ `device:mutil`
-- [ ] Device Multi Shaper ('ftms', Modulation): panel, picture, 4 parameters, presets _(FXDEF)_ `device:ftms`
-- [ ] Device Multiband Dynamics ('mband', Dynamics): panel, picture, 18 parameters, presets _(FXDEF)_ `device:mband`
-- [ ] Device OTT ('ott', Dynamics): panel, picture, 8 parameters, presets _(FXDEF)_ `device:ott`
-- [ ] Device Phase Rotate ('ftrot', Stereo & utility): panel, picture, 2 parameters, presets _(FXDEF)_ `device:ftrot`
-- [ ] Device Phaser ('phaser', Modulation): panel, picture, 4 parameters, presets _(FXDEF)_ `device:phaser`
-- [ ] Device Pitch & Formant ('pshift', Tone & colour): panel, picture, 3 parameters, presets _(FXDEF)_ `device:pshift`
-- [ ] Device Pitch Correction ('pcorr', Tone & colour): panel, picture, 3 parameters, presets _(FXDEF)_ `device:pcorr`
-- [ ] Device Prism ('prism', Tone): panel, picture, 10 parameters, presets _(FXDEF)_ `device:prism`
-- [ ] Device Pro EQ ('eq', Tone & colour): panel, picture, 1 parameters, presets _(FXDEF)_ `device:eq`
-- [ ] Device Rack ('ftrack', Stereo & utility): panel, picture, 5 parameters, presets _(FXDEF)_ `device:ftrack`
-- [ ] Device Resonance Suppressor ('reson', Dynamics): panel, picture, 8 parameters, presets _(FXDEF)_ `device:reson`
-- [ ] Device Resonant Matter ('rmat', Physical): panel, picture, 28 parameters, presets _(FXDEF)_ `device:rmat`
-- [ ] Device Sample Delay ('sdly', Stereo & utility): panel, picture, 1 parameters, presets _(FXDEF)_ `device:sdly`
-- [ ] Device Saturate ('sat', Colour & distortion): panel, picture, 12 parameters, presets _(FXDEF)_ `device:sat`
-- [ ] Device Sidechain ('side', Dynamics): panel, picture, 4 parameters, presets _(FXDEF)_ `device:side`
-- [ ] Device Sing ('sing', MIDI): panel, picture, 6 parameters, presets _(FXDEF)_ `device:sing`
-- [ ] Device Space reverb ('reverb', Delay & space): panel, picture, 6 parameters, presets _(FXDEF)_ `device:reverb`
-- [ ] Device Spectrum ('spec', Analysis): panel, picture, 7 parameters, presets _(FXDEF)_ `device:spec`
-- [ ] Device Step FX ('ftsf', Modulation): panel, picture, 1 parameters, presets _(FXDEF)_ `device:ftsf`
-- [ ] Device Stereo Imager ('imager', Stereo & utility): panel, picture, 10 parameters, presets _(FXDEF)_ `device:imager`
-- [ ] Device Synapse ('snps', Pitch & voice): panel, picture, 10 parameters, presets _(FXDEF)_ `device:snps`
-- [ ] Device Tape Stop / Stutter ('tstop', Delay & space): panel, picture, 1 parameters, presets _(FXDEF)_ `device:tstop`
-- [ ] Device Timeless delay ('tdelay', Delay & space): panel, picture, 12 parameters, presets _(FXDEF)_ `device:tdelay`
-- [ ] Device Transient Shaper ('trans', Dynamics): panel, picture, 11 parameters, presets _(FXDEF)_ `device:trans`
-- [ ] Device Tuner ('tuner', Analysis): panel, picture, 2 parameters, presets _(FXDEF)_ `device:tuner`
-- [ ] Device Vector Delay ('vdelay', Delay & space): panel, picture, 37 parameters, presets _(FXDEF)_ `device:vdelay`
-- [ ] Device Vocoder ('vocoder', Modulation): panel, picture, 12 parameters, presets _(FXDEF)_ `device:vocoder`
-- [ ] Device Voice ('voice', Tone & colour): panel, picture, 12 parameters, presets _(FXDEF)_ `device:voice`
-- [ ] Device Volume Shaper ('ftvs', Modulation): panel, picture, 3 parameters, presets _(FXDEF)_ `device:ftvs`
-- [ ] Device VST3 plug-in ('vst3', no group): panel, picture, 0 parameters, presets _(FXDEF)_ `device:vst3`
+- [x] Device Arpeggiator ('arp', MIDI): panel, picture, 4 parameters, presets _(FXDEF)_ `device:arp`
+- [x] Device Auto Filter ('afilt', Tone & colour): panel, picture, 9 parameters, presets _(FXDEF)_ `device:afilt`
+- [x] Device Bitcrusher ('crush', Tone & colour): panel, picture, 9 parameters, presets _(FXDEF)_ `device:crush`
+- [x] Device Black Hole ('bhole', Delay & space): panel, picture, 51 parameters, presets _(FXDEF)_ `device:bhole`
+- [x] Device Blur ('blur', Delay & space): panel, picture, 5 parameters, presets _(FXDEF)_ `device:blur`
+- [x] Device Bounce Delay ('bdelay', Delay & space): panel, picture, 8 parameters, presets _(FXDEF)_ `device:bdelay`
+- [x] Device Bouncy Notes ('bnotes', MIDI): panel, picture, 13 parameters, presets _(FXDEF)_ `device:bnotes`
+- [x] Device Chord ('chord', MIDI): panel, picture, 2 parameters, presets _(FXDEF)_ `device:chord`
+- [x] Device Chorus / Flanger ('chorus', Modulation): panel, picture, 8 parameters, presets _(FXDEF)_ `device:chorus`
+- [x] Device Clipper ('clip', Dynamics): panel, picture, 5 parameters, presets _(FXDEF)_ `device:clip`
+- [x] Device Clouds ('clouds', Delay & space): panel, picture, 13 parameters, presets _(FXDEF)_ `device:clouds`
+- [x] Device Comb and Resonator ('comb', EQ & filter): panel, picture, 9 parameters, presets _(FXDEF)_ `device:comb`
+- [x] Device Compressor ('comp', Dynamics): panel, picture, 9 parameters, presets _(FXDEF)_ `device:comp`
+- [x] Device Convolution Reverb ('conv', Delay & space): panel, picture, 8 parameters, presets _(FXDEF)_ `device:conv`
+- [x] Device Cortex ('cortex', Pitch & voice): panel, picture, 32 parameters, presets _(FXDEF)_ `device:cortex`
+- [x] Device De-Esser ('deess', Dynamics): panel, picture, 8 parameters, presets _(FXDEF)_ `device:deess`
+- [x] Device Drive ('drive', Tone & colour): panel, picture, 4 parameters, presets _(FXDEF)_ `device:drive`
+- [x] Device Drum Bus ('dbus', Colour & distortion): panel, picture, 9 parameters, presets _(FXDEF)_ `device:dbus`
+- [x] Device Ducker ('duck', Dynamics): panel, picture, 9 parameters, presets _(FXDEF)_ `device:duck`
+- [x] Device Echo delay ('delay', Delay & space): panel, picture, 7 parameters, presets _(FXDEF)_ `device:delay`
+- [x] Device Echo Tape ('etape', Delay & space): panel, picture, 30 parameters, presets _(FXDEF)_ `device:etape`
+- [x] Device Filament ('fila', Physical): panel, picture, 17 parameters, presets _(FXDEF)_ `device:fila`
+- [x] Device Filter ('filter2', Tone & colour): panel, picture, 6 parameters, presets _(FXDEF)_ `device:filter2`
+- [x] Device Fractal ('crk', Modulation): panel, picture, 23 parameters, presets _(FXDEF)_ `device:crk`
+- [x] Device Frequency Shifter ('fshift', Modulation): panel, picture, 6 parameters, presets _(FXDEF)_ `device:fshift`
+- [x] Device Gate ('gate', Dynamics): panel, picture, 10 parameters, presets _(FXDEF)_ `device:gate`
+- [x] Device Glue Compressor ('glue', Dynamics): panel, picture, 5 parameters, presets _(FXDEF)_ `device:glue`
+- [x] Device Hall ('hall', Delay & space): panel, picture, 13 parameters, presets _(FXDEF)_ `device:hall`
+- [x] Device Keystone ('kstone', Delay & space): panel, picture, 11 parameters, presets _(FXDEF)_ `device:kstone`
+- [x] Device Lattice ('latt', Physical): panel, picture, 11 parameters, presets _(FXDEF)_ `device:latt`
+- [x] Device LFO Shaper ('shaper', Modulation): panel, picture, 4 parameters, presets _(FXDEF)_ `device:shaper`
+- [x] Device Limiter ('limit', Dynamics): panel, picture, 5 parameters, presets _(FXDEF)_ `device:limit`
+- [x] Device Loudness ('loud', Analysis): panel, picture, 2 parameters, presets _(FXDEF)_ `device:loud`
+- [x] Device Low-pass filter ('filter', Tone & colour): panel, picture, 2 parameters, presets _(FXDEF)_ `device:filter`
+- [x] Device Meter ('measure', Analysis): panel, picture, 7 parameters, presets _(FXDEF)_ `device:measure`
+- [x] Device MIDI Toolkit ('mutil', MIDI): panel, picture, 17 parameters, presets _(FXDEF)_ `device:mutil`
+- [x] Device Multi Shaper ('ftms', Modulation): panel, picture, 4 parameters, presets _(FXDEF)_ `device:ftms`
+- [x] Device Multiband Dynamics ('mband', Dynamics): panel, picture, 18 parameters, presets _(FXDEF)_ `device:mband`
+- [x] Device OTT ('ott', Dynamics): panel, picture, 8 parameters, presets _(FXDEF)_ `device:ott`
+- [x] Device Phase Rotate ('ftrot', Stereo & utility): panel, picture, 2 parameters, presets _(FXDEF)_ `device:ftrot`
+- [x] Device Phaser ('phaser', Modulation): panel, picture, 4 parameters, presets _(FXDEF)_ `device:phaser`
+- [x] Device Pitch & Formant ('pshift', Tone & colour): panel, picture, 3 parameters, presets _(FXDEF)_ `device:pshift`
+- [x] Device Pitch Correction ('pcorr', Tone & colour): panel, picture, 3 parameters, presets _(FXDEF)_ `device:pcorr`
+- [x] Device Prism ('prism', Tone): panel, picture, 10 parameters, presets _(FXDEF)_ `device:prism`
+- [x] Device Pro EQ ('eq', Tone & colour): panel, picture, 1 parameters, presets _(FXDEF)_ `device:eq`
+- [x] Device Rack ('ftrack', Stereo & utility): panel, picture, 5 parameters, presets _(FXDEF)_ `device:ftrack`
+- [x] Device Resonance Suppressor ('reson', Dynamics): panel, picture, 8 parameters, presets _(FXDEF)_ `device:reson`
+- [x] Device Resonant Matter ('rmat', Physical): panel, picture, 28 parameters, presets _(FXDEF)_ `device:rmat`
+- [x] Device Sample Delay ('sdly', Stereo & utility): panel, picture, 1 parameters, presets _(FXDEF)_ `device:sdly`
+- [x] Device Saturate ('sat', Colour & distortion): panel, picture, 12 parameters, presets _(FXDEF)_ `device:sat`
+- [x] Device Sidechain ('side', Dynamics): panel, picture, 4 parameters, presets _(FXDEF)_ `device:side`
+- [x] Device Sing ('sing', MIDI): panel, picture, 6 parameters, presets _(FXDEF)_ `device:sing`
+- [x] Device Space reverb ('reverb', Delay & space): panel, picture, 6 parameters, presets _(FXDEF)_ `device:reverb`
+- [x] Device Spectrum ('spec', Analysis): panel, picture, 7 parameters, presets _(FXDEF)_ `device:spec`
+- [x] Device Step FX ('ftsf', Modulation): panel, picture, 1 parameters, presets _(FXDEF)_ `device:ftsf`
+- [x] Device Stereo Imager ('imager', Stereo & utility): panel, picture, 10 parameters, presets _(FXDEF)_ `device:imager`
+- [x] Device Synapse ('snps', Pitch & voice): panel, picture, 10 parameters, presets _(FXDEF)_ `device:snps`
+- [x] Device Tape Stop / Stutter ('tstop', Delay & space): panel, picture, 1 parameters, presets _(FXDEF)_ `device:tstop`
+- [x] Device Timeless delay ('tdelay', Delay & space): panel, picture, 12 parameters, presets _(FXDEF)_ `device:tdelay`
+- [x] Device Transient Shaper ('trans', Dynamics): panel, picture, 11 parameters, presets _(FXDEF)_ `device:trans`
+- [x] Device Tuner ('tuner', Analysis): panel, picture, 2 parameters, presets _(FXDEF)_ `device:tuner`
+- [x] Device Vector Delay ('vdelay', Delay & space): panel, picture, 37 parameters, presets _(FXDEF)_ `device:vdelay`
+- [x] Device Vocoder ('vocoder', Modulation): panel, picture, 12 parameters, presets _(FXDEF)_ `device:vocoder`
+- [x] Device Voice ('voice', Tone & colour): panel, picture, 12 parameters, presets _(FXDEF)_ `device:voice`
+- [x] Device Volume Shaper ('ftvs', Modulation): panel, picture, 3 parameters, presets _(FXDEF)_ `device:ftvs`
+- [x] Device VST3 plug-in ('vst3', no group): panel, picture, 0 parameters, presets _(FXDEF)_ `device:vst3`
 ### Feature list (About)
 
 - [ ] Interface and DAC mode: A bit-perfect checklist, automatic sample-rate switching and a measured round trip for your audio interface. _(AHF)_ `feature:interface-and-dac-mode`
@@ -711,8 +711,8 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] Menu from aeFreeze(): Cancel · Without effects · With effects · Duplicate · Group the · Only · Clear the selection · Archive · Delete · Keep them · Archive _(task AE)_ `menu:aeFreeze`
 - [ ] Menu from emptyMenu(): Add audio track · Add instrument track… · Song overview _(task PA)_ `menu:emptyMenu`
-- [ ] Menu from evmMenu(): Envelope · · Bypass · Duplicate · Delete · Open in Automation editor · Simplify · Reverse · Flip upside down · Reset to flat _(task EVM)_ `menu:evmMenu`
-- [ ] Menu from evsMenu(): Merge into one envelope · Bypass · Delete _(task EVS)_ `menu:evsMenu`
+- [x] Menu from evmMenu(): Envelope · · Bypass · Duplicate · Delete · Open in Automation editor · Simplify · Reverse · Flip upside down · Reset to flat _(task EVM)_ `menu:evmMenu`
+- [x] Menu from evsMenu(): Merge into one envelope · Bypass · Delete _(task EVS)_ `menu:evsMenu`
 - [ ] Menu from lfMsFix(): Envelope · _(task AEV)_ `menu:lfMsFix`
 - [ ] Menu from lgfEmpty(): New track · Instrument track · Audio track _(task ECL)_ `menu:lgfEmpty`
 - [ ] Menu from lgfRulerCtx(): Skip part · Loop this part instead · Stop skipping it · New track · Instrument track · Audio track _(task LGF)_ `menu:lgfRulerCtx`
@@ -765,7 +765,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Note slide and pressure… _(commands registry (xtCommands))_ `command:note.expr`
 - [ ] Paste (also between projects) (key Mod+V) _(commands registry (xtCommands))_ `command:edit.paste`
 - [ ] Pitch tool: retune the notes of the selected audio clip right on the clip _(commands registry (xtCommands))_ `command:cpt.tool`
-- [ ] Quantize the selected clip (1/16) _(commands registry (xtCommands))_ `command:clip.quantize16`
+- [x] Quantize the selected clip (1/16) _(commands registry (xtCommands))_ `command:clip.quantize16`
 ### Commands: fx
 
 - [ ] Add a Proxima Centauri track (the alien spaceship synth) _(commands registry (xtCommands))_ `command:inst.acen.add`
@@ -795,7 +795,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Chord lane on the timeline (show / hide) _(commands registry (xtCommands))_ `command:view.chordLane`
 - [ ] Chord Match presets (browser drawer) _(commands registry (xtCommands))_ `command:browser.chords`
 - [ ] Keyboard piano on / off _(commands registry (xtCommands))_ `command:view.keyboard`
-- [ ] Open the selected clip in the piano roll _(commands registry (xtCommands))_ `command:view.pianoRoll`
+- [x] Open the selected clip in the piano roll _(commands registry (xtCommands))_ `command:view.pianoRoll`
 - [ ] Workshop: pick a control to hide, rename or move _(commands registry (xtCommands))_ `command:view.controlsPicker`
 ### Desktop shell
 
@@ -818,7 +818,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Bounces on the beat: Bounce and Bouncy Notes work out every bounce with a formula, so each ball lands exactly on the grid. _(AHF)_ `feature:bounces-on-the-beat`
 - [ ] Fractal: Pulse patterns from slow note lengths up to audio rate, without harsh aliasing. _(AHF)_ `feature:fractal`
 - [ ] Proxima Centauri: A spaceship cockpit that is also a synth, with its own panel and presets. _(AHF)_ `feature:proxima-centauri`
-- [ ] Scale lock and chords: Lock the keyboard piano to a scale and play whole chords from one key. _(AHF)_ `feature:scale-lock-and-chords`
+- [x] Scale lock and chords: Lock the keyboard piano to a scale and play whole chords from one key. _(AHF)_ `feature:scale-lock-and-chords`
 - [ ] Swap while playing: Change a preset, an instrument or an effect while the song plays, with no gap and no dropped note. _(AHF)_ `feature:swap-while-playing`
 ### MIDI
 
@@ -827,7 +827,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Chord Match: window, 80 presets, picker, Melody fit, next-chord hints _(chord-match-duo.md)_ `behaviour:chord-match-duo-md-chord-match-window-80-presets-picker`
 - [ ] Chord sets library (48 built-in, Safe scale, per-set key, copy on edit) _(chord-sets-library.md)_ `behaviour:chord-sets-library-md-chord-sets-library-48-built-in-safe-sc`
 - [ ] Chords on the Push pads: panel Chords tab, split rows, sets/pins _(chord-memory.md)_ `behaviour:chord-memory-md-chords-on-the-push-pads-panel-chords-ta`
-- [ ] Keyboard piano scale lock and chords _(keyboard-piano-scale.md)_ `behaviour:keyboard-piano-scale-md-keyboard-piano-scale-lock-and-chords`
+- [x] Keyboard piano scale lock and chords _(keyboard-piano-scale.md)_ `behaviour:keyboard-piano-scale-md-keyboard-piano-scale-lock-and-chords`
 ### Menus
 
 - [ ] Menu from ck(): Capture · Capture MIDI now · Open the capture panel · A phrase ends after a silence of · Look back at most · Quantize the capture · Place it · Where I played it (when the song was ru… · At the playhead · Sound buffer keeps · Forget the notes played so far _(task PR3)_ `menu:ck`
@@ -835,7 +835,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from clnPick(): Chords of the key ( · Root · Kind · From the chord set “ · Length · Duplicate after it · Split in half · Chord window… · Delete chord · Chord lane · Add a chord here · Fill a progression · Fill from the chord set “ · New track that follows _(task GNM)_ `menu:clnPick`
 - [ ] Menu from cptAct(): Reset pitch · Reset timing · Clear drawn pitch · Key: · Scale: · Follow the piano roll\'s key · Pitch on the clip _(task CPT)_ `menu:cptAct`
 - [ ] Menu from dvMenu(): When the rail is closed · Hover reveal · On the picture _(task LT)_ `menu:dvMenu`
-- [ ] Menu from ed(): Quantize · Quantize settings… · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half · Double _(task PRV)_ `menu:ed`
+- [x] Menu from ed(): Quantize · Quantize settings… · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half · Double _(task PRV)_ `menu:ed`
 - [ ] Menu from envN(): Automation · · Add automation lane… · Show lanes · In use · Last open · No empty · None · This track · Read · Record · Clip write · Automation editor… · Record mode (all tracks) · Glide back after Touch _(task ARX)_ `menu:envN`
 - [ ] Menu from ftF33PreMenu(): Save this rack as a preset… · Load into this rack · Delete a saved rack · No saved racks yet · Add a saved rack to _(task FT)_ `menu:ftF33PreMenu`
 - [ ] Menu from ftF8SlotMenu(): Edit notes · Place in the song at the playhead · Duplicate into the next scene · Rename… · Replace with the selected arrangement c… · Delete · Empty slot · New MIDI clip · Copy the selected arrangement clip here · Duplicate · Move left · Move right · Delete scene _(task FT)_ `menu:ftF8SlotMenu`
@@ -846,24 +846,24 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from kn(): Ducker presets _(task MX-4)_ `menu:kn`
 - [ ] Menu from modWire(): Add a modulator _(task PRV)_ `menu:modWire`
 - [ ] Menu from ovnLog(): Recent notifications · Nothing yet _(task PR3)_ `menu:ovnLog`
-- [ ] Menu from pqzMenu(): Piano roll · Quantize settings… · Quantize · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half _(task PRV)_ `menu:pqzMenu`
+- [x] Menu from pqzMenu(): Piano roll · Quantize settings… · Quantize · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half _(task PRV)_ `menu:pqzMenu`
 - [ ] Menu from prSelState(): Ghost notes · Show ghost notes · Colour · Tracks · No other instrument tracks _(task PQZ)_ `menu:prSelState`
-- [ ] Menu from prtMenu(): Slice · Grid for cuts · After cutting, select · Alt while cutting switches Precise / gr… · Draw · new note length · Velocity · Paint · step · Erase · Mute · Select · Select all · Invert selection · Hand · drag direction · Show the whole clip _(task PRT)_ `menu:prtMenu`
-- [ ] Menu from syncSigUI(): Tempo change · · Set the tempo… · Jump to the next tempo · Glide to the next tempo · Delete this tempo change · Delete this time signature change · Add a tempo change here · Hide the tempo lane _(task CLN)_ `menu:syncSigUI`
+- [x] Menu from prtMenu(): Slice · Grid for cuts · After cutting, select · Alt while cutting switches Precise / gr… · Draw · new note length · Velocity · Paint · step · Erase · Mute · Select · Select all · Invert selection · Hand · drag direction · Show the whole clip _(task PRT)_ `menu:prtMenu`
+- [x] Menu from syncSigUI(): Tempo change · · Set the tempo… · Jump to the next tempo · Glide to the next tempo · Delete this tempo change · Delete this time signature change · Add a tempo change here · Hide the tempo lane _(task CLN)_ `menu:syncSigUI`
 - [ ] Menu from tlModeMenu(): Automation record mode · Write · Touch · Latch · Glide back after Touch _(task TLA)_ `menu:tlModeMenu`
 - [ ] Menu from withSplash(): New project… · Open project… · Demo: Fractals remake · Cancel · Everything, with clips · Tracks, devices and mixer _(task TGF)_ `menu:withSplash`
 - [ ] Menu from wsBootOpen(): New project… · Open project… · Start screen… _(task ET)_ `menu:wsBootOpen`
 - [ ] Menu from wzBarAct(): Snap while dragging a marker · Also snap to hits on other tracks · Hold ⌘ or Alt while dragging: no snap · Quantize: pull the hits onto the grid · Halfway (keeps some feel) _(task WFX)_ `menu:wzBarAct`
 ### Piano roll
 
-- [ ] Compact Quantize window: timing screen, slots, names _(quantize-window.md)_ `behaviour:quantize-window-md-compact-quantize-window-timing-screen`
+- [x] Compact Quantize window: timing screen, slots, names _(quantize-window.md)_ `behaviour:quantize-window-md-compact-quantize-window-timing-screen`
 - [ ] Edit MIDI inside the zoomed clip; a repeat chain edits one repeat and mirrors _(piano-roll-in-clip.md)_ `behaviour:piano-roll-in-clip-md-edit-midi-inside-the-zoomed-clip-a-repe`
-- [ ] Flat notes, grid picks, out-of-scale marker, selection light _(piano-roll-flat-notes.md)_ `behaviour:piano-roll-flat-notes-md-flat-notes-grid-picks-out-of-scale-mar`
+- [x] Flat notes, grid picks, out-of-scale marker, selection light _(piano-roll-flat-notes.md)_ `behaviour:piano-roll-flat-notes-md-flat-notes-grid-picks-out-of-scale-mar`
 - [ ] Live Quantize/Feel window (floating, fixed 440x320) _(quantize-live-window.md)_ `behaviour:quantize-live-window-md-live-quantize-feel-window-floating-fix`
 - [ ] Note glide / pressure drawn and dragged _(piano-roll-glide-look.md)_ `behaviour:piano-roll-glide-look-md-note-glide-pressure-drawn-and-dragged`
 - [ ] Quantize panel, pocket view, nudge, record quantize, right-drag box select _(piano-roll-quantize.md)_ `behaviour:piano-roll-quantize-md-quantize-panel-pocket-view-nudge-reco`
 - [ ] Quantize/Feel light trim, drop-downs, Keep strum _(piano-roll-light-trim.md)_ `behaviour:piano-roll-light-trim-md-quantize-feel-light-trim-drop-downs-ke`
-- [ ] Tools with their own right-click menus; precise Slice _(piano-roll-tool-menus.md)_ `behaviour:piano-roll-tool-menus-md-tools-with-their-own-right-click-menus`
+- [x] Tools with their own right-click menus; precise Slice _(piano-roll-tool-menus.md)_ `behaviour:piano-roll-tool-menus-md-tools-with-their-own-right-click-menus`
 - [ ] Top bar in six lit groups, new icons, note sound switch _(piano-roll-top-bar.md)_ `behaviour:piano-roll-top-bar-md-top-bar-in-six-lit-groups-new-icons-no`
 - [ ] Velocity view menu, quiet quantize ghost, wave ghost _(piano-roll-velocity-views.md)_ `behaviour:piano-roll-velocity-views-md-velocity-view-menu-quiet-quantize-ghost`
 ### Shell services (ipc)
@@ -895,18 +895,18 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 ### Clips view
 
-- [ ] Clips grid and the view switch (session/launcher) _(clip-view-clv.md)_ `behaviour:clip-view-clv-md-clips-grid-and-the-view-switch-session`
-- [ ] Dock loop playback and legato rules _(clip-only-play-cvp.md)_ `behaviour:clip-only-play-cvp-md-dock-loop-playback-and-legato-rules`
-- [ ] Latency mode (was Live mode): Off / Auto / Latency, stages _(latency-rename.md)_ `behaviour:latency-rename-md-latency-mode-was-live-mode-off-auto`
-- [ ] Live view: one playhead loops N bars, step-pad look per track, pages, length change at pass end _(live-bars.md)_ `behaviour:live-bars-md-live-view-one-playhead-loops-n-bars-st`
-- [ ] Loop dock left of the song start and the shelf above the tracks _(loop-dock-shelf.md)_ `behaviour:loop-dock-shelf-md-loop-dock-left-of-the-song-start-and-the`
+- [x] Clips grid and the view switch (session/launcher) _(clip-view-clv.md)_ `behaviour:clip-view-clv-md-clips-grid-and-the-view-switch-session`
+- [x] Dock loop playback and legato rules _(clip-only-play-cvp.md)_ `behaviour:clip-only-play-cvp-md-dock-loop-playback-and-legato-rules`
+- [x] Latency mode (was Live mode): Off / Auto / Latency, stages _(latency-rename.md)_ `behaviour:latency-rename-md-latency-mode-was-live-mode-off-auto`
+- [x] Live view: one playhead loops N bars, step-pad look per track, pages, length change at pass end _(live-bars.md)_ `behaviour:live-bars-md-live-view-one-playhead-loops-n-bars-st`
+- [x] Loop dock left of the song start and the shelf above the tracks _(loop-dock-shelf.md)_ `behaviour:loop-dock-shelf-md-loop-dock-left-of-the-song-start-and-the`
 ### Commands: edit
 
-- [ ] Clip launcher (clip slots and scenes)… _(commands registry (xtCommands))_ `command:ses.panel`
-- [ ] Clip launcher: back to arrangement (key the launched tracks play their arrangement clips again) _(commands registry (xtCommands))_ `command:ses.back`
+- [x] Clip launcher (clip slots and scenes)… _(commands registry (xtCommands))_ `command:ses.panel`
+- [x] Clip launcher: back to arrangement (key the launched tracks play their arrangement clips again) _(commands registry (xtCommands))_ `command:ses.back`
 - [ ] Clip launcher: record to arrangement (on or off) (key what the launcher plays is written into the arrangement when you stop) _(commands registry (xtCommands))_ `command:ses.record`
-- [ ] Clip launcher: scenes from the sections _(commands registry (xtCommands))_ `command:ses.fromSections`
-- [ ] Clip launcher: stop all clips _(commands registry (xtCommands))_ `command:ses.stopAll`
+- [x] Clip launcher: scenes from the sections _(commands registry (xtCommands))_ `command:ses.fromSections`
+- [x] Clip launcher: stop all clips _(commands registry (xtCommands))_ `command:ses.stopAll`
 - [ ] Dual Path Latency on or off (key the track you play sounds at once, slow devices join in time; exports stay exact) _(commands registry (xtCommands))_ `command:mx.dualPath`
 ### Feature list (About)
 
@@ -1013,7 +1013,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] About window: new layout, feature list _(about-axolotl-aba.md)_ `behaviour:about-axolotl-aba-md-about-window-new-layout-feature-list`
 - [ ] App finds and installs new full builds itself; full-first rule, post-restart check _(auto-builds-shell-update.md)_ `behaviour:auto-builds-shell-update-md-app-finds-and-installs-new-full-builds-i`
-- [ ] Interface size row in Settings › Look › Theme _(interface-size-slider.md)_ `behaviour:interface-size-slider-md-interface-size-row-in-settings-look`
+- [x] Interface size row in Settings › Look › Theme _(interface-size-slider.md)_ `behaviour:interface-size-slider-md-interface-size-row-in-settings-look`
 - [ ] Live button next to Mixer with red lamp _(live-button-assistant.md)_ `behaviour:live-button-assistant-md-live-button-next-to-mixer-with-red-lamp`
 - [ ] Performance report and benchmark run (Developer page, per-step report) _(benchmark-run.md)_ `behaviour:benchmark-run-md-performance-report-and-benchmark-run-de`
 - [ ] Release names (Axolotl) and axolotl art placements _(axolotl-release.md)_ `behaviour:axolotl-release-md-release-names-axolotl-and-axolotl-art`
@@ -1023,7 +1023,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Stall recorder: freezes are logged with the culprit _(stall-recorder-frz.md)_ `behaviour:stall-recorder-frz-md-stall-recorder-freezes-are-logged-with`
 - [ ] Start screen and built-in empty templates; tab right-click Save project to templates _(empty-templates.md)_ `behaviour:empty-templates-md-start-screen-and-built-in-empty-template`
 - [ ] Undo/redo history pop-up, Time Machine, notification filtering _(undo-history-notifications-tm.md)_ `behaviour:undo-history-notifications-tm-md-undo-redo-history-pop-up-time-machine`
-- [ ] Updates window: New update available, Update now, quiet save, New since X _(update-window.md)_ `behaviour:update-window-md-updates-window-new-update-available-up`
+- [x] Updates window: New update available, Update now, quiet save, New since X _(update-window.md)_ `behaviour:update-window-md-updates-window-new-update-available-up`
 ### Commands: edit
 
 - [ ] Snap: next step _(commands registry (xtCommands))_ `command:snap.next`
@@ -1033,19 +1033,19 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 ### Commands: help
 
 - [ ] Guided tour (key F1) _(commands registry (xtCommands))_ `command:help.tour`
-- [ ] Key sheet (every shortcut at a glance) (key ?) _(commands registry (xtCommands))_ `command:help.keySheet`
-- [ ] Keyboard shortcuts (key Mod+/) _(commands registry (xtCommands))_ `command:help.shortcuts`
-- [ ] Restart in safe mode (or leave it) _(commands registry (xtCommands))_ `command:help.safeMode`
+- [x] Key sheet (every shortcut at a glance) (key ?) _(commands registry (xtCommands))_ `command:help.keySheet`
+- [x] Keyboard shortcuts (key Mod+/) _(commands registry (xtCommands))_ `command:help.shortcuts`
+- [x] Restart in safe mode (or leave it) _(commands registry (xtCommands))_ `command:help.safeMode`
 ### Commands: view
 
-- [ ] Choose a theme… _(commands registry (xtCommands))_ `command:view.themePick`
-- [ ] Close all floating windows _(commands registry (xtCommands))_ `command:view.closeWindows`
+- [x] Choose a theme… _(commands registry (xtCommands))_ `command:view.themePick`
+- [x] Close all floating windows _(commands registry (xtCommands))_ `command:view.closeWindows`
 - [ ] Lightest: half resolution on or off (key 4 times fewer pixels on a Retina Mac in Lightest (used from the next start)) _(commands registry (xtCommands))_ `command:bma.half`
 - [ ] MIDI In / Out display on or off _(commands registry (xtCommands))_ `command:view.midiio`
-- [ ] Next theme _(commands registry (xtCommands))_ `command:view.themeNext`
-- [ ] Performance… (key live CPU of both engines, the heaviest tracks, dropouts, Copy report) _(commands registry (xtCommands))_ `command:view.performance`
+- [x] Next theme _(commands registry (xtCommands))_ `command:view.themeNext`
+- [x] Performance… (key live CPU of both engines, the heaviest tracks, dropouts, Copy report) _(commands registry (xtCommands))_ `command:view.performance`
 - [ ] Show or hide the panels of scripts that stay _(commands registry (xtCommands))_ `command:view.scriptPanels`
-- [ ] What is changed: every customisation, with reset _(commands registry (xtCommands))_ `command:view.whatIsChanged`
+- [x] What is changed: every customisation, with reset _(commands registry (xtCommands))_ `command:view.whatIsChanged`
 - [ ] Workshop: advanced settings by id _(commands registry (xtCommands))_ `command:view.workshop`
 - [ ] Workshop: commands, macros and my toolbar _(commands registry (xtCommands))_ `command:view.commandsTab`
 - [ ] Workshop: my CSS snippets _(commands registry (xtCommands))_ `command:view.snippetsTab`
@@ -1235,30 +1235,30 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 ### AI
 
-- [ ] Generate window _(generate-window.md)_ `behaviour:generate-window-md-generate-window`
-- [ ] Sample browser listening engine (Find similar, Fits this song) _(sample-browser.md)_ `behaviour:sample-browser-md-sample-browser-listening-engine-find-si`
-- [ ] Stem splitter with a model drop-down (six models) _(stem-split-models.md)_ `behaviour:stem-split-models-md-stem-splitter-with-a-model-drop-down-si`
+- [x] Generate window _(generate-window.md)_ `behaviour:generate-window-md-generate-window`
+- [x] Sample browser listening engine (Find similar, Fits this song) _(sample-browser.md)_ `behaviour:sample-browser-md-sample-browser-listening-engine-find-si`
+- [x] Stem splitter with a model drop-down (six models) _(stem-split-models.md)_ `behaviour:stem-split-models-md-stem-splitter-with-a-model-drop-down-si`
 ### Assistant
 
 - [ ] Assistant menu tabs Mix / Dynamics / Write / Arrange / Sound _(assistant-menu-axm.md)_ `behaviour:assistant-menu-axm-md-assistant-menu-tabs-mix-dynamics-wri`
 - [ ] Assistant writes chords from chord sets and melodies through the Generate engine _(assistant-music-acm.md)_ `behaviour:assistant-music-acm-md-assistant-writes-chords-from-chord-sets`
 - [ ] Axolotl assistant chat: look, welcome, console, cards, settings _(assistant-chat-look.md)_ `behaviour:assistant-chat-look-md-axolotl-assistant-chat-look-welcome-c`
 - [ ] Measured checks: kick/bass phase, mono, vocal chain, width, rides, export check _(assistant-measured-checks.md)_ `behaviour:assistant-measured-checks-md-measured-checks-kick-bass-phase-mono`
-- [ ] Shared skills registry, mix analyser, production skills with reversible A/B variants _(assistant-production-apx.md)_ `behaviour:assistant-production-apx-md-shared-skills-registry-mix-analyser-pr`
+- [x] Shared skills registry, mix analyser, production skills with reversible A/B variants _(assistant-production-apx.md)_ `behaviour:assistant-production-apx-md-shared-skills-registry-mix-analyser-pr`
 - [ ] Tick-off cards, reference match, energy map _(assistant-arf.md)_ `behaviour:assistant-arf-md-tick-off-cards-reference-match-energy`
 ### Commands: edit
 
-- [ ] Generate notes (Euclid, melody, transforms)… _(commands registry (xtCommands))_ `command:note.generate`
-- [ ] Sing to notes… _(commands registry (xtCommands))_ `command:note.sing`
+- [x] Generate notes (Euclid, melody, transforms)… _(commands registry (xtCommands))_ `command:note.generate`
+- [x] Sing to notes… _(commands registry (xtCommands))_ `command:note.sing`
 ### Commands: fx
 
-- [ ] Add a Cortex track (the physical instrument) _(commands registry (xtCommands))_ `command:inst.cortex.add`
-- [ ] Add Cortex to the selected track _(commands registry (xtCommands))_ `command:fx.cortex.add`
-- [ ] Add Synapse to the selected track _(commands registry (xtCommands))_ `command:fx.snps.add`
+- [x] Add a Cortex track (the physical instrument) _(commands registry (xtCommands))_ `command:inst.cortex.add`
+- [x] Add Cortex to the selected track _(commands registry (xtCommands))_ `command:fx.cortex.add`
+- [x] Add Synapse to the selected track _(commands registry (xtCommands))_ `command:fx.snps.add`
 - [ ] Cortex: render middle C to a new audio track _(commands registry (xtCommands))_ `command:inst.cortex.render`
 ### Commands: help
 
-- [ ] Assistant _(commands registry (xtCommands))_ `command:help.assistant`
+- [x] Assistant _(commands registry (xtCommands))_ `command:help.assistant`
 - [ ] Command palette (every command, and the Assistant) (key Mod+K) _(commands registry (xtCommands))_ `command:help.palette`
 ### Commands: project
 
@@ -1268,19 +1268,19 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Draw your energy line (the energy you want over the song; the parts under it are marked) _(commands registry (xtCommands))_ `command:ni.drawArc`
 - [ ] Energy arc on / off (loudness, tracks playing and brightness over the song) _(commands registry (xtCommands))_ `command:ni.energyArc`
 - [ ] Frequency map of the whole song _(commands registry (xtCommands))_ `command:ni.freqMap`
-- [ ] Gain staging check (tracks too hot into their devices or too quiet, the master's headroom) _(commands registry (xtCommands))_ `command:ni.gainStaging`
+- [x] Gain staging check (tracks too hot into their devices or too quiet, the master's headroom) _(commands registry (xtCommands))_ `command:ni.gainStaging`
 - [ ] Harmonic ruler on / off (note names of the strongest peaks under every spectrum view) _(commands registry (xtCommands))_ `command:ni.harmonicRuler`
-- [ ] High-pass hints (tracks with low end they do not need, one-click gentle cut) _(commands registry (xtCommands))_ `command:ni.hpHints`
+- [x] High-pass hints (tracks with low end they do not need, one-click gentle cut) _(commands registry (xtCommands))_ `command:ni.hpHints`
 - [ ] Kick and bass lab (is the kick in tune with the bass?) _(commands registry (xtCommands))_ `command:ni.kickBass`
 - [ ] Level journey of the selected track (level after each device) _(commands registry (xtCommands))_ `command:ni.levelJourney`
-- [ ] Mono loss map (what each track loses in mono, band by band) _(commands registry (xtCommands))_ `command:ni.monoLoss`
-- [ ] Show clashes between tracks in the mixer _(commands registry (xtCommands))_ `command:ni.clashes`
+- [x] Mono loss map (what each track loses in mono, band by band) _(commands registry (xtCommands))_ `command:ni.monoLoss`
+- [x] Show clashes between tracks in the mixer _(commands registry (xtCommands))_ `command:ni.clashes`
 - [ ] Why is this clipping? (explain the last clip) _(commands registry (xtCommands))_ `command:ni.clipExplain`
 ### Desktop shell
 
-- [ ] desktop/as-assistant.js (328 lines): The built-in Assistant on the Claude API, only on the owner's own Mac (task AS, 4 Dec 2026). // // The key lives in the… _(desktop/)_ `shell:desktop/as-assistant.js`
+- [x] desktop/as-assistant.js (328 lines): The built-in Assistant on the Claude API, only on the owner's own Mac (task AS, 4 Dec 2026). // // The key lives in the… _(desktop/)_ `shell:desktop/as-assistant.js`
 - [ ] desktop/as-key-preload.js (3 lines): Task AS: the small "Claude API key" window (desktop/as-assistant.js). It can only hand a key to the main process; it ne… _(desktop/)_ `shell:desktop/as-key-preload.js`
-- [ ] desktop/cortex-models.js (189 lines): Fortuan: the Cortex model download store (task CXS, docs/cortex-plan.md section 3, docs/cortex-models-store.md). // - T… _(desktop/)_ `shell:desktop/cortex-models.js`
+- [x] desktop/cortex-models.js (189 lines): Fortuan: the Cortex model download store (task CXS, docs/cortex-plan.md section 3, docs/cortex-models-store.md). // - T… _(desktop/)_ `shell:desktop/cortex-models.js`
 - [ ] desktop/cortex-train.js (169 lines): Fortuan: the Cortex Train helper (task CX-L3, docs/cortex-plan.md section 3). Kept in its own file so main.js needs one… _(desktop/)_ `shell:desktop/cortex-train.js`
 - [ ] desktop/spl-window.js (75 lines): task SPW (Ilja, 15 Dec 2026): the start-up splash window, like Cubase and Pro Tools. A small borderless window with the… _(desktop/)_ `shell:desktop/spl-window.js`
 - [ ] desktop/voice-ai-worker.js (122 lines): AudioLab Pro: AI voices (task Z2). Runs in its own Electron utility process, so a long conversion never blocks the app.… _(desktop/)_ `shell:desktop/voice-ai-worker.js`
@@ -1293,7 +1293,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Dockable analyser: Spectrum, spectrogram, stereo field, waveform, loudness and correlation in one window you can dock to any edge. _(AHF)_ `feature:dockable-analyser`
 - [ ] Live voice changer: Pitch correction, formant and a choir of up to 8 voices while you sing. _(AHF)_ `feature:live-voice-changer`
 - [ ] Preset library: Every preset is rendered and checked: none silent, none clipping, levels matched by measurement. _(AHF)_ `feature:preset-library`
-- [ ] Stem splitter: Splits a finished song into vocals, drums, bass and other parts on your own computer, offline after one download. _(AHF)_ `feature:stem-splitter`
+- [x] Stem splitter: Splits a finished song into vocals, drums, bass and other parts on your own computer, offline after one download. _(AHF)_ `feature:stem-splitter`
 - [ ] Voice note editing: See a recording as notes and move, split, join or correct them. _(AHF)_ `feature:voice-note-editing`
 ### Menus
 
@@ -1331,7 +1331,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 ### Commands: arr
 
-- [ ] Place an audio file at the playhead… _(commands registry (xtCommands))_ `command:arr.placeAudio`
+- [x] Place an audio file at the playhead… _(commands registry (xtCommands))_ `command:arr.placeAudio`
 ### Commands: project
 
 - [ ] Export as DAWproject (for Bitwig, Studio One, Cubase and other apps)… (key tracks, clips, notes, audio, automation, markers; a report says what was left out) _(commands registry (xtCommands))_ `command:file.exportDawproject`
@@ -1345,18 +1345,18 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Open a theme file _(commands registry (xtCommands))_ `command:theme.openFile`
 - [ ] Save my customisations as one file _(commands registry (xtCommands))_ `command:customise.save`
 - [ ] Save my look as a theme file _(commands registry (xtCommands))_ `command:theme.saveFile`
-- [ ] Settings (open or close) (key Mod+,) _(commands registry (xtCommands))_ `command:view.settings`
+- [x] Settings (open or close) (key Mod+,) _(commands registry (xtCommands))_ `command:view.settings`
 - [ ] Sign the files I save (on or off) _(commands registry (xtCommands))_ `command:share.sign`
 ### Desktop shell
 
-- [ ] desktop/native-migrate.js (371 lines): AudioLab: the path from this Electron app to the native AudioLab (task MG1, 27 November 2026). // The user's wish (27 N… _(desktop/)_ `shell:desktop/native-migrate.js`
+- [x] desktop/native-migrate.js (371 lines): AudioLab: the path from this Electron app to the native AudioLab (task MG1, 27 November 2026). // The user's wish (27 N… _(desktop/)_ `shell:desktop/native-migrate.js`
 ### Feature list (About)
 
 - [ ] Same sound every time: Export a song twice and you get exactly the same file, to the last bit. _(AHF)_ `feature:same-sound-every-time`
 ### Files
 
-- [ ] Export: formats, stems, post-processing (limiter, true peak, dither), presets _(docs/release-gate.md + Settings › Export)_ `behaviour:docs-release-gate-md-settings-export-export-formats-stems-post-processing`
-- [ ] Migration from the Electron app through the MG1 window _(docs/native-migration.md)_ `behaviour:docs-native-migration-md-migration-from-the-electron-app-through`
+- [x] Export: formats, stems, post-processing (limiter, true peak, dither), presets _(docs/release-gate.md + Settings › Export)_ `behaviour:docs-release-gate-md-settings-export-export-formats-stems-post-processing`
+- [x] Migration from the Electron app through the MG1 window _(docs/native-migration.md)_ `behaviour:docs-native-migration-md-migration-from-the-electron-app-through`
 ### Menus
 
 - [ ] Menu from ftF28TabMenu(): Audio files… _(task FT)_ `menu:ftF28TabMenu`
@@ -1367,26 +1367,26 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] Mac menu bar item: Built-in (saves battery) _(desktop/main.js)_ `menubar:Built-in (saves battery)`
 - [ ] Mac menu bar item: Graphics Renderer _(desktop/main.js)_ `menubar:Graphics Renderer`
-- [ ] Mac menu bar item: Open Song… _(desktop/main.js)_ `menubar:Open Song…`
+- [x] Mac menu bar item: Open Song… _(desktop/main.js)_ `menubar:Open Song…`
 - [ ] Mac menu bar item: Open the native Fortuan _(desktop/main.js)_ `menubar:Open the native Fortuan`
-- [ ] Mac menu bar item: Save _(desktop/main.js)_ `menubar:Save`
-- [ ] Mac menu bar item: Save As… _(desktop/main.js)_ `menubar:Save As…`
+- [x] Mac menu bar item: Save _(desktop/main.js)_ `menubar:Save`
+- [x] Mac menu bar item: Save As… _(desktop/main.js)_ `menubar:Save As…`
 ### Settings
 
-- [ ] Settings › Export: Bit depth [16-bit (CD) / 24-bit (studio) / 32-bit float (no roundi…] (choice) _(Settings window (#set))_ `setting:Export/Bit depth`
-- [ ] Settings › Export: Dither [TPDF (recommended) / TPDF + noise shaping / Off] (choice) _(Settings window (#set))_ `setting:Export/Dither`
-- [ ] Settings › Export: File name (field) _(Settings window (#set))_ `setting:Export/File name`
+- [x] Settings › Export: Bit depth [16-bit (CD) / 24-bit (studio) / 32-bit float (no roundi…] (choice) _(Settings window (#set))_ `setting:Export/Bit depth`
+- [x] Settings › Export: Dither [TPDF (recommended) / TPDF + noise shaping / Off] (choice) _(Settings window (#set))_ `setting:Export/Dither`
+- [x] Settings › Export: File name (field) _(Settings window (#set))_ `setting:Export/File name`
 - [ ] Settings › Export: Fixed seed (switch) _(Settings window (#set))_ `setting:Export/Fixed seed`
-- [ ] Settings › Export: Loudness target [Off (keep levels as mix… / -16 LUFS (Apple Music,… / -14 LUFS (Spotify, YouT… / -11 LUFS (loud streamin… / -9 LUFS (club, festival) / -7 LUFS (very loud)] (choice) _(Settings window (#set))_ `setting:Export/Loudness target`
-- [ ] Settings › Export: Normalize [Off (keep levels as mix… / Peak to −1.0 dBFS / Peak to −0.1 dBFS] (choice) _(Settings window (#set))_ `setting:Export/Normalize`
+- [x] Settings › Export: Loudness target [Off (keep levels as mix… / -16 LUFS (Apple Music,… / -14 LUFS (Spotify, YouT… / -11 LUFS (loud streamin… / -9 LUFS (club, festival) / -7 LUFS (very loud)] (choice) _(Settings window (#set))_ `setting:Export/Loudness target`
+- [x] Settings › Export: Normalize [Off (keep levels as mix… / Peak to −1.0 dBFS / Peak to −0.1 dBFS] (choice) _(Settings window (#set))_ `setting:Export/Normalize`
 - [ ] Settings › Export: Pick a folder first when the browser allows it; otherwise a save window opens (switch) _(Settings window (#set))_ `setting:Export/Pick a folder first when the browser allows it; otherwise a `
-- [ ] Settings › Export: Preset [Preset: your own choices / Streaming: Spotify, You… / Apple Music and podcast… / Club and festival maste… / CD master (16-bit, 44.1… / Archive (32-bit float,…] (choice) _(Settings window (#set))_ `setting:Export/Preset`
-- [ ] Settings › Export: Range [Whole song / From the playhead to th…] (choice) _(Settings window (#set))_ `setting:Export/Range`
-- [ ] Settings › Export: Safety limiter on the export (true peak: catches peaks above −1 dBTP) (switch) _(Settings window (#set))_ `setting:Export/Safety limiter on the export (true peak: catches peaks above`
-- [ ] Settings › Export: Sample rate [Same as the engine (44.… / 44.1 kHz / 48 kHz / 88.2 kHz / 96 kHz / 176.4 kHz / 192 kHz] (choice) _(Settings window (#set))_ `setting:Export/Sample rate`
-- [ ] Settings › Export: Stems by group: a group, its tracks and their share of the returns in one file (switch) _(Settings window (#set))_ `setting:Export/Stems by group: a group, its tracks and their share of the r`
-- [ ] Settings › Export: Tail (reverb and delay ring-out) [None / 1 s / 2 s / 4 s / 8 s] (choice) _(Settings window (#set))_ `setting:Export/Tail (reverb and delay ring-out)`
-- [ ] Settings › Export: True-peak ceiling [-1.0 dBTP / -1.5 dBTP / -2.0 dBTP / -0.5 dBTP] (choice) _(Settings window (#set))_ `setting:Export/True-peak ceiling`
+- [x] Settings › Export: Preset [Preset: your own choices / Streaming: Spotify, You… / Apple Music and podcast… / Club and festival maste… / CD master (16-bit, 44.1… / Archive (32-bit float,…] (choice) _(Settings window (#set))_ `setting:Export/Preset`
+- [x] Settings › Export: Range [Whole song / From the playhead to th…] (choice) _(Settings window (#set))_ `setting:Export/Range`
+- [x] Settings › Export: Safety limiter on the export (true peak: catches peaks above −1 dBTP) (switch) _(Settings window (#set))_ `setting:Export/Safety limiter on the export (true peak: catches peaks above`
+- [x] Settings › Export: Sample rate [Same as the engine (44.… / 44.1 kHz / 48 kHz / 88.2 kHz / 96 kHz / 176.4 kHz / 192 kHz] (choice) _(Settings window (#set))_ `setting:Export/Sample rate`
+- [x] Settings › Export: Stems by group: a group, its tracks and their share of the returns in one file (switch) _(Settings window (#set))_ `setting:Export/Stems by group: a group, its tracks and their share of the r`
+- [x] Settings › Export: Tail (reverb and delay ring-out) [None / 1 s / 2 s / 4 s / 8 s] (choice) _(Settings window (#set))_ `setting:Export/Tail (reverb and delay ring-out)`
+- [x] Settings › Export: True-peak ceiling [-1.0 dBTP / -1.5 dBTP / -2.0 dBTP / -0.5 dBTP] (choice) _(Settings window (#set))_ `setting:Export/True-peak ceiling`
 - [ ] Settings › Export: 🎲 Fixed seed (field) _(Settings window (#set))_ `setting:Export/🎲 Fixed seed`
 - [ ] Settings › Export: 🎲 Fixed seedNew seedSame project + same seed = the same sound every export (any leftover difference is roundi… (switch) _(Settings window (#set))_ `setting:Export/🎲 Fixed seedNew seedSame project + same seed = the same soun`
 - [ ] Settings › Project › File: Also save the song file itself every 10 minutes (off: autosave keeps your changes in a recovery journal, and… (switch) _(Settings window (#set))_ `setting:Project/Also save the song file itself every 10 minutes (off: autosa`

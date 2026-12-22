@@ -115,6 +115,22 @@ static int selftest() {
               ctlTitleScore(1, "LFO 1 Mod Depth") == 0 && ctlTitleScore(128, "Aftertouch") == 80 && ctlTitleScore(129, "") == 0,
               "live pitch bend and mod wheel to a VST3 by the parameter's title when it maps none (task NB P1F)");
     }
+    {   // task NGP2: one-shot previews: half-rate sound read at twice the length, gain, stop fades, finished sounds come back
+        al::pv::Preview P; std::vector<float> L(256, 0.f), R(256, 0.f);
+        auto* S = new al::pv::Sound(); S->L.assign(100, 0.5f); S->rate = 24000; S->gain = 0.5f;
+        const uint64_t id = P.play(S);
+        P.mix(L.data(), R.data(), 256, 48000);
+        int n = 0; for (int i = 0; i < 256; i++) if (std::fabs(L[i] - 0.25f) < 1e-6f && R[i] == L[i]) n++;
+        P.collect();
+        const bool first = id == 1 && n >= 196 && n <= 199 && L[255] == 0.f && P.finished.load() == 1 && !P.playing();
+        auto* T = new al::pv::Sound(); T->L.assign(48000, 1.f); T->R.assign(48000, -1.f); T->rate = 48000;
+        P.play(T); std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f);
+        P.mix(L.data(), R.data(), 64, 48000); P.stop();
+        P.mix(L.data() + 64, R.data() + 64, 192, 48000);
+        const bool faded = L[63] == 1.f && R[63] == -1.f && L[66] < 1.f && L[66] > 0.9f && L[255] < 0.5f && P.active.load() == 1;
+        P.mix(L.data(), R.data(), 256, 48000); P.collect();
+        check(first && faded && P.finished.load() == 2 && !P.playing() && P.play(nullptr) == 0, "one-shot previews: rate, gain, stop fade, hand-back (task NGP2)");
+    }
     { Msg m; check(parseMsg("{\"uid\":\"caf\\u00e9 \\ud83d\\ude00\\n\"}", m) && m.str("uid") == "caf\xc3\xa9 \xf0\x9f\x98\x80\n", "message reader: \\u escapes to UTF-8 (task NB-R4)"); }
     say(std::string("{\"re\":\"selftest\",\"ok\":") + tf(bad == 0) + ",\"failed\":" + std::to_string(bad) + ",\"notes\":" + jstr(notes) + ",\"measured\":" + jstr(notesInfo) + "}");
     return bad ? 1 : 0;

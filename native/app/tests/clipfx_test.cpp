@@ -1,0 +1,536 @@
+// Fortuan Native (task NGP clipfx): headless checks of the audio clip devices.
+//   fortuan_native_clipfx_test --out DIR   (exit 0 = every check passed; PNGs of the windows go to DIR)
+// DSP: WAV files, transpose, warp, the post stage, gain line, Clip FX, slices, strip silence, a registered stage.
+// Song: renders on the worker reach the engine's scene (Song::playAs), undo finds the cached render, Commit, Bounce,
+// Consolidate, Strip silence, To drum pads. App: the panel, its tabs, the gain line by pointer, the two windows, UI ms.
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <thread>
+
+#include "arrange/arrange.h"
+#include "clipfx/effects.h"
+#include "clipfx/panel.h"
+#include "clipfx/pipeline.h"
+#include "clipfx/pitch.h"
+#include "clipfx/render.h"
+#include "clipfx/slices.h"
+#include "clipfx/tools.h"
+#include "core/app_core.h"
+#include "frame/frame.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "json.h"
+#include "platform/fontmgr.h"
+#include "song/song.h"
+#include "spectral/repair.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using namespace fn::clipfx;
+using fm::Value;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+std::string gOut;
+
+Buf sine(double f, double secs, double sr = 48000, float amp = 0.5f, int ch = 1) {
+  Buf b;
+  b.sr = sr;
+  b.ch.assign((size_t)ch, std::vector<float>((size_t)(secs * sr)));
+  for (auto& c : b.ch) for (size_t i = 0; i < c.size(); ++i) c[i] = amp * (float)std::sin(2 * kPi * f * i / sr);
+  return b;
+}
+double freqOf(const std::vector<float>& x, double sr, size_t a, size_t b) {  // from zero crossings
+  int n = 0;
+  for (size_t i = a + 1; i < b && i < x.size(); ++i) if ((x[i - 1] < 0) != (x[i] < 0)) ++n;
+  return n / 2.0 / ((double)(std::min(b, x.size()) - a) / sr);
+}
+double rmsOf(const std::vector<float>& x, size_t a, size_t b) {
+  double s = 0;
+  for (size_t i = a; i < b && i < x.size(); ++i) s += (double)x[i] * x[i];
+  return std::sqrt(s / std::max<size_t>(1, b - a));
+}
+// clicks (short noise bursts) every `every` seconds
+Buf hits(double secs, double every, double sr = 48000) {
+  Buf b;
+  b.sr = sr;
+  b.ch.assign(2, std::vector<float>((size_t)(secs * sr), 0.f));
+  uint32_t r = 1;
+  for (double t = 0; t < secs - 0.05; t += every)
+    for (size_t i = 0; i < (size_t)(0.04 * sr); ++i) {
+      r = r * 1664525u + 1013904223u;
+      float v = ((r >> 8) / 16777216.f - 0.5f) * 1.6f * (float)std::exp(-(double)i / (0.008 * sr));
+      size_t k = (size_t)(t * sr) + i;
+      b.ch[0][k] = v; b.ch[1][k] = v * 0.8f;
+    }
+  return b;
+}
+Value obj(std::initializer_list<std::pair<const char*, Value>> kv) {
+  fm::ObjBuilder o;
+  for (auto& [k, v] : kv) o.set(fm::key(k), v);
+  return o.build();
+}
+Value N(double d) { return Value::num(d); }
+Value S(const char* s) { return Value::str(s); }
+Value clipV(const char* id, const char* buf, double start, double len, double dur, Value cd = Value()) {
+  Value c = obj({{"id", S(id)}, {"name", S("Loop")}, {"buf", S(buf)}, {"start", N(start)}, {"len", N(len)}, {"off", N(0)}, {"dur", N(dur)}});
+  if (!cd.isNull()) c = fm::objWith(c, fm::key("cd"), cd);
+  return c;
+}
+
+// ---------------------------------------------------------------------------------------------------- DSP
+
+void testDsp() {
+  std::string d = gOut + "/tmp";
+  fs::create_directories(d);
+  Buf a = sine(440, 0.5, 48000, 0.5f, 2);
+  check(writeWav(d + "/a.wav", a), "WAV: write");
+  Buf r;
+  check(readWav(d + "/a.wav", r) && r.frames() == a.frames() && r.channels() == 2 && r.ch[1][1234] == a.ch[1][1234], "WAV: read back the same samples");
+
+  Buf p = sine(220, 1.0);
+  pitchShift(p, 12, 0);
+  double f = freqOf(p.ch[0], p.sr, 12000, 36000);
+  check(std::fabs(f - 440) < 15 && p.frames() == 48000, "Transpose +12 st (Signalsmith): 220 Hz -> " + std::to_string((int)f) + " Hz, same length");
+
+  WarpSet w;
+  w.on = true;
+  w.mode = "beats";
+  w.pts = {{0, 0}, {2, 8}};  // 2 s of audio over 8 beats at 120 BPM = 4 s
+  Buf src = hits(2, 0.5);
+  Buf wr = warpRender(src, w, 0.5);
+  check(std::fabs(wr.seconds() - 4) < 0.01, "Warp (aj_warp Beats): 2 s on 8 beats at 120 BPM = " + std::to_string(wr.seconds()) + " s");
+  w.mode = "repitch";
+  Buf rp = warpRender(sine(440, 2), w, 0.5);
+  check(std::fabs(freqOf(rp.ch[0], 48000, 24000, 168000) - 220) < 6, "Warp Re-Pitch: twice as long = an octave down");
+
+  // the post stage and the cut of the used part
+  Buf rec = sine(100, 2, 48000, 0.5f, 2);
+  for (size_t i = 0; i < rec.frames(); ++i) rec.ch[1][i] = 0.1f;
+  ClipJob j = parseClip(clipV("c", "b", 0, 2, 2, obj({{"rev", Value::boolean(true)}, {"pol", Value::boolean(true)}, {"swap", Value::boolean(true)}})), 120);
+  j.off = 0.5;  // a quarter second in
+  j.len = 2;    // one second
+  Buf o = renderClip(j, rec);
+  check(o.frames() == 48000, "Render: the used part only (off 0.5 beats, len 2 beats = 1 s)");
+  check(std::fabs(o.ch[0][10] + 0.1f) < 1e-6, "Post: swap then polarity (left = -right)");
+  size_t last = 12000 + 48000 - 1 - 100;  // reversed: output frame 100 = recording frame (12000 + 47999 - 100)
+  check(std::fabs(o.ch[1][100] + rec.ch[0][last]) < 1e-5, "Post: reverse of the used part");
+  ClipJob mono = parseClip(clipV("c", "b", 0, 4, 2, obj({{"mono", Value::boolean(true)}})), 120);
+  Buf m = renderClip(mono, rec);
+  check(std::fabs(m.ch[0][777] - m.ch[1][777]) < 1e-7, "Post: mono");
+
+  // gain line: -6 dB held over the clip halves the level; a ramp passes through the middle
+  ClipJob g = parseClip(clipV("c", "b", 0, 4, 2, obj({{"gl", gainLineValue({{0, -6.0206, 0}})}})), 120);
+  Buf gr = renderClip(g, rec);
+  check(std::fabs(rmsOf(gr.ch[1], 0, 48000) / rmsOf(rec.ch[1], 0, 48000) - 0.5) < 0.01, "Gain line: -6 dB dot = half the level");
+  check(std::fabs(gainLineAt({{0, -12, 0}, {4, 0, 0}}, 2) + 6) < 1e-9 && gainLineAt({{1, -3, 0}}, 0) == -3, "Gain line: straight between dots, held before the first");
+
+  // Clip FX
+  ClipJob fx = parseClip(clipV("c", "b", 0, 2, 1, obj({{"fx", fxValue({makeFx("delay")})}, {"tail", N(2)}})), 120);
+  Buf burst = hits(1, 10);
+  Buf fo = renderClip(fx, burst);
+  check(fo.frames() == 96000, "Clip FX: Tail adds 2 beats (1 s) after the clip");
+  check(rmsOf(fo.ch[0], 18000, 24000) > 0.01 && rmsOf(burst.ch[0], 18000, 24000) == 0, "Clip FX Delay: an echo 3/4 beat later");
+  Buf cb = sine(200, 1, 48000, 0.9f);
+  FxSpec comp = makeFx("comp");
+  runFx(comp, cb, 0.5);
+  check(rmsOf(cb.ch[0], 24000, 48000) < 0.9 / std::sqrt(2) * 0.5, "Clip FX Compressor: -18 dB threshold 4:1 turns a loud sine down");
+  Buf lo = sine(60, 1, 48000, 0.2f);
+  FxSpec eq = makeFx("eq");
+  eq.p[0].second = 12;
+  runFx(eq, lo, 0.5);
+  check(rmsOf(lo.ch[0], 24000, 48000) > 0.2 / std::sqrt(2) * 2.5, "Clip FX EQ: +12 dB low shelf lifts 60 Hz");
+  Buf rv = hits(1, 10);
+  rv.resize(96000);
+  runFx(makeFx("reverb"), rv, 0.5);
+  check(rmsOf(rv.ch[0], 12000, 24000) > 1e-3, "Clip FX Reverb: a tail after the sound");
+
+  // fades
+  check(std::fabs(fadeShape(0.5, 0, true) - 0.5) < 1e-9 && fadeShape(0.5, -0.5, false) < 0.3 && fadeShape(0.5, 0.5, false) > 0.7, "Fade shapes: S, slow start, fast start");
+
+  // slices
+  Buf h = hits(2, 0.25);  // 8 hits
+  SliceSet s;
+  s.on = true;
+  s.by = "grid";
+  s.gr = 1;
+  check(sliceCuts(h, s, 0.5).size() == 4, "Slices: grid of 1 beat over 2 s at 120 BPM = 4 slices");
+  s.by = "bars";
+  s.n = 1;
+  check(sliceCuts(h, s, 0.25).size() == 2, "Slices: bars (one bar per slice)");
+  s.by = "hits";
+  auto cuts = sliceCuts(h, s, 0.5);
+  bool nearOk = cuts.size() == 8;
+  for (size_t i = 1; i < cuts.size(); ++i) nearOk = nearOk && std::fabs((double)cuts[i] - i * 12000.0) < 500;
+  check(nearOk, "Slices: hits found at every burst (" + std::to_string(cuts.size()) + ")");
+  auto sh1 = shuffled(playOrder(SliceSet{}, 8), 7, 1), sh2 = shuffled(playOrder(SliceSet{}, 8), 7, 1), sh3 = shuffled(playOrder(SliceSet{}, 8), 8, 1);
+  bool same = true, diff = false;
+  for (int k = 0; k < 8; ++k) { same = same && sh1[k].i == sh2[k].i; diff = diff || sh1[k].i != sh3[k].i; }
+  check(same && diff && !plainOrder(sh1), "Slices: shuffle is the same for the same seed, another for another seed");
+  // swap slices 0 and 1 of a ramp: the start plays what was at the second slice
+  Buf ramp;
+  ramp.sr = 48000;
+  ramp.ch.assign(1, std::vector<float>(96000));
+  for (size_t i = 0; i < 96000; ++i) ramp.ch[0][i] = (float)i / 96000.f;
+  SliceSet sw;
+  sw.on = true; sw.by = "grid"; sw.gr = 1;
+  sw.p = {{1}, {0}};
+  renderSlices(ramp, sw, 0.5);
+  check(std::fabs(ramp.ch[0][6000] - (24000 + 6000) / 96000.f) < 1e-4 && std::fabs(ramp.ch[0][30000] - 6000 / 96000.f) < 1e-4, "Slices: play order 2,1 swaps the pieces");
+  SliceSet rv2 = sw;
+  rv2.p = {{0, true}};
+  Buf ramp2;
+  ramp2.sr = 48000;
+  ramp2.ch.assign(1, std::vector<float>(96000));
+  for (size_t i = 0; i < 96000; ++i) ramp2.ch[0][i] = (float)i / 96000.f;
+  renderSlices(ramp2, rv2, 0.5);
+  check(ramp2.ch[0][100] > ramp2.ch[0][20000], "Slices: a reversed slice plays backwards");
+
+  // strip silence
+  Buf ss = sine(300, 3);
+  for (size_t i = 48000; i < 96000; ++i) ss.ch[0][i] = 0;
+  auto regs = soundRegions(ss, StripOpts{});
+  check(regs.size() == 2 && std::fabs(regs[0].second - 1.02) < 0.02 && std::fabs(regs[1].first - 1.98) < 0.02, "Strip silence: tone, 1 s silence, tone = 2 parts");
+
+  // a stage registered by another worker (repair slot, order 50): halves clips that have c.cd.sp
+  registerStage(50, "test repair", [](Buf& b, const StageCtx& c) { (void)c; for (auto& ch : b.ch) for (float& v : ch) v *= 0.5f; },
+                [](const Value& clip) { return clip.get("cd").get("sp").isObj(); });
+  ClipJob sp = parseClip(clipV("c", "b", 0, 4, 2, obj({{"sp", obj({})}})), 120);
+  check(needsRender(sp) && !builtinActive(sp), "registerStage: a clip with only c.cd.sp renders");
+  Buf so = renderClip(sp, rec);
+  check(std::fabs(so.ch[1][500] - 0.05f) < 1e-6, "registerStage: the stage runs in the render (order 50)");
+  bool listed = false;
+  for (auto& st : stages()) if (st.order == 50 && st.name == "test repair") listed = true;
+  check(listed, "registerStage: listed in stages()");
+  registerStage(50, "repair (empty slot)", nullptr, nullptr);
+
+  // the spectral worker's stages wired in: De-hum (repair, order 50) on a clip that is only 50 Hz hum
+  registerSpectralStages();
+  fm::Value spv;
+  std::string err;
+  fm::json::read("{\"rp\":{\"hum\":" + spectral::defaultModuleJson("hum").dump() + "}}", spv, err);
+  ClipJob hum = parseClip(clipV("c", "b", 0, 4, 2, obj({{"sp", spv}})), 120);
+  Buf hb = sine(50, 2, 48000, 0.5f, 1);
+  Buf ho = renderClip(hum, hb);
+  check(needsRender(hum) && rmsOf(ho.ch[0], 24000, 72000) < rmsOf(hb.ch[0], 24000, 72000) * 0.3,
+        "Spectral worker's De-hum (registerSpectralStages, order 50) runs in the render: 50 Hz down to " +
+            std::to_string((int)(100 * rmsOf(ho.ch[0], 24000, 72000) / rmsOf(hb.ch[0], 24000, 72000))) + " %");
+  bool both = false, rep = false;
+  for (auto& st : stages()) { if (st.order == 55 && st.name == "spectral") both = true; if (st.order == 50 && st.name == "repair") rep = true; }
+  check(both && rep, "Stages 50 repair and 55 spectral are registered");
+}
+
+// ---------------------------------------------------------------------------------------------------- song + cache
+
+std::unique_ptr<song::Song> makeSong(const std::string& dir) {
+  Buf a = hits(4, 0.5);
+  Buf q = sine(330, 4, 48000, 0.4f, 2);
+  for (size_t i = 72000; i < 120000; ++i) q.ch[0][i] = q.ch[1][i] = 0;  // 1 s of silence in the middle
+  writeWav(dir + "/b1.wav", a);
+  writeWav(dir + "/b2.wav", q);
+  Value t1 = obj({{"id", S("t1")}, {"kind", S("audio")}, {"name", S("Beat")}, {"color", S("#f72585")},
+                  {"clips", fm::makeArr({clipV("c1", "b1", 0, 8, 4), clipV("c3", "b1", 8, 4, 4)})}});
+  Value t2 = obj({{"id", S("t2")}, {"kind", S("audio")}, {"name", S("Tone")}, {"color", S("#4cc9f0")}, {"clips", fm::makeArr({clipV("c2", "b2", 0, 8, 4)})}});
+  Value song = obj({{"bpm", N(120)}, {"tracks", fm::makeArr({t1, t2})}});
+  auto s = std::make_unique<song::Song>();
+  s->openValue(song, "clipfx test");
+  s->setWav("b1", dir + "/b1.wav");
+  s->setWav("b2", dir + "/b2.wav");
+  return s;
+}
+
+void testSongCache() {
+  std::string d = gOut + "/song";
+  fs::remove_all(d);
+  fs::create_directories(d);
+  auto song = makeSong(d);
+  song::Song* S0 = song.get();
+  int edits = 0, reloads = 0;
+  SongHooks h;
+  h.song = [S0] { return S0; };
+  h.selection = [] { return std::vector<std::string>{"c1"}; };
+  h.edited = [&](bool reload) { ++edits; if (reload) ++reloads; };
+  auto model = makeSongModel(h);
+  RenderCache cache(*model, d + "/cache");
+  cache.changed(0);
+  check(!cache.poll(0) && S0->playAs.empty(), "Cache: clips without devices play their recording");
+  check(setCd(*model, "c1", {{"st", N(3)}}, "Transpose"), "Edit: c.cd.st = 3 (one undo step)");
+  check(S0->value().get("tracks").at(0).get("clips").at(0).get("cd").get("st").num() == 3 && S0->canUndo(), "Edit: in the song value, undoable");
+  cache.changed(1.0);
+  check(cache.rendering("c1") && cache.nextDue() > 1.1, "Cache: the render waits 150 ms after the change");
+  cache.poll(1.05);
+  check(S0->playAs.empty(), "Cache: nothing plays the render before it is made");
+  cache.poll(1.2);
+  cache.waitIdle(1.2);
+  auto st = cache.state("c1");
+  check(st && !st->playing.empty() && S0->playAs.count("c1") && fs::exists(S0->playAs["c1"]), "Cache: rendered on the worker, the clip plays it");
+  std::string scene = S0->sceneJson(48000, d);
+  check(scene.find(fs::path(S0->playAs["c1"]).filename().string()) != std::string::npos && scene.find("b1.wav") != std::string::npos, "Scene: the engine plays the render (c1) and the recording (c3)");
+  Buf rendered;
+  readWav(S0->playAs["c1"], rendered);
+  check(std::fabs(rendered.seconds() - 4) < 0.01, "Render: 8 beats at 120 BPM = 4 s");
+  std::printf("     render of 4 s stereo, +3 st: %.1f ms\n", cache.lastMs);
+  // a second change while it plays the old render
+  std::string first = S0->playAs["c1"];
+  setCd(*model, "c1", {{"rev", Value::boolean(true)}}, "Reverse");
+  cache.changed(2.0);
+  check(S0->playAs["c1"] == first, "Cache: the old render keeps playing while the new one is made");
+  cache.waitIdle(2.0);
+  check(S0->playAs["c1"] != first, "Cache: then the new render plays");
+  // undo twice: the recording again; redo: found in the cache without rendering
+  int before = cache.renders;
+  S0->undo(); cache.changed(3); S0->undo(); cache.changed(3);
+  check(!S0->playAs.count("c1"), "Undo: the clip plays its recording again");
+  S0->redo(); cache.changed(4);
+  check(S0->playAs.count("c1") && S0->playAs["c1"] == first && cache.hits >= 1 && cache.renders == before, "Redo: the earlier render comes from the cache file at once");
+  // fades with shapes reach the engine
+  model->setClip("c3", {{"fi", N(1)}, {"fic", N(-0.5)}, {"fos", Value::boolean(true)}, {"fo", N(1)}}, "Fade");
+  scene = S0->sceneJson(48000, d);
+  check(scene.find("\"ki\":2") != std::string::npos && scene.find("\"so\":1") != std::string::npos, "Scene: fade curve (ki) and S-shape (so) go to the engine");
+  // Commit / Uncommit
+  check(commit(*model, "c1", d), "Commit: the devices baked into new audio");
+  Value c1 = model->clip("c1");
+  check(c1.get("cdu").isObj() && !c1.get("cd").isObj() && std::string(c1.get("buf").str()).rfind("cmt", 0) == 0, "Commit: c.cdu keeps the old settings, the clip plays new audio");
+  cache.changed(5);
+  check(!S0->playAs.count("c1") && S0->sceneJson(48000, d).find(std::string(c1.get("buf").str()) + ".wav") != std::string::npos, "Commit: the engine plays the committed file");
+  check(uncommit(*model, "c1") && model->clip("c1").get("cd").get("st").num() == 3, "Uncommit: the settings come back");
+  // Strip silence on c2 (tone, silence, tone)
+  int n = stripPreview(*model, "c2", StripOpts{});
+  check(n == 2 && stripSilence(*model, "c2", StripOpts{}) && S0->tracks[1].clips.size() == 2, "Strip silence: c2 becomes 2 clips");
+  check(std::fabs(S0->tracks[1].clips[1].off - S0->tracks[1].clips[1].start) < 1e-9 && S0->tracks[1].clips[1].start > 4.8, "Strip silence: the second part stays where it played");
+  // Bounce in place, Consolidate
+  setCd(*model, "c3", {{"pol", Value::boolean(true)}}, "Polarity");
+  check(bounce(*model, {"c3"}, d, BounceOpts{}) == 1, "Bounce in place: one clip");
+  Value c3 = model->clip("c3");
+  check(c3.isObj() && !c3.get("cd").isObj() && !c3.get("fi").isNum() && S0->peaks.count(std::string(c3.get("buf").str())), "Bounce: new audio, devices and fades baked in, a waveform for it");
+  std::vector<std::string> two;
+  for (auto& c : S0->tracks[1].clips) two.push_back(c.id);
+  BounceOpts co;
+  co.consolidate = true;
+  check(bounce(*model, two, d, co) == 1 && S0->tracks[1].clips.size() == 1 && std::fabs(S0->tracks[1].clips[0].len - 8) < 0.05, "Consolidate: the two parts become one clip again");
+  // To drum pads
+  model->setClip("c1", {{"cd", obj({{"sl", sliceValue(SliceSet{true, "grid", 1, 1, {}, 1, 0})}})}}, "Slice");
+  size_t tracks = S0->tracks.size();
+  ClipJob j = parseClip(model->clip("c1"), 120);
+  auto src = model->source("b1");
+  Buf u = src->slice(0, 192000);
+  auto cuts = sliceCuts(u, j.sl, 0.5);
+  check(model->addTrack(drumPadsTrack(j, cuts, u.frames(), u.sr, "#f72585"), "To drum pads") && S0->tracks.size() == tracks + 1, "To drum pads: a new drum track");
+  Value nt = S0->value().get("tracks").at(1);
+  check(std::string(nt.get("inst").get("type").str()) == "drums" && nt.get("inst").get("pads").size() == 16 && nt.get("clips").at(0).get("notes").size() == 8,
+        "To drum pads: 16 pads (8 slices) and a clip with 8 notes");
+  check(edits > 5 && reloads > 0, "Model: the arrangement hears every edit");
+}
+
+// ---------------------------------------------------------------------------------------------------- the app
+
+struct TestHost : Host {
+  std::string clip, dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string& s) override { clip = s; }
+  std::string clipboardText() override { return clip; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf;
+  double now = 0;
+  int W = 1280, H = 800;
+  Rig(const std::string& dir) {
+    fs::create_directories(dir);
+    host.dir = dir;
+    app = std::make_unique<AppCore>(host, 50, false);
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  }
+  ui::Window& win() { return app->ui(); }
+  void frame(double dt = 1 / 60.0) {
+    now += dt;
+    if (!app->needsFrame(now)) return;
+    app->draw(surf->getCanvas(), W, H, 1, now);
+    app->frameDone({2.0, -1, dt * 1000});
+  }
+  void settle(double s = 0.4) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
+  void shot(const std::string& name) {
+    settle(0.3);
+    app->draw(surf->getCanvas(), W, H, 1, now, true);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    SkFILEWStream f((gOut + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  }
+  double ms(int n = 20) {  // full frames (everything redrawn), ms each
+    auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < n; ++i) { now += 1 / 60.0; app->draw(surf->getCanvas(), W, H, 1, now, true); }
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / n;
+  }
+  ui::View* find(ui::View* v, const std::string& t) {
+    if (v->hidden()) return nullptr;
+    if (v->describe() == t) return v;
+    for (auto& k : v->children()) if (ui::View* f = find(k.get(), t)) return f;
+    return nullptr;
+  }
+  ui::View* findAny(const std::string& t) {
+    auto ls = win().layers();
+    for (auto it = ls.rbegin(); it != ls.rend(); ++it) if (ui::View* f = find(*it, t)) return f;
+    return find(win().root(), t);
+  }
+  void click(ui::View* v, int button = 0) {
+    SkRect r = v->winRect();
+    float x = r.centerX(), y = r.centerY();
+    app->pointer({PointerEvent::Move, x, y});
+    app->pointer({PointerEvent::Down, x, y, button, 1, 0});
+    app->pointer({PointerEvent::Up, x, y, button, 1, 0});
+    frame();
+  }
+  void untilRendered(ui::ArrangeScreen* A, const std::string& id) {
+    for (int i = 0; i < 1500; ++i) {
+      frame();
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      if (A->song()->playAs.count(id) && i > 15) break;
+    }
+  }
+};
+
+void testApp() {
+  std::string d = gOut + "/app";
+  fs::remove_all(d);
+  fs::create_directories(d);
+  Rig R(d + "/settings");
+  R.app->showArrangement(true);
+  ui::ArrangeScreen* A = R.app->arrangement();
+  auto song = makeSong(d);
+  A->openSong(std::move(song));
+  R.settle();
+  A->select({"c1"}, false);
+  auto& cmds = R.app->frame().cmds;
+  check(cmds.find("clip.device") && cmds.find("clip.stripSilence") && cmds.find("clip.bounce") && cmds.find("clip.consolidate") && cmds.find("clip.toDrumPads"),
+        "Commands: clip.device, stripSilence, bounce, consolidate, toDrumPads in the registry");
+  std::vector<ui::MenuItem> items;
+  A->clipMenuExtra("c1", items);
+  bool hasDev = false;
+  for (auto& m : items) if (m.label == "Audio Clip device…") hasDev = true;
+  check(hasDev, "Clip right-click: Audio Clip device… and Edit audio entries");
+  check(cmds.run("clip.device"), "Command: the panel opens for the selected audio clip");
+  R.settle();
+  std::shared_ptr<ClipFx> F = lastInstalled().lock();
+  check(F && F->panel() && R.findAny("Audio Clip device"), "Panel: shown");
+  if (!F || !F->panel()) return;
+  double msClip = R.ms();
+  R.shot("clipfx_panel_clip");
+  // the gain line by pointer: a click in the picture adds a dot, the drag moves it
+  ui::View* pic = R.findAny("clip picture");
+  SkRect pr = pic->winRect();
+  R.app->pointer({PointerEvent::Move, pr.left() + pr.width() * 0.6f, pr.top() + pr.height() * 0.6f, 0, 1, 0});
+  R.app->pointer({PointerEvent::Down, pr.left() + pr.width() * 0.6f, pr.top() + pr.height() * 0.6f, 0, 1, 0});
+  R.app->pointer({PointerEvent::Move, pr.left() + pr.width() * 0.7f, pr.top() + pr.height() * 0.65f, 0, 1, 0});
+  R.app->pointer({PointerEvent::Up, pr.left() + pr.width() * 0.7f, pr.top() + pr.height() * 0.65f, 0, 1, 0});
+  R.frame();
+  Value gl = A->song()->value().get("tracks").at(0).get("clips").at(0).get("cd").get("gl");
+  check(gl.size() == 2 && gl.at(1).get("v").num() < -5, "Gain line: a click in the picture adds a dot (dragged to " + std::to_string((int)gl.at(1).get("v").num()) + " dB)");
+  check(A->song()->undoLabel() == "Gain line", "Gain line: the click and drag are one undo step");
+  R.untilRendered(A, "c1");
+  check(A->song()->playAs.count("c1") > 0, "App: the gain line renders on the worker; the arrangement's scene plays the render");
+  R.shot("clipfx_panel_gainline");
+  // Clip FX tab: Add Reverb
+  F->selectTab(4);
+  R.settle();
+  if (ui::View* rev = R.findAny("Reverb")) R.click(rev);
+  R.settle();
+  check(A->song()->value().get("tracks").at(0).get("clips").at(0).get("cd").get("fx").size() == 1, "Clip FX: Add Reverb puts it on the clip");
+  R.settle();
+  double msFx = R.ms();
+  R.shot("clipfx_panel_fx");
+  // Slices tab: Slice it, by grid, a tile picked and reversed
+  F->selectTab(3);
+  R.settle();
+  if (ui::View* b = R.findAny("Slice it")) R.click(b);
+  if (ui::View* b = R.findAny("Grid")) R.click(b);
+  R.settle();
+  ui::View* sp = R.findAny("slices picture");
+  check(sp != nullptr && A->song()->value().get("tracks").at(0).get("clips").at(0).get("cd").get("sl").get("on").boolean(), "Slices: Slice it, by grid");
+  if (sp) {
+    SkRect r = sp->winRect();
+    R.app->pointer({PointerEvent::Down, r.left() + 10, r.bottom() - 20, 0, 1, 0});
+    R.app->pointer({PointerEvent::Up, r.left() + 10, r.bottom() - 20, 0, 1, 0});
+    R.frame();
+  }
+  if (ui::View* b = R.findAny("Next slice")) R.click(b);
+  if (ui::View* b = R.findAny("Reverse")) R.click(b);
+  R.settle();
+  Value p0 = A->song()->value().get("tracks").at(0).get("clips").at(0).get("cd").get("sl").get("p").at(0);
+  check(p0.get("i").num() == 1 && p0.get("r").boolean(), "Slices: the first tile plays slice 2, reversed");
+  if (ui::View* b = R.findAny("Shuffle")) R.click(b);
+  R.settle();
+  double msSl = R.ms();
+  R.shot("clipfx_panel_slices");
+  // the other tabs
+  F->selectTab(1);
+  R.settle();
+  R.shot("clipfx_panel_fades");
+  F->selectTab(2);
+  R.settle();
+  R.shot("clipfx_panel_warp");
+  // Strip silence and Bounce windows (commands)
+  A->select({"c2"}, false);
+  check(cmds.run("clip.stripSilence") && R.findAny("Strip silence"), "Strip silence window opens");
+  R.settle();
+  double msStrip = R.ms();
+  R.shot("clipfx_strip");
+  if (ui::View* b = R.findAny("Strip")) R.click(b);
+  R.settle();
+  check(A->song()->tracks[1].clips.size() == 2, "Strip silence: Strip leaves 2 clips");
+  A->select({A->song()->tracks[1].clips[0].id, A->song()->tracks[1].clips[1].id}, false);
+  check(cmds.run("clip.consolidate") && R.findAny("Bounce"), "Bounce window opens (Consolidate)");
+  R.settle();
+  double msB = R.ms();
+  R.shot("clipfx_bounce");
+  if (ui::View* b = R.findAny("Bounce")) { (void)b; }
+  // the window's own Bounce button is the last button with that text: run it through the window instead
+  for (ui::View* l : R.win().layers()) if (l->describe() == "Bounce") {
+    std::function<void(ui::View*)> walk = [&](ui::View* v) { for (auto& k : v->children()) { if (k->describe() == "Bounce" && k.get() != l && k->canFocus()) { R.click(k.get()); return; } walk(k.get()); } };
+    walk(l);
+  }
+  R.settle();
+  check(A->song()->tracks[1].clips.size() == 1, "Consolidate: one clip");
+  // the arrangement with the gain line on c1
+  R.win().closeLayer(R.findAny("Audio Clip device"));
+  R.settle();
+  R.shot("clipfx_arrangement");
+  std::printf("     UI ms per full frame (headless CPU raster, 1280x800): panel Clip %.2f, Clip FX %.2f, Slices %.2f, Strip silence %.2f, Bounce %.2f\n",
+              msClip, msFx, msSl, msStrip, msB);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  gOut = "clipfx-out";
+  for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--out") gOut = argv[i + 1];
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::create_directories(gOut);
+  gOut = fs::absolute(gOut).string();
+  auto t0 = std::chrono::steady_clock::now();
+  testDsp();
+  testSongCache();
+  testApp();
+  std::printf("%.1f s\n%d failed\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), gFails);
+  return gFails ? 1 : 0;
+}

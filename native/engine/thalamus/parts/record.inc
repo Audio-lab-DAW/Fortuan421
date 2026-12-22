@@ -83,7 +83,7 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
         // the graph frame the device takes now, less the way out (output latency) and the way in (input latency, this
         // buffer included): the frame that was heard when this buffer's first sample came in; less the lead: the beat
         const double nowFrame = (double)pub + (double)(steadyNs() - E.outPubNs.load()) * 1e-9 * E.rate.load();
-        const double f0 = nowFrame - E.outLat.load() - (double)E.input.latencyFrames - E.graphLead.load();
+        const double f0 = nowFrame - E.outLat.load() - (double)E.input.latencyFrames * (E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0) - E.graphLead.load();
         recPushEv(1, E.inW.load(std::memory_order_relaxed), f0 / E.outFpb.load());
         E.recOn = true;
     }
@@ -225,14 +225,15 @@ static std::string inputCmd(const Msg& m) {
         E.monWant = false; E.monCh = 0; E.input.stop(); E.inOn = false; return "\"ok\":true,\"on\":false";
     }
     if (E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
-    uint32_t dev = m.has("uid") && !m.str("uid").empty() ? deviceByUid(m.str("uid")) : defaultInputDevice();
-    if (!dev) return "\"ok\":false,\"error\":\"no such input device\"";
+    const bool comp = m.str("uid") == "computer";   // task NGP8: the computer's own sound (coreaudio.h, kComputerAudioDevice)
+    uint32_t dev = comp ? kComputerAudioDevice : m.has("uid") && !m.str("uid").empty() ? deviceByUid(m.str("uid")) : defaultInputDevice();
+    if (!dev) return m.has("uid") && !m.str("uid").empty() ? "\"ok\":false,\"error\":\"the chosen input is not connected\"" : "\"ok\":false,\"error\":\"no input is connected\"";
     std::string err;
     if (!E.input.start(dev, onInput, nullptr, err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); }
     E.inOn = true; E.monCh = std::min(E.input.channels, (int)Eng::MONS);   // alengine 0.17: monitoring reads these
-    const DeviceInfo d = deviceInfo(dev);
-    std::string warn = "";
-    if (E.isOpen.load() && std::fabs(E.input.rate - E.rate.load()) > 0.5) warn = "the input runs at " + jnum(E.input.rate) + " Hz and the output at " + jnum(E.rate.load()) + " Hz: set both to the same rate to record";
+    DeviceInfo d = comp ? DeviceInfo() : deviceInfo(dev);
+    if (comp) { d.name = "Computer audio"; d.uid = "computer"; }
+    const std::string warn = "";
     return "\"ok\":true,\"on\":true,\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"channels\":" + std::to_string(E.input.channels) + ",\"rate\":" + jnum(E.input.rate) + ",\"latencyFrames\":" + std::to_string(E.input.latencyFrames) + ",\"warning\":" + jstr(warn);
 }
 // alengine 0.17 (task NB, input monitoring): {"cmd":"monitor","tracks":"[{\"id\":\"t3\",\"ch\":[0,1],\"mode\":\"in\"|\"auto\",
@@ -285,7 +286,7 @@ static std::string recordCmd(const Msg& m) {
     if (E.bouncing.load()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
     if (E.recRun.load()) return "\"ok\":false,\"error\":\"already recording: send record off first\"";
     if (!E.inOn.load()) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
-    if (std::fabs(E.input.rate - E.rate.load()) > 0.5) return "\"ok\":false,\"error\":" + jstr("the input runs at " + jnum(E.input.rate) + " Hz and the output at " + jnum(E.rate.load()) + " Hz: set both to the same rate to record");
+    // an input at another rate than the output (a USB microphone at 44.1 kHz): the take is written at the input's own rate
     const std::string dir = m.str("dir");
     if (dir.empty()) return "\"ok\":false,\"error\":\"no folder for the takes (dir)\"";
     JValue a; std::string err;
@@ -296,7 +297,7 @@ static std::string recordCmd(const Msg& m) {
         if (x.id.empty()) return "\"ok\":false,\"error\":\"a track without id\"";
         int c0 = 0, c1 = -1;
         if (ch.t == JValue::Array && !ch.a.empty()) { c0 = (int)ch.a[0].num(0); c1 = ch.a.size() > 1 ? (int)ch.a[1].num(0) : -1; } else if (ch.t == JValue::Number) c0 = (int)ch.n;
-        if (c1 < 0) c1 = c0;   // mono: the same channel on both sides
+        if (c1 < 0 || (c1 >= E.input.channels && c0 < E.input.channels)) c1 = c0;   // mono (or a one-channel microphone): the same channel on both sides
         if (c0 < 0 || c1 < 0 || c0 >= E.input.channels || c1 >= E.input.channels) return "\"ok\":false,\"error\":" + jstr("track " + x.id + ": the input has " + std::to_string(E.input.channels) + " channels");
         x.c0 = c0; x.c1 = c1; tr.push_back(x);
     }

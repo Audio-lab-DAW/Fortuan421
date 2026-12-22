@@ -1,0 +1,340 @@
+// Fortuan Native: every knob a lane or a modulator can move (knobs.h).
+#include "song/knobs.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "devices/catalog.h"
+#include "devices/song_link.h"
+#include "json.h"
+#include "scene.h"
+
+namespace fn::song {
+namespace {
+using fm::Value;
+constexpr double kPi = 3.14159265358979323846;
+
+std::string jnum(double v) {
+  std::string s;
+  fm::json::writeNumber(s, std::isfinite(v) ? std::round(v * 1e9) / 1e9 : 0);
+  return s;
+}
+std::string jstr(const std::string& s) { return fm::json::toText(Value::str(s)); }
+std::string text(const Value& v) { return v.isStr() ? std::string(v.str()) : ""; }
+double num(const Value& o, const char* k, double d) {
+  Value v = o.get(k);
+  return v.isNum() ? v.num() : v.isBool() ? (v.boolean() ? 1 : 0) : d;
+}
+const double kTaper[][2] = {{0, -60}, {.05, -52}, {.15, -40}, {.29, -24}, {.45, -12}, {.63, -6}, {.82, 0}, {1, 6}};
+constexpr int kTaperN = 8;
+
+int trackAt(const Value& T, const std::string& id) {
+  for (size_t i = 0; i < T.size(); ++i) if (text(T.at(i).get("id")) == id) return (int)i;
+  return -1;
+}
+double paramValue(const Value& o, const dev::ParamDef& q) {
+  Value v = o.get(q.k);
+  return v.isNum() ? v.num() : q.def;
+}
+Knob trackKnob(const Value& t, int ti, const std::string& id, const std::string& key) {
+  Knob k;
+  k.kind = key == "vol" ? Knob::Vol : Knob::Pan;
+  k.pid = "t:" + id + ":" + key;
+  k.track = id; k.key = key; k.ti = ti;
+  k.label = key == "vol" ? "Volume" : "Pan";
+  k.value = num(t, key.c_str(), key == "vol" ? 0.8 : 0);
+  return k;
+}
+Knob sendKnob(const Value& T, int ti, const std::string& id, const std::string& rid) {
+  Knob k;
+  int ri = trackAt(T, rid);
+  if (ri < 0 || ri == ti) return k;
+  k.kind = Knob::Send;
+  k.pid = "t:" + id + ":sd-" + rid;
+  k.track = id; k.key = rid; k.ti = ti;
+  k.label = "Send to " + text(T.at((size_t)ri).get("name"));
+  k.value = std::max(0.0, num(T.at((size_t)ti).get("sends"), rid.c_str(), 0));
+  return k;
+}
+Knob deviceKnob(int ti, const std::string& id, const dev::DeviceDef& d, const dev::ParamDef& q, const std::string& fxId, int fx, const Value& vals) {
+  Knob k;
+  k.kind = d.inst ? Knob::Inst : Knob::Fx;
+  k.pid = d.inst ? "i:" + id + ":" + q.k : "f:" + id + ":" + fxId + ":" + q.k;
+  k.track = id; k.key = q.k; k.ti = ti; k.fx = fx;
+  k.label = q.label; k.device = d.name; k.def = &q;
+  k.value = paramValue(vals, q);
+  return k;
+}
+std::string fxIdOf(const Value& f, size_t i) { return f.get("id").isStr() ? text(f.get("id")) : "fx" + std::to_string(i); }
+
+// the engine's formulas (core/mod_graph.h), for the dot on the dial
+double hsh(double k, double sd) { double x = std::sin(k * 12.9898 + sd * 78.233) * 43758.5453; return (x - std::floor(x)) * 2 - 1; }
+double smo(double c, double sd) { double k = std::floor(c), ph = c - k, a = hsh(k - 1, sd), z = hsh(k, sd); return a + (z - a) * (.5 - .5 * std::cos(ph * kPi)); }
+// a Random without its own seed takes one from its id, so two of them do not move together
+int seedOf(const Value& m) {
+  Value s = m.get("p").get("sd");
+  if (s.isNum()) return (int)s.num();
+  unsigned h = 7;
+  for (char ch : text(m.get("id"))) h = h * 31 + (unsigned char)ch;
+  return (int)(h % 97);
+}
+double depthOf(const Value& r) { return std::clamp(num(r, "d", 0.35), -1.0, 1.0); }
+bool uniOf(const std::string& ty, const Value& p) { return ty == "steps" ? num(p, "bi", 0) == 0 : num(p, "uni", 0) != 0; }
+double periodOf(const std::string& ty, const Value& p) {
+  if (ty == "lfo" && num(p, "syn", 1) == 0) return 0;
+  return std::max(0.0, num(p, "sync", ty == "lfo" ? 4 : 1));
+}
+}  // namespace
+
+double taperDb(double n) {
+  if (n <= 0) return -60;
+  if (n >= 1) return 6;
+  for (int i = 1; i < kTaperN; ++i)
+    if (n <= kTaper[i][0]) return kTaper[i - 1][1] + (n - kTaper[i - 1][0]) / (kTaper[i][0] - kTaper[i - 1][0]) * (kTaper[i][1] - kTaper[i - 1][1]);
+  return 6;
+}
+double taperPos(double db) {
+  if (db <= -60) return 0;
+  if (db >= 6) return 1;
+  for (int i = 1; i < kTaperN; ++i)
+    if (db <= kTaper[i][1]) return kTaper[i - 1][0] + (db - kTaper[i - 1][1]) / (kTaper[i][1] - kTaper[i - 1][1]) * (kTaper[i][0] - kTaper[i - 1][0]);
+  return 1;
+}
+double gainPos(double g) { return g <= 0.001 ? 0 : taperPos(20 * std::log10(g)); }
+
+double Knob::norm(double v) const {
+  switch (kind) {
+    case Vol: return gainPos(v);
+    case Pan: return std::clamp((v + 1) / 2, 0.0, 1.0);
+    case Send: return std::clamp(v, 0.0, 1.0);
+    default: return def ? std::clamp(def->toNorm(v), 0.0, 1.0) : 0;
+  }
+}
+double Knob::real(double n) const {
+  n = std::clamp(n, 0.0, 1.0);
+  switch (kind) {
+    case Vol: return n <= 0.001 ? 0 : std::pow(10, taperDb(n) / 20);
+    case Pan: return n * 2 - 1;
+    case Send: return n;
+    default: return def ? def->fromNorm(n) : n;
+  }
+}
+std::string Knob::text(double n) const {
+  char b[32];
+  if (kind == Vol) {
+    if (n <= 0.001) return "-inf dB";
+    std::snprintf(b, sizeof b, "%.1f dB", taperDb(n));
+    return b;
+  }
+  if (kind == Pan) {
+    int p = (int)std::lround((n * 2 - 1) * 50);
+    if (!p) return "C";
+    std::snprintf(b, sizeof b, "%s%d", p < 0 ? "L" : "R", std::abs(p));
+    return b;
+  }
+  if (def) return def->format(real(n));
+  std::snprintf(b, sizeof b, "%d %%", (int)std::lround(n * 100));
+  return b;
+}
+
+std::string pidTrack(const std::string& pid) {
+  size_t a = pid.find(':');
+  if (a == std::string::npos) return "";
+  size_t b = pid.find(':', a + 1);
+  return b == std::string::npos ? "" : pid.substr(a + 1, b - a - 1);
+}
+bool pidUses(const std::string& pid, const std::string& id) {
+  if (pidTrack(pid) == id) return true;
+  const std::string s = ":sd-" + id;
+  return pid.size() > s.size() && pid.compare(pid.size() - s.size(), s.size(), s) == 0;
+}
+
+Knob findKnob(const Value& T, const std::string& pid) {
+  Knob none;
+  const std::string id = pidTrack(pid);
+  if (id.empty() || pid.size() < id.size() + 4) return none;
+  const std::string rest = pid.substr(id.size() + 3);
+  const int ti = trackAt(T, id);
+  if (ti < 0 || pid[1] != ':') return none;
+  Value t = T.at((size_t)ti);
+  if (pid[0] == 't') {
+    if (rest == "vol" || rest == "pan") return trackKnob(t, ti, id, rest);
+    return rest.rfind("sd-", 0) == 0 ? sendKnob(T, ti, id, rest.substr(3)) : none;
+  }
+  if (pid[0] == 'i') {
+    const dev::DeviceDef* d = dev::Catalog::get().inst(text(t.get("inst").get("preset")));
+    const dev::ParamDef* q = d ? d->param(rest) : nullptr;
+    return q ? deviceKnob(ti, id, *d, *q, "", -1, t.get("inst")) : none;
+  }
+  if (pid[0] != 'f') return none;
+  const size_t c = rest.find(':');
+  if (c == std::string::npos) return none;
+  const std::string fid = rest.substr(0, c), key = rest.substr(c + 1);
+  Value F = t.get("fx");
+  for (size_t i = 0; i < F.size(); ++i) {
+    if (fxIdOf(F.at(i), i) != fid) continue;
+    const dev::DeviceDef* d = dev::Catalog::get().fx(text(F.at(i).get("type")));
+    const dev::ParamDef* q = d ? d->param(key) : nullptr;
+    return q ? deviceKnob(ti, id, *d, *q, fid, dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")) : none;
+  }
+  return none;
+}
+
+std::vector<Knob> knobsOf(const Value& T, int ti) {
+  std::vector<Knob> o;
+  if (ti < 0 || (size_t)ti >= T.size()) return o;
+  Value t = T.at((size_t)ti);
+  const std::string id = text(t.get("id"));
+  o.push_back(trackKnob(t, ti, id, "vol"));
+  o.push_back(trackKnob(t, ti, id, "pan"));
+  if (text(t.get("kind")) != "return")
+    for (size_t i = 0; i < T.size(); ++i)
+      if (text(T.at(i).get("kind")) == "return")
+        if (Knob k = sendKnob(T, ti, id, text(T.at(i).get("id")))) o.push_back(std::move(k));
+  const dev::Catalog& cat = dev::Catalog::get();
+  if (t.get("inst").isObj())
+    if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))))
+      for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, "", -1, t.get("inst")));
+  Value F = t.get("fx");
+  for (size_t i = 0; i < F.size(); ++i)
+    if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))))
+      for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")));
+  return o;
+}
+
+ModReach modReach(const Value& track, const std::string& pid, double beat) {
+  ModReach o;
+  Value M = track.get("mods");
+  bool known = true;
+  for (size_t i = 0; i < M.size(); ++i) {
+    Value m = M.at(i), R = m.get("routes"), p = m.get("p");
+    for (size_t r = 0; r < R.size(); ++r) {
+      if (text(R.at(r).get("pid")) != pid) continue;
+      const std::string ty = text(m.get("type"));
+      const double d = depthOf(R.at(r)) * num(p, "amt", 1);
+      double a = -1, b = 1;
+      if (ty == "env") a = 0;
+      else if (ty == "side") { const bool inv = num(p, "inv", 1) != 0; a = inv ? -1 : 0; b = inv ? 0 : 1; }
+      else if (uniOf(ty, p)) a = 0;
+      o.any = true;
+      o.lo += std::min(a * d, b * d);
+      o.hi += std::max(a * d, b * d);
+      const double per = periodOf(ty, p);
+      if (ty == "env" || ty == "side" || per <= 0 || (int)num(p, "rt", 0) != 0) { known = false; continue; }
+      const double x = beat / per, sd = seedOf(m);
+      double v = 0;
+      if (ty == "steps") {
+        const int n = std::clamp((int)std::lround(num(p, "n", 16)), 2, 16);
+        const double k = std::floor(x), fr = x - k, gl = num(p, "gl", 0);
+        const int s = (int)((((long long)k % n) + n) % n);
+        Value st = p.get("st");
+        auto at = [&](int q) { return (size_t)q < st.size() && st.at((size_t)q).isNum() ? st.at((size_t)q).num() : 0.0; };
+        v = fr < 1 - gl || gl == 0 ? at(s) : at(s) + (at((s + 1) % n) - at(s)) * ((fr - (1 - gl)) / gl);
+        if (!uniOf(ty, p)) v = v * 2 - 1;
+      } else {
+        const double c = x + (ty == "lfo" ? num(p, "ph", 0) : 0), k = std::floor(c), ph = c - k;
+        if (ty == "lfo") switch ((int)num(p, "sh", 0)) {
+          case 0: v = std::sin(ph * 2 * kPi); break;
+          case 1: v = 1 - 4 * std::fabs(ph - .5); break;
+          case 2: v = ph * 2 - 1; break;
+          case 3: v = 1 - ph * 2; break;
+          case 4: v = ph < .5 ? 1 : -1; break;
+          case 5: v = hsh(k, sd); break;
+          default: v = smo(c, sd);
+        } else {
+          const int mode = (int)num(p, "mode", 1);
+          v = mode == 0 ? hsh(k, sd) : mode == 1 ? smo(c, sd) : std::clamp(.65 * smo(c, sd) + .45 * smo(c * 2.71 + 17.3, sd + 7), -1.0, 1.0);
+        }
+        if (uniOf(ty, p)) v = v * .5 + .5;
+      }
+      o.now += v * d;
+    }
+  }
+  o.live = o.any && known;
+  return o;
+}
+
+std::string modsJson(const Value& T, int ti, const std::string& pid) {
+  if (ti < 0 || (size_t)ti >= T.size()) return "";
+  Value t = T.at((size_t)ti), M = t.get("mods");
+  const std::string id = text(t.get("id"));
+  std::string o;
+  for (size_t i = 0; i < M.size(); ++i) {
+    Value m = M.at(i), R = m.get("routes"), p = m.get("p");
+    const std::string ty = text(m.get("type"));
+    for (size_t r = 0; r < R.size(); ++r) {
+      if (text(R.at(r).get("pid")) != pid) continue;
+      std::string e = "{\"t\":";
+      auto n = [&](const char* k, double v) { e += std::string(",\"") + k + "\":" + jnum(v); };
+      if (ty == "lfo" || ty == "rnd" || ty == "steps") {
+        e += ty == "lfo" ? "0" : ty == "rnd" ? "1" : "2";
+        const double per = periodOf(ty, p);
+        n("per", per);
+        if (per <= 0) n("hz", std::max(0.001, num(p, "hz", 1)));
+        if (ty == "lfo") { n("sh", num(p, "sh", 0)); n("ph", num(p, "ph", 0)); }
+        if (ty == "rnd") n("mode", num(p, "mode", 1));
+        if (ty == "steps") {
+          n("n", std::round(num(p, "n", 16))); n("gl", num(p, "gl", 0)); n("bi", uniOf(ty, p) ? 0 : 1);
+          Value st = p.get("st");
+          e += ",\"st\":[";
+          for (int s = 0; s < 16; ++s) e += (s ? "," : "") + jnum((size_t)s < st.size() && st.at((size_t)s).isNum() ? st.at((size_t)s).num() : 0);
+          e += "]";
+        } else { n("uni", uniOf(ty, p) ? 1 : 0); n("sd", seedOf(m)); }
+        n("rt", num(p, "rt", 0));
+      } else if (ty == "env") {
+        e += "\"env\"";
+        n("a", num(p, "a", 10)); n("dc", num(p, "d", 200)); n("su", num(p, "s", .6)); n("rl", num(p, "r", 300));
+      } else if (ty == "side") {
+        e += "\"side\"";
+        n("th", num(p, "th", -40)); n("at", num(p, "at", 5)); n("rl", num(p, "rl", 120)); n("inv", num(p, "inv", 1) != 0 ? 1 : 0);
+        const std::string src = text(p.get("src"));
+        if (trackAt(T, src) >= 0) e += ",\"src\":" + jstr(src);  // else its own track
+      } else continue;
+      n("amt", num(p, "amt", 1));
+      n("d", depthOf(R.at(r)));
+      e += ",\"on\":" + jstr(id) + "}";
+      o += (o.empty() ? "" : ",") + e;
+    }
+  }
+  return o;
+}
+
+std::vector<std::string> modulatedPids(const Value& T) {
+  std::vector<std::string> o;
+  for (size_t i = 0; i < T.size(); ++i) {
+    Value M = T.at(i).get("mods");
+    const std::string id = text(T.at(i).get("id"));
+    for (size_t m = 0; m < M.size(); ++m) {
+      Value R = M.at(m).get("routes");
+      for (size_t r = 0; r < R.size(); ++r) {
+        std::string pid = text(R.at(r).get("pid"));
+        if (pidTrack(pid) == id && std::find(o.begin(), o.end(), pid) == o.end()) o.push_back(pid);  // a track's modulators move its own knobs
+      }
+    }
+  }
+  return o;
+}
+
+std::string knobAddress(const Knob& k) {
+  switch (k.kind) {
+    case Knob::Vol: case Knob::Pan: return "\"n\":" + jstr(k.track) + ",\"k\":\"" + k.key + "\"";
+    case Knob::Send: return "\"n\":" + jstr(k.key) + ",\"k\":\"send\",\"from\":" + jstr(k.track);
+    case Knob::Inst: return "\"n\":" + jstr(k.track) + ",\"k\":\"inst\",\"key\":" + jstr(k.key);
+    case Knob::Fx: return "\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"key\":" + jstr(k.key);
+    default: return "";
+  }
+}
+
+std::string knobParam(const Knob& k, double n, double gain) {
+  const std::string v = jnum(k.real(n) * (k.kind == Knob::Vol ? gain : 1));
+  switch (k.kind) {
+    case Knob::Vol: case Knob::Pan: return "{\"n\":" + jstr(k.track) + ",\"k\":\"" + k.key + "\",\"v\":" + v + "}";
+    case Knob::Send: return "{\"n\":" + jstr(k.key) + ",\"k\":\"send\",\"from\":" + jstr(k.track) + ",\"v\":" + v + "}";
+    case Knob::Inst: return "{\"n\":" + jstr(k.track) + ",\"k\":\"inst\",\"p\":{" + jstr(k.key) + ":" + v + "}}";
+    case Knob::Fx: return k.fx < 0 ? "" : "{\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"p\":{" + jstr(k.key) + ":" + v + "}}";
+    default: return "";
+  }
+}
+
+}  // namespace fn::song

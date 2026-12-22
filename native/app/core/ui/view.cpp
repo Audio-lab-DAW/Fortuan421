@@ -4,12 +4,16 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkColorFilter.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkRegion.h"
 #include "include/core/SkSurface.h"
 #include "yoga/Yoga.h"
+
+#include <unordered_set>
 
 namespace fn::ui {
 
@@ -24,10 +28,23 @@ static YGConfigRef cfg() {
 
 // ======================================================================= View
 
-View::View() : fNode(YGNodeNewWithConfig(cfg())) { YGNodeSetContext(fNode, this); }
+// every live view (task WLP crash fix, build 270: a mouse-up reached a captured view that was already freed). The window
+// checks a remembered view (capture, hover, focus) against this set before it calls it.
+static std::unordered_set<const View*>& liveViews() {
+  // never destroyed: a view that goes while the app exits still takes itself out (libc++ crashes on a destroyed set)
+  static auto& s = *new std::unordered_set<const View*>;
+  return s;
+}
+bool View::alive(const View* v) { return v && liveViews().count(v); }
+
+View::View() : fNode(YGNodeNewWithConfig(cfg())) {
+  YGNodeSetContext(fNode, this);
+  liveViews().insert(this);
+}
 
 View::~View() {
-  if (fWin) fWin->forget(this);
+  liveViews().erase(this);
+  if (fWin) { fWin->forget(this); fWin->dropOverlay(this); }
   for (auto& k : fKids) YGNodeRemoveChild(fNode, k->fNode);
   fKids.clear();
   YGNodeFree(fNode);
@@ -36,6 +53,7 @@ View::~View() {
 void View::attach(Window* w) {
   if (fWin && fWin != w) {
     fWin->forget(this);
+    fWin->dropOverlay(this);
     fHover = fFocus = false;
   }
   fWin = w;
@@ -148,6 +166,20 @@ void View::relayout() {
 }
 void View::animate() { if (fWin) fWin->animate(this); }
 void View::wakeAt(double t) { if (fWin) fWin->wakeAt(this, t); }
+void View::useOverlay() { if (fWin) fWin->useOverlay(this); }
+void View::overlayMoved() { if (fWin) fWin->overlayMoved(this); }
+bool LinePos::moved(const View* v, double x, double lo, double hi) {
+  const int p = x < lo || x > hi ? kGone : (int)std::lround(x * v->pixelScale());
+  if (p == px) return false;
+  px = p;
+  return true;
+}
+float LinePos::snap(const View* v, float x) { return std::round(x * v->pixelScale()) / v->pixelScale(); }
+SkRect LinePos::line(const View* v, float x, float width, float top, float bottom) {
+  const float k = v->pixelScale(), w = std::max(1.f, std::round(width * k));
+  return SkRect::MakeLTRB((std::round(x * k) - std::floor(w / 2)) / k, top, (std::round(x * k) - std::floor(w / 2) + w) / k, bottom);
+}
+float View::pixelScale() const { return fWin ? fWin->pixelScale() : 1; }
 void View::focus() { if (fWin) fWin->focus(this); }
 double View::now() const { return fWin ? fWin->now() : 0; }
 
@@ -158,6 +190,11 @@ Window::Window(Host& host, const TextKit& text) : fHost(host), fText(text), fThe
 Window::~Window() {
   fLayers.clear();
   fRoot.reset();
+}
+
+Materials& Window::materials() {
+  if (!fMat) fMat = std::make_unique<Materials>(*this);
+  return *fMat;
 }
 
 void Window::setRoot(std::unique_ptr<View> r) {
@@ -184,7 +221,13 @@ void Window::setTheme(const std::string& id) {
 }
 
 void Window::setZoom(float z) {
-  z = std::clamp(z, 0.75f, 1.5f);
+  fZoomAsked = std::clamp(z, kZoomMin, kZoomMax);
+  fitZoom();
+}
+
+void Window::fitZoom() {
+  float z = fZoomAsked;
+  if (fPtsW > 0 && z > 1) z = std::clamp(std::min(fPtsW / 480, fPtsH / 300), 1.f, z);
   if (z == fTheme.zoom) return;
   fTheme.zoom = z;
   invalidateAll();
@@ -194,20 +237,39 @@ void Window::setZoom(float z) {
 void Window::invalidateWin(const SkRect& r) {
   if (fAllDirty || r.isEmpty()) return;
   SkRect u = r;
-  // merge with any rectangle it touches; past 24 rectangles, one bounding box
+  // glass blurs what is under it: an area touching a glass view is redrawn with the whole glass and the blur's reach
+  auto glass = [this](SkRect& u) {
+    if (fMat)
+      for (auto& b : fMat->backdrops) {
+        if (b.v->hidden()) continue;
+        SkRect g = b.v->winRect().makeOutset(b.reach, b.reach);
+        if (SkRect::Intersects(g, u) && !u.contains(g)) u.join(g);
+      }
+  };
+  glass(u);
+  // merge with any rectangle it touches, or a close neighbour of the same height in the same row (a row of meters
+  // becomes one band instead of collapsing the whole window into one box); past 24 rectangles, one bounding box
+  auto area = [](const SkRect& a) { return a.width() * a.height(); };
   for (size_t i = 0; i < fDirty.size();) {
-    if (SkRect::Intersects(fDirty[i], u.makeOutset(2, 2))) {
-      u.join(fDirty[i]);
+    SkRect j = u;
+    j.join(fDirty[i]);
+    const SkRect& d = fDirty[i];
+    bool sameRow = std::fabs(d.top() - u.top()) < 1 && std::fabs(d.bottom() - u.bottom()) < 1 &&
+                   SkRect::Intersects(d, u.makeOutset(16, 0));
+    if (SkRect::Intersects(d, u.makeOutset(2, 2)) || (sameRow && area(j) <= 1.8f * (area(u) + area(d)))) {
+      u = j;
       fDirty.erase(fDirty.begin() + i);
       i = 0;
     } else {
       ++i;
     }
   }
+  glass(u);
   fDirty.push_back(u);
   if (fDirty.size() > 24) {
     SkRect b = fDirty[0];
     for (auto& d : fDirty) b.join(d);
+    glass(b);  // the bounding box may now cut through a glass
     fDirty = {b};
   }
   fHost.requestFrame();
@@ -240,12 +302,13 @@ void Window::forget(View* v) {
   fAnim.erase(std::remove(fAnim.begin(), fAnim.end(), v), fAnim.end());
   fWakes.erase(std::remove_if(fWakes.begin(), fWakes.end(), [v](const Wake& w) { return w.v == v; }), fWakes.end());
   fToasts.erase(std::remove(fToasts.begin(), fToasts.end(), v), fToasts.end());
+  if (fMat) fMat->forget(v);
 }
 
 bool Window::needsFrame(double now) const {
   // pending wakes keep the clock running until they come due (the platform has no timers to give us; the cost is a
   // cheap frame that only copies the backing surface, see DrawStats::framesBlitOnly)
-  return fAllDirty || !fDirty.empty() || fLayoutDirty || !fAnim.empty() || !fWakes.empty() || fTipDue >= 0;
+  return fPresent || fAllDirty || !fDirty.empty() || fLayoutDirty || !fAnim.empty() || !fWakes.empty() || fTipDue >= 0;
 }
 
 // ---- layout
@@ -266,11 +329,15 @@ void Window::collectMoved(View* v, float ox, float oy) {
 
 void Window::layoutLayer(Layer& l) {
   View* v = l.v.get();
+  if (l.modal || v->floats) v->fitTo(fSize);
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
   float w = YGNodeLayoutGetWidth(v->fNode), h = YGNodeLayoutGetHeight(v->fNode);
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));
   float y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - h - 4));
-  if (l.modal) {  // dialogs centre
+  if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
+    x = std::clamp(l.at.x(), std::min(4.f, 90 - w), std::max(4.f, fSize.width() - 90));
+    y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - 40));
+  } else if (l.modal) {  // dialogs centre
     x = std::round((fSize.width() - w) / 2);
     y = std::round((fSize.height() - h) / 2.5f);
   }
@@ -314,6 +381,8 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fHidden) return;
   SkRect r = v->fFrame;
   if (!SkRect::Intersects(r.makeOutset(v->outset, v->outset), clip)) return;
+  // task NPF: meters under an opaque view are drawn now, so the view covers them instead of the pass drawing them on top
+  if (fMat && v->coversMeters && fMat->meters.pending()) fMat->meters.flush(c, fTheme);
   c->save();
   c->translate(r.x(), r.y());
   if (v->alpha < 1) {
@@ -321,6 +390,7 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
     SkRect lb = v->bounds().makeOutset(v->outset, v->outset);
     c->saveLayerAlphaf(&lb, v->alpha);
   }
+  const size_t metersBefore = fMat ? fMat->meters.pending() : 0;
   v->paint(c, x);
   ++fStats.viewsPainted;
   if (!v->fKids.empty()) {
@@ -336,6 +406,8 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
       for (auto& k : v->fKids) paintTree(k.get(), c, x, cl);
     c->restore();
   }
+  // a fader cap or pan line over its own meters: draw those meters first (one small draw for this view)
+  if (fMat && v->paintsOverMeters && fMat->meters.pending() > metersBefore) fMat->meters.flush(c, fTheme);
   v->paintOver(c, x);
   if (v->alpha < 1) c->restore();
   c->restore();
@@ -355,9 +427,88 @@ void Window::runWakes() {
   if (fTipDue >= 0 && fNow >= fTipDue) showTip();
 }
 
-void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full) {
+// ---- moving lines (task SPB)
+
+void Window::useOverlay(View* v) {
+  if (std::find(fOverlays.begin(), fOverlays.end(), v) == fOverlays.end()) fOverlays.push_back(v);
+}
+
+void Window::dropOverlay(View* v) { fOverlays.erase(std::remove(fOverlays.begin(), fOverlays.end(), v), fOverlays.end()); }
+
+bool Window::shown(const View* v) const {
+  for (; v; v = v->fParent) if (v->fHidden || v->alpha <= 0.004f) return false;
+  return true;
+}
+
+void Window::overlayMoved(View* v) {
+  if (!shown(v)) return;
+  useOverlay(v);
+  fPresent = true;
+  fHost.requestFrame();
+}
+
+void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
+  const float k = pixelScale();
+  for (View* v : fOverlays) {
+    if (!shown(v)) continue;
+    SkRect vis = v->winRect();
+    float alpha = v->alpha;
+    std::vector<SkRect> over;  // what was painted after this view
+    const View* top = v;
+    for (const View* p = v->fParent; p; top = p, p = p->fParent) {
+      alpha *= p->alpha;
+      if (p->clips && !vis.intersect(p->winRect())) { vis.setEmpty(); break; }
+      bool after = false;
+      for (auto& s : p->fKids) {
+        if (s.get() == top) { after = true; continue; }
+        if (after && !s->fHidden && s->alpha > 0.004f) over.push_back(s->winRect());
+      }
+    }
+    if (vis.isEmpty()) continue;
+    int dims = 0;
+    bool above = top == fRoot.get();
+    for (auto& l : fLayers) {
+      if (l.v.get() == top) { above = true; continue; }
+      if (!above) continue;
+      if (l.modal) ++dims;
+      if (!l.v->fHidden) over.push_back(l.v->fFrame);
+    }
+    if (!above) continue;  // not in this window's tree
+    c->save();
+    c->scale(k, k);
+    c->clipRect(vis);
+    for (const SkRect& o : over)
+      if (SkRect::Intersects(o, vis)) c->clipRect(o, SkClipOp::kDifference);
+    if (alpha < 1 || dims) {  // as dimmed as the picture under it
+      SkPaint lp;
+      lp.setAlphaf(alpha);
+      const float keep = std::pow(1 - 110 / 255.f, (float)dims);
+      if (dims) lp.setColorFilter(SkColorFilters::Blend(SkColor4f{0, 0, 0, 1 - keep}, nullptr, SkBlendMode::kSrcATop));
+      c->saveLayer(&vis, &lp);
+    }
+    const SkRect r = v->winRect();
+    c->translate(r.x(), r.y());
+    v->paintOverlay(c, x);
+    if (alpha < 1 || dims) c->restore();
+    c->restore();
+  }
+}
+
+bool Window::prepare(int widthPx, int heightPx, float scale, double now) {
+  fPrepared = step(widthPx, heightPx, scale, now);
+  if (!fPrepared) ++fStats.framesSkipped;
+  return fPrepared;
+}
+
+// due wakes, animation ticks and layout; true = something on the screen has to change
+bool Window::step(int widthPx, int heightPx, float scale, double now) {
   fNow = now;
   fGrave.clear();
+  if (widthPx / scale != fPtsW || heightPx / scale != fPtsH) {
+    fPtsW = widthPx / scale;
+    fPtsH = heightPx / scale;
+    fitZoom();
+  }
   const float k = scale * fTheme.zoom;
   SkSize sz{widthPx / k, heightPx / k};
   if (sz != fSize || scale != fScale) {
@@ -379,7 +530,14 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
     }
   }
   if (fLayoutDirty) layoutAll();
+  if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) fAllDirty = true;
+  return fPresent || fAllDirty || !fDirty.empty();
+}
 
+void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full) {
+  if (!fPrepared || now != fNow) step(widthPx, heightPx, scale, now);
+  fPrepared = fPresent = false;
+  const float k = pixelScale();
   if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) {
     SkImageInfo ii = SkImageInfo::MakeN32Premul(widthPx, heightPx, target->imageInfo().refColorSpace());
     fBacking = target->makeSurface(ii);
@@ -415,7 +573,9 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
       c->scale(k, k);
       c->clipRect(r);
       c->drawColor(fTheme.bg, SkBlendMode::kSrc);
+      if (fMat) fMat->meters.beginRect();
       if (fRoot) paintTree(fRoot.get(), c, x, r);
+      if (fMat) fMat->meters.flush(c, fTheme);  // every meter of this area in one draw, over the tree, under the layers
       for (auto& l : fLayers) {
         if (l.modal) {  // dim what is under a dialog
           c->save();
@@ -423,6 +583,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
           c->restore();
         }
         paintTree(l.v.get(), c, x, r);
+        if (fMat) fMat->meters.flush(c, fTheme);  // meters of a floating window or dialog: inside it, under the next layer
       }
       c->restore();
     }
@@ -432,10 +593,13 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
     fStats.dirtyShare = std::min(1.0, area / std::max(1.0, (double)win.width() * win.height()));
   } else {
     ++fStats.framesBlitOnly;
+    fStats.dirtyRects = 0;
+    fStats.dirtyShare = 0;
   }
   SkPaint copy;
   copy.setBlendMode(SkBlendMode::kSrc);  // a plain copy, no blending
   fBacking->draw(target, 0, 0, SkSamplingOptions(), &copy);
+  if (!fOverlays.empty()) paintOverlays(target, Ctx{fTheme, fText, now});
 }
 
 // ---- hit testing and input
@@ -463,7 +627,7 @@ View* Window::hitTest(SkPoint p, View** layerOut) const {
 
 void Window::setHover(View* v) {
   if (v == fHover) return;
-  View* old = fHover;
+  View* old = View::alive(fHover) ? fHover : nullptr;
   fHover = v;
   if (old) { old->fHover = false; old->hoverChanged(); }
   if (v) { v->fHover = true; v->hoverChanged(); }
@@ -483,12 +647,89 @@ void Window::tooltipTarget(View* t) {
 
 void Window::showTip() {
   fTipDue = -1;
-  if (!fTipFor || fCapture) return;
+  if (!tipsOn || !fTipFor || fCapture) return;
   SkRect r = fTipFor->winRect();
   fTip = openLayer(makeTooltip(fTipFor->tip), {r.x(), r.bottom() + 6}, false, false);
 }
 
+void Window::updateCursor() {
+  View* v = fCapture ? fCapture : fHover;
+  if (v && !View::alive(v)) v = nullptr;
+  Cursor c = Cursor::None;
+  for (; v && c == Cursor::None; v = v->fParent) c = v->fEnabled ? v->cursorAt(v->toLocal(fPtr), fMods) : Cursor::Arrow;
+  if (c == Cursor::None) c = Cursor::Arrow;
+  if (c != fCursor) { fCursor = c; fHost.setCursor(c); }
+}
+
+void Window::modifiers(uint32_t mods) {
+  if (mods == fMods) return;
+  fMods = mods;
+  updateCursor();
+}
+
+// ---- moving windows (task MWA): one mechanism for every layer, nothing per window
+
+Window::Layer* Window::layerOf(const View* v) {
+  for (auto& l : fLayers)
+    if (l.v.get() == v) return &l;
+  return nullptr;
+}
+
+std::string Window::layerName(const View* v) {
+  if (!v->winId.empty()) return v->winId;
+  std::string s = v->describe();
+  for (size_t i = 0; s.empty() && i < v->fKids.size(); ++i) s = layerName(v->fKids[i].get());
+  return s;
+}
+
+// The pressed window comes to the front, unless a menu, pop-up, dialog or notification is above it.
+void Window::raiseLayer(View* v) {
+  size_t i = 0;
+  while (i < fLayers.size() && fLayers[i].v.get() != v) ++i;
+  if (i + 1 >= fLayers.size() || !v->movable || fLayers[i].modal) return;
+  for (size_t k = i + 1; k < fLayers.size(); ++k)
+    if (fLayers[k].modal || fLayers[k].closeOutside || !fLayers[k].v->movable) return;
+  std::rotate(fLayers.begin() + i, fLayers.begin() + i + 1, fLayers.end());
+  invalidateWin(v->fFrame.makeOutset(12, 12));
+}
+
+void Window::moveLayer(const PointerEvent& e) {
+  Layer* l = layerOf(fMove);
+  if (e.kind == PointerEvent::Move && l) {
+    const float dx = e.x - fMoveFrom.x(), dy = e.y - fMoveFrom.y();
+    if (!fMoving) {
+      if (dx * dx + dy * dy < 9) return;  // a click is not a move
+      fMoving = true;
+      closeLayersAbove(fMove);  // its open menus
+      l = layerOf(fMove);
+      l->moved = true;
+      l->closeOutside = false;  // a pop-up put somewhere on purpose stays open
+      if (l->modal && fMove->floats) { l->modal = false; invalidateAll(); }
+    }
+    l->at = {fMoveAt.x() + dx, fMoveAt.y() + dy};
+    layoutDirty();
+  } else if (e.kind == PointerEvent::Up) {
+    View* v = fMove;
+    fMove = nullptr;
+    if (fMoving && l && !l->modal) {
+      const std::string n = layerName(v);
+      if (!n.empty()) {
+        places[n] = {v->fFrame.x(), v->fFrame.y()};
+        if (onPlaced) onPlaced();
+      }
+    }
+    fMoving = false;
+    setHover(hitTest({e.x, e.y}));
+  }
+}
+
 void Window::pointer(const PointerEvent& in) {
+  if (in.kind != PointerEvent::Leave) fMods = in.mods;
+  route(in);
+  updateCursor();
+}
+
+void Window::route(const PointerEvent& in) {
   PointerEvent e = in;
   e.x /= fTheme.zoom;
   e.y /= fTheme.zoom;
@@ -498,6 +739,16 @@ void Window::pointer(const PointerEvent& in) {
     setHover(nullptr);
     return;
   }
+  if (fPressUsed) {
+    if (e.kind == PointerEvent::Up) fPressUsed = false;
+    return;
+  }
+  if (e.kind == PointerEvent::Down && pressFilter && !fCapture && pressFilter(e, p)) { fPressUsed = true; return; }
+  if (fCapture && !View::alive(fCapture)) fCapture = nullptr;  // freed without the window hearing of it
+  if (fHover && !View::alive(fHover)) fHover = nullptr;
+  if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
+  if (fMove && e.kind != PointerEvent::Down) { moveLayer(e); return; }
+  fMove = nullptr;
   if (fCapture && e.kind != PointerEvent::Down) {
     View* c = fCapture;
     c->pointer(e, c->toLocal(p));
@@ -513,7 +764,7 @@ void Window::pointer(const PointerEvent& in) {
   if (e.kind == PointerEvent::Move) {
     setHover(h);
     for (View* v = h; v; v = v->fParent)
-      if (v->fEnabled && v->pointer(e, v->toLocal(p))) break;
+      if ((v->fEnabled && v->pointer(e, v->toLocal(p))) || !View::alive(v)) break;
     return;
   }
   if (e.kind == PointerEvent::Down) {
@@ -525,18 +776,35 @@ void Window::pointer(const PointerEvent& in) {
     for (auto& l : fLayers)
       if (l.v.get() == layer) insideMenu = true;
     std::vector<View*> close;
+    // a double right-click goes through the menu its first press opened, to what is under it
+    const bool through = e.button == 1 && e.clicks >= 2;
     for (auto& l : fLayers)
-      if (l.closeOutside && !l.modal && !insideMenu) close.push_back(l.v.get());
+      if (l.closeOutside && !l.modal && (!insideMenu || through)) close.push_back(l.v.get());
     for (View* v : close) closeLayer(v);
-    if (!close.empty()) return;
+    if (!close.empty()) {
+      if (!through) return;
+      h = hitTest(p, &layer);
+    }
     View* f = h;
     while (f && !(f->canFocus() && f->fEnabled)) f = f->fParent;
     if (f || !layer) focus(f);
-    for (View* v = h; v; v = v->fParent)
+    if (layer) raiseLayer(layer);
+    bool grab = layer && layer->movable && e.button == 0;  // nobody takes the press: it moves the window
+    for (View* v = h; v; v = v->fParent) {
+      if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
       if (v->fEnabled && v->pointer(e, v->toLocal(p))) {
-        fCapture = v;
+        fCapture = View::alive(v) ? v : nullptr;
+        grab = false;
         break;
       }
+      if (!View::alive(v)) { grab = false; break; }  // the handler freed its own tree: stop walking up through freed parents
+    }
+    if (grab && layerOf(layer)) {
+      fMove = layer;
+      fMoving = false;
+      fMoveFrom = p;
+      fMoveAt = {layer->fFrame.x(), layer->fFrame.y()};
+    }
   }
 }
 
@@ -548,13 +816,14 @@ void Window::scroll(const ScrollEvent& in) {
   for (View* v = hitTest(p); v; v = v->fParent)
     if (v->scroll(e, v->toLocal(p))) {
       setHover(hitTest(p));  // content moved under the pointer
+      updateCursor();
       return;
     }
 }
 
 void Window::focus(View* v) {
   if (v == fFocus) return;
-  View* old = fFocus;
+  View* old = View::alive(fFocus) ? fFocus : nullptr;
   fFocus = v;
   if (old) { old->fFocus = false; old->focusChanged(); }
   if (v) { v->fFocus = true; v->focusChanged(); }
@@ -580,8 +849,24 @@ void Window::cycleFocus(bool back) {
   focus(all[i]);
 }
 
+void Window::replaceShortcuts(const std::string& owner, std::vector<Shortcut> list) {
+  std::vector<Shortcut> out;
+  bool placed = false;
+  for (auto& s : fShortcuts) {
+    if (s.owner != owner) { out.push_back(std::move(s)); continue; }
+    if (!placed) { for (auto& n : list) out.push_back(n); placed = true; }
+  }
+  if (!placed) for (auto& n : list) out.push_back(n);
+  fShortcuts = std::move(out);
+}
+
 bool Window::key(const KeyEvent& e) {
-  if (!e.down) return false;
+  if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
+  if (!e.down) {
+    for (View* v = fFocus; v; v = v->fParent)
+      if (v->fEnabled && v->keyUp(e)) return true;
+    return false;
+  }
   // the top layer (an open menu or dialog) gets keys first
   if (View* t = topLayer()) {
     if (t->key(e)) return true;
@@ -607,6 +892,7 @@ bool Window::key(const KeyEvent& e) {
 }
 
 bool Window::text(const TextEvent& e) {
+  if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   for (View* v = fFocus; v; v = v->fParent)
     if (v->fEnabled && v->text(e)) return true;
   return false;
@@ -616,8 +902,18 @@ bool Window::text(const TextEvent& e) {
 
 View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool closeOutside) {
   View* p = v.get();
+  bool moved = false;
+  if (p->movable && (p->floats || (!modal && !closeOutside))) {  // back where it was left
+    auto it = places.find(layerName(p));
+    if (it != places.end()) { at = it->second; moved = true; closeOutside = false; if (p->floats) modal = false; }
+  }
+  if (p->floats || closeOutside) {  // one of a kind, also when the first one was moved and so stayed open
+    const std::string n = layerName(p);
+    for (size_t i = 0; i < fLayers.size(); ++i)
+      if (fLayers[i].moved && !n.empty() && layerName(fLayers[i].v.get()) == n) { closeLayer(fLayers[i].v.get()); break; }
+  }
   v->attach(this);
-  fLayers.push_back({std::move(v), at, modal, closeOutside});
+  fLayers.push_back({std::move(v), at, modal, closeOutside, moved});
   if (modal) invalidateAll();  // the dim covers the whole window
   layoutDirty();
   return p;
@@ -626,6 +922,7 @@ View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool cl
 void Window::closeLayer(View* v) {
   for (size_t i = 0; i < fLayers.size(); ++i)
     if (fLayers[i].v.get() == v) {
+      if (fMove == v) fMove = nullptr;
       invalidateWin(v->fFrame.makeOutset(12, 12));
       if (fLayers[i].modal) invalidateAll();
       v->attach(nullptr);  // forgets hover, capture, focus, ticks and wakes of the whole layer
@@ -639,7 +936,8 @@ void Window::closeLayer(View* v) {
 void Window::closeLayersAbove(View* keep) {
   for (size_t i = fLayers.size(); i-- > 0;) {
     if (fLayers[i].v.get() == keep) return;
-    if (!fLayers[i].modal && fLayers[i].v.get() != fTip &&
+    // task NUI13: floating windows (opened with closeOutside = false: plug-in windows, device layers) stay
+    if (!fLayers[i].modal && fLayers[i].closeOutside && fLayers[i].v.get() != fTip &&
         std::find(fToasts.begin(), fToasts.end(), fLayers[i].v.get()) == fToasts.end())
       closeLayer(fLayers[i].v.get());
   }

@@ -1,0 +1,949 @@
+// Fortuan Native (task NUI stage 9): headless checks of the device panels, pictures and the browser drawer.
+//   fortuan_native_devices_test --out DIR [--ids docs/ids-devices.txt]
+// Exit code 0 = every check passed. DIR gets one PNG per device panel (devices/fx-<type>.png, inst-<type>.png), two
+// contact sheets, the browser in both modes and a chain.
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <sstream>
+#include <string>
+
+#include "core/text.h"
+#include "core/ui/view.h"
+#include "core/ui/widgets.h"
+#include "devices/browser.h"
+#include "devices/dock.h"
+#include "devices/song_link.h"
+#include "json.h"
+#include "devices/catalog.h"
+#include "devices/panel.h"
+#include "devices/track_pick.h"
+#include "scene.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "platform/fontmgr.h"
+#include "yoga/Yoga.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using namespace fn::dev;
+using fn::ui::View;
+
+namespace {
+int gFails = 0, gChecks = 0;
+void check(bool ok, const std::string& what) {
+  ++gChecks;
+  if (!ok || std::getenv("FN_VERBOSE")) std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+
+struct TestHost : Host {
+  std::string clip;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string& s) override { clip = s; }
+  std::string clipboardText() override { return clip; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return "/tmp"; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+struct Rig {
+  TestHost host;
+  TextKit text{host.fm};
+  ui::Window win{host, text};
+  sk_sp<SkSurface> surf;
+  int W, H;
+  double now = 0;
+  View* root;
+  Rig(int w, int h) : W(w), H(h) {
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+    auto r = std::make_unique<View>();
+    r->padding(10).alignItems(0);
+    root = r.get();
+    win.setRoot(std::move(r));
+  }
+  void frame(bool full = false) {
+    now += 1 / 60.0;
+    win.draw(surf->getCanvas(), W, H, 1, now, full);
+  }
+  void settle() { for (int i = 0; i < 6; ++i) frame(); }
+  void png(const std::string& path, SkIRect crop = SkIRect::MakeEmpty()) {
+    frame(true);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    if (!crop.isEmpty()) {
+      crop.intersect(SkIRect::MakeWH(W, H));
+      pm.extractSubset(&pm, crop);
+    }
+    fs::create_directories(fs::path(path).parent_path());
+    SkFILEWStream f(path.c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  }
+  void click(SkPoint p, int clicks = 1) {
+    PointerEvent e;
+    e.x = p.x(); e.y = p.y(); e.clicks = clicks;
+    e.kind = PointerEvent::Move; win.pointer(e);
+    e.kind = PointerEvent::Down; win.pointer(e);
+    e.kind = PointerEvent::Up; win.pointer(e);
+    frame();
+  }
+  void drag(SkPoint a, SkPoint b) {
+    PointerEvent e;
+    e.x = a.x(); e.y = a.y();
+    e.kind = PointerEvent::Move; win.pointer(e);
+    e.kind = PointerEvent::Down; win.pointer(e);
+    for (int i = 1; i <= 8; ++i) {
+      e.kind = PointerEvent::Move;
+      e.x = a.x() + (b.x() - a.x()) * i / 8; e.y = a.y() + (b.y() - a.y()) * i / 8;
+      win.pointer(e);
+      frame();
+    }
+    e.kind = PointerEvent::Up; win.pointer(e);
+    frame();
+  }
+};
+
+SkPoint mid(View* v) { SkRect r = v->winRect(); return {r.centerX(), r.centerY()}; }
+
+// every view inside the panel's area (nothing spills out of the device)
+bool inside(View* v, const SkRect& box, std::string& bad) {
+  for (auto& k : v->children()) {
+    if (k->hidden()) continue;
+    SkRect r = k->winRect();
+    if (r.width() > 0 && (r.right() > box.right() + 1.5f || r.bottom() > box.bottom() + 1.5f)) {
+      bad = k->describe().empty() ? "a child" : k->describe();
+      return false;
+    }
+    if (!inside(k.get(), box, bad)) return false;
+  }
+  return true;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "devices-out", ids = "";
+  for (int i = 1; i + 1 < argc; ++i) {
+    if (std::string(argv[i]) == "--out") out = argv[i + 1];
+    if (std::string(argv[i]) == "--ids") ids = argv[i + 1];
+  }
+  fs::create_directories(out);
+  const Catalog& cat = Catalog::get();
+  check(cat.effects().size() >= 60, "catalog has the page's effects (" + std::to_string(cat.effects().size()) + ")");
+  check(cat.instruments().size() >= 40, "catalog has the page's instruments (" + std::to_string(cat.instruments().size()) + ")");
+  // every device id the page released has its device
+  if (ids.empty()) for (auto p : {"docs/ids-devices.txt", "../docs/ids-devices.txt", "../../docs/ids-devices.txt"}) if (fs::exists(p)) ids = p;
+  if (!ids.empty()) {
+    std::ifstream f(ids);
+    std::set<std::string> types;
+    for (std::string ln; std::getline(f, ln);)
+      if (ln.rfind("device.", 0) == 0) types.insert(ln.substr(7, ln.find('.', 7) - 7));
+    int missing = 0;
+    for (auto& t : types)
+      if (!cat.fx(t) && !cat.inst(t)) { ++missing; std::printf("     no device for id type %s\n", t.c_str()); }
+    check(missing == 0, "every device id type in ids-devices.txt has a native device (" + std::to_string(types.size()) + ")");
+  }
+  // formats
+  ParamDef q{"t", "Time", "s", 0.02, 2, 0.25};
+  check(q.format(0.25) == "250 ms" && q.format(1.5) == "1.50 s", "seconds format (" + q.format(0.25) + ", " + q.format(1.5) + ")");
+  ParamDef hz{"f", "Cutoff", "Hz", 40, 18000, 2500, true};
+  check(std::fabs(hz.fromNorm(hz.toNorm(2500)) - 2500) < 0.5 && hz.format(2500) == "2.50 kHz", "log Hz round trip + format");
+  ParamDef db{"g", "Gain", "dB", -24, 24, 0};
+  check(db.format(-6) == "\xE2\x88\x92" "6.0 dB", "minus sign in dB (" + db.format(-6) + ")");
+
+  // ---- every panel
+  int maxW = 0, worstOverflow = 0;
+  double worstMs = 0;
+  std::string worstName;
+  for (int inst = 0; inst < 2; ++inst) {
+    for (auto& d : inst ? cat.instruments() : cat.effects()) {
+      Rig r(1600, 240);
+      DeviceHost host;
+      int changes = 0;
+      host.changed = [&](const DeviceState&, const std::string&) { ++changes; };
+      auto t0 = std::chrono::steady_clock::now();
+      auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "d1"), &host);
+      r.settle();
+      double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+      if (ms > worstMs) { worstMs = ms; worstName = d.type; }
+      std::string tag = (inst ? "inst-" : "fx-") + d.type;
+      SkRect box = p->winRect();
+      maxW = std::max(maxW, (int)box.width());
+      SkRect pic = p->picture()->winRect();
+      check(std::fabs(pic.width() - (d.type == "eq" ? 300 : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
+      check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
+      bool ok = true;
+      for (int t = 0; t < p->tabCount(); ++t) {
+        p->selectTab(t);
+        r.settle();
+        std::string bad;
+        if (!inside(p, p->winRect(), bad)) {
+          ok = false;
+          ++worstOverflow;
+          std::printf("     %s tab %d: %s spills out of the panel\n", tag.c_str(), t, bad.c_str());
+        }
+        if (t == 0 || p->tabCount() > 1)
+          r.png(out + "/devices/" + tag + (t ? "-tab" + std::to_string(t + 1) : "") + ".png",
+                SkIRect::MakeXYWH(0, 0, std::min(1600, (int)box.right() + 10), 240));
+      }
+      p->selectTab(0);
+      check(ok, tag + ": every tab fits inside the panel");
+      check(box.width() < 1500, tag + ": panel width " + std::to_string((int)box.width()));
+      if (!d.presets.empty()) {
+        p->applyPreset((int)d.presets.size() - 1);
+        check(p->state().preset == d.presets.back().id && changes > 0, tag + ": preset applies");
+      }
+    }
+  }
+  std::printf("     widest panel %d pt, slowest build %.1f ms (%s), overflowing tabs %d\n", maxW, worstMs, worstName.c_str(), worstOverflow);
+
+  // ---- interaction on the Compressor
+  {
+    Rig r(1200, 260);
+    DeviceHost host;
+    std::string last;
+    bool removed = false, mods = false;
+    host.changed = [&](const DeviceState&, const std::string& k) { last = k; };
+    host.remove = [&](const std::string&) { removed = true; };
+    host.modulators = [&](const std::string&) { mods = true; };
+    const DeviceDef* d = cat.fx("comp");
+    auto* p = r.root->add<DevicePanel>(*d, DeviceState::fresh(*d, "c1"), &host);
+    r.settle();
+    ui::Dial* thr = p->dial("threshold");
+    check(thr != nullptr, "comp: threshold dial");
+    double before = p->state().get(*d, "threshold");
+    r.frame();
+    r.drag(mid(thr), {mid(thr).x(), mid(thr).y() - 60});
+    check(p->state().get(*d, "threshold") > before && last == "threshold", "comp: dragging the dial changes the value");
+    check(r.win.stats().dirtyShare < 0.35, "comp: a dial drag redraws only part of the window (" +
+          std::to_string((int)(r.win.stats().dirtyShare * 100)) + " %)");
+    double r0 = p->state().get(*d, "ratio");
+    double t0v = p->state().get(*d, "threshold");
+    SkRect pr = p->picture()->winRect();
+    r.drag({pr.centerX(), pr.centerY()}, {pr.centerX() - 50, pr.centerY() - 40});
+    check(p->state().get(*d, "threshold") < t0v && p->state().get(*d, "ratio") > r0, "comp: touching the picture moves threshold and ratio");
+    r.png(out + "/comp-touched.png", SkIRect::MakeWH(1200, 260));
+    // header buttons: power, Map, fold, remove
+    // task WLP: the side rail (power, show/hide visual, show/hide parameters, remove) and Map at the card's top right
+    std::map<std::string, IconButton*> ib;
+    std::function<void(View*)> walk = [&](View* v) {
+      for (auto& k : v->children()) {
+        std::string d = k->describe();
+        if (d == "On / off" || d == "Modulators" || d == "Show / hide the visual part" || d == "Show / hide the parameters" || d == "Remove")
+          ib[d] = static_cast<IconButton*>(k.get());
+        walk(k.get());
+      }
+    };
+    walk(p->children()[1].get());  // the body first; the rail's own twin button shows only while folded
+    { auto body = ib; walk(p->children()[0].get()); for (auto& [k, v] : body) ib[k] = v; }
+    std::vector<IconButton*> icons;
+    for (const char* n : {"On / off", "Modulators", "Show / hide the visual part", "Remove", "Show / hide the parameters"})
+      if (ib.count(n)) icons.push_back(ib[n]);
+    check(icons.size() == 5, "comp: rail has power and remove, the twin button has show/hide visual and parameters; Map on the card");
+    if (icons.size() == 5) {
+      SkRect rail = icons[0]->winRect();
+      check(ib["Remove"]->winRect().centerX() == rail.centerX() && rail.left() < p->picture()->winRect().left(),
+            "comp: the rail buttons sit in one column left of the picture");
+      SkRect hv = icons[2]->winRect(), hp = icons[4]->winRect(), pw = p->picture()->winRect();
+      View* card = icons[1];  // the parameter card: the outermost part right of the picture that holds the Map button
+      while (card->parent() && card->parent()->winRect().left() >= pw.right()) card = card->parent();
+      SkRect nx = card->winRect();
+      check(std::fabs(hv.right() - hp.left()) < 0.6f && std::fabs(hv.right() - (pw.right() + nx.left()) / 2) < 0.6f,
+            "comp: the twin button's split is exactly on the border between picture and parameters (" + std::to_string(hv.right()) + " " + std::to_string(hp.left()) + " " + std::to_string(pw.right()) + " " + std::to_string(nx.left()) + ")");
+      check(hv.centerX() < pw.right() && hp.centerX() > nx.left() && hv.top() > pw.top(), "comp: one half over each side");
+      r.click(mid(icons[0]));
+      check(!p->state().on && last == "on", "comp: power turns it off");
+      r.click(mid(icons[1]));
+      check(mods, "comp: Map button opens the modulators");
+      float w0 = p->winRect().width();
+      r.click(mid(icons[2]));
+      r.settle();
+      check(!p->visualShown() && p->picture()->hidden() && p->winRect().width() < w0 - 150, "comp: the rail hides the visual part");
+      r.click(mid(icons[2]));
+      r.settle();
+      check(p->visualShown() && !p->picture()->hidden() && std::fabs(p->winRect().width() - w0) < 0.5f, "comp: and shows it again");
+      r.click(mid(icons[4]));
+      r.settle();
+      check(!p->paramsShown() && !p->picture()->hidden() && p->winRect().width() < w0 - 150, "comp: the rail hides the parameters");
+      r.click(mid(icons[2]));
+      r.settle();
+      check(p->folded() && p->winRect().width() < 32 && p->winRect().height() > 200, "comp: both hidden = folded to the rail with its sideways title");
+      View* railTwin = p->children()[0]->children()[1].get();
+      check(!railTwin->hidden(), "comp: the folded rail shows the twin button");
+      r.click(mid(railTwin->children()[1].get()));
+      r.settle();
+      check(!p->folded() && !p->visualShown() && p->paramsShown() && railTwin->hidden(), "comp: it brings the parameters back");
+      r.png(out + "/comp-params-only.png", SkIRect::MakeWH(1200, 260));
+      r.click(mid(icons[2]));
+      r.settle();
+      check(!p->folded() && p->visualShown() && p->paramsShown() && std::fabs(p->winRect().width() - w0) < 0.5f, "comp: unfold");
+      // the preset wheel: scrolling over the preset name steps through the presets
+      if (d->presets.size() > 2) {
+        View* pbv = nullptr;
+        std::function<void(View*)> find = [&](View* v) {
+          for (auto& k : v->children()) { if (!pbv && k->tip.find("scroll to step") != std::string::npos) pbv = k.get(); find(k.get()); }
+        };
+        find(p);
+        ScrollEvent se;
+        se.x = mid(pbv).x(); se.y = mid(pbv).y(); se.dy = -1;
+        r.win.scroll(se);
+        r.win.scroll(se);
+        r.frame();
+        check(pbv && p->state().preset == d->presets[1].id, "comp: the preset wheel steps through presets (" + p->state().preset + ")");
+        // task WLP: click the preset box, then the arrow keys play the presets live (in the menu and after it closes)
+        if (pbv) {
+          r.click(mid(pbv));
+          r.settle();
+          KeyEvent ke;
+          ke.key = Key::Down;
+          r.win.key(ke);
+          r.frame();
+          const std::string a = p->state().preset;
+          check(!a.empty() && a != d->presets[1].id, "comp: Down in the open preset list plays the next preset (" + a + ")");
+          ke.key = Key::Escape;
+          while (r.win.topLayer()) r.win.key(ke);  // the group, then the list
+          r.frame();
+          ke.key = Key::Down;
+          r.win.key(ke);
+          r.frame();
+          check(p->state().preset != a, "comp: after the list closes, Down still steps the presets (" + p->state().preset + ")");
+          ke.key = Key::Up;
+          r.win.key(ke);
+          r.frame();
+          check(p->state().preset == a, "comp: Up steps back");
+        }
+      }
+      r.click(mid(icons[3]));
+      check(removed, "comp: remove");
+    }
+    p->setValue("ratio", 8);
+    check(std::fabs(p->state().get(*d, "ratio") - 8) < 1e-9, "comp: setValue from outside");
+  }
+
+  // ---- Pro EQ band editor
+  {
+    Rig r(1200, 260);
+    DeviceHost host;
+    int bandsChanged = 0;
+    host.changed = [&](const DeviceState&, const std::string& k) { if (k == "bands" || k == "preset") ++bandsChanged; };
+    const DeviceDef* d = cat.fx("eq");
+    auto* p = r.root->add<DevicePanel>(*d, DeviceState::fresh(*d, "e1"), &host);
+    r.settle();
+    check(p->state().bands.size() == 7, "eq: the page's seven starting bands");
+    int vocal = -1;
+    for (int i = 0; i < (int)d->presets.size(); ++i) if (d->presets[i].id == "vocal") vocal = i;
+    check(vocal >= 0, "eq: presets with bands (" + std::to_string(d->presets.size()) + ")");
+    if (vocal >= 0) {
+      p->applyPreset(vocal);
+      r.settle();
+      double at = 0;
+      for (auto& b : p->state().bands) at += b.db(3200);
+      check(p->state().bands.size() == 4 && std::fabs(at - 2.5) < 1.0, "eq: Vocal clarity bands, +" + std::to_string(at).substr(0, 4) + " dB at 3.2 kHz");
+    }
+    Band one{"peaking", 1000, 1, 6, true};
+    check(std::fabs(one.db(1000) - 6) < 0.05 && std::fabs(one.db(100)) < 0.3, "eq: bell maths (6 dB at its frequency, flat far away)");
+    Band hp{"highpass", 100, 0.707, 0, true};
+    check(hp.db(25) < -30 && std::fabs(hp.db(2000)) < 0.2, "eq: low cut maths");
+    SkRect pic = p->picture()->winRect();
+    SkRect in = eqmap::inner(SkRect::MakeWH(pic.width(), pic.height()));
+    const Band b1 = p->state().bands[1];
+    SkPoint dot{pic.left() + eqmap::x(in, b1.f), pic.top() + eqmap::y(in, b1.g)};
+    r.drag(dot, {dot.x() + 40, dot.y() - 20});
+    check(p->state().bands[1].f > b1.f * 1.5 && p->state().bands[1].g > b1.g + 2 && p->band() == 1, "eq: dragging a band's dot moves it");
+    size_t n = p->state().bands.size();
+    r.click({pic.left() + pic.width() * 0.5f, pic.top() + pic.height() * 0.8f}, 2);
+    r.settle();
+    check(p->state().bands.size() == n + 1 && p->band() == (int)n, "eq: double-click adds a band");
+    ScrollEvent se;
+    se.x = pic.centerX(); se.y = pic.centerY(); se.dy = -50;
+    double q0 = p->state().bands[n].q;
+    r.win.scroll(se);
+    check(p->state().bands[n].q > q0, "eq: wheel changes the selected band's width");
+    r.png(out + "/eq.png", SkIRect::MakeWH(1200, 260));
+    check(bandsChanged >= 3, "eq: changes reach the host");
+  }
+
+  // ---- tabs on a complex device (Monolith has page tabs)
+  if (const DeviceDef* d = cat.inst("mlth")) {
+    Rig r(1600, 260);
+    auto* p = r.root->add<DevicePanel>(*d, DeviceState::fresh(*d, "m1"), nullptr);
+    r.settle();
+    check(p->tabCount() >= 3, "Monolith: its page tabs (" + std::to_string(p->tabCount()) + ")");
+  }
+
+  // ---- contact sheets (every effect / every instrument as a card)
+  for (int inst = 0; inst < 2; ++inst) {
+    auto& list = inst ? cat.instruments() : cat.effects();
+    int cols = 10, rows = ((int)list.size() + cols - 1) / cols;
+    Rig r(cols * 140 + 20, rows * 120 + 20);
+    r.root->row().wrap().gap(8);
+    r.root->width((float)r.W);
+    for (auto& d : list) r.root->add<DeviceCard>(d, 132, 112);
+    r.settle();
+    r.png(out + (inst ? "/sheet-instruments.png" : "/sheet-effects.png"));
+  }
+
+  // ---- browser drawer
+  {
+    Rig r(1280, 520);
+    r.root->alignItems(3);
+    auto* b = r.root->add<BrowserDrawer>();
+    b->height(480);  // (the dock follows onHeight; here the drawer keeps its box)
+    std::string added;
+    b->onAdd = [&](const DeviceDef& d) { added = d.type; };
+    r.settle();
+    size_t all = b->visibleCards().size();
+    check(all >= 60, "browser: every effect has a card (" + std::to_string(all) + ")");
+    bool silent = false;
+    for (auto* c : b->visibleCards()) silent |= silentEffect(c->def().type);
+    for (const char* t : {"rmat", "fila", "cortex", "sdly"}) silent |= !cat.fx(t);  // still known: songs that hold one open
+    check(!silent, "browser: effects without a processor are not offered, but stay in the catalog");
+    r.png(out + "/browser-effects.png");
+    b->setQuery("delay");
+    r.settle();
+    auto v = b->visibleCards();
+    bool alld = !v.empty();
+    for (auto* c : v) {
+      std::string s = c->def().name + c->def().group + c->def().desc;
+      for (auto& ch : s) ch = (char)std::tolower((unsigned char)ch);
+      if (s.find("delay") == std::string::npos) alld = false;
+    }
+    check(alld && v.size() < all, "browser: search finds the delays (" + std::to_string(v.size()) + ")");
+    r.click(mid(v[0]), 1);
+    check(b->selection() == &v[0]->def(), "browser: click selects");
+    r.click(mid(v[0]), 2);
+    check(added == v[0]->def().type, "browser: double-click adds (live add) " + added);
+    b->setQuery("");
+    b->setGroup("Dynamics");
+    r.settle();
+    bool dyn = true;
+    for (auto* c : b->visibleCards()) if (c->def().group != "Dynamics") dyn = false;
+    check(dyn && !b->visibleCards().empty(), "browser: group filter");
+    b->setMode(true);
+    r.settle();
+    check(b->visibleCards().size() >= 40, "browser: instruments mode");
+    r.png(out + "/browser-instruments.png");
+  }
+
+  // ---- a chain
+  {
+    Rig r(1600, 260);
+    r.root->alignItems(3);
+    DeviceHost host;
+    auto* ch = r.root->add<DeviceChain>(&host);
+    ch->height(232);
+    std::vector<DeviceState> list;
+    for (auto [t, i] : {std::pair{"saw", true}, {"comp", false}, {"delay", false}, {"reverb", false}}) {
+      const DeviceDef* d = cat.find(t, i);
+      list.push_back(DeviceState::fresh(*d, std::string("x") + t));
+    }
+    {  // a song saved with an effect that is no longer offered still shows its panel
+      std::vector<DeviceState> old = list;
+      old.push_back(DeviceState::fresh(*cat.fx("sdly"), "xsdly"));
+      ch->setDevices(old);
+      check(ch->panel("xsdly") != nullptr, "chain: a song's Sample Delay still has its panel");
+    }
+    ch->setDevices(list);
+    r.settle();
+    check(ch->panels().size() == 4 && ch->panel("xcomp"), "chain: instrument + three effects");
+    check(!ch->showTrackTabs, "chain: track tabs above the devices are off by default");
+    r.png(out + "/chain.png");
+    ScrollEvent se;
+    SkRect h = ch->panels()[1]->winRect();  // over a title strip (a dial under the pointer takes the wheel itself)
+    se.x = h.centerX(); se.y = h.top() + 12; se.dx = -300;
+    r.win.scroll(se);
+    r.settle();
+    check(ch->panels()[0]->winRect().left() < 0, "chain: scrolls sideways");
+  }
+
+
+  // ---- the devices dock: a song's tracks, live values to the engine, writes back, live add, remove
+  {
+    Rig r(1500, 640);
+    fm::Value tracks;
+    std::string err;
+    bool okJson = fm::json::read(R"([{"id":"t1","name":"Drums","kind":"audio"},
+      {"id":"t2","name":"Bass","inst":{"preset":"saw","cut":0.5},
+       "fx":[{"id":"f1","type":"comp","on":true,"p":{"threshold":-18,"ratio":4}},
+             {"id":"f2","type":"delay","on":false,"p":{}},
+             {"id":"f3","type":"eq","on":true,"p":{"out":0,"bands":[{"t":"peaking","f":1000,"g":3,"q":1,"on":true}]}}]}])",
+                                 tracks, err);
+    check(okJson, "dock: test tracks parse " + err);
+    auto* dock = r.root->add<DevicesDock>();
+    dock->width(1460);
+    std::vector<std::string> sent;
+    int writes = 0, reloads = 0;
+    std::string lastKey;
+    fm::Value lastVal;
+    dock->params = [&](const std::string& l) { sent.push_back(l); };
+    dock->write = [&](int t, const char* k, fm::Value v, bool reload) {
+      ++writes; reloads += reload; lastKey = k; lastVal = v;
+      std::vector<fm::Value> xs;  // the app writes the song, then hands the tracks back
+      for (size_t i = 0; i < tracks.size(); ++i) xs.push_back((int)i == t ? fm::objWith(tracks.at(i), fm::key(k), v) : tracks.at(i));
+      tracks = fm::makeArr(std::move(xs));
+      dock->setTracks(tracks);
+    };
+    dock->setTracks(tracks);
+    r.settle();
+    auto ps = dock->chain()->panels();
+    check(dock->track() == 1 && ps.size() == 4, "dock: shows the first track with devices (" + std::to_string(ps.size()) + " panels)");
+    check(ps.size() == 4 && ps[0]->state().inst && ps[1]->state().get(*cat.fx("comp"), "ratio") == 4 && !ps[2]->state().on,
+          "dock: values and on/off read from the song");
+    check(ps.size() == 4 && ps[3]->state().bands.size() == 1 && ps[3]->state().bands[0].g == 3, "dock: Pro EQ bands read from the song");
+    r.png(out + "/dock.png");
+    // task WLP: the track strip at the left (web look): name, fader, M / S, Width, FX on
+    {
+      TrackStrip* st = dock->strip();
+      std::vector<std::string> nums, keys, toggles;
+      dock->trackNum = [&](int t, const char* k, double v, bool commit) { nums.push_back(std::to_string(t) + k + (commit ? "!" : "")); (void)v; };
+      dock->trackKey = [&](int t, const char* k, fm::Value v) {
+        keys.push_back(std::to_string(t) + k);
+        ++reloads;
+        std::vector<fm::Value> xs;
+        for (size_t i = 0; i < tracks.size(); ++i) xs.push_back((int)i == t ? fm::objWith(tracks.at(i), fm::key(k), v) : tracks.at(i));
+        tracks = fm::makeArr(std::move(xs));
+        dock->setTracks(tracks);
+      };
+      dock->toggleTrack = [&](int t, const char* k) { toggles.push_back(std::to_string(t) + k); };
+      SkRect sr = st->winRect();
+      check(st->describe() == "track strip Bass" && sr.left() < ps[0]->winRect().left() && sr.height() > 200,
+            "strip: the shown track's strip sits left of its devices");
+      auto at = [&](TrackStrip::Part p) { SkRect q = st->rect(p); return SkPoint{sr.left() + q.centerX(), sr.top() + q.centerY()}; };
+      r.click(at(TrackStrip::Mute));
+      r.click(at(TrackStrip::Solo));
+      check(toggles.size() == 2 && toggles[0] == "1mute" && toggles[1] == "1solo", "strip: M and S mute / solo the track");
+      SkRect fr = st->rect(TrackStrip::Fader);
+      r.drag({sr.left() + fr.centerX(), sr.top() + fr.centerY()}, {sr.left() + fr.centerX(), sr.top() + fr.top() + 20});
+      check(nums.size() >= 2 && nums.front() == "1vol" && nums.back() == "1vol!", "strip: the fader sends the volume live, then one step on release");
+      SkPoint w = at(TrackStrip::Width);
+      r.drag(w, {w.x() - 30, w.y()});
+      check(keys.size() == 1 && keys[0] == "1width" && tracks.at(1).get("width").num() < 100 && st->widthPct() < 100,
+            "strip: Width drag writes the track's width (" + std::to_string(st->widthPct()) + ")");
+      r.click(at(TrackStrip::Mono));
+      check(tracks.at(1).get("width").num() == 0, "strip: Mono = width 0 %");
+      r.click(at(TrackStrip::Mono));
+      check(tracks.at(1).get("width").num() == 100, "strip: Mono again = full width");
+      int rl = reloads;
+      r.click(at(TrackStrip::FxOn));
+      r.settle();
+      fm::Value F = tracks.at(1).get("fx");
+      check(reloads == rl + 1 && tracks.at(1).get("fxByp").boolean() && F.at(0).get("on").boolean() && !F.at(1).get("on").boolean(), "strip: FX off keeps every device's own switch");
+      check(sceneFxIndex(F, 0, true) == -1 && sceneFxIndex(F, 2, false) == 1, "strip: with FX off no effect is in the scene");
+      {
+        fm::Value sc = fm::scene::build(fm::objWith(fm::emptyObj(), fm::key("tracks"), tracks));
+        check(sc.get("nodes").at(1).get("fx").size() == 0, "strip: the scene of a track with FX off has no effects");
+      }
+      r.click(at(TrackStrip::FxOn));
+      r.settle();
+      F = tracks.at(1).get("fx");
+      check(!tracks.at(1).get("fxByp").boolean() && F.at(0).get("on").boolean() && !F.at(1).get("on").boolean(), "strip: FX on again, the device that was off is still off");
+      r.click({sr.left() + st->rect(TrackStrip::BassMono).left() + 20, sr.top() + st->rect(TrackStrip::BassMono).centerY()});
+      check(tracks.at(1).get("bmono").get("on").boolean() && tracks.at(1).get("bmono").get("f").num() == 120, "strip: Bass mono on at 120 Hz");
+      std::string abs;
+      dock->trackAB = [&](int t, char a) { abs += std::to_string(t) + a; };
+      r.click(at(TrackStrip::B));
+      r.click(at(TrackStrip::A));
+      r.click(at(TrackStrip::AtoB));
+      check(abs == "1b1a1c", "strip: A, B and the copy arrow ask for the other version of the devices (" + abs + ")");
+      r.settle();
+      r.png(out + "/dock-strip.png");
+      r.click({sr.left() + st->rect(TrackStrip::BassMono).left() + 20, sr.top() + st->rect(TrackStrip::BassMono).centerY()});
+      check(!tracks.at(1).get("bmono").get("on").boolean(), "strip: Bass mono off again");
+      // put the song back as it was for the checks below
+      std::vector<fm::Value> xs;
+      for (size_t i = 0; i < tracks.size(); ++i) {
+        fm::Value t = tracks.at(i);
+        if (i == 1) {
+          t = fm::objWith(t, fm::key("width"), fm::Value::num(100));
+          fm::Value F2 = t.get("fx");
+          std::vector<fm::Value> fx;
+          for (size_t k = 0; k < F2.size(); ++k) fx.push_back(fm::objWith(F2.at(k), fm::key("on"), fm::Value::boolean(k != 1)));
+          t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(fx)));
+        }
+        xs.push_back(t);
+      }
+      tracks = fm::makeArr(std::move(xs));
+      dock->setTracks(tracks);
+      r.settle();
+      ps = dock->chain()->panels();
+      writes = 0;
+      reloads = 0;
+    }
+    if (ps.size() == 4) {
+      DevicePanel* comp = ps[1];
+      ui::Dial* thr = comp->dial("threshold");
+      r.drag(mid(thr), {mid(thr).x(), mid(thr).y() - 40});
+      check(writes == 0, "dock: no song step while the dial moves");
+      for (int i = 0; i < 4; ++i) r.settle();
+      check(!sent.empty() && sent.back().find("\"n\":\"t2\",\"k\":\"fx\",\"i\":0,\"p\":{\"threshold\":") != std::string::npos,
+            "dock: a dial sends a live value to the engine (" + (sent.empty() ? std::string("none") : sent.back()) + ")");
+      check(writes == 1 && reloads == 0 && lastKey == "fx" && lastVal.at(0).get("p").get("threshold").num() > -18,
+            "dock: the dial value goes into the song as one step, without a new scene (" + std::to_string(writes) + " writes, " + std::to_string(reloads) + " reloads, " + lastKey + ")");
+      check(dock->chain()->panels().size() == 4 && dock->chain()->panels()[1] == comp, "dock: a value change keeps the panels");
+      // the third effect (Pro EQ) is the second in the scene (the delay is off)
+      sent.clear();
+      dock->chain()->panels()[3]->setValue("out", 2);
+      DeviceState es = dock->chain()->panels()[3]->state();
+      std::string e = paramsEntry("t2", sceneFxIndex(tracks.at(1).get("fx"), 2), es, "out");
+      check(e.find("\"i\":1") != std::string::npos, "dock: scene fx index skips switched-off effects (" + e + ")");
+      std::string ie = paramsEntry("t2", -1, dock->chain()->panels()[0]->state(), "cut");
+      check(ie.find("\"k\":\"inst\"") != std::string::npos, "dock: instrument values go as inst (" + ie + ")");
+      // the Modulators tab: the compressor's Map button
+      {
+        View* mapBtn = nullptr;
+        std::function<void(View*)> fm1 = [&](View* v) {
+          for (auto& k : v->children()) { if (!mapBtn && k->describe() == "Modulators") mapBtn = k.get(); fm1(k.get()); }
+        };
+        fm1(dock->chain()->panels()[1]);
+        if (mapBtn) static_cast<IconButton*>(mapBtn)->onClick();  // (it may sit past the rig's right edge)
+        r.settle();
+        check(dock->modulatorsOpen(), "mods: the Map button opens the Modulators tab");
+        ModulatorsView* mv = dock->modulatorsView();
+        int rl0 = reloads;
+        mv->addMod("lfo");
+        r.settle();
+        mv->addRoute("threshold");
+        r.settle();
+        fm::Value M = tracks.at(1).get("mods");
+        check(M.size() == 1 && M.at(0).get("type").str() == "lfo" && M.at(0).get("routes").at(0).get("pid").str() == "f:t2:f1:threshold",
+              "mods: add an LFO and map it to the compressor's threshold (t.mods)");
+        check(reloads > rl0 && dock->chain()->panels().size() == 4, "mods: changes go into the song, the chain stays");
+        mv->addMod("steps");
+        r.settle();
+        check(mv->count() == 2 && mv->selected() == 1, "mods: a second modulator gets its own tab");
+        r.png(out + "/dock-mods.png");
+        if (mapBtn) static_cast<IconButton*>(mapBtn)->onClick();
+        r.settle();
+        check(!dock->modulatorsOpen(), "mods: the Map button closes it again");
+        reloads = rl0;
+      }
+      // live add from the browser
+      dock->openBrowser(false);
+      r.settle();
+      check(dock->browserOpen() && dock->browser()->winRect().bottom() <= dock->chain()->winRect().top() + 1,
+            "dock: the browser opens above the devices");
+      int w0 = writes;
+      dock->browser()->onAdd(*cat.fx("reverb"));
+      r.settle();
+      check(writes == w0 + 1 && reloads == 1 && dock->chain()->panels().size() == 5 &&
+                dock->chain()->panels().back()->def().type == "reverb", "dock: live add puts the effect at the end of the chain");
+      r.png(out + "/dock-browser.png");
+      // remove (the header's ✕ of the compressor)
+      std::string cid = dock->chain()->panels()[1]->state().id;
+      dock->chain()->panels()[1]->setFolded(false);
+      View* rm = nullptr;
+      std::function<void(View*)> walk = [&](View* v) {
+        for (auto& k : v->children()) {
+          if (!rm && k->describe() == "Remove") rm = k.get();
+          walk(k.get());
+        }
+      };
+      walk(dock->chain()->panels()[1]);
+      bool clicked = rm != nullptr;
+      if (rm) static_cast<IconButton*>(rm)->onClick();  // (the rail's bottom may sit below the rig with the browser open)
+      r.settle();
+      check(clicked && reloads == 2 && dock->chain()->panels().size() == 4 && !dock->chain()->panel(cid), "dock: remove takes the effect out");
+      // a VST3 slot shows as a card whose Open button asks for the plug-in's own panel
+      {
+        fm::Value F = tracks.at(1).get("fx");
+        fm::Value v3;
+        fm::json::read(R"({"id":"v1","type":"vst3","on":true,"p":{"name":"Pro-Q 4","key":"k1"}})", v3, err);
+        std::vector<fm::Value> xs;
+        for (size_t i = 0; i < F.size(); ++i) xs.push_back(F.at(i));
+        xs.push_back(v3);
+        dock->write(1, "fx", fm::makeArr(std::move(xs)), true);
+        r.settle();
+        std::string opened;
+        dock->openPlugin = [&](const DeviceState& s) { opened = s.s.count("key") ? s.s.at("key") : ""; };
+        View* ob = nullptr;
+        std::function<void(View*)> fo = [&](View* v) {
+          for (auto& k : v->children()) { if (!ob && k->tip == "Open Pro-Q 4") ob = k.get(); fo(k.get()); }
+        };
+        fo(dock->chain());
+        if (ob) static_cast<ui::Button*>(ob)->onClick();  // (the card may sit past the right edge)
+        check(ob && opened == "k1", "dock: a VST3 slot opens its plug-in panel (" + opened + ")");
+      }
+      // another track
+      dock->setTrack(0);
+      r.settle();
+      check(dock->chain()->panels().empty(), "dock: a track without devices shows none");
+      dock->closeBrowser();
+      r.settle();
+      check(!dock->browserOpen(), "dock: browser closes");
+    }
+  }
+
+  // ---- the user's own presets: save, apply, change, rename, delete; kept as one text
+  {
+    Rig r(1500, 620);
+    fm::Value tracks;
+    std::string err;
+    fm::json::read(R"([{"id":"b","name":"Bass","inst":{"preset":"saw","buf":"h1","pads":[1,2]},"fx":[
+        {"id":"c1","type":"comp","on":true,"p":{"threshold":-30,"ratio":8,"extra":{"a":1},"sc":{"src":"k","tap":"fx"}}},
+        {"id":"c2","type":"comp","on":false,"p":{"threshold":-10,"sc":{"src":"z","tap":"fader"}}},
+        {"id":"e1","type":"eq","on":true,"p":{"bands":[{"t":"peaking","f":300,"g":5,"q":2,"on":true}]}}]}])", tracks, err);
+    auto* dock = r.root->add<DevicesDock>();
+    dock->width(1460);
+    std::string kept, asked, answer;
+    int reloads = 0;
+    dock->saveOwn = [&](const std::string& t) { kept = t; };
+    dock->askName = [&](const std::string&, const std::string& first, std::function<void(const std::string&)> done) { asked = first; done(answer); };
+    dock->write = [&](int t, const char* k, fm::Value v, bool reload) {
+      reloads += reload;
+      tracks = fm::makeArr({fm::objWith(tracks.at((size_t)t), fm::key(k), v)});
+      dock->setTracks(tracks);
+    };
+    dock->setTracks(tracks);
+    r.settle();
+    auto item = [&](const char* id, const std::string& starts) {
+      bool ran = false;
+      std::function<void(const std::vector<ui::MenuItem>&)> go = [&](const std::vector<ui::MenuItem>& L) {
+        for (auto& m : L) { if (!ran && m.run && m.label.rfind(starts, 0) == 0) { ran = true; auto f = m.run; f(); return; } if (!ran) go(m.kids); }
+      };
+      if (DevicePanel* p = dock->chain()->panel(id)) { auto L = p->presetMenu(); go(L); }
+      r.settle();
+      return ran;
+    };
+    auto fxv = [&](size_t i) { return tracks.at(0).get("fx").at(i); };
+    answer = "  Hard bass  ";
+    check(item("c1", "Save as my preset") && asked == cat.fx("comp")->name && dock->ownPresets().has("comp", false, "Hard bass") && !kept.empty(), "own presets: Save as my preset keeps it (" + kept + ")");
+    check(kept.find("\"src\"") == std::string::npos && kept.find("extra") != std::string::npos, "own presets: the whole device is kept, the track it listens to is not");
+    check(item("c2", "Hard bass"), "own presets: another device of the same kind offers it");
+    check(fxv(1).get("p").get("threshold").num() == -30 && fxv(1).get("p").get("extra").get("a").num() == 1 && fxv(1).get("p").get("sc").get("src").str() == "z" &&
+              !fxv(1).get("on").boolean() && fxv(1).get("id").str() == "c2", "own presets: applied, it keeps its own sidechain, switch and id");
+    check(dock->chain()->panel("c2")->state().preset == kOwnPreset + "Hard bass" && dock->chain()->panel("c2")->presetText() == "Hard bass", "own presets: its name shows");
+    check(!item("e1", "Hard bass"), "own presets: another kind of device does not offer it");
+    dock->chain()->panel("c2")->setValue("threshold", -44);
+    dock->flush();
+    check(item("c2", "Save changes to") && item("c1", "Hard bass") && fxv(0).get("p").get("threshold").num() == -44, "own presets: Save changes writes it over");
+    answer = "Soft bass";
+    check(item("c1", "Rename") && dock->ownPresets().names("comp", false) == std::vector<std::string>{"Soft bass"}, "own presets: Rename");
+    const int n = (int)cat.fx("comp")->presets.size();
+    dock->chain()->panel("c1")->applyPreset(n - 1);
+    dock->chain()->panel("c1")->stepPreset(1);
+    check(dock->chain()->panel("c1")->state().preset == kOwnPreset + "Soft bass", "own presets: the arrows reach them after the device's own list");
+    answer = "Dip";
+    check(item("e1", "Save as my preset") && item("e1", "Dip") && fxv(2).get("p").get("bands").size() == 1 && fxv(2).get("p").get("bands").at(0).get("f").num() == 300, "own presets: Pro EQ bands come along");
+    answer = "Keys";
+    check(item("inst", "Save as my preset") && kept.find("\"h1\"") == std::string::npos && kept.find("pads") != std::string::npos && item("inst", "Keys") &&
+              tracks.at(0).get("inst").get("buf").str() == "h1" && tracks.at(0).get("inst").get("preset").str() == "saw", "own presets: instruments, a sampler keeps its audio");
+    {  // a new start: the kept text brings them back; a damaged one is ignored
+      OwnPresets o;
+      o.fromText(kept);
+      check(o.names("comp", false).size() == 1 && o.names("saw", true).size() == 1 && o.toText() == kept, "own presets: come back from the kept text");
+      o.fromText("{broken");
+      check(o.names("comp", false).empty() && o.save("comp", false, "x", fxv(0)), "own presets: a damaged text does no harm");
+    }
+    check(item("c1", "Delete") && dock->ownPresets().names("comp", false).empty() && !item("c1", "Soft bass"), "own presets: Delete");
+    answer = "Shown in the menu";
+    item("c1", "Save as my preset");
+    ui::openMenu(r.win, dock->chain()->panel("c1")->presetMenu(), {500, 60});
+    r.settle();
+    r.settle();
+    r.png(out + "/own-presets-menu.png");
+    r.win.closeLayersAbove(nullptr);
+    r.settle();
+    // ---- right click: the effect's menu and the empty area's, in the old app's order
+    auto labels = [](const std::vector<ui::MenuItem>& L) { std::string o; for (auto& m : L) o += m.label + (m.disabled || m.head ? "#;" : ";"); return o; };
+    auto pick = [&](std::vector<ui::MenuItem> L, const std::string& starts) { for (auto& m : L) if (m.run && m.label.rfind(starts, 0) == 0) { m.run(); break; } r.settle(); };
+    deviceClip() = fm::Value();
+    check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy device;Paste after this#;Duplicate;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
+    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
+    PointerEvent rc;
+    SkRect pr = dock->chain()->panel("c1")->picture()->winRect();
+    rc.x = pr.left() + 30; rc.y = pr.bottom() - 20; rc.button = 1; rc.kind = PointerEvent::Down;
+    r.win.pointer(rc);
+    r.settle();
+    r.png(out + "/effect-menu.png");
+    check(r.win.topLayer() != nullptr, "effect menu: a right click on the device opens it");
+    r.win.closeLayersAbove(nullptr);
+    r.settle();
+    pick(dock->effectMenu("e1"), "Turn off");
+    check(!fxv(2).get("on").boolean() && labels(dock->effectMenu("e1")).find("Turn on;") != std::string::npos, "effect menu: Turn off");
+    pick(dock->effectMenu("e1"), "Copy device");
+    pick(dock->effectMenu("c1"), "Paste after this");
+    check(tracks.at(0).get("fx").size() == 4 && fxv(1).get("type").str() == "eq" && fxv(1).get("id").str() != "e1" && fxv(1).get("p").get("bands").at(0).get("f").num() == 300 && !fxv(1).get("on").boolean(), "effect menu: Copy, then Paste after this, with every setting");
+    pick(dock->effectMenu("c1"), "Duplicate");
+    check(tracks.at(0).get("fx").size() == 5 && fxv(1).get("type").str() == "comp" && fxv(1).get("id").str() != "c1" && fxv(1).get("p").get("sc").get("src").str() == "k", "effect menu: Duplicate");
+    pick(dock->effectMenu(std::string(fxv(1).get("id").str())), "Delete");
+    check(tracks.at(0).get("fx").size() == 4 && fxv(1).get("type").str() == "eq", "effect menu: Delete");
+    pick(dock->areaMenu(), "Paste device");
+    check(tracks.at(0).get("fx").size() == 5 && fxv(4).get("type").str() == "eq", "area menu: Paste puts it at the end");
+    pick(dock->areaMenu(), "Add effect");
+    check(dock->browserOpen() && !dock->browser()->instMode(), "area menu: Add effect opens the effects browser");
+  }
+
+  // ---- Utility, the Arpeggiator's steps, the sidechain picker
+  {
+    Rig r(2700, 620);
+    fm::Value tracks;
+    std::string err;
+    fm::json::read(R"([{"id":"k","name":"Kick","out":"g","fx":[]},
+      {"id":"b","name":"Bass","fx":[{"id":"u1","type":"util","on":true,"p":{"gain":-6,"mono":true,"phl":"0"}},
+        {"id":"a1","type":"arp","on":true,"p":{"style":"down","steps":[{"v":0.5,"tr":12},{"v":0,"tr":0}]}},
+        {"id":"c1","type":"comp","on":true,"p":{"threshold":-18}},{"id":"d1","type":"duck","on":true,"p":{"src":"k"}}]},
+      {"id":"g","name":"Drum group","kind":"group","fx":[{"id":"x","type":"gate","on":true,"p":{"sc":{"src":"b","tap":"fx"}}}]}])", tracks, err);
+    auto* dock = r.root->add<DevicesDock>();
+    dock->width(2660);
+    std::vector<std::string> sent;
+    int reloads = 0;
+    dock->params = [&](const std::string& l) { sent.push_back(l); };
+    dock->write = [&](int t, const char* k, fm::Value v, bool reload) {
+      reloads += reload;
+      std::vector<fm::Value> xs;
+      for (size_t i = 0; i < tracks.size(); ++i) xs.push_back((int)i == t ? fm::objWith(tracks.at(i), fm::key(k), v) : tracks.at(i));
+      tracks = fm::makeArr(std::move(xs));
+      dock->setTracks(tracks);
+    };
+    dock->setTracks(tracks);
+    dock->setTrack(1);
+    r.settle();
+    r.png(out + "/utility-arp-sidechain.png");
+    auto fxp = [&](const char* id) {
+      fm::Value F = tracks.at(1).get("fx");
+      for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == id) return F.at(i).get("p");
+      return fm::Value();
+    };
+    auto* u = dock->chain()->panel("u1");
+    auto* a = dock->chain()->panel("a1");
+    auto* c = dock->chain()->panel("c1");
+    auto* d = dock->chain()->panel("d1");
+    check(u && a && c && d, "utility, arpeggiator, compressor and ducker panels show");
+    if (u && a && c && d) {
+      auto button = [&](DevicePanel* p, const std::string& starts) {
+        ui::Button* hit = nullptr;
+        std::function<void(View*)> walk = [&](View* v) {
+          for (auto& k : v->children()) { if (!hit && !k->hidden()) if (auto* l = k->describe().rfind(starts, 0) == 0 || k->describe().find(starts) != std::string::npos ? k.get() : nullptr) hit = static_cast<ui::Button*>(l); walk(k.get()); }
+        };
+        walk(p);
+        return hit;
+      };
+      check(u->state().s.at("mono") == "1" && u->state().s.at("phl") == "0" && u->state().s.at("phr") == "0", "utility: on/off boxes read from the song");
+      u->setValue("gain", 3);
+      check(!sent.empty() && sent.back() == R"([{"n":"b","k":"fx","i":0,"p":{"gain":3}}])", "utility: the gain goes to the engine live " + (sent.empty() ? std::string() : sent.back()));
+      if (auto* b = button(u, "Flip right")) r.click(mid(b));
+      check(fxp("u1").get("phr").isBool() && fxp("u1").get("phr").boolean() && fxp("u1").get("phl").isBool() && !fxp("u1").get("phl").boolean(), "utility: the boxes are kept as on / off in the song");
+      // the steps: draw over the bars, drag a number
+      a = dock->chain()->panel("a1");
+      check(a->state().steps.size() == 16 && a->state().steps[0].tr == 12 && a->state().steps[3].v == 0 && a->state().steps[2].v == 0.5, "arp: a short pattern repeats over the 16 steps");
+      SkRect pr = a->picture()->winRect(), in = stepmap::inner(pr), br = stepmap::bars(in);
+      const float sw = in.width() / 16;
+      sent.clear();
+      r.drag({in.left() + sw * 0.5f, br.top() + 1}, {in.left() + sw * 7.5f, br.top() + 1});
+      bool full = true;
+      for (int i = 0; i < 8; ++i) full &= a->state().steps[i].v > .95;
+      check(full && a->state().steps[9].v == 0 && !sent.empty() && sent.back().find("\"steps\":[{\"v\":") != std::string::npos, "arp: dragging over the bars draws the steps, live");
+      r.drag({in.left() + sw * 4.5f, in.bottom() - 6}, {in.left() + sw * 4.5f, in.bottom() - 6 - 28});
+      check(a->state().steps[4].tr == 12 + 7, "arp: dragging a number transposes its step (" + std::to_string(a->state().steps[4].tr) + ")");
+      dock->flush();
+      check(fxp("a1").get("steps").size() == 16 && fxp("a1").get("steps").at(4).get("tr").num() == 19, "arp: the steps are kept in the song");
+      int withSteps = 0;
+      for (auto& p : cat.fx("arp")->presets) withSteps += p.steps.size() == 16;
+      check(withSteps == (int)cat.fx("arp")->presets.size(), "arp: every preset brings its steps");
+      // the sidechain
+      check(d->state().keySrc == "k" && !d->state().keyPre, "ducker: its trigger track read from the song");
+      std::string rows;
+      std::function<void(std::string)> none = [](std::string) {};
+      for (auto& m : trackPickItems(tracks, "b", "", none, true)) rows += m.label + ";";
+      check(rows == "Its own sound;-;Kick;", "picker: no track that would close a circle (" + rows + ")");
+      rows.clear();
+      for (auto& m : trackPickItems(tracks, "k", "gone", none, true)) rows += m.label + (m.checked ? "*;" : ";");
+      check(rows == "Its own sound;-;Missing track*;", "picker: the group it plays into and a track that already listens to it are left out, a missing one shown (" + rows + ")");
+      c = dock->chain()->panel("c1");
+      auto* kb = button(c, "Sidechain");
+      check(kb != nullptr, "compressor: the Sidechain button is there");
+      if (kb) {
+        r.click(mid(kb));
+        r.settle();
+        r.png(out + "/sidechain-menu.png");
+        SkRect b = kb->winRect();
+        r.click({b.left() + 40, b.bottom() + 2 + 4 + 24 + 9 + 12});  // the third row: Kick
+        r.settle();
+      }
+      check(fxp("c1").get("sc").get("src").str() == "k" && fxp("c1").get("sc").get("tap").str() == "fx", "compressor: listens to Kick, before its fader");
+      auto links = sidechainsOf(tracks.at(1));
+      check(links.size() == 1 && links[0] == "k", "the track's sidechain links are listed once");
+      r.png(out + "/sidechain-set.png");
+    }
+  }
+
+  // ---- stage 9b: live levels in analysis pictures, own drawers (Samples, Chord sets)
+  {
+    Rig r(1500, 700);
+    fm::Value tracks;
+    std::string err;
+    fm::json::read(R"([{"id":"t1","name":"Mix","fx":[{"id":"a1","type":"measure","on":true,"p":{}},
+      {"id":"a2","type":"spec","on":true,"p":{}},{"id":"a3","type":"loud","on":true,"p":{}},{"id":"a4","type":"comp","on":true,"p":{}}]}])",
+                   tracks, err);
+    auto* dock = r.root->add<DevicesDock>();
+    dock->width(1460);
+    dock->setTracks(tracks);
+    r.settle();
+    auto ps = dock->chain()->panels();
+    check(ps.size() == 4 && dock->wantsLive() && ps[0]->wantsLive() && !ps[3]->wantsLive() && ps[0]->meter(),
+          "live: analysis devices take live levels and carry a meter");
+    std::vector<int8_t> scope(512);
+    for (size_t i = 0; i < 256; ++i) scope[2 * i] = scope[2 * i + 1] = (int8_t)(100 * std::sin(i * 0.3));
+    for (int i = 0; i < 40; ++i) {
+      float lv = 0.2f + 0.6f * (float)(i % 10) / 10.f;
+      dock->setLive(lv, lv * 0.8f, 0.6f, &scope);
+      r.frame();
+      r.frame();
+    }
+    r.settle();
+    ps = dock->chain()->panels();
+    check(ps.size() == 4 && ps[0]->live().hist.size() >= 10 && ps[0]->live().on && ps[1]->live().scope.size() == 512,
+          "live: the pictures keep a level history and the scope (" + std::to_string(ps.empty() ? 0 : ps[0]->live().hist.size()) + ")");
+    check(ps.size() == 4 && ps[0]->meter()->shownLevel(0) > 0.05f, "live: the picture's meter shows the level");
+    dock->setLive(0.5f, 0.4f, 0.6f);
+    uint64_t n0 = dock->liveSets;
+    dock->setLive(0.5f, 0.4f, 0.6f);
+    check(dock->liveSets == n0, "live: the same values again cost nothing");
+    r.png(out + "/dock-live.png");
+    // own drawers
+    auto pageS = std::make_unique<View>();
+    pageS->add<ui::Label>("Samples page", 2, ui::Label::Ink);
+    auto pageC = std::make_unique<View>();
+    pageC->add<ui::Label>("Chord sets page", 2, ui::Label::Ink);
+    dock->addDrawer("Samples", std::move(pageS));
+    dock->addDrawer("Chord sets", std::move(pageC));
+    r.settle();
+    // task WLP: the drawers are in the Devices drop-down (top right)
+    dock->devicesMenu();
+    r.settle();
+    check(!r.win.layers().empty(), "drawers: the Devices button opens its menu");
+    for (ui::View* l : r.win.layers()) r.win.closeLayer(l);
+    r.settle();
+    dock->openDrawer("Samples");
+    r.settle();
+    check(dock->drawerOpen() == "Samples" && !dock->drawer("Samples")->hidden() &&
+              dock->drawer("Samples")->winRect().bottom() <= dock->chain()->winRect().top() + 1,
+          "drawers: the Samples button opens its drawer above the devices");
+    r.png(out + "/dock-drawer.png");
+    dock->openDrawer("Chord sets");
+    r.settle();
+    check(dock->drawerOpen() == "Chord sets" && dock->drawer("Samples")->winRect().isEmpty() == false, "drawers: one drawer at a time");
+    dock->openBrowser(true);
+    r.settle();
+    check(dock->drawerOpen().empty() && dock->browserOpen(), "drawers: the device browser closes an open drawer");
+    dock->openDrawer("Samples");
+    r.settle();
+    check(!dock->browserOpen() && dock->drawerOpen() == "Samples", "drawers: a drawer closes the device browser");
+    dock->openDrawer("");
+    r.settle();
+    check(dock->drawerOpen().empty(), "drawers: closing it again");
+  }
+
+  std::printf("%d checks, %d failed\n", gChecks, gFails);
+  return gFails ? 1 : 0;
+}

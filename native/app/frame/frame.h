@@ -1,0 +1,99 @@
+// Fortuan Native (task NUI stage 14): the app frame. One object ties the app's own services together and registers the
+// commands every menu, the palette and the keyboard use: Settings, start screen, About, command palette, notifications,
+// undo history and Time Machine, updater, performance report, crash guard, session restore.
+// It owns no loop or timer: its clock view takes wakes from the window's frame clock (a save 0.5 s after the last change,
+// the benchmark steps) and nothing else.
+#pragma once
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <string>
+
+#include "core/ui/view.h"
+#include "frame/commands.h"
+#include "frame/notices.h"
+#include "frame/panels.h"
+#include "frame/perf.h"
+#include "frame/settings.h"
+#include "frame/store.h"
+#include "frame/updater.h"
+
+namespace fn::frame {
+
+struct FrameInfo {
+  std::string version = "0.1.0";
+  std::string release = "Axolotl";  // the release name (task SPN: shown on the splash, About and the Settings card)
+  std::string product = "";         // the version Fortuan shows (the page's numbering, e.g. 1.789; FN_DAW_VERSION)
+  std::string platform = "";   // "mac-arm64" | "mac-x64" | "win-x64" | "linux-x64"
+  std::string engine = "421Thalamus";
+  std::string build = "";
+};
+
+class AppFrame {
+ public:
+  AppFrame(Host& host, ui::Window& win, FrameInfo info);
+  ~AppFrame();
+
+  // First thing at start-up: crash check, load settings and session, apply the look. No windows open here.
+  void begin();
+  // After the first frame is possible: crash offer, session restore or the start screen.
+  void showStartup();
+  // Clean quit: saves settings and session, tells the crash guard. Safe to call twice.
+  void shutdown();
+
+  void frameDone(const FrameTiming& t, double dirtyShare);
+
+  Prefs prefs;
+  Registry cmds;
+  Session session;
+  CrashGuard guard;
+  PerfRecorder perf;
+  Notices notices;
+  Updater updater;
+  TimeMachine timeMachine;
+  FrameInfo info;
+  std::function<void(AboutInfo&)> fillAbout;  // the app adds what only it knows (counts, the sound card's rate)
+
+  bool down() const { return fDown; }
+  bool crashed() const { return fCrashed; }
+  bool safeMode() const { return fSafe; }
+  // start again once this run has ended cleanly (Restart Fortuan, Restart in safe mode)
+  enum Restart { NoRestart, RestartNormal, RestartSafe } restart = NoRestart;
+  std::function<bool()> relaunch;  // starts a second copy that waits for this one to end (frame/relaunch.cpp; tests replace it)
+  // hooks the song layer (stage 2/6) and the platform fill in
+  std::function<void(const std::string& path)> openProject;     // load a project file
+  std::function<void(const Template&)> newProject;
+  std::function<void()> freshSong;                              // the app opens with nothing to bring back
+  std::function<std::vector<Template>()> myTemplates;           // your own templates, for the start screen
+  std::function<void(const std::string& key)> removeTemplate;
+  std::function<bool()> mayQuit;  // false = not yet (the song could not be kept, or a recording is being put away)
+  std::function<bool()> reopenLast;  // a song with unsaved work comes back as it was; false = there is none, the project file opens
+  std::function<std::string()> snapshotProject;                 // the project as bytes for the Time Machine ("" = none open)
+  std::function<void(const std::string& data, const std::string& label)> restoreProject;
+  HistoryModel* history = nullptr;
+  std::function<double()> engineLoad;   // the sound engine's load in %, as the CPU meter shows it (-1 or unset = no engine)
+  std::function<std::vector<std::string>()> engineLines;        // report lines from the engine (CPU, heaviest tracks)
+  std::function<std::vector<BenchStep>()> benchmarkSteps;       // set by the screens that exist
+  ui::Window& window() { return fWin; }
+  Host& host() { return fHost; }
+  ReportHeader reportHeader();
+  Benchmark& benchmark() { return fBench; }
+  void applyLook();
+  void saveSession();
+  // Looks for a new version after the start and when the app comes to the front, at most every 4 hours; no timer.
+  void checkUpdatesQuietly();
+  std::function<bool()> updateBusy;  // true = no window by itself now (playing, recording, benchmark)
+
+ private:
+  void registerCommands();
+  Host& fHost;
+  ui::Window& fWin;
+  Benchmark fBench;
+  double fUpdateLook = -1;
+  ui::View* fClock = nullptr;
+  std::filesystem::path safeNextFile() const;  // its presence starts the next run in safe mode
+  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false;
+  friend class ClockView;
+};
+
+}  // namespace fn::frame

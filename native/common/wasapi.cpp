@@ -269,6 +269,7 @@ std::vector<DeviceInfo> listDevices() {
     return out;
 }
 uint32_t defaultOutputDevice() { ComInit ci; std::wstring e = defaultEid(eRender); return e.empty() ? 0 : idFor(e, false); }
+int micAccess(bool) { return 1; }   // Windows refuses when the input opens
 uint32_t defaultInputDevice() { ComInit ci; std::wstring e = defaultEid(eCapture); return e.empty() ? 0 : idFor(e, true); }
 DeviceInfo deviceInfo(uint32_t dev) {
     ComInit ci; Com<IMMDevice> d; if (!deviceOf(dev, d)) return DeviceInfo();
@@ -636,6 +637,21 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
 }
 void OutputStream::stop() { stopRun(this); running = false; }
 
+// task NGP8 (rec.computer): the default output as a capture (loopback, shared mode, event driven: Windows 10 and later)
+static bool openLoopback(Com<IAudioClient>& c, Fmt& f, HANDLE ev, uint32_t& period, std::string& err) {
+    const uint32_t out = defaultOutputDevice();
+    Com<IMMDevice> d; if (!out || !deviceOf(out, d)) { err = "no output to record from"; return false; }
+    WAVEFORMATEX* w = nullptr; HRESULT h;
+    if (FAILED(h = d->Activate(kIID_Client, CLSCTX_ALL, nullptr, (void**)c.put()))) { err = "cannot open the output (" + hrText(h) + ")"; return false; }
+    if (FAILED(h = c->GetMixFormat(&w)) || !w) { err = "the output gives no format (" + hrText(h) + ")"; return false; }
+    h = c->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK, 0, 0, w, nullptr);
+    CoTaskMemFree(w);
+    if (FAILED(h)) { err = "Windows does not record the computer's sound here (" + hrText(h) + ")"; return false; }
+    if (!mixFormat(c.p, f)) { err = "the output gives no format"; return false; }
+    if (FAILED(h = c->SetEventHandle(ev))) { err = "the output takes no event (" + hrText(h) + ")"; return false; }
+    UINT32 n = 0; c->GetBufferSize(&n); period = n;
+    return true;
+}
 bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     stop();
     dev = device; fn = f; user = u;
@@ -648,7 +664,8 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     r->t = std::thread([self, r, ready] {
         ComInit ci; Mmcss mm;
         Com<IAudioClient> c; Fmt fm; uint32_t period = 0; std::string e;
-        if (!openClient(self->dev, true, c, fm, r->ev, period, e)) { r->run = false; ready->set_value(e); return; }
+        if (self->dev == kComputerAudioDevice) { if (!openLoopback(c, fm, r->ev, period, e)) { r->run = false; ready->set_value(e); return; } }   // task NGP8
+        else if (!openClient(self->dev, true, c, fm, r->ev, period, e)) { r->run = false; ready->set_value(e); return; }
         Com<IAudioCaptureClient> cc;
         if (FAILED(c->GetService(kIID_Capture, (void**)cc.put()))) { r->run = false; ready->set_value("the device gives no capture buffer"); return; }
         REFERENCE_TIME lat = 0; c->GetStreamLatency(&lat);

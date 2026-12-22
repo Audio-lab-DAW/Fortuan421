@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/test_scene.h"
+#include "core/ui/materials_demo.h"
 #include "core/ui/widgets.h"
 
 namespace fn::ui {
@@ -43,6 +44,7 @@ struct Gallery {
   Button* menuBtn = nullptr;
   Button* playBtn = nullptr;
   ScrollView* list = nullptr;
+  MaterialsDemo mat;  // stage 5: the Materials tab (index 4)
 };
 
 Gallery buildGallery(Window& w, int shapes);

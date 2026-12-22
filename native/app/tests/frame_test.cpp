@@ -1,0 +1,801 @@
+// Fortuan Native (task NUI stage 14): headless checks of the app frame (settings, palette, start screen, About, history,
+// Time Machine, notifications, updater, performance report, crash guard, session restore).
+//   fortuan_native_frame_test --out DIR      (exit code 0 = every check passed; PNGs of each window go to DIR)
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <string>
+
+#include "core/app_core.h"
+#include "frame/frame.h"
+#include "frame/splash.h"
+#include "pf421.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "platform/fontmgr.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using namespace fn::frame;
+using fn::ui::View;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+
+struct TestHost : Host {
+  std::string clip, dir;
+  bool quitAsked = false;
+  std::string dialogPick = "/tmp/picked.421";
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string& s) override { clip = s; }
+  std::string clipboardText() override { return clip; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({dialogPick}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override { quitAsked = true; }
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf;
+  std::string out;
+  double now = 0;
+  int W = 1280, H = 800;
+  Rig(const std::string& dir, const std::string& outDir, bool startup = false) : out(outDir) {
+    fs::create_directories(dir);
+    host.dir = dir;
+    app = std::make_unique<AppCore>(host, 200, startup);
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  }
+  ui::Window& win() { return app->ui(); }
+  AppFrame& fr() { return app->frame(); }
+  void frame(double dt = 1 / 60.0) {
+    now += dt;
+    if (!app->needsFrame(now)) return;
+    app->draw(surf->getCanvas(), W, H, 1, now);
+    app->frameDone({2.0, -1, dt * 1000});
+  }
+  void settle(double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
+  void shot(const std::string& name) {
+    settle(0.4);
+    app->draw(surf->getCanvas(), W, H, 1, now, true);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  }
+  View* find(View* v, const std::string& t) {
+    if (v->hidden()) return nullptr;
+    if (v->describe() == t) return v;
+    for (auto& k : v->children()) if (View* f = find(k.get(), t)) return f;
+    return nullptr;
+  }
+  View* findAny(const std::string& t) {
+    auto ls = win().layers();
+    for (auto it = ls.rbegin(); it != ls.rend(); ++it) if (View* f = find(*it, t)) return f;
+    return find(win().root(), t);
+  }
+  SkPoint centre(View* v) { SkRect r = v->winRect(); float z = win().zoom(); return {r.centerX() * z, r.centerY() * z}; }
+  void click(View* v, int clicks = 1, int button = 0) {
+    SkPoint p = centre(v);
+    app->pointer({PointerEvent::Move, p.x(), p.y()});
+    app->pointer({PointerEvent::Down, p.x(), p.y(), button, clicks, 0});
+    app->pointer({PointerEvent::Up, p.x(), p.y(), button, clicks, 0});
+    frame();
+  }
+  void key(Key k, uint32_t mods = 0) { app->key({true, false, k, mods}); frame(); }
+  void type(const std::string& s) { app->text({s, false}); frame(); }
+  size_t layers() { return win().layers().size(); }
+  void closeAll() { for (View* l : win().layers()) win().closeLayer(l); settle(0.3); }
+};
+
+fs::path gRoot;
+std::string dirFor(const char* n) {
+  fs::path p = gRoot / "state" / n;
+  fs::remove_all(p);
+  return p.string();
+}
+
+void testJsonAndStores() {
+  bool ok = false;
+  Json j = Json::parse(R"({"a":[1,2.5,true,null,"x\n\u00e9\ud83d\ude00"],"b":{"c":-3e2}})", &ok);
+  check(ok && j.find("a")->a.size() == 5 && j.find("a")->a[4].s == "x\n\xc3\xa9\xf0\x9f\x98\x80", "JSON: escapes and surrogate pairs");
+  check(Json::parse(j.dump(), &ok).dump() == j.dump() && ok, "JSON: dump then parse is stable");
+  Json::parse("{\"a\":", &ok);
+  check(!ok, "JSON: a cut-off file is refused");
+  Json::parse("{\"a\":1} x", &ok);
+  check(!ok, "JSON: trailing text is refused");
+
+  std::string d = dirFor("prefs");
+  {
+    Prefs p(d);
+    defineSettings(p);
+    check(p.flag("general.splash") && p.number("look.zoom") == 1.0, "Prefs: defaults come from the schema");
+    int seen = 0;
+    p.observe([&](const std::string& id) { if (id == "look.zoom") ++seen; });
+    p.set("look.zoom", Json(1.25));
+    p.set("look.zoom", Json(1.25));
+    check(seen == 1 && !p.isDefault("look.zoom"), "Prefs: observers hear a real change once");
+    p.set("general.splash", Json(true));
+    check(p.changedCount() == 1, "Prefs: a value equal to its default is not stored");
+    check(p.save(), "Prefs: save");
+    std::string t;
+    readFile(d + "/settings.json", &t);
+    check(t.find("splash") == std::string::npos && t.find("look.zoom") != std::string::npos, "Prefs: the file holds only changes");
+  }
+  {
+    Prefs p(d);
+    defineSettings(p);
+    p.load();
+    check(p.number("look.zoom") == 1.25, "Prefs: reload");
+    writeFileAtomic(d + "/settings.json", "{ broken");
+    Prefs q(d);
+    defineSettings(q);
+    check(!q.load() && q.number("look.zoom") == 1.0 && fs::exists(d + "/settings.json.bad"), "Prefs: a damaged file is moved aside, defaults used");
+    writeFileAtomic(d + "/settings.json", R"({"values":{"look.zoom":"wide"}})");
+    Prefs r(d);
+    defineSettings(r);
+    r.load();
+    check(r.number("look.zoom") == 1.0, "Prefs: a value of the wrong kind is ignored");
+  }
+  // schema sanity
+  std::set<std::string> ids;
+  bool unique = true;
+  size_t rows = 0;
+  for (auto& t : settingsSchema()) for (auto& r : t.rows) { rows++; if (r.kind != SettingRow::Action && r.kind != SettingRow::Header) { bool nw = ids.insert(r.id).second; if (!nw) std::printf("duplicate setting id %s\n", r.id.c_str()); unique &= nw; } }
+  check(settingsSchema().size() == 10 && unique && rows > 70, "Settings: 10 tabs, unique ids, " + std::to_string(rows) + " rows");
+
+  Session s;
+  for (int i = 0; i < 15; ++i) s.addRecent("/p/" + std::to_string(i % 13) + ".421");
+  s.project = "/p/3.421";
+  s.extra.set("arr", Json(5));
+  d = dirFor("session");
+  saveSession(d, s);
+  bool found = false;
+  Session s2 = loadSession(d, &found);
+  check(found && s2.recent.size() == 12 && s2.recent[0] == "/p/1.421" && s2.project == "/p/3.421" && s2.extra.getNum("arr") == 5, "Session: recent list (12, newest first) and state round-trip");
+
+  d = dirFor("crash");
+  CrashGuard g(d);
+  check(!g.start(), "CrashGuard: first start is clean");
+  CrashGuard g2(d);
+  check(g2.start() && g2.consecutiveCrashes() == 1, "CrashGuard: a start with no finish() is a crash");
+  CrashGuard g3(d);
+  g3.start();
+  CrashGuard g4(d);
+  g4.start();
+  check(g4.safeModeAdvised() && g4.consecutiveCrashes() == 3, "CrashGuard: three in a row advise safe mode");
+  g4.finish();
+  CrashGuard g5(d);
+  check(!g5.start() && g5.notes().find("did not end cleanly") != std::string::npos, "CrashGuard: a clean quit resets; notes are kept");
+}
+
+void testCommands(const std::string& out) {
+  Rig r(dirFor("cmds"), out);
+  Registry& reg = r.fr().cmds;
+  check(reg.conflicts().empty(), "Commands: no two commands share a shortcut");
+  auto m = reg.search("thm");
+  check(!m.empty() && m[0].cmd->id.find("theme") != std::string::npos, "Palette search: 'thm' finds a theme command first (" + (m.empty() ? "" : m[0].cmd->id) + ")");
+  check(fuzzyScore("zzz", "Next theme") < 0, "Palette search: letters that are not there match nothing");
+  check(reg.search("settings").size() >= 1 && reg.search("").size() > 10, "Palette search: empty query lists everything");
+  int ran = 0;
+  CommandDef d;
+  d.id = "test.run"; d.title = "Test run command"; d.group = "Test"; d.run = [&] { ++ran; };
+  d.key = Key::J; d.mods = kPrimary;
+  reg.add(d);
+  reg.install(r.win());
+  r.key(Key::J, kPrimary);
+  check(ran == 1, "Commands: a registered shortcut runs the command");
+  d.enabled = [] { return false; };
+  reg.add(d);
+  check(!reg.run("test.run") && ran == 1, "Commands: a disabled command does not run");
+  d.enabled = nullptr;
+  d.title = "Test run command";
+  reg.add(d);
+
+  r.key(Key::K, kPrimary);
+  check(r.layers() == 1, "Palette: Cmd/Ctrl+K opens it");
+  r.type("test run");
+  r.shot("palette");
+  r.key(Key::Enter);
+  check(ran == 2 && r.layers() == 0, "Palette: typing then Enter runs the best match and closes");
+  r.key(Key::K, kPrimary);
+  r.key(Key::Down);
+  r.key(Key::Escape);
+  check(r.layers() == 0, "Palette: Escape closes it");
+  r.key(Key::K, kPrimary);
+  r.type("next theme");
+  std::string t0 = r.win().theme().id;
+  r.key(Key::Enter);
+  check(r.win().theme().id != t0 && r.fr().prefs.text("look.theme") == r.win().theme().id, "Palette: 'next theme' changes the theme and the setting");
+  auto items = reg.menuFor("View");
+  check(!items.empty() && std::any_of(items.begin(), items.end(), [](const ui::MenuItem& i) { return i.label == "Command palette…" && !i.shortcut.empty(); }), "Menus: items and shortcut texts come from the registry");
+}
+
+void testSettings(const std::string& out) {
+  std::string dir = dirFor("settings");
+  {
+    Rig r(dir, out);
+    r.key(Key::Comma, kPrimary);
+    check(r.layers() == 1, "Settings: Cmd/Ctrl+, opens the window");
+    r.shot("settings-general");
+    View* tg = r.findAny("Show tooltips with short explanations when hovering");
+    check(tg != nullptr, "Settings: General rows are drawn from the schema");
+    // click the toggle of that row: it is the Toggle in the row
+    View* row = tg;
+    // find by position: the toggle sits at the right end of the row
+    SkRect rr = row->winRect();
+    r.app->pointer({PointerEvent::Move, rr.right() - 30, rr.centerY()});
+    r.app->pointer({PointerEvent::Down, rr.right() - 30, rr.centerY(), 0, 1, 0});
+    r.app->pointer({PointerEvent::Up, rr.right() - 30, rr.centerY(), 0, 1, 0});
+    r.frame();
+    check(!r.fr().prefs.flag("general.tooltips"), "Settings: clicking a switch writes the setting");
+    check(r.findAny("↺") != nullptr, "Settings: a changed row shows ↺");
+    r.click(r.findAny("↺"));
+    check(r.fr().prefs.flag("general.tooltips"), "Settings: ↺ puts it back to the default");
+    r.click(r.findAny("Look"));
+    r.shot("settings-look");
+    check(r.findAny("Interface size") != nullptr && r.findAny("Theme") != nullptr, "Settings: tabs switch the page");
+    // search across tabs
+    r.click(r.findAny("Search settings"));
+    r.type("mono");
+    check(r.findAny("Mono check: hear the mix in mono") != nullptr, "Settings: search finds a row of another tab");
+    r.shot("settings-search");
+    r.closeAll();
+    // zoom and theme through the setting
+    r.fr().prefs.set("look.zoom", Json(1.2));
+    r.fr().prefs.set("look.theme", Json("chart"));
+    r.settle(1.0);
+    check(std::fabs(r.win().zoom() - 1.2f) < 1e-4f, "Settings: Interface size changes the window");
+    check(r.win().theme().id == "chart" || r.win().theme().id == "orbit", "Settings: Theme row switches the theme (" + r.win().theme().id + ")");
+    auto ch = describeChanges(r.fr().prefs);
+    check(ch.size() == 2 && ch[1].find("Look › Interface size") == 0, "What is changed: lists every difference (" + (ch.empty() ? "" : ch[1]) + ")");
+    r.settle(1.0);  // the debounced save
+    check(fs::exists(dir + "/settings.json"), "Settings: saved 0.5 s after the last change");
+    r.fr().shutdown();
+  }
+  Rig r2(dir, out);
+  check(std::fabs(r2.win().zoom() - 1.2f) < 1e-4f, "Settings: the next start has the look from the file");
+  r2.fr().shutdown();
+}
+
+void testPerf(const std::string& out) {
+  PerfRecorder p;
+  p.setDisplayHz(60);
+  p.beginSegment("steady");
+  for (int i = 0; i < 120; ++i) p.frame({1.0 + (i % 10) * 0.1, 0.5, 16.7}, 0.1);
+  p.beginSegment("hitch");
+  for (int i = 0; i < 60; ++i) p.frame({3.0, -1, i == 30 ? 50.0 : 16.7}, 0.5);
+  p.endSegment();
+  auto& segs = p.segments();
+  check(segs.size() == 2 && std::fabs(segs[0].fps - 59.9) < 0.6 && segs[0].dropped == 0, "Perf: steady 60 fps, nothing dropped");
+  check(segs[1].dropped == 1 && segs[1].intervalMax == 50.0 && segs[1].gpuAvg < 0, "Perf: one dropped frame found, GPU n/a when not reported");
+  ReportHeader h{"0.1.0", "linux-x64", "CPU raster", "1280x800 pt", 60, {"engine: 12 % CPU"}};
+  std::string rep = makeReport(h, p);
+  check(rep.find("steady") != std::string::npos && rep.find("engine: 12 % CPU") != std::string::npos, "Perf: report text has steps and engine lines");
+  check(makeReportJson(h, p).find("steps")->a.size() == 2, "Perf: report JSON");
+
+  Rig r(dirFor("perf"), out);
+  int started = 0, ended = 0;
+  bool done = false;
+  r.fr().benchmarkSteps = [&] {
+    return std::vector<BenchStep>{{"idle", 0.5, [&] { ++started; }, [&] { ++ended; }}, {"open settings", 0.5, [&] { ++started; r.fr().cmds.run("app.settings"); }, [&] { ++ended; for (View* l : r.win().layers()) r.win().closeLayer(l); }}};
+  };
+  r.fr().cmds.run("help.benchmark");
+  r.settle(2.5);
+  done = !r.fr().benchmark().running();
+  check(done && started == 2 && ended == 2 && r.fr().perf.segments().size() == 2, "Benchmark: steps run on the frame clock, one segment each");
+  check(fs::exists(r.host.dir + "/benchmark-report.txt") && fs::exists(r.host.dir + "/benchmark-report.json"), "Benchmark: report files written");
+  r.closeAll();
+  r.fr().cmds.run("view.performance");
+  r.shot("performance");
+  check(r.layers() == 1, "Performance window opens");
+  r.closeAll();
+  r.fr().shutdown();
+  const std::string rd = dirFor("restart");
+  {  // Restart in safe mode: the next run starts as it came, the one after that normally
+    Rig a(rd, out);
+    int again = 0;
+    a.fr().relaunch = [&] { ++again; return true; };
+    a.fr().restart = AppFrame::RestartSafe;
+    a.fr().shutdown();
+    check(again == 1, "Restart starts a second copy after a clean end");
+  }
+  {
+    Rig b(rd, out);
+    check(b.fr().safeMode(), "Restart in safe mode: the next run is in safe mode");
+    int again = 0;
+    b.fr().relaunch = [&] { ++again; return true; };
+    b.fr().shutdown();
+    check(again == 0, "a normal quit does not start the app again");
+  }
+  {
+    Rig c(rd, out);
+    check(!c.fr().safeMode(), "the run after safe mode starts normally");
+    c.fr().shutdown();
+  }
+}
+
+void testUpdater(const std::string& out) {
+  check(sha256Hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256: abc");
+  check(sha256Hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "SHA-256: empty");
+  check(compareVersions("1.12", "1.9") > 0 && compareVersions("1.0", "1.0.0") == 0 && compareVersions("0.9.9", "1.0") < 0, "Versions compare by number, not text");
+  std::string payload = "installer bytes";
+  Json m = Json::object();
+  m.set("version", "1.5").set("url", "https://x/y.zip").set("sha256", sha256Hex(payload)).set("size", (double)payload.size()).set("notes", "v1.5 New window\nv1.4 Older");
+  Json win = Json::object();
+  win.set("url", "https://x/y-setup.exe").set("sha256", sha256Hex(payload)).set("size", (double)payload.size());
+  m.set("win", win);
+  check(Manifest::parse(m, "mac-arm64").valid && Manifest::parse(m, "win-x64").url == "https://x/y-setup.exe", "Manifest: platform block picked (Windows reads 'win')");
+  check(!Manifest::parse(m, "mac-x64").valid, "Manifest: an Intel Mac is never offered the Apple Silicon zip");
+  Json bad = m; bad.set("sha256", "nothex");
+  check(!Manifest::parse(bad, "mac-arm64").valid, "Manifest: an incomplete one reads 'still being published'");
+
+  std::string d = dirFor("updater");
+  fs::create_directories(d);
+  int fetches = 0;
+  bool installed = false, saved = false, corrupt = false;
+  UpdateIO io;
+  io.fetch = [&](const std::string& url, std::function<void(bool, std::string)> cb) {
+    ++fetches;
+    if (url.find("old-name") != std::string::npos) cb(false, "");
+    else cb(true, m.dump());
+  };
+  io.download = [&](const std::string&, const std::string& dest, std::function<void(double)> progress, UpdateIO::Done cb) {
+    std::ofstream(dest, std::ios::binary) << (corrupt ? "installer bytez" : payload);
+    progress(0.5);
+    cb(true, "");
+  };
+  io.beforeInstall = [&] { saved = !installed; };
+  int quits = 0;
+  io.quit = [&] { ++quits; };
+  io.install = [&](const std::string&, const std::string&) { installed = true; };
+  Updater u("1.2", "mac-arm64", d, io);
+  u.setFeeds({"https://old-name/m.json", "https://new-name/m.json"});
+  u.check();
+  check(u.state() == Updater::Available && fetches == 2, "Updater: the second feed name is tried when the first fails");
+  check(u.newSince().size() == 2 && u.newSince()[0].find("1.5") != std::string::npos, "Updater: 'new since' lists releases newer than this one");
+  u.download();
+  check(u.state() == Updater::Ready, "Updater: downloaded, size and sha256 checked");
+  u.closing();
+  check(!installed, "Updater: closing the app without the click installs nothing");
+  u.installNow();
+  check(!installed && saved && quits == 1, "Updater: the click keeps a version and asks the app to close; nothing is replaced yet");
+  u.disarm();
+  u.closing();
+  check(!installed, "Updater: Cancel in the closing question keeps the old app");
+  u.installNow();
+  u.closing();
+  check(installed, "Updater: the swap starts when the app closes");
+  installed = false;
+  u.closing();
+  check(!installed, "Updater: it starts once");
+  {
+    Updater o("1.2", "mac-arm64", d, io);
+    o.setFeeds({"https://new-name/m.json"});
+    o.setOrigin("https://github.com/Audio-lab-DAW/");
+    o.check();
+    check(o.state() == Updater::UpToDate && !o.error().empty(), "Updater: a download address outside the project's page is not offered");
+    Updater b("1.5", "mac-arm64", d, io);
+    b.setFeeds({"https://new-name/m.json"});
+    m.set("build", 12);
+    b.setBuild(11);
+    b.check();
+    check(b.state() == Updater::Available, "Updater: the same version built again is newer");
+    Updater b2("1.5", "mac-arm64", d, io);
+    b2.setFeeds({"https://new-name/m.json"});
+    b2.setBuild(12);
+    b2.check();
+    check(b2.state() == Updater::UpToDate, "Updater: the same build is not");
+    Updater q("1.2", "mac-arm64", d, io);
+    q.setFeeds({"https://old-name/m.json"});
+    q.check(true);
+    check(q.state() == Updater::Idle && q.error().empty(), "Updater: looking by itself says nothing when offline");
+  }
+  Updater u2("1.2", "mac-arm64", d, io);
+  u2.setFeeds({"https://new-name/m.json"});
+  corrupt = true;
+  u2.check();
+  u2.download();
+  check(u2.state() == Updater::Failed && u2.error().find("check") != std::string::npos && !fs::exists(u2.file()), "Updater: a changed file is refused and deleted");
+  Updater u3("1.5", "mac-arm64", d, io);
+  u3.setFeeds({"https://new-name/m.json"});
+  u3.check();
+  check(u3.state() == Updater::UpToDate, "Updater: same version = up to date");
+
+  Rig r(dirFor("updwin"), out);
+  corrupt = false;
+  m.set("version", "99.5").set("notes", "v99.5 New window\nv99.4 A long line about something that got better in this version, longer than the window wants to show in one bullet\nv1.4 Older");
+  r.fr().updater.setIO(io);
+  r.fr().updater.setFeeds({"https://new-name/m.json"});
+  r.fr().updater.setOrigin("");
+  r.fr().updater.setBuild(0);  // this test program has a build number on a build machine
+  r.fr().checkUpdatesQuietly();
+  check(r.fr().updater.state() == Updater::Idle, "A copy built by hand does not look by itself");
+  r.fr().updater.setBuild(1);
+  bool playing = true;
+  r.fr().updateBusy = [&] { return playing; };
+  r.fr().checkUpdatesQuietly();
+  check(r.fr().updater.state() == Updater::Idle, "It does not look while the song plays");
+  playing = false;
+  r.fr().prefs.set("general.checkUpdates", Json(false));
+  r.fr().checkUpdatesQuietly();
+  check(r.fr().updater.state() == Updater::Idle, "Settings: Look for new versions by itself = off");
+  r.fr().prefs.set("general.checkUpdates", Json(true));
+  r.fr().checkUpdatesQuietly();
+  r.settle(0.3);
+  check(r.findAny("Later") != nullptr, "It finds a new version by itself and shows it");
+  r.click(r.findAny("Later"));
+  r.settle(0.3);
+  check(r.findAny("updates") == nullptr && r.fr().prefs.text("updates.later") == "99.5 (build 12)", "Later closes the window and remembers the version");
+  r.fr().updater.onFound();
+  r.settle(0.1);
+  check(r.findAny("updates") == nullptr, "The same version does not come back by itself that day");
+  r.fr().cmds.run("help.checkUpdates");
+  r.settle(0.3);
+  check(r.findAny("New update available") != nullptr, "Updates window: 'New update available'");
+  r.shot("updates");
+  r.click(r.findAny("Update now"));
+  r.settle(0.3);
+  check(r.findAny("Ready to install 99.5") != nullptr, "Updates window: Update now downloads, then offers the restart");
+  r.shot("updates-ready");
+  r.click(r.findAny("Restart and update"));
+  check(quits == 3, "Updates window: only Restart and update closes the app");
+  r.closeAll();
+  r.fr().shutdown();
+}
+
+void testPanels(const std::string& out) {
+  Rig r(dirFor("panels"), out);
+  // history
+  struct H : HistoryModel {
+    std::vector<HistoryEntry> u{{"Moved", "Kick", "1 bar later"}, {"Added", "Track 2", ""}, {"Deleted", "Clip", "3 notes"}}, rd{{"Muted", "Bass", ""}};
+    int jumped = 0;
+    std::vector<HistoryEntry> undoList() const override { return u; }
+    std::vector<HistoryEntry> redoList() const override { return rd; }
+    void jump(int s) override { jumped = s; }
+  } hm;
+  r.fr().history = &hm;
+  r.fr().cmds.run("edit.undoHistory");
+  r.shot("history");
+  check(r.layers() == 1, "History: the pop-up opens");
+  View* row = r.findAny("Added Track 2");
+  r.click(row);
+  check(hm.jumped == -2 && r.layers() == 0, "History: clicking a row goes back that many steps in one jump");
+
+  // Time Machine
+  std::string tmd = dirFor("tm");
+  {
+    TimeMachine tm(tmd, 3);
+    for (int i = 0; i < 5; ++i) tm.add(i == 3 ? "Before update" : "Saved", "project v" + std::to_string(i), 1.7e9 + i * 600);
+    check(tm.list().size() == 3 && tm.list().back().id == 5, "TimeMachine: keeps the newest 3");
+    bool keptBefore = false;
+    for (auto& s : tm.list()) keptBefore |= s.label == "Before update";
+    check(keptBefore, "TimeMachine: 'Before…' versions are pruned last");
+    TimeMachine tm2(tmd, 3);
+    std::string data;
+    check(tm2.list().size() == 3 && tm2.read(5, &data) && data == "project v4", "TimeMachine: the list and files survive a restart");
+  }
+  r.fr().timeMachine = TimeMachine(tmd, 3);
+  std::string restored;
+  r.fr().restoreProject = [&](const std::string& d, const std::string&) { restored = d; };
+  r.fr().cmds.run("project.timeMachine");
+  r.shot("timemachine");
+  check(r.layers() == 1, "Time Machine window opens");
+  r.click(r.findAny("Restore this version"));
+  check(restored == "project v4" && r.layers() == 0, "Time Machine: Restore gives the chosen version's bytes");
+
+  // start screen
+  std::string newKey, opened;
+  r.fr().newProject = [&](const Template& t) { newKey = t.key; };
+  r.fr().openProject = [&](const std::string& p) { opened = p; };
+  r.fr().session.recent = {"/Users/x/Music/Fractals.421", "/Users/x/Music/Demo.421"};
+  r.fr().cmds.run("file.start");
+  r.shot("start");
+  check(r.findAny("Beatmaking Drums, bass and music groups, vocal chops, FX, reverb and delay returns.") != nullptr, "Start screen: the five built-in templates are listed");
+  r.click(r.findAny("Songwriter Vocal, guitar, piano, drums and bass with the song form marked out."));
+  check(newKey == "song" && r.layers() == 0, "Start screen: a template starts a new project");
+  r.fr().cmds.run("file.start");
+  r.settle(0.1);
+  r.click(r.findAny("Fractals Music"));
+  check(opened == "/Users/x/Music/Fractals.421", "Start screen: a recent project opens");
+  r.fr().cmds.run("file.start");
+  r.settle(0.1);
+  r.click(r.findAny("Open a file…"));
+  check(opened == "/tmp/picked.421" && r.fr().session.recent[0] == "/tmp/picked.421", "Start screen: Open a file uses the dialog and joins the recent list");
+
+  // About
+  r.fr().cmds.run("app.about");
+  r.shot("about");
+  check(r.findAny("421Thalamus engine") != nullptr && r.findAny("Synapse") != nullptr && r.findAny("Check for updates") != nullptr, "About: the features and Check for updates are shown");
+  r.click(r.findAny("Copy details"));
+  check(r.host.clip.find("Fortuan ") == 0 && r.host.clip.find("0.1.0") != std::string::npos, "About: Copy details");
+  r.closeAll();
+
+  // notifications
+  Notices& n = r.fr().notices;
+  check(n.post("Saved", 1) && r.layers() == 1, "Notices: a result shows a card");
+  r.settle(0.3);
+  check(!n.post("Tip: try Capture 3", 0, Notices::Once) == false, "Notices: a tip shows once");
+  check(!n.post("Tip: try Capture 7", 0, Notices::Once), "Notices: the same tip (other digits) does not show again");
+  check(!n.post("Autosaved", 0, Notices::Quiet) && n.unread() == 2, "Notices: quiet ones only go to the bell list");
+  r.fr().prefs.set("general.notifications", Json("important"));
+  check(!n.post("Done", 1) && n.post("Check the output", 2), "Notices: 'only warnings and errors'");
+  r.fr().prefs.set("general.notifications", Json("off"));
+  check(!n.post("Info", 2) && n.post("Disk full", 3), "Notices: off hides everything except errors");
+  r.fr().prefs.reset("general.notifications");
+  r.closeAll();
+  r.fr().cmds.run("view.notifications");
+  r.shot("bell");
+  check(r.findAny("Autosaved") != nullptr, "Notices: the bell lists the quiet ones");
+  r.closeAll();
+
+  // accessibility basics
+  auto tree = accessTree(r.win());
+  check(tree.size() > 20 && focusableCount(r.win()) > 10, "Accessibility: the tree lists labelled and focusable views (" + std::to_string(tree.size()) + ")");
+  r.fr().cmds.run("app.about");
+  auto tree2 = accessTree(r.win());
+  check(!tree2.empty() && tree2[0].modal, "Accessibility: an open window is read first");
+  r.closeAll();
+  r.fr().shutdown();
+}
+
+void testStartup(const std::string& out) {
+  std::string d = dirFor("startup");
+  const std::string lastPath = (fs::temp_directory_path() / "fn_frame_last.421").string();
+  {
+    Rig r(d, out, true);
+    r.settle(0.3);
+    // task SPN: the splash shows first (the start-up work runs under it), the start screen follows it
+    check(r.findAny("Splash") != nullptr && r.findAny("New project") == nullptr, "Start-up: the splash shows first");
+    r.shot("splash");
+    check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) == nullptr, "Start-up: the splash is one view (no labels)");
+    r.settle(2.6);
+    // Ilja 21 Dec: no start screen by default, the app goes straight into the arrangement
+    check(r.findAny("Splash") == nullptr && r.findAny("New project") == nullptr, "Start-up: no start screen after the splash (off by default)");
+    r.closeAll();
+    r.fr().cmds.run("app.about");
+    r.settle(0.2);
+    check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "About: Ilja's picture with the live title (" + fn::frame::artVersionLine() + ")");
+    r.shot("about-art");
+    r.closeAll();
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the splash picture and title");
+    r.shot("settings-card");
+    r.click(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()));
+    r.settle(0.2);
+    check(r.findAny("Check for updates") != nullptr && r.findAny("Chord Match") != nullptr, "Settings: a click on the card opens the About page");
+    r.closeAll();
+    r.fr().session.project = lastPath;
+    r.fr().session.addRecent(lastPath);
+    r.fr().prefs.set("general.startScreen", Json(false));
+    r.fr().shutdown();
+  }
+  {  // a real (tiny) song: stage 6 opens it in the arrangement
+    fm::Value song;
+    std::string err, bytes;
+    fm::json::read(R"({"bpm":120,"tracks":[{"id":"a","name":"Kick","kind":"inst","clips":[]}]})", song, err, fm::pf::fileJson());
+    fm::pf::PieceCache cache;
+    fm::pf::SaveInfo info;
+    info.name = "t";
+    fm::pf::pack(song, fm::Value(), nullptr, info, cache, bytes, err);
+    std::ofstream(lastPath, std::ios::binary) << bytes;
+  }
+  {
+    Rig r(d, out, true);
+    r.settle(2.6);  // the splash dives out after 1.4 s + 0.8 s; the project opened under it
+    check(r.app->files().size() == 1 && r.app->files()[0] == lastPath && r.layers() == 0, "Start-up: the last project is reopened (session restore)");
+    // an unclean end: do not call shutdown
+    r.fr().guard.note("simulated");
+    r.host.dir = d;
+    r.app.release();  // leaks on purpose: the destructor would finish() the guard
+  }
+  {
+    Rig r(d, out, true);
+    r.settle(0.3);
+    check(r.findAny("Start in safe mode?") != nullptr, "Crash guard: the next start offers safe mode");
+    r.shot("crash-offer");
+    r.click(r.findAny("Start normally"));
+    r.settle(0.2);
+    check(!r.fr().safeMode(), "Crash guard: 'Start normally' keeps the look");
+    r.fr().shutdown();
+  }
+}
+
+// task W1-C: the parts the web app's menus had: headings, second lines, chips, colours, entries that stay
+void testMenuParts(const std::string& out) {
+  Rig r(dirFor("menuparts"), out);
+  int chip = -1, kept = 0;
+  SkColor got = 0;
+  std::vector<ui::MenuItem> m(5);
+  m[0].label = "Heading";
+  m[0].head = true;
+  m[1].label = "Two lines";
+  m[1].sub = "The small second one";
+  m[1].check = m[1].checked = m[1].keep = true;
+  m[1].run = [&] { ++kept; };
+  m[2].label = "Grid";
+  m[2].chips = true;
+  for (int k = 0; k < 4; ++k) {
+    ui::MenuItem q;
+    q.label = "1/" + std::to_string(4 << k);
+    q.check = true;
+    q.checked = k == 1;
+    q.run = [&chip, k] { chip = k; };
+    m[2].kids.push_back(q);
+  }
+  m[3].label = "Colour";
+  m[3].swatches = {0xff4cc9f0, 0xff7a8bff, 0xffb583ff, 0xfff472b6};
+  m[3].swatch = m[3].swatches[1];
+  m[3].pick = [&](SkColor c) { got = c; };
+  m[4].label = "Last";
+  auto open = [&] { ui::openMenu(r.app->ui(), m, {300, 300}); r.settle(0.2); };
+  auto click = [&](float x, float y) {
+    r.app->pointer({PointerEvent::Move, 300 + x, 300 + y});
+    r.app->pointer({PointerEvent::Down, 300 + x, 300 + y, 0, 1, 0});
+    r.app->pointer({PointerEvent::Up, 300 + x, 300 + y, 0, 1, 0});
+    r.settle(0.2);
+  };
+  const float two = 4 + 22 + 18, chips = 4 + 22 + 36 + 14, cols = 4 + 22 + 36 + 28 + 11;
+  open();
+  r.shot("menu-parts");
+  click(40, 4 + 11);
+  click(60, two);
+  check(kept == 1, "Menus: an entry that stays runs");
+  click(12 + 10, chips);
+  check(chip == 0, "Menus: the menu was still open and a small choice in a row runs");
+  open();
+  click(14 + 18 * 2 + 7, cols);
+  check(got == 0xffb583ff, "Menus: a colour square is picked");
+  open();
+  KeyEvent k;
+  k.down = true;
+  for (Key q : {Key::Down, Key::Down, Key::Right, Key::Right, Key::Right, Key::Enter}) { k.key = q; r.app->key(k); }
+  check(chip == 2, "Menus: the arrow keys reach the small choices (" + std::to_string(chip) + ")");
+  r.fr().shutdown();
+}
+
+// task MWA: every window moves by its empty space, stays where it was put and comes back there; the read-out too
+void testMoving(const std::string& out) {
+  const std::string dir = (gRoot / "state-moving").string();
+  fs::remove_all(dir);
+  auto ptr = [](Rig& r, PointerEvent::Kind k, float x, float y, int button = 0, int clicks = 1) {
+    PointerEvent e;
+    e.kind = k; e.x = x; e.y = y; e.button = button; e.clicks = clicks;
+    r.app->pointer(e);
+    r.settle(0.05);
+  };
+  auto drag = [&](Rig& r, SkPoint a, float dx, float dy) {
+    ptr(r, PointerEvent::Move, a.x(), a.y());
+    ptr(r, PointerEvent::Down, a.x(), a.y());
+    ptr(r, PointerEvent::Move, a.x() + dx / 2, a.y() + dy / 2);
+    ptr(r, PointerEvent::Move, a.x() + dx, a.y() + dy);
+    ptr(r, PointerEvent::Up, a.x() + dx, a.y() + dy);
+  };
+  auto grabPoint = [](View* l) { SkRect f = l->winRect(); return SkPoint{f.x() + 5, f.y() + 5}; };  // the window's own edge
+  SkRect left;
+  {
+    Rig r(dir, out);
+    r.app->newSong("");
+    r.settle(0.3);
+    // Settings: dialog first, a floating window once moved
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    View* s = r.win().topLayer();
+    SkRect a = s->winRect();
+    ptr(r, PointerEvent::Down, a.x() + 5, a.y() + 5);
+    ptr(r, PointerEvent::Move, a.x() + 6, a.y() + 5);
+    ptr(r, PointerEvent::Up, a.x() + 6, a.y() + 5);
+    check(s->winRect() == a, "Moving: a plain click does not move a window");
+    drag(r, grabPoint(s), -90, 70);
+    left = s->winRect();
+    check(std::fabs(left.x() - a.x() + 90) < 1 && std::fabs(left.y() - a.y() - 70) < 1, "Moving: Settings follows the pointer");
+    r.shot("moved-settings");
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    check(r.layers() == 1 && r.win().topLayer()->winRect() == left, "Moving: Settings opens once, where it was left");
+    drag(r, grabPoint(r.win().topLayer()), 3000, 3000);
+    SkRect e = r.win().topLayer()->winRect();
+    check(e.x() <= r.W - 89 && e.y() <= r.H - 39, "Moving: a piece always stays on screen");
+    drag(r, grabPoint(r.win().topLayer()), left.x() - e.x(), left.y() - e.y());
+    r.closeAll();
+    // every other window
+    for (const char* id : {"help.assistant", "note.generate", "ni.mixCheck", "audio.splitStems", "audio.voiceAi", "smp.panel", 
+                           "inst.cortex.models", "ctl.mappings", "view.push", "plugins.list", "view.performance", "view.cpu", "mix.whereClipped", "app.palette",
+                           "help.shortcuts", "help.whatsNew", "app.about", "edit.undoHistory", "file.export", 
+                           "capture.history", "view.chordMemory", "project.timeMachine"}) {
+      if (!r.fr().cmds.find(id)) { std::printf("     (no command %s)\n", id); continue; }
+      r.closeAll();
+      r.fr().cmds.run(id);
+      r.settle(0.2);
+      View* l = r.win().topLayer();
+      if (!l) { std::printf("     (%s opens no window here)\n", id); continue; }
+      SkRect b = l->winRect();
+      drag(r, grabPoint(l), 40, 30);
+      bool there = r.win().hasLayer(l);
+      SkRect c = there ? l->winRect() : b;
+      check(there && std::fabs(c.x() - b.x() - 40) < 1.5f && std::fabs(c.y() - b.y() - 30) < 1.5f, std::string("Moving: ") + id);
+    }
+    r.closeAll();
+    // a pop-up moved aside stays open when the pointer goes elsewhere, and the pressed window comes to the front
+    r.fr().cmds.run("help.assistant");
+    r.settle(0.2);
+    View* as = r.win().topLayer();
+    drag(r, grabPoint(as), -200, 60);
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    check(r.win().topLayer() != as, "Moving: the newest window is in front");
+    SkRect ar = as->winRect(), sr = r.win().topLayer()->winRect();
+    SkPoint free{ar.right() - 4, ar.bottom() - 4};
+    if (!sr.contains(free.x(), free.y())) {
+      ptr(r, PointerEvent::Down, free.x(), free.y());
+      ptr(r, PointerEvent::Up, free.x(), free.y());
+      check(r.win().topLayer() == as && r.layers() == 2, "Moving: a click brings a window to the front");
+    }
+    r.closeAll();
+    // the frame-rate read-out
+    r.fr().prefs.set("performance.hud", Json(true));
+    r.settle(0.2);
+    SkRect h = r.app->hudBox();
+    drag(r, {h.x() + 20, h.y() + 10}, -300, 200);
+    SkRect h2 = r.app->hudBox();
+    check(std::fabs(h2.x() - h.x() + 300) < 1 && std::fabs(h2.y() - h.y() - 200) < 1, "Frame rate: the read-out is dragged");
+    r.shot("fps-full");
+    ptr(r, PointerEvent::Down, h2.x() + 20, h2.y() + 10, 0, 2);
+    ptr(r, PointerEvent::Up, h2.x() + 20, h2.y() + 10);
+    check(r.app->hudSimple() && r.app->hudBox().width() < 100, "Frame rate: a double-click shows only the frame rate");
+    r.shot("fps-simple");
+    SkRect h3 = r.app->hudBox();
+    ptr(r, PointerEvent::Down, h3.x() + 5, h3.y() + 5, 1);
+    ptr(r, PointerEvent::Up, h3.x() + 5, h3.y() + 5, 1);
+    check(r.findAny("Everything") != nullptr, "Frame rate: a right-click opens its menu");
+    r.shot("fps-menu");
+    r.closeAll();
+    r.fr().shutdown();
+  }
+  {
+    Rig r(dir, out);
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    check(r.win().topLayer()->winRect() == left, "Moving: the next start opens Settings where it was left");
+    check(r.app->hudVisible() && r.app->hudSimple() && std::fabs(r.app->hudBox().y() - 212) < 1, "Frame rate: its place and style come back too");
+    r.fr().shutdown();
+  }
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "frame-out";
+  for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--out") out = argv[i + 1];
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::create_directories(out);
+  gRoot = fs::absolute(out);
+  testJsonAndStores();
+  testCommands(out);
+  testSettings(out);
+  testPerf(out);
+  testUpdater(out);
+  testPanels(out);
+  testMenuParts(out);
+  testStartup(out);
+  testMoving(out);
+  std::printf("%d failed\n", gFails);
+  return gFails ? 1 : 0;
+}

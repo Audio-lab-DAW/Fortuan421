@@ -1,0 +1,389 @@
+#include "frame/updater.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "frame/store.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkRRect.h"
+#include "yoga/Yoga.h"
+
+namespace fn::frame {
+using namespace ui;
+
+static const char* const kDownloadPage = "https://github.com/Audio-lab-DAW/Fortuan421/releases/latest";
+
+int compareVersions(const std::string& a, const std::string& b) {
+  auto parts = [](const std::string& s) {
+    std::vector<int> v;
+    std::string cur;
+    for (char c : s + ".") {
+      if (c == '.') { v.push_back(cur.empty() ? 0 : std::atoi(cur.c_str())); cur.clear(); }
+      else if (c >= '0' && c <= '9') cur += c;
+    }
+    return v;
+  };
+  auto x = parts(a), y = parts(b);
+  for (size_t i = 0; i < std::max({x.size(), y.size(), (size_t)3}); ++i) {
+    int d = (i < x.size() ? x[i] : 0) - (i < y.size() ? y[i] : 0);
+    if (d) return d > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+// ---- SHA-256 (FIPS 180-4)
+namespace {
+struct Sha {
+  uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+  uint8_t buf[64];
+  size_t n = 0;
+  uint64_t total = 0;
+  static uint32_t rr(uint32_t x, int k) { return (x >> k) | (x << (32 - k)); }
+  void block(const uint8_t* p) {
+    static const uint32_t K[64] = {
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
+        0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
+        0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+        0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08,
+        0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+        0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+    uint32_t w[64];
+    for (int i = 0; i < 16; ++i) w[i] = uint32_t(p[i * 4]) << 24 | uint32_t(p[i * 4 + 1]) << 16 | uint32_t(p[i * 4 + 2]) << 8 | p[i * 4 + 3];
+    for (int i = 16; i < 64; ++i) {
+      uint32_t s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >> 3), s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >> 10);
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (int i = 0; i < 64; ++i) {
+      uint32_t t1 = hh + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i];
+      uint32_t t2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
+      hh = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+  }
+  void add(const uint8_t* p, size_t len) {
+    total += len;
+    while (len) {
+      size_t k = std::min(len, 64 - n);
+      std::copy(p, p + k, buf + n);
+      n += k; p += k; len -= k;
+      if (n == 64) { block(buf); n = 0; }
+    }
+  }
+  std::string done() {
+    uint64_t bits = total * 8;
+    uint8_t pad = 0x80;
+    add(&pad, 1);
+    uint8_t z = 0;
+    while (n != 56) add(&z, 1);
+    uint8_t l[8];
+    for (int i = 0; i < 8; ++i) l[i] = uint8_t(bits >> (56 - 8 * i));
+    add(l, 8);
+    char out[65];
+    for (int i = 0; i < 8; ++i) std::snprintf(out + i * 8, 9, "%08x", h[i]);
+    return out;
+  }
+};
+}  // namespace
+
+std::string sha256Hex(const std::string& s) {
+  Sha h;
+  h.add((const uint8_t*)s.data(), s.size());
+  return h.done();
+}
+
+bool sha256File(const std::string& path, std::string* hex) {
+  std::ifstream f(std::filesystem::u8path(path), std::ios::binary);
+  if (!f) return false;
+  Sha h;
+  std::vector<char> b(1 << 16);
+  while (f) {
+    f.read(b.data(), b.size());
+    h.add((const uint8_t*)b.data(), (size_t)f.gcount());
+  }
+  *hex = h.done();
+  return true;
+}
+
+// ---- manifest
+
+Manifest Manifest::parse(const Json& j, const std::string& platform) {
+  Manifest m;
+  if (j.type != Json::Obj) return m;
+  const Json* src = &j;
+  const char* alt = platform == "win-x64" ? "win" : platform == "mac-x64" ? "macx64" : nullptr;
+  if (alt) {  // an Intel Mac or Windows app reads only its own block, never the Apple Silicon zip
+    src = j.find(alt);
+    if (!src || src->type != Json::Obj) return m;
+  }
+  m.version = j.get("version");
+  m.notes = j.get("notes");
+  m.build = (int)j.getNum("build");
+  m.url = src->get("url", j.get("url"));
+  m.sha256 = src->get("sha256", j.get("sha256"));
+  m.size = src->getNum("size", j.getNum("size"));
+  bool hex = m.sha256.size() == 64;
+  for (char c : m.sha256) if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) hex = false;
+  m.valid = !m.version.empty() && !m.url.empty() && hex && m.size > 0;  // an incomplete manifest = "still being published"
+  return m;
+}
+
+// ---- updater
+
+Updater::Updater(std::string cur, std::string plat, std::string dir, UpdateIO io)
+    : fCur(std::move(cur)), fPlat(std::move(plat)), fDir(std::move(dir)), fIO(std::move(io)) {}
+
+const char* Updater::stateName(State s) {
+  static const char* n[] = {"idle", "checking", "up to date", "update available", "downloading", "preparing", "ready to install", "failed"};
+  return n[s];
+}
+
+bool Updater::newer(const Manifest& m) const {
+  const int d = compareVersions(m.version, fCur);
+  return d > 0 || (d == 0 && fBuild > 0 && m.build > fBuild);  // the same version built again
+}
+
+void Updater::check(bool quiet) {
+  if (fState == Checking) { fQuiet = fQuiet && quiet; return; }
+  if (fState == Downloading || fState == Preparing || fState == Ready) return;
+  fError.clear();
+  fQuiet = quiet;
+  if (!fIO.fetch || fFeeds.empty()) { if (!quiet) fail("No update feed is set"); return; }
+  set(Checking);
+  tryFeed(0);
+}
+
+void Updater::tryFeed(size_t i) {
+  if (i >= fFeeds.size()) {
+    if (fQuiet) set(Idle);
+    else fail("Could not reach the update page. Are you online?");
+    return;
+  }
+  fIO.fetch(fFeeds[i], [this, i](bool ok, std::string body) {
+    bool parsed = false;
+    Json j = ok ? Json::parse(body, &parsed) : Json();
+    if (!ok || !parsed) { tryFeed(i + 1); return; }  // the next of the repo's names
+    fMan = Manifest::parse(j, fPlat);
+    if (!fMan.valid || fMan.url.rfind(fOrigin, 0) != 0) { fError = "The new version is still being published"; set(UpToDate); return; }
+    const bool found = newer(fMan);
+    set(found ? Available : UpToDate);
+    if (found && fQuiet && onFound) onFound();
+  });
+}
+
+void Updater::download() {
+  if (fState != Available || !fIO.download || !whyNot().empty()) return;
+  std::error_code ec;
+  std::filesystem::create_directories(std::filesystem::u8path(fDir + "/updates"), ec);
+  const size_t dot = fMan.url.find_last_of('.');
+  std::string ext = dot == std::string::npos ? "" : fMan.url.substr(dot);
+  if (ext.size() > 6) ext.clear();
+  fFile = fDir + "/updates/Fortuan-Native-" + fMan.version + ext;
+  fShare = 0;
+  set(Downloading);
+  fIO.download(fMan.url, fFile,
+               [this](double share) {
+                 if (fState != Downloading) return;
+                 fShare = std::clamp(share, 0.0, 1.0);
+                 if (onChange) onChange();
+               },
+               [this](bool ok, std::string err) {
+                 if (!ok) { fail("The download did not finish" + (err.empty() ? "." : ": " + err)); return; }
+                 set(Preparing);
+                 verify();
+               });
+}
+
+// size and checksum, then unpacking and the trial start: all on the worker
+void Updater::verify() {
+  auto work = [this, file = fFile, man = fMan, prepare = fIO.prepare]() -> std::function<void()> {
+    std::error_code ec;
+    const auto p = std::filesystem::u8path(file);
+    std::string hex, why, payload;
+    if ((double)std::filesystem::file_size(p, ec) != man.size || ec) why = "The downloaded file has the wrong size, so it was not used.";
+    else if (!sha256File(file, &hex) || hex != man.sha256) why = "The downloaded file did not pass the check, so it was not used.";
+    else if (prepare && !prepare(file, man, &payload, &why) && why.empty()) why = "The update could not be unpacked.";
+    if (!why.empty() || prepare) std::filesystem::remove(p, ec);  // refused, or unpacked: the zip is not needed any more
+    return [this, why, payload] {
+      if (!why.empty()) { fail(why); return; }
+      fPayload = payload;
+      set(Ready);
+      if (onReady) onReady();
+    };
+  };
+  if (fIO.background) fIO.background(work);
+  else work()();
+}
+
+void Updater::installNow() {
+  if (fState != Ready) return;
+  if (fIO.notNow) {
+    fError = fIO.notNow();
+    if (!fError.empty()) { if (onChange) onChange(); return; }
+  }
+  if (fIO.beforeInstall) fIO.beforeInstall();
+  fArmed = true;
+  if (fIO.quit) fIO.quit();
+  else closing();
+}
+
+void Updater::closing() {
+  if (!fArmed) return;
+  fArmed = false;
+  if (fIO.install) fIO.install(fPayload, fMan.label());
+}
+
+std::vector<std::string> Updater::newSince() const {
+  std::vector<std::string> r;
+  std::istringstream is(fMan.notes);
+  for (std::string l; std::getline(is, l);) {
+    size_t i = l.find_first_not_of('v');
+    std::string rest = l.substr(i == std::string::npos ? 0 : i);
+    std::string ver = rest.substr(0, rest.find_first_of(" :"));
+    if (!ver.empty() && ver[0] >= '0' && ver[0] <= '9' && compareVersions(ver, fCur) > 0) r.push_back(l);
+  }
+  return r;
+}
+
+// ---- window
+
+namespace {
+// a line of the notes without its end, cut between words
+std::string shortLine(const std::string& l, size_t n = 90) {
+  if (l.size() <= n) return l;
+  size_t k = l.rfind(' ', n);
+  if (k == std::string::npos) for (k = n; k > 0 && ((unsigned char)l[k] & 0xC0) == 0x80;) --k;
+  return l.substr(0, k) + "…";
+}
+
+class ShareBar : public View {  // how much of the download is there; repaints only when the number changes
+ public:
+  ShareBar() { height(6); }
+  void setShare(double s) { if (s != fS) { fS = s; invalidate(); } }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    SkRect r = bounds();
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(x.th.line);
+    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), p);
+    r.fRight = r.fLeft + r.width() * (float)fS;
+    p.setColor(x.th.accent);
+    if (r.width() > 1) c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), p);
+  }
+
+ private:
+  double fS = 0;
+};
+
+class UpdateView : public Box {
+ public:
+  UpdateView(Updater& u) : Box(Box::Panel2, 8, true), fU(u) {
+    width(460).padding(18).gap(10);
+    outset = 14;
+    fTitle = add<Label>("", 4, Label::Ink, 600);
+    fBody = add<Label>("", 2, Label::Lab);
+    fBody->lines(10);
+    fBar = add<ShareBar>();
+    View* row = add<View>();
+    row->row().gap(8).justify(2);
+    fLater = row->add<Button>("Later", [this] { later(); });
+    fGo = row->add<Button>("Update now", [this] { act(); });
+    fGo->setOn(true);
+    fU.view = this;
+    fU.onChange = [this] { refresh(); };
+    refresh();
+  }
+  ~UpdateView() override { if (fU.view == this) { fU.view = nullptr; fU.onChange = nullptr; } }
+  std::string describe() const override { return "updates"; }
+  bool key(const KeyEvent& e) override {
+    if (e.key == Key::Escape) { later(); return true; }
+    if (e.key == Key::Enter) { act(); return true; }
+    return e.key != Key::Tab;
+  }
+
+ private:
+  void later() {
+    if (fU.state() == Updater::Available && fU.onLater) fU.onLater();
+    window()->closeLayer(this);
+  }
+  void act() {
+    switch (fU.state()) {
+      case Updater::Available:
+        if (fU.whyNot().empty()) fU.download();
+        else {
+          window()->host().setClipboardText(kDownloadPage);
+          window()->notify("Address of the download page copied", 1);
+        }
+        break;
+      case Updater::Ready: fU.installNow(); break;
+      case Updater::Failed: case Updater::Idle: case Updater::UpToDate: fU.check(); break;
+      default: break;
+    }
+  }
+  void refresh() {
+    std::string t, b, g = "Update now", l = "Later";
+    const auto st = fU.state();
+    switch (st) {
+      case Updater::Idle: t = "Check for updates"; b = "You have version " + fU.current() + "."; g = "Check now"; break;
+      case Updater::Checking: t = "Looking for a new version…"; g = "Checking"; l = "Close"; break;
+      case Updater::UpToDate:
+        t = "Fortuan is up to date";
+        b = fU.error().empty() ? "You have version " + fU.current() + ", the newest one." : fU.error();
+        g = "Check again"; l = "Close";
+        break;
+      case Updater::Available: {
+        t = "New update available";
+        char mb[32] = "";
+        std::snprintf(mb, sizeof mb, ", %.0f MB", fU.manifest().size / 1e6);
+        b = "Version " + fU.manifest().label() + (fU.manifest().size > 5e5 ? mb : "") + ". You have " + fU.current() + ".\n";
+        auto lines = fU.newSince();
+        for (size_t i = 0; i < lines.size() && i < 3; ++i) b += "• " + shortLine(lines[i]) + "\n";
+        if (lines.size() > 3) b += "and " + std::to_string(lines.size() - 3) + " more\n";
+        const std::string why = fU.whyNot();
+        if (!why.empty()) { b += "\n" + why; g = "Copy the download address"; }
+        while (!b.empty() && b.back() == '\n') b.pop_back();
+        break;
+      }
+      case Updater::Downloading:
+        t = "Downloading " + fU.manifest().version + "… " + std::to_string((int)(fU.progress() * 100)) + " %";
+        b = "You can keep working."; g = "Downloading"; l = "Hide";
+        break;
+      case Updater::Preparing: t = "Checking the download…"; b = "You can keep working."; g = "Checking"; l = "Hide"; break;
+      case Updater::Ready:
+        t = "Ready to install " + fU.manifest().version;
+        b = fU.error().empty() ? "Fortuan closes, the new version takes its place and opens by itself. Nothing happens until you click." : fU.error();
+        g = "Restart and update";
+        break;
+      case Updater::Failed: t = "The update did not work"; b = fU.error() + "\nYour Fortuan was not changed."; g = "Try again"; l = "Close"; break;
+    }
+    fTitle->setText(t);
+    fBody->setText(b);
+    fBar->setHidden(st != Updater::Downloading && st != Updater::Preparing);
+    fBar->setShare(st == Updater::Preparing ? 1 : fU.progress());
+    fLater->setText(l);
+    fGo->setText(g);
+    fGo->setEnabled(st != Updater::Checking && st != Updater::Downloading && st != Updater::Preparing);
+    if (st != fShown || t.size() != fLen) relayout();
+    fShown = st;
+    fLen = t.size();
+  }
+  Updater& fU;
+  Label *fTitle, *fBody;
+  ShareBar* fBar;
+  Button *fLater, *fGo;
+  int fShown = -1;
+  size_t fLen = 0;
+};
+}  // namespace
+
+View* openUpdates(Window& w, Updater& u) {
+  for (View* l : w.layers()) if (l->describe() == "updates") return l;
+  return w.openLayer(std::make_unique<UpdateView>(u), {0, 0}, true);
+}
+
+}  // namespace fn::frame

@@ -1,0 +1,57 @@
+# Fortuan Native: controllers (stage 12)
+
+Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest `ctl`, ~70 checks + `push-window.png`).
+
+## Parts
+- `midi.h`: `MidiSystem` (ports, open, send; messages and hot-plug delivered on the UI thread). Backends:
+  `platform/mac/midi_mac.cpp` (Core MIDI, posts to the main queue), `platform/win/midi_win.cpp` (WinMM, posts to a
+  message-only window; hot-plug via RegisterDeviceNotification), `ctl/midi_none.cpp` (Linux, web), `VirtualMidi` (tests).
+- `hub.h`: devices (input + output paired by name), profile per device (Push 1 Live Port, else generic MIDI),
+  plug-and-play for hardware, never for virtual ports (IAC, Network Session, loopMIDI...), per-device switch in Prefs
+  `midi.devices`, MIDI learn (`midi.maps`). Timed work asks the window's frame clock for ONE wake (`wakeAt`), no timers.
+- `model.h`: `ctl::Model`, everything a controller sees and does in the app. The song layer implements it;
+  `EmptyModel` until a song is open; tests use a fake.
+- `push1.*`: Push 1. One state machine; `paint()` computes the wanted screen / pads / buttons and sends only what differs.
+  Note (in key / chromatic, fourths / thirds / in a row), Drum (kit colours, 4x4), Session (clips, scenes), Mixer
+  (Volume: pad meters, master meter on the rate column), device / volume / pan knobs with banks, touch read-out,
+  tempo knob = song position (Shift tempo), swing knob = selected track volume, 9th knob, Scales page, Repeat =
+  arpeggiator (`arp.*`), tap vs hold on Repeat / Scales / Quantize (`midi.pushHold`), browser on the display
+  (Browse, Add Effect, Add Track, Device twice; Select adds + white pad flash), pressure, touch strip, double / triple Play.
+- No MIDI clock goes to the Push 1, so its own pulse/blink channels are never used: pulses, blinks, the metronome glow
+  and meters are stepped by the app on the frame clock (only while something moves).
+- Pads brightness (`midi.padBrightness`) dims ordinary colours; "raw" lights (held pads, flashes, meters, Chord Match)
+  keep their shade. Controllers never sleep (the old "Push sleeps after 5 minutes" setting is gone).
+- `push_view.*`: the Push window, the sent state cell for cell; clicks go through the hardware path.
+- `controllers.*`: AppCore's owner of the hub; commands `ctl.learn` (Cmd/Ctrl+L), `ctl.stopAll`, `ctl.mappings`,
+  `view.push`, `midi.pressure`; the Controllers window.
+
+- **MIDI clock and time code** (task NGP8): F8 / FA / FB / FC, F2 song position, F1 quarter frames and the time code
+  full frame SysEx go to `MidiSystem::onSync`, never to `onMessage` (controllers and MIDI learn do not see them); Core
+  MIDI and WinMM now keep them instead of dropping real-time bytes, and F1 / F2 keep their data bytes. `send()` may be
+  called from the clock sender thread: both backends lock their output table.
+
+## Links between controls and knobs (MIDI learn, 22 Dec 2026)
+- `maps.*`: `Maps` (owned by the hub): every link with range (lower end = turned round), takeover (pick up / scale / jump), endless knobs
+  (found by the first moves, speed), send back, kept for every project (Prefs `midi.maps`) or in the song (its `ctl` value, one undo
+  step). The song's own link wins over the general one for the same knob. Same fields as the old app's `UI.ctl` / `S.ctl`.
+- `learn_view.*`: MIDI learn on the screen (Cmd/Ctrl+L, Esc): click a knob, move a control; Shift-click = this project only, Alt-click =
+  remove. A view that shows song knobs answers `View::knobSpots()` (track headers, Mixer strips, the devices dock); a new one with
+  knobs should too. The outlines look 8 times a second where the knobs are, only while MIDI learn is on.
+- `ctl_panel.*`: the Controllers window. "Control surface" per device (Prefs `midi.surfaces`): only those get values back, at most 30 a second.
+- `follow.*`: targets that follow the app: `@dev:0-7` (the selected track's device), `@vol:` / `@pan:0-7` (a bank of 8 tracks), `@ms`, `@pad:0-15`
+  (drum kit), `@cmd:play` and the other buttons. Links, templates and surfaces share it (`Hub::follow()`).
+- `templates.*`: ready sets for MPK mini, MiniLab, Launchkey, KeyLab, Komplete Kontrol and "any controller", own ones (Prefs `midi.templates`),
+  and set up by moving. A known keyboard gets its set the first time it is plugged in (`midi.templatesSeen`). Transport messages (MMC) work.
+- `mackie.*` (Mackie Control, HUI) and `grid.*` (Launchpad, APC): `Surface` profiles. A device gets one when its name says so AND the user turned
+  Control surface on, or when the user picked it under the device (Prefs `midi.worksAs`). Grids show the clip launcher (the old app: sections).
+- The hub's guard: what we sent and read back within 50 ms is dropped; a device that loops or floods (1500 messages a second) is stopped with
+  a line to the user. Stop all controllers is remembered (`midi.stopAll`).
+- Tests on the whole app: `tests/push_app_test.cpp` (the Push), `tests/learn_app_test.cpp` (links, pictures `app/controllers.png`), `tests/surfaces_app_test.cpp` (templates, Mackie, HUI, Launchpad X, APC40).
+
+## Chord Match and the drum step lane (task NUI12b)
+- **Chord Match on the pads**: Shift + Note (or the command "Chord Match on the Push pads"). The Push plays `midiwin::Hub` (the same object as the Chord Match window): pads go to `padDown`/`padUp`, its notes reach the top/bottom tracks through the hub's `noteOut`. Lights: chord pads one step dimmer than full, note pads two, the last played chord full, held pads white, next-chord hints breathe (stepped by the app every 0.2 s, the Push 1 has no MIDI clock). All raw: Pads brightness never squeezes these shades. A set picked in the window repaints the Push through `Hub::push`.
+- **Drum step lane**: in Drum mode the top 4 rows are 32 steps of 1/16 of the selected pad, top row first. Tap = add/remove a note of that pad's pitch (36 + pad) in the track's MIDI clip under the playhead (else its first; a new 2-bar clip when there is none). One undo step per tap. On steps in the pad's colour, beats marked, the playing step white.
+- `SongModel::drumPads` reads the kit's `inst.pads` (type colours as the page's DTYPE); drum tracks are `inst.type == "drums"` (or named like a kit).
+
+## Not done yet
+- Tried on a virtual Push and controller only, not on a real one. The blue focus box, the on-screen Presets window and the browser's pad picture; Linux ALSA MIDI, step lane pages past 32 steps and loop length pads.

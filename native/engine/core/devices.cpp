@@ -37,6 +37,7 @@
 #include "dev_latt.h"      // task LTC: Lattice as an effect
 // ==== end task PHY2 ====
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
+#include "dev_rack.h"    // task NGP8: the Rack (chains side by side)
 
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
@@ -44,6 +45,7 @@ void registerCoreDevices() {
     static bool done = false;
     if (done) return;
     done = true;
+    deviceRegistry()["ftrack"] = mk<rack::Rack>();   // task NGP8
     deviceRegistry()["limit"] = mk<dyn::Lim>();
     deviceRegistry()["gate"] = mk<dyn::Gate>();
     deviceRegistry()["trans"] = mk<dyn::Trn>();
@@ -116,9 +118,9 @@ void registerCoreDevices() {
     // task NB FX run 48: the MIDI devices (notes before the instrument; the sound passes through)
     deviceRegistry()["chord"] = mk<midi::Chord>();
     deviceRegistry()["sing"] = mk<midi::Sing>();   // task SNG3: the Sing device (alengine 1.54)
-    deviceRegistry()["arp"] = mk<midi::Pass>();
-    deviceRegistry()["mutil"] = mk<midi::Pass>();
-    deviceRegistry()["bnotes"] = mk<midi::Pass>();
+    deviceRegistry()["arp"] = mk<midi::Arp>();
+    deviceRegistry()["mutil"] = mk<midi::Toolkit>();
+    deviceRegistry()["bnotes"] = mk<midi::Bouncy>();
     deviceRegistry()["shaper"] = mk<lfosh::Shaper>();   // the LFO Shaper
     deviceRegistry()["ftrot"] = mk<lfosh::PhaseRot>();  // lane C's Phase Rotate
     deviceRegistry()["comb"] = mk<cmb::Comb>();   // lane L's SND-18a Comb and Resonator

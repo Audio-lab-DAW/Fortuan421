@@ -27,15 +27,27 @@ static void tbWorker() {
         else if (wj.joined && (++wgTick & 63) == 0 && (workgroupCancelled(wj) || wj.dev != E.dev.load())) { E.wgCancels++; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
         const uint64_t w = E.tbW.load(std::memory_order_relaxed), r = E.tbR.load(std::memory_order_acquire);
         if (w - r >= (uint64_t)E.tbD.load(std::memory_order_relaxed)) { std::this_thread::sleep_for(std::chrono::microseconds((int64_t)(Q * 250000.0 / g->sr))); continue; }
+        const auto busy0 = std::chrono::steady_clock::now();
         const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
         if (la >= 0 && lb > la && pos >= lb) { g->seekSome((size_t)la, live.data(), 0); pos = la; }
         for (size_t k = 0; k < N; k++) want[k] = (uint8_t)(E.tbDecl[k].load(std::memory_order_relaxed) | E.tbDyn[k].load(std::memory_order_relaxed));
         g->liveClosure(want.data(), clo.data());
+        {   // a modulator that reads another track's sound or notes: both on one path (ModGraph::ties)
+            Eng::AutoSet* S = E.autoW.load(std::memory_order_acquire); E.autoWUse.store(S);
+            if (S && S == E.autoW.load(std::memory_order_acquire) && S->g == g)
+                for (size_t p = 0; p <= S->ties.size(); p++) {
+                    bool more = false;
+                    for (auto& t : S->ties) if (t.first < (int)N && t.second < (int)N && (clo[t.first] || live[t.first]) && !clo[t.second]) { want[t.second] = 1; more = true; }
+                    if (!more) break;
+                    g->liveClosure(want.data(), clo.data());
+                }
+        }
         for (size_t k = 0; k < N; k++) live[k] |= clo[k];   // grows only, except a node the device's thread hands back here:
         if (E.tbRetAt.load(std::memory_order_acquire) == (long long)w) {   // task NB H26 step 3: its state is at this slot
             const int k = E.tbRetK.load(std::memory_order_relaxed); bool ok = k >= 0 && k < (int)N && live[k] && !clo[k];
             if (ok) for (auto& c : g->nodes[k].in) if (live[c.from]) { ok = false; break; }
             if (ok) for (auto& kk : g->nodes[k].keys) if (live[kk.second]) { ok = false; break; }
+            if (ok) for (size_t n = 0; n < N && ok; n++) if (live[n]) for (auto& kk : g->nodes[n].keys) if (kk.second == k && g->nodes[n].keyPre(kk.first)) { ok = false; break; }   // a live sidechain listens before this one's fader
             if (ok) { live[k] = 0; E.tbRetOk.store((long long)w, std::memory_order_release); E.tbReturns++; }
         }
         applyParamsOwn(g, true, live.data());
@@ -54,6 +66,7 @@ static void tbWorker() {
         std::memcpy(sl.live.data(), live.data(), N);
         for (size_t k = 0; k < N; k++) if (!live[k]) { float* d = sl.data.data() + k * 2 * (size_t)Q; std::memcpy(d, g->nodes[k].oL.data(), sizeof(float) * Q); std::memcpy(d + Q, g->nodes[k].oR.data(), sizeof(float) * Q); }
         pos += sl.n;
+        E.tbBusyNs += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - busy0).count(); E.tbBusyFrames += (uint64_t)sl.n;
         E.tbW.store(w + 1, std::memory_order_release); E.tbQuanta++;
     }
     tbWgLeave(wj);
@@ -70,7 +83,7 @@ static void tbAlloc() {
     if (!g || !E.tbOn.load() || g->nodes.size() > (size_t)Eng::TBN) { E.cbLive.assign(g ? g->nodes.size() : 0, 1); return; }
     const size_t N = g->nodes.size(); const int Q = g->quantum;
     const int dmax = std::max(2, (int)std::ceil(0.25 * g->sr / Q));   // up to 250 ms ahead
-    E.tbD = std::max(2, std::min(dmax, (int)std::ceil(E.tbAheadMs.load() * g->sr / 1000.0 / Q)));
+    E.tbD = E.tbDSet = std::max(2, std::min(dmax, (int)std::ceil(E.tbAheadMs.load() * g->sr / 1000.0 / Q)));
     E.tbQ.assign((size_t)dmax + 1, Eng::TbSlot());
     for (auto& sl : E.tbQ) { sl.live.assign(N, 0); sl.data.assign(N * 2 * (size_t)Q, 0.f); }
     E.cbLive.assign(N, 1); E.cbSrcL.assign(N, nullptr); E.cbSrcR.assign(N, nullptr);

@@ -40,6 +40,7 @@ struct ScrollEvent {
   Phase phase = Phase::None;
   bool momentum = false;
   uint32_t mods = 0;
+  bool pinch = false;    // made from a trackpad pinch (zooms whatever the zoom key is)
 };
 
 struct PinchEvent {
@@ -53,7 +54,7 @@ struct PinchEvent {
 enum class Key : uint16_t {
   Unknown = 0, Escape, Enter, Tab, Backspace, Delete, Space, Left, Right, Up, Down, Home, End, PageUp, PageDown,
   A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
-  Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9, Plus, Minus, F11
+  Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9, Plus, Minus, F11, Comma, F6, F1, Slash
 };
 inline Key letterKey(char c) {  // 'a'..'z' / 'A'..'Z' / '0'..'9', else Unknown
   if (c >= 'a' && c <= 'z') return Key(int(Key::A) + (c - 'a'));
@@ -85,7 +86,11 @@ struct TextEvent {
 // Commands of the native menu bar (and the same shortcuts on every platform).
 enum class Command : uint16_t {
   None = 0, About, OpenFile, Copy, Paste, ToggleHud, ToggleAnimation, MoreShapes, FewerShapes, FullScreen, Minimize, Quit,
-  Cut, SelectAll, ShowGallery, ShowShapes, NextTheme, ZoomIn, ZoomOut, ZoomReset
+  Cut, SelectAll, ShowGallery, ShowShapes, NextTheme, ZoomIn, ZoomOut, ZoomReset,
+  Settings, Palette, StartScreen, TimeMachine, Performance, CheckUpdates, ShowArrangement,
+  Undo, Redo, Save, Duplicate, Delete, SplitAtPlayhead, Glue, Benchmark, BenchmarkTrace,
+  SaveAs, Export, ImportAudio,  // stage 16
+  BringBack, SaveTemplate
 };
 
 struct MenuItem {
@@ -106,6 +111,12 @@ struct FrameTiming {
   double intervalMs = 0;  // display-link time since the previous drawn frame
 };
 
+// The pointer's shape. None = no wish of its own: the view above decides, an arrow at the end. Pen, Curve and Scissors are
+// pictures of our own (cursorPicture), the rest are the system's.
+enum class Cursor : uint8_t { None, Arrow, Point, Text, SizeH, SizeV, Grab, Grabbing, Cross, Copy, Move, No, Pen, Curve, Scissors };
+// a picture shape as 24 x 24 points of premultiplied RGBA at `scale`, with its hot spot in points; false = a system shape
+bool cursorPicture(Cursor c, float scale, std::vector<uint32_t>& rgba, int& side, float& hotX, float& hotY);
+
 // Services the platform gives the core. Everything is called on the UI thread.
 class Host {
  public:
@@ -115,15 +126,28 @@ class Host {
   virtual std::string clipboardText() = 0;
   // Opens the platform's file dialog; the callback gets the chosen paths (empty when cancelled).
   virtual void openFileDialog(std::function<void(std::vector<std::string>)> done) = 0;
+  // stage 16: the platform's save dialog, starting with `suggested` (a file name, or a full path); the callback gets the
+  // chosen path ("" = cancelled). Without one (tests, headless): the suggested name in the settings folder.
+  virtual void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) {
+    done(suggested.find_first_of("/\\") != std::string::npos ? suggested : settingsDir() + "/" + suggested);
+  }
+  virtual void setCursor(Cursor c) {}  // called only when the shape changes
+  virtual void menusChanged() {}  // the menu bar's keys changed: build it again from AppCore::menusNow()
   virtual void toggleFullScreen() = 0;
   virtual void minimize() = 0;
   virtual void quit() = 0;
   virtual std::string settingsDir() = 0;  // own folder, never the Electron app's ("Fortuan Native")
+  // The installed app that an update replaces: the .app on the Mac, the program's folder on Windows. "" = none (tests,
+  // self-tests, browser): then the app never looks for updates.
+  virtual std::string appPath() { return {}; }
   virtual sk_sp<SkFontMgr> fontMgr() = 0;
   virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}
+  // task NUI13: a window point (points, top-left) as the plug-in panels place themselves: on the Mac points with a top-left
+  // origin on the main screen, on Windows physical screen pixels. False where there is no screen (headless, browser).
+  virtual bool screenPoint(float x, float y, double& sx, double& sy) { return false; }
 };
 
 }  // namespace fn

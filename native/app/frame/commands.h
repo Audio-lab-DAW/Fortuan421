@@ -1,0 +1,102 @@
+// Fortuan Native (task NUI stage 14): the ONE command registry. Menus, the command palette, keyboard shortcuts and (later)
+// Push buttons and the assistant's tools all run the same entries; nothing keeps a second list of what the app can do.
+// This replaces the page's xtCommands registry; ids stay the same ("transport.play", "view.themeNext", ...) so the parity
+// list (docs/native-ui/parity.md, `command:<id>`) maps one to one.
+#pragma once
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "core/ui/widgets.h"
+
+namespace fn::frame {
+
+struct CommandDef {
+  std::string id;        // "view.themeNext"
+  std::string title;     // "Next theme"
+  std::string group;     // menu / palette group: "File", "Edit", "View", "Help", ...
+  std::string keywords;  // extra words the palette matches ("colour skin look")
+  Key key = Key::Unknown;
+  uint32_t mods = 0;     // exact modifiers (kPrimary, kShift, kAlt); Unknown key = no shortcut
+  std::function<void()> run;
+  std::function<bool()> enabled;  // null = always
+  std::function<bool()> checked;  // null = not a toggle
+  bool palette = true;            // false = hidden from the palette (menu-only items, second names of another command)
+  // where the key works: "" = everywhere; "arrange" / "notes" = only while that area has the keyboard (that area asks
+  // Registry::keyed). A key does one job in each area, never two in one;
+  // the note editor's keys win over the same key elsewhere.
+  std::string where;
+};
+
+// something that is not a command but can be found in the palette: a track, a clip, a section, a device, a sample, a setting
+struct Found {
+  std::string title, kind;   // "Lead vocal", "Track"
+  std::function<void()> run;
+  int score = 0;
+};
+
+struct Match {
+  const CommandDef* cmd;
+  int score;
+};
+
+// one more key for a command (Shift+S also splits); it steps aside when another command gets that key
+struct SecondKey {
+  std::string id;
+  Key key = Key::Unknown;
+  uint32_t mods = 0;
+  std::string where;
+  bool off = false;  // the command has an own key or none: only that one counts
+};
+
+class Registry {
+ public:
+  std::vector<SecondKey> second;
+  // own keys (the Workshop keeps them); the shortcuts window calls these
+  std::function<std::string(const std::string& id, Key key, uint32_t mods)> ownKey;  // Unknown = no key; answers what to tell
+  std::function<void(const std::string& id)> resetKey;        // back to the default ("" = every key)
+  std::function<bool(const std::string& id)> keyChanged;      // ("" = any)
+  CommandDef& add(CommandDef c);  // an existing id is replaced (a stage re-registers its own)
+  const CommandDef* find(const std::string& id) const;
+  bool remove(const std::string& id);  // task NGP5: a deleted macro
+  bool run(const std::string& id);  // false = unknown or disabled
+  const std::vector<CommandDef>& all() const { return fCmds; }
+  // Ranked by fuzzy match on title, group and keywords; empty query = recently run first, then the rest by group.
+  std::vector<Match> search(const std::string& query, size_t limit = 50) const;
+  // the other things the palette finds (from two letters on), best first
+  std::vector<std::function<void(const std::string& query, std::vector<Found>& out)>> finders;
+  std::function<void(const std::string& text, bool send)> ask;  // the Assistant, with the palette's words
+  std::vector<Found> findThings(const std::string& query, size_t limit = 60) const;
+  // the commands picked in the palette last, newest first (keys and buttons do not count; kept in the session file, so the palette still knows them after a restart)
+  const std::vector<std::string>& recent() const { return fRecent; }
+  void used(const std::string& id);
+  void setRecent(std::vector<std::string> r) { fRecent = std::move(r); }
+  std::vector<std::string> groups() const;
+  std::vector<ui::MenuItem> menuFor(const std::string& group) const;  // ui menu items, in registration order
+  // Puts every shortcut on the window (call again after adding commands: it replaces the earlier ones).
+  void install(ui::Window& w);
+  static std::string shortcutText(Key key, uint32_t mods);  // "⌘⇧K" on Mac, "Ctrl+Shift+K" elsewhere
+  // the command whose key this is in the area `where` ("arrange", "notes"); null = none
+  const CommandDef* keyed(const std::string& where, Key key, uint32_t mods) const;
+  bool setKey(const std::string& id, Key key, uint32_t mods, const std::string& where = "");  // false = no such command
+  // both have a key, it is the same one, and there is an area where both would answer
+  static bool clash(const CommandDef& a, const CommandDef& b);
+  // the shortcut of a command as shown ("" = none); a second name of a command shows the key of the first
+  std::string keyText(const std::string& id) const;
+  std::string keysText(const std::string& id) const;  // all its keys: "Ctrl+E / Shift+S"
+  // Two commands with the same shortcut: returned as "idA / idB" pairs (a test keeps this empty).
+  std::vector<std::string> conflicts() const;
+
+ private:
+  bool free(const SecondKey& s) const;  // no command has it as its own key there
+  std::vector<CommandDef> fCmds;
+  std::vector<std::string> fRecent;  // newest first
+};
+
+bool wordsIn(const std::string& query, const std::string& text);  // every word of the query is somewhere in the text
+int fuzzyScore(const std::string& query, const std::string& text);  // -1 = no match; higher = better
+
+// The palette: a modal box with a search field and the best matches; Up/Down, Enter runs, Escape closes.
+ui::View* openPalette(ui::Window& w, Registry& r, const std::string& initial = "");
+
+}  // namespace fn::frame

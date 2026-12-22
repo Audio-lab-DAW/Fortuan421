@@ -196,6 +196,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
     else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
     else if (c == "auto") say(re + setAuto(m.str("list")) + "}");
+    else if (c == "autobase") { const std::string r = autoBase(m); if (!rq.empty()) say(re + r + "}"); }   // a modulated knob in the hand (fire and forget)
     else if (c == "pgraph") say(re + pgraphCmd(m) + "}");   // task VE7: the modulation graph
     else if (c == "pvsub") say(re + pvsubCmd(m) + "}");     // task VE8: the value report
     else if (c == "px") { const std::string r = pxCmd(m); if (!rq.empty()) say(re + r + "}"); }   // task VE7: external sources (fire and forget)
@@ -217,7 +218,7 @@ static bool commandLine(const std::string& line) {
         else al::aj::runner().push([m, re]() { say(re + al::aj::run(m) + "}"); });
     }
     else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-    else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"singh\":true,\"synapse\":true,\"ajob\":[\"wave\",\"hits\",\"listen\",\"map\",\"warp\",\"cx\",\"a2m\",\"cpe\"]}");   // task CPP 1.69: a2m, cpe   // task CPP 1.68: cx   // task CPP 1.67: warp   // task CPP 1.66: hits, listen, map   // task SNG5 1.64: singh   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+    else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"singh\":true,\"synapse\":true,\"preview\":true,\"ajob\":[\"wave\",\"hits\",\"listen\",\"map\",\"warp\",\"cx\",\"a2m\",\"cpe\"]}");   // task CPP 1.69: a2m, cpe   // task CPP 1.68: cx   // task CPP 1.67: warp   // task CPP 1.66: hits, listen, map   // task SNG5 1.64: singh   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
     else if (c == "cin") {   // task NP 29 (alengine 1.14): the count-in's clicks for the next 'play'
         std::string e; bool ok = true; al::np::CinSet* S = nullptr;
         if (m.has("on") && !m.flag("on")) NPC.put(nullptr);
@@ -340,7 +341,23 @@ static bool commandLine(const std::string& line) {
         const size_t k = al::eqs::ask(m.str("ids"), m.str("pre")); const al::eqs::Reader& q = al::eqs::reader();
         say(re + "\"ok\":true,\"shown\":" + std::to_string(k) + ",\"reports\":" + std::to_string(q.reports) + ",\"usPerReport\":" + jnum(q.reports ? std::round(q.ns / 1e3 / q.reports * 10) / 10 : 0) + "}");
     }
-    else if (c == "meters") { if (m.has("on")) E.mtWanted = m.flag("on"); if (m.has("scopes")) E.scWanted = m.flag("scopes"); say(re + "\"ok\":true,\"on\":" + tf(E.mtWanted.load()) + "}"); }   // task NB, meters
+    else if (c == "meters") { if (m.has("on")) E.mtWanted = m.flag("on"); if (m.has("scopes")) E.scWanted = m.flag("scopes"); if (m.flag("reset", false)) E.luReset = true; say(re + "\"ok\":true,\"on\":" + tf(E.mtWanted.load()) + "}"); }   // task NB, meters
+    else if (c == "preview") {   // task NGP2: a one-shot sound outside the song (pv_preview.h)
+        if (m.flag("stop", false)) { std::lock_guard<std::mutex> pl(gPreviewLock); PVW.stop(); say(re + "\"ok\":true}"); return true; }
+        Wav w; std::string err; const double gn = m.has("gain") ? m.num("gain", -1) : 0.8;
+        bool ok = std::isfinite(gn) && gn >= 0 && gn <= 4;
+        if (!ok) err = "gain is 0 to 4";
+        ok = ok && wavRead(m.str("path"), w, err) && w.ch >= 1 && w.frames() > 1;
+        if (ok && w.frames() > (size_t)w.sr * 600) { ok = false; err = "a preview is at most 10 minutes"; }
+        uint64_t id = 0;
+        if (ok) {
+            auto* S = new al::pv::Sound(); const size_t n = w.frames(); S->L.resize(n); if (w.ch > 1) S->R.resize(n);
+            for (size_t i = 0; i < n; i++) { S->L[i] = w.data[i * w.ch]; if (w.ch > 1) S->R[i] = w.data[i * w.ch + 1]; }
+            S->rate = w.sr; S->gain = (float)gn; { std::lock_guard<std::mutex> pl(gPreviewLock); id = PVW.play(S); }
+            if (!id) { ok = false; err = "too many previews waiting"; }
+        } else if (err.empty()) err = "needs a 32-bit float WAV";
+        say(re + "\"ok\":" + tf(ok) + (ok ? ",\"id\":" + std::to_string(id) : ",\"error\":" + jstr(err)) + "}");
+    }
     else if (c == "quit") { say(re + "\"ok\":true}"); return false; }
     else say(re + "\"ok\":false,\"error\":\"unknown command\"}");
     return true;

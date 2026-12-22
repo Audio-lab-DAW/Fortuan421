@@ -1,0 +1,129 @@
+// Fortuan Native (task NGP, worker "settings"): the rest of the page's Settings rows (docs/native-ui/parity.md, the
+// "Settings ›" lines), added to the schema of settings_schema.cpp as data. Same tab, label, options and default as the
+// page (its settings table in index.html: id, l, d). Rows whose native code exists on main are wired in windows_more.cpp
+// (installMore) or core/app_settings.cpp. Every row must be read somewhere (tests/settings_test.cpp checks it): a page row
+// without native code behind it does not belong here (task WLP, 22 Dec 2026: about 100 of those were removed or wired).
+// Left out on purpose: rows that only make sense in the browser ("Pick a folder first when the browser allows it"),
+// and scan noise ("saves", the slider "C").
+#include <algorithm>
+#include <string>
+#include <vector>
+
+#include "frame/settings.h"
+
+namespace fn::frame {
+namespace {
+using R = SettingRow;
+
+R T(std::string id, std::string label, bool def, std::string hint = "", std::string kw = "") {
+  R r; r.kind = R::Toggle; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def; r.keywords = std::move(kw);
+  return r;
+}
+R C(std::string id, std::string label, std::string def, std::vector<std::string> opts, std::string hint = "", std::string kw = "") {
+  R r; r.kind = R::Choice; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def; r.options = std::move(opts);
+  r.keywords = std::move(kw);
+  return r;
+}
+R S(std::string id, std::string label, double def, double lo, double hi, double step, std::string unit, std::string hint = "") {
+  R r; r.kind = R::Slider; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def; r.lo = lo; r.hi = hi; r.step = step; r.unit = std::move(unit);
+  return r;
+}
+R N(std::string id, std::string label, double def, double lo, double hi, double step, std::string unit, std::string hint = "") {
+  R r = S(std::move(id), std::move(label), def, lo, hi, step, std::move(unit), std::move(hint)); r.kind = R::Number;
+  return r;
+}
+R X(std::string id, std::string label, std::string def, std::string hint = "") {
+  R r; r.kind = R::Text; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def;
+  return r;
+}
+R H(std::string label) { R r; r.kind = R::Header; r.label = std::move(label); return r; }
+
+SettingTab* tab(std::vector<SettingTab>& t, const std::string& id) {
+  for (auto& x : t) if (x.id == id) return &x;
+  return nullptr;
+}
+R* row(std::vector<SettingTab>& t, const std::string& id) {
+  for (auto& x : t) for (auto& r : x.rows) if (r.id == id) return &r;
+  return nullptr;
+}
+void append(std::vector<SettingTab>& t, const std::string& tabId, std::vector<R> rows) {
+  SettingTab* x = tab(t, tabId);
+  if (!x) return;
+  // before the tab's first Action row (actions stay at the bottom)
+  auto at = std::find_if(x->rows.begin(), x->rows.end(), [](const R& r) { return r.kind == R::Action; });
+  x->rows.insert(at, rows.begin(), rows.end());
+}
+const std::vector<std::string> kModKeys = {"ctrl|Ctrl", "alt|Alt", "shift|Shift", "ctrl+shift|Ctrl + Shift", "alt+shift|Alt + Shift", "none|None"};
+
+}  // namespace
+
+void addMoreSettings(std::vector<SettingTab>& t) {
+  // ---- Record and MIDI › Recording: count-in and metronome, capture (replaces the first draft's Count-in number and
+  // "Metronome while recording")
+  append(t, "midi", {
+    H("Count-in and metronome"),
+    T("midi.metronome", "Metronome on", false, "The click plays with the song", "click tick"),
+    T("midi.countIn", "Count-in before playing and recording", false, "", "pre-roll preroll"),
+    C("midi.countBars", "Count-in length", "1", {"1|1 bar", "2|2 bars", "3|3 bars", "4|4 bars"}, "", "pre-roll"),
+    T("midi.clickPlay", "Click while the song plays", true, "", "metronome"),
+    T("midi.clickRec", "Click while recording", true, "", "metronome"),
+    T("midi.clickCount", "Click during the count-in", true, "", "metronome"),
+  });
+  // Capture rows come from the Capture window (midiwin/, settings_schema.cpp); here they get the page's labels
+  if (R* r = row(t, "midi.capPlace")) r->label = "Place it";
+  if (R* r = row(t, "midi.capGap")) { r->label = "A phrase ends after a silence of"; r->hint = "Capture"; }
+  if (R* r = row(t, "midi.capLookBack")) { r->label = "Look back at most"; r->hint = "Capture"; }
+  if (R* r = row(t, "midi.capLength")) { r->label = "Sound buffer keeps"; r->hint = "Capture"; }
+  // ---- Mixer (the page's MXSD defaults); the first draft's 3-step strip width becomes the page's slider
+  append(t, "mixer", {
+    H("Channels"),
+    T("mixer.channelNumber", "Channel number", true, "The number in front of each channel name"),
+    S("mixer.stripPx", "Strip width", 84, 64, 170, 2, " px", "How wide each channel is"),
+    S("mixer.masterPx", "Master strip width", 108, 96, 240, 2, " px"),
+    T("mixer.compact", "Compact", false, "Narrow strips, all the same width"),
+    H("Each channel shows"),
+    T("mixer.showFx", "Effect slots", true, "The list of the instrument and effects on each channel"),
+    T("mixer.showSends", "Sends", false, "The send amounts to return channels"),
+    T("mixer.showOut", "Output", true, "Where the channel goes: Master or a group"),
+    C("mixer.picture", "Picture", "2", {"0|None", "1|Stereo dots", "2|Wave", "3|Stereo field", "4|Spectrogram"}, "Above the fader", "stereoscope spectrum waveform"),
+    T("mixer.showPan", "Pan", true, "The pan control under the fader"),
+    T("mixer.showButtons", "Mute and solo", true, "The buttons at the bottom of each channel"),
+    T("mixer.showScale", "dB scale", true, "The numbers beside the fader"),
+    H("Master shows"),
+    T("mixer.masterLoudness", "Loudness and peak", true, "Short-term loudness in LUFS and the highest true peak", "lufs true peak"),
+  });
+  // ---- Arrange › Zoom and scroll (the page's ZSD); Snap gets the arrangement's own grid values
+  if (R* r = row(t, "arrange.snap"))
+    r->options = {"off|Off", "bar|1 bar", "1/2|1/2", "1/4|1/4", "1/8|1/8", "1/16|1/16", "1/32|1/32"};
+  append(t, "arrange", {
+    H("Zoom and scroll"),
+    C("arrange.zoomKey", "Zoom", "ctrl", kModKeys, "Hold the key and scroll (Ctrl is also Cmd on a Mac)", "wheel modifier"),
+    C("arrange.heightKey", "Track height", "alt", kModKeys, "Hold the key and scroll: all tracks taller or shorter", "wheel modifier"),
+    C("arrange.sideKey", "Sideways", "shift", kModKeys, "Hold the key and scroll left and right", "wheel modifier"),
+    S("arrange.zoomSpeed", "Zoom speed", 100, 25, 300, 5, " %", "How much one wheel step or swipe zooms"),
+    T("arrange.zoomInvert", "Invert direction", false, "Scrolling up zooms out", "wheel"),
+    T("arrange.pinch", "Trackpad pinch zooms", true, "Switch it off if you zoom by accident"),
+  });
+  // ---- Export (the page's exOpt / ftExp defaults)
+  if (R* r = row(t, "export.rate"))
+    r->options = {"project|Same as the engine", "44100|44.1 kHz", "48000|48 kHz", "88200|88.2 kHz", "96000|96 kHz", "176400|176.4 kHz", "192000|192 kHz"};
+  if (R* r = row(t, "export.bitDepth")) r->options = {"16|16-bit (CD)", "24|24-bit (studio)", "32|32-bit float (no rounding at all)"};
+  if (R* r = row(t, "export.dither")) {
+    r->kind = R::Choice; r->label = "Dither"; r->def = std::string("tpdf");
+    r->options = {"tpdf|TPDF (recommended)", "shaped|TPDF + noise shaping", "off|Off"};
+  }
+  if (R* r = row(t, "export.normalize")) {
+    r->kind = R::Choice; r->label = "Normalize"; r->def = std::string("off");
+    r->options = {"off|Off (keep levels as mixed)", "-1|Peak to −1.0 dBFS", "-0.1|Peak to −0.1 dBFS"};
+  }
+  if (R* r = row(t, "export.truePeak")) r->label = "Safety limiter on the export (true peak: catches peaks above −1 dBTP)";
+  // ---- Help: the new windows have rows too (so Settings search finds them)
+  if (SettingTab* d = tab(t, "developer")) {
+    R a; a.kind = R::Action; a.id = "help.shortcuts"; a.label = "Keyboard shortcuts"; a.hint = "Every key, from the command list"; a.keywords = "keys";
+    R b; b.kind = R::Action; b.id = "help.whatsNew"; b.label = "What is new"; b.hint = "The update notes"; b.keywords = "update release notes changes";
+    R c; c.kind = R::Action; c.id = "view.cpu"; c.label = "CPU and frame box"; c.hint = "Small live read-out of fps, UI ms and dropped frames"; c.keywords = "cpu load performance";
+    d->rows.push_back(a); d->rows.push_back(b); d->rows.push_back(c);
+  }
+}
+
+}  // namespace fn::frame

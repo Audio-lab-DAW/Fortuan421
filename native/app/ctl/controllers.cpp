@@ -1,0 +1,103 @@
+// Fortuan Native (task NUI stage 12): the controllers in the app (see controllers.h).
+#include "ctl/controllers.h"
+
+#include <chrono>
+
+#include "core/ui/widgets.h"
+#include "ctl/ctl_panel.h"
+#include "ctl/learn_view.h"
+#include "ctl/push1.h"
+#include "ctl/push_view.h"
+#include "frame/frame.h"
+
+namespace fn::ctl {
+
+// The hub's link to the frame clock: one view (not in the tree) that the window wakes when the hub's next due time comes.
+class Controllers::Clock : public ui::View {
+ public:
+  Hub* hub = nullptr;
+  void wake(double) override {
+    if (hub) hub->tick();
+  }
+};
+
+namespace {
+double steadyNow() {
+  using namespace std::chrono;
+  return duration<double>(steady_clock::now().time_since_epoch()).count();
+}
+
+}  // namespace
+
+Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::unique_ptr<MidiSystem> midi)
+    : fFr(fr), fWin(w), fClock(std::make_unique<Clock>()) {
+  fHub = std::make_unique<Hub>(std::move(midi), model, &fr.prefs, steadyNow);
+  fClock->hub = fHub.get();
+  fHub->wakeAt = [this](double due) { fWin.wakeAt(fClock.get(), fWin.now() + std::max(0.0, due - fHub->now())); };
+  fHub->say = [this](const std::string& t) { fWin.notify(t, 0); };
+  fHub->onChanged = [this] {
+    syncLearnMarks(fWin, fHub->maps());
+    for (ui::View* l : fWin.layers()) {
+      if (l->describe() == "Controllers") static_cast<CtlPanel*>(l)->changed();
+      if (l->describe() == "Push 1") static_cast<PushView*>(l)->hubChanged();
+    }
+  };
+  fHub->rewake();
+  fObs = fr.prefs.observe([this](const std::string& id) {
+    if (id == "midi.padBrightness" || id == "midi.pushHold")
+      if (Push1* p = fHub->push()) p->reloadOpts();
+    if (id == "midi.push1") fHub->scan();
+  });
+
+  auto& R = fr.cmds;
+  R.add({"ctl.learn", "MIDI learn", "Edit", "midi map controller knob", Key::L, kPrimary, [this] {
+           Maps& m = fHub->maps();
+           m.learnMode(!m.learnOn());
+         }});
+  R.add({"ctl.stopAll", "Stop all controllers (MIDI control off)", "Edit", "midi off", Key::Unknown, 0, [this] {
+           const bool stop = !fHub->stopped();
+           fHub->stopAll(stop);
+           fWin.notify(stop ? "All controllers stopped: Fortuan ignores MIDI controllers and sends them nothing, also after a restart. "
+                              "Start them again in Controllers."
+                            : "Controllers on again.");
+         }});
+  R.add({"ctl.mappings", "Controllers and MIDI mappings", "Help", "midi devices push keyboard", Key::Unknown, 0, [this] { openWindow(); }});
+  R.add({"view.push", "Push window", "View", "ableton push 1 pads screen", Key::Unknown, 0, [this] { openPush(); }});
+  R.add({"midi.pressure", "Pad and key pressure on or off", "Edit", "aftertouch", Key::Unknown, 0, [this] {
+           if (Push1* p = fHub->push()) {
+             auto o = p->opts();
+             o.pressure = o.pressure ? 0 : 1;
+             p->setOpts(o);
+             fWin.notify(o.pressure ? "Pad pressure on" : "Pad pressure off");
+           }
+         }});
+  R.add({"ctl.chordMatchPush", "Chord Match on the Push pads (Shift + Note)", "View", "chord match push pads chords", Key::Unknown, 0, [this] {
+           if (Push1* p = fHub->push()) {
+             const bool on = p->mode() != Push1::Mode::Chord;
+             p->setChordMatch(on);
+             fWin.notify(on ? "Chord Match on the Push" : "Push back to Note mode");
+           } else {
+             fWin.notify("No Push 1 is on");
+           }
+         }});
+  R.install(w);
+}
+
+Controllers::~Controllers() {
+  fFr.prefs.unobserve(fObs);
+  for (ui::View* l : fWin.layers())
+    if (l->describe() == "Push 1" || l->describe() == "Controllers") fWin.closeLayer(l);
+  fHub->maps().say = nullptr;
+  fHub->maps().learnMode(false);  // its outlines and press filter go
+  fHub.reset();  // goodbye to every controller while the window still exists
+}
+
+ui::View* Controllers::openWindow() {
+  for (ui::View* l : fWin.layers())
+    if (l->describe() == "Controllers") return l;
+  return fWin.openLayer(std::make_unique<CtlPanel>(*this), {80, 80}, false, false);
+}
+
+ui::View* Controllers::openPush() { return openPushWindow(fWin, *fHub); }
+
+}  // namespace fn::ctl

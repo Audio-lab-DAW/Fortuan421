@@ -1,0 +1,97 @@
+# Fortuan Native, stage 8: the Mixer
+
+Task NUI stage 8 (21 Dec 2026). Code `native/app/mixer/` (`mixer.h/.cpp`, `fx_table.inc`), check `fortuan_native_mixer_test`.
+
+## What is there
+- `MixerPanel`: floats over the arrangement (under the top bar and overview), full width. Open/close: top bar **Mixer**
+  button or **X**. Header: Level meters, Settings, close. Its **bottom border** drags the height; every pointer move lays
+  the strips out again (no rebuild), so it follows smoothly. Strips scroll sideways (wheel/trackpad); the **Master** sits
+  outside the scrolling row, pinned on the right.
+- `MixerStrip`: ONE view per track that paints itself and hit-tests its parts: colour band, group bridge (the group's
+  colour under the members) and folder tab on group strips, name, effect slots (power dot + short name, `+ Add`), sends
+  (return name, level bar, **P** = before the fader), output button, pan screen (stereo picture + pan line), fader with
+  dB ticks, meter, value, M / S. Only the meter and the stereo picture are child views (`MeterView`), drawn by the
+  window's one meter pass, 30 a second.
+- Short Mixer: parts drop in this order as the strip gets shorter: sends, effects, output, pan screen. The **Master
+  becomes one fader with its levels inside** below a body height of 200 points (Ilja's rule).
+- Per-strip width: grip on the strip's right edge (56-260), double-click = the Mixer's width again; saved as `t.mxw`
+  like the page. Compact ignores it. Settings pop-up: Effects, Sends, Output, Level meters view, Compact, Strip width
+  (Narrow 64 / Normal 84 / Wide 120), Reset strip widths.
+- Add-effect grid: tiles by category from the page's `FXCAT` + `SDL_FX` short names (+ the effects FXCAT does not list,
+  in their device group); defaults from `native/model/params.json` where known. Rebuild the table with
+  `python3 tools/native-app/mixer_fx_table.py`. Slot menu: turn on/off, move up/down, add after, remove.
+- Output menu: default (group or Master), Master, any group or return. Send right-click: pre / post.
+
+## Values and the engine
+- While a fader, pan or send moves: `Engine::params()` = 421Thalamus' `params` command (`vol`, `pan`, `send`, master
+  `gain` with the scene's -6 dB headroom), no new scene. On release the value goes into the song (`Song::setTrackNum`,
+  `setSend`...). Effects, outputs, mute/solo, pre/post and a send that did not exist yet send a new scene.
+- Meters: the engine's meter line gives per-track peaks, correlation and (while the Mixer is open, `Engine::scopes(true)`)
+  the last 256 frames per node (`ts`); the master as id `@master`. The stereo picture uses 64 of the 256 frames.
+- `native/model/scene.h` now passes a pre-fader send as `"pre":true` (alengine `sendPre`).
+
+## Numbers (Linux, CPU raster, 1440x900, Fractals 30 tracks, Mixer 420 pt tall)
+Full redraw 16-23 ms (CPU raster; GPU is far less). Playing frame median 1.1-1.3 ms, 0.4-0.9 % of the window redrawn
+(meters + stereo pictures + playhead strips). Fader drag frame 1.4-2 ms. Width drag / bottom-border drag 12-16 ms
+(they move every strip: a full Mixer redraw on CPU raster). Idle with the Mixer open: 0 frames.
+
+## Part 2: cables, VCA, snapshots, routing, guard, loudness, undo
+- **Undo**: every Mixer setter in Song is one step in stage 7's `fm::Store` history (`mixSet`, or `commitRoot` for
+  changes over many keys such as a snapshot recall), named by `label()`; `amendNext()` merges a VCA drag or the guard's
+  slow moves into the newest step. Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z, Edit menu and
+  palette. The guard's own slow moves amend the last step quietly.
+- **Cables**: drag from a strip's Out part onto another strip: onto a group or bus it re-routes the output, with Alt
+  onto a return it makes a send. The cable is drawn over the strips while dragging.
+- **VCA faders** (header VCA, palette "VCA faders"): `S.vca [{id,n,db,mute}]`, members carry `t.vca`. The scene
+  multiplies member volume by the VCA gain; moving the VCA slider sends live params.
+- **Snapshots** (header Snapshots): save/recall/update/delete, with ticks for levels, pan, mute and solo, sends,
+  inserts. Same `S.snaps` format as the page.
+- **Routing map** (header Routing): tracks left, groups and returns in the middle, Master right; lines for outputs,
+  dashed for sends. Drag a track name onto a target to re-route.
+- **Headroom guard** (header Guard, `mix.guardToggle`, `mix.guardReset`): when the master peak goes over -1 dB it
+  turns the master down slowly (`S.hg.g`, down to -24 dB); reset puts it back in one undo step.
+- **Loudness**: the Master strip shows momentary and short-term LUFS, true peak and the guard amount, from the
+  engine's master meter line; correlation bar in each pan screen.
+
+- **Touch / Latch**: Mixer faders and pan go through ArrangeScreen::touchParam (stage 7b) while recording or when the lane has
+automation.
+
+- **Pan screen picture** (Settings > Picture in the pan screen, task NPF): scrolling wave (default), scrolling stereo
+  field, scrolling spectrogram, or the stereo dots. `HistoryView` (docs/native-ui/materials.md), smooth at the screen's rate.
+- **Order** (task NPF): fader caps and pan lines are drawn over the levels (`paintsOverMeters`), and the Mixer covers
+  the track header meters under it (`coversMeters`; those meters are not updated while covered).
+
+## Not done (follow-ups)
+Clipping map, the Mixer button screen, device pictures in the strips, the Master picture, Settings-tab rows for the
+Mixer (the pop-up holds them for now), per-strip pan/fader looks (studio themes), track icons, sidechain cables.
+
+## The web look (task WLP stream 4, 21 Dec 2026, v1.792)
+
+Ilja (21 Dec): the native Mixer takes the web Mixer's look, simplified. Strips are dark rounded cards with the paper grain
+and the track's colour along the top; the header is fold chip (groups), number in the track colour, name. The inserts are
+a black well: the instrument as a chip in the track's colour (`inst.preset`, short name from `kInstShort`), effects as
+dark rows with a power dot, a dashed "+ Add effect" row; every strip shows the same number of rows (`MixerPanel::wellRows`,
+at most 6) so outputs, pictures and faders line up. Output = a drop-down with the target's colour dot. The picture
+(stereo dots or the scrolling pictures of PR 1092) has its own black well; the pan is a small box with a white line under
+the fader. The fader is a black well with the levels inside it (behind the cap, PR 1092) and a dB scale on the left; the
+cap is the web's white bar with a pointer. Top-level groups get a rounded frame in their colour with the name on its top
+edge, drawn by the strips area behind the strips (strips carry Yoga margins for it).
+
+The Master is a panel: LUFS (short term) and true peak, its effects, a wider fader, then Guard (+ turn-down, reset),
+Fit to headroom (registry command `mix.mfit` through `MixerPanel::runCmd`), VCA, Snapshots, Routing. The header keeps
+only Level meters, settings (⚙, which also lists VCA, Snapshots, Routing, Guard, Fit) and close.
+
+Left out as clutter: the dB number under every fader (shown beside the cap while dragging), the pan number (shown while
+dragging), sends by default (Settings > Sends), the web's record dot (the song has no record arm yet), Master Mono / Dim /
+L<->R / Loss and A/B (no native function behind them). Mixer/strip opts are not saved between starts.
+
+## Floating again (task MFL, 22 Dec 2026)
+
+Ilja (22 Dec): the Mixer floats over the arrangement again, as in the web app. MixerPanel is still a child view of
+ArrangeScreen, but absolute at (fX, fY) with its own width: a rounded window with a ring shadow (stroked rings, no blur,
+nothing drawn twice under the body). Its tab (MixerTab, top right, grip dots + MIXER + ⚙ + ✕) is the only place that
+moves it; the right edge sizes the width, the bottom edge the height, the corner both. clampPlace() keeps the whole tab
+and at least 160 points inside the arrangement screen. The Level meters button stays on the tab (Ilja: no button moves).
+Place and size are kept in settings.json as "window.mixer" {x, y, w, h} (outside "mixer." so the rows' observer ignores
+it), written on release (MixerPanel::onPlace) and read at start (setPlace).
+Other windows get their own shared move helper (thread "Make windows movable again").

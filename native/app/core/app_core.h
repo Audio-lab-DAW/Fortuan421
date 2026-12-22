@@ -10,22 +10,45 @@
 #include "core/text.h"
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
+#include "arrange/arrange.h"
+#include "devices/dock.h"
+#include "ctl/controllers.h"
+#include "ctl/song_model.h"
+#include "frame/frame.h"
+#include "ai/ai.h"
+#include "files/files.h"
 #include "platform/platform.h"
+#include "plugins/plugins.h"
 
 namespace fn {
+namespace tpl { struct NewSong; }
+namespace bench { class B1Runner; }
+namespace smp { class SamplesFeature; }
 
 class AppCore {
  public:
-  explicit AppCore(Host& host, int shapes = 2000);
+  // startup = true: the first frame also runs the app frame's start-up (crash offer, session restore, start screen);
+  // tests pass false.
+  explicit AppCore(Host& host, int shapes = 2000, bool startup = true);
+  // the toolkit test screens (widget gallery, shapes test): set only by the test programs (core/ui/test_screens.cpp,
+  // CMake fn_testscreens); the app itself is built without them (Ilja 21 Dec 2026)
+  static ui::Gallery (*testScreens)(ui::Window& w, int shapes);
   ~AppCore();
 
+  std::vector<Menu> menusNow() const;    // menus() with the keys as they are now (own keys)
+  static const char* menuCommand(Command c);  // the registry's command behind a menu item (nullptr = none)
   static std::vector<Menu> menus();  // the native menu bar, same on every platform
 
   // Frame contract: draw only when needsFrame(now) is true. Everything is in points; scale = pixels per point.
   bool needsFrame(double now) const;
   // full = redraw everything (tests compare it with the dirty-area result)
+  // task SPB: the first half of a frame, before the platform takes a drawable: animation ticks and layout. false = nothing
+  // on the screen changed, so skip the frame (no drawable, no copy, no present).
+  bool prepare(int widthPx, int heightPx, float scale, double now);
   void draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full = false);
-  void frameDone(const FrameTiming& t) { fStats.add(t); }
+  void frameDone(const FrameTiming& t);
+  // Settings > Performance > Frame limit: false = this display refresh is skipped (the platform asks after needsFrame)
+  bool frameDue(double now) const { return fFrameLimit <= 0 || now - fDrawnAt >= 1.0 / fFrameLimit - 0.002; }
   const FrameStats& stats() const { return fStats; }
 
   // Input (all in points, UI thread).
@@ -33,27 +56,149 @@ class AppCore {
   void scroll(const ScrollEvent& e);
   void pinch(const PinchEvent& e);
   void key(const KeyEvent& e);
+  void modifiers(uint32_t mods) { fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
   void text(const TextEvent& e);
   void filesDropped(const std::vector<std::string>& paths, float x, float y);
   void command(Command c);
   void resized() { fUi.invalidateAll(); }
+  // task NUI13: the window moved / the app went to the back: the plug-in panels follow / hide
+  void windowMoved();
+  void appShown(bool shown);
+
+  // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
+  bool closeAsked() { return mayQuit(); }
+  bool reopenLast();  // the song as it was at the last quit, never-saved work included; false = there is none
+  // what the listening stage does: the reference window's mode with the Settings' mono, swap and safety limiter
+  void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
+  void sendListen();
 
   // Test and HUD state.
-  bool animating() const { return fG.shapes->playing; }
-  bool hudVisible() const { return fHud; }
-  const std::string& typed() const { return fG.name->value(); }  // the gallery's Name field
+  bool animating() const { return fG.shapes && fG.shapes->playing; }
+  bool hudVisible() const { return fFrame->prefs.flag("performance.hud"); }
+  bool hudSimple() const { return fFrame->prefs.text("performance.hudStyle") == "simple"; }
+  SkRect hudBox() const;  // where it is drawn, platform points
+  frame::AppFrame& frame() { return *fFrame; }
+  const std::string& typed() const { static const std::string none; return fG.name ? fG.name->value() : none; }  // the gallery's Name field
   const std::vector<std::string>& files() const { return fFiles; }
-  int shapeCount() const { return fG.shapes->scene().count(); }
+  int shapeCount() const { return fG.shapes ? fG.shapes->scene().count() : 0; }
   ui::Window& ui() { return fUi; }
   ui::Gallery& gallery() { return fG; }
+  // stage 6: the arrangement (shown once a song is open, or View > Arrangement)
+  ui::ArrangeScreen* arrangement() const { return fArr; }
+  dev::DevicesDock* devicesDock() const { return fDevices; }
+  void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
+  void showArrangement(bool on);
+  bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
+  // a new, unsaved song from a start-screen template ("" = the plain one the app opens with); shows the arrangement
+  bool newSong(const std::string& templateKey, double bpm = 120);
+  // song tabs: the shown one is tab(); closing never asks (unsaved work is kept)
+  int tab() const { return fTab; }
+  int tabCount() const { return (int)fTabs.size(); }
+  bool openInNewTab(std::unique_ptr<song::Song> s);
+  bool switchTab(int i);
+  bool closeTab(int i);
+  void moveTab(int from, int to);
+  bool duplicateTab(int i);
+  void openNewSong();   // the New project window (core/song_windows.cpp)
+  bool newSongFrom(const tpl::NewSong& n);
+  void openSongInfo();
+  std::string backupFolder(const std::string& path) const;
+  std::string takeCover(const std::string& path);  // the id of the picture for info.coverId ("" = said why not)
+  struct Missing { std::string buf, clip, file; };  // a sound the song uses and does not have
+  std::vector<Missing> missingSounds() const;
+  void collectSamples();
+  void findMissing();
+  void foundSounds(const std::vector<std::string>& paths);
+  bool newDefault();  // the template picked for new songs (Start screen, right-click), else the plain one
+  plug::PluginHost& plugins() { return *fPlug; }  // stage 13: VST3 plug-ins
+  // task NBM: the one-press benchmark B1 (sizes "light" | "normal" | "heavy" | "all")
+  bench::B1Runner& bench() { return *fB1; }
+  Host& host() { return fHost; }
+  float lastScale() const { return fScale; }
+  // stage 15: analysis and AI (assistant, Generate, stems, sample listening, Cortex models, mix checks)
+  ai::AiServices* ai() const { return fAi.get(); }
+  // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
+  files::FileServices& fileServices() { return *fFiles2; }
+  ctl::Controllers* controllers() { return fCtl.get(); }
+  smp::SamplesFeature* samples() const { return fSmp; }  // the sample library and the clip log (null without a window root)
 
+  void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
+  bool hudPointer(const PointerEvent& e);  // task MWA: drag it, double-click = simple / full, right-click = its menu
+  bool fHudDrag = false, fHudPlaced = false;
+  SkPoint fHudGrab{0, 0}, fHudAt{0, 0};
+  float fViewW = 0, fViewH = 0;
+  double fHudFps = 0, fHudFpsT = -1;
+  ai::SongBridge songBridge();
+  // core/app_settings.cpp: the Settings rows reach the parts of the app they are about
+  void wireSettings();
+  void wireUpdates();  // core/app_update.cpp: updates inside the app
+  void applyRates();
+  void openAudioDevice(bool say);
+  // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
+  void wireKeep();
+  void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
+  bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written
+  bool keepAll();               // the shown one and the ones in the other tabs
+  // core/song_tabs.cpp: several songs open, one tab each
+  struct SongTab {
+    std::unique_ptr<song::Song> song;  // waiting; empty = the one on screen, or not read from its file yet
+    std::string name, path, kept;      // kept: its copy in the autosave folder (unsaved work)
+    bool dirty = false, blank = false, look = false;  // blank: a new song nobody touched
+    ui::ArrView view;
+    double cursor = 0;
+    int track = 0;
+  };
+  std::vector<SongTab> fTabs;
+  int fTab = 0;
+  bool fTabBusy = false;
+  void wireTabs();
+  void noteTab();
+  void showTabs();
+  void lookBack(const SongTab& t);
+  bool inNewTab(const std::function<bool()>& open, bool blank = false);
+  bool loadTab(const SongTab& t, std::string& err);
+  void renameTab(int i);
+  bool openCopy(const std::string& file, const std::string& name);
+  void saveACopy();
+  void openBackupMenu();
+  void checkFile();
+  void tabMenu(int i, float x, float y);
+  void dropKept(const song::Song& s);           // the song was saved: its kept copy goes
+  bool openKept(const std::string& file);       // a kept copy opens as the song it was (name, file, play position)
+  void openKeptMenu();
+  bool mayQuit();               // keeps the song and the view; false only when that is not possible yet
+  void noteSession();           // the open song, its kept copy and the view, for the next start
+  double fFrameLimit = 0, fDrawnAt = -1;
+  bool fInBack = false, fKeepFailed = false, fQuitWaits = false;
+  bool fSessionLive = false;  // the last session was looked at, or a song was opened: from now on this run writes it
+  double fFileSaveT = -1, fAutosaveT = -1, fSnapT = -1;
+  uint64_t fSnapSeq = 0;
+  std::string fListenMode = "stereo";
   Host& fHost;
   TextKit fText;
   ui::Window fUi;
+  smp::SamplesFeature* fSmp = nullptr;
   ui::Gallery fG;
+  ui::View* fGalleryRoot = nullptr;
+  ui::ArrangeScreen* fArr = nullptr;
+  std::unique_ptr<frame::HistoryModel> fHist;  // stage 8: the song's undo history for the history window
+  dev::DevicesDock* fDevices = nullptr;
+  bool fDevicesOn = true;
+  ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
+  int fDevTrack = -1;
+  bench::B1Runner* fB1 = nullptr;
+  float fScale = 1;
+  std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
+  std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
+  void plugCovered();
+  void feedDock();
+  std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
+  std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
+  std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
+  std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
+  bool fStartup = false;
   FrameStats fStats;
-  bool fHud = false;
   std::vector<std::string> fFiles;
 };
 

@@ -11,7 +11,7 @@
 #include <cmath>
 #include <vector>
 #include "signalsmith-stretch/signalsmith-stretch.h"
-#include "../../../tools/edits/wse/wse_high.h"
+#include "wse_high.h"
 #include "../core/jsmath.h"
 
 namespace al {

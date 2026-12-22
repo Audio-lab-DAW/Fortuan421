@@ -49,6 +49,11 @@ def main():
         stats = lambda: json.loads(pg.evaluate('UTF8ToString(Module._fn_web_stats())'))
         time.sleep(1.5)
         s0 = stats()
+        # the start-up splash holds about 1.4 s, then dives out (0.8 s): wait for it to end
+        t_end = time.time() + 15
+        while s0.get('looping', True) and time.time() < t_end:
+            time.sleep(0.25)
+            s0 = stats()
         check(s0.get('frames', 0) >= 1 and not s0.get('looping', True),
               'the widget gallery draws, then the frame loop rests (%s)' % s0)
         pg.mouse.move(400, 300)
@@ -62,12 +67,22 @@ def main():
         pg.keyboard.press('Control+Digit2')  # View > Shapes Test: animates every frame
         time.sleep(3)
         s1 = stats()
+        # software drawing on a slow machine can be under 10 fps: the frames must come, not within 3 s
+        t_end = time.time() + 12
+        while s1['frames'] - s2['frames'] <= 20 and time.time() < t_end:
+            time.sleep(0.25)
+            s1 = stats()
         check(s1['frames'] - s2['frames'] > 20, 'the shapes test draws frames with WebGL 2 (%s)' % s1)
         pg.mouse.wheel(0, 120)
         pg.screenshot(path=os.path.join(a.out, 'web-frame.png'))
         pg.keyboard.press('Control+KeyP')
+        # the key waits behind the frames still being drawn (a slow machine: several seconds): first the loop has to stop, then it has to stay stopped
+        t_end = time.time() + 15
         time.sleep(1.0)
         s3 = stats()
+        while (s3.get('animating', True) or s3.get('looping', True)) and time.time() < t_end:
+            time.sleep(0.25)
+            s3 = stats()
         time.sleep(1.0)
         s4 = stats()
         check(not s4.get('animating', True) and not s4.get('looping', True) and s4['frames'] == s3['frames'],

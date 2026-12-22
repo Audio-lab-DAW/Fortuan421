@@ -1,0 +1,87 @@
+# Fortuan Native: devices and the browser drawer (stage 9)
+
+Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR --ids docs/ids-devices.txt` (CI: native-ui.yml, Linux + Windows).
+
+## Device description format (catalog)
+- `devices/catalog.json` is made from the page's own tables by `tools/native-ui/devices_dump.py` (headless Chrome over index.html:
+  FXDEF, FXPRE, FXSEL, PHY.reg, PRESETS, FBG/IBG, FXDESC) and compiled in (`cmake/Embed.cmake`, name `devices/catalog.json`).
+  Re-run it when a device, parameter or preset changes on the page: `AL_CHROME=/usr/bin/google-chrome python3 tools/native-ui/devices_dump.py`.
+- `Catalog::get()` gives `DeviceDef`s: params (min, max, default, unit, log, label, dial or slider), choices (lists and on/off),
+  tabs -> sections -> params/choices, presets (page folders "Group|Name" become submenus), group + colour, family.
+- Tabs: the page's own tabs/sections where it has them (Monolith, Topograph, Lattice, Resonant Matter, Filament, Cortex...);
+  otherwise one page, or tabs of at most 8 controls when a device has more than 10.
+- `DeviceState` = what a song keeps per device: values by key, choices as text, on, last preset.
+
+## One panel engine (`panel.h`)
+- Ilja's standard: picture left (196 x 150, never grows), parameters right, presets top-left of the parameter side (prev, menu,
+  next) with the tabs next to them. Header: power, Map button (modulators), fold, remove; device colour line on top.
+- Dials sit on the stage 5 dial screens (`DialRow`, 6 per row); choices beside two rows of dials or under one row.
+- Values leave through `DeviceHost::changed(state, key)`; the song/engine wiring is the host's job (arrangement screen).
+- `DeviceChain`: instrument + effects + "+ Add effect" in one sideways-scrolling row; track tabs above devices off by default.
+
+## Pictures (`pictures.h`)
+- Pure functions of the values, one per family (dynamics curve, filter response, echo taps, reverb tail, grains, black hole,
+  LFO, drive curve, bit steps, spectrum/tuner/loudness, stereo field, notes, pitch line + formant, modes/string/surface,
+  synth wave + ADSR, drum steps, sample). Repainted only when a value changes; no timers or canvases.
+- Touch engine (basic): dragging on a picture moves its pair of parameters (`touchPair`), numbers show while touching.
+
+## Browser drawer (`browser.h`)
+- Instruments | Effects (Samples and Chord sets are their own drawers, task BTS). Search, groups in colour, cards = the device's
+  own picture as thumbnail; click selects, double-click / Add / Enter in search = live add (`onAdd`); Cards = full window (`onCards`).
+
+## Devices dock (`dock.h`, `song_link.h`)
+- One track's chain read from the song value: `t.inst` (`preset` = type, flat params) and `t.fx` (`{id,type,on,p}`, Pro EQ
+  `p.bands`). Track picker, Instruments / Effects buttons; the browser drawer opens above the devices.
+- A dial: live `params` entry to the engine (`{"n":track,"k":"fx","i":scene index,"p":{..}}`, the scene index skips switched-off
+  slots; instruments `"k":"inst"`) and a song write without a new scene. Power, presets, choices, add, remove: song write + new scene.
+- Structural changes rebuild the chain on the next frame (`later()`), never inside the click that asked.
+
+## Modulators tab (`mods.h`)
+- The Map button opens the track's `t.mods` (LFO, Random, Steps, Envelope, Sidechain; the page's modNew defaults): one tab
+  each, picture (Steps: click/drag bars), dials, routes with a depth dial (`{pid:'f:<track>:<fx>:<key>' | 'i:<track>:<key>', d}`),
+  "Map to a knob of <device>". Writes the whole `t.mods`.
+- Preset wheel: scroll over the preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
+
+### Every knob: lanes and modulators in the sound (22 Dec 2026, `song/knobs.h`)
+- One law for playing and exporting: knob = clamp(lane value or own value + sum of depth x modulator, 0..1), then the knob's
+  own scale. `Song::autoListJson` sends one entry per knob with a lane or a modulator; `Knob` / `findKnob` / `knobsOf` turn
+  an id (`t:<track>:vol|pan|sd-<return>`, `f:<track>:<fx>:<key>`, `i:<track>:<key>`) into its value, scale and name.
+- Envelope and Sidechain run in 421Thalamus (core/mod_graph.h types 4 and 5): attack, decay, sustain, release on the
+  track's notes; a follower on another track's level ("Listens to").
+- A dial shows them (`DialLook`): a red dot = it has a lane (hollow: switched off), the dial stands where the lane is; an
+  outer ring = how far its modulators push it, with a small light where a song-synced LFO, Random or Steps is now.
+  `DevicesDock::updateLooks(beat)` runs from the app's frame, only for dials with a lane or a modulator, nothing at rest.
+- Right click on a dial: Show automation, Automation on / off, Modulate with, Back to the default.
+- Turning a modulated dial sends `autobase` (the middle moves); turning a modulator's dial resends the list. No new scene.
+- Not covered: VST3 parameters, Pro EQ bands, on/off and choices, effects on the Master.
+- Test: `fortuan_native_knobs_test --out DIR [--engine]`; engine: `tools/native-lab/nb_mod_check.py`.
+
+## Stage 9b: selection, live levels, own drawers
+- The dock follows the selected track: `ArrangeScreen::selectTrack(t)` (header and clip clicks, opening a piano roll) calls
+  `onSelTrack`; AppCore moves the dock there. Song changes still re-read the tracks through `onSongChanged`.
+- Live levels: AppCore's `frameDone` hands the shown track's meter (`ArrangeScreen::meters()`) to `DevicesDock::setLive`
+  (skips unchanged values and chains without an analysis device). Analysis panels (Spectrum, Loudness, Meter, Tuner) get a
+  stereo `MeterView` at the picture's right edge (the window's one meter pass) and their picture draws `LiveLevels`
+  (level history for Loudness / Meter, correlation dot for Meter, a 32-band DFT of the scope frames for Spectrum when the
+  engine sends scopes, else level-scaled bars, the Tuner needle leans with the balance). Pictures redraw at most 30/s.
+- Own drawers (Ilja 17 Dec, task BTS: Samples and Chord sets are not browser modes): `DevicesDock::addDrawer(name, page)`
+  puts a button in the dock's bar and the page where the browser opens; one drawer at a time, the device browser and a
+  drawer close each other. Pages are plugged in from AppCore: `devicesDock()->addDrawer("Samples", <smp::SampleBrowser,
+  compact>)` (PR 1068); Chord sets = `midiwin::makeChordPicker(hub())` (PR 1067 picker, docked: stays open).
+- Test: `fortuan_native_devices_test` writes dock-live.png and dock-drawer.png.
+
+## Note devices, sidechain, Utility (22 Dec 2026)
+- Arpeggiator, MIDI Toolkit, Bouncy Notes and Chord change the notes inside 421Thalamus (`native/engine/core/dev_midifx.h`, one class `NoteFx`), so clips, live keys and Push all go through them in chain order. The scene keeps the clip's own notes. Check: `alnotefxcheck`.
+- Sidechain: `p.sc = {src: trackId, tap: "fx" | "fader"}` ("fx" = before the source's fader and mute). The picker (`track_pick.h`) leaves out tracks that would close a circle. Devices with it: `hasSidechain()`. The routing map draws a dotted amber line per link.
+- Utility (`util`): gain, pan, width, mono, flip left / right. On/off boxes are saved as true / false.
+- The Arpeggiator's `p.steps = [{v, tr}]` x 16 are drawn in its picture (`stepmap`).
+- MIDI Toolkit's "Project key" follows the song's `prKey {root, scale}`, picked in the note editor.
+
+## Own presets, effects on / off, right-click menus
+- Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset box lists them under "My presets"; Save, Save as, Rename and Delete are at the bottom of the same menu, and the arrows and the wheel step through them after the built-in ones. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.
+- Track effects on / off is the track's own `fxByp`: every device keeps its switch, note devices go on playing.
+- Right click on an effect or on the empty area: `DevicesDock::effectMenu` and `areaMenu`, in the old app's order.
+- Check in the whole app: `fortuan_native_extras_test`.
+
+## Not done yet
+- The Tuner has no pitch from the engine yet (needle = balance).

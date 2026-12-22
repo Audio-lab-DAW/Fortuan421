@@ -1,0 +1,240 @@
+// Fortuan Native (task NUI stage 8): the Mixer. A panel that floats over the arrangement (top under the overview), its
+// bottom border drags its height smoothly; strips left to right, the Master pinned on the right.
+//
+// A strip is ONE view that paints itself (name, effect slots with short names, sends with pre/post, output, the pan
+// screen, fader, M/S) and hit-tests its own parts; only its meter and its stereo picture are child views, and those are
+// drawn by the window's one meter pass (stage 5), 30 times a second. So a playing frame with the Mixer open redraws the
+// meter boxes only; a fader drag redraws one strip. Nothing here owns a timer, loop or canvas (docs/perf/cpu-rules.md).
+//
+// Ilja's rules kept: the Master shrinks to a fader with the levels inside it when the Mixer is short; the bottom border
+// resizes smoothly (the layout follows every pointer move); each strip has its own width (grip on its right edge,
+// double-click = back to the Mixer's width, saved as t.mxw); Level meters view; settings pop-up; add-effect grid.
+// Values move live through the engine's 'params' command while dragging and go into the song on release.
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "core/ui/materials.h"
+#include "core/ui/widgets.h"
+#include "song/engine.h"
+#include "song/song.h"
+
+namespace fn::ui {
+
+class ArrangeScreen;
+class MixerPanel;
+
+struct MixerOpts {
+  bool fx = true, sends = false, out = true;  // sections shown in the strips (task WLP4: sends off by default, Settings > Sends)
+  bool meters = false;                       // Level meters view: big meters, no faders
+  bool compact = false;                      // narrow strips, per-strip widths ignored
+  float stripW = 84;                         // the Mixer's strip width (Narrow 64, Normal 84, Wide 120)
+  // task NPF: the picture in each strip's pan screen: 0 stereo dots (now), 1 scrolling wave, 2 scrolling stereo field,
+  // 3 scrolling spectrogram (all three scroll at the screen's rate from one ring image per strip)
+  int pic = 1;
+  // Settings > Mixer (core/app_settings.cpp keeps these and the ones above in step with the settings)
+  float masterW = 108;                       // the Master strip's width
+  bool number = true;                        // the channel number in front of the name
+  bool picture = true, pan = true, buttons = true, scale = true;  // the picture, the pan box, M / S, the dB numbers
+  bool loudness = true;                      // LUFS and peak on the Master
+  bool sendPre = false;                      // new sends start before the fader
+};
+
+// effects the add-effect grid offers (made from the page's tables, mixer/fx_table.inc)
+struct FxInfo {
+  const char* type;
+  const char* name;
+  const char* shortName;
+  std::vector<std::pair<std::string, double>> defaults;
+};
+const std::vector<FxInfo>& fxCatalogue();
+const FxInfo* fxInfo(const std::string& type);
+std::string fxShortName(const std::string& type);  // the mixer's short name (SDL_FX), max 7 characters
+std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories();
+
+// fader law: position 0..1 <-> linear gain 0..2 (+6 dB at the top, 0 dB at 0.707)
+float faderPos(double gain);
+double faderGain(float pos);
+std::string dbText(double gain);
+
+class MixerStrip : public View {
+ public:
+  MixerStrip(MixerPanel* p, int track);  // track -1 = the Master
+  int track() const { return fTrack; }
+  bool master() const { return fTrack < 0; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  void paintOver(SkCanvas* c, const Ctx& x) override;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void hoverChanged() override {}
+  void knobSpots(std::vector<KnobSpot>& out) const override;
+  void place(float h);  // lays out its parts for the strip height h (meters and scope are child views)
+  void meter(const song::Meter& m);
+  MeterView* meterView() const { return fMeter; }
+  MeterView* scopeView() const { return fScope; }
+  HistoryView* historyView() const { return fHist; }
+  SkRect capRect() const;  // the fader cap, local (empty in the Level meters view)
+  bool shortMaster() const { return fShortMaster; }
+  float stripW() const { return fW; }
+  float lufsM() const { return fLufsM; }
+
+  // part rectangles (local points) for tests
+  enum Part { None, Name, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip,
+              // the Master's tool buttons (task WLP4: the web Mixer's Master panel)
+              Guard, GuardReset, Fit, Vca, Snaps, Routing };
+  struct Hit { Part part = None; int index = -1; };
+  Hit hit(SkPoint p) const;
+  SkRect faderRect() const { return fFader; }
+  SkRect panRect() const { return fPan; }
+  SkRect fxRect(int i) const;
+  SkRect sendRect(int i) const;
+  SkRect outRect() const { return fOut; }
+  SkRect muteRect() const { return fMute; }
+  SkRect soloRect() const { return fSolo; }
+  SkRect gripRect() const;
+  SkRect picRect() const { return fPic; }
+  SkRect toolRect(Part p) const;  // the Master's tool buttons (empty when the strip is too short for them)
+
+ private:
+  friend class MixerPanel;
+  const song::Track* trk() const;
+  double gain() const;
+  void setGain(double g, bool commit);
+  void setPan(double p, bool commit);
+  void fxMenu(int slot, SkPoint at);
+  void outMenu();
+  MixerPanel* fP;
+  int fTrack;
+  float fW = 84, fH = 300;
+  bool fShortMaster = false;
+  // parts
+  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fValue, fLoud, fPic;
+  SkRect fGuardR, fGuardRst, fFitR, fVcaR, fSnapR, fRouteR;  // the Master's tool buttons
+  int fFxRows = 0, fSendRows = 0, fInstRow = 0;  // fInstRow 1 = the instrument chip is the first row of the inserts
+  std::string fInst;                              // the instrument's type (chip), "" = none
+  MeterView *fMeter = nullptr, *fScope = nullptr;
+  HistoryView* fHist = nullptr;
+  // drags
+  Part fDrag = None;
+  int fDragIndex = -1;
+  float fGrab = 0, fStartV = 0;
+  double fLiveGain = -1, fLivePan = -9, fLiveSend = -1;
+  bool fTouching = false;
+  // Touch / Latch (stage 7b): while the transport records automation, or the lane has automation, a fader or pan
+  // move goes through ArrangeScreen::touchParam (it writes the lane, or turns it off, and the value); true = it did
+  bool touch(const char* key, double laneV, bool commit);
+  float fLiveW = 0;
+  float fL = 0, fR = 0;  // the last levels (linear), for the fall after a stop
+  float fCorr = 0, fTp = 0, fLufsM = -70, fLufsS = -70;
+  SkPoint fDownAt{0, 0};
+  bool fCabling = false;
+};
+
+class MixerPanel : public View {
+ public:
+  explicit MixerPanel(ArrangeScreen* s);
+  ArrangeScreen* screen() const { return fS; }
+  song::Song* song() const;
+  song::Engine& engine();
+
+  void songChanged();         // the track list may have changed: strips again (only values while a strip is held)
+  bool holdStrips = false;
+  void valuesChanged();       // a value changed (mute, solo, vol...) outside the Mixer: redraw the strips
+  void open(bool on);
+  void setPanelHeight(float h);
+  float panelHeight() const { return fHeight; }
+  // task MFL: the Mixer floats over the arrangement like the web Mixer: moved by its tab (top right), resized by its
+  // bottom and right edges and the corner; place = top-left inside the arrangement screen
+  void moveTo(float x, float y);
+  void setPlace(float x, float y, float w, float h);  // a saved place (w 0 = as wide as the arrangement allows)
+  std::function<void(float x, float y, float w, float h)> onPlace;  // after a move or resize: AppCore saves it
+  float savedWidth() const { return fW; }
+  void setPanelWidth(float w);
+  SkPoint place() const { return {fX, fY}; }
+  float panelWidth() const;
+  SkRect tabRect() const;     // the tab (local), the only place that moves the window
+  SkRect rightGrip() const;   // the right edge (local)
+  int moves = 0;
+  void optsChanged();         // after MixerOpts changed: widths and parts again
+  MixerOpts opts;
+  std::function<void(const MixerOpts&)> onOpts;  // AppCore keeps them in the settings
+  std::function<void(const std::string&)> runCmd;  // AppCore: runs a registry command (the Master's Fit to headroom)
+  int wellRows() const { return fWellRows; }       // inserts rows every strip shows, so the outputs line up
+
+  // meters from the engine (30 a second, the arrangement's gate); idle = not playing, levels fall
+  void metersIn(const std::vector<std::pair<std::string, song::Meter>>& m);
+  bool metersIdle();          // true while something is still falling
+
+  // live values to the engine while a control moves (no new scene)
+  void live(const std::string& node, const char* k, double v, const std::string& from = {});
+  void commit(bool reload);   // a change went into the song: headers redraw, the engine reloads when needed
+  float stripWidth(int track) const;
+
+  // the add-effect grid for a track (-1 = the Master); at = where it opens
+  void openAddEffect(int track, SkPoint at);
+  void openSettings(SkPoint at);
+  bool audible(int track) const;
+
+  void paint(SkCanvas* c, const Ctx& x) override;
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return fResizing || resizeGrip().makeOutset(0, 2).contains(p.x(), p.y()) ? Cursor::SizeV : Cursor::None; }
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool hitSelf(SkPoint) const override { return true; }
+
+  // tests
+  const std::vector<MixerStrip*>& strips() const { return fStrips; }
+  MixerStrip* master() const { return fMaster; }
+  View* stripsArea() const { return fArea; }
+  void focusStrip(int track);  // scrolls to the track's channel and lights it up for a moment (-1 = Master)
+  bool focused(int track) const { return fFocusOn && track == fFocus; }
+  void wake(double now) override;
+  SkRect resizeGrip() const;
+
+  // ---- part 2: cables, VCA faders, snapshots, routing map, headroom guard (mixer_tools.cpp)
+  // a cable dragged from a strip's output: onto a group or return = its output goes there; with Alt = a send to a return
+  void cableMove(int fromTrack, SkPoint win);
+  void cableEnd(int fromTrack, SkPoint win, bool send);
+  MixerStrip* stripAt(SkPoint win) const;
+  View* openVca();
+  View* openSnapshots();
+  View* openRouting();
+  void setGuard(bool on);
+  void resetGuard();
+  bool guardOn() const;
+  float guardDb() const { return fGuardG; }
+  void guardStep(const song::Meter& master);  // from the meters: turns the master down slowly near the red
+  void guardStopped();                         // playing stopped: the turn-down goes into the song
+  void masterLive();                           // the master's level (fader + guard) to the engine
+  void paintOver(SkCanvas* c, const Ctx& x) override;
+  int cablesMade = 0;
+  int resizes = 0, rebuilds = 0;
+  View* lastLayer = nullptr;
+
+ private:
+  void rebuild();
+  void placeAll();
+  ArrangeScreen* fS;
+  int fFocus = -1;
+  bool fFocusOn = false;
+  double fFocusEnd = 0;
+  View *fHeader = nullptr, *fBody = nullptr, *fArea = nullptr;
+  Button *fMetersBtn = nullptr, *fSetBtn = nullptr;
+  std::vector<MixerStrip*> fStrips;
+  MixerStrip* fMaster = nullptr;
+  float fHeight = 420, fDragH0 = 0, fDragY0 = 0;
+  float fX = 10, fY = 86, fW = 0;  // fW 0 = as wide as the arrangement allows
+  float fDragX0 = 0, fDragW0 = 0, fGrabX = 0, fGrabY = 0;
+  bool fResizing = false, fResizingW = false, fMoving = false;
+  void clampPlace();
+  void paintCable(SkCanvas* c, const Ctx& x);
+  int fWellRows = 3;
+  std::vector<float> fFall;  // per strip (and master last) shown level while falling after a stop
+  Button *fGuardBtn = nullptr;
+  bool fCableOn = false;
+  SkPoint fCableA{0, 0}, fCableB{0, 0};
+  float fGuardG = 0, fGuardSaved = 0;
+  void cableDirty();
+};
+
+}  // namespace fn::ui

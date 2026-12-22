@@ -1,1 +1,0 @@
-/* v0.300 display-first devices, step 6 (task DV-6): nothing new in CSS; the bass instruments reuse the basic instruments dock of step 5 */

@@ -1,5 +1,0 @@
-/* task SM: the Settings mark sits loose on the transport bar: no tile, border, background, glow or hover plate; a focus ring for keyboard focus only */
-#tr #bLogo.sm,#tr #bLogo.sm:hover,#tr #bLogo.sm:active,#tr #bLogo.sm[aria-expanded="true"]{position:relative;width:36px;min-width:36px;height:30px;min-height:30px;padding:0;margin:0;background:none!important;border:0!important;box-shadow:none!important;animation:none!important;filter:none!important;backdrop-filter:none!important;outline:none;overflow:visible;transform:none!important;cursor:pointer}
-#tr #bLogo.sm::before,#tr #bLogo.sm::after{display:none!important}
-#tr #bLogo.sm:focus-visible{outline:2px solid var(--tm-focus,var(--blue,#4c8dff))!important;outline-offset:1px;border-radius:7px}
-#bLogo.sm #smC{position:absolute;left:0;top:-5px;width:36px;height:40px;display:block;pointer-events:none}

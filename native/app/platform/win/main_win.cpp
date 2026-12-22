@@ -18,13 +18,20 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
 
+#ifdef small  // rpcndr.h: #define small char (a field name in the device pictures)
+#undef small
+#endif
+#include "bench/b1.h"
 #include "core/app_core.h"
+#include "frame/relaunch.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
@@ -35,6 +42,7 @@
 #include "include/gpu/ganesh/d3d/GrD3DBackendContext.h"
 #include "include/gpu/ganesh/d3d/GrD3DTypes.h"
 #include "platform/fontmgr.h"
+#include "frame/update_install.h"
 #include "platform/gpu_selftest.h"
 
 #pragma comment(lib, "imm32.lib")
@@ -90,9 +98,13 @@ fn::Key keyOf(WPARAM vk) {
     case VK_END: return fn::Key::End;
     case VK_PRIOR: return fn::Key::PageUp;
     case VK_NEXT: return fn::Key::PageDown;
+    case VK_F1: return fn::Key::F1;
+    case VK_F6: return fn::Key::F6;
     case VK_F11: return fn::Key::F11;
     case VK_OEM_PLUS: case VK_ADD: return fn::Key::Plus;
     case VK_OEM_MINUS: case VK_SUBTRACT: return fn::Key::Minus;
+    case VK_OEM_COMMA: return fn::Key::Comma;
+    case VK_OEM_2: case VK_DIVIDE: return fn::Key::Slash;
     default: return ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) ? fn::letterKey((char)vk) : fn::Key::Unknown;
   }
 }
@@ -102,6 +114,8 @@ std::wstring shortcutText(const fn::MenuItem& it) {
   switch (it.key) {
     case fn::Key::Plus: k = L"+"; break;
     case fn::Key::Minus: k = L"-"; break;
+    case fn::Key::Comma: k = L","; break;
+    case fn::Key::Slash: k = L"/"; break;
     case fn::Key::Unknown: return L"";
     default: {
       const char c = fn::keyChar(it.key);
@@ -183,6 +197,7 @@ class WinWindow : public fn::Host {
   uint64_t fenceVal = 0, bufferFence[kBuffers] = {};
   int width = 0, height = 0;
   double lastFrame = -1, gpuMs = -1;
+  bool haveSlot = false, skipped = false;  // task SPB: a frame slot not used yet; the last turn presented nothing
   bool wantFrame = true, inSizeMove = false, fullScreen = false;
   WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
   LONG_PTR savedStyle = 0;
@@ -254,6 +269,40 @@ class WinWindow : public fn::Host {
   }
 
   // ---- fn::Host ----
+  HCURSOR cursor = LoadCursorW(nullptr, IDC_ARROW);
+  void setCursor(fn::Cursor c) override {  // WM_SETCURSOR shows the same one again after every move
+    LPCWSTR id = IDC_ARROW;
+    switch (c) {
+      case fn::Cursor::Point: case fn::Cursor::Grab: case fn::Cursor::Grabbing: id = IDC_HAND; break;  // Windows has no open or closed hand
+      case fn::Cursor::Text: id = IDC_IBEAM; break;
+      case fn::Cursor::SizeH: id = IDC_SIZEWE; break;
+      case fn::Cursor::SizeV: id = IDC_SIZENS; break;
+      case fn::Cursor::Move: id = IDC_SIZEALL; break;
+      case fn::Cursor::No: id = IDC_NO; break;
+      case fn::Cursor::Cross: case fn::Cursor::Copy: id = IDC_CROSS; break;
+      default: break;
+    }
+    HCURSOR own = picture(c);
+    cursor = own ? own : LoadCursorW(nullptr, id);
+    SetCursor(cursor);
+  }
+  HCURSOR pictures[3] = {};
+  HCURSOR picture(fn::Cursor c) {  // our own shapes, drawn once at the window's scale
+    const int i = (int)c - (int)fn::Cursor::Pen;
+    if (i < 0 || i > 2) return nullptr;
+    if (pictures[i]) return pictures[i];
+    std::vector<uint32_t> px;
+    int side = 0;
+    float hx = 0, hy = 0;
+    if (!fn::cursorPicture(c, scale(), px, side, hx, hy)) return nullptr;
+    for (uint32_t& v : px) v = (v & 0xff00ff00u) | ((v & 0xff) << 16) | ((v >> 16) & 0xff);  // RGBA to BGRA
+    HBITMAP col = CreateBitmap(side, side, 1, 32, px.data()), mask = CreateBitmap(side, side, 1, 1, nullptr);
+    ICONINFO ii = {FALSE, (DWORD)(hx * side / 24), (DWORD)(hy * side / 24), mask, col};
+    pictures[i] = (HCURSOR)CreateIconIndirect(&ii);
+    DeleteObject(col);
+    DeleteObject(mask);
+    return pictures[i];
+  }
   void requestFrame() override {
     wantFrame = true;
     PostMessageW(hwnd, WM_NULL, 0, 0);  // wake the loop if it waits for messages only
@@ -299,6 +348,27 @@ class WinWindow : public fn::Host {
     }
     done(out);
   }
+  void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
+    std::vector<wchar_t> buf(32768, 0);
+    std::wstring w = toWide(suggested);
+    for (wchar_t& c : w) if (c == L'/') c = L'\\';
+    std::copy(w.begin(), w.begin() + (long)std::min(w.size(), buf.size() - 1), buf.begin());
+    OPENFILENAMEW ofn = {sizeof(ofn)};
+    ofn.hwndOwner = hwnd;
+    ofn.lpstrFile = buf.data();
+    ofn.nMaxFile = (DWORD)buf.size();
+    ofn.lpstrFilter = L"All files\0*.*\0\0";
+    ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
+    done(GetSaveFileNameW(&ofn) ? toUtf8(buf.data()) : std::string());
+  }
+  HMENU (*buildMenu)(const std::vector<fn::Menu>&) = nullptr;
+  void menusChanged() override {
+    if (!core || !buildMenu) return;
+    HMENU old = menuBar;
+    menuBar = buildMenu(core->menusNow());
+    if (!fullScreen) SetMenu(hwnd, menuBar);
+    DestroyMenu(old);
+  }
   void toggleFullScreen() override {
     if (!fullScreen) {
       GetWindowPlacement(hwnd, &placement);
@@ -320,7 +390,20 @@ class WinWindow : public fn::Host {
   }
   void minimize() override { ShowWindow(hwnd, SW_MINIMIZE); }
   void quit() override { PostMessageW(hwnd, WM_CLOSE, 0, 0); }
+  std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
+  bool installed = false;  // the app as the user opened it (not a self-test): updates may replace its folder
+  std::string appPath() override {
+    if (!installed) return {};
+    std::wstring p(32768, 0);
+    p.resize(GetModuleFileNameW(nullptr, p.data(), (DWORD)p.size()));
+    return toUtf8(p.substr(0, p.find_last_of(L'\\')));
+  }
   std::string settingsDir() override {
+    if (!ownSettings.empty()) {
+      std::error_code ec;
+      std::filesystem::create_directories(std::filesystem::u8path(ownSettings), ec);
+      return ownSettings;
+    }
     PWSTR p = nullptr;
     std::wstring d;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &p))) d = std::wstring(p) + L"\\Fortuan Native";
@@ -340,6 +423,16 @@ class WinWindow : public fn::Host {
     if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1)
       return dm.dmDisplayFrequency;
     return 60;
+  }
+
+  bool screenPoint(float x, float y, double& sx, double& sy) override {  // task NUI13: where a plug-in panel goes
+    if (!hwnd) return false;
+    const float k = scale();
+    POINT p = {(LONG)std::lround(x * k), (LONG)std::lround(y * k)};
+    if (!ClientToScreen(hwnd, &p)) return false;
+    sx = p.x;
+    sy = p.y;
+    return true;
   }
 
   HMENU menuBar = nullptr;
@@ -431,10 +524,33 @@ class WinWindow : public fn::Host {
     if (core) core->resized();
   }
 
+  // the window check (--selftest-window): 2 s with every frame presented, then 2 s as in use, where unchanged frames are skipped
+  void selftestStep(double now) {
+    if (selftestDir.empty()) return;
+    if (selftestStart < 0) selftestStart = now;
+    if (now - selftestStart < 2) core->ui().presentNext();
+    if (now - selftestStart <= 4) return;
+    const auto& st = core->stats();
+    std::ofstream(selftestDir + "/window.json")
+        << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
+        << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
+        << ",\"skipped\":" << core->ui().stats().framesSkipped << "}\n";
+    quit();
+  }
+
   void render() {
     if (!core || !swap) return;
     const double now = nowSec();
     auto t0 = std::chrono::steady_clock::now();
+    // task SPB: nothing on the screen changed: no copy, no Present. The frame slot the clock waited for stays ours
+    // (haveSlot), so the next turn paces on the desktop's refresh instead of waiting for a slot nobody gives back.
+    if (!core->prepare(width, height, scale(), now)) {
+      lastFrame = now;
+      selftestStep(now);
+      skipped = true;
+      return;
+    }
+    haveSlot = skipped = false;
     const UINT idx = swap->GetCurrentBackBufferIndex();
     if (fence->GetCompletedValue() < bufferFence[idx]) {  // this buffer's last frame is still on the GPU
       fence->SetEventOnCompletion(bufferFence[idx], fenceEvent);
@@ -461,17 +577,7 @@ class WinWindow : public fn::Host {
     lastFrame = now;
     core->frameDone({cpu, gpuMs, interval > 0 && interval < 250 ? interval : -1});  // a lone frame after a rest: no interval
 
-    if (!selftestDir.empty()) {
-      if (selftestStart < 0) selftestStart = now;
-      if (now - selftestStart > 4) {
-        const auto& st = core->stats();
-        std::ofstream(selftestDir + "/window.json")
-            << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
-            << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
-            << "}\n";
-        quit();
-      }
-    }
+    selftestStep(now);
   }
 
   // ---- input ----
@@ -503,9 +609,9 @@ class WinWindow : public fn::Host {
 };
 
 // ---------------------------------------------------------------------------------------------------------------
-static HMENU buildMenuBar() {
+static HMENU buildMenuBar(const std::vector<fn::Menu>& menus) {
   HMENU bar = CreateMenu();
-  for (const fn::Menu& m : fn::AppCore::menus()) {
+  for (const fn::Menu& m : menus) {
     HMENU sub = CreatePopupMenu();
     for (const fn::MenuItem& it : m.items) {
       if (it.title.empty()) {
@@ -532,10 +638,14 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   WinWindow* w = gMain;
   if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
   switch (msg) {
-    case WM_CLOSE: DestroyWindow(h); return 0;
-    case WM_DESTROY: PostQuitMessage(0); return 0;
+    case WM_CLOSE: if (w->core->closeAsked()) DestroyWindow(h); return 0;
+    // log off / shut down: Windows sends no WM_CLOSE, so the song is kept here
+    case WM_ENDSESSION: if (wp) w->core->endNow(); return 0;
+    case WM_DESTROY: w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
+      w->core->appShown(wp != SIZE_MINIMIZED);
       if (wp != SIZE_MINIMIZED) {
+        w->core->windowMoved();
         w->resize();
         w->render();  // draw at once while the edge is dragged
       }
@@ -544,10 +654,13 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       PAINTSTRUCT ps;
       BeginPaint(h, &ps);
       EndPaint(h, &ps);
+      if (w->core) w->core->ui().presentNext();
       w->requestFrame();
       return 0;
     }
     case WM_ERASEBKGND: return 1;
+    case WM_MOVE: w->core->windowMoved(); return 0;  // task NUI13: plug-in panels follow the window
+    case WM_ACTIVATEAPP: w->core->appShown(wp != 0); return 0;
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
     case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); return 0;
     case WM_TIMER:
@@ -564,6 +677,10 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       mm->ptMinTrackSize = {(LONG)(640 * w->scale()), (LONG)(400 * w->scale())};
       return 0;
     }
+    case WM_SETCURSOR:
+      if (LOWORD(lp) != HTCLIENT) break;  // the window's edges keep the system's shapes
+      SetCursor(w->cursor);
+      return TRUE;
     case WM_MOUSEMOVE: {
       TRACKMOUSEEVENT t = {sizeof(t), TME_LEAVE, h, 0};
       TrackMouseEvent(&t);
@@ -608,11 +725,13 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_KEYDOWN: case WM_SYSKEYDOWN: {
       fn::Key k = keyOf(wp);
+      w->core->modifiers(mods());
       w->core->key({true, (lp & (1 << 30)) != 0, k, mods()});
       if (msg == WM_SYSKEYDOWN && wp != VK_F4) break;  // Alt opens the menu bar
       return 0;
     }
     case WM_KEYUP: case WM_SYSKEYUP:
+      w->core->modifiers(mods());
       w->core->key({false, false, keyOf(wp), mods()});
       break;
     case WM_CHAR: {
@@ -657,10 +776,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_COMMAND:
       if (LOWORD(wp) >= kCmdBase) {
         auto c = (fn::Command)(LOWORD(wp) - kCmdBase);
-        if (c == fn::Command::About)
-          MessageBoxW(h, L"Fortuan Native: preview of the native C++ app (Skia, Direct3D 12).", L"About Fortuan Native", MB_OK);
-        else
-          w->core->command(c);
+        w->core->command(c);
         return 0;
       }
       break;
@@ -670,17 +786,38 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
+  std::vector<std::string> a8;
+  for (int i = 0; i < __argc; ++i) a8.push_back(toUtf8(__wargv[i]));
+  std::vector<char*> av;
+  for (auto& s : a8) av.push_back(s.data());
+  av.push_back(nullptr);
+  {  // task IAU: the new version is this same program: it says its version, and swaps the files once the old app is closed
+    int code = 0;
+    if (fn::frame::updateChild(__argc, av.data(), code)) return code;
+  }
+  #ifdef FN_ENGINE
+  {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
+    int code = 0;
+    if (fn::song::pluginScannerChild(__argc, av.data(), code)) return code;
+  }
+  #endif
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-  std::string selftest, selftestWindow;
-  for (int i = 1; i + 1 < __argc; ++i) {
+  std::string selftest, selftestWindow, bench;
+  bool benchTrace = false, benchQuit = false;
+  for (int i = 1; i < __argc; ++i) {
     std::wstring a = __wargv[i];
+    if (a == L"--bench-trace") benchTrace = true;  // task NBM: --bench light|normal|heavy|all [--bench-quit]
+    if (a == L"--bench-quit") benchQuit = true;
+    if (i + 1 >= __argc) continue;
     if (a == L"--selftest") selftest = toUtf8(__wargv[i + 1]);
     if (a == L"--selftest-window") selftestWindow = toUtf8(__wargv[i + 1]);
+    if (a == L"--bench") bench = toUtf8(__wargv[i + 1]);
   }
   const bool haveGpu = gGpu.make();
   if (!selftest.empty()) {
     WinWindow host;
+    host.ownSettings = selftest + "/settings";
     return fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
   }
   if (!haveGpu) {
@@ -699,11 +836,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
 
   static WinWindow ww;
   ww.selftestDir = selftestWindow;
-  ww.menuBar = buildMenuBar();
+  if (!selftestWindow.empty()) ww.ownSettings = selftestWindow + "/settings";
+  ww.menuBar = buildMenuBar(fn::AppCore::menus());
+  ww.buildMenu = buildMenuBar;
   const float s = GetDpiForSystem() / 96.f;
   RECT r = {0, 0, (LONG)(1280 * s), (LONG)(800 * s)};
   AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, TRUE, 0, GetDpiForSystem());
-  ww.hwnd = CreateWindowExW(0, wc.lpszClassName, L"Fortuan Native", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+  const wchar_t* title = sizeof(FN_BUILD_NUMBER) > 1 ? L"Fortuan Native " L"" FN_DAW_VERSION L" (build " L"" FN_BUILD_NUMBER L")"
+                                                     : L"Fortuan Native " L"" FN_DAW_VERSION;
+  ww.hwnd = CreateWindowExW(0, wc.lpszClassName, title, WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                             r.right - r.left, r.bottom - r.top, nullptr, ww.menuBar, inst, nullptr);
   if (!ww.hwnd || !ww.makeSwapChain()) {
     if (!selftestWindow.empty()) {  // CI: never block on a dialog
@@ -714,9 +855,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     return 1;
   }
   gMain = &ww;
-  ww.core = std::make_unique<fn::AppCore>(ww);
-  if (!ww.selftestDir.empty()) ww.core->command(fn::Command::ShowShapes);  // the window check measures the shape test
+  #ifdef FN_ENGINE
+  if (ww.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
+  #endif
+  ww.installed = selftestWindow.empty() && bench.empty();
+  ww.core = std::make_unique<fn::AppCore>(ww);  // the window check (--selftest-window) measures the app as it opens
+  ww.core->frame().relaunch = fn::frame::relaunchApp;
+  ww.menusChanged();  // own keys
   ww.settingsDir();
+  if (!bench.empty()) ww.core->bench().start(bench, benchTrace, benchQuit);
   DragAcceptFiles(ww.hwnd, TRUE);
   BOOL dark = TRUE;
   DwmSetWindowAttribute(ww.hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));
@@ -729,20 +876,34 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   for (;;) {
     while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
       if (msg.message == WM_QUIT) {
+        ww.core.reset();  // while everything it uses still exists, not in the order exit() picks
         ww.releaseBuffers();
         return (int)msg.wParam;
       }
       TranslateMessage(&msg);
       DispatchMessageW(&msg);
     }
-    const bool need = ww.core->needsFrame(nowSec());
+    const bool need = ww.core->needsFrame(nowSec()) || !ww.selftestDir.empty();
     ww.wantFrame = false;
     if (!need) {
       ww.lastFrame = -1;
+      ww.skipped = false;
       WaitMessage();
       continue;
     }
+    if (!ww.core->frameDue(nowSec())) {  // Settings > Performance > Frame limit
+      MsgWaitForMultipleObjectsEx(0, nullptr, 3, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+      continue;
+    }
+    if (ww.haveSlot) {  // the last turn presented nothing: one desktop refresh, then look again
+      if (ww.skipped && FAILED(DwmFlush())) Sleep(8);
+      ww.render();
+      continue;
+    }
     DWORD res = MsgWaitForMultipleObjectsEx(1, &ww.waitable, 1000, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-    if (res == WAIT_OBJECT_0) ww.render();
+    if (res == WAIT_OBJECT_0) {
+      ww.haveSlot = true;
+      ww.render();
+    }
   }
 }

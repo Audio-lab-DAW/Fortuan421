@@ -5,12 +5,12 @@
 //
 // Left out on purpose (Ilja, 21 Dec: the native app has to play, not be bit-for-bit with the web app):
 //  - audio clips and the Sampler's own file: audio decoding comes with a later stage; an audio track is sent with no clips;
-//  - mfxNotes (arpeggiator and MIDI tools): notes go to the engine as written;
-//  - the timing nudge (ltNgPlan) and sqOf (the Quality switch's own lookup; a saved p._sq is passed on).
+//  - sqOf (the Quality switch's own lookup; a saved p._sq is passed on). The timing nudge came with task NGP7 (own nudge only).
 #pragma once
 #include "value.h"
 #include "json.h"
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -43,6 +43,73 @@ inline std::string idText(const Value& v) {
     return "";
 }
 
+// task NGP7 (the page's ftnApply, task FT-F10): note chance ch (0..1), ratchet rt (2..8 quick hits) and condition cd ('1:2',
+// 'first', '!first') decided when the scene is made: the roll comes from the song's seed (S.chSeed), the clip, the note and
+// the pass, so a song plays and exports the same until the seed changes. Notes without them pass through untouched.
+inline int32_t chanceStr(const std::string& s) {
+    uint32_t h = 7;
+    for (unsigned char c : s) h = (h ^ c) * 16777619u;
+    return (int32_t)h;
+}
+inline double chanceH(int32_t a, int32_t b, int32_t c, int32_t d) {
+    uint32_t h = ((uint32_t)a ^ 0x9e3779b9u);
+    for (int32_t x : {b, c, d}) { h = (h ^ (uint32_t)x) * 0x85ebca6bu; h ^= h >> 13; h = h * 0xc2b2ae35u; h ^= h >> 16; }
+    return (double)h / 4294967296.0;
+}
+inline bool chanceCondOk(const std::string& cd, int pass) {
+    if (cd.empty()) return true;
+    if (cd == "first") return pass == 0;
+    if (cd == "!first") return pass > 0;
+    if (cd.size() == 3 && cd[1] == ':' && cd[0] >= '0' && cd[0] <= '9' && cd[2] >= '1' && cd[2] <= '9') return pass % (cd[2] - '0') == (cd[0] - '0') - 1;
+    return true;
+}
+inline Value chanceNotes(const std::string& clipId, const Value& notes, int32_t seed, int pass) {
+    if (!notes.isArr()) return notes;
+    auto has = [](const Value& n) {
+        if (!n.isObj() || truthy(n.get("m"))) return false;
+        Value ch = n.get("ch"), rt = n.get("rt"), cd = n.get("cd");
+        return (ch.isNum() && ch.num() < 1) || (rt.isNum() && rt.num() > 1) || (cd.isStr() && !cd.str().empty());
+    };
+    bool any = false;
+    for (size_t i = 0; i < notes.size() && !any; i++) any = has(notes.at(i));
+    if (!any) return notes;
+    if (!seed) seed = 1;
+    const int32_t cid = chanceStr(clipId);
+    std::vector<Value> out;
+    for (size_t i = 0; i < notes.size(); i++) {
+        Value n = notes.at(i);
+        if (!has(n)) { out.push_back(n); continue; }
+        if (!chanceCondOk(n.get("cd").isStr() ? std::string(n.get("cd").str()) : "", pass)) continue;
+        Value ch = n.get("ch");
+        if (ch.isNum() && ch.num() < 1) {
+            const double p = numOr0(n.get("p")), st = numOr0(n.get("s"));
+            const double r = truthy(n.get("cg")) ? chanceH(seed, cid, (int32_t)(1e6 + numOr0(n.get("cg"))), pass)
+                                                 : chanceH(seed, cid, (int32_t)(p * 100003 + std::round(st * 480)), pass);
+            if (!(r < ch.num())) continue;
+        }
+        int rt = (int)numOr0(n.get("rt"));
+        rt = rt < 1 ? 1 : rt > 8 ? 8 : rt;
+        Value b = objWithout(objWithout(objWithout(n, key("ch")), key("cd")), key("rt"));
+        if (rt < 2) { out.push_back(b); continue; }
+        const double s0 = numOr0(n.get("s")), d = numOr0(n.get("l")) / rt;
+        for (int k = 0; k < rt; k++) {
+            Value h = objWith(objWith(b, key("s"), Value::num(std::round((s0 + k * d) * 1e6) / 1e6)), key("l"), Value::num(std::round(d * 0.8 * 1e6) / 1e6));
+            if (k < rt - 1) h = objWithout(h, key("sl"));
+            out.push_back(h);
+        }
+    }
+    return makeArr(std::move(out));
+}
+
+// "FX off" on a track (t.fxByp): its effects are skipped, each keeps its own switch; devices that change the notes stay
+inline bool noteFxType(std::string_view t) { return t == "arp" || t == "mutil" || t == "bnotes" || t == "chord"; }
+// does this slot of a track's fx list reach the engine? (the scene's index counts these)
+inline bool fxInScene(const Value& f, bool byp) {
+    if (!truthy(f) || !truthy(f.get("type"))) return false;
+    Value on = f.get("on");
+    return !(on.isBool() && !on.boolean()) && !(byp && !noteFxType(f.get("type").str()));
+}
+
 class Builder {
 public:
     Builder(const Value& song, Options o = {}) : S_(song), opt_(o) {
@@ -60,6 +127,9 @@ public:
             for (auto& e : inputs) if (e.first == to) { e.second.push_back(std::move(c)); return; }
             inputs.push_back({to, {std::move(c)}});
         };
+        // task NGP7: the timing nudge (the page's ltNgPlan, own nudge only): t.ltNg ms; an early track makes the others wait
+        int nudgeLead = 0;
+        std::unordered_map<std::string, int> nudge = nudgeUs(&nudgeLead);
         for (size_t i = 0; i < tracks.size(); i++) {
             Value t = tracks.at(i);
             std::string id = idText(t.get("id"));
@@ -70,9 +140,19 @@ public:
             ObjBuilder n;
             n.set(key("id"), Value::str(id));
             n.set(key("kind"), Value::str(bus ? kind : (truthy(inst) ? "midi" : "audio")));
-            n.set(key("vol"), Value::num(aud ? numOr0(t.get("vol")) : 0));
+            n.set(key("vol"), Value::num(aud ? numOr0(t.get("vol")) * vcaGain(t) : 0));   // NUI8: times its VCA (ftF27G)
             n.set(key("pan"), Value::num(numOr0(t.get("pan"))));
-            n.set(key("fx"), fxList(t.get("fx")));
+            n.set(key("fx"), fxList(t.get("fx"), truthy(t.get("fxByp"))));
+            // task WLP: the track's own Gain (trim dB), Width (%) and phase from the devices dock's track strip; the engine
+            // puts them after the devices (scene_load.h, the track utility)
+            if (t.get("trim").isNum() && t.get("trim").num() != 0) n.set(key("trim"), t.get("trim"));
+            if (t.get("width").isNum() && t.get("width").num() != 100) n.set(key("width"), t.get("width"));
+            if (truthy(t.get("phase"))) n.set(key("phase"), Value::boolean(true));
+            if (truthy(t.get("bmono").get("on"))) {  // Bass mono: the side goes away under this many Hz
+                const Value f = t.get("bmono").get("f");
+                n.set(key("bmono"), Value::num(f.isNum() && f.num() > 0 ? f.num() : 120));
+            }
+            { auto it = nudge.find(id); if (it != nudge.end() && it->second > 0) n.set(key("nudgeUs"), Value::num(it->second)); }
             if (!bus && truthy(inst)) {
                 n.set(key("inst"), instOf(inst));
                 std::vector<Value> clips;
@@ -84,7 +164,7 @@ public:
                     if (!C.get("start").isNull()) o.set(key("s"), C.get("start"));
                     if (!C.get("len").isNull()) o.set(key("l"), C.get("len"));
                     o.set(key("off"), truthy(C.get("off")) ? C.get("off") : Value::num(0));
-                    o.set(key("notes"), C.get("notes"));
+                    o.set(key("notes"), chanceNotes(idText(C.get("id")), C.get("notes"), (int32_t)numOr0(S_.get("chSeed")), 0));
                     Value cc = C.get("cc");
                     if (cc.isObj()) {
                         ObjBuilder cb; bool any = false;
@@ -112,7 +192,9 @@ public:
                 for (const std::string& rid : sendRids(t, id)) {
                     double lv = numOr0(sends.get(rid));
                     if ((!(lv > 0) && !sendLane(id, rid)) || !byId_.count(rid) || rid == id) continue;
-                    ObjBuilder c; c.set(key("from"), Value::str(id)); c.set(key("send"), Value::num(std::max(0.0, lv))); add(rid, c.build());
+                    ObjBuilder c; c.set(key("from"), Value::str(id)); c.set(key("send"), Value::num(std::max(0.0, lv)));
+                    if (truthy(t.get("sendPre").get(rid))) c.set(key("pre"), Value::boolean(true));   // NUI8: a pre-fader send (alengine 'sendPre')
+                    add(rid, c.build());
                 }
             }
         }
@@ -122,11 +204,42 @@ public:
         sc.set(key("bpm"), S_.get("bpm"));
         sc.set(key("master"), Value::num(masterGain()));
         sc.set(key("masterFx"), fxList(S_.get("mfx")));
+        if (nudgeLead > 0) sc.set(key("nudgeLeadUs"), Value::num(nudgeLead));
         sc.set(key("nodes"), makeArr(std::move(nodes)));
         ObjBuilder in;
         for (auto& e : inputs) in.set(key(e.first), makeArr(std::move(e.second)));
         sc.set(key("inputs"), in.build());
         return sc.build();
+    }
+
+    // task NGP7: per track id the delay in microseconds its timing nudge (t.ltNg, ms, -50..50) asks for (the engine's nudgeUs,
+    // task NB H29); tracks that other tracks play into (groups) are left alone, returns only go later, the others wait for
+    // the earliest track (*lead = that wait, the scene's nudgeLeadUs)
+    std::unordered_map<std::string, int> nudgeUs(int* lead = nullptr) const {
+        std::unordered_map<std::string, int> out;
+        Value tracks = S_.get("tracks");
+        bool any = false;
+        for (size_t i = 0; i < tracks.size(); i++) if (numOr0(tracks.at(i).get("ltNg")) != 0) any = true;
+        if (!any) return out;
+        std::unordered_set<std::string> recv;
+        for (size_t i = 0; i < tracks.size(); i++) { Value t = tracks.at(i); if (const Value* d = dest(t)) recv.insert(idText(d->get("id"))); }
+        const double sr = 1e6;
+        auto smp = [sr](double ms) { return (int)(ms < 0 ? -std::round(-ms * sr / 1000) : std::round(ms * sr / 1000)); };
+        int sh = 0;
+        std::vector<std::pair<std::string, int>> src;
+        for (size_t i = 0; i < tracks.size(); i++) {
+            Value t = tracks.at(i);
+            std::string id = idText(t.get("id")), kind(t.get("kind").str());
+            double ms = std::max(-50.0, std::min(50.0, numOr0(t.get("ltNg"))));
+            if (kind == "group" || recv.count(id)) continue;
+            if (kind == "return") { out[id] = std::max(0, smp(ms)); continue; }
+            int p = smp(ms);
+            src.push_back({id, p});
+            if (-p > sh) sh = -p;
+        }
+        for (auto& e : src) out[e.first] = sh + e.second;
+        if (lead) *lead = sh;
+        return out;
     }
 
 private:
@@ -191,7 +304,16 @@ private:
     }
     bool sendLane(const std::string& tid, const std::string& rid) const {
         Value L = S_.get("pauto").get("t:" + tid + ":sd-" + rid);
-        return truthy(L) && L.size();
+        return (truthy(L) && L.size()) || modSends(tid).count(rid);
+    }
+    // the returns a modulator of the track opens (t.mods[].routes[].pid "t:<track>:sd-<return>")
+    std::unordered_set<std::string> modSends(const std::string& tid) const {
+        std::unordered_set<std::string> o; const std::string p = "t:" + tid + ":sd-";
+        auto it = byId_.find(tid); if (it == byId_.end()) return o;
+        Value M = it->second.get("mods");
+        for (size_t i = 0; i < M.size(); i++) { Value R = M.at(i).get("routes");
+            for (size_t r = 0; r < R.size(); r++) { std::string id = idText(R.at(r).get("pid")); if (id.compare(0, p.size(), p) == 0) o.insert(id.substr(p.size())); } }
+        return o;
     }
     std::vector<std::string> sendRids(const Value& t, const std::string& tid) const {
         std::vector<std::string> o; std::unordered_set<std::string> seen;
@@ -203,18 +325,24 @@ private:
             Value L = A.obj()->valAt(k);
             if (kn.compare(0, p.size(), p) == 0 && truthy(L) && L.size()) { std::string r = kn.substr(p.size()); if (seen.insert(r).second) o.push_back(r); }
         }
+        for (const std::string& r : modSends(tid)) if (seen.insert(r).second) o.push_back(r);
         return o;
     }
-    Value fxList(const Value& list) const {   // nbFx
+    Value fxList(const Value& list, bool byp = false) const {   // nbFx
         std::vector<Value> out;
         for (size_t i = 0; i < list.size(); i++) {
             Value f = list.at(i);
-            if (!truthy(f) || !truthy(f.get("type"))) continue;
-            Value on = f.get("on"); if (on.isBool() && !on.boolean()) continue;
+            if (!fxInScene(f, byp)) continue;
             ObjBuilder o;
             o.set(key("type"), f.get("type"));
             Value id = f.get("id"); if (!id.isNull()) o.set(key("id"), id);
-            Value p = f.get("p"); o.set(key("p"), p.isObj() ? p : emptyObj());
+            Value p = f.get("p"); if (!p.isObj()) p = emptyObj();
+            if (f.get("type").str() == "mutil" && p.get("scale").str() == "project") {   // the song's key (S.prKey, set in the note editor)
+                Value k = S_.get("prKey"); const std::string sc(k.get("scale").str());
+                p = objWith(p, key("scale"), Value::str(sc.empty() || sc == "none" || sc == "chromatic" ? "off" : sc));
+                p = objWith(p, key("root"), Value::num(numOr0(k.get("root"))));
+            }
+            o.set(key("p"), p);
             out.push_back(o.build());
         }
         return makeArr(std::move(out));
@@ -261,8 +389,21 @@ private:
         ObjBuilder g; g.set(key("mods"), makeArr(std::move(mods))); g.set(key("cables"), makeArr(std::move(cables)));
         return objWith(o, key("g"), g.build());
     }
+    double vcaGain(const Value& t) const {   // the page's ftF27G: a VCA's level multiplies its members' faders
+        Value id = t.get("vca"), V = S_.get("vca");
+        if (!truthy(id) || !V.isArr()) return 1;
+        for (size_t i = 0; i < V.size(); i++) {
+            Value v = V.at(i);
+            if (idText(v.get("id")) != idText(id)) continue;
+            double db = numOr0(v.get("db"));
+            return truthy(v.get("mute")) || db <= -60 ? 0 : std::pow(10, db / 20);
+        }
+        return 1;
+    }
     double masterGain() const {
         double m = numOr0(S_.get("master"));
+        Value hg = S_.get("hg");   // NUI8: the headroom guard's turn-down (S.hg.g, dB <= 0) while it is on
+        if (hg.isObj() && truthy(hg.get("on"))) m += std::min(0.0, numOr0(hg.get("g")));
         if (m <= -60) return 0;
         return (opt_.bitPerfect ? 1 : std::pow(10, opt_.headroomDb / 20)) * std::pow(10, m / 20);
     }

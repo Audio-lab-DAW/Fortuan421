@@ -1,6 +1,6 @@
 # Fortuan: licence and third-party notices
 
-Fortuan (the app, the page `index.html`, the desktop shell in `desktop/` and the 421Thalamus engine in `native/`) is free
+Fortuan (the native app in `native/app/` and the 421Thalamus engine in `native/engine/`) is free
 software under the **GNU General Public License, version 3 or (at your option) any later version** (`GPL-3.0-or-later`).
 The full text is in [LICENSE](LICENSE). Ilja chose this licence on 21 December 2026 so that Fortuan can be fully open source and
 can use the ASIO SDK (GPLv3) on Windows.
@@ -13,10 +13,13 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | LLVM libc maths | `native/third_party/llvm-libc/` | Apache-2.0 with LLVM exception ([LICENSE.TXT](native/third_party/llvm-libc/LICENSE.TXT)) |
 | fdlibm (Sun) | `native/third_party/fdlibm/` | Sun permissive notice ([LICENSE](native/third_party/fdlibm/LICENSE)) |
 | miniz 3.0.2 (deflate for `.421` files in the native app) | `native/third_party/miniz/` | MIT ([LICENSE](native/third_party/miniz/LICENSE)) |
+| ONNX Runtime 1.22.0 C API header (Microsoft); the runtime library itself is downloaded on first use with a pinned SHA-256 | `native/third_party/onnxruntime/` (stem split, Cortex in the native app) | MIT ([LICENSE](native/third_party/onnxruntime/LICENSE)) |
+| VocalSet voice blends (tone colours of the three built-in AI voices, from the page's table); the OpenVoice V2 model itself (MyShell, MIT; ONNX export moonbox-dev, MIT) is downloaded on first use with pinned SHA-256s | `native/app/ai/voice.cpp` | CC BY 4.0 (VocalSet, Wilkins et al. 2018) |
+| dr_flac (David Reid, dr_libs) 0.13.x, FLAC decoding of `.421` audio in the native app | `native/third_party/dr_libs/dr_flac.h` | Public domain or MIT-0 (licence text at the end of the file) |
+| dr_mp3 (David Reid, dr_libs) 0.7.5, based on minimp3 (lieff, CC0): MP3 decoding in the native app | `native/third_party/dr_libs/dr_mp3.h` | Public domain or MIT-0 (licence text at the end of the file) |
+| shine 3.1.1 (MP3 encoder of the native app's export) | `native/third_party/shine/` | LGPL-2.0-or-later ([COPYING](native/third_party/shine/COPYING)) |
 | RustFFT bridge | `native/third_party/rustfft_ffi/` | BSD-3-Clause (RustFFT itself MIT or Apache-2.0) |
-| DAWproject schema (Bitwig) | `tools/feature-lab/ft2/dawproject/` | MIT ([LICENSE](tools/feature-lab/ft2/dawproject/LICENSE)) |
 | VST3 SDK (Steinberg) | fetched at build time | MIT |
-| Electron | desktop shell dependency | MIT |
 | Skia (Google), prebuilt by JetBrains skia-pack, with HarfBuzz, ICU, FreeType, libpng, zlib, expat, libwebp, libjpeg-turbo, wuffs | native app (`native/app/`), fetched at build time (`native/app/skia.lock`) | BSD-3-Clause (Skia, libjpeg-turbo, libwebp); MIT (HarfBuzz, expat); Unicode licence (ICU); FreeType licence (FTL); libpng and zlib licences; Apache-2.0 (wuffs, skia-pack scripts) |
 | Inter (Rasmus Andersson) and JetBrains Mono (JetBrains) fonts | native app (`native/app/`), every build: compiled into the program at build time (`tools/native-app/fetch_fonts.sh`) | SIL Open Font License 1.1 (texts ship in the web zip) |
 | Yoga (Meta) | native app (`native/app/`), flexbox layout of the view tree, fetched at build time (pinned commit) | MIT |

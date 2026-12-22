@@ -1,0 +1,82 @@
+// Fortuan Native (task NUI stage 9): the device browser drawer (instruments | effects).
+// It slides up from behind the devices: modes Instruments and Effects (Samples and Chord sets are their own drawers,
+// Ilja 17 Dec, task BTS), a search field and an overview of every device: columns of groups, each device a small picture
+// with its name (Ilja 22 Dec: everything in view, smaller pictures). Click selects and shows what it is; double-click or
+// Add puts it on the selected track at once, also while playing (live add). "Cards" = big pictures over the whole window.
+// setAsk(true) = "+ Instrument" asks for the new track's instrument first.
+#pragma once
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "core/ui/widgets.h"
+#include "devices/catalog.h"
+
+namespace fn::dev {
+
+class DeviceCard : public ui::View {
+ public:
+  DeviceCard(const DeviceDef& d, float w, float h, bool row = false);  // row = small picture + name, as wide as its column
+  const DeviceDef& def() const { return fD; }
+  bool selected = false;
+  std::function<void(DeviceCard*, int clicks)> onClick;
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  std::string describe() const override { return fD.name; }
+
+ private:
+  const DeviceDef& fD;
+  DeviceState fS;
+  bool fRow;
+};
+
+class BrowserDrawer : public ui::View {
+ public:
+  BrowserDrawer();
+  void setMode(bool inst);
+  bool instMode() const { return fInst; }
+  // task NGP samples: a Samples tab whose page is given by the app (samples/views.h SampleBrowser, compact)
+  void setSamplesView(std::unique_ptr<ui::View> v);
+  void showSamples();
+  bool samplesMode() const { return fSamplesOn; }
+  void setQuery(const std::string& q);
+  void clearSearch();                    // a freshly opened browser shows everything (setMode draws it)
+  void setGroup(const std::string& g);  // "" = all
+  void setCards(bool full);              // Cards: the whole window
+  bool cards() const { return fCards; }
+  void setAsk(bool newTrack);            // choosing the instrument of a new track: only instruments, Add track, Cancel
+  bool asking() const { return fAskOn; }
+  const DeviceDef* selection() const { return fSel; }
+  std::vector<DeviceCard*> visibleCards() const;
+  std::function<void(const DeviceDef&)> onAdd;   // live add onto the selected track
+  std::function<void(bool full)> onCards;          // the screen grows / shrinks the drawer
+  std::function<void(float h)> onHeight;           // the height the overview wants (0 = Cards)
+  std::function<float()> onRoom;                   // the most the overview can get
+  std::function<void()> onClose;
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool key(const KeyEvent& e) override;
+  void wake(double now) override;
+  bool canFocus() const override { return true; }
+  std::string describe() const override { return "browser"; }
+
+ private:
+  void rebuild();
+  void select(DeviceCard* c);
+  void addSelected();
+  bool fInst = false, fCards = false, fAskOn = false, fRebuild = false;
+  std::string fQuery, fGroup, fGroupNext;
+  SkSize fFit{0, 0};                    // the window size the columns were made for
+  float fRowH = 30, fListH = 270;
+  const DeviceDef* fSel = nullptr;
+  ui::Button *fBInst, *fBFx, *fBCards, *fBSamples = nullptr, *fBAdd, *fBClose;
+  ui::Label* fAsk;
+  View *fBar = nullptr, *fBody = nullptr, *fSamples = nullptr;
+  bool fSamplesOn = false;
+  ui::TextField* fSearch;
+  View* fGrid;
+  ui::ScrollView* fScroll;
+  ui::Label* fInfo;
+  std::vector<DeviceCard*> fCardsV;
+};
+
+}  // namespace fn::dev

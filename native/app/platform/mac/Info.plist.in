@@ -17,5 +17,7 @@
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+  <key>NSMicrophoneUsageDescription</key><string>Fortuan records from your audio inputs when you press Record.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Fortuan records what your computer plays when you choose Record computer audio.</string>
 </dict>
 </plist>

@@ -1,6 +1,6 @@
 # Fortuan Native: the native C++ app with Skia (task NUI, stage 3 onwards). Builds native/app/ for Linux (headless checks,
 # PNGs), Windows x64 (Direct3D 12) and Mac (one universal app: Apple Silicon + Intel, Metal), runs each platform's checks,
-# and on main publishes the preview as the rolling pre-release 'fortuan-native-preview' (never a 'native-app-<run>' tag,
+# and on main publishes the app as the Latest release on its own tag 'fortuan-<version>-build<run>' (never a 'native-app-<run>' tag,
 # so the Electron app's updater never sees it).
 # A separate workflow from native-app.yml on purpose: a red preview build must never stop or mark the Electron app's
 # builds, and native/app/ is excluded from native-app.yml's and native-ci.yml's triggers and from shell_changed.js.
@@ -12,12 +12,18 @@ on:
   pull_request:
     paths:
       - 'native/app/**'
+      - 'native/engine/**'
+      - 'native/model/**'
+      - 'native/instruments/**'
       - 'tools/native-app/**'
       - '.github/workflows/native-ui.yml'
   push:
     branches: [main]
     paths:
       - 'native/app/**'
+      - 'native/engine/**'
+      - 'native/model/**'
+      - 'native/instruments/**'
       - 'tools/native-app/**'
       - '.github/workflows/native-ui.yml'
   workflow_dispatch:
@@ -36,13 +42,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-ui-${{ github.ref }}
+  # builds started by hand have their own queue: a merge to main must not cancel the build that gets published
+  group: native-ui-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && 'hand' || 'auto' }}
   cancel-in-progress: true
 
 jobs:
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash   # = -eo pipefail: a check that fails or crashes in "test | tee" fails the job
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: Tools
@@ -54,12 +64,156 @@ jobs:
       - name: Build
         run: |
           SK=$(tools/native-app/fetch_skia.sh linux-Release-x64 ~/skia)
-          cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK"
+          # stage 13: the linked 421Thalamus hosts VST3 plug-ins (Steinberg's SDK, MIT); the SDK's test synth for the check
+          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
+          cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
+          cmake --build build --target al-strict-synth > /dev/null
       - name: Headless checks (widget gallery script, dirty areas, idle = no frames, screenshots vs golden)
         run: |
           build/fortuan_native_headless --out nui-out --golden native/app/tests/golden | tee out.txt
           { echo "### Linux headless"; echo; echo '```'; cat nui-out/checks.txt; cat nui-out/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: App frame checks (Settings, palette, start screen, updater, Time Machine, crash guard, session restore)
+        run: |
+          build/fortuan_native_frame_test --out nui-out/frame | tee frame.txt
+          { echo "### Linux app frame"; echo; echo '```'; tail -3 frame.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Text on one line in every control, 50 % to 200 % interface size (task CTX)
+        run: |
+          build/fortuan_native_layout_test --out nui-out/layout | tee layout.txt
+          { echo "### Linux text layout"; echo; echo '```'; tail -3 layout.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Updates (task IAU) - the manifest script, then an update from the zip to the swapped files with real processes
+        run: |
+          build/fortuan_native_update_test --out nui-out/update | tee update.txt
+          V=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')
+          python3 tools/native-app/make_manifest.py --version "$V" --build "$GITHUB_RUN_NUMBER" --base "https://github.com/$GITHUB_REPOSITORY/releases/download/check" \
+            --mac nui-out/update/package.zip --win nui-out/update/package.zip --notes native/app/res/update-notes.txt --out nui-out/manifest.json
+          { echo "### Linux updates"; echo; echo '```'; tail -3 update.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Settings rows and small frame windows (task NGP)
+        run: |
+          build/fortuan_native_settings_test --out nui-out/settings | tee settings.txt
+          { echo "### Linux settings"; echo; echo '```'; tail -3 settings.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Arrangement (stage 6) - Fractals with its vocals, drawn, played on the test clock, zoomed, muted
+        run: |
+          cmake --build build --target almodel
+          python3 tools/native-app/make_fractals_421.py build/engine-lab/almodel nui-out/Fractals.421
+          build/fortuan_native_arrange_test --out nui-out/arrange --song nui-out/Fractals.421 | tee arrange.txt
+          { echo "### Linux arrangement"; echo; echo '```'; tail -2 arrange.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Mixer (stage 8) - strips, Master, meters, fader/pan/send/width/height drags, effects, Level meters view
+        run: |
+          build/fortuan_native_mixer_test --out nui-out/mixer --song nui-out/Fractals.421 | tee mixer.txt
+          build/fortuan_native_loud_test --out nui-out/loud --song nui-out/Fractals.421
+          { echo "### Linux Mixer"; echo; echo '```'; tail -2 mixer.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Light of lit buttons (task LGT) - Mute and Solo on tracks and in the Mixer, none on the transport
+        run: |
+          build/fortuan_native_light_test --out nui-out/light --song nui-out/Fractals.421 | tee light.txt
+          { echo "### Linux light"; echo; echo '```'; tail -4 light.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Piano roll (stage 10) - note operations, then drawing, editing, quantize and keys on Fractals
+        run: |
+          build/fortuan_native_pianoroll_test --out nui-out/pianoroll --song nui-out/Fractals.421 | tee pianoroll.txt
+          { echo "### Linux piano roll"; echo; echo '```'; tail -2 pianoroll.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Analysis and AI (stage 15) - stems with stand-in models, listening, mix check, generate, sing, assistant
+        run: |
+          build/fortuan_native_ai_test --out nui-out/ai --song nui-out/Fractals.421 | tee ai.txt
+          { echo "### Linux analysis and AI"; echo; echo '```'; tail -2 ai.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fractals through the linked 421Thalamus (null device)
+        run: |
+          build/fortuan_native_play_test nui-out/Fractals.421 2 | tee play.txt
+          grep -q '"audioClips":10' play.txt || { echo "::error title=play test::the vocals did not reach the engine"; exit 1; }
+          { echo "### Linux 421Thalamus in-process"; echo; echo '```'; cut -c1-600 play.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Plug-ins (stage 13) - scan list, device panel, Remote Controls, editor frame; a real VST3 through the linked engine
+        run: |
+          build/fortuan_native_plugins_test --out nui-out/plugins | tee plugins.txt
+          build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
+          { echo "### Linux plug-ins"; echo; echo '```'; tail -1 plugins.txt; cat plugins-e2e.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Files, export, recording (stage 16) - codecs, loudness, Export window, stems, Save As, 421Thalamus render
+        run: |
+          set -o pipefail
+          build/fortuan_native_files_test --out nui-out/files --engine | tee files.txt
+          { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
+        run: |
+          set -o pipefail
+          build/fortuan_native_ctl_test --out nui-out/ctl | tee ctl.txt
+          { echo "### Linux controllers"; echo; echo '```'; tail -3 ctl.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Device panels and browser drawer (every device of the catalog, stage 9)
+        run: |
+          build/fortuan_native_devices_test --out nui-out/devices --ids docs/ids-devices.txt | tee devices.txt
+          { echo "### Linux devices"; echo; echo '```'; tail -3 devices.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Benchmark B1 on the test clock (Light, Normal, Heavy; steps shortened)
+        run: |
+          build/fortuan_native_bench_test --out nui-out/bench --size all --scale 0.05 | tee bench.txt
+          { echo "### Linux benchmark B1 (test clock)"; echo; echo '```'; grep -E '^(ok|FAIL|PASS)' bench.txt | tail -12; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Spectrum view and repair devices of audio clips (task NGP spectral)
+        run: |
+          build/fortuan_native_spectral_test --out nui-out/spectral | tee spectral.txt
+          { echo "### Linux spectral"; echo; echo '```'; tail -3 spectral.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Capture and Chord Match (task NGP midiwin)
+        run: |
+          build/fortuan_native_midiwin_test --out nui-out/midiwin | tee midiwin.txt
+          { echo "### Linux Capture and Chord Match"; echo; echo '```'; tail -2 midiwin.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Audio clip devices (task NGP clipfx - render pipeline, gain line, Clip FX, slices, Strip silence, Bounce)
+        run: |
+          build/fortuan_native_clipfx_test --out nui-out/clipfx | tee clipfx.txt
+          { echo "### Linux clip devices"; echo; echo '```'; tail -4 clipfx.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Samples + Where it clipped (sample library, listening, Find similar, Fits this song, clip log; task NGP)
+        run: |
+          build/fortuan_native_samples_test --out nui-out/samples | tee samples.txt
+          { echo "### Linux samples"; echo; echo '```'; grep -E 'ms per|checks' samples.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Preview voice, Chord Match live notes, new audio saved in the song (task NGP2; 421Thalamus linked)
+        run: |
+          set -o pipefail
+          build/fortuan_native_ngp2_test --out nui-out/ngp2 --engine | tee ngp2.txt
+          { echo "### Linux NGP2"; echo; echo '```'; grep -v '^ok' ngp2.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tempo changes, time signatures, skipped part (task RST-A)
+        run: |
+          set -o pipefail
+          build/fortuan_native_tempo_test --out nui-out/tempo | tee tempo.txt
+      - name: Missing commands from the parity list (task NGP3)
+        run: |
+          set -o pipefail
+          build/fortuan_native_ngp3_test --out nui-out/ngp3 | tee ngp3.txt
+          { echo "### Linux NGP3"; echo; echo '```'; grep -v '^ok' ngp3.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Lessons (four lessons, live checks, Do it for me; task NGP4)
+        run: |
+          set -o pipefail
+          build/fortuan_native_lessons_test --out nui-out/lessons | tee lessons.txt
+          { echo "### Linux lessons"; echo; echo '```'; grep -v '^ok' lessons.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Workshop (own keys, macros as one undo step, My toolbar, commands file; task NGP5)
+        run: |
+          set -o pipefail
+          build/fortuan_native_workshop_test --out nui-out/workshop | tee workshop.txt
+          { echo "### Linux workshop"; echo; echo '```'; grep -v '^ok' workshop.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keys and palette (one key per job, palette finds everything, docs/commands.md; task W1-F)
+        run: |
+          set -o pipefail
+          build/fortuan_native_ease_test --out nui-out/ease --commands nui-out/commands.md | tee ease.txt
+          { echo "### Linux keys and palette"; echo; echo '```'; grep -v '^ok' ease.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          diff -q docs/commands.md nui-out/commands.md || echo "::warning title=docs/commands.md is old::make it again: fortuan_native_ease_test --out DIR --commands docs/commands.md"
+      - name: Last parity commands (device A/B, renders, nudge, linked clips, note chance, automation range; task NGP7)
+        run: |
+          set -o pipefail
+          build/fortuan_native_ngp7_test --out nui-out/ngp7 | tee ngp7.txt
+          { echo "### Linux last commands"; echo; echo '```'; grep -v '^ok' ngp7.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Racks, Pitch tool, MIDI clock, computer sound (engine and app; task NGP8)
+        run: |
+          set -o pipefail
+          build/fortuan_native_ngp8_test --out nui-out/ngp8 --engine | tee ngp8.txt
+          { echo "### Linux racks, pitch, sync, computer sound"; echo; echo '```'; grep -v '^ok' ngp8.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Lanes and modulators for every knob (dials, Touch and Latch; exports through the engine)
+        run: |
+          set -o pipefail
+          build/fortuan_native_knobs_test --out nui-out/knobs --engine | tee knobs.txt
+          { echo "### Linux knobs"; echo; echo '```'; grep -v '^ok' knobs.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Device extras in the whole app (own presets, track effects on / off, effect menus)
+        run: |
+          set -o pipefail
+          build/fortuan_native_extras_test --out nui-out/extras | tee extras.txt
+          { echo "### Linux device extras"; echo; echo '```'; grep -v '^ok' extras.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Automation by hand (pencil, dots, bends, trim, shapes, clip envelopes)
+        run: |
+          set -o pipefail
+          build/fortuan_native_lanes_test --out nui-out/lanes | tee lanes.txt
+          { echo "### Linux automation by hand"; echo; echo '```'; grep -v '^ok' lanes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -80,17 +234,57 @@ jobs:
           path: ~/skia
           key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
       - name: Build (clang-cl, like Skia)
+        env:
+          RUSTFLAGS: '-C target-feature=+crt-static'   # RustFFT wrapper with the static C runtime, as Skia's /MT
         run: |
           set -o pipefail
           SK=$(tools/native-app/fetch_skia.sh windows-Release-x64 ~/skia)
+          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           . tools/native-lab/win_cmake.sh
-          al_win_cmake native/app build cmake.txt -DSKIA_DIR="$(cygpath -m "$SK")" || exit 1
+          al_win_cmake native/app build cmake.txt -DSKIA_DIR="$(cygpath -m "$SK")" -DVST3_SDK_ROOT="$(cygpath -m "$RUNNER_TEMP/vst3sdk")" -DAL_SDK_EXAMPLES=OFF || exit 1
           cmake --build build --config Release --parallel 4 > build.txt 2>&1 || { grep -E ' error |error:|LNK[0-9]+' build.txt | head -60; tail -30 build.txt; exit 1; }
           ls -la build/Release
       - name: Headless checks (CPU raster)
         run: |
           build/Release/fortuan_native_headless.exe --out nui-out/headless --frames 120
           { echo "### Windows headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: App frame checks
+        run: |
+          build/Release/fortuan_native_frame_test.exe --out nui-out/frame
+          build/Release/fortuan_native_settings_test.exe --out nui-out/settings
+          build/Release/fortuan_native_layout_test.exe --out nui-out/layout
+          build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt
+          build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins
+          FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai
+          build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral
+          build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin
+          build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx
+          build/Release/fortuan_native_samples_test.exe --out nui-out/samples
+          build/Release/fortuan_native_ngp2_test.exe --out nui-out/ngp2 --engine
+          build/Release/fortuan_native_tempo_test.exe --out nui-out/tempo
+          build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3
+          build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons
+          build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop
+          build/Release/fortuan_native_ease_test.exe --out nui-out/ease
+          build/Release/fortuan_native_ngp7_test.exe --out nui-out/ngp7
+          build/Release/fortuan_native_ngp8_test.exe --out nui-out/ngp8
+          build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs
+          build/Release/fortuan_native_extras_test.exe --out nui-out/extras
+          build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes
+      - name: Arrangement checks (stage 6)
+        run: |
+          build/Release/fortuan_native_arrange_test.exe --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab
+      - name: Mixer checks (stage 8)
+        run: |
+          build/Release/fortuan_native_mixer_test.exe --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab
+          build/Release/fortuan_native_loud_test.exe --out nui-out/loud --song tools/test-songs/Fractals_remake.audiolab
+          build/Release/fortuan_native_pianoroll_test.exe --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab
+      - name: Files and export checks (stage 16)
+        run: |
+          build/Release/fortuan_native_files_test.exe --out nui-out/files | tail -3
+      - name: Controller checks
+        run: |
+          build/Release/fortuan_native_ctl_test.exe --out nui-out/ctl
       - name: GPU check (Direct3D 12 offscreen; WARP on this machine)
         run: |
           timeout 300 "build/Release/Fortuan Native.exe" --selftest nui-out/gpu || { echo "::error title=Windows GPU selftest::$(cat nui-out/gpu/summary.json 2>/dev/null)"; exit 1; }
@@ -106,8 +300,14 @@ jobs:
         run: |
           mkdir -p pkg/"Fortuan Native"
           cp "build/Release/Fortuan Native.exe" build/Release/icudtl.dat build/Release/*-OFL.txt pkg/"Fortuan Native"/
+          cp -r build/Release/bench pkg/"Fortuan Native"/   # task NBM: the benchmark B1 songs
           (cd pkg && 7z a -bd -tzip ../Fortuan-Native-windows-x64.zip "Fortuan Native" > /dev/null)
           ls -la Fortuan-Native-windows-x64.zip
+      - name: Update check (task IAU) - real processes, then the packaged zip takes the place of an older copy
+        run: |
+          build/Release/fortuan_native_update_test.exe --out upd
+          build/Release/fortuan_native_update_test.exe --out upd-net --net
+          build/Release/fortuan_native_update_test.exe --out upd-pkg --package Fortuan-Native-windows-x64.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: fortuan-native-windows
@@ -133,19 +333,38 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: Tools
         run: |
-          for d in /opt/homebrew/bin /usr/local/bin; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
-          { echo "arch: $(uname -m)"; sw_vers; xcodebuild -version | head -1; cmake --version | head -1; } | tee machine.txt
+          for d in /opt/homebrew/bin /usr/local/bin "$HOME/.cargo/bin"; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # 421Thalamus is linked into the app (stage 6): its RustFFT wrapper is built for both slices
+          if command -v rustup > /dev/null 2>&1; then
+            rustup target add x86_64-apple-darwin aarch64-apple-darwin
+            # Homebrew's own 'rust' formula (cargo without the Intel std) can sit before rustup's on the Mac mini: use the
+            # rustup toolchain's cargo and rustc, which have the targets added above
+            tc="$(dirname "$(rustup which cargo)")"; echo "$tc" >> "$GITHUB_PATH"; export PATH="$tc:$PATH"
+          fi
+          { echo "arch: $(uname -m)"; sw_vers; xcodebuild -version | head -1; cmake --version | head -1; cargo --version || true; } | tee machine.txt
       - uses: actions/cache@v4
         if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
         with:
           path: ~/skia
           key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
       - name: Build Apple Silicon and Intel, join them into one app
-        run: bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+        run: |
+          rm -rf "$RUNNER_TEMP/vst3sdk"
+          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
+          VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
       - name: Headless checks (CPU raster)
         run: |
           build-arm64/fortuan_native_headless --out nui-out/headless --frames 120
           { echo "### Mac headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Arrangement and 421Thalamus checks (stage 6)
+        run: |
+          build-arm64/fortuan_native_arrange_test --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab | tail -2
+          build-arm64/fortuan_native_plugins_test --out nui-out/plugins | tail -1
+          build-arm64/fortuan_native_mixer_test --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab | tail -2
+          build-arm64/fortuan_native_pianoroll_test --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab | tail -2
+          ( set -o pipefail; build-arm64/fortuan_native_files_test --out nui-out/files | tail -3 )
+          build-arm64/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)
         run: |
           B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
@@ -158,17 +377,26 @@ jobs:
         run: |
           B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
           arch -x86_64 "$B" --selftest nui-out/gpu-x64 && { echo "### Mac GPU (x86_64 under Rosetta)"; echo; echo '```'; cat nui-out/gpu-x64/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || echo "no Rosetta here"
-      - name: Window check (opens the window for 4 s; informational)
-        continue-on-error: true
+      - name: Window check (opens the window for 4 s, then the app must close without crashing)
         run: |
           mkdir -p nui-out/window
-          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest-window "$PWD/nui-out/window" & P=$!; sleep 30; kill $P 2>/dev/null || true )
+          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest-window "$PWD/nui-out/window" & P=$!; sleep 30; kill $P 2>/dev/null || true; R=0; wait $P || R=$?; echo $R > nui-out/window/exit.txt )
+          # the app must close without crashing (128 + 4 to 11: illegal instruction, abort, bus error, segmentation fault)
+          case "$(cat nui-out/window/exit.txt)" in 132|133|134|136|138|139)
+            echo "::error title=Mac window::the app crashed while closing"
+            F=$(ls -t ~/Library/Logs/DiagnosticReports/Fortuan*Native*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 6000 "$F"; exit 1;; esac
           W=$(cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"); echo "window: $W"
           { echo "### Mac window"; echo; echo '```'; echo "$W"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Package
         run: |
           ditto -c -k --keepParent "nui-out/Fortuan Native.app" Fortuan-Native-mac-universal.zip
           ls -la Fortuan-Native-mac-universal.zip
+      - name: Update check (task IAU) - real processes, then the packaged app takes the place of an older copy (nothing is opened)
+        run: |
+          build-arm64/fortuan_native_update_test --out upd
+          build-arm64/fortuan_native_update_test --out upd-net --net
+          build-arm64/fortuan_native_update_test --out upd-pkg --package Fortuan-Native-mac-universal.zip
+          codesign --verify --deep --strict "upd-pkg/Applications/Fortuan Native.app" && echo "the replaced app's signature is valid"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: fortuan-native-mac
@@ -180,6 +408,9 @@ jobs:
           name: fortuan-native-mac-checks
           path: |
             nui-out/headless
+            nui-out/arrange
+            nui-out/mixer
+            nui-out/pianoroll
             nui-out/gpu
             nui-out/gpu-x64
             nui-out/window
@@ -240,7 +471,7 @@ jobs:
           retention-days: 14
 
   publish:
-    needs: [linux, windows, mac, web]
+    needs: [linux, windows, mac]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.publish)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -249,20 +480,40 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
-          pattern: fortuan-native-{mac,windows,web}
+          pattern: fortuan-native-{mac,windows}
           merge-multiple: true
           path: dist
-      - name: Update the rolling pre-release 'fortuan-native-preview'
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          sparse-checkout: |
+            native/app/res/daw-version.txt
+            native/app/res/update-notes.txt
+            tools/native-app/make_manifest.py
+          sparse-checkout-cone-mode: false
+          path: src
+      - name: Publish the app as the Latest release on its own tag (fortuan-<version>-build<run>)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           ls -la dist
-          N="Fortuan Native preview (C++ app, build ${{ github.run_number }})"
-          B="Preview of the native C++ app (task NUI). Not the daily app: Fortuan 4-2-1 Alpha stays the one to use.
-          Mac: unzip, then right-click Fortuan Native.app > Open (it is not notarized). Windows: unzip, run Fortuan Native.exe (SmartScreen: More info > Run anyway).
-          Browser: unzip Fortuan-Native-web.zip, run python3 serve_web.py . in it, open http://localhost:8766/ (or tools/native-app/dev.sh preview).
+          V=$(head -n1 src/native/app/res/daw-version.txt | tr -d '[:space:]')
+          T="fortuan-$V-build${{ github.run_number }}"
+          N="Fortuan $V (native app, build ${{ github.run_number }})"
+          B="Fortuan $V, the native C++ app with 421Thalamus inside. The web app and the Electron shell are gone since 21 Dec, and so are their releases.
+          Mac (Apple Silicon and Intel): download Fortuan-Native-mac-universal.zip, unzip, move Fortuan Native.app to Applications (replace any older Fortuan Native.app), then right-click it > Open the first time (it is not notarized).
+          Windows: unzip Fortuan-Native-windows-x64.zip, run Fortuan Native.exe (SmartScreen: More info > Run anyway).
           Commit ${GITHUB_SHA::10}, run ${{ github.run_id }}."
-          gh release view fortuan-native-preview > /dev/null 2>&1 && gh release delete fortuan-native-preview --yes --cleanup-tag
-          gh release create fortuan-native-preview dist/*.zip --prerelease --title "$N" --notes "$B" --target "$GITHUB_SHA"
-          echo "Published: https://github.com/$GH_REPO/releases/tag/fortuan-native-preview" >> "$GITHUB_STEP_SUMMARY"
+          # what the installed app reads to find this build (native/app/frame/updater.h): always from releases/latest
+          python3 src/tools/native-app/make_manifest.py --version "$V" --build "${{ github.run_number }}" --base "https://github.com/$GH_REPO/releases/download/$T" \
+            --mac dist/Fortuan-Native-mac-universal.zip --win dist/Fortuan-Native-windows-x64.zip --notes src/native/app/res/update-notes.txt --out dist/fortuan-native-manifest.json
+          # a new tag per build: GitHub keeps sorting a re-made tag (the old rolling 'fortuan-native-preview') at its first date
+          gh release create "$T" dist/Fortuan-Native-mac-universal.zip dist/Fortuan-Native-windows-x64.zip dist/fortuan-native-manifest.json --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
+          # Ilja 21 Dec: delete every old release (Electron/web app native-app-*, v*, lab tests, older native builds);
+          # only the cortex-* model releases stay (the app downloads models from them)
+          for round in 1 2 3 4 5 6 7 8 9 10; do
+            tags=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -v -x -e "$T" -e 'cortex-.*' || true)
+            [ -z "$tags" ] && break
+            for t in $tags; do gh release delete "$t" --yes --cleanup-tag || true; done
+          done
+          echo "Published: https://github.com/$GH_REPO/releases/tag/$T" >> "$GITHUB_STEP_SUMMARY"

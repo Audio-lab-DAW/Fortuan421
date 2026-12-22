@@ -1,0 +1,867 @@
+// Fortuan Native (task NGP, worker "settings"): checks of the added Settings rows and the small frame windows.
+//   fortuan_native_settings_test --out DIR   (exit code 0 = every check passed; PNGs of each window go to DIR)
+// Schema has the page's rows, every row round-trips through Prefs (save + load), search finds sample rows, Snap and Follow
+// reach the arrangement, keyboard shortcuts / CPU box / What is new open and are drawn (UI ms per window printed).
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <set>
+#include <string>
+
+#include "core/app_core.h"
+#include "core/ui/anim.h"
+#include "core/ui/materials.h"
+#include "files/audio.h"
+#include "files/files.h"
+#include "zip.h"
+#include "frame/frame.h"
+#include "frame/windows_more.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "mixer/mixer.h"
+#include "platform/fontmgr.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using namespace fn::frame;
+using fn::ui::View;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+
+struct TestHost : Host {
+  std::string clip, dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string& s) override { clip = s; }
+  std::string clipboardText() override { return clip; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf;
+  std::string out;
+  double now = 0;
+  int W = 1280, H = 800;
+  Rig(const std::string& dir, const std::string& outDir) : out(outDir) {
+    fs::create_directories(dir);
+    host.dir = dir;
+    app = std::make_unique<AppCore>(host, 200, false);
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  }
+  ui::Window& win() { return app->ui(); }
+  AppFrame& fr() { return app->frame(); }
+  void frame(double dt = 1 / 60.0) {
+    now += dt;
+    if (!app->needsFrame(now)) return;
+    app->draw(surf->getCanvas(), W, H, 1, now);
+    app->frameDone({2.0, -1, dt * 1000});
+  }
+  void settle(double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
+  // full redraw timed (UI ms of the window), then the PNG
+  double shot(const std::string& name) {
+    settle(0.4);
+    auto t0 = std::chrono::steady_clock::now();
+    app->draw(surf->getCanvas(), W, H, 1, now, true);
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+    std::printf("     %s: full redraw %.2f ms\n", name.c_str(), ms);
+    return ms;
+  }
+  View* find(View* v, const std::string& t) {
+    if (v->hidden()) return nullptr;
+    if (v->describe() == t) return v;
+    for (auto& k : v->children()) if (View* f = find(k.get(), t)) return f;
+    return nullptr;
+  }
+  View* findAny(const std::string& t) {
+    auto ls = win().layers();
+    for (auto it = ls.rbegin(); it != ls.rend(); ++it) if (View* f = find(*it, t)) return f;
+    return nullptr;
+  }
+  void click(View* v, int button = 0) {
+    if (!v) { check(false, "a view to click is there"); return; }
+    const SkRect b = v->winRect();
+    app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
+    app->pointer({PointerEvent::Down, b.centerX(), b.centerY(), button, 1, 0});
+    app->pointer({PointerEvent::Up, b.centerX(), b.centerY(), button, 1, 0});
+    frame();
+  }
+  size_t layers() { return win().layers().size(); }
+  bool asks() { return findAny("Cancel") || findAny("Don't save") || findAny("Save"); }  // a question with buttons (notices are layers too)
+  void closeAll() { for (View* l : win().layers()) win().closeLayer(l); settle(0.3); }
+};
+
+const SettingTab* tabOf(const std::string& id) {
+  for (auto& t : settingsSchema()) for (auto& r : t.rows) if (r.id == id) return &t;
+  return nullptr;
+}
+const SettingRow* byLabel(const std::string& tab, const std::string& label) {
+  for (auto& t : settingsSchema())
+    if (t.id == tab) for (auto& r : t.rows) if (r.label == label) return &r;
+  return nullptr;
+}
+
+// a value other than the default, of the row's kind
+Json otherValue(const SettingRow& r) {
+  switch (r.kind) {
+    case SettingRow::Toggle: return Json(!r.def.boolean());
+    case SettingRow::Choice: {
+      for (auto it = r.options.rbegin(); it != r.options.rend(); ++it) {
+        std::string v = it->substr(0, it->find('|'));
+        if (v != r.def.str()) return Json(v);
+      }
+      return Json("x");  // the theme row: options come from the theme files
+    }
+    case SettingRow::Slider: case SettingRow::Number: return Json(r.def.num() == r.hi ? r.lo : r.hi);
+    case SettingRow::Text: return Json(std::string("changed ") + r.id);
+    default: return Json();
+  }
+}
+
+void testSchema(const std::string& out) {
+  int rows = 0;
+  std::set<std::string> ids;
+  bool unique = true;
+  for (auto& t : settingsSchema())
+    for (auto& r : t.rows) {
+      if (r.kind == SettingRow::Header) continue;
+      ++rows;
+      if (!ids.insert(r.id).second) { unique = false; std::printf("     duplicate id %s\n", r.id.c_str()); }
+    }
+  check(rows >= 80, "Schema: " + std::to_string(rows) + " rows");
+  check(unique, "Schema: every id once");
+  // sample rows of every tab from the parity list (tab, label)
+  const char* want[][2] = {
+      {"general", "Notifications"}, {"look", "Fewer animations"}, {"audio", "Output device"},
+      {"midi", "Count-in length"}, {"midi", "Click during the count-in"}, {"midi", "Sound buffer keeps"}, {"midi", "Place it"},
+      {"mixer", "Loudness and peak"}, {"mixer", "Picture"}, {"mixer", "New sends are"},
+      {"arrange", "Zoom speed"}, {"arrange", "Sideways"}, {"arrange", "Trackpad pinch zooms"},
+      {"project", "Keep backups"}, {"project", "Time Machine snapshots"},
+      {"export", "Preset"}, {"export", "True-peak ceiling"}, {"export", "Tail (reverb and delay ring-out)"}, {"export", "Dither"},
+      {"performance", "Lightest look"}, {"performance", "Frame limit"},
+      {"developer", "Keyboard shortcuts"}, {"developer", "What is new"}};
+  int found = 0;
+  for (auto& w : want) {
+    if (byLabel(w[0], w[1])) ++found;
+    else std::printf("     missing: %s › %s\n", w[0], w[1]);
+  }
+  check(found == (int)(sizeof want / sizeof want[0]), "Schema: page rows in their tabs (" + std::to_string(found) + ")");
+  const SettingRow* d = findSetting("export.dither");
+  check(d && d->kind == SettingRow::Choice && d->def.str() == "tpdf", "Schema: Dither is the page's choice (TPDF)");
+  check(!findSetting("midi.armSwitch") && !findSetting("mixer.stripWidth"), "Schema: first-draft duplicates gone");
+
+  // every row round-trips through Prefs (set, save, load in a fresh Prefs)
+  std::string dir = (fs::path(out) / "state" / "roundtrip").string();
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  int n = 0, ok = 0;
+  {
+    Prefs p(dir);
+    defineSettings(p);
+    for (auto& t : settingsSchema())
+      for (auto& r : t.rows) {
+        if (r.kind == SettingRow::Header || r.kind == SettingRow::Action) continue;
+        p.set(r.id, otherValue(r));
+      }
+    p.save();
+  }
+  Prefs q(dir);
+  defineSettings(q);
+  q.load();
+  for (auto& t : settingsSchema())
+    for (auto& r : t.rows) {
+      if (r.kind == SettingRow::Header || r.kind == SettingRow::Action) continue;
+      ++n;
+      if (q.get(r.id).dump() == otherValue(r).dump() && !q.isDefault(r.id)) ++ok;
+      else std::printf("     no round trip: %s\n", r.id.c_str());
+    }
+  check(n > 0 && ok == n, "Prefs: every row round-trips through settings.json (" + std::to_string(ok) + "/" + std::to_string(n) + ")");
+  for (auto& id : q.changedIds()) q.reset(id);
+  check(q.changedCount() == 0 && q.flag("general.tooltips"), "Prefs: reset brings the defaults back");
+
+  // search
+  auto hit = [](const std::string& q, const std::string& id) {
+    for (auto& h : searchSettings(q)) if (h.second->id == id) return true;
+    return false;
+  };
+  check(hit("stereoscope", "mixer.picture"), "Search: 'stereoscope' finds Mixer › Picture");
+  check(hit("count-in", "midi.countBars") && hit("count-in", "midi.clickCount"), "Search: 'count-in' finds the Record and MIDI rows");
+  check(hit("true-peak", "export.ceiling"), "Search: 'true-peak' finds the export ceiling");
+  check(hit("pinch", "arrange.pinch"), "Search: 'pinch' finds Arrange › Trackpad pinch zooms");
+  check(hit("shortcuts", "help.shortcuts") && hit("update notes", "help.whatsNew"), "Search: the new windows have rows");
+  check(tabOf("performance.lightest") && tabOf("performance.lightest")->id == "performance", "Search: rows keep their tab");
+}
+
+// no dead rows: every setting's id is named in the app's source outside the schema files
+void testWired() {
+  std::string all;
+  for (auto& e : fs::recursive_directory_iterator(fs::path(FN_REPO_DIR) / "native" / "app")) {
+    const std::string p = e.path().generic_string(), x = e.path().extension().string(), n = e.path().filename().string();
+    if ((x != ".cpp" && x != ".mm" && x != ".h") || p.find("/app/tests/") != std::string::npos || n.rfind("settings_schema", 0) == 0 || n.rfind("settings_more", 0) == 0) continue;
+    std::ifstream f(e.path(), std::ios::binary);
+    all.append(std::istreambuf_iterator<char>(f), {});
+  }
+  int dead = 0;
+  for (auto& t : settingsSchema())
+    for (auto& r : t.rows) {
+      if (r.kind == SettingRow::Header || r.kind == SettingRow::Action) continue;
+      if (all.find("\"" + r.id + "\"") == std::string::npos) { ++dead; std::printf("     nothing reads %s\n", r.id.c_str()); }
+    }
+  check(all.size() > 100000 && dead == 0, "Every setting is read somewhere (" + std::to_string(dead) + " dead)");
+}
+
+// the rows reach the parts of the app they are about
+void testApplied(const std::string& out) {
+  std::string dir = (fs::path(out) / "state" / "applied").string();
+  fs::remove_all(dir);
+  Rig r(dir, out);
+  auto& P = r.fr().prefs;
+  AppCore& a = *r.app;
+  auto* A = a.arrangement();
+  ui::MixerOpts& o = A->mixer()->opts;
+  // the button rows open something: each one's command exists
+  int noCmd = 0;
+  for (auto& t : settingsSchema())
+    for (auto& w : t.rows)
+      if (w.kind == SettingRow::Action && !r.fr().cmds.find(w.id)) { ++noCmd; std::printf("     no command %s\n", w.id.c_str()); }
+  check(noCmd == 0, "Every button row has a command behind it");
+  check(o.fx && !o.sends && o.pic == 1 && o.stripW == 84 && o.masterW == 108, "Mixer: the defaults look as before");
+  P.set("mixer.showFx", Json(false)); P.set("mixer.picture", Json("0")); P.set("mixer.stripPx", Json(120.0)); P.set("mixer.sendMode", Json("pre"));
+  check(!o.fx && !o.picture && o.stripW == 120 && o.sendPre, "Mixer: rows change the strips");
+  o.sends = true; A->mixer()->optsChanged();
+  check(P.flag("mixer.showSends") && P.text("mixer.picture") == "0" && P.number("mixer.stripPx") == 120, "Mixer: its own menu writes the rows");
+  P.set("general.tooltips", Json(false)); check(!a.ui().tipsOn, "Tooltips off");
+  P.set("look.reduceMotion", Json(true)); check(ui::Tween::instant, "Fewer animations");
+  P.set("look.reduceMotion", Json(false));
+  P.set("performance.lightest", Json(true));
+  check(ui::Tween::instant && !ui::texturesOn && ui::MeterView::rate == 15, "Lightest look: no lights, texture or motion, slower meters");
+  P.set("performance.lightest", Json(false));
+  check(!ui::Tween::instant && ui::texturesOn && ui::MeterView::rate == 30, "Lightest look off again");
+  a.appShown(false); check(ui::MeterView::rate == 8, "In the back: meters rest"); a.appShown(true); check(ui::MeterView::rate == 30, "In front: full rate");
+  P.set("performance.frameLimit", Json("30"));
+  r.frame();
+  const double t = a.ui().now();
+  check(!a.frameDue(t + 1 / 60.0) && a.frameDue(t + 2 / 60.0), "Frame limit 30: every second refresh of a 60 Hz screen");
+  P.reset("performance.frameLimit"); check(a.frameDue(t + 0.001), "No frame limit");
+  P.set("audio.output", Json("card-1")); P.set("audio.buffer", Json("128")); P.set("audio.sampleRate", Json("96000"));
+  check(A->engine().outputUid == "card-1" && A->engine().outputBuffer == 128 && A->engine().outputRate == 96000, "Audio: card, buffer and rate reach the engine");
+  P.set("arrange.zoomKey", Json("alt")); P.set("arrange.heightKey", Json("ctrl")); P.set("arrange.zoomInvert", Json(true));
+  check(A->wheel.zoom == kAlt && A->wheel.height == kCtrl && A->wheelZoom(10) < 1, "Arrange: zoom keys");
+
+  // a song on disk: backups, versions, autosave, the question before quitting
+  const std::string song = dir + "/Test.421";
+  std::string err;
+  song::Song* S = A->song();
+  if (!S) { a.newSong(""); S = A->song(); }
+  check(S && S->save(song, err), "a song is saved " + err);
+  S->setBpm(131); S->save("", err); S->setBpm(132); S->save("", err);
+  size_t n = 0;
+  for (auto& e : fs::directory_iterator(dir + "/song backups")) { (void)e; ++n; }
+  check(n >= 1, "Backups: the files before a save are kept (" + std::to_string(n) + ")");
+  auto& tm = r.fr().timeMachine;
+  check(tm.list().size() >= 3, "Time Machine: a version at each save");
+  std::string data;
+  tm.read(tm.list().at(1).id, &data);
+  r.fr().restoreProject(data, tm.list().at(1).label);
+  check(A->song()->bpm == 131, "Time Machine: back to an earlier version");
+  A->song()->undo(); check(A->song()->bpm == 132, "Time Machine: Undo returns");
+  A->song()->setBpm(140);
+  a.appShown(false);
+  a.appShown(true);
+  auto kept = [&] {
+    std::vector<std::string> v;
+    std::error_code ec;
+    for (auto& e : fs::directory_iterator(dir + "/autosave", ec)) if (e.path().extension() == ".421") v.push_back(e.path().string());
+    return v;
+  };
+  check(kept().size() == 1, "Autosave when the app goes to the back");
+  {
+    song::Song c;
+    const bool ok = !kept().empty() && c.open(kept()[0], err);
+    check(ok && c.bpm == 140 && c.tracks.size() == A->song()->tracks.size() && !c.empty(), "The autosave opens and holds the changes");
+  }
+  check(A->song()->dirty() && A->song()->path == song, "Autosave leaves the song where it was");
+  A->save();
+  check(kept().empty(), "A save removes its autosave");
+  check(a.closeAsked() && !r.asks() && kept().empty(), "Nothing unsaved: quits at once");
+
+  // ended from outside (kill, a script): no question, the changes stay in the autosave, and it does not count as a crash
+  A->song()->setBpm(141);
+  check(fs::exists(dir + "/running.lock"), "A running app has its mark");
+  a.endNow();
+  check(kept().size() == 1, "Ended from outside: the unsaved changes are in the autosave");
+  check(!fs::exists(dir + "/running.lock"), "Ended from outside: not marked as a crash");
+
+  // the question switched off: the app closes, and the autosave has the changes (a fresh app: the one above has ended)
+  {
+    const std::string dir2 = dir + "-noask";
+    fs::remove_all(dir2);
+    Rig r2(dir2, out);
+    AppCore& b = *r2.app;
+    b.openSong(song);
+    b.frame().prefs.set("general.confirmClose", Json(false));
+    b.arrangement()->song()->setBpm(133);
+    check(b.closeAsked(), "Ask before closing off: quits without a question");
+    check(!b.frame().session.extra.get("kept").empty(), "Ask before closing off: the unsaved changes are kept for the next start");
+  }
+}
+
+// quitting never asks: what was open comes back as it was, a never-saved song too (Ilja, 14 Dec 2026)
+void testComesBack(const std::string& out) {
+  const std::string dir = (fs::path(out) / "state" / "back").string();
+  fs::remove_all(dir);
+  auto count = [&] {
+    int n = 0;
+    std::error_code ec;
+    for (auto& e : fs::directory_iterator(dir + "/autosave", ec)) n += e.path().extension() == ".421";
+    return n;
+  };
+  auto start = [&](Rig& r) { r.fr().prefs.set("general.splash", Json(false)); r.app->newSong(""); r.fr().showStartup(); r.settle(0.2); return r.app->arrangement(); };
+  std::string err;
+  {
+    Rig r(dir, out);
+    auto* A = start(r);
+    check(A->song() && !A->song()->dirty() && A->song()->path.empty(), "First start: an empty song");
+    std::vector<float> L(48000, 0.25f);
+    const std::string buf = A->song()->addAudio(L, {}, 48000, err);
+    check(!buf.empty() && !A->song()->addAudioClip(1, buf, 8, "Hum").empty(), "A new song takes audio before its first save " + err);
+    A->song()->setBpm(133);
+    A->locate(12);
+    A->view().ppb = 31;
+    A->view().x0 = 5;
+    check(r.app->closeAsked() && !r.asks(), "Quit with a never-saved song: nothing is asked");
+    check(count() == 1, "It is kept");
+    r.fr().shutdown();
+  }
+  const std::string file = dir + "/Mine.421";
+  {
+    Rig r(dir, out);
+    auto* A = start(r);
+    song::Song* s = A->song();
+    int ti = -1, ci = -1;
+    std::string clip;
+    for (auto& t : s->tracks) for (auto& c : t.clips) if (c.name == "Hum") clip = c.id;
+    check(s->bpm == 133 && s->name == "Untitled" && s->path.empty() && s->dirty(), "Next start: the never-saved song is back, still unsaved");
+    check(s->findClip(clip, ti, ci) && !s->wavPath(s->tracks[ti].clips[ci].buf).empty(), "Its recording too");
+    check(A->cursor() == 12 && std::fabs(A->view().ppb - 31) < 1e-6 && A->view().x0 == 5, "And the play position, zoom and scroll");
+    check(r.app->closeAsked() && count() == 1, "Quit again without a change: still one kept file");
+    check(s->save(file, err) && count() == 0, "Saved: the kept file goes " + err);
+    s->setBpm(141);
+    check(r.app->closeAsked() && count() == 1, "Quit with changes to a saved song");
+    r.fr().shutdown();
+  }
+  {
+    Rig r(dir, out);
+    auto* A = start(r);
+    check(A->song()->bpm == 141 && A->song()->path == file && A->song()->dirty(), "Next start: the saved song is back with its unsaved changes and its file");
+    song::Song onDisk;
+    check(onDisk.open(file, err) && onDisk.bpm == 133, "The song's own file was not touched");
+    // ✕ on the tabs: two songs of the same name, both kept
+    r.fr().newProject({"", "Empty", "", 120});
+    check(A->song()->path.empty() && count() == 1 && r.app->tabCount() == 2, "New: a tab of its own, the open song waits in the other");
+    r.app->closeTab(0);
+    check(r.app->tabCount() == 1 && A->song()->path.empty() && count() == 1 && !r.asks(), "✕: the song is kept, nothing is asked");
+    A->song()->setBpm(90);
+    r.fr().newProject({"", "Empty", "", 120});
+    A->song()->setBpm(91);
+    r.fr().newProject({"", "Empty", "", 120});
+    r.app->closeTab(1);
+    r.app->closeTab(0);
+    check(count() == 3, "Two songs called Untitled do not write over each other (" + std::to_string(count()) + ")");
+    r.fr().cmds.run("project.openAutosave");
+    r.settle(0.2);
+    r.shot("bring-back");
+    check(r.layers() >= 1, "Bring back an unsaved song: a list");
+    r.closeAll();
+    check(r.app->closeAsked(), "Quit on an untouched new song");
+    r.fr().shutdown();
+  }
+  {
+    Rig r(dir, out);  // no clean quit from here: the crash way
+    auto* A = start(r);
+    check(A->song()->path.empty() && !A->song()->dirty(), "Next start: the untouched new song, not an older one");
+    A->song()->setBpm(77);
+    r.app->appShown(false);
+  }
+  {
+    fs::remove(dir + "/running.lock");
+    Rig r(dir, out);
+    auto* A = start(r);
+    check(A->song()->bpm == 77 && A->song()->dirty(), "After a crash: the last autosave is what opens");
+    std::ofstream(dir + "/bad", std::ios::binary) << "x";
+    fs::remove_all(dir + "/autosave");
+    std::ofstream(dir + "/autosave", std::ios::binary) << "a file where the folder should be";
+    A->song()->setBpm(78);
+    check(!r.app->closeTab(0) && A->song()->bpm == 78, "The kept copy cannot be written: the song stays open");
+    check(!r.app->closeAsked() && r.app->closeAsked(), "Quit says so once, then closes");
+    r.fr().shutdown();
+  }
+}
+
+// several songs in tabs, as in the web app
+void testTabs(const std::string& out) {
+  const std::string dir = (fs::path(out) / "state" / "tabs").string();
+  fs::remove_all(dir);
+  auto start = [&](Rig& r) { r.fr().prefs.set("general.splash", Json(false)); r.app->newSong(""); r.fr().showStartup(); r.settle(0.2); return r.app->arrangement(); };
+  std::string err;
+  const std::string one = dir + "/One.421";
+  {
+    Rig r(dir, out);
+    auto* A = start(r);
+    AppCore& a = *r.app;
+    A->song()->setBpm(101);
+    A->song()->save(one, err);
+    A->song()->name = "One";
+    A->song()->setBpm(102);
+    A->view().ppb = 22;
+    A->locate(6);
+    check(a.newSong("beat", 128) && a.tabCount() == 2 && a.tab() == 1 && A->song()->tracks.size() > 5, "A new song opens in a second tab");
+    A->song()->setBpm(129);
+    a.newSong("mix", 120);
+    r.settle(0.2);
+    r.shot("song-tabs");
+    r.click(r.find(r.win().root(), "tab • One"));
+    check(a.tab() == 0 && A->song()->bpm == 102 && A->song()->dirty() && A->view().ppb == 22 && A->cursor() == 6, "A click: the first song as it was left, with its place and zoom");
+    A->undo();
+    check(A->song()->bpm == 101, "Its undo steps are still there");
+    A->redo();
+    check(a.openSong(one) && a.tabCount() == 3 && a.tab() == 0 && A->song()->bpm == 102, "Opening a song that is open already goes to its tab");
+    a.moveTab(0, 2);
+    check(a.tab() == 2 && A->song()->bpm == 102, "A tab moves to another place");
+    r.settle(0.1);
+    {  // drag it back to the front with the pointer
+      const SkRect f = r.find(r.win().root(), "tab • One")->winRect(), g = r.find(r.win().root(), "tab • Untitled")->winRect();
+      a.pointer({PointerEvent::Move, f.left() + 12, f.centerY()});
+      a.pointer({PointerEvent::Down, f.left() + 12, f.centerY(), 0, 1, 0});
+      for (float x = f.left() + 12; x > g.left() + 4; x -= 6) { a.pointer({PointerEvent::Move, x, f.centerY()}); r.frame(); }
+      a.pointer({PointerEvent::Up, g.left() + 4, f.centerY(), 0, 1, 0});
+      check(a.tab() == 0 && A->song()->bpm == 102, "Dragged to the front");
+    }
+    r.settle(0.1);
+    r.click(r.find(r.win().root(), "tab • One"), 1);
+    r.settle(0.1);
+    r.shot("song-tab-menu");
+    r.click(r.findAny("Duplicate"));
+    check(a.tabCount() == 4 && A->song()->name == "One copy" && A->song()->path.empty() && A->song()->dirty() && A->song()->bpm == 102, "Right-click > Duplicate: a copy in its own tab");
+    a.duplicateTab(3); a.duplicateTab(4); a.duplicateTab(5);
+    check(a.tabCount() == 7 && !a.newSong("") && a.tabCount() == 7, "Seven songs at most");
+    r.closeAll();
+    while (a.tabCount() > 3) a.closeTab(a.tabCount() - 1);
+    r.closeAll();
+    a.switchTab(1);
+    A->locate(3);
+    check(a.closeAsked(), "Quit with three songs open");
+    r.fr().shutdown();
+  }
+  {
+    Rig r(dir, out);
+    auto* A = start(r);
+    AppCore& a = *r.app;
+    check(a.tabCount() >= 2 && A->song()->bpm == 129 && A->cursor() == 3, "Next start: the tabs are back (" + std::to_string(a.tabCount()) + "), the one on screen too");
+    check(a.switchTab(0) && A->song()->bpm == 102 && A->song()->path == one && A->song()->dirty() && A->view().ppb == 22, "A waiting tab opens with its unsaved change, file and zoom");
+    A->song()->save("", err);
+    A->song()->setBpm(103);
+    A->song()->save("", err);
+    r.fr().cmds.run("project.openBackup");
+    r.settle(0.1);
+    r.shot("backups");
+    check(r.layers() >= 1, "Open a backup: a list");
+    r.closeAll();
+    r.fr().cmds.run("project.checkFile");
+    check(r.findAny("The file is fine") || r.findAny("OK"), "Check file reads it");
+    r.shot("check-file");
+    r.closeAll();
+    while (a.tabCount() > 1) a.closeTab(0);
+    a.closeTab(0);
+    r.settle(0.1);
+    check(a.tabCount() == 1 && A->song()->path.empty() && !A->song()->dirty() && r.findAny("Open a file…"), "✕ on the last tab: a new song and the start screen");
+    r.closeAll();
+    r.fr().shutdown();
+  }
+}
+
+// your own templates
+size_t gKept = 0;  // the tracks of the song that is saved as one
+void testTemplates(const std::string& out) {
+  const std::string dir = (fs::path(out) / "state" / "templates").string();
+  fs::remove_all(dir);
+  auto start = [&](Rig& r) { r.fr().prefs.set("general.splash", Json(false)); r.app->newSong(""); r.fr().showStartup(); r.settle(0.2); return r.app->arrangement(); };
+  auto named = [](song::Song* s, const std::string& n) { for (auto& t : s->tracks) if (t.name == n) return &t; return (song::Track*)nullptr; };
+  std::string err;
+  {
+    Rig r(dir, out);
+    auto* A = start(r);
+    check(r.app->newSong("beat", 128), "Beatmaking opens");
+    song::Song* s = A->song();
+    auto *kit = named(s, "Drum kit"), *bass = named(s, "Bass");
+    check(kit && bass && kit->clips.empty() && s->loopOn && s->loopA == 0 && s->loopB == 16 && s->bpm == 128, "Its tracks are empty, with a 4-bar loop");
+    check(kit && !kit->grp.empty() && named(s, "Reverb") && named(s, "Reverb")->fx.size() == 1 && named(s, "Chords") && !named(s, "Chords")->sends.empty(),
+          "Groups, returns and sends are set up");
+    check(!s->dirty(), "An untouched template is not unsaved work");
+    s->save(out + "/beat.421", err);
+    r.shot("template-beat");
+    r.app->newSong("mix", 120);
+    check(A->song()->masterFx.size() == 3 && named(A->song(), "Drum bus") && named(A->song(), "Drum bus")->group, "Mix session: a master chain and group buses");
+
+    r.app->newSong("beat");
+    s = A->song();
+    // save as a template
+    std::vector<float> L(48000, 0.25f);
+    const std::string buf = A->song()->addAudio(L, {}, 48000, err);
+    check(!A->song()->addAudioClip(1, buf, 8, "Hum").empty(), "An audio clip goes in " + err);
+    A->song()->setBpm(97);
+    gKept = A->song()->tracks.size();
+    r.fr().cmds.run("project.saveTemplate");
+    r.settle(0.1);
+    r.shot("save-template");
+    r.click(r.findAny("OK"));
+    r.settle(0.1);
+    r.shot("template-what");
+    r.click(r.findAny("Everything, with clips"));
+    check(fs::exists(dir + "/templates/My template.421") && A->song()->path.empty(), "Save as template writes a template, the song itself stays unsaved");
+    r.fr().cmds.run("project.saveTemplate");
+    r.settle(0.1);
+    r.click(r.findAny("OK"));
+    r.settle(0.1);
+    r.click(r.findAny("Tracks, devices and mixer"));
+    r.settle(0.1);
+    check(r.findAny("Replace") != nullptr, "The same name asks before it replaces");
+    r.closeAll();
+    r.fr().cmds.run("file.start");
+    r.settle(0.1);
+    r.shot("start-screen");
+    check(r.findAny("My template Your template") != nullptr && r.findAny("Empty song One instrument and one audio track") != nullptr, "The start screen lists it");
+    r.click(r.findAny("My template Your template"));
+    s = A->song();
+    check(s->bpm == 97 && s->tracks.size() == gKept && s->path.empty() && s->name == "Untitled" && !s->dirty(), "A click opens a new song from it");
+    int ti = -1, ci = -1;
+    std::string clip;
+    for (auto& t : s->tracks) for (auto& c : t.clips) if (c.name == "Hum") clip = c.id;
+    check(s->findClip(clip, ti, ci) && !s->wavPath(s->tracks[ti].clips[ci].buf).empty(), "With its audio");
+    // the New project window, as in the web app
+    r.fr().cmds.run("project.saveTemplate");
+    r.settle(0.1);
+    static_cast<ui::TextField*>(r.findAny("Name"))->setValue("Setup");
+    r.click(r.findAny("OK"));
+    r.settle(0.1);
+    r.click(r.findAny("Tracks, devices and mixer"));
+    r.closeAll();
+    r.fr().cmds.run("project.new");
+    r.settle(0.1);
+    r.shot("new-project");
+    r.click(r.findAny("card Setup"));
+    static_cast<ui::TextField*>(r.findAny("Project name"))->setValue("Sketch");
+    r.click(r.findAny("Create"));
+    {
+      int clips = 0;
+      for (auto& t : A->song()->tracks) clips += (int)t.clips.size();
+      check(A->song()->name == "Sketch" && A->song()->tracks.size() == gKept && clips == 0 && A->song()->bpm == 97, "New project: your template without clips, with the name you typed");
+    }
+    r.fr().cmds.run("project.new");
+    r.settle(0.1);
+    r.click(r.findAny("card Songwriter"));
+    check(static_cast<ui::TextField*>(r.findAny("Project name"))->value() == "Songwriter", "A template's card gives its name and tempo");
+    r.click(r.findAny("Create"));
+    check(A->song()->bpm == 100 && A->song()->tracks.size() == 7 && A->song()->sections.size() == 10, "Songwriter opens with its song form");
+    r.fr().cmds.run("project.new");
+    r.settle(0.1);
+    r.click(r.findAny("Create"));
+    check(A->song()->tracks.size() == 2 && A->song()->name.rfind("Project ", 0) == 0, "Empty: one audio and one instrument track");
+    r.fr().cmds.run("project.songInfo");
+    r.settle(0.1);
+    static_cast<ui::TextField*>(r.findAny("Who made it"))->setValue("Ilja");
+    r.shot("song-info");
+    r.click(r.findAny("Done"));
+    check(std::string(A->song()->value().get("info").get("artist").str()) == "Ilja" && A->song()->dirty(), "Song info is saved in the song");
+    r.closeAll();
+    {  // the cover: into the file, and gone from it when it is removed
+      song::Song* q = A->song();
+      sk_sp<SkSurface> big = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(3000, 1500));
+      big->getCanvas()->clear(0xffff9a3c);
+      SkPixmap pm;
+      big->peekPixels(&pm);
+      const std::string pic = r.out + "/cover-in.png", file = r.out + "/With cover.421";
+      { SkFILEWStream w(pic.c_str()); SkPngEncoder::Encode(&w, pm, {}); }
+      const std::string id = r.app->takeCover(pic);
+      check(id.size() == 64, "A picture is taken as the cover");
+      auto im = files::decodePicture(q->cover(id));
+      check(im && im->width() == 2048 && im->height() == 1024, "A big picture is made 2048 pixels wide");
+      q->setSongKey("info", fm::objWith(q->value().get("info"), fm::key("coverId"), fm::Value::str(id)));
+      r.fr().cmds.run("project.songInfo");
+      r.settle(0.1);
+      r.shot("song-info-cover");
+      r.closeAll();
+      std::string err;
+      check(q->save(file, err), "It is saved");
+      song::Song back;
+      check(back.open(file, err) && back.cover(id) == q->cover(id), "The cover is in the file");
+      check(back.save(file, err) && back.open(file, err) && !back.cover(id).empty(), "Saving again keeps it");
+      back.setSongKey("info", fm::objWithout(back.value().get("info"), fm::key("coverId")));
+      song::Song none;
+      check(back.save(r.out + "/No cover.421", err) && none.open(r.out + "/No cover.421", err) && none.cover(id).empty(), "Removing it takes it out of the file");
+    }
+    {  // Settings > Project: the song's own buttons, where backups go, the song's picture
+      song::Song* q = A->song();
+      auto& p = r.fr().prefs;
+      std::string err;
+      openSettings(r.win(), p, [&r](const std::string& id) { r.fr().cmds.run(id); }, "project");
+      r.settle(0.1);
+      r.shot("settings-Project");
+      check(r.findAny("Collect all samples") && r.findAny("Song info…"), "Settings: the Project page has the song's buttons");
+      r.closeAll();
+      p.set("project.backupsInApp", Json(true));
+      const std::string dir = r.app->backupFolder(q->path);
+      check(q->save("", err) && fs::exists(fs::path(dir)) && !fs::is_empty(fs::path(dir)), "Backups go into the app's folder when it is on");
+      p.set("project.backupsInApp", Json(false));
+      auto has = [&](const char* part) { std::string b; fm::zip::Reader z; return readFile(q->path, &b) && z.open(b, err) && z.find(part) != nullptr; };
+      check(has("preview/wide.png"), "The song's picture is in its file");
+      p.set("project.pictures", Json(false));
+      check(q->save("", err) && !has("preview/wide.png") && !has("preview/icon.png"), "Switched off, the picture is gone from the file");
+      p.set("project.pictures", Json(true));
+      p.set("project.pngNext", Json(true));
+      check(q->save("", err) && has("preview/wide.png") && fs::exists(fs::path(q->path).replace_extension(".png")), "The picture beside the song");
+      p.set("project.pngNext", Json(false));
+    }
+    {  // Settings > Export: presets of your own
+      auto& p = r.fr().prefs;
+      p.set("export.preset", Json("cd"));
+      check(p.text("export.bitDepth") == "16", "A preset sets the rows");
+      p.set("export.bitDepth", Json("24"));
+      check(p.text("export.preset") == "custom", "Changing a row by hand: your own choices");
+      p.set("export.format", Json("flac"));
+      p.set("export.tail", Json("4"));
+      files::saveExportPreset(p, "For the band");
+      check(p.text("export.preset") == "own:For the band", "Saved under a name, and picked");
+      p.set("export.preset", Json("club"));
+      check(p.text("export.format") == "wav", "Another preset");
+      p.set("export.preset", Json("own:For the band"));
+      check(p.text("export.format") == "flac" && p.text("export.tail") == "4" && p.text("export.preset") == "own:For the band", "Your own preset comes back");
+      openSettings(r.win(), p, [](const std::string&) {}, "export");
+      r.settle(0.1);
+      r.shot("settings-Export-own");
+      r.closeAll();
+      r.fr().cmds.run("file.export");
+      r.settle(0.1);
+      r.shot("export-window");
+      r.closeAll();
+      check(files::deleteExportPreset(p) && !files::deleteExportPreset(p) && p.text("export.preset") == "custom", "Deleted again; the built-in ones stay");
+      for (const char* id : {"export.format", "export.bitDepth", "export.tail"}) p.reset(id);
+    }
+    {  // a clip whose sound is gone, and the file that brings it back
+      while (r.app->tabCount() > 3) r.app->closeTab(r.app->tabCount() - 1);
+      auto lost = std::make_unique<song::Song>();
+      std::string err;
+      fm::Value v;
+      const std::string js = R"({"bpm":120,"tracks":[{"id":"t1","kind":"audio","name":"Take","vol":0.8,"clips":[{"id":"c1","buf":"gone1","start":0,"len":4,"name":"Lost take"}]}]})";
+      check(fm::json::read(js, v, err) && lost->openValue(v, "Lost") && r.app->openInNewTab(std::move(lost)), "A song whose sample is missing opens");
+      song::Song* q = A->song();
+      check(r.app->missingSounds().size() == 1, "Find missing samples sees it");
+      r.fr().cmds.run("project.missingSamples");
+      r.settle(0.1);
+      check(r.findAny("Pick files…") != nullptr, "It asks for the file");
+      r.shot("missing-samples");
+      r.closeAll();
+      const std::string wav = r.out + "/Lost take.wav";
+      files::Pcm x;
+      x.L = x.R = std::vector<float>(4800, 0.25f);
+      check(files::writeAudio(wav, x, {}, err), "a sound file");
+      r.app->foundSounds({wav});
+      check(r.app->missingSounds().empty() && !q->wavPath("gone1").empty(), "The picked file fills it in");
+    }
+    while (r.app->tab() + 1 >= r.app->tabCount() && r.app->tabCount() > 3) r.app->closeTab(r.app->tab());
+    r.app->newSong("my:My template.421");
+    s = A->song();
+    s->setBpm(60);
+    r.fr().cmds.run("file.start");
+    r.settle(0.1);
+    r.click(r.findAny("My template Your template"), 1);
+    r.shot("template-menu");
+    r.closeAll();
+    r.fr().prefs.set("general.restoreSession", Json(false));
+    r.app->closeAsked();
+    r.fr().shutdown();
+  }
+}
+
+void testNotesAndKeys() {
+  auto notes = parseUpdateNotes(embeddedUpdateNotes());
+  check(notes.size() >= 10, "What is new: update-notes.txt compiled in (" + std::to_string(notes.size()) + " lines)");
+  bool sorted = true;
+  for (size_t i = 1; i < notes.size(); ++i) if (std::atof(notes[i].version.c_str()) > std::atof(notes[i - 1].version.c_str())) sorted = false;
+  check(sorted && !notes.empty() && !notes[0].text.empty() && notes[0].text[0] != ':', "What is new: newest first, 'v1.785 x' and '1.787: x' both read");
+  auto p = parseUpdateNotes("v1.2 Old\n\n1.10: Newer\nnot a line\n");
+  check(p.size() == 2 && p[0].version == "1.10" && p[0].text == "Newer", "What is new: parser (1.10 after 1.2)");
+  check(snapForArrangement("bar") == "1 bar" && snapForArrangement("off") == "Off" && snapForArrangement("1/8") == "1/8",
+        "Snap: setting values in the arrangement's words");
+}
+
+void testWindows(const std::string& out) {
+  std::string dir = (fs::path(out) / "state" / "app").string();
+  fs::remove_all(dir);
+  Rig r(dir, out);
+  // Snap and Follow reach the arrangement
+  r.fr().prefs.set("arrange.snap", Json("1/8"));
+  r.fr().prefs.set("arrange.follow", Json(false));
+  check(r.app->arrangement()->snap == "1/8" && !r.app->arrangement()->follow, "Arrange: Snap and Follow settings reach the arrangement");
+  r.fr().prefs.reset("arrange.snap");
+  r.fr().prefs.reset("arrange.follow");
+  check(r.app->arrangement()->snap == "1/16" && r.app->arrangement()->follow, "Arrange: reset puts them back");
+
+  // keyboard shortcuts from the Registry
+  auto rows = keyRows(r.fr().cmds);
+  int withKey = 0;
+  for (auto& c : r.fr().cmds.all()) if (c.key != Key::Unknown && !c.title.empty()) ++withKey;
+  check((int)rows.size() == withKey && withKey >= 8, "Keys: one row per command with a key (" + std::to_string(withKey) + ")");
+  bool conflict = false;
+  for (auto& k : rows) conflict |= k.conflict;
+  check(!conflict, "Keys: no conflicts");
+  auto th = keyRows(r.fr().cmds, "theme");
+  check(std::any_of(th.begin(), th.end(), [](auto& k) { return k.id == "view.themeNext" && !k.keys.empty(); }), "Keys: search 'theme' finds Next theme");
+  check(r.fr().cmds.find("help.shortcuts") && r.fr().cmds.find("view.cpu") && r.fr().cmds.find("help.whatsNew"), "Commands: the three windows are in the Registry");
+  check(!r.fr().cmds.search("what is new").empty() && r.fr().cmds.search("what is new")[0].cmd->id == "help.whatsNew", "Palette: finds What is new");
+
+  // Interface size: 50 to 200 %, only when the mouse lets go; Settings fits at every size
+  {
+    auto& P = r.fr().prefs;
+    openSettings(r.win(), P, nullptr, "look");
+    r.settle(0.3);
+    View* sv = r.win().layers().back();
+    View* row = r.find(sv, "Interface size");
+    ui::Slider* sl = row ? static_cast<ui::Slider*>(r.find(row, "Slider")) : nullptr;
+    check(sl != nullptr, "Interface size: has a slider");
+    if (sl) {
+      SkRect b = sl->winRect();
+      auto ev = [&](PointerEvent::Kind k, float x) { r.app->pointer({k, x, b.centerY(), 0, 1, 0}); r.settle(0.05); };
+      ev(PointerEvent::Move, b.centerX()); ev(PointerEvent::Down, b.centerX()); ev(PointerEvent::Move, b.right() - 3);
+      check(r.win().zoom() == 1 && P.number("look.zoom") == 1 && sl->winRect() == b && r.findAny("2.00 ×"), "Interface size: dragging shows the number and moves nothing");
+      ev(PointerEvent::Up, b.right() - 3);
+      check(r.win().zoom() == 2 && P.number("look.zoom") == 2, "Interface size: 200 % when the mouse lets go");
+    }
+    for (double z : {0.5, 1.0, 1.5, 2.0}) {
+      P.set("look.zoom", Json(z));
+      r.settle(0.3);
+      SkRect w = sv->winRect();
+      View* done = r.findAny("Done");
+      check(w.left() >= 0 && w.top() >= 0 && w.right() <= r.win().size().width() && w.bottom() <= r.win().size().height() && done && w.contains(done->winRect()),
+            "Settings fits at " + std::to_string((int)std::lround(z * 100)) + " %");
+      r.shot("settings-size-" + std::to_string((int)std::lround(z * 100)));
+    }
+    const int W0 = r.W, H0 = r.H;
+    r.W = 640; r.H = 400;
+    r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
+    check(r.win().zoom() < 2 && r.win().size().width() >= 479, "A small window takes less than the size asked for");
+    r.W = W0; r.H = H0;
+    r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
+    check(r.win().zoom() == 2, "A bigger window takes it again");
+    P.reset("look.zoom");
+    r.closeAll();
+  }
+
+  r.fr().cmds.run("help.shortcuts");
+  check(r.layers() == 1 && r.findAny("Keyboard shortcuts") != nullptr, "Keys: window opens");
+  check(r.findAny("Next theme") != nullptr, "Keys: lists Next theme");
+  double msKeys = r.shot("keys");
+  r.closeAll();
+
+  // CPU box: feed known frames
+  for (int i = 0; i < 300; ++i) r.fr().perf.frame({4.0, -1, 1000 / 60.0}, 0.1);
+  CpuNumbers n = cpuNumbers(r.fr().perf, 60);
+  check(std::fabs(n.fps - 60) < 2 && std::fabs(n.load - 24) < 1 && n.dropped == 0, "CPU box: 60 fps, 4 ms UI = 24 % of a frame");
+  r.fr().prefs.set("audio.buffer", Json("256"));
+  r.fr().prefs.set("audio.sampleRate", Json("48000"));
+  r.fr().cmds.run("view.cpu");
+  check(r.layers() >= 1 && r.findAny("CPU and frames") != nullptr, "CPU box: opens");
+  check(r.findAny("Drawing 24 %") != nullptr, "CPU box: without a sound engine the big number is the drawing load");
+  double msCpu = r.shot("cpu-box");
+  r.closeAll();
+
+  // the transport bar's CPU number is the sound engine's load, not the drawing's
+  {
+    ui::CpuMeter* cpu = r.app->arrangement()->cpuMeter();
+    check(cpu && cpu->value() == -1, "CPU meter: no engine to measure = no number");
+    int asked = 0;
+    bool plays = true;
+    cpu->read = [&] { ++asked; return 37.4; };
+    cpu->playing = [&] { return plays; };
+    for (int i = 0; i < 90; ++i) { cpu->invalidate(); r.settle(1 / 60.0); }  // 1.5 s of drawn frames: AppCore asks the meter
+    cpu->wakeAt(r.now + 1.5);  // plays on: it wakes itself
+    check(cpu->value() == 37 && asked >= 1 && asked <= 2, "CPU meter: shows the engine's load, asked at most once a second");
+    r.fr().cmds.run("view.cpu");
+    check(r.findAny("Sound 37 %") != nullptr, "CPU box: the big number is the one in the transport bar");
+    r.shot("cpu-box-engine");
+    r.closeAll();
+    plays = false;
+    r.settle(6);
+    const int n6 = asked;
+    r.settle(6);
+    check(asked == n6, "CPU meter: a few seconds after Stop it rests (" + std::to_string(n6) + " readings)");
+  }
+
+  r.fr().cmds.run("help.whatsNew");
+  check(r.layers() == 1 && r.findAny("What is new") != nullptr, "What is new: opens");
+  double msNew = r.shot("whats-new");
+  r.closeAll();
+
+  // Settings pages with the new rows
+  r.fr().cmds.run("app.settings");
+  r.settle(0.3);
+  for (const char* t : {"Mixer", "Export", "Performance", "Record and MIDI", "Arrange"}) {
+    if (View* v = r.findAny(t)) {
+      SkRect b = v->winRect();
+      r.app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
+      r.app->pointer({PointerEvent::Down, b.centerX(), b.centerY(), 0, 1, 0});
+      r.app->pointer({PointerEvent::Up, b.centerX(), b.centerY(), 0, 1, 0});
+      r.frame();
+    }
+    std::string name = std::string("settings-") + t;
+    for (char& c : name) if (c == ' ') c = '-';
+    r.shot(name);
+  }
+  check(r.findAny("Zoom speed") != nullptr, "Settings: the Arrange page shows the new rows");
+  r.closeAll();
+  std::printf("     UI ms (full redraw, headless CPU): keys %.2f, cpu box %.2f, what is new %.2f\n", msKeys, msCpu, msNew);
+  r.fr().shutdown();
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "settings-out";
+  for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--out") out = argv[i + 1];
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::create_directories(out);
+  out = fs::absolute(out).string();
+  testSchema(out);
+  testWired();
+  testApplied(out);
+  testComesBack(out);
+  testTemplates(out);
+  testTabs(out);
+  testNotesAndKeys();
+  testWindows(out);
+  std::printf("%d failed\n", gFails);
+  return gFails ? 1 : 0;
+}

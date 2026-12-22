@@ -59,9 +59,13 @@ fn::Key keyOf(const EmscriptenKeyboardEvent* e) {
   if (c == "End") return fn::Key::End;
   if (c == "PageUp") return fn::Key::PageUp;
   if (c == "PageDown") return fn::Key::PageDown;
+  if (c == "F1") return fn::Key::F1;
+  if (c == "Slash" || c == "NumpadDivide") return fn::Key::Slash;
+  if (c == "F6") return fn::Key::F6;
   if (c == "F11") return fn::Key::F11;
   if (c == "Equal" || c == "NumpadAdd") return fn::Key::Plus;
   if (c == "Minus" || c == "NumpadSubtract") return fn::Key::Minus;
+  if (c == "Comma") return fn::Key::Comma;
   if (c.size() == 4 && c.rfind("Key", 0) == 0) return fn::letterKey(c[3]);
   if (c.size() == 6 && c.rfind("Digit", 0) == 0) return fn::letterKey(c[5]);
   return fn::Key::Unknown;
@@ -83,6 +87,10 @@ class WebHost : public fn::Host {
   bool mac = isMac();
 
   // ---- fn::Host ----
+  void setCursor(fn::Cursor c) override {
+    static const char* const css[] = {"default", "default", "pointer", "text", "ew-resize", "ns-resize", "grab", "grabbing", "crosshair", "copy", "move", "not-allowed", "crosshair", "crosshair", "crosshair"};
+    EM_ASM({ document.getElementById('canvas').style.cursor = UTF8ToString($0); }, css[(int)c]);
+  }
   void requestFrame() override {
     if (looping) return;
     looping = true;
@@ -216,6 +224,7 @@ class WebHost : public fn::Host {
     const fn::Key k = keyOf(e);
     // let the browser fire its clipboard events for paste
     if (primary && k == fn::Key::V) return EM_FALSE;
+    h->core->modifiers(mods);
     h->core->key({down, (bool)e->repeat, k, mods});
     // typed text: one printable character, no shortcut key held
     if (down && !primary && !e->ctrlKey && !e->metaKey) {
@@ -284,7 +293,7 @@ int main() {
     EM_ASM({ document.body.insertAdjacentHTML('beforeend', '<p style="color:#ccc;font:14px sans-serif;position:fixed;top:40%;width:100%;text-align:center">This browser has no WebGL 2.</p>'); });
     return 1;
   }
-  host.core = std::make_unique<fn::AppCore>(host);
+  host.core = std::make_unique<fn::AppCore>(host);  // the browser build is the toolkit check (web_check.py; fn_testscreens)
   host.resize();
   emscripten_set_mousedown_callback(kCanvas, &host, true, &WebHost::mouse);
   emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, &host, true, &WebHost::mouse);

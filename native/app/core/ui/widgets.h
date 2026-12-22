@@ -28,11 +28,16 @@ class Label : public View {
   Label& mono(bool m = true) { fMono = m; fP.reset(); relayout(); return *this; }
   Label& center() { fAlign = 1; fP.reset(); return *this; }
   Label& lines(int n) { fMax = n; fP.reset(); relayout(); return *this; }
+  // task CTX: never wraps (names, values, button and menu text): one line, and an ellipsis only when there is no room at all
+  Label& oneLine() { return lines(1); }
+  int lineCount() const;     // lines of the last layout (tests)
+  bool cut() const;          // the last layout ended in an ellipsis (tests)
   SkSize measure(float maxW, bool, float, bool) override;
   void paint(SkCanvas* c, const Ctx& x) override;
   void themeChanged() override { fP.reset(); }
   bool hitSelf(SkPoint) const override { return false; }  // text never takes the pointer from its control
   std::string describe() const override { return fText; }
+  const Label* asLabel() const override { return this; }
 
  private:
   void build(const Ctx* x, float w);
@@ -42,7 +47,7 @@ class Label : public View {
   SkColor fColor = 0;
   bool fMono = false;
   std::unique_ptr<skia::textlayout::Paragraph> fP;
-  float fPW = -1;
+  float fPW = -1;  // the width fP was laid out with
 };
 
 // ---- a flat box: panel, section, separator
@@ -64,10 +69,17 @@ class Button : public View {
  public:
   Button(std::string text, std::function<void()> onClick = {});
   void setText(const std::string& t) { fLabel->setText(t); }
-  void setOn(bool on) { if (on != fOn) { fOn = on; invalidate(); fLabel->refresh(); } }
+  void setOn(bool on) {
+    if (on == fOn) return;
+    if (on && glows) { fOutset = outset; outset = std::max(outset, 21.f); }  // room for the glow (Lit::kHalo)
+    fOn = on; invalidate(); fLabel->refresh();
+    if (!on && glows) outset = fOutset;
+  }
   bool on() const { return fOn; }
   Button& toggles() { fToggles = true; return *this; }
   std::function<void()> onClick;
+  bool glows = true;  // lights the surface around it while on (a button that draws itself says no)
+  std::function<void()> onRightClick;  // a right-click on the button (its settings menu)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
@@ -78,6 +90,7 @@ class Button : public View {
  protected:
   Label* fLabel;
   bool fPressed = false, fOn = false, fToggles = false;
+  float fOutset = 3;
 };
 
 // ---- switch (Settings rows)
@@ -107,6 +120,7 @@ class ValueView : public View {
   float fine = 0.1f;                                   // Shift = fine drag
   std::function<void(float)> onChange;
   std::function<std::string(float)> format;            // "−6.0 dB"; unit after the last space is drawn amber
+  std::function<void()> onLook;                        // the value's look changed (a dial screen relights its walls)
   bool canFocus() const override { return true; }
   bool key(const KeyEvent& e) override;
   virtual void valueChanged() {}
@@ -117,26 +131,55 @@ class ValueView : public View {
   bool fDragging = false;
 };
 
+// what moves a dial besides the hand: its automation lane and its modulators (positions in the dial's 0..1 travel)
+struct DialLook {
+  bool lane = false, on = false;      // has a lane; it rules (a hollow dot when it is switched off)
+  float v = 0;                        // the lane's value now: the dial stands there while the lane rules
+  bool mod = false;
+  float lo = 0, hi = 0;               // how far the modulators push it, around where it stands
+  bool live = false;                  // `now` is known: a small light runs on the range
+  float now = 0;
+  SkColor color = 0;                  // the range's colour (the modulator's)
+};
+
 // ---- dial (shape only: ring track, value arc, pointer; the stage 5 dial screens go behind it)
 class Dial : public ValueView {
  public:
   explicit Dial(std::string name, float size = 34);
   bool bipolar = false;
+  SkColor color = 0;  // value arc colour (0 = the theme's accent); a dial screen lights its walls with it
+  float size() const { return fSize; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void refresh();  // the read-out again (after `format` changed)
+  void setName(const std::string& n);  // task NUI13: Remote Controls slots change what they control
+  bool key(const KeyEvent& e) override;
+  void setLook(const DialLook& l);
+  const DialLook& look() const { return fLook; }
+  float shown() const { return fLook.lane && fLook.on && !fDragging ? fLook.v : fV; }
+  bool held() const { return fDragging; }
+  std::string describe() const override { return "dial"; }
+  std::function<void()> onPress, onRelease;            // the hand takes it / lets go (moves in between come as onChange)
+  std::function<void(SkPoint at)> onMenu;              // right click, window coordinates
 
  private:
   void valueChanged() override { refresh(); }
+  void takeShown() { fV = shown(); }                   // the hand goes on from where the lane had it
+  DialLook fLook;
   float fSize;
   Label *fName, *fValue;
-  void refresh();
 };
 
 // ---- horizontal slider (the page's input[type=range], accent fill)
 class Slider : public ValueView {
  public:
   explicit Slider(float width = 120);
+  // the value counts when the mouse lets go (onChange); onDrag tells what it would be meanwhile
+  bool onRelease = false;
+  std::function<void(float)> onDrag;
+  bool dragging() const { return fDragging; }
+  std::string describe() const override { return "Slider"; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
 };
@@ -148,6 +191,7 @@ class NumberField : public View {
   double value() const { return fValue; }
   void setValue(double v, bool notify = false);
   double step = 0.1;
+  Cursor cursorAt(SkPoint, uint32_t) const override { return fEditing ? Cursor::Text : Cursor::SizeV; }
   std::function<void(double)> onChange;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -156,6 +200,7 @@ class NumberField : public View {
   bool canFocus() const override { return true; }
   void focusChanged() override;
   bool editing() const { return fEditing; }
+  std::string describe() const override { return "number"; }
   void themeChanged() override { fP.reset(); }
 
  private:
@@ -190,6 +235,7 @@ class TextField : public View {
   size_t anchor() const { return fAnchor; }
   const std::string& composing() const { return fComp; }
   std::string selected() const;
+  std::string describe() const override { return fPlaceholder; }  // the field's name for tests and screen readers
 
  private:
   void layoutText(const Ctx& x);
@@ -213,6 +259,16 @@ struct MenuItem {
   std::string shortcut;            // shown on the right ("⌘C")
   bool check = false, checked = false, danger = false, disabled = false;
   std::vector<MenuItem> kids;      // submenu
+  std::function<void()> preview;   // task WLP: arrow keys onto this row run it at once (hear presets live)
+  std::function<void(bool on)> hover;  // the pointer or the arrow keys came onto this row (true) or left it (false, also when the menu closes)
+  // task W1-C: what the web app's menus had
+  bool head = false;               // a heading: the label only
+  std::string sub;                 // a small second line
+  bool keep = false;               // the menu stays open; a check mark turns over
+  bool chips = false;              // the kids are small buttons in this row (checked = lit)
+  std::vector<SkColor> swatches;   // a row of colours: swatch = the one in use
+  SkColor swatch = 0;
+  std::function<void(SkColor)> pick;
 };
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at);  // returns the menu layer
 
@@ -222,6 +278,7 @@ class ScrollView : public View {
   ScrollView();
   View* content() const { return fContent; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
+  bool dragsLayer(SkPoint p) const override;  // not from the scroll bar
   void paintOver(SkCanvas* c, const Ctx& x) override;
   float offset() const { return -scrollOff.y(); }
   void scrollTo(float y);
@@ -246,6 +303,15 @@ class Tabs : public View {
   std::vector<View*> fPages;
   int fSel = -1;
 };
+
+// ---- the one button face (flat): used by Button, the frame bars, the track headers, the Mixer and the devices' channel strip
+struct Face {
+  bool on = false, hot = false, down = false, dim = false;
+  bool lamp = false;     // on and shining: the colour at nearly full strength (class Lit, materials.h)
+  SkColor onColor = 0;   // 0 = the theme's
+  float radius = -1;     // -1 = the theme's
+};
+void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f);
 
 // ---- dialog: modal panel with title, text and buttons (Enter = the last button, Escape = close)
 View* openDialog(Window& w, const std::string& title, const std::string& body, std::vector<std::string> buttons,

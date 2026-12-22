@@ -111,10 +111,11 @@ Gallery buildGallery(Window& w, int shapes) {
   g.themeBtn->tip = "Colours from the page's theme files (themes/*.tokens.json)";
   hdr->add<Label>("Interface size", 1, Label::Lab);
   g.size = hdr->add<Slider>(110.f);
-  g.size->setValue((1 - 0.75f) / 0.75f);
-  g.size->defaultValue = (1 - 0.75f) / 0.75f;
+  g.size->setValue((1 - 0.5f) / 1.5f);
+  g.size->onRelease = true;
+  g.size->defaultValue = (1 - 0.5f) / 1.5f;
   g.size->tip = "Interface size 75 % to 150 % (Cmd/Ctrl + = / - / 0)";
-  g.size->onChange = [&w](float v) { w.setZoom(0.75f + std::round(v * 15) * 0.05f); };
+  g.size->onChange = [&w](float v) { w.setZoom(0.5f + std::round(v * 30) * 0.05f); };
 
   g.tabs = root->add<Tabs>();
   g.tabs->grow();
@@ -292,6 +293,9 @@ Gallery buildGallery(Window& w, int shapes) {
   g.tabs->onSelect = [sv = g.shapes](int i) {
     if (i == 3) sv->start();
   };
+
+  // ---- Materials (stage 5)
+  buildMaterialsTab(g.tabs->addTab("Materials"), g.mat);
 
   g.root = std::move(root);
   return g;

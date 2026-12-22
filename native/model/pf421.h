@@ -195,7 +195,14 @@ struct PieceCache {
     }
 };
 
-struct SaveInfo { std::string name, platform, version = "native"; int64_t nowMs = 0; };
+struct SaveInfo {
+    std::string name, platform, version = "native"; int64_t nowMs = 0;
+    // new parts (task NUI16: recorded / imported audio as audio/<id>.flac, previews): written stored; an `audio` object
+    // (id, part, enc, sr, ch, len) is added to the manifest's audio list when its id is not there yet
+    struct Part { std::string name, bytes; Value audio; };
+    std::vector<Part> parts;
+    bool noPictures = false;  // the song's pictures are switched off: the old file's preview/ parts are left out
+};
 
 inline std::string isoTime(int64_t ms) {
     time_t t = (time_t)(ms / 1000); struct tm g;
@@ -252,7 +259,9 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
     if (!view.isNull()) { vtext = &cache.put(view, vh); hs.push_back(vh); pieces.push_back({vh, vtext}); }
     // front group (stored): mimetype, previews, info.json, cover
     w.add("mimetype", kMime, false);
-    if (haveOld) for (auto& e : oz.entries()) if (e.name.rfind("preview/", 0) == 0) w.addRaw(e, oz.raw(e));
+    auto renewed = [&](const std::string& n) { for (auto& p : info.parts) if (p.name == n) return true; return false; };
+    for (auto& p : info.parts) if (p.name.rfind("preview/", 0) == 0) w.add(p.name, p.bytes, false);
+    if (haveOld) for (auto& e : oz.entries()) if (!info.noPictures && e.name.rfind("preview/", 0) == 0 && !renewed(e.name)) w.addRaw(e, oz.raw(e));
     Value infoV;
     if (haveOld) { std::string it, e3; if (oz.get("info.json", 16384, it, e3)) json::read(it, infoV, e3, fileJson()); }
     if (!infoV.isObj()) infoV = emptyObj();
@@ -262,13 +271,19 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
     infoV = objWith(infoV, key("saved"), Value::str(isoTime(now)));
     infoV = objWith(infoV, key("app"), Value::str("Fortuan " + info.version));
     w.add("info.json", json::toText(infoV), false);
-    if (haveOld) for (auto& e : oz.entries()) if (e.name.rfind("cover/", 0) == 0) w.addRaw(e, oz.raw(e));
+    // the cover: a new picture replaces the old one; a song whose info names no cover any more drops it
+    bool newCover = false;
+    for (auto& p : info.parts) if (p.name.rfind("cover/", 0) == 0) { w.add(p.name, p.bytes, false); newCover = true; }
+    Value cid = song.get("info").get("coverId");
+    if (haveOld && !newCover && cid.isStr() && !cid.str().empty())
+        for (auto& e : oz.entries()) if (e.name.rfind("cover/", 0) == 0) w.addRaw(e, oz.raw(e));
     // the song's pieces, then every other old entry as it is
     for (auto& p : pieces) { std::string n = "obj/" + p.first; if (!w.has(n) && !w.add(n, *p.second, true)) { err = "cannot write " + n; return false; } }
     if (haveOld) for (auto& e : oz.entries()) {
-        if (e.name == "mimetype" || e.name == "info.json" || e.name == "manifest.json" || w.has(e.name)) continue;
+        if (e.name == "mimetype" || e.name == "info.json" || e.name == "manifest.json" || e.name.rfind("cover/", 0) == 0 || (info.noPictures && e.name.rfind("preview/", 0) == 0) || w.has(e.name)) continue;
         if (!w.addRaw(e, oz.raw(e))) { err = "cannot copy " + e.name; return false; }
     }
+    for (auto& p : info.parts) if (!w.has(p.name) && !w.add(p.name, p.bytes, false)) { err = "cannot write " + p.name; return false; }
     // manifest: the old one updated in place, or a new one
     ObjBuilder rb;
     rb.set(key("m"), Value::str(mh)); rb.set(key("t"), makeArr(std::move(th))); rb.set(key("k"), makeArr(std::move(keys))); rb.set(key("tn"), makeArr(std::move(tn)));
@@ -294,6 +309,18 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
         M = b.build();
     }
     M = objWith(M, key("writer"), wb.build());
+    {
+        Value A = M.get("audio"); std::vector<Value> al;
+        for (uint32_t i = 0; i < A.size(); i++) al.push_back(A.at(i));
+        bool grew = false;
+        for (auto& p : info.parts) {
+            if (!p.audio.isObj()) continue;
+            std::string id(p.audio.get("id").str()); bool have = false;
+            for (auto& a : al) if (std::string(a.get("id").str()) == id) have = true;
+            if (!have) { al.push_back(p.audio); grew = true; }
+        }
+        if (grew) M = objWith(M, key("audio"), makeArr(std::move(al)));
+    }
     M = objWith(M, key("saveSeq"), Value::num(M.get("saveSeq").num() + 1));
     M = objWith(M, key("saved"), Value::str(isoTime(now)));
     M = objWith(M, key("name"), Value::str(info.name));

@@ -1,1 +1,0 @@
-From https://github.com/bitwig/dawproject (MIT, see LICENSE), commit ee4dcdde75940f30e14e55401a26955a58b8322b

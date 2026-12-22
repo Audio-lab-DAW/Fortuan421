@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 
+#include "include/core/SkRect.h"
 #include "platform/platform.h"
 
 class SkCanvas;
@@ -46,7 +47,11 @@ struct HudInfo {
   bool shapesShown = true;  // the shape test is on screen (otherwise its count means nothing)
 };
 
-// Bottom-right panel (solid, sized to its text): numbers plus a 240-frame graph of frame interval (bars) and UI ms / GPU ms (lines).
-void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInfo& info, float viewW, float viewH);
+// Where the read-out sits (window points): `at` = the corner the user dragged it to (null = top right), kept inside the view.
+SkRect hudRect(bool simple, const SkPoint* at, float viewW, float viewH);
+// The full panel: numbers plus a 240-frame graph of frame interval (bars) and UI ms / GPU ms (lines).
+void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInfo& info, const SkRect& at);
+// The simple one: only the frame rate.
+void drawHudSimple(SkCanvas* c, const TextKit& text, double fps, const SkRect& at);
 
 }  // namespace fn
