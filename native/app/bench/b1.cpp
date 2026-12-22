@@ -204,7 +204,7 @@ std::string exeDir() {
 }
 
 // engine status numbers: render time so far (µs), callbacks, overloads, worst buffer (µs), buffer frames, rate
-struct Eng { bool ok = false; double sumUs = 0, cb = 0, worstUs = 0, buffer = 0, rate = 0; long long ov = 0; std::string device; };
+struct Eng { bool ok = false; double sumUs = 0, cb = 0, worstUs = 0, buffer = 0, rate = 0; long long ov = 0, late = -1; std::string device; };
 Eng engineNow(song::Engine& e) {
   Eng r;
   std::string s = e.statusJson();
@@ -220,6 +220,7 @@ Eng engineNow(song::Engine& e) {
   r.buffer = j.getNum("buffer");
   r.rate = j.getNum("rate");
   r.device = j.get("device");
+  if (const Json* t = j.find("twoBuf"); t && t->get("state") != "off") r.late = (long long)t->getNum("late", -1);
   return r;
 }
 }  // namespace
@@ -452,6 +453,8 @@ void B1Runner::beginStep(double now) {
   fEngSum0 = e.sumUs;
   fEngCb0 = e.cb;
   fOv0 = e.ov;
+  fLate0 = std::max(0LL, e.late);
+  fSame0 = fApp.ui().stats().framesSkipped;
   signpostStep(true, d.name);
   // no notification per step: its fade would be measured (the idle step must draw nothing)
   if (r.key == "play") { a->follow = true; a->play(0); }
@@ -490,7 +493,8 @@ void B1Runner::endStep(double now) {
     if (f.dirty <= 0) ++r.copyOnly;
   }
   r.frames = (int)(fFrames.size() - fFrameFrom);
-  r.fps = r.wall > 0 ? r.frames / r.wall : 0;
+  r.same = (int)(fApp.ui().stats().framesSkipped - fSame0);
+  r.fps = r.wall > 0 ? (r.frames + r.same) / r.wall : 0;
   r.ivP50 = pct(iv, 0.5);
   r.ivP95 = pct(iv, 0.95);
   r.ivP99 = pct(iv, 0.99);
@@ -518,6 +522,7 @@ void B1Runner::endStep(double now) {
       r.engWorst = e.worstUs / bufUs * 100;  // since the device opened (the engine keeps one worst)
     }
     r.overloads = e.ov - fOv0;
+    if (e.late >= 0) r.late = e.late - fLate0;
   }
   fStage = Between;
 }
@@ -652,19 +657,20 @@ std::string B1Runner::report(const SizeResult& r) const {
 #endif
   o += "steps (s): ";
   for (auto& s : r.steps) if (s.skipped.empty()) { std::snprintf(b, sizeof b, "%s %.0f, ", s.key.c_str(), s.wall); o += b; }
-  o += "\n\n== STEPS (fps = frames presented / seconds; 'copy' = frames where nothing changed (only the kept picture was shown again, kept\n"
-       "   going by a pending wake); a still screen should present ~0 frames)\n";
-  o += "  " + pad("step", 40) + "frames  copy   fps  frame ms p50/p95/p99   >33ms  UI ms p50/p95/p99    GPU ms avg/p95  redrawn  CPU cores  421T load avg/worst  ovl  MB start>end\n";
+  o += "\n\n== STEPS (fps = display frames kept up with / seconds; 'copy' = nothing repainted, only the playhead or another line\n"
+       "   moved over the kept picture; 'same' = nothing changed, so nothing was presented; a still screen presents ~0 frames.\n"
+       "   421T load = time in the sound card's own callback; look-ahead work runs beside it; late = look-ahead blocks not ready)\n";
+  o += "  " + pad("step", 40) + "frames  copy  same   fps  frame ms p50/p95/p99   >33ms  UI ms p50/p95/p99    GPU ms avg/p95  redrawn  CPU cores  421T load avg/worst  ovl  late  MB start>end\n";
   std::vector<std::string> skipped;
   for (auto& s : r.steps) {
     if (!s.skipped.empty()) { skipped.push_back(s.name); continue; }
     std::string l = "  " + pad(s.name, 40);
-    l += pad(std::to_string(s.frames), 6, true) + pad(std::to_string(s.copyOnly), 6, true) + pad(fmt("%.1f", s.fps), 6, true) + "  ";
+    l += pad(std::to_string(s.frames), 6, true) + pad(std::to_string(s.copyOnly), 6, true) + pad(std::to_string(s.same), 6, true) + pad(fmt("%.1f", s.fps), 6, true) + "  ";
     l += pad(fmt("%.1f", s.ivP50) + "/" + fmt("%.1f", s.ivP95) + "/" + fmt("%.1f", s.ivP99), 20) + pad(std::to_string(s.long33), 6, true) + "  ";
     l += pad(fmt("%.2f", s.uiP50) + "/" + fmt("%.2f", s.uiP95) + "/" + fmt("%.2f", s.uiP99), 20);
     l += pad(fmt("%.2f", s.gpuAvg) + "/" + fmt("%.2f", s.gpuP95), 16) + pad(fmt("%.0f %%", s.dirty * 100), 8, true) + "  ";
     l += pad(fmt("%.2f", s.cpuCores), 9, true) + "  " + pad(fmt("%.1f %%", s.engLoad) + "/" + fmt("%.0f %%", s.engWorst), 19, true);
-    l += pad(s.overloads < 0 ? "-" : std::to_string(s.overloads), 5, true) + "  " + fmt("%.0f", s.memStart) + ">" + fmt("%.0f", s.memEnd);
+    l += pad(s.overloads < 0 ? "-" : std::to_string(s.overloads), 5, true) + pad(s.late < 0 ? "-" : std::to_string(s.late), 6, true) + "  " + fmt("%.0f", s.memStart) + ">" + fmt("%.0f", s.memEnd);
     o += l + "\n";
   }
   if (!skipped.empty()) {
@@ -702,11 +708,11 @@ std::string B1Runner::reportJson(const SizeResult& r) const {
     Json x = Json::object();
     x.set("key", s.key).set("name", s.name);
     if (!s.skipped.empty()) { x.set("skipped", s.skipped); st.push(std::move(x)); continue; }
-    x.set("seconds", s.wall).set("frames", s.frames).set("copyOnly", s.copyOnly).set("fps", s.fps);
+    x.set("seconds", s.wall).set("frames", s.frames).set("copyOnly", s.copyOnly).set("same", s.same).set("fps", s.fps);
     x.set("frameP50", s.ivP50).set("frameP95", s.ivP95).set("frameP99", s.ivP99).set("frameMax", s.ivMax).set("long33", s.long33);
     x.set("uiP50", s.uiP50).set("uiP95", s.uiP95).set("uiP99", s.uiP99).set("uiAvg", s.uiAvg);
     x.set("gpuAvg", s.gpuAvg).set("gpuP95", s.gpuP95).set("redrawn", s.dirty).set("cpuCores", s.cpuCores);
-    x.set("engineLoad", s.engLoad).set("engineWorst", s.engWorst).set("overloads", (double)s.overloads);
+    x.set("engineLoad", s.engLoad).set("engineWorst", s.engWorst).set("overloads", (double)s.overloads).set("late", (double)s.late);
     x.set("memStartMB", s.memStart).set("memEndMB", s.memEnd);
     st.push(std::move(x));
   }

@@ -898,12 +898,14 @@ void PrCanvas::fit() {
 }
 
 void PrCanvas::playheadTo(double cb) {
-  float x = xOf(cb);
-  if (std::fabs(x - fPlayX) < 0.25f) return;
-  float h = bounds().height();
-  if (fPlayX >= 0) invalidate(SkRect::MakeXYWH(fPlayX - 2, 0, 4, h));
-  if (x >= KEYW && x <= bounds().width()) invalidate(SkRect::MakeXYWH(x - 2, 0, 4, h));
-  fPlayX = x;
+  fPlayB = cb;
+  fPlayOn = true;
+  if (fPlay.moved(this, KEYW + (cb - x0) * ppb, KEYW, bounds().width())) overlayMoved();
+}
+
+void PrCanvas::paintOverlay(SkCanvas* c, const Ctx& x) {
+  const float px = xOf(fPlayB);
+  if (fPlayOn && px >= KEYW && px <= bounds().width()) c->drawRect(LinePos::line(this, px, 1.5f, 0, bounds().height()), fillP(x.th.ink));
 }
 
 void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
@@ -1139,7 +1141,6 @@ void PrCanvas::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.85f)));
   }
-  if (fPlayX >= KEYW) c->drawRect(SkRect::MakeXYWH(std::round(fPlayX) - 0.75f, 0, 1.5f, bounds().height()), fillP(x.th.ink));
   if (fR->inClip) {  // the frame in the clip's colour (the page's #pr.pic::before), from the clip's start
     SkPaint fp = lineP(fR->color, 1.5f);
     fp.setAntiAlias(true);

@@ -583,8 +583,7 @@ struct BusGraph {
         return false;
     }
     // notes/ac: the new lists (taken, the old ones handed back in them); returns how many sounding notes were ended
-    static int swapClips(BusNode& n, std::vector<NoteEv>* notes, std::vector<AClip>* ac, long P, int Q, double sr, std::vector<ClipEnv>* cenv = nullptr) {
-        (void)sr;
+    static int swapClips(BusNode& n, std::vector<NoteEv>* notes, std::vector<AClip>* ac, long P, int Q, double sr, std::vector<ClipEnv>* cenv = nullptr, long long at = -1) {
         if (ac) n.aclips.swap(*ac);
         if (cenv) n.cenv.swap(*cenv);   // task NB 1.25
         int ended = 0;
@@ -596,6 +595,11 @@ struct BusGraph {
             }
             n.notes.swap(*notes);
             n.notePos = firstAt(n.notes, P);
+            // task SPB: the launch point is a little behind (the playback path renders ahead of the sound): the notes that began
+            // since then start now, so the downbeat is late by that much instead of missing. Further back (a jump) nothing is chased.
+            if (n.inst && !n.instByp && at >= 0 && at < P && P - at < (long)(0.15 * sr))
+                for (size_t i = firstAt(n.notes, (long)at); i < n.notePos; i++) { const NoteEv& e = n.notes[i];
+                    if (e.on == 1 && e.len > 0 && e.frame + e.len > P && !n.liveHeld[e.pitch & 127] && !holds(*notes, e, P)) n.nOn(0, e.pitch, e.vel, e.frame + e.len - P, Q, sr); }
         }
         return ended;
     }

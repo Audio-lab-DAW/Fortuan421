@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -20,6 +21,7 @@
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
 #include "devices/dock.h"
+#include "mixer/mixer.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -147,6 +149,18 @@ int main(int argc, char** argv) {
   int drawn = 0;
   for (int i = 0; i < 30; ++i) drawn += frame();
   check(drawn == 0, "idle: no frames drawn (" + std::to_string(drawn) + ")");
+  {  // task SPB: a wake that is still far off keeps the clock on, but no frame is presented for it
+    A->wakeAt(now + 0.5);
+    int shown = 0, asked = 0;
+    for (int i = 0; i < 20; ++i) {
+      now += 1 / 60.0;
+      if (!app.needsFrame(now)) continue;
+      ++asked;
+      if (app.prepare(W, H, 1, now)) { ++shown; app.draw(surf->getCanvas(), W, H, 1, now); }
+    }
+    check(asked == 20 && shown == 0, "waiting for a wake presents nothing (" + std::to_string(shown) + " of " + std::to_string(asked) + ")");
+    settle(1);
+  }
 
   // play: the playhead moves every frame, only thin strips are redrawn (zoomed so it moves over a point a frame)
   A->view().ppb = 30;
@@ -167,6 +181,55 @@ int main(int argc, char** argv) {
   std::vector<double> pm = playMs;
   std::sort(pm.begin(), pm.end());
   double msPlayMed = pm.empty() ? 0 : pm[pm.size() / 2], msPlay95 = pm.empty() ? 0 : pm[pm.size() * 95 / 100];
+  // task SPB: a frame where only the playhead moved paints no view at all, and the picture still equals a full redraw
+  auto pixels = [&] {
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    std::vector<uint32_t> v((size_t)W * H);
+    for (int y = 0; y < H; ++y) std::memcpy(&v[(size_t)y * W], pm.addr32(0, y), W * 4);
+    return v;
+  };
+  auto diff = [&](const std::vector<uint32_t>& a, const std::vector<uint32_t>& b) {  // where the ruler and the tracks differ ("" = the same)
+    SkRect area = A->timeline()->winRect();
+    area.join(A->ruler()->winRect());
+    int x0 = W, y0 = H, x1 = -1, y1 = -1, n = 0;
+    for (int i = 0; i < W * H; ++i)
+      if (a[(size_t)i] != b[(size_t)i] && area.contains(float(i % W), float(i / W))) { ++n; x0 = std::min(x0, i % W); x1 = std::max(x1, i % W); y0 = std::min(y0, i / W); y1 = std::max(y1, i / W); }
+    return n ? std::to_string(n) + " pixels in " + std::to_string(x0) + "," + std::to_string(y0) + " to " + std::to_string(x1) + "," + std::to_string(y1) : std::string();
+  };
+  {
+    const uint64_t blit0 = app.ui().stats().framesBlitOnly;
+    for (int i = 0; i < 60; ++i) frame();
+    check(app.ui().stats().framesBlitOnly > blit0 + 5, "frames where only the playhead moved repaint nothing (" +
+          std::to_string(app.ui().stats().framesBlitOnly - blit0) + " of 60)");
+    auto part = pixels();
+    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    std::string d = diff(part, pixels());
+    check(d.empty(), "after playing, the ruler and the tracks equal a full redraw " + d);
+    const SkRect t = A->timeline()->winRect();
+    const int lx = (int)std::lround(t.left() + A->timeline()->xOf(A->beatNow())), ly = (int)t.centerY();
+    const uint32_t ink = part[(size_t)ly * W + lx];
+    check(((ink >> 8) & 255) > 180, "the playhead is drawn where the song is");
+    ui::View* box = app.ui().openLayer(std::make_unique<ui::Box>(ui::Box::Panel), {100, 100}, true);
+    box->width(80).height(40);
+    frame();
+    const uint32_t dim = pixels()[(size_t)ly * W + (size_t)std::lround(t.left() + A->timeline()->xOf(A->beatNow()))];
+    check(((dim >> 8) & 255) < ((ink >> 8) & 255) * 0.7, "a dialog dims the playhead with the rest of the screen");
+    app.ui().closeLayer(box);
+    A->toggleMixer();
+    settle(0.6);
+    const SkRect mr = A->mixer()->winRect();
+    part = pixels();
+    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    d = diff(part, pixels());
+    check(d.empty(), "with the Mixer open too " + d);
+    const int px = (int)std::lround(t.left() + A->timeline()->xOf(A->beatNow()));
+    int bright = 0;
+    for (int y = (int)mr.top() + 2; y < (int)mr.bottom() - 2; ++y) if ((part[(size_t)y * W + px] >> 8 & 255) > 180) ++bright;
+    check(mr.contains((float)px, mr.centerY()) && bright < mr.height() * 0.5, "the Mixer covers the playhead (" + std::to_string(bright) + " bright pixels)");
+    A->toggleMixer();
+    settle(0.2);
+  }
   shot("arrange-playing");
 
   // follow: near the right edge the view pages on
@@ -242,6 +305,23 @@ int main(int argc, char** argv) {
     check(edited == 2 && A->selTrack == 2, "the header's e button selects the track and asks for its devices");
     clickAt(A->headers()->buttonRect(2, 2));
     check(A->armTrack == S->tracks[2].id, "the header's record button arms the track");
+    {  // task SPB: the engine always knows which tracks must answer at once
+      auto live = [&](std::vector<int> want) {
+        std::vector<std::string> w;
+        for (int i : want) w.push_back(S->tracks[i].id);
+        std::sort(w.begin(), w.end());
+        return A->engine().liveIds == w;
+      };
+      check(live({2}), "the armed and selected track is live");
+      A->selectTrack(4);
+      check(live({2, 4}), "selecting another track: both are live");
+      clickAt(A->headers()->buttonRect(2, 2));
+      check(A->armTrack.empty() && live({2}), "disarmed: only the selected track is live");
+      A->selectTrack(4);
+      check(live({4}), "the selection moves on: the old track is not live any more");
+      A->selectTrack(2);
+      clickAt(A->headers()->buttonRect(2, 2));
+    }
     clickAt(A->headers()->buttonRect(2, 5));
     bool volLane = false;
     for (const auto& L : S->tracks[2].lanes) volLane |= L.key == "p:t:" + S->tracks[2].id + ":vol";

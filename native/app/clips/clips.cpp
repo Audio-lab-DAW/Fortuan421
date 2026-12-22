@@ -106,6 +106,7 @@ ClipsCanvas::Hit ClipsCanvas::hit(SkPoint p) const {
 }
 
 void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
+  useOverlay();
   c->clipRect(bounds());
   const Theme& th = x.th;
   c->drawRect(bounds(), fillP(th.bg));
@@ -113,7 +114,6 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
   if (!S) { textAt(c, x, "Open a song to see its clip slots", 20, 40, 13, th.mut); return; }
   auto C = cols();
   auto R = rows();
-  const double beat = fH->hBeat();
   // cells
   c->save();
   c->clipRect(SkRect::MakeLTRB(kSceneW, kHeadH, bounds().width(), bounds().height()));
@@ -133,10 +133,6 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
       miniNotes(c, cr.makeInset(6, 14).makeOffset(0, 4), *clip, withAlpha(playing ? 0xff0b0c10 : 0xffffffff, 0.75f));
       textAt(c, x, std::string(playing ? "■ " : "▶ ") + clipLabel(*clip), cr.left() + 6, cr.top() + 11, 10, playing ? 0xff0b0c10 : th.ink, false, true);
       if (!clip->midi) textAt(c, x, "audio", cr.right() - 34, cr.bottom() - 5, 9, th.mut);
-      if (playing && beat >= st->since) {  // the loop's progress line
-        double f = std::fmod(beat - st->since, clip->len) / clip->len;
-        c->drawRect(SkRect::MakeXYWH(cr.left() + 3 + (float)f * (cr.width() - 6), cr.top() + 14, 1.5f, cr.height() - 18), fillP(0xff0b0c10));
-      }
     }
   }
   c->restore();
@@ -176,21 +172,54 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(SkRect::MakeXYWH(0, kHeadH - 1, bounds().width(), 1), fillP(th.line));
 }
 
-void ClipsCanvas::beatTo(double beat) {
+// one string per launch state (what plays, what waits): when it changes the cells look different
+static std::string launchState(song::Song& S, song::Launcher& L) {
+  std::string k;
+  if (!L.anyLaunched()) return k;
+  for (const song::Track& t : S.tracks)
+    if (const song::LaunchState* st = L.state(t.id)) k += t.id + ">" + st->playing + ">" + st->queued + ";";
+  return k;
+}
+static bool linesMoved(View* v, LineSet& was, const std::function<void(const std::function<void(const SkRect&)>&)>& lines) {
+  std::vector<int> px;
+  lines([&](const SkRect& r) { px.push_back((int)std::lround(r.left() * v->pixelScale())); });
+  if (px == was.px) return false;
+  was.px.swap(px);
+  return true;
+}
+
+void ClipsCanvas::lines(const std::function<void(const SkRect&)>& f) const {
   song::Song* S = fH->hSong();
   if (!S) return;
+  const double beat = fH->hBeat();
   auto C = cols();
   auto R = rows();
   for (size_t k = 0; k < C.size(); ++k) {
-    const song::LaunchState* st = fH->hLauncher().state(S->tracks[C[k]].id);
-    if (!st || st->playing.empty()) continue;
-    for (size_t r = 0; r < R.size(); ++r)
-      if (S->ses.scenes[R[r]].id == st->playing) {
-        SkRect cr = cellRect((int)k, (int)r);
-        invalidate(SkRect::MakeLTRB(cr.left(), cr.top() + 12, cr.right(), cr.bottom()));
-      }
-    (void)beat;
+    const std::string& tid = S->tracks[C[k]].id;
+    const song::LaunchState* st = fH->hLauncher().state(tid);
+    if (!st || st->playing.empty() || beat < st->since) continue;
+    for (size_t r = 0; r < R.size(); ++r) {
+      if (S->ses.scenes[R[r]].id != st->playing) continue;
+      const song::Clip* clip = S->ses.slot(tid, st->playing);
+      if (!clip || clip->len <= 0) continue;
+      const SkRect cr = cellRect((int)k, (int)r);
+      const float at = (float)(std::fmod(beat - st->since, clip->len) / clip->len);
+      f(SkRect::MakeXYWH(LinePos::snap(this, cr.left() + 3 + at * (cr.width() - 6)), cr.top() + 14, 1.5f, cr.height() - 18));
+    }
   }
+}
+
+void ClipsCanvas::paintOverlay(SkCanvas* c, const Ctx& x) {
+  c->clipRect(SkRect::MakeLTRB(kSceneW, kHeadH, bounds().width(), bounds().height()));
+  lines([&](const SkRect& r) { c->drawRect(r, fillP(0xff0b0c10)); });
+}
+
+void ClipsCanvas::beatTo(double) {
+  song::Song* S = fH->hSong();
+  if (!S) return;
+  std::string st = launchState(*S, fH->hLauncher());
+  if (st != fLines.state) { fLines.state.swap(st); invalidate(); }
+  if (linesMoved(this, fLines, [this](auto& f) { lines(f); })) overlayMoved();
 }
 
 bool ClipsCanvas::scroll(const ScrollEvent& e, SkPoint) {
@@ -361,6 +390,7 @@ SkRect LoopDock::cellRect(int track, int col) const {
 }
 
 void LoopDock::paint(SkCanvas* c, const Ctx& x) {
+  useOverlay();
   c->clipRect(bounds());
   const Theme& th = x.th;
   c->drawRect(bounds(), fillP(th.panel));
@@ -378,7 +408,6 @@ void LoopDock::paint(SkCanvas* c, const Ctx& x) {
   }
   c->save();
   c->clipRect(SkRect::MakeLTRB(0, kHead, bounds().width(), bounds().height()));
-  const double beat = fH->hBeat();
   for (size_t ti = 0; ti < S->tracks.size(); ++ti) {
     const song::Track& t = S->tracks[ti];
     if (t.hidden || t.bus) continue;
@@ -392,26 +421,44 @@ void LoopDock::paint(SkCanvas* c, const Ctx& x) {
       const bool playing = st && st->playing == sid, queued = st && st->queued == sid;
       roundRect(c, r, 3, fillP(withAlpha(t.color, playing ? 0.95f : queued ? 0.6f : 0.4f)));
       miniNotes(c, r.makeInset(3, 3), *clip, withAlpha(playing ? 0xff0b0c10 : 0xffffffff, 0.8f));
-      if (playing && beat >= st->since) {  // the sweeping line
-        double f = std::fmod(beat - st->since, clip->len) / clip->len;
-        c->drawRect(SkRect::MakeXYWH(r.left() + (float)f * (r.width() - 1), r.top(), 1.5f, r.height()), fillP(0xff0b0c10));
-      }
     }
   }
   c->restore();
   c->drawRect(SkRect::MakeXYWH(0, kHead - 1, bounds().width(), 1), fillP(th.line));
 }
 
+void LoopDock::lines(const std::function<void(const SkRect&)>& f) const {
+  song::Song* S = fH->hSong();
+  if (!S) return;
+  const double beat = fH->hBeat();
+  auto D = dockScenes();
+  for (size_t ti = 0; ti < S->tracks.size(); ++ti) {
+    const song::Track& t = S->tracks[ti];
+    if (t.hidden || t.bus) continue;
+    const song::LaunchState* st = fH->hLauncher().state(t.id);
+    if (!st || st->playing.empty() || beat < st->since) continue;
+    for (size_t k = 0; k < D.size(); ++k) {
+      if (S->ses.scenes[D[k]].id != st->playing) continue;
+      const song::Clip* clip = S->ses.slot(t.id, st->playing);
+      if (!clip || clip->len <= 0) continue;
+      const SkRect r = cellRect((int)ti, (int)k);
+      const float at = (float)(std::fmod(beat - st->since, clip->len) / clip->len);
+      f(SkRect::MakeXYWH(LinePos::snap(this, r.left() + at * (r.width() - 1)), r.top(), 1.5f, r.height()));
+    }
+  }
+}
+
+void LoopDock::paintOverlay(SkCanvas* c, const Ctx& x) {
+  c->clipRect(SkRect::MakeLTRB(0, kHead, bounds().width(), bounds().height()));
+  lines([&](const SkRect& r) { c->drawRect(r, fillP(0xff0b0c10)); });
+}
+
 void LoopDock::beatTo(double) {
   song::Song* S = fH->hSong();
   if (!S) return;
-  auto D = dockScenes();
-  for (size_t ti = 0; ti < S->tracks.size(); ++ti) {
-    const song::LaunchState* st = fH->hLauncher().state(S->tracks[ti].id);
-    if (!st || st->playing.empty()) continue;
-    for (size_t k = 0; k < D.size(); ++k)
-      if (S->ses.scenes[D[k]].id == st->playing) invalidate(cellRect((int)ti, (int)k).makeInset(-1, -1));
-  }
+  std::string st = launchState(*S, fH->hLauncher());
+  if (st != fLines.state) { fLines.state.swap(st); invalidate(); }
+  if (linesMoved(this, fLines, [this](auto& f) { lines(f); })) overlayMoved();
 }
 
 bool LoopDock::scroll(const ScrollEvent& e, SkPoint) { fH->hScrollY(e.dy); return true; }

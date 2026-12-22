@@ -96,7 +96,9 @@ void Launcher::update(double beat) {
     else if (due && s.stopQ) { s.playing.clear(); s.stopQ = false; s.silent = true; if (onChange) onChange(id, "", s.at); }
     else if (due && s.backQ) { if (onChange) onChange(id, "", s.at); gone.push_back(id); continue; }
     // a long loop is fed in pieces: the next one starts where the last ended
-    if (!s.playing.empty() && transport && beat > s.horizon - 32 && fS) {
+    // (not while a launch, stop or hand-back waits: the engine keeps one waiting list per track, so the piece would replace it)
+    const bool waits = (!s.queued.empty() || s.stopQ || s.backQ) && s.at <= s.horizon;
+    if (!s.playing.empty() && !waits && transport && beat > s.horizon - 32 && fS) {
       const Clip* c = fS->ses.slot(id, s.playing);
       if (!c) continue;
       double at = s.horizon;

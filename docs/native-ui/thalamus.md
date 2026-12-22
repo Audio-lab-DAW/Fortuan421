@@ -57,3 +57,17 @@ that nothing names, and a plain archive link drops them (every instrument then c
    jobs (`ajob`), the VST3 host calls, bounce, record, the modulation graph.
 3. The engine state as an object (`thal::Engine`) instead of the one global, so a test can make two.
 4. Bit checks each step: `thal_lib_check.py --base <alengine from main>`, `nb_graph_check`, `ve_same_check`, `nb_export_check`.
+
+## Look-ahead in the app (task SPB, 22 Dec 2026)
+
+- `ThalEngine::load` switches `twobuf` on (40 ms) once, before the first song. `FN_LOOKAHEAD_MS=0` starts the app without it, another
+  number sets the depth: for measurements only.
+- Live tracks (rendered in the sound card's own buffer): the selected track, the armed one, the open piano roll's, and those a controller
+  armed or picked. `ArrangeScreen::syncLiveTracks` collects them; it is cheap and runs with the meters, at Play and at each selection.
+  The list is sent only when it changed. A key on any other track takes that track live by itself (the first key waits up to 40 ms);
+  4 s after the last key it goes back.
+- The queue holds at least two device buffers, so card buffers near or above 40 ms (2048 frames) do not run it dry.
+- A clip launch (`clips` with `at`) is swapped in at its point, not at once: the old clips play until there. When the look-ahead has
+  already passed the point, notes that began since then start late instead of missing (up to 150 ms).
+- Exports never use look-ahead.
+- Checks: `tools/native-lab/nb_twobuf_check.py`, `nb_launch_check.py`, `fortuan_native_play_test`.

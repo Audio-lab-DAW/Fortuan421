@@ -191,6 +191,7 @@ class WinWindow : public fn::Host {
   uint64_t fenceVal = 0, bufferFence[kBuffers] = {};
   int width = 0, height = 0;
   double lastFrame = -1, gpuMs = -1;
+  bool haveSlot = false, skipped = false;  // task SPB: a frame slot not used yet; the last turn presented nothing
   bool wantFrame = true, inSizeMove = false, fullScreen = false;
   WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
   LONG_PTR savedStyle = 0;
@@ -468,10 +469,33 @@ class WinWindow : public fn::Host {
     if (core) core->resized();
   }
 
+  // the window check (--selftest-window): 2 s with every frame presented, then 2 s as in use, where unchanged frames are skipped
+  void selftestStep(double now) {
+    if (selftestDir.empty()) return;
+    if (selftestStart < 0) selftestStart = now;
+    if (now - selftestStart < 2) core->ui().presentNext();
+    if (now - selftestStart <= 4) return;
+    const auto& st = core->stats();
+    std::ofstream(selftestDir + "/window.json")
+        << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
+        << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
+        << ",\"skipped\":" << core->ui().stats().framesSkipped << "}\n";
+    quit();
+  }
+
   void render() {
     if (!core || !swap) return;
     const double now = nowSec();
     auto t0 = std::chrono::steady_clock::now();
+    // task SPB: nothing on the screen changed: no copy, no Present. The frame slot the clock waited for stays ours
+    // (haveSlot), so the next turn paces on the desktop's refresh instead of waiting for a slot nobody gives back.
+    if (!core->prepare(width, height, scale(), now)) {
+      lastFrame = now;
+      selftestStep(now);
+      skipped = true;
+      return;
+    }
+    haveSlot = skipped = false;
     const UINT idx = swap->GetCurrentBackBufferIndex();
     if (fence->GetCompletedValue() < bufferFence[idx]) {  // this buffer's last frame is still on the GPU
       fence->SetEventOnCompletion(bufferFence[idx], fenceEvent);
@@ -498,17 +522,7 @@ class WinWindow : public fn::Host {
     lastFrame = now;
     if (interval > 0 && interval < 250) core->frameDone({cpu, gpuMs, interval});
 
-    if (!selftestDir.empty()) {
-      if (selftestStart < 0) selftestStart = now;
-      if (now - selftestStart > 4) {
-        const auto& st = core->stats();
-        std::ofstream(selftestDir + "/window.json")
-            << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
-            << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
-            << "}\n";
-        quit();
-      }
-    }
+    selftestStep(now);
   }
 
   // ---- input ----
@@ -583,6 +597,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       PAINTSTRUCT ps;
       BeginPaint(h, &ps);
       EndPaint(h, &ps);
+      if (w->core) w->core->ui().presentNext();
       w->requestFrame();
       return 0;
     }
@@ -796,10 +811,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
       TranslateMessage(&msg);
       DispatchMessageW(&msg);
     }
-    const bool need = ww.core->needsFrame(nowSec());
+    const bool need = ww.core->needsFrame(nowSec()) || !ww.selftestDir.empty();
     ww.wantFrame = false;
     if (!need) {
       ww.lastFrame = -1;
+      ww.skipped = false;
       WaitMessage();
       continue;
     }
@@ -807,7 +823,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
       MsgWaitForMultipleObjectsEx(0, nullptr, 3, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
       continue;
     }
+    if (ww.haveSlot) {  // the last turn presented nothing: one desktop refresh, then look again
+      if (ww.skipped && FAILED(DwmFlush())) Sleep(8);
+      ww.render();
+      continue;
+    }
     DWORD res = MsgWaitForMultipleObjectsEx(1, &ww.waitable, 1000, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-    if (res == WAIT_OBJECT_0) ww.render();
+    if (res == WAIT_OBJECT_0) {
+      ww.haveSlot = true;
+      ww.render();
+    }
   }
 }

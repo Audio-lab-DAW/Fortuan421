@@ -200,6 +200,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
+  fArr->moreLive = [this](std::vector<std::string>& ids) { fCtlModel->liveTracks(ids); };
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
@@ -366,15 +367,20 @@ ai::SongBridge AppCore::songBridge() {
 
 void AppCore::frameDone(const FrameTiming& t) {
   fStats.add(t);
+  feedDock();
+  fFrame->frameDone(t, fUi.stats().dirtyShare);
+  fB1->frame(t, fUi.stats().dirtyShare);
+}
+
+void AppCore::feedDock() {
+  if (auto* cpu = fArr->cpuMeter()) cpu->sample(fArr->playing());  // the sound engine's load, at most once a second
   // stage 9b: the shown track's levels into the dock's analysis pictures (the dock skips unchanged values)
   if (!fDevices->hidden() && fDevTrack >= 0 && (size_t)fDevTrack < fArr->meters().size()) {
     const song::Meter& m = fArr->meters()[(size_t)fDevTrack];
     fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   }
-  fFrame->frameDone(t, fUi.stats().dirtyShare);
-  if (auto* cpu = fArr->cpuMeter()) cpu->sample(fArr->playing());  // the sound engine's load, at most once a second
-  fB1->frame(t, fUi.stats().dirtyShare);
 }
+
 AppCore::~AppCore() {
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
@@ -534,6 +540,16 @@ std::vector<Menu> AppCore::menus() {
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
+
+bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
+  fScale = scale;
+  fDrawnAt = now;
+  if (fStartup || hudVisible()) fUi.presentNext();  // the HUD shows every frame's numbers
+  if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
+  plugCovered();
+  feedDock();
+  return false;
+}
 
 void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full) {
   fScale = scale;
