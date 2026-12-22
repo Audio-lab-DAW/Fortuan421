@@ -164,6 +164,103 @@ void opsChecks10b() {
 
 }  // namespace
 
+// ---- Sing to notes (task NTE): made-up voices and beatbox, no sound card
+struct Voice {  // a sung line: pitches one after another, a little sharp, with vibrato, breath between
+  double sr = 48000, ph = 0;
+  uint32_t rnd = 1;
+  std::vector<float> x;
+  void sing(double midi, double sec, double pause, double sharp = .15) {
+    const int n = (int)(sec * sr);
+    for (int i = 0; i < n; ++i) {
+      const double t = i / sr, f = 440 * std::pow(2, (midi + sharp + .25 * std::sin(6.2832 * 5.5 * t) - 69) / 12);
+      ph += 6.283185307 * f / sr;
+      const double e = std::min({1.0, t / .02, (sec - t) / .03});
+      x.push_back(float(.2 * e * (std::sin(ph) + .5 * std::sin(2 * ph) + .3 * std::sin(3 * ph)) + noise(.0005)));
+    }
+    rest(pause);
+  }
+  void rest(double sec) { for (int i = 0; i < (int)(sec * sr); ++i) x.push_back(float(noise(.0005))); }
+  void kick() { for (int i = 0; i < 12000; ++i) { const double t = i / sr; x.push_back(float(.7 * std::exp(-t * 40) * std::sin(6.2832 * 70 * t) + noise(.0005))); } }
+  void hat() { double l = 0; for (int i = 0; i < 12000; ++i) { const double w = noise(1); x.push_back(float(.3 * std::exp(-i / sr * 40) * (w - l) + noise(.0005))); l = w; } }
+  double noise(double a) { rnd = rnd * 1664525u + 1013904223u; return a * (((rnd >> 8) & 0xffff) / 32768.0 - 1); }
+};
+void singChecks() {
+  auto run = [](pr::Sing& s, const std::vector<float>& x, double beat0, double sr = 48000) {
+    for (size_t i = 0; i < x.size(); i += 512) s.feed(&x[i], (int)std::min<size_t>(512, x.size() - i), beat0 + i / sr * s.bpm / 60);
+  };
+  auto text = [](const std::vector<pr::Note>& v) { std::string t; for (auto& n : v) { char b[48]; std::snprintf(b, sizeof b, "%d@%.2f+%.2f ", n.p, n.s, n.l); t += b; } return t; };
+  Voice v;
+  for (int p : {57, 60, 64, 62}) v.sing(p, .42, .08);
+  for (double sr : {48000.0, 44100.0}) {
+    v = Voice(); v.sr = sr;
+    for (int p : {57, 60, 64, 62}) v.sing(p, .42, .08);
+    pr::Sing s;
+    s.clipLen = 8;
+    int on = 0, off = 0;
+    s.onSound = [&](int, float, bool o) { ++(o ? on : off); };
+    s.start(sr);
+    s.beginTake();
+    run(s, v.x, 0, sr);
+    const auto live = s.notes;
+    const auto n = s.endTake();
+    bool ok = n.size() == 4 && live.size() == 4;
+    const int want[] = {57, 60, 64, 62};
+    for (int i = 0; ok && i < 4; ++i) ok = n[i].p == want[i] && approx(n[i].s, i) && approx(n[i].l, .75) && live[i].p == want[i] && approx(live[i].s, i);
+    check(ok && on == 4 && off == 4, "Sing: four sung notes at " + std::to_string((int)sr) + " Hz: " + text(n));
+  }
+  auto once = [&](pr::SingOpts o, unsigned mask, int root) {
+    pr::Sing s;
+    s.o = o; s.clipLen = 8; s.keyMask = mask; s.keyRoot = root;
+    s.start(48000);
+    s.beginTake();
+    Voice w;
+    w.sing(61, .5, .3, 0.2);
+    run(s, w.x, 0);
+    return s.endTake();
+  };
+  pr::SingOpts o;
+  o.key = 1;
+  auto n = once(o, 0xAB5, 0);
+  check(n.size() == 1 && n[0].p == 62, "Sing: the project's key pulls a C# to a note of C major: " + text(n));
+  o.key = 0; o.mode = 1; o.chord = 2; o.bass = true; o.oct = 1;
+  n = once(o, 0, 0);
+  check(n.size() == 4 && n[0].p == 61 && n[1].p == 73 && n[2].p == 76 && n[3].p == 80, "Sing: a minor chord with its bass, an octave up: " + text(n));
+  o = {}; o.minMs = 250;
+  { pr::Sing s; s.o = o; s.clipLen = 8; s.start(48000); s.beginTake(); Voice w; w.sing(60, .15, .35); w.sing(64, .5, .3); run(s, w.x, 0); n = s.endTake(); }
+  check(n.size() == 1 && n[0].p == 64, "Sing: Min length throws the short blip away: " + text(n));
+  o = {}; o.gate = -10;
+  check(once(o, 0, 0).empty(), "Sing: under the gate nothing is written");
+  {  // the loop comes round: a new part, notes from both rounds
+    pr::Sing s; s.clipLen = 4; s.start(48000); s.beginTake();
+    Voice a, b; a.sing(60, .8, 1.2); b.rest(1); b.sing(67, .8, .2);
+    run(s, a.x, 0); const bool w0 = s.wrapped(); run(s, b.x, 0); const bool w1 = s.wrapped();
+    n = s.endTake();
+    check(!w0 && w1 && n.size() == 2 && n[0].p == 60 && approx(n[0].s, 0) && n[1].p == 67 && approx(n[1].s, 2), "Sing: the song loops back, both rounds are kept: " + text(n));
+  }
+  {  // beatbox, Teach, Measure
+    pr::Sing s; s.o.mode = 2; s.clipLen = 8; s.start(48000);
+    Voice w; w.rest(.1); for (int i = 0; i < 4; ++i) { w.kick(); w.hat(); }
+    s.beginTake();
+    run(s, w.x, -.2);
+    n = s.endTake();
+    bool ok = n.size() == 8;
+    for (size_t i = 0; ok && i < 8; ++i) ok = n[i].p == (i % 2 ? 42 : 36) && approx(n[i].s, i * .5);
+    check(ok, "Sing: beatbox kicks and hats go to their pads: " + text(n));
+    int learned = -1;
+    s.onTaught = [&](int k) { learned = k; };
+    s.teach(1);
+    Voice h; h.rest(.1); for (int i = 0; i < 4; ++i) h.hat();
+    run(s, h.x, NAN);
+    check(learned == 1 && s.o.taught[1] && s.teaching() < 0, "Sing: Teach learns a sound from four hits");
+    s.beginTake(); run(s, h.x, -.2); n = s.endTake();
+    check(n.size() == 4 && n[0].p == 38, "Sing: the taught sound now plays the snare pad: " + text(n));
+    s.measure();
+    Voice q; q.rest(1.5);  // about -76 dB below 8 kHz
+    run(s, q.x, NAN);
+    check(!s.measuring() && s.o.gate >= -66 && s.o.gate <= -58, "Sing: Measure sets the gate just above the room's noise (" + std::to_string(s.o.gate) + " dB)");
+  }
+}
+
 int main(int argc, char** argv) {
   std::string out = "pianoroll-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -176,6 +273,7 @@ int main(int argc, char** argv) {
   for (auto& e : fs::directory_iterator(out + "/state")) fs::remove_all(e.path());
   opsChecks();
   opsChecks10b();
+  singChecks();
 
   TestHost host;
   host.dir = out + "/state";
@@ -631,6 +729,86 @@ int main(int argc, char** argv) {
       R->setLiveQuant(80, true);
       R->setLiveQuant(0, true);
       check(approx(now2()[0].s, z + 1.1, 1e-6), "Live quantize 0%: the played timing");
+      // Sing: the window, Listen, Record from a made-up voice, one undo step
+      {
+        const pr::SingOpts so = R->singOpts;
+        const bool loop0 = S->loopOn;
+        if (loop0) A->toggleLoop();
+        put({mk(z + .5, .25, 40)});
+        press1("Sing");
+        ui::View* sw = R->toolWindow(ui::PianoRoll::WSing);
+        check(sw && R->sing(), "Sing opens its window");
+        settle(0.1);
+        shot("sing-closed-mic");
+        auto& eng = A->engine();
+        press1("Listen");
+        check(app.ui().layers().size() > 1 && !btn("Listening"), "without a microphone Listen says so and stays off");
+        eng.heard.rate = 48000;
+        press1("Listen");
+        check(btn("Listening") != nullptr, "Listen: the microphone is on");
+        auto hearFor = [&](const std::vector<float>& x) {
+          for (size_t i = 0; i < x.size(); i += 800) {
+            const int k = (int)std::min<size_t>(800, x.size() - i);
+            eng.heard.x.insert(eng.heard.x.end(), x.begin() + (long)i, x.begin() + (long)i + k);
+            eng.heard.blocks.push_back({k, A->playing() ? A->beatNow() : NAN});
+            frame();
+          }
+        };
+        Voice w;
+        w.sing(60, .6, 0);
+        const int on0 = eng.notesOn, off0 = eng.notesOff;
+        const auto before = now2();
+        hearFor(w.x);
+        shot("sing-listening");
+        check(eng.notesOn == on0 + 1 && now2().size() == before.size(), "the track's instrument follows the voice, nothing is written");
+        w.x.clear(); w.rest(.3); hearFor(w.x);
+        check(eng.notesOff == off0 + 1, "and stops with it");
+        const auto undoN = S->history().undoSteps().size();
+        press1("● Record");
+        check(A->playing() && R->sing()->taking(), "Record starts the song from the clip");
+        const double spb = 60 / S->bpm;
+        w.x.clear(); w.rest(spb); w.sing(64, spb * .9, spb * .1); w.sing(67, spb * .9, spb * .6);
+        hearFor(w.x);
+        shot("sing-recording");
+        check(R->notes.size() == before.size() + 2 && now2().size() == before.size(), "the notes show in the clip while you sing");
+        press1("■ Stop");
+        auto v = now2();
+        std::string got;
+        for (auto& k : v) got += std::to_string(k.p) + "@" + std::to_string(k.s) + " ";
+        check(!A->playing() && v.size() == 3 && v[1].p == 64 && approx(v[1].s, z + 1, .26) && v[2].p == 67 && approx(v[2].s - v[1].s, 1, .26), "Stop: the take is in the clip beside the old note: " + got);
+        check(S->history().undoSteps().size() == undoN + 1, "the take is one undo step");
+        A->undo(); frame();
+        check(now2().size() == before.size(), "undo takes the whole take out");
+        // Replace, the end of the clip stops it, closing the window mid-take keeps the take
+        R->sing()->o.replace = true;
+        press1("● Record");
+        w.x.clear(); w.rest(spb); w.sing(62, spb * .9, spb * .6);
+        hearFor(w.x);
+        key(Key::Escape);
+        if (R->toolWindow(ui::PianoRoll::WSing)) R->openSing();
+        v = now2();
+        check(!R->sing() && v.size() == 1 && v[0].p == 62, "Replace clears the clip's notes; closing the window keeps the take (" + std::to_string(v.size()) + ")");
+        if (A->playing()) A->stop();
+        press1("Sing");
+        R->sing()->o.replace = false;
+        press1("Drums");
+        settle(0.1);
+        shot("sing-drums");
+        check(R->singOpts.mode == 2 && R->settingsJson().find("\"sing\"") != std::string::npos, "the window's settings are kept");
+        press1("Chords");
+        shot("sing-chords");
+        press1("Listen");
+        press1("● Record");
+        w.x.clear(); w.rest((R->clipLen + 1) * spb);
+        if (w.x.size() < 48000 * 60) { hearFor(w.x); check(!A->playing() && !R->sing()->taking(), "Record stops at the end of the clip"); }
+        R->openSing();
+        check(!R->sing(), "Sing closes");
+        eng.heard = {};
+        if (A->playing()) A->stop();
+        if (loop0) A->toggleLoop();
+        R->singOpts = so;
+        R->settingsChanged();
+      }
       // the controller lane
       R->setLane("pb");
       frame();

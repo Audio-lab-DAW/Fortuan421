@@ -112,3 +112,9 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - `AppCore::key` gives it every key before the shortcuts, except while a view is `typing()` or a dialog is open. Keys count by place (`KeyEvent::pos`, filled by the Mac, Windows and web layers), so AZERTY plays the same shape.
 - With the piano off the letters stay shortcuts, also when a track is armed (the old app played notes then; here R and L must work after arming). Every note also goes to `midiwin::hub()` (Capture).
 - The note editor's own Keys button (A W S E D ...) is unchanged; while the window is on, the window gets the keys first.
+
+## Sing window (restore part G4, 22 Dec 2026)
+- `pianoroll/sing.*` (no drawing): microphone samples in, notes out. Pitch tracker and live note finder are the engine's (`instruments/sing_front.h`); chords on the sung note, beatbox hits (three features, Teach), Measure for the gate, writing with quantize / minimum length / octave, and the whole take decoded again with look-ahead when Record stops (`singTake`), which is what the clip keeps.
+- `pianoroll/sing_window.cpp`: the window (Notes / Chords / Drums, Listen, Record, the pitch picture, settings). It ticks only while the microphone is on. A take is one undo step; when the song loops, each round is written so the next one plays it. "From a file…" is the command `note.sing`.
+- Microphone: engine command `{"cmd":"hear","on":true,"uid":..}` and `thal::hearTake()` (`song::Engine::hear`, `hearTake`): a lock-free mono ring with the song's beat at each buffer's start, placed like a recorded take. Whoever closes the input must leave it open while `gHear.on`.
+- Tests: `singChecks()` and the window in `pianoroll_test`; the engine path in `play_test` (the null device's 440 Hz input).

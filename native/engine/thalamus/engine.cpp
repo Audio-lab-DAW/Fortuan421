@@ -717,6 +717,17 @@ uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, fl
 }
 void previewStop() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.stop(); }
 bool previewPlaying() { return PVW.playing(); }
+double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks) {
+    uint64_t r = gHear.r.load(std::memory_order_relaxed), k = gHear.br.load(std::memory_order_relaxed);
+    const uint64_t kw = gHear.bw.load(std::memory_order_acquire);
+    for (; k < kw; k++) {
+        const auto b = gHear.blk[k % HearRing::B];
+        for (int i = 0; i < b.n; i++) mono.push_back(gHear.x[(r + (uint64_t)i) % HearRing::N]);
+        r += (uint64_t)b.n; blocks.push_back({b.n, b.beat});
+    }
+    gHear.r.store(r, std::memory_order_release); gHear.br.store(k, std::memory_order_release);
+    return E.input.rate;
+}
 void syncOut(bool on, bool clock, bool mtc, double fps) {
     NPS.clock = clock; NPS.mtc = mtc; NPS.fps = fps == 24 || fps == 25 || fps == 30 || std::fabs(fps - 29.97) < 0.01 ? fps : 25;
     NPS.gen++; NPS.on = on;

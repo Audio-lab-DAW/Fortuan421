@@ -715,6 +715,32 @@ std::string PianoRoll::settingsJson() const {
   qj.set("gv", q.gv);
   qj.set("tk", q.tk);
   j.set("q", qj);
+  const pr::SingOpts& so = singOpts;
+  frame::Json sj = frame::Json::object();
+  sj.set("key", so.key);
+  sj.set("root", so.root);
+  sj.set("scale", so.scale);
+  sj.set("voice", so.voice);
+  sj.set("resp", so.resp);
+  sj.set("gate", so.gate);
+  sj.set("minMs", so.minMs);
+  sj.set("relMs", so.relMs);
+  sj.set("quant", so.quant);
+  sj.set("oct", so.oct);
+  sj.set("vel", so.vel);
+  sj.set("chord", so.chord);
+  sj.set("bass", so.bass);
+  sj.set("replace", so.replace);
+  sj.set("mode", so.mode);
+  for (int k = 0; k < 3; ++k) {
+    if (!so.taught[k]) continue;
+    frame::Json d = frame::Json::object();
+    d.set("zc", so.drum[k].zc);
+    d.set("hf", so.drum[k].hf);
+    d.set("lf", so.drum[k].lf);
+    sj.set(pr::singDrumName(k), d);
+  }
+  j.set("sing", sj);
   return j.dump();
 }
 
@@ -757,6 +783,18 @@ void PianoRoll::applySettings(const std::string& text) {
   capWherePlayed = b("capWherePlayed", capWherePlayed);
   fS->chordRowOn = b("chordRow", fS->chordRowOn);
   if (fCanvas) fCanvas->rowH = std::clamp((float)j.getNum("height", fCanvas->rowH), 4.f, 40.f);
+  if (const frame::Json* sj = j.find("sing"); sj && sj->type == frame::Json::Obj) {
+    pr::SingOpts& so = singOpts;
+    auto si = [&](const char* k, int& v, int lo, int hi) { v = std::clamp((int)sj->getNum(k, v), lo, hi); };
+    auto sb = [&](const char* k, bool& v) { const frame::Json* x = sj->find(k); if (x && x->type == frame::Json::Bool) v = x->b; };
+    si("key", so.key, 0, 2); si("root", so.root, 0, 11); si("voice", so.voice, 0, 2); si("resp", so.resp, 0, 2); si("gate", so.gate, -70, -20);
+    si("minMs", so.minMs, 20, 250); si("relMs", so.relMs, 30, 300); si("oct", so.oct, -2, 2); si("chord", so.chord, 0, (int)pr::singChords().size() - 1); si("mode", so.mode, 0, 2);
+    sb("vel", so.vel); sb("bass", so.bass); sb("replace", so.replace);
+    so.scale = sj->get("scale", so.scale);
+    so.quant = std::clamp(sj->getNum("quant", so.quant), 0.0, 1.0);
+    for (int k = 0; k < 3; ++k)
+      if (const frame::Json* d = sj->find(pr::singDrumName(k)); d && d->type == frame::Json::Obj) { so.taught[k] = true; so.drum[k] = {d->getNum("zc", 0), d->getNum("hf", 0), d->getNum("lf", 0)}; }
+  }
   if (const frame::Json* qj = j.find("q"); qj && qj->type == frame::Json::Obj) {
     auto qb = [&](const char* k, bool d) { const frame::Json* v = qj->find(k); return v && v->type == frame::Json::Bool ? v->b : d; };
     q.g = (int)qj->getNum("g", q.g);

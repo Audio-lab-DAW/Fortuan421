@@ -17,6 +17,7 @@
 #include "pianoroll/extras.h"
 #include "pianoroll/feel.h"
 #include "pianoroll/note_ops.h"
+#include "pianoroll/sing.h"
 
 namespace fn::ui {
 
@@ -128,7 +129,12 @@ class PianoRoll : public View {
   void openFeel(int tab);                    // 0 Groove pool, 1 Humanize, 2 Chords; again closes it
   void openChance();
   void openSlide();
-  enum Win { WFeel, WChance, WSlide, kWins };
+  void openSing();                           // Sing to notes (sing_window.cpp); again closes it
+  void closeSing();
+  pr::Sing* sing() const;                    // the open window's ear (tests), null when closed
+  pr::SingOpts singOpts;
+  std::function<std::string()> micInput;     // the input device picked in the settings
+  enum Win { WFeel, WChance, WSlide, WSing, kWins };
   View* toolWindow(Win w) const { return fWin[w]; }
   void toolWindowClosed(Win w) { fWin[w] = nullptr; fWinRefresh[w] = nullptr; refreshBar(); }
   std::function<void()> fWinRefresh[kWins];  // the notes or the selection changed

@@ -485,6 +485,7 @@ void PianoRoll::buildFxBar() {
                                   "Glide the pitch and shape the loudness of the selected notes"};
   const char *stampTip = "Chord: Draw and Paint write a whole chord with one click", *lockTip = "Scale lock: new and moved notes, and the keyboard piano, stay on the notes of the key",
              *liveTip = "Live quantize: slide above 0% to quantize this clip while you listen; 0% (or a double-click) puts the played timing back";
+  const char* singTip = "Sing to notes: hum a melody or chord, or beatbox a rhythm, and it is written into this clip";
   auto wins = [this](int i) { if (i == WFeel) openFeel(fWin[WFeel] ? -1 : 0); else if (i == WChance) openChance(); else openSlide(); };
   auto live = [this](Slider*& sl, Label*& lab, View* to) {
     sl = to->add<Slider>(84);
@@ -515,9 +516,10 @@ void PianoRoll::buildFxBar() {
   live(fLiveSl, fLiveLab, bar);
   fLiveSl->tip = liveTip;
   bar->add<View>()->width(8);
-  for (int i = 0; i < kWins; ++i) { fWinBtn[i] = bar->add<Button>(kWin[i], [wins, i] { wins(i); }); fWinBtn[i]->tip = kWinTip[i]; }
+  for (int i = 0; i < WSing; ++i) { fWinBtn[i] = bar->add<Button>(kWin[i], [wins, i] { wins(i); }); fWinBtn[i]->tip = kWinTip[i]; }
   bar->add<Button>("Generate", [this] { runCommand("note.generate"); })->tip = "Make drums, melodies, chords and basses";
-  bar->add<Button>("Sing", [this] { runCommand("note.sing"); })->tip = "Sing or hum notes into this clip";
+  fWinBtn[WSing] = bar->add<Button>("Sing", [this] { openSing(); });
+  fWinBtn[WSing]->tip = singTip;
   // in the clip: the second round bar
   PicBar* pic = add<PicBar>();
   fPicBar2 = pic;
@@ -538,9 +540,9 @@ void PianoRoll::buildFxBar() {
   live(fPicLiveSl, fPicLiveLab, pic);
   fPicLiveSl->tip = liveTip;
   pic->add<PicSep>(); ++fPicSeps2;
-  for (int i = 0; i < kWins; ++i) fPicWin[i] = pill(kWin[i], false, [wins, i] { wins(i); }, kWinTip[i]);
+  for (int i = 0; i < WSing; ++i) fPicWin[i] = pill(kWin[i], false, [wins, i] { wins(i); }, kWinTip[i]);
   pill("Generate", false, [this] { runCommand("note.generate"); }, "Make drums, melodies, chords and basses");
-  pill("Sing", false, [this] { runCommand("note.sing"); }, "Sing or hum notes into this clip");
+  fPicWin[WSing] = pill("Sing", false, [this] { openSing(); }, singTip);
 }
 
 float PianoRoll::fxBarWidth() const { return fn::ui::picBarWidth(fPicPills2, fPicSeps2) + 24 + 84 + 30 + 12; }

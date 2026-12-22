@@ -64,6 +64,10 @@ int setParam(uint64_t gen, int handle, double base, double raw = 0, bool hasRaw 
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain = 0.8f);
 void previewStop();          // every preview fades out
 bool previewPlaying();
+// task NTE: what the microphone heard since the last call ({"cmd":"hear"} switches it on), mono, in blocks with the song beat
+// that was heard when each block's first sample came in (NAN while the song stands still). One reader; never waits.
+struct HearBlock { int frames = 0; double beat = 0; };
+double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks);   // appends; returns the input's rate
 // task NGP8: MIDI clock and time code out, timed to the sample the device plays (np_sync.h). syncDrain hands over the messages
 // made since the last call (UI thread or a MIDI thread): ns = steady-clock time the message's sample leaves for the device.
 struct SyncEvent { int64_t ns = 0; std::vector<unsigned char> bytes; };

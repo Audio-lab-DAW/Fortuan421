@@ -294,6 +294,16 @@ class ThalEngine : public Engine {
     ask("{\"cmd\":\"record\",\"tracks\":\"" + esc(tracks) + "\",\"dir\":\"" + esc(dir) + "\"" +
         (recordInput.empty() ? std::string() : ",\"uid\":\"" + esc(recordInput) + "\"") + "}", std::move(done));
   }
+  void hear(bool on, const std::string& uid, std::function<void(bool, std::string)> done) override {
+    ask(on ? "{\"cmd\":\"hear\",\"on\":true" + (uid.empty() ? std::string() : ",\"uid\":\"" + esc(uid) + "\"") + "}" : std::string("{\"cmd\":\"hear\",\"on\":false}"),
+        done ? std::move(done) : [](bool, std::string) {});
+  }
+  double hearTake(std::vector<float>& x, std::vector<HearBlock>& blocks) override {
+    std::vector<thal::HearBlock> b;
+    const double r = thal::hearTake(x, b);
+    for (const auto& k : b) blocks.push_back({k.frames, k.beat});
+    return r;
+  }
   void recordStop(std::function<void(bool, std::string)> done) override { ask("{\"cmd\":\"record\",\"off\":true}", std::move(done)); }
 
  private:
