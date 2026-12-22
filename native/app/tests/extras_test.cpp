@@ -443,6 +443,16 @@ void testFloating(const std::string& out) {
     shot(0);
   };
   levels("float-levels.png");
+  {  // scrolled all the way down, the last track and the Master row stand clear of the panels
+    const float y = A->view().y0;
+    A->scrollBy(0, 1e6f);
+    a.settle(0.3);
+    const float foot = A->timeline()->winRect().top() + A->contentHeight() - A->view().y0;
+    check(foot <= D->areaRect().top() - 20, "the last tracks scroll clear of the devices panel (" + std::to_string(D->areaRect().top() - foot) + " points)");
+    a.png("float-end.png");
+    A->scrollBy(0, y - A->view().y0);
+    a.settle(1);
+  }
   // the devices put away: the transport bar floats alone; the Map gone: it floats over the tracks at the window's foot
   a.app->showDevices(false);
   A->showMap(false);

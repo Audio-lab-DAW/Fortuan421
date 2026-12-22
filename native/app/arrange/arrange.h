@@ -452,6 +452,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float minTrackScale() const { return 24 / fV.rowH; }
   float maxTrackScale() const;          // one track fills the view
   static constexpr double kPpbMin = 0.5, kPpbMax = 400;
+  static constexpr double kPastEnd = 40000;  // beats the view scrolls past the song's end (10,000 bars)
   // map_box.cpp: a place in the track list that stays put while the rows change height (under the tracks: points)
   struct RowPos { int track = 0; float in = 0; };
   RowPos rowAt(float yContent) const;

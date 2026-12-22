@@ -584,8 +584,9 @@ void ArrangeScreen::showRow(int t) {
 
 void ArrangeScreen::viewChanged() {
   float maxY = std::max(0.f, contentHeight() - fTimeline->frame().height() + 40);
+  // to the right the view goes on freely, at every zoom: the song's end is no wall (Ilja, 22 Dec 2026)
   // left of the song start is the loop dock, above it the clip dock (the space above the tracks belongs to it)
-  fV.x0 = std::clamp(fV.x0, fSong ? dock()->minBeat() : 0.0, std::max(0.0, (fSong ? fSong->endBeat : 64) + 64 - timelineWidth() / fV.ppb));
+  fV.x0 = std::clamp(fV.x0, fSong ? dock()->minBeat() : 0.0, (fSong ? fSong->endBeat : 64) + kPastEnd);
   fV.y0 = std::clamp(fV.y0, fSong ? -dock()->topRoom() : 0.f, maxY);
   if (fSong && fSong->liveOn) clampLive();
   if (const bool on = fV.x0 < -1e-6; on != fDockOn) { fDockOn = on; fDockBtn->setOn(on); }

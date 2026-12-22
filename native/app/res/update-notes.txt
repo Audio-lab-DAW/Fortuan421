@@ -1,3 +1,4 @@
+v1.833 The arrangement scrolls to the right as far as you like, at every zoom. It no longer stops shortly after the end of the song.
 v1.833 The light of lit buttons is calmer and more real: the glow around a lit button is 80% weaker, the light it throws on the buttons and screens next to it is 20% weaker and is a thin line on their edge without a glow of its own. The glow of R on a track now goes off together with the button.
 v1.833 The playhead runs all the way down to the Mixer beside its tab, instead of stopping a little above it.
 v1.833 The levels of the tracks stay behind the devices panel and the transport bar. They were drawn over the Bass mono, Width and FX buttons.
