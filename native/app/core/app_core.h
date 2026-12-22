@@ -192,6 +192,8 @@ class AppCore {
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
   void feedDock();
+  void feedDucks();
+  std::vector<song::Engine::DeviceReport> fReports;
   void feedEqs();
   std::vector<song::EqSpectrum> fEqGot;
   double fEqAsked = -1;

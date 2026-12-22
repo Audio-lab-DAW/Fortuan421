@@ -16,6 +16,7 @@
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
 #include "devices/dock.h"
+#include "devices/duck.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -781,6 +782,114 @@ int main(int argc, char** argv) {
     check(a.param(0, 0, "bands").size() == 1 && band(0).get("dyn").boolean() && band(0).get("dr").num() == -10 && band(0).get("th").num() == -34, "the preset Dynamic de-ess reacts again");
     a.png("eq-deess.png");
     check(a.song()->save(out + "/eq-saved.421", err) && a.app->openSong(out + "/eq-saved.421") && (a.settle(), band(0).get("dyn").boolean() && P()->state().bands[0].th == -34), "saved and opened again");
+  }
+  // ---- the Ducker's sidechain window: opened from the device, live, turned, presets, swapped, removed, undone
+  if (gEngine <= 0) {
+    const std::string file = out + "/duck.421";
+    {
+      song::Song seed;
+      Value v;
+      fm::json::read(R"({"bpm":120,"master":0,"tracks":[
+{"id":"tk","name":"Kick","kind":"inst","color":"#ff7a7a","vol":0.8,"pan":0,"inst":{"preset":"kick"},"sends":{},"lanes":[],"clips":[],"fx":[]},
+{"id":"tb","name":"Bass","kind":"inst","color":"#4cc9f0","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],
+"clips":[{"id":"c1","name":"a","start":0,"len":16,"off":0,"loop":false,"notes":[{"s":0,"l":16,"p":45,"v":0.9}]}],
+"fx":[{"id":"d1","type":"duck","on":true,"p":{"src":"tk","amt":70,"th":-30,"gain":0,"at":1,"hd":30,"rl":200,"cv":0,"la":0,"ff":120,"fo":"low","ls":false}}]}]})", v, err);
+      check(seed.openValue(v, "Duck") && seed.save(file, err), "a song with a Ducker " + err);
+    }
+    song::setSimMeters(true);
+    App a(out, file, 2100);
+    ui::ArrangeScreen* A = a.app->arrangement();
+    dev::DevicesDock* D = a.app->devicesDock();
+    A->selectTrack(1);
+    a.settle();
+    auto fxOf = [&](int t) { return a.song()->value().get("tracks").at((size_t)t).get("fx"); };
+    auto p = [&](const char* k) { return fxOf(1).at(0).get("p").get(k); };
+    auto W = [&] { return D->duckWindow("d1"); };
+    auto inside = [&](ui::View* in, const std::string& text) -> ui::View* {  // a button in there by its text
+      ui::View* got = nullptr;
+      std::function<void(ui::View*)> walk = [&](ui::View* v) {
+        if (v->hidden()) return;
+        if (v != in && v->describe() == text && !v->asLabel()) got = v;
+        for (auto& k : v->children()) walk(k.get());
+      };
+      if (in) walk(in);
+      return got;
+    };
+    auto inWin = [&](const std::string& text) { return inside(W(), text); };
+    auto hit = [&](const std::string& text) {
+      ui::View* v = inWin(text);
+      check(v != nullptr, "the window has " + text);
+      if (v) a.click(v->winRect().center());
+      a.settle();
+    };
+    a.png("duck-device.png");
+    if (ui::View* b = inside(D->chain(), "Window")) a.click(b->winRect().center());
+    a.settle();
+    check(W() && a.find("Bass ducks every time Kick plays"), "the Ducker's Window button opens the sidechain window: who ducks for whom");
+    a.png("duck-window.png");
+    const int loads = A->stats.loads;
+    A->play(0);
+    a.settle(2);
+    check(A->engine().reportIds == "d1", "the engine is asked for this Ducker's reports, once");
+    check(W()->graph().live(a.now) && W()->graph().mostDb() < -6, "while the song plays the window shows the trigger and the ducking (" + std::to_string(W()->graph().mostDb()) + " dB)");
+    a.png("duck-live.png");
+    A->selectTrack(0);
+    a.settle();
+    check(W() && W()->graph().live(a.now), "the window stays, live, while another track is picked");
+    A->stop();
+    a.settle(1);
+    const long f0 = a.frames;
+    a.settle(1);
+    check(!W()->graph().live(a.now) && a.frames - f0 < 5, "after Stop it shows the shape again and rests (" + std::to_string(a.frames - f0) + " frames in a second)");
+    // a dial
+    ui::Dial* d = W()->dial("amt");
+    const SkPoint c = d->winRect().center();
+    a.app->pointer({PointerEvent::Down, c.x(), c.y(), 0, 1, 0});
+    a.app->pointer({PointerEvent::Move, c.x(), c.y() - 30, 0, 1, 0});
+    a.app->pointer({PointerEvent::Up, c.x(), c.y() - 30, 0, 1, 0});
+    a.settle(0.6);  // the song gets it 0.3 s after the last move
+    check(p("amt").num() > 75 && A->stats.loads == loads, "Duck amount turns in the window, heard at once without a new scene (" + std::to_string(p("amt").num()) + ")");
+    a.song()->undo(); A->edited(true); a.settle();
+    check(p("amt").num() == 70 && std::fabs(W()->state().v.at("amt") - 70) < 1e-6, "Undo turns it back, in the window too");
+    hit("Band");
+    check(p("fo").str() == "band" && inWin("Only this band"), "Listen to: Band, with Focus and Only this band");
+    hit("Only this band");
+    check(p("bd").boolean() || p("bd").num() == 1, "Only this band is kept in the song");
+    a.png("duck-band.png");
+    hit("Spectral");
+    check(p("fo").str() == "spec", "Listen to: Spectral");
+    hit("Hear it");
+    check(inWin("Hearing it") && (p("ls").boolean() || p("ls").num() == 1), "Hear it plays the trigger");
+    hit("Hearing it");
+    hit("Presets");
+    a.png("duck-presets.png");
+    a.pick("Big pump");
+    a.settle();
+    check(p("amt").num() == 95 && p("src").str() == "tk", "a preset changes the settings and keeps the trigger");
+    hit("\xE2\x87\x84");
+    check(fxOf(1).size() == 0 && fxOf(0).size() == 1 && fxOf(0).at(0).get("p").get("src").str() == "tb" && a.find("Kick ducks every time Bass plays"), "Swap: now Kick ducks when Bass plays, the window follows");
+    a.song()->undo(); A->edited(true); a.settle();
+    check(fxOf(1).size() == 1 && fxOf(0).size() == 0 && a.find("Bass ducks every time Kick plays"), "one Undo swaps back");
+    hit("Remove");
+    check(fxOf(1).size() == 0 && !W(), "Remove takes the Ducker off and closes the window");
+    a.song()->undo(); A->edited(true); a.settle();
+    check(fxOf(1).size() == 1 && W(), "Undo brings both back");
+    hit("Show device");
+    check(A->selTrack == 1, "Show device picks its track");
+    // moved by its background, closed, opened again from the menu
+    const SkRect r0 = W()->winRect();
+    const SkPoint g{r0.left() + 5, r0.top() + 60};
+    a.app->pointer({PointerEvent::Down, g.x(), g.y(), 0, 1, 0});
+    for (int i = 1; i <= 5; ++i) a.app->pointer({PointerEvent::Move, g.x() - 20.f * i, g.y(), 0, 1, 0});
+    a.app->pointer({PointerEvent::Up, g.x() - 100, g.y(), 0, 1, 0});
+    a.settle();
+    check(std::fabs(W()->winRect().left() - r0.left() + 100) < 2, "the window moves");
+    D->closeDuck("d1");
+    a.settle();
+    check(!W() && fxOf(1).size() == 1 && A->engine().reportIds.empty() == false, "closed: the sidechain stays (its picture in the device goes on)");
+    D->openDuck("tb", "d1");
+    a.settle();
+    check(W() && std::fabs(W()->winRect().left() - r0.left() + 100) < 2, "it opens where it was left (" + std::to_string(r0.left()) + " to " + std::to_string(W() ? W()->winRect().left() : -1) + ")");
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

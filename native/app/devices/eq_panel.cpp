@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "devices/duck.h"
 #include "devices/eq.h"
 #include "devices/panel.h"
 
@@ -26,7 +27,19 @@ void PictureView::setSpectrum(const std::vector<float>& post, const std::vector<
   animate();
 }
 
+void PictureView::setDuck(int count, float key, float gain) {
+  if (!fDuck) return;
+  fDuck->put(count, key, gain, now());
+  animate();
+}
+
 bool PictureView::tick(double t) {
+  if (fDuck) {
+    if (t - fEqDrawn < 1 / 31.0) return true;
+    fEqDrawn = t;
+    invalidate();
+    return fDuck->step(t);
+  }
   if (!fEq) return false;
   if (t - fEqDrawn < 1 / 31.0) return true;  // at most 30 pictures a second
   fEqDrawn = t;

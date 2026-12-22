@@ -81,6 +81,8 @@ DevicesDock::DevicesDock() {
   };
   fHost.panelOf = [this](const std::string& id) { return panelOf(id); };
   fHost.floatDevice = [this](const std::string& id) { floatDevice(id); };
+  fHost.openDuck = [this](const std::string& id) { openDuck(trackId(), id); };
+  fHost.trackLook = [this](const std::string& tid) { return trackLook(tid.empty() ? trackId() : tid); };
   fHost.unfloat = [this](const std::string& id) { unfloat(trackId(), id); };
   fHost.raiseFloat = [this](const std::string& id) { raise(trackId(), id); };
   fHost.floating = [this](const std::string& id) { return floating(id); };
@@ -281,6 +283,7 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
   items.push_back({isOn ? "Turn off" : "Turn on", [this, at, isOn] {
     editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) xs[(size_t)i] = fm::objWith(xs[(size_t)i], fm::key("on"), fm::Value::boolean(!isOn)); });
   }});
+  if (f.get("type").str() == "duck") items.push_back({"Open the sidechain window", [this, id] { openDuck(trackId(), id); }});
   ui::MenuItem copy{"Copy device", [this, id] {
     flush();
     const fm::Value v = deviceValue(id);
@@ -375,6 +378,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
       if (fTracks.at(i).get("inst").isObj() || fTracks.at(i).get("fx").size()) { fTrack = (int)i; break; }
   }
   syncFloats();
+  syncDucks();
   syncMacros();
   if (shape() != fShape) { later(); return; }
   if (fTrack >= 0) fStrip->setTrack(trackValue(), fTrack);
@@ -881,6 +885,8 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->remotesView = within(tid, fHost.remotesView);
   h->setRemotesView = within(tid, fHost.setRemotesView);
   h->unfloat = within(tid, fHost.unfloat);
+  h->openDuck = within(tid, fHost.openDuck);
+  h->trackLook = within(tid, fHost.trackLook);
   h->raiseFloat = within(tid, fHost.raiseFloat);
   h->floating = [](const std::string&) { return true; };
   // these open in the dock, so the dock shows the track first
@@ -1044,6 +1050,131 @@ void DevicesDock::syncFloats() {
     f.win->setTrack(std::string(T.get("name").str()), song::parseColor(col.isStr() ? col.str() : "", 0xff888888));
   }
   if (moved) pinsChanged();
+}
+
+// ---- the Ducker's sidechain window
+
+std::pair<std::string, SkColor> DevicesDock::trackLook(const std::string& tid) const {
+  const int t = trackIndex(tid);
+  if (t < 0) return {tid.empty() ? "" : "missing track", 0xff888888};
+  const fm::Value col = fTracks.at((size_t)t).get("color");
+  return {trackName(fTracks, tid), song::parseColor(col.isStr() ? col.str() : "", 0xff888888)};
+}
+
+DuckWindow* DevicesDock::duckWindow(const std::string& id) const {
+  for (auto& d : fDucks) if (d.fid == id) return d.win;
+  return nullptr;
+}
+
+void DevicesDock::closeDuck(const std::string& id) {
+  for (size_t i = 0; i < fDucks.size(); ++i) {
+    if (fDucks[i].fid != id) continue;
+    DuckWindow* w = fDucks[i].win;
+    fDucks.erase(fDucks.begin() + (long)i);
+    if (w && window() && window()->hasLayer(w)) window()->closeLayer(w);
+    return;
+  }
+}
+
+void DevicesDock::openDuck(const std::string& tid, const std::string& id) {
+  if (!window()) return;
+  for (auto& d : fDucks) if (d.fid == id && d.win) { window()->raise(d.win); return; }
+  fDucks.push_back({tid, id, nullptr});
+  syncDucks();
+}
+
+// the windows against the song. A Ducker that is gone closes its window; it comes back when that is undone
+void DevicesDock::syncDucks() {
+  if (!window()) return;
+  for (size_t i = 0; i < fDucks.size(); ++i) {
+    Duck& k = fDucks[i];
+    std::optional<DeviceState> st;
+    for (size_t t = 0; t < fTracks.size() && !st; ++t)  // (it may have moved to another track: swapped, or that undone)
+      for (auto& s : devicesOfTrack(fTracks.at(t)))
+        if (s.id == k.fid && s.type == "duck") {
+          st = s;
+          const std::string tid(fTracks.at(t).get("id").str());
+          if (tid != k.tid && k.win) { window()->closeLayer(k.win); k.win = nullptr; }
+          k.tid = tid;
+          break;
+        }
+    if (!st) {
+      if (k.win) window()->closeLayer(k.win);
+      k.win = nullptr;
+      continue;
+    }
+    auto look = [this](const std::string& tid) { auto [n, c] = trackLook(tid); return TrackLook{n, c}; };
+    if (!k.win) {
+      const DeviceDef* d = Catalog::get().find("duck", false);
+      if (!d) return;
+      auto w = std::make_unique<DuckWindow>(*d, *st, floatHost(k.tid));
+      DuckWindow* W = w.get();
+      const std::string id = k.fid;
+      W->winId = "Sidechain";
+      W->onClose = [this, id] { closeDuck(id); };
+      W->onSwap = [this, id] { swapDuck(id); };
+      W->onShow = [this, id] {
+        for (auto& d : fDucks) if (d.fid == id && selectTrack) { selectTrack(trackIndex(d.tid)); return; }
+      };
+      W->onPick = [this, id](SkPoint at) {
+        std::string tid;
+        for (auto& d : fDucks) if (d.fid == id) tid = d.tid;
+        DuckWindow* w = duckWindow(id);
+        if (!w) return;
+        auto items = trackPickItems(fTracks, tid, w->state().keySrc, [this, tid, id](std::string src) {
+          DuckWindow* w = duckWindow(id);
+          if (!w) return;
+          DeviceState s = w->state();
+          s.keySrc = std::move(src);
+          floatHost(tid)->changed(s, "sidechain");
+        }, true);
+        openMenu(*window(), std::move(items), at);
+      };
+      k.win = W;
+      const SkSize V = window()->size();
+      const float n = 26.f * (float)i;
+      SkPoint at{std::max(8.f, V.width() * 0.5f - 186 + n), std::max(60.f, V.height() * 0.5f - 280 + n)};
+      if (auto it = window()->places.find(W->winId); it != window()->places.end()) at = {it->second.x() + n, it->second.y() + n};
+      window()->openLayer(std::move(w), at, false, false);
+    } else {
+      k.win->setState(*st);
+    }
+    k.win->setTracks(st->keySrc.empty() ? TrackLook{} : look(st->keySrc), look(k.tid));
+  }
+}
+
+void DevicesDock::swapDuck(const std::string& id) {
+  flush();
+  std::string tid, src;
+  for (auto& d : fDucks) if (d.fid == id && d.win) { tid = d.tid; src = d.win->state().keySrc; }
+  const int b = trackIndex(tid), a = trackIndex(src);
+  if (a < 0 || b < 0 || a == b || !writeEffects) return;
+  // without this Ducker: does the trigger's sound go into this track (a group, a send)? Then it cannot listen to it
+  std::vector<fm::Value> xs, to;
+  fm::Value moved;
+  const fm::Value F = fTracks.at((size_t)b).get("fx"), G = fTracks.at((size_t)a).get("fx");
+  for (size_t i = 0; i < F.size(); ++i) F.at(i).get("id").str() == id ? (void)(moved = F.at(i)) : xs.push_back(F.at(i));
+  if (!moved.isObj()) return;
+  std::vector<fm::Value> T;
+  for (size_t i = 0; i < fTracks.size(); ++i) T.push_back((int)i == b ? fm::objWith(fTracks.at(i), fm::key("fx"), fm::makeArr(std::vector<fm::Value>(xs))) : fTracks.at(i));
+  if (feeds(fm::makeArr(std::move(T)), src, tid)) {
+    window()->notify("Not possible: " + trackName(fTracks, src) + " plays into " + trackName(fTracks, tid) + ".");
+    return;
+  }
+  for (size_t i = 0; i < G.size(); ++i) to.push_back(G.at(i));
+  to.push_back(withSidechain(moved, tid));
+  const std::string says = trackName(fTracks, src) + " now ducks when " + trackName(fTracks, tid) + " plays.";
+  writeEffects({{b, fm::makeArr(std::move(xs))}, {a, fm::makeArr(std::move(to))}}, "Swap the sidechain");
+  window()->notify(says);
+}
+
+void DevicesDock::eachDuck(const std::function<void(const std::string&, const std::function<void(int, float, float)>&)>& f) {
+  auto panel = [&](DevicePanel& p) {
+    if (p.def().type == "duck" && p.state().on && p.visualShown()) f(p.state().id, [&p](int n, float k, float g) { p.picture()->setDuck(n, k, g); });
+  };
+  if (!hidden()) for (DevicePanel* p : fChain->panels()) panel(*p);
+  eachFloat([&](int, DevicePanel& p) { panel(p); });
+  for (auto& d : fDucks) if (d.win && d.win->state().on) f(d.fid, [w = d.win](int n, float k, float g) { w->put(n, k, g); });
 }
 
 }  // namespace fn::dev

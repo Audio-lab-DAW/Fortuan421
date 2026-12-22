@@ -118,6 +118,17 @@ class SimEngine : public Engine {
     }
     return true;
   }
+  bool deviceReports(std::vector<DeviceReport>& out) override {  // made up: a trigger on every beat and a duck under it
+    out.clear();
+    if (!gSimMeters || !fPlaying || reportIds.empty()) return false;
+    const double ph = std::fmod(fLast, 1.0), k = std::exp(-ph * 9), g = 1 - 0.7 * std::max(0.0, 1 - ph * 1.6);
+    for (size_t a = 0; a <= reportIds.size();) {
+      const size_t b = std::min(reportIds.find(',', a), reportIds.size());
+      out.push_back({reportIds.substr(a, b - a), 3, {(float)k, (float)g}});
+      a = b + 1;
+    }
+    return true;
+  }
   bool eqSpectra(std::vector<EqSpectrum>& out) override {  // made up: a bass hump and air, moving with the beat
     out.clear();
     if (!gSimMeters || !fPlaying || eqIds.empty()) return false;

@@ -19,6 +19,13 @@ bool Song::setTrackDevices(int track, const char* key, fm::Value v, bool live) {
   return done(t, live);
 }
 
+bool Song::setEffects(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label) {
+  for (auto& [t, v] : perTrack) if (t < 0 || t >= (int)tracks.size()) return false;
+  fm::Tx t = tx(label, false);
+  for (auto& [i, v] : perTrack) t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("fx"))}, v);
+  return done(t, false);
+}
+
 bool Song::setKnob(const std::string& pid, double v, bool live) {
   using fm::Seg;
   using fm::Value;

@@ -111,6 +111,12 @@ class Engine {
   virtual void eqSpectrum(const std::string& ids, const std::string& pre) { eqIds = ids; eqPre = pre; ++eqAsked; }
   virtual bool eqSpectra(std::vector<EqSpectrum>& out) { (void)out; return false; }
   std::string eqIds, eqPre;
+  // the display reports of the devices whose picture shows (ids with commas, "" = none): what the engine's drRead gives, about 30
+  // a second. Reports since the last call (false = none).
+  struct DeviceReport { std::string id; int count = 1; std::vector<float> v; };
+  virtual void wantReports(const std::string& ids) { reportIds = ids; }
+  virtual bool deviceReports(std::vector<DeviceReport>& out) { (void)out; return false; }
+  std::string reportIds;
   int eqAsked = 0;
   // task SPB: the tracks that must answer at once (selected, armed, played from the keyboard). While a song plays, the engine
   // renders every other track a little ahead on its own thread (two buffers), so a busy screen or a heavy track cannot

@@ -318,7 +318,7 @@ jobs:
           al_win_cmake native build out/cmake.txt || exit 1
           cmake --build build --config Release --parallel 4 -- -m 2>&1 | tee out/build.txt | grep -E ' error |error:|LNK[0-9]+' | head -80 || true
           B=build/Release
-          for t in alengine alengine_null aldoc alrender albus almix alnodes aldspcheck aletapecheck almbcheck alfx2check alfiltcheck alhallcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck; do
+          for t in alengine alengine_null aldoc alrender albus almix alnodes aldspcheck aletapecheck almbcheck alfx2check alfiltcheck alhallcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck; do
             test -f $B/$t.exe && echo "built $t" || echo "MISSING $t"
           done | tee out/built.txt
           ls build/instruments/Release/inst_check.exe 2>/dev/null && echo "built inst_check" | tee -a out/built.txt || echo "MISSING inst_check" | tee -a out/built.txt
@@ -327,7 +327,7 @@ jobs:
         run: |
           B=build/Release; fails=""
           $B/aldspcheck > out/dspcheck.json || fails="$fails aldspcheck"; tail -c 300 out/dspcheck.json; echo
-          for t in almbcheck alfx2check alfiltcheck alhallcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck; do
+          for t in almbcheck alfx2check alfiltcheck alhallcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck; do
             $B/$t > out/$t.txt 2>&1 || fails="$fails $t"; tail -1 out/$t.txt
           done
           ETAPE_CPU_SLACK=3 $B/aletapecheck > out/etapecheck.txt 2>&1 || fails="$fails aletapecheck"; tail -1 out/etapecheck.txt

@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 9): device pictures per family (see pictures.h).
 #include "devices/pictures.h"
 
+#include "devices/duck.h"
 #include "devices/eq.h"
 
 #include "core/text.h"
@@ -116,6 +117,7 @@ int seedOf(const std::string& s) {
 // ------------------------------------------------------------------------------------------------- families
 void dynamics(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
   const auto& t = a.d.type;
+  if (a.duck) { a.duck->draw(c, a.r, a, 28); return; }  // (room for the twin button at the right)
   if (t == "side" || t == "duck") {  // the pump: level over one beat
     float depth = p.n({"depth", "amt"}, 0.7f), shape = p.n({"shape", "rl", "cv"}, 0.5f);
     curve(c, b, a.col, 96, [&](float x) {

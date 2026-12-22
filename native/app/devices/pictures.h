@@ -27,6 +27,7 @@ struct LiveLevels {
 };
 
 class EqGraph;
+class DuckGraph;
 
 struct PicArgs {
   const DeviceDef& d;
@@ -37,6 +38,7 @@ struct PicArgs {
   const LiveLevels* live = nullptr;  // analysis pictures draw these when given
   const TextKit* text = nullptr;    // small numbers in the picture (none in thumbnails)
   EqGraph* eq = nullptr;             // the Pro EQ's own graph (eq.h); without it (a thumbnail) the sum of the bands
+  DuckGraph* duck = nullptr;         // the Ducker's (duck.h); without it one beat of its curve
   SkRect r = SkRect::MakeEmpty();    // set by drawPicture: the whole picture
 };
 

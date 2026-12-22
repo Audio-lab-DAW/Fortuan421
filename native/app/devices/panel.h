@@ -21,6 +21,7 @@ namespace fn::dev {
 inline const std::string kOwnPreset = "my:";
 
 class DevicePanel;
+class DuckGraph;
 
 // what the panels tell the rest of the app (all optional)
 struct DeviceHost {
@@ -52,6 +53,8 @@ struct DeviceHost {
   std::function<void(const std::string& id)> unfloat;
   std::function<void(const std::string& id)> raiseFloat;
   std::function<bool(const std::string& id)> floating;
+  std::function<void(const std::string& id)> openDuck;     // the Ducker's sidechain window
+  std::function<std::pair<std::string, SkColor>(const std::string& trackId)> trackLook;  // name and colour ("" = the device's own track)
   std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
 };
 
@@ -71,6 +74,8 @@ class PictureView : public ui::View {
   std::function<void()> onSelect;                  // only the selection changed
   std::function<void(SkPoint at, int band, double hz, double db)> onEqMenu;
   EqGraph* eq() const { return fEq.get(); }
+  DuckGraph* duck() const { return fDuck.get(); }
+  void setDuck(int count, float key, float gain);  // a report of the Ducker
   // a report of the live spectrum (the EQ's picture then moves until it has fallen away)
   void setSpectrum(const std::vector<float>& post, const std::vector<float>& pre, const std::vector<float>& moves);
   bool tick(double now) override;
@@ -92,6 +97,7 @@ class PictureView : public ui::View {
   TouchPair fPair;
   bool eqPointer(const PointerEvent& e, SkPoint p);
   std::unique_ptr<EqGraph> fEq;
+  std::unique_ptr<DuckGraph> fDuck;
   std::vector<std::pair<double, double>> fEqFrom;  // the bands' frequency and gain when the drag began
   std::set<int> fEqBase;
   double fEqDrawn = -1, fSlope = 0;

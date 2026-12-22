@@ -10,6 +10,7 @@
 #include <string>
 
 #include "devices/browser.h"
+#include "devices/duck.h"
 #include "devices/macros.h"
 #include "devices/mods.h"
 #include "devices/own_presets.h"
@@ -107,6 +108,12 @@ class DevicesDock : public ui::View {
   size_t floats() const;                                // windows open now
   FloatWindow* floatWindow(const std::string& tid, const std::string& id) const;
   void eachFloat(const std::function<void(int track, DevicePanel& p)>& f) const;
+  // the Ducker's sidechain window (from its Window button, its menu, a cable in the Mixer)
+  void openDuck(const std::string& tid, const std::string& id);
+  void closeDuck(const std::string& id);
+  DuckWindow* duckWindow(const std::string& id) const;
+  void eachDuck(const std::function<void(const std::string& id, const std::function<void(int count, float key, float gain)>& put)>& f);  // the ones that show
+  std::function<void(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label)> writeEffects;  // several tracks, one step
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   TrackStrip* strip() const { return fStrip; }
   void devicesMenu();  // the "Devices" drop-down: browsers, drawers, which track
@@ -137,6 +144,11 @@ class DevicesDock : public ui::View {
     std::string type;
   };
   std::vector<std::unique_ptr<Float>> fFloats;
+  struct Duck { std::string tid, fid; DuckWindow* win = nullptr; };
+  std::vector<Duck> fDucks;
+  void syncDucks();
+  void swapDuck(const std::string& id);
+  std::pair<std::string, SkColor> trackLook(const std::string& tid) const;
   std::map<std::string, std::unique_ptr<DeviceHost>> fHosts;  // per track; kept, a closing window's button may still run
   std::vector<DeviceState> fBack;  // devices on their way back into the chain keep their preset's name
   fm::Value fPins;                 // the song's list as last read or written

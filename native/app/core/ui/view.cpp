@@ -724,7 +724,7 @@ void Window::moveLayer(const PointerEvent& e) {
     if (fMoving && l && !l->modal) {
       const std::string n = layerName(v);
       if (!n.empty()) {
-        places[n] = {v->fFrame.x(), v->fFrame.y()};
+        places[n] = l->at;  // not its frame: that is still the last one drawn
         if (onPlaced) onPlaced();
       }
     }

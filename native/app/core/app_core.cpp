@@ -91,6 +91,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (reload && usesProjectKey(*s) && !s->value().get("prKey").isObj()) putKey(*s, fArr->pianoRoll()->root, fArr->pianoRoll()->scaleKey());
     fArr->edited(reload);
   };
+  fDevices->writeEffects = [this](const std::vector<std::pair<int, fm::Value>>& x, const char* label) {
+    if (song::Song* s = fArr->song(); s && s->setEffects(x, label)) fArr->edited(true);
+  };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
   // a device's dials: Touch / Latch / override, lanes, modulators (song/knobs.h ids)
   fDevices->touch = [this](const std::string& pid, double n, int phase) {
@@ -535,7 +538,20 @@ void AppCore::feedDock() {
     p.setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   });
   feedEqs();
+  feedDucks();
   if ((!fDevices->hidden() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
+}
+
+// the Duckers whose picture shows: the engine's own reports of them
+void AppCore::feedDucks() {
+  std::string ids;
+  fDevices->eachDuck([&](const std::string& id, const auto&) { if (("," + ids + ",").find("," + id + ",") == std::string::npos) ids += (ids.empty() ? "" : ",") + id; });
+  song::Engine& e = fArr->engine();
+  if (ids != e.reportIds) e.wantReports(ids);
+  if (ids.empty() || !e.deviceReports(fReports)) return;
+  fDevices->eachDuck([&](const std::string& id, const auto& put) {
+    for (auto& r : fReports) if (r.id == id && r.v.size() >= 2) put(r.count, r.v[0], r.v[1]);
+  });
 }
 
 // the Pro EQs that show their graph: 421Thalamus measures only those (asked again every 1.5 s, it forgets after 6)

@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "devices/panel.h"
+#include "devices/duck.h"
 
 #include "devices/eq.h"
 #include "devices/own_presets.h"
@@ -254,12 +255,13 @@ bool GainFader::scroll(const ScrollEvent& e, SkPoint) {
 PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) : fD(d), fS(s), fPair(touchPair(d)) {
   width(w).height(h);
   if (d.type == "eq") fEq = std::make_unique<EqGraph>();
+  if (d.type == "duck") fDuck = std::make_unique<DuckGraph>();
   tip = d.type == "arp" ? "Drag over the bars: how loud each step plays, down to silent. Drag a number under them: that step's transpose (double-click: 0)"
         : fPair.x ? "Drag the picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
 }
 
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
-  drawPicture(c, bounds(), PicArgs{fD, fS, fD.color, x.th, false, live, &x.text, fEq.get()});
+  drawPicture(c, bounds(), PicArgs{fD, fS, fD.color, x.th, false, live, &x.text, fEq.get(), fDuck.get()});
   if (fD.type != "arp" && (fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
     std::string t;
     if (fPair.x) t += fPair.x->label + " " + fPair.x->format(fS.get(fD, fPair.x->k));
@@ -646,6 +648,11 @@ void DevicePanel::build() {
     fKeyBtn->shrink(0);
     fKeyBtn->tip = "Sidechain: the track this device listens to";
   }
+  if (fD.type == "duck" && fHost && fHost->openDuck) {
+    auto* b = topRow->add<Button>("Window", [this] { fHost->openDuck(fS.id); });
+    b->shrink(0);
+    b->tip = "Open the sidechain window: every setting with the live picture, and it stays while you work on other tracks";
+  }
   for (int i = 0; i < (int)fD.tabs.size() && fD.tabs.size() > 1; ++i) {
     auto* b = fTabsBar->add<Button>(fD.tabs[i].name, [this, i] { selectTab(i); });
     b->tip = fD.tabs[i].tip;
@@ -852,6 +859,12 @@ void DevicePanel::sync() {
   if (fKeyBtn) {
     fKeyBtn->setText(fS.keySrc.empty() ? "Sidechain" : "Sidechain: " + fHost->sidechainName(fS));
     fKeyBtn->setOn(!fS.keySrc.empty());
+  }
+  if (DuckGraph* g = fPic->duck(); g && fHost && fHost->trackLook) {
+    auto [own, col] = fHost->trackLook("");
+    g->own = {own, col};
+    g->src = {};
+    if (!fS.keySrc.empty()) { auto [n, k] = fHost->trackLook(fS.keySrc); g->src = {n, k}; }
   }
   if (fPresetLabel) fPresetLabel->setText(presetText());
   syncRemotes();

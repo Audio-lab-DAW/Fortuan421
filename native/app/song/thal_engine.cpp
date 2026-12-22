@@ -232,6 +232,13 @@ class ThalEngine : public Engine {
     out.swap(fEqs);
     return !out.empty();
   }
+  void wantReports(const std::string& ids) override { std::lock_guard<std::mutex> g(fM); reportIds = ids; if (ids.empty()) fReports.clear(); }
+  bool deviceReports(std::vector<DeviceReport>& out) override {
+    std::lock_guard<std::mutex> g(fM);
+    out.clear();
+    out.swap(fReports);
+    return !out.empty();
+  }
   std::string statusJson() override { return "{" + thal::status() + "}"; }
   double engineLoad() override {
     const thal::Load l = thal::load(), p = fLoadWas;
@@ -420,6 +427,7 @@ class ThalEngine : public Engine {
     }
     if (l.rfind("{\"ev\":\"meters\"", 0) != 0) return;
     readEqs(l);
+    readReports(l);
     std::vector<float> t;
     size_t i = arrayAt(l, "\"t\":[");
     if (i == std::string::npos) return;
@@ -494,6 +502,25 @@ class ThalEngine : public Engine {
     for (auto& s : got) fEqs.push_back(std::move(s));
     if (fEqs.size() > 64) fEqs.erase(fEqs.begin(), fEqs.end() - 64);
   }
+  // "dr":{"<fx id>":[n, v, v, ...], ...}: only the devices asked for
+  void readReports(const std::string& l) {
+    std::lock_guard<std::mutex> g(fM);
+    if (reportIds.empty()) return;
+    const size_t dr = l.find("\"dr\":{");
+    if (dr == std::string::npos) return;
+    for (size_t a = 0; a <= reportIds.size();) {
+      const size_t b = std::min(reportIds.find(',', a), reportIds.size());
+      const std::string id = reportIds.substr(a, b - a), key = "\"" + id + "\":[";
+      a = b + 1;
+      if (l.find(key, dr) == std::string::npos) continue;
+      DeviceReport r{id, 1, numbers(l, key.c_str(), dr)};
+      if (r.v.empty()) continue;
+      r.count = (int)r.v[0];
+      r.v.erase(r.v.begin());
+      fReports.push_back(std::move(r));
+    }
+    if (fReports.size() > 128) fReports.erase(fReports.begin(), fReports.end() - 128);
+  }
   static std::vector<float> numbers(const std::string& l, const char* key, size_t from = 0) {
     std::vector<float> o;
     size_t i = arrayAt(l, key, from);
@@ -539,6 +566,7 @@ class ThalEngine : public Engine {
   std::unordered_map<std::string, std::string> fJobs;
   std::atomic<int> fJobN{0};
   struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; std::vector<float> li; };
+  std::vector<DeviceReport> fReports;
   std::vector<EqSpectrum> fEqs;  // the Pro EQs' spectra since the UI last looked
   std::deque<Line> fLines;  // meter lines since the UI last looked (task NPF: every one becomes a scrolling column)
   uint64_t fSeq = 0;
