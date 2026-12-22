@@ -336,6 +336,13 @@ void AppCore::wireSettings() {
 
   // ---- the outputs and inputs of this computer, as drop-downs
   fSound = std::make_unique<SoundPage>(*fArr, *fFrame, fUi, [this](bool say) { openAudioDevice(say); });
+  {  // the speaker button on the Mixer's tab
+    ui::MixerPanel* m = fArr->mixer();
+    m->output = [this] { const SoundPage::Volume v = fSound->volume(); return ui::MixerPanel::OutputInfo{v.name, (float)v.v, v.own}; };
+    m->setOutput = [this](float v) { fSound->setVolume(v); };
+    m->askOutput = [this] { fSound->findDevices(false); };
+    fSound->onVolume = [m] { m->outputChanged(); };
+  }
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
   fArr->onSettle = [this] { fFreeze->look(); };
   openAudioDevice(false);

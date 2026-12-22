@@ -410,7 +410,21 @@ int main(int argc, char** argv) {
   check(live["audio.volumeFull"].button() == "Fixed" && live["audio.deviceVolume"].hint().find("fixed level") != std::string::npos, "A card with a fixed level says so");
   P.set("audio.deviceVolume", Json(10.0));
   check(P.number("audio.deviceVolume") == 100, "A card with a fixed level: the slider goes back");
+  // the Mixer's speaker button: the card's own volume, or Fortuan's level before a card with a fixed one
+  SoundPage* SP = r.app->sound();
+  check(SP->volume().own && SP->volume().v == 1 && !SP->volume().name.empty(), "Speaker button, fixed level: " + SP->volume().name);
+  SP->setVolume(0.5);
+  r.run(0.5);
+  check(std::fabs(level() - 0.5) < 0.01 && live["audio.normalLevel"].button() == "Normal level", "Speaker button, fixed level: it moves Fortuan's own level");
+  SP->normalLevel();
+  r.run(2);
+  check(level() == 1 && SP->volume().v == 1, "Speaker button: the normal level again");
   P.set("audio.output", Json("al-null-1"));
+  r.run(2);  // its sound has faded in
+  SP->setVolume(0.6);
+  check(!SP->volume().own && r.until(3, [&] { return std::fabs(volume() - 0.6) < 0.005; }) && level() == 1, "Speaker button: it moves the card's own volume");
+  SP->setVolume(1);
+  r.until(3, [&] { return volume() > 0.999; });
   P.reset("audio.profile");
   r.run(0.5);
   r.rowButton("dac");
