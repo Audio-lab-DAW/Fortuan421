@@ -4,6 +4,7 @@ v1.834 What you change in a VST3 plug-in is saved with the song and is there aga
 v1.834 You can also add VST3 plug-ins from the Mixer's add-effect menu, from the command list (Cmd+K, "Add a VST3 plug-in"), and from the plug-ins window.
 v1.834 The song overview is back. Zoom out past the far end, or press Shift+O, and the whole song shows: every track, faint notes and waves in the clips, all automation as clear hairlines, and the master's loudness at the very bottom.
 v1.834 In the overview, click a clip to select it (Shift-click adds more), double-click a spot to zoom far in there, and press Esc to go back to where you were. Settings, Arrange can switch off that zooming out opens it.
+v1.834 The hidden Map comes up again when you rest the pointer at the bottom of the window.
 v1.834 The Automation editor is complete again: choose the range it works on (selection, selected dots, clip, loop, whole lane or 1 to 32 bars), with Phase, Shift dots, Ramp, a Bend box and Reset. The window floats and follows the clip you click, and undo works while it is open.
 v1.834 The Automation editor saves up to 12 shapes of your own, and has more shapes (Swell, Smooth random, Pump, Pluck, Bounce and others), Length, cycles per bar or in Hz, Speed ramp and Curve.
 v1.834 A right-click on an automation dot removes it at once. Shift or Cmd with a right-click selects it.

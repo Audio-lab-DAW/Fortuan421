@@ -206,6 +206,11 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrMapPanel* mapPanel() const { return fMap; }
   void toggleMap();
   void showMap(bool on);
+  bool mapShown() const;                 // in its place (not hidden, not only up while the pointer is there)
+  // the hidden Map comes up at its edge (map_peek.cpp)
+  bool mapPeeks = true;                  // Settings > Layout
+  void mapPointer(const PointerEvent& e);  // every pointer event of the window
+  bool mapUp() const { return fPeek.home != nullptr; }
   std::function<void(bool)> onMapShown;  // shown or hidden by hand (AppCore remembers it)
   // Settings > Layout: the rows of the window. topSlot() lies between the tab bar and the tracks; AppCore puts the
   // devices dock, the transport bar and the Map there or into bottom(), in the chosen order
@@ -827,6 +832,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void reloadEngine();
   void updateRows();
   void wake();
+  void wake(double now) override;  // a wakeAt() came due: only the hidden Map waits for one
   std::unique_ptr<song::Engine> fEngine;
   std::unique_ptr<song::Song> fSong;
   ArrView fV;
@@ -1039,6 +1045,12 @@ class ArrangeScreen : public View, public ClipsHost {
   FloatHolder* fFoot = nullptr;
   void setFoot(float h);
   ArrMapPanel* fMap = nullptr;
+  struct Peek { View* home = nullptr; int at = 0, layers = 0; bool armed = true, down = false, wait = false, top = false; double since = -1; float y = 0; };
+  mutable Peek fPeek;  // home = the row holder the Map was lifted out of while it is up
+  bool atMapEdge(SkPoint p) const;
+  void stepMapPeek(double t);
+  void liftMap();
+  void dockMap(bool show);
   CpuMeter* fCpu = nullptr;
   SettingsMark* fMark = nullptr;
   LoudButton* fLoudBtn = nullptr;

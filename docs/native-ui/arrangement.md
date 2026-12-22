@@ -435,3 +435,11 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - The track height is part of the view (`ArrView::scale`), so an editor inside a clip puts it back with the rest. The open clip's track (notes,
   warp, audio, pitch) grows by the same factor, and the note editor's keys too (`PianoRoll::place`).
 - While a zoom glides a clip stretches the note picture it has by up to a quarter (`fNoteH` in `drawClip`) and makes a sharp one at the end.
+
+## The hidden Map comes up at its edge
+
+While the Map is hidden, resting the pointer for 280 ms within 6 points of the edge where it was brings it up over
+everything there; nothing else moves. It goes 120 ms after the pointer has left it, or with Esc. Its button then reads Keep
+and puts it back in its place. After Hide the pointer has to leave the edge once. Settings > Layout > "Hidden Map comes up at
+its edge" (`layout.mapHover`) switches this off. Code: `arrange/map_peek.cpp`; `layout.map` stays off while it is only up.
+Every pointer event costs one comparison, and nothing runs while the pointer is elsewhere.

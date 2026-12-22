@@ -1213,7 +1213,7 @@ void ArrangeScreen::buildBottom() {
   mapB->width(33);
   mapB->ink = 0xffaeb3bf;
   mapB->onInk = 0xff8fb8ff;
-  mapB->onFn = [this] { return fMap && !fMap->hidden(); };
+  mapB->onFn = [this] { return mapShown(); };
   mapB->tip = "The Map: stereo picture, spectrum, the song's wave, levels and the song overview";
   mapB->cmd = "view.map";
   WebGroup* gLat = group(76);
@@ -1328,7 +1328,7 @@ void ArrangeScreen::buildBottom() {
     m.label = "Map";
     m.sub = "the small picture of the whole song";
     m.check = true;
-    m.checked = fMap && !fMap->hidden();
+    m.checked = mapShown();
     m.run = [this] { toggleMap(); };
     return m;
   };
@@ -1415,14 +1415,14 @@ void ArrangeScreen::setFoot(float h) {
 
 void ArrangeScreen::toggleMap() {
   if (!fMap) return;
-  showMap(fMap->hidden());
-  if (onMapShown) onMapShown(!fMap->hidden());
+  showMap(!mapShown());
+  if (onMapShown) onMapShown(mapShown());
 }
 
 void ArrangeScreen::showMap(bool on) {
-  if (!fMap || on == !fMap->hidden()) return;
-  fMap->setHidden(!on);
-  if (View* p = fMap->parent()) p->relayout();
+  if (!fMap || (on == mapShown() && !fPeek.home)) return;
+  if (!on) fPeek.armed = false;
+  dockMap(on);
   frameStateChanged();
 }
 

@@ -1421,6 +1421,7 @@ void AppCore::pointer(const PointerEvent& e) {
   fComfort->input();
   if (fArr) fArr->acted(fUi.now());
   if (!hudPointer(e)) fUi.pointer(e);
+  if (fArr) fArr->mapPointer(e);
   if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame
   if (e.kind == PointerEvent::Up) syncClipDock();
 }

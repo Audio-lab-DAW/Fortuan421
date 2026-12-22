@@ -131,6 +131,7 @@ void AppCore::applyLayout() {
   if (!fArrBottom) return;
   fArr->setHeadersRight(p.flag("layout.headersRight"));
   fArr->showMap(p.flag("layout.map"));
+  fArr->mapPeeks = p.flag("layout.mapHover");
   fArr->mapPanel()->setPanelHeight((float)p.number("layout.mapHeight"));
   const std::vector<std::string> order = frame::layoutOrder(p.text("layout.order"));
   if (order == fLayout) return;
