@@ -1,7 +1,7 @@
 // Fortuan Native: the Settings rows and the parts of the app they are about (task WLP, 22 Dec 2026). Every row of
 // frame/settings_schema.cpp must be read somewhere: tests/settings_test.cpp looks for its id in the source.
-// Nothing here owns a timer: rows are applied when they change, and autosave and the Time Machine's own snapshots run on
-// edits and when the app goes to the back (docs/perf/cpu-rules.md).
+// Nothing here owns a timer: rows are applied when they change (docs/perf/cpu-rules.md). Autosave, the Time Machine's own
+// snapshots and what comes back at the next start: core/song_keep.cpp.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -200,8 +200,7 @@ void AppCore::wireSettings() {
   // (the hooks belong to every Song: they are cleared with the app)
   song::Song::beforeSave = [this](const std::string& path) { backup(path, (int)fFrame->prefs.number("project.backups")); };
   song::Song::afterSave = [this](const song::Song& s) {
-    std::error_code ec;
-    fs::remove(u8(fHost.settingsDir()) / "autosave" / u8(safeName(s.name) + ".421"), ec);  // the song's own file is newer now
+    dropKept(s);  // the song's own file is newer now
     if (!fArr->song() || &s != fArr->song() || !fFrame->prefs.flag("project.timeMachine")) return;
     fFrame->timeMachine.add(s.name + ": saved", fFrame->snapshotProject(), wall());
     fSnapT = wall();
@@ -230,78 +229,7 @@ void AppCore::wireSettings() {
     fArr->edited(true);
     fUi.notify("Back to “" + label + "” (Undo returns)", 1);
   };
-  auto before = fArr->onSongChanged;
-  fArr->onSongChanged = [this, before] { if (before) before(); songTick(false); };
-  fFrame->mayQuit = [this] { return mayQuit(); };
-  frame::CommandDef d;
-  d.id = "project.openAutosave"; d.title = "Open the last autosave"; d.group = "File"; d.keywords = "recover crash autosave backup lost";
-  d.run = [this] {
-    std::error_code ec;
-    fs::path best;
-    fs::file_time_type t{};
-    for (auto& e : fs::directory_iterator(u8(fHost.settingsDir()) / "autosave", ec))
-      if (best.empty() || e.last_write_time(ec) > t) { best = e.path(); t = e.last_write_time(ec); }
-    if (best.empty()) { fUi.notify("There is no autosave: every song was saved", 0); return; }
-    if (!openSong(str(best))) return;
-    fArr->song()->path.clear();  // Save asks where: the autosave itself stays as it is
-    fFrame->session.project.clear();
-    fUi.notify("This is the autosave of “" + str(best.stem()) + "”. Save it under a name to keep it.", 1);
-  };
-  fFrame->cmds.add(std::move(d));
-}
-
-void AppCore::songTick(bool leaving) {
-  song::Song* s = fArr->song();
-  if (!s || s->empty()) return;
-  auto& p = fFrame->prefs;
-  const double t = wall();
-  const uint64_t seq = s->store().seq();
-  if (fAutosaveT < 0) fAutosaveT = t;
-  if (fSnapT < 0) fSnapT = t;
-  if (!s->dirty() || fArr->playing() || fFiles2->recording()) return;  // never while it plays: writing a big song takes a moment
-  if (p.flag("project.autosave") && seq != fAutosaveSeq && (leaving || t - fAutosaveT >= 60 * p.number("project.autosaveMin"))) {
-    std::error_code ec;
-    const fs::path dir = u8(fHost.settingsDir()) / "autosave";
-    fs::create_directories(dir, ec);
-    std::string err;
-    if (!s->saveCopy(str(dir / u8(safeName(s->name) + ".421")), err)) fUi.notify("Autosave did not work: " + err, 2);
-    fAutosaveT = t;
-    fAutosaveSeq = seq;
-  }
-  if (p.flag("project.timeMachine") && seq != fSnapSeq && t - fSnapT >= 600) {
-    fFrame->timeMachine.add(s->name + ": while working", fFrame->snapshotProject(), t);
-    fSnapT = t;
-    fSnapSeq = seq;
-  }
-}
-
-void AppCore::keepUnsaved() {
-  song::Song* s = fArr->song();
-  if (!s || s->empty() || !s->dirty() || !fFrame->prefs.flag("project.autosave")) return;
-  if (fArr->playing()) fArr->stop();
-  songTick(true);
-  if (fAutosaveSeq == s->store().seq()) fUi.notify("“" + s->name + "” had unsaved changes: File > Open the last autosave brings them back", 1);
-}
-
-void AppCore::endNow() {
-  keepUnsaved();
-  fFrame->shutdown();
-}
-
-bool AppCore::mayQuit() {
-  song::Song* s = fArr->song();
-  if (fQuitOk || fFrame->down() || !s || !s->dirty() || !fFrame->prefs.flag("general.confirmClose")) return fQuitOk = true;
-  for (ui::View* l : fUi.layers()) if (l == fQuitAsk) return false;  // it is asking already
-  auto quit = [this] { fQuitOk = true; fFrame->shutdown(); fHost.quit(); };
-  fQuitAsk = ui::openDialog(fUi, "Save “" + s->name + "” before closing?", "It has changes that are not saved yet.", {"Cancel", "Don't save", "Save"},
-                            [this, quit](int i) {
-    fQuitAsk = nullptr;
-    if (i == 1) quit();
-    if (i != 2) return;
-    if (fArr->song()->path.empty()) fFiles2->saveAs([quit](bool saved) { if (saved) quit(); });
-    else if (fArr->save()) quit();
-  });
-  return false;
+  wireKeep();
 }
 
 }  // namespace fn

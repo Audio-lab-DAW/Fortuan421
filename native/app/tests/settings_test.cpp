@@ -99,6 +99,7 @@ struct Rig {
     return nullptr;
   }
   size_t layers() { return win().layers().size(); }
+  bool asks() { return findAny("Cancel") || findAny("Don't save") || findAny("Save"); }  // a question with buttons (notices are layers too)
   void closeAll() { for (View* l : win().layers()) win().closeLayer(l); settle(0.3); }
 };
 
@@ -273,25 +274,117 @@ void testApplied(const std::string& out) {
   A->song()->setBpm(140);
   a.appShown(false);
   a.appShown(true);
-  check(fs::exists(dir + "/autosave/" + A->song()->name + ".421"), "Autosave when the app goes to the back");
+  auto kept = [&] {
+    std::vector<std::string> v;
+    std::error_code ec;
+    for (auto& e : fs::directory_iterator(dir + "/autosave", ec)) if (e.path().extension() == ".421") v.push_back(e.path().string());
+    return v;
+  };
+  check(kept().size() == 1, "Autosave when the app goes to the back");
   {
     song::Song c;
-    const bool ok = c.open(dir + "/autosave/" + A->song()->name + ".421", err);
+    const bool ok = !kept().empty() && c.open(kept()[0], err);
     check(ok && c.bpm == 140 && c.tracks.size() == A->song()->tracks.size() && !c.empty(), "The autosave opens and holds the changes");
   }
   check(A->song()->dirty() && A->song()->path == song, "Autosave leaves the song where it was");
-  check(!a.closeAsked() && r.layers() >= 1, "Quit with unsaved changes asks first");
-  r.closeAll();
   A->save();
-  check(!fs::exists(dir + "/autosave/" + A->song()->name + ".421"), "A save removes its autosave");
-  check(a.closeAsked(), "Nothing unsaved: quits at once");
+  check(kept().empty(), "A save removes its autosave");
+  check(a.closeAsked() && !r.asks() && kept().empty(), "Nothing unsaved: quits at once");
 
   // ended from outside (kill, a script): no question, the changes stay in the autosave, and it does not count as a crash
   A->song()->setBpm(141);
   check(fs::exists(dir + "/running.lock"), "A running app has its mark");
   a.endNow();
-  check(fs::exists(dir + "/autosave/" + A->song()->name + ".421"), "Ended from outside: the unsaved changes are in the autosave");
+  check(kept().size() == 1, "Ended from outside: the unsaved changes are in the autosave");
   check(!fs::exists(dir + "/running.lock"), "Ended from outside: not marked as a crash");
+}
+
+// quitting never asks: what was open comes back as it was, a never-saved song too (Ilja, 14 Dec 2026)
+void testComesBack(const std::string& out) {
+  const std::string dir = (fs::path(out) / "state" / "back").string();
+  fs::remove_all(dir);
+  auto count = [&] {
+    int n = 0;
+    std::error_code ec;
+    for (auto& e : fs::directory_iterator(dir + "/autosave", ec)) n += e.path().extension() == ".421";
+    return n;
+  };
+  auto start = [&](Rig& r) { r.fr().prefs.set("general.splash", Json(false)); r.app->newSong(""); r.fr().showStartup(); r.settle(0.2); return r.app->arrangement(); };
+  std::string err;
+  {
+    Rig r(dir, out);
+    auto* A = start(r);
+    check(A->song() && !A->song()->dirty() && A->song()->path.empty(), "First start: an empty song");
+    std::vector<float> L(48000, 0.25f);
+    const std::string buf = A->song()->addAudio(L, {}, 48000, err);
+    check(!buf.empty() && !A->song()->addAudioClip(1, buf, 8, "Hum").empty(), "A new song takes audio before its first save " + err);
+    A->song()->setBpm(133);
+    A->locate(12);
+    A->view().ppb = 31;
+    A->view().x0 = 5;
+    check(r.app->closeAsked() && !r.asks(), "Quit with a never-saved song: nothing is asked");
+    check(count() == 1, "It is kept");
+    r.fr().shutdown();
+  }
+  const std::string file = dir + "/Mine.421";
+  {
+    Rig r(dir, out);
+    auto* A = start(r);
+    song::Song* s = A->song();
+    int ti = -1, ci = -1;
+    std::string clip;
+    for (auto& t : s->tracks) for (auto& c : t.clips) if (c.name == "Hum") clip = c.id;
+    check(s->bpm == 133 && s->name == "Untitled" && s->path.empty() && s->dirty(), "Next start: the never-saved song is back, still unsaved");
+    check(s->findClip(clip, ti, ci) && !s->wavPath(s->tracks[ti].clips[ci].buf).empty(), "Its recording too");
+    check(A->cursor() == 12 && std::fabs(A->view().ppb - 31) < 1e-6 && A->view().x0 == 5, "And the play position, zoom and scroll");
+    check(r.app->closeAsked() && count() == 1, "Quit again without a change: still one kept file");
+    check(s->save(file, err) && count() == 0, "Saved: the kept file goes " + err);
+    s->setBpm(141);
+    check(r.app->closeAsked() && count() == 1, "Quit with changes to a saved song");
+    r.fr().shutdown();
+  }
+  {
+    Rig r(dir, out);
+    auto* A = start(r);
+    check(A->song()->bpm == 141 && A->song()->path == file && A->song()->dirty(), "Next start: the saved song is back with its unsaved changes and its file");
+    song::Song onDisk;
+    check(onDisk.open(file, err) && onDisk.bpm == 133, "The song's own file was not touched");
+    // ✕ on the only tab, twice: two songs of the same name, both kept
+    r.fr().newProject({"", "Empty", "", 120});
+    check(A->song()->path.empty() && count() == 1 && !r.asks(), "✕ / New: the open song is kept, nothing is asked");
+    A->song()->setBpm(90);
+    r.fr().newProject({"", "Empty", "", 120});
+    A->song()->setBpm(91);
+    r.fr().newProject({"", "Empty", "", 120});
+    check(count() == 3, "Two songs called Untitled do not write over each other (" + std::to_string(count()) + ")");
+    r.fr().cmds.run("project.openAutosave");
+    r.settle(0.2);
+    r.shot("bring-back");
+    check(r.layers() >= 1, "Bring back an unsaved song: a list");
+    r.closeAll();
+    check(r.app->closeAsked(), "Quit on an untouched new song");
+    r.fr().shutdown();
+  }
+  {
+    Rig r(dir, out);  // no clean quit from here: the crash way
+    auto* A = start(r);
+    check(A->song()->path.empty() && !A->song()->dirty(), "Next start: the untouched new song, not an older one");
+    A->song()->setBpm(77);
+    r.app->appShown(false);
+  }
+  {
+    fs::remove(dir + "/running.lock");
+    Rig r(dir, out);
+    auto* A = start(r);
+    check(A->song()->bpm == 77 && A->song()->dirty(), "After a crash: the last autosave is what opens");
+    std::ofstream(dir + "/bad", std::ios::binary) << "x";
+    fs::remove_all(dir + "/autosave");
+    std::ofstream(dir + "/autosave", std::ios::binary) << "a file where the folder should be";
+    A->song()->setBpm(78);
+    check(!r.app->newSong("") && A->song()->bpm == 78, "The kept copy cannot be written: the song stays open");
+    check(!r.app->closeAsked() && r.app->closeAsked(), "Quit says so once, then closes");
+    r.fr().shutdown();
+  }
 }
 
 void testNotesAndKeys() {
@@ -384,6 +477,7 @@ int main(int argc, char** argv) {
   testSchema(out);
   testWired();
   testApplied(out);
+  testComesBack(out);
   testNotesAndKeys();
   testWindows(out);
   std::printf("%d failed\n", gFails);

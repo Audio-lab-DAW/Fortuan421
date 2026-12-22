@@ -39,9 +39,8 @@ std::vector<SettingTab> build() {
   t.push_back({"general", "General", {
     T("general.splash", "Show the Fortuan splash screen at start", true),
     T("general.startScreen", "Show the start screen at start-up", false, "Recent projects, templates, open a file"),
-    T("general.confirmClose", "Ask before closing a project with unsaved changes", true),
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
-    T("general.restoreSession", "Reopen the last project and view at start", true, "Session restore", "session reopen last"),
+    T("general.restoreSession", "Reopen the last song at start", true, "As you left it, unsaved work too", "session reopen last"),
     C("general.notifications", "Notifications", "all", {"all|All", "important|Only warnings and errors", "off|Off"}, "What the corner cards show"),
   }});
   t.push_back({"look", "Look", {
@@ -86,7 +85,7 @@ std::vector<SettingTab> build() {
     T("arrange.follow", "Follow the playhead", true),
   }});
   t.push_back({"project", "Project", {
-    T("project.autosave", "Save a copy by itself", true, "Never while the song plays. File > Open the last autosave brings it back", "autosave recover"),
+    T("project.autosave", "Save a copy by itself", true, "Never while the song plays. Closing or changing songs keeps unsaved work in any case", "autosave recover"),
     N("project.autosaveMin", "Every", 2, 1, 30, 1, " min"),
     N("project.backups", "Keep backups", 10, 0, 100, 1, "", "The files earlier saves wrote, in a “song backups” folder beside the song"),
     X("project.folder", "Projects folder", "", "Where Save As starts for a new song"),

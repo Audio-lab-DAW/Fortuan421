@@ -78,7 +78,8 @@ class ArrangeScreen : public View, public ClipsHost {
   ~ArrangeScreen() override;
 
   // opens a song file; false + err when it cannot be read (the screen keeps what it had)
-  bool open(const std::string& path, std::string& err);
+  // before: runs on the read song before it is shown (a kept song gets its own name and file back)
+  bool open(const std::string& path, std::string& err, const std::function<void(song::Song&)>& before = nullptr);
   bool openSong(std::unique_ptr<song::Song> s);  // a song already read (tests)
   song::Song* song() const { return fSong.get(); }
   song::Engine& engine() { return *fEngine; }

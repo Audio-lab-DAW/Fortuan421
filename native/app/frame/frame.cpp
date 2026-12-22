@@ -54,7 +54,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
 AppFrame::~AppFrame() { shutdown(); }
 
 void AppFrame::begin() {
-  fCrashed = fCrashedLast = guard.start();
+  fCrashed = guard.start();
   fSafe = guard.safeModeAdvised();
   prefs.load();
   bool found = false;
@@ -90,14 +90,19 @@ void AppFrame::showStartup() {
     fCrashed = false;  // asked once
     return;
   }
-  const bool restore = !fSafe && prefs.flag("general.restoreSession") && !session.project.empty() && openProject &&
-                       std::filesystem::exists(session.project);
-  auto work = [this, restore] {
-    if (restore) openProject(session.project);
-    else checkUpdatesQuietly();
+  auto reopened = std::make_shared<bool>(false);
+  auto work = [this, reopened] {
+    if (!fSafe && prefs.flag("general.restoreSession")) {
+      if (reopenLast) *reopened = reopenLast();
+      else if (!session.project.empty() && openProject && std::filesystem::exists(std::filesystem::u8path(session.project))) {
+        openProject(session.project);
+        *reopened = true;
+      }
+    }
+    if (!*reopened) checkUpdatesQuietly();
   };
-  auto after = [this, restore] {
-    if (!restore && prefs.flag("general.startScreen") && !fSafe) cmds.run("file.start");
+  auto after = [this, reopened] {
+    if (!*reopened && prefs.flag("general.startScreen") && !fSafe) cmds.run("file.start");
   };
   // task SPN: the splash is the loading screen: it shows first, the project opens under it, the start screen follows it
   if (!fSplashShown && prefs.flag("general.splash")) {

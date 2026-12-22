@@ -143,7 +143,7 @@ class SongTab : public View {
     height(24);
     YGNodeStyleSetPadding(node(), YGEdgeLeft, 10);
     YGNodeStyleSetPadding(node(), YGEdgeRight, 24);
-    tip = "The song that is open. ✕ starts a new one";
+    tip = "The song that is open. ✕ starts a new one; unsaved work is kept";
   }
   Label* name = nullptr;
   void paint(SkCanvas* c, const Ctx& x) override {
@@ -532,7 +532,8 @@ void ArrangeScreen::buildTopBar() {
   };
   plus->onClick = [this, plus] {
     SkRect r = plus->winRect();
-    openMenu(*window(), menuOf({{"New project…", [this] { if (runCmd) runCmd("project.new"); }}, {"Open…", [this] { if (onOpenFile) onOpenFile(); }}}),
+    openMenu(*window(), menuOf({{"New project…", [this] { if (runCmd) runCmd("project.new"); }}, {"Open…", [this] { if (onOpenFile) onOpenFile(); }},
+                                   {"Bring back an unsaved song…", [this] { if (runCmd) runCmd("project.openAutosave"); }}}),
              {r.left(), r.bottom() + 2});
   };
   auto group = [&](float w) {

@@ -132,6 +132,9 @@ class Song {
   bool empty() const { return tracks.empty(); }
 
   std::string path, name;
+  std::string keepId;  // this open song's file in the autosave folder (core/song_keep.cpp), "" = none yet
+  uint64_t keepSeq = 0;  // the state that file holds
+  void setUnsaved() { fSavedSeq = ~(uint64_t)0; }  // it holds work no file has yet (a kept or imported song), until it is saved
   double bpm = 120, endBeat = 64;
   bool loopOn = false;
   double loopA = 0, loopB = 16;

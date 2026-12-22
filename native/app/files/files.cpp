@@ -462,7 +462,11 @@ void FileServices::toggleRecord() {
       fRec = RecOff;
       if (onRecording) onRecording();
       if (fArr->playing()) fArr->stop();
-      if (!ok) { fWin.notify("Recording stopped with a problem: " + res.substr(0, 160), 3); return; }
+      if (!ok) {
+        fWin.notify("Recording stopped with a problem: " + res.substr(0, 160), 3);
+        if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }
+        return;
+      }
       bool parsed = false;
       Json j = Json::parse("{" + res + "}", &parsed);
       song::Song* s = fArr->song();

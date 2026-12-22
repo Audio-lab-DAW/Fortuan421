@@ -184,7 +184,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     }
   };
   fFrame->newProject = [this](const frame::Template& t) {
-    if (newSong(t.key, t.bpm)) fFrame->session.project.clear();
+    if (newSong(t.key, t.bpm)) { fSessionLive = true; noteSession(); }
   };
   smp::SamplesFeature* smpf = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
   // stage 9b: Samples = its own drawer in the devices dock (Ilja 17 Dec, task BTS), the compact Sample browser
@@ -404,12 +404,14 @@ bool AppCore::openSong(const std::string& p) {
   if (!ends(".421") && !ends(".audiolab")) return false;
   showArrangement(true);
   std::string err;
-  keepUnsaved();
+  if (!keepUnsaved()) return false;
   if (!fArr->open(p, err)) {
     fUi.notify("This song " + err, 3);
     return false;
   }
   fCtl->hub().appChanged();  // the Push shows the new song's tracks
+  fSessionLive = true;
+  noteSession();
   return true;
 }
 
@@ -459,7 +461,7 @@ bool AppCore::newSong(const std::string& key, double bpm) {
   auto s = std::make_unique<song::Song>();
   if (!s->openValue(v, "Untitled")) return false;
   showArrangement(true);
-  keepUnsaved();
+  if (!keepUnsaved()) return false;
   if (!fArr->openSong(std::move(s))) return false;
   if (fCtl) fCtl->hub().appChanged();
   return true;
@@ -475,6 +477,7 @@ std::vector<Menu> AppCore::menus() {
         {"Export…", Command::Export, Key::E, true},
         {"Place Audio File…", Command::ImportAudio, Key::I, true},
         {"Time Machine…", Command::TimeMachine},
+        {"Bring Back an Unsaved Song…", Command::BringBack},
         {""},
         {"Settings…", Command::Settings, Key::Comma}}},
       {"Edit",
@@ -514,9 +517,6 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
     // start screen's pick replaces it (the gallery stays in View > Widget Gallery for the toolkit tests)
     if (!fArr->song()) newSong("");
     fFrame->showStartup();
-    std::error_code ec;
-    if (fFrame->crashedLast() && !std::filesystem::is_empty(std::filesystem::u8path(fHost.settingsDir()) / "autosave", ec) && !ec)
-      fUi.notify("There is an autosave from before the crash: File > Open the last autosave", 2);
     if (fFiles2) fFiles2->autoImportFromElectron();  // task NUI16: the old app's hand-over, once
   }
   if (hudVisible()) {
@@ -620,6 +620,7 @@ void AppCore::command(Command c) {
     case Command::Palette: fFrame->cmds.run("app.palette"); break;
     case Command::StartScreen: fFrame->cmds.run("file.start"); break;
     case Command::TimeMachine: fFrame->cmds.run("project.timeMachine"); break;
+    case Command::BringBack: fFrame->cmds.run("project.openAutosave"); break;
     case Command::Performance: fFrame->cmds.run("view.performance"); break;
     case Command::Benchmark: fFrame->cmds.run("help.benchmark"); break;
     case Command::BenchmarkTrace: fFrame->cmds.run("help.benchmarkTrace"); break;

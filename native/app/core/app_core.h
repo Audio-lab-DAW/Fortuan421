@@ -57,8 +57,9 @@ class AppCore {
   void windowMoved();
   void appShown(bool shown);
 
-  // the platform's quit button or menu: true = close now
+  // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
   bool closeAsked() { return mayQuit(); }
+  bool reopenLast();  // the song as it was at the last quit, never-saved work included; false = there is none
   // what the listening stage does: the reference window's mode with the Settings' mono, swap and safety limiter
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
@@ -98,15 +99,22 @@ class AppCore {
   void wireSettings();
   void applyRates();
   void openAudioDevice(bool say);
+  // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
+  void wireKeep();
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
-  void keepUnsaved();           // another song opens: the unsaved changes go into the autosave
-  bool mayQuit();               // false: it asks about unsaved changes first and quits after the answer
+  bool keepSong();              // the unsaved song goes into the autosave folder; false = it could not be written
+  bool keepUnsaved();           // another song opens: the same, and says so; false = the new song must not open
+  void dropKept(const song::Song& s);           // the song was saved: its kept copy goes
+  bool openKept(const std::string& file);       // a kept copy opens as the song it was (name, file, play position)
+  void openKeptMenu();
+  bool mayQuit();               // keeps the song and the view; false only when that is not possible yet
+  void noteSession();           // the open song, its kept copy and the view, for the next start
   double fFrameLimit = 0, fDrawnAt = -1;
-  bool fInBack = false, fQuitOk = false;
+  bool fInBack = false, fKeepFailed = false, fQuitWaits = false;
+  bool fSessionLive = false;  // the last session was looked at, or a song was opened: from now on this run writes it
   double fAutosaveT = -1, fSnapT = -1;
-  uint64_t fAutosaveSeq = 0, fSnapSeq = 0;
+  uint64_t fSnapSeq = 0;
   std::string fListenMode = "stereo";
-  ui::View* fQuitAsk = nullptr;
   Host& fHost;
   TextKit fText;
   ui::Window fUi;
