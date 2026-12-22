@@ -46,6 +46,8 @@ struct ArrHit {
 
 class ArrangeScreen;
 class WarpBar;
+class ArrSectionRow;
+class ArrCorner;
 // the audio clip edit bar (stage 7b): shown while one audio clip is selected
 class ClipBar : public Box {
  public:
@@ -232,6 +234,23 @@ class ArrangeScreen : public View, public ClipsHost {
   View* chordRow = nullptr;
   bool chordRowOn = false;
   void updateChordRow();
+  // task W1-C: the sections and markers row (arrange/sections.h), under the ruler; off = only the ruler's coloured lines
+  ArrSectionRow* sectionRow = nullptr;
+  bool sectionRowOn = false;
+  void setSectionRow(bool on);
+  float rowsAbove() const;                       // the height of the rows between the ruler and the tracks
+  void addSectionAt(double beat);                // asks its name; whole bars; inside a section it cuts that one in two
+  void renameSection(int i);
+  void sectionMenu(int i, double beat, SkPoint at);  // i < 0 = an empty place
+  void addMarkerAt(double beat);
+  void renameMarker(const std::string& id);
+  void markerMenu(const std::string& id, SkPoint at);
+  void askInsertBars(double beat);
+  void loopRange(double a, double b);
+  void layOutScenes(double bars);                // every scene of the Clips view as a song, then shows it
+  double dropBeat = -1, dropA = -1, dropB = -1;  // a section block in the hand: where it would go, the beats it takes along
+  bool dropCopy = false;
+  ArrCorner* corner() const { return fCorner; }
   PianoRoll* pianoRoll() const { return fPiano; }
   ArrTimeline* timeline() const { return fTimeline; }
   ArrHeaders* headers() const { return fHeaders; }
@@ -270,6 +289,8 @@ class ArrangeScreen : public View, public ClipsHost {
   float hRowTop(int track) override { return track >= 0 && track < (int)fRowY.size() ? fRowY[track] : 0; }
   float hRowH(int track) override { return rowHeight(track); }
   float hY0() override { return fV.y0; }
+  float hRowsAbove() override { return rowsAbove(); }
+  void hLayOutScenes(double bars) override { layOutScenes(bars); }
   void hScrollY(float dy) override { scrollBy(0, -dy); }
   void hEngineLoop(bool on, double a, double b) override { fEngine->setLoop(on, a, b); if (playing()) fEngine->play(std::clamp(fBeat, a, b - 0.001)); }
   void hRestoreLoop() override { if (fSong) fEngine->setLoop(fSong->loopOn, fSong->loopA, fSong->loopB); }
@@ -303,7 +324,10 @@ class ArrangeScreen : public View, public ClipsHost {
   song::Launcher fLaunch;
   Mode fMode = Mode::Arrangement;
   bool fDockOn = false;
-  View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr;
+  View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr, *fSectionSpacer = nullptr;
+  ArrCorner* fCorner = nullptr;
+  void syncSectionRow();
+  void needSectionRow();
   LoopDock* fDock = nullptr;
   ClipsView* fClipsV = nullptr;
   LiveView* fLive = nullptr;
@@ -443,7 +467,7 @@ class ArrCorner : public View {
   explicit ArrCorner(ArrangeScreen* s) : fS(s) { height(30); }  // = ArrRuler::kH (the ruler row beside it)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  SkRect button(int which) const { return SkRect::MakeXYWH(8 + which * 30.f, 5.5f, 26, 19); }  // 0 auto zoom, 1 collapse
+  SkRect button(int which) const { return SkRect::MakeXYWH(8 + which * 30.f, 5.5f, 26, 19); }  // 0 auto zoom, 1 collapse, 2 sections
   SkRect controls() const { return SkRect::MakeXYWH(bounds().width() - 82, 5.5f, 74, 19); }  // which parts the headers show
 
  private:

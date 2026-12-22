@@ -329,6 +329,7 @@ void Song::rebuild() {
   if (lr.isObj()) { loopA = num(lr.get("a"), 0); loopB = num(lr.get("b"), loopA + 16); }
   tracks.clear();
   sections.clear();
+  markers.clear();
   endBeat = 16;
   Value T = S.get("tracks");
   std::unordered_map<std::string, std::string> grpOf;
@@ -474,6 +475,11 @@ void Song::rebuild() {
     x.color = parseColor(s.get("color").str(), 0xff4cc9f0);
     endBeat = std::max(endBeat, x.start + x.len);
     sections.push_back(x);
+  }
+  Value Mk = S.get("markers");
+  for (size_t i = 0; i < Mk.size(); ++i) {
+    Value s = Mk.at(i);
+    markers.push_back({text(s.get("id")), text(s.get("name")), std::max(0.0, num(s.get("b"))), parseColor(s.get("color").str(), 0xfffacc15)});
   }
   readSes();
   ++version;

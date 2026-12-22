@@ -1646,6 +1646,10 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   const double b = fS->fV.x0 + p.x() / fS->fV.ppb;
   const bool free = e.mods & kShift;
   if (e.kind == PointerEvent::Down) {
+    if (S && e.button == 1 && (p.y() < kRowA || p.y() >= kRowB)) {  // task W1-C: sections, markers and bars at this place
+      fS->sectionMenu(p.y() >= kRowB ? S->sectionAt(b) : -1, b, {winRect().left() + p.x(), winRect().top() + p.y()});
+      return true;
+    }
     if (S && p.y() >= kRowA && p.y() < kRowB) {  // the loop strip (task WLP: the page's time row)
       if (e.button == 1) { fS->toggleLoop(); return true; }  // right click: loop on / off
       fLoopDraw = true;
@@ -1830,9 +1834,9 @@ namespace fn::ui {
 void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(bounds(), fillP(0xff16181b));
   c->drawLine(0, bounds().height() - 0.5f, bounds().width(), bounds().height() - 0.5f, lineP(0xff0f1012));
-  for (int b = 0; b < 2; ++b) {
+  for (int b = 0; b < 3; ++b) {
     SkRect r = button(b);
-    bool on = b == 0 ? fS->autoZoom : fS->collapsed;
+    bool on = b == 0 ? fS->autoZoom : b == 1 ? fS->collapsed : fS->sectionRowOn;
     hdrButton(c, x, r, "", on, 0xff3b6fd8, 0xffffffff);
     SkPaint ip = lineP(0xffe6e8ec, 1.3f);
     ip.setAntiAlias(true);
@@ -1840,6 +1844,15 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
     if (b == 0) {  // one tall row among thin ones
       c->drawRoundRect(SkRect::MakeLTRB(l, r.top() + 4, rr2, r.top() + 11), 1.5f, 1.5f, ip);
       c->drawLine(l, r.top() + 14, rr2, r.top() + 14, ip);
+    } else if (b == 2) {  // a flag over a bar (task W1-C: the sections row, as in the web app)
+      c->drawLine(l, r.top() + 14, rr2, r.top() + 14, ip);
+      c->drawLine(l + 2, r.top() + 3.5f, l + 2, r.top() + 11.5f, ip);
+      SkPath f;
+      f.moveTo(l + 2, r.top() + 3.5f);
+      f.lineTo(rr2 - 1, r.top() + 6);
+      f.lineTo(l + 2, r.top() + 8.5f);
+      f.close();
+      c->drawPath(f, fillP(0xffe6e8ec));
     } else {  // thin strips
       for (int q = 0; q < 3; ++q) c->drawLine(l, r.top() + 5.5f + q * 4, rr2, r.top() + 5.5f + q * 4, ip);
     }
@@ -1851,6 +1864,7 @@ bool ArrCorner::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind != PointerEvent::Down || e.button != 0) return e.kind == PointerEvent::Down;
   if (button(0).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setAutoZoom(!fS->autoZoom); fS->viewChanged(); invalidate(); }
   else if (button(1).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setCollapsed(!fS->collapsed); invalidate(); }
+  else if (button(2).makeOutset(2, 2).contains(p.x(), p.y())) { if (fS->onCommand) fS->onCommand("view.sections"); invalidate(); }
   else if (controls().contains(p.x(), p.y())) {  // which parts every track header shows
     static const char* const names[] = {"Picture", "Volume", "Pan", "Buttons (e, R, automation, lanes)"};
     static const char* const cmds[] = {"hdr.picture", "hdr.volume", "hdr.pan", "hdr.buttons"};

@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "arrange/arrange.h"
+#include "arrange/sections.h"
 #include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
@@ -32,7 +33,9 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   View* left = body->add<View>();
   fLeftV = left;
   left->width(214);
-  left->add<ArrCorner>(this);  // task WLP2: auto zoom + collapse
+  fCorner = left->add<ArrCorner>(this);  // task WLP2: auto zoom + collapse
+  fSectionSpacer = left->add<Box>(Box::Panel2);  // beside the sections row (task W1-C)
+  fSectionSpacer->setHidden(true);
   fChordSpacer = left->add<Box>(Box::Panel2);  // beside the chord lane row (stage 10b)
   fChordSpacer->height(22);
   fChordSpacer->setHidden(true);
@@ -48,6 +51,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fRightV = right;
   right->grow();
   fRuler = right->add<ArrRuler>(this);
+  sectionRow = right->add<ArrSectionRow>(this);
+  sectionRow->setHidden(true);
   chordRow = right->add<ArrChordRow>(this);
   chordRow->setHidden(true);
   fTimeline = right->add<ArrTimeline>(this);
@@ -203,6 +208,7 @@ void ArrangeScreen::songChanged(bool reload) {
   fLive->pads()->invalidate();
   if (fPiano) fPiano->songChanged();
   updateChordRow();
+  syncSectionRow();
   refreshButtons();
   if (reload) reloadEngine();
   viewChanged();
@@ -246,6 +252,7 @@ void ArrangeScreen::viewChanged() {
   if (fPiano) fPiano->syncFromArrange();
   if (fWarpBar) fWarpBar->place();
   if (chordRow && !chordRow->hidden()) chordRow->invalidate();
+  if (sectionRow && !sectionRow->hidden()) sectionRow->invalidate();
 }
 
 void ArrangeScreen::updateChordRow() {
@@ -627,6 +634,10 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   if (fG == G::Marquee && !fBox.isEmpty()) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));
+  }
+  if (fS->dropB > fS->dropA) {  // a section block in the hand (task W1-C): what comes along, and where it would go
+    c->drawRect(SkRect::MakeLTRB(xOf(fS->dropA), 0, xOf(fS->dropB), bounds().height()), fillP(withAlpha(x.th.accent, 0.10f)));
+    if (fS->dropBeat >= 0) c->drawRect(SkRect::MakeXYWH(xOf(fS->dropBeat) - 1, 0, 2, bounds().height()), fillP(x.th.accent));
   }
   if (fS->timelineOver) fS->timelineOver(c, bounds(), fS->fV.x0, fS->fV.ppb);
   float px = xOf(fS->fBeat);

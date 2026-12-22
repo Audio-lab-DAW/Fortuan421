@@ -338,6 +338,19 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
     if (n) fH->hEdited(false); else fH->hNotify("Every section already has a scene", 0);
   });
   bar->add<Button>("Stop all", [this] { fH->hLauncher().stopAll(fH->hBeat()); fCanvas->invalidate(); })->tip = "Stop every launched clip";
+  Button* lay = bar->add<Button>("Lay out as a song");  // task W1-C
+  lay->tip = "Every scene one after another in the arrangement, with a section for each";
+  lay->onClick = [this, lay] {
+    std::vector<MenuItem> items;
+    for (int n : {4, 8, 16, 32}) {
+      MenuItem m;
+      m.label = "Each scene " + std::to_string(n) + " bars";
+      m.run = [this, n] { fH->hLayOutScenes(n); };
+      items.push_back(std::move(m));
+    }
+    const SkRect r = lay->winRect();
+    openMenu(*fH->hWindow(), std::move(items), {r.left(), r.bottom() + 2});
+  };
   bar->add<Button>("Back to arrangement", [this] { fH->hLauncher().backAll(fH->hBeat()); fCanvas->invalidate(); })->tip = "Every track plays its song clips again";
   fCanvas = add<ClipsCanvas>(h);
 }
@@ -356,7 +369,7 @@ std::vector<int> LoopDock::dockScenes() const {
 }
 float LoopDock::wantedWidth() const { return std::min(260.f, 14.f + std::max<size_t>(2, dockScenes().size()) * kColW); }
 SkRect LoopDock::cellRect(int track, int col) const {
-  float y = fH->hRowTop(track) - fH->hY0() + kHead;
+  float y = fH->hRowTop(track) - fH->hY0() + headH();
   return SkRect::MakeXYWH(6 + col * kColW, y + 2, kColW - 4, std::max(8.f, fH->hRowH(track) - 4));
 }
 
@@ -366,18 +379,18 @@ void LoopDock::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(bounds(), fillP(th.panel));
   song::Song* S = fH->hSong();
   auto D = dockScenes();
-  c->drawRect(SkRect::MakeXYWH(0, 0, bounds().width(), kHead), fillP(th.panel2));
+  c->drawRect(SkRect::MakeXYWH(0, 0, bounds().width(), headH()), fillP(th.panel2));
   textAt(c, x, "Loop dock  ⋯", 8, 24, 11, th.mut, false, true);
   if (!S) return;
   if (D.empty()) {
     c->save();
-    c->clipRect(SkRect::MakeLTRB(0, kHead, bounds().width(), bounds().height()));
-    textAt(c, x, "Right-click a clip,", 8, kHead + 22, 10, th.mut);
-    textAt(c, x, "Park in the loop dock", 8, kHead + 36, 10, th.mut);
+    c->clipRect(SkRect::MakeLTRB(0, headH(), bounds().width(), bounds().height()));
+    textAt(c, x, "Right-click a clip,", 8, headH() + 22, 10, th.mut);
+    textAt(c, x, "Park in the loop dock", 8, headH() + 36, 10, th.mut);
     c->restore();
   }
   c->save();
-  c->clipRect(SkRect::MakeLTRB(0, kHead, bounds().width(), bounds().height()));
+  c->clipRect(SkRect::MakeLTRB(0, headH(), bounds().width(), bounds().height()));
   const double beat = fH->hBeat();
   for (size_t ti = 0; ti < S->tracks.size(); ++ti) {
     const song::Track& t = S->tracks[ti];
@@ -387,7 +400,7 @@ void LoopDock::paint(SkCanvas* c, const Ctx& x) {
       const std::string sid = S->ses.scenes[D[k]].id;
       const song::Clip* clip = S->ses.slot(t.id, sid);
       SkRect r = cellRect((int)ti, (int)k);
-      if (r.bottom() < kHead || r.top() > bounds().height()) continue;
+      if (r.bottom() < headH() || r.top() > bounds().height()) continue;
       if (!clip) { roundRect(c, r, 3, fillP(withAlpha(th.panel2, 0.6f))); continue; }
       const bool playing = st && st->playing == sid, queued = st && st->queued == sid;
       roundRect(c, r, 3, fillP(withAlpha(t.color, playing ? 0.95f : queued ? 0.6f : 0.4f)));
@@ -399,7 +412,7 @@ void LoopDock::paint(SkCanvas* c, const Ctx& x) {
     }
   }
   c->restore();
-  c->drawRect(SkRect::MakeXYWH(0, kHead - 1, bounds().width(), 1), fillP(th.line));
+  c->drawRect(SkRect::MakeXYWH(0, headH() - 1, bounds().width(), 1), fillP(th.line));
 }
 
 void LoopDock::beatTo(double) {
@@ -420,7 +433,7 @@ bool LoopDock::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind != PointerEvent::Down) return e.kind == PointerEvent::Up;
   song::Song* S = fH->hSong();
   if (!S) return false;
-  if (p.y() < kHead) { headMenu(winPt(p)); return true; }
+  if (p.y() < headH()) { headMenu(winPt(p)); return true; }
   auto D = dockScenes();
   for (size_t ti = 0; ti < S->tracks.size(); ++ti) {
     if (S->tracks[ti].hidden || S->tracks[ti].bus) continue;

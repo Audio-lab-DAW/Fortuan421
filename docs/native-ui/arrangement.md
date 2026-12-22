@@ -185,7 +185,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   the status line, then Grid (snap), Overlap (only Overlap works natively; the other drag modes are listed, greyed),
   the left/right tool picks, Auto (Read / Touch / Latch), Archive, Follow, undo/redo, Time Machine, help, notices.
 - **Ruler** (`ArrRuler::kH` = 30): bar numbers, then the time (m:ss) row that is also the loop strip, then each section as a
-  line in its colour. The playhead is the page's grey pin. `LoopDock::kHead` must equal `ArrRuler::kH`.
+  line in its colour. The playhead is the page's grey pin. `LoopDock::kHead` must equal `ArrRuler::kH`; rows between the ruler and the tracks (sections, chords) come on top (`ClipsHost::hRowsAbove`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
   `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips / Live switch, the
   Mixer button and the simple CPU meter (the CPU box's load, set by `AppCore::frameDone` at most once a second).
@@ -194,3 +194,24 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the
   song plays with the Map shown (`view.mapHide` hides it and the scopes stop).
 - Buttons run app commands through `ArrangeScreen::runCmd` / `cmdOn` (set by AppCore).
+
+## Song time, sections, markers (task W1-C, 22 Dec 2026)
+
+- **One way to move time** (`song/arrange_time.{h,cpp}`): `Song::relayTime(segs, label)` takes a list of `TimeSeg` (old beats
+  [a, b) go to `to`, `copy` = a second copy) and sends everything through it in one undo step: clips (cut only where their
+  two sides part; the first piece keeps the id; repeat chains stay chains inside a piece), sections, chords, markers, bar
+  notes, every automation lane in `S.pauto`, the drawn energy line and loop takes. Insert / delete / duplicate time
+  (`editTime`) and section moves (`moveBlock`) are such lists; a new time edit should be one too. `relayPoints` cuts bent and
+  shaped lines without changing their form and adds no dots where the line runs on.
+- **Sections row** (`arrange/sections.{h,cpp}`, `ArrSectionRow`): under the ruler, off by default as in the web app; the flag
+  button over the track headers, `view.sections`, or the first section or marker added shows it (pref `arrange.sections`).
+  Drag a section = its block of time moves on every track, Alt = a copy, Cmd / Ctrl = the label alone. It lands before or
+  after the section under the pointer, on whole bars in empty places. Edges resize, a touching neighbour follows. Double
+  click renames, or adds on an empty place. Right-click (also on the ruler) has the rest. While dragging only a line and a
+  tint are drawn; the song changes and the engine loads once, on release.
+- **Markers**: `S.markers` = [{id, name, b, color}], flags above the sections; the row grows only when there are some.
+- **Lay out as a song** (`Song::layOutScenes`): Clips view button, `ses.layOut`. Every scene with loops, behind the song's
+  end, each 4 / 8 / 16 / 32 bars (longer when a loop is), loops as repeat chains, a section per scene. Dock scenes stay out.
+- Insert several bars: `arr.insertSeveral`, or right-click the ruler.
+- Colours: `openSwatches` (`arrange/swatches.h`).
+- Test: `fortuan_native_arrtime_test` (ctest `arrtime`).

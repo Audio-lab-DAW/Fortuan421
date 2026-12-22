@@ -92,6 +92,15 @@ struct Section {
   SkColor color = 0xff4cc9f0;
 };
 
+// a named place in the song (S.markers, task W1-C)
+struct Marker {
+  std::string id, name;
+  double b = 0;
+  SkColor color = 0xfffacc15;
+};
+const std::vector<SkColor>& sectionColors();  // the colours offered for sections and markers
+struct TimeSeg;                               // song/arrange_time.h
+
 // a waveform overview: N min/max pairs over the whole buffer (the .421's peaks/<id>.pk, or made from decoded audio)
 struct Peaks {
   std::vector<int16_t> mm;  // 2N: min, max (value = sample * 32767)
@@ -136,7 +145,8 @@ class Song {
   bool loopOn = false;
   double loopA = 0, loopB = 16;
   std::vector<Track> tracks;
-  std::vector<Section> sections;
+  std::vector<Section> sections;  // same order as S.sections
+  std::vector<Marker> markers;
   double masterDb = 0;   // S.master, -60 (off) .. +6
   std::vector<Fx> masterFx;  // S.mfx
   std::unordered_map<std::string, Peaks> peaks;  // by buffer id
@@ -176,6 +186,21 @@ class Song {
   bool glueClips(const std::vector<std::string>& ids);
   // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
   bool editTime(int op, double a, double b);
+  // ---- song time, sections, markers (task W1-C, song/arrange_time.cpp), each one undo step. Clips, sections, chords,
+  // markers, bar notes and every automation lane go where the pieces of time go.
+  bool relayTime(const std::vector<TimeSeg>& segs, const char* label);
+  bool moveBlock(double a, double b, double to, bool copy);  // the beats [a, b) go before what is at beat `to` now
+  int sectionAt(double beat) const;                          // -1 = none
+  int addSection(const std::string& name, double start, double len, SkColor color = 0);  // returns its index
+  struct SectionEdit { int i = -1; double start = -1, len = 0; std::string name; SkColor color = 0; };  // unset = stays
+  bool setSections(const std::vector<SectionEdit>& ed, const char* label, bool live = false);
+  bool removeSection(int i);                                 // the label only, the music stays
+  std::string addMarker(const std::string& name, double beat, SkColor color = 0);
+  bool setMarker(const std::string& id, double beat, const std::string& name, SkColor color, bool live = false);  // beat < 0, "", 0 = stays
+  bool removeMarker(const std::string& id);
+  // every scene of the Clips view one after another behind the song (each at least `bars` long, its loops repeated), a
+  // section for each; returns how many, *from = the beat the first one starts at
+  int layOutScenes(double bars, double* from = nullptr);
   bool deleteClips(const std::vector<std::string>& ids);
   std::vector<std::string> duplicateClips(const std::vector<std::string>& ids);
   bool muteClips(const std::vector<std::string>& ids);

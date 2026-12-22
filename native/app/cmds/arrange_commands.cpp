@@ -1,0 +1,76 @@
+#include "cmds/arrange_commands.h"
+
+#include <cmath>
+
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "frame/frame.h"
+#include "frame/json.h"
+#include "song/song.h"
+
+namespace fn::cmds {
+using frame::Json;
+
+void installArrangeCommands(AppCore& app) {
+  frame::Registry& R = app.frame().cmds;
+  ui::ArrangeScreen* A = app.arrangement();
+  if (!A) return;
+  AppCore* ap = &app;
+  auto C = [&](const char* id, const char* title, const char* group, const char* kw, std::function<void()> run, std::function<bool()> checked = nullptr) {
+    if (R.find(id)) return;
+    frame::CommandDef d;
+    d.id = id;
+    d.title = title;
+    d.group = group;
+    d.keywords = kw;
+    d.run = std::move(run);
+    d.checked = std::move(checked);
+    R.add(std::move(d));
+  };
+  auto S = [ap](std::function<void(ui::ArrangeScreen*, song::Song*)> f) {  // a song edit: needs a song, the arrangement shown
+    return [ap, f] {
+      ui::ArrangeScreen* a = ap->arrangement();
+      if (!a->song()) { ap->ui().notify("Open a song first", 0); return; }
+      ap->showArrangement(true);
+      f(a, a->song());
+    };
+  };
+  auto& P = app.frame().prefs;
+  P.define("arrange.sections", Json(false));
+  A->setSectionRow(P.flag("arrange.sections"));
+  C("view.sections", "Sections and markers under the ruler (show / hide)", "View", "sections markers strip arrangement parts", [ap] {
+      const bool on = !ap->arrangement()->sectionRowOn;
+      ap->frame().prefs.set("arrange.sections", Json(on));
+      ap->arrangement()->setSectionRow(on);
+    }, [A] { return A->sectionRowOn; });
+  C("arr.secAdd", "Add a section at the playhead…", "Edit", "section part verse chorus label", S([](ui::ArrangeScreen* a, song::Song*) { a->addSectionAt(a->cursor()); }));
+  C("arr.secRename", "Rename the section at the playhead…", "Edit", "section name", S([](ui::ArrangeScreen* a, song::Song* s) {
+      const int i = s->sectionAt(a->cursor());
+      if (i < 0) a->window()->notify("No section at the playhead", 0); else a->renameSection(i);
+    }));
+  C("arr.secLoop", "Loop the section at the playhead", "Transport", "section loop cycle", S([](ui::ArrangeScreen* a, song::Song* s) {
+      const int i = s->sectionAt(a->cursor());
+      if (i < 0) a->window()->notify("No section at the playhead", 0);
+      else a->loopRange(s->sections[i].start, s->sections[i].start + s->sections[i].len);
+    }));
+  C("arr.marker", "Add a marker at the playhead", "Edit", "marker flag cue locate", S([](ui::ArrangeScreen* a, song::Song*) { a->addMarkerAt(a->beatNow()); }));
+  auto jump = [S](int dir) {  // the next or last section start or marker
+    return S([dir](ui::ArrangeScreen* a, song::Song* s) {
+      const double b = a->beatNow();
+      double best = -1;
+      auto look = [&](double x) {
+        if (dir > 0 ? x > b + 0.05 && (best < 0 || x < best) : x < b - (a->playing() ? 1 : 0.05) && x > best) best = x;
+      };
+      if (dir < 0) look(0);
+      for (auto& x : s->sections) { look(x.start); look(x.start + x.len); }
+      for (auto& m : s->markers) look(m.b);
+      if (best >= 0) a->locate(best);
+    });
+  };
+  C("transport.nextMark", "Jump to next section or marker", "Transport", "jump marker section next", jump(1));
+  C("transport.prevMark", "Jump to previous section or marker", "Transport", "jump marker section back previous", jump(-1));
+  C("arr.insertSeveral", "Insert several bars at the playhead…", "Edit", "insert bars gap time", S([](ui::ArrangeScreen* a, song::Song*) { a->askInsertBars(a->cursor()); }));
+  C("ses.layOut", "Lay out all scenes as a song (8 bars each)", "Edit", "scenes arrangement launcher song structure", S([](ui::ArrangeScreen* a, song::Song*) { a->layOutScenes(8); }));
+}
+
+}  // namespace fn::cmds
