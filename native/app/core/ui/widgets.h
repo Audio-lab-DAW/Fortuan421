@@ -145,6 +145,11 @@ struct DialLook {
   bool live = false;                  // `now` is known: a small light runs on the range
   float now = 0;
   SkColor color = 0;                  // the range's colour (the modulator's)
+  // the modulators' sum over one cycle around now (in the dial's travel, like `now`; w[kWave / 2] is now): the curve
+  // drawn inside a bar dial. shown = now is drawable although `live` (exact, song-synced) may be false
+  static constexpr int kWave = 25;
+  bool wave = false, shown = false;
+  float w[kWave] = {};
 };
 
 // ---- dial (shape only: ring track, value arc, pointer; the stage 5 dial screens go behind it)
@@ -154,6 +159,21 @@ class Dial : public ValueView {
   std::string hintAt(SkPoint) const override;
   bool bipolar = false;
   SkColor color = 0;  // value arc colour (0 = the theme's accent); a dial screen lights its walls with it
+  // ---- the universal dial (Ilja's picks, 22 Dec 2026; docs/native-ui/controls.md)
+  // Bar: a slim bar with a white line where it is turned to and the number inside. Quiet: the same with a dim bar, for
+  // dials that matter less. Old: the simple disc, ring and pointer with the number under it, for small dials.
+  // Auto = Old under 36 points, Bar from there on. A larger dial keeps the same bar width (a main dial is only bigger).
+  enum Style { Auto, Bar, Quiet, Old };
+  void setStyle(Style s);
+  Style style() const { return fStyle; }
+  bool bar() const { return fStyle == Bar || fStyle == Quiet || (fStyle == Auto && fSize >= 36); }
+  // what the dial is for, where that changes how it is read
+  int steps = 0;         // how many states it has (2 and up; 0 = smooth). It clicks from state to state; up to 16 the ring is cut in pieces
+  bool pick = false;     // a choice, not an amount: only the chosen piece is lit
+  bool endless = false;  // goes round and round: no bar and no gap, only the line
+  bool dryWet = false;   // a mix dial, both halves count (dry and effect): the rest of the ring is lit grey
+  static bool lamps;     // bar dials shine into the light engine by their value (off: the lightest look)
+  float snapped(float v) const { return steps > 1 ? std::round(std::clamp(v, 0.f, 1.f) * (steps - 1)) / (steps - 1) : v; }
   float size() const { return fSize; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -179,6 +199,10 @@ class Dial : public ValueView {
   void valueChanged() override;
   void turnStart();
   void paintTurn(SkCanvas* c, const Ctx& x, float cx, float cy, float r);
+  void paintOld(SkCanvas* c, const Ctx& x);
+  void paintBar(SkCanvas* c, const Ctx& x);
+  Style fStyle = Auto;
+  float fScrollAcc = 0;                                // wheel travel not yet turned into a click
   std::string fFrom, fTurned;                          // the read-out at the press; the change since then
   float fTurn = 0;                                     // 0 away .. 1 there
   bool fTurning = false;

@@ -854,15 +854,39 @@ void DevicesDock::looks() {
   if (!look) return;
   for (DevicePanel* p : fChain->panels()) p->updateLooks(false);
   eachFloat([](int, DevicePanel& p) { p.updateLooks(false); });
+  modsMoving();
+}
+
+// Modulated dials go on moving while the song stands (Ilja, 22 Dec 2026). While it plays, every frame brings a new
+// beat (updateLooks below); standing, the dock asks for frames itself, 30 times a second, and only while a shown dial
+// has such a modulator. Only those dials are drawn again.
+void DevicesDock::modsMoving() {
+  fModsMove = false;
+  if (!hidden()) for (DevicePanel* p : fChain->panels()) fModsMove = fModsMove || p->modsMove();
+  eachFloat([this](int, DevicePanel& p) { fModsMove = fModsMove || p.modsMove(); });
+  if (fModsMove) animate();
+}
+
+bool DevicesDock::tick(double t) {
+  if ((hidden() && !floats()) || !look || !fModsMove) return false;
+  if (t - fBeatT < 0.2 && t >= fBeatT) return true;                 // the song plays: its frames do it
+  if (t - fLookT < 1 / 30.0 && t >= fLookT) return true;
+  fLookT = t;
+  if (!hidden()) for (DevicePanel* p : fChain->panels()) p->updateLooks(true);
+  eachFloat([](int, DevicePanel& p) { p.updateLooks(true); });
+  modsMoving();
+  return fModsMove;
 }
 
 void DevicesDock::updateLooks(double beat) {
   if ((hidden() && !floats()) || !look || beat == fLookBeat || (now() - fLookT < 1 / 30.0 && now() >= fLookT)) return;
+  if (fLookBeat >= 0) fBeatT = now();
   fLookBeat = beat;
   fLookT = now();
   if (!hidden()) for (DevicePanel* p : fChain->panels()) { p->updateLooks(true); p->setBeat(beat); }
   eachFloat([beat](int, DevicePanel& p) { p.updateLooks(true); p.setBeat(beat); });
   if (!hidden() && !fMods->hidden()) fMods->setSec(fHost.seconds(beat));
+  modsMoving();
 }
 
 // the lane and the modulators of a dial

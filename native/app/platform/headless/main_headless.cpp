@@ -287,6 +287,42 @@ int main(int argc, char** argv) {
   key(Key::Up);
   check(std::fabs(g.dial->value() - 0.80f) < 0.001f, "arrow keys step the focused dial");
   check(find(win.root(), "+1.1 dB") != nullptr, "the dial's read-out follows its value (+1.1 dB)");
+  // a bar dial is a lamp of the light engine: it shines from the lit part of its bar (Ilja, 22 Dec 2026)
+  {
+    auto fromLeft = [&] {  // lamps of the Volume dial that reach the Pan dial to its right
+      frame();
+      std::vector<ui::LightEngine::Spec> in;
+      win.materials().light.gather(g.pan, in);
+      int n = 0;
+      for (auto& s : in) n += s.r.centerX() < 0;
+      return n;
+    };
+    const float was = g.dial->value();
+    g.dial->setValue(0.1f);
+    const int low = fromLeft();
+    g.dial->setValue(0.95f);
+    const int high = fromLeft();
+    g.dial->setValue(was);
+    frame();
+    check(low == 0 && high > 0, "a dial at 10 % shines only from the bottom left, a full one also to the right (" + std::to_string(low) + ", " + std::to_string(high) + " lamps reach its right neighbour)");
+    // a dial with few states clicks in them
+    SkPoint vc = centre(g.voices);
+    vc.fY = g.voices->winRect().top() + 19;
+    app.pointer({PointerEvent::Move, vc.x(), vc.y()});
+    app.pointer({PointerEvent::Down, vc.x(), vc.y(), 0, 1});
+    bool whole = true;
+    int states = 0;
+    float last = g.voices->value();
+    for (int dy = 1; dy <= 60; ++dy) {
+      app.pointer({PointerEvent::Move, vc.x(), vc.y() + dy});
+      const float v = g.voices->value() * 7;
+      whole = whole && std::fabs(v - std::round(v)) < 1e-4f;
+      if (g.voices->value() != last) { ++states; last = g.voices->value(); }
+    }
+    app.pointer({PointerEvent::Up, vc.x(), vc.y() + 60});
+    frame();
+    check(whole && states >= 2 && states <= 7, "a dial of 8 states stops only on its states (" + std::to_string(states) + " clicks in 60 pt)");
+  }
 
   // ---------------------------------------------------------------- number field: type, Enter, arrows
   click(centre(g.tempo));

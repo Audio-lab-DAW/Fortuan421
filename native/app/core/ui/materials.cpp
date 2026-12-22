@@ -1275,9 +1275,11 @@ DialRow::DialRow() {
 }
 
 Dial* DialRow::addDial(const std::string& name, SkColor color, float size) {
-  Dial* d = add<Dial>(name, size);
+  // the dials of a screen are bar dials (Ilja's pick, 22 Dec 2026); the small ones stay the old simple dial. A bar
+  // dial has its number inside, so it is 8 larger in the same room: nothing around it moves.
+  Dial* d = add<Dial>(name, size >= 28 ? size + 8 : size);
   d->color = color;
-  d->onLook = [this] { invalidate(); };
+  d->onLook = [this, d] { if (!d->bar()) invalidate(); };  // a bar dial is a lamp of the light engine: it relights the walls itself
   fDials.push_back({d, color});
   return d;
 }
@@ -1297,7 +1299,7 @@ void DialRow::paint(SkCanvas* c, const Ctx& x) {
   drawTexture(c, rr, Texture::Grain, 0.3f);  // the picture under the glass
   // each dial lights the walls around it by its value, in its own colour (soft pools that reach the walls)
   for (auto& [d, col] : fDials) {
-    if (d->hidden()) continue;
+    if (d->hidden() || d->bar()) continue;
     SkRect f = d->frame();
     float cx = f.centerX(), cy = f.top() + 2 + d->size() / 2, R = d->size() * 1.05f + 6;
     float a = 0.03f + 0.17f * d->value();
@@ -1334,6 +1336,10 @@ void DialRow::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(inset(rr, 1.5f), e);
   }
   c->restore();
+  // the walls catch the light of the bar dials in the row, from the side each one shines to
+  Lit lit(this, c, x);
+  lit.ready();
+  lit.screen(b, 6);
   if (window()) window()->materials().light.band(c, this, rr, false, 1.2f);
 }
 

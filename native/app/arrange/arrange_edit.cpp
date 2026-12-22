@@ -273,7 +273,13 @@ ArrangeScreen::KnobLook ArrangeScreen::knobLook(const std::string& pid) const {
     o.v = song::ptsAt(it->second, fBeat, 0);
   }
   const int ti = fSong->trackIndex(song::pidTrack(pid));
-  if (ti >= 0) o.mod = song::modReach(fSong->value().get("tracks").at((size_t)ti), pid, fBeat, fSong->tempo.secOf(fBeat));
+  if (ti >= 0) {
+    // while the song stands, the modulators go on by the clock (Ilja, 22 Dec 2026: always show them moving); playing,
+    // they are where the song is
+    const double bps = fSong->tempo.bpmAt(fBeat) / 60;
+    const double idle = playing() ? 0 : std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    o.mod = song::modReach(fSong->value().get("tracks").at((size_t)ti), pid, fBeat + idle * bps, fSong->tempo.secOf(fBeat) + idle, bps);
+  }
   if (!playing()) o.mod.live = false;
   return o;
 }
