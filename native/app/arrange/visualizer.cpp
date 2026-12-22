@@ -131,6 +131,8 @@ void Visualizer::setDock(const std::string& where) {
   if (wakeUp) wakeUp();
 }
 
+void Visualizer::placeAt(const std::string& where) { if (!fS.on) fS.dock = known(kDocks, where, "bottom"); }
+
 void Visualizer::setMode(const std::string& m) {
   if (fS.mode == m) return;
   set([&](VizState& s) { s.mode = m; });
