@@ -2,6 +2,7 @@
 // view (synthetic signals: clicks removed, hum down by N dB, noise gated, room tail and S sounds turned down; edits by
 // time, band, harmonics and brush; Delete / Extract / Heal; the window drawn to a PNG).
 //   fortuan_native_spectral_test --out DIR      (exit code 0 = every check passed)
+#include <thread>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -422,7 +423,7 @@ void testWindow(const std::string& out) {
   check(press("Erase") && edits().size() == 1 && edits()[0].k == "lasso" && edits()[0].op == "erase" && edits()[0].pts.size() == 5, "Lasso, then Erase: the drawn shape is an edit");
   check(press("Harmonics"), "Harmonics is there");
   drag({at(1.2, 460), at(1.8, 460)});
-  check(press("Attenuate") && edits().size() == 2 && edits()[1].k == "harm" && std::fabs(edits()[1].f - 440) < 12 && edits()[1].n == 16,
+  check(press("Attenuate") && edits().size() == 2 && edits()[1].k == "harm" && std::fabs(edits()[1].f - 440) < 12 && edits()[1].n == 8,
         "Harmonics finds the tone under the pointer and its overtones");
   editorSetTool(ed, "box");
   drag({at(1.05, 2000), at(1.95, 6000)});
@@ -447,6 +448,22 @@ void testWindow(const std::string& out) {
   drag({at(2.3, 5000), at(2.6, 9000)});
   key(Key::Escape);
   check(currentEditor() && !editorHasSelection(ed), "Esc drops the selection first");
+  // the window's own play head
+  was = m.previews;
+  drag({{at(1.0, 1000).x(), editorCanvas(ed)->winRect().top() + 6}});
+  check(std::fabs(editorHead(ed) - sec2b(1)) < sec2b(.02) && !editorPlaying(ed), "a click above the picture moves the play head");
+  key(Key::Space);
+  for (int i = 0; i < 200 && m.previews == was; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); settle(.02); }
+  check(m.previews == was + 1 && std::llabs((long long)m.previewLen - S(2)) < S(.03), "Space plays the clip from there");
+  settle(.5);
+  check(editorPlaying(ed) && editorHead(ed) > sec2b(1.3) && editorHead(ed) < sec2b(2.2), "the play head moves along (" + f1(editorHead(ed)) + " beats)");
+  key(Key::Space);
+  const double stopped = editorHead(ed);
+  settle(.3);
+  check(!editorPlaying(ed) && editorHead(ed) == stopped, "and Space stops it where it is");
+  key(Key::B);
+  shot("spectrum-brush");
+  key(Key::R);
   // several shapes as one selection
   drag({at(.2, 2000), at(.8, 4000)});
   drag({at(1.6, 2500), at(2.2, 3500)}, kShift);

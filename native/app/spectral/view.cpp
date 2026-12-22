@@ -156,6 +156,9 @@ class SpecCanvas : public View {
     invalidate();
     moved();
   }
+  void headMoved(double from, double to) {
+    for (double b : {from, to}) if (b >= fB0 && b <= fB1) invalidate(SkRect::MakeXYWH(bx(b) - 2, 0, 5, bounds().height()));
+  }
   void clearHover() { fHoverText.clear(); }
   double strongest(double b, double f) const;  // the loudest frequency within a semitone of f at beat b
   std::shared_ptr<Picture> pic;
@@ -184,7 +187,7 @@ class EditorBox : public Box {
   }
   bool key(const KeyEvent& e) override {
     if (e.key == Key::Escape) {
-      if (has()) select(-1); else window()->closeLayer(this);
+      if (has()) select(-1); else closeMe();
       return true;
     }
     bool mine = false;
@@ -192,6 +195,10 @@ class EditorBox : public Box {
     if (!mine) return false;
     if ((e.key == Key::Delete || e.key == Key::Backspace) && fSelE >= 0) { removeEdit(fSelE); return true; }
     if (e.key == Key::Z && e.mods == kPrimary && fHasSel && !fCanvas->fDrag) { strokeBack(); return true; }
+    if (e.key == Key::Space && !e.mods) { if (playing()) stop(); else play(); return true; }
+    if (!e.mods)
+      for (auto [k, t] : {std::pair{Key::R, "box"}, {Key::T, "time"}, {Key::F, "freq"}, {Key::H, "harm"}, {Key::B, "brush"}, {Key::L, "lasso"}})
+        if (e.key == k) { setTool(t); return true; }
     if (e.key == Key::A && (e.mods & kPrimary)) { selectAll(); return true; }
     return false;
   }
@@ -214,7 +221,51 @@ class EditorBox : public Box {
   void lists();      // the edits list and the repair panel
   void pill();       // the small bar under the selection
   void songChanged();
-  bool tick(double) override { jobs().pump(); return fBusy; }
+  bool tick(double t) override {
+    jobs().pump();
+    if (fPlayAt >= 0) {
+      const double was = head();
+      fNow = t;
+      if (head() >= fCanvas->fHi) stop();
+      fCanvas->headMoved(was, head());
+    }
+    return fBusy || fWantPlay || fPlayAt >= 0;
+  }
+  // Play: the clip as it sounds, from the window's own play head
+  double head() const { return fPlayAt < 0 ? fPos : std::min(fCanvas->fHi, fPos + std::max(0.0, fNow - fPlayAt) * fSr / fSpb); }
+  bool playing() const { return fPlayAt >= 0 || fWantPlay; }
+  void play() {
+    stop();
+    if (fPos < fCanvas->fLo || fPos >= fCanvas->fHi - .02) setHead(fCanvas->fLo);
+    fWantPlay = true;
+    const int job = ++fPlayJob;
+    jobs().run([this, job, audio = fAudio, sp = fSp, sr = fSr, spb = fSpb, a = fPos, b = fCanvas->fHi](ai::Jobs::Cancel cancel) -> std::function<void()> {
+      Chans x = *audio;
+      repairStage(x, sr, sp);
+      if (!cancel) spectralStage(x, sr, sp, spb);
+      const int64_t L = (int64_t)x[0].size(), s0 = std::clamp<int64_t>(std::llround(a * spb), 0, L), s1 = std::clamp<int64_t>(std::llround(b * spb), s0, L);
+      for (auto& c : x) c = std::vector<float>(c.begin() + s0, c.begin() + s1);
+      return [this, job, sr, x = std::move(x)] {
+        if (!gEditor || !View::alive(this) || !fWantPlay || job != fPlayJob) return;
+        fWantPlay = false;
+        fM.preview(x, sr);
+        fPlayAt = fNow = now();
+        animate();
+      };
+    });
+    fPlay->setText("Stop");
+    animate();
+  }
+  void stop() {
+    if (!playing()) return;
+    fPos = head();
+    fPlayAt = -1;
+    fWantPlay = false;
+    fM.previewStop();
+    fPlay->setText("Play");
+  }
+  void setHead(double b) { const double was = head(); fPos = std::clamp(b, fCanvas->fLo, fCanvas->fHi); fCanvas->headMoved(was, fPos); }
+  void closeMe() { stop(); window()->closeLayer(this); }
   // the model gets the change now; the picture (and the lists, when `lists`) follow at the next frame, so a widget is
   // never rebuilt from inside its own callback
   void writeSp(const std::string& label, bool withLists = true) {
@@ -239,6 +290,9 @@ class EditorBox : public Box {
     fTool = t;
     if (fWave) setWave(false);
     for (auto& [k, b] : fToolBtns) b->setOn(k == t);
+    fBrush->setHidden(t != "brush");
+    fTones->setHidden(t != "harm");
+    relayout();
   }
   void setWave(bool on) {
     fWave = on;
@@ -351,6 +405,11 @@ class EditorBox : public Box {
   std::vector<std::pair<std::string, Button*>> fToolBtns;
   std::vector<Button*> fSelBtns;
   Button *fWaveBtn = nullptr, *fSpecBtn = nullptr, *fBefore = nullptr, *fAfter = nullptr, *fDetail = nullptr;
+  Button* fPlay = nullptr;
+  View *fBrush = nullptr, *fTones = nullptr;  // the brush's size, how many harmonics: shown with their tool
+  double fBrushPt = 10, fPos = 0, fPlayAt = -1, fNow = 0;  // fPlayAt: when the sound started, -1 = still
+  int fHarm = 8, fPlayJob = 0;
+  bool fWantPlay = false;
   View *fEditList = nullptr, *fRepair = nullptr;
   Box* fPill = nullptr;
   float fPicH = 0;
@@ -460,12 +519,17 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
     s.setColor(withAlpha(opColor(e.op), e.on ? .19f : .08f));
     c->drawRect(SkRect::MakeLTRB(std::max(P.left(), bx(b0)), P.top(), std::min(P.right(), bx(b1)), all.bottom() - 6), s);
   };
+  auto drawHead = [&] {
+    const double b = E.head();
+    if (b >= fB0 && b <= fB1) line(std::round(bx(b)), P.top() - 6, std::round(bx(b)) + 1, all.bottom() - 6, .9f);
+  };
   const auto edits = parseEdits(E.fSp, false);
   if (wave) {
     const float mid = (P.top() + all.bottom() - 6) / 2, half = (all.bottom() - 6 - P.top()) / 2 - 4;
     line(P.left(), std::round(mid), P.right(), std::round(mid) + 1, .08f);
     drawWave(mid, half);
     for (auto& e : edits) shade(e);
+    drawHead();
     return;
   }
   if (img) {
@@ -501,6 +565,7 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
       }
   }
   drawWave(all.bottom() - 36, 29);
+  drawHead();
   // the edits (op colours; off = faint) and the selection (white dashed, harmonics blue)
   SkAutoCanvasRestore keep(c, true);
   c->clipRect(P);
@@ -586,7 +651,14 @@ bool SpecCanvas::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Down && e.button == 0) {
     focus();
-    if (E.fWave || !P.contains(p.x(), p.y())) return true;
+    if (E.fWave || p.y() < P.top()) {  // the ruler (or the wave): the play head
+      const bool on = E.playing();
+      E.stop();
+      E.setHead(xb(std::clamp(p.x(), P.left(), P.right())));
+      if (on) E.play();
+      return true;
+    }
+    if (!P.contains(p.x(), p.y())) return true;
     fDown = p;
     fDrag = true;
     const double b = xb(p.x()), f = yh(p.y());
@@ -602,13 +674,13 @@ bool SpecCanvas::pointer(const PointerEvent& e, SkPoint p) {
     if (fShift) fFrom = edits[(size_t)hit];
     s.k = E.fTool == "harm" ? "harm" : E.fTool == "brush" ? "brush" : E.fTool == "lasso" ? "lasso" : "box";
     if (E.fTool == "brush") {
-      s.rt = xb(10) - xb(0);
-      s.rf = std::log2(yh(P.centerY() - 10) / yh(P.centerY()));
+      s.rt = xb((float)E.fBrushPt) - xb(0);
+      s.rf = std::log2(yh(P.centerY() - (float)E.fBrushPt) / yh(P.centerY()));
     }
     if (E.fTool == "brush" || E.fTool == "lasso") s.pts.emplace_back(b, f);
     if (E.fTool == "harm") {
       s.f = strongest(b, f);
-      s.n = std::clamp((int)std::floor(fNy / std::max(1.0, s.f)), 1, 16);
+      s.n = std::clamp((int)std::floor(fNy / std::max(1.0, s.f)), 1, E.fHarm);
       s.w = .4;
     }
     E.stroke(false);
@@ -678,10 +750,12 @@ void EditorBox::build() {
   fTitle = top->add<Label>("Spectrum", 3, Label::Ink, 600);
   top->add<View>()->grow();
   fStatus = top->add<Label>("", 1, Label::Mut);
+  fPlay = top->add<Button>("Play", [this] { if (playing()) stop(); else play(); });
+  fPlay->tip = "Play the clip from the window's play head (Space). A click above the picture moves the play head";
   top->add<Button>("−", [this] { double s = fCanvas->fB1 - fCanvas->fB0, m = (fCanvas->fB0 + fCanvas->fB1) / 2; fCanvas->setView(m - s, m + s); });
   top->add<Button>("+", [this] { double s = fCanvas->fB1 - fCanvas->fB0, m = (fCanvas->fB0 + fCanvas->fB1) / 2; fCanvas->setView(m - s / 4, m + s / 4); });
   top->add<Button>("Fit", [this] { fCanvas->setView(fCanvas->fLo, fCanvas->fHi); });
-  top->add<Button>("Close", [this] { window()->closeLayer(this); });
+  top->add<Button>("Close", [this] { closeMe(); });
 
   View* tools = add<View>();
   tools->row().alignItems(1).gap(6);
@@ -693,6 +767,18 @@ void EditorBox::build() {
     b->tip = tp;
     fToolBtns.emplace_back(key, b);
   }
+  auto size = [&](const char* n, const char* tp, double v, double lo, double hi, const char* unit, std::function<void(double)> set) {
+    View* v2 = tools->add<View>();
+    v2->row().alignItems(1).gap(4);
+    v2->add<Label>(n, 1, Label::Lab);
+    NumberField* f = v2->add<NumberField>(v, lo, hi, unit, 0);
+    f->step = 1;
+    f->tip = tp;
+    f->onChange = std::move(set);
+    return v2;
+  };
+  fBrush = size("Size", "Radius of the brush", fBrushPt, 2, 80, "px", [this](double v) { fBrushPt = v; });
+  fTones = size("Tones", "How many overtones Harmonics picks, the tone itself included", fHarm, 1, 64, "", [this](double v) { fHarm = (int)v; });
   tools->add<View>()->grow();
   auto sel = [&](View* to, const char* n, const char* tp, std::function<void()> run) { Button* b = to->add<Button>(n, std::move(run)); b->tip = tp; fSelBtns.push_back(b); };
   sel(tools, "Hear", "Hear only the selection", [this] { hear(); });
@@ -717,7 +803,7 @@ void EditorBox::build() {
   Button* notes = btn("Notes", notesHook() ? "The clip’s notes in the Pitch Editor" : "Notes of audio clips are in the Pitch Editor", [this] {
     auto go = notesHook();
     const std::string id = fId;
-    window()->closeLayer(this);
+    closeMe();
     if (go) go(id);
   });
   notes->setEnabled((bool)notesHook());
@@ -775,6 +861,7 @@ void EditorBox::load() {
   fM.clipRange(fId, b0, b1);
   fCanvas->fLo = std::clamp(b0, 0.0, all - 1e-3);
   fCanvas->fHi = std::clamp(b1, fCanvas->fLo + 1e-3, all);
+  fPos = fCanvas->fLo;
   fCanvas->setView(fCanvas->fLo, fCanvas->fHi);
   rebuild();
 }
@@ -820,7 +907,7 @@ void EditorBox::colour() {
 // after an undo, or a change made in the clip's devices
 void EditorBox::songChanged() {
   if (fWriting || fCanvas->fDrag) return;
-  if (fM.clipName(fId).empty()) { window()->closeLayer(this); return; }
+  if (fM.clipName(fId).empty()) { closeMe(); return; }
   Json now = fM.sp(fId);
   if (now.type != Json::Obj) now = Json::object();
   if (now.dump() == fSp.dump()) return;
@@ -1029,7 +1116,7 @@ class SpectralEditor : public EditorBox {
 };
 
 SpectralEditor* openSpectral(Window& w, SpectralModel& m, const std::string& clipId) {
-  if (gEditor) w.closeLayer(gEditor);
+  if (gEditor) { gEditor->stop(); w.closeLayer(gEditor); }
   auto box = std::make_unique<SpectralEditor>(m, clipId);
   SpectralEditor* e = box.get();
   e->build();
@@ -1046,6 +1133,8 @@ bool editorExtract(SpectralEditor* e) { return e && e->doExtract(); }
 bool editorHear(SpectralEditor* e) { return e && e->hear(); }
 void editorSetTool(SpectralEditor* e, const std::string& t) { if (e) e->setTool(t); }
 void editorZoom(SpectralEditor* e, double b0, double b1) { if (e) e->fCanvas->setView(b0, b1); }
+double editorHead(SpectralEditor* e) { return e ? e->head() : 0; }
+bool editorPlaying(SpectralEditor* e) { return e && e->playing(); }
 double editorLastMs(SpectralEditor* e) { return e ? e->fLastMs : 0; }
 ui::View* editorCanvas(SpectralEditor* e) { return e ? e->fCanvas : nullptr; }
 void editorFlush(SpectralEditor* e) { if (e) { e->flush(); jobs().wait(); e->flush(); } }

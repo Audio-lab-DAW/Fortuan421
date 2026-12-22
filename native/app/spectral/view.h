@@ -34,6 +34,7 @@ class SpectralModel {
   virtual SkColor color(const std::string& id) const { (void)id; return 0xfff0c060; }                            // the track's
   virtual double gainDb(const std::string& id) const { (void)id; return 0; }
   virtual void preview(const Chans& buf, double sr) = 0;  // Hear the selection
+  virtual void previewStop() {}
 };
 
 class SpectralEditor;  // the open window (one at a time)
@@ -52,6 +53,8 @@ bool editorHear(SpectralEditor* e);
 void editorSetTool(SpectralEditor* e, const std::string& tool);  // time | freq | box | lasso | harm | brush
 void editorZoom(SpectralEditor* e, double b0, double b1);        // visible beats
 double editorLastMs(SpectralEditor* e);                          // the last render (repair + edits + picture), ms
+double editorHead(SpectralEditor* e);                            // the window's play head, beats
+bool editorPlaying(SpectralEditor* e);
 ui::View* editorCanvas(SpectralEditor* e);                       // the spectrogram (pointer tests)
 void editorFlush(SpectralEditor* e);                             // apply a pending re-render now (tests)
 frame::Json editorSp(SpectralEditor* e);
