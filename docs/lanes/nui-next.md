@@ -88,3 +88,5 @@ Check: build/fortuan_native_ai_test --out DIR [--song F] (stand-in models; FN_OR
 Stage 15b: stems -> new audio tracks (bridge addAudio, one undo via Song::amendNext), AI voices ai/voice.cpp (OpenVoice V2, command audio.voiceAi).
 Stage 16 (native/app/files/, docs/native-ui/files-export.md): FileServices = Export window (Settings › Export rows) + Exporter (engine bounce -> loudness/limiter/dither -> WAV/FLAC/MP3, stems), Save As, place audio, Record (R), Electron hand-over. Test: fortuan_native_files_test [--engine].
 - NUI16 switch-over (21 Dec): web app, Electron shell and page tools removed; only native/ remains. Old app's MG1 folder imported at start.
+Moving windows (task MWA): Window::pointer moves any layer by a press nobody uses (title row, empty space); View::movable / floats / winId,
+Window::places (pref view.windowPlaces). New windows get it for free: never write a drag per window. Frame-rate read-out: AppCore::hudPointer.

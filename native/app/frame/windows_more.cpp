@@ -179,7 +179,10 @@ std::vector<KeyRow> keyRows(const Registry& r, const std::string& query) {
 }
 
 View* openKeys(Window& w, const Registry& r, std::function<void()> toSettings) {
-  return w.openLayer(std::make_unique<KeysView>(r, std::move(toSettings)), {0, 0}, true);
+  auto v = std::make_unique<KeysView>(r, std::move(toSettings));
+  v->winId = "keys";
+  v->floats = true;
+  return w.openLayer(std::move(v), {0, 0}, true);
 }
 
 // ---------------------------------------------------------------- CPU box

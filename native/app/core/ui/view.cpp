@@ -328,12 +328,15 @@ void Window::collectMoved(View* v, float ox, float oy) {
 
 void Window::layoutLayer(Layer& l) {
   View* v = l.v.get();
-  if (l.modal) v->fitTo(fSize);
+  if (l.modal || v->floats) v->fitTo(fSize);
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
   float w = YGNodeLayoutGetWidth(v->fNode), h = YGNodeLayoutGetHeight(v->fNode);
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));
   float y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - h - 4));
-  if (l.modal) {  // dialogs centre
+  if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
+    x = std::clamp(l.at.x(), std::min(4.f, 90 - w), std::max(4.f, fSize.width() - 90));
+    y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - 40));
+  } else if (l.modal) {  // dialogs centre
     x = std::round((fSize.width() - w) / 2);
     y = std::round((fSize.height() - h) / 2.5f);
   }
@@ -648,6 +651,62 @@ void Window::showTip() {
   fTip = openLayer(makeTooltip(fTipFor->tip), {r.x(), r.bottom() + 6}, false, false);
 }
 
+// ---- moving windows (task MWA): one mechanism for every layer, nothing per window
+
+Window::Layer* Window::layerOf(const View* v) {
+  for (auto& l : fLayers)
+    if (l.v.get() == v) return &l;
+  return nullptr;
+}
+
+std::string Window::layerName(const View* v) {
+  if (!v->winId.empty()) return v->winId;
+  std::string s = v->describe();
+  for (size_t i = 0; s.empty() && i < v->fKids.size(); ++i) s = layerName(v->fKids[i].get());
+  return s;
+}
+
+// The pressed window comes to the front, unless a menu, pop-up, dialog or notification is above it.
+void Window::raiseLayer(View* v) {
+  size_t i = 0;
+  while (i < fLayers.size() && fLayers[i].v.get() != v) ++i;
+  if (i + 1 >= fLayers.size() || !v->movable || fLayers[i].modal) return;
+  for (size_t k = i + 1; k < fLayers.size(); ++k)
+    if (fLayers[k].modal || fLayers[k].closeOutside || !fLayers[k].v->movable) return;
+  std::rotate(fLayers.begin() + i, fLayers.begin() + i + 1, fLayers.end());
+  invalidateWin(v->fFrame.makeOutset(12, 12));
+}
+
+void Window::moveLayer(const PointerEvent& e) {
+  Layer* l = layerOf(fMove);
+  if (e.kind == PointerEvent::Move && l) {
+    const float dx = e.x - fMoveFrom.x(), dy = e.y - fMoveFrom.y();
+    if (!fMoving) {
+      if (dx * dx + dy * dy < 9) return;  // a click is not a move
+      fMoving = true;
+      closeLayersAbove(fMove);  // its open menus
+      l = layerOf(fMove);
+      l->moved = true;
+      l->closeOutside = false;  // a pop-up put somewhere on purpose stays open
+      if (l->modal && fMove->floats) { l->modal = false; invalidateAll(); }
+    }
+    l->at = {fMoveAt.x() + dx, fMoveAt.y() + dy};
+    layoutDirty();
+  } else if (e.kind == PointerEvent::Up) {
+    View* v = fMove;
+    fMove = nullptr;
+    if (fMoving && l && !l->modal) {
+      const std::string n = layerName(v);
+      if (!n.empty()) {
+        places[n] = {v->fFrame.x(), v->fFrame.y()};
+        if (onPlaced) onPlaced();
+      }
+    }
+    fMoving = false;
+    setHover(hitTest({e.x, e.y}));
+  }
+}
+
 void Window::pointer(const PointerEvent& in) {
   PointerEvent e = in;
   e.x /= fTheme.zoom;
@@ -661,6 +720,8 @@ void Window::pointer(const PointerEvent& in) {
   if (fCapture && !View::alive(fCapture)) fCapture = nullptr;  // freed without the window hearing of it
   if (fHover && !View::alive(fHover)) fHover = nullptr;
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
+  if (fMove && e.kind != PointerEvent::Down) { moveLayer(e); return; }
+  fMove = nullptr;
   if (fCapture && e.kind != PointerEvent::Down) {
     View* c = fCapture;
     c->pointer(e, c->toLocal(p));
@@ -695,12 +756,22 @@ void Window::pointer(const PointerEvent& in) {
     View* f = h;
     while (f && !(f->canFocus() && f->fEnabled)) f = f->fParent;
     if (f || !layer) focus(f);
+    if (layer) raiseLayer(layer);
+    bool grab = layer && layer->movable && e.button == 0;  // nobody takes the press: it moves the window
     for (View* v = h; v; v = v->fParent) {
+      if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
       if (v->fEnabled && v->pointer(e, v->toLocal(p))) {
         fCapture = View::alive(v) ? v : nullptr;
+        grab = false;
         break;
       }
-      if (!View::alive(v)) break;  // the handler freed its own tree: stop walking up through freed parents
+      if (!View::alive(v)) { grab = false; break; }  // the handler freed its own tree: stop walking up through freed parents
+    }
+    if (grab && layerOf(layer)) {
+      fMove = layer;
+      fMoving = false;
+      fMoveFrom = p;
+      fMoveAt = {layer->fFrame.x(), layer->fFrame.y()};
     }
   }
 }
@@ -798,8 +869,18 @@ bool Window::text(const TextEvent& e) {
 
 View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool closeOutside) {
   View* p = v.get();
+  bool moved = false;
+  if (p->movable && (p->floats || (!modal && !closeOutside))) {  // back where it was left
+    auto it = places.find(layerName(p));
+    if (it != places.end()) { at = it->second; moved = true; closeOutside = false; if (p->floats) modal = false; }
+  }
+  if (p->floats || closeOutside) {  // one of a kind, also when the first one was moved and so stayed open
+    const std::string n = layerName(p);
+    for (size_t i = 0; i < fLayers.size(); ++i)
+      if (fLayers[i].moved && !n.empty() && layerName(fLayers[i].v.get()) == n) { closeLayer(fLayers[i].v.get()); break; }
+  }
   v->attach(this);
-  fLayers.push_back({std::move(v), at, modal, closeOutside});
+  fLayers.push_back({std::move(v), at, modal, closeOutside, moved});
   if (modal) invalidateAll();  // the dim covers the whole window
   layoutDirty();
   return p;
@@ -808,6 +889,7 @@ View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool cl
 void Window::closeLayer(View* v) {
   for (size_t i = 0; i < fLayers.size(); ++i)
     if (fLayers[i].v.get() == v) {
+      if (fMove == v) fMove = nullptr;
       invalidateWin(v->fFrame.makeOutset(12, 12));
       if (fLayers[i].modal) invalidateAll();
       v->attach(nullptr);  // forgets hover, capture, focus, ticks and wakes of the whole layer
