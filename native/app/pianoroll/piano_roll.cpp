@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 10): the piano roll (see piano_roll.h).
 #include "pianoroll/piano_roll.h"
+#include "pianoroll/live_quantize.h"
 
 #include <algorithm>
 #include <cmath>
@@ -79,6 +80,7 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   fQBtn->onRightClick = [this] { openQuantize(); };
   fQBtn->tip = "Quantize the selected notes, or all (Q) · Shift+Q or right-click: Quantize settings";
   bar->add<Button>("…", [this] { openQuantize(); })->tip = "Quantize settings: grid, strength, swing, keep the feel (Shift+Q)";
+  fLiveQ = bar->add<LiveQPill>(this);  // task WLP5e: the page's Live quantize slider
   bar->add<View>()->width(8);
   fKeyBtn = bar->add<Button>("Key: none", [this] { SkRect r = fKeyBtn->winRect(); keyMenu({r.left(), r.bottom() + 2}); });
   fKeyBtn->tip = "The song's key and scale: rows outside it are darker, notes outside it get a mark";
@@ -171,6 +173,8 @@ bool PianoRoll::openClip(const std::string& id) {
   if (!same) { fCanvas->fit(); fCanvas->needFit = true; }
   fCanvas->invalidate();
   fCanvas->focus();
+  if (fLiveQ) fLiveQ->sync();
+  if (fPicLiveQ) fPicLiveQ->sync();
   return true;
 }
 
@@ -213,6 +217,8 @@ void PianoRoll::loadNotes() {
 void PianoRoll::songChanged() {
   if (fCommitting || clipId.empty() || hidden()) return;
   loadNotes();
+  if (fLiveQ) fLiveQ->sync();  // undo / redo of a Live quantize drag
+  if (fPicLiveQ) fPicLiveQ->sync();
 }
 
 std::vector<int> PianoRoll::selected() const {

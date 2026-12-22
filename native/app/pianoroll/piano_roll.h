@@ -71,6 +71,8 @@ class PianoRoll : public View {
   // ---- commands (menus, keys, tests)
   void quantize(bool preview = false);      // preview only fills `ghost`
   void backToPlayed();
+  int liveQuantize() const;                  // task WLP5e: the clip's Live quantize amount (c.lq), 0 = off
+  void setLiveQuantize(int v, bool live);    // live = a drag is still going (one undo step for the whole drag)
   void deleteSel();
   void duplicateSel();
   void copySel(bool cut);
@@ -194,6 +196,11 @@ class PianoRoll : public View {
   mutable float fPicBarW = 0;
   float fPlacedH = 0;  // the in-clip box height place() last set (task WLP5c)
   std::vector<PicPill*> fPicPills;
+  class LiveQPill* fLiveQ = nullptr;     // task WLP5e: the Live quantize slider in the docked bar
+  class LiveQPill* fPicLiveQ = nullptr;  // and in the round bar under the clip
+  bool fLqGest = false;
+  size_t fLqSteps0 = 0;
+  friend class LiveQPill;
   int fPicSeps = 0;
   StepGrid* fSteps = nullptr;
   bool fCommitting = false;

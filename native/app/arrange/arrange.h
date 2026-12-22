@@ -127,6 +127,12 @@ class ArrangeScreen : public View, public ClipsHost {
   void wzFollow(const std::string& clipId);  // the warp view: same, without zoom (Ilja 15 Dec: it only scrolls the clip into view)
   bool fWzSaved = false;
   float wzH = 0;  // the warp view's track height (the page's wfxTallH)
+  // task WLP5e: the warp bar's Snap (the page's UI.wzSnap / UI.wzHits): "song" (the top bar's snap), "1" "0.5" "0.25"
+  // "0.125" (beats), "t16" (1/16 triplets), "hits" (only hits on other tracks), "free"; hits = also snap to other tracks' hits
+  std::string wzSnap = "song";
+  bool wzSnapHits = true;
+  std::function<void()> onWarpPrefs;  // the app keeps the two in its settings
+  double wzSnapBeat(double songBeat, bool free, const std::string& clipId) const;  // a dragged warp marker's song beat
   ArrView fWzView;
   double picFp = 0;   // the ppb of the fit: zoom stays within 0.45x..8x of it while the editor is in the clip (picZoomF)
   float picH = 0;     // the open track's height

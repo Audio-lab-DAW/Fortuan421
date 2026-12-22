@@ -347,6 +347,30 @@ int main(int argc, char** argv) {
   {
     const SkRect cb = R->clipBox(), cwin = R->canvas()->winRect(), aw = A->winRect();
     check(R->inClip && !R->picBar()->hidden() && std::fabs(cwin.top() - aw.top() - cb.top()) < 1, "the note editor opens inside the clip by default");
+    // task WLP5e: the page's Live quantize slider: 100% pulls a note that is off the grid onto it, 0 gives the played timing back,
+    // a drag is one undo step
+    if (!R->notes.empty()) {
+      const double s0 = R->notes[0].s;
+      R->notes[0].s = s0 + 0.07;
+      R->commit("Nudge for the test");
+      const double played0 = R->notes[0].s;
+      const size_t u0 = S->history().undoSteps().size();
+      R->setLiveQuantize(40, true);
+      R->setLiveQuantize(100, true);
+      R->setLiveQuantize(100, false);
+      const double st = R->snapStep();
+      int i0 = -1;
+      for (size_t i = 0; i < R->notes.size(); ++i) if (std::fabs(R->notes[i].s - std::round(played0 / st) * st) < 1e-6 && R->notes[i].p == R->notes[0].p) i0 = (int)i;
+      check(R->liveQuantize() == 100 && i0 >= 0, "Live quantize 100%: the nudged note is on the grid");
+      check(S->history().undoSteps().size() == u0 + 1, "a Live quantize drag is one undo step");
+      R->setLiveQuantize(0, false);
+      bool back = false;
+      for (auto& n : R->notes) if (std::fabs(n.s - played0) < 1e-6) back = true;
+      check(R->liveQuantize() == 0 && back, "Live quantize off: the played timing comes back");
+      S->undo(); S->undo(); S->undo();
+      R->songChanged();
+      settle(0.1);
+    }
     shot("pianoroll-opened-in-clip");
     R->applySettings("{\"inClip\":false}");
     check(R->inClip, "an older settings folder (inClip: false) still opens it inside the clip");
@@ -813,6 +837,8 @@ int main(int argc, char** argv) {
         shot2("wz-0-before");
         A->openWarpView(vid);  // what the clip menu's "Open the warp view" and the audio clip view's Warp button do
         settle(0.15);
+        size_t nOpen = 0;
+        { int a1, b1; if (S->findClip(vid, a1, b1)) nOpen = S->tracks[a1].clips[b1].warp.size(); }
         {  // task WLP5c: the page's wzEnter: no zoom, the clip scrolled into view, its row and bar in view, the loop on it
           int a0, b0;
           S->findClip(vid, a0, b0);
@@ -853,11 +879,24 @@ int main(int argc, char** argv) {
           }
         }
         check(onGrid, "Quantize pulls the warp markers onto 1/16");
+        // task WLP5e: Reset = the warp as it was when the view opened; Snap 1/16 and Cmd = free while dragging a marker
+        check(wb->reset(), "Reset puts the clip's warp back as it was when the warp view opened");
+        S->findClip(vid, ti, ci);
+        check(S->tracks[ti].clips[ci].warp.size() == nOpen, "after Reset the clip has its markers from before (" + std::to_string(nOpen) + ")");
+        check(!wb->reset(), "Reset again: nothing to reset");
+        wb->findHits();
+        wb->quantize(0.25);
         settle(0.1);
         shot("warp-in-clip");
         check(wb->clearAll(), "Clear all keeps only the first and last marker");
         S->findClip(vid, ti, ci);
         check(S->tracks[ti].clips[ci].warp.size() == 2, "two markers left");
+        A->wzSnap = "0.25"; A->wzSnapHits = false;
+        check(std::fabs(A->wzSnapBeat(10.13, false, vid) - 10.25) < 1e-9 && std::fabs(A->wzSnapBeat(10.13, true, vid) - 10.13) < 1e-9,
+              "warp Snap 1/16 rounds a dragged marker; Cmd/Alt drags free");
+        A->wzSnap = "t16";
+        check(std::fabs(A->wzSnapBeat(10.1, false, vid) - 61 / 6.0) < 1e-9, "warp Snap 1/16 triplets");
+        A->wzSnap = "song"; A->wzSnapHits = true;
         A->setTool(ui::ArrangeScreen::Tool::Pointer);
         settle(0.05);
         check(wb->hidden() && wb->clipId().empty(), "back to the pointer: the warp bar goes");

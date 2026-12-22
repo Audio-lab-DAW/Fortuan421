@@ -219,6 +219,36 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId) {
   viewChanged();
 }
 
+double ArrangeScreen::wzSnapBeat(double b, bool free, const std::string& clipId) const {
+  if (free || wzSnap == "free" || !fSong) return b;
+  if (wzSnap == "hits" || wzSnapHits) {  // the page's wzOtherHits: note starts and warp markers on the other tracks, within 8 pt
+    int ti = -1, ci = -1;
+    fSong->findClip(clipId, ti, ci);
+    double best = 1e18, bd = 8 / fV.ppb;
+    for (int t = 0; t < (int)fSong->tracks.size(); ++t) {
+      if (t == ti) continue;
+      for (const song::Clip& k : fSong->tracks[t].clips) {
+        if (b < k.start - bd || b > k.start + k.len + bd) continue;
+        if (k.midi)
+          for (const song::Note& n : k.notes) {
+            const double h = k.start + n.s - k.off;
+            if (h >= k.start - 1e-9 && std::fabs(h - b) < bd) { bd = std::fabs(h - b); best = h; }
+          }
+        else if (k.warpOn)
+          for (const song::WarpPt& w : k.warp) {
+            const double h = k.start - k.off + w.b;
+            if (std::fabs(h - b) < bd) { bd = std::fabs(h - b); best = h; }
+          }
+      }
+    }
+    if (best < 1e17) return best;
+    if (wzSnap == "hits") return b;
+  }
+  if (wzSnap == "song") return snapBeat(b, false);
+  const double st = wzSnap == "t16" ? 1 / 6.0 : std::atof(wzSnap.c_str());
+  return st > 0 ? std::round(b / st) * st : b;
+}
+
 void ArrangeScreen::wzFollow(const std::string& clipId) {
   int t = -1, ci = -1;
   if (clipId.empty() || !fSong || !fSong->findClip(clipId, t, ci)) {  // wzLeave: the view and the loop as they were

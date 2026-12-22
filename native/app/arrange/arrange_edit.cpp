@@ -1177,7 +1177,8 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         const song::Clip& c = S->tracks[a].clips[bb];
         std::vector<song::WarpPt> w = fWarp0;
         if (fDotIdx < 0 || fDotIdx >= (int)w.size()) return true;
-        double nb = fS->snapBeat(b, free) - c.start + c.off;
+        // task WLP5e: the warp bar's Snap; Cmd or Alt (or Shift, as before) while dragging = no snap
+        double nb = fS->wzSnapBeat(b, free || (e.mods & (kPrimary | kAlt)), fClipId) - c.start + c.off;
         double lo = fDotIdx > 0 ? w[fDotIdx - 1].b + 1 / 64.0 : -1e9, hi = fDotIdx + 1 < (int)w.size() ? w[fDotIdx + 1].b - 1 / 64.0 : 1e9;
         w[fDotIdx].b = std::clamp(nb, lo, hi);
         S->setWarp(fClipId, true, &w, true);

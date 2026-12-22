@@ -178,6 +178,14 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   });
   if (fG.themeBtn) fG.themeBtn->setText("Theme: " + fUi.theme().name);
   // stage 10b: the piano roll's own settings (tools, snap, key, quantize, capture, where it opens) live in Prefs
+  // task WLP5e: the warp bar's Snap ("<mode>,<also hits 1|0>")
+  fFrame->prefs.define("warp.snap", frame::Json(std::string("song,1")));
+  {
+    const std::string ws = fFrame->prefs.text("warp.snap");
+    const size_t cm = ws.find(',');
+    if (cm != std::string::npos && cm > 0) { fArr->wzSnap = ws.substr(0, cm); fArr->wzSnapHits = ws.substr(cm + 1) != "0"; }
+  }
+  fArr->onWarpPrefs = [this] { fFrame->prefs.set("warp.snap", frame::Json(fArr->wzSnap + (fArr->wzSnapHits ? ",1" : ",0"))); };
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
   fArr->pianoRoll()->applySettings(fFrame->prefs.text("pianoroll.state"));
   fArr->pianoRoll()->onKey = [this](int root, const std::string& scale) {  // the key belongs to the song; a MIDI Toolkit set to it hears it at once

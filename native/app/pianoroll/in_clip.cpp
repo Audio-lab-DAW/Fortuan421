@@ -13,6 +13,7 @@
 #include "include/core/SkRRect.h"
 #include "pianoroll/piano_roll.h"
 #include "pianoroll/pic_look.h"
+#include "pianoroll/live_quantize.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -227,6 +228,8 @@ void PianoRoll::buildPicBar() {
   Button* q = pill(Ic::Quantize, "", false, [this] { quantize(); }, "Quantize the selected notes, or all (Q) · right-click: Quantize settings");
   q->onRightClick = [this] { openQuantize(); };
   pill(Ic::Dots, "", false, [this] { openQuantize(); }, "Quantize settings: grid, strength, swing, keep the feel (Shift+Q)");
+  fPicLiveQ = bar->add<LiveQPill>(this);  // task WLP5e: the page's Live quantize slider
+  fPicPills.push_back(fPicLiveQ);
   bar->add<PicSep>(); ++fPicSeps;
   fPicLink = pill(Ic::Link, "", false, [this] { link = !link; refreshBar(); if (link) syncFromArrange(); }, "Line the notes up with the arrangement");
   fPicGhost = pill(Ic::Ghost, "", false, nullptr, "Show other tracks' notes faintly behind these (to compare)");
