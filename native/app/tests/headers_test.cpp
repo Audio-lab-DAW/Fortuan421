@@ -2,6 +2,7 @@
 // drags, corners, the tray, ready-made layouts, Compact, Per track, and that all of it is kept.
 //   fortuan_native_headers_test --out DIR [--song FILE]      (exit 0 = every check passed)
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -12,6 +13,7 @@
 #include "arrange/arrange.h"
 #include "arrange/hdr_window.h"
 #include "core/app_core.h"
+#include "core/ui/anim.h"
 #include "files/audio.h"
 #include "frame/frame.h"
 #include "frame/settings.h"
@@ -483,6 +485,168 @@ int main(int argc, char** argv) {
     size(74);
     check(there(hd->buttonRect(midi, 4)) && !hd->isThin(midi), "tall tracks have every button again");
     A->selectTrack(au);
+  }
+
+  // ---- the lanes button: its arrow turns down, the rows below slide off the lanes and over them again
+  {
+    S = A->song();
+    hd = A->headers();
+    int a = -1;
+    for (int i = 0; i + 1 < (int)S->tracks.size() && a < 0; ++i)
+      if (!S->tracks[i].bus && !S->tracks[i].group && !S->tracks[i].hidden && !S->tracks[i + 1].hidden && S->tracks[i].lanes.empty() && !A->hdrGrid(i)) a = i;
+    check(a >= 0, "a track without lanes");
+    const int b = a + 1;
+    A->view().y0 = std::max(0.f, A->rowTop(a) - 60);
+    A->viewChanged();
+    settle(0.3);
+    auto frame = [&] {
+      now += 1 / 60.0;
+      app->needsFrame(now);
+      app->draw(surf->getCanvas(), W * 2, H * 2, 2, now);
+      app->frameDone({2.0, -1, 1000 / 60.0});
+    };
+    auto pic = [&](const std::string& name, SkRect r = SkRect::MakeWH(760, 640)) {  // as it is now, in the middle of a move
+      SkFILEWStream f((out + "/" + name + ".png").c_str());
+      auto img = surf->makeImageSnapshot(SkRect::MakeLTRB(r.left() * 2, r.top() * 2, r.right() * 2, r.bottom() * 2).round());
+      SkPixmap pm;
+      if (img && img->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+    };
+    auto tap = [&](int t) { const SkPoint p = in(hd, mid(hd->buttonRect(t, 6))); ev(PointerEvent::Move, p); ev(PointerEvent::Down, p); ev(PointerEvent::Up, p); };
+    auto drawn = [&](int t) { return A->rowTop(t) - A->view().y0 + A->shiftOf(t); };
+    const float y0 = drawn(b), m = A->masterTop();
+    check(hd->laneArrow(a) == 0, "closed: the arrow points right");
+    now += 5;  // the app stood still for a while: the move must not start in the past
+    tap(a);
+    check(!S->tracks[a].lanes.empty() && std::fabs(drawn(b) - y0) < 1 && std::fabs(A->masterTop() - m) < 1, "a click opens the lanes; the row below and the Master start from where they were");
+    frame();
+    check(std::fabs(drawn(b) - y0) < 1, "also when nothing moved for seconds before");
+    float last = drawn(b);
+    bool down = true;
+    std::vector<double> ms;
+    for (int i = 1; i <= 14; ++i) {
+      const auto t0 = std::chrono::steady_clock::now();
+      frame();
+      ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+      down &= drawn(b) >= last;
+      last = drawn(b);
+      if (i == 2) check(drawn(b) > y0 + 4 && A->shiftOf(b) < -4 && hd->laneArrow(a) > 0.1f && hd->laneArrow(a) < 1, "it slides, and the arrow turns");
+      if (i == 2 || i == 5) pic("lanes-opening-" + std::to_string(i));
+    }
+    check(down && A->shiftOf(b) == 0 && !A->laneSlide && hd->laneArrow(a) == 1 && A->masterTop() > m + 10, "then it stands, the arrow points down");
+    settle(0.3);
+    pic("lanes-open");
+    const float open = drawn(b);
+    tap(a);
+    frame();
+    check(S->tracks[a].lanes.empty() && A->lanesLeaving.size() == 1 && std::fabs(drawn(b) - open) < 1, "closing: the lanes show until they are covered");
+    frame(); frame();
+    pic("lanes-closing");
+    check(drawn(b) < open - 4 && drawn(b) > y0, "the row below slides up over them");
+    const float half = drawn(b);
+    tap(a);  // again before it ended
+    check(std::fabs(drawn(b) - half) < 1 && A->lanesLeaving.empty(), "opened again on the way: it turns round where it is");
+    settle(0.4);
+    S->undo();
+    A->edited(false);
+    frame();
+    check(S->tracks[a].lanes.empty() && A->laneSlide, "undo slides too");
+    settle(0.4);
+    check(!A->laneSlide && A->rowShift.empty() && A->lanesLeaving.empty() && std::fabs(drawn(b) - y0) < 1 && std::fabs(A->masterTop() - m) < 1, "and everything is back");
+
+    // the end of the song in view: closing makes the list shorter, so the view has to move
+    int z = (int)S->tracks.size() - 1;
+    while (z > 0 && (S->tracks[z].hidden || S->tracks[z].bus || S->tracks[z].group || A->hdrGrid(z))) --z;
+    tap(z);
+    settle(0.4);
+    if (!S->tracks[z].lanes.empty()) tap(z);
+    settle(0.4);
+    S->toggleLanes(z);
+    A->edited(false);
+    A->view().y0 = 1e6f;
+    A->viewChanged();
+    settle(0.4);
+    const float zy = drawn(z), my = A->masterTop() - A->view().y0;
+    tap(z);
+    frame();
+    check(S->tracks[z].lanes.empty() && std::fabs(drawn(z) - zy) < 1 && std::fabs(A->masterTop() - A->view().y0 - my) < 1, "at the end of the song nothing jumps when the lanes close");
+    frame(); frame();
+    pic("lanes-closing-end", SkRect::MakeWH(760, 900));
+    settle(0.4);
+    check(A->shiftOf(z) == 0 && A->masterShift == 0, "and it settles");
+
+    // every track at once
+    A->view().y0 = 0;
+    A->viewChanged();
+    settle(0.3);
+    A->allLanes(false);
+    std::vector<double> all;
+    for (int i = 0; i < 14; ++i) {
+      const auto t0 = std::chrono::steady_clock::now();
+      frame();
+      all.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+      if (i == 3) pic("lanes-all-opening");
+    }
+    check(!A->laneSlide, "Lanes for all tracks slides as well");
+    A->allLanes(false);
+    settle(0.4);
+    std::vector<double> scroll;  // to compare: the same window while the view scrolls
+    for (int i = 0; i < 14; ++i) {
+      A->view().y0 += 3;
+      A->viewChanged();
+      const auto t0 = std::chrono::steady_clock::now();
+      frame();
+      scroll.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }
+    std::sort(scroll.begin(), scroll.end());
+    std::sort(ms.begin(), ms.end());
+    std::sort(all.begin(), all.end());
+    std::printf("lanes: %.1f ms a frame while one track opens, %.1f ms while all %d do, %.1f ms while scrolling (retina, on the processor alone)\n", ms[ms.size() / 2], all[all.size() / 2], (int)S->tracks.size(), scroll[scroll.size() / 2]);
+
+    Tween::instant = true;  // Reduce motion
+    tap(a);
+    check(!A->laneSlide && A->shiftOf(b) == 0 && hd->laneArrow(a) == 1, "Reduce motion: open at once");
+    tap(a);
+    check(!A->laneSlide && A->lanesLeaving.empty() && hd->laneArrow(a) == 0, "and closed at once");
+    Tween::instant = false;
+    settle(0.3);
+
+    // a layout moved by hand, tall and small, and thin rows: the same arrow
+    A->selectTrack(a);
+    A->view().y0 = std::max(0.f, A->rowTop(a) - 60);
+    A->setAutoZoom(false);
+    for (const char* n : {"all", "std"}) {
+      HdrLayout L = HdrLayout::preset(n);
+      L.place(HpMute, {7, 0});
+      for (float h : {74.f, 50.f}) {
+        A->hdrChange(L, false);
+        A->view().scale = h / A->view().rowH;
+        A->edited(false);
+        A->view().y0 = std::max(0.f, A->rowTop(a) - 60);
+        A->viewChanged();
+        settle(0.2);
+        if (hd->buttonRect(a, 6).left() < 0) continue;
+        tap(a);
+        settle(0.4);
+        check(hd->laneArrow(a) == 1 && A->hdrState(a, HpLanes).arrow == 1, std::string("own layout ") + n + ", " + std::to_string((int)h) + " points: the arrow points down");
+        pic(std::string("lanes-grid-") + n + "-" + std::to_string((int)h));
+        tap(a);
+        settle(0.4);
+      }
+    }
+    A->hdrChange(HdrLayout::preset("std"), false);
+    A->view().scale = 40 / A->view().rowH;
+    A->edited(false);
+    A->view().y0 = std::max(0.f, A->rowTop(a) - 60);
+    A->viewChanged();
+    settle(0.2);
+    tap(a);
+    settle(0.4);
+    check(hd->isThin(a) && hd->laneArrow(a) == 1, "a thin track: the arrow points down");
+    pic("lanes-thin");
+    tap(a);
+    A->view().scale = 1;
+    A->edited(false);
+    settle(0.4);
   }
 
   // ---- a sound file dropped on the Master row becomes a reference song

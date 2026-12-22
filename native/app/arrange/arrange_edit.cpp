@@ -1579,7 +1579,7 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
     case HpMon: { const int m = monitorOf ? monitorOf(ti) : -1; s.gone = m < 0; s.on = m == 2; s.half = m == 1; break; }
     case HpRead: s.on = t.read; break;
     case HpWrite: s.on = t.autoArm; break;
-    case HpLanes: s.on = !t.lanes.empty(); break;
+    case HpLanes: s.on = !t.lanes.empty(); s.arrow = fHeaders->laneArrow(ti); break;
     case HpFreeze: s.na = bus; s.on = t.frozen; break;
     case HpByp: { const fm::Value v = raw().get("fxByp"); s.on = v.isBool() && v.boolean(); break; }
     case HpOut: s.na = ret; s.on = !t.grp.empty(); break;
@@ -1700,7 +1700,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       const SkRect held = SkRect::MakeLTRB(0, y, w, fS->fRowY[i + fS->heldRows] - fS->fV.y0);
       for (int k = 1; k <= 5; ++k) c->drawRect(held.makeOutset(0, k * 2.f).makeOffset(0, 2), fillP(0x22000000));
     }
-    float yEnd = fS->fRowY[i + 1] - fS->fV.y0;
+    float yEnd = fS->rowEndShown((int)i) - fS->fV.y0 - fS->shiftOf((int)i);
     if (y > clip.bottom() || yEnd < clip.top()) continue;
     SkRect row = SkRect::MakeXYWH(0, y, w, h);
     const float ind = t.depth * 14.f;
@@ -1723,7 +1723,6 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (grid) {  // moved by hand in Track controls
       paintGridRow(c, x, (int)i, *grid, lit);
       c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(pageC(0xff0f1012)));
-      if (h < 40) continue;
     } else {  // the look Fortuan starts with (not indented)
     // the colour column: number + kind for tracks; folder, fold arrow and count for groups
     SkRect col = SkRect::MakeXYWH(ind, y, 18, h);
@@ -1867,9 +1866,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       int autos = 0;
       for (const song::Lane& L : t.lanes) autos += L.take < 0;
       if (autos) { std::string n = std::to_string(autos); textAt(c, x, n, lr.left() + 18, lr.centerY() + 4, 10.5f, pageC(0xffd9dce2), false, true); }
-      SkPath ch;
-      ch.moveTo(lr.right() - 7, lr.top() + 4.5f); ch.lineTo(lr.right() - 4.5f, lr.centerY()); ch.lineTo(lr.right() - 7, lr.bottom() - 4.5f);
-      c->drawPath(ch, lp);
+      drawArrow(c, {lr.right() - 5.75f, lr.centerY()}, 1, laneArrow((int)i), lp);
     }
     drawHdrPart(c, x, HpMon, buttonRect((int)i, 7), fS->hdrState((int)i, HpMon), 0, false, &lit);
     // the meter's well (the MeterView child draws the levels)
@@ -1880,8 +1877,11 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     }
     }
     // lanes: name, live value, on/off, ✕
-    for (size_t l = 0; l < t.lanes.size(); ++l) {
-      const song::Lane& L = t.lanes[l];
+    auto leaving = fS->lanesLeaving.find(t.id);  // just closed: they show until the rows below cover them
+    const std::vector<song::Lane>& lanes = leaving != fS->lanesLeaving.end() ? leaving->second : t.lanes;
+    if (fS->laneSlide && !lanes.empty()) c->clipRect(SkRect::MakeLTRB(0, y + h, w, std::max(y + h, yEnd)));
+    for (size_t l = 0; l < lanes.size(); ++l) {
+      const song::Lane& L = lanes[l];
       float ly = laneTopV((int)i, (int)l), lh = fS->fV.laneH;
       c->drawRect(SkRect::MakeXYWH(0, ly, w, lh), fillP(pageC(0xff15171a)));
       if (ind > 0) c->drawRect(SkRect::MakeXYWH(0, ly, ind, lh), fillP(mix(grpCol[i] ? grpCol[i] : th.line, pageC(0xff111214), 0.12f)));
@@ -2007,7 +2007,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     while (e < S->tracks.size() && S->tracks[e].depth > t.depth) ++e;
     const bool held = fS->isHeld((int)i);
     float y0 = fS->fRowY[i] - fS->fV.y0 + fS->shiftOf((int)i);
-    float y1 = fS->fRowY[e] - fS->fV.y0 + (held ? fS->shiftOf((int)i) : fS->isHeld((int)e - 1) ? 0 : fS->shiftOf((int)e - 1));
+    float y1 = fS->laneSlide ? fS->rowEndShown((int)e - 1) - fS->fV.y0 : fS->fRowY[e] - fS->fV.y0 + (held ? fS->shiftOf((int)i) : fS->isHeld((int)e - 1) ? 0 : fS->shiftOf((int)e - 1));
     if (y0 > clip.bottom() || y1 < clip.top()) continue;
     SkPaint fp = lineP(withAlpha(t.color, 0.95f), 1.5f);
     fp.setAntiAlias(true);
