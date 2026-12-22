@@ -91,6 +91,7 @@ class AppCore {
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
 
+  void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
   ai::SongBridge songBridge();
   // core/app_settings.cpp: the Settings rows reach the parts of the app they are about
