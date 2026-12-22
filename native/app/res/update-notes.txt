@@ -1,3 +1,4 @@
+v1.827 New in Settings, Performance: "Freeze heavy tracks in the background". While nothing plays, Fortuan records the tracks that need the most processor power, one at a time, and plays the recordings. Select a track, turn a knob or play a key and it is itself again. The song stays the same. It is off until you switch it on.
 v1.826 Fortuan always shows its own logo, the white rings with the gold centre, in the Dock and the taskbar. The old atom logo is gone, and so is the setting Icon follows theme that brought it back.
 v1.823 Instruments that are silent rest until their next note, so songs with many tracks need much less of the processor. Exporting stems is several times faster, and several stems are made at the same time.
 v1.823 Right-click an effect and pick "Freeze up to here": the track plays a recording up to that effect, and the effects after it stay live.

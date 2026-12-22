@@ -258,7 +258,7 @@ static void renderProject(float* L, float* R, int frames) {
             if (r >= w) { E.tbLate++; E.dropReq.store(1, std::memory_order_relaxed); for (; i < frames; i++) L[i] = R[i] = 0.f; break; }   // the playback path ran out: a gap, counted (R7)
             Eng::TbSlot& sl = E.tbQ[r % (uint64_t)E.tbK];
             const long long pf = sl.frame; const int Q = g->quantum; const size_t N = g->nodes.size();
-            if (pf != E.playFrame.load(std::memory_order_relaxed)) g->seekSome((size_t)pf, E.cbLive.data(), 1);   // the loop's wrap, for the live nodes
+            if (pf != E.playFrame.load(std::memory_order_relaxed)) g->seekSome((size_t)pf, E.cbLive.data(), 1, (long)E.playFrame.load(std::memory_order_relaxed));   // the loop's wrap, for the live nodes
             int nl = 0;
             for (size_t k = 0; k < N; k++) {
                 if (sl.live[k] && !E.cbLive[k] && r > 0 && !(k < E.cuMask.size() && E.cuMask[k])) E.tbHandovers++;   // the first slot after Play is no hand-over
@@ -281,7 +281,7 @@ static void renderProject(float* L, float* R, int frames) {
         if (E.qRead >= E.qFill) {
             long long pf = E.playFrame.load(std::memory_order_relaxed);
             const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
-            if (la >= 0 && lb > la && pf >= lb) { g->seek((size_t)la); pf = la; }
+            if (la >= 0 && lb > la && pf >= lb) { g->seek((size_t)la, (long)lb); pf = la; }
             applyAuto(g, pf);   // task NB, automation in the engine
             applyClips(g, pf, 0, nullptr);   // task NB launch
             monFetch(g);        // task NB, input monitoring

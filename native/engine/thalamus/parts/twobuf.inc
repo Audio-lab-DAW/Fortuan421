@@ -59,7 +59,7 @@ static void tbWorker() {
         }
         const auto busy0 = std::chrono::steady_clock::now();
         const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
-        if (la >= 0 && lb > la && pos >= lb) { g->seekSome((size_t)la, live.data(), 0); pos = la; }
+        if (la >= 0 && lb > la && pos >= lb) { g->seekSome((size_t)la, live.data(), 0, (long)pos); pos = la; }
         for (size_t k = 0; k < N; k++) want[k] = (uint8_t)(E.tbDecl[k].load(std::memory_order_relaxed) | E.tbDyn[k].load(std::memory_order_relaxed));
         g->liveClosure(want.data(), clo.data());
         {   // a modulator that reads another track's sound or notes: both on one path (ModGraph::ties)

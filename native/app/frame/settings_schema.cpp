@@ -286,6 +286,8 @@ std::vector<SettingTab> build() {
     S("performance.meterRate", "Meters and scopes", 30, 10, 60, 5, " a second"),
     T("performance.lightest", "Lightest look", false, "No lights, paper texture or animations; meters 15 a second", "extra light old computer"),
     T("performance.backgroundRest", "Rest when another app is in front", true, "Meters and pictures 8 a second; the sound is not touched"),
+    H("Tracks"),
+    T("performance.freeze", "Freeze heavy tracks in the background", false, "Tracks nobody edits play from a recording made while nothing plays", "cpu processor load automatic freeze track render cache"),
     H("Measure"),
     A("view.performance", "Performance report…", "CPU of both engines, heaviest tracks, dropouts, Copy report"),
     A("help.benchmark", "Run the benchmark…", "A scripted run with a per-step report"),

@@ -29,6 +29,7 @@ namespace fn {
 namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
+namespace rest { class AutoFreeze; }
 class SoundPage;
 namespace clipfx { class ClipFx; class ClipDock; }
 
@@ -84,6 +85,7 @@ class AppCore {
   // what the listening stage does: the reference window's mode with the Settings' mono, swap and safety limiter
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
+  rest::AutoFreeze* autoFreeze() { return fFreeze; }
   SoundPage* sound() { return fSound.get(); }  // Settings > Audio
 
   // Test and HUD state.
@@ -260,6 +262,7 @@ class AppCore {
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;
+  rest::AutoFreeze* fFreeze = nullptr;  // Settings > Performance: freeze heavy tracks in the background (a view of the window)
   std::unique_ptr<SoundPage> fSound;  // Settings > Audio (core/sound_page.cpp); last: destroyed first
 };
 
