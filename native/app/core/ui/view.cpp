@@ -605,18 +605,21 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
     c->clipRect(vis);
     for (const SkRect& o : over)
       if (SkRect::Intersects(o, vis)) c->clipRect(o, SkClipOp::kDifference);
-    if (alpha < 1 || dims) {  // as dimmed as the picture under it
+    const bool layer = alpha < 1 || dims || fVeil;
+    if (layer) {  // as dimmed as the picture under it
       SkPaint lp;
       lp.setAlphaf(alpha);
       const float keep = std::pow(1 - 110 / 255.f, (float)dims);
-      if (dims) lp.setColorFilter(SkColorFilters::Blend(SkColor4f{0, 0, 0, 1 - keep}, nullptr, SkBlendMode::kSrcATop));
+      sk_sp<SkColorFilter> f = dims ? SkColorFilters::Blend(SkColor4f{0, 0, 0, 1 - keep}, nullptr, SkBlendMode::kSrcATop) : nullptr;
+      if (fVeil) f = f ? fVeil->makeComposed(f) : fVeil;
+      if (f) lp.setColorFilter(f);
       c->saveLayer(&vis, &lp);
     }
     const SkRect r = v->winRect();
     c->translate(r.x(), r.y());
     if (const float ws = v->winScale(); ws != 1) c->scale(ws, ws);
     v->paintOverlay(c, x);
-    if (alpha < 1 || dims) c->restore();
+    if (layer) c->restore();
     c->restore();
   }
 }
@@ -744,6 +747,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
   }
   SkPaint copy;
   copy.setBlendMode(SkBlendMode::kSrc);  // a plain copy, no blending
+  if (fVeil) copy.setColorFilter(fVeil);
   fBacking->draw(target, 0, 0, SkSamplingOptions(), &copy);
   if (!fOverlays.empty()) paintOverlays(target, Ctx{fTheme, fText, now});
 }

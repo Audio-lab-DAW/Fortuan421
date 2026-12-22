@@ -443,6 +443,11 @@ class WinWindow : public fn::Host {
                      RRF_RT_REG_DWORD, nullptr, &v, &n) != ERROR_SUCCESS) return -1;
     return v ? 0 : 1;
   }
+  int reduceMotion() override {
+    BOOL on = TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) ? (on ? 0 : 1) : -1;
+  }
+  void callLater(double seconds) override { SetTimer(hwnd, 2, (UINT)std::clamp(seconds * 1000, 10.0, 86400000.0), nullptr); }
   double displayHz() override {
     if (!hwnd) return 60;
     MONITORINFOEXW mi = {};
@@ -691,6 +696,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOVE: w->core->windowMoved(); return 0;  // task NUI13: plug-in panels follow the window
     case WM_SETTINGCHANGE:  // Windows went light or dark
       if (lp && w->core && !lstrcmpiW(reinterpret_cast<const wchar_t*>(lp), L"ImmersiveColorSet")) w->core->systemLookChanged();
+      else if (wp == SPI_SETCLIENTAREAANIMATION && w->core) w->core->systemLookChanged();
       break;
     case WM_ACTIVATEAPP:
       w->core->appShown(wp != 0);
@@ -699,6 +705,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
     case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); return 0;
     case WM_TIMER:
+      if (wp == 2) { KillTimer(h, 2); if (w->core) w->core->timeUp(); return 0; }
       if (w->inSizeMove && w->core->needsFrame(nowSec())) w->render();
       return 0;
     case WM_DPICHANGED: {

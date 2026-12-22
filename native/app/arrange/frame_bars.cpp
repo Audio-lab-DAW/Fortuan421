@@ -407,7 +407,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   if ((hot || down) && style == Seg) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(pageC(SkColorSetARGB(down ? 28 : 16, 255, 255, 255))));
   light(c, x, on, rad);
   const SkColor onCol = onInk && SkColorGetA(litTop) == 255 ? onInk : pageC(onInk);  // an ink on its own lamp stays
-  SkColor ic = on && onInk ? onCol : pageC(ink);
+  SkColor ic = calmC(on && onInk ? onCol : pageC(ink));
   if (!enabled()) ic = withAlpha(ic, 0.4f);
   std::string t = showText ? fLabel->text() : std::string();
   if (caps) for (char& ch : t) ch = (char)std::toupper((unsigned char)ch);
@@ -420,7 +420,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   if (extra) extra(c, x, b);
   if (fIcon) { drawIcon(c, *fIcon, SkRect::MakeXYWH(x0, b.centerY() - 7.5f, 15, 15), ic); x0 += is + gap; }
   if (!t.empty()) {
-    SkColor tc = fIcon ? pageC(textInk) : ic;
+    SkColor tc = fIcon ? calmC(pageC(textInk)) : ic;
     if (!enabled()) tc = withAlpha(tc, 0.4f);
     if (caps) {
       float xx = x0;
@@ -1066,7 +1066,7 @@ void ArrangeScreen::buildBottom() {
   playB->cmd = "transport.play";
   playB->onRightClick = [this, playB] { playMenu(playB); };
   playB->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
-    if (fPlayFlash > 0) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB((int)(150 * fPlayFlash), 62, 207, 142)));
+    if (fPlayFlash > 0) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB((int)((calmFlash ? 50 : 150) * fPlayFlash), 62, 207, 142)));
   };
   auto* recB = tbtn(&kRec, 0xffff5a5a, [this] { if (runCmd) runCmd("transport.record"); });
   recB->onFn = [this] { return cmdOn && cmdOn("transport.record"); };
@@ -1316,6 +1316,12 @@ void ArrangeScreen::toggleLoudness() {
 void ArrangeScreen::toggleSpectrum() {
   const bool sel = fSong && selTrack >= 0 && selTrack < (int)fSong->tracks.size();
   analysers.toggle(sel ? fSong->tracks[(size_t)selTrack].id : "");
+}
+
+void ArrangeScreen::showTopBar(bool on) {
+  if (!fTopBar || fTopBar->hidden() == !on) return;
+  fTopBar->setHidden(!on);
+  relayout();
 }
 
 void ArrangeScreen::buildTopSlot() { fTopSlot = add<BottomHolder>(); }

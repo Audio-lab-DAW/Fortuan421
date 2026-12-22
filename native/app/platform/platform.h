@@ -150,6 +150,9 @@ class Host {
   virtual sk_sp<SkFontMgr> fontMgr() = 0;
   virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"
   virtual int systemDark() { return -1; }  // the computer's look: 1 dark, 0 light, -1 unknown. A change: AppCore::systemLookChanged()
+  virtual int reduceMotion() { return -1; }    // the computer's "Reduce motion" (Windows: no animation effects): 1, 0, -1 unknown
+  virtual int dimFlashing() { return -1; }     // the Mac's "Dim flashing lights". A change of either: AppCore::systemLookChanged()
+  virtual void callLater(double seconds) {}    // one AppCore::timeUp() on the UI thread after this long, without a frame
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}

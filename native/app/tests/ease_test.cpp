@@ -16,6 +16,7 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkPixmap.h"
 #include "include/core/SkStream.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
@@ -50,6 +51,11 @@ struct TestHost : Host {
   Cursor cursor = Cursor::Arrow;
   int cursorSets = 0;
   void setCursor(Cursor c) override { cursor = c; ++cursorSets; }
+  int reduce = -1, dimFlash = -1;
+  double later = -1;
+  int reduceMotion() override { return reduce; }
+  int dimFlashing() override { return dimFlash; }
+  void callLater(double s) override { later = s; }
 };
 
 const char* kSong = R"({"bpm":120,"tracks":[
@@ -466,6 +472,93 @@ void testHints(Rig& r) {
   r.settle();
 }
 
+// the computer's Reduce motion, Night, OLED care, Focus
+void testComfort(Rig& r) {
+  ui::ArrangeScreen* A = r.app->arrangement();
+  ui::Window& W = r.app->ui();
+  Comfort& C = r.app->comfort();
+  auto& P = r.app->frame().prefs;
+  auto color = [&](float x, float y) { r.settle(0.5); SkBitmap b; b.allocN32Pixels(1, 1); r.surf->readPixels(b, (int)x, (int)y); return b.getColor(0, 0); };
+  auto num = [&](const char* k, double v) { P.set(k, frame::Json(v)); };
+  // the system's switches count until the advanced setting is off
+  r.host.reduce = r.host.dimFlash = 1;
+  r.app->systemLookChanged();
+  check(ui::Tween::instant && ui::calmFlash, "Motion: the computer's Reduce motion and Dim flashing lights are followed");
+  P.set("look.systemMotion", frame::Json(false));
+  check(!ui::Tween::instant && !ui::calmFlash, "Motion: the advanced setting switches that off");
+  P.set("look.systemMotion", frame::Json(true));
+  r.host.reduce = r.host.dimFlash = 0;
+  r.app->systemLookChanged();
+  check(!ui::Tween::instant && !ui::calmFlash, "Motion: the computer's switch counts at once");
+  // Night: the last copy to the screen only
+  const SkRect h = A->headers()->winRect();
+  const float px = h.left() + 9, py = h.top() + 60;
+  const SkColor day = color(px, py);
+  r.shot("comfort-off");
+  const uint64_t painted = W.stats().framesDrawn;
+  num("comfort.brightness", 50);
+  num("comfort.warmth", 0);
+  P.set("comfort.night", frame::Json(true));
+  const SkColor dark = color(px, py);
+  check(W.veiled() && std::abs((int)SkColorGetR(dark) - (int)SkColorGetR(day) / 2) <= 2 && std::abs((int)SkColorGetB(dark) - (int)SkColorGetB(day) / 2) <= 2, "Night: 50 % brightness halves every colour");
+  num("comfort.warmth", 100);
+  const SkColor warm = color(px, py);
+  check(SkColorGetB(warm) < SkColorGetB(dark) && std::abs((int)SkColorGetR(warm) - (int)SkColorGetR(dark)) <= 1, "Night: warmth takes the blue away");
+  check(W.stats().framesDrawn == painted, "Night: nothing is painted again for it");
+  num("comfort.brightness", 80);
+  num("comfort.warmth", 40);
+  r.settle(0.5);
+  r.shot("comfort-night");
+  int minute = 12 * 60;
+  C.minuteOfDay = [&] { return minute; };
+  P.set("comfort.nightWhen", frame::Json("clock"));
+  check(!C.night() && std::fabs(r.host.later - 9 * 3600) < 1, "Night: between two hours, it waits for the first one");
+  minute = 23 * 60;
+  check(C.night(), "Night: on past the first hour");
+  minute = 6 * 60 + 59;
+  check(C.night(), "Night: over midnight");
+  minute = 7 * 60;
+  check(!C.night(), "Night: off at the second hour");
+  P.set("comfort.night", frame::Json(false));
+  r.settle(0.5);
+  check(!W.veiled(), "Night: off, the picture is as it was");
+  // dim when idle
+  double clock = 1000;
+  C.clock = [&] { return clock; };
+  P.set("comfort.idleDim", frame::Json(true));
+  check(std::fabs(r.host.later - 600) < 1, "OLED care: it asks to be called in ten minutes, no frame is drawn for it");
+  clock += 300;
+  r.app->pointer({PointerEvent::Move, 700, 400, 0, 0, 0});
+  clock += 300;
+  r.app->timeUp();
+  check(!C.idle() && std::fabs(r.host.later - 300) < 1, "OLED care: a move in between starts the ten minutes again");
+  clock += 300;
+  r.app->timeUp();
+  r.settle(2.5);
+  check(C.idle() && W.veiled(), "OLED care: dark after ten minutes without input");
+  r.shot("comfort-idle");
+  r.app->pointer({PointerEvent::Move, 702, 400, 0, 0, 0});
+  r.settle(0.5);
+  check(!C.idle() && !W.veiled(), "OLED care: any input wakes it");
+  P.set("comfort.idleDim", frame::Json(false));
+  P.set("comfort.staticDim", frame::Json(true));
+  r.settle(0.5);
+  r.shot("comfort-static");
+  P.set("comfort.staticDim", frame::Json(false));
+  // Focus
+  r.app->showDevices(true);
+  r.settle();
+  const float top = A->timeline()->winRect().top();
+  frame::Registry& R = r.app->frame().cmds;
+  R.run("view.focus");
+  r.settle(0.5);
+  r.shot("comfort-focus");
+  check(r.app->devicesDock()->hidden() && A->timeline()->winRect().top() < top - 20 && !r.app->bottomBar()->hidden(), "Focus: only the arrangement, the transport and the Map");
+  R.run("view.focus");
+  r.settle(0.5);
+  check(!r.app->devicesDock()->hidden() && std::fabs(A->timeline()->winRect().top() - top) < 0.5f, "Focus: off, everything is back");
+}
+
 // the shortcuts window: click a key, press a new one (the old app's Settings > Keyboard shortcuts)
 void testKeyWindow(Rig& r) {
   frame::Registry& R = r.app->frame().cmds;
@@ -554,6 +647,7 @@ int main(int argc, char** argv) {
     testKeyWindow(r);
     testPointer(r);
     testHints(r);
+    testComfort(r);
     testPalette(r);
   }
   {

@@ -39,6 +39,12 @@ R I(std::string id, std::string label, std::string kw = "") {
 R H(std::string label) { R r; r.kind = R::Header; r.label = std::move(label); return r; }
 R Rs(R r) { r.restart = true; return r; }
 
+std::vector<std::string> hours() {
+  std::vector<std::string> v;
+  for (int h = 0; h < 24; ++h) v.push_back(std::to_string(h) + "|" + (h < 10 ? "0" : "") + std::to_string(h) + ":00");
+  return v;
+}
+
 std::vector<SettingTab> build() {
   std::vector<SettingTab> t;
   t.push_back({"general", "General", {
@@ -89,6 +95,18 @@ std::vector<SettingTab> build() {
     T("look.barShrink", "Shrink the transport bar on small screens", true, "Its parts take a smaller form when the window is narrow. Off: they keep their size and the bar can be cut off", "transport bar compact"),
     T("look.waveScale", "Scale bars on waveforms", false, "On the selected or hovered audio clip: how long a short bar is, and how big 6 dB is", "microscope ms time"),
     T("look.dragChange", "Change while dragging", true, "How far a dial, slider or fader moved from where it started, for levels also as a factor", "delta drag knob slider fader start gain factor measure"),
+    H("Night"),
+    T("comfort.night", "Night", false, "The whole picture darker and warmer. The colours stay in step, so everything stays readable", "dark evening blue light warm brightness eyes"),
+    S("comfort.brightness", "Brightness", 80, 50, 100, 5, " %", "While Night is on", "night dim"),
+    S("comfort.warmth", "Warmth", 40, 0, 100, 5, " %", "Less blue. 0 leaves the colours as they are", "night blue light orange"),
+    C("comfort.nightWhen", "When", "always", {"always|All the time", "clock|Between two hours, every day"}, "", "night schedule time clock automatic"),
+    C("comfort.nightFrom", "From", "21", hours(), "Used with “Between two hours”", "night schedule start"),
+    C("comfort.nightTo", "To", "7", hours(), "Used with “Between two hours”", "night schedule end"),
+    H("OLED care"),
+    T("comfort.staticDim", "Dim what always stands still", false, "Button signs, track numbers, fader caps and the Map's box at 70 %, so they do not burn in", "oled burn-in screen static"),
+    T("comfort.idleDim", "Dim when nothing happens", false, "After 10 minutes without a key, a click or a move. Never while the song plays or records", "oled burn-in idle screen saver"),
+    H("Focus"),
+    T("comfort.focus", "Focus", false, "Only the arrangement, the transport and the Map. What it closes comes back when you turn it off, here or with View > Focus", "distraction calm hide simple"),
   }});
   t.push_back({"layout", "Layout", {
     C("layout.order", "Order, from top to bottom", "arr,fx,tr,map", {"arr,fx,tr,map|Classic", "map,arr,fx,tr|Map on top", "tr,map,arr,fx|Transport and Map on top",
@@ -272,6 +290,7 @@ std::vector<SettingTab> build() {
     A("view.commandsTab", "Workshop: commands, macros and my toolbar…"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
     A("view.whatIsChanged", "What is changed", "Every customisation, each with its own way back"),
+    T("look.systemMotion", "Follow the computer's Reduce motion and Dim flashing lights", true, "Accessibility settings of the Mac, animation effects on Windows. Off: Fortuan always moves and flashes", "accessibility animation photosensitive"),
     A("help.safeMode", "Restart in safe mode"),
     A("help.showFolder", "Show the settings folder"),
     A("help.resetAll", "Reset every setting…"),

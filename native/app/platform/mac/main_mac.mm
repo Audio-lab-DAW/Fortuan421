@@ -8,6 +8,7 @@
 //   ... --selftest-window <dir>                                            opens the window, runs 4 s, writes fps
 #import <Cocoa/Cocoa.h>
 #import <CoreVideo/CoreVideo.h>
+#import <MediaAccessibility/MediaAccessibility.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -255,6 +256,14 @@ class MacWindow : public fn::Host {
   int systemDark() override {
     NSAppearanceName n = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
     return [n isEqualToString:NSAppearanceNameDarkAqua] ? 1 : 0;
+  }
+  int reduceMotion() override { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 1 : 0; }
+  int dimFlashing() override {
+    if (@available(macOS 13.3, *)) return MADimFlashingLightsEnabled() ? 1 : 0;
+    return -1;
+  }
+  void callLater(double seconds) override {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (core) core->timeUp(); });
   }
   double displayHz() override {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;
@@ -787,6 +796,13 @@ int main(int argc, const char* argv[]) {
     del.main = &mw;
     mw.rebuildMenu = [del] { NSApp.mainMenu = buildMenuBar(del, del.main->core->menusNow()); };
     mw.menusChanged();  // own keys
+    // Reduce motion or Dim flashing lights switched in the Mac's settings while the app runs
+    void (^looks)(NSNotification*) = ^(NSNotification*) { if (mw.core) mw.core->systemLookChanged(); };
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification
+                                                                object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];
+    if (@available(macOS 13.3, *))
+      [NSNotificationCenter.defaultCenter addObserverForName:(__bridge NSString*)kMADimFlashingLightsChangedNotification
+                                                      object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];
     [mw.window makeFirstResponder:mw.view];
     [mw.window makeKeyAndOrderFront:nil];
     mw.halfRes = mw.core->frame().prefs.flag("performance.halfRes");

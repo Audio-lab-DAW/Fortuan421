@@ -612,6 +612,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
+  fComfort = std::make_unique<Comfort>(*this);
   wireSettings();
   // the loudness target is the app's, as in the web app; the window opens from its button or the palette
   fFrame->prefs.define("loud.target", frame::Json(std::string("spot")));
@@ -918,11 +919,18 @@ void AppCore::windowMoved() {
     if (l->describe().rfind("editor ", 0) == 0) static_cast<plug::EditorFrame*>(l)->place();
 }
 
-void AppCore::systemLookChanged() { if (fFrame) fFrame->applyLook(); }
+void AppCore::systemLookChanged() {
+  if (!fFrame) return;
+  fFrame->applyLook();
+  applyRates();
+}
+
+void AppCore::timeUp() { if (fComfort) fComfort->later(); }
 
 void AppCore::appShown(bool shown) {
   if (fPlug) fPlug->setAppShown(shown);
   fInBack = !shown;
+  if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
   if (!shown) songTick(true);
   else if (!fStartup) fFrame->checkUpdatesQuietly();  // (before the first frame the start itself looks, once the splash is gone)
@@ -1125,7 +1133,8 @@ static std::vector<Menu> fixedMenus() {
 // one line per added menu item: the registry command and the item's words. They stand below the fixed ones of their menu.
 static const std::pair<const char*, const char*> kViewItems[] = {
     {"view.mixer", "Mixer"}, {"view.devices", "Devices"}, {"view.map", "Map"}, {"view.noteEditor", "Note Editor"},
-    {"view.clips", "Clip Launcher"}, {"view.samples", "Samples"}, {"view.keyboard", "Keyboard Piano"}, {"view.follow", "Follow the Playhead"}};
+    {"view.clips", "Clip Launcher"}, {"view.samples", "Samples"}, {"view.keyboard", "Keyboard Piano"}, {"view.follow", "Follow the Playhead"},
+    {"view.focus", "Focus"}, {"view.night", "Night"}};
 static const std::pair<const char*, const char*> kHelpItems[] = {
     {"help.lessons", "Lessons…"}, {"help.shortcuts", "Keyboard Shortcuts…"}, {"help.whatsNew", "What Is New"}, {"help.showFolder", "Show the Settings Folder"}};
 
@@ -1167,6 +1176,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   fDrawnAt = now;
   if (fStartup || hudVisible()) fUi.presentNext();  // the HUD shows every frame's numbers
   if (fArr) fArr->stepExtras(now);
+  if (fComfort) fComfort->frame();
   if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
   plugCovered();
   feedDock();
@@ -1254,17 +1264,20 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 }
 
 void AppCore::pointer(const PointerEvent& e) {
+  fComfort->input();
   if (fArr) fArr->acted(fUi.now());
   if (!hudPointer(e)) fUi.pointer(e);
   if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame
   if (e.kind == PointerEvent::Up) syncClipDock();
 }
 void AppCore::scroll(const ScrollEvent& e) {
+  fComfort->input();
   if (fArr) fArr->acted(fUi.now());
   fUi.scroll(e);
 }
 
 void AppCore::pinch(const PinchEvent& e) {
+  fComfort->input();
   // trackpad pinch: the same path as Ctrl + wheel, to whatever is under the pointer (the shape test zooms)
   ScrollEvent s;
   s.x = e.x;
@@ -1279,6 +1292,7 @@ void AppCore::pinch(const PinchEvent& e) {
 void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit); }
 
 void AppCore::key(const KeyEvent& e) {
+  fComfort->input();
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   if (fKeys && !fUi.keyCapture && (!e.down || !((fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen())) && fKeys->keyEvent(e)) return;
   const bool used = fUi.key(e);

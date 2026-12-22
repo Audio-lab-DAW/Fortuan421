@@ -201,6 +201,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // Settings > Layout: the rows of the window. topSlot() lies between the tab bar and the tracks; AppCore puts the
   // devices dock, the transport bar and the Map there or into bottom(), in the chosen order
   View* topSlot() const { return fTopSlot; }
+  void showTopBar(bool on);  // Focus hides it
   View* transportRow() const { return fTransportRow; }
   void setHeadersRight(bool on);
   bool headersRight() const { return fHdrRight; }

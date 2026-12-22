@@ -158,6 +158,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Map on / off |  | `view.map` |
 | Next area: tracks, note editor, Mixer, devices, transport | F6 | `view.nextArea` |
 | Previous area | Shift+F6 | `view.prevArea` |
+| Focus on / off |  | `view.focus` |
+| Night on / off |  | `view.night` |
 | Samples on / off |  | `view.samples` |
 | Note editor on / off (selected clip) | P (arrangement) | `view.noteEditor` |
 | Workshop: commands, macros and my toolbar |  | `view.commandsTab` |
@@ -450,4 +452,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom tool | Z (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
 
-371 commands.
+373 commands.

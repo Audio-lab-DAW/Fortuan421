@@ -1640,8 +1640,10 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     } else {  // the look Fortuan starts with (not indented)
     // the colour column: number + kind for tracks; folder, fold arrow and count for groups
     SkRect col = SkRect::MakeXYWH(ind, y, 18, h);
-    c->drawRect(col, fillP(t.mute ? th.dis : t.color));
-    const SkColor colInk = pageC(0xff15161a);
+    // OLED care: a thin edge in the track's colour and the number in it, instead of a bright block that never moves
+    const bool calm = staticBright < 1 && !t.mute;
+    c->drawRect(calm ? SkRect::MakeXYWH(ind, y, 3, h) : col, fillP(t.mute ? th.dis : calmC(t.color)));
+    const SkColor colInk = calm ? calmC(mix(t.color, SK_ColorWHITE, 0.5f)) : pageC(0xff15161a);
     if (grp) {
       SkRect ic = SkRect::MakeXYWH(col.left() + 1, y + 3, 16, 14);
       drawTrackIcon(c, t, ic, colInk);

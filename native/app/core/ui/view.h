@@ -17,6 +17,7 @@
 
 #include "core/text.h"
 #include "core/ui/theme.h"
+#include "include/core/SkColorFilter.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkRefCnt.h"
 #include "platform/platform.h"
@@ -242,6 +243,9 @@ class Window {
   // task SPB: the first half of a frame: due wakes, animation ticks, layout. false = the picture on the screen is still
   // right, so the platform takes no drawable and presents nothing. A draw() with the same size and time goes on from here.
   bool prepare(int widthPx, int heightPx, float scale, double now);
+  // one colour filter over the whole picture (Night, dim when idle), on the copy to the screen: nothing is painted again
+  void setVeil(sk_sp<SkColorFilter> f) { if (f == fVeil) return; fVeil = std::move(f); fPresent = true; fHost.requestFrame(); }
+  bool veiled() const { return fVeil != nullptr; }
   void presentNext() { fPresent = true; }  // the next frame is presented even when nothing changed
   // Draws into the window's surface. `full` forces a whole redraw (tests compare it with the dirty-area result).
   void draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full = false);
@@ -392,6 +396,7 @@ class Window {
   double fNow = 0;
   sk_sp<SkSurface> fBacking;
   bool fPresent = true, fPrepared = false;
+  sk_sp<SkColorFilter> fVeil;
   std::vector<View*> fOverlays;
   std::vector<Shortcut> fShortcuts;
   DrawStats fStats;
