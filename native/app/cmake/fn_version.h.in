@@ -1,0 +1,6 @@
+// made by CMake (native/app/CMakeLists.txt) from fn_version.h.in
+#pragma once
+#define FN_APP_VERSION "@PROJECT_VERSION@"
+#define FN_DAW_VERSION "@_dawv@"
+#define FN_BUILD_NUMBER "@FN_BUILD_NUMBER@"
+#define FN_APP_PLATFORM "@_plat@"
