@@ -2494,7 +2494,10 @@ int main(int argc, char** argv) {
       const auto p = pixels();
       int gap = 0, in = 0;
       for (int y = (int)edge - 28; y < (int)edge - 1; ++y) if ((p[(size_t)y * W + x] >> 8 & 255) <= 180) ++gap;
-      for (int y = (int)edge + (corner ? 7 : 2); y < (int)edge + 18; ++y) if ((p[(size_t)y * W + x] >> 8 & 255) > 180) ++in;
+      for (int y = (int)edge + (corner ? 7 : 2); y < (int)edge + 18; ++y) {  // white like the line: a group's box in the Mixer may be as bright, but has a colour
+        const uint32_t v = p[(size_t)y * W + x];
+        if (std::min({v & 255, v >> 8 & 255, v >> 16 & 255}) > 180) ++in;
+      }
       check(std::fabs(x - want) < 2 && gap == 0 && in == 0, std::string("the playhead goes down to the Mixer ") + what + " (" + std::to_string(gap) + " pixels missing, " + std::to_string(in) + " inside)");
     };
     lineAt((m.left() + tab) / 2, body, false, "beside its tab");

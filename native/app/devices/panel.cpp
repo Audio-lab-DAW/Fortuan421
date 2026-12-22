@@ -1296,7 +1296,8 @@ void DevicePanel::voiceChanged(bool shows) {
   const VoiceLive* v = voiceNow();
   static const VoiceLive none;
   if (!v) v = &none;
-  if (shows) fPic->invalidate();
+  // Cortex's picture only says whether the microphone is on: a look at the input's level once a second does not paint it again
+  if (std::exchange(fPicHears, v->on) != v->on || (shows && fD.type != "cortex")) fPic->invalidate();
   if (shows && fMicLevel) fMicLevel->set(v->on || v->testing ? (float)v->level : -120);
   const bool kit = fD.type == "vxkit";
   const int pad = kit ? mouth::selected(fS) : 0;
