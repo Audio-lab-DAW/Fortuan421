@@ -238,6 +238,15 @@ class ArrangeScreen : public View, public ClipsHost {
   // already. Written: Touch / Latch write the lane, the song's own value stays.
   enum class Touched { Free, Moved, Written };
   Touched touchKnob(const std::string& pid, double n, int phase);
+  // the Mixer's Throw (arrange/throw.cpp): the selected track sends into a return for as long as it is held; while the
+  // song plays the throw is written on the track's send lane. One undo step.
+  bool throwDown(const std::string& ret);
+  void throwUp();
+  std::string throwing() const { return fThrow.ret; }  // the return thrown into, "" = none
+  double throwLevel = 0.8;
+  bool throwWrite = true;
+  std::function<void()> onThrowOpts;  // kept by AppCore
+  std::vector<MenuItem> throwMenu();
   // a knob turned from outside the window (a controller): the engine hears every step, the song and the views follow once a
   // frame, and the whole turn is one undo step. pid as in song/knobs.h, or "ms" = the master volume. n = 0..1.
   void turnKnob(const std::string& pid, double n);
@@ -468,6 +477,12 @@ class ArrangeScreen : public View, public ClipsHost {
   float fStayX = -1;           // "stay": where the playhead was on screen when Play was pressed
   bool fFollowHeld = false;    // you scrolled while playing and follow waits for the next Play
   bool fPhHeld = false, fPhWas = false;  // the playhead is held by the mouse; the song played when it was grabbed
+  struct {
+    std::string ret, track;
+    double old = 0, level = 0, b0 = 0;
+    bool lane = false, write = false;  // the send has a lane that plays; write this throw
+    std::vector<song::Pt> pts;
+  } fThrow;
   bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
   std::string fWorkDir;
   ArrTimeline* fTimeline = nullptr;

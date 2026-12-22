@@ -325,6 +325,9 @@ class Song {
   void setTrackNum(int track, const char* key, double v);       // "vol" | "pan"
   void setSend(int track, const std::string& ret, double level);
   void setSendPre(int track, const std::string& ret, bool pre);
+  // the Mixer's Throw: sends of several tracks, and what it wrote on their lanes (empty = nothing); one undo step
+  struct Throw { int track; std::string ret; double level; std::vector<Pt> pts; };
+  bool throwSends(const std::vector<Throw>& list, const std::string& label, bool amend);
   void setOut(int track, const std::string& out);               // "" = default (group or master)
   void setMixerWidth(int track, float w);                       // <= 0 = back to the Mixer's width
   void setMasterDb(double db);

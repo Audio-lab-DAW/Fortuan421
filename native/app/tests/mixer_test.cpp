@@ -943,6 +943,56 @@ int main(int argc, char** argv) {
     settle(0.1);
     check(M->strips().size() == S->tracks.size() && st(2)->sendRect(0).height() > 0 && st(2)->sendRect(0).width() > 10, "the Mixer shows it, with the send on the channel");
     shot("mixer-new-return");
+    {  // Throw: hold it on the return, the selected track sends into it
+      const int rt = (int)S->tracks.size() - 1;
+      const std::string rid = S->tracks[(size_t)rt].id, pid = "t:" + S->tracks[1].id + ":sd-" + rid;
+      auto level = [&] { for (auto& [k, v] : S->tracks[1].sends) if (k == rid) return v; return 0.0; };
+      auto lane = [&] { auto it = S->pauto.find(pid); return it == S->pauto.end() ? std::vector<song::Pt>() : it->second; };
+      M->scrollStrips(-1e5f);
+      settle(0.3);
+      check(!st(rt)->throwRect().isEmpty() && st(1)->throwRect().isEmpty(), "a return has a Throw button, a track has none");
+      auto hold = [&](bool down) { SkPoint q = at(st(rt), st(rt)->throwRect()); app.pointer({down ? PointerEvent::Down : PointerEvent::Up, q.x(), q.y(), 0, 1, 0}); frame(); };
+      A->selectTrack(1);
+      M->scrollStrips(-1e5f);
+      settle(0.3);
+      const double was = level();
+      hold(true);
+      check(std::fabs(level() - 0.8) < 1e-6 && A->throwing() == rid, "held: the selected track sends into it at 80 %");
+      shot("mixer-throw");
+      hold(false);
+      check(level() == was && lane().empty() && A->throwing().empty(), "let go: as before, and nothing written while stopped");
+      A->play(4);
+      settle(0.5);
+      hold(true);
+      settle(1.0);
+      hold(false);
+      auto pts = lane();
+      check(pts.size() == 4 && pts[0].v == was && std::fabs(pts[1].v - 0.8) < 1e-6 && std::fabs(pts[2].v - 0.8) < 1e-6 && pts[3].v == was && pts[2].b - pts[1].b > 1 && level() == was,
+            "while the song plays it is written on the send lane: up, held, down (" + std::to_string(pts.size()) + " points)");
+      const auto L = S->value().get("tracks").at(1).get("lanes");
+      bool shown = false;
+      for (size_t i = 0; i < L.size(); ++i) shown |= L.at(i).str() == "p:" + pid;
+      check(shown, "the lane is shown on the track");
+      settle(0.5);
+      hold(true);
+      settle(0.5);
+      hold(false);
+      check(lane().size() == 8 && lane()[1].v == pts[1].v && lane()[1].b == pts[1].b, "a second throw joins the first (" + std::to_string(lane().size()) + " points)");
+      S->undo(); A->edited(true); settle(0.1);
+      check(lane().size() == 4 && level() == was, "one Undo takes the second one back");
+      S->undo(); A->edited(true); settle(0.1);
+      check(lane().empty() && level() == was, "one more takes the first one");
+      A->stop();
+      SkPoint q = at(st(rt), st(rt)->throwRect());
+      click(q.x(), q.y(), 1, 1);
+      shot("mixer-throw-menu");
+      check(pickItem("50 %") && A->throwLevel == 0.5, "right-click: the level");
+      A->throwLevel = 0.8;
+      S->undo(); A->edited(true);  // the first throw's own step
+      settle(0.2);
+      M->scrollStrips(1e5f);
+      settle(0.2);
+    }
     M->setPanelHeight(420);
     const std::string ret = S->tracks.back().id;
     S->removeSend(2, ret);

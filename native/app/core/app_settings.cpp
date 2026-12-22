@@ -115,6 +115,14 @@ void AppCore::wireSettings() {
   auto& p = fFrame->prefs;
   ui::MixerPanel* mx = fArr->mixer();
 
+  // the Mixer's Throw button: its level and whether it writes automation (right-click the button)
+  p.define("window.mixerThrow", frame::Json::object());
+  if (const frame::Json t = p.get("window.mixerThrow"); t.type == frame::Json::Obj) {
+    fArr->throwLevel = std::clamp(t.getNum("level", 0.8), 0.05, 1.0);
+    fArr->throwWrite = t.getNum("write", 1) > 0;
+  }
+  fArr->onThrowOpts = [this] { fFrame->prefs.set("window.mixerThrow", frame::Json::object().set("level", fArr->throwLevel).set("write", fArr->throwWrite ? 1.0 : 0.0)); };
+
   // ---- Mixer: the rows and the Mixer's own ⚙ menu are two views of the same options
   auto toMixer = [this, mx] {
     auto& p = fFrame->prefs;
