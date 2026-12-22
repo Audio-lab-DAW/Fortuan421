@@ -410,11 +410,14 @@ int main(int argc, char** argv) {
       std::vector<song::Engine::SyncMsg> ev;
       e->play(0);
       const auto t0 = std::chrono::steady_clock::now();
-      while (std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(1500)) { e->poll(); e->syncDrain(ev); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+      bool again = false;  // task SPB: a reload in the middle (what mute does): the clock goes on, no Stop, no jump
+      while (std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(1500)) {
+        if (!again && std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(700)) { again = true; e->load(s.sceneJson(48000, dir + "/audio"), dir, [](bool, std::string) {}); }
+        e->poll(); e->syncDrain(ev); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
       e->stop();
       std::this_thread::sleep_for(std::chrono::milliseconds(150));
       e->syncDrain(ev);
-      int clocks = 0, qf = 0, start = 0, stop = 0;
+      int clocks = 0, qf = 0, start = 0, stop = 0, cont = 0;
       std::vector<int64_t> at;
       for (auto& m : ev) {
         if (m.bytes.empty()) continue;
@@ -422,10 +425,12 @@ int main(int argc, char** argv) {
         if (m.bytes[0] == 0xF1) ++qf;
         if (m.bytes[0] == 0xFA) ++start;
         if (m.bytes[0] == 0xFC) ++stop;
+        if (m.bytes[0] == 0xFB) ++cont;
       }
       double mean = 0;
       if (at.size() > 10) mean = (at.back() - at[5]) / 1e9 / (double)(at.size() - 6);
       const double want = 60.0 / s.bpm / 24;
+      check(cont == 0, "the clock goes on through a reload while playing (" + std::to_string(cont) + " jumps)");
       check(start == 1 && stop == 1, "421Thalamus sends Start with Play and Stop with Stop (" + std::to_string(start) + "/" + std::to_string(stop) + ")");
       check(clocks > 30 && std::fabs(mean - want) < want * 0.05, "the clock at the song's tempo: " + std::to_string(clocks) + " clocks, every " +
             std::to_string(mean * 1000).substr(0, 5) + " ms (want " + std::to_string(want * 1000).substr(0, 5) + ")");

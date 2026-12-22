@@ -213,8 +213,9 @@ static void renderProject(float* L, float* R, int frames) {
         E.tbRearm = false;   // task HVO: after a reload while playing, the playback path takes its nodes back from the frame the sound stands on
         if (hvoArm(g, E.playFrame.load(std::memory_order_relaxed), frames)) { E.tbPrimeSpin = true; E.tbRearms++; }
     }
+    E.outFpb.store(g->sr * 60.0 / g->ctx.lineBpm());
     // task NB, recording: the graph frame of the next sample handed to the device, and now
-    if (on && !E.tbPrime) { E.outPub.store(E.playFrame.load(std::memory_order_relaxed) - (E.qFill - E.qRead) - E.waitFrames.load(std::memory_order_relaxed)); E.outFpb.store(g->sr * 60.0 / g->ctx.lineBpm());
+    if (on && !E.tbPrime) { E.outPub.store(E.playFrame.load(std::memory_order_relaxed) - (E.qFill - E.qRead) - E.waitFrames.load(std::memory_order_relaxed));
               E.outPubNs.store((int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()); }
     else E.outPub.store(-1);
     bool two = E.tbState.load(std::memory_order_acquire) == 2;   // task NB H26 (task SM: no longer const, see the drain below)
@@ -236,11 +237,11 @@ static void renderProject(float* L, float* R, int frames) {
                 const auto t0 = std::chrono::steady_clock::now();
                 const double lim = std::max(0.003, 0.7 * (frames - i) / std::max(1.0, E.rate.load(std::memory_order_relaxed)));   // task SPB: the wait is the render this thread would else do itself
                 while (w - r < need && std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < lim) w = E.tbW.load(std::memory_order_acquire);
-                if (w > r) E.tbPrime = false; else E.tbRearmGaps++;
+                if (w > r) { E.tbPrime = false; E.startOff = 0; E.startFrame = E.playFrame.load(std::memory_order_relaxed) - i; } else E.tbRearmGaps++;   // the sound went on: the block began i frames earlier
             }
             if (E.tbPrime) {   // the first quanta are in hand before the sound starts (a few ms after Play)
                 if (w - r < (uint64_t)std::max(1, std::min(E.tbD.load(std::memory_order_relaxed), std::max(4, E.tbNeed)))) { E.tbPrimeFrames++; L[i] = R[i] = 0.f; continue; }
-                E.tbPrime = false;
+                E.tbPrime = false; E.startOff = i; E.startFrame = E.playFrame.load(std::memory_order_relaxed);
             }
             if (r >= w) { E.tbLate++; for (; i < frames; i++) L[i] = R[i] = 0.f; break; }   // the playback path ran out: a gap, counted (R7)
             Eng::TbSlot& sl = E.tbQ[r % (uint64_t)E.tbK];
@@ -307,6 +308,7 @@ static void render(void*, float** out, int, int frames) {
         E.mismatchFrames += E.ring.drain();
         memset(out[0], 0, sizeof(float) * frames); memset(out[1], 0, sizeof(float) * frames);
     } else if (src == 4) {
+        E.startOff = -1;
         const auto t0 = std::chrono::steady_clock::now(); const uint64_t pa0 = E.parApplied.load(std::memory_order_relaxed), as0 = E.autoSets.load(std::memory_order_relaxed), lv0 = E.liveApplied.load(std::memory_order_relaxed);
         renderProject(out[0], out[1], frames);
         slowNote(t0, frames, pa0, as0, lv0);
@@ -334,11 +336,13 @@ static void render(void*, float** out, int, int frames) {
         if (Q.seen != gen) { Q.seen = gen; Q.g.clock = Q.clock.load(); Q.g.mtc = Q.mtc.load(); Q.g.fps = Q.fps.load(); Q.g.was = false; }   // new settings: position again
         const double rate = E.rate.load(std::memory_order_relaxed); const int64_t t0 = E.cbInNs.load(std::memory_order_relaxed);
         const bool on = src == 4 && E.playing.load(std::memory_order_relaxed);
-        const long long f0 = E.outPub.load(std::memory_order_relaxed);
-        if (!(on && f0 < 0)) Q.g.block(on, on ? f0 : -1, E.outFpb.load(std::memory_order_relaxed), rate, frames, [&](const al::sync::Msg& m) {
+        long long f0 = E.outPub.load(std::memory_order_relaxed); int k = 0;
+        // task SPB: the song may start inside this block (the look-ahead queue is filled first): the messages count from that sample
+        if (on && src == 4 && E.startOff >= 0) { k = E.startOff; f0 = E.startFrame; }
+        if (!(on && f0 < 0)) Q.g.block(on, on ? f0 : -1, E.outFpb.load(std::memory_order_relaxed), rate, frames - k, [&](const al::sync::Msg& m) {
             const uint64_t w = Q.w.load(std::memory_order_relaxed);
             if (w - Q.r.load(std::memory_order_acquire) >= 256) { Q.dropped++; return; }
-            Q.ev[w % 256].ns = t0 + (int64_t)(m.off / rate * 1e9); Q.ev[w % 256].m = m; Q.w.store(w + 1, std::memory_order_release); Q.sent++;
+            Q.ev[w % 256].ns = t0 + (int64_t)((m.off + k) / rate * 1e9); Q.ev[w % 256].m = m; Q.w.store(w + 1, std::memory_order_release); Q.sent++;
         });
     }
     if (PVW.playing()) {   // task NGP2: previews, past every meter, whether the song plays or not; held at full scale
