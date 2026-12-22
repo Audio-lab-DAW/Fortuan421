@@ -849,7 +849,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [x] Menu from pqzMenu(): Piano roll · Quantize settings… · Quantize · Back to played timing · Velocity · Louder · Softer · Set to · Even out · Fade in · Fade out · Length · One grid step · Half _(task PRV)_ `menu:pqzMenu`
 - [ ] Menu from prSelState(): Ghost notes · Show ghost notes · Colour · Tracks · No other instrument tracks _(task PQZ)_ `menu:prSelState`
 - [x] Menu from prtMenu(): Slice · Grid for cuts · After cutting, select · Alt while cutting switches Precise / gr… · Draw · new note length · Velocity · Paint · step · Erase · Mute · Select · Select all · Invert selection · Hand · drag direction · Show the whole clip _(task PRT)_ `menu:prtMenu`
-- [ ] Menu from syncSigUI(): Tempo change · · Set the tempo… · Jump to the next tempo · Glide to the next tempo · Delete this tempo change · Delete this time signature change · Add a tempo change here · Hide the tempo lane _(task CLN)_ `menu:syncSigUI`
+- [x] Menu from syncSigUI(): Tempo change · · Set the tempo… · Jump to the next tempo · Glide to the next tempo · Delete this tempo change · Delete this time signature change · Add a tempo change here · Hide the tempo lane _(task CLN)_ `menu:syncSigUI`
 - [ ] Menu from tlModeMenu(): Automation record mode · Write · Touch · Latch · Glide back after Touch _(task TLA)_ `menu:tlModeMenu`
 - [ ] Menu from withSplash(): New project… · Open project… · Demo: Fractals remake · Cancel · Everything, with clips · Tracks, devices and mixer _(task TGF)_ `menu:withSplash`
 - [ ] Menu from wsBootOpen(): New project… · Open project… · Start screen… _(task ET)_ `menu:wsBootOpen`

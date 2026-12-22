@@ -197,3 +197,13 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the
   song plays with the Map shown (`view.mapHide` hides it and the scopes stop).
 - Buttons run app commands through `ArrangeScreen::runCmd` / `cmdOn` (set by AppCore).
+
+## Tempo changes, time signatures, skipped part, clock (task RST-A, 22 Dec 2026)
+- The song keeps them in the web app's keys: `S.tempo [{b,bpm,ramp}]`, `S.tempoRamp0`, `S.sigN/sigD`, `S.sigs [{b,n,d}]`, `S.skipR {a,b}`. `song/tempo.{h,cpp}`: `TempoMap` (beats and seconds), `SigMap` (bars), and the song's edits, one undo step each.
+- 421Thalamus counts beats at one tempo. `Engine::setTempo()` before `load()` gives the link the map; `thal_engine.cpp` turns every beat it is given into the engine's line (`lineScene`, `lineNode`, `lineAuto`, `line()`) and every beat it reads back (`unline`, `unlineTakes`). Everything else in the app works in song beats. A song without changes takes none of these paths.
+- The lane (`arrange/tempo_row.{h,cpp}`, 44 points under the ruler, setting `arrange.tempoLane`, command `view.tempoLane`): double-click adds, drag a dot or a signature, double-click a dot to type, right-click for the rest. The transport's BPM field has the same choices on right-click and shows the tempo at the playhead while playing.
+- Bars: ruler, grid, Snap 1 bar, BAR read-out, metronome and count-in follow the time signatures. New code asks `song->sigs`, never `beat / 4`.
+- Skipped part: command `arrange.skip`, or right-click the BPM field or the red band. The playhead jumps when it comes from before the part; not while audio records.
+- Clock: setting `arrange.clock` (hms, ms, tc), or right-click the clock.
+- Known gap: a clip with clip devices is rendered at the song's first tempo; MIDI clock out runs at the first tempo.
+- Test: `fortuan_native_tempo_test`; with the engine it renders and plays two clicks across a tempo change.

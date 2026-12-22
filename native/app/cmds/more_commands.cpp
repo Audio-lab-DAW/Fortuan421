@@ -102,17 +102,30 @@ struct State {
   std::vector<double> taps;
   std::string lastSnap = "1/16";
   double clickEnd = -1;
+  size_t clickKey = 0;
   Later* later = nullptr;
 };
 
 }  // namespace
 
-std::string clickLine(double endBeat, double gain) {
+std::string clickLine(double endBeat, double gain, const song::TempoMap* tempo, const song::SigMap* sigs) {
   const int n = std::max(4, (int)std::ceil(std::max(0.0, endBeat))) ;
   std::string at;
   at.reserve((size_t)n * 8);
   char b[32];
-  for (int i = 0; i < n && i < 200000; ++i) { std::snprintf(b, sizeof b, "%s%d:%d", i ? "," : "", i, i % 4 == 0 ? 2 : 1); at += b; }
+  if ((tempo && tempo->on()) || (sigs && !sigs->flat())) {  // task RST-A: a click per 4/d beats, the accent on each bar's first
+    static const song::SigMap flat;
+    static const song::TempoMap even;
+    const song::SigMap& G = sigs ? *sigs : flat;
+    int k = 0;
+    for (int bar = 0; k < 200000 && G.barStart(bar) < n; ++bar) {
+      const song::SigMap::Pos p = G.pos(G.barStart(bar) + 1e-6);
+      for (int i = 0; i < p.sig->n; ++i, ++k) {
+        std::snprintf(b, sizeof b, "%s%.6f:%d", k ? "," : "", (tempo ? *tempo : even).line(p.start + i * 4.0 / p.sig->d), i ? 1 : 2);
+        at += b;
+      }
+    }
+  } else for (int i = 0; i < n && i < 200000; ++i) { std::snprintf(b, sizeof b, "%s%d:%d", i ? "," : "", i, i % 4 == 0 ? 2 : 1); at += b; }
   char g[32];
   std::snprintf(g, sizeof g, "%.3f", gain);
   return std::string("{\"cmd\":\"click\",\"on\":true,\"hi\":\"") + b64(clickSound(1600)) + "\",\"lo\":\"" + b64(clickSound(1000)) + "\",\"at\":\"" + at + "\",\"gain\":" + g + "}";
@@ -285,11 +298,12 @@ void installMoreCommands(AppCore& app) {
     ui::ArrangeScreen* a = ap->arrangement();
     if (!p.flag("midi.countIn") || !a || !a->song()) return 0;
     const int bars = std::clamp(std::atoi(p.text("midi.countBars").c_str()), 1, 4);
-    const double spb = 60.0 / std::max(20.0, a->song()->bpm), total = bars * 4 * spb;
+    const song::SigPt& sig = a->song()->sigs.at(a->cursor());  // the bar and the tempo where it starts
+    const double spb = 60.0 / std::max(20.0, a->song()->tempo.bpmAt(a->cursor())) * 4 / sig.d, total = bars * sig.n * spb;
     std::string before;
     char b[32];
     if (!p.flag("midi.clickCount")) return total * 1000;  // a silent count-in
-    for (int i = 0; i < bars * 4; ++i) { std::snprintf(b, sizeof b, "%s%.6f:%d", i ? "," : "", total - i * spb, i % 4 == 0 ? 2 : 1); before += b; }
+    for (int i = 0; i < bars * sig.n; ++i) { std::snprintf(b, sizeof b, "%s%.6f:%d", i ? "," : "", total - i * spb, i % sig.n == 0 ? 2 : 1); before += b; }
     a->engine().send(std::string("{\"cmd\":\"cin\",\"hi\":\"") + b64(clickSound(1600)) + "\",\"lo\":\"" + b64(clickSound(1000)) + "\",\"before\":\"" + before + "\",\"gain\":0.5}", nullptr);
     return total * 1000;
   };
@@ -816,12 +830,15 @@ void installMoreCommands(AppCore& app) {
     const bool on = ap->frame().prefs.flag("midi.metronome") && ap->frame().prefs.flag(rec ? "midi.clickRec" : "midi.clickPlay");
     if (!on) { if (force) a->engine().send("{\"cmd\":\"click\",\"on\":false}", nullptr); st->clickEnd = -1; return; }
     const double end = s ? std::ceil((std::max(s->endBeat, s->loopB) + 64) / 64) * 64 : 256;
-    if (!force && end == st->clickEnd) return;
+    std::string line = clickLine(end, 0.5, s ? &s->tempo : nullptr, s ? &s->sigs : nullptr);
+    const size_t key = std::hash<std::string>()(line);  // the song's length, tempo changes and time signatures
+    if (!force && end == st->clickEnd && key == st->clickKey) return;
     st->clickEnd = end;
-    a->engine().send(clickLine(end, 0.5), nullptr);
+    st->clickKey = key;
+    a->engine().send(line, nullptr);
   };
   F.prefs.observe([sendClick](const std::string& id) { if (id == "midi.metronome" || id == "midi.clickPlay" || id == "midi.clickRec") sendClick(true); });
-  ap->fileServices().onRecording = [sendClick] { sendClick(true); };
+  ap->fileServices().onRecording = [sendClick, ap] { ap->arrangement()->recordingAudio = ap->fileServices().recording(); sendClick(true); };
   auto prevSong = A->onSongChanged;
   A->onSongChanged = [prevSong, sendClick] { if (prevSong) prevSong(); sendClick(false); };
   if (F.prefs.flag("midi.metronome")) sendClick(true);

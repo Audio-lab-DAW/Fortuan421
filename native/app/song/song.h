@@ -11,6 +11,7 @@
 
 #include "include/core/SkColor.h"
 #include "pf421.h"
+#include "song/tempo.h"
 #include "store.h"
 #include "value.h"
 
@@ -135,6 +136,14 @@ class Song {
   double bpm = 120, endBeat = 64;
   bool loopOn = false;
   double loopA = 0, loopB = 16;
+  // task RST-A: tempo changes, time signatures, the part playback jumps over (none: skipB <= skipA)
+  TempoMap tempo;
+  SigMap sigs;
+  double skipA = 0, skipB = 0;
+  bool setTempoMap(const std::vector<TempoPt>& L, bool live, const char* label = "Tempo change");  // [0] = the first tempo
+  bool setSigMap(const std::vector<SigPt>& L, bool live, const char* label = "Time signature");
+  bool addSig(double beat, int n, int d);  // from the bar line nearest to the beat
+  bool setSkip(double a, double b);        // b <= a: nothing is skipped
   std::vector<Track> tracks;
   std::vector<Section> sections;
   double masterDb = 0;   // S.master, -60 (off) .. +6
@@ -333,6 +342,7 @@ class Song {
 
  private:
   void rebuild();
+  void readTempo();
   void commitRoot(const fm::Value& R, const char* label);
   bool fAmend = false;
   std::string fLabel;

@@ -87,6 +87,7 @@ double ArrangeScreen::snapStep() const {
 double ArrangeScreen::snapBeat(double b, bool free) const {
   double s = snapStep();
   if (free || s <= 0) return b;
+  if (s >= 4 && fSong && !fSong->sigs.flat()) return fSong->sigs.nearestBar(b);
   return std::round(b / s) * s;
 }
 
@@ -108,7 +109,7 @@ void ArrangeScreen::edited(bool reload) {
   selTrack = std::clamp(selTrack, 0, std::max(0, (int)fSong->tracks.size() - 1));
   updateRows();
   songChanged(reload);
-  fTempo->setValue(fSong->bpm);
+  fTempo->setValue(tempoShown(fBeat));
   fLoopBtn->setOn(fSong->loopOn);
   fMixer->songChanged();
   if (fClipBar) fClipBar->sync();
@@ -1801,6 +1802,10 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   const bool free = e.mods & kShift;
   if (e.kind == PointerEvent::Down) {
     if (S && p.y() >= kRowA && p.y() < kRowB) {  // the loop strip (task WLP: the page's time row)
+      if (e.button == 1 && b >= S->skipA && b < S->skipB) {  // task RST-A: the skipped part's own menu
+        openMenu(*window(), fS->skipItems(), {winRect().left() + p.x(), winRect().top() + p.y()});
+        return true;
+      }
       if (e.button == 1) { fS->toggleLoop(); return true; }  // right click: loop on / off
       fLoopDraw = true;
       fLoopB0 = fS->snapBeat(b, free);
@@ -2061,8 +2066,9 @@ void ArrangeScreen::drawMapNow() {
   mapRendering = true;
   animate();  // tick() polls the engine for the answer
   const double bpm = fSong->bpm, to = b.to;
+  const song::TempoMap map = fSong->tempo;
   const std::string out = b.out;
-  fEngine->bounce(b, dir.string(), [this, bpm, to, out](bool ok, std::string) {
+  fEngine->bounce(b, dir.string(), [this, bpm, map, to, out](bool ok, std::string) {
     mapRendering = false;
     ai::Audio a;
     std::string err;
@@ -2072,7 +2078,7 @@ void ArrangeScreen::drawMapNow() {
     std::vector<uint8_t> m(cells, 0);
     const float *L = a.L(), *R = a.R();
     for (size_t c = 0; c < cells; ++c) {
-      size_t s0 = (size_t)(c * spb), s1 = std::min(a.frames(), (size_t)((c + 1) * spb));
+      size_t s0 = map.on() ? (size_t)(map.secOf((double)c) * a.sr) : (size_t)(c * spb), s1 = std::min(a.frames(), map.on() ? (size_t)(map.secOf(c + 1.0) * a.sr) : (size_t)((c + 1) * spb));
       float pk = 0;
       for (size_t i = s0; i < s1; ++i) pk = std::max(pk, std::max(std::fabs(L[i]), std::fabs(R[i])));
       m[c] = (uint8_t)std::clamp(std::lround(std::min(pk, 1.f) * 255), 0L, 255L);

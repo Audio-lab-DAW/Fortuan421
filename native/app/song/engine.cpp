@@ -82,7 +82,7 @@ class SimEngine : public Engine {
   double beat(double now) override {
     if (!fPlaying) return fFrom;
     if (fT0 < 0) fT0 = now;
-    double b = fFrom + (now - fT0) * fBpm / 60.0;
+    double b = fMap.on() ? fMap.beatOf(fMap.secOf(fFrom) + now - fT0) : fFrom + (now - fT0) * fBpm / 60.0;
     if (fLoop && fFrom < fB && b >= fB) b = fA + std::fmod(b - fA, fB - fA);
     return fLast = b;
   }
@@ -124,7 +124,7 @@ class SimEngine : public Engine {
   }
   void bounce(const BounceJob& j, const std::string&, std::function<void(bool, std::string)> done) override {
     fPlaying = false;
-    const double secs = (j.to - j.from) * 60.0 / fBpm + j.tail;
+    const double secs = (fMap.on() ? fMap.span(j.from, j.to) : (j.to - j.from) * 60.0 / fBpm) + j.tail;
     const bool ok = j.to > j.from && toneWav(j.out, secs, j.rate);
     ++bounces;
     fLater.push_back([=] { done(ok, ok ? "\"ok\":true,\"engine\":\"test clock\"" : "\"ok\":false,\"error\":\"cannot write\""); });

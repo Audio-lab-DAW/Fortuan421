@@ -46,6 +46,8 @@ struct ArrHit {
 };
 
 class ArrangeScreen;
+class ArrTempoRow;
+class ArrTempoHead;
 class WarpBar;
 // the audio clip edit bar (stage 7b): shown while one audio clip is selected
 class ClipBar : public Box {
@@ -240,7 +242,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // task NGP samples: every meter step (30 a second while the screen ticks): beat, playing, the engine's new meters (or null)
   std::function<void(double, bool, const std::vector<std::pair<std::string, song::Meter>>*)> onMeters;
   // stats for tests and the PR: frames ticked, playhead strips invalidated
-  struct Stats { uint64_t ticks = 0, playheadMoves = 0, meterUpdates = 0, follows = 0, loads = 0; std::string lastLoad; bool loadOk = false; } stats;
+  struct Stats { uint64_t ticks = 0, playheadMoves = 0, meterUpdates = 0, follows = 0, loads = 0, skips = 0; std::string lastLoad; bool loadOk = false; } stats;
 
   bool tick(double now) override;
   bool key(const KeyEvent& e) override;
@@ -249,9 +251,25 @@ class ArrangeScreen : public View, public ClipsHost {
   // ---- the piano roll (stage 10), docked under the tracks
   bool openPianoRoll(const std::string& clipId);
   // stage 10b: the arrangement's chord lane row under the ruler (shown when the song has chords or when asked)
+  // ---- task RST-A: tempo changes, time signatures, the skipped part (arrange/tempo_row.cpp)
+  ArrTempoRow* tempoRow() const { return fTempoRow; }
+  ArrTempoHead* tempoHead() const { return fTempoHead; }
+  void showTempoLane(bool on);                       // as the user asks (kept as a setting)
+  void setTempoLane(bool on);
+  std::function<void(bool)> onTempoLane;
+  void tempoLive();                                  // a drag step in the lane
+  void addTempoChange(double beat);                  // with the tempo there now; shows the lane
+  std::vector<MenuItem> tempoItems(double beat);     // menu rows for the lane, a tempo change, the time signature
+  std::vector<MenuItem> skipItems();                 // menu rows for the skipped part
+  void setSkip(double a, double b);                  // playback jumps over a..b (b <= a: nothing)
+  bool recordingAudio = false;                       // nothing is skipped while audio records
+  void setClockFormat(const std::string& f);         // hms | ms | tc
+  std::function<void(const std::string&)> onClockFormat;
+  ArrClock* clock() const { return fClock; }
   View* chordRow = nullptr;
   bool chordRowOn = false;
   void updateChordRow();
+  float rowsAbove() const;     // the height of the rows between the ruler and the tracks
   PianoRoll* pianoRoll() const { return fPiano; }
   ArrTimeline* timeline() const { return fTimeline; }
   ArrHeaders* headers() const { return fHeaders; }
@@ -290,6 +308,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float hRowTop(int track) override { return track >= 0 && track < (int)fRowY.size() ? fRowY[track] : 0; }
   float hRowH(int track) override { return rowHeight(track); }
   float hY0() override { return fV.y0; }
+  float hRowsAbove() override { return rowsAbove(); }
   void hScrollY(float dy) override { scrollBy(0, -dy); }
   void hEngineLoop(bool on, double a, double b) override { fEngine->setLoop(on, a, b); if (playing()) fEngine->play(std::clamp(fBeat, a, b - 0.001)); }
   void hRestoreLoop() override { if (fSong) fEngine->setLoop(fSong->loopOn, fSong->loopA, fSong->loopB); }
@@ -315,6 +334,11 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrRuler* fRuler = nullptr;
   ArrOverview* fOverview = nullptr;
   ArrClock* fClock = nullptr;
+  ArrTempoRow* fTempoRow = nullptr;
+  ArrTempoHead* fTempoHead = nullptr;
+  bool fSkipArm = false;
+  void skipStep(double beat);
+  double tempoShown(double beat) const;  // the transport's BPM number
   ClipBar* fClipBar = nullptr;
   WarpBar* fWarpBar = nullptr;
   PianoRoll* fPiano = nullptr;

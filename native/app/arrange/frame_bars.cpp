@@ -80,8 +80,15 @@ void vgrad(SkPaint& p, const SkRect& r, SkColor a, SkColor b) {
 void marginTop(View* v, float t) { YGNodeStyleSetMargin(v->node(), YGEdgeTop, t); }
 
 // bars. beats. sixteenths. ticks, the page's locator format ("  1. 1. 1.   0")
-std::string barsText(double beat) {
+std::string barsText(double beat, const song::SigMap* sigs = nullptr) {
   beat = std::max(0.0, beat);
+  if (sigs && !sigs->flat()) {  // task RST-A: the bar and the beat of its own time signature
+    const song::SigMap::Pos p = sigs->pos(beat);
+    const double u = 4.0 / p.sig->d, in = std::max(0.0, p.in), rest = std::fmod(in, u) * 4;
+    char t[48];
+    std::snprintf(t, sizeof t, "%3d. %d. %d. %3d", p.bar + 1, int(in / u) + 1, int(rest) + 1, int((rest - std::floor(rest)) * 240));
+    return t;
+  }
   const int bar = int(beat / 4) + 1, bt = int(std::fmod(beat, 4)) + 1;
   const double six = std::fmod(beat, 1) * 4;
   const int s = int(six) + 1, ticks = int((six - std::floor(six)) * 240);
@@ -361,7 +368,7 @@ void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
     const bool range = S->loopB > S->loopA;
     beat = fEnd ? (range ? S->loopB : S->endBeat) : (range ? S->loopA : 0);
   }
-  std::string t = barsText(beat);
+  std::string t = barsText(beat, S ? &S->sigs : nullptr);
   SkFont f = x.text.mono();
   f.setSize(11.5f);
   f.setEmbolden(true);
@@ -409,19 +416,37 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.centerX() - w / 2, b.centerY() + 4, f, fillP(kInkLcd));
 }
 
-void ArrClock::set(double beat, double bpm) {
-  beat = std::max(0.0, beat);
-  std::string a = barsText(beat);
-  double s = beat * 60 / std::max(1.0, bpm);
+std::string clockText(double s, const std::string& format) {
   char t[40];
-  const int ms = int(std::fmod(s, 1) * 1000), sec = int(s) % 60, mn = int(s / 60) % 60, hr = int(s / 3600);
-  std::snprintf(t, sizeof t, "%02d:%02d:%02d.%03d", hr, mn, sec, ms);
-  const int six = int(std::fmod(beat, 4) * 4);
-  if (fBars != a || fTime != t || six != fSix) { fBars = a; fTime = t; fSix = six; invalidate(); }
+  const int ms = int(std::fmod(s, 1) * 1000), sec = int(s) % 60, mn = int(s / 60);
+  if (format == "ms") std::snprintf(t, sizeof t, "%d:%02d.%03d", mn, sec, ms);
+  else if (format == "tc") std::snprintf(t, sizeof t, "%02d:%02d:%02d:%02d", mn / 60, mn % 60, sec, int(std::fmod(s, 1) * 30));
+  else std::snprintf(t, sizeof t, "%02d:%02d:%02d.%03d", mn / 60, mn % 60, sec, ms);
+  return t;
+}
+
+void ArrClock::set(double beat, const song::Song* S) {
+  beat = std::max(0.0, beat);
+  const bool flat = !S || S->sigs.flat();
+  std::string a = barsText(beat, flat ? nullptr : &S->sigs), t = clockText(S ? S->tempo.secOf(beat) : beat / 2, fFormat);
+  int six = int(std::fmod(beat, 4) * 4), cells = 16, per = 4;
+  if (!flat) {
+    const song::SigMap::Pos p = S->sigs.pos(beat);
+    six = int(p.in * 4);
+    cells = std::max(1, (int)std::lround(p.len * 4));
+    per = std::max(1, 16 / p.sig->d);
+  }
+  if (fBars != a || fTime != t || six != fSix || cells != fCells || per != fPer) { fBars = a; fTime = t; fSix = six; fCells = cells; fPer = per; invalidate(); }
+}
+
+bool ArrClock::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind != PointerEvent::Down || e.button != 1 || !onMenu) return false;
+  onMenu({winRect().left() + p.x(), winRect().top() + p.y()});
+  return true;
 }
 
 void ArrClock::paint(SkCanvas* c, const Ctx& x) {
-  if (fBars.empty()) set(0, 120);
+  if (fBars.empty()) set(0, nullptr);
   SkRect b = bounds();
   SkRect bar = SkRect::MakeXYWH(0, 0, 140, b.height()), tm = SkRect::MakeLTRB(145, 0, b.width(), b.height());
   drawLcd(c, bar);
@@ -436,10 +461,10 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   // the sixteenths of the bar under the numbers; the one playing now is lit
   const float rx0 = 9, rx1 = bar.right() - 10, y = b.height() - 5;
   c->drawLine(rx0, y + 0.5f, rx1, y + 0.5f, lineP(SkColorSetARGB(60, 255, 255, 255)));
-  for (int i = 0; i <= 16; ++i) {
-    float tx = std::round(rx0 + (rx1 - rx0) * i / 16.f) + 0.5f;
-    float h = i % 4 == 0 ? 4.f : 2.f;
-    c->drawLine(tx, y - h + 0.5f, tx, y + 0.5f, lineP(i == fSix ? 0xfff5a742 : SkColorSetARGB(i % 4 == 0 ? 150 : 90, 255, 255, 255)));
+  for (int i = 0; i <= fCells; ++i) {
+    float tx = std::round(rx0 + (rx1 - rx0) * i / (float)fCells) + 0.5f;
+    float h = i % fPer == 0 ? 4.f : 2.f;
+    c->drawLine(tx, y - h + 0.5f, tx, y + 0.5f, lineP(i == fSix ? 0xfff5a742 : SkColorSetARGB(i % fPer == 0 ? 150 : 90, 255, 255, 255)));
   }
   SkFont tf = x.text.mono();
   tf.setSize(11);
@@ -832,7 +857,13 @@ void ArrangeScreen::buildBottom() {
   fTempo = bar->add<TempoLcd>();
   fTempo->step = 0.5;
   fTempo->onChange = [this](double v) { setBpm(v); };
-  fTempo->tip = "Tempo (drag, or double-click to type)";
+  fTempo->tip = "Tempo (drag, or double-click to type). Right-click: tempo changes, time signature, skip a part";
+  static_cast<TempoLcd*>(fTempo)->onMenu = [this](SkPoint at) {
+    if (!fSong) return;
+    std::vector<MenuItem> m = tempoItems(fBeat), k = skipItems();
+    if (!k.empty()) { MenuItem l; l.label = "-"; m.push_back(l); for (auto& i : k) m.push_back(std::move(i)); }
+    openMenu(*window(), std::move(m), at);
+  };
   WebGroup* gm = group(26);
   auto* click = gm->add<WebButton>("", &kMetro, [this] { if (runCmd) runCmd("transport.metronome"); frameStateChanged(); });
   click->first = true;
@@ -857,6 +888,24 @@ void ArrangeScreen::buildBottom() {
     openMenu(*window(), items, {r.left(), r.top() - 64});
   };
   fClock = bar->add<ArrClock>();
+  fClock->tip = "Position and time. Right-click: how the time is shown";
+  fClock->onMenu = [this](SkPoint at) {
+    std::vector<MenuItem> m;
+    MenuItem h;
+    h.label = "Time clock shows";
+    h.disabled = true;
+    m.push_back(h);
+    static const char* const kinds[][2] = {{"hms", "Hours, minutes, seconds.milliseconds"}, {"ms", "Minutes and seconds.milliseconds"}, {"tc", "Timecode, 30 frames a second"}};
+    for (auto& k : kinds) {
+      MenuItem i;
+      i.label = k[1];
+      i.check = true;
+      i.checked = fClock->format() == k[0];
+      i.run = [this, f = std::string(k[0])] { if (onClockFormat) onClockFormat(f); else setClockFormat(f); };
+      m.push_back(std::move(i));
+    }
+    openMenu(*window(), std::move(m), at);
+  };
   bar->add<View>()->grow();
   // the Arrangement / Clips / Live switch and the loop dock (native, Ilja kept them)
   WebGroup* gv = group(168);
@@ -1205,6 +1254,11 @@ bool ArrMapPanel::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Up && fResize) { fResize = false; return true; }
   return false;
+}
+
+void ArrangeScreen::setClockFormat(const std::string& f) {
+  fClock->setFormat(f);
+  fClock->set(fBeat, fSong.get());
 }
 
 }  // namespace fn::ui

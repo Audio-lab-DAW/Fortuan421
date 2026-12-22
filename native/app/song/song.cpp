@@ -328,6 +328,7 @@ void Song::rebuild() {
   loopOn = truthy(S.get("loop"));
   Value lr = S.get("loopRange");
   if (lr.isObj()) { loopA = num(lr.get("a"), 0); loopB = num(lr.get("b"), loopA + 16); }
+  readTempo();
   tracks.clear();
   sections.clear();
   endBeat = 16;
@@ -780,7 +781,7 @@ std::string Song::sceneFrom(const Value& song, double sr, const std::string& aud
             else if (ww != warpWav.end()) A.set(fm::key("file"), Value::str(ww->second));
             else A.set(fm::key("file"), Value::str(absPath(w->second) ? w->second : audioDir + "/" + w->second));
             A.set(fm::key("at"), Value::num(c.start));
-            A.set(fm::key("off"), Value::num(pa != playAs.end() ? 0.0 : c.off * spb));
+            A.set(fm::key("off"), Value::num(pa != playAs.end() ? 0.0 : ww != warpWav.end() ? tempo.span(c.start - c.off, c.start) : c.off * spb));
             A.set(fm::key("dur"), Value::num(c.len * spb));
             A.set(fm::key("gain"), Value::num(std::pow(10, c.gain / 20)));
             // fades (seconds) and the clip's envelopes (beats, the visible dots), as the page's aclips carry them
@@ -819,7 +820,8 @@ std::string Song::warpJob(const Clip& c, const std::string& audioDir, const std:
   const double len = au != audio.end() && au->second.sr > 0 ? (double)au->second.len / au->second.sr : 0;
   const double spb = 60.0 / bpm;
   std::vector<std::pair<double, double>> p;  // (s, t)
-  for (const WarpPt& q : c.warp) p.push_back({q.s, q.b * spb});
+  const double og = c.start - c.off;  // the recording's start in the song
+  for (const WarpPt& q : c.warp) p.push_back({q.s, tempo.on() ? tempo.span(og, og + q.b) : q.b * spb});
   std::sort(p.begin(), p.end());
   // the edges: the first and last segments' rate carried to the recording's start and end
   if (p.front().first > 1e-6) {

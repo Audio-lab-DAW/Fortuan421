@@ -17,6 +17,7 @@
 #include "core/ui/widgets.h"
 #include "song/engine.h"
 
+namespace fn::song { class Song; }
 namespace fn::ui {
 
 class ArrangeScreen;
@@ -94,19 +95,32 @@ class TempoLcd : public NumberField {
  public:
   TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(48); height(28); }
   void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind == PointerEvent::Down && e.button == 1 && onMenu) { onMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
+    return NumberField::pointer(e, p);
+  }
+  std::function<void(SkPoint)> onMenu;  // task RST-A: right-click
 };
+
+// a time in seconds as the clock shows it: hms 00:01:02.345, ms 1:02.345, tc 00:01:02:10 (30 frames a second)
+std::string clockText(double seconds, const std::string& format);
 
 // BAR position (with the sixteenths ruler) and the time, side by side (the page's .lcd.mdtk pair)
 class ArrClock : public View {
  public:
   ArrClock() { width(236); height(28); outset = 0; }
-  void set(double beat, double bpm);
+  void set(double beat, const song::Song* song);
   void paint(SkCanvas* c, const Ctx& x) override;
-  bool hitSelf(SkPoint) const override { return false; }
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  std::function<void(SkPoint)> onMenu;
+  void setFormat(const std::string& f) { fFormat = f; }
+  const std::string& format() const { return fFormat; }
+  const std::string& timeText() const { return fTime; }
+  const std::string& barText() const { return fBars; }
 
  private:
-  std::string fBars, fTime;
-  int fSix = 0;
+  std::string fBars, fTime, fFormat = "hms";
+  int fSix = 0, fCells = 16, fPer = 4;  // sixteenths in the bar, and in one of its beats
 };
 
 // the native CPU meter (Ilja kept it: "much simpler"): CPU and one number, refreshed at most once a second by the app

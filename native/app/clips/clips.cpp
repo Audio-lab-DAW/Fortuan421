@@ -385,7 +385,7 @@ std::vector<int> LoopDock::dockScenes() const {
 }
 float LoopDock::wantedWidth() const { return std::min(260.f, 14.f + std::max<size_t>(2, dockScenes().size()) * kColW); }
 SkRect LoopDock::cellRect(int track, int col) const {
-  float y = fH->hRowTop(track) - fH->hY0() + kHead;
+  float y = fH->hRowTop(track) - fH->hY0() + headH();
   return SkRect::MakeXYWH(6 + col * kColW, y + 2, kColW - 4, std::max(8.f, fH->hRowH(track) - 4));
 }
 
@@ -396,18 +396,18 @@ void LoopDock::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(bounds(), fillP(th.panel));
   song::Song* S = fH->hSong();
   auto D = dockScenes();
-  c->drawRect(SkRect::MakeXYWH(0, 0, bounds().width(), kHead), fillP(th.panel2));
+  c->drawRect(SkRect::MakeXYWH(0, 0, bounds().width(), headH()), fillP(th.panel2));
   textAt(c, x, "Loop dock  ⋯", 8, 24, 11, th.mut, false, true);
   if (!S) return;
   if (D.empty()) {
     c->save();
-    c->clipRect(SkRect::MakeLTRB(0, kHead, bounds().width(), bounds().height()));
-    textAt(c, x, "Right-click a clip,", 8, kHead + 22, 10, th.mut);
-    textAt(c, x, "Park in the loop dock", 8, kHead + 36, 10, th.mut);
+    c->clipRect(SkRect::MakeLTRB(0, headH(), bounds().width(), bounds().height()));
+    textAt(c, x, "Right-click a clip,", 8, headH() + 22, 10, th.mut);
+    textAt(c, x, "Park in the loop dock", 8, headH() + 36, 10, th.mut);
     c->restore();
   }
   c->save();
-  c->clipRect(SkRect::MakeLTRB(0, kHead, bounds().width(), bounds().height()));
+  c->clipRect(SkRect::MakeLTRB(0, headH(), bounds().width(), bounds().height()));
   for (size_t ti = 0; ti < S->tracks.size(); ++ti) {
     const song::Track& t = S->tracks[ti];
     if (t.hidden || t.bus) continue;
@@ -416,7 +416,7 @@ void LoopDock::paint(SkCanvas* c, const Ctx& x) {
       const std::string sid = S->ses.scenes[D[k]].id;
       const song::Clip* clip = S->ses.slot(t.id, sid);
       SkRect r = cellRect((int)ti, (int)k);
-      if (r.bottom() < kHead || r.top() > bounds().height()) continue;
+      if (r.bottom() < headH() || r.top() > bounds().height()) continue;
       if (!clip) { roundRect(c, r, 3, fillP(withAlpha(th.panel2, 0.6f))); continue; }
       const bool playing = st && st->playing == sid, queued = st && st->queued == sid;
       roundRect(c, r, 3, fillP(withAlpha(t.color, playing ? 0.95f : queued ? 0.6f : 0.4f)));
@@ -424,7 +424,7 @@ void LoopDock::paint(SkCanvas* c, const Ctx& x) {
     }
   }
   c->restore();
-  c->drawRect(SkRect::MakeXYWH(0, kHead - 1, bounds().width(), 1), fillP(th.line));
+  c->drawRect(SkRect::MakeXYWH(0, headH() - 1, bounds().width(), 1), fillP(th.line));
 }
 
 void LoopDock::lines(const std::function<void(const SkRect&)>& f) const {
@@ -449,7 +449,7 @@ void LoopDock::lines(const std::function<void(const SkRect&)>& f) const {
 }
 
 void LoopDock::paintOverlay(SkCanvas* c, const Ctx& x) {
-  c->clipRect(SkRect::MakeLTRB(0, kHead, bounds().width(), bounds().height()));
+  c->clipRect(SkRect::MakeLTRB(0, headH(), bounds().width(), bounds().height()));
   lines([&](const SkRect& r) { c->drawRect(r, fillP(0xff0b0c10)); });
 }
 
@@ -467,7 +467,7 @@ bool LoopDock::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind != PointerEvent::Down) return e.kind == PointerEvent::Up;
   song::Song* S = fH->hSong();
   if (!S) return false;
-  if (p.y() < kHead) { headMenu(winPt(p)); return true; }
+  if (p.y() < headH()) { headMenu(winPt(p)); return true; }
   auto D = dockScenes();
   for (size_t ti = 0; ti < S->tracks.size(); ++ti) {
     if (S->tracks[ti].hidden || S->tracks[ti].bus) continue;

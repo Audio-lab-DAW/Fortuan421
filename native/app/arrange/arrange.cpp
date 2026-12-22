@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "arrange/arrange.h"
+#include "arrange/tempo_row.h"
 #include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
@@ -33,6 +34,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fLeftV = left;
   left->width(214);
   left->add<ArrCorner>(this);  // task WLP2: auto zoom + collapse
+  fTempoHead = left->add<ArrTempoHead>(this);  // task RST-A: beside the tempo lane
+  fTempoHead->setHidden(true);
   fChordSpacer = left->add<Box>(Box::Panel2);  // beside the chord lane row (stage 10b)
   fChordSpacer->height(22);
   fChordSpacer->setHidden(true);
@@ -48,6 +51,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fRightV = right;
   right->grow();
   fRuler = right->add<ArrRuler>(this);
+  fTempoRow = right->add<ArrTempoRow>(this);
+  fTempoRow->setHidden(true);
   chordRow = right->add<ArrChordRow>(this);
   chordRow->setHidden(true);
   fTimeline = right->add<ArrTimeline>(this);
@@ -216,6 +221,7 @@ void ArrangeScreen::songChanged(bool reload) {
   fLive->pads()->invalidate();
   if (fPiano) fPiano->songChanged();
   updateChordRow();
+  fTempoHead->beatTo(fBeat);
   refreshButtons();
   if (reload) reloadEngine();
   else pushAuto();
@@ -234,6 +240,7 @@ void ArrangeScreen::reloadEngine() {
   syncLiveTracks();  // before the scene, so the first load already knows them
   std::string scene = fSong->sceneJson(48000, fWorkDir + "/audio");
   { auto l = fSong->sendLinks(); fLinks = {l.begin(), l.end()}; }
+  fEngine->setTempo(fSong->tempo);
   fStatus->setText(fEngine->name() + ": loading…");
   ++stats.loads;
   fEngine->load(scene, fWorkDir, [this](bool ok, std::string res) {
@@ -262,7 +269,14 @@ void ArrangeScreen::viewChanged() {
   if (fPiano) fPiano->syncFromArrange();
   if (fWarpBar) fWarpBar->place();
   if (chordRow && !chordRow->hidden()) chordRow->invalidate();
+  if (fTempoRow && !fTempoRow->hidden()) fTempoRow->invalidate();
 }
+
+float ArrangeScreen::rowsAbove() const {
+  return (fTempoRow && !fTempoRow->hidden() ? ArrTempoRow::kH : 0) + (chordRow && !chordRow->hidden() ? 22 : 0);
+}
+
+double ArrangeScreen::tempoShown(double beat) const { return playing() ? fSong->tempo.bpmAt(beat) : fSong->bpm; }
 
 void ArrangeScreen::updateChordRow() {
   const bool on = fSong && (chordRowOn || !fSong->chords().empty());
@@ -318,13 +332,13 @@ void ArrangeScreen::stop() {
 void ArrangeScreen::locate(double b) {
   fCursor = std::max(0.0, b);
   if (playing()) fEngine->play(fCursor);
-  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fClock->set(fBeat, fSong ? fSong->bpm : 120); }
+  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); }
   wake();
 }
 void ArrangeScreen::toggleLoop() {
   if (!fSong) return;
   double a = fSong->loopA, b = fSong->loopB;
-  if (!(b > a)) { a = std::floor(fCursor / 4) * 4; b = a + 16; }
+  if (!(b > a)) { a = fSong->sigs.pos(fCursor).start; b = a + 16; }
   fSong->setLoop(!fSong->loopOn, a, b);
   fEngine->setLoop(fSong->loopOn, a, b);
   fLoopBtn->setOn(fSong->loopOn);
@@ -333,7 +347,17 @@ void ArrangeScreen::toggleLoop() {
   fRuler->invalidate();
 }
 void ArrangeScreen::setBpm(double v) {
-  if (!fSong || std::fabs(v - fSong->bpm) < 1e-9) return;
+  if (!fSong) return;
+  if (playing() && fSong->tempo.on()) {  // the number shows the tempo at the playhead: change that one
+    auto L = fSong->tempo.pts;
+    size_t i = L.size() - 1;
+    while (i > 0 && L[i].b > fBeat) --i;
+    if (std::fabs(L[i].bpm - v) < 1e-9) return;
+    L[i].bpm = v;
+    if (fSong->setTempoMap(L, false)) songChanged(true);
+    return;
+  }
+  if (std::fabs(v - fSong->bpm) < 1e-9) return;
   fSong->setBpm(v);
   songChanged(true);  // the engine takes the tempo with the scene (seamless reload while playing)
 }
@@ -364,7 +388,12 @@ bool ArrangeScreen::tick(double now) {
     // task SPB: the numbers (clock, the lanes' values in the headers) go with the meters, 30 a second: the frames between
     // only move the playhead
     const bool numbers = !pl || now - fLastMeterT >= 1 / 30.0;
-    if (numbers) fClock->set(b, fSong->bpm);
+    if (numbers) {
+      fClock->set(b, fSong.get());
+      fTempoHead->beatTo(b);
+      if (fSong->tempo.on() && !fTempo->editing()) fTempo->setValue(tempoShown(b));
+    }
+    if (pl) skipStep(b); else fSkipArm = false;
     fLaunch.transport = pl;
     fLaunch.update(b);
     if (fMode == Mode::Clips) fClipsV->canvas()->beatTo(b);
@@ -507,6 +536,13 @@ sk_sp<SkPicture> ArrTimeline::picture(int ti, int ci, const Theme& th) {
   char kb[96];
   std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%d|%u|%zu|%.3f", c.len, c.off, int(t.mute || c.mute), (unsigned)t.color, c.notes.size(), fS->fSong->bpm);
   std::string k = c.id + kb;
+  const song::TempoMap& tm = fS->fSong->tempo;
+  const bool map = tm.on() && !c.midi;  // task RST-A: a recording's wave follows the tempo changes under it
+  if (map) {
+    std::snprintf(kb, sizeof kb, "|%.6f", c.start);
+    k += kb;
+    for (const song::TempoPt& q : tm.pts) { std::snprintf(kb, sizeof kb, "|%.4f,%.3f%s", q.b, q.bpm, q.ramp ? "r" : ""); k += kb; }
+  }
   auto it = fPics.find(k);
   if (it != fPics.end()) return it->second;
   if (fPics.size() > 4000) fPics.clear();
@@ -530,10 +566,11 @@ sk_sp<SkPicture> ArrTimeline::picture(int ti, int ci, const Theme& th) {
       const double secs = P.frames / P.sr, bpb = (secs / P.n()) * fS->fSong->bpm / 60.0;  // beats per bin
       const double startBin = c.off / bpb;
       SkPath path;
-      int n0 = std::max(0, (int)std::floor(startBin)), n1 = std::min(P.n(), (int)std::ceil((c.off + c.len) / bpb));
+      int n0 = std::max(0, (int)std::floor(startBin)), n1 = std::min(P.n(), (int)std::ceil((map ? c.off * 60 / tm.first() + tm.span(c.start, c.start + c.len) : (c.off + c.len) * 60 / tm.first()) / (secs / P.n())));
+      const double s0 = map ? tm.secOf(c.start) - c.off * 60 / tm.first() : 0;  // where the recording's own start is, in the song's seconds
       std::vector<SkPoint> lo;
       for (int i = n0; i < n1; ++i) {
-        float x = float(i * bpb - c.off), hi = 0.5f - 0.48f * P.mm[2 * i + 1] / 32767.f;
+        float x = map ? float(tm.beatOf(s0 + i * secs / P.n()) - c.start) : float(i * bpb - c.off), hi = 0.5f - 0.48f * P.mm[2 * i + 1] / 32767.f;
         if (i == n0) path.moveTo(x, hi); else path.lineTo(x, hi);
         lo.push_back({x, 0.5f - 0.48f * P.mm[2 * i] / 32767.f});
       }
@@ -573,10 +610,28 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     }
   // loop range
   if (S && S->loopOn) c->drawRect(SkRect::MakeLTRB(xOf(S->loopA), clip.top(), xOf(S->loopB), clip.bottom()), fillP(withAlpha(th.accent, 0.07f)));
+  // the part playback jumps over (task RST-A)
+  if (S && S->skipB > S->skipA) {
+    const float sa = xOf(S->skipA), sb = xOf(S->skipB);
+    c->drawRect(SkRect::MakeLTRB(sa, clip.top(), sb, clip.bottom()), fillP(SkColorSetARGB(28, 217, 83, 79)));
+    for (float e : {sa, sb - 1}) c->drawRect(SkRect::MakeXYWH(e, clip.top(), 1, clip.height()), fillP(SkColorSetARGB(115, 217, 83, 79)));
+  }
   // grid: bar lines strong, beat/16th lines faint
   {
     double minor = gridStep(v.ppb, 10), major = std::max(4.0, gridStep(v.ppb, 48));
     SkPaint pm = lineP(withAlpha(th.line, 0.45f)), pM = lineP(withAlpha(th.line, 1.f));
+    if (S && !S->sigs.flat()) {  // task RST-A: other time signatures: from bar to bar
+      const song::SigMap& G = S->sigs;
+      const int every = std::max(1, (int)std::lround(major / 4));
+      for (int bar = G.pos(std::max(0.0, b0)).bar; G.barStart(bar) <= b1; ++bar) {
+        const double s0 = G.barStart(bar), s1 = G.barStart(bar + 1);
+        const float gx = std::floor(xOf(s0)) + 0.5f;
+        if (bar % every == 0) c->drawLine(gx, clip.top(), gx, clip.bottom(), pM);
+        else if ((s1 - s0) * v.ppb >= 10) c->drawLine(gx, clip.top(), gx, clip.bottom(), pm);
+        if (minor < 4)
+          for (double g = s0 + minor; g < s1 - 1e-6; g += minor) { const float mx = std::floor(xOf(g)) + 0.5f; c->drawLine(mx, clip.top(), mx, clip.bottom(), pm); }
+      }
+    } else
     for (double g = std::floor(b0 / minor) * minor; g <= b1; g += minor) {
       float gx = std::floor(xOf(g)) + 0.5f;
       bool bar = std::fmod(g, major) == 0;
@@ -813,6 +868,22 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   double step = std::max(4.0, gridStep(v.ppb, 34));
   if (std::fmod(step, 4) != 0) step = 4;
   SkFont nf = x.text.inter(400, 11);
+  if (S && S->skipB > S->skipA) {  // task RST-A: the skipped part, a red band with SKIP at its end
+    const SkRect r = SkRect::MakeLTRB(xOf(S->skipA), kRowA + 1.5f, xOf(S->skipB), kRowB - 1.5f);
+    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(withAlpha(0xffc9473f, 0.6f)));
+    if (r.width() > 40) textAt(c, x, "SKIP", r.right() - 4 - textW(x, "SKIP", 9), r.centerY() + 3.2f, 9, 0xffffe3e0, false, true);
+  }
+  if (S && !S->sigs.flat()) {  // other time signatures: a number on each bar's own start
+    const song::SigMap& G = S->sigs;
+    const int every = std::max(1, (int)std::lround(step / 4));
+    for (int bar = G.pos(std::max(0.0, b0)).bar; G.barStart(bar) <= b1; ++bar) {
+      if (bar % every) continue;
+      const float gx = std::floor(xOf(G.barStart(bar))) + 0.5f;
+      c->drawLine(gx, 0, gx, kRowA, lineP(0xff3a3d45));
+      const std::string t = std::to_string(bar + 1);
+      c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, gx + 4, 11, nf, fillP(bar / every % 2 == 0 ? 0xffe6e6ea : 0xff6d717c));
+    }
+  } else
   for (double g = std::floor(b0 / step) * step; g <= b1; g += step) {
     float gx = std::floor(xOf(g)) + 0.5f;
     const bool bright = std::fmod(std::round(g / step), 2) == 0;
@@ -821,14 +892,15 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
     c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, gx + 4, 11, nf, fillP(bright ? 0xffe6e6ea : 0xff6d717c));
   }
   // the time row: m:ss every 1..300 seconds (at least 64 points apart), small ticks between
-  const double bpm = S ? std::max(1.0, S->bpm) : 120, bps = bpm / 60;
+  const bool map = S && S->tempo.on();  // task RST-A: seconds follow the tempo changes
+  const double bpm = S ? std::max(1.0, S->bpm) : 120, bps = map ? (b1 - std::max(0.0, b0)) / std::max(1e-6, S->tempo.span(std::max(0.0, b0), b1)) : bpm / 60;
   double T = 300;
   for (double t : {1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0}) if (t * bps * v.ppb >= 64) { T = t; break; }
   const double minorT = T / 6;
   SkFont tf = x.text.inter(400, 10.5f);
-  const double s0 = std::max(0.0, std::floor(b0 / bps / minorT) * minorT), s1 = b1 / bps;
+  const double s0 = std::max(0.0, std::floor((map ? S->tempo.secOf(std::max(0.0, b0)) : b0 / bps) / minorT) * minorT), s1 = map ? S->tempo.secOf(b1) : b1 / bps;
   for (double sec = s0; sec <= s1; sec += minorT) {
-    float gx = std::floor(xOf(sec * bps)) + 0.5f;
+    float gx = std::floor(xOf(map ? S->tempo.beatOf(sec) : sec * bps)) + 0.5f;
     const bool major = std::fabs(std::fmod(sec + 1e-6, T)) < 1e-3;
     c->drawLine(gx, kRowB - (major ? 3.f : 2.f), gx, kRowB, lineP(major ? 0xff55595f : 0xff3d4046));
     if (major) {

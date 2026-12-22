@@ -147,6 +147,10 @@ jobs:
           set -o pipefail
           build/fortuan_native_ngp2_test --out nui-out/ngp2 --engine | tee ngp2.txt
           { echo "### Linux NGP2"; echo; echo '```'; grep -v '^ok' ngp2.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tempo changes, time signatures, skipped part (task RST-A)
+        run: |
+          set -o pipefail
+          build/fortuan_native_tempo_test --out nui-out/tempo | tee tempo.txt
       - name: Missing commands from the parity list (task NGP3)
         run: |
           set -o pipefail
@@ -223,6 +227,7 @@ jobs:
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx
           build/Release/fortuan_native_samples_test.exe --out nui-out/samples
           build/Release/fortuan_native_ngp2_test.exe --out nui-out/ngp2 --engine
+          build/Release/fortuan_native_tempo_test.exe --out nui-out/tempo
           build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons
           build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop

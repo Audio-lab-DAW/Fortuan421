@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "song/tempo.h"
+
 namespace fn::song {
 
 struct Meter {
@@ -31,6 +33,10 @@ class Engine {
   // Loads a scene (JSON text, fm::scene) on a worker; done(ok, error or summary) is called later from poll().
   virtual void load(const std::string& sceneJson, const std::string& workDir, std::function<void(bool, std::string)> done) = 0;
   virtual bool loading() const = 0;
+  // task RST-A: the song's tempo changes. Set just before load(); from then on every beat given to this class is a song beat
+  // and every beat it gives back too: the engine link puts them on 421Thalamus' straight line (song/tempo.h).
+  void setTempo(const TempoMap& m) { fMap = m; }
+  const TempoMap& tempoMap() const { return fMap; }
   virtual void play(double beat) = 0;
   // task NGP6: play after a head start of inMs (the count-in clicks a 'cin' line armed play in it); the test clock counts it
   virtual void playIn(double beat, double inMs) { lastCountInMs = inMs; play(beat); }
@@ -152,6 +158,7 @@ class Engine {
   virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }
 
  protected:
+  TempoMap fMap;
   virtual void sendLiveTracks() {}
 };
 
