@@ -27,6 +27,7 @@ class TrackStrip : public ui::View {
   std::function<void()> onFxOn;                                          // all the track's devices on / off
 
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override { fHot = -1; invalidate(); }

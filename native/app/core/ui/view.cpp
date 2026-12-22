@@ -648,7 +648,28 @@ void Window::showTip() {
   fTip = openLayer(makeTooltip(fTipFor->tip), {r.x(), r.bottom() + 6}, false, false);
 }
 
+void Window::updateCursor() {
+  View* v = fCapture ? fCapture : fHover;
+  if (v && !View::alive(v)) v = nullptr;
+  Cursor c = Cursor::None;
+  for (; v && c == Cursor::None; v = v->fParent) c = v->fEnabled ? v->cursorAt(v->toLocal(fPtr), fMods) : Cursor::Arrow;
+  if (c == Cursor::None) c = Cursor::Arrow;
+  if (c != fCursor) { fCursor = c; fHost.setCursor(c); }
+}
+
+void Window::modifiers(uint32_t mods) {
+  if (mods == fMods) return;
+  fMods = mods;
+  updateCursor();
+}
+
 void Window::pointer(const PointerEvent& in) {
+  if (in.kind != PointerEvent::Leave) fMods = in.mods;
+  route(in);
+  updateCursor();
+}
+
+void Window::route(const PointerEvent& in) {
   PointerEvent e = in;
   e.x /= fTheme.zoom;
   e.y /= fTheme.zoom;
@@ -713,6 +734,7 @@ void Window::scroll(const ScrollEvent& in) {
   for (View* v = hitTest(p); v; v = v->fParent)
     if (v->scroll(e, v->toLocal(p))) {
       setHover(hitTest(p));  // content moved under the pointer
+      updateCursor();
       return;
     }
 }

@@ -65,6 +65,7 @@ class MixerStrip : public View {
   bool master() const { return fTrack < 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override {}
@@ -164,6 +165,7 @@ class MixerPanel : public View {
   bool audible(int track) const;
 
   void paint(SkCanvas* c, const Ctx& x) override;
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return fResizing || resizeGrip().makeOutset(0, 2).contains(p.x(), p.y()) ? Cursor::SizeV : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool hitSelf(SkPoint) const override { return true; }
 

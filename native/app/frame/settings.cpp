@@ -215,6 +215,7 @@ class TabItem : public View {
   TabItem(std::string id, std::string title, std::function<void()> click) : fClick(std::move(click)), fId(std::move(id)) {
     padding(7, 10);
     YGNodeStyleSetPadding(node(), YGEdgeLeft, 34);
+    cursor = Cursor::Point;
     fL = add<Label>(std::move(title), 3, Label::Lab);
     clips = false;
   }

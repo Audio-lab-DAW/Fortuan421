@@ -56,7 +56,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
   seconds with the clip's envelopes). Warp on (clip menu) draws markers; drag a marker, double-click the clip adds one.
 - Empty space: click locates, drag draws a box; right-drag box anywhere; right click = clip / track menu.
-- Scissors (✂ or C; Esc back): click cuts the clip (or the selection) there. Cmd+E / Shift+S split at the playhead,
+- Scissors (✂; Esc back): click cuts the clip (or the selection) there. Shift+S splits at the playhead,
   Cmd+J glue (MIDI, or audio pieces of one recording end to end), Cmd+D duplicate, Cmd+C / X / V, Delete, Cmd+A,
   Cmd+Z / Shift+Cmd+Z / Cmd+Y, Cmd+S save. The Edit menu has the same.
 - Headers: group arrow folds (`t.fold`; members take no room); drag a header to move a track (into a group = between
@@ -136,7 +136,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
   seconds with the clip's envelopes). Warp on (clip menu) draws markers; drag a marker, double-click the clip adds one.
 - Empty space: click locates, drag draws a box; right-drag box anywhere; right click = clip / track menu.
-- Scissors (✂ or C; Esc back): click cuts the clip (or the selection) there. Cmd+E / Shift+S split at the playhead,
+- Scissors (✂; Esc back): click cuts the clip (or the selection) there. Shift+S splits at the playhead,
   Cmd+J glue (MIDI, or audio pieces of one recording end to end), Cmd+D duplicate, Cmd+C / X / V, Delete, Cmd+A,
   Cmd+Z / Shift+Cmd+Z / Cmd+Y, Cmd+S save. The Edit menu has the same.
 - Headers: group arrow folds (`t.fold`; members take no room); drag a header to move a track (into a group = between

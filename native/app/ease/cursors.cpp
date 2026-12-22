@@ -1,0 +1,188 @@
+// Fortuan Native (task EASE): the pointer's shape over the drawn screens (arrangement, note editor, Mixer, devices), as in
+// the old app. Ordinary controls answer for themselves: a hand on buttons, up/down on dials, a caret in text.
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "arrange/arrange.h"
+#include "arrange/frame_bars.h"
+#include "clips/clips.h"
+#include "devices/panel.h"
+#include "devices/track_strip.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
+#include "include/core/SkPath.h"
+#include "include/core/SkSurface.h"
+#include "include/utils/SkParsePath.h"
+#include "mixer/mixer.h"
+#include "pianoroll/piano_roll.h"
+#include "platform/platform.h"
+
+namespace fn {
+
+// ---- our own shapes: the old app's pencil (automation), curve (fades) and scissors
+
+bool cursorPicture(Cursor c, float scale, std::vector<uint32_t>& rgba, int& side, float& hotX, float& hotY) {
+  if (c != Cursor::Pen && c != Cursor::Curve && c != Cursor::Scissors) return false;
+  side = std::max(24, (int)std::lround(24 * scale));
+  rgba.assign((size_t)side * side, 0);
+  auto surf = SkSurfaces::WrapPixels(SkImageInfo::Make(side, side, kRGBA_8888_SkColorType, kPremul_SkAlphaType), rgba.data(), (size_t)side * 4);
+  if (!surf) return false;
+  SkCanvas* k = surf->getCanvas();
+  k->scale(side / 24.f, side / 24.f);
+  auto draw = [&](const char* svg, SkColor col, float width) {  // width 0 = filled
+    auto path = SkParsePath::FromSVGString(svg);
+    if (!path) return;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(col);
+    if (width > 0) {
+      p.setStyle(SkPaint::kStroke_Style);
+      p.setStrokeWidth(width);
+      p.setStrokeJoin(SkPaint::kRound_Join);
+      p.setStrokeCap(SkPaint::kRound_Cap);
+    }
+    k->drawPath(*path, p);
+  };
+  if (c == Cursor::Pen) {
+    draw("M3 21l1-5L16 4l4 4L8 20z", SK_ColorWHITE, 0);
+    draw("M3 21l1-5L16 4l4 4L8 20z", SK_ColorBLACK, 1.4f);
+    draw("M14 6l4 4", SK_ColorBLACK, 1.4f);
+    draw("M3 21l1-5 4 4z", 0xff4cc9f0, 0);
+    draw("M3 21l1-5 4 4z", SK_ColorBLACK, 1.2f);
+    hotX = 3, hotY = 21;
+  } else if (c == Cursor::Curve) {
+    draw("M3 20C3 9 9 5 20 5", SK_ColorBLACK, 4);
+    draw("M3 20C3 9 9 5 20 5", SK_ColorWHITE, 2);
+    draw("M4.9 9.5a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0-7.2 0z", 0xff4ea2ff, 0);
+    draw("M4.9 9.5a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0-7.2 0z", SK_ColorWHITE, 1.6f);
+    draw("M19 13v7M15.5 16.5h7", SK_ColorBLACK, 3.4f);
+    draw("M19 13v7M15.5 16.5h7", SK_ColorWHITE, 1.5f);
+    hotX = 9, hotY = 10;
+  } else {
+    static const char* const kPath = "M5 13.2a1.9 1.9 0 1 0 0-.1M11 13.2a1.9 1.9 0 1 0 0-.1M6.2 11.6L12.5 2M9.8 11.6L3.5 2";
+    k->scale(1.25f, 1.25f);  // drawn on a 16 grid, shown 20 points wide
+    draw(kPath, SK_ColorBLACK, 3);
+    draw(kPath, SK_ColorWHITE, 1.4f);
+    hotX = 10, hotY = 10;
+  }
+  return true;
+}
+
+namespace ui {
+
+// ---- the arrangement
+
+Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
+  switch (fG) {
+    case G::Pan: return Cursor::Grabbing;
+    case G::Move: return fCopy ? Cursor::Copy : Cursor::Move;
+    case G::ResizeL: case G::ResizeR: case G::Repeat: case G::Warp: return Cursor::SizeH;
+    case G::FadeIn: case G::FadeOut: return Cursor::Curve;
+    case G::Trim: case G::Bend: return Cursor::SizeV;
+    case G::Dot: case G::Pencil: return Cursor::Pen;
+    case G::Marquee: return Cursor::Cross;
+    default: break;
+  }
+  const ArrHit h = hitAt(p);
+  if (h.zone == ArrHit::Lane) return (mods & (kAlt | kPrimary)) ? Cursor::SizeV : Cursor::Pen;  // Alt moves the line, Cmd/Ctrl bends it
+  if (h.zone == ArrHit::None) return Cursor::Arrow;
+  if (fS->tool == ArrangeScreen::Tool::Scissors) return Cursor::Scissors;
+  if (fS->tool == ArrangeScreen::Tool::Warp) return Cursor::SizeH;
+  if (h.zone == ArrHit::FadeIn || h.zone == ArrHit::FadeOut) return Cursor::Curve;
+  if (h.zone == ArrHit::Body) return (mods & (kAlt | kShift)) ? Cursor::Copy : Cursor::Move;
+  return Cursor::SizeH;
+}
+
+Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
+  const song::Song* S = fS->song();
+  if (!S) return Cursor::None;
+  if (fVolTrack >= 0 || fPanTrack >= 0 || fMasterDrag) return Cursor::SizeH;
+  if (fDragTrack >= 0 && fMoved) return Cursor::Grabbing;
+  auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
+  if (in(masterRect(1))) return Cursor::SizeH;
+  for (int i : {2, 3, 4, 6, 7}) if (in(masterRect(i))) return Cursor::Point;
+  int lane = -1;
+  const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);
+  if (t < 0 || t >= (int)S->tracks.size()) return Cursor::None;
+  if (lane >= 0) return in(laneButton(t, lane, 0).makeOutset(2, 2)) || in(laneButton(t, lane, 1).makeOutset(2, 2)) ? Cursor::Point : Cursor::None;
+  const bool tall = fS->rowHeight(t) >= 40;
+  for (int b = 0; b < (tall ? 7 : 2); ++b) if (in(buttonRect(t, b).makeOutset(1, 1))) return Cursor::Point;
+  if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return Cursor::Point;
+  return tall && (in(volRect(t)) || in(panRect(t))) ? Cursor::SizeH : Cursor::None;
+}
+
+Cursor ArrRuler::cursorAt(SkPoint, uint32_t) const { return fLoopDraw ? Cursor::SizeH : Cursor::Point; }
+
+Cursor ArrCorner::cursorAt(SkPoint p, uint32_t) const {
+  for (const SkRect& r : {button(0), button(1), controls()}) if (r.contains(p.x(), p.y())) return Cursor::Point;
+  return Cursor::None;
+}
+
+// ---- the note editor
+
+Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
+  switch (fG) {
+    case G::Pan: return Cursor::Grabbing;
+    case G::Move: return fCopy ? Cursor::Copy : Cursor::Move;
+    case G::ResizeL: case G::ResizeR: case G::Draw: return Cursor::SizeH;
+    case G::Vel: case G::VelLane: case G::Slide: return Cursor::SizeV;
+    case G::Key: return Cursor::Point;
+    case G::Erase: return Cursor::No;
+    case G::Box: case G::Paint: return Cursor::Cross;
+    default: break;
+  }
+  if (p.x() < KEYW || p.y() < RUL || (fR->velLane && p.y() >= gridBottom())) return Cursor::Point;
+  using T = PianoRoll::Tool;
+  const int hit = noteAt(p);
+  switch (fR->tool) {
+    case T::Hand: return Cursor::Grab;
+    case T::Velocity: return hit >= 0 ? Cursor::SizeV : Cursor::Arrow;
+    case T::Erase: return Cursor::No;
+    case T::Slice: return Cursor::Cross;
+    case T::Mute: return Cursor::Point;
+    default: break;
+  }
+  if (hit < 0) return Cursor::Cross;
+  const SkRect r = noteRect(fR->notes[hit]);
+  const float edge = std::min(6.f, r.width() / 3);
+  if (p.x() > r.right() - edge || (p.x() < r.left() + edge && r.width() > 12)) return Cursor::SizeH;
+  return (mods & kAlt) ? Cursor::Copy : Cursor::Move;
+}
+
+// ---- the Mixer
+
+Cursor MixerStrip::cursorAt(SkPoint p, uint32_t) const {
+  switch (fDrag != None ? fDrag : hit(p).part) {
+    case None: return Cursor::None;
+    case Fader: return Cursor::SizeV;
+    case Pan: case Send: case Grip: return Cursor::SizeH;
+    default: return Cursor::Point;
+  }
+}
+
+// ---- the clip launcher
+
+Cursor ClipsCanvas::cursorAt(SkPoint p, uint32_t) const {
+  if (fDragCol >= 0 && fDragging) return Cursor::Grabbing;
+  return hit(p).k == K::None ? Cursor::None : Cursor::Point;
+}
+
+}  // namespace ui
+
+namespace dev {
+
+// ---- the devices' channel strip
+
+Cursor TrackStrip::cursorAt(SkPoint p, uint32_t) const {
+  switch (fDrag != None ? (Part)fDrag : partAt(p)) {
+    case None: return Cursor::None;
+    case Fader: case Readout: return Cursor::SizeV;
+    case Pan: case Gain: case Width: return Cursor::SizeH;
+    case BassMono: case A: case B: case AtoB: return Cursor::Arrow;  // not connected yet
+    default: return Cursor::Point;
+  }
+}
+
+}  // namespace dev
+}  // namespace fn

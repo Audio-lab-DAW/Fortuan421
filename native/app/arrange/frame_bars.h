@@ -77,7 +77,7 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius = 9);
 // loop start / end read-out (bars. beats. sixteenths. ticks)
 class LocatorLcd : public View {
  public:
-  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { width(124); height(28); }
+  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { width(124); height(28); cursor = Cursor::SizeV; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
   std::string describe() const override { return fEnd ? "loop end" : "loop start"; }
@@ -137,6 +137,7 @@ class ArrMapPanel : public View {
   void songChanged();
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return p.y() < 4 || fResize ? Cursor::SizeV : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;  // the top edge: drag to make it taller or shorter
   View* overviewPane() const { return fOvPane; }
   bool gridStereo = true, numsStereo = true, gridSpec = true;

@@ -914,7 +914,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   fMetersBtn->tip = "Level meters view: big meters instead of faders";
   fSetBtn = fHeader->add<Button>("⚙", [this] { SkRect r = fSetBtn->winRect(); openSettings({r.left(), r.bottom() + 2}); });
   fSetBtn->tip = "Mixer settings: what the strips show, strip width, VCA, snapshots, routing, guard";
-  fHeader->add<Button>("✕", [this] { open(false); })->tip = "Close the Mixer (X)";
+  fHeader->add<Button>("✕", [this] { open(false); })->tip = "Close the Mixer (Shift+M)";
   fBody = add<View>();
   fBody->row().grow();
   fArea = fBody->add<StripsArea>(this);
@@ -1161,7 +1161,7 @@ namespace {
 // the add-effect grid: effects by category as tiles (short name over the full name)
 class FxTile : public View {
  public:
-  FxTile(const FxInfo* f, std::function<void()> run) : fF(f), fRun(std::move(run)) { width(104).height(38); tip = f->name; }
+  FxTile(const FxInfo* f, std::function<void()> run) : fF(f), fRun(std::move(run)) { cursor = Cursor::Point; width(104).height(38); tip = f->name; }
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& th = x.th;
     SkRRect rr = SkRRect::MakeRectXY(bounds().makeInset(1, 1), 4, 4);

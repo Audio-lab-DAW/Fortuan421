@@ -207,6 +207,7 @@ class EditorFrame : public ui::View {
   std::function<void()> onClosed;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   void paintOver(SkCanvas* c, const ui::Ctx& x) override;
+  Cursor cursorAt(SkPoint p, uint32_t) const override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "editor " + fName; }
   Json lastFrame() const { return fSentFrame; }  // tests

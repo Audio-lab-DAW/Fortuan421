@@ -95,6 +95,7 @@ class View {
   bool enabled() const { return fEnabled; }
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
+  Cursor cursor = Cursor::None;  // the pointer's shape over it
   bool clips = false;        // clip children to the bounds
   // task NPF, the order of meters: meters are drawn in one pass after the tree, so a view that must stay ON TOP of a
   // meter says so. coversMeters: everything this view paints covers the meters painted before it (an opaque panel laid
@@ -129,6 +130,7 @@ class View {
   virtual bool text(const TextEvent& e) { return false; }
   virtual bool canFocus() const { return false; }
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
+  virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
   virtual void hoverChanged() { invalidate(); }
   virtual void focusChanged() { invalidate(); }
   virtual void themeChanged() {}                 // drop cached text and colours
@@ -208,6 +210,8 @@ class Window {
   // ---- input, platform points
   void pointer(const PointerEvent& e);
   void scroll(const ScrollEvent& e);
+  void modifiers(uint32_t mods);  // Shift / Cmd / Alt went down or up
+  Cursor cursorNow() const { return fCursor; }
   bool key(const KeyEvent& e);   // false = nobody used it (AppCore then tries its menu shortcuts)
   bool text(const TextEvent& e);
   void focus(View* v);
@@ -232,6 +236,7 @@ class Window {
   bool tooltipOpen() const { return fTip != nullptr; }
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
+  bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
 
   // ---- shared materials of this window (light engine, meter pass, glass), stage 5 (materials.h)
@@ -269,6 +274,8 @@ class Window {
   void runWakes();
   void showTip();
   void cycleFocus(bool back);
+  void updateCursor();
+  void route(const PointerEvent& e);
 
   Host& fHost;
   const TextKit& fText;
@@ -279,6 +286,8 @@ class Window {
   std::vector<View*> fToasts;
   View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
   double fTipDue = -1;
+  Cursor fCursor = Cursor::Arrow;
+  uint32_t fMods = 0;
   SkPoint fPtr{-1, -1};
   std::vector<View*> fAnim;
   struct Wake { View* v; double t; };

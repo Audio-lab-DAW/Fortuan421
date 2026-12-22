@@ -40,6 +40,7 @@ class PictureView : public ui::View {
   std::function<void(int band, bool rebuild)> onBand;
   std::function<void()> onSteps;  // Arpeggiator: a step's bar (loudness) or its transpose under it was dragged
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  Cursor cursorAt(SkPoint, uint32_t) const override { return fDrag ? Cursor::Grabbing : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override { invalidate(); }

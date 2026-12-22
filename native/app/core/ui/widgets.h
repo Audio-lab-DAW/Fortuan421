@@ -179,6 +179,7 @@ class NumberField : public View {
   double value() const { return fValue; }
   void setValue(double v, bool notify = false);
   double step = 0.1;
+  Cursor cursorAt(SkPoint, uint32_t) const override { return fEditing ? Cursor::Text : Cursor::SizeV; }
   std::function<void(double)> onChange;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;

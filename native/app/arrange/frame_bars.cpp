@@ -98,6 +98,7 @@ class MapToggle : public View {
  public:
   MapToggle(std::string label, bool* v, std::function<void()> changed, std::string t) : fLabel(std::move(label)), fV(v), fChanged(std::move(changed)) {
     tip = std::move(t);
+    cursor = Cursor::Point;
     height(14);
     width(16 + 5.2f * (float)fLabel.size() + 6);
   }
@@ -138,6 +139,7 @@ namespace {
 class SongTab : public View {
  public:
   explicit SongTab(ArrangeScreen* s) : fS(s) {
+    cursor = Cursor::Point;
     row();
     alignItems(1);
     height(24);
@@ -624,7 +626,7 @@ void ArrangeScreen::buildTopBar() {
   fToolBtn = tl;
   tl->first = true;
   tl->grow();
-  tl->tip = "Left-click tool: Pointer, Scissors (C), Warp, Pitch";
+  tl->tip = "Left-click tool: Pointer, Scissors, Warp, Pitch";
   tl->extra = [toolIcon](SkCanvas* c, const Ctx&, const SkRect& b) {
     drawIcon(c, kMouseL, SkRect::MakeXYWH(b.left() + 1, b.centerY() - 7, 10, 14), 0xff8a8e99);
     drawIcon(c, *toolIcon(), SkRect::MakeXYWH(b.left() + 18, b.centerY() - 7.5f, 15, 15), 0xff8a8e99);
@@ -636,7 +638,7 @@ void ArrangeScreen::buildTopBar() {
       MenuItem m; m.label = label; m.check = true; m.checked = checked; m.run = std::move(run); items.push_back(m);
     };
     add("Pointer", tool == Tool::Pointer, [this] { setTool(Tool::Pointer); });
-    add("Scissors (C)", tool == Tool::Scissors, [this] { setTool(Tool::Scissors); });
+    add("Scissors", tool == Tool::Scissors, [this] { setTool(Tool::Scissors); });
     add("Warp", tool == Tool::Warp, [this] { if (runCmd) runCmd("wz.tool"); else setTool(Tool::Warp); frameStateChanged(); });
     add("Pitch", tool == Tool::Pitch, [this] { if (runCmd) runCmd("cpt.tool"); else setTool(Tool::Pitch); frameStateChanged(); });
     SkRect r = tl->winRect();
@@ -785,21 +787,21 @@ void ArrangeScreen::buildBottom() {
     b->ink = ink;
     return b;
   };
-  auto* home = tbtn(&kHome, 0xffc9ccd4, [this] { locate(0); });
+  auto* home = tbtn(&kHome, 0xffc9ccd4, [this] { this->home(); });
   fHomeBtn = home;
   home->first = true;
   home->tip = "Go to start (Home)";
   auto* loop = tbtn(&kCycle, 0xffc9ccd4, [this] { toggleLoop(); });
   fLoopBtn = loop;
   loop->onInk = 0xff6aa8ff;
-  loop->tip = "Cycle: loop the loop range (L)";
-  auto* stopB = tbtn(&kStop, 0xffc9ccd4, [this] { if (playing()) stop(); else locate(0); });
+  loop->tip = "Cycle: loop the loop range (Shift+L)";
+  auto* stopB = tbtn(&kStop, 0xffc9ccd4, [this] { stopPress(); });
   fStopBtn = stopB;
   stopB->onFn = [this] { return !playing(); };
   stopB->onInk = 0xff0f1013;
   stopB->litTop = 0xff9da1aa;
   stopB->litBot = 0xff7c808a;
-  stopB->tip = "Stop. Press again to go to the start";
+  stopB->tip = "Stop. Press twice quickly to go to the start";
   auto* playB = tbtn(&kPlay, 0xff3ecf8e, [this] { togglePlay(); });
   fPlayBtn = playB;
   playB->litTop = SkColorSetARGB(70, 62, 207, 142);
@@ -916,7 +918,7 @@ void ArrangeScreen::buildBottom() {
   mx->ink = 0xffdcdee6;
   mx->textInk = 0xffdcdee6;
   mx->onInk = SK_ColorWHITE;
-  mx->tip = "Show / hide the Mixer (X)";
+  mx->tip = "Show / hide the Mixer (Shift+M)";
   fCpu = bar->add<CpuMeter>();
   fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box";
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };

@@ -817,6 +817,8 @@ void EditorFrame::paintOver(SkCanvas* c, const Ctx& x) {
   }
 }
 
+Cursor EditorFrame::cursorAt(SkPoint p, uint32_t) const { return fMove ? Cursor::Grabbing : p.y() < kTabH ? Cursor::Grab : Cursor::None; }
+
 bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
   SkRect b = bounds();
   if (e.kind == PointerEvent::Down && e.button == 0) {

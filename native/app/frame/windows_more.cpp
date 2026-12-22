@@ -32,7 +32,7 @@ class PopBox : public Box {
 // ---- keyboard shortcuts window
 class KeysView : public PopBox {
  public:
-  KeysView(const Registry& r, std::function<void()> toSettings) : PopBox(640), fReg(r) {
+  KeysView(Registry& r, std::function<void()> toSettings) : PopBox(640), fReg(r) {
     height(540);
     View* top = add<View>();
     top->row().alignItems(1).gap(10);
@@ -48,15 +48,41 @@ class KeysView : public PopBox {
     foot->row().alignItems(1).gap(8);
     foot->add<Label>("Esc close · " + Registry::shortcutText(Key::K, kPrimary) + " commands", 1, Label::Mut);
     foot->add<View>()->grow();
+    fReset = foot->add<Button>("Reset all", [this] { later([this] { fReg.resetKey(""); fill(); }); });
+    fReset->tip = "Every shortcut back to its default";
     if (toSettings) foot->add<Button>("Command palette…", [this, toSettings] { window()->closeLayer(this); toSettings(); });
     foot->add<Button>("Close", [this] { window()->closeLayer(this); })->setOn(true);
     fill();
   }
   void setQuery(const std::string& q) { fSearch->setValue(q); fill(); }
   int shown() const { return fShown; }
+  ~KeysView() override { if (window()) window()->keyCapture = false; }
+  bool key(const KeyEvent& e) override {
+    if (fCap.empty()) return PopBox::key(e);
+    if (e.key == Key::Unknown || e.repeat) return true;
+    if (e.key != Key::Escape) {
+      const std::string say = fReg.ownKey(fCap, e.key, e.mods & (kPrimary | kShift | kAlt));
+      if (!say.empty()) window()->notify(say, 0);
+    }
+    capture("");
+    return true;
+  }
+  void wake(double) override {
+    auto q = std::move(fLater);
+    fLater.clear();
+    for (auto& f : q) f();
+  }
+  void capture(const std::string& id) {
+    fCap = id;
+    window()->keyCapture = !id.empty();
+    if (!id.empty()) window()->focus(nullptr);
+    fill();
+  }
 
  private:
+  void later(std::function<void()> f) { fLater.push_back(std::move(f)); if (window()) wakeAt(window()->now()); }
   void fill() {
+    const float at = fScroll->offset();
     View* c = fScroll->content();
     c->clearChildren();
     auto rows = keyRows(fReg, fSearch->value());
@@ -71,23 +97,38 @@ class KeysView : public PopBox {
       View* row = c->add<View>();
       row->row().alignItems(1).gap(10).padding(3, 6);
       row->add<Label>(k.title, 2, Label::Ink)->grow();
-      Label* key = row->add<Label>(k.keys, 2, k.conflict ? Label::Custom : Label::Unit);
-      key->mono();
-      if (k.conflict) key->colorFn = [](const Theme& t) { return t.warn; };
+      if (!fReg.ownKey) {
+        row->add<Label>(k.keys, 2, Label::Unit)->mono();
+        continue;
+      }
+      const std::string id = k.id;
+      const bool changed = fReg.keyChanged(id);
+      if (changed) row->add<Button>("↺", [this, id] { later([this, id] { fReg.resetKey(id); fill(); }); })->tip = "Back to the default key";
+      auto* b = row->add<Button>(fCap == id ? "Press the new keys… Esc to cancel" : k.keys.empty() ? "not set" : k.keys,
+                                 [this, id] { later([this, id] { capture(id); }); });
+      b->tip = k.conflict ? "Two commands share this key. Click, then press the new keys" : "Click, then press the new keys";
+      b->setOn(fCap == id);
+      if (!k.keys.empty()) row->add<Button>("✕", [this, id] { later([this, id] { fReg.ownKey(id, Key::Unknown, 0); fill(); }); })->tip = "Remove this shortcut";
     }
     if (rows.empty()) c->add<Label>("No shortcut matches “" + fSearch->value() + "”.", 2, Label::Mut);
     fShown = (int)rows.size();
     char b[64];
     std::snprintf(b, sizeof b, "%d KEYS · %d IN CONFLICT", (int)keyRows(fReg).size(), conflicts);
     fCount->setText(b);
-    fScroll->scrollTo(0);
-    c->relayout();
+    fReset->setHidden(!fReg.keyChanged || !fReg.keyChanged(""));
+    fScroll->scrollTo(fQuery == fSearch->value() ? at : 0);
+    fQuery = fSearch->value();
+    relayout();
   }
-  const Registry& fReg;
+  Registry& fReg;
+  Button* fReset = nullptr;
+  std::string fCap;                     // the command that waits for its new key
+  std::vector<std::function<void()>> fLater;  // a click changes the list: after the click is over
   TextField* fSearch;
   ScrollView* fScroll;
   Label* fCount;
   int fShown = 0;
+  std::string fQuery;
 };
 
 // ---- CPU and frame box: refreshed by one wake a second while open
@@ -163,22 +204,25 @@ bool versionNewer(const std::string& a, const std::string& b) {
 // ---------------------------------------------------------------- keys
 
 std::vector<KeyRow> keyRows(const Registry& r, const std::string& query) {
-  std::map<std::pair<int, uint32_t>, int> uses;
-  for (auto& c : r.all()) if (c.key != Key::Unknown) ++uses[{(int)c.key, c.mods}];
+  auto clashes = [&](const CommandDef& c) {
+    return std::any_of(r.all().begin(), r.all().end(), [&](const CommandDef& o) { return &o != &c && Registry::clash(o, c); });
+  };
   std::vector<std::string> groups = r.groups();
   std::string q = lower(query);
   std::vector<KeyRow> out;
   for (auto& g : groups)
+    for (const bool keyed : {true, false})  // in a group the commands with a key come first
     for (auto& c : r.all()) {
-      if (c.group != g || c.key == Key::Unknown || c.title.empty()) continue;
-      KeyRow k{c.group, c.title, Registry::shortcutText(c.key, c.mods), c.id, uses[{(int)c.key, c.mods}] > 1};
+      if (c.group != g || c.title.empty() || (c.key != Key::Unknown) != keyed) continue;
+      if (c.key == Key::Unknown && q.empty() && !(r.keyChanged && r.keyChanged(c.id))) continue;  // a search also finds commands without a key
+      KeyRow k{c.group, c.title, r.keysText(c.id), c.id, clashes(c)};
       if (!q.empty() && lower(k.title + " " + k.group + " " + k.keys + " " + c.keywords).find(q) == std::string::npos) continue;
       out.push_back(std::move(k));
     }
   return out;
 }
 
-View* openKeys(Window& w, const Registry& r, std::function<void()> toSettings) {
+View* openKeys(Window& w, Registry& r, std::function<void()> toSettings) {
   return w.openLayer(std::make_unique<KeysView>(r, std::move(toSettings)), {0, 0}, true);
 }
 

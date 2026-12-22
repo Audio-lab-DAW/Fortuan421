@@ -161,6 +161,7 @@ void Box::paint(SkCanvas* c, const Ctx& x) {
 // ======================================================================= Button
 
 Button::Button(std::string text, std::function<void()> click) : onClick(std::move(click)) {
+  cursor = Cursor::Point;
   row().alignItems(1).justify(1).padding(3, 9);
   YGNodeStyleSetMinHeight(node(), 26);  // the page's min-height:26px
   fLabel = add<Label>(std::move(text), 2, Label::Custom, 500);
@@ -213,6 +214,7 @@ bool Button::key(const KeyEvent& e) {
 // ======================================================================= Toggle
 
 Toggle::Toggle(bool on, std::function<void(bool)> cb) : onChange(std::move(cb)), fOn(on) {
+  cursor = Cursor::Point;
   width(30).height(16);
   fKnob.jump(on ? 1 : 0);
 }
@@ -290,6 +292,7 @@ bool ValueView::key(const KeyEvent& e) {
 }
 
 Dial::Dial(std::string name, float size) : fSize(size) {
+  cursor = Cursor::SizeV;
   alignItems(1).padding(0, 2);
   YGNodeStyleSetPadding(node(), YGEdgeTop, size + 4);
   minWidth(size + 16);
@@ -411,7 +414,7 @@ bool Dial::scroll(const ScrollEvent& e, SkPoint) {
   return true;
 }
 
-Slider::Slider(float w) { width(w).height(18); }
+Slider::Slider(float w) { width(w).height(18); cursor = Cursor::SizeH; }
 
 void Slider::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
@@ -566,6 +569,7 @@ void NumberField::focusChanged() {
 // ======================================================================= TextField
 
 TextField::TextField(std::string text, std::string ph, float w) : fText(std::move(text)), fPlaceholder(std::move(ph)) {
+  cursor = Cursor::Text;
   width(w).height(24);
   fCaret = fAnchor = fText.size();
   clips = false;
@@ -910,6 +914,7 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     height(9);
     return;
   }
+  cursor = Cursor::Point;
   row().alignItems(1).height(24).padding(0, 10).gap(18);
   auto* l = add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink);
   if (fIt.danger) l->setColor(0xffff6b6b);
@@ -1083,6 +1088,7 @@ class Tooltip : public Box {
 class Toast : public Box {
  public:
   Toast(const std::string& text, int kind) : Box(Box::None), fKind(kind) {
+    cursor = Cursor::Point;  // a click closes it
     row().alignItems(1).gap(10).padding(10, 14);
     YGNodeStyleSetMaxWidth(node(), 320);
     YGNodeStyleSetMinWidth(node(), 200);

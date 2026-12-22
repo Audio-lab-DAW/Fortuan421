@@ -47,6 +47,7 @@ void drawMapIcon(SkCanvas* c, const SkRect& r, SkColor col, float w) {
 // ------------------------------------------------------------------------------------------------- IconButton
 IconButton::IconButton(Icon i, std::function<void()> click, std::string t) : onClick(std::move(click)), fIcon(i) {
   tip = std::move(t);
+  cursor = Cursor::Point;
   width(20).height(18);
 }
 

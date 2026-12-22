@@ -1,0 +1,468 @@
+// Fortuan Native (task EASE): keys, palette and docs/commands.md.
+//   fortuan_native_ease_test --out DIR [--commands FILE]      (exit 0 = every check passed; FILE is written from the registry)
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <string>
+
+#include "ai/ai.h"
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "ease/ease.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkPixmap.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "json.h"
+#include "mixer/mixer.h"
+#include "pianoroll/piano_roll.h"
+#include "platform/fontmgr.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using ui::View;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+  Cursor cursor = Cursor::Arrow;
+  int cursorSets = 0;
+  void setCursor(Cursor c) override { cursor = c; ++cursorSets; }
+};
+
+const char* kSong = R"({"bpm":120,"tracks":[
+ {"id":"t1","name":"Deep bass","color":"#7209b7","kind":"inst","vol":0.8,"inst":{"preset":"bass"},"fx":[{"id":"f1","type":"comp","on":true,"p":{}}],
+  "clips":[{"id":"c1","name":"Rolling line","start":0,"len":8,"notes":[{"p":40,"s":0,"l":1,"v":0.8},{"p":43,"s":1.1,"l":1,"v":0.8}]},
+           {"id":"c2","name":"Fill","start":32,"len":4,"notes":[{"p":45,"s":0,"l":1,"v":0.8}]}]},
+ {"id":"t2","name":"Vocals","color":"#f72585","kind":"audio","vol":0.8,"fx":[],"clips":[]}],
+ "sections":[{"name":"Intro","start":0,"len":16},{"name":"Big drop","start":64,"len":32}]})";
+
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf;
+  std::string out;
+  double now = 0;
+  static constexpr int W = 1440, H = 900;
+  Rig(const std::string& dir, const std::string& o) : out(o) {
+    fs::create_directories(dir);
+    host.dir = dir;
+    app = std::make_unique<AppCore>(host, 0, false);
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  }
+  ~Rig() { app->frame().shutdown(); }
+  void open() {
+    fm::Value v;
+    std::string err;
+    fm::json::read(kSong, v, err);
+    auto s = std::make_unique<song::Song>();
+    s->openValue(v, "Test");
+    app->showArrangement(true);
+    app->arrangement()->openSong(std::move(s));
+    settle();
+  }
+  void frame() { now += 1 / 60.0; if (app->needsFrame(now)) app->draw(surf->getCanvas(), W, H, 1, now); }
+  void settle(double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
+  void key(Key k, uint32_t m = 0) { app->key({true, false, k, m}); frame(); }
+  void type(const std::string& s) { app->text({s, false}); frame(); }
+  void shot(const std::string& name) {
+    settle();
+    app->draw(surf->getCanvas(), W, H, 1, now, true);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  }
+  View* find(View* v, const std::string& t) {
+    if (v->hidden()) return nullptr;
+    if (v->describe() == t) return v;
+    for (auto& k : v->children()) if (View* f = find(k.get(), t)) return f;
+    return nullptr;
+  }
+  View* inLayers(const std::string& t) { for (View* l : app->ui().layers()) if (View* f = find(l, t)) return f; return nullptr; }
+  void pick(const std::string& q) { key(Key::K, kPrimary); type(q); key(Key::Enter); settle(); }
+};
+
+void testKeys(Rig& r) {
+  frame::Registry& R = r.app->frame().cmds;
+  auto bad = R.conflicts();
+  for (auto& c : bad) std::printf("     %s\n", c.c_str());
+  check(bad.empty(), "Keys: no key does two jobs in one area");
+  // one job, one key: two commands with the same title and different keys would be a second key for one job
+  std::map<std::string, int> titles;
+  int keys = 0, blank = 0;
+  for (auto& c : R.all()) if (c.key != Key::Unknown) { ++keys; ++titles[c.title]; if (R.keyText(c.id).empty()) ++blank; }
+  check(std::none_of(titles.begin(), titles.end(), [](auto& t) { return t.second > 1; }), "Keys: no command is in the table twice");
+  check(keys >= 45 && !blank, "Keys: every key of the app is in the registry and can be shown (" + std::to_string(keys) + ")");
+
+  ui::ArrangeScreen* A = r.app->arrangement();
+  A->focus();
+  frame::Registry& C = R;
+  const bool click = C.find("transport.metronome")->checked && C.find("transport.metronome")->checked();
+  r.key(Key::C);
+  check(A->tool == ui::ArrangeScreen::Tool::Pointer && C.find("transport.metronome")->checked() != click, "Keys: C is the metronome, as in the old app");
+  r.key(Key::C);
+  A->select({"c2"}, false);
+  r.key(Key::D, kPrimary);
+  check(A->song()->tracks[0].clips.size() == 3, "Keys: Cmd/Ctrl+D duplicates the clip through the registry");
+  r.key(Key::Z, kPrimary);
+  check(A->song()->tracks[0].clips.size() == 2, "Keys: Cmd/Ctrl+Z takes it back once");
+  r.key(Key::Tab);
+  check(A->mode() == ui::ArrangeScreen::Mode::Clips, "Keys: Tab shows the Clips view");
+  r.key(Key::Tab);
+  check(A->mode() == ui::ArrangeScreen::Mode::Arrangement, "Keys: Tab again shows the arrangement");
+  // the second keys everybody knows, and every key the menus show
+  A->locate(2);
+  A->select({"c1"}, false);
+  r.key(Key::S, kShift);
+  check(A->song()->tracks[0].clips.size() == 3, "Keys: Shift+S splits the clip");
+  r.key(Key::Z, kPrimary);
+  bool menuKeys = true;
+  for (const Menu& m : r.app->menus())
+    for (const MenuItem& it : m.items) {
+      if (it.key == Key::Unknown) continue;
+      const uint32_t mods = kPrimary | (it.shiftShortcut ? kShift : 0);
+      if (std::none_of(R.all().begin(), R.all().end(), [&](const frame::CommandDef& c) { return c.key == it.key && c.mods == mods; })) {
+        menuKeys = false;
+        std::printf("     no command has the key of the menu item %s\n", it.title.c_str());
+      }
+    }
+  check(menuKeys, "Keys: every key a menu shows belongs to a command");
+  // nothing focused: the arrangement still takes its keys
+  r.app->ui().focus(nullptr);
+  // the same key does its other job in the note editor only
+  A->select({"c1"}, false);
+  r.key(Key::P);
+  check(A->pianoRoll()->isOpen(), "Keys: P opens the note editor on the selected clip, with nothing focused too");
+  A->pianoRoll()->focus();
+  r.key(Key::Num2);
+  check(A->pianoRoll()->tool == ui::PianoRoll::Tool::Draw, "Keys: 2 picks the Draw tool in the note editor");
+  r.key(Key::Num1);
+  const size_t clips = A->song()->tracks[0].clips.size();
+  A->pianoRoll()->selectAll();
+  r.app->command(Command::Duplicate);
+  r.frame();
+  check(A->song()->tracks[0].clips.size() == clips, "Keys: the menu's Duplicate works on the notes while the note editor has the keyboard");
+  A->focus();
+  r.key(Key::P);
+  check(!A->pianoRoll()->isOpen(), "Keys: P closes it");
+  r.key(Key::Num2);
+  check(!A->pianoRoll()->isOpen(), "Keys: a note key does nothing in the arrangement");
+  const bool mix = A->mixer()->hidden();
+  r.key(Key::X);
+  check(A->mixer()->hidden() != mix, "Keys: X shows the Mixer");
+  r.key(Key::X);
+  // an own key replaces the old one, in the area too
+  R.setKey("tool.scissors", Key::K, 0, "arrange");
+  r.key(Key::K);
+  const bool first = A->tool == ui::ArrangeScreen::Tool::Scissors;
+  r.key(Key::K);
+  R.setKey("tool.scissors", Key::J, 0, "arrange");
+  r.key(Key::K);
+  const bool still = first && A->tool == ui::ArrangeScreen::Tool::Pointer;
+  r.key(Key::J);
+  check(still && A->tool == ui::ArrangeScreen::Tool::Scissors, "Keys: a changed key works and the old one is free");
+  r.key(Key::J);
+  R.setKey("tool.scissors", Key::Unknown, 0);
+}
+
+void testPalette(Rig& r) {
+  ui::ArrangeScreen* A = r.app->arrangement();
+  frame::Registry& R = r.app->frame().cmds;
+  r.key(Key::K, kPrimary);
+  View* p = r.inLayers("palette");
+  check(p != nullptr, "Palette: opens");
+  std::string first = r.app->ui().focused() ? r.app->ui().focused()->describe() : "";
+  r.shot("palette-all");
+  for (int i = 0; i < 40; ++i) r.key(Key::Down);
+  View* count = nullptr;
+  std::function<void(View*)> walk = [&](View* v) { if (v->describe().rfind("30 to 41 of ", 0) == 0) count = v; for (auto& k : v->children()) walk(k.get()); };
+  walk(p);
+  check(count != nullptr, "Palette: 40 steps down scrolls the list (" + (count ? count->describe() : std::string("no count")) + ")");
+  SkRect b = p->winRect();
+  r.app->scroll({b.centerX(), b.centerY(), 0, 20, false});
+  r.frame();
+  r.shot("palette-scrolled");
+  r.key(Key::Escape);
+  // the keys are in the rows
+  r.key(Key::K, kPrimary);
+  r.type("duplicate clip");
+  check(r.inLayers(R.keyText("clip.duplicate")) != nullptr, "Palette: a row shows the command's key (" + R.keyText("clip.duplicate") + ")");
+  r.key(Key::Escape);
+
+  A->selectTrack(1);
+  r.pick("deep bass");
+  check(A->selTrack == 0, "Palette: finds a track and selects it");
+  r.pick("big drop");
+  check(std::abs(A->beatNow() - 64) < 0.01 || std::abs(A->cursor() - 64) < 0.01, "Palette: finds a section and goes there");
+  A->select({}, false);
+  r.pick("rolling line");
+  check(A->sel.count("c1") == 1, "Palette: finds a clip and selects it");
+  r.pick("snap: next step");
+  r.key(Key::K, kPrimary);
+  r.type("deep");
+  r.shot("palette-find");
+  r.key(Key::Escape);
+  A->selectTrack(1);
+  const size_t fx = A->song()->tracks[1].fx.size();
+  r.key(Key::K, kPrimary);
+  r.type("black hole");
+  r.shot("palette-device");
+  r.key(Key::Escape);
+  for (auto& f : R.findThings("limiter")) if (f.kind.rfind("Effect", 0) == 0) { f.run(); break; }
+  r.settle();
+  check(A->song()->tracks[1].fx.size() == fx + 1, "Palette: finds a device and adds it to the selected track");
+  bool setting = false;
+  for (auto& f : R.findThings("interface size")) if (f.kind.rfind("Setting", 0) == 0) { f.run(); setting = true; break; }
+  r.settle();
+  check(setting && r.inLayers("Interface size"), "Palette: finds a setting and opens Settings on it");
+  for (View* l : r.app->ui().layers()) r.app->ui().closeLayer(l);
+  r.settle();
+  // the old palette's ways to the Assistant and the key sheet
+  r.key(Key::K, kPrimary);
+  r.type("make it loud");
+  r.key(Key::K, kPrimary);
+  r.settle();
+  check(!r.inLayers("palette") && r.app->ai()->assistantView, "Palette: Cmd/Ctrl+K again opens the Assistant");
+  for (View* l : r.app->ui().layers()) r.app->ui().closeLayer(l);
+  r.settle();
+  r.key(Key::K, kPrimary);
+  r.key(Key::Slash, kShift);
+  r.settle();
+  check(!r.inLayers("palette") && r.inLayers("Keyboard shortcuts"), "Palette: ? opens the key sheet");
+  for (View* l : r.app->ui().layers()) r.app->ui().closeLayer(l);
+  r.settle();
+  check(R.findThings("x").empty(), "Palette: one letter searches commands only");
+}
+
+// every key of the old web app (commit 8264f85b, its list SCA) runs what it ran there
+void testOldKeys(Rig& r) {
+  frame::Registry& R = r.app->frame().cmds;
+  struct K { const char* id; const char* keys; };
+  const K old[] = {
+      {"transport.play", "Space"}, {"transport.stop", "Shift+Space"}, {"transport.home", "Home"}, {"transport.record", "Shift+R"},
+      {"transport.loop", "Shift+L"}, {"transport.metronome", "C"}, {"project.save", "Ctrl+S"}, {"file.saveAs", "Ctrl+Shift+S"},
+      {"file.open", "Ctrl+O"}, {"project.new", "Ctrl+Alt+N"}, {"file.export", "Ctrl+E"}, {"edit.undo", "Ctrl+Z"},
+      {"edit.redo", "Ctrl+Shift+Z"}, {"edit.redoAlt", "Ctrl+Y"}, {"ref.flip", "Shift+X"}, {"clip.duplicate", "Ctrl+D"},
+      {"clip.split", "Shift+S"}, {"edit.copy", "Ctrl+C"}, {"edit.cut", "Ctrl+X"}, {"edit.paste", "Ctrl+V"},
+      {"view.mixer", "Shift+M"}, {"view.devices", "Shift+D"}, {"view.lightMode", "Ctrl+Shift+L"}, {"app.settings", "Ctrl+,"},
+      {"help.shortcuts", "Ctrl+/"}, {"help.keySheet", "Shift+/"}, {"ctl.learn", "Ctrl+L"}, {"app.palette", "Ctrl+K"},
+      {"project.timeMachine", "Ctrl+Shift+H"}, {"track.newAudio", "Ctrl+Shift+A"}, {"track.newInstrument", "Ctrl+Shift+I"},
+      {"view.overview", "Shift+O"}, {"project.exportMidi", "Ctrl+Shift+E"}, {"track.group", "Ctrl+G"}, {"track.ungroup", "Ctrl+Shift+G"},
+      {"help.tour", "F1"}, {"loop.sel", "Ctrl+U"}, {"tools.menu", "T"}, {"wz.tool", "W"}, {"transport.capture", "Ctrl+Shift+C"},
+      {"note.tool2", "P"}, {"note.tool3", "B"}, {"note.tool5", "D"}, {"note.tool7", "T"}, {"note.tool6", "C"}, {"note.tool1", "E"},
+      {"note.tool8", "H"}, {"note.quantize", "Q"}, {"note.quantizeWindow", "Shift+Q"}, {"note.duplicate", "Ctrl+B"}};
+  auto norm = [](std::string s) {  // "Shift+Ctrl+E" and "Ctrl+Shift+E" are the same key
+    std::vector<std::string> p;
+    for (size_t i; (i = s.find('+')) != std::string::npos && i + 1 < s.size(); s = s.substr(i + 1)) p.push_back(s.substr(0, i));
+    std::sort(p.begin(), p.end());
+    for (auto& m : p) s += "+" + m;
+    return s;
+  };
+  int bad = 0;
+  for (const K& k : old)
+    if (norm(R.keyText(k.id)) != norm(k.keys)) { ++bad; std::printf("     %s: %s, the old app had %s\n", k.id, R.keyText(k.id).c_str(), k.keys); }
+  check(!bad, "Old keys: all " + std::to_string(std::size(old)) + " run what they ran in the old app");
+
+  ui::ArrangeScreen* A = r.app->arrangement();
+  auto startOf = [&](const char* id) { int t, c; return A->song()->findClip(id, t, c) ? A->song()->tracks[t].clips[c].start : -1; };
+  A->focus();
+  A->select({"c2"}, false);
+  r.key(Key::Right, kAlt);
+  check(std::fabs(startOf("c2") - 32 - 1 / 16.0) < 1e-9, "Old keys: Alt+Right moves the clip by 1/64 note");
+  r.key(Key::Z, kPrimary);
+  double st = 1 / 16.0;
+  while (st * A->view().ppb < 12) st *= 2;
+  r.key(Key::Right);
+  check(std::fabs(startOf("c2") - 32 - st) < 1e-9, "Old keys: Right moves it by the step that follows the zoom");
+  r.key(Key::Z, kPrimary);
+  r.key(Key::Right, kShift);
+  check(std::fabs(startOf("c2") - 32 - 4 * st) < 1e-9, "Old keys: Shift+Right moves it 4 steps");
+  r.key(Key::Z, kPrimary);
+  // Delete with no clip selected: the track
+  A->select({}, false);
+  A->selectTrack(0);
+  r.key(Key::Backspace);
+  r.settle();
+  check(A->song()->tracks.size() == 2 && r.inLayers("Archive"), "Old keys: Delete on a track that holds something asks first");
+  r.key(Key::Escape);
+  r.settle();
+  A->selectTrack(1);
+  r.key(Key::Backspace);
+  check(A->song()->tracks.size() == 1, "Old keys: Delete on an empty track removes it");
+  r.key(Key::Z, kPrimary);
+  check(A->song()->tracks.size() == 2, "Old keys: and undo brings it back");
+  // the note editor
+  A->selectTrack(0);
+  A->openPianoRoll("c1");
+  r.settle();
+  ui::PianoRoll* P = A->pianoRoll();
+  P->focus();
+  const std::pair<Key, ui::PianoRoll::Tool> tools[] = {{Key::P, ui::PianoRoll::Tool::Draw}, {Key::B, ui::PianoRoll::Tool::Paint},
+      {Key::D, ui::PianoRoll::Tool::Erase}, {Key::T, ui::PianoRoll::Tool::Mute}, {Key::C, ui::PianoRoll::Tool::Slice},
+      {Key::H, ui::PianoRoll::Tool::Hand}, {Key::E, ui::PianoRoll::Tool::Select}};
+  bool all = true;
+  for (auto& [k, t] : tools) { r.key(k); all &= P->tool == t; }
+  check(all, "Old keys: the note editor's tool letters");
+  P->selectAll();
+  const double l0 = P->notes[0].l, s1 = P->notes[1].s;
+  r.key(Key::Right, kShift);
+  check(P->notes[0].l > l0, "Old keys: Shift+Right makes the notes longer");
+  r.key(Key::Left, kShift);
+  P->selectAll(false);
+  P->sel[1] = 1;
+  r.key(Key::Left, kPrimary);
+  check(P->notes[1].s < s1 && std::fabs(P->notes[1].s / P->snap - std::round(P->notes[1].s / P->snap)) < 1e-6, "Old keys: Cmd/Ctrl+Left puts the note on the grid line before it");
+  const size_t n = P->notes.size();
+  r.key(Key::B, kPrimary);
+  check(P->notes.size() == n + 1, "Old keys: Cmd/Ctrl+B repeats the notes");
+  P->close();
+  r.settle();
+}
+
+// the pointer's shape (the old app's)
+void testPointer(Rig& r) {
+  ui::ArrangeScreen* A = r.app->arrangement();
+  auto at = [&](SkPoint p, uint32_t mods = 0) { r.app->pointer({PointerEvent::Move, p.x(), p.y(), 0, 0, mods}); r.frame(); return r.host.cursor; };
+  auto in = [&](View* v, SkPoint q) { const SkRect w = v->winRect(); return SkPoint{w.left() + q.x(), w.top() + q.y()}; };
+  ui::ArrTimeline* T = A->timeline();
+  const SkRect c = T->clipRect(0, 0);
+  check(at(in(T, {c.centerX(), c.bottom() - 12})) == Cursor::Move, "Pointer: the move shape over a clip");
+  const int sets = r.host.cursorSets;
+  at(in(T, {c.centerX() + 4, c.bottom() - 12}));
+  check(r.host.cursorSets == sets, "Pointer: the shape is set only when it changes");
+  r.app->modifiers(kAlt);
+  check(r.host.cursor == Cursor::Copy, "Pointer: Alt over a clip shows the copy shape at once");
+  r.app->modifiers(0);
+  check(at(in(T, {c.right() - 2, c.bottom() - 6})) == Cursor::SizeH, "Pointer: a clip's edge");
+  ui::ArrHeaders* H = A->headers();
+  check(at(in(H, {H->volRect(0).centerX(), H->volRect(0).centerY()})) == Cursor::SizeH, "Pointer: the volume box");
+  check(at(in(H, {H->buttonRect(0, 0).centerX(), H->buttonRect(0, 0).centerY()})) == Cursor::Point, "Pointer: a hand on Mute");
+  check(at(in(A->playButton(), {8, 8})) == Cursor::Point, "Pointer: a hand on a button");
+  A->tool = ui::ArrangeScreen::Tool::Scissors;
+  check(at(in(T, {c.centerX(), c.bottom() - 12})) == Cursor::Scissors, "Pointer: scissors");
+  A->tool = ui::ArrangeScreen::Tool::Pointer;
+  check(at(in(T, {600, 330})) == Cursor::Arrow, "Pointer: an arrow over empty room");
+  auto pic = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(160, 60));
+  pic->getCanvas()->clear(0xff555555);
+  bool ok = true;
+  float x = 6;
+  for (Cursor k : {Cursor::Pen, Cursor::Curve, Cursor::Scissors}) {
+    std::vector<uint32_t> px;
+    int side = 0;
+    float hx = 0, hy = 0;
+    ok = ok && cursorPicture(k, 2, px, side, hx, hy) && side == 48 && std::count_if(px.begin(), px.end(), [](uint32_t v) { return v >> 24; }) > 100;
+    pic->getCanvas()->drawImage(SkImages::RasterFromPixmapCopy(SkPixmap(SkImageInfo::Make(side, side, kRGBA_8888_SkColorType, kPremul_SkAlphaType), px.data(), side * 4)), x, 6);
+    x += 50;
+  }
+  check(ok, "Pointer: the pencil, the fade curve and the scissors are drawn");
+  SkPixmap pm;
+  pic->peekPixels(&pm);
+  SkFILEWStream f((r.out + "/pointer-shapes.png").c_str());
+  SkPngEncoder::Encode(&f, pm, {});
+}
+
+// the shortcuts window: click a key, press a new one (the old app's Settings > Keyboard shortcuts)
+void testKeyWindow(Rig& r) {
+  frame::Registry& R = r.app->frame().cmds;
+  auto click = [&](View* v) {
+    const SkPoint p{v->winRect().centerX(), v->winRect().centerY()};
+    PointerEvent e;
+    e.x = p.x(); e.y = p.y();
+    for (auto k : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) { e.kind = k; r.app->pointer(e); r.frame(); }
+    r.settle();
+  };
+  r.key(Key::Slash, kPrimary);
+  r.settle();
+  r.shot("shortcuts");
+  auto* find = static_cast<ui::TextField*>(r.inLayers("Find a shortcut or a key"));
+  check(find != nullptr, "Shortcuts: the window has a search field");
+  if (!find) return;
+  find->setValue(R.find("loop.sel")->title);
+  if (find->onChange) find->onChange(find->value());
+  r.settle();
+  View* b = r.inLayers(R.keysText("loop.sel"));
+  check(b != nullptr, "Shortcuts: a command's key is a button");
+  if (!b) return;
+  click(b);
+  r.shot("shortcuts-press");
+  check(r.app->ui().keyCapture && r.inLayers("Press the new keys… Esc to cancel"), "Shortcuts: it asks for the new keys");
+  r.app->command(Command::Export);  // on the Mac the menu bar takes Cmd+E first
+  r.settle();
+  check(R.keyText("loop.sel") == "Ctrl+E" && R.find("file.export")->key == Key::Unknown, "Shortcuts: a key of the menu bar can be given too, its command loses it");
+  bool gone = false;
+  for (auto& m : r.app->menusNow()) for (auto& it : m.items) if (it.cmd == Command::Export) gone = it.key == Key::Unknown;
+  check(gone, "Shortcuts: the menu bar follows");
+  View* back = r.inLayers("↺");
+  check(back != nullptr, "Shortcuts: a changed key can go back");
+  if (back) click(back);
+  check(R.keyText("loop.sel") == "Ctrl+U" && R.keyText("file.export") == "Ctrl+E", "Shortcuts: both have their default again");
+  // no key at all, its second key included
+  R.ownKey("transport.loop", Key::Unknown, 0);
+  const bool l0 = r.app->arrangement()->song()->loopOn;
+  for (View* l : r.app->ui().layers()) r.app->ui().closeLayer(l);
+  r.settle();
+  r.key(Key::L);
+  r.key(Key::L, kShift);
+  check(r.app->arrangement()->song()->loopOn == l0, "Shortcuts: a removed key does nothing, nor its second key");
+  R.resetKey("");
+  check(!R.keyChanged("") && R.keyText("transport.loop") == "Shift+L", "Shortcuts: Reset all");
+  check(R.ownKey("loop.sel", Key::C, kPrimary) == "That key is reserved.", "Shortcuts: copy, paste and the like stay");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "ease-out", md;
+  for (int i = 1; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--out" && i + 1 < argc) out = argv[++i];
+    else if (a == "--commands" && i + 1 < argc) md = argv[++i];
+  }
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::remove_all(out);
+  fs::create_directories(out);
+  out = fs::absolute(out).string();
+  {
+    Rig r(out + "/state", out);
+    r.open();
+    const std::string text = ease::commandsMarkdown(r.app->frame().cmds);
+    std::ofstream(out + "/commands.md") << text;
+    if (!md.empty()) std::ofstream(md) << text;
+    check(text.find("`transport.play`") != std::string::npos, "commands.md is made from the registry");
+    testKeys(r);
+    testOldKeys(r);
+    testKeyWindow(r);
+    testPointer(r);
+    testPalette(r);
+  }
+  {
+    Rig r(out + "/state", out);
+    r.open();
+    check(!r.app->frame().cmds.recent().empty(), "Palette: the last used commands are there after a restart");
+  }
+  std::printf("%s\n", gFails ? "FAILED" : "PASS");
+  return gFails ? 1 : 0;
+}

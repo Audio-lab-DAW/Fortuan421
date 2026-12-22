@@ -8,6 +8,7 @@
 // their own small boxes (30 a second), a scroll or zoom redraws the timeline once. Each clip's notes or waveform are
 // recorded once into an SkPicture in beat units and replayed with a matrix, so zooming never rebuilds them.
 #pragma once
+#include <chrono>
 #include <atomic>
 #include <memory>
 #include <thread>
@@ -88,6 +89,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void togglePlay();
   void play(double beat);
   void stop();
+  void home();       // Go to start: the playhead and the view
+  void stopPress();  // the Stop button and its key: stops; stopped already, twice quickly: back to the start
   void toggleLoop();
   void locate(double beat);   // the play position (plays from there when playing)
   bool playing() const { return fEngine->playing(); }
@@ -130,6 +133,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool redo();
   bool save(std::string* err = nullptr);
   void deleteSelection();
+  void deletePress();  // the Delete key: the selected clips, or with none selected the selected track (asks when it holds something)
   void duplicateSelection();
   void splitAtPlayhead();
   void glueSelection();
@@ -244,6 +248,7 @@ class ArrangeScreen : public View, public ClipsHost {
 
   bool tick(double now) override;
   bool key(const KeyEvent& e) override;
+  std::function<bool(const KeyEvent&)> areaKey;  // task EASE: the registry's keys of the arrangement (ease/keys.cpp)
   bool canFocus() const override { return true; }
 
   // ---- the piano roll (stage 10), docked under the tracks
@@ -307,6 +312,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<float> fRowY;
   std::vector<song::Meter> fMeters;
   std::unordered_map<std::string, int> fTrackIndex;
+  std::chrono::steady_clock::time_point fStopAt{};  // the last press of Stop
   double fBeat = 0, fCursor = 0, fLastMeterT = -1;
   bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
   std::string fWorkDir;
@@ -386,6 +392,7 @@ class ArrTimeline : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
@@ -433,6 +440,7 @@ class ArrHeaders : public View {
  public:
   explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void metersChanged(const std::vector<song::Meter>& old);
@@ -469,6 +477,7 @@ class ArrCorner : public View {
  public:
   explicit ArrCorner(ArrangeScreen* s) : fS(s) { height(30); }  // = ArrRuler::kH (the ruler row beside it)
   void paint(SkCanvas* c, const Ctx& x) override;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   SkRect button(int which) const { return SkRect::MakeXYWH(8 + which * 30.f, 5.5f, 26, 19); }  // 0 auto zoom, 1 collapse
   SkRect controls() const { return SkRect::MakeXYWH(bounds().width() - 82, 5.5f, 74, 19); }  // which parts the headers show
@@ -485,6 +494,7 @@ class ArrRuler : public View {
   bool drawingLoop() const { return fLoopDraw; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void playheadTo(double beat);
@@ -499,7 +509,7 @@ class ArrRuler : public View {
 
 class ArrOverview : public View {
  public:
-  explicit ArrOverview(ArrangeScreen* s) : fS(s) { grow(); clips = true; outset = 0; }
+  explicit ArrOverview(ArrangeScreen* s) : fS(s) { cursor = Cursor::Grab; grow(); clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;

@@ -4,7 +4,7 @@ Code: `native/app/files/` (audio.*, files.*), small hooks in song/ (new audio, s
 platform (save dialog). Owned by `files::FileServices` (AppCore), commands in the app frame's registry.
 
 ## What is there
-- **Export** (File > Export…, Cmd/Ctrl+Shift+E; Export stems…): a window with the Settings › Export rows (preset, format,
+- **Export** (File > Export…, Cmd/Ctrl+E; Export stems…): a window with the Settings › Export rows (preset, format,
   bit depth, MP3 quality, sample rate, range song/loop/playhead, tail, loudness target, normalise, true-peak limiter and
   ceiling, dither, stems, stems by group, report, file name) and a save dialog. 421Thalamus renders offline (`bounce`,
   float WAV at the export rate), then on a worker thread: loudness (BS.1770-4 gated) to the target or peak normalise,
@@ -13,7 +13,7 @@ platform (save dialog). Owned by `files::FileServices` (AppCore), commands in th
   loudness report goes beside the file. Stems: every other track muted (group/return buses stay), one file per playing
   track or per top-level group, into `<name> stems/`. Loudness/limiter act on the song file only, stems keep their level.
 - **Save As…** (Cmd/Ctrl+Shift+S). Every save writes `preview/icon.png` (512x512) and `preview/wide.png` (1280x720) at the front of the .421 (name, tempo, length, tracks, a map of the clips): what the Finder / Explorer thumbnail extensions (pf-thumb) show.
-- **Place an audio file at the playhead…** (Cmd/Ctrl+Shift+I) and dropping WAV/FLAC on the arrangement: the audio goes
+- **Place an audio file at the playhead…** and dropping WAV/FLAC on the arrangement: the audio goes
   into the song (FLAC part `audio/<id>.flac`, listed in the manifest's `audio`, written at the next save; WAV in the
   work folder so the engine plays it now), on the selected audio track or a new one. One undo step.
 - **Record** (R): the engine's `record` on the selected audio track (or a new one), plays from the cursor; R again stops,

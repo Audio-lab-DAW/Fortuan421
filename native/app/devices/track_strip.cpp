@@ -289,7 +289,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
       static const char* tips[kParts] = {
           "Pick the track whose devices show here", "Gain: the track's level before its fader (drag, double-click = 0 dB)",
           "Volume (drag, double-click = 0 dB)", "Pan (drag, double-click = centre)", "Width (drag, double-click = 100 %)",
-          "Volume (drag up / down)", "Mute", "Solo", "Record (R)", "Phase: flip the track's polarity",
+          "Volume (drag up / down)", "Mute", "Solo", "Record (Shift+R)", "Phase: flip the track's polarity",
           "Mono: width 0 %", "Bass mono is not in Fortuan Native yet", "All of this track's devices on / off",
           "A / B device chains are not in Fortuan Native yet", "A / B device chains are not in Fortuan Native yet",
           "A / B device chains are not in Fortuan Native yet"};

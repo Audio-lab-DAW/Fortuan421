@@ -20,6 +20,7 @@ namespace {
 class ListRow : public View {
  public:
   ListRow(std::string a, std::string b, std::string c, std::function<void(int clicks)> click) : fClick(std::move(click)) {
+    cursor = Cursor::Point;
     row().alignItems(1).gap(8).padding(4, 8);
     fA = add<Label>(std::move(a), 2, Label::Ink, 600);
     fB = add<Label>(std::move(b), 2, Label::Lab);

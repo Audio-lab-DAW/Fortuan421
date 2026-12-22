@@ -77,6 +77,7 @@ class PianoRoll : public View {
   void paste();
   void transposeSel(int semis);
   void nudgeSel(double beats);
+  void arrowSel(int dir, bool length, bool line, bool fine);
   void velocity(pr::Vel how, double v = 0.8);
   void length(pr::Len how);
   void muteSel();
@@ -110,6 +111,7 @@ class PianoRoll : public View {
   std::string exportMidi(bool wholeSong);
   // the keyboard piano (QWERTY): which pitches each held key sounds
   bool key(const KeyEvent& e) override;
+  std::function<bool(const KeyEvent&)> areaKey;  // task EASE: the registry's keys of the note editor (ease/keys.cpp)
   bool keyUp(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   std::vector<int> heldPitches() const;
@@ -205,6 +207,7 @@ class PrCanvas : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool canFocus() const override { return true; }
@@ -287,7 +290,7 @@ class StepGrid : public View {
 // change or remove chords; a click plays the chord on the selected track
 class ArrChordRow : public View {
  public:
-  explicit ArrChordRow(ArrangeScreen* s) : fS(s) { height(22); clips = true; outset = 0; }
+  explicit ArrChordRow(ArrangeScreen* s) : fS(s) { cursor = Cursor::Point; height(22); clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   int chordsDrawn = 0;

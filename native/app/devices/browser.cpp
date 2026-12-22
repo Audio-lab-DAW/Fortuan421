@@ -24,6 +24,7 @@ class GroupRow : public View {  // a group in the left list: colour dot, name, c
  public:
   GroupRow(std::string name, SkColor col, int n, std::function<void()> click)
       : fName(std::move(name)), fCol(col), fN(n), fClick(std::move(click)) {
+    cursor = Cursor::Point;
     height(24).padding(0, 8);
   }
   bool on = false;
@@ -61,6 +62,7 @@ DeviceCard::DeviceCard(const DeviceDef& d, float w, float h) : fD(d), fS(DeviceS
   width(w).height(h);
   if (!d.presets.empty()) fS.apply(d, d.presets[0]);
   tip = d.desc;
+  cursor = Cursor::Point;
 }
 
 void DeviceCard::paint(SkCanvas* c, const Ctx& x) {

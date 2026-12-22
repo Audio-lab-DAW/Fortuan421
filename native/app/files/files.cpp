@@ -359,7 +359,6 @@ void FileServices::registerCommands() {
                   const char* kw = "") {
     frame::CommandDef d;
     d.id = id; d.title = title; d.group = group; d.run = std::move(run); d.key = key; d.mods = mods; d.keywords = kw;
-    if (key != Key::Unknown) fWin.addShortcut({key, mods, [this, id = std::string(id)] { fFrame.cmds.run(id); }, title});
     fFrame.cmds.add(std::move(d));
   };
   C("file.saveAs", "Save As…", "File", [this] { saveAs(); }, Key::S, kPrimary | kShift, "save copy new name");

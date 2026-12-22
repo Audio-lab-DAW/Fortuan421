@@ -455,7 +455,7 @@ int main(int argc, char** argv) {
   // split at the playhead, then glue
   A->select({pid}, false);
   A->locate(16);
-  app.key({true, false, Key::E, kPrimary});
+  app.key({true, false, Key::S, kShift});
   check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->len - 16) < 1e-9, "Cmd/Ctrl+E splits at the playhead");
   std::vector<std::string> two;
   for (const song::Clip& c : S->tracks[pad].clips) if (c.start < 32) two.push_back(c.id);

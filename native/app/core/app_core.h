@@ -22,6 +22,7 @@
 
 namespace fn {
 namespace bench { class B1Runner; }
+namespace smp { class SamplesFeature; }
 
 class AppCore {
  public:
@@ -33,6 +34,8 @@ class AppCore {
   static ui::Gallery (*testScreens)(ui::Window& w, int shapes);
   ~AppCore();
 
+  std::vector<Menu> menusNow() const;    // menus() with the keys as they are now (own keys)
+  static const char* menuCommand(Command c);  // the registry's command behind a menu item (nullptr = none)
   static std::vector<Menu> menus();  // the native menu bar, same on every platform
 
   // Frame contract: draw only when needsFrame(now) is true. Everything is in points; scale = pixels per point.
@@ -52,6 +55,7 @@ class AppCore {
   void scroll(const ScrollEvent& e);
   void pinch(const PinchEvent& e);
   void key(const KeyEvent& e);
+  void modifiers(uint32_t mods) { fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
   void text(const TextEvent& e);
   void filesDropped(const std::vector<std::string>& paths, float x, float y);
   void command(Command c);
@@ -93,6 +97,7 @@ class AppCore {
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
+  smp::SamplesFeature* samples() const { return fSmp; }  // the sample library and the clip log (null without a window root)
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
@@ -113,6 +118,7 @@ class AppCore {
   Host& fHost;
   TextKit fText;
   ui::Window fUi;
+  smp::SamplesFeature* fSmp = nullptr;
   ui::Gallery fG;
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;

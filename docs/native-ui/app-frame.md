@@ -28,6 +28,7 @@ crash offer (safe mode / start normally) -> else reopen the last project (Settin
 ## Not done yet (honest list)
 - The platform layers do not supply `UpdateIO` (HTTP fetch, download, installer launch), so Check for updates says "not available in this build". The feed name used is
   `fortuan-native-manifest.json` on the `fortuan-native-preview` release: nothing publishes it yet.
+- Keys (native/app/ease/keys.cpp): every default key is one row of `kKeys` (command id, key, area); more keys of the same command are in `kSecond`. Never call `addShortcut` or test a letter in a view: add the command, then a row. The same key may only repeat in another area (arrange, notes); ease_test fails on a clash. Never take a key away that people know. The palette's finders (tracks, clips, sections, devices, samples, settings) live there too.
 - Native menu bar is still `AppCore::menus()` (Command enum); the registry feeds in-app menus and the palette. Moving the bar to the registry needs a platform change.
 - VoiceOver / UI Automation bridges are not written (the tree and the announce hook exist). Real VoiceOver needs the Mac layer.
 - Every Settings row is read by the app (task WLP): most are applied in core/app_settings.cpp, and tests/settings_test.cpp fails for a row whose id no source file names. Autosave writes `<settings>/autosave/<song>.421` on edits and when the app goes back, never while playing; a save keeps the old file in `song backups`. The page's decided old looks are dropped on purpose.
@@ -77,3 +78,7 @@ Parity ids covered: `window:ovKeys`, `window:cpuPop`, `window:uywM`, `window:toa
 - `setting:Export/` (15): Bit depth · Dither · File name · Fixed seed · Loudness target · Normalize · Preset · Range · Safety limiter on the export (true peak: catches peaks above · Sample rate · Stems by group: a group, its tracks and their share of the r · Tail (reverb and delay ring-out) · True-peak ceiling · 🎲 Fixed seed · 🎲 Fixed seedNew seedSame project + same seed = the same soun
 - `setting:Project/` (7): Also save the song file itself every 10 minutes (off: autosa · Every · Keep the backups of earlier saves in the app's folder (off:  · Samples from files · Save a picture of the song (title, BPM, key, length, tracks) · Save the undo history and the Time Machine's versions in the · Undo steps kept in the file
 - `setting:Record and MIDI/` (11): A phrase ends after a silence of · Click during the count-in · Click while recording · Click while the song plays · Count-in before playing and recording · Count-in length · Look back at most · Metronome on · Place it · Quantize the capture · Sound buffer keeps
+
+## The pointer's shape
+
+A view sets `cursor` (one shape for all of it) or overrides `cursorAt(point, modifiers)`; `Cursor::None` leaves it to the view above, an arrow at the end. The drawn screens answer in `ease/cursors.cpp`. The window asks when the pointer or a modifier key changes and calls `Host::setCursor` only when the shape changes. Pencil, fade curve and scissors are our own pictures (`cursorPicture`).

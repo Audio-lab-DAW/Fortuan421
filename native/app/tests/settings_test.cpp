@@ -2,6 +2,7 @@
 //   fortuan_native_settings_test --out DIR   (exit code 0 = every check passed; PNGs of each window go to DIR)
 // Schema has the page's rows, every row round-trips through Prefs (save + load), search finds sample rows, Snap and Follow
 // reach the arrangement, keyboard shortcuts / CPU box / What is new open and are drawn (UI ms per window printed).
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -333,7 +334,7 @@ void testWindows(const std::string& out) {
   for (auto& k : rows) conflict |= k.conflict;
   check(!conflict, "Keys: no conflicts");
   auto th = keyRows(r.fr().cmds, "theme");
-  check(!th.empty() && th[0].id == "view.themeNext", "Keys: search 'theme' finds Next theme");
+  check(std::any_of(th.begin(), th.end(), [](auto& k) { return k.id == "view.themeNext" && !k.keys.empty(); }), "Keys: search 'theme' finds Next theme");
   check(r.fr().cmds.find("help.shortcuts") && r.fr().cmds.find("view.cpu") && r.fr().cmds.find("help.whatsNew"), "Commands: the three windows are in the Registry");
   check(!r.fr().cmds.search("what is new").empty() && r.fr().cmds.search("what is new")[0].cmd->id == "help.whatsNew", "Palette: finds What is new");
 

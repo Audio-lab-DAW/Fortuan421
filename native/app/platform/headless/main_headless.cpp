@@ -571,9 +571,9 @@ int main(int argc, char** argv) {
   }
 
   // ---------------------------------------------------------------- HUD and menu shortcuts
-  app.key({true, false, Key::H, kPrimary | kShift});
+  app.command(Command::ToggleHud);  // its old key is Time Machine's again
   frame();
-  check(app.hudVisible(), "Cmd/Ctrl+Shift+H shows the HUD (with the redrawn share)");
+  check(app.hudVisible(), "The View menu shows the HUD (with the redrawn share)");
   shot("hud@2x");
   app.command(Command::OpenFile);
   check(app.files().size() == 1 && app.files()[0] == "/tmp/picked.421", "File > Open uses the platform dialog");

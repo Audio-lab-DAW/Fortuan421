@@ -323,6 +323,21 @@ void ArrangeScreen::deleteSelection() {
   if (!fSong || sel.empty()) return;
   if (fSong->deleteClips(selected())) { sel.clear(); edited(); }
 }
+void ArrangeScreen::deletePress() {
+  if (!sel.empty()) { deleteSelection(); return; }
+  if (!fSong || fMode != Mode::Arrangement || selTrack < 0 || selTrack >= (int)fSong->tracks.size()) return;
+  const song::Track& t = fSong->tracks[selTrack];
+  const std::string id = t.id;
+  auto gone = [this, id](bool archive) {  // by id: the song may have changed while the question was open
+    const int i = fSong ? fSong->trackIndex(id) : -1;
+    if (i >= 0 && (archive ? fSong->archiveTrack(i) : fSong->deleteTrack(i))) edited();
+  };
+  if (!t.group && t.clips.empty() && t.fx.empty() && t.lanes.empty()) { gone(false); return; }
+  openDialog(*window(), t.group ? "Delete this group?" : "Delete this track?",
+             "“" + t.name + "” has clips, effects or automation on it. Deleting it removes all of that. Archive keeps it, silent, in the archive. "
+             "You can undo either one.",
+             {"Keep it", "Archive", "Delete"}, [gone](int b) { if (b > 0) gone(b == 1); });
+}
 void ArrangeScreen::duplicateSelection() {
   if (!fSong || sel.empty()) return;
   auto ids = fSong->duplicateClips(selected());

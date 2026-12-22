@@ -27,7 +27,7 @@ struct KeyRow {
   bool conflict = false;  // another command has the same key
 };
 std::vector<KeyRow> keyRows(const Registry& r, const std::string& query = "");  // grouped, in registration order
-ui::View* openKeys(ui::Window& w, const Registry& r, std::function<void()> openSettings);
+ui::View* openKeys(ui::Window& w, Registry& r, std::function<void()> openSettings);
 
 // ---- CPU and frame box
 struct CpuNumbers {

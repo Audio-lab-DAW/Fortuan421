@@ -264,8 +264,8 @@ void installMoreCommands(AppCore& app) {
   auto setSnap = [ap](const std::string& v) { ap->frame().prefs.set("arrange.snap", Json(v)); };
 
   // ---- transport and view (stage 6)
-  C("transport.home", "Go to start", "Transport", "home beginning rewind", [A] { A->locate(0); });
-  C("transport.stop", "Stop", "Transport", "stop pause", [A] { if (A->playing()) A->stop(); });
+  C("transport.home", "Go to start", "Transport", "home beginning rewind", [A] { A->home(); });
+  C("transport.stop", "Stop", "Transport", "stop pause", [A] { A->stopPress(); });
   C("transport.loop", "Cycle (loop) on / off", "Transport", "loop cycle repeat", [A] { A->toggleLoop(); },
     [A] { return A->song() && A->song()->loopOn; });
   C("view.follow", "Follow the playhead", "View", "follow scroll page", [A] { A->follow = !A->follow; }, [A] { return A->follow; });
@@ -370,7 +370,7 @@ void installMoreCommands(AppCore& app) {
   C("edit.copy", "Copy", "Edit", "copy clipboard", [A] { A->copySelection(false); });
   C("edit.cut", "Cut", "Edit", "cut clipboard", [A] { A->copySelection(true); });
   C("edit.paste", "Paste", "Edit", "paste clipboard", [A] { A->paste(); });
-  C("edit.delete", "Delete selection", "Edit", "delete remove", [A] { A->deleteSelection(); });
+  C("edit.delete", "Delete selection", "Edit", "delete remove", [A] { A->deletePress(); });
   C("edit.redoAlt", "Redo (second key)", "Edit", "redo", run("edit.redo"));
   C("clip.duplicate", "Duplicate clip", "Edit", "duplicate copy clip", [A] { A->duplicateSelection(); });
   C("clip.split", "Split clip at the playhead", "Edit", "split cut clip playhead", [A] { A->splitAtPlayhead(); });

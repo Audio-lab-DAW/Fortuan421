@@ -17,14 +17,14 @@ namespace fn::ui {
 
 namespace {
 const char* kToolTip[] = {
-    "Select: click, drag to move (Alt = copy), edges resize, drag empty space for a box (1)",
-    "Draw: click to add a note, drag for its length; drag a note to move it (2)",
-    "Paint: drag to paint notes one grid step each (3)",
+    "Select: click, drag to move (Alt = copy), edges resize, drag empty space for a box (E)",
+    "Draw: click to add a note, drag for its length; drag a note to move it (P)",
+    "Paint: drag to paint notes one grid step each (B)",
     "Velocity: drag a note up or down to change how hard it plays (4)",
-    "Erase: click or drag over notes to remove them (5)",
-    "Slice: click a note to cut it at the grid (Alt = exactly there, Shift = every note under the line) (6)",
-    "Mute: click notes to mute or unmute them (7)",
-    "Hand: drag to move the view (8)"};
+    "Erase: click or drag over notes to remove them (D)",
+    "Slice: click a note to cut it at the grid (Alt = exactly there, Shift = every note under the line) (C)",
+    "Mute: click notes to mute or unmute them (T)",
+    "Hand: drag to move the view (H)"};
 bool isBlack(int p) { int k = ((p % 12) + 12) % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
 // QWERTY piano: the page's keyboard layout (A = C, W = C#, ... K = C an octave up)
 int qwertyOffset(Key k) {
@@ -348,6 +348,21 @@ void PianoRoll::nudgeSel(double d) {
   if (s.empty()) return;
   pr::nudge(notes, s, d);
   commit("Move notes");
+}
+
+// left / right on the selected notes: a grid step (Alt: 1/64 note); Shift: their length; Cmd/Ctrl: to the next grid line
+void PianoRoll::arrowSel(int dir, bool length, bool line, bool fine) {
+  std::vector<int> s = selected();
+  if (s.empty()) return;
+  const double g = snapStep() > 0 ? snapStep() : 0.25, st = fine ? 1 / 64.0 : g;
+  if (length) {
+    for (int i : s) notes[i].l = std::max(1 / 64.0, notes[i].l + dir * st);
+    commit("Note length");
+    return;
+  }
+  double a = 1e9;
+  for (int i : s) a = std::min(a, notes[i].s);
+  nudgeSel(!line ? dir * st : (dir > 0 ? std::floor(a / g + 1e-6) * g + g : std::ceil(a / g - 1e-6) * g - g) - a);
 }
 
 void PianoRoll::velocity(pr::Vel how, double v) {
@@ -812,6 +827,7 @@ bool PianoRoll::key(const KeyEvent& e) {
       return true;
     }
   }
+  if (areaKey && areaKey(e)) return true;  // quantize, mute, the tools: the registry's keys
   if (prim) {
     switch (e.key) {
       case Key::A: selectAll(); return true;
@@ -819,6 +835,8 @@ bool PianoRoll::key(const KeyEvent& e) {
       case Key::X: copySel(true); return true;
       case Key::V: paste(); return true;
       case Key::D: duplicateSel(); return true;
+      case Key::Left: if (!selCount()) return false; arrowSel(-1, sh, true, alt); return true;
+      case Key::Right: if (!selCount()) return false; arrowSel(1, sh, true, alt); return true;
       case Key::E: if (sh) { exportMidi(true); return true; } return false;
       default: return false;  // undo / save go to the arrangement
     }
@@ -832,14 +850,8 @@ bool PianoRoll::key(const KeyEvent& e) {
       return true;
     case Key::Up: transposeSel(sh ? 12 : 1); return true;
     case Key::Down: transposeSel(sh ? -12 : -1); return true;
-    case Key::Left: nudgeSel(-(alt ? 1 / 64.0 : snapStep())); return true;
-    case Key::Right: nudgeSel(alt ? 1 / 64.0 : snapStep()); return true;
-    case Key::Q: if (sh) openQuantize(); else quantize(); return true;
-    case Key::M: muteSel(); return true;
-    case Key::Num1: case Key::Num2: case Key::Num3: case Key::Num4:
-    case Key::Num5: case Key::Num6: case Key::Num7: case Key::Num8:
-      setTool((Tool)((int)e.key - (int)Key::Num1));
-      return true;
+    case Key::Left: arrowSel(-1, sh, false, alt); return true;
+    case Key::Right: arrowSel(1, sh, false, alt); return true;
     default: return false;
   }
 }

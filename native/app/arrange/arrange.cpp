@@ -315,6 +315,18 @@ void ArrangeScreen::stop() {
   frameStateChanged();
   wake();
 }
+void ArrangeScreen::home() {
+  locate(0);
+  if (fV.x0 != 0) { fV.x0 = 0; viewChanged(); }
+}
+void ArrangeScreen::stopPress() {
+  const auto t = std::chrono::steady_clock::now();
+  const bool fast = t - fStopAt < std::chrono::milliseconds(320);
+  fStopAt = t;
+  if (playing()) { stop(); return; }
+  fEngine->stop();  // pressed while stopped: ends every sound that still rings
+  if (fast) home();
+}
 void ArrangeScreen::locate(double b) {
   fCursor = std::max(0.0, b);
   if (playing()) fEngine->play(fCursor);
@@ -435,44 +447,25 @@ bool ArrangeScreen::tick(double now) {
 
 bool ArrangeScreen::key(const KeyEvent& e) {
   if (!e.down) return false;
-  if (e.mods & kPrimary) {
-    const bool sh = e.mods & kShift;
-    switch (e.key) {
-      case Key::Z: sh ? redo() : undo(); return true;
-      case Key::Y: redo(); return true;
-      case Key::S: save(); return true;
-      case Key::D: duplicateSelection(); return true;
-      case Key::E: splitAtPlayhead(); return true;
-      case Key::J: glueSelection(); return true;
-      case Key::C: copySelection(false); return true;
-      case Key::X: copySelection(true); return true;
-      case Key::V: paste(); return true;
-      case Key::A: selectAll(); return true;
-      default: return false;
-    }
-  }
-  if (e.mods & kAlt) return false;
+  // the keys that run a command (copy, split, the tools ...) are in the registry: one table, own keys work here too
+  if (areaKey && areaKey(e)) return true;
+  if (e.mods & kPrimary) return false;
+  const bool alt = e.mods & kAlt;
+  if (alt && e.key != Key::Left && e.key != Key::Right) return false;
   switch (e.key) {
-    case Key::Tab: setMode(fMode == Mode::Arrangement ? Mode::Clips : Mode::Arrangement); return true;
     case Key::Delete:
-    case Key::Backspace: deleteSelection(); return true;
+    case Key::Backspace: deletePress(); return true;
     case Key::Escape: setTool(Tool::Pointer); select({}, false); return true;
-    case Key::C: setTool(tool == Tool::Scissors ? Tool::Pointer : Tool::Scissors); return true;
-    case Key::W: setTool(tool == Tool::Warp ? Tool::Pointer : Tool::Warp); return true;  // task NGP7: the warp tool
-    case Key::P:  // the selected MIDI clip in the piano roll (again: close it)
-      if (fPiano->isOpen() && (sel.empty() || sel.count(fPiano->clipId))) { fPiano->close(); return true; }
-      for (const std::string& id : sel) if (openPianoRoll(id)) return true;
-      return false;
-    case Key::Space: togglePlay(); return true;
-    case Key::Home: locate(0); return true;
-    case Key::L: toggleLoop(); return true;
-    case Key::X: toggleMixer(); return true;
     case Key::Left:
     case Key::Right:
     case Key::Up:
     case Key::Down:
-      if (!sel.empty() && fSong) {  // the selected clips: a grid step in time (Shift: 4), or a track up / down
-        const double st = std::max(snapStep(), 0.25) * (e.mods & kShift ? 4 : 1);
+      if (!sel.empty() && fSong) {  // the selected clips: a step in time (Shift: 4 of them, Alt: 1/64 note), or a track up / down
+        double st = 1 / 16.0;
+        if (!alt) {
+          while (st * fV.ppb < 12 && st < 32) st *= 2;  // the smallest musical step that is 12 points wide or more
+          if (e.mods & kShift) st *= 4;
+        }
         const int dt = e.key == Key::Up ? -1 : e.key == Key::Down ? 1 : 0;
         const double db = e.key == Key::Left ? -st : e.key == Key::Right ? st : 0;
         std::vector<song::Song::ClipMove> m;
@@ -491,9 +484,6 @@ bool ArrangeScreen::key(const KeyEvent& e) {
       }
       if (e.key == Key::Left) { scrollBy(-16 * 40 / fV.ppb / 16, 0); return true; }
       if (e.key == Key::Right) { scrollBy(16 * 40 / fV.ppb / 16, 0); return true; }
-      return false;
-    case Key::S:
-      if (e.mods & kShift) { splitAtPlayhead(); return true; }
       return false;
     default: return false;
   }

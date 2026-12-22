@@ -59,6 +59,9 @@ fn::Key keyOf(const EmscriptenKeyboardEvent* e) {
   if (c == "End") return fn::Key::End;
   if (c == "PageUp") return fn::Key::PageUp;
   if (c == "PageDown") return fn::Key::PageDown;
+  if (c == "F1") return fn::Key::F1;
+  if (c == "Slash" || c == "NumpadDivide") return fn::Key::Slash;
+  if (c == "F6") return fn::Key::F6;
   if (c == "F11") return fn::Key::F11;
   if (c == "Equal" || c == "NumpadAdd") return fn::Key::Plus;
   if (c == "Minus" || c == "NumpadSubtract") return fn::Key::Minus;
@@ -84,6 +87,10 @@ class WebHost : public fn::Host {
   bool mac = isMac();
 
   // ---- fn::Host ----
+  void setCursor(fn::Cursor c) override {
+    static const char* const css[] = {"default", "default", "pointer", "text", "ew-resize", "ns-resize", "grab", "grabbing", "crosshair", "copy", "move", "not-allowed", "crosshair", "crosshair", "crosshair"};
+    EM_ASM({ document.getElementById('canvas').style.cursor = UTF8ToString($0); }, css[(int)c]);
+  }
   void requestFrame() override {
     if (looping) return;
     looping = true;
@@ -217,6 +224,7 @@ class WebHost : public fn::Host {
     const fn::Key k = keyOf(e);
     // let the browser fire its clipboard events for paste
     if (primary && k == fn::Key::V) return EM_FALSE;
+    h->core->modifiers(mods);
     h->core->key({down, (bool)e->repeat, k, mods});
     // typed text: one printable character, no shortcut key held
     if (down && !primary && !e->ctrlKey && !e->metaKey) {
