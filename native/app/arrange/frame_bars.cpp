@@ -284,6 +284,8 @@ class TabStrip : public View {
   float fX0 = 0;
 };
 
+}  // namespace
+
 // the orbit logo of the page's transport (#bLogo): rings, a gold planet, a blue moon
 void drawLogo(SkCanvas* c, const SkRect& r) {
   const float cx = r.centerX(), cy = r.centerY();
@@ -296,6 +298,8 @@ void drawLogo(SkCanvas* c, const SkRect& r) {
   c->drawCircle(cx + 5.5f, cy + 9.4f, 2.3f, fillP(pageC(0xfff5c84c)));
   c->drawCircle(cx - 10.8f, cy - 1.8f, 1.6f, fillP(pageC(0xff8fb4ff)));
 }
+
+namespace {
 
 const Icon& toolIcon(ArrangeScreen::Tool t) {
   using T = ArrangeScreen::Tool;

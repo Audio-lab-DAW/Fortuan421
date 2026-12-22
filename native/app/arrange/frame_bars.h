@@ -215,4 +215,7 @@ class ArrMapPanel : public View {
   friend class MapToggle;
 };
 
+// the app's logo, about 25 points wide around the middle of r; every place in the app that shows it draws this one
+void drawLogo(SkCanvas* c, const SkRect& r);
+
 }  // namespace fn::ui

@@ -367,6 +367,7 @@ void testUpdater(const std::string& out) {
     cb(true, "");
   };
   io.beforeInstall = [&] { saved = !installed; };
+  io.appSize = [] { return 212e6; };
   int quits = 0;
   io.quit = [&] { ++quits; };
   io.install = [&](const std::string&, const std::string&) { installed = true; };
@@ -514,6 +515,10 @@ void testUpdater(const std::string& out) {
   r.settle(0.3);
   check(r.findAny("New update available") != nullptr, "Updates window: 'New update available'");
   r.shot("updates");
+  check(r.findAny("Installed") != nullptr && r.findAny("99.5") != nullptr && r.findAny("Last checked") != nullptr && r.findAny("Today") != nullptr, "Updates window: installed, newest and last checked stand in their boxes");
+  check(r.findAny("• New window") != nullptr && r.findAny("• Older") == nullptr, "Updates window: short points, only what is newer than this version");
+  check(r.findAny("Fortuan is 212 MB on this computer") != nullptr, "Updates window: the size of the app");
+  check(r.fr().prefs.number("updates.checked") > 1.6e9, "The time of the last look is kept");
   r.click(r.findAny("Update now"));
   r.settle(0.3);
   check(r.findAny("Ready to install 99.5") != nullptr, "Updates window: Update now downloads, then offers the restart");

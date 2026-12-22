@@ -38,6 +38,7 @@ struct UpdateIO {
   std::function<void(std::function<std::function<void()>()> work)> background;
   // worker thread, the zip has passed the check: unpack and try it; fills `payload`, or returns false with a reason
   std::function<bool(const std::string& zip, const Manifest& m, std::string* payload, std::string* err)> prepare;
+  std::function<double()> appSize;                       // worker thread: bytes of this copy of the app
   std::function<std::string()> whyNot;                   // "" = this copy of the app can be replaced
   std::function<std::string()> notNow;                   // "" = the app may close now ("Stop the recording first")
   std::function<void()> beforeInstall;                   // keeps a version of the song
@@ -80,6 +81,13 @@ class Updater {
   std::string whyNot() const { return fIO.whyNot ? fIO.whyNot() : ""; }
   double progress() const { return fShare; }  // of the download, 0..1
   bool newer(const Manifest& m) const;
+  // what the window's boxes show
+  int build() const { return fBuild; }
+  const Manifest& newest() const { return fTop; }  // of the last answer (not valid: none yet)
+  double lastCheck = 0;                            // unix time of the last answer
+  std::function<void()> onChecked;                 // there was an answer: lastCheck is new
+  void measure();                                  // finds appSize once, for the window
+  double appSize() const { return fAppSize; }      // 0 = not known (yet)
   std::function<void()> onChange;  // the window follows this
   std::function<void()> onFound;   // a quiet check found a new version
   std::function<void()> onReady;   // downloaded and checked (onChange runs too)
@@ -98,12 +106,13 @@ class Updater {
   std::string fCur, fPlat, fDir, fError, fFile, fPayload, fOrigin, fOlderFeed, fNewest;
   UpdateIO fIO;
   std::vector<std::string> fFeeds;
-  Manifest fMan;
+  Manifest fMan, fTop;
   std::vector<Manifest> fOlder;
   OlderState fOlderState = NotAsked;
   State fState = Idle;
   int fBuild = 0;
-  double fShare = 0;
+  double fShare = 0, fAppSize = 0;
+  bool fMeasured = false;
   bool fQuiet = false, fArmed = false, fBack = false;
 };
 

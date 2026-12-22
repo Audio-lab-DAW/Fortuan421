@@ -50,6 +50,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
   setArtVersion(info.product.empty() ? info.version : info.product, info.release);  // task SPN
   prefs.define("updates.later", Json(""));   // the version the user said Later to, and when
   prefs.define("updates.laterAt", Json(0));
+  prefs.define("updates.checked", Json(0));  // when the update page last answered
   prefs.define("updates.skip", Json(""));    // the version the user went back from: not offered by itself any more
   prefs.define("window.w", Json(0));
   prefs.define("window.h", Json(0));
@@ -120,6 +121,8 @@ void AppFrame::begin() {
     prefs.set("updates.later", Json(skip));  // versions without this list know only this one: a day of quiet
     prefs.set("updates.laterAt", Json(unixNow()));
   };
+  updater.lastCheck = prefs.number("updates.checked");
+  updater.onChecked = [this] { prefs.set("updates.checked", Json(updater.lastCheck)); };
   updater.onReady = [this] {
     if (!updater.view) notices.post("Fortuan " + updater.manifest().version + " is ready. Help > Check for Updates puts it in place.", 1, Notices::Loud);
   };

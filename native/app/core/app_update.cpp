@@ -67,6 +67,15 @@ void AppCore::wireUpdates() {
     if (payload->empty()) { *err = "The download does not hold Fortuan."; return false; }
     return frame::probeUpdate(*payload, m.version, m.build, err);
   };
+  io.appSize = [app] {
+    double b = 0;
+    const auto name = fs::u8path(app).filename();
+    if (name.extension() != ".app" && name != "Fortuan Native") return b;  // Windows: a folder with other files in it
+    std::error_code ec, e2;
+    for (fs::recursive_directory_iterator it(fs::u8path(app), ec), end; !ec && it != end; it.increment(ec))
+      if (it->is_regular_file(e2) && !it->is_symlink(e2)) b += (double)it->file_size(e2);
+    return b;
+  };
   io.whyNot = [app] { return frame::whyNotReplaceable(app); };
   io.notNow = [this]() -> std::string {
     if (fFiles2->recording()) return "Stop the recording first.";
