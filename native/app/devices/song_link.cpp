@@ -70,8 +70,14 @@ Value bandsValue(const std::vector<Band>& bs) {
     o.set(fm::key("g"), Value::num(b.g));
     o.set(fm::key("q"), Value::num(b.q));
     o.set(fm::key("on"), Value::boolean(b.on));
-    o.set(fm::key("sl"), Value::num(12));
-    o.set(fm::key("pl"), Value::str("st"));
+    o.set(fm::key("sl"), Value::num(b.sl));
+    o.set(fm::key("pl"), Value::str(b.pl));
+    if (b.solo) o.set(fm::key("solo"), Value::boolean(true));
+    if (b.dyn || b.dr != Band().dr || b.th != Band().th) {
+      o.set(fm::key("dyn"), Value::boolean(b.dyn));
+      o.set(fm::key("dr"), Value::num(b.dr));
+      o.set(fm::key("th"), Value::num(b.th));
+    }
     out.push_back(o.build());
   }
   return fm::makeArr(std::move(out));
@@ -147,10 +153,21 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
         x.f = b.get("f").isNum() ? b.get("f").num() : 1000;
         x.g = b.get("g").num();
         x.q = b.get("q").isNum() ? b.get("q").num() : 1;
-        x.on = !(b.get("on").isBool() && !b.get("on").boolean());
+        auto yes = [&](const char* k) { Value v = b.get(k); return (v.isBool() && v.boolean()) || (v.isNum() && v.num() != 0); };
+        x.on = !b.get("on").isBool() || yes("on");
+        x.solo = yes("solo");
+        x.dyn = yes("dyn");
+        if (b.get("sl").num() > 0) x.sl = (int)b.get("sl").num();
+        if (b.get("pl").str() == "m" || b.get("pl").str() == "s") x.pl = std::string(b.get("pl").str());
+        if (b.get("dr").isNum()) x.dr = b.get("dr").num();
+        if (b.get("th").isNum()) x.th = b.get("th").num();
         s.bands.push_back(x);
       }
     }
+    if (Value E = p.get("eqs"); s.type == "eq" && E.isObj())
+      for (const char* k : {"sp", "res", "tilt", "rng", "pk"})
+        if (Value v = E.get(k); v.isStr()) s.eqs[k] = std::string(v.str());
+        else if (v.isNum()) s.eqs[k] = num(v.num());
     out.push_back(std::move(s));
   }
   return out;
@@ -167,7 +184,14 @@ Value fxValue(const Value& old, const DeviceState& s) {
   o = fm::objWith(o, fm::key("type"), Value::str(s.type));
   o = fm::objWith(o, fm::key("on"), Value::boolean(s.on));
   Value p = writeFlat(o.get("p"), s);
-  if (s.type == "eq") p = fm::objWith(p, fm::key("bands"), bandsValue(s.bands));
+  if (s.type == "eq") {
+    p = fm::objWith(p, fm::key("bands"), bandsValue(s.bands));
+    if (!s.eqs.empty()) {
+      fm::ObjBuilder e;
+      for (auto& [k, v] : s.eqs) e.set(fm::key(k), k == "tilt" || k == "rng" ? Value::num(std::atof(v.c_str())) : Value::str(v));
+      p = fm::objWith(p, fm::key("eqs"), e.build());
+    }
+  }
   if (s.type == "arp") p = fm::objWith(p, fm::key("steps"), stepsValue(s.steps));
   if (hasSidechain(s.type)) {
     const bool own = s.keySrc.empty(), inSrc = s.type == "duck" || s.type == "ftvs";
@@ -218,7 +242,8 @@ std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceSta
     for (size_t i = 0; i < s.bands.size(); ++i) {
       auto& b = s.bands[i];
       p += (i ? "," : "") + std::string("{\"t\":") + jstr(b.t) + ",\"f\":" + num(b.f) + ",\"g\":" + num(b.g) + ",\"q\":" + num(b.q) +
-           ",\"on\":" + (b.on ? "true" : "false") + ",\"sl\":12,\"pl\":\"st\"}";
+           ",\"on\":" + (b.on ? "true" : "false") + ",\"sl\":" + std::to_string(b.sl) + ",\"pl\":" + jstr(b.pl) + ",\"solo\":" +
+           (b.solo ? "true" : "false") + ",\"dyn\":" + (b.dyn ? "true" : "false") + ",\"dr\":" + num(b.dr) + ",\"th\":" + num(b.th) + "}";
     }
     p += "]";
   } else if (key == "steps") {

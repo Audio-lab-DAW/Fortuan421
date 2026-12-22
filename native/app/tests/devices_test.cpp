@@ -379,7 +379,7 @@ int main(int argc, char** argv) {
     }
     Band one{"peaking", 1000, 1, 6, true};
     check(std::fabs(one.db(1000) - 6) < 0.05 && std::fabs(one.db(100)) < 0.3, "eq: bell maths (6 dB at its frequency, flat far away)");
-    Band hp{"highpass", 100, 0.707, 0, true};
+    Band hp{"highpass", 100, 0.707, 0, true, 24};
     check(hp.db(25) < -30 && std::fabs(hp.db(2000)) < 0.2, "eq: low cut maths");
     SkRect pic = p->picture()->winRect();
     SkRect in = eqmap::inner(SkRect::MakeWH(pic.width(), pic.height()));

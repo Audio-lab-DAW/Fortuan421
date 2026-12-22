@@ -30,8 +30,8 @@ namespace {
 std::string gArgv0 = "Fortuan Native";
 
 // "...\"key\":[" -> the position after '[' (npos when missing)
-size_t arrayAt(const std::string& l, const char* key) {
-  size_t i = l.find(key);
+size_t arrayAt(const std::string& l, const char* key, size_t from = 0) {
+  size_t i = l.find(key, from);
   return i == std::string::npos ? i : i + std::strlen(key);
 }
 
@@ -221,6 +221,17 @@ class ThalEngine : public Engine {
     thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}");
   }
   void loudnessReset() override { thal::command("{\"cmd\":\"meters\",\"reset\":true}"); }
+  void eqSpectrum(const std::string& ids, const std::string& pre) override {
+    { std::lock_guard<std::mutex> g(fM); eqIds = ids; eqPre = pre; if (ids.empty()) fEqs.clear(); }
+    ++eqAsked;
+    post([q = "{\"cmd\":\"eqspec\",\"ids\":\"" + esc(ids) + "\",\"pre\":\"" + esc(pre) + "\"}"] { thal::command(q); });  // never the engine lock on the UI thread
+  }
+  bool eqSpectra(std::vector<EqSpectrum>& out) override {
+    std::lock_guard<std::mutex> g(fM);
+    out.clear();
+    out.swap(fEqs);
+    return !out.empty();
+  }
   std::string statusJson() override { return "{" + thal::status() + "}"; }
   double engineLoad() override {
     const thal::Load l = thal::load(), p = fLoadWas;
@@ -408,6 +419,7 @@ class ThalEngine : public Engine {
       return;
     }
     if (l.rfind("{\"ev\":\"meters\"", 0) != 0) return;
+    readEqs(l);
     std::vector<float> t;
     size_t i = arrayAt(l, "\"t\":[");
     if (i == std::string::npos) return;
@@ -447,9 +459,44 @@ class ThalEngine : public Engine {
     fLines.push_back({std::move(t), std::move(mv), std::move(sc), numbers(l, "\"li\":[")});
     while (fLines.size() > 32) fLines.pop_front();  // the UI has not looked for half a second: keep the newest
   }
-  static std::vector<float> numbers(const std::string& l, const char* key) {
+  // "eqs":{"<fx id>":["<200 bytes after the EQ>"(,"<before it>")], ...} (dB = 12 - byte / 2), and from
+  // "dr":{"<fx id>":[n, dB, dB, ...], ...} the moves of the same EQs' reacting bands
+  void readEqs(const std::string& l) {
+    const size_t at = l.find("\"eqs\":{");
+    if (at == std::string::npos) return;
+    const size_t dr = l.find("\"dr\":{");
+    std::vector<EqSpectrum> got;
+    size_t i = at + 7;
+    while (i < l.size() && l[i] == '"') {
+      const size_t e = l.find('"', i + 1);
+      if (e == std::string::npos) break;
+      EqSpectrum s;
+      s.id = l.substr(i + 1, e - i - 1);
+      i = l.find('[', e);
+      if (i == std::string::npos) break;
+      for (int k = 0; ++i < l.size() && l[i] == '"'; ++k) {
+        const size_t z = l.find('"', i + 1);
+        if (z == std::string::npos) return;
+        for (int8_t b : unbase64(l.substr(i + 1, z - i - 1))) (k ? s.pre : s.post).push_back(12 - (uint8_t)b / 2.f);
+        i = z + 1;
+        if (i < l.size() && l[i] == ']') break;
+      }
+      if (dr != std::string::npos)
+        if (const size_t d = l.find("\"" + s.id + "\":[", dr); d != std::string::npos) {
+          s.moves = numbers(l, ("\"" + s.id + "\":[").c_str(), dr);
+          if (!s.moves.empty()) s.moves.erase(s.moves.begin());  // how many reports it stands for
+        }
+      got.push_back(std::move(s));
+      if (++i < l.size() && l[i] == ',') ++i;
+    }
+    std::lock_guard<std::mutex> g(fM);
+    if (eqIds.empty()) return;
+    for (auto& s : got) fEqs.push_back(std::move(s));
+    if (fEqs.size() > 64) fEqs.erase(fEqs.begin(), fEqs.end() - 64);
+  }
+  static std::vector<float> numbers(const std::string& l, const char* key, size_t from = 0) {
     std::vector<float> o;
-    size_t i = arrayAt(l, key);
+    size_t i = arrayAt(l, key, from);
     while (i != std::string::npos && i < l.size() && l[i] != ']') {
       char* e = nullptr;
       o.push_back(std::strtof(l.c_str() + i, &e));
@@ -492,6 +539,7 @@ class ThalEngine : public Engine {
   std::unordered_map<std::string, std::string> fJobs;
   std::atomic<int> fJobN{0};
   struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; std::vector<float> li; };
+  std::vector<EqSpectrum> fEqs;  // the Pro EQs' spectra since the UI last looked
   std::deque<Line> fLines;  // meter lines since the UI last looked (task NPF: every one becomes a scrolling column)
   uint64_t fSeq = 0;
   std::vector<std::string> fIds;

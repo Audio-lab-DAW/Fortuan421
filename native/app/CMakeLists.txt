@@ -102,8 +102,8 @@ add_library(fn_core STATIC
   song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp arrange/track_drag.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/loudness.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
-  devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
-  song/devices_edit.cpp song/knobs.cpp devices/song_link.cpp devices/own_presets.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
+  devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/eq.cpp devices/eq_panel.cpp devices/browser.cpp
+  song/devices_edit.cpp song/knobs.cpp devices/song_link.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   plugins/plugins.cpp
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
@@ -311,7 +311,12 @@ if(NOT EMSCRIPTEN)
   endif()
   # own presets, track effects on / off, effect menus in the whole app
   add_executable(fortuan_native_extras_test tests/extras_test.cpp)
-  target_link_libraries(fortuan_native_extras_test PRIVATE fn_core)
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_extras_test PRIVATE fn_engine)
+    target_compile_definitions(fortuan_native_extras_test PRIVATE FN_EXTRAS_ENGINE=1)
+  else()
+    target_link_libraries(fortuan_native_extras_test PRIVATE fn_core)
+  endif()
   # automation by hand: the pencil, dots, bends, trim handle, shapes, clip envelopes, driven with pointer events
   add_executable(fortuan_native_lanes_test tests/lanes_test.cpp)
   target_link_libraries(fortuan_native_lanes_test PRIVATE fn_core)

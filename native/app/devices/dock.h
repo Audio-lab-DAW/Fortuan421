@@ -4,11 +4,13 @@
 // engine through params() as 'params' entries, so turning a dial never loads a new scene.
 #pragma once
 #include <functional>
+#include <map>
 #include <memory>
 #include <vector>
 #include <string>
 
 #include "devices/browser.h"
+#include "devices/macros.h"
 #include "devices/mods.h"
 #include "devices/own_presets.h"
 #include "devices/panel.h"
@@ -80,6 +82,24 @@ class DevicesDock : public ui::View {
   const OwnPresets& ownPresets() const { return fOwn; }
   std::function<void(const std::string& json)> saveOwn;
   std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
+  // the track's macro device, before its devices
+  MacroPanel* macros() const { return fMacros; }
+  void addMacros();
+  std::function<void(int track, const std::string& item, double v, double v2, int phase)> turnMacro;
+  std::function<void(int track, fm::Value macro, bool live)> setMacro;
+  std::function<void(int track, const std::string& item)> learnMacro;
+  std::function<fm::Value(const char* key)> viewValue;               // what the song keeps without an undo step
+  std::function<void(const char* key, fm::Value v)> setViewValue;
+  // a device in its own window over the arrangement (the pin button). The windows stay when another track is picked
+  void floatDevice(const std::string& id);              // of the shown track
+  bool floating(const std::string& id) const { return floatOf(trackId(), id) != nullptr; }
+  void setPins(const fm::Value& pins);                  // the song's: [{tid, fid, x, y}]
+  std::function<void(const fm::Value& pins)> savePins;  // a window opened, moved or closed
+  bool placed();                                        // after a window was moved: takes the devices' places out of the window's list
+  std::function<void(int track)> selectTrack;           // a window asks for its track in the dock (modulators)
+  size_t floats() const;                                // windows open now
+  FloatWindow* floatWindow(const std::string& tid, const std::string& id) const;
+  void eachFloat(const std::function<void(int track, DevicePanel& p)>& f) const;
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   TrackStrip* strip() const { return fStrip; }
   void devicesMenu();  // the "Devices" drop-down: browsers, drawers, which track
@@ -93,6 +113,46 @@ class DevicesDock : public ui::View {
 
  private:
   void rebuild();
+  // the track a change belongs to: the shown one, or the track of the window it comes from while its handler runs
+  int fCur = -1;
+  int cur() const { return fCur >= 0 ? fCur : fTrack; }
+  struct Scope {
+    DevicesDock* d;
+    int was;
+    Scope(DevicesDock* k, int t) : d(k), was(k->fCur) { d->fCur = t; }
+    ~Scope() { d->fCur = was; }
+  };
+  struct Float {
+    std::string tid, fid;
+    float x = 0, y = 0;
+    int at = -1, count = 0;  // its place in the chain when it was last seen
+    FloatWindow* win = nullptr;
+    std::string type;
+  };
+  std::vector<std::unique_ptr<Float>> fFloats;
+  std::map<std::string, std::unique_ptr<DeviceHost>> fHosts;  // per track; kept, a closing window's button may still run
+  std::vector<DeviceState> fBack;  // devices on their way back into the chain keep their preset's name
+  fm::Value fPins;                 // the song's list as last read or written
+  Float* floatOf(const std::string& tid, const std::string& id) const;
+  int trackIndex(const std::string& tid) const;
+  DeviceHost* floatHost(const std::string& tid);
+  template <class R, class... A>
+  std::function<R(A...)> within(const std::string& tid, std::function<R(A...)> fn) {  // fn with that track as the current one
+    return [this, tid, fn](A... a) -> R {
+      const int t = trackIndex(tid);
+      if (t < 0) return R();
+      Scope at(this, t);
+      return fn(std::forward<A>(a)...);
+    };
+  }
+  void open(Float& f, const DeviceState& s, const DeviceDef& d);
+  void close(Float& f);
+  void unfloat(const std::string& tid, const std::string& id);
+  void raise(const std::string& tid, const std::string& id);
+  void pinsChanged();
+  void syncFloats();
+  DevicePanel* panelOf(const std::string& id) const;  // in the chain or in its window
+  std::vector<ui::MenuItem> scoped(std::vector<ui::MenuItem> items);  // the entries run for the track the menu was opened for
   void changed(const DeviceState& s, const std::string& key);
   std::string pidOf(const std::string& id, const std::string& key) const;
   void looks();
@@ -109,6 +169,8 @@ class DevicesDock : public ui::View {
   void fxOnOff();
   void editFx(const std::function<void(std::vector<fm::Value>&)>& f);  // the effects list changed: one step, a new scene
   OwnPresets fOwn;
+  MacroPanel* fMacros = nullptr;
+  void syncMacros();
   fm::Value deviceValue(const std::string& id) const;  // the device as the song holds it
   void ownSave(const DeviceState& s, const std::string& name);
   void ownApply(const std::string& id, const std::string& name);
@@ -125,7 +187,7 @@ class DevicesDock : public ui::View {
   void wake(double now) override;
   std::string fShape;
   bool fDirty = false;
-  fm::Value trackValue() const { return fTracks.at((size_t)fTrack); }
+  fm::Value trackValue() const { return fTracks.at((size_t)cur()); }
   DeviceHost fHost;
   fm::Value fTracks;
   int fTrack = -1;

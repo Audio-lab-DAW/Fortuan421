@@ -231,6 +231,7 @@ bool Song::openValue(const Value& v, const std::string& nm) {
   name = nm;
   fStore.load(v);  // rebuilds (the store's listener)
   fSavedSeq = fStore.seq();
+  fViewDirty = false;
   return true;
 }
 
@@ -258,6 +259,11 @@ std::string Song::cover(const std::string& id) const {
 void Song::addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const {
   const std::string b = cover(text(value().get("info").get("coverId")));
   if (!b.empty()) parts.push_back({b.compare(0, 4, "\x89PNG") == 0 ? "cover/cover.png" : "cover/cover.jpg", b, Value()});
+}
+
+void Song::setViewValue(const char* key, Value v) {
+  fFile.view = fm::objWith(fFile.view.isObj() ? fFile.view : fm::emptyObj(), fm::key(key), std::move(v));
+  fViewDirty = true;
 }
 
 bool Song::saveCopy(const std::string& p, std::string& err) const {
@@ -290,11 +296,12 @@ bool Song::save(const std::string& to, std::string& err) {
   if (beforeSave) beforeSave(p);
   if (!fm::pf::save(p, value(), fFile.view, old, info, cache, err)) return false;
   fSavedSeq = fStore.seq();
+  fViewDirty = false;
   if (p != path || !fNewParts.empty()) {
     fNewParts.clear();  // now the .421 is the song's file (raw copies on the next save come from it)
     fm::pf::Song s;
     std::string e2;
-    if (fm::pf::open(p, s, e2)) { s.song = Value(); fFile = std::move(s); }
+    if (fm::pf::open(p, s, e2)) { s.song = Value(); s.view = fFile.view; fFile = std::move(s); }
     path = p;
   }
   if (afterSave) afterSave(*this);

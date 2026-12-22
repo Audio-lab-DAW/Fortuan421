@@ -20,7 +20,7 @@
 // Linear phase (task NB FX run 54, lane L's SND-5b, f.p.lin): the magnitude of a chain's stages (dynamic moves included)
 // at 2049 points, as a zero-phase spectrum, becomes a symmetric 3841-tap FIR (Hann window, centre 1920), run by uniform
 // partitioned FFT convolution in 128-frame partitions behind a 128-frame FIFO: exactly 2048 frames late at any rate and
-// any call size, the page's fxLat sends that 2048 as the track's delay (addedLatency stays 0). A changed shape is
+// any call size, which addedLatency tells the graph (delay compensation). A changed shape is
 // redesigned at most every 3 partitions and crossfaded over one partition; switching the mode fades the old path out
 // over 128 frames (and the FIR's input in), so the switch does not click.
 #pragma once
@@ -254,12 +254,16 @@ struct ProEQ : Processor {
     static constexpr int SW = 128;              // the mode switch's fade
     int swK = SW;                               // frames since the last mode switch
     bool applied = false;
+    int drN = 0; uint32_t drSeq = 0;            // the display report's clock
     explicit ProEQ(RenderContext& ctx) : sr(ctx.sampleRate), eqsC(&ctx) {}
     // task EQS S1 (alengine 0.80): the live spectrum. The playing project's EQ with its page id (p._nbid) gets a ring (eqs_spec.h);
     // while the page shows its display, process() copies its input and output there (reads only: the sound is the same)
     RenderContext* eqsC = nullptr; std::shared_ptr<eqs::Ring> eqsR; eqs::Writer eqsW;
     void ready() override { if (!eqsC || !eqsC->taps || eqsR) return; const JValue& id = p.at("_nbid"); if (id.t == JValue::String && !id.s.empty()) eqsR = eqs::attach(id.s); }
     bool worklet() const override { return false; }
+    // linear phase is 2048 frames late: the graph lines the other tracks up with it (the web page used to send that delay)
+    int addedLatency() const override { return Params::truthy(p.at("lin")) ? 2048 : 0; }
+    int maxAddedLatency() const override { return addedLatency(); }
 
     static bool has(const std::string& s, const char* sub) { return s.find(sub) != std::string::npos; }
     static bool isPass(const std::string& t) { return has(t, "pass") && t != "bandpass"; }                 // /pass/.test(t)&&t!=='bandpass'
@@ -480,8 +484,17 @@ struct ProEQ : Processor {
         } else if (outGain != 1.f) { gainFixed(outGain, oL, oL, n); if (!monoOut) gainFixed(outGain, oR, oR, n); }
         if (monoOut) std::copy(oL, oL + n, oR);
         eqsW.post(eqsR.get(), oL, oR, n);   // task EQS S1
+        if (!dets.empty() && (drN += n) >= 1024) { drN = 0; drSeq++; }
     }
     void flushTiny() override {}
+    // the display report: how far each reacting band moves now (dB, by band), one per 1024 frames
+    int drRead(float* o, uint32_t& seq) const override {
+        seq = drSeq;
+        const int k = drSeq ? (int)std::min<size_t>(bands.size(), DR_MAX) : 0;
+        for (int i = 0; i < k; i++) o[i] = 0;
+        for (const Det& d : dets) if (d.bi < k) o[d.bi] = (float)d.nv;
+        return k;
+    }
     std::vector<std::pair<std::string, double>> meters() const override { std::vector<std::pair<std::string, double>> r{{"auto", autoDb}, {"stages", (double)stages.size()}, {"lin", lin ? 1.0 : 0.0}};
         for (const Det& d : dets) r.push_back({"dyn" + std::to_string(d.bi), d.nv});
         return r; }
