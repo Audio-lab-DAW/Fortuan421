@@ -203,6 +203,13 @@ class FileServices {
   bool fWasPlaying = false, fHeardPlay = false;   // it played before Record; playback has begun since
   int fPass = 0, fTakes = 0;
   bool fLoopOn = false, fPunch = false;
+  // a recording with a fixed length (prefs rec.fixed, rec.fixedBars): how many beats after its start it ends, 0 = open
+  double fFixLen = 0, fFixFrom = 0;
+  int fFixPass = 0;             // the loop's pass it began in
+  bool fFixDone = false;        // it got there by itself
+  double fixedAt(double beat, int pass) const;       // beats since its start, loop passes counted
+  double fixedEnd(int* pass) const;                  // the song beat (and pass) it ends at
+  double fixedSeconds(double from) const;            // how long a take that began at `from` is
   double fLoopA = 0, fLoopB = 0;
   double fDrawnTo = 0;
   std::string fMonSent;                           // the monitor list the engine has
