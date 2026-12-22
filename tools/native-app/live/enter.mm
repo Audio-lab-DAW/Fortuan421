@@ -1,6 +1,19 @@
 // Update check on a Mac: loaded into the published app (DYLD_INSERT_LIBRARIES), it presses Return inside that app only,
 // every 4 s from second 15 on. No system permission is needed and no other app gets a key.
 #import <Cocoa/Cocoa.h>
+// a machine nobody sits at: with the display asleep or locked the app's frame clock stands still, so its own tick runs from a timer
+static NSView* ticker(NSView* v) {
+  if ([v respondsToSelector:@selector(tick)]) return v;
+  for (NSView* k in v.subviews) if (NSView* f = ticker(k)) return f;
+  return nil;
+}
+static void state() {
+  NSDictionary* d = CFBridgingRelease(CGSessionCopyCurrentDictionary());
+  for (NSWindow* w in NSApp.windows)
+    fprintf(stderr, "window %s visible %d on screen %d main %d; app active %d; display asleep %d; locked %s; tick view %d\n", w.title.UTF8String, w.visible,
+            (int)((w.occlusionState & NSWindowOcclusionStateVisible) != 0), w.mainWindow, NSApp.active, CGDisplayIsAsleep(CGMainDisplayID()),
+            [[d[@"CGSSessionScreenIsLocked"] description] UTF8String] ?: "no", ticker(w.contentView) != nil);
+}
 // Help > Check for Updates, as a click on the menu does it
 static bool menu(NSMenu* m) {
   [m update];
@@ -24,6 +37,13 @@ __attribute__((constructor)) static void start() {
   NSString* support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
   const char* home = getenv("CFFIXED_USER_HOME");
   if (!home || ![support hasPrefix:@(home)]) { fprintf(stderr, "would use the real settings (%s): stopped\n", support.UTF8String); _exit(9); }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    state();
+    NSWindow* w = NSApp.windows.firstObject;
+    NSView* t = ticker(w.contentView);
+    if (t && !(w.occlusionState & NSWindowOcclusionStateVisible))
+      [NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES block:^(NSTimer*) { [t performSelector:@selector(tick)]; }];
+  });
   if (!getenv("FN_LIVE_PRESS")) return;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
     if ((getenv("FN_LIVE_MENU") && *getenv("FN_LIVE_MENU"))) fprintf(stderr, "menu found: %d\n", menu(NSApp.mainMenu));
