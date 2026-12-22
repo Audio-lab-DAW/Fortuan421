@@ -3,6 +3,7 @@
 // Only the real app does this: Host::appPath() is empty in tests, self-tests and the browser.
 #include <atomic>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 
 #include "ai/ai.h"
@@ -40,7 +41,9 @@ void AppCore::wireUpdates() {
       r.timeoutS = 15;
       r.headers = {{"Cache-Control", "no-cache"}};
       auto res = std::make_shared<ai::HttpResponse>(http->send(r));
-      return [res, done] { done(res->status / 100 == 2, res->body); };
+      const std::string log = fHost.settingsDir() + "/update-log.txt";
+      std::ofstream(log, std::ios::app) << "answer " << res->status << " " << res->err << " " << res->body.size() << " bytes\n";
+      return [res, done, log] { std::ofstream(log, std::ios::app) << "pumped\n"; done(res->status / 100 == 2, res->body); };
     });
   };
   io.download = [this](const std::string& url, const std::string& dest, std::function<void(double)> progress, frame::UpdateIO::Done done) {

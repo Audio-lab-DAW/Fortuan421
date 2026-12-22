@@ -105,6 +105,12 @@ void AppFrame::begin() {
   updater.setOrigin("https://github.com/Audio-lab-DAW/");
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
+    {
+      std::ofstream f(fHost.settingsDir() + "/update-log.txt", std::ios::app);
+      f << "found " << v << " later " << saidLater(v) << " busy " << (updateBusy && updateBusy()) << " layers";
+      for (ui::View* l : fWin.layers()) f << " [" << l->describe() << "]";
+      f << "\n";
+    }
     if (saidLater(v)) return;
     fOffer = !offerUpdate();  // something is open or playing: a line now, the window when the user comes back to the app
     if (fOffer) notices.post("Fortuan " + v + " is out. Help > Check for Updates installs it.", 0, Notices::Once);
@@ -181,6 +187,11 @@ bool AppFrame::offerUpdate() {
 }
 
 void AppFrame::checkUpdatesQuietly() {
+  {
+    std::ofstream f(fHost.settingsDir() + "/update-log.txt", std::ios::app);
+    f << (long long)unixNow() << " look: starting " << fStarting << " flag " << prefs.flag("general.checkUpdates") << " io " << updater.hasIO() << " ci " << updater.fromCI()
+      << " busy " << (updateBusy && updateBusy()) << " offer " << fOffer << " state " << Updater::stateName(updater.state()) << " last " << fUpdateLook << "\n";
+  }
   if (fStarting || !prefs.flag("general.checkUpdates") || !updater.hasIO() || !updater.fromCI()) return;
   if (updateBusy && updateBusy()) return;
   if (fOffer && updater.state() == Updater::Available) {
