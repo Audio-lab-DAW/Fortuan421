@@ -26,12 +26,16 @@ namespace {
 // ---------------------------------------------------------------------------------------------- the page's icons
 const Icon kSamples{16, {{"M2 8v0M4.4 5.5v5M6.8 3v10M9.2 6v4M11.6 4.5v7M14 7.2v1.6", 1.5f}}};
 const Icon kMagnet{16, {{"M4.3 3v5.6a3.7 3.7 0 0 0 7.4 0V3", 3.2f}}};
+const Icon kOverlap{16, {{"M3 2.5h5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-5a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z", 1.2f},
+                         {"M8 6.5h5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-5a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z", 1.2f}}};
 const Icon kChevron{10, {{"M2.5 4l2.5 2.5L7.5 4", 1.4f}}};
 const Icon kMouseL{10, {{"M5 1h0a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h0a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4z", 1.1f}, {"M5 1v5H1V5a4 4 0 0 1 4-4z", 0}}};
+const Icon kMouseR{10, {{"M5 1h0a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h0a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4z", 1.1f}, {"M5 1v5h4V5a4 4 0 0 0-4-4z", 0}}};
 const Icon kPointer{16, {{"M4 2l8.2 7.2-3.6.4 2.1 4.1-1.7.9-2.1-4.2L4 13z", 0}}};
 const Icon kScissors{16, {{"M5 4.5a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0zM5 11.5a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0zM4.6 5.6 14 11M4.6 10.4 14 5", 1.4f}}};
 const Icon kWarpTool{16, {{"M2 13V3M14 13V3M5 8h6M7 6l-2 2 2 2M9 6l2 2-2 2", 1.4f}}};
 const Icon kPitchTool{16, {{"M2 11c2 0 2-6 4-6s2 6 4 6 2-6 4-6", 1.5f}}};
+const Icon kMenuTool{16, {{"M3 4h10M3 8h10M3 12h10", 1.4f}}};
 const Icon kUndo{16, {{"M5.5 4 2.5 7l3 3", 1.7f}, {"M3 7h6.5a3.5 3.5 0 0 1 0 7H8", 1.7f}}};
 const Icon kRedo{16, {{"M10.5 4 13.5 7l-3 3", 1.7f}, {"M13 7H6.5a3.5 3.5 0 0 0 0 7H8", 1.7f}}};
 const Icon kTime{16, {{"M2.6 8A5.4 5.4 0 1 0 4.2 4.2", 1.6f}, {"M1.8 2.6v2.6h2.6", 1.6f}, {"M8 5v3.2l2.1 1.4", 1.6f}}};
@@ -590,8 +594,29 @@ void ArrangeScreen::buildTopBar() {
     SkRect r = fSnapBtn->winRect();
     openMenu(*window(), items, {r.left(), r.bottom() + 2});
   };
-  // the left-click tool
-  WebGroup* gt = group(54);
+  // Overlap (the page's drag mode): the native app has the plain overlap only, for now
+  WebGroup* go = group(95);
+  auto* ov = go->add<WebButton>("Overlap", &kOverlap);
+  ov->first = true;
+  ov->chevron = true;
+  ov->grow();
+  ov->tip = "Drag mode: what happens when you drop a clip on another one";
+  ov->onClick = [this, ov] {
+    std::vector<MenuItem> items;
+    const char* nm[4] = {"Overlap: clips can lie on top of each other", "No overlap", "X-fade", "Shuffle"};
+    for (int i = 0; i < 4; ++i) {
+      MenuItem m;
+      m.label = nm[i];
+      m.check = true;
+      m.checked = i == 0;
+      m.disabled = i > 0;
+      items.push_back(m);
+    }
+    SkRect r = ov->winRect();
+    openMenu(*window(), items, {r.left(), r.bottom() + 2});
+  };
+  // the two tool picks: left-click tool, right-click tool
+  WebGroup* gt = group(107);
   auto toolIcon = [this]() -> const Icon* {
     return tool == Tool::Scissors ? &kScissors : tool == Tool::Warp ? &kWarpTool : tool == Tool::Pitch ? &kPitchTool : &kPointer;
   };
@@ -616,6 +641,23 @@ void ArrangeScreen::buildTopBar() {
     add("Pitch", tool == Tool::Pitch, [this] { if (runCmd) runCmd("cpt.tool"); else setTool(Tool::Pitch); frameStateChanged(); });
     SkRect r = tl->winRect();
     openMenu(*window(), items, {r.left(), r.bottom() + 2});
+  };
+  auto* tr = gt->add<WebButton>("", nullptr);
+  fToolR = tr;
+  tr->grow();
+  tr->tip = "Right-click tool: the menu";
+  tr->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) {
+    drawIcon(c, kMouseR, SkRect::MakeXYWH(b.left() + 2, b.centerY() - 7, 10, 14), 0xff8a8e99);
+    drawIcon(c, kMenuTool, SkRect::MakeXYWH(b.left() + 19, b.centerY() - 7.5f, 15, 15), 0xff8a8e99);
+    drawIcon(c, kChevron, SkRect::MakeXYWH(b.left() + 37, b.centerY() - 6, 12, 12), 0xff8a8e99);
+  };
+  tr->onClick = [this, tr] {
+    MenuItem m;
+    m.label = "Menu";
+    m.check = true;
+    m.checked = true;
+    SkRect r = tr->winRect();
+    openMenu(*window(), {m}, {r.left(), r.bottom() + 2});
   };
   // automation recording (Read / Touch / Latch) and the archive
   WebGroup* ga = group(118);
@@ -816,8 +858,8 @@ void ArrangeScreen::buildBottom() {
   };
   fClock = bar->add<ArrClock>();
   bar->add<View>()->grow();
-  // the Arrangement / Clips switch and the loop dock (native, Ilja kept them); Live stays hidden until its pads do something
-  WebGroup* gv = group(132);
+  // the Arrangement / Clips / Live switch and the loop dock (native, Ilja kept them)
+  WebGroup* gv = group(168);
   const char* mn[3] = {"Arrange", "Clips", "Live"};
   const float mw[3] = {60, 42, 36};
   for (int i = 0; i < 3; ++i) {
@@ -833,7 +875,6 @@ void ArrangeScreen::buildBottom() {
   fModeBtn[0]->tip = "The arrangement";
   fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across (Tab)";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars";
-  fModeBtn[2]->setHidden(true);
   auto* dk = gv->add<WebButton>("", &kDock, [this] { setDock(!fDockOn); });
   fDockBtn = dk;
   dk->grow();
@@ -857,7 +898,7 @@ void ArrangeScreen::buildBottom() {
   lat->tip = "For playing live: draws the arrangement simply; meters are never slowed";
   lat->onClick = [this, lat] {
     std::vector<MenuItem> items;
-    const char* nm[3] = {"Off", "Auto (Clips view, playing loops)", "On"};
+    const char* nm[3] = {"Off", "Auto (clip and Live views, playing loops)", "On"};
     for (int i = 0; i < 3; ++i) {
       MenuItem m; m.label = nm[i]; m.check = true; m.checked = latency == i;
       m.run = [this, i] { setLatency(i); };

@@ -363,7 +363,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::unique_ptr<View> fBottomOwn;
   ArrMapPanel* fMap = nullptr;
   CpuMeter* fCpu = nullptr;
-  Button *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr;
+  Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr;
   LocatorLcd *fLocL = nullptr, *fLocR = nullptr;
   friend class LocatorLcd;
   friend class ArrMapPanel;
