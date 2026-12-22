@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 9): device pictures per family (see pictures.h).
 #include "devices/pictures.h"
 
+#include "devices/eq.h"
+
 #include "core/text.h"
 #include "modules/skparagraph/include/Paragraph.h"
 
@@ -156,6 +158,7 @@ float biquadMag(float f, float f0, float q, int kind) {  // rough analog magnitu
   return 1;
 }
 void eq(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  if (a.eq) return a.eq->draw(c, b, a);
   grid(c, b, a.th, 6, 4);
   const auto& t = a.d.type;
   float f0 = p.v({"freq", "cutoff"}, 1000), q = std::max(0.2f, p.v({"q", "res"}, 1));
@@ -176,7 +179,7 @@ void eq(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
     curve(c, b, a.col, 200, [&](float x) {
       double hz = eqmap::hz(b, b.left() + x * b.width()), d = 0;
       for (auto& q : B) d += q.db(hz);
-      return 0.5f + (float)d / 36;
+      return 0.5f + (float)d / 48;
     }, true, 1.8f);
     c->drawLine(b.left(), b.centerY(), b.right(), b.centerY(), stroke(withAlpha(a.th.ink, 0.15f), 1));
     if (!a.thumb)
@@ -832,8 +835,9 @@ namespace eqmap {
 SkRect inner(const SkRect& r) { return r.makeInset(10, 10); }
 float x(const SkRect& in, double hz) { return in.left() + in.width() * (float)(std::log(std::clamp(hz, 20.0, 20000.0) / 20) / std::log(1000.0)); }
 double hz(const SkRect& in, float x) { return 20 * std::pow(1000.0, std::clamp((x - in.left()) / in.width(), 0.f, 1.f)); }
-float y(const SkRect& in, double db) { return in.centerY() - in.height() * (float)(std::clamp(db, -18.0, 18.0) / 36); }
-double db(const SkRect& in, float y) { return std::clamp((in.centerY() - y) / in.height() * 36.0, -18.0, 18.0); }
+float yFree(const SkRect& in, double db) { return in.centerY() - in.height() * (float)(std::clamp(db, -60.0, 60.0) / 48); }
+float y(const SkRect& in, double db) { return yFree(in, std::clamp(db, -24.0, 24.0)); }
+double db(const SkRect& in, float y) { return std::clamp((in.centerY() - y) / in.height() * 48.0, -24.0, 24.0); }
 SkColor bandColor(int i) {
   static const SkColor c[12] = {0xffff6b6b, 0xffff9a3c, 0xfff5c84c, 0xffc6e05a, 0xff3ecf8e, 0xff2ad4c0,
                                 0xff4cc9f0, 0xff4c8dff, 0xff7b7bff, 0xffb583ff, 0xffe57bff, 0xffff7bb8};

@@ -245,7 +245,18 @@ static DeviceDef readDef(const Json& j, bool inst) {
       if (auto* bs = x.find("bands"); bs && bs->type == Json::Arr) {
         q.hasBands = true;
         for (auto& b : bs->a)
-          if (b.a.size() >= 4) q.bands.push_back(Band{b.a[0].str(), b.a[1].num(), b.a[2].num(), b.a[3].num(), true});
+          if (b.a.size() >= 4) {  // [type, Hz, Q, dB, {sl, pl, dyn, dr, th}]
+            Band x{b.a[0].str(), b.a[1].num(), b.a[2].num(), b.a[3].num(), true};
+            if (b.a.size() >= 5) {
+              const Json& o = b.a[4];
+              if (auto* n = o.find("sl")) x.sl = (int)n->num();
+              x.pl = o.get("pl", x.pl);
+              if (auto* n = o.find("dyn")) x.dyn = n->num() != 0;
+              if (auto* n = o.find("dr")) x.dr = n->num();
+              if (auto* n = o.find("th")) x.th = n->num();
+            }
+            q.bands.push_back(x);
+          }
       }
       if (auto* v = x.find("v"); v && v->find("steps") && v->find("steps")->type == Json::Arr)
         for (auto& s : v->find("steps")->a)
@@ -325,6 +336,10 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
     s.bands = {{"highpass", 30, .7, 0, false}, {"lowshelf", 120, .7, 0, true}, {"peaking", 400, 1, 0, true},
                {"peaking", 1500, 1, 0, true}, {"peaking", 5000, 1, 0, true}, {"highshelf", 10000, .7, 0, true},
                {"lowpass", 18000, .7, 0, false}};
+  if (d.type == "eq") {
+    s.bands.front().sl = s.bands.back().sl = 24;
+    s.s["an"] = "post";
+  }
   if (d.type == "arp") s.steps.assign(16, Step());
   return s;
 }
@@ -354,40 +369,51 @@ const char* bandTypeName(const std::string& t) {
 
 double Band::db(double hz, double sr) const {
   if (!on) return 0;
-  const double kPi = 3.14159265358979;
-  double w0 = 2 * kPi * std::clamp(f, 10.0, sr * 0.49) / sr, cw = std::cos(w0), sw = std::sin(w0);
-  double Q = std::max(0.1, q), alpha = sw / (2 * Q);
-  double gain = g;
-  std::string type = t;
-  if (type == "tilt") { type = "highshelf"; }
-  double A = std::pow(10.0, gain / 40);
-  double b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
-  if (type == "peaking") {
-    b0 = 1 + alpha * A; b1 = -2 * cw; b2 = 1 - alpha * A; a0 = 1 + alpha / A; a1 = -2 * cw; a2 = 1 - alpha / A;
-  } else if (type == "lowshelf" || type == "highshelf") {
-    double sa = 2 * std::sqrt(A) * alpha, s = type == "lowshelf" ? 1 : -1;
-    b0 = A * ((A + 1) - s * (A - 1) * cw + sa);
-    b1 = s * 2 * A * ((A - 1) - s * (A + 1) * cw);
-    b2 = A * ((A + 1) - s * (A - 1) * cw - sa);
-    a0 = (A + 1) + s * (A - 1) * cw + sa;
-    a1 = -s * 2 * ((A - 1) + s * (A + 1) * cw);
-    a2 = (A + 1) + s * (A - 1) * cw - sa;
-  } else if (type == "highpass") {
-    b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
-  } else if (type == "lowpass") {
-    b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
-  } else if (type == "notch") {
-    b0 = 1; b1 = -2 * cw; b2 = 1; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
-  } else if (type == "bandpass") {
-    b0 = alpha; b1 = 0; b2 = -alpha; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+  if (t == "tilt") {  // two shelves, half the gain each way
+    Band lo = *this, hi = *this;
+    lo.t = "lowshelf"; lo.g = -g / 2;
+    hi.t = "highshelf"; hi.g = g / 2;
+    return lo.db(hz, sr) + hi.db(hz, sr);
   }
-  double w = 2 * kPi * hz / sr, c1 = std::cos(w), s1 = std::sin(w), c2 = std::cos(2 * w), s2 = std::sin(2 * w);
-  double nr = b0 + b1 * c1 + b2 * c2, ni = -(b1 * s1 + b2 * s2);
-  double dr = a0 + a1 * c1 + a2 * c2, di = -(a1 * s1 + a2 * s2);
-  double m = std::sqrt((nr * nr + ni * ni) / std::max(1e-30, dr * dr + di * di));
-  double db = 20 * std::log10(std::max(1e-9, m));
-  if (type == "highpass" || type == "lowpass") db *= 2;  // the page's default 24 dB/oct slope for the cuts
-  return db;
+  const double kPi = 3.14159265358979;
+  const double w0 = 2 * kPi * std::clamp(f, 10.0, sr * 0.49) / sr, cw = std::cos(w0), sw = std::sin(w0);
+  const double w = 2 * kPi * hz / sr, c1 = std::cos(w), s1 = std::sin(w), c2 = std::cos(2 * w), s2 = std::sin(2 * w);
+  auto stage = [&](double Q) {
+    const double alpha = sw / (2 * Q), A = std::pow(10.0, g / 40);
+    double b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+    if (t == "peaking") {
+      b0 = 1 + alpha * A; b1 = -2 * cw; b2 = 1 - alpha * A; a0 = 1 + alpha / A; a1 = -2 * cw; a2 = 1 - alpha / A;
+    } else if (t == "lowshelf" || t == "highshelf") {
+      const double sa = 2 * std::sqrt(A) * alpha, s = t == "lowshelf" ? 1 : -1;
+      b0 = A * ((A + 1) - s * (A - 1) * cw + sa);
+      b1 = s * 2 * A * ((A - 1) - s * (A + 1) * cw);
+      b2 = A * ((A + 1) - s * (A - 1) * cw - sa);
+      a0 = (A + 1) + s * (A - 1) * cw + sa;
+      a1 = -s * 2 * ((A - 1) + s * (A + 1) * cw);
+      a2 = (A + 1) + s * (A - 1) * cw - sa;
+    } else if (t == "highpass") {
+      b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+    } else if (t == "lowpass") {
+      b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+    } else if (t == "notch") {
+      b0 = 1; b1 = -2 * cw; b2 = 1; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+    } else if (t == "bandpass") {
+      b0 = alpha; b1 = 0; b2 = -alpha; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+    }
+    const double nr = b0 + b1 * c1 + b2 * c2, ni = -(b1 * s1 + b2 * s2);
+    const double dr = a0 + a1 * c1 + a2 * c2, di = -(a1 * s1 + a2 * s2);
+    return 10 * std::log10(std::max(1e-18, (nr * nr + ni * ni) / std::max(1e-30, dr * dr + di * di)));
+  };
+  if (t == "lowshelf" || t == "highshelf") return stage(.70710678);  // a shelf's Q does nothing in 421Thalamus
+  if (t != "highpass" && t != "lowpass") return stage(std::max(.1, q));
+  // a cut: Butterworth stages of 12 dB, the last one takes the resonance (dev_eq.h)
+  const int n = std::max(1, (int)std::lround(sl / 12.0));
+  double d = 0;
+  for (int k = 0; k < n; ++k) {
+    const double bw = 1 / (2 * std::cos(kPi * (2 * k + 1) / (4 * n)));
+    d += stage(k == n - 1 ? bw * std::max(.3, q) / .70710678 : bw);
+  }
+  return d;
 }
 
 }  // namespace fn::dev

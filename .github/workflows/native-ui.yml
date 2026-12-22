@@ -201,6 +201,7 @@ jobs:
         run: |
           set -o pipefail
           build/fortuan_native_extras_test --out nui-out/extras | tee extras.txt
+          build/fortuan_native_extras_test --out nui-out/extras-engine --engine 3 | tee -a extras.txt
           { echo "### Linux device extras"; echo; echo '```'; grep -v '^ok' extras.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Automation by hand (pencil, dots, bends, trim, shapes, clip envelopes)
         run: |
