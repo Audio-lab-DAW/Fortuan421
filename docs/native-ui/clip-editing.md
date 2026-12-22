@@ -59,3 +59,13 @@ redrawn): panel 6-8 ms, Slices tab 7-10 ms, Strip silence / Bounce windows 11-15
 Parity ids covered: `behaviour:clip-devices-md-clip-devices-on-audio-clips-c-cd-pitc` (without the Pitch Editor),
 `behaviour:clip-edit-commands-md-audio-clip-right-click-edit-commands-st` (strip silence, consolidate, bounce in place;
 split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
+
+## Bounce (rest/bounce.cpp)
+
+One command does the work behind Bounce in place, Consolidate, Commit, Glue on audio, "MIDI clip to audio" and Paste as audio;
+each keeps its own entry in the menus. `rest::runBounce(BouncePlan)`:
+
+- audio clips in place: `clipfx::bounce`, rendered at once. What a clip was stays in `c.cdu` (`v` 2: gain and fades too), so
+  "Bring back the original" works after cuts and trims.
+- MIDI clips, "On a new track", "Track effects", a whole track or group, Paste as audio: the engine bounces a part of the song
+  (`Song::sceneJsonPart`), one part after the other, and all of it lands as one undo step. The originals are muted, not deleted.

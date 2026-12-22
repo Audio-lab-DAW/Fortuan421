@@ -362,10 +362,10 @@ void testSongCache() {
   // Commit / Uncommit
   check(commit(*model, "c1", d), "Commit: the devices baked into new audio");
   Value c1 = model->clip("c1");
-  check(c1.get("cdu").isObj() && !c1.get("cd").isObj() && std::string(c1.get("buf").str()).rfind("cmt", 0) == 0, "Commit: c.cdu keeps the old settings, the clip plays new audio");
+  check(c1.get("cdu").isObj() && !c1.get("cd").isObj() && std::string(c1.get("buf").str()).rfind("bnc", 0) == 0, "Commit: c.cdu keeps the old settings, the clip plays new audio");
   cache.changed(5);
   check(!S0->playAs.count("c1") && S0->sceneJson(48000, d).find(std::string(c1.get("buf").str()) + ".wav") != std::string::npos, "Commit: the engine plays the committed file");
-  check(uncommit(*model, "c1") && model->clip("c1").get("cd").get("st").num() == 3, "Uncommit: the settings come back");
+  check(unbounce(*model, "c1") && model->clip("c1").get("cd").get("st").num() == 3, "Uncommit: the settings come back");
   // Strip silence on c2 (tone, silence, tone)
   int n = stripPreview(*model, "c2", StripOpts{});
   check(n == 2 && stripSilence(*model, "c2", StripOpts{}) && S0->tracks[1].clips.size() == 2, "Strip silence: c2 becomes 2 clips");
@@ -375,10 +375,15 @@ void testSongCache() {
   check(bounce(*model, {"c3"}, d, BounceOpts{}) == 1, "Bounce in place: one clip");
   Value c3 = model->clip("c3");
   check(c3.isObj() && !c3.get("cd").isObj() && !c3.get("fi").isNum() && S0->peaks.count(std::string(c3.get("buf").str())), "Bounce: new audio, devices and fades baked in, a waveform for it");
+  check(c3.get("cdu").get("v").num() == 2 && unbounce(*model, "c3"), "Bounce: the original can be brought back");
+  c3 = model->clip("c3");
+  check(c3.get("cd").get("pol").boolean() && c3.get("fi").isNum() && !c3.get("cdu").isObj(), "Bring back the original: devices and fades are settings again");
+  check(bounce(*model, {"c3"}, d, BounceOpts{false, false}) == 1 && model->clip("c3").get("fi").isNum() && !model->clip("c3").get("cd").isObj(),
+        "Bounce without gain and fades: they stay on the clip");
   std::vector<std::string> two;
   for (auto& c : S0->tracks[1].clips) two.push_back(c.id);
   BounceOpts co;
-  co.consolidate = true;
+  co.one = true;
   check(bounce(*model, two, d, co) == 1 && S0->tracks[1].clips.size() == 1 && std::fabs(S0->tracks[1].clips[0].len - 8) < 0.05, "Consolidate: the two parts become one clip again");
   // To drum pads
   model->setClip("c1", {{"cd", obj({{"sl", sliceValue(SliceSet{true, "grid", 1, 1, {}, 1, 0})}})}}, "Slice");
@@ -597,9 +602,13 @@ void testApp() {
   R.shot("clipfx_bounce");
   if (ui::View* b = R.findAny("Bounce")) { (void)b; }
   // the window's own Bounce button is the last button with that text: run it through the window instead
-  for (ui::View* l : R.win().layers()) if (l->describe() == "Bounce") {
-    std::function<void(ui::View*)> walk = [&](ui::View* v) { for (auto& k : v->children()) { if (k->describe() == "Bounce" && k.get() != l && k->canFocus()) { R.click(k.get()); return; } walk(k.get()); } };
+  for (ui::View* l : R.win().layers()) if (l->describe() == "Bounce window") {
+    for (const char* t : {"Bounce in place", "Consolidate", "Include gain and fades", "Cancel"}) check(R.find(l, t), std::string("Bounce window: ") + t + " is there");
+    ui::View* go = nullptr;  // found first, clicked after: the click closes the window
+    std::function<void(ui::View*)> walk = [&](ui::View* v) { for (auto& k : v->children()) { if (k->describe() == "Bounce" && k->canFocus()) go = k.get(); walk(k.get()); } };
     walk(l);
+    if (go) R.click(go);
+    break;
   }
   R.settle();
   check(A->song()->tracks[1].clips.size() == 1, "Consolidate: one clip");

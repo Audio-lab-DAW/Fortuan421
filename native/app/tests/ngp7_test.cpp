@@ -366,6 +366,65 @@ int main(int argc, char** argv) {
   for (int i = 0; i < 10; ++i) settle(0.05);
   check(S->tracks.size() == nt2 + 1 && S->tracks.back().kind == "audio", "a MIDI clip bounced to a new audio track");
 
+  // ---- Bounce: a track, a group, paste as audio, glue on audio (the test clock's bounce writes a tone)
+  {
+    auto wait = [&](size_t n) { for (int i = 0; i < 200 && S->tracks.size() < n; ++i) settle(0.02); return S->tracks.size() == n; };
+    std::string scene1 = S->sceneJsonPart(48000, S->audioDir(), {{S->tracks[midiT].id}, {midi}, "", false});
+    std::string scene2 = S->sceneJsonPart(48000, S->audioDir(), {{S->tracks[midiT].id}, {}, "", true});
+    check(scene1.size() < scene2.size(), "the scene of one clip is smaller than the one of its track");
+    size_t n = S->tracks.size();
+    const std::string mt = S->tracks[midiT].id;
+    rest::BouncePlan p;
+    p.track = mt;
+    check(rest::runBounce(*app, p) && wait(n + 1), "Bounce a track: a new audio track");
+    int i = S->trackIndex(mt);
+    check(S->tracks[i].mute && S->tracks[i + 1].kind == "audio" && S->tracks[i + 1].clips.size() == 1 && S->tracks[i + 1].name == S->tracks[i].name + " (audio)",
+          "Bounce a track: right below the original, which is muted");
+    A->edited(false);
+    S->undo();
+    A->edited(true);
+    check(S->tracks.size() == n && !S->tracks[S->trackIndex(mt)].mute, "Bounce a track is one undo step");
+    std::string gid;
+    for (auto& t : S->tracks) if (t.group) for (auto& k : S->tracks) if (k.grp == t.id && !k.clips.empty()) gid = t.id;
+    if (gid.empty()) std::printf("     no group with clips in this song\n");
+    else {
+      p.track = gid;
+      check(rest::runBounce(*app, p) && wait(n + 1) && S->tracks[S->trackIndex(gid)].mute, "Bounce a group: one new audio track, the group is muted");
+      S->undo();
+      A->edited(true);
+    }
+    // paste as audio, on the bounced track, at the cursor
+    A->select({midi}, false);
+    A->copySelection(false);
+    int at = -1;
+    for (int k = 0; k < (int)S->tracks.size(); ++k) if (S->tracks[k].kind == "audio") at = k;
+    A->selectTrack(at);
+    A->locate(200);
+    const size_t c0 = S->tracks[at].clips.size();
+    R.run("edit.pasteAudio");
+    for (int k = 0; k < 200 && S->tracks[at].clips.size() == c0; ++k) settle(0.02);
+    bool there = false;
+    for (auto& c : S->tracks[at].clips) there |= !c.midi && std::fabs(c.start - 200) < 1e-6;
+    check(there && S->tracks.size() == n, "Paste as audio: the copied MIDI clip is audio at the cursor, on the selected audio track");
+    // Glue: two audio clips that are not one recording become one
+    std::vector<std::string> ids;
+    for (auto& c : S->tracks[at].clips) ids.push_back(c.id);
+    if (ids.size() >= 2) {
+      A->select(ids, false);
+      R.run("clip.glue");
+      settle(0.1);
+      check(S->tracks[at].clips.size() == 1, "Glue joins audio clips into one");
+    }
+    // the window
+    A->select({midi}, false);
+    R.run("clip.bounce");
+    settle(0.3);
+    shot("bounce-midi");
+    check(rest::findSheet("bounce") != nullptr, "Bounce opens for a MIDI clip");
+    if (auto* w = rest::findSheet("bounce")) w->close();
+    settle(0.2);
+  }
+
   // ---- the CPU window and stems by group
   R.run("view.cpuPer");
   for (int i = 0; i < 10; ++i) settle(0.05);
