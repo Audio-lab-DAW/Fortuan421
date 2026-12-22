@@ -1,3 +1,4 @@
+v1.827 In the Mixer, the pan strips show the live stereoscope again, and the stereo pictures no longer flicker: they fade out softly, so you can read the shape while it plays.
 v1.826 Crash fixed: a song with a long track name that has a special character in it (such as "Riff 169 (bounced) · Other") closed the app when it opened on the Mac. Names with accents, dots or symbols are now cut cleanly in every window.
 v1.823 Instruments that are silent rest until their next note, so songs with many tracks need much less of the processor. Exporting stems is several times faster, and several stems are made at the same time.
 v1.823 Right-click an effect and pick "Freeze up to here": the track plays a recording up to that effect, and the effects after it stay live.
