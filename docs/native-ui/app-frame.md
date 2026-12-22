@@ -19,7 +19,7 @@ wakes from the window's frame clock (settings are saved 0.5 s after the last cha
 - **What is published:** `native-ui.yml` (job publish) adds `fortuan-native-manifest.json` to each release, made by `tools/native-app/make_manifest.py`:
   version, build, notes, and url, size and SHA-256 per platform. The app always reads it from `releases/latest/download/`. Keep stable: the two zip
   names, the `Fortuan Native` folder in the Windows zip, `--latest`, the bundle's program name.
-- **When it looks:** after the start and when the app comes to the front, at most every 4 hours, never while the song plays, records or runs the
+- **When it looks:** after the start (once the splash is gone) and when the app comes to the front, at most every 4 hours, never while the song plays, records or runs the
   benchmark; no timer. Settings > General > Look for new versions by itself turns that off. By hand: Help > Check for Updates, or Settings. A copy
   without a build number (built by hand) never looks by itself; self-tests, benchmark runs and tests have no `Host::appPath()` and no updater at all.
 - **What happens** (`core/app_update.cpp` connects `frame/updater.*`, `ai/net.h` and `frame/update_install.*`): Update now downloads into
@@ -99,6 +99,8 @@ Parity ids covered: `window:ovKeys`, `window:cpuPop`, `window:uywM`, `window:toa
 
 ## Song files: tabs, templates, windows (task W1-A)
 
+- Undo history in the file: `history/index.json` in the web app's format (`model/pf421.h`: `History`, `readHistory`, `pack`). Every save writes the last undo and redo steps (Settings > Project, 40), nearest first until 15 % of the song's audio (32 to 256 MB) is used; a step is a list of `obj/` pieces, shared with the song's own. `Song::open` puts them back with `Store::restoreSteps` (states only, no operations). Pieces that nothing names are left out of the next save. Templates get no history. 
+- Time Machine versions in the file (`core/song_versions.cpp`, `readVersions`, `readVersion`, `pack`): the same index holds the song's versions (ids `nv-...`; the web app's own ids stay; `sr` = stars). A save writes the whole list of the Time Machine: names, hearts and stars always, then the daily ones, then the newest while there is room. Opening a song puts the file's versions into the list (`TimeMachine::takeIn`, matched by id); their data stays in the file (`Snapshot::away`, read through `fetch`). Versions of the web app are never thinned out (`earlier`). With the Time Machine off, the file keeps the versions it has; with `project.undoInFile` off, they move to the settings folder.
 - `native/app/core/song_tabs.cpp`: up to seven songs in tabs; a waiting tab keeps its song (undo, view, play position). Its right-click menu is the web app's, entry for entry. Unsaved work of a closed tab is kept (`core/song_keep.cpp`; + > Bring back an unsaved song).
 - `core/song_windows.cpp`: New project (`project.new`) and Song info (`project.songInfo`). The cover is `info.coverId` (SHA-256) and the file part `cover/cover.jpg|png`.
 - `core/templates.{h,cpp}`: the five built-in templates (the web app's layouts: groups, returns, sends, master chain). Your own are whole songs in `<settings>/templates/<name>.421` (`project.saveTemplate`: everything, or tracks, devices and mixer).

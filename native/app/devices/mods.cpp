@@ -123,6 +123,8 @@ Value without(const Value& arr, size_t i) {
 
 }  // namespace
 
+Value newModulator(const std::string& type) { return modNew(type); }
+
 // ---------------------------------------------------------------- picture
 void ModPicture::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
@@ -240,7 +242,7 @@ std::vector<std::pair<std::string, std::string>> ModulatorsView::types() {
 
 std::vector<ui::MenuItem> ModulatorsView::targets() {
   std::vector<ui::MenuItem> items, more;
-  if (fFocus) for (auto& p : fFocus->params) items.push_back({p.label, [this, k = p.k] { addRoute(k); }});
+  if (fFocus && fFocus->automates()) for (auto& p : fFocus->params) items.push_back({p.label, [this, k = p.k] { addRoute(k); }});
   if (tracks) {
     const Value T = tracks();
     int ti = -1;
@@ -269,7 +271,7 @@ std::vector<ui::MenuItem> ModulatorsView::sources() {
   const Value T = tracks ? tracks() : Value();
   for (size_t i = 0; i < T.size(); ++i) {
     const std::string id(T.at(i).get("id").str());
-    if (id == fTrack || id.empty()) continue;
+    if (id == fTrack || id.empty() || id == "@master") continue;
     ui::MenuItem m{std::string(T.at(i).get("name").str()), [this, id] { setP("src", Value::str(id)); later(); }};
     m.check = true;
     m.checked = id == cur;

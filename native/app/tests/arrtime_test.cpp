@@ -1,0 +1,711 @@
+// Fortuan Native (task W1-C): song time, sections, markers and scenes as a song, headless.
+//   fortuan_native_arrtime_test --out DIR   (exit code 0 = every check passed; PNGs in DIR)
+// A small song written here checks every beat after a block move, copy, insert and delete (clips, notes, automation,
+// chords, markers); then Fractals with the real pointer on the sections row.
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <set>
+#include <string>
+
+#include "arrange/arrange.h"
+#include "arrange/sections.h"
+#include "arrange/swatches.h"
+#include "core/app_core.h"
+#include "frame/frame.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "json.h"
+#include "platform/fontmgr.h"
+#include "song/arrange_range.h"
+#include "song/arrange_time.h"
+#include "song/shape.h"
+#include "song/song.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+
+namespace {
+int gFails = 0, gChecks = 0;
+void check(bool ok, const std::string& what) {
+  ++gChecks;
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+bool eq(double a, double b, double t = 1e-6) { return std::fabs(a - b) < t; }
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+// sections A [0,16) B [16,32) C [32,48); a clip per section, a chain of repeats over C, a long clip over A and B
+const char* kSong = R"({"bpm":120,"tracks":[
+ {"id":"t1","name":"Bass","kind":"inst","color":"#4cc9f0","vol":0.8,"pan":0,"clips":[
+  {"id":"a","name":"A","start":0,"len":16,"off":0,"notes":[{"p":60,"s":1,"l":1,"v":1}]},
+  {"id":"b","name":"B","start":16,"len":16,"off":0,"notes":[{"p":62,"s":2,"l":1,"v":1}]},
+  {"id":"c1","name":"C","start":32,"len":8,"off":0,"rg":"R","rgL":8,"notes":[{"p":64,"s":0,"l":1,"v":1}]},
+  {"id":"c2","name":"C","start":40,"len":8,"off":0,"rg":"R","rgL":8,"notes":[{"p":64,"s":0,"l":1,"v":1}]}]},
+ {"id":"t2","name":"Pad","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"lanes":["p:t:t2:vol"],"clips":[
+  {"id":"long","name":"Long","start":8,"len":16,"off":0,"notes":[{"p":50,"s":0,"l":4,"v":1},{"p":52,"s":10,"l":2,"v":1}]}]}],
+ "sections":[{"id":"sA","name":"A","start":0,"len":16,"color":"#4cc9f0"},{"id":"sB","name":"B","start":16,"len":16,"color":"#7a8bff"},
+  {"id":"sC","name":"C","start":32,"len":16,"color":"#f472b6"}],
+ "chords":[{"b":0,"l":16,"r":0,"q":"maj"},{"b":16,"l":32,"r":5,"q":"min"}],
+ "barNotes":[{"bar":5,"text":"B starts"}],
+ "pauto":{"t:t2:vol":[{"b":0,"v":0.2},{"b":16,"v":0.2},{"b":32,"v":0.8},{"b":48,"v":0.4}]},
+ "ses":{"v":1,"q":1,"sc":[{"id":"s1","n":"Intro"},{"id":"s0","n":"Empty"},{"id":"s2","n":"Drop"},{"id":"d","n":"Dock 1"}],
+  "sl":{"t1":{"s1":{"id":"x1","name":"L","start":0,"len":4,"off":0,"notes":[]},"d":{"id":"x4","start":0,"len":4,"off":0,"notes":[]}},
+        "t2":{"s2":{"id":"x2","name":"L2","start":0,"len":12,"off":0,"notes":[]}}}}})";
+
+struct Heard { double b; int p; bool operator<(const Heard& o) const { return b != o.b ? b < o.b : p < o.p; } };
+std::set<std::pair<long, int>> heard(const song::Song& s) {  // every note start on the time line, in 1/1000 beats
+  std::set<std::pair<long, int>> r;
+  for (auto& t : s.tracks) for (auto& c : t.clips) for (auto& n : c.notes) if (n.s >= 0) r.insert({std::lround((c.start + n.s) * 1000), n.p});
+  return r;
+}
+const song::Clip* clip(const song::Song& s, const std::string& id) { int t, c; return s.findClip(id, t, c) ? &s.tracks[t].clips[c] : nullptr; }
+std::string names(const song::Song& s) { std::string r; for (auto& x : s.sections) r += x.name + ":" + std::to_string((int)std::lround(x.start)) + "+" + std::to_string((int)std::lround(x.len)) + " "; return r; }
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "arrtime-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
+  for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--out") out = argv[i + 1];
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::create_directories(out + "/state");
+  for (auto& e : fs::directory_iterator(out + "/state")) fs::remove_all(e.path());
+  out = fs::absolute(out).string();
+
+  fm::Value V;
+  std::string perr;
+  check(fm::json::read(kSong, V, perr), "the test song reads " + perr);
+  auto lane = [](const song::Song& s, double b) { return song::ptsAt(s.pauto.at("t:t2:vol"), b, -1); };
+  // ---- the song's side
+  {
+    song::Song s;
+    s.openValue(V, "small");
+    const auto h0 = heard(s);
+    check(s.sections.size() == 3 && s.tracks.size() == 2, "the small song opens");
+    // C goes before B: the old beats [32,48) sound at 16, [16,32) at 32
+    check(s.moveBlock(32, 48, 16, false), "C moves before B");
+    check(names(s) == "A:0+16 C:16+16 B:32+16 ", "the sections follow (" + names(s) + ")");
+    auto h = heard(s);
+    check(h.count({1000, 60}) && h.count({34000, 62}) && h.count({16000, 64}) && h.count({24000, 64}) && h.size() == h0.size(), "every note moved with its bars");
+    check(clip(s, "c1") && !clip(s, "c1")->rg.empty() && clip(s, "c1")->rg == clip(s, "c2")->rg, "the chain of repeats stays one clip");
+    check(clip(s, "long") && eq(clip(s, "long")->len, 8) && s.tracks[1].clips.size() == 2 && h.count({34000, 52}), "a clip over the edge is cut there and both halves sound at their bars");
+    bool same = true;
+    song::Song o;
+    o.openValue(V, "small");
+    for (double b = 0.25; b < 48; b += 0.5) same = same && eq(lane(s, b < 16 ? b : b < 32 ? b - 16 + 16 : b), lane(o, b < 16 ? b : b < 32 ? b + 16 : b - 16), 2e-4);
+    check(same, "the volume lane plays the same line in every moved bar");
+    check(s.value().get("barNotes").at(0).get("bar").num() == 9, "a note pinned to a bar moves with it");
+    check(s.chords().size() == 3 || s.chords().size() == 2, "the chord lane is cut with the song (" + std::to_string(s.chords().size()) + ")");
+    check(s.undo() && heard(s) == h0 && names(s) == names(o) && eq(lane(s, 40), lane(o, 40)), "one undo step brings all of it back");
+    // moved to the right: A behind C
+    check(s.moveBlock(0, 16, 48, false) && names(s) == "B:0+16 C:16+16 A:32+16 " && heard(s).count({33000, 60}), "A moves behind C (" + names(s) + ")");
+    s.undo();
+    check(!s.moveBlock(16, 32, 20, false) && !s.moveBlock(16, 32, 32, false), "a drop inside itself or at its own edge changes nothing");
+    // a copy
+    check(s.moveBlock(0, 16, 32, true) && names(s) == "A:0+16 B:16+16 A:32+16 C:48+16 ", "Alt: a copy of A before C (" + names(s) + ")");
+    std::set<std::string> ids;
+    size_t n = 0;
+    for (auto& t : s.tracks) for (auto& c : t.clips) { ids.insert(c.id); ++n; }
+    check(ids.size() == n && clip(s, "a") && eq(clip(s, "a")->start, 0) && heard(s).count({33000, 60}) && heard(s).count({1000, 60}), "the copy has clips of its own");
+    check(eq(lane(s, 40), 0.2) && eq(lane(s, 63.99), lane(o, 47.99), 1e-3), "the copy brings its automation, the rest shifts");
+    s.undo();
+    // time edits carry the automation now
+    check(s.editTime(0, 16, 24) && eq(lane(s, 20), 0.2) && eq(lane(s, 40), 0.8) && names(s) == "A:0+16 B:24+16 C:40+16 ", "insert time: automation and sections move (" + names(s) + ")");
+    s.undo();
+    s.editTime(0, 20, 28);
+    check(names(s) == "A:0+16 B:16+24 C:40+16 ", "bars inserted inside a section make it longer (" + names(s) + ")");
+    s.undo();
+    check(s.editTime(1, 16, 32) && names(s) == "A:0+16 C:16+16 " && eq(lane(s, 8), 0.2) && eq(lane(s, 16.01), 0.8, 2e-3) && eq(lane(s, 15.9), 0.2, 2e-3), "delete time closes the gap in the lanes too");
+    s.undo();
+    // a bent and a shaped line keep their form when cut in the middle
+    std::vector<song::Pt> pts(2);
+    pts[0].b = 0; pts[0].v = 0; pts[0].c = 0.6;
+    pts[1].b = 32; pts[1].v = 1;
+    for (const char* sh : {"", "sc", "st"}) {
+      pts[0].s = sh;
+      auto q = song::relayPoints(pts, {{0, 16, 0}, {16, song::kSongEnd, 24}});
+      double worst = 0;
+      for (double b = 0.13; b < 32; b += 0.37) worst = std::max(worst, std::fabs(song::ptsAt(pts, b, 0) - song::ptsAt(q, b < 16 ? b : b + 8, 0)));
+      check(worst < 0.02, std::string("a line of shape '") + sh + "' cut in the middle keeps its form (off by " + std::to_string(worst) + ")");
+    }
+    const size_t before = s.pauto["t:t2:vol"].size();
+    s.editTime(0, 60, 64);
+    check(s.pauto["t:t2:vol"].size() == before, "an edit behind the last dot adds none");
+    s.undo();
+    // a time range over tracks and lanes
+    {
+      const song::RangeSel r{8, 24, {0, 1}, {"t:t2:vol"}};
+      const auto d = s.copyRange(r);
+      check(d.rows.size() == 2 && d.rows[0].clips.size() == 2 && d.rows[1].clips.size() == 1 && eq(d.lanes[0].pts.back().b, 16), "a range holds the pieces inside it");
+      check(s.clearRange(r) && eq(clip(s, "a")->len, 8) && !clip(s, "long") && heard(s).size() == 3, "delete leaves the rest where it was (" + std::to_string(heard(s).size()) + ")");
+      check(names(s) == names(o), "the sections stay");
+      s.undo();
+      check(s.moveRange(r, 40, 0, false) && heard(s).count({40000, 50}) && !heard(s).count({8000, 50}) && eq(clip(s, "long")->start, 40), "moved: the clips lie at the new place, the ids stay");
+      bool lin = true;
+      for (double b = 40.05; b < 55.9; b += 0.5) lin = lin && eq(lane(s, b), lane(o, b - 32), 2e-3);
+      check(lin && eq(lane(s, 36), lane(o, 36), 2e-3), "its automation came along, the lane beside it is untouched");
+      s.undo();
+      check(s.moveRange(r, 12, 0, false) && heard(s).count({12000, 50}) && heard(s).count({22000, 62}), "a move that overlaps its old place");
+      s.undo();
+      check(heard(s) == h0 && eq(lane(s, 40), lane(o, 40)), "one undo step each");
+      check(s.moveRange(r, 48, 0, true) && heard(s).count({8000, 50}) && heard(s).count({48000, 50}), "Shift: a copy, the old one stays");
+      std::set<std::string> u;
+      size_t k = 0;
+      for (auto& t : s.tracks) for (auto& c : t.clips) { u.insert(c.id); ++k; }
+      check(u.size() == k, "the copy has ids of its own");
+      s.undo();
+      const song::RangeSel one{0, 8, {0}, {}};
+      check(!s.rangeFits(s.copyRange(r), 1) && s.moveRange(one, 0, 1, false) && heard(s).count({1000, 60}) && s.tracks[1].clips.size() == 2, "to the next track, where every row fits");
+      s.undo();
+      check(s.rippleRange({0, 16, {0}, {}}, 32) && heard(s).count({17000, 60}) && heard(s).count({2000, 62}) && heard(s).count({8000, 50}) && names(s) == names(o), "Shift-drag: the row closes up behind it, the other track and the sections stay");
+      s.undo();
+      check(s.cutAcross({0, 1}, 12) && s.tracks[0].clips.size() == 5 && s.tracks[1].clips.size() == 2 && heard(s) == h0 && !s.cutAcross({0}, 60), "a cutting line cuts what it crosses");
+      s.undo();
+      check(s.muteRange({4, 12, {0}, {}}) && s.tracks[0].clips.size() == 6, "mute cuts at the edges and mutes the middle (" + std::to_string(s.tracks[0].clips.size()) + ")");
+      int muted = 0;
+      for (auto& c : s.tracks[0].clips) muted += c.mute;
+      check(muted == 1 && s.muteRange({4, 12, {0}, {}}), "once more unmutes it");
+      s.undo();
+      s.undo();
+      check(s.splitRange({4, 12, {0}, {}}) && s.tracks[0].clips.size() == 6 && heard(s) == h0, "split at the edges keeps every note");
+      s.undo();
+    }
+    // sections and markers
+    const int i = s.addSection("Outro", 48, 8);
+    check(i == 3 && s.sections[3].name == "Outro" && s.setSections({{3, 52, 4, "End", 0xff34d399}}, "x") && s.sections[3].name == "End" && eq(s.sections[3].start, 52) && s.sections[3].color == 0xff34d399, "a section: add, rename, move, resize, recolour");
+    check(s.removeSection(3) && s.sections.size() == 3 && s.tracks[0].clips.size() == 4, "removing a label keeps the music");
+    const std::string m = s.addMarker("Drop", 32);
+    check(!m.empty() && s.markers.size() == 1 && s.moveBlock(32, 48, 0, false) && eq(s.markers[0].b, 0), "a marker moves with its section");
+    std::string err;
+    const std::string f = out + "/small.421";
+    check(s.save(f, err), "the song saves " + err);
+    song::Song r;
+    check(r.open(f, err) && r.markers.size() == 1 && r.markers[0].name == "Drop" && names(r) == names(s) && heard(r) == heard(s), "and opens again with its sections and markers");
+    // tempo changes and time signatures go along (as in the web app)
+    {
+      fm::Value W = V;
+      auto js = [&](const char* t) { fm::Value x; fm::json::read(t, x, perr); return x; };
+      W = fm::objWith(W, fm::key("tempo"), js(R"([{"b":16,"bpm":90},{"b":32,"bpm":150}])"));
+      song::Song q;
+      q.openValue(W, "tempo");
+      auto L = [&] { std::string r; char b[48]; for (auto& p : q.tempo.pts) { std::snprintf(b, sizeof b, "%g:%g%s ", p.b, p.bpm, p.ramp ? "~" : ""); r += b; } return r; };
+      auto G = [&] { std::string r; char b[48]; for (auto& p : q.sigs.list) { std::snprintf(b, sizeof b, "%g:%d/%d ", p.b, p.n, p.d); r += b; } return r; };
+      check(q.moveBlock(32, 48, 16, false) && q.tempo.bpmAt(20) == 150 && q.tempo.bpmAt(40) == 90 && q.tempo.bpmAt(8) == 120, "a moved section takes its tempo along (" + L() + ")");
+      check(q.undo() && L() == "0:120 16:90 32:150 ", "undo brings the tempo back (" + L() + ")");
+      q.editTime(0, 16, 24);
+      check(q.tempo.bpmAt(20) == 120 && q.tempo.bpmAt(26) == 90 && q.tempo.bpmAt(42) == 150, "inserted bars push the tempo changes (" + L() + ")");
+      W = fm::objWith(V, fm::key("tempo"), js(R"([{"b":32,"bpm":240}])"));
+      W = fm::objWith(W, fm::key("tempoRamp0"), fm::Value::boolean(true));
+      q.openValue(W, "glide");
+      q.moveBlock(16, 32, 0, false);
+      check(eq(q.tempo.bpmAt(0), 180, 0.1) && eq(q.tempo.bpmAt(15.9), 240, 1) && eq(q.tempo.bpmAt(16), 120, 0.1) && eq(q.tempo.bpmAt(31.9), 180, 1) && eq(q.tempo.bpmAt(33), 240, 0.1), "a glide cut in two keeps both halves (" + L() + ")");
+      W = fm::objWith(V, fm::key("sigs"), js(R"([{"b":16,"n":3,"d":4},{"b":28,"n":4,"d":4}])"));
+      q.openValue(W, "sigs");
+      check(q.moveBlock(16, 28, 0, false) && G() == "0:3/4 12:4/4 ", "time signatures too (" + G() + ")");
+    }
+    // linked clips (links.cpp)
+    {
+      song::Song q;
+      q.openValue(V, "small");
+      auto cv = [&](const std::string& id) { return q.clipValue(id); };
+      auto dots = [&](const std::string& id, const char* k) { std::string r; fm::Value p = cv(id).get("env").get(k); char b[48]; for (size_t i = 0; i < p.size(); ++i) { std::snprintf(b, sizeof b, "%g:%g ", p.at(i).get("b").num(), p.at(i).get("v").num()); r += b; } return r; };
+      const std::vector<std::string> two = q.duplicateClips({"a"});
+      check(two.size() == 1 && q.linkClips({"a"}, two) && clip(q, "a")->linked && clip(q, two[0])->linked && !clip(q, "b")->linked, "a clip and its linked copy carry the link");
+      const std::string d = two[0];
+      q.setPoints(0, "vol", "a", {{0, 0.2}, {8, 0.9}}, false, "Envelope");
+      check(dots(d, "vol") == "0:0.2 8:0.9 ", "an envelope drawn in one is in the other (" + dots(d, "vol") + ")");
+      check(q.undo() && dots(d, "vol").empty() && dots("a", "vol").empty(), "one undo step takes both back");
+      q.redo();
+      // the copy starts 4 beats into the content: its envelope keeps in step with the notes
+      q.editClip(d, "Offset", [](fm::Value& c) { c = fm::objWith(fm::objWith(c, fm::key("off"), fm::Value::num(4)), fm::key("len"), fm::Value::num(12)); return true; });
+      check(dots("a", "vol") == "0:0.2 8:0.9 ", "a resize is no edit to share");
+      q.setPoints(0, "vol", "a", {{0, 0.5}, {10, 1}}, false, "Envelope");
+      check(dots(d, "vol") == "-4:0.5 6:1 ", "a copy with an offset gets it in content time (" + dots(d, "vol") + ")");
+      q.setPoints(0, "pan", d, {{1, 0.3}}, false, "Envelope");
+      check(dots("a", "pan") == "5:0.3 ", "and the other way round (" + dots("a", "pan") + ")");
+      auto ns = q.clipNotes("a");
+      ns[0].p = 72;
+      q.setClipNotes("a", ns, true);
+      ns[0].p = 74;
+      q.setClipNotes("a", ns, true);
+      q.endGesture();
+      check(q.clipNotes(d)[0].p == 74 && eq(clip(q, d)->len, 12), "notes follow while dragging, the length stays its own");
+      check(q.unlinkClips({d}) == 1 && !clip(q, "a")->linked, "made unique: no link left to show");
+      q.setPoints(0, "vol", "a", {{0, 1}}, false, "Envelope");
+      check(dots(d, "vol") == "-4:0.5 6:1 ", "a unique clip stays as it is");
+      // audio: gain and warp
+      const std::string au = R"({"bpm":120,"tracks":[{"id":"w","name":"Vox","kind":"audio","vol":0.8,"pan":0,"clips":[{"id":"p","link":"L1","start":0,"len":8,"off":0,"buf":"x","dur":4,"gain":0},{"id":"q","link":"L1","start":8,"len":8,"off":2,"buf":"x","dur":4,"gain":0,"fi":1},{"id":"r","start":16,"len":8,"off":0,"buf":"x","dur":4,"gain":0}]}]})";
+      fm::Value AV;
+      check(fm::json::read(au, AV, perr), "an audio song reads " + perr);
+      song::Song w;
+      w.openValue(AV, "audio");
+      const std::vector<song::WarpPt> wp = {{0, 0}, {2, 5}};
+      w.setClipGain("p", -6);
+      w.setWarp("p", true, &wp, false);
+      check(eq(clip(w, "q")->gain, -6) && clip(w, "q")->warpOn && clip(w, "q")->warp.size() == 2 && eq(clip(w, "q")->fi, 1) && eq(clip(w, "q")->off, 2), "gain and warp follow, fades and offset stay its own");
+      check(eq(clip(w, "r")->gain, 0) && !clip(w, "r")->warpOn, "a clip of the same recording without the link does not");
+    }
+    // scenes as a song
+    double from = 0;
+    song::Song k;
+    k.openValue(V, "small");
+    check(k.layOutScenes(8, &from) == 2 && eq(from, 48), "two scenes with loops laid out behind the song");
+    check(names(k) == "A:0+16 B:16+16 C:32+16 Intro:48+32 Drop:80+32 ", "a section for each (" + names(k) + ")");
+    double end = 0;
+    int reps = 0;
+    for (auto& c : k.tracks[1].clips) if (c.start >= 80 - 1e-9) { end = std::max(end, c.start + c.len); ++reps; }
+    check(reps == 3 && eq(end, 112) && !k.tracks[1].clips.back().rg.empty(), "a 3 bar loop fills 8 bars, the last repeat cut at the end");
+    check(k.undo() && k.sections.size() == 3 && k.tracks[1].clips.size() == 1, "one undo step takes the layout back");
+  }
+
+  // ---- on screen, with the real pointer
+  TestHost host;
+  host.dir = out + "/state";
+  const int W = 1440, H = 900;
+  AppCore app(host, 0, false);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  double now = 0;
+  auto settle = [&](double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) { now += 1 / 60.0; if (app.needsFrame(now)) { app.draw(surf->getCanvas(), W, H, 1, now); app.frameDone({1, -1, 16}); } } };
+  auto shot = [&](const std::string& name) {
+    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  };
+  settle();
+  check(app.openSong(songPath), "Fractals opens");
+  ui::ArrangeScreen* A = app.arrangement();
+  settle(0.6);
+  song::Song* S = A->song();
+  shot("1-row-off");
+  const SkRect cb = A->corner()->button(2), cw = A->corner()->winRect();
+  auto down = [&](float x, float y, uint32_t m = 0, int button = 0, int clicks = 1) { app.pointer({PointerEvent::Down, x, y, button, clicks, m}); };
+  auto move = [&](float x, float y, uint32_t m = 0) { app.pointer({PointerEvent::Move, x, y, 0, 1, m}); };
+  auto up = [&](float x, float y, uint32_t m = 0) { app.pointer({PointerEvent::Up, x, y, 0, 1, m}); };
+  auto type = [&](const std::string& s) { KeyEvent a; a.down = true; a.key = Key::A; a.mods = kCtrl; app.key(a); TextEvent te; te.utf8 = s; app.text(te); KeyEvent k; k.down = true; k.key = Key::Enter; app.key(k); settle(); };
+  check(A->sectionRow->hidden(), "the sections row is off at first");
+  down(cw.left() + cb.centerX(), cw.top() + cb.centerY());
+  up(cw.left() + cb.centerX(), cw.top() + cb.centerY());
+  settle();
+  check(!A->sectionRow->hidden() && A->sectionRowOn, "the flag button shows it");
+  check(eq(A->headers()->winRect().top(), A->timeline()->winRect().top(), 0.6), "headers and tracks still line up");
+  A->view().ppb = 3;
+  A->view().x0 = 0;
+  A->viewChanged();
+  settle();
+  shot("2-row-on");
+  auto P = [&](const SkRect& r, float fx) { const SkRect w = A->sectionRow->winRect(); return SkPoint{w.left() + r.left() + r.width() * fx, w.top() + r.centerY()}; };
+  const std::string n0 = S->sections[0].name, n1 = S->sections[1].name;
+  const double l0 = S->sections[0].len, l1 = S->sections[1].len;
+  const auto h0 = heard(*S);
+  SkPoint a = P(A->sectionRow->sectionRect(1), 0.5f), b = P(A->sectionRow->sectionRect(0), 0.2f);
+  const int loads = A->stats.loads;
+  down(a.x(), a.y());
+  move(a.x() - 6, a.y());
+  move(b.x(), b.y());
+  settle();
+  shot("3-drag");
+  check(A->dropBeat == 0 && S->sections[0].name == n0 && (int)A->stats.loads == loads, "a drag shows where the block would go; the song waits");
+  up(b.x(), b.y());
+  settle();
+  S = A->song();
+  check(S->sections[0].name == n1 && S->sections[1].name == n0 && eq(S->sections[1].start, l1) && eq(S->sections[1].len, l0), "released: the second section plays first");
+  check((int)A->stats.loads == loads + 1, "the engine loads once");
+  check(heard(*S).size() == h0.size(), "no note is lost (" + std::to_string(h0.size()) + ")");
+  A->undo();
+  settle();
+  S = A->song();
+  check(heard(*S) == h0 && S->sections[0].name == n0, "undo");
+  // an edge: the neighbour follows
+  a = P(A->sectionRow->sectionRect(0), 1);
+  down(a.x() - 2, a.y());
+  move(a.x() + 8, a.y());
+  move(a.x() + 12, a.y());
+  up(a.x() + 12, a.y());
+  settle();
+  S = A->song();
+  check(S->sections[0].len > l0 && eq(S->sections[1].start, S->sections[0].start + S->sections[0].len), "the edge between two sections moves both");
+  A->undo();
+  settle();
+  // as in the web app: a click loops a section, the next one ends that; a drag in the empty strip draws one
+  a = P(A->sectionRow->sectionRect(1), 0.5f);
+  down(a.x(), a.y());
+  up(a.x(), a.y());
+  check(A->sectionLooped(1) && eq(A->cursor(), A->song()->sections[1].start), "a click loops the section");
+  down(a.x(), a.y());
+  up(a.x(), a.y());
+  check(!A->song()->loopOn, "another click ends the loop");
+  {
+    const size_t n = A->song()->sections.size();
+    const double end = A->song()->sections.back().start + A->song()->sections.back().len;
+    A->view().x0 = end;
+    A->viewChanged();
+    settle();
+    const SkRect w = A->sectionRow->winRect();
+    auto X = [&](double b) { return w.left() + float((b - A->view().x0) * A->view().ppb); };
+    down(X(end + 8), w.centerY() + 4);
+    move(X(end + 12), w.centerY() + 4);
+    move(X(end + 24), w.centerY() + 4);
+    settle();
+    shot("3b-draw");
+    up(X(end + 24), w.centerY() + 4);
+    settle();
+    type("Coda");
+    S = A->song();
+    check(S->sections.size() == n + 1 && S->sections.back().name == "Coda" && eq(S->sections.back().start, end + 8) && eq(S->sections.back().len, 16), "a drag in the empty strip draws a section");
+    while (A->song()->sections.size() > n) if (!A->song()->undo()) break;
+    A->edited(false);
+    A->view().x0 = 0;
+    A->viewChanged();
+    settle();
+  }
+  const float rx = A->ruler()->winRect().left() + 30, ry = A->ruler()->winRect().top() + 4;  // the loop band
+  A->loopRange(0, 32);
+  down(rx, ry, 0, 1);
+  app.pointer({PointerEvent::Up, rx, ry, 1, 1, 0});
+  check(!A->song()->loopOn && A->song()->loopB > 0, "right click on the loop: off, the bar stays");
+  down(rx, ry, 0, 1);
+  app.pointer({PointerEvent::Up, rx, ry, 1, 1, 0});
+  check(A->song()->loopB <= A->song()->loopA, "right click again: the bar is gone");
+  // rename by double click
+  a = P(A->sectionRow->sectionRect(0), 0.5f);
+  down(a.x(), a.y());
+  up(a.x(), a.y());
+  down(a.x(), a.y(), 0, 0, 2);
+  up(a.x(), a.y());
+  settle();
+  type("Opening");
+  check(A->song()->sections[0].name == "Opening", "double click renames (" + A->song()->sections[0].name + ")");
+  // menus and markers
+  A->locate(20);
+  app.frame().cmds.run("arr.marker");
+  settle();
+  S = A->song();
+  check(S->markers.size() == 1 && eq(S->markers[0].b, 20) && !A->sectionRow->hidden(), "a marker at the playhead");
+  check(eq(A->headers()->winRect().top(), A->timeline()->winRect().top(), 0.6), "the row grew, headers and tracks line up");
+  a = P(A->sectionRow->markerRect(0), 0.1f);
+  down(a.x(), a.y());
+  move(a.x() + 20, a.y());
+  move(a.x() + 24, a.y());
+  up(a.x() + 24, a.y());
+  settle();
+  check(A->song()->markers[0].b > 24, "a marker drags");
+  A->setDock(true);
+  a = P(A->sectionRow->sectionRect(2), 0.5f);
+  down(a.x(), a.y(), 0, 1);
+  settle();
+  shot("4-menu-marker-dock");
+  app.ui().closeLayersAbove(nullptr);
+  A->setDock(false);
+  bool picked = false;
+  ui::openSwatches(app.ui(), {400, 300}, song::sectionColors()[2], song::sectionColors(), [&](SkColor c) { picked = c == song::sectionColors()[7]; });
+  settle();
+  shot("5-colours");
+  down(400 + 8 + 26 + 12, 300 + 8 + 26 + 12);
+  settle();
+  check(picked, "a colour square is picked with a click");
+  // a track's name and colour
+  {
+    int ti = -1;
+    for (size_t t = 0; t < A->song()->tracks.size() && ti < 0; ++t) if (!A->song()->tracks[t].group) ti = (int)t;
+    A->song()->showLane(ti, "p:t:" + A->song()->tracks[ti].id + ":vol", true);
+    A->song()->setPoints(ti, "p:t:" + A->song()->tracks[ti].id + ":vol", "", {{4, 0.5}}, false);
+    A->edited(false);
+    settle();
+    const SkRect hw = A->headers()->winRect(), nr = A->headers()->nameRect(ti);
+    const float nx = hw.left() + nr.left() + 12, ny = hw.top() + nr.centerY();
+    auto dbl = [&] { down(nx, ny); up(nx, ny); down(nx, ny, kAlt, 0, 2); up(nx, ny); settle(); };
+    dbl();
+    check(A->nameField() != nullptr, "double click on the name opens a field on it");
+    shot("8-rename");
+    type("Boom");
+    check(!A->nameField() && A->song()->tracks[ti].name == "Boom", "Enter keeps the name (" + A->song()->tracks[ti].name + ")");
+    check(A->song()->tracks[ti].lanes.back().label.rfind("Boom", 0) == 0 || A->song()->tracks[ti].lanes.back().label == "Volume", "its lane label follows (" + A->song()->tracks[ti].lanes.back().label + ")");
+    dbl();
+    TextEvent te;
+    te.utf8 = "Nope";
+    app.text(te);
+    KeyEvent esc;
+    esc.down = true;
+    esc.key = Key::Escape;
+    app.key(esc);
+    settle();
+    check(!A->nameField() && A->song()->tracks[ti].name == "Boom", "Escape leaves the old name");
+    dbl();
+    te.utf8 = "Thump";
+    app.text(te);
+    const SkRect tw = A->timeline()->winRect();
+    down(tw.left() + 30, tw.bottom() - 20);
+    up(tw.left() + 30, tw.bottom() - 20);
+    settle();
+    check(!A->nameField() && A->song()->tracks[ti].name == "Thump", "a click elsewhere keeps what was typed (" + A->song()->tracks[ti].name + ")");
+    int gi = -1;
+    for (size_t t = 0; t < A->song()->tracks.size() && gi < 0; ++t) if (A->song()->tracks[t].group) gi = (int)t;
+    check(A->song()->setTrackColor(gi, ui::trackColors()[9], true), "a group with all its tracks gets one colour");
+    bool all = true;
+    for (auto& t : A->song()->tracks) if (t.grp == A->song()->tracks[gi].id) all = all && t.color == ui::trackColors()[9];
+    check(all, "every track in it has it");
+    A->edited(false);
+    A->trackColor(ti, {260, 200});
+    settle();
+    shot("9-track-colour");
+    app.ui().closeLayersAbove(nullptr);
+    while (A->song()->tracks[ti].name == "Thump" || A->song()->tracks[ti].name == "Boom") if (!A->song()->undo()) break;
+    A->edited(false);
+  }
+  // the time range with the pointer
+  {
+    A->select({}, false);
+    song::Song* Q = A->song();
+    int r0 = -1, r1 = -1;  // two rows with clips under each other, on screen
+    for (size_t t = 0; t < Q->tracks.size() && r1 < 0; ++t) {
+      if (Q->tracks[t].hidden || Q->tracks[t].bus || Q->tracks[t].group) continue;
+      const float y = A->rowTop((int)t) - A->view().y0;
+      if (y < 40 || y > A->timeline()->bounds().height() - 200) continue;
+      if (r0 < 0) r0 = (int)t; else r1 = (int)t;
+    }
+    const SkRect tw = A->timeline()->winRect();
+    auto at = [&](double b, int t) { return SkPoint{tw.left() + A->timeline()->xOf(b), tw.top() + A->rowTop(t) - A->view().y0 + 14}; };
+    const auto snap0 = heard(*Q);
+    const SkPoint p = at(72.1, r0), q = at(87.9, r1);
+    down(p.x(), p.y(), kPrimary, 1);
+    move(p.x() + 6, p.y(), kPrimary);
+    move(q.x(), q.y(), kPrimary);
+    settle();
+    check(A->range.on() && A->rangeRows().size() >= 2 && eq(A->range.a, 72) && eq(A->range.b, 88), "right-drag with Ctrl draws a range (" + std::to_string(A->range.a) + " " + std::to_string(A->range.b) + ")");
+    move(q.x() + 1, q.y());
+    check(!A->range.on(), "the key let go: a box again");
+    move(q.x(), q.y(), kPrimary);
+    app.pointer({PointerEvent::Up, q.x(), q.y(), 1, 1, kPrimary});
+    settle();
+    check(A->range.on() && heard(*Q) == snap0, "it stays after the release and changes nothing");
+    shot("10-range");
+    const SkPoint g = at(80, r0), g2 = at(112, r0);
+    down(g.x(), g.y());
+    move(g.x() + 5, g.y());
+    move(g2.x(), g2.y());
+    settle();
+    shot("11-range-drag");
+    check(heard(*Q) == snap0, "nothing is written while it is dragged");
+    up(g2.x(), g2.y());
+    settle();
+    check(eq(A->range.a, 104) && eq(A->range.b, 120), "the frame goes with it (" + std::to_string(A->range.a) + ")");
+    const bool had = heard(*Q) != snap0;
+    check(had, "the clips moved");
+    Q->undo();
+    A->edited(false);
+    check(heard(*Q) == snap0, "one undo step");
+    const SkPoint e = at(120, r0), e2 = at(128, r0);
+    down(e.x() - 2, e.y());
+    move(e.x() + 5, e.y());
+    move(e2.x(), e2.y());
+    up(e2.x(), e2.y());
+    check(eq(A->range.a, 104) && eq(A->range.b, 128) && heard(*Q) == snap0, "an edge only resizes the range");
+    app.frame().cmds.run("loop.sel");
+    const SkPoint m = at(114, r0);
+    down(m.x(), m.y(), 0, 1);
+    app.pointer({PointerEvent::Up, m.x(), m.y(), 1, 1, 0});
+    settle();
+    shot("12-range-menu");
+    app.ui().closeLayersAbove(nullptr);
+    A->copySelection(false);
+    A->setRange({});
+    A->locate(32);
+    A->paste();
+    check(heard(*Q).size() > snap0.size(), "pasted at the playhead without a range");
+    Q->undo();
+    A->edited(false);
+    A->setTool(ui::ArrangeScreen::Tool::Marquee);
+    down(p.x(), p.y());
+    move(p.x() + 6, p.y());
+    move(q.x(), q.y());
+    up(q.x(), q.y());
+    check(A->range.on(), "the Range tool draws with the left button");
+    KeyEvent k;
+    k.down = true;
+    k.key = Key::Delete;
+    A->key(k);
+    check(heard(*Q).size() < snap0.size(), "Delete empties the range");
+    Q->undo();
+    check(A->rangeSel().pids.size() >= 1, "a track's automation goes with it");
+    // its lower edge: one more track
+    const SkRect rr = A->rangeRect();
+    const size_t rows = A->rangeRows().size();
+    down(tw.left() + rr.centerX(), tw.top() + rr.bottom() - 2);
+    move(tw.left() + rr.centerX(), tw.top() + rr.bottom() + 10);
+    move(tw.left() + rr.centerX(), tw.top() + rr.bottom() + 20);
+    up(tw.left() + rr.centerX(), tw.top() + rr.bottom() + 20);
+    check(A->rangeRows().size() > rows && heard(*Q) == snap0, "the lower edge takes another row");
+    down(g.x(), g.y());
+    up(g.x(), g.y());
+    check(A->range.on(), "a click inside keeps it");
+    // straight down: a cutting line
+    A->setTool(ui::ArrangeScreen::Tool::Pointer);
+    A->setRange({});
+    const size_t c0 = Q->tracks[r0].clips.size();
+    down(p.x(), p.y(), kShift, 1);
+    move(p.x() + 1, p.y() + 40, kShift);
+    move(p.x() + 1, p.y() + 60, kShift);
+    settle();
+    shot("13-cutting-line");
+    app.pointer({PointerEvent::Up, p.x() + 1, p.y() + 60, 1, 1, kShift});
+    check(Q->tracks[r0].clips.size() == c0 + 1 && !A->range.on(), "drawn straight down it cuts, then it is gone");
+    Q->undo();
+    A->edited(false);
+    A->setTool(ui::ArrangeScreen::Tool::Marquee);
+    k.key = Key::Escape;
+    A->key(k);
+    check(!A->range.on() && A->tool == ui::ArrangeScreen::Tool::Pointer && heard(*Q) == snap0, "Escape takes it away");
+    A->edited(false);
+  }
+  // a linked copy on screen, and a plain copy of it that is on its own
+  {
+    song::Song* Q = A->song();
+    const auto h0 = heard(*Q);
+    const size_t u0 = Q->history().undoSteps().size();
+    int ti = -1;
+    for (size_t i = 0; i < Q->tracks.size() && ti < 0; ++i) if (!Q->tracks[i].hidden && !Q->tracks[i].clips.empty() && Q->tracks[i].clips[0].midi) ti = (int)i;
+    const std::string id = Q->tracks[ti].clips[0].id;
+    A->view().ppb = 6;
+    A->view().x0 = std::max(0.0, Q->tracks[ti].clips[0].start - 8);
+    A->select({id}, false);
+    app.frame().cmds.run("clip.linkedDup");
+    settle();
+    shot("16-linked");
+    check(clip(*Q, id)->linked && A->selected().size() == 1 && clip(*Q, A->selected()[0])->linked, "Duplicate as linked copy: both carry the chain");
+    int a, b;
+    Q->findClip(id, a, b);
+    const SkRect r = A->timeline()->clipRect(a, b), w = A->timeline()->winRect();
+    const float px = w.left() + r.centerX(), py = w.top() + r.centerY();
+    A->select({id}, false);
+    const size_t n0 = Q->tracks[a].clips.size();
+    down(px, py, kShift);
+    move(px + 30, py, kShift);
+    move(px + 600, py, kShift);
+    up(px + 600, py, kShift);
+    settle();
+    int linked = 0;
+    for (auto& c : Q->tracks[a].clips) linked += c.linked;
+    check(Q->tracks[a].clips.size() == n0 + 1 && linked == 2, "a Shift-drag makes a plain copy: still two linked (" + std::to_string(linked) + ", " + std::to_string(Q->tracks[a].clips.size() - n0) + " more)");
+    check(Q->history().undoSteps().size() == u0 + 2, "two undo steps (" + std::to_string(Q->history().undoSteps().size() - u0) + ")");
+    Q->undo();
+    Q->undo();
+    A->edited(false);
+    check(heard(*Q) == h0, "and both can be undone");
+    A->view().x0 = 0;
+  }
+  // the Grid menu (snap.cpp)
+  {
+    auto& P = app.frame().prefs;
+    const double ppb0 = A->view().ppb;
+    song::Song* Q = A->song();
+    check(A->snap == "auto", "the grid follows the zoom until something else is chosen (" + A->snap + ")");
+    A->view().ppb = 100;
+    check(eq(A->snapStep(), 0.25), "zoomed in: sixteenths");
+    P.set("look.gridTicks", frame::Json(false));
+    check(eq(A->snapStep(), 0.5), "sixteenth lines off: snap to what is drawn");
+    P.set("look.gridTicks", frame::Json(true));
+    A->view().ppb = 12;
+    check(eq(A->snapStep(), 1), "zoomed out: beats");
+    A->view().ppb = 3;
+    check(eq(A->snapStep(), 4), "far out: bars");
+    A->view().ppb = 40;
+    P.set("arrange.snap", frame::Json("1/8T"));
+    check(eq(A->snapBeat(1.3, false), 4 / 3.0) && eq(A->snapBeat(1.3, true), 1.3), "1/8 triplets; Alt places freely");
+    P.set("arrange.snap", frame::Json("4bar"));
+    check(eq(A->snapBeat(20, false), 16) || eq(A->snapBeat(20, false), 32), "four bars");
+    P.set("arrange.snap", frame::Json("smp"));
+    check(eq(A->snapStep(), Q->bpm / 60 / 48000), "one sample at the song's tempo");
+    P.set("arrange.snap", frame::Json("1/4"));
+    check(eq(A->snapMove(1.3, 1.1, 4, false), 2), "a moved clip lands on the grid");
+    P.set("arrange.snapRelative", frame::Json(true));
+    check(eq(A->snapMove(1.3, 1.1, 4, false), 2.3), "relative: it keeps its offset");
+    P.set("arrange.snapRelative", frame::Json(false));
+    const auto t0 = heard(*Q);
+    const double la = Q->loopA, lb = Q->loopB;
+    Q->loopA = 1000.3;
+    Q->loopB = 1010.6;
+    A->sel.clear();
+    P.set("arrange.snapEdges", frame::Json(true));
+    check(eq(A->snapBeat(1000.4, false), 1000.3), "the loop's edge pulls");
+    check(eq(A->snapMove(1000, 6.7, 4, false), 1006.6), "a clip's end sticks to an edge too");
+    check(eq(A->snapBeat(1000.7, false), 1001), "farther than 8 points: the grid");
+    A->snapHold(true, false);
+    check(eq(A->snapBeat(1000.4, false), 1000), "the loop does not pull at itself");
+    A->snapHold(false);
+    Q->loopA = la;
+    Q->loopB = lb;
+    P.set("arrange.snapEdges", frame::Json(false));
+    A->snapMenu({300, 60});
+    settle();
+    shot("14-grid-menu");
+    KeyEvent esc;
+    esc.down = true;
+    esc.key = Key::Escape;
+    app.key(esc);
+    settle();
+    A->view().ppb = 6;
+    for (const auto& [id, name] : ui::outsideStyles()) {
+      P.set("arrange.gridAfter", frame::Json(id));
+      A->view().x0 = std::max(0.0, std::max(Q->endBeat, Q->loopB) * 6 - 300);
+      A->edited(false);
+      settle();
+      shot("15-outside-" + id);
+    }
+    P.set("arrange.gridAfter", frame::Json("fade"));
+    P.set("arrange.snap", frame::Json("auto"));
+    A->view().ppb = ppb0;
+    A->view().x0 = 0;
+    A->edited(false);
+    settle();
+    check(heard(*Q) == t0, "none of it touched the song");
+  }
+  // insert several bars, scenes as a song
+  const double e0 = A->song()->endBeat;
+  A->locate(0);
+  app.frame().cmds.run("arr.insertSeveral");
+  settle();
+  type("3");
+  check(eq(A->song()->endBeat, e0 + 12), "three bars inserted at the start");
+  A->setMode(ui::ArrangeScreen::Mode::Clips);
+  settle();
+  shot("6-clips-bar");
+  S = A->song();
+  S->scenesFromSections();
+  std::string any;
+  for (auto& t : S->tracks) if (any.empty() && !t.bus && t.kind != "audio" && !t.clips.empty()) any = t.id;
+  std::string scene;  // the dock's own scenes stay out of the layout
+  for (auto& c : S->ses.scenes) if (scene.empty() && !song::Session::isDock(c)) scene = c.id;
+  S->newSlotClip(any, scene, 8);
+  const size_t secs = S->sections.size();
+  size_t laid = 0;  // every scene that holds a loop becomes a section
+  for (auto& c : S->ses.scenes) {
+    bool any1 = false;
+    for (auto& t : S->tracks) any1 |= !song::Session::isDock(c) && S->ses.slot(t.id, c.id);
+    laid += any1;
+  }
+  A->layOutScenes(8);
+  settle();
+  check(A->mode() == ui::ArrangeScreen::Mode::Arrangement && A->song()->sections.size() == secs + laid, "the scenes laid out: the arrangement shows it");
+  shot("7-scenes");
+
+  std::printf("%d of %d checks passed\n", gChecks - gFails, gChecks);
+  return gFails ? 1 : 0;
+}

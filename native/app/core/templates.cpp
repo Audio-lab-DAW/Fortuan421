@@ -271,7 +271,7 @@ void save(AppCore& app, const std::string& typed, bool clips) {
     const std::string tmp = str(folder(app) / "sounds");
     struct Clean { std::string d; ~Clean() { std::error_code e; fs::remove_all(u8(d), e); } } clean{tmp};
     if (!clips && (setup.writeAudio(tmp, err), !copySounds(*s, setup, setup.value(), err))) { app.ui().notify("The template could not be saved: " + err, 3); return; }
-    if (!(clips ? s : &setup)->saveCopy(str(folder(app) / u8(name + ".421")), err)) { app.ui().notify("The template could not be saved: " + err, 3); return; }
+    if (!(clips ? s : &setup)->saveCopy(str(folder(app) / u8(name + ".421")), err, false)) { app.ui().notify("The template could not be saved: " + err, 3); return; }
     app.ui().notify("Saved the template “" + name + "”. It is in New project and on the Start screen; right-click it there to use it for every new song", 1);
   };
   std::error_code ec;

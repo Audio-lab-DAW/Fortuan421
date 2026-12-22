@@ -54,6 +54,7 @@ class View {
   }
   View* addChild(std::unique_ptr<View> v);
   void removeChild(View* v);
+  std::unique_ptr<View> takeChild(View* v);  // out of this view but alive, to be added somewhere else
   void clearChildren();
   View* parent() const { return fParent; }
   const std::vector<std::unique_ptr<View>>& children() const { return fKids; }
@@ -84,7 +85,12 @@ class View {
 
   // ---- geometry after layout
   SkRect frame() const { return fFrame; }  // in the parent's content space (points)
-  SkRect bounds() const { return SkRect::MakeWH(fFrame.width(), fFrame.height()); }
+  SkRect bounds() const { return SkRect::MakeWH(fFrame.width() / fScale, fFrame.height() / fScale); }  // my own units
+  // task CTX: a bar or window with more in it than its room is drawn smaller as a whole, so nothing is cut or hidden:
+  // 1 = a row wider than its room, 2 = a part under the main view that leaves it too little height. Windows (layers) always.
+  View& fit(int how) { fFit = how; return *this; }
+  float fitScale() const { return fScale; }
+  float winScale() const { float s = fScale; for (const View* p = fParent; p; p = p->fParent) s *= p->fScale; return s; }
   SkRect winRect() const;                  // in window points
   SkPoint toLocal(SkPoint win) const;
 
@@ -98,17 +104,29 @@ class View {
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
   Cursor cursor = Cursor::None;  // the pointer's shape over it
+  // Tutorial mode: what is under a point of this view, and the part it is about (the whole view unless changed)
+  virtual std::string helpAt(SkPoint local, SkRect* area) const { return tip; }
+  bool dimsUnder = true;     // a modal layer darkens the window under it
   bool clips = false;        // clip children to the bounds
+  // task CTX: this view moves its content by scrolling or zooming, so text may be cut at its edges: 1 = sideways, 2 = up and
+  // down, 3 = both, 7 = a timeline (its texts may also lie over each other). The layout check reads it.
+  int scrolls = 0;
   // task NPF, the order of meters: meters are drawn in one pass after the tree, so a view that must stay ON TOP of a
   // meter says so. coversMeters: everything this view paints covers the meters painted before it (an opaque panel laid
   // over the arrangement). paintsOverMeters: its paintOver covers the meters of its own children (fader caps, pan lines).
   bool coversMeters = false, paintsOverMeters = false;
   bool lightRoom = false;    // the light of buttons in here stays in here (a panel that floats over others, see class Lit)
+  // the blue box that shows where the Push works: MarkOn, with MarkLeft / MarkRight where the box goes on into the neighbour
+  enum : uint8_t { MarkOn = 1, MarkLeft = 2, MarkRight = 4 };
+  uint8_t mark() const { return fMark; }
+  void setMark(uint8_t m) { if (m != fMark) { fMark = m; invalidate(); } }
+  static void drawMark(SkCanvas* c, const SkRect& r, uint8_t mark);
   SkPoint scrollOff{0, 0};   // children are drawn and hit-tested moved by this (scroll views)
   float outset = 3;          // how far the look may paint outside the bounds (focus ring, glow), points
   // task MWA: a layer (window, dialog) is moved by any part of it that does not use the press itself (its title row, the
   // empty space around the controls), see Window::pointer. Set on the layer's top view before openLayer():
   bool movable = true;       // false = stays put (menus, notifications, the splash)
+  bool stays = false;     // a layer that Escape leaves open (a device in its own window: its owner closes it)
   bool floats = false;       // a modal window that turns into a floating one (no dim, the app stays usable) once moved
   std::string winId;         // name its place is remembered under; "" = describe(), else its first label
   float alpha = 1;           // whole-view opacity (fades); < 1 paints through one layer
@@ -136,6 +154,7 @@ class View {
   virtual bool key(const KeyEvent& e) { return false; }
   virtual bool keyUp(const KeyEvent& e) { return false; }  // key releases go through the focus chain (keyboard piano)
   virtual bool text(const TextEvent& e) { return false; }
+  virtual bool typing() const { return false; }  // letters go into it now (the keyboard piano leaves them alone)
   virtual bool canFocus() const { return false; }
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
@@ -160,6 +179,9 @@ class View {
   YGNodeRef fNode;
   SkRect fFrame = SkRect::MakeEmpty();
   SkRect fLastWin = SkRect::MakeEmpty();
+  int fFit = 0;
+  float fScale = 1;  // see fit(): my units to my parent's
+  uint8_t fMark = 0;
   bool fHidden = false, fHover = false, fFocus = false, fEnabled = true;
 };
 
@@ -217,6 +239,10 @@ class Window {
   // Draws into the window's surface. `full` forces a whole redraw (tests compare it with the dirty-area result).
   void draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full = false);
   const DrawStats& stats() const { return fStats; }
+  // task CTX, the layout check: draw() lays out as always, then paints the whole window into this canvas and nothing else;
+  // onPaint tells whose painting comes next (null = a layer starts)
+  SkCanvas* probe = nullptr;
+  std::function<void(const View*)> onPaint;
   double now() const { return fNow; }
   SkSize size() const { return fSize; }  // window in points (after zoom)
 
@@ -230,6 +256,7 @@ class Window {
   void focus(View* v);
   View* focused() const { return fFocus; }
   View* hovered() const { return fHover; }
+  uint32_t mods() const { return fMods; }  // the keys held at the last pointer event (kShift...)
   View* captured() const { return fCapture; }
   void addShortcut(Shortcut s) { fShortcuts.push_back(std::move(s)); }
   // the shortcuts of one owner become `list`, at the place of the first old one (the end if there was none)
@@ -244,12 +271,15 @@ class Window {
   void freeClosedLayers() { fGrave.clear(); }  // closed layers now, not at the next frame (the app's teardown)
   bool hasLayer(const View* v) const;
   View* topLayer() const;
+  View* viewUnder(SkPoint p, const View* skip) const;  // the view at a point of the window as if layer `skip` were not there
+  bool dialogOpen() const { for (auto& l : fLayers) if (l.modal) return true; return false; }
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
   bool tipsOn = true;  // Settings > General > tooltips
   bool tooltipOpen() const { return fTip != nullptr; }
   // MIDI learn: while set, a press goes here first; true = used up (with its release)
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
+  void raise(View* v) { raiseLayer(v); }  // to the front, under open menus and dialogs
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;
@@ -258,6 +288,11 @@ class Window {
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
+  // a notice with buttons: it stays until one is clicked (or the notice itself, which only closes it). The same key again
+  // takes the place of the notice before
+  struct NoteButton { std::string label; std::function<void()> run; };
+  void notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons, double seconds = 0);  // seconds: then it goes by itself
+  void dropNote(const std::string& key);
 
   // ---- shared materials of this window (light engine, meter pass, glass), stage 5 (materials.h)
   Materials& materials();
@@ -266,6 +301,7 @@ class Window {
   void invalidateWin(const SkRect& r);
   void invalidateAll();
   void layoutDirty() { fLayoutDirty = true; fHost.requestFrame(); }
+  void layoutNow() { if (fLayoutDirty) layoutAll(); }  // a new layer has its size before the next frame
   void animate(View* v);
   void wakeAt(View* v, double t);
   void useOverlay(View* v);
@@ -290,7 +326,9 @@ class Window {
   static std::string layerName(const View* v);
   void moveLayer(const PointerEvent& e);
   void raiseLayer(View* v);
-  void collectMoved(View* v, float ox, float oy);
+  void collectMoved(View* v, float ox, float oy, float scale);
+  void fitTree(View* v, bool reset, bool& again);
+  void setFitScale(View* v, float s, float room);
   void paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip);
   void paintOverlays(SkCanvas* target, const Ctx& x);
   bool shown(const View* v) const;
@@ -310,10 +348,11 @@ class Window {
   std::vector<std::unique_ptr<View>> fGrave;
   std::vector<View*> fToasts;
   bool fPressUsed = false;
+  uint32_t fMods = 0;
+  std::vector<std::pair<std::string, View*>> fNotes;  // the notices with buttons, by key (also in fToasts)
   View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
   double fTipDue = -1;
   Cursor fCursor = Cursor::Arrow;
-  uint32_t fMods = 0;
   View* fMove = nullptr;    // the layer being moved (or pressed on empty space: it moves after 3 points)
   SkPoint fMoveFrom{0, 0}, fMoveAt{0, 0};
   bool fMoving = false;

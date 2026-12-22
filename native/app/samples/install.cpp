@@ -123,7 +123,7 @@ void SamplesFeature::meters(double beat, bool pl, const std::vector<std::pair<st
   for (auto& [id, v] : *m) clipLog.feed(id, std::max(v.l, v.r), beat);
 }
 
-ui::View* SamplesFeature::openBrowser() { return openSampleBrowser(fWin, lib, sampleHost); }
+ui::View* SamplesFeature::openBrowser(SampleBrowser** out) { return openSampleBrowser(fWin, lib, sampleHost, out); }
 ui::View* SamplesFeature::openClips() { return openClipLog(fWin, clipLog, clipHost); }
 
 SamplesFeature* installSamples(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr) {

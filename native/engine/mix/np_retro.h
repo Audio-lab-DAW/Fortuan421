@@ -3,6 +3,8 @@
 // mix capture kept silence. This ring holds the last `sec` seconds of what the project plays, taken at the meters' point
 // (after the master chain, before the listening stage and the click, as the web tap), plus one peak per 128 frames for
 // the panel's waveform. The device's thread only writes (push); the command thread swaps the ring and reads.
+// task RECB: the ring takes the mix or the audio input (from), each on its own device thread (feed), and stands still in
+// silence (np_gate.h). Positions (w, a block = 128 frames) count from the ring's start, so a reader asks only for what is new.
 #pragma once
 #include <algorithm>
 #include <atomic>
@@ -12,6 +14,7 @@
 #include <memory>
 #include <thread>
 #include <vector>
+#include "np_gate.h"
 
 namespace al { namespace np {
 
@@ -20,14 +23,19 @@ struct Retro {
         size_t n = 0; std::vector<float> L, R, P;   // n frames; P: one peak per 128 frames
         std::atomic<uint64_t> w{0};                 // frames written so far (the next write goes to w % n)
         double rate = 48000; int sec = 0;
+        SilenceGate gate;                           // the writer's
+        std::atomic<bool> live{false};              // sound is coming in
+        std::atomic<double> beat{NAN};              // the song's beat at w (NaN = the song stood)
     };
     std::atomic<Buf*> cur{nullptr};
     std::unique_ptr<Buf> own;
     std::atomic<int> inPush{0};
+    std::atomic<int> from{0};                       // 0 = what the project plays, 1 = the audio input
+    int gen = 0;                                    // a new ring: a reader starts over
 
     // device's thread, once per callback (src 4 only)
     void push(const float* l, const float* r, int frames) {
-        inPush.store(1, std::memory_order_seq_cst);
+        inPush.fetch_add(1, std::memory_order_seq_cst);
         Buf* b = cur.load(std::memory_order_acquire);
         if (b && b->n) {
             uint64_t w = b->w.load(std::memory_order_relaxed);
@@ -40,7 +48,20 @@ struct Retro {
             }
             b->w.store(w, std::memory_order_release);
         }
-        inPush.store(0, std::memory_order_seq_cst);
+        inPush.fetch_sub(1, std::memory_order_seq_cst);
+    }
+    // a device's thread: its block, when the ring listens to it (who as in from) and it is not silence
+    // beat = the song's beat at the block's end
+    void feed(int who, const float* l, const float* r, int frames, double beat) {
+        inPush.fetch_add(1, std::memory_order_seq_cst);
+        Buf* b = from.load(std::memory_order_seq_cst) == who ? cur.load(std::memory_order_acquire) : nullptr;
+        if (b && b->n) { if (b->gate.pass(l, r, frames)) { push(l, r, frames); b->beat.store(beat, std::memory_order_release); } b->live.store(b->gate.active(), std::memory_order_relaxed); }
+        inPush.fetch_sub(1, std::memory_order_seq_cst);
+    }
+    // command thread: listen to the other source, with an empty ring of the same length
+    bool listen(int who, int sec, double rate) {
+        if (from.load() != who) { set(0, rate); from.store(who, std::memory_order_seq_cst); }
+        return set(sec, rate);
     }
     // command thread: sec 0 = off; the same sec and rate keep what is there
     bool set(int sec, double rate) {
@@ -49,7 +70,7 @@ struct Retro {
         if (sec > 0 && b && b->sec == sec && std::fabs(b->rate - rate) < 0.5) return true;
         std::unique_ptr<Buf> nb;
         if (sec > 0) {
-            nb.reset(new Buf()); nb->rate = rate; nb->sec = sec;
+            nb.reset(new Buf()); nb->rate = rate; nb->sec = sec; nb->gate.rate = rate; gen++;
             nb->n = (size_t)std::llround(rate * sec); nb->n = (nb->n + 127) / 128 * 128;
             try { nb->L.assign(nb->n, 0.f); nb->R.assign(nb->n, 0.f); nb->P.assign(nb->n / 128, 0.f); } catch (...) { return false; }
         }
@@ -75,15 +96,32 @@ struct Retro {
         }
         return out;
     }
-    // the last n frames (fewer when the ring holds fewer), interleaved stereo
-    size_t last(size_t n, std::vector<float>& st, double& rate) const {
+    uint64_t written() const { Buf* b = cur.load(); return b ? b->w.load() : 0; }
+    // the position and the song's beat there, as one pair
+    uint64_t at(double& beat) const {
+        beat = NAN; Buf* b = cur.load(); if (!b) return 0;
+        for (int i = 0; i < 20; i++) { const uint64_t w = b->w.load(); beat = b->beat.load(); std::this_thread::sleep_for(std::chrono::microseconds(50)); if (b->w.load() == w && (b->beat.load() == beat || (std::isnan(beat) && std::isnan(b->beat.load())))) return w; }
+        return b->w.load();
+    }
+    bool live() const { Buf* b = cur.load(); return b && b->live.load(); }
+    // whole blocks written so far, and the peaks from block `first` on, `per` blocks to a value; first moves up to what the ring still has
+    std::vector<float> since(uint64_t& first, int per) const {
+        std::vector<float> out; Buf* b = cur.load(std::memory_order_acquire); if (!b || !b->n || per < 1) return out;
+        const uint64_t np = b->P.size(), wb = b->w.load(std::memory_order_acquire) / 128, p = (uint64_t)per;
+        const uint64_t old = wb > np ? wb - np : 0; first = std::max(first, (old + p - 1) / p);
+        for (uint64_t j = first; (j + 1) * p <= wb; j++) { float m = 0.f; for (uint64_t q = j * p; q < (j + 1) * p; q++) m = std::max(m, b->P[(size_t)(q % np)]); out.push_back(m); }
+        return out;
+    }
+    // the last n frames (fewer when the ring holds fewer), interleaved stereo; end = the position they stop at (now)
+    size_t last(size_t n, std::vector<float>& st, double& rate, uint64_t end = ~0ull) const {
         st.clear(); Buf* b = cur.load(std::memory_order_acquire); if (!b || !b->n) return 0;
         rate = b->rate;
         const uint64_t w = b->w.load(std::memory_order_acquire);
         // keep a little away from the writer: the oldest 1024 frames of a full ring may be overwritten while copying
         const uint64_t have = std::min<uint64_t>(w, b->n > 2048 ? b->n - 1024 : b->n);
-        n = (size_t)std::min<uint64_t>(n, have); st.resize(n * 2);
-        for (size_t i = 0; i < n; i++) { const size_t k = (size_t)((w - n + i) % b->n); st[2 * i] = b->L[k]; st[2 * i + 1] = b->R[k]; }
+        end = std::min(end, w); if (end <= w - have) return 0;
+        n = (size_t)std::min<uint64_t>(n, end - (w - have)); st.resize(n * 2);
+        for (size_t i = 0; i < n; i++) { const size_t k = (size_t)((end - n + i) % b->n); st[2 * i] = b->L[k]; st[2 * i + 1] = b->R[k]; }
         return n;
     }
 };

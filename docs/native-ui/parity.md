@@ -318,8 +318,8 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Ruler loop drawing: drag threshold, minimum length = snap, right-click cycles off/remove _(loop-draw-lpd.md)_ `behaviour:loop-draw-lpd-md-ruler-loop-drawing-drag-threshold-mini`
 - [ ] Scissors: FL-style hold-and-drag cut line; slide to glue _(scissors-cut-line-glue-tcl.md)_ `behaviour:scissors-cut-line-glue-tcl-md-scissors-fl-style-hold-and-drag-cut-lin`
 - [x] Selection = light name strip, dark text, body slightly brighter, no frame _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-selection-light-name-strip-dark-text`
-- [ ] Track right-click menu: Mute/Solo toggles, inline rename, Customise only on tracks _(track-menu.md)_ `behaviour:track-menu-md-track-right-click-menu-mute-solo-toggle`
-- [ ] Very long clips fold in the clip dock (8 bars) / loop dock (16 bars) _(dock-long-clips.md)_ `behaviour:dock-long-clips-md-very-long-clips-fold-in-the-clip-dock-8`
+- [x] Track right-click menu: Mute/Solo toggles, inline rename, Customise only on tracks _(track-menu.md)_ `behaviour:track-menu-md-track-right-click-menu-mute-solo-toggle`
+- [x] Very long clips fold in the clip dock (8 bars) / loop dock (16 bars) _(dock-long-clips.md)_ `behaviour:dock-long-clips-md-very-long-clips-fold-in-the-clip-dock-8`
 ### Commands: edit
 
 - [ ] Build designer… _(commands registry (xtCommands))_ `command:arr.build`
@@ -399,7 +399,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from ftTMenu(): Throw level · While the song plays · Write the throw as automation _(task FT-F21)_ `menu:ftTMenu`
 - [ ] Menu from ivPt(): Delete module _(task SND)_ `menu:ivPt`
 - [ ] Menu from lgfDragMenu(): When a dropped clip lands on another _(task LGF)_ `menu:lgfDragMenu`
-- [ ] Menu from ltMonSet(): Input monitoring of · Auto · In · Off _(task NB)_ `menu:ltMonSet`
+- [x] Menu from ltMonSet(): Input monitoring of · Auto · In · Off _(task NB)_ `menu:ltMonSet`
 - [ ] Menu from ltTkB(): Take · Use this whole take · Hide take lanes · Flatten: keep the comp, remove the lanes · Take lanes ( _(task NB)_ `menu:ltTkB`
 - [ ] Menu from run(): Range · Cut · Copy · Delete · Mute what is inside · Split clips at its edges · Loop this range · Skip this range when playing _(task RCT)_ `menu:run`
 - [ ] Menu from rv(): Put the bounce on… · A new audio track below _(task AED)_ `menu:rv`
@@ -464,8 +464,8 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from ftX11bRemove(): Send from · After the fader · Before the fader · Remove send _(task FT)_ `menu:ftX11bRemove`
 - [x] Menu from ftX11Ctx(): Send from · After the fader · Before the fader _(task FT-X11)_ `menu:ftX11Ctx`
 - [ ] Menu from fxMenu(): Copy device · Paste after this · Duplicate · Delete · Devices · · Paste device · Add effect · Add effect… _(task MMF)_ `menu:fxMenu`
-- [ ] Menu from hczOutMenu(): Output of · Master · Put in a new group · Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczOutMenu`
-- [ ] Menu from hczSendMenu(): Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczSendMenu`
+- [x] Menu from hczOutMenu(): Output of · Master · Put in a new group · Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczOutMenu`
+- [x] Menu from hczSendMenu(): Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczSendMenu`
 - [ ] Menu from mxBmMenu(): Bass mono below · Off _(task MX-4)_ `menu:mxBmMenu`
 - [ ] Menu from mxScPick(): What should · Its own sound · After its effects · After its fader · Before its effects · After · No other track to listen to _(task SND)_ `menu:mxScPick`
 - [ ] Menu from mxsPop(): Loudness target _(task QA)_ `menu:mxsPop`
@@ -582,7 +582,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Preset wheel (#dsmenu) _(preset-wheel-pwb.md)_ `behaviour:preset-wheel-pwb-md-preset-wheel-dsmenu`
 - [ ] Pro EQ compact menu panel (band tiles + analyser switches) _(pro-eq-menu.md)_ `behaviour:pro-eq-menu-md-pro-eq-compact-menu-panel-band-tiles`
 - [ ] Split devices with tabs (Proxima Centauri), physical devices layout + Preview _(split-devices.md)_ `behaviour:split-devices-md-split-devices-with-tabs-proxima-centaur`
-- [ ] Track controls window (presets, Normal/Compact, Per track, tray) _(track-controls-editor.md)_ `behaviour:track-controls-editor-md-track-controls-window-presets-normal-c`
+- [x] Track controls window (presets, Normal/Compact, Per track, tray) _(track-controls-editor.md)_ `behaviour:track-controls-editor-md-track-controls-window-presets-normal-c`
 - [x] Device Arpeggiator ('arp', MIDI): panel, picture, 4 parameters, presets _(FXDEF)_ `device:arp`
 - [x] Device Auto Filter ('afilt', Tone & colour): panel, picture, 9 parameters, presets _(FXDEF)_ `device:afilt`
 - [x] Device Bitcrusher ('crush', Tone & colour): panel, picture, 9 parameters, presets _(FXDEF)_ `device:crush`
@@ -718,7 +718,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from lgfRulerCtx(): Skip part · Loop this part instead · Stop skipping it · New track · Instrument track · Audio track _(task LGF)_ `menu:lgfRulerCtx`
 - [ ] Menu from mdiAdd(): Add a modulator · 🎛 Macros _(task MDB)_ `menu:mdiAdd`
 - [ ] Menu from mlPickMenu(): 🎯 Click a knob instead · No controls on this track yet · Add a modulator · Add envelope · Envelope · _(task MLF)_ `menu:mlPickMenu`
-- [ ] Menu from odkEnvMenu(): Its own length · Same length as the loop · Shape · Remove this envelope _(task DKF)_ `menu:odkEnvMenu`
+- [x] Menu from odkEnvMenu(): Its own length · Same length as the loop · Shape · Remove this envelope _(task DKF)_ `menu:odkEnvMenu`
 - [ ] Menu from sbdMenu(): Find similar · Colour · No colour · To a track · To Sampler · Show only its folder _(task SBD)_ `menu:sbdMenu`
 - [ ] Menu from sbfItem(): Find similar samples _(task SBF)_ `menu:sbfItem`
 - [ ] Menu from syncTransportUI(): Play button flash · Every beat · Kick drum only _(task FT-F21)_ `menu:syncTransportUI`
@@ -748,7 +748,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Message dialog (#dlg) opens, looks and works the same _(task AO)_ `window:dlg`
 - [ ] Samples drawer (#sbd) opens, looks and works the same _(task SBD)_ `window:sbd`
 - [ ] Science orb (#scOrb) opens, looks and works the same _(task SC-A)_ `window:scOrb`
-- [ ] Track controls (#hczEd) opens, looks and works the same _(task DS)_ `window:hczEd`
+- [x] Track controls (#hczEd) opens, looks and works the same _(task DS)_ `window:hczEd`
 - [ ] Wavetable editor (#wtuWin) opens, looks and works the same _(task SND)_ `window:wtuWin`
 
 ## Stage 10: Piano roll and MIDI editing
@@ -904,7 +904,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [x] Clip launcher (clip slots and scenes)… _(commands registry (xtCommands))_ `command:ses.panel`
 - [x] Clip launcher: back to arrangement (key the launched tracks play their arrangement clips again) _(commands registry (xtCommands))_ `command:ses.back`
-- [ ] Clip launcher: record to arrangement (on or off) (key what the launcher plays is written into the arrangement when you stop) _(commands registry (xtCommands))_ `command:ses.record`
+- [x] Clip launcher: record to arrangement (on or off) (key what the launcher plays is written into the arrangement when you stop) _(commands registry (xtCommands))_ `command:ses.record`
 - [x] Clip launcher: scenes from the sections _(commands registry (xtCommands))_ `command:ses.fromSections`
 - [x] Clip launcher: stop all clips _(commands registry (xtCommands))_ `command:ses.stopAll`
 - [ ] Dual Path Latency on or off (key the track you play sounds at once, slow devices join in time; exports stay exact) _(commands registry (xtCommands))_ `command:mx.dualPath`
@@ -913,13 +913,13 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Latency: Click LATENCY on the transport bar to switch it on or off; right-click it for a CPU saving slider. For playing live it simplifies what is drawn and never slows the meters you watch. _(AHF)_ `feature:latency`
 ### Menus
 
-- [ ] Menu from b(): Live page · Double page _(task LVB)_ `menu:b`
-- [ ] Menu from clvCtx(): Stop this track · Back to the song on this track · Clips · New scene · Scenes from sections · Stop all clips · Back to arrangement _(task CVP)_ `menu:clvCtx`
-- [ ] Menu from clvSceneMenu(): Launch this scene · Other tracks keep playing · Place in the song at the playhead · Rename… · Duplicate · Move up · Move down · Delete scene _(task CVP)_ `menu:clvSceneMenu`
+- [x] Menu from b(): Live page · Double page _(task LVB)_ `menu:b`
+- [x] Menu from clvCtx(): Stop this track · Back to the song on this track · Clips · New scene · Scenes from sections · Stop all clips · Back to arrangement _(task CVP)_ `menu:clvCtx`
+- [x] Menu from clvSceneMenu(): Launch this scene · Other tracks keep playing · Place in the song at the playhead · Rename… · Duplicate · Move up · Move down · Delete scene _(task CVP)_ `menu:clvSceneMenu`
 - [ ] Menu from ftF8SceneMenu(): Place in the song at the playhead · Rename… · Duplicate · Move left · Move right · Delete scene _(task FT)_ `menu:ftF8SceneMenu`
-- [ ] Menu from lvbDockUp(): Live · page · Open Live · Remove from Live _(task AED)_ `menu:lvbDockUp`
-- [ ] Menu from odkLoopMenu(): Hand · A click on it · After it has played · Looping envelopes · Park a copy in the clip dock · Remove from the dock · Remove from the clip dock _(task FT)_ `menu:odkLoopMenu`
-- [ ] Menu from odkMenuL(): Loop dock · Record the loops into the song · Stop all loops · All tracks back to the song · Empty the clip dock · Loop dock grid · Outside the song · Grid after the song end: · Grid after the song end _(task ODK)_ `menu:odkMenuL`
+- [x] Menu from lvbDockUp(): Live · page · Open Live · Remove from Live _(task AED)_ `menu:lvbDockUp`
+- [x] Menu from odkLoopMenu(): Hand · A click on it · After it has played · Looping envelopes · Park a copy in the clip dock · Remove from the dock · Remove from the clip dock _(task FT)_ `menu:odkLoopMenu`
+- [x] Menu from odkMenuL(): Loop dock · Record the loops into the song · Stop all loops · All tracks back to the song · Empty the clip dock · Loop dock grid · Outside the song · Grid after the song end: · Grid after the song end _(task ODK)_ `menu:odkMenuL`
 ### Shell services (ipc)
 
 - [ ] Shell service 'dock': al:dock _(desktop/*.js)_ `ipc:dock`
@@ -1063,7 +1063,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from lfWvMenu(): Waveform style _(task MZL)_ `menu:lfWvMenu`
 - [ ] Menu from lgmMount(): Hide MIDI In / Out _(task TRF)_ `menu:lgmMount`
 - [ ] Menu from mdHgMenu(): Headroom guard · Reset to 0 dB · Start turning down at _(task MD)_ `menu:mdHgMenu`
-- [ ] Menu from odkMenuR2(): Grid after the song end _(task ODK)_ `menu:odkMenuR2`
+- [x] Menu from odkMenuR2(): Grid after the song end _(task ODK)_ `menu:odkMenuR2`
 - [ ] Menu from spoWire(): Compare with _(task MTC)_ `menu:spoWire`
 - [ ] Menu from sqMenu(): High quality · High quality on · High quality off · This song: High quality · High quality everywhere · High quality off everywhere _(task SQ1)_ `menu:sqMenu`
 - [ ] Menu from xtRuleCustom(): Cancel · Rename… · Hide it · Show it again · Put it back as it came _(task QA)_ `menu:xtRuleCustom`

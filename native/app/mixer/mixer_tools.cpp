@@ -96,6 +96,16 @@ void MixerPanel::cableMove(int from, SkPoint win) {
   cableDirty();
 }
 
+void MixerPanel::dragCable(SkPoint from, SkPoint to, SkColor col) {
+  const SkRect me = winRect();
+  if (fCableOn) cableDirty();
+  fCableOn = col != 0;
+  fCableCol = col;
+  fCableA = {from.x() - me.left(), from.y() - me.top()};
+  fCableB = {to.x() - me.left(), to.y() - me.top()};
+  if (fCableOn) cableDirty();
+}
+
 void MixerPanel::cableEnd(int from, SkPoint win, bool send) {
   if (fCableOn) cableDirty();
   fCableOn = false;
@@ -122,16 +132,76 @@ void MixerPanel::cableEnd(int from, SkPoint win, bool send) {
   commit(true);
 }
 
+// where an effect dragged to `win` lands: its track (-1 = the Master), the slot, and the line that shows it (window points)
+bool MixerPanel::dropAt(SkPoint win, int from, int slot, bool copy, int& track, int& at, SkRect& line) const {
+  MixerStrip* s = stripAt(win);
+  song::Song* S = song();
+  if (!s || !S) return false;
+  const SkRect w = s->winRect();
+  const int n = (int)(s->master() ? S->masterFx : S->tracks[s->track()].fx).size();
+  const SkRect a = s->fxRect(0);
+  if (win.y() < w.top() + a.top() - 24 || win.y() > w.top() + s->fxRect(std::max(n, wellRows())).bottom()) return false;
+  track = s->track();
+  at = std::clamp((int)std::floor((win.y() - w.top() - a.top()) / 17 + 0.5f), 0, n);
+  if (track == from && !copy && (at == slot || at == slot + 1)) at = slot;  // back where it was
+  const SkRect r = s->fxRect(at).makeOffset(w.left(), w.top());
+  line = SkRect::MakeXYWH(r.left(), r.top() - 1.5f, r.width(), 2);
+  return true;
+}
+
+void MixerPanel::fxDropDirty() {
+  invalidate(SkRect::MakeLTRB(fDropLine.left() - 4, fDropLine.top() - 26, fDropLine.left() + 330, fDropLine.bottom() + 4));
+}
+
+void MixerPanel::fxDragMove(int from, int slot, SkPoint win, bool copy) {
+  if (fDropOn) fxDropDirty();
+  song::Song* S = song();
+  int t = -1, at = 0;
+  SkRect l;
+  fDropOn = true;
+  fDropOk = S && dropAt(win, from, slot, copy, t, at, l);
+  if (!fDropOk) return;
+  const SkRect me = winRect();
+  fDropLine = l.makeOffset(-me.left(), -me.top());
+  const auto& fx = from < 0 ? S->masterFx : S->tracks[from].fx;
+  const FxInfo* fi = slot < (int)fx.size() ? fxInfo(fx[slot].type) : nullptr;
+  fDropText = std::string(copy ? "Copy " : "Move ") + (fi ? fi->name : "device") + " to " + (t < 0 ? "Master" : S->tracks[t].name) + ", slot " + std::to_string(at + 1);
+  fxDropDirty();
+}
+
+void MixerPanel::fxDragEnd(int from, int slot, SkPoint win, bool copy) {
+  if (fDropOn) fxDropDirty();
+  fDropOn = false;
+  int t = -1, at = 0;
+  SkRect l;
+  song::Song* S = song();
+  if (!S || !dropAt(win, from, slot, copy, t, at, l)) return;
+  if (t == from && !copy && at == slot) return;
+  S->moveFxTo(from, slot, t, at, copy);
+  commit(true);
+}
+
 void MixerPanel::paintCable(SkCanvas* c, const Ctx& x) {
+  if (fDropOn && fDropOk) {
+    c->drawRect(fDropLine, fillP(x.th.warn));
+    SkFont f = x.text.ui();
+    f.setSize(11);
+    const float w = f.measureText(fDropText.data(), fDropText.size(), SkTextEncoding::kUTF8) + 14, lx = std::clamp(fDropLine.left(), 2.f, std::max(2.f, bounds().width() - w - 2));
+    const SkRect r = SkRect::MakeXYWH(lx, fDropLine.top() - 23, w, 18);
+    c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(x.th.panel2));
+    c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), strokeP(withAlpha(x.th.warn, 0.8f)));
+    txt(c, x, fDropText, r.left() + 7, r.top() + 13, 11, x.th.ink);
+  }
   if (!fCableOn) return;
   SkPath p;
   p.moveTo(fCableA);
   float sag = std::min(80.f, std::fabs(fCableB.x() - fCableA.x()) * 0.3f + 20);
   p.cubicTo(fCableA.x(), fCableA.y() + sag, fCableB.x(), fCableB.y() + sag, fCableB.x(), fCableB.y());
-  SkPaint s = strokeP(withAlpha(x.th.accent, 0.9f), 3);
+  const SkColor col = fCableCol ? fCableCol : x.th.accent;
+  SkPaint s = strokeP(withAlpha(col, 0.9f), 3);
   s.setStrokeCap(SkPaint::kRound_Cap);
   c->drawPath(p, s);
-  c->drawCircle(fCableB.x(), fCableB.y(), 4, fillP(x.th.accent));
+  c->drawCircle(fCableB.x(), fCableB.y(), 4, fillP(col));
 }
 
 // ============================================================================================ headroom guard
@@ -386,6 +456,27 @@ std::string ago(double at) {
 }
 }  // namespace
 
+void MixerPanel::switchMix(int to) {
+  if (!song() || to == fMixCur) return;
+  fMix[fMixCur] = capture(song());
+  fMixCur = to;
+  if (fMix[to].isObj()) {
+    Value d = fMix[to];
+    song()->label(to ? "Mix B" : "Mix A");
+    song()->recallMix(d.get("tracks"), d.get("master"), true, true, true, false, false);
+    commit(true);
+  } else fMix[to] = fMix[1 - to];
+  valuesChanged();
+  if (fMaster) fMaster->invalidate();
+  if (window()) window()->notify(to ? "Mix B is on" : "Mix A is on", 0);
+}
+
+void MixerPanel::copyMix() {
+  if (!song()) return;
+  fMix[0] = fMix[1] = capture(song());
+  if (window()) window()->notify(fMixCur ? "Copied B to A" : "Copied A to B", 1);
+}
+
 View* MixerPanel::openSnapshots() {
   if (!window() || !song()) return nullptr;
   ToolWin w = makeWin(*window(), "Mix snapshots", 460, nullptr);
@@ -508,7 +599,7 @@ class RoutingMap : public View {
     const Theme& th = x.th;
     if (fBoxes.empty() || fW != bounds().width()) { fW = bounds().width(); place(); }
     song::Song* S = fP->song();
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 6, 6), fillP(mix(th.display, SK_ColorBLACK, 0.5f)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 6, 6), fillP(mix(th.display, deep(th), 0.5f)));
     // lines first
     for (auto& b : fBoxes) {
       if (b.track < 0) continue;
@@ -561,7 +652,7 @@ class RoutingMap : public View {
     for (auto& b : fBoxes) {
       SkColor col = b.track < 0 ? th.accent : S->tracks[b.track].color;
       bool hot = fDragFrom >= 0 && b.r.contains(fAt.x(), fAt.y());
-      c->drawRRect(SkRRect::MakeRectXY(b.r, 4, 4), fillP(hot ? mix(col, th.panel, 0.45f) : mix(th.panel2, SK_ColorBLACK, 0.8f)));
+      c->drawRRect(SkRRect::MakeRectXY(b.r, 4, 4), fillP(hot ? mix(col, th.panel, 0.45f) : mix(th.panel2, deep(th), 0.8f)));
       c->drawRect(SkRect::MakeLTRB(b.r.left(), b.r.top(), b.r.left() + 3, b.r.bottom()), fillP(col));
       std::string n = b.track < 0 ? "Master" : S->tracks[b.track].name;
       if (b.track >= 0 && S->tracks[b.track].kind == "return") n += "  (return)";

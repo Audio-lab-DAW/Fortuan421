@@ -55,7 +55,7 @@ const KeyLine kKeys[] = {
     {"view.prevArea", Key::F6, kShift, ""},
     {"help.shortcuts", Key::Slash, kPrimary, ""},
     {"help.keySheet", Key::Slash, kShift, ""},
-    {"help.tour", Key::F1, 0, ""},
+    {"help.tutorial", Key::F1, 0, ""},
     // edit
     {"edit.undo", Key::Z, kPrimary, ""},
     {"edit.redo", Key::Z, kPrimary | kShift, ""},

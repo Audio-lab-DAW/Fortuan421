@@ -46,7 +46,7 @@ struct Eng {
     // transport reaches the device's thread through atomics, read in render in the order play, seek, stop.
     BusGraph* graph = nullptr; std::string projPath; std::map<std::string, SceneOpts::Buf> audioCache;
     std::atomic<bool> hushReq{false}; bool hushPend = false; std::atomic<uint64_t> hushes{0};   // task VKS: Stop pressed again: every sound ends now (see renderProject)
-    std::atomic<bool> playing{false}, stopReq{false}; std::atomic<long long> seekReq{-1}, waitFrames{0};
+    std::atomic<bool> playing{false}, stopReq{false}, devGone{false}; std::atomic<long long> seekReq{-1}, waitFrames{0};
     std::atomic<long long> loopA{-1}, loopB{-1};
     std::atomic<long long> playFrame{0};    // the graph's next frame to render (device's thread)
     std::vector<float> qL, qR; int qRead = 0, qFill = 0, fade = 0;
@@ -96,7 +96,8 @@ struct Eng {
     std::atomic<bool> latRun{false}; std::thread latThread;
     std::atomic<uint64_t> devLatSeq{0}, devLatDone{0}, devLatRuns{0};   // task NB 0.91: a source's device latency changed (the audio threads count it)
     // task NB, export (the 'bounce' command): one at a time, on its own thread
-    std::atomic<bool> bouncing{false}, bounceCancel{false}; std::thread bounceThread; std::atomic<uint64_t> bounces{0};
+    std::atomic<bool> bouncing{false}, bounceCancel{false}, bounceBg{false}; std::atomic<int64_t> liveLastNs{-4000000000LL};   // task W1-E: a render that steps aside; the last live key
+    std::thread bounceThread; std::atomic<uint64_t> bounces{0};
     // task NB, recording (alengine 0.12): the input's thread writes into inRing (frames of inCh samples, single producer)
     // and says where a take starts or ends through recEv (both read by the writer thread, which writes the WAV files).
     // The device's thread publishes the graph frame of the next sample it hands over and when (outPub*), so the input's
@@ -148,12 +149,16 @@ struct Eng {
     MtSlot mt[MTN]; std::atomic<uint32_t> mtTick{0}, mtNodes{0}; uint32_t mtSeen = 0; std::atomic<uint64_t> mtPubGen{0};
     static constexpr size_t MRN = 1u << 15;
     float mrL[MRN] = {}, mrR[MRN] = {}; std::atomic<uint64_t> mrW{0};
+    std::shared_ptr<al::eqs::Ring> mrSpec;   // task RST-A: the master's live spectrum ("trk:@master"), made with the first project
     std::mutex mtIdM; std::string mtIds = "[]"; uint64_t mtGen = 0;
     std::atomic<bool> mtRun{false}, mtWanted{true}, luReset{false}; std::thread mtThread;
     // task NB scopes (alengine 0.63): every third hand-over the device's thread also copies each sounding node's last
     // BusNode::SCN frames here (oldest first; ok 0 = silent) and raises scPub; the meter thread sends them as "ts"
     struct ScSlot { float L[BusNode::SCN], R[BusNode::SCN]; float pk; uint8_t ok; };
     ScSlot sc[MTN]; std::atomic<uint32_t> scPub{0}; uint32_t scSeen = 0; std::atomic<bool> scWanted{true};
+    // task MWV: the watched tracks ({"cmd":"meters","watch":"id,id"}); the meter thread turns ids into node numbers of the
+    // playing project, the hand-over marks the nodes
+    std::mutex waM; std::vector<std::string> waIds; std::atomic<uint32_t> waVer{0}; std::atomic<int> waIdx[WATCHN] = {-1, -1, -1};
     std::atomic<uint64_t> mtMsgs{0}, mtUsSum{0}, mtUsMax{0}, mtPubNs{0}, mtPubs{0};
     // task PW 3 (alengine 0.70): at each hand-over the device's thread copies each chain slot's display report (Processor::drRead)
     // here (no lock, no allocation); the meter thread sends the new ones as "dr" under the page's fx ids (drIds, made at load)
@@ -245,12 +250,12 @@ static int sendSlot(const BusGraph* g, int t, const std::string& from) {
 // task NB H26: each path applies the values of its own nodes (owns); the others stay queued for the other path
 static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live);
 static void applyParams(BusGraph* g) { applyParamsOwn(g, false, nullptr); }
-// task NB 0.91: after a knob reached a source track's device, does that track's latency still match the delay compensation?
+// task NB 0.91: after a knob reached a track's device, does that track's latency still match the delay compensation?
 // (the audio thread that just set it: the device's values are read on their own thread)
 static inline void devLatCheck(BusGraph* g, int node) {
     if (!g || g != E.graph || node < 0 || node >= (int)g->nodes.size()) return;   // an export's own graph: never
     BusNode& nd = g->nodes[node];
-    if (!nd.isSource() || !nd.chain) return;
+    if (!nd.chain) return;
     if (BusGraph::ownLatOf(nd) != nd.ownLat) E.devLatSeq.fetch_add(1, std::memory_order_relaxed);
 }
 static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) {
@@ -275,7 +280,8 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
         else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else continue; }
         else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); devLatCheck(g, m.node); } else continue; }
         else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does
-            for (auto& kv : m.p.o) { if (kv.second.t == JValue::Number) nd.inst->set(kv.first, kv.second.n); else if (kv.second.t == JValue::Bool) nd.inst->set(kv.first, kv.second.b ? 1 : 0); }
+            for (auto& kv : m.p.o) { if (kv.second.t == JValue::Number) nd.inst->set(kv.first, kv.second.n); else if (kv.second.t == JValue::Bool) nd.inst->set(kv.first, kv.second.b ? 1 : 0);
+                else if (kv.second.t == JValue::String && nd.inst->liveText(kv.first, kv.second.s)) nd.inst->setText(kv.first, kv.second.s); }
         } else continue;
         n++;
     }
@@ -283,4 +289,10 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
     E.parApplied += n; if (last > E.parDone.load(std::memory_order_relaxed)) E.parDone = last;
     if (n) E.autoDirty = true;   // task NB, automation: an automated value the page set gets the lane's value back at the next quantum
 }
-
+// An export that holds the engine. One made in the background ("bg", a picture for the app: its own graph, no plug-ins)
+// never does; exportInWay also tells it to give up, and does not wait for it: play starts at once.
+static bool exporting() { return E.bouncing.load(std::memory_order_relaxed) && !E.bounceBg.load(std::memory_order_relaxed); }
+static bool exportInWay() {
+    if (E.bouncing.load() && E.bounceBg.load()) E.bounceCancel = true;
+    return exporting();
+}

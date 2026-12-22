@@ -178,6 +178,31 @@ int main(int argc, char** argv) {
   check(m >= 40 && s >= 40, "Mute and Solo in the Mixer light each other (" + std::to_string(m) + ", " + std::to_string(s) + ")");
   samePicture("Mixer");
   idle("Mixer");
+  // the Master's listening buttons and the two mixes
+  {
+    auto tool = [&](ui::MixerStrip::Part p) {
+      ui::MixerStrip* q = A->mixer()->master();
+      SkRect w = q->winRect();
+      return q->toolRect(p).makeOffset(w.x(), w.y());
+    };
+    // a lit button glows on the strip just above it
+    auto glows = [&](const SkBitmap& a, const SkBitmap& b, SkRect r) { return change(a, b, SkRect::MakeXYWH(r.left() + 3, r.top() - 1.5f, r.width() - 6, 1)); };
+    check(!tool(ui::MixerStrip::Mono).isEmpty() && !tool(ui::MixerStrip::MixA).isEmpty(), "the Master shows Mono, Dim, L/R and A / B");
+    for (auto [p, name] : {std::pair{ui::MixerStrip::Mono, "Mono"}, {ui::MixerStrip::Dim, "Dim"}, {ui::MixerStrip::Swap, "L/R"}, {ui::MixerStrip::MixB, "B"}}) {
+      off = grab(true);
+      click(tool(p));
+      const int g = glows(off, grab(true), tool(p));
+      check(g >= 30, std::string(name) + " glows when it is on (" + std::to_string(g) + ")");
+      if (p != ui::MixerStrip::MixB) click(tool(p));
+    }
+    click(tool(ui::MixerStrip::Mono));
+    click(tool(ui::MixerStrip::Dim));
+    shot("mixer-master");
+    samePicture("Mixer, Master buttons");
+    click(tool(ui::MixerStrip::Mono));
+    click(tool(ui::MixerStrip::Dim));
+    click(tool(ui::MixerStrip::MixA));
+  }
   // the lightest look: no light at all
   const float pw = ui::LightEngine::power;
   ui::LightEngine::power = 0;

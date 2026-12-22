@@ -61,8 +61,102 @@ Value slotClip(const Value& c, double len = -1) {
   x = with(x, "id", Str("c" + rid()));
   x = with(x, "start", N(0));
   if (len > 0) x = with(x, "len", N(len));
-  for (const char* k : {"rg", "rgL", "envL"}) if (x.find(k)) x = without(x, k);
+  for (const char* k : {"rg", "rgL", "rgO", "link"}) if (x.find(k)) x = without(x, k);
   return x;
+}
+Value newScene(const std::string& id, const std::string& name) {
+  fm::ObjBuilder o;
+  o.set(K("id"), Str(id));
+  o.set(K("n"), Str(name));
+  return o.build();
+}
+// a scene name nobody has yet: "Verse", "Verse 2", "Verse 3"
+std::string freeName(const std::vector<Value>& sc, const std::string& want) {
+  auto taken = [&](const std::string& n) { for (const Value& v : sc) if (text(v.get("n")) == n) return true; return false; };
+  std::string n = want.empty() ? "Scene " + std::to_string(sc.size() + 1) : want;
+  for (int i = 2; taken(n); ++i) n = (want.empty() ? "Scene" : want) + " " + std::to_string(i);
+  return n;
+}
+bool isMidi(const Value& c) { return c.get("notes").isArr(); }
+// the pieces of a track's clips between a and b (clips crossing an edge are cut there)
+std::vector<Value> piecesIn(const std::vector<Value>& clips, double a, double b, const TempoMap& tempo) {
+  std::vector<Value> r;
+  for (Value c : clips) {
+    double s = num(c.get("start")), e = s + num(c.get("len"), 4);
+    if (fm::scene::truthy(c.get("mute")) || s >= b - 1e-6 || e <= a + 1e-6) continue;
+    Value l, m;
+    if (s < a - 1e-6) { cutClipBy(c, a - s, l, m, tempo); c = m; s = a; }
+    if (e > b + 1e-6) { cutClipBy(c, b - s, l, m, tempo); c = l; }
+    r.push_back(c);
+  }
+  std::sort(r.begin(), r.end(), [](const Value& x, const Value& y) { return num(x.get("start")) < num(y.get("start")); });
+  return r;
+}
+// one track's clips between a and b as one slot clip: MIDI pieces merge into a loop of the range's length, audio keeps its first piece
+Value grab(const std::vector<Value>& clips, bool midiTrack, double a, double b, const TempoMap& tempo) {
+  std::vector<Value> P = piecesIn(clips, a, b, tempo);
+  if (P.empty() || isMidi(P[0]) != midiTrack) return Value();
+  Value k = slotClip(P[0]);
+  if (!midiTrack) return k;
+  const double L = b - a;
+  std::vector<Value> notes;
+  for (const Value& c : P) {
+    const double off = num(c.get("off")), len = num(c.get("len"), 4), at = num(c.get("start")) - off - a;
+    for (const Value& n : items(c.get("notes"))) {
+      const double s = num(n.get("s"));
+      if (s < off || s >= off + len) continue;
+      const double t = std::max(0.0, at + s);
+      if (t >= L - 1e-9) continue;
+      notes.push_back(with(with(n, "s", N(std::round(t * 1e6) / 1e6)), "l", N(std::round(std::min({num(n.get("l"), 0.25), off + len - s, L - t}) * 1e6) / 1e6)));
+    }
+  }
+  const bool whole = P.size() == 1 && std::fabs(num(P[0].get("start")) - a) < 1e-6 && num(P[0].get("off")) == 0;
+  if (!whole) k = without(without(k, "env"), "envL");
+  return with(with(with(k, "off", N(0)), "len", N(L)), "notes", fm::makeArr(std::move(notes)));
+}
+// a slot clip or a parked clip as a song clip at a beat (without its launch options)
+Value songClip(const Value& slot, double at) {
+  Value k = with(slotClip(bakeLoopEnv(slot, 0)), "start", N(at));
+  for (const char* key : {"pm", "lg", "q", "fa", "mute"}) if (k.find(key)) k = without(k, key);
+  return k;
+}
+// a slot clip laid into a track's clips at a beat; what was there in its range is cut away
+std::vector<Value> laid(const std::vector<Value>& clips, const Value& slot, double at, const TempoMap& tempo) {
+  const double e = at + num(slot.get("len"), 4);
+  std::vector<Value> r;
+  for (const Value& c : clips) {
+    const double s = num(c.get("start")), end = s + num(c.get("len"), 4);
+    if (s >= e - 1e-6 || end <= at + 1e-6) { r.push_back(c); continue; }
+    Value l, m;
+    if (s < at - 1e-6) { cutClipBy(c, at - s, l, m, tempo); r.push_back(l); }
+    if (end > e + 1e-6) { cutClipBy(c, e - s, l, m, tempo); r.push_back(m); }
+  }
+  r.push_back(songClip(slot, at));
+  return r;
+}
+fm::Path clipsP(int ti) { return {Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))}; }
+Value dropAt(const Value& clips, int i) {
+  std::vector<Value> cl = items(clips);
+  cl.erase(cl.begin() + i);
+  return fm::makeArr(std::move(cl));
+}
+// a copy of the clip as a loop of the track: the first dock scene where the track is free, else a new "Dock N"
+Value dockIn(Value s, const std::string& track, const Value& c, std::string& scene) {
+  std::vector<Value> sc = items(s.get("sc"));
+  int nDock = 0;
+  scene.clear();
+  for (const Value& v : sc) {
+    const std::string n = text(v.get("n"));
+    if (n.rfind("Dock ", 0) != 0) continue;
+    nDock = std::max(nDock, std::atoi(n.c_str() + 5));
+    if (scene.empty() && !s.get("sl").get(track.c_str()).get(text(v.get("id")).c_str()).isObj()) scene = text(v.get("id"));
+  }
+  if (scene.empty()) {
+    scene = "sc" + rid();
+    sc.push_back(newScene(scene, "Dock " + std::to_string(nDock + 1)));
+    s = with(s, "sc", fm::makeArr(std::move(sc)));
+  }
+  return setSlotIn(s, track, scene, without(slotClip(c), "mute"), false);
 }
 }  // namespace
 
@@ -72,7 +166,7 @@ void Song::readSes() {
   if (!S.isObj()) return;
   ses.q = num(S.get("q"), 1);
   Value sc = S.get("sc");
-  for (size_t i = 0; i < sc.size(); ++i) ses.scenes.push_back({text(sc.at(i).get("id")), text(sc.at(i).get("n"))});
+  for (size_t i = 0; i < sc.size(); ++i) ses.scenes.push_back({text(sc.at(i).get("id")), text(sc.at(i).get("n")), fm::scene::truthy(sc.at(i).get("keep"))});
   Value sl = S.get("sl");
   if (const fm::ObjRep* o = sl.obj())
     for (uint32_t i = 0; i < o->size(); ++i) {
@@ -84,28 +178,17 @@ void Song::readSes() {
         std::string sid(fm::Keys::get().text(r->keyAt(j)));
         Value c = r->valAt(j);
         if (!c.isObj()) continue;
-        Clip x;
-        x.id = text(c.get("id"));
-        x.name = text(c.get("name"));
-        x.len = std::max(0.0625, num(c.get("len"), 4));
-        x.off = num(c.get("off"));
-        x.mute = fm::scene::truthy(c.get("mute"));
-        x.buf = text(c.get("buf"));
-        x.dur = num(c.get("dur"));
-        Value N_ = c.get("notes");
-        x.midi = N_.isArr();
-        for (size_t q = 0; q < N_.size(); ++q) {
-          Value n = N_.at(q);
-          Note o2;
-          o2.s = (float)(num(n.get("s")) - x.off);
-          o2.l = (float)std::max(0.01, num(n.get("l"), 0.25));
-          o2.v = (float)num(n.get("v"), 1);
-          o2.p = (uint8_t)std::clamp((int)num(n.get("p"), 60), 0, 127);
-          if (o2.s + o2.l <= 0 || o2.s >= x.len) continue;
-          x.lo = std::min<int>(x.lo, o2.p);
-          x.hi = std::max<int>(x.hi, o2.p);
-          x.notes.push_back(o2);
-        }
+        SlotClip x;
+        static_cast<Clip&>(x) = clipFrom(c);
+        x.press = text(c.get("pm"));
+        if (x.press != "re" && x.press != "tog" && x.press != "hold") x.press.clear();
+        x.takeOver = text(c.get("lg"));
+        x.q = num(c.get("q"), SlotClip::kGlobalQ);
+        Value fa = c.get("fa");
+        x.then = text(fa.get("a"));
+        x.orThen = text(fa.get("b"));
+        x.loops = std::clamp((int)num(fa.get("n"), 1), 1, 64);
+        x.chance = std::clamp(num(fa.get("p"), 100), 0.0, 100.0);
         ses.slots[tid][sid] = std::move(x);
       }
     }
@@ -116,10 +199,7 @@ std::string Song::addScene(const std::string& name) {
   Value s = sesOf(t.root());
   std::vector<Value> sc = items(s.get("sc"));
   std::string id = "sc" + rid();
-  fm::ObjBuilder o;
-  o.set(K("id"), Str(id));
-  o.set(K("n"), Str(name.empty() ? "Scene " + std::to_string(sc.size() + 1) : name));
-  sc.push_back(o.build());
+  sc.push_back(newScene(id, freeName(sc, name)));
   t.set(sesP(), with(s, "sc", fm::makeArr(std::move(sc))));
   return t.commit() ? id : "";
 }
@@ -176,10 +256,7 @@ std::string Song::duplicateScene(const std::string& id) {
   int i = sceneIdx(sc, id);
   if (i < 0) return "";
   std::string nid = "sc" + rid();
-  fm::ObjBuilder o;
-  o.set(K("id"), Str(nid));
-  o.set(K("n"), Str(text(sc[i].get("n")) + " copy"));
-  sc.insert(sc.begin() + i + 1, o.build());
+  sc.insert(sc.begin() + i + 1, with(with(sc[i], "id", Str(nid)), "n", Str(freeName(sc, text(sc[i].get("n"))))));
   s = with(s, "sc", fm::makeArr(std::move(sc)));
   std::vector<std::pair<std::string, Value>> add;
   if (const fm::ObjRep* r = s.get("sl").obj())
@@ -196,20 +273,44 @@ int Song::scenesFromSections() {
   fm::Tx t = tx("Scenes from sections", false);
   Value s = sesOf(t.root());
   std::vector<Value> sc = items(s.get("sc"));
-  int added = 0;
-  for (const Section& x : sections) {
-    bool have = false;
-    for (const Value& v : sc) if (text(v.get("n")) == x.name) have = true;
-    if (have || x.name.empty()) continue;
-    fm::ObjBuilder o;
-    o.set(K("id"), Str("sc" + rid()));
-    o.set(K("n"), Str(x.name));
-    sc.push_back(o.build());
-    ++added;
+  std::vector<Section> L = sections;
+  std::sort(L.begin(), L.end(), [](const Section& x, const Section& y) { return x.start < y.start; });
+  for (const Section& x : L) {
+    const std::string id = "sc" + rid();
+    sc.push_back(newScene(id, freeName(sc, x.name.empty() ? "Scene" : x.name)));
+    for (const Track& k : tracks) {
+      if (k.bus) continue;
+      Value c = grab(songClips(k.id), k.kind != "audio", x.start, x.start + x.len, tempo);
+      if (c.isObj()) s = setSlotIn(s, k.id, id, c, false);
+    }
   }
-  if (!added) return 0;
+  if (L.empty()) return 0;
   t.set(sesP(), with(s, "sc", fm::makeArr(std::move(sc))));
-  return t.commit() ? added : 0;
+  return t.commit() ? (int)L.size() : 0;
+}
+
+std::string Song::captureScene(double a, double b, const std::vector<std::string>& only, const std::string& name, int* clips) {
+  if (clips) *clips = 0;
+  if (!(b > a)) return "";
+  fm::Tx t = tx("Capture as a scene", false);
+  Value s = sesOf(t.root());
+  std::vector<Value> sc = items(s.get("sc"));
+  const std::string id = "sc" + rid();
+  int n = 0;
+  for (const Track& k : tracks) {
+    if (k.bus || (!only.empty() && std::find(only.begin(), only.end(), k.id) == only.end())) continue;
+    Value c = grab(songClips(k.id), k.kind != "audio", a, b, tempo);
+    if (c.isObj()) { s = setSlotIn(s, k.id, id, c, false); ++n; }
+  }
+  if (!n) return "";
+  sc.push_back(newScene(id, freeName(sc, name)));
+  t.set(sesP(), with(s, "sc", fm::makeArr(std::move(sc))));
+  if (clips) *clips = n;
+  return t.commit() ? id : "";
+}
+
+bool Song::fits(int track, const Clip& c) const {
+  return track >= 0 && track < (int)tracks.size() && !tracks[track].bus && (tracks[track].kind != "audio") == c.midi;
 }
 
 bool Song::newSlotClip(const std::string& track, const std::string& scene, double len) {
@@ -229,15 +330,75 @@ bool Song::newSlotClip(const std::string& track, const std::string& scene, doubl
   return t.commit();
 }
 
-bool Song::slotFromClip(const std::string& clipId, const std::string& scene, bool move) {
+static Value noteOf(const Note& n) {
+  auto r5 = [](double d) { return N(std::round(d * 1e5) / 1e5); };
+  fm::ObjBuilder o;
+  o.set(K("id"), Str(rid()));
+  o.set(K("p"), N(n.p));
+  o.set(K("s"), r5(n.s));
+  o.set(K("l"), r5(n.l));
+  o.set(K("v"), N(std::round(n.v * 1000) / 1000));
+  return o.build();
+}
+
+bool Song::recordSlot(const std::string& track, const std::string& scene, const std::string& name, double len) {
+  const int ti = trackIndex(track);
+  if (ti < 0 || tracks[ti].bus || tracks[ti].kind == "audio") return false;
+  fm::Tx t = tx("Record into a slot", false);
+  Value s = sesOf(t.root());
+  if (sceneIdx(items(s.get("sc")), scene) < 0) return false;
+  fm::ObjBuilder o;
+  o.set(K("id"), Str("c" + rid()));
+  o.set(K("name"), Str(name));
+  o.set(K("start"), N(0));
+  o.set(K("len"), N(len));
+  o.set(K("off"), N(0));
+  o.set(K("notes"), fm::emptyArr());
+  o.set(K("rec"), N(1));
+  o.set(K("lg"), Str("start"));              // the take begins at its first beat whatever played before
+  if (ses.q <= 0) o.set(K("q"), N(1));       // and on a bar
+  t.set(sesP(), setSlotIn(s, track, scene, o.build(), false));
+  return t.commit();
+}
+
+bool Song::setSlotTake(const std::string& track, const std::string& scene, const std::vector<Note>& notes, double len, bool done) {
+  Value c = slotValue(track, scene);
+  if (!c.isObj()) return false;
+  std::vector<Value> ns;
+  for (const Note& n : notes)
+    if (n.s < len - 1e-6) { Note k = n; k.l = (float)std::min<double>(k.l, len - k.s); ns.push_back(noteOf(k)); }
+  c = with(with(c, "notes", fm::makeArr(std::move(ns))), "len", N(len));
+  if (done) c = without(without(without(c, "rec"), "lg"), "q");
+  if (undoLabel() == "Record into a slot") amendNext();
+  fm::Tx t = tx("Record into a slot", false);
+  t.set(sesP(), setSlotIn(sesOf(t.root()), track, scene, c, false));
+  return t.commit();
+}
+
+bool Song::addSlotNote(const std::string& track, const std::string& scene, const Note& n) {
+  Value c = slotValue(track, scene);
+  if (!c.isObj() || !c.get("notes").isArr()) return false;
+  std::vector<Value> ns = items(c.get("notes"));
+  Note k = n;
+  k.s += (float)num(c.get("off"));
+  ns.push_back(noteOf(k));
+  if (undoLabel() == "Overdub") amendNext();
+  fm::Tx t = tx("Overdub", false);
+  t.set(sesP(), setSlotIn(sesOf(t.root()), track, scene, with(c, "notes", fm::makeArr(std::move(ns))), false));
+  return t.commit();
+}
+
+bool Song::slotFromClip(const std::string& clipId, const std::string& scene, bool move, const std::string& toTrack) {
   int ti, ci;
   if (!findClip(clipId, ti, ci)) return false;
+  const std::string to = toTrack.empty() ? tracks[ti].id : toTrack;
+  if (!fits(trackIndex(to), tracks[ti].clips[ci])) return false;
   fm::Tx t = tx(move ? "Move clip to a slot" : "Copy clip to a slot", false);
   Value root = t.root();
   Value c = root.get("tracks").at(ti).get("clips").at(ci);
   Value s = sesOf(root);
   if (sceneIdx(items(s.get("sc")), scene) < 0) return false;
-  t.set(sesP(), setSlotIn(s, tracks[ti].id, scene, slotClip(c), false));
+  t.set(sesP(), setSlotIn(s, to, scene, slotClip(c), false));
   if (move) {
     std::vector<Value> cl = items(root.get("tracks").at(ti).get("clips"));
     cl.erase(cl.begin() + ci);
@@ -268,14 +429,16 @@ bool Song::setQuant(double q) {
   return t.commit();
 }
 
-bool Song::moveSlot(const std::string& track, const std::string& from, const std::string& to, bool copy) {
-  if (from == to || !ses.slot(track, from)) return false;
+bool Song::moveSlot(const std::string& track, const std::string& from, const std::string& to, bool copy, const std::string& toTrack) {
+  const std::string tt = toTrack.empty() ? track : toTrack;
+  const SlotClip* src = ses.slot(track, from);
+  if ((from == to && tt == track) || !src || !fits(trackIndex(tt), *src)) return false;
   fm::Tx t = tx(copy ? "Copy slot" : "Move slot", false);
   Value s = sesOf(t.root());
   Value c = s.get("sl").get(track.c_str()).get(from.c_str());
   if (sceneIdx(items(s.get("sc")), to) < 0 || !c.isObj()) return false;
-  s = setSlotIn(s, track, to, slotClip(c), false);
   if (!copy) s = setSlotIn(s, track, from, Value(), true);
+  s = setSlotIn(s, tt, to, copy ? slotClip(c) : c, false);
   t.set(sesP(), s);
   return t.commit();
 }
@@ -289,87 +452,263 @@ bool Song::setSlotName(const std::string& track, const std::string& scene, const
   return t.commit();
 }
 
-std::string Song::dockClip(const std::string& clipId) {
+std::string Song::dockClip(const std::string& clipId, const std::string& toTrack, bool move) {
   int ti, ci;
   if (!findClip(clipId, ti, ci)) return "";
-  const std::string track = tracks[ti].id;
-  fm::Tx t = tx("Park clip in the loop dock", false);
-  Value root = t.root();
-  Value c = root.get("tracks").at(ti).get("clips").at(ci);
-  Value s = sesOf(root);
-  std::vector<Value> sc = items(s.get("sc"));
-  // the first dock scene where this track is free, else a new "Dock N"
+  const std::string to = toTrack.empty() ? tracks[ti].id : toTrack;
+  if (!fits(trackIndex(to), tracks[ti].clips[ci])) return "";
+  fm::Tx t = tx(move ? "Move clip to the loop dock" : "Park clip in the loop dock", false);
+  Value root = t.root(), c = root.get("tracks").at(ti).get("clips").at(ci);
   std::string scene;
-  int nDock = 0;
-  for (const Value& v : sc) {
-    std::string n = text(v.get("n"));
-    if (n.rfind("Dock ", 0) != 0) continue;
-    ++nDock;
-    if (scene.empty() && !s.get("sl").get(track.c_str()).get(text(v.get("id")).c_str()).isObj()) scene = text(v.get("id"));
+  t.set(sesP(), dockIn(sesOf(root), to, c, scene));
+  if (move) t.set(clipsP(ti), dropAt(root.get("tracks").at(ti).get("clips"), ci));
+  return t.commit() ? scene : "";
+}
+
+bool Song::dockMove(const std::string& track, const std::string& scene, const std::string& toTrack) {
+  const SlotClip* k = ses.slot(track, scene);
+  if (!k || track == toTrack || !fits(trackIndex(toTrack), *k)) return false;
+  Value c = slotValue(track, scene);
+  fm::Tx t = tx("Move loop", false);
+  std::string to;
+  t.set(sesP(), dockIn(setSlotIn(sesOf(t.root()), track, scene, Value(), true), toTrack, c, to));
+  return t.commit();
+}
+
+bool Song::emptyDock() {
+  if (!ses.anyDock()) return false;
+  fm::Tx t = tx("Empty the loop dock", false);
+  Value s = sesOf(t.root());
+  std::vector<Value> keep;
+  for (const Value& v : items(s.get("sc"))) {
+    if (text(v.get("n")).rfind("Dock ", 0) != 0) { keep.push_back(v); continue; }
+    for (const Track& k : tracks) if (ses.slot(k.id, text(v.get("id")))) s = setSlotIn(s, k.id, text(v.get("id")), Value(), true);
   }
-  if (scene.empty()) {
-    scene = "sc" + rid();
-    fm::ObjBuilder o;
-    o.set(K("id"), Str(scene));
-    o.set(K("n"), Str("Dock " + std::to_string(nDock + 1)));
-    sc.push_back(o.build());
-    s = with(s, "sc", fm::makeArr(std::move(sc)));
+  t.set(sesP(), with(s, "sc", fm::makeArr(std::move(keep))));
+  return t.commit();
+}
+
+bool Song::loopToSong(const std::string& track, const std::string& scene, const std::string& toTrack, double at) {
+  const SlotClip* k = ses.slot(track, scene);
+  const int ti = trackIndex(toTrack);
+  if (!k || !fits(ti, *k)) return false;
+  Value c = slotValue(track, scene);
+  fm::Tx t = tx("Copy loop into the song", false);
+  std::vector<Value> cl = items(t.root().get("tracks").at(ti).get("clips"));
+  cl.push_back(songClip(c, at));
+  t.set(clipsP(ti), fm::makeArr(std::move(cl)));
+  return t.commit();
+}
+
+// ---- the clip dock
+
+namespace {
+fm::Path shelfP() { return {Seg::key(K("shelf"))}; }
+Value parkedOf(const std::string& id, const Value& clip, const std::string& track, double b, double yo) {
+  fm::ObjBuilder o;
+  o.set(K("id"), Str(id));
+  o.set(K("b"), N(b));
+  o.set(K("yo"), N(yo));
+  o.set(K("c"), without(slotClip(clip), "mute"));
+  o.set(K("tk"), Str(track));
+  return o.build();
+}
+}  // namespace
+
+void Song::readShelf() {
+  shelf.clear();
+  Value S = fStore.root().get("shelf");
+  for (size_t i = 0; i < S.size(); ++i) {
+    Value v = S.at(i);
+    if (!v.isObj() || !v.get("c").isObj()) continue;
+    Parked p;
+    p.id = text(v.get("id"));
+    p.track = text(v.get("tk"));
+    p.placed = v.get("b").isNum() && v.get("yo").isNum();
+    p.b = num(v.get("b"));
+    p.yo = num(v.get("yo"));
+    p.clip = clipFrom(v.get("c"));
+    shelf.push_back(std::move(p));
   }
-  t.set(sesP(), setSlotIn(s, track, scene, slotClip(c), false));
+}
+
+std::string Song::parkClip(const std::string& clipId, double b, double yo, bool copy) {
+  int ti, ci;
+  if (!findClip(clipId, ti, ci)) return "";
+  fm::Tx t = tx("Park clip in the clip dock", false);
+  Value root = t.root();
+  std::vector<Value> L = items(root.get("shelf"));
+  const std::string id = rid();
+  L.push_back(parkedOf(id, root.get("tracks").at(ti).get("clips").at(ci), tracks[ti].id, b, yo));
+  t.set(shelfP(), fm::makeArr(std::move(L)));
+  if (!copy) t.set(clipsP(ti), dropAt(root.get("tracks").at(ti).get("clips"), ci));
+  return t.commit() ? id : "";
+}
+
+std::string Song::parkLoop(const std::string& track, const std::string& scene, double b, double yo) {
+  Value c = slotValue(track, scene);
+  if (!c.isObj()) return "";
+  fm::Tx t = tx("Park a copy in the clip dock", false);
+  std::vector<Value> L = items(t.root().get("shelf"));
+  const std::string id = rid();
+  L.push_back(parkedOf(id, c, track, b, yo));
+  t.set(shelfP(), fm::makeArr(std::move(L)));
+  return t.commit() ? id : "";
+}
+
+static int parkedIdx(const std::vector<Value>& L, const std::string& id) {
+  for (size_t i = 0; i < L.size(); ++i) if (text(L[i].get("id")) == id) return (int)i;
+  return -1;
+}
+
+bool Song::moveParked(const std::string& id, double b, double yo) {
+  fm::Tx t = tx("Move parked clip", false);
+  std::vector<Value> L = items(t.root().get("shelf"));
+  const int i = parkedIdx(L, id);
+  if (i < 0) return false;
+  L[i] = with(with(L[i], "b", N(b)), "yo", N(yo));
+  t.set(shelfP(), fm::makeArr(std::move(L)));
+  return t.commit();
+}
+
+bool Song::removeParked(const std::string& id) {
+  if (shelf.empty()) return false;
+  fm::Tx t = tx(id.empty() ? "Empty the clip dock" : "Remove from the clip dock", false);
+  std::vector<Value> L;
+  if (!id.empty()) {
+    L = items(t.root().get("shelf"));
+    const int i = parkedIdx(L, id);
+    if (i < 0) return false;
+    L.erase(L.begin() + i);
+  }
+  t.set(shelfP(), fm::makeArr(std::move(L)));
+  return t.commit();
+}
+
+bool Song::parkedToSong(const std::string& id, const std::string& track, double at) {
+  const int ti = trackIndex(track);
+  const std::vector<Value> L = items(value().get("shelf"));
+  const int i = parkedIdx(L, id);
+  if (i < 0 || !fits(ti, clipFrom(L[i].get("c")))) return false;
+  fm::Tx t = tx("Copy parked clip into the song", false);
+  std::vector<Value> cl = items(t.root().get("tracks").at(ti).get("clips"));
+  cl.push_back(songClip(L[i].get("c"), at));
+  t.set(clipsP(ti), fm::makeArr(std::move(cl)));
+  return t.commit();
+}
+
+std::string Song::parkedToDock(const std::string& id, const std::string& track) {
+  const std::vector<Value> L = items(value().get("shelf"));
+  const int i = parkedIdx(L, id);
+  if (i < 0 || !fits(trackIndex(track), clipFrom(L[i].get("c")))) return "";
+  fm::Tx t = tx("Copy parked clip to the loop dock", false);
+  std::string scene;
+  t.set(sesP(), dockIn(sesOf(t.root()), track, L[i].get("c"), scene));
   return t.commit() ? scene : "";
 }
 
 bool Song::placeScene(const std::string& scene, double at) {
   fm::Tx t = tx("Place scene in the song", false);
-  Value root = t.root();
-  Value s = sesOf(root);
   bool any = false;
-  std::vector<std::pair<int, Value>> add;
   for (size_t ti = 0; ti < tracks.size(); ++ti) {
-    Value c = s.get("sl").get(tracks[ti].id.c_str()).get(scene.c_str());
+    Value c = slotValue(tracks[ti].id, scene);
     if (!c.isObj()) continue;
-    c = with(with(c, "id", Str("c" + rid())), "start", N(std::max(0.0, at)));
-    add.push_back({(int)ti, c});
+    t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))}, fm::makeArr(laid(songClips(tracks[ti].id), c, std::max(0.0, at), tempo)));
     any = true;
   }
-  if (!any) return false;
-  for (auto& [ti, c] : add) {
-    std::vector<Value> cl = items(root.get("tracks").at(ti).get("clips"));
-    cl.push_back(c);
-    t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))}, fm::makeArr(std::move(cl)));
-  }
+  return any && t.commit();
+}
+
+bool Song::placeSlot(const std::string& track, const std::string& scene, double at) {
+  const int ti = trackIndex(track);
+  Value c = slotValue(track, scene);
+  if (ti < 0 || !c.isObj()) return false;
+  fm::Tx t = tx("Place clip in the song", false);
+  t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))}, fm::makeArr(laid(songClips(track), c, std::max(0.0, at), tempo)));
   return t.commit();
 }
 
-std::string Song::trackClipsJson(const std::string& track) const {
-  fm::scene::Options o;
-  o.sampleRate = 48000;
-  Value sc = fm::scene::build(value(), o);
-  Value nodes = sc.get("nodes");
-  for (size_t i = 0; i < nodes.size(); ++i) {
-    Value n = nodes.at(i);
-    if (text(n.get("id")) != track || !n.get("clips").isArr()) continue;
-    return "{\"clips\":" + fm::json::toText(n.get("clips")) + "}";
+bool Song::layLoop(const std::string& track, const std::string& scene, double a, double b) {
+  const int ti = trackIndex(track);
+  const Value c = slotValue(track, scene);
+  const double L = num(c.get("len"), 4);
+  if (ti < 0 || !c.isObj() || !(b > a) || !(L > 1e-3)) return false;
+  fm::Tx t = tx("Launcher recording", false);
+  std::vector<Value> cl = songClips(track);
+  for (double at = a; at < b - 1e-6; at += L) {
+    Value k = c, rest;
+    k = bakeLoopEnv(c, at - a);
+    if (at + L > b + 1e-6) { const Value whole = k; cutClipBy(whole, b - at, k, rest, tempo); }
+    cl = laid(cl, k, at, tempo);
   }
-  return "";
+  t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))}, fm::makeArr(std::move(cl)));
+  return t.commit();
 }
 
-std::string Song::slotClipsJson(const std::string& track, const std::string& scene, double at, double span) const {
-  const Value c = fStore.root().get("ses").get("sl").get(track.c_str()).get(scene.c_str());
-  if (!c.isObj() || !c.get("notes").isArr()) return "";
-  const double len = std::max(0.25, num(c.get("len"), 4));
-  std::vector<Value> out;
-  int n = std::max(1, (int)std::ceil(span / len));
-  for (int k = 0; k < n && k < 2000; ++k) {
-    double b = at + k * len;
-    fm::ObjBuilder o;
-    o.set(K("s"), N(b));
-    o.set(K("l"), N(len));
-    o.set(K("off"), N(num(c.get("off"))));
-    o.set(K("notes"), c.get("notes"));
-    out.push_back(o.build());
+std::string Song::duplicateSlotNext(const std::string& track, const std::string& scene) {
+  Value c = slotValue(track, scene);
+  if (!c.isObj()) return "";
+  fm::Tx t = tx("Duplicate into the next scene", false);
+  Value s = sesOf(t.root());
+  std::vector<Value> sc = items(s.get("sc"));
+  size_t i = (size_t)(sceneIdx(sc, scene) + 1);
+  while (i < sc.size() && text(sc[i].get("n")).rfind("Dock ", 0) == 0) ++i;  // the loop dock's loops are not in the grid
+  std::string to;
+  if (i < sc.size()) to = text(sc[i].get("id"));
+  else {
+    to = "sc" + rid();
+    sc.push_back(newScene(to, freeName(sc, "")));
+    s = with(s, "sc", fm::makeArr(std::move(sc)));
   }
-  return "{\"clips\":" + fm::json::toText(fm::makeArr(std::move(out))) + "}";
+  t.set(sesP(), setSlotIn(s, track, to, slotClip(c), false));
+  return t.commit() ? to : "";
+}
+
+bool Song::putSlot(const std::string& track, const std::string& scene, const Value& clip, const char* label, bool live) {
+  fm::Tx t = tx(label, live);
+  t.set(sesP(), setSlotIn(sesOf(t.root()), track, scene, clip, false));
+  return done(t, live);
+}
+
+bool Song::setSlotKey(const std::string& track, const std::string& scene, const char* key, Value v) {
+  Value c = slotValue(track, scene);
+  if (!c.isObj()) return false;
+  fm::Tx t = tx("Launch options", false);
+  t.set(sesP(), setSlotIn(sesOf(t.root()), track, scene, v.isNull() ? without(c, key) : with(c, key, v), false));
+  return t.commit();
+}
+
+bool Song::setSlotFollow(const std::string& track, const std::string& scene, const std::string& then, const std::string& orThen, double chance, int loops) {
+  if (then.empty() && orThen.empty()) return setSlotKey(track, scene, "fa", Value());
+  fm::ObjBuilder o;
+  o.set(K("a"), Str(then));
+  o.set(K("n"), N(std::clamp(loops, 1, 64)));
+  if (!orThen.empty()) o.set(K("b"), Str(orThen));
+  if (chance < 100) o.set(K("p"), N(std::round(std::max(0.0, chance))));
+  return setSlotKey(track, scene, "fa", o.build());
+}
+
+bool Song::setSceneKeep(const std::string& scene, bool keep) {
+  fm::Tx t = tx("Scene option", false);
+  Value s = sesOf(t.root());
+  std::vector<Value> sc = items(s.get("sc"));
+  int i = sceneIdx(sc, scene);
+  if (i < 0) return false;
+  sc[i] = keep ? with(sc[i], "keep", Value::boolean(true)) : without(sc[i], "keep");
+  t.set(sesP(), with(s, "sc", fm::makeArr(std::move(sc))));
+  return t.commit();
+}
+
+bool Song::findSlot(const std::string& clipId, std::string& track, std::string& scene) const {
+  for (const auto& [t, row] : ses.slots) for (const auto& [s, c] : row) if (c.id == clipId) { track = t; scene = s; return true; }
+  return false;
+}
+fm::Path Song::slotPath(const std::string& track, const std::string& scene) {
+  return {Seg::key(K("ses")), Seg::key(K("sl")), Seg::key(K(track.c_str())), Seg::key(K(scene.c_str()))};
+}
+
+Value Song::slotValue(const std::string& track, const std::string& scene) const {
+  return value().get("ses").get("sl").get(track.c_str()).get(scene.c_str());
 }
 
 }  // namespace fn::song

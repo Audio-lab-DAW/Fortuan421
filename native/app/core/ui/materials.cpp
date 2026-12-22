@@ -286,7 +286,8 @@ void LightEngine::pool(SkCanvas* c, View* v, const SkRRect& rr, float strength) 
 
 void LightEngine::draw(SkCanvas* c, View* v, const SkRRect& rr, int mode, float width, float strength, int skip) {
   const SkRect wr = v->winRect();
-  const SkRect rw = rr.rect().makeOffset(wr.x(), wr.y());
+  const float ws = v->winScale();
+  const SkRect rl = rr.rect(), rw = SkRect::MakeXYWH(wr.x() + rl.x() * ws, wr.y() + rl.y() * ws, rl.width() * ws, rl.height() * ws);
   // remember the receiver (union of what it lights) so a relight finds it
   auto it = fRecv.find(v);
   if (it == fRecv.end()) fRecv[v] = rw;
@@ -317,7 +318,7 @@ void LightEngine::draw(SkCanvas* c, View* v, const SkRRect& rr, int mode, float 
   SkV4 lp[8] = {}, lc[8] = {};
   for (int i = 0; i < nn; ++i) {
     const Lamp& l = *near[i].l;
-    lp[i] = {l.at.x() - wr.x(), l.at.y() - wr.y(), l.spread, l.power};
+    lp[i] = {(l.at.x() - wr.x()) / ws, (l.at.y() - wr.y()) / ws, l.spread, l.power};
     SkColor4f c4 = SkColor4f::FromColor(l.color);
     lc[i] = {c4.fR, c4.fG, c4.fB, 1};
   }
@@ -589,14 +590,15 @@ void drawWell(SkCanvas* c, const Theme& th, const SkRRect& rr, SkColor fillC) {
   c->clipRRect(rr, true);
   // crisp dark top wall + short soft cast shadow
   SkPoint pts[2] = {{0, r.top()}, {0, r.top() + 7}};
-  SkColor cs[3] = {SkColorSetARGB(150, 0, 0, 0), SkColorSetARGB(40, 0, 0, 0), SK_ColorTRANSPARENT};
+  const bool paper = th.light && SkColorGetG(fillC) > 128;  // a light well: softer walls
+  SkColor cs[3] = {SkColorSetARGB(paper ? 45 : 150, 0, 0, 0), SkColorSetARGB(paper ? 14 : 40, 0, 0, 0), SK_ColorTRANSPARENT};
   float pos[3] = {0, 0.25f, 1};
   SkPaint sh;
   sh.setShader(SkGradientShader::MakeLinear(pts, cs, pos, 3, SkTileMode::kClamp));
   c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + 7), sh);
   // side walls, faint
   SkPoint ps[2] = {{r.left(), 0}, {r.left() + 4, 0}};
-  SkColor ss[2] = {SkColorSetARGB(60, 0, 0, 0), SK_ColorTRANSPARENT};
+  SkColor ss[2] = {SkColorSetARGB(paper ? 18 : 60, 0, 0, 0), SK_ColorTRANSPARENT};
   sh.setShader(SkGradientShader::MakeLinear(ps, ss, nullptr, 2, SkTileMode::kClamp));
   c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.left() + 4, r.bottom()), sh);
   SkPoint pr[2] = {{r.right(), 0}, {r.right() - 4, 0}};
@@ -679,10 +681,19 @@ void MeterView::paint(SkCanvas* c, const Ctx& x) {
     ax.setStrokeWidth(1);
     c->drawLine(b.centerX(), b.top() + 3, b.centerX(), b.bottom() - 3, ax);
     c->drawLine(b.left() + 3, b.centerY(), b.right() - 3, b.centerY(), ax);
-  } else {
+  } else if (fBar <= 0) {  // a fader design draws its own wells around its groove
     c->drawRect(b, solid(mix(x.th.display, SK_ColorBLACK, 0.55f)));
   }
   if (Window* w = window()) w->materials().meters.submit(this, c);
+}
+
+void MeterView::setLook(float bar, float segOn, float segGap, int tint) {
+  if (bar == fBar && segOn == fSegOn && segGap == fSegGap && tint == fTint) return;
+  fBar = bar;
+  fSegOn = segOn;
+  fSegGap = segGap;
+  fTint = tint;
+  invalidate();
 }
 
 void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkColor>& top,
@@ -690,8 +701,10 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
   const SkRect b = bounds();
   if (fKind == Scope) {
     const float s = std::min(b.width(), b.height()) / 2 - 2, cx = b.centerX(), cy = b.centerY(), d = 1.3f;
-    SkColor col = withAlpha(th.accent, 0.6f);
+    const SkColor one = dots == Dots::Accent ? withAlpha(th.accent, 0.6f) : 0xffe8ecf4;
     for (const SkPoint& p : fScope) {
+      const float a = std::max(std::fabs(p.x()), std::fabs(p.y())) / 1.25f;
+      const SkColor col = dots == Dots::Heat ? HistoryView::heatColor(std::pow(std::min(1.f, a), 0.7f)) : one;
       float px = cx + std::clamp(p.x(), -1.f, 1.f) * s, py = cy - std::clamp(p.y(), -1.f, 1.f) * s;
       rs.push_back(SkRect::MakeLTRB(px - d / 2, py - d / 2, px + d / 2, py + d / 2));
       top.push_back(col);
@@ -699,15 +712,38 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
     }
     return;
   }
-  const SkColor g0 = 0xff1d7a45, g1 = 0xff2fd06a, y1 = 0xfff2c94c, r1 = 0xffef4b4b;
+  const SkColor g0 = th.meter[0], g1 = th.meter[1], y1 = th.meter[2], r1 = th.meter[3];
   const int chs = fKind == StereoBar ? 2 : 1;
-  const float gap = chs == 2 ? 1 : 0, bw = (b.width() - gap) / chs;
+  const float bw = fBar > 0 && chs == 2 ? std::min(fBar, b.width() / 2) : (b.width() - (chs == 2 ? 1 : 0)) / chs;
+  const float gap = chs == 2 ? b.width() - 2 * bw : 0;
   for (int ch = 0; ch < chs; ++ch) {
     float x0 = b.left() + ch * (bw + gap), x1 = x0 + bw;
     float lv = fShown[ch], H = b.height();
     auto yAt = [&](float v) { return b.bottom() - v * H; };
     struct Seg { float a, z; SkColor ca, cz; } segs[3] = {{0, .7f, g0, g1}, {.7f, .9f, g1, y1}, {.9f, 1, y1, r1}};
-    for (auto& s : segs) {
+    if (fSegOn > 0 || fTint != Gradient) {  // a fader design of its own: segments or stepped / whole-bar colours
+      auto colAt = [&](float v) {
+        if (fTint == Steps) return v > .9f ? r1 : v > .7f ? y1 : g1;
+        for (auto& s : segs) if (v <= s.z) return mix(s.cz, s.ca, (v - s.a) / (s.z - s.a));
+        return r1;
+      };
+      auto put = [&](float a, float z, SkColor k) {
+        rs.push_back(SkRect::MakeLTRB(x0, yAt(z), x1, yAt(a)));
+        top.push_back(k);
+        bot.push_back(k);
+      };
+      if (fSegOn > 0) {
+        const float step = fSegOn + fSegGap;
+        for (float y = 0; y < lv * H; y += step) {
+          const float a = y / H, z = std::min((y + fSegOn) / H, lv);
+          put(a, z, colAt(fTint == Whole ? lv : (a + z) / 2));
+        }
+      } else if (fTint == Whole) {
+        if (lv > 0) put(0, lv, colAt(lv));
+      } else {
+        for (auto& s : segs) if (lv > s.a) put(s.a, std::min(lv, s.z), colAt((s.a + s.z) / 2));
+      }
+    } else for (auto& s : segs) {
       if (lv <= s.a) break;
       float z = std::min(lv, s.z);
       SkColor cz = mix(s.cz, s.ca, (z - s.a) / (s.z - s.a));
@@ -798,6 +834,24 @@ void HistoryView::setKind(Kind k) {
   clear();
 }
 
+void HistoryView::setColors(PicScheme s, SkColor track, int waveStyle) {
+  if (s == fScheme && track == fTrack && waveStyle == fWaveStyle) return;
+  fScheme = s;
+  fTrack = track;
+  fWaveStyle = waveStyle;
+  fSurf.reset();  // drawn again from the ring, in the new colours
+  invalidate();
+}
+
+void HistoryView::setMarks(bool hits, bool clips, bool centre) {
+  if (hits == fHits && clips == fClips && centre == fCentre) return;
+  fHits = hits;
+  fClips = clips;
+  fCentre = centre;
+  fSurf.reset();
+  invalidate();
+}
+
 void HistoryView::clear() {
   fRing.clear();
   fCount = fDrawn = 0;
@@ -812,32 +866,6 @@ float histLevel(float v) {
   float db = v > 1e-5f ? 20 * std::log10(v) : -90;
   return std::clamp((db + 54) / 54, 0.f, 1.f);
 }
-// in-place radix-2 FFT of n (power of two) complex values
-void histFft(std::vector<float>& re, std::vector<float>& im) {
-  const size_t n = re.size();
-  for (size_t i = 1, j = 0; i < n; ++i) {
-    size_t bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
-  }
-  for (size_t len = 2; len <= n; len <<= 1) {
-    const double a = -2 * 3.14159265358979323846 / (double)len;
-    const float wr = (float)std::cos(a), wi = (float)std::sin(a);
-    for (size_t i = 0; i < n; i += len) {
-      float cr = 1, ci = 0;
-      for (size_t k = 0; k < len / 2; ++k) {
-        size_t u = i + k, v = i + k + len / 2;
-        float tr = re[v] * cr - im[v] * ci, ti = re[v] * ci + im[v] * cr;
-        re[v] = re[u] - tr; im[v] = im[u] - ti;
-        re[u] += tr; im[u] += ti;
-        float nr = cr * wr - ci * wi;
-        ci = cr * wi + ci * wr;
-        cr = nr;
-      }
-    }
-  }
-}
 }  // namespace
 
 void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t mark) {
@@ -849,6 +877,7 @@ void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t 
     col.a = linear ? std::clamp(l, 0.f, 1.f) * 0.94f : histLevel(l);
     col.b = linear ? std::clamp(r, 0.f, 1.f) * 0.94f : histLevel(r);
     col.c = std::clamp(pk, 0.f, 1.f);
+    if (fScheme == PicScheme::Tri || fScheme == PicScheme::Bass) picSpectrum(sc, pk, col.band);
   } else if (fKind == Field) {
     // where the sound sits (balance -1 left .. +1 right) and how wide it is (0 mono .. 1 opposite phase)
     double sl = 0, sr = 0, sm = 0, ss = 0;
@@ -865,28 +894,7 @@ void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t 
     }
     col.c = histLevel(pk);
   } else {
-    // spectrogram: one Hann window of the line's last frames (mono), 24 bands spaced like the ear hears them
-    const size_t n = frames >= 256 ? 256 : frames >= 128 ? 128 : 0;
-    for (float& b : col.band) b = 0;
-    if (n) {
-      std::vector<float> re(n), im(n, 0.f);
-      const size_t f0 = frames - n;
-      for (size_t i = 0; i < n; ++i) {
-        float w = 0.5f - 0.5f * (float)std::cos(2 * 3.14159265358979323846 * (double)i / (double)(n - 1));
-        re[i] = w * (sc[2 * (f0 + i)] + sc[2 * (f0 + i) + 1]) / 254.f;
-      }
-      histFft(re, im);
-      const float norm = 4.f / (float)n * pk;  // the frames are scaled to their own peak: back to the real level
-      for (int b = 0; b < kBands; ++b) {
-        size_t lo = (size_t)std::lround(std::pow(n / 2.0, (double)b / kBands)), hi = (size_t)std::lround(std::pow(n / 2.0, (double)(b + 1) / kBands));
-        lo = std::max<size_t>(1, lo);
-        hi = std::max(lo + 1, std::min(hi, n / 2));
-        float m = 0;
-        for (size_t k = lo; k < hi; ++k) m = std::max(m, std::sqrt(re[k] * re[k] + im[k] * im[k]));
-        float db = m * norm > 1e-6f ? 20 * std::log10(m * norm) : -120;
-        col.band[b] = std::clamp((db + 72) / 72, 0.f, 1.f);
-      }
-    }
+    picSpectrum(sc, pk, col.band);  // the frames' 24 bands, spaced like the ear hears them
   }
   const size_t N = std::max<size_t>(8, (size_t)std::ceil(bounds().width()) + 4);
   if (fRing.size() != N) { fRing.assign(N, Col{}); fCount = fDrawn = 0; fPos = 0; fSurf.reset(); }
@@ -940,9 +948,33 @@ void HistoryView::drawCol(SkCanvas* rc, const Col& col, float x0, float w, float
       rc->drawRect(SkRect::MakeLTRB(x0, 0, x0 + 1, h), p);
     }
     const int step = std::min(15, (int)(std::pow(col.c, heatPow) * 16));
-    p.setColor(heat ? heatColor((step + 0.5f) / 16) : 0xffe8ecf4);
-    if (col.a > 0) rc->drawRect(SkRect::MakeLTRB(x0, mid - col.a * (mid - 1), x0 + w, mid), p);
-    if (col.b > 0) rc->drawRect(SkRect::MakeLTRB(x0, mid, x0 + w, mid + col.b * (h - mid - 1)), p);
+    const SkColor ink = fScheme != PicScheme::Default ? picColor(fScheme, (step + 0.5f) / 16, fTrack, picThree(col.band)) : heat ? heatColor((step + 0.5f) / 16) : 0xffe8ecf4;
+    const float y0 = mid - col.a * (mid - 1), y1 = mid + col.b * (h - mid - 1);
+    if (fWaveStyle != 1) {
+      p.setColor(fWaveStyle == 2 ? withAlpha(ink, 0.35f) : ink);
+      if (col.a > 0) rc->drawRect(SkRect::MakeLTRB(x0, y0, x0 + w, mid), p);
+      if (col.b > 0) rc->drawRect(SkRect::MakeLTRB(x0, mid, x0 + w, y1), p);
+    }
+    if (fWaveStyle) {
+      p.setColor(ink);
+      const float t = std::max(1.f, std::round(h / 40));
+      if (col.a > 0) rc->drawRect(SkRect::MakeLTRB(x0, y0, x0 + w, std::min(mid, y0 + t)), p);
+      if (col.b > 0) rc->drawRect(SkRect::MakeLTRB(x0, std::max(mid, y1 - t), x0 + w, y1), p);
+    }
+    if (fCentre) {
+      p.setColor(SkColorSetARGB(col.c > 0 ? 70 : 40, 255, 255, 255));
+      rc->drawRect(SkRect::MakeLTRB(x0, mid, x0 + w, mid + 1), p);
+    }
+    if (fHits && (col.mark & kHit)) {
+      p.setColor(SkColorSetARGB(110, 255, 255, 255));
+      rc->drawRect(SkRect::MakeLTRB(x0, 0, x0 + 1, h), p);
+    }
+    if (fClips && (col.mark & (kClipL | kClipR))) {  // left is up, right is down
+      const float d = std::max(3.f, std::round(h / 14));
+      p.setColor(0xffff4d6d);
+      if (col.mark & kClipL) rc->drawRect(SkRect::MakeLTRB(x0, 0, x0 + w, d), p);
+      if (col.mark & kClipR) rc->drawRect(SkRect::MakeLTRB(x0, h - d, x0 + w, h), p);
+    }
     if ((col.mark & kClip) && showClip) {
       p.setColor(0xffff2d55);
       rc->drawRect(SkRect::MakeLTRB(x0, 0, x0 + std::max(w, 2.f), 4), p);
@@ -950,7 +982,7 @@ void HistoryView::drawCol(SkCanvas* rc, const Col& col, float x0, float w, float
   } else if (fKind == Field) {
     if (col.c <= 0) return;
     const float cy = h / 2 + col.a * h * 0.45f, half = (0.05f + col.b * 0.9f) * h / 2;
-    p.setColor(withAlpha(th.accent, 0.25f + 0.75f * col.c));
+    p.setColor(withAlpha(fScheme == PicScheme::Default ? th.accent : picColor(fScheme, col.c, fTrack, {}), 0.25f + 0.75f * col.c));
     rc->drawRect(SkRect::MakeLTRB(x0, std::max(0.f, cy - half), x0 + w, std::min(h, cy + half)), p);
     p.setColor(withAlpha(th.ink, 0.35f + 0.65f * col.c));
     rc->drawRect(SkRect::MakeLTRB(x0, cy - 0.5f, x0 + w, cy + 0.5f), p);
@@ -962,6 +994,7 @@ void HistoryView::drawCol(SkCanvas* rc, const Col& col, float x0, float w, float
       // dark blue -> accent -> yellow -> white
       SkColor c = v < 0.5f ? mix(th.accent, 0xff102a5a, v * 2) : v < 0.85f ? mix(0xfff2c94c, th.accent, (v - 0.5f) / 0.35f)
                                                                          : mix(0xffffffff, 0xfff2c94c, (v - 0.85f) / 0.15f);
+      if (fScheme != PicScheme::Default) c = picPosColor(fScheme, b / (kBands - 1.f), v, fTrack);
       p.setColor(c);
       float y1 = h - b * bh, y0 = h - (b + 1) * bh;
       rc->drawRect(SkRect::MakeLTRB(x0, std::floor(y0), x0 + w, std::ceil(y1)), p);
@@ -1197,7 +1230,7 @@ SkColor DialRow::colorOf(const Dial* d) const {
 void DialRow::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const SkRRect rr = SkRRect::MakeRectXY(b, 6, 6);
-  drawWell(c, x.th, rr, x.th.light ? mix(x.th.display, SK_ColorWHITE, 0.6f) : mix(x.th.display, SK_ColorBLACK, 0.35f));
+  drawWell(c, x.th, rr, x.th.light ? pageC(0xff0b0c10) : mix(x.th.display, SK_ColorBLACK, 0.35f));
   c->save();
   c->clipRRect(rr, true);
   drawTexture(c, rr, Texture::Grain, 0.3f);  // the picture under the glass

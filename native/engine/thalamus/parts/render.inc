@@ -125,14 +125,20 @@ static void renderProject(float* L, float* R, int frames) {
     mgTakeNext();   // task VE7: a graph the command thread handed over is the current one from this callback on, also while the song stands
                     // (before, a set sent while stopped was taken at the first played quantum: the playback path rendered its first slots ahead with the old one)
     monApply(g);   // task NB, input monitoring
-    applyLive(g);   // task NB, live notes
+    // task W1-E: a key while a background measurement runs: the measurement stops first (they may share a plug-in), the key waits
+    // in the queue for that one block
+    const bool liveWaits = E.bouncing.load(std::memory_order_acquire) && E.bounceBg.load(std::memory_order_relaxed) && E.lvR.load(std::memory_order_relaxed) != E.lvW.load(std::memory_order_acquire);
+    if (liveWaits) E.bounceCancel.store(true, std::memory_order_relaxed);
+    else applyLive(g);   // task NB, live notes
     if (g) {   // task NB, meters: a new period asked for: hand over the sums (no lock, no allocation)
         const uint32_t tk = E.mtTick.load(std::memory_order_acquire);
         if (tk != E.mtSeen) {
             const auto t0 = std::chrono::steady_clock::now();
             E.mtSeen = tk; const int n = (int)std::min<size_t>(g->nodes.size(), Eng::MTN);
+            int wa[WATCHN]; for (int k = 0; k < WATCHN; k++) wa[k] = E.waIdx[k].load(std::memory_order_relaxed);   // task MWV
             for (int i = 0; i < n; i++) {
                 BusNode& nd = g->nodes[i]; Eng::MtSlot& m = E.mt[i];
+                nd.watchK = -1; for (int k = 0; k < WATCHN; k++) if (wa[k] == i) nd.watchK = (int8_t)k;
                 const double k = nd.mtN ? 1.0 / nd.mtN : 0, el = nd.mtSsL * k, er = nd.mtSsR * k;
                 m.pkL.store(nd.mtPkL, std::memory_order_relaxed); m.pkR.store(nd.mtPkR, std::memory_order_relaxed);
                 m.rmsL.store((float)std::sqrt(el), std::memory_order_relaxed); m.rmsR.store((float)std::sqrt(er), std::memory_order_relaxed);
@@ -182,7 +188,7 @@ static void renderProject(float* L, float* R, int frames) {
             for (auto& n : g->nodes) if (n.inst) { n.inst->allNotesOff(0); n.chordClear(); for (int k = 0; k < 128; k++) if (n.liveHeld[k]) n.nOn(0, k, 0.8, -1, g->quantum, g->sr); }
         }
         const bool audible = E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load(std::memory_order_relaxed);   // alengine 0.17: or a track listens to the input
-        const bool keep = E.plugKeep.load(std::memory_order_relaxed) && !E.bouncing.load(std::memory_order_relaxed);   // task NB RL1 (an export shares the plug-ins)
+        const bool keep = E.plugKeep.load(std::memory_order_relaxed) && !exporting();   // task NB RL1 (an export shares the plug-ins)
         if (audible || keep || E.liveGain > 0.f) {   // task VKS: a tail that ends fades out (64 samples) instead of being cut
             g->liveOnly = true; E.wasLiveOnly = true;
             const long long pf = E.playFrame.load(std::memory_order_relaxed);
@@ -327,7 +333,12 @@ static void render(void*, float** out, int, int frames) {
         uint64_t w = E.mrW.load(std::memory_order_relaxed);
         for (int i = 0; i < frames; i++) { const size_t k = (size_t)(w + i) & (Eng::MRN - 1); E.mrL[k] = out[0][i]; E.mrR[k] = out[1][i]; }
         E.mrW.store(w + (uint64_t)frames, std::memory_order_release);
-        NPR.push(out[0], out[1], frames);   // task NP 26: the sound buffer, at the meters' point (before listening and click)
+        if (E.mrSpec) E.mrSpec->mono(out[0], out[1], frames);   // task RST-A
+        {   // task RECB: with the beat at the block's end, so a kept part lands where it was heard
+            const long long pb = E.outPub.load(std::memory_order_relaxed); const double fb = E.outFpb.load(std::memory_order_relaxed);
+            NPR.feed(0, out[0], out[1], frames, E.playing.load(std::memory_order_relaxed) && pb >= 0 && fb > 0 ? ((double)(pb + frames) - E.graphLead.load(std::memory_order_relaxed)) / fb : NAN);
+        }   // task NP 26: the sound buffer, at the meters' point (before listening and click)
+        RFT.process(out[0], out[1], frames, E.rate.load());   // the reference in place of the mix: past the meters, before the listening stage
         NPL.process(out[0], out[1], frames, E.rate.load());   // task NP 15b: after the meters' samples, as the web's MON
         PWK.mix(out[0], out[1], frames);   // task PW 5: the click, past the meters and the listening stage (as the web click)
         NPC.mix(out[0], out[1], frames);   // task NP 29: the count-in's clicks, at the same point
@@ -349,6 +360,12 @@ static void render(void*, float** out, int, int frames) {
     if (PVW.playing()) {   // task NGP2: previews, past every meter, whether the song plays or not; held at full scale
         PVW.mix(out[0], out[1], frames, E.rate.load());
         for (int c = 0; c < 2; c++) for (int i = 0; i < frames; i++) out[c][i] = std::max(-1.f, std::min(1.f, out[c][i]));
+    }
+    {   // the sound card page (np_sound.h): each a relaxed load when it is off
+        const double rate = E.rate.load(std::memory_order_relaxed);
+        NPT.mix(out[0], out[1], frames, rate);
+        NPO.apply(out[0], out[1], frames, rate);
+        NPX.out(out[0], out[1], frames, E.cbInNs.load(std::memory_order_relaxed));
     }
     E.inRender.store(0);
     E.cbOutNs.store(steadyNs(), std::memory_order_relaxed); E.cbInNs.store(0, std::memory_order_relaxed);   // task OVS

@@ -204,6 +204,7 @@ struct Fractal : Processor {
         if (hard) jmp = 1; else if (jmp != 1) jmp = 2;
         haveP = true;
     }
+    int lookAhead() const override { return p.nnNum("mix", 100) > 0 ? LAT : 0; }
     void set(const JValue& np) override { Processor::set(np); readP(); }
     void reset() { G = Gate(); G.set(pat); for (auto& u : up) u = Up(); for (auto& d : dn) d = Down(); phNull = true; dph = 0; hzG = -1; jmp = 1; rhz = -1; ps = Ph(); pinit = false;
         for (double& v : hd) v = 0; hw = 0; for (auto& r : dl) for (double& v : r) v = 0; dw = 0; }

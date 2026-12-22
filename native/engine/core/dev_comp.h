@@ -49,6 +49,7 @@ struct Comp : Processor {
         cm = 1 - std::exp(-1 / (0.01 * sr));
     }
     bool worklet() const override { return false; }
+    int lookAhead() const override { return dl; }
 
     double val(const char* k, double d) const { const double v = p.nnNum(k, d); return std::isfinite(v) ? v : d; }
     void apply() {

@@ -143,7 +143,7 @@ void ArrOverview::drawBox(SkCanvas* c, const Ctx& x) const {
   c->drawRect(SkRect::MakeLTRB(b.left(), 0, b.right(), b.top()), dark);
   c->drawRect(SkRect::MakeLTRB(b.left(), b.bottom(), b.right(), h), dark);
   const float r = std::min({8.f, b.width() / 3, b.height() / 2.5f}), side = std::clamp(b.width() / 5, 2.f, 5.f);
-  c->drawRRect(SkRRect::MakeRectXY(b, r, r), fillP(SkColorSetARGB(23, 255, 255, 255)));
+  c->drawRRect(SkRRect::MakeRectXY(b, r, r), fillP(pageC(SkColorSetARGB(23, 255, 255, 255))));
   SkPaint rim = lineP(SkColorSetARGB(140, 0, 0, 0));
   rim.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(b.makeOutset(0.5f, 0.5f), r + 0.5f, r + 0.5f), rim);
@@ -151,7 +151,7 @@ void ArrOverview::drawBox(SkCanvas* c, const Ctx& x) const {
   const SkRRect outer = SkRRect::MakeRectXY(b, r, r);
   const float ir = std::max(0.f, r - side / 2);
   const SkRRect inner = SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left() + side, b.top() + 1, b.right() - side, b.bottom() - 1), ir, ir);
-  const SkColor white = SkColorSetARGB(128, 236, 238, 244);
+  const SkColor white = pageC(SkColorSetARGB(128, 236, 238, 244));
   c->drawDRRect(outer, inner, fillP(white));
   const Grab g = fGrab != Grab::None ? fGrab : fHoverG;
   if (g == Grab::Left || g == Grab::Right) {
@@ -200,6 +200,15 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down) {
     fZoomLeft = 0;  // a press stops what still glides
     fS->fTimeline->stopGlide();
+    if (e.button == 1 && window()) {  // the panels under the tracks
+      MenuItem map;
+      map.label = "Show the Map";
+      map.check = map.checked = true;
+      map.run = [this] { fS->toggleMap(); };
+      const SkRect wr = winRect();
+      openMenu(*window(), {map}, {wr.left() + p.x(), wr.top() + p.y()});
+      return true;
+    }
     if (e.button != 0) return true;
     if (e.clicks >= 2) { fS->fitSongToggle(&fBefore); fGrab = Grab::None; return true; }
     fBefore = fS->viewState();

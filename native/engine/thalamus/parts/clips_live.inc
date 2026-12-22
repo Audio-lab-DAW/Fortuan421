@@ -22,11 +22,13 @@ static void applyClips(BusGraph* g, long long P, int mode, const uint8_t* live) 
     E.clipPend.store(pend, std::memory_order_release);
 }
 // the command: read the track's clips (command thread), queue them; done and dropped swaps are freed here
+static void bounceYield();   // parts/bounce.inc
 static std::string clipsCmd(const Msg& m) {
     BusGraph* g = E.graph;
     auto refuse = [](const std::string& why) { E.clipRefused++; return "\"ok\":false,\"reload\":true,\"error\":" + jstr(why); };
     if (!g || E.source.load() != 4) return refuse("no project");
-    if (E.bouncing.load()) return refuse("exporting");
+    bounceYield();   // task W1-E
+    if (exportInWay()) return refuse("exporting");
     const int k = g->find(m.str("n")); if (k < 0) return refuse("no track " + m.str("n"));
     const BusNode& nd = g->nodes[k];
     if (!nd.nx.empty()) return refuse("the track plays slides or pressure lanes");
@@ -151,7 +153,7 @@ static std::string queueLive(const Msg& m) {
     Eng::LiveEv& e = E.liveQ[w % Eng::LIVEN];
     std::memcpy(e.id, id.c_str(), id.size() + 1); e.kind = k; e.a = (int)m.num("p", 60); e.v = (float)m.num("v", k == LV_ON ? 0.8 : 0);
     e.ns = (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    E.lvW.store(w + 1, std::memory_order_release); E.liveIn++;
+    E.liveLastNs.store(steadyNs(), std::memory_order_relaxed); E.lvW.store(w + 1, std::memory_order_release); E.liveIn++;
     return "\"ok\":true";
 }
 // task NP 23 (alengine 0.77): live MPE, the command thread's side ({"cmd":"mpe","n":"<track id>","t":"on"|"off"|"bend"|"press",
@@ -172,7 +174,7 @@ static std::string queueMpe(const Msg& m) {
     e.a = std::max(0, std::min(127, (int)std::lround(p))) | ((int)c << 8);
     e.v = (float)(k == 2 ? std::max(-48.0, std::min(48.0, v)) : std::max(0.0, std::min(1.0, v)));
     e.ns = (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    E.lvW.store(w + 1, std::memory_order_release); E.liveIn++;
+    E.liveLastNs.store(steadyNs(), std::memory_order_relaxed); E.lvW.store(w + 1, std::memory_order_release); E.liveIn++;
     return "\"ok\":true";
 }
 // task NB, item 6 (the user's report: one 30 ms block in 15 s): a block that took over half the buffer's time is noted with

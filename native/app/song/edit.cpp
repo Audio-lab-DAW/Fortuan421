@@ -13,6 +13,7 @@
 #include "edits.h"
 #include "json.h"
 #include "scene.h"
+#include "song/arrange_time.h"
 #include "song/knobs.h"
 #include "song/song.h"
 #include "song/env_layers.h"
@@ -44,6 +45,8 @@ fm::Path trackP(int t) { return {Seg::key(K("tracks")), Seg::idx((uint32_t)t)}; 
 fm::Path clipsP(int t) { return {Seg::key(K("tracks")), Seg::idx((uint32_t)t), Seg::key(K("clips"))}; }
 fm::Path rootKey(const char* k) { return {Seg::key(K(k))}; }
 
+}  // namespace
+
 Value ptsValue(const std::vector<Pt>& pts) {
   std::vector<Value> r;
   for (const Pt& p : pts) {
@@ -58,6 +61,7 @@ Value ptsValue(const std::vector<Pt>& pts) {
   return fm::makeArr(std::move(r));
 }
 
+namespace {
 // a clip envelope's layers as the song keeps them
 Value layersValue(const std::vector<EnvLayer>& L) {
   std::vector<Value> r;
@@ -82,6 +86,7 @@ Value withLayers(Value c, const std::string& key, const std::vector<EnvLayer>& L
   }
   return c;
 }
+Value unchained(Value c) { return without(without(without(std::move(c), "rg"), "rgL"), "rgO"); }  // a clip of its own, no repeat
 // every dot and window of a clip value's envelopes f(beat) (a left edge that moves, a piece cut off)
 Value mapEnv(Value c, const std::function<double(double)>& f) {
   auto mapPts = [&](const Value& a) {
@@ -169,12 +174,30 @@ bool isMidi(const Value& c) { return c.get("notes").isArr(); }
 std::string rid() { return fm::edits::newId(); }
 }  // namespace
 
+Value pointsValue(const std::vector<Pt>& pts) { return ptsValue(pts); }
+void cutClipValue(const Value& c, double loc, Value& a, Value& b) {
+  const double len = num(c.get("len"), 4);
+  a = unchained(c);
+  b = a;
+  b = with(b, "id", Str(rid()));
+  b = with(b, "start", N(num(c.get("start")) + loc));
+  b = with(b, "len", N(len - loc));
+  b = with(b, "off", N(num(c.get("off")) + loc));
+  a = with(a, "len", N(loc));
+  if (!isMidi(c)) {
+    a = with(with(a, "fo", N(0)), "fi", N(std::min(num(c.get("fi")), loc)));
+    b = with(with(b, "fi", N(0)), "fo", N(std::min(num(c.get("fo")), len - loc)));
+  }
+  splitEnv(a, b, loc);
+}
+
 fm::Tx Song::tx(const char* label, bool live) {
   if (fAmend) { fAmend = false; return fStore.amend(); }  // amendNext(): one undo step over several edits (stems as tracks)
   if (live && fLive) return fStore.amend();
   return fStore.begin(label);
 }
 bool Song::done(fm::Tx& t, bool live) {
+  shareLinked(t);  // linked clips follow (song/links.cpp)
   bool ok = t.commit();
   if (live) fLive = true;
   return ok;
@@ -232,6 +255,90 @@ bool Song::moveClips(const std::vector<ClipMove>& m, bool copy, bool live, std::
   return done(t, live);
 }
 
+bool Song::dropClips(const std::vector<std::string>& ids, int mode) {
+  if (mode < 1 || mode > 3 || ids.empty()) return false;
+  constexpr double kE = 1e-6;
+  auto start = [](const Value& c) { return num(c.get("start")); };
+  auto len = [](const Value& c) { return num(c.get("len"), 4); };
+  auto end = [&](const Value& c) { return start(c) + len(c); };
+  auto byStart = [&](const Value& a, const Value& b) { return start(a) < start(b); };
+  fm::Tx t = tx("Move clips", true);
+  const Value T = t.root().get("tracks");
+  bool any = false;
+  for (size_t i = 0; i < T.size(); ++i) {
+    std::vector<Value> mine, rest;
+    for (Value c : items(T.at(i).get("clips"))) (std::find(ids.begin(), ids.end(), text(c.get("id"))) != ids.end() ? mine : rest).push_back(c);
+    if (mine.empty() || rest.empty()) continue;
+    std::sort(mine.begin(), mine.end(), byStart);
+    bool ch = false;
+    if (mode == 3) {
+      std::sort(rest.begin(), rest.end(), byStart);
+      for (Value& c : mine) {
+        double e = -1;  // the end of the last clip before this one
+        for (const Value& k : rest) if (start(k) < start(c) - kE) e = std::max(e, end(k));
+        if (e >= 0 && std::fabs(e - start(c)) > kE) { c = with(c, "start", N(e)); ch = true; }
+        double cur = end(c);
+        for (Value& k : rest) {
+          if (start(k) < start(c) - kE) continue;
+          if (start(k) < cur - kE) { k = with(k, "start", N(cur)); ch = true; }
+          cur = std::max(cur, end(k));
+        }
+      }
+    } else {
+      for (Value& c : mine) {
+        const double a = start(c), e = end(c);
+        std::vector<Value> out;
+        for (Value k : rest) {
+          const double ks = start(k), ke = end(k);
+          if (ke <= a + kE || ks >= e - kE) { out.push_back(k); continue; }
+          ch = true;
+          if (mode == 2 && !isMidi(c) && !isMidi(k)) {
+            if (ks < a && ke <= e + kE) {
+              k = with(with(k, "fo", N(ke - a)), "foc", N(0.5));
+              c = with(with(c, "fi", N(ke - a)), "fic", N(0.5));
+              out.push_back(k);
+              continue;
+            }
+            if (ks > a && ke >= e - kE) {
+              k = with(with(k, "fi", N(e - ks)), "fic", N(0.5));
+              c = with(with(c, "fo", N(e - ks)), "foc", N(0.5));
+              out.push_back(k);
+              continue;
+            }
+          }
+          // what sticks out before and after the dropped clip stays
+          const Value whole = unchained(k);
+          const double fi = num(k.get("fi")), fo = num(k.get("fo"));
+          const bool left = ks < a - 0.01, right = ke > e + 0.01;
+          Value l = whole, r = with(with(with(whole, "start", N(e)), "len", N(ke - e)), "off", N(num(k.get("off")) + e - ks));
+          if (left) {
+            Value gone = whole;
+            splitEnv(l, gone, a - ks);
+            l = with(l, "len", N(a - ks));
+            if (!isMidi(k)) l = with(with(l, "fo", N(0)), "fi", N(std::min(fi, a - ks)));
+            out.push_back(l);
+          }
+          if (right) {
+            Value gone = whole;
+            splitEnv(gone, r, e - ks);
+            if (left) r = with(r, "id", Str(rid()));
+            if (!isMidi(k)) r = with(with(r, "fi", N(0)), "fo", N(std::min(fo, ke - e)));
+            out.push_back(r);
+          }
+        }
+        rest = std::move(out);
+      }
+    }
+    if (!ch) continue;
+    rest.insert(rest.end(), mine.begin(), mine.end());
+    t.set(clipsP((int)i), fm::makeArr(std::move(rest)));
+    any = true;
+  }
+  return any && done(t, true);
+}
+// a recording without warp plays at its own speed, whatever the tempo does
+static bool runsFree(const Value& c) { return !isMidi(c) && !fm::scene::truthy(c.get("warp").get("on")); }
+
 bool Song::setClipEdges(const std::string& id, double start, double len, bool live) {
   int ti, ci;
   if (!findClip(id, ti, ci)) return false;
@@ -239,65 +346,120 @@ bool Song::setClipEdges(const std::string& id, double start, double len, bool li
   Value c = t.root().get("tracks").at(ti).get("clips").at(ci);
   double s0 = num(c.get("start")), off = num(c.get("off"));
   start = std::max(0.0, start);
-  double noff = off + (start - s0);
-  if (!isMidi(c)) noff = std::max(0.0, noff);  // audio cannot start before its recording
-  if (noff != off + (start - s0)) start = s0 + (noff - off);
+  const bool own = runsFree(c);  // tempo changes: its offset and length count beats of the first tempo
+  double noff = off + (own ? tempo.line(start) - tempo.line(s0) : start - s0);
+  if (!isMidi(c) && noff < 0) {  // audio cannot start before its recording
+    noff = 0;
+    start = own && tempo.on() ? tempo.unline(tempo.line(s0) - off) : s0 - off;
+  }
   len = std::max(1 / 16.0, len);
   if (!isMidi(c)) {  // nor end after it
     double dur = num(c.get("dur")), full = dur * bpm / 60;
-    if (full > 0) len = std::min(len, full - noff);
+    if (full > 0) len = std::min(len, own && tempo.on() ? tempo.unline(tempo.line(start) + full - noff) - start : full - noff);
   }
   if (const double d = start - s0; std::fabs(d) > 1e-9) c = mapEnv(c, [d](double b) { return b - d; });  // the envelopes stay where they are in the song
   c = with(with(with(c, "start", N(start)), "len", N(len)), "off", N(noff));
-  if (c.find("rg") && !live) c = without(without(c, "rg"), "rgL");  // a resized repeat leaves its chain
+  if (c.find("rg") && !live) c = unchained(c);  // a resized repeat leaves its chain
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
   return done(t, live);
 }
 
-bool Song::repeatClip(const std::string& id, double end, bool live) {
+std::vector<std::string> Song::chainOf(const std::string& id) const {
+  int ti, ci;
+  if (!findClip(id, ti, ci)) return {};
+  const Clip& c = tracks[(size_t)ti].clips[(size_t)ci];
+  if (c.chain < 0) return {id};
+  std::vector<std::string> o((size_t)c.repN);
+  for (const Clip& k : tracks[(size_t)ti].clips) if (k.chain == c.chain) o[(size_t)k.repI] = k.id;
+  return o;
+}
+
+bool Song::openRepeats(const std::string& id, Repeats& r) const {
   int ti, ci;
   if (!findClip(id, ti, ci)) return false;
+  r = Repeats();
+  r.track = ti;
+  r.ids = chainOf(id);
+  r.n = (int)r.ids.size();
+  const Value c = clipValue(id);
+  const double off = num(c.get("off"));
+  const bool chained = r.n > 1 && num(c.get("rgL")) > 0;
+  r.l = std::max(1 / 16.0, chained ? num(c.get("rgL")) : num(c.get("len"), 4));
+  // the content offset of a whole repeat; songs from before rgO: any whole repeat has it
+  r.o = off;
+  if (chained) {
+    if (c.get("rgO").isNum()) r.o = num(c.get("rgO"));
+    else for (const std::string& q : r.ids) if (const Value v = clipValue(q); std::fabs(num(v.get("len")) - r.l) < 1e-6) { r.o = num(v.get("off")); break; }
+  }
+  r.p = num(c.get("start")) - (off - r.o);
+  // the template: a whole repeat, or the longest one
+  double best = -1;
+  for (const std::string& q : r.ids) {
+    const Value v = clipValue(q);
+    const double len = num(v.get("len"), 4) + (std::fabs(num(v.get("off")) - r.o) < 1e-6 ? 1e-3 : 0);
+    if (len > best + 1e-9) { best = len; r.tmpl = v; }
+    if (r.link.empty()) r.link = text(v.get("link"));
+  }
+  if (const double d = num(r.tmpl.get("off")) - r.o; std::fabs(d) > 1e-9) r.tmpl = mapEnv(r.tmpl, [d](double b) { return b + d; });
+  const Value first = clipValue(r.ids.front()), last = clipValue(r.ids.back());
+  r.a = num(first.get("start"));
+  r.b = num(last.get("start")) + num(last.get("len"), 4);
+  r.fi = num(first.get("fi"));
+  r.fo = num(last.get("fo"));
+  r.rg = chained ? text(c.get("rg")) : "rg" + rid();
+  return true;
+}
+
+bool Song::layRepeats(Repeats& r, double a, double b, bool live) {
+  if (r.track < 0 || r.track >= (int)tracks.size()) return false;
+  a = std::max(0.0, a);
+  b = std::max(b, a + .25);
+  struct Seg { double s, e, u; };
+  std::vector<Seg> segs;
+  for (double k = std::floor((a - r.p) / r.l + 1e-9); segs.size() < 512; ++k) {
+    const double u = r.p + k * r.l, s = std::max(a, u), e = std::min(b, u + r.l);
+    if (u >= b - 1e-9) break;
+    if (e - s > 1e-6) segs.push_back({s, e, u});
+  }
+  if (segs.empty()) return false;
+  if (r.link.empty()) r.link = "lk" + rid();
   fm::Tx t = tx("Repeat clip", live);
-  std::vector<Value> cl = items(t.root().get("tracks").at(ti).get("clips"));
-  Value c = cl[ci];
-  std::string rg = text(c.get("rg"));
-  // the chain's first whole repeat is the template
-  Value tmpl = c;
-  double s0 = num(c.get("start")), L = num(c.get("rgL"), num(c.get("len"), 4));
-  std::vector<size_t> mates;
-  if (!rg.empty()) {
-    for (size_t j = 0; j < cl.size(); ++j)
-      if (text(cl[j].get("rg")) == rg) { mates.push_back(j); if (num(cl[j].get("start")) < s0) { s0 = num(cl[j].get("start")); tmpl = cl[j]; } }
-  } else {
-    rg = "rg" + rid();
-    mates.push_back((size_t)ci);
-    L = num(c.get("len"), 4);
+  std::vector<Value> cl;
+  for (const Value& c : items(t.root().get("tracks").at(r.track).get("clips")))
+    if (std::find(r.ids.begin(), r.ids.end(), text(c.get("id"))) == r.ids.end()) cl.push_back(c);
+  while (r.ids.size() < segs.size()) r.ids.push_back(rid());
+  auto round6 = [](double v) { return N(std::round(v * 1e6) / 1e6); };
+  const bool many = segs.size() > 1;
+  for (size_t i = 0; i < segs.size(); ++i) {
+    const Seg& g = segs[i];
+    const double sh = g.s - g.u, len = g.e - g.s;
+    Value c = sh > 1e-9 ? mapEnv(r.tmpl, [sh](double x) { return x - sh; }) : r.tmpl;
+    c = with(with(with(with(c, "id", Str(r.ids[i])), "start", round6(g.s)), "len", round6(len)), "off", round6(r.o + sh));
+    if (!isMidi(c) || c.find("fi") || c.find("fo")) c = with(with(c, "fi", N(i ? 0 : std::min(r.fi, len))), "fo", N(i + 1 < segs.size() ? 0 : std::min(r.fo, len)));
+    // every repeat shares its content with the others (c.link), so an edit in one shows in all
+    if (many) c = with(with(with(with(c, "rg", Str(r.rg)), "rgL", N(r.l)), "rgO", N(r.o)), "link", Str(r.link));
+    else {
+      c = unchained(c);
+      if (!r.tmpl.find("rg") && !r.tmpl.find("link")) c = without(c, "link");
+    }
+    cl.push_back(c);
   }
-  L = std::max(1 / 16.0, L);
-  end = std::max(end, s0 + 1 / 16.0);
-  // drop the old chain, then lay repeats from s0 to end (the first keeps its id, the last may be shorter)
-  std::sort(mates.rbegin(), mates.rend());
-  std::vector<std::string> ids;
-  std::vector<std::pair<double, std::string>> byStart;
-  for (size_t j : mates) byStart.push_back({num(cl[j].get("start")), text(cl[j].get("id"))});
-  std::sort(byStart.begin(), byStart.end());
-  for (auto& b : byStart) ids.push_back(b.second);
-  for (size_t j : mates) cl.erase(cl.begin() + (long)j);
-  int n = (int)std::ceil((end - s0) / L - 1e-6);
-  n = std::clamp(n, 1, 512);
-  for (int k = 0; k < n; ++k) {
-    double st = s0 + k * L, ln = std::min(L, end - st);
-    if (ln < 1 / 64.0) break;
-    Value r = tmpl;
-    r = with(r, "id", Str(k < (int)ids.size() ? ids[k] : rid()));
-    r = with(r, "start", N(st));
-    r = with(r, "len", N(ln));
-    if (n > 1) { r = with(r, "rg", Str(rg)); r = with(r, "rgL", N(L)); }
-    else { r = without(without(r, "rg"), "rgL"); }
-    cl.push_back(r);
-  }
-  t.set(clipsP(ti), fm::makeArr(std::move(cl)));
+  r.n = (int)segs.size();
+  t.set(clipsP(r.track), fm::makeArr(std::move(cl)));
   return done(t, live);
+}
+
+bool Song::repeatClip(const std::string& id, double end, bool live) {
+  Repeats r;
+  return openRepeats(id, r) && layRepeats(r, r.a, end, live);
+}
+
+bool Song::unlockRepeat(const std::string& id) {
+  if (chainOf(id).size() < 2) return false;
+  return editClip(id, "Make this repeat a single clip", [](Value& v) {
+    for (const char* k : {"rg", "rgL", "rgO", "link"}) v = without(v, k);
+    return true;
+  });
 }
 
 bool Song::setFades(const std::string& id, double fi, double fo, bool live) {
@@ -311,6 +473,28 @@ bool Song::setFades(const std::string& id, double fi, double fo, bool live) {
   c = with(with(c, "fi", N(fi)), "fo", N(fo));
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
   return done(t, live);
+}
+
+void cutClipBy(const Value& c, double loc, Value& a, Value& b, const TempoMap& tempo) {
+  const double len = num(c.get("len"), 4);
+  a = unchained(c);
+  b = with(with(with(with(a, "id", Str(rid())), "start", N(num(c.get("start")) + loc)), "len", N(len - loc)), "off", N(num(c.get("off")) + loc));
+  a = with(a, "len", N(loc));
+  if (!isMidi(c)) {
+    a = with(with(a, "fo", N(0)), "fi", N(std::min(num(c.get("fi")), loc)));
+    b = with(with(b, "fi", N(0)), "fo", N(std::min(num(c.get("fo")), len - loc)));
+  }
+  if (tempo.on() && runsFree(c)) {
+    const double s = num(c.get("start"));
+    b = with(b, "off", N(num(c.get("off")) + tempo.line(s + loc) - tempo.line(s)));
+  }
+  splitEnv(a, b, loc);
+}
+bool Song::cutClip(const Value& c, double at, Value& a, Value& b, const TempoMap& tempo) {
+  const double loc = at - num(c.get("start"));
+  if (loc <= 0.01 || loc >= num(c.get("len"), 4) - 0.01) return false;
+  cutClipBy(c, loc, a, b, tempo);
+  return true;
 }
 
 std::string Song::clipsToNewTrack(const std::vector<std::string>& ids, int row, bool live) {
@@ -367,6 +551,39 @@ bool Song::setFadeCurve(const std::string& id, bool in, double curve, bool live)
   return done(t, live);
 }
 
+std::vector<std::string> Song::keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label) {
+  std::vector<std::string> made;
+  fm::Tx t = fStore.begin(label);
+  Value T = t.root().get("tracks");
+  for (size_t i = 0; i < T.size(); ++i) {
+    std::vector<Value> out;
+    bool any = false;
+    for (Value c : items(T.at(i).get("clips"))) {
+      const auto it = std::find_if(parts.begin(), parts.end(), [&](const auto& p) { return p.first == text(c.get("id")); });
+      if (it == parts.end() || it->second.empty()) { out.push_back(c); continue; }
+      any = true;
+      const double s = num(c.get("start")), off = num(c.get("off")), len = num(c.get("len"), 4), fi = num(c.get("fi")), fo = num(c.get("fo"));
+      Value rest = unchained(c);
+      double done = 0;  // how much of the clip was cut off the front of rest
+      for (size_t q = 0; q < it->second.size(); ++q) {
+        const double a = std::clamp(it->second[q].first, done, len), b = std::clamp(it->second[q].second, a, len);
+        if (b - a < 1e-4) continue;
+        auto cut = [&](double at) { Value x = with(rest, "len", N(at - done)); rest = with(rest, "len", N(len - at)); splitEnv(x, rest, at - done); return x; };
+        if (a > done + 1e-9) { cut(a); done = a; }
+        Value k = b < len - 1e-9 ? cut(b) : rest;
+        done = b;
+        k = with(with(with(with(k, "id", Str(q ? rid() : text(c.get("id")))), "start", N(s + a)), "off", N(off + a)), "len", N(b - a));
+        k = with(with(k, "fi", N(a <= 1e-9 ? std::min(fi, b - a) : 0)), "fo", N(b >= len - 1e-9 ? std::min(fo, b - a) : 0));
+        made.push_back(text(k.get("id")));
+        out.push_back(k);
+      }
+    }
+    if (any) t.set(clipsP((int)i), fm::makeArr(std::move(out)));
+  }
+  if (!made.empty()) t.commit();
+  return made;
+}
+
 int Song::splitClips(const std::vector<std::string>& ids, double at) {
   fm::Tx t = fStore.begin("Split");
   Value T = t.root().get("tracks");
@@ -375,20 +592,9 @@ int Song::splitClips(const std::vector<std::string>& ids, double at) {
     std::vector<Value> cl = items(T.at(i).get("clips")), out;
     bool any = false;
     for (Value c : cl) {
-      double s = num(c.get("start")), len = num(c.get("len"), 4), loc = at - s;
-      bool pick = std::find(ids.begin(), ids.end(), text(c.get("id"))) != ids.end();
-      if (!pick || loc <= 0.01 || loc >= len - 0.01) { out.push_back(c); continue; }
-      Value a = without(without(c, "rg"), "rgL"), b = a;
-      b = with(b, "id", Str(rid()));
-      b = with(b, "start", N(at));
-      b = with(b, "len", N(len - loc));
-      b = with(b, "off", N(num(c.get("off")) + loc));
-      a = with(a, "len", N(loc));
-      if (!isMidi(c)) {
-        a = with(with(a, "fo", N(0)), "fi", N(std::min(num(c.get("fi")), loc)));
-        b = with(with(b, "fi", N(0)), "fo", N(std::min(num(c.get("fo")), len - loc)));
-      }
-      splitEnv(a, b, loc);
+      const bool pick = std::find(ids.begin(), ids.end(), text(c.get("id"))) != ids.end();
+      Value a, b;
+      if (!pick || !cutClip(c, at, a, b, tempo)) { out.push_back(c); continue; }
       out.push_back(a);
       out.push_back(b);
       any = true;
@@ -399,78 +605,6 @@ int Song::splitClips(const std::vector<std::string>& ids, double at) {
   if (!n) return 0;
   t.commit();
   return n;
-}
-
-// task NGP3: time edits over the whole song in one undo step: op 0 inserts an empty gap of (b - a) beats at a, 1 deletes
-// [a, b) and closes the gap, 2 duplicates [a, b) right after itself. Clips crossing a or b are split there first (as
-// Split); sections and the chord lane move with the time.
-bool Song::editTime(int op, double a, double b) {
-  if (!(b > a) || a < 0 || op < 0 || op > 2) return false;
-  const double d = b - a;
-  fm::Tx t = fStore.begin(op == 0 ? "Insert time" : op == 1 ? "Delete time" : "Duplicate time");
-  Value T = t.root().get("tracks");
-  auto cut = [](std::vector<Value>& cl, double at) {
-    std::vector<Value> out;
-    for (Value c : cl) {
-      double s = num(c.get("start")), len = num(c.get("len"), 4), loc = at - s;
-      if (loc <= 0.01 || loc >= len - 0.01) { out.push_back(c); continue; }
-      Value x = without(without(c, "rg"), "rgL"), y = x;
-      y = with(y, "id", Str(rid()));
-      y = with(y, "start", N(at));
-      y = with(y, "len", N(len - loc));
-      y = with(y, "off", N(num(c.get("off")) + loc));
-      x = with(x, "len", N(loc));
-      if (!isMidi(c)) {
-        x = with(with(x, "fo", N(0)), "fi", N(std::min(num(c.get("fi")), loc)));
-        y = with(with(y, "fi", N(0)), "fo", N(std::min(num(c.get("fo")), len - loc)));
-      }
-      splitEnv(x, y, loc);
-      out.push_back(x);
-      out.push_back(y);
-    }
-    cl.swap(out);
-  };
-  bool any = false;
-  for (size_t i = 0; i < T.size(); ++i) {
-    std::vector<Value> cl = items(T.at(i).get("clips")), out;
-    if (cl.empty()) continue;
-    cut(cl, a);
-    if (op != 0) cut(cl, b);
-    for (Value c : cl) {
-      const double s = num(c.get("start"));
-      if (op == 0) { out.push_back(s >= a - 1e-9 ? with(c, "start", N(s + d)) : c); continue; }
-      if (op == 1) {
-        if (s >= a - 1e-9 && s < b - 1e-9) continue;          // inside the range: gone
-        out.push_back(s >= b - 1e-9 ? with(c, "start", N(s - d)) : c);
-        continue;
-      }
-      if (s >= b - 1e-9) { out.push_back(with(c, "start", N(s + d))); continue; }
-      out.push_back(c);
-      if (s >= a - 1e-9) out.push_back(without(without(with(with(c, "id", Str(rid())), "start", N(s + d)), "rg"), "rgL"));
-    }
-    t.set(clipsP((int)i), fm::makeArr(std::move(out)));
-    any = true;
-  }
-  // a beat on the song's time line after the edit (deleted beats inside the range go to a)
-  auto moveB = [&](double x) { return op == 1 ? (x >= b ? x - d : x > a ? a : x) : (x >= (op == 0 ? a : b) - 1e-9 ? x + d : x); };
-  Value R = t.root();
-  for (const char* key : {"sections", "chords"}) {
-    Value L = R.get(key);
-    if (!L.isArr() || !L.size()) continue;
-    std::vector<Value> out;
-    const char* sk = std::string(key) == "chords" ? "b" : "start";
-    for (size_t i = 0; i < L.size(); ++i) {
-      Value x = L.at(i);
-      const double s = num(x.get(sk));
-      if (op == 1 && s >= a && s < b) continue;
-      out.push_back(with(x, sk, N(moveB(s))));
-      if (op == 2 && s >= a && s < b) out.push_back(with(x, sk, N(s + d)));
-    }
-    t.set({Seg::key(K(key))}, fm::makeArr(std::move(out)));
-    any = true;
-  }
-  if (!any) return false;
-  return t.commit();
 }
 
 bool Song::glueClips(const std::vector<std::string>& ids) {
@@ -485,7 +619,7 @@ bool Song::glueClips(const std::vector<std::string>& ids) {
     bool midi = isMidi(pick[0]);
     double s = num(pick[0].get("start")), e = s;
     for (const Value& c : pick) e = std::max(e, num(c.get("start")) + num(c.get("len"), 4));
-    Value g = without(without(pick[0], "rg"), "rgL");
+    Value g = without(unchained(pick[0]), "link");  // a glued clip is its own
     if (midi) {
       std::vector<Value> notes;
       for (const Value& c : pick) {
@@ -523,17 +657,15 @@ bool Song::glueClips(const std::vector<std::string>& ids) {
 
 bool Song::deleteClips(const std::vector<std::string>& ids) {
   if (ids.empty()) return false;
-  std::set<std::string> del(ids.begin(), ids.end()), chains;
-  for (const Track& tr : tracks)
-    for (const Clip& c : tr.clips) if (del.count(c.id) && !c.rg.empty()) chains.insert(c.rg);
+  std::set<std::string> del;
+  for (const std::string& id : ids) for (const std::string& q : chainOf(id)) del.insert(q);  // a repeated clip goes as one
   fm::Tx t = fStore.begin(ids.size() > 1 ? "Delete clips" : "Delete clip");
   Value T = t.root().get("tracks");
   bool any = false;
   for (size_t i = 0; i < T.size(); ++i) {
     std::vector<Value> cl = items(T.at(i).get("clips")), out;
     for (Value c : cl) {
-      bool gone = del.count(text(c.get("id"))) || (c.find("rg") && chains.count(text(c.get("rg"))));
-      if (!gone) out.push_back(c);
+      if (!del.count(text(c.get("id")))) out.push_back(c);
     }
     if (out.size() != cl.size()) { t.set(clipsP((int)i), fm::makeArr(std::move(out))); any = true; }
   }
@@ -590,15 +722,14 @@ bool Song::muteClips(const std::vector<std::string>& ids) {
 bool Song::unchainClips(const std::vector<std::string>& ids) {
   fm::Tx t = fStore.begin("Make repeats separate clips");
   Value T = t.root().get("tracks");
-  std::set<std::string> chains;
-  for (const Track& tr : tracks)
-    for (const Clip& c : tr.clips) if (!c.rg.empty() && std::find(ids.begin(), ids.end(), c.id) != ids.end()) chains.insert(c.rg);
+  std::set<std::string> all;
+  for (const std::string& id : ids) for (const std::string& q : chainOf(id)) all.insert(q);
   bool any = false;
   for (size_t i = 0; i < T.size(); ++i) {
     std::vector<Value> cl = items(T.at(i).get("clips"));
     bool ch = false;
     for (Value& c : cl)
-      if (c.find("rg") && chains.count(text(c.get("rg")))) { c = without(without(c, "rg"), "rgL"); ch = true; }
+      if (c.find("rg") && all.count(text(c.get("id")))) { c = unchained(c); ch = true; }
     if (ch) { t.set(clipsP((int)i), fm::makeArr(std::move(cl))); any = true; }
   }
   return any && t.commit();
@@ -660,7 +791,7 @@ bool Song::cropClips(const std::vector<std::string>& ids, double a, double b) {
       ch = true;
       if (ne - ns < 1 / 64.0) continue;  // nothing of it inside the range
       c = with(with(with(c, "start", N(ns)), "len", N(ne - ns)), "off", N(num(c.get("off")) + ns - s));
-      out.push_back(without(without(c, "rg"), "rgL"));
+      out.push_back(unchained(c));
     }
     if (ch) { t.set(clipsP((int)i), fm::makeArr(std::move(out))); any = true; }
   }
@@ -718,8 +849,8 @@ bool Song::setFold(int track, bool fold) {
   return t.commit();
 }
 
-bool Song::moveTrack(int from, int to, const std::string& grp) {
-  fm::Tx t = fStore.begin("Move track");
+bool Song::moveTrack(int from, int to, const std::string& grp, bool live) {
+  fm::Tx t = tx("Move track", live);
   Value T = t.root().get("tracks");
   if (from < 0 || from >= (int)T.size()) return false;
   std::vector<int> b = block(T, from);
@@ -733,7 +864,14 @@ bool Song::moveTrack(int from, int to, const std::string& grp) {
   moving[0] = grp.empty() ? without(moving[0], "grp") : with(moving[0], "grp", Str(grp));
   rest.insert(rest.begin() + std::clamp(before, 0, (int)rest.size()), moving.begin(), moving.end());
   t.set(tracksP(), fm::makeArr(std::move(rest)));
-  return t.commit();
+  return done(t, live);
+}
+
+bool Song::clearOutput(int track, bool live) {
+  if (track < 0 || track >= (int)tracks.size() || !trackValue(track).find("out")) return false;
+  fm::Tx t = tx("Move track", live);
+  t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)track)}, without(t.root().get("tracks").at(track), "out"));
+  return done(t, live);
 }
 
 bool Song::archiveTrack(int track) {
@@ -954,7 +1092,7 @@ bool Song::toggleLanes(int track) {
   const Value T = value().get("tracks");
   for (const Value& l : items(T.at(track).get("lanesPrev"))) {
     const std::string k = text(l);
-    if (k == "vol" || k == "pan" || k == "cut" || k == "res" || (k.rfind("p:", 0) == 0 && findKnob(T, k.substr(2)))) keys.push_back(k);
+    if (k == "vol" || k == "pan" || k == "cut" || k == "res" || k.rfind("tk:", 0) == 0 || (k.rfind("p:", 0) == 0 && findKnob(T, k.substr(2)))) keys.push_back(k);
   }
   if (keys.empty()) keys = drawnLanes(track);
   if (keys.empty()) keys.push_back("p:t:" + tracks[track].id + ":vol");
@@ -1229,7 +1367,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     if (pts.empty()) { o += ",\"b\":"; num(held ? a.heldV : k.base()); }
     if (!mods.empty()) o += ",\"mods\":[" + mods + "]";
     if (k.kind != Knob::Send) {  // a send is 0..1 as it is
-      const double g = k.kind == Knob::Vol ? vcaGain(t) : 1;
+      const double g = k.kind == Knob::Vol ? vcaGain(t) / (a.live ? 1 : fairGain(t.id)) : 1;
       o += ",\"map\":[";
       for (int j = 0; j < 65; ++j) {
         if (j) o += ',';
@@ -1269,31 +1407,20 @@ std::vector<std::string> Song::sendLinks() const {
 
 // ---------------------------------------------------------------------------------------------------- new audio (stage 16)
 namespace fn::song {
-std::string Song::addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut) {
-  auto a = audio.find(buf);
-  if (a == audio.end() || a->second.sr <= 0) return "";
-  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, secs * bpm / 60.0);
-  fm::Tx t = tx(track < 0 ? "Add an audio track" : "Add audio", false);
-  std::vector<Value> T = items(t.root().get("tracks"));
-  int ti = track;
-  const bool midi = ti >= 0 && ti < (int)T.size() && (fm::scene::truthy(T[ti].get("inst")) || text(T[ti].get("kind")) == "group" ||
-                                                       text(T[ti].get("kind")) == "return");
-  if (ti < 0 || ti >= (int)T.size() || midi) {
-    fm::ObjBuilder n;
-    n.set(K("id"), Str("t" + rid()));
-    n.set(K("name"), Str(name.empty() ? "Audio" : name));
-    n.set(K("kind"), Str("audio"));
-    n.set(K("color"), Str("#4cc9f0"));
-    n.set(K("vol"), N(0.8));
-    n.set(K("pan"), N(0));
-    n.set(K("fx"), fm::emptyArr());
-    n.set(K("clips"), fm::emptyArr());
-    T.push_back(n.build());
-    ti = (int)T.size() - 1;
-    t.set(tracksP(), fm::makeArr(std::vector<Value>(T)));
-  }
-  std::vector<Value> cl = items(T[ti].get("clips"));
-  std::string id = rid();
+namespace {
+Value audioTrack(const std::string& name) {
+  fm::ObjBuilder n;
+  n.set(K("id"), Str("t" + rid()));
+  n.set(K("name"), Str(name));
+  n.set(K("kind"), Str("audio"));
+  n.set(K("color"), Str("#4cc9f0"));
+  n.set(K("vol"), N(0.8));
+  n.set(K("pan"), N(0));
+  n.set(K("fx"), fm::emptyArr());
+  n.set(K("clips"), fm::emptyArr());
+  return n.build();
+}
+Value audioClip(const std::string& id, const std::string& name, double beat, double lenB, const std::string& buf, double secs) {
   fm::ObjBuilder c;
   c.set(K("id"), Str(id));
   c.set(K("name"), Str(name.empty() ? "Audio" : name));
@@ -1302,10 +1429,59 @@ std::string Song::addAudioClip(int track, const std::string& buf, double beat, c
   c.set(K("off"), N(0));
   c.set(K("buf"), Str(buf));
   c.set(K("dur"), N(secs));
-  cl.push_back(c.build());
+  return c.build();
+}
+}  // namespace
+
+std::string Song::addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut) {
+  auto a = audio.find(buf);
+  if (a == audio.end() || a->second.sr <= 0) return "";
+  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, beatsFor(std::max(0.0, beat), secs));
+  fm::Tx t = tx(track < 0 ? "Add an audio track" : "Add audio", false);
+  std::vector<Value> T = items(t.root().get("tracks"));
+  int ti = track;
+  const bool midi = ti >= 0 && ti < (int)T.size() && (fm::scene::truthy(T[ti].get("inst")) || text(T[ti].get("kind")) == "group" ||
+                                                       text(T[ti].get("kind")) == "return");
+  if (ti < 0 || ti >= (int)T.size() || midi) {
+    T.push_back(audioTrack(name.empty() ? "Audio" : name));
+    ti = (int)T.size() - 1;
+    t.set(tracksP(), fm::makeArr(std::vector<Value>(T)));
+  }
+  std::vector<Value> cl = items(T[ti].get("clips"));
+  std::string id = rid();
+  cl.push_back(audioClip(id, name, beat, lenB, buf, secs));
   t.set(clipsP(ti), fm::makeArr(std::move(cl)));
   if (!done(t, false)) return "";
   if (trackOut) *trackOut = ti;
+  return id;
+}
+
+std::string Song::addAudioTrack(int after, const std::string& trackName, const std::string& buf, double beat, const std::string& clipName,
+                                const char* label, int* trackOut) {
+  auto a = audio.find(buf);
+  if (a == audio.end() || a->second.sr <= 0) return "";
+  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, beatsFor(std::max(0.0, beat), secs));
+  fm::Tx t = tx(label, false);
+  std::vector<Value> T = items(t.root().get("tracks"));
+  size_t at = T.size();
+  std::string group;
+  if (after >= 0 && after < (int)T.size()) {
+    const Value& prev = T[(size_t)after];
+    at = (size_t)after + 1;
+    if (text(prev.get("kind")) == "group") {
+      group = text(prev.get("id"));
+      while (at < T.size() && text(T[at].get("grp")) == group) ++at;
+    } else {
+      group = text(prev.get("grp"));
+    }
+  }
+  const std::string id = rid();
+  Value n = fm::objWith(audioTrack(trackName), K("clips"), fm::makeArr({audioClip(id, clipName, beat, lenB, buf, secs)}));
+  if (!group.empty()) n = fm::objWith(n, K("grp"), Str(group));
+  T.insert(T.begin() + (long)at, n);
+  t.set(tracksP(), fm::makeArr(std::move(T)));
+  if (!done(t, false)) return "";
+  if (trackOut) *trackOut = (int)at;
   return id;
 }
 

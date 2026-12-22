@@ -25,6 +25,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
+#include "spectral/view.h"
 #include "platform/fontmgr.h"
 #include "song/song.h"
 #include "spectral/repair.h"
@@ -167,6 +168,9 @@ void testDsp() {
   s.by = "bars";
   s.n = 1;
   check(sliceCuts(h, s, 0.25).size() == 2, "Slices: bars (one bar per slice)");
+  s.by = "equal";
+  s.n = 5;
+  check(sliceCuts(h, s, 0.5).size() == 5, "Slices: 5 equal parts");
   s.by = "hits";
   auto cuts = sliceCuts(h, s, 0.5);
   bool nearOk = cuts.size() == 8;
@@ -304,9 +308,39 @@ void testSongCache() {
   check(!S0->playAs.count("c1") && S0->sceneJson(48000, d).find(std::string(c1.get("buf").str()) + ".wav") != std::string::npos, "Commit: the engine plays the committed file");
   check(uncommit(*model, "c1") && model->clip("c1").get("cd").get("st").num() == 3, "Uncommit: the settings come back");
   // Strip silence on c2 (tone, silence, tone)
+  {
+    Value env;
+    std::string e2;
+    fm::json::read(R"({"vol":[{"b":0,"v":0},{"b":12,"v":1}]})", env, e2);
+    model->setClip("c2", {{"env", env}, {"fi", Value::num(.5)}, {"fo", Value::num(.5)}}, "Envelope");
+  }
+  {
+    StripOpts o;
+    o.pad = o.padAfter = 0;
+    const auto plain = stripRead(*model, {"c1", "c2", "nope"});
+    check(plain.size() == 2 && plain[0].id == "c1" && plain[1].id == "c2", "Strip silence: reads several clips at once");
+    const Value was = model->clip("c2").get("warp");
+    Value w;
+    std::string e2;
+    fm::json::read(R"({"on":true,"mode":"repitch","pts":[{"s":0,"b":0},{"s":4,"b":16}]})", w, e2);
+    model->setClip("c2", {{"warp", w}}, "Warp");
+    const auto slow = stripRead(*model, {"c2"});
+    const auto k0 = stripKeep(plain[1], o), k1 = slow.empty() ? k0 : stripKeep(slow[0], o);
+    check(!k0.empty() && !k1.empty() && std::fabs(k1[0].second / k0[0].second - 2) < .03, "Strip silence: a warped clip is read as it plays (" + std::to_string(k1[0].second / k0[0].second) + "x)");
+    model->setClip("c2", {{"warp", was}}, "Warp");
+  }
   int n = stripPreview(*model, "c2", StripOpts{});
   check(n == 2 && stripSilence(*model, "c2", StripOpts{}) && S0->tracks[1].clips.size() == 2, "Strip silence: c2 becomes 2 clips");
+  S0->undo();
+  check(S0->tracks[1].clips.size() == 1, "Strip silence: one undo brings the clip back");
+  S0->redo();
   check(std::fabs(S0->tracks[1].clips[1].off - S0->tracks[1].clips[1].start) < 1e-9 && S0->tracks[1].clips[1].start > 4.8, "Strip silence: the second part stays where it played");
+  {
+    const song::Clip &p1 = S0->tracks[1].clips[0], &p2 = S0->tracks[1].clips[1];
+    const std::vector<song::Pt>* v = p2.env.count("vol") ? &p2.env.at("vol") : nullptr;
+    check(v && !v->empty() && std::fabs((*v)[0].v - p2.start / 12) < .02, "Strip silence: the second part keeps its piece of the envelope");
+    check(p1.fi == .5 && p1.fo == 0 && p2.fi == 0 && p2.fo == .5, "Strip silence: the outer fades stay, the cuts get none");
+  }
   // Bounce in place, Consolidate
   setCd(*model, "c3", {{"pol", Value::boolean(true)}}, "Polarity");
   check(bounce(*model, {"c3"}, d, BounceOpts{}) == 1, "Bounce in place: one clip");
@@ -494,6 +528,7 @@ void testApp() {
   check(cmds.run("clip.stripSilence") && R.findAny("Strip silence"), "Strip silence window opens");
   R.settle();
   double msStrip = R.ms();
+  check(R.findAny("strip silence picture"), "Strip silence: the window shows what stays and what goes");
   R.shot("clipfx_strip");
   if (ui::View* b = R.findAny("Strip")) R.click(b);
   R.settle();
@@ -515,6 +550,37 @@ void testApp() {
   R.win().closeLayer(R.findAny("Audio Clip device"));
   R.settle();
   R.shot("clipfx_arrangement");
+  // the Spectrum window over the song: the clip's part, an edit is rendered at once, undo reaches the open window
+  {
+    A->select({"c1"}, false);
+    const song::Clip* c = &A->song()->tracks[0].clips[0];
+    A->song()->setClipEdges("c1", c->start + 1, 2, false);
+    A->edited(true);
+    R.settle();
+    check(cmds.run("audio.spectral") && spectral::currentEditor(), "Spectrum: opens for the selected clip");
+    spectral::SpectralEditor* E = spectral::currentEditor();
+    spectral::editorFlush(E);
+    R.settle();
+    c = &A->song()->tracks[0].clips[0];
+    const SkRect pic = spectral::editorCanvas(E)->winRect();
+    check(std::fabs(spectral::editorAt(E, c->off, 1000).x() - pic.left() - 46) < 1 && std::fabs(spectral::editorAt(E, c->off + c->len, 1000).x() - pic.right() + 6) < 1,
+          "Spectrum: shows the clip's part of its recording");
+    const std::string before = F->cache().state("c1") ? F->cache().state("c1")->key : "";
+    spectral::Edit cut;
+    cut.k = "box"; cut.t0 = c->off; cut.t1 = c->off + 1; cut.f0 = 100; cut.f1 = 8000;
+    spectral::editorSelect(E, cut);
+    check(spectral::editorApply(E, "erase"), "Spectrum: Erase");
+    const clipfx::RenderCache::State* st = F->cache().state("c1");
+    check(st && st->key != before, "Spectrum: the edit asks for a new render of the clip at once");
+    spectral::editorFlush(E);
+    R.settle();
+    R.shot("clipfx_spectrum");
+    A->undoRedo(false);
+    R.settle();
+    check(spectral::currentEditor() == E && spectral::parseEdits(spectral::editorSp(E), false).empty(), "Spectrum: undo takes the edit out of the open window");
+    R.win().closeLayer(R.win().topLayer());
+    R.settle();
+  }
   std::printf("     UI ms per full frame (headless CPU raster, 1280x800): panel Clip %.2f, Clip FX %.2f, Slices %.2f, Strip silence %.2f, Bounce %.2f\n",
               msClip, msFx, msSl, msStrip, msB);
 }

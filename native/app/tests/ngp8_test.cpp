@@ -193,7 +193,7 @@ int main(int argc, char** argv) {
     al::registerCoreDevices();
     std::string wrong;
     for (const dev::DeviceDef& d : dev::Catalog::get().effects())
-      if (d.type != "vst3" && d.offered != (al::deviceRegistry().count(d.type) != 0)) wrong += " " + d.type;
+      if (d.type != "vst3" && d.offered != (al::deviceRegistry().count(d.type) != 0 || al::timingDevice(d.type))) wrong += " " + d.type;
     check(wrong.empty(), "every offered effect has a processor, every hidden one has none (devices/catalog.cpp silentEffect):" + wrong);
   }
 
@@ -418,7 +418,7 @@ int main(int argc, char** argv) {
     R.run("rec.computer");
     for (int i = 0; i < 40 && app->fileServices().recording(); ++i) { A->engine().poll(); settle(0.05); }
     settle(0.2);
-    check(S->tracks.size() == n0 + 1 && S->tracks[(size_t)ct].clips.size() == 2, "a second take on that track");
+    check(S->tracks.size() == n0 + 1 && S->tracks[(size_t)ct].clips.size() == 1 && S->tracks[(size_t)ct].lanes.size() == 2, "a second take over the first: two take lanes, the new one plays");
   }
 
   const double ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();

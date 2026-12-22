@@ -18,14 +18,21 @@ static std::string pingJson(const std::string& rq) {
 // task NUI1: 'play' (the command) and thal::play (the library) share this: the answer's body
 static std::string playAt(double beat, double inMs) {
     if (!E.graph) return "\"ok\":false,\"error\":\"no project loaded\"";
-    if (E.bouncing.load()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
+    bounceYield();   // task W1-E
+    if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
     E.outPub = -1; E.stopReq = false; E.seekReq = (long long)std::llround(beat * framesPerBeat()); E.modQ = 0;   // task SLF: Free modulators start again
     { const long long wf = (long long)std::llround(inMs * E.rate.load() / 1000.0); NPC.play(wf, E.rate.load()); E.waitFrames = wf; }   // task NP 29: the count-in set first, then the head start
     E.playing = true;
     if (E.source.load() != 4) { stopSocket(); quiesce(); E.source = 4; }
     return "\"ok\":true,\"beat\":" + jnum(beat);
 }
-static void stopNow(bool hush) { if (hush) E.hushReq = true; else if (E.playing.load()) E.stopReq = true; }   // task VKS: hush ends every sound now
+static void stopNow(bool hush) {   // task VKS: hush ends every sound now
+    if (E.devGone.load() && E.playing.load()) {   // the device is unplugged: its thread never runs the fade, so the transport stops here
+        const int was = E.source.load(); quiesce(); E.playing = false; E.stopReq = false; E.fade = 0; E.source = was; E.outPub = -1;
+        return;
+    }
+    if (hush) E.hushReq = true; else if (E.playing.load()) E.stopReq = true;
+}
 // beats; a < b when on (the command checks its numbers first)
 static void loopSet(bool on, double a, double b) {
     const double fpb = framesPerBeat();
@@ -77,19 +84,20 @@ static void startEngine() {
             if (!E.latRun.load() || !E.graph || E.projPath.empty()) continue;
             {   // task NB 0.91: once the knob has stood for a quarter second (a drag does not redo it every tick)
                 const uint64_t sq = E.devLatSeq.load();
-                if (sq != E.devLatDone.load() && sq == devSeen && !E.bouncing.load() && E.source.load() == 4) {
-                    const int was = E.source.load(); quiesce();
+                if (sq != E.devLatDone.load() && sq == devSeen && !exporting() && E.source.load() == 4) {
+                    const int was = E.source.load();
+                    stDrain(); E.stSwap = true; quiesce();   // as a reload (task SM): the frames rendered ahead play out, a callback in here waits: no gap
                     const int ch = E.graph->relatency();
                     E.graphLead = (double)E.graph->sourceDelay();
-                    if (E.tbOn.load()) { tbAlloc(); if (E.playing.load()) E.seekReq = E.playFrame.load(); }   // as 'twobuf': the playback path was ahead
-                    E.source = was; E.devLatDone = sq; E.devLatRuns++;
+                    if (E.tbOn.load()) { tbAlloc(); tbResolveDecl(); E.tbRearm = E.playing.load() && E.tbK > 0; }   // the playback path runs ahead again from the next callback (task HVO)
+                    E.source = was; E.stSwap = false; E.devLatDone = sq; E.devLatRuns++;
                     say("{\"ev\":\"devlatency\",\"latencyFrames\":" + std::to_string(E.graph->sourceDelay()) + ",\"nodes\":" + std::to_string(ch) + "}");
                 }
                 devSeen = sq;
             }
 #ifdef AL_WITH_VST3
             const std::vector<std::string> rl = vst3TakeReload();   // task NB RL1: restartComponent(kReloadComponent)
-            if (!rl.empty() && !E.bouncing.load()) {
+            if (!rl.empty() && !exporting()) {
                 const int was = E.source.load(); quiesce(); std::string rs;
                 for (const auto& k : rl) rs += (rs.empty() ? "" : ",") + std::string("{") + vst3Renew(k) + "}";
                 E.source = was;
@@ -120,7 +128,7 @@ static bool commandLine(const std::string& line) {
     { std::lock_guard<std::mutex> l(E.cmdNameM); E.cmdName = c; } E.cmdSinceNs.store(steadyNs(), std::memory_order_relaxed);   // task OVS: what 'ping' reports
     struct CmdDone { ~CmdDone() { E.cmdSinceNs.store(0, std::memory_order_relaxed); std::lock_guard<std::mutex> l(E.cmdNameM); E.cmdName.clear(); } } cmdDone;
     if (c == "ping") { say(pingJson(rq)); return true; }   // a ping the reader did not catch (never, kept for safety)
-    if (c == "devices") say(re + "\"defaultOutput\":" + std::to_string(defaultOutputDevice()) + ",\"devices\":" + devicesJson(listDevices()) + "}");
+    if (c == "devices") say(re + "\"defaultOutput\":" + std::to_string(defaultOutputDevice()) + ",\"defaultInput\":" + std::to_string(defaultInputDevice()) + ",\"devices\":" + devicesJson(listDevices()) + "}");
     else if (c == "formats") { double x = 0; std::string e; if (m.has("id") && !m.has("uid") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         uint32_t d = m.has("uid") ? deviceByUid(m.str("uid")) : m.has("id") ? (uint32_t)x : E.dev.load(); say(re + "\"formats\":" + formatsJson(d) + "}"); }
     else if (c == "open") say(re + openDevice(m) + "}");
@@ -191,7 +199,7 @@ static bool commandLine(const std::string& line) {
         say(re + "\"ok\":" + tf(ok) + ",\"error\":" + jstr(err) + ",\"type\":" + jstr(t) + extra + "}");
     }
     // task NB, the bridge: the project and its transport
-    else if (c == "project" && E.bouncing.load()) say(re + "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"}");   // task NB, export
+    else if (c == "project" && exportInWay()) say(re + "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"}");   // task NB, export
     else if (c == "project") say(re + loadProject(m.str("path")) + "}");
     else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
     else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
@@ -202,6 +210,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "px") { const std::string r = pxCmd(m); if (!rq.empty()) say(re + r + "}"); }   // task VE7: external sources (fire and forget)
     else if (c == "input") say(re + inputCmd(m) + "}");   // task NB, recording
     else if (c == "record") say(re + recordCmd(m) + "}");
+    else if (c == "hear") say(re + hearCmd(m) + "}");   // task NTE, Sing to notes
     else if (c == "monitor") say(re + monitorCmd(m) + "}");   // alengine 0.17, input monitoring
     else if (c == "vxin") say(re + monitorCmd(m, true) + "}");   // task NP 25 (alengine 0.89): monitoring with mode "add"
     else if (c == "retro") say(re + retroCmd(m) + "}");   // task NP 26 (alengine 0.98): the Capture panel's sound buffer
@@ -218,7 +227,7 @@ static bool commandLine(const std::string& line) {
         else al::aj::runner().push([m, re]() { say(re + al::aj::run(m) + "}"); });
     }
     else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-    else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"singh\":true,\"synapse\":true,\"preview\":true,\"ajob\":[\"wave\",\"hits\",\"listen\",\"map\",\"warp\",\"cx\",\"a2m\",\"cpe\"]}");   // task CPP 1.69: a2m, cpe   // task CPP 1.68: cx   // task CPP 1.67: warp   // task CPP 1.66: hits, listen, map   // task SNG5 1.64: singh   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+    else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"tone\":true,\"roundtrip\":true,\"outpair\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"singh\":true,\"synapse\":true,\"preview\":true,\"ajob\":[\"wave\",\"hits\",\"listen\",\"map\",\"warp\",\"cx\",\"a2m\",\"cpe\"]}");   // task CPP 1.69: a2m, cpe   // task CPP 1.68: cx   // task CPP 1.67: warp   // task CPP 1.66: hits, listen, map   // task SNG5 1.64: singh   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
     else if (c == "cin") {   // task NP 29 (alengine 1.14): the count-in's clicks for the next 'play'
         std::string e; bool ok = true; al::np::CinSet* S = nullptr;
         if (m.has("on") && !m.flag("on")) NPC.put(nullptr);
@@ -261,12 +270,44 @@ static bool commandLine(const std::string& line) {
         else { NPL.want.store(al::np::listenPack(md, m.flag("mono"), m.flag("swap"), m.flag("dim"), m.flag("dc"), (int)std::lround(bal)));
                NPL.ceilWant.store(std::isfinite(npCe) ? (int)std::lround(npCe * 100) : al::np::kCeilOff);   // task NP 18 (alengine 0.65): the safety ceiling
                NPL.changes++; say(re + "\"ok\":true,\"word\":" + std::to_string(NPL.want.load()) + ",\"ceil\":" + (std::isfinite(npCe) ? jnum(npCe) : std::string("null")) + "}"); } }
+    else if (c == "tone") {   // Settings > Audio: the test tone
+        const int ty = al::np::toneType(m.has("type") ? m.str("type") : std::string("sine")); const double hz = m.num("hz", 447), db = m.num("db", -24);
+        if (ty < 0) say(re + "\"ok\":false,\"error\":\"type is sine, sweep, pink, white or lr\"}");
+        else if (!(hz >= 20 && hz <= 20000) || !(db >= -60 && db <= 0)) say(re + "\"ok\":false,\"error\":\"hz is 20 to 20000, db -60 to 0\"}");
+        else { NPT.type = ty; NPT.hz = (float)hz; NPT.gain = (float)std::pow(10.0, db / 20); NPT.on = m.flag("on"); say(re + "\"ok\":true,\"on\":" + tf(NPT.on.load()) + "}"); } }
+    else if (c == "outlevel") {   // the level the output starts at
+        const double lv = m.num("level", 1), sec = m.num("sec", 0), from = m.num("from", -1);
+        if (!(lv >= 0 && lv <= 1) || !(sec >= 0 && sec <= 60) || !(from <= 1)) say(re + "\"ok\":false,\"error\":\"level is 0 to 1, sec 0 to 60\"}");
+        else { if (!m.flag("peek")) NPO.set(lv, sec, from);   // peek: only what it is now (checks)
+               say(re + "\"ok\":true,\"now\":" + jnum(NPO.now.load()) + "}"); } }
+    else if (c == "outpair") {   // which two of the device's outputs play (0 = 1 and 2)
+        const double p = m.num("pair", 0);
+        if (!(p >= 0 && p <= 31)) say(re + "\"ok\":false,\"error\":\"pair is 0 to 31\"}");
+        else { al::outPair() = (int)p; const int n = E.dev ? deviceInfo(E.dev).outChannels : 0; say(re + "\"ok\":true,\"pair\":" + std::to_string((int)p) + ",\"there\":" + tf(((int)p + 1) * 2 <= n || p == 0) + ",\"channels\":" + std::to_string(n) + "}"); } }
+    else if (c == "listenstate") say(re + "\"ok\":true,\"word\":" + std::to_string(NPL.want.load()) + ",\"ceil\":" + std::to_string(NPL.ceilWant.load()) + "}");   // what the listening stage was told last (checks)
+    else if (c == "running") {   // Settings > Audio, "Running now": the device part of 'status' only, cheap enough for twice a second
+        std::lock_guard<std::mutex> g(E.devLock); const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); const int f = al::outFirst(d.outChannels);
+        say(re + "\"ok\":true,\"open\":" + tf(E.isOpen.load()) + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"rate\":" + jnum(d.rate) + ",\"songRate\":" + jnum(E.graph ? E.graph->sr : 0) + ",\"buffer\":" + std::to_string(d.buffer)
+            + ",\"latencyFrames\":" + std::to_string(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + ",\"outChannels\":" + std::to_string(d.outChannels) + ",\"outFirst\":" + std::to_string(f + 1)
+            + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "}"); }
+    else if (c == "recoffset") {
+        const double v = m.num("ms", 0);
+        if (!(v >= -1000 && v <= 1000)) say(re + "\"ok\":false,\"error\":\"ms is -1000 to 1000\"}");
+        else { gRecOffMs = v; say(re + "\"ok\":true,\"ms\":" + jnum(v) + "}"); } }
+    else if (c == "roundtrip") say(re + tripCmd(m) + "}");   // answers at once; {"ev":"roundtrip"} says the result
     else if (c == "vxk") {   // task NP 13b (alengine 0.61): a Mouth Kit track's gate, window, teaching and examples
         al::JValue v; std::string e; const bool ok = al::parseJson(m.str("cfg"), v, e) && v.t == al::JValue::Object && al::inst::vxkSetCfg(m.str("track"), v, e);
         say(re + (ok ? std::string("\"ok\":true}") : "\"ok\":false,\"error\":" + jstr(e.empty() ? "cfg is not an object" : e) + "}")); }   // task NP 13 (alengine 0.57): what this engine can do
     else if (c == "pv") { const std::string r = pvCmd(m); if (!rq.empty()) say(re + r + "}"); }   // task VE3: values by handle (fire and forget)
     else if (c == "ph") { const std::string r = phCmd(m); if (!rq.empty()) say(re + r + "}"); }
     else if (c == "pmap") say(re + pmapCmd(m) + "}");
+    else if (c == "devwatch") {   // task W1-E: {"n":"<node>","i":<the scene's fx index>,"on":true} listens to one device of the playing project; "on":false answers what it heard and stops
+        BusGraph* g = E.graph; const int ni = g ? g->find(m.str("n")) : -1, i = (int)m.num("i", -1);
+        if (ni < 0 || i < 0 || i >= (int)g->nodes[ni].fxMap.size() || g->nodes[ni].fxMap[i] < 0 || !g->nodes[ni].chain) { say(re + "\"ok\":false,\"error\":\"no such device\"}"); return true; }
+        auto& C = *g->nodes[ni].chain; const int k = g->nodes[ni].fxMap[i];
+        if (m.flag("on")) { C.watch = -1; C.watchIn = 0; C.watchOut = 0; C.watch = k; say(re + "\"ok\":true}"); }
+        else { const bool was = C.watch.exchange(-1) == k; say(re + "\"ok\":" + tf(was) + ",\"in\":" + jnum(was ? C.watchIn.load() : 0) + ",\"out\":" + jnum(was ? C.watchOut.load() : 0) + "}"); }
+    }
     else if (c == "params") say(re + queueParams(m.str("list"), (uint64_t)std::max(0.0, m.num("seq", 0))) + "}");   // task NB, live knobs
     else if (c == "play") {
         double beat = 0, inMs = 0; std::string e;
@@ -313,7 +354,8 @@ static bool commandLine(const std::string& line) {
     else if (c == "plugstate") say(re + "\"ok\":true," + vst3StateJson(m.str("key"), m.flag("all")) + "}");
     else if (c == "pluglist") say(re + "\"ok\":true,\"loaded\":" + vst3ListJson() + "}");
     else if (c == "plugrenew") {   // task NB RL1: 'Try again' on the device panel: the plug-in is switched off and on again
-        if (E.bouncing.load()) say(re + "\"ok\":false,\"error\":\"an export is running: try again when it is done\"}");
+        bounceYield();   // task W1-E
+        if (exporting()) say(re + "\"ok\":false,\"error\":\"an export is running: try again when it is done\"}");
         else { const int was = E.source.load(); quiesce(); const std::string r = vst3Renew(m.str("key")); E.source = was; say(re + r + "}"); }
     }
     else if (c == "plugparams") say(re + vst3ParamsJson(m.str("key")) + "}");   // task VRC (alengine 1.55): the device panel's parameters and presets
@@ -341,7 +383,16 @@ static bool commandLine(const std::string& line) {
         const size_t k = al::eqs::ask(m.str("ids"), m.str("pre")); const al::eqs::Reader& q = al::eqs::reader();
         say(re + "\"ok\":true,\"shown\":" + std::to_string(k) + ",\"reports\":" + std::to_string(q.reports) + ",\"usPerReport\":" + jnum(q.reports ? std::round(q.ns / 1e3 / q.reports * 10) / 10 : 0) + "}");
     }
-    else if (c == "meters") { if (m.has("on")) E.mtWanted = m.flag("on"); if (m.has("scopes")) E.scWanted = m.flag("scopes"); if (m.flag("reset", false)) E.luReset = true; say(re + "\"ok\":true,\"on\":" + tf(E.mtWanted.load()) + "}"); }   // task NB, meters
+    else if (c == "spectrum") {   // the app's analyser: the tracks it shows (core/spec_taps.h)
+        const int k = al::sptap::ask(m.str("ids")); const al::sptap::Reader& q = al::sptap::reader();
+        say(re + "\"ok\":true,\"shown\":" + std::to_string(k) + ",\"reports\":" + std::to_string(q.reports) + ",\"usPerReport\":" + jnum(q.reports ? std::round(q.ns / 1e3 / q.reports * 10) / 10 : 0) + "}");
+    }
+    else if (c == "meters") { if (m.has("on")) E.mtWanted = m.flag("on"); if (m.has("scopes")) E.scWanted = m.flag("scopes"); if (m.flag("reset", false)) E.luReset = true;
+        if (m.has("watch")) {   // task MWV: "id,id" (at most three), "" = none
+            std::vector<std::string> ids; std::string w = m.str("watch"), one;
+            for (size_t i = 0; i <= w.size(); i++) { if (i == w.size() || w[i] == ',') { if (!one.empty() && ids.size() < (size_t)WATCHN) ids.push_back(one); one.clear(); } else one += w[i]; }
+            std::lock_guard<std::mutex> l(E.waM); E.waIds.swap(ids); E.waVer.fetch_add(1); }
+        say(re + "\"ok\":true,\"on\":" + tf(E.mtWanted.load()) + "}"); }   // task NB, meters
     else if (c == "preview") {   // task NGP2: a one-shot sound outside the song (pv_preview.h)
         if (m.flag("stop", false)) { std::lock_guard<std::mutex> pl(gPreviewLock); PVW.stop(); say(re + "\"ok\":true}"); return true; }
         Wav w; std::string err; const double gn = m.has("gain") ? m.num("gain", -1) : 0.8;
@@ -373,6 +424,7 @@ static void shutdownEngine() {
     E.bounceCancel = true; if (E.bounceThread.joinable()) E.bounceThread.join();   // task NB, export: a running export stops
     E.mtRun = false; if (E.mtThread.joinable()) E.mtThread.join();   // task NB, meters
     if (E.recRun.load()) { Msg off; off.v["off"] = "true"; recordCmd(off); }   // task NB, recording: the takes are closed
+    NPX.cancel = true; if (gTripThread.joinable()) gTripThread.join();
     E.input.stop();
     E.source = 0;
     quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join();   // task NB H26

@@ -57,10 +57,30 @@ static bool cxrPush(const float* const* in, int C, int frames, double ratio) {
     if (room) { E.monW.store(w, std::memory_order_release); gCxrFrames.fetch_add(w - w0, std::memory_order_relaxed); }
     return room;
 }
+// task RECB: the sound buffer (retro) can listen to the input: which device it wants, and whether that one is open now
+static std::string gInUid, gRetroUid; static std::atomic<bool> gRetroIn{false}; static std::atomic<int> gRetroC0{0}, gRetroC1{1};
+static bool gRecOpened = false;   // record opened the input itself: its end closes it
+static bool retroInput() { return NPR.from.load() == 1 && NPR.sec() > 0; }
+// task NTE: Sing to notes hears the input ({"cmd":"hear"}): the input's thread writes a mono ring with the song's beat at each
+// buffer's first sample (NAN while it stands still, placed as a take's beat below), hearTake() reads it. No lock, no allocation.
+struct HearRing {
+    static constexpr uint64_t N = 1 << 17, B = 1024;
+    std::atomic<bool> on{false}; std::vector<float> x; struct Blk { int n = 0; double beat = 0; } blk[B];
+    std::atomic<uint64_t> w{0}, r{0}, bw{0}, br{0};
+    void push(const float* const* in, int ch, int n, double beat) {
+        const uint64_t W = w.load(std::memory_order_relaxed), K = bw.load(std::memory_order_relaxed);
+        if (ch < 1 || W - r.load(std::memory_order_acquire) + (uint64_t)n > N || K - br.load(std::memory_order_acquire) >= B) return;   // nobody reads: dropped
+        const float* a = in[0]; const float* b = ch > 1 ? in[1] : in[0];
+        for (int i = 0; i < n; i++) x[(W + (uint64_t)i) % N] = 0.5f * (a[i] + b[i]);
+        blk[K % B] = {n, beat};
+        w.store(W + (uint64_t)n, std::memory_order_release); bw.store(K + 1, std::memory_order_release);
+    }
+} gHear;
 static void onInput(void*, const float* const* in, int ch, int frames) {
     const int64_t nowNs = steadyNs();
     if (E.inHoldNs.load(std::memory_order_relaxed) > nowNs) return;   // alengine 0.16: a test holds the input back (a stall)
     const int64_t lastNs = E.inLastNs.exchange(nowNs);
+    NPX.in(in, ch, frames, nowNs);   // the delay measurement listens
     float pk = E.inPeak.load(std::memory_order_relaxed);
     for (int c = 0; c < ch && c < 8; c++) for (int i = 0; i < frames; i++) { const float a = std::fabs(in[c][i]); if (a > pk) pk = a; }
     E.inPeak.store(pk, std::memory_order_relaxed);
@@ -74,16 +94,33 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
             E.monW.store(w + (uint64_t)frames, std::memory_order_release);
         }
     }
+    if (ch > 0 && gRetroIn.load(std::memory_order_relaxed)) {   // task RECB: Capture's sound buffer on the input
+        const int c0 = std::min(gRetroC0.load(std::memory_order_relaxed), ch - 1), c1 = gRetroC1.load(std::memory_order_relaxed);
+        const long long pb = E.outPub.load(); double bt = NAN;
+        if (E.playing.load() && E.source.load() == 4 && pb >= 0 && E.outFpb.load() > 0) {   // as a take's beat below, at this buffer's end
+            const double k = E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0;
+            bt = ((double)pb + (double)(steadyNs() - E.outPubNs.load()) * 1e-9 * E.rate.load() - E.outLat.load() - (double)E.input.latencyFrames * k + frames * k - gRecOffMs.load() * 1e-3 * E.rate.load() - E.graphLead.load()) / E.outFpb.load();
+        }
+        NPR.feed(1, in[c0], in[c1 < ch ? c1 : c0], frames, bt);
+    }
     const long long pub = E.outPub.load();
+    if (gHear.on.load(std::memory_order_acquire)) {
+        double bt = NAN;
+        if (E.playing.load() && E.source.load() == 4 && pub >= 0 && E.seekReq.load() < 0 && E.outFpb.load() > 0) {
+            const double k = E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0;
+            bt = ((double)pub + (double)(nowNs - E.outPubNs.load()) * 1e-9 * E.rate.load() - E.outLat.load() - (double)E.input.latencyFrames * k - E.graphLead.load()) / E.outFpb.load();
+        }
+        gHear.push(in, ch, frames, bt);
+    }
     // alengine 0.15: a take starts only once the device has taken the play's seek (seekReq consumed, outPub fresh); a
     // stale outPub from an earlier play (stopped by an export or a reload, not by the callback) placed takes 30 beats late
-    const bool want = E.recArmed.load() && E.playing.load() && E.source.load() == 4 && pub >= 0 && E.seekReq.load() < 0 && !E.bouncing.load() && E.inCap > 0;
+    const bool want = E.recArmed.load() && E.playing.load() && E.source.load() == 4 && pub >= 0 && E.seekReq.load() < 0 && !exporting() && E.inCap > 0;
     if (!want) { if (E.recOn.load()) { recPushEv(2, E.inW.load(std::memory_order_relaxed), 0); E.recOn = false; } return; }
     if (!E.recOn.load()) {
         // the graph frame the device takes now, less the way out (output latency) and the way in (input latency, this
         // buffer included): the frame that was heard when this buffer's first sample came in; less the lead: the beat
         const double nowFrame = (double)pub + (double)(steadyNs() - E.outPubNs.load()) * 1e-9 * E.rate.load();
-        const double f0 = nowFrame - E.outLat.load() - (double)E.input.latencyFrames * (E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0) - E.graphLead.load();
+        const double f0 = nowFrame - E.outLat.load() - (double)E.input.latencyFrames * (E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0) - gRecOffMs.load() * 1e-3 * E.rate.load() - E.graphLead.load();
         recPushEv(1, E.inW.load(std::memory_order_relaxed), f0 / E.outFpb.load());
         E.recOn = true;
     }
@@ -116,27 +153,6 @@ static void recHeader(FILE* f, uint32_t sr, uint64_t frames) {
     fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fmtLen, 4, 1, f); fwrite(&fmt, 2, 1, f); fwrite(&ch, 2, 1, f);
     fwrite(&sr, 4, 1, f); fwrite(&byteRate, 4, 1, f); fwrite(&align, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&dl, 4, 1, f);
     fseek(f, 0, SEEK_END);
-}
-// task NP 26 (alengine 0.98): {"cmd":"retro","sec":0..600,"peaks":B,"out":path,"n":frames}: sec sets the ring (0 = off; the
-// same sec keeps it), peaks answers B peaks oldest to newest, out writes the last n frames as a 32-bit float stereo WAV
-static std::string retroCmd(const Msg& m) {
-    const double rate = E.rate.load() > 0 ? E.rate.load() : 48000;
-    if (m.has("sec")) { const double v = m.num("sec", 0); if (!std::isfinite(v) || v < 0 || v > 600) return "\"ok\":false,\"error\":\"sec: 0 to 600\""; if (!NPR.set((int)std::lround(v), rate)) return "\"ok\":false,\"error\":\"not enough memory for the sound buffer\""; }
-    std::string r = "\"ok\":true,\"sec\":" + std::to_string(NPR.sec()) + ",\"rate\":" + jnum(rate) + ",\"fill\":" + jnum(std::round(NPR.fill() * 10000) / 10000);
-    if (m.has("peaks")) {
-        const int B = (int)std::max(0.0, std::min(4000.0, m.num("peaks", 0))); const std::vector<float> P = NPR.peaks(B);
-        r += ",\"p\":["; for (size_t i = 0; i < P.size(); i++) { char t[24]; snprintf(t, sizeof t, "%s%.4g", i ? "," : "", (double)P[i]); r += t; } r += "]";
-    }
-    if (m.has("out")) {
-        const std::string path = m.str("out"); if (path.empty()) return "\"ok\":false,\"error\":\"out: a file\"";
-        const double nn = m.num("n", 0); if (!std::isfinite(nn) || nn < 0) return "\"ok\":false,\"error\":\"n: frames\"";
-        std::vector<float> st; double rr = rate; const size_t n = NPR.last((size_t)std::min(nn, 600.0 * 384000), st, rr);
-        FILE* f = fopen(path.c_str(), "wb"); if (!f) return "\"ok\":false,\"error\":" + jstr("cannot write " + path);
-        recHeader(f, (uint32_t)std::llround(rr), n); const bool ok = fwrite(st.data(), sizeof(float), n * 2, f) == n * 2; fclose(f);
-        if (!ok) return "\"ok\":false,\"error\":\"the disk refused the sound buffer\"";
-        r += ",\"path\":" + jstr(path) + ",\"frames\":" + std::to_string(n) + ",\"fileRate\":" + jnum(rr);
-    }
-    return r;
 }
 static void recWriter() {
     std::vector<RecFile> open; std::vector<float> st; uint64_t dropBase = E.stream.overloads.load();
@@ -219,22 +235,62 @@ static void recWriter() {
     }
     closeAll();
 }
+static void inputIdle();
 static std::string inputCmd(const Msg& m) {
     if (!m.flag("on")) {
         if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
-        E.monWant = false; E.monCh = 0; E.input.stop(); E.inOn = false; return "\"ok\":true,\"on\":false";
+        E.monWant = false; if (gHear.on.load()) return "\"ok\":true,\"on\":true"; if (retroInput()) { inputIdle(); return "\"ok\":true,\"on\":true"; } E.monCh = 0; E.input.stop(); E.inOn = false; return "\"ok\":true,\"on\":false";
     }
     if (E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
     const bool comp = m.str("uid") == "computer";   // task NGP8: the computer's own sound (coreaudio.h, kComputerAudioDevice)
     uint32_t dev = comp ? kComputerAudioDevice : m.has("uid") && !m.str("uid").empty() ? deviceByUid(m.str("uid")) : defaultInputDevice();
     if (!dev) return m.has("uid") && !m.str("uid").empty() ? "\"ok\":false,\"error\":\"the chosen input is not connected\"" : "\"ok\":false,\"error\":\"no input is connected\"";
     std::string err;
+    gRetroIn = false;
     if (!E.input.start(dev, onInput, nullptr, err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); }
+    gInUid = m.str("uid");
+    if (retroInput() && gInUid == gRetroUid) gRetroIn = NPR.set(NPR.sec(), E.input.rate);   // the sound buffer goes on, at this input's rate
     E.inOn = true; E.monCh = std::min(E.input.channels, (int)Eng::MONS);   // alengine 0.17: monitoring reads these
     DeviceInfo d = comp ? DeviceInfo() : deviceInfo(dev);
     if (comp) { d.name = "Computer audio"; d.uid = "computer"; }
     const std::string warn = "";
     return "\"ok\":true,\"on\":true,\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"channels\":" + std::to_string(E.input.channels) + ",\"rate\":" + jnum(E.input.rate) + ",\"latencyFrames\":" + std::to_string(E.input.latencyFrames) + ",\"warning\":" + jstr(warn);
+}
+// {"cmd":"roundtrip"[,"uid":input][,"ch":0..]}: the way from the output back into the input, measured with six clicks (3 s).
+// {"ev":"roundtrip","ok":b,"ms":total,"deviceMs":what the two devices report,"extraMs":the rest: what a take would land late by}
+static std::string tripCmd(const Msg& m) {
+    if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"a take is recording\"";
+    if (E.bouncing.load()) return "\"ok\":false,\"error\":\"an export is running\"";
+    if (!E.isOpen.load()) return "\"ok\":false,\"error\":\"no output is open\"";
+    if (NPX.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
+    if (gTripThread.joinable()) gTripThread.join();
+    if (E.playing.load()) E.stopReq = true;
+    const bool opened = !E.inOn.load();
+    if (opened) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    const DeviceInfo d = deviceInfo(E.dev); const double outR = E.rate.load(), inR = E.input.rate;
+    const double dev = (d.latency + d.safetyOffset + d.streamLatency + d.buffer) / outR * 1000 + E.input.latencyFrames / inR * 1000;
+    const int ch = m.has("ch") ? (int)m.num("ch", -1) : -1;
+    NPX.cancel = false; NPX.working = true;
+    gTripThread = std::thread([opened, dev, outR, inR, ch] {
+        auto rest = [](int ms) { for (int k = 0; k < ms / 10 && !NPX.cancel.load(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); };
+        rest(150);   // the song has faded out
+        NPX.arm(outR, inR, ch);
+        for (int k = 0; k < 500 && !NPX.done() && !NPX.cancel.load(); k++) rest(10);
+        NPX.disarm();
+        if (!NPX.cancel.load()) {
+            const al::np::RoundTrip::Result r = NPX.measure();
+            say(std::string("{\"ev\":\"roundtrip\",\"ok\":") + tf(r.ok) + ",\"ms\":" + jnum(std::round(r.ms * 100) / 100) + ",\"deviceMs\":" + jnum(std::round(dev * 100) / 100) + ",\"extraMs\":" + jnum(std::round((r.ms - dev) * 100) / 100)
+                + ",\"spreadMs\":" + jnum(std::round(r.spread * 100) / 100) + ",\"found\":" + std::to_string(r.found) + ",\"level\":" + jnum(r.level) + ",\"error\":" + jstr(r.why) + "}");
+        }
+        while (opened && !NPX.cancel.load()) {   // the input it opened closes again, unless a track listens to it by now
+            std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
+            if (!l.owns_lock()) { rest(10); continue; }
+            inputIdle();
+            break;
+        }
+        NPX.working = false;
+    });
+    return "\"ok\":true,\"seconds\":" + jnum(al::np::RoundTrip::SECONDS);
 }
 // alengine 0.17 (task NB, input monitoring): {"cmd":"monitor","tracks":"[{\"id\":\"t3\",\"ch\":[0,1],\"mode\":\"in\"|\"auto\",
 // \"armed\":true}]","uid":"..."} the tracks that listen to the input (opened if needed, like record's); an empty list
@@ -257,6 +313,7 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
         x.c0 = c0; x.c1 = c1; if (sl.size() < 64) sl.push_back(x);
     }
     if (!sl.empty() && !E.inOn.load()) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    if (E.inOn.load()) for (auto& x : sl) if (x.c1 >= E.input.channels && x.c0 < E.input.channels) x.c1 = x.c0;   // a one-channel microphone: both sides
     const bool rsOn = !sl.empty() && std::fabs(E.input.rate - E.rate.load()) > 0.5;   // task CXR (alengine 1.57): converted on the input's thread, no longer refused
     if (rsOn && !E.monWant.load()) gCxrReset.store(true);
     // the table the device's thread is not reading: wait (at most 100 ms) until it has taken the last one
@@ -269,10 +326,70 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     E.monMargin = 128 + (int)std::max<uint32_t>(256, od.buffer);   // one quantum and the larger of a device buffer or 256 frames in hand
     E.monWant = !sl.empty() && E.inOn.load();
     E.monGen.store(ng, std::memory_order_release);
-    if (sl.empty() && E.inOn.load() && !E.recArmed.load() && !E.recRun.load()) { E.monCh = 0; E.input.stop(); E.inOn = false; }
+    if (sl.empty()) inputIdle();
     const double rt = E.rate.load() > 0 ? E.rate.load() : 48000;
     const double lat = (double)E.input.latencyFrames * (rsOn && E.input.rate > 0 ? rt / E.input.rate : 1.0) + (rsOn ? CxrRs::HALF : 0) + E.monMargin.load() + (double)(od.latency + od.safetyOffset + od.streamLatency + od.buffer);
     return "\"ok\":true,\"monitoring\":" + std::to_string(sl.size()) + ",\"channels\":" + std::to_string(E.monCh.load()) + ",\"latencyMs\":" + jnum(std::round(lat * 10000.0 / rt) / 10) + ",\"resampled\":" + (rsOn ? "true" : "false") + ",\"inRate\":" + jnum(E.input.rate);
+}
+// nobody hears, records or monitors the input any more: it closes. Capture's sound buffer gets its own device back.
+static void inputIdle() {
+    if (gHear.on.load() || E.monWant.load() || E.recArmed.load() || E.recRun.load() || !E.inOn.load()) return;
+    if (retroInput()) {
+        if (gInUid == gRetroUid) return;
+        Msg on; on.v["on"] = "true"; if (!gRetroUid.empty()) on.v["uid"] = gRetroUid; inputCmd(on); return;
+    }
+    gRetroIn = false; E.monCh = 0; E.input.stop(); E.inOn = false;
+}
+// task NP 26 (alengine 0.98): {"cmd":"retro","sec":0..600,"peaks":B,"out":path,"n":frames}: sec sets the ring (0 = off; the
+// same sec keeps it), peaks answers B peaks oldest to newest, out writes the last n frames as a 32-bit float stereo WAV.
+// task RECB: "src":"mix"|"input" (with "uid", "c0", "c1": the device and its channels; the input is opened for it),
+// "end":position = where the n frames stop, "since":value,"per":blocks of 128 frames = only the peaks from that value on.
+// Answers also "w" (frames written; with "out" also "beat", the song's beat there while it plays), "live" (false = silence, the ring stands still) and "gen" (grows with every new ring).
+static std::string retroCmd(const Msg& m) {
+    const int src = m.has("src") ? (m.str("src") == "input" ? 1 : 0) : NPR.from.load();
+    const int sec = m.has("sec") ? (int)std::lround(std::max(-1.0, std::min(601.0, m.num("sec", 0)))) : NPR.sec();
+    if (sec < 0 || sec > 600) return "\"ok\":false,\"error\":\"sec: 0 to 600\"";
+    if (src == 1 && sec > 0) {
+        gRetroUid = m.has("src") ? m.str("uid") : gRetroUid;
+        if (m.has("c0")) { gRetroC0 = std::max(0, std::min(63, (int)m.num("c0", 0))); gRetroC1 = std::max(0, std::min(63, (int)m.num("c1", 1))); }
+        if (!E.recRun.load() && (!E.inOn.load() || gInUid != gRetroUid)) {
+            Msg on; on.v["on"] = "true"; if (!gRetroUid.empty()) on.v["uid"] = gRetroUid;
+            const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r;
+        }
+    }
+    const bool was = retroInput();
+    const double rate = src == 1 && E.input.rate > 0 ? E.input.rate : E.rate.load() > 0 ? E.rate.load() : 48000;
+    if ((m.has("sec") || m.has("src")) && !NPR.listen(src, sec, rate)) return "\"ok\":false,\"error\":\"not enough memory for the sound buffer\"";
+    gRetroIn = retroInput() && E.inOn.load() && gInUid == gRetroUid;
+    if (was && !retroInput()) inputIdle();
+    double bAt = NAN; const uint64_t wAt = m.has("out") ? NPR.at(bAt) : NPR.written();   // the song's beat only for a part to keep
+    std::string r = "\"ok\":true,\"sec\":" + std::to_string(NPR.sec()) + ",\"rate\":" + jnum(rate) + ",\"fill\":" + jnum(std::round(NPR.fill() * 10000) / 10000)
+        + ",\"w\":" + std::to_string(wAt) + (std::isfinite(bAt) ? ",\"beat\":" + jnum(bAt) : std::string()) + ",\"live\":" + (NPR.live() ? "true" : "false") + ",\"gen\":" + std::to_string(NPR.gen);
+    auto list = [&](const std::vector<float>& P) { r += ",\"p\":["; for (size_t i = 0; i < P.size(); i++) { char t[24]; snprintf(t, sizeof t, "%s%.4g", i ? "," : "", (double)P[i]); r += t; } r += "]"; };
+    if (m.has("peaks")) list(NPR.peaks((int)std::max(0.0, std::min(4000.0, m.num("peaks", 0)))));
+    else if (m.has("since")) { uint64_t first = (uint64_t)std::max(0.0, m.num("since", 0)); const std::vector<float> P = NPR.since(first, std::max(1, (int)m.num("per", 1))); r += ",\"first\":" + std::to_string(first); list(P); }
+    if (m.has("out")) {
+        const std::string path = m.str("out"); if (path.empty()) return "\"ok\":false,\"error\":\"out: a file\"";
+        const double nn = m.num("n", 0), en = m.num("end", -1); if (!std::isfinite(nn) || nn < 0) return "\"ok\":false,\"error\":\"n: frames\"";
+        std::vector<float> st; double rr = rate; const size_t n = NPR.last((size_t)std::min(nn, 600.0 * 384000), st, rr, en >= 0 ? (uint64_t)en : ~0ull);
+        FILE* f = fopen(path.c_str(), "wb"); if (!f) return "\"ok\":false,\"error\":" + jstr("cannot write " + path);
+        recHeader(f, (uint32_t)std::llround(rr), n); const bool ok = fwrite(st.data(), sizeof(float), n * 2, f) == n * 2; fclose(f);
+        if (!ok) return "\"ok\":false,\"error\":\"the disk refused the sound buffer\"";
+        r += ",\"path\":" + jstr(path) + ",\"frames\":" + std::to_string(n) + ",\"fileRate\":" + jnum(rr);
+    }
+    return r;
+}
+// {"cmd":"hear","on":true[,"uid":input]}: opens the input when it is closed; "on":false closes it when nobody else uses it
+static std::string hearCmd(const Msg& m) {
+    if (!m.flag("on")) {
+        gHear.on = false;
+        inputIdle();
+        return "\"ok\":true,\"on\":false";
+    }
+    if (gHear.x.empty()) gHear.x.assign(HearRing::N, 0.f);
+    if (!E.inOn.load()) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    gHear.on.store(true, std::memory_order_release);
+    return "\"ok\":true,\"on\":true,\"rate\":" + jnum(E.input.rate);
 }
 static std::string recordCmd(const Msg& m) {
     if (m.flag("off")) {
@@ -281,11 +398,14 @@ static std::string recordCmd(const Msg& m) {
         if (E.recOn.load()) { recPushEv(2, E.inW.load(), 0); E.recOn = false; }   // the input stopped calling: end it here
         E.recRun = false; if (E.recThread.joinable()) E.recThread.join();
         std::string t; { std::lock_guard<std::mutex> g(E.recM); t = E.takesJson; E.takesJson.clear(); }
+        if (gRecOpened) { gRecOpened = false; inputIdle(); }
         return "\"ok\":true,\"takes\":[" + t + "],\"overruns\":" + std::to_string(E.inOverruns.load()) + ",\"frames\":" + std::to_string(E.recFrames.load()) + ",\"drop\":" + std::to_string(E.recDrop.load()) + ",\"disk\":" + std::to_string(E.recDisk.load()) + ",\"stall\":" + std::to_string(E.recStall.load()) + ",\"input\":" + std::to_string(E.recInLost.load()) + ",\"gapFrames\":" + std::to_string(E.inGapFill.load());
     }
-    if (E.bouncing.load()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
+    bounceYield();   // task W1-E
+    if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
     if (E.recRun.load()) return "\"ok\":false,\"error\":\"already recording: send record off first\"";
-    if (!E.inOn.load()) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    // Capture's sound buffer may hold another device open than the one to record
+    if (!E.inOn.load() || (retroInput() && !E.monWant.load() && m.str("uid") != gInUid)) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; gRecOpened = true; }
     // an input at another rate than the output (a USB microphone at 44.1 kHz): the take is written at the input's own rate
     const std::string dir = m.str("dir");
     if (dir.empty()) return "\"ok\":false,\"error\":\"no folder for the takes (dir)\"";
@@ -297,7 +417,7 @@ static std::string recordCmd(const Msg& m) {
         if (x.id.empty()) return "\"ok\":false,\"error\":\"a track without id\"";
         int c0 = 0, c1 = -1;
         if (ch.t == JValue::Array && !ch.a.empty()) { c0 = (int)ch.a[0].num(0); c1 = ch.a.size() > 1 ? (int)ch.a[1].num(0) : -1; } else if (ch.t == JValue::Number) c0 = (int)ch.n;
-        if (c1 < 0 || (c1 >= E.input.channels && c0 < E.input.channels)) c1 = c0;   // mono (or a one-channel microphone): the same channel on both sides
+        if (c1 < 0 || (E.input.channels == 1 && c0 == 0 && c1 == 1)) c1 = c0;   // mono (or a one-channel microphone): the same channel on both sides
         if (c0 < 0 || c1 < 0 || c0 >= E.input.channels || c1 >= E.input.channels) return "\"ok\":false,\"error\":" + jstr("track " + x.id + ": the input has " + std::to_string(E.input.channels) + " channels");
         x.c0 = c0; x.c1 = c1; tr.push_back(x);
     }

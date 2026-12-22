@@ -16,6 +16,7 @@
 
 #include "ctl/arp.h"
 #include "ctl/hub.h"
+#include "ctl/push_map.h"
 
 namespace fn::ctl {
 
@@ -64,14 +65,25 @@ class Push1 : public Surface {
   // ---- what the Push shows now (the app's Push window mirrors it cell for cell)
   const std::array<std::string, 4>& lcd() const { return fSentLine; }
   uint8_t pad(int i) const { return fSentPad[i]; }   // i 0..63, bottom-left first
+  // the list on the screen (presets, devices, effects, instruments), for the window that shows the same one
+  int listKind() const { return fBrKind; }     // -1 = closed
+  int listLevel() const { return fBrLevel; }
+  const std::array<int, 3>& listAt() const { return fBrSel; }
+  void listPick(int level, int row);
+  void listUse();
+  void listLeave();
+  bool glows(int cc) const { return fGlow.count(cc) > 0; }  // the light moves by itself: what it stands for is on
   uint8_t button(int cc) const { return fSentBtn[cc & 127]; }
   enum class Mode : uint8_t { Note, Drum, Session, Mixer, Chord };  // Chord = Chord Match on the pads (Shift + Note)
-  enum class Page : uint8_t { Device, Volume, Pan, Scales, Repeat, Browser, Hold };
+  enum class Page : uint8_t { Device, Volume, Pan, Scales, Repeat, Browser, Hold, Sets };  // Sets = Chord Match presets on the pads
   Mode mode() const;
   Page page() const;
   Arp& arp() { return fArp; }
+  std::array<std::string, 64> padTexts() const;  // chord, note and preset names on the pads (the Push window)
   int octave() const { return fOct; }
   int padPitch(int x, int y) const;  // the note a pad plays in Note mode (-1 none)
+  void showSets(bool on);            // Chord Match's presets on the pads without holding Note
+  bool setsOpen() const;
   void setChordMatch(bool on);       // Chord Match on the pads (also Shift + Note on the Push)
   int drumSelected() const { return fDrumSel; }
   static constexpr int kSteps = 32;  // drum mode: the top 4 rows are 32 steps of 1/16 of the selected pad
@@ -92,7 +104,6 @@ class Push1 : public Surface {
   const Opts& opts() const { return fO; }
   void setOpts(const Opts& o);
   void reloadOpts() { loadOpts(); paint(); }  // Settings changed (brightness, hold time)
-  std::function<void()> onPaint;  // something the Push shows changed (the app's Push window repaints)
 
  private:
   struct Want {
@@ -100,7 +111,8 @@ class Push1 : public Surface {
     std::array<uint8_t, 64> pad{};
     std::array<bool, 64> padRaw{};
     std::array<uint8_t, 128> btn{};
-    std::array<uint8_t, 128> btnAnim{};  // 0 steady, 1 pulse, 2 blink
+    std::array<bool, 128> own{};         // this light is a meter or a beat: sent as it is
+    std::map<int, PushGlow> glow;        // lights that move by themselves
     std::array<uint8_t, 64> padAnim{};   // 0 steady, 1 pulse, 2 blink
   };
   void paint();
@@ -118,14 +130,37 @@ class Push1 : public Surface {
   void padMsg(int note, int vel, bool on);
   void encoder(int cc, int raw);
   void touch(int note, bool on);
-  void button(int cc, bool down);
+  void button(int cc, bool down);     // what the Push editor says the button does
+  void press(int cc, bool down);      // what a button does built in
+  void act(const PushControl& c, const std::string& action, bool down);
+  bool actionOn(const PushControl& c, const std::string& action, const Want& w) const;
+  std::vector<std::string> layers() const;
+  void wantLights(Want& w);
+  void stepGlows(double now);
   void releaseHold(int cc);
   void openBrowser(int kind);
   void closeBrowser();
+  void browserSet(int level, int at);
+  void browserPad(int x, int row);
+  void wantListPads(Want& w);
   void browserTurn(int knob, int dir);
   void browserSelect();
   void flash();
   void wantChordPads(Want& w);
+  // the presets page (push1_sets.cpp)
+  struct SetCell { enum Kind { None, Group, Set, Try } kind = None; int i = 0; };
+  SetCell setsCell(int j) const;
+  bool setsGrid() const;
+  int setsRows() const;
+  void setsBegin();
+  void setsEnd();
+  void setsLoad(int set);
+  void setsScroll(int d);
+  void setsPad(int i, bool on, int vel);
+  void setsKnob(int k, int dir);
+  void wantSetPads(Want& w);
+  void wantSetScreen(Want& w) const;
+  double holdSec() const;  // how long the pressed hold button must be down
   void playPress();
   void nudge(const std::string& id, double dn);
   std::vector<int> playTracks() const;  // armed instrument tracks, else the selected one
@@ -155,7 +190,12 @@ class Push1 : public Surface {
   bool fRepeatPage = false; // arp settings shown
   bool fShift = false, fSelectHeld = false, fAccent = false;
   int fOct = 2;
-  int fLower = 0;           // lower row: 0 arm, 1 mute, 2 solo
+  int fRow = 0;             // upper row: 0 arm, 1 mute, 2 solo
+  std::string fRet;         // Pan & Send in the Mixer: the return on the knobs ("" = pans)
+  std::string fHeldMod;     // Select or Delete held: a layer of the Push editor
+  std::map<int, std::string> fPressed;  // remapped buttons held: what they started
+  std::map<int, PushGlow> fGlow;
+  double fGlowAt = -1;
   int fTrackBank = 0;       // first of the 8 tracks the knobs / upper row / Mixer pads show
   int fScene = 0;           // first scene row in Session mode
   int fDevice = -1;         // device index on the selected track (-1 = first that is not the track's own)
@@ -177,10 +217,16 @@ class Push1 : public Surface {
   double fHoldT = 0;
   bool fHoldOpen = false;
   bool fSnapScales = false, fSnapRepeat = false, fSnapArp = false;  // state before the press (a hold restores it)
+  Mode fSnapMode = Mode::Note;
+  bool fSetsStay = false;               // the presets page stays without holding Note
+  int fSetGroup = 0, fSetOff = 0, fSetTry = -1;
+  std::map<int, int> fSetLast;          // group -> the preset used there last
   int fQuantGrid = 4, fQuantAmt = 100;  // Quantize hold page (1/16, 100 %)
   // browser
   int fBrKind = -1;                    // -1 closed; 0 instruments, 1 effects, 2 presets, 3 new track
   std::array<int, 3> fBrSel{};         // cursor per level
+  std::array<int, 3> fBrTop{};         // the first row of each list the pads show
+  std::array<int, 5> fBrTold{-1};      // what onPushList was told last
   int fBrLevel = 1;                    // list the arrows move
   double fFlashT = -1;                 // all-pad confirm flash start
   double fPeriodAt = -1;               // next stepped light update

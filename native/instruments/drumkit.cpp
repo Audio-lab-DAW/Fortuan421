@@ -27,12 +27,34 @@ Ty tyOf(const std::string& s) {
 // the Kick designer's presets the kick pads start from (KPRE in the app)
 kick::KickParams kpre(const std::string& k) {
     struct R { const char* n; double tune, start, sweep, bend, len, tail, click, drive; const char* ct; bool kt; };
-    static const R T[] = {{"psyzap", 30, 3000, .05, 78, .3, 22, 45, 28, "tick", false}, {"psyroll", 31, 2200, .032, 82, .24, 12, 40, 24, "tick", false},
-        {"bigroom", 31, 620, .085, 55, .46, 45, 55, 72, "tick", false}, {"techno", 31, 300, .05, 40, .36, 30, 50, 35, "snap", false},
-        {"house", 33, 360, .04, 50, .3, 28, 35, 12, "tick", false}, {"melodic", 31, 480, .05, 58, .42, 45, 25, 15, "tick", false},
-        {"hardstyle", 30, 1300, .13, 68, .5, 52, 60, 96, "tick", false}, {"trap", 29, 115, .05, 30, 1.6, 88, 12, 22, "knock", true},
-        {"deep", 28, 210, .06, 45, .6, 62, 14, 0, "knock", false}, {"lofi", 35, 230, .03, 35, .22, 10, 42, 40, "knock", false}};
-    const R* r = &T[4];
+    static const R T[] = {
+        {"init", 33, 220, 0.045, 50, 0.35, 35, 0, 0, "off", false}, {"psyfo", 31, 2400, 0.04, 80, 0.135, 2, 50, 28, "tick", false},
+        {"psymel", 33, 1600, 0.045, 76, 0.135, 0, 35, 18, "tick", false}, {"psysnap", 32, 3200, 0.035, 82, 0.13, 0, 65, 40, "snap", false},
+        {"psynite", 29, 1800, 0.035, 78, 0.125, 0, 55, 50, "tick", false}, {"psyfor2", 28, 2800, 0.03, 84, 0.105, 0, 72, 45, "tick", false},
+        {"psyhit", 31, 3000, 0.025, 86, 0.095, 0, 75, 40, "tick", false}, {"psygoa2", 28, 900, 0.05, 60, 0.14, 0, 22, 12, "knock", false},
+        {"psyprog", 29, 1000, 0.05, 64, 0.2, 14, 35, 20, "knock", false}, {"psyzap", 30, 3000, 0.05, 78, 0.3, 22, 45, 28, "tick", false},
+        {"psyroll", 31, 2200, 0.032, 82, 0.24, 12, 40, 24, "tick", false}, {"psyhard", 31, 3400, 0.045, 84, 0.26, 16, 58, 44, "tick", false},
+        {"fullon", 31, 2600, 0.05, 80, 0.27, 15, 52, 36, "snap", false}, {"psydark", 29, 1800, 0.04, 74, 0.28, 20, 28, 22, "knock", false},
+        {"psysub", 27, 1500, 0.06, 70, 0.4, 34, 30, 18, "knock", false}, {"goa", 33, 1200, 0.07, 60, 0.34, 24, 20, 10, "knock", false},
+        {"forest", 32, 2000, 0.03, 78, 0.2, 8, 50, 30, "tick", false}, {"trup", 33, 650, 0.045, 55, 0.27, 18, 55, 35, "tick", false},
+        {"trtech", 32, 1200, 0.04, 62, 0.22, 16, 60, 70, "tick", false}, {"techno", 31, 300, 0.05, 40, 0.36, 30, 50, 35, "snap", false},
+        {"tpeak", 31, 420, 0.04, 45, 0.3, 25, 55, 45, "snap", false}, {"melodic", 31, 480, 0.05, 58, 0.42, 45, 25, 15, "tick", false},
+        {"minimal", 36, 260, 0.02, 30, 0.16, 6, 70, 8, "snap", false}, {"industrial", 33, 900, 0.06, 60, 0.38, 40, 64, 88, "snap", false},
+        {"thard", 29, 520, 0.05, 48, 0.42, 50, 60, 82, "snap", false}, {"house", 33, 360, 0.04, 50, 0.3, 28, 35, 12, "tick", false},
+        {"hhouse", 31, 220, 0.05, 40, 0.38, 40, 15, 5, "knock", false}, {"techhouse", 34, 340, 0.035, 44, 0.24, 18, 44, 22, "snap", false},
+        {"hdisco", 35, 500, 0.03, 45, 0.22, 12, 50, 18, "snap", false}, {"afro", 34, 300, 0.04, 40, 0.36, 30, 22, 10, "knock", false},
+        {"deep", 28, 210, 0.06, 45, 0.6, 62, 14, 0, "knock", false}, {"bigroom", 31, 620, 0.085, 55, 0.46, 45, 55, 72, "tick", false},
+        {"pop", 35, 420, 0.04, 46, 0.26, 16, 46, 16, "tick", false}, {"edmfh", 36, 450, 0.035, 46, 0.25, 20, 60, 30, "snap", false},
+        {"hardstyle", 30, 1300, 0.13, 68, 0.5, 52, 60, 96, "tick", false}, {"hraw", 31, 520, 0.15, 40, 0.5, 75, 60, 100, "tick", false},
+        {"gabber", 31, 1000, 0.1, 66, 0.55, 60, 55, 100, "tick", false}, {"hcore", 31, 1400, 0.07, 64, 0.38, 48, 70, 100, "tick", false},
+        {"dnbp", 33, 700, 0.03, 50, 0.2, 10, 60, 30, "snap", false}, {"dnbsub", 30, 260, 0.04, 36, 0.34, 34, 30, 6, "knock", false},
+        {"dnbneu", 29, 900, 0.035, 58, 0.22, 18, 60, 62, "snap", false}, {"trap", 29, 115, 0.05, 30, 1.6, 88, 12, 22, "knock", true},
+        {"t808k", 29, 400, 0.03, 40, 0.45, 50, 40, 30, "knock", false}, {"t808d", 29, 200, 0.05, 30, 1.2, 80, 20, 85, "knock", true},
+        {"boombap", 37, 200, 0.035, 28, 0.28, 14, 38, 30, "knock", false}, {"lofi", 35, 230, 0.03, 35, 0.22, 10, 42, 40, "knock", false},
+        {"fxdrop", 21, 300, 0.3, 20, 2, 100, 0, 10, "off", false}, {"fxzap", 33, 4000, 0.15, 90, 0.3, 30, 0, 20, "off", false},
+    };
+    const R* r = nullptr;
+    for (const R& x : T) if (std::string("house") == x.n) r = &x;
     for (const R& x : T) if (k == x.n) r = &x;
     kick::KickParams p;
     p.tune = r->tune; p.start = r->start; p.sweep = r->sweep; p.bend = r->bend; p.len = r->len; p.tail = r->tail;
@@ -130,6 +152,16 @@ protected:
         if (s == "tune") d.tune = v; else if (s == "dec") d.dec = v; else if (s == "tone") d.tone = v;
         else if (s == "lvl") d.lvl = v; else if (s == "pan") d.pan = v; else if (s == "mute") d.mute = v >= .5;
         if (s == "tune" || s == "dec" || s == "tone") d.dirty = true;
+    }
+    // "p3.k.start": the Kick designer's own dials on pad 3 while the song plays (the hit is made anew at its next note)
+    void setExtra(const std::string& key, double v) override {
+        int i; char f[16];
+        if (std::sscanf(key.c_str(), "p%d.k.%11s", &i, f) != 2 || i < 0 || i >= 16) return;
+        kick::KickParams& k = pad_[i].k; const std::string s = f;
+        if (s == "tune") k.tune = v; else if (s == "start") k.start = v; else if (s == "sweep") k.sweep = v; else if (s == "bend") k.bend = v;
+        else if (s == "len") k.len = v; else if (s == "tail") k.tail = v; else if (s == "click") k.click = v; else if (s == "drive") k.drive = v;
+        else return;
+        pad_[i].dirty = true;
     }
     void onNoteOn(int pitch, double vel) override {
         const int i = pitch - 36;

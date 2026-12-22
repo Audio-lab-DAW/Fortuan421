@@ -8,6 +8,7 @@
 #include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
+#include "midiwin/midiwin.h"
 
 namespace fn::ctl {
 
@@ -28,7 +29,9 @@ const char* kRates[] = {"1/4", "1/4t", "1/8", "1/8t", "1/16", "1/16t", "1/32", "
 SkColor rgbColor(uint32_t rgb) { return SkColorSetRGB((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
 
 // a single-colour or bi-colour button's light as the Push shows it
-SkColor btnColor(int cc, uint8_t v) {
+}  // namespace
+
+SkColor pushButtonColor(int cc, uint8_t v) {
   if (v == 0 || v == 255) return SkColorSetRGB(28, 28, 30);
   const bool bi = (cc >= p1::Row1 && cc < p1::Row1 + 8) || (cc >= p1::RateLo && cc <= p1::RateHi);
   if (cc >= p1::Row2 && cc < p1::Row2 + 8) return rgbColor(p1::rgbOf(v));
@@ -44,26 +47,57 @@ SkColor btnColor(int cc, uint8_t v) {
   if (v >= 4) return SkColorSetRGB(240, 170, 60);
   return SkColorSetRGB(96, 70, 30);
 }
-}  // namespace
+
+// the LCD: amber cells on a dark glass, four blocks of 17
+void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::Ctx& x) {
+  const float lh = (lcd.height() - 10) / 4;
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(SkColorSetRGB(24, 20, 10));
+  c->drawRRect(SkRRect::MakeRectXY(lcd, 4, 4), p);
+  const float cw = lcd.width() / 68.f;
+  SkFont f = x.text.mono();
+  f.setSize(std::min(13.f, lh * .72f));
+  for (int l = 0; l < 4; l++) {
+    const std::string s = ps ? ps->lcd()[l] : (l == 1 ? std::string("                  No Push 1 connected") : std::string());
+    const float y0 = lcd.top() + 5 + l * lh;
+    for (int i = 0; i < 68; i++) {
+      const float cx = lcd.left() + i * cw;
+      p.setColor(SkColorSetARGB(18, 255, 190, 80));  // the faint LCD cell
+      c->drawRect(SkRect::MakeXYWH(cx + .5f, y0 + 1, cw - 1, lh - 2), p);
+      const unsigned char ch = i < (int)s.size() ? (unsigned char)s[i] : ' ';
+      p.setColor(SkColorSetRGB(255, 186, 72));
+      if (ch == (unsigned char)p1::kFullGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, cw - 2, lh - 6), p);
+      else if (ch == (unsigned char)p1::kHalfGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, (cw - 2) / 2, lh - 6), p);
+      else if (ch == (unsigned char)p1::kEmptyGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + lh / 2 - .5f, cw - 2, 1), p);
+      else if (ch == 127) {
+        SkPath t;
+        t.moveTo(cx + 2, y0 + 4).lineTo(cx + cw - 1, y0 + lh / 2).lineTo(cx + 2, y0 + lh - 4).close();
+        c->drawPath(t, p);
+      } else if (ch == 31) {
+        SkPath t;
+        t.moveTo(cx + 1, y0 + 6).lineTo(cx + cw - 1, y0 + 6).lineTo(cx + cw / 2, y0 + lh - 5).close();
+        c->drawPath(t, p);
+      } else if (ch > 32 && ch < 127) {
+        const char str[2] = {(char)ch, 0};
+        c->drawString(str, cx + 1, y0 + lh - 5, f, p);
+      }
+    }
+  }
+}
 
 PushView::PushView(Hub& hub) : fHub(hub) {
   width(kW).height(kH);
-  hubChanged();
+  fHub.pushPaint[this] = [this] { invalidate(); };
 }
 
 PushView::~PushView() {
-  if (fHooked) fHooked->onPaint = nullptr;
+  fHub.pushPaint.erase(this);
 }
 
 Push1* PushView::push() const { return fHub.push(); }
 
 void PushView::hubChanged() {
-  Push1* p = push();
-  if (p != fHooked) {
-    if (fHooked) fHooked->onPaint = nullptr;
-    fHooked = p;
-    if (p) p->onPaint = [this] { invalidate(); };
-  }
   invalidate();
 }
 
@@ -73,46 +107,15 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
   p.setColor(SkColorSetRGB(17, 17, 19));
   c->drawRRect(SkRRect::MakeRectXY(bounds(), 10, 10), p);
   Push1* ps = push();
-  // the LCD: amber cells on a dark glass, four blocks of 17
-  const SkRect lcd = SkRect::MakeXYWH(kLcdX, kLcdY, kLcdW, kLineH * 4 + 10);
-  p.setColor(SkColorSetRGB(24, 20, 10));
-  c->drawRRect(SkRRect::MakeRectXY(lcd, 4, 4), p);
-  const float cw = kLcdW / 68.f;
-  SkFont f = x.text.mono();
-  f.setSize(13);
-  for (int l = 0; l < 4; l++) {
-    const std::string s = ps ? ps->lcd()[l] : (l == 1 ? std::string("                  No Push 1 connected") : std::string());
-    const float y0 = kLcdY + 5 + l * kLineH;
-    for (int i = 0; i < 68; i++) {
-      const float cx = kLcdX + i * cw;
-      p.setColor(SkColorSetARGB(18, 255, 190, 80));  // the faint LCD cell
-      c->drawRect(SkRect::MakeXYWH(cx + .5f, y0 + 1, cw - 1, kLineH - 2), p);
-      const unsigned char ch = i < (int)s.size() ? (unsigned char)s[i] : ' ';
-      p.setColor(SkColorSetRGB(255, 186, 72));
-      if (ch == (unsigned char)p1::kFullGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, cw - 2, kLineH - 6), p);
-      else if (ch == (unsigned char)p1::kHalfGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, (cw - 2) / 2, kLineH - 6), p);
-      else if (ch == (unsigned char)p1::kEmptyGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + kLineH / 2 - .5f, cw - 2, 1), p);
-      else if (ch == 127) {
-        SkPath t;
-        t.moveTo(cx + 2, y0 + 4).lineTo(cx + cw - 1, y0 + kLineH / 2).lineTo(cx + 2, y0 + kLineH - 4).close();
-        c->drawPath(t, p);
-      } else if (ch == 31) {
-        SkPath t;
-        t.moveTo(cx + 1, y0 + 6).lineTo(cx + cw - 1, y0 + 6).lineTo(cx + cw / 2, y0 + kLineH - 5).close();
-        c->drawPath(t, p);
-      } else if (ch > 32 && ch < 127) {
-        const char str[2] = {(char)ch, 0};
-        c->drawString(str, cx + 1, y0 + kLineH - 5, f, p);
-      }
-    }
-  }
+  paintPushScreen(c, SkRect::MakeXYWH(kLcdX, kLcdY, kLcdW, kLineH * 4 + 10), ps, x);
+  p.setAntiAlias(true);
   SkFont small = x.text.ui();
   small.setSize(9);
   auto key = [&](const SkRect& r, int cc, const char* label) {
     const uint8_t v = ps ? ps->button(cc) : 0;
     p.setColor(SkColorSetRGB(36, 36, 40));
     c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), p);
-    p.setColor(btnColor(cc, v));
+    p.setColor(pushButtonColor(cc, v));
     if (label) c->drawString(label, r.left() + 4, r.bottom() - 5, small, p);
     else c->drawRRect(SkRRect::MakeRectXY(r.makeInset(3, 4), 2, 2), p);
   };
@@ -122,6 +125,7 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
     key(SkRect::MakeXYWH(bx, kRowY2, kPad, kRowH), p1::Row2 + i, nullptr);
   }
   // pads: bottom-left = pad 0
+  const auto texts = ps ? ps->padTexts() : std::array<std::string, 64>{};
   for (int y = 0; y < 8; y++)
     for (int xx = 0; xx < 8; xx++) {
       const SkRect r = SkRect::MakeXYWH(kPadX + xx * (kPad + kGap), kPadY + (7 - y) * (kPadH + kGap), kPad, kPadH);
@@ -131,6 +135,13 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
       if (v && v != 255) {
         p.setColor(rgbColor(p1::rgbOf(v)));
         c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 2), 3, 3), p);
+      }
+      if (const std::string& t = texts[y * 8 + xx]; !t.empty()) {
+        const uint32_t rgb = v && v != 255 ? p1::rgbOf(v) : 0;
+        const float lum = ((rgb >> 16) & 255) * .3f + ((rgb >> 8) & 255) * .59f + (rgb & 255) * .11f;
+        const float tw = small.measureText(t.c_str(), t.size(), SkTextEncoding::kUTF8);
+        p.setColor(lum > 130 ? SkColorSetRGB(12, 12, 14) : SkColorSetRGB(236, 238, 244));
+        c->drawString(t.c_str(), r.centerX() - tw / 2, r.centerY() + 3, small, p);
       }
     }
   for (int r = 0; r < 8; r++)
@@ -164,7 +175,18 @@ bool PushView::pointer(const PointerEvent& e, SkPoint local) {
   Push1* ps = push();
   if (!ps) return false;
   if (e.kind == PointerEvent::Down) {
-    fDown = hitAt(local);
+    const Hit h = hitAt(local);
+    if (e.button == 1) {  // right-click on a Chord Match pad: its colour, effect and brightness
+      if (h.kind == 1) {  // on a button: what it does and how it lights
+        if (const PushControl* pc = pushButton(h.i); pc && fHub.editPush) fHub.editPush(pc->id);
+        return true;
+      }
+      midiwin::Hub* cm = fHub.model().chordMatch();
+      if (h.kind != 0 || !cm || ps->mode() != Push1::Mode::Chord || ps->setsOpen()) return false;
+      midiwin::chordPadMenu(*window(), *cm, h.i, {winRect().left() + local.x(), winRect().top() + local.y()});
+      return true;
+    }
+    fDown = h;
     if (fDown.kind == 0) ps->mirrorPad(fDown.i, true, 100);
     else if (fDown.kind == 1) ps->mirrorButton(fDown.i, true);
     return fDown.kind >= 0;

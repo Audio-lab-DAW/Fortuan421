@@ -9,6 +9,7 @@
 #include "ctl/grid.h"
 #include "ctl/mackie.h"
 #include "ctl/push1.h"
+#include "ctl/push_map.h"
 #include "frame/store.h"
 
 namespace fn::ctl {
@@ -115,6 +116,11 @@ Hub::Hub(std::unique_ptr<MidiSystem> midi, Model& model, frame::Prefs* prefs, st
   fMaps.onChanged = [this] {
     if (onChanged) onChanged();
     appChangedSoon();
+  };
+  fPushMap = std::make_unique<PushMap>(prefs);
+  fPushMap->onChange = [this] {
+    if (Push1* p = push()) p->refresh();
+    if (onChanged) onChanged();
   };
   fFollow.say = fTemplates.say = [this](const std::string& t) { tell(t); };
   fTemplates.onChanged = [this] { if (onChanged) onChanged(); };
@@ -363,7 +369,10 @@ bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
   double ago = 10;
   if (!off && n >= 1 && n <= 3)
     if (auto it = fEcho.find(shortKey(b, n)); it != fEcho.end()) ago = t - it->second;
-  if (ago <= 1) ++d.echoes;
+  // 127 and 0 are what a Push button sends, and also what a glowing light is stepped through: a finger, unless other
+  // lights came back in this second too
+  const bool finger = c == 0xB0 && n == 3 && (b[2] == 127 || b[2] == 0) && profile == "push1" && !d.echoes;
+  if (ago <= 1 && !finger) ++d.echoes;
   const bool flood = d.count > 1500, loop = d.echoes >= 24 && d.echoes >= d.count * 0.6;
   if (flood || loop) {
     stopSurface(d);
@@ -376,7 +385,7 @@ bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
   // a Push button only sends 127 or 0: any other value that equals a light we sent is that light, however late
   const bool light = ago <= 1 && c == 0xB0 && b[2] != 0 && b[2] != 127 && b[1] >= 20 && (b[1] < 71 || b[1] > 79) && b[1] != 14 && b[1] != 15 &&
                      profile == "push1";
-  return ago <= 0.05 || light;
+  return (ago <= 0.05 && !finger) || light;
 }
 
 Push1* Hub::push() {

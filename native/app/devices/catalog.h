@@ -3,13 +3,22 @@
 // FXSEL, PHY.reg, PRESETS, FBG/IBG) by tools/native-ui/devices_dump.py into devices/catalog.json, which is compiled in.
 // One panel engine (panel.h) builds every device from this description; only the picture is per family (pictures.h).
 #pragma once
+#include <array>
 #include <map>
+#include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "include/core/SkColor.h"
+#include "value.h"
 
 namespace fn::dev {
+
+// the rate 421Thalamus plays at (Sample Delay shows samples)
+double soundRate();
+void setSoundRate(double hz);
+std::string delayText(double ms, bool samples);  // Sample Delay: "+3 ms", "−144 smp", "0 ms"
 
 struct ParamDef {
   std::string k, label, unit;  // unit as the page writes it ('dB', 'Hz', 'ph:s', ':1', '%')
@@ -21,9 +30,11 @@ struct ParamDef {
 };
 
 struct ChoiceDef {
-  std::string k, label;
+  std::string k, label, def;                             // def: what it is when the song does not say (empty: the first)
   bool check = false;                                    // an on/off box instead of a list
   std::vector<std::pair<std::string, std::string>> opts;  // value, shown text
+  bool action() const { return opts.size() == 1 && opts[0].first.size() > 1 && opts[0].first[0] == '@' && opts[0].first != "@load"; }  // a button, not a setting
+  bool presets() const { return k == "ipre" || k == "kpre"; }  // the instrument's preset list, not a setting
 };
 
 struct Section {                  // a named group of parameters (and choices) shown together
@@ -41,6 +52,11 @@ struct Band {
   std::string t = "peaking";
   double f = 1000, q = 1, g = 0;
   bool on = true;
+  int sl = 12;               // a cut's slope, dB per octave
+  std::string pl = "st";     // the part it works on: st = both, m = the middle, s = the sides
+  bool solo = false;         // only this band is heard
+  bool dyn = false;          // reacts to the level in its own band: over th it moves by up to dr
+  double dr = -6, th = -24;  // dB
   double db(double hz, double sr = 48000) const;  // this band's gain in dB at hz (RBJ biquads)
 };
 const char* bandTypeName(const std::string& t);  // "Bell", "Low cut"...
@@ -59,6 +75,7 @@ struct Preset {
   std::vector<Band> bands;  // Pro EQ presets
   bool hasBands = false;
   std::vector<Step> steps;  // Arpeggiator presets
+  fm::Value full;           // an instrument's preset: its settings as the song keeps them (drum pads, Grid patch...)
 };
 
 enum class Family {
@@ -76,6 +93,10 @@ struct DeviceDef {
   std::vector<ChoiceDef> choices;
   std::vector<Tab> tabs;          // always >= 1 (made by the layout rule when the page has none)
   std::vector<Preset> presets;
+  // its knobs can have lanes and modulators. Sample Delay moves the whole track in time: a new plan, never a moving value
+  bool automates() const { return type != "sdly"; }
+  fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
+  std::string startId;
   const ParamDef* param(const std::string& k) const;
   const ChoiceDef* choice(const std::string& k) const;
 };
@@ -84,6 +105,7 @@ class Catalog {
  public:
   static const Catalog& get();  // the compiled-in catalog (parsed once)
   bool load(const std::string& json);  // tests
+  bool loadInstPresets(std::string_view json);
   const DeviceDef* fx(const std::string& type) const;
   const DeviceDef* inst(const std::string& type) const;
   const DeviceDef* find(const std::string& type, bool inst) const { return inst ? this->inst(type) : fx(type); }
@@ -105,6 +127,13 @@ bool silentEffect(const std::string& type);
 Family familyOf(const std::string& type, const std::string& group, bool inst);
 const char* familyName(Family f);
 
+// one page of a device's Remote Controls: 8 dials, each turns the parameter with that key ("" = a free dial)
+struct RemotePage {
+  std::string name;
+  std::array<std::string, 8> s;
+  bool operator==(const RemotePage& o) const { return name == o.name && s == o.s; }
+};
+
 // The state of one device on a track (what the song keeps): values by key, choices as text.
 struct DeviceState {
   std::string id, type;
@@ -113,12 +142,21 @@ struct DeviceState {
   std::map<std::string, std::string> s;
   std::string preset;  // preset id last applied ("" = own settings)
   std::vector<Band> bands;  // Pro EQ
+  std::map<std::string, std::string> eqs;  // Pro EQ: how its spectrum is drawn (EqDisplay, eq.h)
   std::vector<Step> steps;  // Arpeggiator: always 16
+  std::map<std::string, std::vector<std::pair<double, double>>> curves;  // Kick designer: drawn pitch "pc" and level "ac"
+  std::map<std::string, fm::Value> nest;  // an instrument's parts that are no number or text (pads, vp, g, loop)
+  std::set<std::string> bools;            // keys the song keeps as true / false
+  std::set<std::string> nums;             // choices the song keeps as a number (Venom's waves)
+  int pad = -1;             // a Kick designer inside a drum pad (id "kd"): which one
   std::string keySrc;       // the track the device listens to (sidechain, track_pick.h); "" = its own sound
   bool keyPre = true;       // it listens before that track's fader (p.sc.tap "fx"), so a muted track still drives it
+  std::vector<RemotePage> rc;  // Remote Controls; empty = never changed: one page with the device's first dials
   double get(const DeviceDef& d, const std::string& k) const;  // value or the parameter's default
   static DeviceState fresh(const DeviceDef& d, const std::string& id);  // defaults + the first preset's choices
   void apply(const DeviceDef& d, const Preset& p);
+  void read(const DeviceDef& d, const fm::Value& o, std::string_view skip);  // an object of the song into v, s, nest
+  bool same(const DeviceState& o) const;  // the same settings (id, on/off and preset name aside)
 };
 
 }  // namespace fn::dev

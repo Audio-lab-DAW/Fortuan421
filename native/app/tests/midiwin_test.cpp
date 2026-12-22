@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <thread>
 
 #include "core/app_core.h"
 #include "frame/frame.h"
@@ -17,6 +18,7 @@
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
 #include "midiwin/midiwin.h"
+#include "files/audio.h"
 #include "midiwin/silence_gate.h"
 #include "../../engine/mix/np_retro.h"
 #include "pf421.h"
@@ -497,10 +499,137 @@ void windowChecks(const std::string& out) {
   S->undo();
   check(S->tracks[1].clips.size() == bassBefore, "one undo takes the dropped clip away");
 
+  // ---- the history: a take dragged onto the arrangement (it alone, or with the chosen ones)
   ui::View* hw = openCaptureHistory(rig.win(), h);
   double msHist = rig.shot("capture-history");
+  auto mouse = [&](PointerEvent::Kind k, SkPoint at, int clicks = 1) { rig.app->pointer({k, at.x(), at.y(), 0, clicks, 0}); };
+  std::vector<ui::View*> rows;
+  { std::function<void(ui::View*)> f = [&](ui::View* v) { if (v->describe().find(" note") != std::string::npos && v->canFocus()) rows.push_back(v); for (auto& k : v->children()) f(k.get()); }; f(hw); }
+  check(rows.size() >= 3, "the history lists the takes (" + std::to_string(rows.size()) + ")");
+  if (rows.size() >= 3) {
+    const SkRect rr = rows[1]->winRect();
+    const SkPoint from{rr.left() + 60, rr.centerY()};
+    bassBefore = S->tracks[1].clips.size();
+    const int undo0 = (int)S->store().undoSteps().size();
+    mouse(PointerEvent::Move, from);
+    mouse(PointerEvent::Down, from);
+    mouse(PointerEvent::Move, {from.x() + 20, from.y() + 10});
+    mouse(PointerEvent::Move, drop);
+    rig.shot("capture-history-drag");
+    check(hw->alpha < 0.5f, "dragging a take fades the history and shows a ghost");
+    mouse(PointerEvent::Up, drop);
+    rig.settle();
+    check(S->tracks[1].clips.size() == bassBefore + 1 && std::fabs(S->tracks[1].clips.back().start - 8) < 1e-9 && !S->tracks[1].clips.back().notes.empty() &&
+              (int)S->store().undoSteps().size() == undo0 + 1 && !rig.win().hasLayer(hw),
+          "the take lands on Bass at beat 8, one undo step, and the history closes");
+    S->undo();
+    hw = openCaptureHistory(rig.win(), h);
+    rig.settle();
+  }
   rig.win().closeLayer(hw);
   rig.settle();
+
+  // ---- the sound lane, with a made-up engine: 40 s of sound, then silence
+  {
+    auto& B = h.sound;
+    const auto keepSend = B.send;
+    const auto keepMic = B.microphone;
+    { std::string err; S->writeAudio((std::filesystem::temp_directory_path() / "fn-midiwin-song" / "audio").string(), err); }
+    std::vector<std::string> lines;
+    double wsec = 40;
+    bool live = true;
+    int src = -1, sec = 0;
+    B.send = [&](const std::string& l, std::function<void(const std::string&)> done) {
+      lines.push_back(l);
+      const frame::Json j = frame::Json::parse(l);
+      if (j.find("src")) src = j.get("src") == "input";
+      if (j.find("sec")) sec = (int)j.getNum("sec");
+      std::string a = "{\"re\":\"retro\",\"ok\":true,\"rate\":48000,\"gen\":" + std::to_string(src + 5) + ",\"live\":" + (live ? "true" : "false") + ",\"w\":" + std::to_string((long long)(wsec * 48000));
+      if (j.find("since")) {
+        const long long first = (long long)j.getNum("since"), per = (long long)j.getNum("per"), last = (long long)(wsec * 48000 / 128 / per);
+        a += ",\"first\":" + std::to_string(first) + ",\"p\":[";
+        for (long long i = first; i < last; ++i) { char t[16]; std::snprintf(t, sizeof t, "%s%.3f", i > first ? "," : "", 0.5 + 0.4 * std::sin(i * 0.05)); a += t; }
+        a += "]";
+      }
+      if (j.find("out")) {
+        files::Pcm p;
+        p.L.assign((size_t)j.getNum("n"), 0.25f);
+        std::string err;
+        files::WriteOpts wo;
+        wo.bits = 32;
+        files::writeAudio(j.get("out"), p, wo, err);
+        a += ",\"frames\":" + std::to_string(p.L.size()) + ",\"fileRate\":48000";
+      }
+      if (done) done(a + "}");
+    };
+    B.microphone = [](bool) { return 1; };
+    B.listen(SoundBuffer::Off);
+    ui::View* sw = openCapture(rig.win(), h);
+    rig.shot("capture-sound-off");
+    auto button = [&](const char* t) { ui::View* r = nullptr; std::function<void(ui::View*)> f = [&](ui::View* v) { if (v->canFocus() && v->describe() == t) r = v; for (auto& k : v->children()) f(k.get()); }; f(sw); return r; };
+    auto press = [&](ui::View* v) { if (v) rig.click({v->winRect().centerX(), v->winRect().centerY()}); };
+    check(button("Keep") && !button("Keep")->enabled(), "sound off: nothing to keep");
+    press(button("Mix"));
+    for (int i = 0; i < 4; ++i) rig.settle();
+    check(src == 0 && sec == 60 && B.source() == SoundBuffer::Mix && rig.app->frame().prefs.text("capture.sound") == "mix", "Mix turns the buffer on and is remembered");
+    check(button("Keep all 0:40") != nullptr, "Keep all 0:40: what is in the buffer");
+    ui::View* lane = nullptr;
+    { std::function<void(ui::View*)> f = [&](ui::View* v) { if (v->describe().rfind("sound lane", 0) == 0) lane = v; for (auto& k : v->children()) f(k.get()); }; f(sw); }
+    const SkRect lr = lane->winRect();
+    auto at = [&](double ago) { return SkPoint{lr.right() - (float)(ago / 60) * (lr.width() - 96), lr.centerY()}; };
+    auto dragS = [&](double a, double b) { mouse(PointerEvent::Move, at(a)); mouse(PointerEvent::Down, at(a)); mouse(PointerEvent::Move, at((a + b) / 2)); mouse(PointerEvent::Move, at(b)); mouse(PointerEvent::Up, at(b)); };
+    dragS(22, 10);
+    rig.shot("capture-sound");
+    check(button("Keep 0:12") != nullptr, "a drag across the lane chooses 12 seconds");
+    live = false;
+    rig.settle();
+    A->locate(4);
+    A->selectTrack(0);
+    size_t tracks = S->tracks.size();
+    int undo0 = (int)S->store().undoSteps().size();
+    press(button("Keep 0:12"));
+    rig.settle();
+    check(S->tracks.size() == tracks + 1 && S->tracks[1].name == "Captured mix" && S->tracks[1].clips.size() == 1 && S->tracks[1].clips[0].name == "Mix · 0:12" &&
+              std::fabs(S->tracks[1].clips[0].start - 4) < 1e-6 && std::fabs(S->tracks[1].clips[0].len * 60 / S->bpm - 12) < 0.15 && A->selTrack == 1,
+          "Keep: a clip on a new track under the selected one, at the cursor while the song stands");
+    check((int)S->store().undoSteps().size() == undo0 + 1 && S->undoLabel() == "Capture sound", "one undo step");
+    // a double-click lets go; the chosen part dragged onto that audio track, then onto the instrument track
+    dragS(22, 10);
+    mouse(PointerEvent::Down, at(15), 2);
+    mouse(PointerEvent::Up, at(15), 2);
+    check(button("Keep all 0:40") != nullptr, "a double-click clears the choice");
+    dragS(8, 4);
+    SkPoint onAudio{tr.left() + (float)((8.05 - V.x0) * V.ppb), tr.top() + A->rowTop(1) - V.y0 + A->rowHeight(1) / 2};
+    mouse(PointerEvent::Move, at(6));
+    mouse(PointerEvent::Down, at(6));
+    mouse(PointerEvent::Move, {at(6).x() + 10, at(6).y() + 10});
+    mouse(PointerEvent::Move, onAudio);
+    rig.shot("capture-sound-drag");
+    mouse(PointerEvent::Up, onAudio);
+    rig.settle();
+    check(S->tracks.size() == tracks + 1 && S->tracks[1].clips.size() == 2 && std::fabs(S->tracks[1].clips[1].start - 8) < 1e-6 && !rig.win().hasLayer(sw),
+          "the chosen part dropped on the audio track lies there at beat 8");
+    S->undo();
+    S->undo();
+    check(S->tracks.size() == tracks, "undo takes both away");
+    // closed: nobody asks for peaks
+    lines.clear();
+    for (int i = 0; i < 6; ++i) rig.settle();
+    check(lines.empty(), "with the window closed nothing asks the engine");
+    // the input: a refused microphone says so and changes nothing
+    B.microphone = [](bool) { return -1; };
+    B.listen(SoundBuffer::Input);
+    check(B.source() == SoundBuffer::Mix && lines.empty(), "a refused microphone: the source stays");
+    B.microphone = [](bool) { return 1; };
+    B.listen(SoundBuffer::Input);
+    check(src == 1 && lines.back().find("\"c1\":1") != std::string::npos && B.source() == SoundBuffer::Input, "Input listens to input 1+2");
+    B.listen(SoundBuffer::Off);
+    check(sec == 0, "Off frees the buffer");
+    B.send = keepSend;
+    B.microphone = keepMic;
+    A->edited(true);
+    rig.settle();
+  }
   captureMenu(rig.win(), h, {300, 120});
   double msMenu = rig.shot("capture-menu");
   rig.win().closeLayersAbove(nullptr);
@@ -542,6 +671,92 @@ void windowChecks(const std::string& out) {
   rig.settle();
   check(h.cm.current().name == "Canon", "picker: Famous progressions > Canon loads it");
   double msCmb2 = rig.shot("chord-match-canon");
+  {  // the pad pressed last, by hand; the chord just played on any keyboard goes onto it
+    Chord d;
+    check(detectChord({52, 55, 60}, &d) && d.r == 0 && d.q == "maj" && d.inv == 2 && d.o == 4, "E G C is C major on its second inversion");
+    check(detectChord({57, 60, 64, 67}, &d) && d.r == 9 && d.q == "m7" && d.inv == 0 && d.o == 3, "A C E G is Am7");
+    check(!detectChord({60}, &d), "one note is no chord");
+    auto press = [&](const char* n) { ui::View* v = findText(cmw, n); if (!v) { check(false, std::string("Chord Match has ") + n); return; } rig.click({v->winRect().centerX(), v->winRect().centerY()}); rig.settle(); };
+    h.padDown(2, 7, 0.8f);
+    h.padUp(2, 7);
+    check(h.padSel == 2, "a pressed chord pad is the one to edit");
+    for (int p : {62, 65, 69}) h.noteOn("", p, 0.8f);
+    for (int p : {62, 65, 69}) h.noteOff("", p);
+    press("Use what I just played");
+    check(h.cm.current().has[2] && h.cm.current().ch[2].r == 2 && h.cm.current().ch[2].q == "min" && h.cm.current().name == "My Canon", "Use what I just played: D minor, in your own copy of the preset (" + h.cm.current().name + ")");
+    press("Dreamy");
+    check(h.cm.current().ch[2].q == "maj7", "a mood sets the kind");
+    press("Higher");
+    check(h.cm.current().ch[2].o == 5, "an octave higher");
+    press("→");
+    check(h.padSel == 3 && h.cm.current().ch[3].q == "maj7", "the pad moves to the right");
+    rig.shot("chord-match-pad");
+    press("Clear this pad");
+    check(!h.cm.current().has[3], "and can be cleared");
+    // the whole preset: name, favourite, spread, strum with its timing, octave, key
+    press("More settings");
+    press("Drop 2");
+    check(h.cm.current().cfg.vo == "drop2", "Spread: Drop 2");
+    press("+1");
+    check(h.cm.current().cfg.mo == 1, "note pads an octave higher");
+    const int r0 = h.cm.current().ch[0].r;
+    press("All higher");
+    check(h.cm.current().ch[0].r == (r0 + 1) % 12, "the whole set a step higher");
+    press("All lower");
+    press("★");
+    check(h.cm.pinned(h.cm.selected()), "favourite");
+    ui::View* nm = findText(cmw, "Preset name");
+    check(nm != nullptr, "the name can be edited");
+    if (nm) {
+      rig.click({nm->winRect().centerX(), nm->winRect().centerY()}); rig.settle();
+      rig.app->key({true, false, Key::A, kPrimary});
+      rig.app->text({"Sunset", false}); rig.settle();
+      check(h.cm.current().name == "Sunset", "renamed (" + h.cm.current().name + ")");
+      rig.app->key({true, false, Key::Enter, 0}); rig.settle();
+    }
+    rig.shot("chord-match-more");
+    double clk2 = 100;
+    auto oldClock = h.clock;
+    h.clock = [&clk2] { return clk2; };
+    auto on = [&] { int n = 0; for (auto& o : outs) n += o.find('+') != std::string::npos; return n; };
+    auto off = [&] { int n = 0; for (auto& o : outs) n += o.find('-') != std::string::npos; return n; };
+    h.cm.editable().cfg.cs = 50;
+    outs.clear();
+    h.padDown(0, 7, 0.8f);
+    check(on() == 1, "Strum: the first note at once");
+    clk2 += 0.03; h.strumTick(); check(on() == 1, "the second not before its time");
+    clk2 += 0.03; h.strumTick(); check(on() == 2, "the second after 50 ms");
+    h.padUp(0, 7);
+    clk2 += 1; h.strumTick();
+    check(on() == 2 && off() == 2 && h.cm.nextDue() < 0, "letting go drops the rest and ends what sounds");
+    h.cm.editable().cfg.cs = 0;
+    h.cm.editable().cfg.fit = "strum";
+    h.cm.editable().cfg.ms = 20;
+    h.cmbChanged(); rig.settle();
+    rig.shot("chord-match-more-strum");
+    outs.clear();
+    h.padDown(0, 0, 0.8f);
+    clk2 += 1; h.strumTick();
+    const int all = on();
+    h.padUp(0, 0);
+    check(all >= 3 && off() == all, "Strum pad: the whole chord, one after the other (" + std::to_string(all) + ")");
+    h.clock = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+    // through the window's own clock, no test ticks
+    h.cm.editable().cfg.fit = "chord";
+    h.cm.editable().cfg.cs = 5;
+    outs.clear();
+    h.padDown(0, 7, 0.8f);
+    for (int i = 0; i < 12; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(5)); rig.settle(); }
+    check(on() >= 3, "the app's frame clock plays the strummed notes (" + std::to_string(on()) + ")");
+    h.padUp(0, 7);
+    h.clock = oldClock;
+    h.cm.pushKey = [] { return PadKey{2, {0, 2, 4, 5, 7, 9, 11}}; };
+    ChordSet& e = h.cm.editable();
+    e.cfg.ks = ""; e.cfg.fit = "scale"; e.cfg.mo = 0;
+    outs.clear();
+    h.padDown(0, 0, 0.8f); h.padUp(0, 0);
+    check(!outs.empty() && outs[0] == "1bass+50", "Key: Same as the Push starts on the Push's own key note (" + (outs.empty() ? "" : outs[0]) + ")");
+  }
   chordMatchMenu(rig.win(), h, {700, 120});
   rig.shot("chord-match-menu");
   rig.win().closeLayersAbove(nullptr);
