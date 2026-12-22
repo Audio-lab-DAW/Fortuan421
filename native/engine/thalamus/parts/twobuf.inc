@@ -20,10 +20,12 @@ static void tbWorker() {
         if (st == 3) { tbWgLeave(wj); E.autoWUse.store(nullptr); int x = 3; E.tbState.compare_exchange_strong(x, 1, std::memory_order_acq_rel); started = false; continue; }
         if (st != 2) { tbWgLeave(wj); started = false; std::this_thread::sleep_for(std::chrono::microseconds(500)); continue; }
         if (E.tbDrain.load(std::memory_order_acquire)) { E.tbDrainIdle.store(true, std::memory_order_release); std::this_thread::sleep_for(std::chrono::microseconds(100)); continue; }   // task SM
+        if (E.tbState.load(std::memory_order_acquire) != 2) continue;   // task W2-C: the drain ended since the state was read: a swap may be at the graph
         BusGraph* g = E.graph;
         if (!g || E.tbK == 0) { std::this_thread::sleep_for(std::chrono::microseconds(500)); continue; }
         const int Q = g->quantum; const size_t N = std::min<size_t>(g->nodes.size(), Eng::TBN);
-        if (!started) { pos = E.tbStart.load(); std::fill(live.begin(), live.end(), (uint8_t)0); started = true; run = E.tbRuns.load(std::memory_order_relaxed); tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
+        const uint64_t rn = E.tbRuns.load(std::memory_order_relaxed);   // task W2-C: another run than the one it knows: a swap can be over while this thread naps, so the state alone does not tell
+        if (!started || rn != run) { pos = E.tbStart.load(); std::fill(live.begin(), live.end(), (uint8_t)0); started = true; run = rn; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
         else if (wj.joined && (++wgTick & 63) == 0 && (workgroupCancelled(wj) || wj.dev != E.dev.load())) { E.wgCancels++; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
         const uint64_t w = E.tbW.load(std::memory_order_relaxed), r = E.tbR.load(std::memory_order_acquire);
         if (w - r >= (uint64_t)E.tbD.load(std::memory_order_relaxed)) { std::this_thread::sleep_for(std::chrono::microseconds((int64_t)(Q * 250000.0 / g->sr))); continue; }

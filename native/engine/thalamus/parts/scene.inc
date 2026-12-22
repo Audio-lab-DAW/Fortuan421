@@ -139,15 +139,17 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
     k.master = old->masterChain && g->masterChain && stAll(master, old->masterChain->size());
     return k;
 }
-// command thread, before quiesce: the playback path plays out what it rendered ahead (see tbDrain); at most aheadMs + 150 ms
+// command thread, before quiesce: the playback path plays out what it rendered ahead (see tbDrain); at most aheadMs + 150 ms.
+// tbDrain stays on until the audio threads are off (stDrained): a path that starts again in between (a re-arm after the edit
+// before this one, a jump) renders nothing ahead, so every track stands at playFrame when the new graph takes it over (task W2-C)
 static void stDrain() {
-    if (E.tbState.load() != 2) return;
-    E.tbDrainIdle = false; E.tbDrain = true;
+    E.tbDrainIdle = false; E.tbDrain = true; E.tbRearm = false;
+    for (int i = 0; E.inRender.load() && i < 4000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50));   // a callback that did not see it yet may just be arming the path
     const auto t0 = std::chrono::steady_clock::now(); const double lim = std::min(450.0, E.tbAheadMs.load() + 150.0);
     while (E.tbState.load() == 2 && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() < lim)
         std::this_thread::sleep_for(std::chrono::microseconds(200));
-    E.tbDrain = false; E.tbDrainIdle = false;
 }
+static void stDrained() { E.tbDrain = false; E.tbDrainIdle = false; }
 // ---- end task SM (carry) ----
 
 // task W2-C: a launch waiting for its bar on a track whose clips the edit did not change goes on waiting on the new graph, which
@@ -207,7 +209,7 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
     if (how == SC_EDIT && !stOk) return loadDoc(doc, SC_LOAD);   // its stand-ins would have nothing to stand in for (applyScene does not ask for this)
     stDrain();   // task SM: the frames rendered ahead are played out first
     E.stSwap = true; struct SW { ~SW() { E.stSwap = false; } } swGuard;   // task SM: a callback in the swap waits for it
-    quiesce();
+    quiesce(); stDrained();
     const auto tq = std::chrono::steady_clock::now();
     if (mrs) E.mrSpec = mrs;   // task RST-A: the device's thread is off here
     BusGraph* old = E.graph;

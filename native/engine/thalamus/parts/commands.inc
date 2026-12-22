@@ -87,7 +87,7 @@ static void startEngine() {
                 const uint64_t sq = E.devLatSeq.load();
                 if (sq != E.devLatDone.load() && sq == devSeen && !exporting() && E.source.load() == 4) {
                     const int was = E.source.load();
-                    stDrain(); E.stSwap = true; quiesce();   // as a reload (task SM): the frames rendered ahead play out, a callback in here waits: no gap
+                    stDrain(); E.stSwap = true; quiesce(); stDrained();   // as a reload (task SM): the frames rendered ahead play out, a callback in here waits: no gap
                     const int ch = E.graph->relatency();
                     E.graphLead = (double)E.graph->sourceDelay();
                     if (E.tbOn.load()) { tbAlloc(); tbResolveDecl(); E.tbRearm = E.playing.load() && E.tbK > 0; }   // the playback path runs ahead again from the next callback (task HVO)
