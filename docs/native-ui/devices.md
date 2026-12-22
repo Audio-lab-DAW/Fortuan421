@@ -132,7 +132,7 @@ device goes to another track.
 - The Map button opens the track's `t.mods` (LFO, Random, Steps, Envelope, Sidechain; the page's modNew defaults): one tab
   each, picture (Steps: click/drag bars), dials, routes with a depth dial (`{pid:'f:<track>:<fx>:<key>' | 'i:<track>:<key>', d}`),
   "Map to a knob of <device>". Writes the whole `t.mods`.
-- Preset wheel (`preset_wheel.h`): a click on the preset name opens it. Up / Down load presets at once, Left / Right change the group and load nothing, the mouse wheel and the wheel's own arrows only browse, a click on a row loads it, Enter keeps, Esc puts the old sound back, a click outside keeps what plays. One visit is one undo step (`DeviceHost::presetStep`). Right-click on the name = the list. The box is 150 wide whatever the preset is called. Test: `fortuan_native_inst_pics_test --part 0/1`.
+- Preset wheel (`preset_wheel.h`): a click on the preset name opens it. Up / Down load presets at once, Left / Right change the group and load nothing, the mouse wheel and the wheel's own arrows only browse, a click on a row loads it, Enter keeps, Esc puts the old sound back, a click outside keeps what plays. One visit is one undo step (`DeviceHost::presetStep`). Right-click on the name = the list. The box is 132 wide whatever the preset is called. Test: `fortuan_native_inst_pics_test --part 0/1`.
 - Scroll over the closed preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
 
 ### Inside a device (`dev_mods.h`)

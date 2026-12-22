@@ -964,7 +964,7 @@ void DevicePanel::build() {
     if (View* w = window() ? window()->topLayer() : nullptr) { KeyEvent e; e.key = k; w->key(e); }
   };
   pb->tip = "Presets: click, then the arrow keys play them live (scroll to step, right-click for the list)";
-  pb->width(150).shrink(0);  // the same size for every preset (Ilja, 22 Dec 2026); a longer name ends in dots, the wheel shows it whole
+  pb->width(132).shrink(0);  // the same size for every preset (Ilja, 22 Dec 2026); a longer name ends in dots, the wheel shows it whole
   pb->label()->shrink(1);
   fPresetLabel = pb->label();
   pb->onClick = [this, pb] {
