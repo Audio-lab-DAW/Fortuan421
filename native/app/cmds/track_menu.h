@@ -18,6 +18,8 @@ void installTrackMenu(AppCore& app);
 // has effects (freezeAsk). A group stands for the tracks in it. false = nothing to do (said in a notification)
 bool freezeAsk(AppCore& app, const std::vector<int>& tracks);
 bool freezeTracks(AppCore& app, const std::vector<int>& tracks, song::Song::Render mode);
+// "Freeze up to here": the track and its effects up to and with fx (its id) are recorded, the later effects stay live
+bool freezeUpTo(AppCore& app, int track, const std::string& fx);
 bool unfreezeTracks(AppCore& app, const std::vector<int>& tracks);
 bool bounceTrack(AppCore& app, int track);  // to a new audio track under it; the original is muted
 bool freezing();                            // a recording for one of these is being made
