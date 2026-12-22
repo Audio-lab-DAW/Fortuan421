@@ -75,4 +75,6 @@ std::vector<std::string> araPump();
 // the documents: "docs":[{"factory","name","tracks","sources","regions","changed","tempo"}] (the fields, for a JSON answer)
 std::string araStatusJson();
 bool araAny();   // any thread: an ARA document is alive
+bool araHome();       // this thread is the one the ARA documents were made on (or there are none)
+void araShutdown();   // the engine ends: idle documents close, uninitializeARA in every plug-in without a document
 }  // namespace al

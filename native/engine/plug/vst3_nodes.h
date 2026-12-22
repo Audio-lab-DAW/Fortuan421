@@ -37,4 +37,5 @@ std::string vst3PresetJson(const std::string& key, int index);
 // task ARA (docs/ara-plan.md): {"cmd":"ara"} (save, load, select, notes) and the ARA plug-ins' reports a few times a second
 std::string vst3AraJson(const std::string& action, const std::string& key, const std::string& arg, const std::string& clip);
 std::vector<std::string> vst3AraPump(bool timer);
+void vst3AraShutdown();   // task ARA: the engine ends; ARA plug-ins are let go and ARA is closed in them
 }  // namespace al

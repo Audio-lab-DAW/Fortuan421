@@ -605,4 +605,21 @@ std::string araStatusJson() {
 
 bool araAny() { return gDocCount.load() > 0; }
 
+bool araHome() { return gDocs.empty() || gDocs.begin()->second->home == std::this_thread::get_id(); }
+
+// the engine ends: the documents nothing is bound to any more close, then ARA itself is closed in every plug-in that has
+// none left (ARA asks for uninitializeARA before the plug-in is unloaded)
+void araShutdown() {
+    reap(false);
+    std::lock_guard<std::mutex> g(gInitM);
+    for (auto it = gInited.begin(); it != gInited.end();) {
+        const ARAFactory* f = *it;
+        bool used = false;
+        for (auto& kv : gDocs) if (kv.second->f == f) used = true;
+        if (used) { ++it; continue; }
+        f->uninitializeARA();
+        it = gInited.erase(it);
+    }
+}
+
 }  // namespace al

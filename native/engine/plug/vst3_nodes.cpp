@@ -306,6 +306,25 @@ std::vector<std::string> vst3AraPump(bool timer) {
     plugUiSync([&] { out = araPump(); });
     return out;
 }
+// the engine ends (after its graph is gone): the ARA plug-ins are let go in ARA's order, documents before plug-ins, and ARA
+// is closed in them. Other plug-ins stay as they are. Nothing on a thread the documents were not made on (the app on
+// Linux ends from its main thread while no window loop runs).
+void vst3AraShutdown() {
+    bool home = false;
+    plugUiSync([&] { home = araHome(); });
+    if (!home) return;
+    std::vector<std::pair<std::string, std::shared_ptr<PluginInstance>>> gone;
+    std::vector<std::shared_ptr<AraLink>> goneL;
+    {
+        std::lock_guard<std::mutex> g(gM);
+        for (auto it = gCache.begin(); it != gCache.end();) {
+            if (!it->second.link) { ++it; continue; }
+            goneL.push_back(std::move(it->second.link)); gone.emplace_back(it->first, std::move(it->second.p));
+            it = gCache.erase(it);
+        }
+    }
+    plugUiSync([&] { for (auto& kv : gone) plugUiClose(kv.first); goneL.clear(); gone.clear(); araShutdown(); });
+}
 // ---- end task ARA ----
 
 void vst3Install() {
