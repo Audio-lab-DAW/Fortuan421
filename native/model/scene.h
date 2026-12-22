@@ -204,6 +204,10 @@ public:
         sc.set(key("bpm"), S_.get("bpm"));
         sc.set(key("master"), Value::num(masterGain()));
         sc.set(key("masterFx"), fxList(S_.get("mfx")));
+        if (truthy(S_.get("bmono").get("on"))) {  // Bass mono on the whole mix, before the master's effects
+            const Value f = S_.get("bmono").get("f");
+            sc.set(key("masterBmono"), Value::num(f.isNum() && f.num() > 0 ? f.num() : 120));
+        }
         if (nudgeLead > 0) sc.set(key("nudgeLeadUs"), Value::num(nudgeLead));
         sc.set(key("nodes"), makeArr(std::move(nodes)));
         ObjBuilder in;

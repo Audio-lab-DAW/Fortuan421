@@ -53,6 +53,8 @@ class TrackStrip : public ui::View {
   double fLiveVol = -1, fLivePan = -9, fLiveTrim = -100, fLiveWidth = -1;
   bool fMute = false, fSolo = false, fPhase = false, fFxOn = true, fHasFx = false, fBassMono = false, fB = false;
   double fBassHz = 120;
+  bool fMaster = false;  // the Master: its level, meter and Bass mono only
+  bool shows(Part p) const { return !fMaster || p == Name || p == Fader || p == Readout || p == BassMono; }
   void bassMenu();
   void setBass(bool on, double hz);
   Part fDrag = None;

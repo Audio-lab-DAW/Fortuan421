@@ -781,6 +781,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       } else fP->openSettings(at);
       return true;
     }
+    if (master() && (h.part == None || h.part == Name || h.part == FxSlot)) fP->screen()->selectMaster();
     switch (h.part) {
       case Guard: fP->setGuard(!fP->guardOn()); return true;
       case GuardReset: fP->resetGuard(); return true;

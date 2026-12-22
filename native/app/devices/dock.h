@@ -15,6 +15,7 @@
 #include "devices/mods.h"
 #include "devices/own_presets.h"
 #include "devices/panel.h"
+#include "devices/song_link.h"
 #include "devices/track_strip.h"
 #include "value.h"
 
@@ -208,6 +209,7 @@ class DevicesDock : public ui::View {
   void wake(double now) override;
   std::string fShape;
   bool fDirty = false;
+  bool onMaster() const { return cur() >= 0 && (size_t)cur() < fTracks.size() && isMaster(trackValue()); }  // the Master's effects show
   fm::Value trackValue() const { return fTracks.at((size_t)cur()); }
   DeviceHost fHost;
   fm::Value fTracks;

@@ -245,7 +245,7 @@ std::string ArrHeaders::helpAt(SkPoint p, SkRect* area) const {
   if (in(masterRect(8))) return "Write|Records the movements of every track's controls as automation while the song plays.";
   if (in(masterRect(9))) return "Lanes|Opens or closes the automation lanes of every track.";
   if (in(masterRect(1))) return "Master volume|Drag it. Double-click for 0 dB.";
-  if (in(masterRect(2))) return "Master effects|Adds an effect to the whole mix.";
+  if (in(masterRect(2))) return "Master effects|Shows the effects of the whole mix in the devices area. Click again to go back to the track.";
   if (in(masterRect(3))) return "Mixer|Opens the Mixer.";
   if (in(masterRect(4))) return "Master loudness map|How loud the whole mix is over time.";
   if (in(masterRect(0))) return "Master|The whole mix goes through here.";

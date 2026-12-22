@@ -166,11 +166,23 @@ bool ArrangeScreen::open(const std::string& path, std::string& err, const std::f
 }
 
 void ArrangeScreen::selectTrack(int t) {
-  if (t == selTrack) return;
+  if (t == selTrack && !masterSelected()) return;
+  const bool rows = t != selTrack || fSelMaster;
   selTrack = t;
-  if (autoZoom) updateRows();
+  fSelMaster = false;
+  if (autoZoom && rows) updateRows();
   syncLiveTracks();
   if (onSelTrack) onSelTrack(t);
+  viewChanged();
+}
+
+void ArrangeScreen::selectMaster(bool on) {
+  if (!fSong || on == masterSelected()) return;
+  if (!on) { selectTrack(selTrack); return; }
+  fSelMaster = true;
+  fSelMasterOver = selTrack;
+  if (onSelMaster) onSelMaster();
+  viewChanged();
 }
 
 void ArrangeScreen::syncLiveTracks() {
@@ -283,6 +295,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fCursor = fBeat = 0;
   sel.clear();
   selTrack = 0;
+  fSelMaster = false;
   fTimeline->dropPictures();
   fName->setText(fSong->name);
   fTempo->setValue(fSong->bpm);
@@ -624,6 +637,7 @@ bool ArrangeScreen::tick(double now) {
       for (auto& [id, v] : m)
         if (id == "@master") {  // task WLP2: the Master row's level and its loudness map
           if (fMap) fMap->master(v);  // task WLP: the Map's pictures and levels
+          fMasterNow = v;
           masterLv = std::max(v.l, v.r);
           masterMeter(v.l, v.r);
           if (pl && fBeat >= 0 && fBeat < 1e6) {
@@ -641,6 +655,8 @@ bool ArrangeScreen::tick(double now) {
       changed = true;
     } else if (!pl) {  // fall to zero after a stop
       masterMeter(0, 0);
+      fMasterNow.l = fMasterNow.l < 0.003f ? 0 : fMasterNow.l * 0.6f;
+      fMasterNow.r = fMasterNow.r < 0.003f ? 0 : fMasterNow.r * 0.6f;
       for (auto& e : fMeters) { if (e.l > 0 || e.r > 0) changed = true; e.l *= 0.6f; e.r *= 0.6f; if (e.l < 0.002f) e.l = 0; if (e.r < 0.002f) e.r = 0; }
     }
     // task WLP: the meter lines carry frames (scopes) while the Mixer or the Map's pictures show them
@@ -792,7 +808,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       // task WLP2: the web's lanes: track rows a little lighter than the page, group rows tinted with the group colour
       if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(mix(S->tracks[i].color, 0xff17191c, 0.07f)));
       else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(0xff1e2023));
-      if ((int)i == fS->selTrack) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
+      if ((int)i == fS->selTrack && !fS->masterSelected()) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
     }
   // loop range
   bool lOn = false; double lA = 0, lB = 0;

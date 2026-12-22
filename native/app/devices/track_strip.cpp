@@ -87,6 +87,7 @@ TrackStrip::TrackStrip() {
 
 void TrackStrip::setTrack(const fm::Value& t, int index) {
   fIndex = index;
+  fMaster = index >= 0 && t.get("kind").str() == "master";
   if (index < 0 || !t.isObj()) {
     fName = "No track";
     fHasFx = false;
@@ -141,7 +142,7 @@ SkRect TrackStrip::rect(Part p) const {
 
 TrackStrip::Part TrackStrip::partAt(SkPoint p) const {
   for (int i = 0; i < kParts; ++i)
-    if (rect((Part)i).contains(p.x(), p.y())) return (Part)i;
+    if (shows((Part)i) && rect((Part)i).contains(p.x(), p.y())) return (Part)i;
   return None;
 }
 
@@ -161,23 +162,25 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   if (fMute) lit.lamp(rect(Mute), 0xffd9a52b);
   if (fSolo) lit.lamp(rect(Solo), 0xff3b9be0);
   if (fPhase) lit.lamp(rect(Phase), x.th.onTop);
-  if (widthPct() < 0.5) lit.lamp(rect(Mono), x.th.onTop);
+  if (!fMaster && widthPct() < 0.5) lit.lamp(rect(Mono), x.th.onTop);
   if (fBassMono) lit.lamp(rect(BassMono), x.th.onTop);
-  if (live) lit.lamp(rect(fB ? B : A), x.th.onTop);  // the chain that plays
+  if (live && !fMaster) lit.lamp(rect(fB ? B : A), x.th.onTop);  // the chain that plays
   lit.ready();
   lit.halo(b);
   // name + dot
   c->drawCircle(14, 19.5f, 4.5f, fill(live ? fColor : x.th.dis));
   txt(c, x, fName, 24, 19.5f, 13, hot(Name) ? SK_ColorWHITE : 0xffe6e8ee, true, 0, rect(Name).right() - 26);
+  char buf[32];
   // Gain (trim)
+  if (!fMaster) {
   SkRect g = rect(Gain);
   well(c, g);
   lit.screen(g, 5);
   txt(c, x, "Gain", g.left() + 5, g.centerY(), 11, x.th.lab);
   c->drawRect(SkRect::MakeXYWH(g.left() + 32, g.top() + 3, 2, g.height() - 6), fill(0xffdcdee6));
-  char buf[32];
   std::snprintf(buf, sizeof buf, "%.1f", std::fabs(trim()) < 0.05 ? 0.0 : trim());
   numUnit(c, x, buf, "DB", g.left() + 36, g.right() - 4, g.centerY(), 11, 0xffeef0f4, false);
+  }
   // fader: travel line in the track colour, ticks, the cap
   float fx = 20;
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(fx - 1.5f, kFaderTop, fx + 1.5f, kFaderBot), 1.5f, 1.5f),
@@ -192,6 +195,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   c->drawRRect(SkRRect::MakeRectXY(cap, 3, 3), fill(live ? mix(fColor, SK_ColorWHITE, 0.85f) : x.th.dis));
   c->drawRRect(SkRRect::MakeRectXY(cap, 3, 3), stroke(withAlpha(SK_ColorBLACK, 0.5f), 1));
   c->drawRect(SkRect::MakeXYWH(cap.left() + 3, cy - 1, cap.width() - 6, 2), fill(SK_ColorWHITE));
+  if (!fMaster) {
   // Pan
   SkRect pn = rect(Pan);
   well(c, pn, 3);
@@ -215,6 +219,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   float fw = (float)std::clamp(widthPct() / 200.0, 0.0, 1.0) * (wb.width() - 2);
   c->drawRect(SkRect::MakeXYWH(wb.left() + 1, wb.top() + 1, fw, wb.height() - 2), fill(withAlpha(x.th.accent, 0.22f)));
   for (int i = 1; i < 4; ++i) c->drawRect(SkRect::MakeXYWH(wb.left() + wb.width() * i / 4, wb.top() + 2, 1.5f, wb.height() - 4), fill(withAlpha(x.th.ink, 0.45f)));
+  }
   // volume read-out
   SkRect ro = rect(Readout);
   well(c, ro, 5);
@@ -222,6 +227,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   double v = vol();
   std::string dbs = v < 0.001 ? "-inf" : (std::snprintf(buf, sizeof buf, "%.1f", std::fabs(20 * std::log10(v)) < 0.05 ? 0.0 : 20 * std::log10(v)), buf);
   numUnit(c, x, dbs, "DB", ro.left(), ro.right(), ro.centerY(), 14, 0xffeef0f4, true);
+  if (!fMaster) {
   // M S record phase
   pill(lit, c, x, rect(Mute), "M", fMute, hot(Mute), !live, 0xffd9a52b);
   pill(lit, c, x, rect(Solo), "S", fSolo, hot(Solo), !live, 0xff3b9be0);
@@ -232,10 +238,12 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   }
   pill(lit, c, x, rect(Phase), "\xC3\x98", fPhase, hot(Phase), !live);
   pill(lit, c, x, rect(Mono), "Mono", widthPct() < 0.5, hot(Mono), !live);
+  }
   SkRect bm = rect(BassMono);
   if (fBassMono || hot(BassMono)) pill(lit, c, x, bm, "", fBassMono, hot(BassMono), !live);
   txt(c, x, "Bass mono", bm.left() + 4, bm.centerY(), 12, fBassMono ? SK_ColorWHITE : x.th.lab);
   numUnit(c, x, std::to_string((int)std::lround(fBassHz)), "HZ", bm.left() + 66, bm.left() + 120, bm.centerY(), 12, fBassMono ? SK_ColorWHITE : x.th.ink, false, false);
+  if (fMaster) return;
   pill(lit, c, x, rect(FxOn), fHasFx ? (fFxOn ? "FX on" : "FX off") : "FX on", false, hot(FxOn), !live || !fHasFx);
   // A / B: two versions of this track's devices
   SkRect ab = SkRect::MakeLTRB(rect(A).left() - 1, rect(A).top() - 1, rect(AtoB).right() + 1, rect(A).bottom() + 1);
@@ -273,11 +281,16 @@ void TrackStrip::setBass(bool on, double hz) {
 void TrackStrip::bassMenu() {
   if (!window()) return;
   std::vector<ui::MenuItem> items;
+  ui::MenuItem head;
+  head.label = "Bass mono below";
+  head.head = true;
+  items.push_back(std::move(head));
   for (int f : {50, 80, 100, 120, 150, 200, 300, 500}) {
     ui::MenuItem m;
     m.label = std::to_string(f) + " Hz";
     m.check = true;
     m.checked = fBassMono && std::lround(fBassHz) == f;
+    m.sub = f <= 100 ? "Only the deepest bass" : f <= 150 ? "Kick and bass (usual)" : "Bass and low mids";
     m.run = [this, f] { setBass(true, f); };
     items.push_back(std::move(m));
   }
@@ -338,7 +351,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
           "Bass mono: below this frequency left and right play the same bass, so the low end stays solid on a club system. Click: on / off. Right-click or click the number: the frequency",
           "All of this track's effects off for a moment, to hear the difference (the instrument and note effects stay on)", "Devices A: the first version of this track's devices",
           "Devices B: a second version of this track's devices. Switch to compare", "Copy the devices you hear to the other version"};
-      tip = h == None ? "" : tips[h];
+      tip = h == None ? "" : fMaster && h == BassMono ? "Bass mono on the whole mix, before the Master's effects: below this frequency left and right play the same bass. Click: on / off. Right-click or click the number: the frequency" : tips[h];
       invalidate();
     }
     return false;

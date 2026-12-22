@@ -57,7 +57,7 @@ std::vector<ui::MenuItem> trackPickItems(const Value& tracks, const std::string&
   const std::set<std::string> no = noLoops ? fedBy(tracks, self) : std::set<std::string>{self};
   for (size_t i = 0; i < tracks.size(); ++i) {
     const std::string id = text(tracks.at(i).get("id"));
-    if (!id.empty() && !no.count(id)) row(trackName(tracks, id), id);
+    if (!id.empty() && id != "@master" && !no.count(id)) row(trackName(tracks, id), id);
   }
   if (!current.empty() && trackName(tracks, current).empty()) row("Missing track", current);
   if (items.size() == 2) {

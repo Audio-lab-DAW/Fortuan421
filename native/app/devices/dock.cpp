@@ -38,6 +38,7 @@ DevicesDock::DevicesDock() {
     return trackPickItems(fTracks, trackId(), s.keySrc, std::move(pick), true);
   };
   fHost.modulators = [this](const std::string& id) {
+    if (onMaster()) { if (window()) window()->notify("Modulators work on tracks, not on the Master."); return; }
     if (modulators) modulators(id);
     if (!fMods->hidden() && fModsFor == id) closeModulators();
     else openModulators(id);
@@ -207,7 +208,7 @@ void DevicesDock::devicesMenu() {
     m.checked = fDrawerOn == d.name;
     items.push_back(m);
   }
-  if (fTrack >= 0 && !trackValue().get("macro").isObj()) {
+  if (fTrack >= 0 && !onMaster() && !trackValue().get("macro").isObj()) {
     ui::MenuItem m{"Add macros", [this] { addMacros(); }};
     m.sub = "Dials, sliders, XY pads and buttons that move many knobs";
     items.push_back(m);
@@ -234,7 +235,7 @@ void DevicesDock::syncMacros() {
 }
 
 void DevicesDock::addMacros() {
-  if (fTrack < 0 || trackValue().get("macro").isObj() || !setMacro) return;
+  if (fTrack < 0 || onMaster() || trackValue().get("macro").isObj() || !setMacro) return;
   flush();
   setMacro(fTrack, macroNew(), false);
   fMacros->setDesign(true);
@@ -243,7 +244,7 @@ void DevicesDock::addMacros() {
 
 // FX on / off: the track's effects are skipped, each device keeps its own switch (t.fxByp); one step, a new scene
 void DevicesDock::fxOnOff() {
-  if (fTrack < 0 || !trackKey) return;
+  if (fTrack < 0 || onMaster() || !trackKey) return;
   flush();
   trackKey(fTrack, "fxByp", fm::Value::boolean(!fxOff()));
 }
@@ -364,17 +365,21 @@ std::string DevicesDock::trackId() const {
 
 void DevicesDock::setTracks(const fm::Value& tracks) {
   Scope here(this, -1);
+  const bool master = fTrack >= 0 && (size_t)fTrack < fTracks.size() && isMaster(trackValue());
   fTracks = tracks;
   if (fPending.on && fPending.key != "mods" && (size_t)fPending.track < fTracks.size()) {  // a dial move the song gets in a moment stays
     std::vector<fm::Value> xs;
     for (size_t i = 0; i < fTracks.size(); ++i) xs.push_back((int)i == fPending.track ? fm::objWith(fTracks.at(i), fm::key(fPending.key), fPending.v) : fTracks.at(i));
     fTracks = fm::makeArr(std::move(xs));
   }
-  if (fTrack >= (int)fTracks.size()) fTrack = (int)fTracks.size() - 1;
-  if (fTrack < 0 && fTracks.size()) {
+  // the Master is behind the tracks: it stays the one shown when tracks come and go, and is never chosen by itself
+  const int n = (int)fTracks.size() - (fTracks.size() && isMaster(fTracks.at(fTracks.size() - 1)) ? 1 : 0);
+  if (master && n < (int)fTracks.size()) fTrack = n;
+  else if (fTrack >= n) fTrack = n - 1;
+  if (fTrack < 0 && n) {
     // the first track that has an instrument or effects, else the first
     fTrack = 0;
-    for (size_t i = 0; i < fTracks.size(); ++i)
+    for (size_t i = 0; i < (size_t)n; ++i)
       if (fTracks.at(i).get("inst").isObj() || fTracks.at(i).get("fx").size()) { fTrack = (int)i; break; }
   }
   syncFloats();
@@ -382,6 +387,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   syncMacros();
   if (shape() != fShape) { later(); return; }
   if (fTrack >= 0) fStrip->setTrack(trackValue(), fTrack);
+  if (fTrack < 0) return;
   // same devices: values changed elsewhere (undo, another screen) go into the panels in place
   auto list = devicesOfTrack(trackValue());
   for (auto& s : list)
@@ -417,6 +423,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
   const std::string pid = pidOf(s.id, key);
   std::vector<ui::MenuItem> items;
   const ui::DialLook L = look ? look(pid) : ui::DialLook();
+  if (!onMaster()) {  // (the Master's knobs have no lanes and no modulators, as before)
   if (showLane) items.push_back({"Show automation", [this, pid] { showLane(pid); }});
   if (L.lane && laneOff) items.push_back({L.on ? "Automation off" : "Automation on", [this, pid, off = L.on] { laneOff(pid, off); }});
   // every modulator of the track with a tick when it moves this knob, then a new one
@@ -444,6 +451,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
   items.push_back(mod);
   if (knobItems) knobItems(pid, items);
   items.push_back({"-"});
+  }
   items.push_back({"Back to the default", [this, id = s.id, key] {
     DevicePanel* p = panelOf(id);
     const ParamDef* q = p ? p->def().param(key) : nullptr;
@@ -453,7 +461,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
 }
 
 void DevicesDock::knobSpots(std::vector<KnobSpot>& out) const {
-  if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) return;
+  if (fTrack < 0 || (size_t)fTrack >= fTracks.size() || onMaster()) return;
   auto add = [&](const std::string& pid, const View* v, SkRect r) {
     const SkRect a = v->winRect(), b = winRect();
     out.push_back({pid, r.makeOffset(a.left() - b.left(), a.top() - b.top())});
@@ -489,7 +497,7 @@ void DevicesDock::rebuild() {
   fm::Value t = trackValue();
   fStrip->setTrack(t, fTrack);
   auto list = devicesOfTrack(t);
-  fInfo->setText(list.empty() ? "No devices on this track" : "");
+  fInfo->setText(!list.empty() ? "" : onMaster() ? "No effects on the Master" : "No devices on this track");
   for (auto& s : list)  // a device added or removed beside it: this one still shows its preset's name
     if (DevicePanel* p = fChain->panel(s.id))
       if (p->state().type == s.type && p->state().v == s.v && p->state().s == s.s) s.preset = p->state().preset;
@@ -751,6 +759,7 @@ void DevicesDock::remove(const std::string& id) {
 void DevicesDock::addDevice(const DeviceDef& d) {
   if (fTrack < 0) return;
   fm::Value t = trackValue();
+  if (d.inst && onMaster()) { if (window()) window()->notify("The Master takes effects only. Pick a track for " + d.name + "."); return; }
   if (d.inst) {
     put("inst", newInst(d), true);
   } else {
@@ -1149,6 +1158,7 @@ void DevicesDock::swapDuck(const std::string& id) {
   for (auto& d : fDucks) if (d.fid == id && d.win) { tid = d.tid; src = d.win->state().keySrc; }
   const int b = trackIndex(tid), a = trackIndex(src);
   if (a < 0 || b < 0 || a == b || !writeEffects) return;
+  if (isMaster(fTracks.at((size_t)b))) { window()->notify("Not possible: every track plays into the Master."); return; }
   // without this Ducker: does the trigger's sound go into this track (a group, a send)? Then it cannot listen to it
   std::vector<fm::Value> xs, to;
   fm::Value moved;

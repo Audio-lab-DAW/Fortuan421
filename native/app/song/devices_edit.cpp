@@ -9,8 +9,14 @@
 namespace fn::song {
 
 bool Song::setTrackDevices(int track, const char* key, fm::Value v, bool live) {
-  if (track < 0 || track >= (int)tracks.size()) return false;
+  if (track < -1 || track >= (int)tracks.size()) return false;
   std::string k(key);
+  if (track < 0) {  // the master: effects only
+    if (k != "fx") return false;
+    fm::Tx t = tx("Change master effects", live);
+    t.set({fm::Seg::key(fm::key("mfx"))}, std::move(v));
+    return done(t, live);
+  }
   const char* label = k == "inst" ? "Change instrument" : k == "mods" ? "Change modulators" : k == "macro" ? "Macro" : "Change effects";
   fm::Tx t = tx(label, live);
   const fm::Path at{fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)track)};

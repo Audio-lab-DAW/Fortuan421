@@ -87,7 +87,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->setHidden(true);
   fDevices->write = [this](int t, const char* k, fm::Value v, bool reload) {
     song::Song* s = fArr->song();
-    if (!s || !s->setTrackDevices(t, k, std::move(v), false)) return;
+    if (!s || !s->setTrackDevices(isMasterAt(t) ? -1 : t, k, std::move(v), false)) return;
     if (reload && usesProjectKey(*s) && !s->value().get("prKey").isObj()) putKey(*s, fArr->pianoRoll()->root, fArr->pianoRoll()->scaleKey());
     fArr->edited(reload);
   };
@@ -125,6 +125,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // need a new scene; mute / solo and record as in the headers and the transport)
   fDevices->trackNum = [this](int t, const char* k, double v, bool commit) {
     song::Song* s = fArr->song();
+    if (s && isMasterAt(t) && std::string(k) == "vol") { fArr->setMaster(v < 0.001 ? -60 : 20 * std::log10(v), commit); return; }
     if (!s || t < 0 || t >= (int)s->tracks.size()) return;
     const song::Track& tr = s->tracks[t];
     double live = v;
@@ -143,6 +144,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->trackKey = [this](int t, const char* k, fm::Value v) {
     song::Song* s = fArr->song();
+    if (s && isMasterAt(t) && std::string(k) == "bmono") {
+      s->setSongKey("bmono", std::move(v), "Bass mono on the Master");
+      fArr->edited(true);
+      return;
+    }
     if (!s || t < 0 || t >= (int)s->tracks.size()) return;
     s->label(std::string(k) == "trim" ? "Track gain" : std::string(k) == "width" ? "Track width" : std::string(k) == "bmono" ? "Bass mono" : std::string(k) == "fxByp" ? "Track effects on / off" : "Track phase");
     s->setMixValue(t, k, std::move(v));
@@ -156,10 +162,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->toggleTrack = [this](int t, const char* k) {
     fArr->toggleTrack(t, k);
-    if (song::Song* s = fArr->song()) fDevices->setTracks(s->value().get("tracks"));
+    if (song::Song* s = fArr->song()) fDevices->setTracks(dev::tracksAndMaster(s->value()));
   };
   fDevices->savePins = [this](const fm::Value& pins) { if (song::Song* s = fArr->song()) s->setViewValue("pins", pins); };
-  fDevices->selectTrack = [this](int t) { showDevices(true); fArr->selectTrack(t); };
+  fDevices->selectTrack = [this](int t) { showDevices(true); if (isMasterAt(t)) fArr->selectMaster(); else fArr->selectTrack(t); };
   fDevices->record = [this] { fFrame->cmds.run("transport.record"); };
   fDevices->changeStep = [this, from = std::make_shared<size_t>(0)](int phase) {  // Change: one undo step for the whole visit
     song::Song* s = fArr->song();
@@ -183,9 +189,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (fCtl) fCtl->hub().appChangedSoon();
     const fm::Value pins = s->viewValue("pins");
     fDevices->setPins(pins.isArr() ? pins : s->value().get("pins"));  // (a song of the web app has them in the song itself)
-    fDevices->setTracks(s->value().get("tracks"));
+    fDevices->setTracks(dev::tracksAndMaster(s->value()));
     if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
-    if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
+    const int show = fArr->masterSelected() ? (int)s->tracks.size() : fArr->selTrack;
+    if (show != fDevTrack) { fDevTrack = show; fDevices->setTrack(fDevTrack); }
   };
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
   fArr->onEditTrack = [this](int) { showDevices(true); };  // task WLP2: the header's e button
@@ -194,6 +201,14 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (t == fDevTrack || !fArr->song()) return;
     fDevTrack = t;
     fDevices->setTrack(t);
+  };
+  // the Master row, its FX button or the Mixer's Master strip: the Master's effects show
+  fArr->onSelMaster = [this] {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    fDevices->setTracks(dev::tracksAndMaster(s->value()));  // (its level may have moved since)
+    fDevTrack = (int)s->tracks.size();
+    fDevices->setTrack(fDevTrack);
   };
   // task WLP: the web app's transport bar and Map go under the devices dock (the screen made them)
   if (auto bottom = fArr->takeBottom()) { fArrBottom = root->addChild(std::move(bottom)); fArrBottom->setHidden(true); }
@@ -525,16 +540,23 @@ void AppCore::frameDone(const FrameTiming& t) {
   fB1->frame(t, fUi.stats().dirtyShare);
 }
 
+bool AppCore::isMasterAt(int t) const { return fArr->song() && t == (int)fArr->song()->tracks.size(); }
+
 void AppCore::feedDock() {
   if (auto* cpu = fArr->cpuMeter()) cpu->sample(fArr->playing());  // the sound engine's load, at most once a second
   // stage 9b: the shown track's levels into the dock's analysis pictures (the dock skips unchanged values)
-  if (!fDevices->hidden() && fDevTrack >= 0 && (size_t)fDevTrack < fArr->meters().size()) {
-    const song::Meter& m = fArr->meters()[(size_t)fDevTrack];
+  auto meterOf = [this](int t) -> const song::Meter* {
+    if (isMasterAt(t)) return &fArr->masterNow();
+    return t >= 0 && (size_t)t < fArr->meters().size() ? &fArr->meters()[(size_t)t] : nullptr;
+  };
+  if (const song::Meter* mp = fDevices->hidden() ? nullptr : meterOf(fDevices->track())) {
+    const song::Meter& m = *mp;
     fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   }
   fDevices->eachFloat([&](int t, dev::DevicePanel& p) {
-    if (!p.wantsLive() || (size_t)t >= fArr->meters().size()) return;
-    const auto& m = fArr->meters()[(size_t)t];
+    const song::Meter* mp = p.wantsLive() ? meterOf(t) : nullptr;
+    if (!mp) return;
+    const auto& m = *mp;
     p.setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   });
   feedEqs();

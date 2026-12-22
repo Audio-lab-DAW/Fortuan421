@@ -1392,7 +1392,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       g.setShader(SkGradientShader::MakeLinear(pts, cols, nullptr, 2, SkTileMode::kClamp));
       c->drawRect(row, g);
     }
-    if ((int)i == fS->selTrack) c->drawRect(row, fillP(withAlpha(0xffffffff, 0.05f)));
+    if ((int)i == fS->selTrack && !fS->masterSelected()) c->drawRect(row, fillP(withAlpha(0xffffffff, 0.05f)));
     lit.halo(SkRect::MakeLTRB(ind + 18, y, w, y + h));
     // the group indent strip (dark, a hint of the group's colour)
     if (ind > 0) c->drawRect(SkRect::MakeXYWH(0, y, ind, h), fillP(mix(grpCol[i] ? grpCol[i] : th.line, 0xff111214, 0.12f)));
@@ -1605,6 +1605,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     SkRect mr = masterRect(0);
     if (mr.top() < clip.bottom() && mr.bottom() > clip.top()) {
       c->drawRect(mr, fillP(0xff1a1c1f));
+      if (fS->masterSelected()) c->drawRect(mr, fillP(withAlpha(0xffffffff, 0.05f)));
       lit.halo(SkRect::MakeLTRB(18, mr.top(), w, mr.bottom()));
       c->drawRect(SkRect::MakeXYWH(0, mr.top(), 18, mr.height()), fillP(0xff2a2d32));
       {  // the speaker / output picture
@@ -1641,7 +1642,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
         float hx = gr.left() + 2 + pos * (gr.width() - 4);
         c->drawRect(SkRect::MakeXYWH(hx - 1, gr.top() + 1, 2, gr.height() - 2), fillP(0xfff4f5f7));
       }
-      hdrButton(lit, c, x, masterRect(2), "FX", false, 0, 0);
+      hdrButton(lit, c, x, masterRect(2), "FX", fS->masterSelected(), kLaneLit, 0xffffffff);
       hdrButton(lit, c, x, masterRect(3), "Mixer", fS->fMixer && !fS->fMixer->hidden(), kLaneLit, 0xffffffff);
       {
         SkRect mb = masterRect(4);
@@ -1717,9 +1718,14 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         fMasterDb0 = e.clicks >= 2 ? 0.0 : S->masterDb;
         return true;
       }
-      if (masterRect(2).makeOutset(1, 1).contains(p.x(), p.y()) || masterRect(3).makeOutset(1, 1).contains(p.x(), p.y())) {
-        if (fS->fMixer && fS->fMixer->hidden()) fS->toggleMixer();  // the master's effects live on the Mixer's Master strip
-        if (masterRect(2).makeOutset(1, 1).contains(p.x(), p.y()) && fS->fMixer) fS->fMixer->openAddEffect(-1, {wr.left() + masterRect(2).left(), wr.top() + masterRect(2).bottom() + 2});
+      if (masterRect(2).makeOutset(1, 1).contains(p.x(), p.y())) {  // the Master's effects in the devices dock, and back
+        fS->selectMaster(!fS->masterSelected());
+        if (fS->masterSelected() && fS->onEditTrack) fS->onEditTrack(-1);
+        invalidate();
+        return true;
+      }
+      if (masterRect(3).makeOutset(1, 1).contains(p.x(), p.y())) {
+        if (fS->fMixer && fS->fMixer->hidden()) fS->toggleMixer();
         invalidate();
         return true;
       }
@@ -1735,6 +1741,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         openMenu(*window(), {d, m}, {wr.left() + r.left(), wr.top() + r.bottom() + 2});
         return true;
       }
+      if (e.button == 0) fS->selectMaster();
       if (e.clicks >= 2) fS->showInMixer(-1);
       return true;
     }

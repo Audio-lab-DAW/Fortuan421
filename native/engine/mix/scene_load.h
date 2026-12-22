@@ -213,9 +213,13 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
         return true;
     };
     // map (task NB, live knobs): for each entry of the scene's fx list, the chain slot it became, or -1 when left out
-    auto chainOf = [&](const JValue& fx, std::unique_ptr<Chain>& ch, std::vector<int>* map = nullptr) -> bool {
+    auto chainOf = [&](const JValue& fx, std::unique_ptr<Chain>& ch, std::vector<int>* map = nullptr, double bassMono = 0) -> bool {
         ch.reset(new Chain(g.ctx));
         if (map) map->clear();
+        if (bassMono > 0) {   // the master's Bass mono: a utility in front of its effects (the map skips it)
+            JValue up; std::string e2; char js[64]; snprintf(js, sizeof js, "{\"gain\":0,\"width\":100,\"bmf\":%.9g}", bassMono);
+            if (!parseJson(js, up, e2) || !ch->add("util", up, err)) return false;
+        }
         if (fx.t != JValue::Array) return true;
         for (auto& d : fx.a) {
             const size_t before = ch->size();
@@ -224,8 +228,9 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
         }
         return true;
     };
-    if (!chainOf(s["masterFx"], g.masterChain, &g.masterFxMap)) return false;
+    if (!chainOf(s["masterFx"], g.masterChain, &g.masterFxMap, s["masterBmono"].num(0))) return false;
     g.masterSig = stFxSig(s["masterFx"]);   // task SM
+    if (!g.masterSig.empty()) { g.masterSig += "|b"; stSig(s["masterBmono"], g.masterSig); }
     g.masterNow = g.master;
     g.nudgeLead = s["nudgeLeadUs"].t == JValue::Number ? std::max(0, (int)std::lround(s["nudgeLeadUs"].num(0) * g.sr / 1e6)) : 0;   // task NB H29
     for (auto& n : s["nodes"].a) {

@@ -269,7 +269,7 @@ std::vector<ui::MenuItem> ModulatorsView::sources() {
   const Value T = tracks ? tracks() : Value();
   for (size_t i = 0; i < T.size(); ++i) {
     const std::string id(T.at(i).get("id").str());
-    if (id == fTrack || id.empty()) continue;
+    if (id == fTrack || id.empty() || id == "@master") continue;
     ui::MenuItem m{std::string(T.at(i).get("name").str()), [this, id] { setP("src", Value::str(id)); later(); }};
     m.check = true;
     m.checked = id == cur;

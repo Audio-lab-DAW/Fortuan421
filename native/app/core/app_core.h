@@ -192,6 +192,7 @@ class AppCore {
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
   void feedDock();
+  bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
   void feedDucks();
   std::vector<song::Engine::DeviceReport> fReports;
   void feedEqs();

@@ -370,6 +370,12 @@ class ArrangeScreen : public View, public ClipsHost {
   enum Hdr { HdrPicture, HdrVolume, HdrPan, HdrButtons, HdrCount };
   bool hdrShow[HdrCount] = {true, true, true, true};
   void setHdr(int part, bool on);
+  // the Master is the selected one (its effects show in the devices dock). selTrack stays the track to go back to; a new
+  // selTrack takes the selection from the Master
+  void selectMaster(bool on = true);
+  bool masterSelected() const { return fSelMaster && fSelMasterOver == selTrack; }
+  std::function<void()> onSelMaster;
+  const song::Meter& masterNow() const { return fMasterNow; }  // the master's meter
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
   // task SPB: tells the engine which tracks must answer at once: the selected one, the armed one, the open piano roll's
   // (the controllers play these same tracks). Runs with the meters and when playback starts.
@@ -488,6 +494,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<float> fRowY;
   ViewState fFitBack;
   std::vector<song::Meter> fMeters;
+  song::Meter fMasterNow;
+  bool fSelMaster = false;
+  int fSelMasterOver = -1;
   std::unordered_map<std::string, int> fTrackIndex;
   std::chrono::steady_clock::time_point fStopAt{};  // the last press of Stop
   double fBeat = 0, fCursor = 0, fLastMeterT = -1;

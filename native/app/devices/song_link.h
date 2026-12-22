@@ -13,6 +13,12 @@ namespace fn::dev {
 
 // the instrument (id "inst", when the track has one) then the effects, in song order
 std::vector<DeviceState> devicesOfTrack(const fm::Value& track);
+
+// the Master in the dock: it stands behind the song's tracks as one more "track" (kind "master", id "@master" like in the
+// engine) whose effects are the song's mfx, whose vol is the master level as a gain and whose bmono is the song's
+constexpr const char* kMasterId = "@master";
+fm::Value tracksAndMaster(const fm::Value& song);
+inline bool isMaster(const fm::Value& track) { return track.get("id").str() == kMasterId; }
 // the song values back: the old value keeps the keys the panel does not know
 fm::Value instValue(const fm::Value& old, const DeviceState& s);
 fm::Value fxValue(const fm::Value& old, const DeviceState& s);

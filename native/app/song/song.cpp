@@ -630,9 +630,9 @@ void Song::setVcas(Value list) {
   commitRoot(fRoot, "VCA");
 }
 void Song::setTrackVca(int t, const std::string& v) { if (t >= 0) mixSet("VCA member", t, "vca", v.empty() ? Value() : Value::str(v)); }
-void Song::setSongKey(const char* key, Value v) {
+void Song::setSongKey(const char* key, Value v, const char* label) {
   Value R = fStore.root();
-  commitRoot(v.isNull() ? fm::objWithout(R, fm::key(key)) : fm::objWith(R, fm::key(key), v), "Mixer");
+  commitRoot(v.isNull() ? fm::objWithout(R, fm::key(key)) : fm::objWith(R, fm::key(key), v), label);
 }
 void Song::setMixValue(int t, const char* key, Value v) { if (t >= 0) mixSet("Mixer", t, key, v); }
 void Song::recallMix(const Value& byId, const Value& master, bool lv, bool pn, bool ms, bool sd, bool fx) {

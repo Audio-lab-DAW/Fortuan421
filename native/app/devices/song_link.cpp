@@ -126,6 +126,23 @@ Value stepsValue(const std::vector<Step>& st) {
 
 }  // namespace
 
+Value tracksAndMaster(const Value& song) {
+  const Value T = song.get("tracks"), fx = song.get("mfx"), bm = song.get("bmono");
+  std::vector<Value> xs;
+  for (size_t i = 0; i < T.size(); ++i) xs.push_back(T.at(i));
+  const double db = song.get("master").isNum() ? song.get("master").num() : 0;
+  fm::ObjBuilder m;
+  m.set(fm::key("id"), Value::str(kMasterId));
+  m.set(fm::key("kind"), Value::str("master"));
+  m.set(fm::key("name"), Value::str("Master"));
+  m.set(fm::key("color"), Value::str("#cfd3db"));
+  m.set(fm::key("vol"), Value::num(db <= -60 ? 0 : std::pow(10, db / 20)));
+  m.set(fm::key("fx"), fx.isArr() ? fx : fm::makeArr({}));
+  if (bm.isObj()) m.set(fm::key("bmono"), bm);
+  xs.push_back(m.build());
+  return fm::makeArr(std::move(xs));
+}
+
 std::vector<DeviceState> devicesOfTrack(const Value& t) {
   std::vector<DeviceState> out;
   const Catalog& cat = Catalog::get();

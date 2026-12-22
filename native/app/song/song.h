@@ -237,7 +237,7 @@ class Song {
   bool splitAtHits(const std::string& id, double minGap);  // audio: cuts at the loud starts the peaks show
   bool setFold(int track, bool fold);
   // stage 9: a track's "inst", "fx" or "mods" value from the devices dock (live = one undo step while a dial drags)
-  bool setTrackDevices(int track, const char* key, fm::Value v, bool live);
+  bool setTrackDevices(int track, const char* key, fm::Value v, bool live);  // track -1 = the master (key "fx" only)
   bool setEffects(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label);  // the "fx" of several tracks, one undo step
   // any knob of song/knobs.h by its id, v = the real value; live = part of one turn (endGesture() ends the undo step)
   bool setKnob(const std::string& pid, double v, bool live);
@@ -340,7 +340,7 @@ class Song {
   void moveFx(int track, int from, int to);
   void setVcas(fm::Value list);                                 // S.vca = [{id,n,db,mute}]
   void setTrackVca(int track, const std::string& vca);          // "" = none
-  void setSongKey(const char* key, fm::Value v);                // any top-level key (S.snaps, S.hg...)
+  void setSongKey(const char* key, fm::Value v, const char* label = "Mixer");                // any top-level key (S.snaps, S.hg...)
   void setMixValue(int track, const char* key, fm::Value v);  // any track key (snapshot recall)
   void recallMix(const fm::Value& tracksById, const fm::Value& master, bool lv, bool pn, bool ms, bool sd, bool fx);
 
