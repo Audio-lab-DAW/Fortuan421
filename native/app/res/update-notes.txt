@@ -1,3 +1,4 @@
+v1.827 Nothing pops up over a slider or fader any more while you drag it. Controls that had no number show a small one beside the knob while you drag, and no number is shown twice. The send bars in the Mixer can be dragged again.
 v1.827 Zooming the arrangement works like a picture again: clips, tracks and automation lanes grow and shrink together around the pointer, also with a clip open for its notes, warp or audio. Settings > Arrange > Zoom style has Wider only, where the tracks keep their height.
 v1.827 A click on Devices folds the devices panel away and brings it back; its menu is on the right-click. Space always starts and stops the song, also right after you clicked a button, and Enter presses the selected button.
 v1.827 The Mixer is exactly as wide as its channels: no empty space beside the Master, also when you add, remove, fold or resize channels.

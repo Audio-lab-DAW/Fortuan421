@@ -1780,7 +1780,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       hdrButton(lit, c, x, rb, "", armed, kArmLit, 0xffffffff);
       c->drawCircle(rb.centerX(), rb.centerY(), 3.6f, fillP(grp ? pageC(0xff55585f) : armed ? pageC(0xffffffff) : pageC(0xffd9dce2)));
     }
-    // volume box: number on the left, the handle where the fader sits
+    // volume box: number on the left (on the right while the handle stands there), the handle where the fader sits
     {
       SkRect vr = volRect((int)i);
       c->drawRRect(SkRRect::MakeRectXY(vr, 3, 3), fillP(pageC(0xff0d0e10)));
@@ -1794,14 +1794,16 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       double db = vol > 1e-6 ? 20 * std::log10(vol) : -99;
       char dv[16];
       std::snprintf(dv, sizeof dv, db <= -60 ? "-inf" : "%.1f", db);
-      textAt(c, x, dv, vr.left() + 7, vr.centerY() + 4.2f, 12, pageC(0xffeef0f3), true);
       float hx = vr.left() + 4 + float(std::clamp(vol, 0.0, 1.0)) * (vr.width() - 8);
+      const float dw = textW(x, dv, 12, true);
+      const bool right = hx - 2 < vr.left() + 7 + dw && hx + 2 < vr.right() + 2 - dw;  // the handle stands on the number: it moves to the free side (a minus sign may touch it)
+      textAt(c, x, dv, right ? vr.right() - 5 - dw : vr.left() + 7, vr.centerY() + 4.2f, 12, pageC(0xffeef0f3), true);
       SkPath hnd;  // the web's Y-shaped fader handle
       hnd.moveTo(hx - 4.5f, vr.top() + 2); hnd.lineTo(hx + 4.5f, vr.top() + 2); hnd.lineTo(hx + 1, vr.top() + 7);
       hnd.lineTo(hx + 1, vr.bottom() - 2); hnd.lineTo(hx - 1, vr.bottom() - 2); hnd.lineTo(hx - 1, vr.top() + 7); hnd.close();
       c->drawPath(hnd, fillP(pageC(0xfff4f5f7)));
       float zx = vr.left() + 4 + 0.82f * (vr.width() - 8);  // 0 dB mark
-      if (std::fabs(zx - hx) > 4) c->drawLine(zx, vr.top() + 4, zx, vr.bottom() - 4, lineP(pageC(0xff4a4e56)));
+      if (std::fabs(zx - hx) > 4 && !right) c->drawLine(zx, vr.top() + 4, zx, vr.bottom() - 4, lineP(pageC(0xff4a4e56)));
     }
     // pan box: a line where the sound sits, centred = middle
     {
@@ -1817,6 +1819,11 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       float mid = pr.centerX(), px = mid + float(std::clamp(pan, -1.0, 1.0)) * (pr.width() / 2 - 4);
       if (std::fabs(pan) > 0.01) c->drawRect(SkRect::MakeLTRB(std::min(mid, px), pr.top() + 5, std::max(mid, px), pr.bottom() - 5), fillP(withAlpha(th.accent, 0.55f)));
       c->drawRect(SkRect::MakeXYWH(px - 0.75f, pr.top() + 3, 1.5f, pr.height() - 6), fillP(pageC(0xfff4f5f7)));
+      if (fPanTrack == (int)i) {  // its number, only while it is dragged, on the free side of the line
+        const int pv = (int)std::lround(pan * 50);
+        const std::string s = pv == 0 ? "C" : (pv < 0 ? "L" : "R") + std::to_string(std::abs(pv));
+        textAt(c, x, s, px < mid ? pr.right() - 4 - textW(x, s, 9, true) : pr.left() + 4, pr.centerY() + 3.2f, 9, pageC(0xffb9bdc6), true);
+      }
     }
     // e R automation lanes
     hdrButton(lit, c, x, buttonRect((int)i, 3), "e", false, 0, 0);
@@ -2035,7 +2042,6 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         fMasterDrag = true;
         fP0 = p;
         fMasterDb0 = e.clicks >= 2 ? 0.0 : S->masterDb;
-        ui::dragnote::begin(this, masterRect(1), fMasterDb0, "dB", 1);
         return true;
       }
       if (masterRect(2).makeOutset(1, 1).contains(p.x(), p.y())) {  // the Master's effects in the devices dock, and back
@@ -2159,7 +2165,6 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         fP0 = p;
         fVolV0 = e.clicks >= 2 ? 1.0 : T.vol;
         fS->touchParam(ti, "vol", fVolV0, 0);
-        ui::dragnote::begin(this, volRect(ti), ui::gainDb(fVolV0), "dB", 1);
         return true;
       }
     }
@@ -2212,7 +2217,6 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     double db = std::clamp(fMasterDb0 + ((p.x() - fP0.x()) - (p.y() - fP0.y())) / span * 66 * ((e.mods & kShift) ? 0.2 : 1.0), -60.0, 6.0);
     if (e.kind == PointerEvent::Up) {
       fMasterDrag = false;
-      ui::dragnote::end();
       S->masterDb = fMasterDb0;  // the drag drew from the typed copy; the history gets one step from where it started
       S->label("Master level");
       S->setMasterDb(db);
@@ -2220,7 +2224,6 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       fS->edited(false);
     } else {
       S->masterDb = db;  // drawn now, written to the history on release
-      ui::dragnote::move(db);
     }
     if (fS->fMixer) fS->fMixer->live("@master", "gain", song::masterGainAt(db));
     invalidate();
@@ -2230,9 +2233,8 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     const float span = std::max(20.f, volRect(fVolTrack).width() - 8);
     double v = fVolV0 + ((p.x() - fP0.x()) - (p.y() - fP0.y())) / span * ((e.mods & kShift) ? 0.2 : 1.0);
     fS->touchParam(fVolTrack, "vol", v, e.kind == PointerEvent::Up ? 2 : 1);
-    ui::dragnote::move(ui::gainDb(std::clamp(v, 0.0, 2.0)));
     invalidate();
-    if (e.kind == PointerEvent::Up) { fVolTrack = -1; ui::dragnote::end(); }
+    if (e.kind == PointerEvent::Up) { fVolTrack = -1; }
     return true;
   }
   if (fPanTrack >= 0 && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {

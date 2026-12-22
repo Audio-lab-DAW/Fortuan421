@@ -171,6 +171,7 @@ class Dial : public ValueView {
   // the value. Both only then: an automated or modulated dial costs nothing extra.
   bool tick(double now) override;
   const std::string& turned() const { return fTurned; }
+  static bool turnNumber;  // Settings > Look: that number
   static std::string change(const std::string& from, const std::string& to);  // "1.20 kHz", "2.80 kHz" -> "+1.6k"; "" = no numbers
 
  private:
@@ -197,6 +198,7 @@ class Slider : public ValueView {
   std::string hintAt(SkPoint) const override;
   std::function<void(float)> onDrag;
   bool dragging() const { return fDragging; }
+  bool number = false;  // no read-out next to it: a small number follows the knob while it is dragged (`format`, else percent)
   std::string describe() const override { return "Slider"; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -347,18 +349,5 @@ View* openDialog(Window& w, const std::string& title, const std::string& body, s
 // overlay pieces the Window makes itself
 std::unique_ptr<View> makeTooltip(const std::string& text);
 std::unique_ptr<View> makeToast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons = {}, double seconds = 0);
-// "Change while dragging": while a slider or fader is dragged, a small amber note over it says how far it moved from where it
-// started ("\xCE\x94 +1.5 dB  \xC3\x97 1.189") and a dashed line marks the start. (A dial shows its change inside its own ring.)
-// One note at a time, as there is one hand. It stands still, so a move only repaints the note's own text.
-namespace dragnote {
-extern bool on;  // Settings > Look
-// r: the control, inside v. a-b: the line at the start (a == b: none). A start that is no number (silence) shows no note.
-void begin(View* v, const SkRect& r, double start, const char* unit, int decimals, SkPoint a = {0, 0}, SkPoint b = {0, 0});
-void move(double value);
-void end();
-void gone(const View* v);    // v leaves the window: its note goes with it
-const std::string& text();  // what it says now; "" = no note
-}  // namespace dragnote
-inline double gainDb(double g) { return g < 0.001 ? -HUGE_VAL : 20 * std::log10(g); }
 
 }  // namespace fn::ui

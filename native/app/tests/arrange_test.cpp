@@ -612,16 +612,25 @@ int main(int argc, char** argv) {
     double v0 = S->tracks[2].vol;
     SkRect vr = A->headers()->volRect(2);
     float vx = hw.left() + vr.centerX(), vy = hw.top() + vr.centerY();
+    const size_t layers0 = app.ui().layers().size();
     app.pointer({PointerEvent::Move, vx, vy});
     app.pointer({PointerEvent::Down, vx, vy, 0, 1, 0});
     app.pointer({PointerEvent::Move, vx - 20, vy, 0, 1, 0});
-    {
-      const std::string n = ui::dragnote::text();
-      check(n.rfind("\xCE\x94 \xE2\x88\x92", 0) == 0, "the change shows while the volume box is dragged (" + n + ")");
-      check(std::fabs(std::atof(n.c_str() + 6) + 20 * std::log10(S->tracks[2].vol / v0)) < 0.06, "it is the real change in dB");
-    }
+    settle(0.1);
+    check(app.ui().layers().size() == layers0, "nothing pops up over the volume box while it is dragged");
+    shot("header-volume-drag");
     app.pointer({PointerEvent::Up, vx - 20, vy, 0, 1, 0});
-    check(ui::dragnote::text().empty(), "no change note after the release");
+    SkRect pr = A->headers()->panRect(2);
+    const double p0 = S->tracks[2].pan;
+    const float px = hw.left() + pr.centerX(), py = hw.top() + pr.centerY();
+    app.pointer({PointerEvent::Move, px, py});
+    app.pointer({PointerEvent::Down, px, py, 0, 1, 0});
+    app.pointer({PointerEvent::Move, px - 24, py, 0, 1, 0});
+    settle(0.1);
+    shot("header-pan-drag");
+    app.pointer({PointerEvent::Move, px, py, 0, 1, 0});
+    app.pointer({PointerEvent::Up, px, py, 0, 1, 0});
+    check(std::fabs(S->tracks[2].pan - p0) < 0.02, "the pan box dragged there and back");
     settle(0.2);
     check(S->tracks[2].vol < v0 - 0.05, "dragging the volume box left turns the track down");
     check(A->contentHeight() > A->masterTop() + 40 && A->headers()->masterRect(3).height() > 10, "the Master row sits under the tracks");
@@ -1928,6 +1937,25 @@ int main(int argc, char** argv) {
       A->autoEd->apply();
       frame();
       shot("edit-auto-editor");
+      {  // a slider without a read-out: a small number goes along while it is dragged
+        ui::Slider* sl = nullptr;
+        std::function<void(ui::View*)> find = [&](ui::View* v) {
+          if (!sl && v->describe() == "Slider") sl = static_cast<ui::Slider*>(v);
+          for (auto& k : v->children()) find(k.get());
+        };
+        find(A->autoEd);
+        check(sl && sl->number, "the editor's sliders show their number while dragged");
+        if (sl) {
+          const SkRect w = sl->winRect();
+          app.pointer({PointerEvent::Move, w.left() + 10, w.centerY()});
+          app.pointer({PointerEvent::Down, w.left() + 10, w.centerY(), 0, 1, 0});
+          app.pointer({PointerEvent::Move, w.left() + 40, w.centerY(), 0, 1, 0});
+          frame();
+          shot("slider-number");
+          app.pointer({PointerEvent::Move, w.left() + 2, w.centerY(), 0, 1, 0});
+          app.pointer({PointerEvent::Up, w.left() + 2, w.centerY(), 0, 1, 0});
+        }
+      }
       const auto& q = S->pauto.at(pv);
       check(q.size() >= 9 && q[0].s == "sc", "Sine x4 writes the lane live (" + std::to_string(q.size()) + " dots)");
       A->autoEd->finish(true);

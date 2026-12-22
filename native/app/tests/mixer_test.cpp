@@ -241,18 +241,16 @@ int main(int argc, char** argv) {
   check(A->engine().paramsSent >= par0 + 5, "the fader moves the engine live (" + std::to_string(A->engine().paramsSent - par0) + " params)");
   check((int)A->stats.loads == loads0, "a fader move needs no new scene");
   double msDrag = med(dragMs);
-  {  // Settings > Look > Change while dragging: the note over the fader, only while it is held
+  {  // the number beside the cap is all that shows while a fader is dragged
+    const size_t layers = app.ui().layers().size();
     app.pointer({PointerEvent::Move, fx, fy - 40});
     app.pointer({PointerEvent::Down, fx, fy - 40, 0, 1, 0});
     app.pointer({PointerEvent::Move, fx, fy + 10, 0, 1, 0});
     settle(0.1);
-    const std::string n = ui::dragnote::text();
-    check(n.rfind("\xCE\x94 \xE2\x88\x92", 0) == 0 && n.find(" dB  \xC3\x97 0.") != std::string::npos, "the change shows while a fader is dragged (" + n + ")");
-    shot("fader-change");
-    const size_t layers = app.ui().layers().size();
+    check(app.ui().layers().size() == layers, "nothing pops up over a fader while it is dragged");
+    shot("fader-drag");
     app.pointer({PointerEvent::Up, fx, fy + 10, 0, 1, 0});
     settle(0.1);
-    check(ui::dragnote::text().empty() && app.ui().layers().size() == layers - 1, "and goes when it is let go");
   }
   click(fx, sw.top() + s0->faderRect().centerY(), 2);
   check(std::fabs(S->tracks[0].vol - 1.0) < 1e-6, "double-click on the fader = 0 dB");
@@ -332,6 +330,29 @@ int main(int argc, char** argv) {
     S->setSendPre(0, S->tracks[ret].id, true);
     M->commit(true);
     check(S->sceneJson(48000, "").find("\"pre\":true") != std::string::npos, "a pre-fader send goes to the engine as pre");
+    const bool sends0 = M->opts.sends;
+    M->opts.sends = true;
+    M->optsChanged();
+    settle(0.2);
+    const int row = 0;
+    ui::MixerStrip* q = nullptr;
+    for (ui::MixerStrip* z : M->strips()) if (z->track() == row) q = z;
+    check(q && q->hit({q->sendRect(0).centerX(), q->sendRect(0).centerY()}).part == ui::MixerStrip::Send, "the strip shows its send");
+    if (q) {  // the amount stands in the name's place while it is dragged
+      const SkRect w = q->winRect(), r = q->sendRect(0);
+      const float y = w.top() + r.centerY(), x0 = w.left() + r.centerX();
+      app.pointer({PointerEvent::Move, x0, y});
+      app.pointer({PointerEvent::Down, x0, y, 0, 1, 0});
+      app.pointer({PointerEvent::Move, x0 + 6, y, 0, 1, 0});
+      settle(0.1);
+      shot("send-drag");
+      app.pointer({PointerEvent::Up, x0 + 6, y, 0, 1, 0});
+      double lv = -1;
+      for (auto& [id, v] : S->tracks[row].sends) if (id == S->tracks[ret].id) lv = v;
+      check(lv > 0 && std::fabs(lv - 0.5) > 0.02, "dragging a send bar sets the amount (" + std::to_string(lv) + ")");
+    }
+    M->opts.sends = sends0;
+    M->optsChanged();
   }
   settle(0.3);
 
