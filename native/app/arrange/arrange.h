@@ -293,6 +293,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<std::string> selected() const { return {sel.begin(), sel.end()}; }
   void edited(bool reload = true);    // the song changed: rows, drawing, engine
   void liveEdited();                  // a drag step changed the song: the timeline only
+  void backToAutomation();            // every lane that is off plays again, one undo step
   void autoChanged();                 // only automation changed: drawing + the engine's lanes
   bool undo();
   bool redo();
@@ -671,6 +672,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrRuler* ruler() const { return fRuler; }
   ArrOverview* overview() const { return fOverview; }
   Button* playButton() const { return fPlayBtn; }
+  Button* backButton() const { return fBackBtn; }  // Back to automation
   Button* loopButton() const { return fLoopBtn; }
   NumberField* tempoField() const { return fTempo; }
   Button* archiveButton() const { return fArchBtn; }
@@ -797,7 +799,8 @@ class ArrangeScreen : public View, public ClipsHost {
   AudioBar* fAudioBar = nullptr;
   PianoRoll* fPiano = nullptr;
   Button *fDragBtn = nullptr, *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
-  Button *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
+  Button *fBackBtn = nullptr, *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
+  int fLanesOff = -1;
   song::Launcher fLaunch;
   int fSentAtLoad = 0;                                 // launches sent when the last scene load began
   bool fOnlyTold = false;

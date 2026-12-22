@@ -79,10 +79,14 @@ struct Rig {
     surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
   }
   ~Rig() { app->frame().shutdown(); }
-  void open() {
+  void openText(const std::string& file) {
+    std::ifstream f(file);
+    open(std::string(std::istreambuf_iterator<char>(f), {}));
+  }
+  void open(const std::string& json = kSong) {
     fm::Value v;
     std::string err;
-    fm::json::read(kSong, v, err);
+    fm::json::read(json, v, err);
     auto s = std::make_unique<song::Song>();
     s->openValue(v, "Test");
     app->showArrangement(true);
@@ -559,6 +563,34 @@ void testComfort(Rig& r) {
   check(!r.app->devicesDock()->hidden() && std::fabs(A->timeline()->winRect().top() - top) < 0.5f, "Focus: off, everything is back");
 }
 
+// the lit "Back to automation" button: every lane that is off, at once
+void testBack(const std::string& out, const std::string& tmp) {
+  Rig r(tmp + "/back", out);
+  std::ofstream(tmp + "/back.421") << R"({"bpm":120,"tracks":[
+ {"id":"t1","name":"Bass","color":"#7209b7","kind":"inst","vol":0.8,"inst":{"preset":"bass"},"fx":[],"lanes":["p:t:t1:vol"],"clips":[{"id":"c1","name":"Line","start":0,"len":8,"notes":[]}]},
+ {"id":"t2","name":"Pads","color":"#f72585","kind":"inst","vol":0.8,"inst":{"preset":"bass"},"fx":[],"lanes":["p:t:t2:vol"],"clips":[]}],
+ "pauto":{"t:t1:vol":[{"b":0,"v":0.2},{"b":16,"v":0.6}],"t:t2:vol":[{"b":0,"v":0.8},{"b":16,"v":0.4}]}})";
+  r.openText(tmp + "/back.421");
+  ui::ArrangeScreen* A = r.app->arrangement();
+  r.settle();
+  song::Song* S = A->song();
+  ui::Button* b = A->backButton();
+  check(S->lanesOff() == 0 && !b->on(), "Back to automation: dark while every lane plays");
+  r.shot("back-dark");
+  A->knobLaneOff("t:t1:vol", true);
+  A->knobLaneOff("t:t2:vol", true);
+  r.settle();
+  check(S->lanesOff() == 2 && b->on() && b->tip.find("2 lanes are off") != std::string::npos, "Back to automation: lit once lanes are off, and says how many");
+  r.shot("back-lit");
+  const size_t steps = S->history().undoSteps().size();
+  b->onClick();
+  r.settle();
+  check(S->lanesOff() == 0 && !b->on() && S->history().undoSteps().size() == steps + 1, "Back to automation: one press, one undo step, every lane plays");
+  A->undo();
+  r.settle();
+  check(S->lanesOff() == 2 && b->on(), "Back to automation: undo lights it again");
+}
+
 // the shortcuts window: click a key, press a new one (the old app's Settings > Keyboard shortcuts)
 void testKeyWindow(Rig& r) {
   frame::Registry& R = r.app->frame().cmds;
@@ -650,6 +682,7 @@ int main(int argc, char** argv) {
     testComfort(r);
     testPalette(r);
   }
+  testBack(out, out + "/state");
   {
     Rig r(out + "/state", out);
     r.open();

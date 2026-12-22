@@ -277,6 +277,7 @@ void installKeys(AppCore& app) {
   C("view.nextArea", "Next area: tracks, note editor, Mixer, devices, transport", "View", "jump focus keyboard", [ap] { ap->ui().nextArea(false); });
   C("view.prevArea", "Previous area", "View", "jump focus keyboard back", [ap] { ap->ui().nextArea(true); });
   auto flip = [ap](const char* id) { return [ap, id] { auto& p = ap->frame().prefs; p.set(id, frame::Json(!p.flag(id))); }; };
+  C("auto.back", "Back to automation (every lane that is off plays again)", "Edit", "override knob lanes on resume", [A] { A->backToAutomation(); });
   C("view.focus", "Focus on / off", "View", "distraction calm only arrangement transport map hide", flip("comfort.focus"), [ap] { return ap->frame().prefs.flag("comfort.focus"); });
   C("view.night", "Night on / off", "View", "dark warm brightness blue light eyes", flip("comfort.night"), [ap] { return ap->frame().prefs.flag("comfort.night"); });
   C("view.samples", "Samples on / off", "View", "sample browser drawer loops", [A] { if (A->onSamples) A->onSamples(); },

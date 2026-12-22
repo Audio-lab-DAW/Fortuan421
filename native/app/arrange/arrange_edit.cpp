@@ -102,6 +102,16 @@ void ArrangeScreen::refreshButtons() {
   fRedoBtn->setEnabled(fSong->canRedo());
   fUndoBtn->tip = fSong->canUndo() ? "Undo " + fSong->undoLabel() : "Nothing to undo";
   fRedoBtn->tip = fSong->canRedo() ? "Redo " + fSong->redoLabel() : "Nothing to redo";
+  if (const int off = fSong->lanesOff(); off != fLanesOff) {
+    fLanesOff = off;
+    fBackBtn->tip = off ? "Back to automation: " + std::to_string(off) + (off == 1 ? " lane is" : " lanes are") + " off and will play again" : "Back to automation: lights up when a lane is off, for example after you moved its knob by hand";
+    if (const BarControl* k = findControl("top.backToAutomation")) {
+      const_cast<BarControl*>(k)->tip = fBackBtn->tip;
+      if (k->named && pref) fBackBtn->tip = pref("ui.name." + k->id) + ". " + k->tip;  // a renamed button keeps its name in front
+    }
+    fBackBtn->setOn(off > 0);
+    fBackBtn->invalidate();
+  }
   fArchBtn->setText(fSong->arch.empty() ? "Archive" : "Archive (" + std::to_string(fSong->arch.size()) + ")");
   fName->setText((fSong->dirty() ? "• " : "") + fSong->name);
   frameStateChanged();
@@ -128,6 +138,15 @@ void ArrangeScreen::liveEdited() {
   // a drag step: only the timeline redraws (rows when a clip changes track); the rest follows on release
   updateRows();
   fTimeline->invalidate();
+}
+
+void ArrangeScreen::backToAutomation() {
+  if (!fSong) return;
+  const int n = fSong->lanesOff();
+  if (!fSong->lanesOn()) return;
+  edited(false);
+  autoChanged();
+  if (window()) window()->notify("Automation is back on " + std::to_string(n) + (n == 1 ? " lane" : " lanes"), 1);
 }
 
 void ArrangeScreen::autoChanged() {

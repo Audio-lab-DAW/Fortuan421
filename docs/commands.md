@@ -281,6 +281,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Pitch tool: retune the notes of an audio clip right on the clip |  | `cpt.tool` |
 | Select all clips | Cmd/Ctrl+A (arrangement) | `edit.selectAll` |
 | Scissors tool on / off |  | `tool.scissors` |
+| Back to automation (every lane that is off plays again) |  | `auto.back` |
 
 ## Transport
 
@@ -452,4 +453,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom tool | Z (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
 
-373 commands.
+374 commands.

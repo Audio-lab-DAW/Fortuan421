@@ -48,6 +48,8 @@ const Icon kRedo{16, {{"M10.5 4 13.5 7l-3 3", 1.7f}, {"M13 7H6.5a3.5 3.5 0 0 0 0
 const Icon kTime{16, {{"M2.6 8A5.4 5.4 0 1 0 4.2 4.2", 1.6f}, {"M1.8 2.6v2.6h2.6", 1.6f}, {"M8 5v3.2l2.1 1.4", 1.6f}}};
 const Icon kHelp{16, {{"M14.2 8a6.2 6.2 0 1 1-12.4 0a6.2 6.2 0 1 1 12.4 0z", 1.5f}, {"M6.1 6.3a1.9 1.9 0 1 1 2.7 1.7c-.5.3-.8.6-.8 1.2v.3M8 11.6v.1", 1.6f}}};
 const Icon kBell{20, {{"M5 14V9a5 5 0 0 1 10 0v5l1.5 2h-13zM8.5 17.5h3", 1.6f}}};
+// an automation line and an arrow back to it
+const Icon kBackAuto{16, {{"M2 13l3.5-4 3 2L14 5", 1.7f}, {"M9.5 2.5H4.5a2 2 0 0 0 0 4H6", 1.5f}, {"M7.8 .8 9.8 2.5 7.8 4.2", 1.5f}}};
 const Icon kAuto{16, {{"M2 12l3.5-5 3 3L14 3", 1.7f}}};
 const Icon kArchive{16, {{"M2 3.5h12v3H2zM3 6.5v6.5h10V6.5M6.5 9h3", 1.4f}}};
 const Icon kAxolotl{20, {{"M5.3 9.6Q3.5 8.3 3.4 6.1M4.8 11.3Q2.7 10.9 1.7 9.2M5.3 13.2Q3.3 13.9 2 13M14.7 9.6Q16.5 8.3 16.6 6.1M15.2 11.3Q17.3 10.9 18.3 9.2M14.7 13.2Q16.7 13.9 18 13", 1.4f},
@@ -834,6 +836,15 @@ void ArrangeScreen::buildTopBar() {
   fStatus = bar->add<HintLine>();
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
   fPhTime = bar->add<PlayheadTime>(this);
+  // Back to automation: takes its place from the hint line, no other button moves
+  WebGroup* gbk = group(32);
+  auto* back = gbk->add<WebButton>("", &kBackAuto, [this] { backToAutomation(); });
+  fBackBtn = back;
+  back->first = true;
+  back->grow();
+  back->ink = 0xff6f7482;
+  back->onInk = 0xffffc46b;
+  back->litTop = SkColorSetARGB(70, 255, 170, 60);
   // Grid (the one snap setting)
   WebGroup* gg = group(81);
   fSnapBtn = gg->add<WebButton>("Grid", &kMagnet);
@@ -977,6 +988,7 @@ void ArrangeScreen::buildTopBar() {
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
   barControl("top.samples", "Samples button", smp, 81, false, smp, true);
+  barControl("top.backToAutomation", "Back to automation button", back, 30, false, back, true);
   barControl("top.snap", "Grid button", fSnapBtn, 79, false, fSnapBtn, true);
   barControl("top.drag", "Drag mode button", ov, 93, false, ov, true);
   barControl("top.toolLeft", "Left-click tool", fToolBtn, 52.5f, false, fToolBtn, true);
