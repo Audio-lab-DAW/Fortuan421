@@ -162,7 +162,9 @@ class Song {
   bool dirty() const { return fStore.seq() != fSavedSeq; }
   // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from
   bool save(const std::string& path, std::string& err);
-  bool saveCopy(const std::string& path, std::string& err) const;  // the same file, but the song stays where and as it is (autosave)
+  static bool undoInFile;  // Settings > Project: the undo history goes into the song file, this many steps of it
+  static int undoKeep;
+  bool saveCopy(const std::string& path, std::string& err, bool history = true) const;  // the same file, but the song stays where and as it is (autosave)
   void restore(const fm::Value& song, const std::string& label) { commitRoot(song, label.c_str()); }  // one undo step
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
@@ -347,6 +349,9 @@ class Song {
   void mixSet(const char* label, int track, const char* key, fm::Value v);  // track -1: a top-level key; null v erases
   void editFx(const char* label, int track, const std::function<void(std::vector<fm::Value>&)>& f);
   fm::Store fStore;
+  void putHistory(const fm::pf::History& h);
+  fm::pf::History history4File() const;
+  mutable fm::pf::PieceCache fPieces;  // the pieces of the last save: what did not change since is not written out again
   fm::pf::Song fFile;  // the file as read (raw copies of audio and unchanged pieces on save)
   uint64_t fSavedSeq = 0;
   bool fLive = false;

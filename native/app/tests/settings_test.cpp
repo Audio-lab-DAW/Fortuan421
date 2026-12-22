@@ -632,6 +632,47 @@ void testTemplates(const std::string& out) {
       check(q->save("", err) && has("preview/wide.png") && fs::exists(fs::path(q->path).replace_extension(".png")), "The picture beside the song");
       p.set("project.pngNext", Json(false));
     }
+    {  // Undo and Redo work again after the song was closed and opened (the web app's history in the file)
+      song::Song* q = A->song();
+      auto& p = r.fr().prefs;
+      std::string err;
+      const std::string file = r.out + "/With undo.421", again = r.out + "/With undo 2.421";
+      auto part = [&](const std::string& f, const char* n) { std::string b, t; fm::zip::Reader z; return readFile(f, &b) && z.open(b, err) && z.get(n, 1u << 24, t, err) ? t : std::string(); };
+      auto pieces = [&](const std::string& f) { std::string b; fm::zip::Reader z; int n = 0; if (readFile(f, &b) && z.open(b, err)) for (auto& e : z.entries()) n += e.name.rfind("obj/", 0) == 0; return n; };
+      song::Song w;
+      check(w.openValue(q->value(), "undo") && !w.canUndo(), "A fresh song has no steps");
+      const std::string was = fm::json::toText(w.value().get("tracks"));
+      for (int i = 0; i < 50; ++i) w.setBpm(100 + i);
+      w.setTrackFlag(0, "mute", !w.tracks[0].mute);
+      w.setBpm(60);
+      w.undo();
+      w.undo();
+      check(w.bpm == 149 && w.saveCopy(file, err), "Saved with steps to undo and two to redo " + err);
+      song::Song b;
+      check(b.open(file, err) && b.bpm == 149 && !b.dirty(), "It opens as it was saved " + err);
+      check(b.history().undoSteps().size() == 40 && b.history().redoSteps().size() == 2, "40 steps back and 2 forward came with it");
+      check(b.undoLabel() == w.undoLabel() && b.redoLabel() == w.redoLabel(), "The steps keep their names");
+      check(b.undo() && b.bpm == 148 && b.undo() && b.bpm == 147 && b.dirty(), "Undo goes back through them");
+      check(b.redo() && b.redo() && b.bpm == 149, "Redo comes forward again");
+      check(fm::json::toText(b.value().get("tracks")) == was, "The tracks are the same after it");
+      check(b.redo() && b.tracks[0].mute != w.tracks[0].mute && b.redo() && b.bpm == 60 && !b.canRedo(), "Redo reaches the newest step");
+      b.undo();
+      check(b.save(again, err), "It is saved a second time " + err);
+      song::Song c;
+      check(c.open(again, err) && c.history().undoSteps().size() == 40 && c.history().redoSteps().size() == 1 && c.undo() && c.bpm == 149, "The second file has the steps too");
+      c.setBpm(77);
+      check(!c.canRedo() && c.undo() && c.bpm == 149, "A new change after opening is a step of its own");
+      const int n0 = pieces(again);
+      for (int i = 0; i < 3; ++i) { song::Song d; d.open(again, err); d.save(again, err); }
+      check(pieces(again) == n0, "Saving again and again does not make the file grow");
+      p.set("project.undoKeep", Json("20"));
+      check(w.saveCopy(file, err) && b.open(file, err) && b.history().undoSteps().size() == 20, "Settings: 20 steps");
+      p.set("project.undoKeep", Json("40"));
+      p.set("project.undoInFile", Json(false));
+      check(w.saveCopy(file, err) && part(file, "history/index.json").empty() && b.open(file, err) && !b.canUndo() && b.bpm == 149, "Switched off, the file has no history");
+      p.set("project.undoInFile", Json(true));
+      check(w.saveCopy(file, err, false) && part(file, "history/index.json").empty(), "A template gets none");
+    }
     {  // Settings > Export: presets of your own
       auto& p = r.fr().prefs;
       p.set("export.preset", Json("cd"));

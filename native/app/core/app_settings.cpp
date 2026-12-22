@@ -193,7 +193,12 @@ void AppCore::wireSettings() {
   applyRates();
   fUi.tipsOn = p.flag("general.tooltips");
   fFrame->timeMachine.setKeep((int)p.number("project.timeMachineKeep"));
-  p.observe([this, wheel](const std::string& id) {
+  auto undoFile = [&p] {
+    song::Song::undoInFile = p.flag("project.undoInFile");
+    song::Song::undoKeep = std::max(1, std::atoi(p.text("project.undoKeep").c_str()));
+  };
+  undoFile();
+  p.observe([this, wheel, undoFile](const std::string& id) {
     auto& p = fFrame->prefs;
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(true);
     else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter") sendListen();
@@ -201,6 +206,7 @@ void AppCore::wireSettings() {
     else if (id.rfind("arrange.", 0) == 0) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));
+    else if (id == "project.undoInFile" || id == "project.undoKeep") undoFile();
   });
 
   // ---- Project: backups at each save, snapshots, autosave

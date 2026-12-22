@@ -81,6 +81,7 @@ Parity ids covered: `window:ovKeys`, `window:cpuPop`, `window:uywM`, `window:toa
 
 ## Song files: tabs, templates, windows (task W1-A)
 
+- Undo history in the file: `history/index.json` in the web app's format (`model/pf421.h`: `History`, `readHistory`, `pack`). Every save writes the last undo and redo steps (Settings > Project, 40), nearest first until 15 % of the song's audio (32 to 256 MB) is used; a step is a list of `obj/` pieces, shared with the song's own. `Song::open` puts them back with `Store::restoreSteps` (states only, no operations). Pieces that nothing names are left out of the next save. Templates get no history. Versions an earlier app kept in the file stay in it; the native Time Machine keeps its own snapshots outside the song file.
 - `native/app/core/song_tabs.cpp`: up to seven songs in tabs; a waiting tab keeps its song (undo, view, play position). Its right-click menu is the web app's, entry for entry. Unsaved work of a closed tab is kept (`core/song_keep.cpp`; + > Bring back an unsaved song).
 - `core/song_windows.cpp`: New project (`project.new`) and Song info (`project.songInfo`). The cover is `info.coverId` (SHA-256) and the file part `cover/cover.jpg|png`.
 - `core/templates.{h,cpp}`: the five built-in templates (the web app's layouts: groups, returns, sends, master chain). Your own are whole songs in `<settings>/templates/<name>.421` (`project.saveTemplate`: everything, or tracks, devices and mixer).
