@@ -469,6 +469,20 @@ class WinWindow : public fn::Host {
     if (core) core->resized();
   }
 
+  // the window check (--selftest-window): 2 s with every frame presented, then 2 s as in use, where unchanged frames are skipped
+  void selftestStep(double now) {
+    if (selftestDir.empty()) return;
+    if (selftestStart < 0) selftestStart = now;
+    if (now - selftestStart < 2) core->ui().presentNext();
+    if (now - selftestStart <= 4) return;
+    const auto& st = core->stats();
+    std::ofstream(selftestDir + "/window.json")
+        << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
+        << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
+        << ",\"skipped\":" << core->ui().stats().framesSkipped << "}\n";
+    quit();
+  }
+
   void render() {
     if (!core || !swap) return;
     const double now = nowSec();
@@ -477,6 +491,7 @@ class WinWindow : public fn::Host {
     // (haveSlot), so the next turn paces on the desktop's refresh instead of waiting for a slot nobody gives back.
     if (!core->prepare(width, height, scale(), now)) {
       lastFrame = now;
+      selftestStep(now);
       skipped = true;
       return;
     }
@@ -507,17 +522,7 @@ class WinWindow : public fn::Host {
     lastFrame = now;
     if (interval > 0 && interval < 250) core->frameDone({cpu, gpuMs, interval});
 
-    if (!selftestDir.empty()) {
-      if (selftestStart < 0) selftestStart = now;
-      if (now - selftestStart > 4) {
-        const auto& st = core->stats();
-        std::ofstream(selftestDir + "/window.json")
-            << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
-            << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
-            << "}\n";
-        quit();
-      }
-    }
+    selftestStep(now);
   }
 
   // ---- input ----
@@ -806,7 +811,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
       TranslateMessage(&msg);
       DispatchMessageW(&msg);
     }
-    const bool need = ww.core->needsFrame(nowSec());
+    const bool need = ww.core->needsFrame(nowSec()) || !ww.selftestDir.empty();
     ww.wantFrame = false;
     if (!need) {
       ww.lastFrame = -1;
