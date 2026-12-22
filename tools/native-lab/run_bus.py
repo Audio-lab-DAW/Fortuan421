@@ -11,7 +11,14 @@ Task NB run 34: the routing scenes (groups, sends, returns, delay compensation, 
 The scenes whose bus holds a device that was written fresh since (the user's N5/N6, 28 Nov: native devices need not
 sound like the web ones: clipper, compressor, EQ since SND-4, reverb, side-chain, delay) are checked for "works": the
 same length, finite, two renders byte-identical, and the level within 12 dB of the web render (the routing reaches
-the device). The last line: "ALL PASS (n routing scenes identical, m fresh-device scenes work)" or "NOT ALL PASS".
+the device).
+
+22 Dec 2026: the references of the routing scenes were brought up to date, no sound changed. Three devices in them were
+improved on purpose after the references were made: Transient shaper (eb7a5c3b), Bitcrusher (db32b681) and Vocoder
+(a3e73aeb). They were taken out of groupfx, song, song128 and wide, and those four references were rendered again with the
+engine of 4b3b2a8d, which reproduced the web engine's renders of the full scenes bit for bit. The scenes no longer write a
+"delay" for a track: since 1.814 the engine works it out itself (BusGraph::planDelays), so a written one counted twice.
+pdc and pdcgrp still compare with the web engine's own renders. The last line: "ALL PASS (n routing scenes identical, m fresh-device scenes work)" or "NOT ALL PASS".
 """
 import itertools, json, math, os, struct, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
