@@ -440,6 +440,36 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.centerX() - w / 2, b.centerY() + 4, f, fillP(kInkLcd));
 }
 
+namespace {
+// the BAR box: takes the click; everything else goes on to the clock
+class BarBox : public View {
+ public:
+  explicit BarBox(ArrClock* c) : fC(c) { width(140); height(28); tip = "Position: bars, beats, sixteenths, ticks. Click: go to a bar"; }
+  bool pointer(const PointerEvent& e, SkPoint) override {
+    if (e.kind != PointerEvent::Down || e.button != 0) return false;
+    if (fC->onBar) fC->onBar();
+    return true;
+  }
+  std::string describe() const override { return "BAR box"; }
+
+ private:
+  ArrClock* fC;
+};
+
+// the Mixer button also turns the master up and down with the wheel
+class MixerButton : public WebButton {
+ public:
+  MixerButton(ArrangeScreen* s, const Icon* icon, std::function<void()> click) : WebButton("Mixer", icon, std::move(click)), fS(s) {}
+  bool scroll(const ScrollEvent& e, SkPoint) override { fS->nudgeMaster(e.dy); return true; }
+  void wake(double) override { fS->settleMaster(); }
+
+ private:
+  ArrangeScreen* fS;
+};
+}  // namespace
+
+ArrClock::ArrClock() { width(236); height(28); outset = 0; add<BarBox>(this); }
+
 void ArrClock::set(double beat, double bpm) {
   beat = std::max(0.0, beat);
   std::string a = barsText(beat);
@@ -720,12 +750,14 @@ void ArrangeScreen::buildTopBar() {
   auto* hp = gh->add<WebButton>("", &kHelp);
   hp->first = true;
   hp->grow();
-  hp->tip = "Help: tour, lessons, shortcuts, what is new";
-  hp->onClick = [this] { if (runCmd) runCmd("help.tour"); };
+  fHelpBtn = hp;
+  hp->onFn = [this] { return tutorial() != nullptr; };
+  hp->tip = "Tutorial mode: point at any button or area and an arrow explains what it does. Right-click: lessons, tour, shortcuts, what is new";
+  hp->onClick = [this] { toggleTutorial(); };
   hp->onRightClick = [this, hp] {
     SkRect r = hp->winRect();
     auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
-    openMenu(*window(), menuOf({{"Guided tour", R("help.tour")}, {"Lessons…", R("help.lessons")}, {"Keyboard shortcuts", R("help.shortcuts")},
+    openMenu(*window(), menuOf({{"Lessons…", R("help.lessons")}, {"Guided tour", R("help.tour")}, {"Keyboard shortcuts", R("help.shortcuts")},
                                 {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}}),
              {r.right() - 180, r.bottom() + 2});
   };
@@ -733,7 +765,8 @@ void ArrangeScreen::buildTopBar() {
   auto* bell = gb->add<WebButton>("", &kBell, [this] { if (runCmd) runCmd("view.notifications"); });
   bell->first = true;
   bell->grow();
-  bell->tip = "Recent notifications";
+  bell->tip = "Recent notifications. Right-click: which ones show as cards";
+  bell->onRightClick = [this, bell] { bellMenu(bell); };
   // the buttons that sit in the bottom bar now: made in buildBottom()
 }
 
@@ -867,6 +900,7 @@ void ArrangeScreen::buildBottom() {
     openMenu(*window(), items, {r.left(), r.top() - 64});
   };
   fClock = bar->add<ArrClock>();
+  fClock->onBar = [this] { askBar(); };
   bar->add<View>()->grow();
   // the Arrangement / Clips / Live switch and the loop dock (native, Ilja kept them)
   WebGroup* gv = group(168);
@@ -920,17 +954,19 @@ void ArrangeScreen::buildBottom() {
   };
   // the native Mixer button (Ilja kept it)
   WebGroup* gx = group(70);
-  auto* mx = gx->add<WebButton>("Mixer", &kMixer, [this] { toggleMixer(); });
+  auto* mx = gx->add<MixerButton>(this, &kMixer, [this] { toggleMixer(); });
+  mx->onRightClick = [this] { toggleMasterPop(); };
   fMixerBtn = mx;
   mx->first = true;
   mx->grow();
   mx->ink = 0xffdcdee6;
   mx->textInk = 0xffdcdee6;
   mx->onInk = SK_ColorWHITE;
-  mx->tip = "Show / hide the Mixer (X)";
+  mx->tip = "Show / hide the Mixer (X). Right-click: the master volume. Scroll: turn it up or down";
   fCpu = bar->add<CpuMeter>();
-  fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box";
+  fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box, right-click for the Performance settings";
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };
+  fCpu->onRightClick = [this] { if (runCmd) runCmd("settings.performance"); };
   // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
   barControl("transport.logo", "Fortuan menu button", logo, 36, true, logo);
   barControl("transport.assistant", "Assistant button", ai, 34, false, ai);

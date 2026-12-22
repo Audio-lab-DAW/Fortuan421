@@ -466,6 +466,7 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
     for (auto& l : fLayers) {
       if (l.v.get() == top) { above = true; continue; }
       if (!above) continue;
+      if (l.modal && !l.v->dimsUnder) continue;  // see-through: what is under it stays visible
       if (l.modal) ++dims;
       if (!l.v->fHidden) over.push_back(l.v->fFrame);
     }
@@ -573,7 +574,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
       if (fRoot) paintTree(fRoot.get(), c, x, r);
       if (fMat) fMat->meters.flush(c, fTheme);  // every meter of this area in one draw, over the tree, under the layers
       for (auto& l : fLayers) {
-        if (l.modal) {  // dim what is under a dialog
+        if (l.modal && l.v->dimsUnder) {  // dim what is under a dialog
           c->save();
           c->drawColor(SkColorSetARGB(110, 0, 0, 0));
           c->restore();
@@ -618,6 +619,15 @@ View* Window::hitTest(SkPoint p, View** layerOut) const {
     if (it->modal) return nullptr;  // a dialog blocks everything under it
   }
   if (layerOut) *layerOut = nullptr;
+  return fRoot ? hitIn(fRoot.get(), p) : nullptr;
+}
+
+View* Window::viewUnder(SkPoint p, const View* skip) const {
+  for (auto it = fLayers.rbegin(); it != fLayers.rend(); ++it) {
+    if (it->v.get() == fTip || it->v.get() == skip) continue;
+    if (View* h = hitIn(it->v.get(), p)) return h;
+    if (it->modal) return nullptr;
+  }
   return fRoot ? hitIn(fRoot.get(), p) : nullptr;
 }
 

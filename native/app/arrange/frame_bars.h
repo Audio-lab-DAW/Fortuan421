@@ -101,7 +101,8 @@ class TempoLcd : public NumberField {
 // BAR position (with the sixteenths ruler) and the time, side by side (the page's .lcd.mdtk pair)
 class ArrClock : public View {
  public:
-  ArrClock() { width(236); height(28); outset = 0; }
+  ArrClock();
+  std::function<void()> onBar;  // a click on the BAR box
   void set(double beat, double bpm);
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return false; }

@@ -58,6 +58,7 @@ std::vector<std::string> describeChanges(const Prefs& p) {
   for (auto& id : p.changedIds()) {
     const SettingRow* r = findSetting(id);
     if (!r && id.rfind("pianoroll.", 0) == 0) continue;  // the piano roll's own state (stage 10b), not a Settings row
+    if (!r && id.rfind("arrange.", 0) == 0) continue;    // the tool and drag mode picked in the top bar
     if (id.rfind("ui.hide.", 0) == 0) { out.push_back("Hidden control: " + id.substr(8)); continue; }
     if (id.rfind("ui.name.", 0) == 0) { out.push_back("Renamed control: " + id.substr(8) + ", now " + p.text(id)); continue; }
     std::string tab;

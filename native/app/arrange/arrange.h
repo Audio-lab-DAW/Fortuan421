@@ -72,6 +72,7 @@ class ArrClock;
 class MixerPanel;
 class AutoEditor;
 class PianoRoll;
+class MasterPop;
 
 // one control of the top or the bottom bar that can be hidden and renamed (the ids are the old app's)
 struct BarControl {
@@ -101,6 +102,18 @@ class ArrangeScreen : public View, public ClipsHost {
   void stop();
   void toggleLoop();
   void locate(double beat);   // the play position (plays from there when playing)
+  // the bars' own windows (master_pop.cpp, tutorial.cpp)
+  bool goToBar(const std::string& text);        // "33" or "33.2" = bar and beat; false = not a bar
+  void askBar();                                // asks for it (a click on the BAR box)
+  void toggleMasterPop();                       // the Mixer button's right-click: the master's fader and meters
+  MasterPop* masterPop() const { return *fMasterPop; }
+  void setMaster(double db, bool commit);       // heard at once; commit = one undo step
+  void nudgeMaster(float dy);                   // the wheel on the Mixer button
+  void settleMaster();
+  float masterPeak = 0;                         // the highest master level since the last Reset (1 = 0 dB)
+  void toggleTutorial();                        // the ? button: point at a control to have it explained
+  View* tutorial() const { return *fTutorial; }
+  Button* helpButton() const { return fHelpBtn; }
   bool playing() const { return fEngine->playing(); }
   double beatNow() const { return fBeat; }
   double cursor() const { return fCursor; }
@@ -411,6 +424,13 @@ class ArrangeScreen : public View, public ClipsHost {
   void logoMenu(View* at);
   void playMenu(View* at);
   void recordMenu(View* at);
+  void bellMenu(View* at);
+  void masterMeter(float l, float r);
+  std::shared_ptr<MasterPop*> fMasterPop = std::make_shared<MasterPop*>(nullptr);
+  std::shared_ptr<View*> fTutorial = std::make_shared<View*>(nullptr);
+  Button *fHelpBtn = nullptr;
+  double fMasterFrom = 0, fMasterAt = 0;
+  bool fMasterMoving = false;
   void flashStep(double beat, double bpm, bool playing);
   std::vector<BarControl> fBarControls;
   int fFlash = 0, fKickTrack = -1;
@@ -441,6 +461,7 @@ const ToolInfo& toolInfo(ArrangeScreen::Tool t);
 class ArrTimeline : public View {
  public:
   explicit ArrTimeline(ArrangeScreen* s) : fS(s) { grow(); clips = true; outset = 0; }
+  std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
@@ -497,6 +518,7 @@ class ArrTimeline : public View {
 class ArrHeaders : public View {
  public:
   explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; outset = 0; }
+  std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
@@ -548,6 +570,7 @@ class ArrRuler : public View {
   static constexpr float kH = 30, kRowA = 13, kRowB = 26;
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; outset = 0; }
   bool drawingLoop() const { return fLoopDraw; }
+  std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -565,6 +588,7 @@ class ArrRuler : public View {
 class ArrOverview : public View {
  public:
   explicit ArrOverview(ArrangeScreen* s) : fS(s) { grow(); clips = true; outset = 0; }
+  std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;
