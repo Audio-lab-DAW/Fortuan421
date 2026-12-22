@@ -284,6 +284,7 @@ class Song {
   // the page's clips while the song is shown (the page beside the song, arrange/loop_dock.h)
   bool moveOnLivePage(const std::string& clipId, const std::string& toTrack, double start);
   bool copyOntoLivePage(const fm::Value& clip, const std::string& toTrack, double start);  // a clip from anywhere
+  bool songClipToLivePage(const std::string& clipId, double start);  // taken off the song, onto the page (a dropped file)
   bool removeFromLivePage(const std::string& clipId);
   bool livePageToSong(const std::string& clipId, const std::string& toTrack, double at);   // a copy
   int copyToLive(const std::vector<std::string>& clipIds, bool* past = nullptr);  // copies of song clips; past = some run over the page end

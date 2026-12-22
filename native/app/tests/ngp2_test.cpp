@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <thread>
 
@@ -211,6 +212,30 @@ int main(int argc, char** argv) {
                           std::to_string(first) + ", " + std::to_string(second) + ")");
       }
     }
+    if (placed) {  // the same drop on the Live page beside the song: onto the page, not into the song, one undo step a file
+      ui::LoopDock* K = A->dock();
+      K->showPage(true);
+      A->setDock(true);
+      A->view().y0 = std::max(0.f, A->rowTop(target) - 100);
+      A->viewChanged();
+      settle(0.2);
+      const SkRect r = tl->winRect();
+      const float z = app->ui().zoom(), y = r.top() + A->rowTop(target) - A->view().y0 + A->rowHeight(target) / 2;
+      const size_t before = S->tracks[target].clips.size(), nt = S->tracks.size(), u0 = S->history().undoSteps().size();
+      app->filesDropped({toneA, toneB}, (r.left() + K->pageX(8) + 2) * z, y * z);
+      settle(0.1);
+      const auto& on = S->livePageClips[S->tracks[target].id];
+      check(on.size() == 2 && std::fabs(on[0].start - 8) < 1e-6 && on[1].start > 8 && S->tracks[target].clips.size() == before && S->tracks.size() == nt &&
+                S->history().undoSteps().size() == u0 + 2,
+            "two files dropped on the Live page beside the song land on the page at bar 3 (" + std::to_string(on.size()) + " there)");
+      A->undo();
+      A->undo();
+      check(S->livePageClips[S->tracks[target].id].empty() && S->tracks[target].clips.size() == before, "and undo takes them off again");
+      A->redo();
+      A->redo();
+      A->setDock(false);
+      settle(0.1);
+    }
     if (!placed) check(false, "a visible audio track row to drop on (track " + std::to_string(target) + (tl ? "" : ", no timeline") + ")");
   }
 
@@ -244,6 +269,50 @@ int main(int argc, char** argv) {
     check(thal::previewPlaying(), "421Thalamus holds the preview");
     e->previewStop();
     e.reset();
+    // a click on a clip parked in the clip dock is heard: the app with the real engine, in real time
+    app.reset();
+    app = std::make_unique<AppCore>(host, 0, false);
+    const auto T0 = std::chrono::steady_clock::now();
+    const double n0 = now;
+    float top = 0;
+    auto live = [&](double secs, const std::function<bool()>& until) {
+      const double end = now + secs;
+      top = 0;
+      std::vector<std::pair<std::string, song::Meter>> m;
+      while (now < end && !(until && until())) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(8));
+        frame(n0 + std::chrono::duration<double>(std::chrono::steady_clock::now() - T0).count() - now);
+        if (app->arrangement() && app->arrangement()->engine().meters(m)) for (auto& [id, v] : m) top = std::max({top, v.l, v.r});
+      }
+    };
+    live(0.2, nullptr);
+    check(app->openSong(songPath), "the song opens with 421Thalamus");
+    A = app->arrangement();
+    S = A->song();
+    live(20, [&] { return A->engine().statusJson().find("\"ok\":true") != std::string::npos; });
+    std::string notes;
+    for (auto& t : S->tracks) if (!t.bus && !t.mute && notes.empty()) for (auto& c : t.clips) if (c.midi && c.notes.size() > 3 && c.len <= 32) { notes = c.id; break; }
+    std::string err;
+    const std::string buf = S->addAudio(a441, a441, 44100, err), tone = S->addAudioClip(-1, buf, 0, "tone");
+    const std::string parkedN = S->parkClip(notes, -8, 60, true), parkedT = S->parkClip(tone, -20, 60, false);
+    A->edited(true);
+    live(3, nullptr);
+    live(1, nullptr);
+    const float quiet = top;
+    check(quiet < 0.001f, "nothing sounds before the click (" + std::to_string(quiet) + ")");
+    A->dock()->listen(parkedN);
+    live(2.5, nullptr);
+    check(top > 0.001f && A->dock()->listening() == parkedN, "a parked note clip is heard on its instrument (" + std::to_string(top) + ")");
+    A->dock()->listen(parkedN);
+    live(3, nullptr);
+    live(0.5, nullptr);
+    check(top < 0.01f && A->dock()->listening().empty(), "a second click stops it, no note hangs (" + std::to_string(top) + ")");
+    A->dock()->listen(parkedT);
+    live(0.4, nullptr);
+    check(thal::previewPlaying(), "a parked audio clip is heard");
+    A->dock()->listen(parkedT);
+    live(0.3, nullptr);
+    check(!thal::previewPlaying(), "and stops on a second click");
   }
 #else
   if (engine) check(false, "--engine needs a build with FN_ENGINE");

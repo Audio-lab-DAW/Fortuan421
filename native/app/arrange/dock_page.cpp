@@ -23,6 +23,11 @@ void LoopDock::showPage(bool on) {
   fS->viewChanged();
 }
 
+double LoopDock::pageBeatAt(float x) const {
+  if (!page || !fS->song() || fS->song()->liveOn || x < pageX(0) || x >= pageX(pageBeats())) return -1;
+  return std::clamp(fS->snapBeat((x - pageX(0)) / pageZoom(), false), 0.0, std::max(0.0, pageBeats() - 0.25));
+}
+
 std::vector<LoopDock::PageClip> LoopDock::pageClips() const {
   std::vector<PageClip> r;
   const song::Song* S = fS->song();

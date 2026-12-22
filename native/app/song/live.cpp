@@ -241,6 +241,19 @@ bool Song::copyOntoLivePage(const Value& clip, const std::string& to, double sta
   commitRoot(pageEdited(value(), [&](PageRows& rows) { putOn(rows, to, c); }), "Copy to Live");
   return true;
 }
+bool Song::songClipToLivePage(const std::string& id, double start) {
+  int t, i;
+  if (liveOn || !findClip(id, t, i)) return false;
+  const Value T = value().get("tracks"), C = T.at((size_t)t).get("clips");
+  Value clip;
+  std::vector<Value> rest;
+  for (size_t k = 0; k < C.size(); ++k) if (text(C.at(k).get("id")) == id) clip = C.at(k); else rest.push_back(C.at(k));
+  if (!clip.isObj()) return false;
+  const std::string track = tracks[(size_t)t].id;
+  const Value R = with(value(), "tracks", put(T, (size_t)t, with(T.at((size_t)t), "clips", fm::makeArr(std::move(rest)))));
+  commitRoot(pageEdited(R, [&](PageRows& rows) { putOn(rows, track, with(clip, "start", Value::num(std::max(0.0, start)))); }), "Add audio to Live");
+  return true;
+}
 bool Song::removeFromLivePage(const std::string& id) {
   if (liveOn) return false;
   bool found = false;

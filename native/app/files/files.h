@@ -99,7 +99,7 @@ class FileServices {
   void saveAs(std::function<void(bool saved)> done = nullptr);
   void importAudio();
   bool placeAudio(const std::string& path, std::string& err);  // at the play position, on the selected track
-  bool placeAudioAt(const std::string& path, int track, double beat, std::string& err);  // task NGP2: a drop on a track row
+  bool placeAudioAt(const std::string& path, int track, double beat, std::string& err, bool livePage = false);  // task NGP2: a drop on a track row (or on the Live page beside the song)
   // ---- Record (record.cpp, task RECB). Goes to the armed tracks: audio tracks take the input, instrument tracks the notes
   // played on them (MIDI keyboard, Push, keyboard piano, Chord Match). Nothing armed = the selected track; an audio input
   // with no audio track = a new one. With the loop on, every pass adds its notes (overdub). One undo step.

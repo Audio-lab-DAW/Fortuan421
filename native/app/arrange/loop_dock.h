@@ -31,6 +31,7 @@ class LoopDock {
   // what lies left of the song start: the loops, or the current Live page at its own zoom (the old app showed the page)
   bool page = true;
   void showPage(bool on);
+  double pageBeatAt(float x) const;                        // the snapped beat of the page at timeline x, -1 = not over it
   double pageBeats() const;
   double pageZoom() const;                                 // points per beat: the whole page is readable, at least the song's zoom
   float pageX(double beat) const { return xOf(0) - float((pageBeats() + 4 - beat) * pageZoom()); }

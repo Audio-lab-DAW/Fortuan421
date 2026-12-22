@@ -180,7 +180,7 @@ linked engine and checks the scene plays the render.
 - Grids outside the song: Settings `arrange.gridDock` (left of the start) and `arrange.gridAfter` (after the end), also in the Grid menu.
 - Arrange screen: Arrangement / Clips / Live buttons + Dock + Latency (arrange_clips.cpp); clip menu: "Copy to the Clips view", "Park in the loop dock". Latency Off / Auto / On: clips are drawn without note or waveform pictures; meters are never touched.
 - Test: `fortuan_native_clips_test` (ctest clips) with real pointer events and a recording engine; `fortuan_native_play_test` launches a note slot and an audio slot in the real engine.
-- Not done (later): looping envelopes with their own length; files dropped on the Live page beside the song; recording sound into slots; scene tempo; time signatures other than 4/4; devices on clips inside slots.
+- Not done (later): looping envelopes with their own length; recording sound into slots; scene tempo; time signatures other than 4/4; devices on clips inside slots.
 
 ## The web app's frame (task WLP stream 1, 21 Dec 2026)
 
