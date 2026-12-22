@@ -497,10 +497,19 @@ void Push1::padMsg(int note, int vel, bool on) {
 
 void Push1::touch(int note, bool on) {
   if (note == 12) return;  // the touch strip's touch
-  if (on) { fTouched = note; return; }
+  const bool dial = page() == Page::Device || page() == Page::Volume || page() == Page::Pan;
+  if (on) {
+    fTouched = note;
+    if (note <= 7 && dial) {
+      const std::string id = knobParam(note);
+      if (!id.empty()) { fM.gestureBegin(id); fTouchId[note] = id; }
+    }
+    return;
+  }
   if (fTouched == note) fTouched = -1;
   if (note <= 7) {  // a turn ended: one undo step
-    std::string id = page() == Page::Device || page() == Page::Volume || page() == Page::Pan ? knobParam(note) : "";
+    std::string id = dial ? knobParam(note) : "";
+    if (fTouchId.count(note)) { id = fTouchId[note]; fTouchId.erase(note); }  // the page may have changed under the hand
     if (!id.empty()) { fM.gestureEnd(id); fAcc.erase(id); }
   }
 }
@@ -610,11 +619,20 @@ void Push1::encoder(int cc, int raw) {
 
 void Push1::flash() { fFlashT = fHub.now(); }
 
+void Push1::closeBrowser() {
+  if (fBrKind < 0) return;
+  fBrKind = -1;
+  fM.browseCancel();
+}
+
 void Push1::openBrowser(int kind) {
-  if (fBrKind == kind) { fBrKind = -1; return; }
+  if (fBrKind == kind) { closeBrowser(); return; }
+  closeBrowser();
   fBrKind = kind;
-  fBrSel = {0, 0, 0};
-  fBrLevel = 1;
+  std::vector<int> st = fM.browseStart(kind, fDevice);
+  st.resize(3);
+  fBrSel = {st[0], st[1], st[2]};
+  fBrLevel = kind == 2 ? 2 : 1;
   fScales = false;
   fRepeatPage = false;
 }
@@ -622,18 +640,42 @@ void Push1::openBrowser(int kind) {
 void Push1::browserTurn(int knob, int dir) {
   if (!dir) return;
   const int level = knob / 2;
-  std::vector<int> path(fBrSel.begin(), fBrSel.begin() + level);
-  CList L = fM.browse(fBrKind, level, path);
-  if (L.items.empty()) return;
-  const int step = knob % 2 ? std::max(1, (int)L.items.size() / 8) : 1;
-  fBrSel[level] = std::clamp(fBrSel[level] + dir * step, 0, (int)L.items.size() - 1);
-  for (int l = level + 1; l < 3; l++) fBrSel[l] = 0;
+  auto size = [&](int lv) { return (int)fM.browse(fBrKind, lv, {fBrSel[0], fBrSel[1], fBrSel[2]}).items.size(); };
+  const int n = size(level);
+  if (!n) return;
   fBrLevel = level;
+  int at = fBrSel[level] + dir * (knob % 2 ? std::max(1, n / 8) : 1);
+  // past the end of a group the list goes on in the next one (devices; in Browse: presets)
+  const bool inGroup = fBrKind == 2 ? level == 2 : level == 1;
+  if (inGroup && (at < 0 || at >= n)) {
+    const int g = fBrSel[0] + (at < 0 ? -1 : 1);
+    if (g < 0 || g >= size(0)) at = std::clamp(at, 0, n - 1);
+    else {
+      fBrSel[0] = g;
+      at = at < 0 ? std::max(0, size(level) - 1) : 0;
+    }
+  }
+  fBrSel[level] = std::clamp(at, 0, std::max(0, size(level) - 1));
+  if (fBrKind == 2) {
+    if (level == 1) {  // another device: its own presets, from the one it has now
+      fM.browseCancel();
+      std::vector<int> st = fM.browseStart(2, -1, fBrSel[1]);
+      st.resize(3);
+      fBrSel = {st[0], st[1], st[2]};
+    } else {
+      if (level == 0) fBrSel[2] = 0;
+      fM.browsePreview(2, {fBrSel[0], fBrSel[1], fBrSel[2]});
+    }
+    return;
+  }
+  for (int l = level + 1; l < 3; l++) fBrSel[l] = 0;
 }
 
 void Push1::browserSelect() {
-  fM.browseAdd(fBrKind, {fBrSel[0], fBrSel[1], fBrSel[2]});
+  const int kind = fBrKind;
   fBrKind = -1;
+  fDevice = kind == 2 ? fDevice : -1;
+  fM.browseAdd(kind, {fBrSel[0], fBrSel[1], fBrSel[2]});
   flash();
 }
 
@@ -661,7 +703,7 @@ void Push1::button(int cc, bool down) {
   if (cc == Repeat || cc == Scales || cc == Quantize) {
     if (!down) { releaseHold(cc); return; }
     if (fShift) {
-      if (cc == Quantize) fM.quantize();
+      if (cc == Quantize) fM.quantize(fQuantGrid, fQuantAmt / 100.0);
       return;
     }
     // tap acts at once (feels instant); still down at the hold time = the hold page, and the tap is taken back
@@ -671,13 +713,13 @@ void Push1::button(int cc, bool down) {
     fSnapScales = fScales;
     fSnapRepeat = fRepeatPage;
     fSnapArp = fArp.on;
-    if (cc == Quantize) { fM.quantize(); return; }
+    if (cc == Quantize) { fM.quantize(fQuantGrid, fQuantAmt / 100.0); return; }
     if (cc == Scales) {
-      fBrKind = -1;
+      closeBrowser();
       fScales = !fScales;
       if (fScales) fRepeatPage = false;
     } else {
-      fBrKind = -1;
+      closeBrowser();
       if (!fArp.on) { fArp.setOn(true, now); fRepeatPage = true; fScales = false; }
       else if (fRepeatPage) { fArp.setOn(false, now); fRepeatPage = false; }
       else { fRepeatPage = true; fScales = false; }
@@ -708,7 +750,7 @@ void Push1::button(int cc, bool down) {
     else fM.setArm(t, !ts[t].arm);
     return;
   }
-  auto closeOverlays = [&] { fBrKind = -1; fScales = false; fRepeatPage = false; };
+  auto closeOverlays = [&] { closeBrowser(); fScales = false; fRepeatPage = false; };
   switch (cc) {
     case Play: playPress(); break;
     case Rec: fM.record(); break;
@@ -750,7 +792,7 @@ void Push1::button(int cc, bool down) {
       fMode = fMode == Mode::Session ? Mode::Note : Mode::Session;
       break;
     case p1::Device:
-      if (fBrKind == 0) { fBrKind = -1; break; }
+      if (fBrKind == 0) { closeBrowser(); break; }
       if (fPage == Page::Device && !fScales && !fRepeatPage && fBrKind < 0) { openBrowser(0); break; }
       closeOverlays();
       if (fMode == Mode::Mixer) fMode = Mode::Note;
@@ -1124,9 +1166,9 @@ void Push1::wantScreen(Want& w) {
   auto nameCell = [&](int i, const std::string& n) { return fTouched == i ? upper(shortName(n, 8)) : shortName(n, 8); };
 
   if (pg == Page::Browser) {
-    static const char* what[4] = {"Instruments", "Effects", "Presets", "New track"};
+    static const char* what[4] = {"Device", "Effect", "Device", "Instrument"};
     std::vector<std::string> title, r1, r2, r3;
-    std::vector<int> path;
+    const std::vector<int> path(fBrSel.begin(), fBrSel.end());
     for (int lv = 0; lv < 3; lv++) {
       CList l = fM.browse(fBrKind, lv, path);
       const int s = std::clamp(fBrSel[lv], 0, std::max(0, (int)l.items.size() - 1));
@@ -1137,11 +1179,11 @@ void Push1::wantScreen(Want& w) {
       r1.push_back(row(0));
       r2.push_back(row(1));
       r3.push_back(row(2));
-      path.push_back(s);
     }
-    title.push_back("Select: add");
-    r1.push_back(fBrKind == 3 ? "new track" : fBrKind == 2 ? "to " + shortName(tname, 13) : "on " + shortName(tname, 13));
-    r2.push_back(what[fBrKind]);
+    const bool newTrack = fBrKind == 3 || fM.browse(fBrKind, 1, path).newTrack;
+    title.push_back(fBrKind != 2 ? "Select: add" : fM.browse(2, 2, path).items.empty() ? "No presets" : "Select: use");
+    r1.push_back(newTrack ? "As a new track" : "On " + shortName(tname, 13));
+    r2.push_back("");
     r3.push_back("Same button: back");
     L = {cells4(title), cells4(r1), cells4(r2), cells4(r3)};
     return;

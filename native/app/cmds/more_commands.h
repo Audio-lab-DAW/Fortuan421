@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "value.h"
+
 namespace fn {
 class AppCore;
 namespace cmds {
@@ -21,6 +23,7 @@ const std::vector<std::string>& moreCommandIds();
 // helpers the tests call directly
 // a new track with instrument `type` (catalog id) after the selected track; returns its index (-1 = unknown type)
 int addInstrumentTrack(AppCore& app, const std::string& type);
+int addInstrumentTrack(AppCore& app, const std::string& type, const fm::Value& inst);  // with these settings (a preset)
 // effect `type` at the end of track t's chain; false = unknown type or not a track that takes effects
 bool addEffect(AppCore& app, int track, const std::string& type);
 // the metronome click list for the engine's 'click' command: beats 0..end, accent on each bar (4/4)

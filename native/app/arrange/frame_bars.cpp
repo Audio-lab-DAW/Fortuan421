@@ -937,6 +937,7 @@ void ArrangeScreen::frameStateChanged() {
   if (fTopBar) fTopBar->invalidate();
   if (fTransport) fTransport->invalidate();
   if (fRecBtn) fRecBtn->setText(autoRec == AutoRec::Off ? "Read" : autoRec == AutoRec::Touch ? "Touch" : "Latch");
+  if (onState) onState();
 }
 
 // ============================================================================================ Map

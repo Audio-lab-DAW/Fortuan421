@@ -178,6 +178,9 @@ struct TestHost : Host {
 };
 }  // namespace
 
+int pushAppChecks(const std::string& out);  // push_app_test.cpp
+int learnAppChecks(const std::string& out);  // tests/learn_app_test.cpp
+
 int main(int argc, char** argv) {
   std::string out = "ctl-out";
   for (int i = 1; i + 1 < argc; i++)
@@ -473,10 +476,11 @@ int main(int argc, char** argv) {
   model.notes.clear();
   m.inject("in:kb", {0x90, 60, 64});
   check(!model.notes.empty() && model.notes.back().p == 60, "keyboard keys play the selected track");
-  hub.learn("fx:t0:0:Drive");
+  model.vals["fx:t0:0:Drive"] = 0.4;
+  hub.maps().learnOne("fx:t0:0:Drive");
   m.inject("in:kb", {0xB0, 21, 5});
-  check(hub.maps().size() == 1 && hub.learning().empty(), "MIDI learn: the next control moved is bound");
-  m.inject("in:kb", {0xB0, 21, 127});
+  check(hub.maps().all().size() == 1 && !hub.maps().learnOn(), "MIDI learn: the next control moved is bound");
+  for (int v : {40, 60, 90, 127}) m.inject("in:kb", {0xB0, 21, (uint8_t)v});
   check(std::fabs(model.vals["fx:t0:0:Drive"] - 1.0) < 1e-6, "the learned knob moves Drive");
 
   // ---- the app's Push window: a picture, a click on a pad plays
@@ -519,6 +523,8 @@ int main(int argc, char** argv) {
   check(dark == 64 && !hub.push(), "every pad dark, profile gone");
   check(asked >= 0, "the hub asked the frame clock for wakes (no timers of its own)");
 
+  gFails += pushAppChecks(out + "/app");
+  gFails += learnAppChecks(out + "/app");
   std::printf("%s: %d failed\n", gFails ? "FAILED" : "all passed", gFails);
   return gFails ? 1 : 0;
 }

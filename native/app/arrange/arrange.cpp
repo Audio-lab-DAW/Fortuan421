@@ -70,6 +70,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
 void ArrangeScreen::toggleMixer() {
   fMixer->open(fMixer->hidden());
   fMixerBtn->setOn(!fMixer->hidden());
+  if (onState) onState();
 }
 
 bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
@@ -170,7 +171,6 @@ void ArrangeScreen::syncLiveTracks() {
   if (fTrackIndex.count(armTrack)) ids.push_back(armTrack);
   int ti, ci;
   if (fPiano && fPiano->isOpen() && fSong->findClip(fPiano->clipId, ti, ci)) ids.push_back(fSong->tracks[ti].id);
-  if (moreLive) moreLive(ids);
   fEngine->liveTracks(std::move(ids));
 }
 
@@ -185,6 +185,9 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (!s) return false;
   if (playing()) fEngine->stop();
   if (fPiano && !fPiano->clipId.empty()) fPiano->close();
+  fTurns.clear();
+  fHands.clear();
+  fMasterLive = false;
   fSong = std::move(s);
   fLaunch.bind(fSong.get(), fEngine.get());
   fLaunch.needTransport = [this] { if (!playing()) play(fCursor); };
@@ -424,10 +427,11 @@ bool ArrangeScreen::tick(double now) {
     if (changed) { ++stats.meterUpdates; fHeaders->metersChanged(old); }
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
+  const bool turning = !fTurns.empty() && stepTurns(now);
   fWasPlaying = pl;
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
-  if (pl || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
+  if (pl || turning || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
@@ -724,6 +728,17 @@ SkRect ArrHeaders::volRect(int t) const {
   if (!fS->hdrShow[ArrangeScreen::HdrVolume]) return SkRect::MakeXYWH(kHdrAway, y + 28, 80, 15);
   return SkRect::MakeLTRB(contentX(t) + (fS->hdrShow[ArrangeScreen::HdrPicture] ? 38 : 2), y + 28,
                           bounds().width() - (fS->hdrShow[ArrangeScreen::HdrPan] ? 76 : 21), y + 43);
+}
+void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
+  song::Song* s = fS->song();
+  if (!s) return;
+  for (int t = 0; t < (int)s->tracks.size() && t < (int)fS->fRowY.size(); ++t) {
+    const SkRect v = volRect(t), p = panRect(t);
+    if (v.bottom() < 0 || v.top() > bounds().height()) continue;
+    out.push_back({"t:" + s->tracks[t].id + ":vol", v});
+    out.push_back({"t:" + s->tracks[t].id + ":pan", p});
+  }
+  out.push_back({"ms", masterRect(1)});
 }
 SkRect ArrHeaders::iconRect(int t) const {
   float y = fS->fRowY[t] - fS->fV.y0;

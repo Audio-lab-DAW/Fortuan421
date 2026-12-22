@@ -155,6 +155,14 @@ double PianoRoll::snapB(double b, bool free) const {
   return std::round(b / snap) * snap;
 }
 
+void PianoRoll::setKey(int r, int sc) {
+  root = std::clamp(r, 0, 11);
+  scale = std::clamp(sc, 0, (int)pr::scales().size() - 1);
+  refreshBar();
+  fCanvas->invalidate();
+  settingsChanged();
+}
+
 bool PianoRoll::openClip(const std::string& id) {
   song::Song* S = fS->song();
   int ti, ci;

@@ -55,6 +55,7 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const char* key, fm::Value v, bool reload)> write;
   std::function<void(const std::string& listJson)> params;
   std::function<void(const std::string& deviceId)> modulators;
+  std::function<void(const std::string& pid, std::vector<ui::MenuItem>& items)> knobItems;  // MIDI learn's rows of a knob's menu
   // a knob by its id (song/knobs.h), n = 0..1: 0 press, 1 move, 2 release, 3 one step without a press. 0 = the dock sets the
   // engine and the song, 1 = the engine has it already (a modulated knob), 2 = its lane is being written, the song's value stays
   std::function<int(const std::string& pid, double n, int phase)> touch;
@@ -93,6 +94,7 @@ class DevicesDock : public ui::View {
   // right click: on an effect (Turn off, Copy, Paste after this, Duplicate, Delete), on the empty area (Add effect, Paste)
   std::vector<ui::MenuItem> effectMenu(const std::string& id);
   std::vector<ui::MenuItem> areaMenu();
+  void knobSpots(std::vector<KnobSpot>& out) const override;
   uint64_t paramsSent = 0, writes = 0;
 
  private:

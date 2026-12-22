@@ -9,6 +9,7 @@
 // recorded once into an SkPicture in beat units and replayed with a matrix, so zooming never rebuilds them.
 #pragma once
 #include <atomic>
+#include <map>
 #include <memory>
 #include <thread>
 #include <set>
@@ -158,6 +159,11 @@ class ArrangeScreen : public View, public ClipsHost {
   // already. Written: Touch / Latch write the lane, the song's own value stays.
   enum class Touched { Free, Moved, Written };
   Touched touchKnob(const std::string& pid, double n, int phase);
+  // a knob turned from outside the window (a controller): the engine hears every step, the song and the views follow once a
+  // frame, and the whole turn is one undo step. pid as in song/knobs.h, or "ms" = the master volume. n = 0..1.
+  void turnKnob(const std::string& pid, double n);
+  void holdKnob(const std::string& pid, bool on);  // a touch-sensitive knob in the hand: the turn ends on release, not by itself
+  double knobNow(const std::string& pid) const;    // 0..1, a turn in progress included; -1 = no such knob
   void noteKnob(const std::string& pid) { fLastKnob = pid; }  // the last knob touched (command auto.lastKnob)
   const std::string& lastKnob() const { return fLastKnob; }
   bool knobOwned(const std::string& pid) const;               // a lane, a modulator or the recording has a say
@@ -205,6 +211,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string snap = "1/16";
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
+  std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
   std::function<void(int track)> onEditTrack;       // task WLP2: the header's e button (AppCore shows the devices dock)
   std::string armTrack;                             // task WLP2: the header's record button (lit on this track id)
@@ -217,9 +224,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void setHdr(int part, bool on);
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
   // task SPB: tells the engine which tracks must answer at once: the selected one, the armed one, the open piano roll's
-  // and the controllers' (moreLive adds those). Runs with the meters and when playback starts.
+  // (the controllers play these same tracks). Runs with the meters and when playback starts.
   void syncLiveTracks();
-  std::function<void(std::vector<std::string>& ids)> moreLive;
   // task NGP7: a MIDI clip dragged onto an audio track goes back and is bounced to audio there (the page's akbounce)
   std::function<void(const std::string& clipId, int dstTrack, double beat)> onMidiOnAudio;
   bool autoZoom = false;                            // task NGP7: the selected track opens tall (view.autozoom)
@@ -342,6 +348,13 @@ class ArrangeScreen : public View, public ClipsHost {
   } fRec;
   void recStep(double beat, bool force = false);
   void recFinish(double beat);
+  struct Turn { double n = 0, at = 0; bool dirty = false; };
+  std::map<std::string, Turn> fTurns;      // knob_turn.cpp
+  std::set<std::string> fHands;            // knobs held by a hand on the controller
+  bool fMasterLive = false;
+  void writeTurn(const std::string& pid, double n);
+  void endTurn(const std::string& pid);
+  bool stepTurns(double now);              // once a frame; true while a turn is open
   void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
   void sendKnob(const song::Knob& k, double n);
   std::vector<std::string> fAutoPids;      // the knobs in the engine's list
@@ -435,6 +448,7 @@ class ArrHeaders : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void knobSpots(std::vector<KnobSpot>& out) const override;
   void metersChanged(const std::vector<song::Meter>& old);
   SkRect meterRect(int track) const;
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes

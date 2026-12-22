@@ -116,6 +116,7 @@ jobs:
           { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
         run: |
+          set -o pipefail
           build/fortuan_native_ctl_test --out nui-out/ctl | tee ctl.txt
           { echo "### Linux controllers"; echo; echo '```'; tail -3 ctl.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Device panels and browser drawer (every device of the catalog, stage 9)
