@@ -12,6 +12,9 @@
 #import <QuartzCore/QuartzCore.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
+#include <signal.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -177,7 +180,12 @@ class MacWindow : public fn::Host {
   void quit() override { [NSApp terminate:nil]; }
   NSRect imeRect = NSMakeRect(40, 200, 10, 20);  // view points (flipped), from the focused text field's caret
   void setTextInputRect(float x, float y, float w, float h) override { imeRect = NSMakeRect(x, y, w, h); }
+  std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
   std::string settingsDir() override {
+    if (!ownSettings.empty()) {
+      [NSFileManager.defaultManager createDirectoryAtPath:@(ownSettings.c_str()) withIntermediateDirectories:YES attributes:nil error:nil];
+      return ownSettings;
+    }
     NSURL* base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
                                                        inDomains:NSUserDomainMask]
                       .firstObject;
@@ -621,6 +629,7 @@ int main(int argc, const char* argv[]) {
     const bool haveGpu = gGpu.make();
     if (!selftest.empty()) {  // CI: offscreen Metal, no window
       MacWindow host;
+      host.ownSettings = selftest + "/settings";
       return fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
     }
     if (!haveGpu) {
@@ -638,6 +647,7 @@ int main(int argc, const char* argv[]) {
 
     static MacWindow mw;  // lives as long as the app
     mw.selftestDir = selftestWindow;
+    if (!selftestWindow.empty()) mw.ownSettings = selftestWindow + "/settings";
     NSRect frame = NSMakeRect(0, 0, 1280, 800);
     mw.window = [[NSWindow alloc]
         initWithContentRect:frame
@@ -652,7 +662,7 @@ int main(int argc, const char* argv[]) {
     mw.window.delegate = del;
     mw.window.releasedWhenClosed = NO;
     [mw.window center];
-    [mw.window setFrameAutosaveName:@"FortuanNativeMain"];  // own defaults domain (com.fortuan.421.native)
+    if (mw.ownSettings.empty()) [mw.window setFrameAutosaveName:@"FortuanNativeMain"];  // own defaults domain (com.fortuan.421.native)
     mw.view = [[FNView alloc] initWithFrame:frame];
     mw.view.host = &mw;
     mw.window.contentView = mw.view;
@@ -669,6 +679,14 @@ int main(int argc, const char* argv[]) {
     mw.halfRes = mw.core->frame().prefs.flag("performance.halfRes");
     mw.updateDrawableSize();
     [NSApp activateIgnoringOtherApps:YES];
+    // asked to end from outside (kill, a script): keep the unsaved changes and end cleanly, it is not a crash
+    signal(SIGTERM, SIG_IGN);
+    static dispatch_source_t term = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());
+    dispatch_source_set_event_handler(term, ^{
+      mw.core->endNow();
+      _exit(0);
+    });
+    dispatch_resume(term);
     [NSApp run];
   }
   return 0;

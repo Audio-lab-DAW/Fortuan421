@@ -283,6 +283,11 @@ void AppCore::keepUnsaved() {
   if (fAutosaveSeq == s->store().seq()) fUi.notify("“" + s->name + "” had unsaved changes: File > Open the last autosave brings them back", 1);
 }
 
+void AppCore::endNow() {
+  keepUnsaved();
+  fFrame->shutdown();
+}
+
 bool AppCore::mayQuit() {
   song::Song* s = fArr->song();
   if (fQuitOk || fFrame->down() || !s || !s->dirty() || !fFrame->prefs.flag("general.confirmClose")) return fQuitOk = true;
