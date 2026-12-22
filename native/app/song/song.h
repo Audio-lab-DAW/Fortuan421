@@ -667,6 +667,13 @@ class Song {
   std::string addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut = nullptr);
   // one undo step: a new audio track after track `after` (past a group's members, in its group; -1 = at the end) with one clip
   std::string addAudioTrack(int after, const std::string& trackName, const std::string& buf, double beat, const std::string& clipName, const char* label, int* trackOut = nullptr);
+  // one undo step: split stems as audio tracks, one per stem (its buffer from addAudio). clip = the clip they were split
+  // from: they come under its track in its place (a repeated clip with all its repeats), with its length, warp, fades and
+  // envelopes and the track's level, pan, sends and output, and the clip goes; its track goes too when nothing else is on
+  // it. clip "" = new tracks at the end, from beat 0. false = no such clip, or its track is frozen
+  struct Stem { std::string name, buf; SkColor color = 0xff4cc9f0; };
+  bool onlyClips(int track) const;  // an audio track with nothing else on it, and nothing that listens to it
+  bool addStems(const std::string& clip, const std::vector<Stem>& stems, int* firstTrack = nullptr);
   const std::string& audioDir() const { return fAudioDir; }
   // the pictures saved at the front of every .421 (preview/icon.png 512x512, preview/wide.png 1280x720, read by the
   // Finder / Explorer thumbnail extensions), as {name, png}; set by the app's file services (empty = none)

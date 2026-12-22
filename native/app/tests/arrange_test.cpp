@@ -483,6 +483,24 @@ int main(int argc, char** argv) {
     check(drawn <= 3, "nothing draws once the zoom has run out");
     A->view().ppb = 12; A->setTrackScale(1); A->view().x0 = 200; A->view().y0 = 300; A->viewChanged();
     settle(0.1);
+    {  // the song's end is no wall: the view goes on to the right at every zoom, and the Map brings it back
+      for (double ppb : {2.0, 12.0}) {
+        A->view().ppb = ppb; A->view().x0 = 0; A->viewChanged();
+        ScrollEvent r;
+        const SkRect tl = A->timeline()->winRect();
+        r.x = tl.centerX(); r.y = tl.centerY(); r.precise = true;
+        r.dx = float(-(S->endBeat + 500) * ppb);
+        app.scroll(r);
+        frame();
+        check(isNear(A->view().x0, S->endBeat + 500, 0.1), "scrolling right goes on past the song's end (" + std::to_string(ppb) + " points a beat)");
+      }
+      shot("past-the-end");
+      b = O->viewBox();
+      pull({b.centerX(), b.centerY()}, {b.centerX() - 60, b.centerY()});
+      check(A->view().x0 < S->endBeat && A->view().x0 > 0 && A->view().ppb == 12, "the Map's box comes back from its edge at once");
+      A->view().x0 = 200; A->view().y0 = 300; A->viewChanged();
+      settle(0.1);
+    }
     b = O->viewBox();
     double x0 = A->view().x0;
     float y0 = A->view().y0;
@@ -2460,6 +2478,34 @@ int main(int argc, char** argv) {
     }
     check(hits > 10 && right == hits, "a tempo change stretches the waveform under it (" + std::to_string(right) + " of " + std::to_string(hits) + " hits in place)");
     N->tempo = flat;
+  }
+  {  // beside its tab the Mixer starts lower: the playhead goes on down to the window itself, also at its round corners
+    auto* M = A->mixer();
+    if (M->hidden()) A->toggleMixer();
+    settle(0.6);
+    M->moveTo(A->timeline()->winRect().left() + 60, 100);
+    settle(0.3);
+    const SkRect m = M->winRect();
+    const float t0 = A->timeline()->winRect().left(), body = m.top() + 24, tab = m.left() + M->tabRect().left();
+    auto lineAt = [&](float want, float edge, bool corner, const char* what) {
+      A->locate(A->view().x0 + (want - t0) / A->view().ppb);
+      settle(0.1);
+      const int x = (int)std::lround(t0 + A->timeline()->xOf(A->beatNow()));
+      const auto p = pixels();
+      int gap = 0, in = 0;
+      for (int y = (int)edge - 28; y < (int)edge - 1; ++y) if ((p[(size_t)y * W + x] >> 8 & 255) <= 180) ++gap;
+      for (int y = (int)edge + (corner ? 7 : 2); y < (int)edge + 18; ++y) {  // white like the line: a group's box in the Mixer may be as bright, but has a colour
+        const uint32_t v = p[(size_t)y * W + x];
+        if (std::min({v & 255, v >> 8 & 255, v >> 16 & 255}) > 180) ++in;
+      }
+      check(std::fabs(x - want) < 2 && gap == 0 && in == 0, std::string("the playhead goes down to the Mixer ") + what + " (" + std::to_string(gap) + " pixels missing, " + std::to_string(in) + " inside)");
+    };
+    lineAt((m.left() + tab) / 2, body, false, "beside its tab");
+    shot("mixer-playhead");
+    lineAt(m.left() + 2, body, true, "at its round corner");
+    lineAt(tab + 3, m.top(), true, "at its tab");
+    A->toggleMixer();
+    settle(0.2);
   }
   {  // the real app's first frame opens the DAW (an empty song), never the widget gallery
     TestHost h2;

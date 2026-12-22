@@ -371,6 +371,8 @@ bool Catalog::loadInstPresets(std::string_view text) {
   for (auto& d : fInst) {
     fm::Value t = j.get(d.type);
     if (!t.isObj()) continue;
+    if (d.type == "cortex")  // the microphone plays it beside its notes (files/voice_in.h)
+      for (auto& c : d.choices) if (c.k == "src") c.opts = {{"Audio", "Microphone and notes"}, {"MIDI", "Notes only"}};
     d.start = t.get("new");
     d.startId = std::string(t.get("def").str());
     fm::Value L = t.get("list");

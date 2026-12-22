@@ -230,6 +230,7 @@ class MixerPanel : public View {
   void setPanelHeight(float h);
   float panelHeight() const { return fHeight; }  // without the tab, which stands on top of it
   SkPath outline(float inset) const;             // the window and its tab in one shape
+  SkPath outlinePath() const override { return outline(0); }
   // task MFL: the Mixer floats over the arrangement like the web Mixer: moved by its tab (top right), resized by its
   // bottom and right edges and the corner; place = top-left inside the arrangement screen
   void moveTo(float x, float y);
@@ -273,6 +274,23 @@ class MixerPanel : public View {
   void switchMix(int to);  // 0 = A, 1 = B
   void copyMix();          // the mix that is on, into the other slot
   void openSettings(SkPoint at);  // the ⚙ menu (mixer_menu.cpp)
+  // a group's channels behind one box: tracks first..last, from / seen = the first and last one that shows (-1 = none)
+  struct GroupRun { int group, first, last, from, seen; };
+  const std::vector<GroupRun>& groupRuns() const { return fRuns; }
+  SkRect groupBox(int run) const;  // in the strips area, before its scrolling
+  void startGroupWidth(int run);   // the box's right edge resizes all its channels together
+  void dragGroupWidth(float dx);
+  void endGroupWidth();
+  void resetGroupWidth(int run);
+  // the tab's speaker button: the volume of the output the sound plays through (AppCore: core/sound_page.cpp)
+  struct OutputInfo { std::string name; float volume = 1; bool own = false; };  // own = a fixed device: Fortuan's level before it
+  std::function<OutputInfo()> output;
+  std::function<void(float)> setOutput;
+  std::function<void()> askOutput;  // look at the device again; outputChanged() follows
+  void openVolume();
+  void outputChanged();
+  View* volumeSlider() const;       // while it is open
+  View* volumeButton() const { return (View*)fVolBtn; }
   void resetWidths();             // strips made wider or narrower by hand follow the Mixer again
   std::vector<MenuItem> faderItems();  // the fader and meter designs, a tick on the one in use
   bool audible(int track) const;
@@ -280,6 +298,7 @@ class MixerPanel : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t) const override { return fResizing || resizeGrip().makeOutset(0, 2).contains(p.x(), p.y()) ? Cursor::SizeV : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  void covers(std::vector<SkRRect>& out) const override;  // the outline: a playhead goes on down to the window beside the tab
   bool hitSelf(SkPoint p) const override;  // not beside the tab: the arrangement shows and works there
 
   // tests
@@ -331,6 +350,12 @@ class MixerPanel : public View {
   fm::Value fMix[2];
   void rebuild();
   void placeAll();
+  std::vector<GroupRun> fRuns;
+  int fSizing = -1;             // the group whose edge is held, and its channels' widths then
+  std::vector<float> fSizeW;
+  void setWidths(int first, const std::vector<float>& w);
+  Button* fVolBtn = nullptr;
+  View* fVol = nullptr;
   ArrangeScreen* fS;
   int fFocus = -1;
   bool fFocusOn = false;

@@ -23,6 +23,11 @@ mix, generate, sing, assistant against a fake AI, screenshots of every panel, id
 
 Written notes (Generate, the assistant's beats/chords/melodies) become a new MIDI clip on the selected instrument track after its last clip, one undo step. The axolotl picture is the page's baked crops (C on open, D once the chat talks), embedded as WebP.
 
+Listening before adding (22 Dec 2026): a finished split adds nothing by itself. The window shows a row for the original and
+one per stem (switch, play, waveform, average level); `SongBridge::hear` plays a row through the preview voice with the samples
+shared, not copied, and a second row goes on from the same place. Add makes the switched-on stems tracks (`SongBridge::addStems`,
+`Song::addStems`): in place of the clip they came from, or from the song's start for a file. Tests: ai_test, clip_menu_test.
+
 Stage 15b: split stems become new audio tracks (SongBridge::addAudio in AppCore: Song::addAudio + addAudioClip per stem
 on a new track at beat 0, Song::amendNext() merges them into one undo step; saved as FLAC parts at the next save).
 AI voices (ai/voice.{h,cpp}, window "AI voices", command audio.voiceAi): OpenVoice V2 (MIT) ref_encoder + converter ONNX,

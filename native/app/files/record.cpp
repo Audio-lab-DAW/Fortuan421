@@ -104,7 +104,7 @@ void FileServices::syncMonitor(bool force) {
   if (s && recInput.empty())
     for (int i = 0; i < (int)s->tracks.size(); ++i) {
       const std::string& id = s->tracks[(size_t)i].id;
-      const bool armed = fArr->armed(id), voice = fVoice && fVoice->listens(id);  // an instrument that plays what it hears
+      const bool armed = fArr->armed(id), voice = fVoice && fVoice->listens(id) && !fVoice->waits();  // an instrument that plays what it hears
       const std::string m = voice ? "in" : audioTrack(*s, i) ? monitoring(i) : "";
       if (m.empty()) continue;
       list += std::string(list.empty() ? "" : ",") + "{\"id\":\"" + plain(id) + "\",\"ch\":" + inputChannels(trackInput(i)) + ",\"mode\":\"" +
@@ -175,7 +175,7 @@ void FileServices::armMenu(int ti, SkPoint at) {
     items.push_back(in);
   }
   if (!voice.empty() && fVoice)
-    items.push_back(tick("Listen: play it with the microphone", fVoice->listens(id), [this, id] { fVoice->listen(id, !fVoice->listens(id)); }));
+    items.push_back(tick(voice == "cortex" ? "Microphone: sing or hum to play it" : "Listen: play it with the microphone", fVoice->listens(id), [this, id] { fVoice->listen(id, !fVoice->listens(id)); }));
   if (audio) {
     MenuItem mon;
     mon.label = "Hear the input (monitoring)";

@@ -385,6 +385,8 @@ int main(int argc, char** argv) {
         auto* kd = D->chain()->panel("kd");
         check(kd && kd->state().pad == 0, "kit: the pad's Kick designer stands beside the kit");
         if (kd) {
+          D->chain()->reveal("inst");  // the new device came into view as a whole: back to the pads
+          settle(0.2);
           const float a0 = click(cell(0, false));
           kd->setValue("len", 0.9);
           settle(0.7);
@@ -777,9 +779,13 @@ int main(int argc, char** argv) {
       settle(0.2);
       png("voice-real-cortex");
       V.ask(id, dev::VoiceAsk::Test, {});
-      V.ask(id, dev::VoiceAsk::Listen, {});
+      check(V.listens(id), "Cortex: its microphone is on without a click");
       const float ctx = loud(id, 6);
-      check(ctx > 0.01f, "Listen: Cortex plays from the input (" + std::to_string(ctx) + ")");
+      check(ctx > 0.01f, "Cortex plays from the input (" + std::to_string(ctx) + ")");
+      setenv("AL_NULL_INPUT_TONE", "110", 1);  // a low voice
+      settle(1);
+      const float low = loud(id, 3);
+      check(low > 0.05f, "and from a low voice (" + std::to_string(low) + ")");
       V.ask(id, dev::VoiceAsk::Listen, {});
       unsetenv("AL_NULL_INPUT_TONE");
 

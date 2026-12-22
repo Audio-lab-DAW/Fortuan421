@@ -163,6 +163,8 @@ public:
     virtual bool wantsInput() const { return false; }
     virtual void input(const float* x, int n) { (void)x; (void)n; }
     virtual void inputEnd() {}
+    // called before input(): true = a live input (a microphone), false = the track's own clips or buffer (audio thread)
+    virtual void inputLive(bool live) { (void)live; }
     // the instrument as an effect (engine/core/dev_fila.h) starts again after it rested on silence: its output filters start from 0
     virtual void wake() {}
 

@@ -319,6 +319,21 @@ int main(int argc, char** argv) {
     A->dock()->listen(parkedT);
     live(0.3, nullptr);
     check(!thal::previewPlaying(), "and stops on a second click");
+    // split stems: shared samples from a place inside the sound; they are let go once the sound is over or stopped
+    {
+      auto L = std::make_shared<const std::vector<float>>(44100 * 10, 0.05f), R = std::make_shared<const std::vector<float>>(44100 * 10, 0.05f);
+      A->engine().previewFrom(L, R, 44100, 9.0);
+      live(0.4, nullptr);
+      check(A->engine().previewing() && L.use_count() == 2, "a stem plays from its last second, not copied");
+      live(3, [&] { return !A->engine().previewing(); });
+      check(!A->engine().previewing() && L.use_count() == 1, "it ends after that second and the samples are free again");
+      A->engine().previewFrom(L, R, 44100, 0);
+      live(0.3, nullptr);
+      const bool on = A->engine().previewing();
+      A->engine().previewStop();
+      live(0.3, nullptr);
+      check(on && !A->engine().previewing() && L.use_count() == 1, "stopped halfway, they are free too");
+    }
     // a docked loop with a Volume envelope of twice its length: every second repeat is silent
     {
       const std::string track = toneTrack, dock = S->parkedToDock(parkedT, track);
