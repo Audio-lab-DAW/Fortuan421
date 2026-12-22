@@ -92,11 +92,14 @@ void ArrangeScreen::barControl(const std::string& id, const std::string& name, V
   k.group = grouped ? v->parent() : nullptr;
   if (b) {
     k.text = b->label()->text();
-    if (!b->onRightClick) b->onRightClick = [this, id, b] {
-      std::vector<MenuItem> items;
-      addControlItems(items, id);
-      openBarMenu(b, std::move(items));
-    };
+    if (!b->onRightClick) {
+      b->menuMark = false;
+      b->onRightClick = [this, id, b] {
+        std::vector<MenuItem> items;
+        addControlItems(items, id);
+        openBarMenu(b, std::move(items));
+      };
+    }
   }
   fBarControls.push_back(std::move(k));
 }
@@ -306,11 +309,25 @@ void ArrangeScreen::recordMenu(View* at) {
     v.back().checked = cmdOn && cmdOn("rec.computerSong");
   }
   v.push_back({"-"});
-  for (auto [name, id] : {std::pair{"Punch in and out: only between the locators", "rec.punch"}, std::pair{"Quantize notes while recording", "rec.quantize"},
+  for (auto [name, id] : {std::pair{"Punch in and out: only between the locators", "rec.punch"}, std::pair{"Fixed length: stop recording by itself", "rec.fixed"}, std::pair{"Quantize notes while recording", "rec.quantize"},
                           std::pair{"Loop recording of notes: one take lane per pass", "rec.midiTakes"}}) {
     const size_t n = v.size();
     addCmd(v, name, id);
     if (v.size() > n) { v.back().check = true; v.back().checked = cmdOn && cmdOn(id); }
+    if (std::string(id) == "rec.fixed" && setPref) {
+      MenuItem len = entry("Fixed length", {});
+      const std::string now = pref ? pref("rec.fixedBars") : "";
+      for (int b : {1, 2, 4, 8, 16, 32}) {
+        MenuItem m = entry(std::to_string(b) + (b == 1 ? " bar" : " bars"), [this, b] {
+          setPref("rec.fixedBars", std::to_string(b));
+          if (onCommand && !(cmdOn && cmdOn("rec.fixed"))) onCommand("rec.fixed");  // a length picked: it is wanted
+        });
+        m.check = true;
+        m.checked = now.empty() ? b == 4 : std::atoi(now.c_str()) == b;
+        len.kids.push_back(std::move(m));
+      }
+      v.push_back(std::move(len));
+    }
   }
   MenuItem d;
   d.label = "Disarm all tracks";

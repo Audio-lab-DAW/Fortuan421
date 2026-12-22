@@ -212,6 +212,7 @@ const std::vector<PushAction>& pushActions() {
       {"tempoUp", "Tempo 1 BPM up", "Transport"},
       {"tempoDn", "Tempo 1 BPM down", "Transport"},
       {"tostart", "Back to the start", "Transport", -1, false, "transport.home"},
+      {"fixedlen", "Fixed length recording (hold: how many bars)", "Transport", FixedLen},
       {"follow", "Follow the playhead", "Transport", -1, false, "view.follow"},
       {"stopall", "Stop everything, clips too", "Transport"},
       {"capture", "Capture what I just played", "Transport", -1, false, "transport.capture"},
@@ -221,6 +222,7 @@ const std::vector<PushAction>& pushActions() {
       {"duplicate", "Duplicate clip or track", "Edit", Dup},
       {"dupsec", "Duplicate the section", "Edit", -1, false, "arr.secDup"},
       {"quantize", "Quantize (hold: grid and amount)", "Edit", Quantize},
+      {"double", "Double the clip or loop", "Edit", Double},
       {"split", "Split clip at the playhead", "Edit", -1, false, "clip.split"},
       {"clipmute", "Mute the selected clip", "Edit", -1, false, "clip.mute"},
       {"newtrack", "New instrument track", "Edit", New},
@@ -240,6 +242,9 @@ const std::vector<PushAction>& pushActions() {
       {"m_device", "Knobs: device", "Knobs", p1::Device},
       {"m_volume", "Knobs: volume, with the Mixer", "Knobs", Volume},
       {"m_pan", "Knobs: pan", "Knobs", Pan},
+      {"m_track", "Knobs: the track (volume, pan, sends)", "Knobs", Track},
+      {"m_clip", "Knobs: the clip (start, length, repeats)", "Knobs", Clip},
+      {"m_master", "Knobs: the Master and its effects", "Knobs", Master},
       {"m_browse", "Presets on the screen", "Knobs", Browse},
       {"dprev", "Previous device", "Knobs", Left},
       {"dnext", "Next device", "Knobs", Right},
@@ -263,6 +268,8 @@ const std::vector<PushAction>& pushActions() {
       {"openmixer", "Open the Mixer", "Windows", -1, false, "view.mixer"},
       {"openbrowser", "Open the instrument browser", "Windows", -1, false, "view.instrumentBrowser"},
       {"openpiano", "Open the clip in the piano roll", "Windows", -1, false, "view.pianoRoll"},
+      {"automode", "Automation: Read, Write, Touch, Latch", "Transport", Automation},
+      {"learn", "MIDI learn on / off", "Windows", -1, false, "ctl.learn"},
       {"automation", "Show automation lanes", "Windows", -1, false, "view.automation"},
       {"zoomIn", "Bigger interface", "Windows", -1, false, "view.zoomIn"},
       {"zoomOut", "Smaller interface", "Windows", -1, false, "view.zoomOut"},
@@ -289,9 +296,10 @@ PushEntry PushMap::builtIn(const std::string& layer, const std::string& id) {
       {"shift", "shift"}, {"select", "select"}, {"repeat", "repeat"}, {"accent", "accent"}, {"addfx", "addfx"}, {"addtrk", "addtrack"},
       {"octdn", "octdn"}, {"octup", "octup"}, {"mute", "row_mute"}, {"solo", "row_solo"}, {"master", "openmixer"}, {"in", "dbankL"},
       {"out", "dbankR"}, {"left", "dprev"}, {"right", "dnext"}, {"up", "tprev"}, {"down", "tnext"},
-      {"double", "none"}, {"fixed", "none"}, {"track", "none"}, {"user", "none"}};
+      {"double", "double"}, {"fixed", "fixedlen"}, {"track", "m_track"}, {"user", "learn"}};
   static const std::map<std::string, std::string> shift = {{"undo", "redo"}, {"play", "loop"}, {"stop", "stopall"}, {"new", "newaudio"},
-                                                           {"dup", "dupsec"}, {"tap", "tempoUp"}, {"metro", "countin"}, {"note", "m_chords"}};
+                                                           {"dup", "dupsec"}, {"tap", "tempoUp"}, {"metro", "countin"}, {"note", "m_chords"},
+                                                           {"auto", "automode"}, {"clip", "m_clip"}, {"master", "m_master"}};
   PushEntry e;
   const PushControl* c = pushControl(id);
   if (!c || c->kind != PushControl::Button) return e;

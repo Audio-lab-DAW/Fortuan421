@@ -66,7 +66,7 @@ void paintFaderGroove(SkCanvas* c, const FaderLook& l, const SkRect& lane, float
 
 void paintFaderCap(SkCanvas* c, const FaderLook& l, const SkRect& cap, SkColor track, bool lit) {
   const SkRRect rr = SkRRect::MakeRectXY(cap, l.capR, l.capR);
-  auto col = [&](SkColor k) { return k == kTrackInk ? track : k; };
+  auto col = [&](SkColor k) { return calmC(k == kTrackInk ? track : k); };
   const float y = cap.centerY();
   if (l.cap == L::Ring) {
     if (l.c0) c->drawRRect(rr, ink(l.c0));
@@ -83,7 +83,7 @@ void paintFaderCap(SkCanvas* c, const FaderLook& l, const SkRect& cap, SkColor t
   c->drawRRect(rr.makeOffset(0, 1.5f), ink(0x80000000));
   SkPaint p;
   p.setAntiAlias(true);
-  const SkColor cs[3] = {l.c0, l.c1, l.c2};
+  const SkColor cs[3] = {calmC(l.c0), calmC(l.c1), calmC(l.c2)};
   const SkScalar at[3] = {0, 0.5f, 1};
   if (l.cap == L::Ball)
     p.setShader(SkGradientShader::MakeRadial({cap.left() + cap.width() * .35f, cap.top() + cap.height() * .28f}, cap.width() * .75f, cs, at, 3, SkTileMode::kClamp));

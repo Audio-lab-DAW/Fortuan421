@@ -358,6 +358,8 @@ class Song {
   std::vector<fm::Value> copyClips(const std::vector<std::string>& ids, double& firstBeat, int& firstTrack) const;
   std::vector<std::string> pasteClips(const std::vector<fm::Value>& clips, const std::vector<int>& trackOffsets, double at, int track);
   bool cropClips(const std::vector<std::string>& ids, double a, double b);
+  std::string doubleClip(const std::string& id);         // twice as long, its content written again (song/double_clip.cpp); "" = done, else why not
+  double roomAfter(const std::string& id) const;         // beats up to the next clip on its track, from the end of its last repeat
   bool splitAtHits(const std::string& id, double minGap);  // audio: cuts at the loud starts the peaks show
   bool setFold(int track, bool fold);
   bool renameTrack(int track, const std::string& name);                // its automation lanes' labels follow (task W1-C)
@@ -388,6 +390,8 @@ class Song {
   bool setEnvLayers(const std::vector<EnvEdit>& e, const char* label);
   bool setEnvOff(const std::vector<std::pair<std::string, std::string>>& clipKeys, bool off);  // bypass: (clip, key)
   bool setLaneOff(int track, const std::string& key, bool off);
+  int lanesOff() const;  // how many parameter lanes with a line on them are off (by their switch, or a knob moved by hand)
+  bool lanesOn();        // every one on again, one undo step
   bool removeLane(int track, const std::string& key, bool archive);
   bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);
   // ---- the clip launcher (stage 11), each one undo step

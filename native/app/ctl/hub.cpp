@@ -408,7 +408,8 @@ void Hub::message(const std::string& inId, const uint8_t* b, size_t n) {
       const std::string profile = d->s->profile();
       const bool touch = (type == 'n' && ((b[1] < 36 && profile == "push1") || (b[1] >= 104 && profile == "mcu") || profile == "hui")) ||
                          (type == 'c' && profile == "hui" && (b[1] == 0x0F || b[1] == 0x2F));
-      if (!touch && learnInput(d->name, b, n)) return;
+      const bool done = fMaps.learnOn() && type == 'c' && profile == "push1" && b[1] == p1::User;  // the button that ends MIDI learn
+      if (!touch && !done && learnInput(d->name, b, n)) return;
     }
     d->s->message(b, n);
     rewake();

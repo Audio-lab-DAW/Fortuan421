@@ -66,6 +66,19 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
 - The hub's echo guard: 127 and 0 are both a press or release and a step of a glowing light, so they count as the finger unless other lights came
   back in the same second. Otherwise a press within 50 ms of a light step was lost.
 
+## The last buttons without a job (part W2-E, 22 Dec 2026)
+Buttons that had a job keep it; new jobs for those went on Shift. All are actions of the Push editor.
+- **Double** (`Model::doubleClip`, `Song::doubleClip`, command `clip.double`): the launched loop of the track, else its selected clip, the one at the
+  playhead or its first. MIDI = notes, controllers and envelopes written a second time; audio or repeats = as many repeats again. Never over a following clip.
+- **Fixed Length**: tap = on / off, hold + knob 1 = 1 to 32 bars. The same switch as Record's right-click menu and `rec.fixed` (Prefs `rec.fixed`,
+  `rec.fixedBars`). Counted from the bar line nearest to where Record was pressed, on through a loop; the song plays on. Punch in / out wins. Clip
+  launcher slots keep their own length setting.
+- **Track**: the track's own controls on the knobs, also from track to track; again or Device = back. **User**: MIDI learn, explained on the display; the hub never lets User itself be learned.
+- **Shift + Automation**: Read, Write, Touch, Latch. **Shift + Clip**: start, length, repeats of the clip (a beat a step, with Shift a 1/16; one undo step until the
+  knob is let go; other clips are walls). **Shift + Master**: master volume and the Master's effects (`f:@master:<fxid>:<key>`, `song::knobTracks`), In / Out page.
+- **Step pages**: in Drum mode Octave Up / Down show the next or last 32 steps of a longer clip.
+- `Push1::sayLine` = the last display line for 1.8 s, gone at the next press.
+
 ## Chord Match and the drum step lane (task NUI12b)
 - **Presets on the pads** (`push1_sets.cpp`): hold Note (250 ms or the hold time) or Chord Match menu > Presets on the Push pads. Top two rows =
   groups, then the open group's presets, bottom row = the loaded preset's first eight chords. Shift + pad = favourite, Octave scrolls, knob 1 = group,
@@ -77,4 +90,4 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
 - `SongModel::drumPads` reads the kit's `inst.pads` (type colours as the page's DTYPE); drum tracks are `inst.type == "drums"` (or named like a kit).
 
 ## Not done yet
-- Tried on a virtual Push and controller only, not on a real one. The old end-stop blink of the add lists; Linux ALSA MIDI, step lane pages past 32 steps and loop length pads.
+- Tried on a virtual Push and controller only, not on a real one. The old end-stop blink of the add lists; Linux ALSA MIDI, and loop length pads.
