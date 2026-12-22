@@ -160,8 +160,9 @@ struct Reader {
         }
         reduce(mag2[1], outPost); reduce(mag2[0], outPre);
     }
-    // the meter line's part: "" or ,"eqs":{...}; b64(bytes, n) -> std::string, js(id) -> a JSON string
-    template <class B64, class JS> std::string line(double rate, B64 b64, JS js) {
+    // the spectra that are new since the last call (about 30 a second): P bytes after the EQ and, where asked for, before it
+    struct Rep { std::string id; std::vector<uint8_t> post, pre; };
+    std::vector<Rep> read(double rate) {
         const auto t0 = std::chrono::steady_clock::now(); calls++;
         std::vector<std::shared_ptr<Ring>> live; std::set<std::string> pre; bool stale = false;
         { Registry& g = registry(); std::lock_guard<std::mutex> l(g.m);
@@ -169,22 +170,27 @@ struct Reader {
           for (auto& w : g.list) if (auto r = w.lock()) { if (stale) r->on.store(false, std::memory_order_relaxed); if (r->on.load(std::memory_order_relaxed)) live.push_back(r); }
           if (!live.empty()) pre = g.wantPre; }
         shown = (int)live.size();
-        if (live.empty()) { st.clear(); return ""; }
-        if (++tick & 1) return "";      // about 30 reports a second
+        if (live.empty()) { st.clear(); return {}; }
+        if (++tick & 1) return {};      // about 30 reports a second
         init(); table(rate > 0 ? rate : 48000);
-        std::string out;
+        std::vector<Rep> out;
         for (auto& r : live) {
             St& s = st[r->id];
             if (s.r != r) { s.r = r; s.rd = 0; }
             const uint64_t w = r->w.load(std::memory_order_acquire);
             if (w == s.rd || w < (uint64_t)FN) continue;   // nothing new (stopped, silent path) or not enough yet
             s.rd = w; analyse(*r, w); reports++;
-            out += (out.empty() ? "" : ",") + js(r->id) + ":[\"" + b64(outPost, P) + "\"";
-            if (pre.count(r->id)) out += ",\"" + b64(outPre, P) + "\"";
-            out += "]";
+            out.push_back({r->id, {outPost, outPost + P}, {}});
+            if (pre.count(r->id)) out.back().pre.assign(outPre, outPre + P);
         }
         for (auto it = st.begin(); it != st.end();) { bool keep = false; for (auto& r : live) if (r->id == it->first) { keep = true; break; } if (keep) ++it; else it = st.erase(it); }
         ns += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
+        return out;
+    }
+    // the same as the meter line's part: "" or ,"eqs":{...}; b64(bytes, n) -> std::string, js(id) -> a JSON string
+    template <class B64, class JS> std::string line(double rate, B64 b64, JS js) {
+        std::string out;
+        for (auto& r : read(rate)) out += (out.empty() ? "" : ",") + js(r.id) + ":[\"" + b64(r.post.data(), P) + "\"" + (r.pre.empty() ? "" : ",\"" + b64(r.pre.data(), P) + "\"") + "]";
         return out.empty() ? "" : ",\"eqs\":{" + out + "}";
     }
 };

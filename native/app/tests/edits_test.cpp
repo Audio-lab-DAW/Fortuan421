@@ -72,6 +72,37 @@ int main(int argc, char** argv) {
   s.setFxOn(1, 0, false); send("device off", "part", n);
   s.deleteTrack(2); send("delete a track", "part", n - 1);
   s.moveTrack(1, 4, ""); send("move a track", "part", n - 1);
+  {  // the meters as plain data: every track under its id, in the song's order, and the master
+    std::vector<std::pair<std::string, fn::song::Meter>> m;
+    auto look = [&](double ms_) { float mst = 0; size_t tracks = 0, lit = 0, cols = 0; auto t = clk::now();
+      while (ms(t) < ms_) { e->poll(); if (e->meters(m)) { tracks = m.size() - 1; for (auto& [id, v] : m) { cols += v.cols.size(); if (id == "@master") mst = std::max(mst, std::max(v.l, v.r)); else if (v.l > 0) ++lit; } }
+        std::this_thread::sleep_for(std::chrono::milliseconds(8)); }
+      std::printf("meters: %zu tracks, %zu readings, sounding %zu, master %.4f\n", tracks, cols, lit, mst);
+      check(tracks == s.tracks.size(), "a meter for every track"); return std::make_pair(mst, lit); };
+    auto a = look(500);
+    check(a.first > 0.001f && a.second > 0, "the meters move while the song plays");
+    // knobs while the engine is busy with an edit: the window's thread only leaves the value, whatever the engine does
+    s.addFx(1, "delay", {});
+    bool done = false;
+    e->loadScene(s.sceneLive(48000, dir + "/audio"), dir, false, [&](bool, std::string) { done = true; });
+    double worst = 0;
+    int moves = 0;
+    for (auto t = clk::now(); !done && ms(t) < 5000; ++moves) {
+      auto c = clk::now();
+      e->params("[{\"n\":\"@master\",\"k\":\"gain\",\"v\":" + std::to_string(0.5 / (1 + moves)) + "}]");
+      worst = std::max(worst, ms(c));
+      e->poll();
+      std::this_thread::sleep_for(std::chrono::microseconds(300));
+    }
+    std::printf("a fader moved %d times during an edit: longest call %.3f ms\n", moves, worst);
+    check(moves > 5 && worst < 5, "a moving fader never waits for the engine");
+    e->params("[{\"n\":\"@master\",\"k\":\"gain\",\"v\":0.3}]");
+    e->params("[{\"n\":\"@master\",\"k\":\"gain\",\"v\":0}]");
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    e->meters(m);
+    check(look(300).first < 0.0001f, "the last value counts: the master at 0 is silent");
+  }
+  { const std::string st = e->statusJson(); std::printf("meters in the engine: %s\n", field(st, "meters").c_str()); }
   const long long d0 = e->dropouts();
   std::printf("dropouts %lld\n", d0);
   e->stop();

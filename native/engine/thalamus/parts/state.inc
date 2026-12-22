@@ -153,7 +153,7 @@ struct Eng {
     static constexpr size_t MRN = 1u << 15;
     float mrL[MRN] = {}, mrR[MRN] = {}; std::atomic<uint64_t> mrW{0};
     std::shared_ptr<al::eqs::Ring> mrSpec;   // task RST-A: the master's live spectrum ("trk:@master"), made with the first project
-    std::mutex mtIdM; std::string mtIds = "[]"; uint64_t mtGen = 0;
+    std::mutex mtIdM; std::string mtIds = "[]"; std::vector<std::string> mtIdL; uint64_t mtGen = 0;
     std::atomic<bool> mtRun{false}, mtWanted{true}, luReset{false}; std::thread mtThread;
     // task NB scopes (alengine 0.63): every third hand-over the device's thread also copies each sounding node's last
     // BusNode::SCN frames here (oldest first; ok 0 = silent) and raises scPub; the meter thread sends them as "ts"

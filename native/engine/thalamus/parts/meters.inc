@@ -56,7 +56,11 @@ struct TapRead {
 // the same plus the true peak (4x), momentary and short-term LUFS, and the samples played since the last line (16-bit,
 // base64, at most 4096 frames) for the page's spectrum, stereo field and scopes. Off the device's thread: it only hands
 // over sums. While nothing sounds, one line every 250 ms.
+// task W2-C: with a typed sink (thal::setMeters, the app) every number goes over as it is (thal::MeterFrame) and no text is made;
+// without one (alengine, the tests) the line is written from the same numbers.
+static std::function<void(thal::MeterFrame&)> gMeterSink;   // set before the thread starts
 static void meterLoop() {
+    const bool typed = (bool)gMeterSink; thal::MeterFrame F;
     Loudness lu; TruePeak tp; float tpMax = 0; double luRate = 0; uint64_t rd = 0, sentGen = UINT64_MAX; int quietN = 0;
     auto idT = std::chrono::steady_clock::now(); auto next = std::chrono::steady_clock::now();
     std::vector<int16_t> pcm; std::string line; line.reserve(16384);
@@ -79,13 +83,15 @@ static void meterLoop() {
         // the nodes' last period (handed over at the callback after the previous tick), then ask for the next one
         const uint64_t pg = E.mtPubGen.load(std::memory_order_acquire); const uint32_t nn = E.mtNodes.load(std::memory_order_relaxed);
         std::string ids; uint64_t gen;
-        { std::lock_guard<std::mutex> l(E.mtIdM); gen = E.mtGen; if (gen != sentGen || now - idT > std::chrono::seconds(2)) ids = E.mtIds; }
+        { std::lock_guard<std::mutex> l(E.mtIdM); gen = E.mtGen; if (gen != sentGen || now - idT > std::chrono::seconds(2)) { ids = E.mtIds; if (typed) F.ids = E.mtIdL; } }
+        F.newIds = typed && !ids.empty(); F.t.clear(); F.scopes.clear(); F.watched.clear(); F.eqs.clear(); F.spectra.clear(); F.reports.clear();
         bool any = false;
         std::string t = "[";
         if (pg == gen) for (uint32_t i = 0; i < nn; i++) {
             Eng::MtSlot& m = E.mt[i];
             const float a = m.pkL.load(std::memory_order_relaxed), b = m.pkR.load(std::memory_order_relaxed);
             if (a > 1e-6f || b > 1e-6f) any = true;
+            if (typed) { for (float v : {a, b, m.rmsL.load(std::memory_order_relaxed), m.rmsR.load(std::memory_order_relaxed), m.corr.load(std::memory_order_relaxed)}) F.t.push_back(v); continue; }
             t += (i ? "," : "") + f4(a) + "," + f4(b) + "," + f4(m.rmsL.load(std::memory_order_relaxed)) + "," + f4(m.rmsR.load(std::memory_order_relaxed)) + "," + jnum(std::round(m.corr.load(std::memory_order_relaxed) * 1000) / 1000);
         }
         t += "]";
@@ -98,6 +104,7 @@ static void meterLoop() {
                 float m = 1e-9f; for (int f = 0; f < BusNode::SCN; f++) m = std::max(m, std::max(std::fabs(c.L[f]), std::fabs(c.R[f])));
                 const float k = 127.f / m;
                 for (int f = 0; f < BusNode::SCN; f++) { q[2 * f] = (uint8_t)(int8_t)std::lrint(std::max(-127.f, std::min(127.f, c.L[f] * k))); q[2 * f + 1] = (uint8_t)(int8_t)std::lrint(std::max(-127.f, std::min(127.f, c.R[f] * k))); }
+                if (typed) { F.scopes.push_back({(int)i, {(const int8_t*)q, (const int8_t*)q + sizeof q}}); continue; }
                 ts += (ts.empty() ? "" : ",") + std::string("[") + std::to_string(i) + "," + f4(m) + ",\"" + base64(q, sizeof q) + "\"]";
             } } }
         E.mtTick.fetch_add(1, std::memory_order_release);
@@ -125,11 +132,17 @@ static void meterLoop() {
         if (!any && quietN > 2 && quietN % 15 && pvs.empty()) continue;   // silence: a line every 250 ms (task VE8: unless a value moved)
         tpL = std::max(tpL, pkL); tpR = std::max(tpR, pkR); tpMax = std::max(tpMax, std::max(tpL, tpR));
         const double k = n ? 1.0 / (double)n : 0, el = sl * k, er = sr2 * k;
-        line = "{\"ev\":\"meters\",\"g\":" + std::to_string(gen) + ",\"sr\":" + jnum(rate) + ",\"n\":" + std::to_string(n) + ",\"playing\":" + tf(E.playing.load()) + ",\"t\":" + t +
-               ",\"m\":[" + f4(pkL) + "," + f4(pkR) + "," + f4(std::sqrt(el)) + "," + f4(std::sqrt(er)) + "," + jnum(el * er > 1e-14 ? std::round(slr * k / std::sqrt(el * er) * 1000) / 1000 : 0) + "," +
+        const double corr = el * er > 1e-14 ? slr * k / std::sqrt(el * er) : 0;
+        if (typed) {
+            const float mm[9] = {pkL, pkR, (float)std::sqrt(el), (float)std::sqrt(er), (float)corr, tpL, tpR, (float)lu.over(4), (float)lu.over(30)};
+            std::copy(mm, mm + 9, F.m); F.li[0] = (float)lu.prog.I; F.li[1] = (float)lu.prog.range; F.li[2] = tpMax; F.rate = rate; F.playing = E.playing.load(); F.pcm = pcm;
+            if (F.newIds) { sentGen = gen; idT = now; }
+        }
+        else line = "{\"ev\":\"meters\",\"g\":" + std::to_string(gen) + ",\"sr\":" + jnum(rate) + ",\"n\":" + std::to_string(n) + ",\"playing\":" + tf(E.playing.load()) + ",\"t\":" + t +
+               ",\"m\":[" + f4(pkL) + "," + f4(pkR) + "," + f4(std::sqrt(el)) + "," + f4(std::sqrt(er)) + "," + jnum(std::round(corr * 1000) / 1000) + "," +
                f4(tpL) + "," + f4(tpR) + "," + jnum(std::round(lu.over(4) * 10) / 10) + "," + jnum(std::round(lu.over(30) * 10) / 10) + "]" +
                ",\"li\":[" + jnum(std::round(lu.prog.I * 10) / 10) + "," + jnum(std::round(lu.prog.range * 10) / 10) + "," + f4(tpMax) + "]";   // since the last reset: integrated loudness, range, highest true peak
-        if (!ids.empty()) { line += ",\"ids\":" + ids; sentGen = gen; idT = now; }
+        if (!typed && !ids.empty()) { line += ",\"ids\":" + ids; sentGen = gen; idT = now; }
         if (!ts.empty()) line += ",\"ts\":[" + ts + "]";   // task NB scopes
         // task MWV: the watched tracks' samples since the last line, mono 16-bit: "wa":[["id","base64"], ...]
         if (waVer != E.waVer.load() || waGen != gen) {
@@ -149,13 +162,19 @@ static void meterLoop() {
                 if (rw == waRd[k]) continue;
                 waPcm.clear();
                 for (; waRd[k] < rw; waRd[k]++) waPcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, r.v[(size_t)waRd[k] & (WatchRing::N - 1)].load(std::memory_order_relaxed))) * 32767.f));
+                if (typed) { F.watched.push_back({waIds[k], waPcm}); continue; }
                 wa += (wa.empty() ? "[" : ",[") + jstr(waIds[k]) + ",\"" + base64((const uint8_t*)waPcm.data(), waPcm.size() * sizeof(int16_t)) + "\"]";
             }
             if (!wa.empty()) line += ",\"wa\":[" + wa + "]";
         }
-        line += taps.line(rate);   // task NB FX run 47: the analysis devices
-        line += al::eqs::reader().line(rate, [](const uint8_t* b, size_t n) { return base64(b, n); }, [](const std::string& s) { return jstr(s); });   // task EQS S1
-        line += al::sptap::reader().line(rate, [](const uint8_t* b, size_t n) { return base64(b, n); }, [](const std::string& s) { return jstr(s); });   // the app's analyser
+        if (typed) {
+            for (auto& r : al::eqs::reader().read(rate)) F.eqs.push_back({std::move(r.id), std::move(r.post), std::move(r.pre)});
+            for (auto& r : al::sptap::reader().read(rate)) { thal::MeterFrame::Spectrum p{std::move(r.id), std::move(r.spec), r.scale, std::move(r.frames), r.corr, {}}; std::copy(std::begin(r.col), std::end(r.col), p.col); F.spectra.push_back(std::move(p)); }
+        } else {
+            line += taps.line(rate);   // task NB FX run 47: the analysis devices
+            line += al::eqs::reader().line(rate, [](const uint8_t* b, size_t n) { return base64(b, n); }, [](const std::string& s) { return jstr(s); });   // task EQS S1
+            line += al::sptap::reader().line(rate, [](const uint8_t* b, size_t n) { return base64(b, n); }, [](const std::string& s) { return jstr(s); });   // the app's analyser
+        }
         if (pg == gen) {   // task PW 3 (alengine 0.70): the devices' display reports that are new since the last line
             if (drGen != gen) { std::lock_guard<std::mutex> l(E.mtIdM); drIdsL = E.drIds; diIdsL = E.diIds; drGen = gen; drSeen.clear(); }
             std::string dr, di; const uint32_t dn1 = std::min<uint32_t>(E.drN.load(std::memory_order_relaxed), (uint32_t)Eng::DRN);
@@ -169,6 +188,11 @@ static void meterLoop() {
                 if (id.empty() || !al::npsg::idOk(id)) continue;
                 const uint32_t key = (uint32_t)d.node << 16 | d.slot; auto it = drSeen.find(key);
                 const uint32_t was = it == drSeen.end() ? d.seq - 1 : it->second, dd = d.seq - was; if (!dd) continue; drSeen[key] = d.seq;
+                if (typed) {
+                    F.reports.push_back({id, isI, (int)std::min<uint32_t>(dd, 16), {}}); std::vector<float>& o = F.reports.back().v;
+                    for (int q = 0; q < d.n; q++) { const float vq = ds.v[q].load(std::memory_order_relaxed); o.push_back(std::isfinite(vq) ? vq : 0.f); }
+                    (isI ? E.diSent : E.drSent)++; continue;
+                }
                 std::string& o = isI ? di : dr;
                 o += (o.empty() ? "" : ",") + std::string("\"") + id + "\":[" + std::to_string(std::min<uint32_t>(dd, 16));
                 for (int q = 0; q < d.n; q++) { char b[24]; const float vq = ds.v[q].load(std::memory_order_relaxed); snprintf(b, sizeof b, ",%.4g", std::isfinite(vq) ? (double)vq : 0.0); o += b; }
@@ -176,6 +200,8 @@ static void meterLoop() {
             if (!dr.empty()) { line += ",\"dr\":{" + dr + "}"; E.drSent++; }
             if (!di.empty()) { line += ",\"di\":{" + di + "}"; E.diSent++; }
         }
+        if (typed) gMeterSink(F);
+        else {
         // ==== task MD native: the headroom guard (H35) ====
         { static uint64_t hgSeen = 0; const md::HgOut& ho = md::hgOut(); const uint64_t lv = ho.live.load();
           if (lv != hgSeen) { hgSeen = lv; line += ",\"mdhg\":[" + jnum(std::round(ho.t.load() * 1000) / 1000) + "," + jnum(std::round(ho.g.load() * 1000) / 1000) + "," + std::to_string(ho.id.load()) + "]"; } }
@@ -183,6 +209,7 @@ static void meterLoop() {
         line += pvs;   // task VE8
         line += ",\"s\":\"" + base64((const uint8_t*)pcm.data(), pcm.size() * sizeof(int16_t)) + "\"}";
         say(line);
+        }
         const uint64_t us = (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count();
         E.mtMsgs++; E.mtUsSum += us; if (us > E.mtUsMax.load()) E.mtUsMax = us;
     }

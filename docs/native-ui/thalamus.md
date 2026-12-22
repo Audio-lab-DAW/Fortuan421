@@ -87,3 +87,13 @@ that nothing names, and a plain archive link drops them (every instrument then c
   or an edit of it is taken for no change. A field nobody knows makes that track a `part`.
 - Checks: `tools/native-lab/nb_edit_check.py` (sample for sample, random edits), `nb_seamless_check.py`, `fortuan_native_edits_test`
   (B1 Heavy, 64 tracks, before -> after: volume 115 to 203 ms -> 1 ms, a device added 50 ms, the window's own part 46 to 70 ms -> 5 ms).
+
+## Meters and moving knobs without text (task W2-C, 22 Dec 2026)
+
+- `thal::setMeters(sink)` before `start()`: the meter thread hands over a `thal::MeterFrame` (levels, scopes, samples, spectra, device
+  reports) and writes no `{"ev":"meters"}` line. Without a sink (alengine, the tests) the line comes from the same numbers. A new thing in
+  the meters goes into both. The analysis devices' `tap` part and the value report (`pvsub`) exist only in the line: the app reads neither.
+- Moving values: `ThalEngine::params` leaves them for the engine thread and returns; what piles up while the engine is busy goes over in one
+  `thal::setValues`. The UI thread takes no engine lock for knobs, scopes, spectra or the loudness reset any more.
+- Measured (Linux, B1): meter thread 209 -> 114 us a tick at 24 tracks, 311 -> 166 at 64, and the app no longer parses the text; a fader
+  moved during an edit costs the window 0.03 ms at most.

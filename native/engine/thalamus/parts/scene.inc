@@ -233,7 +233,7 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
     { ParamTable* ot = E.pvTab.exchange(nullptr); pvMtWait(); delete ot; } E.pvOld.clear();   // task VE3: both audio threads are off (quiesce); task VE8: the meter thread let go: the old graph's tables go; the editor sends 'pmap' with the project
     if (NT) E.pvTab.store(NT.release());   // task VE7: the rebuilt table of a 'pgraph' project
     mgFlags(nullptr, AS); E.mgLast = AS;
-    { std::lock_guard<std::mutex> l(E.mtIdM); E.mtIds = mIds + "]"; E.mtGen = E.gen; E.drIds.swap(mDi); E.diIds.swap(mDii); }
+    { std::lock_guard<std::mutex> l(E.mtIdM); E.mtIds = mIds + "]"; E.mtIdL.clear(); for (size_t i = 0; i < E.graph->nodes.size() && i < (size_t)Eng::MTN; i++) E.mtIdL.push_back(E.graph->nodes[i].id); E.mtGen = E.gen; E.drIds.swap(mDi); E.diIds.swap(mDii); }
     { std::map<std::string, const void*> sp; for (auto& nd : E.graph->nodes) sp[nd.id] = &nd; al::sptap::bind(std::move(sp)); }   // the app's analyser finds its tracks in the new graph
     E.autoW.store(nullptr); delete E.autoDefer; E.autoDefer = nullptr;   // task NB H26: the playback thread is off too (quiesce)
     delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)

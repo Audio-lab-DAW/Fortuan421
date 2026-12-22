@@ -21,6 +21,29 @@ namespace thal {
 // Every answer and event is one line of JSON. The engine's writer thread hands them to 'line' in order and calls 'flush'
 // after each batch. Default: stdout (alengine). Set before start().
 void setSink(std::function<void(const std::string&)> line, std::function<void()> flush);
+// task W2-C: the meters as plain data, about 60 times a second while they are on (four while nothing sounds). With a sink set
+// (before start()) the {"ev":"meters"} line is not written at all. Called on the engine's meter thread; take what you need.
+struct MeterFrame {
+    double rate = 48000;
+    bool playing = false;
+    std::vector<float> t;             // per track, in the scene's order: peak L, R, RMS L, R, correlation (empty: a new song is not measured yet)
+    bool newIds = false;              // ids is filled: with each new scene and every 2 s
+    std::vector<std::string> ids;
+    float m[9] = {};                  // the master: the same five, true peak L, R, momentary and short-term LUFS
+    float li[3] = {};                 // since the last reset: integrated loudness, range, highest true peak
+    struct Scope { int node = 0; std::vector<int8_t> lr; };   // a track's last 256 frames, interleaved, scaled to its own peak
+    std::vector<Scope> scopes;
+    std::vector<int16_t> pcm;         // the master's samples since the last frame, interleaved, at most 4096 frames
+    struct Watched { std::string id; std::vector<int16_t> mono; };
+    std::vector<Watched> watched;
+    struct Eq { std::string id; std::vector<uint8_t> post, pre; };   // 200 points, 10 Hz to 22 kHz, dB = 12 - b / 2
+    std::vector<Eq> eqs;
+    struct Spectrum { std::string id; std::vector<int16_t> db256; float scale = 0; std::vector<int8_t> frames; float corr = 0; float col[6] = {}; };
+    std::vector<Spectrum> spectra;
+    struct Report { std::string id; bool instrument = false; int count = 1; std::vector<float> v; };   // what a device's or a track's instrument's picture shows
+    std::vector<Report> reports;
+};
+void setMeters(std::function<void(MeterFrame&)> sink);
 void say(const std::string& line);   // an event line through the same writer (any thread)
 
 // ---- life ----------------------------------------------------------------------------------------------------------
@@ -63,6 +86,9 @@ std::string status();                                      // as {"cmd":"status"
 // gen = the table's generation from the pmap answer. Takes the command lock as the 'pv' command; the audio thread reads lock-free.
 // Returns 1 when posted, 0 for an unknown handle, -1 for a stale or missing table, -2 for a bad value.
 int setParam(uint64_t gen, int handle, double base, double raw = 0, bool hasRaw = false);
+
+// Values as they move (faders, pans, sends, knobs), by name: the list of the 'params' command. No answer line. Returns the body.
+std::string setValues(const std::string& list);
 
 // task NGP2: a one-shot sound outside the song (the Sample browser's preview, the spectral editor's Hear): mono when R is
 // empty, at its own rate (the engine resamples), mixed past every meter whether the song plays or not; up to 8 at once.

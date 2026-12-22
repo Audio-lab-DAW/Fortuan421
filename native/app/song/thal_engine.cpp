@@ -32,16 +32,11 @@ namespace fn::song {
 namespace {
 std::string gArgv0 = "Fortuan Native";
 
-// "...\"key\":[" -> the position after '[' (npos when missing)
-size_t arrayAt(const std::string& l, const char* key, size_t from = 0) {
-  size_t i = l.find(key, from);
-  return i == std::string::npos ? i : i + std::strlen(key);
-}
-
 class ThalEngine : public Engine {
  public:
   ThalEngine() {
     thal::setSink([this](const std::string& l) { line(l); }, [] {});
+    thal::setMeters([this](thal::MeterFrame& f) { meterFrame(f); });  // task W2-C: the meters as plain data, no text
     thal::init(gArgv0.c_str());
     thal::attachWindows();  // UI thread (made by AppCore in main): plug-in windows open in the app
     thal::start();
@@ -170,7 +165,7 @@ class ThalEngine : public Engine {
   void watchNotes(const std::string& track) override {
     thal::watchNotes(track);
     std::lock_guard<std::mutex> g(fM);
-    fReportOf = track.empty() ? "" : "\"" + track + "\":[";
+    fReportOf = track;
     fReport.clear();
   }
   bool playedReport(std::vector<float>& out) override {
@@ -261,21 +256,33 @@ class ThalEngine : public Engine {
     }
     return true;
   }
+  // a knob, fader, pan or send that moves. The UI thread only leaves the values here; the engine thread hands over all that came
+  // since it last looked, in one go and in order with everything else that was asked of it
   void params(const std::string& list) override {
     ++paramsSent;
-    std::string q;  // the list goes as a JSON string (commands are flat objects)
-    for (char ch : list) { if (ch == '"' || ch == '\\') q += '\\'; q += ch; }
-    thal::command("{\"cmd\":\"params\",\"seq\":" + std::to_string(++fSeq) + ",\"list\":\"" + q + "\"}");
+    const size_t a = list.find('['), b = list.rfind(']');
+    if (a == std::string::npos || b == std::string::npos || b <= a + 1) return;
+    {
+      std::lock_guard<std::mutex> g(fQM);
+      if (fKnobs) { *fKnobs += ',' + list.substr(a + 1, b - a - 1); return; }  // its job is still the last one waiting
+      auto k = fKnobs = std::make_shared<std::string>(list.substr(a, b - a));
+      fQ.push_back([this, k] {
+        std::string l;
+        { std::lock_guard<std::mutex> q(fQM); if (fKnobs == k) fKnobs.reset(); l.swap(*k); }
+        thal::setValues(l + "]");
+      });
+    }
+    fQC.notify_one();
   }
   void scopes(bool on) override {
     if (on == scopesOn) return;
     scopesOn = on;
     fPcmOn = on;
-    thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}");
+    post([on] { thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}"); });
   }
   void showSpectra(const std::string& ids) override {
     spectrumIds = ids;
-    thal::command("{\"cmd\":\"spectrum\",\"ids\":\"" + esc(ids) + "\"}");
+    post([q = "{\"cmd\":\"spectrum\",\"ids\":\"" + esc(ids) + "\"}"] { thal::command(q); });
   }
   bool spectra(std::vector<LiveSpectrum>& out) override {
     std::lock_guard<std::mutex> g(fM);
@@ -283,7 +290,7 @@ class ThalEngine : public Engine {
     out.swap(fSpectra);
     return !out.empty();
   }
-  void loudnessReset() override { thal::command("{\"cmd\":\"meters\",\"reset\":true}"); }
+  void loudnessReset() override { post([] { thal::command("{\"cmd\":\"meters\",\"reset\":true}"); }); }
   void eqSpectrum(const std::string& ids, const std::string& pre) override {
     { std::lock_guard<std::mutex> g(fM); eqIds = ids; eqPre = pre; if (ids.empty()) fEqs.clear(); }
     ++eqAsked;
@@ -537,7 +544,7 @@ class ThalEngine : public Engine {
     return d;
   }
   void post(std::function<void()> f) {
-    { std::lock_guard<std::mutex> g(fQM); fQ.push_back(std::move(f)); }
+    { std::lock_guard<std::mutex> g(fQM); fQ.push_back(std::move(f)); fKnobs.reset(); }  // knobs moved from now on come after this
     fQC.notify_one();
   }
   void run() {
@@ -597,222 +604,66 @@ class ThalEngine : public Engine {
       fUi.push_back([this, l, at] { if (onVoice) onVoice(l, std::chrono::duration<double>(std::chrono::steady_clock::now() - at).count()); });
       return;
     }
-    if (l.rfind("{\"ev\":\"meters\"", 0) != 0) return;
-    readEqs(l);
-    readReports(l);
-    readSpectra(l);
-    std::vector<float> t;
-    size_t i = arrayAt(l, "\"t\":[");
-    if (i == std::string::npos) return;
-    while (i < l.size() && l[i] != ']') {
-      char* e = nullptr;
-      t.push_back(std::strtof(l.c_str() + i, &e));
-      i = size_t(e - l.c_str());
-      if (i < l.size() && l[i] == ',') ++i;
-      else if (i < l.size() && l[i] != ']') break;
-    }
-    std::vector<std::string> ids;
-    size_t k = arrayAt(l, "\"ids\":[");
-    if (k != std::string::npos) {
-      while (k < l.size() && l[k] != ']') {
-        if (l[k] == '"') { size_t e = l.find('"', k + 1); if (e == std::string::npos) break; ids.push_back(l.substr(k + 1, e - k - 1)); k = e + 1; }
-        else ++k;
-      }
-    }
-    std::vector<float> mv = numbers(l, "\"m\":[");
-    // "ts":[[node index, scale, "base64 of 256 interleaved L R signed bytes"], ...] (only while scopes are on)
-    std::unordered_map<int, std::vector<int8_t>> sc;
-    size_t s = arrayAt(l, "\"ts\":[");
-    while (s != std::string::npos && s < l.size() && l[s] == '[') {
-      char* e = nullptr;
-      int idx = (int)std::strtol(l.c_str() + s + 1, &e, 10);
-      size_t q0 = l.find('"', size_t(e - l.c_str()));
-      size_t q1 = q0 == std::string::npos ? q0 : l.find('"', q0 + 1);
-      if (q1 == std::string::npos) break;
-      sc[idx] = unbase64(l.substr(q0 + 1, q1 - q0 - 1));
-      s = l.find(']', q1);
-      if (s == std::string::npos) break;
-      ++s;
-      if (s < l.size() && l[s] == ',') ++s;
-    }
-    // "eqs":{"trk:<track id>":["base64 of 200 bytes"], ...} (task RST-A, only while a spectrum shows)
-    std::vector<std::pair<std::string, std::vector<uint8_t>>> spec;
-    for (size_t e = l.find("\"eqs\":{"); e != std::string::npos;) {
-      e = l.find("\"trk:", e);
-      if (e == std::string::npos) break;
-      const size_t e1 = l.find('"', e + 5), b0 = e1 == std::string::npos ? e1 : l.find('"', e1 + 1), b1 = b0 == std::string::npos ? b0 : l.find('"', b0 + 1);
-      if (b1 == std::string::npos) break;
-      std::vector<int8_t> v = unbase64(l.substr(b0 + 1, b1 - b0 - 1));
-      spec.emplace_back(l.substr(e + 5, e1 - e - 5), std::vector<uint8_t>(v.begin(), v.end()));
-      e = b1 + 1;
-    }
-    // task MWV: the master's samples and the watched tracks' (the Map's wave, spectrum and stereo picture)
-    std::vector<int16_t> pcm;
-    std::vector<std::pair<std::string, std::vector<int16_t>>> wa;
-    double rate = 48000;
-    if (fPcmOn) {
-      size_t p = l.rfind(",\"s\":\"");
-      if (p != std::string::npos) pcm = samples(l.substr(p + 6));
-      if ((p = arrayAt(l, "\"sr\":")) != std::string::npos) rate = std::max(8000.0, std::atof(l.c_str() + p));
-      p = arrayAt(l, ",\"wa\":[");
-      while (p != std::string::npos && p + 1 < l.size() && l[p] == '[') {
-        size_t a = l.find('"', p + 2), b = a == std::string::npos ? a : l.find('"', a + 1), e = b == std::string::npos ? b : l.find('"', b + 1);
-        if (e == std::string::npos) break;
-        wa.push_back({l.substr(p + 2, a - p - 2), samples(l.substr(b + 1, e - b - 1))});
-        p = e + 2;
-        if (p < l.size() && l[p] == ',') ++p;
-      }
-    }
-    // "di":{"track":[reports since the last line, the numbers ...]}: read for the one track whose picture shows
-    std::string of;
-    { std::lock_guard<std::mutex> g(fM); of = fReportOf; }
-    std::vector<float> rep;
-    if (!of.empty())
-      if (const size_t d = l.find("\"di\":{"); d != std::string::npos) rep = numbers(l.substr(d, l.find('}', d) - d + 1), of.c_str());
-    std::lock_guard<std::mutex> g(fM);
-    for (auto& [id, v] : spec) {
-      if (std::find(spectraShown.begin(), spectraShown.end(), id) == spectraShown.end()) continue;
-      Spectrum& s = fSpec[id];
-      s.pts = std::move(v);
-      ++s.seq;
-    }
-    if (rep.size() > 1 && of == fReportOf) fReport.assign(rep.begin() + 1, rep.end());
-    if (k != std::string::npos && ids != fIds) { fIds.swap(ids); fLines.clear(); }  // new track list: older lines index the old one
-    Line ln{std::move(t), std::move(mv), std::move(sc), numbers(l, "\"li\":[")};
-    ln.pcm = std::move(pcm);
-    ln.wa = std::move(wa);
-    ln.rate = rate;
-    fLines.push_back(std::move(ln));
-    while (fLines.size() > 32) fLines.pop_front();  // the UI has not looked for half a second: keep the newest
   }
-  // "sp":[["id","spectrum",scale,"frames",corr,mn,mx,mn,mx,mn,mx], ...] (only while the analyser is open)
-  void readSpectra(const std::string& l) {
-    size_t i = arrayAt(l, "\"sp\":[");
-    std::vector<LiveSpectrum> got;
-    auto text = [&](size_t& at) {
-      size_t a = l.find('"', at), b = a == std::string::npos ? a : l.find('"', a + 1);
-      if (b == std::string::npos) { at = b; return std::string(); }
-      at = b + 1;
-      return l.substr(a + 1, b - a - 1);
-    };
-    while (i != std::string::npos && i < l.size() && l[i] == '[') {
-      LiveSpectrum s;
-      s.id = text(i);
-      if (i == std::string::npos) break;
-      std::vector<int8_t> raw = unbase64(text(i));
-      if (i == std::string::npos || raw.size() != 2 * LiveSpectrum::P) break;
-      s.db.resize(LiveSpectrum::P);
-      for (int k = 0; k < LiveSpectrum::P; ++k) s.db[(size_t)k] = float((int16_t)((uint8_t)raw[(size_t)(2 * k)] | (raw[(size_t)(2 * k + 1)] << 8))) / 256.f;
-      s.scale = std::strtof(l.c_str() + i + 1, nullptr);
-      s.frames = unbase64(text(i));
-      if (i == std::string::npos) break;
-      char* e = nullptr;
-      const char* p = l.c_str() + i + 1;
-      s.corr = std::strtof(p, &e);
-      for (float& v : s.col) { if (*e != ',') break; v = std::strtof(e + 1, &e); }
-      got.push_back(std::move(s));
-      i = size_t(e - l.c_str());
-      if (i >= l.size() || l[i] != ']') break;
-      ++i;
-      if (i < l.size() && l[i] == ',') ++i;
+  // one measurement of the engine (its meter thread, about 60 a second): kept until the UI looks (meters())
+  void meterFrame(thal::MeterFrame& f) {
+    Line ln;
+    ln.t = std::move(f.t);
+    ln.m5.assign(f.m, f.m + 9);
+    ln.li.assign(f.li, f.li + 3);
+    ln.rate = std::max(8000.0, f.rate);
+    for (auto& c : f.scopes) ln.scope[c.node] = std::move(c.lr);
+    if (fPcmOn) {  // task MWV: the master's samples and the watched tracks' (the Map's wave, spectrum and stereo picture)
+      ln.pcm = std::move(f.pcm);
+      for (auto& w : f.watched) ln.wa.push_back({std::move(w.id), std::move(w.mono)});
     }
-    if (got.empty()) return;
     std::lock_guard<std::mutex> g(fM);
-    for (auto& s : got) fSpectra.push_back(std::move(s));
-    if (fSpectra.size() > 64) fSpectra.erase(fSpectra.begin(), fSpectra.end() - 64);
-  }
-  // "eqs":{"<fx id>":["<200 bytes after the EQ>"(,"<before it>")], ...} (dB = 12 - byte / 2), and from
-  // "dr":{"<fx id>":[n, dB, dB, ...], ...} the moves of the same EQs' reacting bands
-  void readEqs(const std::string& l) {
-    const size_t at = l.find("\"eqs\":{");
-    if (at == std::string::npos) return;
-    const size_t dr = l.find("\"dr\":{");
-    std::vector<EqSpectrum> got;
-    size_t i = at + 7;
-    while (i < l.size() && l[i] == '"') {
-      const size_t e = l.find('"', i + 1);
-      if (e == std::string::npos) break;
-      EqSpectrum s;
-      s.id = l.substr(i + 1, e - i - 1);
-      i = l.find('[', e);
-      if (i == std::string::npos) break;
-      for (int k = 0; ++i < l.size() && l[i] == '"'; ++k) {
-        const size_t z = l.find('"', i + 1);
-        if (z == std::string::npos) return;
-        for (int8_t b : unbase64(l.substr(i + 1, z - i - 1))) (k ? s.pre : s.post).push_back(12 - (uint8_t)b / 2.f);
-        i = z + 1;
-        if (i < l.size() && l[i] == ']') break;
+    for (auto& e : f.eqs) {
+      if (e.id.rfind("trk:", 0) == 0) {  // task RST-A: a track's spectrum overlay
+        const std::string id = e.id.substr(4);
+        if (std::find(spectraShown.begin(), spectraShown.end(), id) == spectraShown.end()) continue;
+        Spectrum& sp = fSpec[id];
+        sp.pts = std::move(e.post);
+        ++sp.seq;
+        continue;
       }
-      if (dr != std::string::npos)
-        if (const size_t d = l.find("\"" + s.id + "\":[", dr); d != std::string::npos) {
-          s.moves = numbers(l, ("\"" + s.id + "\":[").c_str(), dr);
-          if (!s.moves.empty()) s.moves.erase(s.moves.begin());  // how many reports it stands for
-        }
-      got.push_back(std::move(s));
-      if (++i < l.size() && l[i] == ',') ++i;
+      if (eqIds.empty()) continue;
+      EqSpectrum q;
+      q.id = std::move(e.id);
+      for (uint8_t b : e.post) q.post.push_back(12 - b / 2.f);
+      for (uint8_t b : e.pre) q.pre.push_back(12 - b / 2.f);
+      for (auto& p : f.reports) if (!p.instrument && p.id == q.id) q.moves = p.v;  // how far its reacting bands move it
+      fEqs.push_back(std::move(q));
     }
-    std::lock_guard<std::mutex> g(fM);
-    if (eqIds.empty()) return;
-    for (auto& s : got) fEqs.push_back(std::move(s));
     if (fEqs.size() > 64) fEqs.erase(fEqs.begin(), fEqs.end() - 64);
-  }
-  // "dr":{"<fx id>":[n, v, v, ...], ...}: only the devices asked for
-  void readReports(const std::string& l) {
-    std::lock_guard<std::mutex> g(fM);
-    if (reportIds.empty()) return;
-    const size_t dr = l.find("\"dr\":{");
-    if (dr == std::string::npos) return;
-    for (size_t a = 0; a <= reportIds.size();) {
-      const size_t b = std::min(reportIds.find(',', a), reportIds.size());
-      const std::string id = reportIds.substr(a, b - a), key = "\"" + id + "\":[";
-      a = b + 1;
-      if (l.find(key, dr) == std::string::npos) continue;
-      DeviceReport r{id, 1, numbers(l, key.c_str(), dr)};
-      if (r.v.empty()) continue;
-      r.count = (int)r.v[0];
-      r.v.erase(r.v.begin());
-      fReports.push_back(std::move(r));
+    for (auto& e : f.spectra) {
+      LiveSpectrum q;
+      q.id = std::move(e.id);
+      for (int16_t v : e.db256) q.db.push_back(v / 256.f);
+      q.frames = std::move(e.frames);
+      q.scale = e.scale;
+      q.corr = e.corr;
+      std::copy(std::begin(e.col), std::end(e.col), q.col);
+      fSpectra.push_back(std::move(q));
+    }
+    if (fSpectra.size() > 64) fSpectra.erase(fSpectra.begin(), fSpectra.end() - 64);
+    for (auto& p : f.reports) {
+      if (p.instrument) { if (p.id == fReportOf) fReport = std::move(p.v); }
+      else if (!reportIds.empty() && ("," + reportIds + ",").find("," + p.id + ",") != std::string::npos) fReports.push_back(DeviceReport{std::move(p.id), p.count, std::move(p.v)});
     }
     if (fReports.size() > 128) fReports.erase(fReports.begin(), fReports.end() - 128);
-  }
-  static std::vector<float> numbers(const std::string& l, const char* key, size_t from = 0) {
-    std::vector<float> o;
-    size_t i = arrayAt(l, key, from);
-    while (i != std::string::npos && i < l.size() && l[i] != ']') {
-      char* e = nullptr;
-      o.push_back(std::strtof(l.c_str() + i, &e));
-      if (e == l.c_str() + i) break;
-      i = size_t(e - l.c_str());
-      if (i < l.size() && l[i] == ',') ++i;
-    }
-    return o;
-  }
-  static std::vector<int16_t> samples(const std::string& b64) {
-    std::vector<int8_t> b = unbase64(b64);
-    std::vector<int16_t> o(b.size() / 2);
-    std::memcpy(o.data(), b.data(), o.size() * 2);
-    return o;
-  }
-  static std::vector<int8_t> unbase64(const std::string& b) {
-    std::vector<int8_t> o;
-    unsigned v = 0;
-    int n = 0;
-    for (char ch : b) {
-      int d = ch >= 'A' && ch <= 'Z' ? ch - 'A' : ch >= 'a' && ch <= 'z' ? ch - 'a' + 26 : ch >= '0' && ch <= '9' ? ch - '0' + 52 : ch == '+' ? 62 : ch == '/' ? 63 : -1;
-      if (d < 0) continue;
-      v = (v << 6) | (unsigned)d;
-      n += 6;
-      if (n >= 8) { n -= 8; o.push_back((int8_t)(uint8_t)((v >> n) & 0xff)); }
-    }
-    return o;
+    if (f.newIds && f.ids != fIds) { fIds = f.ids; fLines.clear(); }  // new track list: older lines index the old one
+    fLines.push_back(std::move(ln));
+    while (fLines.size() > 32) fLines.pop_front();  // the UI has not looked for half a second: keep the newest
   }
 
   std::thread fThread;  // the engine thread: every call into the engine's command lock runs here, in order
   std::mutex fQM;
   std::condition_variable fQC;
   std::deque<std::function<void()>> fQ;
+  std::shared_ptr<std::string> fKnobs;  // under fQM: the values of the last job in fQ, when that is one of params()
   bool fQuit = false;
-  std::string fReportOf;        // under fM: the watched track as it stands in a meter line, its instrument's last report
+  std::string fReportOf;        // under fM: the watched track, its instrument's last report
   std::vector<float> fReport;
   std::vector<std::thread> fAsk;  // stage 16: export / record lines
   std::set<std::thread::id> fAskDone;
