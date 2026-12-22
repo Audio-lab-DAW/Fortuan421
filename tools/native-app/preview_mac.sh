@@ -45,8 +45,8 @@ head_of() { git -C "$SRC" rev-parse HEAD 2>/dev/null; }
 fetch() {  # the checkout is only ours: it takes over whatever the branch holds
   if [ ! -d "$SRC/.git" ]; then
     git clone -q --depth 1 --filter=blob:none --sparse --branch "$BRANCH" "$REPO" "$SRC" || return 1
-    git -C "$SRC" sparse-checkout set native themes tools/native-app .github || return 1
   fi
+  git -C "$SRC" sparse-checkout set native themes tools .github || return 1
   git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" && git -C "$SRC" reset -q --hard FETCH_HEAD
 }
 
@@ -55,7 +55,7 @@ sdk() {  # Steinberg's VST 3 SDK, the version the release builds use, so plug-in
   VST="$HOME_DIR/vst3sdk-$v"
   [ -f "$VST/.ok" ] && return 0
   rm -rf "$HOME_DIR"/vst3sdk-*
-  git clone -q --depth 1 --branch "$v" --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$VST" && touch "$VST/.ok"
+  git clone -q --depth 1 --branch "$v" --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$VST" && rm -rf "$VST/doc" "$VST/.git" && touch "$VST/.ok"
 }
 
 build() {  # -> STAGE holds the new app, signed and checked
