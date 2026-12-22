@@ -46,8 +46,9 @@ std::shared_ptr<const clipfx::Buf> sound(AppCore& app, const std::string& buf) {
   if (!b || !b->frames()) { app.ui().notify("This clip's audio is not loaded", 2); return nullptr; }
   return b;
 }
-std::vector<song::WarpPt> plainPts(const song::Clip& c, double bpm) { return {{0, 0}, {c.dur, c.dur * bpm / 60}}; }
-std::vector<song::WarpPt> ptsOf(const song::Clip& c, double bpm) { return c.warp.size() > 1 ? c.warp : plainPts(c, bpm); }
+// the clip's warp markers, or the ones that change nothing; and its start in their beats (from the recording's start)
+std::vector<song::WarpPt> ptsOf(const song::Song& S, const song::Clip& c) { return c.warp.size() > 1 ? c.warp : S.plainWarp(c); }
+double offOf(const song::Song& S, const song::Clip& c) { return c.start - S.recStart(c); }
 double beatOf(const std::vector<song::WarpPt>& P, double s) {
   size_t i = 1;
   while (i < P.size() - 1 && P[i].s < s) ++i;
@@ -87,7 +88,7 @@ void spread(std::vector<song::WarpPt>& p) {
 // ---------------------------------------------------------------- warp
 void warpReset(AppCore& app, const std::string& id) {
   song::Song* S = songOf(app);
-  if (const song::Clip* c = clipOf(S, id); c && setWarpPts(*S, id, plainPts(*c, S->bpm), "Reset warp markers")) app.arrangement()->edited(true);
+  if (const song::Clip* c = clipOf(S, id); c && setWarpPts(*S, id, S->plainWarp(*c), "Reset warp markers")) app.arrangement()->edited(true);
 }
 
 bool warpAuto(AppCore& app, const std::string& id) {
@@ -96,7 +97,7 @@ bool warpAuto(AppCore& app, const std::string& id) {
   auto b = c ? sound(app, c->buf) : nullptr;
   if (!b) return false;
   const bool drums = drumScore(*b, hitsOf(*b)) >= 6;
-  const auto pts = ptsOf(*c, S->bpm);
+  const auto pts = ptsOf(*S, *c);
   const std::string name = c->name;
   const size_t steps = S->history().undoSteps().size();
   setWarpPts(*S, id, pts, "Warp");
@@ -116,12 +117,12 @@ int warpToHits(AppCore& app, const std::string& id) {
   const song::Clip* c = clipOf(S, id);
   auto b = c ? sound(app, c->buf) : nullptr;
   if (!b) return 0;
-  std::vector<song::WarpPt> P = ptsOf(*c, S->bpm), N = P;
+  std::vector<song::WarpPt> P = ptsOf(*S, *c), N = P;
   int n = 0;
   for (double s : hitsOf(*b)) {
     if (s < .01 || s > c->dur - .01 || std::any_of(N.begin(), N.end(), [&](auto& q) { return std::fabs(q.s - s) < .03; })) continue;
     const double at = beatOf(P, s);
-    if (at < c->off - .5 || at > c->off + c->len + .5) continue;
+    if (at < offOf(*S, *c) - .5 || at > offOf(*S, *c) + c->len + .5) continue;
     N.push_back({s, at});
     ++n;
   }
@@ -138,7 +139,7 @@ int quantizeAudio(AppCore& app, const std::string& id, double grid, double stren
   const song::Clip* c = clipOf(S, id);
   auto b = c ? sound(app, c->buf) : nullptr;
   if (!b) return 0;
-  const std::vector<song::WarpPt> P = ptsOf(*c, S->bpm);
+  const std::vector<song::WarpPt> P = ptsOf(*S, *c);
   const std::vector<double> H = hitsOf(*b);
   auto level = [&](double s) {  // how loud the 30 ms after a hit are
     double e = 0;
@@ -148,11 +149,11 @@ int quantizeAudio(AppCore& app, const std::string& id, double grid, double stren
   };
   struct Best { double s, b, v; };
   std::map<long, Best> best;  // grid line -> its strongest hit
-  const double og = c->start - c->off;
+  const double og = S->recStart(*c), off = c->start - og;
   for (double s : H) {
     if (s < P.front().s + .005 || s > P.back().s - .005) continue;
     const double at = beatOf(P, s), v = level(s);
-    if (at < c->off - 1e-6 || at > c->off + c->len + 1e-6) continue;
+    if (at < off - 1e-6 || at > off + c->len + 1e-6) continue;
     const long L = std::lround((og + at) / grid);
     auto it = best.find(L);
     if (it == best.end() || v > it->second.v) best[L] = {s, at, v};
@@ -231,10 +232,10 @@ bool cropAudio(AppCore& app, const std::string& id) {
   const song::Clip* c = clipOf(S, id);
   auto b = c && !c->midi ? sound(app, c->buf) : nullptr;
   if (!b) return false;
-  const double spb = 60 / S->bpm;
-  const std::vector<song::WarpPt> P = ptsOf(*c, S->bpm);
+  const double from = S->offSec(*c), upto = from + S->tempo.span(c->start, c->start + c->len);
+  const std::vector<song::WarpPt> P = ptsOf(*S, *c);
   const double off = c->off, len = c->len;
-  double s0 = std::max(0.0, c->warpOn ? secOf(P, off) : off * spb), s1 = std::min(b->seconds(), c->warpOn ? secOf(P, off + len) : (off + len) * spb);
+  double s0 = std::max(0.0, c->warpOn ? secOf(P, off) : from), s1 = std::min(b->seconds(), c->warpOn ? secOf(P, off + len) : upto);
   if (s1 - s0 < .001) return false;
   const size_t f0 = (size_t)std::llround(s0 * b->sr), n = (size_t)std::llround((s1 - s0) * b->sr);
   if (f0 == 0 && n >= b->frames()) { app.ui().notify("The clip already uses all of its audio", 0); return false; }
@@ -282,9 +283,9 @@ bool normalizeClips(AppCore& app, const std::vector<std::string>& ids, double db
     if (!c || c->midi) continue;
     auto b = sound(app, c->buf);
     if (!b) continue;
-    const double spb = 60 / S->bpm;
-    const auto P = ptsOf(*c, S->bpm);
-    const double s0 = c->warpOn ? secOf(P, c->off) : c->off * spb, s1 = c->warpOn ? secOf(P, c->off + c->len) : (c->off + c->len) * spb;
+    const double from = S->offSec(*c), upto = from + S->tempo.span(c->start, c->start + c->len);
+    const auto P = ptsOf(*S, *c);
+    const double s0 = c->warpOn ? secOf(P, c->off) : from, s1 = c->warpOn ? secOf(P, c->off + c->len) : upto;
     const float pk = b->slice((size_t)std::max(0.0, s0 * b->sr), (size_t)std::max(1.0, (s1 - s0) * b->sr)).peak();
     if (pk > 1e-6f) n += S->setClipGain(id, std::clamp(db - 20 * std::log10((double)pk), -24.0, 24.0));
   }
@@ -310,14 +311,14 @@ std::string joinClips(song::Song& S, const std::string& ia, const std::string& i
   const std::string A = a->id, B = b->id;
   const double gap = b->start - a->start - a->len, full = a->dur * S.bpm / 60;
   if (gap > 1 + 1e-4) return "The clips are more than a beat apart";
-  double ov = std::min(std::max(.02, .06 * S.bpm / 60), std::min(a->len, b->len) / 3), ea = 0, eb = 0;
+  double ov = std::min(std::max(.02, .06 * S.tempo.bpmAt(b->start) / 60), std::min(a->len, b->len) / 3), ea = 0, eb = 0;
   if (gap > -1e-4) {  // the clips meet or leave a gap: play a little more of each
     const double need = gap + ov;
-    if (!a->warpOn) ea = std::clamp(full - a->off - a->len, 0.0, need);
-    if (ea < need - 1e-6 && !b->warpOn) eb = std::clamp(b->off, 0.0, need - ea);
+    if (!a->warpOn) ea = std::clamp(S.tempo.unline(S.tempo.line(a->start) + full - a->off) - a->start - a->len, 0.0, need);
+    if (ea < need - 1e-6 && !b->warpOn) eb = std::clamp(b->start - S.recStart(*b), 0.0, need - ea);
     if (ea + eb < need - 1e-6 && ea + eb - gap < .02) return "There is no spare sound after the first clip or before the second to fade over";
   }
-  const double alen = a->len + ea, bst = b->start - eb, boff = b->off - eb, blen = b->len + eb, x = std::round((a->start + alen - bst) * 1e5) / 1e5;
+  const double alen = a->len + ea, bst = b->start - eb, boff = b->warpOn ? b->off - eb : std::max(0.0, b->off - (S.tempo.line(b->start) - S.tempo.line(b->start - eb))), blen = b->len + eb, x = std::round((a->start + alen - bst) * 1e5) / 1e5;
   if (x < .0199) return "Nothing to fade over";
   const double k = linear ? 0 : .5;
   S.editClip(A, "Crossfade", [&](Value& v) {
@@ -383,7 +384,7 @@ bool chordsToLane(AppCore& app, const std::string& id) {
   song::Song* S = songOf(app);
   const song::Clip* c = clipOf(S, id);
   if (!c) return false;
-  const double start = c->start, len = c->len, off = c->off, spb = 60 / S->bpm;
+  const double start = c->start, len = c->len, off = c->off, offS = off * 60 / S->bpm, lenS = S->tempo.span(start, start + len), spb = lenS / std::max(1e-6, len);
   if (c->midi) {
     std::vector<pr::Note> ns;
     for (auto& n : S->clipNotes(id)) if (n.s + n.l > off && n.s < off + len) { pr::Note x; x.s = n.s; x.l = n.l; x.p = n.p; x.v = n.v; ns.push_back(x); }
@@ -396,8 +397,8 @@ bool chordsToLane(AppCore& app, const std::string& id) {
   if (!b) return false;
   app.ui().notify("Listening to \"" + c->name + "\" for chords…", 0);
   AppCore* ap = &app;
-  background(app, [ap, b, start, len, off, spb]() -> std::function<void()> {
-    const clipfx::Buf part = b->slice((size_t)(off * spb * b->sr), (size_t)(len * spb * b->sr));
+  background(app, [ap, b, start, len, offS, lenS, spb]() -> std::function<void()> {
+    const clipfx::Buf part = b->slice((size_t)(offS * b->sr), (size_t)(lenS * b->sr));
     std::vector<song::Song::LaneChord> found;
     for (auto& h : audioChords(hear(part.ch, part.sr, spb, len), start)) { song::Song::LaneChord k; k.b = h.b; k.l = h.l; k.r = h.r; k.q = h.q; found.push_back(k); }
     return [ap, start, len, found] { layChords(*ap, start, start + len, found); };
@@ -439,7 +440,7 @@ void renderPart(AppCore& app, const song::Song::BouncePart& part, double from, d
   j.to = to;
   j.tail = tail;
   j.rate = 48000;
-  const double keep = (to - from) * 60 / S->bpm;
+  const double keep = S->tempo.span(from, to);
   AppCore* ap = &app;
   bouncePending(app, 1);
   app.arrangement()->engine().bounce(j, work, [ap, out = j.out, keep, done, failed](bool ok, std::string res) {
@@ -470,7 +471,7 @@ bool placeAudio(AppCore& app, const files::Pcm& a, const Placed& p, const char* 
   c.set(fm::key("id"), Value::str(cid));
   c.set(fm::key("name"), Value::str(p.name));
   c.set(fm::key("start"), Value::num(std::max(0.0, p.at)));
-  c.set(fm::key("len"), Value::num(p.len > 0 ? p.len : secs * S->bpm / 60));
+  c.set(fm::key("len"), Value::num(p.len > 0 ? p.len : S->beatsFor(std::max(0.0, p.at), secs)));
   c.set(fm::key("off"), Value::num(0));
   c.set(fm::key("buf"), Value::str(buf));
   c.set(fm::key("dur"), Value::num(secs));
@@ -831,8 +832,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
       auto b = c && sf ? sound(*ap, c->buf) : nullptr;
       if (!b) return;
       if (!sf->lib.size()) { ap->frame().cmds.run("smp.panel"); ap->ui().notify("Add a sample folder first; then this finds the sounds closest to the clip", 0); return; }
-      const double spb = 60 / S->bpm;
-      const clipfx::Buf u = b->slice((size_t)(c->off * spb * b->sr), (size_t)std::min(60 * b->sr, c->len * spb * b->sr));
+      const clipfx::Buf u = b->slice((size_t)(c->off * 60 / S->bpm * b->sr), (size_t)std::min(60 * b->sr, S->tempo.span(c->start, c->start + c->len) * b->sr));
       background(*ap, [ap, sf, u, name = c->name]() -> std::function<void()> {
         smp::Pcm p;
         p.sr = u.sr;

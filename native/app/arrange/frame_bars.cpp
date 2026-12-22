@@ -482,13 +482,14 @@ bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down) {
     fY0 = p.y();
     const bool range = S->loopB > S->loopA;
-    fB0 = fEnd ? (range ? S->loopB : std::ceil(S->endBeat / 4) * 4) : (range ? S->loopA : 0);
+    fB0 = fEnd ? (range ? S->loopB : S->sigs.barEnd(S->endBeat)) : (range ? S->loopA : 0);
     return true;
   }
   if (e.kind == PointerEvent::Move && window() && window()->captured() == this) {
     const double bars = std::round((fY0 - p.y()) / 6);
-    double a = S->loopB > S->loopA ? S->loopA : 0, z = S->loopB > S->loopA ? S->loopB : std::ceil(S->endBeat / 4) * 4;
-    if (fEnd) z = std::max(a + 4, fB0 + bars * 4); else a = std::clamp(fB0 + bars * 4, 0.0, z - 4);
+    double a = S->loopB > S->loopA ? S->loopA : 0, z = S->loopB > S->loopA ? S->loopB : S->sigs.barEnd(S->endBeat);
+    const double L = S->sigs.at(fB0).barLen();  // a bar a step, at least one bar long
+    if (fEnd) z = std::max(a + S->sigs.at(a).barLen(), fB0 + bars * L); else a = std::clamp(fB0 + bars * L, 0.0, std::max(0.0, z - L));
     if (a != S->loopA || z != S->loopB) {
       S->setLoop(S->loopOn, a, z, true);
       fS->hRestoreLoop();

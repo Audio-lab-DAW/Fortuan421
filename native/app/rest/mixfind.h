@@ -44,6 +44,7 @@ struct MixSnap {                               // one pass, with what every view
   std::vector<int> mapOf;                      // the tracks in the map
   float mapLevel(int track, int col, int band) const;                  // one of them there, in the mix, dB
   std::vector<float> mapLevels(const std::vector<int>& tracks) const;  // some of them added up, every cell
+  song::SigMap sigs;                           // and its bars
   song::TempoMap tempo;                        // the song's tempo changes then
   double beatAt(double sec) const { return tempo.on() ? tempo.beatOf(tempo.secOf(from) + sec) : from + sec * bpm / 60; }
   double secAt(double beat) const { return tempo.on() ? tempo.span(from, beat) : (beat - from) * 60 / bpm; }

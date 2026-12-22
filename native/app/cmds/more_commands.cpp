@@ -500,8 +500,8 @@ void installMoreCommands(AppCore& app) {
   C("time.delete", "Delete time (the range, closing the gap)", "Edit", "delete time range", timeEdit(1));
   C("time.duplicate", "Duplicate time (the range, on every track)", "Edit", "duplicate time range", timeEdit(2));
   C("arr.insertBars", "Insert an empty bar at the playhead", "Edit", "insert bars", S([](ui::ArrangeScreen* a, song::Song* s) {
-      const double at = std::round(a->cursor() / 4) * 4;
-      if (s->editTime(0, at, at + 4)) a->edited(true);
+      const double at = s->sigs.nearestBar(a->cursor());
+      if (s->editTime(0, at, at + s->sigs.at(at).barLen())) a->edited(true);
     }));
   auto section = [](song::Song* s, double beat) -> const song::Section* {
     for (auto& x : s->sections) if (beat >= x.start && beat < x.start + x.len) return &x;
@@ -743,7 +743,7 @@ void installMoreCommands(AppCore& app) {
         for (const song::Section& x : s->sections) if (p >= x.start - 1e-6 && p < x.start + x.len - 1e-6) { lo = x.start; hi = x.start + x.len; name = x.name; break; }
         if (hi < 0) { a->window()->notify("Select some clips first, or put the playhead inside a section.", 0); return; }
       }
-      if (name.empty()) name = "Bars " + std::to_string((int)std::floor(lo / 4 + 1e-6) + 1) + " to " + std::to_string((int)std::floor((hi - 1e-6) / 4) + 1);
+      if (name.empty()) name = "Bars " + s->sigs.bar(lo) + " to " + s->sigs.bar(hi - 1e-4);
       int n = 0;
       if (s->captureScene(lo, hi, only, name, &n).empty()) { a->window()->notify("Nothing to capture there: no clips in that range.", 0); return; }
       a->hEdited(false);
@@ -778,10 +778,12 @@ void installMoreCommands(AppCore& app) {
       if (!songOf(*ap)) { needSong(*ap); return; }
       ap->host().openFileDialog([ap](std::vector<std::string> ps) {
         int tracks = 0, notes = 0;
+        // an empty song takes the first file's tempo and time signatures; a song with clips keeps its own
+        bool empty = true, timed = false;
+        for (auto& t : songOf(*ap)->tracks) empty = empty && t.clips.empty();
         for (auto& p : ps) {
-          double bpm = 0;
-          std::vector<pr::MidiNote> ns = pr::readMidi(fileText(p));
-          (void)bpm;
+          pr::MidiTime time;
+          std::vector<pr::MidiNote> ns = pr::readMidi(fileText(p), nullptr, &time);
           std::map<int, std::vector<pr::MidiNote>> by;
           for (auto& n : ns) by[n.track].push_back(n);
           for (auto& [k, v] : by) {
@@ -790,8 +792,15 @@ void installMoreCommands(AppCore& app) {
             if (t < 0 || !s) continue;
             double end = 0;
             for (auto& n : v) end = std::max(end, n.beat + n.len);
-            const double at = std::floor(ap->arrangement()->cursor() / 4) * 4;
-            std::string cid = s->addMidiClip(t, at, std::max(4.0, std::ceil(end / 4) * 4));
+            if (empty && !timed) {  // before the first clip, so it lands on the file's own bars
+              timed = true;
+              if (!time.tempo.empty()) { s->amendNext(); s->setTempoMap(time.tempo, false, "Import MIDI"); }
+              if (!time.sigs.empty()) { s->amendNext(); s->setSigMap(time.sigs, false, "Import MIDI"); }
+            }
+            const double at = empty ? 0 : s->sigs.pos(std::max(0.0, ap->arrangement()->cursor())).start;
+            const song::SigMap::Pos last = s->sigs.pos(at + std::max(0.0, end - 1e-6));
+            if (timed) s->amendNext();
+            std::string cid = s->addMidiClip(t, at, last.start + last.len - at);
             if (cid.empty()) continue;
             std::vector<song::Song::ENote> en;
             for (auto& n : v) { song::Song::ENote e; e.s = n.beat; e.l = n.len; e.p = n.p; e.v = n.v / 127.0; en.push_back(e); }

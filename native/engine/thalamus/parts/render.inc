@@ -352,6 +352,7 @@ static void render(void*, float** out, int, int frames) {
     if (NPS.on.load(std::memory_order_relaxed)) {   // task NGP8: MIDI clock and time code, at their samples in this block
         SyncOutRing& Q = NPS; const int gen = Q.gen.load(std::memory_order_relaxed);
         if (Q.seen != gen) { Q.seen = gen; Q.g.clock = Q.clock.load(); Q.g.mtc = Q.mtc.load(); Q.g.fps = Q.fps.load(); Q.g.was = false; }   // new settings: position again
+        Q.takeMap();
         const double rate = E.rate.load(std::memory_order_relaxed); const int64_t t0 = E.cbInNs.load(std::memory_order_relaxed);
         const bool on = src == 4 && E.playing.load(std::memory_order_relaxed);
         long long f0 = E.outPub.load(std::memory_order_relaxed); int k = 0;

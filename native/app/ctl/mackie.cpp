@@ -9,7 +9,6 @@
 namespace fn::ctl {
 
 namespace {
-constexpr double kBar = 4;  // beats in a bar (the native song has one time signature)
 // Mackie button notes
 const std::map<int, std::pair<std::string, int>>& notes() {
   static const std::map<int, std::pair<std::string, int>> m = [] {
@@ -149,8 +148,9 @@ Mackie::Shown Mackie::shown() {
 
 std::string Mackie::clock() {
   const double b = std::max(0.0, fSeekAt >= 0 ? fSeekTo : fM.beat());
-  const int bar = (int)std::floor(b / kBar + 1e-9);
-  const double in = b - bar * kBar;
+  const Model::BarPos p = fM.barAt(b + 1e-9);
+  const int bar = p.bar;
+  const double in = std::max(0.0, b - p.start) / p.beat;  // counts of the bar: eighths in 7/8
   const int beat = (int)std::floor(in + 1e-9), six = (int)std::floor((in - beat) * 4 + 1e-9);
   const int tick = std::min(240, (int)std::floor((in - beat - six * .25) * 960 + 1e-6) + 1);
   return digits(bar + 1, 3, fHui ? '0' : ' ') + digits(beat + 1, 2, fHui ? '0' : ' ') + digits(six + 1, 2, '0') + digits(tick, 3, '0');
@@ -304,7 +304,10 @@ void Mackie::seek(double b) {
 }
 void Mackie::jog(int steps) {
   double b = fSeekAt >= 0 ? fSeekTo : fM.beat();
-  if (fShift) b = (steps > 0 ? std::floor(b / kBar + 1e-6) : std::ceil(b / kBar - 1e-6)) * kBar + steps * kBar;
+  if (fShift) {
+    for (int i = 0; i < steps; ++i) { const Model::BarPos p = fM.barAt(b + 1e-6); b = p.start + p.len; }
+    for (int i = 0; i > steps && b > 0; --i) b = fM.barAt(std::max(0.0, b - 1e-3)).start;
+  }
   else b = std::round((b + steps * .25) * 4) / 4;
   seek(b);
 }
@@ -351,8 +354,8 @@ void Mackie::button(const std::string& k, bool on, int i) {
   } else if (k == "click") {
     f.command("click");
   } else if (k == "rew" || k == "ff") {
-    const double b = fSeekAt >= 0 ? fSeekTo : fM.beat(), bar = std::floor(b / kBar + 1e-6) * kBar;
-    seek(k == "ff" ? bar + kBar : b - bar > .1 ? bar : bar - kBar);
+    const double b = fSeekAt >= 0 ? fSeekTo : fM.beat(), bar = fM.barAt(b + 1e-6).start;
+    seek(k == "ff" ? bar + fM.barAt(b + 1e-6).len : b - bar > .1 ? bar : fM.barAt(std::max(0.0, bar - 1e-3)).start);
   } else if (k == "undo") {
     if (fShift) fM.redo(); else fM.undo();
   } else if (k == "save") {

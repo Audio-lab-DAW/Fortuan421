@@ -15,6 +15,9 @@
 #include "arrange/arrange.h"
 #include "arrange/frame_bars.h"
 #include "arrange/tempo_row.h"
+#include "clipfx/pipeline.h"
+#include "clipfx/pitch.h"
+#include "clipfx/slices.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
@@ -22,7 +25,10 @@
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "json.h"
+#include "pianoroll/midi_file.h"
 #include "platform/fontmgr.h"
+#include "rest/dawproject.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -86,7 +92,79 @@ void maps() {
   check(sc.find("\"tmap\":[[0,0,120]") != std::string::npos && sc.find("\"dur\":5") != std::string::npos, "the scene carries the tempo map, audio lengths are its seconds");
   check(sc.find("62") == std::string::npos && sc.find("{\"p\":64,\"s\":2,\"l\":2}") != std::string::npos, "notes sit on the engine's line, the ones before the clip's start are left out");
   check(song::lineScene("{\"x\":1}", song::TempoMap{}) == "{\"x\":1}", "a song without changes: the scene goes out untouched");
+  check(g.barBeat(12) == "4.2" && g.bar(15) == "5" && about(g.barAt(12), 11.5) && about(g.barEnd(12), 15) && about(g.barEnd(15), 15), "bar and beat as text (eighths in 7/8), the next bar line");
+  check(about(g.barsIn(8, 15), 2) && about(g.barsIn(4, 9.75), 1.5), "lengths in bars");
+  // a recording of 8 s on 12 beats from song beat 2, markers only at its ends: straight pieces that break at the changes
+  const auto w = song::warpLine({{0, 0}, {8, 12}}, 8, 2, m);
+  check(w.size() == 4 && about(w[1].first, 8.0 * 2 / 12) && about(w[1].second, 1) && about(w[2].second, 2) && about(w[3].second, m.span(2, 14)), "warp follows the tempo changes between two markers");
+  const auto gw = song::warpLine({{0, 0}, {4, 8}}, 4, 0, r);
+  bool mono = gw.size() == 17;
+  for (size_t i = 1; i < gw.size(); ++i) mono = mono && gw[i].second > gw[i - 1].second && about(gw[i].second, r.secOf(gw[i].first * 2), 1e-6);
+  check(mono, "and a glide in half-beat steps");
   check(song::unlineTakes("\"takes\":[{\"beat\":6.0,\"frames\":1}]", m).find("\"beat\":8,") != std::string::npos, "a recording's place comes back in song beats");
+}
+
+// 120 BPM, 60 from beat 8, a glide to 90 from 16 to 24; 7/8 from beat 16
+void follow(const std::string& dir) {
+  fm::Value v;
+  std::string err;
+  fm::json::read("{\"bpm\":120,\"tempo\":[{\"b\":8,\"bpm\":60,\"ramp\":false},{\"b\":16,\"bpm\":60,\"ramp\":true},{\"b\":24,\"bpm\":90,\"ramp\":false}],\"sigs\":[{\"b\":16,\"n\":7,\"d\":8}],"
+                 "\"tracks\":[{\"id\":\"k\",\"name\":\"Keys\",\"kind\":\"inst\",\"fx\":[],\"clips\":[{\"id\":\"m\",\"start\":4,\"len\":16,\"off\":0,\"notes\":[{\"id\":\"n\",\"p\":60,\"s\":0,\"l\":1,\"v\":0.8},{\"id\":\"o\",\"p\":64,\"s\":14,\"l\":1,\"v\":0.8}]}]},"
+                 "{\"id\":\"a\",\"name\":\"Audio\",\"kind\":\"audio\",\"fx\":[],\"clips\":[]}]}", v, err);
+  song::Song S;
+  check(S.openValue(v, "follow") && S.tempo.pts.size() == 4 && S.sigs.list.size() == 2, "a song with tempo changes and 7/8");
+  S.writeAudio(dir + "/audio", err);
+
+  // MIDI file: every change in it, the notes on their beats
+  double bpm = 0;
+  pr::MidiTime time;
+  const auto notes = pr::readMidi(pr::midiFile(S, {}), &bpm, &time);
+  song::TempoMap back;
+  if (!time.tempo.empty()) back.set(time.tempo[0].bpm, false, {time.tempo.begin() + 1, time.tempo.end()});
+  check(notes.size() == 2 && about(notes[1].beat, 18) && about(bpm, 120, 0.01), "MIDI file: notes on their beats, the first tempo");
+  check(about(back.secOf(8), 4, 1e-3) && about(back.secOf(24), S.tempo.secOf(24), 2e-3) && about(back.secOf(30), S.tempo.secOf(30), 2e-3), "its tempo changes take the song's time (" + n2(back.secOf(30)) + " s)");
+  check(time.sigs.size() == 2 && about(time.sigs[1].b, 16) && time.sigs[1].n == 7 && time.sigs[1].d == 8, "and its time signatures are there");
+
+  // a recording of 6 s placed at beat 4: 2 s at 120, then 4 s at 60 = 8 beats
+  std::vector<float> pcm(48000 * 6);
+  for (size_t i = 0; i < pcm.size(); ++i) pcm[i] = 0.3f * (float)std::sin(i * 0.05);
+  const std::string buf = S.addAudio(pcm, {}, 48000, err), id = S.addAudioClip(1, buf, 4, "take");
+  int t = 0, c = 0;
+  check(S.findClip(id, t, c) && about(S.tracks[1].clips[0].len, 8), "a 6 s recording from beat 4 is 8 beats long");
+  auto C = [&]() -> const song::Clip& { return S.tracks[1].clips[0]; };
+  S.setClipEdges(id, 10, C().start + C().len - 10, false);  // 2 s at 120 and 2 s at 60 are cut away
+  check(about(S.recStart(C()), 4) && about(S.offSec(C()), 4), "trimmed to beat 10: 4 s into the recording");
+  const double off = C().off;
+  check(S.setWarp(id, true, nullptr, false) && about(C().off, 6) && about(S.offSec(C()), 4), "warp on: it stays at the same place in the recording");
+  check(C().warp.size() == 3 && about(C().warp[1].s, 2) && about(C().warp[1].b, 4), "with a marker on the tempo change, so nothing is stretched");
+  clipfx::ClipJob j = clipfx::parseClip(S.clipValue(id), S.bpm, &S.tempo, &S.sigs);
+  check(about(j.offSec(), 4) && about(j.lenSec(), 2), "its devices render 2 s from 4 s on");
+  clipfx::Buf src;
+  src.sr = 48000;
+  src.ch = {pcm};
+  const clipfx::Buf w = clipfx::warpRender(src, j);
+  check(about(w.seconds(), 6, 0.05), "the warped recording is as long as before (" + n2(w.seconds()) + " s)");
+  check(S.setWarp(id, false, nullptr, false) && about(C().off, off), "warp off: back where it was");
+  // slices by the song's bars: a clip of two 7/8 bars from beat 16
+  fm::Value sl;
+  fm::json::read("{\"id\":\"s\",\"buf\":\"b\",\"start\":16,\"len\":7,\"off\":0,\"cd\":{\"sl\":{\"on\":true,\"by\":\"bars\",\"n\":1}}}", sl, err);
+  const clipfx::ClipJob q = clipfx::parseClip(sl, S.bpm, &S.tempo, &S.sigs);
+  clipfx::Buf part = src.slice(0, (size_t)(q.lenSec() * 48000));
+  const auto cuts = clipfx::sliceCuts(part, q);
+  check(cuts.size() == 2 && about(cuts[1] / 48000.0, S.tempo.span(16, 19.5), 1e-3), "Slice by bars cuts on the 7/8 bar line, inside the glide");
+  // the same clip under the same tempo keeps its render, elsewhere it needs a new one
+  auto keyAt = [&](double start) { return clipfx::renderKey(clipfx::parseClip(fm::objWith(sl, fm::key("start"), fm::Value::num(start)), S.bpm, &S.tempo)); };
+  check(keyAt(24) == keyAt(40) && keyAt(0) != keyAt(24) && keyAt(16) != keyAt(17), "a moved clip renders again only where the tempo is another");
+
+  // DAWproject and back: the recording plays at its own speed through the change
+  S.editClip(id, "Fade", [](fm::Value& x) { x = fm::objWith(x, fm::key("fi"), fm::Value::num(1.5)); return true; });
+  check(rest::exportDawproject(S, dir + "/follow.dawproject", err), "DAWproject export " + err);
+  fm::Value w2;
+  std::vector<rest::DawAudioClip> au;
+  check(rest::readDawproject(dir + "/follow.dawproject", dir + "/daw", w2, au, err) && au.size() == 1, "and import " + err);
+  if (au.size() == 1) check(au[0].warp.empty() && about(au[0].off, off, 1e-3) && about(au[0].start, 10) && about(au[0].fi, 1.5), "the recording comes back unwarped at its place, the fade 1.5 beats long (" + n2(au[0].off) + ", " + n2(au[0].fi) + ")");
+  song::Song B;
+  check(B.openValue(w2, "back") && B.tempo == S.tempo && B.sigs.list.size() == 2 && B.sigs.list[1].n == 7, "tempo changes, glide and signature come back");
 }
 
 #ifdef FN_WITH_ENGINE
@@ -139,12 +217,19 @@ void engine(const std::string& dir) {
   }
   check(hits.size() == 2 && about(hits[1] - hits[0], 3, 0.01), "the export has the second click 3 s after the first (" + (hits.size() == 2 ? n2(hits[1] - hits[0]) : std::to_string(hits.size()) + " hits, " + res.substr(0, 120)) + ")");
   check(about(secs, 3.5, 0.05), "10 beats last 3.5 s (" + n2(secs) + ")");
+  e->syncOut(true, true, false, 25);
   e->play(3);
   const auto t0 = std::chrono::steady_clock::now();
+  std::vector<song::Engine::SyncMsg> sync;
   auto since = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
   double beat = 0, t = 0;
-  while ((t = since()) < 1.5) { e->poll(); beat = e->beat(t); std::this_thread::sleep_for(std::chrono::milliseconds(8)); }
+  while ((t = since()) < 1.5) { e->poll(); e->syncDrain(sync); beat = e->beat(t); std::this_thread::sleep_for(std::chrono::milliseconds(8)); }
   check(about(beat, m.beatOf(m.secOf(3) + t), 0.8), "playing: the playhead goes twice as fast after the change (beat " + n2(beat) + ", expected " + n2(m.beatOf(m.secOf(3) + t)) + ")");
+  std::vector<double> ck;
+  for (auto& s : sync) if (!s.bytes.empty() && s.bytes[0] == 0xF8) ck.push_back(s.ns / 1e9);
+  // from beat 3: 24 clocks at 120 (20.8 ms), then 10.4 ms each
+  const double slow = ck.size() > 60 ? (ck[20] - ck[2]) / 18 * 1000 : 0, fast = ck.size() > 60 ? (ck[ck.size() - 2] - ck[30]) / double(ck.size() - 32) * 1000 : 0;
+  check(about(slow, 20.83, 1) && about(fast, 10.42, 0.6), "the MIDI clock changes its speed with the song (" + n2(slow) + " ms, then " + n2(fast) + " ms)");
   // the change moves while it plays: the playhead stays at its beat
   song::TempoMap m2;
   m2.set(120, false, {pt(4, 60)});
@@ -172,6 +257,7 @@ int main(int argc, char** argv) {
   fs::create_directories(out + "/state");
   out = fs::absolute(out).string();
   maps();
+  follow(out);
 
   {
     TestHost host;
@@ -263,6 +349,22 @@ int main(int argc, char** argv) {
     check(A->clock()->barText().find(" 14. 2. ") != std::string::npos, "BAR counts 7/8 bars (" + A->clock()->barText() + ")");
     P.set("arrange.snap", frame::Json("bar"));
     check(about(A->snapBeat(54, false), 55), "Snap 1 bar goes to the 7/8 bar lines");
+    // the piano roll of a clip across the 4/4 to 7/8 change: bars from the song's signatures
+    int inst = -1;
+    for (size_t i = 0; i < S->tracks.size() && inst < 0; ++i) if (S->tracks[i].kind == "inst") inst = (int)i;
+    const double from = S->sigs.nearestBar(400);
+    const std::string rc = inst < 0 ? "" : S->addMidiClip(inst, from, 4);
+    S->addSig(from, 4, 4);
+    S->addSig(from + 4, 7, 8);
+    std::vector<song::Song::ENote> en(1);
+    en[0].s = 9; en[0].l = 0.5; en[0].p = 60; en[0].v = 0.8;
+    check(!rc.empty() && S->setClipNotes(rc, en, false, "Notes") && about(S->clipValue(rc).get("len").num(), 12), "a clip grows by whole bars");
+    A->edited(true);
+    A->openPianoRoll(rc);
+    settle(0.6);
+    shot("pianoroll-7-8");
+    A->undo(); A->undo(); A->undo(); A->undo();
+    settle(0.2);
     // skipped part
     S->setLoop(false, 4, 8);
     R.run("arrange.skip");

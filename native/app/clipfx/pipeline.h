@@ -20,7 +20,7 @@ namespace fn::clipfx {
 
 struct StageCtx {
   double sr = 48000, bpm = 120;
-  double off = 0, len = 4;     // the clip's offset and length, beats (the audio starts at off beats of the clip's audio)
+  double off = 0, len = 4;     // the clip's offset and length, beats of the clip's audio at `bpm` (the audio starts at off)
   const fm::Value& clip;       // the clip as it was when the render was asked for (read-only, any thread)
   const Buf& base;             // the used part before any stage (the recording, warped when warp is on)
   double spb() const { return 60.0 / bpm; }

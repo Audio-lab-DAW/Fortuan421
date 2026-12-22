@@ -40,12 +40,11 @@ StripClip peaksOf(const Buf& a) {
 bool usedPart(ClipModel& m, const Value& c, Buf& out) {
   auto src = m.source(text(c.get("buf")));
   if (!src) return false;
-  const ClipJob j = parseClip(c, m.bpm());
-  const double spb = j.spb();
+  const ClipJob j = m.job(c);
   Buf w;
-  if (j.warp.on) w = warpRender(*src, j.warp, spb);
+  if (j.warp.on) w = warpRender(*src, j);
   const Buf& b = j.warp.on ? w : *src;
-  out = b.slice((size_t)std::llround(j.off * spb * b.sr), (size_t)std::llround(j.len * spb * b.sr));
+  out = b.slice((size_t)std::llround(j.offSec() * b.sr), (size_t)std::llround(j.lenSec() * b.sr));
   return true;
 }
 }  // namespace
@@ -91,23 +90,23 @@ std::vector<StripClip> stripRead(ClipModel& m, const std::vector<std::string>& i
 
 StripResult stripApply(ClipModel& m, const std::vector<StripClip>& clips, const StripOpts& o) {
   StripResult R;
-  const double spb = 60.0 / m.bpm();
   std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>> parts;
   for (const StripClip& c : clips) {
     const Value v = m.clip(c.id);
+    const ClipJob j = m.job(v);
     const double len = v.get("len").isNum() ? v.get("len").num() : 4;
     const auto k = stripKeep(c, o);
     if (k.empty()) { R.allSilent = true; continue; }  // nothing over the threshold: the clip stays as it is
     std::vector<std::pair<double, double>> p;
     double at = 0;
     for (auto& [s, e] : k) {
-      double a = s / spb, b = e / spb;
+      double a = j.beatsAt(s), b = j.beatsAt(e);
       if (a < .01) a = 0;
       if (b > len - .01) b = len;
-      if (a > at) { ++R.cut; R.seconds += (a - at) * spb; }
+      if (a > at) { ++R.cut; R.seconds += j.secAt(a) - j.secAt(at); }
       p.push_back({a, at = b});
     }
-    if (at < len) { ++R.cut; R.seconds += (len - at) * spb; }
+    if (at < len) { ++R.cut; R.seconds += j.secAt(len) - j.secAt(at); }
     if (p.size() > 1 || p[0].first > 0 || at < len) parts.push_back({c.id, p});
   }
   if (parts.empty()) return R;
@@ -129,15 +128,15 @@ double fadeShape(double u, double curve, bool s) {
 
 Buf clipSound(ClipModel& m, const std::string& id, bool withLevel) {
   Value c = m.clip(id);
-  ClipJob j = parseClip(c, m.bpm());
+  ClipJob j = m.job(c);
   auto src = m.source(j.buf);
   if (!src) return {};
   Buf x;
   if (needsRender(j)) x = renderClip(j, *src);
-  else x = src->slice((size_t)std::llround(j.off * j.spb() * src->sr), (size_t)std::llround(j.len * j.spb() * src->sr));
+  else x = src->slice((size_t)std::llround(j.offSec() * src->sr), (size_t)std::llround(j.lenSec() * src->sr));
   if (withLevel) {
-    const double g = dbToGain(j.gain), sr = x.sr, fi = j.fi * j.spb() * sr, fo = j.fo * j.spb() * sr;
-    const double L = j.len * j.spb() * sr;
+    const double g = dbToGain(j.gain), sr = x.sr, fi = j.secAt(j.fi) * sr, fo = (j.lenSec() - j.secAt(j.len - j.fo)) * sr;
+    const double L = j.lenSec() * sr;
     x.resize((size_t)std::llround(L));  // the clip's length (a Clip FX tail past it is not heard)
     for (size_t i = 0; i < x.frames(); ++i) {
       double w = 1;
@@ -185,16 +184,16 @@ int bounce(ClipModel& m, const std::vector<std::string>& ids, const std::string&
   if (cs.empty()) return 0;
   double a = 1e18, b = -1e18;
   for (const Value& c : cs) { a = std::min(a, c.get("start").num()); b = std::max(b, c.get("start").num() + c.get("len").num()); }
-  const double spb = 60.0 / m.bpm();
+  auto secs = [&, T = m.tempo()](double x, double y) { return T ? T->span(x, y) : (y - x) * 60.0 / m.bpm(); };
   Buf mix;
   std::vector<std::string> used;
   for (const Value& c : cs) {
     std::string id = text(c.get("id"));
     Buf x = clipSound(m, id, true);
     if (!x.frames()) continue;
-    if (mix.ch.empty()) { mix.sr = x.sr; mix.ch.assign(2, std::vector<float>((size_t)std::llround((b - a) * spb * x.sr), 0.f)); }
+    if (mix.ch.empty()) { mix.sr = x.sr; mix.ch.assign(2, std::vector<float>((size_t)std::llround(secs(a, b) * x.sr), 0.f)); }
     x.stereo();
-    size_t at = (size_t)std::llround((c.get("start").num() - a) * spb * mix.sr);
+    size_t at = (size_t)std::llround(secs(a, c.get("start").num()) * mix.sr);
     for (int ch = 0; ch < 2; ++ch)
       for (size_t i = 0; i < x.frames() && at + i < mix.frames(); ++i) mix.ch[ch][at + i] += x.ch[ch][i];
     used.push_back(id);
@@ -210,7 +209,7 @@ int bounce(ClipModel& m, const std::vector<std::string>& ids, const std::string&
 
 bool commit(ClipModel& m, const std::string& id, const std::string& dir) {
   Value c = m.clip(id);
-  ClipJob j = parseClip(c, m.bpm());
+  ClipJob j = m.job(c);
   if (!c.isObj() || !needsRender(j)) return false;
   Buf x = clipSound(m, id, false);
   if (!x.frames()) return false;

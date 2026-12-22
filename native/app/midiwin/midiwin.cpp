@@ -58,6 +58,7 @@ void Hub::control(const std::string& track, const std::string& label, int cc, do
   ++version;
 }
 
+static song::SigMap barsOf(const NoteSink* k) { return k && k->sigs() ? *k->sigs() : song::SigMap(); }
 std::string Hub::currentTrack() const {
   if (sink) {
     int i = sink->selectedTrack();
@@ -83,25 +84,25 @@ std::string Hub::captureNow() {
 std::string Hub::place(const std::vector<uint64_t>& ids, bool atPlayhead, const std::string& playedOn) {
   bool keep = ring.set.atPlayhead;
   ring.set.atPlayhead = atPlayhead;
-  CapturedClip C = ring.build(ids, sink ? sink->bpm() : 120);
+  CapturedClip C = ring.build(ids, sink ? sink->bpm() : 120, sink ? sink->sigs() : nullptr);
   ring.set.atPlayhead = keep;
   if (C.notes.empty()) return "Select a take with notes first.";
   if (!sink || !sink->trackCount()) return "Open a song first: the captured notes go onto one of its tracks.";
   int t = sink->targetFor(C.track.empty() ? playedOn : C.track);
   if (t < 0) return "Add an instrument track first.";
-  double start = C.timed ? C.at : std::floor(sink->playhead() / 4) * 4;
+  double start = C.timed ? C.at : barsOf(sink).barAt(sink->playhead());
   if (sink->place(t, start, C).empty()) return "The captured notes could not be placed.";
   ring.markUsed(C.from);
   ++version;
   int n = (int)C.notes.size();
   return "Captured " + std::to_string(n) + " note" + (n > 1 ? "s" : "") + " into " + sink->trackName(t) + " at bar " +
-         std::to_string((int)std::floor(start / 4) + 1) + (C.timed ? ", exactly where you played them." : ".");
+         barsOf(sink).bar(start) + (C.timed ? ", exactly where you played them." : ".");
 }
 
 std::string Hub::placeAt(const std::vector<uint64_t>& ids, int track, double beat, const std::string& playedOn) {
   bool keep = ring.set.atPlayhead;
   ring.set.atPlayhead = true;  // the notes keep their timing from the first one; the drop says where
-  CapturedClip C = ring.build(ids, sink ? sink->bpm() : 120);
+  CapturedClip C = ring.build(ids, sink ? sink->bpm() : 120, sink ? sink->sigs() : nullptr);
   ring.set.atPlayhead = keep;
   if (C.notes.empty()) return "Choose some notes first.";
   if (!sink || !sink->trackCount()) return "Open a song first: the captured notes go onto one of its tracks.";
@@ -112,8 +113,7 @@ std::string Hub::placeAt(const std::vector<uint64_t>& ids, int track, double bea
   ring.markUsed(C.from);
   ++version;
   int n = (int)C.notes.size();
-  char b[48];
-  std::snprintf(b, sizeof b, "%d.%d", (int)std::floor(start / 4) + 1, (int)std::floor(std::fmod(start, 4.0)) + 1);
+  const std::string b = barsOf(sink).barBeat(start);
   return "Dropped " + std::to_string(n) + " note" + (n > 1 ? "s" : "") + " onto " + sink->trackName(t) + " at " + b + ".";
 }
 

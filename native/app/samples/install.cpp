@@ -120,6 +120,7 @@ void SamplesFeature::meters(double beat, bool pl, const std::vector<std::pair<st
   playing = pl;
   lastTick = wallNow();
   if (!m || !pl) return;
+  if (const song::Song* S = fArr ? fArr->song() : nullptr; S && (S != fBarsOf || S->version != fBarsAt)) { fBarsOf = S; fBarsAt = S->version; clipLog.bars = S->sigs; }
   for (auto& [id, v] : *m) clipLog.feed(id, std::max(v.l, v.r), beat);
 }
 

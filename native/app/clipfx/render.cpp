@@ -37,7 +37,7 @@ void RenderCache::changed(double now) {
   std::map<std::string, bool> seen;
   for (const std::string& id : fM.audioClips()) {
     seen[id] = true;
-    ClipJob j = parseClip(fM.clip(id), fM.bpm());
+    ClipJob j = fM.job(fM.clip(id));
     State& s = fS[id];
     if (!needsRender(j)) {
       s.key.clear();

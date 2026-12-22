@@ -66,7 +66,7 @@ void PianoRoll::hear(const std::vector<int>& ps, float vel, bool always) {
 }
 
 double PianoRoll::fineStep() const {
-  const double bps = (fS->song() ? std::max(1.0, fS->song()->bpm) : 120.0) / 60.0;
+  const double bps = (fS->song() ? std::max(1.0, fS->song()->tempo.bpmAt(clipStart)) : 120.0) / 60.0;
   switch (opts.nudgeFine) {
     case 0: return 0.001 * bps;
     case 1: return 0.005 * bps;

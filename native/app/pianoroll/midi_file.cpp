@@ -61,9 +61,23 @@ std::string midiFile(const song::Song& s, const std::vector<std::string>& ids) {
   if (!count) return "";
   // the tempo track
   std::vector<Ev> te;
-  uint32_t us = (uint32_t)std::lround(60e6 / std::max(1.0, s.bpm));
-  te.push_back({0, 0, {char(0xff), char(0x51), char(3), char((us >> 16) & 0xff), char((us >> 8) & 0xff), char(us & 0xff)}});
-  te.push_back({0, 1, {char(0xff), char(0x58), char(4), char(4), char(2), char(24), char(8)}});
+  auto tempo = [&](double beat, double bpm) {
+    const uint32_t us = std::min<uint32_t>(0xffffff, (uint32_t)std::lround(60e6 / std::max(1.0, bpm)));
+    te.push_back({(uint32_t)std::lround(beat * TPQ), 0, {char(0xff), char(0x51), char(3), char((us >> 16) & 0xff), char((us >> 8) & 0xff), char(us & 0xff)}});
+  };
+  const std::vector<song::TempoPt>& T = s.tempo.pts;
+  for (size_t i = 0; i < T.size(); ++i) {
+    if (!T[i].ramp || i + 1 >= T.size()) { tempo(T[i].b, T[i].bpm); continue; }
+    // a glide: the format only knows jumps, so steps whose length in time is the glide's own
+    const double L = T[i + 1].b - T[i].b;
+    const int k = std::max(1, (int)std::ceil(L * 4 - 1e-9));
+    for (int j = 0; j < k; ++j) {
+      const double a = T[i].b + L * j / k, b = T[i].b + L * (j + 1) / k;
+      tempo(a, (b - a) * 60 / s.tempo.span(a, b));
+    }
+  }
+  for (const song::SigPt& g : s.sigs.list)
+    te.push_back({(uint32_t)std::lround(g.b * TPQ), 1, {char(0xff), char(0x58), char(4), char(g.n), char(std::clamp((int)std::lround(std::log2(std::max(1, g.d))), 0, 7)), char(24), char(8)}});
   std::string o = "MThd";
   be32(o, 6);
   be16(o, 1);
@@ -74,11 +88,13 @@ std::string midiFile(const song::Song& s, const std::vector<std::string>& ids) {
   return o;
 }
 
-std::vector<MidiNote> readMidi(const std::string& b, double* bpm) {
+std::vector<MidiNote> readMidi(const std::string& b, double* bpm, MidiTime* time) {
   std::vector<MidiNote> r;
   auto u8 = [&](size_t i) { return i < b.size() ? (uint8_t)b[i] : 0; };
   if (b.size() < 14 || b.compare(0, 4, "MThd")) return r;
   int ntr = u8(10) << 8 | u8(11), tpq = u8(12) << 8 | u8(13);
+  if (tpq <= 0 || (tpq & 0x8000)) return r;  // frames instead of beats: no song position to read
+  MidiTime tm;
   size_t p = 14;
   for (int tr = 0; tr < ntr && p + 8 <= b.size(); ++tr) {
     uint32_t len = u8(p + 4) << 24 | u8(p + 5) << 16 | u8(p + 6) << 8 | u8(p + 7);
@@ -96,7 +112,11 @@ std::vector<MidiNote> readMidi(const std::string& b, double* bpm) {
         uint8_t ty = u8(q++);
         uint32_t l = 0;
         while (q < end) { uint8_t c = u8(q++); l = l << 7 | (c & 0x7f); if (!(c & 0x80)) break; }
-        if (ty == 0x51 && bpm) *bpm = 60e6 / double(u8(q) << 16 | u8(q + 1) << 8 | u8(q + 2));
+        if (ty == 0x51 && l >= 3) {
+          const int us = u8(q) << 16 | u8(q + 1) << 8 | u8(q + 2);
+          if (us > 0) tm.tempo.push_back({t / double(tpq), 60e6 / us, false, 0});
+        }
+        if (ty == 0x58 && l >= 2 && u8(q) > 0 && u8(q + 1) <= 6) tm.sigs.push_back({t / double(tpq), u8(q), 1 << u8(q + 1), 0});
         q += l;
         continue;
       }
@@ -112,6 +132,13 @@ std::vector<MidiNote> readMidi(const std::string& b, double* bpm) {
     }
     p = p + 8 + len;
   }
+  auto byBeat = [](const auto& x, const auto& y) { return x.b < y.b; };
+  std::stable_sort(tm.tempo.begin(), tm.tempo.end(), byBeat);
+  std::stable_sort(tm.sigs.begin(), tm.sigs.end(), byBeat);
+  if (!tm.tempo.empty() && tm.tempo[0].b > 0) tm.tempo.insert(tm.tempo.begin(), {0, 120, false, 0});  // the format's own defaults
+  if (!tm.sigs.empty() && tm.sigs[0].b > 0) tm.sigs.insert(tm.sigs.begin(), {0, 4, 4, 0});
+  if (bpm && !tm.tempo.empty()) *bpm = tm.tempo[0].bpm;
+  if (time) *time = std::move(tm);
   return r;
 }
 

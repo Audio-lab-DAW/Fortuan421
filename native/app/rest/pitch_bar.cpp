@@ -103,7 +103,15 @@ const song::Clip* PitchBar::clip(int* ti) const {
   if (ti) *ti = t;
   return &S->tracks[t].clips[c];
 }
-double PitchBar::spb() const { return 60.0 / fS->song()->bpm; }
+// the notes count in seconds of the recording (warped: of its warped sound); the song may change its tempo along the way
+double PitchBar::beatAt(const song::Clip& c, double t) const {
+  const song::TempoMap& T = fS->song()->tempo;
+  return T.beatOf(T.secOf(c.start) - fS->song()->offSec(c) + t);
+}
+double PitchBar::secAt(const song::Clip& c, double beat) const { return fS->song()->offSec(c) + fS->song()->tempo.span(c.start, beat); }
+std::string PitchBar::tempoOf(const song::Clip& c) const {
+  return fS->song()->tempo.on() ? clipfx::tempoKey(clipfx::parseClip(fS->song()->clipValue(c.id), fS->song()->bpm, &fS->song()->tempo)) : "";
+}
 double PitchBar::shift() const {
   const Value cd = fS->song()->clipValue(fId).get("cd");
   return cd.get("st").num() + cd.get("ct").num() / 100;
@@ -171,7 +179,7 @@ void PitchBar::sync() {
   if (N.size() != fN.size()) fSel.clear();
   fN = std::move(N);
   fOn = !(pe.get("on").isBool() && !pe.get("on").boolean());
-  const std::string k = c->buf + "|" + std::to_string(c->off) + "|" + std::to_string(c->len) + "|" + std::to_string(fS->song()->bpm) + "|" +
+  const std::string k = c->buf + "|" + std::to_string(c->off) + "|" + std::to_string(c->len) + "|" + std::to_string(fS->song()->bpm) + tempoOf(*c) + "|" +
                         std::to_string(c->warpOn) + "|" + c->warpMode + "|" + (c->warpOn ? fm::json::toText(v.get("warp")) : "");
   if (k != fKey) { fKey = k; load(!pe.get("f").num(), false); }
   paintBar();
@@ -184,17 +192,17 @@ void PitchBar::load(bool find, bool again) {
   const song::Clip* c = clip();
   if (!c) return;
   const std::string path = S->wavPath(c->buf), id = fId;
-  const clipfx::ClipJob job = clipfx::parseClip(S->clipValue(id), S->bpm);
-  const double sp = spb(), a = std::max(0.0, c->off * sp - .25), b = (c->off + c->len) * sp + .25;
+  const clipfx::ClipJob job = clipfx::parseClip(S->clipValue(id), S->bpm, &S->tempo);
+  const double a = std::max(0.0, job.offSec() - .25), b = job.offSec() + job.lenSec() + .25;
   const int n = ++fJob;
   fBusy = true;
-  background(fApp, [this, path, job, sp, a, b, n, id, find, again]() -> std::function<void()> {
+  background(fApp, [this, path, job, a, b, n, id, find, again]() -> std::function<void()> {
     auto A = std::make_shared<PitchAudio>();
     std::vector<PeNote> found;
     std::string err;
     clipfx::Buf w;
     if (clipfx::readWav(path, w, &err) && w.frames()) {
-      if (job.warp.on) w = clipfx::warpRender(w, job.warp, sp);
+      if (job.warp.on) w = clipfx::warpRender(w, job);
       const size_t N = w.frames(), s0 = (size_t)std::min<double>((double)N, a * w.sr), s1 = (size_t)std::min<double>((double)N, b * w.sr);
       A->sr = w.sr;
       A->s0 = (double)s0 / w.sr;
@@ -227,8 +235,8 @@ void PitchBar::load(bool find, bool again) {
 
 // ---------------------------------------------------------------------------------------------- geometry
 
-float PitchBar::xOf(const song::Clip& c, double t) const { return float((c.start - c.off + t / spb() - fS->view().x0) * fS->view().ppb); }
-double PitchBar::tOf(const song::Clip& c, float x) const { return (x / fS->view().ppb + fS->view().x0 - c.start + c.off) * spb(); }
+float PitchBar::xOf(const song::Clip& c, double t) const { return float((beatAt(c, t) - fS->view().x0) * fS->view().ppb); }
+double PitchBar::tOf(const song::Clip& c, float x) const { return secAt(c, x / fS->view().ppb + fS->view().x0); }
 
 bool PitchBar::geo(Geo& g) const {
   int t;
@@ -533,7 +541,7 @@ bool PitchBar::press(int phase, SkPoint p, uint32_t mods, int clicks) {
       return true;
     }
     const bool free = mods & kAlt;
-    if (fDrag == Drag::Time || fDrag == Drag::Stretch) moveTime(dx / fS->view().ppb * spb(), free);
+    if (fDrag == Drag::Time || fDrag == Drag::Stretch) moveTime(dx / fS->view().ppb * 60 / fS->song()->tempo.bpmAt(clip() ? clip()->start : 0), free);
     else for (int i : fSel) {
       PeNote& n = fN[(size_t)i];
       const PeNote& o = fN0[(size_t)i];
@@ -572,8 +580,7 @@ bool PitchBar::press(int phase, SkPoint p, uint32_t mods, int clicks) {
 void PitchBar::moveTime(double dt, bool free) {
   const song::Clip* c = clip();
   if (!c || fDragN < 0 || fDragN >= (int)fN.size()) return;
-  const double og = c->start - c->off, sp = spb();
-  auto snap = [&](double t) { return free ? t : (fS->snapBeat(og + t / sp, false) - og) * sp; };
+  auto snap = [&](double t) { return free ? t : secAt(*c, fS->snapBeat(beatAt(*c, t), false)); };
   const PeNote& o = fN0[(size_t)fDragN];
   PeNote& n = fN[(size_t)fDragN];
   const double len = n.e - n.s, a0 = o.at(o.s), b0 = o.at(o.e);
@@ -688,7 +695,7 @@ bool PitchBar::split() {
   const song::Clip* c = clip();
   if (!c || fBusy) return false;
   if (fSel.empty()) { say("Pick a note first (click it), then Split. Or double-click a note where it should be cut."); return false; }
-  const double at = (fS->playBeat() - c->start + c->off) * spb();
+  const double at = secAt(*c, fS->playBeat());
   const std::vector<int> L(fSel.begin(), fSel.end());
   bool ok = false;
   for (size_t k = L.size(); k-- > 0;) {  // from the last, so the places before stay the same

@@ -410,7 +410,7 @@ int PianoRoll::followAll(bool force) {
     }
     if (f.p && !force) continue;
     if (lane.empty()) continue;
-    const double from = std::floor(lane.front().b / 4) * 4;
+    const double from = S->sigs.barAt(lane.front().b);
     double to = from;
     for (const auto& k : lane) to = std::max(to, k.b + k.l);
     std::vector<pr::Note> ns = pr::followNotes(lane, f, from);
@@ -762,7 +762,7 @@ void PianoRoll::clipMenuMore(const std::string& id, std::vector<MenuItem>& out) 
       const double o = num(lp.get("o")), at = o > 0.01 ? la + L - o : la;
       S->editClip(id, "Cut into takes", [&](Value& c) {
         c = with(with(without(c, "ltLoop"), "start", Value::num(at)), "off", Value::num(0));
-        if (num(c.get("dur")) > 0) c = with(c, "len", Value::num(num(c.get("dur")) * S->bpm / 60));
+        if (num(c.get("dur")) > 0) c = with(c, "len", Value::num(S->beatsFor(at, num(c.get("dur")))));
         return true;
       });
       S->amendNext();

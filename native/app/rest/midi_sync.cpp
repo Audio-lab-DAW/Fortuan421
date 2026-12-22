@@ -237,7 +237,7 @@ void fillSync(AppCore& app, Sheet* sh) {
     }
   }
   const int outs = (int)outNames(app).size();
-  sh->note->setText(outs ? std::to_string(outs) + " MIDI output" + (outs == 1 ? "" : "s") + ". The clock follows the song's tempo; the time code the song's time."
+  sh->note->setText(outs ? std::to_string(outs) + " MIDI output" + (outs == 1 ? "" : "s") + ". The clock follows the song's tempo and its tempo changes; the time code the song's time."
                          : "No MIDI outputs yet: connect a MIDI interface (the clock is ready and goes out as soon as one is there).");
 }
 }  // namespace
@@ -259,11 +259,12 @@ int syncFollowApply(AppCore& app) {
   ui::ArrangeScreen* A = app.arrangement();
   song::Song* S = songOf(app);
   if (!A || !S) return c;
-  if ((c & al::sync::SyncFollow::kTempo) && bpm >= 20 && bpm <= 999 && std::fabs(bpm - S->bpm) >= 0.05) { S->setBpm(bpm); A->edited(true); }
+  // a song with its own tempo changes keeps them: the other device's tempo would overwrite the first one at every change
+  if ((c & al::sync::SyncFollow::kTempo) && !S->tempo.on() && bpm >= 20 && bpm <= 999 && std::fabs(bpm - S->bpm) >= 0.05) { S->setBpm(bpm); A->edited(true); }
   if (c & al::sync::SyncFollow::kStop) { if (A->playing()) A->stop(); }
   if (c & al::sync::SyncFollow::kPos) A->locate(pos);
   if ((c & al::sync::SyncFollow::kTime) && !(c & (al::sync::SyncFollow::kStart | al::sync::SyncFollow::kContinue)) && !A->playing() && tsec >= 0)
-    A->locate(tsec * S->bpm / 60.0);
+    A->locate(S->tempo.beatOf(tsec));
   if (c & al::sync::SyncFollow::kStart) A->play(0);
   else if (c & al::sync::SyncFollow::kContinue) A->play(pos);
   return c;

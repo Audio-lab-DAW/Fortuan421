@@ -65,7 +65,6 @@ void MasterMap::clearHeard() {
 // the web's mapEstimate: every note and clip adds its level to the cells it sounds in
 void MasterMap::estimate(const song::Song& S, std::vector<Cell>& E, std::vector<float>& A) const {
   const int N = (int)E.size();
-  const double spb = 60 / std::max(1.0, S.bpm);
   const bool solo = std::any_of(S.tracks.begin(), S.tracks.end(), [](const song::Track& t) { return t.solo; });
   auto add = [&](int q, double a, double fl, double fm, double fh) {
     if (q < 0 || q >= N || !(a >= 0)) return;
@@ -121,9 +120,10 @@ void MasterMap::estimate(const song::Song& S, std::vector<Cell>& E, std::vector<
         auto pk = S.peaks.find(c.buf);
         if (pk == S.peaks.end() || pk->second.n() < 1 || pk->second.frames <= 0) continue;
         const song::Peaks& P = pk->second;
+        const double spb = S.tempo.span(c.start, c.start + c.len) / std::max(1e-6, c.len);  // where the clip is
         const double per = P.n() / (P.frames / P.sr) * spb, g = std::pow(10, c.gain / 20) * t.vol * ag;  // overview points per beat
         for (int q = q0; q < q1; ++q) {
-          const double sb = c.off + (q / (double)kPerBeat - c.start);
+          const double sb = S.offSec(c) / spb + (q / (double)kPerBeat - c.start);
           const int i0 = std::max(0, (int)std::floor(sb * per)), i1 = std::min(P.n(), std::max(i0 + 1, (int)std::floor((sb + 1.0 / kPerBeat) * per)));
           int v = 0;
           for (int i = i0; i < i1; ++i) v = std::max(v, std::max(-(int)P.mm[2 * i], (int)P.mm[2 * i + 1]));

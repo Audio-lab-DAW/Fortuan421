@@ -41,8 +41,8 @@ SkPaint lineP(SkColor c, float w = 1) { SkPaint p = fillP(c); p.setStyle(SkPaint
 std::string fmt(const char* f, double v) { char b[64]; std::snprintf(b, sizeof b, f, v); return b; }
 std::string db1(double v) { return v <= -139 ? "silent" : fmt("%.1f dB", std::fabs(v) < .05 ? 0 : v); }
 std::string sdb(double v) { return std::fabs(v) < .05 ? "0.0 dB" : fmt("%+.1f dB", v); }
-std::string bars(double a, double b) { return "bars " + std::to_string((int)std::floor(a / 4) + 1) + " to " + std::to_string((int)std::ceil(b / 4)); }
-std::string barBeat(double b) { return std::to_string((int)std::floor(b / 4) + 1) + "." + std::to_string((int)std::floor(std::fmod(b, 4)) + 1); }
+song::SigMap barsOf(AppCore& app) { const song::Song* S = songOf(app); return S ? S->sigs : song::SigMap(); }
+std::string bars(const song::SigMap& g, double a, double b) { return "bars " + g.bar(a) + " to " + g.bar(std::max(a, b - 1e-4)); }
 std::string fitText(const Ctx& x, std::string s, float size, float w) {
   const SkFont f = x.text.inter(400, size);
   auto W = [&](const std::string& t) { return f.measureText(t.data(), t.size(), SkTextEncoding::kUTF8); };
@@ -128,7 +128,7 @@ class MixWin : public Sheet {
   virtual void say() {
     if (!fState) return;
     std::string m = store().status();
-    if (m.empty() && fHad) m = found() + bars(fHad->from, fHad->to) + " (" + fHad->what + ")";
+    if (m.empty() && fHad) m = found() + bars(fHad->sigs, fHad->from, fHad->to) + " (" + fHad->what + ")";
     if (fState->text() != m) fState->setText(m);
   }
   virtual std::string found() { return ""; }
@@ -502,8 +502,10 @@ class MapPic : public View {
     const double len = fS->to - fS->from;
     auto X = [&](double b) { return r.left() + (float)((b - fS->from) / len) * r.width(); };
     int step = 1;
-    while (X(fS->from + step * 4) - r.left() < 34) step *= 2;
-    for (int b = 0; b * 4 < len; b += step) drawText(c, x, std::to_string(b + 1 + (int)(fS->from / 4)), X(fS->from + b * 4), bounds().height() - 3, 8, x.th.mut);
+    const song::SigMap& G = fS->sigs;
+    const int first = G.pos(fS->from + 1e-6).bar;
+    while (X(fS->from + step * G.at(fS->from).barLen()) - r.left() < 34) step *= 2;
+    for (int b = first; G.barStart(b) < fS->to; b += step) if (const double at = G.barStart(b); at >= fS->from - 1e-6) drawText(c, x, std::to_string(b + 1), X(at), bounds().height() - 3, 8, x.th.mut);
     if (song::Song* S = songOf(fApp))
       for (auto& s : S->sections) {
         const float a = X(s.start), b = std::min(r.right(), X(s.start + s.len));
@@ -542,7 +544,7 @@ class MapPic : public View {
     auto name = [&](int k) { song::Song* S = songOf(fApp); const int i = S ? S->trackIndex(fS->r.tracks[k].id) : -1; return i >= 0 ? S->tracks[i].name : std::string("?"); };
     if (e.kind == PointerEvent::Move) {
       const double hz = std::sqrt(al::mm::bandHz(b) * al::mm::bandHz(b + 1));
-      std::string s = "bar " + barBeat(at) + " · " + hzText(hz) + " (" + noteText(std::round(midiOf(hz))) + ")";
+      std::string s = "bar " + fS->sigs.barBeat(at) + " · " + hzText(hz) + " (" + noteText(std::round(midiOf(hz))) + ")";
       if (fWho.empty()) s += " · silent";
       else { s += " · " + name(fWho[0].second) + " " + db1(fWho[0].first); if (fWho.size() > 1) s += ", then " + name(fWho[1].second) + " " + db1(fWho[1].first); }
       if (say) say(s);
@@ -554,7 +556,7 @@ class MapPic : public View {
     fApp.arrangement()->locate(std::floor(at));
     if (k >= 0) select(fApp, fS->r.tracks[k].id);
     fApp.arrangement()->viewChanged();
-    fApp.ui().notify("Bar " + barBeat(at) + (k >= 0 ? ": " + name(k) + " selected." : "."), 0);
+    fApp.ui().notify("Bar " + fS->sigs.barBeat(at) + (k >= 0 ? ": " + name(k) + " selected." : "."), 0);
     return true;
   }
   void hoverChanged() override { if (!hovered() && say) say(""); }
@@ -639,6 +641,8 @@ struct Lab {   // everything the window shows about one bar
   int kick = -1, bass = -1, root = 0;
   unsigned mask = 0;           // the key's notes above the root (0 = none chosen)
   double b0 = 0;
+  song::SigMap::Pos bar;  // the bar from b0
+  int beats = 4;
   KickCurve k;
   int pad = -1;                // the drum pad the kick is on
   bool knobs = false;          // its pitch can be set
@@ -668,7 +672,7 @@ class LabPic : public View {
       if (!pc) { c->drawRect(SkRect::MakeXYWH(kx0, Y(m), bx1 - kx0, 1), fillP(grid)); drawText(c, x, "C" + std::to_string(m / 12 - 1), 2, Y(m) + 3, 8, x.th.lab); }
     }
     drawText(c, x, "Kick, ms after the hit", kx0, 11, 9, x.th.mut);
-    drawText(c, x, "Bar " + std::to_string((int)(L.b0 / 4) + 1), bx0, 11, 9, x.th.mut);
+    drawText(c, x, "Bar " + std::to_string(L.bar.bar + 1), bx0, 11, 9, x.th.mut);
     const double life = std::max(60.0, L.k.lifeMs), em = midiOf(L.k.endHz);
     auto X = [&](double ms) { return kx0 + (float)(ms / life) * (kx1 - kx0); };
     c->drawRect(SkRect::MakeLTRB(kx0, top, kx1, bot), lineP(withAlpha(x.th.ink, .1f)));
@@ -685,9 +689,9 @@ class LabPic : public View {
     const std::string et = (L.k.exact ? "" : "about ") + noteText(L.k.exact ? em : std::round(em)) + "  " + fmt("%.1f Hz", L.k.endHz);
     drawText(c, x, et, kx1 - 4, ye < top + 14 ? ye + 11 : ye - 4, 9, kBad, true);
     // the bar
-    auto BX = [&](double b) { return bx0 + (float)((std::min(b, L.b0 + 4) - L.b0) / 4) * (bx1 - bx0); };
+    auto BX = [&](double b) { return bx0 + (float)((std::min(b, L.b0 + L.bar.len) - L.b0) / L.bar.len) * (bx1 - bx0); };
     c->drawRect(SkRect::MakeLTRB(bx0, top, bx1, bot), lineP(withAlpha(x.th.ink, .1f)));
-    for (int b = 0; b < 4; ++b) { c->drawRect(SkRect::MakeXYWH(BX(L.b0 + b), top, 1, bot - top), fillP(withAlpha(x.th.ink, b ? .07f : .16f))); drawText(c, x, barBeat(L.b0 + b), BX(L.b0 + b) + 2, bot + 10, 8, x.th.mut); }
+    for (int b = 0; b < L.beats; ++b) { const double q = L.b0 + b * L.bar.len / L.beats; c->drawRect(SkRect::MakeXYWH(BX(q), top, 1, bot - top), fillP(withAlpha(x.th.ink, b ? .07f : .16f))); drawText(c, x, std::to_string(L.bar.bar + 1) + "." + std::to_string(b + 1), BX(q) + 2, bot + 10, 8, x.th.mut); }
     for (auto& q : L.hits) { c->drawRect(SkRect::MakeXYWH(BX(q.b), ye - 1, std::max(2.f, BX(q.end) - BX(q.b)), 2), fillP(withAlpha(kBad, .45f))); c->drawRect(SkRect::MakeXYWH(BX(q.b), ye - rh / 2, 2, rh), fillP(kBad)); }
     std::vector<int> said;
     for (auto& n : L.notes) {
@@ -727,13 +731,13 @@ class LabWin : public MixWin {
   void look(double bar) { fBar = bar; }
   void build() override {
     song::Song* S = songOf(fApp);
-    if (fBar < 0) fBar = std::floor(std::max(0.0, fApp.arrangement()->beatNow()) / 4) * 4;
+    if (fBar < 0) fBar = S->sigs.barAt(fApp.arrangement()->beatNow());
     Lab L = read(*S);
     picks(*S, L);
     View* nav = topRow();
-    nav->add<ui::Button>("‹", [this] { fBar = std::max(0.0, fBar - 4); refill(); })->tip = "The bar before";
-    nav->add<ui::Label>("bar " + std::to_string((int)(fBar / 4) + 1), 2, ui::Label::Ink, 600);
-    nav->add<ui::Button>("›", [this] { fBar += 4; refill(); })->tip = "The next bar";
+    nav->add<ui::Button>("‹", [this] { fBar = barsOf(fApp).barAt(std::max(0.0, fBar - 1e-3)); refill(); })->tip = "The bar before";
+    nav->add<ui::Label>("bar " + S->sigs.bar(fBar), 2, ui::Label::Ink, 600);
+    nav->add<ui::Button>("›", [this] { fBar += barsOf(fApp).at(fBar).barLen(); refill(); })->tip = "The next bar";
     nav->add<ui::Button>("At the playhead", [this] { fBar = -1; refill(); })->tip = "The bar under the playhead";
     fDrawnOf = seqNow();
     // the read-outs
@@ -769,10 +773,10 @@ class LabWin : public MixWin {
     fx->add<ui::Button>("Play this bar", [this] {
       ui::ArrangeScreen* A = fApp.arrangement();
       if (A->playing()) A->stop();
-      songOf(fApp)->setLoop(true, fBar, fBar + 4);
+      songOf(fApp)->setLoop(true, fBar, fBar + songOf(fApp)->sigs.at(fBar).barLen());
       A->edited(true);
       A->play(fBar);
-      fApp.ui().notify("Looping bar " + std::to_string((int)(fBar / 4) + 1) + ". The loop button turns it off.", 0);
+      fApp.ui().notify("Looping bar " + barsOf(fApp).bar(fBar) + ". The loop button turns it off.", 0);
     })->tip = "Loops this bar and plays it, so you hear the kick and the bass together";
     note->setText(L.k.exact ? "" : "This kick is measured from its sound, so its note is a range. A sample is tuned with its own pitch, so the lab does not change it.");
   }
@@ -856,6 +860,9 @@ class LabWin : public MixWin {
   Lab read(song::Song& S) {
     Lab L;
     L.b0 = fBar;
+    L.bar = S.sigs.pos(fBar);
+    L.beats = L.bar.sig->n;
+    L.bar.sig = nullptr;  // it points into the song
     L.kick = findKick(S);
     L.bass = findBass(S, L.kick);
     const Value K = S.value().get("prKey");
@@ -868,14 +875,14 @@ class LabWin : public MixWin {
       if ((sv.isNum() && (int)sv.num() == (int)i) || (sv.isStr() && a == b)) { L.mask = sc[i].mask; L.keyName = sc[i].name; }
     }
     { std::string r = noteText(60 + L.root); r.pop_back(); L.keyName = L.mask ? r + " " + L.keyName : "none"; }
-    if (L.bass >= 0) for (auto& n : in(S, L.bass, fBar, fBar + 4)) L.notes.push_back({n.p, n.s, n.l, {}});
+    if (L.bass >= 0) for (auto& n : in(S, L.bass, fBar, fBar + L.bar.len)) L.notes.push_back({n.p, n.s, n.l, {}});
     if (L.notes.empty()) L.why = L.bass < 0 ? "No bass found" : "No bass notes in this bar";
     if (L.kick < 0) return L;
     // the kick: from its knobs, else from its sound
     const std::string p = preset(S, L.kick);
     std::vector<double> hits;
     int note = -1;
-    for (auto& n : in(S, L.kick, fBar, fBar + 4)) if (p != "drums" || kickPad(S, L.kick, n.p)) { if (n.s >= fBar - 1e-6) hits.push_back(n.s); if (note < 0) note = n.p; }
+    for (auto& n : in(S, L.kick, fBar, fBar + L.bar.len)) if (p != "drums" || kickPad(S, L.kick, n.p)) { if (n.s >= fBar - 1e-6) hits.push_back(n.s); if (note < 0) note = n.p; }
     if (p == "kick") {
       const auto ds = dev::devicesOfTrack(S.trackValue(L.kick));
       const dev::DeviceDef* D = dev::Catalog::get().inst("kick");
@@ -985,7 +992,7 @@ class LabWin : public MixWin {
     std::vector<std::string> out;
     if (L.bass < 0 || L.notes.empty()) return out;
     for (auto& c : S.tracks[L.bass].clips) {
-      if (c.mute || !c.midi || c.start >= fBar + 4 || c.start + c.len <= fBar) continue;
+      if (c.mute || !c.midi || c.start >= fBar + L.bar.len || c.start + c.len <= fBar) continue;
       for (auto& n : c.notes) if (n.p < 24) return {};
       out.push_back(c.id);
     }
@@ -1100,7 +1107,7 @@ class ClipWin : public MixWin {
       for (auto& p : w.parts) if (p.share >= .1 && nn < 4) { ++nn; names += (names.empty() ? "" : " + ") + tr(p.track).name; big += (big.empty() ? "" : ", ") + tr(p.track).name + fmt(" (%.0f %%)", p.share * 100); }
       std::string s = !clip ? "No clip here: the peak is " + fmt("%+.1f dB", w.peakDb) : (nn > 1 ? names + " add up here: " : nn ? names + " goes over here: " : "The mix goes over here: ") + fmt("%+.1f dB over 0 dBFS", w.peakDb);
       const double at = fSnap->beatAt(w.sec);
-      s += " at " + barBeat(at) + ".";
+      s += " at " + fSnap->sigs.barBeat(at) + ".";
       if (!big.empty()) s += " Biggest share: " + big + ".";
       std::string neg;
       for (auto& p : w.parts) if (p.share <= -.05) neg += (neg.empty() ? "" : ", ") + tr(p.track).name;
@@ -1114,7 +1121,7 @@ class ClipWin : public MixWin {
       body->add<ui::Label>(s, 2, ui::Label::Ink)->lines(6);
       View* rd = body->add<View>();
       rd->row().gap(8);
-      for (auto& [n, v, over] : std::vector<std::tuple<std::string, std::string, bool>>{{"Where", barBeat(at), false}, {"Peak", fmt("%+.1f dBFS", w.peakDb), w.peakDb > 0}, {"Inter-sample", fmt("%+.1f dBTP", w.truePeakDb), w.truePeakDb > 0}}) {
+      for (auto& [n, v, over] : std::vector<std::tuple<std::string, std::string, bool>>{{"Where", fSnap->sigs.barBeat(at), false}, {"Peak", fmt("%+.1f dBFS", w.peakDb), w.peakDb > 0}, {"Inter-sample", fmt("%+.1f dBTP", w.truePeakDb), w.truePeakDb > 0}}) {
         auto* t = rd->add<ui::Box>(ui::Box::Panel, 6.f, false);
         t->padding(6, 8).grow();
         t->add<ui::Label>(n, 1, ui::Label::Mut);
@@ -1156,12 +1163,14 @@ class ClipWin : public MixWin {
       })->tip = "Adds the Limiter at the end of the master's effects (no gain, ceiling -1 dB), or turns it on if it is there. One undo step";
     fx->add<ui::Button>("Play the moment", [this] {
       ui::ArrangeScreen* A = fApp.arrangement();
-      const double s = std::max(0.0, std::floor(fEv.firstBeat / 4) * 4 - 4);
+      const song::SigMap G = barsOf(fApp);
+      const int bar = std::max(0, G.pos(std::max(0.0, (double)fEv.firstBeat)).bar - 1);
+      const double s = G.barStart(bar), e = G.barStart(bar + 2);
       if (A->playing()) A->stop();
-      songOf(fApp)->setLoop(true, s, s + 8);
+      songOf(fApp)->setLoop(true, s, e);
       A->edited(true);
       A->play(s);
-      fApp.ui().notify("Looping " + bars(s, s + 8) + ". The loop button turns it off.", 0);
+      fApp.ui().notify("Looping " + bars(G, s, e) + ". The loop button turns it off.", 0);
     })->tip = "Loops the 2 bars around this moment and plays them";
     fx->add<ui::Button>("Clear", [ap] { ap->frame().cmds.run("mix.clearClips"); if (Sheet* s = findSheet("niClip")) s->close(); })->tip = "Forget the clip events of this song and reset the clip lights";
   }

@@ -23,6 +23,16 @@ class SongModel : public ClipModel {
   explicit SongModel(SongHooks h) : fH(std::move(h)) {}
   song::Song* S() const { return fH.song ? fH.song() : nullptr; }
   double bpm() const override { return S() ? S()->bpm : 120; }
+  const song::TempoMap* tempo() const override { return S() ? &S()->tempo : nullptr; }
+  const song::SigMap* sigs() const override { return S() ? &S()->sigs : nullptr; }
+  std::vector<Value> plainWarp(const std::string& id) const override {
+    int t, c;
+    std::vector<Value> o;
+    if (!S() || !S()->findClip(id, t, c)) return o;
+    for (const song::WarpPt& q : S()->plainWarp(S()->tracks[(size_t)t].clips[(size_t)c]))
+      o.push_back(fm::objWith(fm::objWith(fm::emptyObj(), fm::key("s"), Value::num(q.s)), fm::key("b"), Value::num(q.b)));
+    return o;
+  }
   std::vector<std::string> audioClips() const override {
     std::vector<std::string> r;
     if (song::Song* s = S())
@@ -56,7 +66,9 @@ class SongModel : public ClipModel {
     if (!s || !find(id, t, c)) return false;
     fm::Tx tx = live && fLive ? s->store().amend() : s->store().begin(label);
     Value v = tx.root().get("tracks").at(t).get("clips").at(c);
+    const Value v0 = v;
     for (auto& [k, x] : keys) v = x.isNull() ? fm::objWithout(v, fm::key(k)) : fm::objWith(v, fm::key(k), x);
+    v = song::Song::warpSwitched(v0, v, s->tempo);
     tx.set(clipP(t, c), v);
     bool ok = tx.commit();
     fLive = live;

@@ -47,6 +47,8 @@ class SamplesFeature : public ui::View {
   ~SamplesFeature() override;
   Library lib;
   ClipLog clipLog;
+  const void* fBarsOf = nullptr;  // the song and version clipLog's bars are from
+  uint64_t fBarsAt = 0;
   ArrangeSampleHost sampleHost;
   ArrangeClipHost clipHost;
   // the transport as the meter hook last saw it (read by the listening thread)

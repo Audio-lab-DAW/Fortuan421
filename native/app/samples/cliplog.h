@@ -4,6 +4,7 @@
 // window's waveform. The log is fed from the engine's meter lines (ArrangeScreen::onMeters: track ids, and "@master"
 // once the engine reports the master, as stage 8's meters do); nothing here reads audio or owns a timer.
 #pragma once
+#include "song/tempo.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -12,7 +13,7 @@ namespace fn::smp {
 
 struct ClipPlace {
   std::string track;     // track id, or "@master"
-  int bar = 1;           // 1-based, 4/4
+  int bar = 1;           // 1-based
   int hits = 0;
   float peak = 0;        // loudest linear peak seen there
   double firstBeat = 0;  // where it first clipped (beats)
@@ -23,7 +24,7 @@ class ClipLog {
  public:
   static constexpr size_t kMax = 200;
   static constexpr float kOver = 1.0f;   // linear: 0 dBFS
-  int beatsPerBar = 4;
+  song::SigMap bars;                     // the song's bars (4/4 until someone sets them)
 
   // one meter reading at `beat`: peak = max(L, R)
   void feed(const std::string& track, float peak, double beat);

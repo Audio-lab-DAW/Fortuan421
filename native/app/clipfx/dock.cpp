@@ -615,7 +615,7 @@ class Builder {
     if (!d->hooks().work || !d->sound() || !d->sound()->used) { d->M().notify("Still reading the clip, try again in a moment.", 1); return; }
     auto b = d->sound()->used;
     const std::string id = d->clipId();
-    const double t0 = d->job().off * d->job().spb();
+    const double t0 = d->job().offSec();
     d->M().notify("Finding the notes\u2026", 0);
     d->hooks().work([d, b, id, t0, alive = d->fAlive]() -> std::function<void()> {
       std::vector<float> m(b->frames(), 0.f);
@@ -1081,7 +1081,8 @@ class Builder {
     const Buf& b = *d->sound()->used;
     const ClipJob& j = d->job();
     const size_t step = std::max<size_t>(1, (size_t)(b.sr * .005));
-    const double perBeat = j.spb() * b.sr / (double)step;
+    const double perBeat = j.spbHere() * b.sr / (double)step;
+    auto beat = [&](double i) { return j.beatsAt(i * (double)step / b.sr); };
     std::vector<double> amp;
     double top = 0;
     for (size_t i = 0; i < b.frames(); i += step) {
@@ -1115,8 +1116,8 @@ class Builder {
     std::vector<GainPt> g;
     for (const Ph& p : P) {
       const double v = std::round(std::clamp((to - p.db) * amt, -24.0, 12.0) * 10) / 10;
-      g.push_back({std::max(j.off, j.off + p.a / perBeat - r), v, 0});
-      g.push_back({std::min(j.off + j.len, j.off + (p.b + 1) / perBeat), v, 0});
+      g.push_back({std::max(j.off, j.off + beat((double)p.a) - r), v, 0});
+      g.push_back({std::min(j.off + j.len, j.off + beat((double)p.b + 1)), v, 0});
     }
     setLine(d, g, "Even out phrases");
     return (int)P.size();
@@ -1363,7 +1364,7 @@ const WaveCols* ClipDock::wave() const { return fAfter ? &fAfterCols : fSound ? 
 std::vector<size_t> ClipDock::cuts() const {
   if (!fSound || !fSound->used) return {0};
   if (fJob.sl.by == "hits") return fSound->hitCuts;
-  return sliceCuts(*fSound->used, fJob.sl, fJob.spb());
+  return sliceCuts(*fSound->used, fJob);
 }
 
 std::string ClipDock::shape() const {
@@ -1392,7 +1393,7 @@ void ClipDock::changed() {
   if (fId.empty()) return;
   const Value v = M().clip(fId);
   if (!v.isObj()) return;  // gone: the app takes the row away
-  fJob = parseClip(v, M().bpm());
+  fJob = M().job(v);
   const std::string c = M().trackColor(fId);
   if (c.size() == 7 && c[0] == '#') fCol = 0xff000000 | (SkColor)std::strtoul(c.c_str() + 1, nullptr, 16);
   if (shape() != fShape) { fRebuild = true; animate(); }
@@ -1473,10 +1474,11 @@ void ClipDock::listen() {
   const std::string id = fId, path = M().sourcePath(j.buf);
   char at[160];
   std::snprintf(at, sizeof at, "|%.5f|%.5f|%.4f", j.off, j.len, j.bpm);
-  std::string sk = path + at;
+  const std::string tk = tempoKey(j);
+  std::string sk = path + at + tk;
   if (j.warp.on) sk += fm::json::toText(j.clip.get("warp"));
   const RenderCache::State* st = fFx->cache().state(id);
-  const std::string ak = st && !st->key.empty() ? st->file : "", akey = ak.empty() ? "" : ak + at;
+  const std::string ak = st && !st->key.empty() ? st->file : "", akey = ak.empty() ? "" : ak + at + tk;
   if (akey.empty() && !fAfterKey.empty()) { fAfterKey.clear(); fAfter.reset(); }
   const Value sp = j.clip.get("cd").get("sp"), rp = sp.get("rp");
   bool rep = sp.get("edits").size() > 0;
@@ -1504,11 +1506,11 @@ void ClipDock::listen() {
         const Buf* whole = rec.get();
         Buf w;
         if (j.warp.on) {
-          w = warpRender(*rec, j.warp, j.spb());
+          w = warpRender(*rec, j);
           whole = &w;
           S->hits = al::aj::onsets(rec->ch[0].data(), rec->ch.back().data(), rec->frames(), rec->sr);
         }
-        *u = whole->slice((size_t)std::llround(j.off * j.spb() * whole->sr), (size_t)std::llround(j.len * j.spb() * whole->sr));
+        *u = whole->slice((size_t)std::llround(j.offSec() * whole->sr), (size_t)std::llround(j.lenSec() * whole->sr));
         S->cols = waveCols(*u, u->frames());
         SliceSet h;
         S->hitCuts = sliceCuts(*u, h, j.spb());
@@ -1518,7 +1520,7 @@ void ClipDock::listen() {
     }
     std::shared_ptr<const Buf> A;
     WaveCols ac;
-    if (doA && (A = loadSource(ak))) ac = waveCols(*A, (size_t)std::llround(j.len * j.spb() * A->sr));
+    if (doA && (A = loadSource(ak))) ac = waveCols(*A, (size_t)std::llround(j.lenSec() * A->sr));
     std::shared_ptr<ClipMeasure> Q;
     if (doM && S->used) Q = measureClip(*S->used);
     std::vector<std::pair<int64_t, int64_t>> C;
@@ -1527,7 +1529,7 @@ void ClipDock::listen() {
     if (doP && S->used && S->used->frames() >= 4096) {
       std::vector<float> m(S->used->frames(), 0.f);
       for (auto& c : S->used->ch) for (size_t i = 0; i < m.size(); ++i) m[i] += c[i] / (float)S->used->ch.size();
-      P = std::make_shared<al::aj::CpeCurve>(al::aj::cpeCurve(al::aj::a2m(m.data(), m.size(), S->used->sr), std::round(j.off * j.spb() * S->used->sr), 1, S->used->sr));
+      P = std::make_shared<al::aj::CpeCurve>(al::aj::cpeCurve(al::aj::a2m(m.data(), m.size(), S->used->sr), std::round(j.offSec() * S->used->sr), 1, S->used->sr));
       if (P->F <= 0) P.reset();
     }
     return [=, this] {

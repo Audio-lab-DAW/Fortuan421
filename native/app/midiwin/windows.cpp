@@ -151,7 +151,7 @@ class OutDrag {
     fade(1);
     if (fH.dropAt) { d = fH.dropAt(w); return d.ok; }
     d.track = fH.sink ? fH.sink->selectedTrack() : -1;
-    d.beat = fH.sink ? std::floor(fH.sink->playhead() / 4) * 4 : 0;
+    d.beat = fH.sink ? (fH.sink->sigs() ? *fH.sink->sigs() : song::SigMap()).barAt(fH.sink->playhead()) : 0;
     return true;
   }
 

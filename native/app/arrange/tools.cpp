@@ -155,8 +155,8 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
       if (window()) window()->notify("The Pencil draws MIDI clips on instrument tracks", 0);
       return true;
     }
-    const double at = std::max(0.0, std::floor(fS->snapBeat(beatAt(p.x()), free) / 4) * 4);
-    const std::string id = S->addMidiClip(h.track, at, 4);
+    const song::SigMap::Pos bar = S->sigs.pos(std::max(0.0, fS->snapBeat(beatAt(p.x()), free)));
+    const std::string id = S->addMidiClip(h.track, bar.start, bar.len);
     if (!id.empty()) { fS->select({id}, false); fS->edited(true); }
     return true;
   }

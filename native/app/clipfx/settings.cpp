@@ -18,8 +18,11 @@ std::string text(const Value& v) { return v.isStr() ? std::string(v.str()) : std
 Value N(double d) { return Value::num(d); }
 }  // namespace
 
-ClipJob parseClip(const Value& c, double bpm) {
+ClipJob parseClip(const Value& c, double bpm, const song::TempoMap* tempo, const song::SigMap* sigs) {
   ClipJob j;
+  j.start = num(c.get("start"));
+  if (tempo) j.tempo = *tempo;
+  if (sigs) j.bar = sigs->at(j.start).barLen();
   j.clip = c;
   j.bpm = bpm > 0 ? bpm : 120;
   j.clipId = text(c.get("id"));
@@ -89,10 +92,25 @@ bool builtinActive(const ClipJob& j) {
   return j.st != 0 || j.ct != 0 || j.fm != 0 || j.rev || j.pol || j.mono || j.swap || !j.gl.empty() || j.fxOn() || j.sl.on;
 }
 
+std::string tempoKey(const ClipJob& j) {
+  if (!j.tempo.on()) return "";
+  const double a = j.warp.on ? j.start - j.off : j.start, z = j.start + j.len + j.tail;  // what the render's length and place depend on
+  const std::vector<song::TempoPt>& P = j.tempo.pts;
+  std::string k = "|t" + fm::json::toText(N(j.tempo.bpmAt(a)));
+  if (j.warp.on) k += fm::json::toText(N(j.off));
+  for (size_t i = 0; i < P.size(); ++i) {
+    const bool glide = P[i].ramp && i + 1 < P.size();
+    if (P[i].b > a && P[i].b < z) k += "," + fm::json::toText(N(P[i].b - a)) + ":" + fm::json::toText(N(P[i].bpm));
+    if (glide && P[i].b < z && P[i + 1].b > a) k += "r" + fm::json::toText(N(P[i + 1].b - a)) + ":" + fm::json::toText(N(P[i + 1].bpm));
+  }
+  return k;
+}
 std::string renderKey(const ClipJob& j) {
   std::string k = j.buf + "|" + fm::json::toText(N(j.off)) + "|" + fm::json::toText(N(j.len)) + "|" + fm::json::toText(j.clip.get("cd"));
   if (j.warp.on) k += "|w" + fm::json::toText(j.clip.get("warp")) + "|" + fm::json::toText(N(j.bpm));
   else if (!j.gl.empty() || j.sl.on || j.tail > 0 || j.fxOn()) k += "|" + fm::json::toText(N(j.bpm));  // beats -> seconds
+  k += tempoKey(j);
+  if (j.sl.on && j.sl.by == "bars" && j.bar != 4) k += "|b" + fm::json::toText(N(j.bar));
   return hashHex(k);
 }
 

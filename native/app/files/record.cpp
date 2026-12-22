@@ -578,7 +578,7 @@ void FileServices::recTick() {
   }
   if (fFixLen > 0) {  // the fixed length is over (and the input's delay): the song plays on
     const double over = fixedAt(b, pass) - fFixLen;
-    if (over >= 0 && (fRecAudio.empty() || over * 60 / std::max(1.0, s->bpm) > 0.35)) {
+    if (over >= 0 && (fRecAudio.empty() || s->tempo.span(b - over, b) > 0.35)) {
       fWasPlaying = fFixDone = true;
       toggleRecord();
       return;

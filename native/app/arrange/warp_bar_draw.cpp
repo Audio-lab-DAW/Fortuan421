@@ -54,12 +54,12 @@ void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const
   }
   // while a marker moves: how much the parts beside it are stretched
   if (view && dragging && fDotIdx >= 0 && fDotIdx < (int)fWarp0.size()) {
-    const double spb = 60.0 / std::max(1.0, fS->song()->bpm), ms = fWarp0[(size_t)fDotIdx].s;
+    const double ms = fWarp0[(size_t)fDotIdx].s;
     for (size_t i = 1; i < P.size(); ++i) {
       if (std::fabs(P[i - 1].s - ms) > 1e-9 && std::fabs(P[i].s - ms) > 1e-9) continue;
       const float x0 = xOf(og + P[i - 1].b), x1 = xOf(og + P[i].b);
       if (x1 - x0 < 44) continue;
-      const double ratio = (P[i].s - P[i - 1].s) / std::max(1e-9, (P[i].b - P[i - 1].b) * spb);
+      const double ratio = (P[i].s - P[i - 1].s) / std::max(1e-9, fS->song()->tempo.span(og + P[i - 1].b, og + P[i].b));
       if (std::fabs(ratio - 1) < 0.005) continue;
       const std::string t = std::to_string((int)std::lround(ratio * 100)) + "%";
       textAt(c, x, t, (x0 + x1) / 2 - textW(x, t, 10) / 2, ty + 20, 10, pageC(0xd9ffe39a), false, true);
