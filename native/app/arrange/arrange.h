@@ -392,6 +392,7 @@ class ArrTimeline : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void dropPictures() { fPics.clear(); }
+  void themeChanged() override { dropPictures(); }
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
@@ -506,6 +507,7 @@ class ArrOverview : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void drop() { fPic.reset(); }
+  void themeChanged() override { drop(); }
   void playheadTo(double beat);
 
  private:

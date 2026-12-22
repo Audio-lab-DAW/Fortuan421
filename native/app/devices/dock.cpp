@@ -105,11 +105,11 @@ void DevicesDock::paint(SkCanvas* c, const Ctx& x) {
   SkRRect rr = SkRRect::MakeRectXY(r, 12, 12);
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(0xff111217);
+  p.setColor(pageC(0xff111217));
   c->drawRRect(rr, p);
   p.setStyle(SkPaint::kStroke_Style);
   p.setStrokeWidth(1);
-  p.setColor(withAlpha(SK_ColorWHITE, 0.09f));
+  p.setColor(withAlpha(pageC(SK_ColorWHITE), 0.09f));
   c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 12, 12), p);
 }
 

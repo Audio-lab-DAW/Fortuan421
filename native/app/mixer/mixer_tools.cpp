@@ -588,7 +588,7 @@ class RoutingMap : public View {
     const Theme& th = x.th;
     if (fBoxes.empty() || fW != bounds().width()) { fW = bounds().width(); place(); }
     song::Song* S = fP->song();
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 6, 6), fillP(mix(th.display, SK_ColorBLACK, 0.5f)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 6, 6), fillP(mix(th.display, deep(th), 0.5f)));
     // lines first
     for (auto& b : fBoxes) {
       if (b.track < 0) continue;
@@ -641,7 +641,7 @@ class RoutingMap : public View {
     for (auto& b : fBoxes) {
       SkColor col = b.track < 0 ? th.accent : S->tracks[b.track].color;
       bool hot = fDragFrom >= 0 && b.r.contains(fAt.x(), fAt.y());
-      c->drawRRect(SkRRect::MakeRectXY(b.r, 4, 4), fillP(hot ? mix(col, th.panel, 0.45f) : mix(th.panel2, SK_ColorBLACK, 0.8f)));
+      c->drawRRect(SkRRect::MakeRectXY(b.r, 4, 4), fillP(hot ? mix(col, th.panel, 0.45f) : mix(th.panel2, deep(th), 0.8f)));
       c->drawRect(SkRect::MakeLTRB(b.r.left(), b.r.top(), b.r.left() + 3, b.r.bottom()), fillP(col));
       std::string n = b.track < 0 ? "Master" : S->tracks[b.track].name;
       if (b.track >= 0 && S->tracks[b.track].kind == "return") n += "  (return)";

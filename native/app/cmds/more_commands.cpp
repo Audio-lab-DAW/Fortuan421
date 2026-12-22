@@ -184,10 +184,20 @@ void needSong(AppCore& app) { app.ui().notify("Open a song first", 0); }
 
 }  // namespace
 
+// a new track's colour: the usual one, or the next of the look's own colours (a look of another DAW)
+std::string newColor(AppCore& app, const char* usual) {
+  const auto& pal = app.ui().theme().palette;
+  const song::Song* s = songOf(app);
+  if (pal.empty() || !s) return usual;
+  char b[16];
+  std::snprintf(b, sizeof b, "#%06x", (unsigned)(pal[s->tracks.size() % pal.size()] & 0xffffff));
+  return b;
+}
+
 int addInstrumentTrack(AppCore& app, const std::string& type) {
   const dev::DeviceDef* d = dev::Catalog::get().inst(type);
   if (!d || !songOf(app)) return -1;
-  Value t = trackShell("inst", d->name, "#7a8bff");
+  Value t = trackShell("inst", d->name, newColor(app, "#7a8bff"));
   t = fm::objWith(t, fm::key("inst"), dev::newInst(*d));
   return insertTrack(app, t, app.arrangement()->selTrack, "Add an instrument track");
 }
@@ -520,8 +530,22 @@ void installMoreCommands(AppCore& app) {
       tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
       if (tx.commit()) a->edited(true);
     }));
+  C("track.lookColors", "Colour the tracks with the theme's colours", "Edit", "recolour palette look theme", S([ap](ui::ArrangeScreen* a, song::Song* s) {
+      std::vector<SkColor> pal = ap->ui().theme().palette;
+      if (pal.empty()) pal = {0xff4c8dff, 0xff3ecf8e, 0xfff5c84c, 0xffff6b6b, 0xffff9a3c, 0xffb583ff, 0xff4cc9f0, 0xffff7ac8};
+      fm::Tx tx = s->store().begin("Colour the tracks");
+      Value T = tx.root().get("tracks");
+      std::vector<Value> out;
+      for (size_t i = 0; i < T.size(); ++i) {
+        char b[16];
+        std::snprintf(b, sizeof b, "#%06x", (unsigned)(pal[i % pal.size()] & 0xffffff));
+        out.push_back(fm::objWith(T.at(i), fm::key("color"), Value::str(b)));
+      }
+      tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
+      if (tx.commit()) a->edited(true);
+    }));
   C("track.newAudio", "New audio track", "Insert", "new audio track", S([ap](ui::ArrangeScreen* a, song::Song* s) {
-      insertTrack(*ap, trackShell("audio", "Audio " + std::to_string(s->tracks.size() + 1), "#4cc9f0"), a->selTrack, "Add an audio track");
+      insertTrack(*ap, trackShell("audio", "Audio " + std::to_string(s->tracks.size() + 1), newColor(*ap, "#4cc9f0")), a->selTrack, "Add an audio track");
     }));
   C("track.newInstrument", "New instrument track", "Insert", "new instrument midi track", S([ap](ui::ArrangeScreen*, song::Song*) {
       if (addInstrumentTrack(*ap, "keys") >= 0) { ap->showDevices(true); ap->devicesDock()->openBrowser(true); }

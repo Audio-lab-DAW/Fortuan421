@@ -152,6 +152,7 @@ class HistoryView : public View {
   bool showBeat = true, showBar = true, showClip = true, heat = true, hold = true;
   void clear();
   void paint(SkCanvas* c, const Ctx& x) override;
+  void themeChanged() override { fSurf.reset(); }
   bool tick(double now) override;
   bool hitSelf(SkPoint) const override { return false; }
   // tests / HUD

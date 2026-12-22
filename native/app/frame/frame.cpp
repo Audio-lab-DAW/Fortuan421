@@ -61,8 +61,16 @@ void AppFrame::begin() {
   session = loadSession(host().settingsDir(), &found);
   perf.setDisplayHz(fHost.displayHz());
   if (!fSafe) applyLook();
+  fLookFader = fWin.theme().lkFader;
   prefs.observe([this](const std::string& id) {
     if (id == "look.theme" || id == "look.zoom") applyLook();
+    if (id == "look.theme") {  // a look of another DAW brings its faders (each can still be changed); the other themes the usual ones
+      const int was = fLookFader;
+      fLookFader = fWin.theme().lkFader;
+      const std::string now = prefs.text("mixer.fader");
+      if (fLookFader) prefs.set("mixer.fader", Json(std::to_string(fLookFader)));
+      else if (was && now == std::to_string(was)) prefs.reset("mixer.fader");
+    }
     if (fClock) static_cast<ClockView*>(fClock)->saveSoon();
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
@@ -187,6 +195,11 @@ void AppFrame::registerCommands() {
   C("view.themePick", "Choose a theme…", "View", [this] {
       std::vector<ui::MenuItem> items;
       for (auto& id : Theme::ids()) {
+        if (id == "studio-ableton") {  // from here: the looks of other DAWs
+          ui::MenuItem line;
+          line.label = "-";
+          items.push_back(std::move(line));
+        }
         ui::MenuItem m;
         m.label = Theme::load(id).name;
         m.check = true;

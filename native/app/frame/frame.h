@@ -82,6 +82,7 @@ class AppFrame {
   ui::Window& fWin;
   Benchmark fBench;
   ui::View* fClock = nullptr;
+  int fLookFader = 0;  // the fader design the look in use brought
   bool fCrashed = false, fCrashedLast = false, fSafe = false, fDown = false, fSplashShown = false;
   friend class ClockView;
 };
