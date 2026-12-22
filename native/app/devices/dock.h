@@ -24,6 +24,7 @@ class DevicesDock : public ui::View {
   void setTracks(const fm::Value& tracks);
   void setTrack(int i);  // which track's devices show
   int track() const { return fTrack; }
+  std::string helpAt(SkPoint, SkRect*) const override;  // arrange/tutorial.cpp
   std::string trackId() const;
   void openBrowser(bool inst);
   void closeBrowser();

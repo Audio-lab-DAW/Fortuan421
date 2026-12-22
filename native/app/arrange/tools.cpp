@@ -135,6 +135,13 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
   const Tool tool = right ? fS->toolRight : fS->tool;
   if (tool == Tool::Pointer || tool == Tool::Menu || tool == Tool::Warp || tool == Tool::Pitch) return false;
   if (tool == Tool::Scissors && !right) return false;  // the left button's scissors are the timeline's own
+  if (tool == Tool::Scissors) {  // the same line to pull over the tracks as the left button's
+    fG = G::Cut;
+    fCutY1 = p.y();
+    fCutBeat = std::max(0.0, fS->snapBeat(beatAt(p.x()), free));
+    cutLine(p, free);
+    return true;
+  }
   fG = G::None;
   if (tool == Tool::Marquee) {
     if (!(e.mods & (kShift | kPrimary))) fS->select({}, false);
@@ -158,9 +165,6 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
   const song::Clip& c = S->tracks[h.track].clips[h.clip];
   const std::string id = c.id;
   switch (tool) {
-    case Tool::Scissors:
-      if (S->splitClips({id}, fS->snapBeat(beatAt(p.x()), free))) fS->edited(true);
-      return true;
     case Tool::Eraser:
       fS->sel.erase(id);
       if (S->deleteClips({id})) fS->edited(true);

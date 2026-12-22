@@ -356,7 +356,7 @@ void installMoreCommands(AppCore& app) {
       }
       ui::openMenu(ap->ui(), items, {200, 60});
     });
-  C("tools.menu", "Pick a tool for the left or the right mouse button", "Edit", "tool pointer scissors pencil glue eraser mute fade marquee drag", [ap, A] {
+  C("tools.menu", "Mouse tools: left and right button", "Edit", "tool pointer scissors pencil glue eraser mute fade marquee drag", [ap, A] {
       std::vector<ui::MenuItem> items;
       A->toolItems(items, false);
       items.push_back({"-"});

@@ -105,7 +105,8 @@ std::string clockText(double seconds, const std::string& format);
 // BAR position (with the sixteenths ruler) and the time, side by side (the page's .lcd.mdtk pair)
 class ArrClock : public View {
  public:
-  ArrClock() { width(236); height(28); outset = 0; }
+  ArrClock();
+  std::function<void()> onBar;  // a click on the BAR box
   void set(double beat, const song::Song* song);
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;  // rolls the tick strips toward the playhead (only while they still have a way to go)

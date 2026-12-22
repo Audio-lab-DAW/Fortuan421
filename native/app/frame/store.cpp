@@ -48,7 +48,7 @@ static bool same(const Json& a, const Json& b) { return a.dump() == b.dump(); }
 
 void Prefs::set(const std::string& id, Json v) {
   auto d = fDefs.find(id);
-  bool isDef = d != fDefs.end() && same(d->second, v);
+  bool isDef = same(d != fDefs.end() ? d->second : Json(), v);  // an id nobody defined counts as empty
   auto it = fVals.find(id);
   if (isDef) {
     if (it == fVals.end()) return;

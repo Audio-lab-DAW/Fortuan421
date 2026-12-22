@@ -679,6 +679,117 @@ int main(int argc, char** argv) {
     menuOf("transport.play");
     choose("No flash");
     A->locate(0);
+    {  // what the other buttons of the bars open, as in the old app
+      auto click = [&](ui::View* v, int button = 0, float fx = 0.5f) {
+        const SkRect r = v->winRect();
+        const float x = r.left() + r.width() * fx, y = r.centerY();
+        app.pointer({PointerEvent::Move, x, y});
+        app.pointer({PointerEvent::Down, x, y, button, 1, 0});
+        app.pointer({PointerEvent::Up, x, y, button, 1, 0});
+        settle(0.3);
+      };
+      std::function<ui::View*(ui::View*, const std::string&)> find = [&](ui::View* v, const std::string& what) -> ui::View* {
+        if (v->hidden()) return nullptr;
+        if (v->describe() == what) return v;
+        for (auto& k : v->children()) if (ui::View* f = find(k.get(), what)) return f;
+        return nullptr;
+      };
+      auto top = [&] { return app.ui().topLayer(); };
+      ui::View* bell = find(app.ui().root(), "Recent notifications. Right-click: which ones show as cards");
+      check(bell != nullptr, "the bell is there");
+      if (bell) {
+        click(bell, 1);
+        rows.clear();
+        if (top()) walk(top());
+        check(row("Off") && row("Important only") && row("All"), "the bell's right-click picks which notifications show");
+        shot("menu-bell");
+        choose("Important only");
+        check(app.frame().prefs.text("general.notifications") == "important", "the pick is kept");
+        app.frame().prefs.reset("general.notifications");
+      }
+      ui::View* bar = find(app.ui().root(), "BAR box");
+      check(bar != nullptr, "the BAR box is there");
+      if (bar) {
+        click(bar);
+        check(top() && top()->describe() == "Go to bar", "a click on the BAR box asks for a bar");
+        shot("go-to-bar");
+        app.text({"17"});
+        app.key({true, false, Key::Enter});
+        settle(0.2);
+        check(std::fabs(A->cursor() - 64) < 1e-6 && (!top() || top()->describe() != "Go to bar"), "typing 17 and Enter goes to bar 17");
+        click(bar);
+        app.key({true, false, Key::Escape});
+        settle(0.2);
+        check(!top() || top()->describe() != "Go to bar", "Escape closes it");
+      }
+      check(A->goToBar("9.3") && std::fabs(A->cursor() - 34) < 1e-6, "9.3 = bar 9, beat 3");
+      check(A->goToBar("5") && std::fabs(A->cursor() - 16) < 1e-6 && !A->goToBar("x") && !A->goToBar("0"), "a bar alone works, nonsense changes nothing");
+      A->locate(0);
+      const auto* perf = A->findControl("transport.performance");
+      click(perf->view, 1);
+      check(top() != nullptr, "the CPU meter's right-click opens Settings");
+      app.key({true, false, Key::Escape});
+      settle(0.2);
+      ui::View* mx = A->findControl("transport.mixer")->view;
+      const bool mixer0 = A->mixer()->hidden();
+      click(mx, 1);
+      check(A->masterPop() && A->mixer()->hidden() == mixer0, "the Mixer button's right-click opens the master volume, not the Mixer");
+      A->togglePlay();
+      settle(0.5);
+      shot("master-pop");
+      A->stop();
+      const double db0 = S->masterDb;
+      const size_t undo0 = S->store().undoSteps().size();
+      if (ui::View* f = top() ? find(top(), "Master volume") : nullptr) {
+        const SkRect r = f->winRect();
+        press(r.centerX(), r.centerY());
+        app.pointer({PointerEvent::Move, r.centerX(), r.centerY() + 30});
+        release(r.centerX(), r.centerY() + 30);
+        settle(0.2);
+        check(S->masterDb < db0 - 1 && S->store().undoSteps().size() == undo0 + 1, "dragging its fader down turns the master down, one undo step");
+      } else check(false, "the master volume window has a fader");
+      A->undoRedo(false);
+      check(std::fabs(S->masterDb - db0) < 1e-6, "undo puts the master back");
+      click(mx, 1);
+      check(!A->masterPop(), "a second right-click closes it");
+      const SkRect mr2 = mx->winRect();
+      const size_t undo1 = S->store().undoSteps().size();
+      for (int i = 0; i < 5; ++i) { ScrollEvent w; w.x = mr2.centerX(); w.y = mr2.centerY(); w.dy = -20; app.scroll(w); frame(); }
+      settle(0.6);
+      check(S->masterDb < db0 - 0.5 && S->store().undoSteps().size() == undo1 + 1, "the wheel on the Mixer button turns the master, one undo step");
+      A->undoRedo(false);
+      // Tutorial mode
+      click(A->helpButton());
+      check(A->tutorial() != nullptr, "the ? button starts Tutorial mode");
+      const bool loop0 = S->loopOn;
+      const SkRect lr = A->findControl("transport.loop")->view->winRect();
+      app.pointer({PointerEvent::Move, lr.centerX(), lr.centerY()});
+      settle(1.2);
+      shot("tutorial-loop");
+      click(A->findControl("transport.loop")->view);
+      check(S->loopOn == loop0 && A->tutorial(), "in Tutorial mode a click changes nothing");
+      int seen = 0;  // a track whose header is on the screen
+      while (seen + 1 < (int)S->tracks.size() && A->headers()->buttonRect(seen, 0).top() < 40) ++seen;
+      const SkRect m0 = A->headers()->buttonRect(seen, 0), hw0 = A->headers()->winRect();
+      app.pointer({PointerEvent::Move, hw0.left() + m0.centerX(), hw0.top() + m0.centerY()});
+      settle(0.3);
+      shot("tutorial-mute");
+      std::function<bool(ui::View*, const std::string&)> says = [&](ui::View* v, const std::string& t) {
+        if (v->hidden()) return false;
+        if (v->describe() == t) return true;
+        for (auto& k : v->children()) if (says(k.get(), t)) return true;
+        return false;
+      };
+      check(A->tutorial() && says(A->tutorial(), "Mute"), "it explains a track's Mute button");
+      app.key({true, false, Key::Space});
+      check(!A->playing(), "in Tutorial mode the keys change nothing");
+      click(A->helpButton());
+      check(!A->tutorial(), "the ? button ends it");
+      click(A->helpButton());
+      app.key({true, false, Key::Escape});
+      settle(0.2);
+      check(!A->tutorial(), "Escape ends it");
+    }
     menuOf("transport.tempo");
     check(row("Customise the tempo box…") && choose("Hide the tempo box"), "the tempo box has its menu");
     settle(0.2);
