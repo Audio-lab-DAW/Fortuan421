@@ -79,7 +79,7 @@ static SkColor css(const std::string& s, SkColor d) {
   return d;
 }
 
-bool silentEffect(const std::string& t) { return t == "rmat" || t == "fila" || t == "cortex"; }
+bool silentEffect(const std::string& t) { return t == "rmat" || t == "cortex"; }
 
 Family familyOf(const std::string& t, const std::string& g, bool inst) {
   auto in = [&](std::initializer_list<const char*> l) { for (auto* x : l) if (t == x) return true; return false; };
