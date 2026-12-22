@@ -260,11 +260,6 @@ bool exportDawproject(const song::Song& s, const std::string& path, std::string&
   size_t shapes = 0, edited = 0, autoOther = 0, autoOff = 0;
   std::set<std::string> devices, instruments;
   const Value tempoMap = S.get("tempo");
-  auto bpmAt = [&](double b) {
-    double r = s.bpm;
-    for (uint32_t i = 0; i < tempoMap.size(); ++i) if (tempoMap.at(i).get("b").num() <= b && tempoMap.at(i).get("bpm").num() >= 1) r = tempoMap.at(i).get("bpm").num();
-    return r;
-  };
   for (size_t ti = 0; ti < s.tracks.size(); ++ti) {
     const song::Track& t = s.tracks[ti];
     std::vector<std::string> lanes;
@@ -298,13 +293,14 @@ bool exportDawproject(const song::Song& s, const std::string& path, std::string&
       bool have = false;
       for (auto& f : files) have = have || f.zipName == zn;
       if (!have) files.push_back({zn, wav});
-      const double secs = (double)au->second.len / std::max(1.0, au->second.sr), bps = bpmAt(c.start) / 60;
+      const double secs = (double)au->second.len / std::max(1.0, au->second.sr);
       std::vector<song::WarpPt> warp;
       if (c.warpOn && c.warp.size() >= 2) warp = c.warp;
-      else { warp.push_back({0, 0}); warp.push_back({secs, secs * bps}); }
-      x << "          <Clip time=\"" << fmt(c.start) << "\" duration=\"" << fmt(c.len) << "\" playStart=\"" << fmt(c.off) << "\" name=\""
+      else { song::Clip k = c; k.warpOn = false; k.dur = secs; warp = s.plainWarp(k); }  // its own speed, through every tempo change
+      const double from = c.warpOn ? c.off : c.start - s.recStart(c);
+      x << "          <Clip time=\"" << fmt(c.start) << "\" duration=\"" << fmt(c.len) << "\" playStart=\"" << fmt(from) << "\" name=\""
         << xmlEsc(c.name) << "\"" << (c.mute ? " enable=\"false\"" : "");
-      if (c.fi > 0 || c.fo > 0) x << " fadeTimeUnit=\"beats\" fadeInTime=\"" << fmt(c.fi * bps) << "\" fadeOutTime=\"" << fmt(c.fo * bps) << "\"";
+      if (c.fi > 0 || c.fo > 0) x << " fadeTimeUnit=\"beats\" fadeInTime=\"" << fmt(c.fi) << "\" fadeOutTime=\"" << fmt(c.fo) << "\"";
       x << ">\n            <Warps contentTimeUnit=\"seconds\" timeUnit=\"beats\" id=\"" << id() << "\">\n";
       x << "              <Audio algorithm=\"stretch\" channels=\"" << au->second.ch << "\" duration=\"" << fmt(secs) << "\" sampleRate=\""
         << (int)au->second.sr << "\" id=\"" << id() << "\">\n                <File path=\"" << zn << "\"/>\n              </Audio>\n";
@@ -482,6 +478,23 @@ bool readDawproject(const std::string& path, const std::string& tempDir, Value& 
     if (const XmlNode* t = tr->child("Tempo")) { bpm = std::clamp(t->num("value", 120), 20.0, 999.0); tempoId = t->attr("id"); }
     if (const XmlNode* t = tr->child("TimeSignature")) { sigN = std::clamp((int)t->num("numerator", 4), 1, 64); sigD = std::clamp((int)t->num("denominator", 4), 1, 64); }
   }
+  // the tempo changes first: they say where a recording that plays at its own speed lies
+  std::vector<song::TempoPt> tempo;
+  bool ramp0 = false;
+  if (const XmlNode* ar = P.child("Arrangement"); const XmlNode* A = ar ? ar->child("TempoAutomation") : nullptr) {
+    const double unit = A->attr("timeUnit") == "seconds" ? bpm / 60 : 1;
+    double first = bpm;
+    for (auto& q : A->kids) {
+      if (q.name != "RealPoint") continue;
+      const double b = q.num("time") * unit, v = std::clamp(q.num("value", bpm), 20.0, 999.0);
+      const bool ramp = q.attr("interpolation", "linear") != "hold";
+      if (b <= 1e-6) { first = v; ramp0 = ramp; continue; }
+      tempo.push_back({b, v, ramp, 0});
+    }
+    if (!tempo.empty()) bpm = first;
+  }
+  song::TempoMap map;
+  map.set(bpm, ramp0, tempo);
   const double bps = bpm / 60;
 
   // ---- tracks: groups keep the tracks inside them, returns come last
@@ -660,16 +673,18 @@ bool readDawproject(const std::string& path, const std::string& tempDir, Value& 
     a.len = p.len;
     a.off = p.off;
     a.mute = mute;
-    a.fi = fi / bps;
-    a.fo = fo / bps;
+    a.fi = fi;
+    a.fo = fo;
     if (W) {
       const double tm = W->attr("timeUnit") == "seconds" ? bps : 1, cm = W->attr("contentTimeUnit") == "beats" ? 1 / bps : 1;
       for (auto& k : W->kids) if (k.name == "Warp") a.warp.push_back({k.num("contentTime") * cm, k.num("time") * tm});
       std::sort(a.warp.begin(), a.warp.end());
       // the song's own speed all the way: no stretching
       bool plain = true;
-      for (auto& w : a.warp) plain = plain && std::fabs(w.second - w.first * bps) < 0.002 * std::max(1.0, w.second);
+      const double og = a.start - a.off;
+      for (auto& w : a.warp) plain = plain && std::fabs((map.on() ? map.line(og + w.second) - map.line(og) : w.second) - w.first * bps) < 0.002 * std::max(1.0, w.second);
       if (plain || a.warp.size() < 2) a.warp.clear();
+      if (plain && map.on()) a.off = std::max(0.0, map.line(a.start) - map.line(og));  // it counts beats of the first tempo
     }
     audio.push_back(a);
   };
@@ -748,35 +763,29 @@ bool readDawproject(const std::string& path, const std::string& tempDir, Value& 
   if (pauto.size()) S.set(K("pauto"), pauto);
   if (ar) {
     auto unit = [&](const XmlNode& n) { return n.attr("timeUnit") == "seconds" ? bps : 1.0; };
-    if (const XmlNode* A = ar->child("TempoAutomation")) {
+    if (!tempo.empty()) {
       std::vector<Value> out;
-      double first = bpm;
-      bool ramp0 = false;
-      for (auto& q : A->kids) {
-        if (q.name != "RealPoint") continue;
-        const double b = q.num("time") * unit(*A), v = std::clamp(q.num("value", bpm), 20.0, 999.0);
-        const bool ramp = q.attr("interpolation", "linear") != "hold";
-        if (b <= 1e-6) { first = v; ramp0 = ramp; continue; }
+      for (auto& q : tempo) {
         fm::ObjBuilder o;
-        o.set(K("b"), Value::num(b));
-        o.set(K("bpm"), Value::num(v));
-        o.set(K("ramp"), Value::boolean(ramp));
+        o.set(K("b"), Value::num(q.b));
+        o.set(K("bpm"), Value::num(q.bpm));
+        o.set(K("ramp"), Value::boolean(q.ramp));
         out.push_back(o.build());
       }
-      if (!out.empty()) {
-        S.set(K("bpm"), Value::num(first));
-        S.set(K("tempo"), fm::makeArr(std::move(out)));
-        S.set(K("tempoRamp0"), Value::boolean(ramp0));
-      }
+      S.set(K("tempo"), fm::makeArr(std::move(out)));
+      S.set(K("tempoRamp0"), Value::boolean(ramp0));
     }
     if (const XmlNode* A = ar->child("TimeSignatureAutomation")) {
       std::vector<Value> out;
       for (auto& q : A->kids) {
         if (q.name != "TimeSignaturePoint") continue;
+        const double b = q.num("time") * unit(*A);
+        const int n = std::clamp((int)q.num("numerator", 4), 1, 64), d = std::clamp((int)q.num("denominator", 4), 1, 64);
+        if (b <= 1e-6) { S.set(K("sigN"), Value::num(n)); S.set(K("sigD"), Value::num(d)); continue; }  // the song's first one
         fm::ObjBuilder o;
-        o.set(K("b"), Value::num(q.num("time") * unit(*A)));
-        o.set(K("n"), Value::num(std::clamp((int)q.num("numerator", 4), 1, 64)));
-        o.set(K("d"), Value::num(std::clamp((int)q.num("denominator", 4), 1, 64)));
+        o.set(K("b"), Value::num(b));
+        o.set(K("n"), Value::num(n));
+        o.set(K("d"), Value::num(d));
         out.push_back(o.build());
       }
       if (!out.empty()) S.set(K("sigs"), fm::makeArr(std::move(out)));

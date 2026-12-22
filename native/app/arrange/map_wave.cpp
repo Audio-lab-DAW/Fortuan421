@@ -38,7 +38,7 @@ void MapWave::Tape::put(int64_t c, const Cell& v) {
 }
 
 double MapWave::beatsPerPt(double z) const {
-  const double perSec = fLive || !fS->song() ? 1 : std::max(1.0, fS->song()->bpm) / 60;
+  const double perSec = fLive || !fS->song() ? 1 : std::max(1.0, fS->song()->tempo.bpmAt(head())) / 60;
   return perSec / (90 * z);
 }
 double MapWave::head() const { return fLive ? std::max(0.0, fLiveT.pos) / kSec : fS->beatNow(); }
@@ -105,7 +105,7 @@ void MapWave::record(const std::vector<int16_t>& lr, double rate, bool playing, 
     if (!fLive) { fLiveT = {}; fLiveT.pos = 0; setLive(true); }
   }
   Tape& t = tape();
-  const double per = (playing ? fS->song()->bpm / 60 * kBeat : (double)kSec) / rate;
+  const double per = (playing ? fS->song()->tempo.bpmAt(fS->beatNow()) / 60 * kBeat : (double)kSec) / rate;
   if (playing) {  // go on where the last samples ended; a jump (loop, a click in the ruler) starts at the new place
     const double from = fS->beatNow() * kBeat - n * per;
     if (t.pos < 0 || std::fabs(from - t.pos) > 0.25 * kBeat) { t.pos = std::max(0.0, from); t.cur = INT64_MIN; }
@@ -307,7 +307,26 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
     const double w = b.width(), b0 = std::max(0.0, (left)*bpp), b1 = (left + W) * bpp, nb = b1 - b0;
     const int per = nb < w / 5 ? 1 : nb < w / 1.2 ? 4 : nb < w / 0.3 ? 16 : 0;
     float last = -1e9f;
-    if (per)
+    if (const song::Song* S = fS->song(); per && S && !S->sigs.flat()) {  // the song's own bars and beats
+      const song::SigMap& G = S->sigs;
+      for (int k = G.pos(b0).bar / std::max(1, per / 4) * std::max(1, per / 4);; k += std::max(1, per / 4)) {
+        const double a = G.barStart(k);
+        if (a > b1) break;
+        const float lx = float((std::llround(a / bpp) - left) * px);
+        if (barLines) {
+          c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(withAlpha(x.th.accent, 0.45f)));
+          if (lx - last > 26) {
+            const std::string t = std::to_string(k + 1);
+            c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));
+            last = lx;
+          }
+        }
+        if (per > 1 || !beatLines) continue;
+        const song::SigPt& g = G.at(a);
+        for (int i = barLines ? 1 : 0; i < g.n; ++i)
+          c->drawRect(SkRect::MakeXYWH(float((std::llround((a + i * 4.0 / g.d) / bpp) - left) * px), 0, 1, b.height()), fillP(SkColorSetARGB(26, 255, 255, 255)));
+      }
+    } else if (per)
       for (int64_t q = (int64_t)std::ceil(b0 / per) * per; q <= b1; q += per) {
         const float lx = float((std::llround(q / bpp) - left) * px);
         const bool bar = q % 4 == 0;

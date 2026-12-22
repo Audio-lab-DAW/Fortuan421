@@ -138,7 +138,7 @@ class QuantizeWindow : public Box {
     for (auto& [b, v] : fToggles) b->setOn(*v);
     std::vector<int> which = fR->selected();
     song::Song* S = fR->screen()->song();
-    pr::QStat st = pr::quantizeStat(fR->notes, which, fR->q, fR->snapStep(), S ? S->bpm : 120);
+    pr::QStat st = pr::quantizeStat(fR->notes, which, fR->q, fR->snapStep(), S ? S->tempo.bpmAt(fR->clipStart) : 120);
     size_t n = which.empty() ? fR->notes.size() : which.size();
     char t[300];
     std::snprintf(t, sizeof t, "Applies to %s%zu note%s · %d off the %s grid, furthest %.0f ms · played %.0f ms %s on average, scatter %.0f ms%s",

@@ -2,6 +2,7 @@
 // MIDI with MIDI learn) talk only to this interface; the app's screens (song, engine, devices, browser, Mixer, clip
 // launcher) implement it. Tests use a made-up model. Everything is called on the UI thread.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -107,7 +108,10 @@ class Model {
   virtual void record() {}
   virtual double beat() = 0;            // the song position heard now
   virtual void setBeat(double b) {}     // move the song position
-  virtual double bpm() = 0;
+  virtual double bpm() = 0;             // the song's first tempo, what the tempo knobs turn
+  virtual double tempoNow() { return bpm(); }  // the tempo at the song position
+  struct BarPos { int bar = 0; double start = 0, len = 4, beat = 1; };  // 0-based; the bar's first beat and length, one count of it
+  virtual BarPos barAt(double b) { const int k = (int)std::floor(b / 4 + 1e-9); return {k, k * 4.0, 4, 1}; }
   virtual void setBpm(double b) = 0;
   virtual bool metronome() { return false; }
   virtual void setMetronome(bool on) {}

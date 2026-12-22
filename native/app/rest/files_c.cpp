@@ -105,6 +105,11 @@ bool importDawprojectFile(AppCore& app, const std::string& path, std::string& er
     if (buf.empty()) continue;
     std::string id = s->addAudioClip(a.track, buf, a.start, a.name);
     if (id.empty()) continue;
+    if (!a.warp.empty()) {
+      std::vector<song::WarpPt> w;
+      for (auto& q : a.warp) w.push_back({q.first, q.second});
+      s->setWarp(id, true, &w, false);
+    }
     s->editClip(id, "Import", [&](Value& c) {
       c = fm::objWith(c, fm::key("len"), Value::num(a.len));
       c = fm::objWith(c, fm::key("off"), Value::num(a.off));
@@ -113,11 +118,6 @@ bool importDawprojectFile(AppCore& app, const std::string& path, std::string& er
       if (a.mute) c = fm::objWith(c, fm::key("mute"), Value::boolean(true));
       return true;
     });
-    if (!a.warp.empty()) {
-      std::vector<song::WarpPt> w;
-      for (auto& q : a.warp) w.push_back({q.first, q.second});
-      s->setWarp(id, true, &w, false);
-    }
   }
   if (unread) left.push_back(std::to_string(unread) + (unread == 1 ? " sound file" : " sound files") + " could not be read");
   s->store().restoreSteps({}, {});  // building it is not something to undo
@@ -143,7 +143,7 @@ void fillBundle(AppCore& app, Sheet* sh) {
   sh->body->clearChildren();
   song::Song* S = songOf(app);
   if (!S) return;
-  const int bar = (int)std::floor(app.arrangement()->cursor() / 4) + 1;
+  const int bar = S->sigs.pos(std::max(0.0, app.arrangement()->cursor())).bar + 1;
   View* r = sh->body->add<View>();
   r->row().alignItems(1).gap(6);
   auto* tf = r->add<ui::TextField>("", "A note for bar " + std::to_string(bar), 260);

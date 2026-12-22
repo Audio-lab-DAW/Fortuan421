@@ -14,6 +14,7 @@ constexpr int kMaxSlices = 32;
 
 // the slices of a clip's audio: start frames (first = 0), at most 32. hits = loud starts; grid = every gr beats; bars = every n bars
 std::vector<size_t> sliceCuts(const Buf& a, const SliceSet& s, double secondsPerBeat);
+std::vector<size_t> sliceCuts(const Buf& a, const ClipJob& j);  // the clip's own set, on the song's beats and bars
 // frames of slice i ([cuts[i], next or end))
 inline size_t sliceLen(const std::vector<size_t>& cuts, size_t total, int i) {
   if (i < 0 || i >= (int)cuts.size()) return 0;
@@ -27,6 +28,7 @@ std::vector<SlicePad> shuffled(const std::vector<SlicePad>& p, int seed, double 
 bool plainOrder(const std::vector<SlicePad>& p);
 // the stage: pieces laid end to end in play order (1 ms fade in, 4 ms fade out), cut to the input's length
 void renderSlices(Buf& a, const SliceSet& s, double secondsPerBeat);
+void renderSlices(Buf& a, const ClipJob& j);
 
 // "To drum pads": a new drum track (the page's ftSlMake 'pads'): one pad per slice (first 16, type 'smp' on the clip's
 // buffer, s/e in seconds of the recording) and a MIDI clip that plays them in the play order (note 36 + pad).

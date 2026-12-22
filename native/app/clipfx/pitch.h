@@ -10,6 +10,7 @@ namespace fn::clipfx {
 // same length out; semitones (cents included) and formant semitones (formants kept when 0)
 void pitchShift(Buf& b, double semitones, double formant);
 // the whole recording laid on the clip's beats (seconds out = beats x secondsPerBeat)
-Buf warpRender(const Buf& src, const WarpSet& w, double secondsPerBeat);
+Buf warpRender(const Buf& src, const WarpSet& w, double secondsPerBeat, const song::TempoMap* tempo = nullptr, double songBeat0 = 0);
+Buf warpRender(const Buf& src, const ClipJob& j);  // with the song's tempo changes
 
 }  // namespace fn::clipfx

@@ -257,7 +257,7 @@ void Exporter::next() {
   b.rate = fES.rate;
   b.seed = fSong.exportSeed();
   fState = Bouncing;
-  fWave.start(b.out, (fTo - fFrom) * 60 / std::max(20.0, fSong.bpm) * fES.rate + fES.tail * fES.rate);
+  fWave.start(b.out, fSong.tempo.span(fFrom, fTo) * fES.rate + fES.tail * fES.rate);
   fEngine.bounce(b, fWork, [this](bool ok, std::string res) { bounced(ok, res); });
 }
 
@@ -881,7 +881,7 @@ std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& 
   sk_sp<SkTypeface> tf = fonts ? fonts->legacyMakeTypeface(nullptr, SkFontStyle::Bold()) : nullptr;
   int tracks = 0;
   for (auto& t : s.tracks) tracks += !t.bus;
-  const double secs = s.endBeat * 60.0 / std::max(20.0, s.bpm);
+  const double secs = s.tempo.secOf(s.endBeat);
   char info[128];
   std::snprintf(info, sizeof info, "%.0f BPM  ·  %d:%02d  ·  %d tracks", s.bpm, (int)secs / 60, (int)secs % 60, tracks);
   std::string line = info;  // artist and key as in the web app's picture

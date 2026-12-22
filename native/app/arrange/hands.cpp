@@ -181,7 +181,7 @@ void ArrTimeline::emptyDouble(SkPoint p) {
     if (fS->importAudioAt) fS->importAudioAt(ti, fS->snapBeat(b, false));
     return;
   }
-  const std::string id = S->addMidiClip(ti, std::floor(b / 4) * 4, 16);
+  const std::string id = S->addMidiClip(ti, S->sigs.barAt(b), 4 * S->sigs.at(b).barLen());
   if (id.empty()) return;
   fS->edited();
   fS->select({id}, false);

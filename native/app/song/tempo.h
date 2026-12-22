@@ -36,6 +36,11 @@ struct TempoMap {
   bool operator!=(const TempoMap& o) const { return !(*this == o); }
 };
 
+// A warped recording's markers (seconds of it, beats from `og` = the song beat of its beat 0) as (seconds of it, seconds from
+// og), following the song: more points at every tempo change between two markers and every 1/2 beat of a glide, and the
+// first and last stretch carried on to the recording's start and end (`length` seconds). Sorted. Only for a map that is on.
+std::vector<std::pair<double, double>> warpLine(std::vector<std::pair<double, double>> marks, double length, double og, const TempoMap& m);
+
 struct SigPt {
   double b = 0;
   int n = 4, d = 4, bar = 0;  // bar = the 0-based bar it starts at
@@ -49,6 +54,11 @@ struct SigMap {
   Pos pos(double beat) const;
   double barStart(int bar) const;
   double nearestBar(double beat) const;  // the bar line closest to the beat
+  double barAt(double beat) const { return pos(beat > 0 ? beat : 0).start; }                         // the start of the beat's bar
+  double barEnd(double beat) const { const Pos p = pos(beat > 0 ? beat : 0); return p.in > 1e-6 ? p.start + p.len : p.start; }  // the first bar line at or after it
+  double barsIn(double a, double b) const;  // how many bars from a to b, parts of a bar too
+  std::string bar(double beat) const;      // "5"
+  std::string barBeat(double beat) const;  // "5.2"
   void set(int n0, int d0, std::vector<SigPt> changes);  // changes land on bar lines
 };
 

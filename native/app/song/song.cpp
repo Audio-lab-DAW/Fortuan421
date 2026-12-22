@@ -1399,7 +1399,8 @@ std::string Song::warpJob(const Clip& c, const std::string& audioDir, const std:
   const double spb = 60.0 / bpm;
   std::vector<std::pair<double, double>> p;  // (s, t)
   const double og = c.start - c.off;  // the recording's start in the song
-  for (const WarpPt& q : c.warp) p.push_back({q.s, tempo.on() ? tempo.span(og, og + q.b) : q.b * spb});
+  for (const WarpPt& q : c.warp) p.push_back({q.s, tempo.on() ? q.b : q.b * spb});
+  if (tempo.on()) p = warpLine(std::move(p), len, og, tempo);  // the tempo changes between the markers too
   std::sort(p.begin(), p.end());
   // the edges: the first and last segments' rate carried to the recording's start and end
   if (p.front().first > 1e-6) {

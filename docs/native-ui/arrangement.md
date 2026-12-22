@@ -239,7 +239,10 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - Bars: ruler, grid, Snap 1 bar, BAR read-out, metronome and count-in follow the time signatures. New code asks `song->sigs`, never `beat / 4`.
 - Skipped part: command `arrange.skip`, or right-click the BPM field or the red band. The playhead jumps when it comes from before the part; not while audio records.
 - Clock: setting `arrange.clock` (hms, ms, tc), or right-click the clock.
-- Known gap: a clip with clip devices is rendered at the song's first tempo; MIDI clock out runs at the first tempo.
+- What follows since task W2-F: warp between two markers (`song::warpLine` breaks the straight lines at every change and every 1/2 beat of a glide), clip device renders (`ClipJob::secAt / beatsAt / offSec / lenSec`, `tempoKey` in the render key), MIDI clock out (`al::sync::BeatMap`, handed to the device's thread through a try-lock slot), MIDI time code and clock in, MIDI file export and import, DAWproject, Capture, the arpeggiator, the Mackie counter, and the bar numbers and new clips of every window (`SigMap::barAt / barEnd / bar / barBeat`).
+- Rule: `Clip::off` counts song beats when the clip is warped and beats of the first tempo when it is not. Ask `Song::offSec`, `Song::recStart`, `Song::beatsFor`, never `off * 60 / bpm`. Switching warp converts it (`Song::warpSwitched`).
+- A song with its own tempo changes keeps them when it follows another device's clock: only Start, Stop and the position are taken.
+- Known gaps: a launched slot clip across a tempo change uses the render of its own place; a reload while a song with tempo changes plays starts its devices anew; the AI composing skills write in 4/4.
 - Test: `fortuan_native_tempo_test`; with the engine it renders and plays two clicks across a tempo change.
 
 ## Song time, sections, markers (task W1-C, 22 Dec 2026)

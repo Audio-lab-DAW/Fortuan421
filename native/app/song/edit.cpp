@@ -339,6 +339,31 @@ bool Song::dropClips(const std::vector<std::string>& ids, int mode) {
 // a recording without warp plays at its own speed, whatever the tempo does
 static bool runsFree(const Value& c) { return !isMidi(c) && !fm::scene::truthy(c.get("warp").get("on")); }
 
+// Without warp the offset counts beats of the first tempo, with warp the song's: the clip keeps its place in the recording.
+Value Song::warpSwitched(const Value& a, Value b, const TempoMap& tempo) {
+  if (!tempo.on() || isMidi(a) || isMidi(b) || runsFree(a) == runsFree(b)) return b;
+  const double off = num(b.get("off")), s = num(b.get("start"));
+  if (std::fabs(off - num(a.get("off"))) > 1e-9 || off <= 0) return b;  // the edit placed it itself
+  return with(b, "off", N(runsFree(a) ? s - tempo.unline(tempo.line(s) - off) : tempo.line(s) - tempo.line(s - off)));
+}
+double Song::recStart(const Clip& c) const {
+  return tempo.on() && !c.midi && !c.warpOn ? tempo.unline(tempo.line(c.start) - c.off) : c.start - c.off;
+}
+double Song::offSec(const Clip& c) const { return tempo.on() && c.warpOn ? tempo.span(c.start - c.off, c.start) : c.off * 60 / bpm; }
+std::vector<WarpPt> Song::plainWarp(const Clip& c) const {
+  if (!tempo.on()) return {{0, 0}, {c.dur, c.dur * bpm / 60}};
+  const double og = recStart(c), s0 = tempo.secOf(og), end = tempo.beatOf(s0 + c.dur);
+  std::vector<WarpPt> w{{0, 0}};
+  auto put = [&](double b) { if (b > og + w.back().b + 0.01 && b < end - 0.01) w.push_back({tempo.secOf(b) - s0, b - og}); };
+  for (size_t i = 0; i < tempo.pts.size(); ++i) {  // a marker on every change, and on every beat of a glide
+    put(tempo.pts[i].b);
+    if (tempo.pts[i].ramp && i + 1 < tempo.pts.size())
+      for (double b = std::floor(std::max(tempo.pts[i].b, og)) + 1; b < std::min(end, tempo.pts[i + 1].b); ++b) put(b);
+  }
+  w.push_back({c.dur, end - og});
+  return w;
+}
+
 bool Song::setClipEdges(const std::string& id, double start, double len, bool live) {
   int ti, ci;
   if (!findClip(id, ti, ci)) return false;
@@ -1314,8 +1339,7 @@ bool Song::setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>
   std::vector<WarpPt> p;
   if (pts) p = *pts;
   else if (!W.get("pts").isArr() || !W.get("pts").size()) {  // the page's warpDefault: the whole recording at the song tempo
-    double dur = num(c.get("dur"));
-    p = {{0, 0}, {dur, dur * bpm / 60}};
+    p = plainWarp(tracks[(size_t)ti].clips[(size_t)ci]);
   }
   if (pts || !W.get("pts").isArr() || !W.get("pts").size()) {
     std::sort(p.begin(), p.end(), [](const WarpPt& a, const WarpPt& b) { return a.s < b.s; });
@@ -1323,7 +1347,7 @@ bool Song::setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>
     for (const WarpPt& q : p) { fm::ObjBuilder x; x.set(K("s"), N(q.s)); x.set(K("b"), N(q.b)); a.push_back(x.build()); }
     W = with(W, "pts", fm::makeArr(std::move(a)));
   }
-  c = with(c, "warp", W);
+  c = warpSwitched(c, with(c, "warp", W), tempo);
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
   return done(t, live);
 }

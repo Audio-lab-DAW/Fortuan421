@@ -158,6 +158,11 @@ static std::string loadProject(const std::string& path) {
     if (!stOk || E.qL.size() != (size_t)g->quantum || E.qR.size() != (size_t)g->quantum) { E.qL.assign(g->quantum, 0.f); E.qR.assign(g->quantum, 0.f); E.qRead = E.qFill = 0; }
     std::vector<Eng::ParMsg> stMsgs; StKept kept;
     if (stOk && old) kept = stCarry(old, g.get(), stP, stM, pf, ghost, stMsgs);
+    {   // task W2-F: the MIDI clock follows the new song's tempo changes
+        std::unique_ptr<al::sync::BeatMap> bm;
+        if (g->tmW.size() > 1) { bm.reset(new al::sync::BeatMap()); bm->w = g->tmW; bm->b = g->tmB; bm->end = g->tmT.back() / g->ctx.lineBpm(); }
+        NPS.publish(std::move(bm));
+    }
     E.devLatDone = E.devLatSeq.load();   // task NB 0.91: the new graph counts every device's latency as it stands now
     E.graph = g.release(); E.projPath = path; E.loads++; E.graphLead = (double)lat;   // task NB, recording: takes are placed without the lead
     { std::lock_guard<std::mutex> cl(E.clipM); for (auto& o : E.clipQ) if (o->state == 0) { o->state = 2; E.clipDropped++; } E.clipPend.store(0); }   // task NB launch: the new project has its clips

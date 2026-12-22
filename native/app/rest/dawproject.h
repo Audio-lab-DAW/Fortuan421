@@ -23,8 +23,8 @@ struct DawAudioClip {
   int track = 0;              // index in the song value's tracks
   std::string file;           // the WAV / FLAC bytes' temp path
   std::string name;
-  double start = 0, len = 4, off = 0;  // beats; off = beats into the audio
-  double fi = 0, fo = 0;               // fades, seconds
+  double start = 0, len = 4, off = 0;  // beats; off = beats into the audio (of the first tempo when warp is empty)
+  double fi = 0, fo = 0;               // fades, beats
   bool mute = false;
   std::vector<std::pair<double, double>> warp;  // seconds into the audio, beats; empty = plays at its own speed
 };

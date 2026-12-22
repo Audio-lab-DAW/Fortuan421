@@ -250,7 +250,7 @@ class AudioToMidi : public Sheet {
     fTrack = S->tracks[t].id;
     fStart = k.start;
     fH.len = k.len;
-    fH.spb = 60 / S->bpm;
+    fH.spb = S->tempo.span(k.start, k.start + k.len) / std::max(1e-6, k.len);  // the clip's own tempo (its mean when it changes inside)
     P = gA2m;
     View* top = body->add<View>();
     top->row().alignItems(1).gap(4);
@@ -298,7 +298,7 @@ class AudioToMidi : public Sheet {
     int t, c;
     S->findClip(fId, t, c);
     const song::Clip& k = S->tracks[t].clips[c];
-    fPart = b->slice((size_t)(k.off * fH.spb * b->sr), (size_t)(k.len * fH.spb * b->sr));
+    fPart = b->slice((size_t)(k.off * 60 / S->bpm * b->sr), (size_t)(k.len * fH.spb * b->sr));
     ui::View* me = this;
     background(fApp, [this, me, part = fPart, spb = fH.spb, len = fH.len]() -> std::function<void()> {
       auto h = std::make_shared<Heard>(hear(part.ch, part.sr, spb, len));
@@ -542,7 +542,8 @@ class Slicer : public Sheet {
     S->findClip(id, t, c);
     fC = S->tracks[t].clips[c];
     fTrack = S->tracks[t].id;
-    fSpb = 60 / S->bpm;
+    fSpb = S->tempo.span(fC.start, fC.start + fC.len) / std::max(1e-6, fC.len);
+    if (!fC.warpOn) fC.off *= 60 / S->bpm / fSpb;  // both in beats of the clip's tempo
     f0 = std::clamp(sec(fC.off), 0.0, fB->seconds());
     f1 = std::clamp(sec(fC.off + fC.len), f0 + .01, std::max(f0 + .01, fB->seconds()));
     View* r = body->add<View>();

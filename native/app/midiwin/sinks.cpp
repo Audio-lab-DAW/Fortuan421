@@ -36,7 +36,8 @@ bool SongSink::canHoldNotes(int i) const {
   const song::Track& t = s->tracks[i];
   return !t.bus && !t.group && t.kind != "audio";
 }
-double SongSink::bpm() const { song::Song* s = song ? song() : nullptr; return s ? s->bpm : 120; }
+double SongSink::bpm() const { song::Song* s = song ? song() : nullptr; return s ? s->tempo.bpmAt(playhead()) : 120; }
+const song::SigMap* SongSink::sigs() const { song::Song* s = song ? song() : nullptr; return s ? &s->sigs : nullptr; }
 
 std::string SongSink::place(int track, double beat, const CapturedClip& c) {
   song::Song* s = song ? song() : nullptr;

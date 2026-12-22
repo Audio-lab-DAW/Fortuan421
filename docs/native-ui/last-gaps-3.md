@@ -28,7 +28,7 @@ on purpose"). Each one got its engine part first, then its app part in `native/a
 
 ## MIDI clock and time code (`midi.sync`)
 - **Engine** (`native/engine/mix/np_sync.h`, `thal::syncOut` / `thal::syncDrain`): while the transport plays, the
-  render callback makes MIDI clock (24 per beat, at the exact sample), Start / Continue with Song Position, Stop, and
+  render callback makes MIDI clock (24 per beat of the song, through its tempo changes, at the exact sample), Start / Continue with Song Position, Stop, and
   MIDI time code (full frame on start and jumps, quarter frames; 24, 25, 29.97 drop frame, 30 fps). Each message carries
   the time its sample leaves the speakers; the app sends it then (a 1 ms sender thread, plus the user's offset in ms).
   `SyncFollow` reads clock, Start / Stop / Continue, Song Position and time code back (tempo from 24 clocks).

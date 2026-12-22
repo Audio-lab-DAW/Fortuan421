@@ -34,10 +34,14 @@ void pitchShift(Buf& b, double semis, double formant) {
   for (size_t c = 0; c < b.ch.size(); ++c) std::copy(out[c].begin() + (long)pad, out[c].begin() + (long)(pad + N), b.ch[c].begin());
 }
 
-Buf warpRender(const Buf& src, const WarpSet& w, double spb) {
+Buf warpRender(const Buf& src, const WarpSet& w, double spb, const song::TempoMap* tempo, double og) {
   if (!w.on || w.pts.size() < 2 || src.frames() == 0) return src;
   std::vector<al::aj::Pt> pts;
-  for (auto& p : w.pts) pts.push_back({p.first, p.second * spb});
+  if (tempo && tempo->on()) {
+    for (auto& [s, t] : song::warpLine(w.pts, src.seconds(), og, *tempo)) pts.push_back({s, t});
+  } else {
+    for (auto& p : w.pts) pts.push_back({p.first, p.second * spb});
+  }
   if (pts.front().s > 0 && pts.front().t > 0) pts.insert(pts.begin(), {0, 0});
   std::vector<const float*> chs;
   for (auto& c : src.ch) chs.push_back(c.data());
@@ -50,5 +54,6 @@ Buf warpRender(const Buf& src, const WarpSet& w, double spb) {
   b.ch = std::move(o);
   return b;
 }
+Buf warpRender(const Buf& src, const ClipJob& j) { return warpRender(src, j.warp, j.spb(), &j.tempo, j.start - j.off); }
 
 }  // namespace fn::clipfx

@@ -305,7 +305,7 @@ class PitchPic : public Pic {
     Geo g;
     g.r = SkRect::MakeLTRB(kKeys, 4, bounds().width() - 4, bounds().height() - 4);
     g.sh = j.st + j.ct / 100;
-    const double t0 = j.off * j.spb(), sec = std::max(1e-6, j.len * j.spb());
+    const double t0 = j.offSec(), sec = std::max(1e-6, j.lenSec());
     if (V.clip != D.clipId() || V.span <= 0) {
       double lo = 1e9, hi = -1e9;
       for (auto& q : n) { lo = std::min(lo, q.p + q.d + g.sh); hi = std::max(hi, q.p + q.d + g.sh); }

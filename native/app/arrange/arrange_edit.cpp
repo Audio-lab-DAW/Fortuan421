@@ -758,9 +758,10 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       after += 20;
     }
     char meta[64];
-    const int bars = (int)std::lround(k.len / 4);
+    const double nb = fS->song() ? fS->song()->sigs.barsIn(k.start, k.start + k.len) : k.len / 4;
+    const int bars = (int)std::lround(nb);
     if (k.midi) std::snprintf(meta, sizeof meta, "%zu notes \xC2\xB7 %d bars", k.notes.size(), bars);
-    else std::snprintf(meta, sizeof meta, "%g bars", std::round(k.len / 4 * 10) / 10);
+    else std::snprintf(meta, sizeof meta, "%g bars", std::round(nb * 10) / 10);
     const float mw = textW(x, meta, MS);
     const float vw = r.right() - lx;
     if (vw > nw * 1.15f + mw + 30 && (!fS->picOn() || fS->picClip != k.id)) {

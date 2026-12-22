@@ -689,8 +689,8 @@ void loopLoud(AppCore& app) {
     if (!m) { refresh(); ap->ui().notify("The mix render failed.", 3); return; }
     const double win = 32 * 60.0 / std::max(1.0, S->tempo.bpmAt(from));
     double beat = S->tempo.beatOf(S->tempo.secOf(from) + loudestStart(*m, win));
-    beat = std::floor(beat / 4 + 0.5) * 4;
-    S->setLoop(true, beat, beat + 32);
+    beat = S->sigs.nearestBar(beat);
+    S->setLoop(true, beat, S->sigs.barStart(S->sigs.pos(beat).bar + 8));
     ap->arrangement()->edited(false);
     auto refs = refList(*S);
     for (auto& r : refs)
@@ -703,7 +703,7 @@ void loopLoud(AppCore& app) {
       }
     if (!refs.empty()) setRefs(*ap, std::move(refs));
     refresh();
-    ap->ui().notify("Looping the loudest 8 bars (from bar " + std::to_string((int)std::floor(beat / 4) + 1) + "); the references start at their loudest part.", 0);
+    ap->ui().notify("Looping the loudest 8 bars (from bar " + S->sigs.bar(beat) + "); the references start at their loudest part.", 0);
   });
 }
 }  // namespace
