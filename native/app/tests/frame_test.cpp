@@ -530,6 +530,59 @@ void testStartup(const std::string& out) {
   }
 }
 
+// task W1-C: the parts the web app's menus had: headings, second lines, chips, colours, entries that stay
+void testMenuParts(const std::string& out) {
+  Rig r(dirFor("menuparts"), out);
+  int chip = -1, kept = 0;
+  SkColor got = 0;
+  std::vector<ui::MenuItem> m(5);
+  m[0].label = "Heading";
+  m[0].head = true;
+  m[1].label = "Two lines";
+  m[1].sub = "The small second one";
+  m[1].check = m[1].checked = m[1].keep = true;
+  m[1].run = [&] { ++kept; };
+  m[2].label = "Grid";
+  m[2].chips = true;
+  for (int k = 0; k < 4; ++k) {
+    ui::MenuItem q;
+    q.label = "1/" + std::to_string(4 << k);
+    q.check = true;
+    q.checked = k == 1;
+    q.run = [&chip, k] { chip = k; };
+    m[2].kids.push_back(q);
+  }
+  m[3].label = "Colour";
+  m[3].swatches = {0xff4cc9f0, 0xff7a8bff, 0xffb583ff, 0xfff472b6};
+  m[3].swatch = m[3].swatches[1];
+  m[3].pick = [&](SkColor c) { got = c; };
+  m[4].label = "Last";
+  auto open = [&] { ui::openMenu(r.app->ui(), m, {300, 300}); r.settle(0.2); };
+  auto click = [&](float x, float y) {
+    r.app->pointer({PointerEvent::Move, 300 + x, 300 + y});
+    r.app->pointer({PointerEvent::Down, 300 + x, 300 + y, 0, 1, 0});
+    r.app->pointer({PointerEvent::Up, 300 + x, 300 + y, 0, 1, 0});
+    r.settle(0.2);
+  };
+  const float two = 4 + 22 + 18, chips = 4 + 22 + 36 + 14, cols = 4 + 22 + 36 + 28 + 11;
+  open();
+  r.shot("menu-parts");
+  click(40, 4 + 11);
+  click(60, two);
+  check(kept == 1, "Menus: an entry that stays runs");
+  click(12 + 10, chips);
+  check(chip == 0, "Menus: the menu was still open and a small choice in a row runs");
+  open();
+  click(14 + 18 * 2 + 7, cols);
+  check(got == 0xffb583ff, "Menus: a colour square is picked");
+  open();
+  KeyEvent k;
+  k.down = true;
+  for (Key q : {Key::Down, Key::Down, Key::Right, Key::Right, Key::Right, Key::Enter}) { k.key = q; r.app->key(k); }
+  check(chip == 2, "Menus: the arrow keys reach the small choices (" + std::to_string(chip) + ")");
+  r.fr().shutdown();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -544,6 +597,7 @@ int main(int argc, char** argv) {
   testPerf(out);
   testUpdater(out);
   testPanels(out);
+  testMenuParts(out);
   testStartup(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
