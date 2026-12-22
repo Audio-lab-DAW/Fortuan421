@@ -73,23 +73,6 @@ void ArrangeScreen::select(const std::vector<std::string>& ids, bool add) {
   if (fWarpBar) fWarpBar->sync();
 }
 
-double ArrangeScreen::snapStep() const {
-  if (snap == "Off") return 0;
-  if (snap == "1 bar") return 4;
-  if (snap == "1/2") return 2;
-  if (snap == "1/4") return 1;
-  if (snap == "1/8") return 0.5;
-  if (snap == "1/32") return 0.125;
-  double s = 0.25;
-  while (s * fV.ppb < 5 && s < 16) s *= 2;  // never finer than the eye can hit
-  return s;
-}
-double ArrangeScreen::snapBeat(double b, bool free) const {
-  double s = snapStep();
-  if (free || s <= 0) return b;
-  return std::round(b / s) * s;
-}
-
 void ArrangeScreen::refreshButtons() {
   if (!fSong) return;
   fUndoBtn->setEnabled(fSong->canUndo());
@@ -320,10 +303,12 @@ bool ArrangeScreen::save(std::string* errOut) {
 }
 
 void ArrangeScreen::deleteSelection() {
+  if (rangeDelete()) return;  // task W1-C
   if (!fSong || sel.empty()) return;
   if (fSong->deleteClips(selected())) { sel.clear(); edited(); }
 }
 void ArrangeScreen::duplicateSelection() {
+  if (rangeDuplicate()) return;
   if (!fSong || sel.empty()) return;
   auto ids = fSong->duplicateClips(selected());
   if (!ids.empty()) { select(ids, false); edited(); }
@@ -341,7 +326,9 @@ void ArrangeScreen::glueSelection() {
   else if (window()) window()->notify("Only MIDI clips, or audio pieces of one recording laid end to end, can be glued", 1);
 }
 void ArrangeScreen::copySelection(bool cut) {
+  if (rangeCopy(cut)) return;
   if (!fSong || sel.empty()) return;
+  fRangeClip.reset();
   double first;
   int ft;
   fClipboard = fSong->copyClips(selected(), first, ft);
@@ -350,6 +337,7 @@ void ArrangeScreen::copySelection(bool cut) {
   if (cut) deleteSelection();
 }
 void ArrangeScreen::paste() {
+  if (rangePaste()) return;
   if (!fSong || fClipboard.empty()) return;
   auto ids = fSong->pasteClips(fClipboard, fClipboardRows, snapBeat(fCursor, false), selTrack);
   select(ids, false);
@@ -388,6 +376,10 @@ void ArrangeScreen::trackMenu(int ti, SkPoint at) {
   if (!fSong || ti < 0 || ti >= (int)fSong->tracks.size() || !window()) return;
   const song::Track& t = fSong->tracks[ti];
   std::vector<MenuItem> items;
+  { MenuItem m; m.label = "Rename…"; m.run = [this, ti] { renameTrack(ti); }; items.push_back(m); }
+  { MenuItem m; m.label = "Colour…"; m.run = [this, ti, at] { trackColor(ti, at); }; items.push_back(m); }
+  if (t.group) { MenuItem m; m.label = "Colour with all its tracks…"; m.run = [this, ti, at] { trackColor(ti, at, true); }; items.push_back(m); }
+  items.push_back({"-"});
   auto laneItem = [&](const std::string& label, const std::string& key) {
     MenuItem m;
     m.label = label;
@@ -890,16 +882,20 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     return false;
   }
+  if (e.kind == PointerEvent::Up) fS->snapHold(false);
   if (e.kind == PointerEvent::Down) {
     fS->focus();
+    fS->snapHold(false);  // the clip edges are taken when the drag begins: by then it is known what is in the hand
     fP0 = p;
     fMoved = false;
     fCopied = false;
     if (e.button == 2) { fG = G::Pan; fLast = p; return true; }  // middle drag pans
+    if (fS->range.on() && rangeDown(e, p)) return true;  // task W1-C
+    if (fS->tool == ArrangeScreen::Tool::Marquee && e.button == 0) { fS->select({}, false); fG = G::Range; return true; }
     ArrHit h = hitAt(p);
     fHover = h;
     if (h.track >= 0 && h.zone != ArrHit::Lane) { fS->selectTrack(h.track); fS->fHeaders->invalidate(); }
-    if (h.zone == ArrHit::Lane) return lanePointer(e, p, h);
+    if (h.zone == ArrHit::Lane && !(e.button == 1 && (e.mods & (kCtrl | kPrimary | kShift | kAlt)))) return lanePointer(e, p, h);
     if (e.button == 1) {  // right: a press, then a marquee if it moves, else the menu
       fG = G::RightPress;
       fClipId = h.clipId;
@@ -997,9 +993,18 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
 
   if (e.kind == PointerEvent::Move) {
     if (fG == G::Pan) { fS->scrollBy(-(p.x() - fLast.x()) / fS->fV.ppb, -(p.y() - fLast.y())); fLast = p; return true; }
+    if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) >= 3) fS->snapHold(true);
+    if (fRangeG) return rangeDrag(e, p);
     if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) return true;
     fMoved = true;
     const double b = beatAt(p.x());
+    if (fG == G::RightPress) fRight = true;
+    if (fRight && (fG == G::RightPress || fG == G::Marquee || fG == G::Range)) {  // the right drag: the key decides, live
+      const bool rg = e.mods & (kCtrl | kPrimary | kShift | kAlt);
+      if (rg && fG != G::Range) { invalidate(fBox.makeOutset(2, 2)); fBox = SkRect::MakeEmpty(); fS->select({}, false); fG = G::Range; }
+      if (!rg && fG == G::Range) { fS->setRange({}); fG = G::Marquee; }
+    }
+    if (fG == G::Range) { drawRange(p, e.mods); return true; }
     switch (fG) {
       case G::Hook: {
         int a, bb;
@@ -1017,7 +1022,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       }
       case G::Move: {
         const Orig& me = fOrig.back();
-        double d = fS->snapBeat(me.start + (b - fB0), free) - me.start;
+        double d = fS->snapMove(me.start, b - fB0, me.len, free) - me.start;
         double lo = 1e300;
         for (const Orig& o : fOrig) lo = std::min(lo, o.start);
         d = std::max(d, -lo);  // the whole block stops at the song start
@@ -1045,7 +1050,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       }
       case G::ResizeR: {
         const Orig& o = fOrig.back();
-        S->setClipEdges(fClipId, o.start, std::max(fS->snapStep() > 0 && !free ? fS->snapStep() : 1 / 16.0, fS->snapBeat(b, free) - o.start), true);
+        S->setClipEdges(fClipId, o.start, std::max(free ? 1 / 16.0 : std::max(fS->snapStep(), 1 / 16.0), fS->snapBeat(b, free) - o.start), true);
         fS->liveEdited();
         return true;
       }
@@ -1107,13 +1112,13 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
           double dv = (fP0.y() - p.y()) / std::max(1.f, lh - 8);
           for (auto& x : q) x.v = std::clamp(x.v + dv, 0.0, 1.0);
         } else if (fG == G::Dot) {
-          double nb = fS->snapBeat(lb + fB0, free) - fB0;
+          double nb = fS->snapBeat(lb + fB0, free || !fS->snapOpt.dots) - fB0;
           double lo = fDotIdx > 0 ? q[fDotIdx - 1].b : 0, hi = fDotIdx + 1 < (int)q.size() ? q[fDotIdx + 1].b : 1e9;
           q[fDotIdx].b = std::clamp(nb, lo, hi);
           q[fDotIdx].v = v;
         } else {  // pencil: what was under the drawn stretch is replaced by the drawn line
-          double a0 = std::min(fS->snapBeat(beatAt(fP0.x()), free), fS->snapBeat(b, free)) - fB0;
-          double a1 = std::max(fS->snapBeat(beatAt(fP0.x()), free), fS->snapBeat(b, free)) - fB0;
+          double a0 = std::min(fS->snapBeat(beatAt(fP0.x()), free || !fS->snapOpt.dots), fS->snapBeat(b, free || !fS->snapOpt.dots)) - fB0;
+          double a1 = std::max(fS->snapBeat(beatAt(fP0.x()), free || !fS->snapOpt.dots), fS->snapBeat(b, free || !fS->snapOpt.dots)) - fB0;
           double v0 = laneV(fP0.y(), top, lh);
           bool fwd = p.x() >= fP0.x();
           q.erase(std::remove_if(q.begin(), q.end(), [&](const song::Pt& x) { return x.b >= a0 - 1e-9 && x.b <= a1 + 1e-9; }), q.end());
@@ -1136,9 +1141,16 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
   }
 
   if (e.kind == PointerEvent::Up) {
+    if (fRangeG) return rangeDrag(e, p);
     G g = fG;
     fG = G::None;
+    fRight = false;
     if (g == G::Pan) return true;
+    if (g == G::Range) {  // a click with the Range tool: no range
+      if (!fMoved) fS->setRange({});
+      else if (fS->rangeNarrow()) fS->rangeCut();  // drawn straight down: a cutting line
+      return true;
+    }
     if (g == G::Hook) {
       int a, bb;
       if (fS->toolGesture && S->findClip(fClipId, a, bb)) fS->toolGesture(2, fClipId, p, clipRect(a, bb), e.mods, 0);
@@ -1171,7 +1183,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         const float top = fS->laneTop(fLaneTrack, fLaneIdx) - fS->fV.y0;
         std::vector<song::Pt> q = fPts0;
         song::Pt d;
-        d.b = std::max(0.0, fS->snapBeat(beatAt(p.x()), free) - fB0);
+        d.b = std::max(0.0, fS->snapBeat(beatAt(p.x()), free || !fS->snapOpt.dots) - fB0);
         d.v = laneV(p.y(), top, fS->fV.laneH);
         q.push_back(d);
         S->setPoints(fLaneTrack, L.key, fClipId, q, false, "Add dot");
@@ -1399,7 +1411,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     // the name
     SkRect mb = buttonRect((int)i, 0);
     c->save();
-    const float nx = fS->hdrShow[ArrangeScreen::HdrPicture] ? ib.right() + 6 : contentX((int)i) + 4;
+    const float nx = nameRect((int)i).left() + 2;
     c->clipRect(SkRect::MakeLTRB(nx - 2, y, mb.left() - 3, y + h));
     std::string nm = t.name;
     if (textW(x, nm, 13) > mb.left() - 5 - nx) {  // cut with an ellipsis like the web (Kick & B...)
@@ -1719,6 +1731,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     fS->selectTrack(ti);
     invalidate();
     fS->fTimeline->invalidate();
+    if (e.clicks == 2 && (e.mods & kAlt) && nameRect(ti).contains(p.x(), p.y())) { fS->renameTrack(ti); return true; }  // task W1-C: as in the web app
     fDragTrack = ti;
     fP0 = p;
     return true;
@@ -1800,8 +1813,24 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   const double b = fS->fV.x0 + p.x() / fS->fV.ppb;
   const bool free = e.mods & kShift;
   if (e.kind == PointerEvent::Down) {
+    if (S && e.button == 1 && p.y() >= kRowB) {  // task W1-C: the coloured section lines
+      fS->sectionMenu(S->sectionAt(b), b, {winRect().left() + p.x(), winRect().top() + p.y()});
+      return true;
+    }
+    if (e.button == 1 && !(S && S->loopB > S->loopA && b >= S->loopA - 8 / fS->fV.ppb && b <= S->loopB + 8 / fS->fV.ppb)) {
+      fS->snapMenu({winRect().left() + p.x(), winRect().top() + p.y()});
+      return true;
+    }
+    if (e.button == 1) {  // right click on the loop: off, once more takes its bar away
+      if (S->loopOn) { fS->toggleLoop(); return true; }
+      S->setLoop(false, 0, 0);
+      fS->engine().setLoop(false, 0, 0);
+      fS->edited(false);
+      if (window()) window()->notify("Loop removed. Drag along the ruler to draw a new one", 0);
+      return true;
+    }
+    fS->snapHold(true, false);
     if (S && p.y() >= kRowA && p.y() < kRowB) {  // the loop strip (task WLP: the page's time row)
-      if (e.button == 1) { fS->toggleLoop(); return true; }  // right click: loop on / off
       fLoopDraw = true;
       fLoopB0 = fS->snapBeat(b, free);
       fX0 = p.x();
@@ -1827,6 +1856,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (e.kind == PointerEvent::Up) {
+    fS->snapHold(false);
     if (fLoopDraw && std::fabs(p.x() - fX0) < 3) fS->locate(b);  // a click in the strip only locates
     if (fLoopDraw && S) { S->endGesture(); fS->edited(false); }
     fLoopDraw = false;
@@ -2002,9 +2032,9 @@ namespace fn::ui {
 void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(bounds(), fillP(0xff16181b));
   c->drawLine(0, bounds().height() - 0.5f, bounds().width(), bounds().height() - 0.5f, lineP(0xff0f1012));
-  for (int b = 0; b < 2; ++b) {
+  for (int b = 0; b < 3; ++b) {
     SkRect r = button(b);
-    bool on = b == 0 ? fS->autoZoom : fS->collapsed;
+    bool on = b == 0 ? fS->autoZoom : b == 1 ? fS->collapsed : fS->sectionRowOn;
     hdrButton(c, x, r, "", on, 0xff3b6fd8, 0xffffffff);
     SkPaint ip = lineP(0xffe6e8ec, 1.3f);
     ip.setAntiAlias(true);
@@ -2012,6 +2042,15 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
     if (b == 0) {  // one tall row among thin ones
       c->drawRoundRect(SkRect::MakeLTRB(l, r.top() + 4, rr2, r.top() + 11), 1.5f, 1.5f, ip);
       c->drawLine(l, r.top() + 14, rr2, r.top() + 14, ip);
+    } else if (b == 2) {  // a flag over a bar (task W1-C: the sections row, as in the web app)
+      c->drawLine(l, r.top() + 14, rr2, r.top() + 14, ip);
+      c->drawLine(l + 2, r.top() + 3.5f, l + 2, r.top() + 11.5f, ip);
+      SkPath f;
+      f.moveTo(l + 2, r.top() + 3.5f);
+      f.lineTo(rr2 - 1, r.top() + 6);
+      f.lineTo(l + 2, r.top() + 8.5f);
+      f.close();
+      c->drawPath(f, fillP(0xffe6e8ec));
     } else {  // thin strips
       for (int q = 0; q < 3; ++q) c->drawLine(l, r.top() + 5.5f + q * 4, rr2, r.top() + 5.5f + q * 4, ip);
     }
@@ -2023,6 +2062,7 @@ bool ArrCorner::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind != PointerEvent::Down || e.button != 0) return e.kind == PointerEvent::Down;
   if (button(0).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setAutoZoom(!fS->autoZoom); fS->viewChanged(); invalidate(); }
   else if (button(1).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setCollapsed(!fS->collapsed); invalidate(); }
+  else if (button(2).makeOutset(2, 2).contains(p.x(), p.y())) { if (fS->onCommand) fS->onCommand("view.sections"); invalidate(); }
   else if (controls().contains(p.x(), p.y())) {  // which parts every track header shows
     static const char* const names[] = {"Picture", "Volume", "Pan", "Buttons (e, R, automation, lanes)"};
     static const char* const cmds[] = {"hdr.picture", "hdr.volume", "hdr.pan", "hdr.buttons"};

@@ -92,6 +92,17 @@ struct Section {
   SkColor color = 0xff4cc9f0;
 };
 
+// a named place in the song (S.markers, task W1-C)
+struct Marker {
+  std::string id, name;
+  double b = 0;
+  SkColor color = 0xfffacc15;
+};
+const std::vector<SkColor>& sectionColors();  // the colours offered for sections and markers
+struct TimeSeg;                               // song/arrange_time.h
+struct RangeSel;                              // song/arrange_range.h
+struct RangeData;
+
 // a waveform overview: N min/max pairs over the whole buffer (the .421's peaks/<id>.pk, or made from decoded audio)
 struct Peaks {
   std::vector<int16_t> mm;  // 2N: min, max (value = sample * 32767)
@@ -136,7 +147,8 @@ class Song {
   bool loopOn = false;
   double loopA = 0, loopB = 16;
   std::vector<Track> tracks;
-  std::vector<Section> sections;
+  std::vector<Section> sections;  // same order as S.sections
+  std::vector<Marker> markers;
   double masterDb = 0;   // S.master, -60 (off) .. +6
   std::vector<Fx> masterFx;  // S.mfx
   std::unordered_map<std::string, Peaks> peaks;  // by buffer id
@@ -182,6 +194,32 @@ class Song {
   bool glueClips(const std::vector<std::string>& ids);
   // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
   bool editTime(int op, double a, double b);
+  // ---- song time, sections, markers (task W1-C, song/arrange_time.cpp), each one undo step. Clips, sections, chords,
+  // markers, bar notes and every automation lane go where the pieces of time go.
+  bool relayTime(const std::vector<TimeSeg>& segs, const char* label);
+  bool moveBlock(double a, double b, double to, bool copy);  // the beats [a, b) go before what is at beat `to` now
+  // a time range over some tracks' clips and some lanes (task W1-C, song/arrange_range.cpp). Clips at the edges count with
+  // the part inside; outside the range nothing moves
+  RangeData copyRange(const RangeSel& r) const;
+  bool clearRange(const RangeSel& r, const char* label = "Delete range");
+  bool pasteRange(const RangeData& d, double at, int dTracks, const char* label = "Paste range");  // over what is there
+  bool moveRange(const RangeSel& r, double at, int dTracks, bool copy);  // dTracks = visible tracks down
+  bool rippleRange(const RangeSel& r, double at);  // its rows close up behind it and open where it lands
+  bool cutAcross(const std::vector<int>& tracks, double at);
+  bool splitRange(const RangeSel& r);
+  bool muteRange(const RangeSel& r);                         // the clips' parts inside: muted, or all heard again when all were
+  bool rangeFits(const RangeData& d, int dTracks) const;     // every clip lands on a track of its kind
+  int sectionAt(double beat) const;                          // -1 = none
+  int addSection(const std::string& name, double start, double len, SkColor color = 0);  // returns its index
+  struct SectionEdit { int i = -1; double start = -1, len = 0; std::string name; SkColor color = 0; };  // unset = stays
+  bool setSections(const std::vector<SectionEdit>& ed, const char* label, bool live = false);
+  bool removeSection(int i);                                 // the label only, the music stays
+  std::string addMarker(const std::string& name, double beat, SkColor color = 0);
+  bool setMarker(const std::string& id, double beat, const std::string& name, SkColor color, bool live = false);  // beat < 0, "", 0 = stays
+  bool removeMarker(const std::string& id);
+  // every scene of the Clips view one after another behind the song (each at least `bars` long, its loops repeated), a
+  // section for each; returns how many, *from = the beat the first one starts at
+  int layOutScenes(double bars, double* from = nullptr);
   bool deleteClips(const std::vector<std::string>& ids);
   std::vector<std::string> duplicateClips(const std::vector<std::string>& ids);
   bool muteClips(const std::vector<std::string>& ids);
@@ -191,6 +229,8 @@ class Song {
   bool cropClips(const std::vector<std::string>& ids, double a, double b);
   bool splitAtHits(const std::string& id, double minGap);  // audio: cuts at the loud starts the peaks show
   bool setFold(int track, bool fold);
+  bool renameTrack(int track, const std::string& name);                // its automation lanes' labels follow (task W1-C)
+  bool setTrackColor(int track, SkColor color, bool members = false);  // members = a group with everything inside it
   // stage 9: a track's "inst", "fx" or "mods" value from the devices dock (live = one undo step while a dial drags)
   bool setTrackDevices(int track, const char* key, fm::Value v, bool live);
   bool moveTrack(int from, int to, const std::string& grp);  // `to` = the index it goes before (in the list without it)

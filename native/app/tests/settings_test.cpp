@@ -322,7 +322,7 @@ void testWindows(const std::string& out) {
   check(r.app->arrangement()->snap == "1/8" && !r.app->arrangement()->follow, "Arrange: Snap and Follow settings reach the arrangement");
   r.fr().prefs.reset("arrange.snap");
   r.fr().prefs.reset("arrange.follow");
-  check(r.app->arrangement()->snap == "1/16" && r.app->arrangement()->follow, "Arrange: reset puts them back");
+  check(r.app->arrangement()->snap == "auto" && r.app->arrangement()->follow, "Arrange: reset puts them back");
 
   // keyboard shortcuts from the Registry
   auto rows = keyRows(r.fr().cmds);

@@ -80,6 +80,7 @@ bool workRange(AppCore& app, double& a, double& b, std::string* from) {
   ui::ArrangeScreen* A = app.arrangement();
   song::Song* S = songOf(app);
   if (!S) return false;
+  if (A->timeRange(a, b)) { if (from) *from = "the range"; return true; }
   if (S->loopOn && S->loopB > S->loopA) { a = S->loopA; b = S->loopB; if (from) *from = "the loop"; return true; }
   double lo = 1e300, hi = -1e300;
   for (auto& id : A->selected()) {

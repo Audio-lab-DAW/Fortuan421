@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "arrange/arrange.h"
+#include "arrange/sections.h"
 #include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
@@ -32,7 +33,9 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   View* left = body->add<View>();
   fLeftV = left;
   left->width(214);
-  left->add<ArrCorner>(this);  // task WLP2: auto zoom + collapse
+  fCorner = left->add<ArrCorner>(this);  // task WLP2: auto zoom + collapse
+  fSectionSpacer = left->add<Box>(Box::Panel2);  // beside the sections row (task W1-C)
+  fSectionSpacer->setHidden(true);
   fChordSpacer = left->add<Box>(Box::Panel2);  // beside the chord lane row (stage 10b)
   fChordSpacer->height(22);
   fChordSpacer->setHidden(true);
@@ -48,6 +51,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fRightV = right;
   right->grow();
   fRuler = right->add<ArrRuler>(this);
+  sectionRow = right->add<ArrSectionRow>(this);
+  sectionRow->setHidden(true);
   chordRow = right->add<ArrChordRow>(this);
   chordRow->setHidden(true);
   fTimeline = right->add<ArrTimeline>(this);
@@ -216,6 +221,7 @@ void ArrangeScreen::songChanged(bool reload) {
   fLive->pads()->invalidate();
   if (fPiano) fPiano->songChanged();
   updateChordRow();
+  syncSectionRow();
   refreshButtons();
   if (reload) reloadEngine();
   else pushAuto();
@@ -262,6 +268,7 @@ void ArrangeScreen::viewChanged() {
   if (fPiano) fPiano->syncFromArrange();
   if (fWarpBar) fWarpBar->place();
   if (chordRow && !chordRow->hidden()) chordRow->invalidate();
+  if (sectionRow && !sectionRow->hidden()) sectionRow->invalidate();
 }
 
 void ArrangeScreen::updateChordRow() {
@@ -273,6 +280,7 @@ void ArrangeScreen::updateChordRow() {
 }
 
 void ArrangeScreen::scrollBy(double beats, float dy) {
+  if (dy != 0) endNameEdit();
   fV.x0 += beats;
   fV.y0 += dy;
   viewChanged();
@@ -456,7 +464,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Tab: setMode(fMode == Mode::Arrangement ? Mode::Clips : Mode::Arrangement); return true;
     case Key::Delete:
     case Key::Backspace: deleteSelection(); return true;
-    case Key::Escape: setTool(Tool::Pointer); select({}, false); return true;
+    case Key::Escape: setTool(Tool::Pointer); setRange({}); select({}, false); return true;
     case Key::C: setTool(tool == Tool::Scissors ? Tool::Pointer : Tool::Scissors); return true;
     case Key::W: setTool(tool == Tool::Warp ? Tool::Pointer : Tool::Warp); return true;  // task NGP7: the warp tool
     case Key::P:  // the selected MIDI clip in the piano roll (again: close it)
@@ -471,6 +479,12 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Right:
     case Key::Up:
     case Key::Down:
+      if (double ra, rb; timeRange(ra, rb)) {  // the range's content: a grid step (Shift: 4), or a track up / down
+        const double st = std::max(snapStep(), 0.25) * (e.mods & kShift ? 4 : 1);
+        if (e.key == Key::Left || e.key == Key::Right) rangeMove(std::max(0.0, ra + (e.key == Key::Left ? -st : st)), 0, false);
+        else rangeMove(ra, e.key == Key::Up ? -1 : 1, false);
+        return true;
+      }
       if (!sel.empty() && fSong) {  // the selected clips: a grid step in time (Shift: 4), or a track up / down
         const double st = std::max(snapStep(), 0.25) * (e.mods & kShift ? 4 : 1);
         const int dt = e.key == Key::Up ? -1 : e.key == Key::Down ? 1 : 0;
@@ -573,16 +587,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     }
   // loop range
   if (S && S->loopOn) c->drawRect(SkRect::MakeLTRB(xOf(S->loopA), clip.top(), xOf(S->loopB), clip.bottom()), fillP(withAlpha(th.accent, 0.07f)));
-  // grid: bar lines strong, beat/16th lines faint
-  {
-    double minor = gridStep(v.ppb, 10), major = std::max(4.0, gridStep(v.ppb, 48));
-    SkPaint pm = lineP(withAlpha(th.line, 0.45f)), pM = lineP(withAlpha(th.line, 1.f));
-    for (double g = std::floor(b0 / minor) * minor; g <= b1; g += minor) {
-      float gx = std::floor(xOf(g)) + 0.5f;
-      bool bar = std::fmod(g, major) == 0;
-      c->drawLine(gx, clip.top(), gx, clip.bottom(), bar ? pM : pm);
-    }
-  }
+  paintGrid(c, x);
   if (!S) {
     textAt(c, x, "Open a song: File > Open, drop a .421 here, or Cmd/Ctrl+O", 24, 40, 14, th.mut);
     return;
@@ -655,6 +660,11 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));
   }
+  if (fS->range.on()) paintRange(c, x);
+  if (fS->dropB > fS->dropA) {  // a section block in the hand (task W1-C): what comes along, and where it would go
+    c->drawRect(SkRect::MakeLTRB(xOf(fS->dropA), 0, xOf(fS->dropB), bounds().height()), fillP(withAlpha(x.th.accent, 0.10f)));
+    if (fS->dropBeat >= 0) c->drawRect(SkRect::MakeXYWH(xOf(fS->dropBeat) - 1, 0, 2, bounds().height()), fillP(x.th.accent));
+  }
   if (fS->timelineOver) fS->timelineOver(c, bounds(), fS->fV.x0, fS->fV.ppb);
 }
 
@@ -708,6 +718,10 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
 
 // task WLP2: the web app's header grid (74 pt rows): picture box, name, M S record, meter on the right edge;
 // volume + pan boxes in the middle row; e R automation lanes in the bottom row
+SkRect ArrHeaders::nameRect(int t) const {
+  const float y = fS->fRowY[t] - fS->fV.y0, nx = fS->hdrShow[ArrangeScreen::HdrPicture] ? iconRect(t).right() + 6 : contentX(t) + 4;
+  return SkRect::MakeLTRB(nx - 2, y + 3, buttonRect(t, 0).left() - 3, y + std::min(fS->rowHeight(t), 25.f));
+}
 float ArrHeaders::contentX(int t) const { return fS->fSong->tracks[t].depth * 14.f + 22; }
 // a part the Controls menu hides sits far outside the headers: it is neither seen nor hit
 static constexpr float kHdrAway = -4000;

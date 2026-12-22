@@ -35,6 +35,7 @@ const Icon kPointer{16, {{"M4 2l8.2 7.2-3.6.4 2.1 4.1-1.7.9-2.1-4.2L4 13z", 0}}}
 const Icon kScissors{16, {{"M5 4.5a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0zM5 11.5a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0zM4.6 5.6 14 11M4.6 10.4 14 5", 1.4f}}};
 const Icon kWarpTool{16, {{"M2 13V3M14 13V3M5 8h6M7 6l-2 2 2 2M9 6l2 2-2 2", 1.4f}}};
 const Icon kPitchTool{16, {{"M2 11c2 0 2-6 4-6s2 6 4 6 2-6 4-6", 1.5f}}};
+const Icon kRangeTool{16, {{"M4 2.5H2.5v11H4M12 2.5h1.5v11H12M5.5 8h5", 1.4f}}};
 const Icon kMenuTool{16, {{"M3 4h10M3 8h10M3 12h10", 1.4f}}};
 const Icon kUndo{16, {{"M5.5 4 2.5 7l3 3", 1.7f}, {"M3 7h6.5a3.5 3.5 0 0 1 0 7H8", 1.7f}}};
 const Icon kRedo{16, {{"M10.5 4 13.5 7l-3 3", 1.7f}, {"M13 7H6.5a3.5 3.5 0 0 0 0 7H8", 1.7f}}};
@@ -575,25 +576,12 @@ void ArrangeScreen::buildTopBar() {
   snapB->first = true;
   snapB->chevron = true;
   snapB->grow();
-  snapB->tip = "Snap: what clips, loop edges, the playhead and automation lock to when you drag. Shift while dragging places freely";
+  snapB->tip = "Snap: what clips, loop edges, the playhead and automation lock to when you drag. Click to choose, right-click: on or off. A dot means clips also stick to other clip edges. Alt while dragging places freely";
   snapB->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
-    if (snap != "Off" && snap != "off") c->drawCircle(b.right() - 6, b.top() + 5, 2, fillP(0xff4cc9f0));
+    if (snapOpt.edges && snapStep() > 0) c->drawCircle(b.right() - 6, b.top() + 5, 2, fillP(0xff4cc9f0));
   };
-  fSnapBtn->onClick = [this] {
-    if (runCmd && cmdOn) { runCmd("snap.menu"); return; }
-    std::vector<MenuItem> items;
-    for (const char* s : {"Off", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32"}) {
-      MenuItem m;
-      m.label = s;
-      m.check = true;
-      m.checked = snap == s;
-      std::string v = s;
-      m.run = [this, v] { snap = v; fSnapBtn->invalidate(); };
-      items.push_back(m);
-    }
-    SkRect r = fSnapBtn->winRect();
-    openMenu(*window(), items, {r.left(), r.bottom() + 2});
-  };
+  fSnapBtn->onClick = [this] { const SkRect r = fSnapBtn->winRect(); snapMenu({r.left(), r.bottom() + 2}); };
+  fSnapBtn->onRightClick = [this] { if (runCmd) runCmd("snap.toggle"); };
   // Overlap (the page's drag mode): the native app has the plain overlap only, for now
   WebGroup* go = group(95);
   auto* ov = go->add<WebButton>("Overlap", &kOverlap);
@@ -618,13 +606,13 @@ void ArrangeScreen::buildTopBar() {
   // the two tool picks: left-click tool, right-click tool
   WebGroup* gt = group(107);
   auto toolIcon = [this]() -> const Icon* {
-    return tool == Tool::Scissors ? &kScissors : tool == Tool::Warp ? &kWarpTool : tool == Tool::Pitch ? &kPitchTool : &kPointer;
+    return tool == Tool::Scissors ? &kScissors : tool == Tool::Warp ? &kWarpTool : tool == Tool::Pitch ? &kPitchTool : tool == Tool::Marquee ? &kRangeTool : &kPointer;
   };
   auto* tl = gt->add<WebButton>("", nullptr);
   fToolBtn = tl;
   tl->first = true;
   tl->grow();
-  tl->tip = "Left-click tool: Pointer, Scissors (C), Warp, Pitch";
+  tl->tip = "Left-click tool: Pointer, Marquee, Scissors (C), Warp, Pitch";
   tl->extra = [toolIcon](SkCanvas* c, const Ctx&, const SkRect& b) {
     drawIcon(c, kMouseL, SkRect::MakeXYWH(b.left() + 1, b.centerY() - 7, 10, 14), 0xff8a8e99);
     drawIcon(c, *toolIcon(), SkRect::MakeXYWH(b.left() + 18, b.centerY() - 7.5f, 15, 15), 0xff8a8e99);
@@ -636,6 +624,7 @@ void ArrangeScreen::buildTopBar() {
       MenuItem m; m.label = label; m.check = true; m.checked = checked; m.run = std::move(run); items.push_back(m);
     };
     add("Pointer", tool == Tool::Pointer, [this] { setTool(Tool::Pointer); });
+    add("Marquee", tool == Tool::Marquee, [this] { setTool(Tool::Marquee); });
     add("Scissors (C)", tool == Tool::Scissors, [this] { setTool(Tool::Scissors); });
     add("Warp", tool == Tool::Warp, [this] { if (runCmd) runCmd("wz.tool"); else setTool(Tool::Warp); frameStateChanged(); });
     add("Pitch", tool == Tool::Pitch, [this] { if (runCmd) runCmd("cpt.tool"); else setTool(Tool::Pitch); frameStateChanged(); });
