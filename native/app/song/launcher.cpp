@@ -17,16 +17,16 @@ double num(const Value& v, double d = 0) { return v.isNum() ? v.num() : d; }
 Value with(const Value& o, const char* k, Value v) { return fm::objWith(o, fm::key(k), std::move(v)); }
 
 // the part of a clip between lo and hi, as a launcher copy
-void addCut(std::vector<Value>& out, Value c, double lo, double hi) {
+void addCut(std::vector<Value>& out, Value c, double lo, double hi, const TempoMap& tempo) {
   const double s = num(c.get("start")), e = s + num(c.get("len"), 4);
   if (e <= lo + 1e-6 || s >= hi - 1e-6) return;
   Value a, b;
   if (s < lo - 1e-6) {
     const Value id = c.get("id");
-    cutClipBy(c, lo - s, a, b);
-    c = with(with(b, "id", id), "cutF", Value::num(lo - s));
+    cutClipBy(c, lo - s, a, b, tempo);
+    c = with(with(b, "id", id), "cutF", Value::num(tempo.line(lo) - tempo.line(s)));
   }
-  if (e > hi + 1e-6) { cutClipBy(c, hi - std::max(s, lo), a, b); c = a; }
+  if (e > hi + 1e-6) { cutClipBy(c, hi - std::max(s, lo), a, b, tempo); c = a; }
   out.push_back(c);
 }
 }  // namespace
@@ -71,9 +71,9 @@ std::vector<Value> Launcher::plan(const std::string& track, LaunchState& s, doub
     const Value c = fS->slotValue(track, scene);
     const double L = std::max(1 / 64.0, k->len), a = std::max(s.from, lo), e = std::min(s.to, hi);
     for (double n = std::floor((a - since) / L + 1e-9); since + n * L < e - 1e-9; ++n)
-      addCut(out, bakeLoopEnv(with(with(c, "start", Value::num(since + n * L)), "id", Value::str(k->id + "~" + std::to_string(copies++))), n * L), a, hi);
+      addCut(out, bakeLoopEnv(with(with(c, "start", Value::num(since + n * L)), "id", Value::str(k->id + "~" + std::to_string(copies++))), n * L), a, hi, fS->tempo);
   };
-  auto song = [&](double lo, double hi) { for (const Value& c : fS->songClips(track)) addCut(out, c, lo, hi); };
+  auto song = [&](double lo, double hi) { for (const Value& c : fS->songClips(track)) addCut(out, c, lo, hi, fS->tempo); };
   auto heard = [&](double lo, double hi) { if (!s.playing.empty()) slot(s.playing, s.since, lo, hi); else if (!s.silent) song(lo, hi); };
   auto wanted = [&](double lo, double hi) { if (!s.queued.empty()) slot(s.queued, s.sinceQ, lo, hi); else if (s.backQ) song(lo, hi); };
   if (!s.waiting()) heard(-kEver, kEver);

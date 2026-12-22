@@ -560,7 +560,8 @@ std::vector<Pt> loopEnvWindow(const std::vector<Pt>& pts, double L, double ph, d
 fm::Value bakeLoopEnv(const fm::Value& clip, double from);          // own-length envelopes written out over the clip; from = beats since the launch point
 std::vector<Pt> loopEnvShape(const std::string& key, const std::string& shape, double L);  // up down tri sine gate flat
 fm::Value ptsValue(const std::vector<Pt>& pts);
-void cutClipBy(const fm::Value& c, double loc, fm::Value& a, fm::Value& b);
+// cut `loc` beats after its start, where it stands in the song (the tempo changes: see cutClip)
+void cutClipBy(const fm::Value& c, double loc, fm::Value& a, fm::Value& b, const TempoMap& tempo);
 SkColor parseColor(std::string_view css, SkColor fallback);
 
 // task NUI13 (ARA, as the page's nbAraFx): when set, the first plug-in on an audio track that the filter says offers ARA

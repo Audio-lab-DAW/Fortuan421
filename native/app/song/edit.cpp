@@ -322,7 +322,7 @@ bool Song::setFades(const std::string& id, double fi, double fo, bool live) {
   return done(t, live);
 }
 
-void cutClipBy(const Value& c, double loc, Value& a, Value& b) {
+void cutClipBy(const Value& c, double loc, Value& a, Value& b, const TempoMap& tempo) {
   const double len = num(c.get("len"), 4);
   a = without(without(c, "rg"), "rgL");
   b = with(with(with(with(a, "id", Str(rid())), "start", N(num(c.get("start")) + loc)), "len", N(len - loc)), "off", N(num(c.get("off")) + loc));
@@ -331,13 +331,16 @@ void cutClipBy(const Value& c, double loc, Value& a, Value& b) {
     a = with(with(a, "fo", N(0)), "fi", N(std::min(num(c.get("fi")), loc)));
     b = with(with(b, "fi", N(0)), "fo", N(std::min(num(c.get("fo")), len - loc)));
   }
+  if (tempo.on() && runsFree(c)) {
+    const double s = num(c.get("start"));
+    b = with(b, "off", N(num(c.get("off")) + tempo.line(s + loc) - tempo.line(s)));
+  }
   splitEnv(a, b, loc);
 }
 bool Song::cutClip(const Value& c, double at, Value& a, Value& b, const TempoMap& tempo) {
   const double loc = at - num(c.get("start"));
   if (loc <= 0.01 || loc >= num(c.get("len"), 4) - 0.01) return false;
-  cutClipBy(c, loc, a, b);
-  if (tempo.on() && runsFree(c)) b = with(b, "off", N(num(c.get("off")) + tempo.line(at) - tempo.line(num(c.get("start")))));
+  cutClipBy(c, loc, a, b, tempo);
   return true;
 }
 

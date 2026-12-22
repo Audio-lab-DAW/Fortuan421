@@ -653,6 +653,20 @@ int main(int argc, char** argv) {
     check(!S->ses.slot(tid[0], ds)->env.count("vol"), "undo takes it all back");
     A->view().y0 = 0; A->view().ppb = 12; A->viewChanged();
   }
+  // a recording cut in a song with tempo changes: 120, from beat 8 half as fast
+  {
+    song::TempoMap m;
+    m.set(120, false, {{8, 60, false}});
+    auto cut = [&](const char* text) {
+      fm::Value c, l, r;
+      std::string e;
+      fm::json::Reader(text, std::string(text).size(), {}).parse(c, e);
+      song::cutClipBy(c, 6, l, r, m);
+      return r.get("off").num();
+    };
+    const double freeOff = cut(R"({"id":"x","buf":"b","start":4,"len":12,"off":1})"), warped = cut(R"({"id":"x","buf":"b","start":4,"len":12,"off":1,"warp":{"on":true}})");
+    check(std::fabs(freeOff - 9) < 1e-6 && std::fabs(warped - 7) < 1e-6, "the right half of a cut recording goes on where the left one stopped, tempo changes included (" + std::to_string(freeOff) + ", " + std::to_string(warped) + ")");
+  }
   // the grids
   for (auto& s : ui::LoopDock::dockStyles()) A->setGridStyle(true, s.id), frame();
   for (auto& s : ui::LoopDock::rightStyles()) A->setGridStyle(false, s.id), frame();
