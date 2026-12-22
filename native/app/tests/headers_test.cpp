@@ -399,6 +399,92 @@ int main(int argc, char** argv) {
     settle();
   }
 
+  // ---- thin tracks keep the controls used most
+  {
+    S = A->song();
+    hd = A->headers();
+    const int aud = A->selTrack;
+    int midi = -1;
+    for (int i = 0; i < (int)S->tracks.size() && midi < 0; ++i)
+      if (!S->tracks[i].bus && !S->tracks[i].group && !S->tracks[i].hidden && S->tracks[i].kind != "audio" && !A->hdrGrid(i)) midi = i;
+    if (midi >= 0) {  // one track in a group: its header is narrower
+      A->selectTrack(midi);
+      app->frame().cmds.run("track.group");
+      settle(0.3);
+      S = A->song();
+      hd = A->headers();
+      ++midi;
+    }
+    check(midi >= 0 && !A->hdrGrid(midi) && !A->hdrGrid(aud + 1), "tracks in the starting look");
+    const int au = aud + 1;
+    A->selectTrack(midi);
+    auto size = [&](float h) {
+      A->setCollapsed(h <= 24);
+      A->fTrackScale = h <= 24 ? 1 : h / A->view().rowH;
+      A->edited(false);
+      A->view().y0 = 0;
+      A->viewChanged();
+      settle(0.2);
+    };
+    auto there = [](SkRect r) { return r.left() >= 0; };
+    for (float h : {24.f, 28.f, 32.f, 36.f, 40.f, 45.f, 50.f, 61.f, 74.f}) {
+      size(h);
+      bool apart = true, inside = true;
+      for (int t = 0; t < (int)S->tracks.size(); ++t) {
+        if (S->tracks[t].hidden || A->hdrGrid(t)) continue;
+        const float top = A->rowTop(t) - A->view().y0;
+        std::vector<SkRect> R;
+        for (int b = 0; b < 8; ++b) R.push_back(hd->buttonRect(t, b));
+        for (SkRect r : {hd->volRect(t), hd->panRect(t), hd->iconRect(t), hd->meterRect(t)}) R.push_back(r);
+        if (h < 62) R.push_back(hd->nameRect(t));
+        for (size_t i = 0; i < R.size(); ++i) {
+          if (!there(R[i])) continue;
+          inside &= R[i].top() >= top + 1 && R[i].bottom() <= top + A->rowHeight(t) - 1 && R[i].right() <= hd->bounds().width();
+          for (size_t j = i + 1; j < R.size(); ++j) apart &= !there(R[j]) || !SkRect::Intersects(R[i], R[j]);
+        }
+      }
+      const std::string at = std::to_string((int)h) + " points: ";
+      check(apart && inside, at + "every control inside its row, none over another");
+      check(there(hd->buttonRect(midi, 0)) && there(hd->buttonRect(midi, 1)) && there(hd->buttonRect(midi, 2)) && there(hd->volRect(midi)), at + "Mute, Solo, record and volume");
+      if (h >= 32) check(there(hd->panRect(midi)) && there(hd->buttonRect(midi, 6)) && there(hd->buttonRect(au, 7)), at + "pan, lanes, and the input monitor of an audio track");
+      check(hd->nameRect(midi).width() >= 40, at + "room for the name");
+      shot("thin-" + std::to_string((int)h), SkRect::MakeWH(420, 640));
+    }
+    for (float h : {24.f, 40.f}) {
+      size(h);
+      const std::string at = std::to_string((int)h) + " points: ";
+      const std::string id = S->tracks[midi].id;
+      const bool solo = S->tracks[midi].solo, arm = A->armed(id);
+      click(in(hd, mid(hd->buttonRect(midi, 1))));
+      check(S->tracks[midi].solo != solo, at + "Solo works");
+      click(in(hd, mid(hd->buttonRect(midi, 1))));
+      click(in(hd, mid(hd->buttonRect(midi, 2))));
+      check(A->armed(id) != arm, at + "record works");
+      click(in(hd, mid(hd->buttonRect(midi, 2))));
+      const double vol = S->tracks[midi].vol, pan = S->tracks[midi].pan;
+      const SkRect v = hd->volRect(midi), q = hd->panRect(midi);
+      drag(in(hd, mid(v)), in(hd, {v.centerX() - 15, v.centerY()}));
+      check(S->tracks[midi].vol < vol - 0.05, at + "the volume drags");
+      if (h < 32) continue;
+      drag(in(hd, mid(q)), in(hd, {q.centerX() + 20, q.centerY()}));
+      check(S->tracks[midi].pan > pan + 0.1, at + "the pan drags");
+      const size_t lanes = S->tracks[midi].lanes.size();
+      click(in(hd, mid(hd->buttonRect(midi, 6))));
+      check(S->tracks[midi].lanes.size() != lanes, at + "the lanes button opens the lanes");
+      shot("thin-lanes", SkRect::MakeWH(420, 640));
+      click(in(hd, mid(hd->buttonRect(midi, 6))));
+    }
+    A->setHdr(ArrangeScreen::HdrVolume, false);
+    A->setHdr(ArrangeScreen::HdrButtons, false);
+    settle();
+    check(!there(hd->volRect(midi)) && !there(hd->buttonRect(midi, 6)) && there(hd->buttonRect(midi, 0)), "what Controls hides stays hidden on thin tracks");
+    A->setHdr(ArrangeScreen::HdrVolume, true);
+    A->setHdr(ArrangeScreen::HdrButtons, true);
+    size(74);
+    check(there(hd->buttonRect(midi, 4)) && !hd->isThin(midi), "tall tracks have every button again");
+    A->selectTrack(au);
+  }
+
   // ---- a sound file dropped on the Master row becomes a reference song
   {
     files::Pcm p;
