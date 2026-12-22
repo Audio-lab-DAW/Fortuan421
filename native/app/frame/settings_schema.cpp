@@ -27,8 +27,12 @@ R X(std::string id, std::string label, std::string def, std::string hint = "") {
   R r; r.kind = R::Text; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def;
   return r;
 }
-R A(std::string cmd, std::string label, std::string hint = "") {
-  R r; r.kind = R::Action; r.id = std::move(cmd); r.label = std::move(label); r.hint = std::move(hint);
+R A(std::string cmd, std::string label, std::string hint = "", std::string kw = "") {
+  R r; r.kind = R::Action; r.id = std::move(cmd); r.label = std::move(label); r.hint = std::move(hint); r.keywords = std::move(kw);
+  return r;
+}
+R I(std::string id, std::string label, std::string kw = "") {
+  R r; r.kind = R::Info; r.id = std::move(id); r.label = std::move(label); r.keywords = std::move(kw);
   return r;
 }
 R H(std::string label) { R r; r.kind = R::Header; r.label = std::move(label); return r; }
@@ -55,10 +59,31 @@ std::vector<SettingTab> build() {
     C("audio.input", "Input device", "", {"|System default"}, "For recording", "microphone"),
     C("audio.sampleRate", "Sample rate", "auto", {"auto|Follow the device", "44100|44.1 kHz", "48000|48 kHz", "96000|96 kHz"}),
     C("audio.buffer", "Buffer", "auto", {"auto|Automatic", "64|64", "128|128", "256|256", "512|512", "1024|1024"}, "Samples; smaller = lower latency"),
+    C("audio.outPair", "Output channels", "0", {"0|1 + 2"}, "Which two outputs of the sound card play", "pair headphones 3 4"),
+    A("audio.refresh", "Look for devices again", "New sound cards show up by themselves; this asks the computer once more", "refresh find"),
+    H("Running now"),
+    I("audio.nowDevice", "Plays through", "output device"),
+    I("audio.nowRate", "Rate and buffer", "sample rate khz samples"),
+    I("audio.nowDelay", "Delay to your ears", "latency ms"),
+    I("audio.nowDrops", "Dropouts", "clicks gaps overload"),
+    A("audio.restartEngine", "Restart the audio engine", "When the sound stopped or crackles: the song stays open", "reset fix"),
+    A("audio.panic", "Stop all sound", "Ends every note, tail and test tone at once", "panic hanging note silence"),
     H("Listening"),
     T("audio.swapLR", "Swap left and right channels", false),
     T("audio.monoCheck", "Mono check: hear the mix in mono", false),
     T("audio.limiter", "Safety limiter on the master", true, "Catches sudden loud peaks"),
+    C("audio.ceiling", "The limiter holds peaks at", "-0.3", {"-0.3|−0.3 dBFS", "-1|−1 dBFS", "-3|−3 dBFS", "-6|−6 dBFS", "-10|−10 dBFS"}, "Lower protects ears and speakers more; exports are not changed", "safety ceiling volume loud"),
+    S("audio.balance", "Balance", 0, -100, 100, 1, "", "Below 0 is left, above 0 is right; exports are not changed"),
+    T("audio.dcBlock", "Remove DC offset", false, "Filters what is below hearing (4 Hz) before the sound card", "dc blocker rumble"),
+    H("Test tone"),
+    A("audio.tone", "Test tone", "Checks the speakers, their sides and the level. It ends when this window closes", "speaker check sine noise"),
+    C("audio.toneKind", "Kind", "sine", {"sine|Sine", "sweep|Sweep 20 Hz to 20 kHz", "pink|Pink noise", "white|White noise", "lr|Left, right, left…"}, "", "test tone"),
+    N("audio.toneHz", "Pitch", 447, 20, 20000, 1, " Hz", "For the sine and left, right"),
+    S("audio.toneDb", "Level", -24, -60, 0, 1, " dB", "Test tone"),
+    H("Recording delay"),
+    A("audio.measure", "Measure the delay", "", "round trip latency loopback offset"),
+    A("audio.useMeasured", "Use what was measured", "Sets the recording delay below", "offset latency"),
+    N("audio.recOffset", "Recording delay", 0, -500, 500, 0.1, " ms", "Moves recorded audio earlier by this much; what the sound card itself reports is already made up for"),
     H("Plug-ins"),
     A("plugins.list", "VST3 plug-ins…", "What was found, what did not load, the song's plug-ins"),
     T("audio.araClips", "Play audio clips through ARA plug-ins (experimental)", false, "Melodyne and other ARA plug-ins first on an audio track play its clips", "melodyne ara"),
@@ -160,7 +185,7 @@ const std::vector<SettingTab>& settingsSchema() {
 void defineSettings(Prefs& p) {
   for (auto& t : settingsSchema())
     for (auto& r : t.rows)
-      if (r.kind != R::Action && r.kind != R::Header) p.define(r.id, r.def);
+      if (hasValue(r)) p.define(r.id, r.def);
 }
 
 const SettingRow* findSetting(const std::string& id) {

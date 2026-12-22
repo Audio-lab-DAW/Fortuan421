@@ -16,6 +16,7 @@
 #include "nulldevice.h"
 #include "wav.h"
 #include "../engine/sample_convert.h"
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
@@ -63,9 +64,10 @@ void post(const char* what, uint32_t dev) {
 static uint32_t gDefault = 1;   // task NB N0: the system default output, changed by "null" change "default" (as the user in System Settings)
 uint32_t defaultOutputDevice() { std::lock_guard<std::mutex> g(gLock); return find(gDefault) ? gDefault : find(1) ? 1 : find(2) ? 2 : 0; }
 
+static int infoChannels() { static const int n = getenv("AL_NULL_OUT_CH") ? std::max(2, atoi(getenv("AL_NULL_OUT_CH"))) : 2; return n; }   // tests: a device with more outputs
 static DeviceInfo infoOf(const NullDev& d) {
     DeviceInfo i; i.id = d.id; i.name = d.name; i.uid = d.uid; i.transport = "virtual"; i.manufacturer = "AudioLab";
-    i.outChannels = 2; i.rate = d.rate; i.rates = d.rates; i.rateSettable = true;
+    i.outChannels = infoChannels(); i.rate = d.rate; i.rates = d.rates; i.rateSettable = true;
     i.buffer = d.buffer; i.bufferMin = 15; i.bufferMax = 4096; i.bufferSettable = true;
     i.hasVolume = d.volume; i.volumeSettable = d.volume; i.volumeWhere = d.volume ? "main" : ""; i.volume = d.volume ? d.vol : -1; i.hasMute = d.volume;
     i.hogPid = d.hogPid; i.hogSettable = true;
@@ -215,7 +217,8 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     dev = device; fn = f; user = u; channels = 2; rate = r; latencyFrames = buf;
     const size_t cap = 16384; scratch.assign(cap * 2, 0.f); ptrs = { scratch.data(), scratch.data() + cap };
     std::lock_guard<std::mutex> g(gTap.m);
-    const size_t D = (size_t)buf /* the output's latencyFrames (its buffer) */ + latencyFrames;
+    const size_t D = (size_t)buf /* the output's latencyFrames (its buffer) */ + latencyFrames
+        + (getenv("AL_NULL_EXTRA_DELAY") ? (size_t)std::max(0, atoi(getenv("AL_NULL_EXTRA_DELAY"))) : 0);   // tests: a delay the device does not report
     gTap.dl[0].assign(D, 0.f); gTap.dl[1].assign(D, 0.f); gTap.w = 0; gTap.in = this;
     running = true;
     return true;
@@ -296,6 +299,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
                     out[c][i] = (float)((double)s / sc);
                 }
             }
+            if (outFirst(infoChannels())) { std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f); }   // the cable (and the recording) is on 1 and 2
             nullLoop(self->dev, L.data(), R.data(), n);   // task NB, recording: the loop-back input
             if (r->recording) { r->rec.sr = (int)rate; for (uint32_t i = 0; i < n; i++) { r->rec.data.push_back(L[i]); r->rec.data.push_back(R[i]); } }
             next += std::chrono::nanoseconds((int64_t)(1e9 * n / rate));

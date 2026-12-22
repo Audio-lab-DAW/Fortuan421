@@ -50,6 +50,7 @@ namespace {
 constexpr int kBuffers = 3;
 constexpr UINT kSwapFlags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
 constexpr UINT kCmdBase = 1000;
+constexpr UINT kEngineReady = WM_APP + 42;  // posted by the engine's threads (wakeFromThread)
 
 double nowSec() {
   using namespace std::chrono;
@@ -267,6 +268,7 @@ class WinWindow : public fn::Host {
     wantFrame = true;
     PostMessageW(hwnd, WM_NULL, 0, 0);  // wake the loop if it waits for messages only
   }
+  void wakeFromThread() override { PostMessageW(hwnd, kEngineReady, 0, 0); }
   void setClipboardText(const std::string& s) override {
     if (!OpenClipboard(hwnd)) return;
     EmptyClipboard();
@@ -584,6 +586,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
   switch (msg) {
     case WM_CLOSE: if (w->core->closeAsked()) DestroyWindow(h); return 0;
+    case kEngineReady: if (w->core) w->core->engineReady(); return 0;
     case WM_DESTROY: w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
       w->core->appShown(wp != SIZE_MINIMIZED);

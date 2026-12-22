@@ -309,6 +309,7 @@ void ArrangeScreen::play(double beat) {
   wake();
 }
 void ArrangeScreen::stop() {
+  if (!playing()) fEngine->send("{\"cmd\":\"stop\",\"hush\":true}", nullptr);  // Stop again ends every tail and held note (Ilja 14 Dec 2026)
   fEngine->stop();
   fPlayBtn->setOn(false);
   fPlayBtn->setText("▶ Play");

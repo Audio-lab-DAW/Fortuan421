@@ -22,6 +22,7 @@
 
 namespace fn {
 namespace bench { class B1Runner; }
+class SoundPage;
 
 class AppCore {
  public:
@@ -37,6 +38,7 @@ class AppCore {
 
   // Frame contract: draw only when needsFrame(now) is true. Everything is in points; scale = pixels per point.
   bool needsFrame(double now) const;
+  void engineReady();  // after Host::wakeFromThread(): the engine has answers or events, taken without a frame
   // full = redraw everything (tests compare it with the dirty-area result)
   // task SPB: the first half of a frame, before the platform takes a drawable: animation ticks and layout. false = nothing
   // on the screen changed, so skip the frame (no drawable, no copy, no present).
@@ -65,6 +67,7 @@ class AppCore {
   // what the listening stage does: the reference window's mode with the Settings' mono, swap and safety limiter
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
+  SoundPage* sound() { return fSound.get(); }  // Settings > Audio
 
   // Test and HUD state.
   bool animating() const { return fG.shapes && fG.shapes->playing; }
@@ -134,6 +137,7 @@ class AppCore {
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;
+  std::unique_ptr<SoundPage> fSound;  // Settings > Audio (core/sound_page.cpp); last: destroyed first
 };
 
 }  // namespace fn

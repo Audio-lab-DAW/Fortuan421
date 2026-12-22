@@ -72,6 +72,11 @@ bool recordInput(uint32_t dev, double seconds, std::vector<float>& interleaved, 
 // The render function fills planar buffers; called on the device's own real-time thread.
 typedef void (*RenderFn)(void* user, float** out, int channels, int frames);
 
+// which two outputs of a device with more than two play left and right: 0 = 1 and 2, 1 = 3 and 4 ... (every stream; a pair
+// the device does not have plays on 1 and 2)
+inline std::atomic<int>& outPair() { static std::atomic<int> p{0}; return p; }
+inline int outFirst(int channels) { const int p = outPair().load(std::memory_order_relaxed); return p > 0 && (p + 1) * 2 <= channels ? p * 2 : 0; }
+
 struct OutputStream {
     uint32_t dev = 0;
     void* procId = nullptr;

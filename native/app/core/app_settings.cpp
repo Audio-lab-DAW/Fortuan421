@@ -11,6 +11,7 @@
 
 #include "arrange/frame_bars.h"
 #include "core/app_core.h"
+#include "core/sound_page.h"
 #include "core/ui/anim.h"
 #include "json.h"
 #include "mixer/mixer.h"
@@ -68,8 +69,11 @@ void backup(const std::string& path, int keep) {
 void AppCore::sendListen() {
   auto& p = fFrame->prefs;
   auto b = [](bool v) { return v ? "true" : "false"; };
+  char ex[64];
+  std::snprintf(ex, sizeof ex, ",\"bal\":%d,\"dc\":%s", (int)std::lround(p.number("audio.balance")), b(p.flag("audio.dcBlock")));
   std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(p.flag("audio.monoCheck")) + ",\"swap\":" + b(p.flag("audio.swapLR"));
-  if (p.flag("audio.limiter")) l += ",\"ceil\":-0.3";
+  l += ex;
+  if (p.flag("audio.limiter")) l += ",\"ceil\":" + p.text("audio.ceiling");
   fArr->engine().send(l + "}", nullptr);
 }
 
@@ -164,23 +168,7 @@ void AppCore::wireSettings() {
   wheel();
 
   // ---- the outputs and inputs of this computer, as drop-downs
-  frame::settingChoices()["audio.output"] = {"|System default"};
-  frame::settingChoices()["audio.input"] = {"|System default"};
-  fArr->engine().send("{\"cmd\":\"devices\"}", [](const std::string& a) {
-    bool ok = false;
-    frame::Json j = frame::Json::parse(a, &ok);
-    const frame::Json* d = ok ? j.find("devices") : nullptr;
-    if (!d) return;
-    std::vector<std::string> out = {"|System default"}, in = out;
-    for (auto& x : d->a) {
-      const std::string uid = x.get("uid"), name = x.get("name", uid);
-      if (uid.empty() || uid.find('|') != std::string::npos) continue;
-      if (x.getNum("outChannels") > 0) out.push_back(uid + "|" + name);
-      if (x.getNum("inChannels") > 0) in.push_back(uid + "|" + name);
-    }
-    frame::settingChoices()["audio.output"] = out;
-    frame::settingChoices()["audio.input"] = in;
-  });
+  fSound = std::make_unique<SoundPage>(*fArr, *fFrame, fUi, [this](bool say) { openAudioDevice(say); });
   openAudioDevice(false);
   sendListen();
   applyRates();
@@ -188,8 +176,10 @@ void AppCore::wireSettings() {
   fFrame->timeMachine.setKeep((int)p.number("project.timeMachineKeep"));
   p.observe([this, wheel](const std::string& id) {
     auto& p = fFrame->prefs;
+    fSound->changed(id);
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(true);
-    else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter") sendListen();
+    else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter" ||
+             id == "audio.ceiling" || id == "audio.balance" || id == "audio.dcBlock") sendListen();
     else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion") { applyRates(); fUi.invalidateAll(); }
     else if (id.rfind("arrange.", 0) == 0) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);

@@ -171,7 +171,7 @@ void testSchema(const std::string& out) {
     defineSettings(p);
     for (auto& t : settingsSchema())
       for (auto& r : t.rows) {
-        if (r.kind == SettingRow::Header || r.kind == SettingRow::Action) continue;
+        if (!hasValue(r)) continue;
         p.set(r.id, otherValue(r));
       }
     p.save();
@@ -181,7 +181,7 @@ void testSchema(const std::string& out) {
   q.load();
   for (auto& t : settingsSchema())
     for (auto& r : t.rows) {
-      if (r.kind == SettingRow::Header || r.kind == SettingRow::Action) continue;
+      if (!hasValue(r)) continue;
       ++n;
       if (q.get(r.id).dump() == otherValue(r).dump() && !q.isDefault(r.id)) ++ok;
       else std::printf("     no round trip: %s\n", r.id.c_str());
@@ -215,7 +215,7 @@ void testWired() {
   int dead = 0;
   for (auto& t : settingsSchema())
     for (auto& r : t.rows) {
-      if (r.kind == SettingRow::Header || r.kind == SettingRow::Action) continue;
+      if (!hasValue(r)) continue;
       if (all.find("\"" + r.id + "\"") == std::string::npos) { ++dead; std::printf("     nothing reads %s\n", r.id.c_str()); }
     }
   check(all.size() > 100000 && dead == 0, "Every setting is read somewhere (" + std::to_string(dead) + " dead)");

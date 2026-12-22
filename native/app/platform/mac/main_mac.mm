@@ -137,6 +137,7 @@ class MacWindow : public fn::Host {
   double selftestStart = -1;
 
   void requestFrame() override;
+  void wakeFromThread() override;
   void setClipboardText(const std::string& s) override {
     NSPasteboard* pb = NSPasteboard.generalPasteboard;
     [pb clearContents];
@@ -439,6 +440,11 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 
 // ---------------------------------------------------------------------------------------------------------------
 void MacWindow::requestFrame() { [view startClock]; }
+void MacWindow::wakeFromThread() {
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (core) core->engineReady();
+  });
+}
 
 void MacWindow::updateDrawableSize() {
   if (!layer || !window) return;

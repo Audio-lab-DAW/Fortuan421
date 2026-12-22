@@ -62,6 +62,11 @@ class Engine {
     if (done) done("{\"ok\":false,\"error\":\"this build has no plug-in host\"}");
   }
   std::function<void(const std::string& line)> onEvent;
+  // the sound card: {"ev":"devices"} (one came or went), "default-output", "rate", "buffer", "roundtrip" (the measured delay)
+  std::function<void(const std::string& line)> onDevice;
+  // `ready` is called from an engine thread when something waits for poll() and nothing did before, so that the app can
+  // sleep at rest and still hear about answers and events. It must only post a message to the UI thread.
+  virtual void whenReady(std::function<void()> ready) {}
   virtual bool pluginWindows() const { return false; }  // plug-in windows can open here (the Mac and Windows apps)
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)

@@ -89,6 +89,7 @@ jobs:
           set -o pipefail   # a failed check fails the step (tee alone hid the test's exit code)
           python3 tools/native-lab/engine_null_test.py build/alengine out/null | tee out/engine-null.txt
           python3 tools/native-lab/volume_keys_check.py build/alengine | tee out/volume-keys.txt   # task VKS
+          python3 tools/native-lab/np_sound_check.py build/alengine build/albus out/sound | tee out/sound-page.txt   # Settings > Audio
           python3 tools/native-lab/engine_null_test.py build-asan/alengine out/null-asan | tee out/engine-null-asan.txt
           # task NB, the bridge: the engine plays a project itself (live equals the offline render, transport, loop, reload)
           python3 tools/native-lab/engine_project_test.py build/alengine build/albus out/project | tee out/engine-project.txt

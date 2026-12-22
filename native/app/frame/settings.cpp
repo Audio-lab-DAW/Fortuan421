@@ -17,6 +17,9 @@ std::map<std::string, std::vector<std::string>>& settingChoices() {
   static std::map<std::string, std::vector<std::string>> m;
   return m;
 }
+std::map<std::string, SettingLive>& settingLive() { static std::map<std::string, SettingLive> m; return m; }
+std::function<void()>& settingsClosed() { static std::function<void()> f; return f; }
+
 static const std::vector<std::string>& optionsOf(const SettingRow& r) {
   auto it = settingChoices().find(r.id);
   return it == settingChoices().end() ? r.options : it->second;
@@ -90,10 +93,10 @@ class RowView : public View {
     left->grow().shrink(1).gap(1);
     auto* l = left->add<Label>(r.label, 3, Label::Ink);
     l->lines(2);
-    std::string h = r.hint;
-    if (!tabTitle.empty()) h = tabTitle + (h.empty() ? "" : " · " + h);
-    if (r.restart) h += (h.empty() ? "" : " · ") + std::string("from the next start");
-    if (!h.empty()) left->add<Label>(h, 1, Label::Mut)->lines(2);
+    fTabTitle = tabTitle;
+    if (auto it = settingLive().find(r.id); it != settingLive().end()) fLive = &it->second;
+    std::string h = hintText();
+    if (!h.empty() || (fLive && fLive->hint)) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(fLive && fLive->hint ? 3 : 2); }
     fReset = add<Button>("↺", [this] { fPrefs.reset(fRow.id); });
     fReset->tip = "Put back to the default";
     View* ctl = add<View>();
@@ -141,7 +144,12 @@ class RowView : public View {
         fText->onChange = [this](const std::string& s) { fPrefs.set(fRow.id, Json(s)); };
         break;
       case SettingRow::Action:
-        fAction = ctl->add<Button>("Open…", [run, id = r.id] { if (run) run(id); });
+        fAction = ctl->add<Button>(fLive && fLive->button ? fLive->button() : "Open…", [run, id = r.id] { if (run) run(id); });
+        break;
+      case SettingRow::Info:
+        ctl->shrink(1);
+        fValue = ctl->add<Label>(fLive && fLive->value ? fLive->value() : "", 2, Label::Lab);
+        fValue->lines(2);
         break;
       default: break;
     }
@@ -161,7 +169,16 @@ class RowView : public View {
     }
     if (fNumber && !fNumber->editing() && fNumber->value() != v.num()) fNumber->setValue(v.num());
     if (fText && fText->value() != v.str() && window() && window()->focused() != fText) fText->setValue(v.str());
-    fReset->setHidden(fRow.kind == SettingRow::Action || fPrefs.isDefault(fRow.id));
+    syncLive();
+    fReset->setHidden(!hasValue(fRow) || fPrefs.isDefault(fRow.id));
+  }
+  bool live() const { return fLive != nullptr; }
+  void syncLive() {
+    if (!fLive) return;
+    auto put = [](Label* l, const std::string& s) { if (l && l->text() != s) l->setText(s); };
+    if (fRow.kind == SettingRow::Info && fLive->value) put(fValue, fLive->value());
+    if (fLive->hint) put(fHint, hintText());
+    if (fAction && fLive->button) { std::string t = fLive->button(); if (t != fButton) fAction->setText(fButton = t); }
   }
   const SettingRow& setting() const { return fRow; }
   std::string describe() const override { return fRow.label; }
@@ -174,6 +191,12 @@ class RowView : public View {
   bool last = false;  // the last row of its card has no line under it
 
  private:
+  std::string hintText() const {
+    std::string h = fLive && fLive->hint ? fLive->hint() : fRow.hint;
+    if (!fTabTitle.empty()) h = fTabTitle + (h.empty() ? "" : " · " + h);
+    if (fRow.restart) h += (h.empty() ? "" : " · ") + std::string("from the next start");
+    return h;
+  }
   static bool inlineChoices(const SettingRow& r) {
     if (r.id == "look.theme" || settingChoices().count(r.id)) return false;
     auto o = choices(r);
@@ -207,7 +230,9 @@ class RowView : public View {
   Slider* fSlider = nullptr;
   NumberField* fNumber = nullptr;
   TextField* fText = nullptr;
-  Label* fValue = nullptr;
+  Label *fValue = nullptr, *fHint = nullptr;
+  const SettingLive* fLive = nullptr;
+  std::string fTabTitle, fButton;
 };
 
 class TabItem : public View {
@@ -274,7 +299,11 @@ class SettingsView : public Box {
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
     fill();
   }
-  ~SettingsView() override { fPrefs.unobserve(fObs); }
+  ~SettingsView() override {
+    fPrefs.unobserve(fObs);
+    if (settingsClosed()) settingsClosed()();
+  }
+  void wake(double) override { liveRows(); }
   void select(int i) {
     fTab = i;
     fSearch->setValue("");
@@ -301,6 +330,11 @@ class SettingsView : public Box {
   TextField* search() const { return fSearch; }
 
  private:
+  void liveRows() {  // the rows that say what is going on now; no wake while none is on the page
+    bool any = false;
+    for (RowView* r : fRows) if (r->live()) { r->syncLive(); any = true; }
+    if (any && window()) wakeAt(window()->now() + 0.5);
+  }
   void fill() {
     View* c = fScroll->content();
     c->clearChildren();
@@ -328,6 +362,7 @@ class SettingsView : public Box {
     YGNodeStyleSetPadding(c->node(), YGEdgeBottom, 14);
     fScroll->scrollTo(0);
     c->relayout();
+    liveRows();
   }
   void endCard() {
     if (fCard && !fRows.empty()) fRows.back()->last = true;
@@ -388,6 +423,7 @@ View* openSettings(Window& w, Prefs& p, std::function<void(const std::string&)> 
   for (size_t i = 0; i < sch.size(); ++i) if (sch[i].id == tab) sv->select((int)i);
   if (!search.empty()) sv->setSearch(search);
   View* l = w.openLayer(std::move(v), {0, 0}, true);
+  l->wakeAt(w.now());  // the live rows start
   return l;
 }
 

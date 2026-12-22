@@ -94,7 +94,7 @@ endif()
 
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
-  core/app_core.cpp core/app_settings.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
+  core/app_core.cpp core/app_settings.cpp core/sound_page.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp
@@ -316,6 +316,11 @@ if(NOT EMSCRIPTEN)
   # task WLP: random clicks over the whole app (run it from a sanitizer build)
   add_executable(fortuan_native_monkey_test tests/monkey_test.cpp)
   target_link_libraries(fortuan_native_monkey_test PRIVATE fn_core)
+  # Settings > Audio in the running app, with 421Thalamus on its pretend sound card (needs FN_ENGINE)
+  if(FN_ENGINE)
+    add_executable(fortuan_native_sound_test tests/sound_test.cpp)
+    target_link_libraries(fortuan_native_sound_test PRIVATE fn_engine)
+  endif()
   # stage 16: codecs, loudness, export window, stems, Save As, new audio, recording, Electron hand-over
   add_executable(fortuan_native_files_test tests/files_test.cpp)
   target_compile_definitions(fortuan_native_files_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
