@@ -222,14 +222,15 @@ bool Song::openValue(const Value& v, const std::string& nm) {
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
 
-bool Song::saveCopy(const std::string& p, std::string& err) const {
+bool Song::saveCopy(const std::string& p, std::string& err) const { return saveCopyOf(value(), p, err); }
+bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err) const {
   fm::pf::PieceCache cache;
   fm::pf::SaveInfo info;
   info.name = name;
   info.version = "native";
   info.parts = fNewParts;
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
-  return fm::pf::save(p, value(), fFile.view, old, info, cache, err);
+  return fm::pf::save(p, v, fFile.view, old, info, cache, err);
 }
 
 bool Song::save(const std::string& to, std::string& err) {

@@ -168,13 +168,16 @@ void AppFrame::registerCommands() {
   C("edit.undoHistory", "Undo history…", "Edit", [this] { if (history) openHistory(fWin, *history); else notices.post("Nothing to undo yet", 0, Notices::Quiet); },
     Key::Unknown, 0, "undo redo list");
   C("project.timeMachine", "Time Machine…", "File", [this] {
-      openTimeMachine(fWin, timeMachine, [this](const Snapshot& s, const std::string& d) { if (restoreProject) restoreProject(d, s.label); });
+      TimeMachineHooks h;
+      if (timeMachineFor) h = timeMachineFor();
+      if (!h.restore) h.restore = [this](const Snapshot& s, const std::string& d) { if (restoreProject) restoreProject(d, s.label); };
+      h.place = [this] { const Json* p = session.extra.find("timeMachine"); return p ? *p : Json(); };
+      h.setPlace = [this](const Json& p) { session.extra.set("timeMachine", p); };
+      openTimeMachine(fWin, timeMachine, std::move(h));
     }, Key::Unknown, 0, "versions snapshots go back");
   C("project.snapshot", "Keep this version now", "File", [this] {
-      std::string d = snapshotProject ? snapshotProject() : "";
-      if (d.empty()) { notices.post("No project is open", 0, Notices::Quiet); return; }
-      timeMachine.add("Saved by hand", d, unixNow());
-      notices.post("Version kept", 1, Notices::Quiet);
+      if (keepVersion && keepVersion()) notices.post("Version kept", 1, Notices::Quiet);
+      else notices.post("No project is open", 0, Notices::Quiet);
     }, Key::Unknown, 0, "save version");
   C("view.themeNext", "Next theme", "View", [this] {
       auto ids = Theme::ids();

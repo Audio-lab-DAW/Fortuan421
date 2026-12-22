@@ -8,6 +8,7 @@
 
 #include "core/ui/widgets.h"
 #include "frame/store.h"
+#include "frame/time_machine.h"
 
 namespace fn::frame {
 
@@ -26,30 +27,6 @@ class HistoryModel {
 // dir < 0: "Undo history", > 0: "Redo history" (the web app's two lists), 0: both in one
 ui::View* openHistory(ui::Window& w, HistoryModel& m, SkPoint at = {40, 60}, int dir = 0, std::function<void()> older = {});
 std::string agoText(double seconds);  // "now", "3 min ago"
-
-// ---- Time Machine: snapshots of the project on disk (at each save and on a timer chosen by the song layer)
-struct Snapshot {
-  int id = 0;
-  double time = 0;      // unix seconds
-  std::string label;    // "Before update", "Saved", "Before Quantize"
-  double bytes = 0;
-};
-class TimeMachine {
- public:
-  TimeMachine(std::string dir, int keep = 50);
-  const std::vector<Snapshot>& list() const { return fSnaps; }  // oldest first
-  Snapshot add(const std::string& label, const std::string& data, double now);
-  bool read(int id, std::string* data) const;
-  void setKeep(int n) { fKeep = n; prune(); }
-  void prune();  // drops the oldest beyond keep (the newest 'Before ...' snapshots are kept longest)
- private:
-  void saveIndex() const;
-  std::string fDir;
-  std::vector<Snapshot> fSnaps;
-  int fKeep, fNext = 1;
-};
-// Slider through the versions, caption, double-click a row (or Restore) to go there.
-ui::View* openTimeMachine(ui::Window& w, TimeMachine& tm, std::function<void(const Snapshot&, const std::string& data)> restore);
 
 // ---- start screen
 struct Template {

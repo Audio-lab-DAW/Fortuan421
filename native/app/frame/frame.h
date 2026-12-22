@@ -62,6 +62,8 @@ class AppFrame {
   bool crashedLast() const { return fCrashedLast; }
   std::function<std::string()> snapshotProject;                 // the project as bytes for the Time Machine ("" = none open)
   std::function<void(const std::string& data, const std::string& label)> restoreProject;
+  std::function<TimeMachineHooks()> timeMachineFor;  // the open song's versions and what the window can do with them
+  std::function<bool()> keepVersion;                 // a version by hand, now (false = no song is open)
   HistoryModel* history = nullptr;
   std::function<double()> engineLoad;   // the sound engine's load in %, as the CPU meter shows it (-1 or unset = no engine)
   std::function<std::vector<std::string>()> engineLines;        // report lines from the engine (CPU, heaviest tracks)

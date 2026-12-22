@@ -99,8 +99,8 @@ std::vector<SettingTab> build() {
     H("Files"),
     X("project.folder", "Projects folder", "", "Where Save As starts for a new song"),
     H("Time Machine"),
-    T("project.timeMachine", "Time Machine snapshots", true, "A version at each save and every 10 minutes of work"),
-    N("project.timeMachineKeep", "Keep snapshots", 50, 5, 500, 5, ""),
+    T("project.timeMachine", "Time Machine snapshots", true, "A version a few seconds after each change and at each save"),
+    N("project.timeMachineKeep", "Versions kept of each song", 100, 5, 500, 5, ""),
   }});
   t.push_back({"export", "Export", {
     C("export.preset", "Preset", "custom", {"custom|Your own choices", "streaming|Streaming: Spotify, YouTube (-14 LUFS)", "apple|Apple Music and podcasts (-16 LUFS)",

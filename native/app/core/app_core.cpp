@@ -420,6 +420,7 @@ void AppCore::frameDone(const FrameTiming& t) {
   feedDock();
   fFrame->frameDone(t, fUi.stats().dirtyShare);
   fB1->frame(t, fUi.stats().dirtyShare);
+  if (fVersionDue >= 0 && fUi.now() >= fVersionDue) versionTick();
 }
 
 void AppCore::feedDock() {
@@ -499,6 +500,7 @@ bool AppCore::openSong(const std::string& p) {
     return false;
   }
   fCtl->hub().appChanged();  // the Push shows the new song's tracks
+  songOpened();
   return true;
 }
 
@@ -551,6 +553,7 @@ bool AppCore::newSong(const std::string& key, double bpm) {
   keepUnsaved();
   if (!fArr->openSong(std::move(s))) return false;
   if (fCtl) fCtl->hub().appChanged();
+  songOpened();
   return true;
 }
 
@@ -599,6 +602,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
   plugCovered();
   feedDock();
+  if (fVersionDue >= 0 && now >= fVersionDue) versionTick();
   return false;
 }
 
@@ -631,7 +635,10 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   }
 }
 
-void AppCore::pointer(const PointerEvent& e) { fUi.pointer(e); }
+void AppCore::pointer(const PointerEvent& e) {
+  fUi.pointer(e);
+  if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame
+}
 void AppCore::scroll(const ScrollEvent& e) { fUi.scroll(e); }
 
 void AppCore::pinch(const PinchEvent& e) {

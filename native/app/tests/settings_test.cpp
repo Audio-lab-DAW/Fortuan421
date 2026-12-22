@@ -272,8 +272,10 @@ void testApplied(const std::string& out) {
   auto& tm = r.fr().timeMachine;
   check(tm.list().size() >= 3, "Time Machine: a version at each save");
   std::string data;
-  tm.read(tm.list().at(1).id, &data);
-  r.fr().restoreProject(data, tm.list().at(1).label);
+  int v131 = 0;
+  for (auto& s : tm.list()) if (s.song == song && s.bpm == 131) v131 = s.id;
+  tm.read(v131, &data);
+  r.fr().restoreProject(data, "the version at 131 BPM");
   check(A->song()->bpm == 131, "Time Machine: back to an earlier version");
   A->song()->undo(); check(A->song()->bpm == 132, "Time Machine: Undo returns");
   A->song()->setBpm(140);
