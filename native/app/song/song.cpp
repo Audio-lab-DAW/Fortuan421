@@ -350,6 +350,7 @@ void Song::rebuild() {
     k.group = k.kind == "group";
     k.fold = truthy(t.get("fold"));
     k.frozen = t.get("frz").isObj();
+    k.hczd = t.get("hczd");
     Value La = t.get("lanes");
     for (size_t q = 0; q < La.size(); ++q) {
       std::string key = text(La.at(q));

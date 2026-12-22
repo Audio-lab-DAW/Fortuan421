@@ -152,6 +152,7 @@ jobs:
           set -o pipefail
           build/fortuan_native_tempo_test --out nui-out/tempo | tee tempo.txt
           build/fortuan_native_trackmenu_test --out nui-out/trackmenu | tee trackmenu.txt
+          build/fortuan_native_headers_test --out nui-out/headers | tee headers.txt
       - name: Missing commands from the parity list (task NGP3)
         run: |
           set -o pipefail
@@ -230,6 +231,7 @@ jobs:
           build/Release/fortuan_native_ngp2_test.exe --out nui-out/ngp2 --engine
           build/Release/fortuan_native_tempo_test.exe --out nui-out/tempo
           build/Release/fortuan_native_trackmenu_test.exe --out nui-out/trackmenu
+          build/Release/fortuan_native_headers_test.exe --out nui-out/headers
           build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons
           build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop

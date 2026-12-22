@@ -1238,12 +1238,21 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
 
 float ArrHeaders::laneTopV(int t, int lane) const { return fS->laneTop(t, lane) - fS->fV.y0; }
 SkRect ArrHeaders::panRect(int t) const {  // task WLP2: the pan box right of the volume box (drag sideways or up/down)
+  if (fS->hdrGrid(t)) { const SkRect r = gridRect(t, HpPan); return r.isEmpty() ? SkRect::MakeXYWH(-4000, 0, 51, 15) : r; }
   float y = fS->fRowY[t] - fS->fV.y0, w = bounds().width();
   if (!fS->hdrShow[ArrangeScreen::HdrPan]) return SkRect::MakeXYWH(-4000, y + 28, 51, 15);
   return SkRect::MakeLTRB(w - 72, y + 28, w - 21, y + 43);
 }
 SkRect ArrHeaders::foldRect(int t) const {  // the fold arrow in a group's colour column
   float y = fS->fRowY[t] - fS->fV.y0;
+  if (const HdrLayout* L = fS->hdrGrid(t)) {  // in the colour strip at the side, else before the name
+    const float h = fS->rowHeight(t);
+    const bool side = L->on[HpStrip] && (L->side == 'L' || L->side == 'R');
+    const SkRect r = gridRect(t, side ? HpStrip : L->on[HpTitle] ? HpTitle : HpIcon);
+    if (side) return SkRect::MakeXYWH(r.left() + 2, h < 40 ? y + h / 2 - 7 : y + 22, 14, 14);
+    if (!r.isEmpty()) return SkRect::MakeXYWH(r.left(), L->on[HpTitle] ? r.centerY() - 7 : r.bottom() - 14, 14, 14);
+    return SkRect::MakeXYWH(fS->fSong->tracks[t].depth * 14.f + 4, y + 3, 14, 14);
+  }
   return SkRect::MakeXYWH(fS->fSong->tracks[t].depth * 14.f + 2, y + 22, 14, 14);
 }
 SkRect ArrHeaders::laneButton(int t, int lane, int which) const {
@@ -1307,6 +1316,93 @@ static void hdrButton(SkCanvas* c, const Ctx& x, SkRect r, const char* label, bo
   }
 }
 
+static void drawKind(SkCanvas* c, bool audio, float l, float t, SkColor ink) {
+  const SkRect k = SkRect::MakeXYWH(l, t, 12, 8);
+  SkPaint kp = lineP(ink, 1.2f);
+  kp.setAntiAlias(true);
+  if (audio) {
+    for (int q = 0; q < 5; ++q) { float hh = q == 2 ? 4.f : q % 2 ? 2.8f : 1.5f; c->drawLine(k.left() + 1 + q * 2.5f, k.centerY() - hh, k.left() + 1 + q * 2.5f, k.centerY() + hh, kp); }
+  } else {
+    c->drawRect(k, kp);
+    for (int q = 1; q < 4; ++q) c->drawLine(k.left() + q * 3.f, k.top(), k.left() + q * 3.f, k.bottom(), kp);
+  }
+}
+
+// ---- the grid layout (task RST-A)
+const HdrLayout* ArrangeScreen::hdrGrid(int t) const {
+  if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return nullptr;
+  return hdr.of(fSong->tracks[t], rowHeight(t));
+}
+
+HdrState ArrangeScreen::hdrState(int ti, int part) const {
+  HdrState s;
+  if (!fSong || ti < 0 || ti >= (int)fSong->tracks.size()) return s;
+  const song::Track& t = fSong->tracks[ti];
+  const bool bus = t.group || t.bus, ret = t.kind == "return";
+  auto live = [&](const char* k, double stored) {
+    const std::string pid = "t:" + t.id + ":" + k;
+    auto lv = liveValues.find(t.id + "|p:" + pid);
+    return lv != liveValues.end() && !fSong->value().get("pautoOff").get(pid).isBool() ? lv->second : stored;
+  };
+  s.name = t.name;
+  s.color = t.color;
+  s.mute = t.mute;
+  s.group = bus;
+  s.frozen = t.frozen;
+  s.lanes = (int)t.lanes.size();
+  auto raw = [&] { return fSong->value().get("tracks").at((size_t)ti); };
+  switch (part) {
+    case HpStrip: s.number = std::to_string(ti + 1); break;
+    case HpIcon: s.icon = [t = &t, col = bus ? t.color : SkColor(0xff9a9ea7)](SkCanvas* c, SkRect r) { drawTrackIcon(c, *t, r, col); }; break;
+    case HpMute: s.on = t.mute; break;
+    case HpSolo: s.on = t.solo; break;
+    case HpVol: s.vol = live("vol", t.vol); break;
+    case HpPan: s.pan = live("pan", (t.pan + 1) / 2) * 2 - 1; break;
+    case HpArm: s.na = bus; s.on = armTrack == t.id; break;
+    case HpRead: s.on = std::none_of(t.lanes.begin(), t.lanes.end(), [](const song::Lane& l) { return l.off; }); break;
+    case HpWrite: s.on = std::any_of(t.lanes.begin(), t.lanes.end(), [&](const song::Lane& l) { return l.key == "p:t:" + t.id + ":vol"; }); break;
+    case HpFreeze: s.na = bus; s.on = t.frozen; break;
+    case HpByp: { const fm::Value v = raw().get("fxByp"); s.on = v.isBool() && v.boolean(); break; }
+    case HpOut: s.na = ret; s.on = !t.grp.empty(); break;
+    case HpSends: s.na = ret; s.on = std::any_of(t.sends.begin(), t.sends.end(), [](auto& q) { return q.second > 0; }); break;
+    case HpPhase: { const fm::Value v = raw().get("phase"); s.on = v.isBool() && v.boolean(); break; }
+    case HpMono: { const fm::Value v = raw().get("width"); s.on = v.isNum() && v.num() == 0; break; }
+    default: break;
+  }
+  return s;
+}
+
+void ArrHeaders::paintGridRow(SkCanvas* c, const Ctx& x, int i, const HdrLayout& L) {
+  const song::Track& t = fS->fSong->tracks[i];
+  const float y = fS->fRowY[i] - fS->fV.y0, h = fS->rowHeight(i);
+  const HdrGrid g = HdrGrid::of(L, SkRect::MakeXYWH(0, y, bounds().width(), h), t.depth * 14.f);
+  const bool sideStrip = g.side == 'L' || g.side == 'R';
+  for (int k = 0; k < HpCount; ++k) {
+    const SkRect r = g.rect(L, k);
+    if (r.isEmpty() || !L.on[k]) continue;
+    HdrState s = fS->hdrState(i, k);
+    if (k == HpTitle && t.group && !sideStrip) s.indent = 14;
+    drawHdrPart(c, x, k, r, s, L.pan, g.small);
+    if (k != HpStrip || !sideStrip) continue;
+    const SkColor ink = 0xff15161a;
+    if (!t.group && !t.bus) { if (h >= 40) drawKind(c, t.kind == "audio", r.left() + 3, y + 20, ink); continue; }
+    if (h < 40) continue;
+    drawTrackIcon(c, t, SkRect::MakeXYWH(r.left() + 1, y + 3, 16, 14), ink);
+    if (!t.group) continue;
+    int n = 0;
+    const auto& T = fS->fSong->tracks;
+    for (size_t j = i + 1; j < T.size() && T[j].depth > t.depth; ++j) n += T[j].depth == t.depth + 1;
+    const std::string cs = std::to_string(n);
+    textAt(c, x, cs, r.centerX() - textW(x, cs, 12) / 2, y + h - 7, 12, ink, false, true);
+  }
+  if (t.group) {
+    const SkRect f = foldRect(i);
+    c->drawPath(t.fold ? tri({f.left() + 5, f.top() + 3}, {f.right() - 4, f.centerY()}, {f.left() + 5, f.bottom() - 3})
+                       : tri({f.left() + 3, f.top() + 4}, {f.right() - 3, f.top() + 4}, {f.centerX(), f.bottom() - 3}),
+                fillP(sideStrip ? SkColor(0xff15161a) : SkColor(0xffd9dce2)));
+  }
+}
+
 void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   c->clipRect(bounds());
   const Theme& th = x.th;
@@ -1348,6 +1444,12 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (fS->trackSel.count(t.id)) c->drawRect(row, fillP(withAlpha(th.accent, 0.22f)));  // one of several selected tracks
     // the group indent strip (dark, a hint of the group's colour)
     if (ind > 0) c->drawRect(SkRect::MakeXYWH(0, y, ind, h), fillP(mix(grpCol[i] ? grpCol[i] : th.line, 0xff111214, 0.12f)));
+    const HdrLayout* grid = fS->hdrGrid((int)i);
+    if (grid) {  // moved by hand in Track controls
+      paintGridRow(c, x, (int)i, *grid);
+      c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(0xff0f1012));
+      if (h < 40) continue;
+    } else {  // the look Fortuan starts with (not indented)
     // the colour column: number + kind for tracks; folder, fold arrow and count for groups
     SkRect col = SkRect::MakeXYWH(ind, y, 18, h);
     c->drawRect(col, fillP(t.mute ? th.dis : t.color));
@@ -1368,16 +1470,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     } else {
       std::string num = std::to_string(i + 1);
       textAt(c, x, num, col.centerX() - textW(x, num, 11) / 2, y + 14, 11, colInk, false, true);
-      // MIDI keys / audio wave under the number
-      SkRect k = SkRect::MakeXYWH(col.left() + 3, y + 20, 12, 8);
-      SkPaint kp = lineP(colInk, 1.2f);
-      kp.setAntiAlias(true);
-      if (t.kind == "audio") {
-        for (int q = 0; q < 5; ++q) { float hh = q == 2 ? 4.f : q % 2 ? 2.8f : 1.5f; c->drawLine(k.left() + 1 + q * 2.5f, k.centerY() - hh, k.left() + 1 + q * 2.5f, k.centerY() + hh, kp); }
-      } else {
-        c->drawRect(k, kp);
-        for (int q = 1; q < 4; ++q) c->drawLine(k.left() + q * 3.f, k.top(), k.left() + q * 3.f, k.bottom(), kp);
-      }
+      drawKind(c, t.kind == "audio", col.left() + 3, y + 20, colInk);  // MIDI keys / audio wave under the number
     }
     if (h < 40) {  // task WLP2: collapsed rows: colour column, name, M S
       SkRect mb0 = buttonRect((int)i, 0);
@@ -1502,6 +1595,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     // the meter's well (the MeterView child draws the levels)
     c->drawRRect(SkRRect::MakeRectXY(meterRect((int)i).makeOutset(1.5f, 1.5f), 2, 2), fillP(0xff0b0c0e));
     c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(0xff0f1012));
+    }
     // lanes: name, live value, on/off, ✕
     for (size_t l = 0; l < t.lanes.size(); ++l) {
       const song::Lane& L = t.lanes[l];
@@ -1670,16 +1764,24 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     const std::vector<int> several = fS->severalTracks(ti);
     if (!several.empty() && !(e.mods & (kPrimary | kShift)))  // Mute, Solo and record on one of several selected tracks: all of them
       for (int b : {0, 1, 2}) {
-        if (!buttonRect(ti, b).makeOutset(1, 1).contains(p.x(), p.y()) || (b == 2 && fS->rowHeight(ti) < 40)) continue;
+        if (!buttonRect(ti, b).makeOutset(1, 1).contains(p.x(), p.y()) || (b == 2 && !partsOn(ti))) continue;
         if (b == 2) break;  // one track is armed at a time
         const char* k = b == 0 ? "mute" : "solo";
         const bool on = b == 0 ? !S->tracks[ti].mute : !S->tracks[ti].solo;
         if (S->editTracks(several, b == 0 ? "Mute tracks" : "Solo tracks", [&](fm::Value& t) { t = fm::objWith(t, fm::key(k), fm::Value::boolean(on)); })) fS->edited(true);
         return true;
       }
+    if (fS->hdrGrid(ti))  // the parts only a grid layout has
+      for (int k : {HpFreeze, HpByp, HpOut, HpSends, HpColor, HpPhase, HpMono}) {
+        const SkRect r = gridRect(ti, k);
+        if (r.isEmpty() || !r.makeOutset(1, 1).contains(p.x(), p.y())) continue;
+        if (fS->onHdrPart && !fS->hdrState(ti, k).na) fS->onHdrPart(ti, k, {wr.left() + r.left(), wr.top() + r.bottom() + 2});
+        invalidate();
+        return true;
+      }
     for (int b = 0; b < 2; ++b)
       if (buttonRect(ti, b).makeOutset(1, 1).contains(p.x(), p.y())) { fS->toggleTrack(ti, b == 0 ? "mute" : "solo"); return true; }
-    if (fS->rowHeight(ti) >= 40) {  // task WLP2: record arm, e (devices), R (read automation), automation (volume lane), lanes
+    if (partsOn(ti)) {  // task WLP2: record arm, e (devices), R (read automation), automation (volume lane), lanes
       const song::Track& T = S->tracks[ti];
       const bool grp = T.group || T.bus;
       if (buttonRect(ti, 2).makeOutset(1, 1).contains(p.x(), p.y())) {
@@ -1728,7 +1830,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       if (S->setFold(ti, !S->tracks[ti].fold)) fS->edited(false);
       return true;
     }
-    if (!S->tracks[ti].bus && fS->rowHeight(ti) >= 40 && panRect(ti).contains(p.x(), p.y())) {  // the pan arc: drag up/right = right (a knob: Touch/Latch record it)
+    if (!S->tracks[ti].bus && partsOn(ti) && panRect(ti).contains(p.x(), p.y())) {  // the pan arc: drag up/right = right (a knob: Touch/Latch record it)
       fPanTrack = ti;
       fP0 = p;
       fPanV0 = e.clicks >= 2 ? 0.5 : (S->tracks[ti].pan + 1) / 2;
@@ -2061,7 +2163,7 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
       for (int q = 0; q < 3; ++q) c->drawLine(l, r.top() + 5.5f + q * 4, rr2, r.top() + 5.5f + q * 4, ip);
     }
   }
-  hdrButton(c, x, controls(), "Controls", false, 0, 0);
+  hdrButton(c, x, controls(), "Controls", fS->hdrWindow() != nullptr, 0xff3b6fd8, 0xffffffff);
 }
 
 void ArrangeScreen::controlsMenu(SkPoint at) {
@@ -2076,17 +2178,25 @@ void ArrangeScreen::controlsMenu(SkPoint at) {
     m.run = [this, i] { if (onCommand) onCommand(cmds[i]); };
     items.push_back(std::move(m));
   }
+  MenuItem w;
+  w.label = "Track controls\u2026";
+  w.sub = "Drag every part of the track headers where you want it";
+  w.run = [this] { if (!hdrWindow()) toggleHdrWindow(); };
+  items.push_back({"-"});
+  items.push_back(std::move(w));
   if (window()) openMenu(*window(), std::move(items), at);
 }
 
 bool ArrCorner::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 1 && controls().contains(p.x(), p.y())) {  // the quick switches
+    const SkRect wr = winRect(), r = controls();
+    fS->controlsMenu({wr.left() + r.left(), wr.top() + r.bottom() + 2});
+    return true;
+  }
   if (e.kind != PointerEvent::Down || e.button != 0) return e.kind == PointerEvent::Down;
   if (button(0).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setAutoZoom(!fS->autoZoom); fS->viewChanged(); invalidate(); }
   else if (button(1).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setCollapsed(!fS->collapsed); invalidate(); }
-  else if (controls().contains(p.x(), p.y())) {  // which parts every track header shows
-    const SkRect wr = winRect(), r = controls();
-    fS->controlsMenu({wr.left() + r.left(), wr.top() + r.bottom() + 2});
-  }
+  else if (controls().contains(p.x(), p.y())) fS->toggleHdrWindow();  // as in the web app: the Track controls window
   return true;
 }
 }  // namespace fn::ui

@@ -33,7 +33,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   View* left = body->add<View>();
   fLeftV = left;
   left->width(214);
-  left->add<ArrCorner>(this);  // task WLP2: auto zoom + collapse
+  fCorner = left->add<ArrCorner>(this);  // task WLP2: auto zoom + collapse
   fTempoHead = left->add<ArrTempoHead>(this);  // task RST-A: beside the tempo lane
   fTempoHead->setHidden(true);
   fChordSpacer = left->add<Box>(Box::Panel2);  // beside the chord lane row (stage 10b)
@@ -96,7 +96,7 @@ float ArrangeScreen::rowHeight(int t) const {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return fV.rowH;
   if (fSong->tracks[t].hidden) return 0;
   float h = collapsed ? 24.f : fSong->tracks[t].bus ? fV.groupH : fV.rowH;  // task WLP2: collapse = thin rows
-  if (!hdrShow[HdrButtons] && h > 60) h -= 19;  // task WLP: no button row under the volume: shorter tracks
+  if (!hdrShow[HdrButtons] && h > 60 && hdr.norm.classic()) h -= 19;  // task WLP: no button row under the volume: shorter tracks
   if (!collapsed) h = std::round(h * fTrackScale);
   if (fWarpBar && t == fWarpBar->track()) return std::max(h, 180.f);  // task WLP: the warp view's clip grows tall (the page's wzTall)
   if (autoZoom && t == selTrack) return collapsed ? fV.rowH : std::max(h, std::min(220.f, h * 2.6f));
@@ -110,9 +110,12 @@ void ArrangeScreen::setCollapsed(bool on) {
 }
 void ArrangeScreen::setHdr(int part, bool on) {
   if (part < 0 || part >= HdrCount || hdrShow[part] == on) return;
-  hdrShow[part] = on;
-  updateRows();
-  viewChanged();
+  HdrLayout L = hdr.norm;
+  if (part == HdrButtons) for (int k : {HpEdit, HpRead, HpWrite, HpLanes}) L.show(k, on);
+  else L.show(part == HdrPicture ? HpIcon : part == HdrVolume ? HpVol : HpPan, on);
+  const bool own = std::exchange(hdrPerTrack, false);  // these switches are for every track
+  hdrChange(L, false);
+  hdrPerTrack = own;
 }
 void ArrangeScreen::setAutoZoom(bool on) {
   if (autoZoom == on) return;
@@ -165,6 +168,7 @@ void ArrangeScreen::selectTrack(int t) {
   if (t == selTrack) return;
   selTrack = t;
   if (autoZoom) updateRows();
+  if (View* w = hdrWindow()) w->invalidate();
   syncLiveTracks();
   if (onSelTrack) onSelTrack(t);
 }
@@ -231,6 +235,7 @@ void ArrangeScreen::songChanged(bool reload) {
   else pushAuto();
   viewChanged();
   fHeaders->invalidate();
+  if (View* w = hdrWindow()) w->invalidate();
   if (onSongChanged) onSongChanged();
   if (onClipsChanged) onClipsChanged();  // task NGP clipfx
 }
@@ -774,7 +779,16 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
 float ArrHeaders::contentX(int t) const { return fS->fSong->tracks[t].depth * 14.f + 22; }
 // a part the Controls menu hides sits far outside the headers: it is neither seen nor hit
 static constexpr float kHdrAway = -4000;
+SkRect ArrHeaders::gridRect(int t, int part) const {
+  const HdrLayout* L = fS->hdrGrid(t);
+  if (!L) return SkRect::MakeEmpty();
+  const SkRect r = SkRect::MakeXYWH(0, fS->fRowY[t] - fS->fV.y0, bounds().width(), fS->rowHeight(t));
+  return HdrGrid::of(*L, r, fS->fSong->tracks[t].depth * 14.f).rect(*L, part);
+}
+static SkRect orAway(SkRect r) { return r.isEmpty() ? SkRect::MakeXYWH(kHdrAway, 0, 14, 15) : r; }
 SkRect ArrHeaders::buttonRect(int t, int which) const {
+  static constexpr int kParts[] = {HpMute, HpSolo, HpArm, HpEdit, HpRead, HpWrite, HpLanes};
+  if (fS->hdrGrid(t)) return orAway(gridRect(t, kParts[which]));
   float y = fS->fRowY[t] - fS->fV.y0;
   float w = bounds().width(), cx = contentX(t);
   if (which <= 2) return SkRect::MakeXYWH(w - 70 + which * 17, y + 5, 14, 15);
@@ -783,12 +797,14 @@ SkRect ArrHeaders::buttonRect(int t, int which) const {
   return SkRect::MakeXYWH(cx + bx[which - 3], y + 47, bw[which - 3], 15);
 }
 SkRect ArrHeaders::volRect(int t) const {
+  if (fS->hdrGrid(t)) return orAway(gridRect(t, HpVol));
   float y = fS->fRowY[t] - fS->fV.y0;
   if (!fS->hdrShow[ArrangeScreen::HdrVolume]) return SkRect::MakeXYWH(kHdrAway, y + 28, 80, 15);
   return SkRect::MakeLTRB(contentX(t) + (fS->hdrShow[ArrangeScreen::HdrPicture] ? 38 : 2), y + 28,
                           bounds().width() - (fS->hdrShow[ArrangeScreen::HdrPan] ? 76 : 21), y + 43);
 }
 SkRect ArrHeaders::iconRect(int t) const {
+  if (fS->hdrGrid(t)) return orAway(gridRect(t, HpIcon));
   float y = fS->fRowY[t] - fS->fV.y0;
   return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrPicture] ? contentX(t) : kHdrAway, y + 5, 34, 38);
 }
@@ -804,6 +820,10 @@ SkRect ArrHeaders::masterRect(int which) const {
   }
 }
 SkRect ArrHeaders::meterRect(int t) const {
+  if (fS->hdrGrid(t)) {
+    const SkRect r = gridRect(t, HpLevel);
+    return orAway(r.isEmpty() ? r : r.makeInset(std::max(1.5f, (r.width() - 14) / 2), 1.5f));
+  }
   float y = fS->fRowY[t] - fS->fV.y0, h = fS->rowHeight(t);
   return SkRect::MakeXYWH(bounds().width() - 17, y + 5, 12, std::max(0.f, h - 12));
 }
@@ -837,7 +857,7 @@ void ArrHeaders::placeMeters() {
     SkRect r = meterRect((int)i);
     YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeLeft, r.left());
     YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeTop, r.top());
-    fMeters[i]->height(r.height());
+    fMeters[i]->width(r.width()).height(r.height());
   }
   relayout();
 }

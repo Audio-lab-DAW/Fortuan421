@@ -362,6 +362,92 @@ struct Menu {
     ap->devicesDock()->openBrowser(true);
   }
 
+  // one entry per return track; `ticks` = names with a tick (the header's Sends button)
+  std::vector<MenuItem> sends(int ti, bool ticks) const {
+    const song::Track& t = S()->tracks[ti];
+    const std::string id = t.id;
+    std::vector<MenuItem> v;
+    for (const song::Track& r : S()->tracks) {
+      if (r.kind != "return") continue;
+      bool on1 = false;
+      for (auto& [k, lv] : t.sends) on1 |= k == r.id && lv > 0;
+      MenuItem e = item(ticks ? r.name : (on1 ? "Stop sending to " : "Send to ") + r.name, on(id, [m = *this, rid = r.id, on1](int t) {
+        const bool ok = m.S()->editTracks({t}, "Send", [&](Value& x) {
+          Value s = x.get("sends");
+          if (!s.isObj()) s = fm::emptyObj();
+          x = fm::objWith(x, fm::key("sends"), on1 ? fm::objWithout(s, fm::key(rid)) : fm::objWith(s, fm::key(rid), Value::num(0.5)));
+        });
+        if (ok) m.A()->edited(true);
+      }));
+      if (ticks) { e.check = true; e.checked = on1; e.sub = on1 ? "sending now, click to stop" : "click to send"; }
+      v.push_back(std::move(e));
+    }
+    v.push_back(item("New reverb return, send this track", on(id, [m = *this](int t) { m.addReturn("reverb", t); })));
+    v.push_back(item("New delay return, send this track", on(id, [m = *this](int t) { m.addReturn("delay", t); })));
+    return v;
+  }
+
+  // the header buttons only a grid layout has (Track controls)
+  void headerPart(int ti, int part, SkPoint at) const {
+    const song::Track& t = S()->tracks[ti];
+    const std::string id = t.id, name = t.name;
+    const bool now = A()->hdrState(ti, part).on;
+    auto flip = [&](const char* label, const char* key, Value v) {
+      if (S()->editTracks({ti}, label, [&](Value& x) { x = fm::objWith(x, fm::key(key), v); })) A()->edited(true);
+    };
+    std::vector<MenuItem> v;
+    switch (part) {
+      case ui::HpFreeze: if (!unfreezeTracks(*ap, {ti})) freezeAsk(*ap, {ti}); return;
+      case ui::HpByp:
+        flip("Track effects on / off", "fxByp", Value::boolean(!now));
+        ap->ui().notify(now ? "Effects back on." : "Effects on " + name + " are off for now: listen, then click again.", 0);
+        return;
+      case ui::HpPhase: flip("Track phase", "phase", Value::boolean(!now)); return;
+      case ui::HpMono: flip("Track width", "width", Value::num(now ? 100 : 0)); return;
+      case ui::HpColor: {
+        v.push_back(head("Colour of " + name));
+        MenuItem sw;
+        sw.label = "Colour";
+        sw.swatches = palette();
+        sw.swatch = t.color;
+        sw.pick = [m = *this, id](SkColor c) { if (m.at(id) >= 0) m.colour({m.at(id)}, c); };
+        v.push_back(std::move(sw));
+        break;
+      }
+      case ui::HpSends:
+        v = sends(ti, true);
+        v.insert(v.begin(), head("Sends from " + name));
+        break;
+      case ui::HpOut: {
+        v.push_back(head("Output of " + name));
+        MenuItem ma = item("Master", on(id, [m = *this](int t) {
+          int g = t;  // the outermost group it sits in
+          while (!m.S()->tracks[g].grp.empty() && m.at(m.S()->tracks[g].grp) >= 0) g = m.at(m.S()->tracks[g].grp);
+          if (g != t && m.S()->moveTrack(t, m.S()->trackBlock(g).back() + 1, "")) m.A()->edited(true);
+        }), "plays straight into the master");
+        ma.check = true;
+        ma.checked = t.grp.empty();
+        v.push_back(std::move(ma));
+        const std::vector<int> mine = S()->trackBlock(ti);
+        for (const song::Track& g : S()->tracks) {
+          if (!g.group || std::count(mine.begin(), mine.end(), S()->trackIndex(g.id))) continue;
+          MenuItem e = item(g.name, on(id, [m = *this, gid = g.id](int t) {
+            const int g = m.at(gid);
+            if (g >= 0 && m.S()->tracks[t].grp != gid && m.S()->moveTrack(t, m.S()->trackBlock(g).back() + 1, gid)) m.A()->edited(true);
+          }), "group");
+          e.check = true;
+          e.checked = g.id == t.grp;
+          v.push_back(std::move(e));
+        }
+        v.push_back({"-"});
+        v.push_back(item("Put in a new group", on(id, [m = *this](int t) { m.select(t); m.ap->frame().cmds.run("track.group"); }), "", "⌘G"));
+        break;
+      }
+      default: return;
+    }
+    ui::openMenu(ap->ui(), std::move(v), at);
+  }
+
   std::vector<MenuItem> routing(int ti) const {
     const song::Track& t = S()->tracks[ti];
     std::vector<MenuItem> v;
@@ -378,21 +464,7 @@ struct Menu {
     }
     if (!t.grp.empty() && S()->trackIndex(t.grp) >= 0)
       v.push_back(item("Take out of " + S()->tracks[S()->trackIndex(t.grp)].name, on(id, [m = *this](int t) { if (m.S()->leaveGroup(t)) m.A()->edited(true); })));
-    for (const song::Track& r : S()->tracks) {
-      if (r.kind != "return") continue;
-      bool sends = false;
-      for (auto& [k, lv] : t.sends) sends |= k == r.id && lv > 0;
-      v.push_back(item((sends ? "Stop sending to " : "Send to ") + r.name, on(id, [m = *this, rid = r.id, sends](int t) {
-        const bool ok = m.S()->editTracks({t}, "Send", [&](Value& x) {
-          Value s = x.get("sends");
-          if (!s.isObj()) s = fm::emptyObj();
-          x = fm::objWith(x, fm::key("sends"), sends ? fm::objWithout(s, fm::key(rid)) : fm::objWith(s, fm::key(rid), Value::num(0.5)));
-        });
-        if (ok) m.A()->edited(true);
-      })));
-    }
-    v.push_back(item("New reverb return, send this track", on(id, [m = *this](int t) { m.addReturn("reverb", t); })));
-    v.push_back(item("New delay return, send this track", on(id, [m = *this](int t) { m.addReturn("delay", t); })));
+    for (MenuItem& m : sends(ti, false)) v.push_back(std::move(m));
     return v;
   }
 
@@ -447,7 +519,10 @@ struct Menu {
     const bool ret = t.kind == "return", inst = !t.group && !ret && t.kind != "audio";
     std::vector<MenuItem>& v = r.top;
     v.push_back(head(t.name + (t.group ? " · group" : ret ? " · return track" : inst ? " · instrument track" : " · audio track")));
-    v.push_back(item("Customise track controls…", [m = *this, where] { m.A()->controlsMenu(where); }, "All tracks at once"));
+    v.push_back(item("Customise track controls…", [m = *this] {
+      m.A()->hdrPerTrack = false;
+      if (!m.A()->hdrWindow()) m.A()->toggleHdrWindow();
+    }, "All tracks at once; the switch at the top of the window is for one track only"));
     v.push_back(item("Rename…", on(id, [m = *this](int t) { m.rename(t); })));
     MenuItem sw;
     sw.label = "Colour";
@@ -553,6 +628,7 @@ void installTrackMenu(AppCore& app) {
   const Menu m{&app};
   A->trackMenuFill = [m](int t, double beat, bool single, SkPoint at) { return m.S() ? m.track(t, beat, single, at) : ui::ArrangeScreen::TrackMenu{}; };
   A->emptyMenuFill = [m] { return m.empty(); };
+  A->onHdrPart = [m](int t, int part, SkPoint at) { if (m.S() && t >= 0 && t < (int)m.S()->tracks.size()) m.headerPart(t, part, at); };
   auto C = [&](const char* id, const char* title, const char* group, const char* words, std::function<void(int)> f) {
     frame::CommandDef c;
     c.id = id;

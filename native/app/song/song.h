@@ -83,6 +83,7 @@ struct Track {
   bool mute = false, solo = false, bus = false, group = false, fold = false;
   bool hidden = false;  // inside a folded group
   bool frozen = false;  // task RST-A: plays its recording (t.frz keeps the clips and effects it was made from)
+  fm::Value hczd;       // task RST-A: this track's own moves in the header layout (arrange/hdr_layout.h), null = none
   std::vector<Lane> lanes;
   double vol = 0.8, pan = 0;
   std::vector<Clip> clips;

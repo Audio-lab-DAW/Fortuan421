@@ -1,0 +1,323 @@
+// Fortuan Native (task RST-A): the Track controls window and the grid layout of the track headers, pressed like a person would:
+// drags, corners, the tray, ready-made layouts, Compact, Per track, and that all of it is kept.
+//   fortuan_native_headers_test --out DIR [--song FILE]      (exit 0 = every check passed)
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+
+#include "arrange/arrange.h"
+#include "arrange/hdr_window.h"
+#include "core/app_core.h"
+#include "frame/frame.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "platform/fontmgr.h"
+#include "song/song.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using namespace fn::ui;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void saveFileDialog(const std::string&, std::function<void(std::string)> done) override { done(""); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+bool overlaps(const HdrLayout& L) {  // two parts on one square, or one outside the grid
+  int u[HdrLayout::kRows][HdrLayout::kCols] = {};
+  for (int k = 1; k < HpCount; ++k)
+    if (L.on[k])
+      for (int j = 0; j < L.h(k); ++j) for (int i = 0; i < L.w(k); ++i) {
+        const int x = L.pos[k].x + i, y = L.pos[k].y + j;
+        if (x < 0 || y < 0 || x >= HdrLayout::kCols || y >= HdrLayout::kRows || u[y][x]++) return true;
+      }
+  return false;
+}
+SkPoint mid(SkRect r) { return {r.centerX(), r.centerY()}; }
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "headers-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
+  for (int i = 1; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--out" && i + 1 < argc) out = argv[++i];
+    else if (a == "--song" && i + 1 < argc) songPath = argv[++i];
+  }
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::remove_all(out);
+  fs::create_directories(out + "/state");
+  out = fs::absolute(out).string();
+
+  // ---- the layout alone
+  for (const char* n : {"min", "std", "mix", "all"}) {
+    const HdrLayout L = HdrLayout::preset(n);
+    check(!overlaps(L) && HdrLayout::from(L.json()).same(L), std::string("layout ") + n + ": no two parts on one square, the same after saving");
+  }
+  {
+    HdrLayout S = HdrLayout::preset("std");
+    check(S.classic() && !HdrLayout::preset("min").classic(), "only the starting layout is drawn by the headers' own code");
+    HdrLayout L = S;
+    check(L.place(HpMute, {0, 2}) && L.pos[HpMute] == HdrLayout::Cell{0, 2} && L.pos[HpEdit] == HdrLayout::Cell{6, 0} && !overlaps(L), "a part dropped on another one: they change places");
+    check(L.with(S.diff(L)).same(S) && S.with(L.diff(S)).same(L) && L.diff(L).isNull(), "a track's own moves: only the difference, and back");
+    unsigned r = 7;
+    auto rnd = [&](int n) { r = r * 1103515245u + 12345u; return int((r >> 16) % n); };
+    bool ok = true;
+    HdrLayout R = HdrLayout::preset("all");
+    for (int i = 0; i < 20000 && ok; ++i) {
+      const int k = rnd(HpCount);
+      switch (rnd(5)) {
+        case 0: R.show(k, rnd(2)); break;
+        case 1: R.resize(k, rnd(9), rnd(6)); break;
+        case 2: R.setPan(rnd(3)); break;
+        default: R.place(k, {rnd(12) - 1, rnd(7) - 1}); break;
+      }
+      ok = !overlaps(R) && HdrLayout::from(R.json()).same(R) && S.with(R.diff(S)).same(R);
+    }
+    check(ok, "20000 random moves: never two parts on one square, always the same after saving");
+  }
+
+  TestHost host;
+  host.dir = out + "/state";
+  const int W = 1440, H = 900;
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+  std::unique_ptr<AppCore> app;
+  double now = 0;
+  auto settle = [&](double s = 0.1) {
+    for (double t = 0; t < s; t += 1 / 60.0) {
+      now += 1 / 60.0;
+      if (!app->needsFrame(now)) continue;
+      app->draw(surf->getCanvas(), W * 2, H * 2, 2, now);
+      app->frameDone({2.0, -1, 1000 / 60.0});
+    }
+  };
+  auto shot = [&](const std::string& name, SkRect r = SkRect::MakeWH(760, 640)) {
+    settle();
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    auto img = surf->makeImageSnapshot(SkIRect::MakeLTRB(int(r.left() * 2), int(r.top() * 2), int(r.right() * 2), int(r.bottom() * 2)));
+    SkPixmap pm;
+    if (img && img->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+  };
+  auto start = [&] { app = std::make_unique<AppCore>(host, 0, false); settle(0.2); return app->openSong(songPath); };
+  check(start(), "the song opens");
+  ArrangeScreen* A = app->arrangement();
+  song::Song* S = A->song();
+  if (!S) return 1;
+  auto ev = [&](PointerEvent::Kind k, SkPoint p, int button = 0) { PointerEvent e; e.kind = k; e.x = p.x(); e.y = p.y(); e.button = button; app->pointer(e); };
+  auto click = [&](SkPoint p, int button = 0) { ev(PointerEvent::Move, p); ev(PointerEvent::Down, p, button); ev(PointerEvent::Up, p, button); settle(); };
+  auto drag = [&](SkPoint a, SkPoint b, bool drop = true) {
+    ev(PointerEvent::Move, a); ev(PointerEvent::Down, a);
+    for (int i = 1; i <= 6; ++i) ev(PointerEvent::Move, {a.x() + (b.x() - a.x()) * i / 6, a.y() + (b.y() - a.y()) * i / 6});
+    if (drop) ev(PointerEvent::Up, b);
+    settle();
+  };
+  auto in = [](View* v, SkPoint p) { const SkRect w = v->winRect(); return SkPoint{w.left() + p.x(), w.top() + p.y()}; };
+  auto key = [&](Key k) { KeyEvent e; e.key = k; app->key(e); settle(); };
+  int ti = -1;
+  for (size_t i = 0; i < S->tracks.size() && ti < 0; ++i) if (!S->tracks[i].bus && !S->tracks[i].group && !S->tracks[i].hidden) ti = (int)i;
+  const int other = ti + 1;
+  A->selectTrack(ti);
+  settle();
+
+  // ---- the starting look
+  ArrHeaders* hd = A->headers();
+  const SkRect m0 = hd->buttonRect(ti, 0), v0 = hd->volRect(ti);
+  check(!A->hdrGrid(ti), "nothing moved: the headers look as before");
+
+  // ---- open
+  ArrCorner* corner = A->corner();
+  click(in(corner, mid(corner->controls())));
+  auto* w = static_cast<HdrWindow*>(A->hdrWindow());
+  check(w != nullptr, "the Controls button opens the Track controls window");
+  if (!w) return 1;
+  check(hd->buttonRect(ti, 0) == m0 && !A->hdrGrid(ti), "opening it moves nothing");
+  shot("1-standard");
+  auto press = [&](HdrWindow::Act a) { click(in(w, mid(w->button(a)))); };
+  auto at = [&](int part) { return in(w, mid(w->partRect(part))); };
+  auto sq = [&](int x, int y) { return in(w, mid(w->square(x, y))); };
+
+  // ---- drag Mute to the first button of the third row
+  drag(at(HpMute), sq(0, 2), false);
+  shot("2-dragging");
+  ev(PointerEvent::Up, sq(0, 2));
+  settle();
+  check(A->hdr.norm.pos[HpMute] == HdrLayout::Cell{0, 2} && A->hdr.norm.pos[HpEdit] == HdrLayout::Cell{6, 0}, "Mute dragged onto e: they change places");
+  const SkRect m1 = hd->buttonRect(ti, 0);
+  check(m1.top() > m0.top() + 30 && m1.left() < 60 && hd->buttonRect(other, 0).left() == m1.left(), "... on every track");
+  const bool was = S->tracks[ti].mute;
+  click(in(hd, mid(m1)));
+  check(S->tracks[ti].mute != was, "Mute works at its new place");
+  click(in(hd, mid(hd->buttonRect(ti, 0))));
+  {
+    const double vol = S->tracks[ti].vol;
+    const SkRect v = hd->volRect(ti);
+    drag(in(hd, mid(v)), in(hd, {v.centerX() - 20, v.centerY()}));
+    check(S->tracks[ti].vol < vol - 0.05 && !(v == v0), "the volume slider still drags");
+    const double pan = S->tracks[ti].pan;
+    const SkRect q = hd->panRect(ti);
+    drag(in(hd, mid(q)), in(hd, {q.centerX() + 30, q.centerY()}));
+    check(S->tracks[ti].pan > pan + 0.1, "the pan still drags");
+  }
+  A->selectTrack(ti);
+
+  // ---- out of the track and back in
+  drag(at(HpRead), in(w, mid(w->trayRect())));
+  check(!A->hdr.norm.on[HpRead] && hd->buttonRect(ti, 4).right() < 0 && w->trayRect().contains(w->partRect(HpRead)), "R dragged out of the track: in the tray, gone from the tracks");
+  ev(PointerEvent::Move, at(HpSolo));
+  settle();
+  click(in(w, mid(w->removeRect(HpSolo))));
+  check(!A->hdr.norm.on[HpSolo], "the red x takes Solo off");
+  click(at(HpSolo));
+  check(A->hdr.norm.on[HpSolo] && A->hdr.norm.pos[HpSolo] == HdrLayout::Cell{7, 0}, "a click in the tray puts it back on its old square");
+  drag(at(HpFreeze), sq(8, 3));
+  check(A->hdr.norm.on[HpFreeze] && A->hdr.norm.pos[HpFreeze] == HdrLayout::Cell{8, 3}, "Freeze dragged in from the tray stays on its square");
+
+  // ---- corner, keys, strip, pan style
+  {
+    const SkRect c = w->cornerRect(HpVol);
+    drag(in(w, mid(c)), in(w, {w->square(4, 1).centerX() + 6, c.centerY()}));
+    check(A->hdr.norm.w(HpVol) < 4 && A->hdr.norm.w(HpVol) >= 2, "the corner makes the volume slider shorter");
+    click(at(HpFreeze));
+    key(Key::Up);
+    check(A->hdr.norm.pos[HpFreeze] == HdrLayout::Cell{8, 2}, "the arrow keys move a part one square");
+    key(Key::Delete);
+    check(!A->hdr.norm.on[HpFreeze], "Delete takes it off");
+    drag(at(HpStrip), sq(9, 3));
+    check(A->hdr.norm.side == 'R' && hd->gridRect(ti, HpStrip).left() > 100, "the colour strip snaps to the right side");
+    press(HdrWindow::PanStyle);
+    key(Key::Escape);
+    HdrLayout L = A->hdr.norm;
+    L.setPan(1);
+    A->hdrChange(L, false);
+    shot("3-custom");
+  }
+  drag(in(w, {60, 16}), in(w, {100, 40}));
+  check(w->winRect().left() > hd->winRect().right() + 30, "the title moves the window");
+
+  // ---- ready-made layouts, and the own one comes back
+  const HdrLayout mine = A->hdr.norm;
+  press(HdrWindow::Minimal);
+  check(A->hdr.norm.same(HdrLayout::preset("min")) && !A->hdrShow[ArrangeScreen::HdrPicture], "Minimal: name, M, S, volume");
+  shot("4-minimal");
+  press(HdrWindow::Mixing);
+  shot("5-mixing");
+  press(HdrWindow::Everything);
+  shot("6-everything");
+  check(A->hdr.norm.on[HpMono] && !hd->gridRect(ti, HpByp).isEmpty(), "Everything: every control");
+  {  // the buttons only this layout has
+    auto part = [&](int k) { click(in(hd, mid(hd->gridRect(ti, k)))); };
+    auto raw = [&](const char* k) { return S->value().get("tracks").at(ti).get(k); };
+    part(HpByp);
+    check(raw("fxByp").isBool() && raw("fxByp").boolean() && A->hdrState(ti, HpByp).on, "FX: the track's effects are off");
+    part(HpByp);
+    part(HpOut);
+    check(app->ui().topLayer() != A->hdrWindow(), "Output opens its menu");
+    key(Key::Escape);
+    part(HpSends);
+    check(app->ui().topLayer() != A->hdrWindow(), "Sends opens its menu");
+    key(Key::Escape);
+    const float rows = A->fTrackScale;
+    A->fTrackScale = 1.4f;
+    A->edited(false);
+    settle();
+    part(HpPhase);
+    part(HpMono);
+    check(raw("phase").boolean() && raw("width").num() == 0, "taller tracks show the last row: phase and mono work");
+    shot("7-everything-tall");
+    part(HpPhase);
+    part(HpMono);
+    check(raw("width").num() == 100, "... and back");
+    A->fTrackScale = rows;
+    A->edited(false);
+  }
+  press(HdrWindow::Custom);
+  check(A->hdr.norm.same(mine), "Custom: the own layout as it was left");
+
+  // ---- Compact: small tracks only
+  press(HdrWindow::Compact);
+  check(w->compact() && !A->hdr.hasCompact, "looking at Compact changes nothing");
+  drag(at(HpSolo), in(w, mid(w->trayRect())));
+  check(A->hdr.hasCompact && !A->hdr.compact.on[HpSolo] && A->hdr.norm.on[HpSolo], "a change in Compact stays in Compact");
+  A->setCollapsed(true);
+  settle();
+  check(hd->buttonRect(ti, 1).right() < 0, "small tracks use it");
+  shot("8-compact-collapsed");
+  A->setCollapsed(false);
+  A->fTrackScale = 0.75f;
+  A->edited(false);
+  shot("9-compact-low");
+  A->fTrackScale = 1;
+  A->edited(false);
+  settle();
+  check(hd->buttonRect(ti, 1).left() > 0, "normal tracks keep theirs");
+  press(HdrWindow::Normal);
+
+  // ---- Per track
+  press(HdrWindow::Standard);
+  press(HdrWindow::Per);
+  const size_t steps = S->history().undoSteps().size();
+  drag(at(HpMute), sq(6, 3));
+  check(S->tracks[ti].hczd.isObj() && A->hdr.norm.classic() && !A->hdrGrid(other) && A->hdrGrid(ti), "Per track: only the selected track changes");
+  check(S->history().undoSteps().size() == steps + 1, "... as one undo step");
+  shot("10-per-track");
+  A->selectTrack(other);
+  settle();
+  check(A->hdrEdited(false).classic(), "the window follows the selected track");
+  A->selectTrack(ti);
+  settle();
+  const std::string saved = out + "/own.421";
+  std::string err;
+  check(S->save(saved, err), "the song saves");
+  press(HdrWindow::SameAsAll);
+  check(!S->tracks[ti].hczd.isObj() && !A->hdrGrid(ti), "Same as all tracks");
+  press(HdrWindow::Per);
+  press(HdrWindow::Custom);
+  key(Key::Escape);
+  check(!A->hdrWindow(), "Escape closes the window");
+
+  // ---- the old switches
+  app->frame().cmds.run("hdr.volume");
+  settle();
+  check(!A->hdr.norm.on[HpVol] && hd->volRect(ti).right() < 0, "Show header volume: off in the layout too");
+  app->frame().cmds.run("hdr.volume");
+  settle();
+  check(A->hdr.norm.on[HpVol], "... and on");
+  const HdrLayout last = A->hdr.norm, lastC = A->hdr.compact;
+
+  // ---- kept: the setting and the song
+  app->frame().prefs.save();
+  app.reset();
+  songPath = saved;
+  check(start(), "started again with the saved song");
+  A = app->arrangement();
+  S = A->song();
+  if (!S) return 1;
+  check(A->hdr.norm.same(last) && A->hdr.hasCompact && A->hdr.compact.same(lastC), "both layouts are kept");
+  check(S->tracks[ti].hczd.isObj() && A->hdrGrid(ti) && A->hdrGrid(ti)->pos[HpMute] == HdrLayout::Cell{6, 3}, "a track's own moves are in the song");
+  app->frame().cmds.run("hdr.window");
+  settle();
+  if ((w = static_cast<HdrWindow*>(A->hdrWindow()))) press(HdrWindow::Reset);
+  check(w && A->hdr.norm.classic(), "Reset to default");
+  app.reset();
+  std::printf(gFails ? "%d checks failed\n" : "all checks passed\n", gFails);
+  return gFails ? 1 : 0;
+}

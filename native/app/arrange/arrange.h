@@ -23,6 +23,7 @@
 #include "include/core/SkPicture.h"
 #include "song/engine.h"
 #include "song/knobs.h"
+#include "arrange/hdr_layout.h"
 #include "arrange/master_map.h"
 #include "song/song.h"
 
@@ -47,6 +48,7 @@ struct ArrHit {
 };
 
 class ArrangeScreen;
+class ArrCorner;
 class ArrTempoRow;
 class ArrTempoHead;
 class WarpBar;
@@ -236,6 +238,20 @@ class ArrangeScreen : public View, public ClipsHost {
   enum Hdr { HdrPicture, HdrVolume, HdrPan, HdrButtons, HdrCount };
   bool hdrShow[HdrCount] = {true, true, true, true};
   void setHdr(int part, bool on);
+  // task RST-A: the Track controls window (arrange/hdr_window.*) puts every part of a header on a grid (arrange/hdr_layout.h)
+  HdrLayouts hdr;
+  const HdrLayout* hdrGrid(int track) const;        // null = the starting look, drawn by the headers' own code
+  bool hdrPerTrack = false;                         // the window changes the selected track only
+  HdrLayout hdrEdited(bool compact) const;          // what the window shows
+  void hdrChange(const HdrLayout& L, bool compact); // ... and changes: every track, or the selected one's own moves
+  void hdrCopyToCompact();
+  void hdrOwnClear();                               // the selected track is like all others again
+  void loadHdr(const frame::Json& j);               // the saved setting
+  std::function<void()> onHdrLayout;                // the shared layouts changed: save them
+  HdrState hdrState(int track, int part) const;
+  std::function<void(int track, int part, SkPoint at)> onHdrPart;  // freeze, effects off, output, sends, colour, phase, mono
+  void toggleHdrWindow();
+  View* hdrWindow() const { return View::alive(fHdrWin) ? fHdrWin : nullptr; }
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
   // task SPB: tells the engine which tracks must answer at once: the selected one, the armed one, the open piano roll's
   // and the controllers' (moreLive adds those). Runs with the meters and when playback starts.
@@ -292,6 +308,7 @@ class ArrangeScreen : public View, public ClipsHost {
   PianoRoll* pianoRoll() const { return fPiano; }
   ArrTimeline* timeline() const { return fTimeline; }
   ArrHeaders* headers() const { return fHeaders; }
+  ArrCorner* corner() const { return fCorner; }
   ArrRuler* ruler() const { return fRuler; }
   ArrOverview* overview() const { return fOverview; }
   Button* playButton() const { return fPlayBtn; }
@@ -347,6 +364,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::unordered_map<std::string, int> fTrackIndex;
   double fBeat = 0, fCursor = 0, fLastMeterT = -1;
   float fMasterScale = 1;
+  ArrCorner* fCorner = nullptr;             // the buttons over the headers
+  View* fHdrWin = nullptr;                  // the Track controls window (hdrWindow() asks if it is still there)
   struct { int edge = 0; float y0 = 0, h0 = 0, v0 = 0; } fMasterSize;
   struct MapJob { std::atomic<bool> done{false}; std::vector<MasterMap::Cell> cells; std::string error; };
   std::shared_ptr<MapJob> fMapJob;          // the lane's measurement, worked out on a thread of its own
@@ -489,6 +508,7 @@ class ArrHeaders : public View {
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
   SkRect iconRect(int track) const;                // the instrument picture box
+  SkRect gridRect(int track, int part) const;      // a part's square in the grid layout; empty = not shown
   SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
                                                    // 5 the add-track row, 6 + Audio, 7 + Instrument
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
@@ -499,6 +519,10 @@ class ArrHeaders : public View {
   void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + 18, bounds().width() - 48, laneTopV(track, lane) + 34)); }
   int dropIndex = -1;  // where a dragged track would land (drawn as a line), -1 = none
   std::string dropGroup;
+
+  void paintGridRow(SkCanvas* c, const Ctx& x, int track, const HdrLayout& L);
+  // the small parts can be used: always on the grid, from 40 points on in the starting look
+  bool partsOn(int track) const { return fS->hdrGrid(track) || fS->rowHeight(track) >= 40; }
 
  private:
   float laneTopV(int track, int lane) const;

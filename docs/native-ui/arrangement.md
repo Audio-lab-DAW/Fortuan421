@@ -231,3 +231,21 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - `masterMenu` is the header's Map button. Both edges of the lane drag its height (`masterEdge`, `masterDrag`), also on the header.
 - Settings: `arrange.master`, `arrange.masterBeats`, `arrange.masterScale`.
 - Other than in the web app, the song is not measured by itself while stopped: the engine cannot play while it renders.
+
+## Track controls (task RST-A)
+
+The window behind the Controls button over the track headers (`arrange/hdr_window.*`), as in the web app's `#hczEd`. The model is
+`arrange/hdr_layout.*` and draws nothing per frame.
+
+- Every part of a header sits on a grid of 10 x 5 squares; the colour strip snaps to a side. A part dropped on others moves them out
+  of the way (`HdrLayout::place`), or the drop is refused. Icon, name, level meter, volume, Mute and Solo can be resized.
+- `HdrLayouts::of(track, height)` gives a track's layout, or null for the starting look. Null means that `ArrHeaders` draws the row with
+  its own code, so nothing moves until somebody moves it. With a layout, `ArrHeaders::gridRect` places the parts, and
+  `buttonRect`, `volRect`, `panRect`, `iconRect`, `meterRect` and `foldRect` follow it, so clicks and drags use the same code.
+- A track shows the rows that fit. Under 69 points it uses the small set, and the Compact layout if there is one.
+- Shared layouts are the setting `arrange.hdr.layout`. The four switches `arrange.hdr.*` follow the normal one. A right-click on Controls
+  opens these switches.
+- Per track keeps only the difference from the shared layout in the song, `track.hczd = {norm, cmp}`, one undo step per change.
+- A new header button needs an entry in `HdrPart` and `kInfo`, a picture in `drawHdrPart`, a state in `ArrangeScreen::hdrState` and an
+  action in `cmds/track_menu.cpp` (`headerPart`).
+- Tests: `tests/headers_test.cpp` (ctest `headers`).
