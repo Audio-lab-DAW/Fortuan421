@@ -1049,11 +1049,13 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     fWaveH->showClip = clipWave;
     invalidate();
   };
-  cw->add<MapToggle>("Heat", &heatWave, wset, "Heat colours: yellow and red where it gets loud (off: white)");
+  cw->add<MapToggle>("Heat", &heatWave, wset, "Heat map colours: blue is quiet, yellow and orange are loud (off: white)");
   cw->add<MapToggle>("Beat", &beatWave, wset, "The beat lines");
   cw->add<MapToggle>("Bars", &barsWave, wset, "The bar lines");
   cw->add<MapToggle>("Clip", &clipWave, wset, "Mark where the sound clips");
   fWaveH = wv->add<HistoryView>(HistoryView::Wave, 60, 30);
+  fWaveH->heatPow = 0.7f;
+  fWaveH->linear = true;
   fWaveH->grow();
   fWaveH->widthPct(100);
   YGNodeStyleSetMargin(fWaveH->node(), YGEdgeRight, 1);

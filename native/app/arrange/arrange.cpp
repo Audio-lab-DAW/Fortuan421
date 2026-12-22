@@ -633,7 +633,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
         if (!mm[q]) continue;
         any = true;
         float lv = mm[q] / 255.f, hh = (mh - 8) * std::min(1.f, lv);
-        SkColor col = lv >= 0.99f ? 0xffff5a5a : mix(0xff3fcf8e, 0xff1f6e4b, std::min(1.f, lv * 1.2f));
+        SkColor col = lv >= 0.99f ? 0xffff1d6e : HistoryView::heatColor((20 * std::log10(lv) + 48) / 48);  // the old app's heat map
         c->drawRect(SkRect::MakeLTRB(xOf((double)q) + 0.5f, my + mh / 2 - hh / 2, xOf((double)q + 1) - 0.5f, my + mh / 2 + hh / 2), fillP(col));
       }
       if (!any && mm.empty()) textAt(c, x, "Play the song to draw its map", std::max(clip.left(), 0.f) + 12, my + mh / 2 + 4, 11, withAlpha(th.mut, 0.6f));

@@ -152,6 +152,9 @@ int main(int argc, char** argv) {
     check(!hv->hidden() && hv->kind() == ui::HistoryView::Wave, "the strips show the scrolling wave in the pan screen");
     check(hv->pushed() >= 60, "every meter line becomes a column (" + std::to_string(hv->pushed()) + " in 3 s)");
     check(hv->columnsDrawn > 0 && hv->columnsDrawn <= (int)hv->pushed() + 2, "each column is drawn into the ring once (" + std::to_string(hv->columnsDrawn) + ")");
+    using HV = ui::HistoryView;  // the old app's heat map: blue is quiet, yellow and red are loud (it was all green once)
+    check(HV::heatColor(0.22f) == 0xff2f6bff && HV::heatColor(0.65f) == 0xffffd23f && HV::heatColor(1) == 0xffff5f46 && hv->heat,
+          "the scrolling wave has its heat colours");
     int moved = 0, jumps = 0;
     for (size_t i = 61; i < histPos.size(); ++i) {  // after the first second
       double d = histPos[i] - histPos[i - 1];

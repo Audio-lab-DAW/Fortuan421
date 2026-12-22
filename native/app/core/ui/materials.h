@@ -144,6 +144,11 @@ class HistoryView : public View {
   // task WLP: the web Map's view switches. mark bits per column: 1 a beat, 2 a bar, 4 the sound clipped
   enum Mark : uint8_t { kBeat = 1, kBar = 2, kClip = 4 };
   bool showBeat = true, showBar = true, showClip = true, heat = true, hold = true;
+  // the old app's wave: heat colour by the column's loudness (level ^ heatPow, 16 steps: 0.7 on the Map, 0.5 in the
+  // Mixer), and on the Map the height is the level itself (linear) instead of the meters' dB scale
+  float heatPow = 0.5f;
+  bool linear = false;
+  static SkColor heatColor(float v);  // 0..1: dark blue, blue, turquoise, yellow, orange, red (the old app's heat map)
   void clear();
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;

@@ -475,6 +475,15 @@ void MeterPass::flush(SkCanvas* c, const Theme& th) {
 
 double HistoryView::fps = 60;
 
+SkColor HistoryView::heatColor(float v) {
+  static constexpr struct { float at; SkColor c; } kHeat[] = {{0, 0xff1b2a6b}, {0.22f, 0xff2f6bff}, {0.45f, 0xff25d0c8},
+                                                             {0.65f, 0xffffd23f}, {0.85f, 0xffff8a1f}, {1, 0xffff5f46}};
+  v = std::clamp(v, 0.f, 1.f);
+  int i = 1;
+  while (i < 5 && v > kHeat[i].at) ++i;
+  return mix(kHeat[i].c, kHeat[i - 1].c, (v - kHeat[i - 1].at) / (kHeat[i].at - kHeat[i - 1].at));
+}
+
 const char* HistoryView::kindName(Kind k) { return k == Wave ? "Wave" : k == Field ? "Stereo field" : "Spectrogram"; }
 
 HistoryView::HistoryView(Kind k, float w, float h) : fKind(k) {
@@ -536,8 +545,9 @@ void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t 
   const float pk = std::max(l, r);
   const size_t frames = sc.size() / 2;
   if (fKind == Wave) {
-    col.a = histLevel(l);
-    col.b = histLevel(r);
+    col.a = linear ? std::clamp(l, 0.f, 1.f) * 0.94f : histLevel(l);
+    col.b = linear ? std::clamp(r, 0.f, 1.f) * 0.94f : histLevel(r);
+    col.c = std::clamp(pk, 0.f, 1.f);
   } else if (fKind == Field) {
     // where the sound sits (balance -1 left .. +1 right) and how wide it is (0 mono .. 1 opposite phase)
     double sl = 0, sr = 0, sm = 0, ss = 0;
@@ -628,10 +638,9 @@ void HistoryView::drawCol(SkCanvas* rc, const Col& col, float x0, float w, float
       p.setColor(SkColorSetARGB(24, 255, 255, 255));
       rc->drawRect(SkRect::MakeLTRB(x0, 0, x0 + 1, h), p);
     }
-    const float big = std::max(col.a, col.b);
-    p.setColor(heat ? (big > 0.97f ? 0xffff6b3d : big > 0.85f ? 0xfff2c94c : 0xff2fd06a) : 0xffe8ecf4);
+    const int step = std::min(15, (int)(std::pow(col.c, heatPow) * 16));
+    p.setColor(heat ? heatColor((step + 0.5f) / 16) : 0xffe8ecf4);
     if (col.a > 0) rc->drawRect(SkRect::MakeLTRB(x0, mid - col.a * (mid - 1), x0 + w, mid), p);
-    p.setColor(heat ? (big > 0.97f ? 0xffd9502b : big > 0.85f ? 0xffc9a43a : 0xff1fa35a) : 0xffb9bfca);
     if (col.b > 0) rc->drawRect(SkRect::MakeLTRB(x0, mid, x0 + w, mid + col.b * (h - mid - 1)), p);
     if ((col.mark & kClip) && showClip) {
       p.setColor(0xffff2d55);
