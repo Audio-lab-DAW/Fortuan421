@@ -65,6 +65,27 @@ double sceneBpm(const std::string& s) {
   return b > 0 ? b : 120;
 }
 
+}  // namespace
+
+bool reducesGain(const std::string& t) {
+  static const char* kTypes[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess"};
+  for (const char* k : kTypes) if (t == k) return true;
+  return false;
+}
+
+float reductionDb(const std::string& t, const float* v, int n) {
+  auto at = [&](int i) { return i < n && std::isfinite(v[i]) ? v[i] : 0.f; };
+  auto gain = [&](int i) { return i < n && std::isfinite(v[i]) ? -20 * std::log10(std::clamp(v[i], 1e-4f, 1.f)) : 0.f; };  // a linear gain
+  float d = 0;
+  if (t == "limit") d = gain(2);
+  else if (t == "gate" || t == "duck") d = gain(1);
+  else if (t == "dbus") d = -at(5);
+  else if (t == "ott" || t == "mband") d = -std::min({at(0), at(1), at(2)});  // the band turned down the most
+  else if (t == "comp" || t == "glue" || t == "deess") d = -at(0);
+  return std::clamp(d, 0.f, 80.f);
+}
+
+namespace {
 // The test clock: plays in time with the UI frame clock, no sound, no meters.
 class SimEngine : public Engine {
  public:
@@ -199,6 +220,11 @@ class SimEngine : public Engine {
       out.push_back(std::move(s));
     }
     return true;
+  }
+  void reductions(std::unordered_map<std::string, float>& out) override {  // every watched effect breathes between 1 and 11 dB
+    out.clear();
+    if (!gSimMeters || !fPlaying) return;
+    for (auto& [id, type] : fWatch) out[id] = float(6 + 5 * std::sin(fLast * 60.0 / fBpm * 2.1 + (double)id.size()));
   }
   void poll() override {
     if (fDone) { auto d = std::move(fDone); fDone = nullptr; d(true, "test clock"); }

@@ -1161,6 +1161,11 @@ bool DevicesDock::wantsLive() const {
   return false;
 }
 
+void DevicesDock::setReductions(const std::function<float(const std::string&)>& dB) {
+  if (hidden()) return;
+  for (DevicePanel* p : fChain->panels()) if (p->wantsReduction()) p->setReduction(dB(p->state().id));
+}
+
 void DevicesDock::showDevice(const std::string& id) {
   flush();
   fChain->reveal(id);

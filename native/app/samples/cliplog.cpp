@@ -59,6 +59,7 @@ void ClipLog::clear() {
   fP.clear();
   fWave.clear();
   ++fVer;
+  if (onClear) onClear();
 }
 
 }  // namespace fn::smp

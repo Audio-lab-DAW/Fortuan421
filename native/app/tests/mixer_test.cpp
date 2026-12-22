@@ -386,6 +386,72 @@ int main(int argc, char** argv) {
     app.key({true, false, Key::Space, 0});
     settle(1.0);
   }
+  {  // gain reduction: a bar on the strips whose effects can turn the track down, fed on the meters' clock
+    const float lim[3] = {1, 1, 0.5f}, ott[3] = {3, -4, -9}, cmp[2] = {-7, 1};
+    check(std::fabs(song::reductionDb("limit", lim, 3) - 6.02f) < 0.01f && song::reductionDb("ott", ott, 3) == 9 &&
+          song::reductionDb("comp", cmp, 2) == 7 && song::reductionDb("comp", nullptr, 0) == 0 && song::reductionDb("eq", cmp, 2) == 0, "reports become dB");
+    int withC = -1, without = -1, wrong = 0;
+    for (size_t i = 0; i < S->tracks.size(); ++i) {
+      bool red = false;
+      for (auto& f : S->tracks[i].fx) red |= f.on && song::reducesGain(f.type);
+      (red ? withC : without) = (int)i;
+      if (M->strips()[i]->reductionView()->hidden() == red) ++wrong;
+    }
+    check(withC >= 0 && without >= 0 && !wrong, "only strips with a compressor, limiter, gate or ducker have the bar");
+    if (withC >= 0) {
+      ui::MeterView* rv = M->strips()[withC]->reductionView();
+      check(!rv->frame().intersects(M->strips()[withC]->capRect()), "the bar is clear of the fader cap");
+      app.key({true, false, Key::Space, 0});
+      for (int i = 0; i < 40; ++i) frame();
+      check(rv->shownLevel() > 0.02f, "it moves while the song plays (" + std::to_string(rv->shownLevel()) + ")");
+      shot("mixer-reduction");
+      app.key({true, false, Key::Space, 0});
+      settle(1.5);
+      check(rv->shownLevel() == 0, "and is empty after a stop");
+    }
+  }
+  {  // the EQ curve: a still picture, worked out once per change of the track's effects
+    M->opts.pic = ui::MixerPanel::picOf("eq");
+    M->optsChanged();
+    settle(0.3);
+    int ei = -1, slot = -1;
+    for (size_t i = 0; i < S->tracks.size() && ei < 0; ++i)
+      for (size_t k = 0; k < S->tracks[i].fx.size(); ++k) if (S->tracks[i].fx[k].type == "eq") { ei = (int)i; slot = (int)k; break; }
+    ui::MixerStrip* es = nullptr;
+    for (ui::MixerStrip* q : M->strips()) if (q->track() == ei) es = q;
+    check(es && !es->picRect().isEmpty() && es->historyView()->hidden() && es->scopeView()->hidden(), "EQ curve picture on the strips");
+    if (es) {
+      shot("mixer-eq");
+      const int n0 = es->eqDrawn;
+      app.key({true, false, Key::Space, 0});
+      for (int i = 0; i < 60; ++i) frame();
+      app.key({true, false, Key::Space, 0});
+      settle(0.5);
+      check(n0 >= 1 && es->eqDrawn == n0, "playing does not work the curve out again (" + std::to_string(es->eqDrawn) + ")");
+      fm::Tx t = S->store().begin("EQ off");
+      t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)ei), fm::Seg::key(fm::key("fx")), fm::Seg::idx((uint32_t)slot), fm::Seg::key(fm::key("on"))}, fm::Value::boolean(false));
+      t.commit();
+      M->valuesChanged();
+      settle(0.2);
+      check(es->eqDrawn == n0 + 1, "a change of its effects does, once");
+      S->undo();
+      M->valuesChanged();
+      settle(0.2);
+      S->setPicture(-1, "eq");  // the Master's own picture
+      M->songChanged();
+      settle(0.2);
+      ui::MixerStrip* mm = M->master();
+      check(mm && mm->eqDrawn >= 1 && !mm->picRect().isEmpty(), "the Master can show its EQ too");
+      S->undo();
+      M->songChanged();
+      settle(0.2);
+      for (ui::MixerStrip* q : M->strips()) if (q->track() == ei) es = q;
+      const SkRect w = es->winRect(), pr = es->picRect();
+      click(w.left() + pr.centerX(), w.top() + pr.centerY());
+      check(app.arrangement()->selTrack == ei, "a click on the curve selects its track");
+    }
+  }
+  s0 = M->strips()[0];  // a new effect builds the strips again
   M->opts.pic = 0;
   M->optsChanged();
   check(!s0->scopeView()->hidden() && s0->historyView()->hidden(), "Stereo dots brings back the stereo picture");

@@ -681,6 +681,17 @@ void Song::setTop(const char* key, Value v, const char* label) {
   else t.set({fm::Seg::key(k)}, std::move(v));
   t.commit();
 }
+bool Song::anySolo() const {
+  for (const Track& t : tracks) if (t.solo) return true;
+  return false;
+}
+bool Song::clearSolos() {
+  if (!anySolo()) return false;
+  fm::Tx t = fStore.begin("Clear solos");
+  for (size_t i = 0; i < tracks.size(); ++i)
+    if (tracks[i].solo) t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("solo"))}, Value::boolean(false));
+  return t.commit();
+}
 void Song::setBpm(double b) {
   fm::Tx t = fStore.begin("Tempo");
   t.set({fm::Seg::key(fm::key("bpm"))}, Value::num(std::clamp(b, 20.0, 999.0)));
@@ -854,6 +865,46 @@ void Song::addFx(int t, const std::string& type, const std::vector<std::pair<std
 void Song::removeFx(int t, int slot) {
   editFx("Remove effect", t, [&](std::vector<Value>& xs) { if (slot >= 0 && slot < (int)xs.size()) xs.erase(xs.begin() + slot); });
 }
+std::vector<uint8_t> toneOf(const std::vector<float>& L, const std::vector<float>& R, double sr, int n, const std::atomic<bool>* stop) {
+  std::vector<uint8_t> out;
+  const size_t m = L.size();
+  if (n <= 0 || !m || sr <= 0) return out;
+  const float kl = 1 - (float)std::exp(-2 * 3.14159265358979 * 250 / sr), kh = 1 - (float)std::exp(-2 * 3.14159265358979 * 2500 / sr);
+  float a = 0, a2 = 0, b = 0, b2 = 0, g = 0, g2 = 0, q = 0;  // two one-pole filters in a row per edge
+  std::vector<float> t((size_t)n, -1.f);
+  for (int i = 0; i < n; ++i) {
+    if (stop && *stop) return {};
+    const size_t s = m * (size_t)i / (size_t)n, e = std::max(s + 1, m * (size_t)(i + 1) / (size_t)n);
+    double lo = 0, mi = 0, hi = 0;
+    for (size_t k = s; k < e && k < m; ++k) {
+      const float x = R.size() == m ? 0.5f * (L[k] + R[k]) : L[k];
+      a += kl * (x - a); a2 += kl * (a - a2);
+      b += kh * (x - b); b2 += kh * (b - b2);
+      g += kl * (b2 - g);
+      const float m1 = b2 - g;
+      g2 += kl * (m1 - g2);
+      const float ml = m1 - g2, h1 = x - b;
+      q += kh * (h1 - q);
+      const float h = h1 - q;
+      lo += a2 * a2;
+      mi += ml * ml;
+      hi += h * h;
+    }
+    hi *= 2.5;  // highs carry less energy than they are heard
+    const double all = lo + mi + hi;
+    if (all > 1e-9) t[(size_t)i] = (float)((mi * 0.5 + hi) / all);
+  }
+  // a little smoothing, so the colour moves in shapes and not in specks; silence keeps its neighbour's colour
+  float v = 0.5f;
+  for (float x : t) if (x >= 0) { v = x; break; }
+  out.resize((size_t)n);
+  for (int i = 0; i < n; ++i) {
+    if (t[(size_t)i] >= 0) v += 0.45f * (t[(size_t)i] - v);
+    out[(size_t)i] = (uint8_t)std::lround(std::clamp(v, 0.f, 1.f) * 255);
+  }
+  return out;
+}
+
 void Song::moveFx(int t, int from, int to) {
   editFx("Move effect", t, [&](std::vector<Value>& xs) {
     if (from < 0 || from >= (int)xs.size()) return;

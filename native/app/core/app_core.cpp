@@ -578,6 +578,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     showDevices(true);
     fDevices->showDevice(fx);
   };
+  fArr->mixer()->openDuck = [this](const std::string& track, const std::string& fx) { fDevices->openDuck(track, fx); };
   fArr->mixer()->checkOn = [this](ui::MixerStrip::Part p) {
     return p == ui::MixerStrip::Dim ? fDim : fFrame->prefs.flag(p == ui::MixerStrip::Mono ? "audio.monoCheck" : "audio.swapLR");
   };
@@ -834,6 +835,7 @@ void AppCore::feedDock() {
     const auto& m = *mp;
     p.setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   });
+  fDevices->setReductions([this](const std::string& id) { return fArr->reduction(id); });
   feedEqs();
   feedDucks();
   feedNotes();

@@ -122,6 +122,45 @@ int main(int argc, char** argv) {
   check(S && std::fabs(S->bpm - 145) < 1e-9, "tempo 145");
   check(A->stats.loads == 1 && A->stats.loadOk, "the scene went to the engine once (" + A->stats.lastLoad + ")");
   check(A->tempoField()->value() == 145, "the tempo field shows 145");
+  {  // feature audit "Information in the picture": loop band, solo lamp, clip marks
+    auto px = [&](float x, float y) { SkPixmap pm; surf->peekPixels(&pm); return pm.getColor((int)x, (int)y); };
+    auto lum = [](SkColor c) { return (int)(SkColorGetR(c) + SkColorGetG(c) + SkColorGetB(c)); };
+    const bool on0 = S->loopOn;
+    const double a0 = S->loopA, b0 = S->loopB;
+    S->setLoop(true, 8, 24);
+    A->timeline()->invalidate();
+    settle(0.2);
+    const SkRect tr = A->timeline()->winRect();
+    const float y = tr.top() + 110;  // inside the first tracks, before their first clip
+    const float in = tr.left() + A->timeline()->xOf(15.3), away = tr.left() + A->timeline()->xOf(27.3);
+    check(lum(px(in, y)) > lum(px(away, y)) + 6, "the loop's bars are lighter than the rest (" + std::to_string(lum(px(in, y))) + " / " + std::to_string(lum(px(away, y))) + ")");
+    shot("loop-band");
+    S->setLoop(on0, a0, b0);
+    A->toggleTrack(2, "solo");
+    A->toggleTrack(4, "solo");
+    check(S->anySolo(), "two tracks soloed");
+    shot("solo-lamp");
+    A->clearSolos();
+    check(!S->anySolo(), "the solo lamp clears every solo");
+    S->undo();
+    check(S->tracks[2].solo && S->tracks[4].solo, "as one undo step");
+    S->redo();
+    A->edited(true);
+    settle(0.3);
+    int ti = 0;
+    while (S->tracks[ti].clips.empty()) ++ti;
+    const double at = S->tracks[ti].clips[0].start + 2;
+    const auto pics = A->timeline()->picturesBuilt;
+    A->setOvers({{S->tracks[ti].id, {at}}});
+    settle(0.1);
+    const SkRect cr = A->timeline()->clipRect(ti, 0);
+    const SkColor tick = px(tr.left() + A->timeline()->xOf(at), tr.top() + cr.top() + 2);
+    check(SkColorGetR(tick) > 220 && SkColorGetG(tick) < 110, "a red tick where the track clipped");
+    check(A->timeline()->picturesBuilt == pics && app.ui().stats().dirtyShare < 0.05, "only the tick is redrawn");
+    shot("clip-marks");
+    A->setOvers({});
+    settle(0.1);
+  }
   std::string scene = S->sceneJson(48000, "");
   check(scene.find("\"nodes\":[") != std::string::npos && scene.find("\"plant\"") != std::string::npos, "the scene has nodes and the instruments");
   shot("arrange-fractals");
@@ -1578,6 +1617,13 @@ int main(int argc, char** argv) {
   app.key({true, false, Key::Right, 0});
   check(clipOf(pid)->start > 0.2, "Right nudges the selected clip later (" + std::to_string(clipOf(pid)->start) + ")");
   app.key({true, false, Key::Z, kPrimary});
+  {  // the waves' low / mid / high tint
+    std::vector<float> x(48000 * 3);
+    for (size_t i = 0; i < x.size(); ++i) x[i] = 0.6f * (float)std::sin(6.283185307 * (i < 48000 ? 60.0 : i < 96000 ? 900.0 : 8000.0) * (double)i / 48000);
+    const auto tn = song::toneOf(x, {}, 48000, 300);
+    check(tn.size() == 300 && tn[50] < 60 && tn[150] > 90 && tn[150] < 170 && tn[250] > 215,
+          "60 Hz, 900 Hz and 8 kHz are low, mid and high (" + std::to_string(tn[50]) + " " + std::to_string(tn[150]) + " " + std::to_string(tn[250]) + ")");
+  }
   // fades on an audio clip: drag the fade-in dot (on an audio track the test adds: the .audiolab has no recordings)
   {
     fm::Tx t = S->store().begin("Add audio track");

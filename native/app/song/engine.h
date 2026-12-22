@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "song/tempo.h"
@@ -52,6 +53,10 @@ struct LiveSpectrum {
 };
 
 struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };  // vel 0 = the key was let go; seconds: its length when known, else 0
+// Effects that turn the sound down (compressors, limiters, gates, duckers, de-essers).
+bool reducesGain(const std::string& fxType);
+// How far such an effect turns the sound down now, in dB (0 = not at all), from its display report v (the engine's "dr").
+float reductionDb(const std::string& fxType, const float* v, int n);
 
 class Engine {
  public:
@@ -92,6 +97,10 @@ class Engine {
   virtual void refreshLatency() {}            // a recording starts: the output's latency is read again
   // Per track id, the meters since the last call; false when nothing new arrived. The master comes as id "@master".
   virtual bool meters(std::vector<std::pair<std::string, Meter>>& out) = 0;
+  // Gain reduction. watch: effect id -> type of the effects whose reduction is shown (only these reports are read).
+  // reductions: per effect id the most it turned down since the last call, in dB; ids without news are left out.
+  virtual void watchReductions(std::unordered_map<std::string, std::string> watch) { fWatch = std::move(watch); }
+  virtual void reductions(std::unordered_map<std::string, float>& out) { out.clear(); }
   virtual void poll() = 0;                    // UI thread, every frame: runs finished load callbacks
 
   // ---- task NUI13: plug-ins (VST3) through the engine's line protocol (plugins, plugparams, plugset, plugvals,
@@ -279,6 +288,7 @@ class Engine {
  protected:
   TempoMap fMap;
   virtual void sendLiveTracks() {}
+  std::unordered_map<std::string, std::string> fWatch;
 };
 
 std::unique_ptr<Engine> makeSimEngine();

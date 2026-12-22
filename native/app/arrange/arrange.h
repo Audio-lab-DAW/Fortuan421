@@ -583,6 +583,11 @@ class ArrangeScreen : public View, public ClipsHost {
   // false on the press = not drawing). clipDrawEnd: Esc, false when it was off
   std::function<bool(int phase, const std::string& clipId, SkPoint p, const SkRect& body, uint32_t mods, int clicks)> clipDraw;
   std::function<bool()> clipDrawEnd;
+  // Where it clipped: beats per track id where the sound went over 0 dB, drawn as red ticks on the clips' top edge
+  void setOvers(std::map<std::string, std::vector<double>> o);
+  const std::map<std::string, std::vector<double>>& overs() const { return fOvers; }
+  int songsOpened() const { return fSongsOpened; }  // counts up with every song that comes up
+  void clearSolos();
   // task NGP7: drawn over the clips, under the playhead (phrase lines, the energy arc); x = (beat - x0) * ppb
   std::function<void(SkCanvas*, const SkRect& area, double x0, double ppb)> timelineOver;
   // task NGP8: a tool whose gestures live outside the arrangement (the Pitch tool): phase 0 press, 1 drag, 2 up, on an audio
@@ -594,6 +599,8 @@ class ArrangeScreen : public View, public ClipsHost {
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }
+  // how far an effect turns its track down now, in dB (0 = not at all, or not an effect that does)
+  float reduction(const std::string& fxId) const { auto it = fRed.find(fxId); return it == fRed.end() ? 0 : it->second; }
   // task NGP samples: every meter step (30 a second while the screen ticks): beat, playing, the engine's new meters (or null)
   std::function<void(double, bool, const std::vector<std::pair<std::string, song::Meter>>*)> onMeters;
   // stats for tests and the PR: frames ticked, playhead strips invalidated
@@ -757,6 +764,10 @@ class ArrangeScreen : public View, public ClipsHost {
   song::Meter fMasterNow;
   bool fSelMaster = false;
   int fSelMasterOver = -1;
+  std::unordered_map<std::string, float> fRed;  // effect id -> dB it turns down now
+  std::unordered_map<std::string, double> fRedAt;
+  fm::Value fRedOf;  // the song the watch list was made for
+  bool takeReductions(double now, bool playing);
   std::unordered_map<std::string, int> fTrackIndex;
   std::chrono::steady_clock::time_point fStopAt{};  // the last press of Stop
   double fBeat = 0, fCursor = 0, fLastMeterT = -1;
@@ -874,6 +885,23 @@ class ArrangeScreen : public View, public ClipsHost {
   // warp renders (stage 7b): one worker per render, joined when the screen goes
   void prepareWarps();
   std::vector<std::thread> fWarpThreads;
+  // the waves' low / mid / high tint: measured once per audio file on one worker thread after opening
+  struct ToneJob {
+    struct Item { std::string buf, wav; int n; std::vector<uint8_t> tone; };
+    std::vector<Item> items;
+    const song::Song* song = nullptr;
+    std::atomic<bool> stop{false}, done{false};
+    std::thread th;
+    ~ToneJob() { stop = true; if (th.joinable()) th.join(); }
+  };
+  std::unique_ptr<ToneJob> fTone;
+  std::set<std::string> fToneTried;
+  void measureTones();
+  void takeTones();
+  bool fTonesOn = true;
+ public:
+  void tonesChanged();  // Settings: Low, mid and high in waveforms
+ private:
   std::set<std::string> fWarpTried;
   std::shared_ptr<std::atomic<int>> fWarpDone = std::make_shared<std::atomic<int>>(0), fWarpPending = std::make_shared<std::atomic<int>>(0);
  public:
@@ -922,6 +950,9 @@ class ArrangeScreen : public View, public ClipsHost {
   void buildTopSlot();
   bool fHdrRight = false;
   View *fTopSlot = nullptr, *fTransportRow = nullptr;
+  std::map<std::string, std::vector<double>> fOvers;
+  int fSongsOpened = 0;
+  Button* fSoloBtn = nullptr;
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
   std::unique_ptr<View> fBottomOwn;
   ArrMapPanel* fMap = nullptr;

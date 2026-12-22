@@ -1,8 +1,10 @@
 // Fortuan Native (task NGP samples): app wiring (see install.h).
 #include "samples/install.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <map>
 
 namespace fn::smp {
 
@@ -111,6 +113,7 @@ SamplesFeature::SamplesFeature(frame::AppFrame& f, ui::Window& w, ui::ArrangeScr
     // playing as the meter hook last saw it; a hook that went quiet for 1.5 s means the transport stopped
     return playing.load() && wallNow() - lastTick.load() < 1.5;
   });
+  clipLog.onClear = [this] { marks(); };
   if (arr) arr->onMeters = [this](double beat, bool pl, const std::vector<std::pair<std::string, song::Meter>>* m) { meters(beat, pl, m); };
 }
 
@@ -120,7 +123,22 @@ void SamplesFeature::meters(double beat, bool pl, const std::vector<std::pair<st
   playing = pl;
   lastTick = wallNow();
   if (!m || !pl) return;
+  if (fArr && fArr->songsOpened() != fLogOf) {  // another song: its own log
+    if (fLogOf) clipLog.clear();
+    fLogOf = fArr->songsOpened();
+  }
   for (auto& [id, v] : *m) clipLog.feed(id, std::max(v.l, v.r), beat);
+  marks();
+}
+
+// the clip log's places as red ticks on the arrangement's clips; only looked at again when the log changed
+void SamplesFeature::marks() {
+  if (!fArr || clipLog.version() == fMarksAt) return;
+  fMarksAt = clipLog.version();
+  std::map<std::string, std::vector<double>> o;
+  for (const ClipPlace& p : clipLog.places()) if (p.track != "@master") o[p.track].push_back(p.firstBeat);
+  for (auto& [id, b] : o) std::sort(b.begin(), b.end());
+  fArr->setOvers(std::move(o));
 }
 
 ui::View* SamplesFeature::openBrowser(SampleBrowser** out) { return openSampleBrowser(fWin, lib, sampleHost, out); }
