@@ -45,7 +45,7 @@ Tips:
 #### `Hammers` box
 Shapes how the felt hammers hit the strings:
 - **Hardness** (`0 to 100 %`, default `55 %`): firmness of the hammer felt. Low values (`10–35 %`) give a soft, round, dark ballad tone; high values (`70–100 %`) produce a bright, crisp, singing attack. Playing harder on your keyboard *always* makes the strike shorter and brighter on top of this knob.
-- **Dynamics** (`0 to 100 %`, default `50 %`): sets the volume span between your softest and hardest key velocities, from a tight, mix-ready **`18 dB`** at `0 %` up to a wide concert-hall **`50 dB`** at `100 %`.
+- **Dynamics** (`0 to 100 %`, default `34 %`): sets the volume span between your softest and hardest key velocities, from a tight, mix-ready **`18 dB`** at `0 %` up to a wide concert-hall **`50 dB`** at `100 %`.
 - **Strike point** (`6 to 20 %`, default `12 %`): where along the string's length the hammer strikes (roughly `1/17` to `1/5` from the end, default `~1/8`). Lower values (`6–10 %`, closer to the bridge/end) sound thinner, brighter, and more nasal; higher values (`15–20 %`, further inward) cancel upper harmonics for a rounder, hollower, softer tone.
 - **Felt mute** (`0 to 100 %`, default `0 %`): lowers a strip of cloth felt between the hammers and the strings — the practice/moderator pedal found on upright pianos. Softens the hammer blow, darkens upper partials, rolls off presence and treble, and gives a hushed, intimate, close-up sound.
 
@@ -76,13 +76,13 @@ Shapes the piano's characteristic two-stage envelope and damping:
 
 #### `Body` box
 Models the wooden cabinet, soundboard, sympathetic strings, and lid:
-- **Body** (`0 to 100 %`, default `75 %`): picks the piano. Above `85 %` it is the concert grand (Steinway B), `45–85 %` the studio grand (Yamaha C5), below `45 %` the upright (Knight). Within each one, higher is bigger and fuller, lower is smaller and thinner.
-- **Soundboard** (`0 to 100 %`, default `15 %`): adds extra short, woody ringing on top of what the measured pianos already have.
-- **Resonance** (`0 to 100 %`, default `45 %`): the other strings ringing along. Subtle without the pedal (only the highest strings, which have no dampers), rich and blooming while you hold the sustain pedal (`CC 64`).
-- **Lid** (`0 to 100 %`, default `65 %`): opens or closes the piano lid, sweeping both `2.6 kHz` presence and a `5.5 kHz` treble shelf from closed and dark (`0 %`) to wide-open concert sparkle (`100 %`).
+- **Body** (`0 to 100 %`, default `82 %`): picks the piano. Above `85 %` it is the concert grand (Steinway B), `45–85 %` the studio grand (Yamaha C5), below `45 %` the upright (Knight). Within each one, higher is bigger and fuller, lower is smaller and thinner.
+- **Soundboard** (`0 to 100 %`, default `20 %`): adds extra short, woody ringing on top of what the measured pianos already have.
+- **Resonance** (`0 to 100 %`, default `45 %`): the other strings ringing along. Subtle without the pedal (only the highest strings, which have no dampers). While you hold the sustain pedal (`CC 64`) every string answers in a long, soft wash, at `45 %` about as strong as on a real concert grand.
+- **Lid** (`0 to 100 %`, default `62 %`): opens or closes the piano lid, sweeping both `2.6 kHz` presence and a `5.5 kHz` treble shelf from closed and dark (`0 %`) to wide-open concert sparkle (`100 %`).
 
 #### `Space` box
-- **Room** (`0 to 100 %`, default `12 %`): blends an acoustic room around the piano (`0.8–1.4 s` stereo network), from dry close miking (`0–10 %`) to a warm recital hall (`30–60 %`).
+- **Room** (`0 to 100 %`, default `16 %`): blends an acoustic room around the piano (`0.8–1.4 s` stereo network), from dry close miking (`0–10 %`) to a warm recital hall (`30–60 %`).
 - **Width** (`0 to 100 %`, default `80 %`): stereo width of the piano.
 - **Listen from** (`Player`, `Audience`, `Mono`; default **`Player`**):
   - **`Player`**: bass on the left, treble on the right — sitting at the bench.
@@ -111,10 +111,10 @@ Every preset is voiced independently and level-matched within roughly `2 dB`:
 - **Basics (1):**
   - **Default**: the studio grand as measured, in a small room.
 - **Starting points (8):**
-  - **Concert Grand**: the Steinway in a hall, wide and full (`Body 100%`, `Room 24%`, `Resonance 55%`).
-  - **Studio Grand**: the Yamaha, close and dry, with a little more of the action (`Body 75%`, `Room 8%`, `Hammer 38%`).
+  - **Concert Grand**: the Steinway in a hall, wide and full (`Body 100%`, `Room 28%`).
+  - **Studio Grand**: the Yamaha, close and dry, with a little more of the action (`Body 83%`, `Room 14%`, `Hammer 38%`).
   - **Jazz Grand**: warm Steinway with softer hammers and a lower lid (`Body 90%`, `Hardness 44%`, `Lid 54%`).
-  - **Bright Pop Grand**: hard, bright hammers and tight dynamics that cut through a mix (`Body 70%`, `Hardness 82%`, `Lid 84%`, `Dynamics 32%`).
+  - **Bright Pop Grand**: hard, bright hammers and tight dynamics that cut through a mix (`Body 76%`, `Hardness 82%`, `Lid 84%`, `Dynamics 32%`).
   - **Upright Piano**: the Knight upright with lively key sound (`Body 25%`, `Hammer 42%` / `Key 42%`).
   - **Felt Piano**: the upright with felt between hammers and strings (`Felt mute 60%`, `Hammer 52%` / `Key 62%` / `Damper 58%`). Hushed and close, with the mechanism right in your ear.
   - **Honky-tonk**: a saloon upright whose strings drifted apart (`Unison 9 ct`, `Condition 38%`, `Hardness 74%`).
