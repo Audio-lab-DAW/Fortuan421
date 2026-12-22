@@ -5,6 +5,7 @@
 #include "arrange/lane_hand.h"
 #include "arrange/sections.h"
 #include "arrange/audio_bar.h"
+#include "arrange/bar_buttons.h"
 #include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
@@ -229,6 +230,7 @@ void ArrangeScreen::selectTrack(int t) {
   fHeaders->invalidate();
   if (!fMixer->hidden()) fMixer->valuesChanged();  // the selected channel's frame
   if (onSelTrack) onSelTrack(t);
+  captureChanged();
   if (onPlace) onPlace();
   viewChanged();
 }
@@ -1046,6 +1048,7 @@ bool ArrangeScreen::tick(double now) {
       const song::Meter* mm = nullptr;
       if (changed) for (auto& [id, v] : m) if (id == "@master") mm = &v;
       loud.step(now, mm, pl);
+      static_cast<MixerButton*>(fMixerBtn)->levels(fMeters, fMasterNow.l * float(changed), fMasterNow.r * float(changed));
       fSpecTail = analysers.step(now, fBeat, pl);
       viz.step(now);
     }

@@ -121,7 +121,7 @@ add_library(fn_core STATIC
   arrange/throw.cpp
   arrange/visualizer.cpp
   arrange/controls.cpp
-  arrange/bar_extras.cpp
+  arrange/bar_buttons.cpp arrange/bar_extras.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp
@@ -476,6 +476,9 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_loud_test PRIVATE fn_core)
   endif()
+  add_executable(fortuan_native_bar_test tests/bar_test.cpp)
+  target_compile_definitions(fortuan_native_bar_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  target_link_libraries(fortuan_native_bar_test PRIVATE fn_core)
   add_executable(fortuan_native_monkey_test tests/monkey_test.cpp)
   target_link_libraries(fortuan_native_monkey_test PRIVATE fn_core)
   # names full of special characters in every window: text that is cut in the middle of a character ends the app on the Mac
@@ -528,6 +531,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME clip_menu COMMAND fortuan_native_clip_menu_test --out ${CMAKE_BINARY_DIR}/clip-menu-out)
   add_test(NAME samples COMMAND fortuan_native_samples_test --out ${CMAKE_BINARY_DIR}/samples-out)
   add_test(NAME loud COMMAND fortuan_native_loud_test --out ${CMAKE_BINARY_DIR}/loud-out)
+  add_test(NAME bar COMMAND fortuan_native_bar_test --out ${CMAKE_BINARY_DIR}/bar-out)
   add_test(NAME theme COMMAND fortuan_native_theme_test --out ${CMAKE_BINARY_DIR}/theme-out)
   add_test(NAME names COMMAND fortuan_native_names_test --out ${CMAKE_BINARY_DIR}/names-out)
   add_test(NAME monkey COMMAND fortuan_native_monkey_test --out ${CMAKE_BINARY_DIR}/monkey-out --steps 400)

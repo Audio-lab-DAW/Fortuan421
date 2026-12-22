@@ -62,9 +62,14 @@ void ArrangeScreen::setGridStyle(bool left, const std::string& id) {
   if (onPref) onPref(left ? "arrange.gridDock" : "arrange.gridAfter", id);
 }
 
+// a narrow bar has room for "Lat" alone; whether it acts is its lit face
+void ArrangeScreen::latencyText() {
+  if (fLatBtn) fLatBtn->setText(fLatSmall ? "Lat" : latency == 1 ? "Latency auto" : "Latency");
+}
+
 void ArrangeScreen::setLatency(int m) {
   latency = std::clamp(m, 0, 2);
-  fLatBtn->setText(latency == 1 ? "Latency auto" : "Latency");  // task WLP: drawn in capitals, lit while it acts
+  latencyText();
   layoutMode();
   fTimeline->dropPictures();
   fTimeline->invalidate();
