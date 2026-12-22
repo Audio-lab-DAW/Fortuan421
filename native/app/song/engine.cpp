@@ -118,6 +118,25 @@ class SimEngine : public Engine {
     }
     return true;
   }
+  bool eqSpectra(std::vector<EqSpectrum>& out) override {  // made up: a bass hump and air, moving with the beat
+    out.clear();
+    if (!gSimMeters || !fPlaying || eqIds.empty()) return false;
+    const double t = fLast * 60.0 / fBpm;
+    for (size_t a = 0; a <= eqIds.size();) {
+      const size_t b = std::min(eqIds.find(',', a), eqIds.size());
+      EqSpectrum s;
+      s.id = eqIds.substr(a, b - a);
+      a = b + 1;
+      for (int i = 0; i < 200; ++i) {
+        const double u = i / 199.0, k = (u - 0.27) / 0.08, m = (u - 0.6) / 0.2;
+        s.post.push_back(float(-58 - 45 * u + (28 - 6 * std::fabs(std::sin(t * 3))) * std::exp(-k * k) + 16 * std::exp(-m * m) + 2 * std::sin(i * 0.9 + t * 7)));
+      }
+      if (("," + eqPre + ",").find("," + s.id + ",") != std::string::npos) { s.pre = s.post; for (float& v : s.pre) v += 5; }
+      s.moves = {0, float(-3 * std::fabs(std::sin(t * 3)))};
+      out.push_back(std::move(s));
+    }
+    return true;
+  }
   void poll() override {
     if (fDone) { auto d = std::move(fDone); fDone = nullptr; d(true, "test clock"); }
     auto q = std::move(fLater);

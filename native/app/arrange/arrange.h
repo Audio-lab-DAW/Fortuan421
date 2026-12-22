@@ -142,6 +142,14 @@ class ArrangeScreen : public View, public ClipsHost {
   View* bottom() const { return fBottom; }
   ArrMapPanel* mapPanel() const { return fMap; }
   void toggleMap();
+  void showMap(bool on);
+  std::function<void(bool)> onMapShown;  // shown or hidden by hand (AppCore remembers it)
+  // Settings > Layout: the rows of the window. topSlot() lies between the tab bar and the tracks; AppCore puts the
+  // devices dock, the transport bar and the Map there or into bottom(), in the chosen order
+  View* topSlot() const { return fTopSlot; }
+  View* transportRow() const { return fTransportRow; }
+  void setHeadersRight(bool on);
+  bool headersRight() const { return fHdrRight; }
   CpuMeter* cpuMeter() const { return fCpu; }
   void frameStateChanged();  // on/off looks of the bars follow (commands' checked states, loop, tool, follow)
   std::function<float()> devicesHeight;                 // set by AppCore: the devices panel's height, also while it is hidden
@@ -243,6 +251,12 @@ class ArrangeScreen : public View, public ClipsHost {
   // frame, and the whole turn is one undo step. pid as in song/knobs.h, or "ms" = the master volume. n = 0..1.
   void turnKnob(const std::string& pid, double n);
   void holdKnob(const std::string& pid, bool on);  // a touch-sensitive knob in the hand: the turn ends on release, not by itself
+  // macros (devices/macros.h, macro_turn.cpp): a macro moves its knobs, a linked knob moves its macro back
+  void turnMacro(int track, const std::string& item, double v, double v2, int phase);  // 0 press, 1 move, 2 let go
+  void setMacro(int track, fm::Value macro, bool live);
+  void learnMacro(int track, const std::string& item);  // the link button; the same one again (or "") stops
+  bool macroLinked(const std::string& pid) const;       // this knob moves together with others: turn it with turnKnob
+  std::function<void(const std::string& item)> onMacroLearn;
   double knobNow(const std::string& pid) const;    // 0..1, a turn in progress included; -1 = no such knob
   void noteKnob(const std::string& pid) { fLastKnob = pid; fMoved[pid] = std::chrono::steady_clock::now(); }  // the last knob touched (command auto.lastKnob)
   const std::string& lastKnob() const { return fLastKnob; }
@@ -294,6 +308,15 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(int track, double beat)> importAudioAt;  // set by the file services: asks for files, places them there
   void viewChanged();          // x0/ppb/y0 moved: redraw the areas that depend on them
   float rowTop(int track) const { return fRowY[track]; }
+  // while a track is dragged: how far each row is drawn from its place, and the dragged rows, which are drawn last
+  std::vector<float> rowShift;
+  int heldRow = -1, heldRows = 0;
+  float shiftOf(int row) const { return rowShift.size() + 1 == fRowY.size() ? rowShift[row] : 0; }
+  bool isHeld(int row) const { return heldRow >= 0 && row >= heldRow && row < heldRow + heldRows; }
+  int drawRow(int i) const {
+    const int n = (int)fRowY.size() - 1;
+    return heldRow < 0 || i < heldRow ? i : i < n - heldRows ? i + heldRows : i - (n - heldRows) + heldRow;
+  }
   float rowHeight(int track) const;
   float fTrackScale = 1;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
@@ -354,6 +377,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // drawn on a clip
   std::function<void()> onClipsChanged;
   std::function<void(const std::string& clipId, std::vector<MenuItem>& items)> clipMenuExtra;
+  std::function<std::vector<MenuItem>(const std::string& clipId, std::vector<MenuItem> own)> clipMenuBuild;  // the menu's final order (rest/clip_menu.cpp)
   std::function<void(SkCanvas*, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;
   // task NGP7: drawn over the clips, under the playhead (phrase lines, the energy arc); x = (beat - x0) * ppb
   std::function<void(SkCanvas*, const SkRect& area, double x0, double ppb)> timelineOver;
@@ -467,6 +491,8 @@ class ArrangeScreen : public View, public ClipsHost {
   float fStayX = -1;           // "stay": where the playhead was on screen when Play was pressed
   bool fFollowHeld = false;    // you scrolled while playing and follow waits for the next Play
   bool fPhHeld = false, fPhWas = false;  // the playhead is held by the mouse; the song played when it was grabbed
+  bool fStarting = false;     // play() was sent and the engine's thread has not started yet: keep looking
+  double fStartingAt = -1;    // when tick() first saw that
   bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
   std::string fWorkDir;
   ArrTimeline* fTimeline = nullptr;
@@ -510,6 +536,11 @@ class ArrangeScreen : public View, public ClipsHost {
   std::map<std::string, Turn> fTurns;      // knob_turn.cpp
   std::set<std::string> fHands;            // knobs held by a hand on the controller
   bool fMasterLive = false;
+  struct Learn { std::string tid, item, pid; bool made = false; std::map<std::string, double> base; } fLearn;
+  bool fMacroBusy = false;                 // a macro is moving its knobs: they do not move it back
+  std::vector<std::string> fMacroHeld;     // the knobs that follow the one in the hand
+  void macroTouched(const song::Knob& k, double n, int phase);
+  void macroLearnTouch(const song::Knob& k, double n, int phase);
   void writeTurn(const std::string& pid, double n);
   void endTurn(const std::string& pid);
   bool stepTurns(double now);              // once a frame; true while a turn is open
@@ -556,6 +587,9 @@ class ArrangeScreen : public View, public ClipsHost {
   long long fKickLook = -1;
   float fPlayFlash = 0, fKickAvg = 0;
   double fKickBeat = -1;
+  void buildTopSlot();
+  bool fHdrRight = false;
+  View *fTopSlot = nullptr, *fTransportRow = nullptr;
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
   std::unique_ptr<View> fBottomOwn;
   ArrMapPanel* fMap = nullptr;
@@ -588,8 +622,12 @@ class ArrTimeline : public View {
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void dropPictures() { fPics.clear(); }
   // ---- hands.cpp
-  bool tick(double now) override;                      // the glide after a drag of empty space
-  void stopGlide() { fVel = {0, 0}; }
+  bool tick(double now) override;                      // the glide after a drag of empty space, and the wheel's
+  void stopGlide() { fVel = {0, 0}; fWheel = {}; }
+  // the wheel eases out (40 ms) instead of jumping a notch at a time; points, or the log of a zoom factor
+  void wheelPan(float dx, float dy, bool precise);
+  void wheelZoomBy(double f, float x);
+  void wheelHeightBy(double f, float y);
   bool holding() const { return fG == G::Hand || fG == G::Pan || fVel.x() != 0 || fVel.y() != 0; }
   bool cancelHand();
   static double (*handClock)();                        // seconds; the tests put their own clock here
@@ -623,6 +661,12 @@ class ArrTimeline : public View {
   std::vector<std::string> fCopyIds, fCopySrc;
   size_t fSteps0 = 0;
   std::vector<Orig> fOrig;
+  struct Wheel { double x = 0, y = 0, zoom = 0, tall = 0; bool on() const { return x != 0 || y != 0 || zoom != 0 || tall != 0; } } fWheel;
+  double fWheelT = 0;
+  float fWheelX = 0, fWheelY = 0;
+  bool wheelStep(double now);
+  void wheelStart();
+  void tallerAt(double f, float y);
   int fGhost = -1;  // a clip held where it has no track: the row a new track goes to when it is let go
   int ghostRow(SkPoint p) const;
   void drawGhost(SkCanvas* c, const Ctx& x);
@@ -674,13 +718,31 @@ class ArrHeaders : public View {
   SkRect panRect(int track) const;  // the pan arc (a knob: drag it)
   SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕; -1 = the + of a track's first lane
   void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + 18, bounds().width() - 48, laneTopV(track, lane) + 34)); }
-  int dropIndex = -1;  // where a dragged track would land (drawn as a line), -1 = none
-  std::string dropGroup;
+  // ---- track_drag.cpp: a dragged track moves with the hand, the others make room
+  bool tick(double now) override;
+  bool cancelDrag();                 // Esc: everything back where it was
+  bool dragging() const { return fDragTrack >= 0 && fMoved; }
+  void fold(int track, bool on);     // the rows below slide over the tracks of the group, or off them
 
  private:
   float laneTopV(int track, int lane) const;
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
+  struct Plan { int at = 0; std::string group; };
+  struct Glide { float from; double t0; };
+  Plan plan(float top, float dx) const;
+  void dragStart(SkPoint p);
+  void dragTo(SkPoint p);
+  void dragEnd(bool keep);
+  bool place(double now);            // the rows' offsets for this moment; true while something still moves
+  std::unordered_map<std::string, Glide> fGlide;
+  std::vector<std::pair<std::string, std::string>> fOrder0;  // id and group of every track before the drag
+  std::string fDragId, fSelId0;
+  SkPoint fDragP{0, 0};
+  float fGrab = 0, fPin = 0;
+  int fDepth0 = 0;
+  bool fStep = false;
+  double fScrollT = 0;
   int fDragTrack = -1, fPanTrack = -1, fVolTrack = -1;
   // the edges of a row change the height (hands.cpp): 1 bottom, -1 top, 0 none
   int edgeAt(SkPoint p, int* track = nullptr, int* lane = nullptr) const;

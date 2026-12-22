@@ -40,8 +40,11 @@ public:
     void set(const std::string& key, double v) {
         for (const ParamInfo& p : params())
             if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); vals_[key] = v; changed(key); return; }
+        if (key == "og") { outDb_ = std::max(-24.0, std::min(24.0, v)); return; }   // the device's Gain fader, for an instrument with no "og" of its own
         setExtra(key, v);
     }
+    double outDb() const { return outDb_; }
+    void setOutDb(double db) { outDb_ = db; }
     // task VE3 (alengine 1.42): a knob's number where it is kept, for the parameter table (engine/core/param_table.h). numRef: the
     // audio thread that owns the instrument asks once (null: the key is not one of params() or has no number yet; set() then
     // does it the first time); setRef then does what set() does with no search and no allocation.
@@ -100,6 +103,16 @@ public:
         }
         for (; k < ev_.size(); k++) fire(ev_[k]);   // events past the block: at its end
         ev_.clear();
+        if (outDb_ != outAt_ || outG_ != 1.f || !outOn_) {
+            const float g = outDb_ == 0 ? 1.f : (float)std::pow(10.0, outDb_ / 20);
+            if (!outOn_) { outOn_ = true; outG_ = g; }
+            if ((g != 1.f || outG_ != 1.f) && n > 0) {   // glides over the block, so a drag never clicks
+                const float d = (g - outG_) / (float)n;
+                for (int i = 0; i < n; i++) { const float k = i == n - 1 ? g : outG_ + d * (float)(i + 1); L[i] *= k; R[i] *= k; }
+                outG_ = g;
+            }
+            outAt_ = outDb_;
+        }
     }
     // task NB, live notes: a controller for the next process() call (audio thread). kind 1 a MIDI controller (num 1 the
     // mod wheel, 64 sustain; v 0..1), 2 pitch bend (v -1..1), 3 channel pressure (v 0..1). True when the instrument takes
@@ -127,6 +140,11 @@ public:
     virtual bool wantsInput() const { return false; }
     virtual void input(const float* x, int n) { (void)x; (void)n; }
     virtual void inputEnd() {}
+
+private:
+    double outDb_ = 0, outAt_ = 0;
+    float outG_ = 1.f;
+    bool outOn_ = false;
 
 protected:
     virtual void reset() {}

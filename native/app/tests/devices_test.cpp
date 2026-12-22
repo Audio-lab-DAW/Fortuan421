@@ -45,7 +45,8 @@ void check(bool ok, const std::string& what) {
 struct TestHost : Host {
   std::string clip;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
-  void requestFrame() override {}
+  int frames = 0;  // how often a frame was asked for
+  void requestFrame() override { ++frames; }
   void setClipboardText(const std::string& s) override { clip = s; }
   std::string clipboardText() override { return clip; }
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
@@ -77,7 +78,7 @@ struct Rig {
     now += 1 / 60.0;
     win.draw(surf->getCanvas(), W, H, 1, now, full);
   }
-  void settle() { for (int i = 0; i < 6; ++i) frame(); }
+  void settle(int n = 6) { for (int i = 0; i < n; ++i) frame(); }
   void png(const std::string& path, SkIRect crop = SkIRect::MakeEmpty()) {
     frame(true);
     SkPixmap pm;
@@ -227,6 +228,33 @@ int main(int argc, char** argv) {
     check(p->state().get(*d, "threshold") > before && last == "threshold", "comp: dragging the dial changes the value");
     check(r.win.stats().dirtyShare < 0.35, "comp: a dial drag redraws only part of the window (" +
           std::to_string((int)(r.win.stats().dirtyShare * 100)) + " %)");
+    {  // while it turns: the change inside the ring, ticks under the value; both go when it is let go
+      ui::Dial* ratio = p->dial("ratio");
+      const SkPoint at = mid(ratio);
+      const double was = p->state().get(*d, "ratio");
+      r.win.pointer({PointerEvent::Move, at.x(), at.y(), 0, 1, 0});
+      r.win.pointer({PointerEvent::Down, at.x(), at.y(), 0, 1, 0});
+      r.frame();
+      check(ratio->turned().empty(), "dial: no number before it moves");
+      for (int i = 1; i <= 20; ++i) { r.win.pointer({PointerEvent::Move, at.x(), at.y() - i * 1.5f, 0, 1, 0}); r.frame(); }
+      check(ratio->turned().size() > 1 && ratio->turned()[0] == '+', "dial: the change shows while it turns (" + ratio->turned() + ")");
+      r.png(out + "/dial-turning.png", SkIRect::MakeWH(1200, 260));
+      r.win.pointer({PointerEvent::Up, at.x(), at.y() - 30, 0, 1, 0});
+      for (int i = 0; i < 40; ++i) r.frame();
+      const uint64_t drawn = r.win.stats().framesDrawn;
+      for (int i = 0; i < 10; ++i) r.frame();
+      check(r.win.stats().framesDrawn == drawn, "dial: nothing runs on after it is let go");
+      ScrollEvent up;
+      up.x = at.x(); up.y = at.y(); up.dy = 10;
+      const float v0 = ratio->value();
+      r.win.scroll(up);
+      check(ratio->value() > v0, "dial: the wheel turned up means more");
+      check(p->state().get(*d, "ratio") > was, "dial: and the value went up");
+      check(ui::Dial::change("1.20 kHz", "2.80 kHz") == "+1.6k" && ui::Dial::change("950 Hz", "1.20 kHz") == "+250" &&
+                ui::Dial::change("\xE2\x88\x92" "6.0 dB", "\xE2\x88\x92" "9.5 dB") == "\xE2\x88\x92" "3.5" && ui::Dial::change("20 %", "65 %") == "+45" &&
+                ui::Dial::change("Off", "Slow").empty(),
+            "dial: the change in short");
+    }
     double r0 = p->state().get(*d, "ratio");
     double t0v = p->state().get(*d, "threshold");
     SkRect pr = p->picture()->winRect();
@@ -267,25 +295,25 @@ int main(int argc, char** argv) {
       check(mods, "comp: Map button opens the modulators");
       float w0 = p->winRect().width();
       r.click(mid(icons[2]));
-      r.settle();
+      r.settle(26);
       check(!p->visualShown() && p->picture()->hidden() && p->winRect().width() < w0 - 150, "comp: the rail hides the visual part");
       r.click(mid(icons[2]));
-      r.settle();
+      r.settle(26);
       check(p->visualShown() && !p->picture()->hidden() && std::fabs(p->winRect().width() - w0) < 0.5f, "comp: and shows it again");
       r.click(mid(icons[4]));
-      r.settle();
+      r.settle(26);
       check(!p->paramsShown() && !p->picture()->hidden() && p->winRect().width() < w0 - 150, "comp: the rail hides the parameters");
       r.click(mid(icons[2]));
-      r.settle();
+      r.settle(26);
       check(p->folded() && p->winRect().width() < 32 && p->winRect().height() > 200, "comp: both hidden = folded to the rail with its sideways title");
-      View* railTwin = p->children()[0]->children()[1].get();
+      View* railTwin = p->children()[0]->children()[2].get();
       check(!railTwin->hidden(), "comp: the folded rail shows the twin button");
       r.click(mid(railTwin->children()[1].get()));
-      r.settle();
+      r.settle(26);
       check(!p->folded() && !p->visualShown() && p->paramsShown() && railTwin->hidden(), "comp: it brings the parameters back");
       r.png(out + "/comp-params-only.png", SkIRect::MakeWH(1200, 260));
       r.click(mid(icons[2]));
-      r.settle();
+      r.settle(26);
       check(!p->folded() && p->visualShown() && p->paramsShown() && std::fabs(p->winRect().width() - w0) < 0.5f, "comp: unfold");
       // the preset wheel: scrolling over the preset name steps through the presets
       if (d->presets.size() > 2) {
@@ -352,7 +380,7 @@ int main(int argc, char** argv) {
     }
     Band one{"peaking", 1000, 1, 6, true};
     check(std::fabs(one.db(1000) - 6) < 0.05 && std::fabs(one.db(100)) < 0.3, "eq: bell maths (6 dB at its frequency, flat far away)");
-    Band hp{"highpass", 100, 0.707, 0, true};
+    Band hp{"highpass", 100, 0.707, 0, true, 24};
     check(hp.db(25) < -30 && std::fabs(hp.db(2000)) < 0.2, "eq: low cut maths");
     SkRect pic = p->picture()->winRect();
     SkRect in = eqmap::inner(SkRect::MakeWH(pic.width(), pic.height()));
@@ -365,7 +393,7 @@ int main(int argc, char** argv) {
     r.settle();
     check(p->state().bands.size() == n + 1 && p->band() == (int)n, "eq: double-click adds a band");
     ScrollEvent se;
-    se.x = pic.centerX(); se.y = pic.centerY(); se.dy = -50;
+    se.x = pic.centerX(); se.y = pic.centerY(); se.dy = 50;
     double q0 = p->state().bands[n].q;
     r.win.scroll(se);
     check(p->state().bands[n].q > q0, "eq: wheel changes the selected band's width");
@@ -632,6 +660,39 @@ int main(int argc, char** argv) {
       r.settle();
       check(dock->browserOpen() && dock->browser()->winRect().bottom() <= dock->chain()->winRect().top() + 1,
             "dock: the browser opens above the devices");
+      // hiding a picture: it fades, then the parameters and every device after it slide left by one distance, in step
+      {
+        DevicePanel *a = dock->chain()->panels()[0], *b = dock->chain()->panels()[1];
+        r.settle(26);
+        auto card = [&] { return a->dial(a->def().params.front().k) ? a->dial(a->def().params.front().k)->winRect().left() : 0.f; };
+        const float nb0 = b->winRect().left(), c0 = card();
+        for (bool on : {false, true}) {
+          const float n0 = b->winRect().left(), k0 = card();
+          a->showVisual(on);
+          int moved = 0, wrong = 0;
+          float last = n0;
+          for (int i = 0; i < 26; ++i) {
+            r.frame();
+            const float n = b->winRect().left(), k = card();
+            if (std::fabs((n - n0) - (k - k0)) > 1.01f) ++wrong;
+            if (on ? n < last - 0.01f : n > last + 0.01f) ++wrong;
+            if (n != last) ++moved;
+            last = n;
+            if (!on && i == 9) r.png(out + "/dock-slide.png");
+          }
+          check(moved >= 8 && wrong == 0 && std::fabs(b->winRect().left() - n0) > 150,
+                std::string("dock: ") + (on ? "showing" : "hiding") + " a picture slides the parameters and the next device together (" + std::to_string(moved) + " steps, " + std::to_string(wrong) + " wrong)");
+        }
+        check(std::fabs(b->winRect().left() - nb0) < 0.5f && std::fabs(card() - c0) < 0.5f, "dock: and everything is back where it was");
+        a->showParams(false);
+        for (int i = 0; i < 14; ++i) r.frame();
+        a->showParams(true);  // a second click on the way
+        r.settle(30);
+        check(!a->picture()->hidden() && a->paramsShown() && std::fabs(b->winRect().left() - nb0) < 0.5f, "dock: a second click on the way turns it round");
+        const int painted = r.host.frames;
+        r.settle(10);
+        check(r.host.frames == painted, "dock: nothing moves or asks for frames afterwards");
+      }
       int w0 = writes;
       dock->browser()->onAdd(*cat.fx("reverb"));
       r.settle();

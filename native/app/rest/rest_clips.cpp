@@ -19,6 +19,7 @@
 #include "include/core/SkPaint.h"
 #include "json.h"
 #include "pianoroll/piano_roll.h"
+#include "rest/clip_menu.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "song/launcher.h"
@@ -168,6 +169,7 @@ class Poller : public ui::View {
   AppCore& fApp;
 };
 }  // namespace
+int pendingBounces() { return gPoller ? gPoller->pending : 0; }
 void bouncePending(AppCore& app, int delta) {
   if (!gPoller || gPoller->window() != &app.ui()) gPoller = app.ui().root()->add<Poller>(app);
   gPoller->pending = std::max(0, gPoller->pending + delta);
@@ -713,6 +715,7 @@ void install(AppCore& app) {
   installC(app, C);
   installRacks(app, C);
   installPitch(app, C);
+  installClipMenu(app);
   installSync(app, C);
   installRecComputer(app, C);
 }

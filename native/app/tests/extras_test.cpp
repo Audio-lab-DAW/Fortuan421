@@ -1,10 +1,16 @@
 // Fortuan Native: device extras in the whole app (own presets, track effects on / off, effect and device area menus).
-//   fortuan_native_extras_test --out DIR      (exit 0 = every check passed)
+//   fortuan_native_extras_test --out DIR [--engine SECONDS]      (exit 0 = every check passed)
+// --engine (FN_ENGINE builds): with 421Thalamus, the Pro EQ's part plays that long and its live spectrum must show the note.
 // Real pointer events on the app with a song open; what is kept is read back from the song and from a second start.
+#include <chrono>
+#include <cmath>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <functional>
+#include <set>
 #include <string>
+#include <thread>
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
@@ -17,6 +23,7 @@
 #include "json.h"
 #include "platform/fontmgr.h"
 #include "scene.h"
+#include "song/engine.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -25,6 +32,7 @@ using fm::Value;
 
 namespace {
 int gFails = 0, gChecks = 0;
+double gEngine = 0;  // seconds of playing with 421Thalamus
 void check(bool ok, const std::string& what) {
   ++gChecks;
   std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
@@ -60,8 +68,8 @@ struct App {
   sk_sp<SkSurface> surf;
   std::string out;
   double now = 0;
-  static constexpr int W = 1500, H = 900;
-  App(const std::string& o, const std::string& file) : out(o) {
+  const int W, H = 900;
+  App(const std::string& o, const std::string& file, int width = 1500) : out(o), W(width) {
     host.dir = o + "/state";
     app = std::make_unique<AppCore>(host, 0, false);
     surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
@@ -74,9 +82,11 @@ struct App {
   void frame() {
     now += 1 / 60.0;
     if (!app->needsFrame(now)) return;
+    ++frames;
     app->draw(surf->getCanvas(), W, H, 1, now);
     app->frameDone({2.0, -1, 1000 / 60.0});
   }
+  long frames = 0;
   void settle(double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
   void png(const std::string& n) {
     SkPixmap pm;
@@ -123,11 +133,24 @@ struct App {
     click({s.left() + r.centerX(), s.top() + r.centerY()});
   }
 };
+// lets the app run for s seconds; with the real engine in real time, its sound has to be made
+void run(App& a, double s) {
+  for (double t = 0; t < s; t += 1 / 60.0) {
+    a.frame();
+    if (gEngine > 0) std::this_thread::sleep_for(std::chrono::milliseconds(16));
+  }
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
-  for (int i = 1; i + 1 < argc; ++i) if (std::string(argv[i]) == "--out") out = argv[++i];
+  for (int i = 1; i + 1 < argc; ++i) {
+    if (std::string(argv[i]) == "--out") out = argv[++i];
+    else if (std::string(argv[i]) == "--engine") gEngine = std::atof(argv[++i]);
+  }
+#ifdef FN_EXTRAS_ENGINE
+  if (gEngine > 0) song::useThalamus(argv[0]);
+#endif
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::remove_all(out);
   fs::create_directories(out + "/state");
@@ -139,7 +162,8 @@ int main(int argc, char** argv) {
     fm::json::read(kSong, v, err);
     check(seed.openValue(v, "Extras") && seed.save(file, err), "the test song saves " + err);
   }
-  {
+  // --engine SECONDS: only the Pro EQ part, because 421Thalamus opens its sound output once per process
+  if (gEngine <= 0) {
     App a(out, file);
     a.app->arrangement()->selectTrack(0);
     a.settle();
@@ -162,6 +186,8 @@ int main(int argc, char** argv) {
     a.deviceMenu("g1");
     a.pick("Paste after this");
     check(a.fx(1).size() == 2 && a.param(1, 1, "freq").num() == 800 && a.fx(1).at(1).get("id").str() != "f1", "Copy, then Paste after this on another track: the settings come along, with an id of its own");
+    D->chain()->panel("g1")->showParams(false);  // room for the second one in this window
+    a.settle();
     a.deviceMenu(std::string(a.fx(1).at(1).get("id").str()));
     a.pick("Delete");
     check(a.fx(1).size() == 1 && a.fx(1).at(0).get("id").str() == "g1", "Delete takes only that effect");
@@ -169,6 +195,7 @@ int main(int argc, char** argv) {
     a.app->arrangement()->edited(true);
     a.settle();
     check(a.fx(1).size() == 2, "Undo brings it back");
+    D->chain()->panel("g1")->showParams(true);
 
     // ---- track effects on / off: each device keeps its own switch
     a.app->arrangement()->selectTrack(0);
@@ -179,6 +206,77 @@ int main(int argc, char** argv) {
     a.part(dev::TrackStrip::FxOn);
     t = a.song()->value().get("tracks").at(0);
     check(!fm::scene::truthy(t.get("fxByp")) && a.fx(0).at(0).get("on").boolean() && !a.fx(0).at(1).get("on").boolean(), "FX on again: the device that was off stays off");
+
+    // ---- Change: one click swaps, Escape brings the old one back, a double-click keeps it as one undo step
+    {
+      auto railButton = [&](const std::string& id, const std::string& starts) -> ui::View* {
+        std::function<ui::View*(ui::View*)> go = [&](ui::View* v) -> ui::View* {
+          if (v->describe().rfind(starts, 0) == 0) return v;
+          for (auto& k : v->children()) if (ui::View* r = go(k.get())) return r;
+          return nullptr;
+        };
+        dev::DevicePanel* q = D->chain()->panel(id);
+        return q ? go(q) : nullptr;
+      };
+      auto press = [&](ui::View* v) { if (v) { SkRect r = v->winRect(); a.click({r.centerX(), r.centerY()}); } return v != nullptr; };
+      auto card = [&](const std::string& type) -> ui::View* {
+        for (auto* c : D->browser()->visibleCards()) if (c->def().type == type) return c;
+        return nullptr;
+      };
+      const size_t steps = a.song()->history().undoSteps().size();
+      check(press(railButton("f1", "Change:")) && D->changing() && D->browserOpen(), "Change in the device's side rail opens the browser");
+      a.png("change.png");
+      D->browser()->setQuery("limiter");
+      a.settle();
+      press(card("limit"));
+      check(a.fx(0).at(0).get("type").str() == "limit" && a.fx(0).size() == 2 && D->changing(), "one click puts that effect in the old one's place, the browser stays");
+      a.app->key({true, false, Key::Escape, 0});
+      a.settle();
+      check(!D->browserOpen() && a.fx(0).at(0).get("id").str() == "f1" && a.param(0, 0, "freq").num() == 800, "Escape brings the old effect back with its settings");
+      check(a.song()->history().undoSteps().size() == steps, "and leaves no undo step");
+      press(railButton("f1", "Change:"));
+      a.app->key({true, false, Key::Right, 0});
+      a.settle();
+      check(a.fx(0).at(0).get("type").str() != "filter", "an arrow key tries the next one");
+      D->browser()->setQuery("limiter");
+      a.settle();
+      press(card("limit"));
+      a.app->key({true, false, Key::Enter, 0});
+      a.settle();
+      check(!D->browserOpen() && a.fx(0).at(0).get("type").str() == "limit" && a.song()->history().undoSteps().size() == steps + 1, "Enter keeps it: one undo step for the whole visit");
+      a.app->frame().cmds.run("edit.undo");
+      a.settle();
+      check(a.fx(0).at(0).get("id").str() == "f1" && a.param(0, 0, "freq").num() == 800, "Undo brings the first effect back");
+      D->browser()->setQuery("");
+      press(railButton("inst", "Change:"));
+      ui::View* other = nullptr;
+      for (auto* c : D->browser()->visibleCards()) if (!other && c->def().type != "saw") other = c;
+      press(other);
+      const std::string got(a.song()->value().get("tracks").at(0).get("inst").get("preset").str());
+      check(D->browser()->instMode() && got != "saw", "Change on an instrument swaps the instrument (" + got + ")");
+      a.app->key({true, false, Key::Escape, 0});
+      a.settle();
+      check(a.song()->value().get("tracks").at(0).get("inst").get("preset").str() == "saw", "Escape brings the instrument back");
+
+      // ---- the Gain fader
+      dev::GainFader* g = D->chain()->panel("f1")->gain();
+      SkRect r = g->winRect();
+      a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()});
+      a.app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 1, 0});
+      a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY() + 40});
+      a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY() + 40, 0, 1, 0});
+      a.settle(0.8);
+      const double og = a.param(0, 0, "og").num();
+      check(og < -3 && og > -24 && std::abs(og - g->db()) < 0.06, "the Gain fader turns the device down in the song (" + std::to_string(og) + " dB)");
+      a.png("device-gain.png");
+      a.app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 2, 0});
+      a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 0, 2, 0});
+      a.settle(0.8);
+      check(a.param(0, 0, "og").num() == 0, "a double-click is 0 dB");
+      check(press(railButton("f1", "Modulators")) && D->modulatorsOpen(), "the modulators button in the rail opens them");
+      press(railButton("f1", "Modulators"));
+      check(!D->modulatorsOpen(), "and closes them");
+    }
 
     // ---- own presets, with the real name box
     ui::View* P = D->chain()->panel("f1");
@@ -196,7 +294,7 @@ int main(int argc, char** argv) {
     check(a.song()->save(out + "/extras2.421", err), "the song saves " + err);
     a.settle(1.5);  // the preferences are written a moment later
   }
-  {
+  if (gEngine <= 0) {
     App a(out, out + "/extras2.421");
     a.app->arrangement()->selectTrack(1);
     a.settle();
@@ -208,6 +306,412 @@ int main(int argc, char** argv) {
     a.pick("My presets");
     a.pick("Dark room");
     check(a.param(1, 0, "freq").num() == 800, "picking it on another track sets it");
+  }
+  // ---- a device in its own window: pinned, moved, turned, on another track, undo, reopened
+  if (gEngine <= 0) {
+    App a(out, file);
+    ui::ArrangeScreen* A = a.app->arrangement();
+    dev::DevicesDock* D = a.dock();
+    A->selectTrack(0);
+    a.settle();
+    auto pinButton = [&](ui::View* root) {  // the pin on a device, a placeholder or a window
+      std::function<ui::View*(ui::View*)> go = [&](ui::View* v) -> ui::View* {
+        const std::string d = v->describe();
+        if (d.rfind("Pin:", 0) == 0 || d.rfind("Unpin:", 0) == 0) return v;
+        for (auto& k : v->children()) if (ui::View* r = go(k.get())) return r;
+        return nullptr;
+      };
+      ui::View* b = go(root);
+      if (b) { SkRect r = b->winRect(); a.click({r.centerX(), r.centerY()}); }
+      return b != nullptr;
+    };
+    auto drag = [&](SkPoint from, SkPoint to) {
+      a.app->pointer({PointerEvent::Move, from.x(), from.y()});
+      a.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, 0});
+      for (int i = 1; i <= 8; ++i) { a.app->pointer({PointerEvent::Move, from.x() + (to.x() - from.x()) * i / 8, from.y() + (to.y() - from.y()) * i / 8, 0, 1, 0}); a.frame(); }
+      a.app->pointer({PointerEvent::Up, to.x(), to.y(), 0, 1, 0});
+      a.settle(0.6);
+    };
+    auto dialAt = [&](dev::DevicePanel* p, const char* k) { ui::Dial* d = p->dial(k); SkRect r = d->winRect(); return SkPoint{r.centerX(), r.top() + 2 + d->size() / 2}; };
+
+    check(pinButton(D->chain()->panel("f1")), "every device has a pin button");
+    dev::FloatWindow* W = D->floatWindow("ta", "f1");
+    a.png("pinned.png");
+    check(W && !D->chain()->panel("f1") && D->floats() == 1, "the pin takes the device out of the panel into its own window");
+    if (!W) return 1;
+    const float dockTop = D->winRect().top();
+    check(W->winRect().bottom() <= dockTop + 1, "the window opens over the arrangement, not over the devices");
+    check(W->panel()->dial("freq") && W->panel()->picture(), "it is the whole device: picture, dials, presets");
+
+    // another track in the dock: the window stays, and its dial still turns its own track's filter
+    A->selectTrack(1);
+    a.settle();
+    W = D->floatWindow("ta", "f1");
+    check(W && D->trackId() == "tb", "it stays when another track is selected");
+    const double bass = a.param(1, 0, "freq").num();
+    SkPoint c = dialAt(W->panel(), "freq");
+    drag(c, {c.x(), c.y() - 24});
+    const double turned = a.param(0, 0, "freq").num();
+    check(turned > 850 && a.param(1, 0, "freq").num() == bass, "its dial turns the device on its own track (" + std::to_string((int)turned) + " Hz), the shown track is left alone");
+    if (gEngine <= 0) check(A->engine().lastParams.find("\"ta\"") != std::string::npos, "and is heard at once on that track");
+    a.song()->undo();
+    A->edited(true);
+    a.settle();
+    check(a.param(0, 0, "freq").num() == 800 && D->floatWindow("ta", "f1") && D->floatWindow("ta", "f1")->panel()->state().v.at("freq") == 800, "Undo turns the dial in the window back and leaves the window open");
+
+    // its own menu works on its own track
+    SkRect r = D->floatWindow("ta", "f1")->panel()->winRect();
+    a.click({r.left() + 8, r.top() + 130}, 1);
+    a.pick("Duplicate");
+    check(a.fx(0).size() == 3 && a.fx(1).size() == 1, "right click in the window: Duplicate adds to its own track");
+    a.song()->undo();
+    A->edited(true);
+    a.settle();
+
+    // moved by its title
+    W = D->floatWindow("ta", "f1");
+    r = W->winRect();
+    drag({r.centerX() + 60, r.top() + 14}, {r.centerX() + 160, r.top() + 74});
+    SkRect r2 = D->floatWindow("ta", "f1")->winRect();
+    check(std::fabs(r2.left() - r.left() - 100) < 2 && std::fabs(r2.top() - r.top() - 60) < 2, "dragged by its title it moves");
+    a.png("pinned-moved.png");
+
+    // the placeholder
+    A->selectTrack(0);
+    a.settle();
+    std::function<ui::View*(ui::View*)> ph = [&](ui::View* v) -> ui::View* {
+      if (v->describe() == "pinned filter") return v;
+      for (auto& k : v->children()) if (ui::View* q = ph(k.get())) return q;
+      return nullptr;
+    };
+    ui::View* card = ph(D);
+    check(card != nullptr, "a slim card stands in its place");
+    a.png("pinned-card.png");
+
+    // removed and undone
+    a.song()->setTrackDevices(0, "fx", fm::makeArr({a.fx(0).at(1)}), false);
+    a.song()->endGesture();
+    A->edited(true);
+    a.settle();
+    check(D->floats() == 0, "a removed device's window closes");
+    a.song()->undo();
+    A->edited(true);
+    a.settle();
+    check(D->floats() == 1, "undoing that brings it back");
+
+    // a second window, then the song saved and opened again
+    pinButton(D->chain()->panel("inst"));
+    check(D->floats() == 2 && a.song()->dirty(), "an instrument can be pinned too");
+    SkRect i1 = D->floatWindow("ta", "inst")->winRect(), i2 = D->floatWindow("ta", "f1")->winRect(), o = i1;
+    check(!o.intersect(i2) || o.width() * o.height() < 0.5f * i2.width() * i2.height(), "the second window does not hide the first");
+    a.png("pinned-two.png");
+    check(a.song()->save(out + "/pins.421", err), "saves " + err);
+    r2 = D->floatWindow("ta", "f1")->winRect();
+    check(a.app->openSong(file) && (a.settle(), D->floats() == 0), "another song has no windows");
+    check(a.app->openSong(out + "/pins.421") && (a.settle(), D->floats() == 2), "the song brings its windows back");
+    if (auto* w = D->floatWindow("ta", "f1")) check(std::fabs(w->winRect().left() - r2.left()) < 2 && std::fabs(w->winRect().top() - r2.top()) < 2, "where they were left");
+    // unpinned, from the window and from the card
+    a.app->arrangement()->selectTrack(0);
+    a.settle();
+    pinButton(D->floatWindow("ta", "f1"));
+    check(!D->floatWindow("ta", "f1") && D->chain()->panel("f1"), "Unpin puts the device back in the panel");
+    pinButton(D->chain());
+    check(D->floats() == 0 && D->chain()->panel("inst"), "so does the pin on the card");
+    // the devices hidden: a window still works
+    pinButton(D->chain()->panel("f1"));
+    a.app->showDevices(false);
+    a.settle();
+    c = dialAt(D->floatWindow("ta", "f1")->panel(), "freq");
+    drag(c, {c.x(), c.y() - 24});
+    check(a.param(0, 0, "freq").num() > 850, "with the devices hidden a pinned device still turns");
+  }
+  // ---- macros: added, linked by moving a knob, turned, followed back, designed, saved
+  if (gEngine <= 0) {
+    App a(out, file, 2300);  // the filter shows beside the macros
+    ui::ArrangeScreen* A = a.app->arrangement();
+    dev::DevicesDock* D = a.dock();
+    using M = dev::MacroPanel;
+    A->selectTrack(0);
+    a.settle();
+    check(D->macros()->hidden(), "a track without macros shows none");
+    D->devicesMenu();
+    a.settle();
+    a.pick("Add macros");
+    M* m = D->macros();
+    check(!m->hidden() && m->items() == 4 && m->design(), "Devices, Add macros: four dials, ready to design");
+    a.png("macros-design.png");
+    auto spot = [&](M::Part p, int i = -1, float fx = .5f, float fy = .5f) {
+      SkRect w = m->winRect(), r = m->rect({p, i});
+      return SkPoint{w.left() + r.left() + r.width() * fx, w.top() + r.top() + r.height() * fy};
+    };
+    auto drag = [&](SkPoint from, SkPoint to, uint32_t mods = 0) {
+      a.app->pointer({PointerEvent::Move, from.x(), from.y()});
+      a.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, mods});
+      for (int i = 1; i <= 8; ++i) { a.app->pointer({PointerEvent::Move, from.x() + (to.x() - from.x()) * i / 8, from.y() + (to.y() - from.y()) * i / 8, 0, 1, mods}); a.frame(); }
+      a.app->pointer({PointerEvent::Up, to.x(), to.y(), 0, 1, mods});
+      a.settle(0.9);
+    };
+    auto dialAt = [&](const char* dev, const char* k) { ui::Dial* d = D->chain()->panel(dev)->dial(k); SkRect r = d->winRect(); return SkPoint{r.centerX(), r.top() + 2 + d->size() / 2}; };
+    auto item = [&](int i) { return a.song()->value().get("tracks").at(0).get("macro").get("items").at((size_t)i); };
+    auto undo = [&] { a.song()->undo(); A->edited(true); a.settle(); };
+    a.click(spot(M::Design));
+    check(!m->design(), "Done ends designing");
+
+    // link: the button, then a knob
+    a.click(spot(M::Link, 0));
+    SkPoint c = dialAt("f1", "freq");
+    drag(c, {c.x(), c.y() - 40});
+    check(item(0).get("routes").size() == 1 && item(0).get("routes").at(0).get("pid").str() == "f:ta:f1:freq", "the link button, then a turned knob: linked");
+    double f1 = a.param(0, 0, "freq").num(), v1 = item(0).get("v").num();
+    check(f1 > 900 && v1 > .6 && v1 < 1, "the knob keeps its value and the macro stands where the knob is (" + std::to_string(v1) + ")");
+    // Shift adds one more, here on another track's fader
+    c = dialAt("f1", "q");
+    drag(c, {c.x(), c.y() - 40}, kShift);
+    check(item(0).get("routes").size() == 2, "Shift adds a second knob");
+    a.click(spot(M::Link, 0));
+    a.png("macros-linked.png");
+
+    // the macro moves both, heard at once, one undo step
+    const double q1 = a.param(0, 0, "q").num();
+    f1 = a.param(0, 0, "freq").num();  // (the first knob went along with the one just added)
+    v1 = item(0).get("v").num();
+    c = spot(M::Body, 0);
+    drag(c, {c.x(), c.y() - 60});
+    const double f2 = a.param(0, 0, "freq").num(), q2 = a.param(0, 0, "q").num();
+    check(f2 > f1 && q2 > q1 && item(0).get("v").num() > v1, "turning the macro moves both knobs (" + std::to_string((int)f1) + " to " + std::to_string((int)f2) + " Hz)");
+    check(D->chain()->panel("f1")->state().v.at("freq") == f2, "and their dials show it");
+    undo();
+    check(a.param(0, 0, "freq").num() == f1 && a.param(0, 0, "q").num() == q1 && std::fabs(item(0).get("v").num() - v1) < 1e-6, "one Undo takes the whole move back");
+
+    // a linked knob moves its macro back, and the other knob with it
+    c = dialAt("f1", "freq");
+    drag(c, {c.x(), c.y() - 30});
+    check(a.param(0, 0, "freq").num() > f1 && item(0).get("v").num() > v1 + .05 && a.param(0, 0, "q").num() > q1, "a linked knob moved by hand takes the macro and the other knob along");
+    undo();
+    check(a.param(0, 0, "freq").num() == f1 && a.param(0, 0, "q").num() == q1 && std::fabs(item(0).get("v").num() - v1) < 1e-6, "also one Undo");
+
+    // design: an XY pad, moved and sized on the grid, renamed; a button
+    a.click(spot(M::Design));
+    a.click(spot(M::Add, 3));
+    check(m->items() == 5 && item(4).get("kind").str() == "xy", "Design adds an XY pad");
+    const int x0 = (int)item(4).get("x").num(), w0 = (int)item(4).get("w").num();
+    c = spot(M::Body, 4);
+    drag(c, {c.x() + 48, c.y()});
+    check((int)item(4).get("x").num() == x0 + 1, "dragged one place to the right");
+    c = spot(M::Corner, 4);
+    drag(c, {c.x() + 48, c.y()});
+    check((int)item(4).get("w").num() == w0 + 1, "and made wider at its corner");
+    a.click(spot(M::Add, 4));
+    check(m->items() == 6 && item(5).get("kind").str() == "btn", "and a button");
+    a.click(spot(M::Name, 0));
+    a.settle();
+    std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& d) -> ui::View* {
+      if (v->describe() == d) return v;
+      for (auto& k : v->children()) if (ui::View* r = in(k.get(), d)) return r;
+      return nullptr;
+    };
+    ui::View* nm = in(m, "Macro name");
+    check(nm != nullptr, "a picked control shows its name, colour and knobs");
+    if (nm) {
+      SkRect r = nm->winRect();
+      a.click({r.centerX(), r.centerY()});
+      a.type("Sweep");
+      a.settle(1);
+      check(item(0).get("name").str() == "Sweep", "typing renames it");
+    }
+    a.png("macros-inspector.png");
+    if (ui::View* inv = in(m, "Invert")) {
+      SkRect r = inv->winRect();
+      a.click({r.centerX(), r.centerY()});
+      check(item(0).get("routes").at(0).get("inv").boolean(), "a knob can run the other way round");
+    } else check(false, "Invert shows");
+    a.click(spot(M::Design));
+
+    // the pad and the button
+    a.click(spot(M::Link, 4));
+    c = dialAt("f1", "freq");
+    drag(c, {c.x(), c.y() - 30});
+    a.click(spot(M::Link, 4));
+    drag(spot(M::Body, 4, .5f, .5f), spot(M::Body, 4, .1f, .9f));
+    check(std::fabs(item(4).get("v").num() - .1) < .03 && std::fabs(item(4).get("v2").num() - .1) < .03 && a.param(0, 0, "freq").num() < 200, "the XY pad follows the pointer and moves its knob");
+    a.click(spot(M::Body, 5));
+    check(item(5).get("v").num() == 1, "the button switches on");
+    a.png("macros.png");
+
+    // another track's fader, moved in its header
+    a.click(spot(M::Link, 1));
+    A->touchParam(1, "vol", .8, 0);
+    A->touchParam(1, "vol", .3, 1);
+    A->touchParam(1, "vol", .3, 2);
+    a.settle(0.9);
+    a.click(spot(M::Link, 1));
+    check(item(1).get("routes").size() == 1 && item(1).get("routes").at(0).get("pid").str() == "t:tb:vol", "another track's fader can be linked");
+    c = spot(M::Body, 1);
+    drag(c, {c.x(), c.y() - 60});
+    check(a.song()->tracks[1].vol > .5, "and moved from here");
+
+    // collapsed, kept in the song
+    a.click(spot(M::Close));
+    check(m->closed() && m->winRect().width() < 40, "it collapses to a slim bar");
+    check(a.song()->save(out + "/macros.421", err), "saves " + err);
+    check(a.app->openSong(file) && (a.settle(), D->macros()->hidden()), "another song has none");
+    check(a.app->openSong(out + "/macros.421") && (a.settle(), D->macros()->items() == 6 && D->macros()->closed()), "opened again, all of it is there, collapsed as it was left");
+    a.click(spot(M::Close));
+    a.click(spot(M::Remove));
+    a.pick("Remove");
+    check(D->macros()->hidden() && !a.song()->value().get("tracks").at(0).get("macro").isObj(), "removing asks first, then it is gone");
+    undo();
+    check(!D->macros()->hidden() && D->macros()->items() == 6, "Undo brings it back");
+  }
+  // ---- Pro EQ: what older songs hold stays, the graph's hands, menus, the live spectrum, the presets
+  {
+    const std::string eqs = out + "/eq.421";
+    {
+      song::Song seed;
+      Value v;
+      fm::json::read(R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],
+"clips":[{"id":"c1","name":"a","start":0,"len":16,"off":0,"loop":false,"notes":[{"s":0,"l":16,"p":45,"v":0.9},{"s":0,"l":16,"p":57,"v":0.9}]}],
+"fx":[{"id":"q1","type":"eq","on":true,"p":{"out":0,"gs":100,"an":"post","auto":false,"lin":false,"eqs":{"tilt":3},"bands":[
+{"t":"highpass","f":90,"g":0,"q":0.7,"on":true,"sl":48,"pl":"s"},{"t":"peaking","f":250,"g":3,"q":1,"on":true,"sl":12,"pl":"st","dyn":1,"dr":-10,"th":-34},
+{"t":"peaking","f":2000,"g":-4,"q":1,"on":true,"sl":12,"pl":"m"},{"t":"highshelf","f":9000,"g":2,"q":0.7,"on":true,"sl":12,"pl":"st"}]}}]}]})", v, err);
+      check(seed.openValue(v, "EQ") && seed.save(eqs, err), "an older song with a Pro EQ " + err);
+    }
+    if (gEngine <= 0) song::setSimMeters(true);
+    App a(out, eqs, 2000);
+    ui::ArrangeScreen* A = a.app->arrangement();
+    A->selectTrack(0);
+    a.settle();
+    dev::DevicesDock* D = a.dock();
+    auto P = [&] { return D->chain()->panel("q1"); };
+    auto graph = [&] { SkRect w = P()->picture()->winRect(); return dev::eqmap::inner(w); };
+    auto dot = [&](int i) { return P()->picture()->eq()->dot(graph(), P()->state(), i); };
+    auto band = [&](int i) { return a.param(0, 0, "bands").at((size_t)i); };
+    auto at = [&](double hz, double db) { return SkPoint{dev::eqmap::x(graph(), hz), dev::eqmap::y(graph(), db)}; };
+    auto press = [&](PointerEvent::Kind k, SkPoint p, int clicks = 1, uint32_t mods = 0) { a.app->pointer({k, p.x(), p.y(), 0, clicks, mods}); };
+    auto drag = [&](SkPoint from, SkPoint to, uint32_t mods = 0) {
+      press(PointerEvent::Move, from);
+      press(PointerEvent::Down, from, 1, mods);
+      for (int i = 1; i <= 6; ++i) press(PointerEvent::Move, {from.x() + (to.x() - from.x()) * i / 6, from.y() + (to.y() - from.y()) * i / 6}, 1, mods);
+      press(PointerEvent::Up, to, 1, mods);
+      a.settle(0.6);
+    };
+    auto twice = [&](SkPoint p) {
+      press(PointerEvent::Move, p);
+      for (int n = 1; n <= 2; ++n) { press(PointerEvent::Down, p, n); press(PointerEvent::Up, p, n); }
+      a.settle(0.6);
+    };
+    auto wheel = [&](SkPoint p, float dy) { ScrollEvent s; s.x = p.x(); s.y = p.y(); s.dy = dy; a.app->scroll(s); a.settle(0.6); };
+    auto button = [&](const char* l) { ui::View* v = nullptr; std::function<void(ui::View*)> go = [&](ui::View* x) { if (x->hidden() || v) return; if (x->describe() == l) { v = x; return; } for (auto& k : x->children()) go(k.get()); }; go(P()); return v; };
+    auto push = [&](const char* l) { ui::View* v = button(l); if (!v) { std::printf("     no button \"%s\"\n", l); return; } SkRect r = v->winRect(); a.click({r.centerX(), r.centerY()}); a.settle(0.4); };
+
+    check(P()->dial("band.f") && button("48 dB/oct"), "the first band shows its slope");
+    a.click(dot(1));
+    check(P()->dial("band.dr") && P()->dial("band.th") && std::fabs(P()->state().bands[1].dr + 10) < .01, "a click on a dot selects it; a reacting band has Range and Thresh");
+    check(!a.song()->canUndo(), "selecting a band changes nothing in the song");
+    drag(dot(1), at(400, 6));
+    check(std::fabs(band(1).get("f").num() - 400) < 12 && std::fabs(band(1).get("g").num() - 6) < .5, "dragging the dot moves frequency and gain");
+    check(band(0).get("sl").num() == 48 && band(0).get("pl").str() == "s" && band(1).get("dr").num() == -10 && band(1).get("th").num() == -34 && band(1).get("dyn").boolean() && band(2).get("pl").str() == "m",
+          "slope, mid / side and the reacting band's settings of an older song stay");
+    check(a.param(0, 0, "eqs").get("tilt").num() == 3, "so do the analyser's settings");
+    if (gEngine <= 0) check(A->engine().lastParams.find("\"sl\":48,\"pl\":\"s\"") != std::string::npos && A->engine().lastParams.find("\"dr\":-10") != std::string::npos, "and the engine hears them while a dot moves");
+    // a box selects several, dragging one moves all, the buttons act on all
+    drag(at(150, 12), at(4000, -12));
+    check(P()->picture()->eq()->sel == std::set<int>({1, 2}) && button("2 bands selected"), "a box over the graph selects the bands in it");
+    a.png("eq-box.png");
+    const double f1 = band(1).get("f").num(), f2 = band(2).get("f").num();
+    drag(dot(1), {dot(1).x() + 28, dot(1).y()});
+    check(std::fabs(band(1).get("f").num() / f1 - band(2).get("f").num() / f2) < .02 && band(1).get("f").num() > f1 * 1.5, "one of them moves them all");
+    push("Gain 0");
+    check(band(1).get("g").num() == 0 && band(2).get("g").num() == 0, "Gain 0 for all of them");
+    a.song()->undo(); A->edited(true); a.settle();
+    check(band(1).get("g").num() > 3, "one Undo brings them back");
+    // wheel, double-click, menus
+    const double q0 = band(3).get("q").num();
+    a.click(dot(2));
+    const double q2 = band(2).get("q").num();
+    wheel(dot(2), 60);
+    check(band(2).get("q").num() > q2 && band(3).get("q").num() == q0, "the wheel over a dot makes its band narrower");
+    wheel(dot(0), -30);
+    check(band(0).get("sl").num() == 36, "and changes a cut's slope");
+    twice(dot(3));
+    check(!band(3).get("on").boolean(), "a double-click on a dot switches the band off");
+    twice(at(6000, -8));
+    check(a.param(0, 0, "bands").size() == 5 && std::fabs(band(4).get("g").num() + 8) < .6 && band(4).get("t").str() == "peaking", "on the empty graph it adds one");
+    a.click(dot(4), 1);
+    check(a.find("Make dynamic") && a.find("Side only") && a.find("Delete band"), "right-click on a dot: the band's menu");
+    a.png("eq-band-menu.png");
+    a.pick("Make dynamic");
+    a.settle(0.5);
+    check(band(4).get("dyn").boolean() && P()->dial("band.th"), "Make dynamic");
+    a.click(dot(4), 1);
+    a.pick("Delete band");
+    a.settle(0.5);
+    check(a.param(0, 0, "bands").size() == 4, "Delete band");
+    a.click(dot(2));
+    push("Solo");
+    check(band(2).get("solo").boolean(), "Solo");
+    push("Solo");
+    check(!band(2).get("solo").isBool() || !band(2).get("solo").boolean(), "and back");
+    push("Side");
+    check(band(2).get("pl").str() == "s", "Side");
+    push("Auto gain");
+    check(a.param(0, 0, "auto").boolean(), "Auto gain");
+
+    a.click(at(40, 18), 1);
+    a.png("eq-graph-menu.png");
+    check(a.find("Add band") && a.find("Tilt, dB an octave"), "right-click on the empty graph: Add band and the analyser's settings");
+    a.app->key({true, false, Key::Escape, 0});
+    a.settle();
+    // the live spectrum
+    auto& E = A->engine();
+    auto* g = P()->picture()->eq();
+    check(E.eqIds == "q1" && E.eqPre.empty(), "the engine is asked for this EQ's spectrum");
+    for (int i = 0; i < 600 && gEngine > 0 && (i < 60 || E.loading()); ++i) run(a, 1 / 60.0);
+    A->play(0);
+    run(a, gEngine > 0 ? gEngine : 1);
+    check(A->beatNow() > 1, "the playhead moves with the sound, also when the engine starts a few frames late (beat " + std::to_string(A->beatNow()) + ")");
+    check(g->shows() && g->levelAt(110) > -70, "while the song plays its spectrum shows (" + std::to_string(g->levelAt(110)) + " dB at 110 Hz)");
+    if (gEngine > 0) check(g->levelAt(110) > g->levelAt(70) + 12, "110 Hz (the note played) stands out");
+    a.png("eq-spectrum.png");
+    push("Display...");
+    check(a.find("Analyser speed") && a.find("Peak line"), "Display: the analyser's settings");
+    a.png("eq-display-menu.png");
+    const auto loads = A->stats.loads;
+    auto chip = [&](const char* head, float x) {  // the small button x points into the row under a heading
+      ui::View* v = a.find(head);
+      if (v) { SkRect r = v->winRect(); a.click({r.left() + x, r.bottom() + 13}); }
+    };
+    chip("Spectrum", 130);
+    chip("Peak line", 123);
+    chip("Analyser speed", 137);
+    a.app->key({true, false, Key::Escape, 0});
+    a.app->key({true, false, Key::Escape, 0});
+    run(a, 1.0);
+    check(E.eqPre == "q1" && a.param(0, 0, "an").str() == "prepost" && a.param(0, 0, "eqs").get("pk").str() == "freeze" && a.param(0, 0, "eqs").get("sp").str() == "f", "Pre+Post, Fast and Freeze are kept in the song");
+    check(A->stats.loads == loads, "without a new scene for the sound");
+    check(g->peakAt(110) > -70, "the peak line holds the loudest level");
+    a.png("eq-prepost.png");
+    if (A->playing()) A->togglePlay();
+    run(a, 6);
+    check(!g->shows() || g->levelAt(110) < -150, "after Stop it falls away");
+    const auto drawn = a.frames;
+    run(a, 0.5);
+    check(a.frames - drawn < 4, "and nothing is drawn any more (" + std::to_string(a.frames - drawn) + " frames in half a second)");
+    push("Analyser: Pre+Post");
+    a.pick("Off");
+    a.settle();
+    check(E.eqIds.empty(), "Analyser off: the engine measures nothing");
+    push("Linear phase");
+    check(a.param(0, 0, "lin").boolean(), "Linear phase");
+    // whole-EQ presets as they were
+    int de = -1;
+    const dev::DeviceDef& d = P()->def();
+    for (int i = 0; i < (int)d.presets.size(); ++i) if (d.presets[i].name == "Dynamic de-ess") de = i;
+    P()->applyPreset(de);
+    a.settle(0.6);
+    check(a.param(0, 0, "bands").size() == 1 && band(0).get("dyn").boolean() && band(0).get("dr").num() == -10 && band(0).get("th").num() == -34, "the preset Dynamic de-ess reacts again");
+    a.png("eq-deess.png");
+    check(a.song()->save(out + "/eq-saved.421", err) && a.app->openSong(out + "/eq-saved.421") && (a.settle(), band(0).get("dyn").boolean() && P()->state().bands[0].th == -34), "saved and opened again");
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

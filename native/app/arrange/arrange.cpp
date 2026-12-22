@@ -28,6 +28,7 @@ namespace fn::ui {
 ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std::move(engine)) {
   grow();
   buildTopBar();  // task WLP: the page's tab bar (frame_bars.cpp)
+  buildTopSlot();
   // ---- body: headers | ruler + timeline
   View* body = add<View>();
   body->row().grow();
@@ -410,6 +411,8 @@ void ArrangeScreen::play(double beat) {
   syncLiveTracks();
   const double cin = !was && countIn ? countIn() : 0;  // task NGP6: the count-in (ms of head start; 0 = none)
   if (cin > 0) fEngine->playIn(beat, cin); else fEngine->play(beat);
+  fStarting = !was;
+  fStartingAt = -1;
   if (!was && fMode == Mode::Clips) fLaunch.silenceOthers(beat);   // clip-only play: the song's own clips stay quiet
   fPlayBtn->setOn(true);
   fPlayBtn->setText("❚❚ Stop");
@@ -418,6 +421,7 @@ void ArrangeScreen::play(double beat) {
 }
 void ArrangeScreen::stop() {
   fEngine->stop();
+  fStarting = false;
   fPlayBtn->setOn(false);
   fPlayBtn->setText("▶ Play");
   frameStateChanged();
@@ -549,8 +553,13 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
 
 bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
+  const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
   const bool pl = fEngine->playing();
+  if (fStarting) {  // the engine starts on its own thread, often after this frame (at most 5 s, then it did not start)
+    if (fStartingAt < 0) fStartingAt = now;
+    if (pl || now - fStartingAt > 5) fStarting = false;
+  }
   if (fSong && (pl || fWasPlaying)) {
     double b = fEngine->beat(now);
     if (!pl) b = fBeat;  // stopped: the playhead stays where it was heard last
@@ -649,7 +658,7 @@ bool ArrangeScreen::tick(double now) {
   fWasPlaying = pl;
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
-  if (pl || turning || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
+  if (pl || fStarting || wasLoading || turning || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
@@ -667,7 +676,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
   switch (e.key) {
     case Key::Delete:
     case Key::Backspace: deletePress(); return true;
-    case Key::Escape: if (fTimeline->cancelHand()) return true; setTool(Tool::Pointer); select({}, false); return true;
+    case Key::Escape: if (fTimeline->cancelHand() || fHeaders->cancelDrag()) return true; setTool(Tool::Pointer); select({}, false); return true;
     case Key::Left:
     case Key::Right:
     case Key::Up:
@@ -777,8 +786,8 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   // rows
   if (S)
     for (size_t i = 0; i < S->tracks.size(); ++i) {
-      float y = fS->fRowY[i] - v.y0, h = fS->rowHeight((int)i);
-      if (S->tracks[i].hidden || y > clip.bottom() || y + h < clip.top()) continue;
+      float y = fS->fRowY[i] - v.y0 + fS->shiftOf((int)i), h = fS->rowHeight((int)i);
+      if (S->tracks[i].hidden || fS->isHeld((int)i) || y > clip.bottom() || y + h < clip.top()) continue;
       // task WLP2: the web's lanes: track rows a little lighter than the page, group rows tinted with the group colour
       if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(mix(S->tracks[i].color, 0xff17191c, 0.07f)));
       else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(0xff1e2023));
@@ -794,7 +803,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     for (float e : {sa, sb - 1}) c->drawRect(SkRect::MakeXYWH(e, clip.top(), 1, clip.height()), fillP(SkColorSetARGB(115, 217, 83, 79)));
   }
   // grid: bar lines strong, beat/16th lines faint
-  {
+  auto grid = [&](float top, float bottom) {
     double minor = gridStep(v.ppb, 10), major = std::max(4.0, gridStep(v.ppb, 48));
     SkPaint pm = lineP(withAlpha(th.line, 0.45f)), pM = lineP(withAlpha(th.line, 1.f));
     if (S && !S->sigs.flat()) {  // task RST-A: other time signatures: from bar to bar
@@ -803,28 +812,40 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       for (int bar = G.pos(std::max(0.0, b0)).bar; G.barStart(bar) <= b1; ++bar) {
         const double s0 = G.barStart(bar), s1 = G.barStart(bar + 1);
         const float gx = std::floor(xOf(s0)) + 0.5f;
-        if (bar % every == 0) c->drawLine(gx, clip.top(), gx, clip.bottom(), pM);
-        else if ((s1 - s0) * v.ppb >= 10) c->drawLine(gx, clip.top(), gx, clip.bottom(), pm);
+        if (bar % every == 0) c->drawLine(gx, top, gx, bottom, pM);
+        else if ((s1 - s0) * v.ppb >= 10) c->drawLine(gx, top, gx, bottom, pm);
         if (minor < 4)
-          for (double g = s0 + minor; g < s1 - 1e-6; g += minor) { const float mx = std::floor(xOf(g)) + 0.5f; c->drawLine(mx, clip.top(), mx, clip.bottom(), pm); }
+          for (double g = s0 + minor; g < s1 - 1e-6; g += minor) { const float mx = std::floor(xOf(g)) + 0.5f; c->drawLine(mx, top, mx, bottom, pm); }
       }
     } else
     for (double g = std::floor(b0 / minor) * minor; g <= b1; g += minor) {
       float gx = std::floor(xOf(g)) + 0.5f;
       bool bar = std::fmod(g, major) == 0;
-      c->drawLine(gx, clip.top(), gx, clip.bottom(), bar ? pM : pm);
+      c->drawLine(gx, top, gx, bottom, bar ? pM : pm);
     }
-  }
+  };
+  grid(clip.top(), clip.bottom());
   if (!S) {
     textAt(c, x, "Open a song: File > Open, drop a .421 here, or Cmd/Ctrl+O", 24, 40, 14, th.mut);
     return;
   }
   // clips, then each track's lanes
   clipsDrawn = 0;
-  for (size_t i = 0; i < S->tracks.size(); ++i) {
+  const SkRect area = clip;
+  for (size_t q = 0; q < S->tracks.size(); ++q) {
+    const size_t i = (size_t)fS->drawRow((int)q);
     const song::Track& t = S->tracks[i];
     if (t.hidden) continue;
+    SkAutoCanvasRestore moved(c, true);
+    c->translate(0, fS->shiftOf((int)i));
+    const SkRect clip = area.makeOffset(0, -fS->shiftOf((int)i));
     float y = fS->fRowY[i] - v.y0, h = fS->rowHeight((int)i);
+    if (fS->isHeld((int)i) || fS->shiftOf((int)i) != 0) {  // rows in the hand or on their way cover what they pass over
+      const SkRect row = SkRect::MakeLTRB(clip.left(), y, clip.right(), fS->fRowY[i + 1] - v.y0);
+      if (fS->isHeld((int)i)) c->drawRect(row, fillP(mix(t.color, 0xff24272b, t.bus ? 0.12f : 0.05f)));
+      else c->drawRect(row, fillP(t.bus ? mix(t.color, 0xff17191c, 0.07f) : 0xff1e2023));
+      grid(row.top(), row.bottom());
+    }
     if (t.group && !(y > clip.bottom() || y + h < clip.top())) {
       // task WLP2: a group's row shows every track inside it as thin bars in that track's colour (the web's group lane)
       std::vector<size_t> kids;
@@ -877,7 +898,11 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   // row lines
   SkPaint rl = lineP(withAlpha(th.line, 0.7f));
   for (size_t i = 1; i <= S->tracks.size(); ++i) {
-    float y = std::floor(fS->fRowY[i] - v.y0) + 0.5f;
+    float y = std::floor(fS->fRowY[i] - v.y0 + fS->shiftOf((int)i - 1)) + 0.5f;
+    if (fS->heldRow >= 0 && !fS->isHeld((int)i - 1)) {  // not across the rows in the hand
+      const float off = fS->shiftOf(fS->heldRow) - v.y0;
+      if (y > fS->fRowY[fS->heldRow] + off && y < fS->fRowY[fS->heldRow + fS->heldRows] + off) continue;
+    }
     if (y >= clip.top() - 1 && y <= clip.bottom() + 1) c->drawLine(clip.left(), y, clip.right(), y, rl);
   }
 }
@@ -923,22 +948,19 @@ void ArrTimeline::playheadTo(double beat) {
 
 bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
   const ArrangeScreen::WheelKeys& w = fS->wheel;
-  stopGlide();
-  if (e.pinch) { if (w.pinch) fS->zoomAt(std::exp(-e.dy * 0.01 * w.speed), p.x()); return true; }
+  if (e.pinch) { if (w.pinch) wheelZoomBy(std::exp(-e.dy * 0.01 * w.speed), p.x()); return true; }
   uint32_t m = e.mods;
   if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
   float dx = e.dx, dy = e.dy;
   if (dy == 0 && (m & kShift)) dy = dx;  // the Mac turns a wheel sideways by itself while Shift is held
-  if (m && m == w.zoom) { fS->zoomAt(fS->wheelZoom(dy), p.x()); return true; }
+  if (m && m == w.zoom) { wheelZoomBy(fS->wheelZoom(dy), p.x()); return true; }
   if (m && m == w.height) {  // the track under the pointer stays there
-    const float y = fS->fV.y0 + p.y(), was = fS->trackScale();
-    fS->setTrackScale(was * (float)fS->wheelZoom(dy));
-    if (fS->trackScale() != was) fS->scrollBy(0, y * (fS->trackScale() / was - 1));
+    wheelHeightBy(fS->wheelZoom(dy), p.y());
     return true;
   }
   dy = e.dy;
   if (m && m == w.side && dx == 0) { dx = dy; dy = 0; }
-  fS->scrollBy(-dx / fS->fV.ppb, -dy);
+  wheelPan(dx, dy, e.precise);
   return true;
 }
 
@@ -1022,7 +1044,11 @@ void ArrHeaders::placeMeters() {
     }
   }
   for (size_t i = 0; i < n; ++i) {
-    SkRect r = meterRect((int)i);
+    SkRect r = meterRect((int)i).makeOffset(0, fS->shiftOf((int)i));
+    if (fS->heldRow >= 0 && !fS->isHeld((int)i)) {  // under the rows in the hand its level is out of sight
+      const float off = fS->shiftOf(fS->heldRow) - fS->fV.y0;
+      if (r.bottom() > fS->fRowY[fS->heldRow] + off && r.top() < fS->fRowY[fS->heldRow + fS->heldRows] + off) r.offset(0, -4000);
+    }
     YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeLeft, r.left());
     YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeTop, r.top());
     fMeters[i]->height(r.height());
@@ -1030,7 +1056,7 @@ void ArrHeaders::placeMeters() {
   relayout();
 }
 
-bool ArrHeaders::scroll(const ScrollEvent& e, SkPoint) { fS->scrollBy(0, -e.dy); return true; }
+bool ArrHeaders::scroll(const ScrollEvent& e, SkPoint) { fS->fTimeline->wheelPan(0, e.dy, e.precise); return true; }
 
 // ============================================================================================ ruler
 
@@ -1244,9 +1270,9 @@ void ArrRuler::playheadTo(double beat) {
 bool ArrRuler::scroll(const ScrollEvent& e, SkPoint p) {
   // over the ruler the wheel zooms (as in the page)
   float d = std::fabs(e.dy) > std::fabs(e.dx) ? e.dy : 0;
-  if (d == 0) { fS->scrollBy(-e.dx / fS->fV.ppb, 0); return true; }
+  if (d == 0) { fS->fTimeline->wheelPan(e.dx, 0, e.precise); return true; }
   if (e.pinch && !fS->wheel.pinch) return true;
-  fS->zoomAt(e.pinch ? std::exp(-d * 0.01 * fS->wheel.speed) : fS->wheelZoom(d), p.x());
+  fS->fTimeline->wheelZoomBy(e.pinch ? std::exp(-d * 0.01 * fS->wheel.speed) : fS->wheelZoom(d), p.x());
   return true;
 }
 

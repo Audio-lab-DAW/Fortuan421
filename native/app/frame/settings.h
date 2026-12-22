@@ -33,6 +33,8 @@ struct SettingTab {
 };
 
 const std::vector<SettingTab>& settingsSchema();
+// the four rows of the window from top to bottom ("arr", "fx", "tr", "map"), from the text of layout.order; a damaged text = the default
+std::vector<std::string> layoutOrder(const std::string& text);
 void addMoreSettings(std::vector<SettingTab>& tabs);  // settings_more.cpp (task NGP): the page's remaining rows
 void defineSettings(Prefs& p);  // registers every default
 const SettingRow* findSetting(const std::string& id);

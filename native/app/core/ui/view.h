@@ -54,6 +54,7 @@ class View {
   }
   View* addChild(std::unique_ptr<View> v);
   void removeChild(View* v);
+  std::unique_ptr<View> takeChild(View* v);  // out of this view but alive, to be added somewhere else
   void clearChildren();
   View* parent() const { return fParent; }
   const std::vector<std::unique_ptr<View>>& children() const { return fKids; }
@@ -231,6 +232,7 @@ class Window {
   void focus(View* v);
   View* focused() const { return fFocus; }
   View* hovered() const { return fHover; }
+  uint32_t mods() const { return fMods; }  // the keys held at the last pointer event (kShift...)
   View* captured() const { return fCapture; }
   void addShortcut(Shortcut s) { fShortcuts.push_back(std::move(s)); }
   // the shortcuts of one owner become `list`, at the place of the first old one (the end if there was none)
@@ -252,6 +254,7 @@ class Window {
   // MIDI learn: while set, a press goes here first; true = used up (with its release)
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
+  void raise(View* v) { raiseLayer(v); }  // to the front, under open menus and dialogs
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;
@@ -268,6 +271,7 @@ class Window {
   void invalidateWin(const SkRect& r);
   void invalidateAll();
   void layoutDirty() { fLayoutDirty = true; fHost.requestFrame(); }
+  void layoutNow() { if (fLayoutDirty) layoutAll(); }  // a new layer has its size before the next frame
   void animate(View* v);
   void wakeAt(View* v, double t);
   void useOverlay(View* v);
@@ -312,10 +316,10 @@ class Window {
   std::vector<std::unique_ptr<View>> fGrave;
   std::vector<View*> fToasts;
   bool fPressUsed = false;
+  uint32_t fMods = 0;
   View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
   double fTipDue = -1;
   Cursor fCursor = Cursor::Arrow;
-  uint32_t fMods = 0;
   View* fMove = nullptr;    // the layer being moved (or pressed on empty space: it moves after 3 points)
   SkPoint fMoveFrom{0, 0}, fMoveAt{0, 0};
   bool fMoving = false;

@@ -99,6 +99,8 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
         }
         // alengine 0.19: the clip's lanes ("pb" 0..1 with 0.5 the middle, "<cc number>" 0..1), each point at its
         // frame; at the clip's end the bend goes back to the middle and the mod wheel to 0
+        // "pbr": the clip's bend range in semitones when it is not the usual 2 (sent as control 4, which counts in semitones)
+        const double pbr = c["pbr"].num(2); const int pbCtl = pbr != 2 ? 4 : 2; const double pbK = pbr != 2 ? pbr : 1;
         if (c["cc"].t == JValue::Object) for (auto& kv : c["cc"].o) {
             const bool pb = kv.first == "pb"; int num = 0;
             if (!pb) { if (kv.first.empty() || kv.first.find_first_not_of("0123456789") != std::string::npos) continue; num = std::atoi(kv.first.c_str()); if (num < 0 || num > 127) continue; }
@@ -106,11 +108,11 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
             for (auto& q : kv.second.a) {
                 const double qb = q["b"].num(-1), qv = q["v"].num(pb ? .5 : 0);
                 if (qb < off || qb > off + cl) continue;
-                NoteEv e; e.on = 2; e.frame = std::lround((cs + qb - off) * fpb); e.ctl = pb ? 2 : 1; e.pitch = num;
-                e.vel = pb ? std::max(-1.0, std::min(1.0, qv * 2 - 1)) : std::max(0.0, std::min(1.0, qv));
+                NoteEv e; e.on = 2; e.frame = std::lround((cs + qb - off) * fpb); e.ctl = pb ? pbCtl : 1; e.pitch = num;
+                e.vel = pb ? pbK * std::max(-1.0, std::min(1.0, qv * 2 - 1)) : std::max(0.0, std::min(1.0, qv));
                 notes.push_back(e); any = true;
             }
-            if (any && (pb || num == 1)) { NoteEv e; e.on = 2; e.frame = std::lround((cs + cl) * fpb); e.ctl = pb ? 2 : 1; e.pitch = num; e.vel = 0; notes.push_back(e); }
+            if (any && (pb || num == 1)) { NoteEv e; e.on = 2; e.frame = std::lround((cs + cl) * fpb); e.ctl = pb ? pbCtl : 1; e.pitch = num; e.vel = 0; notes.push_back(e); }
         }
     }
 }
@@ -280,7 +282,8 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
                     for (char& ch : k) if (!(std::isalnum((unsigned char)ch) || ch == '_' || ch == '.' || ch == '-')) ch = '_';
                     if (k.size() > 80) k.resize(80);
                     SceneOpts::Buf zb; std::string ze;
-                    if (loadAudioFile(sceneRel(dir, k + ".wav"), g.sr, opt, zb, ze)) { b.inst->setZoneSample(zi, zb.L, zb.R); npZ.push_back({zi, zb}); }
+                    const std::string kf = Z[zi]["file"].t == JValue::String ? Z[zi]["file"].s : k + ".wav";   // "file": where the app keeps it
+                    if (loadAudioFile(sceneRel(dir, kf), g.sr, opt, zb, ze)) { b.inst->setZoneSample(zi, zb.L, zb.R); npZ.push_back({zi, zb}); }
                     else if (opt.skipped) opt.skipped->push_back("zone sample " + k + " (track " + b.id + "): " + ze);
                 }
             }
@@ -295,7 +298,8 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
                     for (char& ch : k) if (!(std::isalnum((unsigned char)ch) || ch == '_' || ch == '.' || ch == '-')) ch = '_';
                     if (k.size() > 80) k.resize(80);
                     SceneOpts::Buf pb; std::string pe;
-                    if (loadAudioFile(sceneRel(dir, k + ".wav"), g.sr, opt, pb, pe)) { b.inst->setPadSample(pi, pb.L, pb.R); nbP.push_back({pi, pb}); }
+                    const std::string kf = P[pi]["file"].t == JValue::String ? P[pi]["file"].s : k + ".wav";   // "file": where the app keeps it
+                    if (loadAudioFile(sceneRel(dir, kf), g.sr, opt, pb, pe)) { b.inst->setPadSample(pi, pb.L, pb.R); nbP.push_back({pi, pb}); }
                     else if (opt.skipped) opt.skipped->push_back("pad sample " + k + " (track " + b.id + "): " + pe);
                 }
             }

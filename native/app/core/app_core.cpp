@@ -17,6 +17,7 @@
 #include "devices/catalog.h"
 #include "clips/clips.h"
 #include "cmds/more_commands.h"
+#include "rest/clip_menu.h"
 #include "rest/rest.h"
 #include "lessons/lessons.h"
 #include "workshop/workshop.h"
@@ -93,7 +94,20 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
   // a device's dials: Touch / Latch / override, lanes, modulators (song/knobs.h ids)
-  fDevices->touch = [this](const std::string& pid, double n, int phase) { return (int)fArr->touchKnob(pid, n, phase); };
+  fDevices->touch = [this](const std::string& pid, double n, int phase) {
+    if (fArr->macroLinked(pid)) {  // a macro and its other knobs go along: the screen writes them all
+      if (phase == 0 || phase == 2) fArr->holdKnob(pid, phase == 0);
+      else fArr->turnKnob(pid, n);
+      return 2;
+    }
+    return (int)fArr->touchKnob(pid, n, phase);
+  };
+  fDevices->turnMacro = [this](int t, const std::string& id, double v, double v2, int phase) { fArr->turnMacro(t, id, v, v2, phase); };
+  fDevices->setMacro = [this](int t, fm::Value m, bool live) { fArr->setMacro(t, std::move(m), live); };
+  fDevices->learnMacro = [this](int t, const std::string& id) { fArr->learnMacro(t, id); };
+  fArr->onMacroLearn = [this](const std::string& id) { fDevices->macros()->setLearning(id); };
+  fDevices->viewValue = [this](const char* k) { song::Song* s = fArr->song(); return s ? s->viewValue(k) : fm::Value(); };
+  fDevices->setViewValue = [this](const char* k, fm::Value v) { if (song::Song* s = fArr->song()) s->setViewValue(k, std::move(v)); };
   fDevices->showLane = [this](const std::string& pid) { fArr->showKnobLane(pid); };
   fDevices->laneOff = [this](const std::string& pid, bool off) { fArr->knobLaneOff(pid, off); };
   fDevices->mods = [this](int t, fm::Value v, bool done) { fArr->modsEdited(t, std::move(v), done); };
@@ -142,7 +156,16 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->toggleTrack(t, k);
     if (song::Song* s = fArr->song()) fDevices->setTracks(s->value().get("tracks"));
   };
+  fDevices->savePins = [this](const fm::Value& pins) { if (song::Song* s = fArr->song()) s->setViewValue("pins", pins); };
+  fDevices->selectTrack = [this](int t) { showDevices(true); fArr->selectTrack(t); };
   fDevices->record = [this] { fFrame->cmds.run("transport.record"); };
+  fDevices->changeStep = [this, from = std::make_shared<size_t>(0)](int phase) {  // Change: one undo step for the whole visit
+    song::Song* s = fArr->song();
+    if (!s) return;
+    if (phase == 0) *from = s->history().undoSteps().size();
+    else if (phase == 1) { s->squashSince(*from, "Change device"); fArr->edited(true); }
+    else while (s->history().undoSteps().size() > *from && fArr->undoRedo(false)) {}
+  };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
@@ -156,6 +179,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     song::Song* s = fArr->song();
     if (!s) return;
     if (fCtl) fCtl->hub().appChangedSoon();
+    const fm::Value pins = s->viewValue("pins");
+    fDevices->setPins(pins.isArr() ? pins : s->value().get("pins"));  // (a song of the web app has them in the song itself)
     fDevices->setTracks(s->value().get("tracks"));
     if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
@@ -223,6 +248,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     for (auto& [name, at] : P.get("view.windowPlaces").o)
       fUi.places[name] = {(float)at.getNum("x"), (float)at.getNum("y")};
     fUi.onPlaced = [this] {
+      fDevices->placed();  // a device's own window: the song keeps its place
       frame::Json all = frame::Json::object();
       for (auto& [name, at] : fUi.places) all.set(name, frame::Json::object().set("x", (double)at.x()).set("y", (double)at.y()));
       fFrame->prefs.set("view.windowPlaces", std::move(all));
@@ -347,12 +373,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->newProject = [this](const frame::Template& t) {
     if (newSong(t.key, t.bpm)) { fSessionLive = true; noteSession(); }
   };
-  smp::SamplesFeature* smpf = fSmp = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
+  smp::SamplesFeature* smpf = fSamples = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
   // stage 9b: Samples = its own drawer in the devices dock (Ilja 17 Dec, task BTS), the compact Sample browser
   fDevices->addDrawer("Samples", std::make_unique<smp::SampleBrowser>(smpf->lib, smpf->sampleHost, true),
                       "Samples: your folders, Find similar, Fits this song");
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
+  fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   // task WLP: the frame bars' buttons run the app's commands and show their checked states
   fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };
@@ -526,13 +553,45 @@ void AppCore::feedDock() {
     const song::Meter& m = fArr->meters()[(size_t)fDevTrack];
     fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   }
-  if (!fDevices->hidden() && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
+  fDevices->eachFloat([&](int t, dev::DevicePanel& p) {
+    if (!p.wantsLive() || (size_t)t >= fArr->meters().size()) return;
+    const auto& m = fArr->meters()[(size_t)t];
+    p.setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
+  });
+  feedEqs();
+  if ((!fDevices->hidden() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
+}
+
+// the Pro EQs that show their graph: 421Thalamus measures only those (asked again every 1.5 s, it forgets after 6)
+void AppCore::feedEqs() {
+  std::string ids, pre;
+  std::vector<dev::DevicePanel*> shown;
+  auto look = [&](dev::DevicePanel& p) {
+    const std::string w = p.wantsSpectrum();
+    if (w.empty()) return;
+    ids += (ids.empty() ? "" : ",") + p.state().id;
+    if (w == "prepost") pre += (pre.empty() ? "" : ",") + p.state().id;
+    shown.push_back(&p);
+  };
+  if (!fDevices->hidden()) for (dev::DevicePanel* p : fDevices->chain()->panels()) look(*p);
+  fDevices->eachFloat([&](int, dev::DevicePanel& p) { look(p); });
+  song::Engine& e = fArr->engine();
+  const double t = fUi.now();
+  if (ids != e.eqIds || pre != e.eqPre || (!ids.empty() && t - fEqAsked > 1.5)) {
+    e.eqSpectrum(ids, pre);
+    fEqAsked = t;
+  }
+  if (ids.empty() || !e.eqSpectra(fEqGot)) return;
+  for (dev::DevicePanel* p : shown)
+    for (size_t i = fEqGot.size(); i-- > 0;)  // the newest one
+      if (fEqGot[i].id == p->state().id) { p->picture()->setSpectrum(fEqGot[i].post, fEqGot[i].pre, fEqGot[i].moves); break; }
 }
 
 AppCore::~AppCore() {
   frame::settingNotes().erase("project.save");
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
+  song::Song::previews = nullptr;  // it reads this app's settings
   rest::syncShutdown();  // task NGP8: the MIDI clock thread sends through the controllers' MIDI and reads the engine
   // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
   // destroyed in an order the C++ library picks (libc++: last first), so the pages go now
@@ -810,27 +869,29 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   for (const std::string& p : paths)
     if (openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }
   if (!fArr->hidden() && fArr->song()) {  // stage 16: audio files dropped on the arrangement go in at the playhead
-    int n = 0;
-    std::string err;
-    // task NGP2: on the track row and the snapped beat under the pointer (the Capture drop's spot), else at the playhead
+    // on the track row and the snapped beat under the pointer (task NGP2), below the last track on a new one, else at the playhead
+    const SkPoint at = SkPoint::Make(x / fUi.zoom(), y / fUi.zoom());  // window points, as pointer events
+    int track = fArr->selTrack;
+    double beat = fArr->cursor();
     midiwin::Hub::DropSpot d;
-    if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()));  // window points, as pointer events
-    double at = d.ok ? d.beat : fArr->cursor();
-    for (const std::string& p : paths) {
-      bool ok = d.ok ? fFiles2->placeAudioAt(p, d.track, at, err) : fFiles2->placeAudio(p, err);
-      if (!ok) continue;
-      ++n;
-      if (d.ok && fArr->song()) {  // the next file of the same drop goes after this one, on the same track
-        song::Song* S = fArr->song();
-        if (fArr->selTrack >= 0 && fArr->selTrack < (int)S->tracks.size()) {
-          d.track = fArr->selTrack;
-          double next = at;
-          for (auto& c : S->tracks[d.track].clips) if (std::fabs(c.start - at) < 1e-9) next = std::max(next, c.start + c.len);
-          at = next;
-        }
-      }
+    if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(at);
+    ui::ArrTimeline* tl = fArr->timeline();
+    if (d.ok) { track = d.track; beat = d.beat; }
+    else if (tl && !tl->hidden() && tl->winRect().contains(at.x(), at.y())) {
+      const auto& V = fArr->view();
+      track = -1;
+      beat = V.x0 + (at.x() - tl->winRect().left()) / V.ppb;
+      if (const double q = fArr->snapStep(); q > 0) beat = std::round(beat / q) * q;
+      beat = std::max(0.0, beat);
     }
-    if (n) { fUi.notify("Placed " + std::to_string(n) + " audio file" + (n == 1 ? "" : "s"), 1); return; }
+    std::vector<std::string> audio;
+    for (const std::string& p : paths) {
+      std::string low = p;
+      for (char& c : low) c = (char)std::tolower((unsigned char)c);
+      for (const std::string e : {".wav", ".wave", ".flac", ".mp3", ".aif", ".aiff", ".m4a", ".ogg"})
+        if (low.size() > e.size() && low.compare(low.size() - e.size(), e.size(), e) == 0) { audio.push_back(p); break; }
+    }
+    if (!audio.empty()) { rest::addAudioFiles(*this, std::move(audio), track, beat); return; }
   }
   if (!paths.empty()) fFrame->session.addRecent(paths[0]);
   std::string s = "Dropped " + std::to_string(paths.size()) + " file(s): ";

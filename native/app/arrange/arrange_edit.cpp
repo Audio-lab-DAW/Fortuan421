@@ -481,7 +481,7 @@ void ArrangeScreen::trackMenu(int ti, SkPoint at) {
   if (t.group) {
     MenuItem f; f.label = t.fold ? "Unfold group" : "Fold group";
     bool fold = !t.fold;
-    f.run = [this, ti, fold] { if (fSong->setFold(ti, fold)) edited(false); };
+    f.run = [this, ti, fold] { fHeaders->fold(ti, fold); };
     items.push_back(f);
   }
   if (!t.grp.empty()) {
@@ -561,6 +561,7 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at) {
   if (clipMenuExtra) clipMenuExtra(id, items);
   items.push_back({"-"});
   add(sel.size() > 1 ? "Delete clips" : "Delete", [this] { deleteSelection(); }, "⌫", true);
+  if (clipMenuBuild) items = clipMenuBuild(id, std::move(items));
   openMenu(*window(), items, at);
 }
 
@@ -1333,7 +1334,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(bounds(), fillP(0xff16181b));
   song::Song* S = fS->fSong.get();
   if (!S) return;
-  SkRect clip = c->getLocalClipBounds();
+  const SkRect area = c->getLocalClipBounds(), &clip = area;
   const float w = bounds().width();
   // task LGT: the lit buttons of every row on screen are lamps: M, S, record, R, automation write, the lanes button and the lanes' switches
   Lit lit(this, c, x);
@@ -1370,10 +1371,18 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       if (t.group) open.push_back({t.depth, t.color});
     }
   }
-  for (size_t i = 0; i < S->tracks.size(); ++i) {
+  for (size_t q = 0; q < S->tracks.size(); ++q) {
+    const size_t i = (size_t)fS->drawRow((int)q);
     const song::Track& t = S->tracks[i];
     if (t.hidden) continue;
+    SkAutoCanvasRestore moved(c, true);
+    c->translate(0, fS->shiftOf((int)i));
+    const SkRect clip = area.makeOffset(0, -fS->shiftOf((int)i));
     float y = fS->fRowY[i] - fS->fV.y0, h = fS->rowHeight((int)i);
+    if ((int)i == fS->heldRow) {  // the rows in the hand float over the others
+      const SkRect held = SkRect::MakeLTRB(0, y, w, fS->fRowY[i + fS->heldRows] - fS->fV.y0);
+      for (int k = 1; k <= 5; ++k) c->drawRect(held.makeOutset(0, k * 2.f).makeOffset(0, 2), fillP(0x22000000));
+    }
     float yEnd = fS->fRowY[i + 1] - fS->fV.y0;
     if (y > clip.bottom() || yEnd < clip.top()) continue;
     SkRect row = SkRect::MakeXYWH(0, y, w, h);
@@ -1658,7 +1667,9 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (!t.group || t.hidden) continue;
     size_t e = i + 1;
     while (e < S->tracks.size() && S->tracks[e].depth > t.depth) ++e;
-    float y0 = fS->fRowY[i] - fS->fV.y0, y1 = fS->fRowY[e] - fS->fV.y0;
+    const bool held = fS->isHeld((int)i);
+    float y0 = fS->fRowY[i] - fS->fV.y0 + fS->shiftOf((int)i);
+    float y1 = fS->fRowY[e] - fS->fV.y0 + (held ? fS->shiftOf((int)i) : fS->isHeld((int)e - 1) ? 0 : fS->shiftOf((int)e - 1));
     if (y0 > clip.bottom() || y1 < clip.top()) continue;
     SkPaint fp = lineP(withAlpha(t.color, 0.95f), 1.5f);
     fp.setAntiAlias(true);
@@ -1666,10 +1677,9 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, y0 + 0.75f, w - 1.5f, y1 - 0.75f), 8, 8), fp);
   }
   if (fEdgeHover) c->drawRect(SkRect::MakeXYWH(0, fEdgeY - 1, w, 2), fillP(th.accent));  // an edge to drag
-  if (dropIndex >= 0) {  // where a dragged track lands
-    float y = (dropIndex < (int)S->tracks.size() ? fS->fRowY[dropIndex] : fS->masterTop()) - fS->fV.y0;
-    c->drawRect(SkRect::MakeXYWH(0, y - 1, w, 2), fillP(th.accent));
-    if (!dropGroup.empty()) textAt(c, x, "into group", w - 80, y - 4, 10, th.accent);
+  if (fS->heldRow >= 0 && fS->heldRow + fS->heldRows < (int)fS->fRowY.size()) {
+    const float off = fS->shiftOf(fS->heldRow) - fS->fV.y0;
+    c->drawRect(SkRect::MakeLTRB(0.5f, fS->fRowY[fS->heldRow] + off + 0.5f, w - 0.5f, fS->fRowY[fS->heldRow + fS->heldRows] + off - 0.5f), lineP(0x55ffffff));
   }
 }
 
@@ -1805,7 +1815,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       }
     }
     if (S->tracks[ti].group && foldRect(ti).makeOutset(3, 3).contains(p.x(), p.y())) {
-      if (S->setFold(ti, !S->tracks[ti].fold)) fS->edited(false);
+      fold(ti, !S->tracks[ti].fold);
       return true;
     }
     if (!S->tracks[ti].bus && fS->rowHeight(ti) >= 46 && panRect(ti).contains(p.x(), p.y())) {  // the pan arc: drag up/right = right (a knob: Touch/Latch record it)
@@ -1818,7 +1828,11 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     fS->selectTrack(ti);
     invalidate();
     fS->fTimeline->invalidate();
-    if (e.clicks >= 2) { if (fS->onEditTrack) fS->onEditTrack(ti); return true; }  // its devices
+    if (e.clicks >= 2) {  // its devices; with Alt its name
+      if (e.mods & kAlt) { if (fS->runCmd) fS->runCmd("track.rename"); }
+      else if (fS->onEditTrack) fS->onEditTrack(ti);
+      return true;
+    }
     fDragTrack = ti;
     fP0 = p;
     return true;
@@ -1856,36 +1870,13 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (e.kind == PointerEvent::Move && fDragTrack >= 0 && window() && window()->captured() == this) {
-    if (!fMoved && std::fabs(p.y() - fP0.y()) < 4) return true;
-    fMoved = true;
-    // the insertion point: between rows; over the middle of a group's row = into that group
-    float yc = p.y() + fS->fV.y0;
-    int ti = fS->trackAtY(yc);
-    dropGroup.clear();
-    if (ti < 0) dropIndex = (int)S->tracks.size();
-    else {
-      float top = fS->fRowY[ti], h = fS->fRowY[ti + 1] - top;
-      const song::Track& t = S->tracks[ti];
-      if (t.group && yc > top + h * 0.3f && yc < top + h * 0.7f && ti != fDragTrack) { dropIndex = ti + 1; dropGroup = t.id; }
-      else {
-        dropIndex = yc < top + h / 2 ? ti : ti + 1;
-        while (dropIndex < (int)S->tracks.size() && S->tracks[dropIndex].hidden) ++dropIndex;
-        // the group of the track right under the line (or the one above at a group's end)
-        if (dropIndex < (int)S->tracks.size()) dropGroup = S->tracks[dropIndex].grp;
-        else dropGroup.clear();
-      }
-    }
-    invalidate();
+    if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 6) return true;
+    if (!fMoved) dragStart(p);
+    dragTo(p);
     return true;
   }
   if (e.kind == PointerEvent::Up) {
-    if (fMoved && fDragTrack >= 0 && dropIndex >= 0) {
-      std::string g = dropGroup;
-      if (g == S->tracks[fDragTrack].id) g.clear();
-      if (S->moveTrack(fDragTrack, dropIndex, g)) fS->edited();
-    }
-    dropIndex = -1;
-    dropGroup.clear();
+    if (dragging()) dragEnd(true);
     fDragTrack = -1;
     invalidate();
     return true;
@@ -2045,6 +2036,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
   const song::Knob k = song::findKnob(fSong->value().get("tracks"), id);
   if (!k) return Touched::Free;
   v = std::clamp(v, 0.0, 1.0);
+  macroTouched(k, v, phase);
   noteKnob(id);
   const std::string lane = "p:" + id;
   const int ti = k.ti;

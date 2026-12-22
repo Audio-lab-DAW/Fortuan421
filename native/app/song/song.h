@@ -68,7 +68,7 @@ struct Clip {
   std::unordered_map<std::string, std::vector<EnvLayer>> envL;  // their layers, what the song keeps (song/env_layers.h)
   std::unordered_map<std::string, bool> envOff;          // bypassed envelopes
   bool warpOn = false;
-  std::string warpMode;
+  std::string warpMode, warpQ;  // warpQ: Complex quality, "l" light, "" normal, "h" high
   std::vector<WarpPt> warp;
   bool pitchEdit = false;  // has a Pitch Editor (c.cd.pe)
 };
@@ -192,7 +192,10 @@ class Song {
   bool canRedo() const { return fStore.canRedo(); }
   std::string undoLabel() const { return fStore.canUndo() ? fStore.undoSteps().back().label : ""; }
   std::string redoLabel() const { return fStore.canRedo() ? fStore.redoSteps().back().label : ""; }
-  bool dirty() const { return fStore.seq() != fSavedSeq; }
+  bool dirty() const { return fStore.seq() != fSavedSeq || fViewDirty; }
+  // things the song keeps that are no edit (the devices floating over the arrangement): saved with it, never in the undo history
+  fm::Value viewValue(const char* key) const { return fFile.view.get(key); }
+  void setViewValue(const char* key, fm::Value v);
   // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from
   bool save(const std::string& path, std::string& err);
   bool saveCopy(const std::string& path, std::string& err) const;  // the same file, but the song stays where and as it is (autosave)
@@ -216,6 +219,7 @@ class Song {
   bool setFades(const std::string& id, double fi, double fo, bool live);
   // moves the clips to a new track of the first one's kind at `row` (an instrument track copies the instrument); its name, "" = nothing done
   std::string clipsToNewTrack(const std::vector<std::string>& ids, int row, bool live);
+  bool clearOutput(int track, bool live);  // a track that changes its group plays through that group again
   bool setFadeCurve(const std::string& id, bool in, double curve, bool live);  // -1..1, 0 = straight; takes the S shape off
   int splitClips(const std::vector<std::string>& ids, double at);
   bool glueClips(const std::vector<std::string>& ids);
@@ -234,7 +238,7 @@ class Song {
   bool setTrackDevices(int track, const char* key, fm::Value v, bool live);
   // any knob of song/knobs.h by its id, v = the real value; live = part of one turn (endGesture() ends the undo step)
   bool setKnob(const std::string& pid, double v, bool live);
-  bool moveTrack(int from, int to, const std::string& grp);  // `to` = the index it goes before (in the list without it)
+  bool moveTrack(int from, int to, const std::string& grp, bool live = false);  // `to` = the index it goes before (in the list without it)
   bool archiveTrack(int track);
   bool restoreArchive(const std::string& id);
   bool dropArchive(const std::string& id);
@@ -357,6 +361,15 @@ class Song {
   std::string clipScene(int track, int clip, double sampleRate, const std::string& audioDir, bool* plugin = nullptr) const;
   std::string sceneJsonOnly(double sampleRate, const std::string& audioDir, const std::vector<std::string>& trackIds) const;
 
+  // a part of the song alone, for a bounce that comes back as audio: the master chain, its level and headroom are left out (the
+  // audio passes them again when it plays). clips: only these (heard even when muted); empty = all of the tracks' clips.
+  // group: a group's own devices and level count, its tracks play as they do in the song. fx off (single tracks only): the raw
+  // clips or instrument, without the track's effects, level, pan, sends and automation (MIDI devices stay: they make notes).
+  // level off (single tracks only): the effects count, the track's own level, pan and sends do not. upTo >= 0: only the
+  // first upTo effects.
+  struct BouncePart { std::vector<std::string> tracks, clips; std::string group; bool fx = true, level = true; int upTo = -1; };
+  std::string sceneJsonPart(double sampleRate, const std::string& audioDir, const BouncePart& part) const;
+
   // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC
   // part), and as a WAV into the audio folder now so the engine plays it. Returns the buffer id ("" = failed).
   std::string addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err);
@@ -405,6 +418,7 @@ class Song {
   fm::Store fStore;
   fm::pf::Song fFile;  // the file as read (raw copies of audio and unchanged pieces on save)
   uint64_t fSavedSeq = 0;
+  bool fViewDirty = false;
   bool fLive = false;
   fm::Tx tx(const char* label, bool live);
   bool done(fm::Tx& t, bool live);
@@ -413,7 +427,7 @@ class Song {
   mutable std::unordered_map<std::string, std::string> fCovers;  // cover pictures seen in this session (SHA-256 -> JPEG or PNG bytes)
   void addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const;
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
-  std::string sceneFrom(const fm::Value& song, double sr, const std::string& audioDir) const;
+  std::string sceneFrom(const fm::Value& song, double sr, const std::string& audioDir, const BouncePart* part = nullptr) const;
 };
 
 SkColor parseColor(std::string_view css, SkColor fallback);

@@ -41,6 +41,11 @@ struct Band {
   std::string t = "peaking";
   double f = 1000, q = 1, g = 0;
   bool on = true;
+  int sl = 12;               // a cut's slope, dB per octave
+  std::string pl = "st";     // the part it works on: st = both, m = the middle, s = the sides
+  bool solo = false;         // only this band is heard
+  bool dyn = false;          // reacts to the level in its own band: over th it moves by up to dr
+  double dr = -6, th = -24;  // dB
   double db(double hz, double sr = 48000) const;  // this band's gain in dB at hz (RBJ biquads)
 };
 const char* bandTypeName(const std::string& t);  // "Bell", "Low cut"...
@@ -113,6 +118,7 @@ struct DeviceState {
   std::map<std::string, std::string> s;
   std::string preset;  // preset id last applied ("" = own settings)
   std::vector<Band> bands;  // Pro EQ
+  std::map<std::string, std::string> eqs;  // Pro EQ: how its spectrum is drawn (EqDisplay, eq.h)
   std::vector<Step> steps;  // Arpeggiator: always 16
   std::string keySrc;       // the track the device listens to (sidechain, track_pick.h); "" = its own sound
   bool keyPre = true;       // it listens before that track's fader (p.sc.tap "fx"), so a muted track still drives it
