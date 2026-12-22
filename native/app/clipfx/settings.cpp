@@ -55,9 +55,9 @@ ClipJob parseClip(const Value& c, double bpm) {
   if (sl.isObj()) {
     j.sl.on = on(sl.get("on"));
     std::string by = text(sl.get("by"));
-    if (by == "grid" || by == "bars" || by == "hits") j.sl.by = by;
+    if (by == "grid" || by == "bars" || by == "equal" || by == "hits") j.sl.by = by;
     j.sl.gr = std::clamp(num(sl.get("gr"), 1), 1 / 16.0, 16.0);
-    j.sl.n = std::clamp((int)num(sl.get("n"), 1), 1, 16);
+    j.sl.n = std::clamp((int)num(sl.get("n"), j.sl.by == "equal" ? 8 : 1), 1, 32);
     j.sl.seed = (int)num(sl.get("seed"), 1);
     j.sl.amt = std::clamp(num(sl.get("amt")), 0.0, 1.0);
     Value P = sl.get("p");

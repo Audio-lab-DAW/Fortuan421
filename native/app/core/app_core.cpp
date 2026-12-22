@@ -11,9 +11,12 @@
 
 #include "bench/b1.h"
 #include "pianoroll/piano_roll.h"
+#include "clipfx/dock.h"
 #include "clipfx/install.h"
 #include "clips/clips.h"
 #include "cmds/more_commands.h"
+#include "rest/analysis.h"
+#include "rest/clip_menu.h"
 #include "rest/rest.h"
 #include "lessons/lessons.h"
 #include "workshop/workshop.h"
@@ -158,9 +161,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevices->setTracks(s->value().get("tracks"));
     if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
+    syncClipDock();
   };
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
-  fArr->onEditTrack = [this](int) { showDevices(true); };  // task WLP2: the header's e button
+  fArr->onEditTrack = [this](int) { showDevices(true); fDevices->showClip(false); };  // task WLP2: the header's e button
   fArr->onSelTrack = [this](int t) {
     if (t == fDevTrack || !fArr->song()) return;
     fDevTrack = t;
@@ -275,7 +279,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   spectral::install(fFrame->cmds, fUi, fArr);  // task NGP: Spectrum view + repair of audio clips (audio.spectral*)
   midiwin::install(*fFrame, fUi, fArr);  // task NGP: Capture and Chord Match commands
-  clipfx::install(fFrame->cmds, fUi, *fArr);  // task NGP clipfx: clip devices, renders, Strip silence, Bounce
+  fClipFx = clipfx::install(fFrame->cmds, fUi, *fArr);  // task NGP clipfx: clip devices, renders, Strip silence, Bounce
   // transport keys while the arrangement is shown (a focused text field takes its keys first)
   auto when = [this](std::function<void()> f) { return [this, f] { if (!fArr->hidden()) f(); }; };
   fUi.addShortcut({Key::Space, 0, when([this] { fArr->togglePlay(); }), "Play / stop"});
@@ -339,6 +343,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
+  wireClipDock();
   wireSettings();
   workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)
 }
@@ -440,6 +445,8 @@ AppCore::~AppCore() {
   rest::syncShutdown();  // task NGP8: the MIDI clock thread sends through the controllers' MIDI and reads the engine
   // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
   // destroyed in an order the C++ library picks (libc++: last first), so the pages go now
+  fClipDock = nullptr;
+  fDevices->setClipRow(nullptr);
   fDevices->clearDrawers();
   // the plug-in windows and panels go before the engine they talk to
   for (ui::View* l : fUi.layers()) fUi.closeLayer(l);
@@ -472,6 +479,78 @@ void AppCore::plugCovered() {
     for (auto& r : eds) if (SkRect::Intersects(r, l->winRect())) covered = true;
   }
   fPlug->setCovered(covered);
+}
+
+// the devices of the selected audio clip in the dock (clipfx/dock.h)
+void AppCore::wireClipDock() {
+  clipfx::ClipDockHooks h;
+  auto cmd = [this](const std::string& id, const char* c) { fArr->select({id}, false); fFrame->cmds.run(c); };
+  h.work = [this](std::function<std::function<void()>()> w) { rest::background(*this, std::move(w)); };
+  h.normalize = [this](const std::vector<std::string>& ids) { rest::normalizeClips(*this, ids, -1); };
+  h.warp = [this](const std::string& id) {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    int t = 0, i = 0;
+    if (!s->findClip(id, t, i)) return;
+    if (!s->tracks[(size_t)t].clips[(size_t)i].warpOn) {
+      if (!s->clipValue(id).get("warp").get("mp").isStr()) rest::warpAuto(*this, id);
+      else if (s->setWarp(id, true, nullptr, false)) fArr->edited();
+      return;
+    }
+    if (s->setWarp(id, false, nullptr, false)) fArr->edited();
+  };
+  h.warpMode = [this](const std::string& id, const std::string& m) { if (song::Song* s = fArr->song(); s && s->setWarpMode(id, m)) fArr->edited(); };
+  h.warpTool = [this](const std::string& id) { rest::openWarp(*this, id); };
+  h.quantize = [this](const std::string& id, double g, double a) { rest::quantizeAudio(*this, id, g, a); };
+  h.pitchTool = [this, cmd](const std::string& id) {
+    if (fArr->tool == ui::ArrangeScreen::Tool::Pitch) fArr->setTool(ui::ArrangeScreen::Tool::Pointer);
+    cmd(id, "cpt.tool");
+  };
+  h.spectral = [cmd](const std::string& id) { cmd(id, "audio.spectral"); };
+  h.slicer = [this](const std::string& id) { rest::openSlicer(*this, id); };
+  h.hear = [this](const clipfx::Buf& b) {
+    if (!b.frames()) return;
+    fArr->engine().previewStop();
+    fArr->engine().preview(b.ch.front(), b.ch.back(), b.sr);
+  };
+  h.snap = [this](double b, bool free) { return fArr->snapBeat(b, free); };
+  h.key = [this](int& root, std::string& scale) { root = fArr->pianoRoll()->root; scale = fArr->pianoRoll()->scaleKey(); };
+  h.track = [this] { fDevices->showClip(false); };
+  h.trackFx = [this](const std::string&) {
+    song::Song* s = fArr->song();
+    return s && fClipTrack >= 0 ? (int)s->value().get("tracks").at((size_t)fClipTrack).get("fx").size() : 0;
+  };
+  fFrame->prefs.define("clip.dockState", frame::Json(std::string()));
+  h.save = [this](const std::string& json) { fFrame->prefs.set("clip.dockState", frame::Json(json)); };
+  auto row = std::make_unique<clipfx::ClipDock>(fClipFx, std::move(h));
+  row->setKept(fFrame->prefs.text("clip.dockState"));
+  fClipDock = static_cast<clipfx::ClipDock*>(fDevices->setClipRow(std::move(row)));
+}
+
+// which clip the dock shows: the one it shows while that stays selected, else the first audio clip of the selection.
+// A clip picked anew brings its devices up, as in the old app; the switch stays as the user left it otherwise
+void AppCore::syncClipDock() {
+  if (!fClipDock) return;
+  song::Song* s = fArr->song();
+  std::string id;
+  int track = -1;
+  const song::Clip* clip = nullptr;
+  if (s) {
+    for (const std::string& q : fArr->selected()) {
+      int t = 0, i = 0;
+      if (!s->findClip(q, t, i) || s->tracks[(size_t)t].clips[(size_t)i].midi) continue;
+      if (clip && q != fClipDock->clipId()) continue;
+      id = q; track = t; clip = &s->tracks[(size_t)t].clips[(size_t)i];
+    }
+  }
+  const bool fresh = id != fClipDock->clipId();
+  if (!fresh && track == fClipTrack && (!clip || clip->name == fClipShown)) return;
+  fClipTrack = track;
+  fClipShown = clip ? clip->name : "";
+  fDevices->setClip(clip ? (clip->name.empty() ? "Audio clip" : clip->name) : "", clip ? s->tracks[(size_t)track].name : "");
+  if (!fresh) return;
+  fClipDock->show(id);
+  if (clip) fDevices->showClip(true);
 }
 
 void AppCore::showDevices(bool on) {
@@ -686,6 +765,7 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 
 void AppCore::pointer(const PointerEvent& e) {
   if (!hudPointer(e)) fUi.pointer(e);
+  if (e.kind == PointerEvent::Up) syncClipDock();
 }
 void AppCore::scroll(const ScrollEvent& e) { fUi.scroll(e); }
 
@@ -702,7 +782,9 @@ void AppCore::pinch(const PinchEvent& e) {
 }
 
 void AppCore::key(const KeyEvent& e) {
-  if (fUi.key(e)) return;
+  const bool used = fUi.key(e);
+  if (e.down) syncClipDock();
+  if (used) return;
   if (!e.down || !(e.mods & kPrimary)) {
     if (e.down && e.key == Key::F11) command(Command::FullScreen);
     return;

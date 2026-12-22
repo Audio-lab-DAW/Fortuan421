@@ -23,6 +23,7 @@
 namespace fn {
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
+namespace clipfx { class ClipFx; class ClipDock; }
 
 class AppCore {
  public:
@@ -129,6 +130,13 @@ class AppCore {
   dev::DevicesDock* fDevices = nullptr;
   smp::SamplesFeature* fSamples = nullptr;
   bool fDevicesOn = true;
+  // the selected audio clip's own devices in the dock
+  void wireClipDock();
+  void syncClipDock();
+  std::shared_ptr<clipfx::ClipFx> fClipFx;
+  clipfx::ClipDock* fClipDock = nullptr;
+  int fClipTrack = -1;
+  std::string fClipShown;
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;
   bench::B1Runner* fB1 = nullptr;

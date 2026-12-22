@@ -72,3 +72,11 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - `rest/pitch_bar.cpp` (the old app's task CPT): the clip's track grows and the clip turns into a dark piano roll with its notes as blobs. Drag up or down = retune, sideways = move in time, an end = stretch; Pen, Formant and Note gain change what a drag does; a double-click splits; the wheel scrolls the pitches; Escape lets the notes go, then closes.
 - The notes are `c.cd.pe.n` (`PeNote` in `rest/rest.h`), seconds of the recording after its warp. `rest/pitch_tool.cpp` renders them once with 421Thalamus' shifter (stage 25, `pitchEdit`).
 - An editor from outside the arrangement that lives inside a clip implements `ui::InClipEdit` (`arrange/arrange.h`) and sets `ArrangeScreen::inClip`.
+
+## The clip's devices in the devices dock
+- `clipfx/dock.h`: selecting an audio clip shows its devices in the dock in place of the track's (`DevicesDock::setClipRow`, `setClip`, `showClip`; the bar's Clip | Track switches). `AppCore::syncClipDock` looks at the selection after a click, a key or a song change; there is no polling. A clip picked anew switches to Clip, the same clip clicked again leaves the switch alone.
+- `clipfx/dock.cpp` holds the cards (Builder) and `ClipDock`; `clipfx/dock_pics.cpp` the pictures. Everything edits through `ClipFx`'s model, so the floating Audio Clip window, undo and the render stay in step. The views are only made anew when the clip's devices change (`shape()`), otherwise the cards' `sync` functions run.
+- Audio is read and measured in the AI job threads (`rest::background`), one job at a time.
+- Open tabs and the user's own presets: preference `clip.dockState`.
+- Test: `tests/clip_dock_checks.h` (`fortuan_native_clip_menu_test --engine --only dock` runs just these).
+- Not there: the old Clip FX effects the clip renderer lacks (only EQ, Compressor, Reverb, Delay), "Draw on clips" of the Gain Line, learning noise from a selection in the spectral editor.

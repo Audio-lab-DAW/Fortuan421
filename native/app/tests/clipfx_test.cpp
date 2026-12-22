@@ -167,6 +167,9 @@ void testDsp() {
   s.by = "bars";
   s.n = 1;
   check(sliceCuts(h, s, 0.25).size() == 2, "Slices: bars (one bar per slice)");
+  s.by = "equal";
+  s.n = 5;
+  check(sliceCuts(h, s, 0.5).size() == 5, "Slices: 5 equal parts");
   s.by = "hits";
   auto cuts = sliceCuts(h, s, 0.5);
   bool nearOk = cuts.size() == 8;

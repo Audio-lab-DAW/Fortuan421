@@ -23,6 +23,7 @@
 #include "json.h"
 #include "platform/fontmgr.h"
 #include "rest/audio_notes.h"
+#include "clipfx/dock.h"
 #include "clipfx/pipeline.h"
 #include "rest/clip_menu.h"
 #include "rest/pitch_bar.h"
@@ -781,14 +782,17 @@ void testPitch(Rig& R) {
   check(B->clipId().empty() && R.A->tool == ui::ArrangeScreen::Tool::Pitch, "Done closes it, the tool stays for the next clip");
   R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
 }
+#include "clip_dock_checks.h"
 }  // namespace
 
 int main(int argc, char** argv) {
   gOut = "clip-menu-out";
+  std::string only;  // dock: just the clip devices in the dock
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
     if (a == "--out" && i + 1 < argc) gOut = argv[++i];
     else if (a == "--engine") gEngine = true;
+    else if (a == "--only" && i + 1 < argc) only = argv[++i];
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::remove_all(gOut);
@@ -799,16 +803,19 @@ int main(int argc, char** argv) {
 #else
   if (gEngine) check(false, "--engine needs a build with FN_ENGINE");
 #endif
-  testNotes();
+  if (only.empty()) testNotes();
   {
     Rig R(gOut + "/app");
-    testMenus(R);
-    testMidi(R);
-    testAudio(R);
-    testShared(R);
-    testWindows(R);
-    testEditor(R);
-    testPitch(R);
+    if (only.empty()) {
+      testMenus(R);
+      testMidi(R);
+      testAudio(R);
+      testShared(R);
+      testWindows(R);
+      testEditor(R);
+      testPitch(R);
+    }
+    testDock(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

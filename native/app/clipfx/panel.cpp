@@ -739,11 +739,14 @@ void ClipFx::newSong() {
 void ClipFx::songChanged() {
   fCache->changed(fW.now());
   if (fPanel) fPanel->changed();
+  if (onChanged) onChanged();
   if (wake && (fCache->nextDue() >= 0)) wake();
 }
 
 bool ClipFx::tick(double now) {
+  const int had = fCache->renders;
   bool busy = fCache->poll(now);
+  if (onChanged && fCache->renders != had) onChanged();
   return busy;
 }
 

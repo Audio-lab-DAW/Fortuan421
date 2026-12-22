@@ -981,7 +981,8 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move && fG == G::None && (!window() || window()->captured() != this)) {
     ArrHit h = hitAt(p);
     if (h.zone != fHover.zone || h.clipId != fHover.clipId || h.marker != fHover.marker) {
-      auto inval = [&](const ArrHit& x) { if (x.track >= 0 && x.clip >= 0 && x.zone != ArrHit::Lane) invalidate(clipRect(x.track, x.clip).makeOutset(16, 4)); };
+      // the clip that was under the pointer may be gone (Delete with the pointer on it)
+      auto inval = [&](const ArrHit& x) { if (x.track >= 0 && x.track < (int)S->tracks.size() && x.clip >= 0 && x.clip < (int)S->tracks[(size_t)x.track].clips.size() && x.zone != ArrHit::Lane) invalidate(clipRect(x.track, x.clip).makeOutset(16, 4)); };
       inval(fHover);
       fHover = h;
       inval(fHover);

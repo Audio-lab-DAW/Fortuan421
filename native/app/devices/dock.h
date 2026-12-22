@@ -47,6 +47,11 @@ class DevicesDock : public ui::View {
   void closeDrawers() { openDrawer(""); }
   std::string drawerOpen() const { return fDrawerOn; }
   ui::View* drawer(const std::string& name) const;
+  // the selected audio clip's own devices (clipfx/dock.h) in place of the track's; Clip | Track in the bar switches
+  ui::View* setClipRow(std::unique_ptr<ui::View> row);        // null takes it away (the app's shutdown)
+  void setClip(const std::string& clip, const std::string& track);  // their names; "" "" = no clip: the track's devices, no switch
+  void showClip(bool on);
+  bool clipShown() const { return fClipOn; }
   void clearDrawers();  // the app's shutdown: pages go before the features they point into (Sample library)
   // stage 9b: the shown track's levels from the engine's meters (every frame is fine: unchanged values cost nothing);
   // analysis devices draw them
@@ -186,6 +191,10 @@ class DevicesDock : public ui::View {
   struct Drawer { std::string name; ui::View* page; ui::Button* btn; };
   std::vector<Drawer> fDrawers;
   std::string fDrawerOn;
+  View *fArrow = nullptr, *fClipBtns = nullptr, *fClipRow = nullptr;
+  ui::Button *fClipB = nullptr, *fTrackB = nullptr;
+  ui::Label* fClipName = nullptr;
+  bool fHasClip = false, fClipOn = false;
   View *fBar = nullptr, *fDrawerBtns = nullptr, *fDrawerBox = nullptr;
   float fLastL = -1, fLastR = -1;
 };

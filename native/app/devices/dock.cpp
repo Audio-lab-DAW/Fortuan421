@@ -85,6 +85,16 @@ DevicesDock::DevicesDock() {
   View* bar = add<View>();
   fBar = bar;
   bar->row().alignItems(1).justify(2).gap(6).padding(2, 12).height(26);
+  fClipBtns = bar->add<View>();  // Clip | Track: only while an audio clip is selected
+  fClipBtns->row().alignItems(1).gap(2);
+  fClipB = fClipBtns->add<Button>("Clip", [this] { showClip(true); });
+  fClipB->tip = "The selected clip's own devices";
+  fTrackB = fClipBtns->add<Button>("Track", [this] { showClip(false); });
+  fTrackB->tip = "The devices of the track the clip is on";
+  fClipB->height(20);
+  fTrackB->height(20);
+  fClipName = fClipBtns->add<Label>("", 1, Label::Lab);
+  fClipBtns->setHidden(true);
   fInfo = bar->add<Label>("", 1, Label::Lab);
   fInfo->grow(1);
   fDrawerBtns = bar->add<View>();  // stage 9b: the own drawers' buttons live in the Devices menu (kept for their state)
@@ -126,7 +136,8 @@ DevicesDock::DevicesDock() {
   fStrip->onToggle = [this](const char* k) { if (fTrack >= 0 && toggleTrack) toggleTrack(fTrack, k); };
   fStrip->onRecord = [this] { if (record) record(); };
   fStrip->onFxOn = [this] { fxOnOff(); };
-  fMain->add<ChainArrow>()->width(18).height(214);
+  fArrow = fMain->add<ChainArrow>();
+  fArrow->width(18).height(214);
   fChain = fMain->add<DeviceChain>(&fHost);
   fChain->height(226).grow(1).shrink(1);
 }
@@ -144,6 +155,40 @@ void DevicesDock::paint(SkCanvas* c, const Ctx& x) {
   p.setStrokeWidth(1);
   p.setColor(withAlpha(SK_ColorWHITE, 0.09f));
   c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 12, 12), p);
+}
+
+ui::View* DevicesDock::setClipRow(std::unique_ptr<View> row) {
+  if (fClipRow) { fMain->removeChild(fClipRow); fClipRow = nullptr; }
+  if (row) {
+    fClipRow = fMain->addChild(std::move(row));
+    fClipRow->height(226).grow(1).shrink(1);
+    fClipRow->setHidden(true);
+  } else setClip("", "");
+  return fClipRow;
+}
+
+void DevicesDock::setClip(const std::string& clip, const std::string& track) {
+  fHasClip = fClipRow && !(clip.empty() && track.empty());
+  fClipName->setText(clip + " on " + track);
+  fClipBtns->setHidden(!fHasClip);
+  if (!fHasClip) showClip(false);
+}
+
+// the track's strip and chain are only hidden: their panels, open tabs and scroll place stay
+void DevicesDock::showClip(bool on) {
+  on = on && fHasClip;
+  if (on && fChg.on) endChange(true);
+  if (on && !fMods->hidden()) closeModulators();
+  fClipOn = on;
+  fClipB->setOn(on);
+  fTrackB->setOn(!on);
+  if (fClipRow) fClipRow->setHidden(!on);
+  fStrip->setHidden(on);
+  fArrow->setHidden(on);
+  fChain->setHidden(on);
+  fInfo->setHidden(on);
+  relayout();
+  invalidate();
 }
 
 void DevicesDock::devicesMenu() {
@@ -166,7 +211,7 @@ void DevicesDock::devicesMenu() {
   ui::MenuItem tr{"Show the devices of"};
   for (size_t i = 0; i < fTracks.size(); ++i) {
     std::string n(fTracks.at(i).get("name").str());
-    ui::MenuItem m{n.empty() ? "Track " + std::to_string(i + 1) : n, [this, i] { setTrack((int)i); }};
+    ui::MenuItem m{n.empty() ? "Track " + std::to_string(i + 1) : n, [this, i] { showClip(false); setTrack((int)i); }};
     m.check = true;
     m.checked = (int)i == fTrack;
     tr.kids.push_back(m);
@@ -196,7 +241,7 @@ void DevicesDock::editFx(const std::function<void(std::vector<fm::Value>&)>& f) 
 }
 
 bool DevicesDock::pointer(const PointerEvent& e, SkPoint p) {
-  if (e.kind != PointerEvent::Down || e.button != 1 || fTrack < 0 || !window() || !fMain->frame().contains(p.x(), p.y())) return false;
+  if (e.kind != PointerEvent::Down || e.button != 1 || fTrack < 0 || fClipOn || !window() || !fMain->frame().contains(p.x(), p.y())) return false;
   openMenu(*window(), areaMenu(), {e.x, e.y});
   return true;
 }
