@@ -1,5 +1,7 @@
 #include "frame/settings_tools.h"
 
+#include "frame/controls.h"
+
 #include <algorithm>
 #include <cctype>
 #include <ctime>
@@ -69,18 +71,18 @@ class RawRow : public View {
 
 class ToolsView : public Box {
  public:
-  ToolsView(AppFrame& f, Host& h, ToolsTab tab) : Box(Box::Panel2, 8, true), fF(f), fHost(h), fTab(tab) {
+  ToolsView(AppFrame& f, Host& h, ToolsTab tab, const std::string& search) : Box(Box::Panel2, 8, true), fF(f), fHost(h), fTab(tab) {
     width(fW).height(fH).padding(14).gap(10);
     outset = 14;
     View* top = add<View>();
     top->row().alignItems(1).gap(6);
     top->add<Label>("Workshop", 4, Label::Ink, 600);
     top->add<View>()->grow();
-    const char* names[] = {"Every setting", "What is changed", "Backups"};
-    for (int i = 0; i < 3; ++i) fTabs[i] = top->add<Button>(names[i], [this, i] { show((ToolsTab)i); });
+    const char* names[] = {"Every setting", "What is changed", "Backups", "Controls"};
+    for (int i = 0; i < 4; ++i) fTabs[i] = top->add<Button>(names[i], [this, i] { show((ToolsTab)i); });
     top->add<View>()->width(10);
     top->add<Button>("Done", [this] { window()->closeLayer(this); })->setOn(true);
-    fSearch = add<TextField>("", "Search by name or id", 0.f);
+    fSearch = add<TextField>(search, "Search by name or id", 0.f);
     YGNodeStyleSetWidthPercent(fSearch->node(), 100);
     fSearch->onChange = [this](const std::string&) { fill(); };
     fAbout = add<Label>("", 1, Label::Mut);
@@ -93,10 +95,11 @@ class ToolsView : public Box {
       for (RawRow* r : fRaw) r->sync();
       if (fTab != ToolsTab::All) later([this] { fill(); });
     });
+    fOpenView = this;
     fill();
   }
-  ~ToolsView() override { fF.prefs.unobserve(fObs); }
-  void show(ToolsTab t) { fTab = t; fill(); }
+  ~ToolsView() override { fF.prefs.unobserve(fObs); if (fOpenView == this) fOpenView = nullptr; }
+  void show(ToolsTab t) { fSearch->setValue(""); fTab = t; fill(); }
   bool key(const KeyEvent& e) override {
     if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
     return false;
@@ -126,15 +129,17 @@ class ToolsView : public Box {
   void command(const char* id) { fF.cmds.run(id); }
 
   void fill() {
-    for (int i = 0; i < 3; ++i) fTabs[i]->setOn(i == (int)fTab);
-    fSearch->setHidden(fTab != ToolsTab::All);
+    for (int i = 0; i < 4; ++i) fTabs[i]->setOn(i == (int)fTab);
+    fSearch->setHidden(fTab != ToolsTab::All && fTab != ToolsTab::Controls);
+    dimsUnder = fTab != ToolsTab::Controls;  // the bars stay readable while their buttons move
+    if (window()) window()->invalidateAll();
     fRaw.clear();
     fBar->clearChildren();
     View* c = fScroll->content();
     c->clearChildren();
     c->gap(6);
     YGNodeStyleSetPadding(c->node(), YGEdgeRight, 14);
-    if (fTab == ToolsTab::All) all(c); else if (fTab == ToolsTab::Changed) changed(c); else backups(c);
+    if (fTab == ToolsTab::All) all(c); else if (fTab == ToolsTab::Changed) changed(c); else if (fTab == ToolsTab::Controls) controls(c); else backups(c);
     fBar->setHidden(fBar->children().empty());
     c->relayout();
     relayout();
@@ -165,6 +170,45 @@ class ToolsView : public Box {
     if (!rows.empty()) c->addChild(makeSettingsList(fF.prefs, rows, {}, true));
     for (auto& id : raw) fRaw.push_back(c->add<RawRow>(fF.prefs, id));
     if (rows.empty() && raw.empty()) c->add<Label>("No setting matches “" + fSearch->value() + "”", 2, Label::Mut);
+  }
+
+  // the buttons of the bars: hide, rename, move, back as it came
+  void controls(View* c) {
+    ControlsApi& api = controlsApi();
+    if (!api.rows) { fAbout->setText("The bars are not there yet"); return; }
+    const std::vector<ControlRow> rows = api.rows();
+    size_t n = 0;
+    for (auto& r : rows) n += r.changed();
+    fAbout->setText("Every button of the two bars. A hidden one keeps its key and its command. " + (n ? count(n, "button") + " changed." : std::string("All as they came.")));
+    bar("Pick one on the screen", "Point at a button of the bars and click it", [this] { pick(fF, fHost); });
+    if (n) bar("Bring all back", "Every button as it came: shown, with its own name, in its old place", [] { controlsApi().resetAll(); });
+    std::string group;
+    const std::string want = low(fSearch->value());
+    for (auto& r : rows) {
+      if (!want.empty() && low(r.id + " " + r.name + " " + r.shown + " " + r.bar).find(want) == std::string::npos) continue;
+      if (r.bar != group) c->add<Label>(group = r.bar, 2, Label::Mut, 600);
+      Box* b = c->add<Box>(Box::Panel, 6);
+      b->row().alignItems(1).gap(6).padding(5, 10);
+      View* t = b->add<View>();
+      t->grow().shrink(1);
+      std::string name = r.name;
+      name[0] = (char)std::toupper((unsigned char)name[0]);
+      t->add<Label>(r.shown.empty() ? name : name + ": “" + r.shown + "”", 2, r.hidden ? Label::Mut : Label::Ink, r.group ? 600 : 400)->lines(1);
+      if (!r.group) {
+        Button* h = b->add<Button>(r.hidden ? "Show" : "Hide", [this, r] { later([r] { controlsApi().hide(r.id, !r.hidden); }); });
+        h->setEnabled(!r.keep);
+        h->tip = r.keep ? "Fortuan always shows this one" : r.hidden ? "Back on the bar" : "Off the bar. Its key and command still work";
+        if (r.rename) b->add<Button>("Rename…", [id = r.id] { controlsApi().rename(id); });
+      }
+      for (int d : {-1, 1}) {
+        Button* m = b->add<Button>(d < 0 ? "←" : "→", [this, id = r.id, d] { later([id, d] { controlsApi().move(id, d); }); });
+        m->tip = d < 0 ? "One place earlier" : "One place later";
+        m->setEnabled(d < 0 ? !r.first : !r.last);
+      }
+      Button* back = b->add<Button>("↺", [this, id = r.id] { later([id] { controlsApi().reset(id); }); });
+      back->tip = "Back as it came";
+      back->setEnabled(r.changed());
+    }
   }
 
   void changed(View* c) {
@@ -221,6 +265,13 @@ class ToolsView : public Box {
   SettingsBackups backupsOf() { return SettingsBackups(fF.prefs, fF.info.product.empty() ? fF.info.version : fF.info.product); }
 
  public:
+  // the window goes away, a click on the screen picks a button, and the window is back with that one
+  static void pick(AppFrame& f, Host& h) {
+    Window* w = fOpenView ? fOpenView->window() : nullptr;
+    if (!w) return;
+    w->closeLayer(fOpenView);
+    controlsApi().pick([&f, &h, w](const std::string& id) { openSettingsTools(f, h, *w, ToolsTab::Controls, id); });
+  }
   static void saveFile(AppFrame& f, Host& h, const SettingsBackup& b) {
     const std::string text = SettingsBackups(f.prefs, b.version).fileText(b);
     h.saveFileDialog("fortuan-customisations.json", [&f, text](std::string path) {
@@ -248,7 +299,7 @@ class ToolsView : public Box {
   AppFrame& fF;
   Host& fHost;
   ToolsTab fTab;
-  Button* fTabs[3] = {};
+  Button* fTabs[4] = {};
   TextField* fSearch;
   Label* fAbout;
   View* fBar;
@@ -258,11 +309,14 @@ class ToolsView : public Box {
   long long fOpen = 0;  // the backup whose differences are listed
   float fW = 780, fH = 700;
   int fObs = 0;
+  static inline View* fOpenView = nullptr;
 };
 }  // namespace
 
-void openSettingsTools(AppFrame& f, Host& host, Window& w, ToolsTab tab) {
-  w.openLayer(std::make_unique<ToolsView>(f, host, tab), {0, 0}, true);
+ControlsApi& controlsApi() { static ControlsApi a; return a; }
+
+void openSettingsTools(AppFrame& f, Host& host, Window& w, ToolsTab tab, const std::string& search) {
+  w.openLayer(std::make_unique<ToolsView>(f, host, tab, search), {0, 0}, true);
 }
 
 void addSettingsTools(AppFrame& f, Host& host, Window& w) {
@@ -279,6 +333,12 @@ void addSettingsTools(AppFrame& f, Host& host, Window& w) {
   };
   add("view.workshop", "Workshop: every setting by its id", "View", "advanced settings list id", [&f, &host, &w] { openSettingsTools(f, host, w, ToolsTab::All); });
   add("view.whatIsChanged", "What is changed", "View", "customisation reset", [&f, &host, &w] { openSettingsTools(f, host, w, ToolsTab::Changed); });
+  add("view.controls", "Customise the buttons…", "View", "controls hide rename move transport top bar toolbar", [&f, &host, &w] { openSettingsTools(f, host, w, ToolsTab::Controls); });
+  add("view.controlsReset", "Bring all buttons back", "View", "controls hidden renamed moved reset transport bar", [&f] {
+    if (!controlsApi().resetAll) return;
+    controlsApi().resetAll();
+    f.notices.post("Every button is back as it came", 1, Notices::Loud);
+  });
   add("settings.backups", "Settings backups…", "View", "restore backup settings", [&f, &host, &w] { openSettingsTools(f, host, w, ToolsTab::Backups); });
   add("settings.backupNow", "Back up every setting now", "View", "backup settings", [&f, store] {
     if (store().keep("made by hand", unixNow())) f.notices.post("Settings backed up", 1, Notices::Loud);

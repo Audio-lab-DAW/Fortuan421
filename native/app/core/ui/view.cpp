@@ -80,6 +80,22 @@ void View::removeChild(View* v) {
     }
 }
 
+void View::orderChildren(const std::vector<View*>& order) {
+  if (order.size() != fKids.size()) return;
+  bool same = true;
+  for (size_t i = 0; i < order.size(); ++i) same &= fKids[i].get() == order[i];
+  if (same) return;
+  std::vector<std::unique_ptr<View>> now;
+  for (View* v : order)
+    for (auto& k : fKids) if (k && k.get() == v) { now.push_back(std::move(k)); break; }
+  for (auto& k : fKids) if (k) now.push_back(std::move(k));  // never lose one
+  fKids = std::move(now);
+  YGNodeRemoveAllChildren(fNode);
+  for (size_t i = 0; i < fKids.size(); ++i) YGNodeInsertChild(fNode, fKids[i]->fNode, i);
+  invalidate();
+  relayout();
+}
+
 void View::clearChildren() {
   invalidate();
   for (auto& k : fKids) YGNodeRemoveChild(fNode, k->fNode);

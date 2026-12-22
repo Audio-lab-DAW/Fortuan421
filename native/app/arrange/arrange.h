@@ -91,6 +91,7 @@ struct BarControl {
   float width = 0;      // its share of its button group
   bool keep = false;    // Fortuan always shows it
   bool rename = true;   // its text is a name (not a state such as "Read")
+  bool named = false;   // it shows a name of the user's
 };
 
 class ArrangeScreen : public View, public ClipsHost {
@@ -170,8 +171,16 @@ class ArrangeScreen : public View, public ClipsHost {
   void hideControl(const std::string& id, bool hide);
   void renameControl(const std::string& id, const std::string& name);
   void customiseControl(const std::string& id);
-  void applyControls();                                  // the bars follow the settings (hidden and renamed controls)
+  void askControlName(const std::string& id);
+  // moving them and the Workshop's Controls page (controls.cpp); a key = a control's id, or "+" and the first id of a button group
+  const std::vector<BarControl>& barControls() const { return fBarControls; }
   const BarControl* findControl(const std::string& id) const;
+  std::string controlAt(const View* v) const;             // the control a view belongs to ("" = none)
+  void moveControl(const std::string& key, int dir);      // one place earlier (-1) or later (1)
+  void resetControl(const std::string& key);
+  void pickControl(std::function<void(const std::string&)> done);
+  void controlsPage();                                    // the page's list and buttons
+  void applyControls();                                  // the bars follow the settings (hidden and renamed controls)
   void setFlash(const std::string& how);                 // the Play button's flash: "beat", "kick" or "" (off)
   float playFlash() const { return fPlayFlash; }
   std::function<void()> onSamples;                       // the Samples drawer of the devices dock
@@ -644,6 +653,12 @@ class ArrangeScreen : public View, public ClipsHost {
   bool fMasterMoving = false;
   void flashStep(double beat, double bpm, bool playing);
   std::vector<BarControl> fBarControls;
+  struct BarRow { View* row; std::vector<View*> built; };
+  std::vector<BarRow> fRows;  // the bars and button groups whose order can change, as built
+  std::string orderKey(const View* v) const;
+  std::string orderPref(const View* row) const;
+  std::vector<std::string> orderNow(const std::string& key, const View** row, bool hiddenToo) const;
+  void orderControls();
   std::function<void()> fMixerPair;  // the width of the Mixer + loudness group: both change size and can be hidden
   int fFlash = 0, fKickTrack = -1;
   long long fKickLook = -1;

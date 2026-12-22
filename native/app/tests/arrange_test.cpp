@@ -15,6 +15,7 @@
 #include "json.h"
 #include "arrange/auto_editor.h"
 #include "arrange/measure.h"
+#include "frame/controls.h"
 #include "song/shape.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -823,6 +824,67 @@ int main(int argc, char** argv) {
     A->hideControl("transport.record", true);
     check(!A->findControl("transport.record")->view->hidden(), "Record is always shown");
     while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
+
+    // moving, and the Workshop's Controls page
+    {
+      auto x = [&](const char* id) { return A->findControl(id)->view->winRect().left(); };
+      auto pic = [&] { settle(0.3); app.ui().invalidateAll(); frame(); std::vector<uint32_t> v((size_t)W * H); SkPixmap pm; surf->peekPixels(&pm); for (int y = 0; y < H; ++y) std::memcpy(&v[(size_t)y * W], pm.addr32(0, y), W * 4); return v; };
+      const auto asBuilt = pic();
+      const float clock0 = x("transport.clock"), home0 = x("transport.home"), loop0 = x("transport.loop"), right0 = x("transport.locatorRight");
+      A->moveControl("transport.home", 1);
+      settle(0.2);
+      check(x("transport.loop") < x("transport.home") && std::fabs(x("transport.home") - loop0) < 2, "a button changes places with the next one of its group");
+      A->moveControl("transport.home", -1);
+      settle(0.2);
+      check(x("transport.home") == home0 && app.frame().prefs.isDefault("ui.order.home") && app.frame().prefs.isDefault("ui.order.transport.home"), "moved back: nothing is kept");
+      A->moveControl("+transport.home", -1);
+      settle(0.2);
+      check(x("transport.home") < x("transport.locatorRight") && x("transport.locatorRight") > right0, "a whole group moves in its bar");
+            for (int i = 0; i < 40; ++i) A->moveControl("transport.clock", 1);  // over the free space, to the right end and no further
+      settle(0.3);
+      check(x("transport.clock") > clock0 + 200 && A->findControl("transport.clock")->view->winRect().right() < app.ui().size().width(), "a control goes to the other end of the bar");
+      A->moveControl("top.undo", 1);
+      A->hideControl("top.help", true);
+      A->renameControl("top.samples", "My own sounds");
+      settle(0.3);
+      check(x("top.undo") > x("top.redo") && A->findControl("top.help")->view->hidden(), "the top bar's buttons move and hide too");
+      check(A->findControl("top.samples")->view->bounds().width() > 100, "a longer name gets the room it needs");
+      shot("controls-moved");
+      app.frame().cmds.run("view.controls");
+      settle(0.4);
+      shot("controls-page");
+      frame::ControlsApi& api = frame::controlsApi();
+      auto rowOf = [&](const std::string& id) { for (auto& r : api.rows()) if (r.id == id) return r; return frame::ControlRow{}; };
+      check(rowOf("top.help").hidden && rowOf("top.samples").shown == "My own sounds" && rowOf("transport.clock").moved && rowOf("transport.clock").last && rowOf("+transport.home").group &&
+            !rowOf("transport.tempo").changed() && rowOf("transport.record").keep, "the Controls page knows what is hidden, renamed and moved");
+      while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
+      std::string picked = "-";
+      A->pickControl([&](const std::string& id) { picked = id; });
+      settle(0.1);
+      const SkRect pr = A->findControl("transport.metronome")->view->winRect();
+      const bool click0 = app.frame().cmds.find("transport.metronome")->checked();
+      app.pointer({PointerEvent::Move, pr.centerX(), pr.centerY()});
+      settle(0.1);
+      shot("controls-pick");
+      app.pointer({PointerEvent::Down, pr.centerX(), pr.centerY(), 0, 1, 0});
+      app.pointer({PointerEvent::Up, pr.centerX(), pr.centerY(), 0, 0, 0});
+      settle(0.1);
+      check(picked == "transport.metronome" && app.frame().cmds.find("transport.metronome")->checked() == click0 && app.ui().layers().empty(), "Pick one on the screen: the click picks and does nothing else");
+      api.reset("top.undo");
+      settle(0.2);
+      check(x("top.undo") < x("top.redo") && rowOf("transport.clock").moved, "one button back as it came, the others stay");
+      app.frame().cmds.run("view.controlsReset");
+      settle(0.3);
+      while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
+      settle(6);
+      bool none = true;
+      for (auto& r : api.rows()) none &= !r.changed();
+      const auto again = pic();
+      size_t off = 0;
+      for (size_t i = 0; i < again.size() && i < asBuilt.size(); ++i) off += again[i] != asBuilt[i];
+      check(none && x("transport.home") == home0 && x("transport.clock") == clock0, "Bring all back: every button in its old place");
+      check(off < again.size() / 500, "  and the picture is the same again (" + std::to_string(off) + " pixels differ)");
+    }
   }
   auto clipOf = [&](const std::string& id) -> const song::Clip* { int a, b; return S->findClip(id, a, b) ? &S->tracks[a].clips[b] : nullptr; };
   auto clipWin = [&](int t, int c) { SkRect r = A->timeline()->clipRect(t, c); SkRect w = A->timeline()->winRect(); return r.makeOffset(w.left(), w.top()); };

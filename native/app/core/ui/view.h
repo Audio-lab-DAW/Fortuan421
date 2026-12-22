@@ -55,6 +55,7 @@ class View {
   View* addChild(std::unique_ptr<View> v);
   void removeChild(View* v);
   void clearChildren();
+  void orderChildren(const std::vector<View*>& order);  // the same children in another order
   View* parent() const { return fParent; }
   const std::vector<std::unique_ptr<View>>& children() const { return fKids; }
   Window* window() const { return fWin; }

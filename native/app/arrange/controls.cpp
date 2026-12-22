@@ -1,0 +1,268 @@
+// Fortuan Native (task RST-B): moving the buttons of the bars, and picking one on the screen (the old app's Workshop > Controls).
+// A button changes places inside its own button group; a whole group, or a control that stands alone, inside its bar. The order
+// is a setting (ui.order.<bar or group>: the ids, one after the other), so "What is changed", backups and resets know it.
+#include <algorithm>
+#include <sstream>
+
+#include "arrange/arrange.h"
+#include "arrange/draw_util.h"
+#include "arrange/frame_bars.h"
+#include "frame/controls.h"
+
+namespace fn::ui {
+
+namespace {
+
+std::vector<std::string> parts(const std::string& s) {
+  std::vector<std::string> v;
+  std::stringstream in(s);
+  for (std::string t; std::getline(in, t, ',');) if (!t.empty()) v.push_back(t);
+  return v;
+}
+std::string joined(const std::vector<std::string>& v) {
+  std::string s;
+  for (auto& t : v) s += (s.empty() ? "" : ",") + t;
+  return s;
+}
+
+// a click picks the control under the pointer; nothing under it gets the click
+class PickLayer : public View {
+ public:
+  PickLayer(ArrangeScreen* s, std::function<void(const std::string&)> done) : fS(s), fDone(std::move(done)) {
+    dimsUnder = false;
+    movable = false;
+    outset = 0;
+  }
+  void fitTo(SkSize s) override { width(s.width()); height(s.height()); }
+  std::string describe() const override { return "Pick a control"; }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind == PointerEvent::Move) {
+      const std::string id = fS->controlAt(window()->viewUnder(p, this));
+      if (id != fId) { fId = id; invalidate(); }
+    } else if (e.kind == PointerEvent::Down) {
+      const std::string id = fS->controlAt(window()->viewUnder(p, this));
+      if (!id.empty()) finish(id);
+    }
+    return true;
+  }
+  bool scroll(const ScrollEvent&, SkPoint) override { return true; }
+  bool key(const KeyEvent& e) override {
+    if (e.key == Key::Escape) finish("");
+    return true;
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkColor col = 0xfff5c84c;
+    for (auto& k : fS->barControls())
+      if (onScreen(k.view)) c->drawRRect(SkRRect::MakeRectXY(k.view->winRect().makeInset(0.5f, 0.5f), 5, 5), stroke(withAlpha(col, k.id == fId ? 1.f : 0.45f), k.id == fId ? 2 : 1));
+    const BarControl* k = fS->findControl(fId);
+    const std::string t = k ? "Click to customise the " + k->name : "Point at a button and click it. Escape: back";
+    const float w = textW(x, t, 12) + 28, cx = bounds().centerX(), y = 60;
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - w / 2, y, w, 30), 8, 8), fillP(0xf0181a1f));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - w / 2, y, w, 30), 8, 8), stroke(withAlpha(col, 0.6f), 1));
+    textAt(c, x, t, cx - w / 2 + 14, y + 19, 12, 0xffe6e8ee);
+  }
+
+ private:
+  static bool onScreen(const View* v) {
+    for (; v; v = v->parent()) if (v->hidden()) return false;
+    return true;
+  }
+  static SkPaint stroke(SkColor c, float w) { SkPaint p = lineP(c, w); p.setAntiAlias(true); return p; }
+  void finish(const std::string& id) {
+    auto done = fDone;
+    window()->closeLayer(this);
+    done(id);
+  }
+  ArrangeScreen* fS;
+  std::function<void(const std::string&)> fDone;
+  std::string fId;
+};
+
+}  // namespace
+
+// the name a view of a bar has in the order: a control its id, a button group "+" and the id of its first button as built
+std::string ArrangeScreen::orderKey(const View* v) const {
+  for (auto& k : fBarControls) {
+    if (k.group == v) return "+" + k.id;
+    if (k.view == v) return k.id;
+  }
+  return "";
+}
+
+// what the order of a row of buttons is kept under
+std::string ArrangeScreen::orderPref(const View* row) const {
+  if (row == fTopBar) return "ui.order.top";
+  if (row == fTransport) return "ui.order.transport";
+  const std::string k = orderKey(row);
+  return k.empty() ? "" : "ui.order." + k.substr(1);
+}
+
+void ArrangeScreen::orderControls() {
+  if (fRows.empty())  // the order as built
+    for (auto& k : fBarControls)
+      for (View* row : {k.group, k.group ? k.group->parent() : k.view->parent()}) {
+        if (!row || orderPref(row).empty() || std::any_of(fRows.begin(), fRows.end(), [&](auto& r) { return r.row == row; })) continue;
+        BarRow r{row, {}};
+        for (auto& c : row->children()) r.built.push_back(c.get());
+        fRows.push_back(std::move(r));
+      }
+  for (auto& r : fRows) {
+    std::vector<std::string> own, want;  // the movable ones as built, and as wished
+    for (View* v : r.built) if (const std::string k = orderKey(v); !k.empty()) own.push_back(k);
+    for (auto& k : parts(pref(orderPref(r.row))))
+      if (std::count(own.begin(), own.end(), k) && !std::count(want.begin(), want.end(), k)) want.push_back(k);
+    for (size_t i = 0; i < own.size(); ++i) {  // one the order does not know (newer than it, or put back) stands after its old neighbour
+      if (std::count(want.begin(), want.end(), own[i])) continue;
+      auto at = i ? std::find(want.begin(), want.end(), own[i - 1]) + 1 : want.begin();
+      want.insert(at, own[i]);
+    }
+    std::vector<View*> now;
+    size_t n = 0;
+    for (View* v : r.built) {  // what is no control (the free space, the status line) keeps its place
+      if (orderKey(v).empty()) { now.push_back(v); continue; }
+      for (View* q : r.built) if (orderKey(q) == want[n]) now.push_back(q);
+      ++n;
+    }
+    r.row->orderChildren(now);
+    bool first = true;  // the first button of a group has no line at its left
+    if (r.row != fTopBar && r.row != fTransport)
+      for (View* v : now)
+        for (auto& k : fBarControls)
+          if (k.view == v && k.button && !v->hidden()) { static_cast<WebButton*>(k.button)->first = first; first = false; v->invalidate(); }
+  }
+}
+
+// the row a key stands in, as it is shown now: the keys that are on the screen
+std::vector<std::string> ArrangeScreen::orderNow(const std::string& key, const View** row, bool hiddenToo) const {
+  for (auto& r : fRows) {
+    std::vector<std::string> v;
+    bool here = false;
+    for (auto& c : r.row->children()) {
+      const std::string k = orderKey(c.get());
+      if (k.empty()) continue;
+      here |= k == key;
+      if (hiddenToo || !c->hidden() || k == key) v.push_back(k);
+    }
+    if (here) { if (row) *row = r.row; return v; }
+  }
+  return {};
+}
+
+void ArrangeScreen::moveControl(const std::string& key, int dir) {
+  const View* row = nullptr;
+  const std::vector<std::string> seen = orderNow(key, &row, false);
+  std::vector<std::string> all = orderNow(key, nullptr, true);
+  auto it = std::find(seen.begin(), seen.end(), key);
+  if (!setPref || it == seen.end() || (dir < 0 ? it == seen.begin() : it + 1 == seen.end())) return;
+  const std::string next = dir < 0 ? *(it - 1) : *(it + 1);
+  all.erase(std::find(all.begin(), all.end(), key));
+  all.insert(std::find(all.begin(), all.end(), next) + (dir < 0 ? 0 : 1), key);
+  std::vector<std::string> built;
+  for (auto& r : fRows) if (r.row == row) for (View* v : r.built) if (const std::string k = orderKey(v); !k.empty()) built.push_back(k);
+  setPref(orderPref(row), all == built ? "" : joined(all));
+}
+
+void ArrangeScreen::resetControl(const std::string& key) {
+  if (!setPref) return;
+  if (key[0] != '+') {
+    setPref("ui.hide." + key, "");
+    setPref("ui.name." + key, "");
+  }
+  const View* row = nullptr;
+  orderNow(key, &row, true);
+  if (!row) return;
+  std::vector<std::string> v = parts(pref(orderPref(row)));
+  if (v.empty()) return;
+  v.erase(std::remove(v.begin(), v.end(), key), v.end());
+  setPref(orderPref(row), joined(v));
+  // the others stand as built again: nothing to keep
+  std::vector<std::string> built;
+  for (auto& r : fRows) if (r.row == row) for (View* b : r.built) if (const std::string k = orderKey(b); !k.empty()) built.push_back(k);
+  if (orderNow(key, nullptr, true) == built) setPref(orderPref(row), "");
+}
+
+std::string ArrangeScreen::controlAt(const View* v) const {
+  for (; v; v = v->parent()) for (auto& k : fBarControls) if (k.view == v) return k.id;
+  return "";
+}
+
+void ArrangeScreen::pickControl(std::function<void(const std::string&)> done) {
+  if (window()) window()->openLayer(std::make_unique<PickLayer>(this, std::move(done)), {0, 0}, true);
+}
+
+void ArrangeScreen::controlsPage() {
+  frame::ControlsApi& api = frame::controlsApi();
+  api.rows = [this] {
+    std::vector<frame::ControlRow> out;
+    for (const View* bar : {(const View*)fTopBar, (const View*)fTransport}) {
+      const std::string title = bar == fTopBar ? "Top bar" : "Transport bar";
+      auto put = [&](const std::string& key, const View* row, const std::string& name) {
+        const std::vector<std::string> now = orderNow(key, nullptr, false);
+        frame::ControlRow r;
+        r.id = key;
+        r.name = name;
+        r.bar = title;
+        r.first = now.empty() || now.front() == key;
+        r.last = now.empty() || now.back() == key;
+        const std::vector<std::string> saved = parts(pref(orderPref(row)));
+        if (!saved.empty())  // it stands between other neighbours than as built
+          for (auto& q : fRows) if (q.row == row) {
+            auto around = [&](const std::vector<std::string>& v) {
+              auto it = std::find(v.begin(), v.end(), key);
+              return std::pair<std::string, std::string>(it == v.begin() ? "" : *(it - 1), it + 1 == v.end() ? "" : *(it + 1));
+            };
+            std::vector<std::string> built;
+            for (View* v : q.built) if (const std::string k = orderKey(v); !k.empty()) built.push_back(k);
+            const auto a = around(built), b = around(orderNow(key, nullptr, true));
+            r.moved = a.first != b.first && a.second != b.second;
+          }
+        return r;
+      };
+      auto one = [&](const BarControl& k, const View* row) {
+        frame::ControlRow r = put(k.id, row, k.name);
+        r.shown = pref("ui.name." + k.id);
+        r.hidden = !k.keep && pref("ui.hide." + k.id) == "1";
+        r.keep = k.keep;
+        r.rename = k.rename;
+        out.push_back(r);
+      };
+      for (auto& c : bar->children()) {
+        const std::string key = orderKey(c.get());
+        if (key.empty()) continue;
+        if (key[0] != '+') { one(*findControl(key), bar); continue; }
+        std::vector<const BarControl*> in;
+        for (auto& v : c->children()) if (const BarControl* k = findControl(orderKey(v.get()))) in.push_back(k);
+        frame::ControlRow g = put(key, bar, in.size() == 1 ? in[0]->name : "Group: " + in[0]->name + " to " + in.back()->name);
+        if (in.size() == 1) {  // a group of one moves as that button does
+          const BarControl& k = *in[0];
+          one(k, c.get());
+          out.back().first = g.first; out.back().last = g.last; out.back().moved = g.moved;
+        } else {
+          g.group = true;
+          out.push_back(g);
+          for (auto* k : in) one(*k, c.get());
+        }
+      }
+    }
+    return out;
+  };
+  // a button alone in its group: its group moves
+  auto mover = [this](const std::string& id) {
+    const BarControl* k = findControl(id);
+    if (!k || !k->group) return id;
+    int n = 0;
+    for (auto& q : fBarControls) n += q.group == k->group;
+    return n == 1 ? orderKey(k->group) : id;
+  };
+  api.hide = [this](const std::string& id, bool h) { hideControl(id, h); };
+  api.rename = [this](const std::string& id) { askControlName(id); };
+  api.move = [this, mover](const std::string& id, int d) { moveControl(mover(id), d); };
+  api.reset = [this, mover](const std::string& id) { resetControl(id); if (mover(id) != id) resetControl(mover(id)); };
+  api.resetAll = [this] {
+    for (auto& k : fBarControls) { setPref("ui.hide." + k.id, ""); setPref("ui.name." + k.id, ""); }
+    for (auto& r : fRows) setPref(orderPref(r.row), "");
+  };
+  api.pick = [this](std::function<void(const std::string&)> done) { pickControl(std::move(done)); };
+}
+
+}  // namespace fn::ui
