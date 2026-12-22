@@ -653,8 +653,16 @@ int main(int argc, char** argv) {
     Q->loopA = la;
     Q->loopB = lb;
     P.set("arrange.snapEdges", frame::Json(false));
-    A->snapMenu({300, 60});
-    settle();
+    {  // a right-click on an empty part of the ruler: the menu opens there
+      const SkRect rw = A->ruler()->winRect();
+      const float mx = rw.left() + 600, my = rw.top() + 18;
+      down(mx, my, 0, 1);
+      app.pointer({PointerEvent::Up, mx, my, 1, 1, 0});
+      settle();
+      ui::View* m = A->window()->topLayer();
+      const SkRect r = m ? m->winRect() : SkRect::MakeEmpty();
+      check(m && std::fabs(r.left() - mx) < 12 && r.top() < my + 12, "the ruler's Grid menu opens at the pointer (" + std::to_string(r.left()) + ", " + std::to_string(r.top()) + ")");
+    }
     shot("14-grid-menu");
     KeyEvent esc;
     esc.down = true;

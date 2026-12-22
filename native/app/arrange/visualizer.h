@@ -43,6 +43,7 @@ class Visualizer {
 
   void show(bool on);
   void setDock(const std::string& where);  // also opens it
+  void placeAt(const std::string& where);  // where it shows the next time, without showing it
   void setMode(const std::string& m);
   void set(const std::function<void(VizState&)>& change);  // one of the pictures' settings
   std::string save() const;
