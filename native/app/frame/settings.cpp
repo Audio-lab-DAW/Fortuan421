@@ -1,4 +1,5 @@
 #include "frame/settings.h"
+#include "frame/settings_look.h"
 #include "frame/splash.h"
 
 #include <algorithm>
@@ -85,7 +86,6 @@ class RowView : public View {
   RowView(const SettingRow& r, Prefs& p, std::function<void(const std::string&)> run, const std::string& tabTitle)
       : fRow(r), fPrefs(p) {
     row().alignItems(1).gap(12).padding(7, 4);
-    YGNodeStyleSetPadding(node(), YGEdgeRight, 16);  // clear of the scroll bar
     View* left = add<View>();
     left->grow().shrink(1).gap(1);
     auto* l = left->add<Label>(r.label, 3, Label::Ink);
@@ -103,6 +103,14 @@ class RowView : public View {
         fToggle = ctl->add<Toggle>(false, [this](bool on) { fPrefs.set(fRow.id, Json(on)); });
         break;
       case SettingRow::Choice:
+        if (inlineChoices(r)) {  // two to four short choices: all in sight, one click
+          ctl->gap(3);
+          for (auto& o : choices(r)) {
+            Button* b = ctl->add<Button>(o.second, [this, v = o.first] { fPrefs.set(fRow.id, Json(v)); });
+            fSegs.push_back({o.first, b});
+          }
+          break;
+        }
         fChoice = ctl->add<Button>("", [this] { openChoices(); });
         fChoice->minWidth(150);
         break;
@@ -143,6 +151,7 @@ class RowView : public View {
   void sync() {
     Json v = fPrefs.get(fRow.id);
     if (fToggle && fToggle->on() != v.boolean()) fToggle->setOn(v.boolean(), false);
+    for (auto& s : fSegs) s.second->setOn(s.first == v.str());
     if (fChoice) fChoice->setText(valueText(fRow, v) + "  ▾");
     if (fSlider && !fSlider->dragging()) {
       float f = (float)((v.num() - fRow.lo) / (fRow.hi - fRow.lo));
@@ -157,11 +166,22 @@ class RowView : public View {
   const SettingRow& setting() const { return fRow; }
   std::string describe() const override { return fRow.label; }
   void paint(SkCanvas* c, const Ctx& x) override {  // a hairline between rows (the flat look)
+    if (last) return;
     SkRect b = bounds();
-    c->drawRect(SkRect::MakeLTRB(4, b.bottom() - 1, b.right() - 16, b.bottom()), [&] { SkPaint p; p.setColor(withAlpha(x.th.ink, 0.06f)); return p; }());
+    c->drawRect(SkRect::MakeLTRB(4, b.bottom() - 1, b.right() - 4, b.bottom()), [&] { SkPaint p; p.setColor(withAlpha(x.th.ink, 0.06f)); return p; }());
   }
 
+  bool last = false;  // the last row of its card has no line under it
+
  private:
+  static bool inlineChoices(const SettingRow& r) {
+    if (r.id == "look.theme" || settingChoices().count(r.id)) return false;
+    auto o = choices(r);
+    size_t n = 0;
+    for (auto& c : o) n += c.second.size();
+    return o.size() >= 2 && o.size() <= 4 && n <= 24;
+  }
+  std::vector<std::pair<std::string, Button*>> fSegs;
   double sliderAt(float v) const {
     double x = fRow.lo + v * (fRow.hi - fRow.lo);
     return std::clamp(std::round(x / fRow.step) * fRow.step, fRow.lo, fRow.hi);
@@ -192,18 +212,21 @@ class RowView : public View {
 
 class TabItem : public View {
  public:
-  TabItem(std::string title, std::function<void()> click) : fClick(std::move(click)) {
-    padding(7, 12);
+  TabItem(std::string id, std::string title, std::function<void()> click) : fClick(std::move(click)), fId(std::move(id)) {
+    padding(7, 10);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 34);
     fL = add<Label>(std::move(title), 3, Label::Lab);
     clips = false;
   }
   void setOn(bool on) { if (on != fOn) { fOn = on; fL->setRole(on ? Label::OnAccent : Label::Lab); invalidate(); } }
   void paint(SkCanvas* c, const Ctx& x) override {
-    if (!fOn && !hovered()) return;
-    SkPaint p;
-    p.setAntiAlias(true);
-    p.setColor(fOn ? x.th.accentFill : withAlpha(x.th.accentFill, 0.35f));
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), x.th.radius, x.th.radius), p);
+    if (fOn || hovered()) {
+      SkPaint p;
+      p.setAntiAlias(true);
+      p.setColor(fOn ? x.th.accentFill : withAlpha(x.th.accentFill, 0.35f));
+      c->drawRRect(SkRRect::MakeRectXY(bounds(), x.th.radius, x.th.radius), p);
+    }
+    drawTabIcon(c, fId, SkRect::MakeXYWH(10, bounds().centerY() - 7.5f, 15, 15), fOn ? x.th.onAccent : x.th.lab);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Up && e.button == 0) { fClick(); return true; }
@@ -213,6 +236,7 @@ class TabItem : public View {
 
  private:
   std::function<void()> fClick;
+  std::string fId;
   Label* fL;
   bool fOn = false;
 };
@@ -240,7 +264,7 @@ class SettingsView : public Box {
     int idx = 0;
     for (auto& t : settingsSchema()) {
       int i = idx++;
-      fTabs.push_back(tabs->add<TabItem>(t.title, [this, i] { select(i); }));
+      fTabs.push_back(tabs->add<TabItem>(t.id, t.title, [this, i] { select(i); }));
     }
     // task SPN (Ilja 21 Dec 2026): the Settings card under the tabs shows the splash picture and title, like the page's
     fArt = side->add<ArtView>(Art::Splash, 0.5f, 1.f, 6.f);
@@ -268,7 +292,7 @@ class SettingsView : public Box {
     if (w == fW && h == fH) return;
     fW = w; fH = h;
     width(w).height(h);
-    fSide->width(w < 700 ? 124 : 170);
+    fSide->width(w < 700 ? 140 : 170);
     fSearch->width(w < 560 ? 150 : 240);
     fArt->setHidden(h < 530);
   }
@@ -280,11 +304,19 @@ class SettingsView : public Box {
   void fill() {
     View* c = fScroll->content();
     c->clearChildren();
+    c->gap(8);
+    YGNodeStyleSetPadding(c->node(), YGEdgeRight, 14);  // clear of the scroll bar
     fRows.clear();
+    fCard = nullptr;
     std::string q = fSearch->value();
     if (q.empty()) {
       const SettingTab& t = settingsSchema()[fTab];
       for (size_t i = 0; i < fTabs.size(); ++i) fTabs[i]->setOn((int)i == fTab);
+      View* head = c->add<View>();
+      head->padding(2, 4).gap(1);
+      head->add<Label>(t.title, 4, Label::Ink, 600);
+      if (std::string a = tabAbout(t.id); !a.empty()) head->add<Label>(a, 1, Label::Mut)->lines(2);
+      addPreview(c, t.id, fPrefs);
       for (auto& r : t.rows) addRow(c, r, "");
     } else {
       for (auto* tb : fTabs) tb->setOn(false);
@@ -292,27 +324,33 @@ class SettingsView : public Box {
       if (hits.empty()) c->add<Label>("No setting matches “" + q + "”", 2, Label::Mut);
       for (auto& h : hits) addRow(c, *h.second, h.first->title);
     }
+    endCard();
     YGNodeStyleSetPadding(c->node(), YGEdgeBottom, 14);
     fScroll->scrollTo(0);
     c->relayout();
+  }
+  void endCard() {
+    if (fCard && !fRows.empty()) fRows.back()->last = true;
+    fCard = nullptr;
   }
   void addRow(View* c, const SettingRow& r, const std::string& tabTitle) {
     if (r.kind == SettingRow::Header) {  // a section title with room above it
       View* h = c->add<View>();
       h->padding(0, 4);
-      YGNodeStyleSetPadding(h->node(), YGEdgeTop, 16);
-      YGNodeStyleSetPadding(h->node(), YGEdgeBottom, 2);
-      h->add<Label>(r.label, 2, Label::Mut, 600);
+      YGNodeStyleSetPadding(h->node(), YGEdgeTop, 8);
+      h->add<Label>(r.label, 2, Label::Lab, 600);
+      endCard();
       return;
     }
-    RowView* rv = c->add<RowView>(r, fPrefs, fRun, tabTitle);
+    if (!fCard) fCard = c->add<Card>();
+    RowView* rv = fCard->add<RowView>(r, fPrefs, fRun, tabTitle);
     fRows.push_back(rv);
   }
   Prefs& fPrefs;
   std::function<void(const std::string&)> fRun;
   TextField* fSearch;
   ScrollView* fScroll;
-  View *fSide = nullptr, *fArt = nullptr;
+  View *fSide = nullptr, *fArt = nullptr, *fCard = nullptr;
   float fW = 820, fH = 700;
   std::vector<TabItem*> fTabs;
   std::vector<RowView*> fRows;
