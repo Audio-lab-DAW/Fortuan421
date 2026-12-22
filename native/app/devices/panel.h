@@ -66,6 +66,20 @@ class IconButton : public ui::View {
   bool fDown = false;
 };
 
+// One button in two halves: left = show / hide the picture, right = show / hide the parameters. A dimmed half is hidden.
+class TwinButton : public ui::View {
+ public:
+  static constexpr float kHalf = 23, kH = 22;
+  TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params);
+  void setShown(bool visual, bool params);
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  std::string describe() const override { return "twin button"; }
+
+ private:
+  bool fStacked;
+  IconButton *fVis, *fPar;
+};
+
 // the preset name: click = the preset menu, scroll = step through the presets
 class PresetButton : public ui::Button {
  public:
@@ -94,7 +108,8 @@ class DevicePanel : public ui::View {
   int tabCount() const { return (int)fPages.size(); }
   void setFolded(bool f);  // both halves hidden: only the side rail with the title shows
   bool folded() const { return fFolded; }
-  // task WLP: the side rail's buttons hide the picture (visual part) or the parameters; both hidden = folded
+  // the twin button (left of the presets, split in half over the border between picture and parameters) hides the
+  // picture or the parameters; both hidden = folded, with the twin button in the side rail
   void showVisual(bool on);
   void showParams(bool on);
   bool visualShown() const { return fShowVis; }
@@ -119,7 +134,8 @@ class DevicePanel : public ui::View {
   DeviceState fS;
   DeviceHost* fHost;
   View *fBody = nullptr, *fTabsBar = nullptr, *fSide = nullptr;
-  IconButton *fVisBtn = nullptr, *fParBtn = nullptr;
+  TwinButton *fTwin = nullptr, *fRailTwin = nullptr;  // on the border; in the rail while folded
+  View* fTopRow = nullptr;
   bool fShowVis = true, fShowPar = true;
   void applyShown();
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
