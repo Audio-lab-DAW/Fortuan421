@@ -17,6 +17,7 @@ class Controllers {
   Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::unique_ptr<MidiSystem> midi);
   ~Controllers();
   Hub& hub() { return *fHub; }
+  ui::Window& window() { return fWin; }
   ui::View* openWindow();      // the Controllers window (devices on/off, mappings)
   ui::View* openPush();        // the Push window
 

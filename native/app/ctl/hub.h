@@ -6,14 +6,18 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "ctl/follow.h"
 #include "ctl/maps.h"
 #include "ctl/midi.h"
 #include "ctl/model.h"
+#include "ctl/templates.h"
 
 namespace fn::frame { class Prefs; }
 
@@ -79,6 +83,15 @@ class Hub {
   void appChangedSoon();  // the same on the next frame, once for many changes (safe while a controller's message is handled)
 
   Maps& maps() { return fMaps; }  // what each control moves, MIDI learn
+  Follow& follow() { return fFollow; }         // the device, 8 knobs and 8 tracks that templates and surfaces work on
+  Templates& templates() { return fTemplates; }
+  // where the mixing surfaces and grids stand, shared, so an extender stays beside its main unit
+  struct Desk { int first = 0; bool plug = false; int grid = 0; } desk;
+  int surfaces(const std::string& profile) const;  // how many of a kind are on
+  // what a device works as: "" = by its name, "generic", "mcu", "hui", or a grid's kind (ctl/grid.h)
+  std::string worksAs(const std::string& name) const;
+  void setWorksAs(const std::string& name, const std::string& kind);
+  std::string looksLike(const std::string& name) const;  // by its name: "mcu", "hui", a grid's kind, or ""
   bool learnInput(const std::string& dev, const uint8_t* b, size_t n);  // learn / mapped controls (every message goes here first)
 
   // the last message of any device, for the Controllers window (onActivity is set only while it is open)
@@ -92,10 +105,14 @@ class Hub {
  private:
   void message(const std::string& inId, const uint8_t* b, size_t n);
   void startSurface(Device& d);
+  std::string kindOf(const Device& d) const;  // the profile it gets
   void stopSurface(Device& d);
+  void restart(const std::string& name);  // after its settings changed: the right profile
+  void tell(const std::string& text);
   bool guard(Device& d, const uint8_t* b, size_t n);  // true = drop it: an echo of what we sent, or the device was stopped
   void send(const std::string& outId, const uint8_t* b, size_t n);
   void feedback(double t);
+  bool templatePad(const std::string& dev, int ch, int num, int pad, int raw);
   bool autoOn(const Device& d) const;
 
   std::unique_ptr<MidiSystem> fMidi;
@@ -104,8 +121,13 @@ class Hub {
   std::function<double()> fClock;
   std::vector<std::unique_ptr<Device>> fDevs;
   Maps fMaps;
+  Follow fFollow;
+  Templates fTemplates;
+  std::map<std::string, std::pair<int, int>> fPads;  // template pads held: message -> (track, pitch)
   std::unordered_map<uint32_t, double> fEcho;  // short messages sent, and when
   bool fStopped = false;
+  std::vector<std::string> fLater;  // lines from before anyone listened (the start of the app)
+  std::set<std::string> fHinted;
   double fFbAt = -1, fFbDue = -1;  // mapping feedback: the last time, the next time
   double fAsked = -1;
   double fStale = -1;  // appChangedSoon(): when it was asked

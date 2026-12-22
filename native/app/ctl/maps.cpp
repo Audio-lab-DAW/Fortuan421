@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 
+#include "ctl/follow.h"
 #include "frame/store.h"
 
 namespace fn::ctl {
@@ -29,6 +31,8 @@ frame::Json toJson(const Mapping& m) {
   j.set("take", std::string(kTakeId[(int)m.take])).set("enc", std::string(kEncId[(int)m.enc])).set("fb", m.fb);
   if (m.sens != 1) j.set("sens", m.sens);
   if (m.find) j.set("auto", true);
+  if (!m.tpl.empty()) j.set("tpl", m.tpl);
+  if (!m.slot.empty()) j.set("slot", m.slot);
   return j;
 }
 bool flag(const frame::Json& j, const char* k, bool d) {
@@ -52,6 +56,8 @@ Mapping fromJson(const frame::Json& j, bool project) {
   m.sens = std::clamp(j.getNum("sens", 1), 0.05, 16.0);
   m.fb = flag(j, "fb", true);
   m.find = flag(j, "auto", false);
+  m.tpl = j.get("tpl");
+  m.slot = j.get("slot");
   m.project = project;
   return m;
 }
@@ -159,6 +165,26 @@ bool Maps::remove(const std::string& id) {
   return true;
 }
 
+int Maps::replace(const std::function<bool(const Mapping&)>& out, std::vector<Mapping> in) {
+  const size_t was = fAll.size();
+  fAll.erase(std::remove_if(fAll.begin(), fAll.end(), [&](const Mapping& m) { return !m.project && out(m); }), fAll.end());
+  const int gone = (int)(was - fAll.size());
+  if (!gone && in.empty()) return 0;
+  for (auto& m : in) {
+    m.project = false;
+    if (m.id.empty()) m.id = newId();
+    fAll.push_back(std::move(m));
+  }
+  save(false);
+  changed();
+  return gone;
+}
+
+Take Maps::newTake() const {
+  const std::string s = fPrefs ? fPrefs->text("midi.take") : "";
+  return (Take)indexOf(kTakeId, s.empty() ? "pickup" : s);
+}
+
 int Maps::unmap(const std::string& target) {
   int n[2] = {0, 0};
   for (auto& m : fAll)
@@ -211,10 +237,6 @@ bool Maps::uses(const std::string& dev, char type, int ch, int num) const {
 }
 
 bool Maps::input(const std::string& dev, char type, int ch, int num, int raw) {
-  const auto pref = [&](const char* k, const char* d) {
-    const std::string s = fPrefs ? fPrefs->text(k) : "";
-    return s.empty() ? std::string(d) : s;
-  };
   if (!fRe.empty()) {  // "Learn again" in the list
     if (type == 'n' && raw == 0) return true;
     const std::string id = fRe;
@@ -231,7 +253,7 @@ bool Maps::input(const std::string& dev, char type, int ch, int num, int raw) {
       m.enc = Enc::Abs;
       m.find = type == 'c';
       if (type == 'n') m.take = Take::Jump;
-      else if (wasNote) m.take = (Take)indexOf(kTakeId, pref("midi.take", "pickup"));
+      else if (wasNote) m.take = newTake();
     });
     if (const Mapping* m = find(id); m && say) say(messageName(*m) + " on " + dev + " now moves " + label(m->target) + ".");
     return true;
@@ -241,14 +263,14 @@ bool Maps::input(const std::string& dev, char type, int ch, int num, int raw) {
     if (type == 'n' && raw == 0) return true;        // a key's release
     const std::string target = fPick.empty() ? last : fPick;
     if (target.empty()) return true;
-    const bool proj = fPickProject >= 0 ? fPickProject == 1 : pref("midi.keep", "global") == "project";
+    const bool proj = fPickProject >= 0 ? fPickProject == 1 : (fPrefs && fPrefs->text("midi.keep") == "project");
     fAll.erase(std::remove_if(fAll.begin(), fAll.end(), [&](const Mapping& m) {
                  return m.project == proj && (m.target == target || sameControl(m, dev, type, ch, num));
                }), fAll.end());
     Mapping m;
     m.id = newId();
     m.dev = dev; m.type = type; m.ch = ch; m.num = num; m.target = target;
-    m.take = type == 'n' ? Take::Jump : (Take)indexOf(kTakeId, pref("midi.take", "pickup"));
+    m.take = type == 'n' ? Take::Jump : newTake();
     m.find = type == 'c';
     m.project = proj;
     fAll.insert(proj ? fAll.begin() : fAll.end(), m);
@@ -264,6 +286,10 @@ bool Maps::input(const std::string& dev, char type, int ch, int num, int raw) {
   for (auto& m : fAll)
     if (sameControl(m, dev, type, ch, num)) { any = true; project |= m.project; }
   if (!any) return false;
+  if (type == 'n')
+    for (auto& m : fAll)
+      if (sameControl(m, dev, type, ch, num) && m.project == project && m.target.rfind("@pad:", 0) == 0)
+        return pad && pad(dev, ch, num, std::atoi(m.target.c_str() + 5), raw);  // no drum kit there: the note plays as before
   if (type == 'n' && raw == 0) return true;
   std::vector<std::string> ids;  // the song's own mappings win over the general ones
   for (auto& m : fAll)
@@ -292,13 +318,37 @@ bool Maps::settle(Mapping& m, int raw, Rt& r) {
   return true;
 }
 
+bool takeOver(Take take, double c, double cur, double L, double H, Caught& r, double* n) {
+  if (r.set >= 0 && std::fabs(cur - r.set) > .004) r.ok = false;  // moved by the mouse or a lane since: catch it again
+  const double tol = std::max(.004, (H - L) / 127 * 1.01), was = r.lc;
+  r.lc = c;
+  *n = c;
+  if (take == Take::Jump || r.ok) return true;
+  const bool near = std::fabs(c - cur) <= tol;
+  if (take == Take::Pickup) return r.ok = near || (was >= 0 && (was - cur) * (c - cur) <= 0);  // reached, or passed
+  if (was < 0) return r.ok = near;
+  const double dl = c - was;  // scale: the control moves toward its end as the knob does, until they meet
+  if (dl > 0 && H - was > 1e-6) *n = cur + dl * (H - cur) / (H - was);
+  else if (dl < 0 && was - L > 1e-6) *n = cur + dl * (cur - L) / (was - L);
+  else if (dl == 0) *n = cur;
+  if (std::fabs(*n - c) <= tol) { r.ok = true; *n = c; }
+  return true;
+}
+
 void Maps::move(Mapping& m, int raw) {
-  const CParam p = fM.param(m.target);
-  if (!p.valid()) return;
   Rt& r = fRt[m.id];
+  if (m.target.rfind("@cmd:", 0) == 0) {  // a button: once per press
+    const bool on = raw > 0, was = r.ok;
+    r.ok = m.type == 'c' && on;
+    if (on && !was && command) command(m.target.substr(5));
+    return;
+  }
+  const std::string id = now(m);
+  if (id != r.id) { r = Rt{}; r.id = id; }  // it means another knob now: catch that one first
+  const CParam p = fM.param(id);
+  if (!p.valid()) return;
   if (m.find && !settle(m, raw, r)) return;
   const double L = std::min(m.lo, m.hi), H = std::max(m.lo, m.hi), cur = p.norm;
-  if (r.set >= 0 && std::fabs(cur - r.set) > .004) r.ok = false;  // moved by the mouse or a lane since: catch it again
   double n;
   if (m.type == 'n') {
     n = std::fabs(cur - m.hi) < .004 ? m.lo : m.hi;
@@ -306,36 +356,21 @@ void Maps::move(Mapping& m, int raw) {
     const int dl = m.enc == Enc::Rel2c ? (raw < 64 ? raw : raw - 128) : m.enc == Enc::RelSb ? (raw < 64 ? raw : -(raw - 64)) : raw - 64;
     n = std::clamp(cur + dl / 127.0 * m.sens * (H > L ? H - L : 1) * (m.hi < m.lo ? -1 : 1), L, H);
   } else {
-    const double c = m.lo + (m.type == 'p' ? raw / 16383.0 : raw / 127.0) * (m.hi - m.lo), tol = std::max(.004, (H - L) / 127 * 1.01);
-    if (m.take == Take::Jump || r.ok) {
-      n = c;
-    } else if (m.take == Take::Pickup) {
-      if (std::fabs(c - cur) > tol && !(r.lc >= 0 && (r.lc - cur) * (c - cur) <= 0)) { r.lc = c; return; }
-      r.ok = true;
-      n = c;
-    } else if (r.lc < 0) {
-      r.lc = c;
-      if (std::fabs(c - cur) > tol) return;
-      r.ok = true;
-      n = c;
-    } else {  // scale: the control moves toward its end as the knob does, until they meet
-      const double dl = c - r.lc;
-      n = cur;
-      if (dl > 0) n = H - r.lc > 1e-6 ? cur + dl * (H - cur) / (H - r.lc) : c;
-      else if (dl < 0) n = r.lc - L > 1e-6 ? cur + dl * (cur - L) / (r.lc - L) : c;
-      if (std::fabs(n - c) <= tol) { r.ok = true; n = c; }
-    }
-    r.lc = c;
+    const double c = m.lo + (m.type == 'p' ? raw / 16383.0 : raw / 127.0) * (m.hi - m.lo);
+    if (!takeOver(m.take, c, cur, L, H, r, &n)) return;
   }
   n = std::clamp(n, 0.0, 1.0);
-  fM.setParam(m.target, n);
+  fM.setParam(id, n);
   r.set = n;
   fSent[m.id] = outValue(m);  // the knob that moved it knows already
 }
 
 // ---------------------------------------------------------------- feedback
+std::string Maps::now(const Mapping& m) const { return Follow::follows(m.target) ? (resolve ? resolve(m.target) : "") : m.target; }
+
 int Maps::outValue(const Mapping& m) const {
-  const CParam p = fM.param(m.target);
+  const std::string id = now(m);
+  const CParam p = id.empty() ? CParam() : fM.param(id);
   if (!p.valid()) return -1;
   const double v = m.hi == m.lo ? 0 : std::clamp((p.norm - m.lo) / (m.hi - m.lo), 0.0, 1.0);
   return m.type == 'p' ? (int)std::lround(v * 16383) : m.type == 'n' ? (std::fabs(p.norm - m.hi) < .004 ? 127 : 0) : (int)std::lround(v * 127);
@@ -363,6 +398,7 @@ std::vector<Maps::Out> Maps::feedback(const std::function<bool(const std::string
 }
 
 std::string Maps::label(const std::string& target) const {
+  if (Follow::follows(target)) return Follow::label(target);
   const std::string l = fM.paramLabel(target);
   return l.empty() ? "a control that is not in this song" : l;
 }

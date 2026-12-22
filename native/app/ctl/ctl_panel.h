@@ -1,6 +1,7 @@
 // Fortuan Native: the Controllers window, with everything the old app's Controllers page had: MIDI learn, how new links behave, the
 // last message, every device with its switches, the list of links with a filter, and all options of the chosen link.
 #pragma once
+#include <map>
 #include <string>
 
 #include "core/ui/widgets.h"
@@ -18,10 +19,12 @@ class CtlPanel : public ui::Box {
   void changed();  // devices or links changed: built again on the next frame (the click that asked may be on a row about to go)
   void wake(double now) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag it by any empty place
+  bool key(const KeyEvent& e) override;  // Esc stops "set up by moving"
   void select(const std::string& mappingId) { fSel = mappingId; changed(); }
 
   // what it shows now (tests)
   std::string lastLine() const { return fLast ? fLast->text() : ""; }
+  std::string guideLine() const { return fGuide; }
   std::string haltLine() const { return fHalt; }
   int shown() const { return fShown; }
   bool detailsOpen() const { return fRange != nullptr; }
@@ -29,6 +32,7 @@ class CtlPanel : public ui::Box {
  private:
   void rebuild();
   void devices();
+  void templates();
   void links();
   void details(const Mapping& m);
   void showLast();
@@ -39,10 +43,14 @@ class CtlPanel : public ui::Box {
   Controllers& fC;
   std::string fSel, fShow;  // fShow: "" all, "p" this project, "g" every project, else a device
   ui::Label *fLast = nullptr, *fRange = nullptr;
-  std::string fHalt;
+  std::string fHalt, fGuide;
+  std::map<std::string, std::string> fTpl;  // the template chosen per device
+  std::string fSaving;                      // the device whose links get a name now
   int fShown = 0;
   float fScroll = 0;
-  ui::ScrollView* fList = nullptr;
+  ui::ScrollView *fList = nullptr, *fBody = nullptr;
+  ui::View* fIn = nullptr;  // the scrolling part's content
+  bool fToEnd = false;
   bool fStale = false, fHeard = false, fOwn = false, fDrag = false;
   SkPoint fDown{0, 0};
 };

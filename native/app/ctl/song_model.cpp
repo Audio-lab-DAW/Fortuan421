@@ -125,6 +125,16 @@ std::string SongModel::paramLabel(const std::string& id) {
   return (track.empty() ? "" : track + ", ") + (k.device.empty() ? k.label : k.device + ": " + k.label);
 }
 
+double SongModel::paramDefault(const std::string& id) {
+  auto* s = fArr.song();
+  const std::string q = pid(id);
+  if (q == "ms") return song::taperPos(0);
+  const song::Knob k = s ? song::findKnob(s->value().get("tracks"), q) : song::Knob();
+  if (k.kind == song::Knob::Pan) return .5;
+  if (k.kind == song::Knob::Vol) return song::gainPos(.8);  // a new track's level
+  return k.def ? k.norm(k.def->def) : k ? k.base() : 0;
+}
+
 std::string SongModel::paramText(const std::string& id, double n) {
   auto* s = fArr.song();
   const std::string q = pid(id);

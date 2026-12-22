@@ -73,6 +73,7 @@ class Model {
 
   virtual std::string paramLabel(const std::string& id) { return param(id).name; }  // "Bass, Compressor: Threshold" ("" = not here)
 
+  virtual double paramDefault(const std::string& id) { return id.rfind("hp:", 0) == 0 ? .5 : param(id).norm; }  // 0..1
   virtual std::string paramText(const std::string& id, double norm) { return {}; }  // what the knob would show at 0..1
 
   // ---- the song's own controller mappings (ctl/maps.h), as the text of its "ctl" value
@@ -109,6 +110,7 @@ class Model {
   virtual void setLoop(bool on) {}
   virtual void undo() {}
   virtual void redo() {}
+  virtual void save() {}
   virtual void duplicate() {}
   virtual void deleteSel() {}
   virtual void quantize(int perBeat, double amount) {}  // grid = perBeat steps a beat (4 = 1/16), amount 0..1

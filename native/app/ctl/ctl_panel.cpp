@@ -5,7 +5,10 @@
 #include <cmath>
 #include <set>
 
+#include <yoga/Yoga.h>
+
 #include "ctl/controllers.h"
+#include "ctl/grid.h"
 #include "ctl/push1.h"
 #include "frame/store.h"
 
@@ -30,6 +33,11 @@ std::string speedName(double v) {
   std::snprintf(b, sizeof b, "%gx", v);
   return b;
 }
+std::vector<std::pair<std::string, std::string>> kindNames() {
+  std::vector<std::pair<std::string, std::string>> v = {{"generic", "Keyboard or controller"}, {"mcu", "Mackie Control"}, {"hui", "HUI"}};
+  for (auto& k : Grid::kinds()) v.push_back(k);
+  return v;
+}
 }  // namespace
 
 CtlPanel::CtlPanel(Controllers& c) : ui::Box(ui::Box::Panel, 10, true), fC(c) {
@@ -50,7 +58,15 @@ void CtlPanel::changed() {
 }
 void CtlPanel::wake(double) {
   if (fHeard) { fHeard = false; showLast(); }
-  if (fStale) { fStale = false; rebuild(); }
+  if (fStale) { fStale = false; rebuild(); return; }
+  if (fToEnd && fBody) { fToEnd = false; fBody->scrollTo(1e6f); }  // the chosen link's options, once laid out
+}
+
+bool CtlPanel::key(const KeyEvent& e) {
+  Templates& t = fC.hub().templates();
+  if (e.key != Key::Escape || !t.guiding()) return false;
+  t.finish(false);
+  return true;
 }
 
 bool CtlPanel::pointer(const PointerEvent& e, SkPoint) {
@@ -101,10 +117,13 @@ void CtlPanel::showLast() {
 
 void CtlPanel::rebuild() {
   if (fList) fScroll = fList->offset();
+  const float at = fBody ? fBody->offset() : 0;
   clearChildren();
+  fBody = nullptr;
   fList = nullptr;
   fRange = nullptr;
   fHalt.clear();
+  fGuide.clear();
   Hub& h = fC.hub();
   Maps& maps = h.maps();
   frame::Prefs* prefs = h.prefs();
@@ -124,7 +143,12 @@ void CtlPanel::rebuild() {
       "Switch all MIDI controllers off (nothing is read or sent), also after a restart; press again to start them";
 
   // ---- how new links behave
-  View* fresh = add<View>();
+  // everything under the buttons scrolls when the window is too low for it
+  fBody = add<ui::ScrollView>();
+  YGNodeStyleSetMaxHeight(fBody->node(), std::max(200.f, fC.window().size().height() - 150));
+  fIn = fBody->content();
+  fIn->gap(8);
+  View* fresh = fIn->add<View>();
   fresh->row().gap(8).alignItems(1);
   fresh->add<Label>("New links", 1, Label::Mut);
   int take = 0;
@@ -152,36 +176,131 @@ void CtlPanel::rebuild() {
     }
     return v;
   });
-  fLast = add<Label>("", 1, Label::Mut);
+  fLast = fIn->add<Label>("", 1, Label::Mut);
   showLast();
   devices();
+  templates();
   links();
+  if (fToEnd) wakeAt(now() + 0.001);
+  else if (at > 0) fBody->scrollOff.fY = -at;
   relayout();
 }
 
 void CtlPanel::devices() {
   Hub& h = fC.hub();
-  add<Label>("Devices", 2, Label::Ink, 600);
-  if (h.devices().empty()) add<Label>("No MIDI device is connected. Plug one in: it turns on by itself.", 2);
+  fIn->add<Label>("Devices", 2, Label::Ink, 600);
+  if (h.devices().empty()) fIn->add<Label>("No MIDI device is connected. Plug one in: it turns on by itself.", 2);
   for (auto& d : h.devices()) {
-    View* row = add<View>();
+    View* row = fIn->add<View>();
     row->row().gap(10).alignItems(1);
     const std::string name = d->name;
     row->add<Toggle>(d->on, [&h, name](bool on) { h.setOn(name, on); })->tip = "Use this device";
     const bool push = d->s && std::string(d->s->profile()) == "push1";
-    std::string what = push ? "Ableton Push 1" : d->on ? "MIDI keys and knobs" : "off";
-    if (d->isVirtual) what += ", software port";
-    row->add<Label>(name + "  (" + what + ")", 2);
+    row->add<Label>(name + (push ? "  (Ableton Push 1)" : d->isVirtual ? "  (software port)" : ""), 2);
+    if (!push) {
+      const std::string as = h.worksAs(name);
+      const auto kinds = kindNames();
+      std::string now = "Automatic: ";
+      const std::string looks = h.looksLike(name);
+      for (auto& [id, label] : kinds)
+        if (as.empty() ? id == (looks.empty() ? "generic" : looks) : id == as) now = (as.empty() ? now : "") + label;
+      menuButton(row, now, [&h, name, as, kinds] {
+        std::vector<MenuItem> v;
+        MenuItem a{"Automatic, by its name", [&h, name] { h.setWorksAs(name, ""); }};
+        a.check = true;
+        a.checked = as.empty();
+        v.push_back(a);
+        for (auto& [id, label] : kinds) {
+          MenuItem m{label, [&h, name, id = id] { h.setWorksAs(name, id); }};
+          m.check = true;
+          m.checked = as == id;
+          v.push_back(m);
+        }
+        return v;
+      })->tip = "What this device is to Fortuan";
+    }
     if (!push && !d->outId.empty()) {  // the Push lights up by itself
       row->add<Toggle>(h.surface(name), [&h, name](bool on) { h.setSurface(name, on); })->tip =
           "On: the values of linked knobs go back to it (motor faders, lights). Off: Fortuan sends it nothing";
       row->add<Label>("Control surface", 1, Label::Mut);
     }
+    const std::string profile = d->s ? d->s->profile() : "";
+    if (profile == "mcu" || profile == "hui")
+      fIn->add<Label>("Faders: levels of 8 tracks and the master. Knobs: pan; Plug-in: the selected device. Rec, Solo, Mute, Select per track; Bank and "
+                 "Channel move the 8 tracks; transport, the wheel (Shift: bars), Undo (Shift: redo), Save; arrows: track and device.", 1, Label::Mut)->lines(3);
+    else if (profile == "grid")
+      fIn->add<Label>("8 tracks across, the clip launcher's scenes down. A pad starts its clip, the buttons on the right a whole scene, the arrows move the grid. "
+                 "Launchpad: Keys and Drums play notes. APC: faders on the 8 levels, Shift and track buttons 5, 6, 8: volume, pan, the selected device.", 1, Label::Mut)->lines(3);
     if (!d->halt.empty()) {
       fHalt = d->halt == "loop" ? "Stopped: what Fortuan sent came straight back (a MIDI loop). Turn the device on again to retry."
                                 : "Stopped: it sent far too many messages. Turn the device on again to retry.";
-      add<Label>(fHalt, 1, Label::Accent);
+      fIn->add<Label>(fHalt, 1, Label::Accent);
     }
+  }
+}
+
+// Ready sets of links for the plain keyboards and knob boxes (a Push or a surface needs none), and "set up by moving"
+void CtlPanel::templates() {
+  Hub& h = fC.hub();
+  Templates& T = h.templates();
+  std::vector<std::string> plain;
+  for (auto& d : h.devices())
+    if (d->s && std::string(d->s->profile()) == "generic") plain.push_back(d->name);
+  if (plain.empty()) return;
+  fIn->add<Label>("Templates", 2, Label::Ink, 600);
+  if (T.guiding()) {
+    const Template* t = T.find(T.guideTemplate());
+    View* row = fIn->add<View>();
+    row->row().gap(8).alignItems(1);
+    fGuide = "Setting up " + T.guideDevice() + ": move or press " + T.steps()[T.step()].label + " now (" + std::to_string(T.step() + 1) + " of " +
+             std::to_string(T.steps().size()) + ")";
+    row->add<Label>(fGuide, 2, Label::Accent, 600)->tip = t ? t->name : "";
+    row->add<Button>("Skip", [&T] { T.skip(); })->tip = "Your controller has no such control: go to the next one";
+    row->add<Button>("Finish", [&T] { T.finish(true); })->tip = "Keep what is set up so far and stop";
+    row->add<Button>("Cancel", [&T] { T.finish(false); })->tip = "Stop and keep the links as they were";
+  }
+  for (auto& dev : plain) {
+    const Template* match = T.match(dev);
+    const std::string on = T.inUse(dev);
+    const std::string chosen = fTpl.count(dev) ? fTpl[dev] : !on.empty() ? on : match ? match->id : "";
+    const Template* t = T.find(chosen);
+    View* row = fIn->add<View>();
+    row->row().wrap().gap(8).alignItems(1);
+    row->add<Label>(dev, 1)->lines(1).width(130);
+    menuButton(row, t ? t->name : "Choose a template", [this, &T, dev, chosen, match] {
+      std::vector<MenuItem> v;
+      bool mine = false;
+      for (auto& x : T.all()) {
+        if (x.user && !mine) { v.push_back({"-"}); mine = true; }
+        MenuItem m{x.name + (match == &x ? " (matches)" : ""), [this, dev, id = x.id] { fTpl[dev] = id; changed(); }};
+        m.check = true;
+        m.checked = x.id == chosen;
+        v.push_back(m);
+      }
+      return v;
+    });
+    if (t) {
+      if (t->ready())
+        row->add<Button>("Use", [&h, &T, dev, chosen] {
+          const Template* x = T.find(chosen);
+          const int n = x ? T.apply(dev, *x) : 0;
+          if (h.say) h.say(n ? std::to_string(n) + " controls of " + dev + " now work in Fortuan." : "Nothing new to link: those messages are linked already.");
+        })->tip = "Link this controller with the template now";
+      row->add<Button>("Set up by moving", [&T, dev, chosen] { T.guide(dev, chosen); })->tip =
+          "Move each knob, fader, pad and button of the template in turn, so Fortuan learns what your controller sends";
+    }
+    if (!on.empty()) row->add<Button>("Remove", [&T, dev] { T.remove(dev); })->tip = "Delete the links this template made";
+    if (fSaving == dev) {
+      auto* f = row->add<ui::TextField>("My " + dev, "Name of the template", 160.f);
+      auto save = [this, &T, dev, f] { const std::string n = f->value(); fSaving.clear(); T.save(dev, n); changed(); };
+      f->onEnter = [save](const std::string&) { save(); };
+      row->add<Button>("Save", save);
+      row->add<Button>("Cancel", [this] { fSaving.clear(); changed(); });
+    } else {
+      row->add<Button>("Save as my template", [this, dev] { fSaving = dev; changed(); })->tip = "Keep every link of this device, to use again or on another controller";
+    }
+    if (t && t->user) row->add<Button>("Delete template", [this, &T, chosen, dev] { fTpl.erase(dev); T.erase(chosen); })->tip = "The links it made stay";
+    fIn->add<Label>(t ? t->info + (on == t->id ? " In use." : "") : "No known template for this controller: try \"Any controller\" and set it up by moving.", 1, Label::Mut)->lines(2);
   }
 }
 
@@ -191,11 +310,11 @@ void CtlPanel::links() {
   int n = 0;
   for (auto& m : all) n += shows(m);
   fShown = n;
-  View* head = add<View>();
+  View* head = fIn->add<View>();
   head->row().gap(10).alignItems(1);
   head->add<Label>("Links", 2, Label::Ink, 600);
   if (all.empty()) {
-    add<Label>("Nothing is linked yet. Press MIDI learn, click a knob or fader in the app, then move one on your controller.", 1, Label::Mut);
+    fIn->add<Label>("Nothing is linked yet. Press MIDI learn, click a knob or fader in the app, then move one on your controller.", 1, Label::Mut);
     return;
   }
   const std::string shown = fShow.empty() ? "All" : fShow == "p" ? "This project" : fShow == "g" ? "Every project" : fShow;
@@ -221,11 +340,11 @@ void CtlPanel::links() {
 
   const float w[] = {130, 120, 200, 56, 84};
   auto cell = [&](View* row, const std::string& t, int i, Label::Role r) { row->add<Label>(t, 1, r)->lines(1).width(w[i]); };
-  View* titles = add<View>();
+  View* titles = fIn->add<View>();
   titles->row().gap(8);
   int i = 0;
   for (const char* t : {"Device", "Message", "Moves", "Takeover", "Where"}) cell(titles, t, i++, Label::Mut);
-  fList = add<ui::ScrollView>();
+  fList = fIn->add<ui::ScrollView>();
   fList->height(std::min(168.f, 28.f * std::max(1, n)));
   fList->content()->gap(4);
   const Mapping* sel = nullptr;
@@ -241,7 +360,7 @@ void CtlPanel::links() {
     cell(row, maps.label(m.target), 2, ink);
     cell(row, m.type == 'n' ? "Switch" : m.enc != Enc::Abs ? "Endless" : kTakes[(int)m.take], 3, Label::Lab);
     cell(row, m.project ? "This project" : "Every project", 4, Label::Lab);
-    row->add<Button>(m.id == fSel ? "Close" : "Edit", [this, id] { select(fSel == id ? "" : id); });
+    row->add<Button>(m.id == fSel ? "Close" : "Edit", [this, id] { fToEnd = fSel != id; select(fSel == id ? "" : id); });
     row->add<Button>("Remove", [&maps, id] { maps.remove(id); });
   }
   if (fScroll > 0) fList->scrollTo(fScroll);
@@ -263,13 +382,14 @@ void CtlPanel::details(const Mapping& m) {
       return v;
     });
   };
-  add<Label>(Maps::messageName(m) + " moves " + maps.label(m.target), 2, Label::Ink, 600);
-  View* a = add<View>();
+  fIn->add<Label>(Maps::messageName(m) + " moves " + maps.label(m.target), 2, Label::Ink, 600);
+  View* a = fIn->add<View>();
   a->row().gap(8).alignItems(1);
   a->add<Label>("Range", 1, Label::Mut);
   auto rangeText = [this, target](double lo, double hi) {
     Model& q = fC.hub().model();
-    return q.paramText(target, lo) + " to " + q.paramText(target, hi);
+    const std::string id = fC.hub().follow().resolve(target), a = q.paramText(id, lo), b = q.paramText(id, hi);
+    return a.empty() && b.empty() ? std::string() : a + " to " + b;
   };
   auto field = [&](bool top) {
     auto* f = a->add<NumberField>((top ? m.hi : m.lo) * 100, 0.0, 100.0, "%", 0);
@@ -286,7 +406,7 @@ void CtlPanel::details(const Mapping& m) {
   field(true);
   fRange = a->add<Label>(rangeText(m.lo, m.hi), 1, Label::Lab);
 
-  View* b = add<View>();
+  View* b = fIn->add<View>();
   b->row().wrap().gap(8).alignItems(1);
   if (m.type == 'c')
     choice(b, kEncs[(int)m.enc], {kEncs[0], kEncs[1], kEncs[2], kEncs[3]}, (int)m.enc, [](Mapping& x, int i) { x.enc = (Enc)i; x.find = false; })->tip =

@@ -39,6 +39,7 @@ class SongModel : public Model {
   void gestureBegin(const std::string& id) override;
   void gestureEnd(const std::string& id) override;
   std::string paramLabel(const std::string& id) override;
+  double paramDefault(const std::string& id) override;
   std::string paramText(const std::string& id, double norm) override;
   std::string songMaps() override;
   void setSongMaps(const std::string& json) override;
@@ -67,6 +68,7 @@ class SongModel : public Model {
   void setLoop(bool on) override;
   void undo() override { run("edit.undo"); }
   void redo() override { run("edit.redo"); }
+  void save() override { run("project.save"); }
   void duplicate() override { run("clip.duplicate"); }
   void deleteSel() override { run("edit.delete"); }
   void quantize(int perBeat, double amount) override;
