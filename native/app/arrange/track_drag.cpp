@@ -173,6 +173,24 @@ void ArrHeaders::dragEnd(bool keep) {
   animate();
 }
 
+void ArrHeaders::fold(int track, bool on) {
+  song::Song* S = fS->fSong.get();
+  if (track < 0 || track >= (int)S->tracks.size() || S->tracks[track].fold == on) return;
+  int end = track + 1;  // the first row under the group: from here on they move, and are drawn over the group's own
+  while (end < (int)S->tracks.size() && S->tracks[end].depth > S->tracks[track].depth) ++end;
+  std::vector<float> was;
+  for (size_t i = 0; i < S->tracks.size(); ++i) was.push_back(fS->fRowY[i] - fS->fV.y0 + fS->shiftOf((int)i));
+  if (!S->setFold(track, on)) return;
+  fS->edited(false);
+  if (Tween::instant) return;
+  for (int i = end; i < (int)S->tracks.size() && i < (int)was.size(); ++i) {
+    const float d = was[i] - (fS->fRowY[i] - fS->fV.y0);
+    if (!S->tracks[i].hidden && std::fabs(d) > 0.5f) fGlide[S->tracks[i].id] = {d, now()};
+  }
+  place(now());
+  animate();
+}
+
 bool ArrHeaders::cancelDrag() {
   if (!dragging()) return false;
   dragEnd(false);

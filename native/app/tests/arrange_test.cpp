@@ -365,6 +365,16 @@ int main(int argc, char** argv) {
     settle(0.2);
     check(near(A->view().x0, 200, 0.5) && near(A->view().ppb, 12, 0.01) && near(A->view().y0, 300, 1), "and a second one goes back");
     check(A->cursor() == cur, "the Map's mouse leaves the play position alone");
+    {
+      const SkRect m = A->overview()->winRect();
+      ui::View* const was = app.ui().topLayer();
+      app.pointer({PointerEvent::Down, m.left() + 100, m.centerY(), 1, 1, 0});
+      app.pointer({PointerEvent::Up, m.left() + 100, m.centerY(), 1, 1, 0});
+      frame();
+      check(app.ui().topLayer() != was, "a right-click on the Map opens its menu");
+      app.key({true, false, Key::Escape, 0});
+      settle(0.3);
+    }
   }
 
   // zoom to the whole song, then mute the bass from its header
@@ -870,9 +880,15 @@ int main(int argc, char** argv) {
   press(hw2.left() + fr.centerX(), hw2.top() + fr.centerY());
   release(hw2.left() + fr.centerX(), hw2.top() + fr.centerY());
   check(S->tracks[0].fold && S->tracks[1].hidden && A->contentHeight() < h0, "the group's arrow folds it");
+  frame(); frame(); frame();
+  const float slid = A->shiftOf(3);
+  shot("group-folding");
+  settle(0.3);
+  check(slid > 1 && slid < h0 - A->contentHeight() && A->shiftOf(3) == 0, "the rows below slide up over it (" + std::to_string(slid) + ")");
   press(hw2.left() + fr.centerX(), hw2.top() + fr.centerY());
   release(hw2.left() + fr.centerX(), hw2.top() + fr.centerY());
   check(!S->tracks[0].fold && !S->tracks[1].hidden, "and unfolds it");
+  settle(0.3);
   // drag a track into a group: the Impact (no group) between the FX group's Riser and Reverse crash
   A->view().y0 = A->rowTop(20);
   A->viewChanged();

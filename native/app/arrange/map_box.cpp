@@ -187,6 +187,15 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down) {
     fZoomLeft = 0;  // a press stops what still glides
     fS->fTimeline->stopGlide();
+    if (e.button == 1 && window()) {  // the panels under the tracks
+      MenuItem map;
+      map.label = "Show the Map";
+      map.check = map.checked = true;
+      map.run = [this] { fS->toggleMap(); };
+      const SkRect wr = winRect();
+      openMenu(*window(), {map}, {wr.left() + p.x(), wr.top() + p.y()});
+      return true;
+    }
     if (e.button != 0) return true;
     if (e.clicks >= 2) { fS->fitSongToggle(&fBefore); fGrab = Grab::None; return true; }
     fBefore = fS->viewState();

@@ -518,6 +518,7 @@ class ArrHeaders : public View {
   bool tick(double now) override;
   bool cancelDrag();                 // Esc: everything back where it was
   bool dragging() const { return fDragTrack >= 0 && fMoved; }
+  void fold(int track, bool on);     // the rows below slide over the tracks of the group, or off them
 
  private:
   float laneTopV(int track, int lane) const;

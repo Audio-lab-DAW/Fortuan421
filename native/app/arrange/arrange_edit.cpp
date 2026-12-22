@@ -417,7 +417,7 @@ void ArrangeScreen::trackMenu(int ti, SkPoint at) {
   if (t.group) {
     MenuItem f; f.label = t.fold ? "Unfold group" : "Fold group";
     bool fold = !t.fold;
-    f.run = [this, ti, fold] { if (fSong->setFold(ti, fold)) edited(false); };
+    f.run = [this, ti, fold] { fHeaders->fold(ti, fold); };
     items.push_back(f);
   }
   if (!t.grp.empty()) {
@@ -1748,7 +1748,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       }
     }
     if (S->tracks[ti].group && foldRect(ti).makeOutset(3, 3).contains(p.x(), p.y())) {
-      if (S->setFold(ti, !S->tracks[ti].fold)) fS->edited(false);
+      fold(ti, !S->tracks[ti].fold);
       return true;
     }
     if (!S->tracks[ti].bus && fS->rowHeight(ti) >= 46 && panRect(ti).contains(p.x(), p.y())) {  // the pan arc: drag up/right = right (a knob: Touch/Latch record it)

@@ -605,9 +605,10 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     c->translate(0, fS->shiftOf((int)i));
     const SkRect clip = area.makeOffset(0, -fS->shiftOf((int)i));
     float y = fS->fRowY[i] - v.y0, h = fS->rowHeight((int)i);
-    if (fS->isHeld((int)i)) {  // the rows in the hand cover what they pass over
+    if (fS->isHeld((int)i) || fS->shiftOf((int)i) != 0) {  // rows in the hand or on their way cover what they pass over
       const SkRect row = SkRect::MakeLTRB(clip.left(), y, clip.right(), fS->fRowY[i + 1] - v.y0);
-      c->drawRect(row, fillP(mix(t.color, 0xff24272b, t.bus ? 0.12f : 0.05f)));
+      if (fS->isHeld((int)i)) c->drawRect(row, fillP(mix(t.color, 0xff24272b, t.bus ? 0.12f : 0.05f)));
+      else c->drawRect(row, fillP(t.bus ? mix(t.color, 0xff17191c, 0.07f) : 0xff1e2023));
       grid(row.top(), row.bottom());
     }
     if (t.group && !(y > clip.bottom() || y + h < clip.top())) {
