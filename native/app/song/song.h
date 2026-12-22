@@ -599,6 +599,7 @@ class Song {
   // (written by writeAudio); "" = audio tracks go without clips.
   // live: with the launcher's clips on the launched tracks (what is heard); exports leave it off.
   std::string sceneJson(double sampleRate, const std::string& audioDir, bool live = false) const;
+  fm::Value sceneLive(double sampleRate, const std::string& audioDir) const;  // the same, without making text of it
   std::string sceneJsonLive(double sampleRate, const std::string& audioDir) const;  // what plays: with the fair matches
   // the same with only these tracks audible (a stem export: every other track is muted, group and return buses stay)
   // one MIDI clip alone, as its instrument plays it: no other tracks, faders or effects (only what changes the notes);

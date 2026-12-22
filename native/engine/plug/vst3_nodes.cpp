@@ -136,6 +136,7 @@ public:
     explicit VstInstrument(std::shared_ptr<PluginInstance> p) : p_(std::move(p)) { notes_.reserve(kMaxEvents); }
     const std::vector<inst::ParamInfo>& params() const override { static const std::vector<inst::ParamInfo> none; return none; }
     void setJson(const JValue&) override {}
+    const void* shared() const override { return p_.get(); }
     int latency() const override { return p_->latencySamples(); }
     // task NB, live notes: controllers go to the plug-in (its IMidiMapping); sustain too, when the plug-in maps it
     bool control(int kind, int num, double v) override {
@@ -174,6 +175,7 @@ class VstFx : public Processor {
 public:
     explicit VstFx(std::shared_ptr<PluginInstance> p, std::shared_ptr<AraLink> link = nullptr) : p_(std::move(p)), link_(std::move(link)) {}
     AraLink* link() const { return link_.get(); }
+    const void* shared() const override { return p_.get(); }
     bool worklet() const override { return false; }
     int addedLatency() const override { return p_->latencySamples(); }
     int maxAddedLatency() const override { return p_->latencySamples(); }

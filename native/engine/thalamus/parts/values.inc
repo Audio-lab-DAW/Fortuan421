@@ -133,7 +133,7 @@ static void pvPost(ParamTable* T, const std::string& s, int& n, int& unk, int& b
         if (!std::isfinite(b) || (hr && !std::isfinite(r)) || !(h >= 0) || h != std::floor(h) || h > 65535) { badN++; continue; }
         const int hi = (int)h;
         if (!hr && T->ok(hi) && T->e[hi].map.size() < 2 && T->e[hi].kind != PK_CTL) { badN++; continue; }   // neither a raw value nor a map to read it from (a control is its base)
-        if (T->post(hi, (float)std::max(0.0, std::min(1.0, b)), r, hr)) n++; else unk++;
+        if (T->post(hi, (float)std::max(0.0, std::min(1.0, b)), r, hr)) { n++; if (T->graph == E.graph) dirtyMark(T->e[hi].node, T->e[hi].kind); } else unk++;
     }
 }
 static std::string pvCmd(const Msg& m) {

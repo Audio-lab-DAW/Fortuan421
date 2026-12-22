@@ -75,17 +75,20 @@ struct BusConn { int from = -1; bool send = false; float level = 1; mutable floa
 struct WatchRing { static constexpr size_t N = 1u << 13; std::atomic<float> v[N] = {}; std::atomic<uint64_t> w{0}; };
 inline constexpr int WATCHN = 3;
 inline WatchRing gWatch[WATCHN];
+// task W2-C: what each slot of a chain was made from (scene_load.h: sceneDevSig; "" = never handed over), the slot of the
+// playing chain it stands in for while a graph is made (-1: a device of its own), and its latency when the delays were planned
+struct ChainMade { std::vector<std::string> sig; std::vector<int> from; std::vector<std::pair<int, int>> lat; };
 struct BusNode {
     std::string id, kind;                    // kind: "audio", "group", "return"
     uint32_t tapId = 0;                      // set in the graph that plays: its instrument's notes go to the app's picture (note_tap.h)
     std::vector<float> srcL, srcR; bool hasSrc = false, srcMono = false;
-    // task SM (seamless reload, 8 Dec 2026): a chain kept from an earlier graph still reads that graph's RenderContext; this
-    // keeps that graph (emptied) alive as long as the chain is. Declared before the chain, so it is let go after it.
-    std::shared_ptr<void> chainHold;
     std::unique_ptr<Chain> chain;
     // task SM: what the scene built the instrument and the chain from, numbers and on/off knobs left out (those go as live
     // values); two graphs with the same signature for a track can hand the playing instrument and devices over. Empty: never.
-    std::string instSig, chainSig; JValue instCfg;
+    // task W2-C: per device (ChainMade), so a device added or moved leaves the others of its track playing.
+    std::string instSig; std::shared_ptr<const JValue> src;   // src: the scene's node
+    ChainMade made; bool instKept = false, lanesKept = false, wasSource = false, planSource = false; int instLat = 0;   // kept: a stand-in, the playing one takes its place in the swap
+    const JValue& instCfg() const { static const JValue none; return src ? (*src)["inst"] : none; }
     int delay = 0;                           // delay compensation in samples
     DelayRing dl;                            // its line
     // delay compensation for look-ahead devices (planDelays()): a source track waits `head` frames before its devices when a key it
@@ -375,9 +378,10 @@ struct BusGraph {
         else { const double f = (w - tmW[i - 1]) / (tmW[i] - tmW[i - 1]); t = tmT[i - 1] + f * (tmT[i] - tmT[i - 1]); b = tmB[i - 1] + f * (tmB[i] - tmB[i - 1]); }
         ctx.tempoHere(t, b - (double)pos * t / (60.0 * sr));
     }
-    std::shared_ptr<void> masterHold;        // task SM: see BusNode::chainHold
     std::unique_ptr<Chain> masterChain;
-    std::string masterSig;                   // task SM: see BusNode::chainSig
+    ChainMade masterMade;
+    // task W2-C: this graph takes the place of `o` with the same tempo: the devices kept from it hear this one's tempo changes
+    void follow(const BusGraph& o) { ctx.bpm.as = o.ctx.bpm.me(); ctx.beat0.as = o.ctx.beat0.me(); }
     std::vector<BusNode> nodes;
     std::vector<BusConn> masterIn;
     int nudgeLead = 0;                       // task NB H29: the early shift in samples (every source waits it: part of the lead)
@@ -478,6 +482,7 @@ struct BusGraph {
         // delay compensation (planDelays() below): every source is held back to the latest one, so the tracks stay in time
         // task NB (NP 19's 'NB needs', 5 Dec): a source's grid device added none when the render started on the grid (an export
         // from 0) while lat() counted its maxAddedLatency, so that track came out 128 frames early; its devices now hold exactly that
+        for (auto& n : nodes) n.wasSource = n.isSource();   // task W2-C: as the graph was made (its clips may be swapped later)
         for (auto& n : nodes) if (n.isSource() && n.chain) for (size_t k = 0; k < n.chain->size(); k++) n.chain->slot(k).dev->proc().gridHold = true;
         planDelays();
         startLines();
@@ -579,7 +584,11 @@ struct BusGraph {
         const int N = (int)nodes.size(), top = (int)sr;
         std::vector<int> L(N), I(N, 0), A(N, 0), D(N, 0), H(N, 0);
         planned = false; target = 0;
-        for (int i = 0; i < N; i++) { L[i] = ownLatOf(nodes[i]); planned |= looksAhead(nodes[i]); }
+        for (int i = 0; i < N; i++) {
+            BusNode& n = nodes[i]; L[i] = ownLatOf(n); planned |= looksAhead(n);
+            n.instLat = n.inst ? n.inst->latency() : 0; n.made.lat.resize(n.chain ? n.chain->size() : 0);   // task W2-C: for a stand-in in the next graph
+            for (size_t k = 0; k < n.made.lat.size(); k++) { const Processor& pr = n.chain->slot(k).dev->proc(); n.made.lat[k] = {pr.maxAddedLatency(), pr.lookAhead()}; }
+        }
         std::vector<std::vector<int>> eIn(N), eKey(N); std::vector<int> eOut(masterIn.size(), 0);
         for (int i = 0; i < N; i++) { eIn[i].assign(nodes[i].in.size(), 0); eKey[i].assign(nodes[i].keys.size(), 0); }
         // a second output leaves its track at the device that makes it, before the track's own delay: -1 for every other connection
@@ -617,7 +626,7 @@ struct BusGraph {
         int changed = 0; std::vector<uint8_t> moved(N, 0);
         for (size_t q = 0; q < masterIn.size(); q++) if (masterIn[q].late != eOut[q]) { masterIn[q].late = eOut[q]; moved[masterIn[q].from] = 1; }
         for (int i = 0; i < N; i++) {
-            BusNode& n = nodes[i]; const bool source = n.isSource();
+            BusNode& n = nodes[i]; const bool source = n.isSource(); n.planSource = source;
             if (n.userDelay < 0) n.userDelay = n.delay;
             const int d = std::max(0, n.userDelay + std::min(top, D[i]) + std::max(0, n.nudge)), h = std::min(top, H[i]);
             if (d != n.delay || h != n.head) moved[i] = 1;
@@ -654,9 +663,10 @@ struct BusGraph {
         eachLine([](DelayRing& r, int d) { r.grow(d); });
         return changed;
     }
+    // task W2-C: the sources as planned, not isSource(): an audio thread may be swapping a track's clips while a command asks
     int sourceDelay() const {
-        if (planned) { int u = 0; for (auto& n : nodes) if (n.isSource()) u = std::max(u, n.userDelay); return target + u + std::max(0, nudgeLead); }
-        int d = 0; for (auto& n : nodes) if (n.isSource()) d = std::max(d, n.delay - std::max(0, n.nudge) + n.ownLat); return d + std::max(0, nudgeLead);
+        if (planned) { int u = 0; for (auto& n : nodes) if (n.planSource) u = std::max(u, n.userDelay); return target + u + std::max(0, nudgeLead); }
+        int d = 0; for (auto& n : nodes) if (n.planSource) d = std::max(d, n.delay - std::max(0, n.nudge) + n.ownLat); return d + std::max(0, nudgeLead);
     }
 
     // task NB, the bridge: jump to a frame while the engine plays. Notes before it are skipped, every instrument is

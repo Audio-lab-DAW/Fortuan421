@@ -278,6 +278,9 @@ if(FN_ENGINE)
   # a song played through the linked engine (null device on Linux CI): load, play, playhead, meters
   add_executable(fortuan_native_play_test tests/play_test.cpp)
   target_link_libraries(fortuan_native_play_test PRIVATE fn_engine_check)
+  # task W2-C: a song edited while it plays, only the changed part goes to the engine
+  add_executable(fortuan_native_edits_test tests/edits_test.cpp)
+  target_link_libraries(fortuan_native_edits_test PRIVATE fn_engine_check)
 endif()
 
 # ---- headless: CPU raster, PNGs, checks ----------------------------------------------------------------------

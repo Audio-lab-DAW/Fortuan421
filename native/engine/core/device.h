@@ -74,14 +74,18 @@ struct RenderContext {
     // frames); every other thread, and every song without a map, reads the scene's values (base), unchanged.
     template <int I> struct ThreadTempo {
         double base;
+        // task W2-C: the name the threads' values go by. A graph made for an edit takes the name of the one it follows
+        // (BusGraph::follow), so a device kept from that one, which reads its own context, hears the tempo of the new one
+        const void* as = nullptr;
+        const void* me() const { return as ? as : this; }
         ThreadTempo(double d = 0) : base(d) {}
         ThreadTempo& operator=(double d) { base = d; return *this; }
         struct Slot { const void* who = nullptr; double v = 0; };
         static Slot& slot() { static thread_local Slot s; return s; }
-        operator double() const { const Slot& s = slot(); return s.who == this ? s.v : base; }
-        void here(double v) { Slot& s = slot(); s.who = this; s.v = v; }
-        void off() { Slot& s = slot(); if (s.who == this) s.who = nullptr; }
-        bool on() const { return slot().who == this; }
+        operator double() const { const Slot& s = slot(); return s.who == me() ? s.v : base; }
+        void here(double v) { Slot& s = slot(); s.who = me(); s.v = v; }
+        void off() { Slot& s = slot(); if (s.who == me()) s.who = nullptr; }
+        bool on() const { return slot().who == me(); }
     };
     ThreadTempo<0> bpm = 120;
     ThreadTempo<1> beat0 = 0;
@@ -151,6 +155,8 @@ struct Processor {
     // the settings it holds now: the old app's fxLat. The bus graph's delay compensation counts it on every track, group and
     // return. A device on the grid (GridDevice) is late only where it is held (maxAddedLatency on a source track) and says 0.
     virtual int lookAhead() const { return 0; }
+    // task W2-C: a device that only stands for something that lives longer (a plug-in): which one. Null for every other device
+    virtual const void* shared() const { return nullptr; }
     // task NB (NP 19's 'NB needs', 5 Dec): the bus graph counts a source track's devices at maxAddedLatency in its delay
     // compensation, so it asks them to add exactly that, on the grid too (GridDevice: hold a sub-block from the first call)
     bool gridHold = false;

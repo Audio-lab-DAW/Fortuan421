@@ -40,10 +40,12 @@ static void tbWorker() {
         if (st != 2) { tbWgLeave(wj); started = false; E.tbAway.store(true, std::memory_order_release); E.tbSem.waitMs(20); continue; }
         E.tbAway.store(false, std::memory_order_seq_cst); if (E.tbState.load(std::memory_order_seq_cst) != 2) continue;   // woken by the start (hvoArm) and by a halt
         if (E.tbDrain.load(std::memory_order_acquire)) { E.tbDrainIdle.store(true, std::memory_order_release); std::this_thread::sleep_for(std::chrono::microseconds(100)); continue; }   // task SM
+        if (E.tbState.load(std::memory_order_acquire) != 2) continue;   // task W2-C: the drain ended since the state was read: a swap may be at the graph
         BusGraph* g = E.graph;
         if (!g || E.tbK == 0) { std::this_thread::sleep_for(std::chrono::microseconds(500)); continue; }
         const int Q = g->quantum; const size_t N = std::min<size_t>(g->nodes.size(), Eng::TBN);
-        if (!started) { pos = E.tbStart.load(); std::fill(live.begin(), live.end(), (uint8_t)0); started = true; full = false; run = E.tbRuns.load(std::memory_order_relaxed); tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
+        const uint64_t rn = E.tbRuns.load(std::memory_order_relaxed);   // task W2-C: another run than the one it knows: a swap can be over while this thread naps, so the state alone does not tell
+        if (!started || rn != run) { pos = E.tbStart.load(); std::fill(live.begin(), live.end(), (uint8_t)0); started = true; full = false; run = rn; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
         else if (wj.joined && (++wgTick & 63) == 0 && (workgroupCancelled(wj) || wj.dev != E.dev.load())) { E.wgCancels++; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
         const uint64_t w = E.tbW.load(std::memory_order_relaxed), r = E.tbR.load(std::memory_order_acquire);
         // the queue is full: sleep until a few slots are free, then render them in one go (fewer wake-ups; the queue stays at least 3/4 full)
@@ -128,8 +130,8 @@ static void tbAlloc() {
     const size_t N = g->nodes.size(); const int Q = g->quantum;
     const int dmax = std::max(2, (int)std::ceil(0.25 * g->sr / Q));   // up to 250 ms ahead
     E.tbD = E.tbDSet = std::max(2, std::min(dmax, (int)std::ceil(E.tbAheadMs.load() * g->sr / 1000.0 / Q)));
-    E.tbQ.assign((size_t)dmax + 1, Eng::TbSlot());
-    for (auto& sl : E.tbQ) { sl.live.assign(N, 0); sl.data.assign(N * 2 * (size_t)Q, 0.f); }
+    if (E.tbQ.size() != (size_t)dmax + 1) E.tbQ.assign((size_t)dmax + 1, Eng::TbSlot());
+    for (auto& sl : E.tbQ) { sl.live.assign(N, 0); sl.data.resize(N * 2 * (size_t)Q); }   // task W2-C: not cleared: a slot is written before it is read
     E.cbLive.assign(N, 1); E.cbSrcL.assign(N, nullptr); E.cbSrcR.assign(N, nullptr);
     E.cuRing.assign((size_t)(dmax + 1) * 2 * (size_t)Q, 0.f); E.cuMask.assign(N, 0); E.cuSrcL.assign(N, nullptr); E.cuSrcR.assign(N, nullptr);
     E.cuK = -1; E.tbRetAt.store(-1); E.tbRetOk.store(-1);
@@ -204,10 +206,8 @@ static std::string queueParams(const std::string& list, uint64_t seq) {
         q.push_back(std::move(pm));
     }
     const size_t n = q.size();
-    {   std::lock_guard<std::mutex> l(E.parM);
-        if (q.empty() && seq > E.parDone) E.parDone = seq;
-        for (auto& x : q) E.parQ.push_back(std::move(x));
-    }
+    for (auto& x : q) dirtyMark(x.node, x.kind);
+    parSend(q, seq);
     return "\"ok\":true,\"seq\":" + std::to_string(seq) + ",\"queued\":" + std::to_string(n) + ",\"missing\":[" + miss + "]";
 }
 
