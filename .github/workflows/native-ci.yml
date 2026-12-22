@@ -205,6 +205,7 @@ jobs:
           cmake -S native -B build-tsan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS="-fsanitize=thread" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread" > cmake-tsan.txt 2>&1 || { tail -30 cmake-tsan.txt; exit 1; }
           cmake --build build-tsan --target alengine -j 4 2>&1 | grep -E ' error' || true
           set -o pipefail
+          python3 -c "import numpy" 2>/dev/null || pip3 install --user --break-system-packages numpy   # nb_autofreeze_check compares sound with it
           python3 tools/native-lab/engine_null_test.py build-tsan/alengine out-tsan | tee engine-null-tsan.txt
           TSAN_OPTIONS=halt_on_error=1 python3 tools/native-lab/engine_deepest_test.py build-tsan/alengine | tee -a engine-null-tsan.txt
           cmake --build build-tsan --target albus -j 4 2>&1 | grep -E ' error' || true
