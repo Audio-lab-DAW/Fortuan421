@@ -628,7 +628,7 @@ class ThalEngine : public Engine {
       toUi([d, l] { d(l); });
       return;
     }
-    if (l.rfind("{\"ev\":\"editor\"", 0) == 0 || l.rfind("{\"ev\":\"plug", 0) == 0) {
+    if (l.rfind("{\"ev\":\"editor\"", 0) == 0 || l.rfind("{\"ev\":\"plug", 0) == 0 || l.rfind("{\"ev\":\"ara\"", 0) == 0) {  // (task ARA: an ARA plug-in reports)
       std::lock_guard<std::mutex> g(fM);
       toUi([this, l] { if (onEvent) onEvent(l); });
       return;

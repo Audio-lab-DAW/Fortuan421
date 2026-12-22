@@ -40,6 +40,7 @@ void check(bool ok, const std::string& what) {
 
 // ---- the fake engine ------------------------------------------------------------------------------------------------
 std::vector<std::string> gLines;   // every protocol line the app sent
+std::string gAraKey, gAraData;   // task ARA: the ARA plug-in the fake engine has loaded, and its document's bytes
 std::vector<std::pair<std::string, std::string>> gQueue;  // answers to give at the next poll
 song::Engine* gEngine = nullptr;
 std::string gState = "QUJD";       // what the plug-ins' settings are right now
@@ -108,7 +109,13 @@ class FakeEngine : public song::Engine {
     gLines.push_back(line);
     std::string c = cmdOf(line), a;
     if (c == "plugins") a = gScan;
-    else if (c == "pluglist") a = R"({"re":"pluglist","ok":true,"loaded":[{"key":"t1","name":"Zeta Synth","vendor":"Test","instrument":true,"active":true}]})";
+    else if (c == "pluglist") a = R"({"re":"pluglist","ok":true,"loaded":[{"key":"t1","name":"Zeta Synth","vendor":"Test","instrument":true,"active":true})" +
+                               (gAraKey.empty() ? std::string() : ",{\"key\":\"" + gAraKey + "\",\"name\":\"Melo\",\"vendor\":\"Cele\",\"instrument\":false,\"active\":true}") + "]}";
+    else if (c == "ara") {  // task ARA: the engine's documents ('save' answers them, 'load' takes them)
+      const std::string act = str(line, "\"action\":\"");
+      if (act == "save") a = gAraData.empty() ? R"({"re":"ara","ok":true,"docs":[]})" : R"({"re":"ara","ok":true,"docs":[{"factory":"com.cele.melo","id":"melo-archive-1","name":"Melo","data":")" + gAraData + "\"}]}";
+      else a = R"({"re":"ara","ok":true})";
+    }
     else if (c == "plugparams") a = paramsAnswer();
     else if (c == "plugload") a = R"({"re":"plugload","ok":true})";
     else if (c == "plugstate") a = R"({"re":"plugstate","ok":true,"states":{")" + str(line, "\"key\":\"") + R"(":{"state":")" + gState + "\",\"latency\":0}}}";
@@ -645,6 +652,98 @@ int main(int argc, char** argv) {
     const int asked = (int)gLines.size();
     r.settle(200);
     check((int)gLines.size() == asked, "device: nothing asks while nothing changes (" + std::to_string(gLines.size() - asked) + ((int)gLines.size() > asked ? ": " + gLines.back().substr(0, 160) : "") + ")");
+  }
+  // ---- task ARA: Melodyne-like plug-ins edit clips; their edits live in the song (plugins/ara_host.h, core/ara_keep.cpp) ----
+  {
+    Rig r(dir + "/ara", out);  // a folder of its own: settings as a new user has them
+    r.settle();
+    check(r.app->plugins().araClips(), "ARA: on from the start (Settings > ARA plug-ins edit audio clips)");
+    r.app->frame().cmds.run("plugins.scan");
+    r.settle();
+    const char* kSong = R"J({"bpm":120,"tracks":[{"id":"t1","name":"Voice","kind":"audio","vol":0.8,"pan":0,"fx":[],"clips":[{"id":"c1","start":0,"len":8,"off":0,"buf":"x","dur":4,"gain":0},{"id":"c2","start":8,"len":4,"off":0,"buf":"x","dur":4,"gain":0}]},
+      {"id":"t2","name":"Keys","kind":"audio","vol":0.8,"pan":0,"fx":[],"clips":[]}]})J";
+    auto open = [&](const char* text, const char* name, const char* araData) {
+      auto song = std::make_unique<song::Song>();
+      fm::Value v;
+      std::string err;
+      fm::json::read(text, v, err);
+      song->openValue(v, name);
+      if (araData) {
+        fm::Value d;
+        fm::json::read(std::string(R"J({"docs":[{"factory":"com.cele.melo","id":"melo-archive-1","name":"Melo","data":")J") + araData + "\"}]}", d, err);
+        song->setViewValue("ara", d);
+      }
+      r.app->arrangement()->openSong(std::move(song));
+      r.settle();
+    };
+    auto S = [&]() -> song::Song& { return *r.app->arrangement()->song(); };
+    auto at = [&](const std::string& what) { for (size_t i = gLines.size(); i-- > 0;) if (gLines[i].find(what) != std::string::npos) return (int)i; return -1; };
+    gLines.clear(); gAraKey.clear(); gAraData.clear();
+    open(kSong, "Plain", nullptr);
+    const int quiet = countLines("\"action\":\"save\"");
+    r.settle(200);
+    check(countLines("\"action\":\"save\"") == quiet && !r.app->ara()->live(), "ARA: nothing is asked in a song without an ARA plug-in");
+    check(r.app->araOnClip("c1").empty(), "ARA: a track without an ARA plug-in has none");
+    // "Edit with Melo" on a clip: the plug-in goes first on the track, the clip opens in it
+    const plug::Found* melo = r.app->plugins().find("/V/Melo.vst3", "U3");
+    check(melo && melo->ara, "ARA: the scan list knows Melo as an ARA plug-in");
+    if (!melo) return 1;
+    r.app->araEdit("c1", melo);
+    r.settle(3);
+    const fm::Value f0 = S().value().get("tracks").at(0).get("fx").at(0);
+    const std::string mk = dev::songPlug(f0).isObj() ? std::string(dev::songPlug(f0).get("key").str()) : "";
+    check(!mk.empty() && dev::songPlug(f0).get("uid").str() == "U3" && r.app->araOnClip("c1") == "Melo", "Edit with Melo: the plug-in is the track's first effect");
+    check(gScene.find("\"ara\":true") != std::string::npos, "Edit with Melo: the engine is told it plays the clips");  // the clips' ids need sound files: tools/native-lab/ara_engine_check.py
+    gAraKey = mk;
+    r.settle(40);
+    check(at("\"action\":\"select\"") >= 0 && lastLine("\"action\":\"select\"").find("c1") != std::string::npos && lastLine("\"action\":\"select\"").find(mk) != std::string::npos,
+          "Edit with Melo: once it is loaded the clip is shown in its editor");
+    check(r.findAny("editor Melo") != nullptr, "Edit with Melo: and its window opens");
+    r.shot("ara-editor");
+    // the plug-in says its content changed: read into the song two seconds later
+    gAraData = "QUJD";
+    const size_t undo = S().store().undoSteps().size();
+    gEngine->onEvent(R"({"ev":"ara","k":"changed","what":"edit","doc":"com.cele.melo","src":"x.wav"})");
+    r.settle(20);
+    check(S().viewValue("ara").get("docs").size() == 0, "edits: not read at once (the plug-in may still be working)");
+    r.settle(150);
+    check(araDocsText(S()).find("QUJD") != std::string::npos && S().dirty() && S().store().undoSteps().size() == undo, "edits: read into the song two seconds after the plug-in changed them, no undo step");
+    const int reads = countLines("\"action\":\"save\"");
+    r.settle(200);
+    check(countLines("\"action\":\"save\"") == reads, "edits: nothing asks while nothing changes");
+    // selection
+    r.app->arrangement()->sel = {"c2"};
+    r.settle(30);
+    check(lastLine("\"action\":\"select\"").find("c2") != std::string::npos, "selection: another selected clip of the track is shown in the plug-in");
+    const int sels = countLines("\"action\":\"select\"");
+    r.settle(60);
+    check(countLines("\"action\":\"select\"") == sels, "selection: said once");
+    // a save reads what was edited a moment ago; opened again the engine gets it before the song
+    gAraData = "REVG";
+    std::string err;
+    const std::string file = out + "/ara-song.421";
+    check(S().save(file, err) && araDocsText(S()).find("REVG") != std::string::npos, "save: the plug-in's newest edits are in the file" + (err.empty() ? "" : ": " + err));
+    {
+      song::Song t;
+      const bool ok = t.open(file, err);
+      check(ok && araDocsText(t).find("REVG") != std::string::npos && araDocsText(t).find("melo-archive-1") != std::string::npos, "save: opened again, the edits and their format are there");
+    }
+    // another song takes the engine: the first keeps what was edited in it, the second sends its own edits first
+    song::Song* first = &S();
+    (void)first;
+    gAraData = "R0hJ";
+    gLines.clear();
+    open(kSong, "Second", "U0VDT05E");
+    const int ld = at("\"action\":\"load\""), sc = at("\"cmd\":\"ara\",\"action\":\"save\"");
+    check(ld >= 0 && gLines[(size_t)ld].find("U0VDT05E") != std::string::npos && gLines[(size_t)ld].find("melo-archive-1") != std::string::npos, "another song: its saved edits go to the engine");
+    check(sc >= 0 && sc < ld, "another song: the song before is asked for its edits first");
+    gLines.clear();
+    open(kSong, "Third", nullptr);
+    check(at("\"action\":\"load\"") >= 0 && lastLine("\"action\":\"load\"").find("\"docs\":\"[]\"") != std::string::npos, "a song without edits clears the engine's");
+    // the plug-in's own transport buttons
+    gEngine->onEvent(R"({"ev":"ara","k":"locate","t":2})");
+    r.settle(3);
+    check(std::abs(r.app->arrangement()->cursor() - 4) < 1e-6, "transport: the plug-in's Locate moves the play position (2 s at 120 = beat 4)");
   }
   song::setEngineFactory(nullptr);
 

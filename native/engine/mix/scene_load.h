@@ -137,7 +137,7 @@ inline bool sceneAudioClips(const JValue& ac, double sr, double fpb, const std::
         if (!loadAudioFile(p, sr, opt, bf, err)) { if (!opt.lenient) return false; if (opt.skipped) opt.skipped->push_back("audio " + fe + ": " + err); err.clear(); continue; }
         AClip a; a.at = std::lround(c["at"].num(0) * fpb); a.off = std::lround(c["off"].num(0) * sr);
         a.len = c["dur"].t == JValue::Number ? std::lround(c["dur"].n * sr) : (long)bf.L->size() - a.off;
-        a.gain = (float)c["gain"].num(1); a.L = bf.L; a.R = bf.R; a.src = fe;
+        a.gain = (float)c["gain"].num(1); a.L = bf.L; a.R = bf.R; a.src = fe; a.id = c["id"].str();
         // task NB, clip fades: "fi"/"fo" in seconds, "ki"/"ko" the curve exponents (1 = straight)
         a.fi = std::max(0L, std::min(a.len, std::lround(c["fi"].num(0) * sr))); a.fo = std::max(0L, std::min(a.len, std::lround(c["fo"].num(0) * sr)));
         a.ki = (float)std::max(0.05, std::min(20.0, c["ki"].num(1))); a.ko = (float)std::max(0.05, std::min(20.0, c["ko"].num(1)));
@@ -245,6 +245,21 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             g.tmW.push_back(w); g.tmB.push_back(b); g.tmT.push_back(t); lw = w;
         }
         if (!good) { g.tmW.clear(); g.tmB.clear(); g.tmT.clear(); if (opt.skipped) opt.skipped->push_back("tmap (not usable: the song plays at its first tempo)"); }
+    }
+    if (plugHooks().araContext) {   // task ARA: ARA plug-ins (Melodyne...) get the song's tempo map and bar signature ("sig":[4,4])
+        // seconds of playback against the song's quarter notes: a frame is line beat beat0 + seconds * line bpm / 60
+        const double lb = g.ctx.lineBpm(), b0 = g.ctx.beat0.base;
+        auto secAt = [&](double w) { return (w - b0) * 60.0 / lb; };
+        std::vector<AraTempo> tp;
+        if (g.tmW.empty()) { tp.push_back({0.0, b0}); tp.push_back({60.0 / lb, b0 + 1.0}); }
+        else {
+            const size_t N = g.tmW.size();
+            if (secAt(g.tmW[0]) > 1e-9) tp.push_back({0.0, g.tmB[0] - (g.tmW[0] - b0) * g.tmT[0] / lb});   // before the first row: its tempo
+            for (size_t i = 0; i < N; i++) tp.push_back({secAt(g.tmW[i]), g.tmB[i]});
+            tp.push_back({secAt(g.tmW[N - 1] + 4.0), g.tmB[N - 1] + 4.0 * g.tmT[N - 1] / lb});         // after the last row: its tempo
+        }
+        const JValue& sg = s["sig"];
+        plugHooks().araContext(tp, sg.t == JValue::Array && sg.a.size() >= 2 ? (int)sg.a[0].num(4) : 4, sg.t == JValue::Array && sg.a.size() >= 2 ? (int)sg.a[1].num(4) : 4);
     }
     // task W2-C: the devices of the playing chain a new one may take over: from (its slots by what they were made from), used
     struct KeepFrom { Chain* ch = nullptr; const ChainMade* made = nullptr; bool dirty = false; std::vector<uint8_t> used; } kf;
@@ -483,7 +498,8 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             for (size_t k = 0; k < b.chain->size(); k++) {
                 if (b.chain->slot(k).type != "vst3") continue;
                 std::vector<AraClip> ac; ac.reserve(b.aclips.size());
-                for (const AClip& c : b.aclips) { AraClip x; x.at = c.at; x.off = c.off; x.len = c.len; x.L = c.L; x.R = c.R; x.src = c.src; ac.push_back(x); }
+                for (const AClip& c : b.aclips) { AraClip x; x.at = c.at; x.off = c.off; x.len = c.len; x.L = c.L; x.R = c.R; x.src = c.src; x.id = c.id;
+                    x.gain = c.gain; x.fi = c.fi; x.fo = c.fo; x.ki = c.ki; x.ko = c.ko; x.si = c.si; x.so = c.so; ac.push_back(x); }
                 std::string line;
                 if (plugHooks().araClips(&b.chain->slot(k).dev->proc(), ac, g.sr, g.ctx.lineBpm(), line)) { b.ara = true; break; }
             }

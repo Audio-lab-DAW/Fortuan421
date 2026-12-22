@@ -81,6 +81,9 @@ static void startEngine() {
         uint64_t devSeen = 0;
         while (E.latRun.load()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
+#ifdef AL_WITH_VST3
+            if (E.latRun.load()) for (const std::string& l : vst3AraPump(true)) say(l);   // task ARA: analysis progress, changed edits, the plug-in's Play/Stop (nothing without an ARA plug-in)
+#endif
             std::lock_guard<std::mutex> g(E.cmdM);
             if (!E.latRun.load() || !E.graph || !E.doc.head) continue;
             {   // task NB 0.91: once the knob has stood for a quarter second (a drag does not redo it every tick)
@@ -126,6 +129,9 @@ static bool commandLine(const std::string& line) {
     std::string c = m.str("cmd"), rq;
     { double v = 0; std::string e; if (m.has("req") && numArg(m, "req", -9007199254740991.0, 9007199254740991.0, false, v, e)) rq = ",\"req\":" + jnum(v); }
     std::string re = "{\"re\":" + jstr(c) + rq + ",";
+#ifdef AL_WITH_VST3
+    for (const std::string& l : vst3AraPump(false)) say(l);   // task ARA: where no window loop runs, the ARA plug-ins report on the commands' thread
+#endif
     { std::lock_guard<std::mutex> l(E.cmdNameM); E.cmdName = c; } E.cmdSinceNs.store(steadyNs(), std::memory_order_relaxed);   // task OVS: what 'ping' reports
     struct CmdDone { ~CmdDone() { E.cmdSinceNs.store(0, std::memory_order_relaxed); std::lock_guard<std::mutex> l(E.cmdNameM); E.cmdName.clear(); } } cmdDone;
     if (c == "ping") { say(pingJson(rq)); return true; }   // a ping the reader did not catch (never, kept for safety)
@@ -376,6 +382,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "plugload") say(re + vst3LoadJson(m.str("key"), m.str("state")) + "}");
     else if (c == "plugvals") say(re + vst3ValsJson(m.str("key")) + "}");
     else if (c == "plugpreset") say(re + vst3PresetJson(m.str("key"), (int)m.num("i", -1)) + "}");
+    else if (c == "ara") say(re + vst3AraJson(m.str("action"), m.str("key"), m.has("docs") ? m.str("docs") : m.str("clips"), m.str("clip")) + "}");   // task ARA: edits saved/read, selection, notes
     else if (c == "editor") {   // task NB, 0.9: the plug-in's own window
         const std::string a = m.has("action") ? m.str("action") : std::string("open");
         PlugEditorArgs ex;   // task NB N1 part 2: the in-app panel
@@ -444,6 +451,9 @@ static void shutdownEngine() {
     quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join(); E.tbPool.reset();   // task NB H26
     delete E.pvTab.exchange(nullptr); E.pvOld.clear();   // task VE3
     delete E.graph; E.graph = nullptr;
+#ifdef AL_WITH_VST3
+    vst3AraShutdown();   // task ARA: documents, their plug-ins, then uninitializeARA (nothing without an ARA plug-in)
+#endif
     stopRamp();
     stopSocket();
     E.watcher.stop();

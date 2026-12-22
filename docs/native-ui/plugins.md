@@ -45,8 +45,8 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 - Cover rules (AppCore::plugCovered): a layer above an editor frame that overlaps it (menu, palette, Settings) sends
   `behind`, closing it `front`; the app in the background / minimised sends `app` shown false.
 - Menus no longer close floating windows (Window::closeLayersAbove skips layers opened with closeOutside = false).
-- ARA: Settings > Audio > "Play audio clips through ARA plug-ins" -> `song::setAraFilter`: the first plug-in on an audio
-  track that the scan says offers ARA gets `"ara":true` in the scene (as the page's nbAraFx); the engine binds it.
+- ARA (Melodyne...): docs/ara-plan.md, "ARA in Fortuan Native". Settings > Audio > "ARA plug-ins edit audio clips" (on) -> `song::setAraFilter`:
+  the first ARA effect on an audio track gets `"ara":true` in the scene; `plugins/ara_host.h` keeps its edits in the song, `core/ara_keep.cpp` wires it.
 - Commands: `plugins.add` (the device browser with only the plug-ins), `plugins.list` (VST3 plug-ins window: the song's
   plug-ins with Open, everything found with Add, what did not load and why: Intel only / too slow / crashed), `plugins.scan`.
 - In the browser: the scan list becomes device definitions (`browserDefs` -> `Catalog::setPlugins`), type `vst3~<hash of path

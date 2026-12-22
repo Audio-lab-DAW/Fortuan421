@@ -456,6 +456,7 @@ void PluginHost::event(const std::string& line) {
   Json e = Json::parse(line, &ok);
   if (!ok) return;
   const std::string ev = e.get("ev"), key = e.get("key");
+  if (ev == "ara") { if (onAra) onAra(e); return; }  // task ARA
   if (ev == "scan") {
     fProg = {(int)e.getNum("done"), (int)e.getNum("all"), e.get("name")};
     moved();
