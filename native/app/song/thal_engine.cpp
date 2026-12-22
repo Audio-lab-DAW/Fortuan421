@@ -388,6 +388,15 @@ class ThalEngine : public Engine {
     std::string line = l.substr(0, b + 1) + "\"req\":" + std::to_string(req) + "," + l.substr(b + 1);
     post([line] { thal::command(line); });
   }
+  bool waitFor(const std::function<bool()>& ready, double seconds) override {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+    for (;;) {
+      poll();
+      if (ready()) return true;
+      if (std::chrono::steady_clock::now() > end) return false;
+      thal::pumpWindows(2);
+    }
+  }
   bool pluginWindows() const override {
 #if defined(__APPLE__) || defined(_WIN32)
     return true;

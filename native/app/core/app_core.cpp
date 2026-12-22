@@ -273,7 +273,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->fair = [this](int t, const std::string& fx) { if (fArr->onFair) fArr->onFair(t, fx); };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
-    plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
+    plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", s.inst});
+  };
+  fDevices->openPluginWindow = [this](const dev::DeviceState& s) {
+    auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
+    plug::openPluginEditor(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", s.inst});
   };
   fDevices->askName = [this](const std::string& title, const std::string& first, std::function<void(const std::string&)> done) {
     ui::askText(fUi, title, first, std::move(done));
@@ -480,6 +484,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 13: VST3 plug-ins through the engine; safe mode (after a crash) keeps every plug-in out
   fPlug = std::make_unique<plug::PluginHost>(fArr->engine(), startup ? host.settingsDir() : std::string());
   fPlug->setSafeMode(fFrame->safeMode());
+  wirePlugs();
   fFrame->fillAbout = [this](frame::AboutInfo& a) {
     if (a.build.empty()) {  // "Dec 22 2026" -> "22 December 2026"
       static const char* full[12] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
@@ -501,8 +506,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   {
     frame::CommandDef d;
     d.id = "plugins.list"; d.title = "VST3 plug-ins…"; d.group = "View"; d.keywords = "vst vst3 plugin scan ara melodyne";
-    d.run = [this] { plug::openPluginsWindow(fUi, *fPlug); };
+    d.run = [this] { plug::openPluginsWindow(fUi, *fPlug, [this](const plug::Found& p) { addPlugin(p); }); };
     fFrame->cmds.add(std::move(d));
+    frame::CommandDef b;
+    b.id = "plugins.add"; b.title = "Add a VST3 plug-in…"; b.group = "Insert"; b.keywords = "vst vst3 plugin effect instrument browser";
+    b.run = [this] { showDevices(true); fDevices->openPluginBrowser(false); };
+    fFrame->cmds.add(std::move(b));
+    fDevices->browser()->onScan = [this] { fUi.notify("Looking for VST3 plug-ins. This can take a minute", 0); fFrame->cmds.run("plugins.scan"); };
     frame::CommandDef s;
     s.id = "plugins.scan"; s.title = "Scan for VST3 plug-ins"; s.group = "View"; s.keywords = "vst vst3 plugin rescan";
     s.run = [this] {
@@ -1007,6 +1017,7 @@ AppCore::~AppCore() {
   // the plug-in windows and panels go before the engine they talk to
   for (ui::View* l : fUi.layers()) fUi.closeLayer(l);
   fUi.freeClosedLayers();  // task NGP7: closed layers wait for the next frame; a plug-in panel among them must go before fPlug
+  unwirePlugs();
   fPlug.reset();
 }
 

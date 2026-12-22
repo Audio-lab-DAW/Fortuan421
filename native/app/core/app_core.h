@@ -248,6 +248,12 @@ class AppCore {
   std::unique_ptr<Comfort> fComfort;
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
+  class PlugClock;  // core/plug_keep.cpp: the settings of the song's plug-ins
+  void wirePlugs();
+  void unwirePlugs();
+  void addPlugin(const plug::Found& p);  // the plug-ins window's Add
+  void settlePlugs();  // what is set in the plug-ins right now is in the song
+  bool fSettling = false;
   void feedDock();
   bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
   void feedDucks();

@@ -48,7 +48,7 @@ bool write(const song::Song& from, const Value& root, const std::string& name, c
   fs::create_directories(file.parent_path(), ec);
   TempDir tmp(file.parent_path());
   song::Song s;
-  if (!s.openValue(root, name)) { err = "the preset could not be made"; return false; }
+  if (!s.openValue(from.withPlugStates(root), name)) { err = "the preset could not be made"; return false; }
   if (s.writeAudio(str(tmp.p), err) < 0) return false;
   return tpl::copySounds(from, s, root, err) && s.saveCopy(str(file), err, false);
 }

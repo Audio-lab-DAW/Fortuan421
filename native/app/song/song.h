@@ -278,6 +278,15 @@ class Song {
   // things the song keeps that are no edit (the devices floating over the arrangement): saved with it, never in the undo history
   fm::Value viewValue(const char* key) const { return fFile.view.get(key); }
   void setViewValue(const char* key, fm::Value v);
+  // ---- the settings of the song's VST3 plug-ins (song/plugs.cpp), by the plug-in's key; they are no undo steps
+  std::string plugState(const std::string& key) const;                  // base64, "" = as the plug-in starts
+  bool setPlugState(const std::string& key, const std::string& state);  // false = it is that already
+  bool knowsPlug(const std::string& key) const { return fPlugKeys.count(key) > 0; }  // a plug-in of this song, or of its undo steps
+  fm::Value withPlugStates(const fm::Value& v) const;                    // a song value or a device that leaves this song
+  uint64_t plugEdits = 0;                                               // grows when settings changed
+  uint64_t keepMark() const { return fStore.seq() + plugEdits; }        // another number = something to keep (autosave)
+  static std::function<void(const std::string& key)> plugCopied;         // a plug-in was duplicated: its settings are wanted now
+  static std::function<void(const Song&)> beforeWrite;                  // a file of this song is about to be made
   // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from
   bool save(const std::string& path, std::string& err);
   static bool undoInFile;  // Settings > Project: the undo history goes into the song file, this many steps of it
@@ -726,6 +735,12 @@ class Song {
   fm::pf::Song fFile;  // the file as read (raw copies of audio and unchanged pieces on save)
   uint64_t fSavedSeq = 0;
   bool fViewDirty = false;
+  void openPlugs(bool tidy);
+  void settlePlugs(fm::Tx& tx);
+  fm::Value plugsInScene(const fm::Value& scene) const;
+  uint64_t fOpenNo = 0;
+  std::set<std::string> fPlugKeys;
+  std::map<std::string, std::string> fPlugFrom;  // a copy -> the key it was made from, until its settings are known
   bool fLive = false;
   fm::Tx tx(const char* label, bool live);
   bool done(fm::Tx& t, bool live);

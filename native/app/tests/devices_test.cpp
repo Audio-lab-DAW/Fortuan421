@@ -986,7 +986,7 @@ int main(int argc, char** argv) {
         dock->openPlugin = [&](const DeviceState& s) { opened = s.s.count("key") ? s.s.at("key") : ""; };
         View* ob = nullptr;
         std::function<void(View*)> fo = [&](View* v) {
-          for (auto& k : v->children()) { if (!ob && k->tip == "Open Pro-Q 4") ob = k.get(); fo(k.get()); }
+          for (auto& k : v->children()) { if (!ob && k->tip == "Parameters, presets and Remote Controls of Pro-Q 4") ob = k.get(); fo(k.get()); }
         };
         fo(dock->chain());
         if (ob) static_cast<ui::Button*>(ob)->onClick();  // (the card may sit past the right edge)

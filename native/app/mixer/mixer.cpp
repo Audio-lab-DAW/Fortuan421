@@ -2437,6 +2437,14 @@ void MixerPanel::openAddEffect(int track, SkPoint at) {
       });
     }
   }
+  if (browsePlugins && dev::Catalog::plugins(false)) {
+    P->add<Label>("VST3 plug-ins", 1, Label::Mut, 600);
+    P->add<Button>("Choose one of " + std::to_string(dev::Catalog::plugins(false)) + "\xE2\x80\xA6", [this, track] {
+      if (window() && lastLayer) window()->closeLayer(lastLayer);
+      lastLayer = nullptr;
+      browsePlugins(track);
+    })->alignSelf(0);
+  }
   lastLayer = window()->openLayer(std::move(panel), at, false, true);
 }
 

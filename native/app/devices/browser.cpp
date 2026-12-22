@@ -175,6 +175,8 @@ BrowserDrawer::BrowserDrawer() {
   fBFav->tip = "Show only your favourites. Click the star at a device's right end, or right-click it, to make it one";
   fBRecent = bar->add<Button>("Recent", [this] { setOnly(Recents); });
   fBRecent->tip = "Show only the devices you added last, the newest first";
+  fBPlug = bar->add<Button>("VST3", [this] { setOnly(Plugins); });
+  fBPlug->tip = "Show only your VST3 plug-ins";
   fAsk = bar->add<Label>("Choose an instrument for the new track", 2, Label::Ink, 600);
   fAsk->setHidden(true);
   View* spacer = bar->add<View>();
@@ -195,7 +197,7 @@ BrowserDrawer::BrowserDrawer() {
 }
 
 void BrowserDrawer::paint(SkCanvas* c, const Ctx& x) {
-  if (window() && window()->size() != fFit && !fRebuild) { fRebuild = true; wakeAt(now()); }  // another window size: other columns
+  if (window() && (window()->size() != fFit || fPlugV != Catalog::pluginsVersion()) && !fRebuild) { fRebuild = true; wakeAt(now()); }  // another window size: other columns; or a scan found plug-ins
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
@@ -219,7 +221,7 @@ void BrowserDrawer::showSamples() {
   fBInst->setOn(false);
   fBFx->setOn(false);
   fBSamples->setOn(true);
-  for (View* v : {(View*)fScroll, (View*)fSearch, (View*)fInfo, (View*)fBFav, (View*)fBRecent}) v->setHidden(true);
+  for (View* v : {(View*)fScroll, (View*)fSearch, (View*)fInfo, (View*)fBFav, (View*)fBRecent, (View*)fBPlug}) v->setHidden(true);
   fSamples->setHidden(false);
   relayout();
 }
@@ -228,7 +230,7 @@ void BrowserDrawer::setMode(bool inst) {
   if (fSamples) {  // task NGP: leave the Samples tab
     fSamplesOn = false;
     fBSamples->setOn(false);
-    for (View* v : {(View*)fScroll, (View*)fSearch, (View*)fInfo, (View*)fBFav, (View*)fBRecent}) v->setHidden(false);
+    for (View* v : {(View*)fScroll, (View*)fSearch, (View*)fInfo, (View*)fBFav, (View*)fBRecent, (View*)fBPlug}) v->setHidden(false);
     fSamples->setHidden(true);
   }
   fInst = inst;
@@ -241,6 +243,7 @@ void BrowserDrawer::setMode(bool inst) {
 
 void BrowserDrawer::setChanging(const std::string& was) {
   fWas = was;
+  if (was.compare(0, 5, "vst3~") == 0 && fOnly != Plugins) setOnly(Plugins);
   fBAdd->setText(was.empty() ? "Add" : "Keep");
   fBInst->setHidden(!was.empty() && !fInst);  // it is this kind of device that is being changed
   fBFx->setHidden(!was.empty() && fInst);
@@ -316,6 +319,7 @@ void BrowserDrawer::used(const DeviceDef& d) {
 void BrowserDrawer::lightOnly() {
   fBFav->setOn(fOnly == Favourites);
   fBRecent->setOn(fOnly == Recents);
+  fBPlug->setOn(fOnly == Plugins);
 }
 void BrowserDrawer::setOnly(Only o) {
   fOnly = o == fOnly ? All : o;
@@ -347,6 +351,7 @@ void BrowserDrawer::setAsk(bool newTrack) {
   if (fAskOn == newTrack) return;
   fAskOn = newTrack;
   fAsk->setHidden(!newTrack);
+  fSearch->width(newTrack ? 150 : 220);  // the question needs the room
   fBInst->setHidden(newTrack);
   fBFx->setHidden(newTrack);
   if (fSamples) fBSamples->setHidden(newTrack);
@@ -393,21 +398,23 @@ void BrowserDrawer::rebuild() {
   const SkSize win = window() ? window()->size() : SkSize{1280, 800};
   fFit = win;
   fRebuild = false;
+  fPlugV = Catalog::pluginsVersion();
   struct G { std::string name; SkColor col; std::vector<const DeviceDef*> items; std::vector<std::pair<int, int>> parts; };  // parts: column, how many
-  std::vector<G> gs;
+  std::vector<G> gs, plugs;  // the app's own devices; the VST3 plug-ins under them
   for (auto& g : Catalog::get().groups(fInst)) {
     if (!fGroup.empty() && g.name != fGroup) continue;
     G o{g.name, g.color, {}};
     for (const DeviceDef* d : g.items) {
-      if (d->type == "vst3") continue;  // plug-ins come from their own list (stage 13)
+      if (fOnly == Plugins && !d->plug()) continue;
       const DeviceFamily* fam = fQuery.empty() ? nullptr : familyOfType(d->type, d->inst);  // "analog" finds its nine sounds
       if (!fQuery.empty() && lower(d->name + " " + d->group + " " + d->desc + (fam ? " " + fam->name : "")).find(fQuery) == std::string::npos) continue;
       if (fOnly == Favourites && !favourite(*d)) continue;
       if (fOnly == Recents && std::find(fRecent.begin(), fRecent.end(), markOf(*d)) == fRecent.end()) continue;
       o.items.push_back(d);
     }
-    if (!o.items.empty()) gs.push_back(std::move(o));
+    if (!o.items.empty()) (o.items[0]->plug() && fOnly != Recents ? plugs : gs).push_back(std::move(o));
   }
+  if (gs.empty()) gs.swap(plugs);
   if (fOnly == Recents && !gs.empty()) {  // one list, the newest first
     G o{"Recent", 0xff8a93a6, {}};
     for (auto& g : gs) o.items.insert(o.items.end(), g.items.begin(), g.items.end());
@@ -417,7 +424,11 @@ void BrowserDrawer::rebuild() {
   }
   fGrid->clearChildren();
   fCardsV.clear();
-  if (gs.empty() && fOnly != All)
+  if (gs.empty() && fOnly == Plugins) {
+    fGrid->add<Label>(!fQuery.empty() ? "No plug-in with that name" : Catalog::plugins(true) + Catalog::plugins(false) ? (fInst ? "No VST3 instrument on this computer" : "No VST3 effect on this computer")
+                      : "No VST3 plug-ins found on this computer yet", 1, Label::Lab);
+    if (fQuery.empty() && onScan) fGrid->add<Button>("Look for plug-ins", [this] { if (onScan) onScan(); })->alignSelf(0);
+  } else if (gs.empty() && fOnly != All)
     fGrid->add<Label>(fOnly == Recents ? "Nothing added yet" : !fQuery.empty() ? "No favourite with that name" : "No favourites yet: click the star at a device's right end", 1, Label::Lab);
   auto head = [this](View* to, const G& g) {
     to->add<GroupHead>(g.name, g.col, (int)g.items.size(), g.name == fGroup, [this, n = g.name] {
@@ -441,16 +452,19 @@ void BrowserDrawer::rebuild() {
       fCardsV.push_back(card);
     }
   };
+  std::vector<G>& own = gs;
   if (fCards) {  // the big pictures, group under group
     View* list = fGrid->add<View>();
     list->gap(6).padding(2);
+    gs.insert(gs.end(), plugs.begin(), plugs.end());
     for (auto& g : gs) {
       head(list, g);
       View* wrap = list->add<View>();
       wrap->row().wrap().gap(8);
       cards(wrap, g, 0, g.items.size(), kCardW, kCardH, false);
     }
-  } else {
+  } else for (int block = 0; block < (plugs.empty() ? 1 : 2); ++block) {
+    std::vector<G>& gs = block ? plugs : own;
     const int n = std::max(1, (int)((win.width() - 24 + kGap) / (kColW + kGap)));
     std::vector<int> rows, heads;
     // a group longer than `most` rows goes side by side over the next columns, the others (longest first) fill the shortest
@@ -492,11 +506,11 @@ void BrowserDrawer::rebuild() {
       pack(m);
       const float t = tall(kRowMax);
       if (t < bestT - 0.5f) { bestT = t; best = m; }
-      if (t <= want) break;
+      if (!block && t <= want) break;  // (what is under the app's own devices is scrolled to: as short as it can be)
     }
     pack(std::max(best, 1));
     // the drawer keeps the height of the whole list while a search or a group narrows it: nothing jumps under the pointer
-    if (fQuery.empty() && fGroup.empty() && fOnly == All) {
+    if (!block && fQuery.empty() && fGroup.empty() && fOnly == All) {
       fRowH = kRowMax;
       while (fRowH > kRowMin && tall(fRowH) > want) --fRowH;
       fListH = std::min(room, tall(fRowH));
