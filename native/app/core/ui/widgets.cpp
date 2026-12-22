@@ -1019,29 +1019,6 @@ void MenuRow::runCell(int i) {
   if (k.run) k.run();
 }
 
-SkRect MenuRow::cellRect(int i) const {
-  if (!fIt.chips) return SkRect::MakeXYWH(14 + (i % 12) * 18.f, 4 + (i / 12) * 18.f, 14, 14);
-  float x = 12;
-  for (int k = 0;; ++k) {
-    size_t n = 0;  // letters: close enough before a font is at hand
-    for (unsigned char ch : fIt.kids[k].label) n += (ch & 0xC0) != 0x80;
-    const float w = 16 + n * 6.6f;
-    if (k == i) return SkRect::MakeXYWH(x, 3, w, 22);
-    x += w + 4;
-  }
-}
-
-void MenuRow::runCell(int i) {
-  if (fIt.disabled || i < 0 || i >= cellCount()) return;
-  if (!fIt.chips) { fMenu->close([f = fIt.pick, c = fIt.swatches[i]] { if (f) f(c); }); return; }
-  const MenuItem k = fIt.kids[i];
-  if (k.disabled) return;
-  if (!k.keep) { fMenu->close(k.run); return; }
-  if (k.check) for (int j = 0; j < cellCount(); ++j) fIt.kids[j].checked = j == i;
-  invalidate();
-  if (k.run) k.run();
-}
-
 void MenuRow::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   if (cells()) {
