@@ -1,4 +1,5 @@
 #include "frame/settings.h"
+#include "frame/settings_backup.h"
 #include "frame/settings_look.h"
 #include "frame/splash.h"
 
@@ -60,15 +61,25 @@ static std::string valueText(const SettingRow& r, const Json& v) {
   }
 }
 
+std::string settingName(const std::string& id) {
+  if (id == "workshop.commands") return "Workshop › Your shortcuts, macros and toolbar";
+  for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) return t.title + " › " + row.label;
+  return id;
+}
+std::string settingText(const std::string& id, const Json& v) {
+  if (id == "workshop.commands") return "your own";
+  const SettingRow* r = findSetting(id);
+  std::string s = r ? valueText(*r, v) : v.type == Json::Bool ? (v.b ? "on" : "off") : v.type == Json::Str ? v.s : v.dump();
+  if (s.empty()) return "empty";
+  return s;
+}
+
 std::vector<std::string> describeChanges(const Prefs& p) {
   std::vector<std::string> out;
   for (auto& id : p.changedIds()) {
     const SettingRow* r = findSetting(id);
-    if (!r && id.rfind("state.", 0) == 0) continue;  // what the app remembers by itself (known sound cards)
-    if (!r && id.rfind("pianoroll.", 0) == 0) continue;  // the piano roll's own state (stage 10b), not a Settings row
-    std::string tab;
-    for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) tab = t.title;
-    out.push_back(r ? tab + " › " + r->label + ": " + valueText(*r, p.get(id)) : id + ": " + p.get(id).dump());
+    if (!r && ownData(p, id)) continue;
+    out.push_back(settingName(id) + ": " + settingText(id, p.get(id)));
   }
   return out;
 }
@@ -149,7 +160,7 @@ class RowView : public View {
         fText->onChange = [this](const std::string& s) { fPrefs.set(fRow.id, Json(s)); };
         break;
       case SettingRow::Action:
-        fAction = ctl->add<Button>(fLive && fLive->button ? fLive->button() : "Open…", [run, id = r.id] { if (run) run(id); });
+        fAction = ctl->add<Button>(fLive && fLive->button ? fLive->button() : r.options.empty() ? std::string("Open…") : r.options[0], [run, id = r.id] { if (run) run(id); });
         break;
       case SettingRow::Info:
         ctl->shrink(1);
@@ -246,9 +257,20 @@ class TabItem : public View {
     padding(7, 10);
     YGNodeStyleSetPadding(node(), YGEdgeLeft, 34);
     fL = add<Label>(std::move(title), 3, Label::Lab);
+    row().alignItems(1);
+    fL->grow().shrink(1);
+    fN = add<Label>("", 1, Label::Accent);
+    fN->setHidden(true);
     clips = false;
   }
-  void setOn(bool on) { if (on != fOn) { fOn = on; fL->setRole(on ? Label::OnAccent : Label::Lab); invalidate(); } }
+  void setCount(int n) {  // changed settings on this page
+    const std::string t = n ? std::to_string(n) : "";
+    if (fN->text() == t) return;
+    fN->setText(t);
+    fN->setHidden(!n);
+    tip = n ? t + (n == 1 ? " setting on this page differs" : " settings on this page differ") + " from the default" : "";
+  }
+  void setOn(bool on) { if (on != fOn) { fOn = on; fL->setRole(on ? Label::OnAccent : Label::Lab); fN->setRole(on ? Label::OnAccent : Label::Accent); invalidate(); } }
   void paint(SkCanvas* c, const Ctx& x) override {
     if (fOn || hovered()) {
       SkPaint p;
@@ -267,7 +289,7 @@ class TabItem : public View {
  private:
   std::function<void()> fClick;
   std::string fId;
-  Label* fL;
+  Label *fL, *fN;
   bool fOn = false;
 };
 
@@ -301,14 +323,20 @@ class SettingsView : public Box {
     fArt->height(150);  // the bottom stays (title), a little sky is cut
     fScroll = body->add<ScrollView>();
     fScroll->grow();
-    fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
+    fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); marks(); });
     fill();
   }
   ~SettingsView() override {
     fPrefs.unobserve(fObs);
     if (settingsClosed()) settingsClosed()();
   }
-  void wake(double) override { liveRows(); }
+  void wake(double now) override {
+    if (!fUndo.empty()) {
+      if (now >= fUndoUntil) { fUndo.clear(); marks(); }
+      else wakeAt(fUndoUntil);
+    }
+    liveRows();
+  }
   void select(int i) {
     fTab = i;
     fSearch->setValue("");
@@ -347,13 +375,18 @@ class SettingsView : public Box {
     YGNodeStyleSetPadding(c->node(), YGEdgeRight, 14);  // clear of the scroll bar
     fRows.clear();
     fCard = nullptr;
+    fPage = nullptr;
     std::string q = fSearch->value();
     if (q.empty()) {
       const SettingTab& t = settingsSchema()[fTab];
       for (size_t i = 0; i < fTabs.size(); ++i) fTabs[i]->setOn((int)i == fTab);
       View* head = c->add<View>();
       head->padding(2, 4).gap(1);
-      head->add<Label>(t.title, 4, Label::Ink, 600);
+      View* line = head->add<View>();
+      line->row().alignItems(1).gap(8);
+      line->add<Label>(t.title, 4, Label::Ink, 600)->grow();
+      fPage = line->add<Button>("Reset this page", [this] { resetPage(); });
+      fPage->tip = "Puts the settings on this page back to the default. Other pages are untouched; you can undo it for 10 seconds";
       if (std::string a = tabAbout(t.id); !a.empty()) head->add<Label>(a, 1, Label::Mut)->lines(2);
       addPreview(c, t.id, fPrefs);
       for (auto& r : t.rows) addRow(c, r, "");
@@ -367,7 +400,42 @@ class SettingsView : public Box {
     YGNodeStyleSetPadding(c->node(), YGEdgeBottom, 14);
     fScroll->scrollTo(0);
     c->relayout();
+    marks();
     liveRows();
+  }
+  // the changed settings of each page: a number beside its name, and the page's reset button
+  void marks() {
+    const auto& sch = settingsSchema();
+    int here = 0;
+    for (size_t i = 0; i < sch.size() && i < fTabs.size(); ++i) {
+      int n = 0;
+      for (auto& r : sch[i].rows) n += hasValue(r) && !fPrefs.isDefault(r.id);
+      fTabs[i]->setCount(n);
+      if ((int)i == fTab) here = n;
+    }
+    if (!fPage) return;
+    const bool undo = fUndoTab == fTab && !fUndo.empty();
+    const std::string t = undo ? "Undo the reset" : here ? "Reset this page (" + std::to_string(here) + ")" : "Reset this page";
+    if (fPage->label()->text() != t) fPage->setText(t);
+    fPage->setHidden(!here && !undo);
+  }
+  void resetPage() {
+    if (fUndoTab == fTab && !fUndo.empty()) {
+      const auto was = std::move(fUndo);
+      fUndo.clear();
+      for (auto& kv : was) fPrefs.set(kv.first, kv.second);
+      marks();
+      return;
+    }
+    fUndo.clear();
+    fUndoTab = fTab;
+    for (auto& r : settingsSchema()[fTab].rows)
+      if (hasValue(r) && !fPrefs.isDefault(r.id)) fUndo.emplace_back(r.id, fPrefs.get(r.id));
+    const auto list = fUndo;
+    for (auto& kv : list) fPrefs.reset(kv.first);
+    fUndoUntil = window()->now() + 10;
+    wakeAt(fUndoUntil);
+    marks();
   }
   void endCard() {
     if (fCard && !fRows.empty()) fRows.back()->last = true;
@@ -394,16 +462,19 @@ class SettingsView : public Box {
   float fW = 820, fH = 700;
   std::vector<TabItem*> fTabs;
   std::vector<RowView*> fRows;
-  int fTab = 0, fObs = 0;
+  int fTab = 0, fObs = 0, fUndoTab = -1;
+  Button* fPage = nullptr;
+  std::vector<std::pair<std::string, Json>> fUndo;  // what the page's reset took away, for 10 seconds
+  double fUndoUntil = 0;
 };
 
 // stage 16: a few rows of the schema in another window (the Export window), kept in step with the stored values
 class SettingsList : public View {
  public:
-  SettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run) : fPrefs(p) {
+  SettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run, bool withIds) : fPrefs(p) {
     gap(0);
     for (auto& id : ids)
-      if (const SettingRow* r = findSetting(id)) fRows.push_back(add<RowView>(*r, fPrefs, run, ""));
+      if (const SettingRow* r = findSetting(id)) fRows.push_back(add<RowView>(*r, fPrefs, run, withIds ? id + " · default " + settingText(id, r->def) : ""));
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
   }
   ~SettingsList() override { fPrefs.unobserve(fObs); }
@@ -416,8 +487,8 @@ class SettingsList : public View {
 
 }  // namespace
 
-std::unique_ptr<View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run) {
-  return std::make_unique<SettingsList>(p, ids, std::move(run));
+std::unique_ptr<View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run, bool withIds) {
+  return std::make_unique<SettingsList>(p, ids, std::move(run), withIds);
 }
 
 View* openSettings(Window& w, Prefs& p, std::function<void(const std::string&)> run, const std::string& tab,

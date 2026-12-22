@@ -17,6 +17,7 @@
 #include "core/ui/materials.h"
 #include "frame/frame.h"
 #include "frame/windows_more.h"
+#include "frame/settings_backup.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -439,6 +440,114 @@ void testWindows(const std::string& out) {
   std::printf("     UI ms (full redraw, headless CPU): keys %.2f, cpu box %.2f, what is new %.2f\n", msKeys, msCpu, msNew);
   r.fr().shutdown();
 }
+// the Workshop's settings side: every setting by id, what is changed, backups, resets that can be undone, files
+void testTools(const std::string& out) {
+  fs::remove_all(out + "/tools");
+  Rig r(out + "/tools", out);
+  auto& P = r.fr().prefs;
+  auto& C = r.fr().cmds;
+  auto click = [&](View* v) {
+    if (!v) return false;
+    const SkRect b = v->winRect();
+    r.app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
+    r.app->pointer({PointerEvent::Down, b.centerX(), b.centerY(), 0, 1, 0});
+    r.app->pointer({PointerEvent::Up, b.centerX(), b.centerY(), 0, 1, 0});
+    r.settle(0.3);
+    return true;
+  };
+  SettingsBackups B(P, "test");
+  P.set("rack.presets", Json("[1]"));  // data of the app, not a setting
+  P.set("general.tooltips", Json(false));
+  P.set("audio.output", Json("card-a"));
+  P.set("workshop.commands", Json("{\"keys\":{\"app.about\":\"Mod+Alt+Shift+Y\"}}"));
+  auto aboutKey = [&] { auto* c = C.find("app.about"); return c && c->key == Key::Y; };
+  check(aboutKey(), "An own shortcut works at once");
+  C.run("settings.backupNow");
+  check(B.list().size() == 1 && B.list()[0].why == "made by hand" && B.differences(B.list()[0]).empty(), "Back up now: one backup, the same as now");
+  const SettingsBackup first = B.list()[0];
+  P.set("general.tooltips", Json(true));
+  P.set("mixer.compact", Json(true));
+  auto diff = B.differences(first);
+  check(diff.size() == 2, "What differs: " + (diff.empty() ? std::string() : diff[0]) + "; " + (diff.size() > 1 ? diff[1] : ""));
+
+  C.run("settings.backups");
+  r.settle(0.4);
+  check(click(r.findAny("What differs")), "Backups: What differs opens the list");
+  r.shot("workshop-backups");
+  check(click(r.findAny("Restore…")), "Backups: Restore asks first");
+  r.shot("workshop-restore");
+  check(click(r.findAny("Restore")) && !P.flag("general.tooltips") && !P.flag("mixer.compact"), "Restore: the settings are as they were, at once");
+  check(B.list().size() == 2 && B.list()[0].why == "before a restore", "Restore: a backup of the settings before it is kept");
+  r.closeAll();
+
+  // reset everything, and back
+  C.run("view.whatIsChanged");
+  r.settle(0.4);
+  r.shot("workshop-changed");
+  check(click(r.findAny("Reset my customisations…")) && click(r.findAny("Reset my customisations")), "Reset my customisations asks first");
+  check(P.isDefault("general.tooltips") && P.isDefault("audio.output") && !aboutKey(), "Reset: settings and shortcuts are at the default");
+  check(P.text("rack.presets") == "[1]", "Reset: the rack presets stay");
+  check(click(r.findAny("Bring them back")) && click(r.findAny("Restore")), "Bring them back asks first");
+  check(!P.flag("general.tooltips") && P.text("audio.output") == "card-a" && aboutKey(), "Bring them back: all of it, the shortcut too");
+  check(B.list().size() == SettingsBackups::KEEP, "The last 3 backups are kept");
+  r.closeAll();
+  C.run("help.resetAll");
+  r.settle(0.3);
+  check(click(r.findAny("Reset")) && P.isDefault("general.tooltips") && aboutKey(), "Reset every setting: the shortcuts stay");
+  r.closeAll();
+
+  // a file
+  P.set("audio.output", Json("card-b"));
+  P.set("mixer.compact", Json(true));
+  SettingsBackup f;
+  std::string why;
+  const std::string text = B.fileText(first);
+  check(text.find("card-a") == std::string::npos && SettingsBackups::fromText(text, f, &why), "A file holds no sound card");
+  B.restore(f);
+  check(P.text("audio.output") == "card-b" && !P.flag("mixer.compact") && !P.flag("general.tooltips"), "A file: its settings, this computer's sound card");
+  check(!SettingsBackups::fromText("{\"kind\":\"audiolab-settings-backup\",\"UI\":{}}", f, &why) && why.find("old app") != std::string::npos, "A file of the old app is refused: " + why);
+  check(!SettingsBackups::fromText("oops", f, &why), "A broken file is refused: " + why);
+
+  // every setting by id
+  C.run("view.workshop");
+  r.settle(0.4);
+  r.shot("workshop-all");
+  View* row = r.findAny("midi.sync.offsetMs");
+  check(row && row->children().size() == 3, "Every setting: also the ones without a control, their value as text");
+  if (row && row->children().size() == 3) {
+    auto* field = static_cast<ui::TextField*>(row->children()[2].get());
+    field->setValue("25");
+    field->onEnter("25");
+    check(P.number("midi.sync.offsetMs") == 25, "Enter takes the new value");
+    field->onEnter("\"text\"");
+    check(P.number("midi.sync.offsetMs") == 25 && field->value() == "25", "A value of the wrong kind is not taken");
+    static_cast<ui::Button*>(row->children()[1].get())->onClick();
+    check(P.isDefault("midi.sync.offsetMs"), "The arrow puts it back");
+  }
+  if (auto* q = static_cast<ui::TextField*>(r.findAny("Search by name or id"))) {
+    q->setValue("sync offset");
+    q->onChange("sync offset");
+    r.settle(0.2);
+    check(r.findAny("midi.sync.offsetMs") && !r.findAny("midi.sync.fps"), "The search finds it by its id");
+    r.shot("workshop-search");
+  }
+  r.closeAll();
+
+  // a page's reset and its undo
+  P.set("general.tooltips", Json(false));
+  P.set("general.splash", Json(false));
+  P.set("mixer.compact", Json(true));
+  C.run("app.settings");
+  r.settle(0.3);
+  r.shot("settings-reset-page");
+  check(click(r.findAny("Reset this page (2)")) && P.isDefault("general.tooltips") && P.isDefault("general.splash") && P.flag("mixer.compact"), "Reset this page: only this page");
+  check(click(r.findAny("Undo the reset")) && !P.flag("general.tooltips") && !P.flag("general.splash"), "Undo the reset");
+  click(r.findAny("Reset this page (2)"));
+  r.settle(11);
+  check(!r.findAny("Undo the reset") && P.isDefault("general.tooltips"), "The undo goes after 10 seconds");
+  r.closeAll();
+  r.fr().shutdown();
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -452,6 +561,7 @@ int main(int argc, char** argv) {
   testApplied(out);
   testNotesAndKeys();
   testWindows(out);
+  testTools(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

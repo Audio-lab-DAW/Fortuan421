@@ -55,7 +55,9 @@ inline bool hasValue(const SettingRow& r) { return r.kind != SettingRow::Header 
 std::map<std::string, int>& inputChannels();
 // Some rows of the schema by id, as a list view of their own (the Export window shows the Export rows this way)
 std::unique_ptr<ui::View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids,
-                                           std::function<void(const std::string&)> run = {});
+                                           std::function<void(const std::string&)> run = {}, bool withIds = false);
+std::string settingName(const std::string& id);                 // "Look › Interface size" (the id itself without a row)
+std::string settingText(const std::string& id, const Json& v);  // a value as the window shows it
 // "What is changed": every setting that differs from its default (text lines, "Tab › Label: value")
 std::vector<std::string> describeChanges(const Prefs& p);
 

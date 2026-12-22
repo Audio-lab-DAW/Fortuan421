@@ -6,6 +6,7 @@
 #include <filesystem>
 
 #include "frame/splash.h"
+#include "frame/settings_tools.h"
 #include "yoga/Yoga.h"
 
 namespace fn::frame {
@@ -203,14 +204,7 @@ void AppFrame::registerCommands() {
       openPerformance(fWin, perf, [this] { return reportHeader(); }, [this] { cmds.run("help.benchmark"); }); }, Key::Unknown, 0, "cpu gpu fps report");
   C("view.hud", "Frame-rate read-out", "View", [this] { prefs.set("performance.hud", Json(!prefs.flag("performance.hud"))); }, Key::H, kPrimary | kShift)
       .checked = [this] { return prefs.flag("performance.hud"); };
-  C("view.whatIsChanged", "What is changed", "View", [this] {
-      auto ch = describeChanges(prefs);
-      std::string body;
-      for (size_t i = 0; i < ch.size() && i < 14; ++i) body += ch[i] + "\n";
-      if (ch.size() > 14) body += "… and " + std::to_string(ch.size() - 14) + " more";
-      if (ch.empty()) body = "Every setting is at its default.";
-      openDialog(fWin, "What is changed", body, {"Close", "Reset all"}, [this](int i) { if (i == 1) cmds.run("help.resetAll"); });
-    }, Key::Unknown, 0, "customisation reset");
+  addSettingsTools(*this, fHost, fWin);  // the Workshop: every setting by id, what is changed, backups, resets
   C("view.fullScreen", "Full screen", "View", [this] { fHost.toggleFullScreen(); }, Key::F, kPrimary | kShift);
   C("help.checkUpdates", "Check for updates…", "Help", [this] {
       if (!updater.hasIO()) { notices.post("Updates are not available in this build", 0, Notices::Quiet); return; }
@@ -234,13 +228,6 @@ void AppFrame::registerCommands() {
       notices.post("Safe mode until you quit: default look, plug-ins off", 2, Notices::Loud);
     });
   C("help.showFolder", "Show the settings folder", "Help", [this] { fHost.setClipboardText(fHost.settingsDir()); notices.post("Folder path copied: " + fHost.settingsDir(), 0, Notices::Loud); });
-  C("help.resetAll", "Reset every setting…", "Help", [this] {
-      openDialog(fWin, "Reset every setting?", "All settings go back to their defaults. Your projects are not touched.", {"Cancel", "Reset"}, [this](int i) {
-        if (i != 1) return;
-        for (auto& id : prefs.changedIds()) prefs.reset(id);
-        notices.post("Settings reset", 1, Notices::Loud);
-      });
-    });
   C("help.shortcuts", "Keyboard shortcuts", "Help", [this] {
       std::string body;
       for (auto& c : cmds.all()) {

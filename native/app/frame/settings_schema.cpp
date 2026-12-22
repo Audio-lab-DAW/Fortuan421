@@ -27,8 +27,9 @@ R X(std::string id, std::string label, std::string def, std::string hint = "") {
   R r; r.kind = R::Text; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def;
   return r;
 }
-R A(std::string cmd, std::string label, std::string hint = "", std::string kw = "") {
-  R r; r.kind = R::Action; r.id = std::move(cmd); r.label = std::move(label); r.hint = std::move(hint); r.keywords = std::move(kw);
+// button: what its button says (none = "Open…")
+R A(std::string cmd, std::string label, std::string hint = "", std::string kw = "", std::string button = "") {
+  R r; r.kind = R::Action; if (!button.empty()) r.options = {std::move(button)}; r.id = std::move(cmd); r.label = std::move(label); r.hint = std::move(hint); r.keywords = std::move(kw);
   return r;
 }
 R I(std::string id, std::string label, std::string kw = "") {
@@ -47,6 +48,11 @@ std::vector<SettingTab> build() {
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
     T("general.restoreSession", "Reopen the last project and view at start", true, "Session restore", "session reopen last"),
     C("general.notifications", "Notifications", "all", {"all|All", "important|Only warnings and errors", "off|Off"}, "What the corner cards show"),
+    H("Settings backup and restore"),
+    A("settings.backupNow", "Back up every setting now", "The last 3 backups are kept on this computer. A reset makes one first", "backup back up save settings", "Back up"),
+    A("settings.backups", "Settings backups…", "Restore one, see what differs from now, or save it as a file"),
+    A("customise.save", "Save my customisations as one file…", "To keep, or for another computer. The sound cards are never in it", "export settings", "Save…"),
+    A("customise.open", "Open a customisations file…", "You see what it changes before anything happens"),
   }});
   t.push_back({"look", "Look", {
     C("look.theme", "Theme", "orbit", {}, "Colours of the whole app"),
@@ -180,7 +186,8 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"developer", "Developer", {
     A("view.commandsTab", "Workshop: commands, macros and my toolbar…"),
-    A("view.whatIsChanged", "What is changed", "Every customisation, with reset"),
+    A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
+    A("view.whatIsChanged", "What is changed", "Every customisation, each with its own way back"),
     A("help.safeMode", "Restart in safe mode"),
     A("help.showFolder", "Show the settings folder"),
     A("help.resetAll", "Reset every setting…"),

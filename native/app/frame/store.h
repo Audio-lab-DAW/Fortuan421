@@ -34,6 +34,8 @@ class Prefs {
   void reset(const std::string& id);
   int changedCount() const { return (int)fVals.size(); }
   std::vector<std::string> changedIds() const;
+  std::vector<std::string> definedIds() const;
+  const Json* defaultOf(const std::string& id) const { auto it = fDefs.find(id); return it == fDefs.end() ? nullptr : &it->second; }
   // observers: called with the id after a change (no polling anywhere)
   int observe(std::function<void(const std::string&)> f);
   void unobserve(int token);
