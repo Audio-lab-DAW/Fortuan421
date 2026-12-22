@@ -452,6 +452,12 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
   items.push_back({"Duplicate", [this, at] {
     editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) { fm::Value c = cloneFx(xs[(size_t)i]); xs.insert(xs.begin() + i + 1, c); } });
   }});
+  const std::string kind(trackValue().get("kind").str());
+  if (freezeUpTo && kind != "group" && kind != "return" && !trackValue().get("frz").isObj() && cur() >= 0) {
+    ui::MenuItem z{"Freeze up to here", [this, id] { flush(); if (fTrack >= 0) freezeUpTo(fTrack, id); }};
+    z.sub = "Plays a recording up to this effect; later ones stay live";
+    items.push_back(std::move(z));
+  }
   items.push_back({"-"});
   ui::MenuItem del{"Delete", [this, id] { flush(); remove(id); }};
   del.danger = true;
