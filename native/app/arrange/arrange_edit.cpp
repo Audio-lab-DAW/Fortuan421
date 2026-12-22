@@ -820,6 +820,11 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     paintWaveScale(c, x, *fS->fSong, k, body, fS->fV.ppb, bounds().width(), true);
   if (!k.midi && fS->clipDecor) fS->clipDecor(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
   if (fHover.clipId != k.id) fHand->drawFolded(c, ti, ci, body);  // steps aside under the pointer, so the notes and the wave read clearly
+  if (auto ov = fS->fOvers.find(t.id); ov != fS->fOvers.end()) {  // where it clipped
+    const auto& B = ov->second;
+    for (auto it = std::lower_bound(B.begin(), B.end(), k.start); it != B.end() && *it < k.start + k.len; ++it)
+      c->drawRect(SkRect::MakeXYWH(std::floor(xOf(*it)) - 1, r.top(), 3, 5), fillP(th.rec));
+  }
   c->restore();
   // the track plays a launched clip: its song clips are silent, drawn faded until it goes back to the song
   if (fS->fLaunch.state(t.id)) c->drawRRect(rr(r, 4), fillP(withAlpha(0xff1e2023, 0.68f)));

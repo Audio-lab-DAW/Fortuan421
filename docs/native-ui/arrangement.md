@@ -331,3 +331,11 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - `AppCore::filesDropped`: sound files over the Master row, the Map or the open Mixer (`ArrangeScreen::takesReference`) become
   reference songs (`addRefFiles` in `rest/listen.cpp`, read beside the frames); under the last track they make a new audio track at the beat
   under the pointer; on an audio track they become clips. Tests: `tests/headers_test.cpp`.
+
+## Solo lamp and too-loud marks
+
+- **Solo lamp** (`frame_bars.cpp`, bar control `transport.soloLamp`): an S beside the clock, lit while any track is on solo; a click
+  calls `ArrangeScreen::clearSolos()` (one undo step for all of them).
+- **Too-loud marks**: the clip log (`samples/cliplog.*`) hands its times to `ArrangeScreen::setOvers`, and `drawClip` paints a red mark
+  at each one. They belong to the open song (`songsOpened()`) and go when the log is cleared.
+- Tests: `tests/arrange_test.cpp`, and the Ducker's cable in `tests/extras_test.cpp`.

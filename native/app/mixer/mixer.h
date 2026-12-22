@@ -228,6 +228,7 @@ class MixerPanel : public View {
   std::function<void(const MixerOpts&)> onOpts;  // AppCore keeps them in the settings
   std::function<void(const std::string&)> runCmd;  // AppCore: runs a registry command (the Master's Fit to headroom)
   std::function<void(int track, const std::string& fxId)> goDevice;  // AppCore: shows a track's devices, at one of them
+  std::function<void(const std::string& trackId, const std::string& fxId)> openDuck;  // AppCore: a Ducker's sidechain window
   // the Master's checks (AppCore: they change what is heard, never the song or the export)
   std::function<bool(MixerStrip::Part)> checkOn;
   std::function<void(MixerStrip::Part)> toggleCheck;

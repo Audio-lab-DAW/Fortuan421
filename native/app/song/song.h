@@ -543,6 +543,8 @@ class Song {
 
   // ---- changes (into the song value, then the typed copy is rebuilt)
   void setTrackFlag(int track, const char* key, bool on);  // "mute" | "solo"
+  bool anySolo() const;
+  bool clearSolos();  // every solo off, one undo step; false = nothing was soloed
   void setBpm(double bpm);
   void setLoop(bool on, double a, double b, bool live = false);
   // ---- the Mixer (stage 8). track = -1 means the master where it makes sense (fx). Each change rebuilds the typed copy.

@@ -391,6 +391,8 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fHands.clear();
   fMasterLive = false;
   fSong = std::move(s);
+  ++fSongsOpened;
+  fOvers.clear();
   fLaunch.bind(fSong.get(), fEngine.get());
   fLaunch.needTransport = [this] { if (!playing()) play(fCursor); };
   fLaunch.allStopped = [this] { stop(); };
@@ -786,6 +788,33 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
   reloadEngine();
 }
 
+void ArrangeScreen::clearSolos() {
+  if (!fSong || !fSong->clearSolos()) return;
+  fTimeline->invalidate();
+  fHeaders->invalidate();
+  refreshButtons();
+  if (!fMixer->hidden()) fMixer->valuesChanged();
+  reloadEngine();
+}
+
+void ArrangeScreen::setOvers(std::map<std::string, std::vector<double>> o) {
+  if (o == fOvers) return;
+  // only the new ticks redraw, so a clipping song does not redraw the tracks while it plays
+  bool all = !fSong;
+  for (auto& [id, was] : fOvers) { auto it = o.find(id); all = all || it == o.end() || it->second.size() < was.size(); }
+  if (!all)
+    for (auto& [id, now] : o) {
+      const int ti = fSong->trackIndex(id);
+      auto it = fOvers.find(id);
+      if (ti < 0) continue;
+      for (double b : now)
+        if (it == fOvers.end() || !std::binary_search(it->second.begin(), it->second.end(), b))
+          fTimeline->invalidate(SkRect::MakeXYWH(fTimeline->xOf(b) - 3, fRowY[(size_t)ti] - fV.y0, 7, 9));
+    }
+  fOvers = std::move(o);
+  if (all) fTimeline->invalidate();
+}
+
 bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
@@ -1094,8 +1123,6 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     for (float e : {sa, sb - 1}) c->drawRect(SkRect::MakeXYWH(e, clip.top(), 1, clip.height()), fillP(pageC(SkColorSetARGB(115, 217, 83, 79))));
   }
   dock.paintGrid(c, x);  // the song's grid and what lies outside the song
-  if (S && S->loopOn && S->loopB > S->loopA)  // its start and end, behind the clips
-    for (double lb : {S->loopA, S->loopB}) c->drawRect(SkRect::MakeXYWH(std::floor(xOf(lb)), clip.top(), 1, clip.height()), fillP(withAlpha(th.accent, 0.7f)));
   if (!S) {
     textAt(c, x, "Open a song: File > Open, drop a .421 here, or Cmd/Ctrl+O", 24, 40, 14, th.lk ? th.lkRulerTxt : th.mut);
     return;

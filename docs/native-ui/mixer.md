@@ -42,6 +42,7 @@ Full redraw 16-23 ms (CPU raster; GPU is far less). Playing frame median 1.1-1.3
   palette. The guard's own slow moves amend the last step quietly.
 - **Cables**: drag from a strip's Out part onto another strip: onto a group or bus it re-routes the output, with Alt
   onto a return it makes a send. The cable is drawn over the strips while dragging.
+  A click on a Ducker's cable opens the Ducker's own window (`MixerPanel::openDuck`), on every other cable the cable's small window.
 - **VCA faders** (header VCA, palette "VCA faders"): `S.vca [{id,n,db,mute}]`, members carry `t.vca`. The scene
   multiplies member volume by the VCA gain; moving the VCA slider sends live params.
 - **Snapshots** (header Snapshots): save/recall/update/delete, with ticks for levels, pan, mute and solo, sends,

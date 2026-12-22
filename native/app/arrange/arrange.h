@@ -580,6 +580,11 @@ class ArrangeScreen : public View, public ClipsHost {
   // false on the press = not drawing). clipDrawEnd: Esc, false when it was off
   std::function<bool(int phase, const std::string& clipId, SkPoint p, const SkRect& body, uint32_t mods, int clicks)> clipDraw;
   std::function<bool()> clipDrawEnd;
+  // Where it clipped: beats per track id where the sound went over 0 dB, drawn as red ticks on the clips' top edge
+  void setOvers(std::map<std::string, std::vector<double>> o);
+  const std::map<std::string, std::vector<double>>& overs() const { return fOvers; }
+  int songsOpened() const { return fSongsOpened; }  // counts up with every song that comes up
+  void clearSolos();
   // task NGP7: drawn over the clips, under the playhead (phrase lines, the energy arc); x = (beat - x0) * ppb
   std::function<void(SkCanvas*, const SkRect& area, double x0, double ppb)> timelineOver;
   // task NGP8: a tool whose gestures live outside the arrangement (the Pitch tool): phase 0 press, 1 drag, 2 up, on an audio
@@ -917,6 +922,9 @@ class ArrangeScreen : public View, public ClipsHost {
   void buildTopSlot();
   bool fHdrRight = false;
   View *fTopSlot = nullptr, *fTransportRow = nullptr;
+  std::map<std::string, std::vector<double>> fOvers;
+  int fSongsOpened = 0;
+  Button* fSoloBtn = nullptr;
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
   std::unique_ptr<View> fBottomOwn;
   ArrMapPanel* fMap = nullptr;

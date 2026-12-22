@@ -151,7 +151,12 @@ void Label::paint(SkCanvas* c, const Ctx& x) {
   // task CTX: the box differs from the measured width by less than a point (device pixels at 90 %, 125 %... interface size):
   // keep the measured layout and centre it. Laying out again in a box half a pixel too narrow broke "0 %" over two lines.
   const float w = bounds().width();
-  if (!fP || std::fabs(fPW - w) >= 1) build(&x, w);
+  if (!fP || std::fabs(fPW - w) >= 1) {
+    build(&x, w);
+    // the same for a label that lost its layout after it was measured (a new colour, another theme): at its own width, not at the box's
+    const float own = fP ? std::ceil(fP->getMaxIntrinsicWidth()) : 0;
+    if (own > w && own - w < 1) build(&x, own);
+  }
   if (fP) fP->paint(c, (w - fPW) / 2, std::round((bounds().height() - fP->getHeight()) / 2));
 }
 

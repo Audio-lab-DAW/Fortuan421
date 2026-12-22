@@ -680,6 +680,17 @@ void Song::setTop(const char* key, Value v, const char* label) {
   else t.set({fm::Seg::key(k)}, std::move(v));
   t.commit();
 }
+bool Song::anySolo() const {
+  for (const Track& t : tracks) if (t.solo) return true;
+  return false;
+}
+bool Song::clearSolos() {
+  if (!anySolo()) return false;
+  fm::Tx t = fStore.begin("Clear solos");
+  for (size_t i = 0; i < tracks.size(); ++i)
+    if (tracks[i].solo) t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("solo"))}, Value::boolean(false));
+  return t.commit();
+}
 void Song::setBpm(double b) {
   fm::Tx t = fStore.begin("Tempo");
   t.set({fm::Seg::key(fm::key("bpm"))}, Value::num(std::clamp(b, 20.0, 999.0)));
