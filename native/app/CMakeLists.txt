@@ -102,7 +102,7 @@ add_library(fn_core STATIC
   core/sound_page.cpp
   core/preset_sounds.cpp
   core/device_profiles.cpp
-  core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp
+  core/ui/view.cpp core/ui/widgets.cpp core/ui/menu_icons.cpp core/ui/theme.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_layout.cpp frame/settings_mixer.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/settings_backup.cpp frame/settings_tools.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/about.cpp frame/relaunch.cpp
@@ -166,7 +166,7 @@ target_link_libraries(fn_core PUBLIC ${CMAKE_DL_LIBS})
 # task NGP spectral: repair devices + spectral editor of audio clips (native/app/spectral/)
 target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edits.cpp spectral/view.cpp spectral/song_model.cpp)
 # task NGP (midiwin): Capture and Chord Match
-target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/chordmatch.cpp midiwin/sinks.cpp midiwin/midiwin.cpp midiwin/sound.cpp midiwin/windows.cpp)
+target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/chordmatch.cpp midiwin/sinks.cpp midiwin/midiwin.cpp midiwin/sound.cpp midiwin/windows.cpp midiwin/chord_sets_page.cpp)
 # task NGP samples: sample library (listening via the engine's aj_listen.h over al::js maths), clip log, their screens
 target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
 set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES

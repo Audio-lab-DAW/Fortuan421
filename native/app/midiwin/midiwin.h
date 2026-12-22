@@ -15,6 +15,8 @@ namespace fn::frame { class AppFrame; class Prefs; class Registry; }
 namespace fn::ui { class ArrangeScreen; }
 
 namespace fn::midiwin {
+class Hub;
+void addChordSetsPage(Hub* h);  // chord_sets_page.cpp: the sets under the rows of Settings > Chord sets
 
 class Hub {
  public:
@@ -64,6 +66,7 @@ class Hub {
   void strumTick();                       // plays the strummed notes that are due and asks for the next wake
   std::function<void(double inSec)> wakeIn;  // one call of strumTick() after this time (set by install(): the window's frame clock)
   void repaintPush();
+  std::map<int, std::function<void()>> cmbWatch;  // task VMN: Settings > Chord sets follows the set in use and the pins
   std::function<void()> onCmbChange;     // the open Chord Match window repaints (set and cleared by it)
   void cmbChanged();
 

@@ -141,6 +141,8 @@ void Hub::repaintPush() { if (push) cm.paint(*push); }
 void Hub::cmbChanged() {
   ++version;
   if (onCmbChange) onCmbChange();
+  const auto watch = cmbWatch;  // (one may take itself out while it runs)
+  for (auto& w : watch) if (w.second) w.second();
 }
 
 // ---- settings
@@ -200,6 +202,11 @@ void Hub::bind(frame::Prefs& p) {
   apply();
   p.observe([apply](const std::string& id) { if (id.rfind("midi.cap", 0) == 0) apply(); });
   cm.hintsOn = p.flag("cmb.hint");
+  p.observe([this](const std::string& id) {  // changed in Settings > Chord sets
+    if (id == "cmb.hint" && cm.hintsOn != prefs->flag("cmb.hint")) { cm.hintsOn = prefs->flag("cmb.hint"); cmbChanged(); repaintPush(); }
+    if (id == "cmb.padPage") repaintPush();
+  });
+  addChordSetsPage(this);
   // your own sets (copy-on-edit), then pins of built-ins, then the set in use
   frame::Json own = p.get("cmb.own");
   if (own.type == frame::Json::Arr && !own.a.empty()) {
