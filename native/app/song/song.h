@@ -143,6 +143,14 @@ struct Session {
   bool anyDock() const { for (auto& s : scenes) if (isDock(s)) return true; return false; }
 };
 
+// one parked clip: b = beat of its left edge (negative), yo = points from the first track's top up to the clip's top
+struct Parked {
+  std::string id, track;        // track = where it came from (its colour, and what plays it when you listen)
+  double b = 0, yo = 0;
+  bool placed = false;          // b and yo are set (older songs leave them out: the dock lays those out itself)
+  Clip clip;
+};
+
 class Song {
  public:
   Song();
@@ -164,6 +172,7 @@ class Song {
   std::unordered_map<std::string, std::string> pautoL;     // their labels
   std::vector<ArchEntry> arch;
   Session ses;
+  std::vector<Parked> shelf;                     // the clip dock (S.shelf)
   uint64_t version = 0;                          // grows with every change (screens compare it)
   const std::string& fileBytes() const { return fFile.bytes; }
 
@@ -239,7 +248,18 @@ class Song {
   // drags a slot to another scene row, or to another track it fits on (toTrack "" = the same)
   bool moveSlot(const std::string& track, const std::string& from, const std::string& to, bool copy, const std::string& toTrack = "");
   bool setSlotName(const std::string& track, const std::string& scene, const std::string& name);
-  std::string dockClip(const std::string& clipId);            // a copy of the clip becomes a loop in the dock; returns the scene id
+  // a clip becomes a loop in the dock (a copy, or move = it leaves the song); toTrack "" = its own track; returns the scene id
+  std::string dockClip(const std::string& clipId, const std::string& toTrack = "", bool move = false);
+  bool dockMove(const std::string& track, const std::string& scene, const std::string& toTrack);  // a loop to another track's dock
+  bool emptyDock();                                           // every loop out of the dock
+  bool loopToSong(const std::string& track, const std::string& scene, const std::string& toTrack, double at);  // a copy, on top
+  // the clip dock (S.shelf): parked copies above the first track, left of the song start; never played with the song
+  std::string parkClip(const std::string& clipId, double b, double yo, bool copy);  // out of the song (or a copy); returns its id
+  std::string parkLoop(const std::string& track, const std::string& scene, double b, double yo);  // a copy of a dock loop
+  bool moveParked(const std::string& id, double b, double yo);
+  bool removeParked(const std::string& id);                   // "" = all of them
+  bool parkedToSong(const std::string& id, const std::string& track, double at);
+  std::string parkedToDock(const std::string& id, const std::string& track);
   bool placeScene(const std::string& scene, double at);       // the scene's clips become song clips at `at`
   // the engine's node text {"clips":[...]} for a track playing the song's own clips, or one slot clip looped from `at` for `span` beats
   // sets (null erases) one key of a slot clip: "pm", "lg", "q"
@@ -387,6 +407,7 @@ class Song {
   bool fAmend = false;
   std::string fLabel;
   void readSes();
+  void readShelf();
   void setTrackKey(int track, const char* key, fm::Value v);
   void mixSet(const char* label, int track, const char* key, fm::Value v);  // track -1: a top-level key; null v erases
   void editFx(const char* label, int track, const std::function<void(std::vector<fm::Value>&)>& f);

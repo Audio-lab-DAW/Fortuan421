@@ -484,6 +484,7 @@ void Song::rebuild() {
     sections.push_back(x);
   }
   readSes();
+  readShelf();
   ++version;
 }
 

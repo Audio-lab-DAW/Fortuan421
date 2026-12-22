@@ -335,6 +335,20 @@ void installMoreCommands(AppCore& app) {
         m.run = [setSnap, v] { setSnap(v); };
         items.push_back(m);
       }
+      if (ui::ArrangeScreen* a = ap->arrangement()) {
+        items.push_back({"-"});
+        ui::MenuItem out;
+        out.label = "Outside the song";
+        for (const auto& s : ui::LoopDock::rightStyles()) {
+          ui::MenuItem m;
+          m.label = s.name;
+          m.check = true;
+          m.checked = a->dock()->gridR == s.id;
+          m.run = [a, id = std::string(s.id)] { a->setGridStyle(false, id); };
+          out.kids.push_back(m);
+        }
+        items.push_back(out);
+      }
       ui::openMenu(ap->ui(), items, {200, 60});
     });
   C("tools.menu", "Pick a tool (pointer or scissors)", "Edit", "tool pointer scissors", [ap, A] {

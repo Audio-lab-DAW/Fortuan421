@@ -1,0 +1,939 @@
+// Fortuan Native: the loop dock, the clip dock and the grids outside the song (see loop_dock.h).
+#include "arrange/loop_dock.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <unordered_map>
+
+#include "arrange/arrange.h"
+#include "arrange/draw_util.h"
+#include "files/audio.h"
+#include "include/core/SkPath.h"
+#include "include/core/SkRRect.h"
+#include "include/effects/SkDashPathEffect.h"
+#include "include/effects/SkGradientShader.h"
+
+namespace fn::ui {
+
+namespace {
+constexpr float kFadeBars = 5;
+constexpr SkColor kRow = 0xff1e2023;
+const SkColor kWhite = SK_ColorWHITE;
+
+SkPaint dash(SkColor col, float w = 1.3f) {
+  SkPaint p = lineP(col, w);
+  p.setAntiAlias(true);
+  const SkScalar iv[] = {5, 4};
+  p.setPathEffect(SkDashPathEffect::Make(iv, 0));
+  return p;
+}
+SkPaint smooth(SkColor col, float w) { SkPaint p = lineP(col, w); p.setAntiAlias(true); return p; }
+std::string barsText(double beats) {
+  const double n = beats / 4;
+  char t[24];
+  if (std::fabs(n - std::round(n)) < 0.05) std::snprintf(t, sizeof t, "%d bars", (int)std::lround(n));
+  else std::snprintf(t, sizeof t, "%.1f bars", n);
+  return t;
+}
+std::string nameOf(const song::Clip& k, const song::Track* t) { return !k.name.empty() ? k.name : t ? t->name : "Clip"; }
+void dots(SkCanvas* c, const std::vector<SkPoint>& p, SkColor col, float size) {
+  if (p.empty()) return;
+  SkPaint q;
+  q.setColor(col);
+  q.setStrokeWidth(size);
+  c->drawPoints(SkCanvas::kPoints_PointMode, {p.data(), p.size()}, q);
+}
+void lines(SkCanvas* c, const std::vector<SkPoint>& p, SkColor col, float w = 1) {
+  if (!p.empty()) c->drawPoints(SkCanvas::kLines_PointMode, {p.data(), p.size()}, lineP(col, w));
+}
+}  // namespace
+
+const std::vector<LoopDock::Style>& LoopDock::rightStyles() {
+  static const std::vector<Style> v = {{"fade", "Fade out"}, {"hatch", "Fine hatch"}, {"dots", "Dots"}, {"bars", "Dashed bar lines"}, {"cross", "Crosses"}, {"none", "Nothing"}};
+  return v;
+}
+const std::vector<LoopDock::Style>& LoopDock::dockStyles() {
+  static const std::vector<Style> v = {{"ladder", "Length ladder with dotted bar lines"}, {"beat", "Beat dots on each row"}, {"weave", "Woven tray"}, {"hatch", "Fine hatch"},
+                                       {"dots", "Dots"}, {"bars", "Dashed bar lines"}, {"cross", "Crosses"}, {"none", "No grid"}};
+  return v;
+}
+
+// ================================================================================================== geometry
+
+float LoopDock::xOf(double beat) const { return fT->xOf(beat); }
+double LoopDock::beatAt(float x) const { return fT->beatAt(x); }
+float LoopDock::cardHeight() const { return std::clamp(std::round(fS->view().rowH * 0.7f), 26.f, 56.f); }
+float LoopDock::firstTop() const { return (fS->song() && !fS->song()->tracks.empty() ? fS->rowTop(0) : 0) - fS->view().y0; }
+SkPoint LoopDock::winPt(SkPoint p) const { SkRect r = fT->winRect(); return {r.left() + p.x(), r.top() + p.y()}; }
+
+void LoopDock::dataChanged() {
+  fBars = 8;
+  song::Song* S = fS->song();
+  if (!S) return;
+  placeOld();
+  for (const auto& s : S->ses.scenes) {
+    if (!song::Session::isDock(s)) continue;
+    for (const auto& t : S->tracks)
+      if (const song::SlotClip* k = S->ses.slot(t.id, s.id))
+        while (fBars * 4 < drawnLen(*k, kLoopBars) - 1e-6 && fBars < 256) fBars *= 2;
+  }
+  if (!fHear.id.empty()) {
+    bool there = false;
+    for (const auto& p : S->shelf) there |= p.id == fHear.id;
+    if (!there) stopListening();
+  }
+}
+
+double LoopDock::openBeat() const { return start() - std::max(3.0, 54 / fS->view().ppb); }
+double LoopDock::minBeat() const {
+  const double base = -openBeat();
+  double sum = 0, far = 0;
+  if (song::Song* S = fS->song())
+    for (const auto& p : S->shelf) {
+      sum += drawnLen(p.clip, kShelfBars);
+      if (p.placed) far = std::max(far, -p.b + 2);
+    }
+  return -std::min(2 * base, std::max({base, far, base * 0.4 + sum}));
+}
+float LoopDock::topRoom() const {
+  double top = 150;
+  if (song::Song* S = fS->song()) for (const auto& p : S->shelf) if (p.placed) top = std::max(top, p.yo + 12);
+  return (float)top;
+}
+
+std::vector<LoopDock::Loop> LoopDock::loops() const {
+  std::vector<Loop> r;
+  song::Song* S = fS->song();
+  if (!S || !S->ses.anyDock()) return r;
+  const float x0 = xOf(start());
+  for (size_t i = 0; i < S->tracks.size(); ++i) {
+    const song::Track& t = S->tracks[i];
+    if (t.hidden || t.bus || !S->ses.slots.count(t.id)) continue;
+    const size_t first = r.size();
+    for (const auto& s : S->ses.scenes)
+      if (song::Session::isDock(s) && S->ses.slot(t.id, s.id)) r.push_back({SkRect::MakeEmpty(), (int)i, s.id});
+    const size_t n = r.size() - first;
+    if (!n) continue;
+    const float y = fS->rowTop((int)i) - fS->view().y0, h = (fS->rowHeight((int)i) - 5) / n;
+    for (size_t k = 0; k < n; ++k) {
+      Loop& l = r[first + k];
+      l.r = SkRect::MakeXYWH(x0, y + 2 + k * h, float(drawnLen(*S->ses.slot(t.id, l.scene), kLoopBars) * fS->view().ppb), std::max(6.f, h - (n > 1 ? 2 : 0)));
+    }
+  }
+  return r;
+}
+SkRect LoopDock::loopRect(const std::string& track, const std::string& scene) const {
+  const int ti = fS->song() ? fS->song()->trackIndex(track) : -1;
+  for (const Loop& l : loops()) if (l.track == ti && l.scene == scene) return l.r;
+  return SkRect::MakeEmpty();
+}
+bool LoopDock::notchLit(int track) const { return fS->launcher().state(fS->song()->tracks[track].id) != nullptr; }
+SkRect LoopDock::notchRect(int track) const {
+  const float h = fS->rowHeight(track), nh = std::clamp(h - 10, 8.f, 16.f);
+  return SkRect::MakeXYWH(xOf(0) - 3, fS->rowTop(track) - fS->view().y0 + h / 2 - nh / 2, 6, nh);
+}
+SkRect LoopDock::cardRect(int i) const {
+  const song::Parked& p = fS->song()->shelf[i];
+  return SkRect::MakeXYWH(xOf(p.b), firstTop() - (float)p.yo, std::max(14.f, float(drawnLen(p.clip, kShelfBars) * fS->view().ppb)), cardHeight());
+}
+SkRect LoopDock::menuButton() const { return SkRect::MakeXYWH(xOf(start()) - 27, ArrRuler::kRowA, 24, ArrRuler::kRowB - ArrRuler::kRowA); }
+SkRect LoopDock::recordDot() const { return menuButton().makeOffset(-19, 0).makeInset(3, 0); }
+
+std::vector<std::pair<float, float>> LoopDock::rows(float ya, float yb) const {
+  std::vector<std::pair<float, float>> r;
+  song::Song* S = fS->song();
+  for (size_t i = 0; S && i < S->tracks.size(); ++i) {
+    if (S->tracks[i].hidden) continue;
+    const float y = fS->rowTop((int)i) - fS->view().y0, h = fS->rowHeight((int)i);
+    if (y <= yb && y + h >= ya) r.push_back({y, h});
+  }
+  return r;
+}
+
+// ================================================================================================== grids
+
+void LoopDock::grid(SkCanvas* c, const std::string& st, float xa, float xb, float ya, float yb, double origin) {
+  if (st == "none" || xb <= xa || yb <= ya) return;
+  const double ppb = fS->view().ppb;
+  const SkColor ink = 0xffc8cedc;
+  int n = 1;
+  while (n * 4 * ppb < 14) n *= 2;
+  auto bar0 = [&](double step) { return origin + std::floor((beatAt(xa) - origin) / step) * step; };
+  const double b1 = beatAt(xb);
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(xa, ya, xb, yb));
+  std::vector<SkPoint> P, Q;
+  if (st == "hatch") {
+    const float s = 9, off = std::fmod(xOf(origin), s), hh = yb - ya;
+    for (float x = std::floor((xa - hh - off) / s) * s + off; x < xb; x += s) { P.push_back({x, yb}); P.push_back({x + hh, ya}); }
+    lines(c, P, withAlpha(ink, 0.075f));
+  } else if (st == "weave") {
+    const float y0 = ya - std::fmod(ya + fS->view().y0, 6.f) - 6;
+    for (float y = y0; y < yb; y += 6)
+      for (float x = std::floor(xa / 6) * 6; x < xb; x += 6) { P.push_back({x, y}); P.push_back({x + 3, y}); P.push_back({x + 3, y + 3}); P.push_back({x + 6, y + 3}); }
+    lines(c, P, withAlpha(kWhite, 0.05f));
+  } else if (st == "bars") {
+    const float y0 = ya - std::fmod(ya + fS->view().y0 + 9000, 9.f);
+    for (double b = bar0(n * 4); b <= b1; b += n * 4)
+      for (float x = std::floor(xOf(b)) + 0.5f, y = y0; y < yb; y += 9) { P.push_back({x, y}); P.push_back({x, y + 2}); }
+    lines(c, P, withAlpha(ink, 0.2f));
+  } else if (st == "cross") {
+    int m = n;
+    while (m * 4 * ppb < 44) m *= 2;
+    for (double b = bar0(m * 4); b <= b1; b += m * 4) {
+      const float x = std::floor(xOf(b)) + 0.5f;
+      for (auto [y, h] : rows(ya, yb)) {
+        const float yy = std::floor(y + h) + 0.5f;
+        P.insert(P.end(), {{x - 4, yy}, {x + 5, yy}, {x, yy - 4}, {x, yy + 5}});
+      }
+    }
+    lines(c, P, withAlpha(ink, 0.22f));
+  } else {  // dots, beat
+    const bool beat = st == "beat";
+    double q = 1;
+    while (q * ppb < 12) q *= 2;
+    q = std::min(q, n * 4.0);
+    const auto R = rows(ya, yb);
+    for (double b = bar0(q); b <= b1; b += q) {
+      const double k = (b - origin) / 4;
+      const bool bar = std::fabs(k - std::round(k)) < 1e-6;
+      const float x = xOf(b);
+      for (auto [y, h] : R) {
+        if (beat) (bar ? Q : P).push_back({x, y + h / 2});
+        else if (h >= 30) for (int i = 1; i <= 3; ++i) P.push_back({x, y + h * i / 3 - 2});
+        else P.push_back({x, y + h - 2});
+      }
+    }
+    dots(c, P, withAlpha(ink, 0.3f), 1.5f);
+    dots(c, Q, withAlpha(ink, 0.42f), 3);
+  }
+  c->restore();
+}
+
+void LoopDock::paintGrid(SkCanvas* c, const Ctx& x) {
+  const Theme& th = x.th;
+  song::Song* S = fS->song();
+  const SkRect clip = c->getLocalClipBounds();
+  const double ppb = fS->view().ppb, b0 = beatAt(std::max(0.f, clip.left())), b1 = beatAt(clip.right());
+  const double end = S ? std::max(S->endBeat, S->loopOn ? S->loopB : 0.0) : 1e12;
+  const bool plain = fS->latency == 2;  // Latency on: both sides stay empty
+  const std::string right = plain ? "none" : gridR;
+  // the song's own grid, carried on past the end over 5 bars with "Fade out"
+  {
+    const double minor = gridStep(ppb, 10), major = std::max(4.0, gridStep(ppb, 48)), last = end + (right == "fade" ? kFadeBars * 4 : 0);
+    SkPaint pm = lineP(0), pM = lineP(0);
+    float was = -1;
+    for (double g = std::max(0.0, std::floor(b0 / minor) * minor); g <= std::min(b1, last); g += minor) {
+      const float k = g <= end ? 1.f : 1 - (std::floor(float(g - end) / 4) + 0.5f) / kFadeBars;
+      if (k <= 0) break;
+      if (k != was) { pm.setColor(withAlpha(th.line, 0.45f * k)); pM.setColor(withAlpha(th.line, k)); was = k; }
+      const float gx = std::floor(xOf(g)) + 0.5f;
+      c->drawLine(gx, clip.top(), gx, clip.bottom(), std::fmod(g, major) == 0 ? pM : pm);
+    }
+  }
+  if (!S) return;
+  const float ya = std::max(clip.top(), firstTop()), yb = std::min(clip.bottom(), fS->masterTop() - fS->view().y0);
+  if (yb <= ya) return;
+  if (const float xe = std::max(xOf(end), clip.left()); xe < clip.right()) {
+    SkPaint veil = fillP(SkColorSetARGB(107, 0, 0, 0));
+    if (right == "fade") {
+      const SkPoint pts[2] = {{xOf(end), 0}, {xOf(end + kFadeBars * 4), 0}};
+      const SkColor cols[2] = {0, SkColorSetARGB(107, 0, 0, 0)};
+      veil.setShader(SkGradientShader::MakeLinear(pts, cols, nullptr, 2, SkTileMode::kClamp));
+    }
+    c->drawRect(SkRect::MakeLTRB(xe, ya, clip.right(), yb), veil);
+    if (right != "fade") grid(c, right, xe, clip.right(), ya, yb, end);
+  }
+  const float xs = xOf(0);
+  if (xs <= clip.left()) return;
+  // the loop dock: dark, its grid from the start line on, the rail at the song start
+  const SkColor ink = 0xffc8cedc;
+  const float xb = std::min(clip.right(), xs), xL = xOf(start()), hh = yb - ya;
+  c->drawRect(SkRect::MakeLTRB(clip.left(), ya, xb, yb), fillP(SkColorSetARGB(87, 0, 0, 0)));
+  const std::string left = plain ? "none" : gridL;
+  if (left == "ladder") {
+    int p = 0, i = 0;
+    for (int n = 1; n <= fBars; n *= 2, ++i) {
+      const float x0 = xOf(start() + p * 4), x1 = xOf(start() + n * 4);
+      if (!(i & 1)) c->drawRect(SkRect::MakeXYWH(x0, ya, x1 - x0, hh), fillP(withAlpha(ink, 0.045f)));
+      c->drawRect(SkRect::MakeXYWH(std::floor(x1), ya, 1, hh), fillP(withAlpha(ink, 0.17f)));
+      p = n;
+    }
+    int n = 1;
+    while (n * 4 * ppb < 14) n *= 2;
+    std::vector<SkPoint> P;
+    const float y0 = ya - std::fmod(ya + fS->view().y0 + 6000, 6.f);
+    for (int k = n; k < fBars + 1; k += n) {
+      const float gx = std::floor(xOf(start() + k * 4)) + 0.5f;
+      if ((k & (k - 1)) == 0 || gx < clip.left() - 1 || gx > clip.right() + 1) continue;
+      for (float y = y0; y < yb; y += 6) { P.push_back({gx, y}); P.push_back({gx, y + 2}); }
+    }
+    lines(c, P, withAlpha(ink, 0.24f));
+  } else {
+    grid(c, left, std::max(clip.left(), xL), xb, ya, yb, start());
+  }
+  c->drawRect(SkRect::MakeXYWH(std::floor(xL) - 1, ya, 2, hh), fillP(withAlpha(ink, 0.42f)));
+  c->drawRect(SkRect::MakeXYWH(std::floor(xs) - 1, ya, 3, hh), fillP(withAlpha(ink, 0.14f)));
+  c->drawRect(SkRect::MakeXYWH(std::floor(xs), ya, 1, hh), fillP(withAlpha(ink, 0.3f)));
+}
+
+// ================================================================================================== clips
+
+// a clip as the arrangement draws one, into any rectangle; a folded one shows all of itself squeezed in, with a pleated end
+void LoopDock::look(SkCanvas* c, const Ctx& x, const song::Clip& k, SkColor col, const SkRect& r, bool fold, bool grey) {
+  const SkRRect box = SkRRect::MakeRectXY(r, 4, 4);
+  c->drawRRect(box, fillP(mix(col, kRow, grey ? 0.25f : 0.46f)));
+  c->save();
+  c->clipRRect(box, true);
+  const bool head = r.height() >= 28;
+  if (r.width() > 2 && r.height() > 8) {
+    const SkRect body = SkRect::MakeLTRB(r.left(), r.top() + (head ? 16 : 2), r.right(), r.bottom() - 2);
+    SkMatrix m = SkMatrix::Translate(body.left(), body.top());
+    m.preScale(r.width() / (float)std::max(1e-6, fold ? k.len : std::min(k.len, r.width() / fS->view().ppb)), body.height());
+    c->drawPicture(fT->clipPicture(k, col, x.th), &m, nullptr);
+  }
+  const float fw = fold ? std::clamp(r.width() * 0.18f, 6.f, 15.f) : 0;
+  if (fold) {  // three pleats
+    const float x0 = r.right() - fw, pw = fw / 3;
+    c->drawRect(SkRect::MakeLTRB(x0, r.top(), r.right(), r.bottom()), fillP(SkColorSetARGB(140, 6, 8, 12)));
+    for (int i = 0; i < 3; ++i) {
+      c->drawRect(SkRect::MakeXYWH(x0 + i * pw, r.top(), pw * 0.45f, r.height()), fillP(withAlpha(kWhite, 0.16f)));
+      c->drawRect(SkRect::MakeXYWH(x0 + (i + 0.45f) * pw, r.top(), 1, r.height()), fillP(SkColorSetARGB(89, 0, 0, 0)));
+    }
+  }
+  float right = r.right() - fw - 5;
+  if (fold && r.width() >= 70 && r.height() >= 18) {  // its real length
+    const std::string s = barsText(k.len);
+    const float w = textW(x, s, 9.5f);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(right - w - 6, r.top() + 2, w + 7, 12), 3, 3), fillP(SkColorSetARGB(150, 6, 8, 12)));
+    textAt(c, x, s, right - w - 2.5f, r.top() + 11.5f, 9.5f, withAlpha(kWhite, 0.88f));
+    right -= w + 10;
+  }
+  if (head && right - r.left() > 24) {
+    c->clipRect(SkRect::MakeLTRB(r.left(), r.top(), right, r.bottom()));
+    textAt(c, x, k.name, r.left() + 5, r.top() + 11.5f, 11, mix(col, kWhite, 0.38f), false, true);
+  }
+  c->restore();
+  c->drawRRect(box, smooth(withAlpha(mix(col, kWhite, 0.75f), 0.7f), 1));
+}
+
+std::string LoopDock::note(const song::SlotClip& k) const {
+  std::string s = k.press == "hold" ? "held" : k.press == "re" ? "restarts" : "";
+  static const std::unordered_map<std::string, const char*> kThen = {{"next", "next"}, {"prev", "previous"}, {"rand", "any"}, {"other", "another"}, {"again", "again"}, {"stop", "stop"}};
+  if (auto it = kThen.find(k.then); it != kThen.end()) {
+    if (!s.empty()) s += " · ";
+    if (k.loops > 1) s += std::to_string(k.loops) + "× ";
+    s += std::string("→ ") + it->second;
+  }
+  return s;
+}
+
+void LoopDock::paintLoops(SkCanvas* c, const Ctx& x) {
+  song::Song* S = fS->song();
+  const SkRect clip = c->getLocalClipBounds();
+  const float xs = xOf(0);
+  if (xs + 8 < clip.left()) return;
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(clip.left(), firstTop(), xs + 8, clip.bottom()));
+  for (const Loop& l : loops()) {
+    if (!SkRect::Intersects(l.r.makeOutset(3, 3), clip)) continue;
+    const song::Track& t = S->tracks[l.track];
+    const song::SlotClip& k = *S->ses.slot(t.id, l.scene);
+    const song::LaunchState* st = fS->launcher().state(t.id);
+    const bool on = st && st->playing == l.scene, queued = !on && st && st->queued == l.scene;
+    SkRect r = l.r;
+    r.fRight = std::min(r.right(), xs - 4);
+    const SkRRect box = SkRRect::MakeRectXY(r.makeInset(0.75f, 0.75f), 4, 4);
+    look(c, x, k, t.color, r, folded(k, kLoopBars));
+    if (on) c->drawRRect(box, smooth(withAlpha(kWhite, 0.9f), 1.5f));
+    else if (queued) c->drawRRect(box, dash(kWhite, 1.5f));
+    else c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(SkColorSetARGB(102, 6, 8, 14)));
+    if (r.width() >= 90 && r.height() >= 24)
+      if (const std::string s = note(k); !s.empty()) textAt(c, x, s, r.right() - 6 - textW(x, s, 9.5f), r.bottom() - 4, 9.5f, withAlpha(kWhite, 0.78f));
+    // the see-through play strip on the left edge
+    const float tw = std::clamp(r.width() * 0.3f, 9.f, 14.f), cx = r.left() + tw / 2 + 0.5f, cy = r.centerY(), q = std::clamp(r.height() / 6, 2.5f, 4.f);
+    c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), tw, r.height()), fillP(on ? withAlpha(kWhite, 0.12f) : SkColorSetARGB(41, 0, 0, 0)));
+    c->drawRect(SkRect::MakeXYWH(r.left() + tw - 1, r.top() + 3, 1, r.height() - 6), fillP(withAlpha(kWhite, 0.1f)));
+    if (on) c->drawRect(SkRect::MakeXYWH(cx - q * 0.8f, cy - q * 0.8f, q * 1.6f, q * 1.6f), fillP(withAlpha(kWhite, 0.85f)));
+    else {
+      SkPath p;
+      p.moveTo(cx - q * 0.7f, cy - q);
+      p.lineTo(cx - q * 0.7f, cy + q);
+      p.lineTo(cx + q, cy);
+      p.close();
+      c->drawPath(p, queued ? smooth(withAlpha(kWhite, 0.7f), 1) : fillP(withAlpha(kWhite, 0.5f)));
+    }
+  }
+  // hand-back notches: one per track that has loops or plays a launched clip
+  for (size_t i = 0; i < S->tracks.size(); ++i) {
+    const song::Track& t = S->tracks[i];
+    if (t.hidden || t.bus) continue;
+    const bool lit = notchLit((int)i);
+    if (!lit) {
+      bool any = false;
+      for (const auto& s : S->ses.scenes) if (song::Session::isDock(s) && S->ses.slot(t.id, s.id)) { any = true; break; }
+      if (!any) continue;
+    }
+    const SkRect n = notchRect((int)i);
+    if (!SkRect::Intersects(n, clip)) continue;
+    c->drawRRect(SkRRect::MakeRectXY(n, 3, 3), fillP(withAlpha(kWhite, lit ? 1.f : 0.28f)));
+    if (lit) c->drawRect(n.makeInset(2, 3), fillP(t.color));
+  }
+  c->restore();
+}
+
+void LoopDock::paintShelf(SkCanvas* c, const Ctx& x) {
+  song::Song* S = fS->song();
+  const SkRect clip = c->getLocalClipBounds();
+  const float top = firstTop(), xr = xOf(0) - 1, xl = std::max(0.f, xOf(minBeat()));
+  if (top <= 2 || xr <= xl + 4) return;
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(xl, 0, xr, top));
+  c->drawRect(SkRect::MakeLTRB(xl, 0, xr, top), fillP(withAlpha(kWhite, 0.025f)));
+  const bool aim = fZone == Zone::Shelf || (fMoved && (fG == G::Loop || fG == G::Card) && zoneAt(fP) == Zone::Shelf);
+  if (aim) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(xl + 4.5f, 4.5f, xr - 4.5f, top - 4.5f), 6, 6), dash(withAlpha(kWhite, 0.5f), 1.2f));
+  if (S->shelf.empty() && top >= 40) textAt(c, x, "Clip dock: drag clips here", xl + 12, top - 10, 11, withAlpha(kWhite, 0.4f));
+  for (size_t i = 0; i < S->shelf.size(); ++i) {
+    const song::Parked& p = S->shelf[i];
+    const SkRect r = cardRect((int)i);
+    if (!SkRect::Intersects(r, clip) || (fG == G::Card && fMoved && fCard == p.id && zoneAt(fP) == Zone::Shelf)) continue;
+    const int ti = S->trackIndex(p.track);
+    look(c, x, p.clip, ti >= 0 ? S->tracks[ti].color : 0xff8a90a0, r, folded(p.clip, kShelfBars));
+    if (fHear.id == p.id) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.7f, 0.7f), 4, 4), smooth(kWhite, 1.4f));
+  }
+  c->restore();
+}
+
+void LoopDock::paint(SkCanvas* c, const Ctx& x) {
+  if (!fS->song() || xOf(0) < -8) return;
+  paintLoops(c, x);
+  paintShelf(c, x);
+}
+
+const song::Clip* LoopDock::inHand() const {
+  song::Song* S = fS->song();
+  if (!S) return nullptr;
+  if (!fClip.empty()) { int a, b; return S->findClip(fClip, a, b) ? &S->tracks[a].clips[b] : nullptr; }
+  if (fG == G::Loop || fG == G::Hold) return S->ses.slot(S->tracks[fLoop.track].id, fLoop.scene);
+  if (fG == G::Card) for (const auto& p : S->shelf) if (p.id == fCard) return &p.clip;
+  return nullptr;
+}
+
+SkRect LoopDock::ghostRect() const {
+  const song::Clip* k = inHand();
+  if (!k) return SkRect::MakeEmpty();
+  const Zone z = zoneAt(fP);
+  const double ppb = fS->view().ppb;
+  float h = cardHeight();
+  if (z != Zone::Shelf)
+    if (const int t = fS->trackAtY(fP.y() + fS->view().y0); t >= 0) h = std::max(16.f, fS->rowHeight(t) - 6);
+  const double len = z == Zone::Shelf ? drawnLen(*k, kShelfBars) : z == Zone::Dock ? drawnLen(*k, kLoopBars) : k->len;
+  const float y = z == Zone::Shelf && fG == G::Card ? fP.y() - fGrabY : fP.y() - h / 2;
+  return SkRect::MakeXYWH(fP.x() - float(fGrab * ppb), y, std::max(14.f, float(len * ppb)), h);
+}
+
+void LoopDock::paintOver(SkCanvas* c, const Ctx& x) {
+  song::Song* S = fS->song();
+  if (!S) return;
+  const song::Clip* k = fMoved || fZone != Zone::None ? inHand() : nullptr;
+  if (!k) return;
+  // where it will land, then the clip itself under the pointer
+  const Zone z = zoneAt(fP);
+  if (z != Zone::Shelf)
+    if (const Target t = target(fP, *k); t.track >= 0) {
+      const float y = fS->rowTop(t.track) - fS->view().y0, w = float((t.dock ? drawnLen(*k, kLoopBars) : k->len) * fS->view().ppb);
+      const SkRRect b = SkRRect::MakeRectXY(SkRect::MakeXYWH(xOf(t.dock ? start() : t.beat) + 0.5f, y + 2.5f, w - 1, fS->rowHeight(t.track) - 6), 4, 4);
+      c->drawRRect(b, fillP(t.ok ? withAlpha(kWhite, 0.08f) : SkColorSetARGB(36, 255, 80, 80)));
+      c->drawRRect(b, dash(t.ok ? withAlpha(kWhite, 0.6f) : 0xffff6b6b));
+    }
+  int ti = -1;
+  if (!fClip.empty()) { int b; S->findClip(fClip, ti, b); }
+  else if (fG == G::Card) { for (const auto& p : S->shelf) if (p.id == fCard) ti = S->trackIndex(p.track); }
+  else ti = fLoop.track;
+  const SkRect r = ghostRect();
+  look(c, x, *k, ti >= 0 ? S->tracks[ti].color : 0xff8a90a0, r, r.width() < k->len * fS->view().ppb - 1);
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.6f, 0.6f), 4, 4), smooth(withAlpha(kWhite, 0.85f), 1.2f));
+}
+
+// the lines that move on every frame: over each playing loop, and on the parked clip being listened to
+void LoopDock::moving(const std::function<void(const SkRect& box, float x)>& f) const {
+  song::Song* S = fS->song();
+  if (!S || xOf(0) <= 0) return;
+  if (fS->playing() && fS->launcher().anyPlaying())
+    for (const Loop& l : loops()) {
+      const std::string& tid = S->tracks[l.track].id;
+      const song::LaunchState* st = fS->launcher().state(tid);
+      if (!st || st->playing != l.scene || fS->beatNow() < st->since) continue;
+      const double len = S->ses.slot(tid, l.scene)->len;
+      if (len > 0) f(l.r, LinePos::snap(fT, l.r.left() + float(std::fmod(fS->beatNow() - st->since, len) / len) * l.r.width()));
+    }
+  if (!fHear.id.empty() && firstTop() > 2)
+    for (size_t i = 0; i < S->shelf.size(); ++i)
+      if (S->shelf[i].id == fHear.id) { const SkRect r = cardRect((int)i); f(r, LinePos::snap(fT, r.left() + fHear.at * r.width())); }
+}
+void LoopDock::paintOverlay(SkCanvas* c) const {
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(0, 0, xOf(0) - 4, fT->bounds().height()));
+  moving([&](const SkRect& r, float x) {
+    c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), x, r.bottom()), fillP(withAlpha(kWhite, 0.07f)));
+    c->drawRect(LinePos::line(fT, x, 1.5f, r.top(), r.bottom()), fillP(kWhite));
+  });
+  c->restore();
+}
+void LoopDock::present() {
+  std::vector<int> px;
+  moving([&](const SkRect&, float x) { px.push_back((int)std::lround(x * fT->pixelScale())); });
+  if (px == fLinePx) return;
+  fLinePx.swap(px);
+  fT->overlayMoved();
+}
+
+void LoopDock::paintRuler(SkCanvas* c, const Ctx& x) {
+  const float xs = xOf(0);
+  if (!fS->song() || xs <= 4) return;
+  const float a = ArrRuler::kRowA, b = ArrRuler::kRowB, xL = xOf(start());
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(0, 0, xs, ArrRuler::kH));
+  const SkRect m = menuButton();
+  // the loop button: two arrows in a circle and a small chevron
+  SkPaint p = smooth(withAlpha(kWhite, 0.6f), 1.3f);
+  p.setStrokeCap(SkPaint::kRound_Cap);
+  const float cx = m.left() + 9, cy = m.centerY(), q = 3.4f;
+  c->drawArc(SkRect::MakeXYWH(cx - 5, cy - q, 10, 2 * q), 190, 140, false, p);
+  c->drawArc(SkRect::MakeXYWH(cx - 5, cy - q, 10, 2 * q), 10, 140, false, p);
+  c->drawLine(cx + 4.6f, cy - 4, cx + 4.6f, cy - 1.2f, p);
+  c->drawLine(cx - 4.6f, cy + 4, cx - 4.6f, cy + 1.2f, p);
+  c->drawLine(m.right() - 7, cy - 1.2f, m.right() - 4.8f, cy + 1.2f, p);
+  c->drawLine(m.right() - 4.8f, cy + 1.2f, m.right() - 2.6f, cy - 1.2f, p);
+  // the record dot: lit = what the loops play is written into the song on Stop
+  const SkRect d = recordDot();
+  if (fS->hCommandOn("ses.record")) c->drawCircle(d.centerX(), d.centerY(), 4, fillP(0xffff4d4d));
+  else c->drawCircle(d.centerX(), d.centerY(), 3.8f, smooth(withAlpha(kWhite, 0.6f), 1.3f));
+  c->drawRect(SkRect::MakeXYWH(std::floor(xL) - 1, a, 2, b - a), fillP(withAlpha(kWhite, 0.42f)));
+  if (gridL == "ladder" && 4 * fS->view().ppb >= 13)
+    for (int n = 1; n <= fBars; n *= 2) {
+      const std::string s = std::to_string(n);
+      textAt(c, x, s, xOf(start() + n * 4) - 3 - textW(x, s, 9.5f), b - 3, 9.5f, withAlpha(kWhite, 0.62f));
+    }
+  c->restore();
+}
+
+// ================================================================================================== playing
+
+void LoopDock::stopListening() {
+  if (fHear.id.empty()) return;
+  if (fHear.notes.empty()) fS->engine().previewStop();
+  for (auto& [t, p] : fHear.offs) fS->engine().note(fHear.track, false, p, 0);
+  fHear = Hear();
+  inval();
+}
+
+void LoopDock::listen(const std::string& id) {
+  const bool same = fHear.id == id;
+  stopListening();
+  song::Song* S = fS->song();
+  if (same || !S) return;
+  const song::Parked* P = nullptr;
+  for (const auto& p : S->shelf) if (p.id == id) P = &p;
+  if (!P) return;
+  const song::Clip& k = P->clip;
+  const double spb = 60 / std::max(1.0, S->bpm);
+  Hear h;
+  h.id = id;
+  h.secs = k.len * spb;
+  if (k.midi) {
+    int ti = S->trackIndex(P->track);
+    if (!S->fits(ti, k)) { ti = -1; for (size_t i = 0; i < S->tracks.size() && ti < 0; ++i) if (S->fits((int)i, k)) ti = (int)i; }
+    if (ti < 0) { fS->hNotify("Add an instrument track to hear this clip.", 0); return; }
+    h.track = S->tracks[ti].id;
+    for (const song::Note& n : k.notes) if (n.s >= 0 && n.s < k.len) h.notes.push_back(n);
+    std::sort(h.notes.begin(), h.notes.end(), [](const song::Note& a, const song::Note& b) { return a.s < b.s; });
+    if (h.notes.empty()) return;
+  } else {
+    files::Pcm pcm;
+    std::string err;
+    if (k.buf.empty() || S->audioDir().empty() || !files::readAudio(S->audioDir() + "/a_" + k.buf + ".wav", pcm, err) || pcm.L.empty()) {
+      fS->hNotify("This sound is not loaded yet.", 0);
+      return;
+    }
+    const size_t n = pcm.L.size(), a = std::min(n - 1, (size_t)std::max(0.0, k.off * spb * pcm.sr)), e = std::min(n, a + (size_t)(h.secs * pcm.sr));
+    auto cut = [&](const std::vector<float>& v) { return v.size() < e ? std::vector<float>() : std::vector<float>(v.begin() + a, v.begin() + e); };
+    h.secs = (e - a) / pcm.sr;
+    fS->engine().preview(cut(pcm.L), cut(pcm.R), pcm.sr);
+  }
+  fHear = std::move(h);
+  inval();
+  fS->animate();
+}
+
+bool LoopDock::tick(double now) {
+  if (fHear.id.empty()) return false;
+  if (fHear.t0 < 0) fHear.t0 = now;
+  const double at = now - fHear.t0, spb = 60 / std::max(1.0, fS->song() ? fS->song()->bpm : 120.0);
+  for (auto it = fHear.offs.begin(); it != fHear.offs.end();) {
+    if (it->first > at) { ++it; continue; }
+    fS->engine().note(fHear.track, false, it->second, 0);
+    it = fHear.offs.erase(it);
+  }
+  for (; fHear.next < fHear.notes.size() && fHear.notes[fHear.next].s * spb <= at; ++fHear.next) {
+    const song::Note& n = fHear.notes[fHear.next];
+    fS->engine().note(fHear.track, true, n.p, n.v);
+    fHear.offs.push_back({std::min(fHear.secs, n.s * spb + std::max(0.03, n.l * spb)), n.p});
+  }
+  if (at >= fHear.secs) { stopListening(); return false; }
+  fHear.at = float(at / fHear.secs);
+  present();
+  return true;
+}
+
+// ================================================================================================== input
+
+void LoopDock::inval() { fT->invalidate(SkRect::MakeLTRB(0, 0, std::max(0.f, xOf(0) + 9), fT->bounds().height())); }
+void LoopDock::done(bool reload) { fS->hEdited(reload); fS->viewChanged(); }
+
+int LoopDock::hitLoop(SkPoint p, const std::vector<Loop>& L) const {
+  if (p.x() >= xOf(0) - 4 || p.y() < firstTop()) return -1;
+  for (int i = (int)L.size() - 1; i >= 0; --i) if (L[i].r.contains(p.x(), p.y())) return i;
+  return -1;
+}
+int LoopDock::hitCard(SkPoint p) const {
+  if (p.x() >= xOf(0) || p.y() >= firstTop()) return -1;
+  for (int i = (int)fS->song()->shelf.size() - 1; i >= 0; --i) if (cardRect(i).contains(p.x(), p.y())) return i;
+  return -1;
+}
+LoopDock::Zone LoopDock::zoneAt(SkPoint p) const {
+  if (p.x() <= 0 || p.y() < -80) return Zone::None;
+  if (p.y() < firstTop() - 2) return Zone::Shelf;
+  return p.x() < xOf(0) - 10 && fS->trackAtY(p.y() + fS->view().y0) >= 0 ? Zone::Dock : Zone::None;
+}
+LoopDock::Target LoopDock::target(SkPoint p, const song::Clip& k) const {
+  Target t;
+  if (p.x() <= 0 || p.y() < firstTop()) return t;
+  t.track = fS->trackAtY(p.y() + fS->view().y0);
+  if (t.track < 0) return t;
+  t.dock = p.x() < xOf(0) - 10;
+  t.beat = t.dock ? 0 : std::max(0.0, fS->snapBeat(beatAt(p.x()) - (fClip.empty() && fG != G::None ? fGrab : 0), false));
+  t.ok = fS->song()->fits(t.track, k);
+  return t;
+}
+double LoopDock::yoOf(float y) const {
+  const double lo = cardHeight() + 4;
+  return std::clamp<double>(firstTop() - y, lo, std::max(lo, (double)topRoom()));
+}
+// a dropped clip never lands on another one: it slides left, then up a row
+double LoopDock::freeSpot(double b, double& yo, double len, const std::string& skip) const {
+  song::Song* S = fS->song();
+  const double h = cardHeight(), lo = minBeat() * 2, y0 = yo;
+  std::vector<double> ys = {yo};
+  for (double y = h + 4; y <= std::max(400.0, (double)topRoom()); y += h + 6) ys.push_back(y);
+  std::sort(ys.begin(), ys.end(), [&](double a, double c) { return std::fabs(a - y0) < std::fabs(c - y0); });
+  for (double y : ys) {
+    double x = std::min(b, -len);
+    for (int n = 0; n < 40; ++n) {
+      const song::Parked* hit = nullptr;
+      for (const auto& p : S->shelf)
+        if (p.id != skip && p.placed && x < p.b + drawnLen(p.clip, kShelfBars) - 1e-6 && x + len > p.b + 1e-6 && std::fabs(y - p.yo) < h + 2) { hit = &p; break; }
+      if (!hit) { yo = y; return x; }
+      x = hit->b - len - 0.25;
+      if (x < lo) break;
+    }
+  }
+  return b;
+}
+// parked clips of older songs carry no place: laid out in rows of three from the start line (a place for drawing, not an edit)
+void LoopDock::placeOld() {
+  int i = 0;
+  for (auto& p : fS->song()->shelf) {
+    if (!p.placed) {
+      p.b = start() + (i % 3) * std::max(8.0, drawnLen(p.clip, kShelfBars) + 2);
+      p.yo = cardHeight() + 8 + (i / 3) * (cardHeight() + 8);
+      p.placed = true;
+    }
+    ++i;
+  }
+}
+
+void LoopDock::press(const Loop& l) {
+  if (!fS->hPress(fS->song()->tracks[l.track].id, l.scene)) fS->hNotify("Could not start this loop", 1);
+  inval();
+}
+
+void LoopDock::edge(SkPoint p) {  // dragging into the ruler scrolls the clip dock into view
+  if (p.y() < 6 && fS->view().y0 > -topRoom()) fS->scrollBy(0, -12);
+}
+
+void LoopDock::carry(SkPoint p) {
+  fP = p;
+  const song::Clip* k = inHand();
+  if (!k) return;
+  SkRect d = ghostRect().makeOutset(3, 3);
+  if (zoneAt(p) == Zone::Shelf) d.join(SkRect::MakeLTRB(0, 0, xOf(0), firstTop()));
+  else if (const Target t = target(p, *k); t.track >= 0)
+    d.join(SkRect::MakeXYWH(xOf(t.dock ? start() : t.beat) - 2, fS->rowTop(t.track) - fS->view().y0, float(k->len * fS->view().ppb) + 4, fS->rowHeight(t.track)));
+  fT->invalidate(fDirty);
+  fT->invalidate(d);
+  fDirty = d;
+}
+
+bool LoopDock::pointer(const PointerEvent& e, SkPoint p) {
+  song::Song* S = fS->song();
+  if (!S) return false;
+  if (e.kind == PointerEvent::Down) {
+    if (p.x() > xOf(0) + 6 || e.button == 2) return false;
+    fMoved = false;
+    fP0 = fP = p;
+    fDirty = SkRect::MakeEmpty();
+    const auto L = loops();
+    const int l = hitLoop(p, L), card = hitCard(p);
+    if (e.button == 1) {
+      if (p.x() >= xOf(0)) return false;
+      fS->focus();
+      fG = G::Eat;
+      if (card >= 0) cardMenu(S->shelf[card].id, winPt(p));
+      else if (l >= 0) loopMenu(L[l], winPt(p));
+      else menu(winPt(p));
+      return true;
+    }
+    for (size_t i = 0; i < S->tracks.size(); ++i)
+      if (!S->tracks[i].hidden && !S->tracks[i].bus && notchLit((int)i) && notchRect((int)i).makeOutset(5, 4).contains(p.x(), p.y())) {
+        fS->launcher().back(S->tracks[i].id, fS->beatNow());
+        fT->invalidate();
+        fG = G::Eat;
+        return true;
+      }
+    if (p.x() >= xOf(0)) return false;
+    fS->focus();
+    if (card >= 0) {
+      fG = G::Card;
+      fCard = S->shelf[card].id;
+      fGrab = beatAt(p.x()) - S->shelf[card].b;
+      fGrabY = p.y() - cardRect(card).top();
+      return true;
+    }
+    if (l >= 0) {
+      fLoop = L[l];
+      fGrab = beatAt(p.x()) - start();
+      fS->selectTrack(fLoop.track);
+      const bool hold = S->ses.pressOf(S->tracks[fLoop.track].id, fLoop.scene) == "hold";
+      fG = hold ? G::Hold : G::Loop;
+      if (hold) press(fLoop);
+      return true;
+    }
+    fS->select({}, false);
+    fG = G::Pan;
+    return true;
+  }
+  if (fG == G::None) return false;
+  if (e.kind == PointerEvent::Move) {
+    if (fG == G::Pan) { fS->scrollBy(-(p.x() - fP.x()) / fS->view().ppb, -(p.y() - fP.y())); fP = p; return true; }
+    if (fG == G::Eat) return true;
+    if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 4) return true;
+    if (!fMoved) { fMoved = true; fT->invalidate(); }
+    edge(p);
+    carry(p);
+    return true;
+  }
+  if (e.kind != PointerEvent::Up) return false;
+  const G g = fG;
+  const bool moved = fMoved;
+  const song::Clip* k = inHand();
+  const Zone z = zoneAt(p);
+  const Target t = k ? target(p, *k) : Target();
+  const double len = k ? drawnLen(*k, kShelfBars) : 0, b = std::clamp(beatAt(p.x()) - fGrab, 2 * minBeat(), std::min(-len, 0.0));
+  const double yo = yoOf(p.y() - (g == G::Card ? fGrabY : cardHeight() / 2));
+  fG = G::None;
+  fMoved = false;
+  if (g == G::Hold) fS->launcher().release(fS->beatNow());
+  if (g == G::Pan || g == G::Eat) return true;
+  fT->invalidate();
+  if (!moved) {
+    if (g == G::Card) listen(fCard);
+    else if (g == G::Loop) press(fLoop);
+    return true;
+  }
+  if (!k) return true;
+  const std::string from = S->tracks[std::clamp(fLoop.track, 0, (int)S->tracks.size() - 1)].id;
+  if (z == Zone::Shelf) {
+    if (p.x() >= xOf(0) && g == G::Card) return true;
+    double y = yo;
+    if (g == G::Card) { if (S->moveParked(fCard, b, yo)) done(); }  // by hand it may lie on another one
+    else { const double x = freeSpot(b, y, len); if (!S->parkLoop(from, fLoop.scene, x, y).empty()) done(); }
+    return true;
+  }
+  if (t.track < 0) return true;
+  if (!t.ok) { fS->hNotify("This clip does not fit this track.", 0); return true; }
+  const std::string to = S->tracks[t.track].id;
+  if (g == G::Card) {
+    if (t.dock) { if (!S->parkedToDock(fCard, to).empty()) done(); }
+    else if (S->parkedToSong(fCard, to, t.beat)) done(true);
+  } else if (t.dock) {
+    if (to != from) {
+      if (const auto* st = fS->launcher().state(from); st && (st->playing == fLoop.scene || st->queued == fLoop.scene)) fS->launcher().stop(from, fS->beatNow());
+      if (S->dockMove(from, fLoop.scene, to)) done();
+    }
+  } else if (S->loopToSong(from, fLoop.scene, to, t.beat)) {
+    done(true);
+  }
+  return true;
+}
+
+bool LoopDock::rulerPointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind != PointerEvent::Down || !fS->song() || p.x() >= xOf(0)) return false;
+  if (recordDot().makeOutset(3, 3).contains(p.x(), p.y()) && e.button == 0) { fS->hCommand("ses.record"); fS->ruler()->invalidate(); return true; }
+  if (menuButton().makeOutset(1, 3).contains(p.x(), p.y()) || e.button == 1) { menu(e.button == 1 ? SkPoint{winPt(p).x(), fS->ruler()->winRect().top() + p.y()} : SkPoint{winPt({menuButton().left(), 0}).x(), fS->ruler()->winRect().bottom()}); return true; }
+  return true;  // no song there to locate to
+}
+
+// ---- a song clip dragged out of the song
+
+bool LoopDock::drag(const std::string& clipId, SkPoint p, double grab) {
+  fClip = clipId;
+  fGrab = grab;
+  edge(p);
+  const Zone z = zoneAt(p);
+  if (z != fZone) { fZone = z; fT->invalidate(); }
+  if (z == Zone::None) { fClip.clear(); return false; }
+  carry(p);
+  return true;
+}
+void LoopDock::dragEnd() {
+  if (fZone != Zone::None) fT->invalidate();
+  fZone = Zone::None;
+  fClip.clear();
+}
+bool LoopDock::drop(const std::string& clipId, SkPoint p, bool copy) {
+  const Zone z = fZone;
+  const double grab = fGrab;
+  dragEnd();
+  song::Song* S = fS->song();
+  int a, b;
+  if (z == Zone::None || !S || !S->findClip(clipId, a, b)) return false;
+  const song::Clip k = S->tracks[a].clips[b];
+  if (z == Zone::Shelf) {
+    const double len = drawnLen(k, kShelfBars);
+    double yo = yoOf(p.y() - cardHeight() / 2);
+    const double at = freeSpot(std::clamp(beatAt(p.x()) - grab, minBeat(), std::min(-len, 0.0)), yo, len);
+    if (S->parkClip(clipId, at, yo, copy).empty()) return true;
+    done(!copy);
+    if (!fToldShelf) fS->hNotify("Parked in the clip dock. Click it to listen, drag it onto a track to use it.", 0);
+    fToldShelf = true;
+    return true;
+  }
+  int ti = target(p, k).track;
+  if (ti < 0 || !S->fits(ti, k)) ti = a;
+  if (S->dockClip(clipId, S->tracks[ti].id, !copy).empty()) return true;
+  done(!copy);
+  if (!fToldDock) fS->hNotify("Docked as a loop: click it to play it instead of the track's song clips. The notch at the song start hands the track back.", 0);
+  fToldDock = true;
+  return true;
+}
+
+// ================================================================================================== menus
+
+namespace {
+MenuItem item(const std::string& l, std::function<void()> f, bool danger = false) {
+  MenuItem m;
+  m.label = l;
+  m.run = std::move(f);
+  m.danger = danger;
+  return m;
+}
+MenuItem pick(const std::string& l, bool on, std::function<void()> f) {
+  MenuItem m = item(l, std::move(f));
+  m.check = true;
+  m.checked = on;
+  return m;
+}
+}  // namespace
+
+void LoopDock::menu(SkPoint at) {
+  ArrangeScreen* A = fS;
+  song::Song* S = A->song();
+  if (!S || !A->window()) return;
+  std::vector<MenuItem> m;
+  m.push_back(pick("Record the loops into the song", A->hCommandOn("ses.record"), [A] { A->hCommand("ses.record"); A->ruler()->invalidate(); }));
+  m.push_back(item("Stop all loops", [A] { A->launcher().stopAll(A->beatNow()); }));
+  m.push_back(item("All tracks back to the song", [A] { A->launcher().backAll(A->beatNow()); }));
+  m.push_back({"-"});
+  MenuItem g;
+  g.label = "Loop dock grid";
+  for (const Style& s : dockStyles()) g.kids.push_back(pick(s.name, gridL == s.id, [A, id = std::string(s.id)] { A->setGridStyle(true, id); }));
+  m.push_back(g);
+  m.push_back({"-"});
+  MenuItem e = item("Empty the clip dock", [this] { if (fS->song()->removeParked("")) done(); }, true);
+  e.disabled = S->shelf.empty();
+  m.push_back(e);
+  MenuItem d = item("Empty the loop dock", [this] { fS->launcher().stopAll(fS->beatNow()); if (fS->song()->emptyDock()) done(); }, true);
+  d.disabled = !S->ses.anyDock();
+  m.push_back(d);
+  openMenu(*A->window(), std::move(m), at);
+}
+
+void LoopDock::cardMenu(const std::string& id, SkPoint at) {
+  std::vector<MenuItem> m;
+  m.push_back(item(fHear.id == id ? "Stop listening" : "Listen", [this, id] { listen(id); }));
+  m.push_back(item("Remove from the clip dock", [this, id] { if (fS->song()->removeParked(id)) done(); }, true));
+  openMenu(*fS->window(), std::move(m), at);
+}
+
+void LoopDock::loopMenu(const Loop& l, SkPoint at) {
+  song::Song* S = fS->song();
+  const song::Track& t = S->tracks[l.track];
+  const std::string tid = t.id, sid = l.scene;
+  const song::SlotClip& k = *S->ses.slot(tid, sid);
+  const song::LaunchState* st = fS->launcher().state(tid);
+  const bool on = st && (st->playing == sid || st->queued == sid);
+  auto set = [this, tid, sid](const char* key, fm::Value v) { if (fS->song()->setSlotKey(tid, sid, key, std::move(v))) done(); };
+  std::vector<MenuItem> m;
+  m.push_back(item(on ? "Stop this loop" : "Start this loop", [this, on, tid, l] { if (on) fS->launcher().stop(tid, fS->beatNow()); else press(l); inval(); }));
+  if (st) m.push_back(item("Hand " + t.name + " back to the song", [this, tid] { fS->launcher().back(tid, fS->beatNow()); fT->invalidate(); }));
+  if (k.midi) m.push_back(item("Edit notes", [this, tid, sid] { fS->hEditSlot(tid, sid); }));
+  m.push_back({"-"});
+  MenuItem c;
+  c.label = "A click on it";
+  const std::string pr = S->ses.pressOf(tid, sid);
+  c.kids.push_back(pick("Starts and stops", pr == "tog", [set] { set("pm", fm::Value()); }));
+  c.kids.push_back(pick("Plays while held", pr == "hold", [set] { set("pm", fm::Value::str("hold")); }));
+  c.kids.push_back(pick("Restarts it", pr == "re", [set] { set("pm", fm::Value::str("re")); }));
+  m.push_back(c);
+  MenuItem f;
+  f.label = "After it has played";
+  const std::string then = k.then, orThen = k.orThen;
+  const int n = k.loops;
+  const double chance = k.chance;
+  auto follow = [this, tid, sid, orThen, chance](const std::string& a, int times) { if (fS->song()->setSlotFollow(tid, sid, a, a.empty() ? "" : orThen, chance, times)) done(); };
+  for (auto [id, name] : std::vector<std::pair<std::string, std::string>>{{"", "Keeps looping"}, {"next", "The next loop of this track"}, {"prev", "The previous loop of this track"}, {"rand", "Any loop of this track"},
+                                                                         {"other", "Another loop of this track"}, {"again", "Starts again"}, {"stop", "Stops"}})
+    f.kids.push_back(pick(name, then == id, [follow, id = id, n] { follow(id, n); }));
+  f.kids.push_back({"-"});
+  for (int v : {1, 2, 4, 8}) {
+    MenuItem q = pick(std::to_string(v) + (v == 1 ? " time" : " times"), n == v, [follow, then, v] { follow(then, v); });
+    q.disabled = then.empty();
+    f.kids.push_back(q);
+  }
+  m.push_back(f);
+  MenuItem len;
+  len.label = "Loop length";
+  for (double b : {1.0, 2.0, 4.0, 8.0, 16.0, 32.0})
+    len.kids.push_back(pick(b < 4 ? std::to_string((int)b) + (b == 1 ? " beat" : " beats") : std::to_string((int)b / 4) + (b == 4 ? " bar" : " bars"), std::fabs(k.len - b) < 1e-6,
+                            [this, tid, sid, b] { if (fS->song()->setSlotLen(tid, sid, b)) done(); }));
+  m.push_back(len);
+  m.push_back({"-"});
+  m.push_back(item("Park a copy in the clip dock", [this, tid, sid] {
+    const song::SlotClip* k = fS->song()->ses.slot(tid, sid);
+    if (!k) return;
+    double yo = cardHeight() + 8;
+    const double len = drawnLen(*k, kShelfBars), b = freeSpot(start(), yo, len);
+    if (fS->song()->parkLoop(tid, sid, b, yo).empty()) return;
+    done();
+    if (fS->view().y0 > -yo - 6) { fS->view().y0 = -(float)yo - 6; fS->viewChanged(); }
+  }));
+  m.push_back(item("Remove from the dock", [this, tid, sid, on] {
+    if (on) fS->launcher().stop(tid, fS->beatNow());
+    if (fS->song()->clearSlot(tid, sid)) done();
+  }, true));
+  openMenu(*fS->window(), std::move(m), at);
+}
+
+}  // namespace fn::ui

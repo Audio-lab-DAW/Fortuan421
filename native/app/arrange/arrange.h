@@ -18,6 +18,7 @@
 
 #include "core/ui/materials.h"
 #include "arrange/frame_bars.h"
+#include "arrange/loop_dock.h"
 #include "clips/clips.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkPicture.h"
@@ -270,12 +271,14 @@ class ArrangeScreen : public View, public ClipsHost {
   void setMode(Mode m);
   Mode mode() const { return fMode; }
   void setDock(bool on);
-  bool dockShown() const { return fDockOn; }
+  bool dockShown() const { return fDockOn; }   // the space left of the song start is in view
+  void setGridStyle(bool dock, const std::string& id);  // the grid in the loop dock / after the song end
+  std::function<void(const char* key, const std::string& value)> onPref;  // set by AppCore: writes a setting
   void toSlot(const std::string& clipId);   // copy a song clip into the Clips view (first free scene of its track)
   void toDock(const std::string& clipId);   // park a copy in the loop dock
   song::Launcher& launcher() { return fLaunch; }
   ClipsView* clipsView() const { return fClipsV; }
-  LoopDock* dock() const { return fDock; }
+  LoopDock* dock() const;
   LiveView* live() const { return fLive; }
   int latency = 0;                          // 0 off, 1 auto, 2 on
   bool latencyActive() const { return latency == 2 || (latency == 1 && (fMode != Mode::Arrangement || fLaunch.anyPlaying())); }
@@ -336,7 +339,6 @@ class ArrangeScreen : public View, public ClipsHost {
   Mode fMode = Mode::Arrangement;
   bool fDockOn = false;
   View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr;
-  LoopDock* fDock = nullptr;
   ClipsView* fClipsV = nullptr;
   LiveView* fLive = nullptr;
   Button *fModeBtn[3] = {nullptr, nullptr, nullptr}, *fDockBtn = nullptr, *fLatBtn = nullptr;
@@ -394,7 +396,7 @@ class ArrangeScreen : public View, public ClipsHost {
 // the clips area
 class ArrTimeline : public View {
  public:
-  explicit ArrTimeline(ArrangeScreen* s) : fS(s) { grow(); clips = true; outset = 0; }
+  explicit ArrTimeline(ArrangeScreen* s) : dock(s, this), fS(s) { grow(); clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
@@ -407,9 +409,11 @@ class ArrTimeline : public View {
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
   double beatAt(float x) const { return fS->fV.x0 + x / fS->fV.ppb; }
   int picturesBuilt = 0, clipsDrawn = 0;
+  LoopDock dock;                  // the space outside the song (loop_dock.h)
+  // a clip's notes or waveform in clip beats x 0..1, recorded once
+  sk_sp<SkPicture> clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute = false);
 
  private:
-  sk_sp<SkPicture> picture(int track, int clip, const Theme& th);
   void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
   void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
   void drawLane(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h, double b0, double b1);
@@ -440,6 +444,8 @@ class ArrTimeline : public View {
   SkRect fBox = SkRect::MakeEmpty();
   ArrHit fHover;
 };
+
+inline LoopDock* ArrangeScreen::dock() const { return &fTimeline->dock; }
 
 class ArrHeaders : public View {
  public:

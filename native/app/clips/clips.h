@@ -130,29 +130,6 @@ class ClipsView : public View {
   Button *fQ, *fRec;
 };
 
-// the loop dock: a strip left of the song start, one row per track (lined up with the arrangement), one column per dock loop
-class LoopDock : public View {
- public:
-  explicit LoopDock(ClipsHost* h) : fH(h) { clips = true; outset = 0; }
-  void paint(SkCanvas* c, const Ctx& x) override;
-  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the sweeping lines (task SPB)
-  bool pointer(const PointerEvent& e, SkPoint p) override;
-  bool scroll(const ScrollEvent& e, SkPoint p) override;
-  void beatTo(double beat);
-  void dataChanged() { relayout(); invalidate(); }
-  float wantedWidth() const;
-  std::vector<int> dockScenes() const;                 // scene indexes of the "Dock N" scenes
-  SkRect cellRect(int track, int col) const;           // in local points
-  static constexpr float kHead = 30, kColW = 54;  // kHead = the arrangement ruler's height (ArrRuler::kH, task WLP)
- private:
-  void cellMenu(int track, int col, SkPoint at);
-  void headMenu(SkPoint at);
-  SkPoint winPt(SkPoint p) const { SkRect r = winRect(); return {r.left() + p.x(), r.top() + p.y()}; }
-  void lines(const std::function<void(const SkRect&)>& f) const;
-  ClipsHost* fH;
-  LineSet fLines;
-};
-
 // the Live view: one playhead loops a page of N bars; every track is a row of 8 step pads (display only, they never catch the mouse)
 class LivePads : public View {
  public:

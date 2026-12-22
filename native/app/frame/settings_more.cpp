@@ -96,6 +96,9 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   if (R* r = row(t, "arrange.snap"))
     r->options = {"off|Off", "bar|1 bar", "1/2|1/2", "1/4|1/4", "1/8|1/8", "1/16|1/16", "1/32|1/32"};
   append(t, "arrange", {
+    H("Outside the song"),
+    C("arrange.gridAfter", "Grid after the song end", "fade", {"fade|Fade out", "hatch|Fine hatch", "dots|Dots", "bars|Dashed bar lines", "cross|Crosses", "none|Nothing"}, "How the empty space right of the song end is drawn", "outside empty"),
+    C("arrange.gridDock", "Grid in the loop dock", "ladder", {"ladder|Length ladder with dotted bar lines", "beat|Beat dots on each row", "weave|Woven tray", "hatch|Fine hatch", "dots|Dots", "bars|Dashed bar lines", "cross|Crosses", "none|No grid"}, "How the loop dock, left of the song start, is drawn", "outside loops"),
     H("Zoom and scroll"),
     C("arrange.zoomKey", "Zoom", "ctrl", kModKeys, "Hold the key and scroll (Ctrl is also Cmd on a Mac)", "wheel modifier"),
     C("arrange.heightKey", "Track height", "alt", kModKeys, "Hold the key and scroll: all tracks taller or shorter", "wheel modifier"),

@@ -143,7 +143,7 @@ int main(int argc, char** argv) {
   song::Song* S = A->song();
   song::Launcher& L = A->launcher();
   check(S && S->ses.scenes.empty() && !S->ses.anyDock(), "the song starts with no scenes");
-  check(A->mode() == ui::ArrangeScreen::Mode::Arrangement && A->clipsView()->hidden() && A->live()->hidden() && A->dock()->hidden(), "the arrangement is the first view");
+  check(A->mode() == ui::ArrangeScreen::Mode::Arrangement && A->clipsView()->hidden() && A->live()->hidden() && !A->dockShown(), "the arrangement is the first view");
 
   // two MIDI clips on two different tracks
   std::string cid[2], tid[2];
@@ -442,29 +442,141 @@ int main(int argc, char** argv) {
 
   // ---- loop dock
   A->setMode(ui::ArrangeScreen::Mode::Arrangement);
-  check(!A->dockShown(), "the dock is hidden while there are no dock loops");
+  ui::LoopDock* D = A->dock();
+  ui::ArrTimeline* TL = A->timeline();
+  auto tlPt = [&](float x, float y) { SkRect r = TL->winRect(); return SkPoint{r.left() + x, r.top() + y}; };
+  auto ptr = [&](PointerEvent::Kind k, SkPoint w) { app.pointer({k, w.x(), w.y(), 0, 1, 0}); };
+  auto drag = [&](SkPoint a, SkPoint b, int steps = 8) {
+    ptr(PointerEvent::Down, a);
+    for (int i = 1; i <= steps; ++i) { ptr(PointerEvent::Move, {a.x() + (b.x() - a.x()) * i / steps, a.y() + (b.y() - a.y()) * i / steps}); frame(); }
+    ptr(PointerEvent::Up, b);
+    settle(0.2);
+  };
+  check(!A->dockShown() && A->view().x0 >= 0, "the dock is out of view at the song start");
   A->toDock(cid[0]);
   settle(0.3);
-  check(A->dockShown() && !A->dock()->hidden() && S->ses.anyDock() && A->dock()->dockScenes().size() == 1, "Park in the loop dock opens the dock with one loop");
+  check(A->dockShown() && A->view().x0 < 0 && S->ses.anyDock() && D->loops().size() == 1, "Park in the loop dock shows the dock with one loop");
   check(G->rows().size() == S->ses.scenes.size() - 1, "dock scenes stay out of the Clips grid");
   int ti0 = S->trackIndex(tid[0]);
-  A->view().y0 = 0;
-  A->viewChanged();
+  A->view().ppb = 12;
+  A->setDock(true);
   settle(0.2);
-  SkRect dr = A->dock()->cellRect(ti0, 0), hr = A->headers()->winRect();
-  check(std::fabs((A->dock()->winRect().top() + dr.top()) - (hr.top() + A->rowTop(ti0))) < 6, "the dock row lines up with the track row");
+  const std::string ds = D->loops()[0].scene;
+  SkRect dr = D->loopRect(tid[0], ds);
+  const double dlen = S->ses.slot(tid[0], ds)->len;
+  check(std::fabs(dr.width() - std::min(dlen, 64.0) * 12) < 1 && std::fabs(dr.left() - TL->xOf(D->start())) < 1, "the loop has its real length from the dock's start line");
+  check(dr.top() >= A->rowTop(ti0) - A->view().y0 && dr.bottom() <= A->rowTop(ti0) + A->rowHeight(ti0) - A->view().y0, "it sits on its track's row");
   shot("loop-dock");
   gLog.clear();
   L.stopAll(A->beatNow());
   L.reset();
-  click(winOf(A->dock(), dr));
-  check(L.state(tid[0]) && L.state(tid[0])->playing != "" && L.only() && A->playing(), "a click on a dock loop while stopped plays that loop alone");
+  const SkPoint onLoop = tlPt(std::max(dr.left(), 0.f) + 20, dr.centerY());
+  click(onLoop);
+  check(L.state(tid[0]) && L.only() && A->playing(), "a click on a dock loop while stopped plays that loop alone");
   for (int i = 0; i < 400 && L.state(tid[0])->playing.empty(); ++i) frame();
+  settle(0.3);
+  check(D->notchLit(ti0), "the notch on the line at the song start is lit while the track plays its loop");
   shot("loop-dock-playing");
-  click(winOf(A->dock(), dr));
+  click(onLoop);
   check(L.state(tid[0])->stopQ, "a second click stops the loop at the next bar");
   for (int i = 0; i < 400 && A->playing(); ++i) frame();
   check(!A->playing() && !L.only() && !L.state(tid[0]), "the last loop's end stops the play and the track is back with the song");
+  A->play(0);
+  settle(0.1);
+  A->setDock(true);
+  click(onLoop);
+  for (int i = 0; i < 400 && (!L.state(tid[0]) || L.state(tid[0])->playing.empty()); ++i) frame();
+  A->setDock(true);
+  SkRect nr = D->notchRect(ti0);
+  click(tlPt(nr.centerX(), nr.centerY()));
+  check(L.state(tid[0]) && L.state(tid[0])->backQ, "a click on the lit notch hands the track back to the song");
+  A->stop();
+  L.reset();
+  A->setDock(true);
+  settle(0.2);
+
+  // drag a loop into the song: a copy where it is dropped
+  {
+    const size_t n = S->tracks[ti0].clips.size(), steps = S->history().undoSteps().size();
+    const double x0was = A->view().x0;
+    A->view().x0 = -20; A->view().ppb = 12; A->viewChanged(); settle(0.1);
+    dr = D->loopRect(tid[0], ds);
+    const SkPoint g = tlPt(std::max(4.f, dr.left() + 8), dr.centerY());
+    const double grab = TL->beatAt(g.x() - TL->winRect().left()) - D->start();
+    drag(g, tlPt(TL->xOf(32 + grab), dr.centerY()));
+    check(S->tracks[ti0].clips.size() == n + 1 && S->tracks[ti0].clips.back().start == 32 && S->ses.slot(tid[0], ds), "a loop dragged into the song leaves a copy there");
+    check(S->history().undoSteps().size() == steps + 1 && A->undo() && S->tracks[ti0].clips.size() == n, "that is one undo step");
+    A->view().x0 = x0was;
+  }
+  // drag a song clip into the loop dock, and up into the clip dock
+  {
+    A->view().ppb = 6; A->view().x0 = -60; A->view().y0 = 0; A->viewChanged(); settle(0.1);
+    int ci = -1, td = -1;
+    for (size_t t = 0; t < S->tracks.size() && td < 0; ++t)
+      for (size_t j = 0; j < S->tracks[t].clips.size() && !S->tracks[t].hidden && !S->tracks[t].bus; ++j) {
+        const SkRect q = TL->clipRect((int)t, (int)j);
+        if (S->tracks[t].clips[j].midi && !S->tracks[t].clips[j].notes.empty() && q.left() < 900 && q.bottom() < TL->bounds().height() - 130) { ci = (int)j; td = (int)t; break; }
+      }
+    check(ci >= 0, "a clip to drag is in view");
+    if (ci >= 0) {
+      const std::string id = S->tracks[td].clips[ci].id;
+      const size_t n = S->tracks[td].clips.size(), loops = D->loops().size(), steps = S->history().undoSteps().size();
+      SkRect r = TL->clipRect(td, ci);
+      const SkPoint from = tlPt(r.left() + std::min(30.f, r.width() / 2), r.centerY());
+      drag(from, tlPt(TL->xOf(-12), r.centerY()));
+      check(S->tracks[td].clips.size() == n - 1 && D->loops().size() == loops + 1, "a clip dragged left of the song start becomes a loop of its track");
+      check(S->history().undoSteps().size() == steps + 1 && A->undo() && S->tracks[td].clips.size() == n && D->loops().size() == loops, "one undo brings it back");
+      A->view().x0 = -60; A->view().y0 = -120; A->viewChanged(); settle(0.1);
+      r = TL->clipRect(td, ci);
+      const SkPoint up = tlPt(r.left() + std::min(30.f, r.width() / 2), std::min(r.centerY(), TL->bounds().height() - 10));
+      ptr(PointerEvent::Down, up);
+      ptr(PointerEvent::Move, {up.x() - 20, up.y() - 20}); frame();
+      ptr(PointerEvent::Move, tlPt(TL->xOf(-20), 60)); settle(0.1);
+      shot("clip-dock-drag");
+      ptr(PointerEvent::Up, tlPt(TL->xOf(-20), 60)); settle(0.2);
+      check(S->shelf.size() == 1 && S->tracks[td].clips.size() == n - 1, "a clip dragged above the tracks is parked and leaves the song");
+      SkRect cr = S->shelf.empty() ? SkRect::MakeEmpty() : D->cardRect(0);
+      shot("clip-dock");
+      const int on0 = A->engine().notesOn, pv0 = A->engine().previewsPlayed;
+      click(tlPt(cr.centerX(), cr.centerY()));
+      settle(0.5);
+      check((A->engine().notesOn > on0 || A->engine().previewsPlayed > pv0) && (!D->listening().empty() || S->shelf[0].clip.len < 1), "a click on a parked clip plays it");
+      const std::string l0 = D->listening();
+      if (!l0.empty()) { click(tlPt(cr.centerX(), cr.centerY())); check(D->listening().empty() && (A->engine().notesOn == on0 || A->engine().notesOff > 0), "a second click stops it"); }
+      const size_t m = S->tracks[td].clips.size();
+      cr = D->cardRect(0);
+      drag(tlPt(cr.left() + 6, cr.centerY()), tlPt(TL->xOf(16) + 6, A->rowTop(td) - A->view().y0 + 20));
+      check(S->tracks[td].clips.size() == m + 1 && S->shelf.size() == 1, "a parked clip dragged onto a track leaves a copy there and stays parked");
+      A->undo();
+      check(S->parkedToDock(S->shelf[0].id, S->tracks[td].id).size() > 0 && A->undo(), "a parked clip can become a loop");
+    }
+  }
+  // long clips fold: 16 bars in the loop dock, 8 in the clip dock
+  {
+    S->setSlotLen(tid[0], ds, 160);
+    A->edited(false);
+    dr = D->loopRect(tid[0], ds);
+    check(D->bars() == 16 && std::fabs(dr.width() - 64 * A->view().ppb) < 1, "a 40 bar loop is drawn 16 bars long and the dock grows to 16 bars");
+    A->setDock(true); A->view().ppb = 9; A->setDock(true); settle(0.2);
+    shot("loop-dock-folded");
+    A->undo();
+    check(D->bars() == 8, "the dock is 8 bars again");
+  }
+  // the grids
+  for (auto& s : ui::LoopDock::dockStyles()) A->setGridStyle(true, s.id), frame();
+  for (auto& s : ui::LoopDock::rightStyles()) A->setGridStyle(false, s.id), frame();
+  A->setGridStyle(true, "beat"); A->setGridStyle(false, "hatch");
+  A->view().ppb = 6; A->view().x0 = -60; A->viewChanged(); settle(0.1);
+  shot("grid-beat");
+  A->view().x0 = S->endBeat - 40; A->viewChanged(); settle(0.1);
+  shot("grid-hatch");
+  A->setGridStyle(true, "ladder"); A->setGridStyle(false, "fade"); settle(0.1);
+  shot("grid-fade");
+  check(app.frame().prefs.text("arrange.gridAfter") == "fade" && app.frame().prefs.text("arrange.gridDock") == "ladder", "the grid choice is a setting");
+  A->view().ppb = 12; A->setDock(true); A->setDock(false);
+  check(A->view().x0 == 0 && !A->dockShown(), "the dock button goes back to the song start");
+  A->zoomAt(0.5, 400);
+  check(A->view().x0 >= 0, "zooming out never slides into the dock");
   L.reset();
 
   // ---- Live view

@@ -172,13 +172,13 @@ linked engine and checks the scene plays the render.
 ## Stage 11: Clips view, loop dock, Live view, Latency (task NUI11)
 
 - Data: `Song::ses` (native/app/song/ses.cpp) = the page's S.ses: scenes `sc`, slots `sl[track][scene]` (normal clips, start 0, len = loop), quantise `q`. Scenes named "Dock N" are the loop dock's loops; the Clips grid leaves them out. Every edit is one undo step; saved in the .421 as the page does.
-- Launcher (native/app/song/launcher.cpp, no drawing): launch / scene / stop / back. A launch is sent at once to the engine with the beat of the next launch point (now / 1 beat / 1, 2, 4 bars): `Engine::launch` = the 'clips' command (switched on the frame, no reload). Slot loops are fed 128 beats at a time. A scene reload (any song edit that reloads the engine) hands every track back to its song clips. MIDI slots only; audio slots wait for the warp/stretch stage.
-- Views (native/app/clips/clips.cpp): `ClipsView` (toolbar + grid: scenes down, tracks across, stop buttons, scene menu, cell menu, loop length), `LoopDock` (left of the song start, lines up with the track rows, one column per dock loop, sweeping line, click = launch / hand back), `LiveView` (one playhead loops a page of 1/2/4/8/16/32 bars, 8 step pads per track, display only, length change waits for the pass end, the engine loop is set without touching the song's loop).
-- Arrange screen: Arrangement / Clips / Live buttons + Dock + Latency in the top bar (arrange_clips.cpp); clip menu: "Copy to the Clips view", "Park in the loop dock". Latency Off / Auto / On: clips are drawn without note or waveform pictures (Auto = Clips or Live view open, or a loop playing); meters are never touched.
-- Drawing cost: progress lines and sweep lines invalidate only their own strip; Clips view full redraw 2.5 ms (CPU raster, 1440x900), a playing frame redraws ~7% of the window (the top bar clock included).
-- Test: `fortuan_native_clips_test` (ctest clips), ~60 checks with real pointer events and a recording engine.
-- Follow-up in the same PR: drag a slot to another scene row (Alt copies), rename scene / clip (small modal text box, `askText`), clip-only play (Play or the first launch in the Clips view silences the MIDI tracks that are not launched; Back to arrangement restores them).
-- Not done (later): drag from the arrangement into the grid / dock (menus do it now); audio slots (need the engine's aclips launch + warp); record into slots; scene tempo; Live pages with their own clip sets and tap-to-fill pads (Push, stage 12); Latency kept in Settings; engine dual path.
+- Launcher (native/app/song/launcher.cpp, no drawing): launch / scene / stop / back, follow actions, launch modes (Trigger / Toggle / Hold), legato, own quantise. Each launch sends the whole plan of the track (what plays now up to the launch point, then the launched clip) with `Engine::launch` = the 'clips' command, which waits for the beat; a newer plan replaces a waiting one. Note and audio slots. When the engine answers `reload` the screen reloads and the launches are sent again.
+- Views (native/app/clips/clips.cpp): `ClipsView` (toolbar + grid + clip box; select, drag, keyboard, menus, scenes from sections, Capture, Record to song), `LiveView` (one playhead loops a page of 1/2/4/8/16/32 bars, 8 step pads per track, display only). A double-click on a slot opens its notes in the piano roll.
+- Loop dock and clip dock (native/app/arrange/loop_dock.{h,cpp}): no view of its own, it is part of `ArrTimeline`. The loops lie at negative beats left of the song start at their real length (longer than 16 bars: folded, with a tag that says the real length), the clip dock (`Song::shelf`, parked clips) above the first track (folded from 8 bars). Click = launch / hand back, drag = move between song, loop dock and clip dock (one undo step), double-click a parked clip = listen, right-click = menus, ruler = play all, record dot, 1 2 4 8 bars. The lines over playing loops are drawn in the timeline's overlay, so a frame of play repaints nothing.
+- Grids outside the song: Settings `arrange.gridDock` (left of the start) and `arrange.gridAfter` (after the end), also in the Grid menu.
+- Arrange screen: Arrangement / Clips / Live buttons + Dock + Latency (arrange_clips.cpp); clip menu: "Copy to the Clips view", "Park in the loop dock". Latency Off / Auto / On: clips are drawn without note or waveform pictures; meters are never touched.
+- Test: `fortuan_native_clips_test` (ctest clips) with real pointer events and a recording engine; `fortuan_native_play_test` launches a note slot and an audio slot in the real engine.
+- Not done (later): looping envelopes with their own length; Live pages with their own clip sets; record into slots; scene tempo; time signatures other than 4/4; devices on clips inside slots.
 
 ## The web app's frame (task WLP stream 1, 21 Dec 2026)
 
@@ -188,7 +188,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   the status line, then Grid (snap), Overlap (only Overlap works natively; the other drag modes are listed, greyed),
   the left/right tool picks, Auto (Read / Touch / Latch), Archive, Follow, undo/redo, Time Machine, help, notices.
 - **Ruler** (`ArrRuler::kH` = 30): bar numbers, then the time (m:ss) row that is also the loop strip, then each section as a
-  line in its colour. The playhead is the page's grey pin. `LoopDock::kHead` must equal `ArrRuler::kH`.
+  line in its colour. The playhead is the page's grey pin.
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
   `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips / Live switch, the
   Mixer button and the simple CPU meter (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).

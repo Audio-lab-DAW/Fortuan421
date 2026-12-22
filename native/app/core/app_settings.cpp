@@ -160,8 +160,11 @@ void AppCore::wireSettings() {
     w.invert = p.flag("arrange.zoomInvert");
     w.pinch = p.flag("arrange.pinch");
     fArr->wheel = w;
+    fArr->setGridStyle(false, p.text("arrange.gridAfter"));
+    fArr->setGridStyle(true, p.text("arrange.gridDock"));
   };
   wheel();
+  fArr->onPref = [this](const char* key, const std::string& v) { if (fFrame->prefs.text(key) != v) fFrame->prefs.set(key, frame::Json(v)); };
 
   // ---- the outputs and inputs of this computer, as drop-downs
   frame::settingChoices()["audio.output"] = {"|System default"};

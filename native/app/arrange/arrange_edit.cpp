@@ -456,7 +456,7 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at) {
   if (c.midi) { std::string cid = id; add("Open in piano roll", [this, cid] { openPianoRoll(cid); }, "P"); items.push_back({"-"}); }
   add("Split at playhead", [this] { splitAtPlayhead(); }, "⌘E");
   add("Duplicate", [this] { duplicateSelection(); }, "⌘D");
-  if (sel.size() == 1 && c.midi) {
+  if (sel.size() == 1) {
     std::string cid0 = id;
     add("Copy to the Clips view", [this, cid0] { toSlot(cid0); });
     add("Park in the loop dock", [this, cid0] { toDock(cid0); });
@@ -652,7 +652,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   }
   SkRect body = SkRect::MakeLTRB(r.left(), r.top() + 16, r.right(), r.bottom() - 3);
   if (body.height() > 3 && r.width() > 2 && !fS->latencyActive()) {   // Latency: no waveform / note pictures
-    sk_sp<SkPicture> pic = picture(ti, ci, th);
+    sk_sp<SkPicture> pic = clipPicture(k, t.color, th, t.mute);
     SkMatrix m = SkMatrix::Translate(xOf(k.start), body.top());
     m.preScale((float)fS->fV.ppb, body.height());
     c->save();
@@ -882,6 +882,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->fSong.get();
   if (!S) return e.kind == PointerEvent::Down;
   const bool free = e.mods & kShift;
+  if (fG == G::None && dock.pointer(e, p)) return true;  // left of the song start
   if (e.kind == PointerEvent::Move && fG == G::None && (!window() || window()->captured() != this)) {
     ArrHit h = hitAt(p);
     if (h.zone != fHover.zone || h.clipId != fHover.clipId || h.marker != fHover.marker) {
@@ -1019,6 +1020,14 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       }
       case G::Move: {
         const Orig& me = fOrig.back();
+        // out of the song: the clips wait at home while the pressed one is carried to the loop dock or the clip dock
+        if (!fCopied && fOrig.size() == 2) {
+          const bool was = dock.zone() != LoopDock::Zone::None;
+          if (dock.drag(me.id, p, fB0 - me.start)) {
+            if (!was) { S->moveClips({{me.id, me.start, me.track}}, false, true); fS->liveEdited(); }
+            return true;
+          }
+        }
         double d = fS->snapBeat(me.start + (b - fB0), free) - me.start;
         double lo = 1e300;
         for (const Orig& o : fOrig) lo = std::min(lo, o.start);
@@ -1182,6 +1191,12 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (g == G::Dot || g == G::Pencil || g == G::Trim || g == G::Bend) { S->endGesture(); fS->autoChanged(); return true; }
+    if (g == G::Move && dock.zone() != LoopDock::Zone::None) {
+      S->endGesture();
+      const std::string id = fOrig.back().id;
+      if (dock.drop(id, p, fCopy)) S->squashSince(fSteps0, S->undoLabel());  // one undo step
+      return true;
+    }
     if (g == G::Move && !fMoved && !fShiftOff.empty()) {  // Shift-click on a selected clip: it leaves the selection
       fS->sel.erase(fShiftOff);
       fShiftOff.clear();
@@ -1799,6 +1814,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
 
 bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->fSong.get();
+  if (fS->dock()->rulerPointer(e, p)) return true;
   const double b = fS->fV.x0 + p.x() / fS->fV.ppb;
   const bool free = e.mods & kShift;
   if (e.kind == PointerEvent::Down) {

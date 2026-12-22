@@ -13,9 +13,6 @@ void ArrangeScreen::layoutMode() {
   fLeftV->setHidden(!arr);
   fLineV->setHidden(!arr);
   fRightV->setHidden(!arr);
-  const bool dockOn = arr && fDockOn;
-  fDock->setHidden(!dockOn);
-  if (dockOn) fDock->width(fDock->wantedWidth());
   fClipsV->setHidden(fMode != Mode::Clips);
   fLive->setHidden(fMode != Mode::Live);
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
@@ -36,9 +33,22 @@ void ArrangeScreen::setMode(Mode m) {
 }
 
 void ArrangeScreen::setDock(bool on) {
-  fDockOn = on;
-  layoutMode();
-  if (on) { fDock->dataChanged(); viewChanged(); }
+  if (!fSong) return;
+  if (on && fMode != Mode::Arrangement) setMode(Mode::Arrangement);
+  fV.x0 = on ? dock()->openBeat() : std::max(0.0, fV.x0);
+  if (!on) fV.y0 = std::max(0.f, fV.y0);
+  viewChanged();
+}
+
+void ArrangeScreen::setGridStyle(bool left, const std::string& id) {
+  const auto& all = left ? LoopDock::dockStyles() : LoopDock::rightStyles();
+  if (std::none_of(all.begin(), all.end(), [&](const LoopDock::Style& s) { return id == s.id; })) return;
+  std::string& now = left ? dock()->gridL : dock()->gridR;
+  if (now == id) return;
+  now = id;
+  fTimeline->invalidate();
+  fRuler->invalidate();
+  if (onPref) onPref(left ? "arrange.gridDock" : "arrange.gridAfter", id);
 }
 
 void ArrangeScreen::setLatency(int m) {
