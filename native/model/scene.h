@@ -101,6 +101,15 @@ inline Value chanceNotes(const std::string& clipId, const Value& notes, int32_t 
     return makeArr(std::move(out));
 }
 
+// "FX off" on a track (t.fxByp): its effects are skipped, each keeps its own switch; devices that change the notes stay
+inline bool noteFxType(std::string_view t) { return t == "arp" || t == "mutil" || t == "bnotes" || t == "chord"; }
+// does this slot of a track's fx list reach the engine? (the scene's index counts these)
+inline bool fxInScene(const Value& f, bool byp) {
+    if (!truthy(f) || !truthy(f.get("type"))) return false;
+    Value on = f.get("on");
+    return !(on.isBool() && !on.boolean()) && !(byp && !noteFxType(f.get("type").str()));
+}
+
 class Builder {
 public:
     Builder(const Value& song, Options o = {}) : S_(song), opt_(o) {
@@ -133,7 +142,7 @@ public:
             n.set(key("kind"), Value::str(bus ? kind : (truthy(inst) ? "midi" : "audio")));
             n.set(key("vol"), Value::num(aud ? numOr0(t.get("vol")) * vcaGain(t) : 0));   // NUI8: times its VCA (ftF27G)
             n.set(key("pan"), Value::num(numOr0(t.get("pan"))));
-            n.set(key("fx"), fxList(t.get("fx")));
+            n.set(key("fx"), fxList(t.get("fx"), truthy(t.get("fxByp"))));
             // task WLP: the track's own Gain (trim dB), Width (%) and phase from the devices dock's track strip; the engine
             // puts them after the devices (scene_load.h, the track utility)
             if (t.get("trim").isNum() && t.get("trim").num() != 0) n.set(key("trim"), t.get("trim"));
@@ -315,12 +324,11 @@ private:
         for (const std::string& r : modSends(tid)) if (seen.insert(r).second) o.push_back(r);
         return o;
     }
-    Value fxList(const Value& list) const {   // nbFx
+    Value fxList(const Value& list, bool byp = false) const {   // nbFx
         std::vector<Value> out;
         for (size_t i = 0; i < list.size(); i++) {
             Value f = list.at(i);
-            if (!truthy(f) || !truthy(f.get("type"))) continue;
-            Value on = f.get("on"); if (on.isBool() && !on.boolean()) continue;
+            if (!fxInScene(f, byp)) continue;
             ObjBuilder o;
             o.set(key("type"), f.get("type"));
             Value id = f.get("id"); if (!id.isNull()) o.set(key("id"), id);

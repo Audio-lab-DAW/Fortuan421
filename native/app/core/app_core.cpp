@@ -12,6 +12,7 @@
 #include "bench/b1.h"
 #include "pianoroll/piano_roll.h"
 #include "clipfx/install.h"
+#include "clips/clips.h"
 #include "cmds/more_commands.h"
 #include "rest/rest.h"
 #include "lessons/lessons.h"
@@ -122,7 +123,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->trackKey = [this](int t, const char* k, fm::Value v) {
     song::Song* s = fArr->song();
     if (!s || t < 0 || t >= (int)s->tracks.size()) return;
-    s->label(std::string(k) == "trim" ? "Track gain" : std::string(k) == "width" ? "Track width" : "Track phase");
+    s->label(std::string(k) == "trim" ? "Track gain" : std::string(k) == "width" ? "Track width" : std::string(k) == "fxByp" ? "Track effects on / off" : "Track phase");
     s->setMixValue(t, k, std::move(v));
     fArr->edited(true);
   };
@@ -134,6 +135,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
+  };
+  fDevices->askName = [this](const std::string& title, const std::string& first, std::function<void(const std::string&)> done) {
+    ui::askText(fUi, title, first, std::move(done));
   };
   // stage 9b: Chord sets = its own drawer in the dock (Ilja 17 Dec, task BTS), the Chord Match preset picker
   fDevices->addDrawer("Chord sets", midiwin::makeChordPicker(midiwin::hub()), "Chord Match presets: pick the chord set the pads play");
@@ -166,6 +170,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fi.platform = FN_APP_PLATFORM;
   fFrame = std::make_unique<frame::AppFrame>(host, fUi, fi);
   fFrame->begin();
+  fFrame->prefs.define("devices.ownPresets", frame::Json(std::string()));
+  fDevices->setOwnPresets(fFrame->prefs.text("devices.ownPresets"));
+  fDevices->saveOwn = [this](const std::string& json) { fFrame->prefs.set("devices.ownPresets", frame::Json(json)); };
   fArr->onCommand = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP2: + Audio / + Instrument
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; }});

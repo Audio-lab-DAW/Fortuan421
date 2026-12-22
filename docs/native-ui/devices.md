@@ -77,5 +77,11 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - The Arpeggiator's `p.steps = [{v, tr}]` x 16 are drawn in its picture (`stepmap`).
 - MIDI Toolkit's "Project key" follows the song's `prKey {root, scale}`, picked in the note editor.
 
+## Own presets, effects on / off, right-click menus
+- Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset box lists them under "My presets"; Save, Save as, Rename and Delete are at the bottom of the same menu, and the arrows and the wheel step through them after the built-in ones. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.
+- Track effects on / off is the track's own `fxByp`: every device keeps its switch, note devices go on playing.
+- Right click on an effect or on the empty area: `DevicesDock::effectMenu` and `areaMenu`, in the old app's order.
+- Check in the whole app: `fortuan_native_extras_test`.
+
 ## Not done yet
-- Saved user presets. The Tuner has no pitch from the engine yet (needle = balance).
+- The Tuner has no pitch from the engine yet (needle = balance).

@@ -7,6 +7,7 @@
 
 #include "devices/mods.h"
 #include "devices/song_link.h"
+#include "scene.h"
 #include "song/knobs.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
@@ -51,6 +52,23 @@ DevicesDock::DevicesDock() {
   };
   fHost.knobMenu = [this](const DeviceState& s, const std::string& k, SkPoint at) { knobMenu(s, k, at); };
   fHost.look = [this](const std::string& id, const std::string& k) { return look ? look(pidOf(id, k)) : ui::DialLook(); };
+  fHost.ownNames = [this](const DeviceState& s) { return fOwn.names(s.type, s.inst); };
+  fHost.ownApply = [this](const std::string& id, const std::string& n) { ownApply(id, n); };
+  fHost.ownSave = [this](const DeviceState& s, const std::string& n) { ownSave(s, n); };
+  fHost.ownRename = [this](const DeviceState& s, const std::string& a, const std::string& b) {
+    if (fOwn.rename(s.type, s.inst, a, b) && saveOwn) saveOwn(fOwn.toText());
+  };
+  fHost.ownRemove = [this](const DeviceState& s, const std::string& n) {
+    if (fOwn.remove(s.type, s.inst, n) && saveOwn) saveOwn(fOwn.toText());
+  };
+  fHost.deviceMenu = [this](const std::string& id, SkPoint at) {
+    auto items = effectMenu(id);
+    if (window() && !items.empty()) openMenu(*window(), std::move(items), at);
+  };
+  fHost.panelOf = [this](const std::string& id) { return fChain->panel(id); };
+  fHost.askName = [this](const std::string& title, const std::string& first, std::function<void(const std::string&)> done) {
+    if (askName) askName(title, first, std::move(done));
+  };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
 
   // task WLP: the web dock: no button bar, only the "Devices" drop-down at the top right (browsers, drawers, tracks)
@@ -143,16 +161,119 @@ void DevicesDock::devicesMenu() {
   openMenu(*window(), items, {r.left(), r.bottom() + 2});
 }
 
-// FX on: every device of the track off, or (when all are off) on again; one step, a new scene
+// FX on / off: the track's effects are skipped, each device keeps its own switch (t.fxByp); one step, a new scene
 void DevicesDock::fxOnOff() {
+  if (fTrack < 0 || !trackKey) return;
+  flush();
+  trackKey(fTrack, "fxByp", fm::Value::boolean(!fxOff()));
+}
+
+bool DevicesDock::fxOff() const { return fTrack >= 0 && fm::scene::truthy(trackValue().get("fxByp")); }
+
+void DevicesDock::editFx(const std::function<void(std::vector<fm::Value>&)>& f) {
   if (fTrack < 0) return;
+  flush();
   fm::Value F = trackValue().get("fx");
-  if (!F.size()) return;
-  bool any = false;
-  for (size_t i = 0; i < F.size(); ++i) { fm::Value on = F.at(i).get("on"); any |= on.isNull() || (on.isBool() && on.boolean()); }
   std::vector<fm::Value> xs;
-  for (size_t i = 0; i < F.size(); ++i) xs.push_back(fm::objWith(F.at(i), fm::key("on"), fm::Value::boolean(!any)));
+  for (size_t i = 0; i < F.size(); ++i) xs.push_back(F.at(i));
+  f(xs);
   put("fx", fm::makeArr(std::move(xs)), true);
+}
+
+bool DevicesDock::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind != PointerEvent::Down || e.button != 1 || fTrack < 0 || !window() || !fMain->frame().contains(p.x(), p.y())) return false;
+  openMenu(*window(), areaMenu(), {e.x, e.y});
+  return true;
+}
+
+std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
+  const fm::Value f = deviceValue(id);
+  std::vector<ui::MenuItem> items;
+  if (!f.isObj()) return items;
+  ui::MenuItem head{fxTitle(f) + " \xC2\xB7 " + std::string(trackValue().get("name").str())};
+  head.head = true;
+  items.push_back(std::move(head));
+  // where the device is when the entry is picked (the menu may stay open while the song changes)
+  auto at = [id](const std::vector<fm::Value>& xs) {
+    for (size_t i = 0; i < xs.size(); ++i) if (xs[i].get("id").str() == id) return (int)i;
+    return -1;
+  };
+  const fm::Value on = f.get("on");
+  const bool isOn = !(on.isBool() && !on.boolean());
+  items.push_back({isOn ? "Turn off" : "Turn on", [this, at, isOn] {
+    editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) xs[(size_t)i] = fm::objWith(xs[(size_t)i], fm::key("on"), fm::Value::boolean(!isOn)); });
+  }});
+  ui::MenuItem copy{"Copy device", [this, id] {
+    flush();
+    const fm::Value v = deviceValue(id);
+    if (!v.isObj()) return;
+    deviceClip() = v;
+    if (window()) window()->notify(fxTitle(v) + " copied. Right-click another track's devices or Mixer slots to paste.");
+  }};
+  copy.sub = "With all its settings";
+  items.push_back(std::move(copy));
+  ui::MenuItem paste{"Paste after this", [this, at] {
+    editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) xs.insert(xs.begin() + i + 1, cloneFx(deviceClip())); });
+  }};
+  paste.disabled = !deviceClip().isObj();
+  items.push_back(std::move(paste));
+  items.push_back({"Duplicate", [this, at] {
+    editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) { fm::Value c = cloneFx(xs[(size_t)i]); xs.insert(xs.begin() + i + 1, c); } });
+  }});
+  items.push_back({"-"});
+  ui::MenuItem del{"Delete", [this, id] { flush(); remove(id); }};
+  del.danger = true;
+  items.push_back(std::move(del));
+  return items;
+}
+
+std::vector<ui::MenuItem> DevicesDock::areaMenu() {
+  std::vector<ui::MenuItem> items;
+  ui::MenuItem head{"Devices \xC2\xB7 " + std::string(trackValue().get("name").str())};
+  head.head = true;
+  items.push_back(std::move(head));
+  items.push_back({"Add effect\xE2\x80\xA6", [this] { openBrowser(false); }});
+  ui::MenuItem paste{"Paste device", [this] {
+    editFx([](std::vector<fm::Value>& xs) { xs.push_back(cloneFx(deviceClip())); });
+  }};
+  paste.disabled = !deviceClip().isObj();
+  paste.sub = paste.disabled ? "Copy a device first" : fxTitle(deviceClip());
+  items.push_back(std::move(paste));
+  return items;
+}
+
+// ---- the user's own presets (own_presets.h)
+void DevicesDock::setOwnPresets(const std::string& json) { fOwn.fromText(json); }
+
+fm::Value DevicesDock::deviceValue(const std::string& id) const {
+  if (fTrack < 0) return fm::Value();
+  if (id == "inst") return trackValue().get("inst");
+  fm::Value F = trackValue().get("fx");
+  for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == id) return F.at(i);
+  return fm::Value();
+}
+
+void DevicesDock::ownSave(const DeviceState& s, const std::string& name) {
+  if (!fOwn.save(s.type, s.inst, name, deviceValue(s.id))) return;
+  if (saveOwn) saveOwn(fOwn.toText());
+}
+
+void DevicesDock::ownApply(const std::string& id, const std::string& name) {
+  DevicePanel* p = fChain->panel(id);
+  if (!p) return;
+  const bool inst = p->state().inst;
+  flush();
+  const fm::Value v = fOwn.apply(p->state().type, inst, name, deviceValue(id));
+  if (!v.isObj()) return;
+  if (inst) put("inst", v, true);
+  else {
+    fm::Value F = trackValue().get("fx");
+    std::vector<fm::Value> xs;
+    for (size_t i = 0; i < F.size(); ++i) xs.push_back(F.at(i).get("id").str() == id ? v : F.at(i));
+    put("fx", fm::makeArr(std::move(xs)), true);
+  }
+  for (auto& s : devicesOfTrack(trackValue()))
+    if (s.id == id) { s.preset = kOwnPreset + name; p->setState(s); }
 }
 
 std::string DevicesDock::trackId() const {
@@ -260,6 +381,9 @@ void DevicesDock::rebuild() {
   fStrip->setTrack(t, fTrack);
   auto list = devicesOfTrack(t);
   fInfo->setText(list.empty() ? "No devices on this track" : "");
+  for (auto& s : list)  // a device added or removed beside it: this one still shows its preset's name
+    if (DevicePanel* p = fChain->panel(s.id))
+      if (p->state().type == s.type && p->state().v == s.v && p->state().s == s.s) s.preset = p->state().preset;
   fChain->setDevices(list);
   looks();
 }
@@ -325,7 +449,7 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     }
   }
   if (live && params && !owned) {
-    std::string e = paramsEntry(trackId(), s.inst ? -1 : sceneFxIndex(F, slot), s, key);
+    std::string e = paramsEntry(trackId(), s.inst ? -1 : sceneFxIndex(F, slot, fxOff()), s, key);
     if (!e.empty()) { params("[" + e + "]"); ++paramsSent; }
     else live = false;
   }

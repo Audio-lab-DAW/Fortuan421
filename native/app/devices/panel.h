@@ -15,6 +15,11 @@
 
 namespace fn::dev {
 
+// a DeviceState::preset that names one of the user's own presets starts with this
+inline const std::string kOwnPreset = "my:";
+
+class DevicePanel;
+
 // what the panels tell the rest of the app (all optional)
 struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key)> changed;  // key: param, choice, "on" or "preset"
@@ -24,9 +29,18 @@ struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key, int phase)> touch;
   std::function<void(const DeviceState&, const std::string& key, SkPoint at)> knobMenu;
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
+  std::function<void(const std::string& id, SkPoint at)> deviceMenu;  // right click on a device, window coordinates
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
   std::function<std::string(const DeviceState&)> sidechainName;  // the name of the track s.keySrc
   std::function<std::vector<ui::MenuItem>(const DeviceState&, std::function<void(std::string trackId)> pick)> sidechainMenu;
+  // the user's own presets of this kind of device
+  std::function<std::vector<std::string>(const DeviceState&)> ownNames;
+  std::function<void(const std::string& id, const std::string& name)> ownApply;
+  std::function<void(const DeviceState&, const std::string& name)> ownSave;
+  std::function<void(const DeviceState&, const std::string& from, const std::string& to)> ownRename;
+  std::function<void(const DeviceState&, const std::string& name)> ownRemove;
+  std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
+  std::function<DevicePanel*(const std::string& id)> panelOf;
   std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
 };
 
@@ -95,7 +109,9 @@ class DevicePanel : public ui::View {
   const DeviceState& state() const { return fS; }
   void setState(const DeviceState& s);  // from outside (undo, automation): refreshes every control
   void setValue(const std::string& k, double v);
-  void applyPreset(int i);
+  void applyPreset(int i);  // the device's own list first, then the user's own presets
+  int presetCount() const { return (int)(fD.presets.size() + ownNames().size()); }
+  std::vector<ui::MenuItem> presetMenu();
   void stepPreset(int d);  // the preset wheel / arrows: next (+1) or previous (-1), wrapping
   void stepGroup(int d);   // task WLP: the first preset of the next (+1) or previous (-1) group
   void selectTab(int i);
@@ -121,13 +137,22 @@ class DevicePanel : public ui::View {
   const LiveLevels& live() const { return fLive; }
   ui::MeterView* meter() const { return fMeter; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "device " + fD.type; }
+
+ public:
+  std::string presetText() const;
 
  private:
   void build();
   void sync();
   void emit(const std::string& k);
-  std::string presetText() const;
+  std::vector<std::string> ownNames() const;
+  int presetIndex() const;  // which preset shows, -1 = own settings
+  std::string presetFolder(int i) const;
+  void ownSave(const std::string& name);
+  void ownRename(const std::string& name);
+  std::string fOwnLast;     // the own preset this device came from, also after a dial was turned ("Save changes to")
   const DeviceDef& fD;
   DeviceState fS;
   DeviceHost* fHost;

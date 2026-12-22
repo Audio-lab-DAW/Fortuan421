@@ -21,6 +21,7 @@
 #include "devices/catalog.h"
 #include "devices/panel.h"
 #include "devices/track_pick.h"
+#include "scene.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -494,6 +495,7 @@ int main(int argc, char** argv) {
       dock->trackNum = [&](int t, const char* k, double v, bool commit) { nums.push_back(std::to_string(t) + k + (commit ? "!" : "")); (void)v; };
       dock->trackKey = [&](int t, const char* k, fm::Value v) {
         keys.push_back(std::to_string(t) + k);
+        ++reloads;
         std::vector<fm::Value> xs;
         for (size_t i = 0; i < tracks.size(); ++i) xs.push_back((int)i == t ? fm::objWith(tracks.at(i), fm::key(k), v) : tracks.at(i));
         tracks = fm::makeArr(std::move(xs));
@@ -522,11 +524,16 @@ int main(int argc, char** argv) {
       r.click(at(TrackStrip::FxOn));
       r.settle();
       fm::Value F = tracks.at(1).get("fx");
-      check(reloads == rl + 1 && F.size() == 3 && !F.at(0).get("on").boolean() && !F.at(2).get("on").boolean(), "strip: FX on switches every device off");
+      check(reloads == rl + 1 && tracks.at(1).get("fxByp").boolean() && F.at(0).get("on").boolean() && !F.at(1).get("on").boolean(), "strip: FX off keeps every device's own switch");
+      check(sceneFxIndex(F, 0, true) == -1 && sceneFxIndex(F, 2, false) == 1, "strip: with FX off no effect is in the scene");
+      {
+        fm::Value sc = fm::scene::build(fm::objWith(fm::emptyObj(), fm::key("tracks"), tracks));
+        check(sc.get("nodes").at(1).get("fx").size() == 0, "strip: the scene of a track with FX off has no effects");
+      }
       r.click(at(TrackStrip::FxOn));
       r.settle();
       F = tracks.at(1).get("fx");
-      check(F.at(0).get("on").boolean() && F.at(1).get("on").boolean(), "strip: and on again");
+      check(!tracks.at(1).get("fxByp").boolean() && F.at(0).get("on").boolean() && !F.at(1).get("on").boolean(), "strip: FX on again, the device that was off is still off");
       r.png(out + "/dock-strip.png");
       // put the song back as it was for the checks below
       std::vector<fm::Value> xs;
@@ -650,6 +657,106 @@ int main(int argc, char** argv) {
       r.settle();
       check(!dock->browserOpen(), "dock: browser closes");
     }
+  }
+
+  // ---- the user's own presets: save, apply, change, rename, delete; kept as one text
+  {
+    Rig r(1500, 620);
+    fm::Value tracks;
+    std::string err;
+    fm::json::read(R"([{"id":"b","name":"Bass","inst":{"preset":"saw","buf":"h1","pads":[1,2]},"fx":[
+        {"id":"c1","type":"comp","on":true,"p":{"threshold":-30,"ratio":8,"extra":{"a":1},"sc":{"src":"k","tap":"fx"}}},
+        {"id":"c2","type":"comp","on":false,"p":{"threshold":-10,"sc":{"src":"z","tap":"fader"}}},
+        {"id":"e1","type":"eq","on":true,"p":{"bands":[{"t":"peaking","f":300,"g":5,"q":2,"on":true}]}}]}])", tracks, err);
+    auto* dock = r.root->add<DevicesDock>();
+    dock->width(1460);
+    std::string kept, asked, answer;
+    int reloads = 0;
+    dock->saveOwn = [&](const std::string& t) { kept = t; };
+    dock->askName = [&](const std::string&, const std::string& first, std::function<void(const std::string&)> done) { asked = first; done(answer); };
+    dock->write = [&](int t, const char* k, fm::Value v, bool reload) {
+      reloads += reload;
+      tracks = fm::makeArr({fm::objWith(tracks.at((size_t)t), fm::key(k), v)});
+      dock->setTracks(tracks);
+    };
+    dock->setTracks(tracks);
+    r.settle();
+    auto item = [&](const char* id, const std::string& starts) {
+      bool ran = false;
+      std::function<void(const std::vector<ui::MenuItem>&)> go = [&](const std::vector<ui::MenuItem>& L) {
+        for (auto& m : L) { if (!ran && m.run && m.label.rfind(starts, 0) == 0) { ran = true; auto f = m.run; f(); return; } if (!ran) go(m.kids); }
+      };
+      if (DevicePanel* p = dock->chain()->panel(id)) { auto L = p->presetMenu(); go(L); }
+      r.settle();
+      return ran;
+    };
+    auto fxv = [&](size_t i) { return tracks.at(0).get("fx").at(i); };
+    answer = "  Hard bass  ";
+    check(item("c1", "Save as my preset") && asked == cat.fx("comp")->name && dock->ownPresets().has("comp", false, "Hard bass") && !kept.empty(), "own presets: Save as my preset keeps it (" + kept + ")");
+    check(kept.find("\"src\"") == std::string::npos && kept.find("extra") != std::string::npos, "own presets: the whole device is kept, the track it listens to is not");
+    check(item("c2", "Hard bass"), "own presets: another device of the same kind offers it");
+    check(fxv(1).get("p").get("threshold").num() == -30 && fxv(1).get("p").get("extra").get("a").num() == 1 && fxv(1).get("p").get("sc").get("src").str() == "z" &&
+              !fxv(1).get("on").boolean() && fxv(1).get("id").str() == "c2", "own presets: applied, it keeps its own sidechain, switch and id");
+    check(dock->chain()->panel("c2")->state().preset == kOwnPreset + "Hard bass" && dock->chain()->panel("c2")->presetText() == "Hard bass", "own presets: its name shows");
+    check(!item("e1", "Hard bass"), "own presets: another kind of device does not offer it");
+    dock->chain()->panel("c2")->setValue("threshold", -44);
+    dock->flush();
+    check(item("c2", "Save changes to") && item("c1", "Hard bass") && fxv(0).get("p").get("threshold").num() == -44, "own presets: Save changes writes it over");
+    answer = "Soft bass";
+    check(item("c1", "Rename") && dock->ownPresets().names("comp", false) == std::vector<std::string>{"Soft bass"}, "own presets: Rename");
+    const int n = (int)cat.fx("comp")->presets.size();
+    dock->chain()->panel("c1")->applyPreset(n - 1);
+    dock->chain()->panel("c1")->stepPreset(1);
+    check(dock->chain()->panel("c1")->state().preset == kOwnPreset + "Soft bass", "own presets: the arrows reach them after the device's own list");
+    answer = "Dip";
+    check(item("e1", "Save as my preset") && item("e1", "Dip") && fxv(2).get("p").get("bands").size() == 1 && fxv(2).get("p").get("bands").at(0).get("f").num() == 300, "own presets: Pro EQ bands come along");
+    answer = "Keys";
+    check(item("inst", "Save as my preset") && kept.find("\"h1\"") == std::string::npos && kept.find("pads") != std::string::npos && item("inst", "Keys") &&
+              tracks.at(0).get("inst").get("buf").str() == "h1" && tracks.at(0).get("inst").get("preset").str() == "saw", "own presets: instruments, a sampler keeps its audio");
+    {  // a new start: the kept text brings them back; a damaged one is ignored
+      OwnPresets o;
+      o.fromText(kept);
+      check(o.names("comp", false).size() == 1 && o.names("saw", true).size() == 1 && o.toText() == kept, "own presets: come back from the kept text");
+      o.fromText("{broken");
+      check(o.names("comp", false).empty() && o.save("comp", false, "x", fxv(0)), "own presets: a damaged text does no harm");
+    }
+    check(item("c1", "Delete") && dock->ownPresets().names("comp", false).empty() && !item("c1", "Soft bass"), "own presets: Delete");
+    answer = "Shown in the menu";
+    item("c1", "Save as my preset");
+    ui::openMenu(r.win, dock->chain()->panel("c1")->presetMenu(), {500, 60});
+    r.settle();
+    r.settle();
+    r.png(out + "/own-presets-menu.png");
+    r.win.closeLayersAbove(nullptr);
+    r.settle();
+    // ---- right click: the effect's menu and the empty area's, in the old app's order
+    auto labels = [](const std::vector<ui::MenuItem>& L) { std::string o; for (auto& m : L) o += m.label + (m.disabled || m.head ? "#;" : ";"); return o; };
+    auto pick = [&](std::vector<ui::MenuItem> L, const std::string& starts) { for (auto& m : L) if (m.run && m.label.rfind(starts, 0) == 0) { m.run(); break; } r.settle(); };
+    deviceClip() = fm::Value();
+    check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy device;Paste after this#;Duplicate;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
+    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
+    PointerEvent rc;
+    SkRect pr = dock->chain()->panel("c1")->picture()->winRect();
+    rc.x = pr.left() + 30; rc.y = pr.bottom() - 20; rc.button = 1; rc.kind = PointerEvent::Down;
+    r.win.pointer(rc);
+    r.settle();
+    r.png(out + "/effect-menu.png");
+    check(r.win.topLayer() != nullptr, "effect menu: a right click on the device opens it");
+    r.win.closeLayersAbove(nullptr);
+    r.settle();
+    pick(dock->effectMenu("e1"), "Turn off");
+    check(!fxv(2).get("on").boolean() && labels(dock->effectMenu("e1")).find("Turn on;") != std::string::npos, "effect menu: Turn off");
+    pick(dock->effectMenu("e1"), "Copy device");
+    pick(dock->effectMenu("c1"), "Paste after this");
+    check(tracks.at(0).get("fx").size() == 4 && fxv(1).get("type").str() == "eq" && fxv(1).get("id").str() != "e1" && fxv(1).get("p").get("bands").at(0).get("f").num() == 300 && !fxv(1).get("on").boolean(), "effect menu: Copy, then Paste after this, with every setting");
+    pick(dock->effectMenu("c1"), "Duplicate");
+    check(tracks.at(0).get("fx").size() == 5 && fxv(1).get("type").str() == "comp" && fxv(1).get("id").str() != "c1" && fxv(1).get("p").get("sc").get("src").str() == "k", "effect menu: Duplicate");
+    pick(dock->effectMenu(std::string(fxv(1).get("id").str())), "Delete");
+    check(tracks.at(0).get("fx").size() == 4 && fxv(1).get("type").str() == "eq", "effect menu: Delete");
+    pick(dock->areaMenu(), "Paste device");
+    check(tracks.at(0).get("fx").size() == 5 && fxv(4).get("type").str() == "eq", "area menu: Paste puts it at the end");
+    pick(dock->areaMenu(), "Add effect");
+    check(dock->browserOpen() && !dock->browser()->instMode(), "area menu: Add effect opens the effects browser");
   }
 
   // ---- Utility, the Arpeggiator's steps, the sidechain picker

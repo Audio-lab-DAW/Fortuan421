@@ -10,6 +10,7 @@
 
 #include "devices/browser.h"
 #include "devices/mods.h"
+#include "devices/own_presets.h"
 #include "devices/panel.h"
 #include "devices/track_strip.h"
 #include "value.h"
@@ -68,9 +69,19 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const char* key, fm::Value v)> trackKey;
   std::function<void(int track, const char* key)> toggleTrack;
   std::function<void()> record;
+  // the user's own presets: the text the prefs keep (own_presets.h), and asking for a name
+  void setOwnPresets(const std::string& json);
+  const OwnPresets& ownPresets() const { return fOwn; }
+  std::function<void(const std::string& json)> saveOwn;
+  std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
+  bool fxOff() const;  // the track's "FX off" (t.fxByp)
   TrackStrip* strip() const { return fStrip; }
   void devicesMenu();  // the "Devices" drop-down: browsers, drawers, which track
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  // right click: on an effect (Turn off, Copy, Paste after this, Duplicate, Delete), on the empty area (Add effect, Paste)
+  std::vector<ui::MenuItem> effectMenu(const std::string& id);
+  std::vector<ui::MenuItem> areaMenu();
   uint64_t paramsSent = 0, writes = 0;
 
  private:
@@ -85,6 +96,11 @@ class DevicesDock : public ui::View {
   void addDevice(const DeviceDef& d);
   void pickTrack();
   void fxOnOff();
+  void editFx(const std::function<void(std::vector<fm::Value>&)>& f);  // the effects list changed: one step, a new scene
+  OwnPresets fOwn;
+  fm::Value deviceValue(const std::string& id) const;  // the device as the song holds it
+  void ownSave(const DeviceState& s, const std::string& name);
+  void ownApply(const std::string& id, const std::string& name);
   TrackStrip* fStrip = nullptr;
   View* fMain = nullptr;
   void put(const char* key, const fm::Value& v, bool reload);
