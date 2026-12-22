@@ -42,6 +42,8 @@ std::vector<SettingTab> build() {
     T("general.confirmClose", "Ask before closing a project with unsaved changes", true),
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
     T("general.restoreSession", "Reopen the last project and view at start", true, "Session restore", "session reopen last"),
+    T("general.checkUpdates", "Look for new versions by itself", true, "Shows them; nothing is installed until you click", "update upgrade version"),
+    A("help.checkUpdates", "Check for updates", "Download and install a new version of Fortuan"),
     C("general.notifications", "Notifications", "all", {"all|All", "important|Only warnings and errors", "off|Off"}, "What the corner cards show"),
   }});
   t.push_back({"look", "Look", {

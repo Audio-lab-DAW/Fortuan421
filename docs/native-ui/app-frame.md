@@ -12,8 +12,27 @@ wakes from the window's frame clock (settings are saved 0.5 s after the last cha
 | Settings | settings_schema.cpp, settings.cpp | 10 tabs as DATA (`settingsSchema()`), window built from it, search across tabs, ↺ per row, "What is changed". A stage adds a row, reads `Prefs::get(id)` |
 | Windows | panels.cpp | undo history pop-up (`HistoryModel`), Time Machine (`TimeMachine` store + slider window), start screen (five empty templates + recent), About (feature list) |
 | Notices | notices.h/.cpp | gate in front of `Window::notify` (show / once / quiet / loud, "all / important / off"), bell list of 100, screen-reader announce hook; `accessTree()` = what a VoiceOver / UI Automation bridge walks |
-| Updater | updater.h/.cpp | logic of desktop/native-update.js: feed names tried in order, manifest per platform (`macx64`, `win` blocks), size + sha256 check, quiet save before install; window "New update available". Network + install are injected (`UpdateIO`) |
+| Updater | updater.h/.cpp, update_install.h/.cpp | see "Updates inside the app" below |
 | Performance | perf.h/.cpp | `PerfRecorder` sees every presented frame; report text/JSON; `Benchmark` runs scripted steps on the frame clock, one segment per step |
+
+## Updates inside the app (task IAU, 22 Dec 2026)
+- **What is published:** `native-ui.yml` (job publish) adds `fortuan-native-manifest.json` to each release, made by `tools/native-app/make_manifest.py`:
+  version, build, notes, and url, size and SHA-256 per platform. The app always reads it from `releases/latest/download/`. Keep stable: the two zip
+  names, the `Fortuan Native` folder in the Windows zip, `--latest`, the bundle's program name.
+- **When it looks:** after the start and when the app comes to the front, at most every 4 hours, never while the song plays, records or runs the
+  benchmark; no timer. Settings > General > Look for new versions by itself turns that off. By hand: Help > Check for Updates, or Settings. A copy
+  without a build number (built by hand) never looks by itself; self-tests, benchmark runs and tests have no `Host::appPath()` and no updater at all.
+- **What happens** (`core/app_update.cpp` connects `frame/updater.*`, `ai/net.h` and `frame/update_install.*`): Update now downloads into
+  `<settings>/updates` on a worker, checks size and SHA-256, unpacks (Mac `ditto`, Windows `tar.exe`), checks the signature seal on the Mac, and
+  starts the new program once with `--update-probe`: it must say the manifest's version and build. Then the window offers "Restart and update".
+  Only that click closes the app, through the normal `app.quit`.
+- **The swap:** when the app really closes, the NEW program is started from the unpacked folder with `--update-finish`. It waits until the old
+  process is gone, copies the new files beside the old ones, renames them into place, and opens the app. Any failure puts the old files back and
+  opens the old app. The next start tells the result once. On Windows only the package's own entries are replaced.
+- **Refused in plain words:** an app that macOS runs from a protected place (opened straight from the download), a folder it may not write in.
+- **Not protected against:** the checksum comes from the same GitHub release as the zip, so it catches damage, not someone who controls the
+  repository. A signing key would be the next step.
+- Checks: `tests/update_test.cpp` (real processes; `--package <zip>` in the Windows and Mac jobs swaps the real package), `frame_test` (window, rules).
 
 ## Start-up order (AppCore -> AppFrame)
 `begin()` (crash check, load settings + session, apply theme and Interface size) in the constructor; `showStartup()` on the first drawn frame:
@@ -26,8 +45,6 @@ crash offer (safe mode / start normally) -> else reopen the last project (Settin
 - Engine lines in the performance report: set `engineLines`.
 
 ## Not done yet (honest list)
-- The platform layers do not supply `UpdateIO` (HTTP fetch, download, installer launch), so Check for updates says "not available in this build". The feed name used is
-  `fortuan-native-manifest.json` on the `fortuan-native-preview` release: nothing publishes it yet.
 - Native menu bar is still `AppCore::menus()` (Command enum); the registry feeds in-app menus and the palette. Moving the bar to the registry needs a platform change.
 - VoiceOver / UI Automation bridges are not written (the tree and the announce hook exist). Real VoiceOver needs the Mac layer.
 - Every Settings row is read by the app (task WLP): most are applied in core/app_settings.cpp, and tests/settings_test.cpp fails for a row whose id no source file names. Autosave writes `<settings>/autosave/<song>.421` on edits and when the app goes back, never while playing; a save keeps the old file in `song backups`. The page's decided old looks are dropped on purpose.

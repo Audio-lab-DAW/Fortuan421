@@ -38,7 +38,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
     : prefs(host.settingsDir()),
       guard(host.settingsDir()),
       notices(win, prefs),
-      updater(i.version, i.platform, host.settingsDir(), {}),
+      updater(i.product.empty() ? i.version : i.product, i.platform, host.settingsDir(), {}),
       timeMachine(host.settingsDir() + "/timemachine", 50),
       info(std::move(i)),
       fHost(host),
@@ -46,6 +46,8 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
       fBench(win, perf) {
   defineSettings(prefs);
   setArtVersion(info.product.empty() ? info.version : info.product, info.release);  // task SPN
+  prefs.define("updates.later", Json(""));   // the version the user said Later to, and when
+  prefs.define("updates.laterAt", Json(0));
   prefs.define("window.w", Json(0));
   prefs.define("window.h", Json(0));
   registerCommands();
@@ -68,6 +70,23 @@ void AppFrame::begin() {
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
   cmds.install(fWin);
   updater.setFeeds({"https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/fortuan-native-manifest.json"});
+  updater.setOrigin("https://github.com/Audio-lab-DAW/");
+  updater.onFound = [this] {
+    const std::string v = updater.manifest().label();
+    if (prefs.text("updates.later") == v && unixNow() - prefs.number("updates.laterAt") < 24 * 3600) return;
+    if ((updateBusy && updateBusy()) || !fWin.layers().empty()) {
+      notices.post("Fortuan " + v + " is out. Help > Check for Updates installs it.", 0, Notices::Once);
+      return;
+    }
+    openUpdates(fWin, updater);
+  };
+  updater.onLater = [this] {
+    prefs.set("updates.later", Json(updater.manifest().label()));
+    prefs.set("updates.laterAt", Json(unixNow()));
+  };
+  updater.onReady = [this] {
+    if (!updater.view) notices.post("Fortuan " + updater.manifest().version + " is ready. Help > Check for Updates puts it in place.", 1, Notices::Loud);
+  };
 }
 
 void AppFrame::applyLook() {
@@ -94,10 +113,10 @@ void AppFrame::showStartup() {
                        std::filesystem::exists(session.project);
   auto work = [this, restore] {
     if (restore) openProject(session.project);
-    else checkUpdatesQuietly();
   };
   auto after = [this, restore] {
     if (!restore && prefs.flag("general.startScreen") && !fSafe) cmds.run("file.start");
+    checkUpdatesQuietly();
   };
   // task SPN: the splash is the loading screen: it shows first, the project opens under it, the start screen follows it
   if (!fSplashShown && prefs.flag("general.splash")) {
@@ -110,8 +129,12 @@ void AppFrame::showStartup() {
 }
 
 void AppFrame::checkUpdatesQuietly() {
-  if (!prefs.flag("general.checkUpdates") || !updater.hasIO()) return;
-  updater.check();
+  if (!prefs.flag("general.checkUpdates") || !updater.hasIO() || !updater.fromCI()) return;
+  if (updateBusy && updateBusy()) return;
+  const double t = unixNow();
+  if (fUpdateLook > 0 && t - fUpdateLook < 4 * 3600) return;
+  fUpdateLook = t;
+  updater.check(true);
 }
 
 void AppFrame::saveSession() {
@@ -124,6 +147,7 @@ void AppFrame::shutdown() {
   if (!fSafe) prefs.save();
   fn::frame::saveSession(fHost.settingsDir(), session);
   guard.finish();
+  updater.closing();  // the user clicked Restart and update: the swap waits until this process is gone
 }
 
 void AppFrame::frameDone(const FrameTiming& t, double dirtyShare) { perf.frame(t, dirtyShare); }

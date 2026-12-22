@@ -60,7 +60,10 @@ AiServices::AiServices(ui::Window& w, frame::AppFrame& f, SongBridge b, std::uni
   registerCommands();
 }
 
-AiServices::~AiServices() { jobs.cancelAll(); }
+AiServices::~AiServices() {
+  if (http) http->stop = true;
+  jobs.cancelAll();
+}
 
 void AiServices::kick() { if (fPump) fPump->kick(); }
 

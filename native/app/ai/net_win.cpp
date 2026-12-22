@@ -80,7 +80,7 @@ class WinHttp : public Http {
  public:
   HttpResponse send(const HttpRequest& r) override {
     HttpResponse out;
-    out.status = run(r, [&](const char* p, size_t n, int64_t) { out.body.append(p, n); return true; }, out.err);
+    out.status = run(r, [&](const char* p, size_t n, int64_t) { out.body.append(p, n); return !stop; }, out.err);
     return out;
   }
   HttpResponse download(const std::string& url, const std::string& path,
@@ -92,11 +92,11 @@ class WinHttp : public Http {
     int64_t got = 0;
     HttpRequest r;
     r.url = url;
-    r.timeoutS = 3600;
+    r.timeoutS = 30;  // of silence, not of the whole download
     out.status = run(r, [&](const char* p, size_t n, int64_t total) {
       got += (int64_t)n;
       if (progress) progress(got, total);
-      return std::fwrite(p, 1, n, f) == n;
+      return !stop && std::fwrite(p, 1, n, f) == n;
     }, out.err);
     std::fclose(f);
     std::error_code ec;

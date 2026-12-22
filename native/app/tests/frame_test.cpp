@@ -334,12 +334,15 @@ void testUpdater(const std::string& out) {
     if (url.find("old-name") != std::string::npos) cb(false, "");
     else cb(true, m.dump());
   };
-  io.download = [&](const std::string&, const std::string& dest, std::function<void(bool)> cb) {
+  io.download = [&](const std::string&, const std::string& dest, std::function<void(double)> progress, UpdateIO::Done cb) {
     std::ofstream(dest, std::ios::binary) << (corrupt ? "installer bytez" : payload);
-    cb(true);
+    progress(0.5);
+    cb(true, "");
   };
   io.beforeInstall = [&] { saved = !installed; };
-  io.install = [&](const std::string&) { installed = true; };
+  int quits = 0;
+  io.quit = [&] { ++quits; };
+  io.install = [&](const std::string&, const std::string&) { installed = true; };
   Updater u("1.2", "mac-arm64", d, io);
   u.setFeeds({"https://old-name/m.json", "https://new-name/m.json"});
   u.check();
@@ -347,8 +350,41 @@ void testUpdater(const std::string& out) {
   check(u.newSince().size() == 2 && u.newSince()[0].find("1.5") != std::string::npos, "Updater: 'new since' lists releases newer than this one");
   u.download();
   check(u.state() == Updater::Ready, "Updater: downloaded, size and sha256 checked");
+  u.closing();
+  check(!installed, "Updater: closing the app without the click installs nothing");
   u.installNow();
-  check(installed && saved, "Updater: the quiet save runs before the install");
+  check(!installed && saved && quits == 1, "Updater: the click keeps a version and asks the app to close; nothing is replaced yet");
+  u.disarm();
+  u.closing();
+  check(!installed, "Updater: Cancel in the closing question keeps the old app");
+  u.installNow();
+  u.closing();
+  check(installed, "Updater: the swap starts when the app closes");
+  installed = false;
+  u.closing();
+  check(!installed, "Updater: it starts once");
+  {
+    Updater o("1.2", "mac-arm64", d, io);
+    o.setFeeds({"https://new-name/m.json"});
+    o.setOrigin("https://github.com/Audio-lab-DAW/");
+    o.check();
+    check(o.state() == Updater::UpToDate && !o.error().empty(), "Updater: a download address outside the project's page is not offered");
+    Updater b("1.5", "mac-arm64", d, io);
+    b.setFeeds({"https://new-name/m.json"});
+    m.set("build", 12);
+    b.setBuild(11);
+    b.check();
+    check(b.state() == Updater::Available, "Updater: the same version built again is newer");
+    Updater b2("1.5", "mac-arm64", d, io);
+    b2.setFeeds({"https://new-name/m.json"});
+    b2.setBuild(12);
+    b2.check();
+    check(b2.state() == Updater::UpToDate, "Updater: the same build is not");
+    Updater q("1.2", "mac-arm64", d, io);
+    q.setFeeds({"https://old-name/m.json"});
+    q.check(true);
+    check(q.state() == Updater::Idle && q.error().empty(), "Updater: looking by itself says nothing when offline");
+  }
   Updater u2("1.2", "mac-arm64", d, io);
   u2.setFeeds({"https://new-name/m.json"});
   corrupt = true;
@@ -362,15 +398,42 @@ void testUpdater(const std::string& out) {
 
   Rig r(dirFor("updwin"), out);
   corrupt = false;
+  m.set("version", "99.5").set("notes", "v99.5 New window\nv99.4 A long line about something that got better in this version, longer than the window wants to show in one bullet\nv1.4 Older");
   r.fr().updater.setIO(io);
   r.fr().updater.setFeeds({"https://new-name/m.json"});
+  r.fr().updater.setOrigin("");
+  r.fr().updater.setBuild(0);  // this test program has a build number on a build machine
+  r.fr().checkUpdatesQuietly();
+  check(r.fr().updater.state() == Updater::Idle, "A copy built by hand does not look by itself");
+  r.fr().updater.setBuild(1);
+  bool playing = true;
+  r.fr().updateBusy = [&] { return playing; };
+  r.fr().checkUpdatesQuietly();
+  check(r.fr().updater.state() == Updater::Idle, "It does not look while the song plays");
+  playing = false;
+  r.fr().prefs.set("general.checkUpdates", Json(false));
+  r.fr().checkUpdatesQuietly();
+  check(r.fr().updater.state() == Updater::Idle, "Settings: Look for new versions by itself = off");
+  r.fr().prefs.set("general.checkUpdates", Json(true));
+  r.fr().checkUpdatesQuietly();
+  r.settle(0.3);
+  check(r.findAny("Later") != nullptr, "It finds a new version by itself and shows it");
+  r.click(r.findAny("Later"));
+  r.settle(0.3);
+  check(r.findAny("updates") == nullptr && r.fr().prefs.text("updates.later") == "99.5 (build 12)", "Later closes the window and remembers the version");
+  r.fr().updater.onFound();
+  r.settle(0.1);
+  check(r.findAny("updates") == nullptr, "The same version does not come back by itself that day");
   r.fr().cmds.run("help.checkUpdates");
   r.settle(0.3);
   check(r.findAny("New update available") != nullptr, "Updates window: 'New update available'");
   r.shot("updates");
   r.click(r.findAny("Update now"));
   r.settle(0.3);
-  check(r.findAny("Ready to install") != nullptr, "Updates window: Update now downloads, then offers the restart");
+  check(r.findAny("Ready to install 99.5") != nullptr, "Updates window: Update now downloads, then offers the restart");
+  r.shot("updates-ready");
+  r.click(r.findAny("Restart and update"));
+  check(quits == 3, "Updates window: only Restart and update closes the app");
   r.closeAll();
   r.fr().shutdown();
 }
