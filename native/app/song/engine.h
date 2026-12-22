@@ -26,6 +26,7 @@ struct Meter {
   struct Col { float l = 0, r = 0; std::vector<int8_t> scope; };
   std::vector<Col> cols;
   float corr = 0;      // left/right correlation -1..1 (stage 8: the Mixer's stereo screens)
+  float rms = 0;       // average level (linear) of the louder side since the last call; below 0 = not measured, only falling
   std::vector<int8_t> scope;
   float lufsI = -70, lra = 0, tpMax = 0;   // the master, since the last loudnessReset(): integrated (gated) LUFS, range LU, highest true peak (linear)
   // task MWV, the master only (and only while scopes are on): every sample since the last call, interleaved L R, 16 bit,
