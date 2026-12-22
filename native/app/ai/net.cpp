@@ -82,6 +82,10 @@ void Jobs::post(std::function<void()> ui) {
   std::lock_guard<std::mutex> l(fM);
   fDone.push_back(std::move(ui));
 }
+bool Jobs::busy() const {
+  std::lock_guard<std::mutex> l(fM);
+  return fBusy.load() > 0 || !fWork.empty() || !fDone.empty();
+}
 bool Jobs::pending() const {
   std::lock_guard<std::mutex> l(fM);
   return !fWork.empty() || !fDone.empty();
