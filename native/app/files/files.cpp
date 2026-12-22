@@ -690,7 +690,7 @@ void FileServices::importSample(std::function<void(const std::string&)> done) {
     if (loadForSong(paths[0], p, err)) id = fArr->song()->addAudio(p.L, p.R, p.sr, err);
     if (id.empty()) { fWin.notify("Could not read that file: " + err, 3); return; }
     done(id);
-    fWin.notify(fs::path(paths[0]).filename().string() + " loaded into the Sampler", 1);
+    fWin.notify(fs::path(paths[0]).filename().string() + " loaded into the instrument", 1);
   });
 }
 

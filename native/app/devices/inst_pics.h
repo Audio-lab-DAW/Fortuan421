@@ -17,16 +17,21 @@ namespace fn::dev {
 // one thing you can grab. set() gets the pointer and the way it went since the press; the geometry stays as it was at the
 // press, so a picture that rescales while it changes does not run away from the hand.
 struct PicHandle {
-  enum Look { Dot, Line, Ring, Bright };  // Line: a vertical hairline (from y down to y1)
+  // Line: a vertical hairline (from y down to y1). Box: the whole of `box`. Throw: from the press to where it is let go; set() runs once, then
+  enum Look { Dot, Line, Ring, Bright, Box, Throw };
   std::string id;
   float x = 0, y = 0;
   SkColor c = SK_ColorWHITE;
   std::string tag;                 // what shows beside it: "Cutoff 2.4 kHz"
-  std::vector<std::string> keys;   // the values it moves
+  std::vector<std::string> keys;   // the values it moves; "c:key" = a choice
   std::function<void(DeviceState&, SkPoint p, SkPoint d)> set;
   Look look = Dot;
   float reach = 13, y1 = 0;
   std::string part;                // set() changes this part of the instrument instead of numbers (an FX curve); told on release
+  SkRect box = SkRect::MakeEmpty();
+  bool hear = false;               // letting go plays the instrument
+  bool now = false;                // press() found it: the press itself already moves it to the pointer
+  bool button = false;             // it works while it is held: set() with p = (1, 0) on the press, p = (0, 0) when it is let go
 };
 
 // what the picture's own buttons and the pen keep between two paints (not in the song)
@@ -35,7 +40,7 @@ struct PicUi {
   bool draw = false;                   // the Draw button is on
   int hover = -1;                      // Drum kit: the pad under the mouse
   double span = 0;                     // Kick designer: the time axis is held during a drag (seconds, 0 = free)
-  std::vector<SkPoint> pts;            // the pen's stroke
+  std::vector<SkPoint> pts;            // the pen's stroke; a throw: from, to
   std::vector<float> cols;             // Kick designer: the curve under the pen, one height per point
   std::string base;                    // Fractal: the drawing before this stroke
 };
@@ -56,8 +61,15 @@ struct InstPic {
   // the wheel and a double-click over the picture; true: the state changed, keys: what
   bool (*wheel)(const DeviceDef&, DeviceState&, SkSize, SkPoint, float dy, std::vector<std::string>& keys) = nullptr;
   bool (*twice)(const DeviceDef&, DeviceState&, SkSize, SkPoint, std::vector<std::string>& keys) = nullptr;
+  bool (*right)(const DeviceDef&, DeviceState&, SkSize, SkPoint, std::vector<std::string>& keys) = nullptr;  // the right button
+  bool (*press)(const DeviceDef&, const DeviceState&, SkSize, SkPoint, PicHandle& held) = nullptr;  // a press beside the grab points that takes hold of something
+  bool (*tap)(const DeviceDef&, DeviceState&, SkSize, SkPoint, std::vector<std::string>& keys) = nullptr;  // a click beside the grab points; true: it changed something. The key "menu:k" opens choice k's list there
+  int (*pitchAt)(const DeviceState&, SkSize, SkPoint) = nullptr;  // the note a click there plays (a key, a pad), -1 = none; unset: hearPitch
 };
 void addPics2(std::map<std::string, InstPic>& o);  // FX, Percussion, Plant, Sampler, Wavetable, Venom, Bounce (inst_pics2.cpp)
+void addPics3(std::map<std::string, InstPic>& o);  // Emit, Vector Grain, Vector FM, Orbit (inst_pics3.cpp)
+void addPics4(std::map<std::string, InstPic>& o);  // Resonant Matter, Filament, Monolith, Lattice, Topograph, Piano (inst_pics4.cpp)
+void addPics5(std::map<std::string, InstPic>& o);  // Quasar, Cortex, Proxima Centauri, Sing Synth, Mouth Kit (inst_pics5.cpp)
 const InstPic* instPic(const std::string& type);  // null: the device has its family's picture
 
 void paintHandles(SkCanvas* c, SkSize s, const PicArgs& a, const std::vector<PicHandle>& hs, const std::string& hot, bool drag);
@@ -72,7 +84,11 @@ bool penReset(const DeviceDef& d, DeviceState& s, const PicUi& u, std::vector<st
 // the song's tempo, for pictures drawn in note lengths (Psy Bass, Fractal)
 void setPicTempo(double bpm);
 double picTempo();
+// the song's key (-1 = none), for the Sing Synth's picture
+void setPicKey(int root, const std::string& scale);
 // the song's own audio as low / high pairs (the Sampler's picture); null: no such audio
 void setPicSample(std::function<const std::vector<int16_t>*(const std::string& id)> f);
+// the same audio itself, one channel; empty: no such audio
+void setPicAudio(std::function<std::vector<float>(const std::string& id, double& sr)> f);
 
 }  // namespace fn::dev

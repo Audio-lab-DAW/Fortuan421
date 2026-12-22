@@ -154,6 +154,19 @@ public:
         for (size_t i = 0; i < L->size(); i++) (*m)[i] = st ? .5f * ((*L)[i] + (*R)[i]) : (*L)[i];
         mono_ = m; user_ = true;
     }
+    // for the device's picture (an instrument of its own, no sound): the field moves on by `seconds`
+    void glance(double seconds) { for (int k = (int)(seconds * sr_ / CK); k-- > 0 && nv_;) tick(); }
+    // slot, its five values, where its loop starts and how long it is (parts of the sample)
+    template <class F> void eachParticle(F f) const {
+        double o[5];
+        for (int i = 0; i < nv_; i++)
+            for (int k = 0; k < vo_[i].ng; k++) {
+                const Grain& g = vo_[i].g[k];
+                if (!F_.on[g.s]) continue;
+                F_.attr(par_, g.s, o);
+                f(g.s, o, g.nSt, g.nLen / (double)vo_[i].buf->size());
+            }
+    }
 
 protected:
     void setExtra(const std::string& key, double v) override {

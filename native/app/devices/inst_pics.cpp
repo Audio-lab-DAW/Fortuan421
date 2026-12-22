@@ -956,6 +956,9 @@ const InstPic* instPic(const std::string& type) {
     o["drums"] = {pads::kWidth, [](SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) { pads::paint(c, z, a, u.hover); },
                   [](const DeviceDef&, const DeviceState&, SkSize, const PicUi&, std::vector<PicHandle>&) {}, false, false, true, 36, true};
     addPics2(o);
+    addPics3(o);
+    addPics4(o);
+    addPics5(o);
     return o;
   }();
   auto it = m.find(type);
@@ -967,13 +970,15 @@ int handleAt(const std::vector<PicHandle>& hs, SkPoint p) {
   int best = -1;
   float bd = 1e9f;
   for (int i = 0; i < (int)hs.size(); ++i) {
-    if (hs[i].look == PicHandle::Line) continue;
+    if (hs[i].look == PicHandle::Line || hs[i].look == PicHandle::Box) continue;
     const float d = SkPoint::Distance({hs[i].x, hs[i].y}, p);
     if (d < hs[i].reach && (d < bd || (d == bd && hs[i].look == PicHandle::Bright))) { bd = d; best = i; }
   }
   if (best >= 0) return best;
   for (int i = 0; i < (int)hs.size(); ++i)  // the hairlines come after the dots
     if (hs[i].look == PicHandle::Line && std::fabs(hs[i].x - p.x()) < hs[i].reach && p.y() >= hs[i].y && p.y() <= hs[i].y1) return i;
+  for (int i = 0; i < (int)hs.size(); ++i)
+    if (hs[i].look == PicHandle::Box && hs[i].box.contains(p.x(), p.y())) return i;
   return -1;
 }
 
@@ -983,6 +988,7 @@ void paintHandles(SkCanvas* c, SkSize z, const PicArgs& a, const std::vector<Pic
     const bool on = q.id == hot;
     if (on) H = &q;
     if (q.look == PicHandle::Line) { vline(c, q.x, q.y, q.y1, stroke(withAlpha(q.c, on ? .7f : .2f), 1)); continue; }
+    if (q.look == PicHandle::Box) { if (on) c->drawRect(q.box, fill(withAlpha(q.c, drag ? .3f : .18f))); continue; }
     if (on) {
       c->drawCircle(q.x, q.y, 11.5f, fill(withAlpha(q.c, drag ? .3f : .2f)));
       c->drawCircle(q.x, q.y, 6.5f, fill(q.c));

@@ -27,6 +27,7 @@ struct ChoiceDef {
   std::string k, label, def;                             // def: what it is when the song does not say (empty: the first)
   bool check = false;                                    // an on/off box instead of a list
   std::vector<std::pair<std::string, std::string>> opts;  // value, shown text
+  bool action() const { return opts.size() == 1 && opts[0].first.size() > 1 && opts[0].first[0] == '@' && opts[0].first != "@load"; }  // a button, not a setting
   bool presets() const { return k == "ipre" || k == "kpre"; }  // the instrument's preset list, not a setting
 };
 

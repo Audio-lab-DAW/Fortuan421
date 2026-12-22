@@ -352,7 +352,17 @@ private:
         std::string preset(I.get("preset").str());
         if (preset == "grid") return gridInst(I);
         if (preset == "wtab" || preset == "venom") return wtuInst(I, preset);
+        if (preset == "vxsyn") return singInst(I);
         return I;
+    }
+    Value singInst(const Value& I) const {   // the Sing Synth's key: "kr" the root (-1 = any note), "ks" the scale; the song's own key when it says "project"
+        const std::string k(I.get("key").str()); std::string sc(I.get("scale").str()); double root = -1;
+        if (k.empty() || k == "project") {
+            Value K = S_.get("prKey"); const std::string p(K.get("scale").str());
+            if (K.isObj() && p != "none" && p != "chromatic") root = numOr0(K.get("root"));
+            sc = p == "major" ? "major" : p == "dorian" ? "dorian" : p.rfind("harmonic", 0) == 0 ? "harm" : p == "minor pentatonic" ? "penta" : "minor";
+        } else if (k != "free") root = numOr0(Value::str(k));
+        return objWith(objWith(I, key("kr"), Value::num(root)), key("ks"), Value::str(sc.empty() ? "minor" : sc));
     }
     Value wtuInst(const Value& I, const std::string& preset) const {
         Value W = S_.get("wtu"); if (!W.isArr() || !W.size()) return I;

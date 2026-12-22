@@ -38,4 +38,23 @@ struct BallPath {  // Bounce: a ball's way down and up again, in seconds (sp: ho
 };
 BallPath ball(const Vals& v, const std::string& sync, const std::string& mode, double bpm);
 
+// the particle instruments a moment into a held C3, moved by the engine's own code, without sound. Texts: the choices by key
+using Texts = std::map<std::string, std::string>;
+struct Dot {
+  int slot = 0;                           // Emit: which emitter
+  float x = 0, y = 0, a = 1;              // Emit: 0..1 and how loud; the others: -1..1 as they drive the sound
+  float vx = 0, vy = 0, mass = .5f;       // Orbit: x, y, vx, vy as the ball flies
+  float start = 0, size = 0;              // Vector Grain: its piece of the sample
+  std::vector<std::pair<float, float>> trail;  // where it was, newest first
+};
+struct Operator { int slot = 0; bool heard = true; float hz = 0, index = 0; };
+std::vector<Dot> emit(const Vals& v, const Texts& s);
+std::vector<Dot> grains(const Vals& v, const Texts& s, double bpm);
+struct FmField { std::vector<Dot> dots; std::vector<Operator> ops; };
+FmField fmField(bool orbit, const Vals& v, const Texts& s, const std::string& balls, const std::string& masses);  // the last two: JSON, or empty
+
+// Topograph: a landscape (64 x 64 heights, -1..1, its edges meet) and one turn of the orbit over it (x, y, -1..1)
+std::vector<double> landscape(const std::string& name, double detail);
+std::vector<std::pair<double, double>> orbitPath(const std::string& shape, const std::string& ratio, double squash, double chaos);
+
 }  // namespace fn::dev::sound

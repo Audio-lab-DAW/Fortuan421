@@ -9,6 +9,7 @@
 
 #include "core/ui/resources.h"
 #include "devices/drum_pads.h"
+#include "devices/mouth_kit.h"
 #include "frame/json.h"
 #include "json.h"
 
@@ -349,7 +350,7 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
   s.type = d.type;
   s.inst = d.inst;
   for (auto& p : d.params) s.v[p.k] = p.def;
-  for (auto& c : d.choices) if (!c.presets()) s.s[c.k] = !c.def.empty() ? c.def : c.check ? "0" : (c.opts.empty() ? "" : c.opts[0].first);
+  for (auto& c : d.choices) if (!c.presets() && !c.action()) s.s[c.k] = !c.def.empty() ? c.def : c.check ? "0" : (c.opts.empty() ? "" : c.opts[0].first);
   if (d.type == "eq")  // the page's new Pro EQ (index.html, type==='eq' p.bands)
     s.bands = {{"highpass", 30, .7, 0, false}, {"lowshelf", 120, .7, 0, true}, {"peaking", 400, 1, 0, true},
                {"peaking", 1500, 1, 0, true}, {"peaking", 5000, 1, 0, true}, {"highshelf", 10000, .7, 0, true},
@@ -382,6 +383,7 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
     else if (inst && !(type == "kick" && (k == "pc" || k == "ac"))) nest[k] = x;  // the kick's curves: song_link
   }
   if (type == "drums") pads::load(*this);
+  if (inst && type == "vxkit") mouth::load(*this);
   if (type == "sampler" && !o.get("loop").isBool()) s["loop"] = s["mode"] == "classic" ? "1" : "0";  // unset: Classic loops
 }
 
