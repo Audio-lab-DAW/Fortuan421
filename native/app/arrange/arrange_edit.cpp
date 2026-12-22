@@ -1662,17 +1662,15 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (t.solo) lit.lamp(buttonRect(k, 1), kSoloLit);
     if (fS->monitorOf && fS->monitorOf(k) == 2) lit.lamp(buttonRect(k, 7), 0xfff0962f);
     if (!t.group && !t.bus && fS->armed(t.id)) lit.lamp(buttonRect(k, 2), kArmLit);
-    bool readOn = true;
     for (size_t l = 0; l < t.lanes.size(); ++l) {
       const song::Lane& L = t.lanes[l];
-      if (L.take >= 0) continue;
-      if (L.off) readOn = false;
-      else lit.lamp(laneButton(k, (int)l, 0), kReadLit);
+      if (L.take < 0 && !L.off) lit.lamp(laneButton(k, (int)l, 0), kReadLit);
     }
-    if (readOn) lit.lamp(buttonRect(k, 4), kReadLit);
+    if (t.read) lit.lamp(buttonRect(k, 4), kReadLit);  // the lamp follows the button's own state (it stayed lit with R off)
     if (t.autoArm) lit.lamp(buttonRect(k, 5), kArmLit);
     if (!t.lanes.empty()) lit.lamp(buttonRect(k, 6), kLaneLit);
   }
+  if (fS->masterSelected()) lit.lamp(masterRect(2), kLaneLit);
   if (fS->fMixer && !fS->fMixer->hidden()) lit.lamp(masterRect(3), kLaneLit);
   if (fS->autoRec != ArrangeScreen::AutoRec::Off) lit.lamp(masterRect(8), kArmLit);
   if (fS->allLanesOn()) lit.lamp(masterRect(9), kLaneLit);
@@ -2579,6 +2577,7 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
   if (fS->autoZoom) lit.lamp(button(0), 0xff3b6fd8);
   if (fS->collapsed) lit.lamp(button(1), 0xff3b6fd8);
   if (fS->sectionRowOn) lit.lamp(button(2), 0xff3b6fd8);
+  if (fS->hdrWindow()) lit.lamp(controls(), 0xff3b6fd8);
   lit.ready();
   lit.halo(bounds());
   for (int b = 0; b < 3; ++b) {
