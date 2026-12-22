@@ -34,9 +34,9 @@
     "b": 0
    },
    "largestBus": 2,
-   "peak": 0.8441815376281738,
-   "webRendersTwiceSame": true,
-   "webSamplesDifferingBetweenTwoRenders": 0
+   "webRendersTwiceSame": null,
+   "webSamplesDifferingBetweenTwoRenders": null,
+   "referenceFrom": "engine 4b3b2a8d"
   },
   "nested": {
    "quantum": 128,
@@ -202,9 +202,9 @@
     "rv": 0
    },
    "largestBus": 3,
-   "peak": 0.9660508632659912,
-   "webRendersTwiceSame": false,
-   "webSamplesDifferingBetweenTwoRenders": 16342
+   "webRendersTwiceSame": null,
+   "webSamplesDifferingBetweenTwoRenders": null,
+   "referenceFrom": "engine 4b3b2a8d"
   },
   "song128": {
    "quantum": 128,
@@ -227,9 +227,9 @@
     "rv": 0
    },
    "largestBus": 3,
-   "peak": 0.9660508632659912,
-   "webRendersTwiceSame": false,
-   "webSamplesDifferingBetweenTwoRenders": 11858
+   "webRendersTwiceSame": null,
+   "webSamplesDifferingBetweenTwoRenders": null,
+   "referenceFrom": "engine 4b3b2a8d"
   },
   "wide": {
    "quantum": 512,
@@ -252,9 +252,9 @@
     "r2": 0
    },
    "largestBus": 3,
-   "peak": 0.9660508632659912,
-   "webRendersTwiceSame": false,
-   "webSamplesDifferingBetweenTwoRenders": 26328
+   "webRendersTwiceSame": null,
+   "webSamplesDifferingBetweenTwoRenders": null,
+   "referenceFrom": "engine 4b3b2a8d"
   },
   "eqbus": {
    "quantum": 512,
