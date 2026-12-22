@@ -67,7 +67,6 @@ std::vector<SettingTab> build() {
     C("look.theme", "Theme", "orbit", {}, "Colours of the whole app"),
     T("look.follow", "Follow system appearance", true, "Blueprint and Patent drawing have a light and a dark half: switch with the computer's setting", "automatic night day dark light mode"),
     T("look.recolourTracks", "Also recolour the tracks in this project", false, "When you pick the look of another DAW", "daw style colours"),
-    T("look.iconFollows", "Icon follows theme", true, "While Fortuan runs, its icon in the Dock or the taskbar is the theme's own", "app icon dock taskbar"),
     S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
     C("look.density", "Density", "dense", {"dense|Dense", "today|Medium", "roomy|Roomy"}, "How tall the tracks are. Tracks you made taller or lower yourself keep their height", "track height compact spacing"),

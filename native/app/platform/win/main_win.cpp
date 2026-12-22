@@ -419,16 +419,6 @@ class WinWindow : public fn::Host {
     }
     fullScreen = !fullScreen;
   }
-  HICON ownIcon = nullptr;  // from setAppIcon, while it is in use
-  void setAppIcon(const void* png, size_t bytes) override {
-    // Windows reads a PNG as an icon picture by itself
-    HICON next = png ? CreateIconFromResourceEx((PBYTE)png, (DWORD)bytes, TRUE, 0x00030000, 256, 256, LR_DEFAULTCOLOR) : nullptr;
-    const HICON show = next ? next : LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1));
-    SendMessageW(hwnd, WM_SETICON, ICON_BIG, (LPARAM)show);
-    SendMessageW(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)show);
-    if (ownIcon) DestroyIcon(ownIcon);
-    ownIcon = next;
-  }
   void minimize() override { ShowWindow(hwnd, SW_MINIMIZE); }
   void quit() override { PostMessageW(hwnd, WM_CLOSE, 0, 0); }
   std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
