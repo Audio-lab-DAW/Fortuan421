@@ -76,6 +76,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Utility (`util`): gain, pan, width, mono, flip left / right. On/off boxes are saved as true / false.
 - The Arpeggiator's `p.steps = [{v, tr}]` x 16 are drawn in its picture (`stepmap`).
 - MIDI Toolkit's "Project key" follows the song's `prKey {root, scale}`, picked in the note editor.
+- Sample Delay (`sdly`, `p.ms` -200..200, `p.u` "ms" | "smp") has no processor: `fm::scene::timingMs` adds up a track's Sample Delays (and an old song's `ltNg`) and `Builder::nudgeUs` sends the time as the node's `nudgeUs`; an early track makes the others wait (`nudgeLeadUs`). A group passes its time to what plays into it, a return only goes later. `al::timingDevice` keeps its slot out of the chain. It sends a new scene once the hand rests, so it has no lane, no modulators (`DeviceDef::automates`) and no place in a rack; the Master does not offer it. The commands `lt.nudgeEarly / Late / Reset` move a track's first one.
 
 ## Not done yet
 - Saved user presets. The Tuner has no pitch from the engine yet (needle = balance).

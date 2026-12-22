@@ -276,6 +276,10 @@ private:
 
 // The registry: device type (FXDEF name in the app) -> factory.
 using ProcessorFactory = std::function<std::unique_ptr<Processor>(RenderContext&)>;
+// A device that works without a processor: Sample Delay moves its whole track in time (the scene's nudgeUs, native/model/scene.h),
+// so its slot is left out of the chain and costs nothing.
+inline bool timingDevice(const std::string& type) { return type == "sdly"; }
+
 inline std::map<std::string, ProcessorFactory>& deviceRegistry() {
     static std::map<std::string, ProcessorFactory> r;
     return r;

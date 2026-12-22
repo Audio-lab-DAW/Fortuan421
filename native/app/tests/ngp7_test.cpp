@@ -98,6 +98,23 @@ int main(int argc, char** argv) {
     fm::scene::Builder sb(song, {});
     std::string sc = fm::json::toText(sb.build());
     check(sc.find("\"nudgeUs\":5000") != std::string::npos && sc.find("\"nudgeLeadUs\":2000") != std::string::npos, "the scene carries nudgeUs and nudgeLeadUs");
+    // Sample Delay (the old page's ltNgMs / ltNgPlan): a group's goes to what plays into it, off = nothing, -200..200 in all
+    song = parse(R"({"bpm":120,"tracks":[
+      {"id":"g","kind":"group","fx":[{"id":"1","type":"sdly","on":true,"p":{"ms":10}}]},
+      {"id":"a","kind":"audio","parent":"g","out":"g","fx":[{"id":"2","type":"sdly","p":{"ms":-4}},{"id":"3","type":"sdly","on":false,"p":{"ms":50}}]},
+      {"id":"b","kind":"audio","ltNg":-20,"fx":[{"id":"4","type":"sdly","on":true,"p":{"ms":-195}}]},
+      {"id":"r","kind":"return","fx":[{"id":"5","type":"sdly","on":true,"p":{"ms":-7}}]}]})");
+    int lead = 0;
+    auto us = fm::scene::Builder(song, {}).nudgeUs(&lead);
+    check(lead == 200000 && us["b"] == 0 && us["a"] == 206000 && us["r"] == 0 && !us.count("g"),
+          "Sample Delay: group, off, limit, return (" + std::to_string(us["a"]) + " / " + std::to_string(us["b"]) + " / lead " + std::to_string(lead) + ")");
+    Value tr = parse(R"({"id":"a","kind":"audio","ltNg":5,"fx":[{"id":"c","type":"comp","on":true,"p":{}}]})");
+    check(rest::setTiming(tr, 6) && tr.get("ltNg").isNull() && tr.get("fx").size() == 2 && tr.get("fx").at(0).get("type").str() == "sdly" &&
+              fm::scene::timingMs(tr) == 6 && !rest::setTiming(tr, 6) && rest::setTiming(tr, -999) && fm::scene::timingMs(tr) == -200,
+          "an old song's own nudge moves into the Sample Delay, which stops at 200 ms");
+    Value bare = fm::scene::withoutTiming(parse(sc));
+    check(fm::json::toText(bare).find("nudge") == std::string::npos && bare.get("nodes").size() == parse(sc).get("nodes").size(),
+          "a clip rendered on its own has no timing");
     Value notes = parse("[{\"s\":0,\"l\":1,\"p\":60,\"v\":0.8,\"ch\":0},{\"s\":1,\"l\":1,\"p\":62,\"v\":0.8,\"rt\":4},{\"s\":2,\"l\":1,\"p\":64,\"v\":0.8,\"cd\":\"!first\"},"
                         "{\"s\":3,\"l\":1,\"p\":65,\"v\":0.8,\"ch\":1}]");
     Value x = fm::scene::chanceNotes("c1", notes, 7, 0);
@@ -222,10 +239,14 @@ int main(int argc, char** argv) {
   for (int t = 0; t < (int)S->tracks.size(); ++t) if (S->tracks[t].kind != "group" && S->tracks[t].kind != "return") { at = t; break; }
   A->selectTrack(at);
   for (int i = 0; i < 3; ++i) R.run("lt.nudgeLate");
-  check(S->trackValue(at).get("ltNg").num() == 3, "Timing nudge: 3 ms later");
+  auto delay = [&] { Value F = S->trackValue(at).get("fx"); return F.size() ? F.at(0) : Value(); };
+  const size_t nfx = S->trackValue(at).get("fx").size();
+  check(delay().get("type").str() == "sdly" && delay().get("p").get("ms").num() == 3 && S->trackValue(at).get("ltNg").isNull(),
+        "Timing nudge: one Sample Delay at the start of the chain, 3 ms later (" + std::to_string(nfx) + " effects)");
   check(S->sceneJson(48000, "").find("\"nudgeUs\":3000") != std::string::npos, "the engine's scene delays that track 3 ms");
   R.run("lt.nudgeReset");
-  check(S->trackValue(at).get("ltNg").isNull(), "Timing nudge reset");
+  check(delay().get("p").get("ms").num() == 0 && S->trackValue(at).get("fx").size() == nfx && S->sceneJson(48000, "").find("nudgeUs") == std::string::npos,
+        "Timing nudge reset: the Sample Delay is back at 0 and the scene has no timing");
 
   // ---- device A/B on a new Proxima Centauri track
   R.run("inst.acen.add");

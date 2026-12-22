@@ -29,7 +29,9 @@ const std::vector<std::string>& ids();  // every command id this part registers
 fm::Value snapB(const fm::Value& knobs);
 // A/B: morph to 0 or 100 (the engine morphs every knob toward b); false when no B is stored
 bool flipAB(fm::Value& knobs);
-// timing nudge: per track id the delay in frames the scene gives it (negatives make every other track wait)
+// plays the track ms later (negative: earlier) through its first Sample Delay, added at the start of the chain when there is none
+bool setTiming(fm::Value& track, double ms);
+// its timing: per track id the delay in frames the scene gives it (negatives make every other track wait)
 std::vector<std::pair<std::string, int>> nudgePlan(const fm::Value& song, double sr);
 // automation shapes over [a, b): fade in, fade out, swell, dip, hold (points in song beats, values 0..1)
 struct RangePt { double b, v; };

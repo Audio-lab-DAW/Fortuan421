@@ -1195,7 +1195,7 @@ void MixerPanel::openAddEffect(int track, SkPoint at) {
     row->row().wrap().gap(4);
     for (const std::string& t : types) {
       const FxInfo* f = fxInfo(t);
-      if (!f) continue;
+      if (!f || (track < 0 && t == "sdly")) continue;  // the Master has no other tracks to be early or late against
       row->add<FxTile>(f, [this, track, f] {
         song()->addFx(track, f->type, f->defaults);
         commit(true);
