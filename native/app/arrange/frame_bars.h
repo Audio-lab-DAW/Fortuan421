@@ -114,12 +114,18 @@ class CpuMeter : public Button {
  public:
   CpuMeter() : Button("") { width(74); height(28); fLabel->setHidden(true); }
   void set(double pct) { int v = (int)std::lround(pct); if (v != fV) { fV = v; invalidate(); } }
-  int value() const { return fV; }
+  int value() const { return fV; }  // -1 = nothing to measure
+  // the engine's load, 0..100 (-1 = none); asked at most once a second: while frames are drawn and a few seconds after Stop
+  std::function<double()> read;
+  void sample(bool playing);
+  std::function<bool()> playing;
+  void wake(double) override { sample(playing && playing()); }
   void paint(SkCanvas* c, const Ctx& x) override;
-  std::string describe() const override { return "CPU " + std::to_string(fV) + "%"; }
+  std::string describe() const override { return "CPU " + (fV < 0 ? std::string("-") : std::to_string(fV) + "%"); }
 
  private:
-  int fV = 0;
+  int fV = -1, fLeft = 0;
+  double fAt = -1;
 };
 
 // the bottom Map panel (the page's #mapw)

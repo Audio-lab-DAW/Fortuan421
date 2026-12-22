@@ -93,6 +93,7 @@ static void ovsQuantum(BusGraph* g, long long pf, bool keep) {
     for (size_t i = 0; i < N; i++) {
         const BusNode& nd = g->nodes[i];
         bool w = (E.tbLastNote[i] && now - E.tbLastNote[i] < 10000000000LL) || nd.monOn || nd.monG > 0.f || (keep && nd.plug);
+        if (nd.noteBus && nd.inst && E.liveIdle > 0 && g->nodes[i].noteFxBusy()) { w = true; E.liveIdle = std::max(E.liveIdle, (long long)(E.rate.load() * 2)); }   // a ball still bounces, an echo still plays
         if (!w && nd.inst) { for (int k = 0; k < 128 && !w; k++) w = nd.liveHeld[k] != 0; for (const auto& x : nd.npLv) if (x.held || x.quiet < ring) { w = true; break; } }
         E.ovsWant[i] = w ? 1 : 0; E.ovsMask[i] = 0;
     }

@@ -127,7 +127,7 @@ std::vector<SettingTab> build() {
     A("help.benchmark", "Run the benchmark…", "A scripted run with a per-step report"),
   }});
   t.push_back({"developer", "Developer", {
-    A("view.workshop", "Workshop: advanced settings by id"),
+    A("view.commandsTab", "Workshop: commands, macros and my toolbar…"),
     A("view.whatIsChanged", "What is changed", "Every customisation, with reset"),
     A("help.safeMode", "Restart in safe mode"),
     A("help.showFolder", "Show the settings folder"),

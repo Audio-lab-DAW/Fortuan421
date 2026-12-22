@@ -248,6 +248,9 @@ int main(int argc, char** argv) {
   std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (!tile && k->tip == "Compressor") tile = k.get(); find(k.get()); } };
   if (M->lastLayer) find(M->lastLayer);
   check(tile != nullptr, "the grid has a Compressor tile");
+  bool silent = false;
+  for (auto& [cat, types] : ui::fxCategories()) for (auto& t : types) silent |= t == "sdly" || t == "rmat" || t == "fila" || t == "cortex";
+  check(!silent && ui::fxInfo("sdly"), "the grid leaves out effects that do nothing; a slot that holds one keeps its name");
   int loads1 = (int)A->stats.loads;
   if (tile) { SkRect tr = tile->winRect(); click(tr.centerX(), tr.centerY()); }
   settle(0.3);
@@ -474,6 +477,17 @@ int main(int argc, char** argv) {
   }
   // routing map: drag a track's box onto the Master
   {
+    // two devices that listen: one to a track on the left, one to a track that is gone
+    fm::Value fx, was = S->value().get("tracks").at(1).get("fx");
+    std::string jerr;
+    fm::json::read("[{\"id\":\"scA\",\"type\":\"comp\",\"on\":true,\"p\":{\"sc\":{\"src\":\"" + S->tracks[0].id + "\",\"tap\":\"fx\"}}},{\"id\":\"scB\",\"type\":\"gate\",\"on\":true,\"p\":{\"sc\":{\"src\":\"gone\",\"tap\":\"fx\"}}}]", fx, jerr);
+    auto putFx = [&](fm::Value v) {
+      std::vector<fm::Value> ts;
+      fm::Value T = S->value().get("tracks");
+      for (size_t i = 0; i < T.size(); ++i) ts.push_back(i == 1 ? fm::objWith(T.at(i), fm::key("fx"), v) : T.at(i));
+      S->setSongKey("tracks", fm::makeArr(std::move(ts)));
+    };
+    putFx(fx);
     ui::View* win = M->openRouting();
     settle(0.3);
     check(win != nullptr, "the routing map opens");
@@ -482,6 +496,15 @@ int main(int argc, char** argv) {
     std::function<void(ui::View*)> fm2 = [&](ui::View* v) { for (auto& k : v->children()) { if (k->frame().width() == 720 && k->frame().height() == 470) map = k.get(); fm2(k.get()); } };
     if (win) fm2(win);
     check(map != nullptr, "the map view is there");
+    if (map) {
+      auto count = [&] { return std::atoi(map->describe().c_str() + 13); };  // "Routing map, N sidechains"
+      const int with = count();
+      putFx(fm::makeArr(std::vector<fm::Value>{}));
+      map->invalidate();
+      settle(0.1);
+      check(with == count() + 1, "the map shows which track a device listens to, not a missing one (" + map->describe() + " without it)");
+    }
+    putFx(was);
     int t = -1;
     for (size_t i = 0; i < S->tracks.size(); ++i) if (!S->tracks[i].bus && !S->tracks[i].grp.empty()) { t = (int)i; break; }
     if (map && t >= 0) {

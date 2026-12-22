@@ -128,6 +128,8 @@ int main(int argc, char** argv) {
   const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   const double beat = e->beat(t), want = t * s.bpm / 60;
   need(e->playing(), "it plays");
+  const double cpu = e->engineLoad();
+  need(cpu > 0 && cpu < 1000, "the engine's load is measured");
   need(std::fabs(beat - want) < 0.25 * want + 0.5, "the playhead moves at the song's tempo");
   need(meterLines >= 10, "meter lines come");
   need(known >= (int)s.tracks.size() / 2, "the meters name the song's tracks");
@@ -161,8 +163,8 @@ int main(int argc, char** argv) {
   }
   need(warped == 1 || audio == 0, "an audio clip was warped");
   std::printf("{\"ok\":%s,\"why\":\"%s\",\"engine\":\"%s\",\"beat\":%.3f,\"expected\":%.3f,\"meterLines\":%d,\"tracksMetered\":%d,"
-              "\"loudest\":%.4f,\"audioFiles\":%d,\"warpRenderMs\":%.0f,\"load\":%s}\n",
-              why.empty() ? "true" : "false", why.c_str(), e->name().c_str(), beat, want, meterLines, known, loudest, audio, warpMs,
+              "\"loudest\":%.4f,\"cpu\":%.1f,\"audioFiles\":%d,\"warpRenderMs\":%.0f,\"load\":%s}\n",
+              why.empty() ? "true" : "false", why.c_str(), e->name().c_str(), beat, want, meterLines, known, loudest, cpu, audio, warpMs,
               res.empty() ? "null" : ("{" + res + "}").c_str());
   e.reset();
   return why.empty() ? 0 : 1;

@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 
+#include "devices/track_pick.h"
+
 namespace fn::dev {
 namespace {
 
@@ -26,13 +28,17 @@ std::string jstr(std::string_view s) {
 }
 
 // flat object -> numbers and texts of the state (bools as 0/1 numbers)
-void readFlat(const Value& o, DeviceState& s, std::string_view skip) {
+void readFlat(const DeviceDef& d, const Value& o, DeviceState& s, std::string_view skip) {
   const fm::ObjRep* r = o.obj();
   if (!r) return;
   for (uint32_t i = 0; i < r->size(); ++i) {
     const std::string& k = fm::keyText(r->keyAt(i));
     if (k == skip || k.empty() || k[0] == '_') continue;
     const Value& v = r->valAt(i);
+    if (const ChoiceDef* c = d.choice(k); c && c->check) {  // an on/off box: "1" / "0" here, a bool in the song
+      s.s[k] = (v.isBool() && v.boolean()) || (v.isNum() && v.num() != 0) || v.str() == "1" || v.str() == "true" ? "1" : "0";
+      continue;
+    }
     if (v.isNum()) s.v[k] = v.num();
     else if (v.isBool()) s.v[k] = v.boolean() ? 1 : 0;
     else if (v.isStr()) s.s[k] = std::string(v.str());
@@ -45,7 +51,11 @@ Value writeFlat(Value o, const DeviceState& s) {
     const Value* old = o.find(k);
     o = fm::objWith(o, fm::key(k), old && old->isBool() ? Value::boolean(x >= .5) : Value::num(x));
   }
-  for (auto& [k, x] : s.s) o = fm::objWith(o, fm::key(k), Value::str(x));
+  const DeviceDef* d = Catalog::get().find(s.type, s.inst);
+  for (auto& [k, x] : s.s) {
+    const ChoiceDef* c = d ? d->choice(k) : nullptr;
+    o = fm::objWith(o, fm::key(k), c && c->check ? Value::boolean(x == "1" || x == "true") : Value::str(x));
+  }
   return o;
 }
 
@@ -65,6 +75,17 @@ Value bandsValue(const std::vector<Band>& bs) {
   return fm::makeArr(std::move(out));
 }
 
+Value stepsValue(const std::vector<Step>& st) {
+  std::vector<Value> out;
+  for (auto& x : st) {
+    fm::ObjBuilder o;
+    o.set(fm::key("v"), Value::num(x.v));
+    o.set(fm::key("tr"), Value::num(x.tr));
+    out.push_back(o.build());
+  }
+  return fm::makeArr(std::move(out));
+}
+
 }  // namespace
 
 std::vector<DeviceState> devicesOfTrack(const Value& t) {
@@ -75,7 +96,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     std::string type(I.get("preset").str());
     if (const DeviceDef* d = cat.inst(type)) {
       DeviceState s = DeviceState::fresh(*d, "inst");
-      readFlat(I, s, "preset");
+      readFlat(*d, I, s, "preset");
       out.push_back(std::move(s));
     }
   }
@@ -102,7 +123,18 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     Value on = f.get("on");
     s.on = !(on.isBool() && !on.boolean());
     Value p = f.get("p");
-    readFlat(p, s, "bands");
+    readFlat(*d, p, s, "bands");
+    if (Value S = p.get("steps"); s.type == "arp" && S.size())
+      for (size_t j = 0; j < s.steps.size(); ++j) {
+        Value x = S.at(j % S.size());
+        s.steps[j] = Step{x.get("v").isNum() ? x.get("v").num() : .8, (int)x.get("tr").num()};
+      }
+    if (hasSidechain(s.type)) {
+      s.s.erase("src");
+      s.keySrc = sidechainOf(f);
+      Value sc = p.get("sc");
+      s.keyPre = s.keySrc.empty() || sc.get("tap").str() == "fx";
+    }
     Value B = p.get("bands");
     if (B.isArr()) {
       s.bands.clear();
@@ -134,6 +166,18 @@ Value fxValue(const Value& old, const DeviceState& s) {
   o = fm::objWith(o, fm::key("on"), Value::boolean(s.on));
   Value p = writeFlat(o.get("p"), s);
   if (s.type == "eq") p = fm::objWith(p, fm::key("bands"), bandsValue(s.bands));
+  if (s.type == "arp") p = fm::objWith(p, fm::key("steps"), stepsValue(s.steps));
+  if (hasSidechain(s.type)) {
+    const bool own = s.keySrc.empty(), inSrc = s.type == "duck" || s.type == "ftvs";
+    if (own) p = fm::objWithout(fm::objWithout(p, fm::key("sc")), fm::key("src"));
+    else {
+      fm::ObjBuilder sc;
+      sc.set(fm::key("src"), Value::str(s.keySrc));
+      sc.set(fm::key("tap"), Value::str(s.keyPre ? "fx" : "fader"));
+      p = fm::objWith(p, fm::key("sc"), sc.build());
+      p = inSrc ? fm::objWith(p, fm::key("src"), Value::str(s.keySrc)) : fm::objWithout(p, fm::key("src"));
+    }
+  }
   return fm::objWith(o, fm::key("p"), p);
 }
 
@@ -162,6 +206,11 @@ std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceSta
       p += (i ? "," : "") + std::string("{\"t\":") + jstr(b.t) + ",\"f\":" + num(b.f) + ",\"g\":" + num(b.g) + ",\"q\":" + num(b.q) +
            ",\"on\":" + (b.on ? "true" : "false") + ",\"sl\":12,\"pl\":\"st\"}";
     }
+    p += "]";
+  } else if (key == "steps") {
+    p = "\"steps\":[";
+    for (size_t i = 0; i < s.steps.size(); ++i)
+      p += (i ? "," : "") + std::string("{\"v\":") + num(s.steps[i].v) + ",\"tr\":" + num(s.steps[i].tr) + "}";
     p += "]";
   } else {
     auto it = s.v.find(key);

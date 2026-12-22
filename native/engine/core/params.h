@@ -42,7 +42,7 @@ struct Params {
     double nnNum(const char* k, double d) const {                                    // p.k??d
         const JValue& x = at(k); return (x.t == JValue::Undefined || x.t == JValue::Null) ? d : toNumber(x);
     }
-    bool truthy(const char* k) const { return truthy(at(k)); }                         // !!p.k
+    bool truthy(const char* k) const { const JValue& x = at(k); return x.t == JValue::String && (x.s == "0" || x.s == "false") ? false : truthy(x); }   // !!p.k; songs of app 1.7xx keep a switched-off box as the text "0"
     bool notFalse(const char* k) const { const JValue& x = at(k); return !(x.t == JValue::Bool && !x.b); }  // p.k!==false
     bool is(const char* k, const char* s) const { const JValue& x = at(k); return x.t == JValue::String && x.s == s; }  // p.k==='s'
     std::string orStr(const char* k, const char* d) const { const JValue& x = at(k); return truthy(x) ? (x.t == JValue::String ? x.s : std::string("?")) : d; }

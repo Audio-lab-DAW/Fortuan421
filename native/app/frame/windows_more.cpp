@@ -93,9 +93,9 @@ class KeysView : public PopBox {
 // ---- CPU and frame box: refreshed by one wake a second while open
 class CpuView : public PopBox {
  public:
-  CpuView(PerfRecorder& r, double hz, std::function<std::vector<std::string>()> eng, std::function<std::string()> lat,
+  CpuView(PerfRecorder& r, double hz, std::function<double()> load, std::function<std::vector<std::string>()> eng, std::function<std::string()> lat,
           std::function<void()> report)
-      : PopBox(300), fRec(r), fHz(hz), fEng(std::move(eng)), fLat(std::move(lat)) {
+      : PopBox(300), fRec(r), fHz(hz), fLoad(std::move(load)), fEng(std::move(eng)), fLat(std::move(lat)) {
     add<Label>("CPU and frames", 3, Label::Ink, 600);
     fBig = add<Label>("", 4, Label::Ink, 600);
     fBig->mono();
@@ -117,12 +117,14 @@ class CpuView : public PopBox {
   void refresh() {
     CpuNumbers n = cpuNumbers(fRec, fHz);
     char b[256];
-    std::snprintf(b, sizeof b, "%.0f %%", n.load);
+    // the big number is the one the transport bar shows: the sound engine; without an engine, the drawing
+    const double eng = fLoad ? fLoad() : -1, big = eng >= 0 ? eng : n.load;
+    std::snprintf(b, sizeof b, "%s %.0f %%", eng >= 0 ? "Sound" : "Drawing", big);
     fBig->setText(b);
-    float pct = (float)std::clamp(n.load, 0.0, 100.0);
+    float pct = (float)std::clamp(big, 0.0, 100.0);
     fFill->widthPct(std::max(1.f, pct));
     std::string t;
-    std::snprintf(b, sizeof b, "Frames a second  %6.1f\nUI ms (median)   %6.2f\nUI ms (95 %%)     %6.2f\nDropped frames   %6d\n", n.fps, n.uiP50, n.uiP95, n.dropped);
+    std::snprintf(b, sizeof b, "Drawing load     %5.0f %%\nFrames a second  %6.1f\nUI ms (median)   %6.2f\nUI ms (95 %%)     %6.2f\nDropped frames   %6d\n", n.load, n.fps, n.uiP50, n.uiP95, n.dropped);
     t = b;
     if (fLat) t += "Latency          " + fLat() + "\n";
     if (fEng) for (auto& l : fEng()) t += l + "\n";
@@ -136,6 +138,7 @@ class CpuView : public PopBox {
  private:
   PerfRecorder& fRec;
   double fHz;
+  std::function<double()> fLoad;
   std::function<std::vector<std::string>()> fEng;
   std::function<std::string()> fLat;
   Label *fBig, *fGrid, *fNote;
@@ -194,9 +197,9 @@ CpuNumbers cpuNumbers(const PerfRecorder& r, double hz, double seconds) {
   return n;
 }
 
-View* openCpuBox(Window& w, PerfRecorder& r, double hz, std::function<std::vector<std::string>()> eng,
+View* openCpuBox(Window& w, PerfRecorder& r, double hz, std::function<double()> load, std::function<std::vector<std::string>()> eng,
                  std::function<std::string()> lat, std::function<void()> report) {
-  auto v = std::make_unique<CpuView>(r, hz, std::move(eng), std::move(lat), std::move(report));
+  auto v = std::make_unique<CpuView>(r, hz, std::move(load), std::move(eng), std::move(lat), std::move(report));
   CpuView* p = v.get();
   View* l = w.openLayer(std::move(v), {std::max(8.f, w.size().width() - 320), 44}, false, true);
   p->wakeAt(w.now() + 1.0);
@@ -282,6 +285,7 @@ void installMore(AppFrame& f, MoreHooks h) {
     }, "keys key sheet hotkeys");
   C("view.cpu", "CPU and frame box", "View", [F] {
       openCpuBox(F->window(), F->perf, F->host().displayHz() > 0 ? F->host().displayHz() : 60,
+                 [F] { return F->engineLoad ? F->engineLoad() : -1.0; },
                  [F] { return F->engineLines ? F->engineLines() : std::vector<std::string>{}; },
                  [F] {
                    std::string b = F->prefs.text("audio.buffer"), r = F->prefs.text("audio.sampleRate");

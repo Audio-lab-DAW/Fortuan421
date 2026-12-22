@@ -221,6 +221,10 @@ add_executable(aleqspeccheck tests/eqspec_check.cpp)
 # task NB 0.84: a device's second output routed to another track (BH2 E3's Hawking 'hout'); nb_aux_check.py in ci_local.sh
 add_executable(alauxcheck tests/aux_check.cpp engine/core/devices.cpp)
 add_executable(alpathdircheck tests/pathdir_check.cpp)
+# the note effects (Arpeggiator, MIDI Toolkit, Bouncy Notes): core/dev_midifx.h through the bus graph
+add_executable(alnotefxcheck tests/notefx_check.cpp engine/core/devices.cpp)
+target_compile_options(alnotefxcheck PRIVATE -ffp-contract=off)
+target_link_libraries(alnotefxcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
 add_executable(alajob tests/ajob_check.cpp)   # task CPP: one job from the command line (ajob_same_check.js)
 target_link_libraries(alajob PRIVATE al_jsmath)
 target_compile_options(alauxcheck PRIVATE -ffp-contract=off)
