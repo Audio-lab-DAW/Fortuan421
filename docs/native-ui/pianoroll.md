@@ -121,6 +121,13 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - The note editor's own Keys button (A W S E D ...) is unchanged; while the window is on, the window gets the keys first.
 - Look (Ilja, 6 and 7 Dec 2026): Piano, QWERTY, Pads, Compact, Pin and Hide have icons; with small keys the words go and the icons stay. Compact or pinned there is no head: a tab at the top right holds the handle, Full size (compact only) and the pin, and compact has nothing around the keys. A press beside the tab goes to what is behind (`KeyPiano::hitSelf`).
 - Hidden or switched off, it is sucked into the transport's keyboard button, which gets brighter for a moment, and it flows out of it again (`keyboard/genie.*`): one picture of the window (`Window::picture`) on a bent grid, drawn as an overlay, so nothing under it is painted again. None with Fewer animations, with Caps Lock, or when the button is hidden.
+- While a Push, a Launchpad or an APC is on, a button for it stands left of Piano and its view (`keyboard/mini_push.*`) comes up by itself
+  when the controller is plugged in; the choice between it and the other three is remembered. Pads as they are lit and the notes played; in
+  Session mode the launcher's clips by name, playing (green) and waiting (white), with the scene buttons at the right. A click does what the
+  pad does. A clip dragged out lands in the song: `ArrangeScreen::carrySlot` / `dropSlot` hand it to the loop dock, so it snaps, shows where
+  it lands and is one undo step like a docked loop. The computer's keys go on playing as before beside it. It repaints only the pads that
+  changed, told by `Hub::pushPaint` (lights) and `Hub::appPaint` (song, list of controllers); hidden, it does nothing.
+- `KeyPiano::setHub(nullptr)` must run before the controllers go (AppCore's destructor does it).
 
 ## Sing window (restore part G4, 22 Dec 2026)
 - `pianoroll/sing.*` (no drawing): microphone samples in, notes out. Pitch tracker and live note finder are the engine's (`instruments/sing_front.h`); chords on the sung note, beatbox hits (three features, Teach), Measure for the gate, writing with quantize / minimum length / octave, and the whole take decoded again with look-ahead when Record stops (`singTake`), which is what the clip keeps.

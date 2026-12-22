@@ -114,16 +114,16 @@ Hub::Hub(std::unique_ptr<MidiSystem> midi, Model& model, frame::Prefs* prefs, st
     : fMidi(std::move(midi)), fModel(model), fPrefs(prefs), fClock(std::move(clock)), fMaps(model, prefs), fFollow(model), fTemplates(fMaps, prefs) {
   fStopped = fPrefs && fPrefs->get("midi.stopAll").boolean();
   fMaps.onChanged = [this] {
-    if (onChanged) onChanged();
+    changed();
     appChangedSoon();
   };
   fPushMap = std::make_unique<PushMap>(prefs);
   fPushMap->onChange = [this] {
     if (Push1* p = push()) p->refresh();
-    if (onChanged) onChanged();
+    changed();
   };
   fFollow.say = fTemplates.say = [this](const std::string& t) { tell(t); };
-  fTemplates.onChanged = [this] { if (onChanged) onChanged(); };
+  fTemplates.onChanged = [this] { changed(); };
   fMaps.resolve = [this](const std::string& t) { return fFollow.resolve(t); };
   fMaps.command = [this](const std::string& c) { fFollow.command(c); };
   fMaps.pad = [this](const std::string& dev, int ch, int num, int pad, int raw) { return templatePad(dev, ch, num, pad, raw); };
@@ -197,7 +197,7 @@ void Hub::scan() {
   fDevs = std::move(next);
   for (auto& d : fDevs)
     if (!d->s && autoOn(*d)) startSurface(*d);
-  if (onChanged) onChanged();
+  changed();
   rewake();
 }
 
@@ -239,7 +239,7 @@ void Hub::setOn(const std::string& name, bool on) {
   if (on && fStopped) { stopAll(false); return; }  // the switch says "use it": that starts the controllers again
   if (on && !d->s) startSurface(*d);
   if (!on) stopSurface(*d);
-  if (onChanged) onChanged();
+  changed();
   rewake();
 }
 
@@ -265,7 +265,7 @@ void Hub::stopAll(bool stop) {
     for (auto& d : fDevs) d->halt.clear();
     scan();
   }
-  if (onChanged) onChanged();
+  changed();
   rewake();
 }
 
@@ -314,7 +314,7 @@ void Hub::setWorksAs(const std::string& name, const std::string& kind) {
   if (!kind.empty()) as.set(name, kind);
   fPrefs->set("midi.worksAs", as);
   restart(name);
-  if (onChanged) onChanged();
+  changed();
   rewake();
 }
 
@@ -334,7 +334,7 @@ void Hub::setSurface(const std::string& name, bool on) {
   fPrefs->set("midi.surfaces", sw);
   if (Device* d = find(name); d && d->s && kindOf(*d) != d->s->profile() && !(std::string(d->s->profile()) == "grid" && on)) restart(name);
   fMaps.resend(name);
-  if (onChanged) onChanged();
+  changed();
   appChangedSoon();
 }
 
@@ -383,7 +383,7 @@ bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
     d.halt = flood ? "flood" : "loop";
     tell(flood ? "Fortuan stopped listening to " + d.name + ": it sends far too many messages. Turn it on again in Controllers."
           : "Fortuan stopped listening to " + d.name + ": what it sends there comes straight back (a MIDI loop). Turn it on again in Controllers.");
-    if (onChanged) onChanged();
+    changed();
     return true;
   }
   // a Push button only sends 127 or 0: any other value that equals a light we sent is that light, however late
@@ -395,6 +395,12 @@ bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
 Push1* Hub::push() {
   for (auto& d : fDevs)
     if (d->s && std::string(d->s->profile()) == "push1") return static_cast<Push1*>(d->s.get());
+  return nullptr;
+}
+
+Grid* Hub::grid() {
+  for (auto& d : fDevs)
+    if (d->s && std::string(d->s->profile()) == "grid") return static_cast<Grid*>(d->s.get());
   return nullptr;
 }
 
@@ -433,6 +439,7 @@ void Hub::tick() {
     fMaps.songChanged();
     for (auto& d : fDevs)
       if (d->s) d->s->refresh();
+    paintApp();
     if (fFbDue < 0) fFbDue = t;
   }
   if (fFbDue >= 0 && fFbDue <= t + 0.002) feedback(t);
@@ -483,6 +490,7 @@ void Hub::appChanged() {
   if (fFbDue < 0) fFbDue = now();
   for (auto& d : fDevs)
     if (d->s) d->s->refresh();
+  paintApp();
   rewake();
 }
 
