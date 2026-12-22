@@ -653,7 +653,7 @@ class ArrTimeline : public View {
 
 class ArrHeaders : public View {
  public:
-  explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; outset = 0; lightRoom = true; }
+  explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; scrolls = 2; outset = 0; lightRoom = true; }
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -713,7 +713,7 @@ class ArrRuler : public View {
  public:
   // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row), the sections' lines
   static constexpr float kH = 30, kRowA = 13, kRowB = 26;
-  explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; outset = 0; }
+  explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
   bool drawingLoop() const { return fD == D::NewLoop; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)

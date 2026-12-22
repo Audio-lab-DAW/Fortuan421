@@ -181,10 +181,26 @@ class ArcView : public View {
       }
       c->drawPath(p, lineP(x.th.warn, 2));
     }
+    // each part's name in the room up to the next part (task CTX: the names lay over each other)
+    const SkFont f = x.text.inter(400, 10);
+    auto wide = [&](const std::string& s) { return f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8); };
     for (auto& sec : S->sections) {
       const float xx = (float)(sec.start / end) * r.width();
+      float next = r.width();
+      for (auto& o2 : S->sections)
+        if (o2.start > sec.start) next = std::min(next, (float)(o2.start / end) * r.width());
       c->drawLine(xx, 0, xx, r.height(), lineP(withAlpha(x.th.ink, 0.15f), 1));
-      drawText(c, x, sec.name, xx + 3, 12, 10, withAlpha(x.th.ink, 0.6f));
+      const float room = next - xx - 6;
+      std::string name = sec.name;
+      if (wide(name) > room) {
+        while (!name.empty() && wide(name + "\xE2\x80\xA6") > room) {
+          do name.pop_back(); while (!name.empty() && (name.back() & 0xC0) == 0x80);  // whole UTF-8 characters
+          if (!name.empty() && (unsigned char)name.back() >= 0xC0) name.pop_back();
+        }
+        if (name.empty()) continue;
+        name += "\xE2\x80\xA6";
+      }
+      drawText(c, x, name, xx + 3, 12, 10, withAlpha(x.th.ink, 0.6f));
     }
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {

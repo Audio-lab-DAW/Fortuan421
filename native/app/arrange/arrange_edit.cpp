@@ -877,7 +877,7 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
   return h;
 }
 
-ArrTimeline::ArrTimeline(ArrangeScreen* s) : fS(s), fHand(std::make_unique<LaneHand>(s, this)) { grow(); clips = true; outset = 0; }
+ArrTimeline::ArrTimeline(ArrangeScreen* s) : fS(s), fHand(std::make_unique<LaneHand>(s, this)) { grow(); clips = true; scrolls = 7; outset = 0; }
 ArrTimeline::~ArrTimeline() = default;
 void ArrTimeline::hoverChanged() {
   if (hovered()) return;

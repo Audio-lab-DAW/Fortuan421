@@ -227,6 +227,12 @@ class MixerPanel : public View {
   float fDragX0 = 0, fDragW0 = 0, fGrabX = 0, fGrabY = 0;
   bool fResizing = false, fResizingW = false, fMoving = false;
   void clampPlace();
+  // task CTX: the arrangement got another size: from the place and size the user gave it, as much as fits now
+  void fitArea();
+  void wish() { fWish = {fX, fY, fW, fHeight}; }
+  struct { float x = 10, y = 86, w = 0, h = 420; } fWish;
+  SkSize fFitFor{0, 0};
+  bool tick(double now) override;
   void paintCable(SkCanvas* c, const Ctx& x);
   int fWellRows = 3;
   std::vector<float> fFall;  // per strip (and master last) shown level while falling after a stop

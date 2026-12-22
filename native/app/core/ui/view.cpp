@@ -124,13 +124,18 @@ void View::setMeasured() { YGNodeSetMeasureFunc(fNode, measureThunk); }
 
 SkRect View::winRect() const {
   SkRect r = fFrame;
-  for (const View* p = fParent; p; p = p->fParent) r.offset(p->fFrame.x() + p->scrollOff.x(), p->fFrame.y() + p->scrollOff.y());
+  for (const View* p = fParent; p; p = p->fParent) {
+    r.offset(p->scrollOff.x(), p->scrollOff.y());
+    if (p->fScale != 1) r = SkRect::MakeLTRB(r.left() * p->fScale, r.top() * p->fScale, r.right() * p->fScale, r.bottom() * p->fScale);
+    r.offset(p->fFrame.x(), p->fFrame.y());
+  }
   return r;
 }
 
 SkPoint View::toLocal(SkPoint win) const {
   SkRect r = winRect();
-  return {win.x() - r.x(), win.y() - r.y()};
+  const float s = winScale();
+  return {(win.x() - r.x()) / s, (win.y() - r.y()) / s};
 }
 
 void View::setHidden(bool h) {
@@ -154,7 +159,9 @@ void View::invalidate() { invalidate(bounds()); }
 void View::invalidate(const SkRect& local) {
   if (!fWin || fHidden) return;
   SkRect r = winRect();
-  SkRect l = local.makeOffset(r.x(), r.y()).makeOutset(outset, outset);
+  const float s = winScale();
+  SkRect l = local.makeOutset(outset, outset);
+  l = SkRect::MakeXYWH(r.x() + l.x() * s, r.y() + l.y() * s, l.width() * s, l.height() * s);
   // clip to every clipping ancestor (a scrolled-away child dirties nothing)
   for (const View* p = fParent; p; p = p->fParent)
     if (p->clips && !l.intersect(p->winRect())) return;
@@ -313,18 +320,48 @@ bool Window::needsFrame(double now) const {
 
 // ---- layout
 
-void Window::collectMoved(View* v, float ox, float oy) {
+void Window::collectMoved(View* v, float ox, float oy, float scale) {
   SkRect f = SkRect::MakeXYWH(YGNodeLayoutGetLeft(v->fNode), YGNodeLayoutGetTop(v->fNode), YGNodeLayoutGetWidth(v->fNode),
                               YGNodeLayoutGetHeight(v->fNode));
+  if (v->fScale != 1) f = SkRect::MakeXYWH(f.x(), f.y(), f.width() * v->fScale, f.height() * v->fScale);
   v->fFrame = f;
-  SkRect w = f.makeOffset(ox, oy);
+  SkRect w = SkRect::MakeXYWH(ox + f.x() * scale, oy + f.y() * scale, f.width() * scale, f.height() * scale);
+  scale *= v->fScale;
   if (w != v->fLastWin && !v->fHidden) {
     invalidateWin(v->fLastWin.makeOutset(v->outset, v->outset));
     invalidateWin(w.makeOutset(v->outset, v->outset));
     v->fLastWin = w;
   }
   for (auto& k : v->fKids)
-    if (!k->fHidden) collectMoved(k.get(), w.x() + v->scrollOff.x(), w.y() + v->scrollOff.y());
+    if (!k->fHidden) collectMoved(k.get(), w.x() + v->scrollOff.x() * scale, w.y() + v->scrollOff.y() * scale, scale);
+}
+
+// ---- task CTX: parts that do not fit are drawn smaller (View::fit)
+
+static constexpr float kMainRoom = 130;  // height the main view keeps above the dock and the bottom bars
+
+void Window::setFitScale(View* v, float s, float room) {
+  v->fScale = s;
+  YGNodeStyleSetWidth(v->fNode, room / s);  // laid out in the bigger room it needs, drawn at s
+  YGNodeStyleSetMargin(v->fNode, YGEdgeBottom, -YGNodeLayoutGetHeight(v->fNode) * (1 - s));
+}
+
+void Window::fitTree(View* v, bool reset, bool& again) {
+  if (v->fHidden) return;
+  if (v->fFit && reset && v->fScale != 1) {
+    v->fScale = 1;
+    YGNodeStyleSetWidthAuto(v->fNode);
+    YGNodeStyleSetMargin(v->fNode, YGEdgeBottom, 0);
+  }
+  if (!reset && (v->fFit & 1)) {
+    const float w = YGNodeLayoutGetWidth(v->fNode);
+    float need = 0;
+    for (auto& k : v->fKids)
+      if (!k->fHidden) need = std::max(need, YGNodeLayoutGetLeft(k->fNode) + YGNodeLayoutGetWidth(k->fNode) + YGNodeLayoutGetMargin(k->fNode, YGEdgeRight));
+    need += YGNodeLayoutGetPadding(v->fNode, YGEdgeRight);
+    if (need > w + 0.5f && w > 0) { setFitScale(v, w / need, w); again = true; }
+  }
+  for (auto& k : v->fKids) fitTree(k.get(), reset, again);
 }
 
 void Window::layoutLayer(Layer& l) {
@@ -332,6 +369,10 @@ void Window::layoutLayer(Layer& l) {
   if (l.modal || v->floats) v->fitTo(fSize);
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
   float w = YGNodeLayoutGetWidth(v->fNode), h = YGNodeLayoutGetHeight(v->fNode);
+  // task CTX: a window bigger than the screen it is on is drawn smaller as a whole: no text or button falls off the edge
+  v->fScale = std::min({1.f, std::max(50.f, fSize.width() - 8) / std::max(1.f, w), std::max(50.f, fSize.height() - 8) / std::max(1.f, h)});
+  w *= v->fScale;
+  h *= v->fScale;
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));
   float y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - h - 4));
   if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
@@ -347,7 +388,7 @@ void Window::layoutLayer(Layer& l) {
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
   v->fFrame = SkRect::MakeXYWH(x, y, w, h);
   SkRect old = v->fLastWin;
-  for (auto& k : v->fKids) collectMoved(k.get(), x, y);
+  for (auto& k : v->fKids) collectMoved(k.get(), x + v->scrollOff.x() * v->fScale, y + v->scrollOff.y() * v->fScale, v->fScale);
   if (old != v->fFrame) {
     invalidateWin(old.makeOutset(12, 12));
     invalidateWin(v->fFrame.makeOutset(12, 12));
@@ -359,8 +400,29 @@ void Window::layoutAll() {
   fLayoutDirty = false;
   YGConfigSetPointScaleFactor(cfg(), fScale * fTheme.zoom);
   if (fRoot) {
-    YGNodeCalculateLayout(fRoot->fNode, fSize.width(), fSize.height(), YGDirectionLTR);
-    collectMoved(fRoot.get(), 0, 0);
+    auto calc = [&] { YGNodeCalculateLayout(fRoot->fNode, fSize.width(), fSize.height(), YGDirectionLTR); };
+    bool again = false;
+    fitTree(fRoot.get(), true, again);
+    calc();
+    float fixed = 0;
+    for (auto& k : fRoot->fKids) if (!k->fHidden && (k->fFit & 2)) fixed += YGNodeLayoutGetHeight(k->fNode);
+    if (fixed > 0 && fixed + kMainRoom > fSize.height()) {
+      const float s = std::max(0.3f, (fSize.height() - kMainRoom) / fixed);
+      if (s < 1) {
+        for (auto& k : fRoot->fKids) if (!k->fHidden && (k->fFit & 2)) setFitScale(k.get(), s, fSize.width());
+        calc();
+      }
+    }
+    fitTree(fRoot.get(), false, again);
+    if (again) {
+      calc();
+      // a bar inside got lower: the bars drawn smaller as a whole take their new height
+      bool outer = false;
+      for (auto& k : fRoot->fKids)
+        if (!k->fHidden && (k->fFit & 2) && k->fScale < 1) { setFitScale(k.get(), k->fScale, fSize.width()); outer = true; }
+      if (outer) calc();
+    }
+    collectMoved(fRoot.get(), 0, 0, 1);
   }
   // toasts stack up from the bottom right
   float y = fSize.height() - 12;
@@ -385,17 +447,20 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (fMat && v->coversMeters && fMat->meters.pending()) fMat->meters.flush(c, fTheme);
   c->save();
   c->translate(r.x(), r.y());
+  if (v->fScale != 1) c->scale(v->fScale, v->fScale);
   if (v->alpha < 1) {
     if (v->alpha <= 0.004f) { c->restore(); return; }
     SkRect lb = v->bounds().makeOutset(v->outset, v->outset);
     c->saveLayerAlphaf(&lb, v->alpha);
   }
   const size_t metersBefore = fMat ? fMat->meters.pending() : 0;
+  if (onPaint) onPaint(v);
   v->paint(c, x);
   ++fStats.viewsPainted;
   if (!v->fKids.empty()) {
     c->save();
     SkRect cl = clip.makeOffset(-r.x(), -r.y());
+    if (v->fScale != 1) cl = SkRect::MakeLTRB(cl.left() / v->fScale, cl.top() / v->fScale, cl.right() / v->fScale, cl.bottom() / v->fScale);
     if (v->clips) {
       c->clipRect(v->bounds());
       if (!cl.intersect(v->bounds())) cl.setEmpty();
@@ -408,6 +473,7 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   }
   // a fader cap or pan line over its own meters: draw those meters first (one small draw for this view)
   if (fMat && v->paintsOverMeters && fMat->meters.pending() > metersBefore) fMat->meters.flush(c, fTheme);
+  if (onPaint) onPaint(v);
   v->paintOver(c, x);
   if (v->alpha < 1) c->restore();
   c->restore();
@@ -488,6 +554,7 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
     }
     const SkRect r = v->winRect();
     c->translate(r.x(), r.y());
+    if (const float ws = v->winScale(); ws != 1) c->scale(ws, ws);
     v->paintOverlay(c, x);
     if (alpha < 1 || dims) c->restore();
     c->restore();
@@ -538,6 +605,22 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
   if (!fPrepared || now != fNow) step(widthPx, heightPx, scale, now);
   fPrepared = fPresent = false;
   const float k = pixelScale();
+  if (probe) {
+    Ctx x{fTheme, fText, now};
+    const SkRect all = SkRect::MakeWH(fSize.width(), fSize.height());
+    probe->save();
+    probe->scale(k, k);
+    if (fMat) fMat->meters.beginRect();
+    if (fRoot) paintTree(fRoot.get(), probe, x, all);
+    for (auto& l : fLayers) {
+      if (onPaint) onPaint(nullptr);
+      paintTree(l.v.get(), probe, x, all);
+    }
+    probe->restore();
+    fDirty.clear();
+    fAllDirty = true;  // the next real frame draws everything
+    return;
+  }
   if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) {
     SkImageInfo ii = SkImageInfo::MakeN32Premul(widthPx, heightPx, target->imageInfo().refColorSpace());
     fBacking = target->makeSurface(ii);
@@ -606,10 +689,11 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
 
 View* Window::hitIn(View* v, SkPoint p) const {
   if (v->fHidden || !v->fFrame.contains(p.x(), p.y())) return nullptr;
-  SkPoint q{p.x() - v->fFrame.x() - v->scrollOff.x(), p.y() - v->fFrame.y() - v->scrollOff.y()};
+  const SkPoint me{(p.x() - v->fFrame.x()) / v->fScale, (p.y() - v->fFrame.y()) / v->fScale};
+  SkPoint q{me.x() - v->scrollOff.x(), me.y() - v->scrollOff.y()};
   for (auto it = v->fKids.rbegin(); it != v->fKids.rend(); ++it)
     if (View* h = hitIn(it->get(), q)) return h;
-  return v->hitSelf({p.x() - v->fFrame.x(), p.y() - v->fFrame.y()}) ? v : nullptr;
+  return v->hitSelf(me) ? v : nullptr;
 }
 
 View* Window::hitTest(SkPoint p, View** layerOut) const {

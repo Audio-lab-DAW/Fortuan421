@@ -249,7 +249,7 @@ class PianoRoll : public View {
 
 class PrCanvas : public View {
  public:
-  explicit PrCanvas(PianoRoll* r) : fR(r) { grow(); clips = true; outset = 0; }
+  explicit PrCanvas(PianoRoll* r) : fR(r) { grow(); clips = true; scrolls = 7; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
@@ -351,7 +351,7 @@ class StepGrid : public View {
 // change or remove chords; a click plays the chord on the selected track
 class ArrChordRow : public View {
  public:
-  explicit ArrChordRow(ArrangeScreen* s) : fS(s) { cursor = Cursor::Point; height(22); clips = true; outset = 0; }
+  explicit ArrChordRow(ArrangeScreen* s) : fS(s) { cursor = Cursor::Point; height(22); clips = true; scrolls = 1; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   int chordsDrawn = 0;

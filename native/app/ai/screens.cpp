@@ -51,6 +51,9 @@ class Panel : public Box {
     head->add<Button>("✕", [this] { if (window()) window()->closeLayer(this); })->tip = "Close";
   }
   View* head() const { return fHead; }
+  // for work that reports back later: expired once this panel is gone. The address alone is not enough, a panel opened
+  // afterwards can get the same one
+  std::weak_ptr<int> life() const { return fLife; }
   void paint(SkCanvas* c, const ui::Ctx& x) override {
     if (!fBg) { Box::paint(c, x); return; }
     SkPaint p;
@@ -67,6 +70,7 @@ class Panel : public Box {
   SkColor fBg;
   Label* fTitle;
   View* fHead;
+  std::shared_ptr<int> fLife = std::make_shared<int>(0);
 };
 
 // a chat bubble / card: rounded fill with wrapped text
@@ -174,11 +178,11 @@ View* AiServices::openMixCheck(const std::string& focus) {
   if (!s || s->empty()) { msg->setText("No song is open."); return v; }
   // measuring reads the song on a worker; the song value is not changed meanwhile (one reader)
   const std::string d = dir + "/analysis-audio";
-  work([this, s, d, focus, msg, table, b](Jobs::Cancel) -> std::function<void()> {
+  work([this, s, d, focus, msg, table, b, l = b->life()](Jobs::Cancel) -> std::function<void()> {
     TrackStats master;
     auto tr = measureSong(*s, d, &master, 120);
-    return [this, tr, master, focus, msg, table, b] {
-      if (!win.hasLayer(b)) return;
+    return [this, tr, master, focus, msg, table, b, l] {
+      if (l.expired() || !win.hasLayer(b)) return;
       std::string out;
       int n = 0;
       for (auto& f : findings(tr, &master))
@@ -227,7 +231,7 @@ class AssistantView : public Panel {
     c->drawImageRect(im, SkRect::MakeXYWH(r.left(), r.bottom() - h, r.width(), h), SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
     c->restore();
   }
-  explicit AssistantView(AiServices& ai) : Panel(400, "axolotl", 0xff101116), fAi(ai) {
+  explicit AssistantView(AiServices& ai) : Panel(430, "axolotl", 0xff101116), fAi(ai) {
     fProv = head()->add<Label>("", 1, Label::Custom);
     fProv->setColor(0xff9aa0b0);
     auto* gear = head()->add<Button>("⚙", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); });
@@ -357,7 +361,7 @@ View* AiServices::openAssistant(const std::string& text) {
   }
   auto v = std::make_unique<AssistantView>(*this);
   const SkSize ws = win.size();
-  assistantView = win.openLayer(std::move(v), {std::max(10.f, ws.width() - 420), 50}, false, false);
+  assistantView = win.openLayer(std::move(v), {std::max(10.f, ws.width() - 450), 50}, false, false);
   if (!text.empty()) static_cast<AssistantView*>(assistantView)->fill(text);
   return assistantView;
 }
@@ -522,7 +526,7 @@ class SplitView : public Panel {
     AiServices* A = &fAi;
     SplitView* self = this;
     Window* w = &fAi.win;  // not window(): a panel can start a job before it is attached (the constructor)
-    auto alive = [w, self] { return w->hasLayer(self); };
+    auto alive = [w, self, l = life()] { return !l.expired() && w->hasLayer(self); };
     fAi.work([A, key, path, keep, self, w, alive, this](Jobs::Cancel) -> std::function<void()> {
       Audio in;
       std::string err;
@@ -647,7 +651,7 @@ class VoiceView : public Panel {
     AiServices* A = &fAi;
     VoiceView* self = this;
     Window* w = &fAi.win;
-    auto alive = [w, self] { return w->hasLayer(self); };
+    auto alive = [w, self, l = life()] { return !l.expired() && w->hasLayer(self); };
     fAi.work([A, wav, self, alive](Jobs::Cancel c) -> std::function<void()> {
       Audio ex;
       std::string err;
@@ -683,7 +687,7 @@ class VoiceView : public Panel {
     AiServices* A = &fAi;
     VoiceView* self = this;
     Window* w = &fAi.win;
-    auto alive = [w, self] { return w->hasLayer(self); };
+    auto alive = [w, self, l = life()] { return !l.expired() && w->hasLayer(self); };
     fAi.work([A, path, v, self, alive, this](Jobs::Cancel) -> std::function<void()> {
       const auto t0 = std::chrono::steady_clock::now();
       Audio in, out;
@@ -773,11 +777,11 @@ class SamplesView : public Panel {
     AiServices* A = &fAi;
     Window* w = &fAi.win;  // not window(): a panel can start a job before it is attached (the constructor)
     SamplesView* self = this;
-    fAi.work([A, w, self](Jobs::Cancel c) -> std::function<void()> {
+    fAi.work([A, w, self, l = life()](Jobs::Cancel c) -> std::function<void()> {
       A->samples.runIdle(1 << 30, c);
-      return [A, w, self] {
+      return [A, w, self, l] {
         A->saveSamples();
-        if (!w->hasLayer(self)) return;
+        if (l.expired() || !w->hasLayer(self)) return;
         self->fBusy = false;
         self->fill();
       };
@@ -843,12 +847,12 @@ class CortexView : public Panel {
     AiServices* A = &fAi;
     Window* w = &ai.win;
     CortexView* self = this;
-    fAi.work([A, w, self](Jobs::Cancel) -> std::function<void()> {
+    fAi.work([A, w, self, l = life()](Jobs::Cancel) -> std::function<void()> {
       std::string err;
       bool online = false;
       const bool ok = A->cortex.refresh(err, &online);
-      return [A, w, self, ok, err, online] {
-        if (!w->hasLayer(self)) return;
+      return [A, w, self, l, ok, err, online] {
+        if (l.expired() || !w->hasLayer(self)) return;
         self->fInfo->setText(ok ? (online ? "Real-instrument models for Cortex: download once, then they play offline." : "Offline: the last known list.")
                                 : "Could not read the model list: " + err);
         self->fill();
@@ -874,13 +878,13 @@ class CortexView : public Panel {
     AiServices* A = &fAi;
     Window* w = &fAi.win;
     CortexView* self = this;
-    fAi.work([A, w, self, id, b](Jobs::Cancel c) -> std::function<void()> {
+    fAi.work([A, w, self, l = life(), id, b](Jobs::Cancel c) -> std::function<void()> {
       std::string err;
-      const bool ok = A->cortex.download(id, [A, w, self, b](double f, double) {
-        A->jobs.post([w, self, b, f] { if (w->hasLayer(self)) b->setText(std::to_string((int)(f * 100)) + " %"); });
+      const bool ok = A->cortex.download(id, [A, w, self, l, b](double f, double) {
+        A->jobs.post([w, self, l, b, f] { if (!l.expired() && w->hasLayer(self)) b->setText(std::to_string((int)(f * 100)) + " %"); });
       }, c, err);
-      return [w, self, ok, err] {
-        if (!w->hasLayer(self)) return;
+      return [w, self, l, ok, err] {
+        if (l.expired() || !w->hasLayer(self)) return;
         if (!ok) self->fInfo->setText("Download failed: " + err);
         self->fill();
       };

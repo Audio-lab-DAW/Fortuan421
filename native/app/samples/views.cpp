@@ -171,7 +171,8 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact) : fLi
   clips = true;
   View* bar = add<View>();
   bar->row().alignItems(1).gap(6);
-  fSearch = bar->add<TextField>("", "Search samples (name, tag, kind, key, bright\xE2\x80\xA6)", compact ? 200 : 260);
+  fSearch = bar->add<TextField>("", "Search name, tag, key, bright\xE2\x80\xA6", compact ? 200 : 260);
+  fSearch->tip = "Search samples by name, tag, kind, key or sound (bright, dark, short\xE2\x80\xA6)";
   fSearch->onChange = [this](const std::string& q) { setQuery(q); };
   fBFav = bar->add<Button>("\xE2\x98\x85", [this] { setFavOnly(!fFav); });
   fBFav->tip = "Favourites only";

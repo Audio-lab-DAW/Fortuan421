@@ -45,7 +45,7 @@ struct LineSet {
 // the launcher grid: scenes down, tracks across
 class ClipsCanvas : public View {
  public:
-  explicit ClipsCanvas(ClipsHost* h) : fH(h) { grow(); clips = true; outset = 0; }
+  explicit ClipsCanvas(ClipsHost* h) : fH(h) { grow(); clips = true; scrolls = 3; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playing cells' progress lines (task SPB)
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
@@ -93,7 +93,7 @@ class ClipsView : public View {
 // the loop dock: a strip left of the song start, one row per track (lined up with the arrangement), one column per dock loop
 class LoopDock : public View {
  public:
-  explicit LoopDock(ClipsHost* h) : fH(h) { clips = true; outset = 0; }
+  explicit LoopDock(ClipsHost* h) : fH(h) { clips = true; scrolls = 2; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the sweeping lines (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;

@@ -286,7 +286,8 @@ void LightEngine::pool(SkCanvas* c, View* v, const SkRRect& rr, float strength) 
 
 void LightEngine::draw(SkCanvas* c, View* v, const SkRRect& rr, int mode, float width, float strength, int skip) {
   const SkRect wr = v->winRect();
-  const SkRect rw = rr.rect().makeOffset(wr.x(), wr.y());
+  const float ws = v->winScale();
+  const SkRect rl = rr.rect(), rw = SkRect::MakeXYWH(wr.x() + rl.x() * ws, wr.y() + rl.y() * ws, rl.width() * ws, rl.height() * ws);
   // remember the receiver (union of what it lights) so a relight finds it
   auto it = fRecv.find(v);
   if (it == fRecv.end()) fRecv[v] = rw;
@@ -317,7 +318,7 @@ void LightEngine::draw(SkCanvas* c, View* v, const SkRRect& rr, int mode, float 
   SkV4 lp[8] = {}, lc[8] = {};
   for (int i = 0; i < nn; ++i) {
     const Lamp& l = *near[i].l;
-    lp[i] = {l.at.x() - wr.x(), l.at.y() - wr.y(), l.spread, l.power};
+    lp[i] = {(l.at.x() - wr.x()) / ws, (l.at.y() - wr.y()) / ws, l.spread, l.power};
     SkColor4f c4 = SkColor4f::FromColor(l.color);
     lc[i] = {c4.fR, c4.fG, c4.fB, 1};
   }
