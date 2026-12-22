@@ -616,7 +616,7 @@ void FileServices::saveAs(std::function<void(bool)> done) {
     s.name = fs::path(p).stem().string();
     fFrame.session.project = p;
     fFrame.session.addRecent(p);
-    fWin.notify("Saved " + p, 1);
+    fWin.notify("Saved " + fm::pf::baseOf(p), 1);
     if (done) done(true);
   });
 }
