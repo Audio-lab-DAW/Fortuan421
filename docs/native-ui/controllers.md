@@ -105,6 +105,11 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 - **Scales** stays on when you go to Note; its button keeps glowing until it is pressed on its own page.
 - **Strum** (`arp.*`): Repeat page, knob 8 = strum time (Off, 5 to 250 ms), last knob = Mode (Arp, Arp + Strum, Strum). Pads the arpeggiator holds are dim
   green, the sounding note bright green. Switching Hold off ends the kept notes.
+- **The Live view on the pads** (`push1_live.cpp`, plan `docs/clips/live-bars-plan.md` 3.1 and 3.3): while the app shows Live, Session mode is the page:
+  a row = a track (Up / Down move by one), a column = a step (`Song::livePads`). Lit one step below full = has clips; under the
+  playhead it is full, and pale from the second loop inside it. A tap empties a lit pad, or fills an empty one with the track's last selected clip (`Song::tapLivePad`), one undo step.
+  The upper buttons are pages A to H with their letters on the last display line: green = shown, yellow = waits for the end of the pass, `+` = new
+  page (also while playing, `LiveView::goPage`). Mute or Solo turns the row into mute or solo. The scene buttons are dark there.
 - Left out: chord voicing (was in the old panel only), and the Push following a Mixer that was opened in the app.
 
 ## Not done yet

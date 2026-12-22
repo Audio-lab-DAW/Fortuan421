@@ -1066,7 +1066,7 @@ class ArrTimeline : public View {
   sk_sp<SkPicture> wavePicture(int track, int clip, const Theme& th, float pxPerPoint);  // an audio clip on its track, for the zoom on screen
   void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
   void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
-  struct Pads { double beats; int count; };                 // one Live pad, and how many the page has
+  using Pads = song::Song::LivePads;                         // one Live pad, and how many the page has
   Pads livePads() const;
   bool padsShown() const;
   void paintLiveUnder(SkCanvas* c, const Ctx& x);           // live_page.cpp

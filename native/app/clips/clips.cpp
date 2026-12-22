@@ -787,7 +787,7 @@ void LiveView::refresh() {
   for (auto& [b, bt] : fLen) { bt->setOn(b == n); listed |= b == n; }
   fHalf->setEnabled(stepped(n, false) != n);
   fTwice->setEnabled(stepped(n, true) != n);
-  fNext->setText(nextPage >= 0 && nextPage < (int)S->livePages.size() ? "next: page " + S->livePages[nextPage].title()
+  fNext->setText(nextPage == (int)S->livePages.size() ? "next: new page" : nextPage >= 0 && nextPage < (int)S->livePages.size() ? "next: page " + S->livePages[nextPage].title()
                  : nextBars ? "next: " + std::to_string(nextBars) : listed ? "" : std::to_string(n) + " bars");
   fPage->setText(S->livePages[S->liveCur].title());
   fPadsBtn->setOn(pads);
@@ -820,6 +820,17 @@ void LiveView::movePage(int d) {
   refresh();
 }
 
+bool LiveView::goPage(int i) {
+  song::Song* S = fH->hSong();
+  const int n = S ? (int)S->livePages.size() : 0;
+  if (!S || i < 0 || i > n) return true;
+  if (i == n && std::none_of(S->tracks.begin(), S->tracks.end(), [](const song::Track& t) { return !t.bus && !t.clips.empty(); })) return false;
+  nextPage = i == S->liveCur ? -1 : i;
+  if (!fH->hPlaying()) apply(); else if (onLook) onLook();
+  refresh();
+  return true;
+}
+
 void LiveView::doublePage() {
   song::Song* S = fH->hSong();
   if (!S) return;
@@ -833,6 +844,7 @@ void LiveView::apply() {
   if (!S || (!b && p < 0)) return;
   bool changed = b && S->setLiveBars(b);
   if (p >= 0 && p != S->liveCur && p < (int)S->livePages.size()) { S->setLivePage(p); changed = true; }
+  else if (p >= 0 && p == (int)S->livePages.size()) changed |= S->addLivePage();
   if (changed) fH->hLiveChanged();
   refresh();
 }

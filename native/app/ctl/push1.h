@@ -240,6 +240,13 @@ class Push1 : public Surface {
   double fGlowAt = -1;
   int fTrackBank = 0;       // first of the 8 tracks the knobs / upper row / Mixer pads show
   int fScene = 0;           // first scene row in Session mode
+  // the Live page on the pads (push1_live.cpp): Session mode while the app shows Live. A row = a track, a column = a step of the page
+  CLive fLive;              // as of the last paint
+  bool liveShown() const { return fLive.on && fMode == Mode::Session; }
+  bool pageButtons() const { return liveShown() && fRow == 0; }  // the upper row picks pages; Mute or Solo takes it back
+  void wantLivePads(Want& w);
+  void wantLivePages(Want& w) const;
+  void wantLiveScreen(Want& w) const;
   int fDevice = -1;         // device index on the selected track (-1 = first that is not the track's own)
   std::map<std::string, int> fBank;   // track id + device -> bank of 8 params
   std::map<int, std::string> fTouchId;  // knob touched -> the parameter it had then

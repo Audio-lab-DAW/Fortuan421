@@ -479,6 +479,10 @@ void Push1::padMsg(int note, int vel, bool on) {
   if (on) fHeld.insert(note); else fHeld.erase(note);
   if (setsOpen()) { setsPad(i, on, vel); return; }
   if (fBrKind >= 0 && fBrKind != 2) { if (on) browserPad(x, 7 - y); return; }  // the pads show the lists; with Browse they go on playing
+  if (md == Mode::Session && liveShown()) {
+    if (on && fTrackBank + 7 - y < (int)fM.tracks().size() && x < fLive.pads) sayLine(fM.livePadTap(fTrackBank + 7 - y, x));
+    return;
+  }
   if (md == Mode::Session) {
     if (!on) return;
     const int t = fTrackBank + x, sc = fScene + (7 - y);
@@ -875,6 +879,10 @@ void Push1::act(const PushControl& c, const std::string& action, bool down) {
   }
   if (!down) return;
   if (a->cmd) { fM.runCommand(a->cmd); return; }
+  if (action == "tarm" && pageButtons() && c.num >= Row1 && c.num < Row1 + 8) {
+    if (c.column <= (int)fLive.pages.size()) sayLine(fM.livePage(c.column));
+    return;
+  }
   const auto ts = fM.tracks();
   const int t = fTrackBank + std::max(0, c.column);
   const bool there = t < (int)ts.size();
@@ -897,7 +905,7 @@ void Push1::act(const PushControl& c, const std::string& action, bool down) {
   } else if (action == "bankL" || action == "bankR") {
     fTrackBank = std::clamp(fTrackBank + (action == "bankR" ? 8 : -8), 0, std::max(0, ((int)ts.size() - 1) / 8 * 8));
   } else if (action == "seclaunch" && c.num >= RateLo && c.num <= RateHi) {
-    if (fScene + (RateHi - c.num) < fM.scenes()) fM.launchScene(fScene + (RateHi - c.num));
+    if (!liveShown() && fScene + (RateHi - c.num) < fM.scenes()) fM.launchScene(fScene + (RateHi - c.num));
   } else if (action == "rate" && c.num >= RateLo && c.num <= RateHi) {
     fArp.set.rate = RateHi - c.num;
     if (!fArp.on) fArp.setOn(true, fHub.now());
@@ -956,7 +964,7 @@ void Push1::press(int cc, bool down) {
     case Play: playPress(); break;
     case Rec: fM.record(); break;
     case Stop:
-      if (fMode == Mode::Session && sel >= 0) fM.stopTrack(sel);
+      if (fMode == Mode::Session && !liveShown() && sel >= 0) fM.stopTrack(sel);
       else fM.stop();
       break;
     case Metro: fM.setMetronome(!fM.metronome()); break;
@@ -1096,6 +1104,7 @@ void Push1::press(int cc, bool down) {
     case Down: {
       const int d = cc == Down ? 1 : -1;
       if (fBrKind >= 0) { browserTurn(2 * fBrLevel, d); break; }
+      if (liveShown()) { fTrackBank = std::clamp(fTrackBank + d, 0, std::max(0, nT - 8)); break; }
       if (fMode == Mode::Session) { fScene = std::clamp(fScene + d, 0, std::max(0, fM.scenes() - 1)); break; }
       if (nT == 0) break;
       const int t = std::clamp(sel + d, 0, nT - 1);
@@ -1212,7 +1221,8 @@ double Push1::period() const {
   if (fMode == Mode::Mixer) take(0.04);
   if (fFlashT >= 0) take(0.05);
   if (fM.metronome() || fM.playing() || fArp.on) take(0.1);
-  if (fMode == Mode::Session) take(0.15);
+  if (liveShown()) { if (fM.playing()) take(0.05); }
+  else if (fMode == Mode::Session) take(0.15);
   if (fMode == Mode::Chord && !setsOpen()) {
     take(0.2);  // hint breathing
     for (auto& [pad, st] : fM.chordMatch()->cm.current().pads)
@@ -1351,6 +1361,7 @@ void Push1::sendLine(int i, const std::string& s) {
 
 void Push1::want(Want& w) {
   w.btn.fill(255);
+  fLive = fM.live();
   wantPads(w);
   if (fFlashT < 0) wantCue(w);
   wantButtons(w);
@@ -1374,6 +1385,7 @@ void Push1::wantPads(Want& w) {
   auto ts = fM.tracks();
   const int sel = fM.selectedTrack();
   const Mode md = mode();
+  if (liveShown()) { wantLivePads(w); return; }
   if (md == Mode::Session) {
     for (int x = 0; x < 8; x++)
       for (int y = 0; y < 8; y++) {
@@ -1520,6 +1532,7 @@ void Push1::wantButtons(Want& w) {
     b[Row1 + x] = fRow == 1 ? (ts[t].mute ? kYellow : kAmberDim) : fRow == 2 ? (ts[t].solo ? kGreen : kAmberDim) : ts[t].arm ? kRed : kOff;
     b[Row2 + x] = colorOf(ts[t].rgb);
   }
+  if (pageButtons()) wantLivePages(w);
   // the rate column: arp rates, master meter in Mixer mode, scenes in Session
   for (int cc = RateLo; cc <= RateHi; cc++) b[cc] = kOff;
   if (fMode == Mode::Mixer) {
@@ -1531,7 +1544,7 @@ void Push1::wantButtons(Want& w) {
     w.own[Stop] = w.own[Master] = true;
     for (int i = 0; i < 8; i++) w.own[RateLo + i] = true;
   } else if (fMode == Mode::Session) {
-    for (int i = 0; i < 8; i++) b[RateHi - i] = fScene + i < fM.scenes() ? kAmberDim : kOff;
+    for (int i = 0; i < 8 && !liveShown(); i++) b[RateHi - i] = fScene + i < fM.scenes() ? kAmberDim : kOff;
   } else if (fArp.on) {
     for (int r = 0; r < 8; r++) b[RateHi - r] = r == fArp.set.rate ? kGreen : kAmberDim;
   }
@@ -1577,6 +1590,7 @@ void Push1::wantLights(Want& w) {
     bool mine = false;
     const PushEntry e = fHub.pushMap().get(c.id, L, &mine);
     if (e.action == "none" || e.action.empty()) { b[cc] = kOff; continue; }
+    if (e.action == "tarm" && pageButtons() && cc >= Row1 && cc < Row1 + 8) continue;  // pages, as set above
     const int t = fTrackBank + c.column;
     if (c.column >= 0 && t >= (int)ts.size()) { b[cc] = kOff; continue; }
     const PushAction* a = pushAction(e.action);
@@ -1736,6 +1750,7 @@ void Push1::wantScreen(Want& w) {
     L[3] = cells4({"Master", "", "Bank " + std::to_string(fMasterBank + 1) + "/" + std::to_string(nb), "Sh+Master: back"});
     return;
   }
+  if (liveShown()) { wantLiveScreen(w); return; }
   if (fMode == Mode::Session) {
     std::vector<std::string> n;
     for (int t : bankTracks()) n.push_back(t == sel ? std::string(1, kSelGlyph) + shortName(ts[t].name, 7) : shortName(ts[t].name, 8));

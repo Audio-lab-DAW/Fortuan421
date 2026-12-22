@@ -448,6 +448,11 @@ class Song {
   bool loopToSong(const std::string& track, const std::string& scene, const std::string& toTrack, double at);  // a copy, on top
   // the Live pages (song/live.cpp). Showing, leaving and switching pages are no undo steps, the rest are
   double liveBeats() const { return livePages[liveCur].bars * barBeats(); }
+  struct LivePads { double beats = 4; int count = 8; };
+  LivePads livePads() const;                // the page as at most 8 pads a track; 3 bars = 6 pads of half a bar
+  // a pad of the shown page (Push): with something in it it is emptied; empty it gets `clip`, repeated to fill the pad, or
+  // running on up to the next clip or the page end when it is longer
+  bool tapLivePad(int track, int pad, const fm::Value& clip);
   void showLive(bool on);
   void setLivePage(int i);
   bool addLivePage();                       // and goes to it
