@@ -405,6 +405,7 @@ void Window::collectMoved(View* v, float ox, float oy, float scale) {
     invalidateFrom(v, w.makeOutset(v->outset, v->outset));
     v->fLastWin = w;
   }
+  v->laidOut();
   for (auto& k : v->fKids)
     if (!k->fHidden) collectMoved(k.get(), w.x() + v->scrollOff.x() * scale, w.y() + v->scrollOff.y() * scale, scale);
 }

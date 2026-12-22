@@ -181,6 +181,7 @@ class View {
   virtual void themeChanged() {}                 // drop cached text and colours
   virtual bool tick(double now) { return false; }  // animation step; true = keep ticking
   virtual void wake(double now) {}               // a wakeAt() came due
+  virtual void laidOut() {}                      // in a layout: its own frame is set, its children's not yet (they are in Yoga); scrollOff may change here
   virtual void stilled() {}                      // it was hidden: its ticks and wakes are gone, the next animate() starts anew
   // the song knobs this view shows (ids as in song/knobs.h, local rectangles): MIDI learn picks and outlines them
   struct KnobSpot { std::string pid; SkRect r; };
