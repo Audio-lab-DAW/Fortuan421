@@ -339,7 +339,7 @@ class ClipPanel : public Win {
     buildFx();
     fTabs->onSelect = [this](int i) {
       fPic->mode = i == 3 ? ClipPicture::Slices : ClipPicture::Wave;
-      fPic->setHidden(i == 4);  // the devices need the room
+      width(i == 4 ? 1160 : 820);  // the devices need the room
       relayout();
       fPic->invalidate();
     };
@@ -559,6 +559,13 @@ class ClipPanel : public Win {
   void buildFx() {
     View* p = fFxPage;
     p->gap(8);
+    View* add = p->add<View>();
+    add->row().gap(4).alignItems(1);
+    add->add<Label>("Add", 1, Label::Lab);
+    for (auto [t, name] : {std::pair{"eq", "EQ"}, {"comp", "Compressor"}, {"reverb", "Reverb"}, {"delay", "Delay"}})
+      add->add<Button>(name, [this, t = std::string(t)] { auto c = chain(); c.push_back(makeFx(t)); setChain(c, "Add Clip FX"); });
+    add->add<Button>("Clear", [this] { setChain({}, "Clear Clip FX"); });
+    add->add<Button>("More…", [this] { addFxMenu(); })->tip = "Every other effect";
     fHost.browse = [this](bool) { addFxMenu(); };
     fHost.remove = [this](const std::string& id) {
       auto c = chain();
@@ -593,7 +600,6 @@ class ClipPanel : public Win {
       if (clip().get("cdu").isObj()) uncommit(M(), fId);
       else if (!commit(M(), fId, fFx.dir())) fFx.model().notify("Nothing to commit: the clip plays its recording", 1);
     });
-    out->add<Button>("Clear", [this] { setChain({}, "Clear Clip FX"); })->tip = "Take every effect off this clip";
     out->add<Button>("Copy chain", [this] { copyChain(M(), fId); });
     out->add<Button>("Paste", [this] {
       std::vector<std::string> ids = M().selection();

@@ -517,6 +517,14 @@ void testApp() {
   auto fxOf = [&] { return A->song()->value().get("tracks").at(0).get("clips").at(0).get("cd").get("fx"); };
   F->selectTab(4);
   R.settle();
+  for (const char* b : {"EQ", "Compressor", "Reverb", "Delay", "Clear", "Copy chain", "Paste", "Commit"})
+    check(R.findAny(b) != nullptr, std::string("Clip FX: the ") + b + " button is in its place");
+  if (ui::View* b = R.findAny("Compressor")) R.click(b);
+  R.settle();
+  check(fxOf().size() == 1 && fxOf().at(0).get("type").str() == "comp", "Clip FX: Compressor adds a Compressor");
+  if (ui::View* b = R.findAny("Clear")) R.click(b);
+  R.settle();
+  check(fxOf().size() == 0, "Clip FX: Clear takes every effect off");
   if (ui::View* add = R.findAny("\xEF\xBC\x8B Add effect")) R.click(add);
   R.settle();
   check(R.win().layers().size() >= 2, "Clip FX: + Add effect opens the devices menu");
