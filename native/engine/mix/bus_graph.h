@@ -21,6 +21,7 @@
 #include "../../dsp/al_mix.h"
 #include "../core/graph.h"
 #include "../core/dev_midi.h"   // task NB FX run 48: the Chord device
+#include "../core/spec_taps.h"   // the app's analyser: single tracks' sound
 #include "clip_env.h"   // task NB 1.25: clip envelopes
 #include "../../instruments/instrument.h"   // task NB2's instruments, linked as the object library al_instruments
 #include <algorithm>
@@ -648,6 +649,7 @@ struct BusGraph {
         const int n = std::min(Q, BusNode::SCN); const float* pa = a + (Q - n); const float* pb = b + (Q - n); uint32_t w = nd.scW;
         for (int i = 0; i < n; i++) { const uint32_t k = w++ & (BusNode::SCN - 1); nd.scL[k] = pa[i]; nd.scR[k] = pb[i]; }
         nd.scW = w;
+        sptap::tap(&nd, a, b, Q);
     }
     static void meterAdd(BusNode& nd, const float* a, const float* b, int Q) {
         scopeAdd(nd, a, b, Q);   // task NB scopes

@@ -220,6 +220,16 @@ class ThalEngine : public Engine {
     scopesOn = on;
     thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}");
   }
+  void spectrum(const std::string& ids) override {
+    spectrumIds = ids;
+    thal::command("{\"cmd\":\"spectrum\",\"ids\":\"" + esc(ids) + "\"}");
+  }
+  bool spectra(std::vector<Spectrum>& out) override {
+    std::lock_guard<std::mutex> g(fM);
+    out.clear();
+    out.swap(fSpectra);
+    return !out.empty();
+  }
   void loudnessReset() override { thal::command("{\"cmd\":\"meters\",\"reset\":true}"); }
   std::string statusJson() override { return "{" + thal::status() + "}"; }
   double engineLoad() override {
@@ -408,6 +418,7 @@ class ThalEngine : public Engine {
       return;
     }
     if (l.rfind("{\"ev\":\"meters\"", 0) != 0) return;
+    readSpectra(l);
     std::vector<float> t;
     size_t i = arrayAt(l, "\"t\":[");
     if (i == std::string::npos) return;
@@ -446,6 +457,42 @@ class ThalEngine : public Engine {
     if (k != std::string::npos && ids != fIds) { fIds.swap(ids); fLines.clear(); }  // new track list: older lines index the old one
     fLines.push_back({std::move(t), std::move(mv), std::move(sc), numbers(l, "\"li\":[")});
     while (fLines.size() > 32) fLines.pop_front();  // the UI has not looked for half a second: keep the newest
+  }
+  // "sp":[["id","spectrum",scale,"frames",corr,mn,mx,mn,mx,mn,mx], ...] (only while the analyser is open)
+  void readSpectra(const std::string& l) {
+    size_t i = arrayAt(l, "\"sp\":[");
+    std::vector<Spectrum> got;
+    auto text = [&](size_t& at) {
+      size_t a = l.find('"', at), b = a == std::string::npos ? a : l.find('"', a + 1);
+      if (b == std::string::npos) { at = b; return std::string(); }
+      at = b + 1;
+      return l.substr(a + 1, b - a - 1);
+    };
+    while (i != std::string::npos && i < l.size() && l[i] == '[') {
+      Spectrum s;
+      s.id = text(i);
+      if (i == std::string::npos) break;
+      std::vector<int8_t> raw = unbase64(text(i));
+      if (i == std::string::npos || raw.size() != 2 * Spectrum::P) break;
+      s.db.resize(Spectrum::P);
+      for (int k = 0; k < Spectrum::P; ++k) s.db[(size_t)k] = float((int16_t)((uint8_t)raw[(size_t)(2 * k)] | (raw[(size_t)(2 * k + 1)] << 8))) / 256.f;
+      s.scale = std::strtof(l.c_str() + i + 1, nullptr);
+      s.frames = unbase64(text(i));
+      if (i == std::string::npos) break;
+      char* e = nullptr;
+      const char* p = l.c_str() + i + 1;
+      s.corr = std::strtof(p, &e);
+      for (float& v : s.col) { if (*e != ',') break; v = std::strtof(e + 1, &e); }
+      got.push_back(std::move(s));
+      i = size_t(e - l.c_str());
+      if (i >= l.size() || l[i] != ']') break;
+      ++i;
+      if (i < l.size() && l[i] == ',') ++i;
+    }
+    if (got.empty()) return;
+    std::lock_guard<std::mutex> g(fM);
+    for (auto& s : got) fSpectra.push_back(std::move(s));
+    if (fSpectra.size() > 64) fSpectra.erase(fSpectra.begin(), fSpectra.end() - 64);
   }
   static std::vector<float> numbers(const std::string& l, const char* key) {
     std::vector<float> o;
@@ -493,6 +540,7 @@ class ThalEngine : public Engine {
   std::atomic<int> fJobN{0};
   struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; std::vector<float> li; };
   std::deque<Line> fLines;  // meter lines since the UI last looked (task NPF: every one becomes a scrolling column)
+  std::vector<Spectrum> fSpectra;
   uint64_t fSeq = 0;
   std::vector<std::string> fIds;
   long long fLastHeard = -1;

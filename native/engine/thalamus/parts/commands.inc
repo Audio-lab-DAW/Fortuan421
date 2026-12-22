@@ -341,6 +341,10 @@ static bool commandLine(const std::string& line) {
         const size_t k = al::eqs::ask(m.str("ids"), m.str("pre")); const al::eqs::Reader& q = al::eqs::reader();
         say(re + "\"ok\":true,\"shown\":" + std::to_string(k) + ",\"reports\":" + std::to_string(q.reports) + ",\"usPerReport\":" + jnum(q.reports ? std::round(q.ns / 1e3 / q.reports * 10) / 10 : 0) + "}");
     }
+    else if (c == "spectrum") {   // the app's analyser: the tracks it shows (core/spec_taps.h)
+        const int k = al::sptap::ask(m.str("ids")); const al::sptap::Reader& q = al::sptap::reader();
+        say(re + "\"ok\":true,\"shown\":" + std::to_string(k) + ",\"reports\":" + std::to_string(q.reports) + ",\"usPerReport\":" + jnum(q.reports ? std::round(q.ns / 1e3 / q.reports * 10) / 10 : 0) + "}");
+    }
     else if (c == "meters") { if (m.has("on")) E.mtWanted = m.flag("on"); if (m.has("scopes")) E.scWanted = m.flag("scopes"); if (m.flag("reset", false)) E.luReset = true; say(re + "\"ok\":true,\"on\":" + tf(E.mtWanted.load()) + "}"); }   // task NB, meters
     else if (c == "preview") {   // task NGP2: a one-shot sound outside the song (pv_preview.h)
         if (m.flag("stop", false)) { std::lock_guard<std::mutex> pl(gPreviewLock); PVW.stop(); say(re + "\"ok\":true}"); return true; }

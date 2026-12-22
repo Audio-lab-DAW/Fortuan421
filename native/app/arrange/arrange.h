@@ -20,7 +20,9 @@
 
 #include "core/ui/materials.h"
 #include "arrange/frame_bars.h"
+#include "arrange/analyser.h"
 #include "arrange/loudness.h"
+#include "arrange/tempo_orbit.h"
 #include "clips/clips.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkPicture.h"
@@ -136,6 +138,11 @@ class ArrangeScreen : public View, public ClipsHost {
   LoudModel loud;
   LoudButton* loudButton() const { return fLoudBtn; }
   void toggleLoudness();
+  // the see-through analyser (arrange/analyser.h): its button left of the Mixer button, floating or docked around the arrangement
+  Analysers analysers{loud};
+  WebButton* spectrumButton() const { return fSpecBtn; }
+  void toggleSpectrum();
+  TempoOrbit* orbit() const { return fOrbit; }  // Settings > Look > Tempo orbit
   // ---- task WLP (stream 1): the web app's frame. The transport bar and the Map go under the devices dock: AppCore
   // takes them with takeBottom() and puts them last in the window's root (they stay with the screen when nobody does).
   std::unique_ptr<View> takeBottom() { return std::move(fBottomOwn); }
@@ -466,7 +473,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float fStayX = -1;           // "stay": where the playhead was on screen when Play was pressed
   bool fFollowHeld = false;    // you scrolled while playing and follow waits for the next Play
   bool fPhHeld = false, fPhWas = false;  // the playhead is held by the mouse; the song played when it was grabbed
-  bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
+  bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false, fSpecTail = false;
   std::string fWorkDir;
   ArrTimeline* fTimeline = nullptr;
   ArrHeaders* fHeaders = nullptr;
@@ -560,6 +567,8 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrMapPanel* fMap = nullptr;
   CpuMeter* fCpu = nullptr;
   LoudButton* fLoudBtn = nullptr;
+  WebButton* fSpecBtn = nullptr;
+  TempoOrbit* fOrbit = nullptr;
   Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr;
   LocatorLcd *fLocL = nullptr, *fLocR = nullptr;
   friend class LocatorLcd;
