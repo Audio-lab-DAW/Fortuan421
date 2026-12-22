@@ -131,6 +131,17 @@ void picIcon(SkCanvas* c, Ic ic, float cx, float cy, SkColor ink) {
       c->drawLine(P(6.3f, 10.4f), P(6.3f, 2.4f), s); c->drawLine(P(12.3f, 9.2f), P(12.3f, 1.4f), s);
       c->drawLine(P(6.3f, 2.4f), P(12.3f, 1.4f), picStroke(ink, 2));
       break;
+    case Ic::Zoom:
+      c->drawCircle(L + 6, T + 6, 4.3f, s);
+      c->drawLine(P(9.2f, 9.2f), P(13, 13), s);
+      c->drawLine(P(4, 6), P(8, 6), s); c->drawLine(P(6, 4), P(6, 8), s);
+      break;
+    case Ic::Speaker:
+      p.moveTo(P(1.5f, 5)); p.lineTo(P(4, 5)); p.lineTo(P(7.5f, 2)); p.lineTo(P(7.5f, 12)); p.lineTo(P(4, 9)); p.lineTo(P(1.5f, 9)); p.close();
+      c->drawPath(p, s);
+      c->drawArc(SkRect::MakeXYWH(L + 5.5f, T + 4, 5, 6), -60, 120, false, s);
+      c->drawArc(SkRect::MakeXYWH(L + 5, T + 1.5f, 8, 11), -55, 110, false, s);
+      break;
     case Ic::Close:
       c->drawLine(P(3.5f, 3.5f), P(10.5f, 10.5f), s); c->drawLine(P(10.5f, 3.5f), P(3.5f, 10.5f), s);
       break;
@@ -175,7 +186,8 @@ void PianoRoll::buildPicBar() {
   auto below = [](Button* b) { SkRect r = b->winRect(); return SkPoint{r.left(), r.bottom() + 4}; };
   // tools, in the page's order
   const std::pair<Tool, Ic> tools[] = {{Tool::Draw, Ic::Pencil}, {Tool::Paint, Ic::Brush}, {Tool::Erase, Ic::Eraser}, {Tool::Mute, Ic::Mute},
-                                       {Tool::Slice, Ic::Scissors}, {Tool::Select, Ic::Select}, {Tool::Hand, Ic::Hand}, {Tool::Velocity, Ic::Velocity}};
+                                       {Tool::Slice, Ic::Scissors}, {Tool::Select, Ic::Select}, {Tool::Hand, Ic::Hand}, {Tool::Velocity, Ic::Velocity},
+                                       {Tool::Zoom, Ic::Zoom}, {Tool::Listen, Ic::Speaker}};
   for (auto [t, ic] : tools) {
     Button* b = pill(ic, "", false, [this, t = t] { setTool(t); }, std::string(toolName(t)) + " · right-click: its settings");
     b->onRightClick = [this, t = t, b] { toolMenu(t, {b->winRect().left(), b->winRect().bottom() + 4}); };
@@ -184,16 +196,7 @@ void PianoRoll::buildPicBar() {
   fPicSnd = pill(Ic::Phones, "", false, [this] { noteSound = !noteSound; refreshBar(); }, "Hear notes while you draw and move them");
   bar->add<PicSep>(); ++fPicSeps;
   fPicSnap = pill(Ic::Magnet, "1/16", true, nullptr, "Grid for drawing, moving and quantizing");
-  fPicSnap->onClick = [this, below] {
-    std::vector<MenuItem> items;
-    for (auto [l, v] : std::vector<std::pair<const char*, double>>{{"Off", 0}, {"1 bar", 4}, {"1/4", 1}, {"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}, {"1/64", 1 / 16.0}, {"1/8 T", 1 / 3.0}, {"1/16 T", 1 / 6.0}}) {
-      MenuItem m;
-      m.label = l; m.check = true; m.checked = std::fabs(snap - v) < 1e-9;
-      m.run = [this, v = v] { snap = v; refreshBar(); fCanvas->invalidate(); };
-      items.push_back(m);
-    }
-    openMenu(*window(), items, below(fPicSnap));
-  };
+  fPicSnap->onClick = [this, below] { openMenu(*window(), snapItems(), below(fPicSnap)); };
   bar->add<PicSep>(); ++fPicSeps;
   fPicRoot = pill(Ic::Pencil, "C", true, nullptr, "The key's root note");
   fPicRoot->onClick = [this, below] {
@@ -244,7 +247,7 @@ float PianoRoll::picBarWidth() const { return fn::ui::picBarWidth(fPicPills, fPi
 
 void PianoRoll::refreshPicBar() {
   if (!fPicBar) return;
-  for (int i = 0; i < 8; ++i) fPicTool[i]->setOn((int)tool == i);
+  for (int i = 0; i < kTools; ++i) fPicTool[i]->setOn((int)tool == i);
   std::string sn = "Off";
   for (auto [l, v] : std::vector<std::pair<const char*, double>>{{"1 bar", 4}, {"1/4", 1}, {"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}, {"1/64", 1 / 16.0}, {"1/8 T", 1 / 3.0}, {"1/16 T", 1 / 6.0}})
     if (std::fabs(snap - v) < 1e-9) sn = l;

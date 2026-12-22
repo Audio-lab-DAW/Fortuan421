@@ -263,6 +263,28 @@ void installA(AppCore& app, Reg& C) {
   tog("view.autozoom", "Auto track zoom (selected track opens tall)", "View", "zoom track height tall selected", "arrange.autozoom", false,
       "Auto track zoom is on: the selected track opens tall", "Auto track zoom is off", [A](bool on) { A->setAutoZoom(on); });
   A->setAutoZoom(P.flag("arrange.autozoom"));
+  // task RST-A: the tempo lane and the clock's format
+  tog("view.tempoLane", "Tempo and time signature lane", "View", "tempo changes map bpm meter signature", "arrange.tempoLane", false,
+      "Tempo lane: double-click to add a tempo change, drag the dots, right-click for time signatures.", "The tempo lane is hidden", [A](bool on) { A->setTempoLane(on); });
+  A->setTempoLane(P.flag("arrange.tempoLane"));
+  A->onTempoLane = [A, pp, ap](bool on) { if (pp->flag("arrange.tempoLane") != on) ap->frame().cmds.run("view.tempoLane"); else A->setTempoLane(on); };
+  A->onClockFormat = [pp](const std::string& f) { pp->set("arrange.clock", Json(f)); };
+  pp->observe([A, pp](const std::string& id) { if (id == "arrange.clock") A->setClockFormat(pp->text(id)); });
+  A->setClockFormat(P.text("arrange.clock"));
+  C("arrange.addTempo", "Add a tempo change at the playhead", "Edit", "tempo bpm change", [ap] {
+      if (!songOf(*ap)) return needSong(*ap);
+      ap->arrangement()->addTempoChange(ap->arrangement()->snapBeat(ap->arrangement()->beatNow(), false));
+    });
+  C("arrange.skip", "Skip the loop range when playing (on or off)", "Transport", "skip part leave out jump", [ap] {
+      song::Song* S = songOf(*ap);
+      if (!S) return needSong(*ap);
+      ui::ArrangeScreen* a = ap->arrangement();
+      if (S->skipB > S->skipA) return a->setSkip(0, 0);
+      if (!(S->loopB > S->loopA)) { a->window()->notify("Draw a loop range in the ruler first", 0); return; }
+      const double x0 = S->loopA, x1 = S->loopB;
+      if (S->loopOn) a->toggleLoop();
+      a->setSkip(x0, x1);
+    });
   // task WLP: the Controls menu over the track headers
   tog("hdr.picture", "Show header picture", "View", "controls track header icon", "arrange.hdr.picture", true, "Track pictures are shown",
       "Track pictures are hidden", [A](bool on) { A->setHdr(ui::ArrangeScreen::HdrPicture, on); });
@@ -374,7 +396,7 @@ void installA(AppCore& app, Reg& C) {
       files::Pcm pcm;
       std::string err;
       int t = S->trackIndex(tid);
-      if (t < 0 || !files::readAudio(paths[0], pcm, err)) { ap->ui().notify("Could not read that file. Try a WAV or FLAC.", 3); return; }
+      if (t < 0 || !files::readAudio(paths[0], pcm, err)) { ap->ui().notify("Could not read that file. Try a WAV, FLAC or MP3.", 3); return; }
       std::string buf = S->addAudio(pcm.L, pcm.R, pcm.sr, err);
       if (buf.empty()) { ap->ui().notify(err, 3); return; }
       std::string nm = fs::u8path(paths[0]).filename().string().substr(0, 80);

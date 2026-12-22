@@ -65,9 +65,11 @@ class MixerStrip : public View {
   bool master() const { return fTrack < 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override {}
+  void knobSpots(std::vector<KnobSpot>& out) const override;
   void place(float h);  // lays out its parts for the strip height h (meters and scope are child views)
   void meter(const song::Meter& m);
   MeterView* meterView() const { return fMeter; }
@@ -143,6 +145,18 @@ class MixerPanel : public View {
   void open(bool on);
   void setPanelHeight(float h);
   float panelHeight() const { return fHeight; }
+  // task MFL: the Mixer floats over the arrangement like the web Mixer: moved by its tab (top right), resized by its
+  // bottom and right edges and the corner; place = top-left inside the arrangement screen
+  void moveTo(float x, float y);
+  void setPlace(float x, float y, float w, float h);  // a saved place (w 0 = as wide as the arrangement allows)
+  std::function<void(float x, float y, float w, float h)> onPlace;  // after a move or resize: AppCore saves it
+  float savedWidth() const { return fW; }
+  void setPanelWidth(float w);
+  SkPoint place() const { return {fX, fY}; }
+  float panelWidth() const;
+  SkRect tabRect() const;     // the tab (local), the only place that moves the window
+  SkRect rightGrip() const;   // the right edge (local)
+  int moves = 0;
   void optsChanged();         // after MixerOpts changed: widths and parts again
   MixerOpts opts;
   std::function<void(const MixerOpts&)> onOpts;  // AppCore keeps them in the settings
@@ -164,6 +178,7 @@ class MixerPanel : public View {
   bool audible(int track) const;
 
   void paint(SkCanvas* c, const Ctx& x) override;
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return fResizing || resizeGrip().makeOutset(0, 2).contains(p.x(), p.y()) ? Cursor::SizeV : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool hitSelf(SkPoint) const override { return true; }
 
@@ -171,6 +186,9 @@ class MixerPanel : public View {
   const std::vector<MixerStrip*>& strips() const { return fStrips; }
   MixerStrip* master() const { return fMaster; }
   View* stripsArea() const { return fArea; }
+  void focusStrip(int track);  // scrolls to the track's channel and lights it up for a moment (-1 = Master)
+  bool focused(int track) const { return fFocusOn && track == fFocus; }
+  void wake(double now) override;
   SkRect resizeGrip() const;
 
   // ---- part 2: cables, VCA faders, snapshots, routing map, headroom guard (mixer_tools.cpp)
@@ -197,12 +215,19 @@ class MixerPanel : public View {
   void rebuild();
   void placeAll();
   ArrangeScreen* fS;
+  int fFocus = -1;
+  bool fFocusOn = false;
+  double fFocusEnd = 0;
   View *fHeader = nullptr, *fBody = nullptr, *fArea = nullptr;
   Button *fMetersBtn = nullptr, *fSetBtn = nullptr;
   std::vector<MixerStrip*> fStrips;
   MixerStrip* fMaster = nullptr;
   float fHeight = 420, fDragH0 = 0, fDragY0 = 0;
-  bool fResizing = false;
+  float fX = 10, fY = 86, fW = 0;  // fW 0 = as wide as the arrangement allows
+  float fDragX0 = 0, fDragW0 = 0, fGrabX = 0, fGrabY = 0;
+  bool fResizing = false, fResizingW = false, fMoving = false;
+  void clampPlace();
+  void paintCable(SkCanvas* c, const Ctx& x);
   int fWellRows = 3;
   std::vector<float> fFall;  // per strip (and master last) shown level while falling after a stop
   Button *fGuardBtn = nullptr;

@@ -149,7 +149,7 @@ struct Eng {
     static constexpr size_t MRN = 1u << 15;
     float mrL[MRN] = {}, mrR[MRN] = {}; std::atomic<uint64_t> mrW{0};
     std::mutex mtIdM; std::string mtIds = "[]"; uint64_t mtGen = 0;
-    std::atomic<bool> mtRun{false}, mtWanted{true}; std::thread mtThread;
+    std::atomic<bool> mtRun{false}, mtWanted{true}, luReset{false}; std::thread mtThread;
     // task NB scopes (alengine 0.63): every third hand-over the device's thread also copies each sounding node's last
     // BusNode::SCN frames here (oldest first; ok 0 = silent) and raises scPub; the meter thread sends them as "ts"
     struct ScSlot { float L[BusNode::SCN], R[BusNode::SCN]; float pk; uint8_t ok; };

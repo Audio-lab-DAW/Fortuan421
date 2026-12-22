@@ -131,6 +131,35 @@ int main(int argc, char** argv) {
   check(M->strips().size() == S->tracks.size() && M->master(), "one strip per track (" + std::to_string(M->strips().size()) + ") and the Master");
   check(A->engine().scopesOn, "the engine sends stereo pictures while the Mixer is open");
   shot("mixer-open");
+  {  // task MFL: the Mixer floats: its tab moves it, its right edge sizes it, clicks beside it reach the arrangement
+    SkRect w0 = M->winRect(), tab = M->tabRect().makeOffset(w0.left(), w0.top());
+    check(!tab.isEmpty() && tab.right() <= w0.right() + 0.5f && tab.top() <= w0.top() + 0.5f, "the Mixer has its tab at the top right");
+    drag(tab.left() + 6, tab.centerY(), tab.left() + 6 + 40, tab.centerY() + 60, 8);
+    SkRect w1 = M->winRect();
+    check(std::fabs(w1.left() - w0.left() - 40) < 1.5f && std::fabs(w1.top() - w0.top() - 60) < 1.5f,
+          "dragging the tab moves the Mixer (" + std::to_string(w1.left() - w0.left()) + ", " + std::to_string(w1.top() - w0.top()) + ")");
+    check(std::fabs(w1.width() - w0.width()) < 40.5f && std::fabs(w1.height() - w0.height()) < 0.5f, "moving keeps its size");
+    SkRect rg = M->rightGrip().makeOffset(w1.left(), w1.top());
+    drag(rg.centerX(), rg.centerY(), rg.centerX() - 300, rg.centerY(), 8);
+    check(std::fabs(M->winRect().width() - (w1.width() - 300)) < 1.5f, "the right edge makes it narrower (" + std::to_string(M->winRect().width()) + ")");
+    {  // the place is kept for the next start (Settings file key window.mixer)
+      auto pl = app.frame().prefs.get("window.mixer");
+      check(std::fabs(pl.getNum("w", -1) - M->winRect().width()) < 1.5f && std::fabs(pl.getNum("x", -1) - M->place().x()) < 1.5f,
+            "the Mixer's place and size are saved (" + pl.dump() + ")");
+    }
+    check(M->winRect().width() < W - 100, "the arrangement shows beside the floating Mixer");
+    SkRect t1 = M->tabRect().makeOffset(M->winRect().left(), M->winRect().top());
+    drag(t1.left() + 6, t1.centerY(), -2000, -2000, 6);
+    check(M->winRect().top() >= 0 && M->winRect().right() >= 150, "it cannot be dragged off the screen (" + std::to_string(M->winRect().left()) + ")");
+    shot("mixer-floating");
+    // back where it was, full width (the rest of the test measures the open Mixer)
+    SkRect t2 = M->tabRect().makeOffset(M->winRect().left(), M->winRect().top());
+    drag(t2.left() + 6, t2.centerY(), t2.left() + 6 + (w0.left() - M->winRect().left()), t2.centerY() + (w0.top() - M->winRect().top()), 6);
+    M->setPanelWidth(w0.width());
+    settle(0.2);
+    check(std::fabs(M->winRect().left() - w0.left()) < 1.5f && std::fabs(M->winRect().width() - w0.width()) < 1.5f, "dragged back");
+    check(M->moves > 0, "moves counted");
+  }
   double msFull = fullMs(5);
 
   // idle: nothing drawn
@@ -152,6 +181,9 @@ int main(int argc, char** argv) {
     check(!hv->hidden() && hv->kind() == ui::HistoryView::Wave, "the strips show the scrolling wave in the pan screen");
     check(hv->pushed() >= 60, "every meter line becomes a column (" + std::to_string(hv->pushed()) + " in 3 s)");
     check(hv->columnsDrawn > 0 && hv->columnsDrawn <= (int)hv->pushed() + 2, "each column is drawn into the ring once (" + std::to_string(hv->columnsDrawn) + ")");
+    using HV = ui::HistoryView;  // the old app's heat map: blue is quiet, yellow and red are loud (it was all green once)
+    check(HV::heatColor(0.22f) == 0xff2f6bff && HV::heatColor(0.65f) == 0xffffd23f && HV::heatColor(1) == 0xffff5f46 && hv->heat,
+          "the scrolling wave has its heat colours");
     int moved = 0, jumps = 0;
     for (size_t i = 61; i < histPos.size(); ++i) {  // after the first second
       double d = histPos[i] - histPos[i - 1];

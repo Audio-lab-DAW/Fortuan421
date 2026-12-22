@@ -94,20 +94,20 @@ endif()
 
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
-  core/app_core.cpp core/app_settings.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
+  core/app_core.cpp core/app_settings.cpp core/song_keep.cpp core/song_tabs.cpp core/song_windows.cpp core/templates.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_schema.cpp frame/perf.cpp
-  frame/updater.cpp frame/update_install.cpp core/app_update.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp
+  frame/updater.cpp frame/update_install.cpp core/app_update.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/about.cpp frame/relaunch.cpp
   core/ui/materials.cpp
-  song/song.cpp song/edit.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
-  song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp
-  ctl/hub.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
+  song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/loudness.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
+  song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
+  ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
-  song/devices_edit.cpp song/knobs.cpp devices/song_link.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
+  song/devices_edit.cpp song/knobs.cpp devices/song_link.cpp devices/own_presets.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   plugins/plugins.cpp
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
-  pianoroll/extras.cpp pianoroll/piano_roll_more.cpp pianoroll/in_clip.cpp
+  pianoroll/extras.cpp pianoroll/piano_roll_more.cpp pianoroll/in_clip.cpp pianoroll/tools.cpp
   ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
   ai/skills.cpp ai/screens.cpp ai/ai.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
@@ -227,6 +227,7 @@ target_link_libraries(fortuan_native_headless PRIVATE fn_core)
 target_sources(fn_core PRIVATE frame/settings_more.cpp frame/windows_more.cpp)
 # task NGP3: the parity list's missing commands (one file over the app's features)
 target_sources(fn_core PRIVATE cmds/more_commands.cpp)
+target_sources(fn_core PRIVATE ease/keys.cpp ease/cursors.cpp)  # task EASE
 target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/analysis.cpp rest/listen.cpp rest/song_views.cpp rest/dawproject.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp rest/rec_computer.cpp)
 if(WIN32)
   target_link_libraries(fn_core PRIVATE ws2_32)  # task NGP7: OSC over UDP
@@ -253,7 +254,7 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_settings_test tests/settings_test.cpp)
   target_link_libraries(fortuan_native_settings_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_settings_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-  add_executable(fortuan_native_ctl_test tests/ctl_test.cpp)
+  add_executable(fortuan_native_ctl_test tests/ctl_test.cpp tests/push_app_test.cpp tests/learn_app_test.cpp tests/surfaces_app_test.cpp)
   target_link_libraries(fortuan_native_ctl_test PRIVATE fn_core)
   add_executable(fortuan_native_devices_test tests/devices_test.cpp)
   target_link_libraries(fortuan_native_devices_test PRIVATE fn_core)
@@ -264,6 +265,10 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_mixer_test tests/mixer_test.cpp)
   target_link_libraries(fortuan_native_mixer_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_mixer_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  # task LGT: the light of lit buttons (Mute / Solo on tracks and in the Mixer)
+  add_executable(fortuan_native_light_test tests/light_test.cpp)
+  target_link_libraries(fortuan_native_light_test PRIVATE fn_core)
+  target_compile_definitions(fortuan_native_light_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   # task NBM: the benchmark B1 run on the test clock (songs from bench/b1)
   add_executable(fortuan_native_bench_test tests/bench_test.cpp)
   target_link_libraries(fortuan_native_bench_test PRIVATE fn_core)
@@ -303,11 +308,20 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_knobs_test PRIVATE fn_core)
   endif()
+  # own presets, track effects on / off, effect menus in the whole app
+  add_executable(fortuan_native_extras_test tests/extras_test.cpp)
+  target_link_libraries(fortuan_native_extras_test PRIVATE fn_core)
+  # automation by hand: the pencil, dots, bends, trim handle, shapes, clip envelopes, driven with pointer events
+  add_executable(fortuan_native_lanes_test tests/lanes_test.cpp)
+  target_link_libraries(fortuan_native_lanes_test PRIVATE fn_core)
+  target_compile_definitions(fortuan_native_lanes_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   # task NGP3: the parity list's missing commands through the registry
   add_executable(fortuan_native_workshop_test tests/workshop_test.cpp)
   target_link_libraries(fortuan_native_workshop_test PRIVATE fn_core)
   add_executable(fortuan_native_lessons_test tests/lessons_test.cpp)
   target_link_libraries(fortuan_native_lessons_test PRIVATE fn_core)
+  add_executable(fortuan_native_ease_test tests/ease_test.cpp)  # task EASE: keys, palette, commands.md
+  target_link_libraries(fortuan_native_ease_test PRIVATE fn_core)
   add_executable(fortuan_native_ngp7_test tests/ngp7_test.cpp)  # task NGP7: the last parity commands (rest/)
   target_compile_definitions(fortuan_native_ngp7_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   target_link_libraries(fortuan_native_ngp7_test PRIVATE fn_core)
@@ -316,10 +330,29 @@ if(NOT EMSCRIPTEN)
     target_compile_definitions(fortuan_native_ngp8_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
     target_link_libraries(fortuan_native_ngp8_test PRIVATE fn_engine)
   endif()
+  # task RST-A: tempo changes, time signatures, the skipped part (with the engine: heard at the right second)
+  add_executable(fortuan_native_tempo_test tests/tempo_test.cpp)
+  target_compile_definitions(fortuan_native_tempo_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  if(FN_ENGINE)
+    target_compile_definitions(fortuan_native_tempo_test PRIVATE FN_WITH_ENGINE=1)
+    target_link_libraries(fortuan_native_tempo_test PRIVATE fn_engine)
+  else()
+    target_link_libraries(fortuan_native_tempo_test PRIVATE fn_core)
+  endif()
   add_executable(fortuan_native_ngp3_test tests/ngp3_test.cpp)
   target_compile_definitions(fortuan_native_ngp3_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   target_link_libraries(fortuan_native_ngp3_test PRIVATE fn_core)
+  # task CTX: text on one line, whole and centred in every control
+  add_executable(fortuan_native_layout_test tests/layout_test.cpp)
+  target_link_libraries(fortuan_native_layout_test PRIVATE fn_core)
   # task WLP: random clicks over the whole app (run it from a sanitizer build)
+  add_executable(fortuan_native_loud_test tests/loud_test.cpp)
+  target_compile_definitions(fortuan_native_loud_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_loud_test PRIVATE fn_engine)
+  else()
+    target_link_libraries(fortuan_native_loud_test PRIVATE fn_core)
+  endif()
   add_executable(fortuan_native_monkey_test tests/monkey_test.cpp)
   target_link_libraries(fortuan_native_monkey_test PRIVATE fn_core)
   # stage 16: codecs, loudness, export window, stems, Save As, new audio, recording, Electron hand-over
@@ -344,6 +377,7 @@ endforeach()
 enable_testing()
 if(NOT EMSCRIPTEN)
   add_test(NAME frame COMMAND fortuan_native_frame_test --out ${CMAKE_BINARY_DIR}/frame-out)
+  add_test(NAME layout COMMAND fortuan_native_layout_test --out ${CMAKE_BINARY_DIR}/layout-out)
   add_test(NAME arrange COMMAND fortuan_native_arrange_test --out ${CMAKE_BINARY_DIR}/arrange-out)
   add_test(NAME clips COMMAND fortuan_native_clips_test --out ${CMAKE_BINARY_DIR}/clips-out)
   add_test(NAME settings COMMAND fortuan_native_settings_test --out ${CMAKE_BINARY_DIR}/settings-out)
@@ -351,16 +385,20 @@ if(NOT EMSCRIPTEN)
   add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)
   add_test(NAME plugins COMMAND fortuan_native_plugins_test --out ${CMAKE_BINARY_DIR}/plugins-out)
   add_test(NAME mixer COMMAND fortuan_native_mixer_test --out ${CMAKE_BINARY_DIR}/mixer-out)
+  add_test(NAME light COMMAND fortuan_native_light_test --out ${CMAKE_BINARY_DIR}/light-out)
   add_test(NAME spectral COMMAND fortuan_native_spectral_test --out ${CMAKE_BINARY_DIR}/spectral-out)
   add_test(NAME pianoroll COMMAND fortuan_native_pianoroll_test --out ${CMAKE_BINARY_DIR}/pianoroll-out)
   add_test(NAME midiwin COMMAND fortuan_native_midiwin_test --out ${CMAKE_BINARY_DIR}/midiwin-out)
   add_test(NAME clipfx COMMAND fortuan_native_clipfx_test --out ${CMAKE_BINARY_DIR}/clipfx-out)
   add_test(NAME samples COMMAND fortuan_native_samples_test --out ${CMAKE_BINARY_DIR}/samples-out)
+  add_test(NAME loud COMMAND fortuan_native_loud_test --out ${CMAKE_BINARY_DIR}/loud-out)
   add_test(NAME monkey COMMAND fortuan_native_monkey_test --out ${CMAKE_BINARY_DIR}/monkey-out --steps 400)
   add_test(NAME update COMMAND fortuan_native_update_test --out ${CMAKE_BINARY_DIR}/update-out)
   add_test(NAME files COMMAND fortuan_native_files_test --out ${CMAKE_BINARY_DIR}/files-out)
   add_test(NAME ngp2 COMMAND fortuan_native_ngp2_test --out ${CMAKE_BINARY_DIR}/ngp2-out)
+  add_test(NAME tempo COMMAND fortuan_native_tempo_test --out ${CMAKE_BINARY_DIR}/tempo-out)
   add_test(NAME ngp3 COMMAND fortuan_native_ngp3_test --out ${CMAKE_BINARY_DIR}/ngp3-out)
+  add_test(NAME ease COMMAND fortuan_native_ease_test --out ${CMAKE_BINARY_DIR}/ease-out)
   add_test(NAME ngp7 COMMAND fortuan_native_ngp7_test --out ${CMAKE_BINARY_DIR}/ngp7-out)
   if(FN_ENGINE)
     add_test(NAME ngp8 COMMAND fortuan_native_ngp8_test --out ${CMAKE_BINARY_DIR}/ngp8-out --engine)

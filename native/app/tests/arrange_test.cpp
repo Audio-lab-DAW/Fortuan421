@@ -22,6 +22,7 @@
 #include "platform/fontmgr.h"
 #include "devices/dock.h"
 #include "mixer/mixer.h"
+#include "pianoroll/piano_roll.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -49,12 +50,15 @@ struct TestHost : Host {
 };
 }  // namespace
 
+static float gScale = 1;
+
 int main(int argc, char** argv) {
   std::string out = "arrange-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     else if (a == "--song") songPath = argv[i + 1];
+    else if (a == "--scale") gScale = std::atof(argv[i + 1]);  // 2 = retina pictures (some pixel checks assume 1)
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out + "/state");
@@ -63,7 +67,7 @@ int main(int argc, char** argv) {
   host.dir = out + "/state";
   const int W = 1440, H = 900;
   AppCore app(host, 0, false);
-  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(int(W * gScale), int(H * gScale), SkColorSpace::MakeSRGB()));
   double now = 0;
   using clk = std::chrono::steady_clock;
   std::vector<double> playMs, playShare;
@@ -72,7 +76,7 @@ int main(int argc, char** argv) {
     now += dt;
     if (!app.needsFrame(now)) return false;
     auto t0 = clk::now();
-    app.draw(surf->getCanvas(), W, H, 1, now);
+    app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now);
     double ms = std::chrono::duration<double, std::milli>(clk::now() - t0).count();
     app.frameDone({ms, -1, dt * 1000});
     if (recording) { playMs.push_back(ms); playShare.push_back(app.ui().stats().dirtyShare); }
@@ -80,7 +84,7 @@ int main(int argc, char** argv) {
   };
   auto settle = [&](double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); };
   auto shot = [&](const std::string& name) {
-    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
     SkPixmap pm;
     surf->peekPixels(&pm);
     SkFILEWStream f((out + "/" + name + ".png").c_str());
@@ -90,7 +94,7 @@ int main(int argc, char** argv) {
     double best = 1e9;
     for (int i = 0; i < n; ++i) {
       auto t0 = clk::now();
-      app.draw(surf->getCanvas(), W, H, 1, now, true);
+      app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
       best = std::min(best, std::chrono::duration<double, std::milli>(clk::now() - t0).count());
     }
     return best;
@@ -156,7 +160,7 @@ int main(int argc, char** argv) {
       now += 1 / 60.0;
       if (!app.needsFrame(now)) continue;
       ++asked;
-      if (app.prepare(W, H, 1, now)) { ++shown; app.draw(surf->getCanvas(), W, H, 1, now); }
+      if (app.prepare(int(W * gScale), int(H * gScale), gScale, now)) { ++shown; app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now); }
     }
     check(asked == 20 && shown == 0, "waiting for a wake presents nothing (" + std::to_string(shown) + " of " + std::to_string(asked) + ")");
     settle(1);
@@ -203,7 +207,7 @@ int main(int argc, char** argv) {
     check(app.ui().stats().framesBlitOnly > blit0 + 5, "frames where only the playhead moved repaint nothing (" +
           std::to_string(app.ui().stats().framesBlitOnly - blit0) + " of 60)");
     auto part = pixels();
-    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
     std::string d = diff(part, pixels());
     check(d.empty(), "after playing, the ruler and the tracks equal a full redraw " + d);
     const SkRect t = A->timeline()->winRect();
@@ -220,7 +224,7 @@ int main(int argc, char** argv) {
     settle(0.6);
     const SkRect mr = A->mixer()->winRect();
     part = pixels();
-    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
     d = diff(part, pixels());
     check(d.empty(), "with the Mixer open too " + d);
     const int px = (int)std::lround(t.left() + A->timeline()->xOf(A->beatNow()));
@@ -248,7 +252,7 @@ int main(int argc, char** argv) {
   SkRect tr = A->timeline()->winRect();
   double ppb0 = A->view().ppb;
   ScrollEvent z;
-  z.x = tr.centerX(); z.y = tr.centerY(); z.dy = -60; z.mods = kCtrl;
+  z.x = tr.centerX(); z.y = tr.centerY(); z.dy = 60; z.mods = kCtrl;
   app.scroll(z);
   frame();
   check(A->view().ppb > ppb0 * 1.5, "Ctrl + wheel zooms in");
@@ -275,6 +279,78 @@ int main(int argc, char** argv) {
   check(A->view().y0 > 0, "the wheel scrolls the tracks");
   check(A->view().x0 > 0, "sideways scroll moves in time");
   shot("arrange-zoomed");
+
+  // the Map: the wheel zooms time and tracks around the pointer, the box moves, its sides zoom, a double-click shows it all
+  {
+    ui::ArrOverview* O = A->overview();
+    A->view().ppb = 12; A->view().x0 = 200; A->view().y0 = 300;
+    A->setTrackScale(1);
+    A->viewChanged();
+    settle(0.2);
+    const SkRect ow = O->winRect();
+    auto at = [&](PointerEvent::Kind k, SkPoint p, int clicks = 1) { app.pointer({k, ow.left() + p.x(), ow.top() + p.y(), 0, clicks, 0}); frame(); };
+    auto pull = [&](SkPoint a, SkPoint b) {
+      at(PointerEvent::Move, a); at(PointerEvent::Down, a);
+      for (int i = 1; i <= 6; ++i) at(PointerEvent::Move, {a.x() + (b.x() - a.x()) * i / 6, a.y() + (b.y() - a.y()) * i / 6});
+      at(PointerEvent::Up, b);
+    };
+    auto isNear = [](double a, double b, double t) { return std::fabs(a - b) < t; };
+    SkRect b = O->viewBox();
+    shot("map-box");
+    ScrollEvent wz;
+    wz.x = ow.left() + b.centerX(); wz.y = ow.top() + b.centerY(); wz.dy = 48;
+    const double p0 = A->view().ppb, mid = A->view().x0 + A->timelineWidth() / p0 / 2;
+    app.scroll(wz);
+    settle(0.5);
+    check(A->view().ppb > p0 * 1.3 && A->trackScale() > 1.3f, "the wheel over the Map zooms in, time and tracks (" + std::to_string(A->view().ppb / p0) + ", " + std::to_string(A->trackScale()) + ")");
+    check(isNear(A->view().x0 + A->timelineWidth() / A->view().ppb / 2, mid, 3), "around the pointer");
+    wz.dy = -48;
+    app.scroll(wz);
+    settle(0.5);
+    check(isNear(A->view().ppb, p0, 0.05) && isNear(A->trackScale(), 1, 0.01), "and out again to where it was");
+    app.scroll(wz);
+    settle(0.5);
+    int drawn = 0;
+    for (int i = 0; i < 18; ++i) drawn += frame();
+    check(drawn <= 3, "nothing draws once the zoom has run out");
+    A->view().ppb = 12; A->setTrackScale(1); A->view().x0 = 200; A->view().y0 = 300; A->viewChanged();
+    settle(0.1);
+    b = O->viewBox();
+    double x0 = A->view().x0;
+    float y0 = A->view().y0;
+    pull({b.centerX(), b.centerY()}, {b.centerX() + 60, b.centerY() + 6});
+    check(A->view().x0 > x0 + 10 && A->view().y0 > y0 + 50 && A->view().ppb == 12, "dragging the box moves the view in time and tracks");
+    b = O->viewBox();
+    const double left = A->view().x0;
+    pull({b.right(), b.centerY()}, {b.right() + 80, b.centerY()});
+    check(isNear(A->view().x0, left, 0.01) && A->view().ppb < 11, "its right side zooms out, the left stays");
+    b = O->viewBox();
+    const double right = A->view().x0 + A->timelineWidth() / A->view().ppb;
+    pull({b.left(), b.centerY()}, {b.left() + 30, b.centerY()});
+    check(isNear(A->view().x0 + A->timelineWidth() / A->view().ppb, right, 0.05), "its left side zooms in, the right stays");
+    b = O->viewBox();
+    const float topY = A->view().y0;
+    pull({b.centerX(), b.bottom()}, {b.centerX(), b.bottom() - b.height() / 3});
+    check(A->trackScale() > 1.2f && isNear(A->yAt(A->rowAt(A->view().y0)), A->view().y0, 1) && A->view().y0 >= topY - 1, "its bottom edge makes the tracks taller (" + std::to_string(A->trackScale()) + ")");
+    A->setTrackScale(1);
+    A->view().x0 = 200; A->view().ppb = 12; A->view().y0 = 300; A->viewChanged();
+    settle(0.1);
+    const double cur = A->cursor();
+    at(PointerEvent::Move, {100, 30}); at(PointerEvent::Down, {100, 30}); at(PointerEvent::Up, {100, 30});
+    at(PointerEvent::Down, {100, 30}, 2); at(PointerEvent::Up, {100, 30}, 2);
+    settle(0.2);
+    shot("map-whole-song");
+    double last = 0;
+    for (const song::Track& t : S->tracks) for (const song::Clip& c : t.clips) last = std::max(last, c.start + c.len);
+    const double seen = A->view().x0 + A->timelineWidth() / A->view().ppb;
+    check(A->view().x0 < 2 && seen >= last - 1 && seen < last + 8 && A->trackScale() < 1,
+          "a double-click shows the whole song (from " + std::to_string(A->view().x0) + " to " + std::to_string(seen) + ", the last clip ends at " + std::to_string(last) + ")");
+    at(PointerEvent::Down, {100, 30}); at(PointerEvent::Up, {100, 30});
+    at(PointerEvent::Down, {100, 30}, 2); at(PointerEvent::Up, {100, 30}, 2);
+    settle(0.2);
+    check(isNear(A->view().x0, 200, 0.5) && isNear(A->view().ppb, 12, 0.01) && isNear(A->view().y0, 300, 1), "and a second one goes back");
+    check(A->cursor() == cur, "the Map's mouse leaves the play position alone");
+  }
 
   // zoom to the whole song, then mute the bass from its header
   A->view().ppb = 2; A->view().x0 = 0; A->view().y0 = 0;
@@ -323,10 +399,38 @@ int main(int argc, char** argv) {
       clickAt(A->headers()->buttonRect(2, 2));
     }
     clickAt(A->headers()->buttonRect(2, 5));
-    bool volLane = false;
-    for (const auto& L : S->tracks[2].lanes) volLane |= L.key == "p:t:" + S->tracks[2].id + ":vol";
-    check(volLane, "the automation button shows the volume lane");
+    check(S->tracks[2].autoArm && A->writesAuto(2) && !A->writesAuto(0), "the pencil button writes automation on this track only");
     clickAt(A->headers()->buttonRect(2, 5));
+    check(!S->tracks[2].autoArm && !A->writesAuto(2), "the pencil button again stops writing");
+    {
+      const size_t layers = app.ui().layers().size();
+      const auto lanes0 = S->tracks[2].lanes.size();
+      const bool open0 = lanes0 > 0;
+      clickAt(A->headers()->buttonRect(2, 6));
+      check(S->tracks[2].lanes.empty() == open0, "the automation button opens or closes the track's lanes");
+      check(app.ui().layers().size() == layers, "the automation button opens no menu");
+      clickAt(A->headers()->buttonRect(2, 6));
+      check(S->tracks[2].lanes.empty() != open0, "the automation button again puts them back");
+      if (open0) check(S->tracks[2].lanes.size() == lanes0, "the same lanes come back");
+      if (!S->tracks[2].lanes.empty()) clickAt(A->headers()->buttonRect(2, 6));
+    }
+    {  // the devices strip's A / B: two versions of a track's devices
+      int ft = -1;
+      for (size_t i = 0; i < S->tracks.size() && ft < 0; ++i) if (S->tracks[i].fx.size() > 0) ft = (int)i;
+      if (ft >= 0) {
+        const bool on0 = S->tracks[ft].fx[0].on;
+        S->fxAB(ft, 'b');
+        S->setFxOn(ft, 0, !on0);
+        S->fxAB(ft, 'a');
+        const bool a = S->tracks[ft].fx[0].on;
+        S->fxAB(ft, 'b');
+        check(a == on0 && S->tracks[ft].fx[0].on == !on0, "A / B keep two versions of the track's devices");
+        S->fxAB(ft, 'c');
+        S->fxAB(ft, 'a');
+        check(S->tracks[ft].fx[0].on == !on0, "the copy arrow puts these devices into the other version");
+        S->setFxOn(ft, 0, on0);
+      }
+    }
     double v0 = S->tracks[2].vol;
     SkRect vr = A->headers()->volRect(2);
     float vx = hw.left() + vr.centerX(), vy = hw.top() + vr.centerY();
@@ -337,13 +441,83 @@ int main(int argc, char** argv) {
     settle(0.2);
     check(S->tracks[2].vol < v0 - 0.05, "dragging the volume box left turns the track down");
     check(A->contentHeight() > A->masterTop() + 40 && A->headers()->masterRect(3).height() > 10, "the Master row sits under the tracks");
+    {  // Lanes for every track at once, then as it was
+      A->view().y0 = std::max(0.f, A->masterTop() - 200);
+      settle(0.1);
+      std::vector<size_t> n0;
+      for (const auto& t : S->tracks) n0.push_back(t.lanes.size());
+      clickAt(A->headers()->masterRect(9));
+      bool all = true;
+      for (const auto& t : S->tracks) all &= !t.lanes.empty();
+      check(all && A->allLanesOn(), "the Lanes button opens the automation lanes of every track");
+      A->view().y0 = std::max(0.f, A->masterTop() - 200);
+      settle(0.1);
+      clickAt(A->headers()->masterRect(9));
+      bool same = true;
+      for (size_t i = 0; i < n0.size(); ++i) same &= S->tracks[i].lanes.size() == n0[i];
+      check(same && !A->allLanesOn(), "the Lanes button again puts every track back as it was");
+      A->view().y0 = std::max(0.f, A->masterTop() - 200);
+      settle(0.1);
+      clickAt(A->headers()->masterRect(8));
+      check(A->autoRec != ui::ArrangeScreen::AutoRec::Off, "the Write button records automation on every track");
+      clickAt(A->headers()->masterRect(8));
+      check(A->autoRec == ui::ArrangeScreen::AutoRec::Off, "the Write button again stops it");
+    }
     std::string ran;
+    auto cmd0 = A->onCommand;
     A->onCommand = [&](const std::string& id) { ran = id; };
     A->view().y0 = std::max(0.f, A->masterTop() - 200);
     A->viewChanged();
     settle(0.1);
     clickAt(A->headers()->masterRect(7));
     check(ran == "track.newInstrument", "+ Instrument under the tracks runs the new instrument track command");
+    // it asks for the instrument first: cancelling adds nothing, choosing adds the track with that instrument
+    {
+      dev::DevicesDock* D = app.devicesDock();
+      A->onCommand = cmd0;
+      const size_t n0 = S->tracks.size();
+      const uint64_t v0 = S->version;
+      app.showDevices(false);
+      A->onCommand("track.newInstrument");
+      settle(0.2);
+      check(D->choosing() && D->browserOpen() && !D->hidden() && S->tracks.size() == n0, "+ Instrument: the browser asks, no track yet");
+      shot("arrange-choose-instrument");
+      app.key({true, false, Key::Escape, 0});
+      settle(0.2);
+      check(!D->choosing() && !D->browserOpen() && D->hidden() && S->tracks.size() == n0 && S->version == v0,
+            "+ Instrument: Escape adds nothing and hides the devices again");
+      app.showDevices(true);
+      // the overview shows every device without scrolling and leaves the ruler free; Cards = bigger pictures, taller
+      D->openBrowser(false);
+      settle(0.2);
+      auto all = D->browser()->visibleCards();
+      bool seen = all.size() >= 60;
+      for (auto* k : all) seen &= k->winRect().bottom() <= D->browser()->winRect().bottom() - 20;
+      const float h0 = D->browser()->bounds().height(), w0 = all.empty() ? 0 : all[0]->bounds().height();
+      check(seen && D->winRect().top() >= 56, "browser: all " + std::to_string(all.size()) + " effects in view at " + std::to_string(W) + "x" + std::to_string(H));
+      D->browser()->setCards(true);
+      settle(0.2);
+      all = D->browser()->visibleCards();
+      check(!all.empty() && all[0]->bounds().height() > w0 * 2 && D->browser()->bounds().height() > h0 && D->chain()->parent()->hidden(),
+            "browser: Cards shows big pictures over the whole height");
+      D->browser()->setCards(false);
+      settle(0.2);
+      check(D->browser()->bounds().height() == h0 && !D->chain()->parent()->hidden(), "browser: Cards off brings the overview and the devices back");
+      D->closeBrowser();
+      A->onCommand("track.newInstrument");
+      settle(0.2);
+      D->browser()->setQuery("orbit");
+      settle(0.2);
+      auto cards = D->browser()->visibleCards();
+      if (!cards.empty()) cards[0]->onClick(cards[0], 2);
+      settle(0.3);
+      const int at = A->selTrack;
+      check(S->tracks.size() == n0 + 1 && !D->browserOpen() && S->tracks[at].name == "Orbit" && !D->chain()->panels().empty() &&
+                D->chain()->panels()[0]->def().name == "Orbit", "+ Instrument: the chosen instrument gets its track, its devices show");
+      A->undo();
+      settle(0.2);
+      check(S->tracks.size() == n0, "+ Instrument: one undo takes the track away");
+    }
     A->onCommand = nullptr;
     A->view().y0 = 0;
     A->setCollapsed(true);
@@ -378,6 +552,54 @@ int main(int argc, char** argv) {
   app.pointer({PointerEvent::Up, rr.left() + 200, rr.centerY(), 0, 1, 0});
   frame();
   check(std::fabs(A->cursor() - 100) < 1.5, "a click on the ruler sets the play position (" + std::to_string(A->cursor()) + ")");
+  {  // the playhead's marker can be grabbed and dragged (it sits in the time row, over the loop strip)
+    const double la = S->loopA, lb = S->loopB, b0 = A->cursor();
+    const float px = rr.left() + float((b0 - A->view().x0) * A->view().ppb), py = rr.top() + 19;  // the time row (kRowA..kRowB)
+    app.pointer({PointerEvent::Move, px + 2, py});
+    app.pointer({PointerEvent::Down, px + 2, py, 0, 1, 0});
+    app.pointer({PointerEvent::Move, px + 102, py, 0, 1, kShift});
+    app.pointer({PointerEvent::Up, px + 102, py, 0, 1, kShift});
+    frame();
+    const double want = b0 + 100 / A->view().ppb;
+    check(std::fabs(A->cursor() - want) < 1.01, "the playhead is dragged in the ruler (" + std::to_string(A->cursor()) + ", want " + std::to_string(want) + ")");
+    check(S->loopA == la && S->loopB == lb, "dragging the playhead leaves the loop alone");
+    A->locate(b0);
+  }
+  {  // follow: "Keep centred" holds the playhead in the middle; scrolling pauses it for 3 s; the menu opens on a right-click
+    const auto mode0 = A->followMode;
+    A->setFollow(true, "center");
+    const double ppb0 = A->view().ppb;
+    A->view().ppb = 8;
+    A->viewChanged();
+    A->play(200);
+    settle(0.5);
+    const float w = A->timelineWidth(), x = float((A->beatNow() - A->view().x0) * A->view().ppb);
+    check(std::fabs(x - w / 2) < 30, "Keep centred keeps the playhead in the middle (" + std::to_string(x) + " of " + std::to_string(w) + ")");
+    A->scrollBy(-40, 0);
+    const double x0 = A->view().x0;
+    settle(1.0);
+    check(std::fabs(A->view().x0 - x0) < 1e-9, "after you scroll, the view waits before it follows again");
+    settle(2.5);
+    check(std::fabs(A->view().x0 - x0) > 1, "3 s later it follows again");
+    A->setFollow(true, "lead");
+    settle(0.3);
+    const float xl = float((A->beatNow() - A->view().x0) * A->view().ppb);
+    check(std::fabs(xl - w / 4) < 30, "Look ahead keeps the playhead a quarter in");
+    A->stop();
+    frame();
+    const size_t layers = A->window()->layers().size();
+    const float px = rr.left() + float((A->beatNow() - A->view().x0) * A->view().ppb);
+    app.pointer({PointerEvent::Move, px, rr.top() + 19});
+    app.pointer({PointerEvent::Down, px, rr.top() + 19, 1, 1, 0});
+    app.pointer({PointerEvent::Up, px, rr.top() + 19, 1, 1, 0});
+    frame();
+    check(A->window()->layers().size() == layers + 1, "a right-click on the playhead opens the follow menu");
+    app.key({true, false, Key::Escape, 0});
+    frame();
+    A->setFollow(true, mode0);
+    A->view().ppb = ppb0;
+    A->viewChanged();
+  }
   // loop
   app.key({true, false, Key::L, 0});
   check(S->loopOn && S->loopB > S->loopA, "L turns the loop on");
@@ -403,6 +625,88 @@ int main(int argc, char** argv) {
     for (int i = 1; i <= 8; ++i) { app.pointer({PointerEvent::Move, x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8, button, 1, mods}); frame(); }
     release(x1, y1, button, mods);
   };
+
+  // ---- the bars' right-click menus (bar_menus.cpp): every entry runs a command the app has
+  {
+    std::vector<ui::View*> rows;
+    std::function<void(ui::View*)> walk = [&](ui::View* v) { rows.push_back(v); for (auto& k : v->children()) walk(k.get()); };
+    auto menuOf = [&](const std::string& control) {
+      while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
+      const ui::BarControl* k = A->findControl(control);
+      SkRect r = k->view->winRect();
+      press(r.centerX(), r.centerY(), 1);
+      release(r.centerX(), r.centerY(), 1);
+      settle(0.1);
+      rows.clear();
+      if (!app.ui().layers().empty()) walk(app.ui().layers().back());
+    };
+    auto row = [&](const std::string& label) -> ui::View* { for (auto* v : rows) if (v->describe() == label) return v; return nullptr; };
+    auto choose = [&](const std::string& label) {
+      ui::View* v = row(label);
+      if (!v) return false;
+      SkRect r = v->winRect();
+      press(r.centerX(), r.centerY());
+      release(r.centerX(), r.centerY());
+      settle(0.2);
+      return true;
+    };
+    menuOf("transport.logo");
+    std::string gone;
+    for (const char* e : {"Save", "Save as…", "Open project…", "Quick export: mixdown", "Quick export: stems", "Export settings…", "MIDI learn", "Controllers…",
+                          "Kick and bass lab…", "Level journey…", "Mono loss…", "High-pass hints…", "Gain staging…", "Undo", "Stop all sound (panic)", "Restart",
+                          "Song overview", "Interface and DAC…", "Workshop…", "Settings…", "Customise the Fortuan menu button…"})
+      if (!row(e)) gone += std::string(e) + "; ";
+    check(gone.empty(), "the logo's right-click menu has the old entries" + (gone.empty() ? "" : " (missing: " + gone + ")"));
+    shot("menu-logo");
+    const SkRect mr = app.ui().layers().back()->winRect();
+    check(mr.top() >= 0 && mr.bottom() <= H, "the logo's menu fits the window");
+    const int hushed = A->engine().hushes;
+    check(choose("Stop all sound (panic)") && A->engine().hushes == hushed + 1, "Stop all sound ends every sound at once");
+    menuOf("transport.logo");
+    check(choose("Interface and DAC…") && !app.ui().layers().empty(), "Interface and DAC opens Settings");
+    menuOf("transport.record");
+    check(row("Record computer audio") && choose("Song plays while recording computer audio") && app.frame().prefs.flag("rec.computer.song"),
+          "Record's menu: the song can play along with a computer recording");
+    app.frame().prefs.reset("rec.computer.song");
+    menuOf("transport.play");
+    check(row("Flash on every beat") && row("Flash on the kick drum only") && row("No flash"), "Play's menu picks what the button flashes on");
+    choose("Flash on every beat");
+    A->togglePlay();
+    float most = 0, least = 1;
+    for (int i = 0; i < 90; ++i) { frame(); most = std::max(most, A->playFlash()); least = std::min(least, A->playFlash()); }
+    A->stop();
+    check(most > 0.4f && least < 0.1f, "the Play button flashes on the beat");
+    menuOf("transport.play");
+    choose("No flash");
+    A->locate(0);
+    menuOf("transport.tempo");
+    check(row("Customise the tempo box…") && choose("Hide the tempo box"), "the tempo box has its menu");
+    settle(0.2);
+    check(A->tempoField()->hidden(), "Hide takes the tempo box off the bar");
+    menuOf("transport.loop");
+    const float gw = A->findControl("transport.home")->group->bounds().width();
+    choose("Hide the Loop button");
+    settle(0.2);
+    check(A->findControl("transport.home")->group->bounds().width() < gw - 20, "a hidden button leaves no hole in its group");
+    shot("bar-hidden");
+    menuOf("transport.logo");
+    choose("Show again");
+    rows.clear();
+    walk(app.ui().layers().back());
+    check(choose("The tempo box") && !A->tempoField()->hidden(), "Show again in the logo's menu brings a hidden control back");
+    app.frame().prefs.reset("ui.hide.transport.loop");
+    settle(0.2);
+    check(!A->tempoField()->hidden() && A->findControl("transport.home")->group->bounds().width() == gw, "putting them back restores the bar");
+    A->renameControl("transport.mixer", "  Desk  ");
+    settle(0.1);
+    check(A->findControl("transport.mixer")->button->label()->text() == "Desk", "a control can have another name");
+    A->renameControl("transport.mixer", "");
+    settle(0.1);
+    check(A->findControl("transport.mixer")->button->label()->text() == "Mixer", "an empty name puts its own back");
+    A->hideControl("transport.record", true);
+    check(!A->findControl("transport.record")->view->hidden(), "Record is always shown");
+    while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
+  }
   auto clipOf = [&](const std::string& id) -> const song::Clip* { int a, b; return S->findClip(id, a, b) ? &S->tracks[a].clips[b] : nullptr; };
   auto clipWin = [&](int t, int c) { SkRect r = A->timeline()->clipRect(t, c); SkRect w = A->timeline()->winRect(); return r.makeOffset(w.left(), w.top()); };
   A->view().ppb = 8; A->view().x0 = 0; A->view().y0 = 0;
@@ -455,7 +759,7 @@ int main(int argc, char** argv) {
   // split at the playhead, then glue
   A->select({pid}, false);
   A->locate(16);
-  app.key({true, false, Key::E, kPrimary});
+  app.key({true, false, Key::S, kShift});
   check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->len - 16) < 1e-9, "Cmd/Ctrl+E splits at the playhead");
   std::vector<std::string> two;
   for (const song::Clip& c : S->tracks[pad].clips) if (c.start < 32) two.push_back(c.id);
@@ -470,13 +774,51 @@ int main(int argc, char** argv) {
   check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->len - 8) < 1e-9, "the scissors cut where clicked");
   A->setTool(ui::ArrangeScreen::Tool::Pointer);
   app.key({true, false, Key::Z, kPrimary});
-  // Alt-drag copies
+  // Shift-drag copies
   { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
   A->select({}, false);
-  drag(cr.centerX(), cr.centerY(), cr.centerX() + 64 * 8, cr.centerY(), 0, kAlt);
-  check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->start - 64) < 1e-9, "Alt-drag leaves a copy and moves the clip");
+  A->locate(400);  // the playhead away from the clip (its line can be grabbed in the tracks)
+  drag(cr.centerX(), cr.centerY(), cr.centerX() + 64 * 8, cr.centerY(), 0, kShift);
+  check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->start - 64) < 1e-9, "Shift-drag leaves a copy and moves the clip");
   app.key({true, false, Key::Z, kPrimary});
   check(S->tracks[pad].clips.size() == padN && std::fabs(clipOf(pid)->start) < 1e-9, "one undo takes the copy away too");
+  // Alt: a click cuts there, a drag moves without the grid
+  { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
+  press(cr.left() + 8 * 8, cr.centerY(), 0, kAlt);
+  release(cr.left() + 8 * 8, cr.centerY(), 0, kAlt);
+  check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->len - 8) < 1e-9, "Alt-click cuts the clip there");
+  app.key({true, false, Key::Z, kPrimary});
+  drag(cr.centerX(), cr.centerY(), cr.centerX() + 21, cr.centerY(), 0, kAlt);
+  check(S->tracks[pad].clips.size() == padN && std::fabs(clipOf(pid)->start - 21 / 8.0) < 0.01, "Alt-drag moves it off the grid, no copy (" + std::to_string(clipOf(pid)->start) + ")");
+  app.key({true, false, Key::Z, kPrimary});
+  // the scissors' line cuts every clip it is pulled across; Esc leaves everything whole
+  {
+    auto clips = [&] { size_t n = 0; for (const song::Track& t : S->tracks) n += t.clips.size(); return n; };
+    A->setTool(ui::ArrangeScreen::Tool::Scissors);
+    SkRect w = A->timeline()->winRect();
+    A->view().y0 = 0;
+    A->viewChanged();
+    frame();
+    const float x = w.left() + 72 * 8, y1 = w.top() + A->rowTop(1) + 20, y2 = w.top() + A->rowTop(2) + 20;
+    size_t n = clips();
+    int crossed = 0;
+    for (int t : {1, 2}) for (const song::Clip& c : S->tracks[t].clips) crossed += c.start < 72 && c.start + c.len > 72;
+    press(x, y1);
+    app.pointer({PointerEvent::Move, x, y2, 0, 1, 0});
+    frame();
+    shot("scissors-line");
+    app.key({true, false, Key::Escape, 0});
+    release(x, y2);
+    check(clips() == n && A->tool == ui::ArrangeScreen::Tool::Scissors, "Esc while pulling the scissors' line cuts nothing");
+    drag(x, y1, x, y2);
+    check(crossed == 2 && clips() == n + 2, "the scissors cut every clip the line crosses, on letting go (" + std::to_string(clips() - n) + ")");
+    app.key({true, false, Key::Z, kPrimary});
+    A->setTool(ui::ArrangeScreen::Tool::Pointer);
+    check(clips() == n, "one undo puts them back together");
+    A->view().y0 = A->rowTop(pad) - 120;
+    A->viewChanged();
+    frame();
+  }
   // move to another track (down one row)
   { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
   drag(cr.centerX(), cr.centerY(), cr.centerX(), cr.centerY() - A->rowHeight(pad));
@@ -489,6 +831,139 @@ int main(int argc, char** argv) {
   frame();
   drag(tw.left() + 60 * 8, tw.top() + A->rowTop(1) + 10, tw.left() + 140 * 8, tw.top() + A->rowTop(3) + 10, 1);
   check(A->sel.size() >= 4, "a right-drag box selects the clips it touches (" + std::to_string(A->sel.size()) + ")");
+  // empty space: a click clears the selection and nothing else, a drag moves the view, letting go in motion glides on
+  {
+    static double* handNow;
+    handNow = &now;
+    ui::ArrTimeline::handClock = [] { return *handNow; };
+    A->view().ppb = 8; A->view().x0 = 40; A->view().y0 = 200;
+    A->viewChanged();
+    frame();
+    auto empty = [&]() -> SkPoint {
+      SkRect w = A->timeline()->winRect();
+      for (float y = 40; y < w.height() - 40; y += 12)
+        for (float x = 200; x < w.width() - 200; x += 16)
+          if (A->timeline()->hitAt({x, y}).clip < 0 && A->timeline()->hitAt({x + 24, y}).clip < 0 && A->timeline()->hitAt({x, y}).track > 0 && !S->tracks[A->timeline()->hitAt({x, y}).track].bus) return {w.left() + x, w.top() + y};
+      return {0, 0};
+    };
+    SkPoint q = empty();
+    check(q.x() > 0, "there is empty space to test on");
+    const double cur = A->cursor();
+    const int st = A->selTrack;
+    press(q.x(), q.y());
+    release(q.x(), q.y());
+    check(A->sel.empty() && A->cursor() == cur && A->selTrack == st, "a click on empty space only clears the selection");
+    double x0 = A->view().x0;
+    float y0 = A->view().y0;
+    press(q.x(), q.y());
+    for (int i = 1; i <= 8; ++i) { app.pointer({PointerEvent::Move, q.x() - 10 * i, q.y() - 5 * i, 0, 1, 0}); frame(); }
+    check(std::fabs(A->view().x0 - x0 - 10) < 0.01 && std::fabs(A->view().y0 - y0 - 40) < 0.01, "dragging empty space moves the view with the hand");
+    const double x1 = A->view().x0;
+    release(q.x() - 80, q.y() - 40);
+    settle(0.3);
+    const double x2 = A->view().x0;
+    check(x2 > x1 + 5 && A->view().y0 > y0 + 60, "let go in motion it glides on (" + std::to_string(x2 - x1) + " beats)");
+    app.pointer({PointerEvent::Move, q.x(), q.y(), 0, 1, 0});
+    app.pointer({PointerEvent::Down, q.x(), q.y(), 2, 1, 0});
+    app.pointer({PointerEvent::Up, q.x(), q.y(), 2, 1, 0});
+    const double x3 = A->view().x0;
+    settle(0.3);
+    check(A->view().x0 == x3, "any press stops the glide");
+    q = empty();
+    press(q.x(), q.y());
+    for (int i = 1; i <= 8; ++i) { app.pointer({PointerEvent::Move, q.x() + 10 * i, q.y(), 0, 1, 0}); frame(); }
+    now += 0.2;
+    const double x4 = A->view().x0;
+    release(q.x() + 80, q.y());
+    settle(0.3);
+    check(A->view().x0 == x4, "held still before letting go: no glide");
+    // a double-click on empty space of an instrument track: a new clip there, open in the note editor
+    q = empty();
+    const int nt0 = A->timeline()->hitAt({q.x() - A->timeline()->winRect().left(), q.y() - A->timeline()->winRect().top()}).track;
+    const size_t nc = S->tracks[nt0].clips.size();
+    press(q.x(), q.y()); release(q.x(), q.y());
+    press(q.x(), q.y(), 0, 0, 2); release(q.x(), q.y());
+    check(S->tracks[nt0].clips.size() == nc + 1 && A->pianoRoll()->isOpen(), "a double-click on empty space makes a clip and opens it");
+    A->pianoRoll()->close();
+    app.key({true, false, Key::Z, kPrimary});
+    check(S->tracks[nt0].clips.size() == nc, "one undo takes it away");
+    settle(0.3);
+    // the lower edge of a header: every track taller, the dragged row's middle stays
+    A->view().y0 = 200;
+    A->viewChanged();
+    frame();
+    SkRect hw = A->headers()->winRect();
+    const int row = 5;
+    const float s0 = A->trackScale(), mid = A->rowTop(row) + A->rowHeight(row) / 2 - A->view().y0, edge = hw.top() + A->rowTop(row) + A->rowHeight(row) - A->view().y0 - 2;
+    app.pointer({PointerEvent::Move, hw.left() + 60, edge, 0, 1, 0});
+    frame();
+    shot("track-edge");
+    drag(hw.left() + 60, edge, hw.left() + 60, edge + 20);
+    check(std::fabs(A->trackScale() - s0 * (74 + 40) / 74) < 0.02 && std::fabs(A->rowTop(row) + A->rowHeight(row) / 2 - A->view().y0 - mid) < 1.5, "dragging a header's lower edge makes all tracks taller around it (" + std::to_string(A->trackScale()) + ")");
+    shot("track-taller");
+    A->setTrackScale(0.6f);
+    frame();
+    shot("track-lower");
+    A->setTrackScale(1);
+    // double-clicks on a header: its devices; with the right button: its channel in the Mixer
+    int opened = -1;
+    auto was = A->onEditTrack;
+    A->onEditTrack = [&](int t) { opened = t; };
+    A->view().y0 = 0;
+    A->viewChanged();
+    frame();
+    const float ny = hw.top() + A->rowTop(2) + 12;
+    press(hw.left() + 90, ny); release(hw.left() + 90, ny);
+    press(hw.left() + 90, ny, 0, 0, 2); release(hw.left() + 90, ny);
+    check(opened == 2, "a double-click on a header opens its devices");
+    A->onEditTrack = was;
+    press(hw.left() + 90, ny, 1); release(hw.left() + 90, ny, 1);
+    press(hw.left() + 90, ny, 1, 0, 2); release(hw.left() + 90, ny, 1);
+    settle(0.2);
+    check(!A->mixer()->hidden() && A->mixer()->focused(2), "a double right-click opens the Mixer at its channel");
+    shot("header-to-mixer");
+    settle(1.8);
+    check(!A->mixer()->focused(2), "its light goes out again");
+    A->toggleMixer();
+    settle(0.2);
+    A->view().x0 = 0; A->view().y0 = 0;
+    A->viewChanged();
+  }
+  // a clip let go below the last track: a new track with the same instrument, in one undo step
+  {
+    A->view().ppb = 8; A->view().x0 = 0; A->view().y0 = 1e6f;
+    A->viewChanged();
+    frame();
+    int src = -1, ci = -1;
+    for (int t = (int)S->tracks.size() - 1; t >= 0 && src < 0; --t)
+      for (int k = 0; k < (int)S->tracks[t].clips.size(); ++k) {
+        const SkRect r = clipWin(t, k), w = A->timeline()->winRect();
+        if (S->tracks[t].kind == "inst" && S->tracks[t].clips[k].midi && r.centerX() > w.left() + 20 && r.centerX() < w.right() - 40 && r.centerY() > w.top() + 10 && r.centerY() < w.bottom() - 10) { src = t; ci = k; break; }
+      }
+    check(src >= 0, "a MIDI clip in view to drag");
+    if (src >= 0) {
+      const size_t nt = S->tracks.size(), nc = S->tracks[src].clips.size();
+      const std::string id = S->tracks[src].clips[ci].id, sid = S->tracks[src].id;
+      const SkRect r = clipWin(src, ci);
+      const float yb = A->timeline()->winRect().top() + A->masterTop() - A->view().y0 + 20;
+      auto pull = [&] {
+        press(r.centerX(), r.centerY());
+        for (int i = 1; i <= 6; ++i) { app.pointer({PointerEvent::Move, r.centerX(), r.centerY() + (yb - r.centerY()) * i / 6, 0, 1, 0}); frame(); }
+      };
+      pull();
+      shot("ghost-track");
+      check(S->tracks.size() == nt && S->tracks[src].clips.size() == nc, "nothing is made while the clip is held");
+      release(r.centerX(), yb);
+      check(S->tracks.size() == nt + 1 && S->tracks.back().kind == "inst" && S->tracks.back().clips.size() == 1 && S->tracks.back().clips[0].id == id &&
+                S->tracks[src].clips.size() == nc - 1 && A->selTrack == (int)nt,
+            "a clip let go below the last track gets a new track of its own");
+      check(S->trackValue((int)nt).get("inst").isObj(), "the new track plays the same instrument");
+      app.key({true, false, Key::Z, kPrimary});
+      check(S->tracks.size() == nt && S->tracks[src].clips.size() == nc && S->tracks[src].id == sid, "one undo takes the track away and puts the clip back");
+    }
+    A->view().x0 = 0; A->view().y0 = 0;
+    A->viewChanged();
+  }
   // copy / paste at the play position
   size_t kick = S->tracks[1].clips.size();
   A->select({S->tracks[1].clips[0].id}, false);
@@ -523,6 +998,30 @@ int main(int argc, char** argv) {
   cr = clipWin(voc, 0);
   drag(cr.left() + 10, cr.top() + 5, cr.left() + 10 + 4 * 8, cr.top() + 5);
   check(clipOf(vid)->fi > 3, "dragging the fade-in dot makes a fade (" + std::to_string(clipOf(vid)->fi) + " beats)");
+  // the fade's curve and the clip's gain, each one undo step; a double-click puts them back
+  A->setTrackScale(1.6f);
+  A->view().y0 = std::max(0.f, A->rowTop(voc) - 100);
+  A->viewChanged();
+  frame();
+  cr = clipWin(voc, 0);
+  {
+    const float fx = cr.left() + float(clipOf(vid)->fi * 8 / 2), fy = cr.bottom() - (cr.height() - 16) / 2;
+    drag(fx, fy, fx, fy - 20);
+    check(clipOf(vid)->fic > 0.3, "dragging the middle of a fade bends it (" + std::to_string(clipOf(vid)->fic) + ")");
+    const float gy = ui::ArrTimeline::gainY(cr, 0);
+    drag(cr.centerX(), gy, cr.centerX(), gy + 25);
+    check(clipOf(vid)->gain < -3, "dragging the gain handle turns the clip down (" + std::to_string(clipOf(vid)->gain) + " dB)");
+    app.pointer({PointerEvent::Move, cr.centerX(), cr.centerY(), 0, 1, 0});
+    frame();
+    shot("clip-handles");
+    const float gy2 = ui::ArrTimeline::gainY(cr, clipOf(vid)->gain);
+    press(cr.centerX(), gy2, 0, 0, 2); release(cr.centerX(), gy2);
+    check(clipOf(vid)->gain == 0, "a double-click on it puts the gain back to 0 dB");
+  }
+  A->setTrackScale(1);
+  A->view().y0 = std::max(0.f, A->rowTop(voc) - 100);
+  A->viewChanged();
+  frame();
   // warp on, then drag its end marker
   check(S->setWarp(vid, true, nullptr, false) && clipOf(vid)->warpOn && clipOf(vid)->warp.size() == 2, "Warp turns on with two markers");
   A->edited();
@@ -597,8 +1096,39 @@ int main(int argc, char** argv) {
   A->edited(false);
   // loop drawing in the ruler's loop strip
   SkRect rw = A->ruler()->winRect();
+  A->locate(100);  // the playhead away from where the loop is drawn (its marker can be grabbed)
+  S->setLoop(false, 0, 0);  // no loop yet: a sideways drag anywhere on the ruler draws one
   drag(rw.left() + 16 * 8, rw.top() + 21, rw.left() + 48 * 8 + 2, rw.top() + 21);
-  check(S->loopOn && std::fabs(S->loopA - 16) < 1e-9 && std::fabs(S->loopB - 48) < 0.3, "dragging in the loop strip draws the loop (" + std::to_string(S->loopA) + ".." + std::to_string(S->loopB) + ")");
+  check(S->loopOn && std::fabs(S->loopA - 16) < 1e-9 && std::fabs(S->loopB - 48) < 0.3, "dragging on the ruler draws the loop (" + std::to_string(S->loopA) + ".." + std::to_string(S->loopB) + ")");
+  {  // the web app's ruler gestures (task LPD / LGL)
+    drag(rw.left() + 48 * 8 - 2, rw.top() + 20, rw.left() + 64 * 8, rw.top() + 20);
+    check(std::fabs(S->loopB - 64) < 0.3 && std::fabs(S->loopA - 16) < 1e-9, "the loop's end edge can be dragged (" + std::to_string(S->loopB) + ")");
+    drag(rw.left() + 32 * 8, rw.top() + 6, rw.left() + 40 * 8, rw.top() + 6);
+    check(std::fabs(S->loopA - 24) < 0.3 && std::fabs(S->loopB - 72) < 0.3, "dragging the loop band moves the whole loop (" + std::to_string(S->loopA) + ".." + std::to_string(S->loopB) + ")");
+    press(rw.left() + 40 * 8, rw.top() + 6);
+    release(rw.left() + 40 * 8, rw.top() + 6);
+    check(!S->loopOn && S->loopB > S->loopA, "a click on the loop band turns looping off");
+    press(rw.left() + 40 * 8, rw.top() + 6);
+    release(rw.left() + 40 * 8, rw.top() + 6);
+    check(S->loopOn, "and on again");
+    const double ppb0 = A->view().ppb;
+    drag(rw.left() + 300, rw.top() + 20, rw.left() + 300, rw.top() + 60);
+    check(A->view().ppb > ppb0 * 1.3, "dragging down on the ruler zooms in (" + std::to_string(A->view().ppb) + ")");
+    A->view().ppb = ppb0;
+    A->viewChanged();
+    frame();
+    shot("ruler-loop");
+    app.pointer({PointerEvent::Move, rw.left() + 40 * 8, rw.top() + 6});
+    app.pointer({PointerEvent::Down, rw.left() + 40 * 8, rw.top() + 6, 1, 1, 0});
+    app.pointer({PointerEvent::Up, rw.left() + 40 * 8, rw.top() + 6, 1, 1, 0});
+    check(!S->loopOn && S->loopB > S->loopA, "a right-click on the band turns the loop off");
+    app.pointer({PointerEvent::Down, rw.left() + 40 * 8, rw.top() + 6, 1, 1, 0});
+    app.pointer({PointerEvent::Up, rw.left() + 40 * 8, rw.top() + 6, 1, 1, 0});
+    check(!(S->loopB > S->loopA), "a second right-click removes it");
+    S->setLoop(true, 16, 48);
+    A->engine().setLoop(true, 16, 48);
+    frame();
+  }
   // ================================================================ stage 7b: shapes, editor, Touch/Latch, warp modes, clip bar
   {
     A->view().x0 = 0;

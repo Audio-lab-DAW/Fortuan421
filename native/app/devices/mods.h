@@ -17,7 +17,7 @@ namespace fn::dev {
 
 class ModPicture : public ui::View {
  public:
-  ModPicture() { width(180).height(112); }
+  ModPicture() { cursor = Cursor::SizeV; width(180).height(112); }
   fm::Value mod;
   std::function<void(int step, double v)> onStep;  // Steps: click / drag sets a step
   void paint(SkCanvas* c, const ui::Ctx& x) override;

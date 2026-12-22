@@ -28,8 +28,15 @@ const std::string& artVersionLine();
 bool drawArt(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, bool title = true, float ax = 0.5f, float ay = 0.5f);
 
 // a view that shows one picture with its title (About header, Settings card)
+// draws only the title lines of the picture (for a picture with a shade between it and the title)
+void drawArtTitle(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, float ax, float ay);
+
 class ArtView : public ui::View {
  public:
+  std::function<void()> onClick;  // the Settings card opens the About page
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool key(const KeyEvent& e) override;
+  bool canFocus() const override { return !!onClick; }
   ArtView(Art art, float ax, float ay, float radius) : fArt(art), fAx(ax), fAy(ay), fR(radius) {}
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   std::string describe() const override { return "Fortuan 4:2:1 " + artVersionLine(); }

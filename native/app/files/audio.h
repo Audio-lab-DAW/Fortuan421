@@ -1,4 +1,4 @@
-// Fortuan Native (task NUI stage 16): audio files in and out. Reads WAV (16/24/32-bit int, 32/64-bit float) and FLAC,
+// Fortuan Native (task NUI stage 16): audio files in and out. Reads WAV (16/24/32-bit int, 32/64-bit float), FLAC and MP3,
 // writes WAV (16 / 24 bit, 32-bit float), FLAC (16 / 24 bit, own encoder: fixed predictors + Rice codes) and MP3 (shine,
 // LGPL, 44.1 / 48 / 32 kHz), and does the export's post-processing (loudness to a target, peak normalise, true-peak
 // limiter, TPDF dither with optional noise shaping). Everything here is plain functions on a stereo float buffer.
@@ -16,7 +16,7 @@ struct Pcm {
   int channels() const { return R.empty() ? 1 : 2; }
 };
 
-// reading: WAV or FLAC by the file's first bytes (an mp3 is refused)
+// reading: WAV, FLAC or MP3 (dr_mp3), told apart by the file's first bytes
 bool readAudio(const std::string& path, Pcm& out, std::string& err);
 bool readAudioBytes(const std::string& bytes, Pcm& out, std::string& err);
 

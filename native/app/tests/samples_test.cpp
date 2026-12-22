@@ -248,10 +248,10 @@ int main(int argc, char** argv) {
   for (auto& s : lib.all())
     std::printf("     %-22s %-8s %6.1f BPM key %-9s hits %2d  %s\n", s.name.c_str(), s.a.kind.c_str(), s.a.bpm, keyName(s.a.keyRoot, s.a.keyMode).c_str(),
                 s.a.hits, [&] { std::string w; for (auto& x : s.a.words) w += x + " "; return w; }().c_str());
-  auto near = [](double a, double b, double tol) { return std::fabs(a - b) <= tol; };
-  check(near(S("beat one").a.bpm, 120, 1), "drums at 120 heard as " + std::to_string(S("beat one").a.bpm));
-  check(near(S("beat two").a.bpm, 90, 1), "drums at 90 heard as " + std::to_string(S("beat two").a.bpm));
-  check(near(S("beat three").a.bpm, 122, 1), "drums at 122 heard as " + std::to_string(S("beat three").a.bpm));
+  auto isNear = [](double a, double b, double tol) { return std::fabs(a - b) <= tol; };
+  check(isNear(S("beat one").a.bpm, 120, 1), "drums at 120 heard as " + std::to_string(S("beat one").a.bpm));
+  check(isNear(S("beat two").a.bpm, 90, 1), "drums at 90 heard as " + std::to_string(S("beat two").a.bpm));
+  check(isNear(S("beat three").a.bpm, 122, 1), "drums at 122 heard as " + std::to_string(S("beat three").a.bpm));
   check(S("beat four 128bpm").a.bpm == 128, "tempo in the name wins");
   check(S("beat one").a.kind == "loop" && S("kick").a.kind == "one-shot" && S("noise white a").a.kind == "one-shot", "kinds: loop / one-shot");
   check(S("kick").a.bpm == 0, "a one-shot has no tempo");
@@ -289,8 +289,8 @@ int main(int argc, char** argv) {
   SongInfo song = songKeyFromNotes(notes, 120);
   check(song.keyRoot == 9 && song.keyMode == 1, "song key from notes: " + keyName(song.keyRoot, song.keyMode));
   Fit f1 = fits(S("beat one").a, song), f3 = fits(S("beat three").a, song), f2 = fits(S("beat two").a, song), f4 = fits(S("beat four 128bpm").a, song);
-  check(f1.ok && f1.tempo == 1 && near(f1.rate, 1, 0.01), "120 fits 120 (" + f1.why + ")");
-  check(f3.tempo == 1 && near(f3.rate, 120 / S("beat three").a.bpm, 1e-9), "122 within 3 % fits, rate " + std::to_string(f3.rate));
+  check(f1.ok && f1.tempo == 1 && isNear(f1.rate, 1, 0.01), "120 fits 120 (" + f1.why + ")");
+  check(f3.tempo == 1 && isNear(f3.rate, 120 / S("beat three").a.bpm, 1e-9), "122 within 3 % fits, rate " + std::to_string(f3.rate));
   check(f2.tempo == 0 && !f2.ok, "90 does not fit 120 (" + f2.why + ")");
   check(f4.tempo == 0, "128 (6.7 %) does not fit 120");
   check(fits(S("beat one").a, {60, 9, 1}).tempo == 1, "half tempo fits (120 loop in a 60 song)");
@@ -370,7 +370,7 @@ int main(int argc, char** argv) {
     std::printf("     Sample browser window: %.2f ms per full frame (CPU raster, 940x620)\n", ms);
     View* row = findDesc(layer, "sample beat three");
     r.click(mid(row), 2);
-    check(h.previewed == "beat three" && near(h.rate, 120 / S("beat three").a.bpm, 1e-6), "double-click previews at song tempo (rate " + std::to_string(h.rate) + ")");
+    check(h.previewed == "beat three" && isNear(h.rate, 120 / S("beat three").a.bpm, 1e-6), "double-click previews at song tempo (rate " + std::to_string(h.rate) + ")");
     sb->insertSelected();
     check(h.inserted == "beat three", "To a track goes through the host");
     sb->setFitsOnly(true);

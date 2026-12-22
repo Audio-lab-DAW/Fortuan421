@@ -79,7 +79,7 @@ struct AiServices {
   void work(std::function<std::function<void()>(Jobs::Cancel)> w);
   void kick();
 
-  ui::View* openAssistant();
+  ui::View* openAssistant(const std::string& text = "");  // text: put in its field, not sent
   ui::View* openGenerate();
   ui::View* openSplit(const std::string& wavPath = "");
   ui::View* openVoices(const std::string& wavPath = "");

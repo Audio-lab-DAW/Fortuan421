@@ -23,6 +23,7 @@
 #include <string>
 
 #include "core/app_core.h"
+#include "frame/relaunch.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
@@ -73,6 +74,8 @@ fn::Key keyOf(NSEvent* e) {
     case 119: return fn::Key::End;
     case 116: return fn::Key::PageUp;
     case 121: return fn::Key::PageDown;
+    case 122: return fn::Key::F1;
+    case 97: return fn::Key::F6;
     case 103: return fn::Key::F11;
     default: break;
   }
@@ -82,12 +85,14 @@ fn::Key keyOf(NSEvent* e) {
   if (ch == '+' || ch == '=') return fn::Key::Plus;
   if (ch == '-') return fn::Key::Minus;
   if (ch == ',') return fn::Key::Comma;
+  if (ch == '/' || ch == '?') return fn::Key::Slash;
   return ch < 128 ? fn::letterKey((char)ch) : fn::Key::Unknown;
 }
 
 NSString* keyEquivalent(fn::Key k) {
   if (k == fn::Key::Plus) return @"=";
   if (k == fn::Key::Comma) return @",";
+  if (k == fn::Key::Slash) return @"/";
   const char c = fn::keyChar(k);
   if (!c) return @"";
   const char lower[2] = {(char)((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c), 0};
@@ -138,6 +143,41 @@ class MacWindow : public fn::Host {
   double selftestStart = -1;
 
   void requestFrame() override;
+  NSCursor* cursor = NSCursor.arrowCursor;
+  void setCursor(fn::Cursor c) override {
+    switch (c) {
+      case fn::Cursor::Point: cursor = NSCursor.pointingHandCursor; break;
+      case fn::Cursor::Text: cursor = NSCursor.IBeamCursor; break;
+      case fn::Cursor::SizeH: cursor = NSCursor.resizeLeftRightCursor; break;
+      case fn::Cursor::SizeV: cursor = NSCursor.resizeUpDownCursor; break;
+      case fn::Cursor::Grab: case fn::Cursor::Move: cursor = NSCursor.openHandCursor; break;  // the Mac has no "move" shape
+      case fn::Cursor::Grabbing: cursor = NSCursor.closedHandCursor; break;
+      case fn::Cursor::Cross: cursor = NSCursor.crosshairCursor; break;
+      case fn::Cursor::Copy: cursor = NSCursor.dragCopyCursor; break;
+      case fn::Cursor::No: cursor = NSCursor.operationNotAllowedCursor; break;
+      case fn::Cursor::Pen: case fn::Cursor::Curve: case fn::Cursor::Scissors: cursor = picture(c); break;
+      default: cursor = NSCursor.arrowCursor;
+    }
+    [cursor set];
+    [((NSView*)view).window invalidateCursorRectsForView:(NSView*)view];
+  }
+  NSCursor* pictures[3] = {};
+  NSCursor* picture(fn::Cursor c) {  // our own shapes, drawn once at twice the size (sharp on Retina)
+    NSCursor* __strong& made = pictures[(int)c - (int)fn::Cursor::Pen];
+    if (made) return made;
+    std::vector<uint32_t> px;
+    int side = 0;
+    float hx = 0, hy = 0;
+    if (!fn::cursorPicture(c, 2, px, side, hx, hy)) return NSCursor.crosshairCursor;
+    NSBitmapImageRep* rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nullptr pixelsWide:side pixelsHigh:side bitsPerSample:8 samplesPerPixel:4
+                                                                       hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:side * 4 bitsPerPixel:32];
+    memcpy(rep.bitmapData, px.data(), px.size() * 4);
+    rep.size = NSMakeSize(24, 24);
+    NSImage* img = [[NSImage alloc] initWithSize:NSMakeSize(24, 24)];
+    [img addRepresentation:rep];
+    made = [[NSCursor alloc] initWithImage:img hotSpot:NSMakePoint(hx, hy)];
+    return made;
+  }
   void setClipboardText(const std::string& s) override {
     NSPasteboard* pb = NSPasteboard.generalPasteboard;
     [pb clearContents];
@@ -176,6 +216,8 @@ class MacWindow : public fn::Host {
                 (*cb)(r == NSModalResponseOK && p.URL ? std::string(p.URL.path.UTF8String) : std::string());
               }];
   }
+  std::function<void()> rebuildMenu;
+  void menusChanged() override { if (rebuildMenu) rebuildMenu(); }
   void toggleFullScreen() override { [window toggleFullScreen:nil]; }
   void minimize() override { [window miniaturize:nil]; }
   void quit() override { [NSApp terminate:nil]; }
@@ -398,6 +440,8 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
   if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags)});
   if (!(e.modifierFlags & NSEventModifierFlagCommand)) [self interpretKeyEvents:@[ e ]];
 }
+- (void)flagsChanged:(NSEvent*)e { _host->core->modifiers(modsOf(e.modifierFlags)); }
+- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:_host->cursor]; }  // AppKit sets it again after a menu or a window switch
 - (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags)}); }
 - (void)doCommandBySelector:(SEL)s { /* arrows, delete etc. already went to the core as keys */ }
 - (void)insertText:(id)s replacementRange:(NSRange)r {
@@ -559,7 +603,15 @@ void MacWindow::render(double now) {
   return !_main || !_main->core || _main->core->closeAsked() ? NSTerminateNow : NSTerminateCancel;
 }
 - (BOOL)windowShouldClose:(NSWindow*)w { return !_main || !_main->core || _main->core->closeAsked(); }
-- (void)applicationWillTerminate:(NSNotification*)n { if (_main && _main->core) _main->core->frame().shutdown(); }  // settings, session, crash guard
+// settings, session, crash guard; then the app's core goes while everything it uses still exists. Left to exit(), it went
+// after lists its views need, and every quit crashed. _exit: nothing is left that has to run, plug-ins' leftovers included.
+- (void)applicationWillTerminate:(NSNotification*)n {
+  if (!_main || !_main->core) return;
+  _main->core->frame().shutdown();
+  _main->core.reset();
+  [NSUserDefaults.standardUserDefaults synchronize];  // the window's place
+  _exit(0);
+}
 - (void)windowDidChangeScreen:(NSNotification*)n { if (_main) _main->updateDrawableSize(); }
 // task NUI13: plug-in panels follow the window and hide while the app is in the background
 - (void)windowDidMove:(NSNotification*)n { if (_main && _main->core) _main->core->windowMoved(); }
@@ -570,12 +622,15 @@ void MacWindow::render(double now) {
 - (void)applicationDidBecomeActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
 @end
 
-static NSMenu* buildMenuBar(FNAppDelegate* del) {
+static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& menus) {
   NSMenu* bar = [[NSMenu alloc] init];
   // the app menu
   NSMenuItem* appItem = [[NSMenuItem alloc] init];
   NSMenu* app = [[NSMenu alloc] initWithTitle:@"Fortuan Native"];
-  [app addItemWithTitle:@"About Fortuan Native" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+  // our own About page (the axolotl card), not the system's small panel
+  NSMenuItem* about = [app addItemWithTitle:@"About Fortuan" action:@selector(menuCommand:) keyEquivalent:@""];
+  about.tag = (NSInteger)fn::Command::About;
+  about.target = del;
   [app addItem:NSMenuItem.separatorItem];
   [app addItemWithTitle:@"Hide Fortuan Native" action:@selector(hide:) keyEquivalent:@"h"];
   NSMenuItem* others = [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
@@ -586,7 +641,7 @@ static NSMenu* buildMenuBar(FNAppDelegate* del) {
   appItem.submenu = app;
   [bar addItem:appItem];
   // the core's menus, the same on every platform
-  for (const fn::Menu& m : fn::AppCore::menus()) {
+  for (const fn::Menu& m : menus) {
     NSMenuItem* top = [[NSMenuItem alloc] init];
     NSMenu* sub = [[NSMenu alloc] initWithTitle:[NSString stringWithUTF8String:m.title.c_str()]];
     for (const fn::MenuItem& it : m.items) {
@@ -656,7 +711,7 @@ int main(int argc, const char* argv[]) {
     NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
     FNAppDelegate* del = [[FNAppDelegate alloc] init];
     NSApp.delegate = del;
-    NSApp.mainMenu = buildMenuBar(del);
+    NSApp.mainMenu = buildMenuBar(del, fn::AppCore::menus());
 
     static MacWindow mw;  // lives as long as the app
     mw.selftestDir = selftestWindow;
@@ -685,9 +740,12 @@ int main(int argc, const char* argv[]) {
     #endif
     mw.installed = selftestWindow.empty() && bench.empty() && [NSBundle.mainBundle.bundlePath hasSuffix:@".app"];
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
+    mw.core->frame().relaunch = fn::frame::relaunchApp;
     mw.settingsDir();  // make the folder
     if (!bench.empty()) mw.core->bench().start(bench, benchTrace, benchQuit);
     del.main = &mw;
+    mw.rebuildMenu = [del] { NSApp.mainMenu = buildMenuBar(del, del.main->core->menusNow()); };
+    mw.menusChanged();  // own keys
     [mw.window makeFirstResponder:mw.view];
     [mw.window makeKeyAndOrderFront:nil];
     mw.halfRes = mw.core->frame().prefs.flag("performance.halfRes");

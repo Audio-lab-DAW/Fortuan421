@@ -82,7 +82,7 @@ class SimEngine : public Engine {
   double beat(double now) override {
     if (!fPlaying) return fFrom;
     if (fT0 < 0) fT0 = now;
-    double b = fFrom + (now - fT0) * fBpm / 60.0;
+    double b = fMap.on() ? fMap.beatOf(fMap.secOf(fFrom) + now - fT0) : fFrom + (now - fT0) * fBpm / 60.0;
     if (fLoop && fFrom < fB && b >= fB) b = fA + std::fmod(b - fA, fB - fA);
     return fLast = b;
   }
@@ -92,6 +92,8 @@ class SimEngine : public Engine {
     lastTrack = track; lastNode = node; lastAt = at;
     return true;
   }
+  void loudnessReset() override { fTpMax = 0; }
+  float fTpMax = 0;
   bool meters(std::vector<std::pair<std::string, Meter>>& out) override {
     if (!gSimMeters || !fPlaying) return false;
     out.clear();
@@ -111,7 +113,7 @@ class SimEngine : public Engine {
           m.scope[2 * f + 1] = (int8_t)std::lround(b * 120);
         }
       }
-      if (i == fIds.size()) { m.tp = std::max(m.l, m.r) * 1.05f; m.lufsM = float(-14 + 3 * std::sin(ph)); m.lufsS = -14.5f; }
+      if (i == fIds.size()) { m.tp = std::max(m.l, m.r) * 1.05f; m.lufsM = float(-14 + 3 * std::sin(ph)); m.lufsS = float(-14.5 + std::sin(ph * 0.4)); m.lufsI = -14.6f; m.lra = 5.2f; m.tpMax = fTpMax = std::max(fTpMax, m.tp); }
       out.push_back({i < fIds.size() ? fIds[i] : std::string("@master"), m});
     }
     return true;
@@ -124,7 +126,7 @@ class SimEngine : public Engine {
   }
   void bounce(const BounceJob& j, const std::string&, std::function<void(bool, std::string)> done) override {
     fPlaying = false;
-    const double secs = (j.to - j.from) * 60.0 / fBpm + j.tail;
+    const double secs = (fMap.on() ? fMap.span(j.from, j.to) : (j.to - j.from) * 60.0 / fBpm) + j.tail;
     const bool ok = j.to > j.from && toneWav(j.out, secs, j.rate);
     ++bounces;
     fLater.push_back([=] { done(ok, ok ? "\"ok\":true,\"engine\":\"test clock\"" : "\"ok\":false,\"error\":\"cannot write\""); });

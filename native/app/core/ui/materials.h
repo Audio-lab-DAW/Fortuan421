@@ -54,12 +54,25 @@ class LightEngine {
   void band(SkCanvas* c, View* v, const SkRRect& rr, bool raised, float width = 1.4f, int skipLamp = 0);
   void pool(SkCanvas* c, View* v, const SkRRect& rr, float strength = 0.10f);  // soft light on a surface
 
+  // ---- lamps of flat buttons (class Lit below): each view hands in the lit buttons it draws, as rectangles in its own
+  // points; the engine finds their place when it draws, so a scrolled or hidden view never leaves a light behind
+  struct Spec {
+    SkRect r;       // the lit button
+    SkColor color;
+    bool operator==(const Spec& o) const { return r == o.r && color == o.color; }
+  };
+  static float power;  // the light of every button lamp; 0 = no light (Settings > Performance > the lightest look)
+  void setSpecs(View* v, std::vector<Spec> s, const SkRect& redrawn);
+  void gather(View* v, std::vector<Spec>& out) const;  // the lamps that shine into v (same room), in v's points
+  void received(View* v);                              // v draws edges that catch light
+  int specCount() const { int n = 0; for (auto& [v, o] : fOwn) n += (int)o.s.size(); return n; }
+
   // tests and the HUD
   int lampCount() const { return (int)fLamps.size(); }
   int receiverCount() const { return (int)fRecv.size(); }
   int lastRelit = 0;        // receivers invalidated by the last relight
   uint64_t bandsDrawn = 0, lampsSkipped = 0;
-  void forget(View* v) { fRecv.erase(v); }
+  void forget(View* v);
 
  private:
   void relight(const Lamp& before, const Lamp& after);
@@ -68,6 +81,34 @@ class LightEngine {
   std::unordered_map<int, Lamp> fLamps;  // id -> lamp
   int fNext = 1;
   std::unordered_map<View*, SkRect> fRecv;  // painted receivers and their window rect at the last paint
+  struct Own { std::vector<Spec> s; SkPoint at; };
+  void relightAround(View* v, const Own& o, const SkRect& redrawn);
+  std::unordered_map<View*, Own> fOwn;      // view -> its lit buttons, and where the view was
+};
+
+// The light of one view during one paint (task LGT, Ilja 22 Dec 2026: "put them all back"). A view that draws buttons makes one, tells it
+// which are lit, then draws: halo() on its background, button() for every button, screen() on sunk-in boxes.
+//   Lit lit(this, c, x);  lit.lamp(rect, colour);  lit.ready();  ... background ...  lit.halo(area);  lit.button(...);
+// A lit button glows on the surface around it, raised buttons near it catch the light on the edge that faces it, sunk-in
+// boxes on their far wall. Drawn only inside the area being redrawn, only next to a lamp, only when something changes.
+class Lit {
+ public:
+  Lit(View* v, SkCanvas* c, const Ctx& x) : fV(v), fC(c), fX(x) {}
+  void lamp(const SkRect& r, SkColor color) { if (!r.isEmpty()) fOwn.push_back({r, color}); }
+  void ready();
+  void halo(const SkRect& area);
+  void button(const SkRect& r, Face f);
+  void edge(const SkRect& r, float radius);    // the light on a raised control's edge
+  void screen(const SkRect& r, float radius);  // the light on a sunk-in box's walls
+  static constexpr float kHalo = 20;           // how far the glow reaches, points
+
+ private:
+  void draw(const SkRect& r, float radius, int mode);
+  View* fV;
+  SkCanvas* fC;
+  const Ctx& fX;
+  std::vector<LightEngine::Spec> fOwn, fNear;
+  bool fGathered = false;
 };
 
 // ----------------------------------------------------------------------------------------------------- textures
@@ -144,6 +185,11 @@ class HistoryView : public View {
   // task WLP: the web Map's view switches. mark bits per column: 1 a beat, 2 a bar, 4 the sound clipped
   enum Mark : uint8_t { kBeat = 1, kBar = 2, kClip = 4 };
   bool showBeat = true, showBar = true, showClip = true, heat = true, hold = true;
+  // the old app's wave: heat colour by the column's loudness (level ^ heatPow, 16 steps: 0.7 on the Map, 0.5 in the
+  // Mixer), and on the Map the height is the level itself (linear) instead of the meters' dB scale
+  float heatPow = 0.5f;
+  bool linear = false;
+  static SkColor heatColor(float v);  // 0..1: dark blue, blue, turquoise, yellow, orange, red (the old app's heat map)
   void clear();
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;

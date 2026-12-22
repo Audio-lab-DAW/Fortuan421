@@ -259,6 +259,7 @@ class AssistantView : public Panel {
     fAi.assistant.changed = nullptr;
     if (fAi.assistantView == this) fAi.assistantView = nullptr;
   }
+  void fill(const std::string& t) { fField->setValue(t); window()->focus(fField); }
   void sendText(const std::string& t) {
     if (t.empty()) return;
     fField->setValue("");
@@ -348,11 +349,16 @@ class AssistantView : public Panel {
 };
 }  // namespace
 
-View* AiServices::openAssistant() {
-  if (assistantView && win.hasLayer(assistantView)) { win.focus(assistantView); return assistantView; }
+View* AiServices::openAssistant(const std::string& text) {
+  if (assistantView && win.hasLayer(assistantView)) {
+    win.focus(assistantView);
+    if (!text.empty()) static_cast<AssistantView*>(assistantView)->fill(text);
+    return assistantView;
+  }
   auto v = std::make_unique<AssistantView>(*this);
   const SkSize ws = win.size();
   assistantView = win.openLayer(std::move(v), {std::max(10.f, ws.width() - 420), 50}, false, false);
+  if (!text.empty()) static_cast<AssistantView*>(assistantView)->fill(text);
   return assistantView;
 }
 

@@ -195,6 +195,8 @@ class PerfView : public Box {
 View* openPerformance(Window& w, PerfRecorder& r, std::function<ReportHeader()> header, std::function<void()> runBenchmark) {
   auto v = std::make_unique<PerfView>(r, std::move(header), std::move(runBenchmark));
   PerfView* p = v.get();
+  p->winId = "performance";
+  p->floats = true;
   View* l = w.openLayer(std::move(v), {0, 0}, true);
   p->wakeAt(w.now() + 1.0);
   return l;
