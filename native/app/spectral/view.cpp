@@ -191,6 +191,7 @@ class EditorBox : public Box {
     for (View* v = window()->focused(); v; v = v->parent()) mine = mine || v == this;
     if (!mine) return false;
     if ((e.key == Key::Delete || e.key == Key::Backspace) && fSelE >= 0) { removeEdit(fSelE); return true; }
+    if (e.key == Key::Z && e.mods == kPrimary && fHasSel && !fCanvas->fDrag) { strokeBack(); return true; }
     if (e.key == Key::A && (e.mods & kPrimary)) { selectAll(); return true; }
     return false;
   }
@@ -255,6 +256,21 @@ class EditorBox : public Box {
     const auto E = parseEdits(fSp, false);
     return fSelE < (int)E.size() ? E[(size_t)fSelE] : Edit();
   }
+  // the shape being drawn joins (or cuts) the ones before it
+  void stroke(bool ok) {
+    std::vector<Edit> p = fBase;
+    if (ok) p.push_back(fStroke);
+    fHasSel = !p.empty();
+    fSel = fHasSel ? joined(std::move(p)) : Edit();
+  }
+  void strokeBack() {  // Ctrl+Z in the window: the last shape
+    fBase = partsOf(fSel);
+    fBase.pop_back();
+    stroke(false);
+    refreshButtons();
+    fCanvas->invalidate();
+    soon();
+  }
   void select(int i) {
     fHasSel = false;
     fSelE = i;
@@ -304,12 +320,12 @@ class EditorBox : public Box {
   void detailMenu();
   void refreshButtons() {
     for (Button* b : fSelBtns) b->setEnabled(has());
-    fSelLabel->setText(has() ? where(cur()) : "Select a sound in the picture (drag), then Heal, Attenuate or Erase. Shift: select on top of an edit.");
+    fSelLabel->setText(has() ? where(cur()) : "Select a sound in the picture (drag), then Heal, Attenuate or Erase. Shift adds a shape (or starts on top of an edit), Alt takes one away.");
     fBefore->setOn(before());
     fAfter->setOn(!before());
     fDetail->setText("Detail " + std::to_string(fftSizeOf(fSp)) + " \u25be");
   }
-  static std::string kindOf(const Edit& e) { return e.k == "harm" ? "Harmonics" : e.k == "brush" ? "Brush" : e.k == "lasso" ? "Lasso" : "Box"; }
+  static std::string kindOf(const Edit& e) { return e.k == "harm" ? "Harmonics" : e.k == "brush" ? "Brush" : e.k == "lasso" ? "Lasso" : e.k == "sel" ? std::to_string(e.parts.size()) + " shapes" : "Box"; }
   std::string barOf(double b) const { return fM.barText(fId, b); }
   std::string where(const Edit& e) const {
     double b0, b1, h0, h1;
@@ -324,7 +340,8 @@ class EditorBox : public Box {
   std::shared_ptr<const Chans> fAudio;
   double fSr = 48000, fSpb = 24000;
   Json fSp = Json::object();
-  Edit fSel;
+  Edit fSel, fStroke;        // the selection; the shape being drawn
+  std::vector<Edit> fBase;   // what was selected before that shape
   bool fHasSel = false, fWave = false;
   int fSelE = -1;  // the selected edit
   std::string fTool = "box";
@@ -487,7 +504,22 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
   // the edits (op colours; off = faint) and the selection (white dashed, harmonics blue)
   SkAutoCanvasRestore keep(c, true);
   c->clipRect(P);
-  auto shape = [&](const Edit& e, SkColor k, bool dashed, bool fill, float width) {
+  std::function<void(const Edit&, SkColor, bool, bool, float)> shape = [&](const Edit& e, SkColor k, bool dashed, bool fill, float width) {
+    if (e.k == "sel") {  // the fill of what is left, then each outline (taken away: faint)
+      SkPaint veil;
+      veil.setAlphaf(.2f);
+      c->saveLayer(P, &veil);
+      for (const Edit& q : e.parts) {
+        SkPaint s;
+        s.setAntiAlias(true);
+        s.setColor(k | 0xff000000);
+        if (q.sub) s.setBlendMode(SkBlendMode::kClear);
+        c->drawPath(shapePath(q), s);
+      }
+      c->restore();
+      for (const Edit& q : e.parts) if (q.k != "brush") shape(q, withAlpha(k, (q.sub ? .45f : 1.f) * (float)SkColorGetA(k) / 255), dashed || q.sub, false, q.sub ? 1.f : width);
+      return;
+    }
     const SkPath path = shapePath(e);
     SkPaint s;
     s.setAntiAlias(true);
@@ -536,14 +568,7 @@ double SpecCanvas::strongest(double b, double f) const {
 
 static int hitEdit(const std::vector<Edit>& E, const SpecCanvas& v, double b, double f) {
   const double tol = v.xb(4) - v.xb(0);
-  for (int i = (int)E.size() - 1; i >= 0; --i) {
-    double b0, b1, h0, h1;
-    E[(size_t)i].bounds(b0, b1, h0, h1, v.fNy * 2);
-    if (b < b0 - tol || b > b1 + tol || f < h0 * .97 || f > h1 * 1.03) continue;
-    if (E[(size_t)i].k != "harm") return i;
-    for (int h = 1; h <= E[(size_t)i].n; ++h)
-      if (std::fabs(12 * std::log2(f / (E[(size_t)i].f * h))) <= E[(size_t)i].w + .3) return i;
-  }
+  for (int i = (int)E.size() - 1; i >= 0; --i) if (insideShape(E[(size_t)i], b, f, tol)) return i;
   return -1;
 }
 
@@ -566,23 +591,27 @@ bool SpecCanvas::pointer(const PointerEvent& e, SkPoint p) {
     fDrag = true;
     const double b = xb(p.x()), f = yh(p.y());
     const auto edits = parseEdits(E.fSp, false);
-    const int hit = E.fTool != "brush" && !(e.mods & kShift) ? hitEdit(edits, *this, b, f) : -1;
-    E.fHasSel = false;
+    // Shift adds a shape to the selection, Alt takes one away from it; Shift without a selection starts one on top of an edit
+    const bool more = e.mods & (kShift | kAlt);
+    const int hit = E.fTool != "brush" && !more ? hitEdit(edits, *this, b, f) : -1;
+    E.fBase = more && E.fHasSel ? partsOf(E.fSel) : std::vector<Edit>();
+    Edit& s = E.fStroke = Edit();
+    s.sub = (e.mods & kAlt) && !E.fBase.empty();
     E.fSelE = hit;
     fShift = hit >= 0;
     if (fShift) fFrom = edits[(size_t)hit];
-    E.fSel = Edit();
-    E.fSel.k = E.fTool == "harm" ? "harm" : E.fTool == "brush" ? "brush" : E.fTool == "lasso" ? "lasso" : "box";
+    s.k = E.fTool == "harm" ? "harm" : E.fTool == "brush" ? "brush" : E.fTool == "lasso" ? "lasso" : "box";
     if (E.fTool == "brush") {
-      E.fSel.rt = xb(10) - xb(0);
-      E.fSel.rf = std::log2(yh(P.centerY() - 10) / yh(P.centerY()));
+      s.rt = xb(10) - xb(0);
+      s.rf = std::log2(yh(P.centerY() - 10) / yh(P.centerY()));
     }
-    if (E.fTool == "brush" || E.fTool == "lasso") E.fSel.pts.emplace_back(b, f);
+    if (E.fTool == "brush" || E.fTool == "lasso") s.pts.emplace_back(b, f);
     if (E.fTool == "harm") {
-      E.fSel.f = strongest(b, f);
-      E.fSel.n = std::clamp((int)std::floor(fNy / std::max(1.0, E.fSel.f)), 1, 16);
-      E.fSel.w = .4;
+      s.f = strongest(b, f);
+      s.n = std::clamp((int)std::floor(fNy / std::max(1.0, s.f)), 1, 16);
+      s.w = .4;
     }
+    E.stroke(false);
     invalidate();
     E.soon();
     return true;
@@ -594,29 +623,30 @@ bool SpecCanvas::pointer(const PointerEvent& e, SkPoint p) {
       fMovedEdit = true;
       Edit m = fFrom;
       const double db = xb(p.x()) - xb(fDown.x()), q = yh(p.y()) / std::max(1.0, yh(fDown.y()));
-      m.t0 += db; m.t1 += db; m.f0 *= q; m.f1 *= q; m.f *= q;
-      for (auto& k : m.pts) { k.first += db; k.second *= q; }
+      moveShape(m, db, q);
       E.setEdit(E.fSelE, m);
       invalidate();
       return true;
     }
     const double ba = xb(std::min(fDown.x(), p.x())), bb = xb(std::max(fDown.x(), p.x()));
     const double fa = yh(std::max(fDown.y(), p.y())), fb = yh(std::min(fDown.y(), p.y()));
-    Edit& s = E.fSel;
+    Edit& s = E.fStroke;
+    bool ok = false;
     const float wide = std::fabs(p.x() - fDown.x()), high = std::fabs(p.y() - fDown.y());
-    if (E.fTool == "time") { s.t0 = ba; s.t1 = bb; s.f0 = 0; s.f1 = fNy; E.fHasSel = wide >= 3; }
-    else if (E.fTool == "freq") { s.t0 = fLo; s.t1 = fHi; s.f0 = fa; s.f1 = fb; E.fHasSel = high >= 3; }
-    else if (E.fTool == "harm") { s.t0 = ba; s.t1 = bb; E.fHasSel = wide >= 3; }
+    if (E.fTool == "time") { s.t0 = ba; s.t1 = bb; s.f0 = 0; s.f1 = fNy; ok = wide >= 3; }
+    else if (E.fTool == "freq") { s.t0 = fLo; s.t1 = fHi; s.f0 = fa; s.f1 = fb; ok = high >= 3; }
+    else if (E.fTool == "harm") { s.t0 = ba; s.t1 = bb; ok = wide >= 3; }
     else if (E.fTool == "brush" || E.fTool == "lasso") {
       if (std::hypot(p.x() - bx(s.pts.back().first), p.y() - hy(s.pts.back().second)) >= 3) s.pts.emplace_back(xb(p.x()), yh(p.y()));
-      E.fHasSel = E.fTool == "brush" || s.pts.size() >= 3;
-    } else { s.t0 = ba; s.t1 = bb; s.f0 = fa; s.f1 = fb; E.fHasSel = wide >= 3 && high >= 3; }
+      ok = E.fTool == "brush" || s.pts.size() >= 3;
+    } else { s.t0 = ba; s.t1 = bb; s.f0 = fa; s.f1 = fb; ok = wide >= 3 && high >= 3; }
+    E.stroke(ok);
     invalidate();
     return true;
   }
   if (e.kind == PointerEvent::Up && fDrag) {
     fDrag = false;
-    if (E.fTool == "brush" && !fShift) E.fHasSel = true;  // a dab counts
+    if (E.fTool == "brush" && !fShift) E.stroke(true);  // a dab counts
     if (fMovedEdit) E.writeSp("Move spectral edit");
     fMovedEdit = false;
     E.fWantLists = true;
@@ -815,7 +845,7 @@ void EditorBox::viewMenu() {
 
 void EditorBox::detailMenu() {
   std::vector<ui::MenuItem> m;
-  for (int n : {1024, 2048, 4096}) {
+  for (int n : {1024, 2048, 4096, 8192}) {
     ui::MenuItem i;
     i.label = std::to_string(n);
     i.check = true;

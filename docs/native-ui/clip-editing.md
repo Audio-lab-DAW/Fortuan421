@@ -63,6 +63,8 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
   (`ai::Jobs`), never on the UI thread; the window ticks only while it waits for it.
 - An edit is a shape in `c.cd.sp.edits`. A click on one (picture or list) selects it: drag moves it, the bar under it changes what it
   does, Delete removes it. Shift starts a new selection on top of an edit.
+- With something selected, Shift adds a shape, Alt takes one away and Ctrl+Z takes the last one back. Several shapes are one `Edit`
+  of kind `sel` with `parts` in order (`joined`, `partsOf` in `spectral/edits.h`), so an edit of several shapes is one line in the list.
 - Every change goes through `writeSp`: `setSp` (one undo step), then `heard`, which has the clip rendered again. `editorSongChanged`
   brings an undo into the open window.
 - `notesHook()` is what the Notes button opens (the clip's Pitch Editor); the button is off while nothing is set.
