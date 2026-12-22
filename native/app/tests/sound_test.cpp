@@ -231,6 +231,64 @@ int main(int argc, char** argv) {
   r.shot(out + "/audio-setups.png");
   r.app->ui().closeLayer(r.app->ui().topLayer());
 
+  // the input: its channels, hearing it, its test, and the setup that follows the armed tracks
+  auto& FS = r.app->fileServices();
+  int aud = -1, ins = -1;
+  for (int i = 0; i < (int)A->song()->tracks.size(); ++i) (FS.onAudioTrack(i) ? aud : ins) = i;
+  check(aud >= 0 && ins >= 0, "The song has an audio and an instrument track");
+  const std::string audId = A->song()->tracks[(size_t)aud].id, insId = A->song()->tracks[(size_t)ins].id;
+  A->arm(insId, true);
+  check(P.text("audio.setup") == "listen", "Arming an instrument track: still Listening");
+  A->arm(audId, true);
+  check(P.text("audio.setup") == "rec" && P.text("audio.output") == "al-null-2", "Arming an audio track: the Recording setup, its own output");
+  r.run(0.4);
+  r.shot(out + "/armed.png");
+  P.set("audio.hearInput", Json(true));
+  P.set("audio.inputChannels", Json("2"));
+  check(FS.monitorLine().find(audId) != std::string::npos && FS.monitorLine().find("[1,1]") != std::string::npos, "Hear yourself: the armed audio track plays input 2: " + FS.monitorLine());
+  P.set("audio.hearInput", Json(false));
+  check(FS.monitorLine().empty(), "Hear yourself off: the input is no longer played");
+  P.set("audio.inputChannels", Json("1+2"));
+  A->arm(audId, false);
+  check(P.text("audio.setup") == "listen" && P.text("audio.output") == "al-null-1", "Disarmed: back to Listening");
+  P.set("audio.armSetup", Json("any"));
+  A->arm(insId, false);
+  A->arm(insId, true);
+  check(P.text("audio.setup") == "rec", "Any track: an instrument track switches too");
+  P.set("audio.setup", Json("listen"));
+  P.set("audio.armSetup", Json("off"));
+  A->arm(audId, true);
+  check(P.text("audio.setup") == "listen", "Never: arming changes nothing");
+  A->disarmAll();
+  P.reset("audio.armSetup");
+  P.set("audio.setup", Json("rec"));
+  A->arm(audId, true);
+  A->disarmAll();
+  check(P.text("audio.setup") == "rec", "The Recording setup chosen by hand stays when nothing is armed");
+  P.set("audio.setup", Json("listen"));
+  r.run(0.5);
+  r.page();
+  View* testIn = r.rowButton("Test the input");
+  check(r.click(testIn), "Test the input, on a card nothing plays through");
+  r.run(1);
+  check(live["audio.testInput"].hint().find("silence") != std::string::npos, "It shows silence");
+  P.set("audio.outPair", Json("0"));        // the pretend input hears outputs 1 + 2
+  P.set("audio.input", Json("al-null-1"));  // another input: the test starts again there
+  check(live["audio.testInput"].button() == "Test", "Another input ends the test");
+  r.run(0.3);
+  testIn = r.rowButton("Test the input");
+  r.app->sound()->toneOn(true);  // the pretend card's output is its input
+  check(r.click(testIn), "Test the input");
+  r.run(2);
+  const std::string lv = live["audio.testInput"].hint();
+  check(lv.find("▮") != std::string::npos && lv.find("dB") != std::string::npos, "It shows the level: " + lv);
+  r.shot(out + "/input-test.png");
+  r.until(9, [&] { return live["audio.testInput"].button() == "Test"; });
+  check(live["audio.testInput"].hint().find("Working") == 0, live["audio.testInput"].hint());
+  r.app->sound()->toneOn(false);
+  r.run(0.3);
+  r.app->ui().closeLayer(r.app->ui().topLayer());
+
   // unplugged: it stops and asks; back: it is there again; the other choices
   auto level = [&] { return r.ask("{\"cmd\":\"outlevel\",\"peek\":true}").getNum("now", -1); };
   const std::string pull = "{\"cmd\":\"null\",\"change\":\"unplug\",\"id\":1}", plug = "{\"cmd\":\"null\",\"change\":\"plug\",\"id\":1}";

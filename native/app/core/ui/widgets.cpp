@@ -1082,7 +1082,7 @@ class Tooltip : public Box {
 
 class Toast : public Box {
  public:
-  Toast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons) : Box(Box::None), fKind(kind), fStays(!buttons.empty()) {
+  Toast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons, double seconds) : Box(Box::None), fKind(kind), fStays(!buttons.empty()), fSeconds(seconds > 0 ? seconds : fStays ? 0 : 4) {
     row().alignItems(1).gap(10).padding(10, 14);
     YGNodeStyleSetMaxWidth(node(), 320);
     YGNodeStyleSetMinWidth(node(), 200);
@@ -1114,9 +1114,9 @@ class Toast : public Box {
     c->drawCircle(d.centerX(), d.centerY(), 4, fill(dc));
   }
   bool tick(double now) override {
-    if (fT0 < 0) {  // first frame: start the fade-in and the 4 s stay (Window::notify starts the ticks)
+    if (fT0 < 0) {  // first frame: start the fade-in and the stay (4 s) (Window::notify starts the ticks)
       fT0 = now;
-      if (!fStays) wakeAt(now + 4);
+      if (fSeconds > 0) wakeAt(now + fSeconds);
     }
     float a = fOut < 0 ? (float)std::min(1.0, (now - fT0) / 0.18) : (float)std::max(0.0, 1 - (now - fOut) / 0.25);
     if (a != alpha) { alpha = a; invalidate(); }
@@ -1136,6 +1136,7 @@ class Toast : public Box {
  private:
   int fKind;
   bool fStays;
+  double fSeconds;
   double fT0 = -1, fOut = -1;
 };
 }  // namespace
@@ -1160,8 +1161,8 @@ View* openDialog(Window& w, const std::string& title, const std::string& body, s
 }
 
 std::unique_ptr<View> makeTooltip(const std::string& text) { return std::make_unique<Tooltip>(text); }
-std::unique_ptr<View> makeToast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons) {
-  return std::make_unique<Toast>(text, kind, std::move(buttons));
+std::unique_ptr<View> makeToast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons, double seconds) {
+  return std::make_unique<Toast>(text, kind, std::move(buttons), seconds);
 }
 
 }  // namespace fn::ui

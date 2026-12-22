@@ -106,6 +106,7 @@ class FileServices {
   void toggleRecord();
   // input of an audio track, saved with the song: t.recIn "1", "2", "1+2" (default), t.mon "auto" | "in" ("" = off)
   std::string inputDefault = "1+2", monitorDefault;  // for tracks without a choice of their own; then syncMonitor()
+  bool onAudioTrack(int track) const;
   std::string trackInput(int track) const;
   void setTrackInput(int track, const std::string& in);
   std::string monitoring(int track) const;
@@ -144,7 +145,6 @@ class FileServices {
   void installSound();                  // sound_keep.cpp: Capture's sound buffer
   void uninstallSound();
   std::string placeSound(const midiwin::SoundBuffer::Part& p, int track, double at);
-  bool onAudioTrack(int track) const;
   void uninstallRecord();
   void startNotes();
   void recTick();                       // about 20 times a second while recording: the picture, the loop's passes

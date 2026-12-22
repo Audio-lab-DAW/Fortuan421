@@ -861,9 +861,9 @@ void Window::dropNote(const std::string& key) {
   for (auto& n : fNotes) if (n.first == key) { closeLayer(n.second); return; }
 }
 
-void Window::notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons) {
+void Window::notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons, double seconds) {
   dropNote(key);
-  View* t = openLayer(makeToast(text, kind, std::move(buttons)), {0, 0}, false, false);
+  View* t = openLayer(makeToast(text, kind, std::move(buttons), seconds), {0, 0}, false, false);
   fToasts.push_back(t);
   fNotes.emplace_back(key, t);
   t->animate();

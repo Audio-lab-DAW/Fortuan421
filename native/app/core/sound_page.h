@@ -23,8 +23,11 @@ class SoundPage {
   void toneOn(bool on);
   void measure();
   void opening();              // the output is about to open: a device the sound was not on before comes in softly
-  void setup(const std::string& mode, bool byArming = false);  // "listen" or "rec": its output and input
+  void setup(const std::string& mode, bool byArming = false, bool say = true);  // "listen" or "rec": its output and input
   void normalLevel();
+  void armed(bool any);        // a track that asks for the Recording setup is armed, or none is any more
+  void testInput(bool on);
+  std::function<bool()> inputInUse;  // a track plays or records the input: the test leaves it open
   bool switching() const { return fBusy; }
   bool quietStart() const { return fLow; }
   bool tone() const { return fTone; }
@@ -42,6 +45,7 @@ class SoundPage {
   void keepChoice();                                // the output and input chosen by hand belong to the setup in use
   std::string sameCard(const std::string& input) const;  // the output of the card an input belongs to
   void lost();
+  std::string inputHint();     // of the input test; asks for the next level while it runs
   void cameBack();
   void checkOutput();
   bool heardBefore(const std::string& uid);         // and from now on it is known
@@ -57,6 +61,9 @@ class SoundPage {
   ui::Window& fUi;
   std::function<void(bool)> fOpen;
   std::vector<std::string> fLive;  // the ids of settingLive() that point here
+  bool fArmed = false, fTesting = false;
+  double fTestT = 0, fTestPeak = 0, fTestNow = 0;
+  std::string fTested;             // what the input test found
   Now fNow;
   bool fTone = false, fMeasuring = false, fAsking = false, fHeard = false;
   double fExtra = 0, fAskT = -1, fFollowT = -10;

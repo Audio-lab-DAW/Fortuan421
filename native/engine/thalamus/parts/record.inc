@@ -84,7 +84,7 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
         const long long pb = E.outPub.load(); double bt = NAN;
         if (E.playing.load() && E.source.load() == 4 && pb >= 0 && E.outFpb.load() > 0) {   // as a take's beat below, at this buffer's end
             const double k = E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0;
-            bt = ((double)pb + (double)(steadyNs() - E.outPubNs.load()) * 1e-9 * E.rate.load() - E.outLat.load() - (double)E.input.latencyFrames * k + frames * k - E.graphLead.load()) / E.outFpb.load();
+            bt = ((double)pb + (double)(steadyNs() - E.outPubNs.load()) * 1e-9 * E.rate.load() - E.outLat.load() - (double)E.input.latencyFrames * k + frames * k - gRecOffMs.load() * 1e-3 * E.rate.load() - E.graphLead.load()) / E.outFpb.load();
         }
         NPR.feed(1, in[c0], in[c1 < ch ? c1 : c0], frames, bt);
     }
@@ -262,7 +262,7 @@ static std::string tripCmd(const Msg& m) {
         while (opened && !NPX.cancel.load()) {   // the input it opened closes again, unless a track listens to it by now
             std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
             if (!l.owns_lock()) { rest(10); continue; }
-            if (E.inOn.load() && !E.monWant.load() && !E.recArmed.load() && !E.recRun.load()) { E.monCh = 0; E.input.stop(); E.inOn = false; }
+            inputIdle();
             break;
         }
         NPX.working = false;

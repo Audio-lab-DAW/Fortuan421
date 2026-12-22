@@ -236,7 +236,7 @@ class Window {
   // a notice with buttons: it stays until one is clicked (or the notice itself, which only closes it). The same key again
   // takes the place of the notice before
   struct NoteButton { std::string label; std::function<void()> run; };
-  void notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons);
+  void notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons, double seconds = 0);  // seconds: then it goes by itself
   void dropNote(const std::string& key);
 
   // ---- shared materials of this window (light engine, meter pass, glass), stage 5 (materials.h)
