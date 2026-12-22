@@ -106,8 +106,12 @@ static size_t wordRight(const std::string& s, size_t i) {
 
 Label::Label(std::string text, int size, Role role, int weight) : fText(std::move(text)), fSize(size), fWeight(weight), fRole(role) {
   setMeasured();
+  YGNodeSetNodeType(node(), YGNodeTypeText);  // task CTX: rounding to device pixels never makes a text box narrower than its text
   outset = 1;
 }
+
+int Label::lineCount() const { return fP ? (int)fP->lineNumber() : 0; }
+bool Label::cut() const { return fP && fP->didExceedMaxLines(); }
 
 void Label::setText(const std::string& t) {
   if (t == fText) return;
@@ -143,8 +147,11 @@ SkSize Label::measure(float maxW, bool exact, float, bool) {
 }
 
 void Label::paint(SkCanvas* c, const Ctx& x) {
-  if (!fP || fPW != bounds().width()) build(&x, bounds().width());
-  if (fP) fP->paint(c, 0, std::round((bounds().height() - fP->getHeight()) / 2));
+  // task CTX: the box differs from the measured width by less than a point (device pixels at 90 %, 125 %... interface size):
+  // keep the measured layout and centre it. Laying out again in a box half a pixel too narrow broke "0 %" over two lines.
+  const float w = bounds().width();
+  if (!fP || std::fabs(fPW - w) >= 1) build(&x, w);
+  if (fP) fP->paint(c, (w - fPW) / 2, std::round((bounds().height() - fP->getHeight()) / 2));
 }
 
 // ======================================================================= Box
@@ -164,6 +171,7 @@ Button::Button(std::string text, std::function<void()> click) : onClick(std::mov
   row().alignItems(1).justify(1).padding(3, 9);
   YGNodeStyleSetMinHeight(node(), 26);  // the page's min-height:26px
   fLabel = add<Label>(std::move(text), 2, Label::Custom, 500);
+  fLabel->oneLine().center();
   fLabel->colorFn = [this](const Theme& t) { return !enabled() ? t.dis : fOn ? 0xffffffff : t.btnInk; };
 }
 
@@ -296,6 +304,8 @@ Dial::Dial(std::string name, float size) : fSize(size) {
   fName = add<Label>(std::move(name), 1, Label::Lab, 500);
   fValue = add<Label>("", 1, Label::Ink);
   fValue->mono();
+  fName->oneLine().center();
+  fValue->oneLine().center();
   refresh();
 }
 
@@ -913,10 +923,13 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
   row().alignItems(1).height(24).padding(0, 10).gap(18);
   auto* l = add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink);
   if (fIt.danger) l->setColor(0xffff6b6b);
-  l->grow();
+  // task CTX: grows from its own width, not from 0: the menu is as wide as its longest row, so no row wraps
+  l->oneLine();
+  YGNodeStyleSetFlexGrow(l->node(), 1);
+  YGNodeStyleSetFlexShrink(l->node(), 1);
   YGNodeStyleSetMargin(l->node(), YGEdgeLeft, 14);  // room for the check mark
   if (fIt.disabled) l->setEnabled(false);
-  if (!fIt.shortcut.empty()) add<Label>(fIt.shortcut, 1, Label::Mut);
+  if (!fIt.shortcut.empty()) add<Label>(fIt.shortcut, 1, Label::Mut)->oneLine();
   if (!fIt.kids.empty()) add<Label>("\xE2\x80\xBA", 3, Label::Mut);  // ›
 }
 
@@ -958,8 +971,10 @@ void MenuView::openSubmenu(MenuRow* r) {
   Window* w = window();
   float x = me.right() - 4;
   w->openLayer(std::move(v), {x, rr.y() - 4});
-  // no room on the right: open to the left (placed after layout knows its width)
-  if (x + 170 > w->size().width()) w->placeLayer(sub, {me.left() - 170 + 4, rr.y() - 4});
+  // no room on the right: open to the left, by the submenu's own width
+  YGNodeCalculateLayout(sub->node(), YGUndefined, YGUndefined, YGDirectionLTR);
+  const float sw = YGNodeLayoutGetWidth(sub->node());
+  if (x + sw + 4 > w->size().width()) w->placeLayer(sub, {me.left() - sw + 4, rr.y() - 4});
 }
 }  // namespace
 

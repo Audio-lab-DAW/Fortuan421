@@ -28,11 +28,16 @@ class Label : public View {
   Label& mono(bool m = true) { fMono = m; fP.reset(); relayout(); return *this; }
   Label& center() { fAlign = 1; fP.reset(); return *this; }
   Label& lines(int n) { fMax = n; fP.reset(); relayout(); return *this; }
+  // task CTX: never wraps (names, values, button and menu text): one line, and an ellipsis only when there is no room at all
+  Label& oneLine() { return lines(1); }
+  int lineCount() const;     // lines of the last layout (tests)
+  bool cut() const;          // the last layout ended in an ellipsis (tests)
   SkSize measure(float maxW, bool, float, bool) override;
   void paint(SkCanvas* c, const Ctx& x) override;
   void themeChanged() override { fP.reset(); }
   bool hitSelf(SkPoint) const override { return false; }  // text never takes the pointer from its control
   std::string describe() const override { return fText; }
+  const Label* asLabel() const override { return this; }
 
  private:
   void build(const Ctx* x, float w);
@@ -42,7 +47,7 @@ class Label : public View {
   SkColor fColor = 0;
   bool fMono = false;
   std::unique_ptr<skia::textlayout::Paragraph> fP;
-  float fPW = -1;
+  float fPW = -1;  // the width fP was laid out with
 };
 
 // ---- a flat box: panel, section, separator

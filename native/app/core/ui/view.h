@@ -27,6 +27,7 @@ typedef struct YGNode* YGNodeRef;
 namespace fn::ui {
 
 class Window;
+class Label;
 struct Materials;
 
 struct Ctx {
@@ -135,6 +136,7 @@ class View {
   virtual bool tick(double now) { return false; }  // animation step; true = keep ticking
   virtual void wake(double now) {}               // a wakeAt() came due
   virtual std::string describe() const { return {}; }  // for tests and accessibility later
+  virtual const Label* asLabel() const { return nullptr; }  // the layout check looks at every text (no RTTI in this build)
 
  private:
   friend class Window;
