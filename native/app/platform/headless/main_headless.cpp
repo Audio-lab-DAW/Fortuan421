@@ -309,6 +309,7 @@ int main(int argc, char** argv) {
   check(win.layers().size() >= 2, "hovering a row with a submenu opens it beside the row");
   View* blue = findAny("Blue");
   check(blue && blue->winRect().left() >= colour->winRect().right() - 8, "the submenu sits to the right of its row");
+  for (int i = 0; i < 8; ++i) frame();  // task VMN: the menu's short fade is over
   shot("menu@2x");
   goldenCheck("menu");
   move(centre(findAny("Paste")));

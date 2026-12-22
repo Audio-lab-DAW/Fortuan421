@@ -1210,6 +1210,8 @@ bool Window::key(const KeyEvent& e) {
 
 bool Window::text(const TextEvent& e) {
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
+  // an open menu takes typed letters first (task VMN: typing finds the entry)
+  if (View* t = topLayer(); t && t->text(e)) return true;
   for (View* v = fFocus; v; v = v->fParent)
     if (v->fEnabled && v->text(e)) return true;
   return false;

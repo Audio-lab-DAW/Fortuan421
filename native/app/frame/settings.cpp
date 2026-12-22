@@ -252,6 +252,23 @@ class RowView : public View {
       m.check = true;
       m.checked = c.first == cur;
       m.run = [this, v = c.first] { fPrefs.set(fRow.id, Json(v)); };
+      if (fRow.id == "look.theme") {  // task VMN: each theme with its own colours in front of its name
+        const Theme th = Theme::load(c.first);
+        m.icon = [bg = th.bg, ac = th.accent, ink = th.ink](SkCanvas* cv, SkPoint at, SkColor) {
+          SkPaint p;
+          p.setAntiAlias(true);
+          const SkRect r = SkRect::MakeXYWH(at.x() - 8, at.y() - 6, 16, 12);
+          p.setColor(bg);
+          cv->drawRRect(SkRRect::MakeRectXY(r, 3, 3), p);
+          p.setColor(ac);
+          cv->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.x() + 2.5f, r.y() + 3, 6, 2.5f), 1, 1), p);
+          p.setColor(ink);
+          cv->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.x() + 2.5f, r.y() + 7, 10, 2), 1, 1), p);
+          p.setStyle(SkPaint::kStroke_Style);
+          p.setColor(SkColorSetARGB(70, 128, 128, 128));
+          cv->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 3, 3), p);
+        };
+      }
       items.push_back(std::move(m));
     }
     SkRect r = fChoice->winRect();
@@ -298,7 +315,7 @@ class TabItem : public View {
       p.setColor(fOn ? x.th.accentFill : withAlpha(x.th.accentFill, 0.35f));
       c->drawRRect(SkRRect::MakeRectXY(bounds(), x.th.radius, x.th.radius), p);
     }
-    drawTabIcon(c, fId, SkRect::MakeXYWH(10, bounds().centerY() - 7.5f, 15, 15), fOn ? x.th.onAccent : x.th.lab);
+    drawTabIcon(c, fId, SkRect::MakeXYWH(10, bounds().centerY() - 7.5f, 15, 15), fOn ? x.th.onAccent : tabColor(fId, x.th));
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Up && e.button == 0) { fClick(); return true; }
@@ -407,14 +424,9 @@ class SettingsView : public Box {
     if (q.empty()) {
       const SettingTab& t = settingsSchema()[fTab];
       for (size_t i = 0; i < fTabs.size(); ++i) fTabs[i]->setOn((int)i == fTab);
-      View* head = c->add<View>();
-      head->padding(2, 4).gap(1);
-      View* line = head->add<View>();
-      line->row().alignItems(1).gap(8);
-      line->add<Label>(t.title, 4, Label::Ink, 600)->grow();
-      fPage = line->add<Button>("Reset this page", [this] { resetPage(); });
+      View* head = addPageHead(c, t.id, t.title, tabAbout(t.id));  // task VMN: the page's picture and colour
+      fPage = head->add<Button>("Reset this page", [this] { resetPage(); });
       fPage->tip = "Puts the settings on this page back to the default. Other pages are untouched; you can undo it for 10 seconds";
-      if (std::string a = tabAbout(t.id); !a.empty()) head->add<Label>(a, 1, Label::Mut)->lines(2);
       addPreview(c, t.id, fPrefs);
       if (t.id == "mixer")
         addMixerPage(c, fPrefs, [this](View* to, const char* id) {
@@ -433,7 +445,19 @@ class SettingsView : public Box {
     c->relayout();
     marks();
     liveRows();
+    if (window() && !Tween::instant) {  // task VMN: the new page fades in, the frame of the window stays
+      fTurn.start(0.4f, 1, window()->now(), 0.09);
+      c->alpha = 0.4f;
+      animate();
+    }
   }
+  bool tick(double n) override {
+    View* c = fScroll->content();
+    c->alpha = fTurn.at(n);
+    c->invalidate();
+    return fTurn.running(n);
+  }
+  Tween fTurn;
   // the changed settings of each page: a number beside its name, and the page's reset button
   void marks() {
     const auto& sch = settingsSchema();
@@ -474,10 +498,7 @@ class SettingsView : public Box {
   }
   void addRow(View* c, const SettingRow& r, const std::string& tabTitle) {
     if (r.kind == SettingRow::Header) {  // a section title with room above it
-      View* h = c->add<View>();
-      h->padding(0, 4);
-      YGNodeStyleSetPadding(h->node(), YGEdgeTop, 8);
-      h->add<Label>(r.label, 2, Label::Lab, 600);
+      addSectionHead(c, tabTitle.empty() ? settingsSchema()[fTab].id : std::string(), r.label);
       endCard();
       return;
     }

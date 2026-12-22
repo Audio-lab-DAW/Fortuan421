@@ -8,6 +8,7 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/utils/SkParsePath.h"
+#include "yoga/Yoga.h"
 
 namespace fn::frame {
 using namespace ui;
@@ -104,6 +105,67 @@ void drawTabIcon(SkCanvas* c, const std::string& tab, const SkRect& r, SkColor c
   c->drawPath(*p, s);
   c->restore();
 }
+
+SkColor tabColor(const std::string& tab, const Theme& t) {
+  static const std::map<std::string, SkColor> m = {
+      {"general", 0xff8fa3c8}, {"look", 0xffb79bff}, {"layout", 0xff4fd1c5}, {"audio", 0xff5b9dff}, {"midi", 0xff4ecb83},
+      {"mixer", 0xfff2b84b}, {"arrange", 0xffff9d5c}, {"project", 0xffe8d25a}, {"export", 0xff5fd0ee},
+      {"performance", 0xffff7a9c}, {"developer", 0xffa0a6b4},
+  };
+  auto it = m.find(tab);
+  const SkColor c = it == m.end() ? t.lab : it->second;
+  return t.light ? mix(c, SK_ColorBLACK, 0.62f) : c;  // on a light page the same hue, darker
+}
+
+namespace {
+class PageHead : public View {
+ public:
+  PageHead(std::string tab, const std::string& title, const std::string& about) : fTab(std::move(tab)) {
+    row().alignItems(1).gap(8).padding(2, 4);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 50);
+    View* words = add<View>();
+    words->grow().shrink(1).gap(1);
+    words->add<Label>(title, 4, Label::Ink, 600)->lines(1);
+    if (!about.empty()) words->add<Label>(about, 1, Label::Mut)->lines(2);
+    YGNodeStyleSetMinHeight(node(), 40);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkColor col = tabColor(fTab, x.th);
+    const SkRect tile = SkRect::MakeXYWH(4, bounds().centerY() - 18, 36, 36);
+    c->drawRRect(SkRRect::MakeRectXY(tile, 9, 9), fillOf(withAlpha(col, x.th.light ? 0.16f : 0.14f)));
+    SkPaint s = fillOf(withAlpha(col, 0.35f));
+    s.setStyle(SkPaint::kStroke_Style);
+    c->drawRRect(SkRRect::MakeRectXY(tile.makeInset(0.5f, 0.5f), 9, 9), s);
+    drawTabIcon(c, fTab, tile.makeInset(8, 8), col);
+  }
+  std::string describe() const override { return "Page title"; }
+
+ private:
+  std::string fTab;
+};
+
+class SectionHead : public View {
+ public:
+  SectionHead(std::string tab, const std::string& title) : fTab(std::move(tab)) {
+    padding(0, 4);
+    YGNodeStyleSetPadding(node(), YGEdgeTop, 8);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 14);
+    add<Label>(title, 2, Label::Lab, 600);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const float y = bounds().bottom() - 14;
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(4, y, 3, 12), 1.5f, 1.5f), fillOf(tabColor(fTab, x.th)));
+  }
+
+ private:
+  std::string fTab;
+};
+}  // namespace
+
+View* addPageHead(View* page, const std::string& tab, const std::string& title, const std::string& about) {
+  return page->add<PageHead>(tab, title, about);
+}
+void addSectionHead(View* page, const std::string& tab, const std::string& title) { page->add<SectionHead>(tab, title); }
 
 std::string tabAbout(const std::string& tab) {
   static const std::map<std::string, std::string> m = {
