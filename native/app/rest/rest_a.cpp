@@ -263,13 +263,13 @@ void installA(AppCore& app, Reg& C) {
       "Auto track zoom is on: the selected track opens tall", "Auto track zoom is off", [A](bool on) { A->setAutoZoom(on); });
   A->setAutoZoom(P.flag("arrange.autozoom"));
   // task WLP: the Controls menu over the track headers
-  tog("hdr.picture", "Track headers: picture", "View", "controls track header icon", "arrange.hdr.picture", true, "Track pictures are shown",
+  tog("hdr.picture", "Show header picture", "View", "controls track header icon", "arrange.hdr.picture", true, "Track pictures are shown",
       "Track pictures are hidden", [A](bool on) { A->setHdr(ui::ArrangeScreen::HdrPicture, on); });
-  tog("hdr.volume", "Track headers: volume", "View", "controls track header fader", "arrange.hdr.volume", true, "Track volumes are shown",
+  tog("hdr.volume", "Show header volume", "View", "controls track header fader", "arrange.hdr.volume", true, "Track volumes are shown",
       "Track volumes are hidden", [A](bool on) { A->setHdr(ui::ArrangeScreen::HdrVolume, on); });
-  tog("hdr.pan", "Track headers: pan", "View", "controls track header", "arrange.hdr.pan", true, "Track pans are shown", "Track pans are hidden",
+  tog("hdr.pan", "Show header pan", "View", "controls track header", "arrange.hdr.pan", true, "Track pans are shown", "Track pans are hidden",
       [A](bool on) { A->setHdr(ui::ArrangeScreen::HdrPan, on); });
-  tog("hdr.buttons", "Track headers: button row", "View", "controls track header automation lanes read", "arrange.hdr.buttons", true,
+  tog("hdr.buttons", "Show header button row", "View", "controls track header automation lanes read", "arrange.hdr.buttons", true,
       "The track buttons are shown", "The track buttons are hidden (shorter tracks)", [A](bool on) { A->setHdr(ui::ArrangeScreen::HdrButtons, on); });
   {
     const char* const keys[] = {"arrange.hdr.picture", "arrange.hdr.volume", "arrange.hdr.pan", "arrange.hdr.buttons"};
