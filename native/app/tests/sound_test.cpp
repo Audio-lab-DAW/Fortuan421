@@ -427,10 +427,15 @@ int main(int argc, char** argv) {
   A->engine().onDevice("{\"ev\":\"dropout\",\"n\":1,\"track\":\"" + heavy + "\",\"share\":84,\"all\":120,\"live\":false,\"threads\":2}");
   r.run(0.2);
   check(!r.named("The sound drops out. The heaviest track is \xE2\x80\x9C" + name + "\xE2\x80\x9D: it needs 84 % of the time of one core"), "Dropout: one gap shows no note");
-  A->engine().onDevice("{\"ev\":\"dropout\",\"n\":4,\"track\":\"" + heavy + "\",\"share\":84,\"all\":120,\"live\":false,\"threads\":2}");
-  r.run(0.4);
+  // the note comes once a minute at most: a busy machine may just have had a real dropout, then this one waits for its turn
+  bool noted = false; const double noteT = r.now();
+  while (!noted && r.now() - noteT < 65) {
+    A->engine().onDevice("{\"ev\":\"dropout\",\"n\":4,\"track\":\"" + heavy + "\",\"share\":84,\"all\":120,\"live\":false,\"threads\":2}");
+    r.run(0.4);
+    noted = r.named("The sound drops out. The heaviest track is \xE2\x80\x9C" + name + "\xE2\x80\x9D: it needs 84 % of the time of one core") != nullptr;
+  }
   r.shot(out + "/dropout.png");
-  check(r.named("The sound drops out. The heaviest track is \xE2\x80\x9C" + name + "\xE2\x80\x9D: it needs 84 % of the time of one core") != nullptr, "Dropout: when it keeps happening, a note names the track");
+  check(noted, "Dropout: when it keeps happening, a note names the track");
   check(text("audio.nowDrops").find(name) != std::string::npos || text("audio.nowDrops").rfind("None", 0) == 0, "Dropout: the Settings row: " + text("audio.nowDrops"));
 
   r.app->frame().cmds.run("audio.panic");
