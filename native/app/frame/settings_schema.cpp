@@ -113,6 +113,7 @@ std::vector<SettingTab> build() {
       "tr,arr,fx,map|Transport on top", "arr,tr,map,fx|Devices last"}, "Or drag the blocks in the picture", "ableton cubase focus preset transport devices"),
     T("layout.headersRight", "Track headers on the right", false, "", "side left"),
     T("layout.map", "Map (overview of the whole song)", true),
+    T("layout.mapHover", "Hidden Map comes up at its edge", true, "Rest the pointer where the Map was, at the bottom of the window. It goes away when you leave it", "hover hide show overview"),
     T("layout.viz", "Visualizer", false, "Spectrogram, spectrum, waveform and levels of the master. Also with a right click on the Map", "spectrogram spectrum waveform levels clipping panel analyser"),
     C("layout.vizDock", "Where the Visualizer sits", "bottom", {"bottom|Bottom", "top|Top", "left|Left", "right|Right", "float|Its own window"}, "", "spectrogram dock side"),
     T("look.tempoOrbit", "Tempo orbit", false, "A small floating orbit: the inner body goes round once per 4 bars, the outer once per 16, locked to the song position, with the bar and the tempo. Moves only while the song plays.", "bar beat bpm position"),

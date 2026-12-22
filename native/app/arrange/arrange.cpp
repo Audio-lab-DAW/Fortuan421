@@ -924,6 +924,7 @@ void ArrangeScreen::setOvers(std::map<std::string, std::vector<double>> o) {
 
 bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
+  stepMapPeek(now);
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
   analysers.settle();
@@ -1118,6 +1119,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Delete:
     case Key::Backspace: deletePress(); return true;
     case Key::Escape:
+      if (fPeek.home) { dockMap(false); fPeek.armed = false; return true; }
       if (fTimeline->cancelHand() || fHeaders->cancelDrag()) return true;
       if (clipDrawEnd && clipDrawEnd()) return true;
       if (inClip && inClip->escape()) return true;
@@ -1985,10 +1987,11 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
   }
   // Hide (the page's #cfMapHide)
   SkRect hr = hideRect();
+  const char* hide = fS->mapUp() ? "Keep" : "Hide";  // only up while the pointer is here: a click puts it back in its place
   c->drawRRect(SkRRect::MakeRectXY(hr, 8, 8), fillP(pageC(SkColorSetARGB(235, 19, 21, 24))));
   SkFont hf = x.text.inter(600, 10);
-  float hw = hf.measureText("Hide", 4, SkTextEncoding::kUTF8);
-  c->drawSimpleText("Hide", 4, SkTextEncoding::kUTF8, hr.centerX() - hw / 2, hr.centerY() + 3.5f, hf, fillP(pageC(0xff9f9fab)));
+  float hw = hf.measureText(hide, 4, SkTextEncoding::kUTF8);
+  c->drawSimpleText(hide, 4, SkTextEncoding::kUTF8, hr.centerX() - hw / 2, hr.centerY() + 3.5f, hf, fillP(pageC(0xff9f9fab)));
 }
 
 void ArrOverview::paintOverlay(SkCanvas* c, const Ctx& x) {
