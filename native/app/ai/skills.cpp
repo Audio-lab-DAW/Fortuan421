@@ -68,7 +68,6 @@ MusicKey keyFrom(const std::string& k0, const MusicKey& def) {
 }
 }  // namespace
 
-std::string mixAnswer(AiServices& ai, const std::string& focus);  // screens.cpp
 
 void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, AiServices& ai) {
   SongBridge* B = &b;
@@ -136,16 +135,18 @@ void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, AiServic
     s.title = "Mix checks";
     s.chips = {"Check my mix", "Gain staging", "What clashes?", "Mono check"};
     AiServices* A = &ai;
-    s.local = [A](const std::string& t) -> std::string {
-      if (has(t, {"check my mix", "mix check", "analyse the mix", "analyze the mix"})) return mixAnswer(*A, "");
-      if (has(t, {"gain staging"})) return mixAnswer(*A, "hot");
-      if (has(t, {"what clashes", "clashes"})) return mixAnswer(*A, "clash");
-      if (has(t, {"mono check", "in mono"})) return mixAnswer(*A, "mono");
+    auto ask = [A](const std::string& kind) { return A->mixAnswer ? A->mixAnswer(kind) : std::string("No song is open: open one and ask again."); };
+    s.local = [ask](const std::string& t) -> std::string {
+      if (has(t, {"check my mix", "mix check", "analyse the mix", "analyze the mix"})) return ask("");
+      if (has(t, {"gain staging"})) return ask("hot");
+      if (has(t, {"what clashes", "clashes"})) return ask("clash");
+      if (has(t, {"mono check", "in mono"})) return ask("mono");
       return {};
     };
-    ToolDef an{"analyse_mix", "Measure every audio track and the mix: peak dBFS, LUFS, crest, lowest busy Hz, centroid, mono loss, "
-                              "and findings (too hot, too quiet, clashes in the low bands, mono loss, high-pass hints, headroom). Only when asked.",
-               schema({{"focus", "string", "'' for all, or hot | clash | mono | highpass"}}), [A](const Json& in) { return mixAnswer(*A, in.get("focus")); }};
+    ToolDef an{"analyse_mix", "What the Mix check finds: every track (instruments too) measured after its effects, as one list, the most important "
+                              "first: headroom, clipping, tracks too hot, clashes in the low end, mono loss, rumble, kick and bass tuning. Each with its "
+                              "place in the song and the fix. Only when asked.",
+               schema({{"focus", "string", "'' for all, or headroom | clipped | hot | clash | mono | highpass | tune | balance | quiet"}}), [ask](const Json& in) { return ask(in.get("focus")); }};
     s.tools = {an};
     sk.add(std::move(s));
   }

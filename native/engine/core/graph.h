@@ -123,9 +123,14 @@ public:
             s.dev->process(L, R, tL, tR, n);
             m = pr.worklet() ? false : pr.monoOut;
             for (int i = 0; i < n; i++) { L[i] = tL[i]; R[i] = tR[i]; }
+            if (tap) tap->slot(si, L, R, n);
         }
         if (mono) *mono = m;
     }
+
+    // task W1-E: what every device gives, for the measuring export (never set on the playing project)
+    struct Tap { virtual ~Tap() {} virtual void slot(size_t i, const float* L, const float* R, int n) = 0; };
+    Tap* tap = nullptr;
 
     // task VE3: how many pieces a block with waiting numbers ran in, in all (the engine's status counts them)
     uint64_t rampPieces = 0;

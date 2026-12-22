@@ -18,6 +18,7 @@ static std::string pingJson(const std::string& rq) {
 // task NUI1: 'play' (the command) and thal::play (the library) share this: the answer's body
 static std::string playAt(double beat, double inMs) {
     if (!E.graph) return "\"ok\":false,\"error\":\"no project loaded\"";
+    bounceYield();   // task W1-E
     if (E.bouncing.load()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
     E.outPub = -1; E.stopReq = false; E.seekReq = (long long)std::llround(beat * framesPerBeat()); E.modQ = 0;   // task SLF: Free modulators start again
     { const long long wf = (long long)std::llround(inMs * E.rate.load() / 1000.0); NPC.play(wf, E.rate.load()); E.waitFrames = wf; }   // task NP 29: the count-in set first, then the head start
@@ -191,7 +192,7 @@ static bool commandLine(const std::string& line) {
         say(re + "\"ok\":" + tf(ok) + ",\"error\":" + jstr(err) + ",\"type\":" + jstr(t) + extra + "}");
     }
     // task NB, the bridge: the project and its transport
-    else if (c == "project" && E.bouncing.load()) say(re + "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"}");   // task NB, export
+    else if (c == "project" && E.bouncing.load() && !E.bounceBg.load()) say(re + "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"}");   // task NB, export
     else if (c == "project") say(re + loadProject(m.str("path")) + "}");
     else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
     else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
@@ -312,6 +313,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "plugstate") say(re + "\"ok\":true," + vst3StateJson(m.str("key"), m.flag("all")) + "}");
     else if (c == "pluglist") say(re + "\"ok\":true,\"loaded\":" + vst3ListJson() + "}");
     else if (c == "plugrenew") {   // task NB RL1: 'Try again' on the device panel: the plug-in is switched off and on again
+        bounceYield();   // task W1-E
         if (E.bouncing.load()) say(re + "\"ok\":false,\"error\":\"an export is running: try again when it is done\"}");
         else { const int was = E.source.load(); quiesce(); const std::string r = vst3Renew(m.str("key")); E.source = was; say(re + r + "}"); }
     }

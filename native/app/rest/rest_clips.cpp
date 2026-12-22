@@ -684,7 +684,7 @@ const std::vector<std::string>& ids() {
     "auto.range", "auto.piece", "fx.fair", "fx.fairOff", "ses.record",
     // part B
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
-    "ni.energyArc", "ni.drawArc", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.harmonicRuler", "help.tour",
+    "ni.energyArc", "ni.drawArc", "ni.mixCheck", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.harmonicRuler", "help.tour",
     // part C
     "file.exportDawproject", "file.importDawproject", "file.bundle", "share.sign", "osc.panel", "device.import", "smp.zones", "wz.tool",
     "fx.rack", "fx.rackPreset", "fx.rackPanel", "cpt.tool", "midi.sync", "rec.computer",
@@ -710,6 +710,7 @@ void install(AppCore& app) {
   installA(app, C);
   installB(app, C);
   installC(app, C);
+  installMix(app, C);
   installRacks(app, C);
   installPitch(app, C);
   installSync(app, C);

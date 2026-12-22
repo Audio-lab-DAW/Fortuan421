@@ -55,6 +55,7 @@ class SamplesFeature : public ui::View {
   void meters(double beat, bool playing, const std::vector<std::pair<std::string, song::Meter>>* m);
   ui::View* openBrowser();
   ui::View* openClips();
+  std::function<void()> onOpenClips;  // task W1-E: the Mix check shows the clip log as one of its pages
 
  private:
   ui::Window& fWin;

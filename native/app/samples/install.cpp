@@ -147,7 +147,7 @@ SamplesFeature* installSamples(frame::AppFrame& f, ui::Window& w, ui::ArrangeScr
       });
     }, "samples library import");
   C("smp.rescan", "Look for new samples", "File", [s] { s->lib.rescan(); }, "samples rescan folders");
-  C("mix.whereClipped", "Where it clipped…", "View", [s] { s->openClips(); }, "clipping overs clip log red over 0 dB");
+  C("mix.whereClipped", "Where it clipped…", "View", [s] { if (s->onOpenClips) s->onOpenClips(); else s->openClips(); }, "clipping overs clip log red over 0 dB");
   C("mix.clearClips", "Clear the clip log", "Edit", [s] { s->clipLog.clear(); }, "clipping overs where it clipped");
   return s;
 }

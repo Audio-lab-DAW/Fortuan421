@@ -9,11 +9,14 @@
 #include <fstream>
 #include <vector>
 
+#include "../dsp/al_mixmeasure.h"
+
 namespace fn::song {
 
 namespace {
 EngineFactory gFactory = nullptr;
 bool gSimMeters = false;
+std::function<void(const std::string&, double, al::mm::Result&)> gSimMeasure;
 
 // the node ids of a scene: every {"id":"..","kind":".." object
 std::vector<std::string> sceneIds(const std::string& s) {
@@ -129,6 +132,34 @@ class SimEngine : public Engine {
     ++bounces;
     fLater.push_back([=] { done(ok, ok ? "\"ok\":true,\"engine\":\"test clock\"" : "\"ok\":false,\"error\":\"cannot write\""); });
   }
+  void measure(const std::string& scene, const std::string& out, double from, double to, const std::string&,
+               std::function<void(bool, std::string)> done) override {
+    if (fPlaying || fRecording) { fLater.push_back([done] { done(false, "\"ok\":false,\"busy\":true"); }); return; }
+    ++measures;
+    al::mm::Result r;
+    r.rate = 12000;
+    r.seconds = (to - from) * 60.0 / fBpm;
+    if (gSimMeasure) gSimMeasure(scene, r.seconds, r);
+    else {
+      auto fft = std::make_shared<const al::mm::Fft>(r.rate);
+      std::vector<std::string> ids = sceneIds(scene);
+      ids.push_back("@master");
+      const int n = (int)std::min(r.seconds * r.rate, 60 * r.rate);
+      std::vector<float> x((size_t)n);
+      for (size_t k = 0; k < ids.size(); ++k) {  // a tone per track, two octaves apart from its neighbour's neighbour
+        const double hz = 55 * std::pow(2.0, (double)(k % 7)), g = ids[k] == "@master" ? 0.7 : 0.25;
+        for (int i = 0; i < n; ++i) x[(size_t)i] = (float)(g * std::sin(2 * 3.14159265358979 * hz * i / r.rate));
+        al::mm::Meter m(ids[k], r.rate, fft);
+        m.t.slots.push_back({"", "in"});
+        m.slot(0, x.data(), x.data(), n);
+        m.pre(x.data(), x.data(), n);
+        m.post(x.data(), x.data(), n);
+        r.tracks.push_back(std::move(m.finish()));
+      }
+    }
+    const bool ok = al::mm::write(out, r);
+    fLater.push_back([done, ok] { done(ok, ok ? "\"ok\":true" : "\"ok\":false,\"error\":\"cannot write\""); });
+  }
   double bounceProgress() const override { return 1; }
   void recordStart(const std::string& tracks, const std::string& dir, std::function<void(bool, std::string)> done) override {
     fRecTracks = tracks;
@@ -157,7 +188,7 @@ class SimEngine : public Engine {
   }
 
  public:
-  int launches = 0, bounces = 0;
+  int launches = 0, bounces = 0, measures = 0;
   std::string lastTrack, lastNode;
   double lastAt = 0;
 
@@ -176,6 +207,7 @@ class SimEngine : public Engine {
 
 std::unique_ptr<Engine> makeSimEngine() { return std::make_unique<SimEngine>(); }
 void setSimMeters(bool on) { gSimMeters = on; }
+void setSimMeasure(std::function<void(const std::string&, double, al::mm::Result&)> f) { gSimMeasure = std::move(f); }
 void setEngineFactory(EngineFactory f) { gFactory = f; }
 std::unique_ptr<Engine> makeEngine() { return gFactory ? gFactory() : makeSimEngine(); }
 

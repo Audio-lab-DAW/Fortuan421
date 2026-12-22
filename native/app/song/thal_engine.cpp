@@ -260,6 +260,14 @@ class ThalEngine : public Engine {
             num(j.to) + ",\"tail\":" + num(j.tail) + ",\"rate\":" + num(j.rate) + "}",
         std::move(done));
   }
+  void measure(const std::string& sc, const std::string& out, double from, double to, const std::string& dir,
+               std::function<void(bool, std::string)> done) override {
+    std::string scene = dir + "/measure-scene.json";
+    { std::ofstream f(scene, std::ios::binary); f << sc; }
+    fProgress = 0;
+    ask("{\"cmd\":\"bounce\",\"bg\":true,\"scene\":\"" + esc(scene) + "\",\"measure\":\"" + esc(out) + "\",\"from\":" + num(from) + ",\"to\":" + num(to) + "}",
+        std::move(done));
+  }
   double bounceProgress() const override { return fProgress; }
   void cancelBounce() override {
     fAsk.emplace_back([this] {

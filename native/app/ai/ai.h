@@ -13,7 +13,6 @@
 #include "ai/assistant.h"
 #include "ai/generate.h"
 #include "ai/listen.h"
-#include "ai/mix.h"
 #include "ai/models.h"
 #include "ai/net.h"
 #include "ai/stems.h"
@@ -48,8 +47,6 @@ bool writeMidiFile(const std::string& path, const std::vector<GNote>& notes, dou
 int writeNotesClip(song::Song& s, int track, const std::vector<GNote>& notes, const std::string& name, double& atBeat);
 // Sing to notes: pitch track (the engine's a2m) -> notes in beats at `bpm`.
 std::vector<GNote> singToNotes(const Audio& a, double bpm);
-// Every audio track of the song measured (its clips' decoded audio placed on the timeline, up to `maxSeconds`).
-std::vector<TrackStats> measureSong(song::Song& s, const std::string& audioDir, TrackStats* master, double maxSeconds = 120);
 
 void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, struct AiServices& ai);
 
@@ -85,7 +82,8 @@ struct AiServices {
   ui::View* openVoices(const std::string& wavPath = "");
   ui::View* openSamples();
   ui::View* openCortex();
-  ui::View* openMixCheck(const std::string& focus = "");  // focus: "", "hot", "clash", "mono", "highpass"
+  // task W1-E: the Mix check answers (rest/mixcheck.cpp sets it); kind: "" = everything, or headroom hot clash mono highpass
+  std::function<std::string(const std::string& kind)> mixAnswer;
   void singToNotesFrom(const std::string& wavPath);
   void saveSamples();
 

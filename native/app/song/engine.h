@@ -9,6 +9,9 @@
 #include <string>
 #include <vector>
 
+namespace al::mm {
+struct Result;
+}
 namespace fn::song {
 
 struct Meter {
@@ -111,6 +114,13 @@ class Engine {
   // ---- export (stage 16): renders a scene offline into a stereo 32-bit float WAV (out) at `rate`, from beat `from` to beat
   // `to` plus `tail` seconds. Playback stops first. done(ok, the engine's answer as JSON text) comes from poll().
   struct BounceJob { std::string scene, out; double from = 0, to = 0, tail = 0, rate = 48000; };
+  // task W1-E (Mix check): what a measuring pass writes instead of a sound (`measure` in place of `out`): every track's level,
+  // loudness and spectrum (dsp/al_mixmeasure.h). It is a render that steps aside: it does not start while something plays
+  // (the answer has "busy") and gives up ("cancelled") as soon as somebody plays, records, exports or changes the song.
+  virtual void measure(const std::string& scene, const std::string& out, double from, double to, const std::string& workDir,
+                       std::function<void(bool, std::string)> done) {
+    (void)scene; (void)out; (void)from; (void)to; (void)workDir; done(false, "this engine cannot measure");
+  }
   virtual void bounce(const BounceJob& job, const std::string& workDir, std::function<void(bool, std::string)> done) {
     (void)job; (void)workDir; done(false, "this engine cannot export");
   }
@@ -130,6 +140,8 @@ class Engine {
 std::unique_ptr<Engine> makeSimEngine();
 // tests: the test clock makes up meters (and scopes) for every track while it plays
 void setSimMeters(bool on);
+// tests: what the test clock's measuring passes find (null = a tone per track)
+void setSimMeasure(std::function<void(const std::string& scene, double seconds, al::mm::Result&)> f);
 // The real engine when the program was built with it (FN_ENGINE), else the sim. argv0 = the program (plug-in scanner).
 using EngineFactory = std::unique_ptr<Engine> (*)();
 void setEngineFactory(EngineFactory f);
