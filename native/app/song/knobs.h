@@ -48,6 +48,10 @@ struct ModReach {
   bool live = false;   // now is known without the engine: song-synced LFO, Random and Steps
   double now = 0;
 };
+// one LFO, Random or Steps: its value (-1..1, one-sided 0..1, without its amount) after x cycles, as 421Thalamus runs it
+double modAt(const fm::Value& mod, double x);
+double modCycles(const fm::Value& mod, double beat);  // the cycles at a beat; -1 = only the engine knows (Hz, notes, sound)
+bool modOff(const fm::Value& mod);                    // switched off: it moves nothing
 ModReach modReach(const fm::Value& track, const std::string& pid, double beat);
 // the engine's "mods" list for a knob ("" = nothing moves it). tracks: to check a Sidechain's source
 std::string modsJson(const fm::Value& tracks, int track, const std::string& pid);

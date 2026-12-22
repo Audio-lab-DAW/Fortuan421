@@ -175,6 +175,10 @@ class DevicesDock : public ui::View {
   void changed(const DeviceState& s, const std::string& key);
   std::string pidOf(const std::string& id, const std::string& key) const;
   void looks();
+  void syncMods();                                       // the modulators inside the devices and the tab show the song's list
+  void mapMod(const std::string& modId, SkRect from);
+  std::string fMapMod;
+  ui::View* fMapper = nullptr;
   void knobMenu(const DeviceState& s, const std::string& key, SkPoint at);
   std::string fHeldKnob;
   double fLookBeat = -1, fLookT = -1;
