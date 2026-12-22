@@ -45,6 +45,23 @@ class SongHistory : public frame::HistoryModel {
  private:
   ui::ArrangeScreen* fA;
 };
+
+// a MIDI Toolkit that follows the song's key ("Project key") is on some track
+bool usesProjectKey(const song::Song& s) {
+  fm::Value T = s.value().get("tracks");
+  for (size_t i = 0; i < T.size(); ++i) {
+    fm::Value F = T.at(i).get("fx");
+    for (size_t k = 0; k < F.size(); ++k)
+      if (F.at(k).get("type").str() == "mutil" && F.at(k).get("p").get("scale").str() == "project") return true;
+  }
+  return false;
+}
+void putKey(song::Song& s, int root, const std::string& scale) {
+  fm::ObjBuilder o;
+  o.set(fm::key("root"), fm::Value::num(root));
+  o.set(fm::key("scale"), fm::Value::str(scale));
+  s.setSongKey("prKey", o.build());
+}
 }  // namespace
 
 ui::Gallery (*AppCore::testScreens)(ui::Window&, int) = nullptr;
@@ -65,6 +82,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->write = [this](int t, const char* k, fm::Value v, bool reload) {
     song::Song* s = fArr->song();
     if (!s || !s->setTrackDevices(t, k, std::move(v), false)) return;
+    if (reload && usesProjectKey(*s) && !s->value().get("prKey").isObj()) putKey(*s, fArr->pianoRoll()->root, fArr->pianoRoll()->scaleKey());
     fArr->edited(reload);
   };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
@@ -110,6 +128,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     song::Song* s = fArr->song();
     if (!s) return;
     fDevices->setTracks(s->value().get("tracks"));
+    if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
   };
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
@@ -148,6 +167,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 10b: the piano roll's own settings (tools, snap, key, quantize, capture, where it opens) live in Prefs
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
   fArr->pianoRoll()->applySettings(fFrame->prefs.text("pianoroll.state"));
+  fArr->pianoRoll()->onKey = [this](int root, const std::string& scale) {  // the key belongs to the song; a MIDI Toolkit set to it hears it at once
+    song::Song* s = fArr->song();
+    if (!s) return;
+    s->label("Song key");
+    putKey(*s, root, scale);
+    fArr->edited(usesProjectKey(*s));
+  };
   fArr->pianoRoll()->onSettings = [this](const std::string& s) {
     if (fFrame->prefs.text("pianoroll.state") != s) fFrame->prefs.set("pianoroll.state", frame::Json(s));
   };

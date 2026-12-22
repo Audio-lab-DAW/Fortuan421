@@ -20,6 +20,7 @@
 #include "json.h"
 #include "devices/catalog.h"
 #include "devices/panel.h"
+#include "devices/track_pick.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -638,6 +639,100 @@ int main(int argc, char** argv) {
       dock->closeBrowser();
       r.settle();
       check(!dock->browserOpen(), "dock: browser closes");
+    }
+  }
+
+  // ---- Utility, the Arpeggiator's steps, the sidechain picker
+  {
+    Rig r(2700, 620);
+    fm::Value tracks;
+    std::string err;
+    fm::json::read(R"([{"id":"k","name":"Kick","out":"g","fx":[]},
+      {"id":"b","name":"Bass","fx":[{"id":"u1","type":"util","on":true,"p":{"gain":-6,"mono":true,"phl":"0"}},
+        {"id":"a1","type":"arp","on":true,"p":{"style":"down","steps":[{"v":0.5,"tr":12},{"v":0,"tr":0}]}},
+        {"id":"c1","type":"comp","on":true,"p":{"threshold":-18}},{"id":"d1","type":"duck","on":true,"p":{"src":"k"}}]},
+      {"id":"g","name":"Drum group","kind":"group","fx":[{"id":"x","type":"gate","on":true,"p":{"sc":{"src":"b","tap":"fx"}}}]}])", tracks, err);
+    auto* dock = r.root->add<DevicesDock>();
+    dock->width(2660);
+    std::vector<std::string> sent;
+    int reloads = 0;
+    dock->params = [&](const std::string& l) { sent.push_back(l); };
+    dock->write = [&](int t, const char* k, fm::Value v, bool reload) {
+      reloads += reload;
+      std::vector<fm::Value> xs;
+      for (size_t i = 0; i < tracks.size(); ++i) xs.push_back((int)i == t ? fm::objWith(tracks.at(i), fm::key(k), v) : tracks.at(i));
+      tracks = fm::makeArr(std::move(xs));
+      dock->setTracks(tracks);
+    };
+    dock->setTracks(tracks);
+    dock->setTrack(1);
+    r.settle();
+    r.png(out + "/utility-arp-sidechain.png");
+    auto fxp = [&](const char* id) {
+      fm::Value F = tracks.at(1).get("fx");
+      for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == id) return F.at(i).get("p");
+      return fm::Value();
+    };
+    auto* u = dock->chain()->panel("u1");
+    auto* a = dock->chain()->panel("a1");
+    auto* c = dock->chain()->panel("c1");
+    auto* d = dock->chain()->panel("d1");
+    check(u && a && c && d, "utility, arpeggiator, compressor and ducker panels show");
+    if (u && a && c && d) {
+      auto button = [&](DevicePanel* p, const std::string& starts) {
+        ui::Button* hit = nullptr;
+        std::function<void(View*)> walk = [&](View* v) {
+          for (auto& k : v->children()) { if (!hit && !k->hidden()) if (auto* l = k->describe().rfind(starts, 0) == 0 || k->describe().find(starts) != std::string::npos ? k.get() : nullptr) hit = static_cast<ui::Button*>(l); walk(k.get()); }
+        };
+        walk(p);
+        return hit;
+      };
+      check(u->state().s.at("mono") == "1" && u->state().s.at("phl") == "0" && u->state().s.at("phr") == "0", "utility: on/off boxes read from the song");
+      u->setValue("gain", 3);
+      check(!sent.empty() && sent.back() == R"([{"n":"b","k":"fx","i":0,"p":{"gain":3}}])", "utility: the gain goes to the engine live " + (sent.empty() ? std::string() : sent.back()));
+      if (auto* b = button(u, "Flip right")) r.click(mid(b));
+      check(fxp("u1").get("phr").isBool() && fxp("u1").get("phr").boolean() && fxp("u1").get("phl").isBool() && !fxp("u1").get("phl").boolean(), "utility: the boxes are kept as on / off in the song");
+      // the steps: draw over the bars, drag a number
+      a = dock->chain()->panel("a1");
+      check(a->state().steps.size() == 16 && a->state().steps[0].tr == 12 && a->state().steps[3].v == 0 && a->state().steps[2].v == 0.5, "arp: a short pattern repeats over the 16 steps");
+      SkRect pr = a->picture()->winRect(), in = stepmap::inner(pr), br = stepmap::bars(in);
+      const float sw = in.width() / 16;
+      sent.clear();
+      r.drag({in.left() + sw * 0.5f, br.top() + 1}, {in.left() + sw * 7.5f, br.top() + 1});
+      bool full = true;
+      for (int i = 0; i < 8; ++i) full &= a->state().steps[i].v > .95;
+      check(full && a->state().steps[9].v == 0 && !sent.empty() && sent.back().find("\"steps\":[{\"v\":") != std::string::npos, "arp: dragging over the bars draws the steps, live");
+      r.drag({in.left() + sw * 4.5f, in.bottom() - 6}, {in.left() + sw * 4.5f, in.bottom() - 6 - 28});
+      check(a->state().steps[4].tr == 12 + 7, "arp: dragging a number transposes its step (" + std::to_string(a->state().steps[4].tr) + ")");
+      dock->flush();
+      check(fxp("a1").get("steps").size() == 16 && fxp("a1").get("steps").at(4).get("tr").num() == 19, "arp: the steps are kept in the song");
+      int withSteps = 0;
+      for (auto& p : cat.fx("arp")->presets) withSteps += p.steps.size() == 16;
+      check(withSteps == (int)cat.fx("arp")->presets.size(), "arp: every preset brings its steps");
+      // the sidechain
+      check(d->state().keySrc == "k" && !d->state().keyPre, "ducker: its trigger track read from the song");
+      std::string rows;
+      std::function<void(std::string)> none = [](std::string) {};
+      for (auto& m : trackPickItems(tracks, "b", "", none, true)) rows += m.label + ";";
+      check(rows == "Its own sound;-;Kick;", "picker: no track that would close a circle (" + rows + ")");
+      rows.clear();
+      for (auto& m : trackPickItems(tracks, "k", "gone", none, true)) rows += m.label + (m.checked ? "*;" : ";");
+      check(rows == "Its own sound;-;Missing track*;", "picker: the group it plays into and a track that already listens to it are left out, a missing one shown (" + rows + ")");
+      c = dock->chain()->panel("c1");
+      auto* kb = button(c, "Sidechain");
+      check(kb != nullptr, "compressor: the Sidechain button is there");
+      if (kb) {
+        r.click(mid(kb));
+        r.settle();
+        r.png(out + "/sidechain-menu.png");
+        SkRect b = kb->winRect();
+        r.click({b.left() + 40, b.bottom() + 2 + 4 + 24 + 9 + 12});  // the third row: Kick
+        r.settle();
+      }
+      check(fxp("c1").get("sc").get("src").str() == "k" && fxp("c1").get("sc").get("tap").str() == "fx", "compressor: listens to Kick, before its fader");
+      auto links = sidechainsOf(tracks.at(1));
+      check(links.size() == 1 && links[0] == "k", "the track's sidechain links are listed once");
+      r.png(out + "/sidechain-set.png");
     }
   }
 
