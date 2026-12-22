@@ -1,3 +1,4 @@
+v1.818 Every dial on every device writes its number the same way, and the View and Help menus have more in them: Mixer, Devices, Map, Note Editor, Clip Launcher, Samples, Keyboard Piano, Follow, Lessons and Keyboard Shortcuts.
 v1.817 The free part of the top bar tells you what the thing under your mouse does and which keys change it: hold Shift, Cmd or Ctrl, or Alt and its part lights up. Off in Settings, General.
 v1.817 Tooltips always show the key a button has now, also your own keys. F6 jumps between the tracks, the note editor, the Mixer, the devices and the transport, and small buttons on a track are easier to hit. A small corner mark shows which buttons have a right-click menu.
 v1.816 The app has its own icon again in the Dock, in Finder and in Windows Explorer, also before it has started.

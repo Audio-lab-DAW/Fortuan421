@@ -41,6 +41,8 @@ class AppCore {
   static ui::Gallery (*testScreens)(ui::Window& w, int shapes);
   ~AppCore();
 
+  static const std::vector<std::string>& menuIds();  // registry commands in the menu bar (Command::FirstById + index)
+  bool menuChecked(Command c) const;  // a tick in the native menu bar
   std::vector<Menu> menusNow() const;    // menus() with the keys as they are now (own keys)
   static const char* menuCommand(Command c);  // the registry's command behind a menu item (nullptr = none)
   static std::vector<Menu> menus();  // the native menu bar, same on every platform

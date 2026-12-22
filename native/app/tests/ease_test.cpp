@@ -497,6 +497,21 @@ void testKeyWindow(Rig& r) {
   bool gone = false;
   for (auto& m : r.app->menusNow()) for (auto& it : m.items) if (it.cmd == Command::Export) gone = it.key == Key::Unknown;
   check(gone, "Shortcuts: the menu bar follows");
+  int byId = 0, dead = 0, dead2 = 0;
+  for (auto& m : AppCore::menus())
+    for (auto& it : m.items) {
+      if (it.cmd < Command::FirstById) continue;
+      ++byId;
+      const char* id = AppCore::menuCommand(it.cmd);
+      if (!id || !R.find(id)) { ++dead; std::printf("     no command behind %s\n", it.title.c_str()); }
+    }
+  const bool mixer = R.find("view.mixer")->checked && R.find("view.mixer")->checked();
+  r.app->command(Command::FirstById);  // View > Mixer
+  r.settle();
+  if (r.app->menuChecked(Command::FirstById) == mixer) ++dead2;
+  r.app->command(Command::FirstById);
+  r.settle();
+  check(byId == (int)AppCore::menuIds().size() && !dead && !dead2, "Menu bar: the added View and Help items run their command and show a tick");
   View* back = r.inLayers("↺");
   check(back != nullptr, "Shortcuts: a changed key can go back");
   if (back) click(back);

@@ -550,6 +550,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   C("edit.undo", "Undo", "Edit", [this] { if (!fArr->undoRedo(false)) fUi.notify("Nothing to undo", 0); }, Key::Z, kPrimary);
   C("edit.redo", "Redo", "Edit", [this] { if (!fArr->undoRedo(true)) fUi.notify("Nothing to redo", 0); }, Key::Z, kPrimary | kShift);
   C("view.mixer", "Mixer window", "View", [this] { if (fArr->song()) { showArrangement(true); fArr->toggleMixer(); } });
+  if (const frame::CommandDef* m = fFrame->cmds.find("view.mixer")) {  // its tick in the menus
+    frame::CommandDef d = *m;
+    d.checked = [this] { return fArr->mixer() && !fArr->mixer()->hidden(); };
+    fFrame->cmds.add(std::move(d));
+  }
   C("mix.vca", "VCA faders", "View", mx([](ui::MixerPanel* m) { m->openVca(); }));
   C("mix.snaps", "Mix snapshots", "View", mx([](ui::MixerPanel* m) { m->openSnapshots(); }));
   C("mix.routing", "Routing map", "View", mx([](ui::MixerPanel* m) { m->openRouting(); }));
@@ -1077,7 +1082,7 @@ bool AppCore::newDefault() {
   return true;
 }
 
-std::vector<Menu> AppCore::menus() {
+static std::vector<Menu> fixedMenus() {
   return {
       {"File",
        {{"Start Screen…", Command::StartScreen, Key::N},
@@ -1115,6 +1120,40 @@ std::vector<Menu> AppCore::menus() {
       {"Help",
        {{"Check for Updates…", Command::CheckUpdates}}},
   };
+}
+
+// one line per added menu item: the registry command and the item's words. They stand below the fixed ones of their menu.
+static const std::pair<const char*, const char*> kViewItems[] = {
+    {"view.mixer", "Mixer"}, {"view.devices", "Devices"}, {"view.map", "Map"}, {"view.noteEditor", "Note Editor"},
+    {"view.clips", "Clip Launcher"}, {"view.samples", "Samples"}, {"view.keyboard", "Keyboard Piano"}, {"view.follow", "Follow the Playhead"}};
+static const std::pair<const char*, const char*> kHelpItems[] = {
+    {"help.lessons", "Lessons…"}, {"help.shortcuts", "Keyboard Shortcuts…"}, {"help.whatsNew", "What Is New"}, {"help.showFolder", "Show the Settings Folder"}};
+
+const std::vector<std::string>& AppCore::menuIds() {
+  static const std::vector<std::string> ids = [] {
+    std::vector<std::string> v;
+    for (auto& [id, t] : kViewItems) v.push_back(id);
+    for (auto& [id, t] : kHelpItems) v.push_back(id);
+    return v;
+  }();
+  return ids;
+}
+
+bool AppCore::menuChecked(Command c) const {
+  const int i = (int)c - (int)Command::FirstById;
+  if (i < 0 || i >= (int)menuIds().size()) return false;
+  const frame::CommandDef* d = fFrame->cmds.find(menuIds()[i]);
+  return d && d->checked && d->checked();
+}
+
+std::vector<Menu> AppCore::menus() {
+  std::vector<Menu> m = fixedMenus();
+  int n = (int)Command::FirstById;
+  Menu &view = m[m.size() - 2], &help = m.back();
+  view.items.push_back({""});
+  for (auto& [id, t] : kViewItems) view.items.push_back({t, Command(n++)});
+  for (auto& [id, t] : kHelpItems) help.items.push_back({t, Command(n++)});
+  return m;
 }
 
 void AppCore::engineReady() {
@@ -1329,6 +1368,10 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
 }
 
 const char* AppCore::menuCommand(Command c) {
+  if (c >= Command::FirstById) {
+    const size_t i = (size_t)c - (size_t)Command::FirstById;
+    return i < menuIds().size() ? menuIds()[i].c_str() : nullptr;
+  }
   switch (c) {
     case Command::OpenFile: return "file.open";
     case Command::Settings: return "app.settings";
@@ -1385,6 +1428,10 @@ void AppCore::command(Command c) {
     if (!f || f == fArr || fArr->hidden()) return false;
     return fUi.key({true, false, k, kPrimary | mods});
   };
+  if (c >= Command::FirstById) {
+    if (const char* id = menuCommand(c)) fFrame->cmds.run(id);
+    return;
+  }
   switch (c) {
     case Command::OpenFile: fFrame->cmds.run("file.open"); break;
     case Command::Settings: fFrame->cmds.run("app.settings"); break;

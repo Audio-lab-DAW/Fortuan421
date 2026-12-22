@@ -622,6 +622,8 @@ void MacWindow::render(double now) {
 }
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
   if (_main && _main->core && item.action == @selector(menuCommand:)) {
+    if (item.tag >= (NSInteger)fn::Command::FirstById)
+      item.state = _main->core->menuChecked((fn::Command)item.tag) ? NSControlStateValueOn : NSControlStateValueOff;
     if (item.tag == (NSInteger)fn::Command::ToggleHud) item.state = _main->core->hudVisible() ? NSControlStateValueOn : NSControlStateValueOff;
     if (item.tag == (NSInteger)fn::Command::ToggleAnimation) item.state = _main->core->animating() ? NSControlStateValueOff : NSControlStateValueOn;
   }
@@ -674,6 +676,7 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
   appItem.submenu = app;
   [bar addItem:appItem];
   // the core's menus, the same on every platform
+  NSMenuItem* helpItem = nil;
   for (const fn::Menu& m : menus) {
     NSMenuItem* top = [[NSMenuItem alloc] init];
     NSMenu* sub = [[NSMenu alloc] initWithTitle:[NSString stringWithUTF8String:m.title.c_str()]];
@@ -690,6 +693,7 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
       mi.target = del;
       [sub addItem:mi];
     }
+    if (m.title == "Help") { helpItem = top; helpItem.submenu = sub; continue; }  // Help goes last, after Window
     top.submenu = sub;
     [bar addItem:top];
   }
@@ -701,6 +705,10 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
   winItem.submenu = win;
   [bar addItem:winItem];
   NSApp.windowsMenu = win;
+  if (helpItem) {
+    [bar addItem:helpItem];
+    NSApp.helpMenu = helpItem.submenu;
+  }
   return bar;
 }
 

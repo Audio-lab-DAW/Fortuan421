@@ -1199,7 +1199,7 @@ void ArrangeScreen::buildBottom() {
   lat->ink = 0xff6f7482;
   lat->onInk = 0xffe6f1ff;
   lat->litTop = SkColorSetARGB(90, 59, 120, 224);
-  lat->tip = "For playing live: draws the arrangement simply; meters are never slowed. Right-click: Off, Auto or On";
+  lat->tip = "Latency, for playing live: draws the arrangement simply; meters are never slowed. Right-click: Off, Auto or On";
   lat->onClick = [this] { setLatency(latency == 0 ? 2 : 0); };
   lat->onRightClick = [this, lat] {
     std::vector<MenuItem> items;
