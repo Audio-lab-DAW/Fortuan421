@@ -466,6 +466,20 @@ int main(int argc, char** argv) {
   }
 
   // ---- assistant with a fake AI
+  {  // a job being picked up counts as busy: otherwise the pump stops and its result never arrives (a stuck Split, 22 Dec)
+    Jobs jobs(2);
+    int missed = 0;
+    for (int i = 0; i < 40000; ++i) {
+      bool done = false;
+      jobs.run([&done](Jobs::Cancel) -> std::function<void()> { return [&done] { done = true; }; });
+      while (!done) {
+        const bool idle = !jobs.busy();
+        jobs.pump();
+        if (idle && !done) { ++missed; jobs.wait(); }
+      }
+    }
+    check(missed == 0, "jobs: never idle while a result is still to come (" + std::to_string(missed) + " of 40000)");
+  }
   {
     Jobs jobs(1);
     Skills sk;
