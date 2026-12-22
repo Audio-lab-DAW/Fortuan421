@@ -119,6 +119,27 @@ DevicesDock::DevicesDock() {
   fMain->add<ChainArrow>()->width(18).height(214);
   fChain = fMain->add<DeviceChain>(&fHost);
   fChain->height(226).grow(1).shrink(1);
+
+  fMacros = fChain->front()->add<MacroPanel>();
+  fMacros->onTurn = [this](const std::string& id, double v, double v2, int phase) { if (turnMacro) turnMacro(fTrack, id, v, v2, phase); };
+  fMacros->write = [this](const fm::Value& m, bool live) { flush(); if (setMacro) setMacro(fTrack, m, live); };
+  fMacros->onLearn = [this](const std::string& id) { if (learnMacro) learnMacro(fTrack, id); };
+  fMacros->onClosed = [this](bool c) {
+    if (viewValue && setViewValue) {
+      const fm::Value v = viewValue("macrosClosed");
+      setViewValue("macrosClosed", fm::objWith(v.isObj() ? v : fm::emptyObj(), fm::key(trackId()), fm::Value::boolean(c)));
+    }
+    fMacros->setClosed(c);
+  };
+  fMacros->onRemove = [this] {
+    if (!window()) return;
+    ui::openDialog(*window(), "Remove the macro device?", "Its controls and links go. The knobs keep where they are.", {"Keep", "Remove"}, [this, tid = trackId()](int i) {
+      const int t = trackIndex(tid);
+      if (i != 1 || t < 0) return;
+      flush();
+      if (setMacro) setMacro(t, fm::Value(), false);
+    });
+  };
 }
 
 void DevicesDock::paint(SkCanvas* c, const Ctx& x) {
@@ -153,6 +174,11 @@ void DevicesDock::devicesMenu() {
     m.checked = fDrawerOn == d.name;
     items.push_back(m);
   }
+  if (fTrack >= 0 && !trackValue().get("macro").isObj()) {
+    ui::MenuItem m{"Add macros", [this] { addMacros(); }};
+    m.sub = "Dials, sliders, XY pads and buttons that move many knobs";
+    items.push_back(m);
+  }
   ui::MenuItem tr{"Show the devices of"};
   for (size_t i = 0; i < fTracks.size(); ++i) {
     std::string n(fTracks.at(i).get("name").str());
@@ -164,6 +190,22 @@ void DevicesDock::devicesMenu() {
   if (!tr.kids.empty()) items.push_back(tr);
   SkRect r = fTrackBtn->winRect();
   openMenu(*window(), items, {r.left(), r.bottom() + 2});
+}
+
+void DevicesDock::syncMacros() {
+  if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) { fMacros->set(fm::Value(), fTracks, ""); return; }
+  const fm::Value M = trackValue().get("macro");
+  fMacros->set(M, fTracks, trackId());
+  const fm::Value c = viewValue ? viewValue("macrosClosed").get(trackId()) : fm::Value();
+  fMacros->setClosed(c.isBool() ? c.boolean() : fm::scene::truthy(M.get("c")));
+}
+
+void DevicesDock::addMacros() {
+  if (fTrack < 0 || trackValue().get("macro").isObj() || !setMacro) return;
+  flush();
+  setMacro(fTrack, macroNew(), false);
+  fMacros->setDesign(true);
+  if (window()) window()->notify("Macros added. Click the link button on a control, then move any knob or fader to link it.");
 }
 
 // FX on / off: the track's effects are skipped, each device keeps its own switch (t.fxByp); one step, a new scene
@@ -302,6 +344,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
       if (fTracks.at(i).get("inst").isObj() || fTracks.at(i).get("fx").size()) { fTrack = (int)i; break; }
   }
   syncFloats();
+  syncMacros();
   if (shape() != fShape) { later(); return; }
   if (fTrack >= 0) fStrip->setTrack(trackValue(), fTrack);
   // same devices: values changed elsewhere (undo, another screen) go into the panels in place
@@ -406,6 +449,7 @@ void DevicesDock::rebuild() {
     return;
   }
   fShape = shape();
+  syncMacros();
   fm::Value t = trackValue();
   fStrip->setTrack(t, fTrack);
   auto list = devicesOfTrack(t);

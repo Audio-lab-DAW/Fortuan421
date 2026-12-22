@@ -82,6 +82,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Track effects on / off is the track's own `fxByp`: every device keeps its switch, note devices go on playing.
 - Right click on an effect or on the empty area: `DevicesDock::effectMenu` and `areaMenu`, in the old app's order.
 - Pinned devices: the pin in a device's side rail takes it into a window of its own (`FloatWindow`), moved by the shared window mover (`Window::moveLayer`). `DevicesDock` stays the one place that changes a device: a window's `DeviceHost` runs the dock's own functions with that window's track as the current one (`Scope`). The list is in the song's view values (`Song::setViewValue("pins")`), saved with the song but no undo step. A window closes with its device and comes back when that is undone.
+- Macros: `devices/macros.{h,cpp}` is the panel (the song's `t.macro`, as the web app wrote it), `arrange/macro_turn.cpp` moves the knobs, both ways, through `ArrangeScreen::turnKnob`. A linked knob in the dock is written by the screen, not by the dock (`fDevices->touch` answers 2). Not yet: automating a macro itself, linking switches and choices.
 - Check in the whole app: `fortuan_native_extras_test`.
 
 ## Not done yet

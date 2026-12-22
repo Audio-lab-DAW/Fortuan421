@@ -709,6 +709,7 @@ void Window::moveLayer(const PointerEvent& e) {
 
 void Window::pointer(const PointerEvent& in) {
   PointerEvent e = in;
+  fMods = e.mods;
   e.x /= fTheme.zoom;
   e.y /= fTheme.zoom;
   SkPoint p{e.x, e.y};

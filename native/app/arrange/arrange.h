@@ -163,6 +163,12 @@ class ArrangeScreen : public View, public ClipsHost {
   // frame, and the whole turn is one undo step. pid as in song/knobs.h, or "ms" = the master volume. n = 0..1.
   void turnKnob(const std::string& pid, double n);
   void holdKnob(const std::string& pid, bool on);  // a touch-sensitive knob in the hand: the turn ends on release, not by itself
+  // macros (devices/macros.h, macro_turn.cpp): a macro moves its knobs, a linked knob moves its macro back
+  void turnMacro(int track, const std::string& item, double v, double v2, int phase);  // 0 press, 1 move, 2 let go
+  void setMacro(int track, fm::Value macro, bool live);
+  void learnMacro(int track, const std::string& item);  // the link button; the same one again (or "") stops
+  bool macroLinked(const std::string& pid) const;       // this knob moves together with others: turn it with turnKnob
+  std::function<void(const std::string& item)> onMacroLearn;
   double knobNow(const std::string& pid) const;    // 0..1, a turn in progress included; -1 = no such knob
   void noteKnob(const std::string& pid) { fLastKnob = pid; }  // the last knob touched (command auto.lastKnob)
   const std::string& lastKnob() const { return fLastKnob; }
@@ -352,6 +358,11 @@ class ArrangeScreen : public View, public ClipsHost {
   std::map<std::string, Turn> fTurns;      // knob_turn.cpp
   std::set<std::string> fHands;            // knobs held by a hand on the controller
   bool fMasterLive = false;
+  struct Learn { std::string tid, item, pid; bool made = false; std::map<std::string, double> base; } fLearn;
+  bool fMacroBusy = false;                 // a macro is moving its knobs: they do not move it back
+  std::vector<std::string> fMacroHeld;     // the knobs that follow the one in the hand
+  void macroTouched(const song::Knob& k, double n, int phase);
+  void macroLearnTouch(const song::Knob& k, double n, int phase);
   void writeTurn(const std::string& pid, double n);
   void endTurn(const std::string& pid);
   bool stepTurns(double now);              // once a frame; true while a turn is open

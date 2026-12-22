@@ -88,7 +88,20 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
   // a device's dials: Touch / Latch / override, lanes, modulators (song/knobs.h ids)
-  fDevices->touch = [this](const std::string& pid, double n, int phase) { return (int)fArr->touchKnob(pid, n, phase); };
+  fDevices->touch = [this](const std::string& pid, double n, int phase) {
+    if (fArr->macroLinked(pid)) {  // a macro and its other knobs go along: the screen writes them all
+      if (phase == 0 || phase == 2) fArr->holdKnob(pid, phase == 0);
+      else fArr->turnKnob(pid, n);
+      return 2;
+    }
+    return (int)fArr->touchKnob(pid, n, phase);
+  };
+  fDevices->turnMacro = [this](int t, const std::string& id, double v, double v2, int phase) { fArr->turnMacro(t, id, v, v2, phase); };
+  fDevices->setMacro = [this](int t, fm::Value m, bool live) { fArr->setMacro(t, std::move(m), live); };
+  fDevices->learnMacro = [this](int t, const std::string& id) { fArr->learnMacro(t, id); };
+  fArr->onMacroLearn = [this](const std::string& id) { fDevices->macros()->setLearning(id); };
+  fDevices->viewValue = [this](const char* k) { song::Song* s = fArr->song(); return s ? s->viewValue(k) : fm::Value(); };
+  fDevices->setViewValue = [this](const char* k, fm::Value v) { if (song::Song* s = fArr->song()) s->setViewValue(k, std::move(v)); };
   fDevices->showLane = [this](const std::string& pid) { fArr->showKnobLane(pid); };
   fDevices->laneOff = [this](const std::string& pid, bool off) { fArr->knobLaneOff(pid, off); };
   fDevices->mods = [this](int t, fm::Value v, bool done) { fArr->modsEdited(t, std::move(v), done); };

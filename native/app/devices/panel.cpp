@@ -1153,9 +1153,13 @@ DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   s->clips = true;
   s->grow(1);
   fScroll = nullptr;
-  fRow = s->add<View>();
-  fRow->row().alignItems(0).gap(4).padding(6, 4);
-  YGNodeStyleSetPositionType(fRow->node(), YGPositionTypeAbsolute);
+  View* all = s->add<View>();
+  all->row().alignItems(0).gap(4).padding(6, 4);
+  YGNodeStyleSetPositionType(all->node(), YGPositionTypeAbsolute);
+  fFront = all->add<View>();
+  fFront->setHidden(true);
+  fRow = all->add<View>();
+  fRow->row().alignItems(0).gap(4);
 }
 
 DevicePanel* DeviceChain::panel(const std::string& id) const {

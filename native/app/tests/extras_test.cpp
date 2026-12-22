@@ -61,8 +61,8 @@ struct App {
   sk_sp<SkSurface> surf;
   std::string out;
   double now = 0;
-  static constexpr int W = 1500, H = 900;
-  App(const std::string& o, const std::string& file) : out(o) {
+  const int W, H = 900;
+  App(const std::string& o, const std::string& file, int width = 1500) : out(o), W(width) {
     host.dir = o + "/state";
     app = std::make_unique<AppCore>(host, 0, false);
     surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
@@ -327,6 +327,144 @@ int main(int argc, char** argv) {
     c = dialAt(D->floatWindow("ta", "f1")->panel(), "freq");
     drag(c, {c.x(), c.y() - 24});
     check(a.param(0, 0, "freq").num() > 850, "with the devices hidden a pinned device still turns");
+  }
+  // ---- macros: added, linked by moving a knob, turned, followed back, designed, saved
+  {
+    App a(out, file, 2300);  // the filter shows beside the macros
+    ui::ArrangeScreen* A = a.app->arrangement();
+    dev::DevicesDock* D = a.dock();
+    using M = dev::MacroPanel;
+    A->selectTrack(0);
+    a.settle();
+    check(D->macros()->hidden(), "a track without macros shows none");
+    D->devicesMenu();
+    a.settle();
+    a.pick("Add macros");
+    M* m = D->macros();
+    check(!m->hidden() && m->items() == 4 && m->design(), "Devices, Add macros: four dials, ready to design");
+    a.png("macros-design.png");
+    auto spot = [&](M::Part p, int i = -1, float fx = .5f, float fy = .5f) {
+      SkRect w = m->winRect(), r = m->rect({p, i});
+      return SkPoint{w.left() + r.left() + r.width() * fx, w.top() + r.top() + r.height() * fy};
+    };
+    auto drag = [&](SkPoint from, SkPoint to, uint32_t mods = 0) {
+      a.app->pointer({PointerEvent::Move, from.x(), from.y()});
+      a.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, mods});
+      for (int i = 1; i <= 8; ++i) { a.app->pointer({PointerEvent::Move, from.x() + (to.x() - from.x()) * i / 8, from.y() + (to.y() - from.y()) * i / 8, 0, 1, mods}); a.frame(); }
+      a.app->pointer({PointerEvent::Up, to.x(), to.y(), 0, 1, mods});
+      a.settle(0.9);
+    };
+    auto dialAt = [&](const char* dev, const char* k) { ui::Dial* d = D->chain()->panel(dev)->dial(k); SkRect r = d->winRect(); return SkPoint{r.centerX(), r.top() + 2 + d->size() / 2}; };
+    auto item = [&](int i) { return a.song()->value().get("tracks").at(0).get("macro").get("items").at((size_t)i); };
+    auto undo = [&] { a.song()->undo(); A->edited(true); a.settle(); };
+    a.click(spot(M::Design));
+    check(!m->design(), "Done ends designing");
+
+    // link: the button, then a knob
+    a.click(spot(M::Link, 0));
+    SkPoint c = dialAt("f1", "freq");
+    drag(c, {c.x(), c.y() - 40});
+    check(item(0).get("routes").size() == 1 && item(0).get("routes").at(0).get("pid").str() == "f:ta:f1:freq", "the link button, then a turned knob: linked");
+    double f1 = a.param(0, 0, "freq").num(), v1 = item(0).get("v").num();
+    check(f1 > 900 && v1 > .6 && v1 < 1, "the knob keeps its value and the macro stands where the knob is (" + std::to_string(v1) + ")");
+    // Shift adds one more, here on another track's fader
+    c = dialAt("f1", "q");
+    drag(c, {c.x(), c.y() - 40}, kShift);
+    check(item(0).get("routes").size() == 2, "Shift adds a second knob");
+    a.click(spot(M::Link, 0));
+    a.png("macros-linked.png");
+
+    // the macro moves both, heard at once, one undo step
+    const double q1 = a.param(0, 0, "q").num();
+    f1 = a.param(0, 0, "freq").num();  // (the first knob went along with the one just added)
+    v1 = item(0).get("v").num();
+    c = spot(M::Body, 0);
+    drag(c, {c.x(), c.y() - 60});
+    const double f2 = a.param(0, 0, "freq").num(), q2 = a.param(0, 0, "q").num();
+    check(f2 > f1 && q2 > q1 && item(0).get("v").num() > v1, "turning the macro moves both knobs (" + std::to_string((int)f1) + " to " + std::to_string((int)f2) + " Hz)");
+    check(D->chain()->panel("f1")->state().v.at("freq") == f2, "and their dials show it");
+    undo();
+    check(a.param(0, 0, "freq").num() == f1 && a.param(0, 0, "q").num() == q1 && std::fabs(item(0).get("v").num() - v1) < 1e-6, "one Undo takes the whole move back");
+
+    // a linked knob moves its macro back, and the other knob with it
+    c = dialAt("f1", "freq");
+    drag(c, {c.x(), c.y() - 30});
+    check(a.param(0, 0, "freq").num() > f1 && item(0).get("v").num() > v1 + .05 && a.param(0, 0, "q").num() > q1, "a linked knob moved by hand takes the macro and the other knob along");
+    undo();
+    check(a.param(0, 0, "freq").num() == f1 && a.param(0, 0, "q").num() == q1 && std::fabs(item(0).get("v").num() - v1) < 1e-6, "also one Undo");
+
+    // design: an XY pad, moved and sized on the grid, renamed; a button
+    a.click(spot(M::Design));
+    a.click(spot(M::Add, 3));
+    check(m->items() == 5 && item(4).get("kind").str() == "xy", "Design adds an XY pad");
+    const int x0 = (int)item(4).get("x").num(), w0 = (int)item(4).get("w").num();
+    c = spot(M::Body, 4);
+    drag(c, {c.x() + 48, c.y()});
+    check((int)item(4).get("x").num() == x0 + 1, "dragged one place to the right");
+    c = spot(M::Corner, 4);
+    drag(c, {c.x() + 48, c.y()});
+    check((int)item(4).get("w").num() == w0 + 1, "and made wider at its corner");
+    a.click(spot(M::Add, 4));
+    check(m->items() == 6 && item(5).get("kind").str() == "btn", "and a button");
+    a.click(spot(M::Name, 0));
+    a.settle();
+    std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& d) -> ui::View* {
+      if (v->describe() == d) return v;
+      for (auto& k : v->children()) if (ui::View* r = in(k.get(), d)) return r;
+      return nullptr;
+    };
+    ui::View* nm = in(m, "Macro name");
+    check(nm != nullptr, "a picked control shows its name, colour and knobs");
+    if (nm) {
+      SkRect r = nm->winRect();
+      a.click({r.centerX(), r.centerY()});
+      a.type("Sweep");
+      a.settle(1);
+      check(item(0).get("name").str() == "Sweep", "typing renames it");
+    }
+    a.png("macros-inspector.png");
+    if (ui::View* inv = in(m, "Invert")) {
+      SkRect r = inv->winRect();
+      a.click({r.centerX(), r.centerY()});
+      check(item(0).get("routes").at(0).get("inv").boolean(), "a knob can run the other way round");
+    } else check(false, "Invert shows");
+    a.click(spot(M::Design));
+
+    // the pad and the button
+    a.click(spot(M::Link, 4));
+    c = dialAt("f1", "freq");
+    drag(c, {c.x(), c.y() - 30});
+    a.click(spot(M::Link, 4));
+    drag(spot(M::Body, 4, .5f, .5f), spot(M::Body, 4, .1f, .9f));
+    check(std::fabs(item(4).get("v").num() - .1) < .03 && std::fabs(item(4).get("v2").num() - .1) < .03 && a.param(0, 0, "freq").num() < 200, "the XY pad follows the pointer and moves its knob");
+    a.click(spot(M::Body, 5));
+    check(item(5).get("v").num() == 1, "the button switches on");
+    a.png("macros.png");
+
+    // another track's fader, moved in its header
+    a.click(spot(M::Link, 1));
+    A->touchParam(1, "vol", .8, 0);
+    A->touchParam(1, "vol", .3, 1);
+    A->touchParam(1, "vol", .3, 2);
+    a.settle(0.9);
+    a.click(spot(M::Link, 1));
+    check(item(1).get("routes").size() == 1 && item(1).get("routes").at(0).get("pid").str() == "t:tb:vol", "another track's fader can be linked");
+    c = spot(M::Body, 1);
+    drag(c, {c.x(), c.y() - 60});
+    check(a.song()->tracks[1].vol > .5, "and moved from here");
+
+    // collapsed, kept in the song
+    a.click(spot(M::Close));
+    check(m->closed() && m->winRect().width() < 40, "it collapses to a slim bar");
+    check(a.song()->save(out + "/macros.421", err), "saves " + err);
+    check(a.app->openSong(file) && (a.settle(), D->macros()->hidden()), "another song has none");
+    check(a.app->openSong(out + "/macros.421") && (a.settle(), D->macros()->items() == 6 && D->macros()->closed()), "opened again, all of it is there, collapsed as it was left");
+    a.click(spot(M::Close));
+    a.click(spot(M::Remove));
+    a.pick("Remove");
+    check(D->macros()->hidden() && !a.song()->value().get("tracks").at(0).get("macro").isObj(), "removing asks first, then it is gone");
+    undo();
+    check(!D->macros()->hidden() && D->macros()->items() == 6, "Undo brings it back");
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

@@ -1868,6 +1868,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
   const song::Knob k = song::findKnob(fSong->value().get("tracks"), id);
   if (!k) return Touched::Free;
   v = std::clamp(v, 0.0, 1.0);
+  macroTouched(k, v, phase);
   fLastKnob = id;
   const std::string lane = "p:" + id;
   const int ti = k.ti;
