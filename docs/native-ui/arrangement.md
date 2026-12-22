@@ -216,6 +216,12 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
   `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips / Live switch, the
   Mixer button and the simple CPU meter (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).
+- **Floating panels** (Ilja, 22 Dec 2026): the devices panel and the transport bar float over the foot of the tracks, which go on
+  behind them down to the Map. `arrange/float_glass.h` (`FloatHolder`) is the column that holds them. The tracks' views are laid out
+  as before and get `View::setUnder`: `frame()` / `bounds()` stay the part in the clear (scrolling, fitting, the Mixer, the round
+  bars), `area()` is what is painted and clicked. New painting code in the timeline or the headers uses `area()` for "how far down".
+  The glass is a kept small picture: changes behind a panel paint nothing (`Window::floating`), a new picture is taken at most
+  20 times a second. A row placed after the Map or above the tracks (Settings > Layout) does not float.
 - **Map** (`ArrMapPanel`, 110 pt, drag its top edge): stereo picture (MeterView Scope), spectrum and song wave
   (`arrange/map_wave`: MapWave keeps the wave by song position, with heat colours, Follow, playhead place, line style and zoom; MapSpectrum is the line spectrum with Avg and Track), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
   The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the

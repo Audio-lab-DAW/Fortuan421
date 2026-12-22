@@ -1,5 +1,6 @@
 // Fortuan Native (task WLP stream 1): the web app's tab bar, transport bar and Map in the native app (see frame_bars.h).
 // Colours and sizes are the page's (8264f85b, measured in the page with Fractals open at 1440 x 900).
+#include "arrange/float_glass.h"
 #include "arrange/frame_bars.h"
 
 #include <algorithm>
@@ -758,7 +759,7 @@ class BottomBar : public View {  // the transport bar's outer strip: the page's 
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(pageC(0xff212328));
-    c->drawRRect(rr, p);
+    if (!FloatHolder::behind(this)) c->drawRRect(rr, p);
     SkPaint hi = lineP(pageC(SkColorSetARGB(22, 255, 255, 255)), 1);
     hi.setAntiAlias(true);
     c->drawRRect(rr.makeOffset(0, 0), hi);
@@ -766,10 +767,11 @@ class BottomBar : public View {  // the transport bar's outer strip: the page's 
   }
   bool hitSelf(SkPoint) const override { return true; }
 };
+}  // namespace
 
-class BottomHolder : public View {  // transport bar + Map, under the devices dock
- public:
-  void paint(SkCanvas* c, const Ctx& x) override { c->drawRect(bounds(), fillP(pageC(0xff121417))); }
+namespace {
+class FloatRow : public View {  // around the transport bar: the tracks behind it take the clicks
+  bool hitSelf(SkPoint) const override { return !FloatHolder::behind(this); }
 };
 }  // namespace
 
@@ -1010,16 +1012,17 @@ void ArrangeScreen::buildTopBar() {
 // ============================================================================================ the bottom bar + Map
 
 void ArrangeScreen::buildBottom() {
-  auto holder = std::make_unique<BottomHolder>();
-  View* h = holder.get();
-  h->padding(0, 0);
+  auto holder = std::make_unique<FloatHolder>();  // transport bar + Map, under the devices dock
+  FloatHolder* h = fFoot = holder.get();
   analysers.bottom = h->add<View>();  // a docked analyser above the transport bar
+  h->floats(analysers.bottom, [v = analysers.bottom](auto& panels, auto&) { panels.push_back({v->bounds(), 0, pageC(0xff121417), 1}); });
   // the transport bar
-  View* outer = h->add<View>();
+  View* outer = h->add<FloatRow>();
   fTransportRow = outer;
   outer->padding(4, 10);  // 47 high with the bar, less when the bar is drawn smaller
   auto* bar = outer->add<BottomBar>();
   fTransport = bar;
+  h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff212328), 0.72f}); });
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
     g->width(w);
@@ -1351,7 +1354,16 @@ void ArrangeScreen::showTopBar(bool on) {
   relayout();
 }
 
-void ArrangeScreen::buildTopSlot() { fTopSlot = add<BottomHolder>(); }
+void ArrangeScreen::buildTopSlot() { fTopSlot = add<FloatHolder>(); }
+
+void ArrangeScreen::placeFloats() {
+  if (!fFoot) return;
+  setFoot(fFoot->place(hidden() ? nullptr : this));
+}
+
+void ArrangeScreen::setFoot(float h) {
+  for (View* v : {(View*)this, fLeftV->parent(), fLeftV, fRightV, (View*)fHeaders, (View*)fTimeline, (View*)fClipsV, (View*)fClipsV->canvas()}) v->setUnder(h);
+}
 
 void ArrangeScreen::toggleMap() {
   if (!fMap) return;

@@ -156,7 +156,7 @@ double ArrSectionRow::edgeSnap(double b, bool free) const { return free ? b : fS
 void ArrSectionRow::preview(double drop, bool copy) {
   if (drop == fS->dropBeat && copy == fS->dropCopy) return;
   ArrTimeline* t = fS->timeline();
-  auto line = [&](double b) { if (b >= 0) t->invalidate(SkRect::MakeXYWH(t->xOf(b) - 3, 0, 6, t->bounds().height())); };
+  auto line = [&](double b) { if (b >= 0) t->invalidate(SkRect::MakeXYWH(t->xOf(b) - 3, 0, 6, t->area().height())); };
   line(fS->dropBeat);
   line(drop);
   fS->dropBeat = drop;

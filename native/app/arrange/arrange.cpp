@@ -1319,10 +1319,10 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
 void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   fS->liveFit();  // the window got another width
   useOverlay();
-  c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
+  c->clipRect(area());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   const Theme& th = x.th;
   const ArrView& v = fS->fV;
-  SkRect b = bounds();
+  SkRect b = area();
   c->drawRect(b, fillP(th.lk ? th.lkPage : th.bg));
   song::Song* S = fS->fSong.get();
   SkRect clip = c->getLocalClipBounds();
@@ -1441,7 +1441,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
 }
 
 void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
-  c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
+  c->clipRect(area());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   if (!fS->fSong) return;
   if (fG == G::Cut) c->drawRect(cutRect(), fillP(x.th.accent));
   if (fG == G::Move && fGhost >= 0) drawGhost(c, x);
@@ -1455,8 +1455,8 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   dock.paintOver(c, x);
   if (fS->range.on()) paintRange(c, x);
   if (fS->dropB > fS->dropA) {  // a section block in the hand (task W1-C): what comes along, and where it would go
-    c->drawRect(SkRect::MakeLTRB(xOf(fS->dropA), 0, xOf(fS->dropB), bounds().height()), fillP(withAlpha(x.th.accent, 0.10f)));
-    if (fS->dropBeat >= 0) c->drawRect(SkRect::MakeXYWH(xOf(fS->dropBeat) - 1, 0, 2, bounds().height()), fillP(x.th.accent));
+    c->drawRect(SkRect::MakeLTRB(xOf(fS->dropA), 0, xOf(fS->dropB), area().height()), fillP(withAlpha(x.th.accent, 0.10f)));
+    if (fS->dropBeat >= 0) c->drawRect(SkRect::MakeXYWH(xOf(fS->dropBeat) - 1, 0, 2, area().height()), fillP(x.th.accent));
   }
   paintCrosses(c, x);
   int ct, ck;
@@ -1465,8 +1465,8 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     const float y = fS->fRowY[ct] - fS->fV.y0;
     paintCaliper(c, x, *fS->fSong, k.start, k.start + k.len, fS->fV.x0, fS->fV.ppb, y, y + fS->rowHeight(ct), bounds().width());
   }
-  if (fS->timelineOver) fS->timelineOver(c, bounds(), fS->fV.x0, fS->fV.ppb);
-  if (fS->recordOver) fS->recordOver(c, bounds());
+  if (fS->timelineOver) fS->timelineOver(c, area(), fS->fV.x0, fS->fV.ppb);
+  if (fS->recordOver) fS->recordOver(c, area());
 }
 
 void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
@@ -1474,14 +1474,14 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (fS->fSong->liveOn) paintLivePlaying(c, x); else dock.paintOverlay(c);
   const float px = LinePos::snap(this, xOf(fS->fBeat));
   if (px < -4 || px > bounds().width() + 4) return;
-  drawPlayheadLine(c, this, fS, x.th, px, 0, bounds().height());  // task PHL: the chosen look (default a hairline)
+  drawPlayheadLine(c, this, fS, x.th, px, 0, area().height());  // task PHL: the chosen look (default a hairline)
   // the live value line: each parameter lane's value where the playhead is
   song::Song* S = fS->fSong.get();
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     if (S->tracks[i].hidden) continue;
     for (size_t l = 0; l < S->tracks[i].lanes.size(); ++l) {
       const float ly = fS->laneTop((int)i, (int)l) - fS->fV.y0;
-      if (ly > bounds().height() || ly + fS->fV.laneH < 0) continue;
+      if (ly > area().height() || ly + fS->fV.laneH < 0) continue;
       auto it = fS->liveValues.find(S->tracks[i].id + "|" + S->tracks[i].lanes[l].key);
       if (it == fS->liveValues.end()) continue;
       float top = fS->laneTop((int)i, (int)l) - fS->fV.y0;
@@ -1561,7 +1561,7 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
   if (!s) return;
   for (int t = 0; t < (int)s->tracks.size() && t < (int)fS->fRowY.size(); ++t) {
     const SkRect v = volRect(t), p = panRect(t);
-    if (v.bottom() < 0 || v.top() > bounds().height()) continue;
+    if (v.bottom() < 0 || v.top() > area().height()) continue;
     out.push_back({"t:" + s->tracks[t].id + ":vol", v});
     out.push_back({"t:" + s->tracks[t].id + ":pan", p});
   }
@@ -1641,9 +1641,9 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   // the web app's Logic-style ruler (task LGL / LGF): the top half is the loop bar (bar numbers on it; the loop is one
   // solid band over it, blue with a light outline, faint diagonal lines over the rest while looping is on); the lower
   // half is the time (m:ss, ticks from its bottom edge, the playhead's marker sits here); under it each section as a line
-  c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
+  c->clipRect(area());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   const ArrView& v = fS->fV;
-  SkRect b = bounds();
+  SkRect b = area();
   const Theme& th = x.th;  // a look of another DAW brings its own ruler
   auto ln = [&](SkColor page, float a) { return th.lk ? withAlpha(th.lkRulerLine, a) : pageC(page); };
   auto tx = [&](SkColor page, float a) { return th.lk ? withAlpha(th.lkRulerTxt, a) : pageC(page); };

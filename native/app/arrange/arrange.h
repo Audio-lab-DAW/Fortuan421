@@ -40,6 +40,7 @@
 namespace fn::ui {
 
 class ArrangeScreen;
+class FloatHolder;
 
 // where the view is: shared by the ruler, timeline, headers and overview
 struct ArrView {
@@ -196,6 +197,9 @@ class ArrangeScreen : public View, public ClipsHost {
   // takes them with takeBottom() and puts them last in the window's root (they stay with the screen when nobody does).
   std::unique_ptr<View> takeBottom() { return std::move(fBottomOwn); }
   View* bottom() const { return fBottom; }
+  // the devices panel and the transport bar float over the foot of the tracks (float_glass.h); AppCore calls it after every layout
+  FloatHolder* foot() const { return fFoot; }
+  void placeFloats();
   ArrMapPanel* mapPanel() const { return fMap; }
   void toggleMap();
   void showMap(bool on);
@@ -985,6 +989,8 @@ class ArrangeScreen : public View, public ClipsHost {
   Button* fSoloBtn = nullptr;
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
   std::unique_ptr<View> fBottomOwn;
+  FloatHolder* fFoot = nullptr;
+  void setFoot(float h);
   ArrMapPanel* fMap = nullptr;
   CpuMeter* fCpu = nullptr;
   LoudButton* fLoudBtn = nullptr;

@@ -1,0 +1,49 @@
+// Fortuan Native (Ilja, 22 Dec 2026): the devices panel and the transport bar float over the foot of the arrangement, which
+// goes on behind them as in the old web app. FloatHolder is the column at the window's foot that holds them: from the top,
+// as long as its parts float, it paints frosted glass behind each panel and lets everything beside the panels through (to
+// the eye and to the pointer). From the first part that does not float (the Map) on it is solid.
+// Cost: the glass is a kept picture, an eighth of the size. What moves in the arrangement under a panel paints nothing
+// (Window::floating); the panels take a new picture at most 20 times a second, twice a second for small changes such as
+// meters, and never while nothing changes. The lightest look (Settings > Performance) has plain panels.
+#pragma once
+#include <functional>
+#include <vector>
+
+#include "core/ui/view.h"
+#include "include/core/SkSurface.h"
+
+namespace fn::ui {
+
+class FloatHolder : public View {
+ public:
+  struct Panel { SkRect r; float radius; SkColor color; float tint; };  // in the part's own points; tint 1 = not see-through
+  using Panels = std::function<void(std::vector<Panel>& panels, std::vector<SkRect>& extras)>;  // extras: small things beside the panels
+  void floats(View* part, Panels f);
+  float clear() const;      // how far from the top the parts float, in own points
+  // after a layout: `main` goes on under the floating parts (null = nothing does); returns how far, in window points
+  float place(View* main);
+  static bool behind(const View* part);  // the holder paints the panel of this part
+  void paint(SkCanvas* c, const Ctx& x) override;
+  void wake(double now) override;
+  bool hitSelf(SkPoint p) const override { return p.y() >= clear(); }
+  void coverRects(std::vector<SkRect>& out) const override;
+  SkRect areaRect() const override;  // the last panel (the transport bar) and what is under it
+  const FloatHolder* asFloatHolder() const override { return this; }
+  int pictures = 0;  // glass pictures taken (tests)
+
+ private:
+  bool floating(const View* v) const;
+  void take(SkCanvas* c);
+  SkRect all() const;
+  struct Part { const View* v; Panels f; };
+  std::vector<Part> fParts;
+  std::vector<Panel> fPanels;  // in own points, of the last layout
+  std::vector<SkRect> fExtras;
+  sk_sp<SkSurface> fSmall, fSoft;
+  sk_sp<SkImage> fPic;
+  SkRect fPicAt = SkRect::MakeEmpty();
+  bool fStale = true;
+  double fTaken = -1;
+};
+
+}  // namespace fn::ui
