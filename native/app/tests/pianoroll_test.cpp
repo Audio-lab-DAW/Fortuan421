@@ -198,6 +198,16 @@ int main(int argc, char** argv) {
     SkFILEWStream f((out + "/" + name + ".png").c_str());
     SkPngEncoder::Encode(&f, pm, {});
   };
+  // task WLP5c: retina pictures of each step for the side-by-side with the old page
+  auto shot2 = [&](const std::string& name) {
+    auto s2 = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    app.draw(s2->getCanvas(), W * 2, H * 2, 2, now, true);
+    SkPixmap pm;
+    s2->peekPixels(&pm);
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+    app.draw(surf->getCanvas(), W, H, 1, now, true);
+  };
   auto press = [&](float x, float y, int button = 0, uint32_t mods = 0, int clicks = 1) {
     app.pointer({PointerEvent::Move, x, y, 0, 1, mods});
     app.pointer({PointerEvent::Down, x, y, button, clicks, mods});
@@ -218,6 +228,89 @@ int main(int argc, char** argv) {
   settle(0.5);
   ui::PianoRoll* R = A->pianoRoll();
   check(R && !R->isOpen(), "the piano roll starts closed");
+  // ---- task WLP5c: the old page's way of opening the note editor inside a clip (picEnter/picFit/picLeave), on a short
+  // clip in the middle of the whole song (zoomed out as the song opens)
+  {
+    int mt = -1, mc = -1;
+    double best = 1e9;
+    for (int t = 0; t < (int)S->tracks.size(); ++t)
+      for (int c = 0; c < (int)S->tracks[t].clips.size(); ++c) {
+        const song::Clip& k = S->tracks[t].clips[c];
+        if (!k.midi || k.notes.empty() || k.len > 32) continue;
+        double d = std::fabs(k.start + k.len / 2 - (A->view().x0 + A->timelineWidth() / 2 / A->view().ppb));
+        if (d < best) { best = d; mt = t; mc = c; }
+      }
+    check(mt >= 0, "the song has a short MIDI clip in the middle of the view");
+    if (mt >= 0) {
+      A->view().y0 = std::max(0.f, A->rowTop(mt) - 80);
+      A->viewChanged();
+      settle(0.2);
+      const ui::ArrView v0 = A->view();
+      const float rowH0 = A->rowHeight(mt);
+      const std::string id = S->tracks[mt].clips[mc].id;
+      SkRect r = A->timeline()->clipRect(mt, mc), w = A->timeline()->winRect();
+      shot2("pic-0-before");
+      float x = w.left() + r.centerX(), y = w.top() + r.centerY();
+      std::printf("  short clip %s on track %d at %.1f..%.1f, x %.0f y %.0f\n", S->tracks[mt].clips[mc].name.c_str(), mt,
+                  S->tracks[mt].clips[mc].start, S->tracks[mt].clips[mc].len, x, y);
+      click(x, y);
+      click(x, y, 0, 0, 2);
+      settle(0.3);
+      check(R->isOpen() && R->clipId == id && R->inClip, "double-click opens the short clip's notes inside it");
+      const song::Clip& k = S->tracks[mt].clips[mc];
+      const float cw = float(k.len * A->view().ppb), tw = A->timelineWidth();
+      check(cw > tw * 0.7f && cw < tw * 0.85f, "the arrangement zooms so the clip fills about 80% of the width (picFit)");
+      check(A->rowHeight(mt) > rowH0 * 2, "the clip's track grows tall");
+      {
+        bool lo = false; double la = 0, lb = 0;
+        A->loopNow(lo, la, lb);
+        check(lo && la == k.start && lb == k.start + k.len, "the loop follows the clip while it is open (picLoop)");
+      }
+      const SkRect cb = R->clipBox(), cv = R->canvas()->winRect(), aw = A->winRect();
+      check(cv.bottom() - aw.top() <= cb.bottom() + 1, "the editor stays inside the clip's track (no overlap of the next track)");
+      bool vis = true;
+      for (const auto& n : R->notes) {
+        float ny = R->canvas()->yOf(n.p);
+        if (ny < ui::PrCanvas::RUL - 1 || ny + R->canvas()->rowH > R->canvas()->gridBottom() + 1) vis = false;
+      }
+      check(vis, "every note of the clip is in view");
+      shot2("pic-1-opened");
+      // a click on another MIDI clip edits that one (another short MIDI clip in view)
+      std::string other;
+      for (int t = 0; t < (int)S->tracks.size() && other.empty(); ++t) {
+        for (int c = 0; c < (int)S->tracks[t].clips.size(); ++c) {
+          const song::Clip& o = S->tracks[t].clips[c];
+          if (o.id == id) continue;
+          SkRect orr = A->timeline()->clipRect(t, c);
+          if (!o.midi || o.notes.empty() || orr.width() < 30 || orr.left() < 10 || orr.right() > tw - 10 || orr.top() < 10 ||
+              orr.bottom() > A->timeline()->frame().height() - 10)
+            continue;
+          float ox = w.left() + orr.centerX(), oy = w.top() + orr.bottom() - 6;
+          if (cv.contains(ox, oy) || R->picBar()->winRect().contains(ox, oy)) continue;
+          click(ox, oy);
+          other = o.id;
+          break;
+        }
+      }
+      settle(0.3);
+      if (!other.empty()) {
+        check(R->isOpen() && R->clipId == other, "a click on another MIDI clip switches the editor to it");
+        shot2("pic-2-switched");
+      }
+      R->close();
+      settle(0.3);
+      const ui::ArrView& v1 = A->view();
+      check(std::fabs(v1.ppb - v0.ppb) < 1e-6 && std::fabs(v1.x0 - v0.x0) < 1e-6 && std::fabs(v1.y0 - v0.y0) < 0.5f,
+            "closing puts the arrangement view back as it was (picLeave)");
+      check(std::fabs(A->rowHeight(mt) - rowH0) < 0.5f, "closing gives the track its height back");
+      {
+        bool lo = false; double la = 0, lb = 0;
+        A->loopNow(lo, la, lb);
+        check(lo == S->loopOn && la == S->loopA, "closing gives the song its own loop back");
+      }
+      shot2("pic-3-closed");
+    }
+  }
   // the Pad's first MIDI clip, double-clicked in the arrangement
   const int pad = S->trackIndex("ubtuq6r6");
   check(pad >= 0 && !S->tracks[pad].clips.empty() && S->tracks[pad].clips[0].midi, "the Pad has a MIDI clip");
@@ -233,6 +326,22 @@ int main(int argc, char** argv) {
   }
   settle(0.3);
   check(R->isOpen() && R->clipId == cid, "double-clicking a MIDI clip opens it in the piano roll");
+  // task WLP5b: it opens INSIDE the clip by default (the web app's way), also with an older settings folder that saved
+  // "inClip": false; Window docks it under the tracks and is remembered
+  {
+    const SkRect cb = R->clipBox(), cwin = R->canvas()->winRect(), aw = A->winRect();
+    check(R->inClip && !R->picBar()->hidden() && std::fabs(cwin.top() - aw.top() - cb.top()) < 1, "the note editor opens inside the clip by default");
+    shot("pianoroll-opened-in-clip");
+    R->applySettings("{\"inClip\":false}");
+    check(R->inClip, "an older settings folder (inClip: false) still opens it inside the clip");
+    R->setHost(false);
+    check(R->settingsJson().find("\"host\":\"window\"") != std::string::npos, "Window is remembered as host window");
+    R->applySettings(R->settingsJson());
+    check(!R->inClip, "the remembered Window host comes back");
+    R->link = false; R->velLane = true; R->refreshBar();  // the window host's own defaults for the checks below (In clip turned Link on)
+    R->canvas()->fit();
+  }
+  settle(0.2);
   const size_t n0 = S->clipNotes(cid).size();
   check(n0 > 0 && R->notes.size() == n0, "the piano roll shows the clip's notes (" + std::to_string(n0) + ")");
   ui::PrCanvas* C = R->canvas();
@@ -682,9 +791,29 @@ int main(int argc, char** argv) {
       if (!vid.empty()) {
         R->close();
         A->view().ppb = 9; A->view().x0 = 0; A->view().y0 = std::max(0.f, A->rowTop(vt) - 200); A->viewChanged();
-        A->setTool(ui::ArrangeScreen::Tool::Warp);
+        settle(0.1);
         A->select({vid}, false);
+        const ui::ArrView wv0 = A->view();
+        shot2("wz-0-before");
+        A->openWarpView(vid);  // what the clip menu's "Open the warp view" and the audio clip view's Warp button do
         settle(0.15);
+        {  // task WLP5c: the page's wzEnter: no zoom, the clip scrolled into view, its row and bar in view, the loop on it
+          int a0, b0;
+          S->findClip(vid, a0, b0);
+          const song::Clip& wc = S->tracks[a0].clips[b0];
+          const ui::ArrView& v = A->view();
+          const double vw = A->timelineWidth() / v.ppb;
+          check(std::fabs(wc.len * v.ppb - A->timelineWidth() * 0.92) < 1, "the warp view zooms so the clip fills 92% of the width (Ilja 15 Dec 20:53)");
+          check(wc.start >= v.x0 - 1e-6 && wc.start + wc.len <= v.x0 + vw + 1e-6, "the warp view scrolls the whole clip into view");
+          const float top = A->rowTop(a0) - v.y0;
+          check(top >= 0 && top + A->rowHeight(a0) + 44 <= A->timeline()->frame().height(), "the grown track and its bar are in view");
+          bool lo = false; double la = 0, lb = 0;
+          A->loopNow(lo, la, lb);
+          check(lo && la == wc.start && lb == wc.start + wc.len, "the loop follows the warp view's clip (wzLoop)");
+          check(wc.warpOn, "opening the warp view warps the clip");
+          shot2("wz-1-opened");
+        }
+        check(A->tool == ui::ArrangeScreen::Tool::Warp && A->warpClip == vid, "Open the warp view puts the clip's warp view inside it");
         ui::WarpBar* wb = A->warpBar();
         const SkRect wr = wb->winRect(), tw = A->timeline()->winRect();
         const float clipBottom = tw.top() + A->rowTop(vt) - A->view().y0 + A->rowHeight(vt);
@@ -716,6 +845,15 @@ int main(int argc, char** argv) {
         A->setTool(ui::ArrangeScreen::Tool::Pointer);
         settle(0.05);
         check(wb->hidden() && wb->clipId().empty(), "back to the pointer: the warp bar goes");
+        {
+          const ui::ArrView& v = A->view();
+          bool lo = false; double la = 0, lb = 0;
+          A->loopNow(lo, la, lb);
+          const float maxY = std::max(0.f, A->contentHeight() - A->timeline()->frame().height() + 40);
+          check(std::fabs(v.x0 - wv0.x0) < 1e-6 && std::fabs(v.ppb - wv0.ppb) < 1e-9 && std::fabs(v.y0 - std::min(wv0.y0, maxY)) < 0.5f && lo == S->loopOn,
+                "leaving the warp view puts the view and the loop back (wzLeave)");
+          shot2("wz-2-closed");
+        }
         A->select({}, false);
       }
     }

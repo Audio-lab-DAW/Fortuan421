@@ -59,6 +59,18 @@ void ArrangeScreen::setTool(Tool t) {
   frameStateChanged();
 }
 
+void ArrangeScreen::openWarpView(const std::string& clipId) {
+  int ti, ci;
+  if (!fSong || !fSong->findClip(clipId, ti, ci) || fSong->tracks[ti].clips[ci].midi) return;
+  if (fPiano && fPiano->isOpen()) fPiano->close();  // never both open (the page's wzEnter closed the clip piano roll)
+  if (!fSong->tracks[ti].clips[ci].warpOn && fSong->setWarp(clipId, true, nullptr, false)) edited();  // wzEnter: warp on
+  warpClip = clipId;
+  if (tool != Tool::Warp) setTool(Tool::Warp);
+  else if (fWarpBar) fWarpBar->sync();
+  warpClip = clipId;
+  if (fWarpBar) fWarpBar->sync();
+}
+
 void ArrangeScreen::select(const std::vector<std::string>& ids, bool add) {
   if (!add) sel.clear();
   for (const std::string& id : ids) sel.insert(id);
@@ -109,7 +121,7 @@ void ArrangeScreen::edited(bool reload) {
   updateRows();
   songChanged(reload);
   fTempo->setValue(fSong->bpm);
-  fLoopBtn->setOn(fSong->loopOn);
+  { bool on = false; double a, b; loopNow(on, a, b); fLoopBtn->setOn(on); }
   fMixer->songChanged();
   if (fClipBar) fClipBar->sync();
   if (fWarpBar) fWarpBar->sync();
@@ -469,6 +481,7 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at) {
     items.push_back({"-"});
     std::string cid = id;
     MenuItem wm; wm.label = "Warp";
+    { MenuItem o; o.label = "Open the warp view (inside the clip)"; o.run = [this, cid] { select({cid}, false); openWarpView(cid); }; wm.kids.push_back(o); }
     { MenuItem o; o.label = "Warp on"; o.check = true; o.checked = c.warpOn; o.run = [this, cid, on = !c.warpOn] { if (fSong->setWarp(cid, on, nullptr, false)) edited(); }; wm.kids.push_back(o); }
     wm.kids.push_back({"-"});
     for (auto [m, l] : std::vector<std::pair<std::string, std::string>>{{"", "Smooth"}, {"beats", "Beats"}, {"pitch", "Re-Pitch"}, {"cx", "Complex"}}) {
@@ -929,6 +942,18 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     // task NGP7: the warp tool: a press on an audio clip turns its warp on (markers on its hits) and drags the nearest marker
+    if (fS->tool == ArrangeScreen::Tool::Warp && !c.midi && !c.buf.empty() && e.clicks >= 2 && c.warpOn) {
+      // task WLP5b: in the warp view a double-click puts a new marker there (what a double-click on a warped clip did)
+      double cb = beatAt(p.x()) - c.start + c.off;
+      std::vector<song::WarpPt> w = c.warp;
+      double s = 0;
+      for (size_t i = 1; i < w.size(); ++i)
+        if (cb <= w[i].b) { s = w[i - 1].s + (w[i].s - w[i - 1].s) * (cb - w[i - 1].b) / std::max(1e-9, w[i].b - w[i - 1].b); break; }
+      w.push_back({s, cb});
+      if (S->setWarp(c.id, true, &w, false)) fS->edited();
+      fG = G::None;
+      return true;
+    }
     if (fS->tool == ArrangeScreen::Tool::Warp && !c.midi && !c.buf.empty()) {
       const std::string cid = c.id;
       if (fS->warpClip != cid) { fS->warpClip = cid; if (fS->warpBar()) fS->warpBar()->sync(); }  // task WLP: its warp view
@@ -1195,7 +1220,12 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (g == G::Move && !fMoved && !(e.mods & (kShift | kPrimary))) {  // a click on a selected clip: only it
       int a, b;
-      if (S->findClip(fClipId, a, b)) fS->select({fClipId}, false);
+      if (S->findClip(fClipId, a, b)) {
+        fS->select({fClipId}, false);
+        // task WLP5c: with the note editor inside a clip, a click on another MIDI clip edits that one (the page's PIC)
+        PianoRoll* R = fS->pianoRoll();
+        if (R && R->inClip && R->isOpen() && R->clipId != fClipId && S->tracks[a].clips[b].midi) fS->openPianoRoll(fClipId);
+      }
       return true;
     }
     if (g == G::Move && fMoved && fS->onMidiOnAudio) {  // task NGP7: MIDI clips that landed on an audio track

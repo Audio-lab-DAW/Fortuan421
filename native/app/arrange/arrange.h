@@ -118,6 +118,22 @@ class ArrangeScreen : public View, public ClipsHost {
   enum class Tool { Pointer, Scissors, Warp, Pitch };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
   Tool tool = Tool::Pointer;
   void setTool(Tool t);
+  void openWarpView(const std::string& clipId);
+  void refreshRows() { updateRows(); viewChanged(); }  // a row's height changed from outside (the note editor in a clip)
+  // task WLP5c: the note editor inside a clip zooms the arrangement to the clip and grows its track (the page's picFit), loops
+  // the clip, and puts the view back on close. clipId empty = leave.
+  void picFollow(int track, const std::string& clipId);
+  bool picOn() const { return fPicSaved; }
+  void wzFollow(const std::string& clipId);  // the warp view: same, without zoom (Ilja 15 Dec: it only scrolls the clip into view)
+  bool fWzSaved = false;
+  float wzH = 0;  // the warp view's track height (the page's wfxTallH)
+  ArrView fWzView;
+  double picFp = 0;   // the ppb of the fit: zoom stays within 0.45x..8x of it while the editor is in the clip (picZoomF)
+  float picH = 0;     // the open track's height
+  std::string picClip;
+  bool fPicSaved = false;
+  ArrView fPicView;
+  int pianoRow = -1;  // task WLP5b: the track whose clip has the note editor open inside it: that row grows (the page's PIC)  // task WLP5b: the Warp tool on that clip (row grows, round bar under it)
   std::string warpClip;               // task WLP: the audio clip the warp tool last worked on (its warp view and round bar)
   std::set<std::string> sel;          // selected clip ids
   int selTrack = 0;                   // the track paste and new things go to
@@ -293,7 +309,16 @@ class ArrangeScreen : public View, public ClipsHost {
   float hY0() override { return fV.y0; }
   void hScrollY(float dy) override { scrollBy(0, -dy); }
   void hEngineLoop(bool on, double a, double b) override { fEngine->setLoop(on, a, b); if (playing()) fEngine->play(std::clamp(fBeat, a, b - 0.001)); }
-  void hRestoreLoop() override { if (fSong) fEngine->setLoop(fSong->loopOn, fSong->loopA, fSong->loopB); }
+  void hRestoreLoop() override { bool on; double a, b; if (loopNow(on, a, b)) fEngine->setLoop(on, a, b); }
+  // the loop as shown and played: the song's own, or the open in-clip note editor's clip (task WLP5c, the page's picLoop)
+  bool loopNow(bool& on, double& a, double& b) const {
+    if (!fSong) return false;
+    if ((picOn() || fWzSaved) && picLoopOn) { on = true; a = picLoopA; b = picLoopB; return true; }
+    on = fSong->loopOn; a = fSong->loopA; b = fSong->loopB;
+    return true;
+  }
+  bool picLoopOn = false;
+  double picLoopA = 0, picLoopB = 0;
   void hPlayFrom(double beat) override { play(beat); }
   Window* hWindow() override { return window(); }
 
