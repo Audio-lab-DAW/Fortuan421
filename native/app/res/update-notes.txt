@@ -1,6 +1,6 @@
-v1.831 When a new version is out, the update window opens by itself after the start, also when a message is showing in the corner of the window at that moment.
 v1.833 The song overview is back. Zoom out past the far end, or press Shift+O, and the whole song shows: every track, faint notes and waves in the clips, all automation as clear hairlines, and the master's loudness at the very bottom.
 v1.833 In the overview, click a clip to select it (Shift-click adds more), double-click a spot to zoom far in there, and press Esc to go back to where you were. Settings, Arrange can switch off that zooming out opens it.
+v1.831 When a new version is out, the update window opens by itself after the start, also when a message is showing in the corner of the window at that moment.
 v1.830 The Mixer menu (the gear on the Mixer) and Settings, Mixer are pictures now. Click a part of the channel to show or hide it, and pick the level speed, strip width, picture and fader design from small drawings. The speed of the levels is at the top of both. The menu stays open, so you see each change in the Mixer.
 v1.829 The devices panel and the transport bar float over the arrangement again, and the tracks show through behind them.
 v1.829 The Devices button floats on its own above the devices, and the empty bar beside it is gone.
