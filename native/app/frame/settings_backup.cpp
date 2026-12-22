@@ -18,6 +18,7 @@ bool soundCard(const std::string& id) { return id == "audio.output" || id == "au
 }  // namespace
 
 bool ownData(const Prefs& p, const std::string& id) {
+  if (id == "audio.deviceVolume") return true;  // read from the sound card: no backup or reset may make it loud
   if (id == "workshop.commands" || findSetting(id)) return false;
   // hidden and renamed controls, and choices made in a window of their own
   if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0 || id == "ui.extras") return false;

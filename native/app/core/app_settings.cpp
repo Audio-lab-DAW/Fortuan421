@@ -92,7 +92,7 @@ void AppCore::sendListen() {
 void AppCore::openAudioDevice(bool say) {
   auto& p = fFrame->prefs;
   if (fSound) fSound->opening();  // a new or returning device comes in softly
-  fArr->engine().setOutput(p.text("audio.output"), std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
+  fArr->engine().setOutput(p.text("audio.output"), fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
                            [this, say](bool ok, std::string) {
     if (!ok) fUi.notify("The chosen output is not connected or did not open: Fortuan plays on the system's default output", 2);
     else if (say) fUi.notify("Audio output changed", 1);

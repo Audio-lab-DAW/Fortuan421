@@ -128,7 +128,7 @@ class RowView : public View {
     if (auto it = settingLive().find(r.id); it != settingLive().end()) fLive = &it->second;
     std::string h = hintText();
     if (auto note = settingNotes().find(r.id); note != settingNotes().end()) { fNote = note->second; h = fNote(); }
-    if (!h.empty() || (fLive && fLive->hint)) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(fLive && fLive->hint ? 3 : 2); }
+    if (!h.empty() || (fLive && fLive->hint)) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(fLive && fLive->hint ? 8 : 2); }
     fReset = add<Button>("↺", [this] { fPrefs.reset(fRow.id); });
     fReset->tip = "Put back to the default";
     View* ctl = add<View>();
@@ -196,6 +196,7 @@ class RowView : public View {
     if (fChoice) fChoice->setText(valueText(fRow, v) + "  ▾");
     if (fSlider && !fSlider->dragging()) {
       float f = (float)((v.num() - fRow.lo) / (fRow.hi - fRow.lo));
+      if (fRow.def.num() < fRow.lo) fSlider->defaultValue = std::clamp(f, 0.f, 1.f);  // a value read from elsewhere has no default
       if (std::fabs(fSlider->value() - f) > 1e-4f) fSlider->setValue(f);
       std::string t = valueText(fRow, v);
       if (fValue->text() != t) fValue->setText(t);
