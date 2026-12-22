@@ -390,6 +390,8 @@ class Song {
   bool setEnvLayers(const std::vector<EnvEdit>& e, const char* label);
   bool setEnvOff(const std::vector<std::pair<std::string, std::string>>& clipKeys, bool off);  // bypass: (clip, key)
   bool setLaneOff(int track, const std::string& key, bool off);
+  int lanesOff() const;  // how many parameter lanes with a line on them are off (by their switch, or a knob moved by hand)
+  bool lanesOn();        // every one on again, one undo step
   bool removeLane(int track, const std::string& key, bool archive);
   bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);
   // ---- the clip launcher (stage 11), each one undo step

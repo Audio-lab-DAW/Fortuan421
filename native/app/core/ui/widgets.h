@@ -79,7 +79,9 @@ class Button : public View {
   Button& toggles() { fToggles = true; return *this; }
   std::function<void()> onClick;
   bool glows = true;  // lights the surface around it while on (a button that draws itself says no)
+  void paintOver(SkCanvas* c, const Ctx& x) override;  // a corner mark on a button with a right-click menu
   std::function<void()> onRightClick;  // a right-click on the button (its settings menu)
+  bool menuMark = true;  // the corner mark; false = its menu only hides and renames it
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
@@ -147,6 +149,7 @@ struct DialLook {
 class Dial : public ValueView {
  public:
   explicit Dial(std::string name, float size = 34);
+  std::string hintAt(SkPoint) const override;
   bool bipolar = false;
   SkColor color = 0;  // value arc colour (0 = the theme's accent); a dial screen lights its walls with it
   float size() const { return fSize; }
@@ -190,6 +193,7 @@ class Slider : public ValueView {
   explicit Slider(float width = 120);
   // the value counts when the mouse lets go (onChange); onDrag tells what it would be meanwhile
   bool onRelease = false;
+  std::string hintAt(SkPoint) const override;
   std::function<void(float)> onDrag;
   bool dragging() const { return fDragging; }
   std::string describe() const override { return "Slider"; }
@@ -205,6 +209,7 @@ class NumberField : public View {
   void setValue(double v, bool notify = false);
   double step = 0.1;
   Cursor cursorAt(SkPoint, uint32_t) const override { return fEditing ? Cursor::Text : Cursor::SizeV; }
+  std::string hintAt(SkPoint) const override;
   std::function<void(double)> onChange;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;

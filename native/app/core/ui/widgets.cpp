@@ -10,6 +10,7 @@
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
@@ -197,9 +198,22 @@ void Button::paint(SkCanvas* c, const Ctx& x) {
   if (showRing(this)) focusRing(c, x.th, bounds(), x.th.radius);
 }
 
+void Button::paintOver(SkCanvas* c, const Ctx& x) {
+  if (!onRightClick || !menuMark) return;
+  const SkRect r = bounds();
+  SkPathBuilder b;
+  b.moveTo(r.right() - 2, r.bottom() - 6).lineTo(r.right() - 2, r.bottom() - 2).lineTo(r.right() - 6, r.bottom() - 2).close();
+  c->drawPath(b.detach(), fill(withAlpha(x.th.ink, hovered() ? 0.8f : 0.4f)));
+}
+
+static std::string withTip(const std::string& tip, const char* how) { return tip.empty() ? how : tip + " · " + how; }
+std::string Dial::hintAt(SkPoint) const { return withTip(tip, "Drag up or down · Shift: fine · Double-click: default"); }
+std::string Slider::hintAt(SkPoint) const { return withTip(tip, "Drag · Double-click: default"); }
+std::string NumberField::hintAt(SkPoint) const { return fEditing ? "Enter: done · Esc: back" : withTip(tip, "Drag up or down · Shift: fine · Double-click: type"); }
+
 bool Button::pointer(const PointerEvent& e, SkPoint p) {
   if (e.button == 1 && onRightClick) {
-    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) onRightClick();
+    if (e.kind == PointerEvent::Up && bounds().makeOutset(hitPad, hitPad).contains(p.x(), p.y())) onRightClick();
     return e.kind == PointerEvent::Down || e.kind == PointerEvent::Up;
   }
   if (e.button != 0) return false;
@@ -211,7 +225,7 @@ bool Button::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Up && fPressed) {
     fPressed = false;
     invalidate();
-    if (bounds().contains(p.x(), p.y())) {
+    if (bounds().makeOutset(hitPad, hitPad).contains(p.x(), p.y())) {
       if (fToggles) setOn(!fOn);
       if (onClick) onClick();
     }
@@ -219,7 +233,7 @@ bool Button::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Move && fPressed) {
     // pressed look follows whether the pointer is still over the button
-    bool in = bounds().contains(p.x(), p.y());
+    bool in = bounds().makeOutset(hitPad, hitPad).contains(p.x(), p.y());
     if (in != hovered()) invalidate();
     return true;
   }

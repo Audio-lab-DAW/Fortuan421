@@ -790,7 +790,7 @@ void DevicesDock::rebuild() {
   fm::Value t = trackValue();
   fStrip->setTrack(t, fTrack);
   auto list = shownDevices(t);
-  fInfo->setText(!list.empty() ? "" : onMaster() ? "No effects on the Master" : "No devices on this track");
+  fInfo->setText(!list.empty() ? "" : onMaster() ? "No effects on the Master. Press \xEF\xBC\x8B Add effect to choose one" : "No devices on this track. Press \xEF\xBC\x8B Add effect to choose one");
   for (auto& s : list)  // a device added or removed beside it: this one still shows its preset's name
     if (DevicePanel* p = fChain->panel(s.id))
       if (p->state().type == s.type && p->state().v == s.v && p->state().s == s.s) s.preset = p->state().preset;
