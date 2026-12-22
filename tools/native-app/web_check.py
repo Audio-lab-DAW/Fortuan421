@@ -67,6 +67,11 @@ def main():
         pg.keyboard.press('Control+Digit2')  # View > Shapes Test: animates every frame
         time.sleep(3)
         s1 = stats()
+        # software drawing on a slow machine can be under 10 fps: the frames must come, not within 3 s
+        t_end = time.time() + 12
+        while s1['frames'] - s2['frames'] <= 20 and time.time() < t_end:
+            time.sleep(0.25)
+            s1 = stats()
         check(s1['frames'] - s2['frames'] > 20, 'the shapes test draws frames with WebGL 2 (%s)' % s1)
         pg.mouse.wheel(0, 120)
         pg.screenshot(path=os.path.join(a.out, 'web-frame.png'))
