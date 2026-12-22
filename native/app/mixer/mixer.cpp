@@ -675,7 +675,8 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
       double lv = (fDrag == Send && fDragIndex == i && fLiveSend >= 0) ? fLiveSend : sendLevel(*t, R.id);
       bool pre = sendPre(*t, R.id);
       float lw = std::min(26.f, r.width() * 0.32f);
-      drawTxt(c, x, R.name, r.left() + 2, r.centerY() + 3.5f, 9, th.lab, lw);
+      if (fDrag == Send && fDragIndex == i) drawTxt(c, x, std::to_string((int)std::lround(lv * 100)) + "%", r.left() + 2, r.centerY() + 3.5f, 9, th.ink, lw + 2, false, true);  // the amount, in the name's place
+      else drawTxt(c, x, R.name, r.left() + 2, r.centerY() + 3.5f, 9, th.lab, lw);
       SkRect bar = SkRect::MakeLTRB(r.left() + lw + 4, r.centerY() - 2.5f, r.right() - 16, r.centerY() + 2.5f);
       c->drawRRect(SkRRect::MakeRectXY(bar, 2, 2), fillP(mix(th.line, deep(th), 0.5f)));
       SkRect fill = bar;
@@ -872,9 +873,9 @@ void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
     tri.close();
     c->drawPath(tri, fillP(ink));
     }
-    if (fDrag == Fader) {  // the value while dragging, beside the cap
+    if (fDrag == Fader && fNum.isEmpty()) {  // the value while dragging, beside the cap, unless it stands under the fader
       std::string v = dbText(gain());
-      drawTxt(c, x, v, std::min(cap.right() + 9, fW - 4 - txtW(x, v, 9, false, true)), yy - 7, 9, th.accent, 99, false, true);
+      drawTxt(c, x, v, std::min(cap.right() + 9, fW - 4 - txtW(x, v, 9, false, true)), yy - 7, 9, th.lab, 99, false, true);
     }
   }
   if (!fPan.isEmpty()) paintPan(c, x);
@@ -1399,7 +1400,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
         fDrag = Send;
         fDragIndex = h.index;
         fStartV = (float)sendLevel(*trk(), S->tracks[returnsFor(S, fTrack)[h.index]].id);
-        [[fallthrough]];
+        break;
       }
       case Name: case Pic: case None: {  // the channel itself: select it, double-click = its devices, drag = scroll the row
         if (!master()) {
@@ -1423,15 +1424,11 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       if (e.clicks >= 2) { setGain(1.0, true); return true; }
       fDrag = Fader;
       float pos = faderPos(gain()), capY = fFader.bottom() - pos * fFader.height();
-      const double was = gain();
-      const float y0 = capY;
       if (std::fabs(p.y() - capY) > 8) {  // not on the cap: the cap jumps here
         pos = std::clamp((fFader.bottom() - p.y()) / fFader.height(), 0.f, 1.f);
         setGain(faderGain(pos), false);
       }
       fGrab = p.y(); fStartV = pos;
-      ui::dragnote::begin(this, fFader, ui::gainDb(was), "dB", 1, {fFader.left() - 4, y0}, {fFader.right() + 4, y0});
-      ui::dragnote::move(ui::gainDb(gain()));
       return true;
     }
     if (h.part == Pan) {
@@ -1460,7 +1457,6 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       case Fader: {
         float pos = fStartV - (p.y() - fGrab) / std::max(1.f, fFader.height()) * (fine ? 0.1f : 1.f);
         setGain(faderGain(pos), false);
-        ui::dragnote::move(ui::gainDb(gain()));
         break;
       }
       case Pan: {  // a full dial turns up and down
@@ -1507,7 +1503,6 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       if (fCabling) { SkRect w = winRect(); fCabling = false; fP->fxDragEnd(fTrack, fDragIndex, {w.left() + p.x(), w.top() + p.y()}, (e.mods & (kAlt | kShift)) != 0); }
       return true;
     }
-    ui::dragnote::end();
     if (d == Out) {
       if (fCabling) { SkRect w = winRect(); fCabling = false; fP->cableEnd(fTrack, {w.left() + p.x(), w.top() + p.y()}, (e.mods & kAlt) != 0); }
       else outMenu();

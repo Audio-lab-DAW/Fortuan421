@@ -336,7 +336,7 @@ void AppCore::wireSettings() {
   fUi.tipsOn = p.flag("general.tooltips");
   fArr->hintLine()->on = p.flag("general.hints");
   fComfort->apply();
-  ui::dragnote::on = p.flag("look.dragChange");
+  ui::Dial::turnNumber = p.flag("look.dragChange");
   fFrame->timeMachine.setKeep((int)p.number("project.timeMachineKeep"));
   auto undoFile = [&p] {
     song::Song::undoInFile = p.flag("project.undoInFile");
@@ -396,7 +396,7 @@ void AppCore::wireSettings() {
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
     else if (id.rfind("comfort.", 0) == 0) fComfort->apply(id);
     else if (id == "general.hints") { fArr->hintLine()->on = p.flag(id); fArr->hintLine()->setHint("", 0); }
-    else if (id == "look.dragChange") ui::dragnote::on = p.flag(id);
+    else if (id == "look.dragChange") ui::Dial::turnNumber = p.flag(id);
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));
     else if (id == "project.undoInFile" || id == "project.undoKeep") undoFile();
   });

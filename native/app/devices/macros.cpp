@@ -636,6 +636,7 @@ void MacroPanel::inspector() {
     for (const char* k : {"a", "b"}) {
       rg->add<Label>(*k == 'a' ? "from" : "to", 1, Label::Lab);
       auto* s = rg->add<Slider>(92);
+      s->number = true;
       s->setValue((float)num(r, k, *k == 'a' ? 0 : 1));
       s->onRelease = true;
       s->onChange = [this, ri, k, id](float v) {

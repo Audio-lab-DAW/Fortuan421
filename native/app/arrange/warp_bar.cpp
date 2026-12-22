@@ -79,6 +79,7 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
     s->tip = tip;
     s->defaultValue = (float)*v;
     s->setValue((float)*v);
+    s->number = true;
     s->format = [](float x) { return std::to_string((int)std::lround(x * 100)) + "%"; };
     s->onChange = [this, v](float x) { *v = x; if (fS->onWarpPrefs) fS->onWarpPrefs(); };
     return s;

@@ -1028,6 +1028,7 @@ void EditorBox::lists() {
     t->width(62);
     Slider* amt = r->add<Slider>(60.f);
     amt->tip = "Amount";
+    amt->number = true;
     amt->setValue(mj ? (float)mj->getNum("amt", 1) : 1.f);
     amt->defaultValue = 1;
     amt->onChange = [this, key](float v) { Json& m = child(child(fSp, "rp"), key); if (m.o.empty()) m = defaultModuleJson(key); m.set("amt", (double)v); writeSp("Repair amount", false); };
