@@ -168,6 +168,14 @@ if(NOT _dawv)
   set(_dawv "${PROJECT_VERSION}")
 endif()
 target_compile_definitions(fn_core PUBLIC FN_DAW_VERSION="${_dawv}")
+# the CI run number (build N in the release name), shown in the window title and the Mac bundle version; empty = local build
+set(FN_BUILD_NUMBER "$ENV{GITHUB_RUN_NUMBER}" CACHE STRING "the build number the app shows (CI run number)")
+target_compile_definitions(fn_core PUBLIC FN_BUILD_NUMBER="${FN_BUILD_NUMBER}")
+if(FN_BUILD_NUMBER)
+  set(_bundlev "${FN_BUILD_NUMBER}")
+else()
+  set(_bundlev "${_dawv}")
+endif()
 # task NBM: the benchmark B1 songs (bench/b1) are found here when running from the build tree
 target_compile_definitions(fn_core PRIVATE FN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 if(APPLE)
@@ -362,8 +370,8 @@ elseif(APPLE)
   set_target_properties(fortuan_native PROPERTIES
     OUTPUT_NAME "Fortuan Native"
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/platform/mac/Info.plist.in
-    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
-    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
+    MACOSX_BUNDLE_BUNDLE_VERSION ${_bundlev}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${_dawv})
   target_link_libraries(fortuan_native PRIVATE fn_core "-framework Cocoa" "-framework QuartzCore" "-framework Metal"
     "-framework CoreVideo" "-framework UniformTypeIdentifiers")
   if(_fontdir)  # the fonts' licence texts ship with the app that embeds them

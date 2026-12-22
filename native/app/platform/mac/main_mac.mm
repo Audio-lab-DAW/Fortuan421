@@ -627,7 +627,8 @@ int main(int argc, const char* argv[]) {
                             NSWindowStyleMaskResizable
                     backing:NSBackingStoreBuffered
                       defer:NO];
-    mw.window.title = @"Fortuan Native";
+    mw.window.title = sizeof(FN_BUILD_NUMBER) > 1 ? @"Fortuan Native " FN_DAW_VERSION @" (build " FN_BUILD_NUMBER @")"
+                                                  : @"Fortuan Native " FN_DAW_VERSION;
     mw.window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
     mw.window.minSize = NSMakeSize(640, 400);
     mw.window.delegate = del;
