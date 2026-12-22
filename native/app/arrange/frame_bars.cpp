@@ -358,8 +358,10 @@ void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   song::Song* S = fS->song();
   double beat = 0;
   if (S) {
-    const bool range = S->loopB > S->loopA;
-    beat = fEnd ? (range ? S->loopB : S->endBeat) : (range ? S->loopA : 0);
+    bool lOn = false; double lA = S->loopA, lB = S->loopB;
+    fS->loopNow(lOn, lA, lB);  // task WLP5c: the in-clip note editor's clip loop shows here too
+    const bool range = lB > lA;
+    beat = fEnd ? (range ? lB : S->endBeat) : (range ? lA : 0);
   }
   std::string t = barsText(beat);
   SkFont f = x.text.mono();

@@ -90,11 +90,12 @@ void WarpBar::sync() {
     else if (fS->sel.size() == 1 && S->findClip(*fS->sel.begin(), a, b) && !S->tracks[a].clips[b].midi) id = *fS->sel.begin();
   }
   const int track = id.empty() ? -1 : a;
-  const bool rows = id != fId || track != fTrack;
+  const bool rows = id != fId || track != fTrack, other = id != fId;
   if (id != fId && !fId.empty()) fS->timeline()->invalidate();
   fId = id;
   fTrack = track;
   if (rows) { fS->updateRows(); fS->viewChanged(); fS->fHeaders->invalidate(); }  // the warp view's row grows / shrinks
+  if (other) fS->wzFollow(id);  // task WLP5c: the clip in view, its loop, and the view back on leave (the page's wzEnter/wzLeave)
   if (id.empty()) { if (!hidden()) setHidden(true); return; }
   S->findClip(id, a, b);
   const song::Clip& c = S->tracks[a].clips[b];
