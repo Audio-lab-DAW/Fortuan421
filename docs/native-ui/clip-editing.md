@@ -120,3 +120,18 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - `edit.bounce` (Cmd+B in the arrangement) picks for you: one MIDI clip opens the Bounce to audio window, other clips are bounced in place, no clip picked bounces the selected track or group (`cmds::bounceTrack`).
 - `renderPart` plays the automation of the track's effects (`cmds::recordingAuto`), as a track bounce does. Audio louder than full scale is stored lower, with the clip's gain up.
 - Paste as audio needs the copied clips to be in the song still: after Cut it says so.
+
+## The modes of an open clip (1.818)
+
+- `rest/clip_modes.cpp`. `ModeBar` floats under the round bar of whatever editor is open in an audio clip and switches between them:
+  Clip = `ui::AudioBar`, Warp = `ui::WarpBar`, Pitch = `PitchBar`, Slices = `SliceBar`, Spectral = `SpectralBar`. It owns no state of
+  theirs: `ArrangeScreen::onInClip` tells it when one opened, closed or moved.
+- The last three are `InClipEdit`s; `ArrangeScreen::inClip` is the one opened last. They have no view of their own to go back to, so
+  the mode bar keeps it (`fHome`) while one of them was reached through it.
+- Warp turns a clip's warp on. When it was only looked at, the next mode turns it off again.
+- `rest/slice_cuts.cpp` is the slicing itself, shared with the Slice window: hits are found on a worker, the cuts are not in the song.
+- `spectral::embedSpectral` is the Spectrum window's editor with only its picture showing, laid over the clip's body; the song's
+  playhead is drawn on it. While it has the keys, Delete never deletes the clip.
+- Warp view: `ArrangeScreen::warpSel` is the marker last taken (Delete removes it); Amount and Sensitivity are the preferences
+  `warp.amount` and `warp.sensitivity`. At 100% and 50% they do what the bar did before.
+- To Sampler in the sample browser: `rest::sampleToSampler`, played whole from every key, root C3.

@@ -122,6 +122,7 @@ void ArrangeScreen::edited(bool reload) {
   if (fAudioBar) fAudioBar->sync();
   if (inClip) inClip->sync();
   if (fWarpBar) fWarpBar->sync();
+  if (onInClip) onInClip();
 }
 
 void ArrangeScreen::liveEdited() {

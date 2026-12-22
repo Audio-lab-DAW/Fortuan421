@@ -21,6 +21,7 @@
 #include "rest/clip_menu.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "rest/slice_cuts.h"
 #include "scene.h"
 
 namespace fn::rest {
@@ -30,12 +31,6 @@ using ui::MenuItem;
 
 namespace {
 SkPaint fillOf(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
-
-// a Sampler that plays its sounds whole, once and as recorded: not with the sound a new Sampler starts with
-Value asRecorded(Value inst) {
-  for (auto [k, x] : {std::pair{"tune", 0.0}, {"start", 0.0}, {"end", 1.0}, {"a", .001}, {"s", 1.0}, {"cut", 20000.0}, {"fenv", 0.0}, {"lfoa", 0.0}, {"gain", .8}}) inst = fm::objWith(inst, fm::key(k), Value::num(x));
-  return fm::objWith(fm::objWith(inst, fm::key("mode"), Value::str("oneshot")), fm::key("loop"), Value::boolean(false));
-}
 
 // a picture that takes the pointer: `fn` draws, `press` gets every event with the position in the picture
 class Canvas : public ui::View {
@@ -238,12 +233,6 @@ A2mSettings gA2m;  // the last used settings stay while the app runs
 std::string gA2mDest = "new";
 
 std::string noteText(int p) { static const char* N[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}; return N[p % 12] + std::to_string(p / 12); }
-
-Value notesOf(const std::vector<HeardNote>& ns) {
-  std::vector<song::Song::ENote> v;
-  for (auto& n : ns) { song::Song::ENote e; e.s = n.s; e.l = n.l; e.v = n.v; e.p = n.p; v.push_back(e); }
-  return song::Song::notesValue(v);
-}
 
 class AudioToMidi : public Sheet {
  public:
@@ -542,40 +531,33 @@ class AudioToMidi : public Sheet {
 // =================================================================================================== Slice
 class Slicer : public Sheet {
  public:
-  Slicer(AppCore& app, const std::string& id, std::shared_ptr<const clipfx::Buf> b) : Sheet("Slice audio", 720), fApp(app), fId(id), fB(std::move(b)) {
-    song::Song* S = songOf(app);
-    int t, c;
-    S->findClip(id, t, c);
-    fC = S->tracks[t].clips[c];
-    fTrack = S->tracks[t].id;
-    fSpb = 60 / S->bpm;
-    f0 = std::clamp(sec(fC.off), 0.0, fB->seconds());
-    f1 = std::clamp(sec(fC.off + fC.len), f0 + .01, std::max(f0 + .01, fB->seconds()));
+  Slicer(AppCore& app, const std::string& id, std::shared_ptr<const clipfx::Buf> b) : Sheet("Slice audio", 720), fApp(app) {
+    fK.take(app, id, std::move(b));
     View* r = body->add<View>();
     r->row().alignItems(1).gap(12);
-    r->add<Pick>("Cut at", [] { return Pick::Items{{"hits", "Hits"}, {"grid", "The beat grid"}, {"equal", "Equal parts"}}; }, "hits", [this](const std::string& k) { fMode = k; find(); });
-    fGridV = r->add<Pick>("Every", [] { return Pick::Items{{"0.25", "1/16"}, {"0.5", "1/8"}, {"1", "1/4"}, {"2", "1/2"}, {"4", "1 bar"}}; }, "0.5", [this](const std::string& k) { fGrid = std::atof(k.c_str()); find(); });
+    r->add<Pick>("Cut at", [] { return Pick::Items{{"hits", "Hits"}, {"grid", "The beat grid"}, {"equal", "Equal parts"}}; }, "hits", [this](const std::string& k) { fK.mode = k; find(); });
+    fGridV = r->add<Pick>("Every", [] { return Pick::Items{{"0.25", "1/16"}, {"0.5", "1/8"}, {"1", "1/4"}, {"2", "1/2"}, {"4", "1 bar"}}; }, "0.5", [this](const std::string& k) { fK.grid = std::atof(k.c_str()); find(); });
     fPartsV = r->add<View>();
     fPartsV->row().alignItems(1).gap(6);
     fPartsV->add<Label>("Parts", 1, Label::Lab);
     ui::NumberField* n = fPartsV->add<ui::NumberField>(8, 2, 64, "", 0);
     n->step = 1;
     n->width(52);
-    n->onChange = [this](double v) { fParts = (int)std::lround(v); find(); };
+    n->onChange = [this](double v) { fK.parts = (int)std::lround(v); find(); };
     r->add<ui::Button>("Find again", [this] { find(); })->tip = "Find the points again (your edits are replaced)";
     fCount = r->add<Label>("", 1, Label::Mut);
     fPic = body->add<Canvas>(692.f, 150.f);
     fPic->tip = "Click a slice to hear it. Double-click adds a point, drag moves one, Alt-click or right-click removes it.";
     fPic->draw = [this](SkCanvas* cv, const SkRect& q, const Ctx& x) {
-      auto L = slices();
-      auto X = [&](double s) { return (float)((s - f0) / (f1 - f0)) * q.width(); };
+      auto L = fK.slices();
+      auto X = [&](double s) { return (float)((s - fK.f0) / (fK.f1 - fK.f0)) * q.width(); };
       for (size_t i = 0; i < L.size(); ++i) {
         const float a = X(L[i].first), z = X(L[i].second);
         cv->drawRect(SkRect::MakeLTRB(a, 0, z, q.height()), fillOf((int)i == fSel ? 0x38f5c84c : i % 2 ? 0x08ffffff : 0x12ffffff));
         if (z - a > 14) drawText(cv, x, std::to_string(i + 1), a + 4, 13, 10, 0x90ffffff);
       }
-      drawWave(cv, q, fB->ch[0], (size_t)(f0 * fB->sr), (size_t)((f1 - f0) * fB->sr), 0xd8ececf1);
-      for (size_t i = 1; i < fP.size(); ++i) { cv->drawRect(SkRect::MakeXYWH(X(fP[i]) - .5f, 0, 1.5f, q.height()), fillOf(0xfff5c84c)); cv->drawRect(SkRect::MakeXYWH(X(fP[i]) - 3, 0, 7, 5), fillOf(0xfff5c84c)); }
+      drawWave(cv, q, fK.buf->ch[0], (size_t)(fK.f0 * fK.buf->sr), (size_t)((fK.f1 - fK.f0) * fK.buf->sr), 0xd8ececf1);
+      for (size_t i = 1; i < fK.cuts.size(); ++i) { cv->drawRect(SkRect::MakeXYWH(X(fK.cuts[i]) - .5f, 0, 1.5f, q.height()), fillOf(0xfff5c84c)); cv->drawRect(SkRect::MakeXYWH(X(fK.cuts[i]) - 3, 0, 7, 5), fillOf(0xfff5c84c)); }
     };
     fPic->press = [this](const PointerEvent& e, SkPoint p) { return press(e, p); };
     View* b2 = body->add<View>();
@@ -593,149 +575,43 @@ class Slicer : public Sheet {
   std::string describe() const override { return "Slice window"; }
 
  private:
-  double sec(double beat) const {  // a beat of the clip's own time in seconds of the recording
-    if (!fC.warpOn || fC.warp.size() < 2) return beat * fSpb;
-    size_t i = 1;
-    while (i < fC.warp.size() - 1 && fC.warp[i].b < beat) ++i;
-    auto &a = fC.warp[i - 1], &z = fC.warp[i];
-    return a.s + (z.s - a.s) * (beat - a.b) / std::max(1e-9, z.b - a.b);
-  }
-  double beat(double s) const {  // and back, from the clip's start
-    if (!fC.warpOn || fC.warp.size() < 2) return s / fSpb - fC.off;
-    size_t i = 1;
-    while (i < fC.warp.size() - 1 && fC.warp[i].s < s) ++i;
-    auto &a = fC.warp[i - 1], &z = fC.warp[i];
-    return a.b + (z.b - a.b) * (s - a.s) / std::max(1e-9, z.s - a.s) - fC.off;
-  }
   void find() {
-    fP = {f0};
-    if (fMode == "hits") {
-      if (!fHeard) { fHits = al::aj::onsets(fB->ch[0].data(), fB->ch.back().data(), fB->frames(), fB->sr); fHeard = true; }
-      for (double s : fHits) if (s > f0 + .02 && s < f1 - .02) fP.push_back(s);
-    } else if (fMode == "grid") {
-      for (double b = std::ceil(fC.off / fGrid - 1e-9) * fGrid; b < fC.off + fC.len - 1e-6; b += fGrid) { const double s = sec(b); if (s > f0 + .005 && s < f1 - .005) fP.push_back(s); }
-    } else for (int i = 1; i < fParts; ++i) fP.push_back(f0 + (f1 - f0) * i / fParts);
-    if (fP.size() > 64) fP.resize(64);
+    fK.find();
     fSel = -1;
-    fGridV->setHidden(fMode != "grid");
-    fPartsV->setHidden(fMode != "equal");
+    fGridV->setHidden(fK.mode != "grid");
+    fPartsV->setHidden(fK.mode != "equal");
     changed();
   }
   void changed() {
-    fCount->setText(std::to_string(slices().size()) + " slices");
+    fCount->setText(std::to_string(fK.slices().size()) + " slices");
     fPic->invalidate();
-  }
-  std::vector<std::pair<double, double>> slices() const {
-    std::vector<double> p = fP;
-    std::sort(p.begin(), p.end());
-    std::vector<std::pair<double, double>> o;
-    for (size_t i = 0; i < p.size(); ++i) { const double e = i + 1 < p.size() ? p[i + 1] : f1; if (e - p[i] > .004) o.push_back({p[i], e}); }
-    return o;
   }
   bool press(const PointerEvent& e, SkPoint p) {
     const float w = fPic->bounds().width();
-    const double s = f0 + std::clamp(p.x() / w, 0.f, 1.f) * (f1 - f0);
+    const double s = fK.f0 + std::clamp(p.x() / w, 0.f, 1.f) * (fK.f1 - fK.f0);
     if (e.kind == PointerEvent::Move) {
-      if (fDrag > 0) { fP[(size_t)fDrag] = std::clamp(s, f0 + .005, f1 - .005); changed(); }
+      if (fDrag > 0) { fK.cuts[(size_t)fDrag] = std::clamp(s, fK.f0 + .005, fK.f1 - .005); changed(); }
       return fDrag > 0;
     }
-    if (e.kind == PointerEvent::Up) { if (fDrag > 0) { fDrag = -1; std::sort(fP.begin(), fP.end()); changed(); } return true; }
+    if (e.kind == PointerEvent::Up) { if (fDrag > 0) { fDrag = -1; std::sort(fK.cuts.begin(), fK.cuts.end()); changed(); } return true; }
     if (e.kind != PointerEvent::Down) return false;
     int hit = -1;
     float d = 7;
-    for (size_t i = 1; i < fP.size(); ++i) { const float q = std::fabs((float)((fP[i] - f0) / (f1 - f0)) * w - p.x()); if (q < d) { d = q; hit = (int)i; } }
-    if (e.button == 1 || (e.mods & kAlt)) { if (hit > 0) { fP.erase(fP.begin() + hit); changed(); } return true; }
+    for (size_t i = 1; i < fK.cuts.size(); ++i) { const float q = std::fabs((float)((fK.cuts[i] - fK.f0) / (fK.f1 - fK.f0)) * w - p.x()); if (q < d) { d = q; hit = (int)i; } }
+    if (e.button == 1 || (e.mods & kAlt)) { if (hit > 0) { fK.cuts.erase(fK.cuts.begin() + hit); changed(); } return true; }
     if (hit > 0) { fDrag = hit; return true; }
-    if (e.clicks >= 2) { if (fP.size() < 64) { fP.push_back(s); std::sort(fP.begin(), fP.end()); changed(); } return true; }
-    auto L = slices();
+    if (e.clicks >= 2) { if (fK.cuts.size() < 64) { fK.cuts.push_back(s); std::sort(fK.cuts.begin(), fK.cuts.end()); changed(); } return true; }
+    auto L = fK.slices();
     fSel = -1;
     for (size_t i = 0; i < L.size(); ++i) if (s >= L[i].first && s < L[i].second) fSel = (int)i;
-    if (fSel >= 0) {
-      const clipfx::Buf a = part(L[(size_t)fSel]);
-      song::Engine& en = fApp.arrangement()->engine();
-      en.previewStop();
-      en.preview(a.ch[0], a.ch.size() > 1 ? a.ch[1] : std::vector<float>(), a.sr);
-    }
+    fK.hear(fApp, fSel);
     fPic->invalidate();
     return true;
   }
-  clipfx::Buf part(std::pair<double, double> s) const { return fB->slice((size_t)(s.first * fB->sr), (size_t)std::max(1.0, (s.second - s.first) * fB->sr)); }
-  void make(bool pads) {
-    song::Song* S = songOf(fApp);
-    auto L = slices();
-    const size_t all = L.size();
-    if (pads && L.size() > 16) L.resize(16);
-    if (!S || L.empty()) return;
-    const size_t steps = S->history().undoSteps().size();
-    std::vector<Value> list;
-    std::string err;
-    auto num = [](double v) { return Value::num(v); };
-    for (size_t i = 0; i < (pads ? 16 : L.size()); ++i) {
-      fm::ObjBuilder o;
-      const std::string name = "Slice " + std::to_string(i + 1);
-      if (pads) {
-        const bool on = i < L.size();
-        o.set(fm::key("type"), Value::str(on ? "smp" : "off"));
-        o.set(fm::key("name"), Value::str(on ? name : "Empty"));
-        for (auto [k, v] : {std::pair{"tune", 0.0}, {"dec", 1.0}, {"tone", .5}, {"lvl", .8}, {"pan", 0.0}}) o.set(fm::key(k), num(v));
-        o.set(fm::key("mute"), Value::boolean(false));
-        if (on) { o.set(fm::key("buf"), Value::str(fC.buf)); o.set(fm::key("s"), num(L[i].first)); o.set(fm::key("e"), num(L[i].second)); }
-      } else {  // each slice its own sound on one key
-        const clipfx::Buf a = part(L[i]);
-        const std::string b = S->addAudio(a.ch[0], a.ch.size() > 1 ? a.ch[1] : std::vector<float>(), a.sr, err);
-        if (b.empty()) { note->setText("Could not add the slices: " + err); return; }
-        o.set(fm::key("f"), Value::str(b));
-        for (const char* k : {"lo", "hi", "root"}) o.set(fm::key(k), num(36 + (double)i));
-        o.set(fm::key("vlo"), num(0));
-        o.set(fm::key("vhi"), num(127));
-        o.set(fm::key("name"), Value::str(name));
-      }
-      list.push_back(o.build());
-    }
-    std::vector<HeardNote> N;
-    for (size_t i = 0; i < L.size(); ++i) {
-      const double a = beat(L[i].first), z = std::min(beat(L[i].second), fC.len);
-      if (a < -1e-6 || a >= fC.len - 1e-6) continue;
-      N.push_back({std::max(0.0, a), std::max(.03, z - std::max(0.0, a)), .85, 36 + (int)i});
-    }
-    fApp.arrangement()->selTrack = S->trackIndex(fTrack);
-    const int t = cmds::addInstrumentTrack(fApp, pads ? "drums" : "sampler");
-    if (t < 0) return;
-    std::string nm = fC.name.empty() ? "Audio" : fC.name;
-    if (const size_t dot = nm.rfind('.'); dot != std::string::npos && dot > 0 && nm.size() - dot <= 5) nm.resize(dot);
-    nm += " slices";
-    S->editTrack(t, "Slice", [&](Value& v) {
-      Value inst = fm::objWith(v.get("inst"), fm::key(pads ? "pads" : "npz"), fm::makeArr(std::move(list)));
-      if (pads) inst = fm::objWith(inst, fm::key("psel"), num(0));
-      else inst = asRecorded(inst);
-      v = fm::objWith(fm::objWith(v, fm::key("name"), Value::str(nm)), fm::key("inst"), inst);
-      if (fClipToo->on() && !N.empty()) {
-        fm::ObjBuilder c;
-        c.set(fm::key("id"), Value::str(fm::edits::newId()));
-        c.set(fm::key("name"), Value::str(nm));
-        c.set(fm::key("start"), num(fC.start));
-        c.set(fm::key("len"), num(fC.len));
-        c.set(fm::key("off"), num(0));
-        c.set(fm::key("notes"), notesOf(N));
-        v = fm::objWith(v, fm::key("clips"), fm::makeArr({c.build()}));
-      }
-      return true;
-    });
-    S->squashSince(steps, pads ? "Slice to pads" : "Slice to the Sampler");
-    if (!pads) ensureZoneFiles(*S);
-    fApp.arrangement()->edited(true);
-    fApp.arrangement()->selectTrack(t);
-    note->setText(std::string(pads ? "Drum kit" : "Sampler") + " made with " + std::to_string(L.size()) + " slices" +
-                  (pads && all > 16 ? "; the first 16 went to the pads, use the Sampler for more" : "") + ". Undo takes it back.");
-  }
+  void make(bool pads) { if (const std::string t = fK.make(fApp, pads, fClipToo->on()); !t.empty()) note->setText(t); }
   AppCore& fApp;
-  std::string fId, fTrack, fMode = "hits";
-  std::shared_ptr<const clipfx::Buf> fB;
-  song::Clip fC;
-  double fSpb = .5, f0 = 0, f1 = 1, fGrid = .5;
-  int fParts = 8, fSel = -1, fDrag = -1;
-  bool fHeard = false;
-  std::vector<double> fP, fHits;
+  SliceCuts fK;
+  int fSel = -1, fDrag = -1;
   Pick* fGridV;
   View* fPartsV;
   Label* fCount;
@@ -773,28 +649,6 @@ void openAudioToMidi(AppCore& app, const std::string& id) {
 }
 void openSlicer(AppCore& app, const std::string& id) {
   if (auto b = soundOf(app, id)) openSheet(app, "slicer", std::make_unique<Slicer>(app, id, b));
-}
-
-bool sampleToSampler(AppCore& app, const std::string& name, const std::string& buf) {
-  song::Song* S = songOf(app);
-  if (!S || buf.empty()) return false;
-  const size_t steps = S->history().undoSteps().size();
-  const int t = cmds::addInstrumentTrack(app, "sampler");
-  if (t < 0) return false;
-  fm::ObjBuilder o;
-  o.set(fm::key("name"), Value::str(name));
-  o.set(fm::key("f"), Value::str(buf));
-  for (auto [k, x] : {std::pair{"lo", 0.0}, {"hi", 127.0}, {"root", 60.0}, {"vlo", 0.0}, {"vhi", 127.0}}) o.set(fm::key(k), Value::num(x));
-  S->editTrack(t, "To Sampler", [&](Value& v) {
-    const Value inst = fm::objWith(v.get("inst"), fm::key("npz"), fm::makeArr({o.build()}));
-    v = fm::objWith(fm::objWith(v, fm::key("name"), Value::str(name)), fm::key("inst"), asRecorded(inst));
-    return true;
-  });
-  S->squashSince(steps, "To Sampler");
-  ensureZoneFiles(*S);
-  app.arrangement()->edited(true);
-  app.arrangement()->selectTrack(t);
-  return true;
 }
 
 }  // namespace fn::rest

@@ -522,6 +522,7 @@ void ArrangeScreen::viewChanged() {
   if (fTempoRow && !fTempoRow->hidden()) fTempoRow->invalidate();
   if (sectionRow && !sectionRow->hidden()) sectionRow->invalidate();
   if (arcRow && !arcRow->hidden()) arcRow->invalidate();
+  if (onInClip) onInClip();
 }
 
 void ArrangeScreen::showArcRow(bool on) {

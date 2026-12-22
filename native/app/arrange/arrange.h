@@ -122,6 +122,7 @@ struct InClipEdit {
   virtual void paintClip(SkCanvas* c, const Ctx& x) = 0;
   virtual bool press(int phase, SkPoint p, uint32_t mods, int clicks) = 0;
   virtual void close() = 0;
+  virtual View* bar() = 0;                        // its round bar
 };
 
 class ArrangeScreen : public View, public ClipsHost {
@@ -592,9 +593,11 @@ class ArrangeScreen : public View, public ClipsHost {
   // task NGP8: a tool whose gestures live outside the arrangement (the Pitch tool): phase 0 press, 1 drag, 2 up, on an audio
   // clip (its rectangle in the timeline); false on the press = the arrangement handles it as the pointer would
   std::function<bool(int phase, const std::string& clipId, SkPoint p, const SkRect& clip, uint32_t mods, int clicks)> toolGesture;
+  std::function<void()> onInClip;  // an editor in a clip opened, closed or moved (the mode bar, rest/clip_modes.cpp)
   InClipEdit* inClip = nullptr;   // an editor that lives inside an audio clip (the Pitch tool, rest/pitch_bar.cpp)
   bool editingIn(const std::string& clipId) const { return inClip && !clipId.empty() && inClip->clipId() == clipId; }
   void rowsChanged() { updateRows(); viewChanged(); }
+  void showView(const ArrView& v) { fV = v; rowsChanged(); }
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }

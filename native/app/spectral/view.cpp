@@ -135,8 +135,10 @@ class SpecCanvas : public View {
   void hoverChanged() override { if (!hovered() && !fHoverText.empty()) { fHoverText.clear(); invalidate(top()); } }
   bool dragsLayer(SkPoint) const override { return false; }
   std::string describe() const override { return "spectrum picture"; }
-  SkRect plot() const { return SkRect::MakeLTRB(kLeft, kTop, std::max(kLeft + 10, bounds().width() - 6), std::max(kTop + 10, bounds().height() - 72)); }
+  SkRect plot() const { return bare ? bounds() : SkRect::MakeLTRB(kLeft, kTop, std::max(kLeft + 10, bounds().width() - 6), std::max(kTop + 10, bounds().height() - 72)); }
   SkRect top() const { return SkRect::MakeWH(bounds().width(), kTop); }
+  bool bare = false;                     // laid over the clip: only the picture, the arrangement scrolls and zooms
+  std::function<void(SkCanvas*)> over;   // drawn last (the song's playhead)
   double xb(float x) const { const SkRect P = plot(); return fB0 + (fB1 - fB0) * (x - P.left()) / P.width(); }
   float bx(double b) const { const SkRect P = plot(); return P.left() + (float)((b - fB0) / std::max(1e-9, fB1 - fB0) * P.width()); }
   double yh(float y) const {
@@ -152,6 +154,7 @@ class SpecCanvas : public View {
   void setView(double b0, double b1) {
     const double all = fHi - fLo, span = std::clamp(b1 - b0, std::min(0.05, all), all);
     b0 = std::clamp(b0, fLo, std::max(fLo, fHi - span));
+    if (bare && b0 == fB0 && b0 + span == fB1) return;
     fB0 = b0; fB1 = b0 + span;
     invalidate();
     moved();
@@ -194,6 +197,8 @@ class EditorBox : public Box {
     for (View* v = window()->focused(); v; v = v->parent()) mine = mine || v == this;
     if (!mine) return false;
     if ((e.key == Key::Delete || e.key == Key::Backspace) && fSelE >= 0) { removeEdit(fSelE); return true; }
+    if (fOnClose && (e.key == Key::Delete || e.key == Key::Backspace)) { if (fHasSel) apply(fDepth >= 60 ? "erase" : "att"); return true; }  // never the clip under it
+    if (fOnClose && e.key == Key::Space) return false;  // the song plays
     if (e.key == Key::Z && e.mods == kPrimary && fHasSel && !fCanvas->fDrag) { strokeBack(); return true; }
     if (e.key == Key::Space && !e.mods) { if (playing()) stop(); else play(); return true; }
     if (!e.mods)
@@ -204,6 +209,7 @@ class EditorBox : public Box {
   }
   // a low window: the picture gets lower first
   void fitTo(SkSize s) override {
+    if (fOnClose) return;
     const float h = std::clamp(s.height() - 390, 200.f, 400.f);
     if (h == fPicH || !fCanvas) return;
     fPicH = h;
@@ -265,7 +271,9 @@ class EditorBox : public Box {
     fPlay->setText("Play");
   }
   void setHead(double b) { const double was = head(); fPos = std::clamp(b, fCanvas->fLo, fCanvas->fHi); fCanvas->headMoved(was, fPos); }
-  void closeMe() { stop(); window()->closeLayer(this); }
+  std::function<void()> fOnClose;  // set = laid over the clip (embedSpectral): its owner takes it away
+  std::function<void()> fOnState;  // the tool or the selection changed
+  void closeMe() { stop(); if (fOnClose) fOnClose(); else window()->closeLayer(this); }
   // the model gets the change now; the picture (and the lists, when `lists`) follow at the next frame, so a widget is
   // never rebuilt from inside its own callback
   void writeSp(const std::string& label, bool withLists = true) {
@@ -292,6 +300,7 @@ class EditorBox : public Box {
     for (auto& [k, b] : fToolBtns) b->setOn(k == t);
     fBrush->setHidden(t != "brush");
     fTones->setHidden(t != "harm");
+    if (fOnState) fOnState();
     relayout();
   }
   void setWave(bool on) {
@@ -504,14 +513,14 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
   const double px4 = (bx(fB0 + 4) - bx(fB0));
   const int every = px4 < 24 ? 4 : 1;
   float lastText = -100;
-  for (double b = std::ceil(fB0 - 1e-6); b <= fB1 + 1e-6; b += every) {
+  if (!bare) for (double b = std::ceil(fB0 - 1e-6); b <= fB1 + 1e-6; b += every) {
     const float X = std::round(bx(b));
     const std::string bar = E.barOf(b);
     const bool first = bar.size() > 2 && bar.compare(bar.size() - 2, 2, ".1") == 0;
     line(X, P.top() - (first ? 9 : 5), X + 1, P.top(), first ? .35f : .14f);
     if (first && X - lastText > 34 && X < P.right() - 170) { c->drawString(bar.substr(0, bar.size() - 2).c_str(), X + 3, P.top() - 11, f, t); lastText = X; }
   }
-  if (!fHoverText.empty()) c->drawString(fHoverText.c_str(), P.right() - f.measureText(fHoverText.data(), fHoverText.size(), SkTextEncoding::kUTF8), P.top() - 11, f, t);
+  if (!bare && !fHoverText.empty()) c->drawString(fHoverText.c_str(), P.right() - f.measureText(fHoverText.data(), fHoverText.size(), SkTextEncoding::kUTF8), P.top() - 11, f, t);
   auto shade = [&](const Edit& e) {  // Wave view: an edit is a band of time
     double b0, b1, h0, h1;
     e.bounds(b0, b1, h0, h1, fNy * 2);
@@ -547,7 +556,7 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
     const float y = std::round(hy(fr));
     line(P.left(), y, P.right(), y + 1, .09f);
     const std::string s = fr >= 1000 ? fmt("%.0fk", fr / 1000) : fmt("%.0f", fr);
-    c->drawString(s.c_str(), P.left() - 6 - f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8), y + 3, f, t);
+    c->drawString(s.c_str(), bare ? P.left() + 4 : P.left() - 6 - f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8), bare ? y - 2 : y + 3, f, t);
   }
   if (noteRuler()) {  // task NGP7: the harmonic ruler
     static const char* nm[] = {"C", "A"};
@@ -564,8 +573,7 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
         c->drawString(s.c_str(), P.right() - 30, y - 2, f, t);
       }
   }
-  drawWave(all.bottom() - 36, 29);
-  drawHead();
+  if (!bare) { drawWave(all.bottom() - 36, 29); drawHead(); }
   // the edits (op colours; off = faint) and the selection (white dashed, harmonics blue)
   SkAutoCanvasRestore keep(c, true);
   c->clipRect(P);
@@ -613,6 +621,11 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
     c->drawString(s.c_str(), X + 4, Y, f, q);
   }
   if (E.fHasSel) shape(E.fSel, E.fSel.k == "harm" ? 0xff63ccff : 0xffffffff, true, E.fSel.k != "harm", 1.5f);
+  if (!fHoverText.empty() && bare) {
+    t.setColor(withAlpha(x.th.ink, .8f));
+    c->drawString(fHoverText.c_str(), P.right() - 8 - f.measureText(fHoverText.data(), fHoverText.size(), SkTextEncoding::kUTF8), P.top() + 14, f, t);
+  }
+  if (over) over(c);
 }
 
 double SpecCanvas::strongest(double b, double f) const {
@@ -731,6 +744,7 @@ bool SpecCanvas::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool SpecCanvas::scroll(const ScrollEvent& e, SkPoint p) {
+  if (bare) return false;
   double at = xb(p.x()), span = fB1 - fB0;
   if (std::fabs(e.dx) > std::fabs(e.dy)) {
     double d = -e.dx / std::max(1.f, bounds().width()) * span;
@@ -1116,7 +1130,7 @@ class SpectralEditor : public EditorBox {
 };
 
 SpectralEditor* openSpectral(Window& w, SpectralModel& m, const std::string& clipId) {
-  if (gEditor) { gEditor->stop(); w.closeLayer(gEditor); }
+  if (gEditor) gEditor->closeMe();
   auto box = std::make_unique<SpectralEditor>(m, clipId);
   SpectralEditor* e = box.get();
   e->build();
@@ -1125,6 +1139,35 @@ SpectralEditor* openSpectral(Window& w, SpectralModel& m, const std::string& cli
   e->load();
   return e;
 }
+SpectralEditor* embedSpectral(View* parent, SpectralModel& m, const std::string& clipId, std::function<void(SkCanvas*)> over, std::function<void()> onState, std::function<void()> onClose) {
+  if (gEditor) gEditor->closeMe();
+  SpectralEditor* e = parent->add<SpectralEditor>(m, clipId);
+  e->build();
+  for (auto& k : e->children()) if (k.get() != e->fCanvas) k->setHidden(true);
+  e->fCanvas->bare = true;
+  e->fCanvas->over = std::move(over);
+  e->padding(0).gap(0);
+  e->outset = 0;
+  e->floats = false;
+  YGNodeStyleSetPositionType(e->node(), YGPositionTypeAbsolute);
+  e->fOnState = std::move(onState);
+  e->fOnClose = std::move(onClose);
+  gEditor = e;
+  e->load();
+  return e;
+}
+void editorPlace(SpectralEditor* e, const SkRect& r, double b0, double b1) {
+  if (!e) return;
+  YGNodeStyleSetPosition(e->node(), YGEdgeLeft, r.left());
+  YGNodeStyleSetPosition(e->node(), YGEdgeTop, r.top());
+  e->width(r.width()).height(r.height());
+  e->fCanvas->width(r.width()).height(r.height());
+  e->fCanvas->setView(b0, b1);
+  e->relayout();
+}
+ui::View* editorView(SpectralEditor* e) { return e; }
+void editorGone(SpectralEditor* e) { if (e && gEditor == e) { e->stop(); gEditor = nullptr; } }
+std::string editorTool(SpectralEditor* e) { return e ? e->fTool : ""; }
 SpectralEditor* currentEditor() { return gEditor; }
 bool editorHasSelection(SpectralEditor* e) { return e && e->has(); }
 void editorSelect(SpectralEditor* e, const Edit& sel) { if (e) { e->fSel = sel; e->fSelE = -1; e->fHasSel = true; e->refreshButtons(); e->fCanvas->invalidate(); e->soon(); } }
@@ -1149,7 +1192,7 @@ frame::Json editorSp(SpectralEditor* e) { return e ? e->fSp : Json::object(); }
 
 void registerCommands(frame::Registry& r, Window& w, std::function<SpectralModel*()> model) {
   Window* win = &w;
-  auto sel = [] { return gEditor && gEditor->window() && gEditor->window()->hasLayer(gEditor) && gEditor->has(); };
+  auto sel = [] { return gEditor && gEditor->window() && (gEditor->fOnClose || gEditor->window()->hasLayer(gEditor)) && gEditor->has(); };
   frame::CommandDef c;
   c.id = "audio.spectral"; c.title = "Spectrum view of the clip"; c.group = "Audio"; c.keywords = "spectral editor spectrogram repair de-noise de-hum";
   c.run = [win, model] {

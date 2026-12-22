@@ -33,6 +33,7 @@ class PitchBar : public ui::View, public ui::InClipEdit {
   PitchBar(AppCore& app, ui::ArrangeScreen* s);
   bool open(const std::string& clipId);
   void close() override;
+  ui::View* bar() override { return this; }
   const std::string& clipId() const override { return fId; }
   int track() const override { return fId.empty() ? -1 : fTrack; }
   float rowH() const override;

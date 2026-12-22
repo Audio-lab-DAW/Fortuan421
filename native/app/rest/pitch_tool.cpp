@@ -17,6 +17,7 @@
 #include "json.h"
 #include "rest/rest.h"
 #include "rest/analysis.h"
+#include "rest/clip_modes.h"
 #include "rest/pitch_bar.h"
 #include "rest/rest_util.h"
 #include "spectral/view.h"
@@ -161,9 +162,11 @@ void installPitch(AppCore& app, Reg& C) {
   ui::ArrangeScreen* A = app.arrangement();
   PitchBar* B = A->add<PitchBar>(app, A);
   A->inClip = B;
+  installClipModes(app, B);
   spectral::notesHook() = [B](const std::string& id) { if (B->clipId() != id) B->open(id); };  // the Spectrum window's Notes button
   // the Pitch tool pressed on a clip: it opens there; inside the open clip the press belongs to its notes
-  A->toolGesture = [B](int phase, const std::string& id, SkPoint p, const SkRect&, uint32_t mods, int clicks) -> bool {
+  A->toolGesture = [A, B](int phase, const std::string& id, SkPoint p, const SkRect&, uint32_t mods, int clicks) -> bool {
+    if (A->inClip != B && A->editingIn(id)) return A->inClip->press(phase, p, mods, clicks) || phase > 0;  // Slices, Spectral
     if (B->clipId() == id) return B->press(phase, p, mods, clicks) || phase > 0;
     if (phase == 0) B->open(id);
     return true;

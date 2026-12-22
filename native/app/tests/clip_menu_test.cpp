@@ -27,9 +27,11 @@
 #include "clipfx/dock.h"
 #include "clipfx/pipeline.h"
 #include "rest/clip_menu.h"
+#include "rest/clip_modes.h"
 #include "rest/pitch_bar.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "spectral/view.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -874,6 +876,110 @@ void testWarpTools(Rig& R) {
   R.A->wzSens = .5;
 }
 
+// an audio clip opened in place: Clip, Warp, Pitch, Slices, Spectral under its bar; the view goes back at the end
+void testModes(Rig& R) {
+  R.fresh();
+  rest::ModeBar* M = rest::clipModes();
+  rest::SliceBar* K = rest::sliceBar();
+  using MB = rest::ModeBar;
+  const SkRect tl = R.A->timeline()->winRect();
+  auto y = [&](int t) { return tl.top() + R.A->rowTop(t) - R.A->view().y0 + R.A->rowHeight(t) * .55f; };
+  auto x = [&](const char* id, double beat) { return tl.left() + (float)((R.clip(id)->start + beat - R.A->view().x0) * R.A->view().ppb); };
+  auto twice = [&](float a, float b) { R.clickAt(a, b); R.clickAt(a, b, 0, 2); R.settle(); };
+  const ui::ArrView was = R.A->view();
+  const float row = R.A->rowHeight(0);
+  auto back = [&] { return R.A->view().ppb == was.ppb && R.A->view().x0 == was.x0 && R.A->view().y0 == was.y0 && R.A->rowHeight(0) == row && M->hidden(); };
+  auto go = [&](const char* n) {
+    ui::View* v = Rig::find(M, n);
+    if (!v) { check(false, std::string("no mode ") + n); return; }
+    R.clickAt(v->winRect().centerX(), v->winRect().centerY());
+    R.settle();
+  };
+  check(M->hidden(), "no clip open: no modes");
+  twice(x("c1", 3), y(0));
+  check(M->mode() == MB::Clip && !M->hidden() && M->clipId() == "c1", "a double-click opens the clip with its modes under the bar");
+  ui::AudioBar* B = R.A->audioBar();
+  check(!SkRect::Intersects(M->winRect(), B->winRect()) && tl.contains(M->winRect()), "the modes stand clear of the bar");
+  R.shot("mode_clip");
+  const double ppb = R.A->view().ppb;
+  go("Warp");
+  check(M->mode() == MB::Warp && R.A->warpClip == "c1" && !M->hidden(), "Warp");
+  R.shot("mode_warp");
+  go("Pitch");
+  check(!R.clip("c1")->warpOn, "Warp only looked at leaves the clip unwarped");
+  check(M->mode() == MB::Pitch && R.A->inClip->clipId() == "c1" && R.A->view().ppb > was.ppb, "Pitch");
+  go("Slices");
+  R.until([&] { return K->cuts().cuts.size() > 4; });
+  R.settle();
+  check(M->mode() == MB::Slices && K->cuts().slices().size() == 8, "Slices: a cut on every hit, " + std::to_string(K->cuts().slices().size()));
+  check(!SkRect::Intersects(M->winRect(), K->winRect()) && tl.contains(M->winRect()) && tl.contains(K->winRect()), "both bars in view");
+  R.shot("mode_slices");
+  size_t n = K->cuts().cuts.size();
+  twice(x("c1", 2.5), y(0));
+  check(K->cuts().cuts.size() == n + 1 && std::fabs(K->cuts().cuts[3] - 1.25) < .01, "a double-click adds a cut");
+  twice(x("c1", 2.5), y(0));
+  check(K->cuts().cuts.size() == n, "and on a cut takes it away");
+  const float a = x("c1", K->cuts().beat(K->cuts().cuts[3]));
+  R.at(PointerEvent::Move, a, y(0));
+  R.at(PointerEvent::Down, a, y(0));
+  for (int i = 1; i <= 5; ++i) R.at(PointerEvent::Move, a + i * 4, y(0));
+  R.at(PointerEvent::Up, a + 20, y(0));
+  R.settle();
+  check(std::fabs(x("c1", K->cuts().beat(K->cuts().cuts[3])) - a - 20) < 1.5f && R.clip("c1")->start == 0, "a cut is dragged, the clip stays");
+  const size_t tracks = R.S->tracks.size();
+  R.clickAt(Rig::find(K, "To Sampler")->winRect().centerX(), K->winRect().centerY());
+  R.settle();
+  const int nt = (int)R.S->tracks.size() - 1;
+  check(nt == (int)tracks && M->mode() == MB::Slices, "To Sampler makes a track, the clip stays open");
+  R.A->undo();
+  R.settle();
+  go("Spectral");
+  R.settle(.5);
+  auto* E = spectral::currentEditor();
+  check(M->mode() == MB::Spectral && E, "Spectral");
+  if (E) {
+    spectral::editorFlush(E);
+    R.settle(.3);
+    ui::View* pic = spectral::editorCanvas(E);
+    const SkRect pr = pic->winRect();
+    check(std::fabs(pr.left() - std::max(tl.left(), x("c1", 0))) < 2 && std::fabs(pr.right() - std::min(tl.right(), x("c1", 8))) < 2, "the picture lies on the clip");
+    const SkPoint q = spectral::editorAt(E, 2, 1000);
+    check(std::fabs(q.x() - x("c1", 2)) < 2, "a beat of the picture is the same beat of the clip");
+    R.shot("mode_spectral");
+    const SkPoint q0 = spectral::editorAt(E, 1.9, 4000), q1 = spectral::editorAt(E, 2.4, 300);
+    R.at(PointerEvent::Move, q0.x(), q0.y());
+    R.at(PointerEvent::Down, q0.x(), q0.y());
+    R.at(PointerEvent::Move, (q0.x() + q1.x()) / 2, (q0.y() + q1.y()) / 2);
+    R.at(PointerEvent::Move, q1.x(), q1.y());
+    R.at(PointerEvent::Up, q1.x(), q1.y());
+    R.settle();
+    check(spectral::editorHasSelection(E), "a box is drawn on the clip");
+    R.shot("mode_spectral_box");
+    KeyEvent del;
+    del.down = true;
+    del.key = Key::Delete;
+    R.app->key(del);
+    R.settle();
+    check(R.clip("c1") && R.val("c1").get("cd").get("sp").get("edits").size() == 1, "Delete takes the sound out, not the clip");
+    R.A->scrollBy(1, 0);
+    R.settle();
+    check(std::fabs(spectral::editorAt(E, 3, 1000).x() - x("c1", 3)) < 2, "the picture follows when the view moves");
+  }
+  KeyEvent esc;
+  esc.down = true;
+  esc.key = Key::Escape;
+  for (int i = 0; i < 3 && M->mode() != MB::None; ++i) { R.app->key(esc); R.settle(); }
+  check(back() && !spectral::currentEditor(), "Escape leaves; the view is as it was before the double-click");
+  twice(x("c1", 3), y(0));
+  check(std::fabs(R.A->view().ppb - ppb) < 1e-6, "and opens the same way again");
+  go("Slices");
+  go("Clip");
+  check(M->mode() == MB::Clip && B->clipId() == "c1", "from Slices back to Clip");
+  B->close();
+  R.settle();
+  check(back(), "and out: the first view");
+}
+
 // the Pitch tool on the clip: c2 is four plain tones C4 E4 G4 C5, a second each
 void testPitch(Rig& R) {
   R.fresh();
@@ -1022,6 +1128,7 @@ int main(int argc, char** argv) {
       testEditor(R);
       testPitch(R);
       testWarpTools(R);
+      testModes(R);
     }
     testDock(R);
   }
