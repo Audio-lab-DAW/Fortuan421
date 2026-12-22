@@ -298,6 +298,8 @@ class Song {
   std::string sceneJson(double sampleRate, const std::string& audioDir) const;
   // the same with only these tracks audible (a stem export: every other track is muted, group and return buses stay)
   std::string sceneJsonOnly(double sampleRate, const std::string& audioDir, const std::vector<std::string>& trackIds) const;
+  // the same for a changed copy of this song (the assistant hears a change before it makes it); no ids = all tracks
+  std::string sceneJsonOf(const fm::Value& song, double sampleRate, const std::string& audioDir, const std::vector<std::string>& trackIds = {}) const;
 
   // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC
   // part), and as a WAV into the audio folder now so the engine plays it. Returns the buffer id ("" = failed).

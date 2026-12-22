@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -13,6 +14,8 @@
 #include "pianoroll/piano_roll.h"
 #include "clipfx/install.h"
 #include "cmds/more_commands.h"
+#include "rest/analysis.h"
+#include "rest/rest_util.h"
 #include "rest/rest.h"
 #include "lessons/lessons.h"
 #include "workshop/workshop.h"
@@ -318,6 +321,51 @@ ai::SongBridge AppCore::songBridge() {
   b.setBpm = [this](double v) { fArr->setBpm(v); };
   b.playing = [this] { return fArr->playing(); };
   b.selectedTrack = [this] { return fArr->song() ? fArr->selTrack : -1; };
+  b.edited = [this] { fArr->edited(true); };
+  b.selectTrack = [this](int t) { if (fArr->song() && t >= 0 && t < (int)fArr->song()->tracks.size()) fArr->selectTrack(t); };
+  b.selectedClips = [this] { return fArr->selected(); };
+  b.openClip = [this] { return fArr->pianoRoll() && fArr->pianoRoll()->isOpen() ? fArr->pianoRoll()->clipId : std::string(); };
+#ifndef __EMSCRIPTEN__  // the browser preview has no sound engine to listen with
+  struct Heard { fm::Value of; song::Song song; };
+  b.listen = [this, heard = std::make_shared<std::unique_ptr<Heard>>()](const fm::Value& v, const std::vector<std::string>& ids, double from, double to, double tail, std::function<void(const std::string&)> done) {
+    song::Song* s = fArr->song();
+    if (!s) return done("");
+    static const std::string own = "/ear-" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + "-";  // two open apps share the folder
+    static int n = 0;
+    // the lanes and modulators of the song that is heard (v), not of the open one, and only those of the tracks that sound
+    auto same = [&](const char* k) { return (*heard)->of.get(k).sameNode(v.get(k)); };
+    if (!*heard || !same("tracks") || !same("pauto") || !same("pautoOff")) {
+      *heard = std::make_unique<Heard>();
+      (*heard)->of = v;
+      (*heard)->song.openValue(v, "");
+    }
+    song::Song::AutoArgs lanes;
+    lanes.only = ids;
+    song::Engine::BounceJob j;
+    j.scene = s->sceneJsonOf(v, 48000, s->audioDir(), ids);
+    j.autoList = (*heard)->song.autoListJson(lanes);
+    j.out = rest::renderDir() + own + std::to_string(++n) + ".wav";
+    j.from = from;
+    j.to = to;
+    j.tail = tail;
+    j.rate = 48000;
+    rest::bouncePending(*this, 1);
+    fArr->engine().bounce(j, rest::renderDir(), [this, done, out = j.out](bool ok, std::string) {
+      rest::bouncePending(*this, -1);
+      done(ok ? out : "");
+    });
+  };
+#endif
+  // several tracks are meant by selecting clips on them; else it is the selected track
+  b.selectedTracks = [this] {
+    std::vector<int> out;
+    song::Song* s = fArr->song();
+    if (!s) return out;
+    for (int t = 0; t < (int)s->tracks.size(); ++t)
+      for (auto& c : s->tracks[t].clips) if (fArr->sel.count(c.id)) { out.push_back(t); break; }
+    if (out.size() < 2) { out.clear(); if (fArr->selTrack >= 0 && fArr->selTrack < (int)s->tracks.size()) out.push_back(fArr->selTrack); }
+    return out;
+  };
   // task NGP3: Add a Cortex track / Add Cortex or Synapse to the selected track (track -2 = a new instrument track)
   b.addDevice = [this](int t, const std::string& type) {
     if (t == -2) { bool ok = cmds::addInstrumentTrack(*this, type) >= 0; if (ok) showDevices(true); return ok; }

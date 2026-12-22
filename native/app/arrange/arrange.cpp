@@ -228,6 +228,7 @@ void ArrangeScreen::songChanged(bool reload) {
 void ArrangeScreen::reloadEngine() {
   if (!fSong) return;
   if (fEngine->loading()) { fReloadAgain = true; wake(); return; }
+  fReloadAt = 0;
   std::error_code ec;
   std::filesystem::create_directories(fWorkDir, ec);
   prepareWarps();
@@ -239,6 +240,14 @@ void ArrangeScreen::reloadEngine() {
   fEngine->load(scene, fWorkDir, [this](bool ok, std::string res) {
     stats.loadOk = ok;
     stats.lastLoad = res;
+    if (!ok && res.find("\"exporting\":true") != std::string::npos) {  // an export or the assistant's listening runs: load after it
+      fStatus->setText(fEngine->name() + ": rendering…");
+      fReloadAt = -1;  // tick() sets the time
+      ++stats.loadsLater;
+      fReloadAgain = false;
+      wake();
+      return;
+    }
     if (fSong) { fEngine->setLoop(fSong->loopOn, fSong->loopA, fSong->loopB); pushAuto(true); if (fMode == Mode::Live) fLive->activate(); }
     fStatus->setText(ok ? fEngine->name() + (fEngine->hasSound() ? ": ready" : "") : "Sound: " + res.substr(0, 120));
     if (!ok && window()) window()->notify("421Thalamus could not load the song: " + res.substr(0, 200), 3);
@@ -352,6 +361,8 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
 bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
   fEngine->poll();
+  if (fReloadAt < 0) fReloadAt = now + 1;
+  else if (fReloadAt > 0 && now >= fReloadAt) reloadEngine();
   const bool pl = fEngine->playing();
   if (fSong && (pl || fWasPlaying)) {
     double b = fEngine->beat(now);
@@ -427,7 +438,7 @@ bool ArrangeScreen::tick(double now) {
   fWasPlaying = pl;
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
-  if (pl || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
+  if (pl || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail) return true;
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;

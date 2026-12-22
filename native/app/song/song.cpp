@@ -682,8 +682,13 @@ std::string Song::wavPath(const std::string& buf) const {
 std::string Song::sceneJson(double sr, const std::string& audioDir) const { return sceneFrom(value(), sr, audioDir); }
 
 std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const std::vector<std::string>& ids) const {
+  return sceneJsonOf(value(), sr, audioDir, ids);
+}
+
+std::string Song::sceneJsonOf(const Value& S, double sr, const std::string& audioDir, const std::vector<std::string>& ids) const {
+  if (ids.empty()) return sceneFrom(S, sr, audioDir);
   // every other track (not group / return buses: they carry the kept tracks and the returns' share) is muted, solo off
-  Value S = value(), T = S.get("tracks");
+  Value T = S.get("tracks");
   std::vector<Value> out;
   for (size_t i = 0; i < T.size(); ++i) {
     Value t = T.at(i);

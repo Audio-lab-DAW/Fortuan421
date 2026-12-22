@@ -172,6 +172,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_ngp8_test --out nui-out/ngp8 --engine | tee ngp8.txt
           { echo "### Linux racks, pitch, sync, computer sound"; echo; echo '```'; grep -v '^ok' ngp8.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The assistant's listening skills (mix check, balance, EQ room, mastering, mono, vocals, fix-it list)
+        run: |
+          set -o pipefail
+          build/fortuan_native_listen_test --out nui-out/listen | tee listen.txt
+          { echo "### Linux assistant listening skills"; echo; echo '```'; grep '^FAIL\|checks' listen.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Lanes and modulators for every knob (dials, Touch and Latch; exports through the engine)
         run: |
           set -o pipefail

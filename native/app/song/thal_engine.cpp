@@ -274,13 +274,19 @@ class ThalEngine : public Engine {
   }
   static std::string num(double v) { char b[48]; std::snprintf(b, sizeof b, "%.9g", v); return b; }
   void bounce(const BounceJob& j, const std::string& dir, std::function<void(bool, std::string)> done) override {
-    std::string scene = dir + "/export-scene.json";
+    // a file of its own: another open copy of the app may render from the same folder at the same time
+    static const std::string own = std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
+    static std::atomic<int> n{0};
+    std::string scene = dir + "/export-scene-" + own + "-" + std::to_string(++n) + ".json";
     { std::ofstream f(scene, std::ios::binary); f << j.scene; }
     fProgress = 0;
     ask("{\"cmd\":\"bounce\",\"scene\":\"" + esc(scene) + "\",\"out\":\"" + esc(j.out) + "\",\"from\":" + num(j.from) + ",\"to\":" +
             num(j.to) + ",\"tail\":" + num(j.tail) + ",\"rate\":" + num(j.rate) +
             (j.autoList.empty() ? std::string() : ",\"auto\":\"" + esc(j.autoList) + "\"") + "}",
-        std::move(done));
+        [scene, done = std::move(done)](bool ok, std::string res) {
+          std::remove(scene.c_str());
+          done(ok, std::move(res));
+        });
   }
   double bounceProgress() const override { return fProgress; }
   void cancelBounce() override {

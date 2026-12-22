@@ -7,6 +7,7 @@
 #include <fstream>
 
 #include "../engine/jobs/aj_pitch.h"
+#include "ai/studio.h"
 #include "frame/frame.h"
 #include "song/song.h"
 #include "edits.h"
@@ -53,14 +54,34 @@ AiServices::AiServices(ui::Window& w, frame::AppFrame& f, SongBridge b, std::uni
   assistant.settings.provider = f.prefs.get("assistant.provider").str("claude");
   assistant.settings.model = f.prefs.get("assistant.model").str("");
   assistant.settings.stopUsd = f.prefs.get("assistant.stopUsd").num(200);
+  // the production skills get a sentence first; the built-in ones answer what is left
+  studio = std::make_unique<Studio>(*this);
+  Skill cmp;
+  cmp.id = "versions";
+  cmp.title = "Versions to compare";
+  cmp.local = [this](const std::string& t) { return studio->compareRule(t); };
+  skills.add(std::move(cmp));
+  addMixSkills(*studio);
+  addArrangeSkills(*studio);
+  addWriteSkills(*studio);
+  addListenSkills(*studio);
+  addCheckSkills(*studio);
+  addFixSkills(*studio);
   addBuiltInSkills(skills, bridge, f.cmds, *this);
+  // one undo step per answer, whatever it took
+  assistant.undoSteps = [this]() -> size_t { song::Song* s = studio->song(); return s ? s->history().undoSteps().size() : 0; };
+  assistant.joinSteps = [this](size_t since) {
+    song::Song* s = studio->song();
+    if (s && s->squashSince(since, "Assistant")) { studio->restamp(); if (bridge.edited) bridge.edited(); }
+  };
+  assistant.answered = [this](const std::string& skill) { studio->lastSkill = skill; };
   // the listening results of earlier runs
   std::ifstream in(fs::u8path(dir + "/samples.json"));
   if (in) samples.load(frame::Json::parse(std::string((std::istreambuf_iterator<char>(in)), {})));
   registerCommands();
 }
 
-AiServices::~AiServices() { jobs.cancelAll(); }
+AiServices::~AiServices() { jobs.cancelAll(); }  // here, where Studio is complete
 
 void AiServices::kick() { if (fPump) fPump->kick(); }
 

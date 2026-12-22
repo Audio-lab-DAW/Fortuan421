@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "ai/assistant.h"
+#include "value.h"
 #include "ai/generate.h"
 #include "ai/listen.h"
 #include "ai/mix.h"
@@ -38,7 +39,15 @@ struct SongBridge {
   std::function<std::string(const std::vector<GNote>&, const std::string& name)> writeNotes;
   // new audio tracks from files (stems); returns what happened in words
   std::function<std::string(const std::vector<std::string>& wavs, const std::string& name)> addAudio;
-
+  // the production skills (studio.h)
+  std::function<void()> edited;                                        // the song was changed: screen and engine follow
+  std::function<std::vector<int>()> selectedTracks;                    // the tracks of the selection, in song order
+  std::function<void(int track)> selectTrack;
+  std::function<std::vector<std::string>()> selectedClips;             // clip ids
+  // a render of `song` (a changed copy of the open one) to a WAV file, off the speakers: these tracks (none = all), beats
+  std::function<void(const fm::Value& song, const std::vector<std::string>& tracks, double from, double to, double tail,
+                     std::function<void(const std::string& wav)> done)> listen;  // "" = it did not work
+  std::function<std::string()> openClip;                               // the clip in the piano roll ("" = closed)
 };
 
 // The notes as a Standard MIDI File (type 0, 480 ticks per beat).
@@ -54,6 +63,7 @@ std::vector<TrackStats> measureSong(song::Song& s, const std::string& audioDir, 
 void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, struct AiServices& ai);
 
 class JobPump;
+class Studio;
 
 struct AiServices {
   AiServices(ui::Window& w, frame::AppFrame& f, SongBridge bridge, std::unique_ptr<Http> http = makePlatformHttp(),
@@ -72,6 +82,7 @@ struct AiServices {
   CortexStore cortex;
   SampleLibrary samples;
   Skills skills;
+  std::unique_ptr<Studio> studio;  // the production skills' shared part
   Assistant assistant;
   std::string platform, dir;  // settings folder of the app
 

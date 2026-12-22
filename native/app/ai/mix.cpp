@@ -38,15 +38,20 @@ double db(double p) { return 10 * std::log10(std::max(p, 1e-12)); }
 std::string f1(double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return b; }
 }  // namespace
 
-double integratedLufs(const Audio& a) {
-  if (!a.frames()) return -120;
-  const size_t n = a.frames(), blk = (size_t)(a.sr * .4), hop = (size_t)(a.sr * .1);
-  std::vector<std::vector<float>> k(a.ch.size(), std::vector<float>(n));
+std::vector<std::vector<float>> kWeighted(const Audio& a) {
+  std::vector<std::vector<float>> k(a.ch.size(), std::vector<float>(a.frames()));
   for (size_t c = 0; c < a.ch.size(); ++c) {
     Biquad s, h;
     kWeight(a.sr, s, h);
-    for (size_t i = 0; i < n; ++i) k[c][i] = h.run(s.run(a.ch[c][i]));
+    for (size_t i = 0; i < k[c].size(); ++i) k[c][i] = h.run(s.run(a.ch[c][i]));
   }
+  return k;
+}
+
+double integratedLufs(const Audio& a) {
+  if (!a.frames()) return -120;
+  const size_t n = a.frames(), blk = (size_t)(a.sr * .4), hop = (size_t)(a.sr * .1);
+  const std::vector<std::vector<float>> k = kWeighted(a);
   std::vector<double> z;
   for (size_t o = 0; o + blk <= n; o += hop) {
     double sum = 0;

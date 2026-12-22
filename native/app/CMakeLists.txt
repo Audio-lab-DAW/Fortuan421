@@ -109,7 +109,8 @@ add_library(fn_core STATIC
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
   pianoroll/extras.cpp pianoroll/piano_roll_more.cpp pianoroll/in_clip.cpp
   ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
-  ai/skills.cpp ai/screens.cpp ai/ai.cpp
+  ai/skills.cpp ai/screens.cpp ai/ai.cpp ai/rx.cpp ai/song_edit.cpp ai/studio.cpp ai/measure.cpp ai/ear.cpp ai/moves.cpp ai/skills_listen.cpp ai/skills_checks.cpp ai/skills_fixit.cpp ai/skills_mix.cpp ai/skills_arrange.cpp
+  ai/skills_write.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
 # stage 15 (ai/): the platform's network + key store, ONNX Runtime's C API header (the library itself is downloaded on first
 # use), the engine's listening maths (native/engine/jobs/aj_listen.h over al::js maths)
@@ -309,6 +310,9 @@ if(NOT EMSCRIPTEN)
     add_executable(fortuan_native_ngp8_test tests/ngp8_test.cpp)
     target_compile_definitions(fortuan_native_ngp8_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
     target_link_libraries(fortuan_native_ngp8_test PRIVATE fn_engine)
+    # the assistant's listening skills on a song played by the real engine
+    add_executable(fortuan_native_listen_test tests/listen_test.cpp)
+    target_link_libraries(fortuan_native_listen_test PRIVATE fn_engine)
   endif()
   add_executable(fortuan_native_ngp3_test tests/ngp3_test.cpp)
   target_compile_definitions(fortuan_native_ngp3_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
@@ -357,6 +361,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME ngp7 COMMAND fortuan_native_ngp7_test --out ${CMAKE_BINARY_DIR}/ngp7-out)
   if(FN_ENGINE)
     add_test(NAME ngp8 COMMAND fortuan_native_ngp8_test --out ${CMAKE_BINARY_DIR}/ngp8-out --engine)
+    add_test(NAME listen COMMAND fortuan_native_listen_test --out ${CMAKE_BINARY_DIR}/listen-out)
   endif()
   add_test(NAME knobs COMMAND fortuan_native_knobs_test --out ${CMAKE_BINARY_DIR}/knobs-out)
   add_test(NAME lessons COMMAND fortuan_native_lessons_test --out ${CMAKE_BINARY_DIR}/lessons-out)

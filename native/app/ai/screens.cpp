@@ -9,6 +9,7 @@
 #include <filesystem>
 
 #include "ai/ai.h"
+#include "ai/studio.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
 #include "include/core/SkCanvas.h"
@@ -232,7 +233,8 @@ class AssistantView : public Panel {
     fProv->setColor(0xff9aa0b0);
     auto* gear = head()->add<Button>("⚙", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); });
     gear->tip = "Assistant settings";
-    head()->add<Button>("↶", [this] { fAi.assistant.undoLast(); })->tip = "Undo the last answer's changes";
+    fUndo = head()->add<Button>("↶", [this] { fAi.assistant.undoLast(); });
+    fUndo->tip = "Undo the last answer's changes";
     head()->add<Button>("Clear", [this] { fAi.assistant.clear(); });
     // settings (hidden until ⚙)
     fSettings = add<View>();
@@ -243,6 +245,18 @@ class AssistantView : public Panel {
     fScroll->height(360);
     fList = fScroll->content();
     fList->gap(6).padding(2);
+    fVersions = add<View>();  // the versions being compared: A / B / C, off, keep
+    fVersions->row().wrap().gap(4);
+    fFixes = add<View>();  // the newest fix-it list: a button per item, lit while its change is in the song
+    fFixes->row().wrap().gap(4);
+    // everything the assistant can do without an AI, by kind of work
+    View* tabs = add<View>();
+    tabs->row().wrap().gap(4);
+    for (const char* t : {"Mix", "Dynamics", "Write", "Arrange", "Sound"}) {
+      auto* b = tabs->add<Button>(t);
+      b->onClick = [this, b, t = std::string(t)] { openTab(t, b); };
+      b->tip = std::string("What I can do: ") + t;
+    }
     fChips = add<View>();
     fChips->row().wrap().gap(4);
     for (auto& c : fAi.skills.chips()) fChips->add<Button>(c, [this, c] { fAi.assistant.send(c); });
@@ -282,12 +296,76 @@ class AssistantView : public Panel {
       else fList->add<Bubble>(x.text, 0xff3a1c1f, 0xffffc4c4);
     }
     if (fAi.assistant.busy()) fList->add<Label>("thinking…", 1, Label::Mut);
+    fUndo->alpha = fAi.assistant.canUndo() ? 1.f : .45f;
+    showVersions();
+    showFixes();
     relayout();
     fScroll->scrollTo(1e6f);
   }
   std::string describe() const override { return "assistant"; }
 
  private:
+  void openTab(const std::string& tab, Button* at) {
+    std::vector<ui::MenuItem> items;
+    // the sentences name bar 17 (or 9); in a shorter song it is a bar half way
+    const song::Song* s = fAi.studio->song();
+    const int bars = s ? (int)std::ceil(s->endBeat / 4 - 1e-6) : 32;
+    auto fit = [&](std::string p) {
+      for (int b : {17, 9})
+        if (const size_t at = p.find("bar " + std::to_string(b)); at != std::string::npos && bars < b) p.replace(at + 4, b == 17 ? 2 : 1, std::to_string(std::max(2, bars / 2 + 1)));
+      return p;
+    };
+    for (auto& sk : fAi.skills.list())
+      for (auto& m : sk.menu) {
+        if (m.tab != tab) continue;
+        auto it = std::find_if(items.begin(), items.end(), [&](const ui::MenuItem& x) { return x.label == m.section; });
+        if (it == items.end()) { items.push_back({m.section, {}}); it = items.end() - 1; }
+        const std::string p = fit(m.phrase);
+        it->kids.push_back({p, [this, p] { sendText(p); }});
+      }
+    if (!items.empty()) ui::openMenu(*window(), items, {at->winRect().left(), at->winRect().bottom()});
+  }
+  void showVersions() {
+    fVersions->clearChildren();
+    VariantSet* vs = fAi.studio->set();
+    fVersions->setHidden(!vs);
+    if (!vs) return;
+    auto say = [this](const std::string& t) { return [this, t] { fAi.assistant.send(t); }; };
+    for (size_t i = 0; i < vs->v.size(); ++i) {
+      const std::string l(1, (char)('A' + i));
+      auto* b = fVersions->add<Button>(l + "  " + vs->v[i].name, say("Switch to " + l));
+      b->setOn((int)i == vs->cur);
+      b->tip = vs->v[i].note;
+    }
+    auto* off = fVersions->add<Button>("Off", say("Compare off"));
+    off->setOn(vs->cur < 0);
+    off->tip = "Hear the song without any of them";
+    if (vs->cur >= 0) {
+      const std::string l(1, (char)('A' + vs->cur));
+      fVersions->add<Button>("Keep " + l, say("Keep " + l))->tip = "Keep this one and stop comparing";
+    }
+  }
+  void showFixes() {
+    fFixes->clearChildren();
+    const auto& l = fAi.studio->fixes;
+    size_t can = 0, open = 0;
+    if (l) for (auto& it : l->items) if (it.move || it.run) { ++can; open += !fAi.studio->isDone(it); }
+    fFixes->setHidden(!l);
+    if (!l) return;
+    auto say = [this](const std::string& t) { return [this, t] { sendText(t); }; };
+    for (size_t i = 0; i < l->items.size(); ++i) {
+      const FixItem& it = l->items[i];
+      if (!it.move && !it.run) continue;
+      const std::string n = std::to_string(i + 1);
+      const bool on = fAi.studio->isDone(it);
+      auto* b = fFixes->add<Button>(n, say((on ? "Undo " : "Fix ") + n));
+      b->setOn(on);
+      b->tip = (on ? "Take back: " : "") + it.fix;
+    }
+    if (open) fFixes->add<Button>("Fix next", say("Fix next"))->tip = "Do the most urgent item that is open";
+    fFixes->add<Button>("Re-check", say("Re-check"))->tip = "Listen again and make a new list";
+    fFixes->add<Button>("Close list", [this] { fAi.studio->fixes = nullptr; rebuild(); })->tip = "Put the list away; what was done stays";
+  }
   void buildSettings() {
     auto& st = fAi.assistant.settings;
     View* r1 = fSettings->add<View>();
@@ -341,7 +419,8 @@ class AssistantView : public Panel {
   }
   AiServices& fAi;
   Label *fProv = nullptr, *fSpend = nullptr;
-  View *fSettings = nullptr, *fList = nullptr, *fChips = nullptr;
+  View *fSettings = nullptr, *fList = nullptr, *fChips = nullptr, *fVersions = nullptr, *fFixes = nullptr;
+  Button* fUndo = nullptr;
   ScrollView* fScroll = nullptr;
   ui::TextField *fField = nullptr, *fKey = nullptr;
   Button *fProvBtn = nullptr, *fModelBtn = nullptr;
