@@ -701,6 +701,10 @@ class Slicer : public Sheet {
     S->editTrack(t, "Slice", [&](Value& v) {
       Value inst = fm::objWith(v.get("inst"), fm::key(pads ? "pads" : "npz"), fm::makeArr(std::move(list)));
       if (pads) inst = fm::objWith(inst, fm::key("psel"), num(0));
+      else {  // every slice whole, once and as recorded: not with the sound a new Sampler starts with
+        for (auto [k, x] : {std::pair{"tune", 0.0}, {"start", 0.0}, {"end", 1.0}, {"a", .001}, {"s", 1.0}, {"cut", 20000.0}, {"fenv", 0.0}, {"lfoa", 0.0}, {"gain", .8}}) inst = fm::objWith(inst, fm::key(k), num(x));
+        inst = fm::objWith(fm::objWith(inst, fm::key("mode"), Value::str("oneshot")), fm::key("loop"), Value::boolean(false));
+      }
       v = fm::objWith(fm::objWith(v, fm::key("name"), Value::str(nm)), fm::key("inst"), inst);
       if (fClipToo->on() && !N.empty()) {
         fm::ObjBuilder c;
