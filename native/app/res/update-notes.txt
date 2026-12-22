@@ -5,6 +5,7 @@ v1.834 You can also add VST3 plug-ins from the Mixer's add-effect menu, from the
 v1.834 The song overview is back. Zoom out past the far end, or press Shift+O, and the whole song shows: every track, faint notes and waves in the clips, all automation as clear hairlines, and the master's loudness at the very bottom.
 v1.834 In the overview, click a clip to select it (Shift-click adds more), double-click a spot to zoom far in there, and press Esc to go back to where you were. Settings, Arrange can switch off that zooming out opens it.
 v1.834 The Automation editor is complete again: choose the range it works on (selection, selected dots, clip, loop, whole lane or 1 to 32 bars), with Phase, Shift dots, Ramp, a Bend box and Reset. The window floats and follows the clip you click, and undo works while it is open.
+v1.834 The Automation editor saves up to 12 shapes of your own, and has more shapes (Swell, Smooth random, Pump, Pluck, Bounce and others), Length, cycles per bar or in Hz, Speed ramp and Curve.
 v1.834 A right-click on an automation dot removes it at once. Shift or Cmd with a right-click selects it.
 v1.834 Every channel in the Mixer shows its track's picture before the number, the same one as in the track list.
 v1.834 Recent songs on the start screen are large pictures of their arrangement. The picture is saved in every song file: the arrangement goes from edge to edge, with the name, number of tracks, tempo and length much bigger, and the 4:2:1 planets softly behind them. A song saved with an earlier version gets the new picture when you save it again.
@@ -22,6 +23,11 @@ v1.834 Warp view: up to five audio clips right above each other warp together. P
 v1.834 Warp view: hold Shift over the piece between two markers and drag to slide it left or right.
 v1.834 While you edit notes inside a clip, Shift-click other clips to see them behind the notes: note clips show their notes, audio clips their wave. Pick as many as you like; Shift-click again takes one away.
 v1.834 The Ghost and wave buttons are now only in the large note window.
+v1.834 Inside the clip, the velocity control now sits to the right of the keys, so it no longer covers the lowest ones.
+v1.834 Pro EQ has a much larger graph. Every band is a filled shape in its own colour, the yellow line shows the sum, and the grid shows every frequency line.
+v1.834 Pro EQ: drag the yellow line up or down to make a band in one move. With the mouse over the graph, the loudest peaks of the sound get a mark, and a drag from a mark makes a narrow band right there.
+v1.834 Pro EQ: the band's shape is picked from eight small pictures instead of a menu. On, Solo, Dynamic, Stereo / Mid / Side and remove stand in one row, and a band only shows the dials its shape uses.
+v1.834 Pro EQ: Ctrl (Cmd) + drag a dot changes its width, cuts can be 72 and 96 dB steep, and Display has a gain range for the graph (6, 12, 24 or 30 dB).
 v1.834 The bar at the bottom is calmer: no light on it, no solo lamp, and the view you are in is solid blue.
 v1.834 Loudness has its own button beside the Mixer, with the number and your target.
 v1.834 The Mixer button has four looks, in Settings, Look. Scroll on it to change the master volume.
