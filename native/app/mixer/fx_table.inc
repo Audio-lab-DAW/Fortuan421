@@ -1,4 +1,4 @@
-// made by tools/native-app/mixer_fx_table.py from index.html (FXCAT, SDL_FX, SDL_INST) and native/model/params.json; do not edit
+// made by tools/native-app/mixer_fx_table.py from index.html (FXCAT, SDL_FX, SDL_INST) and native/model/params.json (the page is gone: edit here now)
 static const FxCat kFxCats[] = {
   {"Dynamics", {"comp", "glue", "limit", "gate", "ott", "mband", "trans", "deess", "side", "reson", "loud", "duck"}},
   {"EQ & filter", {"eq", "filter", "afilt", "comb"}},
@@ -6,8 +6,8 @@ static const FxCat kFxCats[] = {
   {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat"}},
   {"Modulation", {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf"}},
   {"Pitch & voice", {"pshift", "pcorr", "tuner", "vocoder"}},
-  {"MIDI", {"chord", "arp", "mutil"}},
-  {"Utility", {"imager", "spec"}},
+  {"MIDI", {"chord", "arp", "mutil", "bnotes"}},
+  {"Utility", {"util", "imager", "spec"}},
   {"Delay & space", {"hall", "clouds", "vdelay", "bdelay", "etape", "bhole"}},
   {"Stereo & utility", {"ftrot", "sdly"}},
   {"More", {"prism"}},
@@ -18,6 +18,7 @@ static const FxDef kFxDefs[] = {
   {"bdelay", "Bounce Delay", "BncDly", {}},
   {"bhole", "Black Hole", "BlkHole", {}},
   {"blur", "Blur", "Blur", {{"size", 0.35}, {"blur", 70.0}, {"hold", 40.0}, {"tone", 5000.0}, {"mix", 40.0}}},
+  {"bnotes", "Bouncy Notes", "BncNote", {}},
   {"chord", "Chord", "Chord", {{"strum", 0.0}, {"vel", 85.0}}},
   {"chorus", "Chorus / Flanger", "ChrFlng", {}},
   {"clip", "Clipper", "Clipper", {}},
@@ -63,6 +64,7 @@ static const FxDef kFxDefs[] = {
   {"trans", "Transient Shaper", "TrnShp", {}},
   {"tstop", "Tape Stop / Stutter", "TapStop", {}},
   {"tuner", "Tuner", "Tuner", {}},
+  {"util", "Utility", "Util", {}},
   {"vdelay", "Vector Delay", "VecDly", {}},
   {"vocoder", "Vocoder", "Vocoder", {}},
 };

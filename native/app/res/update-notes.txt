@@ -1,3 +1,4 @@
+v1.801 Arpeggiator, MIDI Toolkit and Bouncy Notes play now, for clips and live keys. New Sidechain button: pick the track a Compressor, Gate, Ducker and others listen to, shown in the routing map. New device: Utility.
 v1.800 One flat button style everywhere: the same shape, colour and corners in the top bar, tracks, Mixer, devices, piano roll and windows.
 v1.799 Settings: every row works now, and rows with nothing behind them are gone. New: pick the sound card, autosave, backups at each save, Time Machine versions, a question before quitting with unsaved changes, zoom keys, Mixer rows.
 v1.798 Controls button above the track headers: show or hide the picture, volume, pan and button row.
