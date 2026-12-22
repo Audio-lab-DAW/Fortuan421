@@ -10,6 +10,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
+#include "core/safe_text.h"
 #include "mixer/fader_looks.h"
 
 namespace fn::ui {
@@ -177,12 +178,12 @@ void lookText(SkCanvas* c, const Ctx& x, const std::string& s, float px, float b
   SkFont f = x.text.ui();
   f.setSize(size);
   if (bold) f.setEmbolden(true);
-  float w = f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
+  float w = utf8::width(f, s);
   if (w > maxW && w > 0) {
     f.setSize(std::max(7.f, size * maxW / w - 0.05f));
-    w = f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
+    w = utf8::width(f, s);
   }
-  c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, centre ? px - w / 2 : px, base, f, ink(col));
+  utf8::draw(c, s, centre ? px - w / 2 : px, base, f, ink(col));
 }
 
 void drawMixerLook(SkCanvas* c, const Ctx& x, const std::string& n, const SkRect& r, bool lit) {
