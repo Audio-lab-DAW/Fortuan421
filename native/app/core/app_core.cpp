@@ -151,6 +151,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (t == fDevTrack || !fArr->song()) return;
     fDevTrack = t;
     fDevices->setTrack(t);
+    if (fKeys) fKeys->refresh();  // its name in the keyboard's head
   };
   // task WLP: the web app's transport bar and Map go under the devices dock (the screen made them)
   if (auto bottom = fArr->takeBottom()) { fArrBottom = root->addChild(std::move(bottom)); fArrBottom->setHidden(true); }
@@ -181,6 +182,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 10b: the piano roll's own settings (tools, snap, key, quantize, capture, where it opens) live in Prefs
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
   fArr->pianoRoll()->applySettings(fFrame->prefs.text("pianoroll.state"));
+  // the keyboard piano: over the whole window, under menus and dialogs
+  fKeys = fUi.root()->add<ui::KeyPiano>(fArr);
+  fFrame->prefs.define("keyboard.state", frame::Json(std::string()));
+  fKeys->onSettings = [this] { if (const std::string s = fKeys->settings(); fFrame->prefs.text("keyboard.state") != s) fFrame->prefs.set("keyboard.state", frame::Json(s)); };
+  fKeys->onState = [this] { fArr->frameStateChanged(); };
+  fKeys->apply(fFrame->prefs.text("keyboard.state"));
   fArr->pianoRoll()->onKey = [this](int root, const std::string& scale) {  // the key belongs to the song; a MIDI Toolkit set to it hears it at once
     song::Song* s = fArr->song();
     if (!s) return;
@@ -611,6 +618,8 @@ void AppCore::pinch(const PinchEvent& e) {
 }
 
 void AppCore::key(const KeyEvent& e) {
+  // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
+  if (fKeys && (!e.down || !((fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen())) && fKeys->keyEvent(e)) return;
   if (fUi.key(e)) return;
   if (!e.down || !(e.mods & kPrimary)) {
     if (e.down && e.key == Key::F11) command(Command::FullScreen);

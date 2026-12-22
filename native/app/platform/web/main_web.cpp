@@ -43,6 +43,15 @@ bool isMac() {
   return EM_ASM_INT({ return /Mac|iPhone|iPad/.test(navigator.platform) ? 1 : 0; }) != 0;
 }
 
+// the key's place on the keyboard (fn::KeyEvent::pos)
+static uint8_t posOf(const EmscriptenKeyboardEvent* e) {
+  static const char* const code[46] = {"Backquote", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal",
+                                       "KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyO", "KeyP", "BracketLeft", "BracketRight",
+                                       "KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyL", "Semicolon", "Quote",
+                                       "KeyZ", "KeyX", "KeyC", "KeyV", "KeyB", "KeyN", "KeyM", "Comma", "Period", "Slash"};
+  for (int i = 0; i < 46; ++i) if (std::string(e->code) == code[i]) return (uint8_t)(i + 1);
+  return 0;
+}
 fn::Key keyOf(const EmscriptenKeyboardEvent* e) {
   const std::string c = e->code;
   if (c == "Escape") return fn::Key::Escape;
@@ -217,7 +226,7 @@ class WebHost : public fn::Host {
     const fn::Key k = keyOf(e);
     // let the browser fire its clipboard events for paste
     if (primary && k == fn::Key::V) return EM_FALSE;
-    h->core->key({down, (bool)e->repeat, k, mods});
+    h->core->key({down, (bool)e->repeat, k, mods, posOf(e)});
     // typed text: one printable character, no shortcut key held
     if (down && !primary && !e->ctrlKey && !e->metaKey) {
       const std::string s = e->key;

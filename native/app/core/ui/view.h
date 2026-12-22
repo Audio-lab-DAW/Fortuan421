@@ -127,6 +127,7 @@ class View {
   virtual bool key(const KeyEvent& e) { return false; }
   virtual bool keyUp(const KeyEvent& e) { return false; }  // key releases go through the focus chain (keyboard piano)
   virtual bool text(const TextEvent& e) { return false; }
+  virtual bool typing() const { return false; }  // letters go into it now (the keyboard piano leaves them alone)
   virtual bool canFocus() const { return false; }
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
   virtual void hoverChanged() { invalidate(); }
@@ -227,6 +228,7 @@ class Window {
   void freeClosedLayers() { fGrave.clear(); }  // closed layers now, not at the next frame (the app's teardown)
   bool hasLayer(const View* v) const;
   View* topLayer() const;
+  bool dialogOpen() const { for (auto& l : fLayers) if (l.modal) return true; return false; }
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
   bool tipsOn = true;  // Settings > General > tooltips
   bool tooltipOpen() const { return fTip != nullptr; }

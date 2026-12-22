@@ -106,3 +106,9 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - Timing, Length and Shape menus, Chord stamp, Scale lock, Live quantize (clip `lq`, its amount is also the Quantize window's strength), Feel (Quantize, Groove pool, Humanize, Chords; heard at once, Revert), Chance (`ch`, `rt`, `cd`), Slide (`nex`), Generate, Sing.
 - Controller lanes (clip `cc`): the name at the right of the lane opens the list; drag draws, right-drag erases. The lane's top edge and the window's top edge change the height; a double-click on the window's edge gives it the devices panel's height.
 - Live edits: `PianoRoll::commitLive` writes at most every 0.15 s while a slider moves and is one undo step. `ValueView::onDone` tells when a slider is let go.
+
+## Keyboard piano window (restore part G3, 22 Dec 2026)
+- `keyboard/key_piano.*`: the old app's keyboard piano (its tasks KBR, KBS, KQP). The transport's keyboard button (`view.keyboard`) turns it on; it plays the armed track, or the selected one, with no clip open. Piano (1 to 5 rows), QWERTY, Pads, scale lock, chords, octave, compact, see-through, hide, power switch. State in Prefs `keyboard.state`.
+- `AppCore::key` gives it every key before the shortcuts, except while a view is `typing()` or a dialog is open. Keys count by place (`KeyEvent::pos`, filled by the Mac, Windows and web layers), so AZERTY plays the same shape.
+- With the piano off the letters stay shortcuts, also when a track is armed (the old app played notes then; here R and L must work after arming). Every note also goes to `midiwin::hub()` (Capture).
+- The note editor's own Keys button (A W S E D ...) is unchanged; while the window is on, the window gets the keys first.

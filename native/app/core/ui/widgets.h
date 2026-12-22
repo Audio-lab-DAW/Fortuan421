@@ -188,6 +188,7 @@ class NumberField : public View {
   bool canFocus() const override { return true; }
   void focusChanged() override;
   bool editing() const { return fEditing; }
+  bool typing() const override { return fEditing; }
   void themeChanged() override { fP.reset(); }
 
  private:
@@ -222,6 +223,7 @@ class TextField : public View {
   size_t anchor() const { return fAnchor; }
   const std::string& composing() const { return fComp; }
   std::string selected() const;
+  bool typing() const override { return true; }
   std::string describe() const override { return fPlaceholder; }  // the field's name for tests and screen readers
 
  private:

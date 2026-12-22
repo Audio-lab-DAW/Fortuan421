@@ -660,13 +660,7 @@ void installMoreCommands(AppCore& app) {
       for (auto& id : a->selected()) if (a->openPianoRoll(id)) return;
       a->window()->notify("Select a MIDI clip", 0);
     }));
-  C("view.keyboard", "Keyboard piano on / off", "View", "keyboard piano qwerty", [A] {
-      ui::PianoRoll* pr = A->pianoRoll();
-      if (!pr || !pr->isOpen()) { A->window()->notify("Open a MIDI clip in the piano roll first", 0); return; }
-      pr->keysOn = !pr->keysOn;
-      pr->invalidate();
-      pr->settingsChanged();
-    }, [A] { return A->pianoRoll() && A->pianoRoll()->keysOn; });
+  C("view.keyboard", "Keyboard piano on / off", "View", "keyboard piano qwerty keys pads play", [ap] { ap->keyPiano()->toggle(); }, [ap] { return ap->keyPiano()->on; });
   auto chordRow = [A](bool force) {
     return [A, force] {
       A->chordRowOn = force ? true : !A->chordRowOn;

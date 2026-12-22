@@ -225,6 +225,96 @@ int main(int argc, char** argv) {
   A->view().ppb = 8; A->view().x0 = 0; A->view().y0 = A->rowTop(pad) - 60;
   A->viewChanged();
   settle(0.2);
+  // ---- the keyboard piano: plays the selected track with no clip open, in its own window
+  {
+    using namespace ui::kp;
+    Cfg k;
+    auto m = keyMap(k, true);
+    check(m[37] == 0 && m[27] == 1 && m[14] == 12 && m[25] == 31 && m[26] == kNone, "keyboard: Z = C, S = C#, Q = the C above, A plays nothing");
+    k.lock = true; k.root = 9; k.scale = 1;
+    m = keyMap(k, true);
+    check(m[37] == 9 && m[27] == 11 && m[26] == 7, "scale lock in A minor: Z = A, S = B, A = G");
+    m = keyMap(k, false);
+    check(m[37] == 9 && m[26] == 14 && m[14] == 19, "QWERTY rows a 4th apart: Z = A, A = D, Q = G");
+    k.chord = 0;
+    check(chordNotes(k, 60) == std::vector<int>({60, 64, 67}) && chordNotes(k, 62) == std::vector<int>({62, 65, 69}), "chords stay in the key: C E G, D F A");
+    k.inversion = 1;
+    check(chordNotes(k, 60) == std::vector<int>({64, 67, 72}), "1st inversion");
+    k.inversion = 0; k.voicing = 1;
+    check(chordNotes(k, 60) == std::vector<int>({52, 60, 67}), "drop 2");
+
+    ui::KeyPiano* K = app.keyPiano();
+    A->selectTrack(pad);
+    auto keyUp = [&](Key kk, uint8_t pos = 0) { app.key({false, false, kk, 0, pos}); frame(); };
+    auto& eng = A->engine();
+    check(!K->on && K->hidden(), "the keyboard piano starts off");
+    app.frame().cmds.run("view.keyboard");
+    settle(0.2);
+    check(K->on && !K->hidden() && K->frame().width() > 600, "the transport's button opens it, with no clip open");
+    shot("keys-piano");
+    int n0 = eng.notesOn, f0 = eng.notesOff;
+    key(Key::Z);
+    check(eng.notesOn == n0 + 1 && K->lit() == std::vector<int>({36}), "Z plays C3 on the selected track");
+    keyUp(Key::Z);
+    check(eng.notesOff == f0 + 1 && K->lit().empty(), "letting go ends it");
+    app.key({true, false, Key::A, 0, 14}); frame();  // a French keyboard: the key at Q's place types A
+    check(K->lit() == std::vector<int>({48}) && K->keyName(14) == "A", "keys go by their place, the label follows the layout");
+    app.key({false, false, Key::A, 0, 14}); frame();
+    K->refresh();
+    key(Key::Up);
+    check(K->octave == 4, "arrow up: an octave higher");
+    key(Key::Down);
+    n0 = eng.notesOn;
+    key(Key::S, kPrimary);
+    check(eng.notesOn == n0, "Cmd/Ctrl + a letter stays a shortcut");
+    // the mouse
+    SkRect b = K->body()->winRect();
+    click(b.left() + 5, b.bottom() - 6);
+    check(eng.notesOn == n0 + 1 && K->lit().empty(), "a click on a key plays it");
+    press(b.left() + 5, b.bottom() - 6);
+    for (int i = 1; i <= 6; ++i) { app.pointer({PointerEvent::Move, b.left() + 5 + i * 17.f, b.bottom() - 6, 0, 1, 0}); frame(); }
+    release(b.left() + 107, b.bottom() - 6);
+    check(eng.notesOn == n0 + 5, "sliding over the keys plays each (" + std::to_string(eng.notesOn - n0) + ")");
+    // move, scale, modes
+    const SkRect w0 = K->winRect();
+    float gx = 0, gy = w0.top() + 12;
+    for (auto& v : K->children()[0]->children()) if (v->tip.rfind("Drag to move", 0) == 0) gx = v->winRect().centerX();
+    drag(gx, gy, gx - 100, gy - 150);
+    check(approx(K->winRect().left(), w0.left() - 100, 1) && approx(K->winRect().top(), w0.top() - 150, 1), "the dots move the window");
+    const SkRect w1 = K->winRect();
+    drag(w1.right() - 5, w1.bottom() - 5, w1.right() + 95, w1.bottom() + 5);
+    check(K->winRect().width() > w1.width() + 60, "the corner makes it bigger");
+    K->rows = 3; K->refresh(); settle(0.1); shot("keys-piano-3-rows");
+    K->rows = 2; K->cfg.lock = true; K->cfg.root = 9; K->cfg.scale = 1; K->refresh(); settle(0.1); shot("keys-piano-2-rows-scale");
+    K->rows = 1; K->mode = 1; K->refresh(); settle(0.1); shot("keys-qwerty");
+    K->cfg.lock = false; K->mode = 2; K->refresh(); settle(0.1); shot("keys-pads");
+    key(Key::X);
+    check(K->lit() == std::vector<int>({37}), "Pads: X plays the second drum pad");
+    keyUp(Key::X);
+    K->mode = 0; K->compact = true; K->refresh(); settle(0.1); shot("keys-compact");
+    K->compact = false; K->pin = true; K->refresh(); settle(0.1); shot("keys-pinned");
+    K->pin = false;
+    // kept, hidden, off
+    K->octave = 5;
+    const std::string kept = K->settings();
+    K->octave = 3;
+    K->apply(kept);
+    check(K->octave == 5, "its settings come back");
+    K->octave = 3;
+    K->hide();
+    n0 = eng.notesOn;
+    key(Key::Z); keyUp(Key::Z);
+    check(K->hidden() && eng.notesOn == n0 + 1, "hidden: the keys keep playing");
+    app.frame().cmds.run("view.keyboard");
+    check(K->on && !K->hidden(), "the button shows it again");
+    K->setPower(false);
+    key(Key::Z); keyUp(Key::Z);
+    check(eng.notesOn == n0 + 1 && !K->hidden(), "switched off: keys are shortcuts again, the window stays");
+    app.frame().cmds.run("view.keyboard");
+    check(!K->on && K->hidden(), "the button turns it off");
+    K->power = true;
+    settle(0.2);
+  }
   {
     SkRect r = A->timeline()->clipRect(pad, 0), w = A->timeline()->winRect();
     float x = w.left() + r.left() + 20, y = w.top() + r.centerY();

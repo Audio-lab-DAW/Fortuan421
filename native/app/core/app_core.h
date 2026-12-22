@@ -11,6 +11,7 @@
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
 #include "arrange/arrange.h"
+#include "keyboard/key_piano.h"
 #include "devices/dock.h"
 #include "ctl/controllers.h"
 #include "ctl/song_model.h"
@@ -77,6 +78,7 @@ class AppCore {
   ui::Gallery& gallery() { return fG; }
   // stage 6: the arrangement (shown once a song is open, or View > Arrangement)
   ui::ArrangeScreen* arrangement() const { return fArr; }
+  ui::KeyPiano* keyPiano() const { return fKeys; }
   dev::DevicesDock* devicesDock() const { return fDevices; }
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
@@ -118,6 +120,7 @@ class AppCore {
   ui::ArrangeScreen* fArr = nullptr;
   std::unique_ptr<frame::HistoryModel> fHist;  // stage 8: the song's undo history for the history window
   dev::DevicesDock* fDevices = nullptr;
+  ui::KeyPiano* fKeys = nullptr;
   bool fDevicesOn = true;
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;

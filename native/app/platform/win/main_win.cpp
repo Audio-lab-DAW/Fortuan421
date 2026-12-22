@@ -80,6 +80,17 @@ uint32_t mods() {
   return m;
 }
 
+// the key's place on the keyboard (fn::KeyEvent::pos), from its scan code
+static uint8_t posOf(LPARAM lp) {
+  const int sc = (int)((lp >> 16) & 0xff);
+  if (lp & (1 << 24)) return 0;  // the extended keys (arrows, the number pad's /)
+  if (sc == 0x29) return 1;
+  if (sc >= 0x02 && sc <= 0x0D) return (uint8_t)sc;                // 1 .. =
+  if (sc >= 0x10 && sc <= 0x1B) return (uint8_t)(14 + sc - 0x10);  // Q row
+  if (sc >= 0x1E && sc <= 0x28) return (uint8_t)(26 + sc - 0x1E);  // A row
+  if (sc >= 0x2C && sc <= 0x35) return (uint8_t)(37 + sc - 0x2C);  // Z row
+  return 0;
+}
 fn::Key keyOf(WPARAM vk) {
   switch (vk) {
     case VK_ESCAPE: return fn::Key::Escape;
@@ -664,12 +675,12 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_KEYDOWN: case WM_SYSKEYDOWN: {
       fn::Key k = keyOf(wp);
-      w->core->key({true, (lp & (1 << 30)) != 0, k, mods()});
+      w->core->key({true, (lp & (1 << 30)) != 0, k, mods(), posOf(lp)});
       if (msg == WM_SYSKEYDOWN && wp != VK_F4) break;  // Alt opens the menu bar
       return 0;
     }
     case WM_KEYUP: case WM_SYSKEYUP:
-      w->core->key({false, false, keyOf(wp), mods()});
+      w->core->key({false, false, keyOf(wp), mods(), posOf(lp)});
       break;
     case WM_CHAR: {
       static wchar_t high = 0;
