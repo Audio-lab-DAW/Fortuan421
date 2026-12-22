@@ -1,6 +1,6 @@
 # Ballistic: a plain-language guide
 
-Ballistic is Fortuan's big wavetable synth (it was called Venom before version 1.836; songs and presets saved with Venom open in it and sound the same). Two oscillators read through stacks of waves, a sub and noise sit under them, the sum goes through a filter, and four envelopes, two LFOs, a curve you draw yourself and four macros can move almost everything through a 16-link matrix. Distortion, chorus, echo and reverb come after.
+Ballistic is Fortuan's big wavetable synth (it was called Venom before; songs and presets saved with Venom open in it and sound the same). Two oscillators read through stacks of waves, a sub and noise sit under them, the sum goes through a filter, and four envelopes, two LFOs, a curve you draw yourself and four macros can move almost everything through a 16-link matrix. Distortion, chorus, echo and reverb come after.
 
 Everything is shown as something fired. The picture on the left follows the tab you are on, shows what the sound really does, and every round point in it can be dragged. While notes play, tracer rounds fly along the paths.
 
