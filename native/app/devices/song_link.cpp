@@ -26,13 +26,17 @@ std::string jstr(std::string_view s) {
 }
 
 // flat object -> numbers and texts of the state (bools as 0/1 numbers)
-void readFlat(const Value& o, DeviceState& s, std::string_view skip) {
+void readFlat(const DeviceDef& d, const Value& o, DeviceState& s, std::string_view skip) {
   const fm::ObjRep* r = o.obj();
   if (!r) return;
   for (uint32_t i = 0; i < r->size(); ++i) {
     const std::string& k = fm::keyText(r->keyAt(i));
     if (k == skip || k.empty() || k[0] == '_') continue;
     const Value& v = r->valAt(i);
+    if (const ChoiceDef* c = d.choice(k); c && c->check) {  // an on/off box: "1" / "0" here, a bool in the song
+      s.s[k] = (v.isBool() && v.boolean()) || (v.isNum() && v.num() != 0) || v.str() == "1" || v.str() == "true" ? "1" : "0";
+      continue;
+    }
     if (v.isNum()) s.v[k] = v.num();
     else if (v.isBool()) s.v[k] = v.boolean() ? 1 : 0;
     else if (v.isStr()) s.s[k] = std::string(v.str());
@@ -45,7 +49,11 @@ Value writeFlat(Value o, const DeviceState& s) {
     const Value* old = o.find(k);
     o = fm::objWith(o, fm::key(k), old && old->isBool() ? Value::boolean(x >= .5) : Value::num(x));
   }
-  for (auto& [k, x] : s.s) o = fm::objWith(o, fm::key(k), Value::str(x));
+  const DeviceDef* d = Catalog::get().find(s.type, s.inst);
+  for (auto& [k, x] : s.s) {
+    const ChoiceDef* c = d ? d->choice(k) : nullptr;
+    o = fm::objWith(o, fm::key(k), c && c->check ? Value::boolean(x == "1" || x == "true") : Value::str(x));
+  }
   return o;
 }
 
@@ -75,7 +83,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     std::string type(I.get("preset").str());
     if (const DeviceDef* d = cat.inst(type)) {
       DeviceState s = DeviceState::fresh(*d, "inst");
-      readFlat(I, s, "preset");
+      readFlat(*d, I, s, "preset");
       out.push_back(std::move(s));
     }
   }
@@ -102,7 +110,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     Value on = f.get("on");
     s.on = !(on.isBool() && !on.boolean());
     Value p = f.get("p");
-    readFlat(p, s, "bands");
+    readFlat(*d, p, s, "bands");
     Value B = p.get("bands");
     if (B.isArr()) {
       s.bands.clear();

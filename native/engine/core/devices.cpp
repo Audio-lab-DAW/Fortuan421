@@ -1,4 +1,5 @@
 // The devices the engine core has so far (task NB-N3a). Each line: the app's device type, the ported processor.
+#include <mutex>
 #include "dev_comp.h"
 #include "dev_crush.h"
 #include "dev_dynamics.h"
@@ -42,9 +43,8 @@
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
 void registerCoreDevices() {
-    static bool done = false;
-    if (done) return;
-    done = true;
+    static std::once_flag once;   // also asked by a worker that renders Clip FX while a project loads (offline_fx.h)
+    std::call_once(once, [] {
     deviceRegistry()["ftrack"] = mk<rack::Rack>();   // task NGP8
     deviceRegistry()["limit"] = mk<dyn::Lim>();
     deviceRegistry()["gate"] = mk<dyn::Gate>();
@@ -138,5 +138,6 @@ void registerCoreDevices() {
     deviceRegistry()["snps"] = mk<snpsdev::Synapse>();   // task RV-E1: Synapse, the RAVE-style neural effect (dev_synapse.h), built only in 421Thalamus
     deviceRegistry()["kstone"] = mk<kst::Keystone>();   // task KST: Keystone, the key-aware spectral reverb (dev_kstone.h)
     deviceRegistry()["latt"] = mk<lattdev::Lattice>();   // task LTC: Lattice as an effect (dev_latt.h; the instrument is native/instruments/latt.cpp)
+    });
 }
 }  // namespace al

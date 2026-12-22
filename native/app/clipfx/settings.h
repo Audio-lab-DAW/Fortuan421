@@ -16,10 +16,9 @@ namespace fn::clipfx {
 
 struct GainPt { double x = 0, v = 0, c = 0; };  // beats of the clip's audio, dB, bend
 struct FxSpec {
-  std::string id, type;  // type: eq | comp | reverb | delay
+  std::string id, type;  // a device of the catalog (devices/catalog.json)
   bool on = true;
-  std::vector<std::pair<std::string, double>> p;
-  double get(const std::string& k, double d) const { for (auto& q : p) if (q.first == k) return q.second; return d; }
+  fm::Value p;           // its settings, as on a track
 };
 struct SlicePad { int i = 0; bool r = false, m = false; int x = 1; double st = 0, g = 0; };  // source slice, reverse, mute, stutter, semitones, dB
 struct SliceSet {
@@ -61,7 +60,9 @@ std::string renderKey(const ClipJob& j);
 fm::Value gainLineValue(const std::vector<GainPt>& pts);
 fm::Value fxValue(const std::vector<FxSpec>& fx);
 fm::Value sliceValue(const SliceSet& s);
-FxSpec makeFx(const std::string& type);  // defaults of a built-in Clip FX effect
-const std::vector<std::pair<std::string, std::string>>& fxTypes();  // type, shown name
+FxSpec makeFx(const std::string& type);  // a fresh device: the catalog's defaults
+// Clip FX had four small effects of its own until 1.80x (EQ lo/mid/mf/hi, Compressor thr/att/rel/mk, Reverb size, Delay fb).
+// Songs keep opening: such an entry becomes the engine's device of the same kind, set to sound alike. True = it was one.
+bool upgradeOldFx(FxSpec& f, double bpm);
 
 }  // namespace fn::clipfx

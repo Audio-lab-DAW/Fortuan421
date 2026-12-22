@@ -17,9 +17,12 @@ Behaviour taken from the web tasks CDV, CSL, CDX, CDS and the clip edit windows 
   thread while it keeps playing its old render; renders are WAV files named by key (`<temp>/fortuan-clipfx/r_<key>.wav`), so
   undo/redo back to an earlier state finds its render at once. Runs on the window's frame clock (a 0x0 view that ticks only
   while something is pending), no timer.
-- `effects.*`: Clip FX. libthalamus' effect processors live in the engine and are not driven offline from the app yet, so
-  Clip FX has four built-in offline effects: EQ (low shelf / bell / high shelf), Compressor, Reverb (Freeverb style), Delay
-  (beats, feedback). Chain in `c.cd.fx = [{id,type,on,p:{}}]`.
+- `effects.*`: Clip FX. The devices of a track, rendered into the clip: `thal::renderFx` (engine/thalamus/render_fx.cpp,
+  engine/core/offline_fx.h) makes each device fresh, runs it over the clip's audio on the render worker and takes its own
+  lateness out (`fxLateFrames`). `song::useThalamus` hands it in (`setFxRenderer`). `c.cd.fx` has the shape of a track's fx
+  list, and the Clip FX tab is a `dev::DeviceChain`. Beat 0 of a tempo-synced device is the clip's start. Not offered: MIDI
+  devices, meters, plug-ins, Ducker, Rack, Resonant Matter, Filament, Sample Delay. Songs with the four small effects of
+  before 1.802 open through `upgradeOldFx` (settings.cpp).
 - `slices.*`: cuts by hits / grid (`gr` beats) / bars (`n` bars), play order `p:[{i,r,x,m,st,g}]`, shuffle (seed, amount),
   the render (1 ms in, 4 ms out per piece) and To drum pads (a new drum track with 16 `smp` pads on the clip's buffer and a
   MIDI clip playing them in the play order, as the page's ftSlMake 'pads').
@@ -46,7 +49,7 @@ redrawn): panel 6-8 ms, Slices tab 7-10 ms, Strip silence / Bounce windows 11-15
 
 ## Not done
 - Gain line editing on the clip itself (it is drawn there; edited in the panel's picture). Even out phrases, Spread tab.
-- Clip FX through 421Thalamus' own devices (built-in offline set instead); effect panels have no live displays.
+- Clip FX panels have no live displays; no VST3 plug-ins on a clip.
 - The waveform in the arrangement still shows the recording, not the render.
 - Warp markers are edited in the arrangement (stage 7); the panel switches warp and its mode. Complex warp inside a device render
   falls back to Smooth (the arrangement's own warp render does Complex). Slices: no x2/x4 MIDI notes in
