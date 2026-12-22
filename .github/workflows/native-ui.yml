@@ -69,6 +69,8 @@ jobs:
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
           cmake --build build --target al-strict-synth > /dev/null
+      - name: App icon files
+        run: python3 tools/native-app/check_icon.py
       - name: Headless checks (widget gallery script, dirty areas, idle = no frames, screenshots vs golden)
         run: |
           build/fortuan_native_headless --out nui-out --golden native/app/tests/golden | tee out.txt
@@ -405,6 +407,8 @@ jobs:
           rm -rf "$RUNNER_TEMP/vst3sdk"
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+      - name: App icon in the bundle
+        run: python3 tools/native-app/check_icon.py "nui-out/Fortuan Native.app"
       - name: Headless checks (CPU raster)
         run: |
           build-arm64/fortuan_native_headless --out nui-out/headless --frames 120
