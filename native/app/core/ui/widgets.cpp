@@ -1548,6 +1548,29 @@ View* openDialog(Window& w, const std::string& title, const std::string& body, s
   return v;
 }
 
+View* openAsk(Window& w, const SkRect& near_, const std::string& title, const std::string& body, std::vector<std::string> buttons,
+              std::function<void(int)> done) {
+  auto d = std::make_unique<DialogView>(std::move(done));
+  DialogView* dv = d.get();
+  dv->width(290).padding(12).gap(7);
+  dv->dimsUnder = false;
+  dv->nearTo = near_;
+  d->add<Label>(title, 3, Label::Ink, 600);
+  d->add<Label>(body, 2, Label::Lab);
+  View* row = d->add<View>();
+  row->row().justify(2).gap(6);
+  YGNodeStyleSetMargin(row->node(), YGEdgeTop, 3);
+  for (size_t i = 0; i < buttons.size(); ++i) {
+    auto run = [dv, i] { dv->finish((int)i); };
+    if (i + 1 == buttons.size()) row->add<LitButton>(buttons[i], run, 0xffd2453f)->setLit(true);  // the default: Enter
+    else row->add<Button>(buttons[i], run);
+  }
+  dv->last = (int)buttons.size() - 1;
+  View* v = w.openLayer(std::move(d), {0, 0}, true);
+  w.focus(nullptr);
+  return v;
+}
+
 std::unique_ptr<View> makeTooltip(const std::string& text) {
   auto t = std::make_unique<Tooltip>(text);
   t->movable = false;

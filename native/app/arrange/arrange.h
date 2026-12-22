@@ -312,6 +312,10 @@ class ArrangeScreen : public View, public ClipsHost {
   bool redo();
   bool save(std::string* err = nullptr);
   void deleteSelection();
+  // the question before tracks go: small, beside the track (its header, or its channel while the Mixer is open), with Archive
+  // next to Delete. Tracks that hold nothing go at once.
+  void deleteTracksAsk(std::vector<std::string> ids);
+  SkRect trackSpot(int track) const;  // where the track is in sight, window points; empty = it is not
   void deletePress();  // the Delete key: the selected clips, or with none selected the selected track (asks when it holds something)
   void duplicateSelection();
   void splitAtPlayhead();

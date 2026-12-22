@@ -164,13 +164,13 @@ int main(int argc, char** argv) {
       check(k == want.size(), what + ": every entry in the old order" + (k < want.size() ? " (missing or out of place: " + want[k] + ")" : ""));
     };
     order(inst, {S->tracks[inst].name + " · instrument track", "Customise track controls…", "Rename…", "Colour", "Change instrument…", "Add MIDI clip here", "Add step sequencer clip here", "Follow the chord lane", "Mute", "Solo",
-                 "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below", "Add instrument track below…", "Export track as MIDI file…", "Groups, returns and sends", "Archive track", "Delete track"}, "instrument track");
+                 "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below", "Add instrument track below…", "Export track as MIDI file…", "Groups, returns and sends", "Archive track", "Delete track…"}, "instrument track");
     order(aud, {S->tracks[aud].name + " · audio track", "Customise track controls…", "Rename…", "Colour", "Import audio…", "Record computer audio", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…",
-                "Bounce to new audio track", "Add audio track below", "Add instrument track below…", "Groups, returns and sends", "Archive track", "Delete track"}, "audio track");
+                "Bounce to new audio track", "Add audio track below", "Add instrument track below…", "Groups, returns and sends", "Archive track", "Delete track…"}, "audio track");
     order(grp, {S->tracks[grp].name + " · group", "Customise track controls…", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below",
-                "Add instrument track below…", "Groups, returns and sends", S->tracks[grp].fold ? "Unfold group" : "Fold group", "Ungroup", "Archive group (with its tracks)", "Delete group (with its tracks)"}, "group");
+                "Add instrument track below…", "Groups, returns and sends", S->tracks[grp].fold ? "Unfold group" : "Fold group", "Ungroup", "Archive group (with its tracks)", "Delete group (with its tracks)…"}, "group");
     order(ret, {S->tracks[ret].name + " · return track", "Customise track controls…", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below",
-                "Add instrument track below…", "Routing", "Add another return", "Archive track", "Delete track"}, "return");
+                "Add instrument track below…", "Routing", "Add another return", "Archive track", "Delete track…"}, "return");
     // on the screen: a right-click on a header, and on an empty part of a row
     {
       const SkRect h = A->headers()->winRect();
@@ -303,7 +303,23 @@ int main(int argc, char** argv) {
     run(T(aid), "Archive track");
     check(S->tracks.size() == n - 1 && !S->arch.empty(), "Archive track");
     A->undo();
-    run(T(aid), "Delete track");
+    A->showRow(T(aid));
+    settle();
+    run(T(aid), "Delete track…");  // it holds clips: a small question beside the track first
+    {
+      ui::View* q = app->ui().topLayer();
+      const SkRect at = A->trackSpot(T(aid));
+      check(S->tracks.size() == n && q && !q->nearTo.isEmpty() && !q->dimsUnder, "Delete track asks beside the track, the window stays bright");
+      const SkRect box = q ? q->winRect() : SkRect::MakeEmpty();
+      SkRect over = box;
+      check(!at.isEmpty() && !over.intersect(at) && std::fabs(box.left() - at.right()) < 40, "the question is next to the track, not over it");
+      app->key({true, false, Key::Escape, 0});
+      settle();
+      check(S->tracks.size() == n && T(aid) >= 0, "Escape keeps the track");
+    }
+    run(T(aid), "Delete track…");
+    app->key({true, false, Key::Enter, 0});
+    settle();
     check(S->tracks.size() == n - 1 && T(aid) < 0, "Delete track");
     A->undo();
     settle();
@@ -344,7 +360,9 @@ int main(int argc, char** argv) {
       run(f + 1, "Duplicate 4 tracks");
       check(S->tracks.size() == n + 4 && A->trackSel.size() == 4, "Duplicate 4 tracks: the copies are selected");
       st = steps();
-      for (int i = 0; i < (int)S->tracks.size(); ++i) if (A->trackSel.count(S->tracks[i].id)) { run(i, "Delete 4 tracks"); break; }
+      for (int i = 0; i < (int)S->tracks.size(); ++i) if (A->trackSel.count(S->tracks[i].id)) { run(i, "Delete 4 tracks\u2026"); break; }
+      app->key({true, false, Key::Enter, 0});  // one question for all of them
+      settle();
       check(S->tracks.size() == n && steps() == st + 1, "Delete 4 tracks, one undo step");
       A->undo(); A->undo();
       settle();

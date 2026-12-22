@@ -1393,6 +1393,31 @@ int main(int argc, char** argv) {
     auto ht = R->hitTracks();
     if (!ht.empty()) { R->q.src = 2; R->q.tk = ht[0].first; R->prepareQuantize(); check(!R->q.hits.empty(), "Quantize to a track reads " + ht[0].second + "'s hits (" + std::to_string(R->q.hits.size()) + ")"); }
     R->q.src = 0;
+    // ---- the large note window has Fold too (Ilja, 16 Dec: the rows fill the space from top to bottom)
+    {
+      if (R->inClip) R->setHost(false);
+      settle(0.2);
+      const double ppb = C->ppb, x0 = C->x0;
+      const SkRect w = C->winRect();
+      click(w.left() + 20, w.top() + 9);
+      settle(0.1);
+      std::set<int> ps;
+      for (auto& n : R->notes) ps.insert(n.p);
+      auto fills = [&] { return std::fabs(C->rows() * C->rowH - (C->gridBottom() - ui::PrCanvas::RUL)) < 0.5f && C->y0 == 0; };
+      check(R->fold && C->rows() == (int)ps.size() && fills(), "Note window: a click on Fold shows only the rows that hold notes, from top to bottom");
+      check(C->ppb == ppb && C->x0 == x0, "Note window: Fold leaves the time where it is");
+      shot("pianoroll-window-fold");
+      R->velLane = !R->velLane; C->invalidate(); settle(0.1);
+      check(fills(), "Note window: with the velocity lane opened or closed the folded rows still fill it");
+      R->velLane = !R->velLane;
+      const float h = R->dockH;
+      R->dockH = h + 70; R->height(R->dockH); R->relayout(); settle(0.1);
+      check(fills(), "Note window: resized, the folded rows stretch with it");
+      R->dockH = h; R->height(h); R->relayout(); settle(0.1);
+      click(w.left() + 20, w.top() + 9);
+      settle(0.1);
+      check(!R->fold && C->rows() == 128, "Note window: a second click shows every row again");
+    }
     // ---- in clip: the piano roll floats over the clip, notes lined up with the arrangement
     R->setHost(true);
     settle(0.2);
@@ -1415,6 +1440,7 @@ int main(int argc, char** argv) {
       std::set<int> ps;
       for (auto& n : R->notes) ps.insert(n.p);
       check(C->rows() == (int)ps.size() && C->rows() < before, "In clip: Fold shows only the rows that hold notes (" + std::to_string(C->rows()) + ")");
+      check(std::fabs(C->rows() * C->rowH - (C->gridBottom() - ui::PrCanvas::RUL)) < 0.5f, "In clip: the folded rows fill the clip from top to bottom");
       shot("pianoroll-in-clip-fold");
       R->setFold(false);
       settle(0.1);
