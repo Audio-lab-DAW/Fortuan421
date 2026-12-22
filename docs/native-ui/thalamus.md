@@ -88,6 +88,26 @@ that nothing names, and a plain archive link drops them (every instrument then c
 - Checks: `tools/native-lab/nb_edit_check.py` (sample for sample, random edits), `nb_seamless_check.py`, `fortuan_native_edits_test`
   (B1 Heavy, 64 tracks, before -> after: volume 115 to 203 ms -> 1 ms, a device added 50 ms, the window's own part 46 to 70 ms -> 5 ms).
 
+## The automatic background freeze (22 Dec 2026)
+
+- Setting `performance.freeze` (off by default). `rest/autofreeze.*` only decides when: 4 seconds after the last Stop, edit or selection
+  (`ArrangeScreen::onSettle`), never while something plays, records or loads. `parts/freeze.inc` does the work: the `freeze` command is one step,
+  the most expensive track above 3 % of a core first, one recording at a time on a low-priority thread that gives up for Play or an edit (`bounceYield`).
+- The graph does not change. The node keeps its instrument and devices and `renderNode` reads the recording (`FrzTake`) in their place, before
+  the delay compensation and the fader. So latency, sends, fader, pan, meters and mixer automation are untouched, and going back needs no swap.
+- Back at once (`frzThaw` now, a 30 ms crossfade): a knob, a key, a clip change, new automation on the track. Back unheard (warm: rendered under the
+  recording until the sounding notes ended and 3 s more): selected, armed, open in an editor, the switch off. An edit elsewhere leaves it frozen (`frzCarry`).
+- With a loop the recording also holds the loop's second pass, so tails ring from the end into the start. Another loop plays the straight part
+  until the next quiet moment.
+- Not frozen: plug-ins, tracks that listen to another track or an input, modulated instruments or devices, slides and pressure lanes, tracks that never
+  fall silent, more than 768 MB of recordings together. `{"cmd":"freeze","state":true}` says why for each track.
+- A recording is known by its signature (track without fader and pan, its lanes, tempo, rate, loop, the sound files' size and date), so an undo
+  finds the old one again. The files are in `<temp>/fortuan-render/freeze`, 2 GB at most, and go when the switch goes off. Something new that
+  changes a track's sound and is not in the scene must go into `frzIds`; new per-node state for it into `frzCarry`.
+- Known: after Stop a frozen track's echoes do not ring on, Play in the middle of a long note sounds that note (as with freeze by hand), and the
+  gain-reduction pictures of a frozen track stand still. It saves processor time, not memory.
+- Checks: `tools/native-lab/nb_autofreeze_check.py`, the last part of `fortuan_native_sound_test`.
+
 ## Meters and moving knobs without text (task W2-C, 22 Dec 2026)
 
 - `thal::setMeters(sink)` before `start()`: the meter thread hands over a `thal::MeterFrame` (levels, scopes, samples, spectra, device

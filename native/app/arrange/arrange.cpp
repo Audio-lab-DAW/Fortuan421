@@ -116,6 +116,7 @@ void ArrangeScreen::soundChanged(bool reload) {
   else {
     pushAuto();
     if (onSound) onSound();
+    if (onSettle) onSettle();
   }
 }
 
@@ -249,7 +250,9 @@ void ArrangeScreen::syncLiveTracks() {
   for (const std::string& id : fArmed) if (fTrackIndex.count(id)) ids.push_back(id);
   int ti, ci;
   if (fPiano && fPiano->isOpen() && fSong->findClip(fPiano->clipId, ti, ci)) ids.push_back(fSong->tracks[ti].id);
+  const int sent = fEngine->liveSent;
   fEngine->liveTracks(std::move(ids));
+  if (sent != fEngine->liveSent && onSettle) onSettle();
 }
 
 void ArrangeScreen::toggleArm(int t) {
@@ -516,6 +519,7 @@ void ArrangeScreen::songChanged(bool reload) {
   refreshButtons();
   if (reload) reloadEngine();
   else pushAuto();
+  if (onSettle) onSettle();
   viewChanged();
   fHeaders->invalidate();
   if (View* w = hdrWindow()) w->invalidate();
@@ -760,6 +764,7 @@ void ArrangeScreen::stop() {
   frameStateChanged();
   wake();
   if (onPlace) onPlace();
+  if (onSettle) onSettle();
 }
 void ArrangeScreen::home() {
   locate(0);
@@ -857,6 +862,7 @@ void ArrangeScreen::toggleLoop() {
   hRestoreLoop();
   fLoopBtn->setOn(fSong->loopOn);
   if (onSound) onSound();
+  if (onSettle) onSettle();
   refreshButtons();
   fTimeline->invalidate();
   fRuler->invalidate();

@@ -522,6 +522,10 @@
 #include "../minijson.h"
 #include "../ring.h"
 #include "../sample_convert.h"
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
 #include <array>
 #include <atomic>
 #include <cctype>
@@ -620,6 +624,7 @@ using namespace al;
 #include "parts/modgraph.inc"
 #include "parts/scene.inc"
 #include "parts/bounce.inc"
+#include "parts/freeze.inc"
 #include "parts/socket.inc"
 #include "parts/device_args.inc"
 #include "parts/record.inc"
