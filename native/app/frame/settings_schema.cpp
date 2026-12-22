@@ -46,14 +46,16 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"look", "Look", {
     C("look.theme", "Theme", "orbit", {}, "Colours of the whole app"),
-    S("look.zoom", "Interface size", 1.0, 0.75, 1.5, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
+    S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
   }});
   t.push_back({"audio", "Audio", {
+    H("Sound card"),
     C("audio.output", "Output device", "", {"|System default"}, "", "sound card speakers headphones"),
     C("audio.input", "Input device", "", {"|System default"}, "For recording", "microphone"),
     C("audio.sampleRate", "Sample rate", "auto", {"auto|Follow the device", "44100|44.1 kHz", "48000|48 kHz", "96000|96 kHz"}),
     C("audio.buffer", "Buffer", "auto", {"auto|Automatic", "64|64", "128|128", "256|256", "512|512", "1024|1024"}, "Samples; smaller = lower latency"),
+    H("Listening"),
     T("audio.swapLR", "Swap left and right channels", false),
     T("audio.monoCheck", "Mono check: hear the mix in mono", false),
     T("audio.limiter", "Safety limiter on the master", true, "Catches sudden loud peaks"),
@@ -62,13 +64,16 @@ std::vector<SettingTab> build() {
     T("audio.araClips", "Play audio clips through ARA plug-ins (experimental)", false, "Melodyne and other ARA plug-ins first on an audio track play its clips", "melodyne ara"),
   }});
   t.push_back({"midi", "Record and MIDI", {
+    H("Controllers"),
     T("midi.push1", "Use a Push 1 when it is connected", true, "", "ableton controller"),
     C("midi.padBrightness", "Push pads brightness", "high", {"low|Low", "medium|Medium", "high|High"},
       "Played pads and Chord Match shades keep their own brightness"),
     C("midi.pushHold", "Push hold time (Repeat, Scales, Quantize)", "180", {"100|100 ms", "140|140 ms", "180|180 ms", "250|250 ms", "350|350 ms"},
       "Shorter than this is a tap; longer shows the button's settings"),
+    H("Controller windows"),
     A("ctl.mappings", "Controllers and MIDI mappings…", "Turn devices on or off, see what MIDI learn bound"),
     A("view.push", "Push window…", "What the Push 1 shows, and click its pads and buttons"),
+    H("Capture"),
     C("midi.capQuantize", "Quantize the capture", "off", {"off|Off: keep my timing", "1/16|1/16 notes", "1/8|1/8 notes", "1/4|1/4 notes"}, "Capture: moves the captured notes onto the grid"),
     C("midi.capPlace", "Place a capture", "played", {"played|Where I played it", "playhead|At the playhead"}),
     N("midi.capGap", "Capture: a phrase ends after a silence of", 10, 2, 60, 1, " s"),
@@ -76,6 +81,7 @@ std::vector<SettingTab> build() {
     N("midi.capLength", "Capture window keeps", 60, 30, 300, 30, " s"),
   }});
   t.push_back({"mixer", "Mixer", {
+    H("Meters and sends"),
     T("mixer.levelWells", "Level meters view", false),
     C("mixer.meterBallistics", "Meter fall-back", "fast", {"fast|At once", "normal|Normal", "slow|Slow"}),
     T("mixer.peakHold", "Hold peaks", true),
@@ -86,41 +92,50 @@ std::vector<SettingTab> build() {
     T("arrange.follow", "Follow the playhead", true),
   }});
   t.push_back({"project", "Project", {
+    H("Autosave and backups"),
     T("project.autosave", "Save a copy by itself", true, "Never while the song plays. File > Open the last autosave brings it back", "autosave recover"),
     N("project.autosaveMin", "Every", 2, 1, 30, 1, " min"),
     N("project.backups", "Keep backups", 10, 0, 100, 1, "", "The files earlier saves wrote, in a “song backups” folder beside the song"),
+    H("Files"),
     X("project.folder", "Projects folder", "", "Where Save As starts for a new song"),
+    H("Time Machine"),
     T("project.timeMachine", "Time Machine snapshots", true, "A version at each save and every 10 minutes of work"),
     N("project.timeMachineKeep", "Keep snapshots", 50, 5, 500, 5, ""),
   }});
   t.push_back({"export", "Export", {
     C("export.preset", "Preset", "custom", {"custom|Your own choices", "streaming|Streaming: Spotify, YouTube (-14 LUFS)", "apple|Apple Music and podcasts (-16 LUFS)",
       "club|Club and festival (-9 LUFS)", "cd|CD master (16 bit, 44.1 kHz)", "archive|Archive (32-bit float, no processing)"}, "Sets the rows below"),
+    H("File"),
     C("export.format", "File format", "wav", {"wav|WAV", "flac|FLAC (smaller, lossless)", "mp3|MP3"}),
     C("export.bitDepth", "Bit depth", "24", {"16|16 bit (CD)", "24|24 bit (studio)", "32|32-bit float (no rounding)"}, "WAV and FLAC; FLAC goes up to 24 bit"),
     C("export.mp3", "MP3 quality", "320", {"320|320 kbit/s", "256|256 kbit/s", "192|192 kbit/s", "128|128 kbit/s"}),
     C("export.rate", "Sample rate", "project", {"project|Same as the engine (48 kHz)", "44100|44.1 kHz", "48000|48 kHz", "88200|88.2 kHz", "96000|96 kHz",
       "176400|176.4 kHz", "192000|192 kHz"}, "MP3: 44.1 or 48 kHz"),
+    H("What to export"),
     C("export.range", "Range", "song", {"song|Whole song", "loop|The loop", "playhead|From the playhead to the end"}),
     C("export.tail", "Tail (reverb and delay ring-out)", "2", {"0|None", "1|1 s", "2|2 s", "4|4 s", "8|8 s"}),
+    H("Loudness"),
     C("export.loudness", "Loudness target", "off", {"off|Off (keep levels as mixed)", "-16|-16 LUFS (Apple Music, podcasts)", "-14|-14 LUFS (Spotify, YouTube)",
       "-11|-11 LUFS (loud streaming)", "-9|-9 LUFS (club, festival)", "-7|-7 LUFS (very loud)"}),
     C("export.normalize", "Normalize", "off", {"off|Off (keep levels as mixed)", "-1|Peak to -1.0 dBFS", "-0.1|Peak to -0.1 dBFS"}, "Used when the loudness target is off"),
     T("export.truePeak", "Safety limiter on the export", true, "True peak: catches peaks above the ceiling"),
     C("export.ceiling", "True-peak ceiling", "-1", {"-1|-1.0 dBTP", "-1.5|-1.5 dBTP", "-2|-2.0 dBTP", "-0.5|-0.5 dBTP"}),
     C("export.dither", "Dither", "tpdf", {"tpdf|TPDF (recommended)", "shaped|TPDF + noise shaping", "off|Off"}, "When the bit depth goes down"),
+    H("Extra files and name"),
     T("export.report", "Write a loudness report beside the file", true),
     T("export.stems", "Also export stems (one file per track)", false),
     T("export.stemsByGroup", "Stems by group: a group and its tracks in one file", false),
     X("export.fileName", "File name", "{song}", "{song} = the song's name, {date} = today"),
   }});
   t.push_back({"performance", "Performance", {
+    H("Drawing"),
     C("performance.frameLimit", "Frame limit", "display", {"display|As fast as the screen", "120|120 a second", "60|60 a second (saves battery)", "30|30 a second"}),
     T("performance.hud", "Frame-rate read-out on screen", false, "Frame time, UI ms, GPU ms"),
     T("performance.halfRes", "Half resolution on a Retina Mac", false, "4 times fewer pixels; from the next start"),
     S("performance.meterRate", "Meters and scopes", 30, 10, 60, 5, " a second"),
     T("performance.lightest", "Lightest look", false, "No lights, paper texture or animations; meters 15 a second", "extra light old computer"),
     T("performance.backgroundRest", "Rest when another app is in front", true, "Meters and pictures 8 a second; the sound is not touched"),
+    H("Measure"),
     A("view.performance", "Performance report…", "CPU of both engines, heaviest tracks, dropouts, Copy report"),
     A("help.benchmark", "Run the benchmark…", "A scripted run with a per-step report"),
   }});

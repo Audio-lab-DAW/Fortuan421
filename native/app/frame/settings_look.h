@@ -1,0 +1,28 @@
+// Fortuan Native: the drawn parts of the Settings window (task WLP, 22 Dec 2026): tab icons, the cards rows sit in, and
+// small previews that show what the rows below them do. Everything is drawn from the theme; nothing here moves by itself.
+#pragma once
+#include <memory>
+#include <string>
+
+#include "core/ui/widgets.h"
+#include "frame/store.h"
+
+namespace fn::frame {
+
+// a 16-point line icon of a Settings tab ("general", "look", ...); an unknown id draws nothing
+void drawTabIcon(SkCanvas* c, const std::string& tab, const SkRect& r, SkColor col);
+// one line under the page's title
+std::string tabAbout(const std::string& tab);
+
+// a group of rows
+class Card : public ui::View {
+ public:
+  Card();
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+};
+
+// the preview at the top of a page, if it has one: "look" a small arrangement in the theme's colours, "mixer" one channel
+// and the Master with the parts that are switched on
+void addPreview(ui::View* page, const std::string& tab, Prefs& p);
+
+}  // namespace fn::frame
