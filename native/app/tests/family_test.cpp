@@ -42,9 +42,6 @@ struct TestHost : Host {
   std::string clipboardText() override { return {}; }
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
   void saveFileDialog(const std::string& s, std::function<void(std::string)> done) override { done(dir + "/" + fs::path(s).filename().string()); }
-  size_t icon = 0;  // the bytes of the picture the app last gave the Dock
-  std::string iconStart;
-  void setAppIcon(const void* png, size_t bytes) override { icon = bytes; iconStart.assign((const char*)png, png ? 4 : 0); }
   void toggleFullScreen() override {}
   void minimize() override {}
   void quit() override {}
