@@ -1173,6 +1173,8 @@ void testWindows(const std::string& out) {
     const int n6 = asked;
     r.settle(6);
     check(asked == n6, "CPU meter: a few seconds after Stop it rests (" + std::to_string(n6) + " readings)");
+    cpu->read = nullptr;  // both point at this block
+    cpu->playing = nullptr;
   }
 
   r.fr().cmds.run("help.whatsNew");
