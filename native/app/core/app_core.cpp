@@ -314,6 +314,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("analyser.open", frame::Json(std::string("[]")));
   fArr->analysers.restore(fFrame->prefs.text("analyser.open"));
   fArr->analysers.onSave = [this](const std::string& s) { fFrame->prefs.set("analyser.open", frame::Json(s)); };
+  // the tempo orbit: a switch in Settings > Look, its corner is kept
+  fFrame->prefs.define("look.tempoOrbitCorner", frame::Json(std::string("tr")));
+  auto orbit = [this] { fArr->orbit()->setCorner(fFrame->prefs.text("look.tempoOrbitCorner")); fArr->orbit()->show(fFrame->prefs.flag("look.tempoOrbit")); };
+  orbit();
+  fFrame->prefs.observe([orbit](const std::string& id) { if (id.rfind("look.tempoOrbit", 0) == 0) orbit(); });
+  fArr->orbit()->onCorner = [this](const std::string& c) { fFrame->prefs.set("look.tempoOrbitCorner", frame::Json(c)); };
+  fArr->orbit()->onHide = [this] { fFrame->prefs.set("look.tempoOrbit", frame::Json(false)); };
   fArr->loud.onReset = [this] { fArr->engine().loudnessReset(); };
   {
     frame::CommandDef d;
@@ -327,6 +334,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     d.id = "view.spectrum"; d.title = "Spectrum overlay"; d.group = "View"; d.keywords = "analyser analyzer spectrogram stereo field waveform correlation eq master";
     d.run = [this] { fArr->toggleSpectrum(); };
     d.checked = [this] { return fArr->analysers.isOpen(); };
+    fFrame->cmds.add(std::move(d));
+  }
+  {
+    frame::CommandDef d;
+    d.id = "view.tempoOrbit"; d.title = "Tempo orbit"; d.group = "View"; d.keywords = "bar beat bpm position floating";
+    d.run = [this] { fFrame->prefs.set("look.tempoOrbit", frame::Json(!fFrame->prefs.flag("look.tempoOrbit"))); };
+    d.checked = [this] { return fFrame->prefs.flag("look.tempoOrbit"); };
     fFrame->cmds.add(std::move(d));
   }
   workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)

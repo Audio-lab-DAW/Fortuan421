@@ -48,6 +48,7 @@ std::vector<SettingTab> build() {
     C("look.theme", "Theme", "orbit", {}, "Colours of the whole app"),
     S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
+    T("look.tempoOrbit", "Tempo orbit", false, "A small floating orbit: the inner body goes round once per 4 bars, the outer once per 16, locked to the song position, with the bar and the tempo. Moves only while the song plays.", "bar beat bpm position"),
   }});
   t.push_back({"audio", "Audio", {
     H("Sound card"),

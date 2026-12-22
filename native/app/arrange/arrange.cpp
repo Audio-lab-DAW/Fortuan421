@@ -65,6 +65,12 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   std::snprintf(d, sizeof d, "fortuan-native-%d", (int)std::chrono::steady_clock::now().time_since_epoch().count() % 100000);
   fWorkDir = (std::filesystem::temp_directory_path() / d).string();
   fStatus->setText("Sound: " + fEngine->name());
+  fOrbit = add<TempoOrbit>();  // under the Mixer
+  fOrbit->area = [this]() -> View* {
+    if (fMode == Mode::Clips) return fClipsV;
+    if (fMode == Mode::Live) return fLive;
+    return fTimeline;
+  };
   fMixer = add<MixerPanel>(this);  // last child: floats over the body
   fMixer->setHidden(true);
   buildBottom();  // task WLP: the transport bar and the Map (AppCore puts them under the devices dock)
@@ -323,7 +329,7 @@ void ArrangeScreen::stop() {
 void ArrangeScreen::locate(double b) {
   fCursor = std::max(0.0, b);
   if (playing()) fEngine->play(fCursor);
-  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fClock->set(fBeat, fSong ? fSong->bpm : 120); }
+  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fClock->set(fBeat, fSong ? fSong->bpm : 120); fOrbit->beat(fBeat, fSong ? fSong->bpm : 120); }
   wake();
 }
 void ArrangeScreen::toggleLoop() {
@@ -340,6 +346,7 @@ void ArrangeScreen::toggleLoop() {
 void ArrangeScreen::setBpm(double v) {
   if (!fSong || std::fabs(v - fSong->bpm) < 1e-9) return;
   fSong->setBpm(v);
+  fOrbit->beat(fBeat, v);
   songChanged(true);  // the engine takes the tempo with the scene (seamless reload while playing)
 }
 void ArrangeScreen::toggleTrack(int t, const char* key) {
@@ -371,6 +378,7 @@ bool ArrangeScreen::tick(double now) {
     // only move the playhead
     const bool numbers = !pl || now - fLastMeterT >= 1 / 30.0;
     if (numbers) fClock->set(b, fSong->bpm);
+    fOrbit->beat(b, fSong->bpm);
     fLaunch.transport = pl;
     fLaunch.update(b);
     if (fMode == Mode::Clips) fClipsV->canvas()->beatTo(b);

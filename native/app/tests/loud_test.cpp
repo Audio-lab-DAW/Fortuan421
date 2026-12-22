@@ -254,6 +254,50 @@ void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   r.frames(60);
   check(v->frames > f1 + 10, "it moves again with the sound");
 }
+void orbits(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
+  ui::TempoOrbit* o = A->orbit();
+  auto& P = r.app->frame().prefs;
+  check(o && o->hidden(), "the tempo orbit is off by default");
+  A->play(0);
+  const double before = drawMs(r, 120);
+  P.set("look.tempoOrbit", frame::Json(true));
+  r.frames(20);
+  const SkRect t = A->timeline()->winRect();
+  SkRect b = o->winRect();
+  check(!o->hidden() && std::fabs(b.right() - t.right() + 10) < 2 && std::fabs(b.top() - t.top() - 10) < 2, "the switch shows it at the top right");
+  uint64_t f = o->frames;
+  const double with = drawMs(r, 120);
+  std::printf("     a frame while playing: %.2f ms, with the tempo orbit %.2f ms, drawn %d times in 2 s\n", before, with, int(o->frames - f));
+  check(o->frames > f + 10 && o->frames - f <= 80, "it moves with the song, without a redraw every frame");
+  r.png(out + "/orbit.png");
+  r.drag(mid(o), {t.left() + 200, t.bottom() - 100});
+  b = o->winRect();
+  check(o->corner() == "bl" && std::fabs(b.left() - t.left() - 10) < 2 && std::fabs(b.bottom() - t.bottom() + 10) < 2, "dragged, it lands on the nearest corner");
+  r.size(1500, 900);
+  r.frames(10);
+  check(std::fabs(o->winRect().bottom() - A->timeline()->winRect().bottom() + 10) < 2, "it keeps to its corner in a smaller window");
+  r.size(1920, 1000);
+  r.frames(10);
+  A->stop();
+  r.frames(60);
+  f = o->frames;
+  r.frames(120);
+  check(o->frames == f, "stopped: it is not redrawn");
+  A->locate(35);
+  r.frames(3);
+  check(o->frames > f, "a jump of the stopped song is shown");
+  r.press(mid(o), 1);
+  check(o->window()->topLayer() != nullptr, "a right-click opens its menu");
+  r.png(out + "/orbit-menu.png");
+  r.press({900, 20});
+  o->onHide();
+  r.frames(5);
+  check(o->hidden() && !P.flag("look.tempoOrbit"), "its menu hides it, the switch follows");
+  P.set("look.tempoOrbit", frame::Json(true));
+  r.frames(3);
+  A->play(0);
+  r.frames(10);
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -388,6 +432,7 @@ int main(int argc, char** argv) {
   r.press(mid(A->spectrumButton()));
   check(!A->analysers.isOpen() && !A->analysers.view("main") && A->engine().spectrumIds.empty(), "the Spectrum button closes it, and the engine stops reporting");
   analyser(r, A, out);
+  orbits(r, A, out);
   // at rest nothing is drawn
   A->stop();
   r.frames(240);
@@ -403,6 +448,7 @@ int main(int argc, char** argv) {
   q.frames(5);
   ui::AnalyserView* kept = q.app->arrangement()->analysers.view("main");
   check(kept && kept->compact(), "the pinned analyser opens again at the next start");
+  check(!q.app->arrangement()->orbit()->hidden() && q.app->arrangement()->orbit()->corner() == "bl", "the tempo orbit is back in its corner at the next start");
   check(std::string(q.app->arrangement()->loud.target().id) == "club", "the target is kept for the next start");
   q.app.reset();
   std::printf("%d failed\n", gFails);
