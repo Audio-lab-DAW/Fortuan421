@@ -26,6 +26,23 @@ struct Pt {
   double b = 0, v = 0, c = 0;
   fm::Value raw;  // the point as read (its other keys travel through edits)
   std::string s;  // segment shape (song/shape.h): "" = bent by c; h sc st sn pu
+  bool edge = false;  // worked out where a clip envelope is cut (song/env_layers.h), not a dot of the song
+};
+
+// one layer of a clip envelope, and one visible piece of an envelope lane (song/env_layers.h)
+struct EnvLayer {
+  std::string id;
+  double z = 1;
+  bool win = false;    // its own window s..e (clip beats); false = the whole clip
+  double s = 0, e = 0;
+  std::vector<Pt> pts;  // all its dots, hidden ones too (clip beats)
+};
+struct EnvPiece {
+  int clip = -1;       // the track's clip it belongs to
+  std::string layer;
+  double as = 0, ae = 0;  // song beats
+  bool whole = false;  // it shows the layer's whole window
+  std::vector<Pt> pts;    // clip beats, with edge dots at cuts
 };
 
 // a warp marker: s = seconds into the audio, b = beats from the clip's audio start
@@ -45,6 +62,7 @@ struct Clip {
   std::vector<Note> notes;
   int lo = 127, hi = 0;  // the notes' pitch range
   std::unordered_map<std::string, std::vector<Pt>> env;  // clip envelopes by key (vol pan cut res, e:<param>): visible dots
+  std::unordered_map<std::string, std::vector<EnvLayer>> envL;  // their layers, what the song keeps (song/env_layers.h)
   std::unordered_map<std::string, bool> envOff;          // bypassed envelopes
   bool warpOn = false;
   std::string warpMode;
@@ -84,6 +102,7 @@ struct Track {
   std::vector<Lane> lanes;
   double vol = 0.8, pan = 0;
   std::vector<Clip> clips;
+  std::unordered_map<std::string, std::vector<EnvPiece>> envP;  // the clip envelope lanes' visible pieces, by key, in time order
 };
 
 struct Section {
@@ -204,6 +223,10 @@ class Song {
   bool showLane(int track, const std::string& key, bool on);
   // a lane's points: param lanes ("p:<id>") in song beats; clip envelopes (vol pan cut res) per clip, clip beats
   bool setPoints(int track, const std::string& key, const std::string& clipId, std::vector<Pt> pts, bool live, const char* label = "Edit automation");
+  // clip envelopes by layer: the whole list of layers of each clip for one key (an empty list = none). One undo step.
+  struct EnvEdit { std::string clip, key; std::vector<EnvLayer> layers; };
+  bool setEnvLayers(const std::vector<EnvEdit>& e, const char* label);
+  bool setEnvOff(const std::vector<std::pair<std::string, std::string>>& clipKeys, bool off);  // bypass: (clip, key)
   bool setLaneOff(int track, const std::string& key, bool off);
   bool removeLane(int track, const std::string& key, bool archive);
   bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);

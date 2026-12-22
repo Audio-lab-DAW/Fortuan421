@@ -96,4 +96,70 @@ inline std::vector<Pt> simplifyPts(const std::vector<Pt>& p, double tol) {
   return o;
 }
 
+// the bend that puts a segment's middle at t (0..1 of the way): the inverse of crvF(0.5, c)
+inline double bendFor(double t) {
+  t = std::clamp(t, 0.001, 0.999);
+  const double c = t < 0.5 ? (std::log(t) / std::log(0.5) - 1) / 4 : -(std::log(1 - t) / std::log(0.5) - 1) / 4;
+  return std::fabs(c) < 0.01 ? 0 : std::clamp(c, -1.0, 1.0);
+}
+
+// the page's asmFit: the fewest lines, each bent, that stay within tol of the dots. Greedy: every line reaches as far as it can.
+inline double fitErr(const std::vector<Pt>& S, size_t i, size_t j, double c) {
+  const double d = S[j].b - S[i].b, dv = S[j].v - S[i].v;
+  double m = 0;
+  if (d <= 1e-9) return 0;
+  for (size_t k = i + 1; k < j; ++k) m = std::max(m, std::fabs(S[i].v + dv * crvF((S[k].b - S[i].b) / d, c) - S[k].v));
+  return m;
+}
+inline double fitSeg(const std::vector<Pt>& S, size_t i, size_t j, double tol, double& c) {
+  c = 0;
+  const double e0 = fitErr(S, i, j, 0);
+  if (e0 <= tol || std::fabs(S[j].v - S[i].v) < 1e-6) return e0;
+  const double g = 0.618034;
+  double lo = -1, hi = 1, x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo), f1 = fitErr(S, i, j, x1), f2 = fitErr(S, i, j, x2);
+  for (int n = 0; n < 22; ++n) {
+    if (f1 < f2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - g * (hi - lo); f1 = fitErr(S, i, j, x1); }
+    else { lo = x1; x1 = x2; f1 = f2; x2 = lo + g * (hi - lo); f2 = fitErr(S, i, j, x2); }
+  }
+  const double cc = std::round((lo + hi) * 500) / 1000, e = fitErr(S, i, j, cc);
+  if (e >= e0) return e0;
+  c = cc;
+  return e;
+}
+// the dots from a to b become fewer; the ones just outside are fixed ends, so nothing outside moves. Shaped and bent lines stay.
+inline std::vector<Pt> fitPts(const std::vector<Pt>& P, double a, double b, double tol) {
+  size_t i0 = 0;
+  while (i0 < P.size() && P[i0].b < a - 1e-6) ++i0;
+  size_t i1 = i0;
+  while (i1 < P.size() && P[i1].b <= b + 1e-6) ++i1;   // one past
+  if (i0) --i0;
+  if (i1 < P.size()) ++i1;
+  if (i1 < i0 + 3) return P;
+  std::vector<Pt> out(P.begin(), P.begin() + (long)i0);
+  size_t i = i0;
+  while (i + 1 < i1) {
+    // a jump, a bent or a shaped line is a line of its own
+    auto fixed = [&](size_t k) { return !P[k].s.empty() || P[k].c != 0 || P[k + 1].b - P[k].b < 1e-7; };
+    Pt q = P[i];
+    if (fixed(i)) { out.push_back(q); ++i; continue; }
+    size_t end = i + 1;
+    while (end + 1 < i1 && !fixed(end) && end - i < 3000) ++end;
+    size_t good = i + 1, step = 1, bad = 0;
+    double c = 0, cg = 0;
+    while (good < end) {
+      const size_t j = std::min(end, good + step);
+      if (fitSeg(P, i, j, tol, c) <= tol) { good = j; cg = c; step *= 2; } else { bad = j; break; }
+    }
+    while (bad > good + 1) {
+      const size_t m = (good + bad) / 2;
+      if (fitSeg(P, i, m, tol, c) <= tol) { good = m; cg = c; } else bad = m;
+    }
+    q.c = cg;
+    out.push_back(q);
+    i = good;
+  }
+  out.insert(out.end(), P.begin() + (long)i, P.end());
+  return out;
+}
+
 }  // namespace fn::song

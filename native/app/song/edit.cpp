@@ -15,6 +15,7 @@
 #include "scene.h"
 #include "song/knobs.h"
 #include "song/song.h"
+#include "song/env_layers.h"
 #include "song/shape.h"
 
 namespace fn::song {
@@ -57,6 +58,57 @@ Value ptsValue(const std::vector<Pt>& pts) {
   return fm::makeArr(std::move(r));
 }
 
+// a clip envelope's layers as the song keeps them
+Value layersValue(const std::vector<EnvLayer>& L) {
+  std::vector<Value> r;
+  for (const EnvLayer& l : L) {
+    fm::ObjBuilder x;
+    x.set(K("id"), Str(l.id));
+    x.set(K("z"), N(l.z));
+    if (l.win) { x.set(K("s"), N(std::round(l.s * 1e6) / 1e6)); x.set(K("e"), N(std::round(l.e * 1e6) / 1e6)); }
+    x.set(K("pts"), ptsValue(l.pts));
+    r.push_back(x.build());
+  }
+  return fm::makeArr(std::move(r));
+}
+// one key's layers into a clip value; c.env keeps the top layer's dots for readers that know no layers
+Value withLayers(Value c, const std::string& key, const std::vector<EnvLayer>& L) {
+  for (const char* f : {"envL", "env"}) {
+    Value O = c.get(f).isObj() ? c.get(f) : fm::emptyObj();
+    if (L.empty()) { if (O.find(key)) c = with(c, f, fm::objWithout(O, K(key.c_str()))); continue; }
+    const EnvLayer* top = &L[0];
+    for (const EnvLayer& l : L) if (l.z >= top->z) top = &l;
+    c = with(c, f, fm::objWith(O, K(key.c_str()), f[3] ? layersValue(L) : ptsValue(top->pts)));
+  }
+  return c;
+}
+// every dot and window of a clip value's envelopes f(beat) (a left edge that moves, a piece cut off)
+Value mapEnv(Value c, const std::function<double(double)>& f) {
+  auto mapPts = [&](const Value& a) {
+    std::vector<Value> r;
+    for (const Value& q : items(a)) r.push_back(with(q, "b", N(std::round(f(num(q.get("b"))) * 1e6) / 1e6)));
+    return fm::makeArr(std::move(r));
+  };
+  for (const char* f0 : {"envL", "env"}) {
+    const Value O = c.get(f0);
+    const fm::ObjRep* o = O.obj();
+    if (!o) continue;
+    fm::ObjBuilder nb;
+    for (uint32_t i = 0; i < o->size(); ++i) {
+      if (!f0[3]) { nb.set(o->keyAt(i), mapPts(o->valAt(i))); continue; }
+      std::vector<Value> ls;
+      for (Value l : items(o->valAt(i))) {
+        l = with(l, "pts", mapPts(l.get("pts")));
+        for (const char* w : {"s", "e"}) if (l.get(w).isNum()) l = with(l, w, N(std::round(f(num(l.get(w))) * 1e6) / 1e6));
+        ls.push_back(l);
+      }
+      nb.set(o->keyAt(i), fm::makeArr(std::move(ls)));
+    }
+    c = with(c, f0, nb.build());
+  }
+  return c;
+}
+
 double envAt(const std::vector<Pt>& p, double b, double def) { return ptsAt(p, b, def); }
 const char* const kEnvK[] = {"vol", "pan", "cut", "res"};
 double envDef(const std::string& k) { return k == "vol" ? 0.75 : k == "pan" ? 0.5 : k == "cut" ? 1 : 0; }
@@ -84,25 +136,28 @@ void splitEnv(Value& a, Value& b, double at) {
     a = with(a, "env", ea.build());
     b = with(b, "env", eb.build());
   }
-  // layers: kept whole in the first piece, dropped from the second (the page's tlSplit keeps blocks where they lie; the
-  // native editor collapses layers to the visible dots on the next edit)
-  if (a.find("envL")) {
-    Value L = a.get("envL");
+  // layers (the page's tlSplit): each piece keeps every dot, with a window that ends or starts at the cut
+  if (const Value L = a.get("envL"); L.isObj()) {
+    const double full = at + num(b.get("len"), 4);
     fm::ObjBuilder la, lb;
-    if (const fm::ObjRep* o = L.obj())
-      for (uint32_t i = 0; i < o->size(); ++i) {
-        std::string k = fm::Keys::get().text(o->keyAt(i));
-        Value ek = a.get("env").get(k), bk = b.get("env").get(k);
-        auto layer = [&](const Value& pts) {
-          fm::ObjBuilder x;
-          x.set(K("id"), Str("L" + fm::edits::newId()));
-          x.set(K("z"), N(1));
-          x.set(K("pts"), pts);
-          return fm::makeArr({x.build()});
-        };
-        if (ek.isArr()) la.set(o->keyAt(i), layer(ek));
-        if (bk.isArr()) lb.set(o->keyAt(i), layer(bk));
+    const fm::ObjRep* o = L.obj();
+    for (uint32_t i = 0; i < o->size(); ++i) {
+      std::vector<Value> pa, pb;
+      for (const Value& l : items(o->valAt(i))) {
+        const bool win = l.get("s").isNum() && l.get("e").isNum();
+        const double s = win ? num(l.get("s")) : 0, e = win ? num(l.get("e")) : full;
+        if (s < at - 1e-6) pa.push_back(win ? with(l, "e", N(std::min(e, at))) : l);
+        if (e > at + 1e-6) {
+          std::vector<Value> ps;
+          for (const Value& q : items(l.get("pts"))) ps.push_back(with(q, "b", N(num(q.get("b")) - at)));
+          Value n = with(with(l, "id", Str("L" + fm::edits::newId())), "pts", fm::makeArr(std::move(ps)));
+          if (win) n = with(with(n, "s", N(std::max(s, at) - at)), "e", N(e - at));
+          pb.push_back(n);
+        }
       }
+      if (!pa.empty()) la.set(o->keyAt(i), fm::makeArr(std::move(pa)));
+      if (!pb.empty()) lb.set(o->keyAt(i), fm::makeArr(std::move(pb)));
+    }
     a = with(a, "envL", la.build());
     b = with(b, "envL", lb.build());
   }
@@ -192,6 +247,7 @@ bool Song::setClipEdges(const std::string& id, double start, double len, bool li
     double dur = num(c.get("dur")), full = dur * bpm / 60;
     if (full > 0) len = std::min(len, full - noff);
   }
+  if (const double d = start - s0; std::fabs(d) > 1e-9) c = mapEnv(c, [d](double b) { return b - d; });  // the envelopes stay where they are in the song
   c = with(with(with(c, "start", N(start)), "len", N(len)), "off", N(noff));
   if (c.find("rg") && !live) c = without(without(c, "rg"), "rgL");  // a resized repeat leaves its chain
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
@@ -882,23 +938,37 @@ bool Song::setPoints(int track, const std::string& key, const std::string& clipI
   int ti, ci;
   if (!findClip(clipId, ti, ci)) return false;
   Value c = R.get("tracks").at(ti).get("clips").at(ci);
-  Value E = c.get("env").isObj() ? c.get("env") : fm::emptyObj();
-  Value pv = ptsValue(pts);
-  c = with(c, "env", fm::objWith(E, K(key.c_str()), pv));
-  Value L = c.get("envL");
-  if (L.isObj() && L.find(key)) {  // layers: the visible dots become the one top layer (the native editor's rule)
-    double z = 1;
-    std::string lid = "L" + rid();
-    Value old = L.get(key);
-    for (size_t i = 0; i < old.size(); ++i) if (num(old.at(i).get("z")) >= z) { z = num(old.at(i).get("z")); lid = text(old.at(i).get("id")); }
-    fm::ObjBuilder x;
-    x.set(K("id"), Str(lid));
-    x.set(K("z"), N(z));
-    x.set(K("pts"), pv);
-    c = with(c, "envL", fm::objWith(L, K(key.c_str()), fm::makeArr({x.build()})));
-  }
+  c = withLayers(c, key, layersFromDots(tracks[ti], ci, key, pts));
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
   return done(t, live);
+}
+
+bool Song::setEnvLayers(const std::vector<EnvEdit>& edits, const char* label) {
+  fm::Tx t = tx(label, false);
+  bool any = false;
+  for (const EnvEdit& e : edits) {
+    int ti, ci;
+    if (!findClip(e.clip, ti, ci)) continue;
+    const fm::Path p = {Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)};
+    t.set(p, withLayers(t.root().get("tracks").at(ti).get("clips").at(ci), e.key, e.layers));
+    any = true;
+  }
+  return any && done(t, false);
+}
+
+bool Song::setEnvOff(const std::vector<std::pair<std::string, std::string>>& ck, bool off) {
+  fm::Tx t = tx(off ? "Bypass envelope" : "Envelope on", false);
+  bool any = false;
+  for (const auto& [clip, key] : ck) {
+    int ti, ci;
+    if (!findClip(clip, ti, ci)) continue;
+    Value c = t.root().get("tracks").at(ti).get("clips").at(ci);
+    Value O = c.get("envOff").isObj() ? c.get("envOff") : fm::emptyObj();
+    c = with(c, "envOff", off ? fm::objWith(O, K(key.c_str()), Value::boolean(true)) : fm::objWithout(O, K(key.c_str())));
+    t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
+    any = true;
+  }
+  return any && done(t, false);
 }
 
 bool Song::setLaneOff(int track, const std::string& key, bool off) {

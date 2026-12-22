@@ -118,7 +118,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Automation segment shapes on a dot (h, sc, st, sn, pu) with steepness/count _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-automation-segment-shapes-on-a-dot-h-s`
 - [ ] Chord lane S.chords; tracks can follow it (t.chf) _(chord-lane-cln.md)_ `behaviour:chord-lane-cln-md-chord-lane-s-chords-tracks-can-follow-i`
 - [ ] Clip devices on audio clips (c.cd), Pitch Editor data c.cd.pe _(clip-devices.md)_ `behaviour:clip-devices-md-clip-devices-on-audio-clips-c-cd-pitc`
-- [ ] Clip envelopes are layers c.envL[k] = [{id,z,pts,s,e}]; the top layer wins; nothing is deleted by covering, shrink, split or trim _(envelope-layers.md)_ `behaviour:envelope-layers-md-clip-envelopes-are-layers-c-envl-k`
+- [x] Clip envelopes are layers c.envL[k] = [{id,z,pts,s,e}]; the top layer wins; nothing is deleted by covering, shrink, split or trim _(envelope-layers.md)_ `behaviour:envelope-layers-md-clip-envelopes-are-layers-c-envl-k`
 - [ ] Clip repeats: c.rg group id, c.rgL repeat length, c.rgO content offset; a chain on one track is one clip for select/move/delete _(clip-repeats.md)_ `behaviour:clip-repeats-md-clip-repeats-c-rg-group-id-c-rgl-repea`
 - [ ] Linked copies share content until Make unique; linked warp groups share markers until Unlink _(linked-warp.md)_ `behaviour:linked-warp-md-linked-copies-share-content-until-make-u`
 - [ ] Live pages S.live (song list kept apart, each page its own length) _(live-bars.md)_ `behaviour:live-bars-md-live-pages-s-live-song-list-kept-apart`
@@ -289,18 +289,18 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Add envelope on parameter lanes = clip envelope e:<id> _(envelopes-on-param-lanes.md)_ `behaviour:envelopes-on-param-lanes-md-add-envelope-on-parameter-lanes-clip-e`
 - [ ] Automation editor range switch reverts outside the range; per-clip stash + back button _(automation-editor-range-stash.md)_ `behaviour:automation-editor-range-stash-md-automation-editor-range-switch-reverts-o`
 - [ ] Automation editor window keeps its height on redraw _(automation-editor-height-growth.md)_ `behaviour:automation-editor-height-growth-md-automation-editor-window-keeps-its-heigh`
-- [ ] Clip envelope right-click menu: Bypass, Duplicate, Delete, editor, Simplify, Reverse, Flip, Reset _(envelope-menu.md)_ `behaviour:envelope-menu-md-clip-envelope-right-click-menu-bypass`
-- [ ] Clip envelopes move like clips (grab the bar on top), Alt copies, drop on any clip/track, keep their own kind _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-clip-envelopes-move-like-clips-grab-the`
+- [x] Clip envelope right-click menu: Bypass, Duplicate, Delete, editor, Simplify, Reverse, Flip, Reset _(envelope-menu.md)_ `behaviour:envelope-menu-md-clip-envelope-right-click-menu-bypass`
+- [x] Clip envelopes move like clips (grab the bar on top), Alt copies, drop on any clip/track, keep their own kind _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-clip-envelopes-move-like-clips-grab-the`
 - [ ] Clip envelopes on any knob or send, with loop _(modulators-tab.md)_ `behaviour:modulators-tab-md-clip-envelopes-on-any-knob-or-send-with`
-- [ ] Envelope multi-select (box from outside / Shift-click) and Merge into one envelope _(envelope-multi-select-merge.md)_ `behaviour:envelope-multi-select-merge-md-envelope-multi-select-box-from-outside`
-- [ ] Envelope selection, multi-select, right-drag box, Delete, window tabs at the top corners for edge resize _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-envelope-selection-multi-select-right`
+- [x] Envelope multi-select (box from outside / Shift-click) and Merge into one envelope _(envelope-multi-select-merge.md)_ `behaviour:envelope-multi-select-merge-md-envelope-multi-select-box-from-outside`
+- [x] Envelope selection, multi-select, right-drag box, Delete, window tabs at the top corners for edge resize _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-envelope-selection-multi-select-right`
 - [x] Lane ✕ removes or archives the automation (pop-up) _(automation-lane-remove.md)_ `behaviour:automation-lane-remove-md-lane-removes-or-archives-the-automatio`
 - [x] Live value line at the playhead on every automation lane, follows scrubbing _(live-value-line.md)_ `behaviour:live-value-line-md-live-value-line-at-the-playhead-on-every`
 - [ ] Moving an automated knob turns its automation off; lane on/off button _(automation-override.md)_ `behaviour:automation-override-md-moving-an-automated-knob-turns-its-autom`
-- [ ] Pencil and Automation editor on every parameter lane; dot simplifier with bends _(automation-simplify.md)_ `behaviour:automation-simplify-md-pencil-and-automation-editor-on-every-pa`
+- [x] Pencil and Automation editor on every parameter lane; dot simplifier with bends _(automation-simplify.md)_ `behaviour:automation-simplify-md-pencil-and-automation-editor-on-every-pa`
 - [ ] Record modes Write / Touch / Latch with glide; T/L badge; right-click the automation button _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-record-modes-write-touch-latch-with`
-- [ ] Right-click between two dots = shape menu (hold, S-curve, stairs, sine, pulse; More/Fewer) with hover preview _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-right-click-between-two-dots-shape-men`
-- [ ] Trim handle left of each automation's first dot: drag = offset, Shift = stretch; shows on hover _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-trim-handle-left-of-each-automation-s-fi`
+- [x] Right-click between two dots = shape menu (hold, S-curve, stairs, sine, pulse; More/Fewer) with hover preview _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-right-click-between-two-dots-shape-men`
+- [x] Trim handle left of each automation's first dot: drag = offset, Shift = stretch; shows on hover _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-trim-handle-left-of-each-automation-s-fi`
 - [ ] ＋ add-lane list on a track's lanes (ranked, search); automation button right-click settings _(automation-plus.md)_ `behaviour:automation-plus-md-add-lane-list-on-a-track-s-lanes-rank`
 ### Clips
 
@@ -711,8 +711,8 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] Menu from aeFreeze(): Cancel · Without effects · With effects · Duplicate · Group the · Only · Clear the selection · Archive · Delete · Keep them · Archive _(task AE)_ `menu:aeFreeze`
 - [ ] Menu from emptyMenu(): Add audio track · Add instrument track… · Song overview _(task PA)_ `menu:emptyMenu`
-- [ ] Menu from evmMenu(): Envelope · · Bypass · Duplicate · Delete · Open in Automation editor · Simplify · Reverse · Flip upside down · Reset to flat _(task EVM)_ `menu:evmMenu`
-- [ ] Menu from evsMenu(): Merge into one envelope · Bypass · Delete _(task EVS)_ `menu:evsMenu`
+- [x] Menu from evmMenu(): Envelope · · Bypass · Duplicate · Delete · Open in Automation editor · Simplify · Reverse · Flip upside down · Reset to flat _(task EVM)_ `menu:evmMenu`
+- [x] Menu from evsMenu(): Merge into one envelope · Bypass · Delete _(task EVS)_ `menu:evsMenu`
 - [ ] Menu from lfMsFix(): Envelope · _(task AEV)_ `menu:lfMsFix`
 - [ ] Menu from lgfEmpty(): New track · Instrument track · Audio track _(task ECL)_ `menu:lgfEmpty`
 - [ ] Menu from lgfRulerCtx(): Skip part · Loop this part instead · Stop skipping it · New track · Instrument track · Audio track _(task LGF)_ `menu:lgfRulerCtx`

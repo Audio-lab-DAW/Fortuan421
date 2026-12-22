@@ -62,15 +62,31 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Headers: group arrow folds (`t.fold`; members take no room); drag a header to move a track (into a group = between
   its tracks, or over the group row's middle); right click = lanes, fold, take out of group, archive, delete.
 - Lanes (`t.lanes`: `p:t:<id>:vol|pan` parameter lanes in `S.pauto`, `vol pan cut res` clip envelopes per clip):
-  drag = pencil (replaces what lies under the stroke), drag a dot, double-click a dot deletes, click adds, Alt-drag =
-  trim (offset). Lane header: live value at the playhead, ● bypass, × remove or archive (empty lanes just close).
-  Right click: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
+  see "Automation by hand" below. Lane header: live value at the playhead, ● bypass, × remove or archive (empty lanes
+  just close). Right click on the header: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
 - Ruler loop strip (y 18-26): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
+- Clip envelopes sound: `Song::sceneFrom` writes them as `[[beat, value, bend], ...]` on instrument and audio clips, the
+  form `engine/mix/clip_env.h` reads (before, no clip's envelope was heard). `knobs_test --engine` listens to them.
 
 ## Rules kept
-- Clip envelope layers (`c.envL`): the native editor writes the visible dots as the one top layer of that key (the
-  page's top-layer-wins rule reads it the same); split keeps the first piece's layers.
+- Clip envelope layers (`c.envL`, `song/env_layers.h`): the web app's rules (docs/envelope-layers.md there). The top layer
+  whose window is there plays; covering, shrinking, moving and cutting never delete a dot. `deriveEnv` works out the
+  visible pieces (`Track::envP`) and each clip's visible dots (`Clip::env`); `envPlay` is what a clip plays.
+- Automation by hand (`arrange/lane_hand.h`, class LaneHand, `ArrTimeline::hand()`), as in the web app: freehand pencil,
+  thinned to a few bent lines on release (`fitPts`, 1 %); a click adds a dot. Dots: drag (Ctrl/Cmd or Alt = no snap), past
+  each other too, Shift-click or right-click selects, Shift-drag copies, right-drag box, Delete, arrows, copy and paste at
+  the play position, double-click deletes. Lines: the diamond in the middle or Cmd-drag bends, Alt-drag moves the line,
+  Alt-drag elsewhere trims, right-click = shapes, shown on the lane while the pointer rests on them (`MenuItem::hover`).
+  Trim handle on the line under the pointer: up / down, Shift stretches, only the selected dots when there are some.
+  Left of a lane's first dot the lane is background (moves the view).
+- Clip envelopes are blocks: the name bar selects (Shift / Cmd adds) and drags them to any clip or track (Alt copies,
+  Shift no snap, Cmd slides the line inside the window), the tabs on a selected one resize it (Alt stretches), right-click
+  = Bypass, Duplicate, Delete, editor, Simplify, Reverse, Flip, Reset; several = Merge, Bypass, Delete. A right-drag box
+  from outside every envelope selects whole envelopes.
+- Cost: while something is held only the typed copy of the song changes and only its lane redraws (6 % of the window);
+  one undo step and one engine update on release; the engine hears a held parameter lane at most 20 times a second.
+  Test: `fortuan_native_lanes_test --out DIR`.
 - No timer; a drag step redraws the timeline only (`liveEdited`), the engine reloads on release.
 - Picture cache keyed by clip id + length + offset + mute + tempo (moves reuse pictures).
 
@@ -99,8 +115,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   gain, fades, warp on, mode, mute, Split at hits.
 
 ## Partly done / not yet (parity notes)
-Envelope menu Duplicate; the editor's saved shapes and range pills; Push touch starting a write; clip envelopes moved
-like clips; envelope multi-select and Merge; strip silence / consolidate / bounce in place; Pitch editing on the clip
+The editor's saved shapes and range pills; Push touch starting a write; strip silence / consolidate / bounce in place; Pitch editing on the clip
 (goes to the piano roll stage); linked warp, Find hits, the warp tool and magnifier; the rounded repeat tab look.
 
 ## Checks

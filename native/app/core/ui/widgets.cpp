@@ -814,7 +814,18 @@ class MenuView : public View {
     c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radiusL, t.radiusL),
                  stroke(t.light ? withAlpha(t.ink, 0.18f) : SkColorSetARGB(28, 255, 255, 255), 1));
   }
+  ~MenuView() override { leaveHover(); }
+  void leaveHover() {
+    if (hot < 0) return;
+    auto f = rows[hot]->item().hover;
+    hot = -1;
+    if (f) f(false);
+  }
   void setActive(int i, bool openSub) {
+    if (i != hot) {
+      leaveHover();
+      if (i >= 0 && rows[i]->item().hover && !rows[i]->item().disabled) { hot = i; rows[i]->item().hover(true); }
+    }
     for (MenuRow* r : rows)
       if (r->active != (r->index == i)) { r->active = r->index == i; r->invalidate(); }
     active = i;
@@ -832,6 +843,7 @@ class MenuView : public View {
     if (r->item().disabled || r->sep()) return;
     if (!r->item().kids.empty()) { setActive(r->index, true); return; }
     auto run = r->item().run;
+    leaveHover();
     Window* w = window();
     for (MenuView* m = this; m; m = m->parentMenu)
       if (!m->parentMenu) { w->closeLayer(m); w->closeLayersAbove(nullptr); break; }
@@ -903,6 +915,7 @@ class MenuView : public View {
   MenuView *parentMenu, *sub = nullptr;
   MenuRow* subRow = nullptr;
   int active = -1;
+  int hot = -1;  // the row whose hover(true) ran
 };
 
 MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std::move(it)) {

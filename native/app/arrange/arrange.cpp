@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "arrange/arrange.h"
+#include "arrange/lane_hand.h"
 #include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
@@ -441,6 +442,7 @@ bool ArrangeScreen::tick(double now) {
 bool ArrangeScreen::key(const KeyEvent& e) {
   if (!e.down) return false;
   fTimeline->stopGlide();
+  if (fTimeline->hand().key(e)) return true;  // selected automation dots or envelopes
   if (e.mods & kPrimary) {
     const bool sh = e.mods & kShift;
     switch (e.key) {
@@ -625,7 +627,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     for (size_t l = 0; l < t.lanes.size(); ++l) {
       float ly = fS->laneTop((int)i, (int)l) - v.y0;
       if (ly > clip.bottom() || ly + v.laneH < clip.top()) continue;
-      drawLane(c, x, (int)i, (int)l, ly, v.laneH, b0, b1);
+      fHand->draw(c, x, (int)i, (int)l, ly, v.laneH, b0, b1);
     }
   }
   // task WLP2: the Master lane: the loudness map (one bar per beat from the master's peaks while the song played)
@@ -663,6 +665,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));
   }
+  fHand->drawOver(c, x);
   if (fS->timelineOver) fS->timelineOver(c, bounds(), fS->fV.x0, fS->fV.ppb);
 }
 
@@ -681,7 +684,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
       auto it = fS->liveValues.find(S->tracks[i].id + "|" + S->tracks[i].lanes[l].key);
       if (it == fS->liveValues.end()) continue;
       float top = fS->laneTop((int)i, (int)l) - fS->fV.y0;
-      c->drawCircle(px, laneY(it->second, top, fS->fV.laneH), 3, fillP(x.th.ink));
+      c->drawCircle(px, LaneHand::yOf(it->second, top, fS->fV.laneH, S->tracks[i].lanes[l].param), 3, fillP(x.th.ink));
     }
   }
 }

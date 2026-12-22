@@ -65,6 +65,7 @@ class ClipBar : public Box {
 };
 
 class ArrTimeline;
+class LaneHand;
 class ArrHeaders;
 class ArrRuler;
 class ArrOverview;
@@ -140,7 +141,11 @@ class ArrangeScreen : public View, public ClipsHost {
   void trackMenu(int track, SkPoint at);
   void clipMenu(const std::string& id, SkPoint at);
   void laneMenu(int track, int lane, SkPoint at);
-  void shapeMenu(int track, int lane, const std::string& clipId, int seg, SkPoint at);  // a line's shape (right-click)
+  std::vector<MenuItem> laneMenuItems(int track, int lane);   // the lane menu (a submenu of the shape and envelope menus)
+  // automation by hand (arrange/lane_hand.h)
+  void laneHeld();                                            // a held line changed: the engine hears it, at most 20 times a second
+  void envelopesChanged(bool rows = false);                   // clip envelopes changed: drawing + the scene
+  void dropClipSelection();                                   // dots or envelopes were selected: the clips are not any more
   void openAutoEditor(int track, int lane, const std::string& clipId);                 // the Automation editor window
   void laneRemoveAsk(int track, int lane, SkPoint at);
   AutoEditor* autoEd = nullptr;
@@ -361,6 +366,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
   void sendKnob(const song::Knob& k, double n);
   std::vector<std::string> fAutoPids;      // the knobs in the engine's list
+  double fHeldSent = 0;                    // when laneHeld last told the engine
   std::string fAutoText, fLastKnob, fHeldKnob;
   std::set<std::string> fLinks;            // the sends at 0 the loaded scene has a connection for
   Button* fRecBtn = nullptr;
@@ -398,7 +404,10 @@ class ArrangeScreen : public View, public ClipsHost {
 // the clips area
 class ArrTimeline : public View {
  public:
-  explicit ArrTimeline(ArrangeScreen* s) : fS(s) { grow(); clips = true; outset = 0; }
+  explicit ArrTimeline(ArrangeScreen* s);
+  ~ArrTimeline() override;
+  void hoverChanged() override;
+  LaneHand& hand() const { return *fHand; }  // the automation lanes: drawing, gestures, their selection
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
@@ -423,22 +432,18 @@ class ArrTimeline : public View {
   sk_sp<SkPicture> picture(int track, int clip, const Theme& th);
   void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
   void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
-  void drawLane(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h, double b0, double b1);
-  bool lanePointer(const PointerEvent& e, SkPoint p, const ArrHit& h);
-  float laneY(double v, float top, float h) const { return top + 4 + float(1 - v) * (h - 8); }
-  double laneV(float y, float top, float h) const { return std::clamp(1.0 - (y - top - 4) / std::max(1.f, h - 8), 0.0, 1.0); }
   ArrangeScreen* fS;
+  std::unique_ptr<LaneHand> fHand;
   std::unordered_map<std::string, sk_sp<SkPicture>> fPics;
   LinePos fPlay;
   bool fDrag = false;
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim, Bend, Hook, Hand, Cut, FadeCurve, Gain } fG = G::None;
-  int fSegIdx = -1;
+  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Hook, Hand, Cut, FadeCurve, Gain } fG = G::None;
   SkPoint fP0{0, 0};
   double fB0 = 0;
-  int fRow0 = 0, fLaneTrack = -1, fLaneIdx = -1, fDotIdx = -1;
+  int fRow0 = 0, fDotIdx = -1;
   bool fMoved = false, fCopy = false, fCopied = false;
   bool fLink = false;                       // task NGP7: Alt+Shift-drag = linked copies
   std::string fShiftOff;                    // Shift on a selected clip: deselected on release when it did not move
@@ -450,7 +455,6 @@ class ArrTimeline : public View {
   void drawGhost(SkCanvas* c, const Ctx& x);
   void dropGhost();
   std::string fClipId;
-  std::vector<song::Pt> fPts0;
   std::vector<song::WarpPt> fWarp0;
   SkRect fBox = SkRect::MakeEmpty();
   ArrHit fHover;

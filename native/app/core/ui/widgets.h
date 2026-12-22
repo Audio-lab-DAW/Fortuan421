@@ -246,6 +246,7 @@ struct MenuItem {
   bool check = false, checked = false, danger = false, disabled = false;
   std::vector<MenuItem> kids;      // submenu
   std::function<void()> preview;   // task WLP: arrow keys onto this row run it at once (hear presets live)
+  std::function<void(bool on)> hover;  // the pointer or the arrow keys came onto this row (true) or left it (false, also when the menu closes)
 };
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at);  // returns the menu layer
 

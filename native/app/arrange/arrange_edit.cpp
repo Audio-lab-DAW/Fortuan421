@@ -5,12 +5,14 @@
 // Every change goes through the song's edit history (song/edit.cpp); a drag is one undo step from press to release.
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <functional>
 
 #include "arrange/arrange.h"
 #include "ai/audio.h"
+#include "arrange/lane_hand.h"
 #include "arrange/warp_bar.h"
 #include "arrange/draw_util.h"
 #include "mixer/mixer.h"
@@ -60,6 +62,7 @@ void ArrangeScreen::setTool(Tool t) {
 }
 
 void ArrangeScreen::select(const std::vector<std::string>& ids, bool add) {
+  if (fTimeline) fTimeline->hand().clearSelection();  // one kind of thing is selected at a time
   if (!add) sel.clear();
   for (const std::string& id : ids) sel.insert(id);
   // a repeat selects its whole chain (block move)
@@ -128,6 +131,27 @@ void ArrangeScreen::autoChanged() {
   fHeaders->invalidate();
   pushAuto();
   updateLiveValues(fBeat);
+}
+
+void ArrangeScreen::laneHeld() {
+  if (!playing()) return;  // the release sends it
+  const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  if (t - fHeldSent < 0.05) return;
+  fHeldSent = t;
+  pushAuto();
+}
+
+void ArrangeScreen::envelopesChanged(bool) {
+  edited(true);
+  updateLiveValues(fBeat);
+}
+
+void ArrangeScreen::dropClipSelection() {
+  if (sel.empty()) return;
+  sel.clear();
+  fTimeline->invalidate();
+  if (fClipBar) fClipBar->sync();
+  if (fWarpBar) fWarpBar->sync();
 }
 
 double ArrangeScreen::laneRest(const song::Lane& L) const {
@@ -320,6 +344,7 @@ bool ArrangeScreen::save(std::string* errOut) {
 }
 
 void ArrangeScreen::deleteSelection() {
+  if (fSong && fTimeline->hand().deleteSelected()) return;  // selected automation dots or envelopes
   if (!fSong || sel.empty()) return;
   if (fSong->deleteClips(selected())) { sel.clear(); edited(); }
 }
@@ -341,7 +366,9 @@ void ArrangeScreen::glueSelection() {
   else if (window()) window()->notify("Only MIDI clips, or audio pieces of one recording laid end to end, can be glued", 1);
 }
 void ArrangeScreen::copySelection(bool cut) {
+  if (fSong && fTimeline->hand().copyDots()) { if (cut) fTimeline->hand().deleteSelected(); return; }
   if (!fSong || sel.empty()) return;
+  fTimeline->hand().dropClipboard();  // Paste pastes what was copied last
   double first;
   int ft;
   fClipboard = fSong->copyClips(selected(), first, ft);
@@ -350,6 +377,7 @@ void ArrangeScreen::copySelection(bool cut) {
   if (cut) deleteSelection();
 }
 void ArrangeScreen::paste() {
+  if (fSong && fTimeline->hand().hasClipboard()) { fTimeline->hand().pasteDots(snapBeat(fCursor, false)); return; }
   if (!fSong || fClipboard.empty()) return;
   auto ids = fSong->pasteClips(fClipboard, fClipboardRows, snapBeat(fCursor, false), selTrack);
   select(ids, false);
@@ -500,7 +528,10 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at) {
 }
 
 void ArrangeScreen::laneMenu(int ti, int li, SkPoint at) {
-  if (!fSong || !window()) return;
+  if (fSong && window()) openMenu(*window(), laneMenuItems(ti, li), at);
+}
+
+std::vector<MenuItem> ArrangeScreen::laneMenuItems(int ti, int li) {
   const song::Lane L = fSong->tracks[ti].lanes[li];
   std::vector<MenuItem> items;
   // the commands work on the lane's points: a parameter lane's, or every clip envelope of that key on the track
@@ -547,47 +578,7 @@ void ArrangeScreen::laneMenu(int ti, int li, SkPoint at) {
   items.push_back({"-"});
   add("Archive automation", [this, ti, L] { if (fSong->removeLane(ti, L.key, true)) { edited(false); autoChanged(); } });
   add("Remove automation", [this, ti, L] { if (fSong->removeLane(ti, L.key, false)) { edited(false); autoChanged(); } }, true);
-  openMenu(*window(), items, at);
-}
-
-void ArrangeScreen::shapeMenu(int ti, int li, const std::string& clipId, int seg, SkPoint at) {
-  if (!fSong || !window()) return;
-  const song::Lane L = fSong->tracks[ti].lanes[li];
-  const std::vector<song::Pt>* cur = fSong->lanePoints(ti, L.key, clipId);
-  if (!cur || seg < 0 || seg + 1 >= (int)cur->size()) return;
-  const song::Pt p0 = (*cur)[seg];
-  auto set = [this, ti, L, clipId, seg](std::string s, double c, const char* label) {
-    return [=] {
-      const std::vector<song::Pt>* now = fSong->lanePoints(ti, L.key, clipId);
-      if (!now || seg + 1 >= (int)now->size()) return;
-      std::vector<song::Pt> q = *now;
-      q[seg].s = s;
-      q[seg].c = std::clamp(c, -1.0, 1.0);
-      fSong->setPoints(ti, L.key, clipId, q, false, label);
-      autoChanged();
-    };
-  };
-  std::vector<MenuItem> items;
-  auto add = [&](const char* l, const std::string& s, double c, bool checked) {
-    MenuItem m; m.label = l; m.check = true; m.checked = checked; m.run = set(s, c, "Shape"); items.push_back(m);
-  };
-  const bool plain = p0.s.empty();
-  add("Line", "", 0, plain && p0.c == 0);
-  add("Curve, slow start", "", 0.6, plain && p0.c > 0);
-  add("Curve, fast start", "", -0.6, plain && p0.c < 0);
-  add("Hold", "h", 0, p0.s == "h");
-  add("S-curve", "sc", 0, p0.s == "sc");
-  add("Stairs", "st", 0, p0.s == "st");
-  add("Sine", "sn", 0, p0.s == "sn");
-  add("Pulse", "pu", 0, p0.s == "pu");
-  if (p0.s == "st" || p0.s == "sn" || p0.s == "pu" || p0.s == "sc") {
-    items.push_back({"-"});
-    MenuItem more; more.label = p0.s == "sc" ? "Steeper" : "More"; more.run = set(p0.s, p0.c + 2 / 7.0, "Shape"); items.push_back(more);
-    MenuItem fewer; fewer.label = p0.s == "sc" ? "Softer" : "Fewer"; fewer.run = set(p0.s, p0.c - 2 / 7.0, "Shape"); items.push_back(fewer);
-  }
-  items.push_back({"-"});
-  MenuItem ed; ed.label = "Automation editor…"; ed.run = [this, ti, li, clipId] { openAutoEditor(ti, li, clipId); }; items.push_back(ed);
-  openMenu(*window(), items, at);
+  return items;
 }
 
 void ArrangeScreen::laneRemoveAsk(int ti, int li, SkPoint at) {
@@ -688,85 +679,6 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   }
 }
 
-void ArrTimeline::drawLane(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h, double b0, double b1) {
-  const Theme& th = x.th;
-  const song::Track& t = fS->fSong->tracks[ti];
-  const song::Lane& L = t.lanes[li];
-  SkRect clip = c->getLocalClipBounds();
-  c->drawRect(SkRect::MakeLTRB(clip.left(), y, clip.right(), y + h), fillP(withAlpha(th.chrome, 0.55f)));
-  SkColor col = L.off ? th.dis : mix(t.color, 0xffffffff, 0.75f);
-  SkPaint line = lineP(col, 1.5f);
-  line.setAntiAlias(true);
-  auto drawPts = [&](const std::vector<song::Pt>& p, double origin, double lo, double hi, bool) {
-    if (p.empty()) return;
-    const double a = std::max(lo, b0 - 1), b = std::min(hi, b1 + 1);
-    if (b <= a) return;
-    SkPath path;
-    path.moveTo(xOf(a), laneY(song::ptsAt(p, a - origin, p[0].v), y, h));
-    if (origin + p[0].b > a) path.lineTo(xOf(std::min(b, origin + p[0].b)), laneY(p[0].v, y, h));
-    for (size_t i = 0; i + 1 < p.size(); ++i) {
-      const double sa = origin + p[i].b, sb = origin + p[i + 1].b;
-      if (sb < a) continue;
-      if (sa > b) break;
-      if (p[i].s.empty() && p[i].c == 0) { path.lineTo(xOf(sa), laneY(p[i].v, y, h)); path.lineTo(xOf(sb), laneY(p[i + 1].v, y, h)); continue; }
-      if (p[i].s == "h" || p[i].s == "st" || p[i].s == "pu") {  // stepped: the baked corners
-        for (const song::Pt& q : song::bake({p[i], p[i + 1]})) path.lineTo(xOf(origin + q.b), laneY(q.v, y, h));
-        continue;
-      }
-      const float px = xOf(sb) - xOf(sa);
-      const int n = std::clamp((int)(px / 2), 2, p[i].s == "sn" ? 2000 : 400);
-      for (int k = 0; k <= n; ++k) {
-        double t = (double)k / n;
-        path.lineTo(xOf(sa + (sb - sa) * t), laneY(p[i].v + (p[i + 1].v - p[i].v) * song::segF(t, p[i]), y, h));
-      }
-    }
-    if (origin + p.back().b < b) path.lineTo(xOf(b), laneY(p.back().v, y, h));
-    c->drawPath(path, line);
-    if (h > 18)
-      for (size_t i = 0; i < p.size(); ++i) {
-        double pb = origin + p[i].b;
-        if (pb < lo - 1e-9 || pb > hi + 1e-9 || pb < b0 - 1 || pb > b1 + 1) continue;
-        c->drawCircle(xOf(pb), laneY(p[i].v, y, h), 2.6f, fillP(col));
-      }
-  };
-  if (L.param) {
-    auto it = fS->fSong->pauto.find(L.key.substr(2));
-    if (it != fS->fSong->pauto.end()) drawPts(it->second, 0, 0, 1e9, false);
-    else {  // no dots yet: a dashed line at the knob's own value
-      SkPaint d = lineP(withAlpha(col, 0.35f));
-      const SkScalar iv[] = {3, 3};
-      d.setPathEffect(SkDashPathEffect::Make(iv, 0));
-      const float vy = laneY(fS->laneRest(L), y, h);
-      c->drawLine(clip.left(), vy, clip.right(), vy, d);
-      textAt(c, x, "Draw here", xOf(std::max(b0, 0.0)) + 8, y + h / 2 + 4, 10, th.mut);
-    }
-  } else {
-    for (const song::Clip& k : t.clips) {
-      if (k.start + k.len < b0 || k.start > b1) continue;
-      SkRect r = SkRect::MakeLTRB(xOf(k.start), y + 1, xOf(k.start + k.len), y + h - 1);
-      c->drawRect(r, fillP(withAlpha(t.color, 0.08f)));
-      c->save();
-      c->clipRect(r);
-      auto e = k.env.find(L.key);
-      if (e != k.env.end()) {
-        bool off = k.envOff.count(L.key) > 0;
-        SkColor keep = line.getColor();
-        if (off) line.setColor(th.dis);
-        drawPts(e->second, k.start, k.start, k.start + k.len, true);
-        line.setColor(keep);
-      } else {
-        SkPaint d = lineP(withAlpha(col, 0.35f));
-        const SkScalar iv[] = {3, 3};
-        d.setPathEffect(SkDashPathEffect::Make(iv, 0));
-        float vy = laneY(laneDef(L.key), y, h);
-        c->drawLine(r.left(), vy, r.right(), vy, d);
-      }
-      c->restore();
-    }
-  }
-  c->drawLine(clip.left(), std::floor(y + h) - 0.5f, clip.right(), std::floor(y + h) - 0.5f, lineP(withAlpha(th.line, 0.5f)));
-}
-
 // ============================================================================================ timeline: input
 
 ArrHit ArrTimeline::hitAt(SkPoint p) const {
@@ -812,60 +724,18 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
   return h;
 }
 
-bool ArrTimeline::lanePointer(const PointerEvent& e, SkPoint p, const ArrHit& h) {
-  song::Song* S = fS->fSong.get();
-  const song::Lane& L = S->tracks[h.track].lanes[h.lane];
-  const float top = fS->laneTop(h.track, h.lane) - fS->fV.y0, lh = fS->fV.laneH;
-  if (e.kind == PointerEvent::Down) {
-    fLaneTrack = h.track;
-    fLaneIdx = h.lane;
-    fClipId = L.param ? "" : h.clipId;
-    if (!L.param && fClipId.empty()) return true;  // clip envelopes live in clips
-    const std::vector<song::Pt>* cur = S->lanePoints(h.track, L.key, fClipId);
-    fPts0 = cur ? *cur : std::vector<song::Pt>{};
-    double origin = 0;
-    if (!L.param) { int a, b; if (S->findClip(fClipId, a, b)) origin = S->tracks[a].clips[b].start; }
-    fB0 = origin;
-    fDotIdx = -1;
-    for (size_t i = 0; i < fPts0.size(); ++i)
-      if (std::fabs(xOf(origin + fPts0[i].b) - p.x()) < 5 && std::fabs(laneY(fPts0[i].v, top, lh) - p.y()) < 6) fDotIdx = (int)i;
-    fSegIdx = -1;  // the line between two dots under the pointer
-    if (fDotIdx < 0) {
-      const double lb = beatAt(p.x()) - origin;
-      for (size_t i = 0; i + 1 < fPts0.size(); ++i)
-        if (lb >= fPts0[i].b && lb < fPts0[i + 1].b && std::fabs(laneY(song::ptsAt(fPts0, lb, 0), top, lh) - p.y()) < 8) fSegIdx = (int)i;
-    }
-    if (e.button == 1) {  // right: the line's shapes, else the lane's menu
-      fG = G::None;
-      SkRect wr = winRect();
-      if (fSegIdx >= 0) fS->shapeMenu(h.track, h.lane, fClipId, fSegIdx, {wr.left() + p.x(), wr.top() + p.y()});
-      else fS->laneMenu(h.track, h.lane, {wr.left() + p.x(), wr.top() + p.y()});
-      return true;
-    }
-    if ((e.mods & kPrimary) && fSegIdx >= 0) { fG = G::Bend; fP0 = p; return true; }
-    if (e.clicks >= 2 && fDotIdx >= 0) {  // double-click a dot: away
-      std::vector<song::Pt> q = fPts0;
-      q.erase(q.begin() + fDotIdx);
-      S->setPoints(h.track, L.key, fClipId, q, false, "Delete dot");
-      fS->autoChanged();
-      fG = G::None;
-      return true;
-    }
-    if (e.mods & kAlt) { fG = G::Trim; fP0 = p; return true; }
-    fG = fDotIdx >= 0 ? G::Dot : G::Pencil;
-    fP0 = p;
-    fMoved = false;
-    return true;
-  }
-  return false;
-}
+ArrTimeline::ArrTimeline(ArrangeScreen* s) : fS(s), fHand(std::make_unique<LaneHand>(s, this)) { grow(); clips = true; outset = 0; }
+ArrTimeline::~ArrTimeline() = default;
+void ArrTimeline::hoverChanged() { if (!hovered()) fHand->hover({-1, -1}, ArrHit()); }
 
 bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->fSong.get();
   if (!S) return e.kind == PointerEvent::Down;
   const bool free = e.mods & kAlt;  // no snap while it is held
+  if (e.kind != PointerEvent::Down && fHand->active()) return fHand->pointer(e, p, ArrHit(), nullptr);
   if (e.kind == PointerEvent::Move && fG == G::None && (!window() || window()->captured() != this)) {
     ArrHit h = hitAt(p);
+    fHand->hover(p, h);
     if (h.zone != fHover.zone || h.clipId != fHover.clipId || h.marker != fHover.marker) {
       auto inval = [&](const ArrHit& x) { if (x.track >= 0 && x.clip >= 0 && x.zone != ArrHit::Lane) invalidate(clipRect(x.track, x.clip).makeOutset(16, 4)); };
       inval(fHover);
@@ -887,7 +757,12 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     fHover = h;
     if (h.clip >= 0 && h.zone != ArrHit::Lane) {  // the background never selects a track
       fS->selectTrack(h.track); fS->fHeaders->invalidate(); }
-    if (h.zone == ArrHit::Lane) return lanePointer(e, p, h);
+    bool pan = false;
+    if (fHand->pointer(e, p, h, &pan)) {  // a lane; its empty background is dragged like paper
+      fG = pan ? G::Hand : G::None;
+      if (pan) handDown(p);
+      return true;
+    }
     if (e.button == 1) {  // right: a press, then a marquee if it moves, else the menu
       fG = G::RightPress;
       fClipId = h.clipId;
@@ -1099,52 +974,6 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         fS->liveEdited();
         return true;
       }
-      case G::Bend: {  // Cmd-drag a line: its bend (or a shape's steepness / count)
-        const song::Lane& L = S->tracks[fLaneTrack].lanes[fLaneIdx];
-        std::vector<song::Pt> q = fPts0;
-        if (fSegIdx < 0 || fSegIdx + 1 >= (int)q.size()) return true;
-        const bool rising = q[fSegIdx + 1].v >= q[fSegIdx].v;
-        double dy = (p.y() - fP0.y()) / 60.0;
-        q[fSegIdx].c = std::clamp(fPts0[fSegIdx].c + (q[fSegIdx].s.empty() ? (rising ? dy : -dy) : -dy), -1.0, 1.0);
-        S->setPoints(fLaneTrack, L.key, fClipId, q, true, "Bend");
-        fS->autoChanged();
-        return true;
-      }
-      case G::Dot:
-      case G::Pencil:
-      case G::Trim: {
-        const song::Lane& L = S->tracks[fLaneTrack].lanes[fLaneIdx];
-        const float top = fS->laneTop(fLaneTrack, fLaneIdx) - fS->fV.y0, lh = fS->fV.laneH;
-        std::vector<song::Pt> q = fPts0;
-        double lb = b - fB0, v = laneV(p.y(), top, lh);
-        if (fG == G::Trim) {
-          double dv = (fP0.y() - p.y()) / std::max(1.f, lh - 8);
-          for (auto& x : q) x.v = std::clamp(x.v + dv, 0.0, 1.0);
-        } else if (fG == G::Dot) {
-          double nb = fS->snapBeat(lb + fB0, free) - fB0;
-          double lo = fDotIdx > 0 ? q[fDotIdx - 1].b : 0, hi = fDotIdx + 1 < (int)q.size() ? q[fDotIdx + 1].b : 1e9;
-          q[fDotIdx].b = std::clamp(nb, lo, hi);
-          q[fDotIdx].v = v;
-        } else {  // pencil: what was under the drawn stretch is replaced by the drawn line
-          double a0 = std::min(fS->snapBeat(beatAt(fP0.x()), free), fS->snapBeat(b, free)) - fB0;
-          double a1 = std::max(fS->snapBeat(beatAt(fP0.x()), free), fS->snapBeat(b, free)) - fB0;
-          double v0 = laneV(fP0.y(), top, lh);
-          bool fwd = p.x() >= fP0.x();
-          q.erase(std::remove_if(q.begin(), q.end(), [&](const song::Pt& x) { return x.b >= a0 - 1e-9 && x.b <= a1 + 1e-9; }), q.end());
-          song::Pt pa, pb;
-          pa.b = std::max(0.0, a0); pa.v = fwd ? v0 : v;
-          pb.b = std::max(0.0, a1); pb.v = fwd ? v : v0;
-          q.push_back(pa);
-          if (a1 > a0) q.push_back(pb);
-          if (!L.param) {  // clip envelopes stay inside the clip
-            int ca, cb;
-            if (S->findClip(fClipId, ca, cb)) for (auto& x : q) x.b = std::clamp(x.b, 0.0, S->tracks[ca].clips[cb].len);
-          }
-        }
-        S->setPoints(fLaneTrack, L.key, fClipId, q, true);
-        fS->autoChanged();
-        return true;
-      }
       default: return true;
     }
   }
@@ -1180,21 +1009,6 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fBox = SkRect::MakeEmpty();
       return true;
     }
-    if ((g == G::Dot || g == G::Pencil) && !fMoved && fLaneTrack >= 0) {  // a click on a lane: a dot there
-      const song::Lane& L = S->tracks[fLaneTrack].lanes[fLaneIdx];
-      if (g == G::Pencil && (L.param || !fClipId.empty())) {
-        const float top = fS->laneTop(fLaneTrack, fLaneIdx) - fS->fV.y0;
-        std::vector<song::Pt> q = fPts0;
-        song::Pt d;
-        d.b = std::max(0.0, fS->snapBeat(beatAt(p.x()), free) - fB0);
-        d.v = laneV(p.y(), top, fS->fV.laneH);
-        q.push_back(d);
-        S->setPoints(fLaneTrack, L.key, fClipId, q, false, "Add dot");
-        fS->autoChanged();
-      }
-      return true;
-    }
-    if (g == G::Dot || g == G::Pencil || g == G::Trim || g == G::Bend) { S->endGesture(); fS->autoChanged(); return true; }
     if (g == G::Move && !fMoved && !fShiftOff.empty()) {  // Shift-click on a selected clip: it leaves the selection
       fS->sel.erase(fShiftOff);
       fShiftOff.clear();
