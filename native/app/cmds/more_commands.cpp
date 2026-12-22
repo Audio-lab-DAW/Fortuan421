@@ -524,7 +524,13 @@ void installMoreCommands(AppCore& app) {
       insertTrack(*ap, trackShell("audio", "Audio " + std::to_string(s->tracks.size() + 1), "#4cc9f0"), a->selTrack, "Add an audio track");
     }));
   C("track.newInstrument", "New instrument track", "Insert", "new instrument midi track", S([ap](ui::ArrangeScreen*, song::Song*) {
-      if (addInstrumentTrack(*ap, "keys") >= 0) { ap->showDevices(true); ap->devicesDock()->openBrowser(true); }
+      // the browser asks first (Ilja, 22 Dec 2026): the track comes with the chosen instrument, closing it adds nothing
+      dev::DevicesDock* D = ap->devicesDock();
+      if (D->choosing()) return;
+      const bool shown = !D->hidden();
+      ap->showDevices(true);
+      D->chooseInstrument([ap](const dev::DeviceDef& d) { if (addInstrumentTrack(*ap, d.type) >= 0) ap->showDevices(true); },
+                          [ap, shown] { if (!shown) ap->showDevices(false); });
     }));
   // task NGP6: fewer dots on the selected track's automation lines (one undo step); the shape stays within 0.4 %
   C("auto.simplify", "Simplify automation (fewer dots) on the selected track", "Edit", "automation dots thin reduce simplify", S([](ui::ArrangeScreen* a, song::Song* s) {

@@ -26,6 +26,10 @@ class DevicesDock : public ui::View {
   std::string trackId() const;
   void openBrowser(bool inst);
   void closeBrowser();
+  // "+ Instrument": the browser opens to choose one; `made` runs with the choice, closing it without one adds nothing.
+  // `done` runs first in both cases (the app hides the dock again if it was hidden).
+  void chooseInstrument(std::function<void(const DeviceDef&)> made, std::function<void()> done = {});
+  bool choosing() const { return (bool)fChosen; }
   // the Modulators tab (a device's Map button): the track's modulators, mapping offered for that device's knobs
   void openModulators(const std::string& deviceId);
   void closeModulators();
@@ -84,6 +88,10 @@ class DevicesDock : public ui::View {
   void remove(const std::string& id);
   void addDevice(const DeviceDef& d);
   void pickTrack();
+  void browserHeight(float h);
+  float browserRoom(bool withDevices) const;
+  std::function<void(const DeviceDef&)> fChosen;
+  std::function<void()> fAskDone;
   void fxOnOff();
   TrackStrip* fStrip = nullptr;
   View* fMain = nullptr;

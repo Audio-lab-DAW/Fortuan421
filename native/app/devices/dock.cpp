@@ -69,9 +69,18 @@ DevicesDock::DevicesDock() {
   fBrowser = add<BrowserDrawer>();
   fBrowser->height(270);
   fBrowser->setHidden(true);
-  fBrowser->onAdd = [this](const DeviceDef& d) { addDevice(d); };
+  fBrowser->onAdd = [this](const DeviceDef& d) {
+    if (fChosen) {  // "+ Instrument": now the track is made, with this instrument
+      auto made = std::move(fChosen);
+      closeBrowser();
+      made(d);
+      return;
+    }
+    addDevice(d);
+  };
   fBrowser->onClose = [this] { closeBrowser(); };
-  fBrowser->onCards = [this](bool full) { fBrowser->height(full ? 560 : 270); relayout(); };
+  fBrowser->onHeight = [this](float h) { browserHeight(h); };
+  fBrowser->onRoom = [this] { return browserRoom(!fChosen); };
 
   fDrawerBox = add<View>();  // stage 9b: the own drawers' pages, where the browser sits
   fDrawerBox->setHidden(true);
@@ -278,8 +287,11 @@ void DevicesDock::pickTrack() {
 
 void DevicesDock::openBrowser(bool inst) {
   if (!fDrawerOn.empty()) openDrawer("");
-  fBrowser->setMode(inst);
+  fAskDone = nullptr;
+  if (fChosen) closeBrowser();  // another way into the browser: the waiting "+ Instrument" is dropped
   fBrowser->setHidden(false);
+  fBrowser->clearSearch();
+  fBrowser->setMode(inst);
   relayout();
 }
 void DevicesDock::openModulators(const std::string& deviceId) {
@@ -298,7 +310,43 @@ void DevicesDock::closeModulators() {
 }
 
 void DevicesDock::closeBrowser() {
+  fChosen = nullptr;
   fBrowser->setHidden(true);
+  fBrowser->setAsk(false);
+  fMain->setHidden(false);
+  relayout();
+  auto done = std::move(fAskDone);
+  fAskDone = nullptr;
+  if (done) done();
+}
+
+// "+ Instrument": the browser asks which one first; `made` runs with the choice, closing the browser drops it
+void DevicesDock::chooseInstrument(std::function<void(const DeviceDef&)> made, std::function<void()> done) {
+  openBrowser(true);
+  fChosen = std::move(made);
+  fAskDone = std::move(done);
+  fBrowser->setAsk(true);
+  fMain->setHidden(true);  // the shown devices belong to another track
+  fBrowser->focus();
+}
+
+// what is left for the browser between the arrangement's ruler and the bars under the dock
+float DevicesDock::browserRoom(bool withDevices) const {
+  if (!parent() || !window()) return 560;
+  float h = window()->size().height() - 26 - 62 - (withDevices ? 242 : 0);  // the dock's bar, top bar + ruler, the devices
+  bool after = false;
+  for (auto& k : parent()->children()) {
+    if (after && !k->hidden()) h -= k->frame().height();
+    after |= k.get() == this;
+  }
+  return std::max(200.f, h);
+}
+
+// Cards (h = 0) takes all of that; the devices step aside meanwhile
+void DevicesDock::browserHeight(float h) {
+  if (fBrowser->hidden()) return;
+  fMain->setHidden(h <= 0 || (bool)fChosen);
+  fBrowser->height(h <= 0 ? browserRoom(false) : std::max(200.f, h));
   relayout();
 }
 
@@ -451,7 +499,7 @@ void DevicesDock::openDrawer(const std::string& name) {
   }
   fDrawerOn = any ? name : "";
   fDrawerBox->setHidden(!any);
-  if (any && !fBrowser->hidden()) fBrowser->setHidden(true);
+  if (any && !fBrowser->hidden()) { fAskDone = nullptr; closeBrowser(); }
   relayout();
 }
 

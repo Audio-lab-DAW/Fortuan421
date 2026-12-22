@@ -338,12 +338,60 @@ int main(int argc, char** argv) {
     check(S->tracks[2].vol < v0 - 0.05, "dragging the volume box left turns the track down");
     check(A->contentHeight() > A->masterTop() + 40 && A->headers()->masterRect(3).height() > 10, "the Master row sits under the tracks");
     std::string ran;
+    auto cmd0 = A->onCommand;
     A->onCommand = [&](const std::string& id) { ran = id; };
     A->view().y0 = std::max(0.f, A->masterTop() - 200);
     A->viewChanged();
     settle(0.1);
     clickAt(A->headers()->masterRect(7));
     check(ran == "track.newInstrument", "+ Instrument under the tracks runs the new instrument track command");
+    // it asks for the instrument first: cancelling adds nothing, choosing adds the track with that instrument
+    {
+      dev::DevicesDock* D = app.devicesDock();
+      A->onCommand = cmd0;
+      const size_t n0 = S->tracks.size();
+      const uint64_t v0 = S->version;
+      app.showDevices(false);
+      A->onCommand("track.newInstrument");
+      settle(0.2);
+      check(D->choosing() && D->browserOpen() && !D->hidden() && S->tracks.size() == n0, "+ Instrument: the browser asks, no track yet");
+      shot("arrange-choose-instrument");
+      app.key({true, false, Key::Escape, 0});
+      settle(0.2);
+      check(!D->choosing() && !D->browserOpen() && D->hidden() && S->tracks.size() == n0 && S->version == v0,
+            "+ Instrument: Escape adds nothing and hides the devices again");
+      app.showDevices(true);
+      // the overview shows every device without scrolling and leaves the ruler free; Cards = bigger pictures, taller
+      D->openBrowser(false);
+      settle(0.2);
+      auto all = D->browser()->visibleCards();
+      bool seen = all.size() >= 60;
+      for (auto* k : all) seen &= k->winRect().bottom() <= D->browser()->winRect().bottom() - 20;
+      const float h0 = D->browser()->bounds().height(), w0 = all.empty() ? 0 : all[0]->bounds().height();
+      check(seen && D->winRect().top() >= 56, "browser: all " + std::to_string(all.size()) + " effects in view at " + std::to_string(W) + "x" + std::to_string(H));
+      D->browser()->setCards(true);
+      settle(0.2);
+      all = D->browser()->visibleCards();
+      check(!all.empty() && all[0]->bounds().height() > w0 * 2 && D->browser()->bounds().height() > h0 && D->chain()->parent()->hidden(),
+            "browser: Cards shows big pictures over the whole height");
+      D->browser()->setCards(false);
+      settle(0.2);
+      check(D->browser()->bounds().height() == h0 && !D->chain()->parent()->hidden(), "browser: Cards off brings the overview and the devices back");
+      D->closeBrowser();
+      A->onCommand("track.newInstrument");
+      settle(0.2);
+      D->browser()->setQuery("orbit");
+      settle(0.2);
+      auto cards = D->browser()->visibleCards();
+      if (!cards.empty()) cards[0]->onClick(cards[0], 2);
+      settle(0.3);
+      const int at = A->selTrack;
+      check(S->tracks.size() == n0 + 1 && !D->browserOpen() && S->tracks[at].name == "Orbit" && !D->chain()->panels().empty() &&
+                D->chain()->panels()[0]->def().name == "Orbit", "+ Instrument: the chosen instrument gets its track, its devices show");
+      A->undo();
+      settle(0.2);
+      check(S->tracks.size() == n0, "+ Instrument: one undo takes the track away");
+    }
     A->onCommand = nullptr;
     A->view().y0 = 0;
     A->setCollapsed(true);

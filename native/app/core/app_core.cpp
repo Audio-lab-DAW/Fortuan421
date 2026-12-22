@@ -436,6 +436,7 @@ void AppCore::plugCovered() {
 }
 
 void AppCore::showDevices(bool on) {
+  if (!on && fDevices->choosing()) fDevices->closeBrowser();  // hiding = cancel
   fDevicesOn = on;
   fDevices->setHidden(!on || fArr->hidden());
   fUi.invalidateAll();

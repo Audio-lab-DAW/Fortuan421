@@ -384,7 +384,7 @@ int main(int argc, char** argv) {
     Rig r(1280, 520);
     r.root->alignItems(3);
     auto* b = r.root->add<BrowserDrawer>();
-    b->height(480);
+    b->height(480);  // (the dock follows onHeight; here the drawer keeps its box)
     std::string added;
     b->onAdd = [&](const DeviceDef& d) { added = d.type; };
     r.settle();
