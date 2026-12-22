@@ -106,6 +106,7 @@ class Hub {
   std::map<const void*, std::function<void()>> pushPaint;
   void paintPush() { for (auto& [who, f] : pushPaint) f(); }
   std::function<void()> onPushList;  // the list on the Push's screen opened, moved or closed: the Presets window follows
+  std::function<void()> openWindow;  // opens the Controllers window
   std::function<void(const std::string& control)> editPush;  // opens the Push editor at a button
   std::function<void()> onChanged;   // device list, on/off or a mapping changed (Controllers window repaints)
   std::string status() const;        // one line: "Core MIDI: 2 devices, Push 1 on"

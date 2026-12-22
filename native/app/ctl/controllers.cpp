@@ -46,6 +46,7 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
     }
   };
   fHub->onPushList = [this] { syncPushList(); };
+  fHub->openWindow = [this] { openWindow(); };
   fHub->editPush = [this](const std::string& id) { openPushEditor(id); };
   fHub->rewake();
   fObs = fr.prefs.observe([this](const std::string& id) {

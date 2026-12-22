@@ -30,6 +30,7 @@ namespace fn::ui {
 
 class Window;
 class Label;
+class WinTab;
 struct Materials;
 
 struct Ctx {
@@ -187,6 +188,8 @@ class View {
   virtual void knobSpots(std::vector<KnobSpot>& out) const {}
   virtual std::string describe() const { return {}; }  // for tests and accessibility later
   virtual const class FloatHolder* asFloatHolder() const { return nullptr; }
+  virtual WinTab* asWinTab() { return nullptr; }           // the window tab (core/ui/win_tab.h)
+  virtual float cornerRadius() const { return 8; }         // of a window's own corners: its tab follows them
   virtual const Label* asLabel() const { return nullptr; }  // the layout check looks at every text (no RTTI in this build)
 
  private:
@@ -311,6 +314,8 @@ class Window {
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
   void raise(View* v) { raiseLayer(v); }  // to the front, under open menus and dialogs
+  void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
+  bool layerMoved(const View* v) const;
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;
@@ -359,6 +364,8 @@ class Window {
     std::unique_ptr<View> v;
     SkPoint at;
     bool modal, closeOutside;
+    SkPoint home{0, 0};  // where it was asked to open
+    bool centred = false;  // a dialog: opens in the middle
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr) const;

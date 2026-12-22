@@ -25,6 +25,7 @@
 #include "rest/rest.h"
 #include "scene.h"
 #include "spectral/repair.h"
+#include "core/ui/win_tab.h"
 #include "spectral/view.h"
 
 namespace fn::clipfx {
@@ -1428,9 +1429,8 @@ class PitchWin : public Box {
     floats = true;
     View* h = add<View>();
     h->row().alignItems(1).gap(12);
-    h->add<Label>("Pitch Editor", 3, Label::Ink, 600);
     h->add<Label>("Drag notes up/down (Alt = free) \u00b7 double-click splits \u00b7 Ctrl/\u2318+wheel zooms \u00b7 the knobs are in the dock", 1, Label::Mut)->grow(1).shrink(1);
-    h->add<Button>("Close", [this] { D.pitchWindow(false); });
+    addWinTab(this, h, "Pitch Editor", [this] { D.pitchWindow(false); });
     pic = addChild(pitchPicture(d, true));
     pic->grow(1);
   }

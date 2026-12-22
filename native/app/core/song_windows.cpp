@@ -13,6 +13,7 @@
 #include "core/ui/widgets.h"
 #include "files/files.h"
 #include "include/core/SkCanvas.h"
+#include "core/ui/win_tab.h"
 #include "include/core/SkRRect.h"
 
 namespace fn {
@@ -130,7 +131,7 @@ void AppCore::openNewSong() {
   };
   auto box = std::make_unique<Panel>(620, "New project", create);
   Panel* b = st->box = box.get();
-  b->add<Label>("New project", 4, Label::Ink, 600);
+  ui::addTitleRow(b, "New project");
   b->add<Label>("Name", 1, Label::Mut);
   st->name = b->add<TextField>("Project " + std::to_string(tabCount() + 1), "Project name", 592);
   st->name->onEnter = [create](const std::string&) { create(); };
@@ -283,7 +284,7 @@ void AppCore::openSongInfo() {
   };
   auto box = std::make_unique<Panel>(460, "Song info", done);
   Panel* b = *self = box.get();
-  b->add<Label>("Song info", 4, Label::Ink, 600);
+  ui::addTitleRow(b, "Song info");
   View* top = b->add<View>();
   top->row().gap(14);
   View* left = top->add<View>();

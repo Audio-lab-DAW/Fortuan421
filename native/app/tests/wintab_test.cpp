@@ -1,0 +1,265 @@
+// Fortuan Native (task WCN): the window tab on every window. Runs every command of the app; whatever opens a window must have
+// the tab with its name, the gear and the X in its top right corner, with nothing under it. Then each one is used: the gear and
+// a right-click open the window's menu, a drag moves it, the X closes it.
+//   fortuan_native_wintab_test --out DIR [--song FILE] [--only COMMAND] [--look 0..4] [--design 1]
+// --look: one of the tab's looks (WinTab::Look). --design 1: pictures to choose a look from: twice as sharp, a small song,
+// and the Mixer's tab with the speaker button another task is adding.
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "core/ui/win_tab.h"
+#include "frame/frame.h"
+#include "mixer/mixer.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "platform/fontmgr.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using ui::View;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  if (!ok) ++gFails;
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+}
+
+struct TestHost : Host {
+  std::string clip, dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  std::string appPath() override { return ""; }
+  void requestFrame() override {}
+  void setClipboardText(const std::string& s) override { clip = s; }
+  std::string clipboardText() override { return clip; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+// windows without the tab, on purpose
+bool without(const std::string& name) {
+  static const std::set<std::string> k = {
+      "settings",  // gets it once its new pages are in
+      "about", "splash",
+  };
+  std::string s;
+  for (char c : name) s += (char)std::tolower((unsigned char)c);
+  if (s.rfind("fortuan 4:2:1", 0) == 0) return true;  // the About picture
+  return k.count(s) > 0;
+}
+
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf, big;
+  int sharp = 1;  // pictures at this many pixels a point
+  std::string out;
+  double now = 0;
+  int W = 1440, H = 900;
+  Rig(const std::string& o) : out(o) {
+    host.dir = o + "/state";
+    fs::remove_all(host.dir);
+    fs::create_directories(host.dir);
+    app = std::make_unique<AppCore>(host, 200, false);
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  }
+  ui::Window& win() { return app->ui(); }
+  void settle(double s) {
+    for (double t = 0; t < s; t += 1 / 30.0) {
+      now += 1 / 30.0;
+      if (app->needsFrame(now)) app->draw(surf->getCanvas(), W, H, 1, now);
+    }
+  }
+  void shot(const std::string& name, SkRect r) {
+    const int k = sharp;
+    if (k > 1 && !big) big = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * k, H * k, SkColorSpace::MakeSRGB()));
+    SkSurface* to = k > 1 ? big.get() : surf.get();
+    app->draw(to->getCanvas(), W * k, H * k, (float)k, now, true);
+    r.outset(24, 24);
+    SkIRect ir = SkRect::MakeLTRB(r.left() * k, r.top() * k, r.right() * k, r.bottom() * k).roundOut();
+    if (!ir.intersect(SkIRect::MakeWH(W * k, H * k))) return;
+    SkPixmap pm, part;
+    to->peekPixels(&pm);
+    if (!pm.extractSubset(&part, ir)) return;
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, part, {});
+    if (k > 1) app->draw(surf->getCanvas(), W, H, 1, now, true);  // the app goes on at its own size
+  }
+  void ptr(PointerEvent::Kind k, SkPoint p, int button = 0) {
+    PointerEvent e;
+    e.kind = k; e.x = p.x(); e.y = p.y(); e.button = button; e.clicks = 1;
+    app->pointer(e);
+    settle(0.04);
+  }
+  void click(SkPoint p, int button = 0) { ptr(PointerEvent::Move, p); ptr(PointerEvent::Down, p, button); ptr(PointerEvent::Up, p, button); }
+  void closeAll() {
+    for (int i = 0; i < 6 && !win().layers().empty(); ++i) { for (View* l : win().layers()) if (win().hasLayer(l)) win().closeLayer(l); settle(0.1); }
+  }
+  bool has(View* v, const std::string& t) {
+    if (v->hidden()) return false;
+    if (v->describe() == t) return true;
+    for (auto& k : v->children()) if (has(k.get(), t)) return true;
+    return false;
+  }
+};
+
+std::string nameOf(View* l) {
+  if (!l->describe().empty()) return l->describe();
+  if (!l->winId.empty()) return l->winId;
+  for (auto& k : l->children()) { const std::string n = nameOf(k.get()); if (!n.empty()) return n; }
+  return "";
+}
+
+// a text or a control that lies under the tab
+std::string under(View* v, const ui::WinTab* tab, const SkRect& at) {
+  if (v == tab || v->hidden()) return "";
+  const SkRect r = v->winRect();
+  SkRect i = r;
+  if ((v->asLabel() || v->canFocus()) && !v->describe().empty() && i.intersect(at) && i.width() > 1.5f && i.height() > 1.5f) {
+    bool holds = false;  // the window itself takes the keyboard in some
+    for (const View* p = tab; p; p = p->parent()) holds = holds || p == v;
+    if (!holds) return v->describe();
+  }
+  for (auto& k : v->children()) if (std::string s = under(k.get(), tab, at); !s.empty()) return s;
+  return "";
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "wintab-out", song, only;
+  bool design = false;
+  for (int i = 1; i + 1 < argc; i += 2) {
+    if (!std::strcmp(argv[i], "--out")) out = argv[i + 1];
+    if (!std::strcmp(argv[i], "--song")) song = argv[i + 1];
+    if (!std::strcmp(argv[i], "--only")) only = argv[i + 1];
+    if (!std::strcmp(argv[i], "--look")) ui::WinTab::look = (ui::WinTab::Look)std::clamp(std::atoi(argv[i + 1]), 0, 4);
+    if (!std::strcmp(argv[i], "--design")) design = std::atoi(argv[i + 1]) != 0;
+  }
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  out = fs::absolute(out).string();
+  fs::create_directories(out);
+  Rig r(out);
+  if (design) r.sharp = 2;
+  if (!song.empty()) check(r.app->openSong(song), "the song opens");
+  else r.app->newSong(design ? "" : "beat");
+  r.settle(0.4);
+  const auto mid = [](View* v) { const SkRect q = v->winRect(); return SkPoint{q.centerX(), q.centerY()}; };
+
+  // the Mixer: not a layer, the same tab standing on it, with its own buttons
+  if (only.empty() || ("," + only + ",").find(",view.mixer,") != std::string::npos) {
+    r.app->frame().cmds.run("view.mixer");
+    r.settle(0.5);
+    ui::MixerPanel* M = r.app->arrangement()->mixer();
+    ui::WinTab* t = M && !M->hidden() ? ui::winTabOf(M) : nullptr;
+    check(t != nullptr, "the Mixer has the window tab");
+    if (t) {
+      if (design) t->addTool({"Volume", ui::tabIconSpeaker, [] {}, "Volume"});
+      r.settle(0.3);
+      r.ptr(PointerEvent::Move, {1, 1});
+      r.shot("win-MIXER", M->winRect());
+      const SkRect T = t->winRect(), W = M->winRect();
+      std::string bad;
+      if (T.right() > W.right() + .5f || T.left() < W.left() - .5f || T.top() < W.top() - .5f) bad += " outside the Mixer;";
+      for (const char* n : {"Level meters", "Cables", "Window menu", "Close"}) if (!r.has(t, n)) bad += std::string(" no ") + n + ";";
+      const size_t was = r.win().layers().size();
+      r.click(mid(t->gear));
+      if (r.win().layers().size() <= was) bad += " the gear opens nothing;";
+      r.closeAll();
+      const SkPoint p{T.left() + 14, T.centerY()};  // dragged by its name
+      r.ptr(PointerEvent::Move, p);
+      r.ptr(PointerEvent::Down, p);
+      r.ptr(PointerEvent::Move, {p.x() - 20, p.y() + 12});
+      r.ptr(PointerEvent::Move, {p.x() - 40, p.y() + 24});
+      r.ptr(PointerEvent::Up, {p.x() - 40, p.y() + 24});
+      if (std::fabs(M->winRect().left() - W.left() + 40) > 1.5f) bad += " a drag does not move it;";
+      r.click(mid(t->shut));
+      r.settle(0.2);
+      if (!M->hidden()) bad += " the X does not close it;";
+      check(bad.empty(), "Mixer: " + (bad.empty() ? std::string("tab, its buttons, gear, drag, X") : bad));
+    }
+  }
+
+  std::vector<std::string> ids;
+  for (auto& c : r.app->frame().cmds.all()) ids.push_back(c.id);
+  std::set<std::string> seen, missing;
+  int windows = 0;
+  for (const std::string& id : ids) {
+    if (!only.empty() && ("," + only + ",").find("," + id + ",") == std::string::npos) continue;
+    if (id == "app.quit" || id.rfind("song.close", 0) == 0) continue;
+    r.closeAll();
+    const std::set<std::string> before = [&] { std::set<std::string> s; for (View* l : r.win().layers()) s.insert(nameOf(l)); return s; }();
+    r.app->frame().cmds.run(id);
+    r.settle(0.15);
+    View* l = nullptr;
+    for (View* v : r.win().layers()) if (v->movable && !before.count(nameOf(v))) l = v;
+    if (!l) continue;
+    const std::string n = nameOf(l);
+    if (!seen.insert(n).second) continue;
+    ui::WinTab* t = ui::winTabOf(l);
+    if (!t) {
+      if (!without(n)) { missing.insert(n + "  (" + id + ")"); }
+      continue;
+    }
+    ++windows;
+    std::string file = t->name();
+    for (char& c : file) if (!std::isalnum((unsigned char)c)) c = '-';
+    r.ptr(PointerEvent::Move, {1, 1});
+    r.shot("win-" + file, l->winRect());
+    const std::string who = t->name() + " (" + id + "): ";
+    const SkRect L = l->winRect(), T = t->winRect();
+    std::string bad;
+    if (std::fabs(T.right() - L.right()) > 1 || std::fabs(T.top() - L.top()) > 1) bad += " not in the corner;";
+    if (T.left() < L.left() - .5f) bad += " wider than the window;";
+    if (const std::string u = under(l, t, T); !u.empty()) bad += " \"" + u + "\" lies under it;";
+    // the gear, and a right-click on the name
+    for (int k = 0; k < 2; ++k) {
+      const size_t was = r.win().layers().size();
+      if (k) r.click({t->winRect().left() + 20, t->winRect().centerY()}, 1); else r.click(mid(t->gear));
+      View* m = r.win().layers().size() > was ? r.win().layers().back() : nullptr;
+      if (!m || m->movable || !r.has(m, "Close")) bad += k ? " no menu on a right-click;" : " no menu on the gear;";
+      if (m && k == 0) r.shot("menu-" + file, [&] { SkRect q = m->winRect(); q.join(l->winRect()); return q; }());
+      if (m && !m->movable) r.win().closeLayer(m);
+      r.settle(0.05);
+      if (!r.win().hasLayer(l)) { bad += " its menu closed it;"; break; }
+    }
+    if (r.win().hasLayer(l)) {  // dragged by its name
+      const SkRect a = l->winRect();
+      const float dx = a.left() > 60 ? -30.f : 30.f;
+      const SkPoint p{t->winRect().left() + 20, t->winRect().centerY()};
+      r.ptr(PointerEvent::Move, p);
+      r.ptr(PointerEvent::Down, p);
+      r.ptr(PointerEvent::Move, {p.x() + dx / 2, p.y() + 10});
+      r.ptr(PointerEvent::Move, {p.x() + dx, p.y() + 20});
+      r.ptr(PointerEvent::Up, {p.x() + dx, p.y() + 20});
+      const SkRect b = r.win().hasLayer(l) ? l->winRect() : SkRect::MakeEmpty();
+      if (std::fabs(b.left() - a.left() - dx) > 1.5f || std::fabs(b.top() - a.top() - 20) > 1.5f) bad += " a drag does not move it;";
+    }
+    if (r.win().hasLayer(l)) {
+      r.click(mid(t->shut));
+      r.settle(0.1);
+      if (r.win().hasLayer(l)) bad += " the X does not close it;";
+    }
+    check(bad.empty(), who + (bad.empty() ? "tab, gear, menu, drag, X" : bad));
+  }
+  for (auto& m : missing) check(false, "no window tab: " + m);
+  if (only.empty()) check(windows >= 25, std::to_string(windows) + " windows have the tab");
+  std::printf("%d failed\n", gFails);
+  return gFails ? 1 : 0;
+}

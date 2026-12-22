@@ -24,6 +24,7 @@
 #include "rest/rest_util.h"
 #include "scene.h"
 #include "song/launcher.h"
+#include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
 namespace fn::rest {
@@ -42,9 +43,7 @@ Sheet::Sheet(const std::string& title, float w) : ui::Box(ui::Box::Panel2, 8, tr
   outset = 14;
   View* top = add<View>();
   top->row().alignItems(1).gap(8);
-  top->add<ui::Label>(title, 3, ui::Label::Ink, 600);
-  top->add<View>()->grow();
-  top->add<ui::Button>("Close", [this] { close(); });
+  ui::addWinTab(this, top, title, [this] { close(); });
   body = add<View>();
   body->gap(6);
   note = add<ui::Label>("", 1, ui::Label::Mut);

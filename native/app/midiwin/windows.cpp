@@ -10,6 +10,7 @@
 #include "frame/commands.h"
 #include "frame/store.h"
 #include "midiwin/midiwin.h"
+#include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
 namespace fn::midiwin {
@@ -674,14 +675,13 @@ class CmbBox : public Panel {
     Hub& h = fH;
     View* top = add<View>();
     top->row().alignItems(1).gap(8);
-    top->add<Label>("Chord Match", 3, Label::Ink, 600);
     fKey = top->add<Label>("", 1, Label::Mut);
     fKey->grow();
     fHint = top->add<Button>("Hints");
     fHint->toggles();
     fHint->onClick = [this] { fH.cm.hintsOn = !fH.cm.hintsOn; fH.saveCmb(); fH.cmbChanged(); fH.repaintPush(); };
     top->add<Button>("⋯")->onClick = [this] { chordMatchMenu(*window(), fH, {winRect().right() - 200, winRect().top() + 40}); };
-    top->add<Button>("Close")->onClick = [this] { window()->closeLayer(this); };
+    ui::addWinTab(this, top, "Chord Match", {}, [this] { return chordMatchItems(*window(), fH); });
     View* bar = add<View>();
     bar->row().alignItems(1).gap(6).wrap();
     fSet = bar->add<Button>("");
@@ -1045,8 +1045,9 @@ class PickBox : public Panel {
   void build() {
     View* top = add<View>();
     top->row().alignItems(1).gap(8);
-    top->add<Label>("Chord Match presets", 3, Label::Ink, 600)->grow();
+    if (docked) top->add<Label>("Chord Match presets", 3, Label::Ink, 600)->grow();
     TextField* q = top->add<TextField>("", "Search presets", 200);
+    if (!docked) ui::addWinTab(this, top, "Chord Match presets");
     q->onChange = [this](const std::string& s) { fQ = s; fill(); };
     View* body = add<View>();
     body->row().gap(10);
@@ -1113,7 +1114,6 @@ View* openCapture(Window& w, Hub& h) {
   Hub* hp = &h;
   View* top = b->add<View>();
   top->row().alignItems(1).gap(8);
-  top->add<Label>("Capture", 3, Label::Ink, 600);
   top->add<Label>("always listening: what you played, on one timeline", 1, Label::Mut)->grow();
   Button* lenB = choice(top, "Keeps " + lenText(clampLength(h.ring.set.lengthSec)) + " ▾", [hp] {
     std::vector<ui::MenuItem> m;
@@ -1128,7 +1128,7 @@ View* openCapture(Window& w, Hub& h) {
     return m;
   });
   (void)lenB;
-  top->add<Button>("Close")->onClick = [b] { b->window()->closeLayer(b); };
+  ui::addWinTab(b, top, "Capture", {}, [hp, b] { return captureItems(*b->window(), *hp); });
   CapLanes* lanes = b->add<CapLanes>(h);
   SoundLane* snd = b->add<SoundLane>(h);
   View* sr = b->add<View>();
@@ -1188,7 +1188,10 @@ View* openCaptureHistory(Window& w, Hub& h) {
   Panel* b = box.get();
   Hub* hp = &h;
   std::string tid = h.currentTrack();
-  b->add<Label>("Capture history · " + trackLabel(h, tid), 3, Label::Ink, 600);
+  View* top = b->add<View>();
+  top->row().alignItems(1).gap(8);
+  top->add<Label>(trackLabel(h, tid), 2, Label::Ink, 600)->oneLine();
+  ui::addWinTab(b, top, "Capture history");
   b->add<Label>("Takes split at a silence of " + std::to_string((int)h.ring.set.gapSec) + " s. Click takes to choose them, or drag them onto the arrangement.", 1, Label::Mut);
   ScrollView* sv = b->add<ScrollView>();
   sv->height(260);
@@ -1241,7 +1244,7 @@ View* openCaptureHistory(Window& w, Hub& h) {
   return w.openLayer(std::move(box), {std::max(20.f, w.size().width() / 2 - 210), 90}, false, true);
 }
 
-View* captureMenu(Window& w, Hub& h, SkPoint at) {
+std::vector<ui::MenuItem> captureItems(Window& w, Hub& h) {
   Hub* hp = &h;
   Window* win = &w;
   auto head = [](const std::string& s) { ui::MenuItem m; m.label = s; m.disabled = true; return m; };
@@ -1292,8 +1295,10 @@ View* captureMenu(Window& w, Hub& h, SkPoint at) {
   fg.disabled = h.ring.notes().empty();
   fg.run = [hp, win] { hp->ring.forget(); ++hp->version; win->notify("Captured notes cleared.", 0); };
   m.push_back(fg);
-  return openMenu(w, std::move(m), at);
+  return m;
 }
+
+View* captureMenu(Window& w, Hub& h, SkPoint at) { return openMenu(w, captureItems(w, h), at); }
 
 View* openChordMatch(Window& w, Hub& h) {
   auto box = std::make_unique<CmbBox>(h);
@@ -1368,7 +1373,7 @@ View* chordPadMenu(Window& w, Hub& h, int pad, SkPoint at) {
   return openMenu(w, std::move(m), at);
 }
 
-View* chordMatchMenu(Window& w, Hub& h, SkPoint at) {
+std::vector<ui::MenuItem> chordMatchItems(Window& w, Hub& h) {
   Hub* hp = &h;
   auto done = [hp] { hp->saveCmb(); hp->cmbChanged(); hp->repaintPush(); };
   std::vector<ui::MenuItem> m;
@@ -1460,7 +1465,9 @@ View* chordMatchMenu(Window& w, Hub& h, SkPoint at) {
     }
     m.push_back(pg);
   }
-  return openMenu(w, std::move(m), at);
+  return m;
 }
+
+View* chordMatchMenu(Window& w, Hub& h, SkPoint at) { return openMenu(w, chordMatchItems(w, h), at); }
 
 }  // namespace fn::midiwin

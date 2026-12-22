@@ -222,7 +222,6 @@ class EditorFrame : public ui::View {
   bool fGrip = false, fMove = false;
   SkPoint fDown{0, 0};
   SkSize fGripStart{0, 0};
-  ui::Label* fTitle = nullptr;
   ui::Button* fZoomBtn = nullptr;
 };
 

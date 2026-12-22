@@ -9,11 +9,13 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "midiwin/midiwin.h"
+#include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
 namespace fn::ctl {
 
 namespace {
+constexpr float kTop = 26;  // the window tab's band above the Push
 constexpr float kW = 720, kH = 512;
 constexpr float kLcdX = 12, kLcdY = 12, kLcdW = 696, kLineH = 19;
 constexpr float kPadX = 132, kPadY = 150, kPad = 52, kPadH = 38, kGap = 6;
@@ -88,7 +90,13 @@ void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::
 }
 
 PushView::PushView(Hub& hub) : fHub(hub) {
-  width(kW).height(kH);
+  width(kW).height(kH + kTop);
+  ui::addWinTab(this, nullptr, "Push 1", {}, [this] {
+    std::vector<ui::MenuItem> m;
+    if (fHub.editPush) m.push_back({"Push editor: what the buttons do", [this] { fHub.editPush(""); }});
+    if (fHub.openWindow) m.push_back({"Controllers and MIDI", [this] { fHub.openWindow(); }});
+    return m;
+  });
   fHub.pushPaint[this] = [this] { invalidate(); };
 }
 
@@ -108,6 +116,8 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
   p.setColor(SkColorSetRGB(17, 17, 19));
   c->drawRRect(SkRRect::MakeRectXY(bounds(), 10, 10), p);
   Push1* ps = push();
+  c->save();
+  c->translate(0, kTop);
   paintPushScreen(c, SkRect::MakeXYWH(kLcdX, kLcdY, kLcdW, kLineH * 4 + 10), ps, x);
   p.setAntiAlias(true);
   SkFont small = x.text.ui();
@@ -150,9 +160,11 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
   for (int i = 0; i < 10; i++) key(SkRect::MakeXYWH(kLeftX, kPadY + i * (kKeyH + 7), kLeftW, kKeyH), kLeftKeys[i], kLeftNames[i]);
   for (int i = 0; i < 10; i++)
     key(SkRect::MakeXYWH(kRightX, kPadY + i * (kKeyH + 7), kW - 12 - kRightX, kKeyH), kRightKeys[i], kRightNames[i]);
+  c->restore();
 }
 
 PushView::Hit PushView::hitAt(SkPoint pt) const {
+  pt.fY -= kTop;
   for (int y = 0; y < 8; y++)
     for (int xx = 0; xx < 8; xx++)
       if (SkRect::MakeXYWH(kPadX + xx * (kPad + kGap), kPadY + (7 - y) * (kPadH + kGap), kPad, kPadH).contains(pt.x(), pt.y()))

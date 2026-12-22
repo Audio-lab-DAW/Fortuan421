@@ -6,6 +6,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "core/ui/win_tab.h"
 #include "include/core/SkRRect.h"
 
 namespace fn::ui {
@@ -104,7 +105,15 @@ void ArrangeScreen::toggleHdrWindow() {
 
 // ---------------------------------------------------------------------------------------------------- the window
 
-HdrWindow::HdrWindow(ArrangeScreen* s) : fS(s) { width(kW).height(full()); }
+HdrWindow::HdrWindow(ArrangeScreen* s) : fS(s) {
+  width(kW).height(full());
+  addWinTab(this, nullptr, "Track controls", [this] { run(Close); }, [this] {
+    MenuItem per{"Per track", [this] { run(Per); }}, reset{"Reset to default", [this] { run(Reset); }};
+    per.check = true;
+    per.checked = fS->hdrPerTrack;
+    return std::vector<MenuItem>{per, reset};
+  });
+}
 
 float HdrWindow::yTabs() const { return kTitle + (fS->hdrPerTrack ? 28 : 4); }
 SkRect HdrWindow::box() const { return SkRect::MakeXYWH(kPad, yTabs() + 24, kW - 2 * kPad, HdrLayout::kRows * (kCell + kGap) - kGap + 20); }
@@ -194,8 +203,7 @@ int HdrWindow::partAt(SkPoint p) const {
 std::vector<HdrWindow::Btn> HdrWindow::buttons() const {
   std::vector<Btn> v;
   const HdrLayout L = fS->hdrEdited(fCompact);
-  v.push_back({Close, SkRect::MakeXYWH(kW - 32, 6, 24, 22), "", false});
-  v.push_back({Per, SkRect::MakeXYWH(kW - 126, 6, 88, 22), "Per track", fS->hdrPerTrack});
+  v.push_back({Per, SkRect::MakeXYWH(kPad, 6, 88, 22), "Per track", fS->hdrPerTrack});
   const song::Song* S = fS->song();
   if (fS->hdrPerTrack && usable() && S && S->tracks[fS->selTrack].hczd.isObj()) v.push_back({SameAsAll, SkRect::MakeXYWH(kW - kPad - 122, kTitle + 2, 122, 20), "Same as all tracks"});
   const float t = yTabs();
@@ -427,7 +435,6 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   SkPaint rim = lineP(pageC(0xff3a3e46));
   rim.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), rim);
-  textAt(c, x, "Track controls", kPad, 22, 13.5f, pageC(0xfff1f2f5), false, true);
   const song::Song* S = fS->song();
   const int ti = fS->selTrack;
   const bool have = S && ti >= 0 && ti < (int)S->tracks.size();
@@ -507,14 +514,6 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
 
   for (auto& q : buttons()) {
     const bool tab = q.a == Normal || q.a == Compact;
-    if (q.a == Close) {
-      SkPaint l = lineP(pageC(0xffdfe2ec), 1.5f);
-      l.setAntiAlias(true);
-      const float cx = q.r.centerX(), cy = q.r.centerY();
-      c->drawLine(cx - 4, cy - 4, cx + 4, cy + 4, l);
-      c->drawLine(cx + 4, cy - 4, cx - 4, cy + 4, l);
-      continue;
-    }
     if (q.a == Per) {  // a switch and its name
       const SkRect k = SkRect::MakeXYWH(q.r.left(), q.r.centerY() - 7, 26, 14);
       c->drawRRect(SkRRect::MakeRectXY(k, 7, 7), fillP(q.on ? pageC(0xff1f6f8b) : pageC(0xff2b2d36)));

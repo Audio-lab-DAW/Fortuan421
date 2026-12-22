@@ -20,6 +20,7 @@
 #include "include/core/SkData.h"
 #include "include/core/SkImage.h"
 #include "core/ui/resources.h"
+#include "core/ui/win_tab.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -46,13 +47,12 @@ class Panel : public Box {
     outset = 14;
     View* head = add<View>();
     head->row().alignItems(1).gap(8);
-    fTitle = head->add<Label>(title, 3, bg ? Label::Custom : Label::Ink, 600);
-    if (bg) fTitle->setColor(0xffe8eaf0);
-    fTitle->grow().shrink(0).minWidth(9.f * float(title.size()));
-    fHead = head;
-    head->add<Button>("✕", [this] { if (window()) window()->closeLayer(this); })->tip = "Close";
+    fHead = head->add<View>();
+    fHead->row().alignItems(1).gap(8).grow().shrink(1);
+    ui::addWinTab(this, head, title, {}, [this] { return own ? own() : std::vector<ui::MenuItem>{}; });
   }
-  View* head() const { return fHead; }
+  View* head() const { return fHead; }  // what a window adds to its first row
+  std::function<std::vector<ui::MenuItem>()> own;  // its own entries of the gear's menu
   // for work that reports back later: expired once this panel is gone. The address alone is not enough, a panel opened
   // afterwards can get the same one
   std::weak_ptr<int> life() const { return fLife; }
@@ -70,7 +70,6 @@ class Panel : public Box {
 
  private:
   SkColor fBg;
-  Label* fTitle;
   View* fHead;
   std::shared_ptr<int> fLife = std::make_shared<int>(0);
 };
@@ -191,6 +190,12 @@ class AssistantView : public Panel {
     fUndo = head()->add<Button>("↶", [this] { fAi.assistant.undoLast(); });
     fUndo->tip = "Undo the last answer's changes";
     head()->add<Button>("Clear", [this] { fAi.assistant.clear(); });
+    own = [this] {
+      ui::MenuItem set{"Assistant settings", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); }};
+      set.check = true;
+      set.checked = !fSettings->hidden();
+      return std::vector<ui::MenuItem>{set, {"Undo the last answer's changes", [this] { fAi.assistant.undoLast(); }}, {"Clear the conversation", [this] { fAi.assistant.clear(); }}};
+    };
     // settings (hidden until ⚙)
     fSettings = add<View>();
     fSettings->gap(6);

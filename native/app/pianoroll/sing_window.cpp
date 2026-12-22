@@ -9,6 +9,7 @@
 #include "arrange/draw_util.h"
 #include "include/core/SkPathBuilder.h"
 #include "pianoroll/piano_roll.h"
+#include "core/ui/win_tab.h"
 #include "pianoroll/sing.h"
 
 namespace fn::ui {
@@ -86,9 +87,8 @@ class SingWindow : public Box {
     fSing.onTaught = [this](int k) { window()->notify(std::string("Learned your ") + pr::singDrumName(k) + ".", 1); changed(); };
     View* h = add<View>();
     h->row().alignItems(1).gap(8);
-    h->add<Label>("Sing to notes", 3, Label::Ink, 700);
     fLevel = h->add<LevelBar>();
-    h->add<Button>("×", [this] { close(); })->tip = "Close (Esc)";
+    addWinTab(this, h, "Sing to notes", [this] { close(); });
     View* m = add<View>();
     m->row().gap(4);
     static const char* kMode[] = {"Notes", "Chords", "Drums"};

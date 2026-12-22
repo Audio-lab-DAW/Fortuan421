@@ -11,6 +11,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "yoga/Yoga.h"
+#include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
 namespace fn::ui {
@@ -296,7 +297,15 @@ LoudWindow::LoudWindow(LoudModel& m, bool pinned, std::function<void()> onSpectr
       f();
     });
   head->add<HeadButton>("", &kPin, pinned ? "Unpin" : "Pin: stays open while you work, as see-through glass", [this] { pin(!fPinned); })->setOn(pinned);
-  head->add<HeadButton>("", &kClose, "Close", [this] { window()->closeLayer(this); });
+  if (pinned) head->add<HeadButton>("", &kClose, "Close", [this] { window()->closeLayer(this); });  // see-through glass: only its two buttons
+  else
+    addWinTab(this, head, "Master loudness", {}, [this] {
+      std::vector<MenuItem> m = fM.targetMenu();
+      m.push_back({"-"});
+      m.push_back({"Pin: stays open, as see-through glass", [this] { pin(true); }});
+      m.push_back({"Start the integrated measurement again", [this] { fM.reset(); }});
+      return m;
+    });
   if (pinned) return;
   View* sp = add<View>();
   sp->height(graphRect().bottom() - 32 + 8);
@@ -368,11 +377,7 @@ void LoudWindow::paint(SkCanvas* c, const Ctx& x) {
   SkPaint edge = lineP(pageC(SkColorSetARGB(fPinned ? 51 : 36, 255, 255, 255)));
   edge.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), edge);
-  if (!fPinned) {
-    drawIcon(c, kLoud, SkRect::MakeXYWH(10, 12.5f, 15, 15), kCyan);
-    SkFont f = x.text.inter(600, 12);
-    c->drawSimpleText("Master loudness", 15, SkTextEncoding::kUTF8, 31, 24.5f, f, fillP(pageC(0xffe8ebf3)));
-  }
+  if (!fPinned) drawIcon(c, kLoud, SkRect::MakeXYWH(10, 12.5f, 15, 15), kCyan);
   // the three read-outs
   const LoudTarget& T = fM.target();
   const float tp = dB(fM.tpMax);

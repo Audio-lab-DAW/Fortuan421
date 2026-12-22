@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 8): the Mixer (see mixer.h).
+#include "core/ui/win_tab.h"
 #include "mixer/mixer.h"
 #include "mixer/cables.h"
 #include "devices/catalog.h"
@@ -65,33 +66,9 @@ void placeAt(View* v, const SkRect& r) {
 
 constexpr float kRedRange = 24;  // dB of gain reduction that fill the bar
 constexpr float kStripTop = 20;  // room above the strips for the group frames' names
-constexpr float kTabH = 24, kRadius = 8, kEdge = 5;  // the floating Mixer's tab height, corner radius, edge padding
+constexpr float kRadius = 8, kEdge = 5;  // the floating Mixer's corner radius, edge padding
+float tabH() { return WinTab::height(); }  // its tab stands on the window: the room above the channels
 constexpr float kMasterGap = 6, kRowEnd = 8;  // room on both sides of the Master, and after the last strip of the scrolling row
-
-// the floating Mixer's tab (top right, as in the web Mixer): name + buttons on a dark rounded plate. Dragging its
-// empty part moves the window (MixerPanel::pointer gets those clicks: the tab and its label take none themselves).
-class MixerTab : public View {
- public:
-  MixerTab() {
-    YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
-    YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
-    YGNodeStyleSetPosition(node(), YGEdgeRight, 0);
-    row().alignItems(1).padding(2, 6).gap(4).height(kTabH);
-    outset = 0;
-  }
-  bool hitSelf(SkPoint) const override { return false; }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    const Theme& th = x.th;
-    const SkRect b = bounds();
-    SkRRect rr;
-    const SkVector rad[4] = {{kRadius, kRadius}, {kRadius, kRadius}, {0, 0}, {0, 0}};  // TL TR BR BL
-    rr.setRectRadii(b, rad);
-    c->drawRRect(rr, fillP(th.light ? th.panel2 : mix(th.panel2, SK_ColorBLACK, 0.55f)));
-    // grip dots left of the name: the part to drag
-    for (int i = 0; i < 3; ++i)
-      for (int j = 0; j < 2; ++j) c->drawCircle(b.left() + 8 + j * 3.5f, b.centerY() - 3.5f + i * 3.5f, 0.9f, fillP(th.mut));
-  }
-};
 
 float levelPos(float v) {  // linear peak -> meter position (-60 dB .. +6 dB)
   if (v <= 1e-6f) return 0;
@@ -1665,9 +1642,9 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(node(), YGEdgeLeft, fX);
   YGNodeStyleSetPosition(node(), YGEdgeTop, fY);
-  height(fHeight + kTabH);
+  height(fHeight + tabH());
   padding(0, kEdge);
-  YGNodeStyleSetPadding(node(), YGEdgeTop, kTabH);  // the tab stands on the window, as in the old app: it covers nothing
+  YGNodeStyleSetPadding(node(), YGEdgeTop, tabH());  // the tab stands on the window, as in the old app: it covers nothing
   fBody = add<View>();
   fBody->row().grow();
   fArea = fBody->add<StripsArea>(this);
@@ -1675,18 +1652,18 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   fLane->setHidden(true);
   add<View>()->height(8);  // the bottom border: drag it to resize
   // the tab last: it draws over the strips (task WLP4: VCA, Snapshots, Routing, Guard sit in the Master strip)
-  fHeader = add<MixerTab>();
-  fHeader->add<View>()->width(12);  // the grip dots
-  fHeader->add<Label>("MIXER", 1, Label::Lab, 700);
-  fMetersBtn = fHeader->add<Button>("Level meters", [this] { opts.meters = !opts.meters; optsChanged(); });
-  fMetersBtn->tip = "Level meters view: big meters instead of faders";
-  fCableBtn = fHeader->add<Button>("Cables", [this] { setCables(!opts.cables); });
-  fCableBtn->tip = "Cables: show the sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one.";
-  fSetBtn = fHeader->add<Button>("⚙", [this] { SkRect r = fSetBtn->winRect(); openSettings({r.left(), r.bottom() + 2}); });
+  // (the one tab every window has, standing on the window here; dragging its empty part moves the Mixer: MixerPanel::pointer)
+  WinTab* tab = add<WinTab>("Mixer", [this] { open(false); }, nullptr);
+  fHeader = tab;
+  tab->stands = true;
+  tab->onGear = [this](SkPoint at) { openSettings(at); };
+  fMetersBtn = tab->addTool({"Level meters", tabIconMeters, [this] { opts.meters = !opts.meters; optsChanged(); }, "Level meters view: big meters instead of faders"});
+  fCableBtn = tab->addTool({"Cables", tabIconCables, [this] { setCables(!opts.cables); },
+                            "Cables: show the sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one."});
+  fSetBtn = tab->gear;
   fSetBtn->tip = "Mixer settings: what the strips show, strip width, VCA, snapshots, routing, guard";
-  Button* shut = fHeader->add<Button>("✕", [this] { open(false); });
-  shut->tip = "Close the Mixer";
-  shut->cmd = "view.mixer";
+  tab->shut->tip = "Close the Mixer";
+  tab->shut->cmd = "view.mixer";
   fHeader->tip = "Drag the tab to move the Mixer";
 }
 
@@ -1858,9 +1835,9 @@ void MixerPanel::optsChanged() {
 }
 
 void MixerPanel::setPanelHeight(float h) {
-  float maxH = std::max(120.f, fS->frame().height() - fY - kTabH - 6);
+  float maxH = std::max(120.f, fS->frame().height() - fY - tabH() - 6);
   fHeight = std::clamp(h, 110.f, maxH);
-  height(fHeight + kTabH);
+  height(fHeight + tabH());
   ++resizes;
   placeAll();
 }
@@ -1926,7 +1903,7 @@ void MixerPanel::clampPlace() {
   // keep the tab reachable: the whole tab and at least 160 points of the window inside the arrangement screen
   const float tabW = fHeader ? std::max(160.f, fHeader->frame().width() + 8) : 160.f;  // the whole tab stays on screen
   fX = std::clamp(fX, tabW - panelWidth(), std::max(0.f, a.width() - 160));
-  fY = std::clamp(fY, 0.f, std::max(0.f, a.height() - kTabH - 8));
+  fY = std::clamp(fY, 0.f, std::max(0.f, a.height() - tabH() - 8));
   YGNodeStyleSetPosition(node(), YGEdgeLeft, fX);
   YGNodeStyleSetPosition(node(), YGEdgeTop, fY);
   width(panelWidth());
@@ -1940,7 +1917,7 @@ void MixerPanel::setPlace(float x, float y, float w, float h) {
   fCablesShown = opts.cables;  // the saved height has the lane in it
   YGNodeStyleSetPosition(node(), YGEdgeLeft, fX);
   YGNodeStyleSetPosition(node(), YGEdgeTop, fY);
-  height(fHeight + kTabH);
+  height(fHeight + tabH());
   if (fW > 0) width(fW);
   wish();
   if (!hidden()) fitArea();
@@ -1976,7 +1953,7 @@ void MixerPanel::moveTo(float x, float y) {
 }
 
 SkRect MixerPanel::resizeGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(kRadius, b.bottom() - 8, b.right() - kRadius, b.bottom()); }
-SkRect MixerPanel::rightGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(b.right() - kEdge - 1, kTabH, b.right(), b.bottom()); }
+SkRect MixerPanel::rightGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(b.right() - kEdge - 1, tabH(), b.right(), b.bottom()); }
 SkRect MixerPanel::tabRect() const { return fHeader ? fHeader->frame() : SkRect::MakeEmpty(); }
 
 void MixerPanel::showStrips(int first, int last) {
@@ -2070,7 +2047,8 @@ bool MixerPanel::metersIdle() {
 
 SkPath MixerPanel::outline(float in) const {
   const SkRect b = bounds().makeInset(in, in);
-  const float r = kRadius, top = kTabH + in, tl = std::max(b.left(), tabRect().left() + in);
+  if (WinTab::look == WinTab::Capsule) return SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left(), tabH() + in, b.right(), b.bottom()), kRadius, kRadius));
+  const float r = kRadius, top = tabH() + in, tl = std::max(b.left(), tabRect().left() + in);
   SkPathBuilder p;
   p.moveTo(tl, top).lineTo(tl, b.top() + r).quadTo(tl, b.top(), tl + r, b.top());
   p.lineTo(b.right() - r, b.top()).quadTo(b.right(), b.top(), b.right(), b.top() + r);
@@ -2080,7 +2058,7 @@ SkPath MixerPanel::outline(float in) const {
   return p.close().detach();
 }
 
-bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= kTabH || p.x() >= tabRect().left(); }
+bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= tabH() || p.x() >= tabRect().left(); }
 
 void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;

@@ -11,6 +11,7 @@
 #include "arrange/draw_util.h"
 #include "edits.h"
 #include "pianoroll/piano_roll.h"
+#include "core/ui/win_tab.h"
 #include "pianoroll/pic_look.h"
 
 namespace fn::ui {
@@ -28,10 +29,8 @@ class NoteWindow : public Box {
     width(w).padding(10).gap(8);
     fHead = add<View>();
     fHead->row().alignItems(1).gap(6);
-    fHead->add<Label>(title, 3, Label::Ink, 700);
     fCount = fHead->add<Label>("", 1, Label::Mut);
-    fCount->grow();
-    fHead->add<Button>("×", [this] { closeMe(); })->tip = "Close (Esc)";
+    addWinTab(this, fHead, title, [this] { closeMe(); });
   }
   bool key(const KeyEvent& e) override {
     if (e.down && e.key == Key::Escape) { closeMe(); return true; }

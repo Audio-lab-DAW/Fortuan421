@@ -451,7 +451,7 @@ void Window::layoutLayer(Layer& l) {
   if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
     x = std::clamp(l.at.x(), std::min(4.f, 90 - w), std::max(4.f, fSize.width() - 90));
     y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - 40));
-  } else if (l.modal) {  // dialogs centre
+  } else if (l.modal || l.centred) {  // dialogs centre
     x = std::round((fSize.width() - w) / 2);
     y = std::round((fSize.height() - h) / 2.5f);
   }
@@ -1219,6 +1219,8 @@ bool Window::text(const TextEvent& e) {
 
 View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool closeOutside) {
   View* p = v.get();
+  const SkPoint home = at;
+  const bool centred = modal;
   bool moved = false;
   if (p->movable && (p->floats || (!modal && !closeOutside))) {  // back where it was left
     auto it = places.find(layerName(p));
@@ -1230,7 +1232,7 @@ View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool cl
       if (fLayers[i].moved && !n.empty() && layerName(fLayers[i].v.get()) == n) { closeLayer(fLayers[i].v.get()); break; }
   }
   v->attach(this);
-  fLayers.push_back({std::move(v), at, modal, closeOutside, moved});
+  fLayers.push_back({std::move(v), at, modal, closeOutside, home, centred, moved});
   if (modal) invalidateAll();  // the dim covers the whole window
   layoutDirty();
   return p;
@@ -1271,6 +1273,20 @@ View* Window::topLayer() const {
     if (it->v.get() != fTip && std::find(fToasts.begin(), fToasts.end(), it->v.get()) == fToasts.end())
       return it->v.get();
   return nullptr;
+}
+
+void Window::homeLayer(View* v) {
+  Layer* l = layerOf(v);
+  if (!l) return;
+  l->at = l->home;
+  l->moved = false;
+  if (places.erase(layerName(v)) && onPlaced) onPlaced();
+  layoutDirty();
+}
+
+bool Window::layerMoved(const View* v) const {
+  for (auto& l : fLayers) if (l.v.get() == v) return l.moved;
+  return false;
 }
 
 void Window::placeLayer(View* v, SkPoint at) {

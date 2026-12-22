@@ -82,6 +82,8 @@ Hub& hub();  // the app's one hub
 ui::View* openCapture(ui::Window& w, Hub& h);            // lanes on one scrolling timeline, drag = selection, Keep this
 ui::View* openCaptureHistory(ui::Window& w, Hub& h);     // the takes, newest first; Place at the playhead / where played
 ui::View* captureMenu(ui::Window& w, Hub& h, SkPoint at);  // the web's ck() menu
+std::vector<ui::MenuItem> captureItems(ui::Window& w, Hub& h);     // its entries (the Capture window's gear shows them)
+std::vector<ui::MenuItem> chordMatchItems(ui::Window& w, Hub& h);  // and those of chordMatchMenu
 ui::View* openChordMatch(ui::Window& w, Hub& h);         // chord rows on top, notes below, top/bottom track
 ui::View* openChordPicker(ui::Window& w, Hub& h, SkPoint at = {60, 60});  // the grouped preset picker
 std::unique_ptr<ui::View> makeChordPicker(Hub& h);       // stage 9b: the same picker as a page (devices dock drawer)

@@ -8,6 +8,7 @@
 #include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
+#include "core/ui/win_tab.h"
 #include "include/core/SkRRect.h"
 
 namespace fn::ctl {
@@ -97,13 +98,13 @@ bool PushListColumn::scroll(const ScrollEvent& e, SkPoint) {
 PushList::PushList(Hub& hub) : ui::Box(ui::Box::Panel, 10, true), fHub(hub) {
   width(kW).padding(12).gap(8);
   View* head = add<View>();
-  head->row().alignItems(1).justify(3);
-  fTitle = head->add<Label>("", 3, Label::Ink, 600);
+  head->row().alignItems(1).gap(8);
   View* b = head->add<View>();
   b->row().gap(8);
   fUse = b->add<ui::Button>("Use", [this] { if (Push1* p = fHub.push()) p->listUse(); });
   fUse->tip = "The same as Select on the Push";
   b->add<ui::Button>("Cancel", [this] { if (Push1* p = fHub.push()) p->listLeave(); })->tip = "Back as it was (the same button again on the Push)";
+  fTab = ui::addWinTab(this, head, "", [this] { if (Push1* p = fHub.push()) p->listLeave(); });
   View* cols = add<View>();
   cols->row().gap(6);
   for (int i = 0; i < 3; i++) fCol[i] = cols->add<PushListColumn>(hub, i);
@@ -114,7 +115,7 @@ void PushList::sync() {
   Push1* p = fHub.push();
   if (!p || p->listKind() < 0) return;
   static const char* titles[4] = {"Add a device", "Add an effect", "Presets", "Add a track"};
-  fTitle->setText(titles[p->listKind()]);
+  fTab->setName(titles[p->listKind()]);
   fUse->setText(p->listKind() == 2 ? "Use" : "Add");
   for (auto* c : fCol) c->sync();
 }
@@ -124,22 +125,6 @@ bool PushList::key(const KeyEvent& e) {
   if (!p || (e.key != Key::Escape && e.key != Key::Enter)) return false;
   if (e.key == Key::Enter) p->listUse(); else p->listLeave();
   return true;
-}
-
-bool PushList::pointer(const PointerEvent& e, SkPoint) {
-  if (e.kind == PointerEvent::Down) {
-    fDrag = e.button == 0;
-    fDown = {e.x, e.y};
-    return true;
-  }
-  if (e.kind == PointerEvent::Move && fDrag && window()) {
-    const SkRect r = winRect();
-    window()->placeLayer(this, {r.left() + e.x - fDown.x(), r.top() + e.y - fDown.y()});
-    fDown = {e.x, e.y};
-    return true;
-  }
-  if (e.kind == PointerEvent::Up) fDrag = false;
-  return e.kind == PointerEvent::Up;
 }
 
 }  // namespace fn::ctl

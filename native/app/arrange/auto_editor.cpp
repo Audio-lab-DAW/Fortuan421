@@ -9,6 +9,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
+#include "core/ui/win_tab.h"
 #include "song/shape.h"
 
 namespace fn::ui {
@@ -151,10 +152,10 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
 
   View* head = add<View>();
   head->row().alignItems(1).gap(8);
-  head->add<Label>("Automation", 3, Label::Ink, 600);
   std::string ll = L.label.empty() ? L.key : L.label;
   if (ll.rfind(t.name, 0) != 0) ll = t.name + "  ·  " + ll;
-  head->add<Label>(ll + (fClip.empty() ? "" : "  ·  clip envelope"), 2, Label::Lab);
+  head->add<Label>(ll + (fClip.empty() ? "" : "  ·  clip envelope"), 2, Label::Lab)->shrink(1);
+  addWinTab(this, head, "Automation");
 
   fGraph = add<AutoGraph>(this);
 
