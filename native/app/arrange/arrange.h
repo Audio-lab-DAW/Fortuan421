@@ -382,7 +382,7 @@ class ArrangeScreen : public View, public ClipsHost {
 // the clips area
 class ArrTimeline : public View {
  public:
-  explicit ArrTimeline(ArrangeScreen* s) : fS(s) { grow(); clips = true; outset = 0; }
+  explicit ArrTimeline(ArrangeScreen* s) : fS(s) { grow(); clips = true; scrolls = 7; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
@@ -431,7 +431,7 @@ class ArrTimeline : public View {
 
 class ArrHeaders : public View {
  public:
-  explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; outset = 0; }
+  explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; scrolls = 2; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
@@ -481,7 +481,7 @@ class ArrRuler : public View {
  public:
   // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row), the sections' lines
   static constexpr float kH = 30, kRowA = 13, kRowB = 26;
-  explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; outset = 0; }
+  explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
   bool drawingLoop() const { return fLoopDraw; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)

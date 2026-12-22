@@ -65,7 +65,7 @@ float levelPos(float v) {  // linear peak -> meter position (-60 dB .. +6 dB)
 // the group's name on its top edge.
 class StripsArea : public View {
  public:
-  explicit StripsArea(MixerPanel* p) : fP(p) { row(); grow(); clips = true; outset = 0; }
+  explicit StripsArea(MixerPanel* p) : fP(p) { row(); grow(); clips = true; scrolls = 1; outset = 0; }
   bool hitSelf(SkPoint) const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint) override {
     float d = std::fabs(e.dx) > std::fabs(e.dy) ? e.dx : e.dy;
@@ -498,8 +498,10 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
     char gv[24];
     if (!g) std::snprintf(gv, sizeof gv, "off");
     else std::snprintf(gv, sizeof gv, "%+.1f dB", fP->guardDb());
+    const float room = fGuardRst.left() - fGuardR.right() - 2;
+    if (g && txtW(x, gv, 9.5f, true, true) > room) std::snprintf(gv, sizeof gv, "%+.1f", fP->guardDb());  // no room for "dB"
     float mid = (fGuardR.right() + fGuardRst.left()) / 2;
-    drawTxt(c, x, gv, mid, fGuardR.centerY() + 3.5f, 9.5f, g ? th.accent : th.mut, fGuardRst.left() - fGuardR.right() - 2, true, true);
+    drawTxt(c, x, gv, mid, fGuardR.centerY() + 3.5f, 9.5f, g ? th.accent : th.mut, room, true, true);
     drawTxt(c, x, "↺", fGuardRst.centerX(), fGuardRst.centerY() + 4, 11, g ? th.lab : th.dis, 99, true);
     if (!fFitR.isEmpty()) flatBtn(c, x, fFitR, "Fit to headroom", false, 0, 0);
     flatBtn(c, x, fVcaR, "VCA", false, 0, 0);

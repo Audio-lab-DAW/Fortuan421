@@ -994,6 +994,7 @@ View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at) {
 
 ScrollView::ScrollView() {
   clips = true;
+  scrolls = 2;
   YGNodeStyleSetOverflow(node(), YGOverflowScroll);
   fContent = add<View>();
   fContent->shrink(0);

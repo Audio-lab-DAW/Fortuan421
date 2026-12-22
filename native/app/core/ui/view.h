@@ -83,7 +83,12 @@ class View {
 
   // ---- geometry after layout
   SkRect frame() const { return fFrame; }  // in the parent's content space (points)
-  SkRect bounds() const { return SkRect::MakeWH(fFrame.width(), fFrame.height()); }
+  SkRect bounds() const { return SkRect::MakeWH(fFrame.width() / fScale, fFrame.height() / fScale); }  // my own units
+  // task CTX: a bar or window with more in it than its room is drawn smaller as a whole, so nothing is cut or hidden:
+  // 1 = a row wider than its room, 2 = a part under the main view that leaves it too little height. Windows (layers) always.
+  View& fit(int how) { fFit = how; return *this; }
+  float fitScale() const { return fScale; }
+  float winScale() const { float s = fScale; for (const View* p = fParent; p; p = p->fParent) s *= p->fScale; return s; }
   SkRect winRect() const;                  // in window points
   SkPoint toLocal(SkPoint win) const;
 
@@ -97,6 +102,9 @@ class View {
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
   bool clips = false;        // clip children to the bounds
+  // task CTX: this view moves its content by scrolling or zooming, so text may be cut at its edges: 1 = sideways, 2 = up and
+  // down, 3 = both, 7 = a timeline (its texts may also lie over each other). The layout check reads it.
+  int scrolls = 0;
   // task NPF, the order of meters: meters are drawn in one pass after the tree, so a view that must stay ON TOP of a
   // meter says so. coversMeters: everything this view paints covers the meters painted before it (an opaque panel laid
   // over the arrangement). paintsOverMeters: its paintOver covers the meters of its own children (fader caps, pan lines).
@@ -147,6 +155,8 @@ class View {
   YGNodeRef fNode;
   SkRect fFrame = SkRect::MakeEmpty();
   SkRect fLastWin = SkRect::MakeEmpty();
+  int fFit = 0;
+  float fScale = 1;  // see fit(): my units to my parent's
   bool fHidden = false, fHover = false, fFocus = false, fEnabled = true;
 };
 
@@ -204,6 +214,10 @@ class Window {
   // Draws into the window's surface. `full` forces a whole redraw (tests compare it with the dirty-area result).
   void draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full = false);
   const DrawStats& stats() const { return fStats; }
+  // task CTX, the layout check: draw() lays out as always, then paints the whole window into this canvas and nothing else;
+  // onPaint tells whose painting comes next (null = a layer starts)
+  SkCanvas* probe = nullptr;
+  std::function<void(const View*)> onPaint;
   double now() const { return fNow; }
   SkSize size() const { return fSize; }  // window in points (after zoom)
 
@@ -262,7 +276,9 @@ class Window {
   View* hitIn(View* v, SkPoint p) const;  // p in v's parent content space
   void layoutAll();
   void layoutLayer(Layer& l);
-  void collectMoved(View* v, float ox, float oy);
+  void collectMoved(View* v, float ox, float oy, float scale);
+  void fitTree(View* v, bool reset, bool& again);
+  void setFitScale(View* v, float s, float room);
   void paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip);
   void paintOverlays(SkCanvas* target, const Ctx& x);
   bool shown(const View* v) const;

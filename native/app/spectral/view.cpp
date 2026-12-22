@@ -51,7 +51,7 @@ class EditorBox;
 // ---- the spectrogram with the shapes and the selection
 class SpecCanvas : public View {
  public:
-  explicit SpecCanvas(EditorBox* ed) : fEd(ed) { clips = true; }
+  explicit SpecCanvas(EditorBox* ed) : fEd(ed) { clips = true; scrolls = 7; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;

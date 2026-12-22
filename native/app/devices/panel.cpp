@@ -334,7 +334,12 @@ class DeviceRail : public View {
     float room = bot - top - 12;
     if (room < 20) return;
     auto para = x.text.paragraph(fName, x.th.fs2, withAlpha(0xffe6e8ee, *fOn ? 1.f : 0.45f), 1000, true);
-    float w = std::min(para->getMaxIntrinsicWidth(), room), h = para->getHeight();
+    float w = para->getMaxIntrinsicWidth();
+    if (w > room) {  // a long name is written smaller, never cut (task CTX)
+      para = x.text.paragraph(fName, x.th.fs2 * room / (w + 1), withAlpha(0xffe6e8ee, *fOn ? 1.f : 0.45f), 1000, true);
+      w = std::min(para->getMaxIntrinsicWidth(), room);
+    }
+    const float h = para->getHeight();
     c->save();
     float cy = (top + bot) / 2;
     c->translate(b.centerX() - h / 2, cy + w / 2);
@@ -381,6 +386,19 @@ class PresetPill : public View {
 std::unordered_map<std::string, int>& shownMemo() {
   static std::unordered_map<std::string, int> m;
   return m;
+}
+}  // namespace
+
+namespace {
+std::string shortChoiceName(const std::string& label) {
+  if (label.size() <= 24) return label;
+  static const std::pair<const char*, const char*> k[] = {
+      {"The wave of the ", ""},  // the choices say "Carrier: sine", "Mod: saw"
+      {"Ready-made rolls", "Roll"}, {"Off: Speed sets", "Pulse tuning"},
+      {"The key the voice", "Key"}, {"Where your voice", "Range"}};
+  for (auto& [from, to] : k)
+    if (label.rfind(from, 0) == 0) return to;
+  return label.substr(0, label.find_first_of(".:,;"));
 }
 }  // namespace
 
@@ -742,15 +760,16 @@ void DevicePanel::sync() {
     std::string v = fS.s.count(k) ? fS.s.at(k) : "";
     if (ch->check) b->setOn(v == "1" || v == "true");
     else {
-      std::string shown = ch->label;
+      // "Name: choice". The page describes some choices in whole sentences: those go in the tip, the button gets a short
+      // name or only the choice (task CTX: never a text that stops in the middle)
+      const std::string name = shortChoiceName(ch->label);
+      std::string opt;
       for (auto& [ov, ol] : ch->opts)
-        if (ov == v) shown = ch->label + ": " + ol;
-      if (shown.size() > 30) {  // keep the button short; the whole text is in its tooltip
-        b->tip = shown;
-        size_t cut = 28;
-        while (cut > 0 && (shown[cut] & 0xC0) == 0x80) --cut;  // not inside a UTF-8 character
-        shown = shown.substr(0, cut) + "\xE2\x80\xA6";
-      }
+        if (ov == v) opt = ol;
+      std::string shown = name.empty() ? opt : opt.empty() ? name : name + ": " + opt;
+      if (shown.size() > 30 && !opt.empty() && ch->k.size() == 4 && ch->k.compare(1, 3, "pre") == 0) shown = opt;  // a preset says it all
+      if (shown.empty()) shown = ch->label;
+      b->tip = opt.empty() ? ch->label : ch->label + ": " + opt;
       b->setText(shown);
     }
   }
@@ -942,6 +961,7 @@ void AddSlot::paint(SkCanvas* c, const Ctx& x) {
 DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   auto* s = add<ChainRow>();
   s->clips = true;
+  s->scrolls = 1;
   s->grow(1);
   fScroll = nullptr;
   fRow = s->add<View>();

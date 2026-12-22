@@ -316,6 +316,7 @@ if(NOT EMSCRIPTEN)
   # task CTX: text on one line, whole and centred in every control
   add_executable(fortuan_native_layout_test tests/layout_test.cpp)
   target_link_libraries(fortuan_native_layout_test PRIVATE fn_core)
+  target_compile_definitions(fortuan_native_layout_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   # task WLP: random clicks over the whole app (run it from a sanitizer build)
   add_executable(fortuan_native_monkey_test tests/monkey_test.cpp)
   target_link_libraries(fortuan_native_monkey_test PRIVATE fn_core)

@@ -480,7 +480,7 @@ void CpuMeter::sample(bool playing) {
 namespace {
 class TopBar : public View {
  public:
-  TopBar() { row(); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
+  TopBar() { row(); fit(1); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setColor(0xff14161a);
@@ -490,7 +490,7 @@ class TopBar : public View {
 
 class BottomBar : public View {  // the transport bar's outer strip: the page's floating, rounded glass bar
  public:
-  BottomBar() { row(); alignItems(1); gap(4); height(39); YGNodeStyleSetPadding(node(), YGEdgeLeft, 6); YGNodeStyleSetPadding(node(), YGEdgeRight, 6); }
+  BottomBar() { row(); fit(1); alignItems(1); gap(4); height(39); YGNodeStyleSetPadding(node(), YGEdgeLeft, 6); YGNodeStyleSetPadding(node(), YGEdgeRight, 6); }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
     SkRRect rr = SkRRect::MakeRectXY(b, 12, 12);
@@ -566,6 +566,7 @@ void ArrangeScreen::buildTopBar() {
   fStatus->colorFn = [](const Theme&) { return 0xff7d8292; };
   fStatus->lines(1);
   fStatus->shrink(1);
+  fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
   fStatus->grow();
   marginTop(fStatus, 7);
   // Grid (the one snap setting)
@@ -740,8 +741,7 @@ void ArrangeScreen::buildBottom() {
   h->padding(0, 0);
   // the transport bar
   View* outer = h->add<View>();
-  outer->height(47);
-  outer->padding(4, 10);
+  outer->padding(4, 10);  // 47 high with the bar, less when the bar is drawn smaller
   View* bar = outer->add<BottomBar>();
   fTransport = bar;
   auto group = [&](float w) {
@@ -966,6 +966,7 @@ float meterPos(float lin) { return std::clamp((dbOf(lin) + 60) / 63, 0.f, 1.f); 
 
 ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   row();
+  fit(1);
   height(panelHeight);
   YGNodeStyleSetPadding(node(), YGEdgeTop, 3);  // the grip: drag to make the Map taller or shorter
   clips = true;
@@ -1018,6 +1019,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   auto* sp = add<MapPane>();
   fSpec = sp;
   sp->grow(385);
+  sp->minWidth(90);
   View* cp = chips(sp);
   cp->add<MapToggle>("Grid", &gridSpec, inv, "The frequency lines");
   fSpecH = sp->add<HistoryView>(HistoryView::Spectrum, 60, 30);
@@ -1041,6 +1043,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   auto* wv = add<MapPane>();
   fWave = wv;
   wv->grow(632);
+  wv->minWidth(210);  // its four switches and the text side by side (task CTX)
   View* cw = chips(wv);  // task WLP: the web's wave switches (Heat, Beat, Bars, Clip)
   auto wset = [this] {
     fWaveH->heat = heatWave;
@@ -1192,12 +1195,12 @@ bool ArrMapPanel::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down && e.clicks == 2 && p.y() < 4) { panelHeight = 110; height(panelHeight); relayout(); return true; }
   if (e.kind == PointerEvent::Down && p.y() < 4) {
     fResize = true;
-    fY0 = winRect().top() + p.y();
+    fY0 = winRect().top() + p.y() * winScale();
     fH0 = panelHeight;
     return true;
   }
   if (e.kind == PointerEvent::Move && fResize) {
-    const float wy = winRect().top() + p.y();
+    const float wy = winRect().top() + p.y() * winScale();
     panelHeight = std::clamp(fH0 - (wy - fY0), 70.f, 320.f);
     height(panelHeight);
     relayout();

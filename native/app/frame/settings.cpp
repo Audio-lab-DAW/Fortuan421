@@ -286,16 +286,16 @@ class SettingsView : public Box {
     return false;
   }
   // as tall as the window allows, to see many rows at once (Ilja 22 Dec 2026). A big interface size or a small window:
-  // the picture goes, the tabs scroll
+  // the picture goes, the tabs scroll. Never narrower than kMinW: the window draws it smaller instead (task CTX), so the
+  // row names are not squeezed to nothing
   void fitTo(SkSize s) override {
-    const float w = std::min(820.f, s.width() - 16), h = std::min(860.f, s.height() - (s.height() > 500 ? 48 : 16));
+    const float w = std::max(kMinW, std::min(820.f, s.width() - 16)), h = std::min(860.f, s.height() - (s.height() > 500 ? 48 : 16));
     if (w == fW && h == fH) return;
     fW = w; fH = h;
     width(w).height(h);
-    fSide->width(w < 700 ? 140 : 170);
-    fSearch->width(w < 560 ? 150 : 240);
     fArt->setHidden(h < 530);
   }
+  static constexpr float kMinW = 660;
   int tab() const { return fTab; }
   const std::vector<RowView*>& rows() const { return fRows; }
   TextField* search() const { return fSearch; }

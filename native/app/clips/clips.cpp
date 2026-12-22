@@ -368,6 +368,7 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
   });
   bar->add<Button>("Stop all", [this] { fH->hLauncher().stopAll(fH->hBeat()); fCanvas->invalidate(); })->tip = "Stop every launched clip";
   bar->add<Button>("Back to arrangement", [this] { fH->hLauncher().backAll(fH->hBeat()); fCanvas->invalidate(); })->tip = "Every track plays its song clips again";
+  bar->fit(1);
   fCanvas = add<ClipsCanvas>(h);
 }
 void ClipsView::refresh() {

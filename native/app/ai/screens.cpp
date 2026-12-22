@@ -227,7 +227,7 @@ class AssistantView : public Panel {
     c->drawImageRect(im, SkRect::MakeXYWH(r.left(), r.bottom() - h, r.width(), h), SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
     c->restore();
   }
-  explicit AssistantView(AiServices& ai) : Panel(400, "axolotl", 0xff101116), fAi(ai) {
+  explicit AssistantView(AiServices& ai) : Panel(430, "axolotl", 0xff101116), fAi(ai) {
     fProv = head()->add<Label>("", 1, Label::Custom);
     fProv->setColor(0xff9aa0b0);
     auto* gear = head()->add<Button>("⚙", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); });
@@ -352,7 +352,7 @@ View* AiServices::openAssistant() {
   if (assistantView && win.hasLayer(assistantView)) { win.focus(assistantView); return assistantView; }
   auto v = std::make_unique<AssistantView>(*this);
   const SkSize ws = win.size();
-  assistantView = win.openLayer(std::move(v), {std::max(10.f, ws.width() - 420), 50}, false, false);
+  assistantView = win.openLayer(std::move(v), {std::max(10.f, ws.width() - 450), 50}, false, false);
   return assistantView;
 }
 

@@ -79,6 +79,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 9: the devices dock under the arrangement: the selected track's instrument and effects, the browser drawer
   fDevices = root->add<dev::DevicesDock>();
   fDevices->setHidden(true);
+  fDevices->fit(2);
   fDevices->write = [this](int t, const char* k, fm::Value v, bool reload) {
     song::Song* s = fArr->song();
     if (!s || !s->setTrackDevices(t, k, std::move(v), false)) return;
@@ -152,7 +153,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevices->setTrack(t);
   };
   // task WLP: the web app's transport bar and Map go under the devices dock (the screen made them)
-  if (auto bottom = fArr->takeBottom()) { fArrBottom = root->addChild(std::move(bottom)); fArrBottom->setHidden(true); }
+  if (auto bottom = fArr->takeBottom()) { fArrBottom = root->addChild(std::move(bottom)); fArrBottom->setHidden(true); fArrBottom->fit(2); }
   fArr->onSamples = [this] {
     if (fDevices->hidden() && fArr->song()) { fDevicesOn = true; showArrangement(true); }
     fDevices->openDrawer(fDevices->drawerOpen() == "Samples" ? "" : "Samples");
