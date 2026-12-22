@@ -1192,6 +1192,9 @@ class ArrTimeline : public View {
 
 inline LoopDock* ArrangeScreen::dock() const { return &fTimeline->dock; }
 
+// a track's picture (folder, drum, wave, keys ...) as in the track list; also on the Mixer's channels. line = stroke width
+void drawTrackIcon(SkCanvas* c, const song::Track& t, SkRect box, SkColor col, float line = 1.4f);
+
 class ArrHeaders : public View {
  public:
   explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; scrolls = 2; outset = 0; lightRoom = true; }
