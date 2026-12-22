@@ -60,6 +60,7 @@ class MemoryKeyStore : public KeyStore {
 
 // The platform's (null where there is none).
 std::unique_ptr<Http> makePlatformHttp();
+extern std::unique_ptr<Http> (*testHttp)();  // tests, in builds without a network layer: what makePlatformHttp gives instead of null
 std::unique_ptr<KeyStore> makePlatformKeyStore();
 
 // Background work: two low-priority worker threads (the engine's ajob rule), results posted back and run by pump() on the

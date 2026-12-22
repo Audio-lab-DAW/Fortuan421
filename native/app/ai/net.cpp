@@ -9,6 +9,7 @@
 #include <fstream>
 
 namespace fn::ai {
+std::unique_ptr<Http> (*testHttp)() = nullptr;
 
 // ---- Http::download default: one send() into memory (platforms override with a streamed file write)
 HttpResponse Http::download(const std::string& url, const std::string& path,
