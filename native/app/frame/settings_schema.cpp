@@ -48,6 +48,12 @@ std::vector<SettingTab> build() {
     S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
   }});
+  t.push_back({"layout", "Layout", {
+    C("layout.order", "Order, from top to bottom", "arr,fx,tr,map", {"arr,fx,tr,map|Classic", "map,arr,fx,tr|Map on top", "tr,map,arr,fx|Transport and Map on top",
+      "tr,arr,fx,map|Transport on top", "arr,tr,map,fx|Devices last"}, "Or drag the blocks in the picture", "ableton cubase focus preset transport devices"),
+    T("layout.headersRight", "Track headers on the right", false, "", "side left"),
+    T("layout.map", "Map (overview of the whole song)", true),
+  }});
   t.push_back({"audio", "Audio", {
     H("Sound card"),
     C("audio.output", "Output device", "", {"|System default"}, "", "sound card speakers headphones"),

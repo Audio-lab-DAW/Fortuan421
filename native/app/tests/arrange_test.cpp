@@ -255,7 +255,25 @@ int main(int argc, char** argv) {
   z.x = tr.centerX(); z.y = tr.centerY(); z.dy = 60; z.mods = kCtrl;
   app.scroll(z);
   frame();
-  check(A->view().ppb > ppb0 * 1.5, "Ctrl + wheel zooms in");
+  const double ppbFirst = A->view().ppb;
+  settle(0.4);
+  check(ppbFirst > ppb0 && ppbFirst < A->view().ppb && A->view().ppb > ppb0 * 1.5, "Ctrl + wheel zooms in, easing out");
+  {
+    ScrollEvent n;  // one notch of a plain wheel: the same way as before, spread over a few frames
+    n.x = tr.centerX(); n.y = tr.centerY(); n.dy = -53;
+    const float y0 = A->view().y0;
+    app.scroll(n);
+    frame();
+    const float y1 = A->view().y0;
+    settle(0.5);
+    check(y1 > y0 && y1 < y0 + 40 && std::fabs(A->view().y0 - y0 - 53) < 0.1, "a wheel notch glides (" + std::to_string(y1 - y0) + ", then " + std::to_string(A->view().y0 - y0) + ")");
+    const uint64_t drawn = A->stats.ticks;
+    settle(0.2);
+    check(!A->timeline()->holding() && A->stats.ticks - drawn <= 13, "nothing runs on after the wheel");
+    n.dy = 53;
+    app.scroll(n);
+    settle(0.5);
+  }
   int picsBefore = A->timeline()->picturesBuilt;
   auto t0 = clk::now();
   for (int i = 0; i < 30; ++i) {
@@ -350,6 +368,16 @@ int main(int argc, char** argv) {
     settle(0.2);
     check(near(A->view().x0, 200, 0.5) && near(A->view().ppb, 12, 0.01) && near(A->view().y0, 300, 1), "and a second one goes back");
     check(A->cursor() == cur, "the Map's mouse leaves the play position alone");
+    {
+      const SkRect m = A->overview()->winRect();
+      ui::View* const was = app.ui().topLayer();
+      app.pointer({PointerEvent::Down, m.left() + 100, m.centerY(), 1, 1, 0});
+      app.pointer({PointerEvent::Up, m.left() + 100, m.centerY(), 1, 1, 0});
+      frame();
+      check(app.ui().topLayer() != was, "a right-click on the Map opens its menu");
+      app.key({true, false, Key::Escape, 0});
+      settle(0.3);
+    }
   }
 
   // zoom to the whole song, then mute the bass from its header
@@ -905,6 +933,54 @@ int main(int argc, char** argv) {
     frame();
     shot("track-lower");
     A->setTrackScale(1);
+    // a track dragged by its header: the list changes under the hand, one undo step
+    {
+      A->view().y0 = 0;
+      A->viewChanged();
+      frame();
+      auto ids = [&] { std::string l; for (const song::Track& t : S->tracks) l += t.id + "/" + t.grp + " "; return l; };
+      const std::string before = ids(), kick = S->tracks[1].id, bass = S->tracks[2].id, grp = S->tracks[0].id;
+      check(S->tracks[1].grp == grp && S->tracks[2].grp == grp && S->tracks[3].group, "two tracks in a group, then another group");
+      const float hx = hw.left() + 90, y1 = hw.top() + A->rowTop(1) + 12;
+      press(hx, y1);
+      for (int i = 1; i <= 5; ++i) { app.pointer({PointerEvent::Move, hx, y1 + 12.f * i, 0, 1, 0}); frame(); }
+      check(S->tracks[2].id == kick && S->tracks[1].id == bass && A->heldRow == 2, "the order changes while the track is held");
+      check(std::fabs(A->rowTop(2) + A->shiftOf(2) - (A->rowTop(1) + 60)) < 1 && A->shiftOf(1) > 0 && A->shiftOf(1) < A->rowHeight(1), "it stays under the hand and the other row slides past");
+      shot("track-drag");
+      release(hx, y1 + 60);
+      settle(0.4);
+      check(S->tracks[2].id == kick && S->tracks[2].grp == grp && A->heldRow < 0 && A->shiftOf(2) == 0 && A->selTrack == 2, "let go it settles in its new place");
+      app.key({true, false, Key::Z, kPrimary});
+      check(ids() == before, "one undo puts it back");
+      press(hx, y1);
+      for (int i = 1; i <= 5; ++i) { app.pointer({PointerEvent::Move, hx, y1 + 12.f * i, 0, 1, 0}); frame(); }
+      app.key({true, false, Key::Escape, 0});
+      release(hx, y1 + 60);
+      settle(0.3);
+      check(ids() == before && A->heldRow < 0, "Esc puts it back");
+      const float y2 = hw.top() + A->rowTop(2) + 12;
+      drag(hx, y2, hx - 60, y2 + 4);
+      settle(0.3);
+      check(S->tracks[2].id == bass && S->tracks[2].grp.empty(), "at the group's lower end, moving left takes it out");
+      drag(hx, y2, hx + 60, y2 + 4);
+      settle(0.3);
+      check(S->tracks[2].id == bass && S->tracks[2].grp == grp, "and moving right puts it in again");
+      // a whole group, past the next one
+      const int n1 = 3;
+      const float to = A->rowTop(n1 + 3) + 20;
+      press(hx, hw.top() + 12);
+      for (int i = 1; i <= 12; ++i) { app.pointer({PointerEvent::Move, hx, hw.top() + 12 + to * i / 12, 0, 1, 0}); frame(); }
+      shot("group-drag");
+      check(A->heldRows == 3, "a group is dragged with its tracks");
+      app.key({true, false, Key::Escape, 0});
+      release(hx, hw.top() + 12 + to);
+      settle(0.3);
+      check(ids() == before, "and goes back whole on Esc");
+      app.key({true, false, Key::Z, kPrimary});
+      app.key({true, false, Key::Z, kPrimary});
+      settle(0.2);
+      check(ids() == before, "the song is as it was");
+    }
     // double-clicks on a header: its devices; with the right button: its channel in the Mixer
     int opened = -1;
     auto was = A->onEditTrack;
@@ -916,6 +992,16 @@ int main(int argc, char** argv) {
     press(hw.left() + 90, ny); release(hw.left() + 90, ny);
     press(hw.left() + 90, ny, 0, 0, 2); release(hw.left() + 90, ny);
     check(opened == 2, "a double-click on a header opens its devices");
+    {
+      auto run = A->runCmd;
+      std::string cmd;
+      A->runCmd = [&](const std::string& id) { cmd = id; };
+      opened = -1;
+      press(hw.left() + 90, ny, 0, kAlt); release(hw.left() + 90, ny);
+      press(hw.left() + 90, ny, 0, kAlt, 2); release(hw.left() + 90, ny);
+      check(cmd == "track.rename" && opened == -1 && A->selTrack == 2, "Alt and a double-click on it renames the track");
+      A->runCmd = run;
+    }
     A->onEditTrack = was;
     press(hw.left() + 90, ny, 1); release(hw.left() + 90, ny, 1);
     press(hw.left() + 90, ny, 1, 0, 2); release(hw.left() + 90, ny, 1);
@@ -1036,9 +1122,15 @@ int main(int argc, char** argv) {
   press(hw2.left() + fr.centerX(), hw2.top() + fr.centerY());
   release(hw2.left() + fr.centerX(), hw2.top() + fr.centerY());
   check(S->tracks[0].fold && S->tracks[1].hidden && A->contentHeight() < h0, "the group's arrow folds it");
+  frame(); frame(); frame();
+  const float slid = A->shiftOf(3);
+  shot("group-folding");
+  settle(0.3);
+  check(slid > 1 && slid < h0 - A->contentHeight() && A->shiftOf(3) == 0, "the rows below slide up over it (" + std::to_string(slid) + ")");
   press(hw2.left() + fr.centerX(), hw2.top() + fr.centerY());
   release(hw2.left() + fr.centerX(), hw2.top() + fr.centerY());
   check(!S->tracks[0].fold && !S->tracks[1].hidden, "and unfolds it");
+  settle(0.3);
   // drag a track into a group: the Impact (no group) between the FX group's Riser and Reverse crash
   A->view().y0 = A->rowTop(20);
   A->viewChanged();

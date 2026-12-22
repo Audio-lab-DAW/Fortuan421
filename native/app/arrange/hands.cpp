@@ -48,8 +48,59 @@ void ArrTimeline::handUp() {
   fGlideT = now();
   animate();
 }
+// ---- the wheel: every notch adds to what is left to do, and that eases out
+void ArrTimeline::wheelStart() {
+  fVel = {0, 0};
+  if (fWheel.on()) return;
+  fWheelT = now();
+  animate();
+}
+void ArrTimeline::wheelPan(float dx, float dy, bool precise) {
+  if (precise || Tween::instant) {  // a trackpad is smooth by itself
+    fVel = {0, 0};
+    fS->scrollBy(-dx / fS->fV.ppb, -dy);
+    return;
+  }
+  wheelStart();
+  fWheel.x += dx;
+  fWheel.y += dy;
+}
+void ArrTimeline::wheelZoomBy(double f, float x) {
+  if (Tween::instant) { fS->zoomAt(f, x); return; }
+  wheelStart();
+  fWheel.zoom += std::log(f);
+  fWheelX = x;
+}
+void ArrTimeline::wheelHeightBy(double f, float y) {
+  if (Tween::instant) { tallerAt(f, y); return; }
+  wheelStart();
+  fWheel.tall += std::log(f);
+  fWheelY = y;
+}
+void ArrTimeline::tallerAt(double f, float py) {  // the track under the pointer stays there
+  const float y = fS->fV.y0 + py, was = fS->trackScale();
+  fS->setTrackScale(was * (float)f);
+  if (fS->trackScale() != was) fS->scrollBy(0, y * (fS->trackScale() / was - 1));
+}
+bool ArrTimeline::wheelStep(double t) {
+  if (!fWheel.on()) return false;
+  const double k = 1 - std::exp(-std::clamp(t - fWheelT, 1 / 240.0, 0.064) / 0.04);
+  fWheelT = t;
+  auto part = [k](double& left, double end) {
+    const double d = std::fabs(left) < end ? left : left * k;
+    left -= d;
+    return d;
+  };
+  const double dx = part(fWheel.x, 0.4), dy = part(fWheel.y, 0.4), z = part(fWheel.zoom, 0.003), h = part(fWheel.tall, 0.003);
+  if (dx != 0 || dy != 0) fS->scrollBy(-dx / fS->fV.ppb, (float)-dy);
+  if (z != 0) fS->zoomAt(std::exp(z), fWheelX);
+  if (h != 0) tallerAt(std::exp(h), fWheelY);
+  return fWheel.on();
+}
+
 bool ArrTimeline::tick(double t) {
-  if (fVel.x() == 0 && fVel.y() == 0) return false;
+  const bool wheel = wheelStep(t);
+  if (fVel.x() == 0 && fVel.y() == 0) return wheel;
   const double dt = std::clamp((t - fGlideT) * 1000, 0.0, 50.0), k = std::pow(0.998, dt), way = (1 - k) / -std::log(0.998);
   fGlideT = t;
   ArrView& v = fS->fV;

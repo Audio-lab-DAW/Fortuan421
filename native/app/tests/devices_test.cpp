@@ -227,6 +227,33 @@ int main(int argc, char** argv) {
     check(p->state().get(*d, "threshold") > before && last == "threshold", "comp: dragging the dial changes the value");
     check(r.win.stats().dirtyShare < 0.35, "comp: a dial drag redraws only part of the window (" +
           std::to_string((int)(r.win.stats().dirtyShare * 100)) + " %)");
+    {  // while it turns: the change inside the ring, ticks under the value; both go when it is let go
+      ui::Dial* ratio = p->dial("ratio");
+      const SkPoint at = mid(ratio);
+      const double was = p->state().get(*d, "ratio");
+      r.win.pointer({PointerEvent::Move, at.x(), at.y(), 0, 1, 0});
+      r.win.pointer({PointerEvent::Down, at.x(), at.y(), 0, 1, 0});
+      r.frame();
+      check(ratio->turned().empty(), "dial: no number before it moves");
+      for (int i = 1; i <= 20; ++i) { r.win.pointer({PointerEvent::Move, at.x(), at.y() - i * 1.5f, 0, 1, 0}); r.frame(); }
+      check(ratio->turned().size() > 1 && ratio->turned()[0] == '+', "dial: the change shows while it turns (" + ratio->turned() + ")");
+      r.png(out + "/dial-turning.png", SkIRect::MakeWH(1200, 260));
+      r.win.pointer({PointerEvent::Up, at.x(), at.y() - 30, 0, 1, 0});
+      for (int i = 0; i < 40; ++i) r.frame();
+      const uint64_t drawn = r.win.stats().framesDrawn;
+      for (int i = 0; i < 10; ++i) r.frame();
+      check(r.win.stats().framesDrawn == drawn, "dial: nothing runs on after it is let go");
+      ScrollEvent up;
+      up.x = at.x(); up.y = at.y(); up.dy = 10;
+      const float v0 = ratio->value();
+      r.win.scroll(up);
+      check(ratio->value() > v0, "dial: the wheel turned up means more");
+      check(p->state().get(*d, "ratio") > was, "dial: and the value went up");
+      check(ui::Dial::change("1.20 kHz", "2.80 kHz") == "+1.6k" && ui::Dial::change("950 Hz", "1.20 kHz") == "+250" &&
+                ui::Dial::change("\xE2\x88\x92" "6.0 dB", "\xE2\x88\x92" "9.5 dB") == "\xE2\x88\x92" "3.5" && ui::Dial::change("20 %", "65 %") == "+45" &&
+                ui::Dial::change("Off", "Slow").empty(),
+            "dial: the change in short");
+    }
     double r0 = p->state().get(*d, "ratio");
     double t0v = p->state().get(*d, "threshold");
     SkRect pr = p->picture()->winRect();
@@ -365,7 +392,7 @@ int main(int argc, char** argv) {
     r.settle();
     check(p->state().bands.size() == n + 1 && p->band() == (int)n, "eq: double-click adds a band");
     ScrollEvent se;
-    se.x = pic.centerX(); se.y = pic.centerY(); se.dy = -50;
+    se.x = pic.centerX(); se.y = pic.centerY(); se.dy = 50;
     double q0 = p->state().bands[n].q;
     r.win.scroll(se);
     check(p->state().bands[n].q > q0, "eq: wheel changes the selected band's width");

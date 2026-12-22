@@ -342,6 +342,107 @@ void Dial::refresh() {
   fValue->setText(s);
 }
 
+// ---- the change while it is turned
+std::string Dial::change(const std::string& from, const std::string& to) {
+  struct Num { bool ok = false; double v = 0; int dec = 0; std::string unit; };
+  auto read = [](std::string s) {  // the last number and its unit; the real minus sign counts as one
+    Num n;
+    if (s.size() > 2 && s.compare(s.size() - 2, 2, ":1") == 0) s.resize(s.size() - 2);  // a ratio, 4.0:1
+    size_t i = 0;
+    while (i < s.size()) {
+      if (!std::isdigit((unsigned char)s[i])) { ++i; continue; }
+      size_t a = i;
+      while (i < s.size() && (std::isdigit((unsigned char)s[i]) || s[i] == '.')) ++i;
+      const std::string num = s.substr(a, i - a);
+      const size_t dot = num.find('.');
+      const bool neg = (a >= 1 && s[a - 1] == '-') || (a >= 3 && s.compare(a - 3, 3, "\xE2\x88\x92") == 0);
+      n.ok = true;
+      n.v = std::strtod(num.c_str(), nullptr) * (neg ? -1 : 1);
+      n.dec = dot == std::string::npos ? 0 : int(num.size() - dot - 1);
+      size_t u = i;
+      while (u < s.size() && s[u] == ' ') ++u;
+      size_t e = u;
+      while (e < s.size() && s[e] != ' ' && !std::isdigit((unsigned char)s[e])) ++e;
+      n.unit = s.substr(u, e - u);
+    }
+    if (n.unit == "kHz") { n.v *= 1000; n.unit = "Hz"; }
+    return n;
+  };
+  const Num a = read(from), b = read(to);
+  if (!a.ok || !b.ok) return "";
+  double va = a.v, vb = b.v;
+  int dec = std::min(2, b.dec);
+  if (a.unit != b.unit) {  // from milliseconds to seconds or back
+    if (a.unit == "ms" && b.unit == "s") va /= 1000;
+    else if (a.unit == "s" && b.unit == "ms") va *= 1000;
+    else return "";
+  }
+  const double d = vb - va, q = std::fabs(d);
+  if (b.unit == "Hz") dec = 0;
+  const std::string sign = q < std::pow(10, -dec) / 2 ? "\xC2\xB1" : d < 0 ? "\xE2\x88\x92" : "+";
+  char t[32];
+  if (b.unit == "Hz" && q >= 1000) std::snprintf(t, sizeof t, "%.*fk", q >= 10000 ? 0 : 1, q / 1000);
+  else std::snprintf(t, sizeof t, "%.*f", dec, q);
+  return sign + t;
+}
+
+void Dial::valueChanged() {
+  refresh();
+  if (!fDragging) return;
+  if (!fTurning) {
+    fTurning = true;
+    fTurnT = now();
+  }
+  fTurned = change(fFrom, fValue->text());
+  fTickLeft = std::clamp(fTickLeft + (fV - fTickV) * 240, -36.f, 36.f);
+  fTickV = fV;
+  animate();
+}
+void Dial::turnStart() {
+  fFrom = fValue->text();
+  fTurned.clear();
+  fTickV = fV;
+  fTickLeft = 0;
+}
+
+bool Dial::tick(double t) {
+  const float dt = (float)std::clamp(t - fTurnT, 0.0, 0.064), frames = dt * 60;
+  fTurnT = t;
+  const float to = fTurning ? 1.f : 0.f;
+  if (Tween::instant) fTurn = to;
+  else fTurn = to > fTurn ? std::min(to, fTurn + dt / 0.22f) : std::max(to, fTurn - dt / 0.16f);
+  const float step = std::fabs(fTickLeft) < 0.05f || Tween::instant ? fTickLeft : std::clamp(fTickLeft * (1 - std::pow(0.78f, frames)), -3 * frames, 3 * frames);
+  fTickLeft -= step;
+  fTickAt = std::fmod(fTickAt + step, 16.f);
+  invalidate();
+  return fTurn != to || fTickLeft != 0;
+}
+
+void Dial::paintTurn(SkCanvas* c, const Ctx& x, float cx, float cy, float r) {
+  if (fTurn <= 0) return;
+  const Theme& t = x.th;
+  if (!fTurned.empty()) {  // it pops up inside the ring, a little too far and back
+    const float k = fTurn - 1, pop = fTurning ? 1 + 2.7f * k * k * k + 1.7f * k * k : fTurn;
+    SkFont f = x.text.ui();
+    f.setEmbolden(true);
+    f.setSize(std::clamp(r * 0.56f, 7.f, 11.f));
+    const float w = f.measureText(fTurned.data(), fTurned.size(), SkTextEncoding::kUTF8), room = 2 * r - 8;
+    if (w > room) f.setSize(f.getSize() * room / w);
+    const float fw = std::min(w, room);
+    c->save();
+    c->translate(cx, cy + 3 * (1 - fTurn));
+    c->scale(0.7f + 0.3f * pop, 0.7f + 0.3f * pop);
+    c->drawSimpleText(fTurned.data(), fTurned.size(), SkTextEncoding::kUTF8, -fw / 2, f.getSize() * 0.36f, f, fill(withAlpha(t.ink, 0.9f * fTurn)));
+    c->restore();
+  }
+  const float y = bounds().height() - 2.6f;  // under the value: 52 points wide, fading out at both ends
+  for (float px = -26 + std::fmod(std::fmod(-fTickAt, 4.f) + 4.f, 4.f); px <= 26; px += 4) {
+    const bool tall = std::fabs(std::remainder(px + fTickAt, 16.f)) < 0.5f;
+    const float edge = std::clamp((26 - std::fabs(px)) / 11.4f, 0.f, 1.f);
+    c->drawRect(SkRect::MakeXYWH(cx + px - 0.6f, y, 1.2f, tall ? 2.4f : 1.2f), fill(withAlpha(t.ink, (tall ? 0.46f : 0.24f) * edge * fTurn)));
+  }
+}
+
 void Dial::setLook(const DialLook& l) {
   const bool same = l.lane == fLook.lane && l.on == fLook.on && l.mod == fLook.mod && l.live == fLook.live && l.color == fLook.color &&
                     std::fabs(l.lo - fLook.lo) < 0.002f && std::fabs(l.hi - fLook.hi) < 0.002f && std::fabs(l.now - fLook.now) < 0.004f;
@@ -379,7 +480,8 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   float ang = (135 + 270 * V) * 3.14159265f / 180;
   SkPaint pl = stroke(t.ink, 2);
   pl.setStrokeCap(SkPaint::kRound_Cap);
-  c->drawLine(cx + std::cos(ang) * (r - 9), cy + std::sin(ang) * (r - 9), cx + std::cos(ang) * (r - 3.5f),
+  const float in = r - 9 + 3.5f * (fTurned.empty() ? 0 : fTurn);  // the pointer is shorter while a number stands inside
+  c->drawLine(cx + std::cos(ang) * in, cy + std::sin(ang) * in, cx + std::cos(ang) * (r - 3.5f),
               cy + std::sin(ang) * (r - 3.5f), pl);
   if (fLook.mod) {  // the modulators' range, just outside the track, and where they stand now
     const float lo = std::clamp(V + fLook.lo, 0.f, 1.f), hi = std::clamp(V + fLook.hi, 0.f, 1.f), rr = r + 2.6f;
@@ -395,6 +497,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
     if (fLook.on) c->drawCircle(q, 2.6f, fill(0xffff6b5e));
     else c->drawCircle(q, 2.2f, stroke(t.mut, 1.2f));
   }
+  paintTurn(c, x, cx, cy, r);
   if (showRing(this)) c->drawCircle(cx, cy, r + 2.5f, stroke(t.focusIn, 2));
 }
 
@@ -412,6 +515,8 @@ bool Dial::pointer(const PointerEvent& e, SkPoint p) {
     const bool ruled = fLook.lane && fLook.on;
     takeShown();
     fDragging = true;
+    refresh();
+    turnStart();
     if (onPress) onPress();
     if (ruled && onChange) onChange(fV);  // the lane let go here: this is the knob's own value now
     fDragStart = p.y();
@@ -426,6 +531,7 @@ bool Dial::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Up && fDragging) {
     fDragging = false;
+    if (fTurning) { fTurning = false; fTurnT = now(); animate(); }
     if (onRelease) onRelease();
     refresh();
     invalidate();
@@ -436,7 +542,7 @@ bool Dial::pointer(const PointerEvent& e, SkPoint p) {
 
 bool Dial::scroll(const ScrollEvent& e, SkPoint) {
   takeShown();
-  setValue(fV + (e.precise ? -e.dy / 300.f : (e.dy > 0 ? -0.02f : 0.02f)), true);
+  setValue(fV + (e.precise ? e.dy * 0.002f : (e.dy > 0 ? 0.02f : -0.02f)), true);  // up = more, as in the old app
   return true;
 }
 

@@ -216,6 +216,7 @@ class Song {
   bool setFades(const std::string& id, double fi, double fo, bool live);
   // moves the clips to a new track of the first one's kind at `row` (an instrument track copies the instrument); its name, "" = nothing done
   std::string clipsToNewTrack(const std::vector<std::string>& ids, int row, bool live);
+  bool clearOutput(int track, bool live);  // a track that changes its group plays through that group again
   bool setFadeCurve(const std::string& id, bool in, double curve, bool live);  // -1..1, 0 = straight; takes the S shape off
   int splitClips(const std::vector<std::string>& ids, double at);
   bool glueClips(const std::vector<std::string>& ids);
@@ -234,7 +235,7 @@ class Song {
   bool setTrackDevices(int track, const char* key, fm::Value v, bool live);
   // any knob of song/knobs.h by its id, v = the real value; live = part of one turn (endGesture() ends the undo step)
   bool setKnob(const std::string& pid, double v, bool live);
-  bool moveTrack(int from, int to, const std::string& grp);  // `to` = the index it goes before (in the list without it)
+  bool moveTrack(int from, int to, const std::string& grp, bool live = false);  // `to` = the index it goes before (in the list without it)
   bool archiveTrack(int track);
   bool restoreArchive(const std::string& id);
   bool dropArchive(const std::string& id);

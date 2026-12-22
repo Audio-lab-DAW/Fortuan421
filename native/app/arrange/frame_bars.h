@@ -163,6 +163,9 @@ class ArrMapPanel : public View {
   bool heatWave = true, beatWave = true, barsWave = true, clipWave = true;  // task WLP: the web Map's wave switches
   double lastBeat = -1;
   float panelHeight = 110;
+  void setPanelHeight(float h);
+  void setAtTop(bool on);  // above the tracks: the edge to drag is the lower one
+  std::function<void(float)> onHeight;  // after a drag
 
  private:
   ArrangeScreen* fS;
@@ -170,7 +173,7 @@ class ArrMapPanel : public View {
   MeterView *fScope = nullptr, *fL = nullptr, *fR = nullptr;
   HistoryView *fSpecH = nullptr, *fWaveH = nullptr;
   float fLufsM = -70, fLufsS = -70, fLufsI = -70, fCorr = 0, fPeakDb = -200;
-  bool fResize = false;
+  bool fResize = false, fAtTop = false;
   float fY0 = 0, fH0 = 0;
   SkRect levelsRect() const;
   friend class MapToggle;
