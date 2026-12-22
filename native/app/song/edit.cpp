@@ -1244,6 +1244,21 @@ bool Song::setLaneOff(int track, const std::string& key, bool off) {
   return t.commit();
 }
 
+int Song::lanesOff() const {
+  const Value T = value().get("tracks"), PO = value().get("pautoOff");
+  if (!PO.isObj()) return 0;
+  int n = 0;
+  for (const auto& [id, pts] : pauto) n += !pts.empty() && fm::scene::truthy(PO.get(id)) && findKnob(T, id);
+  return n;
+}
+
+bool Song::lanesOn() {
+  if (!lanesOff()) return false;
+  fm::Tx t = fStore.begin("Back to automation");
+  t.set(rootKey("pautoOff"), fm::emptyObj());
+  return t.commit();
+}
+
 bool Song::removeLane(int track, const std::string& key, bool archive) {
   if (track < 0 || track >= (int)tracks.size()) return false;
   fm::Tx t = fStore.begin(archive ? "Archive automation" : "Remove automation");

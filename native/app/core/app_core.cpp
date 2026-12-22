@@ -586,6 +586,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   C("edit.undo", "Undo", "Edit", [this] { if (!fArr->undoRedo(false)) fUi.notify("Nothing to undo", 0); }, Key::Z, kPrimary);
   C("edit.redo", "Redo", "Edit", [this] { if (!fArr->undoRedo(true)) fUi.notify("Nothing to redo", 0); }, Key::Z, kPrimary | kShift);
   C("view.mixer", "Mixer window", "View", [this] { if (fArr->song()) { showArrangement(true); fArr->toggleMixer(); } });
+  if (const frame::CommandDef* m = fFrame->cmds.find("view.mixer")) {  // its tick in the menus
+    frame::CommandDef d = *m;
+    d.checked = [this] { return fArr->mixer() && !fArr->mixer()->hidden(); };
+    fFrame->cmds.add(std::move(d));
+  }
   C("mix.vca", "VCA faders", "View", mx([](ui::MixerPanel* m) { m->openVca(); }));
   C("mix.snaps", "Mix snapshots", "View", mx([](ui::MixerPanel* m) { m->openSnapshots(); }));
   C("mix.routing", "Routing map", "View", mx([](ui::MixerPanel* m) { m->openRouting(); }));
@@ -644,6 +649,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
+  fComfort = std::make_unique<Comfort>(*this);
   wireSettings();
   // the loudness target is the app's, as in the web app; the window opens from its button or the palette
   fFrame->prefs.define("loud.target", frame::Json(std::string("spot")));
@@ -950,11 +956,18 @@ void AppCore::windowMoved() {
     if (l->describe().rfind("editor ", 0) == 0) static_cast<plug::EditorFrame*>(l)->place();
 }
 
-void AppCore::systemLookChanged() { if (fFrame) fFrame->applyLook(); }
+void AppCore::systemLookChanged() {
+  if (!fFrame) return;
+  fFrame->applyLook();
+  applyRates();
+}
+
+void AppCore::timeUp() { if (fComfort) fComfort->later(); }
 
 void AppCore::appShown(bool shown) {
   if (fPlug) fPlug->setAppShown(shown);
   fInBack = !shown;
+  if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
   if (!shown) songTick(true);
   else if (!fStartup) fFrame->checkUpdatesQuietly();  // (before the first frame the start itself looks, once the splash is gone)
@@ -1114,7 +1127,7 @@ bool AppCore::newDefault() {
   return true;
 }
 
-std::vector<Menu> AppCore::menus() {
+static std::vector<Menu> fixedMenus() {
   return {
       {"File",
        {{"Start Screen…", Command::StartScreen, Key::N},
@@ -1154,6 +1167,41 @@ std::vector<Menu> AppCore::menus() {
   };
 }
 
+// one line per added menu item: the registry command and the item's words. They stand below the fixed ones of their menu.
+static const std::pair<const char*, const char*> kViewItems[] = {
+    {"view.mixer", "Mixer"}, {"view.devices", "Devices"}, {"view.map", "Map"}, {"view.noteEditor", "Note Editor"},
+    {"view.clips", "Clip Launcher"}, {"view.samples", "Samples"}, {"view.keyboard", "Keyboard Piano"}, {"view.follow", "Follow the Playhead"},
+    {"view.focus", "Focus"}, {"view.night", "Night"}};
+static const std::pair<const char*, const char*> kHelpItems[] = {
+    {"help.lessons", "Lessons…"}, {"help.shortcuts", "Keyboard Shortcuts…"}, {"help.whatsNew", "What Is New"}, {"help.showFolder", "Show the Settings Folder"}};
+
+const std::vector<std::string>& AppCore::menuIds() {
+  static const std::vector<std::string> ids = [] {
+    std::vector<std::string> v;
+    for (auto& [id, t] : kViewItems) v.push_back(id);
+    for (auto& [id, t] : kHelpItems) v.push_back(id);
+    return v;
+  }();
+  return ids;
+}
+
+bool AppCore::menuChecked(Command c) const {
+  const int i = (int)c - (int)Command::FirstById;
+  if (i < 0 || i >= (int)menuIds().size()) return false;
+  const frame::CommandDef* d = fFrame->cmds.find(menuIds()[i]);
+  return d && d->checked && d->checked();
+}
+
+std::vector<Menu> AppCore::menus() {
+  std::vector<Menu> m = fixedMenus();
+  int n = (int)Command::FirstById;
+  Menu &view = m[m.size() - 2], &help = m.back();
+  view.items.push_back({""});
+  for (auto& [id, t] : kViewItems) view.items.push_back({t, Command(n++)});
+  for (auto& [id, t] : kHelpItems) help.items.push_back({t, Command(n++)});
+  return m;
+}
+
 void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); }
 }
@@ -1165,6 +1213,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   fDrawnAt = now;
   if (fStartup || hudVisible()) fUi.presentNext();  // the HUD shows every frame's numbers
   if (fArr) fArr->stepExtras(now);
+  if (fComfort) fComfort->frame();
   if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
   plugCovered();
   feedDock();
@@ -1252,17 +1301,20 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 }
 
 void AppCore::pointer(const PointerEvent& e) {
+  fComfort->input();
   if (fArr) fArr->acted(fUi.now());
   if (!hudPointer(e)) fUi.pointer(e);
   if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame
   if (e.kind == PointerEvent::Up) syncClipDock();
 }
 void AppCore::scroll(const ScrollEvent& e) {
+  fComfort->input();
   if (fArr) fArr->acted(fUi.now());
   fUi.scroll(e);
 }
 
 void AppCore::pinch(const PinchEvent& e) {
+  fComfort->input();
   // trackpad pinch: the same path as Ctrl + wheel, to whatever is under the pointer (the shape test zooms)
   ScrollEvent s;
   s.x = e.x;
@@ -1277,6 +1329,7 @@ void AppCore::pinch(const PinchEvent& e) {
 void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit); }
 
 void AppCore::key(const KeyEvent& e) {
+  fComfort->input();
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   if (fKeys && !fUi.keyCapture && (!e.down || !((fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen())) && fKeys->keyEvent(e)) return;
   const bool used = fUi.key(e);
@@ -1366,6 +1419,10 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
 }
 
 const char* AppCore::menuCommand(Command c) {
+  if (c >= Command::FirstById) {
+    const size_t i = (size_t)c - (size_t)Command::FirstById;
+    return i < menuIds().size() ? menuIds()[i].c_str() : nullptr;
+  }
   switch (c) {
     case Command::OpenFile: return "file.open";
     case Command::Settings: return "app.settings";
@@ -1422,6 +1479,10 @@ void AppCore::command(Command c) {
     if (!f || f == fArr || fArr->hidden()) return false;
     return fUi.key({true, false, k, kPrimary | mods});
   };
+  if (c >= Command::FirstById) {
+    if (const char* id = menuCommand(c)) fFrame->cmds.run(id);
+    return;
+  }
   switch (c) {
     case Command::OpenFile: fFrame->cmds.run("file.open"); break;
     case Command::Settings: fFrame->cmds.run("app.settings"); break;

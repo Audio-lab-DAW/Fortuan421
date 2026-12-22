@@ -71,6 +71,7 @@ class ClipsCanvas : public View {
   bool canFocus() const override { return true; }
   void select(const std::string& track, const std::string& scene);
   std::string selTrack, selScene;    // the slot the clip box shows
+  std::string emptyHint;             // the line an empty grid shows now
   std::function<void()> onSelect;
   void beatTo(double beat);          // the playing cells' progress lines
   void dataChanged() { invalidate(); }

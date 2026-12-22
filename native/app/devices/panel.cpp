@@ -861,7 +861,7 @@ void DevicePanel::build() {
                                          ". One click swaps it, a double-click keeps it, Escape brings this one back.");
     ch->width(22).height(20);
   }
-  auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove");
+  auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove this device");
   rm->width(22).height(20);
   fName = nullptr;
   if (inside) {
@@ -950,7 +950,7 @@ void DevicePanel::build() {
     pin->on = out;
     pin->lit = fD.color;
   }
-  if (fS.pad < 0) topRow->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
+  if (fS.pad < 0) topRow->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Map: let an LFO, envelope or sidechain move this device's knobs");
   if (hasSidechain(fD.type) && fHost && fHost->sidechainMenu) {  // which track the device listens to
     fKeyBtn = topRow->add<Button>("Sidechain", [this] { sidechainMenu(); });
     fKeyBtn->shrink(0);
