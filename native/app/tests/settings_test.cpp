@@ -285,6 +285,13 @@ void testApplied(const std::string& out) {
   A->save();
   check(!fs::exists(dir + "/autosave/" + A->song()->name + ".421"), "A save removes its autosave");
   check(a.closeAsked(), "Nothing unsaved: quits at once");
+
+  // ended from outside (kill, a script): no question, the changes stay in the autosave, and it does not count as a crash
+  A->song()->setBpm(141);
+  check(fs::exists(dir + "/running.lock"), "A running app has its mark");
+  a.endNow();
+  check(fs::exists(dir + "/autosave/" + A->song()->name + ".421"), "Ended from outside: the unsaved changes are in the autosave");
+  check(!fs::exists(dir + "/running.lock"), "Ended from outside: not marked as a crash");
 }
 
 void testNotesAndKeys() {
