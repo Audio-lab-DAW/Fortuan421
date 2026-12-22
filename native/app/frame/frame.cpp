@@ -71,7 +71,7 @@ void AppFrame::begin() {
   perf.setDisplayHz(fHost.displayHz());
   if (!fSafe) applyLook();
   prefs.observe([this](const std::string& id) {
-    if (id == "look.theme" || id == "look.zoom") applyLook();
+    if (id == "look.theme" || id == "look.zoom" || id == "look.bright" || id == "look.tintHue" || id == "look.tint") applyLook();
     if (fClock) static_cast<ClockView*>(fClock)->saveSoon();
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
@@ -81,7 +81,10 @@ void AppFrame::begin() {
 
 void AppFrame::applyLook() {
   std::string id = prefs.text("look.theme");
-  if (id != fWin.theme().id) fWin.setTheme(id);
+  const Shade want{(float)prefs.number("look.bright"), (float)prefs.number("look.tintHue"), (float)prefs.number("look.tint")};
+  const bool other = want.bright != shade.bright || want.hue != shade.hue || want.tint != shade.tint;
+  shade = want;
+  if (other || id != fWin.theme().id) fWin.setTheme(id);
   float z = (float)prefs.number("look.zoom");
   if (z >= Window::kZoomMin && z <= Window::kZoomMax) fWin.setZoom(z);
 }

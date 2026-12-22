@@ -5,6 +5,8 @@
 #include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
+#include "arrange/measure.h"
+#include "arrange/song_grid.h"
 
 #include <algorithm>
 #include <chrono>
@@ -430,6 +432,21 @@ double ArrangeScreen::wheelZoom(float dy) const {
   // up = closer, as in the old app (dy > 0: the wheel turned up); a hard turn counts for 60 points at most
   return std::exp((wheel.invert ? -1 : 1) * std::clamp(dy, -60.f, 60.f) * 0.0085 * wheel.speed);
 }
+// where the zoom stands still: under the mouse, or at the playhead while that is in view (Settings > Arrange > Zoom around)
+float ArrangeScreen::zoomX(float mouse) const {
+  if (!wheel.atPlayhead) return mouse;
+  const float x = float((beatNow() - fV.x0) * fV.ppb);
+  return x >= 0 && x <= fTimeline->frame().width() ? x : mouse;
+}
+void ArrangeScreen::setDensity(const std::string& id) {
+  const float h = id == "roomy" ? 117.f : id == "today" ? 96.f : 74.f, was = fV.rowH;
+  if (h == was) return;
+  fV.rowH = fV.groupH = h;
+  // tracks somebody made taller or lower keep their height
+  if (std::fabs(fTrackScale - 1) > 0.01f) fTrackScale = std::clamp(fTrackScale * was / h, minTrackScale(), maxTrackScale());
+  updateRows();
+  viewChanged();
+}
 float ArrangeScreen::maxTrackScale() const { return std::max(240.f, fTimeline->frame().height()) / fV.rowH; }
 void ArrangeScreen::setTrackScale(float k) {
   k = std::clamp(k, minTrackScale(), maxTrackScale());
@@ -735,8 +752,19 @@ bool ArrangeScreen::tick(double now) {
   return false;
 }
 
+bool ArrangeScreen::keyUp(const KeyEvent& e) {
+  if (e.key != Key::Grave || !crosses) return false;
+  crosses = false;
+  fTimeline->invalidate();
+  return true;
+}
+
 bool ArrangeScreen::key(const KeyEvent& e) {
   if (!e.down) return false;
+  if (e.key == Key::Grave && !(e.mods & (kPrimary | kAlt | kCtrl)) && measureLook.grid) {
+    if (!crosses) { crosses = true; fTimeline->invalidate(); }
+    return true;
+  }
   fTimeline->stopGlide();
   if (fTimeline->hand().key(e)) return true;  // selected automation dots or envelopes
   // the keys that run a command (copy, split, the tools ...) are in the registry: one table, own keys work here too
@@ -859,8 +887,8 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       float y = fS->fRowY[i] - v.y0, h = fS->rowHeight((int)i);
       if (S->tracks[i].hidden || y > clip.bottom() || y + h < clip.top()) continue;
       // task WLP2: the web's lanes: track rows a little lighter than the page, group rows tinted with the group colour
-      if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(mix(S->tracks[i].color, 0xff17191c, 0.07f)));
-      else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(0xff1e2023));
+      if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(mix(S->tracks[i].color, shaded(0xff17191c), 0.07f)));
+      else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(shaded(0xff1e2023)));
       if ((int)i == fS->selTrack) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
     }
   // loop range
@@ -954,6 +982,13 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   }
   fHand->drawOver(c, x);
   dock.paintOver(c, x);
+  paintCrosses(c, x);
+  int ct, ck;
+  if ((fG == G::ResizeR || fG == G::ResizeL) && measureLook.caliper && fS->fSong->findClip(fClipId, ct, ck)) {
+    const song::Clip& k = fS->fSong->tracks[ct].clips[ck];
+    const float y = fS->fRowY[ct] - fS->fV.y0;
+    paintCaliper(c, x, *fS->fSong, k.start, k.start + k.len, fS->fV.x0, fS->fV.ppb, y, y + fS->rowHeight(ct), bounds().width());
+  }
   if (fS->timelineOver) fS->timelineOver(c, bounds(), fS->fV.x0, fS->fV.ppb);
   if (fS->recordOver) fS->recordOver(c, bounds());
 }
@@ -988,12 +1023,12 @@ void ArrTimeline::playheadTo(double beat) {
 bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
   const ArrangeScreen::WheelKeys& w = fS->wheel;
   stopGlide();
-  if (e.pinch) { if (w.pinch) fS->zoomAt(std::exp(-e.dy * 0.01 * w.speed), p.x()); return true; }
+  if (e.pinch) { if (w.pinch) fS->zoomAt(std::exp(-e.dy * 0.01 * w.speed), fS->zoomX(p.x())); return true; }
   uint32_t m = e.mods;
   if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
   float dx = e.dx, dy = e.dy;
   if (dy == 0 && (m & kShift)) dy = dx;  // the Mac turns a wheel sideways by itself while Shift is held
-  if (m && m == w.zoom) { fS->zoomAt(fS->wheelZoom(dy), p.x()); return true; }
+  if (m && m == w.zoom) { fS->zoomAt(fS->wheelZoom(dy), fS->zoomX(p.x())); return true; }
   if (m && m == w.height) {  // the track under the pointer stays there
     const float y = fS->fV.y0 + p.y(), was = fS->trackScale();
     fS->setTrackScale(was * (float)fS->wheelZoom(dy));
@@ -1107,7 +1142,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   const ArrView& v = fS->fV;
   SkRect b = bounds();
   c->drawRect(SkRect::MakeLTRB(0, 0, b.width(), kRowA), fillP(0xff1e2024));
-  c->drawRect(SkRect::MakeLTRB(0, kRowA, b.width(), b.height()), fillP(0xff17191c));
+  c->drawRect(SkRect::MakeLTRB(0, kRowA, b.width(), b.height()), fillP(shaded(0xff17191c)));
   // a subtle dark line between the loop bar and the time bar, as in Logic
   c->drawLine(0, kRowA - 0.5f, b.width(), kRowA - 0.5f, lineP(SkColorSetARGB(97, 0, 0, 0)));
   c->drawLine(0, kRowA + 0.5f, b.width(), kRowA + 0.5f, lineP(SkColorSetARGB(9, 255, 255, 255)));
@@ -1234,6 +1269,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(SkRect::MakeXYWH(sx, b.height() - 6.5f, 3.5f, 5), fillP(sec.color));
       c->drawRect(SkRect::MakeXYWH(sx + 1.2f, b.height() - 5.5f, 1.1f, 1.6f), fillP(SkColorSetARGB(150, 0, 0, 0)));
     }
+  if (S) paintRulerScale(c, x, *S, v.x0, v.ppb, b.width(), kRowA, kRowB);
   c->drawLine(0, b.height() - 0.5f, b.width(), b.height() - 0.5f, lineP(0xff0f1113));
   if (fS->fSong) fS->dock()->paintRuler(c, x);
 }
@@ -1311,7 +1347,7 @@ bool ArrRuler::scroll(const ScrollEvent& e, SkPoint p) {
   float d = std::fabs(e.dy) > std::fabs(e.dx) ? e.dy : 0;
   if (d == 0) { fS->scrollBy(-e.dx / fS->fV.ppb, 0); return true; }
   if (e.pinch && !fS->wheel.pinch) return true;
-  fS->zoomAt(e.pinch ? std::exp(-d * 0.01 * fS->wheel.speed) : fS->wheelZoom(d), p.x());
+  fS->zoomAt(e.pinch ? std::exp(-d * 0.01 * fS->wheel.speed) : fS->wheelZoom(d), fS->zoomX(p.x()));
   return true;
 }
 

@@ -33,6 +33,11 @@ struct Theme {
   static std::vector<std::string> ids();      // embedded theme files, page order (TM_ORDER)
 };
 
+// Settings > Look > Background (the old app's bgL, tintH, tintA). At 35 / 215 / 25 every colour is as the theme has it
+struct Shade { float bright = 35, hue = 215, tint = 25; bool plain() const { return bright == 35 && tint == 25 && hue == 215; } };
+extern Shade shade;
+SkColor shaded(SkColor surface, float k = 1);  // a surface colour with it; k = share of the change
+
 SkColor mix(SkColor a, SkColor b, float t);   // t = share of a
 SkColor withAlpha(SkColor c, float a);
 

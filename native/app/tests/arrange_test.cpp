@@ -14,6 +14,7 @@
 #include "core/app_core.h"
 #include "json.h"
 #include "arrange/auto_editor.h"
+#include "arrange/measure.h"
 #include "song/shape.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -1329,6 +1330,169 @@ int main(int argc, char** argv) {
     settle(0.1);
   }
   check(app.newSong("") && A->song()->tracks.size() == 2 && !A->hidden(), "the plain start song: 2 tracks, arrangement shown");
+  {  // Settings > Look: background, clips, grid, density; Arrange > Zoom around. Each one changes the picture, its default puts it back
+    auto& P = app.frame().prefs;
+    check(app.openSong(songPath), "Fractals opens again");
+    A->selTrack = -1;
+    settle(0.8);
+    ui::ArrTimeline* T = A->timeline();
+    auto pic = [&] {
+      settle(0.1);
+      app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
+      const SkRect r = T->winRect();
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      std::vector<SkColor> px;
+      for (int y = (int)(r.top() * gScale) + 2; y < (int)(r.bottom() * gScale) - 2; y += 3)
+        for (int x = (int)(r.left() * gScale) + 2; x < (int)(r.right() * gScale) - 40; ++x) px.push_back(pm.getColor(x, y));
+      return px;
+    };
+    auto light = [](const std::vector<SkColor>& p) { double s = 0; for (SkColor c : p) s += SkColorGetR(c) + SkColorGetG(c) + SkColorGetB(c); return s / p.size() / 3; };
+    auto blue = [](const std::vector<SkColor>& p) { double s = 0; for (SkColor c : p) s += SkColorGetB(c) - (double)SkColorGetR(c); return s / p.size(); };
+    auto differ = [](const std::vector<SkColor>& a, const std::vector<SkColor>& b) { size_t n = 0; for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) n += a[i] != b[i]; return 100.0 * n / std::max<size_t>(1, a.size()); };
+    const auto as = pic();
+    auto with = [&](const char* id, frame::Json v, const char* name) {
+      P.set(id, v);
+      auto p = pic();
+      if (*name) shot(name);
+      P.reset(id);
+      const double back = differ(pic(), as);
+      check(back == 0, std::string("  ") + id + ": the default puts the picture back exactly (" + std::to_string(back) + " %)");
+      return p;
+    };
+    auto say = [](double v) { return std::to_string(v).substr(0, 5); };
+    shot("look-default");
+    const auto bright = with("look.bright", frame::Json(80), "look-bright"), dark = with("look.bright", frame::Json(5), "");
+    check(light(bright) > light(as) + 8 && light(dark) < light(as) - 4, "Background brightness: " + say(light(dark)) + " / " + say(light(as)) + " / " + say(light(bright)));
+    P.set("look.tintHue", frame::Json(0));
+    P.set("look.tint", frame::Json(100));
+    const auto red2 = pic();
+    shot("look-tint-red");
+    P.reset("look.tintHue");
+    P.reset("look.tint");
+    check(differ(pic(), as) == 0, "Tint: back to the theme's own colours");
+    check(blue(red2) < blue(as) - 5, "Background tint: red instead of blue (" + say(blue(as)) + " to " + say(blue(red2)) + ")");
+    const auto strong = with("look.clipAlpha", frame::Json(100), "look-clips-strong"), thin = with("look.clipAlpha", frame::Json(15), "look-clips-thin");
+    check(light(strong) > light(as) + 2 && light(thin) < light(as) - 2, "Clip transparency: " + say(light(thin)) + " / " + say(light(as)) + " / " + say(light(strong)));
+    const auto none = with("look.gridBright", frame::Json(0), "look-no-grid"), hard = with("look.gridBright", frame::Json(100), "look-grid-100");
+    check(light(none) < light(as) && light(hard) > light(as), "Grid lines brightness: " + say(light(none)) + " / " + say(light(as)) + " / " + say(light(hard)));
+    const auto four = with("look.grid4", frame::Json(false), "");
+    check(differ(four, as) > 0 && light(four) < light(as), "Stronger lines every 4 bars");
+    A->zoomAt(48 / A->view().ppb, 0);
+    settle(0.5);
+    const auto near = pic();
+    P.set("look.gridTicks", frame::Json(false));
+    check(differ(pic(), near) > 0.5, "Thin lines between beats, zoomed in (" + say(differ(pic(), near)) + " % of the picture)");
+    P.reset("look.gridTicks");
+    shot("look-zoomed-in");
+
+    // the ` key: crosses with bar and track numbers, only while it is held
+    app.ui().focus(T);
+    KeyEvent grave;
+    grave.key = Key::Grave; grave.down = true;
+    app.key(grave);
+    const auto held = pic();
+    shot("look-grid-key");
+    grave.down = false;
+    app.key(grave);
+    check(differ(held, near) > 0.1 && differ(pic(), near) == 0, "Hold ` for bar and track numbers, let go and they are gone");
+    P.set("look.gridCross", frame::Json(false));
+    grave.down = true;
+    app.key(grave);
+    check(differ(pic(), near) == 0, "Grid coordinates off: the key does nothing");
+    grave.down = false;
+    app.key(grave);
+    P.reset("look.gridCross");
+    // the scale bar on a selected audio clip
+    int wt = -1, wc = -1;
+    for (size_t t = 0; t < A->song()->tracks.size() && wt < 0; ++t)
+      for (size_t k = 0; k < A->song()->tracks[t].clips.size(); ++k)
+        if (!A->song()->tracks[t].clips[k].midi && !A->song()->tracks[t].hidden) { wt = (int)t; wc = (int)k; break; }
+    song::Clip* lent = nullptr;  // a song without audio clips lends a note clip
+    for (size_t t = 0; t < A->song()->tracks.size() && wt < 0; ++t)
+      for (size_t k = 0; k < A->song()->tracks[t].clips.size(); ++k)
+        if (!A->song()->tracks[t].hidden && A->song()->tracks[t].clips[k].len >= 8) {
+          wt = (int)t; wc = (int)k;
+          lent = &A->song()->tracks[t].clips[k];
+          lent->midi = false;
+          break;
+        }
+    check(wt >= 0, "an audio clip to measure");
+    if (wt >= 0) {
+      const song::Clip& w = A->song()->tracks[wt].clips[wc];
+      A->select({w.id}, false);
+      A->scrollBy(w.start - A->view().x0 - 2, A->rowTop(wt) - A->view().y0 - 60);
+      const auto off = pic();
+      P.set("look.waveScale", frame::Json(true));
+      check(differ(pic(), off) > 0, "Scale bars on waveforms: on the selected audio clip");
+      shot("look-wave-scale");
+      P.reset("look.waveScale");
+      check(differ(pic(), off) == 0, "Scale bars on waveforms: off again");
+    }
+    if (lent) lent->midi = true;
+    // the measuring line while a clip's edge is dragged
+    {
+      int mt = -1, mc = -1;
+      for (size_t t = 0; t < A->song()->tracks.size() && mt < 0; ++t)
+        for (size_t k = 0; k < A->song()->tracks[t].clips.size(); ++k)
+          if (!A->song()->tracks[t].hidden && A->song()->tracks[t].clips[k].rg.empty() && A->song()->tracks[t].clips[k].len <= 16) { mt = (int)t; mc = (int)k; break; }
+      const song::Clip w = A->song()->tracks[mt].clips[mc];
+      A->select({}, false);
+      A->scrollBy(w.start - A->view().x0 - 1, A->rowTop(mt) - A->view().y0 - 60);
+      A->zoomAt(24 / A->view().ppb, 24);
+      settle(0.4);
+      const SkRect r = T->winRect();
+      const float ex = r.left() + float((w.start + w.len - A->view().x0) * A->view().ppb) - 2, ey = r.top() + A->rowTop(mt) - A->view().y0 + A->rowHeight(mt) * 0.75f;
+      app.pointer({PointerEvent::Move, ex, ey});
+      app.pointer({PointerEvent::Down, ex, ey, 0, 1, 0});
+      app.pointer({PointerEvent::Move, ex + 60, ey, 0, 0, 0});
+      const auto with1 = pic();
+      shot("look-caliper");
+      P.set("look.caliper", frame::Json(false));
+      const auto without = pic();
+      P.reset("look.caliper");
+      check(differ(with1, without) > 0.02, "Measuring line while a clip's edge is dragged (" + ui::measureText(*A->song(), w.start, w.start + w.len) + ")");
+      app.pointer({PointerEvent::Up, ex + 60, ey, 0, 0, 0});
+      A->undo();
+      check(ui::measureText(*A->song(), 0, 8).rfind("2 bars", 0) == 0 && ui::measureText(*A->song(), 4, 8).find("1 bar ") == 0, "  its text: " + ui::measureText(*A->song(), 4, 8));
+      settle(0.3);
+    }
+
+    const float h0 = A->rowHeight(1);
+    P.set("look.density", frame::Json("roomy"));
+    settle(0.1);
+    const float h1 = A->rowHeight(1);
+    shot("look-roomy");
+    P.set("look.density", frame::Json("today"));
+    const float h2 = A->rowHeight(1);
+    P.reset("look.density");
+    check(h1 > h2 && h2 > h0 && A->rowHeight(1) == h0, "Density: " + say(h0) + " / " + say(h2) + " / " + say(h1) + " points a track");
+    A->setTrackScale(1.5f);
+    const float own = A->rowHeight(1);
+    P.set("look.density", frame::Json("roomy"));
+    check(std::fabs(A->rowHeight(1) - own) < 1.5f, "Density: tracks somebody made taller keep their height");
+    P.reset("look.density");
+    A->setTrackScale(1);
+
+    // zoom around the playhead: its place on the screen stays, wherever the mouse is
+    const SkRect r = T->winRect();
+    A->locate(A->view().x0 + 200 / A->view().ppb);
+    settle(0.2);
+    auto playX = [&] { return (A->beatNow() - A->view().x0) * A->view().ppb; };
+    ScrollEvent zoom;
+    zoom.x = r.right() - 60; zoom.y = r.centerY(); zoom.dy = 20; zoom.mods = kCtrl;
+    const double x0 = playX();
+    P.set("arrange.zoomAround", frame::Json("playhead"));
+    app.scroll(zoom);
+    settle(0.5);
+    const double x1 = playX();
+    P.reset("arrange.zoomAround");
+    app.scroll(zoom);
+    settle(0.5);
+    const double x2 = playX();
+    check(std::fabs(x1 - x0) < 1.5 && std::fabs(x2 - x1) > 10, "Zoom around: the playhead stays at " + say(x0) + " (" + say(x1) + "), with Mouse it moves (" + say(x2) + ")");
+    settle(0.2);
+  }
   {  // the real app's first frame opens the DAW (an empty song), never the widget gallery
     TestHost h2;
     h2.dir = out + "/state2";

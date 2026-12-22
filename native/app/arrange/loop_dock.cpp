@@ -1,4 +1,5 @@
 // Fortuan Native: the loop dock, the clip dock and the grids outside the song (see loop_dock.h).
+#include "arrange/song_grid.h"
 #include "arrange/loop_dock.h"
 
 #include <algorithm>
@@ -232,30 +233,10 @@ void LoopDock::paintGrid(SkCanvas* c, const Ctx& x) {
   const std::string right = plain ? "none" : gridR;
   // the song's own grid, carried on past the end over 5 bars with "Fade out"
   {
-    const double minor = gridStep(ppb, 10), major = std::max(4.0, gridStep(ppb, 48)), last = end + (right == "fade" ? kFadeBars * 4 : 0);
-    SkPaint pm = lineP(0), pM = lineP(0);
-    float was = -1;
-    if (S && !S->sigs.flat()) {  // task RST-A: other time signatures: from bar to bar
-      const song::SigMap& G = S->sigs;
-      const int every = std::max(1, (int)std::lround(major / 4));
-      for (int bar = G.pos(std::max(0.0, b0)).bar; G.barStart(bar) <= std::min(b1, last); ++bar) {
-        const double s0 = G.barStart(bar), s1 = G.barStart(bar + 1);
-        const float k = s0 <= end ? 1.f : 1 - (std::floor(float(s0 - end) / 4) + 0.5f) / kFadeBars, gx = std::floor(xOf(s0)) + 0.5f;
-        if (k <= 0) break;
-        pm.setColor(withAlpha(th.line, 0.45f * k));
-        pM.setColor(withAlpha(th.line, k));
-        if (bar % every == 0) c->drawLine(gx, clip.top(), gx, clip.bottom(), pM);
-        else if ((s1 - s0) * ppb >= 10) c->drawLine(gx, clip.top(), gx, clip.bottom(), pm);
-        if (minor < 4)
-          for (double g = s0 + minor; g < s1 - 1e-6; g += minor) { const float mx = std::floor(xOf(g)) + 0.5f; c->drawLine(mx, clip.top(), mx, clip.bottom(), pm); }
-      }
-    } else for (double g = std::max(0.0, std::floor(b0 / minor) * minor); g <= std::min(b1, last); g += minor) {
-      const float k = g <= end ? 1.f : 1 - (std::floor(float(g - end) / 4) + 0.5f) / kFadeBars;
-      if (k <= 0) break;
-      if (k != was) { pm.setColor(withAlpha(th.line, 0.45f * k)); pM.setColor(withAlpha(th.line, k)); was = k; }
-      const float gx = std::floor(xOf(g)) + 0.5f;
-      c->drawLine(gx, clip.top(), gx, clip.bottom(), std::fmod(g, major) == 0 ? pM : pm);
-    }
+    const double last = end + (right == "fade" ? kFadeBars * 4 : 0);
+    paintSongGrid(c, S ? &S->sigs : nullptr, fS->view().x0, ppb, b0, std::min(b1, last), clip.top(), clip.bottom(), fS->pixelScale(), [end](double g) {
+      return g <= end ? 1.f : std::max(0.f, 1 - (std::floor(float(g - end) / 4) + 0.5f) / kFadeBars);
+    });
   }
   if (!S) return;
   const float ya = std::max(clip.top(), firstTop()), yb = std::min(clip.bottom(), fS->masterTop() - fS->view().y0);

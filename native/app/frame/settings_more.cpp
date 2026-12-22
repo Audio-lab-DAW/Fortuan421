@@ -106,6 +106,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     C("arrange.heightKey", "Track height", "alt", kModKeys, "Hold the key and scroll: all tracks taller or shorter", "wheel modifier"),
     C("arrange.sideKey", "Sideways", "shift", kModKeys, "Hold the key and scroll left and right", "wheel modifier"),
     S("arrange.zoomSpeed", "Zoom speed", 100, 25, 300, 5, " %", "How much one wheel step or swipe zooms"),
+    C("arrange.zoomAround", "Zoom around", "mouse", {"mouse|Mouse", "playhead|Playhead"}, "What stays in place while you zoom", "anchor pointer"),
     T("arrange.zoomInvert", "Invert direction", false, "Scrolling up zooms out", "wheel"),
     T("arrange.pinch", "Trackpad pinch zooms", true, "Switch it off if you zoom by accident"),
   });

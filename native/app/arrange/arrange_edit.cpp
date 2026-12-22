@@ -17,6 +17,7 @@
 #include "arrange/lane_list.h"
 #include "arrange/warp_bar.h"
 #include "arrange/draw_util.h"
+#include "arrange/measure.h"
 #include "core/ui/materials.h"
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
@@ -688,6 +689,8 @@ SkRect ArrTimeline::clipRect(int ti, int ci) const {
   return SkRect::MakeLTRB(xOf(k.start) + 0.5f, y + 1.5f, xOf(k.start + k.len) - 0.5f, y + h - 1.5f);
 }
 
+float clipTint = 1;
+
 void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h) {
   const Theme& th = x.th;
   const song::Track& t = fS->fSong->tracks[ti];
@@ -710,7 +713,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   // "N notes · B bars" and a small piano mark on the right when there is room, a chain mark on linked copies, a thin darker edge
   SkColor base = dim ? 0xff5b5f66 : t.color;
   const float CR = 3;
-  const float tintA = (dim ? 0.45f * 0.38f : std::min(1.f, 0.38f + (seld ? 0.12f : 0.f))) * (later ? 0.9f : 1.f);
+  const float tintA = (dim ? 0.45f * 0.38f * clipTint : std::min(1.f, 0.38f * clipTint + (seld ? 0.12f : 0.f))) * (later ? 0.9f : 1.f);
   const SkColor tint = mix(base, 0xff646464, 0.68f);  // measured on the page's pictures: the body tint is a little greyer than the colour
   c->save();
   c->clipRRect(rr(r, CR), true);
@@ -801,6 +804,8 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   }
   // warp markers (audio clips with warp on); the clip under the warp tool shows the web's warp view (warp_bar_draw.cpp)
   if (!k.midi) drawWarp(c, x, k, r, top);
+  if (!k.midi && measureLook.waves && (seld || fHover.clipId == k.id))
+    paintWaveScale(c, x, *fS->fSong, k, body, fS->fV.ppb, bounds().width(), true);
   if (!k.midi && fS->clipDecor) fS->clipDecor(c, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
   if (fHover.clipId != k.id) fHand->drawFolded(c, ti, ci, body);  // steps aside under the pointer, so the notes and the wave read clearly
   c->restore();
@@ -1406,7 +1411,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     const float ind = t.depth * 14.f;
     const bool grp = t.group || t.bus;
     // the row: groups tinted with their colour, tracks dark
-    c->drawRect(row, fillP(grp ? mix(t.color, 0xff17191c, 0.20f) : 0xff1b1d20));
+    c->drawRect(row, fillP(grp ? mix(t.color, shaded(0xff17191c), 0.20f) : shaded(0xff1b1d20)));
     if (grp) {  // the tint fades to the right like the web's group card
       SkPoint pts[2] = {{0, y}, {w, y}};
       SkColor cols[2] = {withAlpha(t.color, 0.12f), withAlpha(t.color, 0.0f)};

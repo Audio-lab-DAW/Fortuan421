@@ -84,6 +84,7 @@ fn::Key keyOf(NSEvent* e) {
   if (ch == '+' || ch == '=') return fn::Key::Plus;
   if (ch == '-') return fn::Key::Minus;
   if (ch == ',') return fn::Key::Comma;
+  if (ch == '`') return fn::Key::Grave;
   if (ch == '/' || ch == '?') return fn::Key::Slash;
   return ch < 128 ? fn::letterKey((char)ch) : fn::Key::Unknown;
 }

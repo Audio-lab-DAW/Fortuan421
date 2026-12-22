@@ -10,6 +10,8 @@
 #include <filesystem>
 
 #include "arrange/frame_bars.h"
+#include "arrange/measure.h"
+#include "arrange/song_grid.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "core/sound_page.h"
@@ -184,6 +186,7 @@ void AppCore::wireSettings() {
     w.speed = p.number("arrange.zoomSpeed") / 100;
     w.invert = p.flag("arrange.zoomInvert");
     w.pinch = p.flag("arrange.pinch");
+    w.atPlayhead = p.text("arrange.zoomAround") == "playhead";
     fArr->wheel = w;
     fArr->setGridStyle(false, p.text("arrange.gridAfter"));
     fArr->setGridStyle(true, p.text("arrange.gridDock"));
@@ -193,6 +196,21 @@ void AppCore::wireSettings() {
   fArr->live()->pads = p.text("live.pads") != "off";
   wheel();
   fArr->onPref = [this](const char* key, const std::string& v) { if (fFrame->prefs.text(key) != v) fFrame->prefs.set(key, frame::Json(v)); };
+
+  // ---- Look > Density, Clips and Arrangement grid (the background is the theme's: AppFrame::applyLook)
+  auto look = [this] {
+    auto& p = fFrame->prefs;
+    ui::songGridLook = {(float)p.number("look.gridBright"), p.flag("look.gridTicks"), p.flag("look.grid4")};
+    ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale")};
+    ui::clipTint = (float)p.number("look.clipAlpha") / 60;
+    fArr->setDensity(p.text("look.density"));
+  };
+  look();
+  p.observe([this, look](const std::string& id) {
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id.rfind("look.grid", 0) != 0) return;
+    look();
+    fUi.invalidateAll();
+  });
 
   // ---- the outputs and inputs of this computer, as drop-downs
   fSound = std::make_unique<SoundPage>(*fArr, *fFrame, fUi, [this](bool say) { openAudioDevice(say); });

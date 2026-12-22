@@ -2,6 +2,7 @@
 #include "core/ui/theme.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -16,6 +17,26 @@ SkColor mix(SkColor a, SkColor b, float t) {
                         m(SkColorGetB(a), SkColorGetB(b)));
 }
 SkColor withAlpha(SkColor c, float a) { return SkColorSetA(c, (U8CPU)std::clamp(a * 255 + 0.5f, 0.f, 255.f)); }
+
+Shade shade;
+SkColor shaded(SkColor c, float k) {
+  if (shade.plain()) return c;
+  SkScalar h[3];
+  SkColorToHSV(c, h);
+  if (shade.hue != 215 || shade.tint != 25) {  // the tint keeps how light the surface is
+    const float light = h[2];
+    const SkScalar to[3] = {std::clamp(shade.hue, 0.f, 359.9f), std::clamp(shade.tint / 100 * 0.62f, 0.f, 1.f) * (light > 0.6f ? 0.35f : 1.f), light};
+    c = mix(SkHSVToColor(to), c, k);
+  }
+  const float d = (shade.bright - 35) / 100;
+  if (d) c = mix(d > 0 ? 0xffffffff : 0xff000000, c, std::fabs(d) * (d > 0 ? 0.5f : 2.4f) * k);
+  return c;
+}
+static float luma(SkColor c) {
+  auto l = [](unsigned v) { const float f = v / 255.f; return f <= 0.04045f ? f / 12.92f : std::pow((f + 0.055f) / 1.055f, 2.4f); };
+  return 0.2126f * l(SkColorGetR(c)) + 0.7152f * l(SkColorGetG(c)) + 0.0722f * l(SkColorGetB(c));
+}
+static float contrast(SkColor a, SkColor b) { const float x = luma(a), y = luma(b); return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f); }
 
 // "name": {"$type": "color", "$value": "#RRGGBB"} pairs and the few strings of $extensions.audiolab we need
 static std::map<std::string, std::string> scan(const char* s, size_t n) {
@@ -89,6 +110,15 @@ Theme Theme::load(const std::string& want) {
   t.tip = hex(m, "tip", 0xff2a2a33);
   t.tipInk = hex(m, "tipInk", 0xffececf1);
   t.tipEdge = hex(m, "tipEdge", 0xff737583);
+  if (!shade.plain()) {  // a change that would make text hard to read is halved until it reads as well as before
+    SkColor* surf[] = {&t.bg, &t.chrome, &t.panel, &t.panel2, &t.strip, &t.display, &t.glass, &t.line};
+    for (float k = 1; k > 0.01f; k /= 2) {
+      auto reads = [&](SkColor s) { const float want = std::min(4.5f, contrast(t.mut, s)); return contrast(t.mut, shaded(s, k)) >= want - 0.01f; };
+      if (!reads(t.panel2) || !reads(t.chrome) || !reads(t.panel)) continue;
+      for (SkColor* s : surf) *s = shaded(*s, k);
+      break;
+    }
+  }
   if (t.light) {  // light themes: control faces from the theme's own surfaces instead of the page's dark literals
     t.btnTop = mix(0xffffffff, t.panel2, 0.6f);
     t.btnBot = t.panel2;

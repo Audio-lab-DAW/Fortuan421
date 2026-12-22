@@ -74,6 +74,7 @@ class ArrTimeline;
 class LaneHand;
 class ArrHeaders;
 class ArrRuler;
+extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (look.clipAlpha)
 class ArrOverview;
 class ArrClock;
 class MixerPanel;
@@ -286,10 +287,13 @@ class ArrangeScreen : public View, public ClipsHost {
   void scrollBy(double beats, float dy);
   void zoomAt(double factor, float xInTimeline);
   // Settings > Arrange > Zoom and scroll. The keys are modifier sets (kCtrl also means Cmd); 0 = no key does it
-  struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift; double speed = 1; bool invert = false, pinch = true; };
+  struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift; double speed = 1; bool invert = false, pinch = true, atPlayhead = false; };
   WheelKeys wheel;
+  bool crosses = false;                 // the ` key is held: bar and track numbers at every crossing
   double wheelZoom(float dy) const;     // the zoom factor of one wheel step
   void setTrackScale(float k);          // all tracks taller or lower (1 = the usual height)
+  float zoomX(float mouse) const;       // the point a zoom keeps still
+  void setDensity(const std::string& id);  // "dense", "today", "roomy": how tall a track is by itself (look.density)
   float minTrackScale() const { return 24 / fV.rowH; }
   float maxTrackScale() const;          // one track fills the view
   static constexpr double kPpbMin = 0.5, kPpbMax = 400;
@@ -398,6 +402,7 @@ class ArrangeScreen : public View, public ClipsHost {
 
   bool tick(double now) override;
   bool key(const KeyEvent& e) override;
+  bool keyUp(const KeyEvent& e) override;
   std::function<bool(const KeyEvent&)> areaKey;  // task EASE: the registry's keys of the arrangement (ease/keys.cpp)
   bool canFocus() const override { return true; }
 
@@ -640,6 +645,7 @@ class ArrTimeline : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void paintCrosses(SkCanvas* c, const Ctx& x);              // measure.cpp
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)

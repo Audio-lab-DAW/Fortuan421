@@ -104,6 +104,7 @@ fn::Key keyOf(WPARAM vk) {
     case VK_OEM_PLUS: case VK_ADD: return fn::Key::Plus;
     case VK_OEM_MINUS: case VK_SUBTRACT: return fn::Key::Minus;
     case VK_OEM_COMMA: return fn::Key::Comma;
+    case VK_OEM_3: return fn::Key::Grave;
     case VK_OEM_2: case VK_DIVIDE: return fn::Key::Slash;
     default: return ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) ? fn::letterKey((char)vk) : fn::Key::Unknown;
   }

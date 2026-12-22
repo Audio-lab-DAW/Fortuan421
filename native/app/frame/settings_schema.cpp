@@ -15,8 +15,8 @@ R C(std::string id, std::string label, std::string def, std::vector<std::string>
   r.keywords = std::move(kw);
   return r;
 }
-R S(std::string id, std::string label, double def, double lo, double hi, double step, std::string unit, std::string hint = "") {
-  R r; r.kind = R::Slider; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def; r.lo = lo; r.hi = hi; r.step = step; r.unit = std::move(unit);
+R S(std::string id, std::string label, double def, double lo, double hi, double step, std::string unit, std::string hint = "", std::string kw = "") {
+  R r; r.kind = R::Slider; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def; r.lo = lo; r.hi = hi; r.step = step; r.unit = std::move(unit); r.keywords = std::move(kw);
   return r;
 }
 R N(std::string id, std::string label, double def, double lo, double hi, double step, std::string unit, std::string hint = "") {
@@ -57,6 +57,21 @@ std::vector<SettingTab> build() {
     C("look.theme", "Theme", "orbit", {}, "Colours of the whole app"),
     S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
+    C("look.density", "Density", "dense", {"dense|Dense", "today|Medium", "roomy|Roomy"}, "How tall the tracks are. Tracks you made taller or lower yourself keep their height", "track height compact spacing"),
+    H("Background"),
+    S("look.bright", "Background brightness", 35, 0, 100, 1, " %", "", "dark light black"),
+    S("look.tintHue", "Background tint", 215, 0, 359, 1, "°", "The colour of the tint", "hue colour"),
+    S("look.tint", "Tint amount", 25, 0, 100, 1, " %", "0 is a plain grey", "colour saturation"),
+    H("Clips"),
+    S("look.clipAlpha", "Clip transparency", 60, 10, 100, 1, " %", "How strong a clip's own colour is. Lower is more see-through", "clips opacity"),
+    H("Arrangement grid"),
+    S("look.gridBright", "Grid lines brightness", 30, 0, 100, 1, " %", "0 hides them", "arrangement lines"),
+    T("look.gridTicks", "Thin lines between beats", true, "", "ticks sixteenths grid"),
+    T("look.grid4", "Stronger lines every 4 bars", true, "", "bar lines grid"),
+    H("Measuring"),
+    T("look.caliper", "Measuring line while dragging", true, "While you drag a clip's edge, a thin line shows its length in bars and seconds and where it starts", "caliper length dimension"),
+    T("look.gridCross", "Grid coordinates on a key", true, "Hold the ` key: every crossing shows its bar and track number. The ruler also shows how long a bar is, in seconds", "cross ruler scale bar"),
+    T("look.waveScale", "Scale bars on waveforms", false, "On the selected or hovered audio clip: how long a short bar is, and how big 6 dB is", "microscope ms time"),
   }});
   t.push_back({"audio", "Audio", {
     H("Sound card"),
