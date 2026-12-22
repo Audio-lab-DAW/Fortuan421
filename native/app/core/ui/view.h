@@ -322,8 +322,9 @@ class Window {
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
-  // a notice with buttons: it stays until one is clicked (or the notice itself, which only closes it). The same key again
-  // takes the place of the notice before
+  // a notice with buttons. With `seconds` it is one small line that goes by itself (not while the pointer is on it): the
+  // rule for everything that can also be done later. Without, it stays until one is clicked (or the notice itself, which
+  // only closes it): only for a question that has stopped something. The same key again takes the place of the notice before
   struct NoteButton { std::string label; std::function<void()> run; };
   void notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons, double seconds = 0);  // seconds: then it goes by itself
   void dropNote(const std::string& key);

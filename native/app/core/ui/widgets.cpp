@@ -1441,26 +1441,32 @@ class Tooltip : public Box {
 
 class Toast : public Box {
  public:
-  Toast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons, double seconds) : Box(Box::None), fKind(kind), fStays(!buttons.empty()), fSeconds(seconds > 0 ? seconds : fStays ? 0 : 4) {
+  Toast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons, double seconds) : Box(Box::None), fKind(kind), fStays(!buttons.empty() && seconds <= 0), fSmall(!buttons.empty() && seconds > 0), fSeconds(seconds > 0 ? seconds : fStays ? 0 : 4) {
     cursor = Cursor::Point;  // a click closes it
-    row().alignItems(1).gap(10).padding(10, 14);
-    YGNodeStyleSetMaxWidth(node(), 320);
-    YGNodeStyleSetMinWidth(node(), 200);
+    row().alignItems(1).gap(fSmall ? 8 : 10).padding(fSmall ? 5 : 10, fSmall ? 10 : 14);
+    YGNodeStyleSetMaxWidth(node(), fSmall ? 440 : 320);
+    if (!fSmall) YGNodeStyleSetMinWidth(node(), 200);
     auto* dot = add<View>();
     dot->width(8).height(8);
     View* in = this;
     if (fStays) { in = add<View>(); in->gap(8).shrink(1).grow(); }
-    auto* l = in->add<Label>(text, 2, Label::Ink);
-    l->lines(fStays ? 6 : 3).shrink(1);
-    if (fStays) {
+    auto* l = in->add<Label>(text, fSmall ? 1 : 2, Label::Ink);
+    l->lines(fStays ? 6 : fSmall ? 2 : 3).shrink(1);
+    if (!buttons.empty()) {  // under the text; in a small notice beside it
       View* bs = in->add<View>();
       bs->row().gap(6);
-      YGNodeStyleSetFlexWrap(bs->node(), YGWrapWrap);
-      for (auto& b : buttons) bs->add<Button>(b.label, [this, run = b.run] {
-        auto r = run;  // the notice goes first: what the button does may open another one
-        window()->closeLayer(this);
-        if (r) r();
-      });
+      if (fStays) YGNodeStyleSetFlexWrap(bs->node(), YGWrapWrap);
+      for (auto& b : buttons) {
+        auto* button = bs->add<Button>(b.label, [this, run = b.run] {
+          auto r = run;  // the notice goes first: what the button does may open another one
+          window()->closeLayer(this);
+          if (r) r();
+        });
+        if (!fSmall) continue;
+        YGNodeStyleSetMaxWidth(button->node(), 170);  // a long device name ends in an ellipsis, the tip has all of it
+        button->label()->shrink(1);
+        button->tip = b.label;
+      }
     }
     outset = 8;
     alpha = 0;
@@ -1484,18 +1490,28 @@ class Toast : public Box {
     return fOut >= 0 || a < 1;
   }
   void wake(double now) override {
-    fOut = now;
-    animate();
+    if (fSmall && fOut < 0) {
+      if (fHeld) return;  // it waits while the pointer is on it
+      View* top = window()->topLayer();
+      if (top && top->describe() == "Splash") { wakeAt(now + fSeconds); return; }  // nobody could see it yet
+    }
+    leave(now);
+  }
+  void hoverWithin(bool in) override {
+    fHeld = in;
+    if (fSmall && !in && fT0 >= 0 && fOut < 0) wakeAt(std::max(fT0 + fSeconds, now() + 1.5));
   }
   bool pointer(const PointerEvent& e, SkPoint) override {  // click dismisses
-    if (e.kind == PointerEvent::Down && fOut < 0) wake(now());
+    if (e.kind == PointerEvent::Down && fOut < 0) leave(now());
     return true;
   }
   bool hitSelf(SkPoint) const override { return true; }
 
  private:
+  void leave(double now) { fOut = now; animate(); }
   int fKind;
-  bool fStays;
+  bool fStays, fSmall;  // it waits for a click; it has buttons but goes by itself: one low line
+  bool fHeld = false;
   double fSeconds;
   double fT0 = -1, fOut = -1;
 };
