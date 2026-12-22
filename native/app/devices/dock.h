@@ -28,6 +28,12 @@ class DevicesDock : public ui::View {
   int track() const { return fTrack; }
   std::string trackId() const;
   void openBrowser(bool inst);
+  // Change (a device's rail): the browser swaps that device on the track at once; keep = false brings the old one back.
+  // The whole visit is one undo step.
+  void beginChange(const std::string& id);
+  void endChange(bool keep);
+  bool changing() const { return fChg.on; }
+  std::function<void(int phase)> changeStep;  // 0 it begins, 1 kept (join the steps), 2 back (take them away again)
   void closeBrowser();
   // "+ Instrument": the browser opens to choose one; `made` runs with the choice, closing it without one adds nothing.
   // `done` runs first in both cases (the app hides the dock again if it was hidden).
@@ -161,6 +167,8 @@ class DevicesDock : public ui::View {
   double fLookBeat = -1, fLookT = -1;
   void remove(const std::string& id);
   void addDevice(const DeviceDef& d);
+  struct Chg { bool on = false, inst = false; std::string track, id, type, now; fm::Value was; int swaps = 0; } fChg;
+  void swapDevice(const DeviceDef& d);
   void pickTrack();
   void browserHeight(float h);
   float browserRoom(bool withDevices) const;

@@ -52,6 +52,24 @@ struct ChainSlot {
     struct NumRamp { int idx; double from, to; };
     static constexpr int kRamps = 4;
     NumRamp ramp[kRamps]; int rampN = 0;
+    // the device's own Gain fader (p.og, -24..+24 dB), after the device; it glides over a block, so a drag never clicks
+    float ogC = 1.f; bool ogOn = false; int ogAt = -1; size_t ogN = 0;
+    float ogGoal() {
+        const Processor& pr = dev->proc();
+        if (pr.ownGain()) return 1.f;
+        if (ogN != pr.p.v.o.size()) { ogN = pr.p.v.o.size(); ogAt = pr.numIdx("og"); }
+        if (!pr.numAt(ogAt, "og")) return 1.f;
+        const double db = pr.numGet(ogAt);
+        return std::isfinite(db) && db != 0 ? (float)std::pow(10.0, std::max(-24.0, std::min(24.0, db)) / 20) : 1.f;
+    }
+    void gain(float* L, float* R, int n) {
+        const float g = ogGoal();
+        if (!ogOn) { ogOn = true; ogC = g; }
+        if (g == 1.f && ogC == 1.f) return;
+        const float d = (g - ogC) / (float)n;
+        for (int i = 0; i < n; i++) { const float k = i == n - 1 ? g : ogC + d * (float)(i + 1); L[i] *= k; R[i] *= k; }
+        ogC = g;
+    }
     bool rampAdd(int idx, double from, double to) {
         for (int i = 0; i < rampN; i++) if (ramp[i].idx == idx) { ramp[i].to = to; return true; }   // still waiting: only the goal moves
         if (rampN >= kRamps || !std::isfinite(from) || !std::isfinite(to)) return false;
@@ -123,6 +141,7 @@ public:
             s.dev->process(L, R, tL, tR, n);
             m = pr.worklet() ? false : pr.monoOut;
             for (int i = 0; i < n; i++) { L[i] = tL[i]; R[i] = tR[i]; }
+            s.gain(L, R, n);
         }
         if (mono) *mono = m;
     }

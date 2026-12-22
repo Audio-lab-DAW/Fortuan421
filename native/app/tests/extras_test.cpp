@@ -4,6 +4,7 @@
 // Real pointer events on the app with a song open; what is kept is read back from the song and from a second start.
 #include <chrono>
 #include <cmath>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <functional>
@@ -185,6 +186,8 @@ int main(int argc, char** argv) {
     a.deviceMenu("g1");
     a.pick("Paste after this");
     check(a.fx(1).size() == 2 && a.param(1, 1, "freq").num() == 800 && a.fx(1).at(1).get("id").str() != "f1", "Copy, then Paste after this on another track: the settings come along, with an id of its own");
+    D->chain()->panel("g1")->showParams(false);  // room for the second one in this window
+    a.settle();
     a.deviceMenu(std::string(a.fx(1).at(1).get("id").str()));
     a.pick("Delete");
     check(a.fx(1).size() == 1 && a.fx(1).at(0).get("id").str() == "g1", "Delete takes only that effect");
@@ -192,6 +195,7 @@ int main(int argc, char** argv) {
     a.app->arrangement()->edited(true);
     a.settle();
     check(a.fx(1).size() == 2, "Undo brings it back");
+    D->chain()->panel("g1")->showParams(true);
 
     // ---- track effects on / off: each device keeps its own switch
     a.app->arrangement()->selectTrack(0);
@@ -202,6 +206,77 @@ int main(int argc, char** argv) {
     a.part(dev::TrackStrip::FxOn);
     t = a.song()->value().get("tracks").at(0);
     check(!fm::scene::truthy(t.get("fxByp")) && a.fx(0).at(0).get("on").boolean() && !a.fx(0).at(1).get("on").boolean(), "FX on again: the device that was off stays off");
+
+    // ---- Change: one click swaps, Escape brings the old one back, a double-click keeps it as one undo step
+    {
+      auto railButton = [&](const std::string& id, const std::string& starts) -> ui::View* {
+        std::function<ui::View*(ui::View*)> go = [&](ui::View* v) -> ui::View* {
+          if (v->describe().rfind(starts, 0) == 0) return v;
+          for (auto& k : v->children()) if (ui::View* r = go(k.get())) return r;
+          return nullptr;
+        };
+        dev::DevicePanel* q = D->chain()->panel(id);
+        return q ? go(q) : nullptr;
+      };
+      auto press = [&](ui::View* v) { if (v) { SkRect r = v->winRect(); a.click({r.centerX(), r.centerY()}); } return v != nullptr; };
+      auto card = [&](const std::string& type) -> ui::View* {
+        for (auto* c : D->browser()->visibleCards()) if (c->def().type == type) return c;
+        return nullptr;
+      };
+      const size_t steps = a.song()->history().undoSteps().size();
+      check(press(railButton("f1", "Change:")) && D->changing() && D->browserOpen(), "Change in the device's side rail opens the browser");
+      a.png("change.png");
+      D->browser()->setQuery("limiter");
+      a.settle();
+      press(card("limit"));
+      check(a.fx(0).at(0).get("type").str() == "limit" && a.fx(0).size() == 2 && D->changing(), "one click puts that effect in the old one's place, the browser stays");
+      a.app->key({true, false, Key::Escape, 0});
+      a.settle();
+      check(!D->browserOpen() && a.fx(0).at(0).get("id").str() == "f1" && a.param(0, 0, "freq").num() == 800, "Escape brings the old effect back with its settings");
+      check(a.song()->history().undoSteps().size() == steps, "and leaves no undo step");
+      press(railButton("f1", "Change:"));
+      a.app->key({true, false, Key::Right, 0});
+      a.settle();
+      check(a.fx(0).at(0).get("type").str() != "filter", "an arrow key tries the next one");
+      D->browser()->setQuery("limiter");
+      a.settle();
+      press(card("limit"));
+      a.app->key({true, false, Key::Enter, 0});
+      a.settle();
+      check(!D->browserOpen() && a.fx(0).at(0).get("type").str() == "limit" && a.song()->history().undoSteps().size() == steps + 1, "Enter keeps it: one undo step for the whole visit");
+      a.app->frame().cmds.run("edit.undo");
+      a.settle();
+      check(a.fx(0).at(0).get("id").str() == "f1" && a.param(0, 0, "freq").num() == 800, "Undo brings the first effect back");
+      D->browser()->setQuery("");
+      press(railButton("inst", "Change:"));
+      ui::View* other = nullptr;
+      for (auto* c : D->browser()->visibleCards()) if (!other && c->def().type != "saw") other = c;
+      press(other);
+      const std::string got(a.song()->value().get("tracks").at(0).get("inst").get("preset").str());
+      check(D->browser()->instMode() && got != "saw", "Change on an instrument swaps the instrument (" + got + ")");
+      a.app->key({true, false, Key::Escape, 0});
+      a.settle();
+      check(a.song()->value().get("tracks").at(0).get("inst").get("preset").str() == "saw", "Escape brings the instrument back");
+
+      // ---- the Gain fader
+      dev::GainFader* g = D->chain()->panel("f1")->gain();
+      SkRect r = g->winRect();
+      a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()});
+      a.app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 1, 0});
+      a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY() + 40});
+      a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY() + 40, 0, 1, 0});
+      a.settle(0.8);
+      const double og = a.param(0, 0, "og").num();
+      check(og < -3 && og > -24 && std::abs(og - g->db()) < 0.06, "the Gain fader turns the device down in the song (" + std::to_string(og) + " dB)");
+      a.png("device-gain.png");
+      a.app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 2, 0});
+      a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 0, 2, 0});
+      a.settle(0.8);
+      check(a.param(0, 0, "og").num() == 0, "a double-click is 0 dB");
+      check(press(railButton("f1", "Modulators")) && D->modulatorsOpen(), "the modulators button in the rail opens them");
+      press(railButton("f1", "Modulators"));
+      check(!D->modulatorsOpen(), "and closes them");
+    }
 
     // ---- own presets, with the real name box
     ui::View* P = D->chain()->panel("f1");

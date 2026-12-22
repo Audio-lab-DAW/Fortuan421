@@ -19,6 +19,7 @@ class DeviceCard : public ui::View {
   DeviceCard(const DeviceDef& d, float w, float h, bool row = false);  // row = small picture + name, as wide as its column
   const DeviceDef& def() const { return fD; }
   bool selected = false;
+  bool was = false;  // Change: the device that was there before
   std::function<void(DeviceCard*, int clicks)> onClick;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -53,6 +54,11 @@ class BrowserDrawer : public ui::View {
   std::function<void(float h)> onHeight;           // the height the overview wants (0 = Cards)
   std::function<float()> onRoom;                   // the most the overview can get
   std::function<void()> onClose;
+  // Change (the devices' rail button): one click or an arrow key hands the device to onPick at once, a double-click, Enter or
+  // Keep to onAdd; `was` is the type that was there. "" = the plain browser again
+  void setChanging(const std::string& was);
+  bool changing() const { return !fWas.empty(); }
+  std::function<void(const DeviceDef&)> onPick;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool key(const KeyEvent& e) override;
   void wake(double now) override;
@@ -67,6 +73,9 @@ class BrowserDrawer : public ui::View {
   std::string fQuery, fGroup, fGroupNext;
   SkSize fFit{0, 0};                    // the window size the columns were made for
   float fRowH = 30, fListH = 270;
+  void step(int dx, int dy);  // the nearest card that way
+  std::string fWas;
+  void info();
   const DeviceDef* fSel = nullptr;
   ui::Button *fBInst, *fBFx, *fBCards, *fBSamples = nullptr, *fBAdd, *fBClose;
   ui::Label* fAsk;
