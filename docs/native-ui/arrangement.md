@@ -117,7 +117,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   render 421Thalamus makes with its `ajob` warp / cx kinds (`Song::warpJob`, `Engine::runJob`, `prepareWarps` on a
   worker; the scene points the aclip at the render). Until it is ready, and with the test clock, it plays unwarped.
 - Audio clip edit bar (`arrange/clip_bar.cpp`): floats over the timeline's foot while one audio clip is selected:
-  gain, fades, warp on, mode, mute, Split at hits.
+  gain, fades, Warp (opens the warp view inside the clip; right-click or the mode menu turns warp off), mode, mute, Split at hits.
 
 ## Partly done / not yet (parity notes)
 The editor's saved shapes and range pills; Push touch starting a write; strip silence / consolidate / bounce in place; Pitch editing on the clip

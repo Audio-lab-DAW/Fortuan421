@@ -63,6 +63,7 @@ class ClipBar : public Box {
 
  private:
   void fade(double fi, double fo);
+  void setWarp(bool on);
   ArrangeScreen* fS;
   Label* fName = nullptr;
   std::string fId, fModeNow;

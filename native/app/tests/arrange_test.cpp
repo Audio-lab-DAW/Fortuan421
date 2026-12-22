@@ -14,6 +14,7 @@
 #include "core/app_core.h"
 #include "json.h"
 #include "arrange/auto_editor.h"
+#include "arrange/warp_bar.h"
 #include "song/shape.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -1263,6 +1264,26 @@ int main(int argc, char** argv) {
     frame();
     check(A->clipBar()->fMode->describe() == "Re-Pitch", "the bar shows the mode");
     shot("edit-clip-bar");
+    {
+      auto onWarp = [&](int button) {
+        SkRect r = A->clipBar()->fWarp->winRect();
+        press(r.centerX(), r.centerY(), button);
+        release(r.centerX(), r.centerY(), button);
+      };
+      auto inView = [&] { return A->tool == fn::ui::ArrangeScreen::Tool::Warp && A->warpClip == vid && A->clipBar()->hidden() && !A->warpBar()->hidden(); };
+      onWarp(1);
+      check(!clipOf(vid)->warpOn && !A->clipBar()->hidden(), "a right-click on the bar's Warp turns warp off");
+      onWarp(0);
+      check(clipOf(vid)->warpOn && inView(), "the bar's Warp turns warp on and opens the warp view on the clip");
+      shot("edit-clip-bar-warp");
+      A->setTool(fn::ui::ArrangeScreen::Tool::Pointer);
+      frame();
+      onWarp(0);
+      check(clipOf(vid)->warpOn && inView(), "with warp on, the bar's Warp opens the view and leaves warp on");
+      A->setTool(fn::ui::ArrangeScreen::Tool::Pointer);
+      frame();
+      check(!A->clipBar()->hidden() && clipOf(vid)->warpMode == "pitch", "back to the pointer: the bar is there again, the mode is kept");
+    }
     A->select({pid}, false);
     frame();
     check(A->clipBar()->hidden(), "a MIDI clip hides the bar");
