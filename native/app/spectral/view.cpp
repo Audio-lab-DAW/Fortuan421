@@ -370,6 +370,7 @@ class EditorBox : public Box {
   bool doExtract();
   bool hear(bool without = false);
   void learnNoise();
+  std::vector<float> selectionPrint() const;  // empty = nothing selected, or too short
   void viewMenu();
   void detailMenu();
   void refreshButtons() {
@@ -1084,19 +1085,20 @@ bool EditorBox::hear(bool without) {
   return true;
 }
 
+std::vector<float> EditorBox::selectionPrint() const {
+  if (!has() || !fAudio || fAudio->empty()) return {};
+  const int64_t L = (int64_t)(*fAudio)[0].size();
+  auto [s0, s1] = sampleSpan(cur(), fSpb, fSr);
+  const int64_t a = std::clamp<int64_t>((int64_t)s0, 0, L), b = std::clamp<int64_t>((int64_t)s1, a, L);
+  if (b - a <= 2048) return {};
+  Chans part;
+  for (auto& c : *fAudio) part.emplace_back(c.begin() + a, c.begin() + b);
+  return spectral::learnNoise(part, fSr);
+}
+
 void EditorBox::learnNoise() {
-  std::vector<float> pr;
-  std::string src = "the quietest part of the clip";
-  if (has()) {
-    auto [s0, s1] = sampleSpan(cur(), fSpb, fSr);
-    int64_t a = std::clamp<int64_t>((int64_t)s0, 0, (int64_t)(*fAudio)[0].size()), b = std::clamp<int64_t>((int64_t)s1, a, (int64_t)(*fAudio)[0].size());
-    if (b - a > 2048) {
-      Chans part;
-      for (auto& c : *fAudio) part.emplace_back(c.begin() + a, c.begin() + b);
-      pr = spectral::learnNoise(part, fSr);
-      src = "your selection";
-    }
-  }
+  std::vector<float> pr = selectionPrint();
+  const std::string src = pr.empty() ? "the quietest part of the clip" : "your selection";
   if (pr.empty()) pr = autoNoise(*fAudio, fSr);
   Json& m = child(child(fSp, "rp"), "noise");
   if (m.o.empty()) m = defaultModuleJson("noise");
@@ -1127,6 +1129,12 @@ SpectralEditor* openSpectral(Window& w, SpectralModel& m, const std::string& cli
 }
 SpectralEditor* currentEditor() { return gEditor; }
 bool editorHasSelection(SpectralEditor* e) { return e && e->has(); }
+bool editorNoisePrint(const std::string& clipId, std::vector<float>& out) {
+  out.clear();
+  if (!gEditor || gEditor->fId != clipId || !gEditor->has()) return false;
+  out = gEditor->selectionPrint();
+  return true;
+}
 void editorSelect(SpectralEditor* e, const Edit& sel) { if (e) { e->fSel = sel; e->fSelE = -1; e->fHasSel = true; e->refreshButtons(); e->fCanvas->invalidate(); e->soon(); } }
 bool editorApply(SpectralEditor* e, const std::string& op) { return e && e->apply(op); }
 bool editorExtract(SpectralEditor* e) { return e && e->doExtract(); }

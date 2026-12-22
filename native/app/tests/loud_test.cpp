@@ -255,6 +255,14 @@ void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   check(V.panel()->winRect().right() <= A->timeline()->winRect().left() + 1, "on the left");
   V.show(false);
   r.frames(120);
+  P.set("layout.vizDock", frame::Json(std::string("top")));  // Settings > Layout, while it is hidden
+  r.frames(10);
+  check(!V.panel() && !P.flag("layout.viz"), "choosing its place does not open it");
+  V.show(true);
+  r.frames(60);
+  check(V.panel() && V.state().dock == "top" && P.text("layout.vizDock") == "top", "the next time it opens there");
+  V.show(false);
+  r.frames(120);
 }
 void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   ui::Analysers& N = A->analysers;
