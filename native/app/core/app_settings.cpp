@@ -234,6 +234,12 @@ void AppCore::wireSettings() {
     if (pl.type == frame::Json::Obj)
       mx->setPlace((float)pl.getNum("x", 10), (float)pl.getNum("y", 86), (float)pl.getNum("w", 0), (float)pl.getNum("h", 420));
   }
+  mx->browsePlugins = [this](int t) {
+    if (t < 0) fArr->selectMaster();
+    else fArr->selectTrack(t);
+    showDevices(true);
+    fDevices->openPluginBrowser(false);
+  };
   mx->onPlace = [this](float x, float y, float w, float h) {
     frame::Json o = frame::Json::object();
     o.set("x", frame::Json((double)std::round(x))).set("y", frame::Json((double)std::round(y)));

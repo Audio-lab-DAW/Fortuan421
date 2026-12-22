@@ -268,6 +268,7 @@ class MixerPanel : public View {
 
   // the add-effect grid for a track (-1 = the Master); at = where it opens
   void openAddEffect(int track, SkPoint at);
+  std::function<void(int track)> browsePlugins;  // the grid's VST3 tile: the browser with the plug-ins, for that track
   // A/B on the Master: two mixes (volume, pan, mute, solo) to flip between; the one you leave keeps its settings
   int mixAB() const { return fMixCur; }
   void switchMix(int to);  // 0 = A, 1 = B

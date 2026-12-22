@@ -165,7 +165,7 @@ Knob findKnob(const Value& T, const std::string& pid) {
   }
   if (pid[0] == 'i') {
     const dev::DeviceDef* d = dev::Catalog::get().inst(text(t.get("inst").get("preset")));
-    const dev::ParamDef* q = d ? d->param(rest) : nullptr;
+    const dev::ParamDef* q = d && d->automates() ? d->param(rest) : nullptr;
     return q ? deviceKnob(ti, id, *d, *q, "", -1, t.get("inst")) : none;
   }
   if (pid[0] != 'f') return none;
@@ -199,7 +199,7 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
         if (Knob k = sendKnob(T, ti, id, text(T.at(i).get("id")))) o.push_back(std::move(k));
   const dev::Catalog& cat = dev::Catalog::get();
   if (t.get("inst").isObj())
-    if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))))
+    if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))); d && d->automates())
       for (const dev::ParamDef& q : d->params)
         if (q.k.find(':') == std::string::npos)  // "pad:tune": the dials of the drum pad selected now, no knob of their own
           o.push_back(deviceKnob(ti, id, *d, q, "", -1, t.get("inst")));

@@ -59,6 +59,8 @@ int hostMain(const std::function<int()>& body);
 // thread, after init(), instead of hostMain: plug-in windows then open in the app. Never call a typed call or command()
 // on that thread while another thread may be inside one: plug-in calls wait for the main thread (run them on a worker).
 void attachWindows();
+// the main thread waits for an answer of the engine: runs the plug-in calls that wait for this thread, for at most ms
+void pumpWindows(int ms);
 // task NUI13: safe mode (the app started after a crash): no plug-in is loaded from now on (a project's plug-ins are left out).
 void pluginsOff(bool off);
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line

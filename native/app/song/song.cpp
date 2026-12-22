@@ -161,6 +161,7 @@ bool decodePart(const std::string& bytes, const Audio& a, std::vector<float>& L,
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>&) { rebuild(); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -210,6 +211,7 @@ bool Song::open(const std::string& p, std::string& err) {
   }
   if (!openValue(song, n)) { err = "has no tracks"; return false; }
   putHistory(hist);
+  openPlugs(true);
   return true;
 }
 
@@ -248,6 +250,7 @@ bool Song::openValue(const Value& v, const std::string& nm) {
   fStore.load(songView(v));  // rebuilds (the store's listener)
   fSavedSeq = fStore.seq();
   fViewDirty = false;
+  openPlugs(false);
   return true;
 }
 
@@ -255,6 +258,7 @@ bool Song::undoInFile = true;
 int Song::undoKeep = 40;
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
+std::function<void(const Song&)> Song::beforeWrite;
 std::function<bool(const Song&, bool, fm::pf::History&)> Song::versionsForFile;
 
 std::vector<fm::pf::History::Version> Song::fileVersions() const {
@@ -308,6 +312,7 @@ void Song::setViewValue(const char* key, Value v) {
 
 bool Song::saveCopy(const std::string& p, std::string& err, bool history) const { return saveCopyOf(value(), p, err, history); }
 bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bool history) const {
+  if (beforeWrite) beforeWrite(*this);
   fm::pf::SaveInfo info;
   fm::pf::History hist;
   if (history && undoInFile) {
@@ -327,6 +332,7 @@ bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bo
 bool Song::save(const std::string& to, std::string& err) {
   std::string p = to.empty() ? path : to;
   if (p.empty()) { err = "the song has no file yet"; return false; }
+  if (beforeWrite) beforeWrite(*this);
   if (p.size() > 9 && p.compare(p.size() - 9, 9, ".audiolab") == 0) p = p.substr(0, p.size() - 9) + ".421";
   fm::pf::SaveInfo info;
   fm::pf::History hist;
@@ -1296,6 +1302,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
   o.headroomDb = gHeadroom;
   Value sc = fm::scene::build(song, o);
   if (part) sc = fm::objWith(sc, fm::key("master"), Value::num(1));  // no headroom: it plays through the master again
+  sc = plugsInScene(sc);
   if (gAra) {  // task NUI13: ARA plug-in first on an audio track plays its clips
     Value nodes = sc.get("nodes");
     std::vector<Value> out;

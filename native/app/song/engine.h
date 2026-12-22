@@ -114,6 +114,13 @@ class Engine {
     if (done) done("{\"ok\":false,\"error\":\"this build has no plug-in host\"}");
   }
   std::function<void(const std::string& line)> onEvent;
+  // The UI thread waits for answers (a song is being saved and wants its plug-ins' settings): poll() until ready() says so, at
+  // most `seconds`. The plug-in calls that need this thread go on meanwhile, nothing else of the window does. False = too long.
+  virtual bool waitFor(const std::function<bool()>& ready, double seconds) {
+    for (int i = 0; i < 50 && !ready(); ++i) poll();
+    (void)seconds;
+    return ready();
+  }
   // the sound card: {"ev":"devices"} (one came or went), "default-output", "rate", "buffer", "roundtrip" (the measured delay)
   std::function<void(const std::string& line)> onDevice;
   // `ready` is called from an engine thread when something waits for poll() and nothing did before, so that the app can

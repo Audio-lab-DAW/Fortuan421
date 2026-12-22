@@ -51,6 +51,7 @@ DevicesDock::DevicesDock() {
   lightRoom = true;
   fHost.changed = [this](const DeviceState& s, const std::string& k) { changed(s, k); };
   fHost.remove = [this](const std::string& id) { remove(id); };
+  fHost.openPluginWindow = [this](const DeviceState& s) { if (openPluginWindow) openPluginWindow(s); };
   fHost.openPlugin = [this](const DeviceState& s) { if (openPlugin) openPlugin(s); };
   fHost.sidechainName = [this](const DeviceState& s) {
     std::string n = trackName(fTracks, s.keySrc);
@@ -455,7 +456,7 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
     flush();
     const fm::Value v = deviceValue(id);
     if (!v.isObj()) return;
-    deviceClip() = v;
+    deviceClip() = cloneFx(v);  // (a plug-in: with its settings)
     if (window()) window()->notify(fxTitle(v) + " copied. Right-click another track's devices or Mixer slots to paste.");
   }};
   copy.sub = "With all its settings";
@@ -985,7 +986,7 @@ void DevicesDock::beginChange(const std::string& id) {
     const fm::Value F = t.get("fx");
     for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == id) c.was = F.at(i);
   }
-  c.type = c.now = std::string(c.was.get(c.inst ? "preset" : "type").str());
+  c.type = c.now = deviceType(c.was);
   if (c.type.empty()) return;
   flush();  // a dial that still moves belongs before this visit
   openBrowser(c.inst);
@@ -1051,6 +1052,10 @@ void DevicesDock::openBrowser(bool inst) {
   fBrowser->clearSearch();
   fBrowser->setMode(inst);
   relayout();
+}
+void DevicesDock::openPluginBrowser(bool inst) {
+  openBrowser(inst);
+  fBrowser->setOnly(BrowserDrawer::Plugins);
 }
 void DevicesDock::openModulators(const std::string& deviceId) {
   if (cur() < 0) return;
@@ -1217,7 +1222,7 @@ std::string DevicesDock::shape() const {
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) return sig;
   const fm::Value t = fTracks.at((size_t)fTrack);
   const std::string tid(t.get("id").str());
-  for (auto& s : shownDevices(t)) sig += s.id + "/" + s.type + (s.pad >= 0 ? std::to_string(s.pad) : "") + (floatOf(tid, s.id) ? "*;" : ";");
+  for (auto& s : shownDevices(t)) sig += s.id + "/" + s.type + (s.type == "vst3" && s.s.count("key") ? s.s.at("key") : "") + (s.pad >= 0 ? std::to_string(s.pad) : "") + (floatOf(tid, s.id) ? "*;" : ";");
   return sig;
 }
 

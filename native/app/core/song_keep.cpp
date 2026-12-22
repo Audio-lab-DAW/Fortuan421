@@ -87,11 +87,12 @@ std::string AppCore::giveKeepId(song::Song& s) {
 
 bool AppCore::keepSong(song::Song& song) {
   song::Song* s = &song;
+  if (s == fArr->song()) settlePlugs();
   if (s->empty() || !s->dirty()) return true;
   std::error_code ec;
   const fs::path dir = u8(fHost.settingsDir()) / "autosave";
   fs::create_directories(dir, ec);
-  const uint64_t seq = s->store().seq();
+  const uint64_t seq = s->keepMark();
   if (giveKeepId(*s); s->keepSeq == seq && fs::exists(dir / u8(s->keepId + ".421"), ec)) {
     noteSession();
     return true;
@@ -268,11 +269,14 @@ void AppCore::wireKeep() {
 void AppCore::songTick(bool leaving) {
   song::Song* s = fArr->song();
   if (!s || s->empty()) return;
-  if (leaving) versionLeave();
+  if (leaving) {
+    if (!fArr->playing()) settlePlugs();
+    versionLeave();
+  }
   else versionTick();
   auto& p = fFrame->prefs;
   const double t = wall();
-  const uint64_t seq = s->store().seq();
+  const uint64_t seq = s->keepMark();
   if (fAutosaveT < 0) fAutosaveT = t;
   if (!s->dirty() || fArr->playing() || fFiles2->recording()) return;  // never while it plays: writing a big song takes a moment
   if (p.flag("project.autosave") && seq != s->keepSeq && (leaving || t - fAutosaveT >= 60 * p.number("project.autosaveMin"))) {

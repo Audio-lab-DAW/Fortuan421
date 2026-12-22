@@ -34,6 +34,7 @@ class DevicesDock : public ui::View {
   std::string helpAt(SkPoint, SkRect*) const override;  // arrange/tutorial.cpp
   std::string trackId() const;
   void openBrowser(bool inst);
+  void openPluginBrowser(bool inst);  // with only the VST3 plug-ins
   // Change (a device's rail): the browser swaps that device on the track at once; keep = false brings the old one back.
   // The whole visit is one undo step.
   void beginChange(const std::string& id);
@@ -99,6 +100,7 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const std::string& fx)> freezeUpTo;  // the effect menu's "Freeze up to here"; not set = no such row
   std::function<void(int track, const std::string& fx)> fair;  // Alt + click on an effect's on/off
   std::function<void(const DeviceState& plugin)> openPlugin;  // a VST3 slot's Open button
+  std::function<void(const DeviceState& plugin)> openPluginWindow;  // and its Window button
   // task WLP: the track strip at the left: vol / pan live while dragging (commit = one undo step), other track keys
   // (trim, width, phase) as one step with a new scene, mute / solo, the record button
   std::function<void(int track, const char* key, double v, bool commit)> trackNum;
