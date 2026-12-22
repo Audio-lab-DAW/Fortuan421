@@ -133,10 +133,8 @@ void SlotRec::write(bool done) {
 void SlotRec::finish() {
   if (!active()) return;
   if (fSound) {
-    if (fPhase == Starting || fPhase == Waiting) {  // nothing of it was played yet
-      if (fPhase == Waiting) fH->hSoundStop([](SlotSound&&) {});
-      drop();
-    } else if (fPhase == Going && !fLen) fLen = std::max(1.0, std::ceil(fPos / fBar - kOver)) * fBar;  // it ends at that line
+    if (fPhase == Starting || fPhase == Waiting) drop();  // nothing of it was played yet
+    else if (fPhase == Going && !fLen) fLen = std::max(1.0, std::ceil(fPos / fBar - kOver)) * fBar;  // it ends at that line
     return;
   }
   song::Song* S = fH->hSong();

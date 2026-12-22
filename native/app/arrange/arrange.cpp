@@ -393,7 +393,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fSong = std::move(s);
   fLaunch.bind(fSong.get(), fEngine.get());
   fLaunch.needTransport = [this] { if (!playing()) play(fCursor); };
-  fLaunch.allStopped = [this] { stop(); };
+  fLaunch.allStopped = [this] { if (!fSlotRec.sound()) stop(); };  // a sound take has cleared its track and goes on
   fLaunch.onState = [this] {
     fTimeline->invalidate();  // a launched track's song clips are drawn faded
     fClipsV->canvas()->invalidate();
