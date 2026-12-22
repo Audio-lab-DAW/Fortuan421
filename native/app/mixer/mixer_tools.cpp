@@ -121,7 +121,7 @@ void MixerPanel::cableEnd(int from, SkPoint win, bool send) {
   commit(true);
 }
 
-void MixerPanel::paintOver(SkCanvas* c, const Ctx& x) {
+void MixerPanel::paintCable(SkCanvas* c, const Ctx& x) {
   if (!fCableOn) return;
   SkPath p;
   p.moveTo(fCableA);
