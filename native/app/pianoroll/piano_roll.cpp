@@ -745,7 +745,7 @@ std::vector<int> PianoRoll::heldPitches() const {
 bool PianoRoll::key(const KeyEvent& e) {
   if (!e.down || clipId.empty()) return false;
   const bool prim = e.mods & kPrimary, sh = e.mods & kShift, alt = e.mods & kAlt;
-  if (keysOn && !prim && !alt) {  // the keyboard piano first
+  if (keysOn && !prim && !alt && !sh) {  // the keyboard piano first
     if (e.key == Key::Z || e.key == Key::X) { if (!e.repeat) { octave = std::clamp(octave + (e.key == Key::X ? 1 : -1), 0, 9); refreshBar(); } return true; }
     if (chordMatch) {
       static const Key CK[] = {Key::A, Key::S, Key::D, Key::F, Key::G, Key::H, Key::J, Key::K};
@@ -794,6 +794,7 @@ bool PianoRoll::key(const KeyEvent& e) {
       return true;
     }
   }
+  if (areaKey && areaKey(e)) return true;  // quantize, mute, the tools: the registry's keys
   if (prim) {
     switch (e.key) {
       case Key::A: selectAll(); return true;
@@ -801,7 +802,6 @@ bool PianoRoll::key(const KeyEvent& e) {
       case Key::X: copySel(true); return true;
       case Key::V: paste(); return true;
       case Key::D: duplicateSel(); return true;
-      case Key::E: if (sh) { exportMidi(true); return true; } return false;
       default: return false;  // undo / save go to the arrangement
     }
   }
@@ -816,12 +816,6 @@ bool PianoRoll::key(const KeyEvent& e) {
     case Key::Down: transposeSel(sh ? -12 : -1); return true;
     case Key::Left: nudgeSel(-(alt ? 1 / 64.0 : snapStep())); return true;
     case Key::Right: nudgeSel(alt ? 1 / 64.0 : snapStep()); return true;
-    case Key::Q: if (sh) openQuantize(); else quantize(); return true;
-    case Key::M: muteSel(); return true;
-    case Key::Num1: case Key::Num2: case Key::Num3: case Key::Num4:
-    case Key::Num5: case Key::Num6: case Key::Num7: case Key::Num8:
-      setTool((Tool)((int)e.key - (int)Key::Num1));
-      return true;
     default: return false;
   }
 }

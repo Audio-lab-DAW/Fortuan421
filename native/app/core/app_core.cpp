@@ -10,6 +10,7 @@
 #include <filesystem>
 
 #include "bench/b1.h"
+#include "ease/ease.h"
 #include "pianoroll/piano_roll.h"
 #include "clipfx/install.h"
 #include "cmds/more_commands.h"
@@ -186,7 +187,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->newProject = [this](const frame::Template& t) {
     if (newSong(t.key, t.bpm)) fFrame->session.project.clear();
   };
-  smp::SamplesFeature* smpf = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
+  smp::SamplesFeature* smpf = fSmp = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
   // stage 9b: Samples = its own drawer in the devices dock (Ilja 17 Dec, task BTS), the compact Sample browser
   fDevices->addDrawer("Samples", std::make_unique<smp::SampleBrowser>(smpf->lib, smpf->sampleHost, true),
                       "Samples: your folders, Find similar, Fits this song");
@@ -202,13 +203,6 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   spectral::install(fFrame->cmds, fUi, fArr);  // task NGP: Spectrum view + repair of audio clips (audio.spectral*)
   midiwin::install(*fFrame, fUi, fArr);  // task NGP: Capture and Chord Match commands
   clipfx::install(fFrame->cmds, fUi, *fArr);  // task NGP clipfx: clip devices, renders, Strip silence, Bounce
-  // transport keys while the arrangement is shown (a focused text field takes its keys first)
-  auto when = [this](std::function<void()> f) { return [this, f] { if (!fArr->hidden()) f(); }; };
-  fUi.addShortcut({Key::Space, 0, when([this] { fArr->togglePlay(); }), "Play / stop"});
-  fUi.addShortcut({Key::Home, 0, when([this] { fArr->locate(0); }), "Go to the start"});
-  fUi.addShortcut({Key::L, 0, when([this] { fArr->toggleLoop(); }), "Loop on / off"});
-  fUi.addShortcut({Key::D, kShift, when([this] { showDevices(!fDevicesOn); }), "Show / hide the devices"});
-  fUi.addShortcut({Key::X, 0, when([this] { fArr->toggleMixer(); }), "Mixer"});
   // stage 8: undo (the song model's store) and the Mixer's commands, in the one registry (menus, palette, shortcuts)
   fHist = std::make_unique<SongHistory>(fArr);
   fFrame->history = fHist.get();
@@ -216,8 +210,6 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     frame::CommandDef d;
     d.id = id; d.title = title; d.group = group; d.run = std::move(run); d.key = k; d.mods = m;
     fFrame->cmds.add(std::move(d));
-    std::string cid = id;
-    if (k != Key::Unknown) fUi.addShortcut({k, m, [this, cid] { fFrame->cmds.run(cid); }, title});
   };
   auto mx = [this](std::function<void(ui::MixerPanel*)> f) {
     return [this, f] {
@@ -229,7 +221,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   C("edit.undo", "Undo", "Edit", [this] { if (!fArr->undoRedo(false)) fUi.notify("Nothing to undo", 0); }, Key::Z, kPrimary);
   C("edit.redo", "Redo", "Edit", [this] { if (!fArr->undoRedo(true)) fUi.notify("Nothing to redo", 0); }, Key::Z, kPrimary | kShift);
-  C("view.mixer", "Mixer window", "View", [this] { if (fArr->song()) { showArrangement(true); fArr->toggleMixer(); } }, Key::M, kShift);
+  C("view.mixer", "Mixer window", "View", [this] { if (fArr->song()) { showArrangement(true); fArr->toggleMixer(); } });
   C("mix.vca", "VCA faders", "View", mx([](ui::MixerPanel* m) { m->openVca(); }));
   C("mix.snaps", "Mix snapshots", "View", mx([](ui::MixerPanel* m) { m->openSnapshots(); }));
   C("mix.routing", "Routing map", "View", mx([](ui::MixerPanel* m) { m->openRouting(); }));
@@ -255,6 +247,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   wireSettings();
+  ease::installKeys(*this);          // task EASE: the key table, the palette's finders
   workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)
 }
 
@@ -486,7 +479,7 @@ std::vector<Menu> AppCore::menus() {
       {"View",
        {{"Show Performance HUD", Command::ToggleHud, Key::H, true},
         {""},
-        {"Arrangement", Command::ShowArrangement, Key::Num3},
+        {"Arrangement", Command::ShowArrangement},
         {"Next Theme", Command::NextTheme, Key::T, true},
         {"Command Palette…", Command::Palette, Key::K},
         {"Performance…", Command::Performance},
@@ -549,17 +542,12 @@ void AppCore::pinch(const PinchEvent& e) {
 
 void AppCore::key(const KeyEvent& e) {
   if (fUi.key(e)) return;
+  // nothing has the keyboard and no window is open: the arrangement takes the key
+  if (e.down && !fUi.focused() && !fUi.topLayer() && !fArr->hidden() && fArr->key(e)) return;
   if (!e.down || !(e.mods & kPrimary)) {
     if (e.down && e.key == Key::F11) command(Command::FullScreen);
     return;
   }
-  // menu shortcuts also work without a menu bar (headless tests, full screen on Windows, the browser build)
-  for (const Menu& m : menus())
-    for (const MenuItem& it : m.items)
-      if (it.key == e.key && it.cmd != Command::None && it.shiftShortcut == bool(e.mods & kShift)) {
-        command(it.cmd);
-        return;
-      }
   // the toolkit test screens: only in test builds (Ilja 21 Dec), keys kept for the gallery/web checks
   const bool sh = e.mods & kShift;
   if (e.key == Key::Num1 && !sh) { command(Command::ShowGallery); return; }
@@ -607,7 +595,11 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
 }
 
 void AppCore::command(Command c) {
-  auto edit = [this](Key k) { fUi.key({true, false, k, kPrimary}); };  // the focused field does the edit
+  // the focused field does the edit; with nothing focused, the arrangement
+  auto edit = [this](Key k) {
+    const KeyEvent e{true, false, k, kPrimary};
+    if (!fUi.key(e) && !fUi.focused() && !fArr->hidden()) fArr->key(e);
+  };
   // a focused field other than the arrangement takes Undo / Redo itself
   auto editField = [this](Key k, uint32_t mods) {
     ui::View* f = fUi.focused();
@@ -637,7 +629,7 @@ void AppCore::command(Command c) {
       break;
     case Command::ShowGallery: if (!fGalleryRoot) break; showArrangement(false); fG.tabs->select(0); break;
     case Command::ShowShapes: if (!fGalleryRoot) break; showArrangement(false); fG.tabs->select(3); fG.shapes->start(); break;
-    case Command::ShowArrangement: showArrangement(true); break;
+    case Command::ShowArrangement: fFrame->cmds.run("view.arrangement"); break;
     // arrangement edits (stage 7); a focused text field keeps its own undo / clipboard keys
     case Command::Undo: if (!editField(Key::Z, 0)) fArr->undo(); break;
     case Command::Redo: if (!editField(Key::Z, kShift)) fArr->redo(); break;
@@ -648,8 +640,11 @@ void AppCore::command(Command c) {
     case Command::SaveAs: fFrame->cmds.run("file.saveAs"); break;
     case Command::Export: fFrame->cmds.run("file.export"); break;
     case Command::ImportAudio: fFrame->cmds.run("arr.placeAudio"); break;
-    case Command::Duplicate: fArr->duplicateSelection(); break;
-    case Command::Delete: fArr->deleteSelection(); break;
+    case Command::Duplicate: if (!editField(Key::D, 0)) fArr->duplicateSelection(); break;
+    case Command::Delete:  // the note editor or a text field deletes its own things
+      if (fUi.focused() && fUi.focused() != fArr && !fArr->hidden() && fUi.key({true, false, Key::Delete, 0})) break;
+      fArr->deleteSelection();
+      break;
     case Command::SplitAtPlayhead: fArr->splitAtPlayhead(); break;
     case Command::Glue: fArr->glueSelection(); break;
     case Command::NextTheme: fFrame->cmds.run("view.themeNext"); break;

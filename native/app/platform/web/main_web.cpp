@@ -59,6 +59,7 @@ fn::Key keyOf(const EmscriptenKeyboardEvent* e) {
   if (c == "End") return fn::Key::End;
   if (c == "PageUp") return fn::Key::PageUp;
   if (c == "PageDown") return fn::Key::PageDown;
+  if (c == "F6") return fn::Key::F6;
   if (c == "F11") return fn::Key::F11;
   if (c == "Equal" || c == "NumpadAdd") return fn::Key::Plus;
   if (c == "Minus" || c == "NumpadSubtract") return fn::Key::Minus;

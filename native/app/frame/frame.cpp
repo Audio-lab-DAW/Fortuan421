@@ -122,6 +122,9 @@ void AppFrame::shutdown() {
   if (fDown) return;
   fDown = true;
   if (!fSafe) prefs.save();
+  Json last = Json::array();
+  for (auto& id : cmds.recent()) last.push(Json(id));
+  session.extra.set("recentCommands", last);
   fn::frame::saveSession(fHost.settingsDir(), session);
   guard.finish();
 }

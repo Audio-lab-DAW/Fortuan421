@@ -47,6 +47,16 @@ int fuzzyScore(const std::string& q, const std::string& text) {
   return score;
 }
 
+bool wordsIn(const std::string& q, const std::string& text) {
+  const std::string a = lower(q), b = lower(text);
+  for (size_t i = 0; i < a.size();) {
+    const size_t e = std::min(a.find(' ', i), a.size());
+    if (e > i && b.find(a.substr(i, e - i)) == std::string::npos) return false;
+    i = e + 1;
+  }
+  return true;
+}
+
 CommandDef& Registry::add(CommandDef c) {
   for (auto& e : fCmds)
     if (e.id == c.id) { e = std::move(c); return e; }
@@ -62,12 +72,15 @@ const CommandDef* Registry::find(const std::string& id) const {
 bool Registry::run(const std::string& id) {
   const CommandDef* c = find(id);
   if (!c || !c->run || (c->enabled && !c->enabled())) return false;
-  fRecent.erase(std::remove(fRecent.begin(), fRecent.end(), id), fRecent.end());
-  fRecent.insert(fRecent.begin(), id);
-  if (fRecent.size() > 20) fRecent.pop_back();
   auto f = c->run;  // the command may re-register commands
   f();
   return true;
+}
+
+void Registry::used(const std::string& id) {
+  fRecent.erase(std::remove(fRecent.begin(), fRecent.end(), id), fRecent.end());
+  fRecent.insert(fRecent.begin(), id);
+  if (fRecent.size() > 20) fRecent.pop_back();
 }
 
 std::vector<Match> Registry::search(const std::string& q, size_t limit) const {
@@ -111,6 +124,11 @@ std::string Registry::shortcutText(Key key, uint32_t mods) {
     case Key::Right: k = "→"; break;
     case Key::Up: k = "↑"; break;
     case Key::Down: k = "↓"; break;
+    case Key::Home: k = "Home"; break;
+    case Key::End: k = "End"; break;
+    case Key::PageUp: k = "PageUp"; break;
+    case Key::PageDown: k = "PageDown"; break;
+    case Key::F6: k = "F6"; break;
     case Key::F11: k = "F11"; break;
     case Key::Comma: k = ","; break;
     case Key::Plus: k = "+"; break;
@@ -154,7 +172,7 @@ std::vector<ui::MenuItem> Registry::menuFor(const std::string& group) const {
 void Registry::install(Window& w) {
   std::vector<Shortcut> list;
   for (auto& c : fCmds) {
-    if (c.key == Key::Unknown) continue;
+    if (c.key == Key::Unknown || !c.where.empty()) continue;  // an area's own keys: the area asks keyed()
     std::string id = c.id;
     list.push_back({c.key, c.mods, [this, id] { run(id); }, c.title, "cmd"});
   }
@@ -167,11 +185,42 @@ bool Registry::remove(const std::string& id) {
   return false;
 }
 
+bool Registry::clash(const CommandDef& a, const CommandDef& b) {
+  return a.key != Key::Unknown && a.key == b.key && a.mods == b.mods && (a.where.empty() || b.where.empty() || a.where == b.where);
+}
+
+const CommandDef* Registry::keyed(const std::string& where, Key key, uint32_t mods) const {
+  if (key == Key::Unknown) return nullptr;
+  mods &= kPrimary | kShift | kAlt;
+  for (auto& c : fCmds) if (c.key == key && c.mods == mods && c.where == where) return &c;
+  return nullptr;
+}
+
+bool Registry::setKey(const std::string& id, Key key, uint32_t mods, const std::string& where) {
+  for (auto& c : fCmds)
+    if (c.id == id) { c.key = key; c.mods = mods; c.where = where; return true; }
+  return false;
+}
+
+std::string Registry::keyText(const std::string& id) const {
+  const CommandDef* c = find(id);
+  return c ? shortcutText(c->key, c->mods) : "";
+}
+
+std::vector<Found> Registry::findThings(const std::string& q, size_t limit) const {
+  std::vector<Found> r;
+  if (q.size() < 2) return r;
+  for (auto& f : finders) f(q, r);
+  std::stable_sort(r.begin(), r.end(), [](const Found& a, const Found& b) { return a.score > b.score; });
+  if (r.size() > limit) r.resize(limit);
+  return r;
+}
+
 std::vector<std::string> Registry::conflicts() const {
   std::vector<std::string> r;
   for (size_t i = 0; i < fCmds.size(); ++i)
     for (size_t j = i + 1; j < fCmds.size(); ++j)
-      if (fCmds[i].key != Key::Unknown && fCmds[i].key == fCmds[j].key && fCmds[i].mods == fCmds[j].mods)
+      if (clash(fCmds[i], fCmds[j]))
         r.push_back(fCmds[i].id + " / " + fCmds[j].id);
   return r;
 }
@@ -180,23 +229,34 @@ std::vector<std::string> Registry::conflicts() const {
 
 namespace {
 
+// one line of the palette: a command, or something that was found
+struct Hit {
+  std::string title, group, key, id;  // id "" = a found thing
+  std::function<void()> run;
+  bool enabled = true;
+  int score = 0;
+  bool whole = false;  // every typed word is in it, not just the letters
+};
+
 class Row : public View {
  public:
   Row(std::function<void()> click) : fClick(std::move(click)) {
     row().alignItems(1).gap(10).padding(5, 10);
     fTitle = add<Label>("", 3, Label::Ink);
-    fTitle->grow();
+    fTitle->lines(1);
+    fTitle->grow().shrink(1);
     fGroup = add<Label>("", 1, Label::Mut);
     fKey = add<Label>("", 1, Label::Unit);
     fKey->mono();
   }
-  void set(const CommandDef& c, bool sel, bool enabled) {
+  void set(const Hit& c, bool sel) {
     if (fTitle->text() != c.title) fTitle->setText(c.title);
     if (fGroup->text() != c.group) fGroup->setText(c.group);
-    std::string k = Registry::shortcutText(c.key, c.mods);
-    if (fKey->text() != k) fKey->setText(k);
-    if (fSel != sel || fEn != enabled) { fSel = sel; fEn = enabled; invalidate(); }
-    fTitle->setRole(enabled ? Label::Ink : Label::Dis);
+    if (fKey->text() != c.key) fKey->setText(c.key);
+    if (fSel != sel || fEn != c.enabled) { fSel = sel; fEn = c.enabled; invalidate(); }
+    fTitle->setRole(c.enabled ? Label::Ink : Label::Dis);
+    fGroup->setRole(sel ? Label::Ink : Label::Mut);  // grey and orange are hard to read on the blue line
+    fKey->setRole(sel ? Label::Ink : Label::Unit);
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     if (!fSel && !hovered()) return;
@@ -211,78 +271,122 @@ class Row : public View {
   }
   std::string describe() const override { return fTitle->text(); }
   std::function<void()> fClick;
-  int index = 0;
 
  private:
   Label *fTitle, *fGroup, *fKey;
   bool fSel = false, fEn = true;
 };
 
+// The list shows kRows lines of all the results; wheel, arrows, Page Up / Down move through them. Only the lines on
+// screen are views, so a long result costs the same as a short one.
 class Palette : public Box {
  public:
-  static constexpr int kRows = 9;
+  static constexpr int kRows = 12;
   Palette(Registry& r, const std::string& init) : Box(Box::Panel2, 8, true), fReg(r) {
-    width(520).padding(10).gap(6);
+    width(560).padding(10).gap(6);
     outset = 14;
-    fField = add<TextField>(init, "Type a command…", 500);
-    fField->onChange = [this](const std::string&) { fSel = 0; refresh(); };
+    fField = add<TextField>(init, "Type a command, track, clip, section, device, sample or setting…", 540);
+    fField->onChange = [this](const std::string&) { fSel = fTop = 0; search(); };
     fField->onEnter = [this](const std::string&) { runSel(); };
     fList = add<View>();
     for (int i = 0; i < kRows; ++i) {
       Row* row = fList->add<Row>(std::function<void()>{});
-      row->index = i;
-      row->fClick = [this, i] { fSel = i; runSel(); };
+      row->fClick = [this, i] { fSel = fTop + i; runSel(); };
     }
-    fEmpty = add<Label>("No command matches", 2, Label::Mut);
-    refresh();
+    fEmpty = add<Label>("Nothing matches", 2, Label::Mut);
+    fCount = add<Label>("", 1, Label::Mut);
+    search();
   }
   void focusField() { window()->focus(fField); }
   bool key(const KeyEvent& e) override {
     if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
-    if (e.key == Key::Down || (e.key == Key::Tab && !(e.mods & kShift))) { move(1); return true; }
-    if (e.key == Key::Up || e.key == Key::Tab) { move(-1); return true; }
+    if (e.key == Key::Down || (e.key == Key::Tab && !(e.mods & kShift))) { move(1, true); return true; }
+    if (e.key == Key::Up || e.key == Key::Tab) { move(-1, true); return true; }
+    if (e.key == Key::PageDown) { move(kRows - 1, false); return true; }
+    if (e.key == Key::PageUp) { move(1 - kRows, false); return true; }
     if (e.key == Key::Enter) { runSel(); return true; }
     return false;  // typing goes to the focused field
   }
-  const std::vector<Match>& matches() const { return fMatches; }
-  int selected() const { return fSel; }
-  TextField* field() const { return fField; }
+  bool scroll(const ScrollEvent& e, SkPoint) override {
+    fWheel += e.dy;
+    const int n = (int)(fWheel / 24);
+    if (!n) return true;
+    fWheel -= n * 24;
+    const int top = std::clamp(fTop - n, 0, std::max(0, (int)fHits.size() - kRows));
+    if (top != fTop) { fTop = top; show(); }
+    return true;
+  }
+  void paintOver(SkCanvas* c, const Ctx& x) override {
+    const int n = (int)fHits.size();
+    if (n <= kRows) return;
+    const SkRect l = fList->frame();
+    const float h = std::max(24.f, l.height() * kRows / n), y = l.top() + (l.height() - h) * fTop / (n - kRows);
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(withAlpha(x.th.lab, 0.5f));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(l.right() + 3, y, 4, h), 2, 2), p);
+  }
+  std::string describe() const override { return "palette"; }
 
  private:
-  void move(int d) {
-    int n = (int)std::min<size_t>(fMatches.size(), kRows);
+  void move(int d, bool wrap) {
+    const int n = (int)fHits.size();
     if (!n) return;
-    fSel = (fSel + d + n) % n;
-    refresh();
+    fSel = wrap ? (fSel + d + n) % n : std::clamp(fSel + d, 0, n - 1);
+    fTop = std::clamp(fTop, fSel - kRows + 1, fSel);
+    show();
   }
-  void refresh() {
-    fMatches = fReg.search(fField->value(), kRows);
+  void search() {
+    fHits.clear();
+    const std::string& q = fField->value();
+    for (const Match& m : fReg.search(q, 2000)) {
+      const CommandDef& c = *m.cmd;
+      fHits.push_back({c.title, c.group, Registry::shortcutText(c.key, c.mods), c.id, nullptr, !c.enabled || c.enabled(), m.score,
+                       wordsIn(q, c.group + " " + c.title + " " + c.keywords)});
+    }
+    auto found = fReg.findThings(q);
+    if (!found.empty()) {
+      for (Found& f : found) {
+        const bool whole = wordsIn(q, f.kind + " " + f.title);
+        fHits.push_back({std::move(f.title), std::move(f.kind), "", "", std::move(f.run), true, f.score, whole});
+      }
+      std::stable_sort(fHits.begin(), fHits.end(), [](const Hit& a, const Hit& b) { return a.score > b.score; });
+    }
+    // scattered letters ("nxt thm") only count when nothing holds the typed words
+    if (!q.empty() && std::any_of(fHits.begin(), fHits.end(), [](const Hit& h) { return h.whole; }))
+      fHits.erase(std::remove_if(fHits.begin(), fHits.end(), [](const Hit& h) { return !h.whole; }), fHits.end());
+    show();
+  }
+  void show() {
+    const int n = (int)fHits.size();
     for (int i = 0; i < kRows; ++i) {
       Row* r = static_cast<Row*>(fList->children()[i].get());
-      bool has = i < (int)fMatches.size();
-      r->setHidden(!has);
-      if (has) {
-        const CommandDef& c = *fMatches[i].cmd;
-        r->set(c, i == fSel, !c.enabled || c.enabled());
-      }
+      const int k = fTop + i;
+      r->setHidden(k >= n);
+      if (k < n) r->set(fHits[k], k == fSel);
     }
-    fEmpty->setHidden(!fMatches.empty());
+    fEmpty->setHidden(n > 0);
+    fCount->setHidden(n <= kRows);
+    if (n > kRows) fCount->setText(std::to_string(fTop + 1) + " to " + std::to_string(fTop + kRows) + " of " + std::to_string(n));
     relayout();
+    invalidate();
   }
   void runSel() {
-    if (fSel < 0 || fSel >= (int)fMatches.size()) return;
-    std::string id = fMatches[fSel].cmd->id;
+    if (fSel < 0 || fSel >= (int)fHits.size()) return;
+    Hit h = fHits[fSel];
     Registry& r = fReg;
     Window* w = window();
     w->closeLayer(this);
-    r.run(id);
+    if (h.id.empty()) { if (h.run) h.run(); }
+    else { r.used(h.id); r.run(h.id); }
   }
   Registry& fReg;
   TextField* fField;
   View* fList;
-  Label* fEmpty;
-  std::vector<Match> fMatches;
-  int fSel = 0;
+  Label *fEmpty, *fCount;
+  std::vector<Hit> fHits;
+  int fSel = 0, fTop = 0;
+  float fWheel = 0;
 };
 
 }  // namespace

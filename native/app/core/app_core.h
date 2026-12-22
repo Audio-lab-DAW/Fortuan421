@@ -22,6 +22,7 @@
 
 namespace fn {
 namespace bench { class B1Runner; }
+namespace smp { class SamplesFeature; }
 
 class AppCore {
  public:
@@ -90,6 +91,7 @@ class AppCore {
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
+  smp::SamplesFeature* samples() const { return fSmp; }  // the sample library and the clip log (null without a window root)
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
@@ -110,6 +112,7 @@ class AppCore {
   Host& fHost;
   TextKit fText;
   ui::Window fUi;
+  smp::SamplesFeature* fSmp = nullptr;
   ui::Gallery fG;
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;

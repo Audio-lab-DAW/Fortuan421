@@ -224,6 +224,7 @@ class ArrangeScreen : public View, public ClipsHost {
 
   bool tick(double now) override;
   bool key(const KeyEvent& e) override;
+  std::function<bool(const KeyEvent&)> areaKey;  // task EASE: the registry's keys of the arrangement (ease/keys.cpp)
   bool canFocus() const override { return true; }
 
   // ---- the piano roll (stage 10), docked under the tracks

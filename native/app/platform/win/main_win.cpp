@@ -96,6 +96,7 @@ fn::Key keyOf(WPARAM vk) {
     case VK_END: return fn::Key::End;
     case VK_PRIOR: return fn::Key::PageUp;
     case VK_NEXT: return fn::Key::PageDown;
+    case VK_F6: return fn::Key::F6;
     case VK_F11: return fn::Key::F11;
     case VK_OEM_PLUS: case VK_ADD: return fn::Key::Plus;
     case VK_OEM_MINUS: case VK_SUBTRACT: return fn::Key::Minus;

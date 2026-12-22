@@ -172,7 +172,7 @@ void apply() {
     const frame::CommandDef* c = R.find(id);
     if (!c || !parseKey(text, k, m)) continue;
     for (auto& other : R.all())  // whoever has the key now loses it
-      if (other.id != id && other.key == k && other.mods == m && !d.keys.count(other.id)) {
+      if (other.id != id && !d.keys.count(other.id) && [&] { frame::CommandDef mine = *c; mine.key = k; mine.mods = m; return frame::Registry::clash(mine, other); }()) {
         S.orig[other.id] = {other.key, other.mods};
         frame::CommandDef x = other;
         x.key = Key::Unknown;
@@ -419,7 +419,7 @@ bool parseKey(const std::string& text, Key& key, uint32_t& mods) {
     else {
       static const std::map<std::string, Key> N = {{"space", Key::Space}, {"enter", Key::Enter}, {"return", Key::Enter}, {"home", Key::Home},
         {"end", Key::End}, {"delete", Key::Delete}, {"backspace", Key::Backspace}, {"left", Key::Left}, {"right", Key::Right},
-        {"up", Key::Up}, {"down", Key::Down}, {"pageup", Key::PageUp}, {"pagedown", Key::PageDown}, {"f11", Key::F11},
+        {"up", Key::Up}, {"down", Key::Down}, {"pageup", Key::PageUp}, {"pagedown", Key::PageDown}, {"f6", Key::F6}, {"f11", Key::F11},
         {"plus", Key::Plus}, {"minus", Key::Minus}, {"comma", Key::Comma}};
       auto it = N.find(l);
       if (it == N.end()) return false;
@@ -438,7 +438,7 @@ std::string keyText(Key key, uint32_t mods) {
   if (char c = keyChar(key)) return s + c;
   static const std::map<Key, const char*> N = {{Key::Space, "Space"}, {Key::Enter, "Enter"}, {Key::Home, "Home"}, {Key::End, "End"},
     {Key::Delete, "Delete"}, {Key::Backspace, "Backspace"}, {Key::Left, "Left"}, {Key::Right, "Right"}, {Key::Up, "Up"},
-    {Key::Down, "Down"}, {Key::PageUp, "PageUp"}, {Key::PageDown, "PageDown"}, {Key::F11, "F11"}, {Key::Comma, ","}};
+    {Key::Down, "Down"}, {Key::PageUp, "PageUp"}, {Key::PageDown, "PageDown"}, {Key::F6, "F6"}, {Key::F11, "F11"}, {Key::Comma, ","}};
   auto it = N.find(key);
   return it == N.end() ? "" : s + it->second;
 }

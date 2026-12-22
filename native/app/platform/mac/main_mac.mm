@@ -72,6 +72,7 @@ fn::Key keyOf(NSEvent* e) {
     case 119: return fn::Key::End;
     case 116: return fn::Key::PageUp;
     case 121: return fn::Key::PageDown;
+    case 97: return fn::Key::F6;
     case 103: return fn::Key::F11;
     default: break;
   }

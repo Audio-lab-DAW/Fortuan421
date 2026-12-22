@@ -21,7 +21,17 @@ struct CommandDef {
   std::function<void()> run;
   std::function<bool()> enabled;  // null = always
   std::function<bool()> checked;  // null = not a toggle
-  bool palette = true;            // false = hidden from the palette (menu-only items)
+  bool palette = true;            // false = hidden from the palette (menu-only items, second names of another command)
+  // where the key works: "" = everywhere; "arrange" / "notes" = only while that area has the keyboard (that area asks
+  // Registry::keyed). The same key may do one job in each area, never two in one.
+  std::string where;
+};
+
+// something that is not a command but can be found in the palette: a track, a clip, a section, a device, a sample, a setting
+struct Found {
+  std::string title, kind;   // "Lead vocal", "Track"
+  std::function<void()> run;
+  int score = 0;
 };
 
 struct Match {
@@ -38,11 +48,25 @@ class Registry {
   const std::vector<CommandDef>& all() const { return fCmds; }
   // Ranked by fuzzy match on title, group and keywords; empty query = recently run first, then the rest by group.
   std::vector<Match> search(const std::string& query, size_t limit = 50) const;
+  // the other things the palette finds (from two letters on), best first
+  std::vector<std::function<void(const std::string& query, std::vector<Found>& out)>> finders;
+  std::vector<Found> findThings(const std::string& query, size_t limit = 60) const;
+  // the commands picked in the palette last, newest first (keys and buttons do not count; kept in the session file, so the palette still knows them after a restart)
+  const std::vector<std::string>& recent() const { return fRecent; }
+  void used(const std::string& id);
+  void setRecent(std::vector<std::string> r) { fRecent = std::move(r); }
   std::vector<std::string> groups() const;
   std::vector<ui::MenuItem> menuFor(const std::string& group) const;  // ui menu items, in registration order
   // Puts every shortcut on the window (call again after adding commands: it replaces the earlier ones).
   void install(ui::Window& w);
   static std::string shortcutText(Key key, uint32_t mods);  // "⌘⇧K" on Mac, "Ctrl+Shift+K" elsewhere
+  // the command whose key this is in the area `where` ("arrange", "notes"); null = none
+  const CommandDef* keyed(const std::string& where, Key key, uint32_t mods) const;
+  bool setKey(const std::string& id, Key key, uint32_t mods, const std::string& where = "");  // false = no such command
+  // both have a key, it is the same one, and there is an area where both would answer
+  static bool clash(const CommandDef& a, const CommandDef& b);
+  // the shortcut of a command as shown ("" = none); a second name of a command shows the key of the first
+  std::string keyText(const std::string& id) const;
   // Two commands with the same shortcut: returned as "idA / idB" pairs (a test keeps this empty).
   std::vector<std::string> conflicts() const;
 
@@ -51,6 +75,7 @@ class Registry {
   std::vector<std::string> fRecent;  // newest first
 };
 
+bool wordsIn(const std::string& query, const std::string& text);  // every word of the query is somewhere in the text
 int fuzzyScore(const std::string& query, const std::string& text);  // -1 = no match; higher = better
 
 // The palette: a modal box with a search field and the best matches; Up/Down, Enter runs, Escape closes.

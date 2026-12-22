@@ -162,6 +162,12 @@ jobs:
           set -o pipefail
           build/fortuan_native_workshop_test --out nui-out/workshop | tee workshop.txt
           { echo "### Linux workshop"; echo; echo '```'; grep -v '^ok' workshop.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keys and palette (one key per job, palette finds everything, docs/commands.md; task W1-F)
+        run: |
+          set -o pipefail
+          build/fortuan_native_ease_test --out nui-out/ease --commands nui-out/commands.md | tee ease.txt
+          { echo "### Linux keys and palette"; echo; echo '```'; grep -v '^ok' ease.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          diff -q docs/commands.md nui-out/commands.md || echo "::warning title=docs/commands.md is old::make it again: fortuan_native_ease_test --out DIR --commands docs/commands.md"
       - name: Last parity commands (device A/B, renders, nudge, linked clips, note chance, automation range; task NGP7)
         run: |
           set -o pipefail
@@ -221,6 +227,7 @@ jobs:
           build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons
           build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop
+          build/Release/fortuan_native_ease_test.exe --out nui-out/ease
           build/Release/fortuan_native_ngp7_test.exe --out nui-out/ngp7
           build/Release/fortuan_native_ngp8_test.exe --out nui-out/ngp8
       - name: Arrangement checks (stage 6)

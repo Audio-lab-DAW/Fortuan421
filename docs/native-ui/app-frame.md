@@ -28,6 +28,7 @@ crash offer (safe mode / start normally) -> else reopen the last project (Settin
 ## Not done yet (honest list)
 - The platform layers do not supply `UpdateIO` (HTTP fetch, download, installer launch), so Check for updates says "not available in this build". The feed name used is
   `fortuan-native-manifest.json` on the `fortuan-native-preview` release: nothing publishes it yet.
+- Keys (native/app/ease/keys.cpp): every default key is one row of `kKeys` (command id, key, area). Never call `addShortcut` or test a letter in a view: add the command, then a row. An area key (arrange, notes) wins over nothing: a key belongs to one job, and ease_test fails on a clash. The palette's finders (tracks, clips, sections, devices, samples, settings) live there too.
 - Native menu bar is still `AppCore::menus()` (Command enum); the registry feeds in-app menus and the palette. Moving the bar to the registry needs a platform change.
 - VoiceOver / UI Automation bridges are not written (the tree and the announce hook exist). Real VoiceOver needs the Mac layer.
 - Every Settings row is read by the app (task WLP): most are applied in core/app_settings.cpp, and tests/settings_test.cpp fails for a row whose id no source file names. Autosave writes `<settings>/autosave/<song>.421` on edits and when the app goes back, never while playing; a save keeps the old file in `song backups`. The page's decided old looks are dropped on purpose.

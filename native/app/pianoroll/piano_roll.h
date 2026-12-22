@@ -110,6 +110,7 @@ class PianoRoll : public View {
   std::string exportMidi(bool wholeSong);
   // the keyboard piano (QWERTY): which pitches each held key sounds
   bool key(const KeyEvent& e) override;
+  std::function<bool(const KeyEvent&)> areaKey;  // task EASE: the registry's keys of the note editor (ease/keys.cpp)
   bool keyUp(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   std::vector<int> heldPitches() const;

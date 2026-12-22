@@ -541,13 +541,13 @@ int main(int argc, char** argv) {
     check(M->strips().size() == n0, "Touch: the strips stay while writing");
     A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
   }
-  // Shift+M (the page's key) opens and closes the Mixer too
-  app.key({true, false, Key::M, kShift});
+  // X is the Mixer's one key (Shift+M shows and hides the Map)
+  app.key({true, false, Key::X, 0});
   frame();
-  check(M->hidden(), "Shift+M closes the Mixer");
-  app.key({true, false, Key::M, kShift});
+  check(M->hidden(), "X closes the Mixer");
+  app.key({true, false, Key::X, 0});
   settle(0.2);
-  check(!M->hidden(), "Shift+M opens it again");
+  check(!M->hidden(), "X opens it again");
 
   // close
   app.key({true, false, Key::X, 0});
