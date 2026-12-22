@@ -98,6 +98,7 @@ class PianoRoll : public View {
   void pushToArrange();     // the piano roll zoomed / scrolled in time
   // Capture (the page's Capture button, capture-button.md): every note played on the keyboard piano (and, from stage
   // 12, a MIDI controller) is remembered; Capture turns the last phrase into a new MIDI clip on this track.
+  void keyPlayed(int pitch, bool on);              // the keyboard piano: sound, Capture, Record
   void notePlayed(int pitch, float vel, bool on);  // feed for any live note source
   struct Played { double t = 0, beat = -1, len = 0; int p = 60; float v = 0.8f; bool open = true; };
   std::vector<Played> played;

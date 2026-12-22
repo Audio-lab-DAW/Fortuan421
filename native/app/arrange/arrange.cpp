@@ -167,11 +167,30 @@ void ArrangeScreen::syncLiveTracks() {
   if (!fSong) return;
   std::vector<std::string> ids;
   if (selTrack >= 0 && selTrack < (int)fSong->tracks.size()) ids.push_back(fSong->tracks[selTrack].id);
-  if (fTrackIndex.count(armTrack)) ids.push_back(armTrack);
+  for (const std::string& id : fArmed) if (fTrackIndex.count(id)) ids.push_back(id);
   int ti, ci;
   if (fPiano && fPiano->isOpen() && fSong->findClip(fPiano->clipId, ti, ci)) ids.push_back(fSong->tracks[ti].id);
   if (moreLive) moreLive(ids);
   fEngine->liveTracks(std::move(ids));
+}
+
+void ArrangeScreen::arm(const std::string& id, bool on) {
+  if (id.empty() || !(on ? fArmed.insert(id).second : fArmed.erase(id) > 0)) return;
+  if (fHeaders) fHeaders->invalidate();
+  syncLiveTracks();
+  if (onArmed) onArmed();
+}
+void ArrangeScreen::disarmAll() {
+  if (fArmed.empty()) return;
+  fArmed.clear();
+  if (fHeaders) fHeaders->invalidate();
+  syncLiveTracks();
+  if (onArmed) onArmed();
+}
+void ArrangeScreen::played(const std::string& track, int p, float v, bool on, double age) {
+  if (onPlayed) onPlayed(track, p, v, on, age);
+  // the open piano roll's own Capture list (its Capture button counts them)
+  if (fPiano && fPiano->isOpen() && fPiano->trackId == track) fPiano->notePlayed(p, v, on);
 }
 
 bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
@@ -195,6 +214,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fV.ppb = std::clamp(w / std::min(fSong->endBeat + 8, 256.0), 2.0, 60.0);
   fCursor = fBeat = 0;
   sel.clear();
+  fArmed.clear();
   selTrack = 0;
   fTimeline->dropPictures();
   fName->setText(fSong->name);
@@ -656,6 +676,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));
   }
   if (fS->timelineOver) fS->timelineOver(c, bounds(), fS->fV.x0, fS->fV.ppb);
+  if (fS->recordOver) fS->recordOver(c, bounds());
 }
 
 void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {

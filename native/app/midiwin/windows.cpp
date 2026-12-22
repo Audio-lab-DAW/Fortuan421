@@ -46,6 +46,8 @@ std::string ago(double s) {
   return b;
 }
 
+std::string noteCount(size_t n) { return std::to_string(n) + (n == 1 ? " note" : " notes"); }
+
 std::string trackLabel(Hub& h, const std::string& id) {
   if (h.sink) { int i = h.sink->indexOf(id); if (i >= 0) return h.sink->trackName(i); }
   return id.empty() ? "Played notes" : id;
@@ -61,7 +63,8 @@ const SkColor kKeyCols[] = {0xffffb36b, 0xff7fd0ff, 0xffc49bff, 0xffff8fb1, 0xff
 // the ghost of the dragged notes: a clip-shaped box over everything, transparent to the pointer
 class CapGhost : public View {
  public:
-  CapGhost(const CapturedClip& c) : fC(c) { width(120).height(40); }
+  CapGhost(const CapturedClip& c) : fC(c), fText(noteCount(c.notes.size())) { width(120).height(40); }
+  CapGhost(std::vector<float> peaks, const std::string& text) : fPeaks(std::move(peaks)), fText(text) { width(120).height(40); }
   bool hitSelf(SkPoint) const override { return false; }
   void setLook(float w, float h, bool over) {
     if (std::fabs(w - fW) > 0.5f || std::fabs(h - fHt) > 0.5f) { fW = w; fHt = h; width(w).height(h); relayout(); }
@@ -78,6 +81,16 @@ class CapGhost : public View {
     p.setColor(withAlpha(x.th.accent, fOver ? 1.f : 0.6f));
     c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.75f, 0.75f), 4, 4), p);
     p.setStyle(SkPaint::kFill_Style);
+    if (!fPeaks.empty()) {
+      p.setColor(x.th.accent);
+      const float w = (b.width() - 4) / (float)fPeaks.size(), mid = b.height() / 2;
+      for (size_t i = 0; i < fPeaks.size(); ++i) {
+        const float h = std::max(0.5f, std::min(1.f, fPeaks[i]) * (mid - 4));
+        c->drawRect(SkRect::MakeXYWH(2 + (float)i * w, mid - h, std::max(1.f, w), 2 * h), p);
+      }
+      drawText(c, x, fText, 6, b.height() - 4, 9, x.th.ink);
+      return;
+    }
     int lo = 127, hi = 0;
     for (auto& n : fC.notes) { lo = std::min(lo, n.p); hi = std::max(hi, n.p); }
     if (hi < lo || fC.len <= 0) return;
@@ -88,19 +101,99 @@ class CapGhost : public View {
       float yy = 4 + (hi - n.p) / float(hi - lo + 1) * (b.height() - 8);
       c->drawRect(SkRect::MakeLTRB(xa, yy, std::max(xa + 1.5f, xb), yy + nh), p);
     }
-    drawText(c, x, std::to_string(fC.notes.size()) + " notes", 6, b.height() - 4, 9, x.th.ink);
+    drawText(c, x, fText, 6, b.height() - 4, 9, x.th.ink);
   }
 
  private:
   CapturedClip fC;
+  std::vector<float> fPeaks;
+  std::string fText;
   float fW = 120, fHt = 40;
   bool fOver = false;
 };
 
+// a part on its way out of a Capture window (notes or sound): past 6 px a ghost follows the pointer over the arrangement
+// and the window fades; let go, it says where. Used by the lanes and by the history's takes.
+class OutDrag {
+ public:
+  OutDrag(Hub& h, View* own) : fH(h), fOwn(own) {}
+  ~OutDrag() { drop(); }
+  std::function<std::unique_ptr<CapGhost>(double& beats)> make;  // the ghost and its length; null = nothing to drag
+  void press(SkPoint w) { fOn = true; fShown = false; fDown = w; }
+  bool on() const { return fOn; }
+  bool shown() const { return fShown; }
+  void move(SkPoint w) {
+    if (!fOn) return;
+    if (!fShown) {
+      if (std::hypot(w.x() - fDown.x(), w.y() - fDown.y()) <= 6) return;
+      auto g = make(fBeats);
+      if (!g) { fOn = false; return; }
+      fShown = true;
+      fGhost = fOwn->window()->openLayer(std::move(g), w, false, false);
+      fade(0.12f);  // see the arrangement under it while dragging (the web hides the window)
+    }
+    const Hub::DropSpot d = fH.dropAt ? fH.dropAt(w) : Hub::DropSpot{};
+    auto* g = static_cast<CapGhost*>(fGhost);
+    if (d.ok) {
+      g->setLook(std::clamp((float)(fBeats * d.ppb), 24.f, std::max(24.f, d.row.width())), std::max(16.f, d.row.height() - 4), true);
+      fOwn->window()->placeLayer(fGhost, {d.row.left(), d.row.top() + 2});
+    } else {
+      g->setLook(120, 40, false);
+      fOwn->window()->placeLayer(fGhost, {w.x() + 8, w.y() + 8});
+    }
+  }
+  // true = it was dropped where a clip can go: d says where (no arrangement to aim at: the playhead's bar, selected track)
+  bool release(SkPoint w, Hub::DropSpot& d) {
+    const bool was = fShown;
+    fOn = fShown = false;
+    drop();
+    if (!was) return false;
+    fade(1);
+    if (fH.dropAt) { d = fH.dropAt(w); return d.ok; }
+    d.track = fH.sink ? fH.sink->selectedTrack() : -1;
+    d.beat = fH.sink ? std::floor(fH.sink->playhead() / 4) * 4 : 0;
+    return true;
+  }
+
+ private:
+  void fade(float a) {
+    View* v = fOwn;
+    while (v->parent()) v = v->parent();
+    v->alpha = a;
+    v->invalidate();
+  }
+  void drop() {
+    if (fGhost && fOwn->window() && fOwn->window()->hasLayer(fGhost)) fOwn->window()->closeLayer(fGhost);
+    fGhost = nullptr;
+  }
+  Hub& fH;
+  View* fOwn;
+  bool fOn = false, fShown = false;
+  SkPoint fDown{0, 0};
+  double fBeats = 4;
+  View* fGhost = nullptr;
+};
+
+// the notes as they will lie in the clip: timing from the first one, the drop says where
+CapturedClip dragClip(Hub& h, const std::vector<uint64_t>& ids) {
+  const bool keep = h.ring.set.atPlayhead;
+  h.ring.set.atPlayhead = true;
+  CapturedClip C = h.ring.build(ids, h.sink ? h.sink->bpm() : 120);
+  h.ring.set.atPlayhead = keep;
+  return C;
+}
+
 class CapLanes : public View {
  public:
-  explicit CapLanes(Hub& h) : fH(h) { height(4 * kLane); }
-  ~CapLanes() override { dropGhost(); }
+  explicit CapLanes(Hub& h) : fH(h), fOut(h, this) {
+    height(4 * kLane);
+    fOut.make = [this](double& beats) -> std::unique_ptr<CapGhost> {
+      CapturedClip C = dragClip(fH, fH.ring.betweenClock(selTrack, selA, selB));
+      if (C.notes.empty()) return nullptr;
+      beats = C.len;
+      return std::make_unique<CapGhost>(C);
+    };
+  }
   static constexpr float kLane = 58, kHead = 96;
   std::function<void()> onSel;
   std::function<void(const std::string&)> onDropped;  // a drag-out placed notes (the message)
@@ -128,7 +221,6 @@ class CapLanes : public View {
   }
   double timeAt(float x, double R) const { return R - (laneW() - (x - kHead)) / laneW() * len(); }
   float xAt(double c, double R) const { return kHead + laneW() - (float)((R - c) / len()) * laneW(); }
-  bool dragging() const { return fOut; }
 
   void paint(SkCanvas* c, const Ctx& x) override {
     double now = fH.now();
@@ -219,9 +311,7 @@ class CapLanes : public View {
       double v = timeAt(p.x(), rightOf(L[li], now));
       if (L[li] == selTrack && !std::isnan(selA) && v >= std::min(selA, selB) && v <= std::max(selA, selB) &&
           !fH.ring.betweenClock(selTrack, selA, selB).empty()) {
-        fOut = true;  // drag the chosen notes out
-        fOutOn = false;
-        fDown = {e.x, e.y};
+        fOut.press({e.x, e.y});  // drag the chosen notes out
         return true;
       }
       selTrack = L[li];
@@ -230,8 +320,15 @@ class CapLanes : public View {
       invalidate();
       return true;
     }
-    if (e.kind == PointerEvent::Move && fOut) { outMove({e.x, e.y}); return true; }
-    if (e.kind == PointerEvent::Up && fOut) { outUp({e.x, e.y}); return true; }
+    if (e.kind == PointerEvent::Move && fOut.on()) { fOut.move({e.x, e.y}); return true; }
+    if (e.kind == PointerEvent::Up && fOut.on()) {
+      Hub::DropSpot d;
+      if (!fOut.release({e.x, e.y}, d)) return true;  // dropped outside the arrangement: nothing changes
+      const std::string msg = fH.placeAt(fH.ring.betweenClock(selTrack, selA, selB), d.track, d.beat, selTrack);
+      selA = selB = NAN;
+      if (onDropped) onDropped(msg);
+      return true;
+    }
     if (e.kind == PointerEvent::Move && fDrag) { selB = timeAt(std::clamp(p.x(), kHead, bounds().width()), rightOf(selTrack, now)); invalidate(); return true; }
     if (e.kind == PointerEvent::Up && fDrag) {
       fDrag = false;
@@ -246,7 +343,6 @@ class CapLanes : public View {
     if (t - fLast >= 1 / 30.0) { fLast = t; invalidate(); }
     return true;
   }
-  View* ghost() const { return fGhost; }
   std::string describe() const override {
     char t[48];
     std::snprintf(t, sizeof t, "capture lanes back %.3f", mo);
@@ -254,62 +350,179 @@ class CapLanes : public View {
   }
 
  private:
-  View* panel() { View* v = this; while (v->parent()) v = v->parent(); return v; }
-  void outMove(SkPoint w) {
-    if (!fOutOn) {
-      if (std::hypot(w.x() - fDown.x(), w.y() - fDown.y()) <= 6) return;
-      auto ids = fH.ring.betweenClock(selTrack, selA, selB);
-      bool keep = fH.ring.set.atPlayhead;
-      fH.ring.set.atPlayhead = true;
-      CapturedClip C = fH.ring.build(ids, fH.sink ? fH.sink->bpm() : 120);
-      fH.ring.set.atPlayhead = keep;
-      if (C.notes.empty()) { fOut = false; return; }
-      fOutOn = true;
-      fClipLen = C.len;
-      fGhost = window()->openLayer(std::make_unique<CapGhost>(C), w, false, false);
-      panel()->alpha = 0.12f;  // see the arrangement under it while dragging (the web hides the window)
-      panel()->invalidate();
-    }
-    Hub::DropSpot d = fH.dropAt ? fH.dropAt(w) : Hub::DropSpot{};
-    auto* g = static_cast<CapGhost*>(fGhost);
-    if (d.ok) {
-      g->setLook(std::clamp((float)(fClipLen * d.ppb), 24.f, std::max(24.f, d.row.width())), std::max(16.f, d.row.height() - 4), true);
-      window()->placeLayer(fGhost, {d.row.left(), d.row.top() + 2});
-    } else {
-      g->setLook(120, 40, false);
-      window()->placeLayer(fGhost, {w.x() + 8, w.y() + 8});
-    }
+  Hub& fH;
+  OutDrag fOut;
+  bool fDrag = false;
+  double fLast = -1;
+};
+
+// the sound lane (task RECB): the last seconds of the mix or the input, in written time: it holds still in silence. Asks
+// for new peaks about seven times a second while it is open and listening, and repaints only when some came.
+class SoundLane : public View {
+ public:
+  explicit SoundLane(Hub& h) : fH(h), fOut(h, this) {
+    height(CapLanes::kLane);
+    fOut.make = [this](double& beats) -> std::unique_ptr<CapGhost> {
+      const double a = std::min(selA, selB), b = std::max(selA, selB);
+      if (!(b > a)) return nullptr;
+      beats = (b - a) * (fH.sink ? fH.sink->bpm() : 120) / 60;
+      std::vector<float> p(60);
+      for (size_t i = 0; i < p.size(); ++i) p[i] = top(a + (b - a) * (double)i / 60, a + (b - a) * (double)(i + 1) / 60);
+      return std::make_unique<CapGhost>(std::move(p), clockText(b - a));
+    };
+    fH.sound.onChange = [this] { changed(); };
   }
-  void outUp(SkPoint w) {
-    bool on = fOutOn;
-    fOut = fOutOn = false;
-    dropGhost();
-    panel()->alpha = 1;
-    panel()->invalidate();
-    if (!on) return;
-    auto ids = fH.ring.betweenClock(selTrack, selA, selB);
-    std::string msg;
-    if (fH.dropAt) {
-      Hub::DropSpot d = fH.dropAt(w);
-      if (!d.ok) return;  // dropped outside the arrangement: nothing changes
-      msg = fH.placeAt(ids, d.track, d.beat, selTrack);
-    } else {  // no arrangement to aim at: the playhead's bar on the selected track
-      int t = fH.sink ? fH.sink->selectedTrack() : -1;
-      msg = fH.placeAt(ids, t, fH.sink ? std::floor(fH.sink->playhead() / 4) * 4 : 0, selTrack);
-    }
-    selA = selB = NAN;
-    if (onDropped) onDropped(msg);
+  ~SoundLane() override { fH.sound.onChange = nullptr; }
+  std::function<void()> onState;    // the buttons under it
+  std::function<void()> onDropped;
+  double selA = NAN, selB = NAN;    // seconds of written sound
+  bool chosen() const { return !std::isnan(selA) && std::fabs(selB - selA) >= 0.05; }
+  void clear() { selA = selB = NAN; changed(); }
+  void wake(double now) override {
+    if (fH.sound.source() == SoundBuffer::Off) { fAwake = false; return; }
+    fH.sound.poll();
+    wakeAt(now + 0.14);
   }
-  void dropGhost() {
-    if (fGhost && window() && window()->hasLayer(fGhost)) window()->closeLayer(fGhost);
-    fGhost = nullptr;
+  void changed() {
+    if (!fAwake && window() && fH.sound.source() != SoundBuffer::Off) { fAwake = true; wakeAt(window()->now()); }
+    if (!std::isnan(selA) && std::max(selA, selB) < fH.sound.oldest()) selA = selB = NAN;  // it left the buffer
+    invalidate();
+    if (onState) onState();
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SoundBuffer& S = fH.sound;
+    const SkRect b = bounds();
+    const float x0 = CapLanes::kHead, w = laneW(), mid = b.height() / 2;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(x.th.display);
+    c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p);
+    drawText(c, x, "Sound", 8, 18, 11, x.th.lab);
+    const bool off = S.source() == SoundBuffer::Off;
+    drawText(c, x, off ? "Off" : (S.source() == SoundBuffer::Input ? "Input · " : "Mix · ") + clockText(S.now() - S.oldest()), 8, 34, 10, x.th.mut);
+    if (off || S.now() <= 0) {
+      drawText(c, x, off ? "Choose Mix or Input to remember what you hear" : "Waiting for sound", x0 + w / 2, mid + 4, 10, x.th.mut, true);
+      return;
+    }
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(x0, 0, b.width(), b.height()));
+    const double sec = S.length(), gap = sec <= 60 ? 10 : sec <= 180 ? 30 : 60;
+    p.setAntiAlias(false);
+    p.setColor(withAlpha(x.th.ink, 0.06f));
+    for (double s = gap; s < sec; s += gap) c->drawRect(SkRect::MakeXYWH(xAt(S.now() - s), 0, 1, b.height()), p);
+    p.setColor(withAlpha(x.th.accent, S.live() ? 1.f : 0.6f));
+    for (float px = 0; px < w; px += 1) {
+      const double t = timeAt(x0 + px), t1 = timeAt(x0 + px + 1);
+      if (t1 < S.oldest()) continue;
+      const float h = std::min(1.f, top(t, t1)) * (mid - 5);
+      if (h > 0.25f) c->drawRect(SkRect::MakeXYWH(x0 + px, mid - std::max(0.5f, h), 1, 2 * std::max(0.5f, h)), p);
+    }
+    if (!std::isnan(selA)) {
+      const float xa = xAt(std::min(selA, selB)), xb = xAt(std::max(selA, selB));
+      p.setColor(0x73000000);
+      c->drawRect(SkRect::MakeLTRB(x0, 0, xa, b.height()), p);
+      c->drawRect(SkRect::MakeLTRB(xb, 0, b.width(), b.height()), p);
+      p.setColor(x.th.accent);
+      c->drawRect(SkRect::MakeLTRB(xa, 0, xa + 1.5f, b.height()), p);
+      c->drawRect(SkRect::MakeLTRB(xb - 1.5f, 0, xb, b.height()), p);
+    }
+    c->restore();
+  }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind == PointerEvent::Down && e.button == 0) {
+      if (p.x() < CapLanes::kHead || fH.sound.source() == SoundBuffer::Off) return false;
+      if (e.clicks >= 2) { fDrag = false; clear(); return true; }
+      const double t = timeAt(p.x());
+      if (chosen() && t >= std::min(selA, selB) && t <= std::max(selA, selB)) { fOut.press({e.x, e.y}); return true; }
+      selA = selB = std::max(t, fH.sound.oldest());
+      fDrag = true;
+      invalidate();
+      return true;
+    }
+    if (e.kind == PointerEvent::Move && fOut.on()) { fOut.move({e.x, e.y}); return true; }
+    if (e.kind == PointerEvent::Up && fOut.on()) {
+      Hub::DropSpot d;
+      if (!fOut.release({e.x, e.y}, d)) return true;
+      fH.sound.keep(selA, selB, d.track, d.beat);
+      clear();
+      if (onDropped) onDropped();
+      return true;
+    }
+    if (e.kind == PointerEvent::Move && fDrag) {
+      selB = std::clamp(timeAt(std::clamp(p.x(), CapLanes::kHead, bounds().width())), fH.sound.oldest(), fH.sound.now());
+      changed();
+      return true;
+    }
+    if (e.kind == PointerEvent::Up && fDrag) {
+      fDrag = false;
+      if (!chosen()) selA = selB = NAN;
+      changed();
+      return true;
+    }
+    return false;
+  }
+  std::string describe() const override { return "sound lane " + clockText(fH.sound.now()); }
+
+ private:
+  float laneW() const { return std::max(10.f, bounds().width() - CapLanes::kHead); }
+  double timeAt(float x) const { return fH.sound.now() - (laneW() - (x - CapLanes::kHead)) / laneW() * fH.sound.length(); }
+  float xAt(double t) const { return CapLanes::kHead + laneW() - (float)((fH.sound.now() - t) / fH.sound.length()) * laneW(); }
+  float top(double a, double b) const {
+    const double st = fH.sound.step();
+    float m = 0;
+    for (int64_t i = (int64_t)std::floor(a / st), e = std::max(i, (int64_t)std::ceil(b / st) - 1); i <= e; ++i) m = std::max(m, fH.sound.peak(i));
+    return m;
   }
   Hub& fH;
-  bool fDrag = false, fOut = false, fOutOn = false;
-  SkPoint fDown{0, 0};
-  double fClipLen = 4;
-  View* fGhost = nullptr;
-  double fLast = -1;
+  OutDrag fOut;
+  bool fDrag = false, fAwake = false;
+};
+
+// a take of the history: a click chooses it, a drag takes it (with the other chosen ones) onto the arrangement
+class TakeRow : public Button {
+ public:
+  TakeRow(Hub& h, const std::string& text, CapturedClip pic) : Button(text), fOut(h, this), fPic(std::move(pic)) {
+    toggles();
+    justify(0);
+    height(30);
+  }
+  OutDrag& out() { return fOut; }
+  std::function<void(const Hub::DropSpot&)> onDrop;
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.button == 0) {
+      if (e.kind == PointerEvent::Down) fOut.press({e.x, e.y});
+      if (e.kind == PointerEvent::Move && fOut.on()) {
+        fOut.move({e.x, e.y});
+        if (fOut.shown()) { if (fPressed) { fPressed = false; invalidate(); } return true; }
+      }
+      if (e.kind == PointerEvent::Up && fOut.on()) {
+        const bool was = fOut.shown();
+        Hub::DropSpot d;
+        const bool ok = fOut.release({e.x, e.y}, d);
+        if (was) { if (ok && onDrop) onDrop(d); return true; }
+      }
+    }
+    return Button::pointer(e, p);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    Button::paint(c, x);
+    if (fPic.notes.empty() || fPic.len <= 0) return;
+    const SkRect r = SkRect::MakeLTRB(bounds().right() - 84, 5, bounds().right() - 8, bounds().bottom() - 5);  // its notes
+    int lo = 127, hi = 0;
+    for (auto& n : fPic.notes) { lo = std::min(lo, n.p); hi = std::max(hi, n.p); }
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(on() ? 0xffffffff : x.th.accent);
+    for (auto& n : fPic.notes) {
+      const float xa = r.left() + (float)(n.s / fPic.len) * r.width(), xb = r.left() + (float)((n.s + n.l) / fPic.len) * r.width();
+      const float y = hi == lo ? r.centerY() - 1 : r.top() + (float)(hi - n.p) / (float)(hi - lo) * (r.height() - 2);
+      c->drawRect(SkRect::MakeLTRB(xa, y, std::max(xa + 1.5f, std::min(xb, r.right())), y + 2), p);
+    }
+  }
+
+ private:
+  OutDrag fOut;
+  CapturedClip fPic;
 };
 
 std::vector<uint64_t> selNotes(Hub& h, CapLanes* L) {
@@ -637,6 +850,31 @@ View* openCapture(Window& w, Hub& h) {
   (void)lenB;
   top->add<Button>("Close")->onClick = [b] { b->window()->closeLayer(b); };
   CapLanes* lanes = b->add<CapLanes>(h);
+  SoundLane* snd = b->add<SoundLane>(h);
+  View* sr = b->add<View>();
+  sr->row().alignItems(1).gap(6);
+  sr->add<Label>("Sound from", 1, Label::Mut);
+  std::vector<std::pair<SoundBuffer::Source, Button*>> src;
+  const std::pair<SoundBuffer::Source, const char*> kSrc[] = {{SoundBuffer::Off, "Off"}, {SoundBuffer::Mix, "Mix"}, {SoundBuffer::Input, "Input"}};
+  for (auto& k : kSrc) {
+    src.push_back({k.first, sr->add<Button>(k.second)});
+    src.back().second->onClick = [hp, s = k.first] { hp->sound.listen(s); };
+  }
+  sr->add<Label>("Drag across the lane to choose a part.", 1, Label::Mut)->grow();
+  Button* keepS = sr->add<Button>("Keep");
+  keepS->onClick = [hp, snd] {
+    const bool some = snd->chosen();
+    hp->sound.keep(some ? snd->selA : hp->sound.oldest(), some ? snd->selB : hp->sound.now());
+    if (some) snd->clear();
+  };
+  snd->onState = [hp, snd, src, keepS, was = std::string()]() mutable {
+    for (auto& k : src) k.second->setOn(k.first == hp->sound.source());
+    const double all = hp->sound.source() == SoundBuffer::Off ? 0 : hp->sound.now() - hp->sound.oldest();
+    keepS->setEnabled(all > 0);
+    const std::string t = snd->chosen() ? "Keep " + clockText(std::fabs(snd->selB - snd->selA)) : all > 0 ? "Keep all " + clockText(all) : "Keep";
+    if (t != was) keepS->setText(was = t);
+  };
+  snd->onDropped = [b] { b->window()->closeLayer(b); };
   View* foot = b->add<View>();
   foot->row().alignItems(1).gap(8);
   Label* info = foot->add<Label>("Drag across a lane to choose notes, then Keep this or drag them onto the arrangement.", 1, Label::Mut);
@@ -661,6 +899,7 @@ View* openCapture(Window& w, Hub& h) {
   foot->add<Button>("⋯")->onClick = [hp, b] { captureMenu(*b->window(), *hp, {b->winRect().right() - 240, b->winRect().top() + 40}); };
   View* layer = w.openLayer(std::move(box), {std::max(20.f, w.size().width() / 2 - 320), 80}, false, false);
   lanes->animate();
+  snd->changed();
   return layer;
 }
 
@@ -670,7 +909,7 @@ View* openCaptureHistory(Window& w, Hub& h) {
   Hub* hp = &h;
   std::string tid = h.currentTrack();
   b->add<Label>("Capture history · " + trackLabel(h, tid), 3, Label::Ink, 600);
-  b->add<Label>("Takes split at a silence of " + std::to_string((int)h.ring.set.gapSec) + " s. Click takes to choose them.", 1, Label::Mut);
+  b->add<Label>("Takes split at a silence of " + std::to_string((int)h.ring.set.gapSec) + " s. Click takes to choose them, or drag them onto the arrangement.", 1, Label::Mut);
   ScrollView* sv = b->add<ScrollView>();
   sv->height(260);
   View* c = sv->content();
@@ -679,11 +918,15 @@ View* openCaptureHistory(Window& w, Hub& h) {
   auto sel = std::make_shared<std::vector<bool>>(takes->size(), false);
   if (!takes->empty()) (*sel)[0] = true;
   Label* info = nullptr;
-  std::vector<Button*> rows;
+  auto chosen = [takes, sel] {
+    std::vector<uint64_t> ids;
+    for (size_t i = 0; i < takes->size(); ++i) if ((*sel)[i]) ids.insert(ids.end(), (*takes)[i].notes.begin(), (*takes)[i].notes.end());
+    return ids;
+  };
   double now = h.now();
   for (size_t i = 0; i < takes->size(); ++i) {
     const Take& T = (*takes)[i];
-    std::string t = std::to_string(T.notes.size()) + " notes";
+    std::string t = noteCount(T.notes.size());
     if (!T.keys.empty()) {
       t += " · ";
       for (size_t k = 0; k < T.keys.size() && k < 3; ++k) t += (k ? ", " : "") + T.keys[k];
@@ -691,21 +934,26 @@ View* openCaptureHistory(Window& w, Hub& h) {
     char d[24];
     std::snprintf(d, sizeof d, "%.0f s", T.b - T.a);
     t += " · " + std::string(d) + " · " + ago(now - T.b) + (T.used ? " · placed" : "");
-    Button* r = c->add<Button>(t);
-    r->toggles();
+    TakeRow* r = c->add<TakeRow>(h, t, dragClip(h, T.notes));
     r->setOn((*sel)[i]);
-    rows.push_back(r);
     r->onClick = [sel, i, r] { (*sel)[i] = !(*sel)[i]; r->setOn((*sel)[i]); };
+    auto ids = [takes, sel, i, chosen] { return (*sel)[i] ? chosen() : (*takes)[i].notes; };  // not chosen: it alone
+    r->out().make = [hp, ids](double& beats) -> std::unique_ptr<CapGhost> {
+      CapturedClip C = dragClip(*hp, ids());
+      if (C.notes.empty()) return nullptr;
+      beats = C.len;
+      return std::make_unique<CapGhost>(C);
+    };
+    r->onDrop = [hp, ids, b, tid](const Hub::DropSpot& d) {
+      Window* win = b->window();
+      win->notify(hp->placeAt(ids(), d.track, d.beat, tid), 1);
+      win->closeLayer(b);
+    };
   }
   if (takes->empty()) c->add<Label>("Nothing played yet. Play something; every note is kept here for a while.", 2, Label::Mut);
   info = b->add<Label>("", 1, Label::Mut);
   View* foot = b->add<View>();
   foot->row().gap(8);
-  auto chosen = [takes, sel] {
-    std::vector<uint64_t> ids;
-    for (size_t i = 0; i < takes->size(); ++i) if ((*sel)[i]) ids.insert(ids.end(), (*takes)[i].notes.begin(), (*takes)[i].notes.end());
-    return ids;
-  };
   foot->add<Button>("Place at the playhead")->onClick = [hp, chosen, b, tid] { b->window()->notify(hp->place(chosen(), true, tid), 1); };
   foot->add<Button>("Where I played it")->onClick = [hp, chosen, b, tid] { b->window()->notify(hp->place(chosen(), false, tid), 1); };
   foot->add<Button>("Close")->onClick = [b] { b->window()->closeLayer(b); };

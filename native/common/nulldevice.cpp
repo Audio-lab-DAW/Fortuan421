@@ -202,6 +202,7 @@ StreamRun* runOf(OutputStream* s) { for (auto& p : gStreams) if (p.first == s) r
 namespace {
 struct NullTap { std::mutex m; InputStream* in = nullptr; std::vector<float> dl[2]; size_t w = 0; } gTap;
 }
+int micAccess(bool) { return 1; }
 uint32_t defaultInputDevice() { return defaultOutputDevice(); }
 bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     stop();
@@ -213,6 +214,7 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     // Bluetooth speaker does
     if (getenv("AL_NULL_INPUT_RATE") && atof(getenv("AL_NULL_INPUT_RATE")) > 0) r = atof(getenv("AL_NULL_INPUT_RATE"));
     dev = device; fn = f; user = u; channels = 2; rate = r; latencyFrames = buf;
+    if (getenv("AL_NULL_INPUT_CHANNELS") && atoi(getenv("AL_NULL_INPUT_CHANNELS")) == 1) channels = 1;   // a one-channel microphone
     const size_t cap = 16384; scratch.assign(cap * 2, 0.f); ptrs = { scratch.data(), scratch.data() + cap };
     std::lock_guard<std::mutex> g(gTap.m);
     const size_t D = (size_t)buf /* the output's latencyFrames (its buffer) */ + latencyFrames;
@@ -253,7 +255,7 @@ static void nullLoop(uint32_t dev, const float* L, const float* R, uint32_t n) {
         for (uint32_t i = 0; i < m; i++) { o0[i] = (float)(0.25 * std::sin(ph2 * 6.283185307179586)); o1[i] = 0.f; ph2 += toneHz / s->rate; if (ph2 >= 1) ph2 -= 1; }
         n = m;
     }
-    s->fn(s->user, s->ptrs.data(), 2, (int)n);
+    s->fn(s->user, s->ptrs.data(), s->channels, (int)n);
     s->callbacks++; s->framesTotal += n;
 }
 

@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "arrange/arrange.h"
+#include "ctl/midi.h"
 #include "midiwin/midiwin.h"
 
 namespace fn::ctl {
@@ -42,7 +43,7 @@ std::vector<CTrack> SongModel::tracks() {
     c.group = t.kind == "group";
     c.mute = t.mute;
     c.solo = t.solo;
-    c.arm = fArmed.count(t.id) > 0;
+    c.arm = fArr.armed(t.id);
     c.drum = c.inst && (std::string(s->trackValue((int)r.size()).get("inst").get("type").str()) == "drums" ||
                         t.name.find("rum") != std::string::npos || t.name.find("Kit") != std::string::npos);
     r.push_back(c);
@@ -50,24 +51,20 @@ std::vector<CTrack> SongModel::tracks() {
   return r;
 }
 
-void SongModel::liveTracks(std::vector<std::string>& ids) {
-  auto* s = fArr.song();
-  if (!s) return;
-  const int sel = selectedTrack();
-  if (fPicked && sel >= 0) ids.push_back(s->tracks[sel].id);
-  for (const std::string& id : fArmed) if (s->trackIndex(id) >= 0) ids.push_back(id);
-}
-
 int SongModel::selectedTrack() {
   auto* s = fArr.song();
   if (!s || s->tracks.empty()) return -1;
-  return std::clamp(fSel, 0, (int)s->tracks.size() - 1);
+  return std::clamp(fArr.selTrack, 0, (int)s->tracks.size() - 1);
 }
 
 void SongModel::setArm(int i, bool on) {
   const std::string id = idOf(i);
   if (id.empty()) return;
-  if (on) fArmed.insert(id); else fArmed.erase(id);
+  fArr.arm(id, on);
+}
+void SongModel::selectTrack(int i) {
+  auto* s = fArr.song();
+  if (s && i >= 0 && i < (int)s->tracks.size()) fArr.selectTrack(i);
 }
 void SongModel::setMute(int i, bool on) {
   auto* s = fArr.song();
@@ -117,7 +114,9 @@ std::vector<CDevice> SongModel::devices(int track) {
 
 void SongModel::note(int track, bool on, int pitch, float vel) {
   const std::string id = idOf(track);
-  if (!id.empty()) fArr.engine().live(id, on ? "on" : "off", pitch, vel);
+  if (id.empty()) return;
+  fArr.engine().live(id, on ? "on" : "off", pitch, vel);
+  fArr.played(id, pitch, vel, on, midiEventAge());  // Capture and Record hear it too
 }
 void SongModel::pressure(int track, int pitch, float v) {
   const std::string id = idOf(track);

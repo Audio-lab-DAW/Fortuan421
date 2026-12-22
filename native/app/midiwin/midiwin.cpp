@@ -35,17 +35,21 @@ Hub& hub() {
   return h;
 }
 
-void Hub::noteOn(const std::string& track, int p, float v) {
-  double b = sink && sink->songRunning() ? sink->playhead() : NAN;
-  ring.noteOn(track, p, v, now(), b);
+void Hub::noteOn(const std::string& track, int p, float v, double age) {
+  int pass = 0;
+  double b = sink ? sink->heard(age, &pass) : NAN;
+  ring.noteOn(track, p, v, now() - age, b);
   ++version;
+  if (onNote) onNote(track, p, v, true, b, pass);
 }
-void Hub::noteOff(const std::string& track, int p) {
-  double b = sink && sink->songRunning() ? sink->playhead() : NAN;
-  double t = now();
+void Hub::noteOff(const std::string& track, int p, double age) {
+  int pass = 0;
+  double b = sink ? sink->heard(age, &pass) : NAN;
+  double t = now() - age;
   ring.noteOff(track, p, t, b);
   ring.prune(t);
   ++version;
+  if (onNote) onNote(track, p, 0, false, b, pass);
 }
 void Hub::control(const std::string& track, const std::string& label, int cc, double value) {
   ring.control(track, label, cc, value, now());
@@ -169,6 +173,7 @@ void Hub::bind(frame::Prefs& p) {
     if (!prefs->get("midi.capLookBack").isNull()) ring.set.lookBackMin = prefs->number("midi.capLookBack");
     if (!prefs->get("midi.capLength").isNull()) ring.set.lengthSec = clampLength(prefs->number("midi.capLength"));
     ring.set.atPlayhead = prefs->text("midi.capPlace") == "playhead";
+    sound.setLength(ring.set.lengthSec);
   };
   apply();
   p.observe([apply](const std::string& id) { if (id.rfind("midi.cap", 0) == 0) apply(); });
@@ -247,6 +252,8 @@ void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) 
     sink.song = [arr] { return arr->song(); };
     sink.beat = [arr] { return arr->beatNow(); };
     sink.running = [arr] { return arr->playing(); };
+    sink.heardAt = [arr](double age, int* pass) { return arr->playing() ? arr->engine().heardBeat(age, pass) : NAN; };
+    arr->onPlayed = [&h](const std::string& track, int p, float v, bool on, double age) { on ? h.noteOn(track, p, v, age) : h.noteOff(track, p, age); };
     sink.selected = [arr] { return arr->selTrack; };
     sink.edited = [arr] { arr->edited(true); };
     h.sink = &sink;

@@ -2,8 +2,8 @@
 // the engine's live queue; transport, tempo, mute / solo and meters are the arrangement's. What the song layer does not
 // own yet (selection, arm, the key, volume / pan changes until the Mixer stage) is kept here, so the Push works today.
 #pragma once
+#include <functional>
 #include <map>
-#include <set>
 
 #include "ctl/model.h"
 
@@ -15,9 +15,8 @@ class SongModel : public Model {
  public:
   explicit SongModel(ui::ArrangeScreen& arr) : fArr(arr) {}
   std::vector<CTrack> tracks() override;
-  void liveTracks(std::vector<std::string>& ids);  // task SPB: the tracks the controllers play: armed and selected
   int selectedTrack() override;
-  void selectTrack(int i) override { fSel = i; fPicked = true; }
+  void selectTrack(int i) override;
   void setArm(int i, bool on) override;
   void setMute(int i, bool on) override;
   void setSolo(int i, bool on) override;
@@ -34,6 +33,10 @@ class SongModel : public Model {
   std::vector<std::string> scaleNames() override;
   void setKey(int root, const std::string& s) override { fRoot = root; fScale = s; }
   bool playing() override;
+  bool recording() override { return onRecording && onRecording(); }
+  void record() override { if (onRecord) onRecord(); }
+  std::function<bool()> onRecording;  // set by the app: the file services record
+  std::function<void()> onRecord;
   void play() override;
   void stop() override;
   double beat() override;
@@ -53,10 +56,8 @@ class SongModel : public Model {
   std::string idOf(int i);
   std::string stepClip(int track, bool make);  // the MIDI clip the step lane edits ("" none)
   ui::ArrangeScreen& fArr;
-  int fSel = 0, fRoot = 0;
-  bool fPicked = false;  // a controller chose a track (until then its selection is only the default)
+  int fRoot = 0;
   std::string fScale = "major";
-  std::set<std::string> fArmed;
   std::map<std::string, double> fVals;
   bool fMixer = false;
 };

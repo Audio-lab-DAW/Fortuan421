@@ -13,6 +13,10 @@
 namespace fn::frame {
 using namespace ui;
 
+std::map<std::string, int>& inputChannels() {
+  static std::map<std::string, int> m;
+  return m;
+}
 std::map<std::string, std::vector<std::string>>& settingChoices() {
   static std::map<std::string, std::vector<std::string>> m;
   return m;

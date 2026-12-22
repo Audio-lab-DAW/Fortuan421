@@ -176,7 +176,11 @@ void AppCore::wireSettings() {
       const std::string uid = x.get("uid"), name = x.get("name", uid);
       if (uid.empty() || uid.find('|') != std::string::npos) continue;
       if (x.getNum("outChannels") > 0) out.push_back(uid + "|" + name);
-      if (x.getNum("inChannels") > 0) in.push_back(uid + "|" + name);
+      const int ch = (int)x.getNum("inChannels");
+      if (ch <= 0) continue;
+      in.push_back(uid + "|" + name);
+      frame::inputChannels()[uid] = ch;
+      if (x.getNum("id") == j.getNum("defaultInput", -1)) frame::inputChannels()[""] = ch;
     }
     frame::settingChoices()["audio.output"] = out;
     frame::settingChoices()["audio.input"] = in;
@@ -191,6 +195,7 @@ void AppCore::wireSettings() {
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(true);
     else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter") sendListen();
     else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion") { applyRates(); fUi.invalidateAll(); }
+    else if (id == "audio.input") fFiles2->syncMonitor(true);
     else if (id.rfind("arrange.", 0) == 0) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));

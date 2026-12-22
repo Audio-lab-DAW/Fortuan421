@@ -269,6 +269,7 @@ std::vector<DeviceInfo> listDevices() {
     return out;
 }
 uint32_t defaultOutputDevice() { ComInit ci; std::wstring e = defaultEid(eRender); return e.empty() ? 0 : idFor(e, false); }
+int micAccess(bool) { return 1; }   // Windows refuses when the input opens
 uint32_t defaultInputDevice() { ComInit ci; std::wstring e = defaultEid(eCapture); return e.empty() ? 0 : idFor(e, true); }
 DeviceInfo deviceInfo(uint32_t dev) {
     ComInit ci; Com<IMMDevice> d; if (!deviceOf(dev, d)) return DeviceInfo();
