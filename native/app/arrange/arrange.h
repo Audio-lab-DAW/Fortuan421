@@ -277,7 +277,13 @@ class ArrangeScreen : public View, public ClipsHost {
   double wzAmount = 1;    // how far the warp bar's Quantize pulls a marker, 0..1
   double wzSens = 0.5;    // Find Hit Markers: 0 = only the loudest starts, 1 = quiet ones too
   std::function<void()> onWarpPrefs;  // the app keeps them in its settings
-  double warpSel = -1;    // the marker last taken in the warp view (its second in the recording): Delete removes it; -1 = none
+  // the markers picked in the warp view: the one last taken, or several (right-drag; Shift- or Cmd-click). Dragging one slides all,
+  // Delete removes them. Kept in seconds of the clips' shared recording time (Clip::wgO), so one pick counts for all of them
+  std::vector<double> warpPicks;
+  bool warpPicked(const song::Clip& c, double s) const;
+  void pickWarp(const song::Clip& c, double s, bool toggle);        // toggle = in or out, else only this one; an end of the clip picks none
+  void pickWarpBetween(const song::Clip& c, double b0, double b1, const std::vector<double>& with);  // song beats
+  bool deletePickedWarp();                                           // one undo step
   bool deleteWarpMarker(const std::string& clipId, double s);  // not the first and last: they hold the clip's ends
   double wzSnapStep() const;  // the bar's Snap as a grid in beats, 0 = none
   // the picked audio clips right above each other around `lead`, one a track, five at most; left = how many more are picked there
@@ -1121,6 +1127,9 @@ class ArrTimeline : public View {
   double fTakeB = 0;
   SkPoint fP0{0, 0};
   double fB0 = 0;
+  bool fWarpBox = false;                   // a right-drag over a clip in the warp view: picks its markers (fPick0 = the ones it adds to)
+  std::vector<double> fPick0;
+  double fPickClick = -1;                  // Shift- or Cmd-click on a marker: in or out when it does not move
   bool fRight = false;                      // the drag began with the right button
   int fRow0 = 0, fDotIdx = -1;
   double fDotS = -1;  // the warp marker a right press was on

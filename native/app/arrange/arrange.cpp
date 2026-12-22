@@ -1181,6 +1181,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
       if (clipDrawEnd && clipDrawEnd()) return true;
       if (inClip && inClip->escape()) return true;
       if (editingAudio()) { fAudioBar->close(); return true; }
+      if (tool == Tool::Warp && warpPicks.size() > 1) { warpPicks.clear(); fTimeline->invalidate(); return true; }  // the picked markers first
       setTool(Tool::Pointer); setRange({}); select({}, false); return true;
     case Key::Left:
     case Key::Right:
@@ -1530,6 +1531,10 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   if (fG == G::Cut) c->drawRect(cutRect(), fillP(x.th.accent));
   if (fG == G::Move && fGhost >= 0) drawGhost(c, x);
   if (!fSlide.empty()) paintSlide(c, x);
+  if (fG == G::RightPress && fWarpBox && !fBox.isEmpty()) {
+    c->drawRect(fBox, fillP(pageC(0x1fffd35a)));
+    c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(pageC(0xb3ffd35a)));
+  }
   if (fG == G::Marquee && !fBox.isEmpty()) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));

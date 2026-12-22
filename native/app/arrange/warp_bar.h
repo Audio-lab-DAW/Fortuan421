@@ -33,6 +33,7 @@ class WarpBar : public View {
   // the commands (also for tests)
   bool findHits();               // markers on the clip's loud starts (keeps the first and last)
   bool clearAll();               // back to the first and last marker
+  bool copyAB();                 // A to B: B starts again from the unwarped clip
   bool quantize(double grid);    // the markers onto the song's grid (beats) as far as Amount says, from now on; 0 = off, they go back
   void hitsPress();              // the button: finds them, or takes the found ones away
   void setSensitivity(double v, bool live);  // the sliders: the clip follows at once
@@ -48,7 +49,7 @@ class WarpBar : public View {
   std::string fId;
   int fTrack = -1;
   Button *fMode = nullptr, *fQ = nullptr, *fA = nullptr, *fB = nullptr, *fSnap = nullptr;
-  PicPill *fHits = nullptr, *fLink = nullptr;
+  PicPill *fHits = nullptr, *fClear = nullptr, *fLink = nullptr;
   Slider *fAmount = nullptr, *fSens = nullptr;
   std::vector<std::string> fIds;
   std::vector<int> fTracks;
