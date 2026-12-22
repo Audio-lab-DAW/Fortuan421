@@ -1721,6 +1721,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         fMasterDrag = true;
         fP0 = p;
         fMasterDb0 = e.clicks >= 2 ? 0.0 : S->masterDb;
+        ui::dragnote::begin(this, masterRect(1), fMasterDb0, "dB", 1);
         return true;
       }
       if (masterRect(2).makeOutset(1, 1).contains(p.x(), p.y()) || masterRect(3).makeOutset(1, 1).contains(p.x(), p.y())) {
@@ -1811,6 +1812,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         fP0 = p;
         fVolV0 = e.clicks >= 2 ? 1.0 : T.vol;
         fS->touchParam(ti, "vol", fVolV0, 0);
+        ui::dragnote::begin(this, volRect(ti), ui::gainDb(fVolV0), "dB", 1);
         return true;
       }
     }
@@ -1842,6 +1844,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     double db = std::clamp(fMasterDb0 + ((p.x() - fP0.x()) - (p.y() - fP0.y())) / span * 66 * ((e.mods & kShift) ? 0.2 : 1.0), -60.0, 6.0);
     if (e.kind == PointerEvent::Up) {
       fMasterDrag = false;
+      ui::dragnote::end();
       S->masterDb = fMasterDb0;  // the drag drew from the typed copy; the history gets one step from where it started
       S->label("Master level");
       S->setMasterDb(db);
@@ -1849,6 +1852,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       fS->edited(false);
     } else {
       S->masterDb = db;  // drawn now, written to the history on release
+      ui::dragnote::move(db);
     }
     if (fS->fMixer) fS->fMixer->live("@master", "gain", db <= -60 ? 0 : std::pow(10, -6.0 / 20) * std::pow(10, db / 20));
     invalidate();
@@ -1858,8 +1862,9 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     const float span = std::max(20.f, volRect(fVolTrack).width() - 8);
     double v = fVolV0 + ((p.x() - fP0.x()) - (p.y() - fP0.y())) / span * ((e.mods & kShift) ? 0.2 : 1.0);
     fS->touchParam(fVolTrack, "vol", v, e.kind == PointerEvent::Up ? 2 : 1);
+    ui::dragnote::move(ui::gainDb(std::clamp(v, 0.0, 2.0)));
     invalidate();
-    if (e.kind == PointerEvent::Up) fVolTrack = -1;
+    if (e.kind == PointerEvent::Up) { fVolTrack = -1; ui::dragnote::end(); }
     return true;
   }
   if (fPanTrack >= 0 && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {

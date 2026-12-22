@@ -317,6 +317,7 @@ void Window::forget(View* v) {
   fWakes.erase(std::remove_if(fWakes.begin(), fWakes.end(), [v](const Wake& w) { return w.v == v; }), fWakes.end());
   fToasts.erase(std::remove(fToasts.begin(), fToasts.end(), v), fToasts.end());
   if (fMat) fMat->forget(v);
+  dragnote::gone(v);
 }
 
 bool Window::needsFrame(double now) const {

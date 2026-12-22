@@ -421,7 +421,7 @@ bool Dial::tick(double t) {
 void Dial::paintTurn(SkCanvas* c, const Ctx& x, float cx, float cy, float r) {
   if (fTurn <= 0) return;
   const Theme& t = x.th;
-  if (!fTurned.empty()) {  // it pops up inside the ring, a little too far and back
+  if (!fTurned.empty() && dragnote::on) {  // it pops up inside the ring, a little too far and back
     const float k = fTurn - 1, pop = fTurning ? 1 + 2.7f * k * k * k + 1.7f * k * k : fTurn;
     SkFont f = x.text.ui();
     f.setEmbolden(true);
@@ -480,7 +480,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   float ang = (135 + 270 * V) * 3.14159265f / 180;
   SkPaint pl = stroke(t.ink, 2);
   pl.setStrokeCap(SkPaint::kRound_Cap);
-  const float in = r - 9 + 3.5f * (fTurned.empty() ? 0 : fTurn);  // the pointer is shorter while a number stands inside
+  const float in = r - 9 + 3.5f * (fTurned.empty() || !dragnote::on ? 0 : fTurn);  // the pointer is shorter while a number stands inside
   c->drawLine(cx + std::cos(ang) * in, cy + std::sin(ang) * in, cx + std::cos(ang) * (r - 3.5f),
               cy + std::sin(ang) * (r - 3.5f), pl);
   if (fLook.mod) {  // the modulators' range, just outside the track, and where they stand now
@@ -1473,6 +1473,100 @@ std::unique_ptr<View> makeTooltip(const std::string& text) {
   t->movable = false;
   return t;
 }
+// ---- the change while a slider or fader is dragged
+namespace dragnote {
+bool on = true;
+namespace {
+class Note;
+Note* gNote = nullptr;
+class Note : public View {
+ public:
+  static constexpr float kChipW = 128, kChipH = 17, kGap = 3;
+  Note(double start, std::string unit, int dec) : fStart(start), fUnit(std::move(unit)), fDec(dec) { movable = false; gNote = this; }
+  ~Note() override { if (gNote == this) gNote = nullptr; }
+  bool hitSelf(SkPoint) const override { return false; }
+  std::string describe() const override { return "change while dragging"; }
+  void wake(double) override { if (window()) window()->closeLayer(this); }
+  void to(double v) {
+    std::string s;
+    if (std::isfinite(v)) {
+      const double d = v - fStart, q = std::fabs(d);
+      char b[64];
+      std::snprintf(b, sizeof b, "\xCE\x94 %s%.*f %s", q < std::pow(10, -fDec) / 2 ? "\xC2\xB1" : d < 0 ? "\xE2\x88\x92" : "+", fDec, q, fUnit.c_str());
+      s = b;
+      if (fUnit == "dB") {
+        std::snprintf(b, sizeof b, "  \xC3\x97 %.3f", std::pow(10, d / 20));
+        s += b;
+      }
+    }
+    if (s == text) return;
+    text = s;
+    invalidate(chip);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    if (a != b) {
+      SkPaint p = stroke(withAlpha(x.th.unit, 0.9f), 1);
+      const float d = std::max(1.f, SkPoint::Distance(a, b));
+      const SkVector u = (b - a) * (1 / d);
+      for (float t = 0; t < d; t += 5) c->drawLine(a + u * t, a + u * std::min(d, t + 3), p);
+    }
+    if (text.empty()) return;
+    SkFont f = x.text.ui();
+    f.setEmbolden(true);
+    f.setSize(10.5f);
+    const float w = f.measureText(text.data(), text.size(), SkTextEncoding::kUTF8);
+    const SkRect r = SkRect::MakeXYWH(chip.centerX() - w / 2 - 6, chip.top(), w + 12, chip.height());
+    c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fill(x.th.tip));
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 4, 4), stroke(x.th.tipEdge, 1));
+    c->drawSimpleText(text.data(), text.size(), SkTextEncoding::kUTF8, r.left() + 6, r.centerY() + 3.8f, f, fill(x.th.unit));
+  }
+  std::string text;
+  SkRect chip = SkRect::MakeEmpty();
+  SkPoint a{0, 0}, b{0, 0};
+  const View* owner = nullptr;
+
+ private:
+  double fStart;
+  std::string fUnit;
+  int fDec;
+};
+}  // namespace
+
+void begin(View* v, const SkRect& r, double start, const char* unit, int dec, SkPoint a, SkPoint b) {
+  end();
+  Window* w = v->window();
+  if (!on || !w || !std::isfinite(start)) return;
+  const SkRect vr = v->winRect();
+  SkRect ctl = r.makeOffset(vr.left(), vr.top());
+  auto n = std::make_unique<Note>(start, unit, dec);
+  const SkSize win = w->size();
+  const float x = std::clamp(ctl.centerX() - Note::kChipW / 2, 2.f, std::max(2.f, win.width() - Note::kChipW - 2));
+  const float up = ctl.top() - Note::kChipH - Note::kGap;
+  SkRect chip = SkRect::MakeXYWH(x, up > 2 ? up : ctl.bottom() + Note::kGap, Note::kChipW, Note::kChipH);
+  SkRect all = chip;
+  if (a != b) {
+    a.offset(vr.left(), vr.top());
+    b.offset(vr.left(), vr.top());
+    all.join(SkRect::MakeLTRB(std::min(a.x(), b.x()), std::min(a.y(), b.y()), std::max(a.x(), b.x()), std::max(a.y(), b.y())).makeOutset(1, 1));
+    n->a = a - SkPoint{all.left(), all.top()};
+    n->b = b - SkPoint{all.left(), all.top()};
+  }
+  n->owner = v;
+  n->chip = chip.makeOffset(-all.left(), -all.top());
+  n->width(all.width()).height(all.height());
+  w->openLayer(std::move(n), {all.left(), all.top()}, false, false);
+}
+void move(double value) { if (gNote) gNote->to(value); }
+void end() { if (Note* n = gNote) { gNote = nullptr; if (n->window()) n->window()->closeLayer(n); } }
+void gone(const View* v) {  // (the window may be closing layers right now: the note closes itself at the next frame)
+  if (Note* n = gNote; n && n->owner == v) {
+    gNote = nullptr;
+    if (n->window()) n->wakeAt(0);
+  }
+}
+const std::string& text() { static const std::string none; return gNote ? gNote->text : none; }
+}  // namespace dragnote
+
 std::unique_ptr<View> makeToast(const std::string& text, int kind) {
   auto t = std::make_unique<Toast>(text, kind);
   t->movable = false;

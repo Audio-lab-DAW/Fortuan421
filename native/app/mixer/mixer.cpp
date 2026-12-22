@@ -828,11 +828,15 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       if (e.clicks >= 2) { setGain(1.0, true); return true; }
       fDrag = Fader;
       float pos = faderPos(gain()), capY = fFader.bottom() - pos * fFader.height();
+      const double was = gain();
+      const float y0 = capY;
       if (std::fabs(p.y() - capY) > 8) {  // not on the cap: the cap jumps here
         pos = std::clamp((fFader.bottom() - p.y()) / fFader.height(), 0.f, 1.f);
         setGain(faderGain(pos), false);
       }
       fGrab = p.y(); fStartV = pos;
+      ui::dragnote::begin(this, fFader, ui::gainDb(was), "dB", 1, {fFader.left() - 4, y0}, {fFader.right() + 4, y0});
+      ui::dragnote::move(ui::gainDb(gain()));
       return true;
     }
     if (h.part == Pan) {
@@ -848,6 +852,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       case Fader: {
         float pos = fStartV - (p.y() - fGrab) / std::max(1.f, fFader.height()) * (fine ? 0.1f : 1.f);
         setGain(faderGain(pos), false);
+        ui::dragnote::move(ui::gainDb(gain()));
         break;
       }
       case Pan: setPan(fStartV + (p.x() - fGrab) / std::max(1.f, fPan.width() / 2) * (fine ? 0.1f : 1.f), false); break;
@@ -885,6 +890,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Up && fDrag != None) {
     Part d = fDrag;
     fDrag = None;
+    ui::dragnote::end();
     if (d == Out) {
       if (fCabling) { SkRect w = winRect(); fCabling = false; fP->cableEnd(fTrack, {w.left() + p.x(), w.top() + p.y()}, (e.mods & kAlt) != 0); }
       else outMenu();

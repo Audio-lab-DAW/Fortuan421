@@ -47,6 +47,7 @@ std::vector<SettingTab> build() {
     C("look.theme", "Theme", "orbit", {}, "Colours of the whole app"),
     S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
+    T("look.dragChange", "Change while dragging", true, "How far a dial, slider or fader moved from where it started, for levels also as a factor", "delta drag knob slider fader start gain factor measure"),
   }});
   t.push_back({"layout", "Layout", {
     C("layout.order", "Order, from top to bottom", "arr,fx,tr,map", {"arr,fx,tr,map|Classic", "map,arr,fx,tr|Map on top", "tr,map,arr,fx|Transport and Map on top",

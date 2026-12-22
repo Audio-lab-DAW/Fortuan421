@@ -465,7 +465,13 @@ int main(int argc, char** argv) {
     app.pointer({PointerEvent::Move, vx, vy});
     app.pointer({PointerEvent::Down, vx, vy, 0, 1, 0});
     app.pointer({PointerEvent::Move, vx - 20, vy, 0, 1, 0});
+    {
+      const std::string n = ui::dragnote::text();
+      check(n.rfind("\xCE\x94 \xE2\x88\x92", 0) == 0, "the change shows while the volume box is dragged (" + n + ")");
+      check(std::fabs(std::atof(n.c_str() + 6) + 20 * std::log10(S->tracks[2].vol / v0)) < 0.06, "it is the real change in dB");
+    }
     app.pointer({PointerEvent::Up, vx - 20, vy, 0, 1, 0});
+    check(ui::dragnote::text().empty(), "no change note after the release");
     settle(0.2);
     check(S->tracks[2].vol < v0 - 0.05, "dragging the volume box left turns the track down");
     check(A->contentHeight() > A->masterTop() + 40 && A->headers()->masterRect(3).height() > 10, "the Master row sits under the tracks");

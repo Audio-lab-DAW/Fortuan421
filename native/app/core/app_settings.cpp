@@ -230,6 +230,7 @@ void AppCore::wireSettings() {
   sendListen();
   applyRates();
   fUi.tipsOn = p.flag("general.tooltips");
+  ui::dragnote::on = p.flag("look.dragChange");
   fFrame->timeMachine.setKeep((int)p.number("project.timeMachineKeep"));
   p.observe([this, wheel](const std::string& id) {
     auto& p = fFrame->prefs;
@@ -238,6 +239,7 @@ void AppCore::wireSettings() {
     else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion") { applyRates(); fUi.invalidateAll(); }
     else if (id.rfind("arrange.", 0) == 0) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
+    else if (id == "look.dragChange") ui::dragnote::on = p.flag(id);
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));
   });
 

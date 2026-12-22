@@ -257,6 +257,8 @@ void testApplied(const std::string& out) {
   P.set("general.tooltips", Json(false)); check(!a.ui().tipsOn, "Tooltips off");
   P.set("look.reduceMotion", Json(true)); check(ui::Tween::instant, "Fewer animations");
   P.set("look.reduceMotion", Json(false));
+  P.set("look.dragChange", Json(false)); check(!ui::dragnote::on, "Change while dragging off");
+  P.set("look.dragChange", Json(true)); check(ui::dragnote::on, "and on");
   P.set("performance.lightest", Json(true));
   check(ui::Tween::instant && !ui::texturesOn && ui::MeterView::rate == 15, "Lightest look: no lights, texture or motion, slower meters");
   P.set("performance.lightest", Json(false));

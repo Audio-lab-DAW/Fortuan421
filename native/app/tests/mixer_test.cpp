@@ -237,6 +237,19 @@ int main(int argc, char** argv) {
   check(A->engine().paramsSent >= par0 + 5, "the fader moves the engine live (" + std::to_string(A->engine().paramsSent - par0) + " params)");
   check((int)A->stats.loads == loads0, "a fader move needs no new scene");
   double msDrag = med(dragMs);
+  {  // Settings > Look > Change while dragging: the note over the fader, only while it is held
+    app.pointer({PointerEvent::Move, fx, fy - 40});
+    app.pointer({PointerEvent::Down, fx, fy - 40, 0, 1, 0});
+    app.pointer({PointerEvent::Move, fx, fy + 10, 0, 1, 0});
+    settle(0.1);
+    const std::string n = ui::dragnote::text();
+    check(n.rfind("\xCE\x94 \xE2\x88\x92", 0) == 0 && n.find(" dB  \xC3\x97 0.") != std::string::npos, "the change shows while a fader is dragged (" + n + ")");
+    shot("fader-change");
+    const size_t layers = app.ui().layers().size();
+    app.pointer({PointerEvent::Up, fx, fy + 10, 0, 1, 0});
+    settle(0.1);
+    check(ui::dragnote::text().empty() && app.ui().layers().size() == layers - 1, "and goes when it is let go");
+  }
   click(fx, sw.top() + s0->faderRect().centerY(), 2);
   check(std::fabs(S->tracks[0].vol - 1.0) < 1e-6, "double-click on the fader = 0 dB");
   // pan

@@ -554,7 +554,13 @@ int main(int argc, char** argv) {
       r.drag({sr.left() + fr.centerX(), sr.top() + fr.centerY()}, {sr.left() + fr.centerX(), sr.top() + fr.top() + 20});
       check(nums.size() >= 2 && nums.front() == "1vol" && nums.back() == "1vol!", "strip: the fader sends the volume live, then one step on release");
       SkPoint w = at(TrackStrip::Width);
-      r.drag(w, {w.x() - 30, w.y()});
+      r.win.pointer({PointerEvent::Move, w.x(), w.y(), 0, 1, 0});
+      r.win.pointer({PointerEvent::Down, w.x(), w.y(), 0, 1, 0});
+      r.win.pointer({PointerEvent::Move, w.x() - 30, w.y(), 0, 1, 0});
+      r.frame();
+      check(ui::dragnote::text() == "\xCE\x94 \xE2\x88\x92" "45 %", "strip: the change of Width shows while it is dragged (" + ui::dragnote::text() + ")");
+      r.png(out + "/strip-change.png", SkIRect::MakeWH(1200, 700));
+      r.win.pointer({PointerEvent::Up, w.x() - 30, w.y(), 0, 1, 0});
       check(keys.size() == 1 && keys[0] == "1width" && tracks.at(1).get("width").num() < 100 && st->widthPct() < 100,
             "strip: Width drag writes the track's width (" + std::to_string(st->widthPct()) + ")");
       r.click(at(TrackStrip::Mono));

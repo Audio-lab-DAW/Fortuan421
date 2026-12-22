@@ -264,6 +264,9 @@ int main(int argc, char** argv) {
       a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()});
       a.app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 1, 0});
       a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY() + 40});
+      a.settle(0.1);
+      check(ui::dragnote::text().find("dB") != std::string::npos, "the change shows while Gain is dragged (" + ui::dragnote::text() + ")");
+      a.png("device-gain-drag.png");
       a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY() + 40, 0, 1, 0});
       a.settle(0.8);
       const double og = a.param(0, 0, "og").num();
