@@ -107,7 +107,7 @@ void AppFrame::begin() {
     const std::string v = updater.manifest().label();
     if (saidLater(v)) return;
     fOffer = !offerUpdate();  // something is open or playing: a line now, the window when the user comes back to the app
-    if (fOffer) notices.post("Fortuan " + v + " is out. Help > Check for Updates installs it.", 0, Notices::Once);
+    if (fOffer) notices.post("Fortuan " + v + " is out. Help > Check for Updates installs it.", 0, updateBusy && updateBusy() ? Notices::Once : Notices::Loud);
   };
   updater.onLater = [this] {
     prefs.set("updates.later", Json(updater.manifest().label()));
@@ -175,7 +175,7 @@ bool AppFrame::saidLater(const std::string& v) const {
 }
 
 bool AppFrame::offerUpdate() {
-  if ((updateBusy && updateBusy()) || !fWin.layers().empty()) return false;
+  if ((updateBusy && updateBusy()) || fWin.topLayer()) return false;  // (a message in the corner is no open window)
   openUpdates(fWin, updater);
   return true;
 }

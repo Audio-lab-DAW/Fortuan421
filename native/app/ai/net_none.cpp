@@ -2,6 +2,6 @@
 #include "ai/net.h"
 
 namespace fn::ai {
-std::unique_ptr<Http> makePlatformHttp() { return nullptr; }
+std::unique_ptr<Http> makePlatformHttp() { return testHttp ? testHttp() : nullptr; }
 std::unique_ptr<KeyStore> makePlatformKeyStore() { return std::make_unique<MemoryKeyStore>(); }
 }  // namespace fn::ai
