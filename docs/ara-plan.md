@@ -174,3 +174,8 @@ Not done
 - Key signature and chords for the plug-in; notes read back into a MIDI clip (the engine answers them, no button yet);
   the plug-in's cycle range; ARA for AU and CLAP plug-ins (the binding is VST3 only); time-stretch to the song tempo
   (the regions are given without transformation flags).
+
+### Checks (22 Dec 2026)
+- Engine alone: `python3 tools/native-lab/ara_engine_check.py <alengine> <folder with ARATestPlugIn.vst3> <out>` (27 checks; native-ci.yml, job vst3, Release and ASan).
+- The app's path (song, `plug::AraHost`, the linked engine): `fortuan_native_play_test --ara <folder>` and then `--ara-again <folder>` in a second run, as the app is closed and started again (native-ui.yml, Linux). This check found that the app's engine bridge dropped every `{"ev":"ara"}` line (`song/thal_engine.cpp` forwards them now) and that a song was only "live" after the plug-in's first report (`AraHost::has` looks at the song's tracks now).
+- Celemony's test plug-in stops the program on any call against ARA's rules; a document's calls stay on the thread that made it (`AraDoc::home`).

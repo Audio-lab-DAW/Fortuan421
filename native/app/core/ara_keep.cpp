@@ -18,7 +18,7 @@
 
 namespace fn {
 namespace {
-std::string text(const fm::Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
+std::string araTxt(const fm::Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
 }  // namespace
 
 class AppCore::AraClock : public ui::View {
@@ -67,9 +67,9 @@ bool AppCore::araOn(int track, std::string* key, std::string* name) const {
     if (!fm::scene::fxInScene(F.at(i), byp)) continue;
     const fm::Value p = dev::songPlug(F.at(i));
     if (!p.isObj()) continue;
-    const plug::Found* f = fPlug->find(text(p.get("path")), text(p.get("uid")));
+    const plug::Found* f = fPlug->find(araTxt(p.get("path")), araTxt(p.get("uid")));
     if (!f || !f->ara) continue;
-    if (key) *key = text(p.get("key"));
+    if (key) *key = araTxt(p.get("key"));
     if (name) *name = f->name;
     return true;
   }

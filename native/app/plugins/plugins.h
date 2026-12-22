@@ -125,6 +125,7 @@ class PluginHost {
   std::string lastLine() const { return fLast; }
 
  private:
+  friend class AraHost;  // task ARA: sends the "ara" command (plugins/ara_host.h)
   void send(Json cmd, std::function<void(const Json&)> done);
   void event(const std::string& line);
   void save();

@@ -26,7 +26,9 @@ class AraHost {
   void open(song::Song* s);
   std::function<bool(const song::Song*)> alive;
   // an ARA plug-in works in the open song (it reported, or the song came with saved edits)
-  bool live() const { return fLive; }
+  bool live() const { return fLive || (fCur && (!alive || alive(fCur)) && has(*fCur)); }
+  // an audio track of the song carries a plug-in the scan knows as ARA
+  bool has(const song::Song& s) const;
   // asks the engine for the documents and puts them into the open song when they differ; done(changed)
   void read(std::function<void(bool)> done = {});
   // the same, waited for (a file is about to be written). False = the engine took too long: the song keeps what it had.

@@ -1,19 +1,19 @@
 // Fortuan Native: ARA plug-ins and the song (plugins/ara_host.h).
 #include "plugins/ara_host.h"
 
+#include "devices/song_link.h"
 #include "song/song.h"
 
 namespace fn::plug {
 namespace {
-using fm::Value;
 
-std::string text(const Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
+std::string text(const fm::Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
 
 Json docsJson(const song::Song& s) {
   Json out = Json::array();
-  const Value D = s.viewValue("ara").get("docs");
+  const fm::Value D = s.viewValue("ara").get("docs");
   for (size_t i = 0; i < D.size(); ++i) {
-    const Value d = D.at(i);
+    const fm::Value d = D.at(i);
     if (text(d.get("factory")).empty() || text(d.get("data")).empty()) continue;
     Json j = Json::object();
     j.set("factory", Json(text(d.get("factory")))).set("id", Json(text(d.get("id")))).set("name", Json(text(d.get("name")))).set("data", Json(text(d.get("data"))));
@@ -31,6 +31,22 @@ AraHost::AraHost(PluginHost& h) : fH(h) {
   fH.onAra = [this](const Json& e) { event(e); };
 }
 AraHost::~AraHost() { fH.onAra = nullptr; }
+
+bool AraHost::has(const song::Song& s) const {
+  if (!fH.araClips()) return false;
+  const fm::Value T = s.value().get("tracks");
+  for (size_t i = 0; i < T.size(); ++i) {
+    const fm::Value F = T.at(i).get("fx");
+    if (T.at(i).get("inst").isObj()) continue;
+    for (size_t k = 0; k < F.size(); ++k) {
+      const fm::Value p = dev::songPlug(F.at(k));
+      if (!p.isObj()) continue;
+      const Found* f = fH.find(text(p.get("path")), text(p.get("uid")));
+      if (f && f->ara) return true;
+    }
+  }
+  return false;
+}
 
 void AraHost::event(const Json& e) {
   const std::string k = e.get("k");
@@ -51,17 +67,17 @@ void AraHost::event(const Json& e) {
 bool AraHost::store(song::Song& s, const Json& a) {
   const Json* D = a.find("docs");
   if (!okOf(a) || !D || D->type != Json::Arr) return false;
-  std::vector<Value> docs;
+  std::vector<fm::Value> docs;
   for (const Json& d : D->a) {
     if (d.get("factory").empty() || d.get("data").empty()) continue;
     fm::ObjBuilder b;
-    b.set(fm::key("factory"), Value::str(d.get("factory")));
-    b.set(fm::key("id"), Value::str(d.get("id")));
-    b.set(fm::key("name"), Value::str(d.get("name")));
-    b.set(fm::key("data"), Value::str(d.get("data")));
+    b.set(fm::key("factory"), fm::Value::str(d.get("factory")));
+    b.set(fm::key("id"), fm::Value::str(d.get("id")));
+    b.set(fm::key("name"), fm::Value::str(d.get("name")));
+    b.set(fm::key("data"), fm::Value::str(d.get("data")));
     docs.push_back(b.build());
   }
-  const Value was = s.viewValue("ara").get("docs");
+  const fm::Value was = s.viewValue("ara").get("docs");
   bool same = was.size() == docs.size();
   for (size_t i = 0; same && i < docs.size(); ++i)
     same = text(was.at(i).get("factory")) == text(docs[i].get("factory")) && text(was.at(i).get("id")) == text(docs[i].get("id")) && text(was.at(i).get("data")) == text(docs[i].get("data"));
@@ -73,7 +89,7 @@ bool AraHost::store(song::Song& s, const Json& a) {
 
 void AraHost::open(song::Song* s) {
   if (fH.safeMode()) { fCur = s; return; }
-  if (fCur && fCur != s && fLive) {  // what was edited in the song that played until now stays with that song
+  if (fCur && fCur != s && (fLive || (alive && alive(fCur) && has(*fCur)))) {  // what was edited in the song that played until now stays with that song
     song::Song* prev = fCur;
     Json c = Json::object();
     c.set("cmd", Json("ara")).set("action", Json("save"));
@@ -93,7 +109,7 @@ void AraHost::open(song::Song* s) {
 }
 
 void AraHost::read(std::function<void(bool)> done) {
-  if (!fCur || !fLive || fH.safeMode()) { if (done) done(false); return; }
+  if (!fCur || !live() || fH.safeMode()) { if (done) done(false); return; }
   song::Song* cur = fCur;
   Json c = Json::object();
   c.set("cmd", Json("ara")).set("action", Json("save"));
@@ -106,7 +122,7 @@ void AraHost::read(std::function<void(bool)> done) {
 }
 
 bool AraHost::settle(double seconds) {
-  if (!fCur || !fLive || fH.safeMode()) return true;
+  if (!fCur || !live() || fH.safeMode()) return true;
   read();
   return fH.engine().waitFor([this] { return fAsking == 0; }, seconds);
 }

@@ -71,6 +71,7 @@ struct AraLink::Impl {
 };
 
 struct AraDoc {
+    std::thread::id home = std::this_thread::get_id();   // the thread it was made on: the plug-in wants all its calls there
     const ARAFactory* f = nullptr;
     std::string fid, name;
     const ARADocumentControllerInterface* dci = nullptr;
@@ -572,7 +573,8 @@ std::vector<AraArchive> araStoreArchives() {
 }
 
 std::vector<std::string> araPump() {
-    if (!gDocs.empty()) {
+    // (a command from another thread than the documents' own, as the app's last ones while it closes, only takes the lines)
+    if (!gDocs.empty() && gDocs.begin()->second->home == std::this_thread::get_id()) {
         for (auto& kv : gDocs) kv.second->dci->notifyModelUpdates(kv.second->dc);
         for (auto& kv : gDocs)
             for (AraLink::Impl* l : kv.second->links) {
