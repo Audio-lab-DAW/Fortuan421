@@ -357,9 +357,12 @@ static bool commandLine(const std::string& line) {
     else if (c == "selftest") selftest();
 #ifdef AL_WITH_VST3
     else if (c == "plugins") {   // the scan takes seconds to a minute: on its own thread, answered when done
-        std::vector<std::string> folders; { std::string fs = m.str("folders"); size_t a = 0; while (a < fs.size()) { size_t b = fs.find('|', a); if (b == std::string::npos) b = fs.size(); if (b > a) folders.push_back(fs.substr(a, b - a)); a = b + 1; } }
-        const double to = m.num("timeout", 30);
-        std::thread([re, folders, to]() { say(re + "\"ok\":true," + vst3ScanJson(E.selfExe, folders, (int)to) + "}"); }).detach();
+        auto split = [&](const std::string& s, char c) { std::vector<std::string> v; size_t a = 0; while (a < s.size()) { size_t b = s.find(c, a); if (b == std::string::npos) b = s.size(); if (b > a) v.push_back(s.substr(a, b - a)); a = b + 1; } return v; };
+        PlugScan w; w.folders = split(m.str("folders"), '|'); w.more = split(m.str("more"), '|'); w.timeoutS = (int)m.num("timeout", 30);
+        for (auto& f : split(m.str("formats"), ',')) w.formats.insert(f);
+        for (auto& l : split(m.str("known"), '\n')) if (const size_t t = l.find('\t'); t != std::string::npos) w.known[l.substr(0, t)] = l.substr(t + 1);
+        w.onStep = [](int done, int all, const std::string& name) { say("{\"ev\":\"scan\",\"done\":" + std::to_string(done) + ",\"all\":" + std::to_string(all) + ",\"name\":" + jstr(name) + "}"); };
+        std::thread([re, w]() { say(re + "\"ok\":true," + vst3ScanJson(E.selfExe, w) + "}"); }).detach();
     }
     else if (c == "plugstate") say(re + "\"ok\":true," + vst3StateJson(m.str("key"), m.flag("all")) + "}");
     else if (c == "pluglist") say(re + "\"ok\":true,\"loaded\":" + vst3ListJson() + "}");

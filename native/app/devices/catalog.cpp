@@ -418,7 +418,7 @@ std::string plugGroup(const std::string& cats) {
     if (!word.empty() && word != "Fx" && word != "Instrument" && word != "Stereo" && word != "Mono" && word != "OnlyRT" && word != "NoOfflineProcess") break;
     word.clear();
   }
-  return "VST3 \xC2\xB7 " + (word.empty() ? std::string("More") : word);
+  return "Plug-ins \xC2\xB7 " + (word.empty() ? std::string("More") : word);
 }
 
 void Catalog::setPlugins(std::vector<DeviceDef> list) {

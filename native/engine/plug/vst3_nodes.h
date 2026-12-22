@@ -2,6 +2,8 @@
 #pragma once
 #include <functional>
 #include <atomic>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 #include "plug_frame.h"
@@ -16,7 +18,15 @@ extern std::atomic<long long> vst3Skipped;
 extern std::atomic<int> vst3Busy;
 extern std::atomic<bool> vst3Off;   // task NUI13: safe mode: no plug-in loads (projects name them as left out)
 std::string vst3ListJson();         // JSON array of the loaded instances
-std::string vst3ScanJson(const std::string& selfExe, const std::vector<std::string>& folders, int timeoutS);
+struct PlugScan {
+    std::vector<std::string> folders;            // instead of the usual ones (tests)
+    std::vector<std::string> more;               // besides the usual ones, for every format
+    std::set<std::string> formats;               // "vst3", "clap", "au"; none = all
+    std::map<std::string, std::string> known;    // path -> stamp: a file that has not changed since is not looked at again
+    int timeoutS = 30;
+    std::function<void(int done, int all, const std::string& name)> onStep;   // from the scan's threads, one at a time
+};
+std::string vst3ScanJson(const std::string& selfExe, const PlugScan& what);
 // 0.9 (VST3 part 3): the plug-in's window ("open", "close", "list"; onClosed when the user closes it) and latency changes
 // task NB N1 part 2: also "frame" (ex.fr: where the in-app panel goes, shown or not), "app" (ex.shown) and "open" with ex.inApp
 std::string vst3EditorJson(const std::string& key, const std::string& action, std::function<void(const std::string&)> onClosed,

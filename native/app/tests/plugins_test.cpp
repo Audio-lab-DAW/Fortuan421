@@ -16,6 +16,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "frame/settings.h"
 #include "plugins/plugins.h"
 #include "arrange/arrange.h"
 #include "devices/browser.h"
@@ -53,6 +54,18 @@ const char* kScan = R"J({"re":"plugins","ok":true,"hostArch":"arm64","folders":[
  {"path":"/V/Old.vst3","archs":"x86_64","ok":false,"crashed":false,"timedOut":false,"wrongArch":true,"error":"Intel only","seconds":0,"plugins":[]},
  {"path":"/V/Slow.vst3","archs":"arm64","ok":false,"crashed":false,"timedOut":true,"error":"took longer than 30 seconds","seconds":30,"plugins":[]},
  {"path":"/V/Bad.vst3","archs":"arm64","ok":false,"crashed":true,"timedOut":false,"error":"crashed (signal 11)","seconds":1,"plugins":[]}],"plugins":3})J";
+
+// the same computer later: what is known did not change, "Alpha EQ" is there as CLAP too, and "Bloom" is new
+const char* kLater = R"J({"re":"plugins","ok":true,"hostArch":"arm64","folders":["/V","/C"],"looked":2,"bundles":[
+ {"path":"/V/Zeta Synth.vst3","ok":true,"same":true,"stamp":"1:1","plugins":[]},
+ {"path":"/V/Alpha EQ.vst3","ok":true,"same":true,"stamp":"2:2","plugins":[]},
+ {"path":"/V/Melo.vst3","ok":true,"same":true,"stamp":"3:3","plugins":[]},
+ {"path":"/V/Old.vst3","ok":true,"same":true,"stamp":"4:4","plugins":[]},
+ {"path":"/V/Slow.vst3","ok":true,"same":true,"stamp":"5:5","plugins":[]},
+ {"path":"/V/Bad.vst3","ok":true,"same":true,"stamp":"6:6","plugins":[]},
+ {"path":"/C/Alpha EQ.clap","ok":true,"stamp":"7:7","error":"","plugins":[{"name":"Test Alpha EQ","vendor":"Test","version":"2","uid":"C1","categories":"Fx|EQ","instrument":false,"effect":true}]},
+ {"path":"/C/Bloom.clap","ok":true,"stamp":"8:8","error":"","plugins":[{"name":"Bloom","vendor":"Test","version":"1","uid":"C2","categories":"Fx|Reverb","instrument":false,"effect":true}]}]})J";
+const char* gScan = kScan;
 
 std::string paramsAnswer() {
   std::string s = R"({"re":"plugparams","ok":true,"key":"t1","params":[)";
@@ -93,7 +106,7 @@ class FakeEngine : public song::Engine {
   void send(const std::string& line, std::function<void(const std::string&)> done) override {
     gLines.push_back(line);
     std::string c = cmdOf(line), a;
-    if (c == "plugins") a = kScan;
+    if (c == "plugins") a = gScan;
     else if (c == "pluglist") a = R"({"re":"pluglist","ok":true,"loaded":[{"key":"t1","name":"Zeta Synth","vendor":"Test","instrument":true,"active":true}]})";
     else if (c == "plugparams") a = paramsAnswer();
     else if (c == "plugstate") a = R"({"re":"plugstate","ok":true,"states":{")" + str(line, "\"key\":\"") + R"(":{"state":")" + gState + "\",\"latency\":0}}}";
@@ -150,7 +163,8 @@ struct TestHost : Host {
   void requestFrame() override {}
   void setClipboardText(const std::string&) override {}
   std::string clipboardText() override { return ""; }
-  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  std::vector<std::string> picked;
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done(picked); }
   void toggleFullScreen() override {}
   void minimize() override {}
   void quit() override {}
@@ -243,6 +257,34 @@ int main(int argc, char** argv) {
     check(ok && b.pages.size() == 1 && b.pages[0].ids[1] == 2 && b.pages[0].ids[2] == -1 && b.pages[0].ids[7] == 9, "Remote Controls: saved and read back");
   }
 
+  // ---- one plug-in in several formats, a look at only what changed ---------------------------------------------------------------
+  {
+    FakeEngine e;
+    PluginHost h(e);
+    h.scan({});
+    e.poll();
+    gScan = kLater;
+    int moved = 0;
+    h.watch(&moved, [&] { ++moved; });
+    h.look({});
+    e.onEvent(R"({"ev":"scan","done":1,"all":2,"name":"Bloom"})");
+    check(h.scanning() && h.progress().done == 1 && h.progress().all == 2 && h.progress().name == "Bloom" && moved == 2, "look: says how far it is");
+    e.poll();
+    check(h.list().plugins.size() == 5 && h.list().bad.size() == 3, "look: files that did not change keep what is known (" + std::to_string(h.list().plugins.size()) + ", " + std::to_string(h.list().bad.size()) + ")");
+    check(h.news().size() == 1 && h.news()[0] == "Bloom", "look: only a plug-in that was not there in any format is new");
+    h.look({}, "/V/Bad.vst3");
+    const std::string l = lastLine("\"plugins\"");
+    check(l.find("/V/Old.vst3\\t4:4") != std::string::npos && l.find("/V/Bad.vst3") == std::string::npos, "look: Try again opens that file, not the others");
+    e.poll();
+    check(browserDefs(h.list()).size() == 4 && browserDefs(h.list(), {}, true).size() == 5, "browser: a plug-in in two formats shows once, or for each format");
+    check(browserDefs(h.list(), {"clap"}).size() == 2, "browser: a format that is off gives way to the other one");
+    bool ok = false;
+    const ScanList r = scanFromJson(Json::parse(scanToJson(h.list()).dump(), &ok));
+    check(ok && r.files.size() == 8 && r.files.at("/C/Bloom.clap") == "8:8", "scan list: the time stamps are kept");
+    h.unwatch(&moved);
+    gScan = kScan;
+  }
+
   // ---- PluginHost alone: scan saved to plugins.json, safe mode -------------------------------------------------------------
   std::string dir = out + "/state";
   fs::remove_all(dir);
@@ -271,10 +313,10 @@ int main(int argc, char** argv) {
   {
     Rig r(dir, out);
     r.settle();
-    check(r.app->frame().cmds.find("plugins.list") && r.app->frame().cmds.find("plugins.scan"), "commands: VST3 plug-ins window and scan in the palette");
+    check(r.app->frame().cmds.find("plugins.list") && r.app->frame().cmds.find("plugins.scan"), "commands: the plug-ins window and the look in the palette");
     r.app->frame().cmds.run("plugins.scan");
     r.settle();
-    check(r.app->plugins().list().plugins.size() == 3, "commands: Scan for VST3 plug-ins fills the list");
+    check(r.app->plugins().list().plugins.size() == 3, "commands: Look for new plug-ins fills the list");
     r.app->frame().cmds.run("plugins.list");
     r.settle();
     View* pw = r.findAny("plug-ins window");
@@ -387,7 +429,7 @@ int main(int argc, char** argv) {
     r.app->frame().cmds.run("plugins.add");
     r.settle();
     auto* b = static_cast<dev::BrowserDrawer*>(r.findAny("browser"));
-    check(b && b->only() == dev::BrowserDrawer::Plugins && b->visibleCards().size() == 2, "browser: Cmd+K opens it on the VST3 effects" + (b ? " (only " + std::to_string((int)b->only()) + ", " + std::to_string(b->visibleCards().size()) + " cards)" : std::string(" (not open)")));
+    check(b && b->only() == dev::BrowserDrawer::Plugins && b->visibleCards().size() == 2, "browser: Cmd+K opens it on the plug-in effects" + (b ? " (only " + std::to_string((int)b->only()) + ", " + std::to_string(b->visibleCards().size()) + " cards)" : std::string(" (not open)")));
     if (!b) return 1;
     r.shot("browser-plugins");
     b->setOnly(dev::BrowserDrawer::All);
@@ -463,6 +505,37 @@ int main(int argc, char** argv) {
     r.settle();
     r.shot("added");
     check(S().value().get("tracks").at(0).get("fx").size() == 2 && key(fx(0, 1)) != k1 && !key(fx(0, 1)).empty(), "plug-ins window: Add puts one on the selected track");
+    if (pw) r.win().closeLayer(pw);
+
+    // Settings > Plug-ins
+    auto& P = r.app->frame().prefs;
+    auto press = [&](const char* t) { View* v = r.findAny(t); if (v) r.click(v); r.settle(); return v != nullptr; };
+    r.app->showArrangement(false);
+    frame::openSettings(r.win(), P, nullptr, "plugins");
+    r.settle();
+    check(r.findAny("Plug-ins page") && r.findAny("3 plug-ins are ready") && r.findAny("1 is made for Intel Macs only"), "Settings: what is there and what did not load");
+    r.shot("settings-plugins");
+    gScan = kLater;
+    View* look = r.findAny("Look for new plug-ins");
+    if (look) {
+      const SkRect at = look->winRect();
+      r.app->pointer({PointerEvent::Move, at.centerX(), at.centerY()});
+      r.app->pointer({PointerEvent::Down, at.centerX(), at.centerY(), 0, 1, 0});
+      r.app->pointer({PointerEvent::Up, at.centerX(), at.centerY(), 0, 1, 0});
+    }
+    gEngine->onEvent(R"({"ev":"scan","done":1,"all":2,"name":"Bloom"})");
+    check(r.findAny("Looking for plug-ins") && r.findAny("1 of 2  \xC2\xB7  Bloom"), "Settings: a running look shows how far it is");
+    r.settle();
+    check(r.findAny("4 plug-ins are ready") != nullptr, "Settings: then what it found");
+    check(press("Show") && r.findAny("Old"), "Settings: the Intel-only ones on a click");
+    r.shot("settings-plugins-later");
+    check(press("VST3 plug-ins") && !P.flag("plugins.vst3") && r.findAny("2 plug-ins are ready"), "Settings: a click on a format takes it out");
+    r.shot("settings-plugins-novst3");
+    check(press("VST3 plug-ins") && P.flag("plugins.vst3") && r.findAny("4 plug-ins are ready"), "Settings: and brings it back");
+    r.host.picked = {out};
+    check(press("Add a folder\xE2\x80\xA6") && P.text("plugins.folders") == out && lastLine("\"plugins\"").find("\"more\":\"" + out) != std::string::npos, "Settings: a folder of your own, looked at right away");
+    check(press("Remove") && P.text("plugins.folders").empty(), "Settings: and taken off again");
+    gScan = kScan;
   }
   song::setEngineFactory(nullptr);
 

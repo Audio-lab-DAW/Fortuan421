@@ -2066,7 +2066,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
       fSpots.push_back({s.id, s.inst, card});
       auto nm = s.s.count("name") ? s.s.at("name") : std::string("Plug-in");
       card->add<Label>(nm, 2, Label::Ink, 600);
-      card->add<Label>(s.inst ? "VST3 instrument" : "VST3 effect", 1, Label::Lab);
+      card->add<Label>(s.inst ? "Plug-in instrument" : "Plug-in effect", 1, Label::Lab);
       DeviceState st = s;
       card->add<Button>("Plug-in window", [this, st] { if (fHost && fHost->openPluginWindow) fHost->openPluginWindow(st); })->tip = "Open the window of " + nm;
       card->add<Button>("Parameters", [this, st] { if (fHost && fHost->openPlugin) fHost->openPlugin(st); })->tip = "Parameters, presets and Remote Controls of " + nm;

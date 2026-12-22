@@ -6,9 +6,11 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <set>
 #include <sstream>
+#include <utility>
 
 #include "core/ui/materials.h"
 #include "include/core/SkCanvas.h"
@@ -27,7 +29,7 @@ std::string lower(std::string s) {
 std::string baseName(const std::string& p) {
   size_t i = p.find_last_of("/\\");
   std::string b = i == std::string::npos ? p : p.substr(i + 1);
-  if (b.size() > 5 && lower(b.substr(b.size() - 5)) == ".vst3") b.resize(b.size() - 5);
+  if (b.size() > 5 && (lower(b.substr(b.size() - 5)) == ".vst3" || lower(b.substr(b.size() - 5)) == ".clap")) b.resize(b.size() - 5);
   return b;
 }
 bool okOf(const Json& a) { auto* o = a.find("ok"); return o && o->boolean(); }
@@ -51,14 +53,34 @@ const char* failKindName(Failed::Kind k) {
   }
 }
 
-ScanList parseScan(const Json& a) {
+std::string formatOf(const std::string& path) {
+  if (path.compare(0, 3, "au:") == 0) return "au";
+  return path.size() > 5 && lower(path.substr(path.size() - 5)) == ".clap" ? "clap" : "vst3";
+}
+const char* formatName(const std::string& f) { return f == "au" ? "AU" : f == "clap" ? "CLAP" : "VST3"; }
+std::vector<std::string> formatsHere() {
+#ifdef __APPLE__
+  return {"vst3", "clap", "au"};
+#else
+  return {"vst3", "clap"};
+#endif
+}
+
+ScanList parseScan(const Json& a, const ScanList* before) {
   ScanList l;
+  l.looked = (int)a.getNum("looked");
   l.hostArch = a.get("hostArch");
   if (auto* f = a.find("folders")) for (auto& x : f->a) l.folders.push_back(x.str());
   if (auto* b = a.find("bundles")) {
     for (auto& r : b->a) {
       const std::string path = r.get("path");
       l.seconds += r.getNum("seconds");
+      if (const std::string st = r.get("stamp"); !st.empty()) l.files[path] = st;
+      if (auto* same = r.find("same"); same && same->boolean() && before) {
+        for (auto& p : before->plugins) if (p.path == path) l.plugins.push_back(p);
+        for (auto& f : before->bad) if (f.path == path) l.bad.push_back(f);
+        continue;
+      }
       bool ok = r.find("ok") && r.find("ok")->boolean();
       if (!ok) {
         Failed f;
@@ -93,7 +115,10 @@ ScanList parseScan(const Json& a) {
 
 Json scanToJson(const ScanList& l) {
   Json j = Json::object();
-  j.set("hostArch", Json(l.hostArch)).set("seconds", Json(l.seconds));
+  j.set("hostArch", Json(l.hostArch)).set("seconds", Json(l.seconds)).set("when", Json((double)l.when)).set("looked", Json(l.looked));
+  Json files = Json::object();
+  for (auto& f : l.files) files.set(f.first, Json(f.second));
+  j.set("files", files);
   Json f = Json::array();
   for (auto& s : l.folders) f.push(Json(s));
   j.set("folders", f);
@@ -119,6 +144,9 @@ ScanList scanFromJson(const Json& j) {
   ScanList l;
   l.hostArch = j.get("hostArch");
   l.seconds = j.getNum("seconds");
+  l.when = (int64_t)j.getNum("when");
+  l.looked = (int)j.getNum("looked");
+  if (auto* f = j.find("files")) for (auto& kv : f->o) l.files[kv.first] = kv.second.str();
   if (auto* f = j.find("folders")) for (auto& x : f->a) l.folders.push_back(x.str());
   if (auto* ps = j.find("plugins"))
     for (auto& p : ps->a) {
@@ -140,7 +168,12 @@ ScanList scanFromJson(const Json& j) {
 }
 
 // =============================================================================================== PluginHost
+namespace { PluginHost* gHost = nullptr; }
+PluginHost* PluginHost::current() { return gHost; }
+
 PluginHost::PluginHost(song::Engine& e, std::string dir) : fE(e), fDir(std::move(dir)) {
+  gHost = this;
+  for (auto& f : formatsHere()) fFormats.insert(f);
   fE.onEvent = [this](const std::string& l) { event(l); };
   if (!fDir.empty()) {
     std::ifstream f(fDir + "/plugins.json", std::ios::binary);
@@ -150,12 +183,13 @@ PluginHost::PluginHost(song::Engine& e, std::string dir) : fE(e), fDir(std::move
       bool ok = false;
       Json j = Json::parse(ss.str(), &ok);
       if (ok) fList = scanFromJson(j);
-      dev::Catalog::setPlugins(browserDefs(fList));
+      offer();
     }
   }
 }
 
 PluginHost::~PluginHost() {
+  if (gHost == this) gHost = nullptr;
   fE.onEvent = nullptr;
   song::setAraFilter(nullptr);
 }
@@ -184,29 +218,79 @@ void PluginHost::send(Json cmd, std::function<void(const Json&)> done) {
   });
 }
 
-void PluginHost::scan(std::function<void(const std::string&)> done, const std::vector<std::string>& folders) {
+namespace {
+std::string joined(const std::vector<std::string>& v, char sep) {
+  std::string s;
+  for (auto& x : v) s += (s.empty() ? "" : std::string(1, sep)) + x;
+  return s;
+}
+}  // namespace
+
+void PluginHost::scan(Done done, const std::vector<std::string>& folders) {
+  Json c = Json::object();
+  if (!folders.empty()) c.set("folders", Json(joined(folders, '|')));
+  start(std::move(c), {}, std::move(done));
+}
+
+void PluginHost::look(Done done, const std::string& again) {
+  if (fScanning && again.empty()) { fNext = done ? std::move(done) : [](const std::string&) {}; return; }
+  auto known = fList.files;
+  known.erase(again);
+  start(Json::object(), known, std::move(done));
+}
+
+void PluginHost::start(Json c, const std::map<std::string, std::string>& known, Done done) {
   if (fSafe) { if (done) done("safe mode: plug-ins are off"); return; }
   if (fScanning) { if (done) done("a scan is already running"); return; }
   fScanning = true;
-  Json c = Json::object();
-  std::string fs;
-  for (auto& f : folders) fs += (fs.empty() ? "" : "|") + f;
-  c.set("cmd", Json("plugins")).set("timeout", Json(30));
-  if (!fs.empty()) c.set("folders", Json(fs));
-  send(c, [this, done](const Json& a) {
+  fProg = {};
+  std::string k;
+  for (auto& f : known) k += f.first + "\t" + f.second + "\n";
+  c.set("cmd", Json("plugins")).set("timeout", Json(30)).set("formats", Json(joined({fFormats.begin(), fFormats.end()}, ',')));
+  if (!k.empty()) c.set("known", Json(k));
+  if (!fMore.empty()) c.set("more", Json(joined(fMore, '|')));
+  send(c, [this, done, asked = fFormats](const Json& a) {
     fScanning = false;
-    if (!okOf(a)) { if (done) done(errOf(a)); return; }
-    fList = parseScan(a);
-    dev::Catalog::setPlugins(browserDefs(fList));
+    if (!okOf(a)) { moved(); if (done) done(errOf(a)); return; }
+    ScanList l = parseScan(a, &fList);
+    // a format that is switched off keeps what was found of it, so it is there at once when it is switched on again
+    for (auto& p : fList.plugins) if (!asked.count(formatOf(p.path))) l.plugins.push_back(p);
+    for (auto& b : fList.bad) if (!asked.count(formatOf(b.path))) l.bad.push_back(b);
+    for (auto& f : fList.files) if (!asked.count(formatOf(f.first))) l.files.insert(f);
+    std::stable_sort(l.plugins.begin(), l.plugins.end(), [](const Found& x, const Found& y) { return lower(x.name) < lower(y.name); });
+    l.when = (int64_t)std::time(nullptr);
+    fNews.clear();
+    if (!fList.plugins.empty()) {  // what the browser offers now and did not offer before (not the AU of a VST3 that was there)
+      std::set<std::string> had;
+      for (auto& p : fList.plugins) had.insert(lower(p.name));
+      for (auto& d : browserDefs(l, fFormats, fEvery)) if (had.insert(lower(d.name)).second) fNews.push_back(d.name);
+    }
+    fList = std::move(l);
+    offer();
     save();
+    moved();
     if (done) done("");
+    if (fNext) look(std::exchange(fNext, nullptr));
   });
+  moved();
+}
+
+void PluginHost::offer() { dev::Catalog::setPlugins(browserDefs(fList, fFormats, fEvery)); }
+
+void PluginHost::choose(std::set<std::string> formats, std::vector<std::string> more, bool every) {
+  if (formats == fFormats && more == fMore && every == fEvery) return;
+  fFormats = std::move(formats);
+  fMore = std::move(more);
+  fEvery = every;
+  offer();
+  moved();
 }
 
 void PluginHost::setList(ScanList l) {
   fList = std::move(l);
-  dev::Catalog::setPlugins(browserDefs(fList));
+  offer();
   save();
+  moved();
 }
 
 const Found* PluginHost::find(const std::string& path, const std::string& uid) const {
@@ -353,6 +437,11 @@ void PluginHost::event(const std::string& line) {
   Json e = Json::parse(line, &ok);
   if (!ok) return;
   const std::string ev = e.get("ev"), key = e.get("key");
+  if (ev == "scan") {
+    fProg = {(int)e.getNum("done"), (int)e.getNum("all"), e.get("name")};
+    moved();
+    return;
+  }
   if (ev == "plugstate") {  // the engine let a plug-in go: how it was left
     fTouched.erase(key);
     if (onState && !e.get("state").empty()) onState(key, e.get("state"));
@@ -405,15 +494,33 @@ std::string groupOf(const std::string& n, const std::vector<std::string>& names)
   return "";
 }
 
-std::vector<dev::DeviceDef> browserDefs(const ScanList& l) {
+std::vector<dev::DeviceDef> browserDefs(const ScanList& l, const std::set<std::string>& formats, bool every) {
   std::vector<dev::DeviceDef> out;
+  // the same plug-in as VST3, CLAP and AU: once, in the first format of formatsHere(). "FabFilter Pro-Q 4" is "Pro-Q 4"
+  auto rank = [](const std::string& f) { const auto h = formatsHere(); return (int)(std::find(h.begin(), h.end(), f) - h.begin()); };
+  auto same = [](const Found& p) {
+    std::string n = lower(p.name), v = lower(p.vendor);
+    if (!v.empty() && n.size() > v.size() + 1 && n.compare(0, v.size() + 1, v + " ") == 0) n.erase(0, v.size() + 1);
+    return n + (p.inst ? "|i" : "|f");
+  };
+  auto used = [&](const Found& p) { return formats.empty() || formats.count(formatOf(p.path)); };
+  std::map<std::string, int> best;
+  if (!every)
+    for (auto& p : l.plugins)
+      if (used(p)) {
+        const int r = rank(formatOf(p.path));
+        auto it = best.emplace(same(p), r).first;
+        it->second = std::min(it->second, r);
+      }
   for (auto& p : l.plugins) {
+    const std::string f = formatOf(p.path);
+    if (!used(p) || (!every && best[same(p)] != rank(f))) continue;
     dev::DeviceDef d = pluginDef(p.name, p.vendor, p.inst, {}, {});
     d.type = dev::plugType(p.path, p.uid);
     d.path = p.path;
     d.uid = p.uid;
     d.group = dev::plugGroup(p.cats);
-    d.desc = p.vendor + (p.version.empty() ? "" : " \xC2\xB7 version " + p.version) + (p.ara ? " \xC2\xB7 ARA" : "");
+    d.desc = p.vendor + (p.vendor.empty() ? "" : " \xC2\xB7 ") + formatName(f) + (p.version.empty() ? "" : " \xC2\xB7 version " + p.version) + (p.ara ? " \xC2\xB7 ARA" : "");
     out.push_back(std::move(d));
   }
   return out;
@@ -424,7 +531,7 @@ dev::DeviceDef pluginDef(const std::string& name, const std::string& vendor, boo
   dev::DeviceDef d;
   d.type = "vst3";
   d.name = name.empty() ? "Plug-in" : name;
-  d.group = "VST3";
+  d.group = "Plug-ins";
   d.desc = vendor;
   d.inst = inst;
   d.family = dev::Family::Plugin;
@@ -948,7 +1055,7 @@ PluginsWindow::PluginsWindow(PluginHost& host) : fH(host) {
   width(620).height(520).padding(10).gap(8).alignItems(3);
   View* bar = add<View>();
   bar->row().alignItems(1).gap(6);
-  bar->add<Label>("VST3 plug-ins", 3, Label::Ink, 600)->grow(1);
+  bar->add<Label>("Plug-ins", 3, Label::Ink, 600)->grow(1);
   fScanBtn = bar->add<Button>("Scan again", [this] {
     fScanBtn->setText("Scanning…");
     fInfo->setText("Each plug-in is opened in a separate helper, so a bad one cannot take the app down. This can take a minute.");
@@ -991,7 +1098,7 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
   for (auto& p : L.plugins) { inst += p.inst; fx += p.fx && !p.inst; ara += p.ara; }
   std::string info = fH.safeMode() ? "Safe mode: plug-ins are off until the next normal start. "
                                    : "";
-  info += L.empty() ? "No scan yet: press Scan again." :
+  info += L.empty() ? "Not looked yet: press Scan again." :
           std::to_string(L.plugins.size()) + " plug-ins (" + std::to_string(inst) + " instruments, " + std::to_string(fx) +
           " effects" + (ara ? ", " + std::to_string(ara) + " with ARA" : "") + "), " + std::to_string(L.bad.size()) + " did not load.";
   fInfo->setText(info);
@@ -1006,7 +1113,7 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
   }
   c->add<Label>("Found on this computer", 1, Label::Lab, 600);
   for (auto& p : L.plugins) {
-    std::string kind = p.inst ? "instrument" : "effect";
+    std::string kind = std::string(formatName(formatOf(p.path))) + "  \xC2\xB7  " + (p.inst ? "instrument" : "effect");
     if (p.ara) kind += " \xC2\xB7 ARA";
     auto* r = c->add<Row>(p.name, p.vendor + "  \xC2\xB7  " + kind, p.inst ? 0xff5f8fd8 : 0xff9a7bd0);
     r->tip = p.path;

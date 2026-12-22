@@ -13,6 +13,7 @@ on:
     paths:
       - 'native/app/**'
       - 'native/engine/**'
+      - 'native/host/**'
       - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
@@ -23,6 +24,7 @@ on:
     paths:
       - 'native/app/**'
       - 'native/engine/**'
+      - 'native/host/**'
       - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
@@ -70,7 +72,7 @@ jobs:
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
-          cmake --build build --target al-strict-synth > /dev/null
+          cmake --build build --target al-strict-synth al-clap-test > /dev/null
       - name: App icon files
         run: python3 tools/native-app/check_icon.py
       - name: Headless checks (widget gallery script, dirty areas, idle = no frames, screenshots vs golden)
@@ -134,6 +136,7 @@ jobs:
         run: |
           build/fortuan_native_plugins_test --out nui-out/plugins | tee plugins.txt
           build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
+          build/fortuan_native_play_test --plugins build/CLAP | tee plugins-clap.txt
           { echo "### Linux plug-ins"; echo; echo '```'; tail -1 plugins.txt; cat plugins-e2e.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Files, export, recording (stage 16) - codecs, loudness, Export window, stems, Save As, 421Thalamus render
         run: |

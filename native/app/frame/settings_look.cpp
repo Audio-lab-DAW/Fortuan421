@@ -32,6 +32,7 @@ const SkPath* iconOf(const std::string& tab) {  // 16 x 16
     add("look", "M8 2a6 6 0 1 0 0 12a1.6 1.6 0 0 0 1.2 -2.7a1.5 1.5 0 0 1 1.1 -2.5H12a2 2 0 0 0 2 -2C14 4 11.3 2 8 2M5 7.5h.01M7 4.8h.01M10.3 5.2h.01");
     add("layout", "M2.5 2.5H13.5V13.5H2.5ZM2.5 9.5H13.5M6 2.5V9.5");
     add("audio", "M2.5 6V10H5L8.5 13V3L5 6ZM11 5.8a3 3 0 0 1 0 4.4M12.8 4a5.6 5.6 0 0 1 0 8");
+    add("plugins", "M5.5 2V5M10.5 2V5M3.5 5H12.5V8a4.5 4 0 0 1 -9 0ZM8 12V14.5");
     add("midi", "M2.5 3H13.5V13H2.5ZM6.2 3V9M9.8 3V9M5.2 3V8.5H7.2V3M8.8 3V8.5H10.8V3");
     add("mixer", "M4 2.5V13.5M8 2.5V13.5M12 2.5V13.5M2.6 9.5H5.4M6.6 5H9.4M10.6 11H13.4");
     add("arrange", "M2.5 3H8V5.6H2.5ZM6 6.8H13.5V9.4H6ZM3.5 10.6H10V13.2H3.5Z");
@@ -110,7 +111,8 @@ std::string tabAbout(const std::string& tab) {
       {"general", "What happens when Fortuan starts, closes and tells you something"},
       {"look", "Colours and size of the whole app"},
       {"layout", "Drag the blocks up or down. Click or drag the track headers to put them on the other side"},
-      {"audio", "Sound card, listening and plug-ins"},
+      {"audio", "Sound card, listening and recording delay"},
+      {"plugins", "Which plug-ins Fortuan finds, and where it looks"},
       {"midi", "Controllers, capture, count-in and metronome"},
       {"mixer", "Click a picture to choose it, a part of the channel to show or hide it. Right-click: back to the default"},
       {"arrange", "Grid, playhead, zoom and scroll"},

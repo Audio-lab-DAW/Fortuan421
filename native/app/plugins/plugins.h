@@ -1,4 +1,4 @@
-// Fortuan Native (task NUI stage 13): VST3 plug-ins in the native app.
+// Fortuan Native (task NUI stage 13): plug-ins (VST3, CLAP, and AU on the Mac) in the native app.
 // 421Thalamus hosts the plug-ins (native/engine/plug/, linked in-process); this module is the app's side of it:
 //   - PluginHost: the engine's plug-in commands (plugins, pluglist, plugparams, plugset, plugvals, plugpreset, editor)
 //     as calls with answers on the UI thread, the scan list (kept in <settings>/plugins.json), safe mode, ARA switch.
@@ -32,6 +32,9 @@ struct Found {
   std::string name, vendor, version, path, uid, cats;
   bool inst = false, fx = false, ara = false;
 };
+std::string formatOf(const std::string& path);         // "vst3", "clap" or "au" (its path is "au:" and a code)
+const char* formatName(const std::string& format);     // "VST3", "CLAP", "AU"
+std::vector<std::string> formatsHere();                // those this system has, the one to prefer first
 struct Failed {
   enum Kind { Intel, Slow, Crash, Other };
   std::string path, why;
@@ -41,11 +44,14 @@ struct ScanList {
   std::vector<Found> plugins;  // instruments and effects, sorted by name
   std::vector<Failed> bad;
   std::vector<std::string> folders;
+  std::map<std::string, std::string> files;  // every file looked at and when it last changed: unchanged ones need no second look
   std::string hostArch;
   double seconds = 0;
+  int64_t when = 0;            // of the last look (Unix time)
+  int looked = 0;              // how many files it opened
   bool empty() const { return plugins.empty() && bad.empty(); }
 };
-ScanList parseScan(const Json& answer);  // the 'plugins' command's answer
+ScanList parseScan(const Json& answer, const ScanList* before = nullptr);  // the 'plugins' command's answer; before: what is known of files that did not change
 Json scanToJson(const ScanList& l);
 ScanList scanFromJson(const Json& j);
 const char* failKindName(Failed::Kind k);
@@ -81,10 +87,24 @@ class PluginHost {
   bool safeMode() const { return fSafe; }
   bool windows() const { return fE.pluginWindows(); }
 
-  // the scan (seconds to a minute: each bundle in a child process); folders empty = the system's VST3 folders
-  void scan(std::function<void(const std::string& err)> done, const std::vector<std::string>& folders = {});
+  // the scan (each file in a child process, a few side by side); folders empty = the system's plug-in folders and `more`
+  using Done = std::function<void(const std::string& err)>;
+  void scan(Done done, const std::vector<std::string>& folders = {});  // opens every file
+  void look(Done done, const std::string& again = "");                 // only the new and changed ones (and the file `again`)
   bool scanning() const { return fScanning; }
+  struct Progress { int done = 0, all = 0; std::string name; };
+  const Progress& progress() const { return fProg; }
+  const std::vector<std::string>& news() const { return fNews; }       // the names the last look added to a list that was there
   const ScanList& list() const { return fList; }
+  void watch(void* owner, std::function<void()> moved) { fWatch[owner] = std::move(moved); }  // progress, or another list
+  void unwatch(void* owner) { fWatch.erase(owner); }
+  // what the user chose in Settings > Plug-ins
+  void choose(std::set<std::string> formats, std::vector<std::string> more, bool everyFormat);
+  const std::set<std::string>& formats() const { return fFormats; }    // the ones in use
+  const std::vector<std::string>& more() const { return fMore; }       // folders besides the system's
+  std::function<void(std::function<void(const std::string&)>)> pickFolder;  // the system's window to choose a folder
+  std::function<void(std::vector<std::string>)> onMore;                // the user changed the folders
+  static PluginHost* current();                                        // the app's one (the Settings page asks it)
   void setList(ScanList l);  // tests; saved to plugins.json
   const Found* find(const std::string& path, const std::string& uid) const;
 
@@ -127,6 +147,15 @@ class PluginHost {
   void send(Json cmd, std::function<void(const Json&)> done);
   void event(const std::string& line);
   void save();
+  void offer();            // the list to the browser and the menus
+  void start(Json cmd, const std::map<std::string, std::string>& known, Done done);
+  void moved() { auto w = fWatch; for (auto& x : w) if (fWatch.count(x.first)) x.second(); }
+  std::set<std::string> fFormats;
+  std::vector<std::string> fMore, fNews;
+  bool fEvery = false;
+  Done fNext;              // a look that was asked for while one runs: it starts after it
+  Progress fProg;
+  std::map<void*, std::function<void()>> fWatch;
   song::Engine& fE;
   std::string fDir;
   ScanList fList;
@@ -142,7 +171,8 @@ class PluginHost {
 
 // a plug-in's parameters as a device description (type "vst3", family Plugin): groups by name prefix become tabs,
 // on/off parameters a switch, the rest dials (0..1, the plug-in's own texts are put on the dials by PluginDevice)
-std::vector<dev::DeviceDef> browserDefs(const ScanList& l);  // the found plug-ins as the browser and the menus offer them
+// the found plug-ins as the browser and the menus offer them; one that is there in several formats once (every = each of them)
+std::vector<dev::DeviceDef> browserDefs(const ScanList& l, const std::set<std::string>& formats = {}, bool every = false);
 dev::DeviceDef pluginDef(const std::string& name, const std::string& vendor, bool inst, const std::vector<Param>& ps,
                          const std::vector<PresetRef>& presets);
 std::string groupOf(const std::string& paramName, const std::vector<std::string>& names);
@@ -240,7 +270,7 @@ class EditorFrame : public ui::View {
   ui::Button* fZoomBtn = nullptr;
 };
 
-// the VST3 plug-ins window: the open song's plug-ins, everything the scan found, what failed and why, Scan again
+// the plug-ins window: the open song's plug-ins, everything the scan found, what failed and why, Scan again
 class PluginsWindow : public ui::View {
  public:
   explicit PluginsWindow(PluginHost& host);

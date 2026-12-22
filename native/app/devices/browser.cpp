@@ -175,8 +175,8 @@ BrowserDrawer::BrowserDrawer() {
   fBFav->tip = "Show only your favourites. Click the star at a device's right end, or right-click it, to make it one";
   fBRecent = bar->add<Button>("Recent", [this] { setOnly(Recents); });
   fBRecent->tip = "Show only the devices you added last, the newest first";
-  fBPlug = bar->add<Button>("VST3", [this] { setOnly(Plugins); });
-  fBPlug->tip = "Show only your VST3 plug-ins";
+  fBPlug = bar->add<Button>("Plug-ins", [this] { setOnly(Plugins); });
+  fBPlug->tip = "Show only the plug-ins of this computer (VST3, CLAP, AU)";
   fAsk = bar->add<Label>("Choose an instrument for the new track", 2, Label::Ink, 600);
   fAsk->setHidden(true);
   View* spacer = bar->add<View>();
@@ -351,7 +351,7 @@ void BrowserDrawer::setAsk(bool newTrack) {
   if (fAskOn == newTrack) return;
   fAskOn = newTrack;
   fAsk->setHidden(!newTrack);
-  fSearch->width(newTrack ? 150 : 220);  // the question needs the room
+  fSearch->width(newTrack ? 110 : 220);  // the question needs the room
   fBInst->setHidden(newTrack);
   fBFx->setHidden(newTrack);
   if (fSamples) fBSamples->setHidden(newTrack);
@@ -425,9 +425,11 @@ void BrowserDrawer::rebuild() {
   fGrid->clearChildren();
   fCardsV.clear();
   if (gs.empty() && fOnly == Plugins) {
-    fGrid->add<Label>(!fQuery.empty() ? "No plug-in with that name" : Catalog::plugins(true) + Catalog::plugins(false) ? (fInst ? "No VST3 instrument on this computer" : "No VST3 effect on this computer")
-                      : "No VST3 plug-ins found on this computer yet", 1, Label::Lab);
-    if (fQuery.empty() && onScan) fGrid->add<Button>("Look for plug-ins", [this] { if (onScan) onScan(); })->alignSelf(0);
+    const std::string busy = scanText && fQuery.empty() ? scanText() : "";
+    if (!busy.empty()) fGrid->add<Label>(busy, 1, Label::Lab);
+    else fGrid->add<Label>(!fQuery.empty() ? "No plug-in with that name" : Catalog::plugins(true) + Catalog::plugins(false) ? (fInst ? "No plug-in instrument on this computer" : "No plug-in effect on this computer")
+                      : "No plug-ins found on this computer yet", 1, Label::Lab);
+    if (busy.empty() && fQuery.empty() && onScan) fGrid->add<Button>("Look for plug-ins", [this] { if (onScan) onScan(); })->alignSelf(0);
   } else if (gs.empty() && fOnly != All)
     fGrid->add<Label>(fOnly == Recents ? "Nothing added yet" : !fQuery.empty() ? "No favourite with that name" : "No favourites yet: click the star at a device's right end", 1, Label::Lab);
   auto head = [this](View* to, const G& g) {

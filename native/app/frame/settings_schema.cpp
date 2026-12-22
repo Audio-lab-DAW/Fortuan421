@@ -178,8 +178,17 @@ std::vector<SettingTab> build() {
     A("audio.useMeasured", "Use what was measured", "Sets the recording delay below", "", "offset latency"),
     N("audio.recOffset", "Recording delay", 0, -500, 500, 0.1, " ms", "Moves recorded audio earlier by this much; what the sound card itself reports is already made up for"),
     H("Plug-ins"),
-    A("plugins.list", "VST3 plug-ins…", "What was found, what did not load, the song's plug-ins"),
     T("audio.araClips", "Play audio clips through ARA plug-ins (experimental)", false, "Melodyne and other ARA plug-ins first on an audio track play its clips", "melodyne ara"),
+  }});
+  t.push_back({"plugins", "Plug-ins", {
+    T("plugins.vst3", "Use VST3 plug-ins", true, "", "vst plugin format"),
+    T("plugins.clap", "Use CLAP plug-ins", true, "", "clap plugin format"),
+#ifdef __APPLE__
+    T("plugins.au", "Use Audio Units", true, "", "au audio unit component plugin format"),
+#endif
+    T("plugins.scanAtStart", "Look for new plug-ins after each start", true, "Quietly, and only new and updated ones. Never while a song plays", "scan vst rescan plugin folder"),
+    T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: one that is there as VST3 and as CLAP or AU shows once, as VST3 first", "duplicate double vst au clap"),
+    A("plugins.list", "All plug-ins…", "Everything that was found, and the plug-ins of this song", "", "vst vst3 list scan"),
   }});
   t.push_back({"midi", "Record and MIDI", {
     H("Controllers"),

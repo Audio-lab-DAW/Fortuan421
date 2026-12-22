@@ -280,7 +280,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             if (d["type"].str() == "vst3") {          // task NB, N4: a plug-in effect
                 if (d["on"].t == JValue::Bool && !d["on"].b) return true;
                 std::string pe; std::unique_ptr<Processor> pr;
-                if (plugHooks().makeFx) pr = plugHooks().makeFx(d["p"], g.sr, pe); else pe = "this engine was built without VST3";
+                if (plugHooks().makeFx) pr = plugHooks().makeFx(d["p"], g.ctx, pe); else pe = "this engine was built without VST3";
                 if (!pr) { if (!opt.lenient) { err = plugLabel(d["p"]) + ": " + pe; return false; } if (opt.skipped) opt.skipped->push_back("plug-in " + plugLabel(d["p"]) + ": " + pe); return true; }
                 ch->addMade("vst3", d["p"], std::move(pr)); made.sig.push_back(""); made.from.push_back(-1);
                 return true;

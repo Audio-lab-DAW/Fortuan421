@@ -1,7 +1,25 @@
-# Fortuan Native: VST3 plug-ins (task NUI stage 13)
+# Fortuan Native: plug-ins (VST3, CLAP, and Audio Units on the Mac)
 
 421Thalamus hosts the plug-ins (native/engine/plug/, built with the VST 3 SDK) and is linked into the app, so the
 plug-ins run in the app's own process. The app side is native/app/plugins/ (one module, one owner).
+
+## Formats
+- One interface, `al::PluginInstance` (native/host/plugin_api.h), with three implementations: `vst3_format.cpp`,
+  `clap_format.cpp` (CLAP's own C headers in third_party/clap, MIT) and `au_format.mm` (Mac; the version 2 C interface, which
+  also reaches version 3 units). Nothing above it knows formats: the path tells which one it is (`formatOf`: `.clap`, `au:` and
+  24 hexadecimal digits, else VST3), and in a song every plug-in is a device of type `vst3`, whatever its format.
+- A plug-in that is there in several formats shows once, VST3 before CLAP before AU (`browserDefs`; Settings > Plug-ins,
+  "Show a plug-in once for each format").
+- `native/testapp/claptest`: a small CLAP plug-in for the checks (target `al-clap-test`).
+
+## Finding plug-ins
+- `PluginHost::look` opens only files that are new or changed: the list keeps each file's time stamp (`bundleStamp`: the time and
+  size of the program inside) and gives them to the engine (`known`), which answers `"same":true` for the rest. `scan` opens all.
+  Up to four child processes run side by side, at low priority. macOS lists Audio Units itself, none is opened.
+- After each start `AppCore::ScanClock` looks once: after 1 second when nothing is known yet, else after 15; never while a song
+  plays. Off in Settings > Plug-ins. Only new plug-ins get a message.
+- Settings > Plug-ins (plugins/settings_page.cpp): how many of each format (a click leaves a format out), how far a look is,
+  folders (`plugins.folders` adds your own), what did not load with the reason and Try again.
 
 ## How it fits together
 - Threads: the app's main thread is the plug-ins' UI thread (`thal::attachWindows()` -> `plugUiAttach()`; Mac: the app's

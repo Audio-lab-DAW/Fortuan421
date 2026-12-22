@@ -248,8 +248,11 @@ class AppCore {
   std::unique_ptr<Comfort> fComfort;
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
+  class ScanClock;
+  bool fToldPlugins = false;
   class PlugClock;  // core/plug_keep.cpp: the settings of the song's plug-ins
-  void wirePlugs();
+  void wirePlugs(bool atStart);
+  void tellPlugins(bool asked);  // what a look for plug-ins found; asked = also when it was nothing
   void unwirePlugs();
   void addPlugin(const plug::Found& p);  // the plug-ins window's Add
   void settlePlugs();  // what is set in the plug-ins right now is in the song

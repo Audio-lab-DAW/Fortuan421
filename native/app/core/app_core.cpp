@@ -480,10 +480,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     map->applyState(fFrame->prefs.text("map.state"));
     map->onState = [this](const std::string& s) { fFrame->prefs.set("map.state", frame::Json(s)); };
   }
-  // stage 13: VST3 plug-ins through the engine; safe mode (after a crash) keeps every plug-in out
+  // stage 13: plug-ins through the engine; safe mode (after a crash) keeps every plug-in out
   fPlug = std::make_unique<plug::PluginHost>(fArr->engine(), startup ? host.settingsDir() : std::string());
   fPlug->setSafeMode(fFrame->safeMode());
-  wirePlugs();
+  wirePlugs(startup);
   fFrame->fillAbout = [this](frame::AboutInfo& a) {
     if (a.build.empty()) {  // "Dec 22 2026" -> "22 December 2026"
       static const char* full[12] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
@@ -504,20 +504,18 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   });
   {
     frame::CommandDef d;
-    d.id = "plugins.list"; d.title = "VST3 plug-ins…"; d.group = "View"; d.keywords = "vst vst3 plugin scan ara melodyne";
+    d.id = "plugins.list"; d.title = "Plug-ins…"; d.group = "View"; d.keywords = "vst vst3 clap au plugin scan ara melodyne";
     d.run = [this] { plug::openPluginsWindow(fUi, *fPlug, [this](const plug::Found& p) { addPlugin(p); }); };
     fFrame->cmds.add(std::move(d));
     frame::CommandDef b;
-    b.id = "plugins.add"; b.title = "Add a VST3 plug-in…"; b.group = "Insert"; b.keywords = "vst vst3 plugin effect instrument browser";
+    b.id = "plugins.add"; b.title = "Add a plug-in…"; b.group = "Insert"; b.keywords = "vst vst3 clap au plugin effect instrument browser";
     b.run = [this] { showDevices(true); fDevices->openPluginBrowser(false); };
     fFrame->cmds.add(std::move(b));
-    fDevices->browser()->onScan = [this] { fUi.notify("Looking for VST3 plug-ins. This can take a minute", 0); fFrame->cmds.run("plugins.scan"); };
+    fDevices->browser()->onScan = [this] { fFrame->cmds.run("plugins.scan"); };
     frame::CommandDef s;
-    s.id = "plugins.scan"; s.title = "Scan for VST3 plug-ins"; s.group = "View"; s.keywords = "vst vst3 plugin rescan";
+    s.id = "plugins.scan"; s.title = "Look for new plug-ins"; s.group = "View"; s.keywords = "vst vst3 clap au plugin scan rescan";
     s.run = [this] {
-      fPlug->scan([this](const std::string& err) {
-        fUi.notify(err.empty() ? "VST3 scan: " + std::to_string(fPlug->list().plugins.size()) + " plug-ins found" : "VST3 scan: " + err, err.empty() ? 1 : 2);
-      });
+      fPlug->look([this](const std::string& err) { if (err.empty()) tellPlugins(true); else fUi.notify("Plug-ins: " + err, 2); });
     };
     fFrame->cmds.add(std::move(s));
   }

@@ -40,7 +40,20 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
   wait(done, 120);
   need(done && err.empty() && !h.list().plugins.empty(), "scan finds the plug-ins (" + std::to_string(h.list().plugins.size()) + ", " + std::to_string(h.list().bad.size()) + " failed)" + (err.empty() ? "" : ": " + err));
   if (h.list().plugins.empty()) return 1;
-  const Found& f = h.list().plugins[0];
+  {  // the look after a start: nothing changed, so nothing is opened, and the list stays
+    const size_t was = h.list().plugins.size();
+    h.choose(h.formats(), {folder}, false);
+    done = false;
+    h.look([&](const std::string& s) { err = s; done = true; });
+    wait(done, 120);
+    size_t still = 0;
+    for (auto& p : h.list().plugins) still += p.path.compare(0, folder.size(), folder) == 0;
+    need(done && err.empty() && still == was, "a second look keeps the list (" + std::to_string(still) + " of " + std::to_string(was) + ", " + std::to_string(h.list().looked) + " files opened)");
+    bool opened = false;
+    for (auto& p : h.list().files) opened = opened || (p.first.compare(0, folder.size(), folder) == 0 && p.second.empty());
+    need(!opened, "every file has its time stamp");
+  }
+  const Found f = h.list().plugins[0];
   std::string spec = "{\"path\":\"" + f.path + "\",\"uid\":\"" + f.uid + "\",\"name\":\"" + f.name + "\",\"key\":\"k1\"}";
   std::string node = f.inst ? "{\"id\":\"t1\",\"kind\":\"midi\",\"vol\":0.8,\"pan\":0,\"fx\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":" + spec + "},\"clips\":[]}"
                             : "{\"id\":\"t1\",\"kind\":\"audio\",\"vol\":0.8,\"pan\":0,\"fx\":[{\"type\":\"vst3\",\"p\":" + spec + "}],\"aclips\":[]}";
