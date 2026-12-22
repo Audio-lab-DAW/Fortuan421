@@ -77,6 +77,7 @@ void ArrangeScreen::toLive(const std::string& clipId) {
   bool past = false;
   const int n = fSong->copyToLive(ids, &past);
   if (!n) return;
+  dock()->showPage(true);  // beside the song, when that space is in view
   edited(false);
   if (window())
     window()->notify("Copied " + (n == 1 ? std::string("1 clip") : std::to_string(n) + " clips") + " to Live, page " + fSong->livePages[fSong->liveCur].title() +
@@ -96,22 +97,24 @@ bool ArrTimeline::padsShown() const {
   return fS->fSong->liveOn && fS->fLive->pads && !(p && p->inClip && !p->clipId.empty()) && !(fS->tool == ArrangeScreen::Tool::Warp && !fS->warpClip.empty());
 }
 
-void ArrTimeline::paintLiveUnder(SkCanvas* c, const Ctx& x) {
+void ArrTimeline::paintPads(SkCanvas* c, const Ctx& x, const std::function<float(double)>& at) {
   const song::Song& S = *fS->fSong;
   const SkRect clip = c->getLocalClipBounds();
-  if (padsShown()) {
-    const Pads P = livePads();
-    for (size_t i = 0; i < S.tracks.size(); ++i) {
-      const float y = fS->fRowY[i] - fS->fV.y0, h = fS->rowHeight((int)i);
-      if (S.tracks[i].hidden || S.tracks[i].bus || y > clip.bottom() || y + h < clip.top()) continue;
-      for (int k = 0; k < P.count; ++k) {
-        const SkRect r = SkRect::MakeLTRB(xOf(k * P.beats) + 2, y + 3, xOf((k + 1) * P.beats) - 2, y + h - 4);
-        if (r.width() < 2 || !SkRect::Intersects(r, clip)) continue;
-        c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(withAlpha(x.th.ink, 0.03f)));
-        c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 3, 3), lineP(withAlpha(x.th.ink, 0.07f)));
-      }
+  const Pads P = livePads();
+  for (size_t i = 0; i < S.tracks.size(); ++i) {
+    const float y = fS->fRowY[i] - fS->fV.y0, h = fS->rowHeight((int)i);
+    if (S.tracks[i].hidden || S.tracks[i].bus || y > clip.bottom() || y + h < clip.top()) continue;
+    for (int k = 0; k < P.count; ++k) {
+      const SkRect r = SkRect::MakeLTRB(at(k * P.beats) + 2, y + 3, at((k + 1) * P.beats) - 2, y + h - 4);
+      if (r.width() < 2 || !SkRect::Intersects(r, clip)) continue;
+      c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(withAlpha(x.th.ink, 0.03f)));
+      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 3, 3), lineP(withAlpha(x.th.ink, 0.07f)));
     }
   }
+}
+
+void ArrTimeline::paintLiveUnder(SkCanvas* c, const Ctx& x) {
+  if (padsShown()) paintPads(c, x, [this](double b) { return xOf(b); });
   textAt(c, x, "Live", 16, 62, 56, withAlpha(x.th.ink, 0.08f), false, true);
 }
 

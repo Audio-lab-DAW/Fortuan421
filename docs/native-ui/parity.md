@@ -917,7 +917,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [x] Menu from clvCtx(): Stop this track · Back to the song on this track · Clips · New scene · Scenes from sections · Stop all clips · Back to arrangement _(task CVP)_ `menu:clvCtx`
 - [x] Menu from clvSceneMenu(): Launch this scene · Other tracks keep playing · Place in the song at the playhead · Rename… · Duplicate · Move up · Move down · Delete scene _(task CVP)_ `menu:clvSceneMenu`
 - [ ] Menu from ftF8SceneMenu(): Place in the song at the playhead · Rename… · Duplicate · Move left · Move right · Delete scene _(task FT)_ `menu:ftF8SceneMenu`
-- [ ] Menu from lvbDockUp(): Live · page · Open Live · Remove from Live _(task AED)_ `menu:lvbDockUp`
+- [x] Menu from lvbDockUp(): Live · page · Open Live · Remove from Live _(task AED)_ `menu:lvbDockUp`
 - [ ] Menu from odkLoopMenu(): Hand · A click on it · After it has played · Looping envelopes · Park a copy in the clip dock · Remove from the dock · Remove from the clip dock _(task FT)_ `menu:odkLoopMenu`
 - [x] Menu from odkMenuL(): Loop dock · Record the loops into the song · Stop all loops · All tracks back to the song · Empty the clip dock · Loop dock grid · Outside the song · Grid after the song end: · Grid after the song end _(task ODK)_ `menu:odkMenuL`
 ### Shell services (ipc)

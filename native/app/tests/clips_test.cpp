@@ -742,6 +742,73 @@ int main(int argc, char** argv) {
     check(starts() == songClips, "undo back past every Live edit leaves the song whole");
   }
 
+  // ---- the Live page beside the song
+  {
+    using Mode = ui::ArrangeScreen::Mode;
+    A->stop();
+    A->setMode(Mode::Arrangement);
+    ui::ArrTimeline* T = A->timeline();
+    ui::LoopDock* K = A->dock();
+    int st = -1, sc = -1;
+    for (size_t t = 0; t < S->tracks.size() && st < 0; ++t)
+      for (size_t q = 0; q < S->tracks[t].clips.size(); ++q) if (S->tracks[t].clips[q].midi && S->tracks[t].clips[q].len <= 32) { st = (int)t; sc = (int)q; break; }
+    const std::string cid = S->tracks[st].clips[sc].id, tid = S->tracks[st].id;
+    A->select({cid}, false);
+    A->toLive(cid);
+    check(K->page && S->livePageClips[tid].size() == 1, "Copy to Live shows the page beside the song");
+    A->view().ppb = 6;
+    A->setDock(true);
+    A->view().y0 = std::max(0.f, A->rowTop(st) - 120);
+    A->viewChanged();
+    settle(0.2);
+    check(K->loops().empty() && K->pageClips().size() == 1 && K->pageX(0) > 0 && K->pageX(K->pageBeats()) < T->xOf(0), "the whole page lies left of the song start");
+    shot("live-beside");
+    auto pt = [&](float x, float y) { SkRect r = T->winRect(); return SkPoint{r.left() + x, r.top() + y}; };
+    S->setLiveBars(16);
+    A->edited(false);
+    settle(0.1);
+    SkRect r = K->pageClips()[0].r;
+    const double s0 = K->pageClips()[0].clip->start;
+    const size_t n0 = S->history().undoSteps().size(), songN = S->tracks[st].clips.size();
+    drag(pt(r.left() + 20, r.centerY()), pt(r.left() + 20 + float(8 * K->pageZoom()), r.centerY()));
+    check(std::fabs(S->livePageClips[tid][0].start - s0 - 8) < 0.51 && S->history().undoSteps().size() == n0 + 1, "a page clip is dragged on the page, one undo step (" + std::to_string(S->livePageClips[tid][0].start) + ")");
+    r = K->pageClips()[0].r;
+    drag(pt(r.left() + 10, r.centerY()), pt(T->xOf(0) + 60, r.centerY()));
+    check(S->tracks[st].clips.size() == songN + 1 && S->livePageClips[tid].size() == 1, "dropped on the song it is a copy there");
+    A->undo();
+    settle(0.1);
+    // a song clip into the page
+    int ci = -1, a0;
+    S->findClip(cid, a0, ci);
+    A->view().x0 = std::max(K->minBeat(), S->tracks[st].clips[ci].start - 30);
+    if (S->tracks[st].clips[ci].start > 60) { S->setClipEdges(cid, 8, S->tracks[st].clips[ci].len, false); A->edited(false); }
+    A->setDock(true);
+    A->view().y0 = std::max(0.f, A->rowTop(st) - 120);
+    A->viewChanged();
+    settle(0.1);
+    S->findClip(cid, a0, ci);
+    SkRect sr = T->clipRect(st, ci);
+    const size_t songN2 = S->tracks[st].clips.size();
+    drag(pt(sr.left() + 24, sr.top() + 24), pt(K->pageX(4) + 24, sr.top() + 24));
+    check(S->livePageClips[tid].size() == 2 && S->tracks[st].clips.size() == songN2, "a song clip dropped on the page is a copy there, the song keeps it");
+    const auto P = K->pageClips();
+    const SkPoint on = pt(P[0].r.left() + 12, P[0].r.centerY());
+    app.pointer({PointerEvent::Down, on.x(), on.y(), 0, 1, 0}); app.pointer({PointerEvent::Up, on.x(), on.y(), 0, 1, 0});
+    PointerEvent dd{PointerEvent::Down, on.x(), on.y(), 0, 1, 0};
+    dd.clicks = 2;
+    app.pointer(dd); app.pointer({PointerEvent::Up, on.x(), on.y(), 0, 1, 0});
+    settle(0.2);
+    check(A->mode() == Mode::Live && S->liveOn && A->sel.size() == 1, "a double-click opens Live with the clip selected");
+    A->setMode(Mode::Arrangement);
+    settle(0.1);
+    S->removeFromLivePage(S->livePageClips[tid][0].id);
+    A->edited(false);
+    check(S->livePageClips[tid].size() == 1 && K->pageClips().size() == 1, "Remove from Live");
+    K->showPage(false);
+    check(K->loops().size() == (S->ses.anyDock() ? K->loops().size() : 0) && K->pageClips().empty(), "the loops can be shown there instead");
+    A->setDock(false);
+  }
+
   // ---- playing new clips into slots
   {
     using Mode = ui::ArrangeScreen::Mode;

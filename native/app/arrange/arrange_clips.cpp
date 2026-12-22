@@ -74,6 +74,7 @@ void ArrangeScreen::toSlot(const std::string& clipId) {
 
 void ArrangeScreen::toDock(const std::string& clipId) {
   if (!fSong || fSong->dockClip(clipId).empty()) return;
+  dock()->showPage(false);
   setDock(true);
   hEdited(false);
   if (window()) window()->notify("Parked in the loop dock", 0);

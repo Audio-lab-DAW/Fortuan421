@@ -27,7 +27,15 @@ class LoopDock {
   // ---- geometry (the timeline's own points)
   static constexpr int kShelfBars = 8, kLoopBars = 16;     // longer clips fold: drawn this long, with a pleated end
   int bars() const { return fBars; }                       // the dock's length: 8, doubled until the longest loop fits
-  double start() const { return -(fBars + 1) * 4.0; }      // the start line (a negative beat)
+  double start() const;                                    // the start line (a negative beat)
+  // what lies left of the song start: the loops, or the current Live page at its own zoom (the old app showed the page)
+  bool page = true;
+  void showPage(bool on);
+  double pageBeats() const;
+  double pageZoom() const;                                 // points per beat: the whole page is readable, at least the song's zoom
+  float pageX(double beat) const { return xOf(0) - float((pageBeats() + 4 - beat) * pageZoom()); }
+  struct PageClip { int track; const song::Clip* clip; SkRect r; };
+  std::vector<PageClip> pageClips() const;
   double openBeat() const;                                 // the view's left edge that shows the dock and its two buttons
   double minBeat() const;                                  // how far left the view scrolls
   float topRoom() const;                                   // how far above the first track it scrolls
@@ -74,20 +82,24 @@ class LoopDock {
   void stopListening();
 
  private:
-  enum class G { None, Loop, Card, Hold, Pan, Eat };
+  enum class G { None, Page, Loop, Card, Hold, Pan, Eat };
   float xOf(double beat) const;
   double beatAt(float x) const;
   float cardHeight() const;
   float firstTop() const;                                  // the first track's top edge
   void grid(SkCanvas* c, const std::string& style, float xa, float xb, float ya, float yb, double origin);
   std::vector<std::pair<float, float>> rows(float ya, float yb) const;  // visible track rows (top, height)
-  void look(SkCanvas* c, const Ctx& x, const song::Clip& k, SkColor col, const SkRect& r, bool fold, bool grey = false);
+  void look(SkCanvas* c, const Ctx& x, const song::Clip& k, SkColor col, const SkRect& r, bool fold, bool grey = false, double ppb = 0);  // ppb 0 = the song's zoom
+  void paintPageUnder(SkCanvas* c, const Ctx& x, float ya, float yb);
+  void paintPageClips(SkCanvas* c, const Ctx& x);
+  void pageMenu(const std::string& clipId, SkPoint at);
   void paintLoops(SkCanvas* c, const Ctx& x);
   void paintShelf(SkCanvas* c, const Ctx& x);
   int hitLoop(SkPoint p, const std::vector<Loop>& L) const;
   int hitCard(SkPoint p) const;
   Zone zoneAt(SkPoint p) const;
   struct Target { int track = -1; double beat = 0; bool dock = false, ok = false; };
+  SkRect landing(const Target& t, const song::Clip& k) const;
   Target target(SkPoint p, const song::Clip& k) const;
   double freeSpot(double b, double& yo, double len, const std::string& skip = "") const;  // beside other parked clips
   double yoOf(float y) const;

@@ -111,6 +111,12 @@ void Song::readLive() {
   const Value P = L.get("pg");
   for (size_t i = 0; i < P.size(); ++i) livePages.push_back({text(P.at(i).get("id")), text(P.at(i).get("n")), barsOf(P.at(i))});
   if (livePages.empty()) livePages.push_back({"A", "", 8});
+  livePageClips.clear();
+  if (const Value t = liveOn ? Value() : P.at((size_t)std::clamp(num(L.get("cur"), 0), 0.0, std::max(0.0, double(P.size()) - 1))).get("t"); t.isObj())
+    for (uint32_t i = 0; i < t.obj()->size(); ++i) {
+      std::vector<Clip>& v = livePageClips[std::string(fm::Keys::get().text(t.obj()->keyAt(i)))];
+      for (size_t j = 0; j < t.obj()->valAt(i).size(); ++j) v.push_back(clipFrom(t.obj()->valAt(i).at(j)));
+    }
   liveCur = (int)std::clamp(num(L.get("cur"), 0), 0.0, double(livePages.size() - 1));
 }
 
@@ -188,6 +194,72 @@ bool Song::doubleLivePage() {
     }
     return withPage(L, curOf(L), with(with(P, "t", t), "bars", Value::num(bars * 2)));
   }), "Double Live page");
+  return true;
+}
+
+// the clips of the current page while the song is shown: edit(track id, clips) changes them in place
+template <class F> static Value pageEdited(const Value& root, F edit) {
+  return onPages(root, [&](Value L) {
+    const Value P = L.get("pg").at(curOf(L));
+    std::vector<std::pair<std::string, std::vector<Value>>> rows;
+    if (const Value t = P.get("t"); t.isObj())
+      for (uint32_t i = 0; i < t.obj()->size(); ++i) {
+        rows.push_back({std::string(fm::Keys::get().text(t.obj()->keyAt(i))), {}});
+        for (size_t j = 0; j < t.obj()->valAt(i).size(); ++j) rows.back().second.push_back(t.obj()->valAt(i).at(j));
+      }
+    edit(rows);
+    Value t = fm::emptyObj();
+    for (auto& [id, c] : rows) if (!c.empty()) t = with(t, id.c_str(), fm::makeArr(std::move(c)));
+    return withPage(L, curOf(L), with(P, "t", t));
+  });
+}
+using PageRows = std::vector<std::pair<std::string, std::vector<Value>>>;
+static Value takeOff(PageRows& rows, const std::string& id) {
+  for (auto& [t, c] : rows)
+    for (size_t i = 0; i < c.size(); ++i)
+      if (text(c[i].get("id")) == id) { const Value v = c[i]; c.erase(c.begin() + (long)i); return v; }
+  return Value();
+}
+static void putOn(PageRows& rows, const std::string& track, Value clip) {
+  for (auto& [t, c] : rows) if (t == track) { c.push_back(std::move(clip)); return; }
+  rows.push_back({track, {std::move(clip)}});
+}
+
+bool Song::moveOnLivePage(const std::string& id, const std::string& to, double start) {
+  if (liveOn) return false;
+  bool found = false;
+  const Value R = pageEdited(value(), [&](PageRows& rows) {
+    const Value c = takeOff(rows, id);
+    if ((found = c.isObj())) putOn(rows, to, with(c, "start", Value::num(std::max(0.0, start))));
+  });
+  if (found) commitRoot(R, "Move on the Live page");
+  return found;
+}
+bool Song::copyOntoLivePage(const Value& clip, const std::string& to, double start) {
+  if (liveOn || !clip.isObj()) return false;
+  const Value c = without(with(with(clip, "id", Value::str("c" + fm::edits::newId())), "start", Value::num(std::max(0.0, start))), "link");
+  commitRoot(pageEdited(value(), [&](PageRows& rows) { putOn(rows, to, c); }), "Copy to Live");
+  return true;
+}
+bool Song::removeFromLivePage(const std::string& id) {
+  if (liveOn) return false;
+  bool found = false;
+  const Value R = pageEdited(value(), [&](PageRows& rows) { found = takeOff(rows, id).isObj(); });
+  if (found) commitRoot(R, "Remove from Live");
+  return found;
+}
+bool Song::livePageToSong(const std::string& id, const std::string& to, double at) {
+  const int ti = trackIndex(to);
+  if (liveOn || ti < 0) return false;
+  Value c;
+  pageEdited(value(), [&](PageRows& rows) { c = takeOff(rows, id); });
+  if (!c.isObj()) return false;
+  c = without(with(with(c, "id", Value::str("c" + fm::edits::newId())), "start", Value::num(std::max(0.0, at))), "link");
+  const Value T = value().get("tracks"), C = T.at((size_t)ti).get("clips");
+  std::vector<Value> all;
+  for (size_t i = 0; i < C.size(); ++i) all.push_back(C.at(i));
+  all.push_back(c);
+  commitRoot(with(value(), "tracks", put(T, (size_t)ti, with(T.at((size_t)ti), "clips", fm::makeArr(std::move(all))))), "Copy from Live");
   return true;
 }
 

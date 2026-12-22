@@ -233,6 +233,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   songChanged(true);
   fMixer->songChanged();
   if (fMap) fMap->songChanged();
+  dock()->page = !fSong->ses.anyDock() || !fSong->livePageClips.empty();
   if (fSong->ses.anyDock()) setDock(true);  // a song with loops opens with them in view
   return true;
 }

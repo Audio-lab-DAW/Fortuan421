@@ -182,6 +182,7 @@ class Song {
   Session ses;
   std::vector<LivePage> livePages{{"A", "", 8}};  // the Live pages (S.live), never empty
   int liveCur = 0;
+  std::unordered_map<std::string, std::vector<Clip>> livePageClips;  // the current page's clips by track, while it is not shown
   bool liveOn = false;                           // the tracks hold the Live page's clips, the song's wait
   std::vector<Parked> shelf;                     // the clip dock (S.shelf)
   uint64_t version = 0;                          // grows with every change (screens compare it)
@@ -280,6 +281,11 @@ class Song {
   void renameLivePage(const std::string& name);
   bool setLiveBars(int bars);               // 1..64
   bool doubleLivePage();                    // twice as long, the clips copied into the new half
+  // the page's clips while the song is shown (the page beside the song, arrange/loop_dock.h)
+  bool moveOnLivePage(const std::string& clipId, const std::string& toTrack, double start);
+  bool copyOntoLivePage(const fm::Value& clip, const std::string& toTrack, double start);  // a clip from anywhere
+  bool removeFromLivePage(const std::string& clipId);
+  bool livePageToSong(const std::string& clipId, const std::string& toTrack, double at);   // a copy
   int copyToLive(const std::vector<std::string>& clipIds, bool* past = nullptr);  // copies of song clips; past = some run over the page end
   // the clip dock (S.shelf): parked copies above the first track, left of the song start; never played with the song
   std::string parkClip(const std::string& clipId, double b, double yo, bool copy);  // out of the song (or a copy); returns its id
