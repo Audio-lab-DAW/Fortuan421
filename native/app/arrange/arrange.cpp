@@ -171,6 +171,19 @@ int ArrangeScreen::trackAtY(float y, int* lane) const {
   }
   return y < 0 ? 0 : -1;
 }
+int ArrangeScreen::trackUnder(SkPoint win, SkRect& shown) const {
+  shown = SkRect::MakeEmpty();
+  const SkRect h = fHeaders->winRect(), t = fTimeline->winRect();
+  if (!fSong || hidden() || !fMixer->hidden() || !(h.contains(win.x(), win.y()) || t.contains(win.x(), win.y()))) return -2;
+  const SkRect m = fHeaders->masterRect(0).makeOffset(h.left(), h.top());
+  if (win.y() >= m.top() && win.y() < m.bottom()) { shown = m; return -1; }
+  if (win.y() >= m.top()) return -2;
+  const int i = trackAtY(win.y() - h.top() + fV.y0);
+  if (i < 0 || win.y() < h.top()) return -2;
+  shown = SkRect::MakeXYWH(h.left(), h.top() + rowTop(i) - fV.y0, h.width(), rowHeight(i));
+  if (!shown.intersect(h)) return -2;
+  return i;
+}
 float ArrangeScreen::timelineWidth() const { return std::max(1.f, fTimeline->frame().width()); }
 
 void ArrangeScreen::updateRows() {

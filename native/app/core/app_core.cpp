@@ -125,6 +125,18 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->writeEffects = [this](const std::vector<std::pair<int, fm::Value>>& x, const char* label) {
     if (song::Song* s = fArr->song(); s && s->setEffects(x, label)) fArr->edited(true);
   };
+  fDevices->trackAt = [this](SkPoint w, SkRect& r) {
+    if (ui::MixerPanel* m = fArr->mixer(); m && !m->hidden())
+      if (const ui::View* s = m->stripAt(w)) { r = s->winRect(); return m->trackUnder(w); }
+    return fArr->trackUnder(w, r);
+  };
+  fDevices->moveDevice = [this](int t, int slot, int to, int at, bool copy) {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    s->moveFxTo(t, slot, to, at, copy);
+    fArr->edited(true);
+    if (to != t) fUi.notify(std::string(copy ? "Copied" : "Moved") + " to " + (to < 0 ? "Master" : s->tracks[(size_t)to].name), 1);
+  };
   fDevices->swapMode = [this](int t, const std::string& id, fm::Value v, const std::vector<dev::KnobMove>& moves, const std::string& device, const std::string& label) {
     song::Song* s = fArr->song();
     if (!s) return;

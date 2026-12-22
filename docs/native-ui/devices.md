@@ -117,6 +117,13 @@ Saturate), Echo (Clean, Tape), Reverb (Room, Hall, Plate), Step FX (Steps, Tape 
 - Drive and Saturate sound different at the same drive (Saturate always splits into three bands), so neither replaces the other.
 - A new mode: add it to `families()`; `fortuan_native_family_test` checks every way between the modes and that the switch covers nothing.
 
+## Dragging a device (`drag.h`, 22 Dec 2026)
+An effect is dragged by its rail (the sideways name): along the chain (a line shows where it lands), onto another track's header or
+row, the Master row, or a Mixer strip (it lights up; the device goes to the end there). Alt or Shift makes a copy, as in the Mixer.
+`DevicesDock::dragDevice()` finds the place, `Song::moveFxTo()` does it in one undo step. Instruments are not dragged; plug-in cards and
+pinned devices keep their place in the count but have no handle of their own. As with a drag in the Mixer, lanes stay behind when a
+device goes to another track.
+
 ## Modulators tab (`mods.h`)
 - The Map button opens the track's `t.mods` (LFO, Random, Steps, Envelope, Sidechain; the page's modNew defaults): one tab
   each, picture (Steps: click/drag bars), dials, routes with a depth dial (`{pid:'f:<track>:<fx>:<key>' | 'i:<track>:<key>', d}`),

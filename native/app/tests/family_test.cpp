@@ -344,6 +344,71 @@ void inApp(const std::string& out) {
   check(n.count("Sidechain") && n.count("Ducker") && n.count("Volume Shaper"), "\"duck\" finds the three ways to duck");
   names("");
 }
+// an effect dragged by its name: along the chain, onto another track's header, the Master row and a Mixer strip
+void drags(const std::string& out) {
+  App a(out, out + "/merge.421", 2600);
+  if (!a.song()) return;
+  a.app->arrangement()->selectTrack(0);
+  a.settle(.5);
+  auto ids = [&](int t) {
+    const Value F = t < 0 ? a.song()->value().get("mfx") : T(a, t).get("fx");
+    std::string s;
+    for (size_t i = 0; i < F.size(); ++i) s += std::string(i ? " " : "") + std::string(F.at(i).get("type").str());
+    return s;
+  };
+  auto drag = [&](const std::string& id, SkPoint to, uint32_t mods, const char* pic) {
+    a.dock()->showDevice(id);
+    a.settle(.6);
+    dev::DevicePanel* p = a.dock()->chain()->panel(id);
+    if (!p) return;
+    const SkRect r = p->winRect();
+    const SkPoint from{r.left() + 14, r.top() + 120};
+    a.app->pointer({PointerEvent::Move, from.x(), from.y()});
+    a.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, 0});
+    for (int i = 1; i <= 8; ++i) {
+      a.app->pointer({PointerEvent::Move, from.x() + (to.x() - from.x()) * i / 8, from.y() + (to.y() - from.y()) * i / 8, 0, 1, mods});
+      a.frame();
+    }
+    if (pic) {
+      a.png(pic);
+      ui::View* m = named(a.app->ui().topLayer(), "device drag");
+      check(m && m->frame().width() > a.W - 9 && m->describe().find(mods ? "Copy " : "Move ") != std::string::npos, "it shows where the device lands: " + (m ? m->describe() : std::string("-")));
+    }
+    a.app->pointer({PointerEvent::Up, to.x(), to.y(), 0, 1, mods});
+    a.settle(.4);
+  };
+  auto before = [&](const std::string& id) { const SkRect r = a.dock()->chain()->panel(id)->winRect(); return SkPoint{r.left() + 20, r.top() + 60}; };
+  check(ids(0) == "side reverb drive chorus", "the chain to start with: " + ids(0));
+  const size_t steps = a.song()->history().undoSteps().size();
+  a.dock()->showDevice("f3");
+  a.settle(.6);
+  drag("f3", before("f3"), 0, nullptr);
+  check(ids(0) == "side reverb drive chorus" && a.song()->history().undoSteps().size() == steps, "let go where it was: nothing changes");
+  {  // seen with the target in view: f2 onto the left half of f1
+    a.dock()->showDevice("f2");
+    a.settle(.6);
+    drag("f2", before("f1"), 0, "drag-1-chain.png");
+  }
+  check(ids(0) == "reverb side drive chorus", "dragged before the first effect: " + ids(0));
+  check(a.song()->history().undoSteps().size() == steps + 1, "one undo step");
+  check(a.song()->value().get("pauto").find("f:ta:f2:mix"), "its lanes stay with it");
+  const SkRect h = a.app->arrangement()->headers()->winRect();
+  SkRect row;
+  auto header = [&](int t) {
+    for (float y = h.top() + 4; y < h.bottom(); y += 6) if (a.app->arrangement()->trackUnder({h.left() + 60, y}, row) == t) return SkPoint{h.left() + 60, y + 8};
+    return SkPoint{-1, -1};
+  };
+  drag("f4", header(1), kAlt, "drag-2-track.png");
+  check(ids(0) == "reverb side drive chorus" && ids(1) == "delay chorus", "with Alt a copy goes to the other track's header: " + ids(1));
+  drag("f3", header(1), 0, nullptr);
+  check(ids(0) == "reverb side chorus" && ids(1) == "delay chorus drive", "without it the device moves there: " + ids(1));
+  drag("f1", header(-1), kAlt, nullptr);
+  check(ids(-1) == "spec side", "onto the Master row: " + ids(-1));
+  a.app->arrangement()->undoRedo(false);
+  a.settle(.4);
+  check(ids(-1) == "spec", "undone in one step");
+  check(!named(a.app->ui().topLayer() ? a.app->ui().topLayer() : a.dock(), "device drag"), "nothing of the drag stays on the screen");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -356,6 +421,7 @@ int main(int argc, char** argv) {
   pure();
   inApp(out);
   corner(out);
+  drags(out);
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }

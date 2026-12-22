@@ -10,6 +10,7 @@
 #include <string>
 
 #include "devices/browser.h"
+#include "devices/drag.h"
 #include "devices/duck.h"
 #include "devices/family.h"
 #include "devices/macros.h"
@@ -136,6 +137,10 @@ class DevicesDock : public ui::View {
   void closeDuck(const std::string& id);
   DuckWindow* duckWindow(const std::string& id) const;
   void eachDuck(const std::function<void(const std::string& id, const std::function<void(int count, float key, float gain)>& put)>& f);  // the ones that show
+  // an effect dragged by its name (drag.h): the track under a window point (-2 none, -1 the Master) and where that one shows;
+  // and the move itself: place `slot` of a track to place `at` of `to` (-1 = its end), one undo step
+  std::function<int(SkPoint win, SkRect& shown)> trackAt;
+  std::function<void(int track, int slot, int to, int at, bool copy)> moveDevice;
   // a merged device's mode switch (family.h): another type in the same place, its lanes and links go along
   void switchMode(const std::string& id, int mode);
   std::vector<ui::MenuItem> modeItems(const std::string& id);  // the modes as menu entries ({} = a device of its own)
@@ -231,6 +236,8 @@ class DevicesDock : public ui::View {
   void addDevice(const DeviceDef& d);
   struct Chg { bool on = false, inst = false; std::string track, id, type, now; fm::Value was; int swaps = 0; } fChg;
   void swapDevice(const DeviceDef& d);
+  void dragDevice(const std::string& id, int phase, SkPoint win, bool copy);
+  DragMark* fDrag = nullptr;
   std::map<std::string, fm::Value> fModeWas;  // "track/device/type": how a mode was left
   void pickTrack();
   void browserHeight(float h);

@@ -273,6 +273,7 @@ class MixerPanel : public View {
   void cableMove(int fromTrack, SkPoint win);
   void cableEnd(int fromTrack, SkPoint win, bool send);
   MixerStrip* stripAt(SkPoint win) const;
+  int trackUnder(SkPoint win) const;  // the same as a track: -1 = the Master, -2 = no strip there
   // an effect dragged by its row: a line shows where it lands; Alt or Shift = a copy
   void fxDragMove(int fromTrack, int slot, SkPoint win, bool copy);
   void fxDragEnd(int fromTrack, int slot, SkPoint win, bool copy);

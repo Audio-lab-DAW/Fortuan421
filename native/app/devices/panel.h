@@ -33,6 +33,8 @@ class PicControls;
 struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key)> changed;  // key: param, choice, "on" or "preset"
   std::function<void(const std::string& id)> remove;
+  // an effect is dragged by its name: 1 it moves (window point), 2 let go, 3 given up; copy = Alt or Shift
+  std::function<void(const std::string& id, int phase, SkPoint win, bool copy)> drag;
   std::function<void(const std::string& id)> modulators;  // the Map button: open the device's modulators
   // a knob's lane and modulators: the hand takes a dial (0) or lets go (2); right click; what its dial draws
   std::function<void(const DeviceState&, const std::string& key, int phase)> touch;
@@ -383,6 +385,8 @@ class DevicePanel : public ui::View {
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
   ui::Button *fKeyBtn = nullptr, *fPenReset = nullptr, *fModeBtn = nullptr;
+  SkPoint fGrab{0, 0};
+  bool fGrabbed = false, fDragging = false;  // its name is held; far enough: the device is being dragged
   void sidechainMenu(const SkPoint* at = nullptr);  // null = under its button
   // Pro EQ (eq_panel.cpp)
   void buildEq(View* side);
@@ -482,6 +486,8 @@ class DeviceChain : public ui::View {
   void showPanel(const std::string& id);  // scrolls until this device is in view, once per device
   void wake(double now) override;
   bool showTrackTabs = false;
+  struct Spot { std::string id; bool inst; const View* v; };
+  const std::vector<Spot>& spots() const { return fSpots; }  // every device in the chain, in order (plug-ins and pinned ones too)
   View* front() const { return fFront; }  // before the first device, scrolls along (hidden while empty)
 
  private:
@@ -491,6 +497,7 @@ class DeviceChain : public ui::View {
   std::string fReveal;  // waits for the layout
   bool fRevealOn = false, fShowOn = false;
   std::vector<DevicePanel*> fPanels;
+  std::vector<Spot> fSpots;
   std::string fToShow;
 };
 

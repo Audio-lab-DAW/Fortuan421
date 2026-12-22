@@ -647,6 +647,7 @@ class DeviceRail : public View {
   const bool* fOn;
 };
 
+constexpr float kRailW = 28;  // the side rail with the name
 constexpr float kPad = 6;  // around and between the picture and the parameter card
 
 // the parameter side's card (the page's .dvface: a lighter rounded face with a hairline)
@@ -820,7 +821,8 @@ void DevicePanel::build() {
   row();
   // ---- task WLP: the side rail (the web device's left column): power, the name sideways, remove
   auto* rail = add<DeviceRail>(fS.pad >= 0 ? "Kick in " + pads::noteName(fS.pad) : fD.name, fD.color, &fS.on);
-  rail->width(28).alignItems(1).padding(5, 0).gap(2);
+  rail->width(kRailW).alignItems(1).padding(5, 0).gap(2);
+  if (!fS.inst && fHost && fHost->drag) rail->tip = "Drag to move this device along the chain, or onto another track's header or Mixer strip. Alt or Shift: a copy";
   fPower = rail->add<IconButton>(IconButton::Power, [this] {
     fS.on = !fS.on;
     fPower->on = fS.on;
@@ -1773,7 +1775,20 @@ void DevicePanel::updateLooks(bool moving) {
   if (asked) fCtl->changed();
 }
 
-bool DevicePanel::pointer(const PointerEvent& e, SkPoint) {
+bool DevicePanel::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 0 && !fS.inst && fS.pad < 0 && fHost && fHost->drag && p.x() < kRailW) {
+    fGrabbed = true;
+    fDragging = false;
+    fGrab = {e.x, e.y};
+    return true;
+  }
+  if (fGrabbed && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {
+    const bool copy = (e.mods & (kAlt | kShift)) != 0, up = e.kind == PointerEvent::Up;
+    if (!fDragging && !up) fDragging = std::hypot(e.x - fGrab.x(), e.y - fGrab.y()) > 5;
+    if (up) fGrabbed = false;
+    if (fDragging) fHost->drag(fS.id, up ? 2 : 1, {e.x, e.y}, copy);
+    return true;
+  }
   if (e.kind != PointerEvent::Down || e.button != 1 || fS.inst || !fHost || !fHost->deviceMenu) return false;
   fHost->deviceMenu(fS.id, {e.x, e.y});
   return true;
@@ -2034,12 +2049,14 @@ void DeviceChain::reveal(const std::string& id) {
 void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
   fRow->clearChildren();
   fPanels.clear();
+  fSpots.clear();
   const Catalog& cat = Catalog::get();
   for (auto& s : list) {
     if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
     if (s.type == "vst3") {  // a plug-in: a slim card in the chain; its own panel opens from it (stage 13's PluginDevice)
       View* card = fRow->add<PluginCard>(fHost, s.id);
       card->width(150).height(214).padding(8).gap(6);
+      fSpots.push_back({s.id, false, card});
       auto nm = s.s.count("name") ? s.s.at("name") : std::string("Plug-in");
       card->add<Label>(nm, 2, Label::Ink, 600);
       card->add<Label>("VST3", 1, Label::Lab);
@@ -2050,8 +2067,9 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
     }
     const DeviceDef* d = cat.find(s.type, s.inst);
     if (!d) continue;
-    if (fHost && fHost->floating && fHost->floating(s.id)) { fRow->add<PinnedCard>(*d, s, fHost); continue; }
+    if (fHost && fHost->floating && fHost->floating(s.id)) { fSpots.push_back({s.id, s.inst, fRow->add<PinnedCard>(*d, s, fHost)}); continue; }
     fPanels.push_back(fRow->add<DevicePanel>(*d, s, fHost));
+    fSpots.push_back({s.id, s.inst, fPanels.back()});
   }
   if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
   fRow->add<AddSlot>([this] { if (fHost && fHost->browse) fHost->browse(false); });

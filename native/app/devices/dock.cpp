@@ -151,6 +151,7 @@ DevicesDock::DevicesDock() {
     if (fChg.on) endChange(true);
     if (!same) beginChange(id);
   };
+  fHost.drag = [this](const std::string& id, int phase, SkPoint win, bool copy) { dragDevice(id, phase, win, copy); };
   fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
@@ -819,7 +820,59 @@ void DevicesDock::setTrack(int i) {
   rebuild();
 }
 
+void DevicesDock::dragDevice(const std::string& id, int phase, SkPoint win, bool copy) {
+  auto stop = [this] { if (fDrag && window()) window()->closeLayer(fDrag); fDrag = nullptr; };
+  if (phase == 3 || cur() < 0 || !window()) { stop(); return; }
+  const fm::Value F = trackValue().get("fx");
+  int slot = -1;
+  for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == id) slot = (int)i;
+  if (slot < 0) { stop(); return; }
+  const int from = cur(), master = (int)fTracks.size() - 1;
+  int to = -2, at = -1;
+  SkRect mark = SkRect::MakeEmpty();
+  bool line = false;
+  const SkRect ch = fChain->winRect();
+  if (!fChain->hidden() && !hidden() && ch.contains(win.x(), win.y())) {  // along the chain of the track on show
+    to = fTrack;
+    line = true;
+    const fm::Value L = fTracks.at((size_t)fTrack).get("fx");
+    auto slotOf = [&](const std::string& f) { for (size_t i = 0; i < L.size(); ++i) if (L.at(i).get("id").str() == f) return (int)i; return -1; };
+    float x = ch.left() + 2;
+    at = 0;
+    for (auto& s : fChain->spots()) {
+      const SkRect r = s.v->winRect();
+      if (!s.inst && win.x() < r.centerX()) { x = r.left() - 7; at = slotOf(s.id); break; }
+      x = r.right() + 7;
+      if (!s.inst) at = slotOf(s.id) + 1;
+    }
+    x = std::clamp(x, ch.left() + 1, ch.right() - 2);
+    mark = SkRect::MakeXYWH(x - 1.5f, ch.top() + 2, 3, ch.height() - 6);
+    if (to == from && !copy && (at == slot || at == slot + 1)) { to = -2; mark = SkRect::MakeEmpty(); }  // where it is
+  } else if (trackAt) {
+    to = trackAt(win, mark);
+    if (to == -1) to = master;
+    if (to == from && !copy) { to = -2; mark = SkRect::MakeEmpty(); }
+  }
+  if (phase == 2) {
+    stop();
+    if (to < 0 || !moveDevice) return;
+    flush();
+    moveDevice(from == master ? -1 : from, slot, to == master ? -1 : to, at, copy);
+    return;
+  }
+  if (!fDrag) {
+    auto m = std::make_unique<DragMark>();
+    m->width(window()->size().width() - 2 * DragMark::kEdge).height(window()->size().height() - 2 * DragMark::kEdge);
+    fDrag = static_cast<DragMark*>(window()->openLayer(std::move(m), {0, 0}, false, false));
+  }
+  const std::string name = fxTitle(F.at((size_t)slot));
+  const DeviceDef* d = Catalog::get().fx(std::string(F.at((size_t)slot).get("type").str()));
+  fDrag->show(win, mark, line, d ? d->color : 0xff4cc9f0,
+              to < 0 ? name : (copy ? "Copy " : "Move ") + name + (to == from ? "" : " to " + std::string(fTracks.at((size_t)to).get("name").str())));
+}
+
 void DevicesDock::rebuild() {
+  if (fDrag) dragDevice("", 3, {0, 0}, false);  // the device in the hand is about to go
   Scope here(this, -1);
   if (fGridWin) fGridWin->refresh();
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) {
@@ -1287,6 +1340,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->ownApply = within(tid, fHost.ownApply);
   h->ownSave = within(tid, fHost.ownSave);
   h->deviceMenu = within(tid, fHost.deviceMenu);
+  h->drag = within(tid, fHost.drag);
   h->modeItems = within(tid, fHost.modeItems);
   h->panelOf = within(tid, fHost.panelOf);
   h->remotesView = within(tid, fHost.remotesView);

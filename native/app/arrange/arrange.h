@@ -416,6 +416,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string& id, const std::string& v)> savePref;  // a setting changed in a menu
   // rows: a track's main row, then its lanes; hidden tracks (in a folded group) take no room
   float laneTop(int track, int lane) const;
+  int trackUnder(SkPoint win, SkRect& shown) const;  // the track whose header or row lies there (its header), -1 = the Master row, -2 = none
   int trackAtY(float yContent, int* lane = nullptr) const;  // -1 = below the last
   // the parameter lanes' values at the playhead (the live value line), by "track|key"
   std::unordered_map<std::string, double> liveValues;
