@@ -389,6 +389,10 @@ int main(int argc, char** argv) {
     r.settle();
     size_t all = b->visibleCards().size();
     check(all >= 60, "browser: every effect has a card (" + std::to_string(all) + ")");
+    bool silent = false;
+    for (auto* c : b->visibleCards()) silent |= silentEffect(c->def().type);
+    for (const char* t : {"rmat", "fila", "cortex", "sdly"}) silent |= !cat.fx(t);  // still known: songs that hold one open
+    check(!silent, "browser: effects without a processor are not offered, but stay in the catalog");
     r.png(out + "/browser-effects.png");
     b->setQuery("delay");
     r.settle();
@@ -427,6 +431,12 @@ int main(int argc, char** argv) {
     for (auto [t, i] : {std::pair{"saw", true}, {"comp", false}, {"delay", false}, {"reverb", false}}) {
       const DeviceDef* d = cat.find(t, i);
       list.push_back(DeviceState::fresh(*d, std::string("x") + t));
+    }
+    {  // a song saved with an effect that is no longer offered still shows its panel
+      std::vector<DeviceState> old = list;
+      old.push_back(DeviceState::fresh(*cat.fx("sdly"), "xsdly"));
+      ch->setDevices(old);
+      check(ch->panel("xsdly") != nullptr, "chain: a song's Sample Delay still has its panel");
     }
     ch->setDevices(list);
     r.settle();

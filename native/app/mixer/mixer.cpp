@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 8): the Mixer (see mixer.h).
 #include "mixer/mixer.h"
+#include "devices/catalog.h"
 
 #include <algorithm>
 #include <cmath>
@@ -139,7 +140,8 @@ std::string fxShortName(const std::string& t) {
 std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories() {
   std::vector<std::pair<std::string, std::vector<std::string>>> o;
   for (const FxCat& c : kFxCats) {
-    std::vector<std::string> ts(c.types.begin(), c.types.end());
+    std::vector<std::string> ts;
+    for (const char* t : c.types) if (!dev::silentEffect(t)) ts.push_back(t);
     if (!ts.empty()) o.push_back({c.name, ts});
   }
   return o;

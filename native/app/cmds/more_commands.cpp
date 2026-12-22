@@ -195,7 +195,7 @@ int addInstrumentTrack(AppCore& app, const std::string& type) {
 bool addEffect(AppCore& app, int track, const std::string& type) {
   const dev::DeviceDef* d = dev::Catalog::get().fx(type);
   song::Song* S = songOf(app);
-  if (!d || !S || track < 0 || track >= (int)S->tracks.size()) return false;
+  if (!d || !d->offered || !S || track < 0 || track >= (int)S->tracks.size()) return false;
   Value fx = dev::newFx(*d, "fx" + fm::edits::newId());
   bool ok = S->editTrack(track, "Add effect", [&](Value& t) {
     std::vector<Value> xs;
@@ -219,7 +219,7 @@ const std::vector<std::string>& moreCommandIds() {
     "track.solo", "track.group", "track.ungroup", "track.newAudio", "track.newInstrument", "view.automation", "auto.lastKnob", "auto.simplify",
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
-    "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.rmat.add", "fx.prism.add", "inst.acen.preview",
+    "fx.blackHole.add", "fx.latt.add", "fx.prism.add", "inst.acen.preview",
     "view.devices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
     "project.open", "project.saveAs", "project.export", "project.new", "project.exportMidi", "file.importMidi",
@@ -637,9 +637,7 @@ void installMoreCommands(AppCore& app) {
     };
   };
   C("fx.blackHole.add", "Add Black Hole to the selected track", "Insert", "black hole reverb", fxAdd("bhole"));
-  C("fx.fila.add", "Add Filament to the selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to the selected track", "Insert", "lattice", fxAdd("latt"));
-  C("fx.rmat.add", "Add Resonant Matter to the selected track", "Insert", "resonant matter", fxAdd("rmat"));
   C("fx.prism.add", "Add Prism to the selected track", "Insert", "prism", fxAdd("prism"));
   C("inst.acen.preview", "Proxima Centauri: play the test note for a second", "Insert", "proxima test note", S([st](ui::ArrangeScreen* a, song::Song* s) {
       std::string id;

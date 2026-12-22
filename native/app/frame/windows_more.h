@@ -36,7 +36,8 @@ struct CpuNumbers {
   double load = 0;  // UI ms (median) as a share of one display frame, in %
 };
 CpuNumbers cpuNumbers(const PerfRecorder& r, double displayHz, double seconds = 5);
-ui::View* openCpuBox(ui::Window& w, PerfRecorder& r, double displayHz, std::function<std::vector<std::string>()> engineLines,
+ui::View* openCpuBox(ui::Window& w, PerfRecorder& r, double displayHz, std::function<double()> engineLoad,
+                     std::function<std::vector<std::string>()> engineLines,
                      std::function<std::string()> latency, std::function<void()> openReport);
 
 // ---- what is new
