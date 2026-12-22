@@ -182,6 +182,10 @@ Knob findKnob(const Value& T, const std::string& pid) {
   return none;
 }
 
+Value knobTracks(const Value& song, const std::string& pid) {
+  return pidTrack(pid) == dev::kMasterId ? dev::tracksAndMaster(song) : song.get("tracks");
+}
+
 std::vector<Knob> knobsOf(const Value& T, int ti) {
   std::vector<Knob> o;
   if (ti < 0 || (size_t)ti >= T.size()) return o;

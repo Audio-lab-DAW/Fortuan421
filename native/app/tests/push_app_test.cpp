@@ -414,6 +414,139 @@ int pushAppChecks(const std::string& out) {
     check(A->markedTrack() == S->tracks[(size_t)A->selTrack].id, "the box goes to the new track");
   }
 
+  // ---- Double, Fixed Length, Track, User; Shift + Automation, Clip and Master; the step lane's pages
+  {
+    auto shifted = [&](int n) { cc(Shift, 127); cc(n, 127); cc(n, 0); cc(Shift, 0); frames(2); };
+    if (p->page() != Push1::Page::Device) press(p1::Device);
+    S->setLoop(false, 0, 4);
+    cmds::addInstrumentTrack(*app, "drums");
+    frames(5);
+    S = A->song();
+    const int t = A->selTrack;
+    const std::string id = S->tracks[(size_t)t].id;
+    auto clips = [&]() -> const std::vector<song::Clip>& { return S->tracks[(size_t)S->trackIndex(id)].clips; };
+    A->locate(0);
+    const std::string c = S->addMidiClip(t, 0, 8);
+    std::vector<song::Song::ENote> ns(2);
+    ns[0].p = 36; ns[0].s = 0; ns[0].l = .5; ns[0].v = .8f;
+    ns[1].p = 38; ns[1].s = 7; ns[1].l = 4; ns[1].v = .8f;  // it hangs over the clip's end
+    S->setClipNotes(c, ns, false);
+    S->setClipEdges(c, 0, 8, false);  // the clip grew for the long note: back to two bars
+    A->edited(true);
+    frames(3);
+    size_t u = undoSteps();
+    press(p1::Double);
+    auto got = S->clipNotes(c);
+    check(clips().size() == 1 && clips()[0].len == 16 && got.size() == 4 && undoSteps() == u + 1, "Double: the clip is twice as long with its notes again, one undo step (" + S->undoLabel() + ")");
+    bool in = got.size() == 4;
+    for (auto& n : got) in &= n.s + n.l <= 16 + 1e-9 && !(n.s < 8 && n.s + n.l > 8 + 1e-9);
+    check(in && has(p->lcd()[3], "4 bars now"), "a note over the end is cut there; the display says the new length: " + p->lcd()[3]);
+    if (p->mode() == Push1::Mode::Drum) {
+      press(OctUp);
+      check(p->stepPage() == 1 && has(p->lcd()[3], "Steps 33-64"), "Octave Up: steps 33 to 64");
+      pad(56 + 2, true); pad(56 + 2, false); frames(2);
+      bool at = false;
+      for (auto& n : S->clipNotes(c)) at |= std::fabs(n.s - 8.5) < 1e-6;
+      check(at, "a tap there puts a note into the third bar");
+      app->controllers()->openPush();
+      shot("push-steps.png");
+      while (win.layers().size()) win.closeLayer(win.layers().back());
+      press(OctDn);
+      A->undo();
+      frames(2);
+    } else check(false, "a drum kit is in drum mode");
+    S->addMidiClip(t, 20, 4);
+    A->edited(true);
+    frames(2);
+    u = undoSteps();
+    press(p1::Double);
+    check(undoSteps() == u && has(p->lcd()[3], "No room"), "another clip follows: nothing is covered, the display says why");
+
+    // the clip page
+    A->undo();
+    frames(2);
+    shifted(p1::Clip);
+    u = undoSteps();
+    touch(1, true);
+    for (int i = 0; i < 8; ++i) cc(Enc0 + 1, 1);
+    frames(2);
+    touch(1, false);
+    frames(2);
+    check(p->page() == Push1::Page::Clip && clips()[0].len == 20 && undoSteps() == u + 1, "Shift + Clip, knob 2: 4 beats longer in one undo step (" + std::to_string(clips()[0].len) + ")");
+    for (int i = 0; i < 4; ++i) cc(Enc0, 1);
+    press(p1::Right);
+    check(clips()[0].start == 2, "knob 1 moves the clip (" + std::to_string(clips()[0].start) + ")");
+    app->controllers()->openPush();
+    shot("push-clip.png");
+    while (win.layers().size()) win.closeLayer(win.layers().back());
+    for (int i = 0; i < 8; ++i) cc(Enc0 + 2, 1);
+    frames(2);
+    shifted(p1::Clip);
+    check(clips().size() == 3 && p->page() == Push1::Page::Device, "knob 3: three repeats (" + std::to_string(clips().size()) + ")");
+    S = A->song();
+    press(p1::Double);
+    check(clips().size() == 6 && has(p->lcd()[3], "6 repeats"), "Double on repeats: as many again");
+
+    // a loop of the launcher
+    const std::string sc2 = S->addScene("Two");
+    S->newSlotClip(id, sc2, 4);
+    A->edited(true);
+    A->launcher().launch(id, sc2, A->beatNow());
+    frames(5);
+    press(p1::Double);
+    const song::SlotClip* sl = S->ses.slot(id, sc2);
+    check(sl && sl->len == 8 && clips().size() == 6, "Double while a loop is launched: the loop, not the song's clip");
+    A->stop();
+    frames(5);
+
+    // fixed length
+    press(p1::FixedLen);
+    check(app->frame().prefs.flag("rec.fixed") && has(p->lcd()[3], "after 4 bars"), "Fixed Length is the Record button's own setting");
+    press(p1::FixedLen);
+    check(!app->frame().prefs.flag("rec.fixed"), "and off");
+
+    // track, master, automation
+    press(p1::Track);
+    const double v = S->tracks[(size_t)t].vol;
+    touch(0, true); cc(Enc0, 127 - 6); frames(2); touch(0, false); frames(2);
+    check(S->tracks[(size_t)S->trackIndex(id)].vol < v, "Track: knob 1 is its volume");
+    press(p1::Track);
+    A->selectMaster(true);
+    cmds::addEffect(*app, A->selTrack, "comp");
+    frames(3);
+    A->selectMaster(false);
+    A->selectTrack(t);
+    frames(2);
+    shifted(p1::Master);
+    const auto mp = app->controllers()->hub().model().masterParams();
+    check(A->masterSelected() && mp.size() > 2, "Shift + Master: the Master and its effects (" + std::to_string(mp.size()) + " knobs)");
+    if (mp.size() > 1) {
+      const double n0 = normOf(mp[1]);
+      u = undoSteps();
+      touch(1, true);
+      for (int i = 0; i < 10; ++i) cc(Enc0 + 1, n0 > .5 ? 126 : 2);
+      frames(2); touch(1, false); frames(2);
+      check(std::fabs(normOf(mp[1]) - n0) > 1e-3 && undoSteps() == u + 1, "knob 2 turns its effect, one undo step");
+    }
+    check(p->lcd()[1].find('?') == std::string::npos && has(p->lcd()[3], "Master"), "minus signs are written as such: " + p->lcd()[1]);
+    app->controllers()->openPush();
+    shot("push-master.png");
+    while (win.layers().size()) win.closeLayer(win.layers().back());
+    shifted(p1::Master);
+    check(!A->masterSelected(), "again: back to the track");
+    const auto ar = A->autoRec;
+    std::set<std::string> modes;
+    for (int i = 0; i < 4; ++i) { shifted(p1::Automation); modes.insert(p->lcd()[3].substr(0, 18)); }
+    check(modes.size() == 4 && A->autoRec == ar, "Shift + Automation steps through four modes and round again");
+
+    // MIDI learn
+    press(p1::User);
+    check(app->controllers()->hub().maps().learnOn() && has(p->lcd()[0], "MIDI learn"), "User: MIDI learn");
+    press(p1::User);
+    check(!app->controllers()->hub().maps().learnOn() && app->controllers()->hub().maps().all().empty(), "User again: off, nothing learned");
+    press(Row2 + 1);
+  }
+
   // ---- the Push editor: the picture, a button chosen by a click, its action and light changed, tried on the Push
   {
     auto* ed = static_cast<ctl::PushEditor*>(app->controllers()->openPushEditor());

@@ -96,6 +96,7 @@ static std::string ascii(const std::string& in) {  // the display has ASCII and 
     unsigned char c = (unsigned char)in[i];
     if (c < 128) { o += (char)c; continue; }
     if (c == 0xE2 && i + 2 < in.size() && (unsigned char)in[i + 1] == 0x88 && (unsigned char)in[i + 2] == 0x9E) { o += "inf"; i += 2; continue; }
+    if (c == 0xE2 && i + 2 < in.size() && (unsigned char)in[i + 1] == 0x88 && (unsigned char)in[i + 2] == 0x92) { o += '-'; i += 2; continue; }  // the minus sign
     if ((c & 0xE0) == 0xC0) i += 1;
     else if ((c & 0xF0) == 0xE0) i += 2;
     else if ((c & 0xF8) == 0xF0) i += 3;
@@ -155,6 +156,7 @@ static const float kMeterDb[7] = {-48, -36, -24, -15, -9, -4.5f, -1.5f};
 // ================================================================ life
 // a wake may come a moment early: the step it came for is taken then
 constexpr double kGlowLead = 0.002;
+constexpr double kSaySec = 1.8;  // how long a line about what just happened stays on the screen
 
 Push1::Push1(Hub& hub, Send send) : fHub(hub), fM(hub.model()), fSend(std::move(send)), fArp(hub.model()) { loadOpts(); }
 // Chord Match tells the Push when its pads change (a preset picked in the window, a pad played there)
@@ -353,6 +355,13 @@ std::vector<std::string> Push1::knobParams(std::vector<std::string>* names) {
     }
     return ids;
   }
+  if (pg == Page::Clip) return ids;  // its knobs are no parameters
+  if (pg == Page::Master) {
+    const auto all = fM.masterParams();
+    fMasterBank = std::clamp(fMasterBank, 0, std::max(0, ((int)all.size() - 1) / 8));
+    for (size_t i = (size_t)fMasterBank * 8; i < std::min(all.size(), (size_t)fMasterBank * 8 + 8); i++) ids.push_back(all[i]);
+    return ids;
+  }
   const int s = fM.selectedTrack();
   if (s < 0) return ids;
   auto devs = fM.devices(s);
@@ -397,6 +406,7 @@ void Push1::setFocus() {
   else if (fMode == Mode::Session || fMode == Mode::Mixer || pg == Page::Volume || pg == Page::Pan)
     fM.focus(fMode == Mode::Mixer ? "mixer" : "tracks", fTrackBank, 8, -1);
   else if (pg == Page::Device) fM.focus("device", fM.selectedTrack(), 1, fDevice < 0 ? 1 : fDevice);  // 0 = the track's own knobs
+  else if (pg == Page::Master) fM.focus("", 0, 0, -1);
   else fM.focus("track", fM.selectedTrack(), 1, -1);
 }
 
@@ -475,11 +485,13 @@ void Push1::padMsg(int note, int vel, bool on) {
   }
   if (md == Mode::Drum && y >= 4) {  // the step lane: 32 steps of 1/16 of the selected pad, top row first
     if (!on) return;
-    const int sel = fM.selectedTrack(), step = (7 - y) * 8 + x, pitch = 36 + fDrumSel;
+    const int sel = fM.selectedTrack(), pitch = 36 + fDrumSel;
+    stepPages();
+    const int first = fStepPage * kSteps, step = (7 - y) * 8 + x;
     int ps;
-    auto st = fM.steps(sel, pitch, kSteps, 0.25, &ps);
+    auto st = fM.steps(sel, pitch, kSteps, 0.25, &ps, first);
     const bool was = step < (int)st.size() && st[step];
-    fM.setStep(sel, pitch, step, 0.25, !was, fAccent ? 1.f : std::clamp(vel / 127.f, 0.3f, 1.f));
+    fM.setStep(sel, pitch, first + step, 0.25, !was, fAccent ? 1.f : std::clamp(vel / 127.f, 0.3f, 1.f));
     return;
   }
   auto releaseNote = [&] {
@@ -515,7 +527,7 @@ void Push1::padMsg(int note, int vel, bool on) {
 
 void Push1::touch(int note, bool on) {
   if (note == 12) return;  // the touch strip's touch
-  const bool dial = page() == Page::Device || page() == Page::Volume || page() == Page::Pan;
+  const bool dial = page() == Page::Device || page() == Page::Volume || page() == Page::Pan || page() == Page::Master;
   if (on) {
     fTouched = note;
     if (note <= 7 && dial) {
@@ -525,6 +537,7 @@ void Push1::touch(int note, bool on) {
     return;
   }
   if (fTouched == note) fTouched = -1;
+  if (fClipTurned) { fClipTurned = false; fM.clipDone(); }
   if (note <= 7) {  // a turn ended: one undo step
     std::string id = dial ? knobParam(note) : "";
     if (fTouchId.count(note)) { id = fTouchId[note]; fTouchId.erase(note); }  // the page may have changed under the hand
@@ -608,6 +621,24 @@ void Push1::encoder(int cc, int raw) {
     saveOpts();
     return;
   }
+  if (pg == Page::Hold && fHoldBtn == FixedLen) {
+    const int s = stepOf(600 + k, 3);
+    if (k == 0 && s) {
+      bool on;
+      const int n = fM.fixedBars(&on);
+      fM.setFixedBars(std::clamp(s > 0 ? n * 2 : n / 2, 1, 32), on);
+    }
+    return;
+  }
+  if (pg == Page::Clip) {
+    static constexpr Model::ClipPart kPart[3] = {Model::ClipPart::Start, Model::ClipPart::Length, Model::ClipPart::Repeats};
+    if (k > 2) return;
+    const int s = k == 2 ? stepOf(700, 4) : stepOf(701 + k, 2);
+    if (!s) return;
+    fM.turnClip(fM.selectedTrack(), kPart[k], s, fShift ? .25 : 1);
+    fClipTurned = true;
+    return;
+  }
   if (pg == Page::Hold && fHoldBtn == Quantize) {
     const int s = stepOf(400 + k, 3);
     if (k == 0 && s) fQuantGrid = std::clamp(s > 0 ? fQuantGrid * 2 : fQuantGrid / 2, 1, 8);
@@ -615,6 +646,11 @@ void Push1::encoder(int cc, int raw) {
     return;
   }
   const double dn = dl / 127.0 * (fShift ? .1 : 1);
+  if (pg == Page::Master && k == 8) {
+    const auto all = fM.masterParams();
+    if (const size_t j = (size_t)(fMasterBank + 1) * 8; j < all.size()) nudge(all[j], dn);
+    return;
+  }
   if (k == 8) {  // the 9th parameter: next bank's first (device), 9th track (volume / pan)
     if (fPage == Page::Volume || fPage == Page::Pan) {
       auto ts = fM.tracks();
@@ -753,6 +789,7 @@ void Push1::browserSelect() {
   const int kind = fBrKind;
   fBrKind = -1;
   fDevice = kind == 2 ? fDevice : -1;
+  if (kind != 2) fTrackKnobs = false;
   fM.browseAdd(kind, {fBrSel[0], fBrSel[1], fBrSel[2]});
   flash();
 }
@@ -828,7 +865,11 @@ void Push1::act(const PushControl& c, const std::string& action, bool down) {
   const auto ts = fM.tracks();
   const int t = fTrackBank + std::max(0, c.column);
   const bool there = t < (int)ts.size();
-  if (action == "tsel" && there) { fM.selectTrack(t); fDevice = -1; }
+  if (action == "tsel" && there) {
+    fM.selectTrack(t);
+    fDevice = fTrackKnobs ? 0 : -1;
+    if (fPage == Page::Master) setPage(Page::Device);
+  }
   else if (action == "tarm" && there) {  // Mute and Solo turn the arm buttons into mute or solo buttons
     if (fRow == 1) fM.setMute(t, !ts[t].mute);
     else if (fRow == 2) fM.setSolo(t, !ts[t].solo);
@@ -855,9 +896,11 @@ void Push1::press(int cc, bool down) {
   const double now = fHub.now();
   if (cc == Shift) { fShift = down; return; }
   if (cc == Select) { fSelectHeld = down; if (down && fBrKind >= 0) browserSelect(); return; }
-  if (cc == Repeat || cc == Scales || cc == Quantize) {
+  if (down) { fSay.clear(); fSayT = -1; }  // the next press is about something else
+  if (down && fClipTurned) { fClipTurned = false; fM.clipDone(); }
+  if (cc == Repeat || cc == Scales || cc == Quantize || cc == FixedLen) {
     if (!down) { releaseHold(cc); return; }
-    if (fShift) {
+    if (fShift && cc != FixedLen) {
       if (cc == Quantize) fM.quantize(fQuantGrid, fQuantAmt / 100.0);
       return;
     }
@@ -869,6 +912,12 @@ void Push1::press(int cc, bool down) {
     fSnapRepeat = fRepeatPage;
     fSnapArp = fArp.on;
     if (cc == Quantize) { fM.quantize(fQuantGrid, fQuantAmt / 100.0); return; }
+    if (cc == FixedLen) {
+      const int n = fM.fixedBars(&fSnapFixed);
+      fM.setFixedBars(n, !fSnapFixed);
+      sayLine(fSnapFixed ? "Fixed length off: a recording goes on until you stop it" : "Fixed length: a recording ends after " + std::to_string(n) + (n == 1 ? " bar" : " bars"));
+      return;
+    }
     if (cc == Scales) {
       closeBrowser();
       fScales = !fScales;
@@ -911,6 +960,7 @@ void Push1::press(int cc, bool down) {
     case Accent: fAccent = !fAccent; break;
     case OctUp:
     case OctDn: {
+      if (mode() == Mode::Drum) { turnPage(cc == OctUp ? 1 : -1); break; }
       const int o = fOct;
       fOct += cc == OctUp ? 1 : -1;
       if (fOct < -2 || fOct > 9 || (padPitch(0, 0) < 0 && padPitch(7, 7) < 0)) fOct = o;
@@ -940,24 +990,50 @@ void Push1::press(int cc, bool down) {
       break;
     case p1::Device:
       if (fBrKind == 0) { closeBrowser(); break; }
+      if (fPage == Page::Device && fTrackKnobs && !fScales && !fRepeatPage && fBrKind < 0) {  // from the track's own controls: the device
+        fTrackKnobs = false;
+        fDevice = -1;
+        if (fMode == Mode::Mixer) fMode = Mode::Note;
+        break;
+      }
       if (fPage == Page::Device && !fScales && !fRepeatPage && fBrKind < 0) { openBrowser(0); break; }
       closeOverlays();
       if (fMode == Mode::Mixer) fMode = Mode::Note;
-      fPage = Page::Device;
+      setPage(Page::Device);
       break;
+    case Track: {  // the track's own controls, and back
+      const bool was = fPage == Page::Device && fTrackKnobs && !fScales && !fRepeatPage && fBrKind < 0;
+      closeOverlays();
+      if (fMode == Mode::Mixer) fMode = Mode::Note;
+      setPage(Page::Device);
+      fTrackKnobs = !was;
+      fDevice = was ? -1 : 0;
+      break;
+    }
+    case p1::Clip:
+    case p1::Master: {
+      const Page p = cc == p1::Clip ? Page::Clip : Page::Master;
+      const bool was = page() == p;
+      closeOverlays();
+      setPage(was ? fMode == Mode::Mixer ? Page::Volume : Page::Device : p);
+      if (!was && p == Page::Master) { fMasterBank = 0; fM.showMaster(true); }
+      break;
+    }
+    case Double: sayLine(sel < 0 ? "No track" : fM.doubleClip(sel)); break;
+    case Automation: sayLine("Automation: " + fM.nextAutoMode()); break;
     case Browse: openBrowser(2); break;
     case AddFx: openBrowser(1); break;
     case AddTrack: openBrowser(3); break;
     case Volume:
       closeOverlays();
       if (fMode == Mode::Mixer && fPage != Page::Volume) {  // from the pans or sends: the volumes again
-        fPage = Page::Volume;
+        setPage(Page::Volume);
       } else if (fMode == Mode::Mixer) {  // Volume again: the Mixer closes, back to the device
         fMode = Mode::Note;
-        fPage = Page::Device;
+        setPage(Page::Device);
         fM.openMixer(false);
       } else {
-        fPage = Page::Volume;
+        setPage(Page::Volume);
         fMode = Mode::Mixer;
         fM.openMixer(true);
       }
@@ -973,7 +1049,7 @@ void Push1::press(int cc, bool down) {
         if (i < R.size()) next = R[i].first;
       }
       fRet = next;
-      fPage = Page::Pan;
+      setPage(Page::Pan);
       break;
     }
     case Mute: fRow = fRow == 1 ? 0 : 1; break;
@@ -986,6 +1062,7 @@ void Push1::press(int cc, bool down) {
         auto devs = fM.devices(sel);
         int di = fDevice < 0 ? 0 : fDevice;
         if (fDevice < 0) for (int i = 0; i < (int)devs.size(); i++) if (!devs[i].track) { di = i; break; }
+        fTrackKnobs = false;
         fDevice = std::clamp(di + d, 0, std::max(0, (int)devs.size() - 1));
       } else {
         fTrackBank = std::clamp(fTrackBank + d * (fMode == Mode::Mixer ? 1 : 8), 0, std::max(0, nT - 1));
@@ -1000,7 +1077,8 @@ void Push1::press(int cc, bool down) {
       if (nT == 0) break;
       const int t = std::clamp(sel + d, 0, nT - 1);
       fM.selectTrack(t);
-      fDevice = -1;
+      fDevice = fTrackKnobs ? 0 : -1;
+      if (fPage == Page::Master) setPage(Page::Device);
       if (t < fTrackBank) fTrackBank = t;
       if (t >= fTrackBank + 8) fTrackBank = t - 7;
       break;
@@ -1009,6 +1087,7 @@ void Push1::press(int cc, bool down) {
     case PgR: {
       const int d = cc == PgR ? 1 : -1;
       if (fBrKind >= 0) { browserTurn(4, d); break; }
+      if (fPage == Page::Master) { fMasterBank = std::clamp(fMasterBank + d, 0, std::max(0, ((int)fM.masterParams().size() - 1) / 8)); break; }
       if (sel < 0) break;
       auto devs = fM.devices(sel);
       int di = fDevice < 0 ? 0 : fDevice;
@@ -1021,6 +1100,37 @@ void Push1::press(int cc, bool down) {
     }
     default: break;
   }
+}
+
+void Push1::setPage(Page p) {
+  if (p == fPage) return;
+  if (fClipTurned) { fClipTurned = false; fM.clipDone(); }
+  const Page was = fPage;
+  fPage = p;
+  if (was == Page::Master) fM.showMaster(false);
+}
+
+void Push1::sayLine(const std::string& t) {
+  if (t.empty()) return;
+  fSay = t;
+  fSayT = fHub.now();
+}
+
+// the step lane shows 32 steps of the clip: another track or a shorter clip brings it back into the clip
+int Push1::stepPages() {
+  const int sel = fM.selectedTrack();
+  if (sel != fStepTrack) { fStepTrack = sel; fStepPage = 0; }
+  const int n = std::max(1, (int)std::ceil(fM.stepBeats(sel) / (kSteps * .25) - 1e-6));
+  fStepPage = std::clamp(fStepPage, 0, n - 1);
+  return n;
+}
+
+void Push1::turnPage(int d) {
+  const int n = stepPages();
+  const int p = std::clamp(fStepPage + d, 0, n - 1);
+  if (p == fStepPage) { sayLine(n == 1 ? "32 steps: Double makes the clip longer" : d > 0 ? "The last steps of the clip" : "The first steps of the clip"); return; }
+  fStepPage = p;
+  sayLine("Steps " + std::to_string(p * kSteps + 1) + "-" + std::to_string((p + 1) * kSteps) + ", page " + std::to_string(p + 1) + " of " + std::to_string(n));
 }
 
 void Push1::releaseHold(int cc) {
@@ -1094,12 +1204,13 @@ double Push1::nextDue() const {
   if (fHoldBtn >= 0 && !fHoldOpen) take(fHoldT + holdSec());
   if (period() > 0) take(fPeriodAt >= 0 ? fPeriodAt : fHub.now());
   take(fGlowAt);
+  if (fSayT >= 0) take(fSayT + kSaySec);
   return best;
 }
 
 void Push1::tick(double now) {
   // only a glow is due: just that light
-  const bool hold = fHoldBtn >= 0 && !fHoldOpen, rest = hold || fArp.on || fMode == Mode::Mixer || fFlashT >= 0 || period() > 0;
+  const bool hold = fHoldBtn >= 0 && !fHoldOpen, rest = hold || fArp.on || fMode == Mode::Mixer || fFlashT >= 0 || (fSayT >= 0 && now >= fSayT + kSaySec - 0.001) || period() > 0;
   if (!rest && fPeriodAt < 0 && fGlowAt >= 0) {
     if (now >= fGlowAt - 0.001) stepGlows(now);
     return;
@@ -1115,6 +1226,7 @@ void Push1::tick(double now) {
     fScales = fSnapScales;
     fRepeatPage = fSnapRepeat;
     if (fArp.on != fSnapArp) fArp.setOn(fSnapArp, now);
+    if (fHoldBtn == FixedLen) fM.setFixedBars(fM.fixedBars(), fSnapFixed), fSay.clear(), fSayT = -1;
   }
   if (fArp.on) fArp.step(now);
   if (fMode == Mode::Mixer) {
@@ -1129,6 +1241,7 @@ void Push1::tick(double now) {
     if (m >= -0.01f) fMasterClip = now;
   }
   if (fFlashT >= 0 && now - fFlashT > 0.9) fFlashT = -1;
+  if (fSayT >= 0 && now >= fSayT + kSaySec - 0.001) fSayT = -1;
   const double per = period();
   if (per > 0 && (fPeriodAt < 0 || now >= fPeriodAt - 0.001)) fPeriodAt = now + per;
   if (per == 0) fPeriodAt = -1;
@@ -1194,6 +1307,7 @@ void Push1::want(Want& w) {
   wantPads(w);
   wantButtons(w);
   wantScreen(w);
+  if (fSayT >= 0) w.line[3] = fSay;
   for (auto& l : w.line) { l.resize(68, ' '); for (auto& c : l) if ((unsigned char)c > 127) c = '?'; }
 }
 
@@ -1249,7 +1363,8 @@ void Push1::wantPads(Want& w) {
     // the step lane: on steps in the selected pad's colour, the playing step white, beats marked dim
     const uint8_t sc = fDrumSel < (int)pads.size() && !pads[fDrumSel].empty ? colorOf(pads[fDrumSel].rgb) : kPadGreen;
     int ps = -1;
-    auto st = fM.steps(sel, 36 + fDrumSel, kSteps, 0.25, &ps);
+    stepPages();
+    auto st = fM.steps(sel, 36 + fDrumSel, kSteps, 0.25, &ps, fStepPage * kSteps);
     for (int k = 0; k < kSteps; k++) {
       const int i = (7 - k / 8) * 8 + k % 8;
       const bool on = k < (int)st.size() && st[k];
@@ -1312,6 +1427,15 @@ void Push1::wantButtons(Want& w) {
   b[Note] = lit(fMode == Mode::Note || setsOpen());
   b[Session] = lit(fMode == Mode::Session);
   b[p1::Device] = lit(fPage == Page::Device && fMode != Mode::Mixer);
+  b[Track] = lit(fPage == Page::Device && fTrackKnobs && fMode != Mode::Mixer);
+  b[p1::Clip] = lit(fPage == Page::Clip);
+  b[p1::Master] = lit(fPage == Page::Master);
+  b[Automation] = lit(fM.autoRecording());
+  {
+    bool on;
+    fM.fixedBars(&on);
+    b[FixedLen] = lit(on);
+  }
   b[Browse] = lit(fBrKind == 2);
   b[AddFx] = lit(fBrKind == 1);
   b[AddTrack] = lit(fBrKind == 3);
@@ -1324,6 +1448,11 @@ void Push1::wantButtons(Want& w) {
   b[Repeat] = lit(fArp.on);
   b[Quantize] = lit(fHoldOpen && fHoldBtn == Quantize);
   b[OctUp] = b[OctDn] = setsOpen() || (fMode == Mode::Note && !drumTrack()) ? kDim : kOff;
+  if (!setsOpen() && mode() == Mode::Drum) {  // the pages of the step lane
+    const int n = stepPages();
+    b[OctUp] = fStepPage + 1 < n ? kDim : kOff;
+    b[OctDn] = fStepPage > 0 ? kDim : kOff;
+  }
   {
     std::vector<std::string> nm;
     const bool dev = fPage == Page::Device && sel >= 0;
@@ -1335,6 +1464,7 @@ void Push1::wantButtons(Want& w) {
         nb = std::max(1, (int)(devs[di].params.size() + 7) / 8);
       }
     }
+    if (fPage == Page::Master) nb = std::max(1, (int)(fM.masterParams().size() + 7) / 8);
     b[PgL] = b[PgR] = nb > 1 || fBrKind >= 0 ? kDim : kOff;
   }
   // upper row: arm, mute or solo of the bank's tracks; lower row: the tracks in their colours, the selected one glows
@@ -1500,6 +1630,54 @@ void Push1::wantScreen(Want& w) {
     L[3] = cells4({"Quantize", "", "", "Let go: back"});
     return;
   }
+  if (pg == Page::Hold && fHoldBtn == FixedLen) {
+    bool on;
+    const int n = fM.fixedBars(&on);
+    L[0] = cells8({"Length", "Fixed"});
+    L[1] = cells8({std::to_string(n) + (n == 1 ? " bar" : " bars"), on ? "On" : "Off"});
+    L[2] = cells8({bar(std::log2((double)n) / 5, false)});
+    L[3] = cells4({"Fixed length", "Record ends", "by itself", "Let go: back"});
+    return;
+  }
+  if (fHub.maps().learnOn()) {
+    const std::string pick = fHub.maps().picked();
+    L[0] = cells4({"MIDI learn", "", "", "User: done"});
+    L[1] = pick.empty() ? cells4({"Click a knob on", "the screen, then", "move a knob or", "press a button"})
+                        : cells4({shortName(fHub.maps().label(pick), 16), "Now move a knob", "or press a", "button"});
+    L[2] = "";
+    L[3] = cells4({std::to_string(fHub.maps().all().size()) + " linked", "", "", ""});
+    return;
+  }
+  if (pg == Page::Clip) {
+    const CClip c = sel < 0 ? CClip() : fM.clip(sel);
+    if (c.id.empty()) {
+      L[0] = cells4({"Clip", tname, "", ""});
+      L[1] = cells4({"No clip on this", "track yet", "", ""});
+      L[3] = cells4({"", "", "", "Shift+Clip: back"});
+      return;
+    }
+    L[0] = cells8({c.slot ? "" : nameCell(0, "Start"), nameCell(1, "Length"), c.slot ? "" : nameCell(2, "Repeats")});
+    L[1] = cells8({c.slot ? "" : shortName(c.startText, 8), shortName(c.lenText, 8), c.slot ? "" : std::to_string(c.repeats)});
+    L[2] = cells4({"", "", "", fShift ? "Steps of 1/16" : "Shift: finer"});
+    L[3] = cells4({shortName(tname, 16), shortName(c.name.empty() ? "Clip" : c.name, 16), c.slot ? "Launched loop" : "", "Shift+Clip: back"});
+    return;
+  }
+  if (pg == Page::Master) {
+    std::vector<std::string> n, v, br;
+    const auto ids = knobParams();
+    for (int i = 0; i < (int)ids.size(); i++) {
+      const CParam p = fM.param(ids[i]);
+      n.push_back(nameCell(i, p.name));
+      v.push_back(shortName(p.text, 8));
+      br.push_back(bar(p.norm, p.bipolar));
+    }
+    L[0] = cells8(n);
+    L[1] = cells8(v);
+    L[2] = cells8(br);
+    const int nb = std::max(1, (int)(fM.masterParams().size() + 7) / 8);
+    L[3] = cells4({"Master", "", "Bank " + std::to_string(fMasterBank + 1) + "/" + std::to_string(nb), "Sh+Master: back"});
+    return;
+  }
   if (fMode == Mode::Session) {
     std::vector<std::string> n;
     for (int t : bankTracks()) n.push_back(t == sel ? std::string(1, kSelGlyph) + shortName(ts[t].name, 7) : shortName(ts[t].name, 8));
@@ -1573,7 +1751,8 @@ void Push1::wantScreen(Want& w) {
   L[1] = cells8(v);
   L[2] = cells8(br);
   const std::string dev = info.size() > 0 ? info[0] : "", pos = info.size() > 1 ? info[1] : "", bank = info.size() > 2 ? info[2] : "";
-  L[3] = cells4({shortName(tname, 16), shortName(dev, 11) + " " + pos, "Bank " + bank, key});
+  L[3] = cells4({shortName(tname, 16), shortName(dev, 11) + " " + pos, "Bank " + bank,
+                 mode() == Mode::Drum && stepPages() > 1 ? "Steps " + std::to_string(fStepPage * kSteps + 1) + "-" + std::to_string((fStepPage + 1) * kSteps) : key});
 }
 
 }  // namespace fn::ctl
