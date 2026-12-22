@@ -68,7 +68,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Chord Match (chords on top, matching notes below, on the Push pads) |  | `view.chordMemory` |
 | Chord Match presets |  | `browser.chords` |
 | Hint the next chords |  | `chordMatch.hints` |
-| Mixer window | X | `view.mixer` |
+| Mixer window | X / Shift+M | `view.mixer` |
 | VCA faders |  | `mix.vca` |
 | Mix snapshots |  | `mix.snaps` |
 | Routing map |  | `mix.routing` |
@@ -110,10 +110,10 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Level journey of the selected track (level after each device) |  | `ni.levelJourney` |
 | Harmonic ruler on / off (note names along every spectrum view) |  | `ni.harmonicRuler` |
 | OSC remote control… |  | `osc.panel` |
-| Arrangement |  | `view.arrangement` |
+| Arrangement | Cmd/Ctrl+3 | `view.arrangement` |
 | Clips view on / off | Tab (arrangement) | `view.clips` |
-| Map on / off | Shift+M | `view.map` |
-| Samples on / off | Shift+S | `view.samples` |
+| Map on / off |  | `view.map` |
+| Samples on / off |  | `view.samples` |
 | Note editor on / off (selected clip) | P (arrangement) | `view.noteEditor` |
 | Workshop: commands, macros and my toolbar |  | `view.commandsTab` |
 
@@ -170,7 +170,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Delete selection | Delete (arrangement) | `edit.delete` |
 | Redo (second key) | Cmd/Ctrl+Y | `edit.redoAlt` |
 | Duplicate clip | Cmd/Ctrl+D (arrangement) | `clip.duplicate` |
-| Split clip at the playhead | Cmd/Ctrl+E (arrangement) | `clip.split` |
+| Split clip at the playhead | Cmd/Ctrl+E / Shift+S (arrangement) | `clip.split` |
 | Glue selected clips into one | Cmd/Ctrl+J (arrangement) | `clip.glue` |
 | Mute / unmute the selected clip |  | `clip.mute` |
 | Rename the selected clip |  | `clip.rename` |

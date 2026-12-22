@@ -745,7 +745,7 @@ std::vector<int> PianoRoll::heldPitches() const {
 bool PianoRoll::key(const KeyEvent& e) {
   if (!e.down || clipId.empty()) return false;
   const bool prim = e.mods & kPrimary, sh = e.mods & kShift, alt = e.mods & kAlt;
-  if (keysOn && !prim && !alt && !sh) {  // the keyboard piano first
+  if (keysOn && !prim && !alt) {  // the keyboard piano first
     if (e.key == Key::Z || e.key == Key::X) { if (!e.repeat) { octave = std::clamp(octave + (e.key == Key::X ? 1 : -1), 0, 9); refreshBar(); } return true; }
     if (chordMatch) {
       static const Key CK[] = {Key::A, Key::S, Key::D, Key::F, Key::G, Key::H, Key::J, Key::K};
@@ -802,6 +802,7 @@ bool PianoRoll::key(const KeyEvent& e) {
       case Key::X: copySel(true); return true;
       case Key::V: paste(); return true;
       case Key::D: duplicateSel(); return true;
+      case Key::E: if (sh) { exportMidi(true); return true; } return false;
       default: return false;  // undo / save go to the arrangement
     }
   }

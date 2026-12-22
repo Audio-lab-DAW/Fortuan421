@@ -1,4 +1,4 @@
-v1.802 Every key does one job now, and no two commands share a key. The palette (Cmd/Ctrl+K) scrolls, keeps what you used last and also finds tracks, clips, sections, devices, samples and settings. Shift+M shows the Map, X the Mixer.
+v1.802 The palette (Cmd/Ctrl+K) scrolls, keeps what you used last and also finds tracks, clips, sections, devices, samples and settings. Keys you know stay the same; own keys now also work for tools, clips and notes.
 v1.801 Fortuan no longer asks about safe mode when it did not crash: the build checks on the same computer keep their own settings folder, and an app ended by the system closes cleanly.
 v1.800 One flat button style everywhere: the same shape, colour and corners in the top bar, tracks, Mixer, devices, piano roll and windows.
 v1.799 Settings: every row works now, and rows with nothing behind them are gone. New: pick the sound card, autosave, backups at each save, Time Machine versions, a question before quitting with unsaved changes, zoom keys, Mixer rows.

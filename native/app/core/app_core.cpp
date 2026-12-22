@@ -479,7 +479,7 @@ std::vector<Menu> AppCore::menus() {
       {"View",
        {{"Show Performance HUD", Command::ToggleHud, Key::H, true},
         {""},
-        {"Arrangement", Command::ShowArrangement},
+        {"Arrangement", Command::ShowArrangement, Key::Num3},
         {"Next Theme", Command::NextTheme, Key::T, true},
         {"Command Palette…", Command::Palette, Key::K},
         {"Performance…", Command::Performance},

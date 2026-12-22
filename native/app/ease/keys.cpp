@@ -19,7 +19,8 @@ using frame::Registry;
 
 namespace {
 
-// the keys of a fresh install. One line per key: nothing else in the app may add a shortcut of its own.
+// the keys of a fresh install (the ones Ilja knows: none is taken away). One line per command: nothing else in the app
+// may add a shortcut of its own.
 // where: "" = everywhere, "arrange" = while the arrangement has the keyboard, "notes" = in the note editor
 struct KeyLine { const char* id; Key key; uint32_t mods; const char* where; };
 #if defined(__APPLE__)
@@ -33,8 +34,7 @@ const KeyLine kKeys[] = {
     {"transport.loop", Key::L, 0, ""},
     {"view.mixer", Key::X, 0, ""},
     {"view.devices", Key::D, kShift, ""},
-    {"view.map", Key::M, kShift, ""},
-    {"view.samples", Key::S, kShift, ""},
+    {"view.arrangement", Key::Num3, kPrimary, ""},
     {"edit.undo", Key::Z, kPrimary, ""},
     {"edit.redo", Key::Z, kPrimary | kShift, ""},
     {"project.save", Key::S, kPrimary, ""},
@@ -55,6 +55,12 @@ const KeyLine kKeys[] = {
     {"note.quantize", Key::Q, 0, "notes"},
     {"note.quantizeWindow", Key::Q, kShift, "notes"},
     {"note.mute", Key::M, 0, "notes"},
+};
+
+// more keys of the same commands
+const KeyLine kSecond[] = {
+    {"view.mixer", Key::M, kShift, ""},
+    {"clip.split", Key::S, kShift, "arrange"},
 };
 
 int scoreOf(const std::string& q, const std::string& title) {
@@ -250,10 +256,8 @@ void installKeys(AppCore& app) {
 #if !defined(__APPLE__)
   R.setKey("edit.redoAlt", Key::Y, kPrimary);  // what every Windows and Linux program does
 #endif
-  // second names of a command (kept for scripts, macros and OSC): found once in the palette
-  for (const char* id : {"edit.redoAlt", "project.open", "project.saveAs", "project.export", "project.new", "view.settings",
-                         "help.palette", "help.keySheet", "view.pianoRoll", "view.mapHide", "loop.sel", "ni.clipExplain"})
-    if (const CommandDef* c = R.find(id)) { CommandDef x = *c; x.palette = false; R.add(std::move(x)); }
+  R.second.clear();
+  for (const KeyLine& k : kSecond) R.second.push_back({k.id, k.key, k.mods, k.where});
 
   // the arrangement and the note editor ask the registry for the keys of their area
   auto area = [&R](const char* where) {
@@ -284,8 +288,8 @@ std::string commandsMarkdown(const Registry& r) {
     o += "\n## " + g + "\n\n| Command | Key | Id |\n|---|---|---|\n";
     for (auto& c : r.all()) {
       if (c.group != g) continue;
-      std::string k = Registry::shortcutText(c.key, c.mods);
-      if (size_t i = k.find("Ctrl+"); i != std::string::npos) k.replace(i, 5, "Cmd/Ctrl+");
+      std::string k = r.keysText(c.id);
+      for (size_t i = 0; (i = k.find("Ctrl+", i)) != std::string::npos; i += 9) k.replace(i, 5, "Cmd/Ctrl+");
       if (c.where == "arrange") k += " (arrangement)";
       if (c.where == "notes") k += " (note editor)";
       std::string t = c.title;

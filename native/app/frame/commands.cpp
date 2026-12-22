@@ -176,6 +176,8 @@ void Registry::install(Window& w) {
     std::string id = c.id;
     list.push_back({c.key, c.mods, [this, id] { run(id); }, c.title, "cmd"});
   }
+  for (auto& s : second)
+    if (s.where.empty() && free(s)) list.push_back({s.key, s.mods, [this, id = s.id] { run(id); }, s.id, "cmd"});
   w.replaceShortcuts("cmd", std::move(list));  // again after a change: no stale or doubled keys
 }
 
@@ -193,6 +195,7 @@ const CommandDef* Registry::keyed(const std::string& where, Key key, uint32_t mo
   if (key == Key::Unknown) return nullptr;
   mods &= kPrimary | kShift | kAlt;
   for (auto& c : fCmds) if (c.key == key && c.mods == mods && c.where == where) return &c;
+  for (auto& s : second) if (s.key == key && s.mods == mods && s.where == where && free(s)) return find(s.id);
   return nullptr;
 }
 
@@ -205,6 +208,18 @@ bool Registry::setKey(const std::string& id, Key key, uint32_t mods, const std::
 std::string Registry::keyText(const std::string& id) const {
   const CommandDef* c = find(id);
   return c ? shortcutText(c->key, c->mods) : "";
+}
+
+bool Registry::free(const SecondKey& s) const {
+  CommandDef d;
+  d.key = s.key; d.mods = s.mods; d.where = s.where;
+  return std::none_of(fCmds.begin(), fCmds.end(), [&](const CommandDef& c) { return clash(c, d); });
+}
+
+std::string Registry::keysText(const std::string& id) const {
+  std::string t = keyText(id);
+  for (auto& s : second) if (s.id == id && free(s)) t += (t.empty() ? "" : " / ") + shortcutText(s.key, s.mods);
+  return t;
 }
 
 std::vector<Found> Registry::findThings(const std::string& q, size_t limit) const {
@@ -222,6 +237,7 @@ std::vector<std::string> Registry::conflicts() const {
     for (size_t j = i + 1; j < fCmds.size(); ++j)
       if (clash(fCmds[i], fCmds[j]))
         r.push_back(fCmds[i].id + " / " + fCmds[j].id);
+  for (auto& s : second) if (!free(s)) r.push_back("second key of " + s.id);
   return r;
 }
 

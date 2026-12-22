@@ -126,6 +126,23 @@ void testKeys(Rig& r) {
   check(A->mode() == ui::ArrangeScreen::Mode::Clips, "Keys: Tab shows the Clips view");
   r.key(Key::Tab);
   check(A->mode() == ui::ArrangeScreen::Mode::Arrangement, "Keys: Tab again shows the arrangement");
+  // the second keys everybody knows, and every key the menus show
+  A->locate(2);
+  A->select({"c1"}, false);
+  r.key(Key::S, kShift);
+  check(A->song()->tracks[0].clips.size() == 3, "Keys: Shift+S splits like Cmd/Ctrl+E");
+  r.key(Key::Z, kPrimary);
+  bool menuKeys = true;
+  for (const Menu& m : r.app->menus())
+    for (const MenuItem& it : m.items) {
+      if (it.key == Key::Unknown) continue;
+      const uint32_t mods = kPrimary | (it.shiftShortcut ? kShift : 0);
+      if (std::none_of(R.all().begin(), R.all().end(), [&](const frame::CommandDef& c) { return c.key == it.key && c.mods == mods; })) {
+        menuKeys = false;
+        std::printf("     no command has the key of the menu item %s\n", it.title.c_str());
+      }
+    }
+  check(menuKeys, "Keys: every key a menu shows belongs to a command");
   // nothing focused: the arrangement still takes its keys
   r.app->ui().focus(nullptr);
   r.key(Key::C);

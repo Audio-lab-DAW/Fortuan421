@@ -39,8 +39,17 @@ struct Match {
   int score;
 };
 
+// one more key for a command (Shift+S also splits); it steps aside when another command gets that key
+struct SecondKey {
+  std::string id;
+  Key key = Key::Unknown;
+  uint32_t mods = 0;
+  std::string where;
+};
+
 class Registry {
  public:
+  std::vector<SecondKey> second;
   CommandDef& add(CommandDef c);  // an existing id is replaced (a stage re-registers its own)
   const CommandDef* find(const std::string& id) const;
   bool remove(const std::string& id);  // task NGP5: a deleted macro
@@ -67,10 +76,12 @@ class Registry {
   static bool clash(const CommandDef& a, const CommandDef& b);
   // the shortcut of a command as shown ("" = none); a second name of a command shows the key of the first
   std::string keyText(const std::string& id) const;
+  std::string keysText(const std::string& id) const;  // all its keys: "Ctrl+E / Shift+S"
   // Two commands with the same shortcut: returned as "idA / idB" pairs (a test keeps this empty).
   std::vector<std::string> conflicts() const;
 
  private:
+  bool free(const SecondKey& s) const;  // no command has it as its own key there
   std::vector<CommandDef> fCmds;
   std::vector<std::string> fRecent;  // newest first
 };
