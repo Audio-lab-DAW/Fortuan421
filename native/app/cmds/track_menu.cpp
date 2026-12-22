@@ -62,12 +62,12 @@ int gBusy = 0;
 struct Take { std::shared_ptr<files::Pcm> pcm; std::string flac; double gainDb = 0; };
 
 // done(take) on the UI thread; take.pcm null = it did not work (why says what)
-void record(AppCore& app, int ti, Song::Render mode, bool mixer, std::function<void(Take, std::string why)> done) {
+void record(AppCore& app, int ti, Song::Render mode, bool mixer, std::function<void(Take, std::string why)> done, int upto = -1) {
   ui::ArrangeScreen* A = app.arrangement();
   Song* S = songOf(app);
   song::Engine::BounceJob j;
   j.rate = 48000;
-  j.scene = S->trackRenderScene(ti, mode, mixer, j.rate);
+  j.scene = S->trackRenderScene(ti, mode, mixer, j.rate, upto);
   if (j.scene.empty()) { done({}, "its sound could not be set up"); return; }
   j.autoList = recordingAuto(*S, ti, mode == Song::Render::Post);
   j.from = 0;
@@ -116,7 +116,7 @@ std::vector<int> leaves(const Song& S, const std::vector<int>& in) {  // groups 
   return {s.begin(), s.end()};
 }
 
-void freezeNext(AppCore* ap, std::vector<std::string> ids, size_t i, Song::Render mode, int done0) {
+void freezeNext(AppCore* ap, std::vector<std::string> ids, size_t i, Song::Render mode, int done0, int upto = -1) {
   Song* S = songOf(*ap);
   if (!S || i >= ids.size()) {
     --gBusy;
@@ -135,17 +135,17 @@ void freezeNext(AppCore* ap, std::vector<std::string> ids, size_t i, Song::Rende
     std::string err = why, buf;
     if (ti < 0) { /* the track is gone */ }
     else if (!was.same(Parts(S->trackValue(ti)))) ap->ui().notify(name + " was changed while it was being frozen, so it stays as it is.", 2);
-    else if (!t.pcm || (buf = S->addAudio(t.pcm->L, t.pcm->R, t.pcm->sr, err, std::move(t.flac))).empty() || !S->freezeTrack(ti, mode, buf, t.gainDb))
+    else if (!t.pcm || (buf = S->addAudio(t.pcm->L, t.pcm->R, t.pcm->sr, err, std::move(t.flac))).empty() || !S->freezeTrack(ti, mode, buf, t.gainDb, upto))
       ap->ui().notify("Freezing " + name + " did not work (" + err + "). Nothing was changed.", 3);
     else {
       ++n;
       ap->arrangement()->edited(true);
       if (ids.size() == 1)
-        ap->ui().notify(name + " is frozen" + (mode == Song::Render::Pre ? ", its effects stay live" : S->tracks[ti].fx.empty() ? "" : ", the effects that listen to other tracks stay live") +
+        ap->ui().notify(name + " is frozen" + (mode == Song::Render::Pre ? ", its effects stay live" : upto >= 0 ? (S->tracks[ti].fx.empty() ? "" : ", the effects after it stay live") : S->tracks[ti].fx.empty() ? "" : ", the effects that listen to other tracks stay live") +
                             ". Right-click the track › Unfreeze to edit it again.", 1);
     }
     freezeNext(ap, ids, i + 1, mode, n);
-  });
+  }, upto);
 }
 
 int liveAudioFx(const Song& S, int ti) {  // effects that are on and no note effects
@@ -192,6 +192,21 @@ bool freezeTracks(AppCore& app, const std::vector<int>& in, Song::Render mode) {
   if (ids.empty()) { app.ui().notify("There is nothing to freeze here.", 0); return false; }
   ++gBusy;
   freezeNext(&app, ids, 0, mode, 0);
+  return true;
+}
+
+bool freezeUpTo(AppCore& app, int ti, const std::string& fx) {
+  Song* S = songOf(app);
+  if (!S || ti < 0 || ti >= (int)S->tracks.size() || S->tracks[ti].frozen) return false;
+  if (gBusy) { app.ui().notify("Another track is still being recorded.", 0); return false; }
+  if (S->tracks[ti].group || S->tracks[ti].bus || S->trackEnd(ti) <= 0) { app.ui().notify("There is nothing to freeze here.", 0); return false; }
+  int at = -1;
+  const Value F = S->trackValue(ti).get("fx");
+  for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == fx) at = (int)i;
+  if (at < 0) return false;
+  if (S->liveFxFrom(ti, Song::Render::Post, at) <= at) app.ui().notify("An effect before this point listens to another track: it and what follows stay live.", 0);
+  ++gBusy;
+  freezeNext(&app, {S->tracks[ti].id}, 0, Song::Render::Post, 0, at);
   return true;
 }
 

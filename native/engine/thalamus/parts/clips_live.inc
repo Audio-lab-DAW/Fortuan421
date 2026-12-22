@@ -135,16 +135,16 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now)
             // task NB FX run 48: keys go through the track's Chord device too (nOn/nOff, bus_graph.h)
             case LV_ON: nd.liveOns++; if (nd.liveHeld[p]) nd.nOff(0, p, g->quantum); else E.liveHeldN++; nd.liveHeld[p] = 1; nd.nOn(0, p, std::max(0.01f, std::min(1.f, e.v)), -1, g->quantum, g->sr); break;
             case LV_OFF: if (nd.liveHeld[p]) { nd.liveHeld[p] = 0; E.liveHeldN--; } nd.nOff(0, p, g->quantum); break;
-            case LV_CC: I.control(1, p, std::max(0.f, std::min(1.f, e.v))); for (auto& x : nd.npLv) x.inst->control(1, p, std::max(0.f, std::min(1.f, e.v))); break;   // task NP 23: the live lanes take the mod wheel too
+            case LV_CC: I.ctl(1, p, std::max(0.f, std::min(1.f, e.v))); for (auto& x : nd.npLv) x.inst->ctl(1, p, std::max(0.f, std::min(1.f, e.v))); break;   // task NP 23: the live lanes take the mod wheel too
             // task NP 23: live MPE (e.a = pitch | channel << 8)
             case LV_MON: nd.liveOns++; if (nd.npOn(e.a >> 8, e.a & 127, std::max(0.01f, std::min(1.f, e.v)), g->quantum, g->sr)) E.liveHeldN++; break;
             case LV_MOFF: if (nd.npOff(e.a >> 8, g->quantum)) E.liveHeldN--; break;
             case LV_MBEND: nd.npBend(e.a >> 8, e.v); break;
             case LV_MPRESS: nd.npPress(e.a >> 8, e.v); break;
-            case LV_BEND: I.control(2, 0, std::max(-1.f, std::min(1.f, e.v))); break;
-            case LV_PRESS: I.control(3, 0, std::max(0.f, std::min(1.f, e.v))); break;
+            case LV_BEND: I.ctl(2, 0, std::max(-1.f, std::min(1.f, e.v))); break;
+            case LV_PRESS: I.ctl(3, 0, std::max(0.f, std::min(1.f, e.v))); break;
             default: E.liveHeldN -= nd.npClear();   // task NP 23
-                for (int k = 0; k < 128; k++) if (nd.liveHeld[k]) { nd.liveHeld[k] = 0; E.liveHeldN--; } I.allNotesOff(0); nd.chordClear(); I.control(2, 0, 0); I.control(1, 1, 0); I.control(3, 0, 0); break;
+                for (int k = 0; k < 128; k++) if (nd.liveHeld[k]) { nd.liveHeld[k] = 0; E.liveHeldN--; } I.allNotesOff(0); nd.chordClear(); I.ctl(2, 0, 0); I.ctl(1, 1, 0); I.ctl(3, 0, 0); break;
         }
         E.liveApplied++;
     }

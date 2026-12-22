@@ -553,11 +553,12 @@ class Song {
   // track) is played from a recording. trackRenderScene = the scene that records it alone, before its fader; `mixer` keeps
   // the track's own gain, width and phase in it (Bounce). A group is recorded with its members.
   enum class Render { Post, Pre };
-  std::string trackRenderScene(int track, Render mode, bool mixer, double sampleRate) const;
+  // upto >= 0 (Post): only the effects up to and with this one, the later ones stay live ("Freeze up to here")
+  std::string trackRenderScene(int track, Render mode, bool mixer, double sampleRate, int upto = -1) const;
   double trackEnd(int track) const;                                  // the last sounding clip's end (0 = nothing)
   double trackTail(int track, Render mode) const;                    // seconds to let it ring out
-  int liveFxFrom(int track, Render mode) const;                      // Post: the first effect that stays live
-  bool freezeTrack(int track, Render mode, const std::string& buf, double gainDb);
+  int liveFxFrom(int track, Render mode, int upto = -1) const;                      // Post: the first effect that stays live
+  bool freezeTrack(int track, Render mode, const std::string& buf, double gainDb, int upto = -1);
   bool unfreezeTrack(int track);
   bool placeBounce(int track, const std::string& buf, double gainDb, std::string* id = nullptr);  // the original is muted
   // where an audio clip's recording lies in the song (a recording that is not warped plays at its own speed)

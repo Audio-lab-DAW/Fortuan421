@@ -219,6 +219,7 @@ const std::map<std::string, int>& keyIndex() {
 
 class Venom : public Instrument {
 public:
+    bool restsExact() const override { return false; }   // its clocks run on while it is silent
     Venom() {
         tables(); keyIndex();
         static_assert(NK == 100, "the knob list and enum K must match");

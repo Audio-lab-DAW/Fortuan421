@@ -1,4 +1,6 @@
-v1.823 Crash fixed: a song with a long track name that has a special character in it (such as "Riff 169 (bounced) · Other") closed the app when it opened on the Mac. Names with accents, dots or symbols are now cut cleanly in every window.
+v1.826 Crash fixed: a song with a long track name that has a special character in it (such as "Riff 169 (bounced) · Other") closed the app when it opened on the Mac. Names with accents, dots or symbols are now cut cleanly in every window.
+v1.823 Instruments that are silent rest until their next note, so songs with many tracks need much less of the processor. Exporting stems is several times faster, and several stems are made at the same time.
+v1.823 Right-click an effect and pick "Freeze up to here": the track plays a recording up to that effect, and the effects after it stay live.
 v1.822 Start me a loop begins on the right bar in songs that are not in 4/4, and picks its style by the tempo at that place.
 v1.821 Waveforms stay sharp when you zoom in: every hit shows where it is, also in recordings of many minutes. Every loudness meter, the mix check and the export report show the same LUFS and true peak for the same sound.
 v1.821 Audio recorded at another sample rate (44.1 kHz in a 48 kHz song) keeps its high notes clean. Stem splitting, voices and the Pitch tool get ready faster, and windows open without a small stutter the first time after a start.
