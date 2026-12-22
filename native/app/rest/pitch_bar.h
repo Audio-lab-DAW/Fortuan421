@@ -62,7 +62,9 @@ class PitchBar : public ui::View, public ui::InClipEdit {
   struct Geo { SkRect body; double p0, rh; };  // the clip's body in the timeline, the lowest pitch shown, points per semitone
   bool geo(Geo& g) const;
   const song::Clip* clip(int* ti = nullptr) const;
-  double spb() const;
+  double beatAt(const song::Clip& c, double t) const;    // the song beat at a time of the clip's recording, and back
+  double secAt(const song::Clip& c, double beat) const;
+  std::string tempoOf(const song::Clip& c) const;
   double shift() const;                 // the clip's own transpose, semitones
   float xOf(const song::Clip& c, double t) const;
   double tOf(const song::Clip& c, float x) const;

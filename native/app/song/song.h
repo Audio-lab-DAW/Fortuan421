@@ -530,6 +530,12 @@ class Song {
   bool freezeTrack(int track, Render mode, const std::string& buf, double gainDb);
   bool unfreezeTrack(int track);
   bool placeBounce(int track, const std::string& buf, double gainDb, std::string* id = nullptr);  // the original is muted
+  // where an audio clip's recording lies in the song (a recording that is not warped plays at its own speed)
+  double recStart(const Clip& c) const;                             // the song beat its first sample would play at
+  std::vector<WarpPt> plainWarp(const Clip& c) const;               // warp markers that change nothing: the recording on the song's beats
+  double offSec(const Clip& c) const;                               // seconds of it (warped: of its warped sound) before the clip
+  // warp was switched on or off by an edit: the offset counts in the other beats from there (see edit.cpp)
+  static fm::Value warpSwitched(const fm::Value& before, fm::Value after, const TempoMap& tempo);
   double beatsFor(double beat, double seconds) const;                // how many beats `seconds` from `beat` on take
   // task NGP7: linked copies: each pair (a[i], b[i]) shares one link id (a's, or a new one); edits reach every copy (links.cpp).
   // unlinkClips: the clips are unique again. One undo step each; false = nothing changed.

@@ -67,6 +67,34 @@ bool TempoMap::operator==(const TempoMap& o) const {
   return true;
 }
 
+std::vector<std::pair<double, double>> warpLine(std::vector<std::pair<double, double>> p, double length, double og, const TempoMap& m) {
+  std::sort(p.begin(), p.end());
+  if (p.size() < 2) return p;
+  auto rate = [&](size_t i) { return (p[i + 1].second - p[i].second) / std::max(1e-9, p[i + 1].first - p[i].first); };  // beats a second
+  if (p.front().first > 1e-6) {
+    const double b = p[0].second - p[0].first * rate(0);
+    if (b >= 0) p.insert(p.begin(), {0, b});
+  }
+  if (length > p.back().first + 1e-6) p.push_back({length, p.back().second + (length - p.back().first) * rate(p.size() - 2)});
+  std::vector<double> at;  // the song beats the straight lines have to break at
+  for (size_t i = 0; i < m.pts.size(); ++i) {
+    at.push_back(m.pts[i].b);
+    if (!m.pts[i].ramp || i + 1 >= m.pts.size()) continue;
+    const double a = std::max(m.pts[i].b, og + p.front().second), z = std::min(m.pts[i + 1].b, og + p.back().second);
+    for (double b = std::floor(a * 2) / 2 + 0.5; b < z && at.size() < 20000; b += 0.5) if (b > a) at.push_back(b);
+  }
+  std::vector<std::pair<double, double>> o;
+  for (size_t i = 0; i < p.size(); ++i) {
+    o.push_back({p[i].first, m.span(og, og + p[i].second)});
+    if (i + 1 >= p.size()) break;
+    const double b0 = p[i].second, b1 = p[i + 1].second;
+    if (b1 - b0 < 1e-6) continue;
+    for (double b : at)
+      if (b - og > b0 + 1e-4 && b - og < b1 - 1e-4) o.push_back({p[i].first + (p[i + 1].first - p[i].first) * (b - og - b0) / (b1 - b0), m.span(og, b)});
+  }
+  return o;
+}
+
 // ============================================================================================ time signatures
 
 void SigMap::set(int n0, int d0, std::vector<SigPt> ch) {
@@ -88,6 +116,15 @@ SigMap::Pos SigMap::pos(double b) const {
   const SigPt& g = at(b);
   const double L = g.barLen(), k = std::floor((b - g.b) / L + 1e-9);
   return {g.bar + (int)k, g.b + k * L, L, b - (g.b + k * L), &g};
+}
+double SigMap::barsIn(double a, double b) const {
+  const Pos p = pos(std::max(0.0, a)), q = pos(std::max(0.0, b));
+  return q.bar + q.in / q.len - p.bar - p.in / p.len;
+}
+std::string SigMap::bar(double b) const { return std::to_string(pos(std::max(0.0, b) + 1e-6).bar + 1); }
+std::string SigMap::barBeat(double b) const {
+  const Pos p = pos(std::max(0.0, b) + 1e-6);
+  return std::to_string(p.bar + 1) + "." + std::to_string((int)(p.in * p.sig->d / 4.0) + 1);
 }
 double SigMap::barStart(int i) const {
   const SigPt* g = &list[0];

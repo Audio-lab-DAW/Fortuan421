@@ -152,6 +152,7 @@ void PianoRoll::setTool(Tool t) {
 
 double PianoRoll::snapB(double b, bool free) const {
   if (free || snap <= 0) return b;
+  if (const song::Song* S = fS->song(); S && snap >= 4 && !S->sigs.flat()) return S->sigs.nearestBar(b + songOff()) - songOff();  // the song's bar lines
   return std::round(b / snap) * snap;
 }
 
@@ -471,21 +472,21 @@ std::string PianoRoll::capture() {
     --a;
   }
   (void)phraseEnd;
-  const double spb = 60.0 / std::max(1.0, S->bpm);
   const bool where = capWherePlayed && played[a].beat >= 0;
   double startBeat = where ? played[a].beat : std::max(0.0, fS->cursor());
   std::vector<pr::Note> ns;
   for (size_t i = a; i < played.size(); ++i) {
     const Played& x = played[i];
-    double b = where && x.beat >= 0 ? x.beat : startBeat + (x.t - played[a].t) / spb;
-    double l = (x.open ? std::max(0.1, now() - x.t) : x.len) / spb;
+    double b = where && x.beat >= 0 ? x.beat : startBeat + S->beatsFor(startBeat, x.t - played[a].t);
+    double l = S->beatsFor(b, x.open ? std::max(0.1, now() - x.t) : x.len);
     pr::Note n;
     n.s = b; n.l = std::max(1 / 64.0, l); n.p = x.p; n.v = x.v;
     ns.push_back(n);
   }
   double lo = 1e9, hi = 0;
   for (auto& n : ns) { lo = std::min(lo, n.s); hi = std::max(hi, n.s + n.l); }
-  double cs = std::floor(lo / 4) * 4, cl = std::max(4.0, std::ceil((hi - cs) / 4 - 1e-9) * 4);
+  const song::SigMap::Pos b0 = S->sigs.pos(std::max(0.0, lo));
+  const double cs = b0.start, cl = std::max(cs + b0.len, S->sigs.barEnd(hi)) - cs;
   for (auto& n : ns) n.s -= cs;
   if (capQuant > 0) { pr::QOpts q; q.g = capQuant; ns = pr::quantize(ns, {}, q, 0.25); }
   std::string id = S->addMidiClip(track, cs, cl);
@@ -845,10 +846,13 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   const double songOff = fR->clipStart - fR->clipOff;  // song beat = clip beat + songOff
   SkPaint pm = lineP(withAlpha(th.line, 0.35f)), pb = lineP(withAlpha(th.line, 0.8f)), pB = lineP(mix(th.line, th.ink, 0.75f));
   if (pic) { pm = lineP(pageC(0x0dffffff)); pb = lineP(pageC(0x17ffffff)); pB = lineP(pageC(0x33ffffff)); }
+  const song::SigMap flat, &sigs = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
   for (double g = std::floor(b0 / minor) * minor; g <= b1; g += minor) {
     float gx = std::floor(xOf(g)) + 0.5f;
     double sb = g + songOff;
-    bool bar = std::fabs(sb / 4 - std::round(sb / 4)) < 1e-6, beat = std::fabs(sb - std::round(sb)) < 1e-6;
+    const song::SigMap::Pos at = sigs.pos(sb + 1e-6);
+    const double part = at.in * at.sig->d / 4.0;  // the signature's own beats: eighths in 7/8
+    const bool bar = std::fabs(at.in) < 3e-6, beat = std::fabs(part - std::round(part)) < 6e-6;
     c->drawLine(gx, RUL, gx, gb, bar ? pB : beat ? pb : pm);
   }
   drawWaveBehind(c, gb);
@@ -940,13 +944,15 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   // ruler
   c->drawRect(SkRect::MakeLTRB(KEYW, 0, W, RUL0), fillP(th.panel));
   {
-    double step = 4;
-    while (step * ppb < 44) step *= 2;
-    for (double g = std::floor((b0 + songOff) / step) * step; g <= b1 + songOff; g += step) {
+    int step = 1;
+    while (step * sigs.at(b0 + songOff).barLen() * ppb < 44) step *= 2;
+    for (int bar = sigs.pos(b0 + songOff).bar / step * step - (b0 + songOff < 0 ? step : 0);; bar += step) {
+      const double g = sigs.barStart(bar);
+      if (g > b1 + songOff) break;
       float gx = xOf(g - songOff);
       if (gx < KEYW) continue;
       c->drawLine(gx + 0.5f, RUL0 - 6, gx + 0.5f, RUL0, lineP(th.mut));
-      textAt(c, x, std::to_string((int)std::floor(g / 4) + 1), gx + 3, RUL0 - 5, 10, th.lab);
+      textAt(c, x, std::to_string(bar + 1), gx + 3, RUL0 - 5, 10, th.lab);
     }
     // the clip's ends
     c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx0), RUL0 - 3, std::min(W, cx1), RUL0), fillP(withAlpha(fR->color, 0.8f)));

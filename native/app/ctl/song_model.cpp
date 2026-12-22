@@ -252,6 +252,12 @@ void SongModel::stop() { if (fArr.playing()) fArr.togglePlay(); }
 double SongModel::beat() { return fArr.playing() ? fArr.beatNow() : fArr.cursor(); }
 void SongModel::setBeat(double b) { fArr.locate(std::max(0.0, b)); }
 double SongModel::bpm() { return fArr.song() ? fArr.song()->bpm : 120; }
+double SongModel::tempoNow() { return fArr.song() ? fArr.song()->tempo.bpmAt(beat()) : 120; }
+Model::BarPos SongModel::barAt(double b) {
+  if (!fArr.song()) return Model::barAt(b);
+  const song::SigMap::Pos p = fArr.song()->sigs.pos(std::max(0.0, b));
+  return {p.bar, p.start, p.len, 4.0 / p.sig->d};
+}
 void SongModel::setBpm(double b) { fArr.setBpm(b); }
 
 bool SongModel::loop() { return fArr.song() && fArr.song()->loopOn; }
@@ -563,7 +569,7 @@ std::string SongModel::stepClip(int track, bool make) {
   }
   if (first) return first->id;
   if (!make) return "";
-  const std::string id = s->addMidiClip(track, std::floor(b / 4) * 4, 8);
+  const std::string id = s->addMidiClip(track, s->sigs.barAt(b), 2 * s->sigs.at(b).barLen());
   if (!id.empty()) fArr.edited(true);
   return id;
 }

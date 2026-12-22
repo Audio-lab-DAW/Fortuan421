@@ -119,18 +119,19 @@ class ClipPicture : public View {
   // the clip's used audio (recording) and its cuts, cached by what they depend on
   void prepare(int w) {
     Value c = fFx.model().clip(fId);
-    fJob = parseClip(c, fFx.model().bpm());
+    fJob = fFx.model().job(c);
     std::string k = fJob.buf + "|" + fm::json::toText(N(fJob.off)) + "|" + fm::json::toText(N(fJob.len)) + "|" + std::to_string(w) + "|" +
                     fm::json::toText(c.get("cd").get("sl").get("by")) + fm::json::toText(c.get("cd").get("sl").get("gr")) + fm::json::toText(c.get("cd").get("sl").get("n"));
+    k += tempoKey(fJob) + "|" + fm::json::toText(N(fJob.bar));
     if (k == fKey && !fCols.empty()) return;
     fKey = k;
     fUsed = Buf();
     if (auto src = fFx.model().source(fJob.buf)) {
       Buf whole = fJob.warp.on ? *src : *src;
-      fUsed = whole.slice((size_t)std::llround(fJob.off * fJob.spb() * whole.sr), (size_t)std::llround(fJob.len * fJob.spb() * whole.sr));
+      fUsed = whole.slice((size_t)std::llround(fJob.offSec() * whole.sr), (size_t)std::llround(fJob.lenSec() * whole.sr));
     }
     fCols = columns(fUsed, 0, fUsed.frames(), w);
-    fCuts = sliceCuts(fUsed, fJob.sl, fJob.spb());
+    fCuts = sliceCuts(fUsed, fJob);
   }
   SkRect area() const { return bounds().makeInset(6, 6); }
   float yDb(double db, const SkRect& r) const { return r.top() + (float)((12 - std::clamp(db, -60.0, 12.0)) / 72.0) * r.height(); }
@@ -427,11 +428,14 @@ class ClipPanel : public Win {
       W = fm::objWith(W, fm::key("on"), B(on));
       if (!W.get("mode").isStr()) W = fm::objWith(W, fm::key("mode"), Value::str("beats"));
       if (!W.get("pts").isArr() || W.get("pts").size() < 2) {  // the whole recording at the song tempo
-        double dur = clip().get("dur").num(), bpm = M().bpm();
+        const double dur = clip().get("dur").num(), bpm = M().bpm();
+        if (std::vector<fm::Value> P = M().plainWarp(fId); !P.empty()) W = fm::objWith(W, fm::key("pts"), fm::makeArr(std::move(P)));
+        else {
         fm::ObjBuilder a, b;
         a.set(fm::key("s"), N(0)); a.set(fm::key("b"), N(0));
         b.set(fm::key("s"), N(dur)); b.set(fm::key("b"), N(dur * bpm / 60));
         W = fm::objWith(W, fm::key("pts"), fm::makeArr({a.build(), b.build()}));
+        }
       }
       M().setClip(fId, {{"warp", W}}, on ? "Warp" : "Warp off");
     });
@@ -444,7 +448,7 @@ class ClipPanel : public Win {
     p->add<Label>("Warp markers are moved on the clip in the arrangement. Warp alone is rendered by the arrangement; with clip devices on, their render warps too.", 1, Label::Mut)->lines(2);
   }
 
-  SliceSet slices() const { return parseClip(clip(), fFx.model().bpm()).sl; }
+  SliceSet slices() const { return fFx.model().job(clip()).sl; }
   void setSlices(const SliceSet& s, const char* label) { cdSet("sl", sliceValue(s), label); }
   void buildSlices(View* p) {
     p->gap(8);
@@ -493,9 +497,9 @@ class ClipPanel : public Win {
   int sliceCount() {
     auto src = M().source(txt(clip().get("buf")));
     if (!src) return 0;
-    ClipJob j = parseClip(clip(), M().bpm());
-    Buf u = src->slice((size_t)std::llround(j.off * j.spb() * src->sr), (size_t)std::llround(j.len * j.spb() * src->sr));
-    return (int)sliceCuts(u, j.sl, j.spb()).size();
+    ClipJob j = M().job(clip());
+    Buf u = src->slice((size_t)std::llround(j.offSec() * src->sr), (size_t)std::llround(j.lenSec() * src->sr));
+    return (int)sliceCuts(u, j).size();
   }
   void shuffle() {
     SliceSet s = slices();
@@ -525,7 +529,7 @@ class ClipPanel : public Win {
     for (size_t i = 0; i < fx.size(); ++i) s += txt(fx.at(i).get("id")) + txt(fx.at(i).get("type")) + ";";
     return s;
   }
-  std::vector<FxSpec> chain() const { return parseClip(clip(), fFx.model().bpm()).fx; }
+  std::vector<FxSpec> chain() const { return fFx.model().job(clip()).fx; }
   void buildFx() {
     fFxPage->clearChildren();
     fFxDials.clear();
@@ -595,7 +599,7 @@ class ClipPanel : public Win {
   void sync() {
     Value c = clip();
     if (!c.isObj()) return;
-    ClipJob j = parseClip(c, M().bpm());
+    ClipJob j = M().job(c);
     fSt->set(j.st); fCt->set(j.ct); fFm->set(j.fm); fGain->set(j.gain);
     fFi->set(j.fi); fFo->set(j.fo);
     for (auto& [k, b] : fToggles) b->setOn(fm::scene::truthy(c.get("cd").get(k)));
@@ -834,11 +838,11 @@ std::string ClipFx::firstAudioSelected() const {
 
 bool ClipFx::toDrumPads(const std::string& id) {
   Value c = fM->clip(id);
-  ClipJob j = parseClip(c, fM->bpm());
+  ClipJob j = fM->job(c);
   auto src = fM->source(j.buf);
   if (!src) { fM->notify("This clip's audio is not ready yet", 2); return false; }
-  Buf u = src->slice((size_t)std::llround(j.off * j.spb() * src->sr), (size_t)std::llround(j.len * j.spb() * src->sr));
-  std::vector<size_t> cuts = sliceCuts(u, j.sl, j.spb());
+  Buf u = src->slice((size_t)std::llround(j.offSec() * src->sr), (size_t)std::llround(j.lenSec() * src->sr));
+  std::vector<size_t> cuts = sliceCuts(u, j);
   Value t = drumPadsTrack(j, cuts, u.frames(), u.sr, fM->trackColor(id));
   bool ok = fM->addTrack(t, "To drum pads");
   if (ok) fM->notify("Drum kit made with " + std::to_string(std::min<size_t>(16, cuts.size())) + " slices and a clip that plays them. Undo takes it back.", 1);

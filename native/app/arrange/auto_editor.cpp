@@ -145,7 +145,7 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   } else if (S->loopOn && S->loopB > S->loopA) {
     r0 = S->loopA; r1 = S->loopB;
   } else {
-    r0 = fBase.empty() ? std::max(0.0, std::floor(s->beatNow() / 4) * 4) : fBase.front().b;
+    r0 = fBase.empty() ? S->sigs.barAt(s->beatNow()) : fBase.front().b;
     r1 = std::max(r0 + 16, fBase.empty() ? 0 : fBase.back().b);
   }
 

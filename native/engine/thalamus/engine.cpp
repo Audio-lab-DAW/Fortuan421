@@ -563,6 +563,15 @@ struct SyncOutRing {
     std::atomic<bool> on{false}, clock{true}, mtc{false}; std::atomic<double> fps{25}; std::atomic<int> gen{0};
     Ev ev[256]; std::atomic<uint64_t> w{0}, r{0}; std::atomic<uint64_t> sent{0}, dropped{0};
     al::sync::SyncGen g; int seen = -1;   // device's thread only
+    // task W2-F: the playing song's tempo changes. The command thread puts the next map in `slot` (and frees the one that comes
+    // back); the device's thread only tries the lock and swaps pointers, so it never waits, allocates or frees.
+    std::mutex mapM; std::unique_ptr<al::sync::BeatMap> slot, cur; std::atomic<bool> mapNew{false};
+    void publish(std::unique_ptr<al::sync::BeatMap> m) { std::lock_guard<std::mutex> l(mapM); slot = std::move(m); mapNew.store(true, std::memory_order_release); }
+    void takeMap() {
+        if (!mapNew.load(std::memory_order_acquire) || !mapM.try_lock()) return;
+        std::swap(slot, cur); mapNew.store(false, std::memory_order_relaxed); g.setMap(cur.get());
+        mapM.unlock();
+    }
 };
 static SyncOutRing NPS;
 #include "../plug/plug_keys.h"   // task NB N1: keys from a plug-in window

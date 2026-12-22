@@ -819,7 +819,7 @@ bool ArrangeScreen::tick(double now) {
       if (fSong->tempo.on() && !fTempo->editing()) fTempo->setValue(tempoShown(b));
     }
     if (pl && !only && !fSong->liveOn) skipStep(b); else fSkipArm = false;
-    if (fFlash) flashStep(b, fSong->bpm, pl);
+    if (fFlash) flashStep(b, fSong->tempo.bpmAt(b), pl);
     if (pl) { fLaunch.update(b); fSlotRec.update(b); } else fSlotRec.stopped();
     if (!pl && fLaunch.transport) fLaunch.stopped(b);
     fOrbit->beat(b, fSong.get());

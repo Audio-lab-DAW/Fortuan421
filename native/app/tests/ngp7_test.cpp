@@ -35,6 +35,7 @@
 #include "spectral/view.h"
 #include "scene.h"
 #include "song/launcher.h"
+#include "song/shape.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -725,7 +726,7 @@ int main(int argc, char** argv) {
   check(A->song() == S, "still the same song");
   {
     int expect = 0, notes0 = -1;
-    for (auto& t : S->tracks) if (!t.bus && !t.group) ++expect;
+    expect = (int)S->tracks.size();  // groups and returns too
     for (auto& t : S->tracks) for (auto& c : t.clips) if (c.midi && notes0 < 0 && !c.notes.empty()) notes0 = (int)c.notes.size();
     std::string err;
     check(rest::exportDawproject(*S, out + "/song.dawproject", err) && fs::exists(out + "/song.dawproject"), "Export as DAWproject (" + err + ")");
@@ -739,11 +740,100 @@ int main(int argc, char** argv) {
       for (size_t k = 0; k < v.get("tracks").at(i).get("clips").size() && notes1 < 0; ++k)
         if (v.get("tracks").at(i).get("clips").at(k).get("notes").size()) notes1 = (int)v.get("tracks").at(i).get("clips").at(k).get("notes").size();
     check(notes1 == notes0 && notes0 > 0, "the first MIDI clip keeps its " + std::to_string(notes0) + " notes");
+    {  // groups, returns, sends, automation, markers, tempo changes, warps, fades; and what was left out
+      song::Song X;
+      X.openValue(parse(R"({"bpm":120,"sigN":3,"sigD":4,"master":-3,"tempo":[{"b":32,"bpm":140,"ramp":false}],"tracks":[
+        {"id":"g","kind":"group","name":"Drums & bass","color":"#ff0000","vol":0.5,"clips":[],"fx":[{"id":"e","type":"eq","p":{}}]},
+        {"id":"k","kind":"audio","name":"Kick","grp":"g","vol":0.7,"pan":-0.5,"sends":{"r":0.4},"sendPre":{"r":true},"clips":[],"fx":[]},
+        {"id":"b","kind":"inst","name":"Bass","grp":"g","mute":true,"vol":0.8,"clips":[{"id":"c1","name":"Riff","start":4,"len":8,"off":2,"notes":[{"p":40,"s":3,"l":1,"v":0.9}],"env":{"vol":[{"b":0,"v":1}]}}],"fx":[]},
+        {"id":"p","kind":"inst","name":"Pad","out":"r","solo":true,"clips":[],"fx":[]},
+        {"id":"r","kind":"return","name":"Echo","vol":1,"clips":[],"fx":[]}],
+        "sections":[{"id":"s1","name":"Intro","start":0,"len":16,"color":"#00ff00"},{"id":"s2","name":"Drop <1>","start":16,"len":16,"color":"#0000ff"}],
+        "pauto":{"t:k:vol":[{"b":0,"v":0.2},{"b":16,"v":0.9},{"b":20,"v":0.4,"s":"h"},{"b":24,"v":0.6}],"t:k:pan":[{"b":0,"v":0,"c":0.6},{"b":8,"v":1}],
+                 "t:b:sd-r":[{"b":0,"v":0},{"b":4,"v":0.5}],"t:g:fx:e:gain":[{"b":0,"v":0.5}],"t:p:vol":[{"b":0,"v":0.5}]},"pautoOff":{"t:p:vol":true}})"), "rich");
+      fs::create_directories(out + "/daw-x");
+      X.writeAudio(out + "/daw-x", err);
+      std::vector<float> L(96000);
+      for (size_t i = 0; i < L.size(); ++i) L[i] = std::sin(i * 0.03f) * 0.4f;
+      const std::string buf = X.addAudio(L, {}, 48000, err), clip = X.addAudioClip(1, buf, 8, "Loop");
+      X.editClip(clip, "test", [](Value& c) { c = fm::objWith(fm::objWith(c, fm::key("fi"), num(0.25)), fm::key("len"), num(6)); return true; });
+      std::vector<song::WarpPt> wp = {{0, 0}, {1, 3}, {2, 6}};
+      X.setWarp(clip, true, &wp, false);
+      std::vector<std::string> gone, gone2;
+      check(rest::exportDawproject(X, out + "/rich.dawproject", err, &gone), "a song with groups and automation goes out " + err);
+      auto says = [](const std::vector<std::string>& v, const char* t) { for (auto& l : v) if (l.find(t) != std::string::npos) return true; return false; };
+      check(says(gone, "Effects: ") && says(gone, "switched off") && says(gone, "Envelopes inside 1 clip") && says(gone, "Automation of 1 instrument or effect knob"),
+            "it says what was left out");
+      for (auto& l : gone) std::printf("     left out: %s\n", l.c_str());
+      Value w;
+      std::vector<rest::DawAudioClip> wa;
+      check(rest::readDawproject(out + "/rich.dawproject", out + "/daw", w, wa, err, &gone2), "and comes back " + err);
+      song::Song Y;
+      Y.openValue(w, "back");
+      check(Y.tracks.size() == 5 && Y.tracks[0].group && Y.tracks[1].grp == Y.tracks[0].id && Y.tracks[2].grp == Y.tracks[0].id && Y.tracks[4].kind == "return",
+            "the group holds its two tracks, the return is a return");
+      if (Y.tracks.size() == 5) {
+        const std::string r = Y.tracks[4].id, k = Y.tracks[1].id;
+        check(Y.tracks[1].sends.size() == 1 && Y.tracks[1].sends[0].first == r && std::fabs(Y.tracks[1].sends[0].second - 0.4) < 1e-6 && Y.tracks[1].sendPre.size() == 1,
+              "the send, its level and before the fader");
+        check(Y.tracks[3].out == r && Y.tracks[1].out.empty() && Y.tracks[3].solo && Y.tracks[2].mute && std::fabs(Y.tracks[1].pan + 0.5) < 1e-6 && std::fabs(Y.masterDb + 3) < 0.01,
+              "outputs, solo, mute, pan and the master level");
+        auto same = [&](const char* a, const std::string& b) {
+          double worst = 0;
+          if (!Y.pauto.count(b)) return 9.0;
+          for (double t = 0; t < 26; t += 0.1) worst = std::max(worst, std::fabs(song::ptsAt(X.pauto.at(a), t, 0) - song::ptsAt(Y.pauto.at(b), t, 0)));
+          return worst;
+        };
+        const double v = same("t:k:vol", "t:" + k + ":vol"), p = same("t:k:pan", "t:" + k + ":pan"), d = same("t:b:sd-r", "t:" + Y.tracks[2].id + ":sd-" + r);
+        check(v < 0.025 && p < 0.025 && d < 0.025, "volume, pan and send automation keep their lines (off by " + std::to_string(v) + ", " + std::to_string(p) + ", " + std::to_string(d) + ")");
+        check(Y.tracks[1].lanes.size() == 2, "their lanes are open under the track");
+        check(Y.tracks[2].clips.size() == 1 && Y.tracks[2].clips[0].off == 2 && Y.tracks[2].clips[0].notes.size() == 1 && Y.tracks[2].clips[0].notes[0].p == 40 &&
+                  std::fabs(Y.tracks[2].clips[0].notes[0].s - 1) < 1e-6, "the MIDI clip with its offset");
+      }
+      check(Y.sections.size() == 2 && Y.sections[1].name == "Drop <1>" && Y.sections[0].len == 16, "sections come back from the markers");
+      check(w.get("tempo").size() == 1 && w.get("tempo").at(0).get("bpm").num() == 140 && w.get("sigN").num() == 3, "tempo change and time signature");
+      check(wa.size() == 1 && wa[0].track == 1 && wa[0].warp.size() == 3 && std::fabs(wa[0].warp[1].second - 3) < 1e-6 && std::fabs(wa[0].fi - 0.25) < 1e-6 && wa[0].len == 6,
+            "the audio clip with its warp markers and fade");
+    }
+    {  // as Bitwig writes it: clips inside clips, loops, folders with a master role, decibels
+      const std::string xml = R"(<?xml version="1.0" encoding="UTF-8"?><Project version="1.0"><Application name="Bitwig Studio" version="5.0"/>
+        <Transport><Tempo max="666" min="20" unit="bpm" value="150" id="id0"/><TimeSignature denominator="4" numerator="4" id="id1"/></Transport>
+        <Structure><Track contentType="tracks" loaded="true" id="t0" name="Bus"><Channel role="master" destination="m" id="c0"><Volume unit="decibel" value="-6" id="v0"/></Channel>
+          <Track contentType="notes" loaded="true" id="t1" name="Lead"><Channel role="regular" destination="c0" id="c1"><Devices><ClapPlugin deviceName="Surge XT" deviceRole="instrument"/></Devices><Volume unit="linear" max="2" min="0" value="1" id="v1"/></Channel></Track>
+          <Track contentType="audio" loaded="true" id="t2" name="Beat"><Channel role="regular" destination="m" id="c2"/></Track></Track>
+          <Track contentType="audio notes" id="t9" name="Master"><Channel role="master" id="m"/></Track></Structure>
+        <Arrangement id="a"><Lanes timeUnit="beats" id="l">
+          <Lanes track="t1" id="l1"><Clips id="x1"><Clip time="8" duration="10" playStart="1" loopStart="0" loopEnd="4" name="Arp"><Notes id="n"><Note time="0" duration="0.5" key="60" vel="0.5"/><Note time="2" duration="0.5" key="64" vel="0.5"/></Notes></Clip></Clips>
+            <Points id="p"><Target parameter="v1"/><RealPoint time="0" value="1" interpolation="linear"/><RealPoint time="8" value="0.5" interpolation="linear"/></Points>
+            <Points id="p2"><Target parameter="cutoff"/><RealPoint time="0" value="1"/></Points></Lanes>
+          <Lanes track="t2" id="l2"><Clips id="x2"><Clip time="4" duration="8" playStart="0" name="Break"><Clips id="x3"><Clip time="0" duration="8" contentTimeUnit="beats" playStart="2">
+            <Warps contentTimeUnit="seconds" timeUnit="beats" id="w"><Audio channels="1" duration="4" sampleRate="48000"><File path="audio/b.wav"/></Audio><Warp time="0" contentTime="0"/><Warp time="12" contentTime="4"/></Warps></Clip></Clips></Clip></Clips></Lanes>
+        </Lanes></Arrangement></Project>)";
+      fm::zip::Writer z;
+      z.add("project.xml", xml, true);
+      z.add("audio/b.wav", "RIFF", false);
+      z.finish();
+      { std::ofstream o(out + "/bitwig.dawproject", std::ios::binary); o.write(z.bytes().data(), (std::streamsize)z.bytes().size()); }
+      Value w;
+      std::vector<rest::DawAudioClip> wa;
+      std::vector<std::string> gone;
+      check(rest::readDawproject(out + "/bitwig.dawproject", out + "/daw", w, wa, err, &gone), "a project as Bitwig writes it opens " + err);
+      song::Song Y;
+      Y.openValue(w, "bitwig");
+      check(Y.tracks.size() == 3 && Y.tracks[0].group && Y.tracks[1].grp == Y.tracks[0].id && Y.tracks[2].out == "master" && std::fabs(Y.tracks[0].vol - 0.501) < 0.001,
+            "its folder is a group, with levels in decibels");
+      const auto& C = Y.tracks[1].clips;
+      check(C.size() == 3 && C[0].start == 8 && C[0].len == 3 && C[0].off == 1 && C[1].start == 11 && C[1].len == 4 && C[1].off == 0 && C[2].start == 15 && C[2].len == 3,
+            "a looped clip becomes one clip per round (" + std::to_string(C.size()) + ")");
+      check(wa.size() == 1 && wa[0].start == 4 && wa[0].len == 8 && wa[0].off == 2 && wa[0].warp.size() == 2, "a clip inside a clip comes once, at the right place");
+      check(gone.size() == 2 && gone[0].find("Surge XT") != std::string::npos, "plug-ins and other automation are named as left out");
+    }
     host.nextOpen = {out + "/song.dawproject"};
     R.run("file.importDawproject");
     settle(0.3);
     check(A->song() && A->song() != S && (int)A->song()->tracks.size() == expect && std::fabs(A->song()->bpm - 131) < 1e-6,
           "Open a DAWproject: a new song with the tracks and the tempo");
+    shot("dawproject-left-out");
   }
 
 

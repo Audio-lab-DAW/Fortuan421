@@ -83,7 +83,7 @@ void place(AppCore& app, Ask& q, const files::Pcm& a, double tempo) {
   if (tempo > 0) S->squashSince(steps, "Add audio");
   ++q.placed;
   q.track = A->selTrack;  // the next file goes after this one, on the same track
-  q.beat += a.frames() / a.sr * S->bpm / 60;
+  q.beat += S->beatsFor(q.beat, a.frames() / a.sr);
   if (q.mode == Ask::Stems && q.stemsOf.empty()) q.stemsOf = id;
   if (q.mode == Ask::Midi && q.midiOf.empty()) q.midiOf = id;
 }

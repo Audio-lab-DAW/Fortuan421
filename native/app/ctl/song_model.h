@@ -67,6 +67,8 @@ class SongModel : public Model {
   double beat() override;
   void setBeat(double b) override;
   double bpm() override;
+  double tempoNow() override;
+  BarPos barAt(double b) override;
   void setBpm(double b) override;
   bool metronome() override { return app.on && app.on("transport.metronome"); }
   void setMetronome(bool on) override { if (on != metronome()) run("transport.metronome"); }

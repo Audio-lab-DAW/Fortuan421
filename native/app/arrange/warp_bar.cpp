@@ -152,7 +152,7 @@ bool WarpBar::findHits() {
   if (c.midi || pk == S->peaks.end() || pk->second.n() < 4) return false;
   const song::Peaks& P = pk->second;
   std::vector<song::WarpPt> w = c.warp;
-  if (w.size() < 2) { const double dur = P.frames / P.sr; w = {{0, 0}, {dur, dur * S->bpm / 60}}; }
+  if (w.size() < 2) { song::Clip k = c; k.dur = P.frames / P.sr; w = S->plainWarp(k); }
   std::sort(w.begin(), w.end(), [](const song::WarpPt& a, const song::WarpPt& b) { return a.s < b.s; });
   const song::WarpPt first = w.front(), last = w.back();
   auto beatOf = [&](double s) {  // seconds in the recording -> beats through the current markers

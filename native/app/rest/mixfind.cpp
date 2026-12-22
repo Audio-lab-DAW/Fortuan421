@@ -247,7 +247,7 @@ std::vector<Finding> findAll(const MixSnap& m, const std::vector<TrackInfo>& tra
     f.beat = m.beatAt(top[0] * al::mm::kPeakSec);
     std::string names, bars;
     std::vector<int> at5;
-    for (size_t c : top) at5.push_back((int)std::floor(m.beatAt((double)c * al::mm::kPeakSec) / 4) + 1);
+    for (size_t c : top) at5.push_back(m.sigs.pos(std::max(0.0, m.beatAt((double)c * al::mm::kPeakSec))).bar + 1);
     std::sort(at5.begin(), at5.end());
     at5.erase(std::unique(at5.begin(), at5.end()), at5.end());
     for (int b : at5) bars += (bars.empty() ? (at5.size() > 1 ? "bars " : "bar ") : ", ") + std::to_string(b);

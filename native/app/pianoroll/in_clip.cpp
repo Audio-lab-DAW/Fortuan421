@@ -154,8 +154,7 @@ void picIcon(SkCanvas* c, Ic ic, float cx, float cy, SkColor ink) {
 
 
 namespace {
-std::string barsText(double beats) {
-  double bars = beats / 4;
+std::string barsText(double bars) {
   char t[32];
   if (std::fabs(bars - std::round(bars)) < 1e-6) std::snprintf(t, sizeof t, "%d bar%s", (int)std::round(bars), std::round(bars) == 1 ? "" : "s");
   else std::snprintf(t, sizeof t, "%.1f bars", bars);
@@ -301,11 +300,12 @@ void PrCanvas::drawClipTop(SkCanvas* c, const Ctx& x) {
   const SkRect strip = SkRect::MakeLTRB(KEYW, 0, W, RUL0);
   c->drawRect(strip, fillP(mix(col, pageC(0xffffffff), 0.45f)));
   std::string name = "Clip";
+  const song::SigMap flat, &sigs = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
   if (song::Song* S = fR->screen()->song()) {
     int ti, ci;
     if (S->findClip(fR->clipId, ti, ci) && !S->tracks[ti].clips[ci].name.empty()) name = S->tracks[ti].clips[ci].name;
   }
-  const std::string info = std::to_string(fR->notes.size()) + (fR->notes.size() == 1 ? " note · " : " notes · ") + barsText(fR->clipLen);
+  const std::string info = std::to_string(fR->notes.size()) + (fR->notes.size() == 1 ? " note · " : " notes · ") + barsText(sigs.barsIn(fR->clipStart, fR->clipStart + fR->clipLen));
   const float iw = textW(x, info, 9.5f);
   c->save();
   c->clipRect(strip);
@@ -316,15 +316,21 @@ void PrCanvas::drawClipTop(SkCanvas* c, const Ctx& x) {
   const SkRect rul = SkRect::MakeLTRB(KEYW, RUL0, W, RUL);
   c->drawRect(rul, fillP(pageC(0xff12141b)));
   const double b0 = beatAt(KEYW), b1 = beatAt(W);
-  double step = 4;
-  while (step * ppb < 36) step *= 2;
+  // the song's bar lines in the clip; a clip that starts inside a bar counts bars from its own start
+  const song::SigMap::Pos first = sigs.pos(std::max(0.0, fR->clipStart) + 1e-6);
+  const bool onBar = first.in < 1e-4;
+  auto barAt = [&](int k) { return onBar ? sigs.barStart(first.bar + k) - fR->clipStart : k * first.len; };
+  int step = 1;
+  while (step * first.len * ppb < 36) step *= 2;
   SkPaint tick = lineP(withAlpha(pageC(0xffffffff), 0.16f));
-  for (double g = std::floor((b0 - fR->clipOff) / step) * step; g + fR->clipOff <= b1; g += step) {
-    if (g < -1e-6) continue;
+  int from = 0;  // the first number in sight
+  if (const double b = b0 - fR->clipOff; b > 0) from = (onBar ? sigs.pos(fR->clipStart + b).bar - first.bar : (int)std::floor(b / first.len)) / step * step;
+  for (int k = from; barAt(k) + fR->clipOff <= b1; k += step) {
+    const double g = barAt(k);
     const float gx = std::floor(xOf(g + fR->clipOff)) + 0.5f;
     if (gx < KEYW) continue;
     c->drawLine(gx, RUL0, gx, RUL, tick);
-    textAt(c, x, std::to_string((int)std::floor(g / 4 + 1e-6) + 1), gx + 4, RUL - 4, 10, pageC(0xffb9c0d0));
+    textAt(c, x, std::to_string(k + 1), gx + 4, RUL - 4, 10, pageC(0xffb9c0d0));
   }
   const double off = fR->songOff();
   chordsDrawn = 0;

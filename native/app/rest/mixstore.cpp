@@ -51,7 +51,7 @@ void MixStore::range(double& a, double& b, std::string* what) const {
   ui::ArrangeScreen* A = fApp.arrangement();
   // the playhead moves while the song plays: the bars stay the ones from before
   if (A->playing() && fSeen.song == &S && fSeen.to > fSeen.from) { a = fSeen.from; b = fSeen.to; }
-  else { a = std::max(0.0, std::floor(std::max(0.0, A->beatNow()) / 4 + 1e-6) - 4) * 4; b = a + 32; }
+  else { const int bar = std::max(0, S.sigs.pos(std::max(0.0, A->beatNow())).bar - 4); a = S.sigs.barStart(bar); b = S.sigs.barStart(bar + 8); }
   if (what) *what = "8 bars around the playhead";
 }
 
@@ -207,6 +207,7 @@ void MixStore::pass(double from, double to, const std::string& what, std::functi
   snap->what = what;
   snap->bpm = std::max(1.0, S->bpm);
   snap->tempo = S->tempo;
+  snap->sigs = S->sigs;
   const std::string scene = only.empty() ? mixScene(*S) : S->sceneJsonOnly(48000, S->audioDir(), {only});
   song::Song::AutoArgs au;
   if (!only.empty()) au.only = {only};

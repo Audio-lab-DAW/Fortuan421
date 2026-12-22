@@ -38,7 +38,7 @@ std::string fit(const Ctx& x, std::string s, float size, float w) {  // the text
   while (s.size() > 1 && W(s + "\xE2\x80\xA6") > w) { while (s.size() > 1 && (s.back() & 0xC0) == 0x80) s.pop_back(); s.pop_back(); }
   return s + "\xE2\x80\xA6";
 }
-std::string barOf(double beat) { char b[32]; std::snprintf(b, sizeof b, "bar %d.%d", (int)std::floor(beat / 4) + 1, (int)std::floor(std::fmod(beat, 4)) + 1); return b; }
+std::string barOf(AppCore& app, double beat) { const song::Song* S = songOf(app); return "bar " + (S ? S->sigs : song::SigMap()).barBeat(beat); }
 
 std::vector<Clip0> clipped(AppCore& app) {
   std::vector<Clip0> out;
@@ -64,7 +64,7 @@ class FindingRow : public ui::Box {
     if (!f.detail.empty()) l->add<ui::Label>(f.detail, 1, ui::Label::Lab)->lines(3);
     if (f.fix != Finding::None) l->add<ui::Label>("Fix: " + f.fixText, 1, ui::Label::Accent)->lines(2);
     if (f.beat >= 0 || (!f.tracks.empty() && !f.tracks[0].empty()))
-      add<ui::Button>("Show me", [ap, f] { showFinding(*ap, f); })->tip = f.beat >= 0 ? "Go to " + barOf(f.beat) : "Select the track";
+      add<ui::Button>("Show me", [ap, f] { showFinding(*ap, f); })->tip = f.beat >= 0 ? "Go to " + barOf(*ap, f.beat) : "Select the track";
     if (f.fix != Finding::None) add<ui::Button>("Fix", [ap, f] { applyFix(*ap, f); })->tip = f.fixText + " (one undo step)";
   }
 };
@@ -274,7 +274,7 @@ std::string mixAnswer(AppCore& app, const std::string& kind) {
   for (auto& f : mixFindings(app)) {
     if (!kind.empty() && f.kind != kind) continue;
     if (++n > 12) continue;
-    out += "\xE2\x80\xA2 " + f.title + ". " + f.detail + (f.fix != Finding::None ? " Fix: " + f.fixText + "." : "") + (f.beat >= 0 ? " (" + barOf(f.beat) + ")" : "") + "\n";
+    out += "\xE2\x80\xA2 " + f.title + ". " + f.detail + (f.fix != Finding::None ? " Fix: " + f.fixText + "." : "") + (f.beat >= 0 ? " (" + barOf(app, f.beat) + ")" : "") + "\n";
   }
   if (n > 12) out += "and " + std::to_string(n - 12) + " more in Check my mix.\n";
   if (!n) out += kind.empty() ? "Nothing to fix: levels, low end and mono look fine.\n" : "Nothing found for this check.\n";

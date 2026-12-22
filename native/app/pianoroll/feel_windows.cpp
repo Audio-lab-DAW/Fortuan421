@@ -106,7 +106,7 @@ class HumanView : public View {  // 16 steps with the spread the settings give
     std::vector<pr::Note> ns(16);
     for (int i = 0; i < 16; ++i) { ns[i].s = i * 0.25; ns[i].v = 0.75; }
     song::Song* S = fR->screen()->song();
-    pr::humanize(ns, {}, *fH, 0, S ? S->bpm : 120);
+    pr::humanize(ns, {}, *fH, 0, S ? S->tempo.bpmAt(fR->clipStart) : 120);
     c->drawRoundRect(bounds(), 5, 5, fillP(x.th.display));
     const float w = (bounds().width() - 20) / 16, b = bounds().bottom() - 5;
     for (int i = 0; i < 16; ++i) {
@@ -209,8 +209,8 @@ class FeelWindow : public NoteWindow {
     for (size_t i = 0; i < fSel.size(); ++i) if (fSel[i]) which.push_back((int)i);
     std::vector<pr::Note> ns = fBase;
     const FeelState& f = feelState();
-    if (fTabI == 0) pr::applyGroove(ns, which, fPool[f.groove], f.groove, fR->songOff(), f.t, f.v, f.r, S->bpm);
-    else pr::humanize(ns, which, f.h, fR->songOff(), S->bpm);
+    if (fTabI == 0) pr::applyGroove(ns, which, fPool[f.groove], f.groove, fR->songOff(), f.t, f.v, f.r, S->tempo.bpmAt(fR->clipStart));
+    else pr::humanize(ns, which, f.h, fR->songOff(), S->tempo.bpmAt(fR->clipStart));
     for (int k = 0; k < (int)fTiles.size(); ++k) fTiles[k]->setOn(k == f.groove);
     if (fViz && fTabI == 1) fViz->invalidate();
     fMine = true;
@@ -289,7 +289,7 @@ class FeelWindow : public NoteWindow {
     fR->sel.assign(fR->notes.size(), 0);
     for (size_t k = 0; k < ps.size(); ++k) {
       pr::Note n;
-      n.p = ps[k]; n.s = s + k * f.strum / 1000 * S->bpm / 60; n.l = fR->lastLen; n.v = fR->lastVel;
+      n.p = ps[k]; n.s = s + k * f.strum / 1000 * S->tempo.bpmAt(fR->clipStart) / 60; n.l = fR->lastLen; n.v = fR->lastVel;
       fR->notes.push_back(n);
       fR->sel.push_back(1);
     }
