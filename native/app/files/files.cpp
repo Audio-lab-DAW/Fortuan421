@@ -478,7 +478,7 @@ class ExportPanel : public Box {
   double fWaveT = 0;
 };
 
-// an audio file as the song's own: WAV, FLAC and MP3 by their bytes, AIFF through the Sample browser's reader. It keeps its
+// an audio file as the song's own: WAV, FLAC, OGG and MP3 by their bytes, AIFF through the Sample browser's reader. It keeps its
 // own sample rate; the engine converts it when the song is loaded.
 bool loadForSong(const std::string& path, Pcm& p, std::string& err) {
   std::string low = path;
@@ -532,7 +532,7 @@ void FileServices::registerCommands() {
     if (deleteExportPreset(fFrame.prefs)) fWin.notify("Preset deleted", 1);
     else fWin.notify("Pick one of your own presets to delete it. The built-in ones stay", 0);
   }, Key::Unknown, 0, "mixdown settings");
-  C("arr.placeAudio", "Place an audio file at the playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac mp3 aiff");
+  C("arr.placeAudio", "Place an audio file at the playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac mp3 aiff ogg");
   C("transport.record", "Record", "Transport", [this] { toggleRecord(); }, Key::R, 0, "record take input microphone");
   C("file.importElectron", "Bring over projects from the old Fortuan app", "File", [this] {
       std::string msg;

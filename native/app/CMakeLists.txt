@@ -94,7 +94,7 @@ endif()
 
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
-  core/app_core.cpp core/app_settings.cpp core/song_keep.cpp core/song_tabs.cpp core/song_windows.cpp core/templates.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
+  core/app_core.cpp core/app_settings.cpp core/song_keep.cpp core/song_tabs.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/panels.cpp frame/time_machine.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp
@@ -136,7 +136,7 @@ set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES
   "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc;${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc/include"
   COMPILE_DEFINITIONS "LIBC_NAMESPACE=__llvm_libc_al")
 # stage 16: files, export, recording (own line so other stages' source lists do not collide)
-target_sources(fn_core PRIVATE files/audio.cpp files/files.cpp)
+target_sources(fn_core PRIVATE files/audio.cpp files/ogg.cpp files/files.cpp)
 # shine 3.1.1 (LGPL-2.0-or-later, native/third_party/shine): the MP3 encoder of the export
 file(GLOB _shine_src ../third_party/shine/*.c)
 add_library(fn_shine STATIC ${_shine_src})

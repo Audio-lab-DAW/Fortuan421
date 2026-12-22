@@ -16,7 +16,7 @@ struct Pcm {
   int channels() const { return R.empty() ? 1 : 2; }
 };
 
-// reading: WAV, FLAC or MP3 (dr_mp3), told apart by the file's first bytes
+// reading: WAV, FLAC, OGG (stb_vorbis) or MP3 (dr_mp3), told apart by the file's first bytes
 bool readAudio(const std::string& path, Pcm& out, std::string& err);
 bool readAudioBytes(const std::string& bytes, Pcm& out, std::string& err);
 

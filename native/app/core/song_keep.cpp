@@ -72,6 +72,19 @@ std::string whenText(std::time_t t) {
 }
 }  // namespace
 
+std::string AppCore::giveKeepId(song::Song& s) {
+  static long long last = 0;  // two songs in the same millisecond
+  std::error_code ec;
+  const fs::path dir = u8(fHost.settingsDir()) / "autosave";
+  while (s.keepId.empty()) {
+    last = std::max(last + 1, (long long)(wall() * 1000));
+    char id[24];
+    std::snprintf(id, sizeof id, " ~%llx", last);
+    if (!fs::exists(dir / u8(safeName(s.name) + id + ".421"), ec)) s.keepId = safeName(s.name) + id;
+  }
+  return s.keepId;
+}
+
 bool AppCore::keepSong(song::Song& song) {
   song::Song* s = &song;
   if (s->empty() || !s->dirty()) return true;
@@ -79,15 +92,7 @@ bool AppCore::keepSong(song::Song& song) {
   const fs::path dir = u8(fHost.settingsDir()) / "autosave";
   fs::create_directories(dir, ec);
   const uint64_t seq = s->store().seq();
-  if (s->keepId.empty()) {
-    const long long ms = (long long)(wall() * 1000);
-    char id[24];
-    for (int n = 0;; ++n) {
-      std::snprintf(id, sizeof id, " ~%llx", ms + n);
-      if (!fs::exists(dir / u8(safeName(s->name) + id + ".421"), ec)) break;
-    }
-    s->keepId = safeName(s->name) + id;
-  } else if (s->keepSeq == seq && fs::exists(dir / u8(s->keepId + ".421"), ec)) {
+  if (giveKeepId(*s); s->keepSeq == seq && fs::exists(dir / u8(s->keepId + ".421"), ec)) {
     noteSession();
     return true;
   }
@@ -210,6 +215,7 @@ bool AppCore::reopenLast() {
     if (ok) {
       fTabs = std::move(tabs);
       fTab = cur;
+      songOpened();
       lookBack(fTabs[fTab]);
       if (!fTabs[fTab].path.empty()) { fFiles = {fTabs[fTab].path}; S.addRecent(fTabs[fTab].path); }
       if (fCtl) fCtl->hub().appChanged();
@@ -262,11 +268,12 @@ void AppCore::wireKeep() {
 void AppCore::songTick(bool leaving) {
   song::Song* s = fArr->song();
   if (!s || s->empty()) return;
+  if (leaving) leaveSong();
+  else versionTick();
   auto& p = fFrame->prefs;
   const double t = wall();
   const uint64_t seq = s->store().seq();
   if (fAutosaveT < 0) fAutosaveT = t;
-  if (fSnapT < 0) fSnapT = t;
   if (!s->dirty() || fArr->playing() || fFiles2->recording()) return;  // never while it plays: writing a big song takes a moment
   if (p.flag("project.autosave") && seq != s->keepSeq && (leaving || t - fAutosaveT >= 60 * p.number("project.autosaveMin"))) {
     keepSong(*s);
@@ -278,11 +285,6 @@ void AppCore::songTick(bool leaving) {
     if (!s->save("", err)) fUi.notify("The song file could not be saved: " + err, 3);
     fFileSaveT = t;
     showTabs();
-  }
-  if (p.flag("project.timeMachine") && seq != fSnapSeq && t - fSnapT >= 600) {
-    fFrame->timeMachine.add(s->name + ": while working", fFrame->snapshotProject(), t);
-    fSnapT = t;
-    fSnapSeq = seq;
   }
 }
 
@@ -296,6 +298,7 @@ bool AppCore::keepAll() {
 void AppCore::endNow() {
   if (fFrame->down()) return;
   if (fArr->playing()) fArr->stop();
+  leaveSong();
   keepAll();
   noteSession();
   fFrame->shutdown();
@@ -314,6 +317,7 @@ bool AppCore::mayQuit() {
     return false;
   }
   if (fArr->playing()) fArr->stop();
+  leaveSong();
   if (!keepAll() && !fKeepFailed) { fKeepFailed = true; return false; }  // said why; the next Quit closes
   noteSession();
   return true;

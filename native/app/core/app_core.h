@@ -160,12 +160,20 @@ class AppCore {
   bool fInBack = false, fKeepFailed = false, fQuitWaits = false;
   bool fSessionLive = false;  // the last session was looked at, or a song was opened: from now on this run writes it
   double fFileSaveT = -1, fAutosaveT = -1, fSnapT = -1;
-  uint64_t fSnapSeq = ~0ull;
-  // the Time Machine (core/app_settings.cpp): fSnapT = when the changes since the last version began, fSeenT = the last one
+  // the Time Machine (core/song_versions.cpp): fSnapT = when the changes since the last version began, fSeenT = the last one
   bool keepVersion(const std::string& kind, const std::string& label);
   void versionTick();
   void songOpened();
-  std::string versionsKey() const;
+  void leaveSong();  // another song comes: a version of what was not kept yet
+  std::string versionsKey(song::Song& s);
+  void wireVersions();
+  void takeFileVersions(song::Song& s);  // the versions in the song's file join the Time Machine's list (once per file)
+  bool versionsForFile(const song::Song& s, bool saving, fm::pf::History& h);
+  void versionsOutOfFile();
+  std::string giveKeepId(song::Song& s);  // its name in the autosave folder
+  std::string fSaveNode;  // the version the save under way writes into the file
+  double fSaveTime = 0;
+  uint64_t fSaveSeq = ~0ull;
   void goBack(const frame::Snapshot& v, const std::string& data);
   void openVersion(const frame::Snapshot& v, const std::string& data);
   double fVersionDue = -1;  // when versionTick wants to look again: at a frame or a mouse move after that, no timer (an idle app draws nothing)

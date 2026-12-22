@@ -13,6 +13,7 @@
 #include <string>
 #include <thread>
 
+#include "tests/ogg_sample.h"
 #include "core/app_core.h"
 #include "files/audio.h"
 #include "files/files.h"
@@ -148,6 +149,25 @@ int main(int argc, char** argv) {
             "the Sample browser reads MP3, the first half second only " + err);
     }
     files::Pcm odd = sine(441, 0.5, 0.2, 96000);
+    {
+      std::string ogg;
+      uint32_t acc = 0;
+      int bits = 0;
+      for (const char* q = kOggSample; *q && *q != '='; ++q) {
+        const char* abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        acc = acc << 6 | (uint32_t)(std::strchr(abc, *q) - abc);
+        if ((bits += 6) >= 8) ogg += (char)(acc >> (bits -= 8));
+      }
+      files::Pcm o;
+      const bool rd = files::readAudioBytes(ogg, o, err);
+      int ups = 0;
+      for (size_t i = 1; i < o.L.size(); ++i) ups += o.L[i - 1] < 0 && o.L[i] >= 0;
+      check(rd && o.sr == 44100 && o.frames() == 22050 && o.R.size() == o.L.size() && std::abs(ups - 500) < 5, "OGG reads: " + std::to_string(o.frames()) + " frames, " + std::to_string(ups) + " cycles " + err);
+      check(!files::readAudioBytes(ogg.substr(0, 600), o, err) && !err.empty(), "a broken OGG is refused with a sentence (" + err + ")");
+      std::ofstream(out + "/tone.ogg", std::ios::binary) << ogg;
+      smp::Pcm q;
+      check(smp::isAudioFile("x/Loop.OGG") && smp::decodeFile(out + "/tone.ogg", q, 0.25, &err) && q.L.size() == 11025 && q.frames == 22050, "the Sample browser reads OGG, the first quarter second only " + err);
+    }
     bool refused = !files::encodeAudio(odd, mo, mp3, err);
     check(refused && !err.empty(), "MP3 refuses 96 kHz with a sentence (" + err + ")");
   }

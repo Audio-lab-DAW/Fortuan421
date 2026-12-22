@@ -439,6 +439,7 @@ AppCore::~AppCore() {
   frame::settingNotes().erase("project.save");
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
+  song::Song::versionsForFile = nullptr;
   rest::syncShutdown();  // task NGP8: the MIDI clock thread sends through the controllers' MIDI and reads the engine
   // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
   // destroyed in an order the C++ library picks (libc++: last first), so the pages go now

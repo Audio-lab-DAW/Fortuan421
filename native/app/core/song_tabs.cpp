@@ -73,7 +73,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
     ui::openDialog(fUi, "Seven songs are open", "That is the most at once. Close a song tab first, then try again.", {"OK"}, [](int) {});
     return false;
   }
-  if (!reuse) { keepSong(*cur); noteTab(); }
+  if (!reuse) { leaveSong(); keepSong(*cur); noteTab(); }
   std::unique_ptr<song::Song> old;
   fArr->onPark = [&old](std::unique_ptr<song::Song> s) { old = std::move(s); };
   fTabBusy = true;
@@ -89,6 +89,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
     fTabs[fTab] = SongTab();
   }
   fTabs[fTab].blank = blank;
+  songOpened();
   fArr->locate(0);  // the time readouts too
   if (fCtl) fCtl->hub().appChanged();
   noteTab();
@@ -122,6 +123,7 @@ bool AppCore::switchTab(int i) {
   if (i < 0 || i >= (int)fTabs.size()) return false;
   if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
   if (fArr->playing()) fArr->stop();
+  leaveSong();
   if (fArr->song()) keepSong(*fArr->song());
   noteTab();
   showArrangement(true);
@@ -136,6 +138,7 @@ bool AppCore::switchTab(int i) {
   fArr->onPark = nullptr;
   if (!ok) { fUi.notify("“" + fTabs[i].name + "” " + err, 3); return false; }
   fTab = i;
+  songOpened();
   lookBack(fTabs[i]);
   if (fCtl) fCtl->hub().appChanged();
   showTabs();
@@ -150,6 +153,7 @@ bool AppCore::closeTab(int i) {
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;
   if (i == fTab && fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
   if (i == fTab && fArr->playing()) fArr->stop();
+  if (i == fTab) leaveSong();
   if (s && dirty && !keepSong(*s)) return false;
   if (fTabs.size() == 1) {  // the last one: a new song behind the start screen
     if (dirty || !fTabs[0].blank) {

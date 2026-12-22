@@ -184,6 +184,8 @@ bool Song::open(const std::string& p, std::string& err) {
   Value song = s.song;
   s.song = Value();
   fFile = std::move(s);
+  fFileIdsKnown = false;
+  fVersions.clear();
   if (!fFile.isAudiolab) {
     fm::zip::Reader z;
     std::string e2;
@@ -257,6 +259,28 @@ bool Song::undoInFile = true;
 int Song::undoKeep = 40;
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
+std::function<bool(const Song&, bool, fm::pf::History&)> Song::versionsForFile;
+
+std::vector<fm::pf::History::Version> Song::fileVersions() const {
+  std::vector<fm::pf::History::Version> v;
+  fm::pf::readVersions(fFile, v);
+  return v;
+}
+
+bool Song::versionInFile(const std::string& id) const {
+  if (!fFileIdsKnown) {
+    fFileIds.clear();
+    for (auto& v : fileVersions()) fFileIds.insert(v.id);
+    fFileIdsKnown = true;
+  }
+  return fFileIds.count(id) > 0;
+}
+
+bool Song::versionSong(const std::string& id, Value& song) const {
+  auto it = fVersions.find(id);
+  if (it != fVersions.end()) { song = it->second; return true; }
+  return fm::pf::readVersion(fFile, id, song);
+}
 
 std::string Song::keepCover(std::string bytes) {
   const std::string id = fm::Sha256::hex(bytes);
@@ -285,7 +309,11 @@ bool Song::saveCopy(const std::string& p, std::string& err, bool history) const 
 bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bool history) const {
   fm::pf::SaveInfo info;
   fm::pf::History hist;
-  if (history && undoInFile) { hist = history4File(); info.history = &hist; }
+  if (history && undoInFile) {
+    hist = history4File();
+    if (versionsForFile) versionsForFile(*this, false, hist);
+    info.history = &hist;
+  }
   else info.noHistory = true;
   info.name = name;
   info.version = "native";
@@ -301,7 +329,12 @@ bool Song::save(const std::string& to, std::string& err) {
   if (p.size() > 9 && p.compare(p.size() - 9, 9, ".audiolab") == 0) p = p.substr(0, p.size() - 9) + ".421";
   fm::pf::SaveInfo info;
   fm::pf::History hist;
-  if (undoInFile) { hist = history4File(); info.history = &hist; }
+  bool again = false;  // read the file again after it is written
+  if (undoInFile) {
+    hist = history4File();
+    if (versionsForFile) again = versionsForFile(*this, true, hist);
+    info.history = &hist;
+  }
   else info.noHistory = true;
   info.name = fm::pf::baseOf(p);
   info.version = "native";
@@ -316,11 +349,11 @@ bool Song::save(const std::string& to, std::string& err) {
   if (beforeSave) beforeSave(p);
   if (!fm::pf::save(p, value(), fFile.view, old, info, fPieces, err)) return false;
   fSavedSeq = fStore.seq();
-  if (p != path || !fNewParts.empty()) {
+  if (p != path || !fNewParts.empty() || again) {
     fNewParts.clear();  // now the .421 is the song's file (raw copies on the next save come from it)
     fm::pf::Song s;
     std::string e2;
-    if (fm::pf::open(p, s, e2)) { s.song = Value(); fFile = std::move(s); }
+    if (fm::pf::open(p, s, e2)) { s.song = Value(); fFile = std::move(s); fFileIdsKnown = false; fVersions.clear(); }
     path = p;
   }
   if (afterSave) afterSave(*this);
