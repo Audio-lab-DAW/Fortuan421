@@ -50,7 +50,8 @@ class DeviceMods::Slot : public View {
     bin->width(18).height(18);
     auto* map = add<IconButton>(IconButton::Mods, nullptr, "Map: click, then click any knob in the devices to modulate it");
     map->onClick = [this, map] { fO->map(fId, map); };
-    map->width(30).height(18).margin(0);
+    map->word = "MAP";
+    map->width(30).height(24).margin(0);
     YGNodeStyleSetMargin(map->node(), YGEdgeLeft, 16);
     map->lit = ModulatorsView::colorOf(fM);
     map->on = true;
@@ -93,7 +94,7 @@ class DeviceMods::Slot : public View {
   }
 
  private:
-  SkRect wave() const { return SkRect::MakeLTRB(4, 16, kSlotW - 4, kSlotH - 21); }
+  SkRect wave() const { return SkRect::MakeLTRB(4, 16, kSlotW - 4, kSlotH - 26); }
   // the last cycles up to now, as the web app's little scope; what only the engine knows stands still
   void drawWave(SkCanvas* c, const SkRect& r, SkColor col) const {
     const std::string_view ty = fM.get("type").str();

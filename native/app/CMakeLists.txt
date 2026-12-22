@@ -143,7 +143,7 @@ add_library(fn_core STATIC
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
   pianoroll/extras.cpp pianoroll/piano_roll_more.cpp pianoroll/in_clip.cpp pianoroll/tools.cpp
-  pianoroll/wave_ghost.cpp pianoroll/feel.cpp pianoroll/feel_windows.cpp pianoroll/sing.cpp pianoroll/sing_window.cpp pianoroll/chord_lane.cpp pianoroll/chord_window.cpp keyboard/key_piano.cpp
+  pianoroll/wave_ghost.cpp pianoroll/feel.cpp pianoroll/feel_windows.cpp pianoroll/sing.cpp pianoroll/sing_window.cpp pianoroll/chord_lane.cpp pianoroll/chord_window.cpp keyboard/key_piano.cpp keyboard/genie.cpp
   ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
   ai/skills.cpp ai/screens.cpp ai/ai.cpp
   ai/rx.cpp ai/song_edit.cpp ai/studio.cpp ai/measure.cpp ai/ear.cpp ai/moves.cpp ai/skills_listen.cpp ai/skills_checks.cpp ai/skills_fixit.cpp ai/skills_mix.cpp ai/skills_arrange.cpp ai/skills_write.cpp

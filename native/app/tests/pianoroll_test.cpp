@@ -17,6 +17,8 @@
 #include "arrange/arrange.h"
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"
+#include "core/ui/anim.h"
+#include "keyboard/genie.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -548,8 +550,8 @@ int main(int argc, char** argv) {
     click(b.left() + 5, b.bottom() - 6);
     check(eng.notesOn == n0 + 1 && K->lit().empty(), "a click on a key plays it");
     press(b.left() + 5, b.bottom() - 6);
-    for (int i = 1; i <= 6; ++i) { app.pointer({PointerEvent::Move, b.left() + 5 + i * 17.f, b.bottom() - 6, 0, 1, 0}); frame(); }
-    release(b.left() + 107, b.bottom() - 6);
+    for (int i = 1; i <= 6; ++i) { app.pointer({PointerEvent::Move, b.left() + 5 + i * 20.f, b.bottom() - 6, 0, 1, 0}); frame(); }
+    release(b.left() + 125, b.bottom() - 6);
     check(eng.notesOn == n0 + 5, "sliding over the keys plays each (" + std::to_string(eng.notesOn - n0) + ")");
     // Caps Lock switches it on too
     app.frame().cmds.run("view.keyboard"); settle(0.1);
@@ -565,7 +567,7 @@ int main(int argc, char** argv) {
     app.frame().cmds.run("view.keyboard"); settle(0.2);
     // move, scale, modes
     const SkRect w0 = K->winRect();
-    float gx = 0, gy = w0.top() + 12;
+    float gx = 0, gy = w0.top() + 20;
     for (auto& v : K->children()[0]->children()) if (v->tip.rfind("Drag to move", 0) == 0) gx = v->winRect().centerX();
     drag(gx, gy, gx - 100, gy - 150);
     check(approx(K->winRect().left(), w0.left() - 100, 1) && approx(K->winRect().top(), w0.top() - 150, 1), "the dots move the window");
@@ -579,9 +581,83 @@ int main(int argc, char** argv) {
     key(Key::X);
     check(K->lit() == std::vector<int>({37}), "Pads: X plays the second drum pad");
     keyUp(Key::X);
-    K->mode = 0; K->compact = true; K->refresh(); settle(0.1); shot("keys-compact");
+{  // nothing sticks out of the head, whatever the size, the keys and the names of scale and chord
+      const ui::kp::Cfg was = K->cfg;
+      bool in = true;
+      for (int m = 0; m < 3; ++m) for (float u : {22.f, 30.f, 34.f, 40.f}) for (int sc : {-1, 1, 17}) {
+        K->mode = m; K->rows = 1;
+        K->setUnit(m == 0 ? u : m == 1 ? u * 19 : u * 10);
+        K->cfg.lock = sc >= 0; K->cfg.scale = std::max(0, sc); K->cfg.inKey = sc != 17; K->cfg.chord = sc == 17 ? 1 : -1;
+        K->refresh(); frame();
+        for (auto& v : K->head()->children()) if (!v->hidden() && v->winRect().right() > K->winRect().right() - 4) {
+          if (in) std::printf("  mode %d size %.0f scale %d: %s ends at %.0f of %.0f\n", m, u, sc, v->describe().c_str(), v->winRect().right() - K->winRect().left(), K->winRect().width());
+          in = false;
+        }
+      }
+      check(in, "the buttons fit into the window at every size");
+      K->cfg = was; K->mode = 0; K->setUnit(38); K->mode = 1; K->setUnit(720); K->mode = 2; K->setUnit(330); K->mode = 0;
+    }
+    // compact and pinned: no frame, a tab at the top right with the handle, Full size, then the pin (Ilja, 7 Dec)
+    auto inHead = [&](const char* start) { for (auto& v : K->head()->children()) if (!v->hidden() && v->tip.rfind(start, 0) == 0) return v->winRect(); return SkRect::MakeEmpty(); };
+    const bool roomy = K->frame().width() > 0;
+    for (int m = 0; m < 3; ++m) {
+      K->mode = m; K->rows = 3; K->compact = true; K->refresh(); settle(0.1);
+      const SkRect w = K->winRect(), h = K->head()->winRect(), g = inHead("Drag to move"), f = inHead("Full size"), p = inHead("Pin");
+      const std::string name = m == 0 ? "piano" : m == 1 ? "qwerty" : "pads";
+      shot("keys-compact-" + name);
+      check(roomy && approx(K->body()->winRect().left(), w.left(), 1) && approx(K->body()->winRect().right(), w.right(), 1) && approx(K->body()->winRect().bottom(), w.bottom(), 1), "compact " + name + ": nothing around the keys");
+      check(approx(h.right(), w.right() - 10, 1) && h.left() > w.left() + 10 && h.bottom() <= K->body()->winRect().top() + 1, "compact " + name + ": the tab sticks out at the top right");
+      check(!g.isEmpty() && g.right() <= f.left() && f.right() <= p.left() && h.contains(p), "compact " + name + ": handle, Full size, pin");
+      check(inHead("Hide").isEmpty(), "compact " + name + ": no other buttons");
+      ui::View* beside = app.ui().viewAt({w.left() + 10, w.top() + 8});
+      while (beside && beside != K) beside = beside->parent();
+      check(!beside, "compact " + name + ": a press beside the tab goes to what is behind");
+    }
+    K->mode = 0;
+    { const float three = K->body()->winRect().height(); K->rows = 1; K->refresh(); settle(0.1); check(three > K->body()->winRect().height() * 2, "compact keeps the rows"); }
     K->compact = false; K->pin = true; K->refresh(); settle(0.1); shot("keys-pinned");
-    K->pin = false;
+    {
+      const SkRect w = K->winRect(), g = inHead("Drag to move"), p = inHead("Pin");
+      check(!g.isEmpty() && g.left() > w.centerX() && p.left() >= g.right() && p.right() > w.right() - 30, "pinned: the handle and the pin sit at the top right");
+      check(inHead("Full size").isEmpty() && inHead("Compact").isEmpty(), "pinned: only those two");
+      drag(g.centerX(), g.centerY(), g.centerX() + 20, g.centerY() + 10);
+      check(approx(K->winRect().left(), w.left() + 20, 1), "pinned: the handle moves it");
+      click(inHead("Pin").centerX(), inHead("Pin").centerY());
+      check(!K->pin, "the pin sets it loose again");
+    }
+    settle(0.1);
+    // hidden: it is sucked into its button, and comes out of it again
+    {
+      const SkRect from = SkRect::MakeXYWH(100, 100, 600, 200), to = SkRect::MakeXYWH(800, 700, 32, 26), up = SkRect::MakeXYWH(800, 10, 32, 20);
+      bool same = true, in = true;
+      for (float u : {0.f, .5f, 1.f}) for (float v : {0.f, .5f, 1.f}) {
+        const SkPoint a = ui::Genie::at(from, to, u, v, 0);
+        same &= approx(a.x(), 100 + 600 * u, .5f) && approx(a.y(), 100 + 200 * v, .5f);
+        for (const SkRect& b : {to, up}) { const SkPoint z = ui::Genie::at(from, b, u, v, 1); in &= approx(z.x(), b.centerX(), 1) && approx(z.y(), b.centerY(), 1); }
+      }
+      check(same && in, "the animation starts as the window and ends inside its button, above or below");
+      const SkRect kb = A->keysButton();
+      check(!kb.isEmpty(), "the transport's keyboard button is found");
+      K->hide();
+      check(K->hidden() && K->genie() && K->genie()->running(), "hiding starts the animation");
+      frame();
+      for (int i = 0; i < 5; ++i) { settle(0.09); shot("keys-genie-" + std::to_string(i)); }
+      settle(0.6);
+      check(!K->genie()->running(), "it ends");
+      K->toggle();
+      check(!K->hidden() && K->genie()->running() && K->alpha == 0, "showing: it comes out of the button");
+      settle(0.2); shot("keys-genie-out");
+      settle(0.6);
+      check(!K->genie()->running() && K->alpha == 1, "and stands there");
+      K->hide(); settle(0.1); K->toggle(); settle(0.1); K->hide(); settle(1);
+      check(K->hidden() && !K->genie()->running() && K->alpha == 1, "quick changes of mind leave nothing behind");
+      K->toggle(); settle(0.8);
+      ui::Tween::instant = true;
+      K->hide();
+      check(K->hidden() && !K->genie()->running(), "Fewer animations: it is just gone");
+      ui::Tween::instant = false;
+      K->toggle(); settle(0.8);
+    }
     // kept, hidden, off
     K->octave = 5;
     const std::string kept = K->settings();

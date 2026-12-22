@@ -457,7 +457,8 @@ void ModulatorsView::rebuild() {
     map->onClick = [this, map] { if (onMap) onMap(map); };
     map->on = mapping;
     map->lit = colorOf(m);
-    map->width(26);
+    map->word = "MAP";
+    map->width(28).height(24);
     auto* pow = fTabs->add<IconButton>(IconButton::Power, [this, off] {
       put(fm::objWith(fMods.at((size_t)fSel), fm::key("off"), Value::boolean(!off)));
       later();
