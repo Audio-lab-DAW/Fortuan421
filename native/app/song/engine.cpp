@@ -226,7 +226,7 @@ class SimEngine : public Engine {
     r.seconds = (j.to - j.from) * 60.0 / fBpm;
     if (gSimMeasure) gSimMeasure(j.scene, r.seconds, r);
     else {
-      auto fft = std::make_shared<const al::mm::Fft>(r.rate);
+      auto fft = std::make_shared<const al::mm::Plan>(r.rate);
       std::vector<std::string> ids = sceneIds(j.scene);
       ids.push_back("@master");
       const int n = (int)std::min(r.seconds * r.rate, 60 * r.rate);

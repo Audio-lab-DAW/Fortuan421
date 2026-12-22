@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP7 part B): renders and measurements, see analysis.h.
 #include "rest/analysis.h"
 
+#include "../../dsp/al_level.h"
+
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -8,6 +10,7 @@
 #include <filesystem>
 #include <memory>
 
+#include "../../dsp/al_fft.h"
 #include "arrange/arrange.h"
 #include "ai/ai.h"
 #include "core/app_core.h"

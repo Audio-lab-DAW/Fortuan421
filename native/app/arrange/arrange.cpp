@@ -996,6 +996,12 @@ bool ArrangeScreen::key(const KeyEvent& e) {
 
 // ============================================================================================ timeline
 
+// notes and waves in a clip (task WLP5d: the page's ink, shade(col, .42))
+static SkColor clipInk(SkColor color, const Theme& th, bool mute) {
+  if (mute) return withAlpha(th.lab, 0.55f);
+  return th.lk ? shade(th.clipCol(color), th.lkDarkInk ? -0.74f : 0.42f) : mix(color, pageC(0xffffffff), 0.58f);
+}
+
 sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute, float bodyHin) {
   char kb[96];
   // task WLP5d: MIDI pictures are recorded in points down (the page's miniNotes keeps notes at most 5 pt tall), so the body height is part of the key
@@ -1014,9 +1020,7 @@ sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, co
   if (fPics.size() > 4000) fPics.clear();
   SkPictureRecorder rec;
   SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, c.midi ? bodyH : 1));
-  // task WLP5d: the page's ink, shade(col, .42)
-  SkColor ink = mute || c.mute ? withAlpha(th.lab, 0.55f) : mix(color, pageC(0xffffffff), 0.58f);
-  if (th.lk && !(mute || c.mute)) ink = shade(th.clipCol(color), th.lkDarkInk ? -0.74f : 0.42f);
+  const SkColor ink = clipInk(color, th, mute || c.mute);
   if (c.midi && !c.notes.empty()) {
     // the page's miniNotes: the notes spread over the whole body, each at most 5 pt tall; one pitch sits in the middle
     const int lo = c.lo, hi = c.hi, span = hi - lo + 1;
@@ -1054,6 +1058,71 @@ sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, co
   ++picturesBuilt;
   fPics[k] = pic;
   return pic;
+}
+
+// An audio clip's waveform, from the level with about one pair per screen pixel. The picture covers the stretch on screen
+// rounded out to 1024 pairs, so scrolling and small zooms reuse it.
+sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float pxPerPoint) {
+  const song::Track& t = fS->fSong->tracks[ti];
+  const song::Clip& c = t.clips[ci];
+  // task RST-A: the wave follows the tempo changes under it. Pairs lie evenly on the tempo map's straight line (beats at the
+  // first tempo; without changes the song's own beats); lineAt and x go from a beat in the clip to it and back.
+  const song::TempoMap& tm = fS->fSong->tempo;
+  const double bps = fS->fSong->bpm / 60.0, l0 = tm.line(c.start) - c.off;
+  auto lineAt = [&](double beat) { return tm.on() ? tm.line(c.start + beat) - l0 : c.off + beat; };
+  const int16_t* mm = nullptr;
+  int n = 0, i0 = 0, i1 = 0;
+  double bpb = 1;  // beats per pair
+  auto pk = fS->fSong->peaks.find(c.buf);
+  if (pk != fS->fSong->peaks.end() && pk->second.n() > 0) {
+    const song::Peaks& P = pk->second;
+    const double beatsPerFrame = bps / P.sr;
+    double fastest = fS->fSong->bpm;
+    for (const song::TempoPt& q : tm.pts) if (tm.on()) fastest = std::max(fastest, q.bpm);
+    const al::dsp::PeakLevels::Level* l = P.levels ? P.levels->pick(1 / (fastest / 60 / P.sr * fS->fV.ppb * std::max(0.1f, pxPerPoint))) : nullptr;
+    mm = l ? l->mm.data() : P.mm.data();  // audio that could not be read: the file's overview
+    n = l ? l->n() : P.n();
+    bpb = (l ? l->frames : P.frames / P.n()) * beatsPerFrame;
+    const double v0 = std::max(0.0, fS->fV.x0 - c.start), v1 = std::min(c.len, fS->fV.x0 + bounds().width() / fS->fV.ppb - c.start);
+    constexpr double kBlock = 1024;
+    const double q0 = std::floor(lineAt(v0) / bpb / kBlock) * kBlock, q1 = std::ceil(lineAt(v1) / bpb / kBlock) * kBlock;
+    i0 = (int)std::clamp(std::max(q0, std::floor(c.off / bpb)), 0.0, (double)n);
+    i1 = (int)std::clamp(std::min(q1, std::ceil(lineAt(c.len) / bpb)), (double)i0, (double)n);
+  }
+  const SkColor ink = clipInk(t.color, th, t.mute || c.mute);
+  char kb[160];
+  std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1);
+  WavePic& w = fWavePics[c.id];
+  std::string key = c.buf + kb;
+  if (tm.on()) {
+    std::snprintf(kb, sizeof kb, "|%.6f", c.start);
+    key += kb;
+    for (const song::TempoPt& q : tm.pts) { std::snprintf(kb, sizeof kb, "|%.4f,%.3f%s", q.b, q.bpm, q.ramp ? "r" : ""); key += kb; }
+  }
+  if (w.pic && w.key == key) return w.pic;
+  SkPictureRecorder rec;
+  SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, 1));
+  if (!mm) {  // no audio data in the file: a quiet line so the clip still reads as audio
+    pc->drawLine(0, 0.5f, (float)c.len, 0.5f, lineP(withAlpha(ink, 0.25f), 0.02f));
+  } else if (i1 > i0) {
+    auto y = [&](int k) { return 0.5f - 0.48f * mm[k] / 32767.f; };
+    auto x = [&](int i) { return float(tm.on() ? tm.unline(l0 + i * bpb) - c.start : i * bpb - c.off); };
+    std::vector<SkPoint> p;
+    p.reserve(2 * (size_t)(i1 - i0) + 2);
+    for (int i = i0; i < i1; ++i) p.push_back({x(i), y(2 * i + 1)});
+    p.push_back({x(i1), y(2 * i1 - 1)});
+    p.push_back({x(i1), y(2 * i1 - 2)});
+    for (int i = i1; i-- > i0;) p.push_back({x(i), y(2 * i)});
+    SkPath path;
+    path.moveTo(p[0]);
+    for (size_t i = 1; i < p.size(); ++i) path.lineTo(p[i]);
+    path.close();
+    pc->drawPath(path, fillP(ink));
+  }
+  w.key = std::move(key);
+  w.pic = rec.finishRecordingAsPicture();
+  ++picturesBuilt;
+  return w.pic;
 }
 
 void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {

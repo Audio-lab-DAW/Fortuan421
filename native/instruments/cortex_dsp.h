@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "../dsp/al_fft.h"
 
 namespace al {
 namespace crx {
@@ -33,67 +34,17 @@ inline float xorshift(uint32_t& x) {
     return (float)((double)(x >> 8) * (1.0 / 8388608.0) - 1.0);
 }
 
-// ---- a small mixed-radix complex FFT (factors 4, 2, 3, 5, 7, 11), decimation in time, after KISS FFT's plan (BSD-3;
-// written here, not copied). Sizes: 2 x the frame hop, rounded to such a number (384 at 48 kHz, 352 at 44.1 kHz). ----
+// The shared FFT (dsp/al_fft.h) for Cortex's own complex type. Sizes: 2 x the frame hop, rounded to a number of small
+// factors (384 at 48 kHz, 352 at 44.1 kHz).
 struct Cpx { float r, i; };
 struct Fft {
-    int n = 0; std::vector<int> fac; std::vector<Cpx> tw; std::vector<Cpx> tmp;
+    al::dsp::ComplexFft<float> f;
     static bool smooth(int v) { for (int p : {2, 3, 5, 7, 11}) while (v % p == 0) v /= p; return v == 1; }
     // the even size nearest to want that has only the factors above
     static int pick(int want) { if (want < 4) want = 4; if (want & 1) want++; for (int d = 0; ; d += 2) { if (smooth(want + d)) return want + d; if (want - d >= 4 && smooth(want - d)) return want - d; } }
-    void make(int N) {
-        n = N; fac.clear(); int v = N, p = 4;
-        while (v > 1) { while (v % p) { p = p == 4 ? 2 : p == 2 ? 3 : p + 2; } v /= p; fac.push_back(p); fac.push_back(v); }
-        tw.resize(N); for (int i = 0; i < N; i++) { const double a = -kTwoPi * i / N; tw[i] = {(float)std::cos(a), (float)std::sin(a)}; }
-        tmp.resize(N);
-    }
-    void work(Cpx* out, const Cpx* f, int fstride, const int* fc) const {
-        const int p = fc[0], m = fc[1];
-        Cpx* beg = out; Cpx* end = out + p * m;
-        if (m == 1) { do { *out = *f; f += fstride; } while (++out != end); }
-        else { do { work(out, f, fstride * p, fc + 2); f += fstride; } while ((out += m) != end); }
-        out = beg;
-        if (p == 2) {
-            for (int k = 0; k < m; k++) {
-                const Cpx t = tw[k * fstride]; Cpx& a = out[k]; Cpx& b = out[k + m];
-                const Cpx bt = {b.r * t.r - b.i * t.i, b.r * t.i + b.i * t.r};
-                b = {a.r - bt.r, a.i - bt.i}; a = {a.r + bt.r, a.i + bt.i};
-            }
-            return;
-        }
-        if (p == 4) {
-            for (int k = 0; k < m; k++) {
-                const Cpx t1 = tw[k * fstride], t2 = tw[2 * k * fstride], t3 = tw[3 * k * fstride];
-                Cpx* o = out + k;
-                const Cpx a0 = o[0];
-                const Cpx a1 = {o[m].r * t1.r - o[m].i * t1.i, o[m].r * t1.i + o[m].i * t1.r};
-                const Cpx a2 = {o[2 * m].r * t2.r - o[2 * m].i * t2.i, o[2 * m].r * t2.i + o[2 * m].i * t2.r};
-                const Cpx a3 = {o[3 * m].r * t3.r - o[3 * m].i * t3.i, o[3 * m].r * t3.i + o[3 * m].i * t3.r};
-                const Cpx s0 = {a0.r + a2.r, a0.i + a2.i}, s1 = {a0.r - a2.r, a0.i - a2.i};
-                const Cpx s2 = {a1.r + a3.r, a1.i + a3.i}, s3 = {a1.r - a3.r, a1.i - a3.i};
-                o[0] = {s0.r + s2.r, s0.i + s2.i};
-                o[2 * m] = {s0.r - s2.r, s0.i - s2.i};
-                o[m] = {s1.r + s3.i, s1.i - s3.r};       // forward: s1 - i s3
-                o[3 * m] = {s1.r - s3.i, s1.i + s3.r};   // s1 + i s3
-            }
-            return;
-        }
-        Cpx sc[16];
-        for (int u = 0; u < m; u++) {
-            for (int q = 0, k = u; q < p; q++, k += m) sc[q] = out[k];
-            for (int q1 = 0, k = u; q1 < p; q1++, k += m) {
-                int ti = 0; Cpx acc = sc[0];
-                for (int q = 1; q < p; q++) {
-                    ti += fstride * k; if (ti >= n) ti -= n;
-                    const Cpx t = tw[ti];
-                    acc.r += sc[q].r * t.r - sc[q].i * t.i; acc.i += sc[q].r * t.i + sc[q].i * t.r;
-                }
-                out[k] = acc;
-            }
-        }
-    }
+    void make(int n) { f.init((size_t)n); }
     // forward DFT (e^-i); in and out may not alias
-    void forward(const Cpx* in, Cpx* out) const { work(out, in, 1, fac.data()); }
+    void forward(const Cpx* in, Cpx* out) { f.forward(reinterpret_cast<const std::complex<float>*>(in), reinterpret_cast<std::complex<float>*>(out)); }
 };
 
 // The noise layer of one voice: each frame a grain of N = 2 hop filtered white noise (Hann windowed), overlap-added into a

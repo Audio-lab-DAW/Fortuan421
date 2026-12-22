@@ -1,5 +1,7 @@
 #include "arrange/master_map.h"
 
+#include "../../dsp/al_loudness.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -22,21 +24,7 @@ SkColor loudColor(double f, double pd) {
   for (int k = 0; k < 3; ++k) { v[k] = B[k] + (G[k] - B[k]) * q; v[k] += (O[k] - v[k]) * o; }
   return rgb(v[0], v[1], v[2]);
 }
-struct Biquad {
-  double b0, b1, b2, a1, a2, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-  double run(double x) { const double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }
-};
 constexpr double kPi2 = 3.14159265358979323846;
-// K-weighting (ITU-R BS.1770) at any sample rate: a high shelf, then a high-pass
-Biquad shelf(double sr) {
-  const double G = 3.999843853973347, f0 = 1681.974450955533, Q = 0.7071752369554196, K = std::tan(kPi2 * std::min(f0, sr * 0.45) / sr);
-  const double Vh = std::pow(10, G / 20), Vb = std::pow(Vh, 0.4996667741545416), a0 = 1 + K / Q + K * K;
-  return {(Vh + Vb * K / Q + K * K) / a0, 2 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0};
-}
-Biquad highpass(double sr) {
-  const double f0 = 38.13547087602444, Q = 0.5003270373238773, K = std::tan(kPi2 * f0 / sr), a0 = 1 + K / Q + K * K;
-  return {1, -2, 1, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0};
-}
 uint64_t mix(uint64_t h, uint64_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); return h; }
 uint64_t bits(double v) { uint64_t u; std::memcpy(&u, &v, 8); return u; }
 }  // namespace
@@ -230,7 +218,9 @@ std::vector<MasterMap::Cell> MasterMap::analyse(const std::string& wav, const so
   std::string err;
   if (mg < 1e-6 || !ai::readWav(wav, a, err) || !a.frames()) return {};
   std::vector<Cell> C((size_t)std::max(0, cells));
-  Biquad sL = shelf(a.sr), sR = sL, hL = highpass(a.sr), hR = hL;
+  al::dsp::Biquad sL, hL;
+  al::dsp::kWeighting(a.sr, sL, hL);
+  al::dsp::Biquad sR = sL, hR = hL;
   const double k1 = 1 - std::exp(-2 * kPi2 * 200 / a.sr), k2 = 1 - std::exp(-2 * kPi2 * 2000 / a.sr), un = 1 / mg;
   double l1 = 0, l2 = 0;
   const float *L = a.L(), *R = a.R();

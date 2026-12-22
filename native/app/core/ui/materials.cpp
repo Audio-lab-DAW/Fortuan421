@@ -19,6 +19,7 @@
 #include "include/effects/SkGradientShader.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/effects/SkRuntimeEffect.h"
+#include "../../../dsp/al_fft.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {

@@ -58,12 +58,6 @@ void testFftStft() {
   double e = 0;
   for (int k = 0; k < 2; ++k) for (size_t i = 0; i < c[k].size(); ++i) e = std::max(e, (double)std::fabs(o[k][i] - c[k][i]));
   check(e < 1e-4, "STFT -> ISTFT gives the signal back (max error " + std::to_string(e) + ")");
-  Fft f(8);
-  double re[8] = {1, 0, 0, 0, 0, 0, 0, 0}, im[8] = {0};
-  f.run(re, im, false);
-  bool flat = true;
-  for (int i = 0; i < 8; ++i) flat = flat && std::fabs(re[i] - 1) < 1e-12 && std::fabs(im[i]) < 1e-12;
-  check(flat, "FFT of an impulse is flat");
   check(std::fabs(toneDb(tone(1000, 0.5, 1), SR, 1000) - 20 * std::log10(0.5)) < 0.2, "tone meter reads a 0.5 sine as -6 dB");
 }
 

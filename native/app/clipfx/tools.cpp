@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP clipfx): see tools.h.
 #include "clipfx/tools.h"
 
+#include "../../dsp/al_level.h"
+
 #include <algorithm>
 #include <cmath>
 

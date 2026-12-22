@@ -1,8 +1,12 @@
 // Fortuan Native: the assistant's measurements (measure.h).
 #include "ai/measure.h"
 
+#include "../../dsp/al_biquad.h"
+#include "../../dsp/al_fft.h"
+
 #include <algorithm>
 #include <cmath>
+#include <complex>
 
 #include "ai/mix.h"
 
@@ -39,16 +43,10 @@ double energy(const std::vector<float>& x) {
 }
 
 std::vector<float> butter(const std::vector<float>& x, double sr, bool low, double hz) {
-  const double w = 2 * kPi * std::min(hz, sr * .45) / sr, cs = std::cos(w), al = std::sin(w) * std::sqrt(.5), a0 = 1 + al;
-  const double b1 = (low ? 1 - cs : -(1 + cs)) / a0, b0 = std::fabs(b1) / 2, a1 = -2 * cs / a0, a2 = (1 - al) / a0;
-  std::vector<float> y(x.size());
-  double z1 = 0, z2 = 0;
-  for (size_t i = 0; i < x.size(); ++i) {
-    const double o = b0 * x[i] + z1;
-    z1 = b1 * x[i] - a1 * o + z2;
-    z2 = b0 * x[i] - a2 * o;
-    y[i] = (float)o;
-  }
+  const double f = std::min(hz, sr * .45), q = std::sqrt(.5);
+  al::dsp::Biquad b = low ? al::dsp::Biquad::lowpass(f, q, sr) : al::dsp::Biquad::highpass(f, q, sr);
+  std::vector<float> y = x;
+  b.run(y.data(), y.size());
   return y;
 }
 
@@ -145,7 +143,9 @@ Heard hear(const Audio& a) {
   }
   // the spectrum of the blocks that sound
   std::vector<double> pw(kN / 2, 0);
-  std::vector<std::complex<double>> x(kN);
+  al::dsp::RealFft<double> fft(kN);
+  std::vector<double> x(kN);
+  std::vector<std::complex<double>> X(fft.bins());
   const auto& w = hann(kN);
   const size_t F = n / kN;
   h.act.assign(F, 0);
@@ -155,13 +155,13 @@ Heard hear(const Audio& a) {
     for (size_t i = 0; i < kN; ++i) {
       const double v = (L[f * kN + i] + R[f * kN + i]) * .5;
       e += v * v;
-      x[i] = {v * w[i], 0};
+      x[i] = v * w[i];
     }
     if (std::sqrt(e / kN) < kGate) continue;
     h.act[f] = 1;
     ++on;
-    fft(x);
-    for (size_t k = 1; k < kN / 2; ++k) pw[k] += std::norm(x[k]);
+    fft.forward(x.data(), X.data());
+    for (size_t k = 1; k < kN / 2; ++k) pw[k] += al::dsp::power(X[k]);
   }
   h.frac = F ? (double)on / F : 0;
   const double hz = sr / kN;
@@ -299,19 +299,23 @@ VoiceTake voiceOf(const Audio& a) {
   const size_t n = a.frames();
   const double sr = a.sr, hz = sr / kN;
   std::vector<double> pw(kN / 2, 0);
-  std::vector<std::complex<double>> x(kN);
+  al::dsp::RealFft<double> fft(kN);
+  std::vector<double> l(kN), r(kN);
+  std::vector<std::complex<double>> X(fft.bins()), Y(fft.bins());
   const auto& w = hann(kN);
   size_t on = 0;
   for (size_t o = 0; o + kN <= n; o += kN) {
     double e = 0;
     for (size_t i = 0; i < kN; ++i) {
       e += ((double)a.L()[o + i] * a.L()[o + i] + (double)a.R()[o + i] * a.R()[o + i]) / 2;
-      x[i] = {a.L()[o + i] * w[i], a.R()[o + i] * w[i]};  // left and right in one transform: the powers add up
+      l[i] = a.L()[o + i] * w[i];
+      r[i] = a.R()[o + i] * w[i];
     }
     if (std::sqrt(e / kN) < kGate) continue;
     ++on;
-    fft(x);
-    for (size_t k = 1; k < kN / 2; ++k) pw[k] += (std::norm(x[k]) + std::norm(x[kN - k])) / 4;
+    fft.forward(l.data(), X.data());
+    fft.forward(r.data(), Y.data());
+    for (size_t k = 1; k < kN / 2; ++k) pw[k] += (al::dsp::power(X[k]) + al::dsp::power(Y[k])) / 2;
   }
   const Heard h = hear(a);
   V.lufs = h.lufs;
@@ -431,7 +435,9 @@ Tone toneOf(const Audio& a) {
     const double f = k * a.sr / N, i = f > 0 ? std::round(3 * std::log2(f / 31.25)) : -1;
     zone[k] = i >= 0 && i < kThirds ? (int)i : -1;
   }
-  std::vector<std::complex<double>> x(N);
+  al::dsp::RealFft<double> fft(N);
+  std::vector<double> m(N), s(N);
+  std::vector<std::complex<double>> M(fft.bins()), S(fft.bins());
   const auto& w = hann(N);
   size_t on = 0;
   for (size_t o = 0; o + N <= n; o += hop) {
@@ -439,16 +445,17 @@ Tone toneOf(const Audio& a) {
     for (size_t i = 0; i < N; ++i) {
       const double l = a.L()[o + i], r = a.R()[o + i];
       e += l * l + r * r;
-      x[i] = {(l + r) * .5 * w[i], (l - r) * .5 * w[i]};  // the middle and the side in one transform
+      m[i] = (l + r) * .5 * w[i];
+      s[i] = (l - r) * .5 * w[i];
     }
     if (std::sqrt(e / (2 * N)) < .003) continue;
     ++on;
-    fft(x);
+    fft.forward(m.data(), M.data());
+    fft.forward(s.data(), S.data());
     for (size_t k = 1; k < N / 2; ++k) {
       if (zone[k] < 0) continue;
-      const std::complex<double> p = x[k], q = std::conj(x[N - k]);
-      t.mid[zone[k]] += std::norm(p + q) / 4;
-      t.side[zone[k]] += std::norm(p - q) / 4;
+      t.mid[zone[k]] += al::dsp::power(M[k]);
+      t.side[zone[k]] += al::dsp::power(S[k]);
     }
   }
   for (int i = 0; on && i < kThirds; ++i) { t.mid[i] /= on; t.side[i] /= on; }

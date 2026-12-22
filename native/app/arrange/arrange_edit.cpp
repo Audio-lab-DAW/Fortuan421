@@ -13,6 +13,8 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+
+#include "../../dsp/al_level.h"
 #include "ai/audio.h"
 #include "arrange/lane_hand.h"
 #include "arrange/lane_list.h"
@@ -811,7 +813,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     } else {
       // the page's centre line under the wave (shade(col, -.4))
       c->drawRect(SkRect::MakeXYWH(r.left(), std::round(body.centerY()), r.width(), 1), fillP(mix(base, 0xff000000, 0.6f)));
-      sk_sp<SkPicture> pic = clipPicture(k, t.color, th, t.mute);
+      sk_sp<SkPicture> pic = wavePicture(ti, ci, th, c->getTotalMatrix().getScaleX());
       SkMatrix m = SkMatrix::Translate(xOf(k.start), body.top());
       m.preScale((float)fS->fV.ppb, body.height());
       if (const float z = waveZoom(k.id); z != 1) m.preConcat(SkMatrix::ScaleTranslate(1, z, 0, 0.5f - 0.5f * z));
