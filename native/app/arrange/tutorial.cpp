@@ -269,6 +269,16 @@ std::string ArrHeaders::helpAt(SkPoint p, SkRect* area) const {
       "Automation write|Records your movements of this track's controls as automation.",
       "Automation lanes|Opens or closes this track's automation lanes."};
   for (int t = 0; t < (int)S->tracks.size(); ++t) {
+    if (!S->tracks[t].hidden) for (int l = 0; l < (int)S->tracks[t].lanes.size(); ++l) {
+      if (S->tracks[t].lanes[l].take >= 0) continue;
+      const SkRect r = SkRect::MakeXYWH(0, laneTopV(t, l), bounds().width(), fS->fV.laneH);
+      if (!r.contains(p.x(), p.y())) continue;
+      if (l == 0 && in(laneButton(t, 0, -1))) return "Add automation|A list of everything on this track that can be automated.";
+      if (in(laneButton(t, l, 0))) return "Lane on or off|Off: the lane keeps its line, but does not move the control.";
+      if (in(laneButton(t, l, 1))) return "Remove lane|Removes the lane or puts its automation away.";
+      *area = r;
+      return laneName(t, l) + "|An automation lane of " + S->tracks[t].name + ". Right-click for more.";
+    }
     const SkRect row = SkRect::MakeXYWH(0, fS->fRowY[t] - fS->fV.y0, bounds().width(), fS->rowHeight(t));
     if (!row.contains(p.x(), p.y())) continue;
     for (int b = 0; b < 7; ++b) if (in(buttonRect(t, b))) return what[b];

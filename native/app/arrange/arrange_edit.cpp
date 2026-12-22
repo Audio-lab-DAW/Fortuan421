@@ -1477,7 +1477,14 @@ SkRect ArrHeaders::foldRect(int t) const {  // the fold arrow in a group's colou
 }
 SkRect ArrHeaders::laneButton(int t, int lane, int which) const {
   float y = laneTopV(t, lane);
-  return SkRect::MakeXYWH(bounds().width() - 46 + which * 22, y + 4, 19, 16);
+  return SkRect::MakeXYWH(bounds().width() - 46 + which * 22, y + laneLine2(), 19, 16);
+}
+// the name has the first line for itself, the value and the buttons are under it; a very low lane has one line
+float ArrHeaders::laneLine2() const { const float h = fS->fV.laneH; return h < 30 ? std::min(4.f, std::max(0.f, (h - 16) / 2)) : std::min(20.f, h - 18); }
+std::string ArrHeaders::laneName(int t, int lane) const {
+  const song::Track& T = fS->fSong->tracks[t];
+  const std::string own = T.name + " \xC2\xB7 ", &l = T.lanes[lane].label;  // the lane is under its track: without the track's name
+  return l.rfind(own, 0) == 0 ? l.substr(own.size()) : l;
 }
 
 // task WLP2: the track picture in a header's box, chosen from the name (and kind) like the web app's icons
@@ -1892,7 +1899,9 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(SkRect::MakeXYWH(ind, ly, 18, lh), fillP(withAlpha(t.color, 0.55f)));
       lit.halo(SkRect::MakeLTRB(ind + 18, ly, w, ly + lh));
       c->save();
-      c->clipRect(SkRect::MakeLTRB(ind + 22, ly, w - (l ? 50 : 72), ly + lh));
+      const bool two = lh >= 30 && L.take < 0;
+      const float line2 = laneLine2(), left = w - (l ? 50 : 72);  // where the buttons begin
+      c->clipRect(SkRect::MakeLTRB(ind + 22, ly, two ? w - 4 : left, ly + lh));
       const std::string own = t.name + " \xC2\xB7 ";  // the lane is under its track: without the track's name
       if (L.take >= 0) {  // a take: a record dot and its name; a click plays all of it
         SkPaint ring = lineP(pageC(0xffff6b6b), 1.5f);
@@ -1900,11 +1909,20 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
         c->drawCircle(ind + 31, ly + lh / 2, 5, ring);
         c->drawCircle(ind + 31, ly + lh / 2, 1.8f, fillP(pageC(0xffff6b6b)));
         textAt(c, x, L.label, ind + 43, ly + lh / 2 + 4, 11, th.lab);
-      } else textAt(c, x, L.label.rfind(own, 0) == 0 ? L.label.substr(own.size()) : L.label, ind + 24, ly + 15, 11, L.off ? th.dis : th.lab);
+      } else {
+        std::string nm = L.label.rfind(own, 0) == 0 ? L.label.substr(own.size()) : L.label;
+        const float room = (two ? w - 6 : left) - (ind + 24);
+        if (textW(x, nm, 11) > room) {  // still too long: the hint line at the top has all of it
+          while (!nm.empty() && textW(x, nm + "\xE2\x80\xA6", 11) > room) utf8::pop(nm);
+          nm += "\xE2\x80\xA6";
+        }
+        textAt(c, x, nm, ind + 24, ly + (two ? std::min(15.f, line2 - 1.5f) : 15), 11, L.off ? th.dis : th.lab);
+      }
+      if (two) c->clipRect(SkRect::MakeLTRB(ind + 22, ly, left, ly + lh));
       auto it = fS->liveValues.find(t.id + "|" + L.key);
       if (it != fS->liveValues.end()) {
         const song::Knob k = L.param ? song::findKnob(S->value().get("tracks"), L.key.substr(2)) : song::Knob();
-        textAt(c, x, k ? k.text(it->second) : pct(it->second), ind + 24, ly + 30, 10, th.unit, true);
+        textAt(c, x, k ? k.text(it->second) : pct(it->second), ind + 24, ly + (two ? line2 + 11.5f : 30), 10, th.unit, true);
       }
       c->restore();
       if (l == 0) hdrButton(lit, c, x, laneButton((int)i, 0, -1), "+", true, 0xff6b5f33, 0xffffe08a);  // adds a lane

@@ -219,8 +219,9 @@ int main(int argc, char** argv) {
       click(X(40), Y(0.6), 1, kShift);
       check(hand.dots().size() == 1 && pts().size() == was.size() && steps() == s1, "Shift-right-click on a dot selects it (" + std::to_string(hand.dots().size()) + ", " + std::to_string(app.ui().layers().size()) + " layers, " + n2(X(40)) + ", " + n2(Y(0.6)) + ")");
       click(X(40), Y(0.6), 1);
-      check(pts().size() == was.size() - 1 && std::none_of(pts().begin(), pts().end(), [&](const Pt& q) { return about(q.b, 40); }) && !hand.any() && app.ui().layers().empty(),
-            "a right-click on a dot takes it away at once " + say(pts()));
+      const auto rest = pts();
+      check(rest.size() == was.size() - 1 && std::none_of(rest.begin(), rest.end(), [&](const Pt& q) { return about(q.b, 40); }) && !hand.any() && !app.ui().topLayer(),
+            "a right-click on a dot takes it away at once " + say(pts()) + (hand.any() ? "something is selected " : "") + (app.ui().topLayer() ? app.ui().topLayer()->describe() : "") + " (" + std::to_string(app.ui().layers().size()) + " layers)");
       check(steps() == s1 + 1, "that is one undo step");
       A->undo();
       check(pts().size() == was.size(), "undo brings the dot back");
@@ -425,6 +426,32 @@ int main(int argc, char** argv) {
     A->viewChanged();
     settle(0.1);
     const SkRect hw = A->headers()->winRect(), pb = A->headers()->laneButton(pad, 0, -1);
+    {  // a lane's name has its own line over the buttons
+      const float ly = A->laneTop(pad, 0) - A->view().y0;
+      const ui::ArrHeaders* hd = A->headers();
+      check(pb.top() >= ly + 18 && pb.bottom() <= ly + A->view().laneH, "a lane's buttons sit under its name");
+      SkRect area;
+      check(hd->helpAt({hw.width() / 2, ly + 8}, &area).rfind(hd->laneName(pad, 0) + "|", 0) == 0, "the hint has the lane's whole name");
+      const float was = A->view().laneH;
+      std::string label = "Low-pass filter \xC2\xB7 Cutoff";
+      std::swap(S->tracks[pad].lanes[0].label, label);
+      for (float h : {40.f, 30.f, 20.f}) {
+        A->view().laneH = h;
+        A->edited(false);
+        S->tracks[pad].lanes[0].label = "Low-pass filter \xC2\xB7 Cutoff";
+        A->viewChanged();
+        settle(0.05);
+        const float y = A->laneTop(pad, 0) - A->view().y0;
+        const SkRect b = hd->laneButton(pad, 0, 0);
+        check(b.top() >= y && b.bottom() <= y + h, "the buttons stay inside a lane of " + n2(h));
+        shot("lane-name-" + std::to_string((int)h));
+      }
+      A->view().laneH = was;
+      std::swap(S->tracks[pad].lanes[0].label, label);
+      A->edited(false);
+      A->viewChanged();
+      settle(0.1);
+    }
     auto open = [&] { click(hw.left() + pb.centerX(), hw.top() + pb.centerY()); settle(0.05); return app.ui().topLayer(); };
     auto type = [&](const char* t) { app.text({t, false}); frame(); };
     A->noteKnob("t:" + tid + ":pan");

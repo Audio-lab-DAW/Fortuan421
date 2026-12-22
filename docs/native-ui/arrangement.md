@@ -62,7 +62,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Headers: group arrow folds (`t.fold`; members take no room); drag a header to move a track (into a group = between
   its tracks, or over the group row's middle); right click = lanes, fold, take out of group, archive, delete.
 - Lanes (`t.lanes`: `p:t:<id>:vol|pan` parameter lanes in `S.pauto`, `vol pan cut res` clip envelopes per clip):
-  see "Automation by hand" below. Lane header: live value at the playhead, ● bypass, × remove or archive (empty lanes
+  see "Automation by hand" below. Lane header: the name on its own line, under it the live value at the playhead, ● bypass, × remove or archive (empty lanes
   just close). Right click on the header: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
 - Ruler loop strip (y 18-26): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
