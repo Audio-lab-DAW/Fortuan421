@@ -409,6 +409,52 @@ void drags(const std::string& out) {
   check(ids(-1) == "spec", "undone in one step");
   check(!named(a.app->ui().topLayer() ? a.app->ui().topLayer() : a.dock(), "device drag"), "nothing of the drag stays on the screen");
 }
+// favourites and the devices added last, kept for the next start
+void marks(const std::string& out) {
+  auto names = [](App& a) { std::string s; for (auto* c : a.dock()->browser()->visibleCards()) s += (s.empty() ? "" : ", ") + c->def().name; return s; };
+  auto button = [](App& a, const std::string& n) { ui::View* v = named(a.dock()->browser(), n); if (v) { const SkRect r = v->winRect(); a.click({r.centerX(), r.centerY()}); } return v != nullptr; };
+  auto card = [](App& a, const std::string& n) -> dev::DeviceCard* { for (auto* c : a.dock()->browser()->visibleCards()) if (c->def().name == n) return c; return nullptr; };
+  {
+    App a(out, out + "/merge.421");
+    if (!a.song()) return;
+    a.dock()->openBrowser(false);
+    a.settle(.6);
+    const size_t all = a.dock()->browser()->visibleCards().size();
+    const size_t had = T(a, 0).get("fx").size();
+    for (const char* n : {"Ducker", "Hall"}) {
+      dev::DeviceCard* c = card(a, n);
+      if (!c) { check(false, std::string(n) + " is in the browser"); return; }
+      const SkRect r = c->winRect(), s = c->star();
+      const float k = r.width() / c->bounds().width();  // a window with little room draws the dock smaller
+      a.click({r.left() + s.centerX() * k, r.top() + s.centerY() * k});
+    }
+    check(T(a, 0).get("fx").size() == had, "the star adds nothing");
+    a.png("marks-1-all.png");
+    const bool only = button(a, "Favourites");
+    check(only && names(a).find("Ducker") != std::string::npos && a.dock()->browser()->visibleCards().size() == 2, "Favourites shows the two with a star: " + names(a));
+    a.png("marks-2-favourites.png");
+    check(button(a, "Favourites") && a.dock()->browser()->visibleCards().size() == all, "again shows everything, in the same place");
+    for (const char* n : {"Drive", "Hall", "Drive"}) {
+      const SkRect r = card(a, n)->winRect();
+      const SkPoint p{r.left() + 60, r.centerY()};
+      for (int k = 1; k <= 2; ++k) { a.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, k, 0}); a.app->pointer({PointerEvent::Up, p.x(), p.y(), 0, k, 0}); }
+      a.settle(.4);
+    }
+    const bool recent = button(a, "Recent");
+    check(T(a, 0).get("fx").size() == had + 3 && recent && names(a) == "Drive, Hall", "Recent shows what was added, the newest first: " + names(a));
+  }
+  App b(out, out + "/merge.421");
+  b.dock()->openBrowser(false);
+  b.settle(.4);
+  b.dock()->browser()->setOnly(dev::BrowserDrawer::Favourites);
+  const std::string f = names(b);
+  b.dock()->browser()->setOnly(dev::BrowserDrawer::Recents);
+  check(f.find("Ducker") != std::string::npos && f.find("Hall") != std::string::npos && names(b) == "Drive, Hall", "both are there after a new start");
+  std::set<std::string> l;
+  const dev::DeviceDef* v = dev::Catalog::get().inst("venom");
+  for (auto& p : v->params) l.insert(p.label);
+  check(l.size() == v->params.size(), "every knob of Venom has a name of its own");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -422,6 +468,7 @@ int main(int argc, char** argv) {
   inApp(out);
   corner(out);
   drags(out);
+  marks(out);
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }

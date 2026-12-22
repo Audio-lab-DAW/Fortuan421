@@ -326,6 +326,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("voice.mouthKit", frame::Json());          // the sounds the user taught the Mouth Kit (files/voice_in.h)
   fFrame->prefs.define("voice.headphonesHint", frame::Json(false));  // the headphones hint was shown
   fFrame->prefs.define("devices.ownPresets", frame::Json(std::string()));
+  fFrame->prefs.define("devices.favourites", frame::Json(std::string()));  // devices/browser.h setMarks
+  fFrame->prefs.define("devices.recent", frame::Json(std::string()));
+  fDevices->browser()->setMarks(fFrame->prefs.text("devices.favourites"), fFrame->prefs.text("devices.recent"));
+  fDevices->browser()->saveMarks = [this](const std::string& f, const std::string& r) {
+    fFrame->prefs.set("devices.favourites", frame::Json(f));
+    fFrame->prefs.set("devices.recent", frame::Json(r));
+  };
   fDevices->setOwnPresets(fFrame->prefs.text("devices.ownPresets"));
   fDevices->saveOwn = [this](const std::string& json) { fFrame->prefs.set("devices.ownPresets", frame::Json(json)); };
   const std::string soundDir = host.settingsDir() + "/preset-sounds";

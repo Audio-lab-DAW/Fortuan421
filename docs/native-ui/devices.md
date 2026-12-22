@@ -93,6 +93,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 ## Browser drawer (`browser.h`)
 - Instruments | Effects (Samples and Chord sets are their own drawers, task BTS). Search, groups in colour, cards = the device's
   own picture as thumbnail; click selects, double-click / Add / Enter in search = live add (`onAdd`); Cards = full window (`onCards`).
+- Favourites (the star at a device's right end, or a right-click) and Recent (the last 12 added of each kind) are two buttons beside
+  the search that narrow the same overview. Kept in the prefs `devices.favourites` and `devices.recent` (`fx:duck inst:saw`).
 
 ## Devices dock (`dock.h`, `song_link.h`)
 - One track's chain read from the song value: `t.inst` (`preset` = type, flat params) and `t.fx` (`{id,type,on,p}`, Pro EQ
