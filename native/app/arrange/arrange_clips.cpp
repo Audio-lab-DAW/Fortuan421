@@ -84,6 +84,29 @@ void ArrangeScreen::toDock(const std::string& clipId) {
   if (window()) window()->notify("Parked in the loop dock", 0);
 }
 
+void ArrangeScreen::hShowInDock(const std::string& track, const std::string& scene) {
+  if (!fSong || !fSong->ses.slot(track, scene)) return;
+  const int t = fSong->trackIndex(track);
+  setMode(Mode::Arrangement);
+  dock()->showPage(false);
+  setDock(true);
+  selectTrack(t);
+  const float y = rowTop(t), h = fTimeline->bounds().height();  // its row in view
+  if (y < fV.y0 || y + rowHeight(t) > fV.y0 + h) { fV.y0 = std::max(0.f, y - h / 3); viewChanged(); }
+}
+
+void ArrangeScreen::hShowInClips(const std::string& track, const std::string& scene) {
+  setMode(Mode::Clips);
+  fClipsV->canvas()->show(track, scene);
+}
+
+bool ArrangeScreen::hSoundStart(const std::string& track, std::function<void(bool)> started) {
+  if (!soundStart) { hNotify("Sound can't be recorded here.", 1); return false; }
+  soundStart(track, std::move(started));
+  return true;
+}
+void ArrangeScreen::hSoundStop(std::function<void(SlotSound&&)> done) { if (soundStop) soundStop(std::move(done)); }
+
 bool ArrangeScreen::hEditSlot(const std::string& track, const std::string& scene) {
   const song::SlotClip* c = fSong ? fSong->ses.slot(track, scene) : nullptr;
   if (!c) return false;

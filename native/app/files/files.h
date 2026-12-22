@@ -27,7 +27,7 @@ class SkCanvas;
 
 namespace fn {
 class Host;
-namespace ui { class Window; class View; class ArrangeScreen; struct MenuItem; }
+namespace ui { class Window; class View; class ArrangeScreen; struct MenuItem; struct SlotSound; }
 namespace frame { class AppFrame; class Json; class Prefs; }
 namespace song { class Song; class Engine; }
 }  // namespace fn
@@ -117,6 +117,7 @@ class Exporter {
 
 // why a recording did not start, in plain words, from the engine's answer ("\"ok\":false,\"error\":\"...\"")
 std::string recordProblem(const std::string& answer);
+std::string inputChannels(const std::string& in);  // "1+2" -> "[0,1]", the engine's channel list
 
 class FileServices {
  public:
@@ -186,6 +187,9 @@ class FileServices {
   std::string placeSound(const midiwin::SoundBuffer::Part& p, int track, double at);
   void uninstallRecord();
   void startNotes();
+  void slotSoundStart(const std::string& track, std::function<void(bool)> started);  // slot_sound.cpp
+  void slotSoundStop(std::function<void(ui::SlotSound&&)> done);
+  bool fSlotSound = false;                        // the recorder works for a slot of the Clips view
   void recTick();                       // about 20 times a second while recording: the picture, the loop's passes
   void writePass(bool final);
   void endRecord(int audioTakes, int firstTrack, const std::string& err);

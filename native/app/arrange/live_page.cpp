@@ -90,7 +90,7 @@ ArrTimeline::Pads ArrTimeline::livePads() const {
   const int n = fS->fSong->livePages[fS->fSong->liveCur].bars;
   double bars = n / 8.0;
   if (n & (n - 1)) { bars = 0.5; while (n / bars > 8) bars *= 2; }  // 3 bars = 6 pads of half a bar
-  return {bars * 4, std::min(8, (int)std::ceil(n / bars - 1e-9))};
+  return {bars * fS->fSong->barBeats(), std::min(8, (int)std::ceil(n / bars - 1e-9))};
 }
 bool ArrTimeline::padsShown() const {
   const PianoRoll* p = fS->fPiano;
@@ -126,7 +126,7 @@ void ArrTimeline::paintLiveEnd(SkCanvas* c, const Ctx& x) {
     c->drawRect(SkRect::MakeXYWH(std::floor(xe), clip.top(), 1.5f, clip.height()), fillP(withAlpha(x.th.ink, 0.34f)));
   }
   if (const int next = fS->fLive->nextBars) {  // where the page will end after this pass
-    const float xn = std::floor(xOf(next * 4.0)) + 0.5f;
+    const float xn = std::floor(xOf(next * fS->fSong->barBeats())) + 0.5f;
     SkPaint p = lineP(withAlpha(x.th.ink, 0.4f));
     const SkScalar on[2] = {4, 4};
     p.setPathEffect(SkDashPathEffect::Make(SkSpan(on, 2), 0));

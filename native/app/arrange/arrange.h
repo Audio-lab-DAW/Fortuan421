@@ -525,6 +525,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<int(int track)> monitorOf;
   std::function<void(int track)> onMonitor;                 // a click: Off, Auto, In
   std::function<void(int track, SkPoint at)> onMonitorMenu;
+  // the recorder for a slot of an audio track (files/slot_sound.cpp)
+  std::function<void(const std::string& track, std::function<void(bool)> started)> soundStart;
+  std::function<void(std::function<void(SlotSound&&)>)> soundStop;
   std::function<void(int track, SkPoint at)> onArmMenu;     // right-click on a record button
   std::function<void(SkCanvas*, const SkRect& area)> recordOver;  // the running take, over the timeline
   // a note was played (MIDI keyboard, Push, keyboard piano), `age` seconds ago: Capture and Record hear it
@@ -732,6 +735,11 @@ class ArrangeScreen : public View, public ClipsHost {
   bool hArmed(const std::string& track) override { return armed(track); }
   void hArm(const std::string& track, bool on) override { arm(track, on); }
   SlotRec& hSlotRec() override { return fSlotRec; }
+  void hShowInDock(const std::string& track, const std::string& scene) override;
+  void hShowInClips(const std::string& track, const std::string& scene) override;
+  bool hSoundStart(const std::string& track, std::function<void(bool)> started) override;
+  void hSoundStop(std::function<void(SlotSound&&)> done) override;
+  void hPlayClips() override { clipOnly(); play(fCursor); }
   void hPref(const char* key, const std::string& value) override { if (onPref) onPref(key, value); }
   void hRestoreLoop() override { bool on; double a, b; if (loopNow(on, a, b)) fEngine->setLoop(on && !fLaunch.only(), a, b); }  // clip-only play never jumps
   void pressPlay();                                   // Play while only the dock's loops play: the song, from where it was

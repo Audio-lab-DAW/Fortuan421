@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "clips/slot_menu.h"
 #include "clips/slot_rec.h"
 #include "core/ui/widgets.h"
 #include "song/launcher.h"
@@ -44,6 +45,12 @@ struct ClipsHost {
   virtual bool hArmed(const std::string& track) = 0;  // its record button is on
   virtual void hArm(const std::string& track, bool on) = 0;
   virtual SlotRec& hSlotRec() = 0;
+  virtual void hShowInDock(const std::string& track, const std::string& scene) = 0;  // the slot beside the song
+  virtual void hShowInClips(const std::string& track, const std::string& scene) = 0;
+  // sound for a slot (the app's recorder): start answers when the input runs, stop hands over the take
+  virtual bool hSoundStart(const std::string& track, std::function<void(bool ok)> started) = 0;
+  virtual void hSoundStop(std::function<void(SlotSound&& take)> done) = 0;
+  virtual void hPlayClips() = 0;                     // starts the play position for launched clips alone
   virtual void hPref(const char* key, const std::string& value) = 0;
 };
 
@@ -70,20 +77,21 @@ class ClipsCanvas : public View {
   bool keyUp(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   void select(const std::string& track, const std::string& scene);
+  void show(const std::string& track, const std::string& scene);  // selects it and scrolls it into view
   std::string selTrack, selScene;    // the slot the clip box shows
   std::function<void()> onSelect;
   void beatTo(double beat);          // the playing cells' progress lines
   void dataChanged() { invalidate(); }
-  bool recordable(int col) const;    // an armed instrument track: its empty slots record
+  bool recordable(int col) const;    // an armed track: its empty slots record
   // geometry (tests drive the real pointer through these)
   static constexpr float kSceneW = 150, kHeadH = 44, kCellW = 108, kCellH = 44, kGap = 4;
   std::vector<int> cols() const;                       // track indexes of the columns
-  std::vector<int> rows() const;                       // scene indexes (the dock's scenes are not in the grid)
+  std::vector<int> rows() const;                       // scene indexes: the scenes, then the docked loops
   SkRect cellRect(int col, int row) const;
   SkRect sceneRect(int row) const;
   SkRect stopRect(int col) const;
   SkRect backRect(int col) const;
-  SkRect armRect(int col) const;     // the record button of an instrument track                      // beside Stop while the track is on the launcher
+  SkRect armRect(int col) const;     // the track's record button
   SkRect newSceneRect() const;
   float ox = 0, oy = 0;
 

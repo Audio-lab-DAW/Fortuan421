@@ -743,7 +743,7 @@ void installMoreCommands(AppCore& app) {
         for (const song::Section& x : s->sections) if (p >= x.start - 1e-6 && p < x.start + x.len - 1e-6) { lo = x.start; hi = x.start + x.len; name = x.name; break; }
         if (hi < 0) { a->window()->notify("Select some clips first, or put the playhead inside a section.", 0); return; }
       }
-      if (name.empty()) name = "Bars " + std::to_string((int)std::floor(lo / 4 + 1e-6) + 1) + " to " + std::to_string((int)std::floor((hi - 1e-6) / 4) + 1);
+      if (name.empty()) name = "Bars " + std::to_string(s->sigs.pos(lo).bar + 1) + " to " + std::to_string(s->sigs.pos(hi - 1e-6).bar + 1);
       int n = 0;
       if (s->captureScene(lo, hi, only, name, &n).empty()) { a->window()->notify("Nothing to capture there: no clips in that range.", 0); return; }
       a->hEdited(false);

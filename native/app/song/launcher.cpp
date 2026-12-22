@@ -51,8 +51,11 @@ Launcher::Point Launcher::next(double now, double q) const {
   if (!transport) return {std::max(0.0, now), fPass};
   const double soon = now + kLead * (fS ? fS->bpm : 120) / 60;
   if (q == 0) return map(soon, now);
-  const double step = q < 0 ? 1 : 4 * q;  // 4/4
-  return map(std::ceil(soon / step - 1e-6) * step, now);
+  if (q < 0) return map(std::ceil(soon - 1e-6), now);
+  if (!fS || fS->sigs.flat()) return map(std::ceil(soon / (4 * q) - 1e-6) * 4 * q, now);
+  const SigMap::Pos p = fS->sigs.pos(soon);  // a bar line of the song, counted in twos or fours from bar 1
+  const int step = std::max(1, (int)std::lround(q)), bar = p.bar + (p.in > 1e-6 ? 1 : 0);
+  return map(fS->sigs.barStart((bar + step - 1) / step * step), now);
 }
 
 // ---------------------------------------------------------------------------------------------------- what a track plays
@@ -158,6 +161,16 @@ bool Launcher::launch(const std::string& track, const std::string& scene, double
   if (!push(track, now)) return false;
   if (start && needTransport) needTransport();
   return true;
+}
+
+bool Launcher::launchAt(const std::string& track, const std::string& scene, double now, double pos) {
+  const SlotClip* c = fS ? fS->ses.slot(track, scene) : nullptr;
+  if (!c || !transport || !fS->fits(fS->trackIndex(track), *c)) return false;
+  fBeat = now;
+  const Point p = next(now, 0);
+  const double wait = p.at - now + (p.pass - fPass) * (fS->loopB - fS->loopA);
+  setSlot(track, scene, p, p.at - std::fmod(std::max(0.0, pos + wait), std::max(1 / 64.0, c->len)), now);
+  return push(track, now);
 }
 
 int Launcher::launchScene(const std::string& scene, double now) {
@@ -291,7 +304,7 @@ void Launcher::follow(const std::string& track, LaunchState& s, double now) {
   if (a == "stop") { s.stopQ = true; s.at = p.at; s.pass = p.pass; return; }
   std::vector<std::string> full;
   size_t i = 0;
-  for (const SesScene& x : fS->ses.scenes) if (fS->ses.slot(track, x.id)) { if (x.id == s.playing) i = full.size(); full.push_back(x.id); }
+  for (int r : fS->ses.order()) if (const SesScene& x = fS->ses.scenes[r]; fS->ses.slot(track, x.id)) { if (x.id == s.playing) i = full.size(); full.push_back(x.id); }
   if (full.empty()) return;
   std::string to = s.playing;
   if (a == "next") to = full[(i + 1) % full.size()];
