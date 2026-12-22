@@ -27,6 +27,12 @@ std::string low(std::string s) {
 std::string str(const fm::Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
 }  // namespace
 
+// Chord Match's note pads use the Push's key when their set has none
+SongModel::SongModel(ui::ArrangeScreen& arr) : fArr(arr) {
+  midiwin::hub().cm.pushKey = [this] { return midiwin::PadKey{keyRoot(), scale()}; };
+}
+SongModel::~SongModel() { midiwin::hub().cm.pushKey = nullptr; }
+
 std::string SongModel::idOf(int i) {
   auto* s = fArr.song();
   return s && i >= 0 && i < (int)s->tracks.size() ? s->tracks[i].id : std::string();

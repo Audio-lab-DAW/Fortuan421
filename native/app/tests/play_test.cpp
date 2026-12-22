@@ -182,6 +182,53 @@ int main(int argc, char** argv) {
     }
   }
   need(warped == 1 || audio == 0, "an audio clip was warped");
+  // task NTE: the note editor's wave ghost: one clip rendered in the background while the song stands; play never waits for it
+  {
+    int bt = -1, bc = -1;
+    for (int i = 0; i < (int)s.tracks.size() && bt < 0; ++i)
+      for (int k = 0; k < (int)s.tracks[i].clips.size(); ++k)
+        if (s.tracks[i].clips[k].midi && !s.tracks[i].clips[k].notes.empty() && !s.clipScene(i, k, 48000, "").empty()) { bt = i; bc = k; break; }
+    need(bt >= 0, "a clip to render alone");
+    if (bt >= 0) {
+      const fn::song::Clip& c = s.tracks[bt].clips[bc];
+      fn::song::Engine::BounceJob j;
+      j.scene = s.clipScene(bt, bc, 48000, "");
+      j.out = dir + "/ghost.wav";
+      j.from = c.start;
+      j.to = c.start + c.len;
+      j.background = true;
+      bool said = false, good = false;
+      std::string what;
+      auto go = [&] { said = good = false; e->bounce(j, dir, [&](bool o, std::string r) { said = true; good = o; what = r; }); };
+      auto wait = [&] { for (int i = 0; i < 1000 && !said; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); } };
+      go();
+      wait();
+      need(good && what.find("\"peak\":0,") == std::string::npos, "the clip alone is rendered and sounds");
+      if (!good) std::fprintf(stderr, "ghost: %s\n", what.c_str());
+      j.to = c.start + 4000;  // a long one: play comes in the middle
+      go();
+      std::this_thread::sleep_for(std::chrono::milliseconds(150));
+      e->play(4);
+      const auto p0 = std::chrono::steady_clock::now();
+      while (!e->playing() && std::chrono::steady_clock::now() - p0 < std::chrono::seconds(3)) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p0).count();
+      wait();
+      e->stop();
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+      e->play(4);
+      const auto p1 = std::chrono::steady_clock::now();
+      while (!e->playing() && std::chrono::steady_clock::now() - p1 < std::chrono::seconds(3)) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      const double ms1 = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p1).count();
+      need(e->playing() && ms < 100, "play starts at once and cancels it");
+      need(said && !good, "the cancelled render says so");
+      std::fprintf(stderr, "ghost: play after %.1f ms (%.1f without one), %s\n", ms, ms1, what.c_str());
+      go();
+      wait();
+      need(!good && e->playing(), "while the song plays it is refused, and the song goes on");
+      e->stop();
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+  }
 #if defined(__linux__)
   // task NTE: the Sing window's microphone. The null device's input plays an A (440 Hz): heard, in blocks with the song's beat
   {

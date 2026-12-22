@@ -115,9 +115,18 @@ std::string Hub::placeAt(const std::vector<uint64_t>& ids, int track, double bea
 
 void Hub::padDown(int x, int y, float vel) {
   if (cm.isChordPad(x, y)) padSel = cm.chordIndex(x, y);
-  cm.press(x, y, vel, fOut.get());
+  cm.press(x, y, vel, fOut.get(), now());
+  if (cm.nextDue() >= 0 && wakeIn) wakeIn(cm.nextDue() - now());
   repaintPush();
   cmbChanged();
+}
+void Hub::strumTick() {
+  if (cm.nextDue() < 0) return;
+  const double t = now();
+  const bool due = cm.nextDue() <= t;
+  cm.tick(t, fOut.get());
+  if (cm.nextDue() >= 0 && wakeIn) wakeIn(cm.nextDue() - t);
+  if (due) { repaintPush(); cmbChanged(); }
 }
 void Hub::padUp(int x, int y) {
   cm.release(x, y, fOut.get());
@@ -244,7 +253,24 @@ void registerCommands(frame::Registry& r, ui::Window& w, Hub& h) {
          [hp] { return hp->cm.hintsOn; }});
 }
 
+namespace {
+// wakes the hub when a strummed note is due; nothing runs while no note is waiting
+class StrumClock : public ui::View {
+ public:
+  explicit StrumClock(Hub& h) : fH(h) {
+    setHidden(true);
+    h.wakeIn = [this](double s) { wakeAt(now() + std::max(0.0, s)); };
+  }
+  ~StrumClock() override { fH.wakeIn = nullptr; }
+  void wake(double) override { fH.strumTick(); }
+
+ private:
+  Hub& fH;
+};
+}  // namespace
+
 void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) {
+  if (w.root()) w.root()->add<StrumClock>(h);
   static SongSink sink;
   if (arr) {
     sink.song = [arr] { return arr->song(); };

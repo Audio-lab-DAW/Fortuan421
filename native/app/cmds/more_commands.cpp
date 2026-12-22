@@ -685,7 +685,7 @@ void installMoreCommands(AppCore& app) {
       for (auto& id : a->selected()) if (a->openPianoRoll(id)) return;
       a->window()->notify("Select a MIDI clip", 0);
     }));
-  C("view.keyboard", "Keyboard piano on / off", "View", "keyboard piano qwerty keys pads play", [ap] { ap->keyPiano()->toggle(); }, [ap] { return ap->keyPiano()->on; });
+  C("view.keyboard", "Keyboard piano on / off", "View", "keyboard piano qwerty keys pads play", [ap] { ap->keyPiano()->toggle(); }, [ap] { return ap->keyPiano()->active(); });
   C("view.chordLane", "Chord lane on the timeline (show / hide)", "View", "chord lane", [A] { A->pianoRoll()->showChordRow(A->chordRow->hidden()); }, [A] { return !A->chordRow->hidden(); });
   C("chord.track", "Chord track and progressions…", "View", "chord track progression", [A] { A->pianoRoll()->openChords(); });
 

@@ -182,7 +182,7 @@ static void renderProject(float* L, float* R, int frames) {
             for (auto& n : g->nodes) if (n.inst) { n.inst->allNotesOff(0); n.chordClear(); for (int k = 0; k < 128; k++) if (n.liveHeld[k]) n.nOn(0, k, 0.8, -1, g->quantum, g->sr); }
         }
         const bool audible = E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load(std::memory_order_relaxed);   // alengine 0.17: or a track listens to the input
-        const bool keep = E.plugKeep.load(std::memory_order_relaxed) && !E.bouncing.load(std::memory_order_relaxed);   // task NB RL1 (an export shares the plug-ins)
+        const bool keep = E.plugKeep.load(std::memory_order_relaxed) && !exporting();   // task NB RL1 (an export shares the plug-ins)
         if (audible || keep || E.liveGain > 0.f) {   // task VKS: a tail that ends fades out (64 samples) instead of being cut
             g->liveOnly = true; E.wasLiveOnly = true;
             const long long pf = E.playFrame.load(std::memory_order_relaxed);

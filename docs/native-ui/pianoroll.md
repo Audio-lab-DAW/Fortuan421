@@ -126,3 +126,12 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - Follow (`t.chf`): `r` as text = the Follow window's patterns (`rh`), as a number = the quick menu's plain rhythm. `fit` keeps the written notes in the clip's `clnS`; Off puts them back (`leaveFollow`).
 - The lane is hidden by hand with `ArrangeScreen::chordRowOff`, else shown when the song has chords.
 - Chord Match (`midiwin/windows.cpp`): the right side edits the pad pressed last (`Hub::padSel`); `Hub::played` holds the chord last played on any keyboard, `detectChord` names it.
+
+## Velocity views, the wave ghost, small choices in the menus (restore part G7)
+
+- `pianoroll/wave_ghost.cpp`. Two buttons at the bottom left of the canvas (`PrCanvas::viewBtn`, `waveBtn`), as in the old app: how velocity is shown (`velView`: tabs as long as the notes, lines, stems, heat; `noteView`: plain, brightness, level line, heat colour) and the wave ghost (`waveMode`: off, behind the notes, behind each note, inside the notes; `waveAlpha`). A right-click on the Velocity button opens the first one too.
+- A press in the velocity lane takes the notes under the pointer (`velHits`: a note's start, or anywhere on its tab), selects them, and with selected ones among them changes only those.
+- The wave is one render of the clip alone (`Song::clipScene`: its instrument and note effects, no faders, no other effects), 0.45 s after the last change, only while the song stands and only when the scene differs from the last one. It is measured on a worker thread into 192 peaks a beat; the canvas draws it as one path when it paints anyway. A plug-in instrument is not rendered.
+- 421Thalamus: `"bg":true` on `bounce` (`BounceJob::background`). A background render is refused while the song plays and does not touch the output. Play, a reload, recording and a real export tell it to stop and never wait for it (`exportInWay`, `exporting` in `parts/state.inc`).
+- The notes menu uses the shared menu parts: headings and rows of small choices (grid, velocity set, fine step).
+- Caps Lock: the platform calls `AppCore::capsLock(lit)` with every key and when the app comes to the front; `KeyPiano::active()` = the button or Caps Lock. It is not one of the modifier bits, because shortcuts match those exactly. The web preview does not report it.

@@ -226,7 +226,8 @@ void PianoRoll::buildPicBar() {
   fPicChord = pill(Ic::Chord, "none", true, nullptr, "Chords: one key of the keyboard piano plays a chord of the key, or Chord Match");
   fPicChord->onClick = [this, below] { keyMenu(below(fPicChord)); };
   bar->add<PicSep>(); ++fPicSeps;
-  fPicVel = pill(Ic::Bars, "", false, [this] { velLane = !velLane; refreshBar(); fCanvas->invalidate(); }, "Show the velocity lane under the notes");
+  fPicVel = pill(Ic::Bars, "", false, [this] { velLane = !velLane; refreshBar(); fCanvas->invalidate(); }, "Show the velocity lane under the notes · right-click: how velocity is shown");
+  fPicVel->onRightClick = [this, below] { viewMenu(below(fPicVel)); };
   Button* q = pill(Ic::Quantize, "", false, [this] { quantize(); }, "Quantize the selected notes, or all (Q) · right-click: Quantize settings");
   q->onRightClick = [this] { openQuantize(); };
   pill(Ic::Dots, "", false, [this] { openQuantize(); }, "Quantize settings: grid, strength, swing, keep the feel (Shift+Q)");

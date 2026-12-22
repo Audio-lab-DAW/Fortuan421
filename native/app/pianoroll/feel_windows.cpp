@@ -672,7 +672,7 @@ void PianoRoll::laneMenu(SkPoint at) {
   const Value cc = S ? S->clipValue(clipId).get("cc") : Value();
   auto used = [&](const std::string& k) { return cc.isObj() && cc.get(k.c_str()).size() > 0; };
   auto row = [&](const std::string& k) { return choice((used(k) ? "● " : "") + pr::ccName(k), k == laneKey, [this, k] { setLane(k); }); };
-  auto head = [](const char* l) { MenuItem m; m.label = l; m.disabled = true; return m; };
+  auto head = [](const char* l) { MenuItem m; m.label = l; m.head = true; return m; };
   std::vector<MenuItem> it;
   std::vector<std::string> all = {"pb"};
   for (int i = 0; i < 128; ++i) all.push_back(std::to_string(i));

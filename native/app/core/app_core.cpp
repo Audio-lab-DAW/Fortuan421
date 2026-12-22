@@ -781,6 +781,8 @@ void AppCore::pinch(const PinchEvent& e) {
   fUi.scroll(s);
 }
 
+void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit); }
+
 void AppCore::key(const KeyEvent& e) {
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   if (fKeys && !fUi.keyCapture && (!e.down || !((fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen())) && fKeys->keyEvent(e)) return;

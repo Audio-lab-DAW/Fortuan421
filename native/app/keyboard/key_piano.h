@@ -50,6 +50,8 @@ class KeyPiano : public View {
 
   void toggle();           // the transport's keyboard button: on / off, or show it again when hidden
   void setPower(bool on);
+  void capsLock(bool on);  // Caps Lock switches the keyboard on too, for as long as it is lit
+  bool active() const { return on || fCaps; }
   void hide();
   bool keyEvent(const KeyEvent& e);  // true = a note, the octave or a release was played
   void releaseAll();
@@ -80,6 +82,7 @@ class KeyPiano : public View {
   std::vector<MenuItem> scaleMenu(), chordMenu();
   ArrangeScreen* fA;
   std::vector<Held> fHeld;
+  bool fCaps = false;
   std::string fNames[kp::kKeys + 1];
   View *fHead, *fBody, *fGrip, *fEdge;
   Toggle* fPower;

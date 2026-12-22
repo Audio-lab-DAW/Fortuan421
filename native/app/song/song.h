@@ -352,6 +352,9 @@ class Song {
   // (written by writeAudio); "" = audio tracks go without clips.
   std::string sceneJson(double sampleRate, const std::string& audioDir) const;
   // the same with only these tracks audible (a stem export: every other track is muted, group and return buses stay)
+  // one MIDI clip alone, as its instrument plays it: no other tracks, faders or effects (only what changes the notes);
+  // "" when there is nothing to hear, *plugin = its instrument is a plug-in (which can't play twice at once)
+  std::string clipScene(int track, int clip, double sampleRate, const std::string& audioDir, bool* plugin = nullptr) const;
   std::string sceneJsonOnly(double sampleRate, const std::string& audioDir, const std::vector<std::string>& trackIds) const;
 
   // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC

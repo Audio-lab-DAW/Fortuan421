@@ -457,7 +457,7 @@ bool KeyPiano::keyEvent(const KeyEvent& e) {
   }
   if (e.mods & (kPrimary | kCtrl | kCmd)) releaseAll();  // the Mac does not tell when a letter goes up while Cmd is down
   if (!fA->song() || (e.mods & (kPrimary | kAlt | kCtrl | kCmd))) return false;
-  if (!on || !power) return false;
+  if (!active() || !power) return false;
   if (e.key == Key::Up || e.key == Key::Down) {
     if (window() && window()->topLayer()) return false;  // an open menu or window uses the arrows itself
     octave = std::clamp(octave + (e.key == Key::Up ? 1 : -1), 0, 7);
@@ -482,10 +482,10 @@ bool KeyPiano::keyEvent(const KeyEvent& e) {
 }
 
 void KeyPiano::toggle() {
-  if (on && !shown) shown = true;
+  if (active() && !shown) shown = true;
   else {
     on = !on;
-    if (on) { power = true; shown = true; } else releaseAll();
+    if (on) { power = true; shown = true; } else if (!fCaps) releaseAll();
   }
   if (on && window()) {
     song::Song* S = fA->song();
@@ -503,6 +503,14 @@ void KeyPiano::setPower(bool v) {
   if (!v) releaseAll();
   changed();
   if (window()) window()->notify(v ? "Keyboard piano on: your keys play notes again." : "Keyboard piano off: your keys work as shortcuts again. The window stays open.", 0);
+}
+
+void KeyPiano::capsLock(bool lit) {
+  if (lit == fCaps) return;
+  fCaps = lit;
+  if (!on) { if (lit) power = true; else releaseAll(); }
+  refresh();  // not saved: the key itself holds this state
+  if (onState) onState();
 }
 
 void KeyPiano::hide() {
@@ -548,9 +556,9 @@ void KeyPiano::moveTo(float x, float y, bool snap) {
 }
 
 void KeyPiano::refresh() {
-  setHidden(!on || !shown);
+  setHidden(!active() || !shown);
   const bool bare = compact || pin;
-  if (!on || !window()) return;
+  if (!active() || !window()) return;
   fPower->setOn(power, false);
   const char* sn = kp::scales()[cfg.scale].name;
   fScale->setText(cfg.lock ? std::string(kNN[cfg.root]) + " " + sn + (cfg.inKey ? "" : " · chromatic") : "Scale");
@@ -561,7 +569,7 @@ void KeyPiano::refresh() {
   std::string name = "select an instrument track";
   const std::vector<std::string> t = targets();
   if (S && !t.empty()) for (auto& k : S->tracks) if (k.id == t[0]) name = k.name;
-  fInfo->setText(!power ? "off: keys play nothing" : name + " · " + noteLabel(octave * 12) + " to " + noteLabel(octave * 12 + 31));
+  fInfo->setText(!power ? "off: keys play nothing" : name + " · " + noteLabel(octave * 12) + " to " + noteLabel(octave * 12 + 31) + (fCaps ? " · Caps Lock" : ""));
   fOct->setText(noteLabel(octave * 12));
   for (int i = 0; i < 3; ++i) fMode[i]->setOn(mode == i);
   fCompact->setText(compact ? "Full size" : "Compact");

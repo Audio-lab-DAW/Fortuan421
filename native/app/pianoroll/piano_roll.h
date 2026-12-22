@@ -9,6 +9,7 @@
 // A drag edits the working copy; the song gets one undo step on release (Song::setClipNotes).
 #pragma once
 #include <array>
+#include <future>
 #include <set>
 #include <string>
 #include <vector>
@@ -68,6 +69,10 @@ class PianoRoll : public View {
   int root = 0;                  // key: C
   int scale = 0;                 // index in pr::scales() (0 = chromatic: no marks)
   bool velLane = true, noteSound = true, keysOn = false, chords = false, scaleLock = false;
+  int velView = 0;               // the velocity lane: 0 tabs as long as the notes, 1 lines, 2 stems, 3 heat
+  int noteView = 0;              // velocity on the notes: 0 plain, 1 brightness, 2 level line, 3 heat colour
+  int waveMode = 0;              // the wave ghost: 0 off, 1 behind the notes, 2 behind each note, 3 inside the notes
+  double waveAlpha = 0.13;
   int octave = 5;                // keyboard piano: the Z/X octave (C5 = 60)
   double lastVel = 0.8;          // new notes: the velocity of the last note clicked or drawn
   // what each tool's right-click menu sets (the page's UI.prtm, tools.cpp)
@@ -128,6 +133,17 @@ class PianoRoll : public View {
   std::vector<MenuItem> stampItems();
   std::vector<MenuItem> nudgeItems();
   void openQuantize();
+  // ---- bottom left (wave_ghost.cpp): how velocity is shown, and the sound of the clip drawn with the notes
+  std::vector<MenuItem> viewItems();
+  std::vector<MenuItem> waveItems();
+  void viewMenu(SkPoint at);
+  void waveMenu(SkPoint at);
+  void setWave(int mode);
+  bool waveReady() const { return !fWave.pk.empty() && fWave.clip == clipId; }
+  int waveRuns() const { return fWave.runs; }
+  float wavePeak(double b0, double b1, bool linear) const;  // the loudest between two clip beats, 0..1
+  bool tick(double now) override;
+  void wake(double now) override;
   // ---- the old bar's second half: menus and windows for the notes (task NTE)
   std::vector<MenuItem> fxItems(int group);  // 0 Timing, 1 Length, 2 Shape
   void openFeel(int tab);                    // 0 Groove pool, 1 Humanize, 2 Chords; again closes it
@@ -308,6 +324,19 @@ class PianoRoll : public View {
   int fPicSeps = 0;
   StepGrid* fSteps = nullptr;
   void write(const char* label, bool live);
+  struct WavePeaks {
+    std::vector<float> pk, lin;  // 192 a beat from clip beat `off`; lin = straight, pk = with a gentle curve
+    std::string key, clip;
+    double off = 0;
+  };
+  struct WaveGhost : WavePeaks {
+    bool want = false, busy = false, plugin = false;
+    double due = 0;
+    int runs = 0, fails = 0;
+    std::future<WavePeaks> done;
+  } fWave;
+  void waveTouch();
+  void waveRun();
   void buildFxBar();
   void refreshFxBar();
   void loadLane();
@@ -328,6 +357,8 @@ class PianoRoll : public View {
   std::vector<std::pair<Key, std::vector<int>>> fHeld;
   std::vector<int> fHear;
 };
+
+SkColor velHeat(double v);  // a velocity as a colour, blue (soft) to red (loud)
 
 class PrCanvas : public View {
  public:
@@ -369,11 +400,20 @@ class PrCanvas : public View {
   int noteAt(SkPoint p) const;      // topmost note under p, -1 = none
   int pressedKey = -1;
   bool needFit = false;             // fit on the next paint (the size is known only after layout)
-  int notesDrawn = 0, ghostsDrawn = 0, chordsDrawn = 0, paints = 0;
+  int notesDrawn = 0, ghostsDrawn = 0, chordsDrawn = 0, paints = 0, waveDrawn = 0;
+  SkRect viewBtn() const;           // bottom left: how velocity is shown (empty = no room)
+  SkRect waveBtn() const;           // the wave ghost's button
 
  private:
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);
   void drawVel(SkCanvas* c, const Ctx& x);
+  void drawVelBars(SkCanvas* c, const Ctx& x);
+  void drawViewBtns(SkCanvas* c, const Ctx& x);
+  bool viewBtnDown(SkPoint p);
+  void drawWaveBehind(SkCanvas* c, float gb);
+  void drawWaveIn(SkCanvas* c, const SkRect& r);
+  void drawLevelLine(SkCanvas* c, const SkRect& r, double v);
+  std::vector<int> velHits(float px) const;
   void drawChords(SkCanvas* c, const Ctx& x);
   void drawClipTop(SkCanvas* c, const Ctx& x);   // in clip: the clip's name strip and the bar ruler with chord names
   void drawClipKeys(SkCanvas* c, const Ctx& x, float gb);

@@ -26,7 +26,7 @@ static std::string clipsCmd(const Msg& m) {
     BusGraph* g = E.graph;
     auto refuse = [](const std::string& why) { E.clipRefused++; return "\"ok\":false,\"reload\":true,\"error\":" + jstr(why); };
     if (!g || E.source.load() != 4) return refuse("no project");
-    if (E.bouncing.load()) return refuse("exporting");
+    if (exportInWay()) return refuse("exporting");
     const int k = g->find(m.str("n")); if (k < 0) return refuse("no track " + m.str("n"));
     const BusNode& nd = g->nodes[k];
     if (!nd.nx.empty()) return refuse("the track plays slides or pressure lanes");

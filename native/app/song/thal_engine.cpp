@@ -295,10 +295,11 @@ class ThalEngine : public Engine {
   void bounce(const BounceJob& j, const std::string& dir, std::function<void(bool, std::string)> done) override {
     std::string scene = dir + "/export-scene.json";
     { std::ofstream f(scene, std::ios::binary); f << lineScene(j.scene, fMap); }
-    fProgress = 0;
+    if (!j.background) fProgress = 0;
     ask("{\"cmd\":\"bounce\",\"scene\":\"" + esc(scene) + "\",\"out\":\"" + esc(j.out) + "\",\"from\":" + num(fMap.line(j.from)) + ",\"to\":" +
             num(fMap.line(j.to)) + ",\"tail\":" + num(j.tail) + ",\"rate\":" + num(j.rate) +
-            (j.autoList.empty() ? std::string() : ",\"auto\":\"" + esc(lineAuto(j.autoList, fMap)) + "\"") + "}",
+            (j.autoList.empty() ? std::string() : ",\"auto\":\"" + esc(lineAuto(j.autoList, fMap)) + "\"") +
+            (j.background ? ",\"bg\":true}" : "}"),
         std::move(done));
   }
   double bounceProgress() const override { return fProgress; }

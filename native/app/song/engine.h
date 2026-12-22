@@ -159,7 +159,8 @@ class Engine {
   // ---- export (stage 16): renders a scene offline into a stereo 32-bit float WAV (out) at `rate`, from beat `from` to beat
   // `to` plus `tail` seconds. Playback stops first. done(ok, the engine's answer as JSON text) comes from poll().
   // autoList: the automation and modulators it plays (Song::autoListJson); "" = the ones that play now
-  struct BounceJob { std::string scene, out, autoList; double from = 0, to = 0, tail = 0, rate = 48000; };
+  // background: a picture made while the song stands; refused while it plays, and cancelled by play, a reload or an export
+  struct BounceJob { std::string scene, out, autoList; double from = 0, to = 0, tail = 0, rate = 48000; bool background = false; };
   virtual void bounce(const BounceJob& job, const std::string& workDir, std::function<void(bool, std::string)> done) {
     (void)job; (void)workDir; done(false, "this engine cannot export");
   }

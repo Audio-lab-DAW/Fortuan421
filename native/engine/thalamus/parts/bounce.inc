@@ -10,7 +10,10 @@ static bool wavFloatHeader(FILE* f, int sr, uint32_t frames) {
     return ok;
 }
 static std::string bounceStart(const Msg& m, const std::string& re) {
-    if (E.bouncing.load()) return "\"ok\":false,\"error\":\"an export is already running\"";
+    if (exportInWay()) return "\"ok\":false,\"error\":\"an export is already running\"";
+    if (E.bounceThread.joinable()) E.bounceThread.join();   // done, or a background one that just got told to stop
+    const bool bg = m.flag("bg");   // task NTE: a picture made while the song stands; whatever the user does next wins
+    if (bg && E.playing.load()) return "\"ok\":false,\"playing\":true,\"error\":\"playing\"";
     const std::string scene = m.str("scene").empty() ? E.projPath : m.str("scene"), outp = m.str("out");
     if (scene.empty()) return "\"ok\":false,\"error\":\"no project to export\"";
     if (outp.empty()) return "\"ok\":false,\"error\":\"out (the file to write) is missing\"";
@@ -48,12 +51,12 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
     // playback stops (a VST3 plug-in is shared by the playing project and this copy: never both at once): the 5 ms fade,
     // then the device's thread is taken off the project and put back on it stopped (silence, the graph not touched)
     if (E.playing.load()) { E.stopReq = true; for (int i = 0; i < 100 && E.playing.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1)); std::this_thread::sleep_for(std::chrono::milliseconds(12)); }
-    E.bouncing = true; E.bounceCancel = false;
-    { const int was = E.source.load(); quiesce(); E.playing = false; E.stopReq = false; E.fade = 0; E.source = was; E.outPub = -1; }
+    E.bounceBg = bg; E.bouncing = true; E.bounceCancel = false;
+    if (!bg) { const int was = E.source.load(); quiesce(); E.playing = false; E.stopReq = false; E.fade = 0; E.source = was; E.outPub = -1; }
     if (E.bounceThread.joinable()) E.bounceThread.join();
     std::string sk = "["; for (size_t i = 0; i < skipped.size(); i++) sk += (i ? "," : "") + jstr(skipped[i]); sk += "]";
     BusGraph* G = g.release();
-    E.bounceThread = std::thread([G, AS, XT, f, f0, n, re, outp, sk, amiss, loadMs]() {
+    E.bounceThread = std::thread([G, AS, XT, f, f0, n, re, outp, sk, amiss, loadMs, bg]() {
         al::npsg::quiet() = true;   // task NP 21: an export never reports read-outs
         auto t1 = std::chrono::steady_clock::now(), tp = t1;
         const int Q = G->quantum; const long long lat = G->sourceDelay();
@@ -75,7 +78,7 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
             }
             if (io.size() >= 8192 * 2) { if (fwrite(io.data(), 4, io.size(), f) != io.size()) { ok = false; break; } io.clear(); }
             const auto now = std::chrono::steady_clock::now();
-            if (std::chrono::duration<double>(now - tp).count() > 0.2) { tp = now; say("{\"ev\":\"bounce\",\"done\":" + jnum(std::round((double)done / (double)n * 1000) / 1000) + "}"); }
+            if (!bg && std::chrono::duration<double>(now - tp).count() > 0.2) { tp = now; say("{\"ev\":\"bounce\",\"done\":" + jnum(std::round((double)done / (double)n * 1000) / 1000) + "}"); }
         }
         if (ok && !cancelled && !io.empty() && fwrite(io.data(), 4, io.size(), f) != io.size()) ok = false;
         ok = fclose(f) == 0 && ok;

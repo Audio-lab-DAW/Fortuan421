@@ -125,6 +125,7 @@ class SimEngine : public Engine {
     for (auto& f : q) f();
   }
   void bounce(const BounceJob& j, const std::string&, std::function<void(bool, std::string)> done) override {
+    if (j.background && fPlaying) { fLater.push_back([=] { done(false, "\"ok\":false,\"playing\":true"); }); return; }
     fPlaying = false;
     const double secs = (fMap.on() ? fMap.span(j.from, j.to) : (j.to - j.from) * 60.0 / fBpm) + j.tail;
     const bool ok = j.to > j.from && toneWav(j.out, secs, j.rate);

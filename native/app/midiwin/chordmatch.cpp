@@ -443,7 +443,7 @@ std::vector<int> easyNotes(const Chord& c, const ScaleKey& K) {
   return out;
 }
 
-PadNote melodyPad(const ChordSet& s, const Chord& c, int x, int y, int oct) {
+PadNote melodyPad(const ChordSet& s, const Chord& c, int x, int y, int oct, const PadKey* push) {
   PadNote p;
   const SetCfg& cf = s.cfg;
   std::map<int, int> rl;
@@ -457,8 +457,9 @@ PadNote melodyPad(const ChordSet& s, const Chord& c, int x, int y, int oct) {
   };
   if (cf.fit == "scale" || cf.fit == "safe") {
     const ScaleDef* d = cf.ks.empty() ? nullptr : scaleDef(cf.ks);
-    const std::vector<int>& st = d ? d->steps : scaleDef("major")->steps;
-    int kr = d ? cf.kr : 0, L = (int)st.size(), k = y * (L > 5 ? 3 : 2) + x;
+    if (push && push->steps.empty()) push = nullptr;
+    const std::vector<int>& st = d ? d->steps : push ? push->steps : scaleDef("major")->steps;
+    int kr = d ? cf.kr : push ? push->r : 0, L = (int)st.size(), k = y * (L > 5 ? 3 : 2) + x;
     int m = 12 * (oct + 2 + cf.mo) + kr + 12 * (k / L) + st[k % L];
     if (cf.fit == "safe" && !rl.count(pcOf(m)) && rl.count(pcOf(m + 11))) m--;  // the avoid note plays the chord note under it
     if (m < 0 || m > 127) return p;
@@ -626,7 +627,53 @@ std::map<int, int> ChordMatch::hintMap() const {
   return hints(current(), fCur, rows());
 }
 
-void ChordMatch::press(int x, int y, float vel, PadSink* out) {
+PadNote ChordMatch::note(int x, int y, const Chord& c) const {
+  const SetCfg& cf = current().cfg;
+  PadKey K;
+  if (pushKey && cf.ks.empty() && (cf.fit == "scale" || cf.fit == "safe")) K = pushKey();
+  return melodyPad(current(), c, x, y, 2, &K);
+}
+
+void ChordMatch::step(int d) {
+  ChordSet& s = editable();
+  for (int i = 0; i < kChordPads; ++i) {
+    if (!s.has[i]) continue;
+    const int p = std::clamp(s.ch[i].o * 12 + s.ch[i].r + d, 0, 107);
+    s.ch[i].o = p / 12;
+    s.ch[i].r = p % 12;
+  }
+  if (!s.cfg.ks.empty()) s.cfg.kr = pcOf(s.cfg.kr + d);
+}
+
+void ChordMatch::spread(int key, const std::vector<int>& ns, float vel, int ms, PadSink* out, double now) {
+  auto& down = fDown[key];
+  for (size_t j = 0; j < ns.size(); ++j) {
+    if (j && ms > 0) { fDue.push_back({now + (double)j * ms / 1000, key, ns[j], vel}); continue; }
+    down.push_back(ns[j]);
+    if (out) out->note(key >= 64 ? 0 : 1, ns[j], vel, true);
+  }
+  std::stable_sort(fDue.begin(), fDue.end(), [](const Due& a, const Due& b) { return a.t < b.t; });
+}
+
+void ChordMatch::tick(double now, PadSink* out) {
+  while (!fDue.empty() && fDue.front().t <= now) {
+    const Due d = fDue.front();
+    fDue.erase(fDue.begin());
+    fDown[d.key].push_back(d.m);
+    if (out) out->note(d.key >= 64 ? 0 : 1, d.m, d.vel, true);
+  }
+}
+
+void ChordMatch::stop(int key, PadSink* out) {
+  fDue.erase(std::remove_if(fDue.begin(), fDue.end(), [key](const Due& d) { return d.key == key; }), fDue.end());
+  auto it = fDown.find(key);
+  if (it == fDown.end()) return;
+  const std::vector<int> ns = std::move(it->second);
+  fDown.erase(it);
+  if (out) for (int m : ns) out->note(key >= 64 ? 0 : 1, m, 0, false);
+}
+
+void ChordMatch::press(int x, int y, float vel, PadSink* out, double now) {
   if (x < 0 || x > 7 || y < 0 || y > 7) return;
   const ChordSet& s = current();
   int pad = y * 8 + x;
@@ -634,38 +681,28 @@ void ChordMatch::press(int x, int y, float vel, PadSink* out) {
     int i = chordIndex(x, y);
     if (!s.has[i]) return;
     // one chord sounds at a time: the one before stops
-    for (auto it = fDown.begin(); it != fDown.end();) {
-      if (it->first >= 64) {
-        if (out) for (int m : it->second) out->note(0, m, 0, false);
-        it = fDown.erase(it);
-      } else ++it;
-    }
+    for (int k = 64; k < 128; ++k) stop(k, out);
     std::vector<int> ns;
     for (int m : chordNotes(s.ch[i], s.cfg.vo, fLastV)) if (m >= 0 && m <= 127) ns.push_back(m);
     fLastV = ns;
     fCur = fHeld = i;
-    fDown[64 + pad] = ns;
-    if (out) for (int m : ns) out->note(0, m, vel, true);
+    spread(64 + pad, ns, vel, std::clamp(s.cfg.cs, 0, 250), out, now);
     return;
   }
   const Chord* c = harm();
   if (!c) return;
-  PadNote p = melodyPad(s, *c, x, y);
+  PadNote p = note(x, y, *c);
   if (p.m < 0) return;
-  std::vector<int> ns = p.ns.empty() ? std::vector<int>{p.m} : p.ns;
-  fDown[pad] = ns;
-  if (out) for (int m : ns) out->note(1, m, vel, true);
+  stop(pad, out);
+  if (p.ns.empty()) spread(pad, {p.m}, vel, 0, out, now);
+  else spread(pad, p.ns, vel, std::clamp(s.cfg.ms, 5, 250), out, now);
 }
 
 void ChordMatch::release(int x, int y, PadSink* out) {
   int pad = y * 8 + x;
-  for (int key : {pad, 64 + pad}) {
-    auto it = fDown.find(key);
-    if (it == fDown.end()) continue;
-    if (out) for (int m : it->second) out->note(key >= 64 ? 0 : 1, m, 0, false);
-    fDown.erase(it);
-    if (key >= 64) fHeld = -1;
-  }
+  if (fDown.count(64 + pad)) fHeld = -1;
+  stop(pad, out);
+  stop(64 + pad, out);
 }
 
 std::array<PadLook, 64> ChordMatch::look() const {
@@ -700,7 +737,7 @@ std::array<PadLook, 64> ChordMatch::look() const {
   bool fl = flatNames(s.cfg);
   for (int y = 0; y < 8 - R; ++y)
     for (int x = 0; x < 8; ++x) {
-      PadNote n = melodyPad(s, *c, x, y);
+      PadNote n = note(x, y, *c);
       PadLook& p = L[y * 8 + x];
       if (n.m < 0) continue;
       p.color = hc;

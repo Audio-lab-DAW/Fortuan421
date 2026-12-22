@@ -45,6 +45,8 @@
 //   compensation's lead is cut off, so the file starts on the beat. Playback stops first; 'play' and 'project' are
 //   refused while it runs ("exporting"); status and the knobs go on. Progress: {"ev":"bounce","done":0.4}. Answered when
 //   the file is written. {"cmd":"bouncecancel"} stops it (the answer then says "cancelled").
+//   "bg":true (task NTE, the note editor's sound wave): only while the song stands ("playing" is refused), the output is
+//   not touched, no progress lines; play, a reload, recording or a real export cancel it and go ahead.
 // alengine 0.12 (task NB, recording): {"cmd":"input","on":true,"uid":"..."} opens an input (the default input without uid; it
 //   must run at the output's rate); {"cmd":"record","dir":"/...","tracks":"[{\"id\":\"t3\",\"ch\":[0,1]}]"} arms tracks (ch: one
 //   input channel for mono, two for stereo, from 0). While armed and playing every armed track records into its own
@@ -668,7 +670,7 @@ std::string devicesLine() {
 // The typed calls hold the command lock, as a command line does (the latency watcher reloads between commands).
 std::string loadProject(const std::string& scenePath) {
     std::lock_guard<std::mutex> l(E.cmdM);
-    if (E.bouncing.load()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
+    if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
     return ::loadProject(scenePath);
 }
 std::string openOutput(const std::string& uid, double rate, int buffer) {

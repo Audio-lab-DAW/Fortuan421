@@ -74,7 +74,8 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   fKeyBtn = bar->add<Button>("Key: none", [this] { SkRect r = fKeyBtn->winRect(); keyMenu({r.left(), r.bottom() + 2}); });
   fKeyBtn->tip = "The song's key and scale: rows outside it are darker, notes outside it get a mark";
   fVelBtn = bar->add<Button>("Velocity", [this] { velLane = !velLane; refreshBar(); fCanvas->invalidate(); });
-  fVelBtn->tip = "Show the velocity lane under the notes";
+  fVelBtn->tip = "Show the velocity lane under the notes · right-click: how velocity is shown";
+  fVelBtn->onRightClick = [this] { SkRect r = fVelBtn->winRect(); viewMenu({r.left(), r.bottom() + 2}); };
   fSndBtn = bar->add<Button>("Sound", [this] { noteSound = !noteSound; refreshBar(); });
   fSndBtn->tip = "Hear notes while you draw and move them (the keys at the left always sound)";
   fLinkBtn = bar->add<Button>("Link", [this] { link = !link; refreshBar(); if (link) syncFromArrange(); });
@@ -213,6 +214,7 @@ void PianoRoll::loadNotes() {
   ++stats.loads;
   loadLane();
   if (fCanvas) fCanvas->invalidate();
+  waveTouch();
   notesChanged();
 }
 
@@ -262,6 +264,7 @@ void PianoRoll::write(const char* label, bool live) {
     fS->edited(true);
   }
   fCommitting = false;
+  waveTouch();
   int ti, ci;
   if (S->findClip(clipId, ti, ci)) { clipLen = S->tracks[ti].clips[ci].len; }
   fCanvas->invalidate();
@@ -828,6 +831,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     bool bar = std::fabs(sb / 4 - std::round(sb / 4)) < 1e-6, beat = std::fabs(sb - std::round(sb)) < 1e-6;
     c->drawLine(gx, RUL, gx, gb, bar ? pB : beat ? pb : pm);
   }
+  drawWaveBehind(c, gb);
   // ghost notes of the picked tracks (song time mapped into this clip's beats)
   ghostsDrawn = 0;
   if (song::Song* S = fR->screen()->song(); S && !fR->ghostTracks.empty()) {
@@ -860,17 +864,23 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     const bool s = i < fR->sel.size() && fR->sel[i];
     SkColor base = n.m ? 0xff6b6e78 : fR->color;
     SkColor fill = mix(base, 0xff101014, float(0.45 + 0.55 * n.v));
+    if (fR->noteView == 1) fill = mix(base, 0xff101014, float(0.28 + 0.72 * n.v));
+    if (fR->noteView == 3 && !n.m) fill = base = velHeat(n.v);
     if (s) fill = mix(fill, 0xffffffff, 0.72f);
     if (pic) {  // the page's notes in the clip: bright, slightly rounded, no velocity bar
       // mix(a, b, t): t = share of a
-      SkColor pf = n.m ? withAlpha(mix(base, 0xff101014, 0.5f), 0.4f) : s ? mix(0xffffffff, base, 0.6f) : mix(base, 0xff101014, float(0.7 + 0.3 * n.v));
+      SkColor pf = n.m ? withAlpha(mix(base, 0xff101014, 0.5f), 0.4f) : s ? mix(0xffffffff, base, 0.6f) : mix(base, 0xff101014, fR->noteView == 1 ? float(0.28 + 0.72 * n.v) : float(0.7 + 0.3 * n.v));
       c->drawRoundRect(r, 1.5f, 1.5f, fillP(pf));
+      drawWaveIn(c, r);
+      if (fR->noteView == 2) drawLevelLine(c, r, n.v);
       if (s) c->drawRoundRect(r.makeInset(0.5f, 0.5f), 1.5f, 1.5f, [] { SkPaint q = lineP(0xffffffff, 1.2f); q.setAntiAlias(true); return q; }());
       if (mask != 0xFFF && !pr::inScale(n.p, fR->root, mask)) c->drawCircle(r.left() + 3.5f, r.centerY(), 2.2f, fillP(th.rec));
       drawMarks(c, x, n, r, s);
       continue;
     }
     c->drawRect(r, fillP(n.m ? withAlpha(fill, 0.35f) : fill));
+    drawWaveIn(c, r);
+    if (fR->noteView == 2) drawLevelLine(c, r, n.v);
     // velocity as a bar along the top
     c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width() * float(n.v), 1.5f), fillP(withAlpha(0xffffffff, 0.55f)));
     if (s) c->drawRect(r.makeInset(0.5f, 0.5f), lineP(0xffffffff, 1.2f));  // the selection light
@@ -898,6 +908,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     drawClipTop(c, x);
     if (fR->velLane) drawVel(c, x);
     drawClipKeys(c, x, gb);  // after the lane: the Velocity toggle sits over its label
+    drawViewBtns(c, x);
     return;
   }
   // ruler
@@ -918,6 +929,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   c->drawLine(KEYW, RUL - 0.5f, W, RUL - 0.5f, lineP(th.line));
   drawKeys(c, x, gb);
   if (fR->velLane) drawVel(c, x);
+  drawViewBtns(c, x);
 }
 
 // slide and pressure (n.nex), ratchet cuts, chance (a dotted top edge with its percentage) and condition
@@ -1042,17 +1054,7 @@ void PrCanvas::drawVel(SkCanvas* c, const Ctx& x) {
   if (fR->laneKey != "vel") { drawCc(c, x); return; }
   c->save();
   c->clipRect(SkRect::MakeLTRB(KEYW, top + 1, W, bounds().height()));
-  const float lh = laneH(), h = lh - 10;
-  const auto& N = fR->notes;
-  for (size_t i = 0; i < N.size(); ++i) {
-    float nx = xOf(N[i].s);
-    if (nx < KEYW - 4 || nx > W) continue;
-    bool s = i < fR->sel.size() && fR->sel[i];
-    float vy = top + 5 + h * float(1 - N[i].v);
-    SkColor col = s ? 0xffffffff : N[i].m ? 0xff6b6e78 : fR->color;
-    c->drawLine(nx + 0.5f, top + lh - 4, nx + 0.5f, vy, lineP(col, 1.5f));
-    c->drawCircle(nx + 0.5f, vy, 2.8f, fillP(col));
-  }
+  drawVelBars(c, x);
   c->restore();
 }
 
@@ -1106,6 +1108,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
     fIdx = -1;
     fG = G::None;
     const bool lane = R->velLane;
+    if (viewBtnDown(p)) return true;
     if (lane && e.button == 0 && laneBtn().contains(p.x(), p.y())) { const SkRect b = laneBtn(); R->laneMenu({winRect().left() + b.left(), winRect().top() + b.bottom() + 2}); return true; }
     if (lane && e.button == 0 && std::fabs(p.y() - gridBottom()) < 5 && !(R->inClip && p.x() < KEYW)) { fG = G::LaneH; fH0 = laneH(); return true; }
     // in clip: Fold over the keys, Velocity under them
@@ -1151,15 +1154,13 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
       if (e.clicks >= 2) {  // a double-click: back to the default velocity
         N = fBase;
         bool any = false;
-        for (size_t i = 0; i < N.size(); ++i) if (std::fabs(xOf(N[i].s) - p.x()) < 5 && std::fabs(N[i].v - 0.8) > 1e-6) { N[i].v = 0.8; any = true; }
+        for (int i : velHits(p.x())) if (std::fabs(N[i].v - 0.8) > 1e-6) { N[i].v = 0.8; any = true; }
         if (any) R->commit("Velocity");
         return true;
       }
-      if (e.mods & kShift) {  // Shift adds the notes under the pointer to the selection
-        std::vector<int> ix;
-        for (size_t i = 0; i < N.size(); ++i) if (std::fabs(xOf(N[i].s) - p.x()) < 5) ix.push_back((int)i);
-        R->selectIdx(ix, true);
-      }
+      // a press on a velocity selects its note (Shift adds it); a selected one keeps the selection
+      if (const std::vector<int> ix = velHits(p.x()); !ix.empty() && std::none_of(ix.begin(), ix.end(), [&](int i) { return S[i] != 0; }))
+        R->selectIdx(ix, e.mods & kShift);
       fG = G::VelLane;
       pointer({PointerEvent::Move, e.x, e.y, e.button, e.clicks, e.mods}, p);
       return true;
@@ -1357,18 +1358,12 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         break;
       }
       case G::VelLane: {
-        // the note nearest the pointer (selected ones first) takes the height
-        float top = gridBottom() + 5, h = laneH() - 10;
-        double v = std::clamp(1.0 - (p.y() - top) / h, 0.05, 1.0);
-        int best = -1;
-        float bd = 8;
-        bool anySel = R->selCount() > 0;
-        for (size_t i = 0; i < N.size(); ++i) {
-          if (anySel && !S[i]) continue;
-          float d = std::fabs(xOf(N[i].s) - p.x());
-          if (d < bd) { bd = d; best = (int)i; }
-        }
-        if (best >= 0) { N[best].v = v; for (size_t i = 0; i < N.size(); ++i) if (S[i] && std::fabs(N[i].s - N[best].s) < 1e-6) N[i].v = v; invalidate(); }
+        // the notes under the pointer take its height; with selected ones among them, only those
+        const double v = std::clamp(1.0 - (p.y() - gridBottom() - 6) / (laneH() - 12), 0.02, 1.0);
+        const std::vector<int> h = velHits(p.x());
+        const bool anySel = std::any_of(h.begin(), h.end(), [&](int i) { return S[i] != 0; });
+        for (int i : h) if (!anySel || S[i]) N[i].v = v;
+        if (!h.empty()) { R->lastVel = v; invalidate(); }
         break;
       }
       case G::Box: {

@@ -62,3 +62,8 @@ Chord Match state (hints, set in use, pins, your own sets) is kept in settings.j
   (`cmbDetect`), pad looks (colour / effect / brightness per pad, `cmbPadMenu`), the Push sets page and browser drawer (`#cmbd`),
   "Presets on the Push pads" and the rename / pad editor of the big window.
 - Follow tracks of the chord lane (`t.chf`) and drawing the lane on the timeline (arrangement / piano roll stages).
+
+## The whole preset by hand, and strum (restore part G)
+- The window's "More settings" (`CmbBox::moreCard`) takes the place of the pad's settings: spread, chord strum, note pads' octave, strum speed and direction (only with Notes: Strum), key, Move all. The name field and the star sit beside the preset button.
+- Strum: `ChordMatch::press` sounds the first note and queues the rest (`fDue`); `Hub::strumTick` plays those that are due. `install()` puts a hidden `StrumClock` view in the window that asks for one wake per waiting note, so nothing runs while none waits. A release or the next chord drops the notes still waiting.
+- Key "Same as the Push": `ChordMatch::pushKey`, set by `ctl::SongModel`.

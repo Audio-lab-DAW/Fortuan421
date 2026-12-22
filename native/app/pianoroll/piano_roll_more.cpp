@@ -848,6 +848,10 @@ std::string PianoRoll::settingsJson() const {
   j.set("root", root);
   j.set("scale", scale);
   j.set("velLane", velLane);
+  j.set("velView", velView);
+  j.set("noteView", noteView);
+  j.set("wave", waveMode);
+  j.set("waveAlpha", waveAlpha);
   j.set("noteSound", noteSound);
   j.set("link", link);
   j.set("host", inClip ? "clip" : "window");  // task WLP5b: new key; the old "inClip" (false in every settings folder) is ignored
@@ -946,6 +950,10 @@ void PianoRoll::applySettings(const std::string& text) {
   root = std::clamp((int)j.getNum("root", root), 0, 11);
   scale = std::clamp((int)j.getNum("scale", scale), 0, (int)pr::scales().size() - 1);
   velLane = b("velLane", velLane);
+  velView = std::clamp((int)j.getNum("velView", velView), 0, 3);
+  noteView = std::clamp((int)j.getNum("noteView", noteView), 0, 3);
+  waveMode = std::clamp((int)j.getNum("wave", waveMode), 0, 3);
+  waveAlpha = std::clamp(j.getNum("waveAlpha", waveAlpha), 0.04, 0.45);
   noteSound = b("noteSound", noteSound);
   link = b("link", link);
   scaleLock = b("scaleLock", scaleLock);

@@ -754,6 +754,32 @@ std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const st
   return sceneFrom(fm::objWith(S, fm::key("tracks"), fm::makeArr(std::move(out))), sr, audioDir);
 }
 
+std::string Song::clipScene(int ti, int ci, double sr, const std::string& audioDir, bool* plugin) const {
+  if (plugin) *plugin = false;
+  const Value S = value(), T = S.get("tracks");
+  if (ti < 0 || ti >= (int)T.size() || ti >= (int)tracks.size() || ci < 0 || ci >= (int)tracks[ti].clips.size()) return "";
+  Value t = T.at(ti);
+  if (!t.get("inst").isObj()) return "";
+  if (fm::json::toText(t.get("inst")).find("vst3") != std::string::npos) { if (plugin) *plugin = true; return ""; }
+  std::vector<Value> clips, fx;
+  for (size_t i = 0; i < t.get("clips").size(); ++i)
+    if (const Value c = t.get("clips").at(i); text(c.get("id")) == tracks[ti].clips[ci].id) clips.push_back(fm::objWithout(c, fm::key("mute")));
+  if (clips.empty()) return "";
+  for (size_t i = 0; i < t.get("fx").size(); ++i) {
+    const std::string k = text(t.get("fx").at(i).get("type"));
+    if (k == "arp" || k == "mutil" || k == "bnotes" || k == "chord") fx.push_back(t.get("fx").at(i));
+  }
+  t = fm::objWith(t, fm::key("clips"), fm::makeArr(std::move(clips)));
+  t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(fx)));
+  t = fm::objWith(t, fm::key("vol"), Value::num(1));
+  t = fm::objWith(t, fm::key("pan"), Value::num(0));
+  for (const char* k : {"mute", "solo", "grp", "sends", "sendPre", "out"}) t = fm::objWithout(t, fm::key(k));
+  Value s = fm::objWith(S, fm::key("tracks"), fm::makeArr({t}));
+  s = fm::objWith(s, fm::key("mfx"), fm::makeArr({}));
+  s = fm::objWith(s, fm::key("master"), Value::num(1));
+  return sceneFrom(s, sr, audioDir);
+}
+
 std::string Song::addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err) {
   return addAudioAs("a" + fm::pf::uuid().substr(0, 8) + fm::pf::uuid().substr(9, 4), L, R, sr, err);
 }

@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 
 #include "arrange/arrange.h"
 #include "arrange/warp_bar.h"
@@ -528,6 +529,18 @@ int main(int argc, char** argv) {
     for (int i = 1; i <= 6; ++i) { app.pointer({PointerEvent::Move, b.left() + 5 + i * 17.f, b.bottom() - 6, 0, 1, 0}); frame(); }
     release(b.left() + 107, b.bottom() - 6);
     check(eng.notesOn == n0 + 5, "sliding over the keys plays each (" + std::to_string(eng.notesOn - n0) + ")");
+    // Caps Lock switches it on too
+    app.frame().cmds.run("view.keyboard"); settle(0.1);
+    n0 = eng.notesOn;
+    key(Key::Z); keyUp(Key::Z);
+    check(K->hidden() && eng.notesOn == n0, "off: the keys play nothing");
+    app.capsLock(true); settle(0.1);
+    check(!K->hidden() && !K->on, "Caps Lock shows the keyboard piano");
+    key(Key::Z);
+    check(eng.notesOn == n0 + 1, "and the keys play");
+    app.capsLock(false); settle(0.1);
+    check(K->hidden() && K->lit().empty(), "Caps Lock off: away again, no note stays");
+    app.frame().cmds.run("view.keyboard"); settle(0.2);
     // move, scale, modes
     const SkRect w0 = K->winRect();
     float gx = 0, gy = w0.top() + 12;
@@ -1705,6 +1718,107 @@ int main(int argc, char** argv) {
         check(runItem(tm, "Takes", "Keep the comp") && !S->trackValue(ati).get("tk").isObj(), "Keep the comp, drop the takes");
         settle(0.2);
       }
+    }
+    // ---- bottom left: how velocity is shown, and the wave ghost (part 7)
+    {
+      auto popups = [&] { return app.ui().layers().size(); };
+      int cti, cci;
+      const std::string id = cid;
+      A->openPianoRoll(id);
+      settle(0.4);
+      check(S->findClip(id, cti, cci) && R->isOpen(), "a clip is open for the velocity views");
+      const std::vector<pr::Note> was = S->clipNotes(id);
+      const double z = S->tracks[cti].clips[cci].off;
+      R->laneKey = "vel"; R->velLane = true; C->velH = 90; R->refreshBar();
+      S->setClipNotes(id, {mk(z, 0.9, 60, 0.9), mk(z + 1, 1.8, 62, 0.35), mk(z + 3, 0.4, 64, 0.6)}, false, "t");
+      R->songChanged();
+      C->fitNotes(false);
+      frame();
+      auto canvas = [&] { return C->winRect(); };
+      check(R->velView == 0 && R->noteView == 0 && R->waveMode == 0, "velocity starts as tabs, plain notes, no wave");
+      const SkRect vb = C->viewBtn(), wb = C->waveBtn();
+      check(!vb.isEmpty() && !SkRect::Intersects(vb, wb) && vb.right() <= ui::PrCanvas::KEYW, "both buttons sit under the keys, side by side");
+      // a tab is as long as its note: a press in its middle takes it, and selects it
+      R->selectIdx({0}, false);
+      const float mx = canvas().left() + C->xOf(z + 2.2), my = canvas().top() + C->gridBottom() + 6 + (C->laneH() - 12) * 0.5f;
+      click(mx, my);
+      auto now3 = S->clipNotes(id);
+      check(approx(now3[1].v, 0.5, 0.03) && approx(now3[0].v, 0.9, 1e-3), "a press anywhere on a tab sets that note's velocity");
+      check(R->selCount() == 1 && R->sel[1], "and selects the note");
+      const size_t p0 = popups();
+      click(canvas().left() + vb.centerX(), canvas().top() + vb.centerY());
+      check(popups() == p0 + 1, "the view button opens its menu");
+      shot("velocity-view-menu");
+      key(Key::Escape);
+      for (int v = 0; v < 4; ++v) { R->viewItems()[1].kids[v].run(); R->viewItems()[3].kids[v].run(); frame(); shot("velocity-view-" + std::to_string(v)); }
+      check(R->velView == 3 && R->noteView == 3, "the views follow the menu");
+      R->velView = 2;
+      click(mx, my + 10);
+      check(approx(S->clipNotes(id)[1].v, 0.5, 0.03), "stems: only the note's start takes a press");
+      R->velView = R->noteView = 0;
+      // the wave ghost: one render after half a second of quiet, none when nothing changed
+      A->engine().stop();
+      frame();
+      click(canvas().left() + wb.centerX(), canvas().top() + wb.centerY());
+      check(popups() == p0 + 1, "the wave button opens its menu");
+      shot("wave-menu");
+      key(Key::Escape);
+      const int r0 = R->waveRuns();
+      auto waitWave = [&](int runs) { for (int i = 0; i < 400 && (R->waveRuns() < runs || !R->waveReady()); ++i) { frame(); std::this_thread::sleep_for(std::chrono::milliseconds(2)); } };
+      R->waveItems()[2].run();
+      frame();
+      check(R->waveRuns() == r0, "the render waits for a quiet moment");
+      waitWave(r0 + 1);
+      check(R->waveReady() && R->waveRuns() == r0 + 1, "the clip's sound is rendered once (" + std::to_string(R->waveRuns() - r0) + ")");
+      for (int m = 1; m < 4; ++m) {
+        R->waveItems()[1 + m].run();
+        frame();
+        check(C->waveDrawn > 0, "wave ghost " + std::to_string(m) + " is drawn");
+        shot("wave-" + std::to_string(m));
+      }
+      settle(1.2);
+      check(R->waveRuns() == r0 + 1, "another look or a rest renders nothing again");
+      const int paints = C->paints;
+      settle(1);
+      check(C->paints == paints, "at rest the wave paints nothing");
+      R->selectAll();
+      R->velocity(pr::Vel::Softer);
+      settle(0.3);
+      check(R->waveRuns() == r0 + 1, "an edit does not render at once");
+      for (int i = 0; i < 400 && R->waveRuns() < r0 + 2; ++i) frame();
+      check(R->waveRuns() == r0 + 2, "but once it is quiet");
+      waitWave(r0 + 2);
+      settle(0.1);
+      const std::string js7 = R->settingsJson();
+      R->setWave(0);
+      R->waveAlpha = 0.3;
+      R->applySettings(js7);
+      check(R->waveMode == 3 && approx(R->waveAlpha, 0.13), "the wave's settings are remembered");
+      R->setWave(0);
+      R->velLane = false; R->refreshBar(); C->invalidate(); frame();
+      check(C->viewBtn().isEmpty() && C->waveBtn().bottom() <= C->gridBottom(), "with the lane hidden the wave button stays, over the notes");
+      shot("lane-hidden");
+      R->velLane = true; R->refreshBar();
+      // the notes menu: rows of small choices, as in the old app
+      R->selectIdx({0}, false);
+      R->notesMenu({600, 200});
+      frame();
+      shot("notes-menu-chips");
+      key(Key::Escape);
+      const bool host = R->inClip;
+      R->setHost(true);
+      settle(0.5);
+      R->velLane = true; R->setWave(3); R->refreshBar();
+      waitWave(1);
+      settle(0.2);
+      check(C->waveBtn().top() >= C->gridBottom() + 16 && C->viewBtn().right() <= ui::PrCanvas::KEYW, "in the clip the two buttons sit under the Velocity switch");
+      shot("in-clip-velocity-wave");
+      R->setWave(0);
+      R->setHost(host);
+      settle(0.3);
+      S->setClipNotes(id, was, false, "t");
+      R->songChanged();
+      frame();
     }
     // ---- the piano roll's settings are kept (Prefs pianoroll.state)
     {

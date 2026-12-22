@@ -445,6 +445,18 @@ class CmbBox : public Panel {
     bar->row().alignItems(1).gap(6).wrap();
     fSet = bar->add<Button>("");
     fSet->onClick = [this] { openChordPicker(*window(), fH, {fSet->winRect().left(), fSet->winRect().bottom() + 4}); };
+    fName = bar->add<TextField>("", "Preset name", 150);
+    fName->tip = "Rename the preset";
+    fName->onChange = [this](const std::string& t) {
+      size_t n = std::min<size_t>(t.size(), 24);
+      while (n > 0 && n < t.size() && ((unsigned char)t[n] & 0xc0) == 0x80) --n;  // never half a letter
+      fH.cm.editable().name = n ? t.substr(0, n) : "Chord set";
+      changed();
+    };
+    fName->onEnter = [this](const std::string&) { window()->focus(nullptr); refresh(); };
+    fStar = bar->add<Button>("★", [this] { const int i = fH.cm.selected(); fH.cm.setPin(i, !fH.cm.pinned(i)); changed(); });
+    fStar->toggles();
+    fStar->tip = "Favourite: first in the preset list";
     fRows = choice(bar, "", [this] {
       std::vector<ui::MenuItem> m;
       for (int r = 1; r <= 4; ++r) {
@@ -475,7 +487,13 @@ class CmbBox : public Panel {
     View* mid = add<View>();
     mid->row().gap(14);
     fPads = mid->add<CmbPads>(h);
-    padCard(mid);
+    View* side = mid->add<View>();  // the pad's own settings, or those of the whole preset, in the same place
+    side->width(kCard).gap(6);
+    padCard(side);
+    moreCard(side);
+    fMore = side->add<Button>("More settings", [this] { fH.cmbMore = !fH.cmbMore; refresh(); relayout(); });
+    fMore->toggles();
+    fMore->tip = "How the whole preset plays: spread, strum, octave of the note pads, key";
     fFoot = add<Label>("", 1, Label::Mut);
     h.onCmbChange = [this] { refresh(); };
     onClose = [&h] { h.onCmbChange = nullptr; };
@@ -502,8 +520,11 @@ class CmbBox : public Panel {
       for (size_t i = 0; i < v.size(); ++i) f += (i ? ", " : "") + chordName(s.ch[v[i].second], s.cfg);
     }
     fFoot->setText(f);
+    if (window() && window()->focused() != fName && fName->value() != s.name) fName->setValue(s.name);
+    fStar->setOn(fH.cm.pinned(fH.cm.selected()));
     fPads->invalidate();
     refreshCard();
+    refreshMore();
   }
   CmbPads* pads() const { return fPads; }
 
@@ -511,7 +532,7 @@ class CmbBox : public Panel {
   // ---- the pad pressed last: its chord by hand (the old window's right side)
   void padCard(View* to) {
     static const std::pair<const char*, const char*> kMood[] = {{"maj", "Happy"}, {"min", "Sad"}, {"maj7", "Dreamy"}, {"m7", "Mellow"}, {"7", "Bluesy"}, {"sus4", "Floating"}, {"dim", "Tense"}, {"5", "Strong"}};
-    View* c = to->add<View>();
+    View* c = fPadCard = to->add<View>();
     c->width(kCard).gap(6);
     fPadName = c->add<Label>("", 2, Label::Ink, 600);
     c->add<Label>("Note", 1, Label::Mut);
@@ -579,6 +600,115 @@ class CmbBox : public Panel {
     v->add<Button>("→", [this] { move(1); })->grow();
     fClr = c->add<Button>("Clear this pad", [this] { fH.cm.editable().has[(size_t)fH.padSel] = false; changed(); });
   }
+  // ---- the old window's "More settings": the whole preset
+  static constexpr const char* kSpread[4][2] = {{"close", "Close"}, {"drop2", "Drop 2"}, {"open", "Open"}, {"bass", "+ Bass"}};
+  View* setLine(View* c, const char* n) { View* v = c->add<View>(); v->row().alignItems(1).gap(4); v->add<Label>(n, 1, Label::Lab)->width(74); return v; }
+  Slider* msLine(View* v, int lo, int def, int SetCfg::*field, Label** out) {
+    Slider* s = v->add<Slider>(110);
+    s->grow();
+    s->defaultValue = (float)(def - lo) / (250 - lo);
+    s->onChange = [this, lo, field](float f) {
+      const int ms = lo + (int)std::lround(f * (250 - lo) / 5) * 5;
+      if (fH.cm.current().cfg.*field == ms) return;
+      fH.cm.editable().cfg.*field = ms;
+      changed();
+    };
+    *out = v->add<Label>("", 1, Label::Ink);
+    (*out)->width(44);
+    return s;
+  }
+  static void showMs(Slider* s, Label* l, int ms, int lo) {
+    if (!s->dragging()) s->setValue((float)(ms - lo) / (250 - lo));
+    l->setText(ms ? std::to_string(ms) + " ms" : "Off");
+  }
+  void moreCard(View* to) {
+    View* c = fMoreCard = to->add<View>();
+    c->width(kCard).gap(6);
+    c->add<Label>("All chord pads", 2, Label::Ink, 600);
+    c->add<Label>("Spread", 1, Label::Mut);
+    View* v = c->add<View>();
+    v->row().gap(4);
+    for (int k = 0; k < 4; ++k) {
+      fVo[k] = v->add<Button>(kSpread[k][1], [this, k] { fH.cm.editable().cfg.vo = kSpread[k][0]; changed(); });
+      fVo[k]->grow().padding(0, 2);
+    }
+    fCs = msLine(setLine(c, "Strum"), 0, 0, &SetCfg::cs, &fCsT);
+    fCs->tip = "Chord strum: the notes of a chord come one after the other";
+    c->add<Label>("Note pads", 2, Label::Ink, 600);
+    c->add<Label>("Higher / lower", 1, Label::Mut);
+    v = c->add<View>();
+    v->row().gap(4);
+    for (int k = 0; k < 5; ++k) {
+      fMo[k] = v->add<Button>((k > 2 ? "+" : "") + std::to_string(k - 2), [this, k] { fH.cm.editable().cfg.mo = k - 2; changed(); });
+      fMo[k]->grow().padding(0, 2);
+      fMo[k]->tip = "Octaves";
+    }
+    fMsLine = setLine(c, "Strum speed");
+    fMs = msLine(fMsLine, 5, 40, &SetCfg::ms, &fMsT);
+    fSdLine = setLine(c, "Strum");
+    for (int k = 0; k < 2; ++k) {
+      fSd[k] = fSdLine->add<Button>(k ? "Down" : "Up", [this, k] { fH.cm.editable().cfg.sd = k ? "down" : "up"; changed(); });
+      fSd[k]->grow();
+    }
+    v = setLine(c, "Key");
+    fKs = choice(v, "", [this] {
+      std::vector<ui::MenuItem> m;
+      std::vector<std::string> names = scaleNames();
+      names.insert(names.begin(), "");
+      for (const std::string& n : names) {
+        ui::MenuItem it;
+        it.label = scaleLabel(n);
+        it.check = true;
+        it.checked = fH.cm.current().cfg.ks == n;
+        it.run = [this, n] { fH.cm.editable().cfg.ks = n; changed(); };
+        m.push_back(it);
+      }
+      return m;
+    });
+    fKs->grow();
+    fKr = choice(v, "", [this] {
+      std::vector<ui::MenuItem> m;
+      for (int k = 0; k < 12; ++k) {
+        ui::MenuItem it;
+        it.label = noteName(k, flatNames(fH.cm.current().cfg));
+        it.check = true;
+        it.checked = fH.cm.current().cfg.kr == k;
+        it.run = [this, k] { fH.cm.editable().cfg.kr = k; changed(); };
+        m.push_back(it);
+      }
+      return m;
+    });
+    c->add<Label>("Whole set", 2, Label::Ink, 600);
+    v = setLine(c, "Move all");
+    for (int d : {-1, 1}) {
+      Button* b = v->add<Button>(d < 0 ? "All lower" : "All higher", [this, d] { fH.cm.step(d); changed(); });
+      b->grow();
+      b->tip = d < 0 ? "Every chord and the key one step down" : "Every chord and the key one step up";
+    }
+  }
+  static std::string scaleLabel(std::string n) {
+    if (n.empty()) return "Same as the Push";
+    n[0] = (char)std::toupper((unsigned char)n[0]);
+    return n;
+  }
+  void refreshMore() {
+    const SetCfg& g = fH.cm.current().cfg;
+    fMore->setOn(fH.cmbMore);
+    fMore->setText(fH.cmbMore ? "Back to the pad" : "More settings");
+    fPadCard->setHidden(fH.cmbMore);
+    fMoreCard->setHidden(!fH.cmbMore);
+    for (int k = 0; k < 4; ++k) fVo[k]->setOn(g.vo == kSpread[k][0]);
+    for (int k = 0; k < 5; ++k) fMo[k]->setOn(g.mo == k - 2);
+    showMs(fCs, fCsT, g.cs, 0);
+    showMs(fMs, fMsT, g.ms, 5);
+    const bool strum = g.fit == "strum";
+    fMsLine->setHidden(!strum);
+    fSdLine->setHidden(!strum);
+    for (int k = 0; k < 2; ++k) fSd[k]->setOn((g.sd == "down") == (k == 1));
+    fKs->setText(scaleLabel(g.ks) + " ▾");
+    fKr->setHidden(g.ks.empty());
+    fKr->setText(noteName(g.kr, flatNames(g)) + " ▾");
+  }
   static std::string invName(int i) { static const char* n[] = {"Auto", "Root", "1st", "2nd", "3rd", "4th"}; return n[std::clamp(i + 1, 0, 5)]; }
   const Chord* cur() const { const ChordSet& s = fH.cm.current(); return s.has[(size_t)fH.padSel] ? &s.ch[(size_t)fH.padSel] : nullptr; }
   void changed() { fH.saveCmb(); fH.cmbChanged(); fH.repaintPush(); }
@@ -621,6 +751,11 @@ class CmbBox : public Panel {
   Label *fPadName = nullptr, *fOct = nullptr;
   Button *fRoot[12] = {}, *fMood[8] = {}, *fUse = nullptr, *fType = nullptr, *fInv = nullptr, *fLow = nullptr, *fHigh = nullptr, *fClr = nullptr;
   std::string fMoodId[8];
+  View *fPadCard = nullptr, *fMoreCard = nullptr, *fMsLine = nullptr, *fSdLine = nullptr;
+  Button *fMore = nullptr, *fVo[4] = {}, *fMo[5] = {}, *fSd[2] = {}, *fKs = nullptr, *fKr = nullptr, *fStar = nullptr;
+  Slider *fCs = nullptr, *fMs = nullptr;
+  Label *fCsT = nullptr, *fMsT = nullptr;
+  TextField* fName = nullptr;
   Label *fKey = nullptr, *fFoot = nullptr;
   Button *fSet = nullptr, *fRows = nullptr, *fFit = nullptr, *fTop = nullptr, *fBot = nullptr, *fHint = nullptr;
   CmbPads* fPads = nullptr;
@@ -963,14 +1098,7 @@ View* chordMatchMenu(Window& w, Hub& h, SkPoint at) {
     ui::MenuItem t;
     t.label = dir < 0 ? "Every chord a step lower" : "Every chord a step higher";
     t.run = [hp, dir, done] {
-      ChordSet& s = hp->cm.editable();
-      for (int i = 0; i < kChordPads; ++i) {
-        if (!s.has[i]) continue;
-        int p = std::clamp(s.ch[i].o * 12 + s.ch[i].r + dir, 0, 107);
-        s.ch[i].o = p / 12;
-        s.ch[i].r = p % 12;
-      }
-      if (!s.cfg.ks.empty()) s.cfg.kr = ((s.cfg.kr + dir) % 12 + 12) % 12;
+      hp->cm.step(dir);
       done();
     };
     m.push_back(t);

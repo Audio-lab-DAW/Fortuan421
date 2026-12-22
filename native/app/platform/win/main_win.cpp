@@ -663,7 +663,10 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_ERASEBKGND: return 1;
     case WM_MOVE: w->core->windowMoved(); return 0;  // task NUI13: plug-in panels follow the window
-    case WM_ACTIVATEAPP: w->core->appShown(wp != 0); return 0;
+    case WM_ACTIVATEAPP:
+      w->core->appShown(wp != 0);
+      if (wp) w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
+      return 0;
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
     case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); return 0;
     case WM_TIMER:
@@ -729,12 +732,14 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYDOWN: case WM_SYSKEYDOWN: {
       fn::Key k = keyOf(wp);
       w->core->modifiers(mods());
+      w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
       w->core->key({true, (lp & (1 << 30)) != 0, k, mods(), posOf(lp)});
       if (msg == WM_SYSKEYDOWN && wp != VK_F4) break;  // Alt opens the menu bar
       return 0;
     }
     case WM_KEYUP: case WM_SYSKEYUP:
       w->core->modifiers(mods());
+      w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
       w->core->key({false, false, keyOf(wp), mods(), posOf(lp)});
       break;
     case WM_CHAR: {

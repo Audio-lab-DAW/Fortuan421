@@ -15,7 +15,8 @@ namespace fn::ctl {
 
 class SongModel : public Model {
  public:
-  explicit SongModel(ui::ArrangeScreen& arr) : fArr(arr) {}
+  explicit SongModel(ui::ArrangeScreen& arr);
+  ~SongModel() override;
 
   // what only the app (AppCore) knows
   struct App {

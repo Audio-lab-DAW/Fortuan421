@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <thread>
 
 #include "core/app_core.h"
 #include "frame/frame.h"
@@ -564,6 +565,69 @@ void windowChecks(const std::string& out) {
     rig.shot("chord-match-pad");
     press("Clear this pad");
     check(!h.cm.current().has[3], "and can be cleared");
+    // the whole preset: name, favourite, spread, strum with its timing, octave, key
+    press("More settings");
+    press("Drop 2");
+    check(h.cm.current().cfg.vo == "drop2", "Spread: Drop 2");
+    press("+1");
+    check(h.cm.current().cfg.mo == 1, "note pads an octave higher");
+    const int r0 = h.cm.current().ch[0].r;
+    press("All higher");
+    check(h.cm.current().ch[0].r == (r0 + 1) % 12, "the whole set a step higher");
+    press("All lower");
+    press("★");
+    check(h.cm.pinned(h.cm.selected()), "favourite");
+    ui::View* nm = findText(cmw, "Preset name");
+    check(nm != nullptr, "the name can be edited");
+    if (nm) {
+      rig.click({nm->winRect().centerX(), nm->winRect().centerY()}); rig.settle();
+      rig.app->key({true, false, Key::A, kPrimary});
+      rig.app->text({"Sunset", false}); rig.settle();
+      check(h.cm.current().name == "Sunset", "renamed (" + h.cm.current().name + ")");
+      rig.app->key({true, false, Key::Enter, 0}); rig.settle();
+    }
+    rig.shot("chord-match-more");
+    double clk2 = 100;
+    auto oldClock = h.clock;
+    h.clock = [&clk2] { return clk2; };
+    auto on = [&] { int n = 0; for (auto& o : outs) n += o.find('+') != std::string::npos; return n; };
+    auto off = [&] { int n = 0; for (auto& o : outs) n += o.find('-') != std::string::npos; return n; };
+    h.cm.editable().cfg.cs = 50;
+    outs.clear();
+    h.padDown(0, 7, 0.8f);
+    check(on() == 1, "Strum: the first note at once");
+    clk2 += 0.03; h.strumTick(); check(on() == 1, "the second not before its time");
+    clk2 += 0.03; h.strumTick(); check(on() == 2, "the second after 50 ms");
+    h.padUp(0, 7);
+    clk2 += 1; h.strumTick();
+    check(on() == 2 && off() == 2 && h.cm.nextDue() < 0, "letting go drops the rest and ends what sounds");
+    h.cm.editable().cfg.cs = 0;
+    h.cm.editable().cfg.fit = "strum";
+    h.cm.editable().cfg.ms = 20;
+    h.cmbChanged(); rig.settle();
+    rig.shot("chord-match-more-strum");
+    outs.clear();
+    h.padDown(0, 0, 0.8f);
+    clk2 += 1; h.strumTick();
+    const int all = on();
+    h.padUp(0, 0);
+    check(all >= 3 && off() == all, "Strum pad: the whole chord, one after the other (" + std::to_string(all) + ")");
+    h.clock = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+    // through the window's own clock, no test ticks
+    h.cm.editable().cfg.fit = "chord";
+    h.cm.editable().cfg.cs = 5;
+    outs.clear();
+    h.padDown(0, 7, 0.8f);
+    for (int i = 0; i < 12; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(5)); rig.settle(); }
+    check(on() >= 3, "the app's frame clock plays the strummed notes (" + std::to_string(on()) + ")");
+    h.padUp(0, 7);
+    h.clock = oldClock;
+    h.cm.pushKey = [] { return PadKey{2, {0, 2, 4, 5, 7, 9, 11}}; };
+    ChordSet& e = h.cm.editable();
+    e.cfg.ks = ""; e.cfg.fit = "scale"; e.cfg.mo = 0;
+    outs.clear();
+    h.padDown(0, 0, 0.8f); h.padUp(0, 0);
+    check(!outs.empty() && outs[0] == "1bass+50", "Key: Same as the Push starts on the Push's own key note (" + (outs.empty() ? "" : outs[0]) + ")");
   }
   chordMatchMenu(rig.win(), h, {700, 120});
   rig.shot("chord-match-menu");

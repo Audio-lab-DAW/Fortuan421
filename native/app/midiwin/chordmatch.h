@@ -5,6 +5,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -114,7 +115,9 @@ struct PadNote {
   int deg = -1;               // which chord note it is (-1 = a note in between)
   std::vector<int> ns;        // Strum: the notes it plays
 };
-PadNote melodyPad(const ChordSet& s, const Chord& harm, int x, int y, int pushOct = 2);
+struct PadKey { int r = 0; std::vector<int> steps; };  // a key by its note and steps (the Push's own)
+// push: the key of the Scale fits when the set has none of its own (null = C major)
+PadNote melodyPad(const ChordSet& s, const Chord& harm, int x, int y, int pushOct = 2, const PadKey* push = nullptr);
 
 // the chord two or more notes make (the page's cmbDetect), with its octave and inversion; false = no chord
 bool detectChord(const std::vector<int>& notes, Chord* out);
@@ -182,7 +185,12 @@ class ChordMatch {
   // pads (x 0..7, y from the bottom)
   bool isChordPad(int x, int y) const { return y >= 8 - rows(); }
   int chordIndex(int x, int y) const { return (7 - y) * 8 + x; }
-  void press(int x, int y, float vel, PadSink* out);
+  void press(int x, int y, float vel, PadSink* out, double now = 0);
+  // strum: the notes of a pad that are still to come. tick() plays those that are due, a release or the next chord drops them
+  void tick(double now, PadSink* out);
+  double nextDue() const { return fDue.empty() ? -1 : fDue.front().t; }  // -1 = nothing pending
+  std::function<PadKey()> pushKey;         // the key set on the Push (Scales), for sets without a key of their own
+  void step(int d);                        // every chord and the key d half steps up
   void release(int x, int y, PadSink* out);
   int cur() const { return fCur; }         // the chord played last (-1 none)
   const Chord* harm() const;               // the chord the note pads follow (held, last played, else the first)
@@ -195,7 +203,12 @@ class ChordMatch {
  private:
   int fSel = 0, fCur = -1, fHeld = -1;
   std::vector<int> fLastV;
+  struct Due { double t; int key, m; float vel; };
   std::map<int, std::vector<int>> fDown;   // pad index -> notes it sounds (to release them)
+  std::vector<Due> fDue;                   // in time order
+  void spread(int key, const std::vector<int>& ns, float vel, int ms, PadSink* out, double now);
+  void stop(int key, PadSink* out);
+  PadNote note(int x, int y, const Chord& c) const;
   Chord fLane;
   bool fLaneOn = false;
   std::set<std::string> fLibPins;  // built-in sets pinned (by name: the built-ins are never saved)

@@ -441,10 +441,14 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 
 // ---- keyboard and text input ----
 - (void)keyDown:(NSEvent*)e {
+  _host->core->capsLock((e.modifierFlags & NSEventModifierFlagCapsLock) != 0);
   if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags), posOf(e)});
   if (!(e.modifierFlags & NSEventModifierFlagCommand)) [self interpretKeyEvents:@[ e ]];
 }
-- (void)flagsChanged:(NSEvent*)e { _host->core->modifiers(modsOf(e.modifierFlags)); }
+- (void)flagsChanged:(NSEvent*)e {
+  _host->core->modifiers(modsOf(e.modifierFlags));
+  _host->core->capsLock((e.modifierFlags & NSEventModifierFlagCapsLock) != 0);
+}
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:_host->cursor]; }  // AppKit sets it again after a menu or a window switch
 - (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags), posOf(e)}); }
 - (void)doCommandBySelector:(SEL)s { /* arrows, delete etc. already went to the core as keys */ }
@@ -623,7 +627,11 @@ void MacWindow::render(double now) {
 - (void)windowDidMiniaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
 - (void)windowDidDeminiaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
 - (void)applicationDidResignActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
-- (void)applicationDidBecomeActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
+- (void)applicationDidBecomeActive:(NSNotification*)n {
+  if (!_main || !_main->core) return;
+  _main->core->appShown(true);
+  _main->core->capsLock((NSEvent.modifierFlags & NSEventModifierFlagCapsLock) != 0);  // it may have changed in another app
+}
 @end
 
 static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& menus) {

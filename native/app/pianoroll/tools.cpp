@@ -17,7 +17,7 @@ const std::vector<std::pair<const char*, double>>& snaps() {
   return s;
 }
 const std::vector<std::pair<const char*, double>> kSteps = {{"1/4", 1}, {"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}, {"1/8 T", 1 / 3.0}, {"1/16 T", 1 / 6.0}};
-MenuItem head(const std::string& l) { MenuItem m; m.label = l; m.disabled = true; return m; }
+MenuItem head(const std::string& l) { MenuItem m; m.label = l; m.head = true; return m; }
 MenuItem act(const std::string& l, std::function<void()> f, const std::string& key = "", bool dis = false) {
   MenuItem m; m.label = l; m.run = std::move(f); m.shortcut = key; m.disabled = dis; return m;
 }
@@ -26,6 +26,9 @@ MenuItem tickItem(const std::string& l, bool on, std::function<void()> f) {
 }
 MenuItem group(const std::string& l, std::vector<MenuItem> kids, bool dis = false) {
   MenuItem m; m.label = l; m.kids = std::move(kids); m.disabled = dis; return m;
+}
+MenuItem chips(const std::string& l, std::vector<MenuItem> kids) {  // a row of small choices (the label is not drawn)
+  MenuItem m; m.label = l; m.chips = true; m.kids = std::move(kids); return m;
 }
 bool same(double a, double b) { return std::fabs(a - b) < 1e-6; }
 }  // namespace
@@ -121,12 +124,15 @@ std::vector<MenuItem> PianoRoll::nudgeItems() {
       act("To the previous grid line", [this] { nudgeToGrid(-1); }, "⌘←"),
       act("Longer", [this] { lengthStep(1); }, "⇧→"),
       act("Shorter", [this] { lengthStep(-1); }, "⇧←"),
-      {"-"},
   };
   std::vector<MenuItem> f;
   const char* n[] = {"1 ms", "5 ms", "10 ms", "1/64", "1/128"};
-  for (int i = 0; i < 5; ++i) f.push_back(tickItem(n[i], opts.nudgeFine == i, [this, i] { opts.nudgeFine = i; settingsChanged(); }));
-  it.push_back(group("Fine step", f));
+  for (int i = 0; i < 5; ++i) {
+    f.push_back(tickItem(n[i], opts.nudgeFine == i, [this, i] { opts.nudgeFine = i; settingsChanged(); }));
+    f.back().keep = true;
+  }
+  it.push_back(head("Fine step"));
+  it.push_back(chips("Fine step", f));
   return it;
 }
 
@@ -145,7 +151,7 @@ void PianoRoll::notesMenu(SkPoint at) {  // the old app's entries in its order (
     std::vector<MenuItem> k;
     for (auto [l, g, m] : std::vector<std::tuple<const char*, int, char>>{{"1/4", 4, 's'}, {"1/8", 8, 's'}, {"1/16", 16, 's'}, {"1/32", 32, 's'}, {"1/8T", 8, 't'}, {"1/16T", 16, 't'}})
       k.push_back(act(l, [this, g = g, m = m] { quantizeTo(g, m); }));
-    items.push_back(group("Quantize now to", k));
+    items.push_back(chips("Quantize now to", k));
   }
   items.push_back(act("Quantize settings…", [this] { openQuantize(); }, "⇧Q"));
   bool played = false, muted = true;
@@ -160,7 +166,7 @@ void PianoRoll::notesMenu(SkPoint at) {  // the old app's entries in its order (
     std::vector<MenuItem> set;
     for (auto [l, v] : std::vector<std::pair<const char*, double>>{{"32", 0.25}, {"64", 0.5}, {"96", 0.75}, {"127", 1}}) set.push_back(act(l, [this, v = v] { velocity(pr::Vel::Set, v); }));
     items.push_back(group("Velocity", {
-        act("Louder", [this] { velocity(pr::Vel::Louder); }), act("Softer", [this] { velocity(pr::Vel::Softer); }), group("Set to", set), {"-"},
+        act("Louder", [this] { velocity(pr::Vel::Louder); }), act("Softer", [this] { velocity(pr::Vel::Softer); }), head("Set to"), chips("Set to", set),
         act("Even out", [this] { velocity(pr::Vel::Even); }, "", n < 2), act("Fade in", [this] { velocity(pr::Vel::FadeIn); }, "", n < 2),
         act("Fade out", [this] { velocity(pr::Vel::FadeOut); }, "", n < 2), act("A little random", [this] { velocity(pr::Vel::Random); })}));
   }
@@ -205,6 +211,8 @@ void PianoRoll::notesMenu(SkPoint at) {  // the old app's entries in its order (
   items.push_back({"-"});
   items.push_back(act("Export this clip as a MIDI file", [this] { exportMidi(false); }));
   items.push_back(act("Export the song as a MIDI file", [this] { exportMidi(true); }, "⇧⌘E"));
+  for (MenuItem& m : items)  // these lists start with their name, as before
+    if (!m.chips && !m.kids.empty()) m.kids.insert(m.kids.begin(), head(m.label));
   openMenu(*window(), items, at);
 }
 

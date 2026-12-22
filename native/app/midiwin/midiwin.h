@@ -34,6 +34,7 @@ class Hub {
   void control(const std::string& track, const std::string& label, int cc, double value);
   double now() const { return clock ? clock() : 0; }
   PlayedChord played;                     // for "Use what I just played"
+  bool cmbMore = false;                   // the window shows its More settings
   int padSel = 0;                         // the chord pad the window edits (the one pressed last)
   uint64_t version = 0;                   // grows with every change the windows show
 
@@ -51,6 +52,8 @@ class Hub {
   // ---- Chord Match: pad press/release from the window or the Push, notes to noteOut, lights to the Push
   void padDown(int x, int y, float vel);
   void padUp(int x, int y);
+  void strumTick();                       // plays the strummed notes that are due and asks for the next wake
+  std::function<void(double inSec)> wakeIn;  // one call of strumTick() after this time (set by install(): the window's frame clock)
   void repaintPush();
   std::function<void()> onCmbChange;     // the open Chord Match window repaints (set and cleared by it)
   void cmbChanged();

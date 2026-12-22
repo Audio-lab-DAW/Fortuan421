@@ -96,7 +96,7 @@ struct Eng {
     std::atomic<bool> latRun{false}; std::thread latThread;
     std::atomic<uint64_t> devLatSeq{0}, devLatDone{0}, devLatRuns{0};   // task NB 0.91: a source's device latency changed (the audio threads count it)
     // task NB, export (the 'bounce' command): one at a time, on its own thread
-    std::atomic<bool> bouncing{false}, bounceCancel{false}; std::thread bounceThread; std::atomic<uint64_t> bounces{0};
+    std::atomic<bool> bouncing{false}, bounceCancel{false}, bounceBg{false}; std::thread bounceThread; std::atomic<uint64_t> bounces{0};
     // task NB, recording (alengine 0.12): the input's thread writes into inRing (frames of inCh samples, single producer)
     // and says where a take starts or ends through recEv (both read by the writer thread, which writes the WAV files).
     // The device's thread publishes the graph frame of the next sample it hands over and when (outPub*), so the input's
@@ -283,4 +283,10 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
     E.parApplied += n; if (last > E.parDone.load(std::memory_order_relaxed)) E.parDone = last;
     if (n) E.autoDirty = true;   // task NB, automation: an automated value the page set gets the lane's value back at the next quantum
 }
-
+// An export that holds the engine. One made in the background ("bg", a picture for the app: its own graph, no plug-ins)
+// never does; exportInWay also tells it to give up, and does not wait for it: play starts at once.
+static bool exporting() { return E.bouncing.load(std::memory_order_relaxed) && !E.bounceBg.load(std::memory_order_relaxed); }
+static bool exportInWay() {
+    if (E.bouncing.load() && E.bounceBg.load()) E.bounceCancel = true;
+    return exporting();
+}
