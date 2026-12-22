@@ -368,21 +368,26 @@ void MixerStrip::place(float h) {
   else fMeter->setLook(0, 0, 0, MeterView::Gradient);
   const int pic = showScope ? picture() : -1;
   const SkColor tint = master() ? 0xffcfd3db : trk() ? trk()->color : 0xff888888;
-  fScope->setHidden(pic != 0);
+  const MixerOpts& po = fP->opts;
+  // the stereo dots with colours or one of their extras are drawn by the PicView, the plain ones by the shared meter pass
+  const bool dotsPlus = pic == 0 && (po.stGrid || po.stTrail || po.stPhase || po.stPolar || po.picCol[0] != PicScheme::Default);
+  fScope->setHidden(pic != 0 || dotsPlus);
   fHist->setHidden(pic < 1 || pic > 3);
-  fPicView->setHidden(pic < 4);
-  if (pic == 0) placeAt(fScope, fPic.makeInset(2, 2));
+  fPicView->setHidden(pic < 4 && !dotsPlus);
+  if (pic == 0 && !dotsPlus) placeAt(fScope, fPic.makeInset(2, 2));
   else if (pic >= 1 && pic <= 3) {
     fHist->setKind(pic == 1 ? HistoryView::Wave : pic == 2 ? HistoryView::Field : HistoryView::Spectrum);
     fHist->setColors(fP->opts.picCol[pic], tint, fP->opts.waveStyle);
+    fHist->setMarks(po.waveHits, po.waveClip, po.waveCentre);
     placeAt(fHist, fPic.makeInset(2, 2));
-  } else if (pic >= 4) {
-    const MixerOpts& o = fP->opts;
+  } else if (pic >= 0) {
+    const MixerOpts& o = po;
     PicView::Look l;
     l.colors = o.picCol[pic];
     l.track = tint;
     l.hold = o.picHold; l.ticks = o.picTicks; l.caps = o.picCaps; l.mirror = o.picMirror;
-    fPicView->set(pic == 4 ? PicView::Levels : pic == 5 ? PicView::Bars : PicView::Fun, (PicView::Anim)o.anim, l);
+    l.grid = o.stGrid; l.trail = o.stTrail; l.phase = o.stPhase; l.polar = o.stPolar;
+    fPicView->set(pic == 0 ? PicView::Stereo : pic == 4 ? PicView::Levels : pic == 5 ? PicView::Bars : PicView::Fun, (PicView::Anim)o.anim, l);
     placeAt(fPicView, fPic.makeInset(2, 2));
   }
   relayout();
@@ -1059,9 +1064,10 @@ std::vector<MenuItem> MixerPanel::picItems(int track, bool all) {
     else m.run = [choose, p] { choose(p); };
     items.push_back(m);
   }
-  if (cur > 0) {
+  if (cur >= 0) {
     using C = PicScheme;
     std::vector<C> cs{C::Default, C::Heat, C::Tri, C::Bass, C::Fire, C::Ice, C::Spectral, C::White, C::Track};
+    if (cur == 0) cs.insert(cs.begin() + 1, C::Zones);
     if (cur == 2) cs = {C::Default, C::Heat, C::Fire, C::Ice, C::Spectral, C::White, C::Track};
     if (cur == 4) cs.insert(cs.begin() + 1, C::Zones);
     if (cur == 5) cs.insert(cs.begin() + 4, C::Rainbow);
@@ -1100,6 +1106,22 @@ std::vector<MenuItem> MixerPanel::picItems(int track, bool all) {
         lk.kids.push_back(m);
         ++i;
       }
+    }
+    if (cur == 1) { lk.kids.push_back({"-"}); flag("Hit lines", &MixerOpts::waveHits); flag("Clipping marker", &MixerOpts::waveClip); flag("Centre line", &MixerOpts::waveCentre); }
+    if (cur == 0) {
+      for (const bool polar : {false, true}) {
+        MenuItem m;
+        m.label = polar ? "Polar view" : "Stereo field";
+        m.sub = polar ? "Up is mono, 45 degrees is one side only, flatter is out of phase" : "Mono is an upright line, left and right on the diagonals";
+        m.check = true;
+        m.checked = opts.stPolar == polar;
+        m.run = [this, polar] { opts.stPolar = polar; optsChanged(); };
+        lk.kids.push_back(m);
+      }
+      lk.kids.push_back({"-"});
+      flag("Grid lines", &MixerOpts::stGrid);
+      flag("Fading trails", &MixerOpts::stTrail);
+      flag("Phase, balance and width", &MixerOpts::stPhase);
     }
     if (cur == 4) { flag("Peak hold line", &MixerOpts::picHold); flag("dB ticks", &MixerOpts::picTicks); }
     if (cur == 5) { flag("Peak caps", &MixerOpts::picCaps); flag("Mirror around the centre", &MixerOpts::picMirror); }
@@ -1530,8 +1552,15 @@ void MixerStrip::meter(const song::Meter& m) {
     fScope->setScope(pts);
   }
   if (!fHist->hidden()) {  // every meter line since the last look becomes one column: nothing skipped, no stepping
-    if (m.cols.empty()) fHist->push(m.l, m.r, m.scope);
-    else for (const song::Meter::Col& c : m.cols) fHist->push(c.l, c.r, c.scope);
+    auto mark = [this](float l, float r) -> uint8_t {  // an onset, and the sides that reached 0 dB
+      const float p = std::max(l, r);
+      uint8_t k = (l >= .995f ? HistoryView::kClipL : 0) | (r >= .995f ? HistoryView::kClipR : 0);
+      fHitAvg = fHitAvg * .88f + p * .12f;
+      if (++fHitGap >= 3 && p > .04f && p > fHitAvg * 1.55f + .01f) { k |= HistoryView::kHit; fHitGap = 0; }
+      return k;
+    };
+    if (m.cols.empty()) fHist->push(m.l, m.r, m.scope, mark(m.l, m.r));
+    else for (const song::Meter::Col& c : m.cols) fHist->push(c.l, c.r, c.scope, mark(c.l, c.r));
   }
   if (!fPicView->hidden()) fPicView->push(m.l, m.r, m.scope);
   if (fP->opts.meters) invalidate(fValue);

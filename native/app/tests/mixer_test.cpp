@@ -448,6 +448,56 @@ int main(int argc, char** argv) {
     M->opts.picCol[1] = ui::PicScheme::Default;
     M->optsChanged();
     s0 = M->strips()[0];
+    // the wave's hit lines, clipping marks and centre line; the stereo dots' extras
+    pv = s0->picView();
+    auto look = [&](const char* l) { item(item(M->picItems(-1, true), "Look").kids, l).run(); };
+    for (const char* l : {"Hit lines", "Clipping marker", "Centre line"}) look(l);
+    check(M->opts.waveHits && M->opts.waveClip && M->opts.waveCentre, "the wave's marks switch on");
+    {
+      auto pushMeter = [&](float v) { song::Meter mm; mm.l = v; mm.r = v / 2; s0->meter(mm); };
+      const int h0 = s0->historyView()->hitsSeen();
+      for (int i = 0; i < 6; ++i) pushMeter(.01f);
+      pushMeter(1);
+      for (int i = 0; i < 6; ++i) pushMeter(.2f);
+      check(s0->historyView()->hitsSeen() == h0 + 1, "one loud onset is one hit line");
+    }
+    app.key({true, false, Key::Space, 0});
+    for (int i = 0; i < 60; ++i) frame();
+    shot("mixer-wave-marks");
+    M->opts.pic = 0;
+    M->optsChanged();
+    check(!s0->scopeView()->hidden() && pv->hidden(), "plain stereo dots stay as they were");
+    for (const char* l : {"Grid lines", "Fading trails", "Phase, balance and width"}) look(l);
+    for (int i = 0; i < 60; ++i) frame();
+    check(s0->scopeView()->hidden() && !pv->hidden() && pv->kind() == ui::PicView::Stereo && pv->dots() > 64, "stereo dots with trails (" + std::to_string(pv->dots()) + " dots)");
+    shot("mixer-stereo-extras");
+    {  // the read-out: the same sound left and right, then opposite, then only left
+      auto feed = [&](int l, int r) {
+        std::vector<int8_t> sc;
+        for (int i = 0; i < 256; ++i) { const int v = (i / 8) % 2 ? 1 : -1; sc.push_back((int8_t)(v * l)); sc.push_back((int8_t)(v * r)); }
+        auto q = std::make_unique<ui::PicView>();  // in no window: its clock is the one given here
+        q->set(ui::PicView::Stereo, ui::PicView::Fly, pv->look());
+        for (int i = 1; i < 40; ++i) { q->push(std::abs(l) / 127.f, std::abs(r) / 127.f, sc); q->tick(-1 + i * .034); }
+        return q;
+      };
+      auto q = feed(100, 100);
+      check(q->correlation() > .95f && q->width01() < .05f && std::fabs(q->balance()) < .05f, "mono: phase +1, width 0, balance centre");
+      q = feed(100, -100);
+      check(q->correlation() < -.9f && q->width01() > .9f, "opposite sides: phase -1");
+      q = feed(100, 0);
+      check(q->balance() < -.9f, "only left: balance left");
+    }
+    item(item(M->picItems(-1, true), "Colours").kids, "Temperature heat map").run();
+    look("Polar view");
+    for (int i = 0; i < 60; ++i) frame();
+    shot("mixer-stereo-polar");
+    app.key({true, false, Key::Space, 0});
+    settle(3);
+    check(!pv->moving() && pv->dots() == 0, "the stereo picture rests after the sound stops");
+    M->opts.waveHits = M->opts.waveClip = M->opts.waveCentre = M->opts.stGrid = M->opts.stTrail = M->opts.stPhase = M->opts.stPolar = false;
+    M->opts.picCol[0] = ui::PicScheme::Default;
+    M->opts.pic = 1;
+    M->optsChanged();
   }
 
   // Level meters view and Compact

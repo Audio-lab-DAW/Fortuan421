@@ -840,6 +840,15 @@ void HistoryView::setColors(PicScheme s, SkColor track, int waveStyle) {
   invalidate();
 }
 
+void HistoryView::setMarks(bool hits, bool clips, bool centre) {
+  if (hits == fHits && clips == fClips && centre == fCentre) return;
+  fHits = hits;
+  fClips = clips;
+  fCentre = centre;
+  fSurf.reset();
+  invalidate();
+}
+
 void HistoryView::clear() {
   fRing.clear();
   fCount = fDrawn = 0;
@@ -948,6 +957,20 @@ void HistoryView::drawCol(SkCanvas* rc, const Col& col, float x0, float w, float
       const float t = std::max(1.f, std::round(h / 40));
       if (col.a > 0) rc->drawRect(SkRect::MakeLTRB(x0, y0, x0 + w, std::min(mid, y0 + t)), p);
       if (col.b > 0) rc->drawRect(SkRect::MakeLTRB(x0, std::max(mid, y1 - t), x0 + w, y1), p);
+    }
+    if (fCentre) {
+      p.setColor(SkColorSetARGB(col.c > 0 ? 70 : 40, 255, 255, 255));
+      rc->drawRect(SkRect::MakeLTRB(x0, mid, x0 + w, mid + 1), p);
+    }
+    if (fHits && (col.mark & kHit)) {
+      p.setColor(SkColorSetARGB(110, 255, 255, 255));
+      rc->drawRect(SkRect::MakeLTRB(x0, 0, x0 + 1, h), p);
+    }
+    if (fClips && (col.mark & (kClipL | kClipR))) {  // left is up, right is down
+      const float d = std::max(3.f, std::round(h / 14));
+      p.setColor(0xffff4d6d);
+      if (col.mark & kClipL) rc->drawRect(SkRect::MakeLTRB(x0, 0, x0 + w, d), p);
+      if (col.mark & kClipR) rc->drawRect(SkRect::MakeLTRB(x0, h - d, x0 + w, h), p);
     }
     if ((col.mark & kClip) && showClip) {
       p.setColor(0xffff2d55);

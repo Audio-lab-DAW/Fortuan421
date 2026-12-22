@@ -152,6 +152,13 @@ void AppCore::wireSettings() {
       o.picTicks = k.getNum("ticks", 1) > 0;
       o.picCaps = k.getNum("caps", 1) > 0;
       o.picMirror = k.getNum("mirror", 1) > 0;
+      o.waveHits = k.getNum("hits") > 0;
+      o.waveClip = k.getNum("clip") > 0;
+      o.waveCentre = k.getNum("centre") > 0;
+      o.stGrid = k.getNum("grid") > 0;
+      o.stTrail = k.getNum("trail") > 0;
+      o.stPhase = k.getNum("phase") > 0;
+      o.stPolar = k.getNum("polar") > 0;
     }
     o.meters = p.flag("mixer.levelWells");
     o.compact = p.flag("mixer.compact");
@@ -198,6 +205,8 @@ void AppCore::wireSettings() {
     for (int i = 0; i < ui::MixerOpts::kPics; ++i) q.set(std::string("c.") + ui::MixerPanel::picId(i), frame::Json(std::string(ui::picSchemeId(o.picCol[i]))));
     q.set("wave", frame::Json(o.waveStyle)).set("hold", frame::Json(o.picHold ? 1 : 0)).set("ticks", frame::Json(o.picTicks ? 1 : 0));
     q.set("caps", frame::Json(o.picCaps ? 1 : 0)).set("mirror", frame::Json(o.picMirror ? 1 : 0));
+    q.set("hits", frame::Json(o.waveHits ? 1 : 0)).set("clip", frame::Json(o.waveClip ? 1 : 0)).set("centre", frame::Json(o.waveCentre ? 1 : 0));
+    q.set("grid", frame::Json(o.stGrid ? 1 : 0)).set("trail", frame::Json(o.stTrail ? 1 : 0)).set("phase", frame::Json(o.stPhase ? 1 : 0)).set("polar", frame::Json(o.stPolar ? 1 : 0));
     p.set("window.mixerPics", q);
     p.set("mixer.levelWells", frame::Json(o.meters));
     p.set("mixer.compact", frame::Json(o.compact));

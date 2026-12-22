@@ -42,6 +42,8 @@ struct MixerOpts {
   PicScheme picCol[kPics] = {};              // the colours of each picture
   int waveStyle = 0;                         // 0 filled, 1 outline, 2 both
   bool picHold = true, picTicks = true, picCaps = true, picMirror = true;  // Level meters: peak line, ticks; Spectrum: caps, mirrored
+  bool waveHits = false, waveClip = false, waveCentre = false;             // Wave: a line on every hit, clipping marks, centre line
+  bool stGrid = false, stTrail = false, stPhase = false, stPolar = false;  // Stereo dots: grid, trails, phase read-out, polar view
   // Settings > Mixer (core/app_settings.cpp keeps these and the ones above in step with the settings)
   float masterW = 108;                       // the Master strip's width
   bool number = true;                        // the channel number in front of the name
@@ -161,6 +163,8 @@ class MixerStrip : public View {
   MeterView *fMeter = nullptr, *fScope = nullptr;
   HistoryView* fHist = nullptr;
   PicView* fPicView = nullptr;
+  float fHitAvg = 0;                         // the wave's hits: the level lately, columns since the last hit
+  int fHitGap = 0;
   // drags
   Part fDrag = None;
   int fDragIndex = -1;

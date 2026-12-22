@@ -1,9 +1,10 @@
-// Fortuan Native: the Mixer's level, spectrum and fun pictures (pic_view.h). The movements are the old app's (mxFun).
+// Fortuan Native: the Mixer's level, spectrum, stereo and fun pictures (pic_view.h). The movements are the old app's (mxFun).
 #include "mixer/pic_view.h"
 
 #include <algorithm>
 #include <cmath>
 
+#include "core/text.h"
 #include "core/ui/theme.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPath.h"
@@ -70,6 +71,7 @@ void PicView::set(Kind k, Anim a, const Look& l) {
   fKind = k;
   fAnim = a;
   fLook = l;
+  fDots.clear();  // they were placed for the look before
   invalidate();
 }
 
@@ -94,7 +96,8 @@ bool PicView::tick(double t) {
   invalidate();
   if (fL > 0 || fR > 0) return true;
   bool rest = t - fPushed > 0.4;
-  if (fKind == Levels) rest = rest && fShowL < .004f && fShowR < .004f && fHoldL < .004f && fHoldR < .004f;
+  if (fKind == Stereo) rest = rest && fDots.empty();
+  else if (fKind == Levels) rest = rest && fShowL < .004f && fShowR < .004f && fHoldL < .004f && fHoldR < .004f;
   else if (fKind == Bars) { for (int i = 0; i < kPicBands; ++i) rest = rest && fBand[i] < .004f && fCap[i] < .004f; }
   else {
     rest = rest && fLv < .02f && std::fabs(fBal) < .05f;
@@ -127,6 +130,42 @@ void PicView::step(float dt) {
     };
     one(fL, fShowL, fHoldL, fHoldTL);
     one(fR, fShowR, fHoldR, fHoldTR);
+    return;
+  }
+  if (fKind == Stereo) {
+    constexpr size_t kTrail = 9;
+    if (pk <= 0) {
+      if (!fDots.empty()) fDots.pop_back();
+      return;
+    }
+    std::vector<Dot> ds;
+    const float k = .75f * std::sqrt(std::min(pk, 1.f));  // as the plain stereo dots
+    double sl = 0, sr = 0, sc = 0;
+    for (size_t f = 0; f + 1 < fScope.size(); f += 2) {
+      const float L = fScope[f] / 127.f, R = fScope[f + 1] / 127.f;
+      sl += L * L; sr += R * R; sc += L * R;
+      if (f % 8) continue;  // 64 dots of the 256 frames
+      Dot d;
+      if (fLook.polar) {  // up = mono, 45 degrees = one side only, flatter = out of phase; a ring every 12 dB
+        float m = (L + R) / 2 * pk, s = (R - L) / 2 * pk;
+        if (m < 0) { m = -m; s = -s; }
+        const float lev = std::hypot(m, s);
+        if (lev < 1e-5f) continue;
+        const float r = std::clamp((20 * std::log10(lev) + 48) / 48, 0.f, 1.f), a = std::atan2(s, m);
+        d = {std::sin(a) * r, std::cos(a) * r, std::min(1.f, lev * 1.98f)};
+      } else {
+        d = {(R - L) * k * .7f, (L + R) * k * .5f, 0};
+        d.v = std::min(1.f, std::hypot(d.x, d.y));
+      }
+      ds.push_back(d);
+    }
+    fDots.insert(fDots.begin(), std::move(ds));
+    if (fDots.size() > (fLook.trail ? kTrail : 1)) fDots.resize(fLook.trail ? kTrail : 1);
+    const float e = std::min(1.f, dt * 5), cc = sl * sr > 1e-9 ? (float)(sc / std::sqrt(sl * sr)) : 0;
+    fCorr += (cc - fCorr) * e;
+    fBal += ((sl + sr > 1e-9 ? (float)((sr - sl) / (sr + sl)) : 0) - fBal) * e;
+    fWide += (std::clamp(1 - cc, 0.f, 2.f) / 2 - fWide) * e;
+    if (fLook.colors == PicScheme::Tri || fLook.colors == PicScheme::Bass) picSpectrum(fScope, pk, fBand);
     return;
   }
   float now[kPicBands] = {};
@@ -234,7 +273,9 @@ void PicView::paint(SkCanvas* c, const Ctx& x) {
   if (fKind == Fun) paintFun(c, x);
   else {
     c->drawRect(b, fill(mix(x.th.display, SK_ColorBLACK, 0.6f)));
-    if (fKind == Levels) paintLevels(c, x); else paintBars(c, x);
+    if (fKind == Levels) paintLevels(c, x);
+    else if (fKind == Stereo) paintStereo(c, x);
+    else paintBars(c, x);
   }
   c->restore();
 }
@@ -278,6 +319,93 @@ void PicView::paintBars(SkCanvas* c, const Ctx&) {
     if (mir) { c->drawRect(SkRect::MakeXYWH(W / 2 - cw / 2 - 1, y + .6f, 1.5f, h), p); c->drawRect(SkRect::MakeXYWH(W / 2 + cw / 2 - .5f, y + .6f, 1.5f, h), p); }
     else c->drawRect(SkRect::MakeXYWH(3 + cw, y + .6f, 1.5f, h), p);
   }
+}
+
+void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
+  const float W = bounds().width(), H = bounds().height();
+  constexpr float kSide = 32, kBelow = 34;  // the read-out's room beside or under the square
+  float S = std::min(W, H), sx = (W - S) / 2, rx = 0, ry = 0, rw = 0;
+  if (fLook.phase) {
+    if (H - S >= kBelow) { rx = 2; ry = S + 2; rw = W - 4; }
+    else {  // a flat picture: the square on the left, the read-out on the right
+      S = std::min(H, std::max(16.f, W - kSide - 2));
+      sx = 0;
+      rx = S + 4; ry = std::max(0.f, (H - kBelow) / 2); rw = W - rx - 1;
+    }
+  }
+  auto line = [&](float x0, float y0, float x1, float y1, SkColor col) {
+    SkPaint p = fill(col);
+    p.setStrokeWidth(1);
+    c->drawLine(x0, y0, x1, y1, p);
+  };
+  SkFont f = x.text.mono();
+  f.setSize(7);
+  auto text = [&](const std::string& s, float px, float py, SkColor col, int al = -1) {
+    const float w = al < 0 ? 0 : f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
+    c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, px - (al == 0 ? w / 2 : al > 0 ? w : 0), py, f, fill(col));
+  };
+  const SkColor faint = withAlpha(x.th.line, .5f), soft = withAlpha(x.th.ink, .14f), ink = withAlpha(x.th.ink, .75f), mut = withAlpha(x.th.ink, .45f);
+  const float cx = sx + S / 2, cy = fLook.polar ? S - 3 : S / 2, R = fLook.polar ? std::min(S / 2 - 2, S - 6) : S / 2 - 2;
+  c->save();
+  c->clipRect(SkRect::MakeXYWH(sx, 0, S, S));
+  if (fLook.polar) {
+    const SkRect o = SkRect::MakeLTRB(cx - R, cy - R, cx + R, cy + R);
+    c->drawArc(o, 180, 45, true, fill(0x18ff4d6d));  // out of phase
+    c->drawArc(o, 315, 45, true, fill(0x18ff4d6d));
+    SkPaint p = fill(soft);
+    p.setStyle(SkPaint::kStroke_Style);
+    for (int i = fLook.grid ? 1 : 4; i <= 4; ++i) c->drawArc(o.makeInset(R * (1 - i / 4.f), R * (1 - i / 4.f)), 180, 180, false, p);
+    line(cx - R, cy, cx + R, cy, faint);
+    line(cx, cy, cx, cy - R, faint);
+    const float d = R * .7071f;
+    if (fLook.grid) { line(cx, cy, cx - d, cy - d, soft); line(cx, cy, cx + d, cy - d, soft); }
+  } else {
+    line(cx, 3, cx, S - 3, faint);
+    line(sx + 3, cy, sx + S - 3, cy, faint);
+    if (fLook.grid) {
+      line(sx + 2, 2, sx + S - 2, S - 2, soft);
+      line(sx + S - 2, 2, sx + 2, S - 2, soft);
+      if (S >= 30) { text("L", sx + 2, 8, mut); text("R", sx + S - 2, 8, mut, 1); text("M", cx + 2, S - 3, mut); }
+    }
+  }
+  const PicScheme s = fLook.colors;
+  const PicBands b3 = picThree(fBand);
+  constexpr int kSteps = 6;
+  std::vector<SkPoint> pts[kSteps];
+  for (size_t i = fDots.size(); i-- > 0;) {
+    for (auto& q : pts) q.clear();
+    for (const Dot& d : fDots[i])
+      pts[std::min(kSteps - 1, (int)(d.v * kSteps))].push_back({cx + std::clamp(d.x, -1.f, 1.f) * R, cy - std::clamp(d.y, -1.f, 1.f) * R});
+    for (int k = 0; k < kSteps; ++k) {
+      if (pts[k].empty()) continue;
+      SkPaint p = fill(withAlpha(s == PicScheme::Default ? x.th.accent : picColor(s, (k + .5f) / kSteps, fLook.track, b3), .7f * std::pow(.72f, (float)i)));
+      p.setStrokeWidth(1.5f);
+      c->drawPoints(SkCanvas::kPoints_PointMode, {pts[k].data(), pts[k].size()}, p);
+    }
+  }
+  c->restore();
+  if (!fLook.phase || rw < 14) return;
+  const bool wide = rw >= 52;
+  char t[16];
+  auto bar = [&](float y, float v, SkColor col) {
+    c->drawRect(SkRect::MakeXYWH(rx, y, rw, 3), fill(withAlpha(x.th.ink, .1f)));
+    const float mid = rx + rw / 2, at = rx + (v + 1) / 2 * rw;
+    c->drawRect(SkRect::MakeLTRB(std::min(mid, at), y, std::max(mid, at), y + 3), fill(col));
+    c->drawRect(SkRect::MakeXYWH(at - .75f, y - 1, 1.5f, 5), fill(x.th.ink));
+  };
+  const SkColor bad = 0xffff5c7c;
+  std::snprintf(t, sizeof t, "%s%.2f", fCorr < -.004f ? "\u2212" : "+", std::fabs(fCorr));
+  text(wide ? "PHASE" : "P", rx, ry + 6, mut);
+  text(t, rx + rw, ry + 6, fCorr < 0 ? bad : ink, 1);
+  bar(ry + 9, std::clamp(fCorr, -1.f, 1.f), fCorr < 0 ? bad : s == PicScheme::Default ? x.th.accent : picColor(s, .5f + fCorr * .4f, fLook.track, b3));
+  text(wide ? "BALANCE" : "B", rx, ry + 20, mut);
+  const int bl = (int)std::lround(fBal * 100);
+  if (bl) std::snprintf(t, sizeof t, "%s%d", bl < 0 ? "L" : "R", std::abs(bl)); else std::snprintf(t, sizeof t, "C");
+  text(t, rx + rw, ry + 20, ink, 1);
+  bar(ry + 23, std::clamp(fBal, -1.f, 1.f), withAlpha(x.th.ink, .4f));
+  text(wide ? "WIDTH" : "W", rx, ry + 34, mut);
+  std::snprintf(t, sizeof t, "%d%%", (int)std::lround(fWide * 200));
+  text(t, rx + rw, ry + 34, ink, 1);
 }
 
 void PicView::paintFun(SkCanvas* c, const Ctx&) {

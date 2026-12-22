@@ -1,6 +1,7 @@
-// Fortuan Native: three of the Mixer's channel pictures: level bars, a spectrum, and the fun pictures (fireflies, liquid,
-// kaleidoscope, bouncing balls, particle fountain), as in the old app. The scrolling ones are HistoryViews, the dots a
-// MeterView. It moves only while there is sound and until the picture has come to rest; at most 30 pictures a second.
+// Fortuan Native: four of the Mixer's channel pictures: level bars, a spectrum, the stereo dots with a grid, trails, a polar
+// view and the phase / balance / width read-out (without any of these the dots are a plain MeterView), and the fun pictures (fireflies, liquid,
+// kaleidoscope, bouncing balls, particle fountain), as in the old app. The scrolling ones are HistoryViews.
+// It moves only while there is sound and until the picture has come to rest; at most 30 pictures a second.
 #pragma once
 #include <memory>
 #include <string>
@@ -13,7 +14,7 @@ namespace fn::ui {
 
 class PicView : public View {
  public:
-  enum Kind { Levels, Bars, Fun };
+  enum Kind { Levels, Bars, Fun, Stereo };
   enum Anim { Fly, Liquid, Kaleido, Balls, Fountain, kAnims };
   static const char* animId(int a);     // fly, liq, kal, ball, fount (the old app's names)
   static const char* animName(int a);
@@ -25,7 +26,9 @@ class PicView : public View {
     SkColor track = 0xff888888;
     bool hold = true, ticks = true;     // Levels: the peak line, the dB ticks
     bool caps = true, mirror = true;    // Bars: peak caps, both ways from the centre
-    bool operator==(const Look& o) const { return colors == o.colors && track == o.track && hold == o.hold && ticks == o.ticks && caps == o.caps && mirror == o.mirror; }
+    bool grid = false, trail = false, phase = false, polar = false;  // Stereo
+    bool operator==(const Look& o) const { return colors == o.colors && track == o.track && hold == o.hold && ticks == o.ticks && caps == o.caps && mirror == o.mirror &&
+             grid == o.grid && trail == o.trail && phase == o.phase && polar == o.polar; }
   };
   void set(Kind k, Anim a, const Look& l);
   Kind kind() const { return fKind; }
@@ -39,6 +42,10 @@ class PicView : public View {
   bool moving() const { return fMoving; }
   int frames = 0;
   float level() const { return fLv; }
+  float correlation() const { return fCorr; }
+  float width01() const { return fWide; }
+  float balance() const { return fBal; }
+  int dots() const { int n = 0; for (auto& d : fDots) n += (int)d.size(); return n; }
 
  private:
   struct State;  // the fun pictures' own things (flies, balls, particles)
@@ -46,6 +53,7 @@ class PicView : public View {
   void paintLevels(SkCanvas* c, const Ctx& x);
   void paintBars(SkCanvas* c, const Ctx& x);
   void paintFun(SkCanvas* c, const Ctx& x);
+  void paintStereo(SkCanvas* c, const Ctx& x);
   SkColor funColor(int i, float v) const;
   Kind fKind = Levels;
   Anim fAnim = Fly;
@@ -62,6 +70,9 @@ class PicView : public View {
   float fPrev = 0;
   double fT = 0;                              // the picture's own clock: stands still while it rests
   std::vector<int8_t> fScope;
+  struct Dot { float x, y, v; };              // side and middle -1..1 (polar: across and up 0..1), loudness 0..1
+  std::vector<std::vector<Dot>> fDots;        // the newest looks first (one without trails)
+  float fCorr = 0, fWide = 0;
   std::unique_ptr<State> fS;
 };
 

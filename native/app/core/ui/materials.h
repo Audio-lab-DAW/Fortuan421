@@ -190,7 +190,7 @@ class HistoryView : public View {
   // one column: peaks 0..1 (shown on the meters' dB scale) and the line's frames (interleaved L R, scaled to their peak)
   void push(float l, float r, const std::vector<int8_t>& scope, uint8_t mark = 0);
   // task WLP: the web Map's view switches. mark bits per column: 1 a beat, 2 a bar, 4 the sound clipped
-  enum Mark : uint8_t { kBeat = 1, kBar = 2, kClip = 4 };
+  enum Mark : uint8_t { kBeat = 1, kBar = 2, kClip = 4, kHit = 8, kClipL = 16, kClipR = 32 };
   bool showBeat = true, showBar = true, showClip = true, heat = true, hold = true;
   // the old app's wave: heat colour by the column's loudness (level ^ heatPow, 16 steps: 0.7 on the Map, 0.5 in the
   // Mixer), and on the Map the height is the level itself (linear) instead of the meters' dB scale
@@ -198,6 +198,9 @@ class HistoryView : public View {
   bool linear = false;
   // the Mixer's colour schemes (Default = as above) and the wave's look: 0 filled, 1 its outline, 2 an outline over a soft fill
   void setColors(PicScheme s, SkColor track, int waveStyle = 0);
+  // the Mixer's wave: a line on every hit, a red mark on the side that clipped, the centre line
+  void setMarks(bool hits, bool clips, bool centre);
+  int hitsSeen() const { int n = 0; for (const Col& c : fRing) n += (c.mark & kHit) != 0; return n; }  // tests
   PicScheme scheme() const { return fScheme; }
   static SkColor heatColor(float v);  // 0..1: dark blue, blue, turquoise, yellow, orange, red (the old app's heat map)
   void clear();
@@ -217,6 +220,7 @@ class HistoryView : public View {
   PicScheme fScheme = PicScheme::Default;
   SkColor fTrack = 0xff888888;
   int fWaveStyle = 0;
+  bool fHits = false, fClips = false, fCentre = false;
   struct Col { float a = 0, b = 0, c = 0; float band[kBands]; uint8_t mark = 0; };
   void drawCol(SkCanvas* rc, const Col& col, float x0, float w, float h, const Theme& th) const;
   Kind fKind;
