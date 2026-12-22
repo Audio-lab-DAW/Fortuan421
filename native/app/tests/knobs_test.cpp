@@ -258,6 +258,15 @@ int main(int argc, char** argv) {
   A->play(0.5);
   for (int i = 0; i < 20; ++i) frame();
   check(fq->look().live, "and where it stands while the song plays");
+  {  // the orbit: a sync of 4 beats, no phase of its own
+    const double ph = D->modulatorsView()->picture()->phase(), want = std::fmod(A->beatNow() / 4, 1.0);
+    check(ph >= 0 && std::fabs(ph - want) < 0.03, "the LFO's orbit shows its phase (" + std::to_string(ph) + ", the song says " + std::to_string(want) + ")");
+    png("lfo-orbit.png");
+    app->frame().prefs.set("look.lfoOrbit", frame::Json(false));
+    frame();
+    check(D->modulatorsView()->picture()->phase() < 0, "the orbit's switch");
+    app->frame().prefs.reset("look.lfoOrbit");
+  }
   settle(0.1);
   png("dock-mods.png");
   A->stop();

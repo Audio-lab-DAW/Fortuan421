@@ -447,6 +447,7 @@ class Song {
   void moveFx(int track, int from, int to);
   void setVcas(fm::Value list);                                 // S.vca = [{id,n,db,mute}]
   void setTrackVca(int track, const std::string& vca);          // "" = none
+  long long exportSeed() const;                                // for a render: the song's seed, or -1 with Settings > Export > Fixed seed off
   void setSongKey(const char* key, fm::Value v);                // any top-level key (S.snaps, S.hg...)
   void setMixValue(int track, const char* key, fm::Value v);  // any track key (snapshot recall)
   void recallMix(const fm::Value& tracksById, const fm::Value& master, bool lv, bool pn, bool ms, bool sd, bool fx);
@@ -552,6 +553,7 @@ void setAraFilter(std::function<bool(const std::string& path, const std::string&
 // The scene (playing and exports) and every live move of the master level read it here.
 void setHeadroomDb(double db);
 double headroomDb();
+inline bool fixedSeed = true;   // Settings > Export > Fixed seed
 double masterGainAt(double db);  // the master fader's dB as the engine's gain (-60 = off)
 
 }  // namespace fn::song

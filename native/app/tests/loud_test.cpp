@@ -134,6 +134,20 @@ int main(int argc, char** argv) {
     measured({{-20, 20}, {-15, 20}}, 1, 5, "Tech 3342 case 2");
     measured({{-40, 20}, {-20, 20}}, 1, 20, "Tech 3342 case 3");
   }
+  {  // the plus-minus: none at first, wide for a sound that jumps, narrower the longer it is heard, settled for an even one
+    auto heard = [](double secs, double jump) {
+      ui::LoudModel m;
+      ui::LoudWindow w(m, false, nullptr);
+      song::Meter t;
+      t.lufsI = -14;
+      for (int i = 0; i < (int)(secs * 10); ++i) { t.lufsM = t.lufsS = (float)(-14 + (i / 4 % 2 ? jump : -jump)); m.step(i * 0.1, &t, true); }
+      return m.plusMinus();
+    };
+    const float none = heard(1, 3), some = heard(20, 3), more = heard(200, 3), even = heard(20, 0);
+    char t[120];
+    std::snprintf(t, sizeof t, "Plus-minus: %.2f after 1 s, %.2f after 20, %.2f after 200, %.2f for an even sound", none, some, more, even);
+    check(none < 0 && some > 0.3 && more > 0 && more < some / 2.5 && even >= 0 && even < 0.01, t);
+  }
   song::setSimMeters(engine <= 0);
   Rig r;
   r.host.dir = out + "/state";

@@ -526,6 +526,7 @@ void AppCore::feedDock() {
     const auto& m = fArr->meters()[(size_t)t];
     p.setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   });
+  if (fArr->song()) fDevices->followSong(fArr->beatNow(), fArr->song()->tempo.bpmAt(fArr->beatNow()));
   if ((!fDevices->hidden() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
 }
 

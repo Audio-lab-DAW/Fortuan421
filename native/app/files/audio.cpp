@@ -79,6 +79,10 @@ struct Bits {
   void sput(int64_t v, int bits) { put((uint32_t)(v & ((bits == 32) ? 0xffffffffu : ((1u << bits) - 1))), bits); }
   void zeros(uint64_t k) { while (k >= 32) { put(0, 32); k -= 32; } put(0, (int)k); }
   void align() { if (n) put(0, 8 - n); }
+  void add(const Bits& o) {
+    for (char c : o.out) put((uint8_t)c, 8);
+    if (o.n) put((uint32_t)(o.acc & ((1u << o.n) - 1)), o.n);
+  }
 };
 uint8_t crc8(const uint8_t* p, size_t n) {
   uint8_t c = 0;
@@ -106,27 +110,43 @@ int64_t residual(const int32_t* x, size_t i, int order) {
     default: return (int64_t)x[i] - 4 * (int64_t)x[i - 1] + 6 * (int64_t)x[i - 2] - 4 * (int64_t)x[i - 3] + x[i - 4];
   }
 }
-void subframe(Bits& b, const int32_t* x, size_t n, int bps) {
+inline uint64_t folded(int64_t r) { return (uint64_t)(r >= 0 ? 2 * r : -2 * r - 1); }
+// a channel's block: the best of silence, plain samples and the five fixed predictors. parts = up to 2^parts Rice partitions,
+// each with a parameter of its own (0 = one for the whole block)
+void subframe(Bits& b, const int32_t* x, size_t n, int bps, int parts) {
   bool constant = true;
   for (size_t i = 1; i < n && constant; ++i) constant = x[i] == x[0];
   if (constant) { b.put(0, 8); b.sput(x[0], bps); return; }  // 0 | 000000 | 0, then the value
-  int best = -1;
+  int best = -1, bestP = 0;
   uint64_t bestBits = (uint64_t)n * bps;  // verbatim
-  int bestK = 0;
+  std::vector<int> bestK;
   const int maxOrder = (int)std::min<size_t>(4, n - 1);
+  std::vector<uint64_t> u(n);
+  std::vector<int> ks;
   for (int o = 0; o <= maxOrder; ++o) {
-    uint64_t sum = 0;
-    for (size_t i = o; i < n; ++i) { int64_t r = residual(x, i, o); sum += (uint64_t)(r >= 0 ? 2 * r : -2 * r - 1); }
-    const size_t m = n - o;
-    double mean = (double)sum / (double)std::max<size_t>(1, m);
-    int k0 = mean > 1 ? (int)std::floor(std::log2(mean)) : 0;
-    for (int k = std::max(0, k0 - 1); k <= std::min(30, k0 + 2); ++k) {
-      uint64_t bits = 6 + 2 + 4 + 5 + (uint64_t)o * bps + (uint64_t)m * (k + 1);
-      // sum(u >> k): bounded by sum >> k plus rounding; computed exactly
-      uint64_t q = 0;
-      for (size_t i = o; i < n; ++i) { int64_t r = residual(x, i, o); q += (uint64_t)(r >= 0 ? 2 * r : -2 * r - 1) >> k; }
-      bits += q;
-      if (bits < bestBits) { bestBits = bits; best = o; bestK = k; }
+    for (size_t i = o; i < n; ++i) u[i] = folded(residual(x, i, o));
+    for (int p = 0; p <= parts; ++p) {
+      const size_t each = n >> p;
+      if (each << p != n || each <= (size_t)o) break;
+      uint64_t bits = 6 + 2 + 2 + 4 + (uint64_t)o * bps;
+      ks.clear();
+      for (size_t part = 0; part < (size_t)1 << p; ++part) {
+        const size_t from = part ? part * each : (size_t)o, to = (part + 1) * each;
+        uint64_t sum = 0, least = ~0ull;
+        for (size_t i = from; i < to; ++i) sum += u[i];
+        const double mean = (double)sum / (double)(to - from);
+        const int k0 = mean > 1 ? (int)std::floor(std::log2(mean)) : 0;
+        int kBest = 0;
+        for (int k = std::max(0, k0 - 1); k <= std::min(30, k0 + 2); ++k) {
+          uint64_t q = (uint64_t)(to - from) * (k + 1);
+          for (size_t i = from; i < to; ++i) q += u[i] >> k;
+          if (q < least) { least = q; kBest = k; }
+        }
+        ks.push_back(kBest);
+        bits += 5 + least;
+        if (bits >= bestBits) break;
+      }
+      if (bits < bestBits) { bestBits = bits; best = o; bestP = p; bestK = ks; }
     }
   }
   if (best < 0) {  // verbatim
@@ -136,29 +156,40 @@ void subframe(Bits& b, const int32_t* x, size_t n, int bps) {
   }
   b.put((uint32_t)((8 + best) << 1), 8);  // 0 | 001xxx | 0
   for (int i = 0; i < best; ++i) b.sput(x[i], bps);
-  b.put(1, 2);       // RICE2: 5-bit parameters
-  b.put(0, 4);       // one partition
-  b.put((uint32_t)bestK, 5);
-  for (size_t i = best; i < n; ++i) {
-    int64_t r = residual(x, i, best);
-    uint64_t u = (uint64_t)(r >= 0 ? 2 * r : -2 * r - 1);
-    b.zeros(u >> bestK);
-    b.put(1, 1);
-    if (bestK) b.put((uint32_t)(u & ((1ull << bestK) - 1)), bestK);
+  b.put(1, 2);                 // RICE2: 5-bit parameters
+  b.put((uint32_t)bestP, 4);   // 2^bestP partitions
+  const size_t each = n >> bestP;
+  for (size_t part = 0; part < bestK.size(); ++part) {
+    const int k = bestK[part];
+    b.put((uint32_t)k, 5);
+    for (size_t i = part ? part * each : (size_t)best; i < (part + 1) * each; ++i) {
+      const uint64_t v = folded(residual(x, i, best));
+      b.zeros(v >> k);
+      b.put(1, 1);
+      if (k) b.put((uint32_t)(v & ((1ull << k) - 1)), k);
+    }
   }
 }
 
 }  // namespace
 
 std::string encodeFlac(const Pcm& in, int bits) {
-  bits = bits <= 16 ? 16 : 24;
+  WriteOpts o;
+  o.bits = bits;
+  o.flacBest = false;
+  return encodeFlac(in, o);
+}
+std::string encodeFlac(const Pcm& in, const WriteOpts& o) {
+  const int bits = o.bits <= 16 ? 16 : 24;
   const int ch = in.channels();
   const size_t frames = in.frames();
   const uint32_t block = 4096;
-  Rng rng(0x2f6b3a1u);
+  Rng rng(o.seed);
   std::vector<int32_t> q[2];
-  quantize(in.L, bits, true, false, rng, q[0]);
-  if (ch == 2) quantize(in.R, bits, true, false, rng, q[1]);
+  quantize(in.L, bits, o.dither, o.shape, rng, q[0]);
+  if (ch == 2) quantize(in.R, bits, o.dither, o.shape, rng, q[1]);
+  const int parts = o.flacBest ? 6 : 0;
+  std::vector<int32_t> mid, side;
   Bits b;
   b.out = "fLaC";
   b.put(0x80, 8);  // last metadata block, STREAMINFO
@@ -176,17 +207,36 @@ std::string encodeFlac(const Pcm& in, int bits) {
   uint32_t num = 0;
   for (size_t at = 0; at < frames; at += block, ++num) {
     const size_t n = std::min<size_t>(block, frames - at);
+    // two channels: apart, or one of them (or their middle) with the difference, whichever is the shortest
+    Bits sub[2];
+    int how = ch - 1;
+    if (ch == 2 && o.flacBest) {
+      const int32_t *l = q[0].data() + at, *r = q[1].data() + at;
+      mid.resize(n); side.resize(n);
+      for (size_t i = 0; i < n; ++i) { side[i] = l[i] - r[i]; mid[i] = (int32_t)(((int64_t)l[i] + r[i]) >> 1); }
+      Bits L, R, M, S;
+      subframe(L, l, n, bits, parts); subframe(R, r, n, bits, parts);
+      subframe(M, mid.data(), n, bits, parts); subframe(S, side.data(), n, bits + 1, parts);
+      auto size = [](const Bits& a) { return a.out.size() * 8 + (size_t)a.n; };
+      const size_t c[4] = {size(L) + size(R), size(L) + size(S), size(S) + size(R), size(M) + size(S)};
+      const int k = (int)(std::min_element(c, c + 4) - c);
+      how = k == 0 ? 1 : 7 + k;  // 8 left + side, 9 side + right, 10 middle + side
+      sub[0] = std::move(k == 2 ? S : k == 3 ? M : L);
+      sub[1] = std::move(k == 0 || k == 2 ? R : S);
+    } else {
+      for (int c = 0; c < ch; ++c) subframe(sub[c], q[c].data() + at, n, bits, parts);
+    }
     const size_t start = b.out.size();
     b.put(0xFFF8, 16);                   // sync, fixed block size
     b.put(0x7, 4);                       // block size: 16 bits at the end of the header
     b.put(0x0, 4);                       // sample rate: from STREAMINFO
-    b.put((uint32_t)(ch - 1), 4);        // independent channels
+    b.put((uint32_t)how, 4);
     b.put(bits == 16 ? 4 : 6, 3);
     b.put(0, 1);
     utf8Num(b, num);
     b.put((uint32_t)(n - 1), 16);
     b.put(crc8((const uint8_t*)b.out.data() + start, b.out.size() - start), 8);
-    for (int c = 0; c < ch; ++c) subframe(b, q[c].data() + at, n, bits);
+    for (int c = 0; c < ch; ++c) b.add(sub[c]);
     b.align();
     uint16_t crc = crc16((const uint8_t*)b.out.data() + start, b.out.size() - start);
     b.put(crc, 16);
@@ -285,7 +335,7 @@ bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& b, std::string&
   b.clear();
   const int ch = in.channels();
   const size_t n = in.frames();
-  if (o.format == Format::Flac) { b = encodeFlac(in, o.bits >= 24 ? 24 : 16); return true; }
+  if (o.format == Format::Flac) { b = encodeFlac(in, o); return true; }
   if (o.format == Format::Mp3) {
     const int sr = (int)std::lround(in.sr);
     if (shine_check_config(sr, o.mp3Kbps) < 0) { err = "MP3 takes 32, 44.1 or 48 kHz (this export is at " + std::to_string(sr) + " Hz)"; return false; }

@@ -47,6 +47,7 @@ struct ExportSettings {
   bool mix = true;             // false = the stems alone
   bool report = true, stems = false, stemsByGroup = false;
   std::string fileName = "{song}";
+  bool flacBest = true;
   static ExportSettings fromPrefs(const frame::Prefs& p);
 };
 // presets of your own, kept in this computer's settings: under a name, deleted (false = none of yours is picked)

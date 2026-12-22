@@ -17,14 +17,19 @@ namespace fn::dev {
 
 class ModPicture : public ui::View {
  public:
-  ModPicture() { cursor = Cursor::SizeV; width(180).height(112); }
+  ModPicture() { cursor = Cursor::SizeV; width(180).height(112); useOverlay(); }
+  inline static bool orbit = true;           // Settings > Look > LFO orbit
+  void follow(double beat, double bpm);      // the song is here: the dot of an LFO that follows it moves
   fm::Value mod;
   std::function<void(int step, double v)> onStep;  // Steps: click / drag sets a step
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  void paintOverlay(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "modulator picture"; }
+  double phase() const { return fPhase; }    // 0..1, or -1 = none is shown
 
  private:
+  double fPhase = -1, fBpm = 120;
   bool fDrag = false;
 };
 
@@ -35,6 +40,7 @@ class ModulatorsView : public ui::View {
   void set(const fm::Value& mods, const std::string& trackId, const DeviceDef* focusDef, const std::string& focusId);
   void select(int i);
   int selected() const { return fSel; }
+  ModPicture* picture() const { return fPic; }
   int count() const { return (int)fMods.size(); }
   const fm::Value& mods() const { return fMods; }
   std::string pidFor(const std::string& key) const;  // the route id of a knob of the focused device

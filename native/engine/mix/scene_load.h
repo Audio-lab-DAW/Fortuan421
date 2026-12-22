@@ -28,6 +28,7 @@ struct SceneOpts {
     std::vector<std::string>* skipped = nullptr; // lenient: what was left out, as text
     struct Buf { std::shared_ptr<const std::vector<float>> L, R; };
     std::map<std::string, Buf>* cache = nullptr; // decoded audio files by path and rate, kept between loads
+    std::string seed;                            // not empty: every device's random parts come from it, so the same scene sounds the same each time
     bool taps = false;                           // task NB FX run 47: the analysis devices report to the meter thread (the playing project only)
 };
 
@@ -196,6 +197,11 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
         static std::vector<std::unique_ptr<AppRandom>> rnds;   // the app's RND() as the reference seeded it per device (task NB-N3i)
             g.ctx.appRandom = nullptr;
             if (d["seed"].t == JValue::String) { rnds.emplace_back(new AppRandom(d["seed"].str())); g.ctx.appRandom = rnds.back().get(); }
+            else if (!opt.seed.empty()) {   // by the device's id: a stem gets the numbers the full mix got
+                const JValue& id = d["id"];
+                const std::string who = id.t == JValue::String ? id.s : id.t == JValue::Number ? std::to_string(id.num(0)) : "#" + std::to_string(g.seeded.size());
+                g.seeded.emplace_back(new AppRandom(opt.seed + "|" + who)); g.ctx.appRandom = g.seeded.back().get();
+            }
             registerCoreDevices();
             if (d["type"].str() == "vst3") {          // task NB, N4: a plug-in effect
                 if (d["on"].t == JValue::Bool && !d["on"].b) return true;

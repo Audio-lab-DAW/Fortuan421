@@ -412,7 +412,7 @@ int main(int argc, char** argv) {
   P.set("audio.output", Json("al-null-1"));
   P.reset("audio.profile");
   r.run(0.5);
-  r.rowButton("This sound card");
+  r.rowButton("dac");
   r.shot(out + "/audio-dac.png");
 
   r.app->frame().cmds.run("audio.panic");

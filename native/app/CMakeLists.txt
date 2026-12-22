@@ -81,6 +81,9 @@ list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/upd
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 # task SPN: Ilja's splash and About pictures (text painted out by tools/edits/spn; the title is drawn live)
 list(APPEND _embed "art/splash.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/splash.jpg" "art/about.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/about.jpg")
+foreach(k blueprint cutaway-nucleus dipole-field dipole-field-paper patent-drawing rutherford-scattering science-fair three-rings)  # Icon follows theme
+  list(APPEND _embed "icons/${k}.png" "${CMAKE_CURRENT_SOURCE_DIR}/res/icons/${k}.png")
+endforeach()
 fn_embed("${CMAKE_BINARY_DIR}/fn_resources.cpp" ${_embed})
 
 # ---- the song model (stage 2, native/model/: header-only + miniz) and dr_flac (public domain / MIT-0) for .421 audio --

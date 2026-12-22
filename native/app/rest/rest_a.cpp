@@ -187,6 +187,7 @@ bool renderTestNote(AppCore& app, int track, const std::string& name) {
   j.to = 4;
   j.tail = 2;
   j.rate = 48000;
+  j.seed = S->exportSeed();
   app.ui().notify(name + ": rendering middle C…", 0);
   AppCore* ap = &app;
   const std::string out = j.out;

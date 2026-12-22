@@ -74,6 +74,7 @@ class DevicesDock : public ui::View {
   std::function<void(const std::string& pid)> showLane;
   std::function<void(const std::string& pid, bool off)> laneOff;
   std::function<void(int track, fm::Value mods, bool done)> mods;  // a modulator changed: heard at once, done = one undo step ends
+  void followSong(double beat, double bpm) { if (!hidden() && !fMods->hidden()) fMods->picture()->follow(beat, bpm); }  // the LFO's orbit
   void updateLooks(double beat);  // every frame is fine: asks at most 30 times a second, only for dials that move
   std::function<void(const DeviceState& plugin)> openPlugin;  // a VST3 slot's Open button
   // task WLP: the track strip at the left: vol / pan live while dragging (commit = one undo step), other track keys

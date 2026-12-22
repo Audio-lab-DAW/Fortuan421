@@ -313,6 +313,7 @@ class ThalEngine : public Engine {
     fProgress = 0;
     ask("{\"cmd\":\"bounce\",\"scene\":\"" + esc(scene) + "\",\"out\":\"" + esc(j.out) + "\",\"from\":" + num(fMap.line(j.from)) + ",\"to\":" +
             num(fMap.line(j.to)) + ",\"tail\":" + num(j.tail) + ",\"rate\":" + num(j.rate) +
+            (j.seed >= 0 ? ",\"seed\":" + std::to_string(j.seed) : std::string()) +
             (j.autoList.empty() ? std::string() : ",\"auto\":\"" + esc(lineAuto(j.autoList, fMap)) + "\"") + "}",
         std::move(done));
   }

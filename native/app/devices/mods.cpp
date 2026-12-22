@@ -4,10 +4,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 
 #include "devices/panel.h"
 #include "song/knobs.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
@@ -124,6 +126,40 @@ Value without(const Value& arr, size_t i) {
 }  // namespace
 
 // ---------------------------------------------------------------- picture
+// the orbit in the corner of an LFO's picture (the old app's): one lap a cycle, counter-clockwise from the right. The ring and
+// the rate are part of the picture, the dot and the degrees move over it
+static SkRect orbitAt(const SkRect& b) { return SkRect::MakeXYWH(b.right() - 27, b.top() + 6, 18, 18); }
+
+void ModPicture::follow(double beat, double bpm) {
+  double ph = -1;
+  if (orbit && mod.get("type").str() == "lfo") {
+    const Value p = mod.get("p");
+    const double per = num(p, "sync", 4);
+    // the engine says no phase of its own: known here is the LFO that follows the song's beat
+    if (flag(p, "syn", true) && (int)num(p, "rt", 0) == 0 && per > 0) { ph = beat / per + num(p, "ph", 0); ph -= std::floor(ph); }
+  }
+  if (std::fabs(bpm - fBpm) > 1e-6) { fBpm = bpm; invalidate(); }
+  if (std::lround(ph * 360) == std::lround(fPhase * 360)) return;
+  fPhase = ph;
+  overlayMoved();
+}
+
+void ModPicture::paintOverlay(SkCanvas* c, const Ctx& x) {
+  if (fPhase < 0 || !orbit) return;
+  const SkRect o = orbitAt(bounds());
+  const float a = (float)(fPhase * 2 * kPi);
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(x.th.unit);
+  c->drawCircle(o.centerX() + std::cos(a) * 9, o.centerY() - std::sin(a) * 9, 2, p);
+  char t[16];
+  std::snprintf(t, sizeof t, "%d\u00b0", (int)std::lround(fPhase * 360) % 360);
+  SkFont f = x.text.mono();
+  f.setSize(8);
+  const float w = f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
+  c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, o.left() - 6 - w, o.centerY() + 3, f, p);
+}
+
 void ModPicture::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
@@ -168,6 +204,24 @@ void ModPicture::paint(SkCanvas* c, const Ctx& x) {
   path.close();
   p.setColor(withAlpha(T.color, 0.12f));
   c->drawPath(path, p);
+  if (orbit && mod.get("type").str() == "lfo") {
+    const SkRect o = orbitAt(b);
+    s.setStrokeWidth(1);
+    s.setColor(x.th.mut);
+    c->drawOval(o, s);
+    for (int q = 0; q < 4; ++q) {
+      const float a = (float)(q * kPi / 2), u = std::cos(a), v = -std::sin(a);
+      c->drawLine(o.centerX() + u * 6.5f, o.centerY() + v * 6.5f, o.centerX() + u * 11, o.centerY() + v * 11, s);
+    }
+    const Value P = mod.get("p");
+    const double per = num(P, "sync", 4), hz = flag(P, "syn", true) && per > 0 ? fBpm / 60 / per : num(P, "hz", 1);
+    char t[24];
+    std::snprintf(t, sizeof t, hz < 10 ? "%.3f Hz" : "%.1f Hz", hz);
+    SkFont f = x.text.mono();
+    f.setSize(8);
+    p.setColor(x.th.unit);
+    c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, o.left() - 32 - f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8), o.centerY() + 3, f, p);
+  }
 }
 
 bool ModPicture::pointer(const PointerEvent& e, SkPoint q) {

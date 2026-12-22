@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
 #include <thread>
 
@@ -109,6 +110,39 @@ int main(int argc, char** argv) {
       wo.bits = bits;
       files::encodeAudio(a, wo, wav, err);
       check(flac.size() < wav.size() * 0.8, "FLAC " + std::to_string(bits) + " bit is smaller than WAV (" + std::to_string(flac.size()) + " vs " + std::to_string(wav.size()) + ")");
+    }
+    {  // Best: smaller than Fast, the same samples; odd lengths, two channels alike, two that differ, a loud one that jumps
+      std::mt19937 g(7);
+      std::uniform_real_distribution<float> n(-1, 1);
+      std::string err;
+      for (int kind = 0; kind < 4; ++kind) for (int bits : {16, 24}) {
+        files::Pcm m;
+        for (int i = 0; i < 4096 * 5 + 777 + kind; ++i) {
+          const float s = 0.5f * std::sin(i * 0.031f) + 0.02f * n(g) * (i / 700 % 3);
+          m.L.push_back(kind == 2 ? n(g) : kind == 3 ? (i / 50 % 2 ? 0.9999f : -1.f) : s);
+          m.R.push_back(kind == 0 ? s * 0.98f : kind == 3 ? -m.L.back() : 0.3f * n(g));
+        }
+        files::WriteOpts wo;
+        wo.format = files::Format::Flac; wo.bits = bits;
+        std::string best, fast;
+        files::Pcm b, f;
+        files::encodeAudio(m, wo, best, err);
+        wo.flacBest = false;
+        files::encodeAudio(m, wo, fast, err);
+        const bool ok = files::readAudioBytes(best, b, err) && files::readAudioBytes(fast, f, err);
+        check(ok && b.L == f.L && b.R == f.R && b.frames() == m.frames() && maxDiff(m, b) <= 2.5 / std::ldexp(1.0, bits - 1) && best.size() <= fast.size(),
+              "FLAC Best " + std::to_string(bits) + " bit, sound " + std::to_string(kind) + ": the same samples in " + std::to_string(best.size()) + " bytes, Fast takes " + std::to_string(fast.size()));
+      }
+      files::WriteOpts wo;
+      wo.format = files::Format::Flac; wo.dither = false;
+      std::string x, y;
+      files::encodeAudio(a, wo, x, err);
+      wo.seed = 99;
+      files::encodeAudio(a, wo, y, err);
+      check(x == y, "FLAC without dither: no random numbers in it");
+      wo.dither = true;
+      files::encodeAudio(a, wo, x, err);
+      check(x != y, "FLAC with dither");
     }
     files::Pcm silent;
     silent.sr = 44100;
@@ -278,6 +312,9 @@ int main(int argc, char** argv) {
   check(go != nullptr, "the Export window has its Export button");
   shot("export-window");
   if (go) click(go);
+  settle(0.1);
+  { ui::View* sun = findAny("export sunrise"); check(sun && !sun->hidden(), "a sun rises while it exports"); }
+  shot("export-sunrise");
   files::Exporter* ex = FS.exporter();
   check(ex && until([&] { return !ex->busy(); }, 20), "the export finishes");
   check(ex && ex->ok(), "the export went well (" + (ex ? ex->summary() : std::string()) + ")");
@@ -292,6 +329,13 @@ int main(int argc, char** argv) {
     check(fs::exists(out + "/Fractals export report.txt"), "a loudness report is beside it");
   }
   shot("export-done");
+  { ui::View* sun = findAny("export sunrise"); check(!sun || sun->hidden(), "and it is gone when the file is there"); }
+  S = A->song();
+  const long long seed0 = S->exportSeed();  // the old app wrote one into its songs: it counts here too
+  fr.cmds.run("export.seed");
+  check(S->exportSeed() != seed0 && frame::settingLive()["export.seed"].hint().find(std::to_string(S->exportSeed())) != std::string::npos, "New seed: kept in the song, " + frame::settingLive()["export.seed"].hint());
+  const bool undone = S->undo();
+  check(undone && S->exportSeed() == seed0, "New seed: one undo step (" + std::to_string(S->exportSeed()) + ", " + std::to_string(undone) + ")");
   ui::View* closeBtn = findAny("Close");
   if (closeBtn) click(closeBtn);
   settle(0.3);
@@ -757,6 +801,35 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); sawWave = x.wave().read() || sawWave; std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
     files::Pcm p;
     bool rd = ok && x.ok() && files::readAudio(out + "/Fractals 421Thalamus.wav", p, err);
+    {  // the seed: a big reverb, whose echoes are random numbers
+      song::Song r;
+      fm::Value rv;
+      fm::json::read(R"({"bpm":120,"master":0,"tracks":[{"id":"ts","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},
+        "sends":{},"lanes":[],"fx":[{"id":"r1","type":"reverb","on":true,"p":{"mix":60}}],
+        "clips":[{"id":"cs","name":"S","start":0,"len":8,"off":0,"notes":[{"s":0,"l":2,"p":48,"v":0.8}]}]}]})", rv, err);
+      r.openValue(rv, "Seed");
+      auto render = [&](const char* name) {
+        files::Exporter y(r, *e, dir);
+        files::ExportSettings q;
+        q.limiter = false; q.report = false;
+        y.start(q, out + "/" + name + ".wav", 0, err);
+        for (int i = 0; i < 3000 && y.busy(); ++i) { e->poll(); y.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+        files::Pcm o;
+        if (!y.ok() || !files::readAudio(out + "/" + name + ".wav", o, err)) std::printf("  (%s %s)\n", y.summary().c_str(), err.c_str());
+        return o;
+      };
+      const files::Pcm a1 = render("seed-a"), a2 = render("seed-b");
+      double loud = 0;
+      for (float v : a1.L) loud = std::max(loud, (double)std::fabs(v));
+      check(loud > 0.01 && a1.L == a2.L && a1.R == a2.R, "Fixed seed: two exports of a song with a reverb are the same, sample for sample (peak " + fmt(loud) + ", " + std::to_string(a1.L.size()) + " and " + std::to_string(a2.L.size()) + " samples, apart by " + std::to_string(maxDiff(a1, a2)) + ")");
+      r.setSongKey("seed", fm::Value::num(12345));
+      const files::Pcm b1 = render("seed-c"), b2 = render("seed-d");
+      check(r.exportSeed() == 12345 && b1.L == b2.L && b1.L != a1.L, "Another seed: another reverb, the same each time");
+      song::fixedSeed = false;
+      const files::Pcm c1 = render("seed-e"), c2 = render("seed-f");
+      check(c1.L != c2.L, "Fixed seed off: each export is a little different");
+      song::fixedSeed = true;
+    }
 #ifndef _WIN32
     // a one-channel 44.1 kHz microphone beside a 48 kHz output: records, both sides get it
     {

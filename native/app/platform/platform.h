@@ -135,6 +135,8 @@ class Host {
   }
   virtual void setCursor(Cursor c) {}  // called only when the shape changes
   virtual void menusChanged() {}  // the menu bar's keys changed: build it again from AppCore::menusNow()
+  // the app's picture in the Dock or the taskbar while it runs: a PNG of 256 x 256, or null = the app's own again
+  virtual void setAppIcon(const void* png, size_t bytes) {}
   virtual void toggleFullScreen() = 0;
   virtual void minimize() = 0;
   virtual void quit() = 0;

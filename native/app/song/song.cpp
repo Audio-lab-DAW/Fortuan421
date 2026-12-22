@@ -651,6 +651,11 @@ void Song::setVcas(Value list) {
   commitRoot(fRoot, "VCA");
 }
 void Song::setTrackVca(int t, const std::string& v) { if (t >= 0) mixSet("VCA member", t, "vca", v.empty() ? Value() : Value::str(v)); }
+long long Song::exportSeed() const {
+  if (!fixedSeed) return -1;
+  const Value v = fStore.root().get("seed");
+  return v.isNum() && v.num() >= 0 ? (long long)v.num() : 1;
+}
 void Song::setSongKey(const char* key, Value v) {
   Value R = fStore.root();
   commitRoot(v.isNull() ? fm::objWithout(R, fm::key(key)) : fm::objWith(R, fm::key(key), v), "Mixer");

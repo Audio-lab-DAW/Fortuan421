@@ -10,14 +10,17 @@
 #include <filesystem>
 
 #include "arrange/frame_bars.h"
+#include "arrange/loudness.h"
 #include "arrange/measure.h"
 #include "arrange/song_grid.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "core/sound_page.h"
+#include "core/ui/resources.h"
 #include "core/ui/anim.h"
 #include "files/files.h"
 #include "json.h"
+#include "devices/mods.h"
 #include "devices/panel.h"
 #include "mixer/mixer.h"
 #include "sha256.h"
@@ -207,13 +210,27 @@ void AppCore::wireSettings() {
     ui::clipTint = (float)p.number("look.clipAlpha") / 60;
     ui::waveHover = p.flag("look.waveHover");
     dev::sketches = p.flag("look.sketches");
+    dev::ModPicture::orbit = p.flag("look.lfoOrbit");
+    ui::LoudModel::settle = p.flag("look.loudSettle");
     fArr->shrinkBar(p.flag("look.barShrink"));
     fArr->showPlayheadTime(p.flag("arrange.phTime"));
     fArr->setDensity(p.text("look.density"));
   };
   look();
-  p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveHover" && id != "look.sketches" && id != "look.barShrink" && id != "arrange.phTime" && id.rfind("look.grid", 0) != 0) return;
+  auto icon = [this] {  // Look > Icon follows theme: the picture the old app gave each theme
+    static const std::pair<const char*, const char*> of[] = {
+        {"orbit", "dipole-field"}, {"chart", "dipole-field-paper"}, {"space", "three-rings"}, {"chalk", "science-fair"},
+        {"blueprint", "blueprint"}, {"blueprint-light", "blueprint"}, {"cutaway", "cutaway-nucleus"},
+        {"rutherford", "rutherford-scattering"}, {"patent", "patent-drawing"}, {"patent-dark", "patent-drawing"}};
+    const res::Blob* b = nullptr;
+    if (fFrame->prefs.flag("look.iconFollows"))
+      for (auto& [theme, name] : of) if (fFrame->prefs.text("look.theme") == theme) b = res::find((std::string("icons/") + name + ".png").c_str());
+    fHost.setAppIcon(b ? b->data : nullptr, b ? b->size : 0);
+  };
+  icon();
+  p.observe([this, look, icon](const std::string& id) {
+    if (id == "look.theme" || id == "look.iconFollows") icon();
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "arrange.phTime" && id.rfind("look.grid", 0) != 0) return;
     look();
     fUi.invalidateAll();
   });
@@ -243,6 +260,7 @@ void AppCore::wireSettings() {
   inputs();
   fSound->inputInUse = [this] { return fFiles2->recording() || fFiles2->monitorLine().size() > 0; };
   fArr->onArmed = [arming, then = fArr->onArmed] { arming(); if (then) then(); };  // first the device, then its input opens
+  song::fixedSeed = p.flag("export.seedOn");
   auto headroom = [this] {
     auto& p = fFrame->prefs;
     song::setHeadroomDb(p.flag("audio.bitPerfect") ? 0 : std::atof(p.text("audio.headroom").c_str()));
@@ -251,6 +269,7 @@ void AppCore::wireSettings() {
   p.observe([this, wheel, inputs, arming, headroom](const std::string& id) {
     auto& p = fFrame->prefs;
     fSound->changed(id);
+    if (id == "export.seedOn") song::fixedSeed = p.flag(id);
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(!fSound->switching());
     else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter" ||
              id == "audio.ceiling" || id == "audio.balance" || id == "audio.dcBlock") sendListen();
