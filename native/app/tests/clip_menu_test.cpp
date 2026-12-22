@@ -581,6 +581,82 @@ void testWindows(Rig& R) {
     }
   }
 }
+// files from outside: the "Add audio" window, below the last track, tempo, several files, notes and stems
+void testAddAudio(Rig& R) {
+  R.fresh();
+  std::string err;
+  const std::string beat = gOut + "/my beat.wav", tune = gOut + "/my tune.wav";
+  files::Pcm a, b;
+  a.L = hits(8, 60.0 / 140); a.sr = 48000;
+  b.L = tones({{60}, {64}, {67}, {72}}, 1); b.R = b.L; b.sr = 48000;
+  check(files::writeAudio(beat, a, {}, err) && files::writeAudio(tune, b, {}, err), "test files " + err);
+  const double g = rest::guessBpm(a.L, a.sr);
+  check(std::fabs(g - 140) <= 1, "the tempo of a beat at 140 BPM is heard (" + std::to_string(g) + ")");
+  auto below = [&](std::vector<std::string> p, double at) {
+    const SkRect r = R.A->timeline()->winRect();
+    const int last = (int)R.S->tracks.size() - 1;
+    const float x = r.left() + (float)((at - R.A->view().x0) * R.A->view().ppb), y = r.bottom() - 6;
+    check(y > r.top() + R.A->rowTop(last) + R.A->rowHeight(last) - R.A->view().y0, "there is room under the tracks");
+    R.app->filesDropped(p, x * R.app->ui().zoom(), y * R.app->ui().zoom());
+    R.settle();
+  };
+  const size_t n0 = R.S->tracks.size();
+  below({beat}, 8);
+  check(R.findTop("Add audio") && R.S->tracks.size() == n0, "a dropped file asks first");
+  R.shot("add-audio");
+  R.click("Cancel");
+  R.settle();
+  check(!R.findTop("Add audio") && R.S->tracks.size() == n0, "Cancel adds nothing");
+  below({beat}, 8);
+  if (ui::View* w = R.findTop("Add audio")) {  // the tempo switch: off, the song has clips
+    std::function<ui::Toggle*(ui::View*)> tog = [&](ui::View* v) -> ui::Toggle* {  // it stands before its text
+      for (auto& k : v->children()) {
+        if (k->describe().rfind("Set the project tempo to", 0) == 0) return static_cast<ui::Toggle*>(v->children()[0].get());
+        if (auto* t = tog(k.get())) return t;
+      }
+      return nullptr;
+    };
+    ui::Toggle* t = tog(w);
+    check(t && !t->on(), "it offers the file's tempo, off because the song has clips");
+    if (t) { const SkRect r = t->winRect(); R.clickAt(r.centerX(), r.centerY()); }
+  }
+  const size_t steps = R.S->history().undoSteps().size();
+  R.click("Continue");
+  R.settle();
+  const song::Track* T = &R.S->tracks.back();
+  check(R.S->tracks.size() == n0 + 1 && T->kind == "audio" && T->clips.size() == 1 && std::fabs(T->clips[0].start - 8) < .6 && T->clips[0].name == "my beat",
+        "below the last track: a new audio track with the clip where it was dropped");
+  check(std::fabs(R.S->bpm - g) < 1e-6 && T->clips.size() == 1 && std::fabs(T->clips[0].len - 8 * g / 60) < .05, "the song takes over the tempo and the clip has its length in it");
+  check(R.S->history().undoSteps().size() == steps + 1, "one undo step");
+  R.S->undo();
+  R.A->edited(true);
+  R.settle();
+  check(R.S->tracks.size() == n0 && std::fabs(R.S->bpm - 120) < 1e-6, "Undo takes the track and the tempo back");
+  below({beat, tune, beat}, 4);
+  R.app->ui().key({true, false, Key::Enter, 0});
+  R.settle();
+  T = &R.S->tracks.back();
+  bool chain = R.S->tracks.size() == n0 + 1 && T->clips.size() == 3;
+  for (size_t i = 1; chain && i < 3; ++i) chain = std::fabs(T->clips[i].start - T->clips[i - 1].start - T->clips[i - 1].len) < 1e-6;
+  check(chain && !R.findTop("Add audio"), "three files at once: asked once, one after the other on one track");
+  below({tune}, 4);
+  R.click("Convert to MIDI");
+  R.shot("add-audio-midi");
+  R.click("Continue");
+  R.settle();
+  check(R.S->tracks.back().clips.size() == 1 && rest::findSheet("a2m"), "Convert to MIDI adds the clip and opens its window");
+  R.closeAll();
+  below({tune}, 4);
+  R.click("Split into stems");
+  R.click("Continue");
+  R.settle();
+  check(R.app->ui().layers().size() >= 1 && !R.findTop("Add audio"), "Split into stems adds the clip and opens the splitter");
+  R.shot("add-audio-stems");
+  R.closeAll();
+  below({gOut + "/not there.wav"}, 4);
+  check(!R.findTop("Add audio"), "a file that cannot be read asks nothing");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -607,6 +683,7 @@ int main(int argc, char** argv) {
     testAudio(R);
     testShared(R);
     testWindows(R);
+    testAddAudio(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

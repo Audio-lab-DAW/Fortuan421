@@ -92,6 +92,10 @@ class FileServices {
   void importAudio();
   bool placeAudio(const std::string& path, std::string& err);  // at the play position, on the selected track
   bool placeAudioAt(const std::string& path, int track, double beat, std::string& err);  // task NGP2: a drop on a track row
+  std::string placePcm(const Pcm& p, const std::string& name, int track, double beat, std::string& err);  // the clip's id, "" = failed
+  bool readForSong(const std::string& path, Pcm& p, std::string& err);
+  // asks what to do with the files first (rest/add_audio.cpp); not set = they are placed as they are
+  std::function<void(std::vector<std::string> paths, int track, double beat)> addAudio;
   void toggleRecord();
   bool recording() const { return fRec != RecOff; }
   std::function<void()> onRecording;  // a recording begins or ended (the metronome follows)
