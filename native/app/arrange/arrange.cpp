@@ -652,6 +652,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
 void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   if (!fS->fSong) return;
+  if (!fSlide.empty()) paintSlide(c, x);
   if (fG == G::Marquee && !fBox.isEmpty()) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));

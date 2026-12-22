@@ -230,6 +230,7 @@ void AppCore::wireSettings() {
   if (auto* d = const_cast<frame::CommandDef*>(fFrame->cmds.find("rec.computerSong"))) d->checked = [this] { return fFrame->prefs.flag("rec.computer.song"); };
   fArr->setFlash(p.text("transport.flash"));
   fArr->applyControls();
+  fArr->loadTools();
   p.observe([this](const std::string& id) {
     if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0) fArr->applyControls();
   });

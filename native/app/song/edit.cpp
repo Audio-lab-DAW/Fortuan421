@@ -177,6 +177,88 @@ bool Song::moveClips(const std::vector<ClipMove>& m, bool copy, bool live, std::
   return done(t, live);
 }
 
+bool Song::dropClips(const std::vector<std::string>& ids, int mode) {
+  if (mode < 1 || mode > 3 || ids.empty()) return false;
+  constexpr double kE = 1e-6;
+  auto start = [](const Value& c) { return num(c.get("start")); };
+  auto len = [](const Value& c) { return num(c.get("len"), 4); };
+  auto end = [&](const Value& c) { return start(c) + len(c); };
+  auto byStart = [&](const Value& a, const Value& b) { return start(a) < start(b); };
+  fm::Tx t = tx("Move clips", true);
+  const Value T = t.root().get("tracks");
+  bool any = false;
+  for (size_t i = 0; i < T.size(); ++i) {
+    std::vector<Value> mine, rest;
+    for (Value c : items(T.at(i).get("clips"))) (std::find(ids.begin(), ids.end(), text(c.get("id"))) != ids.end() ? mine : rest).push_back(c);
+    if (mine.empty() || rest.empty()) continue;
+    std::sort(mine.begin(), mine.end(), byStart);
+    bool ch = false;
+    if (mode == 3) {
+      std::sort(rest.begin(), rest.end(), byStart);
+      for (Value& c : mine) {
+        double e = -1;  // the end of the last clip before this one
+        for (const Value& k : rest) if (start(k) < start(c) - kE) e = std::max(e, end(k));
+        if (e >= 0 && std::fabs(e - start(c)) > kE) { c = with(c, "start", N(e)); ch = true; }
+        double cur = end(c);
+        for (Value& k : rest) {
+          if (start(k) < start(c) - kE) continue;
+          if (start(k) < cur - kE) { k = with(k, "start", N(cur)); ch = true; }
+          cur = std::max(cur, end(k));
+        }
+      }
+    } else {
+      for (Value& c : mine) {
+        const double a = start(c), e = end(c);
+        std::vector<Value> out;
+        for (Value k : rest) {
+          const double ks = start(k), ke = end(k);
+          if (ke <= a + kE || ks >= e - kE) { out.push_back(k); continue; }
+          ch = true;
+          if (mode == 2 && !isMidi(c) && !isMidi(k)) {
+            if (ks < a && ke <= e + kE) {
+              k = with(with(k, "fo", N(ke - a)), "foc", N(0.5));
+              c = with(with(c, "fi", N(ke - a)), "fic", N(0.5));
+              out.push_back(k);
+              continue;
+            }
+            if (ks > a && ke >= e - kE) {
+              k = with(with(k, "fi", N(e - ks)), "fic", N(0.5));
+              c = with(with(c, "fo", N(e - ks)), "foc", N(0.5));
+              out.push_back(k);
+              continue;
+            }
+          }
+          // what sticks out before and after the dropped clip stays
+          const Value whole = without(without(k, "rg"), "rgL");
+          const double fi = num(k.get("fi")), fo = num(k.get("fo"));
+          const bool left = ks < a - 0.01, right = ke > e + 0.01;
+          Value l = whole, r = with(with(with(whole, "start", N(e)), "len", N(ke - e)), "off", N(num(k.get("off")) + e - ks));
+          if (left) {
+            Value gone = whole;
+            splitEnv(l, gone, a - ks);
+            l = with(l, "len", N(a - ks));
+            if (!isMidi(k)) l = with(with(l, "fo", N(0)), "fi", N(std::min(fi, a - ks)));
+            out.push_back(l);
+          }
+          if (right) {
+            Value gone = whole;
+            splitEnv(gone, r, e - ks);
+            if (left) r = with(r, "id", Str(rid()));
+            if (!isMidi(k)) r = with(with(r, "fi", N(0)), "fo", N(std::min(fo, ke - e)));
+            out.push_back(r);
+          }
+        }
+        rest = std::move(out);
+      }
+    }
+    if (!ch) continue;
+    rest.insert(rest.end(), mine.begin(), mine.end());
+    t.set(clipsP((int)i), fm::makeArr(std::move(rest)));
+    any = true;
+  }
+  return any && done(t, true);
+}
+
 bool Song::setClipEdges(const std::string& id, double start, double len, bool live) {
   int ti, ci;
   if (!findClip(id, ti, ci)) return false;

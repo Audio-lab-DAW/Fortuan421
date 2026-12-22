@@ -51,7 +51,7 @@ std::string pct(double v) { char t[16]; std::snprintf(t, sizeof t, "%d%%", (int)
 
 void ArrangeScreen::setTool(Tool t) {
   tool = t;
-  if (fToolBtn) fToolBtn->setOn(t == Tool::Scissors);
+  if (fToolBtn) { fToolBtn->setOn(t != Tool::Pointer); fToolBtn->tip = std::string("Left-click tool: ") + toolInfo(t).name + ". Right-click: back to the Pointer"; }
   if (t != Tool::Warp) warpClip.clear();
   if (fWarpBar) fWarpBar->sync();
   if (fClipBar) fClipBar->sync();
@@ -976,6 +976,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     fHover = h;
     if (h.track >= 0 && h.zone != ArrHit::Lane) { fS->selectTrack(h.track); fS->fHeaders->invalidate(); }
     if (h.zone == ArrHit::Lane) return lanePointer(e, p, h);
+    if (toolDown(e, p, h, free)) return true;
     if (e.button == 1) {  // right: a press, then a marquee if it moves, else the menu
       fG = G::RightPress;
       fClipId = h.clipId;
@@ -1073,6 +1074,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
 
   if (e.kind == PointerEvent::Move) {
     if (fG == G::Pan) { fS->scrollBy(-(p.x() - fLast.x()) / fS->fV.ppb, -(p.y() - fLast.y())); fLast = p; return true; }
+    if (fG == G::Slide) { slideTo(p); return true; }
     if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) return true;
     fMoved = true;
     const double b = beatAt(p.x());
@@ -1215,6 +1217,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     G g = fG;
     fG = G::None;
     if (g == G::Pan) return true;
+    if (g == G::Slide) { slideEnd(); return true; }
     if (g == G::Hook) {
       int a, bb;
       if (fS->toolGesture && S->findClip(fClipId, a, bb)) fS->toolGesture(2, fClipId, p, clipRect(a, bb), e.mods, 0);
@@ -1262,6 +1265,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fS->fTimeline->invalidate();
       return true;
     }
+    if (g == G::Move && fMoved) dropped();
     if (g == G::Move && fMoved && fCopied && fLink && fCopySrc.size() == fCopyIds.size()) {  // linked copies (one undo step)
       S->endGesture();
       if (S->linkClips(fCopySrc, fCopyIds)) S->squashSince(fSteps0, "Linked copy");

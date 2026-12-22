@@ -139,9 +139,19 @@ class ArrangeScreen : public View, public ClipsHost {
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
-  enum class Tool { Pointer, Scissors, Warp, Pitch };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
+  enum class Tool { Pointer, Scissors, Warp, Pitch, Pencil, Glue, Eraser, Mute, Fade, Marquee, Menu };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
   Tool tool = Tool::Pointer;
   void setTool(Tool t);
+  // the tools of the two mouse buttons and the drag modes (tools.cpp)
+  Tool toolRight = Tool::Menu;        // the right button's: Menu = the right-click menu and right-drag selection
+  void setToolRight(Tool t);
+  int dragMode = 0;                   // a dropped clip on another: 0 Overlap, 1 No overlap, 2 X-fade, 3 Shuffle
+  void setDragMode(int m);
+  void loadTools();                   // right tool and drag mode from the settings
+  void toolItems(std::vector<MenuItem>& items, bool right);
+  void dragModeMenu(View* at);
+  bool glueNext(int track, const std::string& id);
+  bool glueIds(const std::vector<std::string>& ids);
   std::string warpClip;               // task WLP: the audio clip the warp tool last worked on (its warp view and round bar)
   std::set<std::string> sel;          // selected clip ids
   int selTrack = 0;                   // the track paste and new things go to
@@ -350,7 +360,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ClipBar* fClipBar = nullptr;
   WarpBar* fWarpBar = nullptr;
   PianoRoll* fPiano = nullptr;
-  Button *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
+  Button *fDragBtn = nullptr, *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
   Button *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
   song::Launcher fLaunch;
   Mode fMode = Mode::Arrangement;
@@ -422,6 +432,11 @@ class ArrangeScreen : public View, public ClipsHost {
   friend class WarpBar;
 };
 
+// the arrangement's tools: name and what it does, in the order of the tool lists (tools.cpp)
+struct ToolInfo { ArrangeScreen::Tool tool; const char *id, *name, *what; };
+const std::vector<ToolInfo>& arrangeTools();
+const ToolInfo& toolInfo(ArrangeScreen::Tool t);
+
 // the clips area
 class ArrTimeline : public View {
  public:
@@ -454,7 +469,7 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim, Bend, Hook } fG = G::None;
+  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim, Bend, Hook, Slide } fG = G::None;
   int fSegIdx = -1;
   SkPoint fP0{0, 0};
   double fB0 = 0;
@@ -467,6 +482,13 @@ class ArrTimeline : public View {
   std::vector<Orig> fOrig;
   std::string fClipId;
   std::vector<song::Pt> fPts0;
+  // the tools (tools.cpp)
+  bool toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bool free);
+  void slideTo(SkPoint p);
+  void slideEnd();
+  void paintSlide(SkCanvas* c, const Ctx& x);
+  void dropped();
+  std::vector<std::string> fSlide;    // Glue: the clips the pointer has passed
   std::vector<song::WarpPt> fWarp0;
   SkRect fBox = SkRect::MakeEmpty();
   ArrHit fHover;

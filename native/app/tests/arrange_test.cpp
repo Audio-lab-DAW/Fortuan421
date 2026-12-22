@@ -497,8 +497,8 @@ int main(int argc, char** argv) {
           "Record's menu: the song can play along with a computer recording");
     app.frame().prefs.reset("rec.computer.song");
     menuOf("transport.play");
-    check(row("Flash on every beat") && row("Flash on the kick drum only") && row("No flash"), "Play's menu picks what the button flashes on");
-    choose("Flash on every beat");
+    check(row("Every beat") && row("Kick drum only") && row("No flash"), "Play's menu picks what the button flashes on");
+    choose("Every beat");
     A->togglePlay();
     float most = 0, least = 1;
     for (int i = 0; i < 90; ++i) { frame(); most = std::max(most, A->playFlash()); least = std::min(least, A->playFlash()); }
@@ -553,6 +553,128 @@ int main(int argc, char** argv) {
   press(cr.centerX(), cr.centerY());
   release(cr.centerX(), cr.centerY());
   check(A->sel.size() == 1 && A->sel.count(pid), "a click selects the clip");
+  // ---- the tools of the two mouse buttons and the drag modes (tools.cpp), on empty beats after the song
+  {
+    using T = ui::ArrangeScreen::Tool;
+    const size_t steps0 = S->history().undoSteps().size();
+    double z = 0;  // the first free bar after the Pad's last clip
+    for (auto& c : S->tracks[pad].clips) z = std::max(z, std::ceil((c.start + c.len) / 4) * 4);
+    A->view().x0 = z;
+    A->viewChanged();
+    settle(0.1);
+    const SkRect tw = A->timeline()->winRect();
+    const float y = clipWin(pad, 0).centerY();
+    auto X = [&](double beat) { return tw.left() + float((beat - A->view().x0) * A->view().ppb); };
+    auto tap = [&](double beat, int button = 0) { press(X(beat), y, button); release(X(beat), y, button); settle(0.05); };
+    struct Span { double a, e; std::string id; };
+    auto after = [&] {  // the Pad's clips after the song, in order
+      std::vector<Span> v;
+      for (auto& c : S->tracks[pad].clips) if (c.start >= z) v.push_back({c.start - z, c.start + c.len - z, c.id});
+      std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.a < b.a; });
+      return v;
+    };
+    auto is = [&](std::vector<std::pair<double, double>> want) {
+      auto v = after();
+      bool ok = v.size() == want.size();
+      for (size_t i = 0; ok && i < v.size(); ++i) ok = std::fabs(v[i].a - want[i].first) < 1e-6 && std::fabs(v[i].e - want[i].second) < 1e-6;
+      if (!ok) for (auto& q : v) std::printf("     clip %.3f to %.3f\n", q.a, q.e);
+      return ok;
+    };
+    A->setTool(T::Pencil);
+    tap(z + 5);
+    tap(z + 10);
+    tap(z + 22);
+    const bool drawn = is({{4, 8}, {8, 12}, {20, 24}});
+    check(drawn, "Pencil: a click on an empty spot makes a one-bar clip (from beat " + std::to_string(z) + ", view at " + std::to_string(A->view().x0) + ")");
+    if (!drawn) return 1;
+    A->setTool(T::Mute);
+    tap(z + 5);
+    check(clipOf(after()[0].id)->mute, "Mute: a click mutes the clip");
+    tap(z + 5);
+    check(!clipOf(after()[0].id)->mute, "Mute: a second click brings it back");
+    A->setTool(T::Glue);
+    tap(z + 5);
+    check(is({{4, 12}, {20, 24}}), "Glue: a click joins the clip with the next one");
+    drag(X(z + 6), y, X(z + 22), y);
+    settle(0.05);
+    check(is({{4, 24}}), "Glue: sliding over clips joins them");
+    shot("tools");
+    A->setTool(T::Eraser);
+    tap(z + 6);
+    check(after().empty(), "Eraser: a click deletes the clip");
+    A->setTool(T::Pointer);
+    A->setToolRight(T::Eraser);
+    std::string one = S->addMidiClip(pad, z + 8, 4);
+    A->edited(false);
+    tap(z + 9, 1);
+    check(after().empty() && app.ui().layers().empty(), "the right button's Eraser deletes and opens no menu");
+    check(app.frame().prefs.text("arrange.toolRight") == "eraser", "the right button's tool is remembered");
+    A->setToolRight(T::Menu);
+    tap(z + 9, 1);
+    check(!app.ui().layers().empty(), "with Menu, the right button opens the menu again");
+    while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
+
+    // drag modes: a 4-beat clip dropped into the middle of a 16-beat one
+    auto two = [&](double len) {
+      for (auto& q : after()) S->deleteClips({q.id});
+      S->addMidiClip(pad, z + 8, len);
+      std::string d = S->addMidiClip(pad, z + 40, 4);
+      A->edited(false);
+      A->select({}, false);
+      settle(0.05);
+      return d;
+    };
+    two(16);
+    A->setDragMode(0);
+    drag(X(z + 42), y, X(z + 14) + 1, y);
+    check(is({{8, 24}, {12, 16}}), "Overlap: the dropped clip lies on top");
+    two(16);
+    A->setDragMode(1);
+    const size_t before = S->history().undoSteps().size();
+    drag(X(z + 42), y, X(z + 14) + 1, y);
+    check(is({{8, 12}, {12, 16}, {16, 24}}), "No overlap: the clip under it is cut away there");
+    check(S->history().undoSteps().size() == before + 1, "the drag and its cut are one undo step");
+    S->undo();
+    check(is({{8, 24}, {40, 44}}), "one undo puts both clips back");
+    two(8);
+    A->setDragMode(3);
+    drag(X(z + 42), y, X(z + 22) + 1, y);
+    check(is({{8, 16}, {16, 20}}), "Shuffle: the dropped clip closes the gap to the clip before it");
+    // X-fade: two audio clips that overlap by 2 beats fade into each other
+    int at = -1;
+    size_t ac = 0;
+    for (size_t i = 0; i < S->tracks.size() && at < 0; ++i)
+      for (size_t j = 0; j < S->tracks[i].clips.size() && at < 0; ++j)
+        if (const auto& c = S->tracks[i].clips[j]; !c.midi && !c.buf.empty() && c.len >= 6) { at = (int)i; ac = j; }
+    check(at >= 0, "the song has an audio clip of six beats or more");
+    if (at >= 0) {
+      const song::Clip src = S->tracks[at].clips[ac];
+      std::vector<std::string> made;
+      S->moveClips({{src.id, z + 8, at}}, true, false, &made);
+      S->moveClips({{src.id, z + 8 + src.len - 2, at}}, true, false, &made);
+      S->dropClips({made[1]}, 2);
+      S->endGesture();
+      const song::Clip *a = clipOf(made[0]), *b = clipOf(made[1]);
+      check(a && b && std::fabs(a->fo - 2) < 1e-6 && std::fabs(b->fi - 2) < 1e-6, "X-fade: overlapping audio clips crossfade over the overlap");
+      S->dropClips({made[1]}, 1);
+      S->endGesture();
+      a = clipOf(made[0]);
+      check(a && std::fabs(a->len - (src.len - 2)) < 1e-6, "No overlap cuts audio clips too");
+    }
+    A->setDragMode(0);
+    app.frame().cmds.run("tools.menu");
+    settle(0.1);
+    check(!app.ui().layers().empty() && app.ui().layers().back()->winRect().bottom() <= H, "the two tool lists fit the window");
+    shot("menu-tools");
+    while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
+    while (S->history().undoSteps().size() > steps0 && S->undo()) {}
+    A->edited(true);
+    A->view().x0 = 0;
+    A->viewChanged();
+    A->select({pid}, false);
+    settle(0.3);
+    check(S->tracks[pad].clips.size() == padN && clipOf(pid) && clipOf(pid)->start == 0, "undo takes all of it back");
+  }
   // move 4 beats to the right (one undo step), undo, redo
   drag(cr.centerX(), cr.centerY(), cr.centerX() + 4 * 8 + 1, cr.centerY());
   check(std::fabs(clipOf(pid)->start - 4) < 1e-9, "dragging the clip moves it 4 beats (" + std::to_string(clipOf(pid)->start) + ")");

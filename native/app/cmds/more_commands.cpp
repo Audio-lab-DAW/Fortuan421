@@ -337,18 +337,12 @@ void installMoreCommands(AppCore& app) {
       }
       ui::openMenu(ap->ui(), items, {200, 60});
     });
-  C("tools.menu", "Pick a tool (pointer or scissors)", "Edit", "tool pointer scissors", [ap, A] {
+  C("tools.menu", "Pick a tool for the left or the right mouse button", "Edit", "tool pointer scissors pencil glue eraser mute fade marquee drag", [ap, A] {
       std::vector<ui::MenuItem> items;
-      ui::MenuItem p; p.label = "Pointer"; p.check = true; p.checked = A->tool == ui::ArrangeScreen::Tool::Pointer;
-      p.run = [A] { A->setTool(ui::ArrangeScreen::Tool::Pointer); };
-      ui::MenuItem s; s.label = "Scissors (cut clips)"; s.check = true; s.checked = A->tool == ui::ArrangeScreen::Tool::Scissors;
-      s.run = [A] { A->setTool(ui::ArrangeScreen::Tool::Scissors); };
-      ui::MenuItem w; w.label = "Warp (drag an audio clip's hits)"; w.check = true; w.checked = A->tool == ui::ArrangeScreen::Tool::Warp;
-      w.run = [A] { A->setTool(ui::ArrangeScreen::Tool::Warp); };  // task NGP7
-      items.push_back(p);
-      items.push_back(s);
-      items.push_back(w);
-      ui::openMenu(ap->ui(), items, {200, 60});
+      A->toolItems(items, false);
+      items.push_back({"-"});
+      A->toolItems(items, true);
+      ui::openMenu(ap->ui(), std::move(items), {200, 60});
     });
   auto loopSel = S([](ui::ArrangeScreen* a, song::Song* s) {
     double lo = 1e300, hi = -1e300;

@@ -179,6 +179,9 @@ class Song {
   bool moveClips(const std::vector<ClipMove>& m, bool copy, bool live, std::vector<std::string>* newIds = nullptr);
   bool setClipEdges(const std::string& id, double start, double len, bool live);  // resize; the left edge moves the offset
   bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`
+  // what the dropped clips do to the clips they land on: 1 No overlap (cut away what is under them), 2 X-fade (audio
+  // crossfades, notes cut), 3 Shuffle (against the clip before, later clips move along). Part of the drag's own undo step.
+  bool dropClips(const std::vector<std::string>& ids, int mode);
   bool setFades(const std::string& id, double fi, double fo, bool live);
   int splitClips(const std::vector<std::string>& ids, double at);
   bool glueClips(const std::vector<std::string>& ids);

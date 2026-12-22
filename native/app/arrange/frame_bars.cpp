@@ -35,6 +35,12 @@ const Icon kPointer{16, {{"M4 2l8.2 7.2-3.6.4 2.1 4.1-1.7.9-2.1-4.2L4 13z", 0}}}
 const Icon kScissors{16, {{"M5 4.5a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0zM5 11.5a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0zM4.6 5.6 14 11M4.6 10.4 14 5", 1.4f}}};
 const Icon kWarpTool{16, {{"M2 13V3M14 13V3M5 8h6M7 6l-2 2 2 2M9 6l2 2-2 2", 1.4f}}};
 const Icon kPitchTool{16, {{"M2 11c2 0 2-6 4-6s2 6 4 6 2-6 4-6", 1.5f}}};
+const Icon kPencilTool{16, {{"M3 13l.8-3.2 7.4-7.4 2.4 2.4-7.4 7.4zM9.8 3.8l2.4 2.4", 1.4f}}};
+const Icon kGlueTool{16, {{"M1.5 5h5.5v6H1.5zM9 5h5.5v6H9zM7 8h2", 1.4f}}};
+const Icon kEraserTool{16, {{"M2.5 10.5l6.5-6.5 4.5 4.5-4.5 4.5H5zM7.5 13h6", 1.4f}}};
+const Icon kMuteTool{16, {{"M2.5 6h3l4-3v10l-4-3h-3zM11.5 6l3.5 4M15 6l-3.5 4", 1.4f}}};
+const Icon kFadeTool{16, {{"M1.5 13.5C7.5 13.5 8.5 2.5 14.5 2.5M1.5 13.5h13", 1.4f}}};
+const Icon kMarqueeTool{16, {{"M8 1.5v13M1.5 8h13M4.5 4.5h7v7h-7z", 1.4f}}};
 const Icon kMenuTool{16, {{"M3 4h10M3 8h10M3 12h10", 1.4f}}};
 const Icon kUndo{16, {{"M5.5 4 2.5 7l3 3", 1.7f}, {"M3 7h6.5a3.5 3.5 0 0 1 0 7H8", 1.7f}}};
 const Icon kRedo{16, {{"M10.5 4 13.5 7l-3 3", 1.7f}, {"M13 7H6.5a3.5 3.5 0 0 0 0 7H8", 1.7f}}};
@@ -191,6 +197,23 @@ void drawLogo(SkCanvas* c, const SkRect& r) {
   c->drawCircle(cx, cy, 3.2f, fillP(0xffc8a24a));
   c->drawCircle(cx + 5.5f, cy + 9.4f, 2.3f, fillP(0xfff5c84c));
   c->drawCircle(cx - 10.8f, cy - 1.8f, 1.6f, fillP(0xff8fb4ff));
+}
+
+const Icon& toolIcon(ArrangeScreen::Tool t) {
+  using T = ArrangeScreen::Tool;
+  switch (t) {
+    case T::Scissors: return kScissors;
+    case T::Warp: return kWarpTool;
+    case T::Pitch: return kPitchTool;
+    case T::Pencil: return kPencilTool;
+    case T::Glue: return kGlueTool;
+    case T::Eraser: return kEraserTool;
+    case T::Mute: return kMuteTool;
+    case T::Fade: return kFadeTool;
+    case T::Marquee: return kMarqueeTool;
+    case T::Menu: return kMenuTool;
+    default: return kPointer;
+  }
 }
 
 std::vector<MenuItem> menuOf(std::initializer_list<std::pair<const char*, std::function<void()>>> l) {
@@ -609,64 +632,35 @@ void ArrangeScreen::buildTopBar() {
   ov->chevron = true;
   ov->grow();
   ov->tip = "Drag mode: what happens when you drop a clip on another one";
-  ov->onClick = [this, ov] {
-    std::vector<MenuItem> items;
-    const char* nm[4] = {"Overlap: clips can lie on top of each other", "No overlap", "X-fade", "Shuffle"};
-    for (int i = 0; i < 4; ++i) {
-      MenuItem m;
-      m.label = nm[i];
-      m.check = true;
-      m.checked = i == 0;
-      m.disabled = i > 0;
-      items.push_back(m);
-    }
-    SkRect r = ov->winRect();
-    openMenu(*window(), items, {r.left(), r.bottom() + 2});
-  };
-  // the two tool picks: left-click tool, right-click tool
+  ov->onInk = 0xfff5c84c;
+  fDragBtn = ov;
+  ov->onClick = [this, ov] { dragModeMenu(ov); };
+  // the two tool picks: left-click tool, right-click tool (a right-click on one goes back to the Pointer / the Menu)
   WebGroup* gt = group(107);
-  auto toolIcon = [this]() -> const Icon* {
-    return tool == Tool::Scissors ? &kScissors : tool == Tool::Warp ? &kWarpTool : tool == Tool::Pitch ? &kPitchTool : &kPointer;
-  };
-  auto* tl = gt->add<WebButton>("", nullptr);
-  fToolBtn = tl;
-  tl->first = true;
-  tl->grow();
-  tl->tip = "Left-click tool: Pointer, Scissors (C), Warp, Pitch";
-  tl->extra = [toolIcon](SkCanvas* c, const Ctx&, const SkRect& b) {
-    drawIcon(c, kMouseL, SkRect::MakeXYWH(b.left() + 1, b.centerY() - 7, 10, 14), 0xff8a8e99);
-    drawIcon(c, *toolIcon(), SkRect::MakeXYWH(b.left() + 18, b.centerY() - 7.5f, 15, 15), 0xff8a8e99);
-    drawIcon(c, kChevron, SkRect::MakeXYWH(b.left() + 36, b.centerY() - 6, 12, 12), 0xff8a8e99);
-  };
-  tl->onClick = [this, tl] {
-    std::vector<MenuItem> items;
-    auto add = [&](const char* label, bool checked, std::function<void()> run) {
-      MenuItem m; m.label = label; m.check = true; m.checked = checked; m.run = std::move(run); items.push_back(m);
+  auto pick = [&](bool right) {
+    auto* b = gt->add<WebButton>("", nullptr);
+    b->first = !right;
+    b->grow();
+    b->extra = [this, right](SkCanvas* c, const Ctx&, const SkRect& r) {
+      const bool on = right ? toolRight != Tool::Menu : tool != Tool::Pointer;
+      const float x = r.left() + (right ? 2 : 1);
+      drawIcon(c, right ? kMouseR : kMouseL, SkRect::MakeXYWH(x, r.centerY() - 7, 10, 14), 0xff8a8e99);
+      drawIcon(c, toolIcon(right ? toolRight : tool), SkRect::MakeXYWH(x + 17, r.centerY() - 7.5f, 15, 15), on ? 0xfff5c84c : 0xff8a8e99);
+      drawIcon(c, kChevron, SkRect::MakeXYWH(x + 35, r.centerY() - 6, 12, 12), 0xff8a8e99);
     };
-    add("Pointer", tool == Tool::Pointer, [this] { setTool(Tool::Pointer); });
-    add("Scissors (C)", tool == Tool::Scissors, [this] { setTool(Tool::Scissors); });
-    add("Warp", tool == Tool::Warp, [this] { if (runCmd) runCmd("wz.tool"); else setTool(Tool::Warp); frameStateChanged(); });
-    add("Pitch", tool == Tool::Pitch, [this] { if (runCmd) runCmd("cpt.tool"); else setTool(Tool::Pitch); frameStateChanged(); });
-    SkRect r = tl->winRect();
-    openMenu(*window(), items, {r.left(), r.bottom() + 2});
+    b->onClick = [this, right, b] {
+      std::vector<MenuItem> items;
+      toolItems(items, right);
+      const SkRect r = b->winRect();
+      openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
+    };
+    b->onRightClick = [this, right] { if (right) setToolRight(Tool::Menu); else setTool(Tool::Pointer); };
+    return b;
   };
-  auto* tr = gt->add<WebButton>("", nullptr);
-  fToolR = tr;
-  tr->grow();
-  tr->tip = "Right-click tool: the menu";
-  tr->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) {
-    drawIcon(c, kMouseR, SkRect::MakeXYWH(b.left() + 2, b.centerY() - 7, 10, 14), 0xff8a8e99);
-    drawIcon(c, kMenuTool, SkRect::MakeXYWH(b.left() + 19, b.centerY() - 7.5f, 15, 15), 0xff8a8e99);
-    drawIcon(c, kChevron, SkRect::MakeXYWH(b.left() + 37, b.centerY() - 6, 12, 12), 0xff8a8e99);
-  };
-  tr->onClick = [this, tr] {
-    MenuItem m;
-    m.label = "Menu";
-    m.check = true;
-    m.checked = true;
-    SkRect r = tr->winRect();
-    openMenu(*window(), {m}, {r.left(), r.bottom() + 2});
-  };
+  fToolBtn = pick(false);
+  fToolBtn->tip = "Left-click tool: Pointer. Scissors is also on C";
+  fToolR = pick(true);
+  fToolR->tip = "Right-click tool: Menu";
   // automation recording (Read / Touch / Latch) and the archive
   WebGroup* ga = group(118);
   auto* ar = ga->add<WebButton>("Read", &kAuto, [this] { setAutoRec(autoRec == AutoRec::Off ? AutoRec::Touch : autoRec == AutoRec::Touch ? AutoRec::Latch : AutoRec::Off); });
