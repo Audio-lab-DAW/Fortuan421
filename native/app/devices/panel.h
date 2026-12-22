@@ -41,6 +41,11 @@ struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& name)> ownRemove;
   std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
   std::function<DevicePanel*(const std::string& id)> panelOf;
+  // a device in its own window over the arrangement: out of the panel, back, its window to the front
+  std::function<void(const std::string& id)> floatDevice;
+  std::function<void(const std::string& id)> unfloat;
+  std::function<void(const std::string& id)> raiseFloat;
+  std::function<bool(const std::string& id)> floating;
   std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
 };
 
@@ -75,7 +80,7 @@ class PictureView : public ui::View {
 // a small icon button (power, Map, fold, remove, preset arrows)
 class IconButton : public ui::View {
  public:
-  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash };
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool disc = false;  // task WLP: the side rail's round button face
@@ -197,6 +202,39 @@ class AddSlot : public ui::View {
   ui::Button* button() const { return fBtn; }
  private:
   ui::Button* fBtn;
+};
+
+// stands in the chain for a device that shows in its own window
+class PinnedCard : public ui::View {
+ public:
+  PinnedCard(const DeviceDef& d, DeviceState s, DeviceHost* host);
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  std::string describe() const override { return "pinned " + fD.type; }
+ private:
+  const DeviceDef& fD;
+  std::string fId;
+  DeviceHost* fHost;
+};
+
+// the window of a pinned device: a title row to move it by, the device under it
+class FloatWindow : public ui::View {
+ public:
+  FloatWindow(const DeviceDef& d, DeviceState s, DeviceHost* host, std::string key);
+  void setTrack(const std::string& name, SkColor col);
+  DevicePanel* panel() const { return fPanel; }
+  void flash();
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  void paintOver(SkCanvas* c, const ui::Ctx& x) override;
+  void wake(double now) override;
+  std::string describe() const override { return winId; }
+ private:
+  std::string fTrackName;
+  ui::Label* fTrack = nullptr;
+  SkColor fCol = 0xff888888;
+  bool fFlash = false;
+  double fFlashEnd = -1;
+  DevicePanel* fPanel;
 };
 
 // a track's device chain: instrument first, then the effects, then "+ Add effect", in one scrolling row.

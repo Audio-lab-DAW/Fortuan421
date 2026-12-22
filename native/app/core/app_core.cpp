@@ -131,6 +131,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->toggleTrack(t, k);
     if (song::Song* s = fArr->song()) fDevices->setTracks(s->value().get("tracks"));
   };
+  fDevices->savePins = [this](const fm::Value& pins) { if (song::Song* s = fArr->song()) s->setViewValue("pins", pins); };
+  fDevices->selectTrack = [this](int t) { showDevices(true); fArr->selectTrack(t); };
   fDevices->record = [this] { fFrame->cmds.run("transport.record"); };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
@@ -144,6 +146,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;
+    const fm::Value pins = s->viewValue("pins");
+    fDevices->setPins(pins.isArr() ? pins : s->value().get("pins"));  // (a song of the web app has them in the song itself)
     fDevices->setTracks(s->value().get("tracks"));
     if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
@@ -191,6 +195,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     for (auto& [name, at] : P.get("view.windowPlaces").o)
       fUi.places[name] = {(float)at.getNum("x"), (float)at.getNum("y")};
     fUi.onPlaced = [this] {
+      fDevices->placed();  // a device's own window: the song keeps its place
       frame::Json all = frame::Json::object();
       for (auto& [name, at] : fUi.places) all.set(name, frame::Json::object().set("x", (double)at.x()).set("y", (double)at.y()));
       fFrame->prefs.set("view.windowPlaces", std::move(all));
@@ -414,7 +419,12 @@ void AppCore::feedDock() {
     const song::Meter& m = fArr->meters()[(size_t)fDevTrack];
     fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   }
-  if (!fDevices->hidden() && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
+  fDevices->eachFloat([&](int t, dev::DevicePanel& p) {
+    if (!p.wantsLive() || (size_t)t >= fArr->meters().size()) return;
+    const auto& m = fArr->meters()[(size_t)t];
+    p.setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
+  });
+  if ((!fDevices->hidden() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
 }
 
 AppCore::~AppCore() {
