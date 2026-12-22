@@ -327,6 +327,24 @@ std::string shortLine(const std::string& l, size_t n = 90) {
   return l.substr(0, k) + "…";
 }
 
+// "v1.829 The devices panel…" without its number
+std::string bareLine(const std::string& l) {
+  const size_t k = l.find(' ');
+  return l.size() > 1 && l[0] == 'v' && l[1] >= '0' && l[1] <= '9' && k != std::string::npos ? l.substr(k + 1) : l;
+}
+
+// a note as a short point: its first sentence, or as many whole parts of it as fit
+std::string pointOf(const std::string& l, size_t n = 76) {
+  std::string t = bareLine(l);
+  size_t end = std::string::npos;
+  for (const char* stop : {". ", ": ", "; "}) end = std::min(end, t.find(stop));
+  if (end != std::string::npos) t.resize(end);
+  while (!t.empty() && t.back() == '.') t.pop_back();
+  if (t.size() <= n) return t;
+  const size_t k = t.rfind(", ", n);
+  return k != std::string::npos && k > 24 ? t.substr(0, k) : shortLine(t, n);
+}
+
 class ShareBar : public View {  // how much of the download is there; repaints only when the number changes
  public:
   ShareBar() { height(6); }
@@ -345,12 +363,6 @@ class ShareBar : public View {  // how much of the download is there; repaints o
  private:
   double fS = 0;
 };
-
-// "v1.829 The devices panel…" without its number
-std::string bareLine(const std::string& l) {
-  const size_t k = l.find(' ');
-  return l.size() > 1 && l[0] == 'v' && l[1] >= '0' && l[1] <= '9' && k != std::string::npos ? l.substr(k + 1) : l;
-}
 
 // "2026-12-22" as "22 Dec 2026"
 std::string dayText(const std::string& d) {
@@ -427,7 +439,7 @@ class FactBox : public View {
 class UpdateView : public Box {
  public:
   UpdateView(Updater& u) : Box(Box::Panel2, 8, true), fU(u) {
-    width(480).padding(18).gap(12);
+    width(520).padding(18).gap(12);
     outset = 14;
     View* top = add<View>();
     top->row().gap(12).alignItems(1);
@@ -522,7 +534,7 @@ class UpdateView : public Box {
       std::istringstream is(m.notes);
       int n = 0;
       for (std::string l; std::getline(is, l);)
-        if (++n <= 3) text->add<Label>("• " + shortLine(bareLine(l), 80), 2, Label::Lab)->lines(3);
+        if (++n <= 3) text->add<Label>("• " + pointOf(l), 2, Label::Lab)->lines(3);
       if (n > 3) text->add<Label>("and " + std::to_string(n - 3) + " more", 1, Label::Mut);
       Button* b = r->add<Button>("Go back to " + m.version, [this, m] {
         fList = false;
@@ -562,7 +574,7 @@ class UpdateView : public Box {
     if (on) {
       const auto lines = fU.newSince();
       if (!lines.empty()) fPoints->add<Label>("What's new", 2, Label::Ink, 600);
-      for (size_t i = 0; i < lines.size() && i < 5; ++i) fPoints->add<Label>("• " + shortLine(bareLine(lines[i]), 80), 2, Label::Lab)->lines(2);
+      for (size_t i = 0; i < lines.size() && i < 5; ++i) fPoints->add<Label>("• " + pointOf(lines[i]), 2, Label::Lab)->lines(2);
       if (lines.size() > 5) fPoints->add<Label>("and " + std::to_string(lines.size() - 5) + " more", 1, Label::Mut);
     }
     relayout();
