@@ -760,6 +760,16 @@ int main(int argc, char** argv) {
     press(hw.left() + 90, ny); release(hw.left() + 90, ny);
     press(hw.left() + 90, ny, 0, 0, 2); release(hw.left() + 90, ny);
     check(opened == 2, "a double-click on a header opens its devices");
+    {
+      auto run = A->runCmd;
+      std::string cmd;
+      A->runCmd = [&](const std::string& id) { cmd = id; };
+      opened = -1;
+      press(hw.left() + 90, ny, 0, kAlt); release(hw.left() + 90, ny);
+      press(hw.left() + 90, ny, 0, kAlt, 2); release(hw.left() + 90, ny);
+      check(cmd == "track.rename" && opened == -1 && A->selTrack == 2, "Alt and a double-click on it renames the track");
+      A->runCmd = run;
+    }
     A->onEditTrack = was;
     press(hw.left() + 90, ny, 1); release(hw.left() + 90, ny, 1);
     press(hw.left() + 90, ny, 1, 0, 2); release(hw.left() + 90, ny, 1);

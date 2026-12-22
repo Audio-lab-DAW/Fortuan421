@@ -1761,7 +1761,11 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     fS->selectTrack(ti);
     invalidate();
     fS->fTimeline->invalidate();
-    if (e.clicks >= 2) { if (fS->onEditTrack) fS->onEditTrack(ti); return true; }  // its devices
+    if (e.clicks >= 2) {  // its devices; with Alt its name
+      if (e.mods & kAlt) { if (fS->runCmd) fS->runCmd("track.rename"); }
+      else if (fS->onEditTrack) fS->onEditTrack(ti);
+      return true;
+    }
     fDragTrack = ti;
     fP0 = p;
     return true;
