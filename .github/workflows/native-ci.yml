@@ -78,6 +78,7 @@ jobs:
           python3 tools/native-lab/song_check.py build/albus out/song > out/song.json || { cat out/song.json; exit 1; }
           python3 tools/native-lab/song_check.py build-asan/albus out/song-asan > out/song-asan.json || { cat out/song-asan.json; exit 1; }
           python3 tools/native-lab/fx_check.py build/albus out/fx > out/fx.json || { cat out/fx.json; exit 1; }   # filter, delay, ducker, utility (29 Nov)
+          python3 tools/native-lab/fila_fx_check.py build/albus out/fila-fx   # Filament as an effect against the old web engine's samples
           # 14 Dec 2026: AL_RT=1, as fx_check.py says for a sanitizer build (it ran with the Release margin of 20 x and failed on every heavy device)
           AL_RT=1 python3 tools/native-lab/fx_check.py build-asan/albus out/fx-asan > out/fx-asan.json || { cat out/fx-asan.json; exit 1; }
       - name: The ring under two threads (Release, then sanitizers)
@@ -95,6 +96,8 @@ jobs:
           python3 tools/native-lab/engine_project_test.py build-asan/alengine build-asan/albus out/project-asan | tee out/engine-project-asan.txt
           # task NB, export (alengine 0.11 'bounce'): its own thread beside the device's (also under AddressSanitizer)
           python3 tools/native-lab/nb_export_check.py build/alengine build/albus out/export | tee out/engine-export.txt
+          python3 -c "import numpy" 2>/dev/null || pip3 install --user --break-system-packages numpy
+          python3 tools/native-lab/nb_pdc_check.py build/alengine build/albus out/pdc | tee out/engine-pdc.txt   # delay compensation for look-ahead devices (22 Dec)
           python3 tools/native-lab/nb_mod_check.py build/alengine build/albus out/mod | tee out/engine-mod.txt   # Envelope, Sidechain, modulators without a lane (22 Dec)
           python3 tools/native-lab/nb_export_check.py build-asan/alengine build-asan/albus out/export-asan | tee out/engine-export-asan.txt
           # task NB-N1c: the deepest integer format on the wire ("bits":"deepest"), kept after a rate change
@@ -275,6 +278,7 @@ jobs:
           ETAPE_CPU_SLACK=3 build/aletapecheck > out/etapecheck.txt || { cat out/etapecheck.txt; exit 1; }; tail -1 out/etapecheck.txt   # task NB H30
           python3 tools/native-lab/song_check.py build/albus out/song > out/song.json || { cat out/song.json; exit 1; }
           python3 tools/native-lab/fx_check.py build/albus out/fx > out/fx.json || { cat out/fx.json; exit 1; }
+          python3 tools/native-lab/fila_fx_check.py build/albus out/fila-fx
           head -c 600 out/song.json
       - name: 'The engine plays a project on the null device (task NB, the bridge)'
         run: |

@@ -78,11 +78,12 @@ static void startEngine() {
             {   // task NB 0.91: once the knob has stood for a quarter second (a drag does not redo it every tick)
                 const uint64_t sq = E.devLatSeq.load();
                 if (sq != E.devLatDone.load() && sq == devSeen && !E.bouncing.load() && E.source.load() == 4) {
-                    const int was = E.source.load(); quiesce();
+                    const int was = E.source.load();
+                    stDrain(); E.stSwap = true; quiesce();   // as a reload (task SM): the frames rendered ahead play out, a callback in here waits: no gap
                     const int ch = E.graph->relatency();
                     E.graphLead = (double)E.graph->sourceDelay();
-                    if (E.tbOn.load()) { tbAlloc(); if (E.playing.load()) E.seekReq = E.playFrame.load(); }   // as 'twobuf': the playback path was ahead
-                    E.source = was; E.devLatDone = sq; E.devLatRuns++;
+                    if (E.tbOn.load()) { tbAlloc(); tbResolveDecl(); E.tbRearm = E.playing.load() && E.tbK > 0; }   // the playback path runs ahead again from the next callback (task HVO)
+                    E.source = was; E.stSwap = false; E.devLatDone = sq; E.devLatRuns++;
                     say("{\"ev\":\"devlatency\",\"latencyFrames\":" + std::to_string(E.graph->sourceDelay()) + ",\"nodes\":" + std::to_string(ch) + "}");
                 }
                 devSeen = sq;

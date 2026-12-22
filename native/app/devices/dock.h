@@ -94,9 +94,11 @@ class DevicesDock : public ui::View {
  private:
   void rebuild();
   void changed(const DeviceState& s, const std::string& key);
+  void delayChanged(DeviceState s, const std::string& key);
   std::string pidOf(const std::string& id, const std::string& key) const;
   void looks();
   void knobMenu(const DeviceState& s, const std::string& key, SkPoint at);
+  void knobMenuMoving(std::vector<ui::MenuItem>& items, const DeviceState& s, const std::string& pid);
   std::string fHeldKnob;
   double fLookBeat = -1, fLookT = -1;
   void remove(const std::string& id);
@@ -120,7 +122,7 @@ class DevicesDock : public ui::View {
  public:
   void flush();  // a waiting dial value goes into the song now
  private:
-  struct Pending { bool on = false; int track = -1; std::string key; fm::Value v; } fPending;
+  struct Pending { bool on = false; int track = -1; std::string key; fm::Value v; bool scene = false; } fPending;
   double fFlushAt = 0;
   void wake(double now) override;
   std::string fShape;

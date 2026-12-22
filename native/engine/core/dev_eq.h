@@ -260,6 +260,7 @@ struct ProEQ : Processor {
     RenderContext* eqsC = nullptr; std::shared_ptr<eqs::Ring> eqsR; eqs::Writer eqsW;
     void ready() override { if (!eqsC || !eqsC->taps || eqsR) return; const JValue& id = p.at("_nbid"); if (id.t == JValue::String && !id.s.empty()) eqsR = eqs::attach(id.s); }
     bool worklet() const override { return false; }
+    int lookAhead() const override { return Params::truthy(p.at("lin")) ? 2048 : 0; }
 
     static bool has(const std::string& s, const char* sub) { return s.find(sub) != std::string::npos; }
     static bool isPass(const std::string& t) { return has(t, "pass") && t != "bandpass"; }                 // /pass/.test(t)&&t!=='bandpass'

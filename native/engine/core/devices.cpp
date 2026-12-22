@@ -34,6 +34,7 @@
 #include "dev_prism.h"
 #include "dev_synapse.h"   // task RV-E1: Synapse
 #include "dev_kstone.h"    // task KST: Keystone
+#include "dev_fila.h"      // Filament as an effect
 #include "dev_latt.h"      // task LTC: Lattice as an effect
 // ==== end task PHY2 ====
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
@@ -138,5 +139,6 @@ void registerCoreDevices() {
     deviceRegistry()["snps"] = mk<snpsdev::Synapse>();   // task RV-E1: Synapse, the RAVE-style neural effect (dev_synapse.h), built only in 421Thalamus
     deviceRegistry()["kstone"] = mk<kst::Keystone>();   // task KST: Keystone, the key-aware spectral reverb (dev_kstone.h)
     deviceRegistry()["latt"] = mk<lattdev::Lattice>();   // task LTC: Lattice as an effect (dev_latt.h; the instrument is native/instruments/latt.cpp)
+    deviceRegistry()["fila"] = mk<filadev::Filament>();   // Filament as an effect (dev_fila.h; the instrument is native/instruments/fila.cpp)
 }
 }  // namespace al

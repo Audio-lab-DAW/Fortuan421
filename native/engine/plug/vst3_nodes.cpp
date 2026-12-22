@@ -176,6 +176,7 @@ public:
     bool worklet() const override { return false; }
     int addedLatency() const override { return p_->latencySamples(); }
     int maxAddedLatency() const override { return p_->latencySamples(); }
+    int lookAhead() const override { return p_->latencySamples(); }
     void flushTiny() override {}
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         monoOut = false;

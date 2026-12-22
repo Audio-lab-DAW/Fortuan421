@@ -336,10 +336,8 @@ void DevicesDock::updateLooks(double beat) {
   for (DevicePanel* p : fChain->panels()) p->updateLooks(true);
 }
 
-void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint at) {
-  if (!window() || fTrack < 0) return;
-  const std::string pid = pidOf(s.id, key);
-  std::vector<ui::MenuItem> items;
+// the lane and the modulators of a dial
+void DevicesDock::knobMenuMoving(std::vector<ui::MenuItem>& items, const DeviceState& s, const std::string& pid) {
   const ui::DialLook L = look ? look(pid) : ui::DialLook();
   if (showLane) items.push_back({"Show automation", [this, pid] { showLane(pid); }});
   if (L.lane && laneOff) items.push_back({L.on ? "Automation off" : "Automation on", [this, pid, off = L.on] { laneOff(pid, off); }});
@@ -365,6 +363,14 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
   items.push_back(mod);
   if (knobItems) knobItems(pid, items);
   items.push_back({"-"});
+}
+
+void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint at) {
+  if (!window() || fTrack < 0) return;
+  const std::string pid = pidOf(s.id, key);
+  std::vector<ui::MenuItem> items;
+  const DevicePanel* dp = fChain->panel(s.id);
+  if (!dp || dp->def().automates()) knobMenuMoving(items, s, pid);
   items.push_back({"Back to the default", [this, id = s.id, key] {
     DevicePanel* p = fChain->panel(id);
     const ParamDef* q = p ? p->def().param(key) : nullptr;
@@ -493,8 +499,9 @@ void DevicesDock::browserHeight(float h) {
 
 void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   if (fTrack < 0) return;
-  const DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
+  DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
   fm::Value t = trackValue();
+  if (s.type == "sdly" && !s.inst) { delayChanged(s, key); return; }
   // a moved number goes to the engine live; everything else (on, preset, choices) needs a new scene
   bool live = key != "on" && key != "preset" && (s.v.count(key) || key.rfind("band", 0) == 0 || (key == "steps" && !s.steps.empty()));
   fm::Value F = t.get("fx");
@@ -529,6 +536,32 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   put(k, v, !live);
 }
 
+// Sample Delay moves the whole track (and, played earlier, all the others): that is a new plan for the engine, not a knob
+// value. While the hand moves only the song's copy follows; the scene goes once it rests (Pending, 0.3 s), as one step.
+void DevicesDock::delayChanged(DeviceState s, const std::string& key) {
+  fm::Value t = trackValue(), F = t.get("fx");
+  std::vector<fm::Value> xs;
+  int slot = -1;
+  for (size_t i = 0; i < F.size(); ++i) {
+    if (F.at(i).get("id").str() == s.id) slot = (int)i;
+    xs.push_back(F.at(i));
+  }
+  if (slot < 0) return;
+  xs[(size_t)slot] = fxValue(F.at((size_t)slot), s);
+  if (t.get("kind").str() == "return") {
+    const double sum = fm::scene::timingMs(fm::objWith(t, fm::key("fx"), fm::makeArr(std::vector<fm::Value>(xs))));
+    if (sum < 0) {
+      s.v["ms"] = std::max(s.v["ms"], s.v["ms"] - sum);
+      xs[(size_t)slot] = fxValue(F.at((size_t)slot), s);
+      if (DevicePanel* p = fChain->panel(s.id)) p->setState(s);
+      if (window()) window()->notify("A return can only be played later: its sound comes from the sends.", 2);
+    }
+  }
+  const bool now = key == "on" || key == "preset";
+  put("fx", fm::makeArr(std::move(xs)), now);
+  if (!now && key == "ms") fPending.scene = true;
+}
+
 // the dock's own copy first (so the song coming back unchanged in shape rebuilds nothing), then the song
 void DevicesDock::put(const char* key, const fm::Value& v, bool reload) {
   std::vector<fm::Value> xs;
@@ -538,7 +571,7 @@ void DevicesDock::put(const char* key, const fm::Value& v, bool reload) {
   if (!reload) {
     // a dial move: the engine already has it; the song gets one step once the hand rests (0.3 s), not one per pixel
     if (fPending.on && (fPending.track != fTrack || fPending.key != key)) flush();
-    fPending = {true, fTrack, key, v};
+    fPending = {true, fTrack, key, v, fPending.on && fPending.scene};
     fFlushAt = -1;  // counted from the next frame: after a rest, now() is still the time of the last frame drawn
     wakeAt(now());
     if (fPending.key == "mods") mods(fTrack, v, false);
@@ -555,7 +588,7 @@ void DevicesDock::flush() {
   fPending.on = false;
   ++writes;
   if (p.key == "mods") { if (mods) mods(p.track, p.v, true); return; }
-  if (write) write(p.track, p.key.c_str(), p.v, false);
+  if (write) write(p.track, p.key.c_str(), p.v, p.scene);
 }
 
 std::string DevicesDock::shape() const {

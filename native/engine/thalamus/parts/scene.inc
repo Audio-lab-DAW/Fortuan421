@@ -36,6 +36,15 @@ static void stChainMsgs(Chain& kept, Chain& fresh, int node, std::vector<Eng::Pa
         std::swap(a.params, b.params);   // the kept device now says what it was (re)set to
     }
 }
+// a delay line of the playing graph goes on in the new one: its sound and the delay heard now; it fades to the delay `d`
+static void stLine(DelayRing& n, DelayRing& o, int d) {
+    if (!n.cap() && !o.cap()) return;
+    n = std::move(o); o = DelayRing(); n.grow(d);
+}
+static void stConns(const BusGraph* old, const BusGraph* g, std::vector<BusConn>& was, std::vector<BusConn>& now) {
+    for (BusConn& c : now) for (BusConn& w : was)
+        if (w.send == c.send && w.pre == c.pre && w.auxDev == c.auxDev && old->nodes[(size_t)w.from].id == g->nodes[(size_t)c.from].id) { stLine(c.dl, w.dl, c.late); break; }
+}
 // command thread, both graphs off every audio thread (quiesce), the new one already at frame P (seek)
 static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& plan, bool master, long long P, const std::shared_ptr<BusGraph>& ghost, std::vector<Eng::ParMsg>& msgs) {
     StKept k; const int Q = g->quantum;
@@ -73,16 +82,16 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             }
             k.insts++;
         }
-        // the delay line: what it holds is what this track just played (relatency()'s rule: the newest frames that fit)
-        const size_t D = (size_t)std::max(0, o.delay), Dn = (size_t)std::max(0, n.delay);
-        if (D > 0 && Dn > 0 && o.dlL.size() >= D && o.dlR.size() >= D && n.dlL.size() >= Dn && n.dlR.size() >= Dn) {
-            if (D == Dn) { n.dlL.swap(o.dlL); n.dlR.swap(o.dlR); n.dlPos = o.dlPos; if (o.playedDelay == n.playedDelay) { n.dlCur = o.dlCur; n.dlNext = o.dlNext; n.dlFade = o.dlFade; } }
-            else { const size_t keep = std::min(D, Dn);
-                for (size_t j = 1; j <= keep; j++) { const size_t a = (o.dlPos + D - j) % D; n.dlL[Dn - j] = o.dlL[a]; n.dlR[Dn - j] = o.dlR[a]; }
-                n.dlPos = 0; }
-        }
+        // the delay lines: what they hold is what this track just played. A line that was not there before starts from no delay
+        // and fades to its new one, so a look-ahead device added while the song plays makes no gap on the other tracks
+        stLine(n.dl, o.dl, n.delay); stLine(n.headDl, o.headDl, n.head);
+        for (size_t q = 0; q < n.keys.size(); q++) for (size_t j = 0; j < o.keys.size(); j++)
+            if (n.keys[q].first == o.keys[j].first && g->nodes[(size_t)n.keys[q].second].id == old->nodes[(size_t)o.keys[j].second].id) { stLine(n.keyLines[q].dl, o.keyLines[j].dl, n.keyLines[q].late); break; }
+        stConns(old, g, o.in, n.in);
         if (p.inst || p.chain) k.tracks++;
     }
+    stConns(old, g, old->masterIn, g->masterIn);
+    g->eachLine([](DelayRing&, int) {});   // the key lines that came along get their blocks
     g->masterNow = old->masterNow; g->fresh = old->fresh;
     if (master) {
         stChainMsgs(*old->masterChain, *g->masterChain, -2, msgs);

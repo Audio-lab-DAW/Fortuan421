@@ -14,6 +14,8 @@
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
+#include "devices/catalog.h"
+#include "devices/song_link.h"
 #include "edits.h"
 #include "files/audio.h"
 #include "files/files.h"
@@ -63,6 +65,35 @@ std::vector<std::pair<std::string, int>> nudgePlan(const Value& song, double sr)
   for (auto& [id, us] : b.nudgeUs(&lead)) out.push_back({id, (int)std::lround(us * sr / 1e6)});
   std::sort(out.begin(), out.end());
   return out;
+}
+
+bool setTiming(Value& track, double ms) {
+  ms = std::clamp(std::round(ms * 1e4) / 1e4, -fm::scene::kTimingMax, fm::scene::kTimingMax);
+  const double now = fm::scene::timingMs(track);
+  if (ms == now) return false;
+  std::vector<Value> fx;
+  Value F = track.get("fx");
+  int at = -1;
+  for (size_t i = 0; i < F.size(); ++i) {
+    Value f = F.at(i), on = f.get("on");
+    if (at < 0 && f.get("type").str() == "sdly" && !(on.isBool() && !on.boolean())) at = (int)i;
+    fx.push_back(f);
+  }
+  track = fm::objWithout(track, fm::key("ltNg"));  // an old song's own nudge moves into the device
+  double rest = 0;                                 // what the other Sample Delays of the track do
+  for (int i = 0; i < (int)fx.size(); ++i) if (i != at) rest += fm::scene::sampleDelayMs(fx[(size_t)i]);
+  if (at < 0) {
+    if (std::fabs(ms - rest) < 1e-9) return true;
+    const dev::DeviceDef* d = dev::Catalog::get().fx("sdly");
+    if (!d) return false;
+    fx.insert(fx.begin(), dev::newFx(*d, "fx" + fm::edits::newId()));
+    at = 0;
+  }
+  Value& f = fx[(size_t)at];
+  f = fm::objWith(f, fm::key("p"), fm::objWith(f.get("p").isObj() ? f.get("p") : fm::emptyObj(), fm::key("ms"),
+                  Value::num(std::clamp(ms - rest, -fm::scene::kTimingMax, fm::scene::kTimingMax))));
+  track = fm::objWith(track, fm::key("fx"), fm::makeArr(std::move(fx)));
+  return true;
 }
 
 std::vector<RangePt> rangeShape(const std::string& shape, double a, double b, double from, double to) {
@@ -158,6 +189,7 @@ bool renderTestNote(AppCore& app, int track, const std::string& name) {
   Value sc;
   std::string err;
   if (!fm::json::read(S->sceneJsonOnly(48000, S->audioDir(), {tid}), sc, err)) return false;
+  sc = fm::scene::withoutTiming(sc);
   Value N = sc.get("nodes");
   std::vector<Value> ns;
   for (size_t i = 0; i < N.size(); ++i) {
@@ -328,7 +360,7 @@ void installA(AppCore& app, Reg& C) {
   C("sq.cleanAll", "High quality everywhere in this song", "Edit", "quality clean oversampling", [quality] { quality("clean"); });
   C("sq.classicAll", "High quality off everywhere in this song", "Edit", "quality classic light fast", [quality] { quality("classic"); });
 
-  // ---- timing nudge of the selected channel (t.ltNg ms, -50..50; the scene's nudgeUs)
+  // ---- timing of the selected channel: its first Sample Delay moves; without one it is added at the start of the chain
   auto nudge = [ap](double d, bool reset) {
     song::Song* S = songOf(*ap);
     ui::ArrangeScreen* a = ap->arrangement();
@@ -336,14 +368,13 @@ void installA(AppCore& app, Reg& C) {
     const int t = a->selTrack;
     Value tv = S->trackValue(t);
     if (tv.isNull()) return;
-    double v = reset ? 0 : (tv.get("ltNg").isNum() ? tv.get("ltNg").num() : 0) + d;
-    v = std::clamp(std::round(v * 100) / 100, -50.0, 50.0);
-    if (std::string(tv.get("kind").str()) == "return" && v < 0) { ap->ui().notify("A return can only be nudged later: its sound comes from the sends.", 2); return; }
-    S->editTrack(t, "Timing nudge", [&](Value& x) { x = v ? fm::objWith(x, fm::key("ltNg"), Value::num(v)) : fm::objWithout(x, fm::key("ltNg")); return true; });
+    double v = reset ? 0 : fm::scene::timingMs(tv) + d;
+    if (std::string(tv.get("kind").str()) == "return" && v < 0) { ap->ui().notify("A return can only be played later: its sound comes from the sends.", 2); return; }
+    S->editTrack(t, "Sample Delay", [&](Value& x) { return setTiming(x, v); });
     a->edited(true);
     char b[96];
-    std::snprintf(b, sizeof b, "%s: timing nudge %+.0f ms", S->tracks[t].name.c_str(), v);
-    ap->ui().notify(b, 0);
+    std::snprintf(b, sizeof b, ": Sample Delay %s", dev::delayText(fm::scene::timingMs(S->trackValue(t)), false).c_str());
+    ap->ui().notify(S->tracks[t].name + b, 0);
   };
   C("lt.nudgeEarly", "Nudge selected channel earlier (1 ms)", "Mixer", "nudge early timing delay", [nudge] { nudge(-1, false); });
   C("lt.nudgeLate", "Nudge selected channel later (1 ms)", "Mixer", "nudge late timing delay", [nudge] { nudge(1, false); });

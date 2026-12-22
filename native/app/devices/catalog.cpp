@@ -13,6 +13,18 @@
 namespace fn::dev {
 using frame::Json;
 
+static double gRate = 48000;
+double soundRate() { return gRate; }
+void setSoundRate(double hz) { if (hz >= 8000 && hz <= 768000) gRate = hz; }
+std::string delayText(double ms, bool samples) {  // the page's sdlTxt
+  char b[40];
+  if (samples) std::snprintf(b, sizeof b, "%ld", std::labs(std::lround(ms * gRate / 1000)));
+  else std::snprintf(b, sizeof b, "%.*f", std::fabs(ms) < 10 ? 2 : 1, std::fabs(ms));
+  std::string s = b;
+  if (s.find('.') != std::string::npos) { while (s.back() == '0') s.pop_back(); if (s.back() == '.') s.pop_back(); }
+  return (s == "0" ? "" : ms > 0 ? "+" : "\xE2\x88\x92") + s + (samples ? " smp" : " ms");
+}
+
 double ParamDef::toNorm(double v) const {
   v = std::clamp(v, std::min(lo, hi), std::max(lo, hi));
   if (hi == lo) return 0;
@@ -23,12 +35,14 @@ double ParamDef::toNorm(double v) const {
 double ParamDef::fromNorm(double t) const {
   t = std::clamp(t, 0.0, 1.0);
   double v = (log && lo > 0 && hi > 0) ? lo * std::pow(hi / lo, t) : lo + (hi - lo) * t;
+  if (unit == "sdlM") v = std::round(v * 100) / 100;
   if (unit == "n" || unit == "st" || unit == "semi" || unit == "ph:n" || (unit == "x" && hi - lo > 8)) v = std::round(v);
   return v;
 }
 
 std::string ParamDef::format(double v) const {
   std::string u = unit;
+  if (u == "sdlM") return delayText(v, false);
   if (u.rfind("ph:", 0) == 0) u = u.substr(3);
   if (u == "x%") { v *= 100; u = "%"; }
   if (u == "n") u = "";
@@ -65,7 +79,7 @@ static SkColor css(const std::string& s, SkColor d) {
   return d;
 }
 
-bool silentEffect(const std::string& t) { return t == "rmat" || t == "fila" || t == "cortex" || t == "sdly"; }
+bool silentEffect(const std::string& t) { return t == "rmat" || t == "cortex"; }
 
 Family familyOf(const std::string& t, const std::string& g, bool inst) {
   auto in = [&](std::initializer_list<const char*> l) { for (auto* x : l) if (t == x) return true; return false; };

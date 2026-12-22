@@ -90,8 +90,9 @@ struct Rig {
     SkFILEWStream f(path.c_str());
     SkPngEncoder::Encode(&f, pm, {});
   }
-  void click(SkPoint p, int clicks = 1) {
+  void click(SkPoint p, int clicks = 1, uint32_t mods = 0) {
     PointerEvent e;
+    e.mods = mods;
     e.x = p.x(); e.y = p.y(); e.clicks = clicks;
     e.kind = PointerEvent::Move; win.pointer(e);
     e.kind = PointerEvent::Down; win.pointer(e);
@@ -406,7 +407,7 @@ int main(int argc, char** argv) {
     check(all >= 60, "browser: every effect has a card (" + std::to_string(all) + ")");
     bool silent = false;
     for (auto* c : b->visibleCards()) silent |= silentEffect(c->def().type);
-    for (const char* t : {"rmat", "fila", "cortex", "sdly"}) silent |= !cat.fx(t);  // still known: songs that hold one open
+    for (const char* t : {"rmat", "cortex"}) silent |= !cat.fx(t);  // still known: songs that hold one open
     check(!silent, "browser: effects without a processor are not offered, but stay in the catalog");
     r.png(out + "/browser-effects.png");
     b->setQuery("delay");
@@ -449,9 +450,9 @@ int main(int argc, char** argv) {
     }
     {  // a song saved with an effect that is no longer offered still shows its panel
       std::vector<DeviceState> old = list;
-      old.push_back(DeviceState::fresh(*cat.fx("sdly"), "xsdly"));
+      old.push_back(DeviceState::fresh(*cat.fx("rmat"), "xrmat"));
       ch->setDevices(old);
-      check(ch->panel("xsdly") != nullptr, "chain: a song's Sample Delay still has its panel");
+      check(ch->panel("xrmat") != nullptr, "chain: a song's Resonant Matter effect still has its panel");
     }
     ch->setDevices(list);
     r.settle();
@@ -875,6 +876,79 @@ int main(int argc, char** argv) {
       check(links.size() == 1 && links[0] == "k", "the track's sidechain links are listed once");
       r.png(out + "/sidechain-set.png");
     }
+  }
+
+  // ---- Sample Delay: moves the track's timing (a new scene once the hand rests), typed value, steps, samples
+  {
+    Rig r(1500, 700);
+    fm::Value tracks;
+    std::string err;
+    fm::json::read(R"([{"id":"t1","kind":"audio","name":"Hat","fx":[{"id":"d1","type":"sdly","on":true,"p":{"ms":0}}]},
+      {"id":"r1","kind":"return","name":"Room","fx":[{"id":"d2","type":"sdly","on":true,"p":{"ms":2}}]}])", tracks, err);
+    auto* dock = r.root->add<DevicesDock>();
+    dock->width(1460);
+    std::vector<std::string> sent;
+    int writes = 0, reloads = 0;
+    dock->params = [&](const std::string& l) { sent.push_back(l); };
+    dock->write = [&](int t, const char* k, fm::Value v, bool reload) {
+      ++writes; reloads += reload;
+      std::vector<fm::Value> xs;
+      for (size_t i = 0; i < tracks.size(); ++i) xs.push_back((int)i == t ? fm::objWith(tracks.at(i), fm::key(k), v) : tracks.at(i));
+      tracks = fm::makeArr(std::move(xs));
+      dock->setTracks(tracks);
+    };
+    auto ms = [&](int t) { return tracks.at(t).get("fx").at(0).get("p").get("ms").num(); };
+    auto rest = [&] { for (int i = 0; i < 5; ++i) r.settle(); };
+    dock->setTracks(tracks);
+    r.settle();
+    DevicePanel* p = dock->chain()->panels().at(0);
+    std::vector<View*> steps, fields;
+    std::function<void(View*)> walk = [&](View* v) {
+      for (auto& k : v->children()) {
+        if (k->tip.rfind("One step", 0) == 0) steps.push_back(k.get());
+        walk(k.get());
+      }
+    };
+    walk(p);
+    if (steps.size() == 2) for (int i : {1, 2}) fields.push_back(steps[0]->parent()->children().at(i).get());
+    check(steps.size() == 2 && fields.size() == 2 && !fields[0]->hidden() && fields[1]->hidden(), "Sample Delay: step buttons and a field in ms");
+    r.drag(mid(p->dial("ms")), {mid(p->dial("ms")).x(), mid(p->dial("ms")).y() - 30});
+    check(writes == 0, "Sample Delay: nothing is sent while the dial moves");
+    rest();
+    check(writes == 1 && reloads == 1 && sent.empty() && ms(0) > 0, "Sample Delay: one step and one new scene once it rests (" + std::to_string(ms(0)) + " ms)");
+    p->setValue("ms", 0);
+    rest();
+    r.click(mid(steps[1]));
+    r.click(mid(steps[1]), 1, kShift);
+    r.click(mid(steps[0]));
+    rest();
+    check(ms(0) == 10, "Sample Delay: a step is 1 ms, with Shift 10 (" + std::to_string(ms(0)) + ")");
+    p->setValue("ms", -12.5);
+    rest();
+    r.png(out + "/sample-delay.png");
+    setSoundRate(48000);
+    DeviceState st = p->state();
+    st.s["u"] = "smp";
+    p->setState(st);
+    r.settle();
+    check(fields[0]->hidden() && !fields[1]->hidden() && static_cast<ui::NumberField*>(fields[1])->value() == -600, "Sample Delay: the same time in samples");
+    r.click(mid(steps[1]));
+    rest();
+    check(std::fabs(ms(0) + 599 / 48.0) < 1e-3, "Sample Delay: a step in samples is one sample (" + std::to_string(ms(0)) + ")");
+    r.png(out + "/sample-delay-samples.png");
+    setSoundRate(44100);
+    check(delayText(10, true).find("441") != std::string::npos, "Sample Delay: samples follow the sound card's rate");
+    setSoundRate(48000);
+    p->dial("ms")->onMenu({300, 300});
+    r.settle();
+    check(r.win.layers().size() == 1 && r.win.layers()[0]->winRect().height() < 60 && !cat.fx("sdly")->automates() && cat.fx("comp")->automates(), "Sample Delay: no lane and no modulators, like before");
+    for (ui::View* l : r.win.layers()) r.win.closeLayer(l);
+    dock->setTrack(1);
+    r.settle();
+    p = dock->chain()->panels().at(0);
+    p->setValue("ms", -5);
+    rest();
+    check(ms(1) == 0 && p->state().v.at("ms") == 0, "Sample Delay: on a return it stops at 0 (" + std::to_string(ms(1)) + ")");
   }
 
   // ---- stage 9b: live levels in analysis pictures, own drawers (Samples, Chord sets)

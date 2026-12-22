@@ -74,6 +74,7 @@ struct Stft : Processor {
         re.assign(N, 0); im.assign(N, 0);
         mixS.setTime(8, sr);
     }
+    int lookAhead() const override { return N; }
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
     virtual void params() {}          // read the knobs (at most once per hop)
     virtual void hop() {}             // once per hop, before the two channels

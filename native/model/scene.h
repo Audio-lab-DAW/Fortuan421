@@ -5,7 +5,7 @@
 //
 // Left out on purpose (Ilja, 21 Dec: the native app has to play, not be bit-for-bit with the web app):
 //  - audio clips and the Sampler's own file: audio decoding comes with a later stage; an audio track is sent with no clips;
-//  - sqOf (the Quality switch's own lookup; a saved p._sq is passed on). The timing nudge came with task NGP7 (own nudge only).
+//  - sqOf (the Quality switch's own lookup; a saved p._sq is passed on).
 #pragma once
 #include "value.h"
 #include "json.h"
@@ -109,6 +109,26 @@ inline bool fxInScene(const Value& f, bool byp) {
     Value on = f.get("on");
     return !(on.isBool() && !on.boolean()) && !(byp && !noteFxType(f.get("type").str()));
 }
+// How many ms a track plays later (or, negative, earlier): its Sample Delay devices ('sdly', p.ms) and an old song's t.ltNg,
+// together -200..200 (the page's ltNgMs). The device has no processor: its time goes into the track's delay (nudgeUs).
+constexpr double kTimingMax = 200;
+inline double sampleDelayMs(const Value& fx) {
+    if (fx.get("type").str() != "sdly") return 0;
+    Value on = fx.get("on"); if (on.isBool() && !on.boolean()) return 0;
+    return std::max(-kTimingMax, std::min(kTimingMax, numOr0(fx.get("p").get("ms"))));
+}
+inline double timingMs(const Value& t) {
+    double v = std::max(-kTimingMax, std::min(kTimingMax, std::round(numOr0(t.get("ltNg")) * 100) / 100));
+    Value F = t.get("fx");
+    for (size_t i = 0; i < F.size(); i++) v += sampleDelayMs(F.at(i));
+    return std::max(-kTimingMax, std::min(kTimingMax, std::round(v * 1e4) / 1e4));
+}
+// a scene without its tracks' timing: for a clip or a note rendered on its own (an early track would lose its first ms)
+inline Value withoutTiming(const Value& sc) {
+    std::vector<Value> ns; Value N = sc.get("nodes");
+    for (size_t i = 0; i < N.size(); i++) ns.push_back(objWithout(N.at(i), key("nudgeUs")));
+    return objWith(objWithout(sc, key("nudgeLeadUs")), key("nodes"), makeArr(std::move(ns)));
+}
 
 class Builder {
 public:
@@ -127,7 +147,7 @@ public:
             for (auto& e : inputs) if (e.first == to) { e.second.push_back(std::move(c)); return; }
             inputs.push_back({to, {std::move(c)}});
         };
-        // task NGP7: the timing nudge (the page's ltNgPlan, own nudge only): t.ltNg ms; an early track makes the others wait
+        // the tracks' timing (Sample Delay): an early track makes the others wait
         int nudgeLead = 0;
         std::unordered_map<std::string, int> nudge = nudgeUs(&nudgeLead);
         for (size_t i = 0; i < tracks.size(); i++) {
@@ -212,28 +232,39 @@ public:
         return sc.build();
     }
 
-    // task NGP7: per track id the delay in microseconds its timing nudge (t.ltNg, ms, -50..50) asks for (the engine's nudgeUs,
-    // task NB H29); tracks that other tracks play into (groups) are left alone, returns only go later, the others wait for
-    // the earliest track (*lead = that wait, the scene's nudgeLeadUs)
+    // Per track id the delay in microseconds its timing asks for (the engine's nudgeUs; the page's ltNgPlan). A source track
+    // carries its whole path: its own timing and that of every group it goes through (a group holds nothing itself). A return
+    // only goes later: its sound comes from the sends. Every source waits for the earliest one (*lead = that wait, nudgeLeadUs).
     std::unordered_map<std::string, int> nudgeUs(int* lead = nullptr) const {
         std::unordered_map<std::string, int> out;
         Value tracks = S_.get("tracks");
+        std::unordered_map<std::string, double> ms;
         bool any = false;
-        for (size_t i = 0; i < tracks.size(); i++) if (numOr0(tracks.at(i).get("ltNg")) != 0) any = true;
+        for (size_t i = 0; i < tracks.size(); i++) { Value t = tracks.at(i); const double v = timingMs(t); ms[idText(t.get("id"))] = v; any = any || v != 0; }
         if (!any) return out;
         std::unordered_set<std::string> recv;
         for (size_t i = 0; i < tracks.size(); i++) { Value t = tracks.at(i); if (const Value* d = dest(t)) recv.insert(idText(d->get("id"))); }
-        const double sr = 1e6;
-        auto smp = [sr](double ms) { return (int)(ms < 0 ? -std::round(-ms * sr / 1000) : std::round(ms * sr / 1000)); };
+        auto us = [](double v) { return (int)(v < 0 ? -std::round(-v * 1000) : std::round(v * 1000)); };
+        auto path = [&](const Value& t) {
+            double sum = 0; std::unordered_set<std::string> seen;
+            const Value* x = &t;
+            for (int n = 0; x && n < 64; n++) {
+                const std::string id = idText(x->get("id"));
+                if (!seen.insert(id).second) break;
+                const bool ret = x->get("kind").str() == "return";
+                sum += !ret ? ms[id] : x == &t ? std::max(0.0, ms[id]) : 0;
+                x = dest(*x);
+            }
+            return sum;
+        };
         int sh = 0;
         std::vector<std::pair<std::string, int>> src;
         for (size_t i = 0; i < tracks.size(); i++) {
             Value t = tracks.at(i);
             std::string id = idText(t.get("id")), kind(t.get("kind").str());
-            double ms = std::max(-50.0, std::min(50.0, numOr0(t.get("ltNg"))));
             if (kind == "group" || recv.count(id)) continue;
-            if (kind == "return") { out[id] = std::max(0, smp(ms)); continue; }
-            int p = smp(ms);
+            const int p = us(path(t));
+            if (kind == "return") { out[id] = std::max(0, p); continue; }
             src.push_back({id, p});
             if (-p > sh) sh = -p;
         }

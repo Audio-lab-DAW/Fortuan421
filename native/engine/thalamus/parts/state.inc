@@ -245,12 +245,12 @@ static int sendSlot(const BusGraph* g, int t, const std::string& from) {
 // task NB H26: each path applies the values of its own nodes (owns); the others stay queued for the other path
 static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live);
 static void applyParams(BusGraph* g) { applyParamsOwn(g, false, nullptr); }
-// task NB 0.91: after a knob reached a source track's device, does that track's latency still match the delay compensation?
+// task NB 0.91: after a knob reached a track's device, does that track's latency still match the delay compensation?
 // (the audio thread that just set it: the device's values are read on their own thread)
 static inline void devLatCheck(BusGraph* g, int node) {
     if (!g || g != E.graph || node < 0 || node >= (int)g->nodes.size()) return;   // an export's own graph: never
     BusNode& nd = g->nodes[node];
-    if (!nd.isSource() || !nd.chain) return;
+    if (!nd.chain) return;
     if (BusGraph::ownLatOf(nd) != nd.ownLat) E.devLatSeq.fetch_add(1, std::memory_order_relaxed);
 }
 static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) {

@@ -21,6 +21,7 @@
 #include "pianoroll/piano_roll.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "scene.h"
 #include "song/launcher.h"
 
 namespace fn::rest {
@@ -104,6 +105,7 @@ bool bounceClipToAudio(AppCore& app, const std::string& clipId, int dstTrack, do
   Value sc;
   std::string err;
   if (!fm::json::read(S->sceneJsonOnly(48000, S->audioDir(), {tid}), sc, err)) return false;
+  sc = fm::scene::withoutTiming(sc);
   Value N = sc.get("nodes");
   std::vector<Value> ns;
   for (size_t i = 0; i < N.size(); ++i) {
