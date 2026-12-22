@@ -23,6 +23,7 @@ MenuItem entry(std::string label, std::function<void()> run, const char* key = "
   m.shortcut = key;
   return m;
 }
+MenuItem head(std::string label) { MenuItem m = entry(std::move(label), {}); m.head = true; return m; }
 MenuItem line() { return entry("-", {}); }
 
 // asks for a control's new name
@@ -171,7 +172,13 @@ void ArrangeScreen::customiseControl(const std::string& id) {
 void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::string& id) {
   const BarControl* k = findControl(id);
   if (!k || !pref) return;
-  if (!items.empty()) items.push_back(line());
+  if (items.empty()) {
+    std::string t = k->name;
+    t[0] = (char)std::toupper((unsigned char)t[0]);
+    items.push_back(head(t));
+  } else {
+    items.push_back(line());
+  }
   MenuItem h = entry("Hide the " + k->name, [this, id] { hideControl(id, true); });
   h.disabled = k->keep;
   items.push_back(h);
@@ -198,7 +205,7 @@ void ArrangeScreen::addCmd(std::vector<MenuItem>& items, const char* label, cons
 }
 
 void ArrangeScreen::logoMenu(View* at) {
-  std::vector<MenuItem> v;
+  std::vector<MenuItem> v{head("Quick actions")};
   addCmd(v, "Save", "project.save", "⌘S");
   addCmd(v, "Save as…", "project.saveAs", "⇧⌘S");
   addCmd(v, "Save a copy as…", "project.saveCopy");
@@ -252,7 +259,7 @@ void ArrangeScreen::logoMenu(View* at) {
 }
 
 void ArrangeScreen::playMenu(View* at) {
-  std::vector<MenuItem> v;
+  std::vector<MenuItem> v{head("Play button flash")};
   const std::string now = pref ? pref("transport.flash") : "";
   auto pick = [&](const char* label, const char* id) {
     MenuItem m = entry(label, [this, id = std::string(id)] { if (setPref) setPref("transport.flash", id); setFlash(id); });
@@ -260,18 +267,18 @@ void ArrangeScreen::playMenu(View* at) {
     m.checked = now == id;
     v.push_back(m);
   };
-  pick("Flash on every beat", "beat");
-  pick("Flash on the kick drum only", "kick");
+  pick("Every beat", "beat");
+  pick("Kick drum only", "kick");
   pick("No flash", "");
   addControlItems(v, "transport.play");
   openBarMenu(at, std::move(v));
 }
 
 void ArrangeScreen::recordMenu(View* at) {
-  std::vector<MenuItem> v;
+  std::vector<MenuItem> v{head("Record")};
   addCmd(v, "Record computer audio", "rec.computer");
   addCmd(v, "Song plays while recording computer audio", "rec.computerSong");
-  if (!v.empty()) {
+  if (v.back().run) {
     v.back().check = true;
     v.back().checked = cmdOn && cmdOn("rec.computerSong");
   }
