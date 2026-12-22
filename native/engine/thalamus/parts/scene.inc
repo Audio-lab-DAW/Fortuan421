@@ -46,12 +46,16 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             stChainMsgs(*o.chain, *n.chain, p.ni, msgs);
             n.chainHold = o.chainHold ? o.chainHold : std::static_pointer_cast<void>(ghost); o.chainHold.reset();
             std::swap(n.chain, o.chain); k.chains++;
+            for (size_t q = 0; q < n.chain->size(); q++) { Processor& pr = n.chain->slot(q).dev->proc(); pr.keyL = nullptr; pr.keyR = nullptr; }   // the old graph's sidechain sound; this graph sets its own each quantum
         }
         if (p.inst) {
             std::swap(n.inst, o.inst); std::swap(n.npLv, o.npLv); n.npAge = o.npAge;
             std::memcpy(n.npMainP, o.npMainP, sizeof n.npMainP); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld);
-            if (p.chain) std::swap(n.chs, o.chs);
+            if (p.chain) { std::swap(n.chs, o.chs); std::swap(n.noteBus, o.noteBus); }
             else { bool held = o.chs.nq > 0; for (auto& h : o.chs.held) if (h.n) held = true; if (held) n.inst->allNotesOff(0); }   // another chain: the chord's notes cannot be followed
+            if (!p.chain && (n.noteBus || o.noteBus)) {   // a note device came, went or moved: what it played ends, held keys go through the new ones
+                n.inst->allNotesOff(0); for (int q = 0; q < 128; q++) if (n.liveHeld[q]) n.nOn(0, q, 0.8, -1, Q, g->sr);
+            }
             // the instrument's knobs as the new scene has them (the numbers and on/off ones; the rest is the same, see instSig)
             JValue d; d.t = JValue::Object;
             for (auto& kv : n.instCfg.o) {
