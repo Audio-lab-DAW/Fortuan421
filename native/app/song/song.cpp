@@ -455,8 +455,15 @@ Clip Song::clipFrom(const Value& c) {
     x.warpOn = truthy(W.get("on"));
     x.warpMode = text(W.get("mode"));
     x.warpQ = text(W.get("q"));
-    Value wp = W.get("pts");
-    for (size_t q = 0; q < wp.size(); ++q) x.warp.push_back({num(wp.at(q).get("s")), num(wp.at(q).get("b"))});
+    x.warp = Song::warpPts(W);
+    x.warpGrid = num(W.get("qg"));
+    if (const Value h = W.get("hs"); h.tag() == Value::Num) x.warpSens = h.num();
+    if (const Value a = W.get("qa"); a.tag() == Value::Num) x.warpAmount = a.num();
+  }
+  if (const Value g = c.get("wg"); g.isObj()) {
+    x.wg = text(g.get("g"));
+    x.wgO = num(g.get("o"));
+    x.wgRef = truthy(g.get("r"));
   }
   x.pitchEdit = c.get("cd").get("pe").isObj();
   Value N = c.get("notes");

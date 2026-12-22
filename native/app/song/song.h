@@ -3,6 +3,8 @@
 // copy of what the arrangement draws (tracks, clips, notes, sections, peaks), rebuilt from that value after each change.
 // Changes stage 6 makes (mute, solo, tempo, loop) go into the value, so the engine's scene and a later save see them.
 #pragma once
+#include <limits>
+#include <cmath>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -54,6 +56,9 @@ struct EnvPiece {
 // a warp marker: s = seconds into the audio, b = beats from the clip's audio start
 struct WarpPt {
   double s = 0, b = 0;
+  double o = std::numeric_limits<double>::quiet_NaN();  // where it was before Quantize moved it (NaN = Quantize did not)
+  bool hit = false;                                      // made by Find Hit Markers: Sensitivity takes it away again
+  double base() const { return std::isnan(o) ? b : o; }
 };
 
 struct Clip {
@@ -76,6 +81,11 @@ struct Clip {
   bool warpOn = false;
   std::string warpMode, warpQ;  // warpQ: Complex quality, "l" light, "" normal, "h" high
   std::vector<WarpPt> warp;
+  double warpSens = -1;    // the Sensitivity its hit markers were found with
+  double warpGrid = 0, warpAmount = 1;  // the warp view's Quantize: its grid in beats (0 = off) and how far it pulls
+  std::string wg;          // warped together with the clips of the same id (song/warp_group.cpp)
+  double wgO = 0;          // the second of its recording that lies on the group's second 0
+  bool wgRef = false;      // the reference: only its hits count
   bool linked = false;     // shares its content with another clip (c.link)
   bool pitchEdit = false;  // has a Pitch Editor (c.cd.pe)
   double cut = 0;          // launcher copies only: beats cut off the front (a render of the clip starts that much later)
@@ -427,6 +437,21 @@ class Song {
   bool lanesOn();        // every one on again, one undo step
   bool removeLane(int track, const std::string& key, bool archive);
   bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);
+  // ---- the warp bar (song/warp_group.cpp)
+  bool setWarpQuantize(const std::string& id, double grid, double amount, bool live);  // a setting of the clip; grid 0 = off, the markers go back
+  // the markers of Find Hit Markers are these seconds now (rising); the ones moved by hand stay. fresh = pressed anew. How many, -1 = no edit
+  int setWarpHits(const std::string& id, const std::vector<double>& secs, double sens, bool fresh, bool live);
+  double gridLine(double beat, double grid) const;          // the closest line of a grid that starts at every bar
+  std::vector<std::string> warpGroup(const std::string& id) const;  // the clips warped together with it, from the top (alone = itself)
+  double warpShift(const Clip& from, const Clip& to) const; // a second of `from`'s recording + this = the same moment in `to`'s
+  bool linkWarps(const std::string& lead, const std::vector<std::string>& ids);  // `lead`'s markers count
+  bool unlinkWarps(const std::vector<std::string>& ids);
+  bool starWarp(const std::string& id);                     // makes it the reference, or no longer
+  bool setWarpValues(const std::vector<std::pair<std::string, fm::Value>>& v, const char* label);  // each clip's own c.warp
+  void shareWarp(fm::Tx& t) const;                          // an edit's warp goes to its group and its repeats, before the commit
+  std::vector<WarpPt> warpMarks(const Clip& c) const;       // its markers; none yet: the plain ones
+  static std::vector<WarpPt> warpPts(const fm::Value& warp);
+  static fm::Value warpPtsValue(std::vector<WarpPt> w);
   // ---- the clip launcher (stage 11), each one undo step
   std::string addScene(const std::string& name);
   bool renameScene(const std::string& id, const std::string& name);
@@ -585,6 +610,9 @@ class Song {
   // unlinkClips: the clips are unique again. One undo step each; false = nothing changed.
   bool linkClips(const std::vector<std::string>& a, const std::vector<std::string>& b);
   int unlinkClips(const std::vector<std::string>& ids);
+  std::vector<WarpPt> quantizedWarp(const Clip& c, std::vector<WarpPt> w, double grid, double amount) const;
+  void followWarp(fm::Tx& t, const std::string& lead) const;
+  bool fWarpEach = false;
   void shareLinked(fm::Tx& t);  // what an edit changed in a linked clip goes into its copies (song/links.cpp)
   fm::Value trackValue(int track) const;
   static fm::Value notesValue(const std::vector<ENote>& ns, double* end = nullptr);  // sorted, rounded, as setClipNotes writes  // an empty MIDI clip; "" when the track is not an instrument
