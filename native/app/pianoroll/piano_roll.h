@@ -323,6 +323,7 @@ class PianoRoll : public View {
   Button *fPicSnap = nullptr, *fPicRoot = nullptr, *fPicScale = nullptr, *fPicLock = nullptr, *fPicChord = nullptr, *fPicVel = nullptr,
          *fPicSnd = nullptr, *fPicLink = nullptr, *fPicGhost = nullptr, *fPicCap = nullptr, *fPicKeys = nullptr;
   mutable float fPicBarW = 0;
+  float fPicCut = 0, fPicZoom = 0, fPicRow = 0, fPicRowRaw = 0;  // in clip: how much of the track is above the view, the zoom and key height last set
   float fPlacedH = 0;  // the in-clip box height place() last set (task WLP5c)
   std::vector<PicPill*> fPicPills;
   int fPicSeps = 0;

@@ -132,11 +132,11 @@ float ArrangeScreen::rowHeight(int t) const {
   if (fSong->tracks[t].hidden) return 0;
   float h = collapsed ? 24.f : fSong->tracks[t].bus ? fV.groupH : fV.rowH;  // task WLP2: collapse = thin rows
   if (!hdrShow[HdrButtons] && h > 60 && hdr.norm.classic()) h -= 19;  // task WLP: no button row under the volume: shorter tracks
-  if (!collapsed) h = std::round(h * fTrackScale);
+  if (!collapsed) h = std::round(h * fV.scale);
   if (inClip && t == inClip->track()) return std::max(h, inClip->rowH());
   if (fAudioBar && t == fAudioBar->track()) return std::max(h, fAudioBar->rowH());
-  if (fWarpBar && t == fWarpBar->track()) return std::max(h, wzH > 0 ? wzH : 180.f);
-  if (t == pianoRow) return std::max(h, picH > 0 ? picH : 260.f);  // task WLP5b: the note editor inside this track's clip  // task WLP: the warp view's clip grows tall (the page's wzTall)
+  if (fWarpBar && t == fWarpBar->track()) return std::max(h, wzH > 0 ? std::round(wzH * fV.scale / fWzView.scale) : 180.f);
+  if (t == pianoRow) return std::max(h, picH > 0 ? std::max(120.f, std::round(picH * fV.scale / fPicView.scale)) : 260.f);  // task WLP5b: the note editor inside this track's clip  // task WLP: the warp view's clip grows tall (the page's wzTall)
   if (autoZoom && t == selTrack) return collapsed ? fV.rowH : std::max(h, std::min(220.f, h * 2.6f));
   return h;
 }
@@ -190,7 +190,7 @@ int ArrangeScreen::trackUnder(SkPoint win, SkRect& shown) const {
 float ArrangeScreen::timelineWidth() const { return std::max(1.f, fTimeline->frame().width()); }
 
 void ArrangeScreen::updateRows() {
-  fV.masterH = kAddH + std::clamp(std::round(fV.rowH * fTrackScale * 0.5f * fMasterScale), 64.f, 260.f);
+  fV.masterH = kAddH + std::clamp(std::round(fV.rowH * fV.scale * 0.5f * fMasterScale), 64.f, 260.f);
   fRowY.clear();
   fTrackIndex.clear();
   float y = 0;
@@ -304,6 +304,8 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId) {
   }
   if (t == pianoRow && clipId == picClip) return;
   if (!fPicSaved) { fPicView = fV; fPicSaved = true; }
+  fV.scale = fPicView.scale;  // every fit starts from the heights from before
+  fV.laneH = fPicView.laneH;
   const song::Clip& c = fSong->tracks[t].clips[ci];
   // picFit: the clip fills 80% of the width (room for the keys on its left), the track 80% of the height left after one
   // track above, one below and the tool bar
@@ -365,10 +367,13 @@ void ArrangeScreen::wzFollow(const std::string& clipId) {
     fV = fWzView; fWzSaved = false; picLoopOn = false; wzH = 0; hRestoreLoop();
     fLoopBtn->setOn(fSong && fSong->loopOn);
     fRuler->invalidate();
+    updateRows();
     viewChanged();
     return;
   }
   if (!fWzSaved) { fWzView = fV; fWzSaved = true; }
+  fV.scale = fWzView.scale;  // every fit starts from the heights from before
+  fV.laneH = fWzView.laneH;
   const song::Clip& c = fSong->tracks[t].clips[ci];
   // the page's last word (Ilja 15 Dec 20:53, task WFX): the clip fills 92% of the width, 4% room on its left
   const float W = timelineWidth() > 100 ? timelineWidth() : 1000;
@@ -621,21 +626,45 @@ void ArrangeScreen::scrollBy(double beats, float dy) {
   viewChanged();
 }
 
-void ArrangeScreen::zoomAt(double f, float x) {
+void ArrangeScreen::zoomAt(double f, float x) { zoomTo(f, fV.x0 + x / fV.ppb, fV.y0, false); }
+void ArrangeScreen::zoomView(double f, float x, float y) { zoomTo(f, fV.x0 + x / fV.ppb, fV.y0 + y, wheel.picture); }
+bool ArrangeScreen::zooming() const { return fTimeline->wheelZooms() || fOverview->gliding(); }
+
+void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
+  if (!(f > 0)) return;
   if (playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   if (editingAudio()) f = fAudioBar->zoom(f);
-  double b = fV.x0 + x / fV.ppb;
-  const bool inSong = fV.x0 >= 0;
-  double p = std::clamp(fV.ppb * f, kPpbMin, kPpbMax);
+  const double p0 = fV.ppb;
+  double p = std::clamp(p0 * f, std::min(kPpbMin, p0), std::max(kPpbMax, p0));
   if (picOn() && picFp > 0) {  // task WLP5c: the page's picZoomF: 0.45x..8x of the fit while the note editor is in the clip
     const double lo = picFp * 0.45, hi = picFp * 8;
-    if (f < 1 && p < lo) p = std::min(fV.ppb, lo);
-    if (f > 1 && p > hi) p = std::max(fV.ppb, hi);
+    if (f < 1 && p < lo) p = std::min(p0, lo);
+    if (f > 1 && p > hi) p = std::max(p0, hi);
   }
+  const double r = p / p0;
+  if (std::fabs(std::log(r)) < 1e-9) return;
+  const float w = timelineWidth(), h = std::max(1.f, fTimeline->frame().height());
+  const double fx = std::clamp((beat - fV.x0) * p0 / w, 0.0, 1.0);
+  const float fy = std::clamp((y - fV.y0) / h, 0.f, 1.f);
+  const bool inSong = fV.x0 >= 0, inTracks = fV.y0 >= 0;
   fV.ppb = p;
   fLiveFit = false;
-  fV.x0 = b - x / fV.ppb;
+  fV.x0 = beat - fx * w / p;
   if (inSong) fV.x0 = std::max(0.0, fV.x0);  // zooming out never slides into the loop dock
+  if (tall && !collapsed) {
+    const RowPos at = rowAt(y);
+    // a height that was changed another way since starts from what is on the screen
+    if (fTallPpb != p0 || fTallRow.shown != fV.scale) fTallRow = {fV.scale, fV.scale};
+    if (fTallPpb != p0 || fTallLane.shown != fV.laneH) fTallLane = {fV.laneH, fV.laneH};
+    fTallRow.raw *= r;
+    fTallLane.raw *= r;
+    fTallRow.shown = fV.scale = std::clamp((float)fTallRow.raw, minTrackScale(), maxTrackScale());
+    fTallLane.shown = fV.laneH = std::clamp((float)fTallLane.raw, 14.f, std::max(180.f, h));
+    fTallPpb = p;
+    updateRows();
+    fV.y0 = yAt(at) - fy * h;
+    if (inTracks) fV.y0 = std::max(0.f, fV.y0);  // nor up into the clip dock
+  }
   viewChanged();
 }
 
@@ -653,16 +682,16 @@ void ArrangeScreen::setDensity(const std::string& id) {
   const float h = id == "roomy" ? 117.f : id == "today" ? 96.f : 74.f, was = fV.rowH;
   if (h == was) return;
   fV.rowH = fV.groupH = h;
-  // tracks somebody made taller or lower keep their height
-  if (std::fabs(fTrackScale - 1) > 0.01f) fTrackScale = std::clamp(fTrackScale * was / h, minTrackScale(), maxTrackScale());
+  // tracks somebody made taller or lower keep their height; a height that comes from zooming like a picture goes along
+  if (std::fabs(fV.scale - 1) > 0.01f && fV.scale != fTallRow.shown) fV.scale = std::clamp(fV.scale * was / h, minTrackScale(), maxTrackScale());
   updateRows();
   viewChanged();
 }
 float ArrangeScreen::maxTrackScale() const { return std::max(240.f, fTimeline->frame().height()) / fV.rowH; }
 void ArrangeScreen::setTrackScale(float k) {
   k = std::clamp(k, minTrackScale(), maxTrackScale());
-  if (k == fTrackScale) return;
-  fTrackScale = k;
+  if (k == fV.scale) return;
+  fV.scale = k;
   updateRows();
   viewChanged();
 }
@@ -1469,12 +1498,12 @@ void ArrTimeline::playheadTo(double beat) {
 
 bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
   const ArrangeScreen::WheelKeys& w = fS->wheel;
-  if (e.pinch) { if (w.pinch) wheelZoomBy(std::exp(-e.dy * 0.01 * w.speed), fS->zoomX(p.x())); return true; }
+  if (e.pinch) { if (w.pinch) wheelZoomBy(std::exp(-e.dy * 0.01 * w.speed), fS->zoomX(p.x()), p.y()); return true; }
   uint32_t m = e.mods;
   if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
   float dx = e.dx, dy = e.dy;
   if (dy == 0 && (m & kShift)) dy = dx;  // the Mac turns a wheel sideways by itself while Shift is held
-  if (m && m == w.zoom) { wheelZoomBy(fS->wheelZoom(dy), fS->zoomX(p.x())); return true; }
+  if (m && m == w.zoom) { wheelZoomBy(fS->wheelZoom(dy), fS->zoomX(p.x()), p.y()); return true; }
   if (m && m == w.height) {  // the track under the pointer stays there
     wheelHeightBy(fS->wheelZoom(dy), p.y());
     return true;
@@ -1825,7 +1854,7 @@ bool ArrRuler::scroll(const ScrollEvent& e, SkPoint p) {
   float d = std::fabs(e.dy) > std::fabs(e.dx) ? e.dy : 0;
   if (d == 0) { fS->fTimeline->wheelPan(e.dx, 0, e.precise); return true; }
   if (e.pinch && !fS->wheel.pinch) return true;
-  fS->fTimeline->wheelZoomBy(e.pinch ? std::exp(-d * 0.01 * fS->wheel.speed) : fS->wheelZoom(d), fS->zoomX(p.x()));
+  fS->fTimeline->wheelZoomBy(e.pinch ? std::exp(-d * 0.01 * fS->wheel.speed) : fS->wheelZoom(d), fS->zoomX(p.x()), 0);  // the topmost track stays
   return true;
 }
 

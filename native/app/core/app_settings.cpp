@@ -285,6 +285,7 @@ void AppCore::wireSettings() {
     w.invert = p.flag("arrange.zoomInvert");
     w.pinch = p.flag("arrange.pinch");
     w.atPlayhead = p.text("arrange.zoomAround") == "playhead";
+    w.picture = p.text("arrange.zoomStyle") != "wide";
     fArr->wheel = w;
     fArr->setGridStyle(false, p.text("arrange.gridAfter"));
     fArr->setGridStyle(true, p.text("arrange.gridDock"));

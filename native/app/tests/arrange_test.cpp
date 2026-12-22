@@ -398,6 +398,56 @@ int main(int argc, char** argv) {
   check(A->view().x0 > 0, "sideways scroll moves in time");
   shot("arrange-zoomed");
 
+  // zooming like a picture (Ilja, 22 Dec 2026): time, tracks and automation lanes together around the pointer
+  {
+    auto& P = app.frame().prefs;
+    settle(0.4);  // the pinch from before runs out
+    const ui::ArrView keep = A->view();
+    A->view().ppb = 12; A->view().x0 = 100; A->view().y0 = 150; A->view().laneH = 40;
+    A->setTrackScale(1);
+    A->viewChanged();
+    settle(0.2);
+    ScrollEvent w;
+    w.x = tr.left() + 300; w.y = tr.top() + 210; w.mods = kCtrl;
+    auto turn = [&](float dy, int n = 1) { for (int i = 0; i < n; ++i) { w.dy = dy; app.scroll(w); settle(0.4); } };
+    auto beat = [&] { return A->view().x0 + 300 / A->view().ppb; };
+    auto place = [&] { const auto r = A->rowAt(A->view().y0 + 210); return r.track + r.in; };
+    const double b0 = beat();
+    const float r0 = place();
+    const int pics = A->timeline()->picturesBuilt;
+    turn(48);
+    const double k = A->view().ppb / 12;
+    check(k > 1.4 && std::fabs(A->trackScale() / k - 1) < 0.001 && std::fabs(A->view().laneH / 40 / k - 1) < 0.001, "picture zoom: clips, tracks and lanes grow by the same (" + std::to_string(k) + ", " + std::to_string(A->trackScale()) + ")");
+    check(std::fabs(beat() - b0) < 0.01 && std::fabs(place() - r0) < 0.02, "the spot under the pointer stays (" + std::to_string(place() - r0) + " of a track)");
+    int seen = 0;
+    for (auto& t : S->tracks) seen += (int)t.clips.size();
+    check(A->timeline()->picturesBuilt - pics <= seen * 4, "the note pictures stretch while it glides (" + std::to_string(A->timeline()->picturesBuilt - pics) + " built)");
+    shot("zoom-picture-in");
+    turn(-48);
+    check(std::fabs(A->view().ppb - 12) < 0.01 && std::fabs(A->trackScale() - 1) < 0.001 && std::fabs(A->view().laneH - 40) < 0.05, "and back out to where it was");
+    turn(-60, 4);  // past the lowest tracks: the time goes on
+    check(std::fabs(A->trackScale() - A->minTrackScale()) < 1e-4 && A->view().ppb < 12 * A->minTrackScale() * 0.6, "zooming far out: the tracks stop at their lowest, the time goes on (" + std::to_string(A->view().ppb) + ")");
+    check(!A->hidden() && app.ui().layers().size() <= 1, "and nothing else opens");
+    shot("zoom-picture-out");
+    turn(60, 4);
+    check(std::fabs(A->view().ppb - 12) < 0.02 && std::fabs(A->trackScale() - 1) < 0.002, "back in: the same proportions again (" + std::to_string(A->view().ppb) + ", " + std::to_string(A->trackScale()) + ")");
+    app.pinch({w.x, w.y, 1.3f});
+    settle(0.4);
+    check(A->view().ppb > 14 && std::fabs(A->trackScale() - A->view().ppb / 12) < 0.01, "a pinch zooms the same way");
+    // the other choice: wider only
+    P.set("arrange.zoomStyle", frame::Json("wide"));
+    const float s1 = A->trackScale(), l1 = A->view().laneH, y1 = A->view().y0;
+    const double p1 = A->view().ppb;
+    turn(48);
+    check(A->view().ppb > p1 * 1.4 && A->trackScale() == s1 && A->view().laneH == l1 && A->view().y0 == y1, "Zoom style, Wider only: the tracks keep their height");
+    shot("zoom-wide");
+    P.reset("arrange.zoomStyle");
+    check(A->wheel.picture, "like a picture is the usual one");
+    A->view() = keep;
+    A->rowsChanged();
+    settle(0.2);
+  }
+
   // the Map: the wheel zooms time and tracks around the pointer, the box moves, its sides zoom, a double-click shows it all
   {
     ui::ArrOverview* O = A->overview();

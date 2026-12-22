@@ -349,3 +349,15 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 
 - `song::toneOf` gives every bin of a wave one byte (0 low, 255 high) on a worker (`ToneJob`); `ArrTimeline::clipPicture` draws the wave in five
   shades of the track colour. Setting `look.waveTone`, on. The looks of other DAWs keep their own waves.
+
+## Zooming like a picture (22 Dec 2026)
+
+- Ctrl/Cmd + wheel, a trackpad pinch, the wheel over the ruler, dragging the ruler up or down and the wheel over the Map zoom time, tracks and
+  automation lanes together around the pointer. Setting `arrange.zoomStyle` (Settings › Arrange › Zoom and scroll › Zoom style): `picture`
+  (default) or `wide` = time alone, the tracks keep their height. Alt + wheel still changes the track height alone.
+- One way in: `ArrangeScreen::zoomTo` (`zoomView` for a point in the timeline, `zoomAt` = time alone). When the tracks are at their lowest or
+  tallest the time goes on alone, and `fTallRow` / `fTallLane` remember the heights without the limit, so coming back gives the old proportions.
+  Zooming never opens another view.
+- The track height is part of the view (`ArrView::scale`), so an editor inside a clip puts it back with the rest. The open clip's track (notes,
+  warp, audio, pitch) grows by the same factor, and the note editor's keys too (`PianoRoll::place`).
+- While a zoom glides a clip stretches the note picture it has by up to a quarter (`fNoteH` in `drawClip`) and makes a sharp one at the end.

@@ -58,6 +58,9 @@ void AppCore::lookBack(const SongTab& t) {
   ui::ArrView& v = fArr->view();
   v.ppb = std::clamp(t.view.ppb, 0.05, 2000.0);
   v.x0 = std::max(0.0, t.view.x0);
+  v.scale = t.view.scale;  // the place in the tracks belongs to their height
+  v.laneH = t.view.laneH;
+  fArr->rowsChanged();
   v.y0 = std::max(0.f, t.view.y0);
   fArr->selectTrack(std::clamp(t.track, 0, std::max(0, (int)fArr->song()->tracks.size() - 1)));
   fArr->locate(std::max(0.0, t.cursor));
