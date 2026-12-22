@@ -409,12 +409,23 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("loud.target", frame::Json(std::string("spot")));
   fArr->loud.setTarget(fFrame->prefs.text("loud.target"));
   fArr->loud.onTarget = [this](const std::string& id) { fFrame->prefs.set("loud.target", frame::Json(id)); };
+  // pinned and docked analysers open again next time (also the app's, as in the web app)
+  fFrame->prefs.define("analyser.open", frame::Json(std::string("[]")));
+  fArr->analysers.restore(fFrame->prefs.text("analyser.open"));
+  fArr->analysers.onSave = [this](const std::string& s) { fFrame->prefs.set("analyser.open", frame::Json(s)); };
   fArr->loud.onReset = [this] { fArr->engine().loudnessReset(); };
   {
     frame::CommandDef d;
     d.id = "view.loudness"; d.title = "Master loudness"; d.group = "View"; d.keywords = "lufs true peak integrated target streaming spotify meter";
     d.run = [this] { fArr->toggleLoudness(); };
     d.checked = [this] { return fArr->loud.window != nullptr; };
+    fFrame->cmds.add(std::move(d));
+  }
+  {
+    frame::CommandDef d;
+    d.id = "view.spectrum"; d.title = "Spectrum overlay"; d.group = "View"; d.keywords = "analyser analyzer spectrogram stereo field waveform correlation eq master";
+    d.run = [this] { fArr->toggleSpectrum(); };
+    d.checked = [this] { return fArr->analysers.isOpen(); };
     fFrame->cmds.add(std::move(d));
   }
   ease::installKeys(*this);          // task EASE: the key table, the palette's finders

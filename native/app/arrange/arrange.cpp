@@ -29,8 +29,10 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   grow();
   buildTopBar();  // task WLP: the page's tab bar (frame_bars.cpp)
   // ---- body: headers | ruler + timeline
+  analysers.top = add<View>();  // docked analysers: nothing there until one is
   View* body = add<View>();
   body->row().grow();
+  analysers.left = body->add<View>();
   View* left = body->add<View>();
   fLeftV = left;
   left->width(214);
@@ -61,6 +63,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fClipsV->setHidden(true);
   fLive = body->add<LiveView>(this);
   fLive->setHidden(true);
+  analysers.right = body->add<View>();
   fPiano = add<PianoRoll>(this);
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   fWarpBar = add<WarpBar>(this);  // task WLP: the warp view's round bar under the clip
@@ -292,6 +295,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fMixer->songChanged();
   if (fMap) fMap->songChanged();
   loud.reset();
+  analysers.songChanged();
   return true;
 }
 
@@ -550,6 +554,7 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
 bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
   fEngine->poll();
+  analysers.settle();
   const bool pl = fEngine->playing();
   if (fSong && (pl || fWasPlaying)) {
     double b = fEngine->beat(now);
@@ -641,6 +646,7 @@ bool ArrangeScreen::tick(double now) {
       const song::Meter* mm = nullptr;
       if (changed) for (auto& [id, v] : m) if (id == "@master") mm = &v;
       loud.step(now, mm, pl);
+      fSpecTail = analysers.step(now, fBeat, pl);
     }
     if (changed) { ++stats.meterUpdates; fHeaders->metersChanged(old); }
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
@@ -649,7 +655,7 @@ bool ArrangeScreen::tick(double now) {
   fWasPlaying = pl;
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
-  if (pl || turning || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
+  if (pl || turning || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail || fSpecTail) return true;
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;

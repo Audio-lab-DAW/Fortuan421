@@ -26,6 +26,16 @@ struct Meter {
   float tp = 0, lufsM = -70, lufsS = -70;  // the master only: true peak (linear), loudness momentary / short-term (LUFS)  // the node's last frames, interleaved L R (-127..127, scaled to its own peak); empty = none
 };
 
+// one report of the analyser's live picture of a track or "@master" (about 30 a second; native/engine/core/spec_taps.h)
+struct Spectrum {
+  static constexpr int P = 320;    // log-spaced points, 20 Hz to 20 kHz
+  std::string id;
+  std::vector<float> db;           // P levels in dB
+  std::vector<int8_t> frames;      // the last frames, interleaved L R (127 = scale)
+  float scale = 0, corr = 0;
+  float col[6] = {0, 0, 0, 0, 0, 0};  // lowest, highest sample of the time since the last report, in three parts
+};
+
 class Engine {
  public:
   virtual ~Engine() = default;
@@ -112,6 +122,11 @@ class Engine {
   }
   std::vector<std::string> liveIds;
   int liveSent = 0;
+  // the analyser: the tracks it shows ("@master,t3"; asked again every second or two, "" = none), and the reports since the
+  // last call, oldest first (false = none)
+  virtual void spectrum(const std::string& ids) { spectrumIds = ids; }
+  virtual bool spectra(std::vector<Spectrum>& out) { (void)out; return false; }
+  std::string spectrumIds;
   virtual void loudnessReset() {}  // the integrated loudness, its range and the highest true peak start again
   uint64_t paramsSent = 0;
   bool scopesOn = false;
