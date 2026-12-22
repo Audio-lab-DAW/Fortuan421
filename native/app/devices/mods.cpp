@@ -8,6 +8,7 @@
 
 #include "devices/panel.h"
 #include "song/knobs.h"
+#include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
@@ -160,8 +161,8 @@ void ModPicture::paintOverlay(SkCanvas* c, const Ctx& x) {
   std::snprintf(t, sizeof t, "%d\u00b0", (int)std::lround(fPhase * 360) % 360);
   SkFont f = x.text.mono();
   f.setSize(8);
-  const float w = f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
-  c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, o.left() - 6 - w, o.centerY() + 3, f, p);
+  const float w = utf8::width(f, t);
+  utf8::draw(c, t, o.left() - 6 - w, o.centerY() + 3, f, p);
 }
 
 void ModPicture::paint(SkCanvas* c, const Ctx& x) {
@@ -224,7 +225,7 @@ void ModPicture::paint(SkCanvas* c, const Ctx& x) {
     SkFont f = x.text.mono();
     f.setSize(8);
     p.setColor(x.th.unit);
-    c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, o.left() - 32 - f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8), o.centerY() + 3, f, p);
+    utf8::draw(c, t, o.left() - 32 - utf8::width(f, t), o.centerY() + 3, f, p);
   }
 }
 

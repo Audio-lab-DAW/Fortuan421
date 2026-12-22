@@ -16,6 +16,7 @@
 #include "include/effects/SkGradientShader.h"
 #include "modules/skparagraph/include/Paragraph.h"
 #include "yoga/Yoga.h"
+#include "core/safe_text.h"
 
 namespace fn::ui {
 using skia::textlayout::Paragraph;
@@ -448,13 +449,13 @@ void Dial::paintTurn(SkCanvas* c, const Ctx& x, float cx, float cy, float r) {
     SkFont f = x.text.ui();
     f.setEmbolden(true);
     f.setSize(std::clamp(r * 0.56f, 7.f, 11.f));
-    const float w = f.measureText(fTurned.data(), fTurned.size(), SkTextEncoding::kUTF8), room = 2 * r - 8;
+    const float w = utf8::width(f, fTurned), room = 2 * r - 8;
     if (w > room) f.setSize(f.getSize() * room / w);
     const float fw = std::min(w, room);
     c->save();
     c->translate(cx, cy + 3 * (1 - fTurn));
     c->scale(0.7f + 0.3f * pop, 0.7f + 0.3f * pop);
-    c->drawSimpleText(fTurned.data(), fTurned.size(), SkTextEncoding::kUTF8, -fw / 2, f.getSize() * 0.36f, f, fill(withAlpha(t.ink, 0.9f * fTurn)));
+    utf8::draw(c, fTurned, -fw / 2, f.getSize() * 0.36f, f, fill(withAlpha(t.ink, 0.9f * fTurn)));
     c->restore();
   }
   const float y = bounds().height() - 2.6f;  // under the value: 52 points wide, fading out at both ends
@@ -693,7 +694,7 @@ bool NumberField::key(const KeyEvent& e) {
   if (fEditing) {
     if (e.key == Key::Enter) { commit(); return true; }
     if (e.key == Key::Escape) { fEditing = false; invalidate(); return true; }
-    if (e.key == Key::Backspace) { if (!fEdit.empty()) fEdit.pop_back(); invalidate(); return true; }
+    if (e.key == Key::Backspace) { utf8::pop(fEdit); invalidate(); return true; }
     return e.key != Key::Tab;
   }
   double st = (e.mods & kShift) ? step * 10 : step;
@@ -1211,8 +1212,8 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
       const bool lit = k.check && k.checked;
       c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), fill(lit ? t.accentFill : withAlpha(t.light ? t.ink : 0xffffffff, hot && !k.disabled ? 0.16f : 0.07f)));
       const SkFont f = x.text.inter(500, 11);
-      const float w = f.measureText(k.label.data(), k.label.size(), SkTextEncoding::kUTF8);
-      c->drawSimpleText(k.label.data(), k.label.size(), SkTextEncoding::kUTF8, r.centerX() - w / 2, r.centerY() + 4, f,
+      const float w = utf8::width(f, k.label);
+      utf8::draw(c, k.label, r.centerX() - w / 2, r.centerY() + 4, f,
                         fill(k.disabled ? withAlpha(t.mut, 0.5f) : lit ? t.onAccent : k.danger ? 0xffff6b6b : t.ink));
     }
     return;
@@ -1552,11 +1553,11 @@ class Note : public View {
     SkFont f = x.text.ui();
     f.setEmbolden(true);
     f.setSize(10.5f);
-    const float w = f.measureText(text.data(), text.size(), SkTextEncoding::kUTF8);
+    const float w = utf8::width(f, text);
     const SkRect r = SkRect::MakeXYWH(chip.centerX() - w / 2 - 6, chip.top(), w + 12, chip.height());
     c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fill(x.th.tip));
     c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 4, 4), stroke(x.th.tipEdge, 1));
-    c->drawSimpleText(text.data(), text.size(), SkTextEncoding::kUTF8, r.left() + 6, r.centerY() + 3.8f, f, fill(x.th.unit));
+    utf8::draw(c, text, r.left() + 6, r.centerY() + 3.8f, f, fill(x.th.unit));
   }
   std::string text;
   SkRect chip = SkRect::MakeEmpty();

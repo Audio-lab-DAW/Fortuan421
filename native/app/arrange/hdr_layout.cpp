@@ -1,4 +1,5 @@
 #include "core/ui/materials.h"
+#include "core/safe_text.h"
 #include "arrange/hdr_layout.h"
 
 #include <algorithm>
@@ -447,8 +448,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       }
       std::string n = s.name;
       if (textW(x, n, size) > r.right() - l) {
-        while (n.size() > 1 && textW(x, n + "...", size) > r.right() - l) n.pop_back();
-        while (!n.empty() && (n.back() & 0xc0) == 0x80) n.pop_back();
+        while (!n.empty() && textW(x, n + "...", size) > r.right() - l) utf8::pop(n);
         n += "...";
       }
       c->save();

@@ -25,6 +25,7 @@
 #include "include/core/SkRRect.h"
 #include "mixer/mixer.h"
 #include "yoga/Yoga.h"
+#include "core/safe_text.h"
 
 namespace fn::ui {
 
@@ -549,8 +550,8 @@ void ArrangeScreen::reloadEngine() {
     }
     if (fSong) { hRestoreLoop(); if (fLaunch.sent != fSentAtLoad) fLaunch.resend(); pushAuto(true); }
     if (size_t p = res.find("\"rate\":"); ok && p != std::string::npos) dev::setSoundRate(std::atof(res.c_str() + p + 7));
-    fStatus->setText(ok ? fEngine->name() + (fEngine->hasSound() ? ": ready" : "") : "Sound: " + res.substr(0, 120));
-    if (!ok && window()) window()->notify("421Thalamus could not load the song: " + res.substr(0, 200), 3);
+    fStatus->setText(ok ? fEngine->name() + (fEngine->hasSound() ? ": ready" : "") : "Sound: " + utf8::cut(res, 120));
+    if (!ok && window()) window()->notify("421Thalamus could not load the song: " + utf8::cut(res, 200), 3);
     if (fReloadAgain) { fReloadAgain = false; reloadEngine(); }
   });
   wake();
@@ -1698,7 +1699,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
     const U8CPU al = U8CPU(255 * a);
     c->drawLine(gx, 0, gx, 9, lineP(SkColorSetA(ln(0xff6a6e78, 1), al)));
     std::string t = std::to_string(bar + 1);
-    c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, gx + 4, 10, nf, fillP(SkColorSetA(tx(0xffd5d8df, 1), al)));
+    utf8::draw(c, t, gx + 4, 10, nf, fillP(SkColorSetA(tx(0xffd5d8df, 1), al)));
   }
   if (v.ppb >= 46) {  // zoomed in: the beats as bar.beat
     SkFont bf = x.text.inter(400, 10.5f);
@@ -1707,7 +1708,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       for (int k = 1; k * one < len - 1e-6; ++k) {
         const float gx = xOf(s0 + k * one);
         std::string t = std::to_string(bar + 1) + "." + std::to_string(k + 1);
-        if (one * v.ppb >= 34) c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, gx + 3, 10, bf, fillP(withAlpha(tx(0xffd5d8df, 1), 0.55f)));
+        if (one * v.ppb >= 34) utf8::draw(c, t, gx + 3, 10, bf, fillP(withAlpha(tx(0xffd5d8df, 1), 0.55f)));
       }
     }
   }
@@ -1733,7 +1734,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       const int mi = int(sec / 60), sc = int(std::fmod(sec, 60));
       if (T < 1) std::snprintf(lt, sizeof lt, "%d:%04.1f", mi, std::fmod(sec, 60));
       else std::snprintf(lt, sizeof lt, "%d:%02d", mi, sc);
-      c->drawSimpleText(lt, std::strlen(lt), SkTextEncoding::kUTF8, gx + 3, by - 3, tf, fillP(withAlpha(tx(0xffd5d8df, 1), th.lk ? 0.8f : 0.42f)));
+      utf8::draw(c, lt, gx + 3, by - 3, tf, fillP(withAlpha(tx(0xffd5d8df, 1), th.lk ? 0.8f : 0.42f)));
     }
   }
   // sections

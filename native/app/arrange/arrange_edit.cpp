@@ -26,6 +26,7 @@
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
 #include "song/shape.h"
+#include "core/safe_text.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPathEffect.h"
 #include "include/effects/SkDashPathEffect.h"
@@ -784,10 +785,10 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     const float lx = std::max(r.left(), 0.f) + 5, ty = r.top() + 12;
     std::string nm = (k.mute ? "muted · " : "") + k.name;
     const float NS = 9.6f, MS = 7.8f;  // the page's 11 px / 9 px under its 0.87 interface zoom
-    const float nw = x.text.inter(500, NS).measureText(nm.data(), nm.size(), SkTextEncoding::kUTF8);
+    const float nw = utf8::width(x.text.inter(500, NS), nm);
     c->save();
     c->clipRect(top.makeInset(3, 0));
-    { SkFont nf = x.text.inter(500, NS); c->drawSimpleText(nm.data(), nm.size(), SkTextEncoding::kUTF8, lx, ty, nf, fillP(nameInk)); }  // the page's 500 weight
+    { SkFont nf = x.text.inter(500, NS); utf8::draw(c, nm, lx, ty, nf, fillP(nameInk)); }  // the page's 500 weight
     float after = lx + nw + 6;
     if (k.linked && after + 18 < r.right()) {  // linked copy: a small chain on a dark chip
       SkRect chip = SkRect::MakeXYWH(after, r.top() + 2.5f, 14, 11);
@@ -857,7 +858,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     if (k.gain == 0) std::snprintf(gl, sizeof gl, "0 dB");
     else std::snprintf(gl, sizeof gl, "%+.2f dB", k.gain);
     SkFont gf = x.text.inter(600, 8.7f);
-    c->drawSimpleText(gl, std::strlen(gl), SkTextEncoding::kUTF8, lx + 11, by - 0.5f, gf, fillP(ink));
+    utf8::draw(c, gl, lx + 11, by - 0.5f, gf, fillP(ink));
   }
   // warp markers (audio clips with warp on); the clip under the warp tool shows the web's warp view (warp_bar_draw.cpp)
   if (!k.midi) drawWarp(c, x, k, r, top);
@@ -1759,7 +1760,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     c->clipRect(SkRect::MakeLTRB(nx - 2, y, mb.left() - 3, y + h));
     std::string nm = t.name;
     if (textW(x, nm, 13) > mb.left() - 5 - nx) {  // cut with an ellipsis like the web (Kick & B...)
-      while (nm.size() > 1 && textW(x, nm + "...", 13) > mb.left() - 5 - nx) nm.pop_back();
+      while (!nm.empty() && textW(x, nm + "...", 13) > mb.left() - 5 - nx) utf8::pop(nm);
       nm += "...";
     }
     textAt(c, x, nm, nx, y + 19, 13, t.mute ? th.dis : pageC(0xfff1f2f5), false, true);

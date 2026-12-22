@@ -6,6 +6,7 @@
 
 #include "core/text.h"
 #include "core/ui/theme.h"
+#include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPathBuilder.h"
@@ -341,8 +342,8 @@ void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
   SkFont f = x.text.mono();
   f.setSize(7);
   auto text = [&](const std::string& s, float px, float py, SkColor col, int al = -1) {
-    const float w = al < 0 ? 0 : f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
-    c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, px - (al == 0 ? w / 2 : al > 0 ? w : 0), py, f, fill(col));
+    const float w = al < 0 ? 0 : utf8::width(f, s);
+    utf8::draw(c, s, px - (al == 0 ? w / 2 : al > 0 ? w : 0), py, f, fill(col));
   };
   const SkColor faint = withAlpha(x.th.line, .5f), soft = withAlpha(x.th.ink, .14f), ink = withAlpha(x.th.ink, .75f), mut = withAlpha(x.th.ink, .45f);
   const float cx = sx + S / 2, cy = fLook.polar ? S - 3 : S / 2, R = fLook.polar ? std::min(S / 2 - 2, S - 6) : S / 2 - 2;

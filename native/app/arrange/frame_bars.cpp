@@ -19,6 +19,7 @@
 #include "arrange/loudness.h"
 #include "mixer/mixer.h"
 #include "yoga/Yoga.h"
+#include "core/safe_text.h"
 
 namespace fn::ui {
 
@@ -137,7 +138,7 @@ class MapToggle : public View {
     SkFont f = x.text.inter(600, 7);
     std::string up = fLabel;
     for (char& ch : up) ch = (char)std::toupper((unsigned char)ch);
-    c->drawSimpleText(up.data(), up.size(), SkTextEncoding::kUTF8, 14, 10, f, fillP(pageC(SkColorSetARGB(*fV ? 140 : 90, 255, 255, 255))));
+    utf8::draw(c, up, 14, 10, f, fillP(pageC(SkColorSetARGB(*fV ? 140 : 90, 255, 255, 255))));
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down) return true;
@@ -415,7 +416,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   if (caps) for (char& ch : t) ch = (char)std::toupper((unsigned char)ch);
   SkFont f = x.text.inter(textWeight, textSize);
   if (caps) f.setSize(textSize);
-  float tw = t.empty() ? 0 : f.measureText(t.data(), t.size(), SkTextEncoding::kUTF8) + (caps ? 1.2f * t.size() : 0);
+  float tw = t.empty() ? 0 : utf8::width(f, t) + (caps ? 1.2f * t.size() : 0);
   const float is = fIcon ? 15.f : 0, gap = fIcon && !t.empty() ? 5.f : 0, cw = chevron ? 13.f : 0;
   float total = is + gap + tw + cw;
   float x0 = std::round(b.centerX() - total / 2);
@@ -426,9 +427,9 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
     if (!enabled()) tc = withAlpha(tc, 0.4f);
     if (caps) {
       float xx = x0;
-      for (char ch : t) { c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, xx, b.centerY() + textSize * 0.36f, f, fillP(on && onInk ? onCol : tc)); xx += f.measureText(&ch, 1, SkTextEncoding::kUTF8) + 1.2f; }
+      for (char ch : t) { utf8::draw(c, {&ch, 1}, xx, b.centerY() + textSize * 0.36f, f, fillP(on && onInk ? onCol : tc)); xx += utf8::width(f, {&ch, 1}) + 1.2f; }
     } else {
-      c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, x0, b.centerY() + textSize * 0.36f, f, fillP(tc));
+      utf8::draw(c, t, x0, b.centerY() + textSize * 0.36f, f, fillP(tc));
     }
     x0 += tw;
   }
@@ -468,12 +469,12 @@ void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   SkFont f = x.text.mono();
   f.setSize(11.5f);
   f.setEmbolden(true);
-  float w = f.measureText(t.data(), t.size(), SkTextEncoding::kUTF8);
+  float w = utf8::width(f, t);
   if (const float room = b.width() - 8 - 23; w > room) {  // the small form in a narrow window
     f.setSize(11.5f * room / w);
     w = room;
   }
-  c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, b.right() - 8 - w, b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), S && S->loopOn ? 1.f : 0.8f)));
+  utf8::draw(c, t, b.right() - 8 - w, b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), S && S->loopOn ? 1.f : 0.8f)));
 }
 
 bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
@@ -513,8 +514,8 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   SkFont f = x.text.mono();
   f.setSize(11);
   f.setEmbolden(true);
-  float w = f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
-  c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.centerX() - w / 2, b.centerY() + 4, f, fillP(kInkLcd));
+  float w = utf8::width(f, t);
+  utf8::draw(c, t, b.centerX() - w / 2, b.centerY() + 4, f, fillP(kInkLcd));
   // − and +
   for (int k = -1; k <= 1; k += 2) {
     const float cx = k < 0 ? b.left() + kStepW / 2 + 1 : b.right() - kStepW / 2 - 1, cy = b.centerY();
@@ -654,14 +655,14 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   SkFont f = x.text.mono();
   f.setSize(12);
   f.setEmbolden(true);
-  float w = f.measureText(fBars.data(), fBars.size(), SkTextEncoding::kUTF8);
-  c->drawSimpleText(fBars.data(), fBars.size(), SkTextEncoding::kUTF8, bar.right() - 10 - w, 15, f, fillP(kInkLcd));
+  float w = utf8::width(f, fBars);
+  utf8::draw(c, fBars, bar.right() - 10 - w, 15, f, fillP(kInkLcd));
   if (time) {
     SkFont tf = x.text.mono();
     tf.setSize(11);
     tf.setEmbolden(true);
-    float tw = tf.measureText(fTime.data(), fTime.size(), SkTextEncoding::kUTF8);
-    c->drawSimpleText(fTime.data(), fTime.size(), SkTextEncoding::kUTF8, tm.centerX() - tw / 2, tm.centerY() - 1, tf, fillP(kInkLcd));
+    float tw = utf8::width(tf, fTime);
+    utf8::draw(c, fTime, tm.centerX() - tw / 2, tm.centerY() - 1, tf, fillP(kInkLcd));
   }
   // the scrolling tick strips (a long tick = a bar, a short one = a beat)
   SkRect sa, sb;
@@ -689,16 +690,16 @@ void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
   if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillP(pageC(SkColorSetARGB(12, 255, 255, 255))));
   SkFont lab = x.text.inter(600, 9);
   float lx = 11;
-  if (!small) for (char ch : std::string("CPU")) { c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, lx, b.centerY() + 3.5f, lab, fillP(pageC(0xff8a8f9c))); lx += lab.measureText(&ch, 1, SkTextEncoding::kUTF8) + 1.4f; }
+  if (!small) for (char ch : std::string("CPU")) { utf8::draw(c, {&ch, 1}, lx, b.centerY() + 3.5f, lab, fillP(pageC(0xff8a8f9c))); lx += utf8::width(lab, {&ch, 1}) + 1.4f; }
   const SkColor col = fV < 0 ? pageC(0xff8a8f9c) : fV >= 85 ? pageC(0xffff6b6b) : fV >= 60 ? pageC(0xfff5c84c) : pageC(0xff3ecf8e);
   std::string v = fV < 0 ? "-" : std::to_string(fV);  // - = no sound engine to measure
   SkFont f = x.text.mono();
   f.setSize(12);
   f.setEmbolden(true);
   SkFont u = x.text.inter(600, 8);
-  float vw = f.measureText(v.data(), v.size(), SkTextEncoding::kUTF8), uw = u.measureText("%", 1, SkTextEncoding::kUTF8);
+  float vw = utf8::width(f, v), uw = u.measureText("%", 1, SkTextEncoding::kUTF8);
   float vx = b.right() - 9 - uw - 1 - vw;
-  c->drawSimpleText(v.data(), v.size(), SkTextEncoding::kUTF8, vx, b.centerY() + 4.3f, f, fillP(col));
+  utf8::draw(c, v, vx, b.centerY() + 4.3f, f, fillP(col));
   c->drawSimpleText("%", 1, SkTextEncoding::kUTF8, vx + vw + 1, b.centerY() + 4.3f, u, fillP(withAlpha(col, 0.8f)));
 }
 
@@ -920,8 +921,8 @@ void ArrangeScreen::buildTopBar() {
     std::string n = std::to_string(fSong->arch.size());
     SkFont f = x.text.inter(700, 8);
     c->drawCircle(b.right() - 7, b.top() + 5, 5, fillP(pageC(0xff4c8dff)));
-    float w = f.measureText(n.data(), n.size(), SkTextEncoding::kUTF8);
-    c->drawSimpleText(n.data(), n.size(), SkTextEncoding::kUTF8, b.right() - 7 - w / 2, b.top() + 8, f, fillP(pageC(SK_ColorWHITE)));
+    float w = utf8::width(f, n);
+    utf8::draw(c, n, b.right() - 7 - w / 2, b.top() + 8, f, fillP(pageC(SK_ColorWHITE)));
   };
   WebGroup* gf = group(32);
   auto* fol = gf->add<WebButton>("", &kFollow, [this] { setFollow(!follow); });
@@ -1398,7 +1399,7 @@ class MapChoice : public View {
     std::string up = fText();
     for (char& ch : up) ch = (char)std::toupper((unsigned char)ch);
     const SkColor col = SkColorSetARGB(hovered() ? 220 : 140, 255, 255, 255);
-    c->drawSimpleText(up.data(), up.size(), SkTextEncoding::kUTF8, 5, 10, x.text.inter(600, 7), fillP(col));
+    utf8::draw(c, up, 5, 10, x.text.inter(600, 7), fillP(col));
     SkPath p;
     const float ax = bounds().width() - 9;
     p.moveTo(ax, 5.5f);
@@ -1500,7 +1501,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     if (numsStereo && fS->playing()) {
       char t[16];
       std::snprintf(t, sizeof t, "%+.2f", fCorr);
-      c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.right() - 30, b.bottom() - 4, f, fillP(fCorr < 0 ? pageC(0xffff6b6b) : pageC(SkColorSetARGB(130, 255, 255, 255))));
+      utf8::draw(c, t, b.right() - 30, b.bottom() - 4, f, fillP(fCorr < 0 ? pageC(0xffff6b6b) : pageC(SkColorSetARGB(130, 255, 255, 255))));
     }
   };
   // spectrum: the line (task MWV: as in the web app), or the scrolling picture
@@ -1579,13 +1580,13 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     sf.setSize(7.5f);
     for (int db : {0, -12, -24, -48}) {
       std::string t = std::to_string(db);
-      c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, 1, levelY((float)db, top, bot) + 3, sf, fillP(pageC(SkColorSetARGB(120, 255, 255, 255))));
+      utf8::draw(c, t, 1, levelY((float)db, top, bot) + 3, sf, fillP(pageC(SkColorSetARGB(120, 255, 255, 255))));
     }
     // the peak number over L R
     char pk[16];
     if (fPeakDb < -100) std::snprintf(pk, sizeof pk, "-∞"); else std::snprintf(pk, sizeof pk, "%.1f", fPeakDb);
-    float pw = sf.measureText(pk, std::strlen(pk), SkTextEncoding::kUTF8);
-    c->drawSimpleText(pk, std::strlen(pk), SkTextEncoding::kUTF8, 52 - pw, 20, sf, fillP(fPeakDb > 0 ? pageC(0xffff6b6b) : pageC(SkColorSetARGB(210, 255, 255, 255))));
+    float pw = utf8::width(sf, pk);
+    utf8::draw(c, pk, 52 - pw, 20, sf, fillP(fPeakDb > 0 ? pageC(0xffff6b6b) : pageC(SkColorSetARGB(210, 255, 255, 255))));
     // the wells behind L R
     for (float wx : {21.f, 38.f}) c->drawRect(SkRect::MakeXYWH(wx, top, 14, bot - top), fillP(x.th.light ? x.th.display : pageC(0xff1a1d21)));
     // LUFS M S I: dark wells with a green line at the loudness

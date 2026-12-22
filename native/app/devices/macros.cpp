@@ -1,5 +1,6 @@
 // Fortuan Native: the macro device (macros.h).
 #include "devices/macros.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <chrono>
@@ -595,7 +596,7 @@ void MacroPanel::inspector() {
   auto* nm = top->add<TextField>(std::string(it.get("name").str()), "Macro name", 170);
   const std::string id = fSel;
   nm->onChange = [this, id](const std::string& s) {  // one step a moment after the last letter
-    fTyped = {id, s.substr(0, 32)};
+    fTyped = {id, utf8::cut(s, 32)};
     fTypedAt = -1;
     wakeAt(now());
   };

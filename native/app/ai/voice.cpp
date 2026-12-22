@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 15b): AI voices (voice.h), ported from desktop/voice-ai.js + voice-ai-worker.js.
 #include "ai/voice.h"
+#include "core/safe_text.h"
 #include "../../dsp/al_level.h"
 #include "../../dsp/al_fft.h"
 
@@ -169,8 +170,8 @@ bool VoiceAi::saveVoice(Voice& v, std::string& err) {
   }
   frame::Json j = frame::Json::object();
   j.set("id", v.id);
-  j.set("name", v.name.substr(0, 60));
-  j.set("from", v.from.substr(0, 120));
+  j.set("name", utf8::cut(v.name, 60));
+  j.set("from", utf8::cut(v.from, 120));
   j.set("made", made);
   j.set("hz", v.hz);
   j.set("model", "openvoice-v2-fp16");

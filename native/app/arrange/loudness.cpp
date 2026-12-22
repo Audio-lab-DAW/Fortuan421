@@ -11,6 +11,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "yoga/Yoga.h"
+#include "core/safe_text.h"
 
 namespace fn::ui {
 
@@ -179,8 +180,8 @@ void drawLoudHistory(SkCanvas* c, const Ctx& x, const LoudModel& m, const SkRect
   c->drawRect(SkRect::MakeLTRB(r.left(), Y(T + 1), r.right(), Y(T - 1)), fillP(pageC(SkColorSetARGB(31, 62, 207, 142))));
   SkFont f = x.text.mono();
   f.setSize(7.5f);
-  auto width = [&](const std::string& s) { return f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8); };
-  auto text = [&](const std::string& s, float px, float py, SkColor col) { c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, px, py, f, fillP(col)); };
+  auto width = [&](const std::string& s) { return utf8::width(f, s); };
+  auto text = [&](const std::string& s, float px, float py, SkColor col) { utf8::draw(c, s, px, py, f, fillP(col)); };
   const SkColor mut = pageC(0xff7d8292);
   const int span = (int)std::lround(secs * 10), n = std::min(m.count(), span);
   const float dx = r.width() / float(span - 1);
@@ -272,8 +273,8 @@ void LoudButton::paint(SkCanvas* c, const Ctx& x) {
   }
   const std::string t = loudNumber(fM.S) + (compact ? "" : " LUFS");
   SkFont f = x.text.inter(600, 10.5f);
-  const float w = f.measureText(t.data(), t.size(), SkTextEncoding::kUTF8);
-  c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, b.right() - 6 - w, b.centerY() + 3.8f, f, fillP(numberColor(fM.S, T)));
+  const float w = utf8::width(f, t);
+  utf8::draw(c, t, b.right() - 6 - w, b.centerY() + 3.8f, f, fillP(numberColor(fM.S, T)));
 }
 
 // ============================================================================================ the window
@@ -382,19 +383,19 @@ void LoudWindow::paint(SkCanvas* c, const Ctx& x) {
   for (int i = 0; i < 3; ++i) {
     const SkRect r = SkRect::MakeXYWH(x0 + i * (w + 4), fPinned ? 4 : 37, w, fPinned ? 31 : 24);
     c->drawRRect(SkRRect::MakeRectXY(r, 7, 7), fillP(pageC(SkColorSetARGB(fPinned ? 120 : 153, 6, 7, 10))));
-    c->drawSimpleText(n[i], std::strlen(n[i]), SkTextEncoding::kUTF8, r.left() + 7, fPinned ? r.top() + 12 : r.centerY() + 3.5f, lf, fillP(pageC(0xff8d92a3)));
-    const float tw = vf.measureText(v[i].data(), v[i].size(), SkTextEncoding::kUTF8);
+    utf8::draw(c, n[i], r.left() + 7, fPinned ? r.top() + 12 : r.centerY() + 3.5f, lf, fillP(pageC(0xff8d92a3)));
+    const float tw = utf8::width(vf, v[i]);
     if (i == 1 && LoudModel::settle && fM.plusMinus() >= 0 && fM.I > kNone) {  // green = settled
       const float pm = std::max(0.01f, fM.plusMinus());
       char t[16];
       std::snprintf(t, sizeof t, pm < 1 ? "\u00b1%.2f" : "\u00b1%.1f", pm);
       SkFont pf = x.text.inter(400, 8.5f);
-      const float pw = pf.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
+      const float pw = utf8::width(pf, t);
       // beside the name when there is room, else under it: never over the number
-      c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, fPinned ? r.right() - 5 - pw : r.right() - 11 - tw - pw, fPinned ? r.top() + 25 : r.centerY() + 3.8f, pf,
+      utf8::draw(c, t, fPinned ? r.right() - 5 - pw : r.right() - 11 - tw - pw, fPinned ? r.top() + 25 : r.centerY() + 3.8f, pf,
                         fillP(pm < 0.1f ? kGreen : 0xff8d92a3));
     }
-    c->drawSimpleText(v[i].data(), v[i].size(), SkTextEncoding::kUTF8, fPinned ? r.left() + 7 : r.right() - 7 - tw, fPinned ? r.top() + 25 : r.centerY() + 4.3f, vf,
+    utf8::draw(c, v[i], fPinned ? r.left() + 7 : r.right() - 7 - tw, fPinned ? r.top() + 25 : r.centerY() + 4.3f, vf,
                       fillP(i == 2 && tp > T.dbtp ? pageC(0xffff8a8a) : pageC(0xffe8ebf3)));
   }
   const SkRect g = graphRect();

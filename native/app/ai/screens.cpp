@@ -9,6 +9,7 @@
 #include <filesystem>
 
 #include "ai/ai.h"
+#include "core/safe_text.h"
 #include "ai/studio.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
@@ -247,7 +248,7 @@ class AssistantView : public Panel {
     for (auto& x : m) {
       if (x.role == "user") fList->add<Bubble>(x.text, 0xff2c4a7a, 0xffffffff)->alignSelf(2);
       else if (x.role == "assistant") fList->add<Bubble>(x.text + (x.usd > 0 ? "\n$" + f1(x.usd * 100) + "¢" : ""), 0xff1c1f28, 0xffe8eaf0);
-      else if (x.role == "tool") fList->add<Bubble>(x.text.substr(0, 700), 0xff16241f, 0xffbfe8d4, x.tool);
+      else if (x.role == "tool") fList->add<Bubble>(utf8::cut(x.text, 700), 0xff16241f, 0xffbfe8d4, x.tool);
       else fList->add<Bubble>(x.text, 0xff3a1c1f, 0xffffc4c4);
     }
     if (fAi.assistant.busy()) fList->add<Label>("thinking…", 1, Label::Mut);

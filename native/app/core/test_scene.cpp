@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "core/text.h"
+#include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkRRect.h"
@@ -92,7 +93,7 @@ void TestScene::draw(SkCanvas* c, const TextKit& text, float w, float h, double 
     float x = 12 + (i % 20) * ((w - 24) / 20);
     float y = h - 92 + (i / 20) * 14;
     std::snprintf(b, sizeof b, "%+6.1f dB", -60 + 60 * (0.5 + 0.5 * std::sin(tf * (0.7 + i * 0.013) + i)));
-    c->drawString(b, x, y, f, lab);
+    utf8::draw(c, b, x, y, f, lab);
   }
 }
 

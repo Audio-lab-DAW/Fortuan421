@@ -8,6 +8,7 @@
 #include "core/text.h"
 #include "core/ui/theme.h"
 #include "devices/pictures.h"
+#include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPaint.h"
@@ -259,10 +260,10 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
   auto word = [&](const std::string& t, float x, float y, SkColor col, bool bold = false) {
     if (!a.text) return 0.f;
     const SkFont g = bold ? a.text->inter(600, 9) : f;
-    c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, x, y, g, fill(col));
-    return g.measureText(t.data(), t.size(), SkTextEncoding::kUTF8);
+    utf8::draw(c, t, x, y, g, fill(col));
+    return utf8::width(g, t);
   };
-  auto wide = [&](const std::string& t) { return a.text ? a.text->inter(600, 9).measureText(t.data(), t.size(), SkTextEncoding::kUTF8) : 0.f; };
+  auto wide = [&](const std::string& t) { return a.text ? utf8::width(a.text->inter(600, 9), t) : 0.f; };
   for (int hz : {50, 100, 200, 500, 1000, 2000, 5000, 10000}) {
     const float x = eqmap::x(in, hz);
     const bool major = hz == 100 || hz == 1000 || hz == 10000;

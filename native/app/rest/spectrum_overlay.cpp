@@ -15,6 +15,7 @@
 #include "include/effects/SkDashPathEffect.h"
 #include "rest/rest_util.h"
 #include "yoga/Yoga.h"
+#include "core/safe_text.h"
 
 namespace fn::rest {
 namespace {
@@ -168,9 +169,9 @@ bool SpectrumOverlay::tick(double now) {
 void SpectrumOverlay::paint(SkCanvas* c, const ui::Ctx& x) {
   const SkRect b = bounds();
   const SkFont f = x.text.inter(500, 12), num = x.text.inter(400, 9);
-  auto tx = [&](const std::string& s, float px, float py, const SkFont& q, SkColor col) { c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, px, py, q, fillOf(col)); };
+  auto tx = [&](const std::string& s, float px, float py, const SkFont& q, SkColor col) { utf8::draw(c, s, px, py, q, fillOf(col)); };
   std::vector<float> w;
-  for (auto& s : src) { const std::string n = nameOf(s); w.push_back(f.measureText(n.data(), n.size(), SkTextEncoding::kUTF8)); }
+  for (auto& s : src) { const std::string n = nameOf(s); w.push_back(utf8::width(f, n)); }
   fNameW = w;
   c->save();
   c->clipRRect(SkRRect::MakeRectXY(b, 12, 12), true);

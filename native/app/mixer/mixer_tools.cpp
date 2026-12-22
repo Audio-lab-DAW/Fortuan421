@@ -16,6 +16,7 @@
 #include "include/core/SkRRect.h"
 #include "mixer/mixer.h"
 #include "scene.h"
+#include "core/safe_text.h"
 
 namespace fn::ui {
 using fm::Value;
@@ -26,8 +27,8 @@ SkPaint strokeP(SkColor c, float w = 1) { SkPaint p; p.setColor(c); p.setStroke(
 void txt(SkCanvas* c, const Ctx& x, const std::string& s, float px, float py, float size, SkColor col, bool centre = false) {
   SkFont f = x.text.ui();
   f.setSize(size);
-  if (centre) px -= f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8) / 2;
-  c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, px, py, f, fillP(col));
+  if (centre) px -= utf8::width(f, s) / 2;
+  utf8::draw(c, s, px, py, f, fillP(col));
 }
 std::string idText(const Value& v) {
   if (v.isStr()) return std::string(v.str());
@@ -191,7 +192,7 @@ void MixerPanel::paintCable(SkCanvas* c, const Ctx& x) {
     c->drawRect(fDropLine, fillP(x.th.warn));
     SkFont f = x.text.ui();
     f.setSize(11);
-    const float w = f.measureText(fDropText.data(), fDropText.size(), SkTextEncoding::kUTF8) + 14, lx = std::clamp(fDropLine.left(), 2.f, std::max(2.f, bounds().width() - w - 2));
+    const float w = utf8::width(f, fDropText) + 14, lx = std::clamp(fDropLine.left(), 2.f, std::max(2.f, bounds().width() - w - 2));
     const SkRect r = SkRect::MakeXYWH(lx, fDropLine.top() - 23, w, 18);
     c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(x.th.panel2));
     c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), strokeP(withAlpha(x.th.warn, 0.8f)));

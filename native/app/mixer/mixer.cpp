@@ -3,6 +3,7 @@
 #include "mixer/cables.h"
 #include "devices/catalog.h"
 #include "mixer/fader_looks.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -42,17 +43,17 @@ void drawTxt(SkCanvas* c, const Ctx& x, const std::string& s, float px, float py
   f.setSize(size);
   if (bold) f.setEmbolden(true);
   std::string t = s;
-  float w = f.measureText(t.data(), t.size(), SkTextEncoding::kUTF8);
+  float w = utf8::width(f, t);
   if (w > maxW) {
     while (!t.empty() && w > maxW) {
-      do t.pop_back(); while (!t.empty() && ((unsigned char)t.back() & 0xC0) == 0x80);  // whole UTF-8 characters
+      utf8::pop(t);
       std::string e = t + "…";
-      w = f.measureText(e.data(), e.size(), SkTextEncoding::kUTF8);
+      w = utf8::width(f, e);
     }
     t += "…";
   }
   if (centre) px -= w / 2;
-  c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, px, py, f, fillP(col));
+  utf8::draw(c, t, px, py, f, fillP(col));
 }
 
 void placeAt(View* v, const SkRect& r) {
@@ -139,7 +140,7 @@ class StripsArea : public View {
       SkFont f = x.text.ui();
       f.setSize(10.5f);
       f.setEmbolden(true);
-      float w = std::min(r.width() - 24, f.measureText(g.name.data(), g.name.size(), SkTextEncoding::kUTF8));
+      float w = std::min(r.width() - 24, utf8::width(f, g.name));
       if (tx + w + 8 < r.right() - 10)
         c->drawLine(tx + w + 6, r.top() + 7.5f, r.right() - 10, r.top() + 7.5f, strokeP(withAlpha(g.color, 0.4f), 1));
       i = j;
@@ -510,7 +511,7 @@ float txtW(const Ctx& x, const std::string& s, float size, bool bold = false, bo
   SkFont f = mono ? x.text.mono() : x.text.ui();
   f.setSize(size);
   if (bold) f.setEmbolden(true);
-  return f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
+  return utf8::width(f, s);
 }
 // the web Mixer's dark rounded buttons (M / S, the Master's tools); on = lit
 void flatBtn(Lit& lit, SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& label, bool on, SkColor onCol, SkColor onInk) {

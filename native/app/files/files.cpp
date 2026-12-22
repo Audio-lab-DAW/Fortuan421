@@ -32,6 +32,7 @@
 #include "samples/library.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "core/safe_text.h"
 
 namespace fn::files {
 namespace fs = std::filesystem;
@@ -110,7 +111,7 @@ void listExportPresets(const frame::Prefs& p) {
 
 void saveExportPreset(frame::Prefs& p, const std::string& typed) {
   std::string name;
-  for (char c : typed.substr(0, 60)) if (c != '|') name += c;  // '|' parts a choice's value from its name
+  for (char c : utf8::cut(typed, 60)) if (c != '|') name += c;  // '|' parts a choice's value from its name
   if (name.empty()) return;
   Json all = p.get("export.own"), one = Json::object();
   for (const char* id : kKept) one.set(id, p.get(id));
@@ -339,7 +340,7 @@ void Exporter::next() {
 
 void Exporter::bounced(bool ok, const std::string& res) {
   fWave.done();
-  if (!ok) { finish(false, "421Thalamus could not render " + fJobs[fAt].name + ": " + res.substr(0, 200)); return; }
+  if (!ok) { finish(false, "421Thalamus could not render " + fJobs[fAt].name + ": " + utf8::cut(res, 200)); return; }
   if (fCancel) { finish(false, "Export cancelled"); return; }
   fState = Processing;
   fWorkDone = false;
@@ -949,7 +950,7 @@ std::string recordProblem(const std::string& answer) {
   if (has("the input has ")) return "This input has fewer channels than the track asks for. Choose another input channel for the track.";
   if (has("exporting")) return "An export is running. Record again when it is finished.";
   if (has("already recording")) return "The last recording is still being finished. Press Record again in a moment.";
-  return e.empty() ? "The sound engine gave no reason. Check the input in Settings > Audio." : "The input could not be opened (" + e.substr(0, 160) + "). Check it in Settings > Audio.";
+  return e.empty() ? "The sound engine gave no reason. Check the input in Settings > Audio." : "The input could not be opened (" + utf8::cut(e, 160) + "). Check it in Settings > Audio.";
 }
 
 void FileServices::importSample(std::function<void(const std::string&)> done) {
@@ -1090,7 +1091,7 @@ std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& 
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(col);
-    c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, x, y, f, p);
+    utf8::draw(c, t, x, y, f, p);
   };
   for (int k = 0; k < 2; ++k) {
     const int W = k ? 1280 : 512, H = k ? 720 : 512;

@@ -8,6 +8,7 @@
 
 #include "core/ui/anim.h"
 #include "core/ui/resources.h"
+#include "core/safe_text.h"
 #include "include/codec/SkCodec.h"
 #include "include/codec/SkJpegDecoder.h"
 #include "include/core/SkCanvas.h"
@@ -191,8 +192,8 @@ class SplashView : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(SkColorSetARGB(140, 190, 215, 218));
-    float w = f.measureText(st, std::strlen(st), SkTextEncoding::kUTF8);
-    c->drawSimpleText(st, std::strlen(st), SkTextEncoding::kUTF8, card.centerX() - w / 2, card.bottom() - 3.4f * u - 0.45f * u, f, p);
+    float w = utf8::width(f, st);
+    utf8::draw(c, st, card.centerX() - w / 2, card.bottom() - 3.4f * u - 0.45f * u, f, p);
     if (k > 0) c->restore();
     c->restore();
   }
