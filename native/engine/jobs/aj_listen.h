@@ -15,6 +15,7 @@
 #include <limits>
 #include <vector>
 #include "../core/jsmath.h"
+#include "../../dsp/al_fft.h"
 
 namespace al {
 namespace aj {
@@ -70,26 +71,6 @@ inline double drum(const float* x0, const float* x1, size_t n, double sr, const 
     return R[R.size() >> 1];
 }
 
-// ---- fftIP (in place, radix 2) ----
-inline void fftIP(std::vector<double>& re, std::vector<double>& im) {
-    const size_t n = re.size();
-    for (size_t i = 1, j = 0; i < n; i++) {
-        size_t b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b;
-        if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
-    }
-    for (size_t len = 2; len <= n; len <<= 1) {
-        const double a = -2 * js::PI / (double)len, wr = js::cos(a), wi = js::sin(a); const size_t h = len / 2;
-        for (size_t i = 0; i < n; i += len) {
-            double cr = 1, ci = 0;
-            for (size_t k = 0; k < h; k++) {
-                const double ur = re[i + k], ui = im[i + k], vr = re[i + k + h] * cr - im[i + k + h] * ci, vi = re[i + k + h] * ci + im[i + k + h] * cr;
-                re[i + k] = ur + vr; im[i + k] = ui + vi; re[i + k + h] = ur - vr; im[i + k + h] = ui - vi;
-                const double t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
-            }
-        }
-    }
-}
-
 // ---- the sample's sound (sbxFeat) ----
 struct Feat { bool ok = false; double br = 0, pu = 0, nz = 0, lo = 0, tn = 0, ai = 0; std::vector<double> fp; };
 inline double r3(double v) { return js::round(v * 1000) / 1000; }
@@ -134,24 +115,25 @@ inline Feat feat(const float* X0, const float* X1, size_t len, double sr) {
     std::vector<float> win(N); for (size_t i = 0; i < N; i++) win[i] = (float)(.5 - .5 * js::cos(2 * js::PI * (double)i / (double)(N - 1)));
     const double fmax = js::min(11000, sr2 / 2 - 1); std::vector<size_t> edge;
     for (int b = 0; b <= NB; b++) edge.push_back((size_t)js::max(1, js::min((double)H, js::round(40 * js::pow(fmax / 40, (double)b / NB) * (double)N / sr2))));
-    std::vector<double> re(N), im(N), cm(12, 0), cq(12, 0), L(NB, 0), Lsum(NB, 0);
+    dsp::RealFft<double> fft(N); std::vector<double> x(N), pw(H + 1); std::vector<std::complex<double>> X(H + 1);
+    std::vector<double> cm(12, 0), cq(12, 0), L(NB, 0), Lsum(NB, 0);
     double cen = 0, rol = 0, fla = 0, ton = 0, low = 0, air = 0; long tot = 0;
     const double i150 = js::round(150 * (double)N / sr2), i6k = js::round(6000 * (double)N / sr2);
     for (size_t o = 0; o + N <= n; o += hop) {
         double e = 0;
-        for (size_t i = 0; i < N; i++) { const double v = y[o + i]; e += v * v; re[i] = v * (double)win[i]; im[i] = 0; }
+        for (size_t i = 0; i < N; i++) { const double v = y[o + i]; e += v * v; x[i] = v * (double)win[i]; }
         if (e / N < 1e-8) continue;
-        fftIP(re, im);
+        fft.forward(x.data(), X.data()); for (size_t k = 0; k <= H; k++) pw[k] = dsp::power(X[k]);
         double S = 0, SC = 0, lg = 0, mxp = 0, lo = 0, ai = 0;
         for (size_t k = 1; k < H; k++) {
-            const double p = re[k] * re[k] + im[k] * im[k]; S += p; SC += p * (double)k; lg += js::log(p + 1e-20);
+            const double p = pw[k]; S += p; SC += p * (double)k; lg += js::log(p + 1e-20);
             if (p > mxp) mxp = p; if ((double)k <= i150) lo += p; if ((double)k >= i6k) ai += p;
         }
         if (!(S > 0)) continue;
         cen += SC / S * sr2 / (double)N; fla += js::exp(lg / (double)(H - 1)) / (S / (double)(H - 1)); ton += mxp / S; low += lo / S; air += ai / S; tot++;
-        { double acc = 0; const double th = S * .85; size_t k = 1; for (; k < H; k++) { acc += re[k] * re[k] + im[k] * im[k]; if (acc >= th) break; } rol += (double)k * sr2 / (double)N; }
+        { double acc = 0; const double th = S * .85; size_t k = 1; for (; k < H; k++) { acc += pw[k]; if (acc >= th) break; } rol += (double)k * sr2 / (double)N; }
         for (int b = 0; b < NB; b++) {
-            double s = 0; for (size_t k = edge[b], e2 = std::max(edge[b] + 1, edge[b + 1]); k < e2; k++) s += re[k] * re[k] + im[k] * im[k];
+            double s = 0; for (size_t k = edge[b], e2 = std::max(edge[b] + 1, edge[b + 1]); k < e2; k++) s += pw[k];
             L[b] = js::log10(s + 1e-12); Lsum[b] += L[b];
         }
         for (int c = 1; c <= 12; c++) { double s = 0; for (int b = 0; b < NB; b++) s += L[b] * js::cos(js::PI * c * (b + .5) / NB); cm[c - 1] += s; cq[c - 1] += s * s; }

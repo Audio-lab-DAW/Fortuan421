@@ -1,5 +1,7 @@
 #include "spectral/repair.h"
 
+#include "../../dsp/al_fft.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -257,14 +259,15 @@ std::vector<std::vector<float>> powerFrames(const Chans& ch) {
   if (ch.empty()) return out;
   const int64_t L = (int64_t)ch[0].size();
   const int h = kN / 2, hop = kN / 2;
-  Fft fft(kN);
-  std::vector<double> w = hann(kN), re(kN), im(kN);
+  al::dsp::RealFft<double> fft(kN);
+  std::vector<double> w = hann(kN), re(kN);
+  std::vector<std::complex<double>> X(h + 1);
   for (int64_t pos = 0; pos + kN <= std::max<int64_t>(L, kN); pos += hop) {
     std::vector<float> P(h + 1, 0.f);
     for (auto& c : ch) {
-      for (int i = 0; i < kN; ++i) { int64_t q = pos + i; re[i] = q < L ? c[q] * w[i] : 0; im[i] = 0; }
-      fft.run(re.data(), im.data(), false);
-      for (int k = 0; k <= h; ++k) P[k] += float((re[k] * re[k] + im[k] * im[k]) / ch.size());
+      for (int i = 0; i < kN; ++i) { int64_t q = pos + i; re[i] = q < L ? c[q] * w[i] : 0; }
+      fft.forward(re.data(), X.data());
+      for (int k = 0; k <= h; ++k) P[k] += float(al::dsp::power(X[k]) / ch.size());
     }
     out.push_back(std::move(P));
   }

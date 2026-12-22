@@ -13,16 +13,6 @@
 namespace al {
 namespace aj {
 
-// V8's Math.hypot(a, b): the largest absolute value, then a Kahan sum of the squares scaled by it
-inline double hypot2(double a, double b) {
-    if (std::isinf(a) || std::isinf(b)) return INFINITY;
-    if (std::isnan(a) || std::isnan(b)) return NAN;
-    const double x = std::fabs(a), y = std::fabs(b); double mx = 0; if (x > mx) mx = x; if (y > mx) mx = y;
-    if (mx == 0) return 0;
-    double sum = 0, comp = 0;
-    for (double v : {x, y}) { const double n = v / mx, s = n * n - comp, p = sum + s; comp = (p - sum) - s; sum = p; }
-    return std::sqrt(sum) * mx;
-}
 // x[i]||0: out of range, NaN and -0 all give +0
 inline double n0(double v) { return v == 0 || std::isnan(v) ? 0 : v; }   // +v||0
 inline double or0(const float* x, size_t n, size_t i) { if (i >= n) return 0; const double v = x[i]; return v == 0 || std::isnan(v) ? 0 : v; }
@@ -34,7 +24,7 @@ inline A2m a2m(const float* x, size_t N, double sr) {
     r.rms.assign(F, 0); r.f0.assign(F, 0); r.ap.assign(F, 0); r.flux.assign(F, 0); r.sal.assign((size_t)F * NB, 0); r.band.assign((size_t)F * 3, 0); r.flat.assign(F, 0);
     r.env.assign((size_t)js::max(1, std::floor((double)N / EH)), 0);
     for (size_t k = 0; k < r.env.size(); k++) { double e = 0; const size_t o = k * EH; for (size_t i = 0; i < 256 && o + i < N; i++) { const double v = x[o + i]; e += v * v; } r.env[k] = (float)std::sqrt(e / 256); }
-    std::vector<double> re(W * 2), im(W * 2), re2(W), im2(W); std::vector<float> win(W);
+    dsp::RealFft<double> f2(W * 2), f1(W); std::vector<double> re(W * 2), re2(W); std::vector<std::complex<double>> X(W + 1); std::vector<float> win(W);
     for (int i = 0; i < W; i++) win[i] = (float)(.5 - .5 * js::cos(2 * js::PI * i / (W - 1)));
     std::vector<float> prev(W / 2, 0.f), mag(W / 2);
     const int tmin = (int)std::floor(sr / 1600), tmax = (int)js::min(W - 2, std::floor(sr / 45)); std::vector<double> dfn((size_t)tmax + 2), sq(W + 1);
@@ -42,13 +32,13 @@ inline A2m a2m(const float* x, size_t N, double sr) {
         const size_t o = (size_t)f * H; double e = 0;
         for (int i = 0; i < W; i++) { const double v = or0(x, N, o + i); e += v * v; }
         r.rms[f] = (float)(10 * js::log10(e / W + 1e-12));
-        std::fill(re.begin(), re.end(), 0.0); std::fill(im.begin(), im.end(), 0.0);
+        std::fill(re.begin(), re.end(), 0.0);
         for (int i = 0; i < W; i++) re[i] = or0(x, N, o + i);
-        fftIP(re, im); for (int i = 0; i < W * 2; i++) { re[i] = re[i] * re[i] + im[i] * im[i]; im[i] = 0; } fftIP(re, im);
+        f2.forward(re.data(), X.data()); for (auto& z : X) z = dsp::power(z); f2.inverse(X.data(), re.data());
         double cum = 0, bv = 1; int best = -1; sq[0] = 0;
         for (int i = 0; i < W; i++) { const double v = or0(x, N, o + i); sq[i + 1] = sq[i] + v * v; }
         dfn[0] = 1;
-        for (int t = 1; t <= tmax; t++) { const double rt = re[t] / (W * 2), d = (sq[W - t] - sq[0]) + (sq[W] - sq[t]) - 2 * rt; cum += d; dfn[t] = cum > 0 ? d * t / cum : 1; }
+        for (int t = 1; t <= tmax; t++) { const double rt = re[t], d = (sq[W - t] - sq[0]) + (sq[W] - sq[t]) - 2 * rt; cum += d; dfn[t] = cum > 0 ? d * t / cum : 1; }
         for (int t = tmin; t <= tmax; t++) {
             if (dfn[t] < .25) { while (t + 1 <= tmax && dfn[t + 1] < dfn[t]) t++; best = t; bv = dfn[t]; break; }
             if (dfn[t] < bv) { bv = dfn[t]; best = t; }
@@ -58,11 +48,11 @@ inline A2m a2m(const float* x, size_t N, double sr) {
             if (best > 1 && best < tmax) { const double a = dfn[best - 1], b = dfn[best], cc = dfn[best + 1], den = a + cc - 2 * b; if (den) tt = best + (a - cc) / (2 * den); }
             r.f0[f] = (float)(sr / tt); r.ap[f] = (float)bv;
         } else { r.f0[f] = 0; r.ap[f] = 1; }
-        for (int i = 0; i < W; i++) { re2[i] = or0(x, N, o + i) * (double)win[i]; im2[i] = 0; }
-        fftIP(re2, im2);
+        for (int i = 0; i < W; i++) { re2[i] = or0(x, N, o + i) * (double)win[i]; }
+        f1.forward(re2.data(), X.data());
         double fl = 0, b0 = 0, b1 = 0, b2 = 0; mag[0] = 0;
         for (int k = 1; k < W / 2; k++) {
-            const double m = hypot2(re2[k], im2[k]); mag[k] = (float)m; const double d = m - (double)prev[k]; if (d > 0) fl += d;
+            const double m = std::sqrt(dsp::power(X[k])); mag[k] = (float)m; const double d = m - (double)prev[k]; if (d > 0) fl += d;
             const double hz = k * sr / W; if (hz < 150) b0 += m * m; else if (hz < 3000) b1 += m * m; else b2 += m * m;
         }
         prev = mag;

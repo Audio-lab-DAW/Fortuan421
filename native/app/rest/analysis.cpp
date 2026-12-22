@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <memory>
 
+#include "../../dsp/al_fft.h"
 #include "arrange/arrange.h"
 #include "ai/ai.h"
 #include "core/app_core.h"
@@ -161,15 +162,16 @@ std::vector<Moment> loudestMoments(const ai::Audio& a, int n, double minGap) {
 
 namespace {
 // centroid of one mono block (Hz)
-double centroid(const std::vector<float>& m, size_t at, size_t n, double sr) {
-  size_t N = 2048;
-  std::vector<std::complex<double>> x(N);
+double centroid(al::dsp::RealFft<double>& fft, const std::vector<float>& m, size_t at, size_t n, double sr) {
+  const size_t N = fft.size();
+  std::vector<double> y(N);
+  std::vector<std::complex<double>> x(N / 2 + 1);
   for (size_t i = 0; i < N; ++i) {
     const size_t k = at + i * n / N;
     const double w = 0.5 - 0.5 * std::cos(2 * ai::kPi * i / (N - 1));
-    x[i] = k < m.size() ? m[k] * w : 0;
+    y[i] = k < m.size() ? m[k] * w : 0;
   }
-  ai::fft(x);
+  fft.forward(y.data(), x.data());
   double num = 0, den = 0;
   for (size_t i = 1; i < N / 2; ++i) { double mag = std::abs(x[i]); num += mag * i * sr / N; den += mag; }
   return den > 1e-9 ? num / den : 0;
@@ -181,11 +183,12 @@ Energy energyCurve(const ai::Audio& mix, const std::vector<ai::Audio>& stems, do
   e.seg = seg;
   const size_t n = std::max<size_t>(1, (size_t)(mix.sr * seg)), nt = mix.frames() / n;
   std::vector<float> m = ai::mono(mix);
+  al::dsp::RealFft<double> fft(2048);
   std::vector<std::vector<float>> sms;
   for (auto& s : stems) sms.push_back(ai::mono(s));
   for (size_t j = 0; j < nt; ++j) {
     e.db.push_back(std::max(-90.0, ai::rmsDb(m.data() + j * n, n)));
-    e.bright.push_back(centroid(m, j * n, n, mix.sr));
+    e.bright.push_back(centroid(fft, m, j * n, n, mix.sr));
     int c = 0;
     for (size_t k = 0; k < stems.size(); ++k) {
       const size_t sn = std::max<size_t>(1, (size_t)(stems[k].sr * seg));
@@ -211,19 +214,21 @@ FreqMap freqMap(const std::vector<ai::Audio>& stems, double seg, int bands) {
   f.lvl.assign((size_t)f.nt * bands, -120);
   std::vector<double> tot((size_t)f.nt * bands, 0);
   const size_t N = 4096;
+  al::dsp::RealFft<double> fft(N);
+  std::vector<double> y(N);
+  std::vector<std::complex<double>> x(N / 2 + 1);
   for (size_t si = 0; si < stems.size(); ++si) {
     std::vector<float> m = ai::mono(stems[si]);
     for (int t = 0; t < f.nt; ++t) {
-      std::vector<std::complex<double>> x(N);
       const size_t at = (size_t)t * n + (n > N ? (n - N) / 2 : 0);
-      for (size_t i = 0; i < N; ++i) x[i] = at + i < m.size() ? m[at + i] * (0.5 - 0.5 * std::cos(2 * ai::kPi * i / (N - 1))) : 0;
-      ai::fft(x);
+      for (size_t i = 0; i < N; ++i) y[i] = at + i < m.size() ? m[at + i] * (0.5 - 0.5 * std::cos(2 * ai::kPi * i / (N - 1))) : 0;
+      fft.forward(y.data(), x.data());
       std::vector<double> e(bands, 0);
       for (size_t k = 1; k < N / 2; ++k) {
         const double hz = k * sr / N;
         if (hz < f.edges[0] || hz >= f.edges.back()) continue;
         const int b = std::clamp((int)(std::log(hz / 30) / std::log(16000.0 / 30) * bands), 0, bands - 1);
-        e[b] += std::norm(x[k]) / ((double)N * N);
+        e[b] += al::dsp::power(x[k]) / ((double)N * N);
       }
       // owner per cell: the stem with the most energy in that band
       for (int b = 0; b < bands; ++b) {
@@ -243,9 +248,10 @@ double fundamentalHz(const ai::Audio& a, double lo, double hi) {
   const double start = loudestStart(a, 0.4);
   std::vector<float> m = ai::mono(a);
   const size_t N = 16384, at = (size_t)(start * a.sr);
-  std::vector<std::complex<double>> x(N);
-  for (size_t i = 0; i < N; ++i) x[i] = at + i < m.size() ? m[at + i] * (0.5 - 0.5 * std::cos(2 * ai::kPi * i / (N - 1))) : 0;
-  ai::fft(x);
+  std::vector<double> y(N);
+  std::vector<std::complex<double>> x(N / 2 + 1);
+  for (size_t i = 0; i < N; ++i) y[i] = at + i < m.size() ? m[at + i] * (0.5 - 0.5 * std::cos(2 * ai::kPi * i / (N - 1))) : 0;
+  al::dsp::RealFft<double>(N).forward(y.data(), x.data());
   size_t bk = 0;
   double bv = 0;
   for (size_t k = (size_t)(lo * N / a.sr); k <= (size_t)(hi * N / a.sr) && k + 1 < N / 2; ++k)

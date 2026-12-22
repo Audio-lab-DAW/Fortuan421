@@ -1,5 +1,7 @@
-// Fortuan Native (task NUI stage 15): audio buffers, WAV, resampling, FFT (audio.h).
+// Fortuan Native (task NUI stage 15): audio buffers, WAV, resampling (audio.h).
 #include "ai/audio.h"
+
+#include "../../dsp/al_resample.h"
 
 #include <algorithm>
 #include <cmath>
@@ -73,28 +75,10 @@ Audio resample(const Audio& a, double sr) {
   if (std::fabs(a.sr - sr) < 1e-9 || a.frames() == 0) { Audio c = a; c.sr = sr; return c; }
   Audio o;
   o.sr = sr;
-  const double ratio = sr / a.sr, cut = std::min(1.0, ratio);
-  const int T = 16;
-  const size_t n = a.frames(), m = (size_t)std::floor(n * ratio);
+  const size_t n = a.frames(), m = (size_t)std::floor(n * (sr / a.sr));
   o.ch.assign(a.ch.size(), std::vector<float>(m));
-  for (size_t c = 0; c < a.ch.size(); ++c) {
-    const float* x = a.ch[c].data();
-    float* y = o.ch[c].data();
-    for (size_t i = 0; i < m; ++i) {
-      const double t = i / ratio;
-      const long c0 = (long)std::floor(t);
-      double s = 0, ws = 0;
-      for (long k = c0 - T + 1; k <= c0 + T; ++k) {
-        const double d = t - k;
-        double sinc = std::fabs(d) < 1e-12 ? 1 : std::sin(kPi * d * cut) / (kPi * d * cut);
-        const double win = 0.5 + 0.5 * std::cos(kPi * d / T);  // Hann over +-T
-        const double w = sinc * win * cut;
-        if (k >= 0 && k < (long)n) s += w * x[k];
-        ws += w;
-      }
-      y[i] = (float)(ws > 0 ? s / ws : s);
-    }
-  }
+  const al::dsp::Resampler rs(a.sr, sr);
+  for (size_t c = 0; c < a.ch.size(); ++c) rs.run(a.ch[c].data(), n, 1, o.ch[c].data(), m);
   return o;
 }
 
@@ -124,30 +108,6 @@ double rmsDb(const float* x, size_t n) {
   double s = 0;
   for (size_t i = 0; i < n; ++i) s += (double)x[i] * x[i];
   return 10 * std::log10(std::max(s / n, 1e-12));
-}
-
-void fft(std::vector<std::complex<double>>& x, bool inverse) {
-  const size_t n = x.size();
-  for (size_t i = 1, j = 0; i < n; ++i) {
-    size_t bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) std::swap(x[i], x[j]);
-  }
-  for (size_t len = 2; len <= n; len <<= 1) {
-    const double ang = 2 * kPi / len * (inverse ? 1 : -1);
-    const std::complex<double> wl(std::cos(ang), std::sin(ang));
-    for (size_t i = 0; i < n; i += len) {
-      std::complex<double> w(1);
-      for (size_t k = 0; k < len / 2; ++k) {
-        auto u = x[i + k], v = x[i + k + len / 2] * w;
-        x[i + k] = u + v;
-        x[i + k + len / 2] = u - v;
-        w *= wl;
-      }
-    }
-  }
-  if (inverse) for (auto& v : x) v /= (double)n;
 }
 
 }  // namespace fn::ai

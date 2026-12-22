@@ -1,6 +1,8 @@
 // dsp_check (task NB, N1/N5): 'does it work' checks of the shared DSP toolkit (native/dsp/). No references, no
 // sound card. Prints one JSON object; exit code 1 when any check fails.
 #include "../dsp/al_dsp.h"
+#include "../dsp/al_fft.h"
+#include "../dsp/al_resample.h"
 #include <chrono>
 #include <cstdio>
 #include <string>
@@ -182,6 +184,45 @@ int main() {
         check("cpu_ladder_us_per_s", us2 < 40000, us2);
         check("cpu_os2x_tanh_us_per_s", us3 < 60000, us3);
         check("cpu_adaa_us_per_s", us4 < 60000, us4);
+    }
+    // ---- the shared FFT (al_fft.h) against the definition, and back ----
+    {
+        double worst = 0, back = 0;
+        for (size_t n : {8, 256, 1024, 1920, 4096}) {
+            RealFft<double> f(n); std::vector<double> x(n), y(n); std::vector<std::complex<double>> X(f.bins());
+            for (size_t i = 0; i < n; i++) x[i] = std::sin(i * 0.37) + 0.5 * std::cos(i * i * 0.01) + (i % 7 == 3 ? 0.3 : 0);
+            f.forward(x.data(), X.data());
+            for (size_t k : {(size_t)0, (size_t)1, n / 4 + 1, n / 2 - 1, n / 2}) {
+                std::complex<double> s = 0; for (size_t i = 0; i < n; i++) s += x[i] * std::polar(1.0, -kTau * (double)(k * i % n) / (double)n);
+                worst = std::max(worst, std::abs(s - X[k]) / n);
+            }
+            f.inverse(X.data(), y.data());
+            for (size_t i = 0; i < n; i++) back = std::max(back, std::fabs(x[i] - y[i]));
+        }
+        check("fft: bins equal the plain sum", worst < 1e-13, worst);
+        check("fft: inverse gives the input back", back < 1e-13, back);
+    }
+    // ---- the shared converter (al_resample.h): a tone keeps its level and place, one above the new top vanishes ----
+    {
+        auto tone = [](double from, double to, double hz, double& level) {   // returns the rest (dB) once the tone is taken out
+            const size_t n = (size_t)from, m = (size_t)to; std::vector<float> x(n), y(m);
+            for (size_t i = 0; i < n; i++) x[i] = (float)(0.5 * std::sin(kTau * hz * i / from));
+            resample(x.data(), n, 1, from, to, y.data(), m);
+            const size_t a = m / 4, b = a + m / 2; double e = 0, p = 0;
+            for (size_t i = a; i < b; i++) { const double s = hz < to / 2 ? 0.5 * std::sin(kTau * hz * i / to) : 0; e += (y[i] - s) * (y[i] - s); p += (double)y[i] * y[i]; }
+            level = 10 * std::log10(p / (b - a) / 0.125 + 1e-20);
+            return 10 * std::log10(e / (b - a) / 0.125 + 1e-20);
+        };
+        double lv, worst = -200;
+        for (double hz : {100.0, 1000.0, 10000.0, 18000.0}) { worst = std::max(worst, tone(44100, 48000, hz, lv)); worst = std::max(worst, tone(48000, 44100, hz, lv)); worst = std::max(worst, tone(96000, 48000, hz, lv)); }
+        check("resample: tones to 18 kHz stay the same (dB of the difference)", worst < -80, worst);
+        tone(44100, 48000, 19800, lv); check("resample: 19.8 kHz at 44.1 kHz keeps its level (dB)", std::fabs(lv) < 0.1, lv);
+        tone(48000, 44100, 23000, lv); check("resample: above the new top is gone (dB)", lv < -80, lv);
+        tone(44100, 47999.5, 10000, lv); check("resample: an odd ratio keeps the level (dB)", std::fabs(lv) < 0.01, lv);
+        std::vector<float> dc(3000, 0.25f), y(3265); resample(dc.data(), dc.size(), 1, 44100, 48000, y.data(), y.size());
+        check("resample: a steady level stays", std::fabs(y[1600] - 0.25f) < 1e-6, y[1600]);
+        resample(dc.data(), 5, 1, 44100, 48000, y.data(), y.size());
+        check("resample: silence after the end", y[3000] == 0, y[3000]);
     }
     printf("{\"tool\":\"dsp_check\",\"ok\":%s,\"failed\":%d,\"checks\":[%s\n]}\n", fails ? "false" : "true", fails, out.c_str());
     return fails ? 1 : 0;

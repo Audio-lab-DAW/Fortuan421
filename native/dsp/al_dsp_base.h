@@ -10,6 +10,9 @@
 //   al_sat.h          saturation curves, with first-order antiderivative anti-aliasing
 //   al_delayline.h    a delay line with fractional (cubic) reads
 //   al_dsp.h          all of the above
+// Not for the audio thread (tables, buffers), included one by one:
+//   al_fft.h          the real FFT for analysis, stems, spectral editing and render jobs
+//   al_resample.h     whole buffers from one sample rate to another
 #pragma once
 #include <algorithm>
 #include <cmath>

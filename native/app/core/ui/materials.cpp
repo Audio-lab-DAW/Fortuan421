@@ -17,6 +17,7 @@
 #include "include/effects/SkGradientShader.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/effects/SkRuntimeEffect.h"
+#include "../../../dsp/al_fft.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -502,32 +503,6 @@ float histLevel(float v) {
   float db = v > 1e-5f ? 20 * std::log10(v) : -90;
   return std::clamp((db + 54) / 54, 0.f, 1.f);
 }
-// in-place radix-2 FFT of n (power of two) complex values
-void histFft(std::vector<float>& re, std::vector<float>& im) {
-  const size_t n = re.size();
-  for (size_t i = 1, j = 0; i < n; ++i) {
-    size_t bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
-  }
-  for (size_t len = 2; len <= n; len <<= 1) {
-    const double a = -2 * 3.14159265358979323846 / (double)len;
-    const float wr = (float)std::cos(a), wi = (float)std::sin(a);
-    for (size_t i = 0; i < n; i += len) {
-      float cr = 1, ci = 0;
-      for (size_t k = 0; k < len / 2; ++k) {
-        size_t u = i + k, v = i + k + len / 2;
-        float tr = re[v] * cr - im[v] * ci, ti = re[v] * ci + im[v] * cr;
-        re[v] = re[u] - tr; im[v] = im[u] - ti;
-        re[u] += tr; im[u] += ti;
-        float nr = cr * wr - ci * wi;
-        ci = cr * wi + ci * wr;
-        cr = nr;
-      }
-    }
-  }
-}
 }  // namespace
 
 void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t mark) {
@@ -558,20 +533,23 @@ void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t 
     const size_t n = frames >= 256 ? 256 : frames >= 128 ? 128 : 0;
     for (float& b : col.band) b = 0;
     if (n) {
-      std::vector<float> re(n), im(n, 0.f);
+      // UI thread only: the two sizes a meter line can have, made once
+      static al::dsp::RealFft<float> f256(256), f128(128);
+      float re[256];
+      std::complex<float> X[129];
       const size_t f0 = frames - n;
       for (size_t i = 0; i < n; ++i) {
         float w = 0.5f - 0.5f * (float)std::cos(2 * 3.14159265358979323846 * (double)i / (double)(n - 1));
         re[i] = w * (sc[2 * (f0 + i)] + sc[2 * (f0 + i) + 1]) / 254.f;
       }
-      histFft(re, im);
+      (n == 256 ? f256 : f128).forward(re, X);
       const float norm = 4.f / (float)n * pk;  // the frames are scaled to their own peak: back to the real level
       for (int b = 0; b < kBands; ++b) {
         size_t lo = (size_t)std::lround(std::pow(n / 2.0, (double)b / kBands)), hi = (size_t)std::lround(std::pow(n / 2.0, (double)(b + 1) / kBands));
         lo = std::max<size_t>(1, lo);
         hi = std::max(lo + 1, std::min(hi, n / 2));
         float m = 0;
-        for (size_t k = lo; k < hi; ++k) m = std::max(m, std::sqrt(re[k] * re[k] + im[k] * im[k]));
+        for (size_t k = lo; k < hi; ++k) m = std::max(m, std::sqrt(al::dsp::power(X[k])));
         float db = m * norm > 1e-6f ? 20 * std::log10(m * norm) : -120;
         col.band[b] = std::clamp((db + 72) / 72, 0.f, 1.f);
       }

@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 15): mix analyser (mix.h).
 #include "ai/mix.h"
 
+#include "../../dsp/al_fft.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -85,19 +87,21 @@ TrackStats measure(const Audio& a, const std::string& id, const std::string& nam
   // spectrum: averaged 4096-point frames (up to 200)
   const size_t N = 4096, hop = std::max<size_t>(N, n / 200);
   std::vector<double> pw(N / 2, 0.0), pwS(N / 2, 0.0);
-  std::vector<std::complex<double>> b(N), bs(N);
+  al::dsp::RealFft<double> fft(N);
+  std::vector<double> x(N), xs(N);
+  std::vector<std::complex<double>> b(N / 2 + 1), bs(N / 2 + 1);
   int frames = 0;
   for (size_t o = 0; o + N <= std::max(n, N); o += hop) {
     for (size_t i = 0; i < N; ++i) {
       const double w = 0.5 - 0.5 * std::cos(2 * kPi * i / (N - 1));
       const size_t q = o + i;
       const double l = q < n ? a.L()[q] : 0, r = q < n ? a.R()[q] : 0;
-      b[i] = {(l + r) * .5 * w, 0};
-      bs[i] = {(l - r) * .5 * w, 0};
+      x[i] = (l + r) * .5 * w;
+      xs[i] = (l - r) * .5 * w;
     }
-    fft(b);
-    fft(bs);
-    for (size_t k = 1; k < N / 2; ++k) { pw[k] += std::norm(b[k]); pwS[k] += std::norm(bs[k]); }
+    fft.forward(x.data(), b.data());
+    fft.forward(xs.data(), bs.data());
+    for (size_t k = 1; k < N / 2; ++k) { pw[k] += al::dsp::power(b[k]); pwS[k] += al::dsp::power(bs[k]); }
     ++frames;
     if (o + N >= n) break;
   }
