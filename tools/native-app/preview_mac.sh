@@ -38,6 +38,7 @@ main() {
 
 log() { printf '%s %s\n' "$(date '+%d %b %H:%M:%S')" "$*" >> "$LOG"; [ -t 1 ] && echo "$*"; return 0; }
 alive() { [ -n "${1:-}" ] && [ "$1" -gt 1 ] 2>/dev/null && kill -0 "$1" 2>/dev/null; }
+room() { [ "$(df -m "$HOME_DIR" | awk 'NR==2{print $4}')" -ge "${FN_PREVIEW_ROOM:-700}" ]; }   # MB really free: never fill the disk
 releasing() { pgrep -x Runner.Worker > /dev/null; }   # a release build (or another job) runs on this Mac
 trees_of() { git -C "$SRC" rev-parse HEAD:native HEAD:themes HEAD:tools/native-app 2>/dev/null; }   # what the app is made from
 head_of() { git -C "$SRC" rev-parse HEAD 2>/dev/null; }
@@ -46,7 +47,7 @@ fetch() {  # the checkout is only ours: it takes over whatever the branch holds
   if [ ! -d "$SRC/.git" ]; then
     git clone -q --depth 1 --filter=blob:none --sparse --branch "$BRANCH" "$REPO" "$SRC" || return 1
   fi
-  git -C "$SRC" sparse-checkout set native themes tools .github || return 1
+  git -C "$SRC" sparse-checkout set native themes .github tools/{native-app,native-lab,cortex-lab,synapse-lab} || return 1
   git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" && git -C "$SRC" reset -q --hard FETCH_HEAD
 }
 
@@ -85,6 +86,7 @@ setup() {
   local t0; t0=$(date +%s)
   log "setup: getting $BRANCH"
   fetch || { log "setup: could not get the code"; return 1; }
+  room || { log "setup: less than ${FN_PREVIEW_ROOM:-700} MB free on the disk, not building"; return 1; }
   log "setup: building $(head_of | cut -c1-8)"
   build || { log "setup: the build failed, see $HOME_DIR/last-build.txt"; grep -E 'error|Undefined|ld:' "$HOME_DIR/last-build.txt" | head -20; return 1; }
   swap
@@ -105,7 +107,7 @@ follow() {
   echo $$ > "$LOCK"
   # disk and processor in the background: music and release builds go first
   taskpolicy -b -p $$ 2>/dev/null; renice -n 15 -p $$ > /dev/null 2>&1
-  local job="" want="" bad="" asked="" front="" gone=0 last=0 t0=0 pid new code
+  local job="" want="" bad="" asked="" front="" full="" gone=0 last=0 t0=0 pid new code
   log "following $BRANCH"
   while :; do
     pid=$(cat "$PIDFILE" 2>/dev/null)
@@ -141,7 +143,11 @@ follow() {
       last=$(date +%s)
       new=$(git ls-remote "$REPO" "refs/heads/$BRANCH" 2>/dev/null | cut -f1)
       if [ -n "$new" ] && [ "$new" != "$(cat "$HOME_DIR/installed-commit" 2>/dev/null)" ] && [ "$new" != "$bad" ] && ! releasing; then
-        want="$new"; t0=$(date +%s); log "new: ${new:0:8}, building"
+        if ! room; then
+          [ -z "$full" ] && log "less than ${FN_PREVIEW_ROOM:-700} MB free on the disk: waiting with ${new:0:8}"
+          full=1; continue
+        fi
+        full=""; want="$new"; t0=$(date +%s); log "new: ${new:0:8}, building"
         update &
         job=$!
       fi
@@ -157,7 +163,7 @@ reopen() {
   open "${args[@]}"
   for i in $(seq 1 20); do sleep 1; pid=$(cat "$PIDFILE" 2>/dev/null); alive "$pid" && break; done
   sleep 6
-  if alive "$pid"; then log "the preview runs $(cut -c1-8 "$HOME_DIR/installed-commit")"; return 0; fi
+  if alive "$pid"; then log "the preview runs $(cut -c1-8 "$HOME_DIR/installed-commit")"; rm -rf "$OLD"; return 0; fi
   log "the new version did not stay open: the last good one is back"
   bad=$(cat "$HOME_DIR/installed-commit")
   [ -d "$OLD" ] || return 1

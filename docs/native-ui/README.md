@@ -78,3 +78,17 @@ ipc channels, the Mac menu bar. native/: 421Thalamus commands. docs/ids-devices.
 Known gaps: menus built from data outside `openMenu` callers, canvas-drawn controls with no DOM (device pictures, Push LCD) and
 behaviours that only live in code are covered by the memory-note lines and by each stage thread reading its notes; add missing lines
 to behaviours.tsv.
+
+## Fortuan Preview (live preview on Ilja's Mac mini, 22 Dec 2026)
+
+`tools/native-app/preview_mac.sh` builds "Fortuan Preview.app" (cmake `-DFN_PREVIEW=ON`) into `~/Applications`: a real window beside
+the installed Fortuan, with its own bundle id (`com.fortuan.421.preview`), settings folder and key store, and no updater. Its title
+shows the version, the commit and the commit's time.
+
+- While it is open, it starts the script's `follow` mode: every new commit in main that changes the app is built in the background and
+  the preview closes and opens again with it. Closing the preview stops everything; nothing runs at login.
+- It waits while a release build (the GitHub runner) works on this Mac, builds at background priority, and does not restart while it
+  plays or records. A build that fails, or a version that does not stay open, leaves the last working preview.
+- Own checkout and build: `~/.cache/fortuan-native/preview` (log `preview.log`, last build `last-build.txt`). Not a work folder: the
+  checkout is reset to main.
+- Versions are in the generated `fn_version.h`, not in compiler flags, so a new version number does not recompile the whole app.
