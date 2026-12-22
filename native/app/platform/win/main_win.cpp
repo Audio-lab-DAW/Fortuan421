@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <string>
@@ -340,7 +341,13 @@ class WinWindow : public fn::Host {
   }
   void minimize() override { ShowWindow(hwnd, SW_MINIMIZE); }
   void quit() override { PostMessageW(hwnd, WM_CLOSE, 0, 0); }
+  std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
   std::string settingsDir() override {
+    if (!ownSettings.empty()) {
+      std::error_code ec;
+      std::filesystem::create_directories(std::filesystem::u8path(ownSettings), ec);
+      return ownSettings;
+    }
     PWSTR p = nullptr;
     std::wstring d;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &p))) d = std::wstring(p) + L"\\Fortuan Native";
@@ -728,6 +735,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   const bool haveGpu = gGpu.make();
   if (!selftest.empty()) {
     WinWindow host;
+    host.ownSettings = selftest + "/settings";
     return fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
   }
   if (!haveGpu) {
@@ -746,6 +754,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
 
   static WinWindow ww;
   ww.selftestDir = selftestWindow;
+  if (!selftestWindow.empty()) ww.ownSettings = selftestWindow + "/settings";
   ww.menuBar = buildMenuBar();
   const float s = GetDpiForSystem() / 96.f;
   RECT r = {0, 0, (LONG)(1280 * s), (LONG)(800 * s)};
