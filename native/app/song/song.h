@@ -193,6 +193,8 @@ class Song {
   bool setFold(int track, bool fold);
   // stage 9: a track's "inst", "fx" or "mods" value from the devices dock (live = one undo step while a dial drags)
   bool setTrackDevices(int track, const char* key, fm::Value v, bool live);
+  // any knob of song/knobs.h by its id, v = the real value; live = part of one turn (endGesture() ends the undo step)
+  bool setKnob(const std::string& pid, double v, bool live);
   bool moveTrack(int from, int to, const std::string& grp);  // `to` = the index it goes before (in the list without it)
   bool archiveTrack(int track);
   bool restoreArchive(const std::string& id);
@@ -249,6 +251,7 @@ class Song {
   // stage 10b: generic edits of one track / clip value (one undo step; f returns false = nothing changed). Keys the typed
   // copy does not know (steps, chf, tk, clnG ...) live only in the value and travel through every edit and save.
   bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
+  void setTop(const char* key, fm::Value v, const char* label);  // a key of the song itself; null = taken out. One undo step
   bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f);
   fm::Value clipValue(const std::string& clipId) const;
   // task NGP7: linked copies: each pair (a[i], b[i]) shares one link id (a's, or a new one); notes edits reach every copy.

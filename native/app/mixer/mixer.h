@@ -68,6 +68,7 @@ class MixerStrip : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override {}
+  void knobSpots(std::vector<KnobSpot>& out) const override;
   void place(float h);  // lays out its parts for the strip height h (meters and scope are child views)
   void meter(const song::Meter& m);
   MeterView* meterView() const { return fMeter; }

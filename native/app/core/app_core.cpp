@@ -140,6 +140,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;
+    if (fCtl) fCtl->hub().appChangedSoon();
     fDevices->setTracks(s->value().get("tracks"));
     if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
@@ -147,6 +148,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
   fArr->onEditTrack = [this](int) { showDevices(true); };  // task WLP2: the header's e button
   fArr->onSelTrack = [this](int t) {
+    if (fCtl) fCtl->hub().appChangedSoon();
     if (t == fDevTrack || !fArr->song()) return;
     fDevTrack = t;
     fDevices->setTrack(t);
@@ -213,8 +215,22 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
-  fArr->moreLive = [this](std::vector<std::string>& ids) { fCtlModel->liveTracks(ids); };
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
+  fCtlModel->app.run = [this](const std::string& id) { fFrame->cmds.run(id); };
+  fCtlModel->app.on = [this](const std::string& id) {
+    const frame::CommandDef* d = fFrame->cmds.find(id);
+    return d && d->checked && d->checked();
+  };
+  fCtlModel->app.recording = [this] { return fFiles2 && fFiles2->recording(); };
+  fCtlModel->app.notify = [this](const std::string& t) { fUi.notify(t, 0); };
+  fCtlModel->app.addInstrument = [this](const std::string& type, const fm::Value& inst) { cmds::addInstrumentTrack(*this, type, inst); };
+  fDevices->knobItems = [this](const std::string& pid, std::vector<ui::MenuItem>& items) {
+    ctl::Maps& maps = fCtl->hub().maps();
+    items.push_back({"MIDI learn", [&maps, pid] { maps.learnOne(pid); }});
+    if (const ctl::Mapping* m = maps.of(pid))
+      items.push_back({"Remove the link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
+  };
+  fArr->onState = [this] { if (fCtl) fCtl->hub().appChangedSoon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     if (fG.files) fG.files->setText("Opened 1 file: " + p);

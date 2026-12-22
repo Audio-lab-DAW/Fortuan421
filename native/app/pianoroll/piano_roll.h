@@ -35,6 +35,8 @@ class PianoRoll : public View {
   void playheadTo(double songBeat);
   ArrangeScreen* screen() const { return fS; }
 
+  void setKey(int root, int scale);          // scale: index into pr::scales(), 0 = no key (also from the Push)
+
   // ---- what is open
   std::string clipId, trackId;
   int track = -1;

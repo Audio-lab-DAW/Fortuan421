@@ -869,6 +869,14 @@ Dial* DevicePanel::dial(const std::string& k) const {
   return nullptr;
 }
 
+void DevicePanel::eachDial(const std::function<void(const std::string&, const Dial*)>& f) const {
+  for (auto& [k, d] : fDials) {
+    bool shown = true;
+    for (const View* v = d; v && v != this; v = v->parent()) shown = shown && !v->hidden();
+    if (shown) f(k, d);
+  }
+}
+
 // ------------------------------------------------------------------------------------------------- DeviceChain
 namespace {
 class ChainRow : public View {  // scrolls sideways with the wheel / trackpad

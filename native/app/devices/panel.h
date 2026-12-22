@@ -110,6 +110,7 @@ class DevicePanel : public ui::View {
   bool visualShown() const { return fShowVis; }
   bool paramsShown() const { return fShowPar; }
   ui::Dial* dial(const std::string& k) const;
+  void eachDial(const std::function<void(const std::string& key, const ui::Dial*)>& f) const;  // the ones that show
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
   void updateLooks(bool moving);
   uint64_t looksAsked = 0;

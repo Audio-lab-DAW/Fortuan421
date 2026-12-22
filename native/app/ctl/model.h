@@ -40,6 +40,7 @@ struct CList {
   std::vector<std::string> items;
   std::vector<uint32_t> colors;  // optional per item (group colours for the pad picture)
   int sel = 0;
+  bool newTrack = false;  // Select makes a new track of it (an instrument), not a device on the selected one
 };
 
 enum class Slot : uint8_t { Empty, Stopped, Playing, Queued, Recording };
@@ -66,8 +67,17 @@ class Model {
   // ---- parameters (one id space with MIDI learn and automation)
   virtual CParam param(const std::string& id) = 0;
   virtual void setParam(const std::string& id, double norm) = 0;
+  virtual void gestureBegin(const std::string& id) {}  // a hand is on a touch-sensitive knob
   virtual void gestureEnd(const std::string& id) {}   // a turn ended: one undo step per gesture
   virtual std::vector<CDevice> devices(int track) = 0;
+
+  virtual std::string paramLabel(const std::string& id) { return param(id).name; }  // "Bass, Compressor: Threshold" ("" = not here)
+
+  virtual std::string paramText(const std::string& id, double norm) { return {}; }  // what the knob would show at 0..1
+
+  // ---- the song's own controller mappings (ctl/maps.h), as the text of its "ctl" value
+  virtual std::string songMaps() { return {}; }
+  virtual void setSongMaps(const std::string& json) {}  // "" = none; one undo step
 
   // ---- notes played live (the engine's live queue; recorded when recording)
   virtual void note(int track, bool on, int pitch, float vel) = 0;
@@ -101,7 +111,7 @@ class Model {
   virtual void redo() {}
   virtual void duplicate() {}
   virtual void deleteSel() {}
-  virtual void quantize() {}
+  virtual void quantize(int perBeat, double amount) {}  // grid = perBeat steps a beat (4 = 1/16), amount 0..1
 
   // ---- levels (Mixer mode on the pads, master meter); dB, -inf = silence
   virtual float levelDb(int track) { return -120; }
@@ -127,10 +137,14 @@ class Model {
   virtual void launchScene(int scene) {}
   virtual void stopTrack(int track) {}
 
-  // ---- browser on the Push display: kind 0 instruments, 1 effects, 2 presets of the focused device
-  // level 0 groups, 1 devices of the group, 2 presets of the device
+  // ---- browser on the Push display: kind 0 instruments and effects, 1 effects, 2 presets of the track's devices, 3 new track
+  // three lists side by side: level 0 groups, 1 devices, 2 presets. path = the cursor of all three lists.
   virtual CList browse(int kind, int level, const std::vector<int>& path) { return {}; }
-  virtual void browseAdd(int kind, const std::vector<int>& path) {}   // Select: add/apply (new track for Add Track)
+  virtual std::vector<int> browseStart(int kind, int device, int row = -1) { return {0, 0, 0}; }
+  // ^ where the cursors start: device = the one on the knobs (index into devices()), row = a row of list 1 (presets)
+  virtual void browseAdd(int kind, const std::vector<int>& path) {}   // Select: add / apply
+  virtual void browsePreview(int kind, const std::vector<int>& path) {}  // presets: heard on the device while choosing
+  virtual void browseCancel() {}                                         // left without Select: the device as it was
 
   // ---- where the Push works (the blue focus box): kind "track", "device", "tracks" (a bank of 8), "browser", "mixer"
   virtual void focus(const std::string& kind, int first, int count, int device) {}

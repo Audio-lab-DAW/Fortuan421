@@ -53,6 +53,7 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const char* key, fm::Value v, bool reload)> write;
   std::function<void(const std::string& listJson)> params;
   std::function<void(const std::string& deviceId)> modulators;
+  std::function<void(const std::string& pid, std::vector<ui::MenuItem>& items)> knobItems;  // MIDI learn's rows of a knob's menu
   // a knob by its id (song/knobs.h), n = 0..1: 0 press, 1 move, 2 release, 3 one step without a press. 0 = the dock sets the
   // engine and the song, 1 = the engine has it already (a modulated knob), 2 = its lane is being written, the song's value stays
   std::function<int(const std::string& pid, double n, int phase)> touch;
@@ -71,6 +72,7 @@ class DevicesDock : public ui::View {
   TrackStrip* strip() const { return fStrip; }
   void devicesMenu();  // the "Devices" drop-down: browsers, drawers, which track
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  void knobSpots(std::vector<KnobSpot>& out) const override;
   uint64_t paramsSent = 0, writes = 0;
 
  private:

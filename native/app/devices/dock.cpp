@@ -231,6 +231,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
   for (auto& [type, name] : ModulatorsView::types())
     mod.kids.push_back({"New " + name, [this, open, t = type, pid] { open(); fMods->addMod(t); fMods->addPid(pid); }});
   items.push_back(mod);
+  if (knobItems) knobItems(pid, items);
   items.push_back({"-"});
   items.push_back({"Back to the default", [this, id = s.id, key] {
     DevicePanel* p = fChain->panel(id);
@@ -238,6 +239,20 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
     if (q) p->setValue(key, q->def);
   }});
   openMenu(*window(), items, at);
+}
+
+void DevicesDock::knobSpots(std::vector<KnobSpot>& out) const {
+  if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) return;
+  auto add = [&](const std::string& pid, const View* v, SkRect r) {
+    const SkRect a = v->winRect(), b = winRect();
+    out.push_back({pid, r.makeOffset(a.left() - b.left(), a.top() - b.top())});
+  };
+  const std::string t = "t:" + trackId() + ":";
+  add(t + "vol", fStrip, fStrip->rect(TrackStrip::Fader));
+  add(t + "pan", fStrip, fStrip->rect(TrackStrip::Pan));
+  for (DevicePanel* p : fChain->panels()) {
+    p->eachDial([&](const std::string& key, const ui::Dial* d) { add(pidOf(p->state().id, key), d, d->bounds()); });
+  }
 }
 
 void DevicesDock::setTrack(int i) {

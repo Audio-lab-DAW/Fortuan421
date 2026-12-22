@@ -99,8 +99,21 @@ class Generic : public Surface {
 
 // ---------------------------------------------------------------- hub
 Hub::Hub(std::unique_ptr<MidiSystem> midi, Model& model, frame::Prefs* prefs, std::function<double()> clock)
-    : fMidi(std::move(midi)), fModel(model), fPrefs(prefs), fClock(std::move(clock)) {
-  loadMaps();
+    : fMidi(std::move(midi)), fModel(model), fPrefs(prefs), fClock(std::move(clock)), fMaps(model, prefs) {
+  fStopped = fPrefs && fPrefs->get("midi.stopAll").boolean();
+  fMaps.onChanged = [this] {
+    if (onChanged) onChanged();
+    appChangedSoon();
+  };
+  fMaps.say = [this](const std::string& t) { if (say) say(t); };
+  setMidi(std::move(fMidi));
+}
+
+void Hub::setMidi(std::unique_ptr<MidiSystem> m) {
+  for (auto& d : fDevs)
+    if (d->s) d->s->detach();
+  fDevs.clear();
+  fMidi = std::move(m);
   if (fMidi) {
     fMidi->onMessage = [this](const std::string& id, const uint8_t* b, size_t n) { message(id, b, n); };
     fMidi->onPortsChanged = [this] { scan(); };
@@ -124,6 +137,7 @@ Device* Hub::find(const std::string& name) {
 }
 
 bool Hub::autoOn(const Device& d) const {
+  if (fStopped || !d.halt.empty()) return false;
   if (fPrefs) {
     frame::Json sw = fPrefs->get("midi.devices");
     if (auto* j = sw.find(d.name)) return j->boolean();
@@ -155,6 +169,7 @@ void Hub::scan() {
     } else {
       (*it)->on = old->on;
       (*it)->s = std::move(old->s);
+      (*it)->halt = old->halt;
     }
   }
   fDevs = std::move(next);
@@ -169,9 +184,7 @@ void Hub::startSurface(Device& d) {
   if (!d.outId.empty()) fMidi->open(d.outId);
   const std::string out = d.outId;
   if (isPush1(d.name) && !d.isVirtual) {
-    d.s = std::make_unique<Push1>(*this, [this, out](const uint8_t* b, size_t n) {
-      if (!out.empty()) fMidi->send(out, b, n);
-    });
+    d.s = std::make_unique<Push1>(*this, [this, out](const uint8_t* b, size_t n) { send(out, b, n); });
   } else {
     d.s = std::make_unique<Generic>(*this, d.name);
   }
@@ -188,22 +201,98 @@ void Hub::setOn(const std::string& name, bool on) {
     sw.set(name, on);
     fPrefs->set("midi.devices", sw);
   }
+  d->halt.clear();
+  d->count = d->echoes = 0;
+  if (on && fStopped) { stopAll(false); return; }  // the switch says "use it": that starts the controllers again
   if (on && !d->s) startSurface(*d);
-  if (!on && d->s) {
-    d->s->detach();
-    d->s.reset();
-    d->on = false;
-    fMidi->close(d->inId);
+  if (!on) stopSurface(*d);
+  if (onChanged) onChanged();
+  rewake();
+}
+
+void Hub::stopSurface(Device& d) {
+  if (d.s) {
+    d.s->detach();
+    d.s.reset();
+  }
+  d.on = false;
+  fMidi->close(d.inId);
+}
+
+void Hub::stopAll(bool stop) {
+  fStopped = stop;
+  if (fPrefs) fPrefs->set("midi.stopAll", stop);
+  if (stop) {
+    for (auto& d : fDevs)
+      if (d->s) stopSurface(*d);
+  } else {
+    for (auto& d : fDevs) d->halt.clear();
+    scan();
   }
   if (onChanged) onChanged();
   rewake();
 }
 
-void Hub::stopAll() {
-  std::vector<std::string> names;
-  for (auto& d : fDevs)
-    if (d->on) names.push_back(d->name);
-  for (auto& n : names) setOn(n, false);
+bool Hub::surface(const std::string& name) const {
+  if (!fPrefs) return false;
+  const frame::Json sw = fPrefs->get("midi.surfaces");
+  const frame::Json* j = sw.find(name);
+  return j && j->boolean();
+}
+void Hub::setSurface(const std::string& name, bool on) {
+  if (!fPrefs) return;
+  frame::Json sw = fPrefs->get("midi.surfaces");
+  if (sw.type != frame::Json::Obj) sw = frame::Json::object();
+  sw.set(name, on);
+  fPrefs->set("midi.surfaces", sw);
+  fMaps.resend(name);
+  if (onChanged) onChanged();
+  appChangedSoon();
+}
+
+// ---------------------------------------------------------------- what goes out, and the guard against loops
+static uint32_t shortKey(const uint8_t* b, size_t n) {
+  return (uint32_t)b[0] << 16 | (uint32_t)(n > 1 ? b[1] : 0) << 8 | (n > 2 ? b[2] : 0);
+}
+
+void Hub::send(const std::string& outId, const uint8_t* b, size_t n) {
+  if (outId.empty() || !fMidi) return;
+  fMidi->send(outId, b, n);
+  if (n < 1 || n > 3) return;
+  const double t = now();
+  if (fEcho.size() > 4096) {
+    for (auto it = fEcho.begin(); it != fEcho.end();) it = t - it->second > 1 ? fEcho.erase(it) : std::next(it);
+    if (fEcho.size() > 4096) fEcho.clear();
+  }
+  fEcho[shortKey(b, n)] = t;
+}
+
+// A device whose output comes back into its input (a cable, a virtual port) would play its own lights: what we sent and
+// read back within 50 ms is dropped, and a device that keeps doing it, or floods us, is stopped with a line to the user.
+bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
+  const double t = now();
+  if (t - d.t0 > 1) { d.t0 = t; d.count = d.echoes = 0; }
+  ++d.count;
+  const int c = n ? b[0] & 0xF0 : 0;
+  const bool off = n == 3 && (c == 0x80 || (c == 0x90 && b[2] == 0));  // never dropped: a lost one is a stuck note
+  double ago = 10;
+  if (!off && n >= 1 && n <= 3)
+    if (auto it = fEcho.find(shortKey(b, n)); it != fEcho.end()) ago = t - it->second;
+  if (ago <= 1) ++d.echoes;
+  const bool flood = d.count > 1500, loop = d.echoes >= 24 && d.echoes >= d.count * 0.6;
+  if (flood || loop) {
+    stopSurface(d);
+    d.halt = flood ? "flood" : "loop";
+    if (say)
+      say(flood ? "Fortuan stopped listening to " + d.name + ": it sends far too many messages. Turn it on again in Controllers."
+                : "Fortuan stopped listening to " + d.name + ": what it sends there comes straight back (a MIDI loop). Turn it on again in Controllers.");
+    if (onChanged) onChanged();
+    return true;
+  }
+  // a Push button only sends 127 or 0: any other value that equals a light we sent is that light, however late
+  const bool light = ago <= 1 && c == 0xB0 && b[2] != 0 && b[2] != 127 && b[1] >= 20 && (b[1] < 71 || b[1] > 79) && b[1] != 14 && b[1] != 15 &&
+                     std::string(d.s->profile()) == "push1";
+  return ago <= 0.05 || light;
 }
 
 Push1* Hub::push() {
@@ -215,7 +304,16 @@ Push1* Hub::push() {
 void Hub::message(const std::string& inId, const uint8_t* b, size_t n) {
   for (auto& d : fDevs) {
     if (d->inId != inId || !d->s) continue;
-    if (learnInput(d->name, b, n)) return;
+    if (guard(*d, b, n)) return;
+    if (n >= 2 && b[0] < 0xF0) {
+      const int c = b[0] & 0xF0, d2 = n > 2 ? b[2] : 0;
+      const char type = c == 0xB0 ? 'c' : c == 0xE0 ? 'p' : c == 0x90 || c == 0x80 ? 'n' : 'a';
+      last = {d->name, type, b[0] & 15, c == 0xE0 ? 0 : b[1], c == 0xE0 ? (d2 << 7) | b[1] : d2};
+      if (onActivity) onActivity();
+      // the touch notes of a Push knob say nothing to MIDI learn: the turn does
+      const bool touch = type == 'n' && b[1] < 36 && std::string(d->s->profile()) == "push1";
+      if (!touch && learnInput(d->name, b, n)) return;
+    }
     d->s->message(b, n);
     rewake();
     return;
@@ -225,6 +323,14 @@ void Hub::message(const std::string& inId, const uint8_t* b, size_t n) {
 void Hub::tick() {
   const double t = now();
   fAsked = -1;
+  if (fStale >= 0) {
+    fStale = -1;
+    fMaps.songChanged();
+    for (auto& d : fDevs)
+      if (d->s) d->s->refresh();
+    if (fFbDue < 0) fFbDue = t;
+  }
+  if (fFbDue >= 0 && fFbDue <= t + 0.002) feedback(t);
   for (auto& d : fDevs)
     if (d->s) {
       double due = d->s->nextDue();
@@ -233,8 +339,23 @@ void Hub::tick() {
   rewake();
 }
 
+// The values of mapped controls go back to control surfaces: at most 30 times a second, only what changed. Lanes and
+// modulators move them without a song change, so while playing it looks again 15 times a second (only then).
+void Hub::feedback(double t) {
+  fFbDue = -1;
+  auto wants = [this](const std::string& dev) { return surface(dev); };
+  if (fMaps.all().empty() || !fMaps.wantsFeedback(wants)) return;
+  if (fFbAt >= 0 && t - fFbAt < 0.033 && t >= fFbAt) { fFbDue = fFbAt + 0.033; return; }
+  fFbAt = t;
+  for (auto& o : fMaps.feedback(wants))
+    for (auto& d : fDevs)
+      if (d->s && d->name == o.dev) send(d->outId, o.bytes.data(), o.bytes.size());
+  if (fModel.playing()) fFbDue = t + 0.066;
+}
+
 double Hub::nextDue() const {
-  double best = -1;
+  double best = fStale;
+  if (fFbDue >= 0 && (best < 0 || fFbDue < best)) best = fFbDue;
   for (auto& d : fDevs)
     if (d->s) {
       double due = d->s->nextDue();
@@ -252,92 +373,35 @@ void Hub::rewake() {
 }
 
 void Hub::appChanged() {
+  fMaps.songChanged();
+  if (fFbDue < 0) fFbDue = now();
   for (auto& d : fDevs)
     if (d->s) d->s->refresh();
   rewake();
 }
 
+void Hub::appChangedSoon() {
+  if (fStale >= 0) return;
+  bool any = false;
+  for (auto& d : fDevs) any |= d->s != nullptr;
+  if (!any) return;
+  fStale = now();
+  rewake();
+}
+
 // ---------------------------------------------------------------- MIDI learn
-void Hub::learn(const std::string& target) {
-  fLearn = target;
-  if (onChanged) onChanged();
-}
-
-void Hub::unmap(const std::string& target) {
-  fMaps.erase(std::remove_if(fMaps.begin(), fMaps.end(), [&](const Mapping& m) { return m.target == target; }), fMaps.end());
-  saveMaps();
-  if (onChanged) onChanged();
-}
-
 bool Hub::learnInput(const std::string& dev, const uint8_t* b, size_t n) {
   if (n < 2 || b[0] >= 0xF0) return false;
-  const int c = b[0] & 0xF0, ch = b[0] & 15;
-  char type = c == 0xB0 ? 'c' : (c == 0x90 || c == 0x80) ? 'n' : c == 0xE0 ? 'p' : 0;
+  const int c = b[0] & 0xF0, d2 = n > 2 ? b[2] : 0;
+  const char type = c == 0xB0 ? 'c' : (c == 0x90 || c == 0x80) ? 'n' : c == 0xE0 ? 'p' : 0;
   if (!type) return false;
-  const int num = type == 'p' ? 0 : b[1];
-  if (!fLearn.empty()) {
-    if (type == 'n' && (c == 0x80 || (n > 2 && b[2] == 0))) return true;  // a key's release while learning
-    fMaps.erase(std::remove_if(fMaps.begin(), fMaps.end(), [&](const Mapping& m) {
-                  return m.target == fLearn || (m.type == type && m.ch == ch && m.num == num && (m.dev == dev || m.dev == "*"));
-                }), fMaps.end());
-    Mapping m{dev, type, ch, num, fLearn, false};
-    fMaps.push_back(m);
-    fLearn.clear();
-    saveMaps();
-    if (onChanged) onChanged();
-    return true;
-  }
-  for (auto& m : fMaps) {
-    if (m.type != type || m.ch != ch || m.num != num || (m.dev != "*" && m.dev != dev)) continue;
-    double v;
-    if (type == 'p') v = ((b[2] << 7) | b[1]) / 16383.0;
-    else if (type == 'n') {
-      if (c == 0x80 || b[2] == 0) return true;
-      CParam p = fModel.param(m.target);
-      v = p.norm > 0.5 ? 0 : 1;  // a pad or key toggles
-    } else if (m.relative) {
-      const int raw = b[2], dl = raw < 64 ? raw : raw - 128;
-      v = std::clamp(fModel.param(m.target).norm + dl / 127.0, 0.0, 1.0);
-    } else {
-      v = b[2] / 127.0;
-    }
-    fModel.setParam(m.target, v);
-    return true;
-  }
-  return false;
-}
-
-void Hub::saveMaps() {
-  if (!fPrefs) return;
-  frame::Json a = frame::Json::array();
-  for (auto& m : fMaps) {
-    frame::Json j = frame::Json::object();
-    j.set("dev", m.dev).set("type", std::string(1, m.type)).set("ch", m.ch).set("num", m.num).set("target", m.target);
-    if (m.relative) j.set("rel", true);
-    a.push(j);
-  }
-  fPrefs->set("midi.maps", a);
-}
-
-void Hub::loadMaps() {
-  if (!fPrefs) return;
-  frame::Json a = fPrefs->get("midi.maps");
-  for (auto& j : a.a) {
-    Mapping m;
-    m.dev = j.get("dev", "*");
-    const std::string t = j.get("type", "c");
-    m.type = t.empty() ? 'c' : t[0];
-    m.ch = (int)j.getNum("ch");
-    m.num = (int)j.getNum("num");
-    m.target = j.get("target");
-    if (auto* r = j.find("rel")) m.relative = r->boolean();
-    if (!m.target.empty()) fMaps.push_back(m);
-  }
+  return fMaps.input(dev, type, b[0] & 15, type == 'p' ? 0 : b[1], type == 'p' ? (d2 << 7) | b[1] : c == 0x80 ? 0 : d2);
 }
 
 std::string Hub::status() const {
   if (!fMidi) return "MIDI is not available on this system yet";
   if (!fMidi->error().empty()) return fMidi->name() + " could not start: " + fMidi->error();
+  if (fStopped) return "All controllers are stopped: Fortuan ignores MIDI controllers and sends them nothing.";
   int on = 0;
   bool push = false;
   for (auto& d : fDevs) {

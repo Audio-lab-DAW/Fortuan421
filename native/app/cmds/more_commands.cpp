@@ -186,9 +186,14 @@ void needSong(AppCore& app) { app.ui().notify("Open a song first", 0); }
 
 int addInstrumentTrack(AppCore& app, const std::string& type) {
   const dev::DeviceDef* d = dev::Catalog::get().inst(type);
+  return d ? addInstrumentTrack(app, type, dev::newInst(*d)) : -1;
+}
+
+int addInstrumentTrack(AppCore& app, const std::string& type, const Value& inst) {
+  const dev::DeviceDef* d = dev::Catalog::get().inst(type);
   if (!d || !songOf(app)) return -1;
   Value t = trackShell("inst", d->name, "#7a8bff");
-  t = fm::objWith(t, fm::key("inst"), dev::newInst(*d));
+  t = fm::objWith(t, fm::key("inst"), inst);
   return insertTrack(app, t, app.arrangement()->selTrack, "Add an instrument track");
 }
 

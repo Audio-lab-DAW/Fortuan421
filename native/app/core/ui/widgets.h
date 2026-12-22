@@ -187,6 +187,7 @@ class NumberField : public View {
   bool canFocus() const override { return true; }
   void focusChanged() override;
   bool editing() const { return fEditing; }
+  std::string describe() const override { return "number"; }
   void themeChanged() override { fP.reset(); }
 
  private:

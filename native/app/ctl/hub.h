@@ -8,8 +8,10 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
+#include "ctl/maps.h"
 #include "ctl/midi.h"
 #include "ctl/model.h"
 
@@ -37,15 +39,10 @@ struct Device {
   bool isVirtual = false;
   bool on = false;
   std::unique_ptr<Surface> s;  // set while on
-};
-
-// MIDI learn: one control of one device moves one parameter.
-struct Mapping {
-  std::string dev;     // device name, "*" = any
-  char type = 'c';     // 'c' CC, 'n' note, 'p' pitch bend
-  int ch = 0, num = 0;
-  std::string target;  // parameter id (ctl::Model::param)
-  bool relative = false;  // endless encoder (two's complement)
+  std::string halt;            // why it was stopped by itself: "loop" (what we sent came straight back), "flood"
+  // the guard's count of the last second
+  double t0 = -10;
+  int count = 0, echoes = 0;
 };
 
 class Hub {
@@ -55,6 +52,7 @@ class Hub {
   ~Hub();
 
   MidiSystem* midi() { return fMidi.get(); }
+  void setMidi(std::unique_ptr<MidiSystem> m);  // another MIDI system (tests: a VirtualMidi in the whole app)
   Model& model() { return fModel; }
   frame::Prefs* prefs() { return fPrefs; }
   double now() const { return fClock(); }
@@ -63,7 +61,11 @@ class Hub {
   const std::vector<std::unique_ptr<Device>>& devices() const { return fDevs; }
   Device* find(const std::string& name);
   void setOn(const std::string& name, bool on);  // the user's switch (remembered in prefs)
-  void stopAll();                                // every controller off (command ctl.stopAll)
+  void stopAll(bool stop = true);                // nothing is read or sent, also after a restart (command ctl.stopAll)
+  bool stopped() const { return fStopped; }
+  // a control surface gets the values of what it moves back (motor faders, LED rings). Off until the user says so
+  bool surface(const std::string& name) const;
+  void setSurface(const std::string& name, bool on);
   class Push1* push();                           // the first Push 1 that is on, or null
 
   // timed work: the AppCore calls tick() when the wake it asked for comes due
@@ -74,12 +76,15 @@ class Hub {
 
   void appChanged();  // the song or a selection changed: controllers repaint (only what differs is sent)
 
-  // ---- MIDI learn
-  void learn(const std::string& target);  // the next control moved on any device is bound to target ("" = cancel)
-  const std::string& learning() const { return fLearn; }
-  const std::vector<Mapping>& maps() const { return fMaps; }
-  void unmap(const std::string& target);
-  bool learnInput(const std::string& dev, const uint8_t* b, size_t n);  // learn / mapped controls (profiles call it first)
+  void appChangedSoon();  // the same on the next frame, once for many changes (safe while a controller's message is handled)
+
+  Maps& maps() { return fMaps; }  // what each control moves, MIDI learn
+  bool learnInput(const std::string& dev, const uint8_t* b, size_t n);  // learn / mapped controls (every message goes here first)
+
+  // the last message of any device, for the Controllers window (onActivity is set only while it is open)
+  struct Last { std::string dev; char type = 0; int ch = 0, num = 0, val = 0; } last;
+  std::function<void()> onActivity;
+  std::function<void(const std::string&)> say;  // a line for the user (linked, a device was stopped)
 
   std::function<void()> onChanged;   // device list, on/off or a mapping changed (Controllers window repaints)
   std::string status() const;        // one line: "Core MIDI: 2 devices, Push 1 on"
@@ -87,8 +92,10 @@ class Hub {
  private:
   void message(const std::string& inId, const uint8_t* b, size_t n);
   void startSurface(Device& d);
-  void saveMaps();
-  void loadMaps();
+  void stopSurface(Device& d);
+  bool guard(Device& d, const uint8_t* b, size_t n);  // true = drop it: an echo of what we sent, or the device was stopped
+  void send(const std::string& outId, const uint8_t* b, size_t n);
+  void feedback(double t);
   bool autoOn(const Device& d) const;
 
   std::unique_ptr<MidiSystem> fMidi;
@@ -96,9 +103,12 @@ class Hub {
   frame::Prefs* fPrefs;
   std::function<double()> fClock;
   std::vector<std::unique_ptr<Device>> fDevs;
-  std::vector<Mapping> fMaps;
-  std::string fLearn;
+  Maps fMaps;
+  std::unordered_map<uint32_t, double> fEcho;  // short messages sent, and when
+  bool fStopped = false;
+  double fFbAt = -1, fFbDue = -1;  // mapping feedback: the last time, the next time
   double fAsked = -1;
+  double fStale = -1;  // appChangedSoon(): when it was asked
 };
 
 // The Push 1 Live Port (not the User Port, not Push 2/3); a virtual port never counts as one.

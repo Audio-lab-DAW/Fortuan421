@@ -488,6 +488,14 @@ void Song::setTrackKey(int track, const char* key, Value v) {
   t.commit();
 }
 void Song::setTrackFlag(int track, const char* key, bool on) { setTrackKey(track, key, Value::boolean(on)); }
+void Song::setTop(const char* key, Value v, const char* label) {
+  const fm::KeyId k = fm::key(key);
+  if (v.isNull() && !fStore.root().find(k)) return;
+  fm::Tx t = fStore.begin(label);
+  if (v.isNull()) t.erase({}, k);
+  else t.set({fm::Seg::key(k)}, std::move(v));
+  t.commit();
+}
 void Song::setBpm(double b) {
   fm::Tx t = fStore.begin("Tempo");
   t.set({fm::Seg::key(fm::key("bpm"))}, Value::num(std::clamp(b, 20.0, 999.0)));

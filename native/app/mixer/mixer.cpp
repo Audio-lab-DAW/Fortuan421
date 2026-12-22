@@ -584,6 +584,17 @@ void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
   if (hovered() && !master()) c->drawRect(gripRect().makeInset(1, 0), fillP(withAlpha(th.accent, fDrag == Grip ? 0.7f : 0.25f)));
 }
 
+void MixerStrip::knobSpots(std::vector<KnobSpot>& out) const {
+  if (master()) { if (!fFader.isEmpty()) out.push_back({"ms", fFader}); return; }
+  song::Song* S = fP->song();
+  if (!S || !trk()) return;
+  const std::string t = "t:" + trk()->id + ":";
+  if (!fFader.isEmpty()) out.push_back({t + "vol", fFader});
+  if (!fPan.isEmpty()) out.push_back({t + "pan", fPan});
+  const std::vector<int> rets = returnsFor(S, fTrack);
+  for (int i = 0; i < fSendRows && i < (int)rets.size(); ++i) out.push_back({t + "sd-" + S->tracks[rets[i]].id, sendRect(i)});
+}
+
 bool MixerStrip::touch(const char* k, double v, bool commit) {
   ArrangeScreen* A = fP->screen();
   song::Song* S = fP->song();

@@ -1,64 +1,113 @@
-// Fortuan Native (task NUI stage 12): ctl::Model over the open song (stage 6's ArrangeScreen: song + engine). Notes go to
-// the engine's live queue; transport, tempo, mute / solo and meters are the arrangement's. What the song layer does not
-// own yet (selection, arm, the key, volume / pan changes until the Mixer stage) is kept here, so the Push works today.
+// Fortuan Native (task NUI stage 12, made whole 22 Dec 2026): ctl::Model over the open song. Everything a controller does is
+// the app's own action: knobs turn through ArrangeScreen::turnKnob (automation, modulators, one undo step per turn), the
+// selection, arm button, Mixer, clip launcher, key and undo are the ones on the screen, notes also go to Capture.
 #pragma once
+#include <functional>
 #include <map>
-#include <set>
 
 #include "ctl/model.h"
+#include "value.h"
 
 namespace fn::ui { class ArrangeScreen; }
+namespace fn::song { struct Knob; }
 
 namespace fn::ctl {
 
 class SongModel : public Model {
  public:
   explicit SongModel(ui::ArrangeScreen& arr) : fArr(arr) {}
+
+  // what only the app (AppCore) knows
+  struct App {
+    std::function<void(const std::string& id)> run;      // a command of the registry
+    std::function<bool(const std::string& id)> on;       // its checked state
+    std::function<bool()> recording;
+    std::function<void(const std::string& type, const fm::Value& inst)> addInstrument;  // a new track after the selected one, in its group
+    std::function<void(const std::string& text)> notify;
+    std::function<void(const std::string& kind, int first, int count, int device)> focus;
+  } app;
+
   std::vector<CTrack> tracks() override;
-  void liveTracks(std::vector<std::string>& ids);  // task SPB: the tracks the controllers play: armed and selected
   int selectedTrack() override;
-  void selectTrack(int i) override { fSel = i; fPicked = true; }
+  void selectTrack(int i) override;
   void setArm(int i, bool on) override;
   void setMute(int i, bool on) override;
   void setSolo(int i, bool on) override;
+  void newTrack() override;
   CParam param(const std::string& id) override;
-  void setParam(const std::string& id, double norm) override { fVals[id] = norm; }
+  void setParam(const std::string& id, double norm) override;
+  void gestureBegin(const std::string& id) override;
+  void gestureEnd(const std::string& id) override;
+  std::string paramLabel(const std::string& id) override;
+  std::string paramText(const std::string& id, double norm) override;
+  std::string songMaps() override;
+  void setSongMaps(const std::string& json) override;
   std::vector<CDevice> devices(int track) override;
   void note(int track, bool on, int pitch, float vel) override;
   void pressure(int track, int pitch, float v) override;
   void bend(int track, float v) override;
   void cc(int track, int num, float v) override;
-  int keyRoot() override { return fRoot; }
-  std::string scaleName() override { return fScale; }
+  int keyRoot() override { syncKey(); return fRoot; }
+  std::string scaleName() override;
   std::vector<int> scale() override;
   std::vector<std::string> scaleNames() override;
-  void setKey(int root, const std::string& s) override { fRoot = root; fScale = s; }
+  void setKey(int root, const std::string& s) override;
   bool playing() override;
+  bool recording() override { return app.recording && app.recording(); }
   void play() override;
   void stop() override;
+  void record() override { run("transport.record"); }
   double beat() override;
   void setBeat(double b) override;
   double bpm() override;
   void setBpm(double b) override;
+  bool metronome() override { return app.on && app.on("transport.metronome"); }
+  void setMetronome(bool on) override { if (on != metronome()) run("transport.metronome"); }
+  bool loop() override;
+  void setLoop(bool on) override;
+  void undo() override { run("edit.undo"); }
+  void redo() override { run("edit.redo"); }
+  void duplicate() override { run("clip.duplicate"); }
+  void deleteSel() override { run("edit.delete"); }
+  void quantize(int perBeat, double amount) override;
   float levelDb(int track) override;
   float masterDb() override;
   std::vector<CDrumPad> drumPads(int track) override;
   std::vector<bool> steps(int track, int pitch, int count, double stepBeats, int* playStep) override;
   void setStep(int track, int pitch, int step, double stepBeats, bool on, float vel) override;
   midiwin::Hub* chordMatch() override;
-  bool mixerOpen() override { return fMixer; }
-  void openMixer(bool o) override { fMixer = o; }
+  bool mixerOpen() override;
+  void openMixer(bool o) override;
+  int scenes() override;
+  Slot slot(int track, int scene) override;
+  uint32_t slotColor(int track, int scene) override;
+  void launch(int track, int scene) override;
+  void launchScene(int scene) override;
+  void stopTrack(int track) override;
+  CList browse(int kind, int level, const std::vector<int>& path) override;
+  std::vector<int> browseStart(int kind, int device, int row) override;
+  void browseAdd(int kind, const std::vector<int>& path) override;
+  void browsePreview(int kind, const std::vector<int>& path) override;
+  void browseCancel() override;
+  void focus(const std::string& kind, int first, int count, int device) override { if (app.focus) app.focus(kind, first, count, device); }
+
+  static std::string pid(const std::string& id);  // the Push's "hd:<track>" / "hp:<track>" -> song/knobs.h ids
 
  private:
+  void run(const char* id) { if (app.run) app.run(id); }
+  void syncKey();                              // the piano roll's key, when it has one
+  std::string sceneId(int row);
   std::string idOf(int i);
   std::string stepClip(int track, bool make);  // the MIDI clip the step lane edits ("" none)
+  bool applyPreset(const std::vector<int>& path, bool live);
   ui::ArrangeScreen& fArr;
-  int fSel = 0, fRoot = 0;
-  bool fPicked = false;  // a controller chose a track (until then its selection is only the default)
-  std::string fScale = "major";
-  std::set<std::string> fArmed;
-  std::map<std::string, double> fVals;
-  bool fMixer = false;
+  int fRoot = 0, fScale = 1;                   // fScale: index into pr::scales()
+  // devices(): the last answer, while the song has not changed (asked several times per repaint)
+  uint64_t fDevVersion = 0;
+  std::string fDevTrack;
+  std::vector<CDevice> fDevs;
+  // Browse: the track's device value before the first preset was tried on it
+  struct Try { bool on = false; std::string track; const char* key = "inst"; fm::Value was; size_t steps = 0; } fTry;
 };
 
 }  // namespace fn::ctl

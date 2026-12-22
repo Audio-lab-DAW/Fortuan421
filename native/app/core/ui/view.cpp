@@ -658,6 +658,11 @@ void Window::pointer(const PointerEvent& in) {
     setHover(nullptr);
     return;
   }
+  if (fPressUsed) {
+    if (e.kind == PointerEvent::Up) fPressUsed = false;
+    return;
+  }
+  if (e.kind == PointerEvent::Down && pressFilter && !fCapture && pressFilter(e, p)) { fPressUsed = true; return; }
   if (fCapture && !View::alive(fCapture)) fCapture = nullptr;  // freed without the window hearing of it
   if (fHover && !View::alive(fHover)) fHover = nullptr;
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;

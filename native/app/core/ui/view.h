@@ -134,6 +134,9 @@ class View {
   virtual void themeChanged() {}                 // drop cached text and colours
   virtual bool tick(double now) { return false; }  // animation step; true = keep ticking
   virtual void wake(double now) {}               // a wakeAt() came due
+  // the song knobs this view shows (ids as in song/knobs.h, local rectangles): MIDI learn picks and outlines them
+  struct KnobSpot { std::string pid; SkRect r; };
+  virtual void knobSpots(std::vector<KnobSpot>& out) const {}
   virtual std::string describe() const { return {}; }  // for tests and accessibility later
 
  private:
@@ -230,6 +233,9 @@ class Window {
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
   bool tipsOn = true;  // Settings > General > tooltips
   bool tooltipOpen() const { return fTip != nullptr; }
+  // MIDI learn: while set, a press goes here first; true = used up (with its release)
+  std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
+  View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
@@ -277,6 +283,7 @@ class Window {
   std::vector<Layer> fLayers;
   std::vector<std::unique_ptr<View>> fGrave;
   std::vector<View*> fToasts;
+  bool fPressUsed = false;
   View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
   double fTipDue = -1;
   SkPoint fPtr{-1, -1};
