@@ -850,6 +850,39 @@ ai::SongBridge AppCore::songBridge() {
     return added == 1 ? "Added as the track " + name + " (undo takes it back)."
                       : "Added " + std::to_string(added) + " tracks (" + name + " stems; one undo takes them back).";
   };
+  b.addStems = [this](const std::string& clip, const std::vector<ai::StemPart>& v, const std::string& name, std::string& said) {
+    said.clear();
+    song::Song* s = fArr->song();
+    if (!s || s->empty() || v.empty()) return false;
+    int t = 0, c = 0, first = -1;
+    const bool there = !clip.empty() && s->findClip(clip, t, c);
+    if (there && s->tracks[(size_t)t].frozen) { said = "Unfreeze the track first, then add the stems."; return false; }
+    std::vector<song::Song::Stem> stems;
+    std::string err;
+    for (auto& p : v) {
+      const std::string buf = s->addAudio(*p.L, *p.R, p.rate, err);
+      if (!buf.empty()) stems.push_back({p.name, buf, p.color});
+    }
+    if (stems.empty() || !s->addStems(there ? clip : "", stems, &first)) { said = "Could not add the stems" + (err.empty() ? "." : ": " + err); return false; }
+    fArr->selTrack = first;
+    fArr->edited(true);
+    const std::string n = std::to_string(stems.size()) + (stems.size() == 1 ? " track" : " tracks");
+    said = there ? n + (stems.size() == 1 ? " takes" : " take") + " the place of " + name + ". Undo brings it back."
+                 : "Added " + n + " from the song's start" + (clip.empty() ? "." : ": the clip is no longer there.") + " Undo takes " + (stems.size() == 1 ? "it" : "them") + " back.";
+    return true;
+  };
+  b.hear = [this](const ai::StemPart& p, double at) {
+    song::Engine& e = fArr->engine();
+    e.previewStop();
+    e.previewFrom(p.L, p.R, p.rate, at);
+    return e.previewsPlayed + e.previewStops;
+  };
+  b.hearing = [this](int n) {
+    song::Engine& e = fArr->engine();
+    e.previewing();
+    return e.previewsPlayed + e.previewStops == n;
+  };
+  b.hush = [this] { fArr->engine().previewStop(); };
   return b;
 }
 

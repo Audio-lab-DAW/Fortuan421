@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <set>
 #include <functional>
 #include <string>
 #include <thread>
@@ -13,6 +14,7 @@
 #include "arrange/warp_bar.h"
 #include "arrange/audio_bar.h"
 #include "spectral/view.h"
+#include "ai/ai.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
@@ -567,6 +569,75 @@ void testAudio(Rig& R) {
   R.run("c1", "Split into stems…");
   R.settle();
   check(!R.app->ui().layers().empty(), "Split into stems opens");
+}
+
+// the chosen stems of a clip take its place: its times, its track's level; one undo step
+void testStems(Rig& R) {
+  auto split = [&](const std::string& id) {
+    R.run(id, "Split into stems…");
+    R.settle();
+    R.app->ai()->lastSplitInfo.clear();
+    if (auto* b = static_cast<ui::Button*>(R.findTop("Quick (sketch)"))) b->onClick();
+    if (auto* b = static_cast<ui::Button*>(R.findTop("Split"))) b->onClick();
+    return R.until([&] { return R.findTop("lane Original") != nullptr; });
+  };
+  auto only = [&](std::set<std::string> want) {
+    for (const char* n : {"Drums", "Bass", "Vocals", "Other"}) {
+      auto* t = static_cast<ui::Toggle*>(R.findTop(std::string("lane ") + n)->parent()->children()[0].get());
+      if (t->on() != (want.count(n) > 0)) { t->setOn(!t->on()); t->onChange(t->on()); }
+    }
+    auto* b = static_cast<ui::Button*>(R.findTop(want.size() == 1 ? "Add 1 track" : "Add " + std::to_string(want.size()) + " tracks"));
+    check(b != nullptr, "the add button counts " + std::to_string(want.size()));
+    if (b) b->onClick();
+    R.settle();
+  };
+  // c3 of the beat: starts at 8, 4 long, from 2 beats into its audio; c1 stays, so the track stays
+  R.fresh();
+  R.S->setTrackValue(0, "vol", .5, false);
+  R.A->edited();
+  size_t n = R.S->tracks.size(), steps = R.S->history().undoSteps().size();
+  check(split("c3") && R.S->tracks.size() == n, "splitting a clip adds nothing by itself");
+  R.shot("stems-listen");
+  only({"Drums", "Other"});
+  R.shot("stems-added");
+  bool ok = R.S->tracks.size() == n + 2 && R.S->tracks[0].id == "t1" && R.S->tracks[0].clips.size() == 1 && !R.clip("c3") && R.S->tracks[1].name == "Drums" && R.S->tracks[2].name == "Other";
+  for (size_t i = 1; ok && i < 3; ++i) {
+    const song::Track& t = R.S->tracks[i];
+    const song::Clip& c = t.clips.at(0);
+    ok = t.clips.size() == 1 && c.start == 8 && c.len == 4 && c.off == 2 && std::fabs(c.dur - 4) < 1e-6 && std::fabs(t.vol - .5) < 1e-6 && R.S->audio.at(c.buf).sr == 48000 &&
+         R.S->audio.at(c.buf).len == 4 * 48000;
+  }
+  check(ok, "the two chosen stems lie under the track where the clip was, at its level, and the clip is gone");
+  check(R.S->history().undoSteps().size() == steps + 1 && R.A->undo() && R.S->tracks.size() == n && R.clip("c3"), "one undo brings the clip back");
+  // a clip alone on its track: the track goes too, in the same undo step
+  R.fresh();
+  R.S->deleteClips({"c4"});
+  R.A->edited();
+  steps = R.S->history().undoSteps().size();
+  check(split("c2"), "the tune is split");
+  only({"Other"});
+  check(R.S->tracks.size() == n && R.S->trackIndex("t2") < 0 && R.S->tracks[1].name == "Other" && R.S->tracks[1].clips.size() == 1, "nothing else on the track: the stem takes its place");
+  check(R.S->history().undoSteps().size() == steps + 1 && R.A->undo() && R.S->trackIndex("t2") == 1 && R.clip("c2"), "one undo brings the track back");
+  // a repeated clip goes as one
+  R.S->repeatClip("c2", 24, false);
+  R.A->edited();
+  const size_t reps = R.S->chainOf("c2").size();
+  check(split("c2"), "the repeated tune is split");
+  only({"Other"});
+  check(reps > 1 && R.S->tracks[1].name == "Other" && R.S->tracks[1].clips.size() == reps && R.S->chainOf(R.S->tracks[1].clips[0].id).size() == reps, "a repeated clip goes with all its repeats");
+  // the clip is deleted while the window is open: the stems are not lost
+  R.fresh();
+  check(split("c3"), "split again");
+  R.S->deleteClips({"c3"});
+  R.A->edited();
+  only({"Drums"});
+  check(R.S->tracks.size() == n + 1 && R.S->tracks.back().name == "Drums" && R.S->tracks.back().clips[0].start == 0, "the clip is gone meanwhile: the stem is a new track from the start");
+  // Escape closes: nothing is added
+  R.fresh();
+  check(split("c1"), "split once more");
+  R.closeAll();
+  R.settle();
+  check(R.S->tracks.size() == n && R.clip("c1"), "closing the window adds nothing");
 }
 
 void testShared(Rig& R) {
@@ -1148,6 +1219,7 @@ int main(int argc, char** argv) {
       testMidi(R);
       testAudio(R);
       testShared(R);
+      testStems(R);
       testWindows(R);
       testAddAudio(R);
       testEditor(R);
