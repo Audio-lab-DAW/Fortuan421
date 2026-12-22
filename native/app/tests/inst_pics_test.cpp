@@ -482,6 +482,17 @@ int main(int argc, char** argv) {
       check(piano->pitchAt(panel()->state(), size(), {11, size().height() - 12}) == 21 && piano->pitchAt(panel()->state(), size(), {size().width() - 12, size().height() - 12}) == 108,
             "piano: the first and the last key");
       check(press(at(size().width() / 2, size().height() - 14)) > 0.002f, "piano: a key is heard");
+      for (const char* k : {"hnoise", "knoise"}) {  // the mechanism's sliders reach the ear in the app, not only in the lab
+        for (const char* o : {"hnoise", "knoise", "dnoise", "pnoise", "room", "board"}) panel()->setValue(o, 0);
+        settle(0.7);
+        const float without = press(at(size().width() / 2, size().height() - 14));
+        settle(0.7);
+        panel()->setValue(k, 100);
+        settle(0.2);
+        const float with = press(at(size().width() / 2, size().height() - 14));
+        check(with > without * 1.1f, std::string("piano: ") + k + " at 100 % is heard over the note (" + std::to_string(without) + " to " + std::to_string(with) + ")");
+        settle(0.7);
+      }
 
       // Mouth Kit: seven pads, their own dials
       open("vxkit", start("vxkit"));
