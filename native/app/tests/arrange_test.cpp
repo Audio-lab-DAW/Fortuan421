@@ -547,6 +547,23 @@ int main(int argc, char** argv) {
   }
   // the ruler locates
   SkRect rr = A->ruler()->winRect();
+  {  // a real double-click: the first click has put the playhead right there
+    for (int n = 1; n <= 2; ++n) {
+      app.pointer({PointerEvent::Down, rr.left() + 300, rr.bottom() - 5, 0, n, 0});
+      app.pointer({PointerEvent::Up, rr.left() + 300, rr.bottom() - 5, 0, n, 0});
+    }
+    check(A->playing(), "a double-click on the ruler plays from there");
+    A->stop();
+    settle(0.1);
+  }
+  {  // the bell's list opens under the bell
+    app.frame().cmds.run("view.notifications");
+    settle(0.1);
+    ui::View* v = app.ui().topLayer();
+    check(v && v->winRect().right() > app.ui().size().width() - 20 && v->winRect().top() < 60, "the notifications open under their button");
+    if (v) app.ui().closeLayer(v);
+    settle(0.1);
+  }
   app.pointer({PointerEvent::Move, rr.left() + 200, rr.centerY()});
   app.pointer({PointerEvent::Down, rr.left() + 200, rr.centerY(), 0, 1, 0});
   app.pointer({PointerEvent::Up, rr.left() + 200, rr.centerY(), 0, 1, 0});
