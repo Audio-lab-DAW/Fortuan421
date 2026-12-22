@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 
+#include "arrange/settings_mark.h"
 #include "ai/ai.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
@@ -476,6 +477,90 @@ void testHints(Rig& r) {
   r.settle();
 }
 
+// the Settings button's moons go round without keeping the display clock busy, and stand still where they should
+void testSettingsMark(Rig& r) {
+  ui::ArrangeScreen* A = r.app->arrangement();
+  ui::Window& W = r.app->ui();
+  ui::SettingsMark& M = *A->settingsMark();
+  auto& P = r.app->frame().prefs;
+  double clock = 5000;
+  const auto real = M.clock;
+  M.clock = [&] { return clock; };
+  const SkRect at = M.winRect();
+  auto picture = [&] {
+    SkBitmap b;
+    b.allocN32Pixels((int)at.width(), (int)at.height());
+    r.surf->readPixels(b, (int)at.left(), (int)at.top());
+    std::vector<SkColor> v;
+    for (int y = 0; y < b.height(); ++y) for (int x = 0; x < b.width(); ++x) v.push_back(b.getColor(x, y));
+    return v;
+  };
+  // the platform's call back, then display frames for as long as the app wants them
+  auto call = [&](int n) {
+    int frames = 0;
+    for (int i = 0; i < n; ++i) {
+      clock += ui::SettingsMark::kStep;
+      r.app->timeUp();
+      for (int k = 0; k < 3; ++k) { r.now += 1 / 60.0; if (r.app->needsFrame(r.now)) { r.app->draw(r.surf->getCanvas(), Rig::W, Rig::H, 1, r.now); ++frames; } }
+    }
+    return frames;
+  };
+  r.app->pointer({PointerEvent::Move, 700, 300, 0, 0, 0});
+  r.settle(2);
+  call(2);
+  const auto was = picture();
+  const double p0 = M.phase();
+  const uint64_t painted = W.stats().framesDrawn;
+  r.host.later = -1;
+  const int frames = call(20);
+  check(picture() != was && std::fabs(M.phase() - p0 - 15) < 0.8, "Settings button: the moons go round, 15 degrees a second");
+  check(frames <= 21 && std::fabs(r.host.later - ui::SettingsMark::kStep) < 0.01, "Settings button: 20 frames a second, the display clock stops in between");
+  check(W.stats().framesDrawn == painted, "Settings button: nothing under the moons is painted again");
+  // the pointer tilts it
+  r.app->pointer({PointerEvent::Move, at.centerX(), at.centerY(), 0, 0, 0});
+  check(M.tilt() == 1 && M.shine() == 0, "Settings button: it tilts under the pointer");
+  r.settle(0.3);
+  r.shot("settings-button-pointer");
+  r.app->pointer({PointerEvent::Move, 700, 300, 0, 0, 0});
+  r.settle(1);
+  check(M.tilt() == 0, "Settings button: flat again when the pointer leaves");
+  r.app->frame().cmds.run("view.settings");
+  call(20);
+  check(M.shine() == 1 && M.tilt() == 1, "Settings button: the sun shines while Settings is open");
+  r.shot("settings-button-open");
+  for (ui::View* l : W.layers()) W.closeLayer(l);
+  call(30);
+  check(M.shine() == 0 && M.tilt() == 0, "Settings button: dark again when Settings is closed");
+  // where it stands still
+  auto still = [&](const char* what) {
+    r.settle(1);
+    call(2);
+    const double p = M.phase();
+    const int n = call(10);
+    check(M.phase() == p && n == 0, std::string("Settings button: still and no frames ") + what);
+  };
+  auto again = [&](const char* what) { const double p = M.phase(); call(10); check(M.phase() != p, std::string("Settings button: moves again ") + what); };
+  P.set("performance.lightest", frame::Json(true));
+  still("in the lightest look");
+  P.set("performance.lightest", frame::Json(false));
+  again("after the lightest look");
+  P.set("look.reduceMotion", frame::Json(true));
+  still("with Fewer animations");
+  P.set("look.reduceMotion", frame::Json(false));
+  again("with animations");
+  r.app->appShown(false);
+  still("behind another app");
+  r.app->appShown(true);
+  again("in front");
+  M.setHidden(true);
+  still("when hidden");
+  M.setHidden(false);
+  r.settle();
+  again("when shown");
+  M.clock = real;
+  r.settle();
+}
+
 // the computer's Reduce motion, Night, OLED care, Focus
 void testComfort(Rig& r) {
   ui::ArrangeScreen* A = r.app->arrangement();
@@ -715,6 +800,7 @@ int main(int argc, char** argv) {
     testKeyWindow(r);
     testPointer(r);
     testHints(r);
+    testSettingsMark(r);
     testComfort(r);
     testPalette(r);
   }

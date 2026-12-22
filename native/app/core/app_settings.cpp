@@ -12,6 +12,7 @@
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
 #include "arrange/measure.h"
+#include "arrange/settings_mark.h"
 #include "arrange/song_grid.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
@@ -120,6 +121,7 @@ void AppCore::applyRates() {
   const bool follow = p.flag("look.systemMotion");  // the computer's own accessibility settings
   ui::Tween::instant = light || p.flag("look.reduceMotion") || (follow && fHost.reduceMotion() == 1);
   dev::Heard::calm = ui::calmFlash = follow && fHost.dimFlashing() == 1;
+  fArr->settingsMark()->turn();  // it stands or goes on
 }
 
 void AppCore::applyLayout() {
