@@ -150,12 +150,27 @@ bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
 // ------------------------------------------------------------------------------------------------- PictureView
 PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) : fD(d), fS(s), fPair(touchPair(d)) {
   width(w).height(h);
+  if (d.inst) fInst = instPic(d.type);
+  if (fInst) return;  // the grab points say what they do themselves
   tip = d.type == "arp" ? "Drag over the bars: how loud each step plays, down to silent. Drag a number under them: that step's transpose (double-click: 0)"
         : fPair.x ? "Drag the picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
 }
 
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
-  drawPicture(c, bounds(), PicArgs{fD, fS, fD.color, x.th, false, live, &x.text});
+  PicArgs args{fD, fS, fD.color, x.th, false, live, &x.text};
+  if (fInst) {
+    SkRRect rr = SkRRect::MakeRectXY(bounds(), 6, 6);
+    c->save();
+    c->clipRRect(rr, true);
+    c->drawColor(0xff07080c);
+    const SkSize z = SkSize::Make(bounds().width(), bounds().height());
+    fInst->paint(c, z, args, fUi);
+    paintHandles(c, z, args, handles(), fHot, fDrag);
+    c->restore();
+    c->drawRRect(rr, line(0x8c000000, 1));
+    return;
+  }
+  drawPicture(c, bounds(), args);
   if (fD.type != "arp" && (fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
     std::string t;
     if (fPair.x) t += fPair.x->label + " " + fPair.x->format(fS.get(fD, fPair.x->k));
@@ -214,7 +229,89 @@ bool PictureView::stepPointer(const PointerEvent& e, SkPoint p) {
   return false;
 }
 
+std::vector<PicHandle> PictureView::handles() const {
+  std::vector<PicHandle> o;
+  if (fInst) fInst->handles(fD, fS, SkSize::Make(bounds().width(), bounds().height()), fUi, o);
+  return o;
+}
+
+void PictureView::sent(const std::vector<std::string>& keys) {
+  invalidate();
+  if (onTouch) for (auto& k : keys) onTouch(k);
+}
+
+// the touch engine: the nearest grab point lights up under the mouse; a drag moves its values; elsewhere a click plays
+bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
+  const SkSize z = SkSize::Make(bounds().width(), bounds().height());
+  std::vector<std::string> keys;
+  if (e.kind == PointerEvent::Down) {
+    if (e.button != 0) return false;
+    if (fUi.draw) {
+      fDrag = fPen = true;
+      if (penDown(fD, fS, fUi, z, p, keys)) sent(keys);
+      return true;
+    }
+    auto hs = handles();
+    const int i = handleAt(hs, p);
+    if (i < 0) {
+      if (!fInst->hear || !onHear) return false;
+      fHeard = true;
+      onHear(fInst->hearPitch, true);
+      return true;
+    }
+    fHeld = hs[i];
+    fHot = fHeld.id;
+    fDrag = true;
+    fLast = p;
+    if (fD.type == "kick") fUi.span = std::max(.12, fS.get(fD, "len") * 1.08);  // the time axis stands still while a dot moves
+    if (onHold) for (auto& k : fHeld.keys) onHold(k, 0);
+    invalidate();
+    return true;
+  }
+  if (e.kind == PointerEvent::Move) {
+    if (fPen) { if (penMove(fD, fS, fUi, z, p, keys)) sent(keys); return true; }
+    if (fHeard) return true;
+    if (fDrag) {
+      const float k = (e.mods & kShift) ? 0.1f : 1.f;  // Shift = fine, as on a dial
+      const SkPoint d{(p.x() - fLast.x()) * k, (p.y() - fLast.y()) * k};
+      const auto was = fS.v;
+      // from the handle's own middle, so it does not jump to the pointer when it was taken at its edge
+      fHeld.set(fS, {fHeld.x + d.x(), (fHeld.look == PicHandle::Line ? fLast.y() : fHeld.y) + d.y()}, d);
+      for (auto& q : fHeld.keys) {
+        const auto a = was.find(q);
+        const auto b = fS.v.find(q);
+        if (b != fS.v.end() && (a == was.end() || a->second != b->second)) keys.push_back(q);
+      }
+      if (!keys.empty()) sent(keys);
+      return true;
+    }
+    auto hs = handles();
+    const int i = handleAt(hs, p);
+    const std::string hot = i < 0 ? "" : hs[i].id;
+    if (hot != fHot) { fHot = hot; invalidate(); }
+    return false;
+  }
+  if (e.kind != PointerEvent::Up) return false;
+  if (fHeard) { fHeard = false; onHear(fInst->hearPitch, false); return true; }
+  if (!fDrag) return false;
+  fDrag = false;
+  if (fPen) {
+    fPen = false;
+    const bool more = penUp(fD, fS, fUi, keys);
+    if (more) sent(keys);
+    keys.assign(1, fD.type == "kick" ? "drawn" : "fd");  // the kick is made anew; the Fractal has been playing it all along
+    sent(keys);
+  } else {
+    fUi.span = 0;
+    if (onHold) for (auto& k : fHeld.keys) onHold(k, 2);
+  }
+  if (fD.type == "kick" && onHear) { onHear(fInst->hearPitch, true); onHear(fInst->hearPitch, false); }  // hear what changed
+  invalidate();
+  return true;
+}
+
 bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
+  if (fInst) return handlePointer(e, p);
   if (fD.type == "arp" && fS.steps.size() == 16) return stepPointer(e, p);
   if (fD.type == "eq") {  // the band editor
     SkRect in = eqmap::inner(bounds());
@@ -420,8 +517,16 @@ void DevicePanel::build() {
   // ---- body: picture | parameters
   fBody = add<View>();
   fBody->row().padding(6).gap(6).alignItems(3);
-  fPic = fBody->add<PictureView>(fD, fS, fD.type == "eq" ? 300 : kPicW, kPicH);
-  fPic->onTouch = [this](const std::string& k) { sync(); emit(k); };
+  const InstPic* ip = fD.inst ? instPic(fD.type) : nullptr;
+  fPic = fBody->add<PictureView>(fD, fS, fD.type == "eq" ? 300 : ip ? ip->width : kPicW, kPicH);
+  fPic->onTouch = [this](const std::string& k) {
+    if (fPic->inst() && !fS.preset.empty()) fS.preset.clear();
+    if (k == "pc" || k == "ac") { sync(); return; }  // the pen is still down: the kick is made anew when it lifts
+    sync();
+    emit(k);
+  };
+  fPic->onHold = [this](const std::string& k, int phase) { if (fHost && fHost->touch) fHost->touch(fS, k, phase); };
+  fPic->onHear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(pitch, on); };
   fPic->onSteps = [this] { fS.preset.clear(); if (fPresetLabel) fPresetLabel->setText(presetText()); emit("steps"); };
   if (wantsLive()) {  // stage 9b: a level meter at the picture's right edge (drawn in the window's one meter pass)
     fPic->live = &fLive;
@@ -471,6 +576,7 @@ void DevicePanel::build() {
   top->add<IconButton>(IconButton::Next, [this] { stepPreset(1); }, "Next preset");
   fTabsBar = topRow->add<View>();
   fTabsBar->row().gap(2).shrink(0);
+  if (fPic->inst() && fPic->inst()->pen) buildPen(topRow);
   // the modulators (Map) at the card's top right, where the web device had its eye / pin buttons
   topRow->add<View>()->grow(1);  // pushes the rest to the right; the card is as wide as the row needs
   topRow->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
@@ -553,9 +659,17 @@ void DevicePanel::build() {
             b->onClick = [this, ch, b] {
               std::vector<ui::MenuItem> items;
               for (auto& [v, l] : ch->opts) {
-                ui::MenuItem m{l, [this, ch, v = v] { fS.s[ch->k] = v; sync(); emit("c:" + ch->k); }};
+                ui::MenuItem m{l, [this, ch, v = v] {
+                  if (ch->presets()) {  // the instrument's preset list
+                    for (int i = 0; i < (int)fD.presets.size(); ++i) if (fD.presets[i].id == v) applyPreset(i);
+                    return;
+                  }
+                  fS.s[ch->k] = v;
+                  sync();
+                  emit("c:" + ch->k);
+                }};
                 m.check = true;
-                m.checked = fS.s[ch->k] == v;
+                m.checked = (ch->presets() ? fS.preset : fS.s[ch->k]) == v;
                 items.push_back(m);
               }
               SkRect r = b->winRect();
@@ -572,6 +686,40 @@ void DevicePanel::build() {
   sync();
   auto it = shownMemo().find(fS.id);
   if (it != shownMemo().end()) { fShowVis = it->second & 1; fShowPar = it->second & 2; applyShown(); }
+}
+
+void DevicePanel::buildPen(View* top) {
+  View* row = top->add<View>();
+  row->row().gap(2).shrink(0);
+  if (fPic->inst()->modes) {
+    Button* m[2];
+    for (int i = 0; i < 2; ++i) {
+      m[i] = row->add<Button>(i ? "Amp" : "Pitch");
+      m[i]->tip = i ? "The picture shows and shapes the kick's level" : "The picture shows and shapes the kick's pitch";
+    }
+    m[0]->setOn(true);
+    auto pick = [this, a = m[0], b = m[1]](bool amp) {
+      fPic->ui().amp = amp;
+      a->setOn(!amp);
+      b->setOn(amp);
+      sync();
+    };
+    m[0]->onClick = [pick] { pick(false); };
+    m[1]->onClick = [pick] { pick(true); };
+  }
+  auto* draw = row->add<Button>("Draw");
+  draw->toggles();
+  draw->tip = fD.type == "kick" ? "Draw the curve on the picture. Without it, drag the dots"
+                                : "Draw anything from left to right on the picture and it is played as you draw. Without it, drag the dots and lines";
+  draw->onClick = [this, draw] { fPic->ui().draw = draw->on(); fPic->invalidate(); };
+  fPenReset = row->add<Button>("Reset", [this] {
+    std::vector<std::string> keys;
+    if (!penReset(fD, fS, fPic->ui(), keys)) return;
+    fS.preset.clear();
+    sync();
+    emit("drawn");
+  });
+  fPenReset->tip = "Forget what was drawn: the dials set the curve again";
 }
 
 void DevicePanel::sidechainMenu() {
@@ -739,7 +887,7 @@ void DevicePanel::sync() {
   }
   for (auto& [k, b] : fChoices) {
     const ChoiceDef* ch = fD.choice(k);
-    std::string v = fS.s.count(k) ? fS.s.at(k) : "";
+    std::string v = ch->presets() ? fS.preset : fS.s.count(k) ? fS.s.at(k) : "";
     if (ch->check) b->setOn(v == "1" || v == "true");
     else {
       std::string shown = ch->label;

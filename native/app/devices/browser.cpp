@@ -59,7 +59,7 @@ class GroupRow : public View {  // a group in the left list: colour dot, name, c
 // ------------------------------------------------------------------------------------------------- DeviceCard
 DeviceCard::DeviceCard(const DeviceDef& d, float w, float h) : fD(d), fS(DeviceState::fresh(d, "card")) {
   width(w).height(h);
-  if (!d.presets.empty()) fS.apply(d, d.presets[0]);
+  if (!d.inst && !d.presets.empty()) fS.apply(d, d.presets[0]);
   tip = d.desc;
 }
 

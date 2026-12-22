@@ -9,6 +9,7 @@
 
 #include "core/ui/resources.h"
 #include "frame/json.h"
+#include "json.h"
 
 namespace fn::dev {
 using frame::Json;
@@ -279,9 +280,35 @@ const Catalog& Catalog::get() {
   static Catalog c = [] {
     Catalog k;
     if (auto* b = res::find("devices/catalog.json")) k.load(std::string((const char*)b->data, b->size));
+    if (auto* b = res::find("devices/inst_presets.json")) k.loadInstPresets(std::string_view((const char*)b->data, b->size));
     return k;
   }();
   return c;
+}
+
+// {"saw":{"def":id,"new":{..},"list":[{"id","name","g","p":{..}}]}}: the instruments' presets and what a new one starts with
+bool Catalog::loadInstPresets(std::string_view text) {
+  fm::Value j;
+  std::string err;
+  if (!fm::json::read(text, j, err)) return false;
+  for (auto& d : fInst) {
+    fm::Value t = j.get(d.type);
+    if (!t.isObj()) continue;
+    d.start = t.get("new");
+    d.startId = std::string(t.get("def").str());
+    fm::Value L = t.get("list");
+    d.presets.clear();
+    for (size_t i = 0; i < L.size(); ++i) {
+      fm::Value x = L.at(i);
+      Preset p;
+      p.id = std::string(x.get("id").str());
+      p.name = std::string(x.get("name").str());
+      p.folder = std::string(x.get("g").str());
+      p.full = x.get("p");
+      d.presets.push_back(std::move(p));
+    }
+  }
+  return true;
 }
 
 const DeviceDef* Catalog::fx(const std::string& t) const {
@@ -320,7 +347,7 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
   s.type = d.type;
   s.inst = d.inst;
   for (auto& p : d.params) s.v[p.k] = p.def;
-  for (auto& c : d.choices) s.s[c.k] = c.check ? "0" : (c.opts.empty() ? "" : c.opts[0].first);
+  for (auto& c : d.choices) if (!c.presets()) s.s[c.k] = c.check ? "0" : (c.opts.empty() ? "" : c.opts[0].first);
   if (d.type == "eq")  // the page's new Pro EQ (index.html, type==='eq' p.bands)
     s.bands = {{"highpass", 30, .7, 0, false}, {"lowshelf", 120, .7, 0, true}, {"peaking", 400, 1, 0, true},
                {"peaking", 1500, 1, 0, true}, {"peaking", 5000, 1, 0, true}, {"highshelf", 10000, .7, 0, true},
@@ -329,12 +356,57 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
   return s;
 }
 
+// numbers and texts of the state (bools as 0/1 numbers); an instrument keeps its other parts as they are
+void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view skip) {
+  const fm::ObjRep* r = o.obj();
+  if (!r) return;
+  for (uint32_t i = 0; i < r->size(); ++i) {
+    const std::string& k = fm::keyText(r->keyAt(i));
+    if (k == skip || k.empty() || k[0] == '_') continue;
+    const fm::Value& x = r->valAt(i);
+    if (const ChoiceDef* c = d.choice(k); c && c->check) {  // an on/off box: "1" / "0" here, a bool in the song
+      s[k] = (x.isBool() && x.boolean()) || (x.isNum() && x.num() != 0) || x.str() == "1" || x.str() == "true" ? "1" : "0";
+      continue;
+    }
+    if (x.isNum() && d.choice(k) && !d.param(k)) {
+      char b[40];
+      std::snprintf(b, sizeof b, "%.9g", x.num());
+      s[k] = b;
+      nums.insert(k);
+    } else if (x.isNum()) v[k] = x.num();
+    else if (x.isBool()) { v[k] = x.boolean() ? 1 : 0; bools.insert(k); }
+    else if (x.isStr()) s[k] = std::string(x.str());
+    else if (inst && !(type == "kick" && (k == "pc" || k == "ac"))) nest[k] = x;  // the kick's curves: song_link
+  }
+}
+
+bool DeviceState::same(const DeviceState& o) const {
+  if (v != o.v || s != o.s || curves != o.curves || nest.size() != o.nest.size()) return false;
+  for (auto a = nest.begin(), b = o.nest.begin(); a != nest.end(); ++a, ++b)
+    if (a->first != b->first || !a->second.sameNode(b->second)) return false;
+  return true;
+}
+
 void DeviceState::apply(const DeviceDef& d, const Preset& p) {
+  if (p.full.isObj()) {
+    curves.clear();
+    if (type == "crk") { s["fd"].clear(); v["cd"] = 0; }
+    read(d, p.full, "preset");
+    s[type == "kick" ? "kp" : "ipk"] = p.id;
+    preset = p.id;
+    return;
+  }
   for (auto& [k, x] : p.num)
     if (auto* q = d.param(k)) v[k] = std::clamp(x, std::min(q->lo, q->hi), std::max(q->lo, q->hi));
   for (auto& [k, x] : p.text) s[k] = x;
   if (p.hasBands) bands = p.bands;
   if (!p.steps.empty()) for (size_t i = 0; i < steps.size(); ++i) steps[i] = p.steps[i % p.steps.size()];
+  curves.clear();  // a preset forgets what was drawn (Kick designer, Fractal)
+  if (type == "crk") {
+    if (s.count("fd") && !p.text.count("fd")) s["fd"].clear();
+    if (auto c = p.num.find("cd"); c != p.num.end()) v["cd"] = c->second;
+    else if (v.count("cd")) v["cd"] = 0;
+  }
   preset = p.id;
 }
 

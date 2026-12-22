@@ -4,10 +4,13 @@
 // One panel engine (panel.h) builds every device from this description; only the picture is per family (pictures.h).
 #pragma once
 #include <map>
+#include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "include/core/SkColor.h"
+#include "value.h"
 
 namespace fn::dev {
 
@@ -24,6 +27,7 @@ struct ChoiceDef {
   std::string k, label;
   bool check = false;                                    // an on/off box instead of a list
   std::vector<std::pair<std::string, std::string>> opts;  // value, shown text
+  bool presets() const { return k == "ipre" || k == "kpre"; }  // the instrument's preset list, not a setting
 };
 
 struct Section {                  // a named group of parameters (and choices) shown together
@@ -59,6 +63,7 @@ struct Preset {
   std::vector<Band> bands;  // Pro EQ presets
   bool hasBands = false;
   std::vector<Step> steps;  // Arpeggiator presets
+  fm::Value full;           // an instrument's preset: its settings as the song keeps them (drum pads, Grid patch...)
 };
 
 enum class Family {
@@ -76,6 +81,8 @@ struct DeviceDef {
   std::vector<ChoiceDef> choices;
   std::vector<Tab> tabs;          // always >= 1 (made by the layout rule when the page has none)
   std::vector<Preset> presets;
+  fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
+  std::string startId;
   const ParamDef* param(const std::string& k) const;
   const ChoiceDef* choice(const std::string& k) const;
 };
@@ -84,6 +91,7 @@ class Catalog {
  public:
   static const Catalog& get();  // the compiled-in catalog (parsed once)
   bool load(const std::string& json);  // tests
+  bool loadInstPresets(std::string_view json);
   const DeviceDef* fx(const std::string& type) const;
   const DeviceDef* inst(const std::string& type) const;
   const DeviceDef* find(const std::string& type, bool inst) const { return inst ? this->inst(type) : fx(type); }
@@ -114,11 +122,17 @@ struct DeviceState {
   std::string preset;  // preset id last applied ("" = own settings)
   std::vector<Band> bands;  // Pro EQ
   std::vector<Step> steps;  // Arpeggiator: always 16
+  std::map<std::string, std::vector<std::pair<double, double>>> curves;  // Kick designer: drawn pitch "pc" and level "ac"
+  std::map<std::string, fm::Value> nest;  // an instrument's parts that are no number or text (pads, vp, g, loop)
+  std::set<std::string> bools;            // keys the song keeps as true / false
+  std::set<std::string> nums;             // choices the song keeps as a number (Venom's waves)
   std::string keySrc;       // the track the device listens to (sidechain, track_pick.h); "" = its own sound
   bool keyPre = true;       // it listens before that track's fader (p.sc.tap "fx"), so a muted track still drives it
   double get(const DeviceDef& d, const std::string& k) const;  // value or the parameter's default
   static DeviceState fresh(const DeviceDef& d, const std::string& id);  // defaults + the first preset's choices
   void apply(const DeviceDef& d, const Preset& p);
+  void read(const DeviceDef& d, const fm::Value& o, std::string_view skip);  // an object of the song into v, s, nest
+  bool same(const DeviceState& o) const;  // the same settings (id, on/off and preset name aside)
 };
 
 }  // namespace fn::dev

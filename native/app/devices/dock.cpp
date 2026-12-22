@@ -41,7 +41,9 @@ DevicesDock::DevicesDock() {
   };
   fHost.touch = [this](const DeviceState& s, const std::string& k, int phase) {
     const std::string pid = pidOf(s.id, k);
-    fHeldKnob = phase == 0 ? pid : "";
+    // a grab point of a picture can hold two knobs at once
+    if (phase == 0) fHeldKnobs.push_back(pid);
+    else fHeldKnobs.clear();
     const DeviceDef* d = Catalog::get().find(s.type, s.inst);
     const ParamDef* q = d ? d->param(k) : nullptr;
     if (!touch || !q) return;
@@ -49,6 +51,7 @@ DevicesDock::DevicesDock() {
     ui::Dial* dl = p ? p->dial(k) : nullptr;
     touch(pid, dl ? dl->value() : q->toNorm(s.get(*d, k)), phase);
   };
+  fHost.hear = [this](int pitch, bool on) { if (hear && fTrack >= 0) hear(trackId(), pitch, on); };
   fHost.knobMenu = [this](const DeviceState& s, const std::string& k, SkPoint at) { knobMenu(s, k, at); };
   fHost.look = [this](const std::string& id, const std::string& k) { return look ? look(pidOf(id, k)) : ui::DialLook(); };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
@@ -180,7 +183,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   auto list = devicesOfTrack(trackValue());
   for (auto& s : list)
     if (DevicePanel* p = fChain->panel(s.id))
-      if (p->state().v != s.v || p->state().s != s.s) p->setState(s);
+      if (!p->state().same(s)) p->setState(s);
   if (!fMods->hidden() && fTrack >= 0 && !trackValue().get("mods").sameNode(fMods->mods())) {  // changed elsewhere (undo)
     DevicePanel* p = fChain->panel(fModsFor);
     fMods->set(trackValue().get("mods"), trackId(), p ? &p->def() : nullptr, fModsFor);
@@ -307,7 +310,7 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   const DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
   fm::Value t = trackValue();
   // a moved number goes to the engine live; everything else (on, preset, choices) needs a new scene
-  bool live = key != "on" && key != "preset" && (s.v.count(key) || key.rfind("band", 0) == 0 || (key == "steps" && !s.steps.empty()));
+  bool live = key != "on" && key != "preset" && (s.v.count(key) || liveText(s, key) || key.rfind("band", 0) == 0 || (key == "steps" && !s.steps.empty()));
   fm::Value F = t.get("fx");
   int slot = -1;
   for (size_t i = 0; i < F.size(); ++i)
@@ -317,7 +320,7 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     const DeviceDef* d = Catalog::get().find(s.type, s.inst);
     if (const ParamDef* q = d ? d->param(key) : nullptr) {
       const std::string pid = pidOf(s.id, key);
-      owned = touch(pid, q->toNorm(s.get(*d, key)), fHeldKnob == pid ? 1 : 3);
+      owned = touch(pid, q->toNorm(s.get(*d, key)), std::find(fHeldKnobs.begin(), fHeldKnobs.end(), pid) != fHeldKnobs.end() ? 1 : 3);
       if (owned == 2) return;  // Touch / Latch: the lane takes it
       if (DevicePanel* p = fChain->panel(s.id)) if (p->state().v != s.v) p->setState(s);
       t = trackValue();        // (an automation that just went off came back through setTracks)

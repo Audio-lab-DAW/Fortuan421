@@ -11,6 +11,7 @@
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
+#include "devices/inst_pics.h"
 #include "devices/pictures.h"
 
 namespace fn::dev {
@@ -23,6 +24,7 @@ struct DeviceHost {
   // a knob's lane and modulators: the hand takes a dial (0) or lets go (2); right click; what its dial draws
   std::function<void(const DeviceState&, const std::string& key, int phase)> touch;
   std::function<void(const DeviceState&, const std::string& key, SkPoint at)> knobMenu;
+  std::function<void(int pitch, bool on)> hear;  // a click beside the grab points of a picture plays the instrument
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
   std::function<std::string(const DeviceState&)> sidechainName;  // the name of the track s.keySrc
@@ -35,6 +37,12 @@ class PictureView : public ui::View {
  public:
   PictureView(const DeviceDef& d, DeviceState& s, float w, float h);
   std::function<void(const std::string& key)> onTouch;
+  std::function<void(const std::string& key, int phase)> onHold;  // the hand takes a value (0) or lets go (2)
+  std::function<void(int pitch, bool on)> onHear;
+  // an instrument with its own picture: its grab points now, and what its buttons switched
+  const InstPic* inst() const { return fInst; }
+  std::vector<PicHandle> handles() const;
+  PicUi& ui() { return fUi; }
   // Pro EQ: drag a band's dot (frequency, gain), wheel = its width, double-click empty space adds a bell, Alt-click removes
   int selBand = -1;
   std::function<void(int band, bool rebuild)> onBand;
@@ -42,7 +50,7 @@ class PictureView : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
-  void hoverChanged() override { invalidate(); }
+  void hoverChanged() override { if (!hovered() && !fDrag) fHot.clear(); invalidate(); }
   std::string describe() const override { return "picture " + fD.type; }
   TouchPair pair() const { return fPair; }
   const LiveLevels* live = nullptr;  // analysis devices: the track's live levels (owned by the panel)
@@ -52,6 +60,13 @@ class PictureView : public ui::View {
   DeviceState& fS;
   TouchPair fPair;
   bool stepPointer(const PointerEvent& e, SkPoint p);
+  bool handlePointer(const PointerEvent& e, SkPoint p);
+  void sent(const std::vector<std::string>& keys);
+  const InstPic* fInst = nullptr;
+  PicUi fUi;
+  std::string fHot;   // the grab point under the mouse
+  PicHandle fHeld;    // the one in the hand, as it was at the press
+  bool fPen = false, fHeard = false;
   int fStep = -1, fStepTr = 0;  // the step under the drag, its transpose when it began
   bool fTrans = false;
   bool fDrag = false;
@@ -125,6 +140,7 @@ class DevicePanel : public ui::View {
 
  private:
   void build();
+  void buildPen(View* row);  // Kick designer, Fractal: Pitch / Amp, Draw, Reset
   void sync();
   void emit(const std::string& k);
   std::string presetText() const;
@@ -135,6 +151,7 @@ class DevicePanel : public ui::View {
   IconButton *fVisBtn = nullptr, *fParBtn = nullptr;
   bool fShowVis = true, fShowPar = true;
   void applyShown();
+  float picWidth() const { return fD.type == "eq" ? 300 : fPic->inst() ? fPic->inst()->width : 196; }
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
   IconButton* fPower = nullptr;
   PictureView* fPic = nullptr;
@@ -145,7 +162,7 @@ class DevicePanel : public ui::View {
   std::vector<ui::Button*> fTabBtns;
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
-  ui::Button* fKeyBtn = nullptr;
+  ui::Button *fKeyBtn = nullptr, *fPenReset = nullptr;
   void sidechainMenu();
   void buildEq(View* side);
   void eqBands();  // the band chips + the selected band's controls again

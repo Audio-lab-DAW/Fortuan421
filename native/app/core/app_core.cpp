@@ -130,6 +130,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->toggleTrack(t, k);
     if (song::Song* s = fArr->song()) fDevices->setTracks(s->value().get("tracks"));
   };
+  fDevices->hear = [this](const std::string& t, int p, bool on) { fArr->engine().note(t, on, p, 0.9f); };
   fDevices->record = [this] { fFrame->cmds.run("transport.record"); };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
@@ -140,6 +141,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;
+    dev::setPicTempo(s->bpm);  // Psy Bass and Fractal draw note lengths
     fDevices->setTracks(s->value().get("tracks"));
     if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }

@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #include "devices/track_pick.h"
 
@@ -27,34 +28,17 @@ std::string jstr(std::string_view s) {
   return o + "\"";
 }
 
-// flat object -> numbers and texts of the state (bools as 0/1 numbers)
-void readFlat(const DeviceDef& d, const Value& o, DeviceState& s, std::string_view skip) {
-  const fm::ObjRep* r = o.obj();
-  if (!r) return;
-  for (uint32_t i = 0; i < r->size(); ++i) {
-    const std::string& k = fm::keyText(r->keyAt(i));
-    if (k == skip || k.empty() || k[0] == '_') continue;
-    const Value& v = r->valAt(i);
-    if (const ChoiceDef* c = d.choice(k); c && c->check) {  // an on/off box: "1" / "0" here, a bool in the song
-      s.s[k] = (v.isBool() && v.boolean()) || (v.isNum() && v.num() != 0) || v.str() == "1" || v.str() == "true" ? "1" : "0";
-      continue;
-    }
-    if (v.isNum()) s.v[k] = v.num();
-    else if (v.isBool()) s.v[k] = v.boolean() ? 1 : 0;
-    else if (v.isStr()) s.s[k] = std::string(v.str());
-  }
-}
 // numbers and texts back into an object; a key that was a bool stays a bool
 Value writeFlat(Value o, const DeviceState& s) {
   if (!o.isObj()) o = fm::ObjBuilder().build();
   for (auto& [k, x] : s.v) {
     const Value* old = o.find(k);
-    o = fm::objWith(o, fm::key(k), old && old->isBool() ? Value::boolean(x >= .5) : Value::num(x));
+    o = fm::objWith(o, fm::key(k), (old && old->isBool()) || s.bools.count(k) ? Value::boolean(x >= .5) : Value::num(x));
   }
   const DeviceDef* d = Catalog::get().find(s.type, s.inst);
   for (auto& [k, x] : s.s) {
     const ChoiceDef* c = d ? d->choice(k) : nullptr;
-    o = fm::objWith(o, fm::key(k), c && c->check ? Value::boolean(x == "1" || x == "true") : Value::str(x));
+    o = fm::objWith(o, fm::key(k), c && c->check ? Value::boolean(x == "1" || x == "true") : s.nums.count(k) ? Value::num(std::atof(x.c_str())) : Value::str(x));
   }
   return o;
 }
@@ -96,7 +80,15 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     std::string type(I.get("preset").str());
     if (const DeviceDef* d = cat.inst(type)) {
       DeviceState s = DeviceState::fresh(*d, "inst");
-      readFlat(*d, I, s, "preset");
+      s.read(*d, I, "preset");
+      if (auto id = s.s.find(type == "kick" ? "kp" : "ipk"); id != s.s.end()) s.preset = id->second;
+      if (s.type == "kick")
+        for (const char* k : {"pc", "ac"}) {
+          Value c = I.get(k);
+          std::vector<std::pair<double, double>> q;
+          for (size_t i = 0; i < c.size(); ++i) q.push_back({c.at(i).at(0).num(), c.at(i).at(1).num()});
+          if (q.size() >= 2) s.curves[k] = std::move(q);
+        }
       out.push_back(std::move(s));
     }
   }
@@ -123,7 +115,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     Value on = f.get("on");
     s.on = !(on.isBool() && !on.boolean());
     Value p = f.get("p");
-    readFlat(*d, p, s, "bands");
+    s.read(*d, p, "bands");
     if (Value S = p.get("steps"); s.type == "arp" && S.size())
       for (size_t j = 0; j < s.steps.size(); ++j) {
         Value x = S.at(j % S.size());
@@ -156,6 +148,15 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
 
 Value instValue(const Value& old, const DeviceState& s) {
   Value o = writeFlat(old, s);
+  for (auto& [k, x] : s.nest) o = fm::objWith(o, fm::key(k), x);
+  if (s.type == "kick")
+    for (const char* k : {"pc", "ac"}) {
+      auto it = s.curves.find(k);
+      if (it == s.curves.end() || it->second.size() < 2) { o = fm::objWithout(o, fm::key(k)); continue; }
+      std::vector<Value> q;
+      for (auto& [x, y] : it->second) q.push_back(fm::makeArr({Value::num(x), Value::num(y)}));
+      o = fm::objWith(o, fm::key(k), fm::makeArr(std::move(q)));
+    }
   return fm::objWith(o, fm::key("preset"), Value::str(s.type));
 }
 
@@ -182,7 +183,12 @@ Value fxValue(const Value& old, const DeviceState& s) {
 }
 
 Value newFx(const DeviceDef& d, const std::string& id) { return fxValue(Value(), DeviceState::fresh(d, id)); }
-Value newInst(const DeviceDef& d) { return instValue(Value(), DeviceState::fresh(d, "inst")); }
+Value newInst(const DeviceDef& d) {
+  DeviceState s = DeviceState::fresh(d, "inst");
+  s.read(d, d.start, "preset");
+  if (d.type != "kick" && !d.startId.empty()) s.s["ipk"] = d.startId;
+  return instValue(Value(), s);
+}
 
 int sceneFxIndex(const Value& F, int slot) {
   int n = 0;
@@ -195,6 +201,8 @@ int sceneFxIndex(const Value& F, int slot) {
   }
   return -1;
 }
+
+bool liveText(const DeviceState& s, const std::string& key) { return s.type == "crk" && s.inst && key == "fd"; }
 
 std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceState& s, const std::string& key) {
   std::string p;
@@ -214,8 +222,10 @@ std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceSta
     p += "]";
   } else {
     auto it = s.v.find(key);
-    if (it == s.v.end()) return "";
-    p = jstr(key) + ":" + num(it->second);
+    auto t = s.s.find(key);
+    if (it != s.v.end()) p = jstr(key) + ":" + num(it->second);
+    else if (liveText(s, key) && t != s.s.end()) p = jstr(key) + ":" + jstr(t->second);
+    else return "";
   }
   if (s.inst) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{" + p + "}}";
   if (sceneFx < 0) return "";

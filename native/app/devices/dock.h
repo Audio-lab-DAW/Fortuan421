@@ -68,6 +68,7 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const char* key, fm::Value v)> trackKey;
   std::function<void(int track, const char* key)> toggleTrack;
   std::function<void()> record;
+  std::function<void(const std::string& trackId, int pitch, bool on)> hear;  // a click in an instrument's picture plays it
   TrackStrip* strip() const { return fStrip; }
   void devicesMenu();  // the "Devices" drop-down: browsers, drawers, which track
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -79,7 +80,7 @@ class DevicesDock : public ui::View {
   std::string pidOf(const std::string& id, const std::string& key) const;
   void looks();
   void knobMenu(const DeviceState& s, const std::string& key, SkPoint at);
-  std::string fHeldKnob;
+  std::vector<std::string> fHeldKnobs;
   double fLookBeat = -1, fLookT = -1;
   void remove(const std::string& id);
   void addDevice(const DeviceDef& d);
