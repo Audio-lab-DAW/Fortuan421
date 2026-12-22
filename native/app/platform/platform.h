@@ -89,7 +89,8 @@ enum class Command : uint16_t {
   Cut, SelectAll, ShowGallery, ShowShapes, NextTheme, ZoomIn, ZoomOut, ZoomReset,
   Settings, Palette, StartScreen, TimeMachine, Performance, CheckUpdates, ShowArrangement,
   Undo, Redo, Save, Duplicate, Delete, SplitAtPlayhead, Glue, Benchmark, BenchmarkTrace,
-  SaveAs, Export, ImportAudio  // stage 16
+  SaveAs, Export, ImportAudio,  // stage 16
+  FirstById = 1000  // task EASE: from here on: AppCore::menuIds()[cmd - FirstById], a command of the registry
 };
 
 struct MenuItem {

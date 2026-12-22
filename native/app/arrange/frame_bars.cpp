@@ -686,10 +686,12 @@ void ArrangeScreen::buildTopBar() {
   un->first = true;
   un->grow();
   un->ink = 0xffcfd3db;
+  un->cmd = "edit.undo";
   auto* re = gu->add<WebButton>("", &kRedo, [this] { redo(); });
   fRedoBtn = re;
   re->grow();
   re->ink = 0xffcfd3db;
+  re->cmd = "edit.redo";
   // Time Machine (lit, the page's .tmic)
   WebGroup* gm = group(32);
   auto* tm = gm->add<WebButton>("", &kTime, [this] { if (onTimeMachine) onTimeMachine(); });
@@ -892,7 +894,7 @@ void ArrangeScreen::buildBottom() {
   lat->ink = 0xff6f7482;
   lat->onInk = 0xffe6f1ff;
   lat->litTop = SkColorSetARGB(90, 59, 120, 224);
-  lat->tip = "For playing live: draws the arrangement simply; meters are never slowed";
+  lat->tip = "Latency, for playing live: draws the arrangement simply; meters are never slowed";
   lat->onClick = [this, lat] {
     std::vector<MenuItem> items;
     const char* nm[3] = {"Off", "Auto (clip and Live views, playing loops)", "On"};

@@ -371,7 +371,7 @@ void DevicePanel::build() {
   for (IconButton* ib : {fVisBtn, fParBtn}) { ib->disc = true; ib->width(22).height(22); ib->lit = 0xffdfe3ea; ib->on = true; }
   View* room = rail->add<View>();
   room->grow(1);
-  auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove");
+  auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove this device");
   rm->width(22).height(20);
   fName = nullptr;
   // ---- body: picture | parameters
@@ -430,7 +430,7 @@ void DevicePanel::build() {
   // the modulators (Map) at the card's top right, where the web device had its eye / pin buttons
   View* topRight = topRow->add<View>();
   topRight->grow(1).row().justify(2);
-  topRight->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
+  topRight->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Map: let an LFO, envelope or sidechain move this device's knobs");
   for (int i = 0; i < (int)fD.tabs.size() && fD.tabs.size() > 1; ++i) {
     auto* b = fTabsBar->add<Button>(fD.tabs[i].name, [this, i] { selectTab(i); });
     b->tip = fD.tabs[i].tip;

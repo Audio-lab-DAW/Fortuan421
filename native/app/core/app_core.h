@@ -35,6 +35,8 @@ class AppCore {
   ~AppCore();
 
   static std::vector<Menu> menus();  // the native menu bar, same on every platform
+  static const std::vector<std::string>& menuIds();  // registry commands in the menu bar (Command::FirstById + index)
+  bool menuChecked(Command c) const;  // a tick in the native menu bar
 
   // Frame contract: draw only when needsFrame(now) is true. Everything is in points; scale = pixels per point.
   bool needsFrame(double now) const;

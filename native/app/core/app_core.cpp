@@ -458,7 +458,7 @@ bool AppCore::newSong(const std::string& key, double bpm) {
   return true;
 }
 
-std::vector<Menu> AppCore::menus() {
+static std::vector<Menu> fixedMenus() {
   return {
       {"File",
        {{"Start Screen…", Command::StartScreen, Key::N},
@@ -492,6 +492,41 @@ std::vector<Menu> AppCore::menus() {
         {""},
         {"Full Screen", Command::FullScreen, Key::F, true}}},
   };
+}
+
+// one line per added menu item: the registry command and the item's words
+static const std::pair<const char*, const char*> kViewItems[] = {
+    {"view.mixer", "Mixer"}, {"view.devices", "Devices"}, {"view.map", "Map"}, {"view.noteEditor", "Note Editor"},
+    {"view.clips", "Clips"}, {"view.samples", "Samples"}, {"view.keyboard", "Keyboard Piano"}, {"view.follow", "Follow the Playhead"}};
+static const std::pair<const char*, const char*> kHelpItems[] = {
+    {"help.lessons", "Lessons…"}, {"help.shortcuts", "Keyboard Shortcuts…"}, {"help.whatsNew", "What Is New"},
+    {"help.checkUpdates", "Check for Updates…"}, {"help.showFolder", "Show the Settings Folder"}};
+
+const std::vector<std::string>& AppCore::menuIds() {
+  static const std::vector<std::string> ids = [] {
+    std::vector<std::string> v;
+    for (auto& [id, t] : kViewItems) v.push_back(id);
+    for (auto& [id, t] : kHelpItems) v.push_back(id);
+    return v;
+  }();
+  return ids;
+}
+
+bool AppCore::menuChecked(Command c) const {
+  const int i = (int)c - (int)Command::FirstById;
+  if (i < 0 || i >= (int)menuIds().size()) return false;
+  const frame::CommandDef* d = fFrame->cmds.find(menuIds()[i]);
+  return d && d->checked && d->checked();
+}
+
+std::vector<Menu> AppCore::menus() {
+  std::vector<Menu> m = fixedMenus();
+  int n = (int)Command::FirstById;
+  m.back().items.push_back({""});
+  for (auto& [id, t] : kViewItems) m.back().items.push_back({t, Command(n++)});
+  m.push_back({"Help", {}});
+  for (auto& [id, t] : kHelpItems) m.back().items.push_back({t, Command(n++)});
+  return m;
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
@@ -606,6 +641,11 @@ void AppCore::command(Command c) {
     if (!f || f == fArr || fArr->hidden()) return false;
     return fUi.key({true, false, k, kPrimary | mods});
   };
+  if (c >= Command::FirstById) {
+    const size_t i = (size_t)c - (size_t)Command::FirstById;
+    if (i < menuIds().size()) fFrame->cmds.run(menuIds()[i]);
+    return;
+  }
   switch (c) {
     case Command::OpenFile: fFrame->cmds.run("file.open"); break;
     case Command::Settings: fFrame->cmds.run("app.settings"); break;

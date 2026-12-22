@@ -94,8 +94,8 @@ void ArrangeScreen::refreshButtons() {
   if (!fSong) return;
   fUndoBtn->setEnabled(fSong->canUndo());
   fRedoBtn->setEnabled(fSong->canRedo());
-  fUndoBtn->tip = fSong->canUndo() ? "Undo " + fSong->undoLabel() + " (Cmd/Ctrl+Z)" : "Nothing to undo";
-  fRedoBtn->tip = fSong->canRedo() ? "Redo " + fSong->redoLabel() + " (Shift+Cmd/Ctrl+Z)" : "Nothing to redo";
+  fUndoBtn->tip = fSong->canUndo() ? "Undo " + fSong->undoLabel() : "Nothing to undo";
+  fRedoBtn->tip = fSong->canRedo() ? "Redo " + fSong->redoLabel() : "Nothing to redo";
   fArchBtn->setText(fSong->arch.empty() ? "Archive" : "Archive (" + std::to_string(fSong->arch.size()) + ")");
   fName->setText((fSong->dirty() ? "• " : "") + fSong->name);
   frameStateChanged();

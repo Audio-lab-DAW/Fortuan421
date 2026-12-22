@@ -571,12 +571,13 @@ static HMENU buildMenuBar() {
       AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
       AppendMenuW(sub, MF_STRING, kCmdBase + (UINT)fn::Command::Quit, L"Exit\tAlt+F4");
     }
+    if (m.title == "Help") {
+      AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
+      AppendMenuW(sub, MF_STRING, kCmdBase + (UINT)fn::Command::About, L"About Fortuan Native");
+    }
     if (m.title == "View") AppendMenuW(sub, MF_STRING, kCmdBase + (UINT)fn::Command::Minimize, L"Minimize");
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)sub, toWide(m.title).c_str());
   }
-  HMENU help = CreatePopupMenu();
-  AppendMenuW(help, MF_STRING, kCmdBase + (UINT)fn::Command::About, L"About Fortuan Native");
-  AppendMenuW(bar, MF_POPUP, (UINT_PTR)help, L"Help");
   return bar;
 }
 
@@ -715,6 +716,15 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       const float s = w->scale();
       w->core->filesDropped(paths, pt.x / s, pt.y / s);
       return 0;
+    }
+    case WM_INITMENUPOPUP: {  // the ticks, just before a menu opens
+      const HMENU sub = (HMENU)wp;
+      for (int i = 0, n = GetMenuItemCount(sub); i < n; ++i) {
+        const UINT id = GetMenuItemID(sub, i);
+        if (id == (UINT)-1 || id < kCmdBase + (UINT)fn::Command::FirstById) continue;
+        CheckMenuItem(sub, i, MF_BYPOSITION | (w->core->menuChecked((fn::Command)(id - kCmdBase)) ? MF_CHECKED : MF_UNCHECKED));
+      }
+      break;
     }
     case WM_COMMAND:
       if (LOWORD(wp) >= kCmdBase) {
