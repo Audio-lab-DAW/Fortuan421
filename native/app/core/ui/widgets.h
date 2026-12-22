@@ -59,6 +59,7 @@ class Box : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return fFill != None; }
   float cornerRadius() const override { return fRadius; }
+  void setCornerRadius(float r) override { fRadius = r; invalidate(); }
 
  private:
   Fill fFill;

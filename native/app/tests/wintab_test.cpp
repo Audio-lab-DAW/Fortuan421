@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
     if (!std::strcmp(argv[i], "--out")) out = argv[i + 1];
     if (!std::strcmp(argv[i], "--song")) song = argv[i + 1];
     if (!std::strcmp(argv[i], "--only")) only = argv[i + 1];
-    if (!std::strcmp(argv[i], "--look")) ui::WinTab::look = (ui::WinTab::Look)std::clamp(std::atoi(argv[i + 1]), 0, 4);
+    if (!std::strcmp(argv[i], "--look")) ui::WinTab::look = (ui::WinTab::Look)std::clamp(std::atoi(argv[i + 1]), 0, 8);
     if (!std::strcmp(argv[i], "--design")) design = std::atoi(argv[i + 1]) != 0;
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -221,7 +221,7 @@ int main(int argc, char** argv) {
     std::string file = t->name();
     for (char& c : file) if (!std::isalnum((unsigned char)c)) c = '-';
     r.ptr(PointerEvent::Move, {1, 1});
-    r.shot("win-" + file, l->winRect());
+    r.shot("win-" + file, ui::WinTab::outside() ? SkRect::MakeLTRB(l->winRect().left() - 8, l->winRect().top() - 28, l->winRect().right() + 8, l->winRect().bottom() + 8) : l->winRect());
     const std::string who = t->name() + " (" + id + "): ";
     const SkRect L = l->winRect(), T = t->winRect();
     std::string bad;

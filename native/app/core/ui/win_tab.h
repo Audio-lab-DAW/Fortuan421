@@ -26,11 +26,18 @@ void tabIconSpeaker(SkCanvas* c, SkRect r, SkColor ink);
 class WinTab : public View {
  public:
   // Wells = the tab of December 2026. The others are the smaller ones to pick from (Ilja, 22 Dec 2026).
-  enum Look { Wells, Slim, SmallWells, Strip, Capsule };
+  enum Look { Wells, Slim, SmallWells, Strip, Capsule, PillFloat, PillTab, PillCentre, PillTwin };
   static Look look;
   struct Metrics { float h, box, glyph, pad, gap, font, track, inset; };
   static const Metrics& m();
-  static float height() { return m().h + m().inset; }  // the room a window keeps for it
+  static bool outside() { return look >= PillFloat; }   // above the window's upper edge: it slides behind the window
+  static float corner();                               // every window's corner radius: the pill fits its curve
+  static float lift();                                 // how far an outside pill stands above the edge
+  static float height() { return outside() ? 0 : m().h + m().inset; }  // the room a window keeps for it
+  void setShow(float s);                               // 1 = out, 0 = behind the window
+  float shown01() const { return fShow; }
+  void stand();                                        // on top of the window, in room the window keeps (the Mixer)
+  bool hitSelf(SkPoint p) const override;
   static constexpr float kH = 30, kMaxName = 260;      // kH: the tallest look
   WinTab(std::string name, std::function<void()> close, std::function<std::vector<MenuItem>()> own);
   void setName(const std::string& n);
@@ -56,7 +63,9 @@ class WinTab : public View {
   View* layer() const;
   void settings(SkPoint at);
   std::string fName;
-  View *fNameRoom = nullptr, *fTools = nullptr;
+  void place();
+  float fShow = 1;
+  View *fNameRoom = nullptr, *fTools = nullptr, *fGap = nullptr;
   std::function<void()> fClose;
   std::function<std::vector<MenuItem>()> fOwn;
 };

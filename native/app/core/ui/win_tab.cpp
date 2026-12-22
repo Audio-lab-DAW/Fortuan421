@@ -22,9 +22,15 @@ const WinTab::Metrics& WinTab::m() {
                               {20, 16, 18, 5, 1, 10.5f, 0.9f, 0},    // Slim
                               {22, 16, 15, 3, 3, 10.5f, 1.0f, 0},    // SmallWells
                               {20, 16, 18, 6, 1, 10.5f, 0.9f, 0},    // Strip
-                              {18, 14, 17, 6, 0, 10.f, 0.8f, 4}};    // Capsule
+                              {18, 14, 17, 6, 0, 10.f, 0.8f, 4},     // Capsule
+                              {18, 14, 17, 7, 0, 10.f, 0.8f, 0},     // PillFloat
+                              {18, 14, 17, 7, 0, 10.f, 0.8f, 0},     // PillTab
+                              {18, 14, 17, 7, 0, 10.f, 0.8f, 0},     // PillCentre
+                              {18, 14, 17, 7, 0, 10.f, 0.8f, 0}};    // PillTwin
   return k[look];
 }
+float WinTab::corner() { return look == Capsule ? m().h / 2 + m().inset : outside() ? m().h / 2 : 8; }
+float WinTab::lift() { return m().h + (look == PillTab ? 0 : 3); }
 
 namespace {
 constexpr SkColor kBlue = 0xff6ea8ff, kRed = 0xffff6a6a;
@@ -85,7 +91,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     if (fOn) ink = mix(th.accent, bright, .45f);
     if (!wells()) {  // a quiet patch under the pointer, a tinted one while on
       const SkRect h = b.makeInset(1, .5f);
-      const float r = WinTab::look == WinTab::Capsule ? h.height() / 2 : 4;
+      const float r = WinTab::look >= WinTab::Capsule ? h.height() / 2 : 4;
       if (fOn) c->drawRRect(SkRRect::MakeRectXY(h, r, r), solid(withAlpha(th.accent, .26f)));
       if (hovered()) c->drawRRect(SkRRect::MakeRectXY(h, r, r), solid(withAlpha(fKind == Shut ? kRed : bright, fKind == Shut ? .28f : .1f)));
     }
@@ -161,7 +167,7 @@ class TabRoom : public View {
   TabRoom(WinTab* t, View* win) : fTab(t), fTop(win) { setMeasured(); shrink(0); YGNodeStyleSetMarginAuto(node(), YGEdgeLeft); }
   bool hitSelf(SkPoint) const override { return false; }
   SkSize measure(float, bool, float, bool) override {
-    if (WinTab::look == WinTab::Strip) return {0, 0};  // the strip lies above the row
+    if (WinTab::look == WinTab::Strip || WinTab::outside()) return {0, 0};  // the strip lies above the row, the pill above the window
     float right = 0, top = 0;
     for (View* v = parent(); v; v = v->parent()) {
       right += padOf(v->node(), {YGEdgeRight, YGEdgeHorizontal, YGEdgeAll});
@@ -210,10 +216,17 @@ WinTab::WinTab(std::string name, std::function<void()> close, std::function<std:
     : fName(std::move(name)), fClose(std::move(close)), fOwn(std::move(own)) {
   const Metrics& M = m();
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
-  YGNodeStyleSetPosition(node(), YGEdgeTop, look == Capsule ? M.inset : 0);
-  YGNodeStyleSetPosition(node(), YGEdgeRight, look == Capsule ? M.inset : 0);
+  const bool out = outside();
+  YGNodeStyleSetPosition(node(), YGEdgeTop, look == Capsule ? M.inset : out ? -lift() : 0);
+  if (look == PillCentre) YGNodeStyleSetPositionPercent(node(), YGEdgeLeft, 50);
+  else YGNodeStyleSetPosition(node(), YGEdgeRight, look == Capsule ? M.inset : look == PillTab ? corner() + 6 : 0);
   if (look == Strip) YGNodeStyleSetPosition(node(), YGEdgeLeft, 0);
-  row().alignItems(1).gap(0).height(M.h);
+  if (look == PillTwin) YGNodeStyleSetPosition(node(), YGEdgeLeft, 0);
+  row().alignItems(1).gap(0).height(out ? lift() : M.h);
+  if (out) {  // it slides down behind the window: what is below the window's edge is cut off
+    YGNodeStyleSetPadding(node(), YGEdgeBottom, lift() - M.h);
+    clips = true;
+  }
   YGNodeStyleSetPadding(node(), YGEdgeLeft, M.pad);
   YGNodeStyleSetPadding(node(), YGEdgeRight, M.pad);
   outset = 0;
@@ -237,18 +250,43 @@ WinTab::WinTab(std::string name, std::function<void()> close, std::function<std:
     fTools->padding(0, 3 * ws());
     marginLR(fTools, 0, M.gap);
   } else {
-    if (look == Strip) add<Quiet>()->grow();
+    if (look == Strip || look == PillTwin) { fGap = add<Quiet>(); fGap->grow(); }
     tools();
     marginLR(fTools, 0, M.gap);
     gear = add<Piece>(Piece::Gear, std::move(g));
     marginLR(gear, 0, M.gap);
   }
   shut = add<Piece>(Piece::Shut, std::move(s));
+  place();
+}
+
+void WinTab::place() {  // the centred pill: half its width to the left of the middle
+  if (look == PillCentre) YGNodeStyleSetMargin(node(), YGEdgeLeft, -std::round(fullWidth() / 2));
+}
+
+void WinTab::stand() {
+  stands = true;
+  if (outside()) YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
+}
+
+void WinTab::setShow(float s) {
+  s = std::clamp(s, 0.f, 1.f);
+  if (s == fShow) return;
+  fShow = s;
+  scrollOff = {0, std::round((1 - s) * lift() * 2) / 2};
+  invalidate();
+}
+
+bool WinTab::hitSelf(SkPoint p) const {
+  if (!outside()) return true;
+  if (fShow < .5f || p.y() > m().h) return false;
+  return !(fGap && p.x() > fGap->frame().left() && p.x() < fGap->frame().right());  // between the two pills
 }
 
 Button* WinTab::addTool(TabTool t) {
   Button* b = fTools->add<Piece>(Piece::Tool, std::move(t));
   fTools->setHidden(false);
+  place();
   relayout();
   if (View::alive(rowRoom)) rowRoom->relayout();
   return b;
@@ -270,14 +308,14 @@ std::string WinTab::shown(float* w) const {
 
 namespace {
 // where the name begins in its room, and the room after it
-float nameLeft() { return wells() ? 8 * ws() : WinTab::look == WinTab::Capsule ? 4 : 11; }
-float nameRight() { return wells() ? 6 * ws() : WinTab::look == WinTab::Slim ? 9 : 7; }
+float nameLeft() { return wells() ? 8 * ws() : WinTab::outside() ? 3 : WinTab::look == WinTab::Capsule ? 4 : 11; }
+float nameRight() { return wells() ? 6 * ws() : WinTab::look == WinTab::Slim ? 9 : WinTab::look == WinTab::PillTwin ? 9 : 7; }
 }  // namespace
 
 float WinTab::nameWidth() const {
   float w = 0;
   shown(&w);
-  return std::ceil(nameLeft() + w + nameRight());
+  return std::ceil(nameLeft() + w + nameRight() + (look == PillCentre || look == PillTwin ? 12 : 0));
 }
 
 float WinTab::fullWidth() const {
@@ -294,13 +332,52 @@ void WinTab::setName(const std::string& n) {
   if (n == fName) return;
   fName = n;
   fNameRoom->relayout();
+  place();
   if (View::alive(rowRoom)) rowRoom->relayout();  // the room in the first row follows
 }
 
 void WinTab::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const Metrics& M = m();
-  const SkRect b = bounds();
+  SkRect b = bounds();
+  if (outside()) {
+    if (fShow <= 0) return;
+    c->save();
+    c->clipRect(b);
+    c->translate(0, scrollOff.y());
+    b.fBottom = b.fTop + M.h;
+    const SkColor face = th.light ? mix(th.panel2, SK_ColorBLACK, .94f) : mix(th.panel2, SK_ColorWHITE, .9f);
+    const SkColor rim = withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, .14f);
+    auto pill = [&](SkRect r) {
+      const float q = r.height() / 2;
+      if (look == PillTab) {  // grows out of the window's edge: round above, square where it meets the window
+        SkRRect rr;
+        const SkVector rad[4] = {{q, q}, {q, q}, {0, 0}, {0, 0}};
+        rr.setRectRadii(r, rad);
+        c->drawRRect(rr, solid(face));
+        c->save();
+        c->clipRect(SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.bottom() - .5f));
+        rr.setRectRadii(SkRect::MakeLTRB(r.left() + .5f, r.top() + .5f, r.right() - .5f, r.bottom() + 6), rad);
+        c->drawRRect(rr, line(rim, 1));
+        c->restore();
+        return;
+      }
+      c->drawRRect(SkRRect::MakeRectXY(r, q, q), solid(face));
+      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), q, q), line(rim, 1));
+    };
+    if (fGap) {
+      pill(SkRect::MakeLTRB(b.left(), b.top(), fGap->frame().left(), b.bottom()));
+      pill(SkRect::MakeLTRB(fGap->frame().right(), b.top(), b.right(), b.bottom()));
+    } else pill(b);
+    if (look == PillCentre || look == PillTwin)  // the grip: where to take it
+      for (int i = 0; i < 2; ++i)
+        for (int j = 0; j < 3; ++j) c->drawCircle(b.left() + 8.5f + j * 3.2f, b.centerY() - 1.6f + i * 3.2f, .8f, solid(th.mut));
+    const SkRect N = fNameRoom->frame();
+    const SkFont f = x.text.inter(600, M.font);
+    spaced(c, f, shown(nullptr), N.left() + nameLeft() + (look == PillCentre || look == PillTwin ? 12 : 0), b.centerY() + M.font * .363f, solid(hovered() ? th.ink : th.lab));
+    c->restore();
+    return;
+  }
   const float corner = parent() ? std::max(0.f, parent()->cornerRadius() - 1) : 8;
   const SkColor plateCol = th.light ? th.panel2 : mix(th.panel2, SK_ColorBLACK, look == Wells ? .72f : .6f);
   // ---- the plate
@@ -412,6 +489,8 @@ WinTab* addWinTab(View* win, View* row, const std::string& name, std::function<v
   WinTab* t = win->add<WinTab>(name, std::move(close), std::move(own));
   if (win->winId.empty() && win->describe().empty()) win->winId = name;  // its remembered place keeps the name it had
   if (row) t->rowRoom = row->add<TabRoom>(t, win);
+  if (WinTab::look >= WinTab::Capsule) win->setCornerRadius(WinTab::corner());
+  if (WinTab::outside()) win->outset = std::max(win->outset, WinTab::lift() + 4);
   if (WinTab::look == WinTab::Strip && row)  // the strip takes its own height above what the window holds
     YGNodeStyleSetPadding(win->node(), YGEdgeTop, padOf(win->node(), {YGEdgeTop, YGEdgeVertical, YGEdgeAll}) + WinTab::height() - 4);
   return t;
@@ -421,7 +500,7 @@ View* addTitleRow(View* win, const std::string& name, std::function<void()> clos
   View* r = win->add<View>();
   r->row().alignItems(1).gap(8);
   addWinTab(win, r, name, std::move(close), std::move(own));
-  if (WinTab::look == WinTab::Strip) r->setHidden(true);
+  if (WinTab::look == WinTab::Strip || WinTab::outside()) r->setHidden(true);
   return r;
 }
 

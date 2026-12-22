@@ -66,8 +66,9 @@ void placeAt(View* v, const SkRect& r) {
 
 constexpr float kRedRange = 24;  // dB of gain reduction that fill the bar
 constexpr float kStripTop = 20;  // room above the strips for the group frames' names
-constexpr float kRadius = 8, kEdge = 5;  // the floating Mixer's corner radius, edge padding
-float tabH() { return WinTab::height(); }  // its tab stands on the window: the room above the channels
+constexpr float kEdge = 5;
+float kRadius() { return WinTab::corner(); }  // the floating Mixer's corner radius, edge padding
+float tabH() { return WinTab::outside() ? WinTab::lift() : WinTab::height(); }  // its tab stands on the window: the room above the channels
 constexpr float kMasterGap = 6, kRowEnd = 8;  // room on both sides of the Master, and after the last strip of the scrolling row
 
 float levelPos(float v) {  // linear peak -> meter position (-60 dB .. +6 dB)
@@ -1655,7 +1656,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   // (the one tab every window has, standing on the window here; dragging its empty part moves the Mixer: MixerPanel::pointer)
   WinTab* tab = add<WinTab>("Mixer", [this] { open(false); }, nullptr);
   fHeader = tab;
-  tab->stands = true;
+  tab->stand();
   tab->onGear = [this](SkPoint at) { openSettings(at); };
   fMetersBtn = tab->addTool({"Level meters", tabIconMeters, [this] { opts.meters = !opts.meters; optsChanged(); }, "Level meters view: big meters instead of faders"});
   fCableBtn = tab->addTool({"Cables", tabIconCables, [this] { setCables(!opts.cables); },
@@ -1952,7 +1953,7 @@ void MixerPanel::moveTo(float x, float y) {
   invalidate();
 }
 
-SkRect MixerPanel::resizeGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(kRadius, b.bottom() - 8, b.right() - kRadius, b.bottom()); }
+SkRect MixerPanel::resizeGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(kRadius(), b.bottom() - 8, b.right() - kRadius(), b.bottom()); }
 SkRect MixerPanel::rightGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(b.right() - kEdge - 1, tabH(), b.right(), b.bottom()); }
 SkRect MixerPanel::tabRect() const { return fHeader ? fHeader->frame() : SkRect::MakeEmpty(); }
 
@@ -2047,8 +2048,8 @@ bool MixerPanel::metersIdle() {
 
 SkPath MixerPanel::outline(float in) const {
   const SkRect b = bounds().makeInset(in, in);
-  if (WinTab::look == WinTab::Capsule) return SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left(), tabH() + in, b.right(), b.bottom()), kRadius, kRadius));
-  const float r = kRadius, top = tabH() + in, tl = std::max(b.left(), tabRect().left() + in);
+  if (WinTab::look >= WinTab::Capsule) return SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left(), tabH() + in, b.right(), b.bottom()), kRadius(), kRadius()));
+  const float r = kRadius(), top = tabH() + in, tl = std::max(b.left(), tabRect().left() + in);
   SkPathBuilder p;
   p.moveTo(tl, top).lineTo(tl, b.top() + r).quadTo(tl, b.top(), tl + r, b.top());
   p.lineTo(b.right() - r, b.top()).quadTo(b.right(), b.top(), b.right(), b.top() + r);
@@ -2058,7 +2059,7 @@ SkPath MixerPanel::outline(float in) const {
   return p.close().detach();
 }
 
-bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= tabH() || p.x() >= tabRect().left(); }
+bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= tabH() || (!WinTab::outside() && p.x() >= tabRect().left()); }
 
 void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;

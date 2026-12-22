@@ -189,7 +189,8 @@ class View {
   virtual std::string describe() const { return {}; }  // for tests and accessibility later
   virtual const class FloatHolder* asFloatHolder() const { return nullptr; }
   virtual WinTab* asWinTab() { return nullptr; }           // the window tab (core/ui/win_tab.h)
-  virtual float cornerRadius() const { return 8; }         // of a window's own corners: its tab follows them
+  virtual float cornerRadius() const { return 8; }
+  virtual void setCornerRadius(float) {}                   // a window's box: every window has the corners of the pill         // of a window's own corners: its tab follows them
   virtual const Label* asLabel() const { return nullptr; }  // the layout check looks at every text (no RTTI in this build)
 
  private:
