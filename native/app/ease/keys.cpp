@@ -5,11 +5,14 @@
 
 #include "ai/ai.h"
 #include "arrange/arrange.h"
+#include "arrange/frame_bars.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
+#include "devices/dock.h"
 #include "ease/ease.h"
 #include "frame/settings.h"
+#include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
 #include "samples/install.h"
 
@@ -271,6 +274,12 @@ void installKeys(AppCore& app) {
     }, [A] { return A->mode() == M::Clips; });
   C("view.map", "Map on / off", "View", "bottom panel stereo spectrum wave levels overview", [A] { A->toggleMap(); },
     [A] { return A->mapPanel() && !A->mapPanel()->hidden(); });
+  C("view.nextArea", "Next area: tracks, note editor, Mixer, devices, transport", "View", "jump focus keyboard", [ap] { ap->ui().nextArea(false); });
+  C("view.prevArea", "Previous area", "View", "jump focus keyboard back", [ap] { ap->ui().nextArea(true); });
+  auto flip = [ap](const char* id) { return [ap, id] { auto& p = ap->frame().prefs; p.set(id, frame::Json(!p.flag(id))); }; };
+  C("auto.back", "Back to automation (every lane that is off plays again)", "Edit", "override knob lanes on resume", [A] { A->backToAutomation(); });
+  C("view.focus", "Focus on / off", "View", "distraction calm only arrangement transport map hide", flip("comfort.focus"), [ap] { return ap->frame().prefs.flag("comfort.focus"); });
+  C("view.night", "Night on / off", "View", "dark warm brightness blue light eyes", flip("comfort.night"), [ap] { return ap->frame().prefs.flag("comfort.night"); });
   C("view.samples", "Samples on / off", "View", "sample browser drawer loops", [A] { if (A->onSamples) A->onSamples(); },
     [ap] { return !ap->devicesDock()->hidden() && ap->devicesDock()->drawerOpen() == "Samples"; });
   C("view.noteEditor", "Note editor on / off (selected clip)", "View", "piano roll notes midi", [A] {
@@ -308,6 +317,12 @@ void installKeys(AppCore& app) {
   };
   A->areaKey = area("arrange");
   A->pianoRoll()->areaKey = area("notes");
+
+  // the hint line, the keys in tooltips, the areas of the window
+  ui::Window& W = app.ui();
+  W.keyOf = [&R](const std::string& id) { return R.keyText(id); };
+  W.onHint = [A](const std::string& hint, uint32_t mods) { A->hintLine()->setHint(hint, mods); };
+  W.areas = [ap, A] { return std::vector<ui::View*>{A, A->pianoRoll(), A->mixer(), ap->devicesDock(), ap->bottomBar()}; };
 
   installFinders(app);
   R.ask = [ap](const std::string& q, bool send) {

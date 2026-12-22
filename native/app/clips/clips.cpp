@@ -180,6 +180,13 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
     }
   }
   c->restore();
+  // no clip in any slot: what to do first (task EASE)
+  emptyHint.clear();
+  if (std::none_of(R.begin(), R.end(), [&](int r) { return std::any_of(C.begin(), C.end(), [&](int k) { return S->ses.slot(S->tracks[k].id, S->ses.scenes[r].id) != nullptr; }); })) {
+    const std::string say = C.empty() ? "Add a track to get clip slots" : R.empty() ? "Press “+ New scene” to get a row of slots" : "Double-click a slot to make a clip. A click plays it, a scene's name plays its row";
+    const float end = R.empty() ? kHeadH : cellRect(0, (int)R.size() - 1).bottom();
+    if (emptyLine(c, x, say, SkRect::MakeLTRB(kSceneW, kHeadH, bounds().width(), bounds().height()), end + 40)) emptyHint = say;
+  }
   // scene labels (left, sticky) and the "+ scene" row
   c->save();
   c->clipRect(SkRect::MakeLTRB(0, kHeadH, kSceneW, bounds().height()));
