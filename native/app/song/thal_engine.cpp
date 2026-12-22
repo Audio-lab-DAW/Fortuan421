@@ -253,6 +253,16 @@ class ThalEngine : public Engine {
     }
     return true;
   }
+  void watchReductions(std::unordered_map<std::string, std::string> w) override {
+    std::lock_guard<std::mutex> g(fM);
+    fWatch = std::move(w);
+    fRed.clear();
+  }
+  void reductions(std::unordered_map<std::string, float>& out) override {
+    out.clear();
+    std::lock_guard<std::mutex> g(fM);
+    out.swap(fRed);
+  }
   void params(const std::string& list) override {
     ++paramsSent;
     std::string q;  // the list goes as a JSON string (commands are flat objects)
@@ -636,6 +646,7 @@ class ThalEngine : public Engine {
     }
     if (rep.size() > 1 && of == fReportOf) fReport.assign(rep.begin() + 1, rep.end());
     if (k != std::string::npos && ids != fIds) { fIds.swap(ids); fLines.clear(); }  // new track list: older lines index the old one
+    readReductions(l);
     Line ln{std::move(t), std::move(mv), std::move(sc), numbers(l, "\"li\":[")};
     ln.pcm = std::move(pcm);
     ln.wa = std::move(wa);
@@ -733,6 +744,35 @@ class ThalEngine : public Engine {
     }
     if (fReports.size() > 128) fReports.erase(fReports.begin(), fReports.end() - 128);
   }
+  // "dr":{"<effect id>":[periods, value...], ...}: the effects' display reports; only the watched ones are read (under fM)
+  void readReductions(const std::string& l) {
+    if (fWatch.empty()) return;
+    size_t i = l.find("\"dr\":{");
+    if (i == std::string::npos) return;
+    i += 6;
+    while (i < l.size() && l[i] == '"') {
+      const size_t e = l.find('"', i + 1);
+      if (e == std::string::npos || e + 2 >= l.size() || l[e + 2] != '[') return;
+      const size_t z = l.find(']', e);
+      if (z == std::string::npos) return;
+      auto w = fWatch.find(l.substr(i + 1, e - i - 1));
+      if (w != fWatch.end()) {
+        float v[9];
+        int n = 0;
+        const char* p = l.c_str() + e + 3;
+        while (n < 9 && p < l.c_str() + z) {
+          char* q = nullptr;
+          v[n] = std::strtof(p, &q);
+          if (q == p) break;
+          ++n;
+          p = *q == ',' ? q + 1 : q;
+        }
+        if (n > 1) { float& r = fRed[w->first]; r = std::max(r, reductionDb(w->second, v + 1, n - 1)); }
+      }
+      i = z + 1;
+      if (i < l.size() && l[i] == ',') ++i;
+    }
+  }
   static std::vector<float> numbers(const std::string& l, const char* key, size_t from = 0) {
     std::vector<float> o;
     size_t i = arrayAt(l, key, from);
@@ -799,6 +839,7 @@ class ThalEngine : public Engine {
   std::deque<Line> fLines;  // meter lines since the UI last looked (task NPF: every one becomes a scrolling column)
   std::unordered_map<std::string, Spectrum> fSpec;  // task RST-A: the newest spectrum per shown track
   std::vector<LiveSpectrum> fSpectra;
+  std::unordered_map<std::string, float> fRed;  // the most each watched effect turned down since the UI last looked
   uint64_t fSeq = 0;
   std::vector<std::string> fIds;
   // the loop's passes since playback started: the engine's frame jumped back

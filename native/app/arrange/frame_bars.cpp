@@ -1171,6 +1171,17 @@ void ArrangeScreen::buildBottom() {
     openMenu(*window(), std::move(m), at);
   };
   fClock->onBar = [this] { askBar(); };
+  // one solo lamp for the whole song: lit while any track is soloed, a click clears every solo (in the free room
+  // after the clock, so no other button moves)
+  auto* so = group(26)->add<WebButton>("S", nullptr, [this] { clearSolos(); });
+  fSoloBtn = so;
+  so->first = true;
+  so->grow();
+  so->ink = 0xff8a8e99;
+  so->onInk = 0xffffffff;
+  so->litTop = 0xff3b78e0;
+  so->onFn = [this] { return fSong && fSong->anySolo(); };
+  so->tip = "Solo lamp: lit while a track is soloed. Click to clear every solo";
   bar->spacer = bar->add<View>();
   bar->spacer->grow();
   // the Arrangement / Clips / Live switch and the loop dock (native, Ilja kept them)
@@ -1287,6 +1298,7 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.mixer", "Mixer button", mx, 68, false, mx, true);
   barControl("transport.performance", "performance meter", fCpu, 74, true, fCpu);
   barControl("transport.clock", "position and clock", fClock, 236);
+  barControl("transport.soloLamp", "Solo lamp", so, 26, false, so, true);
   barControl("view.arrange", "Arrange button", fModeBtn[0], 60, false, fModeBtn[0], true);
   barControl("view.clips", "Clips button", fModeBtn[1], 42, false, fModeBtn[1], true);
   barControl("view.live", "Live button", fModeBtn[2], 36, false, fModeBtn[2], true);

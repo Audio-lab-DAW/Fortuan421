@@ -306,6 +306,10 @@ class DevicePanel : public ui::View {
   ui::MeterView* meter() const { return fMeter; }
   void voiceChanged(bool shows = true);  // what the instrument hears, or its buttons; shows = false: the dock is closed
   ui::Button* voiceButton(VoiceAsk what) const;  // null: it has none
+  // how far the device turns the sound down (dB): a bar on the rail while the device is folded
+  bool wantsReduction() const { return fRed && !fRed->hidden(); }
+  void setReduction(float dB) { if (wantsReduction()) fRed->setLevel(dB / 24); }
+  ui::MeterView* reductionView() const { return fRed; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "device " + fD.type; }
@@ -374,7 +378,7 @@ class DevicePanel : public ui::View {
   IconButton* fPower = nullptr;
   GainFader* fGain = nullptr;
   PictureView* fPic = nullptr;
-  ui::MeterView* fMeter = nullptr;
+  ui::MeterView *fMeter = nullptr, *fRed = nullptr;
   LiveLevels fLive;
   double fLiveT = -1;
   std::vector<View*> fPages;

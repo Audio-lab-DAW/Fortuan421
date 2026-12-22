@@ -24,6 +24,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "modules/skparagraph/include/Paragraph.h"
+#include "song/engine.h"
 #include "yoga/Yoga.h"
 
 namespace fn::dev {
@@ -860,6 +861,16 @@ void DevicePanel::build() {
   }
   auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove this device");
   rm->width(22).height(20);
+  if (!fD.inst && song::reducesGain(fD.type)) {  // on the rail's right edge, beside the name
+    room->width(28);
+    fRed = room->add<MeterView>(MeterView::Reduction, 3, 10);
+    YGNodeStyleSetPositionType(fRed->node(), YGPositionTypeAbsolute);
+    YGNodeStyleSetPosition(fRed->node(), YGEdgeRight, 2);
+    YGNodeStyleSetPosition(fRed->node(), YGEdgeTop, 4);
+    YGNodeStyleSetPosition(fRed->node(), YGEdgeBottom, 4);
+    YGNodeStyleSetHeightAuto(fRed->node());
+    fRed->setHidden(true);
+  }
   fName = nullptr;
   if (inside) {
     fMods = add<DeviceMods>(this, fHost);
@@ -1545,6 +1556,7 @@ void DevicePanel::applyShown() {
   if (fGain) fGain->setHidden(!fShowPar);
   fFolded = !fShowVis && !fShowPar;
   fBody->setHidden(fFolded);
+  if (fRed) fRed->setHidden(!fFolded);
   fTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setHidden(!fFolded);

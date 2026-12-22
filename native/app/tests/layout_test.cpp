@@ -108,6 +108,13 @@ void controls(const std::string& out) {
       };
       walk(root, look);
       walk(menu, look);
+      // a new colour throws a label's layout away after it was measured (hover, a lamp, another theme): the text stays whole
+      auto fresh = [](const View* v) { if (const Label* l = v->asLabel()) const_cast<Label*>(l)->refresh(); };
+      walk(root, fresh);
+      walk(menu, fresh);
+      win.draw(surf->getCanvas(), 1400, 700, scale, now += 0.02);
+      walk(root, look);
+      walk(menu, look);
     }
   check(bad == 0, "buttons, dials and menus: every text on one line, whole and centred (" + std::to_string(texts) + " looks, " + std::to_string(bad) + " bad)");
 

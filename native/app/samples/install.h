@@ -56,9 +56,12 @@ class SamplesFeature : public ui::View {
   std::atomic<double> lastTick{0};
   void meters(double beat, bool playing, const std::vector<std::pair<std::string, song::Meter>>* m);
   ui::View* openBrowser(SampleBrowser** out = nullptr);
+  void marks();
   ui::View* openClips();
 
  private:
+  uint64_t fMarksAt = 1;
+  int fLogOf = 0;  // ArrangeScreen::songsOpened() of the song the log is about
   ui::Window& fWin;
   ui::ArrangeScreen* fArr;
 };

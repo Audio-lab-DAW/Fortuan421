@@ -388,9 +388,11 @@ struct Dss : Processor {
             dl = js::max(dl, d);
         }
         c += n;
-        if (c >= 512) { c = 0; lastGr = mx; lastDet = dl; mx = 0; dl = -120; }
+        if (c >= 512) { c = 0; lastGr = mx; lastDet = dl; mx = 0; dl = -120; drSeq++; }
     }
     double lastGr = 0, lastDet = -120;
+    uint32_t drSeq = 0;   // the display report every 512 frames: {gain change in dB (<= 0), the detector's level in dB}
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)-lastGr; o[1] = (float)lastDet; return 2; }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"gr", lastGr}, {"det", lastDet}}; }
     void flushTiny() override { for (double& v : zst) z(v); for (double& v : zz) z(v); z(env); z(gr); z(c); z(mx); z(dl); }
 };

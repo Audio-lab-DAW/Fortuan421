@@ -41,6 +41,7 @@ class Label : public View {
 
  private:
   void build(const Ctx* x, float w);
+  void fit(const Ctx* x, float w);   // build, but a text that misses less than a point keeps its own width
   std::string fText;
   int fSize, fWeight, fAlign = 0, fMax = 0;
   Role fRole;
