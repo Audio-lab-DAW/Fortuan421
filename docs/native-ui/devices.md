@@ -44,6 +44,14 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   held (`during`) or when it is let go (`after`), and the wheel and double-click. The top right corner stays free for the show / hide button.
 - The Sampler's Sample list holds the built-in sounds, the song's own audio and "Load a file…" (`DeviceHost::samples`, `loadSample`).
 
+## Grid (`grid_patch.*`, `grid_view.*`)
+- `grid_patch.h`: the 30 modules, the patch (`inst.g` = {mods, cables, v: 3}), where every knob and socket sits, add / copy / remove / plug.
+  No drawing. `grid_view.h`: `GridView`, used in the device (640 wide) and in the big editor (`GridWindow`, a floating window the dock owns).
+- Edits go through `DevicePanel::editGrid(g, key)`: key `g` = a new scene (modules, cables, words), `gk:<module>:<knob>` = a number, sent
+  live as `g<module>_<knob>`, `gpos` = only places, the engine hears nothing. The window stays on its track while the dock shows another.
+- The view (corner, zoom) is kept per track by the dock, not in the song. No timers; cables and waves stand still.
+- Test: `fortuan_native_grid_test` (needs the engine), real clicks in the whole app.
+
 ## Drum kit (`drum_pads.*`)
 - The picture is the 16 pads: a click plays and selects, M mutes. The dials and the Sound / Kick lists belong to the selected pad:
   state keys `pad:tune` ..., written into `inst.pads[psel]`, sent live as `p3.tune`. They have no lanes or modulators.

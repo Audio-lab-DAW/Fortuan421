@@ -56,6 +56,14 @@ DevicesDock::DevicesDock() {
     touch(pid, dl ? dl->value() : q->toNorm(s.get(*d, k)), phase);
   };
   fHost.hear = [this](int pitch, bool on) { if (hear && fTrack >= 0) hear(trackId(), pitch, on); };
+  fHost.gridEditor = [this] { gridEditor(); };
+  fHost.gridOpen = [this] { return fGridWin && fTrack >= 0 && trackId() == fGridOn; };
+  fHost.gridFrame = [this](SkRect& r) {
+    if (!fGridWin || trackId() != fGridOn) return false;
+    r = fGridWin->shown();
+    return !r.isEmpty();
+  };
+  fHost.gridLook = [this] { return &fGridLooks[trackId()]; };
   fHost.samples = [this] { return samples ? samples() : std::vector<std::pair<std::string, std::string>>(); };
   fHost.loadSample = [this](std::function<void(const std::string&)> done) {
     // the file dialog can outlive the panel: the sample goes to the track that was open, if it still has its Sampler
@@ -310,6 +318,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
     for (size_t i = 0; i < fTracks.size(); ++i) xs.push_back((int)i == fPending.track ? fm::objWith(fTracks.at(i), fm::key(fPending.key), fPending.v) : fTracks.at(i));
     fTracks = fm::makeArr(std::move(xs));
   }
+  if (fGridWin) fGridWin->refresh();
   if (fTrack >= (int)fTracks.size()) fTrack = (int)fTracks.size() - 1;
   if (fTrack < 0 && fTracks.size()) {
     // the first track that has an instrument or effects, else the first
@@ -329,6 +338,76 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
     fMods->set(trackValue().get("mods"), trackId(), p ? &p->def() : nullptr, fModsFor);
   }
   looks();
+}
+
+// ---- the Grid's big editor: it stays on its track while the dock shows another one
+int DevicesDock::gridTrack() const {
+  for (size_t i = 0; i < fTracks.size(); ++i)
+    if (fTracks.at(i).get("id").str() == fGridOn && fTracks.at(i).get("inst").get("preset").str() == "grid") return (int)i;
+  return -1;
+}
+
+GridView* DevicesDock::gridView() const {
+  DevicePanel* p = fChain->panel("inst");
+  return p ? p->grid() : nullptr;
+}
+
+void DevicesDock::closeGrid() { if (fGridWin) fGridWin->close(); }
+
+void DevicesDock::gridEditor() {
+  if (!window() || fTrack < 0) return;
+  const std::string id = trackId();
+  const bool again = fGridWin && fGridOn == id;
+  closeGrid();
+  if (again) return;
+  fGridOn = id;
+  GridHost h;
+  h.patch = [this, w = std::weak_ptr<int>(fAlive)] {
+    const int i = w.expired() ? -1 : gridTrack();
+    if (i < 0) return fm::Value();
+    const fm::Value g = fTracks.at((size_t)i).get("inst").get("g");
+    return g.isObj() ? g : Catalog::get().inst("grid")->start.get("g");
+  };
+  h.edit = [this](const fm::Value& g, const std::string& key) {
+    const int i = gridTrack();
+    if (i < 0) return;
+    DevicePanel* p = i == fTrack ? fChain->panel("inst") : nullptr;
+    if (p && p->grid()) { p->editGrid(g, key); return; }
+    DeviceState s = devicesOfTrack(fTracks.at((size_t)i)).at(0);  // another track shows in the dock
+    s.nest["g"] = g;
+    const int shown = fTrack;
+    fTrack = i;
+    fAside = true;
+    changed(s, key);
+    fAside = false;
+    fTrack = shown;
+  };
+  h.hear = [this](int pitch, bool on) { if (hear) hear(fGridOn, pitch, on); };
+  // above the devices, as large as fits
+  const SkRect r = winRect();
+  const SkSize W = window()->size();
+  const bool above = r.top() > 260;
+  const SkSize size{std::min(1300.f, W.width() - (above ? 120 : 180)), above ? std::clamp(r.top() - 46 - 70, 240.f, 760.f) : std::min(760.f, W.height() - 140)};
+  auto win = std::make_unique<GridWindow>(std::string(trackValue().get("name").str()), std::move(h), size);
+  fGridWin = win.get();
+  win->onGone = [this, w = std::weak_ptr<int>(fAlive)] {
+    if (w.expired()) return;
+    fGridWin = nullptr;
+    if (GridView* v = gridView()) v->bigChanged();
+  };
+  win->device = [this, w = std::weak_ptr<int>(fAlive)](SkRect& d) {
+    if (w.expired()) return false;
+    GridView* v = !hidden() && fTrack >= 0 && trackId() == fGridOn ? gridView() : nullptr;
+    if (!v || v->look().z <= 0 || !fGridWin) return false;
+    for (const View* q = v; q; q = q->parent()) if (q->hidden()) return false;
+    const SkRect s = fGridWin->shown(), b = v->winRect();
+    const SkPoint a = v->toView({s.left(), s.top()}), e = v->toView({s.right(), s.bottom()});
+    d = SkRect::MakeLTRB(b.left() + a.x(), b.top() + a.y(), b.left() + e.x(), b.top() + e.y());
+    return !s.isEmpty() && d.intersect(b) && d.intersect(winRect());
+  };
+  win->onLook = [this] { if (GridView* v = trackId() == fGridOn ? gridView() : nullptr) v->invalidate(); };
+  window()->openLayer(std::move(win), above ? SkPoint{60, 46} : SkPoint{90, 70}, false, false)->focus();
+  if (GridView* v = gridView()) v->bigChanged();
 }
 
 std::string DevicesDock::pidOf(const std::string& id, const std::string& key) const {
@@ -407,6 +486,7 @@ void DevicesDock::setTrack(int i) {
 }
 
 void DevicesDock::rebuild() {
+  if (fGridWin) fGridWin->refresh();
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) {
     fStrip->setTrack(fm::Value(), -1);
     fShape.clear();
@@ -538,7 +618,7 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     for (size_t i = 0; i < F.size(); ++i) xs.push_back((int)i == slot ? fxValue(F.at(i), s) : F.at(i));
     v = fm::makeArr(std::move(xs));
   } else return;
-  put(k, v, !live);
+  put(k, v, !live && key != "gpos");  // a Grid module that only moved changes nothing you hear
 }
 
 // the dock's own copy first (so the song coming back unchanged in shape rebuilds nothing), then the song
@@ -546,7 +626,7 @@ void DevicesDock::put(const char* key, const fm::Value& v, bool reload) {
   std::vector<fm::Value> xs;
   for (size_t i = 0; i < fTracks.size(); ++i) xs.push_back((int)i == fTrack ? fm::objWith(fTracks.at(i), fm::key(key), v) : fTracks.at(i));
   fTracks = fm::makeArr(std::move(xs));
-  if (reload && shape() != fShape) later();
+  if (reload && !fAside && shape() != fShape) later();
   if (!reload) {
     // a dial move: the engine already has it; the song gets one step once the hand rests (0.3 s), not one per pixel
     if (fPending.on && (fPending.track != fTrack || fPending.key != key)) flush();

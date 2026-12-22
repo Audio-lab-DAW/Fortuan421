@@ -176,6 +176,7 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(rr, line(0x8c000000, 1));
     return;
   }
+  if (fD.type == "grid" && fD.inst) return;  // the patch lies over it (GridView)
   drawPicture(c, bounds(), args);
   if (fD.type != "arp" && (fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
     std::string t;
@@ -671,6 +672,36 @@ void DevicePanel::ownRename(const std::string& name) {
   sync();
 }
 
+float DevicePanel::picWidth() const {
+  if (fD.type == "eq") return 300;
+  if (fD.type == "grid" && fD.inst) return 640;
+  const InstPic* ip = fD.inst ? instPic(fD.type) : nullptr;
+  return ip ? ip->width : kPicW;
+}
+
+void DevicePanel::editGrid(const fm::Value& g, const std::string& key) {
+  fS.nest["g"] = g;
+  if (!fS.preset.empty()) { fS.preset.clear(); sync(); }
+  fPic->invalidate();
+  emit(key);
+}
+
+void DevicePanel::buildGrid() {
+  GridHost h;
+  h.patch = [this] { auto it = fS.nest.find("g"); return it != fS.nest.end() ? it->second : fD.start.get("g"); };
+  h.edit = [this](const fm::Value& g, const std::string& key) { editGrid(g, key); };
+  h.hear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(pitch, on); };
+  h.bigEditor = [this] { if (fHost && fHost->gridEditor) fHost->gridEditor(); };
+  h.bigOpen = [this] { return fHost && fHost->gridOpen && fHost->gridOpen(); };
+  GridLook* kept = fHost && fHost->gridLook ? fHost->gridLook() : nullptr;
+  const bool open = h.bigOpen();
+  fGrid = fPic->add<GridView>(std::move(h), false, kept ? *kept : GridLook());
+  fGrid->width(picWidth()).height(kPicH);
+  fGrid->frameOf = [this](SkRect& r) { return fHost && fHost->gridFrame && fHost->gridFrame(r); };
+  fGrid->onLook = [this] { if (GridLook* k = fHost && fHost->gridLook && !fHost->gridOpen() ? fHost->gridLook() : nullptr) *k = fGrid->look(); };
+  if (open) fGrid->bigChanged();
+}
+
 void DevicePanel::build() {
   height(kPanelH).padding(0).alignItems(3);
   clips = true;
@@ -700,8 +731,8 @@ void DevicePanel::build() {
   // ---- body: picture | parameters
   fBody = add<View>();
   fBody->row().padding(kPad).gap(kPad).alignItems(3);
-  const InstPic* ip = fD.inst ? instPic(fD.type) : nullptr;
-  fPic = fBody->add<PictureView>(fD, fS, fD.type == "eq" ? 300 : ip ? ip->width : kPicW, kPicH);
+  fPic = fBody->add<PictureView>(fD, fS, picWidth(), kPicH);
+  if (fD.type == "grid" && fD.inst) buildGrid();
   fPic->onTouch = [this](const std::string& k) {
     if (k.rfind("menu:", 0) == 0) {
       const SkRect r = fPic->winRect();
@@ -1014,8 +1045,7 @@ void DevicePanel::applyShown() {
   fRailTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setHidden(!fFolded);
   // both shown: the split sits exactly on the border. One shown: the whole button moves inside that part.
-  const InstPic* ip = fPic->inst();
-  const float picW = fD.type == "eq" ? 300 : ip ? ip->width : kPicW, full = 2 * TwinButton::kHalf;
+  const float picW = picWidth(), full = 2 * TwinButton::kHalf;
   float x = !fShowVis ? kPad + 6 : !fShowPar ? kPad + picW - full - 6 : kPad + picW + kPad / 2 - TwinButton::kHalf;
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, x);
   // the presets start right of the button

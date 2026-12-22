@@ -11,6 +11,7 @@
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
+#include "devices/grid_view.h"
 #include "devices/inst_pics.h"
 #include "devices/pictures.h"
 
@@ -33,6 +34,11 @@ struct DeviceHost {
   // the Sampler: the song's own audio to choose from, and "Load a file" (done gets the new audio's id)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;
   std::function<void(std::function<void(const std::string& id)> done)> loadSample;
+  // the Grid: its big editor, and the part of the patch that shows (kept per track while the panels are made anew)
+  std::function<void()> gridEditor;
+  std::function<bool()> gridOpen;
+  std::function<bool(SkRect&)> gridFrame;
+  std::function<GridLook*()> gridLook;
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
   std::function<void(const std::string& id, SkPoint at)> deviceMenu;  // right click on a device, window coordinates
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
@@ -170,6 +176,8 @@ class DevicePanel : public ui::View {
   void updateLooks(bool moving);
   uint64_t looksAsked = 0;
   PictureView* picture() const { return fPic; }
+  GridView* grid() const { return fGrid; }                       // the Grid's patch in the picture (null: another device)
+  void editGrid(const fm::Value& g, const std::string& key);     // from the patch here or in the big editor
   // stage 9b: the track's levels for analysis pictures (a meter in the picture + the picture drawn from them);
   // other families ignore it. Redraws the picture at most 30 times a second.
   bool wantsLive() const { return fD.family == Family::Analysis; }
@@ -185,6 +193,7 @@ class DevicePanel : public ui::View {
 
  private:
   void build();
+  void buildGrid();
   void buildPen(View* row);  // Kick designer, Fractal: Pitch / Amp, Draw, Reset
   void buildPads(View* top);  // Drum kit: + Kick designer, Default kit; the selected pad's name
   void padsChanged(const std::string& key);
@@ -208,7 +217,8 @@ class DevicePanel : public ui::View {
   bool fShowVis = true, fShowPar = true;
   std::shared_ptr<int> fAlive = std::make_shared<int>(0);  // a file dialog can come back after the panel is gone
   void applyShown();
-  float picWidth() const { return fD.type == "eq" ? 300 : fPic->inst() ? fPic->inst()->width : 196; }
+  float picWidth() const;
+  GridView* fGrid = nullptr;
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
   IconButton* fPower = nullptr;
   PictureView* fPic = nullptr;

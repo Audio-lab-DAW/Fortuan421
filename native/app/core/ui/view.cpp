@@ -349,8 +349,9 @@ void Window::layoutLayer(Layer& l) {
   SkRect old = v->fLastWin;
   for (auto& k : v->fKids) collectMoved(k.get(), x, y);
   if (old != v->fFrame) {
-    invalidateWin(old.makeOutset(12, 12));
-    invalidateWin(v->fFrame.makeOutset(12, 12));
+    const float out = std::max(12.f, v->outset);
+    invalidateWin(old.makeOutset(out, out));
+    invalidateWin(v->fFrame.makeOutset(out, out));
     v->fLastWin = v->fFrame;
   }
 }

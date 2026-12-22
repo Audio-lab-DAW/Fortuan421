@@ -379,7 +379,7 @@ int main(int argc, char** argv) {
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
       const InstPic* ip = inst ? instPic(d.type) : nullptr;
-      check(std::fabs(pic.width() - (d.type == "eq" ? 300 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
+      check(std::fabs(pic.width() - (d.type == "eq" ? 300 : inst && d.type == "grid" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
       check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;
       for (int t = 0; t < p->tabCount(); ++t) {

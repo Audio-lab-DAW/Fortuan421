@@ -53,6 +53,9 @@ class DevicesDock : public ui::View {
   DeviceChain* chain() const { return fChain; }
   void remove(const std::string& id);  // a device's bin button
   BrowserDrawer* browser() const { return fBrowser; }
+  void gridEditor();  // opens the Grid's big editor for this track, or closes it
+  void closeGrid();
+  GridWindow* gridWindow() const { return fGridWin; }
 
   // out: a track key changes in the song (reload = the engine needs a new scene: devices added, removed, switched
   // on or off, a choice changed); params: live values for the engine ('params' list JSON)
@@ -96,6 +99,13 @@ class DevicesDock : public ui::View {
   uint64_t paramsSent = 0, writes = 0;
 
  private:
+  int gridTrack() const;     // the track the big editor works on, -1 = its Grid is gone
+  GridView* gridView() const;
+  GridWindow* fGridWin = nullptr;
+  std::string fGridOn;       // that track's id
+  bool fAside = false;       // an edit of a track the dock does not show
+  std::map<std::string, GridLook> fGridLooks;
+  std::shared_ptr<int> fAlive = std::make_shared<int>(0);
   void rebuild();
   void changed(const DeviceState& s, const std::string& key);
   std::string pidOf(const std::string& id, const std::string& key) const;

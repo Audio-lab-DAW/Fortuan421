@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 9): devices <-> the song value and the engine (song_link.h).
 #include "devices/song_link.h"
 
+#include "devices/grid_patch.h"
+
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -239,7 +241,16 @@ int sceneFxIndex(const Value& F, int slot, bool byp) {
   return -1;
 }
 
+// a knob of a Grid module: its value lies in the patch
+static bool gridNumber(const DeviceState& s, const std::string& key, std::string& name, double& v) {
+  auto it = s.nest.find("g");
+  return s.inst && s.type == "grid" && it != s.nest.end() && grid::liveNumber(it->second, key, name, v);
+}
+
 bool liveText(const DeviceState& s, const std::string& key) {
+  std::string name;
+  double v;
+  if (gridNumber(s, key, name, v)) return true;
   return s.inst && ((s.type == "crk" && key == "fd") || (s.type == "acen" && key == "c:abd"));  // Abduct: the note goes on while it pulls
 }
 
@@ -263,6 +274,9 @@ std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceSta
     auto it = s.v.find(key);
     auto t = s.s.find(key);
     // a drum pad's dials and its Kick designer's: the kit's "p3.tune", "p3.k.start"
+    std::string knob;
+    double value;
+    if (gridNumber(s, key, knob, value)) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{" + jstr(knob) + ":" + num(value) + "}}";
     if (key == "c:abd" && liveText(s, key)) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{\"abd\":" + (s.s.count("abd") && s.s.at("abd") == "1" ? "1" : "0") + "}}";
     std::string to = mouth::padKey(s, key) ? mouth::liveKey(s, key) : s.type == "drums" && pads::own(key) ? "p" + std::to_string(pads::selected(s)) + "." + key.substr(4)
                      : s.id == "kd" ? "p" + std::to_string(s.pad) + ".k." + key : key;
