@@ -144,6 +144,15 @@ void AppCore::wireSettings() {
       o.cableCurved = k.getNum("curved") > 0;
       o.cableH = (float)k.getNum("h");
     }
+    if (frame::Json k = p.get("window.mixerPics"); k.type == frame::Json::Obj) {
+      o.anim = ui::PicView::animOf(k.get("anim"));
+      for (int i = 0; i < ui::MixerOpts::kPics; ++i) o.picCol[i] = ui::picScheme(k.get(std::string("c.") + ui::MixerPanel::picId(i)));
+      o.waveStyle = std::clamp((int)k.getNum("wave"), 0, 2);
+      o.picHold = k.getNum("hold", 1) > 0;
+      o.picTicks = k.getNum("ticks", 1) > 0;
+      o.picCaps = k.getNum("caps", 1) > 0;
+      o.picMirror = k.getNum("mirror", 1) > 0;
+    }
     o.meters = p.flag("mixer.levelWells");
     o.compact = p.flag("mixer.compact");
     o.stripW = (float)p.number("mixer.stripPx");
@@ -184,6 +193,12 @@ void AppCore::wireSettings() {
     frame::Json k = frame::Json::object();
     k.set("hide", frame::Json(o.cableHide)).set("sel", frame::Json(o.cableSel ? 1 : 0)).set("curved", frame::Json(o.cableCurved ? 1 : 0)).set("h", frame::Json((double)o.cableH));
     p.set("window.mixerCables", k);
+    frame::Json q = frame::Json::object();
+    q.set("anim", frame::Json(std::string(ui::PicView::animId(o.anim))));
+    for (int i = 0; i < ui::MixerOpts::kPics; ++i) q.set(std::string("c.") + ui::MixerPanel::picId(i), frame::Json(std::string(ui::picSchemeId(o.picCol[i]))));
+    q.set("wave", frame::Json(o.waveStyle)).set("hold", frame::Json(o.picHold ? 1 : 0)).set("ticks", frame::Json(o.picTicks ? 1 : 0));
+    q.set("caps", frame::Json(o.picCaps ? 1 : 0)).set("mirror", frame::Json(o.picMirror ? 1 : 0));
+    p.set("window.mixerPics", q);
     p.set("mixer.levelWells", frame::Json(o.meters));
     p.set("mixer.compact", frame::Json(o.compact));
     p.set("mixer.stripPx", frame::Json((double)o.stripW));

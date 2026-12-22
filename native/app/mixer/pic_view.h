@@ -1,0 +1,68 @@
+// Fortuan Native: three of the Mixer's channel pictures: level bars, a spectrum, and the fun pictures (fireflies, liquid,
+// kaleidoscope, bouncing balls, particle fountain), as in the old app. The scrolling ones are HistoryViews, the dots a
+// MeterView. It moves only while there is sound and until the picture has come to rest; at most 30 pictures a second.
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "core/ui/pic_colors.h"
+#include "core/ui/view.h"
+
+namespace fn::ui {
+
+class PicView : public View {
+ public:
+  enum Kind { Levels, Bars, Fun };
+  enum Anim { Fly, Liquid, Kaleido, Balls, Fountain, kAnims };
+  static const char* animId(int a);     // fly, liq, kal, ball, fount (the old app's names)
+  static const char* animName(int a);
+  static int animOf(const std::string& id);
+  PicView();
+  ~PicView() override;
+  struct Look {
+    PicScheme colors = PicScheme::Default;
+    SkColor track = 0xff888888;
+    bool hold = true, ticks = true;     // Levels: the peak line, the dB ticks
+    bool caps = true, mirror = true;    // Bars: peak caps, both ways from the centre
+    bool operator==(const Look& o) const { return colors == o.colors && track == o.track && hold == o.hold && ticks == o.ticks && caps == o.caps && mirror == o.mirror; }
+  };
+  void set(Kind k, Anim a, const Look& l);
+  Kind kind() const { return fKind; }
+  Anim anim() const { return fAnim; }
+  const Look& look() const { return fLook; }
+  void push(float l, float r, const std::vector<int8_t>& scope);  // one look at the channel's meter (linear peaks)
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool tick(double now) override;
+  bool hitSelf(SkPoint) const override { return false; }
+  // tests
+  bool moving() const { return fMoving; }
+  int frames = 0;
+  float level() const { return fLv; }
+
+ private:
+  struct State;  // the fun pictures' own things (flies, balls, particles)
+  void step(float dt);
+  void paintLevels(SkCanvas* c, const Ctx& x);
+  void paintBars(SkCanvas* c, const Ctx& x);
+  void paintFun(SkCanvas* c, const Ctx& x);
+  SkColor funColor(int i, float v) const;
+  Kind fKind = Levels;
+  Anim fAnim = Fly;
+  Look fLook;
+  bool fMoving = false;
+  double fLast = -1, fPushed = -9;
+  float fL = 0, fR = 0;                       // the last peaks (linear)
+  float fShowL = 0, fShowR = 0;               // the bars, 0..1 on the meters' scale
+  float fHoldL = 0, fHoldR = 0;
+  double fHoldTL = -9, fHoldTR = -9;
+  float fBand[kPicBands] = {}, fCap[kPicBands] = {};
+  float fLv = 0, fBal = 0;                    // the fun pictures: level and side, eased
+  bool fHit = false;
+  float fPrev = 0;
+  double fT = 0;                              // the picture's own clock: stands still while it rests
+  std::vector<int8_t> fScope;
+  std::unique_ptr<State> fS;
+};
+
+}  // namespace fn::ui

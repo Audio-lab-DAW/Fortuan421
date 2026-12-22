@@ -439,6 +439,7 @@ void Song::rebuild() {
   }
   masterDb = std::clamp(num(S.get("master"), 0), -60.0, 6.0);
   masterFx = fxOf(S.get("mfx"));
+  masterMxv = text(S.get("mxvM"));
   bpm = std::clamp(num(S.get("bpm"), 120), 20.0, 999.0);
   loopOn = truthy(S.get("loop"));
   Value lr = S.get("loopRange");
@@ -490,6 +491,7 @@ void Song::rebuild() {
     }
     k.out = text(t.get("out"));
     k.vca = text(t.get("vca"));
+    k.mxv = text(t.get("mxv"));
     k.mxw = (float)num(t.get("mxw"), 0);
     Value sd = t.get("sends");
     if (sd.isObj())
@@ -702,6 +704,26 @@ void Song::setVcas(Value list) {
   commitRoot(fRoot, "VCA");
 }
 void Song::setTrackVca(int t, const std::string& v) { if (t >= 0) mixSet("VCA member", t, "vca", v.empty() ? Value() : Value::str(v)); }
+void Song::setPicture(int t, const std::string& v) {
+  if (t >= 0) { mixSet("Channel picture", t, "mxv", v.empty() ? Value() : Value::str(v)); return; }
+  const Value R = fStore.root();
+  if (v.empty() && R.get("mxvM").isNull()) return;
+  commitRoot(v.empty() ? fm::objWithout(R, fm::key("mxvM")) : fm::objWith(R, fm::key("mxvM"), Value::str(v)), "Channel picture");
+}
+int Song::ownPictures() const {
+  int n = masterMxv.empty() ? 0 : 1;
+  for (const Track& t : tracks) n += t.mxv.empty() ? 0 : 1;
+  return n;
+}
+void Song::clearPictures() {
+  if (!ownPictures()) return;
+  Value R = fStore.root();
+  const Value T = R.get("tracks");
+  std::vector<Value> xs;
+  for (size_t i = 0; i < T.size(); ++i) xs.push_back(T.at(i).get("mxv").isNull() ? T.at(i) : fm::objWithout(T.at(i), fm::key("mxv")));
+  R = fm::objWith(fm::objWithout(R, fm::key("mxvM")), fm::key("tracks"), fm::makeArr(std::move(xs)));
+  commitRoot(R, "Channel pictures");
+}
 void Song::setSongKey(const char* key, Value v) {
   Value R = fStore.root();
   commitRoot(v.isNull() ? fm::objWithout(R, fm::key(key)) : fm::objWith(R, fm::key(key), v), "Mixer");

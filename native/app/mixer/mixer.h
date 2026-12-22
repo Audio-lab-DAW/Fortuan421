@@ -18,6 +18,7 @@
 
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
+#include "mixer/pic_view.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -33,8 +34,14 @@ struct MixerOpts {
   bool compact = false;                      // narrow strips, per-strip widths ignored
   float stripW = 84;                         // the Mixer's strip width (Narrow 64, Normal 84, Wide 120)
   // task NPF: the picture in each strip's pan screen: 0 stereo dots (now), 1 scrolling wave, 2 scrolling stereo field,
-  // 3 scrolling spectrogram (all three scroll at the screen's rate from one ring image per strip)
+  // 3 scrolling spectrogram (all three scroll at the screen's rate from one ring image per strip), 4 level meters,
+  // 5 spectrum, 6 a fun picture. A channel can have its own (song: Track::mxv), chosen with a right-click on the picture
+  static constexpr int kPics = 7;
   int pic = 1;
+  int anim = 0;                              // which fun picture (PicView::Anim)
+  PicScheme picCol[kPics] = {};              // the colours of each picture
+  int waveStyle = 0;                         // 0 filled, 1 outline, 2 both
+  bool picHold = true, picTicks = true, picCaps = true, picMirror = true;  // Level meters: peak line, ticks; Spectrum: caps, mirrored
   // Settings > Mixer (core/app_settings.cpp keeps these and the ones above in step with the settings)
   float masterW = 108;                       // the Master strip's width
   bool number = true;                        // the channel number in front of the name
@@ -92,6 +99,8 @@ class MixerStrip : public View {
   MeterView* meterView() const { return fMeter; }
   MeterView* scopeView() const { return fScope; }
   HistoryView* historyView() const { return fHist; }
+  PicView* picView() const { return fPicView; }
+  int picture() const;     // which picture this strip shows (MixerOpts::pic), -1 = none
   SkRect capRect() const;  // the fader cap, local (empty in the Level meters view)
   bool shortMaster() const { return fShortMaster; }
   float stripW() const { return fW; }
@@ -151,6 +160,7 @@ class MixerStrip : public View {
   std::string fInst;                              // the instrument's type (chip), "" = none
   MeterView *fMeter = nullptr, *fScope = nullptr;
   HistoryView* fHist = nullptr;
+  PicView* fPicView = nullptr;
   // drags
   Part fDrag = None;
   int fDragIndex = -1;
@@ -179,6 +189,12 @@ class MixerPanel : public View {
   song::Song* song() const;
   song::Engine& engine();
 
+  // the pictures: their names in the song (the old app's) and the menu of a right-click on one (track -1 = the Master)
+  static const char* picId(int pic);
+  static int picOf(const std::string& id);  // -1 = not a picture
+  static const char* picName(int pic);
+  void picMenu(int track, SkPoint at);
+  std::vector<MenuItem> picItems(int track, bool all);  // all = for every channel (the settings menu)
   void songChanged();         // the track list may have changed: strips again (only values while a strip is held)
   bool holdStrips = false;
   void valuesChanged();       // a value changed (mute, solo, vol...) outside the Mixer: redraw the strips

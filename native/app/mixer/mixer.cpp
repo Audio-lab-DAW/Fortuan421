@@ -199,6 +199,8 @@ MixerStrip::MixerStrip(MixerPanel* p, int track) : fP(p), fTrack(track) {
   fMeter = add<MeterView>(MeterView::StereoBar, 10, 100);
   fScope = add<MeterView>(MeterView::Scope, 60, 30);
   fHist = add<HistoryView>(HistoryView::Wave, 60, 30);
+  fPicView = add<PicView>();
+  fPicView->setHidden(true);
   paintsOverMeters = true;  // task NPF: the fader cap and the pan line stay on top of the levels
 }
 
@@ -320,7 +322,7 @@ void MixerStrip::place(float h) {
     const int inst = fInst.empty() ? 0 : 1;
     int fxRows = o.fx ? std::min(inst + nfx + 1, 8) : 0, sendRows = o.sends ? nret : 0;
     int wellRows = master() ? fxRows : std::max(fxRows, o.fx ? fP->wellRows() : 0);
-    bool out = o.out && !master(), pic = !master() && o.picture;
+    bool out = o.out && !master(), pic = picture() >= 0;
     const float RH = 17;
     auto need = [&] {
       return (wellRows ? wellRows * RH + 8 : 0) + (sendRows ? sendRows * 14 + 8 : 0) + (out ? 22 : 0) + (pic ? 52 : 0);
@@ -364,16 +366,33 @@ void MixerStrip::place(float h) {
   }
   if (const FaderLook* l = look()) fMeter->setLook(l->bar, l->segOn, l->segGap, l->tint);
   else fMeter->setLook(0, 0, 0, MeterView::Gradient);
-  const int pic = fP->opts.pic;
-  fScope->setHidden(!(showScope && pic == 0));
-  fHist->setHidden(!showScope || pic == 0);
-  if (showScope && pic == 0) placeAt(fScope, fPic.makeInset(2, 2));
-  if (showScope && pic != 0) {
+  const int pic = showScope ? picture() : -1;
+  const SkColor tint = master() ? 0xffcfd3db : trk() ? trk()->color : 0xff888888;
+  fScope->setHidden(pic != 0);
+  fHist->setHidden(pic < 1 || pic > 3);
+  fPicView->setHidden(pic < 4);
+  if (pic == 0) placeAt(fScope, fPic.makeInset(2, 2));
+  else if (pic >= 1 && pic <= 3) {
     fHist->setKind(pic == 1 ? HistoryView::Wave : pic == 2 ? HistoryView::Field : HistoryView::Spectrum);
+    fHist->setColors(fP->opts.picCol[pic], tint, fP->opts.waveStyle);
     placeAt(fHist, fPic.makeInset(2, 2));
+  } else if (pic >= 4) {
+    const MixerOpts& o = fP->opts;
+    PicView::Look l;
+    l.colors = o.picCol[pic];
+    l.track = tint;
+    l.hold = o.picHold; l.ticks = o.picTicks; l.caps = o.picCaps; l.mirror = o.picMirror;
+    fPicView->set(pic == 4 ? PicView::Levels : pic == 5 ? PicView::Bars : PicView::Fun, (PicView::Anim)o.anim, l);
+    placeAt(fPicView, fPic.makeInset(2, 2));
   }
   relayout();
   invalidate();
+}
+
+int MixerStrip::picture() const {
+  const song::Song* S = fP->song();
+  if (const int own = S ? MixerPanel::picOf(master() ? S->masterMxv : trk() ? trk()->mxv : "") : -1; own >= 0) return own;
+  return !master() && fP->opts.picture ? fP->opts.pic : -1;
 }
 
 const FaderLook* MixerStrip::look() const {
@@ -987,6 +1006,149 @@ void MixerStrip::faderMenu(SkPoint at) {
   P->lastLayer = openMenu(*window(), items, at);
 }
 
+// ---- the channels' pictures (the old app's picture menu)
+
+namespace {
+struct PicInfo { const char *id, *name, *sub; };
+constexpr PicInfo kPicInfo[MixerOpts::kPics] = {
+    {"stereo", "Stereo dots", "How wide: centre, sides and phase"},
+    {"wave", "Wave (scrolling)", "The sound itself, scrolling by"},
+    {"field", "Stereo field (scrolling)", "Where the sound sits, over time"},
+    {"sgram", "Spectrogram (scrolling)", "Frequencies over time"},
+    {"meter", "Level meters", "How loud, left and right"},
+    {"spec", "Spectrum", "Bass at the bottom, treble at the top"},
+    {"fun", "Fun", "Moves with the sound"}};
+constexpr int kPicOrder[] = {1, 4, 5, 3, 0, 2, 6};
+}  // namespace
+
+const char* MixerPanel::picId(int p) { return p >= 0 && p < MixerOpts::kPics ? kPicInfo[p].id : ""; }
+const char* MixerPanel::picName(int p) { return p >= 0 && p < MixerOpts::kPics ? kPicInfo[p].name : "None"; }
+int MixerPanel::picOf(const std::string& id) {
+  for (int i = 0; i < MixerOpts::kPics; ++i) if (id == kPicInfo[i].id) return i;
+  return -1;
+}
+
+// the pictures, their colours and looks. track -1 = the Master; all = the Mixer's own choice for every channel
+std::vector<MenuItem> MixerPanel::picItems(int track, bool all) {
+  std::vector<MenuItem> items;
+  song::Song* S = song();
+  if (!S) return items;
+  const std::string own = all ? "" : track < 0 ? S->masterMxv : track < (int)S->tracks.size() ? S->tracks[track].mxv : "";
+  const int cur = all ? (opts.picture ? opts.pic : -1) : picOf(own) >= 0 ? picOf(own) : track < 0 || !opts.picture ? -1 : opts.pic;
+  auto choose = [this, track, all](int p) {
+    if (all) { opts.pic = p; opts.picture = true; optsChanged(); return; }
+    song()->setPicture(track, picId(p));
+    commit(false);
+    optsChanged();
+  };
+  for (int p : kPicOrder) {
+    MenuItem m;
+    m.label = kPicInfo[p].name;
+    m.sub = kPicInfo[p].sub;
+    m.check = true;
+    m.checked = p == cur;
+    if (p == 6)
+      for (int a = 0; a < PicView::kAnims; ++a) {
+        MenuItem k;
+        k.label = PicView::animName(a);
+        k.check = true;
+        k.checked = p == cur && opts.anim == a;
+        k.run = [this, choose, a] { opts.anim = a; choose(6); };
+        m.kids.push_back(k);
+      }
+    else m.run = [choose, p] { choose(p); };
+    items.push_back(m);
+  }
+  if (cur > 0) {
+    using C = PicScheme;
+    std::vector<C> cs{C::Default, C::Heat, C::Tri, C::Bass, C::Fire, C::Ice, C::Spectral, C::White, C::Track};
+    if (cur == 2) cs = {C::Default, C::Heat, C::Fire, C::Ice, C::Spectral, C::White, C::Track};
+    if (cur == 4) cs.insert(cs.begin() + 1, C::Zones);
+    if (cur == 5) cs.insert(cs.begin() + 4, C::Rainbow);
+    if (cur == 6) cs.insert(cs.begin() + 1, C::Logo);
+    MenuItem col;
+    col.label = "Colours";
+    col.sub = std::string(kPicInfo[cur].name) + ", every channel";
+    for (C c : cs) {
+      MenuItem m;
+      m.label = picSchemeName(c);
+      m.check = true;
+      m.checked = opts.picCol[cur] == c;
+      m.run = [this, cur, c] { opts.picCol[cur] = c; optsChanged(); };
+      col.kids.push_back(m);
+    }
+    items.push_back({"-"});
+    items.push_back(col);
+    MenuItem lk;
+    lk.label = "Look";
+    auto flag = [&](const char* n, bool MixerOpts::*f) {
+      MenuItem m;
+      m.label = n;
+      m.check = true;
+      m.checked = opts.*f;
+      m.run = [this, f] { opts.*f = !(opts.*f); optsChanged(); };
+      lk.kids.push_back(m);
+    };
+    if (cur == 1) {
+      int i = 0;
+      for (const char* n : {"Solid fill", "Hollow outline", "Outline over soft fill"}) {
+        MenuItem m;
+        m.label = n;
+        m.check = true;
+        m.checked = opts.waveStyle == i;
+        m.run = [this, i] { opts.waveStyle = i; optsChanged(); };
+        lk.kids.push_back(m);
+        ++i;
+      }
+    }
+    if (cur == 4) { flag("Peak hold line", &MixerOpts::picHold); flag("dB ticks", &MixerOpts::picTicks); }
+    if (cur == 5) { flag("Peak caps", &MixerOpts::picCaps); flag("Mirror around the centre", &MixerOpts::picMirror); }
+    if (!lk.kids.empty()) items.push_back(lk);
+  }
+  items.push_back({"-"});
+  const int n = S->ownPictures();
+  if (all) {
+    MenuItem r;
+    r.label = n ? "Reset " + std::to_string(n) + (n == 1 ? " channel" : " channels") : "Reset channels";
+    r.sub = "Channels with their own picture follow the Mixer again";
+    r.disabled = !n;
+    r.run = [this] { song()->clearPictures(); commit(false); optsChanged(); };
+    items.push_back(r);
+    return items;
+  }
+  if (cur >= 0) {
+    MenuItem e;
+    e.label = "All channels";
+    e.sub = "This picture everywhere, own choices go away";
+    e.run = [this, cur] { opts.pic = cur; opts.picture = true; song()->clearPictures(); commit(false); optsChanged(); };
+    items.push_back(e);
+  }
+  MenuItem l;
+  l.label = track < 0 ? "No picture on the Master" : "Like the Mixer";
+  l.sub = track < 0 ? "" : "Follows the picture chosen for every channel";
+  l.disabled = picOf(own) < 0;
+  l.run = [this, track] { song()->setPicture(track, ""); commit(false); optsChanged(); };
+  items.push_back(l);
+  return items;
+}
+
+void MixerPanel::picMenu(int track, SkPoint at) {
+  song::Song* S = song();
+  if (!S || !window()) return;
+  const bool own = picOf(track < 0 ? S->masterMxv : S->tracks[track].mxv) >= 0;
+  MenuItem head;
+  head.head = true;
+  head.label = "Picture of " + (track < 0 ? std::string("the Master") : S->tracks[track].name) + (own ? " (its own)" : "");
+  std::vector<MenuItem> items{head};
+  for (MenuItem& m : picItems(track, false)) items.push_back(std::move(m));
+  items.push_back({"-"});
+  MenuItem st;
+  st.label = "Mixer settings…";
+  st.run = [this, at] { openSettings(at); };
+  items.push_back(st);
+  lastLayer = openMenu(*window(), std::move(items), at);
+}
+
 std::vector<MenuItem> MixerPanel::faderItems() {
   std::vector<MenuItem> items;
   for (int n = 1; n <= kFaderLooks; ++n) {
@@ -1093,6 +1255,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
           fP->lastLayer = openMenu(*window(), {a, b, {"-"}, x}, at);
         }
       } else if (h.part == Fader) faderMenu(at);
+      else if (h.part == Pic) fP->picMenu(fTrack, at);
       else if (!master() && h.part != Pic) {  // a channel: the same menu as its track in the arrangement
         fP->screen()->selectTrack(fTrack);
         fP->screen()->trackMenu(fTrack, at);
@@ -1370,6 +1533,7 @@ void MixerStrip::meter(const song::Meter& m) {
     if (m.cols.empty()) fHist->push(m.l, m.r, m.scope);
     else for (const song::Meter::Col& c : m.cols) fHist->push(c.l, c.r, c.scope);
   }
+  if (!fPicView->hidden()) fPicView->push(m.l, m.r, m.scope);
   if (fP->opts.meters) invalidate(fValue);
 }
 
@@ -1805,17 +1969,12 @@ void MixerPanel::openSettings(SkPoint at) {
   items.push_back(w);
   MenuItem pc;
   pc.label = "Picture in the pan screen";
-  int k = 0;
-  for (const char* n : {"Stereo dots", "Wave (scrolling)", "Stereo field (scrolling)", "Spectrogram (scrolling)"}) {
-    MenuItem m;
-    m.label = n;
-    m.check = true;
-    m.checked = opts.pic == k;
-    m.run = [this, k] { opts.pic = k; optsChanged(); };
-    pc.kids.push_back(m);
-    ++k;
-  }
+  pc.kids = picItems(-1, true);
   items.push_back(pc);
+  MenuItem mp;
+  mp.label = "Picture on the Master";
+  mp.kids = picItems(-1, false);
+  items.push_back(mp);
   MenuItem fd;
   fd.label = "Fader and meter design";
   fd.kids = faderItems();

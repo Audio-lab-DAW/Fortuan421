@@ -97,7 +97,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     T("mixer.showSends", "Sends", false, "The send amounts to return channels"),
     T("mixer.cables", "Cables", false, "Sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one", "routing patch"),
     T("mixer.showOut", "Output", true, "Where the channel goes: Master or a group"),
-    C("mixer.picture", "Picture", "2", {"0|None", "1|Stereo dots", "2|Wave", "3|Stereo field", "4|Spectrogram"}, "Above the fader", "stereoscope spectrum waveform"),
+    C("mixer.picture", "Picture", "2", {"0|None", "1|Stereo dots", "2|Wave", "3|Stereo field", "4|Spectrogram", "5|Level meters", "6|Spectrum", "7|Fun"}, "Above the fader. Right-click a channel's picture to give it its own", "stereoscope spectrum waveform"),
     C("mixer.fader", "Fader and meter design", "7", faderDesigns(), "Also: right-click a fader in the Mixer", "look cap groove led zones vintage neon"),
     T("mixer.showPan", "Pan", true, "The pan control under the fader"),
     T("mixer.showValue", "Volume number", false, "The fader setting in dB under the fader"),

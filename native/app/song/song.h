@@ -94,6 +94,7 @@ struct Fx {  // one effect slot (the page's t.fx[i]: {id, type, on, p})
 struct Track {
   std::string id, name, kind, grp;
   std::string out;                                      // "" = its group or the master, "master", or a track id
+  std::string mxv;                                      // the Mixer picture of its own (t.mxv, the old app's names: wave, meter, spec, sgram, stereo, fun; field), "" = the Mixer's
   std::string vca;                                      // the VCA it belongs to (t.vca), "" = none
   std::vector<std::pair<std::string, double>> sends;    // return id -> level 0..1 (t.sends)
   std::vector<std::string> sendPre;                     // returns whose send is taken before the fader (t.sendPre)
@@ -176,6 +177,7 @@ class Song {
   bool setSkip(double a, double b);        // b <= a: nothing is skipped
   std::vector<Track> tracks;
   std::vector<Section> sections;
+  std::string masterMxv;  // S.mxvM: the Master's picture, "" = none
   double masterDb = 0;   // S.master, -60 (off) .. +6
   std::vector<Fx> masterFx;  // S.mfx
   std::unordered_map<std::string, Peaks> peaks;  // by buffer id
@@ -341,6 +343,9 @@ class Song {
   void setOut(int track, const std::string& out);               // "" = default (group or master)
   void setMixerWidth(int track, float w);                       // <= 0 = back to the Mixer's width
   void setMasterDb(double db);
+  void setPicture(int track, const std::string& view);  // a channel's own Mixer picture (track -1 = the Master), "" = the Mixer's
+  int ownPictures() const;     // how many channels have their own
+  void clearPictures();        // every channel follows the Mixer again
   void setFxOn(int track, int slot, bool on);
   void addFx(int track, const std::string& type, const std::vector<std::pair<std::string, double>>& defaults, int at = -1);
   void removeFx(int track, int slot);

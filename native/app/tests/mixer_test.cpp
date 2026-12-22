@@ -375,6 +375,81 @@ int main(int argc, char** argv) {
   M->opts.pic = 1;
   M->optsChanged();
 
+  // the old app's other pictures, a channel's own picture, and the menu of a right-click on one
+  {
+    app.key({true, false, Key::Space, 0});
+    M->opts.pic = 4;
+    M->optsChanged();
+    for (int i = 0; i < 40; ++i) frame();
+    ui::PicView* pv = s0->picView();
+    check(!pv->hidden() && pv->kind() == ui::PicView::Levels && s0->historyView()->hidden() && s0->scopeView()->hidden() && pv->frames > 5, "Level meters picture moves (" + std::to_string(pv->frames) + " frames)");
+    shot("mixer-pic-levels");
+    M->opts.pic = 5;
+    M->optsChanged();
+    for (int i = 0; i < 40; ++i) frame();
+    check(pv->kind() == ui::PicView::Bars, "Spectrum picture");
+    shot("mixer-pic-spectrum");
+    M->opts.pic = 6;
+    for (int a = 0; a < ui::PicView::kAnims; ++a) {
+      M->opts.anim = a;
+      M->optsChanged();
+      for (int i = 0; i < 70; ++i) frame();
+      check(pv->kind() == ui::PicView::Fun && pv->anim() == a, std::string("fun picture: ") + ui::PicView::animName(a));
+      shot(std::string("mixer-pic-") + ui::PicView::animId(a));
+    }
+    app.key({true, false, Key::Space, 0});
+    settle(6);
+    const int f0 = pv->frames;
+    settle(1);
+    check(!pv->moving() && pv->frames == f0, "a fun picture rests after the sound stops: no more frames");
+    M->opts.pic = 1;
+    M->optsChanged();
+    auto item = [](std::vector<ui::MenuItem> v, const std::string& l) -> ui::MenuItem {
+      for (auto& m : v) if (m.label == l) return m;
+      return {};
+    };
+    const int tr = s0->track();
+    item(M->picItems(tr, false), "Spectrum").run();
+    settle(0.2);
+    song::Song* S1 = M->song();
+    ui::MixerStrip *own = nullptr, *other = nullptr;
+    for (ui::MixerStrip* q : M->strips()) (q->track() == tr ? own : other) = q;
+    check(S1->tracks[tr].mxv == "spec" && own->picture() == 5 && other->picture() == 1, "one channel has its own picture, the others keep the Mixer's");
+    check(S1->value().get("tracks").at((size_t)tr).get("mxv").str() == "spec", "it is saved in the song");
+    { const SkRect w = own->winRect(), pr = own->picRect();
+      app.pointer({PointerEvent::Move, w.left() + pr.centerX(), w.top() + pr.centerY()});
+      app.pointer({PointerEvent::Down, w.left() + pr.centerX(), w.top() + pr.centerY(), 1, 1, 0});
+      app.pointer({PointerEvent::Up, w.left() + pr.centerX(), w.top() + pr.centerY(), 1, 1, 0});
+      settle(0.3);
+      shot("mixer-pic-menu");
+      check(M->lastLayer != nullptr, "a right-click on the picture opens its menu");
+      app.key({true, false, Key::Escape, 0});
+      settle(0.3); }
+    item(M->picItems(-1, false), "Level meters").run();
+    settle(0.2);
+    check(M->master()->picture() == 4 && !M->master()->picView()->hidden() && S1->masterMxv == "meter", "the Master can have a picture too");
+    shot("mixer-pic-own");
+    check(S1->ownPictures() == 2, "two channels have their own");
+    for (auto& m : M->picItems(-1, true)) if (m.label == "Reset 2 channels") m.run();
+    settle(0.2);
+    check(S1->ownPictures() == 0 && M->master()->picture() == -1, "Reset: every channel follows the Mixer again");
+    S1->undo();
+    M->songChanged();
+    check(S1->ownPictures() == 2, "one Undo brings them back");
+    S1->clearPictures();
+    M->songChanged();
+    item(item(M->picItems(-1, true), "Colours").kids, "Fire").run();
+    check(s0 && M->opts.picCol[1] == ui::PicScheme::Fire, "the wave's colours");
+    app.key({true, false, Key::Space, 0});
+    for (int i = 0; i < 60; ++i) frame();
+    shot("mixer-pic-fire");
+    app.key({true, false, Key::Space, 0});
+    settle(1);
+    M->opts.picCol[1] = ui::PicScheme::Default;
+    M->optsChanged();
+    s0 = M->strips()[0];
+  }
+
   // Level meters view and Compact
   M->opts.meters = true;
   M->optsChanged();

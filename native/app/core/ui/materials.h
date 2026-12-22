@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/ui/pic_colors.h"
 #include "core/ui/anim.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkColor.h"
@@ -195,6 +196,9 @@ class HistoryView : public View {
   // Mixer), and on the Map the height is the level itself (linear) instead of the meters' dB scale
   float heatPow = 0.5f;
   bool linear = false;
+  // the Mixer's colour schemes (Default = as above) and the wave's look: 0 filled, 1 its outline, 2 an outline over a soft fill
+  void setColors(PicScheme s, SkColor track, int waveStyle = 0);
+  PicScheme scheme() const { return fScheme; }
   static SkColor heatColor(float v);  // 0..1: dark blue, blue, turquoise, yellow, orange, red (the old app's heat map)
   void clear();
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -209,7 +213,10 @@ class HistoryView : public View {
   static const char* kindName(Kind k);
 
  private:
-  static constexpr int kBands = 24;
+  static constexpr int kBands = kPicBands;
+  PicScheme fScheme = PicScheme::Default;
+  SkColor fTrack = 0xff888888;
+  int fWaveStyle = 0;
   struct Col { float a = 0, b = 0, c = 0; float band[kBands]; uint8_t mark = 0; };
   void drawCol(SkCanvas* rc, const Col& col, float x0, float w, float h, const Theme& th) const;
   Kind fKind;
