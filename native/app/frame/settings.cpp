@@ -416,7 +416,11 @@ class SettingsView : public Box {
       fPage->tip = "Puts the settings on this page back to the default. Other pages are untouched; you can undo it for 10 seconds";
       if (std::string a = tabAbout(t.id); !a.empty()) head->add<Label>(a, 1, Label::Mut)->lines(2);
       addPreview(c, t.id, fPrefs);
-      for (auto& r : t.rows) addRow(c, r, "");
+      if (t.id == "mixer")
+        addMixerPage(c, fPrefs, [this](View* to, const char* id) {
+          if (const SettingRow* r = findSetting(id)) { fRows.push_back(to->add<RowView>(*r, fPrefs, fRun, "")); fRows.back()->last = true; }
+        });
+      else for (auto& r : t.rows) addRow(c, r, "");
     } else {
       for (auto* tb : fTabs) tb->setOn(false);
       auto hits = searchSettings(q);

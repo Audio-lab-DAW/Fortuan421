@@ -28,6 +28,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "mixer/mixer.h"
+#include "mixer/mixer_look.h"
 #include "platform/fontmgr.h"
 
 namespace fs = std::filesystem;
@@ -1183,6 +1184,38 @@ void testWindows(const std::string& out) {
   r.closeAll();
 
   // Settings pages with the new rows
+  {  // the Mixer page is made of pictures: every setting of the page can be reached there
+    Prefs& P = r.fr().prefs;
+    openSettings(r.win(), P, nullptr, "mixer");
+    r.settle(0.3);
+    r.shot("settings-mixer-top");
+    auto tap = [&](const char* t) {
+      View* v = r.findAny(t);
+      if (!v) { check(false, std::string("Mixer page: ") + t + " is there"); return; }
+      for (View* q = v; q; q = q->parent()) if (q->scrolls == 2 || q->scrolls == 3) { static_cast<ui::ScrollView*>(q)->scrollTo(std::max(0.f, static_cast<ui::ScrollView*>(q)->offset() + v->winRect().top() - q->winRect().top() - 60)); break; }
+      r.settle(0.05);
+      r.click(v);
+    };
+    tap("Slow");
+    check(P.text("mixer.meterBallistics") == "slow" && ui::MeterView::fall == 0.7f, "Mixer page: the speed of the levels is the first thing on it");
+    for (auto [t, id, v] : {std::tuple{"Hold peaks", "mixer.peakHold", "false"}, {"Big meters", "mixer.levelWells", "true"}, {"Master in view", "mixer.pinMaster", "false"},
+                            {"Flash on clip", "mixer.clipFlash", "false"}, {"Group colours", "mixer.groupBand", "true"}, {"EQ curve", "mixer.picture", "\"8\""}, {"Neon", "mixer.fader", "\"10\""},
+                            {"Half dial", "mixer.panControl", "\"half\""}, {"Before fader", "mixer.sendMode", "\"pre\""}, {"Open with sends", "mixer.sendsOnOpen", "true"}, {"Wide", "mixer.stripPx", "120"}, {"Compact", "mixer.compact", "true"}}) {
+      tap(t);
+      check(P.get(id).dump() == v, std::string("Mixer page: ") + t);
+    }
+    r.shot("settings-mixer-end");
+    for (const char* t : {"Strip width", "Master strip width", "Fader height", "Meters and scopes"}) check(r.findAny(t) != nullptr, std::string("Mixer page: has ") + t);
+    std::vector<std::string> ids;
+    for (const char* t : {"Parts of a channel", "Parts of the Master"})
+      if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) ids.push_back(q.id);
+    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.picture", "mixer.fader", "mixer.panControl", "mixer.sendMode",
+                          "mixer.sendsOnOpen", "mixer.stripPx", "mixer.compact", "mixer.masterPx", "mixer.faderPx"}) ids.push_back(q);
+    for (auto& t : settingsSchema())
+      if (t.id == "mixer") for (auto& q : t.rows) if (q.kind != SettingRow::Header) check(std::count(ids.begin(), ids.end(), q.id) == 1, "Mixer page: shows " + q.id);
+    for (auto& q : ids) P.reset(q);
+    r.closeAll();
+  }
   r.fr().cmds.run("app.settings");
   r.settle(0.3);
   for (const char* t : {"Mixer", "Export", "Performance", "Record and MIDI", "Arrange"}) {
