@@ -1,3 +1,6 @@
+v1.834 Groups in the Mixer look like the design you picked: a folder tab on the group's channel and a bridge with the group's name over all its channels, in one box. The group's own channel is thinner.
+v1.834 Channels inside a group can't be resized one by one any more. Drag the right edge of the group's box: all its channels get wider or narrower together. Double-click it for the normal widths.
+v1.834 New speaker button on top of the Mixer: it opens a slider for the volume of your output, with the output's name, floating above the Mixer. Press again or click beside it to close it.
 v1.831 When a new version is out, the update window opens by itself after the start, also when a message is showing in the corner of the window at that moment.
 v1.830 The Mixer menu (the gear on the Mixer) and Settings, Mixer are pictures now. Click a part of the channel to show or hide it, and pick the level speed, strip width, picture and fader design from small drawings. The speed of the levels is at the top of both. The menu stays open, so you see each change in the Mixer.
 v1.829 The devices panel and the transport bar float over the arrangement again, and the tracks show through behind them.
