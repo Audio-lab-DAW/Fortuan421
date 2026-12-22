@@ -50,11 +50,7 @@ void Push1::showSets(bool on) {
 void Push1::setsBegin() {
   auto* cm = fM.chordMatch();
   // what sounds from the pads stops: they pick presets now
-  for (auto& [n, tp] : fHeldPitch) {
-    if (fArp.on) fArp.release(tp.first, tp.second);
-    else fM.note(tp.first, false, tp.second, 0);
-  }
-  fHeldPitch.clear();
+  releasePads();
   if (fMode == Mode::Chord)
     for (int n : fHeld) cm->padUp((n - 36) % 8, (n - 36) / 8);
   fHeld.clear();

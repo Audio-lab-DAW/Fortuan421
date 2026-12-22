@@ -1,3 +1,6 @@
+v1.834 On the Push, Octave Up and Down show the octave as a big number on the pads again, with a wave running over them. A new root, scale, chord or arpeggiator setting flashes too, and Scales, Repeat, Accent, Device and the Mixer each have their own wave.
+v1.834 Chords on the Push pads are back: on the Scales page, turn the last knob for triads, 7ths, 9ths and more. Hold Shift and turn it for the inversion; on Auto each chord moves to the closest notes.
+v1.834 The arpeggiator on the Push has Strum again, and the pads show in green which note it is playing. Turning Hold off now stops the notes it was holding.
 v1.831 When a new version is out, the update window opens by itself after the start, also when a message is showing in the corner of the window at that moment.
 v1.830 The Mixer menu (the gear on the Mixer) and Settings, Mixer are pictures now. Click a part of the channel to show or hide it, and pick the level speed, strip width, picture and fader design from small drawings. The speed of the levels is at the top of both. The menu stays open, so you see each change in the Mixer.
 v1.829 The devices panel and the transport bar float over the arrangement again, and the tracks show through behind them.
