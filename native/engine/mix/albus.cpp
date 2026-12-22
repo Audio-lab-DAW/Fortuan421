@@ -11,7 +11,7 @@
 //    "trim" (dB), "width" (%), "phase": the track's own utility; a "duck" device's p.src names its trigger track.
 //    a note plays when off <= n.s < off + l, at clip.s + n.s - off; muted notes (m) do not. The scene's "bpm" times them.
 // Device settings ("p") are the ones the page posts to the worklet. Paths are relative to the scene's folder.
-//   albus scene.json out.wav [--reps N] [--order bus=2,0,1]
+//   albus scene.json out.wav [--reps N] [--order bus=2,0,1] [--threads N]     (threads: the tracks on N threads, the same bits)
 //   albus scene.json --plan        (no render: the delay compensation's plan as JSON, for tools/native-lab/nb_pdc_check.py)
 #include "../../common/json.h"
 #include "../../common/wav.h"
@@ -47,11 +47,12 @@ static int printPlan(const char* path) {
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: albus scene.json out.wav [--reps N] [--order bus=2,0,1]...\n"); return 2; }
     if (std::string(argv[2]) == "--plan") return printPlan(argv[1]);
-    int reps = 1;
+    int reps = 1, threads = 1;
     std::vector<std::pair<std::string, std::vector<int>>> orders;
     for (int i = 3; i + 1 < argc; i++) {
         std::string a = argv[i];
         if (a == "--reps") reps = atoi(argv[++i]);
+        else if (a == "--threads") threads = atoi(argv[++i]);
         else if (a == "--order") {
             std::string o = argv[++i]; size_t eq = o.find('='); if (eq == std::string::npos) continue;
             std::vector<int> v; std::string l = o.substr(eq + 1); size_t p = 0;
@@ -60,13 +61,14 @@ int main(int argc, char** argv) {
         }
     }
     std::vector<float> L, R; double best = 1e9; size_t frames = 0; std::string err;
+    std::unique_ptr<NodePool> pool; if (threads > 1) pool.reset(new NodePool(threads));
     BusGraph* last = nullptr; std::unique_ptr<BusGraph> keep;
     for (int r = 0; r < reps; r++) {
         keep.reset(new BusGraph());
         if (!loadScene(argv[1], *keep, frames, orders, err)) { fprintf(stderr, "%s\n", err.c_str()); return 2; }
         L.assign(frames, 0); R.assign(frames, 0);
         auto t0 = std::chrono::steady_clock::now();
-        keep->render(frames, L.data(), R.data());
+        keep->render(frames, L.data(), R.data(), pool.get(), threads);
         double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); if (s < best) best = s;
         last = keep.get();
     }

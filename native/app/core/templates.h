@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "ai/generate.h"
 #include "value.h"
 
 namespace fn {
@@ -31,6 +32,17 @@ struct NewSong {
   double bpm = 120;
   int audio = 1, inst = 1, colour = 0;  // Empty only
 };
+
+struct LoopOpts {
+  std::string genre;  // "" = by the tempo
+  ai::MusicKey key;
+  int bars = 4;
+  uint32_t seed = 1;
+};
+std::string genreFor(double bpm);
+// "Start me a loop": drums, bass and chords as new tracks from the bar the playhead is in, looped; one undo step. What
+// happened, in words.
+std::string startLoop(AppCore& app, LoopOpts o);
 
 void install(AppCore& app);  // the commands and the start screen's list
 

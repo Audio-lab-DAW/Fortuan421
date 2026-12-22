@@ -21,7 +21,7 @@
 #include "rest/analysis.h"
 #include "rest/mixstore.h"
 #include "rest/rest_util.h"
-#include "signalsmith-linear/fft.h"
+#include "../../dsp/al_fft.h"
 
 namespace fn::rest {
 
@@ -69,13 +69,13 @@ bool magsAt(const files::Pcm& p, double sec, std::vector<float>& mag) {
     for (int i = 0; i < kN; ++i) { const double a = 2 * 3.14159265358979323846 * i / kN; w[(size_t)i] = (float)(.42 - .5 * std::cos(a) + .08 * std::cos(2 * a)); }
     return w;
   }();
-  static thread_local signalsmith::linear::RealFFT<float> fft = [] { signalsmith::linear::RealFFT<float> f; f.resize(kN); return f; }();
+  static thread_local al::dsp::RealFft<float> fft(kN);
   const long end = std::lround(sec * p.sr), from = end - kN;
   if (from < 0 || end > (long)p.frames()) return false;
   std::vector<float> x(kN);
   std::vector<std::complex<float>> X(kN / 2 + 1);
   for (int i = 0; i < kN; ++i) { const size_t k = (size_t)(from + i); x[(size_t)i] = .5f * (p.L[k] + (p.R.empty() ? p.L[k] : p.R[k])) * win[(size_t)i]; }
-  fft.fft(x.data(), X.data());
+  fft.forward(x.data(), X.data());
   mag.assign(kN / 2, 0);
   for (int i = 1; i < kN / 2; ++i) mag[(size_t)i] = std::abs(X[(size_t)i]) / kN;
   return true;

@@ -82,12 +82,12 @@ static void startEngine() {
         while (E.latRun.load()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
             std::lock_guard<std::mutex> g(E.cmdM);
-            if (!E.latRun.load() || !E.graph || E.projPath.empty()) continue;
+            if (!E.latRun.load() || !E.graph || !E.doc.head) continue;
             {   // task NB 0.91: once the knob has stood for a quarter second (a drag does not redo it every tick)
                 const uint64_t sq = E.devLatSeq.load();
                 if (sq != E.devLatDone.load() && sq == devSeen && !exporting() && E.source.load() == 4) {
                     const int was = E.source.load();
-                    stDrain(); E.stSwap = true; quiesce();   // as a reload (task SM): the frames rendered ahead play out, a callback in here waits: no gap
+                    stDrain(); E.stSwap = true; quiesce(); stDrained();   // as a reload (task SM): the frames rendered ahead play out, a callback in here waits: no gap
                     const int ch = E.graph->relatency();
                     E.graphLead = (double)E.graph->sourceDelay();
                     if (E.tbOn.load()) { tbAlloc(); tbResolveDecl(); E.tbRearm = E.playing.load() && E.tbK > 0; }   // the playback path runs ahead again from the next callback (task HVO)
@@ -106,7 +106,7 @@ static void startEngine() {
             }
             const std::string ch = vst3TakeLatencyJson();
             if (ch.empty()) continue;
-            const std::string r = loadProject(E.projPath);
+            const std::string r = loadAgain();
             say("{\"ev\":\"pluglatency\",\"changed\":" + ch + ",\"latencyFrames\":" + std::to_string(E.graph ? E.graph->sourceDelay() : 0) + ",\"reloaded\":" + tf(r.compare(0, 9, "\"ok\":true") == 0) + "}");
 #endif
         }
@@ -202,6 +202,11 @@ static bool commandLine(const std::string& line) {
     // task NB, the bridge: the project and its transport
     else if (c == "project" && exportInWay()) say(re + "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"}");   // task NB, export
     else if (c == "project") say(re + loadProject(m.str("path")) + "}");
+    else if (c == "edit" && exportInWay()) say(re + "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"}");
+    else if (c == "edit") {   // task W2-C: the song after an edit, from a file (the app hands it over in memory: thal::applyScene)
+        SceneDoc d; std::string e;
+        if (!readScene(m.str("path"), d, e)) say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); else { if (E.doc.head) d.dir = E.doc.dir; say(re + applyScene(d, false) + "}"); }
+    }
     else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
     else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
     else if (c == "auto") say(re + setAuto(m.str("list")) + "}");
@@ -320,7 +325,9 @@ static bool commandLine(const std::string& line) {
         double ah = E.tbAheadMs.load(); std::string e;
         if (m.has("aheadMs") && !numArg(m, "aheadMs", 3, 250, false, ah, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         const bool on = m.has("on") ? m.flag("on") : E.tbOn.load();
-        if (on != E.tbOn.load() || ah != E.tbAheadMs.load()) {
+        const int thr = std::max(0, std::min((int)al::NodePool::MAXT, m.has("threads") ? (int)m.num("threads", 0) : E.tbThreads.load()));   // "Processing threads": 0 = automatic
+        const bool other = E.tbThreads.exchange(thr) != thr;
+        if (on != E.tbOn.load() || ah != E.tbAheadMs.load() || (other && on)) {
             const int was = E.source.load(); quiesce();
             E.tbOn = on; E.tbAheadMs = ah; E.tbState = on ? 1 : 0;
             tbAlloc();
@@ -428,7 +435,7 @@ static void shutdownEngine() {
     NPX.cancel = true; if (gTripThread.joinable()) gTripThread.join();
     E.input.stop();
     E.source = 0;
-    quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join();   // task NB H26
+    quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join(); E.tbPool.reset();   // task NB H26
     delete E.pvTab.exchange(nullptr); E.pvOld.clear();   // task VE3
     delete E.graph; E.graph = nullptr;
     stopRamp();

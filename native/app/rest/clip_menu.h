@@ -33,8 +33,11 @@ void renderPart(AppCore& app, const song::Song::BouncePart& part, double from, d
                 std::function<void(files::Pcm)> done, std::function<void()> failed = {});  // tail in seconds
 // one undo step: the audio as a clip on track `dst`, or on a new track right below `src` ("" = the end); clips muted / removed
 bool placeAudio(AppCore& app, const files::Pcm& a, const Placed& p, const char* label);
+// (bounce.cpp) what is picked on several tracks is rendered one track after the other and lands as one undo step
 bool bounceInPlace(AppCore& app, const std::vector<std::string>& ids);   // through the track's devices, onto a new track below
-bool consolidateClips(AppCore& app, const std::vector<std::string>& ids);  // one clip without the devices, in their place
+bool consolidateClips(AppCore& app, const std::vector<std::string>& ids);  // one clip per track without the devices, in their place
+bool pasteAsAudio(AppCore& app);  // the copied clips at the playhead, with their tracks' instruments and effects
+bool bounceSelected(AppCore& app);  // the one Bounce command: the picked clips, else the selected track or group
 
 // ---- windows
 void openMidiBounce(AppCore& app, const std::string& clipId);
@@ -42,6 +45,7 @@ void openAudioToMidi(AppCore& app, const std::string& clipId);
 // asks what to do with each file (add, stems, notes, tempo), then places them one after the other; track -1 = a new one
 void addAudioFiles(AppCore& app, std::vector<std::string> paths, int track, double beat);
 void openSlicer(AppCore& app, const std::string& clipId);
+bool sampleToSampler(AppCore& app, const std::string& name, const std::string& buf);  // a sound of the song on every key of a new Sampler track
 
 void openWarp(AppCore& app, const std::string& id);  // warp on when it was off, and the warp view inside the clip
 void installClipMenu(AppCore& app);

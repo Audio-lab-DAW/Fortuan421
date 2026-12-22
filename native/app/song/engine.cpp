@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): SimEngine and the engine factory (see engine.h).
 #include "song/engine.h"
+#include "json.h"
 
 #include <algorithm>
 #include <cmath>
@@ -65,6 +66,28 @@ double sceneBpm(const std::string& s) {
   return b > 0 ? b : 120;
 }
 
+}  // namespace
+void Engine::loadScene(const fm::Value& scene, const std::string& workDir, bool, std::function<void(bool, std::string)> done) { load(fm::json::toText(scene), workDir, std::move(done)); }
+
+bool reducesGain(const std::string& t) {
+  static const char* kTypes[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess"};
+  for (const char* k : kTypes) if (t == k) return true;
+  return false;
+}
+
+float reductionDb(const std::string& t, const float* v, int n) {
+  auto at = [&](int i) { return i < n && std::isfinite(v[i]) ? v[i] : 0.f; };
+  auto gain = [&](int i) { return i < n && std::isfinite(v[i]) ? -20 * std::log10(std::clamp(v[i], 1e-4f, 1.f)) : 0.f; };  // a linear gain
+  float d = 0;
+  if (t == "limit") d = gain(2);
+  else if (t == "gate" || t == "duck") d = gain(1);
+  else if (t == "dbus") d = -at(5);
+  else if (t == "ott" || t == "mband") d = -std::min({at(0), at(1), at(2)});  // the band turned down the most
+  else if (t == "comp" || t == "glue" || t == "deess") d = -at(0);
+  return std::clamp(d, 0.f, 80.f);
+}
+
+namespace {
 // The test clock: plays in time with the UI frame clock, no sound, no meters.
 class SimEngine : public Engine {
  public:
@@ -73,6 +96,14 @@ class SimEngine : public Engine {
   void load(const std::string& scene, const std::string&, std::function<void(bool, std::string)> done) override {
     fBpm = sceneBpm(scene);
     fIds = sceneIds(scene);
+    fDone = std::move(done);
+  }
+  void loadScene(const fm::Value& scene, const std::string&, bool, std::function<void(bool, std::string)> done) override {
+    const double b = scene.get("bpm").num();
+    fBpm = b > 0 ? b : 120;
+    fIds.clear();
+    const fm::Value N = scene.get("nodes");
+    for (size_t i = 0; i < N.size(); ++i) fIds.push_back(std::string(N.at(i).get("id").str()));
     fDone = std::move(done);
   }
   bool loading() const override { return bool(fDone); }
@@ -200,6 +231,11 @@ class SimEngine : public Engine {
     }
     return true;
   }
+  void reductions(std::unordered_map<std::string, float>& out) override {  // every watched effect breathes between 1 and 11 dB
+    out.clear();
+    if (!gSimMeters || !fPlaying) return;
+    for (auto& [id, type] : fWatch) out[id] = float(6 + 5 * std::sin(fLast * 60.0 / fBpm * 2.1 + (double)id.size()));
+  }
   void poll() override {
     if (fDone) { auto d = std::move(fDone); fDone = nullptr; d(true, "test clock"); }
     auto q = std::move(fLater);
@@ -226,7 +262,7 @@ class SimEngine : public Engine {
     r.seconds = (j.to - j.from) * 60.0 / fBpm;
     if (gSimMeasure) gSimMeasure(j.scene, r.seconds, r);
     else {
-      auto fft = std::make_shared<const al::mm::Fft>(r.rate);
+      auto fft = std::make_shared<const al::mm::Plan>(r.rate);
       std::vector<std::string> ids = sceneIds(j.scene);
       ids.push_back("@master");
       const int n = (int)std::min(r.seconds * r.rate, 60 * r.rate);

@@ -25,6 +25,7 @@
 
 #include "core/app_core.h"
 #include "frame/relaunch.h"
+#include "core/shader_cache.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
@@ -119,6 +120,8 @@ fn::Phase phaseOf(NSEventPhase p) {
 struct Gpu {
   id<MTLDevice> device = nil;
   id<MTLCommandQueue> queue = nil;
+  fn::ShaderCache shaders;  // ctx uses it: declared before it
+  int warmed = 0;
   sk_sp<GrDirectContext> ctx;
   bool make() {
     device = MTLCreateSystemDefaultDevice();
@@ -128,8 +131,14 @@ struct Gpu {
     bc.fDevice.retain((__bridge GrMTLHandle)device);
     bc.fQueue.retain((__bridge GrMTLHandle)queue);
     GrContextOptions opts;
+    opts.fPersistentCache = &shaders;
     ctx = GrDirectContexts::MakeMetal(bc, opts);
     return ctx != nullptr;
+  }
+  // the shaders kept from earlier runs, before the first frame (task ONE)
+  void openShaders(const std::string& settingsDir) {
+    shaders.open(settingsDir, std::string(device.name.UTF8String) + " " + NSProcessInfo.processInfo.operatingSystemVersionString.UTF8String);
+    warmed = shaders.warm(ctx.get(), 150);
   }
 };
 Gpu gGpu;
@@ -748,7 +757,14 @@ int main(int argc, const char* argv[]) {
     if (!selftest.empty()) {  // CI: offscreen Metal, no window
       MacWindow host;
       host.ownSettings = selftest + "/settings";
-      return fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
+      if (haveGpu) gGpu.openShaders(host.settingsDir());
+      const int r = fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
+      static Gpu again;  // the same once more with the shaders of the first run, as at the next start
+      if (r || !haveGpu || !again.make()) return r;
+      again.openShaders(host.settingsDir());
+      std::printf("shader cache: %zu made, %d read back, %d built before the first frame\n", gGpu.shaders.size(), again.shaders.loaded(), again.warmed);
+      if (!again.shaders.loaded()) return 1;
+      return fn::runGpuSelftest(again.ctx.get(), host, selftest + "/again");
     }
     if (!haveGpu) {
       NSAlert* a = [[NSAlert alloc] init];
@@ -789,6 +805,7 @@ int main(int argc, const char* argv[]) {
     if (mw.selftestDir.empty()) fn::song::useThalamus(argv[0]);  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
     #endif
     mw.installed = selftestWindow.empty() && bench.empty() && [NSBundle.mainBundle.bundlePath hasSuffix:@".app"];
+    gGpu.openShaders(mw.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
     mw.core->frame().relaunch = fn::frame::relaunchApp;
     mw.settingsDir();  // make the folder

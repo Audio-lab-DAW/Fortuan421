@@ -11,6 +11,7 @@
 #include <string>
 
 #include "core/app_core.h"
+#include "core/shader_cache.h"
 #include "frame/frame.h"
 #include "frame/splash.h"
 #include "pf421.h"
@@ -913,6 +914,48 @@ void testMoving(const std::string& out) {
   }
 }
 
+// task ONE: the shaders kept between runs (the GPU side is checked by --selftest on Mac and Windows)
+void testShaderCache(const std::string& out) {
+  const std::string dir = out + "/shaders", file = dir + "/shader-cache.bin";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  auto D = [](const std::string& s) { return SkData::MakeWithCopy(s.data(), s.size()); };
+  auto has = [&](ShaderCache& c, const std::string& k, const std::string& v) { auto d = c.load(*D(k)); return d && std::string((const char*)d->data(), d->size()) == v; };
+  const std::string k2("b\0key", 5), v2(9000, 'x');
+  {
+    ShaderCache c;
+    check(!c.load(*D("a")), "shader cache: empty before a folder is known");
+    c.store(*D("early"), *D("kept in memory"), SkString());
+    c.open(dir, "gpu 1");
+    c.store(*D("a"), *D("one"), SkString());
+    c.store(*D(k2), *D(v2), SkString());
+    check(has(c, "early", "kept in memory") && has(c, "a", "one"), "shader cache: a new shader is there at once");
+  }
+  {
+    ShaderCache c;
+    c.open(dir, "gpu 1");
+    check(c.loaded() == 2 && has(c, "a", "one") && has(c, k2, v2), "shader cache: the next run reads both back");
+  }
+  const auto whole = fs::file_size(file);
+  fs::resize_file(file, whole - 10);
+  {
+    ShaderCache c;
+    c.open(dir, "gpu 1");
+    check(c.loaded() == 1 && has(c, "a", "one") && !c.load(*D(k2)), "shader cache: a cut-off end costs only that shader");
+    c.store(*D(k2), *D(v2), SkString());
+  }
+  {
+    ShaderCache c;
+    c.open(dir, "gpu 1");
+    check(c.loaded() == 2 && fs::file_size(file) == whole, "shader cache: and it is written again");
+  }
+  { std::fstream f(file, std::ios::in | std::ios::out | std::ios::binary); f.seekp((std::streamoff)whole - 100); f.put('y'); }
+  { ShaderCache c; c.open(dir, "gpu 1"); check(c.loaded() == 1, "shader cache: a damaged shader is never used"); }
+  { ShaderCache c; c.open(dir, "gpu 2"); check(c.loaded() == 0, "shader cache: another GPU or system starts over"); c.store(*D("a"), *D("two"), SkString()); }
+  std::ofstream(dir + "/running.lock") << "1";
+  { ShaderCache c; c.open(dir, "gpu 2"); check(c.loaded() == 0, "shader cache: after a crash it starts over"); }
+}
+
 }  // namespace
 
 // --song FILE: the Time Machine over a real song, with the time one version takes
@@ -959,6 +1002,7 @@ int main(int argc, char** argv) {
   testStartup(out);
   testMoving(out);
   if (!song.empty()) testRealSong(out, song);
+  testShaderCache(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

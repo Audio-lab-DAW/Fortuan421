@@ -9,6 +9,7 @@
 #include <fstream>
 #include <string>
 
+#include "clips/slot_menu.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -65,6 +66,10 @@ class RecEngine : public song::Engine {
   double bpm() const override { return fIn->bpm(); }
   bool meters(std::vector<std::pair<std::string, song::Meter>>& o) override { return fIn->meters(o); }
   void poll() override { fIn->poll(); }
+  double heardBeat(double age, int* pass) override { return fIn->heardBeat(age, pass); }
+  void recordStart(const std::string& t, const std::string& d, std::function<void(bool, std::string)> done) override { ++recStarts; fIn->recordStart(t, d, std::move(done)); }
+  void recordStop(std::function<void(bool, std::string)> done) override { ++recStops; fIn->recordStop(std::move(done)); }
+  static inline int recStarts = 0, recStops = 0;
   bool launch(const std::string& t, const std::string& n, double at) override { gLog.push_back({t, n, at}); return true; }
  private:
   std::unique_ptr<song::Engine> fIn;
@@ -457,13 +462,24 @@ int main(int argc, char** argv) {
   check(!A->dockShown() && A->view().x0 >= 0, "the dock is out of view at the song start");
   A->toDock(cid[0]);
   settle(0.3);
-  check(A->dockShown() && A->view().x0 < 0 && S->ses.anyDock() && D->loops().size() == 1, "Park in the loop dock shows the dock with one loop");
-  check(G->rows().size() == S->ses.scenes.size() - 1, "dock scenes stay out of the Clips grid");
+  check(A->dockShown() && A->view().x0 < 0 && S->ses.anyDock(), "Park in the loop dock shows the dock");
+  // one set of slots: the Clips view, the dock and Push show the same ones
+  auto docked = [&](const std::string& tr) { for (auto& sc : S->ses.scenes) if (S->ses.isDock(sc) && S->ses.slot(tr, sc.id)) return sc.id; return std::string(); };
+  {
+    size_t slots = 0;
+    for (auto& t : S->tracks) if (!t.bus && !t.hidden) for (auto& sc : S->ses.scenes) slots += S->ses.slot(t.id, sc.id) != nullptr;
+    std::vector<std::pair<int, int>> more;
+    size_t shown = D->loops(&more).size();
+    for (auto& m : more) shown += m.second;
+    check(shown == slots && slots >= 3, "the dock has every clip of the Clips view (" + std::to_string(slots) + ")");
+    check(G->rows().size() == S->ses.scenes.size() && S->ses.isDock(S->ses.scenes[G->rows().back()]), "the Clips view has the dock's loop, below the scenes");
+    check(S->ses.pressOf(tid[0], docked(tid[0])) == "tog" && S->ses.pressOf(tid[0], sceneId) == "re", "a click keeps its meaning on both");
+  }
   int ti0 = S->trackIndex(tid[0]);
   A->view().ppb = 12;
   A->setDock(true);
   settle(0.2);
-  const std::string ds = D->loops()[0].scene;
+  const std::string ds = docked(tid[0]);
   SkRect dr = D->loopRect(tid[0], ds);
   const double dlen = S->ses.slot(tid[0], ds)->len;
   check(std::fabs(dr.width() - std::min(dlen, 64.0) * 12) < 1 && std::fabs(dr.left() - TL->xOf(D->start())) < 1, "the loop has its real length from the dock's start line");
@@ -570,20 +586,22 @@ int main(int argc, char** argv) {
     const std::vector<Pt> ramp = song::loopEnvShape("vol", "up", 4);
     auto w = song::loopEnvWindow(ramp, 4, 2, 8);  // 8 beats, from the middle of a 4 beat ramp
     check(std::fabs(song::ptsAt(w, 0, 0) - 0.525) < 0.01 && std::fabs(song::ptsAt(w, 1.99, 0) - 0.75) < 0.01 && std::fabs(song::ptsAt(w, 2.01, 0) - 0.3) < 0.01 && std::fabs(song::ptsAt(w, 8, 0) - 0.525) < 0.01, "a window of a looping envelope starts in its phase and jumps back at its end");
+    A->setTrackScale(1.8f);  // two loops share the row
     const size_t steps = S->history().undoSteps().size();
     S->setSlotEnv(tid[0], ds, "vol", ramp, 3, false, "Envelope");
     A->edited(false);
     A->setDock(true); A->view().ppb = 24; A->view().x0 = D->start() - 1; A->view().y0 = std::max(0.f, A->rowTop(ti0) - 150); A->viewChanged(); settle(0.2);
-    check(D->strips().size() == 2 && std::fabs(D->strips()[0].r.width() - 3 * 24) < 1, "the envelope is a strip as long as its own 3 beats, above the one the clip had");
-    if (!D->strips().empty()) {
-      auto s0 = D->strips()[0];
+    auto mine = [&] { std::vector<ui::LoopDock::Strip> v; for (auto& q : D->strips()) if (q.track == ti0 && q.scene == ds) v.push_back(q); return v; };  // the copy's own
+    check(mine().size() == 2 && std::fabs(mine()[0].r.width() - 3 * 24) < 1, "the envelope is a strip as long as its own 3 beats, above the one the clip had");
+    if (!mine().empty()) {
+      auto s0 = mine()[0];
       check(s0.r.top() >= D->loopRect(tid[0], ds).bottom(), "under its loop");
       const SkPoint d0 = D->stripAt(s0, 0, ramp[0].v);
       const SkPoint to = D->stripAt(s0, 0, 0.9);
       const size_t h = S->history().undoSteps().size();
       drag(tlPt(d0.x() + 1, d0.y()), tlPt(to.x() + 1, to.y()));
       const auto* k = S->ses.slot(tid[0], ds);
-      check(k->env.at("vol").size() == ramp.size() && std::fabs(k->env.at("vol")[0].v - 0.9) < 0.06 && S->history().undoSteps().size() == h + 1, "a dot is dragged, one undo step");
+      check(k->env.at("vol").size() == ramp.size() && std::fabs(k->env.at("vol")[0].v - 0.9) < 0.06 && S->history().undoSteps().size() == h + 1, "a dot is dragged, one undo step (" + std::to_string(k->env.at("vol")[0].v) + " in " + std::to_string((int)s0.r.height()) + " points)");
       check(std::fabs(song::envLoopLen(*k, "vol") - 3) < 1e-6, "its length stays");
       const SkPoint mid = D->stripAt(s0, 1.5, 0.05);
       click(tlPt(mid.x(), mid.y()));
@@ -630,7 +648,7 @@ int main(int argc, char** argv) {
         }
         return true;
       };
-      auto strip = [&](const std::string& key) { for (auto& q : D->strips()) if (q.key == key) return q; return ui::LoopDock::Strip{}; };
+      auto strip = [&](const std::string& key) { for (auto& q : D->strips()) if (q.scene == ds && q.key == key) return q; return ui::LoopDock::Strip{}; };
       auto openStrip = [&](const std::string& key) { const SkRect r = strip(key).r; click(tlPt(std::max(r.left(), 0.f) + 30, r.centerY()), 1); settle(0.2); };
       openStrip("vol");
       shot("loop-envelope-menu");
@@ -921,6 +939,220 @@ int main(int argc, char** argv) {
     K->showPage(false);
     check(K->loops().size() == (S->ses.anyDock() ? K->loops().size() : 0) && K->pageClips().empty(), "the loops can be shown there instead");
     A->setDock(false);
+  }
+
+  A->setTrackScale(1);
+
+  // ---- between the slots and Live, and the way from one view to the other
+  {
+    using Mode = ui::ArrangeScreen::Mode;
+    A->stop();
+    L.reset();
+    A->setMode(Mode::Clips);
+    settle(0.2);
+    auto pageCount = [&] { size_t n = 0; for (auto& [id, v] : S->livePageClips) n += v.size(); return n; };
+    // a page of its own
+    A->setMode(Mode::Live);
+    S->addLivePage();
+    A->edited(false);
+    S->setLiveBars(4);
+    A->setMode(Mode::Clips);
+    settle(0.1);
+    check(pageCount() == 0, "an empty Live page");
+    S->setSlotLen(tid[0], sceneId, 8);
+    const std::string env0 = S->ses.slot(tid[0], sceneId)->name;
+    const size_t steps = S->history().undoSteps().size();
+    ui::slotToLive(A, tid[0], sceneId);
+    auto& on = S->livePageClips[tid[0]];
+    check(on.size() == 2 && on[0].start == 0 && on[0].len == 8 && on[1].start == 8 && on[0].name == env0 && !on[0].notes.empty(), "Copy to Live lays a clip of 2 bars twice onto a page of 4 bars");
+    check(S->history().undoSteps().size() == steps + 1 && A->undo() && pageCount() == 0, "one undo step");
+    ui::slotToLive(A, "", sceneId);
+    size_t full = 0, want = 0;
+    for (auto& t : S->tracks) if (S->ses.slot(t.id, sceneId)) { ++want; full += !S->livePageClips[t.id].empty(); }
+    check(want >= 2 && full == want, "a whole scene goes to the page");
+    const size_t onPage = pageCount();
+    ui::slotToLive(A, tid[0], sceneId);
+    check(S->livePageClips[tid[0]].size() >= 1 && pageCount() >= onPage, "again: nothing is lost");
+    // and back: the page as a scene
+    A->setMode(Mode::Live);
+    settle(0.1);
+    const size_t sc0 = S->ses.scenes.size();
+    int made = 0;
+    const std::string ns = S->captureScene(0, S->liveBeats(), {}, "Live B", &made);
+    check(!ns.empty() && made == (int)want && S->ses.scenes.size() == sc0 + 1 && S->ses.slot(tid[0], ns) && std::fabs(S->ses.slot(tid[0], ns)->len - 16) < 1e-6, "a page becomes a scene, as long as the page");
+    A->edited(false);
+    A->setMode(Mode::Clips);
+    settle(0.1);
+    // each view shows a clip of the other
+    A->hShowInDock(tid[1], sceneId);
+    settle(0.2);
+    check(A->mode() == Mode::Arrangement && A->dockShown() && !D->page && !D->loops().empty(), "Show in the loop dock");
+    shot("same-slots-dock");
+    // more clips than fit into the row: the rest is a count that opens the Clips view
+    const int tr = S->trackIndex(tid[1]);
+    for (int i = 0; i < 9; ++i) { const std::string x = S->addScene("Many " + std::to_string(i)); S->slotFromClip(cid[1], x, false); }
+    A->edited(false);
+    A->setDock(true);
+    A->view().y0 = std::max(0.f, A->rowTop(tr) - 120);
+    A->viewChanged();
+    settle(0.2);
+    std::vector<std::pair<int, int>> more;
+    size_t mine = 0, have = 0;
+    for (auto& l : D->loops(&more)) mine += l.track == tr;
+    int left = 0;
+    for (auto& [t, n] : more) if (t == tr) left = n;
+    for (auto& sc : S->ses.scenes) have += S->ses.slot(tid[1], sc.id) != nullptr;
+    check(left > 0 && mine + left == have, "a full row says how many more there are (" + std::to_string(mine) + " + " + std::to_string(left) + ")");
+    shot("same-slots-more");
+    const SkRect mr = D->moreRect(tr);
+    click(tlPt(mr.centerX(), mr.centerY()));
+    settle(0.2);
+    check(A->mode() == Mode::Clips, "a click on it opens the Clips view");
+    shot("same-slots-clips");
+    A->hShowInClips(tid[1], S->ses.scenes.back().id);
+    settle(0.1);
+    const SkRect cr = G->cellRect([&] { const auto c = G->cols(); for (size_t i = 0; i < c.size(); ++i) if (c[i] == tr) return (int)i; return 0; }(), S->ses.row(S->ses.scenes.back().id));
+    check(G->selTrack == tid[1] && cr.top() >= 0 && cr.bottom() <= G->bounds().height() + 1, "Show in the Clips view selects it and scrolls there");
+    // one menu: the rules read and write the same keys wherever they are opened
+    auto rules = ui::slotRules(A, tid[1], sceneId, [&] { A->edited(false); });
+    std::string names;
+    for (auto& m : rules) names += m.label + "|";
+    check(names == "A click on it|When it starts|Launch quantise|After it has played|Otherwise, by chance|Loop length|", "the rules of a clip: " + names);
+    rules[0].kids[1].run();
+    check(S->ses.slot(tid[1], sceneId)->press == "hold", "a click plays while held");
+    ui::slotRules(A, tid[1], sceneId, [&] { A->edited(false); })[0].kids[2].run();
+    check(S->ses.pressOf(tid[1], sceneId) == "re" && S->slotValue(tid[1], sceneId).get("pm").isNull(), "and restarts again, as all clips of a scene do");
+    ui::slotRules(A, tid[1], sceneId, [&] { A->edited(false); })[3].kids[1].run();
+    check(S->ses.slot(tid[1], sceneId)->then == "next", "the next loop comes after it");
+    ui::slotRules(A, tid[1], sceneId, [&] { A->edited(false); })[3].kids[0].run();
+    check(S->ses.slot(tid[1], sceneId)->then.empty(), "it keeps looping");
+    A->setMode(Mode::Arrangement);
+    A->setDock(false);
+  }
+
+  // ---- launch points and lengths in 3/4
+  {
+    A->stop();
+    L.reset();
+    A->setMode(ui::ArrangeScreen::Mode::Clips);
+    const size_t undo0 = S->history().undoSteps().size();
+    song::SigPt first = S->sigs.list[0];
+    first.n = 3; first.d = 4;
+    S->setSigMap({first}, false);
+    S->setQuant(1);
+    A->edited(false);
+    check(std::fabs(S->barBeats() - 3) < 1e-9 && ui::barsLabel(*S, 6) == "2 bars", "a bar of 3/4 is three beats");
+    A->play(0);
+    while (A->beatNow() < 0.5) frame();
+    L.launch(tid[0], sceneId, A->beatNow());
+    check(L.state(tid[0]) && std::fabs(L.state(tid[0])->at - 3) < 1e-6, "a clip waits for the bar line of 3/4 (" + std::to_string(L.state(tid[0]) ? L.state(tid[0])->at : -1) + ")");
+    A->stop();
+    L.reset();
+    while (S->history().undoSteps().size() > undo0 && A->undo()) {}
+    check(std::fabs(S->barBeats() - 4) < 1e-9, "4/4 again");
+  }
+
+  // ---- sound into slots
+  {
+    using Mode = ui::ArrangeScreen::Mode;
+    A->stop();
+    L.reset();
+    A->setMode(Mode::Clips);
+    settle(0.2);
+    ui::ClipsCanvas* K = A->clipsView()->canvas();
+    ui::SlotRec& R = A->hSlotRec();
+    const std::string sc = S->addScene("Sound"), sc2 = S->addScene("Sound 2"), sc3 = S->addScene("Sound 3");
+    std::string ta;
+    for (auto& t : S->tracks) if (t.kind == "audio" && !t.bus && !t.group && !t.hidden) { ta = t.id; break; }
+    if (ta.empty()) {
+      std::string e;
+      int i = -1;
+      const std::string buf = S->addAudio(std::vector<float>(48000, 0.1f), {}, 48000, e);
+      S->addAudioTrack(ti0, "Voice", buf, 0, "Voice", "Add track", &i);
+      if (i >= 0) ta = S->tracks[i].id;
+    }
+    check(!ta.empty(), "there is an audio track");
+    A->edited(false);
+    A->arm(ta, true);
+    K->show(ta, sc);
+    settle(0.1);
+    const int ti = S->trackIndex(ta);
+    int col = -1;
+    const auto cols = K->cols();
+    for (size_t i = 0; i < cols.size(); ++i) if (cols[i] == ti) col = (int)i;
+    auto cell = [&](const std::string& x) { K->show(ta, x); const SkRect r = K->cellRect(col, S->ses.row(x)), w = K->winRect(); return SkPoint{w.left() + r.centerX(), w.top() + r.centerY()}; };
+    check(col >= 0 && K->recordable(ti), "an armed audio track shows record dots");
+    shot("sound-dots");
+    const double sec = S->tempo.span(0, 4);
+    const size_t steps = S->history().undoSteps().size();
+    song::setSimTakeSeconds(sec * 3);
+    R.bars = 1;
+    A->locate(0);
+    now += 1;
+    click(cell(sc));
+    settle(0.05);
+    check(R.on(ta, sc) && R.sound() && A->playing() && RecEngine::recStarts == 1, "a click on the dot starts the recorder and the song");
+    for (int i = 0; i < 30; ++i) frame();
+    shot("sound-take");
+    check(!S->ses.slot(ta, sc), "the slot is empty until the take ends");
+    for (int i = 0; i < 2000 && R.active(); ++i) frame();
+    settle(0.1);
+    const song::SlotClip* k = S->ses.slot(ta, sc);
+    check(k && !k->midi && k->len == 4 && RecEngine::recStops == 1, "one bar of sound ends by itself and is in the slot");
+    check(k && !k->buf.empty() && std::fabs(k->dur - sec) < 0.001, "the clip fills its bar");
+    check(A->playing() && L.state(ta) && L.state(ta)->playing == sc, "and plays on");
+    if (L.state(ta)) check(std::fabs(std::remainder(L.state(ta)->since, 4)) < 0.05, "in time with the take (" + std::to_string(L.state(ta)->since) + ")");
+    check(S->history().undoSteps().size() == steps + 1, "one undo step");
+
+    // while playing, open length: from the next bar line on, the second click ends it at a bar line
+    R.bars = 0;
+    click(cell(sc2));
+    check(R.on(ta, sc2) && !R.running(), "while playing, a take waits for the bar line");
+    for (int i = 0; i < 1000 && !R.running(); ++i) frame();
+    const double b0 = A->beatNow();
+    check(R.running() && std::fabs(std::remainder(b0, 4)) < 0.1, "it begins on the bar line (" + std::to_string(b0) + ")");
+    while (A->beatNow() < b0 + 5 && A->playing()) frame();
+    click(cell(sc2));
+    check(R.active(), "it runs on to the end of the bar");
+    song::setSimTakeSeconds(sec * 4);
+    for (int i = 0; i < 1000 && R.active(); ++i) frame();
+    settle(0.1);
+    k = S->ses.slot(ta, sc2);
+    check(k && std::fabs(k->len - 8) < 1e-6, "Open: two whole bars (" + std::to_string(k ? k->len : 0) + ")");
+
+    // a second click before it begins drops it; Stop keeps what there is
+    click(cell(sc3));
+    check(R.active() && !R.running(), "a third take waits");
+    click(cell(sc3));
+    settle(0.1);
+    check(!R.active() && !S->ses.slot(ta, sc3), "a second click before it begins drops it");
+    A->stop();
+    L.reset();
+    A->locate(0);
+    now += 1;
+    R.bars = 4;
+    click(cell(sc3));
+    settle(0.05);
+    for (int i = 0; i < 60; ++i) frame();
+    A->stop();
+    for (int i = 0; i < 60 && R.active(); ++i) frame();
+    settle(0.1);
+    k = S->ses.slot(ta, sc3);
+    check(!R.active() && k && k->len == 16 && !A->playing(), "Stop ends the take and keeps it");
+    check(RecEngine::recStarts == RecEngine::recStops, "the recorder never stays on");
+    shot("sound-slots");
+
+    // saved and opened again
+    std::string err, to = out + "/slot-sound.421";
+    check(S->save(to, err), "a song with sound slots saves " + err);
+    song::Song b;
+    check(b.open(to, err) && b.ses.slot(ta, sc) && b.ses.slot(ta, sc)->buf == S->ses.slot(ta, sc)->buf && b.ses.slot(ta, sc2)->len == 8, "and opens with them");
+    A->undo();
+    check(!S->ses.slot(ta, sc3), "undo takes a take away");
+    song::setSimTakeSeconds(1);
+    A->arm(ta, false);
+    L.reset();
+    A->setMode(Mode::Arrangement);
   }
 
   // ---- playing new clips into slots

@@ -241,11 +241,34 @@ void testDock(Rig& R) {
   if (!R.findTop("Reverb")) check(false, "the list of effects opens");
   else R.click("Reverb");
   R.settle();
-  check(cd("c1", "fx").size() == 1 && look("clip device Reverb"), "an effect is added to the clip only");
+  check(cd("c1", "fx").size() == 1 && look("device reverb"), "an effect is added to the clip only");
   check(R.S->value().get("tracks").at(0).get("fx").size() == 0, "not to its track");
   R.until([&] { return row->after() != nullptr; }, 20);
   check(row->after() != nullptr, "the clip is rendered with it");
   R.shot("dock_fx");
+  if (auto* dev = static_cast<dev::DevicePanel*>(look("device reverb"))) {  // the real device: its dials, its power and its bin
+    const double was = dev->state().v.at("decay");
+    ui::Dial* dl = dev->dial("decay");
+    show(dl);
+    drag(dl, {dl->winRect().width() / 2, dl->winRect().height() / 2}, {dl->winRect().width() / 2, dl->winRect().height() / 2 - 40});
+    R.settle(.8);
+    check(cd("c1", "fx").at(0).get("p").get("decay").num() > was + .1, "turning a dial of the device changes the clip's effect");
+    R.A->song()->undo(); R.A->edited(true); R.settle();
+    check(cd("c1", "fx").size() == 1 && std::fabs(cd("c1", "fx").at(0).get("p").get("decay").num() - was) < 1e-6 && look("device reverb") == dev && std::fabs(dev->state().v.at("decay") - was) < 1e-6, "the turn is one undo step and the dial follows");
+    press("Clip FX", "＋ Add effect");
+    for (const char* n : {"EQ", "Compressor", "Reverb", "Delay", "Drive", "Filter", "Timeless delay", "Blur", "Dynamics"}) check(R.findTop(n) != nullptr, std::string("the list of effects has ") + n);
+    R.shot("dock_fx_menu");
+    R.click("Compressor");
+    R.settle();
+    check(cd("c1", "fx").size() == 2 && look("device comp"), "a second device joins the chain");
+    if (ui::View* c = look("device comp")) if (ui::View* bin = Rig::find(c, "Remove this device")) {
+      show(bin);
+      const SkRect r = bin->winRect();
+      R.clickAt(r.centerX(), r.centerY());
+      R.settle();
+      check(cd("c1", "fx").size() == 1 && !look("device comp"), "the device's own bin takes it off the clip");
+    } else check(false, "the device has its bin");
+  }
   // the old app's chains
   for (auto& [n, types] : std::vector<std::pair<std::string, std::string>>{{"Warm drive", "drive,"}, {"Telephone", "filter,drive,"}, {"Tape echo", "tdelay,"}, {"Dream blur", "blur,"}}) {
     ui::View* now = look("clip device Clip FX");
@@ -264,7 +287,7 @@ void testDock(Rig& R) {
     std::string t;
     for (size_t i = 0; i < cd("c1", "fx").size(); ++i) t += std::string(cd("c1", "fx").at(i).get("type").str()) + ",";
     check(t == types, n + " puts " + t + " on the clip");
-    if (n == "Tape echo") { if (ui::View* v = look("clip device Timeless delay")) show(v); R.shot("dock_tape"); }
+    if (n == "Tape echo") { if (ui::View* v = look("device tdelay")) show(v); R.shot("dock_tape"); }
   }
   R.until([&] { return !row->rendering(); }, 20);
   ui::View* g = look("gain line picture");

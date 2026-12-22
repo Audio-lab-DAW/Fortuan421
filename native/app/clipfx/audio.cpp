@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP clipfx): see audio.h.
 #include "clipfx/audio.h"
 
+#include "../../dsp/al_level.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -21,13 +23,13 @@ Buf Buf::slice(size_t a, size_t n) const {
 }
 float Buf::peak() const {
   float p = 0;
-  for (const auto& c : ch) for (float v : c) p = std::max(p, std::fabs(v));
+  for (const auto& c : ch) p = std::max(p, al::dsp::peak(c.data(), c.size()));
   return p;
 }
 double Buf::rms() const {
   double s = 0;
   size_t n = 0;
-  for (const auto& c : ch) { for (float v : c) s += (double)v * v; n += c.size(); }
+  for (const auto& c : ch) { s += al::dsp::sumSquares(c.data(), c.size()); n += c.size(); }
   return n ? std::sqrt(s / (double)n) : 0;
 }
 double dbToGain(double db) { return std::pow(10.0, db / 20.0); }

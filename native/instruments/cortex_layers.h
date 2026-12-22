@@ -28,8 +28,8 @@ inline float sigmf(float v) { return 1.f / (1.f + std::exp(-v)); }
 // the shaper's DC per frame (7.4): mean over 64 points of sum_j cs_j T_j(d cos(2 pi (m + 0.5) / 64)); u clipped to [-1, 1]
 // (only matters when the Shaper drive knob pushes d above 1; the model's own d is a sigmoid)
 inline float shaperDc(float d, const float* cs) {
-    static float th[kDcPoints]; static bool made = false;
-    if (!made) { for (int m = 0; m < kDcPoints; m++) th[m] = (float)std::cos(kTwoPi * (m + 0.5) / kDcPoints); made = true; }
+    struct T { float th[kDcPoints]; T() { for (int m = 0; m < kDcPoints; m++) th[m] = (float)std::cos(kTwoPi * (m + 0.5) / kDcPoints); } };
+    static const T t; const float* th = t.th;   // made once, whatever thread asks first
     double acc = 0;
     for (int m = 0; m < kDcPoints; m++) {
         double u = (double)d * th[m]; u = u > 1 ? 1 : u < -1 ? -1 : u;

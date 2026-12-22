@@ -22,6 +22,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Quick export: stems |  | `file.quickStems` |
 | Export stems… |  | `file.exportStems` |
 | Export stems (one file per track)… |  | `file.exportStemsOnly` |
+| Export again (the next version) | Cmd/Ctrl+Alt+E | `file.exportAgain` |
 | Save the export choices as a preset… |  | `export.savePreset` |
 | New seed for this song's renders |  | `export.seed` |
 | Delete the picked export preset |  | `export.deletePreset` |
@@ -280,6 +281,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |
 | Pitch tool: retune the notes of an audio clip right on the clip |  | `cpt.tool` |
+| Bounce | Cmd/Ctrl+B | `edit.bounce` |
+| Paste as audio | Cmd/Ctrl+Shift+V | `edit.pasteAudio` |
+| Start me a loop |  | `project.startLoop` |
 | Select all clips | Cmd/Ctrl+A (arrangement) | `edit.selectAll` |
 | Scissors tool on / off |  | `tool.scissors` |
 | Back to automation (every lane that is off plays again) |  | `auto.back` |
@@ -418,6 +422,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 |---|---|---|
 | Fit to headroom (the song's loudest moments and the tracks that make them) |  | `mix.mfit` |
 
+## Tracks
+
+| Command | Key | Id |
+|---|---|---|
+| Track presets… |  | `track.presets` |
+
 ## Sound
 
 | Command | Key | Id |
@@ -455,4 +465,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom tool | Z (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
 
-376 commands.
+381 commands.

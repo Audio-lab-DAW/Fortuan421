@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "value.h"
+
 namespace fm { class Value; }
 
 namespace fn::song {
@@ -64,6 +66,8 @@ struct SigMap {
 
 // ---- onto the engine's line (JSON text in and out; each returns its input when the map is off or the text is not usable)
 std::string lineScene(const std::string& scene, const TempoMap& m);   // clips, notes, controller lanes, audio clips, 'tmap'
+fm::Value lineNodeValue(const fm::Value& node, const TempoMap& m);        // one node of a scene: its clips and audio clips
+fm::Value tmapOf(const TempoMap& m);                                      // the scene's 'tmap'
 std::string lineNode(const std::string& node, const TempoMap& m);     // {"clips":[...]} of a launched clip
 std::string lineAuto(const std::string& list, const TempoMap& m);     // the 'auto' list's points
 std::string unlineTakes(const std::string& body, const TempoMap& m);  // a recording's answer: "beat":w back to song beats

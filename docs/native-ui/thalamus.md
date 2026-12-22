@@ -71,3 +71,29 @@ that nothing names, and a plain archive link drops them (every instrument then c
   already passed the point, notes that began since then start late instead of missing (up to 150 ms).
 - Exports never use look-ahead.
 - Checks: `tools/native-lab/nb_twobuf_check.py`, `nb_launch_check.py`, `fortuan_native_play_test`.
+
+## Edits without a full reload (task W2-C, 22 Dec 2026)
+
+- The app hands the scene over as a value (`Song::sceneLive`, `Engine::loadScene`, `thal::applyScene`): no text, no scene file. Tracks an
+  edit left alone are the same pointers as before, so only changed ones are converted and compared.
+- `applyScene` (parts/edit.inc) compares with the scene that plays (`E.doc`) and takes the cheapest way; the answer names it (`way`):
+  `none`; `values` (levels, pans, sends, numbers of devices and instruments, as live values); `clips` (a clip swap at the next quantum);
+  `part` (a new graph that holds stand-ins for everything unchanged, `KeptDevice` / `KeptInstrument`; the playing devices, instruments,
+  tails and notes move over in the swap); `whole` (another song, tempo, rate or folder).
+- Values that reached the sound by `params`, `pv` or `setParam` since the last scene are marked in `E.dirty` and sent again by the next edit,
+  so an undo always lands on the scene's own value.
+- Stopped, a device whose numbers changed is made again; playing, it gets live values. The `project` command still loads the whole song.
+- Something new in the scene that a device or track reads must be part of `sceneDevSig` / `sceneEq` (mix/scene_load.h) or of `editFx`,
+  or an edit of it is taken for no change. A field nobody knows makes that track a `part`.
+- Checks: `tools/native-lab/nb_edit_check.py` (sample for sample, random edits), `nb_seamless_check.py`, `fortuan_native_edits_test`
+  (B1 Heavy, 64 tracks, before -> after: volume 115 to 203 ms -> 1 ms, a device added 50 ms, the window's own part 46 to 70 ms -> 5 ms).
+
+## Meters and moving knobs without text (task W2-C, 22 Dec 2026)
+
+- `thal::setMeters(sink)` before `start()`: the meter thread hands over a `thal::MeterFrame` (levels, scopes, samples, spectra, device
+  reports) and writes no `{"ev":"meters"}` line. Without a sink (alengine, the tests) the line comes from the same numbers. A new thing in
+  the meters goes into both. The analysis devices' `tap` part and the value report (`pvsub`) exist only in the line: the app reads neither.
+- Moving values: `ThalEngine::params` leaves them for the engine thread and returns; what piles up while the engine is busy goes over in one
+  `thal::setValues`. The UI thread takes no engine lock for knobs, scopes, spectra or the loudness reset any more.
+- Measured (Linux, B1): meter thread 209 -> 114 us a tick at 24 tracks, 311 -> 166 at 64, and the app no longer parses the text; a fader
+  moved during an edit costs the window 0.03 ms at most.

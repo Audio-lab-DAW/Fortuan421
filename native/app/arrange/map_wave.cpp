@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "../../dsp/al_fft.h"
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "core/ui/materials.h"
@@ -471,7 +472,9 @@ void MapSpectrum::feed(const std::string& id, const std::vector<int16_t>& s, int
 void MapSpectrum::analyse(Trace& t, bool master, double dt) {
   const int gw = std::max(8, (int)bounds().width());
   if ((int)t.avg.size() != gw) { t.avg.assign(gw, kFloor); t.held.assign(gw, kFloor); }
-  static thread_local std::vector<float> re(kN), im(kN), db(kN / 2), win;
+  static thread_local std::vector<float> re(kN), db(kN / 2), win;
+  static thread_local al::dsp::RealFft<float> fft(kN);
+  static thread_local std::vector<std::complex<float>> X(fft.bins());
   const bool on = t.fresh;
   if (on) {
     t.fresh = false;
@@ -480,10 +483,10 @@ void MapSpectrum::analyse(Trace& t, bool master, double dt) {
       win.resize(kN);
       for (int i = 0; i < kN; ++i) { const double a = 6.283185307179586 * i / kN; win[i] = float(0.42 - 0.5 * std::cos(a) + 0.08 * std::cos(2 * a)); }
     }
-    for (int i = 0; i < kN; ++i) { re[i] = t.ring[(t.w + i) % kN] * win[i]; im[i] = 0; }
-    spectrumFft(re, im);
+    for (int i = 0; i < kN; ++i) re[i] = t.ring[(t.w + i) % kN] * win[i];
+    fft.forward(re.data(), X.data());
     const float g = 2.f / (0.42f * kN);  // a full-scale sine reads 0 dBFS
-    for (int i = 0; i < kN / 2; ++i) db[i] = 10 * std::log10((re[i] * re[i] + im[i] * im[i]) * g * g + 1e-24f);
+    for (int i = 0; i < kN / 2; ++i) db[i] = 10 * std::log10(al::dsp::power(X[i]) * g * g + 1e-24f);
   }
   const double bh = fRate / kN, K = std::log(kHi / kLo);
   const float a = dt > 0 ? (float)std::exp(-dt / 0.08) : 0;

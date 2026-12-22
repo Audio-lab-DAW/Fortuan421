@@ -29,9 +29,8 @@ struct SqTp {
         return h;
     }
     static const double* HP() {
-        static double hp[48]; static bool done = false;
-        if (!done) { const double* h = H(); for (int p = 0; p < 4; p++) for (int k = 0; k < 12; k++) hp[4 * k + p] = h[p * 12 + k] * .25; done = true; }
-        return hp;
+        struct T { double hp[48]; T() { const double* h = H(); for (int p = 0; p < 4; p++) for (int k = 0; k < 12; k++) hp[4 * k + p] = h[p * 12 + k] * .25; } };
+        static const T t; return t.hp;   // made once, whatever thread asks first
     }
     double sr; int D;
     std::vector<float> dl[2];
@@ -388,9 +387,11 @@ struct Dss : Processor {
             dl = js::max(dl, d);
         }
         c += n;
-        if (c >= 512) { c = 0; lastGr = mx; lastDet = dl; mx = 0; dl = -120; }
+        if (c >= 512) { c = 0; lastGr = mx; lastDet = dl; mx = 0; dl = -120; drSeq++; }
     }
     double lastGr = 0, lastDet = -120;
+    uint32_t drSeq = 0;   // the display report every 512 frames: {gain change in dB (<= 0), the detector's level in dB}
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)-lastGr; o[1] = (float)lastDet; return 2; }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"gr", lastGr}, {"det", lastDet}}; }
     void flushTiny() override { for (double& v : zst) z(v); for (double& v : zz) z(v); z(env); z(gr); z(c); z(mx); z(dl); }
 };

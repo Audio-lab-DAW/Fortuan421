@@ -1,6 +1,6 @@
 // Fortuan Native (task NUI stage 11): the clip launcher's data (S.ses = {v:1, sc:[{id,n}], sl:{trackId:{sceneId:clip}}, q})
 // and its edits. Same shapes as the page (ftF8*): a slot clip is a normal clip with start 0 whose len is its loop length;
-// scenes named "Dock N" are the loop dock's loops. Every edit is one undo step in the stage 2 store.
+// a scene with dock:true (older songs: named "Dock N") was made by docking a clip. Every edit is one undo step in the stage 2 store.
 #include <algorithm>
 #include <cmath>
 
@@ -64,12 +64,15 @@ Value slotClip(const Value& c, double len = -1) {
   for (const char* k : {"rg", "rgL", "rgO", "link"}) if (x.find(k)) x = without(x, k);
   return x;
 }
-Value newScene(const std::string& id, const std::string& name) {
+Value newScene(const std::string& id, const std::string& name, bool dock = false) {
   fm::ObjBuilder o;
   o.set(K("id"), Str(id));
   o.set(K("n"), Str(name));
+  if (dock) o.set(K("dock"), Value::boolean(true));
   return o.build();
 }
+bool dockName(const std::string& n) { return n.rfind("Dock ", 0) == 0; }
+bool dockScene(const Value& sc) { const Value d = sc.get("dock"); return d.isNull() ? dockName(text(sc.get("n"))) : fm::scene::truthy(d); }
 // a scene name nobody has yet: "Verse", "Verse 2", "Verse 3"
 std::string freeName(const std::vector<Value>& sc, const std::string& want) {
   auto taken = [&](const std::string& n) { for (const Value& v : sc) if (text(v.get("n")) == n) return true; return false; };
@@ -147,13 +150,13 @@ Value dockIn(Value s, const std::string& track, const Value& c, std::string& sce
   scene.clear();
   for (const Value& v : sc) {
     const std::string n = text(v.get("n"));
-    if (n.rfind("Dock ", 0) != 0) continue;
-    nDock = std::max(nDock, std::atoi(n.c_str() + 5));
+    if (dockName(n)) nDock = std::max(nDock, std::atoi(n.c_str() + 5));
+    if (!dockScene(v)) continue;
     if (scene.empty() && !s.get("sl").get(track.c_str()).get(text(v.get("id")).c_str()).isObj()) scene = text(v.get("id"));
   }
   if (scene.empty()) {
     scene = "sc" + rid();
-    sc.push_back(newScene(scene, "Dock " + std::to_string(nDock + 1)));
+    sc.push_back(newScene(scene, "Dock " + std::to_string(nDock + 1), true));
     s = with(s, "sc", fm::makeArr(std::move(sc)));
   }
   return setSlotIn(s, track, scene, without(slotClip(c), "mute"), false);
@@ -166,7 +169,7 @@ void Song::readSes() {
   if (!S.isObj()) return;
   ses.q = num(S.get("q"), 1);
   Value sc = S.get("sc");
-  for (size_t i = 0; i < sc.size(); ++i) ses.scenes.push_back({text(sc.at(i).get("id")), text(sc.at(i).get("n")), fm::scene::truthy(sc.at(i).get("keep"))});
+  for (size_t i = 0; i < sc.size(); ++i) ses.scenes.push_back({text(sc.at(i).get("id")), text(sc.at(i).get("n")), fm::scene::truthy(sc.at(i).get("keep")), dockScene(sc.at(i))});
   Value sl = S.get("sl");
   if (const fm::ObjRep* o = sl.obj())
     for (uint32_t i = 0; i < o->size(); ++i) {
@@ -215,7 +218,9 @@ bool Song::renameScene(const std::string& id, const std::string& name) {
   std::vector<Value> sc = items(s.get("sc"));
   int i = sceneIdx(sc, id);
   if (i < 0) return false;
+  const bool dock = dockScene(sc[i]);  // the name does not decide what it is
   sc[i] = with(sc[i], "n", Str(name));
+  if (dockScene(sc[i]) != dock) sc[i] = with(sc[i], "dock", Value::boolean(dock));
   t.set(sesP(), with(s, "sc", fm::makeArr(std::move(sc))));
   return t.commit();
 }
@@ -242,7 +247,9 @@ bool Song::moveScene(const std::string& id, int dir) {
   fm::Tx t = tx("Move scene", false);
   Value s = sesOf(t.root());
   std::vector<Value> sc = items(s.get("sc"));
-  int i = sceneIdx(sc, id), j = i + dir;
+  const int i = sceneIdx(sc, id);
+  int j = i + dir;
+  while (i >= 0 && j >= 0 && j < (int)sc.size() && dockScene(sc[j]) != dockScene(sc[i])) j += dir;  // past what is shown elsewhere
   if (i < 0 || j < 0 || j >= (int)sc.size()) return false;
   std::swap(sc[i], sc[j]);
   t.set(sesP(), with(s, "sc", fm::makeArr(std::move(sc))));
@@ -375,6 +382,25 @@ bool Song::setSlotTake(const std::string& track, const std::string& scene, const
   return t.commit();
 }
 
+bool Song::setSlotSound(const std::string& track, const std::string& scene, const std::string& buf, const std::string& name, double len) {
+  const int ti = trackIndex(track);
+  const auto a = audio.find(buf);
+  if (ti < 0 || tracks[ti].bus || tracks[ti].kind != "audio" || a == audio.end() || a->second.sr <= 0 || !(len > 0)) return false;
+  fm::Tx t = tx("Record into a slot", false);
+  Value s = sesOf(t.root());
+  if (sceneIdx(items(s.get("sc")), scene) < 0) return false;
+  fm::ObjBuilder o;
+  o.set(K("id"), Str("c" + rid()));
+  o.set(K("name"), Str(name));
+  o.set(K("start"), N(0));
+  o.set(K("len"), N(len));
+  o.set(K("off"), N(0));
+  o.set(K("buf"), Str(buf));
+  o.set(K("dur"), N((double)a->second.len / a->second.sr));
+  t.set(sesP(), setSlotIn(s, track, scene, o.build(), false));
+  return t.commit();
+}
+
 bool Song::addSlotNote(const std::string& track, const std::string& scene, const Note& n) {
   Value c = slotValue(track, scene);
   if (!c.isObj() || !c.get("notes").isArr()) return false;
@@ -481,7 +507,7 @@ bool Song::emptyDock() {
   Value s = sesOf(t.root());
   std::vector<Value> keep;
   for (const Value& v : items(s.get("sc"))) {
-    if (text(v.get("n")).rfind("Dock ", 0) != 0) { keep.push_back(v); continue; }
+    if (!dockScene(v)) { keep.push_back(v); continue; }
     for (const Track& k : tracks) if (ses.slot(k.id, text(v.get("id")))) s = setSlotIn(s, k.id, text(v.get("id")), Value(), true);
   }
   t.set(sesP(), with(s, "sc", fm::makeArr(std::move(keep))));
@@ -651,13 +677,16 @@ std::string Song::duplicateSlotNext(const std::string& track, const std::string&
   fm::Tx t = tx("Duplicate into the next scene", false);
   Value s = sesOf(t.root());
   std::vector<Value> sc = items(s.get("sc"));
-  size_t i = (size_t)(sceneIdx(sc, scene) + 1);
-  while (i < sc.size() && text(sc[i].get("n")).rfind("Dock ", 0) == 0) ++i;  // the loop dock's loops are not in the grid
+  const int from = sceneIdx(sc, scene);
+  if (from < 0) return "";
+  const bool dock = dockScene(sc[(size_t)from]);
+  size_t i = (size_t)from + 1;
+  while (i < sc.size() && dockScene(sc[i]) != dock) ++i;
   std::string to;
   if (i < sc.size()) to = text(sc[i].get("id"));
   else {
     to = "sc" + rid();
-    sc.push_back(newScene(to, freeName(sc, "")));
+    sc.push_back(newScene(to, freeName(sc, dock ? "Dock " + std::to_string(sc.size() + 1) : ""), dock));
     s = with(s, "sc", fm::makeArr(std::move(sc)));
   }
   t.set(sesP(), setSlotIn(s, track, to, slotClip(c), false));
@@ -676,6 +705,10 @@ bool Song::setSlotKey(const std::string& track, const std::string& scene, const 
   fm::Tx t = tx("Launch options", false);
   t.set(sesP(), setSlotIn(sesOf(t.root()), track, scene, v.isNull() ? without(c, key) : with(c, key, v), false));
   return t.commit();
+}
+
+bool Song::setSlotPress(const std::string& track, const std::string& scene, const std::string& mode) {
+  return setSlotKey(track, scene, "pm", mode == (ses.dockScene(scene) ? "tog" : "re") ? Value() : Str(mode));  // the scene's own way is not written
 }
 
 bool Song::setSlotFollow(const std::string& track, const std::string& scene, const std::string& then, const std::string& orThen, double chance, int loops) {

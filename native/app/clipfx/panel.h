@@ -19,6 +19,9 @@ namespace fn::clipfx {
 
 class ClipPanel;
 
+// what goes onto a clip: the best known effects first, then every other one by group
+std::vector<ui::MenuItem> clipFxMenu(std::function<void(const std::string& type)> add);
+
 class ClipFx : public std::enable_shared_from_this<ClipFx> {
  public:
   ClipFx(ui::Window& w, std::unique_ptr<ClipModel> m, std::string dir);

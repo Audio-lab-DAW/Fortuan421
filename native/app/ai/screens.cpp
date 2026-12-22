@@ -445,6 +445,9 @@ class GenerateView : public Panel {
       const double bpm = fAi.bridge.song && fAi.bridge.song() ? fAi.bridge.song()->bpm : 120;
       window()->notify(writeMidiFile(p, fAi.generated, bpm, err) ? "Saved " + p : err, err.empty() ? 1 : 3);
     });
+    if (fAi.bridge.startLoop)
+      bot->add<Button>("Start me a loop", [this] { window()->notify(fAi.bridge.startLoop(fG, fKey, (int)fBars->value(), fSeed), 1); })->tip =
+          "Drums, bass and chords in this genre and key as new tracks, looped at the playhead. One undo";
     bot->add<Button>("Generate", [this] {
       const std::string w = fAi.bridge.writeNotes ? fAi.bridge.writeNotes(fAi.generated, fG + " " + fMode) : "";
       window()->notify(std::to_string(fAi.generated.size()) + " notes. " + (w.empty() ? "Writing into clips comes with the piano roll (stage 10); use Save MIDI file." : w), 1);

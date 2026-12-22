@@ -25,6 +25,7 @@
 #include <cstring>
 #include <vector>
 #include "../../dsp/al_dsp.h"
+#include "../../dsp/al_fft.h"
 #include "device.h"
 
 namespace al {
@@ -32,37 +33,11 @@ namespace stft {
 
 using namespace al::dsp;
 
-// radix-2 complex FFT, in place, tables made once
-struct Fft {
-    int N = 0;
-    std::vector<int> rev;
-    std::vector<double> cs, sn;
-    void init(int n) {
-        N = n; rev.assign(n, 0); cs.resize(n / 2); sn.resize(n / 2);
-        int b = 0; while ((1 << b) < n) b++;
-        for (int i = 0; i < n; i++) { int r = 0; for (int j = 0; j < b; j++) if (i & (1 << j)) r |= 1 << (b - 1 - j); rev[i] = r; }
-        for (int i = 0; i < n / 2; i++) { cs[i] = std::cos(kTau * i / n); sn[i] = -std::sin(kTau * i / n); }
-    }
-    void run(double* re, double* im, bool inv) const {
-        for (int i = 0; i < N; i++) { const int j = rev[i]; if (j > i) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); } }
-        for (int s = 2; s <= N; s <<= 1) {
-            const int h = s >> 1, st = N / s;
-            for (int i = 0; i < N; i += s)
-                for (int k = 0; k < h; k++) {
-                    const double c = cs[k * st], sg = inv ? -sn[k * st] : sn[k * st];
-                    const int a = i + k, d = a + h;
-                    const double tr = re[d] * c - im[d] * sg, ti = re[d] * sg + im[d] * c;
-                    re[d] = re[a] - tr; im[d] = im[a] - ti; re[a] += tr; im[a] += ti;
-                }
-        }
-        if (inv) { const double g = 1.0 / N; for (int i = 0; i < N; i++) { re[i] *= g; im[i] *= g; } }
-    }
-};
 
 struct Stft : Processor {
     static constexpr int N = 2048, OS = 4, H = N / OS, NH = N / 2 + 1;
     const double sr;
-    Fft fft;
+    ComplexFft<double> fft;
     std::vector<double> win, inb[2], outb[2], re, im;
     int wp = 0, cnt = 0;
     Smoother mixS;

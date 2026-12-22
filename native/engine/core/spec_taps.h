@@ -23,7 +23,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
-#include "../../third_party/signalsmith/signalsmith-linear/fft.h"
+#include "../../dsp/al_fft.h"
 
 namespace al {
 namespace sptap {
@@ -92,14 +92,14 @@ inline void tap(const void* node, const float* a, const float* b, int n) {
 struct Reader {
     struct St { uint64_t rd = 0, base = 0; std::vector<float> mag = std::vector<float>(FN / 2 + 1, 0.f); double lr = 0, ll = 0, rr = 0; };
     std::map<std::string, St> st;
-    std::vector<float> win, x; std::vector<std::complex<float>> X; signalsmith::linear::RealFFT<float> fft;
+    std::vector<float> win, x; std::vector<std::complex<float>> X; dsp::RealFft<float> fft{FN};
     struct Pt { int k0, k1; double fk; }; Pt pt[P]; double rateNow = 0;
     std::chrono::steady_clock::time_point due{}; uint64_t reports = 0, ns = 0;
     int16_t spec[P]; int8_t fr[2 * FR];
 
     void init() {
         if (!win.empty()) return;
-        win.resize(FN); x.resize(FN); X.resize(FN / 2 + 1); fft.resize(FN);
+        win.resize(FN); x.resize(FN); X.resize(FN / 2 + 1);
         for (int i = 0; i < FN; i++) { const double a = 2 * 3.14159265358979323846 * i / FN; win[(size_t)i] = (float)(.42 - .5 * std::cos(a) + .08 * std::cos(2 * a)); }
     }
     void table(double rate) {
@@ -116,7 +116,7 @@ struct Reader {
             const bool in = w >= (uint64_t)FN - (uint64_t)i && f >= s.base; const size_t k = (size_t)f & (Ring::N - 1);
             x[(size_t)i] = in ? .5f * (r.L[k] + r.R[k]) * win[(size_t)i] : 0.f;
         }
-        fft.fft(x.data(), X.data());
+        fft.forward(x.data(), X.data());
         const float g = 1.f / FN, keep = .67f;
         for (int k = 1; k < FN / 2; k++) { const float re = X[(size_t)k].real(), im = X[(size_t)k].imag(); float& m = s.mag[(size_t)k]; m = keep * m + (1 - keep) * std::sqrt(re * re + im * im) * g; if (!(m > 1e-12f)) m = 0; }
         for (int i = 0; i < P; i++) {
@@ -126,19 +126,21 @@ struct Reader {
             spec[i] = (int16_t)std::lround(std::max(-120.0, std::min(20.0, e > 1e-12 ? 10 * std::log10(e) : -120.0)) * 256);
         }
     }
-    // the meter line's part: "" or ,"sp":[...]
-    template <class B64, class JS> std::string line(double rate, B64 b64, JS js) {
+    // the reports that are new since the last call (30 a second): P levels (dB x 256), the last FR frames (127 = scale), the
+    // correlation, and the lowest and highest sample of each of COLS parts of the time since the last report
+    struct Rep { std::string id; std::vector<int16_t> spec; float scale = 0; std::vector<int8_t> frames; float corr = 0; float col[2 * COLS] = {}; };
+    std::vector<Rep> read(double rate) {
         struct Live { std::string id; const Ring* r; uint64_t base; }; std::vector<Live> live;
         { Registry& g = registry(); std::lock_guard<std::mutex> l(g.m);
           if (!g.want.empty() && std::chrono::steady_clock::now() - g.at > std::chrono::seconds(6)) { g.want.clear(); g.assign(); }
           for (auto& s : g.slot) if (!s.id.empty()) live.push_back({s.id, &s.ring, s.base}); }
-        if (live.empty()) { st.clear(); return ""; }
+        if (live.empty()) { st.clear(); return {}; }
         const auto t0 = std::chrono::steady_clock::now();   // 30 reports a second, however often the meter line goes out
-        if (t0 < due) return "";
+        if (t0 < due) return {};
         due += std::chrono::microseconds(33333);
         if (due < t0) due = t0 + std::chrono::microseconds(33333 / 2);
         init(); table(rate > 0 ? rate : 48000);
-        std::string out;
+        std::vector<Rep> out;
         for (auto& v : live) {
             auto it = st.find(v.id);
             if (it == st.end() || it->second.base != v.base) { st[v.id] = St(); it = st.find(v.id); it->second.base = it->second.rd = v.base; }
@@ -158,12 +160,22 @@ struct Reader {
             float pk = 1e-9f;
             for (int f = 0; f < FR; f++) { const size_t k = (size_t)(w - (uint64_t)FR + (uint64_t)f) & (Ring::N - 1); pk = std::max(pk, std::max(std::fabs(r.L[k]), std::fabs(r.R[k]))); }
             for (int f = 0; f < FR; f++) { const size_t k = (size_t)(w - (uint64_t)FR + (uint64_t)f) & (Ring::N - 1); fr[2 * f] = (int8_t)std::lrint(std::max(-127.f, std::min(127.f, r.L[k] / pk * 127))); fr[2 * f + 1] = (int8_t)std::lrint(std::max(-127.f, std::min(127.f, r.R[k] / pk * 127))); }
-            char b[200]; int at = snprintf(b, sizeof b, ",%.3f", corr); for (int c = 0; c < COLS; c++) at += snprintf(b + at, sizeof b - (size_t)at, ",%.4f,%.4f", mn[c], mx[c]);
-            char sc[24]; snprintf(sc, sizeof sc, "%.4g", pk > 1e-7f ? pk : 0.f);
-            out += (out.empty() ? "[" : ",[") + js(v.id) + ",\"" + b64((const uint8_t*)spec, sizeof spec) + "\"," + sc + ",\"" + b64((const uint8_t*)fr, sizeof fr) + "\"" + b + "]";
+            Rep p; p.id = v.id; p.spec.assign(spec, spec + P); p.scale = pk > 1e-7f ? pk : 0.f; p.frames.assign(fr, fr + 2 * FR); p.corr = (float)corr;
+            for (int c = 0; c < COLS; c++) { p.col[2 * c] = mn[c]; p.col[2 * c + 1] = mx[c]; }
+            out.push_back(std::move(p));
         }
         for (auto it = st.begin(); it != st.end();) { bool k = false; for (auto& v : live) if (v.id == it->first) k = true; if (k) ++it; else it = st.erase(it); }
         ns += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
+        return out;
+    }
+    // the same as the meter line's part: "" or ,"sp":[...]
+    template <class B64, class JS> std::string line(double rate, B64 b64, JS js) {
+        std::string out;
+        for (auto& r : read(rate)) {
+            char b[200]; int at = snprintf(b, sizeof b, ",%.3f", r.corr); for (float v : r.col) at += snprintf(b + at, sizeof b - (size_t)at, ",%.4f", v);
+            char sc[24]; snprintf(sc, sizeof sc, "%.4g", r.scale);
+            out += (out.empty() ? "[" : ",[") + js(r.id) + ",\"" + b64((const uint8_t*)r.spec.data(), r.spec.size() * sizeof(int16_t)) + "\"," + sc + ",\"" + b64((const uint8_t*)r.frames.data(), r.frames.size()) + "\"" + b + "]";
+        }
         return out.empty() ? "" : ",\"sp\":[" + out + "]";
     }
 };

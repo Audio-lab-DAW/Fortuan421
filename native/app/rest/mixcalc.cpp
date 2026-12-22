@@ -181,30 +181,37 @@ std::vector<Cancel> cancels(const al::mm::Result& r, const std::vector<int>& all
   const int n = (int)loud.size(), N = al::mm::kFft, H = N / 2;
   if (n < 2) return out;
   const double sr = r.tracks[loud[0].second].waveRate;
-  const al::mm::Fft fft(sr);
+  const al::mm::Plan plan(sr);
+  al::dsp::RealFft<float> fft(N);
+  std::vector<float> l(N), rr(N);
   constexpr int NB = 27;  // thirds of an octave from 20 Hz
   std::vector<int> bandOf(H, -1);
   auto edge = [](double k) { return 20 * std::pow(2, k / 3); };
   for (int i = 1; i < H; ++i) { const int b = (int)std::floor(3 * std::log2(i * sr / N / 20) + .5); if (b >= 0 && b < NB && i * sr / N < sr * .4) bandOf[i] = b; }
   using C = std::complex<float>;
   std::vector<double> pm(n * NB), ps(n * NB), cm(n * n * NB), cs(n * n * NB);
-  std::vector<std::vector<C>> X(n, std::vector<C>(N));
+  std::vector<std::vector<C>> XL(n, std::vector<C>(H + 1)), XR = XL;
   size_t len = 0;
   for (auto& l : loud) len = std::max(len, r.tracks[l.second].wave.size() / 2);
   for (size_t at = 0; at == 0 || at + N <= len; at += N / 2) {
     for (int t = 0; t < n; ++t) {
       const auto& w = r.tracks[loud[t].second].wave;
-      for (int i = 0; i < N; ++i) { const size_t q = 2 * (at + i); X[t][i] = q + 1 < w.size() ? C(w[q] / 16384.f, w[q + 1] / 16384.f) * fft.win[i] : C(); }
-      fft.run(X[t]);
+      for (int i = 0; i < N; ++i) {
+        const size_t q = 2 * (at + i);
+        const float g = q + 1 < w.size() ? plan.win[i] / 16384.f : 0;
+        l[i] = g ? w[q] * g : 0;
+        rr[i] = g ? w[q + 1] * g : 0;
+      }
+      fft.forward(l.data(), XL[t].data());
+      fft.forward(rr.data(), XR[t].data());
     }
     for (int k = 1; k < H; ++k) {
       const int b = bandOf[k];
       if (b < 0) continue;
       C L[8], R[8];
       for (int t = 0; t < n; ++t) {
-        const C a = X[t][k], c = std::conj(X[t][N - k]);
-        L[t] = (a + c) * .5f;
-        R[t] = (a - c) * C(0, -.5f);
+        L[t] = XL[t][k];
+        R[t] = XR[t][k];
         pm[t * NB + b] += std::norm((L[t] + R[t]) * .5f);
         ps[t * NB + b] += std::norm(L[t]) + std::norm(R[t]);
       }

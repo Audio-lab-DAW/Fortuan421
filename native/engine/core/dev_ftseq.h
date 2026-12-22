@@ -10,6 +10,7 @@
 #include <cmath>
 #include <string>
 #include <vector>
+#include "../../dsp/al_biquad.h"
 #include "device.h"
 #include "dev_md.h"
 
@@ -27,10 +28,7 @@ struct MultiShaper : Processor {
     explicit MultiShaper(RenderContext& cx) : c(cx), sr(cx.sampleRate) { lp(20000); }
     static constexpr const char* K[4] = {"flt", "pan", "wid", "crs"};
     static double base(int j) { return j == 0 ? 1 : j == 3 ? 0 : .5; }
-    void lp(double f) {   // RBJ low-pass, the cutoff kept under 0.45 x the rate
-        const double w = 2 * M_PI * std::min(f, sr * .45) / sr, cs = std::cos(w), al = std::sin(w) / (2 * Q), a0 = 1 + al, b = (1 - cs) / 2;
-        co[0] = b / a0; co[1] = 2 * b / a0; co[2] = b / a0; co[3] = -2 * cs / a0; co[4] = (1 - al) / a0;
-    }
+    void lp(double f) { dsp::Biquad::lowpass(std::min(f, sr * .45), Q, sr).coefs(co); }   // the cutoff kept under 0.45 x the rate
     void read() {
         any = false;
         for (int j = 0; j < 4; j++) {

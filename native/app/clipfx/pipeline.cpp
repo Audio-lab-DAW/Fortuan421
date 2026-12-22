@@ -89,7 +89,7 @@ Buf renderClip(const ClipJob& j, const Buf& rec) {
     if (order == 80 && (j.fxOn() || j.tail > 0)) {
       size_t used = x.frames();
       x.resize(used + (size_t)std::llround((j.secAt(j.len + j.tail) - j.lenSec()) * sr));
-      for (const FxSpec& f : j.fx) runFx(f, x, j.spbHere());
+      runFxChain(j.fx, x, 60 / j.spbHere());
     }
     if (order == 85 && !j.gl.empty()) {
       for (size_t i = 0; i < x.frames(); i += 64) {

@@ -2,6 +2,7 @@
 // Their particles come from the instrument's own code (inst_sound.h), a moment into a held C3.
 #include <cstdlib>
 
+#include "../../dsp/al_fft.h"
 #include "devices/inst_pics_kit.h"
 #include "devices/inst_sound.h"
 #include "include/core/SkBitmap.h"
@@ -48,25 +49,6 @@ struct EmitBox {
     return {r.centerX() + (float)std::cos(a) * len, r.centerY() + (float)std::sin(a) * len};
   }
 };
-void fft(std::vector<float>& re, std::vector<float>& im, const std::vector<SkPoint>& turn) {
-  const size_t n = re.size();
-  for (size_t i = 1, j = 0; i < n; ++i) {
-    size_t b = n >> 1;
-    for (; j & b; b >>= 1) j ^= b;
-    j ^= b;
-    if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
-  }
-  for (size_t len = 2; len <= n; len <<= 1)
-    for (size_t k = 0; k < len / 2; ++k) {
-      const float c = turn[k * (n / len)].x(), s = turn[k * (n / len)].y();
-      for (size_t i = k; i < n; i += len) {
-        const size_t j = i + len / 2;
-        const float x = re[j] * c - im[j] * s, y = re[j] * s + im[j] * c;
-        re[j] = re[i] - x; im[j] = im[i] - y;
-        re[i] += x; im[i] += y;
-      }
-    }
-}
 struct Spectrum { sk_sp<SkImage> img; float a = .9f; };
 // the sample left to right, 40 Hz to 16 kHz bottom to top; worked out once per sample
 const Spectrum& spectrum(const std::string& id) {
@@ -76,10 +58,10 @@ const Spectrum& spectrum(const std::string& id) {
     const std::vector<float> x = id.empty() || id[0] == '@' ? sound::builtInSample(id, sr) : gAudio ? gAudio(id, sr) : std::vector<float>();
     if (x.empty()) return o;
     constexpr int W = 320, H = 96, N = 2048;
-    std::vector<float> re(N), im(N), mag(W * H), bell(N);
-    std::vector<SkPoint> turn(N / 2);
+    std::vector<float> re(N), mag(W * H), bell(N);
+    al::dsp::RealFft<float> fft(N);
+    std::vector<std::complex<float>> X(fft.bins());
     for (int i = 0; i < N; ++i) bell[i] = (float)(.5 - .5 * std::cos(2 * kPi * i / N));
-    for (int i = 0; i < N / 2; ++i) turn[i] = {(float)std::cos(2 * kPi * i / N), (float)-std::sin(2 * kPi * i / N)};
     float mx = 1e-9f;
     auto edge = [&](int r) { return 40 * std::pow(400., r / (double)H) * N / sr; };
     for (int c = 0; c < W; ++c) {
@@ -87,13 +69,12 @@ const Spectrum& spectrum(const std::string& id) {
       for (int i = 0; i < N; ++i) {
         const long j = at + i;
         re[i] = j >= 0 && j < (long)x.size() ? x[j] * bell[i] : 0;
-        im[i] = 0;
       }
-      fft(re, im, turn);
+      fft.forward(re.data(), X.data());
       for (int r = 0; r < H; ++r) {
         const double a = edge(r), b = std::max(a + 1, edge(r + 1));
         float m = 0;
-        for (int k = (int)a; k < b && k < N / 2; ++k) m = std::max(m, re[k] * re[k] + im[k] * im[k]);
+        for (int k = (int)a; k < b && k < N / 2; ++k) m = std::max(m, al::dsp::power(X[k]));
         mag[r * W + c] = m;
         mx = std::max(mx, m);
       }

@@ -13,6 +13,7 @@ static std::string tbJson() {
            ",\"late\":" + std::to_string(E.tbLate.load()) + ",\"liveRuns\":" + std::to_string(E.stream.overloads.load()) + ",\"handovers\":" + std::to_string(E.tbHandovers.load()) +
            ",\"keysWaited\":" + std::to_string(E.tbDeferred.load()) + ",\"quanta\":" + std::to_string(E.tbQuanta.load()) + ",\"runs\":" + std::to_string(E.tbRuns.load()) +
            ",\"rearms\":" + std::to_string(E.tbRearms.load()) + ",\"rearmGaps\":" + std::to_string(E.tbRearmGaps.load()) + ",\"returns\":" + std::to_string(E.tbReturns.load()) + ",\"returnStops\":" + std::to_string(E.tbRetStops.load()) + ",\"returning\":" + std::string(tf(st == 2 && E.tbRetK.load() >= 0)) +
+           ",\"threads\":" + std::to_string(E.tbPool ? E.tbPool->threads() : 1) + ",\"threadsUsed\":" + std::to_string(E.tbUsed.load()) + ",\"threadsAuto\":" + std::to_string(al::autoThreads()) + ",\"work\":" + jnum(std::round(E.tbWork.load() * 1000) / 1000) +
            ",\"primeMs\":" + jnum(E.tbPrimes.load() ? std::round(E.tbPrimeFrames.load() * 1000.0 / std::max(1.0, E.rate.load()) / E.tbPrimes.load() * 10) / 10 : 0) +
            ",\"workgroup\":{\"joined\":" + std::string(tf(E.wgJoined.load())) + ",\"device\":" + std::to_string(E.wgDev.load()) + ",\"realtime\":" + tf(E.wgRt.load()) +
            ",\"joins\":" + std::to_string(E.wgJoins.load()) + ",\"leaves\":" + std::to_string(E.wgLeaves.load()) + ",\"rejoins\":" + std::to_string(E.wgCancels.load()) + ",\"fails\":" + std::to_string(E.wgFails.load()) +

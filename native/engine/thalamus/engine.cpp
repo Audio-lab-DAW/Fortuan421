@@ -173,6 +173,10 @@
 //   (16-tap windowed sinc, 256 phases, cut-off below the lower Nyquist; about 8 input frames of delay) before the monitoring ring.
 //   'monitor' says "resampled":true and the input's rate; status "monitor" adds "rs" (frames converted). Recording still needs
 //   the same rate. Check cxr_mic_rate_check.
+// 22 Dec 2026, several processor cores: the playback path and exports render the tracks on a pool of threads (mix/node_pool.h), a
+//   track as soon as what it hears is done, with the same bits for any number of threads. "twobuf" takes "threads" (0 = automatic);
+//   status "twoBuf" says threads, threadsUsed, threadsAuto, work. A gap is told as {"ev":"dropout","n","track","share","all","live"}:
+//   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.69 (task CPP stage 4, 21 Dec): job kinds "a2m" (a2mCore: pitch line, level, flux, salience, bands; "sr" exact rate) and
 //   "cpe" (the Pitch Editor's render: cv, notes, tm as number lists). engine/jobs/aj_pitch.h, ports to the bit.
 // alengine 1.68 (task CPP stage 3b, 21 Dec): job kind "cx", the Complex warp renders (q 0 Normal, 1 Light, 2 High; st/fm/fk pitch
@@ -511,6 +515,7 @@
 #include "../minijson.h"
 #include "../ring.h"
 #include "../sample_convert.h"
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -622,6 +627,7 @@ void setSink(std::function<void(const std::string&)> line, std::function<void()>
     out::wr = line ? std::move(line) : std::function<void(const std::string&)>(out::stdWrite);
     out::fl = flush ? std::move(flush) : std::function<void()>(out::stdFlush);
 }
+void setMeters(std::function<void(MeterFrame&)> sink) { gMeterSink = std::move(sink); }
 void say(const std::string& line) { ::say(line); }
 bool scannerChild(int argc, char** argv, int& code) {
 #ifdef AL_WITH_VST3
@@ -694,6 +700,11 @@ std::string loadProject(const std::string& scenePath) {
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
     return ::loadProject(scenePath);
 }
+std::string applyScene(const al::SceneDoc& doc, bool fresh) {
+    std::lock_guard<std::mutex> l(E.cmdM);
+    if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
+    return ::applyScene(doc, fresh);
+}
 std::string openOutput(const std::string& uid, double rate, int buffer) {
     std::lock_guard<std::mutex> l(E.cmdM);
     Msg m;
@@ -730,7 +741,11 @@ int setParam(uint64_t gen, int handle, double base, double raw, bool hasRaw) {
     if (!std::isfinite(base) || (hasRaw && !std::isfinite(raw)) || handle < 0 || handle > 65535) { E.pvBad++; return -2; }
     if (!hasRaw && T->ok(handle) && T->e[handle].map.size() < 2 && T->e[handle].kind != PK_CTL) { E.pvBad++; return -2; }   // as pvPost
     if (!T->post(handle, (float)std::max(0.0, std::min(1.0, base)), raw, hasRaw)) { E.pvUnknown++; return 0; }
-    E.pvVals++; return 1;
+    dirtyMark(T->e[handle].node, T->e[handle].kind); E.pvVals++; return 1;
+}
+std::string setValues(const std::string& list) {
+    std::lock_guard<std::mutex> l(E.cmdM);
+    return queueParams(list, 0);
 }
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain) {
     std::lock_guard<std::mutex> l(gPreviewLock);

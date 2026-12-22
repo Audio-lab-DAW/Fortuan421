@@ -295,20 +295,16 @@ float SongModel::levelDb(int track) {
 }
 float SongModel::masterDb() { return toDb(fArr.masterLv); }
 
-// ---- the clip launcher: the Clips view's scenes (the loop dock has its own)
+// ---- the clip launcher: the rows of the Clips view, the docked loops last
 std::string SongModel::sceneId(int row) {
   auto* s = fArr.song();
   if (!s || row < 0) return "";
-  for (auto& c : s->ses.scenes)
-    if (!song::Session::isDock(c) && row-- == 0) return c.id;
-  return "";
+  const auto o = s->ses.order();
+  return row < (int)o.size() ? s->ses.scenes[o[row]].id : "";
 }
 int SongModel::scenes() {
   auto* s = fArr.song();
-  int n = 0;
-  if (s)
-    for (auto& c : s->ses.scenes) n += !song::Session::isDock(c);
-  return n;
+  return s ? (int)s->ses.scenes.size() : 0;
 }
 Slot SongModel::slot(int track, int scene) {
   const std::string t = idOf(track), sc = sceneId(scene);
@@ -326,7 +322,9 @@ void SongModel::launch(int track, int scene) {
   if (t.empty() || sc.empty()) return;
   auto& L = fArr.launcher();
   L.transport = fArr.playing();
-  if (!L.launch(t, sc, fArr.beatNow()) && app.notify) app.notify("Could not launch this clip");
+  // by the same rules as a click on the slot; a pad does not say when it is let go, so a "held" clip starts and plays on
+  const bool held = fArr.song()->ses.pressOf(t, sc) == "hold";
+  if (!(held ? L.launch(t, sc, fArr.beatNow()) : fArr.hPress(t, sc)) && app.notify) app.notify("Could not launch this clip");
   fArr.clipsView()->refresh();
 }
 void SongModel::launchScene(int scene) {
@@ -334,7 +332,7 @@ void SongModel::launchScene(int scene) {
   if (sc.empty()) return;
   auto& L = fArr.launcher();
   L.transport = fArr.playing();
-  L.launchScene(sc, fArr.beatNow());
+  fArr.hScene(sc);
   fArr.clipsView()->refresh();
 }
 void SongModel::stopTrack(int track) {

@@ -65,7 +65,7 @@ al::mm::Result measure(const std::vector<Made>& ts, double secs) {
   al::mm::Result r;
   r.rate = kRate;
   r.seconds = secs;
-  auto fft = std::make_shared<const al::mm::Fft>(kRate);
+  auto fft = std::make_shared<const al::mm::Plan>(kRate);
   const int n = (int)(secs * kRate);
   std::vector<float> L((size_t)n), R(L), mL(L), mR(L);
   auto done = [&](const std::string& id, std::vector<float>& a, std::vector<float>& b, double g, const Made* m) {

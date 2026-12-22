@@ -19,6 +19,7 @@
 #include "include/effects/SkGradientShader.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/effects/SkRuntimeEffect.h"
+#include "../../../dsp/al_fft.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -659,6 +660,7 @@ void MeterView::take(double t) {
     float pk = fPeak[ch];
     if (s >= pk) { pk = s; fPeakT[ch] = t; }
     else if (t - fPeakT[ch] > 1.2) pk = std::max(s, pk - float(1.5 / rate));
+    if (fKind == Reduction) pk = s;  // no peak line
     if (s != fShown[ch] || pk != fPeak[ch]) changed = true;
     fShown[ch] = s;
     fPeak[ch] = pk;
@@ -710,6 +712,13 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
       top.push_back(col);
       bot.push_back(col);
     }
+    return;
+  }
+  if (fKind == Reduction) {
+    if (fShown[0] <= 0.004f) return;
+    rs.push_back(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + fShown[0] * b.height()));
+    top.push_back(0xffffb45a);
+    bot.push_back(0xfff08a24);
     return;
   }
   const SkColor g0 = th.meter[0], g1 = th.meter[1], y1 = th.meter[2], r1 = th.meter[3];

@@ -16,6 +16,7 @@
 #pragma once
 #include <cmath>
 #include <cstring>
+#include "../../dsp/al_biquad.h"
 #include "device.h"
 
 namespace al {
@@ -55,8 +56,7 @@ struct Glue : Processor {
         aR = std::exp(-3 / ((autoRel ? 0.1 : cl(rl, 0.02, 5)) * sr)); aSA = std::exp(-3 / (0.4 * sr)); aSR = std::exp(-3 / (1.6 * sr));
         mk = cl(numv(p, "makeup", 0), -24, 36); rg = cl(numv(p, "range", 24), 0, 60); mix = cl(numv(p, "mix", 100) / 100, 0, 1); clip = flag(p, "clip");
         const double hz = numv(p, "hpf", 20); hp = hz > 20.5;
-        if (hp) { const double f = std::min(hz, sr * 0.45), w = TAU * f / sr, c = std::cos(w), al = std::sin(w) / (2 * 0.7071067811865476), a0 = 1 + al;
-            b0 = (1 + c) / 2 / a0; b1 = -(1 + c) / a0; b2 = b0; a1 = -2 * c / a0; a2 = (1 - al) / a0; }
+        if (hp) { const auto q = dsp::Biquad::highpass(std::min(hz, sr * 0.45), 0.7071067811865476, sr); b0 = q.b0; b1 = q.b1; b2 = q.b2; a1 = q.a1; a2 = q.a2; }
         if (first) { first = false; mkS = mk; mixS = mix; }
     }
     void ready() override { apply(); lastPv = pv; }
@@ -107,12 +107,11 @@ struct Bus : Processor {
         d = cl(numv(p, "drive", 20) / 100, 0, 1); shape = p.is("shape", "hard") ? 2 : (p.is("shape", "medium") ? 1 : 0);
         c = cl(numv(p, "crunch", 0) / 100, 0, 1); cA = 1 - std::exp(-TAU * 1500 / sr); cg = 1 + 30 * c; cn = std::pow(cg, -0.7);
         const double dh = numv(p, "damp", 20000); dOn = dh < 19900;
-        if (dOn) { const double fq = std::min(cl(dh, 200, 20000), sr * 0.45), w = TAU * fq / sr, co = std::cos(w), al = std::sin(w) / (2 * 0.7071067811865476), a0 = 1 + al;
-            lb0 = (1 - co) / 2 / a0; lb1 = (1 - co) / a0; lb2 = lb0; la1 = -2 * co / a0; la2 = (1 - al) / a0; }
+        if (dOn) { const auto q = dsp::Biquad::lowpass(std::min(cl(dh, 200, 20000), sr * 0.45), 0.7071067811865476, sr); lb0 = q.b0; lb1 = q.b1; lb2 = q.b2; la1 = q.a1; la2 = q.a2; }
         T = cl(numv(p, "trans", 0) / 100, -1, 1); fA = std::exp(-1 / (0.0005 * sr)); fR = std::exp(-1 / (0.02 * sr)); sA = std::exp(-1 / (0.015 * sr)); sR = std::exp(-1 / (0.15 * sr)); gc = 1 - std::exp(-1 / (0.001 * sr));
         b = cl(numv(p, "boom", 0) / 100, 0, 1);
-        { const double f0 = cl(numv(p, "freq", 60), 30, 150), dc = cl(numv(p, "decay", 40) / 100, 0, 1), Q = 2 + dc * dc * 80, w = TAU * f0 / sr, al = std::sin(w) / (2 * Q), a0 = 1 + al; bq = 1.5 + 0.1 * Q;
-          bb0 = al / a0; bb2 = -al / a0; ba1 = -2 * std::cos(w) / a0; ba2 = (1 - al) / a0; bl = 1 - std::exp(-TAU * 2 * f0 / sr); }
+        { const double f0 = cl(numv(p, "freq", 60), 30, 150), dc = cl(numv(p, "decay", 40) / 100, 0, 1), Q = 2 + dc * dc * 80; bq = 1.5 + 0.1 * Q;
+          const auto q = dsp::Biquad::bandpass(f0, Q, sr); bb0 = q.b0; bb2 = q.b2; ba1 = q.a1; ba2 = q.a2; bl = 1 - std::exp(-TAU * 2 * f0 / sr); }
         comp = flag(p, "comp"); cAt = std::exp(-3 / (0.003 * sr)); cRl = std::exp(-3 / (0.12 * sr));
         out = std::exp(cl(numv(p, "out", 0), -24, 24) * EXP20); mix = cl(numv(p, "mix", 100) / 100, 0, 1); dcR = std::exp(-TAU * 8 / sr);
         if (first) { first = false; dS = d; outS = out; mixS = mix; bS = b; }

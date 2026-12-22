@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include "../dsp/al_fft.h"
 #include "instrument.h"
 #include "vx_kit_io.h"
 
@@ -65,7 +66,8 @@ public:
         re_.assign(N, 0.0); im_.assign(N, 0.0); P_.assign(H, 0.0);
         int zc = 0;
         for (int i = 0; i < n; i++) { const double w = .5 - .5 * std::cos(2 * M_PI * (i + .5) / n); re_[i] = x[i] * w; if (i && ((x[i] >= 0) != (x[i - 1] >= 0))) zc++; }
-        fft(N);
+        if ((int)fft_.size() != N) fft_.init(N);
+        fft_.run(re_.data(), im_.data(), false);
         double tot = 1e-12; for (int k = 1; k < H; k++) { P_[k] = re_[k] * re_[k] + im_[k] * im_[k]; tot += P_[k]; }
         auto bnd = [&](double f0, double f1) { double e = 1e-12; const int k0 = std::max(1, (int)std::floor(f0 / bw)), k1 = std::min(H, std::max(k0 + 1, (int)std::floor(f1 / bw))); for (int k = k0; k < k1; k++) e += P_[k]; return e; };
         static const double B8[9] = {0, 150, 300, 600, 1200, 2400, 4800, 9600, 20000};
@@ -84,18 +86,10 @@ public:
         for (int i = 0; i < 20; i++) L[i] = std::max(-7.0, std::log10(bnd(60 * std::pow(r, i), 60 * std::pow(r, i + 1)) / tot));
         for (int k = 1; k <= 8; k++) { double s = 0; for (int i = 0; i < 20; i++) s += L[i] * std::cos(M_PI * k * (i + .5) / 20); o[j++] = (float)(s / 4); }
     }
-    void reserve(int N) { re_.reserve(N); im_.reserve(N); P_.reserve(N); }
+    void reserve(int N) { re_.reserve(N); im_.reserve(N); P_.reserve(N); fft_.init(N); }
 private:
-    void fft(int n) {
-        for (int i = 1, j = 0; i < n; i++) { int b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { std::swap(re_[i], re_[j]); std::swap(im_[i], im_[j]); } }
-        for (int len = 2; len <= n; len <<= 1) {
-            const double a = -2 * M_PI / len, wr = std::cos(a), wi = std::sin(a); const int h = len >> 1;
-            for (int i = 0; i < n; i += len) { double cr = 1, ci = 0;
-                for (int j = 0; j < h; j++) { const int u = i + j, v = u + h; const double tr = re_[v] * cr - im_[v] * ci, ti = re_[v] * ci + im_[v] * cr;
-                    re_[v] = re_[u] - tr; im_[v] = im_[u] - ti; re_[u] += tr; im_[u] += ti; const double nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr; } }
-        }
-    }
     std::vector<double> re_, im_, P_;
+    al::dsp::ComplexFft<double> fft_;
 };
 
 // Built-in examples: made-up mouth sounds (the app's vxkSynth), six of each of the first four pads, measured at 48 kHz.

@@ -569,7 +569,7 @@ int Song::layOutScenes(double bars, double* from) {
     double L = 0;
     for (const Track& k : tracks) if (const Clip* c = ses.slot(k.id, sc.id)) L = std::max(L, c->len);
     if (L <= 0) continue;  // a scene without loops
-    L = std::max(std::ceil(L / 4 - 1e-6) * 4, std::max(1.0, bars) * 4);
+    L = std::max(std::ceil(L / endP.len - 1e-6), std::max(1.0, bars)) * endP.len;
     for (size_t i = 0; i < tracks.size(); ++i) {
       const Value c = SL.get(tracks[i].id).get(sc.id);
       if (!c.isObj()) continue;

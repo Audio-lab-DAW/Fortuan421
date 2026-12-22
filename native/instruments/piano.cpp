@@ -29,6 +29,7 @@
 // something changed; no allocation, lock or file access in renderSpan(). Housekeeping every 32 samples of the instrument's own
 // clock, so the output does not depend on the block size.
 #include <cstring>
+#include "../dsp/al_biquad.h"
 #include "instrument.h"
 
 namespace al {
@@ -144,21 +145,12 @@ struct Fdn {
         wp = (wp + 1) & kFdnM;
     }
 };
-struct Biq {   // RBJ biquad, two channels
+struct Biq {   // the shared biquad's shapes, two channels
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, x1[2] = {0, 0}, x2[2] = {0, 0}, y1[2] = {0, 0}, y2[2] = {0, 0};
-    void peak(double sr, double f, double q, double db) {
-        const double A = std::pow(10, db / 40), w = kTau * f / sr, al = std::sin(w) / (2 * q), c = std::cos(w), a0 = 1 + al / A;
-        b0 = (1 + al * A) / a0; b1 = -2 * c / a0; b2 = (1 - al * A) / a0; a1 = -2 * c / a0; a2 = (1 - al / A) / a0;
-    }
-    void shelfHi(double sr, double f, double db) {
-        const double A = std::pow(10, db / 40), w = kTau * f / sr, c = std::cos(w), al = std::sin(w) / 2 * std::sqrt(2.0), sA = 2 * std::sqrt(A) * al, a0 = (A + 1) - (A - 1) * c + sA;
-        b0 = A * ((A + 1) + (A - 1) * c + sA) / a0; b1 = -2 * A * ((A - 1) + (A + 1) * c) / a0; b2 = A * ((A + 1) + (A - 1) * c - sA) / a0;
-        a1 = 2 * ((A - 1) - (A + 1) * c) / a0; a2 = ((A + 1) - (A - 1) * c - sA) / a0;
-    }
-    void hp(double sr, double f, double q) {
-        const double w = kTau * f / sr, al = std::sin(w) / (2 * q), c = std::cos(w), a0 = 1 + al;
-        b0 = (1 + c) / 2 / a0; b1 = -(1 + c) / a0; b2 = (1 + c) / 2 / a0; a1 = -2 * c / a0; a2 = (1 - al) / a0;
-    }
+    void set(const al::dsp::Biquad& q) { b0 = q.b0; b1 = q.b1; b2 = q.b2; a1 = q.a1; a2 = q.a2; }
+    void peak(double sr, double f, double q, double db) { set(al::dsp::Biquad::bell(f, q, db, sr)); }
+    void shelfHi(double sr, double f, double db) { set(al::dsp::Biquad::highShelf(f, std::sqrt(.5), db, sr)); }
+    void hp(double sr, double f, double q) { set(al::dsp::Biquad::highpass(f, q, sr)); }
     inline double run(int ch, double x) {
         const double y = b0 * x + b1 * x1[ch] + b2 * x2[ch] - a1 * y1[ch] - a2 * y2[ch];
         x2[ch] = x1[ch]; x1[ch] = x; y2[ch] = y1[ch]; y1[ch] = flushd(y); return y;

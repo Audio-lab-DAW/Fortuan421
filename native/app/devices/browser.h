@@ -20,7 +20,10 @@ class DeviceCard : public ui::View {
   const DeviceDef& def() const { return fD; }
   bool selected = false;
   bool was = false;  // Change: the device that was there before
+  bool fav = false;
   std::function<void(DeviceCard*, int clicks)> onClick;
+  std::function<void(DeviceCard*)> onStar;  // the star at its right end: a favourite or not
+  SkRect star() const;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return fD.name; }
@@ -47,6 +50,15 @@ class BrowserDrawer : public ui::View {
   bool cards() const { return fCards; }
   void setAsk(bool newTrack);            // choosing the instrument of a new track: only instruments, Add track, Cancel
   bool asking() const { return fAskOn; }
+  // favourites and the devices added last: "fx:duck inst:saw ..." (recents newest first), kept by the app
+  void setMarks(const std::string& favourites, const std::string& recents);
+  std::function<void(const std::string& favourites, const std::string& recents)> saveMarks;
+  void used(const DeviceDef& d);
+  void setFavourite(const DeviceDef& d, bool on);
+  bool favourite(const DeviceDef& d) const;
+  enum Only { All, Favourites, Recents };
+  void setOnly(Only o);  // the two buttons beside the search; the one that is on again = everything
+  Only only() const { return fOnly; }
   const DeviceDef* selection() const { return fSel; }
   std::vector<DeviceCard*> visibleCards() const;
   std::function<void(const DeviceDef&)> onAdd;   // live add onto the selected track
@@ -69,6 +81,10 @@ class BrowserDrawer : public ui::View {
   void rebuild();
   void select(DeviceCard* c);
   void addSelected();
+  void lightOnly();
+  std::vector<std::string> fFav, fRecent;
+  Only fOnly = All;
+  ui::Button *fBFav = nullptr, *fBRecent = nullptr;
   bool fInst = false, fCards = false, fAskOn = false, fRebuild = false;
   std::string fQuery, fGroup, fGroupNext;
   SkSize fFit{0, 0};                    // the window size the columns were made for

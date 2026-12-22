@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "arrange/warp_bar.h"
 #include "arrange/audio_bar.h"
 #include "spectral/view.h"
 #include "core/app_core.h"
@@ -27,9 +28,11 @@
 #include "clipfx/dock.h"
 #include "clipfx/pipeline.h"
 #include "rest/clip_menu.h"
+#include "rest/clip_modes.h"
 #include "rest/pitch_bar.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "spectral/view.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -489,6 +492,61 @@ void testAudio(Rig& R) {
   R.wait();
   R.settle();
   check(S->tracks[0].clips.size() == 1, "Glue");
+  // the one Bounce command, Glue and Paste as audio by their keys
+  auto wait = [&] { R.wait(); R.settle(); };
+  auto steps = [&] { return S->history().undoSteps().size(); };
+  R.fresh();
+  R.A->select({"c1", "c3"}, false);
+  R.app->key({true, false, Key::J, kPrimary});
+  wait();
+  check(S->tracks[0].clips.size() == 1 && std::fabs(S->tracks[0].clips[0].len - 12) < .01, "⌘J glues two recordings with whatever is between them");
+  R.fresh();
+  R.A->select({"c1", "c2", "m1"}, false);
+  { const size_t n = steps();
+    R.app->key({true, false, Key::B, kPrimary});
+    wait(); wait(); wait();
+    check(S->tracks.size() == 6 && S->tracks[1].name == "Beat (bounced)" && S->tracks[3].name == "Tune (bounced)" && S->tracks[5].name == "Pluck (bounced)", "⌘B bounces the picked clips of three tracks, each onto a new track below its own");
+    check(R.clip("c1")->mute && R.clip("c2")->mute && R.clip("m1")->mute && !R.clip("c3")->mute, "the originals are muted, the others play on");
+    check(R.A->selected().size() == 3 && steps() == n + 1, "the new clips are selected, one undo step");
+    if (gEngine && S->tracks.size() == 6) check(peak(S, S->tracks[5].clips[0].buf) > .01, "the MIDI clip is heard in its bounce");
+    S->undo(); R.A->edited(true); R.settle();
+    check(S->tracks.size() == 3 && !R.clip("c1")->mute, "undo takes it all back"); }
+  R.fresh();
+  R.A->select({"m1"}, false);
+  R.A->copySelection(false);
+  R.A->selectTrack(1);
+  R.A->locate(24);
+  { const size_t n = S->tracks[1].clips.size();
+    R.menu("c2");  // a clip of the track it goes on
+    check(R.findTop("Paste as audio"), "the clip menu has Paste as audio at its end");
+    R.shot("menu_paste_audio");
+    R.click("Paste as audio");
+    wait();
+    check(S->tracks.size() == 3 && S->tracks[1].clips.size() == n + 1 && !R.clip("m1")->mute, "Paste as audio: the copied notes land as audio on the selected audio track");
+    bool at = false;
+    for (auto& c : S->tracks[1].clips) at = at || (std::fabs(c.start - 24) < 1e-6 && !c.midi && c.len > 3.9);
+    check(at, "at the playhead, at least as long as the notes"); }
+  R.fresh();
+  R.A->select({}, false);
+  R.A->selectTrack(0);
+  R.app->key({true, false, Key::B, kPrimary});
+  wait();
+  R.until([&] { return S->tracks.size() == 4; }, 20);
+  check(S->tracks.size() == 4 && S->tracks[1].name == "Beat (bounced)" && S->tracks[0].mute, "⌘B with no clip picked bounces the selected track");
+  R.fresh();
+  { std::string g;
+    S->groupTracks({0, 1}, &g);
+    R.A->edited(true); R.settle();
+    R.A->select({}, false);
+    R.A->selectTrack(S->trackIndex(g));
+    const size_t n = S->tracks.size();
+    R.app->key({true, false, Key::B, kPrimary});
+    wait();
+    R.until([&] { return S->tracks.size() == n + 1; }, 20);
+    int made = -1;
+    for (int t = 0; t < (int)S->tracks.size(); ++t) if (S->tracks[t].name.find("(bounced)") != std::string::npos) made = t;
+    check(made > S->trackIndex(g) && S->tracks[S->trackIndex(g)].mute && S->tracks[made].clips.size() == 1, "a group is bounced to one clip on a track below it, and muted");
+    if (gEngine && made >= 0) check(peak(S, S->tracks[made].clips[0].buf) > .05, "with its tracks' sound"); }
   R.fresh();
   R.run("c4", "Chords from this clip → chord lane");
   R.until([&] { return S->value().get("chords").size() > 0; }, 10);
@@ -747,6 +805,189 @@ void testEditor(Rig& R) {
   check(B->clipId().empty(), "the note editor closes it");
 }
 
+// the warp view: one marker away (Delete, double-click, right-click), how far Quantize pulls, how quiet a hit counts
+void testWarpTools(Rig& R) {
+  R.fresh();
+  ui::WarpBar* B = R.A->warpBar();
+  R.A->openWarpView("c1");
+  R.settle();
+  std::string out;
+  float last = 0;
+  for (const char* t : {"Mode: Beats", "Snap: Song grid", "Quantize", "Find Hit Markers", "Clear all", "A", "B", "Reset", "Amount", "Sensitivity"}) {
+    ui::View* v = Rig::find(B, t);
+    if (!v || v->winRect().left() < last || v->winRect().right() > B->winRect().right()) out += std::string(t) + " ";
+    if (v) last = v->winRect().left();
+  }
+  check(out.empty(), "the warp bar has every button in its old order, the two sliders after them " + out);
+  auto find = [&](double s) { R.A->song()->setWarp("c1", true, nullptr, false); B->clearAll(); R.A->wzSens = s; B->findHits(); R.settle(); return R.clip("c1")->warp.size(); };
+  const size_t low = find(0), mid = find(.5), high = find(1);
+  check(low <= mid && mid <= high && low < high && mid >= 8, "Sensitivity: " + std::to_string(low) + ", " + std::to_string(mid) + ", " + std::to_string(high) + " markers");
+  find(.5);
+  R.shot("warp_tools");
+  auto x = [&](size_t i) { const song::Clip* c = R.clip("c1"); return R.A->timeline()->winRect().left() + (float)((c->start + c->warp[i].b - c->off - R.A->view().x0) * R.A->view().ppb); };
+  const float y = R.A->timeline()->winRect().top() + R.A->rowTop(0) - R.A->view().y0 + R.A->rowHeight(0) * .6f;
+  size_t n = R.clip("c1")->warp.size();
+  double s = R.clip("c1")->warp[3].s;
+  auto gone = [&](const std::string& how) {
+    bool there = false;
+    for (auto& q : R.clip("c1")->warp) there |= std::fabs(q.s - s) < 1e-9;
+    check(!there && R.clip("c1")->warp.size() == n - 1, how);
+    n = R.clip("c1")->warp.size();
+    s = R.clip("c1")->warp[3].s;
+  };
+  KeyEvent del;
+  del.down = true;
+  del.key = Key::Delete;
+  R.clickAt(x(3), y);
+  R.settle();
+  R.shot("warp_marker_taken");
+  R.app->key(del);
+  R.settle();
+  gone("Delete removes the marker last taken, the clip stays");
+  R.clickAt(x(3), y);
+  R.clickAt(x(3), y, 0, 2);
+  R.settle();
+  gone("a double-click on a marker removes it");
+  R.clickAt(x(3), y, 1);
+  R.settle(.1);
+  R.shot("warp_marker_menu");
+  check(R.click("Delete this warp marker"), "a right-click on a marker offers to delete it");
+  R.settle();
+  gone("and does");
+  R.clickAt((x(3) + x(4)) / 2, y);
+  R.clickAt((x(3) + x(4)) / 2, y, 0, 2);
+  R.settle();
+  check(R.clip("c1")->warp.size() == n + 1, "a double-click beside the markers still makes a new one");
+  check(R.A->undo() && R.clip("c1")->warp.size() == n, "undo is one step");
+  // Amount: half way to the grid
+  std::vector<song::WarpPt> w = R.clip("c1")->warp;
+  w = {w.front(), {w[2].s, 1.2}, w.back()};
+  auto pulled = [&](double a) { R.A->song()->setWarp("c1", true, &w, false); R.A->wzAmount = a; B->quantize(1); return R.clip("c1")->warp[1].b; };
+  check(std::fabs(pulled(.5) - 1.1) < 1e-6 && std::fabs(pulled(1) - 1) < 1e-6, "Amount 50% pulls half way, 100% onto the grid");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  R.settle();
+  // a sample on a Sampler track
+  const std::string buf = R.clip("c1")->buf;
+  const size_t tracks = R.S->tracks.size();
+  R.A->selTrack = 0;
+  check(R.A->sampleToSampler && R.A->sampleToSampler("Kick", buf) && R.S->tracks.size() == tracks + 1, "To Sampler makes a track");
+  const Value inst = R.S->trackValue(R.A->selTrack).get("inst");
+  check(inst.get("npz").size() == 1 && inst.get("npz").at(0).get("f").str() == buf && inst.get("mode").str() == "oneshot", "with the sample on every key, played whole");
+  check(R.A->undo() && R.S->tracks.size() == tracks, "and one undo takes it back");
+  R.A->wzAmount = 1;
+  R.A->wzSens = .5;
+}
+
+// an audio clip opened in place: Clip, Warp, Pitch, Slices, Spectral under its bar; the view goes back at the end
+void testModes(Rig& R) {
+  R.fresh();
+  rest::ModeBar* M = rest::clipModes();
+  rest::SliceBar* K = rest::sliceBar();
+  using MB = rest::ModeBar;
+  const SkRect tl = R.A->timeline()->winRect();
+  auto y = [&](int t) { return tl.top() + R.A->rowTop(t) - R.A->view().y0 + R.A->rowHeight(t) * .55f; };
+  auto x = [&](const char* id, double beat) { return tl.left() + (float)((R.clip(id)->start + beat - R.A->view().x0) * R.A->view().ppb); };
+  auto twice = [&](float a, float b) { R.clickAt(a, b); R.clickAt(a, b, 0, 2); R.settle(); };
+  const ui::ArrView was = R.A->view();
+  const float row = R.A->rowHeight(0);
+  auto back = [&] { return R.A->view().ppb == was.ppb && R.A->view().x0 == was.x0 && R.A->view().y0 == was.y0 && R.A->rowHeight(0) == row && M->hidden(); };
+  auto go = [&](const char* n) {
+    ui::View* v = Rig::find(M, n);
+    if (!v) { check(false, std::string("no mode ") + n); return; }
+    R.clickAt(v->winRect().centerX(), v->winRect().centerY());
+    R.settle();
+  };
+  check(M->hidden(), "no clip open: no modes");
+  twice(x("c1", 3), y(0));
+  check(M->mode() == MB::Clip && !M->hidden() && M->clipId() == "c1", "a double-click opens the clip with its modes under the bar");
+  ui::AudioBar* B = R.A->audioBar();
+  check(!SkRect::Intersects(M->winRect(), B->winRect()) && tl.contains(M->winRect()), "the modes stand clear of the bar");
+  R.shot("mode_clip");
+  const double ppb = R.A->view().ppb;
+  go("Warp");
+  check(M->mode() == MB::Warp && R.A->warpClip == "c1" && !M->hidden(), "Warp");
+  R.shot("mode_warp");
+  go("Pitch");
+  check(!R.clip("c1")->warpOn, "Warp only looked at leaves the clip unwarped");
+  check(M->mode() == MB::Pitch && R.A->inClip->clipId() == "c1" && R.A->view().ppb > was.ppb, "Pitch");
+  go("Slices");
+  R.until([&] { return K->cuts().cuts.size() > 4; });
+  R.settle();
+  check(M->mode() == MB::Slices && K->cuts().slices().size() == 8, "Slices: a cut on every hit, " + std::to_string(K->cuts().slices().size()));
+  check(!SkRect::Intersects(M->winRect(), K->winRect()) && tl.contains(M->winRect()) && tl.contains(K->winRect()), "both bars in view");
+  R.shot("mode_slices");
+  size_t n = K->cuts().cuts.size();
+  twice(x("c1", 2.5), y(0));
+  check(K->cuts().cuts.size() == n + 1 && std::fabs(K->cuts().cuts[3] - 1.25) < .01, "a double-click adds a cut");
+  twice(x("c1", 2.5), y(0));
+  check(K->cuts().cuts.size() == n, "and on a cut takes it away");
+  const float a = x("c1", K->cuts().beat(K->cuts().cuts[3]));
+  R.at(PointerEvent::Move, a, y(0));
+  R.at(PointerEvent::Down, a, y(0));
+  for (int i = 1; i <= 5; ++i) R.at(PointerEvent::Move, a + i * 4, y(0));
+  R.at(PointerEvent::Up, a + 20, y(0));
+  R.settle();
+  check(std::fabs(x("c1", K->cuts().beat(K->cuts().cuts[3])) - a - 20) < 1.5f && R.clip("c1")->start == 0, "a cut is dragged, the clip stays");
+  const size_t tracks = R.S->tracks.size();
+  R.clickAt(Rig::find(K, "To Sampler")->winRect().centerX(), K->winRect().centerY());
+  R.settle();
+  const int nt = (int)R.S->tracks.size() - 1;
+  check(nt == (int)tracks && M->mode() == MB::Slices, "To Sampler makes a track, the clip stays open");
+  R.A->undo();
+  R.settle();
+  go("Spectral");
+  R.settle(.5);
+  auto* E = spectral::currentEditor();
+  check(M->mode() == MB::Spectral && E, "Spectral");
+  if (E) {
+    spectral::editorFlush(E);
+    R.settle(.3);
+    ui::View* pic = spectral::editorCanvas(E);
+    const SkRect pr = pic->winRect();
+    check(std::fabs(pr.left() - std::max(tl.left(), x("c1", 0))) < 2 && std::fabs(pr.right() - std::min(tl.right(), x("c1", 8))) < 2, "the picture lies on the clip");
+    const SkPoint q = spectral::editorAt(E, 2, 1000);
+    check(std::fabs(q.x() - x("c1", 2)) < 2, "a beat of the picture is the same beat of the clip");
+    R.shot("mode_spectral");
+    const SkPoint q0 = spectral::editorAt(E, 1.9, 4000), q1 = spectral::editorAt(E, 2.4, 300);
+    R.at(PointerEvent::Move, q0.x(), q0.y());
+    R.at(PointerEvent::Down, q0.x(), q0.y());
+    R.at(PointerEvent::Move, (q0.x() + q1.x()) / 2, (q0.y() + q1.y()) / 2);
+    R.at(PointerEvent::Move, q1.x(), q1.y());
+    R.at(PointerEvent::Up, q1.x(), q1.y());
+    R.settle();
+    check(spectral::editorHasSelection(E), "a box is drawn on the clip");
+    R.shot("mode_spectral_box");
+    KeyEvent del;
+    del.down = true;
+    del.key = Key::Delete;
+    R.app->key(del);
+    R.settle();
+    check(R.clip("c1") && R.val("c1").get("cd").get("sp").get("edits").size() == 1, "Delete takes the sound out, not the clip");
+    R.A->scrollBy(1, 0);
+    R.settle();
+    check(std::fabs(spectral::editorAt(E, 3, 1000).x() - x("c1", 3)) < 2, "the picture follows when the view moves");
+  }
+  KeyEvent esc;
+  esc.down = true;
+  esc.key = Key::Escape;
+  for (int i = 0; i < 3 && M->mode() != MB::None; ++i) { R.app->key(esc); R.settle(); }
+  check(back() && !spectral::currentEditor(), "Escape leaves; the view is as it was before the double-click");
+  twice(x("c1", 3), y(0));
+  check(std::fabs(R.A->view().ppb - ppb) < 1e-6, "and opens the same way again");
+  go("Slices");
+  go("Clip");
+  check(M->mode() == MB::Clip && B->clipId() == "c1", "from Slices back to Clip");
+  B->close();
+  R.settle();
+  check(back(), "and out: the first view");
+  R.A->openWarpView("c1");
+  R.settle();
+  check(!M->hidden() && M->mode() == MB::Warp, "the warp view opened from the menu has the modes too");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  R.settle();
+  check(M->hidden(), "and they go with it");
+}
+
 // the Pitch tool on the clip: c2 is four plain tones C4 E4 G4 C5, a second each
 void testPitch(Rig& R) {
   R.fresh();
@@ -894,6 +1135,8 @@ int main(int argc, char** argv) {
       testAddAudio(R);
       testEditor(R);
       testPitch(R);
+      testWarpTools(R);
+      testModes(R);
     }
     testDock(R);
   }

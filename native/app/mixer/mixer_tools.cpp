@@ -79,6 +79,11 @@ MixerStrip* MixerPanel::stripAt(SkPoint win) const {
   return nullptr;
 }
 
+int MixerPanel::trackUnder(SkPoint win) const {
+  const MixerStrip* s = stripAt(win);
+  return !s ? -2 : s->master() ? -1 : s->track();
+}
+
 void MixerPanel::cableDirty() {
   SkRect r = SkRect::MakeLTRB(std::min(fCableA.x(), fCableB.x()), std::min(fCableA.y(), fCableB.y()),
                               std::max(fCableA.x(), fCableB.x()), std::max(fCableA.y(), fCableB.y()));

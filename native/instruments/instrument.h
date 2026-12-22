@@ -136,6 +136,8 @@ public:
     // allocation, read-only). The meter line sends it as "di":{"<track id>":[n, v...]}. 0 = no report (most instruments).
     virtual int drRead(float* o, uint32_t& seq) const { (void)o; (void)seq; return 0; }
     virtual int latency() const { return 0; }
+    // task W2-C: an instrument that only stands for something that lives longer (a plug-in): which one. Null for every other
+    virtual const void* shared() const { return nullptr; }
     // task NP 13 (alengine 0.57): instruments that listen to the input (the Sing Synth's voice). While the engine monitors
     // the track ('monitor' command, mode in/auto), the bus graph hands this quantum's input (one channel, or the two
     // averaged) to input() right before process(), on the audio thread; inputEnd() once when monitoring stops.

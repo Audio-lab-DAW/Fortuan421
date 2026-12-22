@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 15b): AI voices (voice.h), ported from desktop/voice-ai.js + voice-ai-worker.js.
 #include "ai/voice.h"
+#include "../../dsp/al_level.h"
+#include "../../dsp/al_fft.h"
 
 #include <algorithm>
 #include <cctype>
@@ -205,12 +207,14 @@ std::vector<float> VoiceAi::spectrogram(const std::vector<float>& x, int& T) {
     return x[k];
   };
   std::vector<float> d((size_t)NB * T);
-  std::vector<std::complex<double>> b(NFFT);
+  al::dsp::RealFft<double> fft(NFFT);
+  std::vector<double> x1(NFFT);
+  std::vector<std::complex<double>> b(NFFT / 2 + 1);
   for (int t = 0; t < T; ++t) {
     const int o = t * HOP;
-    for (int i = 0; i < NFFT; ++i) b[i] = {at(o + i) * win[i], 0};
-    fft(b);
-    for (int k = 0; k < NB; ++k) d[(size_t)k * T + t] = (float)std::sqrt(std::norm(b[k]) + 1e-6);
+    for (int i = 0; i < NFFT; ++i) x1[i] = at(o + i) * win[i];
+    fft.forward(x1.data(), b.data());
+    for (int k = 0; k < NB; ++k) d[(size_t)k * T + t] = (float)std::sqrt(al::dsp::power(b[k]) + 1e-6);
   }
   return d;
 }
@@ -303,8 +307,7 @@ double VoiceAi::voicedSeconds(const std::vector<float>& x) {
   std::vector<double> r;
   double mx = 0;
   for (size_t i = 0; i + W <= x.size(); i += W) {
-    double s = 0;
-    for (size_t k = 0; k < W; ++k) s += (double)x[i + k] * x[i + k];
+    const double s = al::dsp::sumSquares(x.data() + i, W);
     r.push_back(s / W);
     mx = std::max(mx, s / W);
   }

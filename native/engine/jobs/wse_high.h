@@ -14,6 +14,8 @@
 #include <complex>
 #include <cmath>
 #include <algorithm>
+#include "../../dsp/al_biquad.h"
+#include "../../dsp/al_fft.h"
 namespace wsh {
 using Stretch = signalsmith::stretch::SignalsmithStretch<float>;
 struct PView { float **p; long off; float *operator[](int c) { return p[c] + off; } };
@@ -36,35 +38,21 @@ struct Map {
 		return o0 + (o1 - o0) * (s - i0) / std::max(1e-9, i1 - i0);
 	}
 };
-static void fft(std::vector<std::complex<float>> &a) {
-	size_t n = a.size();
-	for (size_t i = 1, j = 0; i < n; i++) { size_t bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) std::swap(a[i], a[j]); }
-	for (size_t len = 2; len <= n; len <<= 1) {
-		float ang = float(-2 * M_PI / len); std::complex<float> wl(std::cos(ang), std::sin(ang));
-		for (size_t i = 0; i < n; i += len) { std::complex<float> w(1); for (size_t j = 0; j < len / 2; j++) { auto u = a[i + j], v = a[i + j + len / 2] * w; a[i + j] = u + v; a[i + j + len / 2] = u - v; w *= wl; } }
-	}
-}
-struct Biquad { double b0, b1, b2, a1, a2; };
-static Biquad lowpass(double fc, double q, double sr) { double w = 2 * M_PI * fc / sr, c = std::cos(w), al = std::sin(w) / (2 * q), a0 = 1 + al; return {(1 - c) / 2 / a0, (1 - c) / a0, (1 - c) / 2 / a0, -2 * c / a0, (1 - al) / a0}; }
-static void runBq(float *x, long n, const Biquad &b, bool rev) {
-	double z1 = 0, z2 = 0;
-	for (long k = 0; k < n; k++) { long i = rev ? n - 1 - k : k; double in = x[i], y = b.b0 * in + z1; z1 = b.b1 * in - b.a1 * y + z2; z2 = b.b2 * in - b.a2 * y; x[i] = (float)y; }
-}
 // 8th-order Butterworth run forwards and backwards: zero phase, so (x - low) is an exact complement, and steep, so the band
 // where both halves overlap (and where their different processing could partly cancel) stays narrow
 static void zeroPhaseLP(float *x, long n, double fc, double sr) {
 	const double Q[4] = {0.5098, 0.6013, 0.9000, 2.5629};
-	for (int r = 0; r < 2; r++) for (double q : Q) runBq(x, n, lowpass(fc, q, sr), r == 1);
+	for (int r = 0; r < 2; r++) for (double q : Q) al::dsp::Biquad::lowpass(fc, q, sr).run(x, (size_t)n, r == 1);
 }
 
 struct Onset { long s; float lowRise; };
 // attacks on the mono sum; lowRise = dB rise of the band under 400 Hz across the attack
 static std::vector<Onset> detect(const std::vector<float> &x, const std::vector<float> &lo, float sr) {
 	const int N = 1024, H = 256; std::vector<float> win(N); for (int i = 0; i < N; i++) win[i] = 0.5f - 0.5f * std::cos(float(2 * M_PI * i / N));
-	long F = std::max<long>(0, ((long)x.size() - N) / H); std::vector<float> flux(F, 0), prev(N / 2, 0); std::vector<std::complex<float>> b(N);
+	long F = std::max<long>(0, ((long)x.size() - N) / H); std::vector<float> flux(F, 0), prev(N / 2, 0); std::vector<float> t(N); std::vector<std::complex<float>> b(N / 2 + 1); al::dsp::RealFft<float> fft(N);
 	for (long f = 0; f < F; f++) {
-		for (int i = 0; i < N; i++) b[i] = x[(size_t)f * H + i] * win[i];
-		fft(b); float s = 0;
+		for (int i = 0; i < N; i++) t[i] = x[(size_t)f * H + i] * win[i];
+		fft.forward(t.data(), b.data()); float s = 0;
 		for (int k = 1; k < N / 2; k++) { float m = std::log(1e-4f + std::abs(b[k])), d = m - prev[k]; if (d > 0 && f) s += d; prev[k] = m; }
 		flux[f] = s;
 	}

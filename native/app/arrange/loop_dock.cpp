@@ -30,8 +30,8 @@ SkPaint dash(SkColor col, float w = 1.3f) {
   return p;
 }
 SkPaint smooth(SkColor col, float w) { SkPaint p = lineP(col, w); p.setAntiAlias(true); return p; }
-std::string barsText(double beats) {
-  const double n = beats / 4;
+std::string barsText(double beats, double bar) {
+  const double n = beats / bar;
   char t[24];
   if (std::fabs(n - std::round(n)) < 0.05) std::snprintf(t, sizeof t, "%d bars", (int)std::lround(n));
   else std::snprintf(t, sizeof t, "%.1f bars", n);
@@ -64,6 +64,7 @@ const std::vector<LoopDock::Style>& LoopDock::dockStyles() {
 
 float LoopDock::xOf(double beat) const { return fT->xOf(beat); }
 double LoopDock::beatAt(float x) const { return fT->beatAt(x); }
+double LoopDock::bar() const { return fS->song() ? fS->song()->barBeats() : 4; }
 float LoopDock::cardHeight() const { return std::clamp(std::round(fS->view().rowH * 0.7f), 26.f, 56.f); }
 float LoopDock::firstTop() const { return (fS->song() && !fS->song()->tracks.empty() ? fS->rowTop(0) : 0) - fS->view().y0; }
 SkPoint LoopDock::winPt(SkPoint p) const { SkRect r = fT->winRect(); return {r.left() + p.x(), r.top() + p.y()}; }
@@ -74,12 +75,11 @@ void LoopDock::dataChanged() {
   if (!S) return;
   placeOld();
   for (const auto& s : S->ses.scenes) {
-    if (!song::Session::isDock(s)) continue;
     for (const auto& t : S->tracks)
       if (const song::SlotClip* k = S->ses.slot(t.id, s.id)) {
         double len = drawnLen(*k, kLoopBars);
         for (const std::string& q : song::loopEnvKeys()) if (k->env.count(q)) len = std::max(len, std::min(song::envLoopLen(*k, q), kLoopBars * 4.0));
-        while (fBars * 4 < len - 1e-6 && fBars < 256) fBars *= 2;
+        while (fBars * bar() < len - 1e-6 && fBars < 256) fBars *= 2;
       }
   }
   if (!fHear.id.empty()) {
@@ -89,7 +89,7 @@ void LoopDock::dataChanged() {
   }
 }
 
-double LoopDock::start() const { return page && fS->song() ? -(pageBeats() + 4) * pageZoom() / fS->view().ppb : -(fBars + 1) * 4.0; }
+double LoopDock::start() const { return page && fS->song() ? -(pageBeats() + 4) * pageZoom() / fS->view().ppb : -(fBars + 1) * bar(); }
 double LoopDock::openBeat() const { return start() - std::max(3.0, 54 / fS->view().ppb); }
 double LoopDock::minBeat() const {
   if (fS->song() && fS->song()->liveOn) return 0;  // the docks belong to the song
@@ -109,17 +109,33 @@ float LoopDock::topRoom() const {
   return (float)top;
 }
 
-std::vector<LoopDock::Loop> LoopDock::loops() const {
+std::vector<LoopDock::Loop> LoopDock::loops(std::vector<std::pair<int, int>>* more) const {
   std::vector<Loop> r;
   song::Song* S = fS->song();
-  if (!S || page || !S->ses.anyDock()) return r;
+  if (!S || page || !S->ses.any()) return r;
+  constexpr float kLeast = 13;  // a loop is never drawn lower than this
   const float x0 = xOf(start());
+  const std::vector<int> order = S->ses.order();
+  std::vector<std::pair<int, int>> pick;  // how much it is wanted (less = more), its place in the order
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     const song::Track& t = S->tracks[i];
-    if (t.hidden || t.bus || !S->ses.slots.count(t.id)) continue;
+    auto row = S->ses.slots.find(t.id);
+    if (t.hidden || t.bus || row == S->ses.slots.end()) continue;
     const size_t first = r.size();
-    for (const auto& s : S->ses.scenes)
-      if (song::Session::isDock(s) && S->ses.slot(t.id, s.id)) r.push_back({SkRect::MakeEmpty(), (int)i, s.id});
+    const song::LaunchState* st = fS->launcher().state(t.id);
+    pick.clear();
+    for (size_t k = 0; k < order.size(); ++k) {
+      const song::SesScene& s = S->ses.scenes[order[k]];
+      if (row->second.count(s.id)) pick.push_back({st && (st->playing == s.id || st->queued == s.id) ? 0 : s.dock ? 1 : 2, (int)k});
+    }
+    const size_t fit = (size_t)std::max(1.f, std::floor((fS->rowHeight((int)i) - 5) / kLeast));
+    if (pick.size() > fit) {
+      if (more) more->push_back({(int)i, int(pick.size() - fit)});
+      std::sort(pick.begin(), pick.end());
+      pick.resize(fit);
+      std::sort(pick.begin(), pick.end(), [](auto& a, auto& b) { return a.second < b.second; });
+    }
+    for (auto& [w, k] : pick) r.push_back({SkRect::MakeEmpty(), (int)i, S->ses.scenes[order[(size_t)k]].id});
     const size_t n = r.size() - first;
     if (!n) continue;
     const float y = fS->rowTop((int)i) - fS->view().y0, h = (fS->rowHeight((int)i) - 5) / n;
@@ -134,6 +150,10 @@ std::vector<LoopDock::Loop> LoopDock::loops() const {
     }
   }
   return r;
+}
+SkRect LoopDock::moreRect(int track) const {
+  const float h = fS->rowHeight(track);
+  return SkRect::MakeXYWH(xOf(start()) - 36, fS->rowTop(track) - fS->view().y0 + h / 2 - 8, 32, 16);
 }
 SkRect LoopDock::loopRect(const std::string& track, const std::string& scene) const {
   const int ti = fS->song() ? fS->song()->trackIndex(track) : -1;
@@ -263,17 +283,17 @@ void LoopDock::paintGrid(SkCanvas* c, const Ctx& x) {
   } else if (left == "ladder") {
     int p = 0, i = 0;
     for (int n = 1; n <= fBars; n *= 2, ++i) {
-      const float x0 = xOf(start() + p * 4), x1 = xOf(start() + n * 4);
+      const float x0 = xOf(start() + p * bar()), x1 = xOf(start() + n * bar());
       if (!(i & 1)) c->drawRect(SkRect::MakeXYWH(x0, ya, x1 - x0, hh), fillP(withAlpha(ink, 0.045f)));
       c->drawRect(SkRect::MakeXYWH(std::floor(x1), ya, 1, hh), fillP(withAlpha(ink, 0.17f)));
       p = n;
     }
     int n = 1;
-    while (n * 4 * ppb < 14) n *= 2;
+    while (n * bar() * ppb < 14) n *= 2;
     std::vector<SkPoint> P;
     const float y0 = ya - std::fmod(ya + fS->view().y0 + 6000, 6.f);
     for (int k = n; k < fBars + 1; k += n) {
-      const float gx = std::floor(xOf(start() + k * 4)) + 0.5f;
+      const float gx = std::floor(xOf(start() + k * bar())) + 0.5f;
       if ((k & (k - 1)) == 0 || gx < clip.left() - 1 || gx > clip.right() + 1) continue;
       for (float y = y0; y < yb; y += 6) { P.push_back({gx, y}); P.push_back({gx, y + 2}); }
     }
@@ -314,7 +334,7 @@ void LoopDock::look(SkCanvas* c, const Ctx& x, const song::Clip& k, SkColor col,
   }
   float right = r.right() - fw - 5;
   if (fold && r.width() >= 70 && r.height() >= 18) {  // its real length
-    const std::string s = barsText(k.len);
+    const std::string s = barsText(k.len, bar());
     const float w = textW(x, s, 9.5f);
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(right - w - 6, r.top() + 2, w + 7, 12), 3, 3), fillP(SkColorSetARGB(150, 6, 8, 12)));
     textAt(c, x, s, right - w - 2.5f, r.top() + 11.5f, 9.5f, withAlpha(kWhite, 0.88f));
@@ -346,7 +366,8 @@ void LoopDock::paintLoops(SkCanvas* c, const Ctx& x) {
   if (xs + 8 < clip.left()) return;
   c->save();
   c->clipRect(SkRect::MakeLTRB(clip.left(), firstTop(), xs + 8, clip.bottom()));
-  for (const Loop& l : loops()) {
+  std::vector<std::pair<int, int>> more;
+  for (const Loop& l : loops(&more)) {
     if (!SkRect::Intersects(l.r.makeOutset(3, 3), clip)) continue;
     const song::Track& t = S->tracks[l.track];
     const song::SlotClip& k = *S->ses.slot(t.id, l.scene);
@@ -375,17 +396,20 @@ void LoopDock::paintLoops(SkCanvas* c, const Ctx& x) {
       c->drawPath(p, queued ? smooth(withAlpha(kWhite, 0.7f), 1) : fillP(withAlpha(kWhite, 0.5f)));
     }
   }
+  for (auto& [ti, n] : more) {
+    const SkRect m = moreRect(ti);
+    if (!SkRect::Intersects(m, clip)) continue;
+    const std::string s = "+" + std::to_string(n);
+    c->drawRRect(SkRRect::MakeRectXY(m, 4, 4), fillP(withAlpha(kWhite, 0.1f)));
+    textAt(c, x, s, m.centerX() - textW(x, s, 10) / 2, m.centerY() + 3.5f, 10, withAlpha(kWhite, 0.8f));
+  }
   paintStrips(c, x);
   // hand-back notches: one per track that has loops or plays a launched clip
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     const song::Track& t = S->tracks[i];
     if (t.hidden || t.bus) continue;
     const bool lit = notchLit((int)i);
-    if (!lit) {
-      bool any = false;
-      for (const auto& s : S->ses.scenes) if (song::Session::isDock(s) && S->ses.slot(t.id, s.id)) { any = true; break; }
-      if (!any) continue;
-    }
+    if (!lit && (page || !S->ses.slots.count(t.id))) continue;
     const SkRect n = notchRect((int)i);
     if (!SkRect::Intersects(n, clip)) continue;
     c->drawRRect(SkRRect::MakeRectXY(n, 3, 3), fillP(withAlpha(kWhite, lit ? 1.f : 0.28f)));
@@ -533,14 +557,14 @@ void LoopDock::paintRuler(SkCanvas* c, const Ctx& x) {
   else c->drawCircle(d.centerX(), d.centerY(), 3.8f, smooth(withAlpha(kWhite, 0.6f), 1.3f));
   c->drawRect(SkRect::MakeXYWH(std::floor(xL) - 1, a, 2, b - a), fillP(withAlpha(kWhite, 0.42f)));
   if (page) {
-    const int bars = int(pageBeats() / 4);
+    const int bars = int(std::lround(pageBeats() / bar()));
     int step = 1;
-    while (step * 4 * pageZoom() < 26) step *= 2;
-    for (int n = 0; n < bars; n += step) textAt(c, x, std::to_string(n + 1), pageX(n * 4) + 4, b - 3, 9.5f, withAlpha(kWhite, 0.62f));
-  } else if (gridL == "ladder" && 4 * fS->view().ppb >= 13)
+    while (step * bar() * pageZoom() < 26) step *= 2;
+    for (int n = 0; n < bars; n += step) textAt(c, x, std::to_string(n + 1), pageX(n * bar()) + 4, b - 3, 9.5f, withAlpha(kWhite, 0.62f));
+  } else if (gridL == "ladder" && bar() * fS->view().ppb >= 13)
     for (int n = 1; n <= fBars; n *= 2) {
       const std::string s = std::to_string(n);
-      textAt(c, x, s, xOf(start() + n * 4) - 3 - textW(x, s, 9.5f), b - 3, 9.5f, withAlpha(kWhite, 0.62f));
+      textAt(c, x, s, xOf(start() + n * bar()) - 3 - textW(x, s, 9.5f), b - 3, 9.5f, withAlpha(kWhite, 0.62f));
     }
   c->restore();
 }
@@ -742,6 +766,17 @@ bool LoopDock::pointer(const PointerEvent& e, SkPoint p) {
       }
     if (p.x() >= xOf(0)) return false;
     fS->focus();
+    if (!page && p.x() < xOf(start())) {
+      std::vector<std::pair<int, int>> more;
+      loops(&more);
+      for (auto& [ti, n] : more)
+        if (moreRect(ti).makeOutset(3, 3).contains(p.x(), p.y())) {
+          fG = G::Eat;
+          fS->selectTrack(ti);
+          fS->setMode(ArrangeScreen::Mode::Clips);
+          return true;
+        }
+    }
     if (card >= 0) {
       fG = G::Card;
       fCard = S->shelf[card].id;
@@ -834,7 +869,8 @@ bool LoopDock::pointer(const PointerEvent& e, SkPoint p) {
   } else if (t.dock) {
     if (to != from) {
       if (const auto* st = fS->launcher().state(from); st && (st->playing == fLoop.scene || st->queued == fLoop.scene)) fS->launcher().stop(from, fS->beatNow());
-      if (S->dockMove(from, fLoop.scene, to)) done();
+      // it keeps its scene when the other track has room there
+      if (S->ses.slot(to, fLoop.scene) ? S->dockMove(from, fLoop.scene, to) : S->moveSlot(from, fLoop.scene, fLoop.scene, false, to)) done();
     }
   } else if (S->loopToSong(from, fLoop.scene, to, t.beat)) {
     done(true);
@@ -941,6 +977,7 @@ void LoopDock::menu(SkPoint at) {
   m.push_back(e);
   MenuItem d = item("Empty the loop dock", [this] { fS->launcher().stopAll(fS->beatNow()); if (fS->song()->emptyDock()) done(); }, true);
   d.disabled = !S->ses.anyDock();
+  if (std::any_of(S->ses.scenes.begin(), S->ses.scenes.end(), [](auto& q) { return !q.dock; })) d.sub = "The scenes of the Clips view stay";
   m.push_back(d);
   openMenu(*A->window(), std::move(m), at);
 }
@@ -948,7 +985,7 @@ void LoopDock::menu(SkPoint at) {
 void LoopDock::pageMenu(const std::string& id, SkPoint at) {
   const song::LivePage& P = fS->song()->livePages[fS->song()->liveCur];
   std::vector<MenuItem> m;
-  MenuItem head = item("Live, page " + P.title() + ", " + barsText(P.bars * 4), nullptr);
+  MenuItem head = item("Live, page " + P.title() + ", " + barsText(P.bars * bar(), bar()), nullptr);
   head.disabled = true;
   m.push_back(head);
   m.push_back(item("Open Live", [this, id] { fS->setMode(ArrangeScreen::Mode::Live); if (!id.empty()) fS->select({id}, false); }));
@@ -972,35 +1009,15 @@ void LoopDock::loopMenu(const Loop& l, SkPoint at) {
   const song::SlotClip& k = *S->ses.slot(tid, sid);
   const song::LaunchState* st = fS->launcher().state(tid);
   const bool on = st && (st->playing == sid || st->queued == sid);
-  auto set = [this, tid, sid](const char* key, fm::Value v) { if (fS->song()->setSlotKey(tid, sid, key, std::move(v))) done(); };
   std::vector<MenuItem> m;
   m.push_back(item(on ? "Stop this loop" : "Start this loop", [this, on, tid, l] { if (on) fS->launcher().stop(tid, fS->beatNow()); else press(l); inval(); }));
   if (st) m.push_back(item("Hand " + t.name + " back to the song", [this, tid] { fS->launcher().back(tid, fS->beatNow()); fT->invalidate(); }));
   if (k.midi) m.push_back(item("Edit notes", [this, tid, sid] { fS->hEditSlot(tid, sid); }));
   m.push_back({"-"});
-  MenuItem c;
-  c.label = "A click on it";
-  const std::string pr = S->ses.pressOf(tid, sid);
-  c.kids.push_back(pick("Starts and stops", pr == "tog", [set] { set("pm", fm::Value()); }));
-  c.kids.push_back(pick("Plays while held", pr == "hold", [set] { set("pm", fm::Value::str("hold")); }));
-  c.kids.push_back(pick("Restarts it", pr == "re", [set] { set("pm", fm::Value::str("re")); }));
-  m.push_back(c);
-  MenuItem f;
-  f.label = "After it has played";
-  const std::string then = k.then, orThen = k.orThen;
-  const int n = k.loops;
-  const double chance = k.chance;
-  auto follow = [this, tid, sid, orThen, chance](const std::string& a, int times) { if (fS->song()->setSlotFollow(tid, sid, a, a.empty() ? "" : orThen, chance, times)) done(); };
-  for (auto [id, name] : std::vector<std::pair<std::string, std::string>>{{"", "Keeps looping"}, {"next", "The next loop of this track"}, {"prev", "The previous loop of this track"}, {"rand", "Any loop of this track"},
-                                                                         {"other", "Another loop of this track"}, {"again", "Starts again"}, {"stop", "Stops"}})
-    f.kids.push_back(pick(name, then == id, [follow, id = id, n] { follow(id, n); }));
-  f.kids.push_back({"-"});
-  for (int v : {1, 2, 4, 8}) {
-    MenuItem q = pick(std::to_string(v) + (v == 1 ? " time" : " times"), n == v, [follow, then, v] { follow(then, v); });
-    q.disabled = then.empty();
-    f.kids.push_back(q);
-  }
-  m.push_back(f);
+  std::vector<MenuItem> rules = slotRules(fS, tid, sid, [this] { done(); });
+  MenuItem len = std::move(rules.back());  // the length stays under the envelopes
+  rules.pop_back();
+  for (MenuItem& r : rules) m.push_back(std::move(r));
   MenuItem en;
   en.label = "Looping envelopes";
   static const std::pair<const char*, const char*> kEnv[] = {{"vol", "Volume"}, {"pan", "Pan"}, {"cut", "Filter cutoff"}, {"res", "Resonance"}};
@@ -1010,13 +1027,14 @@ void LoopDock::loopMenu(const Loop& l, SkPoint at) {
       if (q && q->env.count(key)) setEnv(tid, sid, key, {}, 0, false, "Remove looping envelope"); else addEnv(tid, sid, key);
     }));
   m.push_back(en);
-  MenuItem len;
-  len.label = "Loop length";
-  for (double b : {1.0, 2.0, 4.0, 8.0, 16.0, 32.0})
-    len.kids.push_back(pick(b < 4 ? std::to_string((int)b) + (b == 1 ? " beat" : " beats") : std::to_string((int)b / 4) + (b == 4 ? " bar" : " bars"), std::fabs(k.len - b) < 1e-6,
-                            [this, tid, sid, b] { if (fS->song()->setSlotLen(tid, sid, b)) done(); }));
   m.push_back(len);
   m.push_back({"-"});
+  m.push_back(item("Rename…", [this, tid, sid] {
+    const song::SlotClip* q = fS->song()->ses.slot(tid, sid);
+    if (q) askText(*fS->window(), "Rename clip", q->name, [this, tid, sid](const std::string& v) { if (!v.empty() && fS->song()->setSlotName(tid, sid, v)) done(); });
+  }));
+  m.push_back(item("Copy to Live", [this, tid, sid] { slotToLive(fS, tid, sid); }));
+  m.push_back(item("Show in the Clips view", [this, tid, sid] { fS->hShowInClips(tid, sid); }));
   m.push_back(item("Park a copy in the clip dock", [this, tid, sid] {
     const song::SlotClip* k = fS->song()->ses.slot(tid, sid);
     if (!k) return;
@@ -1026,7 +1044,7 @@ void LoopDock::loopMenu(const Loop& l, SkPoint at) {
     done();
     if (fS->view().y0 > -yo - 6) { fS->view().y0 = -(float)yo - 6; fS->viewChanged(); }
   }));
-  m.push_back(item("Remove from the dock", [this, tid, sid, on] {
+  m.push_back(item(S->ses.dockScene(sid) ? "Remove from the dock" : "Remove from the dock and the Clips view", [this, tid, sid, on] {
     if (on) fS->launcher().stop(tid, fS->beatNow());
     if (fS->song()->clearSlot(tid, sid)) done();
   }, true));

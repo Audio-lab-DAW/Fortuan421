@@ -36,6 +36,9 @@ Value liveOf(const Value& root) {
   return L;
 }
 size_t curOf(const Value& L) { return (size_t)std::clamp(num(L.get("cur"), 0), 0.0, double(L.get("pg").size() - 1)); }
+double barLen(const Value& root) {  // the page counts in the song's first time signature
+  return std::clamp(num(root.get("sigN"), 4), 1.0, 64.0) * 4 / std::clamp(num(root.get("sigD"), 4), 1.0, 64.0);
+}
 int barsOf(const Value& page) { return (int)std::clamp(num(page.get("bars"), 8), 1.0, 64.0); }
 Value loopRange(double a, double b) { return with(with(fm::emptyObj(), "a", Value::num(a)), "b", Value::num(b)); }
 Value put(const Value& arr, size_t i, Value v) {
@@ -47,7 +50,7 @@ Value withPage(const Value& L, size_t i, Value page) { return with(L, "pg", put(
 
 Value pageLoop(const Value& root) {  // the page is what loops
   const Value L = root.get("live");
-  return with(with(root, "loop", Value::boolean(true)), "loopRange", loopRange(0, barsOf(L.get("pg").at(curOf(L))) * 4.0));
+  return with(with(root, "loop", Value::boolean(true)), "loopRange", loopRange(0, barsOf(L.get("pg").at(curOf(L))) * barLen(root)));
 }
 
 // the page's clips on the tracks, or the song's
@@ -87,7 +90,7 @@ Value Song::songView(const Value& root) { return swapped(root, false); }
 Value Song::cutAtPageEnd(const Value& root) {
   if (!shown(root)) return root;
   const Value L = liveOf(root), T = root.get("tracks");
-  const double end = barsOf(L.get("pg").at(curOf(L))) * 4.0;
+  const double end = barsOf(L.get("pg").at(curOf(L))) * barLen(root);
   std::vector<Value> tracks;
   for (size_t i = 0; i < T.size(); ++i) {
     const Value C = T.at(i).get("clips");
@@ -180,6 +183,7 @@ bool Song::setLiveBars(int bars) {
 bool Song::doubleLivePage() {
   const int bars = livePages[liveCur].bars;
   if (bars * 2 > 64) return false;
+  const double page = bars * barBeats();
   commitRoot(onPages(value(), [&](Value L) {
     Value P = L.get("pg").at(curOf(L)), t = P.get("t");
     for (const Track& k : tracks) {
@@ -188,7 +192,7 @@ bool Song::doubleLivePage() {
       for (size_t i = 0; i < C.size(); ++i) all.push_back(C.at(i));
       for (size_t i = 0; i < C.size(); ++i) {
         const double s = num(C.at(i).get("start"), 0);
-        if (s < bars * 4.0 - 1e-9) all.push_back(without(with(with(C.at(i), "id", Value::str("c" + fm::edits::newId())), "start", Value::num(s + bars * 4.0)), "link"));
+        if (s < page - 1e-9) all.push_back(without(with(with(C.at(i), "id", Value::str("c" + fm::edits::newId())), "start", Value::num(s + page)), "link"));
       }
       if (C.size()) t = with(t, k.id.c_str(), fm::makeArr(std::move(all)));
     }
@@ -241,6 +245,32 @@ bool Song::copyOntoLivePage(const Value& clip, const std::string& to, double sta
   commitRoot(pageEdited(value(), [&](PageRows& rows) { putOn(rows, to, c); }), "Copy to Live");
   return true;
 }
+int Song::slotsToLive(const std::string& track, const std::string& scene) {
+  if (liveOn) return 0;
+  std::vector<std::pair<std::string, Value>> from;
+  for (const Track& k : tracks)
+    if (track.empty() || track == k.id)
+      if (Value c = slotValue(k.id, scene); c.isObj()) {
+        c = without(c, "link");
+        for (const char* key : {"pm", "lg", "q", "fa"}) c = without(c, key);
+        from.push_back({k.id, c});
+      }
+  int n = 0;
+  const double end = liveBeats(), bar = barBeats();
+  const Value R = pageEdited(value(), [&](PageRows& rows) {
+    for (auto& [id, c] : from) {
+      double at = 0;
+      for (auto& [t, have] : rows) if (t == id) for (const Value& q : have) at = std::max(at, num(q.get("start"), 0) + num(q.get("len"), 0));
+      at = std::ceil(at / bar - 1e-6) * bar;
+      const double len = std::max(1 / 16.0, num(c.get("len"), 4));
+      if (at < end - 1e-6) ++n;
+      for (double from = at; at < end - 1e-6; at += len)
+        putOn(rows, id, with(with(with(bakeLoopEnv(c, at - from), "id", Value::str("c" + fm::edits::newId())), "start", Value::num(at)), "len", Value::num(std::min(len, end - at))));
+    }
+  });
+  if (n) commitRoot(R, "Copy to Live");
+  return n;
+}
 bool Song::songClipToLivePage(const std::string& id, double start) {
   int t, i;
   if (liveOn || !findClip(id, t, i)) return false;
@@ -292,8 +322,8 @@ int Song::copyToLive(const std::vector<std::string>& ids, bool* past) {
     }
   }
   if (found.empty()) return 0;
-  const double from = std::floor(first / 4 + 1e-6) * 4;  // the first bar of the selection becomes the page's bar 1
-  if (past) *past = last - from > livePages[liveCur].bars * 4.0 + 1e-6;
+  const double from = sigs.pos(first).start;  // the first bar of the selection becomes the page's bar 1
+  if (past) *past = last - from > liveBeats() + 1e-6;
   commitRoot(onPages(value(), [&](Value L) {
     Value P = L.get("pg").at(curOf(L)), t = P.get("t").isObj() ? P.get("t") : fm::emptyObj();
     for (auto& [track, clip] : found) {
