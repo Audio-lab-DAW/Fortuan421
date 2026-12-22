@@ -341,6 +341,9 @@ int main(int argc, char** argv) {
     if (!W) return 1;
     const float dockTop = D->winRect().top();
     check(W->winRect().bottom() <= dockTop + 1, "the window opens over the arrangement, not over the devices");
+    a.app->key({true, false, Key::Escape, 0});
+    a.settle();
+    check(a.app->ui().hasLayer(W) && D->floatWindow("ta", "f1") == W, "Escape leaves a pinned device open");
     check(W->panel()->dial("freq") && W->panel()->picture(), "it is the whole device: picture, dials, presets");
 
     // another track in the dock: the window stays, and its dial still turns its own track's filter

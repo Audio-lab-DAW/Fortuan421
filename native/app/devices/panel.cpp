@@ -1129,6 +1129,7 @@ bool PinnedCard::pointer(const PointerEvent& e, SkPoint) {
 
 FloatWindow::FloatWindow(const DeviceDef& d, DeviceState s, DeviceHost* host, std::string key) {
   winId = std::move(key);
+  stays = true;
   outset = 10;
   padding(5).gap(5);
   View* head = add<View>();

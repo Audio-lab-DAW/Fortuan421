@@ -110,6 +110,7 @@ class View {
   // task MWA: a layer (window, dialog) is moved by any part of it that does not use the press itself (its title row, the
   // empty space around the controls), see Window::pointer. Set on the layer's top view before openLayer():
   bool movable = true;       // false = stays put (menus, notifications, the splash)
+  bool stays = false;     // a layer that Escape leaves open (a device in its own window: its owner closes it)
   bool floats = false;       // a modal window that turns into a floating one (no dim, the app stays usable) once moved
   std::string winId;         // name its place is remembered under; "" = describe(), else its first label
   float alpha = 1;           // whole-view opacity (fades); < 1 paints through one layer
