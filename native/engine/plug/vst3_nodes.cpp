@@ -214,7 +214,7 @@ public:
         }
         NodeFloatState fs;
         if (!p_->process(in, 2, out, 2, n, nullptr, 0, c)) { std::memcpy(oL, L, sizeof(float) * n); std::memcpy(oR, in[1], sizeof(float) * n); }
-        if (link_) link_->leave();
+        if (link_) { link_->levels(oL, oR, n, c.samplePos); link_->leave(); }   // task ARA: the clips' own gain and fades
         pos_ += n;
     }
     double sr = 48000;
@@ -228,7 +228,91 @@ private:
 std::atomic<long long> vst3Skipped{0};   // state reads left out because nothing changed
 std::atomic<bool> vst3Off{false};        // task NUI13: the native app's safe mode (no plug-in is loaded)
 
+// ---- task ARA (own functions; docs/ara-plan.md) ----
+namespace {
+// the song's tempo map as the scene being loaded gave it: handed to the ARA documents on the main thread, right before a
+// track's clips are (nothing is done for a song without ARA plug-ins)
+std::mutex araCtxM; std::vector<AraTempo> araCtxTempo; int araCtxNum = 4, araCtxDen = 4; bool araCtxNew = false;
+void araContextNow() {
+    std::vector<AraTempo> t; int n, d;
+    { std::lock_guard<std::mutex> g(araCtxM); if (!araCtxNew) return; araCtxNew = false; t = araCtxTempo; n = araCtxNum; d = araCtxDen; }
+    araSetContext(t, n, d);
+}
+std::shared_ptr<AraLink> araLinkOf(const std::string& key) {
+    std::lock_guard<std::mutex> g(gM);
+    auto it = gCache.find(key);
+    return it == gCache.end() ? nullptr : it->second.link;
+}
+}  // namespace
+
+// {"cmd":"ara","action":...}: save (every document's edits, base64), load (a song's saved edits: "docs" as save gave them),
+// select (key, "clips":"[i,..]": the clips the user selected, shown in the plug-in's editor), notes (key, clip: the notes
+// the plug-in found in that clip). Answers the JSON fields.
+std::string vst3AraJson(const std::string& action, const std::string& key, const std::string& arg, int clip) {
+    if (action == "save") {
+        std::vector<AraArchive> a;
+        { BusyMark bm; plugUiSync([&] { a = araStoreArchives(); }); }
+        std::string s = "\"ok\":true,\"docs\":[";
+        for (size_t i = 0; i < a.size(); i++)
+            s += std::string(i ? "," : "") + "{\"factory\":" + jstr(a[i].factory) + ",\"id\":" + jstr(a[i].archiveId) + ",\"name\":" + jstr(a[i].name) + ",\"data\":" + jstr(b64enc(a[i].data)) + "}";
+        return s + "]";
+    }
+    if (action == "load") {
+        std::vector<AraArchive> a;
+        JValue v; std::string err;
+        if (!arg.empty() && parseJson(arg, v, err) && v.t == JValue::Array)
+            for (const JValue& x : v.a) {
+                AraArchive r; r.factory = x["factory"].str(); r.archiveId = x["id"].str(); r.name = x["name"].str();
+                if (r.factory.empty() || !b64dec(x["data"].str(), r.data) || r.data.empty()) continue;
+                a.push_back(std::move(r));
+            }
+        const size_t n = a.size();
+        { BusyMark bm; plugUiSync([&] { araSetArchives(std::move(a)); }); }
+        return "\"ok\":true,\"docs\":" + std::to_string(n);
+    }
+    if (action == "status") { std::string r; plugUiSync([&] { r = araStatusJson(); }); return "\"ok\":true," + r; }
+    if (action == "pump") return "\"ok\":true";   // the reports go out with every command (vst3AraPump)
+    std::shared_ptr<AraLink> l = araLinkOf(key);
+    if (!l) return "\"ok\":false,\"error\":\"no ARA plug-in with that key\"";
+    if (action == "select") {
+        std::vector<int> idx; JValue v; std::string err;
+        if (!arg.empty() && parseJson(arg, v, err) && v.t == JValue::Array) for (const JValue& x : v.a) idx.push_back((int)x.num(-1));
+        bool ok = false;
+        { BusyMark bm; plugUiSync([&] { ok = l->select(idx); l.reset(); }); }
+        return ok ? "\"ok\":true" : "\"ok\":false,\"error\":\"the plug-in has no ARA editor view\"";
+    }
+    if (action == "notes") {
+        std::string r;
+        { BusyMark bm; plugUiSync([&] { r = l->notesJson(clip); l.reset(); }); }
+        return r;
+    }
+    plugUiSync([&] { l.reset(); });
+    return "\"ok\":false,\"error\":\"ara: action is save, load, select, notes or pump\"";
+}
+
+// a few times a second (the engine's latency thread): the ARA plug-ins report; answers the event lines to say
+// timer: the call comes from the engine's own timer thread. Where no window loop runs (Linux, AL_ENGINE_NO_UI) plugUiSync
+// runs a call on the caller's thread, and ARA wants one thread for a document: there the reports are taken with the
+// commands instead (the thread every other ARA call comes from), at most ten times a second.
+std::vector<std::string> vst3AraPump(bool timer) {
+    std::vector<std::string> out;
+    if (!araAny() || timer != plugUiWindows()) return out;
+    if (!timer) {
+        static std::chrono::steady_clock::time_point last{};
+        const auto now = std::chrono::steady_clock::now();
+        if (now - last < std::chrono::milliseconds(100)) return out;
+        last = now;
+    }
+    plugUiSync([&] { out = araPump(); });
+    return out;
+}
+// ---- end task ARA ----
+
 void vst3Install() {
+    // task ARA: the song's tempo map and bar signature for ARA plug-ins (kept until a track's clips are handed over)
+    plugHooks().araContext = [](const std::vector<AraTempo>& tempo, int num, int den) {
+        std::lock_guard<std::mutex> g(araCtxM); araCtxTempo = tempo; araCtxNum = num; araCtxDen = den; araCtxNew = true;
+    };
     plugHooks().makeInst = [](const JValue& spec, double sr, std::string& err) -> std::unique_ptr<inst::Instrument> {
         if (vst3Off.load()) { err = "safe mode: plug-ins are off"; return nullptr; }
         auto p = obtain(spec, sr, true, err);
@@ -247,7 +331,7 @@ void vst3Install() {
     plugHooks().araClips = [](Processor* fx, const std::vector<AraClip>& clips, double sr, double bpm, std::string& line) -> bool {
         VstFx* f = dynamic_cast<VstFx*>(fx);
         if (!f || !f->link()) return false;
-        { BusyMark bm; plugUiSync([&] { line = f->link()->setClips(clips, sr, bpm); }); }
+        { BusyMark bm; plugUiSync([&] { araContextNow(); line = f->link()->setClips(clips, sr, bpm); }); }
         if (!line.empty()) { std::lock_guard<std::mutex> g(gM); gLog.push_back(line); }
         return true;
     };
@@ -319,7 +403,7 @@ std::string vst3ListJson() {
              ",\"blocks\":" + std::to_string(r.blocks) + ",\"idleMs\":" + std::to_string(idleMs) + ",\"why\":" + jstr(r.why) +
              // task ARA stage 2: the ARA side, when the page asked for it
              (kv.second.araWanted ? ",\"ara\":" + (kv.second.link ? "{\"on\":true,\"regions\":" + std::to_string(kv.second.link->regions()) + ",\"sources\":" + std::to_string(kv.second.link->sources()) +
-                                    ",\"progress\":" + jnum(kv.second.link->progress()) + "}" : "{\"on\":false,\"why\":" + jstr(kv.second.araWhy) + "}") : std::string()) + "}";
+                                    ",\"progress\":" + jnum(kv.second.link->progress()) + ",\"holds\":" + std::to_string(kv.second.link->holds()) + ",\"doc\":" + jstr(kv.second.link->factoryId) + "}" : "{\"on\":false,\"why\":" + jstr(kv.second.araWhy) + "}") : std::string()) + "}";
         first = false;
     }
     return s + "]";

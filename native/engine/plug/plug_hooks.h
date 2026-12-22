@@ -29,6 +29,9 @@ struct PlugHooks {
     // task ARA stage 2: hands a track's clips to a plug-in effect made by makeFx; true when it is ARA-bound (it then plays
     // them itself). line: what changed, for the log. Called while a scene loads (off the audio thread).
     std::function<bool(Processor* fx, const std::vector<AraClip>& clips, double sr, double bpm, std::string& line)> araClips;
+    // task ARA: the song's tempo map (seconds of playback against quarter notes) and bar signature, as the scene being
+    // loaded has them; called before any araClips of that scene
+    std::function<void(const std::vector<AraTempo>& tempo, int sigNum, int sigDen)> araContext;
 };
 inline PlugHooks& plugHooks() { static PlugHooks h; return h; }
 
